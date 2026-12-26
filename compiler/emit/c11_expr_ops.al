@@ -108,18 +108,45 @@ pub struct C11ExprOps {
         ti < tokens.count && AstArena.tokenIsWord(src, tokens[ti], 0x666C6573, len: 4)
     }
 
-    pub static fun lookupLocalStruct(_ src: Span<u8>, _ tokens: Span<u64>, _ cur: Span<u32>, _ variableToken: u32) -> u32 {
+    /// Returns `true` iff `etok` names an UpperCamelCase user struct type (not a built-in scalar).
+    pub static fun isUpperSpanElemTok(_ src: Span<u8>, _ tokens: Span<u64>, etok: u32) -> bool {
+        if etok == 0 || (etok as usize) >= tokens.count { return false }
+        let off: usize = tokenOffset(tokens[etok as usize])
+        off < src.count && src[off] >= 65 && src[off] <= 90
+    }
+
+    /// Records a local struct (`elemOrOwner`) or `Span<Struct>` (`elemTok | 0x8000_0000`) binding in `cur[8..32)`.
+    pub static fun recordLocalSlot(nt: u32, val: u32, cur: inout Span<u32>) {
+        if cur.count < 32 || val == 0 || val == 0xFFFF_FFFF { return }
+        let ln = cur[6] as usize
+        if ln < 12 {
+            cur[8 +% (ln *% 2)] = nt
+            cur[8 +% (ln *% 2) +% 1] = val
+            cur[6] = (ln +% 1) as u32
+        }
+    }
+
+    /// Looks up a local slot matching `wantSpanBit` (`0` = struct, `0x8000_0000` = `Span<Struct>`).
+    private static fun lookupLocalSlot(_ src: Span<u8>, _ tokens: Span<u64>, _ cur: Span<u32>, _ variableToken: u32, wantSpanBit: u32) -> u32 {
         if cur.count < 8 || (variableToken as usize) >= tokens.count { return 0xFFFF_FFFF }
         let vh: u64 = AstArena.tokenHash(src, tokens[variableToken as usize])
         let n = cur[6] as usize
         for i in 0..n {
             let slot: usize = 8 +% (i *% 2)
-            if slot +% 1 < cur.count {
+            if slot +% 1 < cur.count && (cur[slot +% 1] & 0x8000_0000) == wantSpanBit {
                 let stateToken = cur[slot] as usize
-                if stateToken < tokens.count && AstArena.tokenHash(src, tokens[stateToken]) == vh { return cur[slot +% 1] }
+                if stateToken < tokens.count && AstArena.tokenHash(src, tokens[stateToken]) == vh { return cur[slot +% 1] & 0x7FFF_FFFF }
             }
         }
         0xFFFF_FFFF
+    }
+
+    pub static fun lookupLocalStructSpan(_ src: Span<u8>, _ tokens: Span<u64>, _ cur: Span<u32>, _ variableToken: u32) -> u32 {
+        C11ExprOps.lookupLocalSlot(src, tokens, cur, variableToken, wantSpanBit: 0x8000_0000)
+    }
+
+    pub static fun lookupLocalStruct(_ src: Span<u8>, _ tokens: Span<u64>, _ cur: Span<u32>, _ variableToken: u32) -> u32 {
+        C11ExprOps.lookupLocalSlot(src, tokens, cur, variableToken, wantSpanBit: 0)
     }
 
     pub static fun c11SpanElemKind(_ src: Span<u8>, _ tokens: Span<u64>, etok: u32) -> u32 {
@@ -257,11 +284,9 @@ pub struct C11ExprOps {
 
     private static fun emitConstElem(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.intLiteral {
-            C11Buf.putIntToken(src, tokens, AstArena.nodeToken(ast, node), &out, &cur)
-        } else if k == AstKind.boolLiteral {
-            C11ExprOps.putBytes(AstArena.nodeAux(ast, node) != 0 ? b"true" : b"false", &out, &cur)
-        } else {
+        if k == AstKind.intLiteral { C11Buf.putIntToken(src, tokens, AstArena.nodeToken(ast, node), &out, &cur) }
+        else if k == AstKind.boolLiteral { C11ExprOps.putBytes(AstArena.nodeAux(ast, node) != 0 ? b"true" : b"false", &out, &cur) }
+        else {
             C11Buf.putB(&out, &cur, AstArena.nodeAux(ast, node) == 53 ? '-' : '~')
             C11Buf.putIntToken(src, tokens, AstArena.nodeToken(ast, AstArena.nodeA(ast, node)), &out, &cur)
         }
@@ -273,8 +298,7 @@ pub struct C11ExprOps {
         let n = cur[61] as usize
         for i in 0..n {
             if i >= 12 { break }
-            let ent: u32 = cur[948 +% i]
-            if (ent & 0xFFFFF) == (node & 0xFFFFF) { return ent }
+            if (cur[948 +% i] & 0xFFFFF) == (node & 0xFFFFF) { return cur[948 +% i] }
         }
         0
     }
@@ -324,11 +348,8 @@ pub struct C11ExprOps {
             }
         } else if k == AstKind.call {
             let off = AstArena.nodeB(ast, expr) as usize
-            let argc = AstArena.nodeAux(ast, expr) as usize
-            for i in 0..argc {
-                if off +% i < extra.count {
-                    C11ExprOps.scanExprLits(src, tokens, ast, extra, expr: AstArena.nodeA(ast, extra[off +% i]), sk: 2, allowStatic: true, depth: depth +% 1, &out, &cur)
-                }
+            for i in 0..(AstArena.nodeAux(ast, expr) as usize) {
+                if off +% i < extra.count { C11ExprOps.scanExprLits(src, tokens, ast, extra, expr: AstArena.nodeA(ast, extra[off +% i]), sk: 2, allowStatic: true, depth: depth +% 1, &out, &cur) }
             }
         } else if k == AstKind.unary || k == AstKind.castExpression || k == 44 {
             C11ExprOps.scanExprLits(src, tokens, ast, extra, expr: AstArena.nodeA(ast, expr), sk: sk, allowStatic: allowStatic, depth: depth +% 1, &out, &cur)
@@ -379,8 +400,7 @@ pub struct C11ExprOps {
     ) {
         let k: u32 = AstArena.nodeKind(ast, stmt)
         if k == AstKind.letStatement || k == AstKind.variableStatement {
-            let sk: u32 = C11ExprOps.spanKindFromTypeNode(src, tokens, ast, typeNode: AstArena.nodeA(ast, stmt))
-            C11ExprOps.scanExprLits(src, tokens, ast, extra, expr: AstArena.nodeB(ast, stmt), sk: sk, allowStatic: k == AstKind.letStatement, depth: depth +% 1, &out, &cur)
+            C11ExprOps.scanExprLits(src, tokens, ast, extra, expr: AstArena.nodeB(ast, stmt), sk: C11ExprOps.spanKindFromTypeNode(src, tokens, ast, typeNode: AstArena.nodeA(ast, stmt)), allowStatic: k == AstKind.letStatement, depth: depth +% 1, &out, &cur)
         } else if k == AstKind.returnStatement || k == AstKind.expressionStatement {
             C11ExprOps.scanExprLits(src, tokens, ast, extra, expr: AstArena.nodeA(ast, stmt), sk: (k == AstKind.returnStatement || isTail) ? retSk : 2, allowStatic: true, depth: depth +% 1, &out, &cur)
         } else if k == AstKind.assignStatement {
@@ -390,8 +410,7 @@ pub struct C11ExprOps {
         }
     }
 
-    /// Pre-hoists constant-element immutable `Span<T> = [...]` literals inside `body` to file-scope
-    /// `static const` arrays (`_al_lit_<fnId>_<idx>[]`) prior to emitting the function definition (`t602` / B8).
+    /// Pre-hoists constant-element immutable `Span<T> = [...]` literals inside `body` to file-scope `static const` arrays (`t602`).
     pub static fun hoistSpanLiteralsInFn(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         body: u32, retTypeNode: u32, out: inout Span<u8>, cur: inout Span<u32>
@@ -399,15 +418,11 @@ pub struct C11ExprOps {
         if cur.count < 960 || body == 0 { return }
         cur[60] = cur[60] +% 1
         cur[61] = 0
-        let retSk: u32 = C11ExprOps.spanKindFromTypeNode(src, tokens, ast, typeNode: retTypeNode)
-        C11ExprOps.scanBlockLits(src, tokens, ast, extra, blk: body, retSk: retSk, isRoot: true, depth: 0, &out, &cur)
+        C11ExprOps.scanBlockLits(src, tokens, ast, extra, blk: body, retSk: C11ExprOps.spanKindFromTypeNode(src, tokens, ast, typeNode: retTypeNode), isRoot: true, depth: 0, &out, &cur)
     }
 
-    /// Returns `true` iff `functionNode` is an `operator fun` or `ValueDeriveSynth`-injected `hash(_alSynthHasher)`
-    /// that cannot be emitted directly as a C11 identifier (superseded by `t640` C11 protocol synthesis).
-    pub static fun isSkippableSynthOrOpFun(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32
-    ) -> bool {
+    /// Returns `true` iff `functionNode` is an `operator fun` or `ValueDeriveSynth`-injected `hash(_alSynthHasher)`.
+    pub static fun isSkippableSynthOrOpFun(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32) -> bool {
         if ((AstArena.nodeAux(ast, functionNode) >> 5) & 7) != 0 { return true }
         let fnTok = AstArena.nodeToken(ast, functionNode) as usize
         if fnTok >= tokens.count || !AstArena.tokenMatches(src, tokens[fnTok], b"hash") { return false }
@@ -421,14 +436,11 @@ pub struct C11ExprOps {
     private static fun protoBitForTok(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32, isConformance: bool) -> u32 {
         if (tok as usize) >= tokens.count { return 0 }
         let t: u64 = tokens[tok as usize]
-        if isConformance {
-            return AstArena.tokenMatches(src, t, b"Equatable") ? 1 : (AstArena.tokenMatches(src, t, b"Hashable") ? 2 : (AstArena.tokenMatches(src, t, b"CustomStringConvertible") ? 4 : 0))
-        }
+        if isConformance { return AstArena.tokenMatches(src, t, b"Equatable") ? 1 : (AstArena.tokenMatches(src, t, b"Hashable") ? 2 : (AstArena.tokenMatches(src, t, b"CustomStringConvertible") ? 4 : 0)) }
         AstArena.tokenMatches(src, t, b"equals") ? 1 : (AstArena.tokenMatches(src, t, b"hash") ? 2 : (AstArena.tokenMatches(src, t, b"description") ? 4 : 0))
     }
 
-    /// Returns protocol synthesis bitmask (`1=Equatable`, `2=Hashable`, `4=CustomStringConvertible`) for a struct
-    /// with fields, clearing bits for any method the struct already implements manually.
+    /// Returns protocol synthesis bitmask (`1=Equatable`, `2=Hashable`, `4=CustomStringConvertible`) for a struct.
     pub static fun structProtoMask(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, stateNode: u32) -> u32 {
         let mOff = AstArena.nodeA(ast, stateNode) as usize
         let mCnt = AstArena.nodeB(ast, stateNode) as usize
@@ -440,11 +452,8 @@ pub struct C11ExprOps {
             let m: u32 = extra[mOff +% j]
             let mk: u32 = AstArena.nodeKind(ast, m)
             if mk == AstKind.fieldDeclaration { hasFields = true }
-            else if mk == AstKind.conformanceDeclaration && AstArena.nodeAux(ast, m) == 0 {
-                want |= C11ExprOps.protoBitForTok(src, tokens, tok: AstArena.nodeToken(ast, m), isConformance: true)
-            } else if mk == AstKind.funDeclaration && !C11ExprOps.isSkippableSynthOrOpFun(src, tokens, ast, extra, functionNode: m) {
-                manual |= C11ExprOps.protoBitForTok(src, tokens, tok: AstArena.nodeToken(ast, m), isConformance: false)
-            }
+            else if mk == AstKind.conformanceDeclaration && AstArena.nodeAux(ast, m) == 0 { want |= C11ExprOps.protoBitForTok(src, tokens, tok: AstArena.nodeToken(ast, m), isConformance: true) }
+            else if mk == AstKind.funDeclaration && !C11ExprOps.isSkippableSynthOrOpFun(src, tokens, ast, extra, functionNode: m) { manual |= C11ExprOps.protoBitForTok(src, tokens, tok: AstArena.nodeToken(ast, m), isConformance: false) }
         }
         hasFields ? (want & ~manual) : 0
     }
@@ -481,8 +490,7 @@ test "C11ExprOps emits C11 binary ops, enforces 4096-byte ceiling, and hoists st
     extra[0] = lit512
     extra[1] = lit513
     let arrN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.structLiteral, aux: 2, tok: 0, a: 0, b: 2)
-    let retS: u32 = AstArena.alloc(&ast, &st, kind: AstKind.returnStatement, aux: 0, tok: 0, a: arrN, b: 0)
-    extra[2] = retS
+    extra[2] = AstArena.alloc(&ast, &st, kind: AstKind.returnStatement, aux: 0, tok: 0, a: arrN, b: 0)
     let blk: u32 = AstArena.alloc(&ast, &st, kind: AstKind.block, aux: 0, tok: 0, a: 2, b: 1)
     cur[0] = 0
     C11ExprOps.hoistSpanLiteralsInFn(src, toks, ast, extra, body: blk, retTypeNode: 0, &out, &cur)

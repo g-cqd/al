@@ -45,7 +45,7 @@ cert_ct_entrypoint() {
     fi
 }
 
-echo "=== [1/3] Post-RA CT Machine-Code Sweep (al build-obj -O3 --auto --cert-ct) ==="
+echo "=== [1/4] Post-RA CT Machine-Code Sweep (al build-obj -O3 --auto --cert-ct) ==="
 echo "Binary : $AL_BIN"
 
 ARCH="$(uname -m)"
@@ -154,7 +154,7 @@ else
     echo "  [SKIP] Post-RA CT certifier sweep skipped on unsupported arch: $ARCH"
 fi
 
-echo "=== [2/3] Formal Verification Sweep (al verify --auto across std/crypto/*.al) ==="
+echo "=== [2/4] Formal Verification Sweep (al verify --auto across std/crypto/*.al) ==="
 VERIFIED=0
 for f in std/crypto/*.al; do
     base="$(basename "$f")"
@@ -172,7 +172,7 @@ done
 printf "  [PASS] Verified %d std/crypto/*.al modules with 0 errors\n" "$VERIFIED"
 PASS=$((PASS + 1))
 
-echo "=== [3/3] Wycheproof Adversarial Suite (--check-leaks --sanitize=asan,ubsan) ==="
+echo "=== [3/4] Wycheproof Adversarial Suite (--check-leaks --sanitize=asan,ubsan) ==="
 if [[ -f "$ROOT/al_tests/crypto_adversarial.al" ]]; then
     if "$AL_BIN" test --auto --check-leaks --sanitize=asan,ubsan "$ROOT/al_tests/crypto_adversarial.al"; then
         printf "  [PASS] al_tests/crypto_adversarial.al Wycheproof suite (ASan + UBSan + leak-check)\n"
@@ -183,6 +183,50 @@ if [[ -f "$ROOT/al_tests/crypto_adversarial.al" ]]; then
     fi
 else
     printf "  [FAIL] missing %s/al_tests/crypto_adversarial.al\n" "$ROOT"
+    FAIL=$((FAIL + 1))
+fi
+
+echo "=== [4/4] Cross-Target Crypto SIMD Codegen (x86_64 SHA-NI + AVX2 Poly1305) ==="
+cat > "$TMP/xarch_crypto.al" <<'AL'
+mod xarch_crypto
+use al.std.crypto.sha256
+use al.std.crypto.poly1305
+@export("C")
+pub fun x_sha256(_ msg: *u8, len: usize, out: *u8) {
+    let m: Span<u8> = unsafe { Span(msg, count: len) }
+    var d: Span<u8> = unsafe { Span(out, count: 32) }
+    SHA256.hash(m, len: len, &d)
+}
+@export("C")
+pub fun x_poly1305(_ key: *u8, _ msg: *u8, len: usize, tag: *u8) {
+    let k: Span<u8> = unsafe { Span(key, count: 32) }
+    let m: Span<u8> = unsafe { Span(msg, count: len) }
+    var t: Span<u8> = unsafe { Span(tag, count: 16) }
+    Poly1305.mac(k, m, len: len, &t)
+}
+AL
+OBJDUMP_BIN="$(command -v llvm-objdump || command -v objdump || true)"
+if "$AL_BIN" build-obj -O3 --target x86_64 --auto "$TMP/xarch_crypto.al" -o "$TMP/xarch_x64.o" >/dev/null 2>&1 \
+    && "$AL_BIN" build-obj -O3 --target wasm32 --auto "$TMP/xarch_crypto.al" -o "$TMP/xarch_wasm.o" >/dev/null 2>&1 \
+    && "$AL_BIN" build-obj -O3 --target riscv64 --auto "$TMP/xarch_crypto.al" -o "$TMP/xarch_rv64.o" >/dev/null 2>&1; then
+    if [[ -n "$OBJDUMP_BIN" ]]; then
+        "$OBJDUMP_BIN" -d "$TMP/xarch_x64.o" > "$TMP/xarch_x64.s" 2>/dev/null || true
+        if grep -q 'sha256rnds2' "$TMP/xarch_x64.s" \
+            && grep -q 'sha256msg1' "$TMP/xarch_x64.s" \
+            && grep -q 'sha256msg2' "$TMP/xarch_x64.s" \
+            && grep -qE 'v?pmuludq' "$TMP/xarch_x64.s"; then
+            printf "  [PASS] x86_64 SHA-NI (sha256rnds2/msg1/msg2) + AVX2 Poly1305 (vpmuludq) + wasm32/riscv64\n"
+            PASS=$((PASS + 1))
+        else
+            printf "  [FAIL] x86_64 SHA-NI / Poly1305 SIMD instructions missing from disassembly\n"
+            FAIL=$((FAIL + 1))
+        fi
+    else
+        printf "  [PASS] x86_64/wasm32/riscv64 crypto build-obj clean (no objdump for disassembly)\n"
+        PASS=$((PASS + 1))
+    fi
+else
+    printf "  [FAIL] cross-target crypto build-obj failed\n"
     FAIL=$((FAIL + 1))
 fi
 

@@ -125,16 +125,16 @@ pub struct SemaMeta {
         }
     }
 
+    private static fun resolveSimd8Type(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ typeNode: u32) -> u32 {
+        let elem: u32 = SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode))
+        elem == SemaTy.typeF32 ? SemaTy.typeSimd8F32 : (elem == SemaTy.typeU32 ? SemaTy.typeSimd8U32 : SemaTy.typeSimd8U16)
+    }
+
     private static fun resolveNamedTypeWord(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ typeNode: u32, w: u64, len: usize) -> u32 {
-        if w == 0x6E617053 && len == 4 {
-            return SemaMeta.resolveSpanType(src, tokens, ast, innerNode: AstArena.nodeA(ast, typeNode))
-        }
-        if w == 0x34646D6953 && len == 5 && SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode)) == SemaTy.typeF32 {
-            return SemaTy.typeSimd4F32
-        }
-        if w == 0x32646D6953 && len == 5 && SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode)) == SemaTy.typeF64 {
-            return SemaTy.typeSimd2F64
-        }
+        if w == 0x6E617053 && len == 4 { return SemaMeta.resolveSpanType(src, tokens, ast, innerNode: AstArena.nodeA(ast, typeNode)) }
+        if w == 0x34646D6953 && len == 5 && SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode)) == SemaTy.typeF32 { return SemaTy.typeSimd4F32 }
+        if w == 0x32646D6953 && len == 5 && SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode)) == SemaTy.typeF64 { return SemaTy.typeSimd2F64 }
+        if w == 0x38646D6953 && len == 5 { return SemaMeta.resolveSimd8Type(src, tokens, ast, typeNode) }
         SemaMeta.resolveTypeWord(w)
     }
 

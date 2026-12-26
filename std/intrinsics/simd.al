@@ -273,8 +273,9 @@ pub struct Simd16<T> {
     pub native "intrinsic" fun movemask64(_ b: Simd16<u8>, _ c: Simd16<u8>, _ d: Simd16<u8>) -> u64
 }
 
-/// 128-bit hardware SIMD vector of eight `u16` lanes (`<8 x i16>`, BSOTA-11 `IDX-C4` / `t611`).
-/// Compiler lowers `Simd8<u16>` via `Simd8__{splat,make,lane,add,sub,mul,and,or,xor}` & `LlvmTy.simd8U16()` (`id=51`).
+/// Hardware SIMD vector of eight lanes: 128-bit `Simd8<u16>` (`<8 x i16>`, `id=51`),
+/// 256-bit `Simd8<f32>` (`<8 x float>`, `id=52`, native AVX2 YMM / RVV / 2x128-bit NEON), and
+/// 256-bit `Simd8<u32>` (`<8 x i32>`, `id=53`).
 pub struct Simd8<T> {
     pub let lo: u64
     pub let hi: u64

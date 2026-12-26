@@ -20,6 +20,7 @@ use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_proto
 use compiler.emit.llvm_rt_hdr
+use compiler.emit.llvm_simd_ops
 use compiler.emit.llvm_str_ops
 use compiler.emit.llvm_sync
 use compiler.parser.cursor
@@ -381,6 +382,8 @@ pub struct LlvmExprP5 {
             case 22 { LlvmExprP3.synthSimd2Token(src, tokens, nameToken: nameToken) != 0 || LlvmExprP5.isSimd4ToSimd2Tok(LlvmExprP2.synthSimd4Token(src, tokens, nameToken: nameToken)) }
             case 50 { LlvmExprP5.isSimd2F64BinTok(src, tokens, nameToken: nameToken) }
             case 51 { (nameToken as usize) < tokens.count && LlvmExprP5.synthSimd8Method(src, tokens[nameToken as usize]) != 0 }
+            case 52 { (nameToken as usize) < tokens.count && LlvmSimdOps.synthSimd8F32Method(src, tokens[nameToken as usize]) != 0 }
+            case 53 { (nameToken as usize) < tokens.count && LlvmSimdOps.synthSimd8U32Method(src, tokens[nameToken as usize]) != 0 }
             default { false }
         }
     }

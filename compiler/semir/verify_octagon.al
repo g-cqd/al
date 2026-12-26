@@ -19,20 +19,20 @@ use compiler.tcb.tnum_core
 /// Potential matrix `dbm: Span<u64>` stores signed `i64` weights bit-cast to `u64` for 100% C11-seed safety.
 pub struct SemOctagonPass {
     /// Positive infinity sentinel (`0x3FFF_FFFF_FFFF_FFFF`, safe against `inf + inf` overflow).
-    pub static fun inf() -> i64 spec { effects no_alloc, no_recursion } { 0x3FFF_FFFF_FFFF_FFFF }
+    pub static var inf: i64 spec { effects no_alloc, no_recursion } { 0x3FFF_FFFF_FFFF_FFFF }
 
     /// Maximum unsigned `usize` length safely embeddable in signed 64-bit Octagon potentials (`2^62`).
-    pub static fun maxSafeUsize() -> u64 spec { effects no_alloc, no_recursion } { 0x4000_0000_0000_0000 }
+    pub static var maxSafeUsize: u64 spec { effects no_alloc, no_recursion } { 0x4000_0000_0000_0000 }
 
     /// Guards `usize` domain bounds (`val < 2^62`) against `i64` sign-flip (`FV-C4`).
     pub static fun isSafeUsizeBound(_ val: u64) -> bool spec { effects no_alloc, no_recursion } {
-        val < SemOctagonPass.maxSafeUsize()
+        val < SemOctagonPass.maxSafeUsize
     }
 
     @inline(always)
     private static fun rd(_ dbm: Span<u64>, _ idx: usize) -> i64
     spec { effects no_alloc, no_recursion } {
-        idx < dbm.count ? (dbm[idx] as i64) : SemOctagonPass.inf()
+        idx < dbm.count ? (dbm[idx] as i64) : SemOctagonPass.inf
     }
 
     @inline(always)
@@ -43,7 +43,7 @@ pub struct SemOctagonPass {
 
     private static fun addSat(_ a: i64, _ b: i64) -> i64
     spec { effects no_alloc, no_recursion } {
-        let infV: i64 = SemOctagonPass.inf()
+        let infV: i64 = SemOctagonPass.inf
         if a >= infV || b >= infV { return infV }
         var ok = Span<u32>(stack: 1)
         ok[0] = 1
@@ -61,7 +61,7 @@ pub struct SemOctagonPass {
     pub static fun initTop(dbm: inout Span<u64>, nVars: usize)
     spec { effects no_alloc, no_recursion } {
         let dim: usize = nVars *% 2
-        let infV: i64 = SemOctagonPass.inf()
+        let infV: i64 = SemOctagonPass.inf
         for r in 0..dim {
             for c in 0..dim {
                 SemOctagonPass.wr(&dbm, r *% dim +% c, r == c ? 0 : infV)
@@ -72,7 +72,7 @@ pub struct SemOctagonPass {
     /// Adds difference constraint `x_j - x_i <= bound` (and coherent dual `x_i^- - x_j^- <= bound`).
     pub static fun addDiff(dbm: inout Span<u64>, nVars: usize, i: usize, j: usize, bound: i64)
     spec { effects no_alloc, no_recursion } {
-        if i >= nVars || j >= nVars || bound >= SemOctagonPass.inf() { return }
+        if i >= nVars || j >= nVars || bound >= SemOctagonPass.inf { return }
         let dim: usize = nVars *% 2
         SemOctagonPass.minAssign(&dbm, idx: (i *% 2) *% dim +% (j *% 2), val: bound)
         SemOctagonPass.minAssign(&dbm, idx: (j *% 2 +% 1) *% dim +% (i *% 2 +% 1), val: bound)
@@ -85,7 +85,7 @@ pub struct SemOctagonPass {
         var ok = Span<u32>(stack: 1)
         ok[0] = 1
         let twoU: i64 = TcbCheckedI64.mul(u, 2, &ok)
-        if ok[0] == 0 || twoU >= SemOctagonPass.inf() { return }
+        if ok[0] == 0 || twoU >= SemOctagonPass.inf { return }
         let dim: usize = nVars *% 2
         SemOctagonPass.minAssign(&dbm, idx: (i *% 2 +% 1) *% dim +% (i *% 2), val: twoU)
     }
@@ -97,7 +97,7 @@ pub struct SemOctagonPass {
         var ok = Span<u32>(stack: 1)
         ok[0] = 1
         let negTwoL: i64 = TcbCheckedI64.mul(l, -2, &ok)
-        if ok[0] == 0 || negTwoL >= SemOctagonPass.inf() { return }
+        if ok[0] == 0 || negTwoL >= SemOctagonPass.inf { return }
         let dim: usize = nVars *% 2
         SemOctagonPass.minAssign(&dbm, idx: (i *% 2) *% dim +% (i *% 2 +% 1), val: negTwoL)
     }
@@ -107,7 +107,7 @@ pub struct SemOctagonPass {
     spec { effects no_alloc, no_recursion } {
         let dim: usize = nVars *% 2
         let v: i64 = SemOctagonPass.rd(dbm, (i *% 2 +% 1) *% dim +% (i *% 2))
-        if i >= nVars || v >= SemOctagonPass.inf() { return SemOctagonPass.inf() }
+        if i >= nVars || v >= SemOctagonPass.inf { return SemOctagonPass.inf }
         v >= 0 ? (v / 2) : ((v -% 1) / 2)
     }
 
@@ -115,7 +115,7 @@ pub struct SemOctagonPass {
     pub static fun getLower(_ dbm: Span<u64>, nVars: usize, i: usize) -> i64
     spec { effects no_alloc, no_recursion } {
         let dim: usize = nVars *% 2
-        let infV: i64 = SemOctagonPass.inf()
+        let infV: i64 = SemOctagonPass.inf
         let v: i64 = SemOctagonPass.rd(dbm, (i *% 2) *% dim +% (i *% 2 +% 1))
         if i >= nVars || v >= infV { return 0 -% infV }
         let half: i64 = v >= 0 ? (v / 2) : ((v -% 1) / 2)
@@ -125,14 +125,14 @@ pub struct SemOctagonPass {
     /// Reads difference upper bound `x_j - x_i <= result` (`inf()` if unbounded).
     pub static fun getDiff(_ dbm: Span<u64>, nVars: usize, i: usize, j: usize) -> i64
     spec { effects no_alloc, no_recursion } {
-        if i >= nVars || j >= nVars { return SemOctagonPass.inf() }
+        if i >= nVars || j >= nVars { return SemOctagonPass.inf }
         let dim: usize = nVars *% 2
         SemOctagonPass.rd(dbm, (i *% 2) *% dim +% (j *% 2))
     }
 
     private static fun relaxRowCol(dbm: inout Span<u64>, dim: usize, k: usize)
     spec { effects no_alloc, no_recursion } {
-        let infV: i64 = SemOctagonPass.inf()
+        let infV: i64 = SemOctagonPass.inf
         for r in 0..dim {
             let rk: i64 = SemOctagonPass.rd(dbm, r *% dim +% k)
             if rk >= infV { continue }
@@ -147,11 +147,11 @@ pub struct SemOctagonPass {
     private static fun strengthenRow(dbm: inout Span<u64>, dim: usize, r: usize)
     spec { effects no_alloc, no_recursion } {
         let dr: i64 = SemOctagonPass.rd(dbm, r *% dim +% (r ^ 1))
-        if dr >= SemOctagonPass.inf() { return }
+        if dr >= SemOctagonPass.inf { return }
         let h1: i64 = dr >= 0 ? (dr / 2) : ((dr -% 1) / 2)
         for c in 0..dim {
             let dc: i64 = SemOctagonPass.rd(dbm, (c ^ 1) *% dim +% c)
-            if dc >= SemOctagonPass.inf() { continue }
+            if dc >= SemOctagonPass.inf { continue }
             let h2: i64 = dc >= 0 ? (dc / 2) : ((dc -% 1) / 2)
             SemOctagonPass.minAssign(&dbm, idx: r *% dim +% c, val: SemOctagonPass.addSat(h1, h2))
         }
@@ -184,7 +184,7 @@ pub struct SemOctagonPass {
 
     private static fun pickThreshold(_ val: i64, _ thresholds: Span<u64>, nThresh: usize) -> i64
     spec { effects no_alloc, no_recursion } {
-        let infV: i64 = SemOctagonPass.inf()
+        let infV: i64 = SemOctagonPass.inf
         var best: i64 = infV
         for i in 0..nThresh {
             let tv: i64 = SemOctagonPass.rd(thresholds, i)
@@ -210,7 +210,7 @@ pub struct SemOctagonPass {
     pub static fun narrow(widened: inout Span<u64>, _ next: Span<u64>, nVars: usize)
     spec { effects no_alloc, no_recursion } {
         let total: usize = (nVars *% 2) *% (nVars *% 2)
-        let infV: i64 = SemOctagonPass.inf()
+        let infV: i64 = SemOctagonPass.inf
         for k in 0..total {
             if k < widened.count && k < next.count && (widened[k] as i64) >= infV && (next[k] as i64) < infV {
                 widened[k] = next[k]
@@ -225,7 +225,7 @@ pub struct SemOctagonPass {
         let dim: usize = nVars *% 2
         let p: usize = v *% 2
         let n: usize = p +% 1
-        let infV: i64 = SemOctagonPass.inf()
+        let infV: i64 = SemOctagonPass.inf
         for k in 0..dim {
             if k != p {
                 SemOctagonPass.wr(&dbm, p *% dim +% k, infV)
@@ -248,7 +248,7 @@ pub struct SemOctagonPass {
 
     private static fun isWrapSafeRange(curLo: i64, curHi: i64, delta: i64, maxUnsigned: u64) -> bool
     spec { effects no_alloc, no_recursion } {
-        if !SemOctagonPass.isSafeUsizeBound(maxUnsigned) || curLo < 0 || curHi >= SemOctagonPass.inf() { return false }
+        if !SemOctagonPass.isSafeUsizeBound(maxUnsigned) || curLo < 0 || curHi >= SemOctagonPass.inf { return false }
         var ok = Span<u32>(stack: 1)
         ok[0] = 1
         let hiNext: i64 = TcbCheckedI64.add(curHi, delta, &ok)
@@ -279,10 +279,10 @@ pub struct SemOctagonPass {
             SemOctagonPass.wr(&dbm, k *% dim +% n, SemOctagonPass.addSat(SemOctagonPass.rd(dbm, k *% dim +% n), 0 -% delta))
             SemOctagonPass.wr(&dbm, n *% dim +% k, SemOctagonPass.addSat(SemOctagonPass.rd(dbm, n *% dim +% k), delta))
         }
-        SemOctagonPass.wr(&dbm, p *% dim +% n, SemOctagonPass.inf())
-        SemOctagonPass.wr(&dbm, n *% dim +% p, SemOctagonPass.inf())
-        if curLo > (0 -% SemOctagonPass.inf()) { SemOctagonPass.addLower(&dbm, nVars: nVars, i: v, l: SemOctagonPass.addSat(curLo, delta)) }
-        if curHi < SemOctagonPass.inf() { SemOctagonPass.addUpper(&dbm, nVars: nVars, i: v, u: SemOctagonPass.addSat(curHi, delta)) }
+        SemOctagonPass.wr(&dbm, p *% dim +% n, SemOctagonPass.inf)
+        SemOctagonPass.wr(&dbm, n *% dim +% p, SemOctagonPass.inf)
+        if curLo > (0 -% SemOctagonPass.inf) { SemOctagonPass.addLower(&dbm, nVars: nVars, i: v, l: SemOctagonPass.addSat(curLo, delta)) }
+        if curHi < SemOctagonPass.inf { SemOctagonPass.addUpper(&dbm, nVars: nVars, i: v, u: SemOctagonPass.addSat(curHi, delta)) }
         true
     }
 
@@ -433,12 +433,12 @@ suite "compiler.semir.verify_octagon — ELINA Octagon Widening & Tnum Reduced P
         expect(SemOctagonPass.getLower(dbm, nVars: 2, i: 0) == 0 && SemOctagonPass.getUpper(dbm, nVars: 2, i: 0) == 15)
 
         expect(!SemOctagonPass.transferAddConst(&dbm, nVars: 2, v: 0, delta: 4, isWrapping: true, maxUnsigned: 16))
-        expect(SemOctagonPass.getUpper(dbm, nVars: 2, i: 0) == SemOctagonPass.inf())
+        expect(SemOctagonPass.getUpper(dbm, nVars: 2, i: 0) == SemOctagonPass.inf)
 
         expect(SemOctagonPass.reduceWithTnum(&dbm, nVars: 2, v: 0, tnumV: 4, tnumM: 3))
         expect(SemOctagonPass.reduceWithTnum(&dbm, nVars: 2, v: 1, tnumV: 8, tnumM: 7))
         SemOctagonPass.havocAliasMask(&dbm, nVars: 2, aliasMask: 2)
-        expect(SemOctagonPass.getUpper(dbm, nVars: 2, i: 0) == 7 && SemOctagonPass.getUpper(dbm, nVars: 2, i: 1) == SemOctagonPass.inf())
+        expect(SemOctagonPass.getUpper(dbm, nVars: 2, i: 0) == 7 && SemOctagonPass.getUpper(dbm, nVars: 2, i: 1) == SemOctagonPass.inf)
 
         expect(!SemOctagonPass.isSafeUsizeBound(0x4000_0000_0000_0000))
         expect(!SemOctagonPass.reduceWithTnum(&dbm, nVars: 2, v: 0, tnumV: 0, tnumM: 0xFFFF_FFFF_FFFF_FFFF))

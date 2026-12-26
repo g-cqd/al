@@ -26,7 +26,7 @@ spec {
         &words, &cnt, op: SemOp.opRet, qualifiers: 0,
         flags: 0, typeID: SemType.typeU64(), arg0: s0, arg1: 0
     )
-    if SemIfcCheck.checkFunction(words, instCount: 2, retQual: 0, &diag) != SemIfcCheck.diagRetFlow() {
+    if SemIfcCheck.checkFunction(words, instCount: 2, retQual: 0, &diag) != SemIfcCheck.diagRetFlow {
         return false
     }
     // Same function with secret return (retQual = qualSecret) is clean.
@@ -44,7 +44,7 @@ spec {
         &words, &cnt, op: SemOp.opCondBr, qualifiers: 0,
         flags: 0, typeID: SemType.typeVoid(), arg0: secCond, arg1: 1
     )
-    if SemIfcCheck.checkFunction(words, instCount: 2, retQual: 0, &diag) != SemIfcCheck.diagSecretBranch() {
+    if SemIfcCheck.checkFunction(words, instCount: 2, retQual: 0, &diag) != SemIfcCheck.diagSecretBranch {
         return false
     }
 
@@ -58,7 +58,7 @@ spec {
         &words, &cnt, op: SemOp.opCall, qualifiers: 0,
         flags: 0, typeID: SemType.typeVoid(), arg0: 7, arg1: untArg
     )
-    SemIfcCheck.checkFunction(words, instCount: 2, retQual: 0, &diag) == SemIfcCheck.diagCallFlow()
+    SemIfcCheck.checkFunction(words, instCount: 2, retQual: 0, &diag) == SemIfcCheck.diagCallFlow
 }
 
 /// Verifies linear use-after-move, double-release, linear leak, and clean `opDeferEdge` release.

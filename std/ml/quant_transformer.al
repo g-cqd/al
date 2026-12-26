@@ -259,8 +259,8 @@ test "QuantTransformer executes end-to-end 2-layer Q4_0 GQA + FlashAttention-2 q
 
     let kvLayout = KvCacheLayout(numLayers: 2, maxSeqLen: 16, numKvHeads: 2, headDim: 8)
     let scLayout: HfScratchLayout = HfScratchLayout.forConfig(cfg, maxSeqLen: 16)
-    var kCache = Span<f32>(heap: kvLayout.totalElements())
-    var vCache = Span<f32>(heap: kvLayout.totalElements())
+    var kCache = Span<f32>(heap: kvLayout.totalElements)
+    var vCache = Span<f32>(heap: kvLayout.totalElements)
     var scratch = Span<f32>(heap: scLayout.totalElements)
     var invFreq = Span<f32>(stack: 8)
     expect(RotaryEmbedding.fillInverseFrequencies(headDim: 8, theta: 10000.0, scaling: RopeScalingConfig.none(), &invFreq))

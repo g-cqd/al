@@ -20,6 +20,7 @@ use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_pco
 use compiler.emit.llvm_pco_monoid
+use compiler.emit.llvm_simd_ops
 use compiler.emit.llvm_raii
 use compiler.emit.llvm_str_ops
 use compiler.emit.llvm_str_ops2
@@ -434,23 +435,14 @@ pub struct LlvmExprEmit2 {
         2
     }
 
-    private static fun synthSimd2F64Method(_ src: Span<u8>, _ t: u64) -> u32 {
-        if AstArena.tokenIsWord(src, t, 0x656E616C, len: 4) { return 0xFFFF_FF72 }
-        if AstArena.tokenIsWord(src, t, 0x646461, len: 3) { return 0xFFFF_FF73 }
-        if AstArena.tokenIsWord(src, t, 0x627573, len: 3) { return 0xFFFF_FF74 }
-        if AstArena.tokenIsWord(src, t, 0x6C756D, len: 3) { return 0xFFFF_FF75 }
-        AstArena.tokenIsWord(src, t, 0x766964, len: 3) ? 0xFFFF_FF76 : 0
-    }
-
     /// Computes SIMD instance method synthetic token (`0` if not a SIMD method).
     pub static fun simdMethodSynthTok(_ src: Span<u8>, _ tokens: Span<u64>, tyId: u32, nameToken: u32) -> u32 {
         if tyId == 20 { return LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) }
         if tyId == 21 { return LlvmExprP2.synthSimd4Token(src, tokens, nameToken: nameToken) }
         if tyId == 40 { return LlvmExprP2.synthSimd4F32Token(src, tokens, nameToken: nameToken) }
         if tyId == 22 { return LlvmExprP3.synthSimd2Token(src, tokens, nameToken: nameToken) }
-        if tyId == 50 && (nameToken as usize) < tokens.count { return LlvmExprEmit2.synthSimd2F64Method(src, tokens[nameToken as usize]) }
         if tyId == 51 && (nameToken as usize) < tokens.count { return LlvmExprP5.synthSimd8Method(src, tokens[nameToken as usize]) }
-        0
+        tyId >= 50 ? LlvmSimdOps.synthSimdHiMethod(src, tokens, tyId: tyId, nameToken: nameToken) : 0
     }
 
     /// Returns `true` when `node` is a `Simd4<f32>` or `Simd2<f64>` static call (`make`/`splat`/`load`/`loadF16`).

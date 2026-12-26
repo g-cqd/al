@@ -33,6 +33,8 @@ pub struct SemaTy {
     pub static var typeSimd4F32: u32 { 42 }
     pub static var typeSimd2F64: u32 { 50 }
     pub static var typeSimd8U16: u32 { 51 }
+    pub static var typeSimd8F32: u32 { 52 }
+    pub static var typeSimd8U32: u32 { 53 }
     pub static var typeSpanU16: u32 { 43 }
     pub static var typeSpanI16: u32 { 44 }
     pub static var typeSpanI8: u32 { 45 }

@@ -36,7 +36,7 @@ pub struct TpdeSeam {
 
     private static fun rtldDefault() -> Str {
         let raw: u64 = Target.os == .macOS ? (0 -% 2) : 0
-        unsafe { UnsafeRawBuffer.u64ToPointer(raw) }
+        raw as Str
     }
 
     private static fun resolveSym(_ name: Str) -> Str {
@@ -249,7 +249,7 @@ pub struct TpdeSeam {
         if base >= slots.count { return 0 }
         let _ep: u64 = TpdeSeam.enterRead(epochState, &readers, threadSlot: threadSlot)
         let fnPtr: u64 = TpdeSeam.loadAcquireU64(slots, at: base)
-        let res: u64 = fnPtr != 0 ? unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(fnPtr), a, b) } : 0
+        let res: u64 = fnPtr != 0 ? unsafe { UnsafeRawBuffer.call2(fnPtr as Str, a, b) } : 0
         TpdeSeam.exitRead(&readers, threadSlot: threadSlot)
         res
     }

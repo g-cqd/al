@@ -54,7 +54,7 @@ pub struct SemType {
         effects no_alloc, no_recursion
         ensures result == 10
     } { 10 }
-    pub static fun typeF32() -> u32 spec {
+    pub static var typeF32: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 11
     } { 11 }
@@ -64,27 +64,27 @@ pub struct SemType {
     } { 12 }
 
     // Composite type kind tags stored in the interning table (`kind: u8 | flags: u8 | aux: u16 | payload: u32`)
-    pub static fun kindScalar() -> u8 spec {
+    pub static var kindScalar: u8 spec {
         effects no_alloc, no_recursion
         ensures result == 0
     } { 0 }
-    pub static fun kindSpan() -> u8 spec {
+    pub static var kindSpan: u8 spec {
         effects no_alloc, no_recursion
         ensures result == 1
     } { 1 }
-    pub static fun kindStruct() -> u8 spec {
+    pub static var kindStruct: u8 spec {
         effects no_alloc, no_recursion
         ensures result == 2
     } { 2 }
-    pub static fun kindEnum() -> u8 spec {
+    pub static var kindEnum: u8 spec {
         effects no_alloc, no_recursion
         ensures result == 3
     } { 3 }
-    pub static fun kindFnType() -> u8 spec {
+    pub static var kindFnType: u8 spec {
         effects no_alloc, no_recursion
         ensures result == 4
     } { 4 }
-    pub static fun kindLocalStruct() -> u8 spec {
+    pub static var kindLocalStruct: u8 spec {
         effects no_alloc, no_recursion
         ensures result == 5
     } { 5 }
@@ -284,7 +284,7 @@ pub struct SemType {
     } {
         let mutFlag: u16 = isMut ? 1 : 0
         let entry: u64 = SemType.packTypeEntry(
-            kind: SemType.kindSpan(),
+            kind: SemType.kindSpan,
             qualifiers: qualifiers,
             aux: mutFlag,
             payload: elementType
@@ -306,7 +306,7 @@ pub struct SemType {
     } {
         let q: u8 = SemType.joinQualifiers(qualifiers, SemType.qualLocal())
         let entry: u64 = SemType.packTypeEntry(
-            kind: SemType.kindLocalStruct(),
+            kind: SemType.kindLocalStruct,
             qualifiers: q,
             aux: fieldCount,
             payload: symbolID

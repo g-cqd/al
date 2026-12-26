@@ -81,7 +81,8 @@ pub struct DriverCapiRtCore {
     }
 
     private static fun symFromHost(_ name: Str) -> u64 {
-        DriverCapiRtCore.sym(unsafe { UnsafeRawBuffer.u64ToPointer(Target.os == .macOS ? (0 -% 2) : 0) }, name)
+        let raw: u64 = Target.os == .macOS ? (0 -% 2) : 0
+        DriverCapiRtCore.sym(raw as Str, name)
     }
 
     /// Emits `LLVMBuildFreeze` on `val` (`AL-SEC-11` / `t683`) so raw-pointer/FFI/uninit `undef`/`poison` cannot trigger UB.

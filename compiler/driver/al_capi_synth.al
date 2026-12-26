@@ -296,11 +296,55 @@ pub struct DriverCapiSynth {
         }
     }
 
-    /// Resolves synthetic runtime tokens in `0xFFFF_FF10..0xFFFF_FF9F`.
+    /// Returns the runtime symbol name for 256-bit `Simd8<f32>` (`0xFFFF_FE80..0xFFFF_FE8D`) & `Simd8<u32>` (`0xFFFF_FE90..0xFFFF_FE9E`).
+    private static fun synthSimd8WideName(_ nameTok: u32) -> Str
+    spec { effects no_alloc, no_recursion } {
+        if nameTok <= 0xFFFF_FE8F {
+            switch nameTok {
+                case 0xFFFF_FE80 { "Simd8F32__make" }
+                case 0xFFFF_FE81 { "Simd8F32__splat" }
+                case 0xFFFF_FE82 { "Simd8F32__load" }
+                case 0xFFFF_FE83 { "Simd8F32__store" }
+                case 0xFFFF_FE84 { "Simd8F32__lane" }
+                case 0xFFFF_FE85 { "Simd8F32__add" }
+                case 0xFFFF_FE86 { "Simd8F32__sub" }
+                case 0xFFFF_FE87 { "Simd8F32__mul" }
+                case 0xFFFF_FE88 { "Simd8F32__div" }
+                case 0xFFFF_FE89 { "Simd8F32__fma" }
+                case 0xFFFF_FE8A { "Simd8F32__sqrt" }
+                case 0xFFFF_FE8B { "Simd8F32__min" }
+                case 0xFFFF_FE8C { "Simd8F32__max" }
+                default { "Simd8F32__reduce_add" }
+            }
+        } else {
+            switch nameTok {
+                case 0xFFFF_FE90 { "Simd8U32__make" }
+                case 0xFFFF_FE91 { "Simd8U32__splat" }
+                case 0xFFFF_FE92 { "Simd8U32__load" }
+                case 0xFFFF_FE93 { "Simd8U32__store" }
+                case 0xFFFF_FE94 { "Simd8U32__lane" }
+                case 0xFFFF_FE95 { "Simd8U32__add" }
+                case 0xFFFF_FE96 { "Simd8U32__sub" }
+                case 0xFFFF_FE97 { "Simd8U32__mul" }
+                case 0xFFFF_FE98 { "Simd8U32__and" }
+                case 0xFFFF_FE99 { "Simd8U32__or" }
+                case 0xFFFF_FE9A { "Simd8U32__xor" }
+                case 0xFFFF_FE9B { "Simd8U32__shl" }
+                case 0xFFFF_FE9C { "Simd8U32__shr" }
+                case 0xFFFF_FE9D { "Simd8U32__load_u8" }
+                default { "Simd8U32__store_u8" }
+            }
+        }
+    }
+
+    /// Resolves synthetic runtime tokens in `0xFFFF_FE80..0xFFFF_FF9F`.
     pub static fun synthModernOrAtomicName(_ nameTok: u32) -> Str
     spec {
         effects no_alloc, no_recursion
     } {
+        if nameTok >= 0xFFFF_FE80 && nameTok <= 0xFFFF_FE9F {
+            return DriverCapiSynth.synthSimd8WideName(nameTok)
+        }
         if nameTok <= 0xFFFF_FF2F {
             return DriverCapiSynth.synthSimd4ExtName(nameTok)
         }

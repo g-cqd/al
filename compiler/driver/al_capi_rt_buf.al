@@ -329,9 +329,7 @@ pub struct DriverCapiRtBuf {
         let alG: u64 = DriverCapiRtCore.c6(api[50], b, ct[5], DriverCapiRtCore.c2(api[5], alF, 0), ca.rawPtr as u64, 1, empty)
         let alV: u64 = DriverCapiRtCore.c4(api[33], b, ct[5], alG, empty)
         let _ala: u64 = DriverCapiRtCore.c2(api[68], alV, 8)
-        if !demote {
-            let _alo: u64 = DriverCapiRtCore.c2(api[92], alV, 2)
-        }
+        if !demote { let _alo: u64 = DriverCapiRtCore.c2(api[92], alV, 2) }
         let _alr: u64 = DriverCapiRtCore.c2(api[55], b, alV)
         ps[2] = ct[5]
         let asF: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "UnsafeRawBuffer__atomicStore", fty: DriverCapiRtCore.c4(api[13], ct[0], ps.rawPtr as u64, 3, 0))
@@ -339,9 +337,7 @@ pub struct DriverCapiRtBuf {
         let asG: u64 = DriverCapiRtCore.c6(api[50], b, ct[5], DriverCapiRtCore.c2(api[5], asF, 0), ca.rawPtr as u64, 1, empty)
         let asV: u64 = DriverCapiRtCore.c3(api[34], b, DriverCapiRtCore.c2(api[5], asF, 2), asG)
         let _asa: u64 = DriverCapiRtCore.c2(api[68], asV, 8)
-        if !demote {
-            let _aso: u64 = DriverCapiRtCore.c2(api[92], asV, 2)
-        }
+        if !demote { let _aso: u64 = DriverCapiRtCore.c2(api[92], asV, 2) }
         let _asr: u64 = DriverCapiRtCore.c1(api[56], b)
     }
 
@@ -350,7 +346,6 @@ pub struct DriverCapiRtBuf {
         let b: u64 = ct[19]
         var ps = Span<u64>(stack: 4)
         var ca = Span<u64>(stack: 4)
-        // Lock-free atomic-once pthread_key TLS (works in BOTH multi-threaded AOT AND macOS ORC LLJIT, RT-40).
         let gKey: u64 = DriverCapiRtBuf.makeInternalZeroGlobal(api, ct, ct[5], "__al_tls_key", align: 8)
         let gLock: u64 = DriverCapiRtBuf.makeInternalZeroGlobal(api, ct, ct[4], "__al_tls_lock", align: 4)
         let gReady: u64 = DriverCapiRtBuf.makeInternalZeroGlobal(api, ct, ct[4], "__al_tls_ready", align: 4)
@@ -364,8 +359,7 @@ pub struct DriverCapiRtBuf {
         let pssFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], "pthread_setspecific" as u64, pssTy)
         let tgF: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "UnsafeRawBuffer__tlsGet", fty: ekTy)
         ca[0] = DriverCapiRtCore.c6(api[57], b, ekTy, ekF, 0, 0, empty)
-        let pv: u64 = DriverCapiRtCore.c6(api[57], b, pgsTy, pgsFn, ca.rawPtr as u64, 1, empty)
-        let _rg: u64 = DriverCapiRtCore.c2(api[55], b, DriverCapiRtCore.c4(api[48], b, pv, ct[5], empty))
+        let _rg: u64 = DriverCapiRtCore.c2(api[55], b, DriverCapiRtCore.c4(api[48], b, DriverCapiRtCore.c6(api[57], b, pgsTy, pgsFn, ca.rawPtr as u64, 1, empty), ct[5], empty))
         let tsF: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "UnsafeRawBuffer__tlsSet", fty: DriverCapiRtCore.c4(api[13], ct[0], ps.rawPtr as u64, 1, 0))
         ca[0] = DriverCapiRtCore.c6(api[57], b, ekTy, ekF, 0, 0, empty)
         ca[1] = DriverCapiRtCore.c4(api[49], b, DriverCapiRtCore.c2(api[5], tsF, 0), ct[6], empty)
@@ -399,9 +393,7 @@ pub struct DriverCapiRtBuf {
     }
 
     private static fun setColdTrapCc(_ api: Span<u64>, _ ct: Span<u64>, rbTrap: u64) {
-        if ct.count >= 44 && ct[43] == 0 && api.count >= 118 && api[117] != 0 {
-            let _cc: u64 = DriverCapiRtCore.c2(api[117], rbTrap, 14)
-        }
+        if ct.count >= 44 && ct[43] == 0 && api.count >= 118 && api[117] != 0 { let _cc: u64 = DriverCapiRtCore.c2(api[117], rbTrap, 14) }
     }
 
     private static fun heapBufAllocName(_ k: usize) -> Str { k == 0 ? "HeapBuf__alloc" : (k == 1 ? "HeapBuf__alloc_u32" : (k == 2 ? "HeapBuf__alloc_u64" : "HeapBuf__alloc_obj")) }
@@ -416,20 +408,12 @@ pub struct DriverCapiRtBuf {
         let coldK: u64 = DriverCapiRtCore.c2(api[7], "cold" as u64, 4)
         let nrK: u64 = DriverCapiRtCore.c2(api[7], "noreturn" as u64, 8)
         let _tnw: u64 = DriverCapiRtCore.c3(api[9], trapFn, 0xFFFF_FFFF, ct[16])
-        if coldK != 0 {
-            let _tcold: u64 = DriverCapiRtCore.c3(api[9], trapFn, 0xFFFF_FFFF, DriverCapiRtCore.c3(api[8], ct[17], coldK, 0))
-        }
-        if nrK != 0 {
-            let _tnr: u64 = DriverCapiRtCore.c3(api[9], trapFn, 0xFFFF_FFFF, DriverCapiRtCore.c3(api[8], ct[17], nrK, 0))
-        }
+        if coldK != 0 { let _tcold: u64 = DriverCapiRtCore.c3(api[9], trapFn, 0xFFFF_FFFF, DriverCapiRtCore.c3(api[8], ct[17], coldK, 0)) }
+        if nrK != 0 { let _tnr: u64 = DriverCapiRtCore.c3(api[9], trapFn, 0xFFFF_FFFF, DriverCapiRtCore.c3(api[8], ct[17], nrK, 0)) }
         let rbTrap: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "UnsafeRawBuffer__trap", fty: trapTy)
         DriverCapiRtBuf.setColdTrapCc(api, ct, rbTrap: rbTrap)
-        if coldK != 0 {
-            let _rc: u64 = DriverCapiRtCore.c3(api[9], rbTrap, 0xFFFF_FFFF, DriverCapiRtCore.c3(api[8], ct[17], coldK, 0))
-        }
-        if nrK != 0 {
-            let _rn: u64 = DriverCapiRtCore.c3(api[9], rbTrap, 0xFFFF_FFFF, DriverCapiRtCore.c3(api[8], ct[17], nrK, 0))
-        }
+        if coldK != 0 { let _rc: u64 = DriverCapiRtCore.c3(api[9], rbTrap, 0xFFFF_FFFF, DriverCapiRtCore.c3(api[8], ct[17], coldK, 0)) }
+        if nrK != 0 { let _rn: u64 = DriverCapiRtCore.c3(api[9], rbTrap, 0xFFFF_FFFF, DriverCapiRtCore.c3(api[8], ct[17], nrK, 0)) }
         let _tc0: u64 = DriverCapiRtCore.c6(api[57], ct[19], trapTy, trapFn, 0, 0, empty)
         let _ur0: u64 = DriverCapiRtCore.c1(api[72], ct[19])
         ps[0] = ct[5]
@@ -438,9 +422,7 @@ pub struct DriverCapiRtBuf {
         let calFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], "calloc" as u64, calTy)
         let noAliasK: u64 = DriverCapiRtCore.c2(api[7], "noalias" as u64, 7)
         let _cnw: u64 = DriverCapiRtCore.c3(api[9], calFn, 0xFFFF_FFFF, ct[16])
-        if noAliasK != 0 {
-            let _cna: u64 = DriverCapiRtCore.c3(api[9], calFn, 0, DriverCapiRtCore.c3(api[8], ct[17], noAliasK, 0))
-        }
+        if noAliasK != 0 { let _cna: u64 = DriverCapiRtCore.c3(api[9], calFn, 0, DriverCapiRtCore.c3(api[8], ct[17], noAliasK, 0)) }
         ps[0] = ct[6]
         let frTy: u64 = DriverCapiRtCore.c4(api[13], ct[0], ps.rawPtr as u64, 1, 0)
         let frFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], "free" as u64, frTy)
@@ -480,5 +462,37 @@ pub struct DriverCapiRtBuf {
         DriverCapiRtBuf.initAtomicOps(api, ct, demote: demoteAtomics)
         DriverCapiRtBuf.initAtomicOps32(api, ct, demote: demoteAtomics)
         let _keep: u64 = rbTrap
+    }
+
+    /// Emits `t732` single test dispatch block (optional `AL_TEST_FILTER` `strstr(title, filter)` guard + pass/ran counter updates).
+    pub static fun emitOneTestRun(
+        _ api: Span<u64>, _ ct: Span<u64>, mFn: u64, t: usize, tfn: u64, titlePtr: u64,
+        _ refs: Span<u64>, _ fmts: Span<u64>, _ slots: Span<u64>
+    ) {
+        let em: u64 = ""
+        var ps = Span<u64>(stack: 4)
+        let bbDo: u64 = DriverCapiRtCore.c3(api[4], ct[17], mFn, "t_do" as u64)
+        let bbNext: u64 = DriverCapiRtCore.c3(api[4], ct[17], mFn, "t_nx" as u64)
+        let bbMatch: u64 = DriverCapiRtCore.c3(api[4], ct[17], mFn, "t_mt" as u64)
+        let _b0: u64 = DriverCapiRtCore.c4(api[54], ct[19], refs[5], bbMatch, bbDo)
+        let _pm: u64 = DriverCapiRtCore.c2(api[3], ct[19], bbMatch)
+        ps[0] = titlePtr
+        ps[1] = refs[4]
+        let hit: u64 = DriverCapiRtCore.c6(api[57], ct[19], refs[2], refs[3], ps.rawPtr as u64, 2, em)
+        let _b1: u64 = DriverCapiRtCore.c4(api[54], ct[19], DriverCapiRtCore.c5(api[45], ct[19], 33, hit, DriverCapiRtCore.c1(api[25], ct[6]), em), bbDo, bbNext)
+        let _pd: u64 = DriverCapiRtCore.c2(api[3], ct[19], bbDo)
+        let z0: u64 = DriverCapiRtCore.c3(api[24], ct[4], 0, 0)
+        if refs[6] != 0 { let _zfl: u64 = DriverCapiRtCore.c3(api[34], ct[19], z0, refs[6]) }
+        let ok: u64 = DriverCapiRtCore.c6(api[57], ct[19], DriverCapiRtCore.c1(api[12], tfn), tfn, 0, 0, em)
+        let _sr: u64 = DriverCapiRtCore.c3(api[34], ct[19], DriverCapiRtCore.c4(api[35], ct[19], DriverCapiRtCore.c4(api[33], ct[19], ct[4], slots[1], em), DriverCapiRtCore.c3(api[24], ct[4], 1, 0), em), slots[1])
+        let _sp: u64 = DriverCapiRtCore.c3(api[34], ct[19], DriverCapiRtCore.c4(api[35], ct[19], DriverCapiRtCore.c4(api[33], ct[19], ct[4], slots[0], em), DriverCapiRtCore.c4(api[46], ct[19], ok, ct[4], em), em), slots[0])
+        let failLn: u64 = refs[6] != 0 ? DriverCapiRtCore.c4(api[33], ct[19], ct[4], refs[6], em) : z0
+        ps[0] = DriverCapiRtCore.c5(api[61], ct[19], ok, fmts[0], DriverCapiRtCore.c5(api[61], ct[19], DriverCapiRtCore.c5(api[45], ct[19], 33, failLn, z0, em), fmts[2], fmts[1], em), em)
+        ps[1] = DriverCapiRtCore.c3(api[24], ct[4], t as u64, 0)
+        ps[2] = titlePtr
+        ps[3] = failLn
+        let _pr: u64 = DriverCapiRtCore.c6(api[57], ct[19], refs[0], refs[1], ps.rawPtr as u64, 4, em)
+        let _j1: u64 = DriverCapiRtCore.c2(api[53], ct[19], bbNext)
+        let _pn: u64 = DriverCapiRtCore.c2(api[3], ct[19], bbNext)
     }
 }

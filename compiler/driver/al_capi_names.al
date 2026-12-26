@@ -40,9 +40,17 @@ pub struct DriverCapiNames {
         (vf as u64) != 0 ? DriverCapiNames.c2(vf as u64, elemTy, lanes) : fallback
     }
 
+    private static fun buildSimdHiVecTy(_ ct: Span<u64>, _ id: u32) -> u64 {
+        switch id {
+            case 50 { DriverCapiNames.buildVecTy(ct[25], lanes: 2, fallback: ct[28]) }
+            case 51 { DriverCapiNames.buildVecTy(ct[3], lanes: 8, fallback: ct[27]) }
+            case 52 { DriverCapiNames.buildVecTy(ct[24], lanes: 8, fallback: ct[32]) }
+            default { DriverCapiNames.buildVecTy(ct[4], lanes: 8, fallback: ct[27]) }
+        }
+    }
+
     private static fun tyOfHi(_ ct: Span<u64>, _ id: u32) -> u64 {
-        if id == 50 { return DriverCapiNames.buildVecTy(ct[25], lanes: 2, fallback: ct[28]) }
-        if id == 51 { return DriverCapiNames.buildVecTy(ct[3], lanes: 8, fallback: ct[27]) }
+        if id >= 50 && id <= 53 { return DriverCapiNames.buildSimdHiVecTy(ct, id) }
         if id >= 44 && id <= 48 && ct.count >= 50 { return ct[(45 +% (id -% 44)) as usize] }
         if id >= 30 && id <= 39 { return ct[6] }
         if id == 40 { return ct[32] }

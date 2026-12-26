@@ -7,10 +7,10 @@
 /// expect(Poly1305.tagBytes == 16 && Poly1305.keyBytes == 32)
 /// ```
 ///
-/// Features a **4-way parallel ARM64 NEON Poly1305 kernel (`target(neon)`)** via `Poly1305Neon`
-/// (`UMULL.2D`/`UMLAL.2D`, 64 bytes per carry chain), paired with a Radix-2^44 `target(scalar)`
-/// fallback, zero heap allocation, zero recursion, FormalSAT-proven memory safety, and official
-/// RFC 8439 §2.5.2 & §2.8.2 test vectors.
+/// Features a **4-way parallel SIMD Poly1305 kernel (`target(simd)`)** via `Poly1305Neon`
+/// (ARM64 NEON `UMULL.2D`/`UMLAL.2D`, x86-64 AVX2, WASM SIMD128 — 64 bytes per carry chain),
+/// paired with a Radix-2^44 `target(scalar)` fallback, zero heap allocation, zero recursion,
+/// FormalSAT-proven memory safety, and official RFC 8439 §2.5.2 & §2.8.2 test vectors.
 proven mod al.std.crypto.poly1305
 
 use al.std.crypto.chacha20
@@ -97,8 +97,8 @@ pub struct Poly1305: Sendable {
         h[2] = a2
     }
 
-    /// 4-way parallel ARM64 NEON Poly1305 (`Poly1305Neon.feedQuads`, 64 bytes/iter) + Radix-2^44 tail.
-    private target(neon) static fun feedFullBlocks(h: inout Span<u64>, _ r: Span<u64>, _ msg: Span<u8>, fullBlocks: usize)
+    /// 4-way parallel SIMD Poly1305 (`Poly1305Neon.feedQuads`, 64 bytes/iter on ARM64/x86-64/WASM) + Radix-2^44 tail.
+    private target(simd) static fun feedFullBlocks(h: inout Span<u64>, _ r: Span<u64>, _ msg: Span<u8>, fullBlocks: usize)
     spec {
         effects no_alloc, no_recursion
         requires h.count >= 3 && r.count >= 5 && fullBlocks <= 62_500_000 && (fullBlocks << 4) <= msg.count

@@ -121,6 +121,10 @@ pub struct LlvmRenderNames {
             case 46 { LlvmRenderNames.putS("%al_reg2", &out, &cur) }
             case 47 { LlvmRenderNames.putS("%al_reg3", &out, &cur) }
             case 48 { LlvmRenderNames.putS("%al_reg4", &out, &cur) }
+            case 50 { LlvmRenderNames.putS("<2 x double>", &out, &cur) }
+            case 51 { LlvmRenderNames.putS("<8 x i16>", &out, &cur) }
+            case 52 { LlvmRenderNames.putS("<8 x float>", &out, &cur) }
+            case 53 { LlvmRenderNames.putS("<8 x i32>", &out, &cur) }
             default { C11Buf.putW(&out, &cur, 0x343669, len: 3) }
         }
     }

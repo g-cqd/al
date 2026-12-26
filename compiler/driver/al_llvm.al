@@ -24,13 +24,15 @@ pub struct DriverLlvm {
     private static fun tryOpenValidLlvm(_ path: Str) -> Str {
         let flags: i32 = Target.os == .linux ? 257 : 9
         let h: Str = dlopen(path, flags)
-        guard (h as u64) != 0 else { return 0 as Str }
+        let hAddr: u64 = h
+        if hAddr == 0 { return h }
         let sym: Str = dlsym(h, "LLVMContextCreate")
-        if (sym as u64) != 0 {
-            return h
-        }
+        let symAddr: u64 = sym
+        if symAddr != 0 { return h }
         let _c: i32 = dlclose(h)
-        0 as Str
+        let z: u64 = 0
+        let nullS: Str = z
+        nullS
     }
 
     private static fun openLibLlvmLinux() -> Str {
@@ -454,12 +456,30 @@ pub struct DriverLlvm {
         DriverLlvmLink.finishSingleObjLink(targetObj, effExe, linkFlags: linkFlags, sanRun: sanRun)
     }
 
+    /// Sets or clears `AL_TEST_FILTER` from `--filter <pat>` (`outPath` when `kind == 2`, `t732`).
+    private static fun applyTestFilterEnv(kind: u32, _ outPath: Str) {
+        if kind != 2 { return }
+        let isDef: bool = DriverFS.strEquals(outPath, "out.ll") || DriverFS.strLength(outPath) == 0
+        let raw: u64 = Target.os == .macOS ? (0 -% 2) : 0
+        let rtld: Str = raw
+        if isDef {
+            let unFn: Str = dlsym(rtld, "unsetenv")
+            let uAddr: u64 = unFn
+            if uAddr != 0 { let _u: u64 = unsafe { UnsafeRawBuffer.call1(unFn, "AL_TEST_FILTER" as u64) } }
+            return
+        }
+        let seFn: Str = dlsym(rtld, "setenv")
+        let sAddr: u64 = seFn
+        if sAddr != 0 { let _s: u64 = unsafe { UnsafeRawBuffer.call3(seFn, "AL_TEST_FILTER" as u64, outPath as u64, 1) } }
+    }
+
     /// Runs monolithic backend (or dual-pass ASan+TSan when `optLevel` encodes `--sanitize=all` on `kind == 2`).
     pub static fun executeMonolithicOrDualSan(
         kind: u32, optLevel: u32, _ outPath: Str, fileCount: usize, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>,
         _ binPool: Span<u64>, _ binMeta: Span<u32>, totalTests: u32
     ) -> i32 {
+        DriverLlvm.applyTestFilterEnv(kind: kind, outPath)
         let sanMode: u32 = DriverLlvmOpt.sanitizerMode(optLevel)
         if sanMode != 0 && (optLevel & 16_384) != 0 {
             DriverFS.printStr("error[E0013]: --cert-ct cannot be combined with --sanitize (sanitizer shadow checks violate constant-time guarantees)\n")

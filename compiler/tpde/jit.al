@@ -14,7 +14,7 @@ native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
 pub struct TpdeJit {
     private static fun rtldDefault() -> Str {
         let raw: u64 = Target.os == .macOS ? (0 -% 2) : 0
-        unsafe { UnsafeRawBuffer.u64ToPointer(raw) }
+        raw as Str
     }
 
     private static fun resolveSym(_ name: Str) -> Str {
@@ -95,19 +95,19 @@ pub struct TpdeJit {
     pub static fun invoke0(_ arena: Span<u64>) -> u64
     spec { requires arena.count >= 8 } {
         if arena[0] != TpdeJit.stateSealed || arena[4] != 1 || arena[1] == 0 { return 0 }
-        unsafe { UnsafeRawBuffer.call0(UnsafeRawBuffer.u64ToPointer(arena[1])) }
+        unsafe { UnsafeRawBuffer.call0(arena[1] as Str) }
     }
 
     pub static fun invoke1(_ arena: Span<u64>, _ a: u64) -> u64
     spec { requires arena.count >= 8 } {
         if arena[0] != TpdeJit.stateSealed || arena[4] != 1 || arena[1] == 0 { return 0 }
-        unsafe { UnsafeRawBuffer.call1(UnsafeRawBuffer.u64ToPointer(arena[1]), a) }
+        unsafe { UnsafeRawBuffer.call1(arena[1] as Str, a) }
     }
 
     pub static fun invoke2(_ arena: Span<u64>, _ a: u64, _ b: u64) -> u64
     spec { requires arena.count >= 8 } {
         if arena[0] != TpdeJit.stateSealed || arena[4] != 1 || arena[1] == 0 { return 0 }
-        unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(arena[1]), a, b) }
+        unsafe { UnsafeRawBuffer.call2(arena[1] as Str, a, b) }
     }
 
     /// Unmaps `arena` cleanly and transitions to `stateRetired`.

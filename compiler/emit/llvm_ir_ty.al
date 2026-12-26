@@ -33,9 +33,11 @@ pub struct LlvmTy {
     pub static var simd4: LlvmTy { LlvmTy(id: 21) }
     pub static var simd2: LlvmTy { LlvmTy(id: 22) }
     pub static var simd4F32: LlvmTy { LlvmTy(id: 40) }
-    /// Non-colliding 128-bit `Simd2<f64>` (`<2 x double>`) & `Simd8<u16>` (`<8 x i16>`, BSOTA-11 `IDX-C4`).
+    /// Non-colliding 128-bit `Simd2<f64>` (`<2 x double>`), `Simd8<u16>` (`<8 x i16>`), and 256-bit `Simd8<f32>` (`<8 x float>`), `Simd8<u32>` (`<8 x i32>`).
     pub static var simd2F64: LlvmTy { LlvmTy(id: 50) }
     pub static var simd8U16: LlvmTy { LlvmTy(id: 51) }
+    pub static var simd8F32: LlvmTy { LlvmTy(id: 52) }
+    pub static var simd8U32: LlvmTy { LlvmTy(id: 53) }
     /// Zero-global register `throws(E)` return aggregate `{ i64, i64, i1 }` (`val, err, isErr`).
     pub static var regThrow: LlvmTy { LlvmTy(id: 44) }
     /// Compact exact-size register struct `[1 x i64]` (`8 B`, W7).
@@ -194,6 +196,8 @@ pub struct LlvmTy {
             case 45 { return LlvmTy.spanI8 }
             case 50 { return LlvmTy.simd2F64 }
             case 51 { return LlvmTy.simd8U16 }
+            case 52 { return LlvmTy.simd8F32 }
+            case 53 { return LlvmTy.simd8U32 }
             default { return LlvmTy.i64 }
         }
         LlvmTy.i64

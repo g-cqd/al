@@ -318,6 +318,8 @@ pub struct LlvmObjRender {
             case 48 { LlvmObjRender.putS("%al_reg4", &out, &cur) }
             case 50 { LlvmObjRender.putS("<2 x double>", &out, &cur) }
             case 51 { LlvmObjRender.putS("<8 x i16>", &out, &cur) }
+            case 52 { LlvmObjRender.putS("<8 x float>", &out, &cur) }
+            case 53 { LlvmObjRender.putS("<8 x i32>", &out, &cur) }
             default { C11Buf.putW(&out, &cur, 0x343669, len: 3) }
         }
     }

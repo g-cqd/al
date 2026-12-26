@@ -217,8 +217,8 @@ test "FlashAttention onlineGqaDecode matches materialized GQA bit-closely and ho
     let cfgJson: Span<u8> = b"{\"model_type\":\"llama\",\"hidden_size\":32,\"num_hidden_layers\":1,\"num_attention_heads\":4,\"num_key_value_heads\":2,\"intermediate_size\":64,\"vocab_size\":16,\"max_position_embeddings\":16}"
     let cfg: HfModelConfig = HfConfigParser.parseConfigJson(cfgJson)
     let kvLayout = KvCacheLayout(numLayers: 1, maxSeqLen: 16, numKvHeads: 2, headDim: 8)
-    var kCache = Span<f32>(heap: kvLayout.totalElements())
-    var vCache = Span<f32>(heap: kvLayout.totalElements())
+    var kCache = Span<f32>(heap: kvLayout.totalElements)
+    var vCache = Span<f32>(heap: kvLayout.totalElements)
     var qVec = Span<f32>(stack: 32)
     var kStep = Span<f32>(stack: 16)
     var vStep = Span<f32>(stack: 16)

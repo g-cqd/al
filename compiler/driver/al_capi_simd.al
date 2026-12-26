@@ -25,50 +25,13 @@ pub struct DriverCapiSimd {
         let em: u64 = ""
         let v4: u64 = ct[27]
         var ps = Span<u64>(stack: 4)
-        var ca = Span<u64>(stack: 2)
-        // Simd4__make(i32, i32, i32, i32) -> <4 x i32>
-        for i in 0..4 {
-            ps[i] = ct[4]
-        }
+        for i in 0..4 { ps[i] = ct[4] }
         let mkFn: u64 = DriverCapiSimd.defFn(api, ct, "Simd4__make", fty: DriverCapiSimd.c4(api[13], v4, ps.rawPtr as u64, 4, 0))
         var vec: u64 = DriverCapiSimd.c1(api[26], v4)
-        for i in 0..4 {
-            vec = DriverCapiSimd.c5(api[74], ct[19], vec, DriverCapiSimd.c2(api[5], mkFn, i as u64), DriverCapiSimd.c3(api[24], ct[4], i as u64, 0), em)
-        }
+        for i in 0..4 { vec = DriverCapiSimd.c5(api[74], ct[19], vec, DriverCapiSimd.c2(api[5], mkFn, i as u64), DriverCapiSimd.c3(api[24], ct[4], i as u64, 0), em) }
         let _rmk: u64 = DriverCapiSimd.c2(api[55], ct[19], vec)
-        // Simd4__load(%al_span, i64) [16 bytes] & Simd4__load_u32(%al_span, i64) [4 u32 elems] with bounds traps.
-        ps[0] = ct[7]
-        ps[1] = ct[5]
-        let ldTy: u64 = DriverCapiSimd.c4(api[13], v4, ps.rawPtr as u64, 2, 0)
-        for k in 0..2 {
-            let fnV: u64 = DriverCapiSimd.defFn(api, ct, k == 0 ? "Simd4__load" : "Simd4__load_u32", fty: ldTy)
-            let spArg: u64 = DriverCapiSimd.c2(api[5], fnV, 0)
-            let idxArg: u64 = DriverCapiSimd.c2(api[5], fnV, 1)
-            DriverCapiSimd.emitBoundsTrap(api, ct, fnVal: fnV, spArg: spArg, idxArg: idxArg, minElems: k == 0 ? 16 : 4)
-            let bp: u64 = DriverCapiSimd.c4(api[51], ct[19], spArg, 0, em)
-            ca[0] = idxArg
-            let gp: u64 = DriverCapiSimd.c6(api[50], ct[19], k == 0 ? ct[2] : ct[4], bp, ca.rawPtr as u64, 1, em)
-            let lv: u64 = DriverCapiSimd.c4(api[33], ct[19], v4, gp, em)
-            let _al: u64 = DriverCapiSimd.c2(api[68], lv, 1)
-            let _rl: u64 = DriverCapiSimd.c2(api[55], ct[19], lv)
-        }
-        // Simd4__store(<4 x i32>, %al_span, i64) & Simd4__store_u32(<4 x i32>, %al_span, i64) with bounds traps.
-        ps[0] = v4
-        ps[1] = ct[7]
-        ps[2] = ct[5]
-        let stTy: u64 = DriverCapiSimd.c4(api[13], ct[0], ps.rawPtr as u64, 3, 0)
-        for k in 0..2 {
-            let fnV: u64 = DriverCapiSimd.defFn(api, ct, k == 0 ? "Simd4__store" : "Simd4__store_u32", fty: stTy)
-            let spArg: u64 = DriverCapiSimd.c2(api[5], fnV, 1)
-            let idxArg: u64 = DriverCapiSimd.c2(api[5], fnV, 2)
-            DriverCapiSimd.emitBoundsTrap(api, ct, fnVal: fnV, spArg: spArg, idxArg: idxArg, minElems: k == 0 ? 16 : 4)
-            let bp: u64 = DriverCapiSimd.c4(api[51], ct[19], spArg, 0, em)
-            ca[0] = idxArg
-            let gp: u64 = DriverCapiSimd.c6(api[50], ct[19], k == 0 ? ct[2] : ct[4], bp, ca.rawPtr as u64, 1, em)
-            let sv: u64 = DriverCapiSimd.c3(api[34], ct[19], DriverCapiSimd.c2(api[5], fnV, 0), gp)
-            let _al: u64 = DriverCapiSimd.c2(api[68], sv, 1)
-            let _rs: u64 = DriverCapiSimd.c1(api[56], ct[19])
-        }
+        DriverCapiSimd.emitSimdSpanMem(api, ct, vecTy: v4, elemTy: ct[2], minElems: 16, alignB: 1, "Simd4__load", "Simd4__store")
+        DriverCapiSimd.emitSimdSpanMem(api, ct, vecTy: v4, elemTy: ct[4], minElems: 4, alignB: 1, "Simd4__load_u32", "Simd4__store_u32")
     }
 
     private static fun initAluAndRot(_ api: Span<u64>, _ ct: Span<u64>) {
@@ -297,89 +260,87 @@ pub struct DriverCapiSimd {
         let _rra: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c4(api[35], ct[19], s01, s23, em))
     }
 
-    private static fun initSimd4F32Mem(_ api: Span<u64>, _ ct: Span<u64>) {
-        if ct.count < 33 || ct[32] == 0 { return }
+    private static fun emitSimdSpanMem(
+        _ api: Span<u64>, _ ct: Span<u64>, vecTy: u64, elemTy: u64, minElems: u64, alignB: u64, _ ldNm: Str, _ stNm: Str
+    ) {
         let em: u64 = ""
-        let vf: u64 = ct[32]
-        var ps = Span<u64>(stack: 4)
-        var ca = Span<u64>(stack: 2)
-        DriverCapiSimd.emitSimdVecMakeSplatLane(api, ct, vecTy: vf, elemTy: ct[24], lanes: 4, "Simd4F32__make", "Simd4F32__splat", "Simd4F32__lane")
-        // Simd4F32__load(%al_span, i64) -> <4 x float> (bounds-checked 4 f32 elems)
+        var ps = Span<u64>(stack: 3)
+        var ca = Span<u64>(stack: 1)
         ps[0] = ct[7]
         ps[1] = ct[5]
-        let ldF: u64 = DriverCapiSimd.defFn(api, ct, "Simd4F32__load", fty: DriverCapiSimd.c4(api[13], vf, ps.rawPtr as u64, 2, 0))
+        let ldF: u64 = DriverCapiSimd.defFn(api, ct, ldNm, fty: DriverCapiSimd.c4(api[13], vecTy, ps.rawPtr as u64, 2, 0))
         let ldSp: u64 = DriverCapiSimd.c2(api[5], ldF, 0)
         let ldIdx: u64 = DriverCapiSimd.c2(api[5], ldF, 1)
-        DriverCapiSimd.emitBoundsTrap(api, ct, fnVal: ldF, spArg: ldSp, idxArg: ldIdx, minElems: 4)
+        DriverCapiSimd.emitBoundsTrap(api, ct, fnVal: ldF, spArg: ldSp, idxArg: ldIdx, minElems: minElems)
         ca[0] = ldIdx
-        let ldGp: u64 = DriverCapiSimd.c6(api[50], ct[19], ct[24], DriverCapiSimd.c4(api[51], ct[19], ldSp, 0, em), ca.rawPtr as u64, 1, em)
-        let ldV: u64 = DriverCapiSimd.c4(api[33], ct[19], vf, ldGp, em)
-        let _al0: u64 = DriverCapiSimd.c2(api[68], ldV, 4)
+        let ldV: u64 = DriverCapiSimd.c4(api[33], ct[19], vecTy, DriverCapiSimd.c6(api[50], ct[19], elemTy, DriverCapiSimd.c4(api[51], ct[19], ldSp, 0, em), ca.rawPtr as u64, 1, em), em)
+        let _al0: u64 = DriverCapiSimd.c2(api[68], ldV, alignB)
         let _rld: u64 = DriverCapiSimd.c2(api[55], ct[19], ldV)
-        // Simd4F32__store(<4 x float>, %al_span, i64) (bounds-checked 4 f32 elems)
-        ps[0] = vf
+        ps[0] = vecTy
         ps[1] = ct[7]
         ps[2] = ct[5]
-        let stF: u64 = DriverCapiSimd.defFn(api, ct, "Simd4F32__store", fty: DriverCapiSimd.c4(api[13], ct[0], ps.rawPtr as u64, 3, 0))
+        let stF: u64 = DriverCapiSimd.defFn(api, ct, stNm, fty: DriverCapiSimd.c4(api[13], ct[0], ps.rawPtr as u64, 3, 0))
         let stSp: u64 = DriverCapiSimd.c2(api[5], stF, 1)
         let stIdx: u64 = DriverCapiSimd.c2(api[5], stF, 2)
-        DriverCapiSimd.emitBoundsTrap(api, ct, fnVal: stF, spArg: stSp, idxArg: stIdx, minElems: 4)
+        DriverCapiSimd.emitBoundsTrap(api, ct, fnVal: stF, spArg: stSp, idxArg: stIdx, minElems: minElems)
         ca[0] = stIdx
-        let stGp: u64 = DriverCapiSimd.c6(api[50], ct[19], ct[24], DriverCapiSimd.c4(api[51], ct[19], stSp, 0, em), ca.rawPtr as u64, 1, em)
-        let stV: u64 = DriverCapiSimd.c3(api[34], ct[19], DriverCapiSimd.c2(api[5], stF, 0), stGp)
-        let _al1: u64 = DriverCapiSimd.c2(api[68], stV, 4)
+        let stV: u64 = DriverCapiSimd.c3(api[34], ct[19], DriverCapiSimd.c2(api[5], stF, 0), DriverCapiSimd.c6(api[50], ct[19], elemTy, DriverCapiSimd.c4(api[51], ct[19], stSp, 0, em), ca.rawPtr as u64, 1, em))
+        let _al1: u64 = DriverCapiSimd.c2(api[68], stV, alignB)
         let _rst: u64 = DriverCapiSimd.c1(api[56], ct[19])
     }
 
-    private static fun initSimd4F32Ops(_ api: Span<u64>, _ ct: Span<u64>) {
-        if ct.count < 33 || ct[32] == 0 {
-            return
-        }
+    private static fun emitSimdF32Intrins(_ api: Span<u64>, _ ct: Span<u64>, vf: u64, binTy: u64, isV8: bool) {
         let em: u64 = ""
-        let vf: u64 = ct[32]
-        var ps = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 3)
         var ca = Span<u64>(stack: 3)
-        // Simd4F32__fma(a, b, c) -> @llvm.fma.v4f32(a, b, c) (hardware NEON fmla.4s)
         ps[0] = vf
         ps[1] = vf
         ps[2] = vf
         let fmaTy: u64 = DriverCapiSimd.c4(api[13], vf, ps.rawPtr as u64, 3, 0)
-        let fmaI: u64 = DriverCapiSimd.c3(api[10], ct[18], "llvm.fma.v4f32" as u64, fmaTy)
-        let fmaF: u64 = DriverCapiSimd.defFn(api, ct, "Simd4F32__fma", fty: fmaTy)
-        for i in 0..3 {
-            ca[i] = DriverCapiSimd.c2(api[5], fmaF, i as u64)
-        }
+        let fmaI: u64 = DriverCapiSimd.c3(api[10], ct[18], (isV8 ? "llvm.fma.v8f32" : "llvm.fma.v4f32") as u64, fmaTy)
+        let fmaF: u64 = DriverCapiSimd.defFn(api, ct, isV8 ? "Simd8F32__fma" : "Simd4F32__fma", fty: fmaTy)
+        for i in 0..3 { ca[i] = DriverCapiSimd.c2(api[5], fmaF, i as u64) }
         let _rfm: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c6(api[57], ct[19], fmaTy, fmaI, ca.rawPtr as u64, 3, em))
-        // Simd4F32__add / sub / mul / div
-        let binTy: u64 = DriverCapiSimd.c4(api[13], vf, ps.rawPtr as u64, 2, 0)
-        for k in 0..4 {
-            let nm: Str = k == 0 ? "Simd4F32__add" : (k == 1 ? "Simd4F32__sub" : (k == 2 ? "Simd4F32__mul" : "Simd4F32__div"))
-            let opI: usize = 78 +% k
-            let bF: u64 = DriverCapiSimd.defFn(api, ct, nm, fty: binTy)
-            let _rb: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c4(api[opI], ct[19], DriverCapiSimd.c2(api[5], bF, 0), DriverCapiSimd.c2(api[5], bF, 1), em))
-        }
-        // Simd4F32__sqrt via @llvm.sqrt.v4f32 (NEON fsqrt.4s / AVX vsqrtps / WASM f32x4.sqrt)
         let unTy: u64 = DriverCapiSimd.c4(api[13], vf, ps.rawPtr as u64, 1, 0)
-        let sqI: u64 = DriverCapiSimd.c3(api[10], ct[18], "llvm.sqrt.v4f32" as u64, unTy)
-        let sqF: u64 = DriverCapiSimd.defFn(api, ct, "Simd4F32__sqrt", fty: unTy)
+        let sqI: u64 = DriverCapiSimd.c3(api[10], ct[18], (isV8 ? "llvm.sqrt.v8f32" : "llvm.sqrt.v4f32") as u64, unTy)
+        let sqF: u64 = DriverCapiSimd.defFn(api, ct, isV8 ? "Simd8F32__sqrt" : "Simd4F32__sqrt", fty: unTy)
         ca[0] = DriverCapiSimd.c2(api[5], sqF, 0)
         let _rsq: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c6(api[57], ct[19], unTy, sqI, ca.rawPtr as u64, 1, em))
-        // Simd4F32__min / max via @llvm.minnum.v4f32 / @llvm.maxnum.v4f32 (NEON fminnm.4s / fmaxnm.4s)
-        for k in 0..2 {
-            let iNm: Str = k == 0 ? "llvm.minnum.v4f32" : "llvm.maxnum.v4f32"
-            let wNm: Str = k == 0 ? "Simd4F32__min" : "Simd4F32__max"
-            let intrF: u64 = DriverCapiSimd.c3(api[10], ct[18], iNm as u64, binTy)
-            let mmF: u64 = DriverCapiSimd.defFn(api, ct, wNm, fty: binTy)
-            ca[0] = DriverCapiSimd.c2(api[5], mmF, 0)
-            ca[1] = DriverCapiSimd.c2(api[5], mmF, 1)
-            let _rm: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c6(api[57], ct[19], binTy, intrF, ca.rawPtr as u64, 2, em))
-        }
-        // Simd4F32__reduce_add(<4 x float>) -> float
-        let raF: u64 = DriverCapiSimd.defFn(api, ct, "Simd4F32__reduce_add", fty: DriverCapiSimd.c4(api[13], ct[24], ps.rawPtr as u64, 1, 0))
+        let mnI: u64 = DriverCapiSimd.c3(api[10], ct[18], (isV8 ? "llvm.minnum.v8f32" : "llvm.minnum.v4f32") as u64, binTy)
+        let mnF: u64 = DriverCapiSimd.defFn(api, ct, isV8 ? "Simd8F32__min" : "Simd4F32__min", fty: binTy)
+        ca[0] = DriverCapiSimd.c2(api[5], mnF, 0)
+        ca[1] = DriverCapiSimd.c2(api[5], mnF, 1)
+        let _rmn: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c6(api[57], ct[19], binTy, mnI, ca.rawPtr as u64, 2, em))
+        let mxI: u64 = DriverCapiSimd.c3(api[10], ct[18], (isV8 ? "llvm.maxnum.v8f32" : "llvm.maxnum.v4f32") as u64, binTy)
+        let mxF: u64 = DriverCapiSimd.defFn(api, ct, isV8 ? "Simd8F32__max" : "Simd4F32__max", fty: binTy)
+        ca[0] = DriverCapiSimd.c2(api[5], mxF, 0)
+        ca[1] = DriverCapiSimd.c2(api[5], mxF, 1)
+        let _rmx: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c6(api[57], ct[19], binTy, mxI, ca.rawPtr as u64, 2, em))
+    }
+
+    private static fun emitSimdF32Family(_ api: Span<u64>, _ ct: Span<u64>, vf: u64, lanes: usize, isV8: bool) {
+        let em: u64 = ""
+        var ps = Span<u64>(stack: 2)
+        ps[0] = vf
+        ps[1] = vf
+        let binTy: u64 = DriverCapiSimd.c4(api[13], vf, ps.rawPtr as u64, 2, 0)
+        DriverCapiSimd.emitSimdBin(api, ct, bTy: binTy, opI: 78, isV8 ? "Simd8F32__add" : "Simd4F32__add")
+        DriverCapiSimd.emitSimdBin(api, ct, bTy: binTy, opI: 79, isV8 ? "Simd8F32__sub" : "Simd4F32__sub")
+        DriverCapiSimd.emitSimdBin(api, ct, bTy: binTy, opI: 80, isV8 ? "Simd8F32__mul" : "Simd4F32__mul")
+        DriverCapiSimd.emitSimdBin(api, ct, bTy: binTy, opI: 81, isV8 ? "Simd8F32__div" : "Simd4F32__div")
+        DriverCapiSimd.emitSimdF32Intrins(api, ct, vf: vf, binTy: binTy, isV8: isV8)
+        let raF: u64 = DriverCapiSimd.defFn(api, ct, isV8 ? "Simd8F32__reduce_add" : "Simd4F32__reduce_add", fty: DriverCapiSimd.c4(api[13], ct[24], ps.rawPtr as u64, 1, 0))
         let raV: u64 = DriverCapiSimd.c2(api[5], raF, 0)
-        let s01: u64 = DriverCapiSimd.c4(api[78], ct[19], DriverCapiSimd.c4(api[75], ct[19], raV, DriverCapiSimd.c3(api[24], ct[4], 0, 0), em), DriverCapiSimd.c4(api[75], ct[19], raV, DriverCapiSimd.c3(api[24], ct[4], 1, 0), em), em)
-        let s23: u64 = DriverCapiSimd.c4(api[78], ct[19], DriverCapiSimd.c4(api[75], ct[19], raV, DriverCapiSimd.c3(api[24], ct[4], 2, 0), em), DriverCapiSimd.c4(api[75], ct[19], raV, DriverCapiSimd.c3(api[24], ct[4], 3, 0), em), em)
-        let _rra: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c4(api[78], ct[19], s01, s23, em))
+        var acc: u64 = DriverCapiSimd.c4(api[75], ct[19], raV, DriverCapiSimd.c3(api[24], ct[4], 0, 0), em)
+        for i in 1..lanes { acc = DriverCapiSimd.c4(api[78], ct[19], acc, DriverCapiSimd.c4(api[75], ct[19], raV, DriverCapiSimd.c3(api[24], ct[4], i as u64, 0), em), em) }
+        let _rra: u64 = DriverCapiSimd.c2(api[55], ct[19], acc)
+    }
+
+    private static fun initSimd4F32(_ api: Span<u64>, _ ct: Span<u64>) {
+        if ct.count < 33 || ct[32] == 0 { return }
+        DriverCapiSimd.emitSimdVecMakeSplatLane(api, ct, vecTy: ct[32], elemTy: ct[24], lanes: 4, "Simd4F32__make", "Simd4F32__splat", "Simd4F32__lane")
+        DriverCapiSimd.emitSimdSpanMem(api, ct, vecTy: ct[32], elemTy: ct[24], minElems: 4, alignB: 4, "Simd4F32__load", "Simd4F32__store")
+        DriverCapiSimd.emitSimdF32Family(api, ct, vf: ct[32], lanes: 4, isV8: false)
     }
 
     /// Emits `Atomic__fence`, `Simd16__lane`, `Simd4__{all_zero,any_nonzero}`, `Simd2__{sub,all_zero,any_nonzero}`.
@@ -477,16 +438,48 @@ pub struct DriverCapiSimd {
         DriverCapiSimd.emitSimdBin(api, ct, bTy: b8h, opI: 42, "Simd8__xor")
     }
 
-    /// Initializes all `Simd4<u32>`, `Simd4<f32>`, `Simd2<f64>`, `Simd8<u16>`, and extended `Simd16<u8>` runtime helpers into `ct[18]` (`modVal`).
+    /// Emits 256-bit `Simd8F32__*` (`<8 x float>`) & `Simd8U32__*` (`<8 x i32>`) for native AVX2 YMM / RVV / 2x128-bit NEON.
+    private static fun initSimd8Wide(_ api: Span<u64>, _ ct: Span<u64>) {
+        let em: u64 = ""
+        let v8f: u64 = DriverCapiSimd.c2(api[73], ct[24], 8)
+        let v8u: u64 = DriverCapiSimd.c2(api[73], ct[4], 8)
+        DriverCapiSimd.emitSimdVecMakeSplatLane(api, ct, vecTy: v8f, elemTy: ct[24], lanes: 8, "Simd8F32__make", "Simd8F32__splat", "Simd8F32__lane")
+        DriverCapiSimd.emitSimdSpanMem(api, ct, vecTy: v8f, elemTy: ct[24], minElems: 8, alignB: 4, "Simd8F32__load", "Simd8F32__store")
+        DriverCapiSimd.emitSimdF32Family(api, ct, vf: v8f, lanes: 8, isV8: true)
+        DriverCapiSimd.emitSimdVecMakeSplatLane(api, ct, vecTy: v8u, elemTy: ct[4], lanes: 8, "Simd8U32__make", "Simd8U32__splat", "Simd8U32__lane")
+        DriverCapiSimd.emitSimdSpanMem(api, ct, vecTy: v8u, elemTy: ct[4], minElems: 8, alignB: 4, "Simd8U32__load", "Simd8U32__store")
+        DriverCapiSimd.emitSimdSpanMem(api, ct, vecTy: v8u, elemTy: ct[2], minElems: 32, alignB: 1, "Simd8U32__load_u8", "Simd8U32__store_u8")
+        var ps = Span<u64>(stack: 2)
+        ps[0] = v8u
+        ps[1] = v8u
+        let b8u: u64 = DriverCapiSimd.c4(api[13], v8u, ps.rawPtr as u64, 2, 0)
+        DriverCapiSimd.emitSimdBin(api, ct, bTy: b8u, opI: 35, "Simd8U32__add")
+        DriverCapiSimd.emitSimdBin(api, ct, bTy: b8u, opI: 36, "Simd8U32__sub")
+        DriverCapiSimd.emitSimdBin(api, ct, bTy: b8u, opI: 37, "Simd8U32__mul")
+        DriverCapiSimd.emitSimdBin(api, ct, bTy: b8u, opI: 40, "Simd8U32__and")
+        DriverCapiSimd.emitSimdBin(api, ct, bTy: b8u, opI: 41, "Simd8U32__or")
+        DriverCapiSimd.emitSimdBin(api, ct, bTy: b8u, opI: 42, "Simd8U32__xor")
+        ps[1] = ct[4]
+        let s8Ty: u64 = DriverCapiSimd.c4(api[13], v8u, ps.rawPtr as u64, 2, 0)
+        for k in 0..2 {
+            let sf: u64 = DriverCapiSimd.defFn(api, ct, k == 0 ? "Simd8U32__shl" : "Simd8U32__shr", fty: s8Ty)
+            let sh: u64 = DriverCapiSimd.c4(api[40], ct[19], DriverCapiSimd.c2(api[5], sf, 1), DriverCapiSimd.c3(api[24], ct[4], 31, 0), em)
+            var vn: u64 = DriverCapiSimd.c1(api[26], v8u)
+            for i in 0..8 { vn = DriverCapiSimd.c5(api[74], ct[19], vn, sh, DriverCapiSimd.c3(api[24], ct[4], i as u64, 0), em) }
+            let _rs: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c4(api[k == 0 ? 43 : 44], ct[19], DriverCapiSimd.c2(api[5], sf, 0), vn, em))
+        }
+    }
+
+    /// Initializes all `Simd4`, `Simd2<f64>`, `Simd8<u16/f32/u32>`, and extended `Simd16` helpers into `ct[18]`.
     pub static fun initSimd4(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
         DriverCapiSimd.initMakeAndMem(api, ct)
         DriverCapiSimd.initAluAndRot(api, ct)
         DriverCapiSimd.initSha256Crypto(api, ct, targetCode: targetCode)
         DriverCapiSimd.initSimd4Extra(api, ct)
-        DriverCapiSimd.initSimd4F32Mem(api, ct)
-        DriverCapiSimd.initSimd4F32Ops(api, ct)
+        DriverCapiSimd.initSimd4F32(api, ct)
         DriverCapiSimd.initSimd16Ext(api, ct, targetCode: targetCode)
         DriverCapiSimd.initSimdZeroAndFence(api, ct, targetCode: targetCode)
         DriverCapiSimd.initSimd2F64AndSimd8(api, ct)
+        DriverCapiSimd.initSimd8Wide(api, ct)
     }
 }

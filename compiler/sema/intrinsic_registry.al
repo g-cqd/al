@@ -200,7 +200,7 @@ pub struct IntrinsicRegistry {
     }
 
     private static fun simd8Catalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
-        b"splat:1:1:1:0:0\nmake:1:8:8:0:0\nlane:2:1:1:0:0\nadd:2:1:1:0:0\nsub:2:1:1:0:0\nmul:2:1:1:0:0\nand:2:1:1:0:0\nor:2:1:1:0:0\nxor:2:1:1:0:0\n"
+        b"splat:1:1:1:0:0\nmake:1:8:8:0:0\nload:1:2:2:0:0\nstore:2:2:2:0:0\nlane:2:1:1:0:0\nadd:2:1:1:0:0\nsub:2:1:1:0:0\nmul:2:1:1:0:0\ndiv:2:1:1:0:0\nfma:2:2:2:0:0\nsqrt:2:0:0:0:0\nmin:2:1:1:0:0\nmax:2:1:1:0:0\nreduceAdd:2:0:0:0:0\nand:2:1:1:0:0\nor:2:1:1:0:0\nxor:2:1:1:0:0\nshl:2:1:1:0:0\nshr:2:1:1:0:0\n"
     }
 
     private static fun simd4Catalog() -> Span<u8> spec { effects no_alloc, no_recursion } {

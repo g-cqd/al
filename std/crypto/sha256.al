@@ -152,7 +152,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
         h1 = h1.add(ef)
     }
 
-    private target(neon) static fun hashCore(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
+    private target(simd) static fun hashCore(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
     spec {
         effects no_alloc, no_recursion
         requires totalLength <= msg.count && totalLength <= 1_000_000_000
@@ -307,7 +307,8 @@ pub struct SHA256: CryptographicDigest, Sendable {
     }
 
     /// Computes the FIPS 180-4 SHA-256 digest of `msg[0..totalLength)` into `out[0..32)`.
-    /// Uses ARMv8 hardware SHA-256 (`target(neon)`) with automatic portable `target(scalar)` fallback.
+    /// Uses hardware SHA-256 (`target(simd)`: ARMv8 `SHA256H/H2/SU0/SU1` & x86-64 SHA-NI `sha256rnds2/msg1/msg2`)
+    /// with automatic portable `target(scalar)` fallback.
     ///
     /// @req(FIPS-180-4)
     @budget(maxTraps: 0, maxHeapAllocs: 0)

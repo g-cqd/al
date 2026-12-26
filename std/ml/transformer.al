@@ -6,7 +6,7 @@
 ///
 /// ```al
 /// let kv = KvCacheLayout(numLayers: 2, maxSeqLen: 16, numKvHeads: 4, headDim: 64)
-/// expect(kv.totalElements() == 8192 && kv.slotOffset(layer: 1, pos: 0, kvHead: 0) == 4096)
+/// expect(kv.totalElements == 8192 && kv.slotOffset(layer: 1, pos: 0, kvHead: 0) == 4096)
 /// ```
 proven mod al.std.ml.transformer
 
@@ -29,8 +29,7 @@ pub struct KvCacheLayout: Sendable {
     pub let headDim: usize
 
     /// Total `f32` elements required for ONE cache plane (either K or V).
-    pub fun totalElements() -> usize
-    spec { effects no_alloc, no_recursion } {
+    pub var totalElements: usize spec { effects no_alloc, no_recursion } {
         self.numLayers *% self.maxSeqLen *% self.numKvHeads *% self.headDim
     }
 
@@ -374,8 +373,8 @@ test "HfTransformer executes 2-layer GQA (4Q/2KV) autoregressive forward pass wi
 
     let kvLayout = KvCacheLayout(numLayers: 2, maxSeqLen: 16, numKvHeads: 2, headDim: 2)
     let scLayout: HfScratchLayout = HfScratchLayout.forConfig(cfg, maxSeqLen: 16)
-    var kCache = Span<f32>(heap: kvLayout.totalElements())
-    var vCache = Span<f32>(heap: kvLayout.totalElements())
+    var kCache = Span<f32>(heap: kvLayout.totalElements)
+    var vCache = Span<f32>(heap: kvLayout.totalElements)
     var scratch = Span<f32>(heap: scLayout.totalElements)
     var invFreq = Span<f32>(stack: 4)
     expect(RotaryEmbedding.fillInverseFrequencies(headDim: 2, theta: 10000.0, scaling: RopeScalingConfig.none(), &invFreq))
