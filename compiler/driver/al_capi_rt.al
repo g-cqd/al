@@ -380,7 +380,7 @@ pub struct DriverCapiRt {
         let _ur: u64 = DriverCapiRtCore.c1(api[72], ct[19])
     }
     private static fun isI686Mode(_ shardMode: u32) -> bool { ((shardMode >> 4) & 3) == 3 && (shardMode & 512) == 0 }
-    private static fun ctTargetCode(_ shardMode: u32) -> u32 { DriverCapiRt.isI686Mode(shardMode) ? 1 : ((((shardMode >> 4) & 3) == 0 && Target.arch == .x86_64) ? 1 : ((shardMode >> 4) & 3)) }
+    private static fun ctTargetCode(_ shardMode: u32) -> u32 { (((shardMode >> 4) & 3) == 0 && Target.arch == .x86_64) ? 1 : ((shardMode >> 4) & 3) }
     /// Initializes all LLVM types, globals, and internal runtime helper functions in `modVal`.
     pub static fun initModule(_ api: Span<u64>, ctx: u64, modVal: u64, shardMode: u32, ct: inout Span<u64>) {
         let rawTgt: u32 = (shardMode >> 4) & 3

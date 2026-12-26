@@ -125,7 +125,7 @@ test "t746: parser & LlvmBinPack validate composable target(...) syntax and fail
         else if AstArena.tokenMatches(pSrc, toks[i], b"c") { tokC = i as u32 }
     }
     expect(tokA > 0 && tokB > 0 && tokC > 0)
-    expect(LlvmBinPack.targetPredicatesMatch(pSrc, toks[0..tn3], nameToken: tokA, targetCode: 0))
+    expect(LlvmBinPack.targetPredicatesMatch(pSrc, toks[0..tn3], nameToken: tokA, targetCode: 0) == (Target.arch == .arm64 && Target.os == .macOS))
     expect(!LlvmBinPack.targetPredicatesMatch(pSrc, toks[0..tn3], nameToken: tokA, targetCode: 1))
     expect(!LlvmBinPack.targetPredicatesMatch(pSrc, toks[0..tn3], nameToken: tokB, targetCode: 0))
     expect(LlvmBinPack.targetPredicatesMatch(pSrc, toks[0..tn3], nameToken: tokB, targetCode: 6 << 12))

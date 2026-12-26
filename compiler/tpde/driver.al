@@ -451,12 +451,14 @@ test "DriverTpde compiles flat LlvmBuilder IR -> ARM64 -> MAP_JIT with ZERO libL
     LlvmBuilder.ret(&ir, &bst, LlvmVal(reg: selReg, ty: LlvmTy.i64), expected: LlvmTy.i64)
 
     var out = Span<u64>(stack: 1)
-    // Case 1: a=12, b=10 -> 12*10+10=130 > 100 -> 12 ^ 10 = 6
-    expect(DriverTpde.tryCompileAndRunFast(ir, instCount: bst[0] as usize, argCount: 2, arg0: 12, arg1: 10, &out) == 0)
-    expect(out[0] == 6)
-    // Case 2: a=4, b=5 -> 4*5+10=30 <= 100 -> 4 + 5 = 9
-    expect(DriverTpde.tryCompileAndRunFast(ir, instCount: bst[0] as usize, argCount: 2, arg0: 4, arg1: 5, &out) == 0)
-    expect(out[0] == 9)
+    if Target.arch == .arm64 && Target.os == .macOS {
+        // Case 1: a=12, b=10 -> 12*10+10=130 > 100 -> 12 ^ 10 = 6
+        expect(DriverTpde.tryCompileAndRunFast(ir, instCount: bst[0] as usize, argCount: 2, arg0: 12, arg1: 10, &out) == 0)
+        expect(out[0] == 6)
+        // Case 2: a=4, b=5 -> 4*5+10=30 <= 100 -> 4 + 5 = 9
+        expect(DriverTpde.tryCompileAndRunFast(ir, instCount: bst[0] as usize, argCount: 2, arg0: 4, arg1: 5, &out) == 0)
+        expect(out[0] == 9)
+    }
 
     // Also emit linkable ARM64 Mach-O, x86_64 ELF64 (EM_X86_64=62), and RISC-V 64 ELF64 (EM_RISCV=243) objects!
     var obj = Span<u8>(stack: 1024)

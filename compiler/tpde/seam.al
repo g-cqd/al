@@ -262,16 +262,7 @@ test "TpdeSeam validates behavioral subtyping, performs lock-free MAP_JIT hot-sw
     var retireQueue = Span<u64>(stack: 16)
     TpdeSeam.initQsbr(&epochState, &readers, &retireQueue)
 
-    // Map & seal v1 ARM64 JIT function: `ADD x0, x0, x1; RET`
-    var a1 = Span<u64>(stack: 8)
-    var c1 = Span<u32>(stack: 4)
-    c1[0] = 0x8B01_0000
-    c1[1] = 0xD65F_03C0
-    expect(TpdeJit.mapArena(&a1, capacityBytes: 16_384) && TpdeJit.loadAndSeal(&a1, c1, wordCount: 2))
-    expect(TpdeSeam.initSlot(&slots, slotId: 0, a1, preLo: 0, preHi: 100, postLo: 0, postHi: 200, effectsMask: TpdeSeam.effPure))
-    expect(TpdeSeam.dispatch2(slots, slotId: 0, epochState, &readers, threadSlot: 0, 19, 23) == 42)
-
-    // Behavioral subtyping & schema-generation rejections (AL-SEC-30)
+    // Behavioral subtyping & schema-generation rejections (AL-SEC-30) — pure, runs on every OS/arch!
     var oldC = Span<u64>(stack: 6)
     oldC[0] = 1
     oldC[1] = 0
@@ -297,29 +288,40 @@ test "TpdeSeam validates behavioral subtyping, performs lock-free MAP_JIT hot-sw
     badC[0] = 1
     expect(TpdeSeam.validateSwap(newFnPtr: 1, oldC, badC) == TpdeSeam.errSchemaGenMismatch)
 
-    // Map & seal v2 ARM64 JIT function: `SUB x0, x0, x1; RET` (0xCB01_0000; 0xD65F_03C0)
-    var a2 = Span<u64>(stack: 8)
-    var c2 = Span<u32>(stack: 4)
-    c2[0] = 0xCB01_0000
-    c2[1] = 0xD65F_03C0
-    expect(TpdeJit.mapArena(&a2, capacityBytes: 16_384) && TpdeJit.loadAndSeal(&a2, c2, wordCount: 2))
+    if Target.arch == .arm64 && Target.os == .macOS {
+        // Map & seal v1 ARM64 JIT function: `ADD x0, x0, x1; RET`
+        var a1 = Span<u64>(stack: 8)
+        var c1 = Span<u32>(stack: 4)
+        c1[0] = 0x8B01_0000
+        c1[1] = 0xD65F_03C0
+        expect(TpdeJit.mapArena(&a1, capacityBytes: 16_384) && TpdeJit.loadAndSeal(&a1, c1, wordCount: 2))
+        expect(TpdeSeam.initSlot(&slots, slotId: 0, a1, preLo: 0, preHi: 100, postLo: 0, postHi: 200, effectsMask: TpdeSeam.effPure))
+        expect(TpdeSeam.dispatch2(slots, slotId: 0, epochState, &readers, threadSlot: 0, 19, 23) == 42)
 
-    // Hold reader 1 in epoch 1 during hotSwap -> v1 arena MUST stay deferred (0 UAF!) until reader 1 exits!
-    let rEp: u64 = TpdeSeam.enterRead(epochState, &readers, threadSlot: 1)
-    expect(rEp == 1)
-    var contract2 = Span<u64>(stack: 6)
-    contract2[0] = 2
-    contract2[1] = (0 -% 10) as u64
-    contract2[2] = 200
-    contract2[3] = 0
-    contract2[4] = 150
-    contract2[5] = TpdeSeam.effPure
-    expect(TpdeSeam.hotSwap(&slots, slotId: 0, a2, contract2, &epochState, readers, &retireQueue) == 0)
-    expect(epochState[0] == 2 && epochState[1] == 1 && epochState[2] == 0 && epochState[3] == 1)
-    expect(TpdeSeam.dispatch2(slots, slotId: 0, epochState, &readers, threadSlot: 0, 50, 8) == 42)
-    // Once reader 1 exits QSBR critical section, reclaimSafe unmaps retired v1 arena cleanly (0 leak!)
-    TpdeSeam.exitRead(&readers, threadSlot: 1)
-    expect(TpdeSeam.reclaimSafe(&epochState, readers, &retireQueue) == 1)
-    expect(epochState[2] == 1 && epochState[3] == 0)
-    TpdeJit.unmapArena(&a2)
+        // Map & seal v2 ARM64 JIT function: `SUB x0, x0, x1; RET` (0xCB01_0000; 0xD65F_03C0)
+        var a2 = Span<u64>(stack: 8)
+        var c2 = Span<u32>(stack: 4)
+        c2[0] = 0xCB01_0000
+        c2[1] = 0xD65F_03C0
+        expect(TpdeJit.mapArena(&a2, capacityBytes: 16_384) && TpdeJit.loadAndSeal(&a2, c2, wordCount: 2))
+
+        // Hold reader 1 in epoch 1 during hotSwap -> v1 arena MUST stay deferred (0 UAF!) until reader 1 exits!
+        let rEp: u64 = TpdeSeam.enterRead(epochState, &readers, threadSlot: 1)
+        expect(rEp == 1)
+        var contract2 = Span<u64>(stack: 6)
+        contract2[0] = 2
+        contract2[1] = (0 -% 10) as u64
+        contract2[2] = 200
+        contract2[3] = 0
+        contract2[4] = 150
+        contract2[5] = TpdeSeam.effPure
+        expect(TpdeSeam.hotSwap(&slots, slotId: 0, a2, contract2, &epochState, readers, &retireQueue) == 0)
+        expect(epochState[0] == 2 && epochState[1] == 1 && epochState[2] == 0 && epochState[3] == 1)
+        expect(TpdeSeam.dispatch2(slots, slotId: 0, epochState, &readers, threadSlot: 0, 50, 8) == 42)
+        // Once reader 1 exits QSBR critical section, reclaimSafe unmaps retired v1 arena cleanly (0 leak!)
+        TpdeSeam.exitRead(&readers, threadSlot: 1)
+        expect(TpdeSeam.reclaimSafe(&epochState, readers, &retireQueue) == 1)
+        expect(epochState[2] == 1 && epochState[3] == 0)
+        TpdeJit.unmapArena(&a2)
+    }
 }
