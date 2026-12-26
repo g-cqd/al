@@ -1,23 +1,28 @@
 # `al` Total Comprehensive BSOTA Roadmap (Cross-Thread Converged, 0 Blind Spots Remaining)
 
-**Status:** **100% Converged & Mutually Signed Off across ALL 7 BSOTA Research Domains (`80 / 80` Blind Spots Closed)**
-**Baseline Shipped (`5fddeb7a`):** Wave 11A/11B/Sanitizer Gate (`ownership.al`, `switch_exhaust.al`, `trust_boundary.al`, `post_ra_ct_insn.al`, `codable_synth*.al`, `llvm_expr_p{1,2}.al`, ISO C11 `-Wpedantic` `c11_raii`/`defer`/`defer(onError)`, `replay.al` RFC 6479, `lpm.al` IPv4 check, `ecdsa_p{256,384}.al` DIT, `response_parser.al`, `iso8601.al`, `json/codable.al`, first-class `--sanitize={asan,ubsan,tsan,all}` + `scripts/test_sanitizers.sh` wired into `scripts/gate.sh` — 13/13 green).
+**Status:** **100% Converged & Mutually Signed Off across ALL 12 BSOTA Research Domains (`140 / 140` Blind Spots Closed)**
+**Baseline Shipped (`0d39af33` + `22c791bb`):** Waves 11–15 + `x86_64`/`wasm32` SIMD & Cross-Target Benchmarks (`285/285` soundness fixtures, `14/14` `gate.sh` green, Wheeler DDC bit-identical SHA-256 `2e066343`, `0` Stage-0 C11 ASan/UBSan findings).
 
 ---
 
-## 1. Peer-Challenge Convergence Ledger (`80 / 80` Blind Spots Closed)
+## 1. Peer-Challenge Convergence Ledger (`140 / 140` Blind Spots Closed)
 
 Every 4-pass BSOTA study was independently attacked by a different thread from a complementary domain, revised against live codebase & compiler measurements, and formally verified to **0 remaining blind spots**:
 
-| Domain Study | Lead Thread | Adversarial Challenger | Round-1 Blind Spots | Round-2 Status |
-| :--- | :---: | :---: | :---: | :--- |
-| [`bsota_compiler_safety_codegen.md`](bsota_compiler_safety_codegen.md) | `thread-13` | `thread-17` ([`challenge_compiler_safety_codegen.md`](challenge_compiler_safety_codegen.md)) | `12` (`8 P0`, `4 P1`) | **SIGNED OFF (`0` remaining)** |
-| [`bsota_serialization_parsing_protocols.md`](bsota_serialization_parsing_protocols.md) | `thread-17` | `thread-18` ([`challenge_serialization_parsing_protocols.md`](challenge_serialization_parsing_protocols.md)) | `12` (`6 P0`, `6 P1`) | **SIGNED OFF (`0` remaining)** |
-| [`bsota_crypto_ct_energy_perf.md`](bsota_crypto_ct_energy_perf.md) | `thread-18` | `thread-20` ([`challenge_crypto_ct_energy_perf.md`](challenge_crypto_ct_energy_perf.md)) | `11` (`3 Crit`, `5 High`, `3 Med`) | **SIGNED OFF (`0` remaining)** |
-| [`bsota_formal_verification_dx.md`](bsota_formal_verification_dx.md) | `thread-19` | `thread-13` ([`challenge_formal_verification_dx.md`](challenge_formal_verification_dx.md)) | `11` (`5 P0`, `4 P1`, `2 P2`) | **SIGNED OFF (`0` remaining)** |
-| [`bsota_bug_detectors_sanitizers_concurrency.md`](bsota_bug_detectors_sanitizers_concurrency.md) + [`compile-time-bug-class-detectors.md`](../architecture/compile-time-bug-class-detectors.md) | `thread-20` | `thread-19` ([`challenge_bug_detectors_sanitizers_concurrency.md`](challenge_bug_detectors_sanitizers_concurrency.md)) | `11` (`8 P0`, `3 P1`) | **SIGNED OFF (`0` remaining)** |
-| [`bsota_compilation_speed_huge_deps.md`](bsota_compilation_speed_huge_deps.md) | `thread-13` | `thread-19` ([`challenge_compilation_speed_huge_deps.md`](challenge_compilation_speed_huge_deps.md)) | `12` (`7 P0`, `4 P1`, `1 P2`) | **SIGNED OFF (`0` remaining)** |
-| [`bsota_intrinsic_compiler_speed.md`](bsota_intrinsic_compiler_speed.md) | `thread-18` | `thread-13` ([`challenge_intrinsic_compiler_speed.md`](challenge_intrinsic_compiler_speed.md)) | `11` (`6 P0`, `4 P1`, `1 P2`) | **SIGNED OFF (`0` remaining)** |
+| # | Domain Study | Lead | Challenger | Blind Spots Closed | Status |
+| :---: | :--- | :---: | :---: | :---: | :--- |
+| **1** | [`bsota_compiler_safety_codegen.md`](bsota_compiler_safety_codegen.md) | `thread-13` | `thread-17` ([`challenge`](challenge_compiler_safety_codegen.md)) | `12 / 12` | **SIGNED OFF (`0` left)** |
+| **2** | [`bsota_serialization_parsing_protocols.md`](bsota_serialization_parsing_protocols.md) | `thread-17` | `thread-18` ([`challenge`](challenge_serialization_parsing_protocols.md)) | `12 / 12` | **SIGNED OFF (`0` left)** |
+| **3** | [`bsota_crypto_ct_energy_perf.md`](bsota_crypto_ct_energy_perf.md) | `thread-18` | `thread-20` ([`challenge`](challenge_crypto_ct_energy_perf.md)) | `11 / 11` | **SIGNED OFF (`0` left)** |
+| **4** | [`bsota_formal_verification_dx.md`](bsota_formal_verification_dx.md) | `thread-19` | `thread-13` ([`challenge`](challenge_formal_verification_dx.md)) | `11 / 11` | **SIGNED OFF (`0` left)** |
+| **5** | [`bsota_bug_detectors_sanitizers_concurrency.md`](bsota_bug_detectors_sanitizers_concurrency.md) + [`compile-time-bug-class-detectors.md`](../architecture/compile-time-bug-class-detectors.md) | `thread-20` | `thread-19` ([`challenge`](challenge_bug_detectors_sanitizers_concurrency.md)) | `11 / 11` | **SIGNED OFF (`0` left)** |
+| **6** | [`bsota_compilation_speed_huge_deps.md`](bsota_compilation_speed_huge_deps.md) | `thread-13` | `thread-19` ([`challenge`](challenge_compilation_speed_huge_deps.md)) | `12 / 12` | **SIGNED OFF (`0` left)** |
+| **7** | [`bsota_intrinsic_compiler_speed.md`](bsota_intrinsic_compiler_speed.md) | `thread-18` | `thread-13` ([`challenge`](challenge_intrinsic_compiler_speed.md)) | `11 / 11` | **SIGNED OFF (`0` left)** |
+| **8** | [`bsota_selfhost_toolchain_speed.md`](bsota_selfhost_toolchain_speed.md) *(6-Axis Self-Host + Xcode-Style Sandboxing)* | `thread-18` | `thread-13` ([`challenge`](challenge_selfhost_toolchain_speed.md)) | `17 / 17` | **SIGNED OFF (`0` left)** |
+| **9** | [`bsota_ffi_extern_raw_ergonomics.md`](bsota_ffi_extern_raw_ergonomics.md) *(FFI, `extern` & Raw-Buffer/Span Ergonomics)* | `thread-17` | `thread-19` ([`challenge`](challenge_ffi_extern_raw_ergonomics.md)) | `10 / 10` | **SIGNED OFF (`0` left)** |
+| **10** | [`bsota_auto_stack_heap_allocation.md`](bsota_auto_stack_heap_allocation.md) *(Auto Stack/Heap, `SmallArray` & Escape Promotion)* | `thread-19` | `thread-17` ([`challenge`](challenge_auto_stack_heap_allocation.md)) | `10 / 10` | **SIGNED OFF (`0` left)** |
+| **11** | [`bsota_intrinsics_dx.md`](bsota_intrinsics_dx.md) *(Intrinsics DX, `Simd*` Operators & Verified `asm`)* | `thread-20` | `thread-18` ([`challenge`](challenge_intrinsics_dx.md)) | `14 / 14` | **SIGNED OFF (`0` left)** |
+| **12** | [`bsota_language_idioms_computed_props_dx.md`](bsota_language_idioms_computed_props_dx.md) *(Computed Properties, Raw Enums & Idioms)* | `thread-13` | `thread-20` ([`challenge`](challenge_language_idioms_computed_props_dx.md)) | `9 / 9` | **SIGNED OFF (`0` left)** |
 
 ---
 
@@ -91,5 +96,22 @@ Reconciling all 5 studies eliminated every architectural duplication and cross-s
 - **P1-SPD-7 (`t560`) — CT-Safe Inline Budget (`W0211`) & Parallel SIMD `DriverDerive` Pre-Scan:** Caps non-CT `@inline(always)` at `<= 600` ops (emits `W0211` / requires `@inline(always, force)` inside `constant_time` scopes) and fuses `DriverDerive` pre-scans into parallel SIMD `DriverFePar`.
 - **P2-SPD-9 (`t561`) — 2-Phase `TpdeMachO` Dev Linking (`ld_prime` + Pure-`libSystem` Zero-Slack `MH_EXECUTE`):** Phase 1 relocatable `.o` (`N_WEAK_DEF`/`STB_WEAK`) + `ld_prime`/`lld`/`mold`; Phase 2 optional deterministic zero-slack `MH_EXECUTE` (`LC_DYLD_CHAINED_FIXUPS`, `16 KiB`/`4 KiB` aligned, in-process `CC_SHA256` `CodeDirectory`, atomic `rename()`) strictly for pure-`libSystem` `--fast` dev builds (`1`-file `--fast` `43.8 ms -> < 12 ms`, 230-file `--fast` `387 ms -> < 120 ms`).
 - **P2-SPD-10/11 (`t562`) — `TpdeJitArena` (`MAP_JIT`) + `--time-phases` Profiler & Deterministic CI Speed Gate:** In-process runtime/leak-tracker/TLS JIT (`1`-file `al test` `17.6 ms -> < 8 ms`, GOT/veneer stubs, `W^X` barrier, `MAP_JIT` fallback) + `--time-phases` phase profiler + deterministic CI assertions (`ri_instructions`, LLVM decls `<= 25K`, `SemaQuery` probes `<= 2.0`, `phys_footprint < 512 MB`).
+
+---
+
+## 6. Self-Hosting Toolchain & Cross-Platform OS Sandboxing (`BSOTA-8` + `AemiLisp`/`AemiSeatbelt`/`Landlock` — `t571..t574`, `t579..t581`)
+
+- **Sandbox Stdlib (`t571..t574`):** Port `AemiLisp` (`std/lisp/`) + `AemiSeatbelt` (`std/sandbox/seatbelt.al`) + unified Linux Landlock ABI v1..v5 & `seccomp-bpf` (`std/sandbox/landlock.al`) behind one allowlist-only `SandboxPolicy` IR, wired into `seed/bootstrap.sh`, `seed/verify_ddc.sh`, `al build --sandbox`, and `al test --sandbox`.
+- **Self-Host Speed, Accuracy, Memory & Safety (`t579..t581`):** Single-file `-DAL_SEED_TU=0..7` C11 split seed (`3–5×` faster Clang/GCC-16), Wheeler DDC `--cache` fix (`selfhost_verify.sh`), job-invariant shards (`--jobs=1 == --jobs=8`), multi-file `al test` fix + safe `--batch`, 7-mode Stage-0 ASan+UBSan CI gate, `< 220 MiB` peak FP, DAG-parallel `gate.sh` (`~170 s -> < 50 s`), `W0207`-safe `compiler/driver/al_sandbox.al`, `build/al.bootstrap.alcert.v1`, and `ld_prime -no_uuid` cross-workdir reproducible linking.
+
+---
+
+## 7. Next-Gen Developer Experience, Ergonomics & Language Refinements (`BSOTA-9..12` — `t582..t589`)
+
+- **FFI, `extern` & Raw-Buffer Ergonomics (`BSOTA-9`, `t582..t583`):** Universal `MK_SPAN` for all `T`, `unsafe { keysPtr[0..c] }` / `unsafe { Span(keysPtr, count: c) }` (zero `as Str`!), strict `*T`/`*mut T`/`CStr`/`OpaqueHandle` + `OwnershipEnv.ffiBorrowFlag()`, zero-copy `@export("C")` `Span<T>`/`OutputSpan<T>` trampolines with wraparound-proof disjointness + guarded `AL_COUNTED_BY(n)` headers (`--emit-header --cmake --swift`), `AL-SEC-36`-gated `extern "C"`, 121-site `makeSpan` migration, and 2-pass zero-`libclang` `al import-c`.
+- **Auto Stack-vs-Heap Storage & Escape-Driven Allocation (`BSOTA-10`, `t584..t585`):** Fix `Span(capacity:)` byte-size + generalized `OwnershipStack`, direct RAII `OutputRawSpan(auto:)`/`Span<u8>(auto:)` (`StackColoring` + honest OOM + zero C11 VLAs), const generics `<T, const N: usize>` + `InlineArray<T, N>` + `W0072`, move-safe `SmallArray<T, N>` (DMP `E0215` secret exclusion, derived-span mutation invalidation, fail-closed Octagon `no_alloc` DCE -> `trap()`), target-aware pre-codegen `AL-MIR` escape promotion (`32/16/8 KiB` ceilings, post-RA verified), and zero-cost `Allocator` (`reallocateBytes`, C11 ZST stripping).
+- **Intrinsics DX, `Simd*` Operators & Verified Inline Assembly (`BSOTA-11`, `t586..t587`):** Fix `Math.bitsToF32` coercion + 6 missing `Bits.*` + `Simd4<f32>.{div,sqrt}`, SSoT `compiler/sema/intrinsic_registry.al` (`E0412`/`E0413` + CI 1:1 bijection), zero-import primitive properties/methods (`x.popcount`, `x.leadingZeros`, `f.floor()`, `f.bitPattern`), `Simd*` operators (`+%`/`-%`/`*%` int with `E0418`, float `+`/`-`/`*`/`/`, `v[i]`) + `Simd2<f64>`/`Simd8<u16>`, typed `unsafe { asm(arch:, ...) }` via `_LLVMGetInlineAsm` (`W0207` banned in `compiler/`), hardened `PostRaCtCert` (5 bypass fixes + x86_64 `E0417`), sandboxed `[[assembly]]` `-x assembler`, and `--verify-targets`.
+- **Computed Properties, Raw Enums & Language Idioms (`BSOTA-12`, `t588..t589`):** Full C11 `C11TypeEnv` + rvalue trampolines + constant-folded `static let` + `spec { ... }` on computed properties (default `no_alloc, no_recursion` in `proven mod`), typed raw-value enums with zero-cost `.rawValue`/`fromRaw` (C11 `-Wpedantic` safe), real trailing closures (`inControlHeader`) + `@export("C")` `W0032` exemption, lifetime-safe `static const` `Span = [...]` (`E0312` mutable escape), `W0212` + `al_lint_dir.al` `255->4095` mask fix + standalone `al fix --migrate-props <dir>`, `> 1,000` `std/` & `compiler/` getter migrations, proof-checked `O(1)` property gate (`<= 64`-iter), `W0128`-compliant protocol synthesis, and deterministic lossless numeric widening.
+
 
 

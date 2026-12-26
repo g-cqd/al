@@ -220,6 +220,8 @@ pub struct DriverCapiSynth {
             case 0xFFFF_FF29 { "Simd4F32__mul" }
             case 0xFFFF_FF2A { "Simd4F32__min" }
             case 0xFFFF_FF2B { "Simd4F32__max" }
+            case 0xFFFF_FF2D { "Simd4F32__div" }
+            case 0xFFFF_FF2E { "Simd4F32__sqrt" }
             default { "Simd4F32__loadF16" }
         }
     }

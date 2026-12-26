@@ -226,38 +226,27 @@ pub struct LlvmSynthTok {
         LlvmSynthTok.synthSimd4ArithToken(src, tok)
     }
 
+    private static fun synthSimd4F32ArithTok(_ src: Span<u8>, _ tok: u64) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if AstArena.tokenMatches(src, tok, b"add") { return 0xFFFF_FF27 }
+        if AstArena.tokenMatches(src, tok, b"sub") { return 0xFFFF_FF28 }
+        if AstArena.tokenMatches(src, tok, b"mul") { return 0xFFFF_FF29 }
+        if AstArena.tokenMatches(src, tok, b"min") { return 0xFFFF_FF2A }
+        if AstArena.tokenMatches(src, tok, b"max") { return 0xFFFF_FF2B }
+        if AstArena.tokenMatches(src, tok, b"div") { return 0xFFFF_FF2D }
+        AstArena.tokenMatches(src, tok, b"sqrt") ? 0xFFFF_FF2E : 0
+    }
+
     /// Maps `Simd4<f32>` method names to synthetic tokens (`0` if unmatched).
     pub static fun synthSimd4F32Token(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32
     spec { effects no_alloc, no_recursion } {
-        if (nameToken as usize) >= tokens.count {
-            return 0
-        }
+        if (nameToken as usize) >= tokens.count { return 0 }
         let tok: u64 = tokens[nameToken as usize]
-        if AstArena.tokenMatches(src, tok, b"fma") {
-            return 0xFFFF_FF23
-        }
-        if AstArena.tokenMatches(src, tok, b"store") {
-            return 0xFFFF_FF24
-        }
-        if AstArena.tokenMatches(src, tok, b"lane") {
-            return 0xFFFF_FF25
-        }
-        if AstArena.tokenMatches(src, tok, b"reduce_add") {
-            return 0xFFFF_FF26
-        }
-        if AstArena.tokenMatches(src, tok, b"add") {
-            return 0xFFFF_FF27
-        }
-        if AstArena.tokenMatches(src, tok, b"sub") {
-            return 0xFFFF_FF28
-        }
-        if AstArena.tokenMatches(src, tok, b"mul") {
-            return 0xFFFF_FF29
-        }
-        if AstArena.tokenMatches(src, tok, b"min") {
-            return 0xFFFF_FF2A
-        }
-        AstArena.tokenMatches(src, tok, b"max") ? 0xFFFF_FF2B : 0
+        if AstArena.tokenMatches(src, tok, b"fma") { return 0xFFFF_FF23 }
+        if AstArena.tokenMatches(src, tok, b"store") { return 0xFFFF_FF24 }
+        if AstArena.tokenMatches(src, tok, b"lane") { return 0xFFFF_FF25 }
+        if AstArena.tokenMatches(src, tok, b"reduce_add") { return 0xFFFF_FF26 }
+        LlvmSynthTok.synthSimd4F32ArithTok(src, tok)
     }
 
     /// Maps `Simd4<u32>` core and SHA-256 method names to synthetic tokens (`0` if unmatched).

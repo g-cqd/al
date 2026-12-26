@@ -121,6 +121,12 @@ pub struct Simd4<T> {
     /// Lane-wise multiplication.
     pub native "intrinsic" fun mul(_ other: Simd4<T>) -> Simd4<T>
 
+    /// Lane-wise floating-point division (`FDIV.4S` / `VDIVPS` / `f32x4.div`).
+    pub native "intrinsic" fun div(_ other: Simd4<T>) -> Simd4<T>
+
+    /// Lane-wise floating-point square root (`FSQRT.4S` / `VSQRTPS` / `f32x4.sqrt`).
+    pub native "intrinsic" fun sqrt() -> Simd4<T>
+
     /// Lane-wise bitwise XOR.
     pub native "intrinsic" fun xor(_ other: Simd4<T>) -> Simd4<T>
 
@@ -335,6 +341,10 @@ suite "al.std.intrinsics.simd — Hardware Bit, Float, FP16, Carry-Less Mul & Ve
         expect(Simd.clmul64(0x0000_0000_0000_0005, 0xFFFF_FFFF_FFFF_FFFF) == 0x0000_0000_0000_0003)
 
         // IEEE-754 FMA, sqrt, FP16 round-trip, and bit-pattern casts
+        let fv = Simd4<f32>.make(4.0, 9.0, 16.0, 25.0)
+        let fsq: Simd4<f32> = fv.sqrt()
+        let fdv: Simd4<f32> = fv.div(fsq)
+        expect(fsq.lane(0) == 2.0 && fsq.lane(3) == 5.0 && fdv.lane(1) == 3.0 && fdv.lane(2) == 4.0)
         expect(Math.fma32(2.0, 3.0, 4.0) == 10.0 && Math.sqrt32(9.0) == 3.0)
         expect(Math.fma64(2.5, 4.0, 1.5) == 11.5 && Math.sqrt64(16.0) == 4.0)
         expect(Math.floor32(-1.25) == -2.0 && Math.ceil32(1.25) == 2.0 && Math.trunc32(-1.75) == -1.0)

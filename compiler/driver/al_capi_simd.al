@@ -367,14 +367,20 @@ pub struct DriverCapiSimd {
             ca[i] = DriverCapiSimd.c2(api[5], fmaF, i as u64)
         }
         let _rfm: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c6(api[57], ct[19], fmaTy, fmaI, ca.rawPtr as u64, 3, em))
-        // Simd4F32__add / sub / mul
+        // Simd4F32__add / sub / mul / div
         let binTy: u64 = DriverCapiSimd.c4(api[13], vf, ps.rawPtr as u64, 2, 0)
-        for k in 0..3 {
-            let nm: Str = k == 0 ? "Simd4F32__add" : (k == 1 ? "Simd4F32__sub" : "Simd4F32__mul")
-            let opI: usize = k == 0 ? 78 : (k == 1 ? 79 : 80)
+        for k in 0..4 {
+            let nm: Str = k == 0 ? "Simd4F32__add" : (k == 1 ? "Simd4F32__sub" : (k == 2 ? "Simd4F32__mul" : "Simd4F32__div"))
+            let opI: usize = 78 +% k
             let bF: u64 = DriverCapiSimd.defFn(api, ct, nm, fty: binTy)
             let _rb: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c4(api[opI], ct[19], DriverCapiSimd.c2(api[5], bF, 0), DriverCapiSimd.c2(api[5], bF, 1), em))
         }
+        // Simd4F32__sqrt via @llvm.sqrt.v4f32 (NEON fsqrt.4s / AVX vsqrtps / WASM f32x4.sqrt)
+        let unTy: u64 = DriverCapiSimd.c4(api[13], vf, ps.rawPtr as u64, 1, 0)
+        let sqI: u64 = DriverCapiSimd.c3(api[10], ct[18], "llvm.sqrt.v4f32" as u64, unTy)
+        let sqF: u64 = DriverCapiSimd.defFn(api, ct, "Simd4F32__sqrt", fty: unTy)
+        ca[0] = DriverCapiSimd.c2(api[5], sqF, 0)
+        let _rsq: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c6(api[57], ct[19], unTy, sqI, ca.rawPtr as u64, 1, em))
         // Simd4F32__min / max via @llvm.minnum.v4f32 / @llvm.maxnum.v4f32 (NEON fminnm.4s / fmaxnm.4s)
         for k in 0..2 {
             let iNm: Str = k == 0 ? "llvm.minnum.v4f32" : "llvm.maxnum.v4f32"
