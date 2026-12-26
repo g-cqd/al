@@ -99,6 +99,15 @@ pub struct C11ExprEmit {
         C11Buf.putB(&out, &cur, 41)
     }
 
+    private static fun spanPtrElemKind(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, etok: u32, ptrExpr: u32) -> u32 {
+        if etok != 0 && (etok as usize) < tokens.count && tokenKind(tokens[etok as usize]) != 35 { return C11ExprOps.c11SpanElemKind(src, tokens, etok: etok) }
+        if AstArena.nodeKind(ast, ptrExpr) == AstKind.castExpression() {
+            let pty: u32 = SemaTable.resolveType(src, tokens, ast, AstArena.nodeB(ast, ptrExpr))
+            return (pty == 32 || pty == 34) ? 2 : ((pty == 31 || pty == 33) ? 1 : 0)
+        }
+        0
+    }
+
     private static fun emitSpanCtorCall(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         node: u32, forceHeap: bool, out: inout Span<u8>, cur: inout Span<u32>
@@ -106,6 +115,15 @@ pub struct C11ExprEmit {
         let argOff = AstArena.nodeB(ast, node) as usize
         let argWrap: u32 = argOff < extra.count ? extra[argOff] : 0
         let countExpr: u32 = AstArena.nodeA(ast, argWrap)
+        if !forceHeap && AstArena.nodeAux(ast, node) == 2 && argOff +% 1 < extra.count {
+            let ek: u32 = C11ExprEmit.spanPtrElemKind(src, tokens, ast, etok: AstArena.nodeToken(ast, node), ptrExpr: countExpr)
+            C11ExprOps.putBytes(ek == 2 ? b"((al_span_u64){ (uint64_t *)(uintptr_t)(" : (ek == 1 ? b"((al_span_u32){ (uint32_t *)(uintptr_t)(" : b"((al_span_u8){ (uint8_t *)(uintptr_t)("), &out, &cur)
+            C11ExprEmit.emitExpression(src, tokens, ast, extra, countExpr, &out, &cur)
+            C11ExprOps.putBytes(b"), (size_t)(", &out, &cur)
+            C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeA(ast, extra[argOff +% 1]), &out, &cur)
+            C11ExprOps.putBytes(b") })", &out, &cur)
+            return
+        }
         let mode: u32 = C11ExprOps.spanCtorMode(src, tokens, ast, rawLbl: AstArena.nodeToken(ast, argWrap), countExpr: countExpr, forceHeap: forceHeap)
         let ek: u32 = C11ExprOps.c11SpanElemKind(src, tokens, etok: AstArena.nodeToken(ast, node))
         if mode != 0 {
@@ -175,15 +193,7 @@ pub struct C11ExprEmit {
         C11ExprEmit.tryEmitRawBufGeneric(src, tokens, ast, extra, node: node, base: base, mtok: mtok, argumentOffset: argumentOffset, argc: argc, &out, &cur)
     }
 
-    private static fun emitCall(
-        _ src: Span<u8>,
-        _ tokens: Span<u64>,
-        _ ast: Span<u32>,
-        _ extra: Span<u32>,
-        _ node: u32,
-        out: inout Span<u8>,
-        cur: inout Span<u32>
-    ) {
+    private static fun emitCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ node: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         let callee: u32 = AstArena.nodeA(ast, node)
         let argumentOffset: u32 = AstArena.nodeB(ast, node)
         let argc = AstArena.nodeAux(ast, node) as usize

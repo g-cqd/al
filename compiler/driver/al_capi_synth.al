@@ -54,7 +54,7 @@ pub struct DriverCapiSynth {
         }
     }
 
-    /// Returns the runtime symbol name for `Simd2<u64>` synthetic tokens (`0xFFFF_FFA0..0xFFFF_FFB9`).
+    /// Returns the runtime symbol name for `Simd2<u64>` synthetic tokens (`0xFFFF_FFA0..0xFFFF_FFBD`).
     pub static fun synthSimd2Name(_ nameTok: u32) -> Str
     spec {
         effects no_alloc, no_recursion
@@ -72,6 +72,10 @@ pub struct DriverCapiSynth {
             case 0xFFFF_FFB6 { "Simd2__store" }
             case 0xFFFF_FFB7 { "Simd2__store_u64" }
             case 0xFFFF_FFB8 { "Simd2__load_u64" }
+            case 0xFFFF_FFBA { "Simd2__sha512h" }
+            case 0xFFFF_FFBB { "Simd2__sha512h2" }
+            case 0xFFFF_FFBC { "Simd2__sha512su0" }
+            case 0xFFFF_FFBD { "Simd2__sha512su1" }
             default { "Simd2__load" }
         }
     }
@@ -303,7 +307,7 @@ pub struct DriverCapiSynth {
         if nameTok <= 0xFFFF_FF9F {
             return DriverCapiSynth.synthModernOrAtomicName(nameTok)
         }
-        if nameTok >= 0xFFFF_FFA0 && nameTok <= 0xFFFF_FFB9 {
+        if nameTok >= 0xFFFF_FFA0 && nameTok <= 0xFFFF_FFBD {
             return DriverCapiSynth.synthSimd2Name(nameTok)
         }
         if nameTok >= 0xFFFF_FFC0 && nameTok <= 0xFFFF_FFCE {
@@ -344,6 +348,8 @@ test "DriverCapiSynth maps SIMD, Atomic, ConstantTime, and HeapBuf synthetic tok
     expect(DriverCapiSynth.synthHeapName(0xFFFF_FF9C) == "__al_trap_exit")
     expect(DriverCapiSynth.synthHeapName(0xFFFF_FF9D) == "__al_trap_wait")
     expect(DriverCapiSynth.synthHeapName(0xFFFF_FFA0) == "Simd2__blamka")
+    expect(DriverCapiSynth.synthHeapName(0xFFFF_FFBA) == "Simd2__sha512h")
+    expect(DriverCapiSynth.synthHeapName(0xFFFF_FFBD) == "Simd2__sha512su1")
     expect(DriverCapiSynth.synthHeapName(0xFFFF_FFC0) == "Simd16__aese")
     expect(DriverCapiSynth.synthHeapName(0xFFFF_FFD5) == "Simd4__sha256h")
     expect(DriverCapiSynth.synthHeapName(0xFFFF_FFEE) == "Hasher__combineU64")

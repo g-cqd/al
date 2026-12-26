@@ -475,19 +475,20 @@ pub struct LlvmExprP1 {
     }
 
     pub static fun promoteF64Lit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, peerTyId: u32, node: u32, val: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        if peerTyId == 19 && LlvmExprP1.isFloatLitNode(ast, node) {
-            return LlvmBuilder.fconst(&ir, &bst, LlvmTy.f64(), tok: AstArena.nodeToken(ast, node))
-        }
+        if peerTyId == 19 && LlvmExprP1.isFloatLitNode(ast, node) { return LlvmBuilder.fconst(&ir, &bst, LlvmTy.f64(), tok: AstArena.nodeToken(ast, node)) }
         if peerTyId == 4 && val.ty.id == 5 && AstArena.nodeKind(ast, node) == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == 0 {
             let v64: u64 = LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, node))
-            if v64 <= 0xFFFF_FFFF {
-                return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), v64)
-            }
+            if v64 <= 0xFFFF_FFFF { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), v64) }
         }
         val
     }
 
-    pub static fun isNegatedStructOp(_ op: u32) -> bool {
-        op == 49 || op == 50 || op == 51
+    /// Widens the RHS shift count of an untyped integer-literal shift (`1 << s`) to `u64` (or `u128`/`i128`).
+    pub static fun widenShiftLitRhs(_ ast: Span<u32>, op: u32, lhsN: u32, rRaw: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        if (op != 90 && op != 91) || AstArena.nodeKind(ast, lhsN) != AstKind.intLiteral() || AstArena.nodeAux(ast, lhsN) != 0 { return rRaw }
+        if rRaw.ty.id == 17 || rRaw.ty.id == 18 || LlvmTy.isFloat(rRaw.ty) || rRaw.ty.id == 5 { return rRaw }
+        LlvmBuilder.coerce(&ir, &bst, rRaw, to: LlvmTy.i64())
     }
+
+    pub static fun isNegatedStructOp(_ op: u32) -> bool { op == 49 || op == 50 || op == 51 }
 }

@@ -164,7 +164,15 @@ pub struct LlvmSynthTok {
         LlvmSynthTok.synthSimd2NeonToken(src, tok)
     }
 
-    /// Maps extended `Simd2<u64>` NEON kernel methods (`umlal_lo`, `umlal_hi`, `as_simd4`, `shl`, `shr`, `and`, `or`).
+    private static fun synthSimd2Sha512Token(_ src: Span<u8>, _ tok: u64) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if AstArena.tokenMatches(src, tok, b"sha512h") { return 0xFFFF_FFBA }
+        if AstArena.tokenMatches(src, tok, b"sha512h2") { return 0xFFFF_FFBB }
+        if AstArena.tokenMatches(src, tok, b"sha512su0") { return 0xFFFF_FFBC }
+        AstArena.tokenMatches(src, tok, b"sha512su1") ? 0xFFFF_FFBD : 0
+    }
+
+    /// Maps extended `Simd2<u64>` NEON kernel methods (`umlal_lo`, `umlal_hi`, `as_simd4`, `shl`, `shr`, `and`, `or`, `sha512*`).
     pub static fun synthSimd2NeonToken(_ src: Span<u8>, _ tok: u64) -> u32
     spec { effects no_alloc, no_recursion } {
         if AstArena.tokenMatches(src, tok, b"umlal_lo") { return 0xFFFF_FFA9 }
@@ -173,7 +181,8 @@ pub struct LlvmSynthTok {
         if AstArena.tokenMatches(src, tok, b"shl") { return 0xFFFF_FFAC }
         if AstArena.tokenMatches(src, tok, b"shr") { return 0xFFFF_FFAD }
         if AstArena.tokenMatches(src, tok, b"and") { return 0xFFFF_FFAE }
-        AstArena.tokenMatches(src, tok, b"or") ? 0xFFFF_FFAF : 0
+        if AstArena.tokenMatches(src, tok, b"or") { return 0xFFFF_FFAF }
+        LlvmSynthTok.synthSimd2Sha512Token(src, tok)
     }
 
     /// Maps `Simd4<u32>` SHA-256 and arithmetic method names to synthetic tokens (`0` if unmatched).

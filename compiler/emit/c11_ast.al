@@ -152,9 +152,24 @@ pub struct C11AstEmit {
         }
     }
 
+    private static fun beginTuGuard(out: inout Span<u8>, cur: inout Span<u32>, fixedTu: u32) {
+        var tu: u32 = fixedTu
+        if fixedTu == 0xFFFF_FFFF {
+            tu = cur.count >= 63 ? (cur[62] & 7) : 0
+            if cur.count >= 63 { cur[62] = cur[62] +% 1 }
+        }
+        C11ExprOps.putBytes(b"\n#if !defined(AL_SEED_TU) || AL_SEED_TU == ", &out, &cur)
+        C11Buf.putU32(&out, &cur, tu)
+        C11Buf.putB(&out, &cur, 10)
+    }
+
+    private static fun endTuGuard(out: inout Span<u8>, cur: inout Span<u32>) {
+        C11ExprOps.putBytes(b"#endif\n", &out, &cur)
+    }
+
     private static fun emitStructSynthEq(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, stateNode: u32, protoOnly: bool, out: inout Span<u8>, cur: inout Span<u32>) {
         let stTok: u32 = AstArena.nodeToken(ast, stateNode)
-        if !protoOnly { C11Buf.putB(&out, &cur, 10) }
+        if !protoOnly { C11AstEmit.beginTuGuard(&out, &cur, fixedTu: 0xFFFF_FFFF) }
         C11AstEmit.putTokWrap(src, tokens, b"AL_FN bool ", tok: stTok, b"__equals(const ", &out, &cur)
         C11AstEmit.putTokWrap(src, tokens, b"", tok: stTok, b" *self, ", &out, &cur)
         C11AstEmit.putTokWrap(src, tokens, b"", tok: stTok, protoOnly ? b" other);\n" : b" other) {\n  return ", &out, &cur)
@@ -172,11 +187,12 @@ pub struct C11AstEmit {
         }
         if fIdx == 0 { C11ExprOps.putBytes(b"((void)self, (void)other, true)", &out, &cur) }
         C11ExprOps.putBytes(b";\n}\n", &out, &cur)
+        C11AstEmit.endTuGuard(&out, &cur)
     }
 
     private static fun emitStructSynthHash(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, stateNode: u32, protoOnly: bool, out: inout Span<u8>, cur: inout Span<u32>) {
         let stTok: u32 = AstArena.nodeToken(ast, stateNode)
-        if !protoOnly { C11Buf.putB(&out, &cur, 10) }
+        if !protoOnly { C11AstEmit.beginTuGuard(&out, &cur, fixedTu: 0xFFFF_FFFF) }
         C11AstEmit.putTokWrap(src, tokens, b"AL_FN uint64_t ", tok: stTok, b"__hash(const ", &out, &cur)
         C11AstEmit.putTokWrap(src, tokens, b"", tok: stTok, protoOnly ? b" *self);\n" : b" *self) {\n  uint64_t _h = 14695981039346656037ULL;\n  (void)self;\n", &out, &cur)
         if protoOnly { return }
@@ -190,11 +206,12 @@ pub struct C11AstEmit {
             }
         }
         C11ExprOps.putBytes(b"  return _h;\n}\n", &out, &cur)
+        C11AstEmit.endTuGuard(&out, &cur)
     }
 
     private static fun emitStructSynthDesc(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, stateNode: u32, protoOnly: bool, out: inout Span<u8>, cur: inout Span<u32>) {
         let stTok: u32 = AstArena.nodeToken(ast, stateNode)
-        if !protoOnly { C11Buf.putB(&out, &cur, 10) }
+        if !protoOnly { C11AstEmit.beginTuGuard(&out, &cur, fixedTu: 0xFFFF_FFFF) }
         C11AstEmit.putTokWrap(src, tokens, b"AL_FN const char *", tok: stTok, b"__description(const ", &out, &cur)
         C11AstEmit.putTokWrap(src, tokens, b"", tok: stTok, protoOnly ? b" *self);\n" : b" *self) {\n  static _Thread_local char _b[256];\n  size_t _p = 0;\n  (void)self;\n", &out, &cur)
         if protoOnly { return }
@@ -211,6 +228,7 @@ pub struct C11AstEmit {
             }
         }
         C11ExprOps.putBytes(b"  if (_p + 1 < sizeof(_b)) _b[_p++] = ')';\n  _b[_p] = '\\0';\n  return _b;\n}\n", &out, &cur)
+        C11AstEmit.endTuGuard(&out, &cur)
     }
 
     private static fun emitTestFunction(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, testNode: u32, prototypeOnly: bool, out: inout Span<u8>, cur: inout Span<u32>) {
@@ -219,8 +237,8 @@ pub struct C11AstEmit {
         cur[3] = tid +% 1
         let body: u32 = AstArena.nodeB(ast, testNode)
         if !prototypeOnly {
+            C11AstEmit.beginTuGuard(&out, &cur, fixedTu: 0xFFFF_FFFF)
             C11ExprOps.hoistSpanLiteralsInFn(src, tokens, ast, extra, body: body, retTypeNode: 0, &out, &cur)
-            C11Buf.putB(&out, &cur, 10)
         }
         C11ExprOps.putBytes(b"bool __al_test_", &out, &cur)
         C11Buf.putU32(&out, &cur, tid)
@@ -233,6 +251,7 @@ pub struct C11AstEmit {
         }
         C11StmtEmit.emitBlockBody(src, tokens, ast, extra, body, tailReturn: true, &out, &cur)
         C11ExprOps.putBytes(b"}\n", &out, &cur)
+        C11AstEmit.endTuGuard(&out, &cur)
     }
 
     private static fun rawEnumSemaTy(_ rc: u32) -> u32 {
@@ -322,8 +341,9 @@ pub struct C11AstEmit {
     }
 
     private static fun emitMainEntry(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, body: u32, out: inout Span<u8>, cur: inout Span<u32>) {
+        C11AstEmit.beginTuGuard(&out, &cur, fixedTu: 0)
         C11ExprOps.hoistSpanLiteralsInFn(src, tokens, ast, extra, body: body, retTypeNode: 0, &out, &cur)
-        C11ExprOps.putBytes(b"\nint main(int argc, char**v_) { const char*argv=(const char*)v_;\n(void)argc; (void)argv;\n", &out, &cur)
+        C11ExprOps.putBytes(b"int main(int argc, char**v_) { const char*argv=(const char*)v_;\n(void)argc; (void)argv;\n", &out, &cur)
         if cur.count >= 32 {
             cur[30] = 0
             cur[31] = 0
@@ -331,6 +351,7 @@ pub struct C11AstEmit {
         C11Raii.resetScope(&cur, retTypeNode: 0xFFFF_FFFE)
         C11StmtEmit.emitBlockBody(src, tokens, ast, extra, body, tailReturn: true, &out, &cur)
         C11ExprOps.putBytes(b"}\n", &out, &cur)
+        C11AstEmit.endTuGuard(&out, &cur)
     }
 
     private static fun isMainToken(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, fnTok: u32) -> bool {
@@ -378,8 +399,8 @@ pub struct C11AstEmit {
         let body: u32 = AstArena.nodeB(ast, functionNode)
         if C11AstEmit.tryEmitSpecialFunction(src, tokens, ast, extra, functionNode: functionNode, ownerToken: ownerToken, body: body, prototypeOnly: prototypeOnly, &out, &cur) { return }
         if !prototypeOnly {
+            C11AstEmit.beginTuGuard(&out, &cur, fixedTu: 0xFFFF_FFFF)
             C11ExprOps.hoistSpanLiteralsInFn(src, tokens, ast, extra, body: body, retTypeNode: C11AstEmit.retTypeNodeOf(ast, extra, functionNode: functionNode), &out, &cur)
-            C11Buf.putB(&out, &cur, 10)
         }
         if ownerToken != 0xFFFF_FFFF || (AstArena.nodeAux(ast, functionNode) & 1) == 0 { C11ExprOps.putBytes(b"AL_FN ", &out, &cur) }
         let returnType: u32 = C11AstEmit.emitFunctionSignature(src, tokens, ast, extra, functionNode: functionNode, ownerToken: ownerToken, &out, &cur)
@@ -389,6 +410,7 @@ pub struct C11AstEmit {
             return
         }
         C11AstEmit.emitOneFunctionBody(src, tokens, ast, extra, functionNode: functionNode, ownerToken: ownerToken, returnType: returnType, body: body, &out, &cur)
+        C11AstEmit.endTuGuard(&out, &cur)
     }
 
     private static fun emitStructPass(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, stateNode: u32, prototypeOnly: bool, out: inout Span<u8>, cur: inout Span<u32>) {
@@ -434,10 +456,11 @@ pub struct C11AstEmit {
     }
 }
 
-/// Exported `al` C-ABI full-subset C11 emitter entry points (SH3/SH6/SH9).
+/// Exported `al` C-ABI full-subset C11 emitter entry points (SH3/SH6/SH9/t621).
 pub fun al_emit_c11_prelude(out: inout Span<u8>, cur: inout Span<u32>) {
     C11Buf.putPrelude(&out, &cur)
     C11RtEmit.emitRuntimeHelpers(&out, &cur)
+    C11ExprOps.putBytes(b"#if defined(AL_SEED_TU)\n#undef AL_FN\n#define AL_FN\nextern _Thread_local int64_t _al_tu_err_flag;\nextern _Thread_local int64_t _al_tu_err_code;\n#if AL_SEED_TU == 0\n_Thread_local int64_t _al_tu_err_flag = 0;\n_Thread_local int64_t _al_tu_err_code = 0;\n#endif\n#define _al_err_flag _al_tu_err_flag\n#define _al_err_code _al_tu_err_code\n#endif\n", &out, &cur)
 }
 
 pub fun al_emit_c11_module_pass(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, prototypeOnly: u32, out: inout Span<u8>, cur: inout Span<u32>) {

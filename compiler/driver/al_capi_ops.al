@@ -14,6 +14,7 @@ use compiler.driver.al_capi_objc
 use compiler.driver.al_capi_rt
 use compiler.driver.al_diag_emit
 use compiler.driver.al_fs
+use compiler.driver.al_llvm_pco
 use compiler.emit.llvm_pco
 use compiler.parser.cursor
 use compiler.verify.diff_graph
@@ -181,6 +182,7 @@ pub struct DriverCapiOps {
             loA[0] = loV
             let ety: u64 = DriverCapiNames.tyOf(ct, DriverCapiOps.spanElemId(tyId))
             let np: u64 = DriverCapiNames.c6(api[50], b, ety, DriverCapiNames.c4(api[51], b, sp, 0, em), loA.rawPtr as u64, 1, em)
+            DriverLlvmPco.markCheckedGepInBounds(gepV: np)
             let s0: u64 = DriverCapiNames.c5(api[52], b, DriverCapiNames.c1(api[26], ct[7]), np, 0, em)
             return DriverCapiNames.c5(api[52], b, s0, newLenV, 1, em)
         }
@@ -426,6 +428,10 @@ pub struct DriverCapiOps {
         var bPlan = Span<u32>(stack: 1024)
         LlvmPco.computeBoundsPlan(bin, instOff: 0, instCnt: instCnt, &bPlan)
         let _dg: u32 = DiffGraph.refineBoundsPlan(bin, instCnt: instCnt, &bPlan)
+        var proofFlags = Span<u32>(stack: 1024)
+        DriverLlvmPco.analyzeProofFlags(bin, instCnt: instCnt, bPlan, &proofFlags)
+        var pcoFns = Span<u64>(stack: 4)
+        DriverLlvmPco.loadPcoFns(&pcoFns)
         ct[29] = 0xFFFF_FFFF
         ct[30] = entryBb
         var phiCnt: usize = 0
@@ -451,13 +457,10 @@ pub struct DriverCapiOps {
                 }
             } else {
                 res = DriverCapiOps.lowerInst(api, &ct, src, toks, fnVal, vregs, &bbs, cpool, cpCnt: cpCnt, iw: iw, aux: aux)
+                if k < proofFlags.count && proofFlags[k] != 0 { DriverLlvmPco.applyProofFlags(pcoFns, instV: res, pf: proofFlags[k]) }
             }
-            if (res != 0) && dst > 0 && (dst as usize) < vregs.count {
-                vregs[dst as usize] = res
-            }
-            if ct[22] != 0 {
-                return
-            }
+            if (res != 0) && dst > 0 && (dst as usize) < vregs.count { vregs[dst as usize] = res }
+            if ct[22] != 0 { return }
         }
         DriverCapiOps.patchPhis(api, ct, fnVal, entryBb: ct[30], vregs, bbs, phis, phiCnt: phiCnt)
     }
@@ -473,9 +476,7 @@ pub struct DriverCapiOps {
             let w0: u64 = bin[pos]
             let w1: u64 = bin[pos +% 1]
             let w2: u64 = bin[pos +% 2]
-            if (w0 & 0xFFFF) != 0xA1F0 {
-                break
-            }
+            if (w0 & 0xFFFF) != 0xA1F0 { break }
             let flags = ((w0 >> 16) & 0xFFFF) as u32
             let testId = ((w0 >> 48) & 0xFFFF) as u32
             let ownerTok = (w1 & 0xFFFF_FFFF) as u32
@@ -488,6 +489,7 @@ pub struct DriverCapiOps {
                 let fnVal: u64 = DriverCapiNames.c2(api[11], ct[18], fname.rawPtr as u64)
                 if fnVal != 0 {
                     if ct.count >= 53 { ct[52] = fname.rawPtr as u64 }
+                    DriverLlvmPco.markNoAllocFn(ct, src, toks, nameTok: nameTok, fnVal: fnVal)
                     DriverCapiOps.emitOneBody(api, &ct, src, toks, bin[(pos +% 5)..bin.count], instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, &vregs, &bbs, &cpool, &phis)
                 }
             }

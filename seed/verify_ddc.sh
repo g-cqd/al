@@ -192,26 +192,53 @@ fi
 SEED_OPT="${AL_SEED_OPT:--O0}"
 CFLAGS=(-std=c11 -Wpedantic "$SEED_OPT" -Wall -Wextra -Werror
   -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits)
+NCPU="$(detect_ncpu)"
+USE_SPLIT_TU=0
+if [ "${AL_SEED_SPLIT:-1}" != "0" ] && [ "$NCPU" -ge 2 ] && grep -q 'AL_SEED_TU' "$TMP/al_seed.c"; then
+  USE_SPLIT_TU=1
+fi
 
 # Phase 1: Compile all diverse C11 Stage-0 seeds in parallel in isolated subdirectories.
 IDX=0
-CC_PIDS=()
-for cc_bin in "${COMPILERS[@]}"; do
-  IDX=$((IDX + 1))
-  mkdir -p "$TMP/ddc_$IDX"
-  ver="$("$cc_bin" --version | head -1)"
-  echo "  [$IDX/${#COMPILERS[@]}] $cc_bin ($ver)"
-  "$cc_bin" "${CFLAGS[@]}" "$TMP/al_seed.c" -lm -o "$TMP/ddc_$IDX/al_seed" &
-  CC_PIDS+=("$!")
-done
-for pid in "${CC_PIDS[@]}"; do
-  wait "$pid"
-done
+if [ "$USE_SPLIT_TU" = "1" ]; then
+  for cc_bin in "${COMPILERS[@]}"; do
+    IDX=$((IDX + 1))
+    mkdir -p "$TMP/ddc_$IDX/objs"
+    ver="$("$cc_bin" --version | head -1)"
+    echo "  [$IDX/${#COMPILERS[@]}] $cc_bin ($ver) [8-TU parallel]"
+    TU_PIDS=()
+    TU_OBJS=()
+    for tu in 0 1 2 3 4 5 6 7; do
+      obj="$TMP/ddc_$IDX/objs/seed_${tu}.o"
+      TU_OBJS+=("$obj")
+      "$cc_bin" "${CFLAGS[@]}" "-DAL_SEED_TU=${tu}" -c "$TMP/al_seed.c" -o "$obj" &
+      TU_PIDS+=("$!")
+      if [ "${#TU_PIDS[@]}" -ge "$NCPU" ]; then
+        for pid in "${TU_PIDS[@]}"; do wait "$pid"; done
+        TU_PIDS=()
+      fi
+    done
+    for pid in "${TU_PIDS[@]}"; do wait "$pid"; done
+    "$cc_bin" "${TU_OBJS[@]}" -lm -o "$TMP/ddc_$IDX/al_seed"
+  done
+else
+  CC_PIDS=()
+  for cc_bin in "${COMPILERS[@]}"; do
+    IDX=$((IDX + 1))
+    mkdir -p "$TMP/ddc_$IDX"
+    ver="$("$cc_bin" --version | head -1)"
+    echo "  [$IDX/${#COMPILERS[@]}] $cc_bin ($ver)"
+    "$cc_bin" "${CFLAGS[@]}" "$TMP/al_seed.c" -lm -o "$TMP/ddc_$IDX/al_seed" &
+    CC_PIDS+=("$!")
+  done
+  for pid in "${CC_PIDS[@]}"; do
+    wait "$pid"
+  done
+fi
 
 # Phase 2: Build diverse Stage-1 objects in strictly isolated directories (zero --cache!)
 # using (NCPU, MEM_GIB)-bounded parallelism so L2/RAM never thrash.
 cd "$ROOT"
-NCPU="$(detect_ncpu)"
 MEM_GIB="$(detect_mem_gib)"
 STAGE_CONC=$(( NCPU / 3 ))
 [ "$STAGE_CONC" -gt $(( MEM_GIB / 2 )) ] && STAGE_CONC=$(( MEM_GIB / 2 ))

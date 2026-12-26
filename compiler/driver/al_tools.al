@@ -391,7 +391,7 @@ pub struct DriverCliTools {
     ) -> u32 {
         if isImportC {
             let mStr: Str = modPtr != 0 ? unsafe { UnsafeRawBuffer.u64ToPointer(modPtr) } : "ffi.imported"
-            let mSpan: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(mStr, DriverFS.strLength(mStr)) }
+            let mSpan: Span<u8> = unsafe { Span(mStr as *u8, count: DriverFS.strLength(mStr)) }
             return CImport.emitAlBindings(src, mSpan, &out, &pos)
         }
         flag == 1 ? BindgenEmit.emitCMakeSnippet(src, &out, &pos) : BindgenEmit.emitSwiftBridge(src, &out, &pos)

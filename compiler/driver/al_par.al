@@ -33,16 +33,16 @@ pub struct DriverPar {
         let rawTests = (argPtr as *u64)[6] as u32
         let hasCache: bool = (rawTests & 0x8000_0000) != 0
         let totalTests: u32 = rawTests & 0x7FFF_FFFF
-        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[11]) as Str, 32_800) }
+        let fileMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[11]) as *u32, count: 32_800) }
         let srcCap: usize = (fileMeta[32_791] != 0) ? (fileMeta[32_791] as usize) : 67_108_864
-        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[7]) as Str, 4096) }
-        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(((argPtr as *u64)[8]) as Str, srcCap) }
-        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[9]) as Str, 8192) }
-        let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[10]) as Str, 8_388_608) }
-        let binPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[12]) as Str, 33_554_432) }
-        let binMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[13]) as Str, 8192) }
-        var unitMeta: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[14]) as Str, 16_384) }
-        let api: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[15]) as Str, 122) }
+        let order: Span<u32> = unsafe { Span(((argPtr as *u64)[7]) as *u32, count: 4096) }
+        let srcPool: Span<u8> = unsafe { Span(((argPtr as *u64)[8]) as *u8, count: srcCap) }
+        let srcMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[9]) as *u32, count: 8192) }
+        let tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[10]) as *u64, count: 8_388_608) }
+        let binPool: Span<u64> = unsafe { Span(((argPtr as *u64)[12]) as *u64, count: 33_554_432) }
+        let binMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[13]) as *u32, count: 8192) }
+        var unitMeta: Span<u64> = unsafe { Span(((argPtr as *u64)[14]) as *u64, count: 16_384) }
+        let api: Span<u64> = unsafe { Span(((argPtr as *u64)[15]) as *u64, count: 122) }
         let ctx: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMContextCreate")) }
         let dispMod: Str = dlsym(lib, "LLVMDisposeModule")
         var wCtx = Span<u64>(stack: 6)
@@ -324,7 +324,7 @@ pub struct DriverPar {
 
     private static fun loadOrUsePreloadedApi(preBufAddr: u64, api: inout Span<u64>) -> Str {
         if preBufAddr != 0 {
-            let preBuf: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(preBufAddr as Str, 128) }
+            let preBuf: Span<u64> = unsafe { Span(preBufAddr as *u64, count: 128) }
             if preBuf[0] != 0 && preBuf[1] != 0 {
                 for i in 0..121 { api[i] = preBuf[2 +% i] }
                 return preBuf[0] as Str
@@ -354,7 +354,7 @@ pub struct DriverPar {
             return 20
         }
         let numWorkers: usize = DriverPar.chooseCoreCount(limitN: numMisses)
-        let binMetaView: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(sharedPtrs[6] as Str, (fileCount +% 1) *% 2) }
+        let binMetaView: Span<u32> = unsafe { Span(sharedPtrs[6] as *u32, count: (fileCount +% 1) *% 2) }
         DriverPar.assignLptWorkers(numUnits: numUnits, numWorkers: numWorkers, binMetaView, &unitMeta)
         var tasks = Span<u64>(stack: 144)
         var threads = Span<u64>(stack: 16)
@@ -408,8 +408,8 @@ pub struct DriverPar {
         if preBufIn == 0 || preThIn == 0 {
             return 0
         }
-        var ptSp: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(preThIn as Str, 1) }
-        let pbSp: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(preBufIn as Str, 124) }
+        var ptSp: Span<u64> = unsafe { Span(preThIn as *u64, count: 1) }
+        let pbSp: Span<u64> = unsafe { Span(preBufIn as *u64, count: 124) }
         let _jp: u64 = DriverPar.finishLlvmPreload(&ptSp, pbSp)
         preBufIn
     }
@@ -437,7 +437,7 @@ pub struct DriverPar {
         var bounds = Span<u32>.allocate(count: fileCount +% 2)
         let numUnits: usize = DriverPar.partitionUnits(binMeta, fileCount: fileCount, perFile: hasCache, &bounds)
         let symCap: usize = fileCount > 512 ? 655_360 : (fileCount > 128 ? 163_840 : 40_960)
-        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((fileMeta[32_772] as u64) | ((fileMeta[32_773] as u64) << 32)) as Str, symCap) }
+        let syms: Span<u64> = unsafe { Span(((fileMeta[32_772] as u64) | ((fileMeta[32_773] as u64) << 32)) as *u64, count: symCap) }
         var apiH = Span<u64>(stack: 2)
         if hasCache {
             DriverPar.hashApiTable(syms, &apiH)
@@ -479,7 +479,7 @@ pub fun alShardWorker(_ argPtr: Str) -> Str { DriverPar.shardWorker(argPtr) }
 
 /// Background pthread entrypoint to overlap `dlopen(libLLVM.dylib)` + `initTarget` + `loadApi` with front-end.
 pub fun alLlvmPreloadWorker(_ argPtr: Str) -> Str {
-    var preBuf: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(argPtr, 128) }
+    var preBuf: Span<u64> = unsafe { Span(argPtr as *u64, count: 128) }
     let lib: Str = DriverLlvm.openLibLlvm()
     let libU: u64 = lib
     preBuf[0] = libU

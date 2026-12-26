@@ -6,6 +6,7 @@ use compiler.driver.al_capi_rt_core
 use compiler.driver.al_cert
 use compiler.driver.al_fs
 use compiler.driver.al_llvm_dit
+use compiler.driver.al_llvm_pco
 
 native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
 
@@ -40,13 +41,19 @@ pub struct DriverLlvmOpt {
         ""
     }
 
-    /// Parses `--sanitize` value (`asan`, `address`, `ubsan`, `asan,ubsan`, `tsan`, `thread`, `all`) into `optFlags` (`512=ASan`, `4096=TSan`).
+    /// Parses `--sanitize` value (`asan`, `address`, `ubsan`, `asan,ubsan`, `fast`, `tsan`, `thread`, `rtsan`, `realtime`, `all`) into `optFlags` (`512=ASan`, `4096=TSan`, `0x1000_0000=PGSE-fast`, `0x2000_0000=RTSan`).
     pub static fun parseSanitizeVal(_ val: Str, curFlags: u32) -> u32 {
-        let base: u32 = curFlags & 0xFFFB_FFFF
+        let base: u32 = curFlags & 0xCFFB_FFFF
         if DriverFS.strEquals(val, "asan") || DriverFS.strEquals(val, "address")
             || DriverFS.strEquals(val, "asan,ubsan") || DriverFS.strEquals(val, "ubsan")
         {
             return base | 512
+        }
+        if DriverFS.strEquals(val, "fast") {
+            return base | 512 | 0x1000_0000
+        }
+        if DriverFS.strEquals(val, "rtsan") || DriverFS.strEquals(val, "realtime") {
+            return (base & 0xFFFF_EDFF) | 0x2000_0000
         }
         if DriverFS.strEquals(val, "tsan") || DriverFS.strEquals(val, "thread") {
             return base | 4096
@@ -58,25 +65,15 @@ pub struct DriverLlvmOpt {
     }
 
     private static fun parseSanitizeEqFlag(_ arg: Str, curFlags: u32) -> u32 {
-        if DriverFS.strEquals(arg, "--sanitize=asan") || DriverFS.strEquals(arg, "--sanitize=address")
-            || DriverFS.strEquals(arg, "--sanitize=asan,ubsan") || DriverFS.strEquals(arg, "--sanitize=ubsan")
-        {
-            return (curFlags & 0xFFFB_FFFF) | 512
-        }
-        if DriverFS.strEquals(arg, "--sanitize=tsan") || DriverFS.strEquals(arg, "--sanitize=thread") {
-            return (curFlags & 0xFFFB_FFFF) | 4096
-        }
-        if DriverFS.strEquals(arg, "--sanitize=all") {
-            return (curFlags & 0xFFFB_FFFF) | 4608
-        }
-        curFlags
+        if !DriverLlvmOpt.hasPrefix(arg, "--sanitize=") { return curFlags }
+        let suffix: Str = unsafe { UnsafeRawBuffer.u64ToPointer((arg as u64) +% 11) }
+        DriverLlvmOpt.parseSanitizeVal(suffix, curFlags: curFlags)
     }
 
     private static fun isSanitizeEqFlag(_ arg: Str) -> bool {
-        DriverFS.strEquals(arg, "--sanitize=asan") || DriverFS.strEquals(arg, "--sanitize=address")
-            || DriverFS.strEquals(arg, "--sanitize=asan,ubsan") || DriverFS.strEquals(arg, "--sanitize=ubsan")
-            || DriverFS.strEquals(arg, "--sanitize=tsan") || DriverFS.strEquals(arg, "--sanitize=thread")
-            || DriverFS.strEquals(arg, "--sanitize=all")
+        if !DriverLlvmOpt.hasPrefix(arg, "--sanitize=") { return false }
+        let suffix: Str = unsafe { UnsafeRawBuffer.u64ToPointer((arg as u64) +% 11) }
+        DriverLlvmOpt.parseSanitizeVal(suffix, curFlags: 0) != 0
     }
 
     private static fun parseFpAndCertFlag(_ arg: Str, curFlags: u32) -> u32 {
@@ -154,23 +151,40 @@ pub struct DriverLlvmOpt {
             ms = ms *% 10 +% ((b -% 48) as u32)
         }
         let secsRaw: u32 = (ms +% 999) / 1000
-        let secs: u32 = secsRaw == 0 ? 1 : (secsRaw > 255 ? 255 : secsRaw)
-        (curFlags & 0x00FF_FFFF) | (secs << 24)
+        let secs: u32 = secsRaw == 0 ? 1 : (secsRaw > 15 ? 15 : secsRaw)
+        (curFlags & 0xF0FF_FFFF) | (secs << 24)
     }
 
-    /// Returns `1` for ASan, `2` for TSan, `3` for both (`--sanitize=all`), or `0` when sanitizers are off.
+    /// Returns `true` iff `--sanitize=fast` (opt-in stack-local PGSE) is active on `optSpec`.
+    pub static fun isSanitizeFast(_ optSpec: u32) -> bool {
+        (optSpec & 262_144) == 0 && (optSpec & 0x1000_0000) != 0
+    }
+
+    /// Returns `true` iff `--sanitize=rtsan` (LLVM 23 RealtimeSanitizer on `effects no_alloc`) is active.
+    pub static fun isSanitizeRtsan(_ optSpec: u32) -> bool {
+        (optSpec & 262_144) == 0 && (optSpec & 0x2000_0000) != 0
+    }
+
+    /// Returns `1` for ASan (or ASan-fast), `2` for TSan, `3` for both (`--sanitize=all`), or `0` when ASan/TSan are off.
     pub static fun sanitizerMode(_ optSpec: u32) -> u32 {
         if (optSpec & 262_144) != 0 { return 0 }
         ((optSpec & 512) != 0 ? 1 : 0) | ((optSpec & 4096) != 0 ? 2 : 0)
     }
 
-    private static fun optPassForSanitizer(level: u32, isTsan: bool) -> Str {
+    private static fun optPassForSanitizer(level: u32, isTsan: bool, isFastPgse: bool) -> Str {
         if isTsan {
             switch level {
                 case 0 { "tsan-module,function(tsan)" }
                 case 1 { "function(sroa,early-cse),tsan-module,function(tsan),default<O1>" }
                 case 3 { "function(sroa,early-cse),tsan-module,function(tsan),default<O3>" }
                 default { "function(sroa,early-cse),tsan-module,function(tsan),default<O2>" }
+            }
+        } else if isFastPgse {
+            switch level {
+                case 0 { "asan<use-after-scope>" }
+                case 1 { "asan<use-after-scope>,default<O1>" }
+                case 3 { "asan<use-after-scope>,default<O3>" }
+                default { "asan<use-after-scope>,default<O2>" }
             }
         } else {
             switch level {
@@ -182,12 +196,24 @@ pub struct DriverLlvmOpt {
         }
     }
 
-    /// Maps optimization level + SOTA pipeline flags (`32768=ThinLTO`, `65536=PGO-gen`, `262144=TPDE-fast`, `512=ASan`, `4096=TSan`) to LLVM PassBuilder string.
+    private static fun optPassForRtsan(level: u32) -> Str {
+        switch level {
+            case 0 { "rtsan" }
+            case 1 { "rtsan,default<O1>" }
+            case 3 { "rtsan,default<O3>" }
+            default { "rtsan,default<O2>" }
+        }
+    }
+
+    /// Maps optimization level + SOTA pipeline flags (`32768=ThinLTO`, `65536=PGO-gen`, `262144=TPDE-fast`, `512=ASan`, `4096=TSan`, `0x4000_0000=PGSE-fast`, `0x8000_0000=RTSan`) to LLVM PassBuilder string.
     pub static fun optPassForSpec(_ optSpec: u32) -> Str {
         let level: u32 = optSpec & 7
         if (optSpec & 262_144) != 0 { return "" }
         let san: u32 = DriverLlvmOpt.sanitizerMode(optSpec)
-        if san == 1 || san == 2 { return DriverLlvmOpt.optPassForSanitizer(level: level, isTsan: san == 2) }
+        if san == 1 || san == 2 {
+            return DriverLlvmOpt.optPassForSanitizer(level: level, isTsan: san == 2, isFastPgse: DriverLlvmOpt.isSanitizeFast(optSpec))
+        }
+        if DriverLlvmOpt.isSanitizeRtsan(optSpec) { return DriverLlvmOpt.optPassForRtsan(level: level) }
         if (optSpec & 65_536) != 0 {
             return level >= 3 ? "pgo-instr-gen,instrprof,default<O3>" : "pgo-instr-gen,instrprof,default<O2>"
         }
@@ -289,32 +315,37 @@ pub struct DriverLlvmOpt {
         }
     }
 
-    /// Runs the DIT prepass and LLVM New Pass Manager pipeline `passes` on `modVal`.
+    private static fun runPgsePrepass(_ lib: Str, modVal: u64, tmVal: u64, pbo: u64, optLevel: u32) {
+        if !DriverLlvmOpt.isSanitizeFast(optLevel) || DriverLlvmOpt.sanitizerMode(optLevel) != 1 { return }
+        let _e0: u64 = unsafe { UnsafeRawBuffer.call4(dlsym(lib, "LLVMRunPasses"), modVal, "function(sroa,instcombine,early-cse)" as u64, tmVal, pbo) }
+        if _e0 != 0 {
+            let _dm: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeErrorMessage"), unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMGetErrorMessage"), _e0) }) }
+            return
+        }
+        let _pg: u32 = DriverLlvmPco.applyPgseNoSanitize(lib, modVal: modVal)
+    }
+
+    /// Runs the DIT prepass, optional `--sanitize=rtsan` / `--sanitize=fast` PGSE prep, and LLVM New Pass Manager pipeline `passes` on `modVal`.
     pub static fun runOptPasses(_ lib: Str, modVal: u64, tmVal: u64, optLevel: u32, _ passes: Str) -> bool {
-        if (optLevel & 1_048_576) != 0 {
-            DriverLlvmOpt.applyFtzMode(lib, modVal: modVal)
-        }
+        if (optLevel & 1_048_576) != 0 { DriverLlvmOpt.applyFtzMode(lib, modVal: modVal) }
         let san: u32 = DriverLlvmOpt.sanitizerMode(optLevel)
-        if san == 1 || san == 2 {
-            DriverLlvmOpt.applySanitizerAttr(lib, modVal: modVal, isTsan: san == 2)
+        if san == 1 || san == 2 { DriverLlvmOpt.applySanitizerAttr(lib, modVal: modVal, isTsan: san == 2) }
+        if DriverLlvmOpt.isSanitizeRtsan(optLevel) {
+            DriverLlvmPco.preloadRtsanRuntime()
+            let _rt: u32 = DriverLlvmPco.applyRtsanAttrs(lib, modVal: modVal)
         }
-        if (passes as *u8)[0] == 0 {
-            return true
-        }
+        if (passes as *u8)[0] == 0 { return true }
         let level: u32 = optLevel & 7
         let t0: u64 = DriverFS.nowNs()
         let preIrPtr: u64 = (optLevel & 128) != 0 ? unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMPrintModuleToString"), modVal) } : 0
         DriverLlvmOpt.runDitPrepass(lib, modVal: modVal, tmVal: tmVal, optLevel: level)
         let pbo: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMCreatePassBuilderOptions")) }
         DriverLlvmOpt.configurePassBuilder(lib, pbo: pbo, optLevel: level)
-        let err: u64 = unsafe { UnsafeRawBuffer.call4(
-                dlsym(lib, "LLVMRunPasses"), modVal, passes as u64, tmVal, pbo
-            ) }
+        DriverLlvmOpt.runPgsePrepass(lib, modVal: modVal, tmVal: tmVal, pbo: pbo, optLevel: optLevel)
+        let err: u64 = unsafe { UnsafeRawBuffer.call4(dlsym(lib, "LLVMRunPasses"), modVal, passes as u64, tmVal, pbo) }
         let _dp: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposePassBuilderOptions"), pbo) }
         if err != 0 {
-            if preIrPtr != 0 {
-                let _dp0: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeMessage"), preIrPtr) }
-            }
+            if preIrPtr != 0 { let _dp0: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeMessage"), preIrPtr) } }
             let msg: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMGetErrorMessage"), err) }
             DriverFS.printStr("al llvm: LLVMRunPasses failed: ")
             if msg != 0 {
@@ -355,9 +386,14 @@ pub struct DriverLlvmOpt {
     }
 }
 
-test "DriverLlvmOpt optPassForLevel maps levels 0..3 to expected LLVM pipelines" {
-    expect(DriverLlvmOpt.optPassForLevel(0) == "")
-    expect(DriverLlvmOpt.optPassForLevel(1) == "default<O1>")
-    expect(DriverLlvmOpt.optPassForLevel(2) == "default<O2>")
-    expect(DriverLlvmOpt.optPassForLevel(3) == "default<O3>")
+test "DriverLlvmOpt maps opt levels, --sanitize=fast PGSE, --sanitize=rtsan, and un-elided --sanitize=all" {
+    expect(DriverLlvmOpt.optPassForLevel(0) == "" && DriverLlvmOpt.optPassForLevel(2) == "default<O2>")
+    let fFast: u32 = DriverLlvmOpt.parseOptExtraFlag("--sanitize=fast", curFlags: 2)
+    expect(DriverLlvmOpt.sanitizerMode(fFast) == 1 && DriverLlvmOpt.isSanitizeFast(fFast) && !DriverLlvmOpt.isSanitizeRtsan(fFast))
+    expect(DriverFS.strEquals(DriverLlvmOpt.optPassForSpec(fFast), "asan<use-after-scope>,default<O2>"))
+    let fRt: u32 = DriverLlvmOpt.parseOptExtraFlag("--sanitize=rtsan", curFlags: 2)
+    expect(DriverLlvmOpt.sanitizerMode(fRt) == 0 && DriverLlvmOpt.isSanitizeRtsan(fRt) && !DriverLlvmOpt.isSanitizeFast(fRt))
+    expect(DriverFS.strEquals(DriverLlvmOpt.optPassForSpec(fRt), "rtsan,default<O2>"))
+    let fAll: u32 = DriverLlvmOpt.parseOptExtraFlag("--sanitize=all", curFlags: 2)
+    expect(DriverLlvmOpt.sanitizerMode(fAll) == 3 && !DriverLlvmOpt.isSanitizeFast(fAll))
 }

@@ -21,25 +21,25 @@ pub struct C11StmtEmit {
         let thenBlock: u32 = pair < extra.count ? extra[pair] : 0
         let elseN: u32 = pair +% 1 < extra.count ? extra[pair +% 1] : 0
         C11Buf.putIndent(&out, &cur)
-        C11Buf.putW(&out, &cur, 0x28206669, len: 4) // "if ("
+        C11Buf.putW(&out, &cur, 0x28206669, len: 4)
         C11ExprEmit.emitUnparen(src, tokens, ast, extra, AstArena.nodeA(ast, node), &out, &cur)
-        C11Buf.putW(&out, &cur, 0x0A7B2029, len: 4) // ") {\n"
+        C11Buf.putW(&out, &cur, 0x0A7B2029, len: 4)
         C11StmtEmit.emitBlockBody(src, tokens, ast, extra, thenBlock, tailReturn: tailReturn, &out, &cur)
         C11Buf.putIndent(&out, &cur)
-        if elseN != 0 {
-            C11Buf.putW(&out, &cur, 0x65736C65207D, len: 6) // "} else"
-            if AstArena.nodeKind(ast, elseN) == AstKind.ifStatement() {
-                C11Buf.putB(&out, &cur, 10)
-                C11StmtEmit.emitIf(src, tokens, ast, extra, elseN, tailReturn: tailReturn, &out, &cur)
-            } else {
-                C11Buf.putW(&out, &cur, 0x0A7B20, len: 3)
-                C11StmtEmit.emitBlockBody(src, tokens, ast, extra, elseN, tailReturn: tailReturn, &out, &cur)
-                C11Buf.putIndent(&out, &cur)
-                C11Buf.putW(&out, &cur, 0x0A7D, len: 2)
-            }
-        } else {
+        if elseN == 0 {
             C11Buf.putW(&out, &cur, 0x0A7D, len: 2)
+            return
         }
+        C11Buf.putW(&out, &cur, 0x65736C65207D, len: 6)
+        if AstArena.nodeKind(ast, elseN) == AstKind.ifStatement() {
+            C11Buf.putB(&out, &cur, 10)
+            C11StmtEmit.emitIf(src, tokens, ast, extra, elseN, tailReturn: tailReturn, &out, &cur)
+            return
+        }
+        C11Buf.putW(&out, &cur, 0x0A7B20, len: 3)
+        C11StmtEmit.emitBlockBody(src, tokens, ast, extra, elseN, tailReturn: tailReturn, &out, &cur)
+        C11Buf.putIndent(&out, &cur)
+        C11Buf.putW(&out, &cur, 0x0A7D, len: 2)
     }
 
     private static fun emitSwitch(
@@ -442,14 +442,15 @@ pub struct C11StmtEmit {
                 C11Buf.putW(&out, &cur, 0x0A3B, len: 2)
                 if AstArena.nodeKind(ast, inner) == AstKind.tryExpression() { C11StmtEmit.emitTryCheck(src, tokens, ast, extra, &out, &cur) }
             }
-            case 23 {
-                let aux: u32 = AstArena.nodeAux(ast, node)
-                if aux <= 1 { C11Raii.recordDefer(blk: AstArena.nodeA(ast, node), onErr: aux == 1, &cur) }
-            }
+            case 23 { if AstArena.nodeAux(ast, node) <= 1 { C11Raii.recordDefer(blk: AstArena.nodeA(ast, node), onErr: AstArena.nodeAux(ast, node) == 1, &cur) } }
             case 10 { C11StmtEmit.emitBlockBody(src, tokens, ast, extra, blk: node, tailReturn: tailReturn, &out, &cur) }
             case 24 { C11StmtEmit.emitThrow(src, tokens, ast, extra, node, &out, &cur) }
             case 25 { C11StmtEmit.emitDoCatch(src, tokens, ast, extra, node, tailReturn: tailReturn, &out, &cur) }
-            default {}
+            default {
+                if cur.count >= 64 { cur[60] = 900 }
+                C11Buf.putIndent(&out, &cur)
+                C11Buf.putSlice(b"#error \"E0900: unhandled AST statement kind in C11StmtEmit\"\n", off: 0, len: 60, &out, &cur)
+            }
         }
     }
 
@@ -465,21 +466,18 @@ pub struct C11StmtEmit {
         let cnt = AstArena.nodeB(ast, blk) as usize
         var lastKind: u32 = 0
         for i in 0..cnt {
-            if off +% i < extra.count {
-                let st: u32 = extra[off +% i]
-                lastKind = AstArena.nodeKind(ast, st)
-                C11StmtEmit.emitStatement(src, tokens, ast, extra, st, tailReturn: tailReturn && (i +% 1 == cnt), &out, &cur)
-            }
+            if off +% i >= extra.count { break }
+            let st: u32 = extra[off +% i]
+            lastKind = AstArena.nodeKind(ast, st)
+            C11StmtEmit.emitStatement(src, tokens, ast, extra, st, tailReturn: tailReturn && (i +% 1 == cnt), &out, &cur)
         }
-        if C11Raii.needsScopeExitCleanup(cur, raiiMark: raiiMark, tailReturn: tailReturn, lastKind: lastKind) {
-            C11StmtEmit.emitCleanupsRange(src, tokens, ast, extra, from: raiiMark, to: cur[32] as usize, isError: false, skipRetId: 0, &out, &cur)
-        }
+        if C11Raii.needsScopeExitCleanup(cur, raiiMark: raiiMark, tailReturn: tailReturn, lastKind: lastKind) { C11StmtEmit.emitCleanupsRange(src, tokens, ast, extra, from: raiiMark, to: cur[32] as usize, isError: false, skipRetId: 0, &out, &cur) }
         if cur.count >= 64 { cur[32] = raiiMark as u32 }
         if cur.count >= 2 && cur[1] > 0 { cur[1] -%= 1 }
     }
 }
 
-test "C11StmtEmit lowers empty and single-return block cleanly to C11" {
+test "C11StmtEmit lowers single-return block cleanly and fails closed with E0900 on unknown AST kind" {
     let src: Span<u8> = b"42"
     var toks = Span<u64>(stack: 8)
     toks[0] = (0 as u64) | ((2 as u64) << 32) | ((3 as u64) << 56)
@@ -487,13 +485,15 @@ test "C11StmtEmit lowers empty and single-return block cleanly to C11" {
     var extra = Span<u32>(stack: 16)
     var st = Span<u32>(stack: 8)
     AstArena.initializeState(&st)
-    let litN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 0, a: 0, b: 0)
-    let retN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.returnStatement(), aux: 0, tok: 0, a: litN, b: 0)
     var items = Span<u32>(stack: 2)
-    items[0] = retN
+    items[0] = AstArena.alloc(&ast, &st, kind: AstKind.returnStatement(), aux: 0, tok: 0, a: AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 0, a: 0, b: 0), b: 0)
     let blk: u32 = AstArena.alloc(&ast, &st, kind: AstKind.block(), aux: 1, tok: 0, a: AstArena.commitList(&extra, &st, items, count: 1), b: 1)
     var out = Span<u8>(stack: 256)
-    var cur = Span<u32>(stack: 4)
+    var cur = Span<u32>(stack: 64)
     C11StmtEmit.emitBlockBody(src, toks, ast, extra, blk, tailReturn: false, &out, &cur)
-    expect(cur[0] >= 10)
+    expect(cur[0] >= 10 && cur[60] == 0)
+    items[0] = AstArena.alloc(&ast, &st, kind: 55, aux: 0, tok: 0, a: 0, b: 0)
+    let badBlk: u32 = AstArena.alloc(&ast, &st, kind: AstKind.block(), aux: 1, tok: 0, a: AstArena.commitList(&extra, &st, items, count: 1), b: 1)
+    C11StmtEmit.emitBlockBody(src, toks, ast, extra, badBlk, tailReturn: false, &out, &cur)
+    expect(cur[60] == 900)
 }

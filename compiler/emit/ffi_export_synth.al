@@ -26,9 +26,8 @@ pub struct FfiExportSynth {
         var k: usize = i
         for k > base limit 256 {
             k -%= 1
-            let c: u8 = src[k]
-            if c == '\n' { return true }
-            if c != ' ' && c != '\t' { return false }
+            if src[k] == '\n' { return true }
+            if src[k] != ' ' && src[k] != '\t' { return false }
         }
         true
     }
@@ -38,9 +37,7 @@ pub struct FfiExportSynth {
         if len < 10 || off > src.count || len > src.count -% off { return false }
         let end: usize = off +% len
         let lim: usize = end -% 7
-        for i in off..lim {
-            if FfiExportSynth.isExportAtLineStart(src, at: i, base: off, end: end) { return true }
-        }
+        for i in off..lim { if FfiExportSynth.isExportAtLineStart(src, at: i, base: off, end: end) { return true } }
         false
     }
 
@@ -65,8 +62,7 @@ pub struct FfiExportSynth {
         pt[b +% 3] = w2e > w2s ? w2s : p0
         pt[b +% 4] = w2e > w2s ? w2e : w1e
         var meta = Span<usize>(stack: 3)
-        let zk: u32 = BindgenLex.classifyZeroCopyParam(src, lo0: colon +% 1, hi0: typeHi, &meta)
-        pt[b] = zk as usize
+        pt[b] = BindgenLex.classifyZeroCopyParam(src, lo0: colon +% 1, hi0: typeHi, &meta) as usize
         pt[b +% 5] = meta[0]
         pt[b +% 6] = meta[1]
         pt[b +% 7] = meta[2]
@@ -79,9 +75,8 @@ pub struct FfiExportSynth {
         var count: usize = 0
         for i < hi limit 4096 {
             let d: i32 = FfiExportSynth.delimDelta(src[i])
-            if d != 0 {
-                depth = (depth +% d) < 0 ? 0 : (depth +% d)
-            } else if src[i] == ',' && depth == 0 && count < 16 {
+            if d != 0 { depth = (depth +% d) < 0 ? 0 : (depth +% d) }
+            else if src[i] == ',' && depth == 0 && count < 16 {
                 FfiExportSynth.parseOneParam(src, lo: cur, hi: i, idx: count, &pt)
                 count +%= 1
                 cur = i +% 1
@@ -381,10 +376,25 @@ pub struct FfiExportSynth {
         b
     }
 
+    private static fun signatureHasThrows(_ src: Span<u8>, rp: usize, bodyBrace: usize) -> bool {
+        var i: usize = rp +% 1
+        for i +% 6 <= bodyBrace limit 256 {
+            if FfiExportSynth.matchAt(src, at: i, hi: bodyBrace, b"throws")
+                && (i == rp +% 1 || !SynthCore.isIdentByte(src[i -% 1]))
+                && (i +% 6 >= bodyBrace || !SynthCore.isIdentByte(src[i +% 6])) { return true }
+            i +%= 1
+        }
+        false
+    }
+
     private static fun dispatchExportWrapper(
         _ src: Span<u8>, _ info: Span<usize>, ownerLo: usize, ownerHi: usize,
         wrapOut: inout Span<u8>, wrapPos: inout Span<usize>, outRename: inout Span<usize>
     ) {
+        if FfiExportSynth.signatureHasThrows(src, rp: info[5], bodyBrace: info[6]) {
+            FfiExportSynth.pushBytes(b"\npub fun __al_ffi_err_export_c_cannot_throw() -> i32 { __al_error_export_c_cannot_declare_throws_FFI_C8() }\n", &wrapOut, &wrapPos)
+            return
+        }
         var pt = Span<usize>(stack: 128)
         let pCount: usize = FfiExportSynth.parseParamTable(src, lo: info[4] +% 1, hi: info[5], &pt)
         var hasZeroCopy = false
@@ -439,10 +449,8 @@ pub struct FfiExportSynth {
         if src[i] == '{' { return braceDepth +% 1 }
         if src[i] == '}' && braceDepth > 0 {
             let nd: u32 = braceDepth -% 1
-            if nd == 0 {
-                owner[0] = 0
-                owner[1] = 0
-            }
+            if nd == 0 { owner[0] = 0 }
+            if nd == 0 { owner[1] = 0 }
             return nd
         }
         braceDepth
@@ -461,9 +469,7 @@ pub struct FfiExportSynth {
         for i < src.count limit 262_144 {
             braceDepth = FfiExportSynth.trackScope(src, at: i, braceDepth: braceDepth, &owner)
             if FfiExportSynth.isExportAtLineStart(src, at: i, base: 0, end: src.count) {
-                let oLo: usize = braceDepth > 0 ? owner[0] : 0
-                let oHi: usize = braceDepth > 0 ? owner[1] : 0
-                i = FfiExportSynth.parseExportHeader(src, atPos: i, ownerLo: oLo, ownerHi: oHi, &wrapBuf, &wrapPos, &renameBox)
+                i = FfiExportSynth.parseExportHeader(src, atPos: i, ownerLo: braceDepth > 0 ? owner[0] : 0, ownerHi: braceDepth > 0 ? owner[1] : 0, &wrapBuf, &wrapPos, &renameBox)
                 continue
             }
             if renameBox[0] != 0 && i == renameBox[0] {
@@ -484,8 +490,9 @@ test "FfiExportSynth synthesizes scalar wrappers and zero-copy Span/OutputRawSpa
     expect(FfiExportSynth.containsExportAttr(src, off: 0, len: src.count))
     var out = Span<u8>(stack: 4096)
     let n: usize = FfiExportSynth.expandSource(src, &out)
-    expect(n > src.count && !FfiExportSynth.containsExportAttr(out, off: 0, len: n))
-    expect(BindgenLex.containsBytes(out, len: n, b"_ x_ptr: *f32, _ x_len: usize, _ dst_ptr: *f32, _ dst_cap: usize, _ dst_out_len: *usize"))
-    expect(BindgenLex.containsBytes(out, len: n, b"UnsafeRawBuffer.trap()"))
-    expect(BindgenLex.containsBytes(out, len: n, b"UnsafeRawBuffer.store<usize>(dst_out_len as u64, at: 0, _s_dst.count)"))
+    expect(n > src.count && !FfiExportSynth.containsExportAttr(out, off: 0, len: n) && BindgenLex.containsBytes(out, len: n, b"_ x_ptr: *f32, _ x_len: usize, _ dst_ptr: *f32, _ dst_cap: usize, _ dst_out_len: *usize"))
+    expect(BindgenLex.containsBytes(out, len: n, b"UnsafeRawBuffer.trap()") && BindgenLex.containsBytes(out, len: n, b"UnsafeRawBuffer.store<usize>(dst_out_len as u64, at: 0, _s_dst.count)"))
+    let badSrc: Span<u8> = b"mod m\n@export(\"C\")\npub fun bad(_ x: i64) -> i64 throws(i32) { x }\n"
+    let nBad: usize = FfiExportSynth.expandSource(badSrc, &out)
+    expect(nBad > 0 && BindgenLex.containsBytes(out, len: nBad, b"__al_error_export_c_cannot_declare_throws_FFI_C8"))
 }

@@ -7,6 +7,7 @@
 proven mod compiler.emit.llvm_simd_ops
 
 use compiler.emit.llvm_builder
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_ir_ty
 
 /// Pure SSA IR lowerer for `Simd*` binary/unary operators and `v[i]` lane subscripts.
@@ -83,17 +84,22 @@ pub struct LlvmSimdOps {
     }
 
     /// Lowers binary SIMD operators (`+%`, `-%`, `*%`, `&`, `|`, `^`, `<<`, `>>` on integer vectors;
-    /// `+`/`-`/`*`/`/` on `Simd4<f32>` & `Simd2<f64>`). Returns void when `l` is not a SIMD vector or `op` is unsupported.
+    /// `+`/`-`/`*`/`/` on `Simd4<f32>` & `Simd2<f64>`). Rejects `+`/`-`/`*` on integer `Simd*` with
+    /// `E0418` (`bst[76]=418`, fix-it: use wrapping `+%`/`-%`/`*%`) per BSOTA-11 `IDX-C3`.
     pub static fun tryEmitBinop(
         op: u32, l: LlvmVal, r: LlvmVal,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         if !LlvmSimdOps.isSimdTy(l.ty) { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
         if LlvmSimdOps.isSimdFloatTy(l.ty) { return LlvmSimdOps.emitSimdFloatBinop(op: op, l: l, r: r, &ir, &bst) }
+        if op == 52 || op == 53 || op == 54 {
+            LlvmEmitErr.record(&bst, code: 418, tok: 0)
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
         switch op {
-            case 52, 57 { return LlvmSimdOps.emitVecBin(LlvmOp.add(), l.ty, lhs: l, rhs: r, &ir, &bst) }
-            case 53, 58 { return LlvmSimdOps.emitVecBin(LlvmOp.sub(), l.ty, lhs: l, rhs: r, &ir, &bst) }
-            case 54, 59 { return LlvmSimdOps.emitVecBin(LlvmOp.mul(), l.ty, lhs: l, rhs: r, &ir, &bst) }
+            case 57 { return LlvmSimdOps.emitVecBin(LlvmOp.add(), l.ty, lhs: l, rhs: r, &ir, &bst) }
+            case 58 { return LlvmSimdOps.emitVecBin(LlvmOp.sub(), l.ty, lhs: l, rhs: r, &ir, &bst) }
+            case 59 { return LlvmSimdOps.emitVecBin(LlvmOp.mul(), l.ty, lhs: l, rhs: r, &ir, &bst) }
             case 65 { return LlvmSimdOps.emitVecBin(LlvmOp.bitAnd(), l.ty, lhs: l, rhs: r, &ir, &bst) }
             case 67 { return LlvmSimdOps.emitVecBin(LlvmOp.bitOr(), l.ty, lhs: l, rhs: r, &ir, &bst) }
             case 69 { return LlvmSimdOps.emitVecBin(LlvmOp.bitXor(), l.ty, lhs: l, rhs: r, &ir, &bst) }
@@ -226,4 +232,9 @@ test "LlvmSimdOps lowers vector binary, unary, and lane-index IR for all 6 SIMD 
     let u16Shl: LlvmVal = LlvmSimdOps.tryEmitBinop(op: 90, l: u16A, r: LlvmVal(reg: 0x8002, ty: LlvmTy.i32()), &ir, &bst, &cpool)
     let u16Lane: LlvmVal = LlvmSimdOps.tryEmitIndex(vec: u16A, idx: LlvmVal(reg: 0x8002, ty: LlvmTy.i32()), &ir, &bst, &cpool)
     expect(u16Add.ty.id == 51 && u16Xor.ty.id == 51 && u16Shl.ty.id == 51 && u16Lane.ty.id == LlvmTy.i16().id)
+    // E0418: `+` on integer Simd* vector MUST fail closed with bst[241] == 418!
+    var bstErr = Span<u32>(stack: 256)
+    LlvmBuilder.initialize(&bstErr)
+    let badAdd: LlvmVal = LlvmSimdOps.tryEmitBinop(op: 52, l: u16A, r: u16B, &ir, &bstErr, &cpool)
+    expect(badAdd.ty.id == 0 && bstErr[241] == 418)
 }

@@ -119,7 +119,7 @@ pub struct DriverDiag {
     /// Reconstructs `srcPool` with its exact dynamic slab capacity recorded in `fileMeta[32_791]` (`SH-C4`).
     pub static fun srcPoolOf(_ ctx: Span<u64>, _ fileMeta: Span<u32>) -> Span<u8> {
         let cap: usize = (fileMeta.count > 32_791 && fileMeta[32_791] != 0) ? (fileMeta[32_791] as usize) : 67_108_864
-        unsafe { UnsafeRawBuffer.makeSpan<u8>(ctx[4] as Str, cap) }
+        unsafe { Span(ctx[4] as *u8, count: cap) }
     }
 
     /// Formats and writes a single diagnostic to stdout (shared with `DriverDiag` helpers).
@@ -152,20 +152,20 @@ pub struct DriverDiag {
     /// Emits a standalone pre-pipeline error (e.g. unreadable input or failed derive expansion), honoring `--message-format=json`.
     pub static fun emitPrePipelineError(diagFlags: u32, _ code: Span<u8>, _ msg: Span<u8>, _ pathStr: Str) {
         if (diagFlags & 3) != DiagFmt.fmtJson() { return }
-        let pSl: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(pathStr, DriverFS.strLength(pathStr)) }
+        let pSl: Span<u8> = unsafe { Span(pathStr as *u8, count: DriverFS.strLength(pathStr)) }
         DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevError(), code, msg, b"check input path, imports, and @derive/Codable annotations", pSl, b"", spanInfo: 1)
     }
 
     /// Emits a rich `file:line:col` diagnostic for a parse error stored in `fileMeta[32_782..32_784]`.
     pub static fun emitParseError(diagFlags: u32, _ ctx: Span<u64>) {
         let fileCount = ctx[0] as usize
-        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[1] as Str, 4096) }
-        let pathPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ctx[2] as Str, 524_288) }
-        let pathOffs: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[3] as Str, 4096) }
-        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[9] as Str, 32_800) }
+        let order: Span<u32> = unsafe { Span(ctx[1] as *u32, count: 4096) }
+        let pathPool: Span<u8> = unsafe { Span(ctx[2] as *u8, count: 524_288) }
+        let pathOffs: Span<u32> = unsafe { Span(ctx[3] as *u32, count: 4096) }
+        let fileMeta: Span<u32> = unsafe { Span(ctx[9] as *u32, count: 32_800) }
         let srcPool: Span<u8> = DriverDiag.srcPoolOf(ctx, fileMeta)
-        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[5] as Str, 8192) }
-        let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ctx[6] as Str, ctx[12] as usize) }
+        let srcMeta: Span<u32> = unsafe { Span(ctx[5] as *u32, count: 8192) }
+        let tokPool: Span<u64> = unsafe { Span(ctx[6] as *u64, count: ctx[12] as usize) }
         let failPlus1: u32 = fileMeta[32_782]
         if failPlus1 == 0 || ((failPlus1 -% 1) as usize) >= fileCount { return }
         let failIdx = (failPlus1 -% 1) as usize
@@ -210,14 +210,14 @@ pub struct DriverDiag {
     private static fun diagOneFn(
         diagFlags: u32, _ path: Span<u8>, _ ctx: Span<u64>, fIdx: usize, ownerTok: u32, fnNode: u32
     ) -> u32 {
-        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[1] as Str, 4096) }
-        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[9] as Str, 32_800) }
+        let order: Span<u32> = unsafe { Span(ctx[1] as *u32, count: 4096) }
+        let fileMeta: Span<u32> = unsafe { Span(ctx[9] as *u32, count: 32_800) }
         let srcPool: Span<u8> = DriverDiag.srcPoolOf(ctx, fileMeta)
-        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[5] as Str, 8192) }
-        let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ctx[6] as Str, ctx[12] as usize) }
-        let astPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[7] as Str, ctx[13] as usize) }
-        let extPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[8] as Str, ctx[14] as usize) }
-        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ctx[10] as Str, ctx[15] as usize) }
+        let srcMeta: Span<u32> = unsafe { Span(ctx[5] as *u32, count: 8192) }
+        let tokPool: Span<u64> = unsafe { Span(ctx[6] as *u64, count: ctx[12] as usize) }
+        let astPool: Span<u32> = unsafe { Span(ctx[7] as *u32, count: ctx[13] as usize) }
+        let extPool: Span<u32> = unsafe { Span(ctx[8] as *u32, count: ctx[14] as usize) }
+        let syms: Span<u64> = unsafe { Span(ctx[10] as *u64, count: ctx[15] as usize) }
         let symCnt = ctx[11] as u32
         let fi = order[fIdx] as usize
         let mBase: usize = fIdx *% 8
@@ -259,14 +259,14 @@ pub struct DriverDiag {
     private static fun diagActorMember(
         diagFlags: u32, _ path: Span<u8>, _ ctx: Span<u64>, fIdx: usize, member: u32
     ) -> u32 {
-        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[1] as Str, 4096) }
-        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[9] as Str, 32_800) }
+        let order: Span<u32> = unsafe { Span(ctx[1] as *u32, count: 4096) }
+        let fileMeta: Span<u32> = unsafe { Span(ctx[9] as *u32, count: 32_800) }
         let srcPool: Span<u8> = DriverDiag.srcPoolOf(ctx, fileMeta)
-        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[5] as Str, 8192) }
-        let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ctx[6] as Str, ctx[12] as usize) }
-        let astPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[7] as Str, ctx[13] as usize) }
-        let extPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[8] as Str, ctx[14] as usize) }
-        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ctx[10] as Str, ctx[15] as usize) }
+        let srcMeta: Span<u32> = unsafe { Span(ctx[5] as *u32, count: 8192) }
+        let tokPool: Span<u64> = unsafe { Span(ctx[6] as *u64, count: ctx[12] as usize) }
+        let astPool: Span<u32> = unsafe { Span(ctx[7] as *u32, count: ctx[13] as usize) }
+        let extPool: Span<u32> = unsafe { Span(ctx[8] as *u32, count: ctx[14] as usize) }
+        let syms: Span<u64> = unsafe { Span(ctx[10] as *u64, count: ctx[15] as usize) }
         let fi = order[fIdx] as usize
         let mBase: usize = fIdx *% 8
         let src: Span<u8> = srcPool[(srcMeta[fi *% 2] as usize)..((srcMeta[fi *% 2] as usize) +% (srcMeta[fi *% 2 +% 1] as usize))]
@@ -285,14 +285,14 @@ pub struct DriverDiag {
     }
 
     private static fun diagContainer(diagFlags: u32, _ path: Span<u8>, _ ctx: Span<u64>, fIdx: usize, node: u32) -> u32 {
-        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[1] as Str, 4096) }
-        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[9] as Str, 32_800) }
+        let order: Span<u32> = unsafe { Span(ctx[1] as *u32, count: 4096) }
+        let fileMeta: Span<u32> = unsafe { Span(ctx[9] as *u32, count: 32_800) }
         let srcPool: Span<u8> = DriverDiag.srcPoolOf(ctx, fileMeta)
-        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[5] as Str, 8192) }
-        let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ctx[6] as Str, ctx[12] as usize) }
-        let astPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[7] as Str, ctx[13] as usize) }
-        let extPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[8] as Str, ctx[14] as usize) }
-        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ctx[10] as Str, ctx[15] as usize) }
+        let srcMeta: Span<u32> = unsafe { Span(ctx[5] as *u32, count: 8192) }
+        let tokPool: Span<u64> = unsafe { Span(ctx[6] as *u64, count: ctx[12] as usize) }
+        let astPool: Span<u32> = unsafe { Span(ctx[7] as *u32, count: ctx[13] as usize) }
+        let extPool: Span<u32> = unsafe { Span(ctx[8] as *u32, count: ctx[14] as usize) }
+        let syms: Span<u64> = unsafe { Span(ctx[10] as *u64, count: ctx[15] as usize) }
         let symCnt = ctx[11] as u32
         let fi = order[fIdx] as usize
         let mBase: usize = fIdx *% 8
@@ -324,14 +324,14 @@ pub struct DriverDiag {
     }
 
     private static fun diagModuleDecls(diagFlags: u32, _ path: Span<u8>, _ ctx: Span<u64>, fIdx: usize, modRoot: u32) -> u32 {
-        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[1] as Str, 4096) }
-        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[9] as Str, 32_800) }
+        let order: Span<u32> = unsafe { Span(ctx[1] as *u32, count: 4096) }
+        let fileMeta: Span<u32> = unsafe { Span(ctx[9] as *u32, count: 32_800) }
         let srcPool: Span<u8> = DriverDiag.srcPoolOf(ctx, fileMeta)
-        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[5] as Str, 8192) }
-        let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ctx[6] as Str, ctx[12] as usize) }
-        let astPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[7] as Str, ctx[13] as usize) }
-        let extPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[8] as Str, ctx[14] as usize) }
-        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ctx[10] as Str, ctx[15] as usize) }
+        let srcMeta: Span<u32> = unsafe { Span(ctx[5] as *u32, count: 8192) }
+        let tokPool: Span<u64> = unsafe { Span(ctx[6] as *u64, count: ctx[12] as usize) }
+        let astPool: Span<u32> = unsafe { Span(ctx[7] as *u32, count: ctx[13] as usize) }
+        let extPool: Span<u32> = unsafe { Span(ctx[8] as *u32, count: ctx[14] as usize) }
+        let syms: Span<u64> = unsafe { Span(ctx[10] as *u64, count: ctx[15] as usize) }
         let symCnt = ctx[11] as u32
         let fi = order[fIdx] as usize
         let mBase: usize = fIdx *% 8
@@ -368,13 +368,13 @@ pub struct DriverDiag {
     private static fun diagModuleInvariantsAndAxioms(
         diagFlags: u32, _ path: Span<u8>, _ ctx: Span<u64>, fIdx: usize, modRoot: u32
     ) -> u32 {
-        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[1] as Str, 4096) }
-        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[9] as Str, 32_800) }
+        let order: Span<u32> = unsafe { Span(ctx[1] as *u32, count: 4096) }
+        let fileMeta: Span<u32> = unsafe { Span(ctx[9] as *u32, count: 32_800) }
         let srcPool: Span<u8> = DriverDiag.srcPoolOf(ctx, fileMeta)
-        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[5] as Str, 8192) }
-        let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ctx[6] as Str, ctx[12] as usize) }
-        let astPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[7] as Str, ctx[13] as usize) }
-        let extPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[8] as Str, ctx[14] as usize) }
+        let srcMeta: Span<u32> = unsafe { Span(ctx[5] as *u32, count: 8192) }
+        let tokPool: Span<u64> = unsafe { Span(ctx[6] as *u64, count: ctx[12] as usize) }
+        let astPool: Span<u32> = unsafe { Span(ctx[7] as *u32, count: ctx[13] as usize) }
+        let extPool: Span<u32> = unsafe { Span(ctx[8] as *u32, count: ctx[14] as usize) }
         let fi = order[fIdx] as usize
         let mBase: usize = fIdx *% 8
         let src: Span<u8> = srcPool[(srcMeta[fi *% 2] as usize)..((srcMeta[fi *% 2] as usize) +% (srcMeta[fi *% 2 +% 1] as usize))]
@@ -395,16 +395,16 @@ pub struct DriverDiag {
     }
 
     private static fun diagFileCheckOrVerify(diagFlags: u32, isVerify: bool, _ ctx: Span<u64>, fIdx: usize) -> u32 {
-        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[1] as Str, 4096) }
-        let pathPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ctx[2] as Str, 524_288) }
-        let pathOffs: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[3] as Str, 4096) }
-        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[9] as Str, 32_800) }
+        let order: Span<u32> = unsafe { Span(ctx[1] as *u32, count: 4096) }
+        let pathPool: Span<u8> = unsafe { Span(ctx[2] as *u8, count: 524_288) }
+        let pathOffs: Span<u32> = unsafe { Span(ctx[3] as *u32, count: 4096) }
+        let fileMeta: Span<u32> = unsafe { Span(ctx[9] as *u32, count: 32_800) }
         let srcPool: Span<u8> = DriverDiag.srcPoolOf(ctx, fileMeta)
-        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[5] as Str, 8192) }
-        let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ctx[6] as Str, ctx[12] as usize) }
-        let astPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[7] as Str, ctx[13] as usize) }
-        let extPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[8] as Str, ctx[14] as usize) }
-        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ctx[10] as Str, ctx[15] as usize) }
+        let srcMeta: Span<u32> = unsafe { Span(ctx[5] as *u32, count: 8192) }
+        let tokPool: Span<u64> = unsafe { Span(ctx[6] as *u64, count: ctx[12] as usize) }
+        let astPool: Span<u32> = unsafe { Span(ctx[7] as *u32, count: ctx[13] as usize) }
+        let extPool: Span<u32> = unsafe { Span(ctx[8] as *u32, count: ctx[14] as usize) }
+        let syms: Span<u64> = unsafe { Span(ctx[10] as *u64, count: ctx[15] as usize) }
         let symCnt = ctx[11] as u32
         let fi = order[fIdx] as usize
         let mBase: usize = fIdx *% 8
@@ -434,12 +434,12 @@ pub struct DriverDiag {
             totalEmitted +%= DriverDiag.diagFileCheckOrVerify(diagFlags: diagFlags, isVerify: isVerify, ctx, fIdx: idx)
         }
         if totalEmitted == 0 && isVerify && fileCount > 0 {
-            let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[1] as Str, 4096) }
-            let pathPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ctx[2] as Str, 524_288) }
-            let pathOffs: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[3] as Str, 4096) }
-            let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[9] as Str, 32_800) }
+            let order: Span<u32> = unsafe { Span(ctx[1] as *u32, count: 4096) }
+            let pathPool: Span<u8> = unsafe { Span(ctx[2] as *u8, count: 524_288) }
+            let pathOffs: Span<u32> = unsafe { Span(ctx[3] as *u32, count: 4096) }
+            let fileMeta: Span<u32> = unsafe { Span(ctx[9] as *u32, count: 32_800) }
             let srcPool: Span<u8> = DriverDiag.srcPoolOf(ctx, fileMeta)
-            let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[5] as Str, 8192) }
+            let srcMeta: Span<u32> = unsafe { Span(ctx[5] as *u32, count: 8192) }
             let fi0 = order[fileCount -% 1] as usize
             let sOff0 = srcMeta[fi0 *% 2] as usize
             DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevError(), DiagCodes.errorCode(13), DiagCodes.errorMessage(13), DiagCodes.errorHelp(13), DriverDiag.pathSliceAt(pathPool, pathOffs, fi: fi0), srcPool[sOff0..(sOff0 +% (srcMeta[fi0 *% 2 +% 1] as usize))], spanInfo: 1)

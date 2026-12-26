@@ -96,7 +96,7 @@ pub struct DriverCapiFnMap {
         if ct[31] == 0 || fnVal == 0 {
             return
         }
-        var fnMap: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ct[31] as Str, 32_768) }
+        var fnMap: Span<u64> = unsafe { Span(ct[31] as *u64, count: 32_768) }
         DriverCapiFnMap.fnMapPutKey(&fnMap, key: DriverCapiFnMap.fnQualHash48(fname), fnVal: fnVal)
     }
 
@@ -105,7 +105,7 @@ pub struct DriverCapiFnMap {
         if ct[31] == 0 {
             return 0
         }
-        let fnMap: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ct[31] as Str, 32_768) }
+        let fnMap: Span<u64> = unsafe { Span(ct[31] as *u64, count: 32_768) }
         let key: u64 = (((ot & 0xFFFF) as u64) | ((nt as u64) << 16)) | 0x0001_0000_0000_0000
         var probe: usize = (key as usize) & 16_383
         for _ in 0..16_384 {
@@ -423,7 +423,7 @@ pub struct DriverCapiFnMap {
             let np: u64 = DriverCapiNames.c2(getName2, fnV, lenBox.rawPtr as u64)
             let cLen = lenBox[0] as usize
             if np != 0 && cLen > 0 && cLen < 190 {
-                let cand: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(np as Str, cLen) }
+                let cand: Span<u8> = unsafe { Span(np as *u8, count: cLen) }
                 let sc: u32 = DriverCapiFnMap.scoreCandidate(target, tLen: tLen, cand, cLen: cLen)
                 if sc < bestScore {
                     bestScore = sc

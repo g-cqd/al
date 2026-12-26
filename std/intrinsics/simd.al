@@ -84,6 +84,18 @@ pub struct Simd2<T> {
     /// Carryless 64×64 -> 128-bit polynomial multiplication of high lanes (`PMULL2` / `PCLMULQDQ`).
     pub native "intrinsic" fun pmull_hi(_ b: Simd2<u64>) -> Simd2<u64>
 
+    /// ARMv8.2 SHA-512 hash update part 1 (`SHA512H`: `w + Sigma1/Ch` for 2 rounds).
+    pub native "intrinsic" fun sha512h(_ fg: Simd2<u64>, _ de: Simd2<u64>) -> Simd2<u64>
+
+    /// ARMv8.2 SHA-512 hash update part 2 (`SHA512H2`: `t1 + Sigma0/Maj` for 2 rounds).
+    pub native "intrinsic" fun sha512h2(_ cb: Simd2<u64>, _ ab: Simd2<u64>) -> Simd2<u64>
+
+    /// ARMv8.2 SHA-512 message schedule update 0 (`SHA512SU0`).
+    pub native "intrinsic" fun sha512su0(_ w1: Simd2<u64>) -> Simd2<u64>
+
+    /// ARMv8.2 SHA-512 message schedule update 1 (`SHA512SU1`).
+    pub native "intrinsic" fun sha512su1(_ w7: Simd2<u64>, _ w9_10: Simd2<u64>) -> Simd2<u64>
+
     /// Horizontal wrapping sum across both lanes.
     pub native "intrinsic" fun reduce_add() -> T
 

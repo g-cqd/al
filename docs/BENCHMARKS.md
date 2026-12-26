@@ -66,10 +66,42 @@ Measured on Apple Silicon (`-O3`, median across repeated runs via `./Benchmarks/
 | 4-ary `MinHeap` insert + `popMin` | **532 M ops/s** | — | — |
 | `SwissTable Dictionary` lookup | **165.8 M ops/s** | — | — |
 | 128 B `BTreeMap` lookup (1,024 keys) | **56.3 M ops/s** | — | — |
+| `MLDSARing.ntt` / `invNttToMont` (`std/crypto/ml_dsa_ntt.al`, `al 0.52.0 -O3`, `arm64`) | **656.6 ns** (`1.52 Mpoly/s`) / **1,335.2 ns** (`0.75 Mpoly/s`) | — | — |
+| `MLKEMNtt16.ntt` / `invNtt` (`std/crypto/ml_kem_ntt16.al`, `al 0.52.0 -O3`, `arm64`) | **857.1 ns** (`1.17 Mpoly/s`) / **826.5 ns** (`1.21 Mpoly/s`) | — | — |
 
 ---
 
-## 3. Formal Proof Verifier: `al` 10 GiB Streaming LRAT+RAT vs. Official C `lrat-check`
+## 3. Cross-Target Benchmarks (`wasm32` SIMD128 / V8 & `x86_64` `x86-64-v3`)
+
+Source: [`Benchmarks/cross_target/`](../Benchmarks/cross_target/) (`RESULTS.md` / `results.json`, refreshed on **`al 0.52.0`**, 100% bit-for-bit checksum parity across `al`, C, Rust, and Zig on all 7 workloads).
+
+### WebAssembly SIMD128 (`wasm32`, Live Node.js v26.12.1 V8 — `.wasm`: `al` `18,385 B` vs C `6,722 B`, Zig `88,230 B`, Rust `186,178 B`)
+
+| Workload | Unit | `al` (`--target wasm32 -O3`) | C (`clang -O3 -msimd128`) | Rust (`wasm32-wasip1 -O3 +simd128`) | Zig (`ReleaseFast +simd128`) | `al` vs C |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `JSON_SIMD` | MiB/s | **1,247.4** (`9.39 ms`) | 516.8 (`22.68 ms`) | 555.2 (`21.11 ms`) | 503.6 (`23.27 ms`) | **2.41×** |
+| `CHACHA20` | MiB/s | **1,209.5** (`7.75 ms`) | 647.1 (`14.49 ms`) | 654.8 (`14.32 ms`) | 407.1 (`23.03 ms`) | **1.87×** |
+| `SHA512` | MiB/s | **545.8** (`8.59 ms`) | 315.7 (`14.85 ms`) | 298.7 (`15.69 ms`) | 280.6 (`16.70 ms`) | **1.73×** |
+| `UTF8` | MiB/s | **5,384.2** (`2.18 ms`) | 1,284.8 (`9.12 ms`) | 1,379.2 (`8.50 ms`) | 1,170.2 (`10.01 ms`) | **4.19×** |
+| `DOT_F32` | MiB/s | **83,970.2** (`2.79 ms`) | 82,678.0 (`2.83 ms`) | 85,021.2 (`2.76 ms`) | 82,706.0 (`2.83 ms`) | **1.02×** |
+| `BSEARCH` | Mq/s | **113.1** (`5.30 ms`) | 109.5 (`5.48 ms`) | 113.0 (`5.31 ms`) | 109.7 (`5.47 ms`) | **1.03×** |
+| `SUM_COMPUTE` | Mop/s | **474.1** (`6.33 ms`) | 480.7 (`6.24 ms`) | 489.9 (`6.12 ms`) | 481.1 (`6.24 ms`) | **0.99×** |
+
+### `x86_64` (`x86-64-v3` + `PCLMUL` + `AES`, macOS Rosetta 2 + Static Skylake `llvm-mca`)
+
+| Workload | Unit | `al` (Throughput / Skylake IPC) | C (Throughput / IPC) | Rust (Throughput / IPC) | Zig (Throughput / IPC) | `al` vs C |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `JSON_SIMD` | MiB/s | **1,777.7** / `5.16` | 821.6 / `4.34` | 818.4 / `4.55` | 828.8 / `4.47` | **2.16×** |
+| `CHACHA20` | MiB/s | **938.4** / `2.65` | 503.1 / `4.13` | 546.9 / `4.34` | 386.6 / `4.52` | **1.87×** |
+| `SHA512` | MiB/s | **595.0** / `4.05` | 384.6 / `3.91` | 410.7 / `4.32` | 431.8 / `2.98` | **1.55×** |
+| `UTF8` | MiB/s | **4,182.3** / `5.10` | 1,840.0 / `3.75` | 1,332.3 / `3.21` | 1,714.8 / `4.34` | **2.27×** |
+| `DOT_F32` | MiB/s | **52,145.9** / `3.52` | 21,328.2 / `3.92` | 38,935.2 / `3.11` | 52,559.9 / `3.30` | **2.44×** |
+| `BSEARCH` | Mq/s | **24.7** / `4.55` | 24.5 / `4.43` | 24.6 / `4.52` | 24.9 / `5.02` | **1.01×** |
+| `SUM_COMPUTE` | Mop/s | **648.6** / `1.20` | 651.5 / `1.25` | 653.0 / `1.29` | 665.8 / `1.25` | **1.00×** |
+
+---
+
+## 4. Formal Proof Verifier: `al` 10 GiB Streaming LRAT+RAT vs. Official C `lrat-check`
 
 Measured live on Apple M2 Pro (macOS 27.2, `arm64`, `fee1b106`) via `AL_BIN=build/al bash scripts/bench_proof_checkers.sh`, comparing `al`'s `proven mod` streaming General LRAT + Extended-Resolution RAT verifier (`std/formal/lrat_stream{,_io,_rat}.al`, `-O3`) directly against official C [`marijnheule/lrat-check`](https://github.com/marijnheule/drat-trim) on real Kissat 4.0.5 proofs and heavy streaming compaction:
 
@@ -86,7 +118,7 @@ Every benchmark above is verified bit-for-bit against official `lrat-check` and 
 
 ---
 
-## 4. Reproducing Locally with `al-bench` & In CI
+## 5. Reproducing Locally with `al-bench` & In CI
 
 ```sh
 # 1. Build standalone al-bench (~215 ms)
@@ -98,10 +130,13 @@ Every benchmark above is verified bit-for-bit against official `lrat-check` and 
 # 3. Run cross-language real-world suite via al-bench cmd (al, C, C++, Rust, Go, Zig, Swift)
 python3 Benchmarks/cross_lang/run_cross_lang.py --al-bin build/al --al-bench build/al-bench --al-bench-rounds 3
 
-# 4. Run explicit NEON SIMD & constant-time crypto benchmark harness
+# 4. Run cross-target WASM32 (Node.js V8) & x86_64 (Rosetta 2 / Skylake MCA) suite
+python3 Benchmarks/cross_target/run_cross_target.py --al-bin build/al
+
+# 5. Run explicit NEON SIMD & constant-time crypto benchmark harness
 bash Benchmarks/run_benchmarks.sh
 
-# 5. Run heavy-proof LRAT+RAT benchmark vs official C lrat-check & 5-oracle differential suite
+# 6. Run heavy-proof LRAT+RAT benchmark vs official C lrat-check & 5-oracle differential suite
 AL_BIN=build/al bash scripts/bench_proof_checkers.sh
 bash scripts/test_proof_differential.sh build/al
 ```

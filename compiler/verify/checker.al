@@ -22,6 +22,7 @@ use compiler.semir.lower_ast
 use compiler.semir.lower_expr
 use compiler.semir.pipeline
 use compiler.semir.types
+use compiler.semir.verify_octagon
 use compiler.semir.verify_pass
 use compiler.semir.verify_pentagon
 use compiler.semir.verify_tnum
@@ -89,38 +90,57 @@ pub struct SelfHostCheck {
         }
     }
 
-    private static fun runSemIrChecksOnWords(words: inout Span<u64>, nInst: usize, retQual: u8) -> usize {
+    private static fun runSemIrChecksOnWords(words: inout Span<u64>, nInst: usize, retQual: u8, isProven: bool, rep: inout Span<u32>) -> usize {
         var stats = Span<u32>(stack: 8)
-        SemPipeline.runOnWords(&words, nInst: nInst, retQual: retQual, nameHash: nInst as u64, &stats)
+        let baseErrs: usize = SemPipeline.runOnWords(&words, nInst: nInst, retQual: retQual, nameHash: nInst as u64, &stats)
+        if !isProven || nInst == 0 { return baseErrs }
+        let octPromoted: u32 = SemOctagonPass.promoteLoopBounds(&words, nInst: nInst, maxN: 1_048_576)
+        if octPromoted > 0 && rep.count >= 5 { rep[4] +%= octPromoted }
+        var ifcDiag = Span<u32>(stack: 2)
+        let ssaIfcErr: u32 = SemIfcCheck.checkFunctionSsa(words, instCount: nInst, retQual: retQual, requireSecretWipe: false, &ifcDiag)
+        if ssaIfcErr != 0 {
+            if rep.count >= 10 && rep[9] == 0 { rep[9] = ssaIfcErr }
+            return baseErrs +% 1
+        }
+        baseErrs
     }
 
-    /// Runs the formally proven `SemIR` lowering + IFC (`secret`/`untrusted`) + ownership + 4-tier verification + CT/DMP audit.
-    private static fun runSemIrAudit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, bodyNode: u32) -> usize {
-        if bodyNode == 0 {
-            return 0
-        }
+    /// Runs the formally proven `AL-MIR` CFG+SSA lowering + Octagon loop-bound promotion + SSA IFC (`W0209`) + 4-tier verification + CT/DMP audit.
+    private static fun runSemIrAudit(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        functionNode: u32, bodyNode: u32, rep: inout Span<u32>
+    ) -> usize {
+        if bodyNode == 0 { return 0 }
         let metaOff = AstArena.nodeA(ast, functionNode) as usize
         let pOff: usize = metaOff < extra.count ? (extra[metaOff] as usize) : 0
         let pCnt: usize = metaOff +% 1 < extra.count ? (extra[metaOff +% 1] as usize) : 0
         let retQual: u8 = SemPipeline.extractTypeQual(ast, typeNode: metaOff +% 2 < extra.count ? extra[metaOff +% 2] : 0)
+        let isProven: bool = rep.count >= 6 && rep[5] >= 2
 
         var locals = Span<u32>(stack: 128)
         var localCnt = Span<u32>(stack: 1)
-        var blocks = Span<u64>(stack: 4)
-        var words = Span<u64>(stack: 256)
+        var blocks = Span<u64>(stack: 32)
+        var words = Span<u64>(stack: 512)
         var instCnt = Span<u32>(stack: 1)
+        var origins = Span<u32>(stack: 256)
+        var overflow = Span<u32>(stack: 1)
         var taintTbl = Span<u32>(stack: 65)
         localCnt[0] = 0
         instCnt[0] = 0
+        overflow[0] = 0
         taintTbl[0] = 0
 
         SelfHostCheck.bindParamsAndTaints(
             src, tokens, ast, extra, pOff: pOff, pCnt: pCnt, &locals, &localCnt, &words, &instCnt, &taintTbl
         )
         let ifcFlowErrs: usize = SemPipeline.auditBlockIfc(src, tokens, ast, extra, &taintTbl, retQual: retQual, blk: bodyNode, depth: 0)
-        let _last: u32 = SemAstLower.lowerBlock(ast, extra, blockNode: bodyNode, &locals, &localCnt, &blocks, blockID: 0, &words, &instCnt)
-        let nInst: usize = (instCnt[0] as usize) <= 128 ? (instCnt[0] as usize) : 128
-        ifcFlowErrs +% SelfHostCheck.runSemIrChecksOnWords(&words, nInst: nInst, retQual: retQual)
+        if isProven {
+            let _nb: u32 = SemAstLower.lowerBlockCfg(ast, extra, blockNode: bodyNode, &locals, &localCnt, &blocks, &words, &instCnt, &origins, &overflow)
+        } else {
+            let _last: u32 = SemAstLower.lowerBlock(ast, extra, blockNode: bodyNode, &locals, &localCnt, &blocks, blockID: 0, &words, &instCnt)
+        }
+        let nInst: usize = (instCnt[0] as usize) <= 256 ? (instCnt[0] as usize) : 256
+        ifcFlowErrs +% SelfHostCheck.runSemIrChecksOnWords(&words, nInst: nInst, retQual: retQual, isProven: isProven, &rep)
     }
 
     private static fun seedParamOwners(
@@ -167,7 +187,7 @@ pub struct SelfHostCheck {
             lcnt[0] = 0
             SelfHostCheck.seedParamOwners(src, tokens, ast, extra, functionNode: functionNode, &lkeys, &lowners, &lcnt)
             SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: body, depth: 0, &rep)
-            let semErrs: usize = SelfHostCheck.runSemIrAudit(src, tokens, ast, extra, functionNode: functionNode, bodyNode: body)
+            let semErrs: usize = SelfHostCheck.runSemIrAudit(src, tokens, ast, extra, functionNode: functionNode, bodyNode: body, &rep)
             if semErrs > 0 && rep.count >= 3 {
                 rep[2] +%= (semErrs as u32)
             }

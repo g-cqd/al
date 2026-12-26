@@ -136,11 +136,39 @@ if [ "$GOT_SHA" != "$EXP_SHA" ]; then
 fi
 echo "  seed/al_seed.c SHA-256 verified: $GOT_SHA"
 
+compile_seed_c() {
+  local cc_bin="$1"
+  local src_c="$2"
+  local work_dir="$3"
+  local out_bin="$4"
+  local seed_opt="${AL_SEED_OPT:--O0}"
+  local cflags=(-std=c11 -Wpedantic "$seed_opt" -Wall -Wextra -Werror -fstack-protector-strong
+    -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits)
+  local ncpu
+  ncpu="$(detect_ncpu)"
+  if [ "${AL_SEED_SPLIT:-1}" != "0" ] && [ "$ncpu" -ge 2 ] && grep -q 'AL_SEED_TU' "$src_c"; then
+    mkdir -p "$work_dir"
+    local pids=()
+    local objs=()
+    for tu in 0 1 2 3 4 5 6 7; do
+      local obj="$work_dir/seed_${tu}.o"
+      objs+=("$obj")
+      "$cc_bin" "${cflags[@]}" "-DAL_SEED_TU=${tu}" -c "$src_c" -o "$obj" &
+      pids+=("$!")
+      if [ "${#pids[@]}" -ge "$ncpu" ]; then
+        for pid in "${pids[@]}"; do wait "$pid"; done
+        pids=()
+      fi
+    done
+    for pid in "${pids[@]}"; do wait "$pid"; done
+    "$cc_bin" "${objs[@]}" -lm -o "$out_bin"
+  else
+    "$cc_bin" "${cflags[@]}" "$src_c" -lm -o "$out_bin"
+  fi
+}
+
 echo "=== [2/4] Compiling Stage-0 seed with ${CC:-cc} (-std=c11 -Wpedantic -O0) ==="
-SEED_OPT="${AL_SEED_OPT:--O0}"
-"${CC:-cc}" -std=c11 -Wpedantic "$SEED_OPT" -Wall -Wextra -Werror -fstack-protector-strong \
-  -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits \
-  "$TMP/al_seed.c" -lm -o "$TMP/al_seed"
+compile_seed_c "${CC:-cc}" "$TMP/al_seed.c" "$TMP/seed_objs" "$TMP/al_seed"
 
 echo "=== [3/4] Stage 0 -> fast Stage 1 (-O0) -> isolated Stage 1 & 1b (-O3 .o) -> Stage 2 ($OUT) ==="
 cd "$ROOT"

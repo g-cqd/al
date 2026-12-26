@@ -197,7 +197,7 @@ pub struct IntrinsicRegistry {
     }
 
     private static fun simd2Catalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
-        b"zero:1:0:0:0:0\nsplat:1:1:1:0:0\nmake:1:2:2:0:0\nload:1:2:2:0:0\nstore:2:2:2:0:0\nlane:2:1:1:0:0\nadd:2:1:1:0:0\nsub:2:1:1:0:0\nmul:2:1:1:0:0\ndiv:2:1:1:0:0\nxor:2:1:1:0:0\nand:2:1:1:0:0\nor:2:1:1:0:0\nshl:2:1:1:0:0\nshr:2:1:1:0:0\nbswap:2:0:0:0:0\nswap:2:0:0:0:0\nblend_hl:2:1:1:0:0\nzip_lo:2:1:1:0:0\nzip_hi:2:1:1:0:0\nas_simd4:2:0:0:0:0\numlal_lo:2:2:2:0:0\numlal_hi:2:2:2:0:0\nblamka:2:1:1:0:0\nxar:2:2:2:0:0\neor3:2:2:2:0:0\npmull:2:1:1:4:0\npmull_hi:2:1:1:4:0\nreduce_add:2:0:0:0:0\nreduce_or:2:0:0:0:0\nreduce_xor:2:0:0:0:0\nall_zero:2:0:0:0:0\nany_nonzero:2:0:0:0:0\n"
+        b"zero:1:0:0:0:0\nsplat:1:1:1:0:0\nmake:1:2:2:0:0\nload:1:2:2:0:0\nstore:2:2:2:0:0\nlane:2:1:1:0:0\nadd:2:1:1:0:0\nsub:2:1:1:0:0\nmul:2:1:1:0:0\ndiv:2:1:1:0:0\nxor:2:1:1:0:0\nand:2:1:1:0:0\nor:2:1:1:0:0\nshl:2:1:1:0:0\nshr:2:1:1:0:0\nbswap:2:0:0:0:0\nswap:2:0:0:0:0\nblend_hl:2:1:1:0:0\nzip_lo:2:1:1:0:0\nzip_hi:2:1:1:0:0\nas_simd4:2:0:0:0:0\numlal_lo:2:2:2:0:0\numlal_hi:2:2:2:0:0\nblamka:2:1:1:0:0\nxar:2:2:2:0:0\neor3:2:2:2:0:0\npmull:2:1:1:4:0\npmull_hi:2:1:1:4:0\nsha512h:2:2:2:2:0\nsha512h2:2:2:2:2:0\nsha512su0:2:1:1:2:0\nsha512su1:2:2:2:2:0\nreduce_add:2:0:0:0:0\nreduce_or:2:0:0:0:0\nreduce_xor:2:0:0:0:0\nall_zero:2:0:0:0:0\nany_nonzero:2:0:0:0:0\n"
     }
 
     private static fun simd8Catalog() -> Span<u8> spec { effects no_alloc, no_recursion } {

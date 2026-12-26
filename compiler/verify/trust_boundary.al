@@ -96,7 +96,7 @@ pub struct UnsafeEffectAudit {
     private static fun isDirectPtrOrBufOp(_ src: Span<u8>, _ toks: Span<u64>, i: usize, hasPtrParam: bool, isTrustedMod: bool) -> bool {
         if hasPtrParam && UnsafeEffectAudit.isUnaryStarOrIndex(toks, i: i) { return true }
         if isTrustedMod { return false }
-        UnsafeEffectAudit.isUnaryStarDeref(toks, i: i) || (tokenKind(toks[i]) == 25 && AstArena.tokenMatches(src, toks[i], b"UnsafeRawBuffer"))
+        UnsafeEffectAudit.isUnaryStarDeref(toks, i: i) || UnsafeEffectAudit.isUnguardedAsStrCast(src, toks, i: i) || (tokenKind(toks[i]) == 25 && AstArena.tokenMatches(src, toks[i], b"UnsafeRawBuffer"))
     }
 
     private static fun classifyRawBodyAccess(
@@ -141,6 +141,8 @@ pub struct UnsafeEffectAudit {
         outEnd[2] != 0
     }
 
+    private static fun isUnguardedAsStrCast(_ src: Span<u8>, _ toks: Span<u64>, i: usize) -> bool { tokenKind(toks[i]) == 21 && i +% 1 < toks.count && tokenKind(toks[i +% 1]) == 25 && AstArena.tokenMatches(src, toks[i +% 1], b"Str") }
+
     private static fun bodyHasUnguardedPtrOp(_ src: Span<u8>, _ toks: Span<u64>, bodyLb: usize, hasPtrParam: bool, outEnd: inout Span<u32>) -> bool {
         var depth: u32 = 1
         var unsafeDepth: u32 = 0
@@ -152,10 +154,9 @@ pub struct UnsafeEffectAudit {
             if kind == 33 || kind == 34 {
                 depth = kind == 33 ? (depth +% 1) : (depth -% 1)
                 unsafeDepth = depth < unsafeDepth ? 0 : unsafeDepth
-            } else if UnsafeEffectAudit.isUnsafeOpen(src, toks, i: i) {
-                unsafeDepth = depth +% 1
-            } else if unsafeDepth == 0 {
-                let hit: bool = hasPtrParam ? UnsafeEffectAudit.isUnaryStarOrIndex(toks, i: i) : UnsafeEffectAudit.isUnaryStarDeref(toks, i: i)
+            } else if UnsafeEffectAudit.isUnsafeOpen(src, toks, i: i) { unsafeDepth = depth +% 1 }
+            else if unsafeDepth == 0 {
+                let hit: bool = (hasPtrParam ? UnsafeEffectAudit.isUnaryStarOrIndex(toks, i: i) : UnsafeEffectAudit.isUnaryStarDeref(toks, i: i)) || UnsafeEffectAudit.isUnguardedAsStrCast(src, toks, i: i)
                 UnsafeEffectAudit.recordFirstBad(&outEnd, tok: i, kind: hit ? 2 : 0)
             }
             i +%= 1
@@ -487,10 +488,12 @@ test "TrustBoundary pinpoints offending use, unsafe block, and effects-unsafe ca
     var det = Span<u32>(stack: 2)
     expect(UnsafeEffectAudit.findFirstUnsafeEffect(sU, tU[0..nU], &det) && det[1] == 2)
     expect(AstArena.tokenMatches(sU, tU[det[0] as usize], b"unsafe"))
-    // 3. SubKind 3 (calling effects-unsafe callee): points directly at callee token `rawOp`!
     let sC: Span<u8> = "proven mod demo.c\nfun rawOp() -> u64 spec { effects unsafe } { 1 }\npub fun caller() -> u64 spec { effects no_alloc } { rawOp() }\n"
     var tC = Span<u64>(stack: 64)
     let nC: usize = al_lex_tokenize(sC, &tC, &scratch)
-    expect(UnsafeEffectAudit.findFirstUnsafeEffect(sC, tC[0..nC], &det) && det[1] == 3)
-    expect(AstArena.tokenMatches(sC, tC[det[0] as usize], b"rawOp"))
+    expect(UnsafeEffectAudit.findFirstUnsafeEffect(sC, tC[0..nC], &det) && det[1] == 3 && AstArena.tokenMatches(sC, tC[det[0] as usize], b"rawOp"))
+    // 4. t638: unguarded `u64 as Str` in proven mod without `unsafe` is rejected!
+    let sStr: Span<u8> = "proven mod demo.s\npub fun bad(_ p: u64) -> Str { p as Str }\n"
+    let nS: usize = al_lex_tokenize(sStr, &tC, &scratch)
+    expect(UnsafeEffectAudit.findFirstUnsafeEffect(sStr, tC[0..nS], &det) && det[1] == 2)
 }

@@ -222,7 +222,7 @@ pub struct DriverCli {
         var rep = Span<u32>(stack: 8)
         DriverCli.dispatchCheckOrVerify(subMode: 0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symCnt, &rep)
         if rep[2] != 0 {
-            let diagCtx: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((fileMeta[32_786] as u64) | ((fileMeta[32_787] as u64) << 32)) as Str, 16) }
+            let diagCtx: Span<u64> = unsafe { Span(((fileMeta[32_786] as u64) | ((fileMeta[32_787] as u64) << 32)) as *u64, count: 16) }
             DriverDiag.emitCheckVerifyErrors(diagFlags: fileMeta[32_784], isVerify: false, diagCtx)
             if (fileMeta[32_784] & 3) != DiagFmt.fmtJson() {
                 DriverFS.printStr("al check: ")
@@ -248,7 +248,7 @@ pub struct DriverCli {
             }
         }
         if rep[2] != 0 {
-            let diagCtx: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((fileMeta[32_786] as u64) | ((fileMeta[32_787] as u64) << 32)) as Str, 16) }
+            let diagCtx: Span<u64> = unsafe { Span(((fileMeta[32_786] as u64) | ((fileMeta[32_787] as u64) << 32)) as *u64, count: 16) }
             if !isVerify || !DriverDiagEmit.emitTrustBoundaryIfAny(diagFlags: fileMeta[32_784], diagCtx) { DriverDiag.emitCheckVerifyErrors(diagFlags: fileMeta[32_784], isVerify: isVerify, diagCtx) }
         }
         DriverDiag.printCheckSummary(diagFlags: fileMeta[32_784], t0: t0, isVerify: isVerify, fileCount: fileCount, rep)
@@ -281,7 +281,7 @@ pub struct DriverCli {
         let targetMeta: u32 = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0)
         bcur[10] = targetMeta
         DriverDevTools.packFilterWords(active: modeCode == 8, outPath, &bcur, lenSlot: 14, maxBytes: 64)
-        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((fileMeta[32_772] as u64) | ((fileMeta[32_773] as u64) << 32)) as Str, SemaMeta.symTableCap(fileCount: fileCount)) }
+        let syms: Span<u64> = unsafe { Span(((fileMeta[32_772] as u64) | ((fileMeta[32_773] as u64) << 32)) as *u64, count: SemaMeta.symTableCap(fileCount: fileCount)) }
         let cacheDir: Str = (fileMeta[32_770] as u64) | ((fileMeta[32_771] as u64) << 32)
         let symCnt: u32 = fileMeta[32_775]
         var rejCnt: u32 = 0
