@@ -67,7 +67,7 @@ pub struct ObjCRuntime: Sendable {
             return false
         }
         let path: *u8 = pathPtr
-        let pre = prefix as *u8
+        let pre: *u8 = prefix
         var i: u64 = 0
         for i < prefixLen limit 128 {
             if path[i] != pre[i] {
@@ -241,17 +241,11 @@ pub struct ObjCRuntime: Sendable {
         if Target.os == .linux {
             return 0
         }
-        let buf: u64 = UnsafeRawBuffer.alloc(bytes: 32)
-        if buf == 0 {
-            return 0
-        }
-        defer {
-            UnsafeRawBuffer.free(buf)
-        }
-        var bp: *u8 = buf
-        bp[0] = 0
-        method_getArgumentType(method, index, buf, 32)
-        ObjCRuntime.firstEncodingByte(buf)
+        var buf = Span<u8>(stack: 32)
+        buf[0] = 0
+        let addr = buf.rawPtr as u64
+        method_getArgumentType(method, index, addr, 32)
+        ObjCRuntime.firstEncodingByte(addr)
     }
 
     /// Abysm live signature & arity verifier: checks selector existence, argument count, return encoding,

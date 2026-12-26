@@ -10,7 +10,7 @@ use compiler.driver.al_fs
 /// `al` LLVM C-API symbol loader, module type/runtime initializer, and test-main emitter.
 pub struct DriverCapiRt {
     pub static fun loadApi(_ lib: Str, api: inout Span<u64>) -> bool { DriverCapiRtCore.loadApi(lib, &api) }
-    pub static fun attachFnAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, flags: u32, retId: u32, pLim: usize, w3: u64, w4: u64) { DriverCapiRtCore.attachFnAttrs(api, ct, fnVal: fnVal, flags: flags, retId: retId, pLim: pLim, w3: w3, w4: w4) }
+    pub static fun attachFnAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, flags: u32, retId: u32, pLim: usize, w3: u64, w4: u64, w5: u64) { DriverCapiRtCore.attachFnAttrs(api, ct, fnVal: fnVal, flags: flags, retId: retId, pLim: pLim, w3: w3, w4: w4, w5: w5) }
 
     private static fun initCallTrampolines(_ api: Span<u64>, _ ct: Span<u64>) {
         let empty: u64 = ""
@@ -385,6 +385,7 @@ pub struct DriverCapiRt {
     pub static fun initModule(_ api: Span<u64>, ctx: u64, modVal: u64, shardMode: u32, ct: inout Span<u64>) {
         let rawTgt: u32 = (shardMode >> 4) & 3
         if ct.count >= 44 { ct[43] = rawTgt == 2 ? 1 : 0 }
+        if ct.count >= 60 { ct[59] = (shardMode & 512) != 0 ? 1 : 0 }
         DriverCapiRtCore.initBaseTypes(api, ctx: ctx, modVal: modVal, shardMode: shardMode & 3, &ct)
         DriverCapiRtBuf.initRawBufCore(api, ct)
         DriverCapiRtBuf.initRawBufExt(api, ct, splitDmp: (shardMode & 128) != 0)

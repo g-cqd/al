@@ -111,10 +111,60 @@ check_target "x86_64-zen4"   "vaddps.*%zmm"                                "AMD 
 check_target "x86_64-zen5"   "vaddps.*%zmm"                                "AMD Zen 5 (znver5 vaddps zmm)"
 check_target "x86"           "paddd.*%xmm"                                 "32-bit x86 i686 SSE2 (paddd xmm)"
 check_target "riscv64"       "rev8|cpop"                                   "RV64GC+Zbb (rev8/cpop)"
+check_target "riscv64"       "clmul[[:space:]]"                            "RV64GC+Zbc (clmul)"
 check_target "riscv64"       "czero\.(eqz|nez)"                            "RV64GC+Zicond (czero.eqz/czero.nez)"
 check_target "riscv64-rvv"   "vadd\.vv|vsetvli"                            "RV64GC+RVV 1.0 (vsetvli/vadd.vv)"
+check_target "riscv64-rvv"   "clmul[[:space:]]"                            "RV64GC+RVV+Zbc (clmul)"
 check_target "riscv64-rvv"   "czero\.(eqz|nez)"                            "RV64GC+RVV+Zicond (czero.eqz/nez)"
 check_target "wasm32"        "i8x16\.swizzle"                              "WASM32 SIMD128 (i8x16.swizzle)"
+
+cat > "$TMP/tpde_fast.al" <<'EOF'
+mod tmp.tpde_fast_kernel
+pub fun al_tpde_mix(a: u64, b: u64) -> u64 {
+    let p: u64 = (a *% b) +% 10
+    (p ^ (a +% b)) & 0xFFFF
+}
+EOF
+
+check_tpde_fast() {
+    local tgt="$1"
+    local banner_re="$2"
+    local isa_re="$3"
+    local objdump_extra="$4"
+    local obj="$TMP/tpde_${tgt}.o"
+    local log="$TMP/tpde_${tgt}.log"
+    local dis="$TMP/tpde_${tgt}.s"
+    if ! "$AL_BIN" build-obj --fast --target "$tgt" "$TMP/tpde_fast.al" -o "$obj" > "$log" 2>&1; then
+        echo "  [FAIL] tpde --fast $tgt: al build-obj --fast failed"
+        cat "$log"
+        FAIL=$((FAIL + 1))
+        return
+    fi
+    if ! grep -E -q "$banner_re" "$log"; then
+        echo "  [FAIL] tpde --fast $tgt: fell back to libLLVM instead of zero-LLVM TPDE!"
+        cat "$log"
+        FAIL=$((FAIL + 1))
+        return
+    fi
+    if [[ -n "$objdump_extra" ]]; then
+        "$OBJDUMP" -d "$objdump_extra" "$obj" > "$dis" 2>&1
+    else
+        "$OBJDUMP" -d "$obj" > "$dis" 2>&1
+    fi
+    if grep -E -q "$isa_re" "$dis"; then
+        local sample
+        sample="$(grep -E "$isa_re" "$dis" | head -n 1 | tr '\t' ' ' | xargs)"
+        printf '  [PASS] %-14s | %-36s | %s\n' "tpde:$tgt" "Zero-LLVM TPDE --fast ELF64" "$sample"
+        PASS=$((PASS + 1))
+    else
+        echo "  [FAIL] tpde --fast $tgt: expected '$isa_re' not found"
+        cat "$dis"
+        FAIL=$((FAIL + 1))
+    fi
+}
+
+check_tpde_fast "x86_64"  "TPDE --fast zero-LLVM x86_64"    "imulq|xorq"         ""
+check_tpde_fast "riscv64" "TPDE --fast zero-LLVM RISC-V 64" "mul[[:space:]]|xor" "--mattr=+m,+zbb"
 
 echo "=== Multi-Arch Gate Summary: $PASS passed, $FAIL failed ==="
 [[ "$FAIL" -eq 0 ]]

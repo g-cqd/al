@@ -100,14 +100,10 @@ pub struct SFSymbols: Sendable {
         let cfg: ObjCObject = unsafe { cfgCls.send1UInt("configurationWithScale:", sc) }
         let img: ObjCObject = cfg.isValid ? unsafe { baseImg.send1("imageWithSymbolConfiguration:", cfg) } : baseImg
         let finalImg: ObjCObject = img.isValid ? img : baseImg
-        let scratch: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 32) }
-        defer {
-            unsafe { UnsafeRawBuffer.free(scratch) }
-        }
-        unsafe { finalImg.callPoint("size", scratch: scratch) }
-        let sf: *f64 = scratch
-        let rawW = unsafe { sf[0] } as f32
-        let rawH = unsafe { sf[1] } as f32
+        var scratch = Span<f64>(stack: 4)
+        unsafe { finalImg.callPoint("size", scratch: scratch.rawPtr as u64) }
+        let rawW = scratch[0] as f32
+        let rawH = scratch[1] as f32
         let pt: f32 = FloatMath.clamp(FloatMath.sanitize(pointSize as f32, fallback: 24.0), lower: 6.0, upper: 256.0)
         let wtC: f32 = FloatMath.clamp(FloatMath.sanitize(weight as f32, fallback: 0.0), lower: -0.8, upper: 0.8)
         let factor: f32 = (pt / 16.0) * (1.0 + wtC * 0.06)

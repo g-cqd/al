@@ -219,11 +219,11 @@ pub struct DriverCapiFnMap {
         if DriverCapiFnMap.isInternalLinkageCandidate(src, toks, fname, flags: flags, ownerTok: ownerTok, nameTok: nameTok, isShard: isShard) { let _sl: u64 = DriverCapiNames.c2(api[6], fnVal, 8) }
         if (flags & 4) == 0 {
             let instCnt = meta[1] as usize
-            let instOff = (meta[0] as usize) +% 5
+            let instOff = (meta[0] as usize) +% (meta[5] > 16 ? 6 : 5)
             let trapBit: u32 = DriverCapiFnMap.bodyHasTrapOp(bin, instOff: instOff, instCnt: instCnt) ? 8 : 0
             let ihBit: u32 = DriverCapiFnMap.inlineAttrBits(isShard: isShard, flags: flags, ownerTok: ownerTok, instCnt: instCnt)
             let memCls: u32 = (flags & 8) == 0 ? LlvmPco.analyzeBinMemClass(bin, instOff: instOff, instCnt: instCnt) : 0
-            DriverCapiRt.attachFnAttrs(api, ct, fnVal: fnVal, flags: flags | trapBit | ihBit | ((memCls & 3) << 10), retId: meta[4] as u32, pLim: meta[5] as usize, w3: meta[6], w4: meta[7])
+            DriverCapiRt.attachFnAttrs(api, ct, fnVal: fnVal, flags: flags | trapBit | ihBit | ((memCls & 3) << 10), retId: meta[4] as u32, pLim: meta[5] as usize, w3: meta[6], w4: meta[7], w5: meta[8])
         }
         fnVal
     }
@@ -272,7 +272,7 @@ pub struct DriverCapiFnMap {
             let w2: u64 = bin[pos +% 2]
             let instCnt = (w2 & 0xFFFF_FFFF) as usize
             let cpCnt = (w2 >> 32) as usize
-            let instOff: usize = pos +% 5
+            let instOff: usize = pos +% (((w0 >> 40) & 0xFF) > 16 ? 6 : 5)
             let cpWordOff: usize = instOff +% instCnt *% 2
             if ((w0 >> 16) & 4) == 0 {
                 for k in 0..instCnt {
@@ -305,8 +305,8 @@ pub struct DriverCapiFnMap {
     ) {
         var pos: usize = 0
         var fname = Span<u8>(stack: 192)
-        var ptys = Span<u64>(stack: 16)
-        var meta = Span<u64>(stack: 8)
+        var ptys = Span<u64>(stack: 24)
+        var meta = Span<u64>(stack: 9)
         for pos +% 5 <= bin.count limit 4096 {
             let w0: u64 = bin[pos]
             if (w0 & 0xFFFF) != 0xA1F0 { break }
@@ -317,16 +317,18 @@ pub struct DriverCapiFnMap {
             let flags = ((w0 >> 16) & 0xFFFF) as u32
             let retId = ((w0 >> 32) & 0xFF) as u32
             let pCnt = ((w0 >> 40) & 0xFF) as usize
+            let hdrW: usize = pCnt > 16 ? 6 : 5
+            let w5: u64 = (hdrW == 6 && pos +% 5 < bin.count) ? bin[pos +% 5] : 0
             let instCnt = (w2 & 0xFFFF_FFFF) as usize
-            let nextPos: usize = pos +% 5 +% instCnt *% 2 +% ((((w2 >> 32) as usize) +% 1) / 2)
+            let nextPos: usize = pos +% hdrW +% instCnt *% 2 +% ((((w2 >> 32) as usize) +% 1) / 2)
             DriverCapiNames.buildFnName(src, toks, flags: flags, testId: ((w0 >> 48) & 0xFFFF) as u32, ownerTok: (w1 & 0xFFFF_FFFF) as u32, nameTok: (w1 >> 32) as u32, renameMain: renameMain, &fname)
             if useFilter && !DriverCapiFnMap.bloomContains(key: DriverCapiFnMap.fnQualHash48(fname), refBits) {
                 pos = nextPos
                 continue
             }
-            let pLim: usize = pCnt < 16 ? pCnt : 16
+            let pLim: usize = pCnt < 24 ? pCnt : 24
             for i in 0..pLim {
-                let ptid: u32 = i < 8 ? (((w3 >> ((i *% 8) as u64)) & 0x7F) as u32) : (((w4 >> (((i -% 8) *% 8) as u64)) & 0x7F) as u32)
+                let ptid: u32 = i < 8 ? (((w3 >> ((i *% 8) as u64)) & 0x7F) as u32) : (i < 16 ? (((w4 >> (((i -% 8) *% 8) as u64)) & 0x7F) as u32) : (((w5 >> (((i -% 16) *% 8) as u64)) & 0x7F) as u32))
                 ptys[i] = DriverCapiNames.tyOf(ct, ptid)
             }
             let fty: u64 = DriverCapiFnMap.buildDeclFnType(api, ct, retId: retId, ptys, pLim: pLim, isExt: (flags & 4) != 0, fname)
@@ -338,6 +340,7 @@ pub struct DriverCapiFnMap {
             meta[5] = pLim as u64
             meta[6] = w3
             meta[7] = w4
+            meta[8] = w5
             DriverCapiFnMap.fnMapPut(ct, fname, fnVal: DriverCapiFnMap.registerDeclFn(api, ct, src, toks, bin, fname, fty: fty, meta, isShard: isShard))
             pos = nextPos
         }

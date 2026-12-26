@@ -179,7 +179,7 @@ pub struct DriverLlvm {
     ) -> u64 {
         let modVal: u64 = unsafe { UnsafeRawBuffer.call2(api[0] as Str, "al_bin" as u64, ctx) }
         var ct = Span<u64>(stack: 60)
-        DriverCapiRt.initModule(api, ctx: ctx, modVal: modVal, shardMode: cfg[3] | ((cfg[5] & 12) << 2) | ((cfg[5] & 16) << 2) | ((cfg[5] & 32) << 2) | ((cfg[5] & 64) << 2), &ct)
+        DriverCapiRt.initModule(api, ctx: ctx, modVal: modVal, shardMode: cfg[3] | ((cfg[5] & 252) << 2), &ct)
         var fnMap = Span<u64>.allocate(count: 32_768)
         ct[31] = fnMap.rawPtr as u64
         let fStart = cfg[1] as usize
@@ -379,10 +379,10 @@ pub struct DriverLlvm {
     private static fun packMonoFlags(kind: u32, optLevel: u32, isJit: bool, sanRun: bool) -> u32 {
         let jitBits: u32 = isJit ? ((kind == 2 ? 1 : 0) | (kind == 3 ? 2 : 0)) : ((sanRun && kind == 2) ? 2 : 0)
         let rawTgt: u32 = (optLevel >> 5) & 3
-        let subTgt: u32 = (optLevel >> 24) & 7
-        let modTgt: u32 = (subTgt == 4 || subTgt == 5 || subTgt == 6) ? 3 : rawTgt
+        let subTgt: u32 = rawTgt != 0 ? ((optLevel >> 24) & 7) : 0
+        let modTgt: u32 = subTgt >= 4 ? 3 : rawTgt
         let tgtBits: u32 = modTgt << 2
-        let optBits: u32 = ((optLevel & 256) != 0 ? 16 : 0) | ((optLevel & 1024) != 0 ? 32 : 0) | (DriverLlvmOpt.isSanitizeUbsan(optLevel) ? 64 : 0)
+        let optBits: u32 = ((optLevel & 256) != 0 ? 16 : 0) | ((optLevel & 1024) != 0 ? 32 : 0) | (DriverLlvmOpt.isSanitizeUbsan(optLevel) ? 64 : 0) | (subTgt >= 5 ? 128 : 0)
         jitBits | tgtBits | optBits
     }
 

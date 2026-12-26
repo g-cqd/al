@@ -74,19 +74,10 @@ pub struct DriverCapiDecl {
 
     /// Byte denoted by the escape `\<nb>` in a string literal (`\n \r \t \0`; any other escaped byte stands for itself).
     pub static fun decodeEscape(_ nb: u8) -> u8 {
-        if nb == 110 {
-            return 10
-        }
-        if nb == 114 {
-            return 13
-        }
-        if nb == 116 {
-            return 9
-        }
-        if nb == 48 {
-            return 0
-        }
-        nb
+        if nb == 110 { return 10 }
+        if nb == 114 { return 13 }
+        if nb == 116 { return 9 }
+        nb == 48 ? 0 : nb
     }
 
     /// Emits a private constant string global from up to 8 little-endian packed bytes.
@@ -432,6 +423,27 @@ pub struct DriverCapiDecl {
         DriverCapiDecl.lowerMemOrCvt(api, &ct, fnVal, vregs, &bbs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux)
     }
 
+    private static fun coerceOneArg(_ api: Span<u64>, _ ct: Span<u64>, val: u64, tid: u32, pt: u64) -> u64 {
+        let em: u64 = ""
+        if pt == ct[6] && tid != 6 { return DriverCapiNames.c4(api[49], ct[19], val, ct[6], em) }
+        if pt == ct[5] && tid == 6 { return DriverCapiNames.c4(api[48], ct[19], val, ct[5], em) }
+        if pt == ct[4] && tid == 5 { return DriverCapiNames.c4(api[47], ct[19], val, ct[4], em) }
+        if pt == ct[5] && tid == 4 { return DriverCapiNames.c4(api[46], ct[19], val, ct[5], em) }
+        val
+    }
+
+    /// Reconciles high-arity (`16..24`) call argument types against `fnTy` when `syms` only packed params `0..15`.
+    pub static fun coerceHighCallArgs(
+        _ api: Span<u64>, _ ct: Span<u64>, fnTy: u64, _ cpool: Span<u32>, off: usize, lim: usize, args: inout Span<u64>
+    ) {
+        if lim <= 16 { return }
+        let getParams: u64 = DriverCapiRtCore.sym(unsafe { UnsafeRawBuffer.u64ToPointer(Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE) }, "LLVMGetParamTypes")
+        if getParams == 0 { return }
+        var pTys = Span<u64>(stack: 24)
+        let _gp: u64 = DriverCapiNames.c2(getParams, fnTy, pTys.rawPtr as u64)
+        for ai in 16..lim { args[ai] = DriverCapiDecl.coerceOneArg(api, ct, val: args[ai], tid: cpool[off +% 4 +% ai *% 2], pt: pTys[ai]) }
+    }
+
     /// Maps binary-IR float comparison opcode (`61..66`) to its `LLVMRealPredicate` value.
     pub static fun fcmpPred(_ op: u32) -> u64 {
         switch op {
@@ -459,10 +471,8 @@ pub struct DriverCapiDecl {
                 }
             }
         }
-        if p == 0 {
-            fbuf[0] = 48
-            p = 1
-        }
+        if p == 0 { fbuf[0] = 48
+            p = 1 }
         fbuf[p] = 0
         DriverCapiNames.c3(api[77], DriverCapiNames.tyOf(ct, tyId), fbuf.rawPtr as u64, p as u64)
     }
@@ -474,15 +484,9 @@ pub struct DriverCapiDecl {
     ) -> u64 {
         let b: u64 = ct[19]
         let em: u64 = ""
-        if op == 55 {
-            return DriverCapiDecl.lowerFloatConst(api, ct, src, toks, tyId: tyId, tokIdx: aux as u32)
-        }
-        if op >= 56 && op <= 60 {
-            return DriverCapiNames.c4(api[(22 +% op) as usize], b, DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, tyId), DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, tyId), em)
-        }
-        if op >= 61 && op <= 66 {
-            return DriverCapiNames.c5(api[83], b, DriverCapiDecl.fcmpPred(op), DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, tyId), DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, tyId), em)
-        }
+        if op == 55 { return DriverCapiDecl.lowerFloatConst(api, ct, src, toks, tyId: tyId, tokIdx: aux as u32) }
+        if op >= 56 && op <= 60 { return DriverCapiNames.c4(api[(22 +% op) as usize], b, DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, tyId), DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, tyId), em) }
+        if op >= 61 && op <= 66 { return DriverCapiNames.c5(api[83], b, DriverCapiDecl.fcmpPred(op), DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, tyId), DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, tyId), em) }
         if op == 67 {
             let sub = ((aux >> 8) & 7) as usize
             let castFn: u64 = sub == 6 ? api[48] : (sub == 7 ? api[49] : api[84 +% sub])

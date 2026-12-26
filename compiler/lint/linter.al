@@ -349,7 +349,7 @@ pub struct SelfHostLinter {
                 )
             }
         }
-        mask
+        mask | DiagCodes.scanWriteOnlyPrivateFields(src, tokens)
     }
 
     /// Advisory `W0212` (`prefer_computed_property`, bit `2048`) scan for pure 0-arg getters.

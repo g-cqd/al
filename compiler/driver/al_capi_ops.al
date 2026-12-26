@@ -51,9 +51,9 @@ pub struct DriverCapiOps {
             ct[22] +%= 1
             return 0
         }
-        let lim: usize = argc < 16 ? argc : 16
-        var args = Span<u64>(stack: 16)
-        var ptys = Span<u64>(stack: 16)
+        let lim: usize = argc < 24 ? argc : 24
+        var args = Span<u64>(stack: 24)
+        var ptys = Span<u64>(stack: 24)
         for ai in 0..lim {
             let tid: u32 = cpool[off +% 4 +% ai *% 2]
             ptys[ai] = DriverCapiNames.tyOf(ct, tid)
@@ -117,11 +117,12 @@ pub struct DriverCapiOps {
         let b: u64 = ct[19]
         let em: u64 = ""
         let fnTy: u64 = DriverCapiNames.c1(api[12], callee)
-        let lim: usize = argc < 16 ? argc : 16
-        var args = Span<u64>(stack: 16)
+        let lim: usize = argc < 24 ? argc : 24
+        var args = Span<u64>(stack: 24)
         for ai in 0..lim {
             args[ai] = DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, cpool[off +% 3 +% ai *% 2], cpool[off +% 4 +% ai *% 2])
         }
+        DriverCapiDecl.coerceHighCallArgs(api, ct, fnTy: fnTy, cpool, off: off, lim: lim, &args)
         let mmKind: u32 = DriverCapiOps.isMmapOrMunmap(cname)
         if mmKind != 0 && lim >= 1 && cpool[off +% 4] != 6 {
             args[0] = DriverCapiNames.c4(api[49], b, args[0], ct[6], em)
@@ -476,24 +477,22 @@ pub struct DriverCapiOps {
             let w2: u64 = bin[pos +% 2]
             if (w0 & 0xFFFF) != 0xA1F0 { break }
             let flags = ((w0 >> 16) & 0xFFFF) as u32
-            let testId = ((w0 >> 48) & 0xFFFF) as u32
-            let ownerTok = (w1 & 0xFFFF_FFFF) as u32
-            let nameTok = (w1 >> 32) as u32
+            let hdrW: usize = ((w0 >> 40) & 0xFF) > 16 ? 6 : 5
             let instCnt = (w2 & 0xFFFF_FFFF) as usize
             let cpCnt = (w2 >> 32) as usize
             let cpWords: usize = (cpCnt +% 1) / 2
             if (flags & 4) == 0 {
-                DriverCapiNames.buildFnName(src, toks, flags: flags, testId: testId, ownerTok: ownerTok, nameTok: nameTok, renameMain: renameMain, &fname)
+                DriverCapiNames.buildFnName(src, toks, flags: flags, testId: ((w0 >> 48) & 0xFFFF) as u32, ownerTok: (w1 & 0xFFFF_FFFF) as u32, nameTok: (w1 >> 32) as u32, renameMain: renameMain, &fname)
                 let fnVal: u64 = DriverCapiNames.c2(api[11], ct[18], fname.rawPtr as u64)
                 if fnVal != 0 {
                     if ct.count >= 53 { ct[52] = fname.rawPtr as u64 }
-                    DriverLlvmPco.markNoAllocFn(ct, src, toks, nameTok: nameTok, fnVal: fnVal)
+                    DriverLlvmPco.markNoAllocFn(ct, src, toks, nameTok: (w1 >> 32) as u32, fnVal: fnVal)
                     DriverCapiOps.maybeMarkFastCcDef(api, ct, fnVal: fnVal, retTyId: ((w0 >> 32) & 0xFF) as u32, flags: flags)
-                    DriverCapiRtCore.guardWillReturn(api, fnVal: fnVal, bin[(pos +% 5)..bin.count], instCnt: instCnt)
-                    DriverCapiOps.emitOneBody(api, &ct, src, toks, bin[(pos +% 5)..bin.count], instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, &vregs, &bbs, &cpool, &phis)
+                    DriverCapiRtCore.guardWillReturn(api, fnVal: fnVal, bin[(pos +% hdrW)..bin.count], instCnt: instCnt)
+                    DriverCapiOps.emitOneBody(api, &ct, src, toks, bin[(pos +% hdrW)..bin.count], instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, &vregs, &bbs, &cpool, &phis)
                 }
             }
-            pos = pos +% 5 +% instCnt *% 2 +% cpWords
+            pos = pos +% hdrW +% instCnt *% 2 +% cpWords
         }
     }
 }

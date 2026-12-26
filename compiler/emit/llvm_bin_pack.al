@@ -30,19 +30,20 @@ pub struct LlvmBinPack {
         | (((testIdentifier & 0xFFFF) as u64) << 48)
     }
 
-    /// Writes a 5-word header, stride-2 IR stream, and packed 32-bit call-pool words into `binaryOutput`.
-    pub static fun writeRecord(
-        _ w0: u64, _ w1: u64, _ w2: u64, _ w3: u64, _ w4: u64,
+    /// Writes a 5-word (<= 16 params) or 6-word (17..24 params) header, stride-2 IR stream, and packed 32-bit call-pool words into `binaryOutput`.
+    pub static fun writeRecordExt(
+        _ w0: u64, _ w1: u64, _ w2: u64, _ w3: u64, _ w4: u64, _ w5: u64,
         _ ir: Span<u64>, _ cpool: Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>
     ) {
         if cur.count == 0 {
             return
         }
+        let hdrW: usize = ((w0 >> 40) & 0xFF) > 16 ? 6 : 5
         let instructionCount = (w2 & 0xFFFF_FFFF) as usize
         let cpoolCount = ((w2 >> 32) & 0xFFFF_FFFF) as usize
         let cpWords2: usize = (cpoolCount +% 1) / 2
         var p = cur[0] as usize
-        if p +% 5 +% (instructionCount *% 2) +% cpWords2 > binaryOutput.count {
+        if p +% hdrW +% (instructionCount *% 2) +% cpWords2 > binaryOutput.count {
             return
         }
         binaryOutput[p] = w0
@@ -50,7 +51,8 @@ pub struct LlvmBinPack {
         binaryOutput[p +% 2] = w2
         binaryOutput[p +% 3] = w3
         binaryOutput[p +% 4] = w4
-        p +%= 5
+        if hdrW == 6 { binaryOutput[p +% 5] = w5 }
+        p +%= hdrW
         let irWords: usize = instructionCount *% 2
         for i in 0..irWords {
             binaryOutput[p +% i] = ir[i]
@@ -62,6 +64,14 @@ pub struct LlvmBinPack {
             binaryOutput[p +% i] = lo | (hi << 32)
         }
         cur[0] = (p +% cpWords2) as u32
+    }
+
+    /// Writes a 5-word header (<= 16 params), stride-2 IR stream, and packed 32-bit call-pool words into `binaryOutput`.
+    pub static fun writeRecord(
+        _ w0: u64, _ w1: u64, _ w2: u64, _ w3: u64, _ w4: u64,
+        _ ir: Span<u64>, _ cpool: Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>
+    ) {
+        LlvmBinPack.writeRecordExt(w0, w1, w2, w3, w4, 0, ir, cpool, &binaryOutput, &cur)
     }
 
     /// Flushes string-ID counter (`bst[26]`), rejection count (`bst[31]`), and first emit-error diagnostic (`bst[241..242]`) into `cur`.
@@ -91,21 +101,23 @@ pub struct LlvmBinPack {
         }
         var packedLo: u64 = 0
         var packedHi: u64 = 0
+        var packedExt: u64 = 0
         for i in 0..pCount {
-            if pOffset +% i < extra.count && i < 16 {
+            if pOffset +% i < extra.count && i < 24 {
                 let pid: u32 = LlvmBinPack.nativeAbiParamId(src, tokens, ast, extra[pOffset +% i])
                 if i < 8 {
                     packedLo = packedLo | (((pid & 0xFF) as u64) << ((i *% 8) as u64))
-                }
-                else {
+                } else if i < 16 {
                     packedHi = packedHi | (((pid & 0xFF) as u64) << (((i -% 8) *% 8) as u64))
+                } else {
+                    packedExt = packedExt | (((pid & 0xFF) as u64) << (((i -% 16) *% 8) as u64))
                 }
             }
         }
-        let pLim: usize = pCount <= 16 ? pCount : 16
+        let pLim: usize = pCount <= 24 ? pCount : 24
         let w0e: u64 = LlvmBinPack.packHeader(flags: 4, returnIdentifier: returnType.id, pCount: pLim, testIdentifier: 0)
         let w1e: u64 = (0xFFFF_FFFF as u64) | ((AstArena.nodeToken(ast, functionNode) as u64) << 32)
-        LlvmBinPack.writeRecord(w0e, w1e, 0, packedLo, packedHi, ir, cpool, &binaryOutput, &cur)
+        LlvmBinPack.writeRecordExt(w0e, w1e, 0, packedLo, packedHi, packedExt, ir, cpool, &binaryOutput, &cur)
     }
 
     /// Computes the emitted name token (synthetic operator/init/overload/opaque-spec tag) for `functionNode`.
@@ -310,6 +322,10 @@ test "LlvmBinPack packs 0xA1F0 headers and writes binary IR records cleanly" {
     var cur = Span<u32>(stack: 2)
     LlvmBinPack.writeRecord(hdr, 11, 0, 22, 33, ir, cpool, &out, &cur)
     expect(cur[0] == 5 && out[0] == hdr && out[1] == 11 && out[3] == 22 && out[4] == 33)
+    let hdr20: u64 = LlvmBinPack.packHeader(flags: 5, returnIdentifier: 4, pCount: 20, testIdentifier: 0)
+    cur[0] = 0
+    LlvmBinPack.writeRecordExt(hdr20, 11, 0, 22, 33, 44, ir, cpool, &out, &cur)
+    expect(cur[0] == 6 && out[0] == hdr20 && out[4] == 33 && out[5] == 44)
     let tsrc: Span<u8> = "\"alpha_beta_test\""
     var ttoks = Span<u64>(stack: 2)
     ttoks[0] = ((4 as u64) << 56) | ((17 as u64) << 32) | 0

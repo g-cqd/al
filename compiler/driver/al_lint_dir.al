@@ -137,43 +137,23 @@ pub struct DriverLintDir {
     }
 
     private static fun parseVerb(_ src: Span<u8>, at p: usize, to hi: usize) -> u64 {
-        if DriverLintDir.startsWith(src, at: p, to: hi, "disable") {
-            return 2
-        }
-        if DriverLintDir.startsWith(src, at: p, to: hi, "ignore") {
-            return 1
-        }
-        if DriverLintDir.startsWith(src, at: p, to: hi, "enable") {
-            return 3
-        }
-        0
+        if DriverLintDir.startsWith(src, at: p, to: hi, "disable") { return 2 }
+        if DriverLintDir.startsWith(src, at: p, to: hi, "ignore") { return 1 }
+        DriverLintDir.startsWith(src, at: p, to: hi, "enable") ? 3 : 0
     }
 
     private static fun parseScope(_ src: Span<u8>, at rest: usize, to hi: usize, verb: u64) -> u64 {
-        if rest >= hi || src[rest] != 58 {
-            return verb == 1 ? 2 : 1
-        }
-        if DriverLintDir.startsWith(src, at: rest, to: hi, ":file") {
-            return 3
-        }
-        if DriverLintDir.startsWith(src, at: rest, to: hi, ":next") {
-            return 2
-        }
-        if DriverLintDir.startsWith(src, at: rest, to: hi, ":this") {
-            return 4
-        }
-        0
+        if rest >= hi || src[rest] != 58 { return verb == 1 ? 2 : 1 }
+        if DriverLintDir.startsWith(src, at: rest, to: hi, ":file") { return 3 }
+        if DriverLintDir.startsWith(src, at: rest, to: hi, ":next") { return 2 }
+        DriverLintDir.startsWith(src, at: rest, to: hi, ":this") ? 4 : 0
     }
 
     private static fun parseDirectiveBody(_ src: Span<u8>, from rest: usize, to lineHi: usize, verb: u64, scope: u64) -> u64 {
-        if rest < lineHi && !DriverLintDir.isSpace(src[rest]) {
-            return 0
-        }
+        if rest < lineHi && !DriverLintDir.isSpace(src[rest]) { return 0 }
         let rAt: usize = DriverLintDir.findReasonSplit(src, from: rest, to: lineHi)
         let hasReason: bool = rAt +% 2 < lineHi && DriverLintDir.trimLeft(src, from: rAt +% 2, to: lineHi) < lineHi
-        if verb != 3 && !hasReason {
-            return 0
-        }
+        if verb != 3 && !hasReason { return 0 }
         let mask: u64 = DriverLintDir.parseRuleMask(src, from: rest, to: rAt)
         mask == 0 ? 0 : (mask | (verb << 16) | (scope << 24))
     }
@@ -352,7 +332,16 @@ pub struct DriverLintDir {
         fnMask
     }
 
-    /// Runs `SelfHostLinter` honoring `// style:disable:file` and per-function `// style:disable:next` / `// al-lint: disable=` directives.
+    private static fun auditWriteOnlyWithDirectives(_ src: Span<u8>, _ tokens: Span<u64>) -> u64 {
+        var pos: usize = DiagCodes.findWriteOnlyPrivateField(src, tokens, from: 0)
+        for pos < tokens.count limit 64 {
+            if !DriverLintDir.isLineFunctionSuppressed(src, targetByte: tokenOffset(tokens[pos]), ruleBit: 4096) { return 4096 }
+            pos = DiagCodes.findWriteOnlyPrivateField(src, tokens, from: pos +% 1)
+        }
+        0
+    }
+
+    /// Runs `SelfHostLinter` honoring `// style:disable:file` and per-function/field `// style:disable:next` / `// al-lint: disable=` directives.
     pub static fun lintModuleHonoringDirectives(
         _ src: Span<u8>, _ tokens: Span<u64>,
         maxFileLines: usize, maxFnLines: usize, maxComplexity: usize, checkTotal: bool
@@ -360,10 +349,13 @@ pub struct DriverLintDir {
         let raw: u64 = SelfHostLinter.lintModuleWith(src, tokens, maximumFileLines: maxFileLines, maximumFunctionLines: maxFnLines, maximumComplexity: maxComplexity, checkTotal: checkTotal)
         if raw == 0 { return 0 }
         let fileSup: u64 = DriverLintDir.fileSuppressedMask(src)
-        let mask: u64 = raw & (8191 ^ fileSup)
-        if (mask & 2072) == 0 { return mask }
-        let fnMask: u64 = DriverLintDir.auditAllFunsWithDirectives(src, tokens, maxFnLines: maxFnLines, maxComplexity: maxComplexity, checkTotal: checkTotal)
-        (mask & (8191 ^ 2072)) | (fnMask & (8191 ^ fileSup))
+        var mask: u64 = raw & (8191 ^ fileSup)
+        if (mask & 2072) != 0 {
+            let fnMask: u64 = DriverLintDir.auditAllFunsWithDirectives(src, tokens, maxFnLines: maxFnLines, maxComplexity: maxComplexity, checkTotal: checkTotal)
+            mask = (mask & (8191 ^ 2072)) | (fnMask & (8191 ^ fileSup))
+        }
+        if (mask & 4096) != 0 { mask = (mask & (8191 ^ 4096)) | DriverLintDir.auditWriteOnlyWithDirectives(src, tokens) }
+        mask
     }
 
     private static fun pushRuleWord(_ name: Span<u8>, first: bool, out: inout Span<u8>, pos: usize) -> usize {
@@ -472,13 +464,16 @@ test "DriverLintDir accepts clean module and honors directive suppression" {
     expect(DriverLintDir.formatLintMask(2048, &fmtBuf) > 10 && fmtBuf[2] == 'p')
     expect(DriverLintDir.formatLintMask(4096, &fmtBuf) > 10 && fmtBuf[2] == 'w')
     expect(DriverLintDir.parseFixFlag("--migrate-props") == 1 && DriverLintDir.parseFixFlag("--dry-run") == 2)
-    // W0213 write_only_private_field: catches dead write-only private var, passes read & pub fields
+    // W0213 write_only_private_field: active default catches dead write-only private var, honors directive & passes read fields
     let woSrc: Span<u8> = b"struct H2 { private var isHttp: bool\n pub var ok: bool\n mutating fun set() { self.isHttp = true\n self.ok = true } }\n"
     let tn5: usize = al_lex_tokenize(woSrc, &toks, &scratch)
-    expect(SelfHostLinter.scanWriteOnlyPrivateFields(woSrc, toks[0..tn5]) == 4096)
+    expect(DriverLintDir.lintModuleHonoringDirectives(woSrc, toks[0..tn5], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) == 4096)
+    let woSup: Span<u8> = b"struct H2 {\n// style:disable:next write_only_private_field -- abi\nprivate var isHttp: bool\nmutating fun set() { self.isHttp = true } }\n"
+    let tn5s: usize = al_lex_tokenize(woSup, &toks, &scratch)
+    expect(DriverLintDir.lintModuleHonoringDirectives(woSup, toks[0..tn5s], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) == 0)
     let rdSrc: Span<u8> = b"struct H2 { private var isHttp: bool\n mutating fun set() -> bool { self.isHttp = true\n self.isHttp } }\n"
     let tn6: usize = al_lex_tokenize(rdSrc, &toks, &scratch)
-    expect(SelfHostLinter.scanWriteOnlyPrivateFields(rdSrc, toks[0..tn6]) == 0)
+    expect(DriverLintDir.lintModuleHonoringDirectives(rdSrc, toks[0..tn6], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) == 0)
     // Unread out-slot check: catches ignored `&outErr` stack Span, passes read `outErr[0]`
     let uoBad: Span<u8> = b"fun f() { var st = Span<u32>(stack: 1)\n g(&st) }\n"
     let tn7: usize = al_lex_tokenize(uoBad, &toks, &scratch)

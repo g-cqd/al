@@ -128,7 +128,7 @@ pub struct DriverCli {
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
     ) -> i32 {
         var totalViol: u32 = 0
-        let ruleMask: u64 = 4095
+        let ruleMask: u64 = 8191
         var outMasks = Span<u64>.allocate(count: fileCount +% 1)
         var wStats = Span<u64>(stack: 64)
         var tmpl = Span<u64>(stack: 18)

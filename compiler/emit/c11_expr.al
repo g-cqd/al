@@ -42,15 +42,8 @@ pub struct C11ExprEmit {
     }
 
     private static fun emitStructCtor(
-        _ src: Span<u8>,
-        _ tokens: Span<u64>,
-        _ ast: Span<u32>,
-        _ extra: Span<u32>,
-        typeToken: u32,
-        argumentOffset: u32,
-        argc: usize,
-        out: inout Span<u8>,
-        cur: inout Span<u32>
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        typeToken: u32, argumentOffset: u32, argc: usize, out: inout Span<u8>, cur: inout Span<u32>
     ) {
         // "(TypeName){ .f0 = e0, .f1 = e1 }"
         C11Buf.putB(&out, &cur, 40)
@@ -374,6 +367,15 @@ pub struct C11ExprEmit {
         if propRes != 0 {
             if propRes == 2 { C11ExprEmit.emitExpression(src, tokens, ast, extra, baseN, &out, &cur) }
             if propRes == 2 { C11Buf.putB(&out, &cur, 41) }
+            return
+        }
+        let pk: u32 = C11ExprOps.isUpperIdentifier(src, tokens, ast, baseN) ? 0 : C11Prop.primPropKind(src, tokens, mtok: mtok)
+        if pk != 0 && C11Prop.inferExprOwnerTok(src, tokens, ast, cur, node: baseN) == 0xFFFF_FFFF {
+            C11Prop.emitPrimPropOpen(pk: pk, &out, &cur)
+            C11ExprEmit.emitExpression(src, tokens, ast, extra, baseN, &out, &cur)
+            C11Prop.emitPrimPropMid(pk: pk, &out, &cur)
+            C11ExprEmit.emitExpression(src, tokens, ast, extra, baseN, &out, &cur)
+            C11Buf.putW(&out, &cur, 0x2929, len: 2)
             return
         }
         if (mtok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x727450776172, len: 6) {

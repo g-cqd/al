@@ -325,15 +325,28 @@ pub struct DriverTpde {
         1 +% len
     }
 
+    private static fun fastTargetArch(optFlags: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        let tgtCode: u32 = (optFlags >> 5) & 3
+        if tgtCode == 0 { return 0 }
+        if tgtCode == 1 { return 1 }
+        let subTgt: u32 = (optFlags >> 24) & 7
+        (tgtCode == 2 && (subTgt == 5 || subTgt == 6)) ? 2 : 0xFF
+    }
+
     private static fun emitFastObjFile(
-        t0: u64, outPath: Str, _ src: Span<u8>, _ tokens: Span<u64>, nameTok: u32,
+        t0: u64, archKind: u32, outPath: Str, _ src: Span<u8>, _ tokens: Span<u64>, nameTok: u32,
         _ irSlice: Span<u64>, instCnt: usize, paramCount: u32
     ) -> i32 {
         var symBuf = Span<u8>(stack: 128)
         let sLen: usize = DriverTpde.copyMachoSymName(src, tokens, tokIdx: nameTok, &symBuf)
-        if sLen == 0 { return -1 }
+        if archKind == 0 && sLen == 0 { return -1 }
         var objBuf = Span<u8>(heap: 16_384)
-        let oLen: usize = DriverTpde.tryEmitFastMachoObjWithParams(symBuf[0..sLen], irSlice, instCount: instCnt, paramCount: paramCount, &objBuf)
+        let oLen: usize = archKind == 1
+            ? DriverTpde.tryEmitFastElf64X64Obj(irSlice, instCount: instCnt, paramCount: paramCount, &objBuf)
+            : (archKind == 2
+                ? DriverTpde.tryEmitFastElf64Riscv64Obj(irSlice, instCount: instCnt, paramCount: paramCount, &objBuf)
+                : DriverTpde.tryEmitFastMachoObjWithParams(symBuf[0..sLen], irSlice, instCount: instCnt, paramCount: paramCount, &objBuf))
         if oLen == 0 {
             objBuf.deallocate()
             return -1
@@ -341,7 +354,10 @@ pub struct DriverTpde {
         let ok: bool = DriverFS.writeFile(outPath, objBuf, byteCount: oLen)
         objBuf.deallocate()
         if !ok { return -1 }
-        DriverFS.printStr("al build-obj (TPDE --fast zero-LLVM ARM64): 1 files -> ")
+        let lbl: Str = archKind == 1 ? "x86_64" : (archKind == 2 ? "RISC-V 64" : "ARM64")
+        DriverFS.printStr("al build-obj (TPDE --fast zero-LLVM ")
+        DriverFS.printStr(lbl)
+        DriverFS.printStr("): 1 files -> ")
         DriverFS.printStr(outPath)
         DriverFS.printStr(" (")
         DriverFS.printU32(oLen as u32)
@@ -390,12 +406,14 @@ pub struct DriverTpde {
 
     /// Single-file zero-LLVM `--fast` hook for `al run --fast` (`modeCode == 9`) and `al build-obj --fast` (`modeCode == 6`).
     /// Parses the packed `0xA1F0` binary IR stream for a single pure-integer function, executes via Apple Silicon `MAP_JIT`
-    /// or writes a linkable ARM64 Mach-O `.o` with **ZERO `dlopen(libLLVM)`**, returning `-1` to fall back to `libLLVM`.
+    /// or writes a linkable ARM64 Mach-O / x86_64 ELF64 / RISC-V 64 ELF64 `.o` with **ZERO `dlopen(libLLVM)`**.
     pub static fun tryFastBinStream(
         t0: u64, modeCode: u32, optFlags: u32, outPath: Str,
         _ src: Span<u8>, _ tokens: Span<u64>, _ binPool: Span<u64>, wCnt: usize
     ) -> i32 {
-        if (optFlags & 262_144) == 0 || (optFlags & 96) != 0 || (modeCode != 6 && modeCode != 9) { return -1 }
+        if (optFlags & 262_144) == 0 || (modeCode != 6 && modeCode != 9) { return -1 }
+        let archKind: u32 = DriverTpde.fastTargetArch(optFlags: optFlags)
+        if archKind == 0xFF || (modeCode == 9 && archKind != 0) { return -1 }
         var meta = Span<u32>(stack: 4)
         if !DriverTpde.parseSingleFnStream(binPool, wCnt: wCnt, &meta) { return -1 }
         let instCnt = meta[0] as usize
@@ -406,7 +424,7 @@ pub struct DriverTpde {
             return DriverTpde.tryCompileAndRunFast(irSlice, instCount: instCnt, argCount: 0, arg0: 0, arg1: 0, &res) == 0
                 ? ((res[0] & 0xFF) as i32) : -1
         }
-        DriverTpde.emitFastObjFile(t0: t0, outPath: outPath, src, tokens, nameTok: meta[1], irSlice, instCnt: instCnt, paramCount: meta[2])
+        DriverTpde.emitFastObjFile(t0: t0, archKind: archKind, outPath: outPath, src, tokens, nameTok: meta[1], irSlice, instCnt: instCnt, paramCount: meta[2])
     }
 }
 

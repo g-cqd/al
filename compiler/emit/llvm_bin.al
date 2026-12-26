@@ -61,6 +61,9 @@ pub struct LlvmBinEmit {
         else if idx < 16 {
             packed[1] = packed[1] | (enc << (((idx -% 8) *% 8) as u64))
         }
+        else if idx < 24 {
+            packed[2] = packed[2] | (enc << (((idx -% 16) *% 8) as u64))
+        }
         LlvmObjOps.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: idx as u32, pty: pty, ownerToken: ownerToken, bodyNode: bodyNode, &lvars, &ir, &bst)
     }
 
@@ -215,7 +218,7 @@ pub struct LlvmBinEmit {
             return
         }
         LlvmBuilder.initialize(&bst)
-        if pCount > 16 {
+        if pCount > 24 {
             LlvmEmitErr.record(&bst, code: LlvmEmitErr.tooManyParams(), tok: AstArena.nodeToken(ast, functionNode))
             LlvmBinPack.flushMeta(bst, &cur)
             return
@@ -224,7 +227,7 @@ pub struct LlvmBinEmit {
         bst[26] = cur.count >= 10 ? cur[9] : 0
         LlvmBinEmit.setThrowsType(src, tokens, ast, extra, syms, functionNode: functionNode, ownerToken: ownerToken, metadataOffset: metadataOffset, retId: returnType.id, &bst)
         LlvmBinEmit.checkConstDecl(src, tokens, ast, extra, syms, ownerToken: ownerToken, functionNode: functionNode, &bst)
-        var packed = Span<u64>(stack: 2)
+        var packed = Span<u64>(stack: 3)
         LlvmBinEmit.checkTargetReserved(src, tokens, tok: AstArena.nodeToken(ast, functionNode), &bst)
         LlvmBinEmit.bindPackedParams(src, tokens, ast, extra, syms, functionNode: functionNode, ownerToken: ownerToken, &packed, &lvars, &ir, &bst)
         let isInit: bool = (AstArena.nodeAux(ast, functionNode) & 16) != 0
@@ -243,7 +246,7 @@ pub struct LlvmBinEmit {
         let emitNameTok: u32 = LlvmBinPack.emitFunNameToken(src, tokens, ast, extra, syms, symCount: bst[25], ownerToken: ownerToken, functionNode: functionNode, pOffset: pOffset, pCount: pCount, specTag: LlvmBinEmit.activeSpecTag(bst))
         let w0: u64 = LlvmBinPack.packHeader(flags: LlvmBinPack.packFnFlags(src, tokens, ast, extra, functionNode: functionNode, ownerToken: ownerToken, pOffset: pOffset, pCount: pCount), returnIdentifier: LlvmBinEmit.effectiveRetId(bst, returnType.id), pCount: pCount, testIdentifier: 0)
         let emitOwnerTok: u32 = LlvmProto.packedOwnerToken(ownerToken: ownerToken, bst)
-        LlvmBinPack.writeRecord(w0, (emitOwnerTok as u64) | ((emitNameTok as u64) << 32), (bst[0] as u64) | ((bst[6] as u64) << 32), packed[0], packed[1], ir, cpool, &binaryOutput, &cur)
+        LlvmBinPack.writeRecordExt(w0, (emitOwnerTok as u64) | ((emitNameTok as u64) << 32), (bst[0] as u64) | ((bst[6] as u64) << 32), packed[0], packed[1], packed[2], ir, cpool, &binaryOutput, &cur)
         LlvmBinEmit.packPendingAsyncThunks(src, tokens, ast, extra, syms, lvars, &ir, &bst, &cpool, &binaryOutput, &cur)
     }
 

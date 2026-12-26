@@ -356,7 +356,9 @@ pub struct DiagCodes {
         0
     }
 
-    private static fun isAssignOpTok(_ k: u8) -> bool spec { effects no_alloc, no_recursion } { k == 47 || (k >= 79 && k <= 84) }
+    private static fun isAssignOpTok(_ k: u8) -> bool spec { effects no_alloc, no_recursion } {
+        k == 47 || (k >= 79 && k <= 84) || (k >= 92 && k <= 96)
+    }
 
     private static fun toksEqual(_ src: Span<u8>, _ a: u64, _ b: u64) -> bool spec { effects no_alloc, no_recursion } {
         let la: usize = tokenLength(a)
@@ -371,14 +373,14 @@ pub struct DiagCodes {
 
     private static fun isFieldEndTok(_ src: Span<u8>, _ tok: u64) -> bool spec { effects no_alloc, no_recursion } {
         let tk: u8 = tokenKind(tok)
-        tk == 4 || tk == 11 || tk == 12 || tk == 34 || tk == 3 || DiagCodes.tokEqWord(src, tok, b"private")
+        tk == 4 || tk == 11 || tk == 12 || tk == 34 || tk == 3 || tk == 47 || DiagCodes.tokEqWord(src, tok, b"private")
     }
 
     private static fun isPrivateStoredVarAt(_ src: Span<u8>, _ toks: Span<u64>, varPos: usize) -> bool spec { effects no_alloc, no_recursion } {
         if varPos == 0 || varPos +% 3 >= toks.count || tokenKind(toks[varPos]) != 12 { return false }
         if !DiagCodes.tokEqWord(src, toks[varPos -% 1], b"private") || tokenKind(toks[varPos +% 1]) != 25 || tokenKind(toks[varPos +% 2]) != 41 { return false }
         var j: usize = varPos +% 3
-        for _s in 0..8 {
+        for _s in 0..16 {
             if j >= toks.count { break }
             if tokenKind(toks[j]) == 33 { return false }
             if DiagCodes.isFieldEndTok(src, toks[j]) { return true }
@@ -403,20 +405,34 @@ pub struct DiagCodes {
         sawWrite
     }
 
-    /// `W0213` (`write_only_private_field`, bit `4096`): detects write-only `private var` struct fields.
-    pub static fun scanWriteOnlyPrivateFields(_ src: Span<u8>, _ toks: Span<u64>) -> u64 spec { effects no_alloc, no_recursion } {
+    /// Returns `true` iff `toks[varPos]` is a stored `private var` field that is written via `.field =` and never read.
+    pub static fun isWriteOnlyPrivateFieldAt(_ src: Span<u8>, _ toks: Span<u64>, varPos: usize) -> bool spec { effects no_alloc, no_recursion } {
+        DiagCodes.isPrivateStoredVarAt(src, toks, varPos: varPos) && DiagCodes.isFieldWriteOnly(src, toks, fieldTok: toks[varPos +% 1])
+    }
+
+    private static fun isTypeDeclTok(_ src: Span<u8>, _ tok: u64) -> bool spec { effects no_alloc, no_recursion } {
+        DiagCodes.tokEqWord(src, tok, b"struct") || DiagCodes.tokEqWord(src, tok, b"actor")
+    }
+
+    /// Returns the token index of the next write-only `private var` field at or after `startPos`, or `toks.count` if none.
+    pub static fun findWriteOnlyPrivateField(_ src: Span<u8>, _ toks: Span<u64>, from startPos: usize) -> usize spec { effects no_alloc, no_recursion } {
         var depth: usize = 0
         var inStruct = false
         for i in 0..toks.count {
             let tk: u8 = tokenKind(toks[i])
-            if depth == 0 && DiagCodes.tokEqWord(src, toks[i], b"struct") { inStruct = true }
+            if depth == 0 && DiagCodes.isTypeDeclTok(src, toks[i]) { inStruct = true }
             if tk == 33 { depth +%= 1 }
             else if tk == 34 && depth > 0 {
                 depth -%= 1
                 if depth == 0 { inStruct = false }
-            } else if inStruct && depth == 1 && DiagCodes.isPrivateStoredVarAt(src, toks, varPos: i) && DiagCodes.isFieldWriteOnly(src, toks, fieldTok: toks[i +% 1]) { return 4096 }
+            } else if i >= startPos && inStruct && depth == 1 && DiagCodes.isWriteOnlyPrivateFieldAt(src, toks, varPos: i) { return i }
         }
-        0
+        toks.count
+    }
+
+    /// `W0213` (`write_only_private_field`, bit `4096`): detects write-only `private var` struct/actor fields.
+    pub static fun scanWriteOnlyPrivateFields(_ src: Span<u8>, _ toks: Span<u64>) -> u64 spec { effects no_alloc, no_recursion } {
+        DiagCodes.findWriteOnlyPrivateField(src, toks, from: 0) < toks.count ? 4096 : 0
     }
 
     private static fun isStackSpanDeclAt(_ src: Span<u8>, _ toks: Span<u64>, varPos: usize) -> bool spec { effects no_alloc, no_recursion } {

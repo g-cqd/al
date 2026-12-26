@@ -260,14 +260,8 @@ pub struct SVGImporter: Sendable {
     /// Compiles an already-parsed `MarkupDocument` (XML/SVG/HTML flat tape) into `dest` (`VectorOutline`).
     pub static fun importDocument(_ doc: MarkupDocument, into dest: VectorOutline) -> bool {
         dest.clear()
-        let stackBuf: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 128 * 16 * 4) }
-        if stackBuf == 0 {
-            return false
-        }
-        defer {
-            unsafe { UnsafeRawBuffer.free(stackBuf) }
-        }
-        let stack = SVGStateStack(buf: stackBuf)
+        var stackBuf = Span<u32>(stack: 2048)
+        let stack = SVGStateStack(buf: unsafe { stackBuf.rawPtr as u64 })
         unsafe { stack.storeAt(0, SVGGroupState(
                     transform: SVGMatrix.identity(), idHash: 0, fillColor: 0x0000_00FF, strokeColor: 0,
                     strokeWidth: 1.0, opacity: 1.0, fillRule: VectorFillRule.nonZero, motionGroup: 0

@@ -116,7 +116,7 @@ pub struct DriverProfileCli {
             let w2: u64 = bin[pos +% 2]
             let instCnt = (w2 & 0xFFFF_FFFF) as usize
             let cpCnt = (w2 >> 32) as usize
-            let bodyStart: usize = pos +% 5
+            let bodyStart: usize = pos +% (((w0 >> 40) & 0xFF) > 16 ? 6 : 5)
             let nextPos: usize = bodyStart +% (instCnt *% 2) +% ((cpCnt +% 1) >> 1)
             if instCnt > 0 && bodyStart +% (instCnt *% 2) <= bin.count {
                 ProfileProve.analyzeFunctionBounds(bin[bodyStart..(bodyStart +% (instCnt *% 2))], instCnt: instCnt, &fnSt)

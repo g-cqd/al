@@ -324,6 +324,43 @@ pub struct C11Prop {
         2
     }
 
+    /// Returns the zero-import C11 primitive property kind for member token `mtok`:
+    /// `1` = `.bitPattern`, `2` = `.abs`, `3` = `.popcount`, `4` = `.leadingZeros`,
+    /// `5` = `.trailingZeros`, `6` = `.byteSwapped`, or `0` otherwise.
+    pub static fun primPropKind(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if (mtok as usize) >= tokens.count { return 0 }
+        let t: u64 = tokens[mtok as usize]
+        if AstArena.tokenMatches(src, t, b"bitPattern") { return 1 }
+        if AstArena.tokenMatches(src, t, b"abs") { return 2 }
+        if AstArena.tokenMatches(src, t, b"popcount") { return 3 }
+        if AstArena.tokenMatches(src, t, b"leadingZeros") { return 4 }
+        if AstArena.tokenMatches(src, t, b"trailingZeros") { return 5 }
+        AstArena.tokenMatches(src, t, b"byteSwapped") ? 6 : 0
+    }
+
+    /// Emits the opening `_Generic((` prefix for zero-import primitive computed property `pk` (`1..6`).
+    /// Caller emits `baseN`, then `emitPrimPropMid`, then `baseN`, then `C11ExprOps.putBytes(b"))", ...)`.
+    pub static fun emitPrimPropOpen(pk: u32, out: inout Span<u8>, cur: inout Span<u32>) {
+        if pk >= 3 && pk <= 5 {
+            C11ExprOps.putBytes(b"((uint32_t)_Generic((", &out, &cur)
+        } else {
+            C11ExprOps.putBytes(b"(_Generic((", &out, &cur)
+        }
+    }
+
+    /// Emits the C11 `_Generic` type-dispatch table between the unevaluated controlling `baseN` and argument `baseN`.
+    pub static fun emitPrimPropMid(pk: u32, out: inout Span<u8>, cur: inout Span<u32>) {
+        switch pk {
+            case 1 { C11ExprOps.putBytes(b"), float: Math__f32ToBits, double: Math__f64ToBits)(", &out, &cur) }
+            case 2 { C11ExprOps.putBytes(b"), float: Math__abs32, double: Math__abs64)(", &out, &cur) }
+            case 3 { C11ExprOps.putBytes(b"), uint8_t: Bits__popcount32, int8_t: Bits__popcount32, uint16_t: Bits__popcount32, int16_t: Bits__popcount32, uint32_t: Bits__popcount32, int32_t: Bits__popcount32, default: Bits__popcount64)(", &out, &cur) }
+            case 4 { C11ExprOps.putBytes(b"), uint8_t: Bits__leadingZeros32, int8_t: Bits__leadingZeros32, uint16_t: Bits__leadingZeros32, int16_t: Bits__leadingZeros32, uint32_t: Bits__leadingZeros32, int32_t: Bits__leadingZeros32, default: Bits__leadingZeros64)(", &out, &cur) }
+            case 5 { C11ExprOps.putBytes(b"), uint8_t: Bits__trailingZeros32, int8_t: Bits__trailingZeros32, uint16_t: Bits__trailingZeros32, int16_t: Bits__trailingZeros32, uint32_t: Bits__trailingZeros32, int32_t: Bits__trailingZeros32, default: Bits__trailingZeros64)(", &out, &cur) }
+            default { C11ExprOps.putBytes(b"), uint32_t: Bits__byteSwap32, int32_t: Bits__byteSwap32, default: Bits__byteSwap64)(", &out, &cur) }
+        }
+    }
+
     /// Emits `Owner__prop`, `->prop`, or `.prop` separator after receiver expression.
     pub static fun putMemberSep(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, baseN: u32, out: inout Span<u8>, cur: inout Span<u32>

@@ -54,7 +54,7 @@ pub struct LlvmEmitErr {
     pub static fun missingStructOp() -> u32 { 19 }
     /// `20`: per-function call argument pool capacity exceeded during IR lowering.
     pub static fun callPoolOverflow() -> u32 { 20 }
-    /// `21`: function exceeds 16-parameter native binary IR record limit (including expanded `@export` C-ABI params).
+    /// `21`: function exceeds 24-parameter native binary IR record limit (including expanded `@export` C-ABI params).
     pub static fun tooManyParams() -> u32 { 21 }
 
     /// Records the first emit rejection `(code, tok)` in `bst[241..242]` and increments `bst[31]`.
@@ -158,7 +158,7 @@ pub struct LlvmEmitErr {
             case 18 { b"cannot assign to read-only computed property or non-addressable receiver" }
             case 19 { b"no matching struct operator or POD equality for binary expression" }
             case 20 { b"function exceeded per-function call argument pool capacity" }
-            case 21 { b"function exceeds 16-parameter native binary IR limit (including expanded @export Span params)" }
+            case 21 { b"function exceeds 24-parameter native binary IR limit (including expanded @export Span params)" }
             default { b"unsupported construct rejected during LLVM-IR lowering" }
         }
     }
@@ -186,7 +186,7 @@ pub struct LlvmEmitErr {
             case 18 { b"add a `set` accessor on the computed property and assign through a mutable `var` local" }
             case 19 { b"implement `operator fun` (or `@derive(Equatable)`) on the struct type" }
             case 20 { b"split this function into smaller helpers with fewer call sites" }
-            case 21 { b"group scalars into a struct/Span, or use `al emit-llvm` text IR (supports up to 24 parameters)" }
+            case 21 { b"group parameters into a struct or Span so the expanded C-ABI signature has <= 24 parameters" }
             default { b"simplify this expression or inspect nearby types, casts, and Span constructors" }
         }
     }

@@ -288,17 +288,19 @@ pub struct DriverCapiRtCore {
         if !retMayCapture && ct[41] != 0 { let _pnc: u64 = DriverCapiRtCore.c3(api[9], fnVal, pIdx, ct[41]) }
     }
 
+    private static fun packedParamByte(w3: u64, w4: u64, w5: u64, pi: usize) -> u32 {
+        if pi < 8 { return ((w3 >> ((pi *% 8) as u64)) & 0xFF) as u32 }
+        pi < 16 ? (((w4 >> (((pi -% 8) *% 8) as u64)) & 0xFF) as u32) : (((w5 >> (((pi -% 16) *% 8) as u64)) & 0xFF) as u32)
+    }
+
     /// Attaches `nounwind`, conditional `willreturn`, `alwaysinline`/`inlinehint`, `noalias`/`nonnull` (exclusive `inout` ptrs), `readonly`/`captures`, `memory(...)`, and scalar `noundef`.
-    pub static fun attachFnAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, flags: u32, retId: u32, pLim: usize, w3: u64, w4: u64) {
+    pub static fun attachFnAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, flags: u32, retId: u32, pLim: usize, w3: u64, w4: u64, w5: u64) {
         DriverCapiRtCore.attachFnCoreAttrs(api, ct, fnVal: fnVal, flags: flags, pLim: pLim, p0Ty: (w3 & 0x7F) as u32)
-        if DriverCapiRtCore.isScalarNoundef(retId) {
-            let _sr: u64 = DriverCapiRtCore.c3(api[9], fnVal, 0, ct[21])
-        }
+        if DriverCapiRtCore.isScalarNoundef(retId) { let _sr: u64 = DriverCapiRtCore.c3(api[9], fnVal, 0, ct[21]) }
         let memCls: u32 = (flags >> 10) & 3
         let retMayCapture: bool = retId == 6 || retId == 5 || retId == 15 || retId == 7 || retId == 8 || retId == 9 || retId == 13 || (retId >= 23 && retId <= 48)
         for pi in 0..pLim {
-            let rawTid: u32 = pi < 8 ? (((w3 >> ((pi *% 8) as u64)) & 0xFF) as u32) : (((w4 >> (((pi -% 8) *% 8) as u64)) & 0xFF) as u32)
-            DriverCapiRtCore.attachOneParamAttr(api, ct, fnVal: fnVal, pIdx: (pi +% 1) as u64, rawTid: rawTid, memCls: memCls, retMayCapture: retMayCapture)
+            DriverCapiRtCore.attachOneParamAttr(api, ct, fnVal: fnVal, pIdx: (pi +% 1) as u64, rawTid: DriverCapiRtCore.packedParamByte(w3: w3, w4: w4, w5: w5, pi: pi), memCls: memCls, retMayCapture: retMayCapture)
         }
     }
 
