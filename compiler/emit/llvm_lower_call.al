@@ -139,14 +139,14 @@ pub struct LlvmCallLower {
         }
         if oppK == 2 && argOff < extra.count {
             let hn: u32 = AstArena.nodeA(ast, extra[argOff])
-            let hp: LlvmVal = AstArena.nodeKind(ast, hn) == AstKind.ident()
+            let hp: LlvmVal = AstArena.nodeKind(ast, hn) == AstKind.ident
             ? LlvmVal(reg: LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, hn), lvars, bst).reg & 0xFFFF, ty: LlvmTy.pointerType)
             : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, hn, &ir, &bst, &cpool)
             return LlvmComputedOps.emitOpportunisticPodHash(hasherPtr: hp, val: sv, wordCount: meta[0], &ir, &bst, &cpool)
         }
         if LlvmCollections.isPrimHashCall(src, tokens, sv: sv, nameToken: nameToken, argc: argc) && argOff < extra.count {
             let hn: u32 = AstArena.nodeA(ast, extra[argOff])
-            let hp: LlvmVal = AstArena.nodeKind(ast, hn) == AstKind.ident()
+            let hp: LlvmVal = AstArena.nodeKind(ast, hn) == AstKind.ident
             ? LlvmVal(reg: LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, hn), lvars, bst).reg & 0xFFFF, ty: LlvmTy.pointerType)
             : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, hn, &ir, &bst, &cpool)
             return LlvmCollections.emitPrimitiveHash(hasherPtr: hp, val: sv, &ir, &bst, &cpool)
@@ -178,13 +178,13 @@ pub struct LlvmCallLower {
         let argOff = AstArena.nodeB(ast, node) as usize
         let argc = AstArena.nodeAux(ast, node) as usize
         if LlvmExprP3.isHasherCombineCall(src, tokens, ownerToken: callMeta[3], nameToken: nameToken, argc: argc) {
-            let ptrReg: u32 = AstArena.nodeKind(ast, recvN) == AstKind.ident()
+            let ptrReg: u32 = AstArena.nodeKind(ast, recvN) == AstKind.ident
             ? (LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, recvN), lvars, bst).reg & 0xFFFF)
             : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, recvN, &ir, &bst, &cpool).reg
             let av: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, extra[argOff]), &ir, &bst, &cpool)
             return LlvmExprEmit.emitHasherCombine(ptrReg: ptrReg, av: av, &ir, &bst, &cpool)
         }
-        if LlvmSync.isMutexWithLock(src, tokens, ownerToken: callMeta[3], nameToken: nameToken) && AstArena.nodeKind(ast, recvN) == AstKind.ident() {
+        if LlvmSync.isMutexWithLock(src, tokens, ownerToken: callMeta[3], nameToken: nameToken) && AstArena.nodeKind(ast, recvN) == AstKind.ident {
             let mPtrReg: u32 = LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, recvN), lvars, bst).reg & 0xFFFF
             let lbTok: u32 = LlvmSync.closureLbToken(ast, extra, argOff: argOff, argIdx: 0, argc: argc)
             return LlvmSync.lowerMutexWithLock(mPtrReg: mPtrReg, lbTok: lbTok, lvars, &ir, &bst, &cpool)
@@ -217,7 +217,7 @@ pub struct LlvmCallLower {
             let rn: usize = LlvmExprLower.evalRawArgs(src, tokens, ast, extra, syms, lvars, node: node, maxN: 4, &pk, &ir, &bst, &cpool)
             return LlvmExprEmit.emitSimd4F32Static(src, tokens, nameToken: nameToken, pk[0..4], pk[4..8], argc: rn, &ir, &bst, &cpool)
         }
-        if argc == 2 && AstArena.nodeKind(ast, callee) == AstKind.member() && LlvmSync.isTaskGroupRun(src, tokens, ownerToken: AstArena.nodeToken(ast, AstArena.nodeA(ast, callee)), nameToken: nameToken) {
+        if argc == 2 && AstArena.nodeKind(ast, callee) == AstKind.member && LlvmSync.isTaskGroupRun(src, tokens, ownerToken: AstArena.nodeToken(ast, AstArena.nodeA(ast, callee)), nameToken: nameToken) {
             let workersRaw: LlvmVal = LlvmExprLower.evalArg(src, tokens, ast, extra, syms, lvars, argOff: argOff, idx: 0, &ir, &bst, &cpool)
             let lbTok: u32 = LlvmSync.closureLbToken(ast, extra, argOff: argOff, argIdx: 1, argc: argc)
             return LlvmSync.lowerTaskGroupRun(workersRaw: workersRaw, lbTok: lbTok, lvars, &ir, &bst, &cpool)

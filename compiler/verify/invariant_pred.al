@@ -38,14 +38,14 @@ pub struct InvariantPred {
             return 0
         }
         let k: u32 = AstArena.nodeKind(ast, exprN)
-        if k == AstKind.boolLiteral() {
+        if k == AstKind.boolLiteral {
             return AstArena.nodeAux(ast, exprN) == 0 ? 1 : 0
         }
-        if k == AstKind.unary() {
+        if k == AstKind.unary {
             let sub: u32 = AstArena.nodeA(ast, exprN)
-            return (AstArena.nodeKind(ast, sub) == AstKind.boolLiteral() && AstArena.nodeAux(ast, sub) == 1) ? 1 : 0
+            return (AstArena.nodeKind(ast, sub) == AstKind.boolLiteral && AstArena.nodeAux(ast, sub) == 1) ? 1 : 0
         }
-        k == AstKind.binary() ? InvariantPred.applyBinaryPred(src, tokens, ast, exprN: exprN, depth: depth, &env, &edges) : 0
+        k == AstKind.binary ? InvariantPred.applyBinaryPred(src, tokens, ast, exprN: exprN, depth: depth, &env, &edges) : 0
     }
 
     private static fun verifyConstPred(fh: u32, op: u32, c: i64, _ env: Span<u64>, rep: inout Span<u32>) -> u32 {
@@ -114,10 +114,10 @@ pub struct InvariantPred {
             return 1
         }
         let k: u32 = AstArena.nodeKind(ast, exprN)
-        if k == AstKind.boolLiteral() {
+        if k == AstKind.boolLiteral {
             return AstArena.nodeAux(ast, exprN) == 1 ? 0 : 1
         }
-        if k != AstKind.binary() {
+        if k != AstKind.binary {
             return 1
         }
         let op: u32 = AstArena.nodeAux(ast, exprN)
@@ -146,7 +146,7 @@ pub struct InvariantPred {
                 break
             }
             let invM: u32 = extra[mOff +% j2]
-            if AstArena.nodeKind(ast, invM) == AstKind.invariantDeclaration() {
+            if AstArena.nodeKind(ast, invM) == AstKind.invariantDeclaration {
                 let pOff = AstArena.nodeA(ast, invM) as usize
                 let pCnt = AstArena.nodeB(ast, invM) as usize
                 for k in 0..pCnt {
@@ -172,7 +172,7 @@ pub struct InvariantPred {
                 break
             }
             let m: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, m) == AstKind.invariantDeclaration() {
+            if AstArena.nodeKind(ast, m) == AstKind.invariantDeclaration {
                 let pOff = AstArena.nodeA(ast, m) as usize
                 let pCnt = AstArena.nodeB(ast, m) as usize
                 for k in 0..pCnt {

@@ -159,12 +159,12 @@ pub struct DriverCliAux {
             if dOff +% di >= ext.count { break }
             let d: u32 = ext[dOff +% di]
             let dk: u32 = AstArena.nodeKind(ast, d)
-            if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() {
+            if dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration {
                 let oTok: u32 = AstArena.nodeToken(ast, d)
                 let mOff = AstArena.nodeA(ast, d) as usize
                 let mCnt = AstArena.nodeB(ast, d) as usize
                 for mi in 0..mCnt {
-                    if mOff +% mi < ext.count && AstArena.nodeKind(ast, ext[mOff +% mi]) == AstKind.funDeclaration() {
+                    if mOff +% mi < ext.count && AstArena.nodeKind(ast, ext[mOff +% mi]) == AstKind.funDeclaration {
                         DriverCliAux.recordMethodName(src, toks, ast, ext, syms, symCnt: symCnt, ownerTok: oTok, fnNode: ext[mOff +% mi], &fnMap, &fnBuf, &fnCur)
                     }
                 }

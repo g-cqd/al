@@ -24,7 +24,7 @@ pub struct InvariantEnv {
     }
 
     pub static fun isSelfIdent(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> bool {
-        if AstArena.nodeKind(ast, node) != AstKind.ident() {
+        if AstArena.nodeKind(ast, node) != AstKind.ident {
             return false
         }
         let ti = AstArena.nodeToken(ast, node) as usize
@@ -32,7 +32,7 @@ pub struct InvariantEnv {
     }
 
     pub static fun selfFieldHash(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> u32 {
-        if AstArena.nodeKind(ast, node) != AstKind.member() {
+        if AstArena.nodeKind(ast, node) != AstKind.member {
             return 0
         }
         if !InvariantEnv.isSelfIdent(src, tokens, ast, node: AstArena.nodeA(ast, node)) {
@@ -43,7 +43,7 @@ pub struct InvariantEnv {
 
     pub static fun evalIntLit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, out: inout Span<u64>) -> bool {
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == 0 {
+        if k == AstKind.intLiteral && AstArena.nodeAux(ast, node) == 0 {
             let v: u64 = LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, node))
             if v > 0x7FFF_FFFF_FFFF_FFFF {
                 return false
@@ -51,11 +51,11 @@ pub struct InvariantEnv {
             out[0] = v
             return true
         }
-        if k != AstKind.unary() || AstArena.nodeAux(ast, node) != 53 {
+        if k != AstKind.unary || AstArena.nodeAux(ast, node) != 53 {
             return false
         }
         let sub: u32 = AstArena.nodeA(ast, node)
-        if AstArena.nodeKind(ast, sub) != AstKind.intLiteral() {
+        if AstArena.nodeKind(ast, sub) != AstKind.intLiteral {
             return false
         }
         let raw: u64 = LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, sub))
@@ -213,7 +213,7 @@ pub struct InvariantEnv {
     }
 
     pub static fun isLoopOrCase(_ k: u32) -> bool {
-        k == AstKind.caseArm() || k == AstKind.forRange() || k == AstKind.forCondition() || k == AstKind.forIn()
+        k == AstKind.caseArm || k == AstKind.forRange || k == AstKind.forCondition || k == AstKind.forIn
     }
 
     pub static fun isMutSelfOrInit(_ ast: Span<u32>, _ extra: Span<u32>, fnNode: u32) -> bool {
@@ -309,13 +309,13 @@ pub struct InvariantEnv {
     }
 
     pub static fun isCtorUnaryKind(_ k: u32) -> bool {
-        k == AstKind.expressionStatement() || k == AstKind.returnStatement() || k == AstKind.deferStatement()
-            || k == AstKind.callArgument() || k == AstKind.unary() || k == AstKind.castExpression()
+        k == AstKind.expressionStatement || k == AstKind.returnStatement || k == AstKind.deferStatement
+            || k == AstKind.callArgument || k == AstKind.unary || k == AstKind.castExpression
     }
 
     pub static fun isCtorRhsKind(_ k: u32) -> bool {
-        k == AstKind.letStatement() || k == AstKind.variableStatement()
-            || k == AstKind.assignStatement() || InvariantEnv.isLoopOrCase(k)
+        k == AstKind.letStatement || k == AstKind.variableStatement
+            || k == AstKind.assignStatement || InvariantEnv.isLoopOrCase(k)
     }
 }
 
@@ -324,6 +324,6 @@ test "InvariantEnv records relational edges and classifies constructor statement
     edges[0] = 0
     expect(InvariantEnv.recordFieldRel(&edges, fhL: 10, fhR: 20, op: 45) == 0 && edges[0] == 1)
     expect(InvariantEnv.recordFieldRel(&edges, fhL: 10, fhR: 10, op: 49) == 1)
-    expect(InvariantEnv.isCtorUnaryKind(AstKind.returnStatement()) && !InvariantEnv.isCtorUnaryKind(AstKind.letStatement()))
-    expect(InvariantEnv.isCtorRhsKind(AstKind.letStatement()) && InvariantEnv.isCtorRhsKind(AstKind.assignStatement()))
+    expect(InvariantEnv.isCtorUnaryKind(AstKind.returnStatement) && !InvariantEnv.isCtorUnaryKind(AstKind.letStatement))
+    expect(InvariantEnv.isCtorRhsKind(AstKind.letStatement) && InvariantEnv.isCtorRhsKind(AstKind.assignStatement))
 }

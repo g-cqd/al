@@ -33,7 +33,7 @@ pub struct LlvmStrOps2 {
     }
 
     private static fun isLitNode(_ ast: Span<u32>, _ n: u32) -> bool {
-        n != 0 && AstArena.nodeKind(ast, n) == AstKind.stringLiteral()
+        n != 0 && AstArena.nodeKind(ast, n) == AstKind.stringLiteral
     }
 
     private static fun isStringOperand(_ ast: Span<u32>, _ n: u32, _ v: LlvmVal) -> bool {
@@ -92,7 +92,7 @@ pub struct LlvmStrOps2 {
         _ lvars: Span<u64>, lhs: u32, rhsNode: u32, si: LlvmVal, v: LlvmVal,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> bool {
-        if si.ty.id != 13 || AstArena.nodeKind(ast, lhs) != AstKind.ident() {
+        if si.ty.id != 13 || AstArena.nodeKind(ast, lhs) != AstKind.ident {
             return false
         }
         let otok: u32 = LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, lhs), lvars, bst)
@@ -109,7 +109,7 @@ pub struct LlvmStrOps2 {
             return false
         }
         var argV: LlvmVal = v
-        if !useSub && v.ty.id == 6 && AstArena.nodeKind(ast, rhsNode) == AstKind.stringLiteral() {
+        if !useSub && v.ty.id == 6 && AstArena.nodeKind(ast, rhsNode) == AstKind.stringLiteral {
             argV = LlvmStrOps.tryEmitTypedStringLit(src, tokens, ast, syms, litNode: rhsNode, tyId: 7, &ir, &bst, &cpool)
         }
         var ar = Span<u32>(stack: 2)

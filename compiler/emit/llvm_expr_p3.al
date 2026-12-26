@@ -236,7 +236,7 @@ pub struct LlvmExprP3 {
     }
 
     pub static fun isBranchHintCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32, nameToken: u32, argc: usize) -> bool {
-        if AstArena.nodeKind(ast, callee) != AstKind.ident() || argc != 1 || (nameToken as usize) >= tokens.count {
+        if AstArena.nodeKind(ast, callee) != AstKind.ident || argc != 1 || (nameToken as usize) >= tokens.count {
             return false
         }
         let ct: u64 = tokens[nameToken as usize]
@@ -244,7 +244,7 @@ pub struct LlvmExprP3 {
     }
 
     pub static fun isStackbufCallee(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32) -> bool {
-        if AstArena.nodeKind(ast, callee) != AstKind.member() {
+        if AstArena.nodeKind(ast, callee) != AstKind.member {
             return false
         }
         let btok: u32 = AstArena.nodeToken(ast, AstArena.nodeA(ast, callee))
@@ -258,7 +258,7 @@ pub struct LlvmExprP3 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, callee: u32, nameToken: u32, argumentOffset: usize, argc: usize
     ) -> u32 {
-        if AstArena.nodeKind(ast, callee) == AstKind.ident() && (AstArena.nodeAux(ast, callee) == 2 || AstArena.nodeAux(ast, callee) == 3) {
+        if AstArena.nodeKind(ast, callee) == AstKind.ident && (AstArena.nodeAux(ast, callee) == 2 || AstArena.nodeAux(ast, callee) == 3) {
             return 1
         }
         if LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: callee, nameToken: nameToken) {
@@ -286,12 +286,12 @@ pub struct LlvmExprP3 {
         var chain = Span<u32>(stack: 8)
         var depth: usize = 0
         var cur: u32 = recvN
-        for AstArena.nodeKind(ast, cur) == AstKind.member() && depth < 8 limit 8 {
+        for AstArena.nodeKind(ast, cur) == AstKind.member && depth < 8 limit 8 {
             chain[depth] = AstArena.nodeToken(ast, cur)
             depth +%= 1
             cur = AstArena.nodeA(ast, cur)
         }
-        if depth == 0 || AstArena.nodeKind(ast, cur) != AstKind.ident() {
+        if depth == 0 || AstArena.nodeKind(ast, cur) != AstKind.ident {
             return false
         }
         let rootTok: u32 = AstArena.nodeToken(ast, cur)
@@ -331,7 +331,7 @@ pub struct LlvmExprP3 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
         _ lvars: Span<u64>, recvN: u32, tmpReg: u32, ir: inout Span<u64>, bst: inout Span<u32>
     ) {
-        if tmpReg == 0 || AstArena.nodeKind(ast, recvN) != AstKind.member() {
+        if tmpReg == 0 || AstArena.nodeKind(ast, recvN) != AstKind.member {
             return
         }
         var info = Span<u32>(stack: 4)
@@ -357,7 +357,7 @@ pub struct LlvmExprP3 {
         if tgt[1] != 0xFFFF_FFFF || rtk != 0 || tgt[0] != 0xFFFF_FFFF {
             return 0
         }
-        if AstArena.nodeKind(ast, callee) != AstKind.ident() {
+        if AstArena.nodeKind(ast, callee) != AstKind.ident {
             return 0
         }
         if bst.count < 77 || bst[75] == 0 {
@@ -418,7 +418,7 @@ pub struct LlvmExprP3 {
     }
 
     pub static fun isSpanStaticAllocate(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32, nameToken: u32, argc: usize) -> bool {
-        if AstArena.nodeKind(ast, callee) != AstKind.member() || argc != 1 || (nameToken as usize) >= tokens.count {
+        if AstArena.nodeKind(ast, callee) != AstKind.member || argc != 1 || (nameToken as usize) >= tokens.count {
             return false
         }
         if !AstArena.tokenIsWord(src, tokens[nameToken as usize], 0x657461636F6C6C61, len: 8) {

@@ -418,7 +418,7 @@ pub struct LlvmCollections {
         if calleeN == 0 {
             return bst.count >= 22 ? bst[21] : 0xFFFF_FFFF
         }
-        if AstArena.nodeKind(ast, calleeN) == AstKind.ident() {
+        if AstArena.nodeKind(ast, calleeN) == AstKind.ident {
             let ax: u32 = AstArena.nodeAux(ast, calleeN)
             if ax == 2 {
                 return LlvmCollections.synthArrayOwner()
@@ -468,7 +468,7 @@ pub struct LlvmCollections {
         _ syms: Span<u64>, _ lvars: Span<u64>, bn: u32, iv: LlvmVal,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        if AstArena.nodeKind(ast, bn) == AstKind.ident() {
+        if AstArena.nodeKind(ast, bn) == AstKind.ident {
             let lv: LlvmVal = LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, bn), lvars, bst)
             if (lv.ty.id == 13 && (lv.reg & 0xFFFF_0000) == 0) || lv.ty.id == 6 {
                 let pref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: bn, depth: 0)

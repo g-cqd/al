@@ -47,7 +47,7 @@ pub struct LlvmSpecGuard {
 
     private static fun parseBoundRhs(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, exprN: u32, opKind: u8) -> u32 {
         let rhs: u32 = AstArena.nodeB(ast, exprN)
-        if AstArena.nodeKind(ast, rhs) != AstKind.intLiteral() {
+        if AstArena.nodeKind(ast, rhs) != AstKind.intLiteral {
             return 0xFFFF_FFFF
         }
         let rawK: u32 = LlvmSpecGuard.parseSmallDec(src, tokens, tokIdx: AstArena.nodeToken(ast, rhs))
@@ -57,12 +57,12 @@ pub struct LlvmSpecGuard {
     private static fun recordEnsuresRange(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, exprN: u32, isCtFn: bool, bst: inout Span<u32>
     ) {
-        if isCtFn || bst.count < 216 || exprN == 0 || AstArena.nodeKind(ast, exprN) != AstKind.binary() {
+        if isCtFn || bst.count < 216 || exprN == 0 || AstArena.nodeKind(ast, exprN) != AstKind.binary {
             return
         }
         let opKind: u8 = tokenKind(tokens[AstArena.nodeToken(ast, exprN) as usize])
         let lhs: u32 = AstArena.nodeA(ast, exprN)
-        if (opKind != 50 && opKind != 45) || AstArena.nodeKind(ast, lhs) != AstKind.ident() {
+        if (opKind != 50 && opKind != 45) || AstArena.nodeKind(ast, lhs) != AstKind.ident {
             return
         }
         if !AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, lhs) as usize], b"result") {
@@ -75,7 +75,7 @@ pub struct LlvmSpecGuard {
     }
 
     private static fun isIdentSubOne(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, identHash: u32) -> bool {
-        if AstArena.nodeKind(ast, node) != AstKind.binary() {
+        if AstArena.nodeKind(ast, node) != AstKind.binary {
             return false
         }
         let op: u32 = AstArena.nodeAux(ast, node)
@@ -84,13 +84,13 @@ pub struct LlvmSpecGuard {
         }
         let l: u32 = AstArena.nodeA(ast, node)
         let r: u32 = AstArena.nodeB(ast, node)
-        AstArena.nodeKind(ast, l) == AstKind.ident() && AstArena.nodeKind(ast, r) == AstKind.intLiteral()
+        AstArena.nodeKind(ast, l) == AstKind.ident && AstArena.nodeKind(ast, r) == AstKind.intLiteral
             && LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, l)) == identHash
             && AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, r) as usize], b"1")
     }
 
     private static fun isDoubleMulPair(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, litN: u32, idN: u32, outHash: inout Span<u32>) -> bool {
-        if AstArena.nodeKind(ast, litN) != AstKind.intLiteral() || AstArena.nodeKind(ast, idN) != AstKind.ident() {
+        if AstArena.nodeKind(ast, litN) != AstKind.intLiteral || AstArena.nodeKind(ast, idN) != AstKind.ident {
             return false
         }
         if !AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, litN) as usize], b"2") {
@@ -101,7 +101,7 @@ pub struct LlvmSpecGuard {
     }
 
     private static fun isDoubleOfIdent(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, outHash: inout Span<u32>) -> bool {
-        if AstArena.nodeKind(ast, node) != AstKind.binary() {
+        if AstArena.nodeKind(ast, node) != AstKind.binary {
             return false
         }
         let op: u32 = AstArena.nodeAux(ast, node)
@@ -115,13 +115,13 @@ pub struct LlvmSpecGuard {
     }
 
     private static fun tryRecordPow2Fact(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, lhs: u32, rhs: u32, bst: inout Span<u32>) {
-        if AstArena.nodeKind(ast, rhs) != AstKind.intLiteral()
+        if AstArena.nodeKind(ast, rhs) != AstKind.intLiteral
             || !AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, rhs) as usize], b"0")
-            || AstArena.nodeKind(ast, lhs) != AstKind.binary() || AstArena.nodeAux(ast, lhs) != 65 {
+            || AstArena.nodeKind(ast, lhs) != AstKind.binary || AstArena.nodeAux(ast, lhs) != 65 {
             return
         }
         let aL: u32 = AstArena.nodeA(ast, lhs)
-        if AstArena.nodeKind(ast, aL) != AstKind.ident() {
+        if AstArena.nodeKind(ast, aL) != AstKind.ident {
             return
         }
         let ch: u32 = LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, aL))
@@ -131,14 +131,14 @@ pub struct LlvmSpecGuard {
     }
 
     private static fun tryRecordOddFact(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, lhs: u32, rhs: u32, bst: inout Span<u32>) {
-        if bst.count < 239 || AstArena.nodeKind(ast, rhs) != AstKind.intLiteral()
+        if bst.count < 239 || AstArena.nodeKind(ast, rhs) != AstKind.intLiteral
             || !AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, rhs) as usize], b"1")
-            || AstArena.nodeKind(ast, lhs) != AstKind.binary() || AstArena.nodeAux(ast, lhs) != 65 {
+            || AstArena.nodeKind(ast, lhs) != AstKind.binary || AstArena.nodeAux(ast, lhs) != 65 {
             return
         }
         let aL: u32 = AstArena.nodeA(ast, lhs)
         let aR: u32 = AstArena.nodeB(ast, lhs)
-        if AstArena.nodeKind(ast, aL) == AstKind.ident() && AstArena.nodeKind(ast, aR) == AstKind.intLiteral()
+        if AstArena.nodeKind(ast, aL) == AstKind.ident && AstArena.nodeKind(ast, aR) == AstKind.intLiteral
             && AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, aR) as usize], b"1") {
             let dh: u32 = LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, aL))
             if dh != 0 {
@@ -152,7 +152,7 @@ pub struct LlvmSpecGuard {
     private static fun recordAlgebraicModFact(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, exprN: u32, isCtFn: bool, bst: inout Span<u32>
     ) {
-        if isCtFn || bst.count < 236 || exprN == 0 || AstArena.nodeKind(ast, exprN) != AstKind.binary() {
+        if isCtFn || bst.count < 236 || exprN == 0 || AstArena.nodeKind(ast, exprN) != AstKind.binary {
             return
         }
         let opKind: u8 = tokenKind(tokens[AstArena.nodeToken(ast, exprN) as usize])
@@ -164,7 +164,7 @@ pub struct LlvmSpecGuard {
             return
         }
         var mh = Span<u32>(stack: 1)
-        if opKind == 45 && AstArena.nodeKind(ast, lhs) == AstKind.ident()
+        if opKind == 45 && AstArena.nodeKind(ast, lhs) == AstKind.ident
             && LlvmSpecGuard.isDoubleOfIdent(src, tokens, ast, node: rhs, &mh) {
             bst[233] = LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, lhs))
             bst[234] = mh[0]
@@ -179,7 +179,7 @@ pub struct LlvmSpecGuard {
         }
         let opKind: u8 = tokenKind(tokens[AstArena.nodeToken(ast, exprN) as usize])
         let lhs: u32 = AstArena.nodeA(ast, exprN)
-        if (opKind != 50 && opKind != 45) || AstArena.nodeKind(ast, lhs) != AstKind.ident() {
+        if (opKind != 50 && opKind != 45) || AstArena.nodeKind(ast, lhs) != AstKind.ident {
             return
         }
         let maxK: u32 = LlvmSpecGuard.parseBoundRhs(src, tokens, ast, exprN: exprN, opKind: opKind)
@@ -193,10 +193,10 @@ pub struct LlvmSpecGuard {
         bst[200] = bst[200] +% 1
     }
     private static fun isCountMember(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> bool {
-        if AstArena.nodeKind(ast, node) != AstKind.member() {
+        if AstArena.nodeKind(ast, node) != AstKind.member {
             return false
         }
-        if AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) != AstKind.ident() {
+        if AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) != AstKind.ident {
             return false
         }
         let mtok: u32 = AstArena.nodeToken(ast, node)
@@ -205,13 +205,13 @@ pub struct LlvmSpecGuard {
 
     private static fun isSafeAtom(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, isCtFn: bool) -> bool {
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.intLiteral() {
+        if k == AstKind.intLiteral {
             return true
         }
         if LlvmSpecGuard.isCountMember(src, tokens, ast, node) {
             return true
         }
-        !isCtFn && k == AstKind.ident()
+        !isCtFn && k == AstKind.ident
     }
 
     private static fun isCmpOp(_ opKind: u8) -> bool {
@@ -219,7 +219,7 @@ pub struct LlvmSpecGuard {
     }
 
     pub static fun isSafeAtomicPred(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, exprN: u32, isCtFn: bool) -> bool {
-        if AstArena.nodeKind(ast, exprN) != AstKind.binary() {
+        if AstArena.nodeKind(ast, exprN) != AstKind.binary {
             return false
         }
         let tok: u32 = AstArena.nodeToken(ast, exprN)
@@ -288,7 +288,7 @@ pub struct LlvmSpecGuard {
         if exprN == 0 || depth > 8 || bst[3] != 0 {
             return
         }
-        if AstArena.nodeKind(ast, exprN) == AstKind.binary() {
+        if AstArena.nodeKind(ast, exprN) == AstKind.binary {
             let tok: u32 = AstArena.nodeToken(ast, exprN)
             if (tok as usize) < tokens.count && tokenKind(tokens[tok as usize]) == 66 {
                 LlvmSpecGuard.emitConj(src, tokens, ast, extra, syms, lvars, exprN: AstArena.nodeA(ast, exprN), isCtFn: isCtFn, depth: depth +% 1, &ir, &bst, &cpool)
@@ -328,7 +328,7 @@ pub struct LlvmSpecGuard {
         _ syms: Span<u64>, _ lvars: Span<u64>, cl: u32, isCtFn: bool,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) {
-        if AstArena.nodeKind(ast, cl) != AstKind.expressionStatement() {
+        if AstArena.nodeKind(ast, cl) != AstKind.expressionStatement {
             return
         }
         let aux: u32 = AstArena.nodeAux(ast, cl)
@@ -348,7 +348,7 @@ pub struct LlvmSpecGuard {
             return
         }
         let specNode: u32 = extra[metadataOffset +% 3]
-        if specNode == 0 || AstArena.nodeKind(ast, specNode) != AstKind.block() {
+        if specNode == 0 || AstArena.nodeKind(ast, specNode) != AstKind.block {
             return
         }
         let isCtFn: bool = (AstArena.nodeAux(ast, functionNode) & 1024) != 0
@@ -376,9 +376,9 @@ test "LlvmSpecGuard accepts pure binary comparison and rejects empty/CT non-coun
     var ast = Span<u32>(stack: 24)
     var st = Span<u32>(stack: 8)
     AstArena.initializeState(&st)
-    let lhsN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 0, a: 0, b: 0)
-    let rhsN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 2, a: 0, b: 0)
-    let cmpN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: 48, tok: 1, a: lhsN, b: rhsN)
+    let lhsN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral, aux: 0, tok: 0, a: 0, b: 0)
+    let rhsN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral, aux: 0, tok: 2, a: 0, b: 0)
+    let cmpN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary, aux: 48, tok: 1, a: lhsN, b: rhsN)
     expect(!LlvmSpecGuard.isSafeAtomicPred(src, toks, ast, exprN: 0, isCtFn: false))
     expect(!LlvmSpecGuard.isSafeAtomicPred(src, toks, ast, exprN: cmpN, isCtFn: true))
     expect(LlvmSpecGuard.isSafeAtomicPred(src, toks, ast, exprN: cmpN, isCtFn: false))

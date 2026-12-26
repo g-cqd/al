@@ -109,11 +109,11 @@ pub struct C11Prop {
     private static fun isScalarLiteralExpr(_ ast: Span<u32>, expr: u32) -> bool
     spec { effects no_alloc, no_recursion } {
         let ek: u32 = AstArena.nodeKind(ast, expr)
-        if ek == AstKind.intLiteral() || ek == AstKind.boolLiteral() || ek == AstKind.charLiteral() {
+        if ek == AstKind.intLiteral || ek == AstKind.boolLiteral || ek == AstKind.charLiteral {
             return true
         }
-        ek == AstKind.unary() && AstArena.nodeAux(ast, expr) == 53
-            && AstArena.nodeKind(ast, AstArena.nodeA(ast, expr)) == AstKind.intLiteral()
+        ek == AstKind.unary && AstArena.nodeAux(ast, expr) == 53
+            && AstArena.nodeKind(ast, AstArena.nodeA(ast, expr)) == AstKind.intLiteral
     }
 
     /// Returns the single expression node inside a `static let` constant body, or `0` if not scalar-foldable.
@@ -121,11 +121,11 @@ pub struct C11Prop {
     spec { effects no_alloc, no_recursion } {
         if (AstArena.nodeAux(ast, functionNode) & Wire.funConstFlag) == 0 { return 0 }
         let body: u32 = AstArena.nodeB(ast, functionNode)
-        if body == 0 || AstArena.nodeKind(ast, body) != AstKind.block() || AstArena.nodeB(ast, body) != 1 { return 0 }
+        if body == 0 || AstArena.nodeKind(ast, body) != AstKind.block || AstArena.nodeB(ast, body) != 1 { return 0 }
         let off = AstArena.nodeA(ast, body) as usize
         if off >= extra.count { return 0 }
         let stmt: u32 = extra[off]
-        if AstArena.nodeKind(ast, stmt) != AstKind.expressionStatement() { return 0 }
+        if AstArena.nodeKind(ast, stmt) != AstKind.expressionStatement { return 0 }
         let expr: u32 = AstArena.nodeA(ast, stmt)
         C11Prop.isScalarLiteralExpr(ast, expr: expr) ? expr : 0
     }
@@ -159,14 +159,14 @@ pub struct C11Prop {
             let m: u32 = extra[mOff +% j]
             let mk: u32 = AstArena.nodeKind(ast, m)
             let mH: u32 = C11Prop.hash32(src, tokens, AstArena.nodeToken(ast, m))
-            if mk == AstKind.fieldDeclaration() {
+            if mk == AstKind.fieldDeclaration {
                 let ftNode: u32 = AstArena.nodeA(ast, m)
                 let fty: u32 = SemaTable.resolveType(src, tokens, ast, ftNode)
                 let rH: u32 = (fty >= 13 && fty <= 16) ? C11Prop.hash32(src, tokens, AstArena.nodeToken(ast, ftNode)) : 0
                 if rH != 0 {
                     C11Prop.recordEntry(ownerH: ownerH, memberH: mH, kind: C11Prop.kindStructField(), retH: rH, &cur)
                 }
-            } else if mk == AstKind.funDeclaration() {
+            } else if mk == AstKind.funDeclaration {
                 C11Prop.indexStructFun(src, tokens, ast, extra, ownerH: ownerH, memberH: mH, fnNode: m, &cur)
             }
         }
@@ -210,10 +210,10 @@ pub struct C11Prop {
         C11Buf.putW(&out, &cur, 0x282820, len: 3) // " (("
         let _rt: u32 = C11Buf.putTypeNode(src, tokens, ast, extra[meta +% 2], &out, &cur)
         C11Buf.putW(&out, &cur, 0x2829, len: 2) // ")("
-        if AstArena.nodeKind(ast, exprNode) == AstKind.unary() {
+        if AstArena.nodeKind(ast, exprNode) == AstKind.unary {
             C11Buf.putB(&out, &cur, 45)
             C11Buf.putIntToken(src, tokens, AstArena.nodeToken(ast, AstArena.nodeA(ast, exprNode)), &out, &cur)
-        } else if AstArena.nodeKind(ast, exprNode) == AstKind.boolLiteral() {
+        } else if AstArena.nodeKind(ast, exprNode) == AstKind.boolLiteral {
             if AstArena.nodeAux(ast, exprNode) != 0 { C11Buf.putW(&out, &cur, 0x65757274, len: 4) }
             else { C11Buf.putW(&out, &cur, 0x65736C6166, len: 5) }
         } else {
@@ -258,20 +258,20 @@ pub struct C11Prop {
     ) -> u32 {
         if node == 0 { return 0xFFFF_FFFF }
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.ident() {
+        if k == AstKind.ident {
             if C11ExprOps.isSelfIdentifier(src, tokens, ast, node) {
                 return cur.count >= 5 ? cur[4] : 0xFFFF_FFFF
             }
             return C11ExprOps.lookupLocalStruct(src, tokens, cur, AstArena.nodeToken(ast, node))
         }
-        if k == AstKind.call() {
+        if k == AstKind.call {
             let callee: u32 = AstArena.nodeA(ast, node)
             if C11ExprOps.isUpperIdentifier(src, tokens, ast, callee) {
                 return AstArena.nodeToken(ast, callee)
             }
             return 0xFFFF_FFFF
         }
-        if k == AstKind.member() {
+        if k == AstKind.member {
             let baseN: u32 = AstArena.nodeA(ast, node)
             let mH: u32 = C11Prop.hash32(src, tokens, AstArena.nodeToken(ast, node))
             let ownerTok: u32 = C11ExprOps.isUpperIdentifier(src, tokens, ast, baseN)
@@ -314,7 +314,7 @@ pub struct C11Prop {
             C11Buf.putW(&out, &cur, 0x29666C657328, len: 6)
             return 1
         }
-        if AstArena.nodeKind(ast, baseN) == AstKind.ident() {
+        if AstArena.nodeKind(ast, baseN) == AstKind.ident {
             C11Buf.putW(&out, &cur, 0x2628, len: 2)
             C11Buf.putToken(src, tokens, AstArena.nodeToken(ast, baseN), &out, &cur)
             C11Buf.putB(&out, &cur, 41)

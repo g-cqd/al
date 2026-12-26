@@ -46,7 +46,7 @@ pub struct LlvmAstAssign {
         _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, idxNode: u32
     ) -> u64 {
         let baseExpr: u32 = AstArena.nodeA(ast, idxNode)
-        if AstArena.nodeKind(ast, baseExpr) == AstKind.member() {
+        if AstArena.nodeKind(ast, baseExpr) == AstKind.member {
             var fInfo = Span<u32>(stack: 4)
             if LlvmExprP3.resolveNestedFieldChain(src, tokens, ast, syms, lvars, recvN: baseExpr, bst, &fInfo) {
                 let fs: u32 = fInfo[3]
@@ -97,12 +97,12 @@ pub struct LlvmAstAssign {
         var chain = Span<u32>(stack: 8)
         var depth: usize = 0
         var cur: u32 = lhs
-        for AstArena.nodeKind(ast, cur) == AstKind.member() && depth < 8 limit 8 {
+        for AstArena.nodeKind(ast, cur) == AstKind.member && depth < 8 limit 8 {
             chain[depth] = AstArena.nodeToken(ast, cur)
             depth +%= 1
             cur = AstArena.nodeA(ast, cur)
         }
-        if depth == 0 || AstArena.nodeKind(ast, cur) != AstKind.index() { return false }
+        if depth == 0 || AstArena.nodeKind(ast, cur) != AstKind.index { return false }
         let sp: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, cur), &ir, &bst, &cpool)
         if sp.ty.id != 27 { return false }
         let elemPref: u64 = LlvmAstAssign.resolveIndexedElemOwner(src, tokens, ast, extra, syms, lvars, bst, idxNode: cur)
@@ -128,7 +128,7 @@ pub struct LlvmAstAssign {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
         lhs: u32, ak: u32, v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) {
-        if AstArena.nodeKind(ast, AstArena.nodeA(ast, lhs)) != AstKind.ident() {
+        if AstArena.nodeKind(ast, AstArena.nodeA(ast, lhs)) != AstKind.ident {
             if LlvmAstAssign.tryLowerIndexedMemberAssign(src, tokens, ast, extra, syms, lvars, lhs: lhs, ak: ak, v: v, &ir, &bst, &cpool) {
                 return
             }
@@ -164,7 +164,7 @@ pub struct LlvmAstAssign {
         let setSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], setKey)
         let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, btok, lvars, bst)
         let isPlace: bool = si.ty.id == 6 || si.reg < 0x10000
-        if setSym == 0xFFFF_FFFF || !isPlace || AstArena.nodeKind(ast, AstArena.nodeA(ast, lhs)) != AstKind.ident() {
+        if setSym == 0xFFFF_FFFF || !isPlace || AstArena.nodeKind(ast, AstArena.nodeA(ast, lhs)) != AstKind.ident {
             LlvmEmitErr.record(&bst, code: LlvmEmitErr.readOnlyPropertyAssign(), tok: mtok)
             return true
         }
@@ -177,7 +177,7 @@ pub struct LlvmAstAssign {
     /// `self` bound to an exclusive (`mutating` / `mut self`) receiver is an SSA pointer to the caller's value.
     pub static fun isPointerReceiver(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, lhs: u32, si: LlvmVal) -> bool {
         let tok: u32 = AstArena.nodeToken(ast, lhs)
-        si.ty.id == 6 && si.reg >= 0x10000 && AstArena.nodeKind(ast, lhs) == AstKind.ident()
+        si.ty.id == 6 && si.reg >= 0x10000 && AstArena.nodeKind(ast, lhs) == AstKind.ident
             && (tok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[tok as usize], 0x666C6573, len: 4)
     }
 
@@ -210,7 +210,7 @@ pub struct LlvmAstAssign {
     ) {
         let baseN: u32 = AstArena.nodeA(ast, lhs)
         let ix: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeB(ast, lhs), &ir, &bst, &cpool)
-        if AstArena.nodeKind(ast, baseN) == AstKind.ident() {
+        if AstArena.nodeKind(ast, baseN) == AstKind.ident {
             let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, AstArena.nodeToken(ast, baseN), lvars, bst)
             if si.ty.id == 13 {
                 let pref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: baseN, depth: 0)
@@ -219,7 +219,7 @@ pub struct LlvmAstAssign {
             }
         }
         let sp: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, baseN, &ir, &bst, &cpool)
-        if sp.ty.id == 13 && AstArena.nodeKind(ast, baseN) == AstKind.member() {
+        if sp.ty.id == 13 && AstArena.nodeKind(ast, baseN) == AstKind.member {
             let tmpSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject)
             LlvmBuilder.store(&ir, &bst, sp, into: tmpSlot, ty: LlvmTy.userObject)
             let pref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: baseN, depth: 0)
@@ -250,7 +250,7 @@ pub struct LlvmAstAssign {
         let prevAo: u32 = LlvmExprEmit2.pushAssignOwner(src, tokens, ast, lvars, lhs: lhs, &bst)
         var v: LlvmVal = LlvmVal(reg: 0, ty: LlvmTy.voidType)
         var lhsTy: LlvmTy = LlvmTy.voidType
-        if ak == 47 && AstArena.nodeKind(ast, lhs) == AstKind.ident() {
+        if ak == 47 && AstArena.nodeKind(ast, lhs) == AstKind.ident {
             let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, AstArena.nodeToken(ast, lhs), lvars, bst)
             if !LlvmAstAssign.isPointerReceiver(src, tokens, ast, lhs: lhs, si: si) {
                 lhsTy = si.ty
@@ -272,8 +272,8 @@ pub struct LlvmAstAssign {
     }
 
     private static fun isSelfIdentAssign(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, lhs: u32, rhsN: u32) -> bool {
-        AstArena.nodeKind(ast, lhs) == AstKind.ident()
-            && AstArena.nodeKind(ast, rhsN) == AstKind.ident()
+        AstArena.nodeKind(ast, lhs) == AstKind.ident
+            && AstArena.nodeKind(ast, rhsN) == AstKind.ident
             && AstArena.tokenHash(src, tokens[AstArena.nodeToken(ast, lhs) as usize]) == AstArena.tokenHash(src, tokens[AstArena.nodeToken(ast, rhsN) as usize])
     }
 
@@ -286,15 +286,15 @@ pub struct LlvmAstAssign {
             if LlvmAstAssign.isSelfIdentAssign(src, tokens, ast, lhs: lhs, rhsN: rhsN) { return }
             LlvmRaii.disarmExpr(src, tokens, ast, exprNode: rhsN, &ir, &bst)
         }
-        if AstArena.nodeKind(ast, lhs) == AstKind.unary() && AstArena.nodeAux(ast, lhs) == 54 {
+        if AstArena.nodeKind(ast, lhs) == AstKind.unary && AstArena.nodeAux(ast, lhs) == 54 {
             LlvmAstAssign.lowerDerefAssign(src, tokens, ast, extra, syms, lvars, lhs: lhs, ak: ak, v: v, &ir, &bst, &cpool)
             return
         }
-        if AstArena.nodeKind(ast, lhs) == AstKind.index() {
+        if AstArena.nodeKind(ast, lhs) == AstKind.index {
             LlvmAstAssign.lowerIndexAssign(src, tokens, ast, extra, syms, lvars, lhs: lhs, ak: ak, v: v, &ir, &bst, &cpool)
             return
         }
-        if AstArena.nodeKind(ast, lhs) == AstKind.member() {
+        if AstArena.nodeKind(ast, lhs) == AstKind.member {
             LlvmAstAssign.lowerMemberAssign(src, tokens, ast, extra, syms, lvars, lhs: lhs, ak: ak, v: v, &ir, &bst, &cpool)
             return
         }
@@ -326,7 +326,7 @@ pub struct LlvmAstAssign {
             }
             return AstArena.nodeToken(ast, typeN)
         }
-        if AstArena.nodeKind(ast, initializeN) == AstKind.structLiteral() {
+        if AstArena.nodeKind(ast, initializeN) == AstKind.structLiteral {
             return (AstArena.nodeAux(ast, initializeN) & 0x8000) != 0 ? LlvmCollections.synthDictOwner() : LlvmCollections.synthArrayOwner()
         }
         0xFFFF_FFFF
@@ -355,10 +355,10 @@ pub struct LlvmAstAssign {
         var cur: u32 = initializeN
         for _step in 0..16 {
             let k: u32 = AstArena.nodeKind(ast, cur)
-            if k == AstKind.ident() {
+            if k == AstKind.ident {
                 return LlvmAstAssign.resolveIdentOwner(src, tokens, ast, cur: cur)
             }
-            if k != AstKind.call() && k != AstKind.member() {
+            if k != AstKind.call && k != AstKind.member {
                 return 0xFFFF_FFFF
             }
             cur = AstArena.nodeA(ast, cur)
@@ -370,16 +370,16 @@ pub struct LlvmAstAssign {
     }
 
     private static fun resolveFnCallRetOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, initializeN: u32) -> u32 {
-        if initializeN == 0 || AstArena.nodeKind(ast, initializeN) != AstKind.call() {
+        if initializeN == 0 || AstArena.nodeKind(ast, initializeN) != AstKind.call {
             return 0xFFFF_FFFF
         }
         let callee: u32 = AstArena.nodeA(ast, initializeN)
         let ck: u32 = AstArena.nodeKind(ast, callee)
-        if ck == AstKind.ident() {
+        if ck == AstKind.ident {
             let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, callee)))
             return (fs != 0xFFFF_FFFF && SemaTable.symbolFileIdentifier(syms, fs) == bst[78]) ? SemaTable.symbolConstReturnOwnerToken(syms, fs) : 0xFFFF_FFFF
         }
-        if ck == AstKind.member() && AstArena.nodeAux(ast, initializeN) == 0 {
+        if ck == AstKind.member && AstArena.nodeAux(ast, initializeN) == 0 {
             let fo: u32 = LlvmExprP2.resolveFieldRecvOwner(src, tokens, ast, syms, lvars, bst, recvN: callee)
             if fo != 0xFFFF_FFFF {
                 return fo
@@ -396,7 +396,7 @@ pub struct LlvmAstAssign {
             if typeN != 0 && AstArena.nodeA(ast, typeN) != 0 {
                 return AstArena.nodeToken(ast, AstArena.nodeA(ast, typeN))
             }
-            if initializeN != 0 && AstArena.nodeKind(ast, initializeN) == AstKind.call() {
+            if initializeN != 0 && AstArena.nodeKind(ast, initializeN) == AstKind.call {
                 let et: u32 = AstArena.nodeToken(ast, initializeN)
                 return et != 0 ? et : 0xFFFF_FFFF
             }
@@ -455,7 +455,7 @@ pub struct LlvmAstAssign {
         let cv: LlvmVal = typeN != 0
         ? LlvmStrOps2.emitCast(val: v, target: ty, &ir, &bst, &cpool)
         : LlvmBuilder.coerce(&ir, &bst, v, to: ty)
-        if AstArena.nodeKind(ast, node) == AstKind.letStatement() {
+        if AstArena.nodeKind(ast, node) == AstKind.letStatement {
             LlvmObjOps.lvarBindSSAOwner(src, tokens, nt, cv, ownerToken: otok, &lvars, &bst)
             LlvmAstAssign.applyAtomicLocalWidth(src, tokens, ast, otok: otok, typeN: typeN, initializeN: initializeN, &lvars, &bst)
             rInfo[1] = cv.reg

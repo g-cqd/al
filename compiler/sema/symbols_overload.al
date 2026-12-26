@@ -204,12 +204,12 @@ pub struct SemaOverload {
         }
         let expr: u32 = AstArena.nodeA(ast, extra[boff])
         let k: u32 = AstArena.nodeKind(ast, expr)
-        if k == AstKind.intLiteral() || k == AstKind.boolLiteral() || k == AstKind.ident() {
+        if k == AstKind.intLiteral || k == AstKind.boolLiteral || k == AstKind.ident {
             return SemaDefaults.packDefaultVal(src, tokens, syms, symCount: symCount, ownerToken: ownerToken, defTokIdx: AstArena.nodeToken(ast, expr), isNeg: false, paramTy: retTy)
         }
-        if k == AstKind.unary() && AstArena.nodeAux(ast, expr) == 53 {
+        if k == AstKind.unary && AstArena.nodeAux(ast, expr) == 53 {
             let sub: u32 = AstArena.nodeA(ast, expr)
-            if AstArena.nodeKind(ast, sub) == AstKind.intLiteral() {
+            if AstArena.nodeKind(ast, sub) == AstKind.intLiteral {
                 return SemaDefaults.packDefaultVal(src, tokens, syms, symCount: symCount, ownerToken: ownerToken, defTokIdx: AstArena.nodeToken(ast, sub), isNeg: true, paramTy: retTy)
             }
         }

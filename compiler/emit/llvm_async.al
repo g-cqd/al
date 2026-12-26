@@ -1,7 +1,7 @@
 /// Structured `async let x: T = { ... }` / `await x` lowering via real POSIX `pthread_create` + `pthread_join`!
 ///
 /// Design:
-/// - `AstStmtParser` parses `async let name: T = { block }` as `AstKind.letStatement()` with `aux = 3` and `b = blockNode`.
+/// - `AstStmtParser` parses `async let name: T = { block }` as `AstKind.letStatement` with `aux = 3` and `b = blockNode`.
 /// - During parent lowering, `LlvmAsync.lowerAsyncLet` captures the parent's active `lvars` snapshot into a heap `%al_obj`
 ///   capture box (`calloc(32, 8)` via `__al_async_alloc`), stores the captured values (scalars, pointers, `Span<T>`,
 ///   or `%al_obj` structs by pointer/value), spawns a real OS pthread via `@__al_async_spawn(fnPtr, ctxPtr) -> i64`,
@@ -195,7 +195,7 @@ pub struct LlvmAsync {
         false
     }
 
-    /// Lowers a `() -> void` closure expression (`AstKind.closureExpression()`, `tok = lbTok`) into an outlined
+    /// Lowers a `() -> void` closure expression (`AstKind.closureExpression`, `tok = lbTok`) into an outlined
     /// `@__al_async_<id>() -> void` thunk backed by a stack capture box (`__al_cls_set(id, &capBox)`).
     pub static fun lowerClosureExpr(
         _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>, _ node: u32,

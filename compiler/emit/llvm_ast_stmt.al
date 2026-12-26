@@ -64,7 +64,7 @@ pub struct LlvmAstStmt {
         LlvmBuilder.br(&ir, &bst, to: lend)
         if eb != 0 {
             LlvmBuilder.label(&ir, &bst, le)
-            if AstArena.nodeKind(ast, eb) == AstKind.ifStatement() {
+            if AstArena.nodeKind(ast, eb) == AstKind.ifStatement {
                 LlvmAstStmt.lowerIf(src, tokens, ast, extra, syms, &lvars, eb, tailReturn: tailReturn, &ir, &bst, &cpool)
             } else {
                 LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, eb, tailReturn: tailReturn, &ir, &bst, &cpool)
@@ -90,7 +90,7 @@ pub struct LlvmAstStmt {
         LlvmBuilder.br(&ir, &bst, to: lbls[1])
         if pair[1] != 0 {
             LlvmBuilder.label(&ir, &bst, lbls[0])
-            if AstArena.nodeKind(ast, pair[1]) == AstKind.ifStatement() {
+            if AstArena.nodeKind(ast, pair[1]) == AstKind.ifStatement {
                 LlvmAstStmt.lowerIf(src, tokens, ast, extra, syms, &lvars, pair[1], tailReturn: tailReturn, &ir, &bst, &cpool)
             } else {
                 LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, pair[1], tailReturn: tailReturn, &ir, &bst, &cpool)
@@ -210,17 +210,17 @@ pub struct LlvmAstStmt {
 
     private static fun lowerTailSlotStmt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, stN: u32, slot: LlvmVal, targetTy: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
         let k: u32 = AstArena.nodeKind(ast, stN)
-        if k == AstKind.expressionStatement() {
+        if k == AstKind.expressionStatement {
             let v: LlvmVal = LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: AstArena.nodeA(ast, stN), ty: targetTy, &ir, &bst, &cpool)
             LlvmBuilder.store(&ir, &bst, v, into: slot, ty: targetTy)
             LlvmAstStmt.flushTryDefers(src, tokens, ast, extra, syms, &lvars, &ir, &bst, &cpool)
             return
         }
-        if k == AstKind.switchStatement() {
+        if k == AstKind.switchStatement {
             LlvmStmtSlot.lowerRuntimeSwitchIntoSlot(src, tokens, ast, extra, syms, &lvars, swNode: stN, slot: slot, ty: targetTy, &ir, &bst, &cpool)
             return
         }
-        if k == AstKind.doCatchStatement() {
+        if k == AstKind.doCatchStatement {
             LlvmStmtSlot.lowerDoCatchIntoSlot(src, tokens, ast, extra, syms, &lvars, dcNode: stN, slot: slot, ty: targetTy, &ir, &bst, &cpool)
             return
         }
@@ -382,7 +382,7 @@ pub struct LlvmAstStmt {
             case 48 {
                 let sn: u32 = AstArena.nodeA(ast, node)
                 let sk: u32 = AstArena.nodeKind(ast, sn)
-                let sp: LlvmVal = (sk == AstKind.structLiteral() || sk == AstKind.stringLiteral()) ? LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: sn, ty: sk == AstKind.stringLiteral() ? LlvmTy.spanU8 : LlvmTy.spanU64, &ir, &bst, &cpool) : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, sn, &ir, &bst, &cpool)
+                let sp: LlvmVal = (sk == AstKind.structLiteral || sk == AstKind.stringLiteral) ? LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: sn, ty: sk == AstKind.stringLiteral ? LlvmTy.spanU8 : LlvmTy.spanU64, &ir, &bst, &cpool) : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, sn, &ir, &bst, &cpool)
                 LlvmObjRender.lowerDecompStatement(src, tokens, ast, extra, sp, node, &lvars, &ir, &bst)
             }
             case 20 {

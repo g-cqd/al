@@ -357,7 +357,7 @@ pub struct LlvmLvar {
     pub static fun atomicWidthCode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeNode: u32, initNode: u32) -> u32 {
         let etok: u32 = typeNode != 0 && AstArena.nodeA(ast, typeNode) != 0
         ? AstArena.nodeToken(ast, AstArena.nodeA(ast, typeNode))
-        : ((initNode != 0 && AstArena.nodeKind(ast, initNode) == AstKind.call()) ? AstArena.nodeToken(ast, initNode) : 0)
+        : ((initNode != 0 && AstArena.nodeKind(ast, initNode) == AstKind.call) ? AstArena.nodeToken(ast, initNode) : 0)
         if etok == 0 || (etok as usize) >= tokens.count {
             return 0
         }

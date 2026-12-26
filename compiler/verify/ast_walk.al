@@ -67,7 +67,7 @@ pub struct AstExprWalk {
         for i in 0..n {
             if off +% i >= extra.count { break }
             var child: u32 = extra[off +% i]
-            if unwrapCallArg && AstArena.nodeKind(ast, child) == AstKind.callArgument() {
+            if unwrapCallArg && AstArena.nodeKind(ast, child) == AstKind.callArgument {
                 child = AstArena.nodeA(ast, child)
             }
             cnt = AstExprWalk.pushChildChecked(child, &outKids, cnt: cnt, &overflow)
@@ -79,13 +79,13 @@ pub struct AstExprWalk {
     pub static fun tailExprOfBlock(_ ast: Span<u32>, _ extra: Span<u32>, blk: u32) -> u32
     spec { effects no_alloc, no_recursion } {
         if blk == 0 { return 0 }
-        if AstArena.nodeKind(ast, blk) != AstKind.block() { return blk }
+        if AstArena.nodeKind(ast, blk) != AstKind.block { return blk }
         let off = AstArena.nodeA(ast, blk) as usize
         let cnt = AstArena.nodeB(ast, blk) as usize
         if cnt == 0 || off > extra.count || cnt > extra.count -% off { return 0 }
         let last: u32 = extra[off +% cnt -% 1]
         let lk: u32 = AstArena.nodeKind(ast, last)
-        (lk == AstKind.expressionStatement() || lk == AstKind.returnStatement()) ? AstArena.nodeA(ast, last) : 0
+        (lk == AstKind.expressionStatement || lk == AstKind.returnStatement) ? AstArena.nodeA(ast, last) : 0
     }
 
     private static fun pushCaseArmGuard(
@@ -161,15 +161,15 @@ pub struct AstExprWalk {
     ) -> usize
     spec { effects no_alloc, no_recursion } {
         var cnt: usize = 0
-        if k == AstKind.doCatchStatement() {
+        if k == AstKind.doCatchStatement {
             cnt = AstExprWalk.pushBlockOrNode(ast, extra, blk: AstArena.nodeA(ast, node), tailOnly: tailOnly, &outKids, cnt0: cnt, &overflow)
             return AstExprWalk.pushBlockOrNode(ast, extra, blk: AstArena.nodeB(ast, node), tailOnly: tailOnly, &outKids, cnt0: cnt, &overflow)
         }
-        if k == AstKind.switchStatement() {
+        if k == AstKind.switchStatement {
             if includeControl { cnt = AstExprWalk.pushChildChecked(AstArena.nodeA(ast, node), &outKids, cnt: cnt, &overflow) }
             return AstExprWalk.pushSwitchArms(ast, extra, node: node, tailOnly: tailOnly, &outKids, cnt0: cnt, &overflow)
         }
-        if k == AstKind.ifStatement() {
+        if k == AstKind.ifStatement {
             if includeControl { cnt = AstExprWalk.pushChildChecked(AstArena.nodeA(ast, node), &outKids, cnt: cnt, &overflow) }
             return AstExprWalk.pushIfBranches(ast, extra, node: node, tailOnly: tailOnly, &outKids, cnt0: cnt, &overflow)
         }
@@ -181,32 +181,32 @@ pub struct AstExprWalk {
         outKids: inout Span<u32>, overflow: inout Span<u32>
     ) -> usize
     spec { effects no_alloc, no_recursion } {
-        if k == AstKind.ternary() || k == AstKind.sliceExpression() {
+        if k == AstKind.ternary || k == AstKind.sliceExpression {
             let c1: usize = AstExprWalk.pushChildChecked(AstArena.nodeA(ast, node), &outKids, cnt: 0, &overflow)
             return AstExprWalk.pushExtraRangeChecked(
                 ast, extra, off: AstArena.nodeB(ast, node) as usize, n: 2, unwrapCallArg: false, &outKids, cnt0: c1, &overflow
             )
         }
-        if k == AstKind.structLiteral() {
+        if k == AstKind.structLiteral {
             return AstExprWalk.pushExtraRangeChecked(
                 ast, extra, off: AstArena.nodeA(ast, node) as usize, n: AstArena.nodeB(ast, node) as usize,
                 unwrapCallArg: true, &outKids, cnt0: 0, &overflow
             )
         }
-        if k == AstKind.tupleLiteral() {
+        if k == AstKind.tupleLiteral {
             return AstExprWalk.pushExtraRangeChecked(
                 ast, extra, off: AstArena.nodeA(ast, node) as usize, n: AstArena.nodeAux(ast, node) as usize,
                 unwrapCallArg: true, &outKids, cnt0: 0, &overflow
             )
         }
-        if k == AstKind.call() {
+        if k == AstKind.call {
             let c1: usize = includeCallee ? AstExprWalk.pushChildChecked(AstArena.nodeA(ast, node), &outKids, cnt: 0, &overflow) : 0
             return AstExprWalk.pushExtraRangeChecked(
                 ast, extra, off: AstArena.nodeB(ast, node) as usize, n: AstArena.nodeAux(ast, node) as usize,
                 unwrapCallArg: true, &outKids, cnt0: c1, &overflow
             )
         }
-        if k == AstKind.closureExpression() {
+        if k == AstKind.closureExpression {
             let c1: usize = AstExprWalk.pushChildChecked(AstArena.nodeA(ast, node), &outKids, cnt: 0, &overflow)
             return AstExprWalk.pushChildChecked(AstArena.nodeB(ast, node), &outKids, cnt: c1, &overflow)
         }
@@ -216,17 +216,17 @@ pub struct AstExprWalk {
     @inline(always)
     private static fun isSingleChildExpr(_ k: u32) -> bool
     spec { effects no_alloc, no_recursion } {
-        k == AstKind.unary() || k == AstKind.castExpression() || k == AstKind.tryExpression()
-            || k == AstKind.member() || k == AstKind.callArgument()
-            || k == AstKind.expressionStatement() || k == AstKind.returnStatement()
-            || k == AstKind.deferStatement() || k == AstKind.throwStatement() || k == AstKind.decompStatement()
+        k == AstKind.unary || k == AstKind.castExpression || k == AstKind.tryExpression
+            || k == AstKind.member || k == AstKind.callArgument
+            || k == AstKind.expressionStatement || k == AstKind.returnStatement
+            || k == AstKind.deferStatement || k == AstKind.throwStatement || k == AstKind.decompStatement
     }
 
     @inline(always)
     private static fun isPairChildKind(_ k: u32) -> bool
     spec { effects no_alloc, no_recursion } {
-        k == AstKind.binary() || k == AstKind.index()
-            || k == AstKind.forCondition() || k == AstKind.assignStatement() || k == AstKind.forIn()
+        k == AstKind.binary || k == AstKind.index
+            || k == AstKind.forCondition || k == AstKind.assignStatement || k == AstKind.forIn
     }
 
     private static fun pushForRangeChildren(
@@ -255,19 +255,19 @@ pub struct AstExprWalk {
         if AstExprWalk.isSingleChildExpr(k) {
             return AstExprWalk.pushChildChecked(AstArena.nodeA(ast, node), &outKids, cnt: 0, &overflow)
         }
-        if k == AstKind.letStatement() || k == AstKind.variableStatement() {
+        if k == AstKind.letStatement || k == AstKind.variableStatement {
             return AstExprWalk.pushChildChecked(AstArena.nodeB(ast, node), &outKids, cnt: 0, &overflow)
         }
-        if k == AstKind.block() {
+        if k == AstKind.block {
             return AstExprWalk.pushExtraRangeChecked(
                 ast, extra, off: AstArena.nodeA(ast, node) as usize, n: AstArena.nodeB(ast, node) as usize,
                 unwrapCallArg: false, &outKids, cnt0: 0, &overflow
             )
         }
-        if k == AstKind.caseArm() {
+        if k == AstKind.caseArm {
             return AstExprWalk.pushCaseArmChildren(ast, extra, arm: node, tailOnly: false, &outKids, cnt0: 0, &overflow)
         }
-        if k == AstKind.forRange() {
+        if k == AstKind.forRange {
             return AstExprWalk.pushForRangeChildren(ast, extra, node: node, &outKids, &overflow)
         }
         AstExprWalk.compoundChildrenChecked(ast, extra, node: node, k: k, includeCallee: includeCallee, &outKids, &overflow)
@@ -290,28 +290,28 @@ pub struct AstExprWalk {
     spec { effects no_alloc, no_recursion } {
         if node == 0 { return 0 }
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.sliceExpression() || k == AstKind.member() || k == AstKind.tryExpression()
-            || k == AstKind.castExpression() || k == AstKind.callArgument() {
+        if k == AstKind.sliceExpression || k == AstKind.member || k == AstKind.tryExpression
+            || k == AstKind.castExpression || k == AstKind.callArgument {
             return AstExprWalk.pushChildChecked(AstArena.nodeA(ast, node), &outKids, cnt: 0, &overflow)
         }
-        if k == AstKind.ternary() {
+        if k == AstKind.ternary {
             return AstExprWalk.pushExtraRangeChecked(
                 ast, extra, off: AstArena.nodeB(ast, node) as usize, n: 2, unwrapCallArg: false, &outKids, cnt0: 0, &overflow
             )
         }
-        if k == AstKind.structLiteral() {
+        if k == AstKind.structLiteral {
             return AstExprWalk.pushExtraRangeChecked(
                 ast, extra, off: AstArena.nodeA(ast, node) as usize, n: AstArena.nodeB(ast, node) as usize,
                 unwrapCallArg: true, &outKids, cnt0: 0, &overflow
             )
         }
-        if k == AstKind.tupleLiteral() {
+        if k == AstKind.tupleLiteral {
             return AstExprWalk.pushExtraRangeChecked(
                 ast, extra, off: AstArena.nodeA(ast, node) as usize, n: AstArena.nodeAux(ast, node) as usize,
                 unwrapCallArg: true, &outKids, cnt0: 0, &overflow
             )
         }
-        if k == AstKind.block() {
+        if k == AstKind.block {
             return AstExprWalk.pushChildChecked(AstExprWalk.tailExprOfBlock(ast, extra, blk: node), &outKids, cnt: 0, &overflow)
         }
         AstExprWalk.stmtExprChildrenChecked(ast, extra, node: node, k: k, includeControl: false, tailOnly: true, &outKids, &overflow)
@@ -348,14 +348,14 @@ suite "compiler.verify.ast_walk — Fail-Closed Exhaustive Zero-Alloc AstExprWal
         var extra = Span<u32>(stack: 128)
         var st = Span<u32>(stack: 8)
         AstArena.initializeState(&st)
-        let id1: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident(), aux: 0, tok: 1, a: 0, b: 0)
-        let id2: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident(), aux: 0, tok: 2, a: 0, b: 0)
-        let id3: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident(), aux: 0, tok: 3, a: 0, b: 0)
+        let id1: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident, aux: 0, tok: 1, a: 0, b: 0)
+        let id2: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident, aux: 0, tok: 2, a: 0, b: 0)
+        let id3: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident, aux: 0, tok: 3, a: 0, b: 0)
         var pair = Span<u32>(stack: 2)
         pair[0] = id2
         pair[1] = id1
         let pairOff: u32 = AstArena.commitList(&extra, &st, pair, count: 2)
-        let tern: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ternary(), aux: 0, tok: 0, a: id1, b: pairOff)
+        let tern: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ternary, aux: 0, tok: 0, a: id1, b: pairOff)
         var kids = Span<u32>(stack: 8)
         var ov = Span<u32>(stack: 1)
         ov[0] = 0
@@ -364,19 +364,19 @@ suite "compiler.verify.ast_walk — Fail-Closed Exhaustive Zero-Alloc AstExprWal
         var tiny = Span<u32>(stack: 2)
         ov[0] = 0
         expect(AstExprWalk.directChildrenChecked(ast, extra, node: tern, includeCallee: true, &tiny, &ov) == 2 && ov[0] == 1)
-        let es1: u32 = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement(), aux: 0, tok: 0, a: id1, b: 0)
-        let es2: u32 = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement(), aux: 0, tok: 0, a: id2, b: 0)
+        let es1: u32 = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement, aux: 0, tok: 0, a: id1, b: 0)
+        let es2: u32 = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement, aux: 0, tok: 0, a: id2, b: 0)
         var two = Span<u32>(stack: 2)
         two[0] = es1
         two[1] = es2
-        let blk: u32 = AstArena.alloc(&ast, &st, kind: AstKind.block(), aux: 0, tok: 0, a: AstArena.commitList(&extra, &st, two, count: 2), b: 2)
+        let blk: u32 = AstArena.alloc(&ast, &st, kind: AstKind.block, aux: 0, tok: 0, a: AstArena.commitList(&extra, &st, two, count: 2), b: 2)
         ov[0] = 0
         expect(AstExprWalk.directChildrenChecked(ast, extra, node: blk, includeCallee: true, &kids, &ov) == 2 && kids[0] == es1 && kids[1] == es2 && ov[0] == 0)
         var patGuard = Span<u32>(stack: 2)
         patGuard[0] = 10
         patGuard[1] = id3
         let pgOff: u32 = AstArena.commitList(&extra, &st, patGuard, count: 2)
-        let arm: u32 = AstArena.alloc(&ast, &st, kind: AstKind.caseArm(), aux: 1 | 0x100, tok: 0, a: pgOff, b: blk)
+        let arm: u32 = AstArena.alloc(&ast, &st, kind: AstKind.caseArm, aux: 1 | 0x100, tok: 0, a: pgOff, b: blk)
         ov[0] = 0
         expect(AstExprWalk.directSubNodesChecked(ast, extra, node: arm, &kids, &ov) == 2 && kids[0] == id3 && kids[1] == blk && ov[0] == 0)
     }

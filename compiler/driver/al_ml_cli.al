@@ -348,13 +348,13 @@ pub struct DriverMlCli {
             if dOff +% i >= extra.count { break }
             let d: u32 = extra[dOff +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
-            if dk == AstKind.funDeclaration() {
+            if dk == AstKind.funDeclaration {
                 DriverMlCli.runSuggestSpecsForFn(src[0..nb], toks[0..tn], ast, extra, fnNode: d, &out, &total)
-            } else if dk == AstKind.structDeclaration() {
+            } else if dk == AstKind.structDeclaration {
                 let mOff = AstArena.nodeA(ast, d) as usize
                 let mCnt = AstArena.nodeB(ast, d) as usize
                 for j in 0..mCnt {
-                    if mOff +% j < extra.count && AstArena.nodeKind(ast, extra[mOff +% j]) == AstKind.funDeclaration() {
+                    if mOff +% j < extra.count && AstArena.nodeKind(ast, extra[mOff +% j]) == AstKind.funDeclaration {
                         DriverMlCli.runSuggestSpecsForFn(src[0..nb], toks[0..tn], ast, extra, fnNode: extra[mOff +% j], &out, &total)
                     }
                 }
@@ -426,7 +426,7 @@ pub struct DriverMlCli {
         let dOff = AstArena.nodeA(ast, root) as usize
         let dCnt = AstArena.nodeB(ast, root) as usize
         for i in 0..dCnt {
-            if dOff +% i < extra.count && AstArena.nodeKind(ast, extra[dOff +% i]) == AstKind.funDeclaration() {
+            if dOff +% i < extra.count && AstArena.nodeKind(ast, extra[dOff +% i]) == AstKind.funDeclaration {
                 DriverMlCli.emitPbtTapeForFn(src[0..nb], toks[0..tn], ast, extra, fnNode: extra[dOff +% i], &cnt)
             }
         }

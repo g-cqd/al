@@ -276,7 +276,7 @@ pub struct LlvmBinEmit {
                 break
             }
             let sn: u32 = extra[off +% i]
-            if i +% 1 == cnt && AstArena.nodeKind(ast, sn) == AstKind.expressionStatement() {
+            if i +% 1 == cnt && AstArena.nodeKind(ast, sn) == AstKind.expressionStatement {
                 let cv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, sn), &ir, &bst, &cpool)
                 let failed: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: bst[75], ty: LlvmTy.pointerType), LlvmTy.i1)
                 var okV: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals, failed, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 0))
@@ -334,7 +334,7 @@ pub struct LlvmBinEmit {
         let mOffset = AstArena.nodeA(ast, stateNode) as usize
         let mCount = AstArena.nodeB(ast, stateNode) as usize
         for j in 0..mCount {
-            if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.funDeclaration() {
+            if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.funDeclaration {
                 let mFn: u32 = extra[mOffset +% j]
                 if LlvmBinPack.shouldEmitTargetVariant(src, tokens, ast, extra, dOffset: mOffset, dCount: mCount, fnNode: mFn, targetCode: bst[79] & 3) {
                     LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: mFn, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
@@ -385,16 +385,16 @@ pub struct LlvmBinEmit {
         let moduleRoot: u32 = bst[23]
         let dOffset = AstArena.nodeA(ast, moduleRoot) as usize
         let dCount = AstArena.nodeB(ast, moduleRoot) as usize
-        if dk == AstKind.funDeclaration() {
+        if dk == AstKind.funDeclaration {
             if LlvmBinPack.shouldEmitTargetVariant(src, tokens, ast, extra, dOffset: dOffset, dCount: dCount, fnNode: d, targetCode: bst[79] & 3) {
                 bst[28] = 0xFFFF_FFFF
                 LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: d, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
             }
         }
-        else if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() {
+        else if dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration {
             LlvmBinEmit.packStructFunctions(src, tokens, ast, extra, syms, stateNode: d, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
         }
-        else if dk == AstKind.testDeclaration() && cur.count >= 8 && cur[7] != 0 {
+        else if dk == AstKind.testDeclaration && cur.count >= 8 && cur[7] != 0 {
             if LlvmBinPack.testMatchesFilter(src, tokens, testTok: AstArena.nodeToken(ast, d), cur) {
                 LlvmBinEmit.packTestFunction(src, tokens, ast, extra, syms, testNode: d, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
             }

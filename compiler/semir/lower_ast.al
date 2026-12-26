@@ -115,7 +115,7 @@ pub struct SemAstLower {
         0xFFFF_FFFF
     }
 
-    /// Lowers a single `AstKind.block()` statement sequence into `SemInstBuf` basic block `blockID`,
+    /// Lowers a single `AstKind.block` statement sequence into `SemInstBuf` basic block `blockID`,
     /// emitting LIFO `opDeferEdge` cleanup before every `return`, `throw`, and fallthrough exit.
     /// Supports dynamic statement counts bounded only by `extra` and `words` slab capacity (no 128-cap).
     pub static fun lowerBlock(

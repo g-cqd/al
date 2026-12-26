@@ -22,7 +22,7 @@ pub struct ConstCheck {
                 break
             }
             let m: u32 = extra[off +% i]
-            if AstArena.nodeKind(ast, m) == AstKind.funDeclaration() && (AstArena.nodeAux(ast, m) & 0x800) != 0 {
+            if AstArena.nodeKind(ast, m) == AstKind.funDeclaration && (AstArena.nodeAux(ast, m) & 0x800) != 0 {
                 let h: u64 = SemaTable.qualHash(src, tokens, ownerToken: ownerTok, nameToken: AstArena.nodeToken(ast, m))
                 if (h != 0 ? h : 1) == targetKey {
                     return m
@@ -43,12 +43,12 @@ pub struct ConstCheck {
             }
             let d: u32 = extra[dOff +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
-            if dk == AstKind.funDeclaration() && (AstArena.nodeAux(ast, d) & 0x800) != 0 {
+            if dk == AstKind.funDeclaration && (AstArena.nodeAux(ast, d) & 0x800) != 0 {
                 let h: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, d))
                 if (h != 0 ? h : 1) == targetKey {
                     return d
                 }
-            } else if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() {
+            } else if dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration {
                 let found: u32 = ConstCheck.findInContainer(src, tokens, ast, extra, containerNode: d, targetKey: targetKey, ownerTok: AstArena.nodeToken(ast, d))
                 if found != 0 {
                     return found
@@ -63,7 +63,7 @@ pub struct ConstCheck {
         symCount: u32, ownerTok: u32, callNode: u32
     ) -> bool {
         let callee: u32 = AstArena.nodeA(ast, callNode)
-        if AstArena.nodeKind(ast, callee) != AstKind.ident() {
+        if AstArena.nodeKind(ast, callee) != AstKind.ident {
             return false
         }
         let ctok: u32 = AstArena.nodeToken(ast, callee)
@@ -100,12 +100,12 @@ pub struct ConstCheck {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, ownerTok: u32, node: u32
     ) -> u64 {
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.ident() && AstArena.nodeAux(ast, node) == 0 {
+        if k == AstKind.ident && AstArena.nodeAux(ast, node) == 0 {
             return ConstCheck.resolveIdentRefKey(src, tokens, syms, symCount: symCount, ownerTok: ownerTok, nt: AstArena.nodeToken(ast, node))
         }
-        if k == AstKind.member() && AstArena.nodeA(ast, node) != 0 {
+        if k == AstKind.member && AstArena.nodeA(ast, node) != 0 {
             let b: u32 = AstArena.nodeA(ast, node)
-            if AstArena.nodeKind(ast, b) == AstKind.ident() {
+            if AstArena.nodeKind(ast, b) == AstKind.ident {
                 let qh: u64 = SemaTable.qualHash(src, tokens, ownerToken: AstArena.nodeToken(ast, b), nameToken: AstArena.nodeToken(ast, node))
                 let qs: u32 = SemaTable.lookup(syms, symbolCount: symCount, qh)
                 if qs != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, qs) {
@@ -165,7 +165,7 @@ pub struct ConstCheck {
             return false
         }
         let rhs: u32 = AstArena.nodeB(ast, exprNode)
-        AstArena.nodeKind(ast, rhs) == AstKind.intLiteral()
+        AstArena.nodeKind(ast, rhs) == AstKind.intLiteral
             && AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, rhs) as usize], b"0")
     }
 
@@ -174,7 +174,7 @@ pub struct ConstCheck {
         _ syms: Span<u64>, _ ctx: Span<u32>, exprNode: u32, targetKey: u64, depth: u32
     ) -> bool {
         let k: u32 = AstArena.nodeKind(ast, exprNode)
-        if k == AstKind.binary() && ConstCheck.isConstZeroDiv(src, tokens, ast, exprNode: exprNode) {
+        if k == AstKind.binary && ConstCheck.isConstZeroDiv(src, tokens, ast, exprNode: exprNode) {
             return false
         }
         var kids = Span<u32>(stack: 16)
@@ -194,7 +194,7 @@ pub struct ConstCheck {
         if exprNode == 0 || depth > 16 {
             return depth <= 16
         }
-        if AstArena.nodeKind(ast, exprNode) == AstKind.call() {
+        if AstArena.nodeKind(ast, exprNode) == AstKind.call {
             return ConstCheck.checkCallExpr(src, tokens, ast, extra, syms, ctx, callNode: exprNode, targetKey: targetKey, depth: depth)
         }
         let refKey: u64 = ConstCheck.resolveRefKey(src, tokens, ast, syms, symCount: ctx[0], ownerTok: ctx[2], node: exprNode)
@@ -474,13 +474,13 @@ test "ConstCheck treats non-const functions as valid and formats exact #assert L
     var syms = Span<u64>(stack: 8)
     var st = Span<u32>(stack: 8)
     st[1] = 1
-    let plainFn: u32 = AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: 0, tok: 0, a: 0, b: 0)
+    let plainFn: u32 = AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration, aux: 0, tok: 0, a: 0, b: 0)
     expect(ConstCheck.isValidConstant(src, toks, ast, extra, syms, symCount: 0, moduleRoot: 0, ownerToken: 0xFFFF_FFFF, functionNode: plainFn))
-    let litN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 1, a: 0, b: 0)
-    let esN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement(), aux: 0, tok: 1, a: litN, b: 0)
+    let litN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral, aux: 0, tok: 1, a: 0, b: 0)
+    let esN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement, aux: 0, tok: 1, a: litN, b: 0)
     extra[0] = esN
-    let blkN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.block(), aux: 0, tok: 0, a: 0, b: 1)
-    let constFn: u32 = AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: 0x800, tok: 0, a: 0, b: blkN)
+    let blkN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.block, aux: 0, tok: 0, a: 0, b: 1)
+    let constFn: u32 = AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration, aux: 0x800, tok: 0, a: 0, b: blkN)
     expect(ConstCheck.isValidConstant(src, toks, ast, extra, syms, symCount: 0, moduleRoot: 0, ownerToken: 0xFFFF_FFFF, functionNode: constFn))
 
     // t661: #assert(a == b) / #assert(a <= b) evaluated left/right diagnostics

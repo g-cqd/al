@@ -32,14 +32,14 @@ pub struct LlvmExprP2 {
         let inner: u32 = AstArena.nodeA(ast, recvN)
         let ik: u32 = AstArena.nodeKind(ast, inner)
         let itok: u32 = AstArena.nodeToken(ast, inner)
-        if ik == AstKind.ident() && LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: inner, nameToken: itok) {
+        if ik == AstKind.ident && LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: inner, nameToken: itok) {
             let s0: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: itok))
             if s0 != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, s0) != 0x20 {
                 return 0xFFFF_FFFF
             }
             return LlvmExprP1.resolveSelfType(src, tokens, bst, tok: itok)
         }
-        if ik != AstKind.member() || depth >= 8 {
+        if ik != AstKind.member || depth >= 8 {
             return 0xFFFF_FFFF
         }
         let innerO: u32 = LlvmExprP2.resolveCallOwnerDepth(src, tokens, ast, syms, lvars, bst, callee: inner, depth: depth +% 1)
@@ -55,11 +55,11 @@ pub struct LlvmExprP2 {
 
     /// Resolves the owner token of a member callee expression with bounded recursion depth.
     pub static fun resolveCallOwnerDepth(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, callee: u32, depth: u32) -> u32 {
-        if AstArena.nodeKind(ast, callee) != AstKind.member() {
+        if AstArena.nodeKind(ast, callee) != AstKind.member {
             return 0xFFFF_FFFF
         }
         let recvN: u32 = AstArena.nodeA(ast, callee)
-        if AstArena.nodeKind(ast, recvN) == AstKind.call() {
+        if AstArena.nodeKind(ast, recvN) == AstKind.call {
             let co: u32 = LlvmExprP2.resolveChainedCallOwner(src, tokens, ast, syms, lvars, bst, recvN: recvN, depth: depth)
             if co != 0xFFFF_FFFF {
                 return co
@@ -73,7 +73,7 @@ pub struct LlvmExprP2 {
         if eo != 0xFFFF_FFFF {
             return eo
         }
-        let lo: u32 = AstArena.nodeKind(ast, recvN) == AstKind.ident() ? LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst) : 0xFFFF_FFFF
+        let lo: u32 = AstArena.nodeKind(ast, recvN) == AstKind.ident ? LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst) : 0xFFFF_FFFF
         if lo != 0xFFFF_FFFF {
             return lo
         }
@@ -89,10 +89,10 @@ pub struct LlvmExprP2 {
         let callee: u32 = AstArena.nodeA(ast, exprNode)
         let ck: u32 = AstArena.nodeKind(ast, callee)
         let ctok: u32 = AstArena.nodeToken(ast, callee)
-        if ck == AstKind.ident() && LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: callee, nameToken: ctok) {
+        if ck == AstKind.ident && LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: callee, nameToken: ctok) {
             return LlvmExprP1.resolveSelfType(src, tokens, bst, tok: ctok)
         }
-        ck == AstKind.member() ? LlvmExprP2.resolveChainedCallOwner(src, tokens, ast, syms, lvars, bst, recvN: exprNode, depth: 0) : 0xFFFF_FFFF
+        ck == AstKind.member ? LlvmExprP2.resolveChainedCallOwner(src, tokens, ast, syms, lvars, bst, recvN: exprNode, depth: 0) : 0xFFFF_FFFF
     }
 
     private static fun inferMemberOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, exprNode: u32) -> u32 {
@@ -106,7 +106,7 @@ pub struct LlvmExprP2 {
         for _ in 0..8 {
             if cur == 0 { break }
             let k: u32 = AstArena.nodeKind(ast, cur)
-            if k == AstKind.tryExpression() || (k == AstKind.unary() && AstArena.nodeAux(ast, cur) == 99) { cur = AstArena.nodeA(ast, cur) }
+            if k == AstKind.tryExpression || (k == AstKind.unary && AstArena.nodeAux(ast, cur) == 99) { cur = AstArena.nodeA(ast, cur) }
             else { break }
         }
         cur
@@ -117,12 +117,12 @@ pub struct LlvmExprP2 {
         let cur: u32 = LlvmExprP2.unwrapTryOrParen(ast, exprNode: exprNode)
         if cur == 0 || depth > 16 { return 0xFFFF_FFFF }
         let k: u32 = AstArena.nodeKind(ast, cur)
-        if k == AstKind.ident() { return LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, cur), lvars, bst) }
-        if k == AstKind.member() { return LlvmExprP2.inferMemberOwner(src, tokens, ast, syms, lvars, bst, exprNode: cur) }
-        if k == AstKind.call() { return LlvmExprP2.inferCallOwner(src, tokens, ast, syms, lvars, bst, exprNode: cur) }
+        if k == AstKind.ident { return LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, cur), lvars, bst) }
+        if k == AstKind.member { return LlvmExprP2.inferMemberOwner(src, tokens, ast, syms, lvars, bst, exprNode: cur) }
+        if k == AstKind.call { return LlvmExprP2.inferCallOwner(src, tokens, ast, syms, lvars, bst, exprNode: cur) }
         let lo: u32 = LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeA(ast, cur), depth: depth +% 1)
-        if k == AstKind.binary() { return lo != 0xFFFF_FFFF ? lo : LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeB(ast, cur), depth: depth +% 1) }
-        if k == AstKind.ternary() {
+        if k == AstKind.binary { return lo != 0xFFFF_FFFF ? lo : LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeB(ast, cur), depth: depth +% 1) }
+        if k == AstKind.ternary {
             let pair = AstArena.nodeB(ast, cur) as usize
             let to: u32 = pair < extra.count ? LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: extra[pair], depth: depth +% 1) : 0xFFFF_FFFF
             return to != 0xFFFF_FFFF ? to : (pair +% 1 < extra.count ? LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: extra[pair +% 1], depth: depth +% 1) : 0xFFFF_FFFF)
@@ -238,7 +238,7 @@ pub struct LlvmExprP2 {
 
     /// Returns `true` when `node` is the identifier `nil`.
     pub static fun isNilIdentNode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> bool {
-        let ti = (node != 0 && AstArena.nodeKind(ast, node) == AstKind.ident()) ? (AstArena.nodeToken(ast, node) as usize) : tokens.count
+        let ti = (node != 0 && AstArena.nodeKind(ast, node) == AstKind.ident) ? (AstArena.nodeToken(ast, node) as usize) : tokens.count
         ti < tokens.count && AstArena.tokenMatches(src, tokens[ti], b"nil")
     }
 
@@ -375,7 +375,7 @@ pub struct LlvmExprP2 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32,
         _ lvars: Span<u64>, baseN: u32, btok: u32, mtok: u32, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
-        if AstArena.nodeKind(ast, baseN) != AstKind.ident() {
+        if AstArena.nodeKind(ast, baseN) != AstKind.ident {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let lval: LlvmVal = LlvmExprP1.lvarFind(src, tokens, btok, lvars, bst)
@@ -402,11 +402,11 @@ pub struct LlvmExprP2 {
     pub static fun resolveFieldRecvOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, recvN: u32
     ) -> u32 {
-        if AstArena.nodeKind(ast, recvN) != AstKind.member() {
+        if AstArena.nodeKind(ast, recvN) != AstKind.member {
             return 0xFFFF_FFFF
         }
         let baseN: u32 = AstArena.nodeA(ast, recvN)
-        if AstArena.nodeKind(ast, baseN) != AstKind.ident() {
+        if AstArena.nodeKind(ast, baseN) != AstKind.ident {
             return 0xFFFF_FFFF
         }
         let lo: u32 = LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, baseN), lvars, bst)
@@ -426,7 +426,7 @@ pub struct LlvmExprP2 {
     pub static fun resolveEnumCaseRecvOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ bst: Span<u32>, recvN: u32
     ) -> u32 {
-        if AstArena.nodeKind(ast, recvN) != AstKind.member() {
+        if AstArena.nodeKind(ast, recvN) != AstKind.member {
             return 0xFFFF_FFFF
         }
         let baseN: u32 = AstArena.nodeA(ast, recvN)
@@ -459,7 +459,7 @@ pub struct LlvmExprP2 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ bst: Span<u32>, recvN: u32
     ) -> u32 {
         let rk: u32 = AstArena.nodeKind(ast, recvN)
-        if rk == AstKind.member() {
+        if rk == AstKind.member {
             let ib: u32 = AstArena.nodeA(ast, recvN)
             let rawTok: u32 = AstArena.nodeToken(ast, ib)
             if LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: ib, nameToken: rawTok) {
@@ -472,7 +472,7 @@ pub struct LlvmExprP2 {
                 return LlvmComputedOps.staticGetterRetOwnerTok(src, tokens, syms, bst, ownerToken: itok, nameToken: AstArena.nodeToken(ast, recvN))
             }
         }
-        rk == AstKind.ident() ? LlvmExprP2.resolveIdentConstOwner(src, tokens, syms, bst, btok: AstArena.nodeToken(ast, recvN)) : 0xFFFF_FFFF
+        rk == AstKind.ident ? LlvmExprP2.resolveIdentConstOwner(src, tokens, syms, bst, btok: AstArena.nodeToken(ast, recvN)) : 0xFFFF_FFFF
     }
 
     /// Resolves the chained return-owner token of an inner call expression.

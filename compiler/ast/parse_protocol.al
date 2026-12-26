@@ -29,7 +29,7 @@ pub struct AstProtocolParser {
             let gParam: u32 = AstArena.bump(tokens, &st)
             let _cl: u32 = AstArena.bump(tokens, &st)
             let gBound: u32 = AstArena.bump(tokens, &st)
-            members[nIn] = AstArena.alloc(&ast, &st, kind: AstKind.conformanceDeclaration(), aux: 1, tok: gParam, a: gBound, b: 0)
+            members[nIn] = AstArena.alloc(&ast, &st, kind: AstKind.conformanceDeclaration, aux: 1, tok: gParam, a: gBound, b: 0)
             return nIn +% 1
         }
         nIn
@@ -56,18 +56,18 @@ pub struct AstProtocolParser {
         if AstProtocolParser.shouldRecordNegConformance(inWhere: inWhere, angle: angle, prevKind: prevKind, tokens, st) {
             let _tl: u32 = AstArena.bump(tokens, &st)
             let pTok: u32 = AstArena.bump(tokens, &st)
-            members[nIn] = AstArena.alloc(&ast, &st, kind: AstKind.conformanceDeclaration(), aux: 2, tok: pTok, a: 0, b: 0)
+            members[nIn] = AstArena.alloc(&ast, &st, kind: AstKind.conformanceDeclaration, aux: 2, tok: pTok, a: 0, b: 0)
             return nIn +% 1
         }
         if AstProtocolParser.shouldRecordUncheckedConformance(inWhere: inWhere, angle: angle, prevKind: prevKind, src, tokens, st) {
             let _at: u32 = AstArena.bump(tokens, &st)
             let pTok: u32 = AstArena.bump(tokens, &st)
-            members[nIn] = AstArena.alloc(&ast, &st, kind: AstKind.conformanceDeclaration(), aux: 3, tok: pTok, a: 0, b: 0)
+            members[nIn] = AstArena.alloc(&ast, &st, kind: AstKind.conformanceDeclaration, aux: 3, tok: pTok, a: 0, b: 0)
             return nIn +% 1
         }
         if AstProtocolParser.shouldRecordConformance(inWhere: inWhere, angle: angle, prevKind: prevKind, nextKind: tokenKind(AstArena.cur(tokens, st))) {
             let pTok: u32 = AstArena.bump(tokens, &st)
-            members[nIn] = AstArena.alloc(&ast, &st, kind: AstKind.conformanceDeclaration(), aux: 0, tok: pTok, a: 0, b: 0)
+            members[nIn] = AstArena.alloc(&ast, &st, kind: AstKind.conformanceDeclaration, aux: 0, tok: pTok, a: 0, b: 0)
             return nIn +% 1
         }
         nIn
@@ -149,7 +149,7 @@ pub struct AstProtocolParser {
             }
             let ty: u32 = AstExprParser.parseType(src, tokens, &ast, &st)
             if n < params.count {
-                params[n] = AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: 0, tok: nameTok, a: ty, b: nameTok)
+                params[n] = AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration, aux: 0, tok: nameTok, a: ty, b: nameTok)
                 n +%= 1
             }
             if tokenKind(AstArena.cur(tokens, st)) == 39 {
@@ -213,7 +213,7 @@ pub struct AstProtocolParser {
         AstArena.pushExtra(&extra, &st, guardNode)
         AstArena.pushExtra(&extra, &st, predOff)
         AstArena.pushExtra(&extra, &st, predCnt)
-        AstArena.alloc(&ast, &st, kind: AstKind.axiomDeclaration(), aux: 0, tok: nameTok, a: meta, b: 0)
+        AstArena.alloc(&ast, &st, kind: AstKind.axiomDeclaration, aux: 0, tok: nameTok, a: meta, b: 0)
     }
 
     private static fun skipSpecBrace(_ tokens: Span<u64>, from pos: usize) -> usize {
@@ -350,7 +350,7 @@ pub struct AstProtocolParser {
             let _rb: u32 = AstArena.bump(tokens, &st)
         }
         let off: u32 = AstArena.commitList(&extra, &st, members, count: n)
-        AstArena.alloc(&ast, &st, kind: AstKind.protocolDeclaration(), aux: 0, tok: nameTok, a: off, b: n as u32)
+        AstArena.alloc(&ast, &st, kind: AstKind.protocolDeclaration, aux: 0, tok: nameTok, a: off, b: n as u32)
     }
 }
 
@@ -367,7 +367,7 @@ test "AstProtocolParser parses an empty protocol declaration with its name token
     var st = Span<u32>(stack: 8)
     st[1] = 1
     let p: u32 = AstProtocolParser.parseProtocol(src, toks, &ast, &extra, &st)
-    expect(AstArena.nodeKind(ast, p) == AstKind.protocolDeclaration() && AstArena.nodeToken(ast, p) == 1 && st[0] == 4)
+    expect(AstArena.nodeKind(ast, p) == AstKind.protocolDeclaration && AstArena.nodeToken(ast, p) == 1 && st[0] == 4)
 
     // Regression: bodyless `fun` requirement followed by `var prop: T { get }` must NOT be mistaken for a default method!
     let src2: Span<u8> = "protocol P { fun f() -> u32 var x: u32 { get } }"
@@ -391,5 +391,5 @@ test "AstProtocolParser parses an empty protocol declaration with its name token
     var st2 = Span<u32>(stack: 8)
     st2[1] = 1
     let p2: u32 = AstProtocolParser.parseProtocol(src2, t2, &ast, &extra, &st2)
-    expect(AstArena.nodeKind(ast, p2) == AstKind.protocolDeclaration() && st2[3] == 0)
+    expect(AstArena.nodeKind(ast, p2) == AstKind.protocolDeclaration && st2[3] == 0)
 }

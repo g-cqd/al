@@ -14,7 +14,7 @@ test "AST parsers handle compound wrapping/shift ops, guard, if-let, for-await &
     var extra = Span<u32>(stack: 512)
     var st = Span<u32>(stack: 8)
     let root: u32 = AstModParser.parseModule(src, toks[0..tn], &ast, &extra, &st)
-    expect(root != 0 && st[3] == 0 && AstArena.nodeKind(ast, root) == AstKind.moduleNode())
+    expect(root != 0 && st[3] == 0 && AstArena.nodeKind(ast, root) == AstKind.moduleNode)
     expect(AstArena.nodeB(ast, root) == 1)
 }
 
@@ -30,7 +30,7 @@ test "parse_mod_members captures @derive(Codable, Observable), @field(N) & @igno
     expect(root != 0 && st[3] == 0)
     let dOff = AstArena.nodeA(ast, root) as usize
     let stNode: u32 = extra[dOff]
-    expect(AstArena.nodeKind(ast, stNode) == AstKind.structDeclaration())
+    expect(AstArena.nodeKind(ast, stNode) == AstKind.structDeclaration)
     expect((AstArena.nodeAux(ast, stNode) & 0xC000) == 0xC000)
     let mOff = AstArena.nodeA(ast, stNode) as usize
     let f0: u32 = extra[mOff]

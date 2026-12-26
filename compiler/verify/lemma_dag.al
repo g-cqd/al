@@ -42,7 +42,7 @@ pub struct LemmaDag {
     /// Returns `true` iff `fnNode` is a `lemma` declaration (`lemma*` name or `@lemma` attribute).
     pub static fun isLemmaFun(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, fnNode: u32) -> bool
     spec { effects no_alloc, no_recursion } {
-        if fnNode == 0 || AstArena.nodeKind(ast, fnNode) != AstKind.funDeclaration() { return false }
+        if fnNode == 0 || AstArena.nodeKind(ast, fnNode) != AstKind.funDeclaration { return false }
         let ft: u32 = AstArena.nodeToken(ast, fnNode)
         if (ft as usize) >= tokens.count { return false }
         LemmaDag.hasLemmaPrefix(src, tokens[ft as usize]) || LemmaDag.hasLemmaAttrBefore(src, tokens, fnTok: ft)
@@ -93,11 +93,11 @@ pub struct LemmaDag {
             if dOff +% i >= extra.count || n >= 128 { break }
             let d: u32 = extra[dOff +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
-            if dk == AstKind.funDeclaration() && LemmaDag.isLemmaFun(src, tokens, ast, fnNode: d) {
+            if dk == AstKind.funDeclaration && LemmaDag.isLemmaFun(src, tokens, ast, fnNode: d) {
                 fnNodes[n] = d
                 fnHashes[n] = AstArena.tokenHash(src, tokens[AstArena.nodeToken(ast, d) as usize])
                 n +%= 1
-            } else if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() {
+            } else if dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration {
                 n = LemmaDag.collectStructLemmas(src, tokens, ast, extra, structNode: d, &fnNodes, &fnHashes, count: n)
             }
         }
@@ -191,11 +191,11 @@ pub struct LemmaDag {
             sp[0] -%= 1
             let cur: u32 = work[sp[0]]
             if cur == 0 { continue }
-            if AstArena.nodeKind(ast, cur) == AstKind.call() {
+            if AstArena.nodeKind(ast, cur) == AstKind.call {
                 let callee: u32 = AstArena.nodeA(ast, cur)
                 if callee != 0 {
                     let ck: u32 = AstArena.nodeKind(ast, callee)
-                    if ck == AstKind.ident() || ck == AstKind.member() {
+                    if ck == AstKind.ident || ck == AstKind.member {
                         LemmaDag.recordLemmaEdge(calleeTok: AstArena.nodeToken(ast, callee), src, tokens, fnHashes, n: n, &seen, &colIdx, &edgePos)
                     }
                 }

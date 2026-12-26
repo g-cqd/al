@@ -58,6 +58,15 @@ pub struct LlvmRenderNames {
         }
     }
 
+    /// Emits `0x` followed by 16 uppercase hexadecimal digits (for IEEE-754 LLVM IR hex float constants).
+    pub static fun putHex64(out: inout Span<u8>, cur: inout Span<u32>, _ v: u64) {
+        C11Buf.putW(&out, &cur, 0x7830, len: 2)
+        for i in 0..16 {
+            let nib = ((v >> ((60 -% (i *% 4)) as u64)) & 0xF) as u8
+            C11Buf.putB(&out, &cur, (nib < 10 ? (48 +% nib) : (55 +% nib)) as u8)
+        }
+    }
+
     pub static fun putRegister(out: inout Span<u8>, cur: inout Span<u32>, _ r: u32) {
         if r >= 0xC000 {
             C11Buf.putU32(&out, &cur, r & 0x3FFF)

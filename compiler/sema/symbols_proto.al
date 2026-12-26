@@ -29,7 +29,7 @@ pub struct SemaProto {
                 break
             }
             let m: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, m) == AstKind.funDeclaration()
+            if AstArena.nodeKind(ast, m) == AstKind.funDeclaration
                 && SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, m)) == nameHash
             {
                 return true
@@ -40,8 +40,8 @@ pub struct SemaProto {
 
     private static fun isDeclForProto(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, d: u32, protoHash: u64) -> bool {
         let dk: u32 = AstArena.nodeKind(ast, d)
-        let isProtoDecl: bool = dk == AstKind.protocolDeclaration()
-        let isProtoExt: bool = dk == AstKind.structDeclaration() && (AstArena.nodeAux(ast, d) & 32) != 0
+        let isProtoDecl: bool = dk == AstKind.protocolDeclaration
+        let isProtoExt: bool = dk == AstKind.structDeclaration && (AstArena.nodeAux(ast, d) & 32) != 0
         (isProtoDecl || isProtoExt) && SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, d)) == protoHash
     }
 
@@ -57,7 +57,7 @@ pub struct SemaProto {
                 break
             }
             let fnN: u32 = extra[pOff +% k]
-            if AstArena.nodeKind(ast, fnN) != AstKind.funDeclaration() {
+            if AstArena.nodeKind(ast, fnN) != AstKind.funDeclaration {
                 continue
             }
             let mHash: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, fnN))
@@ -98,7 +98,7 @@ pub struct SemaProto {
                 break
             }
             let cm: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, cm) != AstKind.conformanceDeclaration() || AstArena.nodeAux(ast, cm) != 0 {
+            if AstArena.nodeKind(ast, cm) != AstKind.conformanceDeclaration || AstArena.nodeAux(ast, cm) != 0 {
                 continue
             }
             let pHash: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, cm))
@@ -175,7 +175,7 @@ pub struct SemaProto {
                 break
             }
             let d: u32 = extra[dOff +% di]
-            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration() || (AstArena.nodeAux(ast, d) & 32) != 0 {
+            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration || (AstArena.nodeAux(ast, d) & 32) != 0 {
                 continue
             }
             let mOff = AstArena.nodeA(ast, d) as usize
@@ -185,7 +185,7 @@ pub struct SemaProto {
                     break
                 }
                 let cm: u32 = extra[mOff +% j]
-                if AstArena.nodeKind(ast, cm) == AstKind.conformanceDeclaration()
+                if AstArena.nodeKind(ast, cm) == AstKind.conformanceDeclaration
                     && AstArena.nodeAux(ast, cm) == 0
                     && SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, cm)) == pHash
                 {
@@ -207,7 +207,7 @@ pub struct SemaProto {
                 break
             }
             let m: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, m) == AstKind.conformanceDeclaration() && AstArena.nodeAux(ast, m) == 1 {
+            if AstArena.nodeKind(ast, m) == AstKind.conformanceDeclaration && AstArena.nodeAux(ast, m) == 1 {
                 outPair[0] = AstArena.nodeToken(ast, m)
                 outPair[1] = AstArena.nodeA(ast, m)
                 return true
@@ -295,9 +295,9 @@ pub struct SemaProto {
             }
             let m: u32 = extra[mOffset +% j]
             let mk: u32 = AstArena.nodeKind(ast, m)
-            if mk == AstKind.conformanceDeclaration() {
+            if mk == AstKind.conformanceDeclaration {
                 SemaProto.updateConformanceTraitFlags(src, tokens, ast, confNode: m, &tFlags)
-            } else if mk == AstKind.funDeclaration() && SemaTraits.isManualEqOrHashFun(src, tokens, ast, extra, fnNode: m) {
+            } else if mk == AstKind.funDeclaration && SemaTraits.isManualEqOrHashFun(src, tokens, ast, extra, fnNode: m) {
                 tFlags[0] = 0
             }
         }
@@ -334,7 +334,7 @@ pub struct SemaProto {
 
     /// Infers the concrete struct token returned by an opaque `-> some Protocol` function body (`0xFFFF_FFFF` if unknown).
     pub static fun inferOpaqueReturnToken(_ ast: Span<u32>, _ extra: Span<u32>, bodyNode: u32) -> u32 {
-        if bodyNode == 0 || AstArena.nodeKind(ast, bodyNode) != AstKind.block() {
+        if bodyNode == 0 || AstArena.nodeKind(ast, bodyNode) != AstKind.block {
             return 0xFFFF_FFFF
         }
         let off = AstArena.nodeA(ast, bodyNode) as usize
@@ -344,8 +344,8 @@ pub struct SemaProto {
         }
         let lastS: u32 = extra[off +% cnt -% 1]
         let sk: u32 = AstArena.nodeKind(ast, lastS)
-        let exprN: u32 = (sk == AstKind.expressionStatement() || sk == AstKind.returnStatement()) ? AstArena.nodeA(ast, lastS) : lastS
-        if AstArena.nodeKind(ast, exprN) == AstKind.call() && AstArena.nodeKind(ast, AstArena.nodeA(ast, exprN)) == AstKind.ident() {
+        let exprN: u32 = (sk == AstKind.expressionStatement || sk == AstKind.returnStatement) ? AstArena.nodeA(ast, lastS) : lastS
+        if AstArena.nodeKind(ast, exprN) == AstKind.call && AstArena.nodeKind(ast, AstArena.nodeA(ast, exprN)) == AstKind.ident {
             return AstArena.nodeToken(ast, AstArena.nodeA(ast, exprN))
         }
         0xFFFF_FFFF

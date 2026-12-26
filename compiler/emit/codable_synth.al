@@ -149,7 +149,7 @@ pub struct CodableSynth {
         for i in 0..dCnt {
             if dOff +% i >= extra.count { break }
             let d: u32 = extra[dOff +% i]
-            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration() { continue }
+            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration { continue }
             let ti = AstArena.nodeToken(ast, d) as usize
             if ti < tokens.count && tokenLength(tokens[ti]) == tLen
                 && SynthCore.sliceEq(src, aLo: tokenOffset(tokens[ti]), aHi: tokenOffset(tokens[ti]) +% tLen, bLo: tOff, bHi: tOff +% tLen)
@@ -169,7 +169,7 @@ pub struct CodableSynth {
         for j in 0..mCnt {
             if mOff +% j >= extra.count { break }
             let m: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration() { continue }
+            if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration { continue }
             let ft: u32 = AstArena.nodeA(ast, m)
             let fk: u32 = CodableSynth.fieldTypeKind(src, tokens, ast, typeNode: ft)
             if (AstArena.nodeAux(ast, m) & 32) != 0 || (fk & 0x200) != 0 { return true }
@@ -215,7 +215,7 @@ pub struct CodableSynth {
         for j in 0..mCnt {
             if mOff +% j >= extra.count { break }
             let m: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, m) == AstKind.conformanceDeclaration() && AstArena.nodeAux(ast, m) == 0 {
+            if AstArena.nodeKind(ast, m) == AstKind.conformanceDeclaration && AstArena.nodeAux(ast, m) == 0 {
                 let ti = AstArena.nodeToken(ast, m) as usize
                 if ti < tokens.count {
                     if AstArena.tokenMatches(src, tokens[ti], b"Codable") { mode |= 3 }
@@ -239,7 +239,7 @@ pub struct CodableSynth {
         for i in 0..mCnt {
             if mOff +% i >= extra.count { break }
             let m: u32 = extra[mOff +% i]
-            if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration() { continue }
+            if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration { continue }
             guard n < 63 && n < fieldNodes.count else { return false }
             let fAux: u32 = AstArena.nodeAux(ast, m)
             let ft: u32 = AstArena.nodeA(ast, m)
@@ -276,7 +276,7 @@ pub struct CodableSynth {
         for i in 0..dCnt {
             if dOff +% i >= extra.count { break }
             let d: u32 = extra[dOff +% i]
-            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration() { continue }
+            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration { continue }
             let ti = AstArena.nodeToken(ast, d) as usize
             if ti >= tokens.count || tokenLength(tokens[ti]) != sLen { continue }
             if !SynthCore.sliceEq(src, aLo: tokenOffset(tokens[ti]), aHi: tokenOffset(tokens[ti]) +% sLen, bLo: sOff, bHi: sOff +% sLen) { continue }
@@ -285,7 +285,7 @@ pub struct CodableSynth {
             for j in 0..mCnt {
                 if mOff +% j >= extra.count { break }
                 let m: u32 = extra[mOff +% j]
-                if AstArena.nodeKind(ast, m) == AstKind.funDeclaration() {
+                if AstArena.nodeKind(ast, m) == AstKind.funDeclaration {
                     let mt = AstArena.nodeToken(ast, m) as usize
                     if mt < tokens.count && AstArena.tokenMatches(src, tokens[mt], fnName) { return true }
                 }
@@ -429,7 +429,7 @@ pub struct CodableSynth {
         for i in 0..dCnt {
             if dOff +% i >= extra.count { break }
             let d: u32 = extra[dOff +% i]
-            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration() || (AstArena.nodeAux(ast, d) & 32) != 0 { continue }
+            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration || (AstArena.nodeAux(ast, d) & 32) != 0 { continue }
             let mode: u32 = CodableSynth.structCodingMode(src, tokens, ast, extra, d: d)
             if mode == 0 { continue }
             if !CodableSynth.collectStructFields(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: d, &fNodes, &fTags, &fKinds, &fCnt) {

@@ -34,13 +34,13 @@ pub struct LlvmSync {
             && AstArena.tokenIsWord(src, tokens[nameToken as usize], 0x6E7572, len: 3)
     }
 
-    /// Extracts the `{` token index from a trailing `AstKind.closureExpression()` argument, or `0xFFFF_FFFF`.
+    /// Extracts the `{` token index from a trailing `AstKind.closureExpression` argument, or `0xFFFF_FFFF`.
     pub static fun closureLbToken(_ ast: Span<u32>, _ extra: Span<u32>, argOff: usize, argIdx: usize, argc: usize) -> u32 {
         if argIdx >= argc || argOff +% argIdx >= extra.count {
             return 0xFFFF_FFFF
         }
         let vn: u32 = AstArena.nodeA(ast, extra[argOff +% argIdx])
-        AstArena.nodeKind(ast, vn) == AstKind.closureExpression() ? AstArena.nodeToken(ast, vn) : 0xFFFF_FFFF
+        AstArena.nodeKind(ast, vn) == AstKind.closureExpression ? AstArena.nodeToken(ast, vn) : 0xFFFF_FFFF
     }
 
     /// Enqueues a thunk `(id, lbTok, tag, snapN)` into `bst[188..252]` and returns its allocated `id`.

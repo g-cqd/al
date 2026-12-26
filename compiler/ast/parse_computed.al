@@ -77,7 +77,7 @@ pub struct AstComputedParser {
             let exprN: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
             let cnt = cntBox[0] as usize
             if exprN != 0 && cnt < clauses.count {
-                clauses[cnt] = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement(), aux: isEns, tok: kwTok, a: exprN, b: 0)
+                clauses[cnt] = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement, aux: isEns, tok: kwTok, a: exprN, b: 0)
                 cntBox[0] = (cnt +% 1) as u32
             }
             return 0
@@ -109,7 +109,7 @@ pub struct AstComputedParser {
         let cnt = cntBox[0] as usize
         if cnt > 0 {
             let off: u32 = AstArena.commitList(&extra, &st, clauses, count: cnt)
-            st[6] = AstArena.alloc(&ast, &st, kind: AstKind.block(), aux: 0, tok: 0, a: off, b: cnt as u32)
+            st[6] = AstArena.alloc(&ast, &st, kind: AstKind.block, aux: 0, tok: 0, a: off, b: cnt as u32)
             flags |= 512
         }
         flags
@@ -125,7 +125,7 @@ pub struct AstComputedParser {
         AstArena.pushExtra(&extra, &st, pCount as u32)
         AstArena.pushExtra(&extra, &st, returnType)
         AstArena.pushExtra(&extra, &st, specNode)
-        AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: aux, tok: nameToken, a: metadataOffset, b: body)
+        AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration, aux: aux, tok: nameToken, a: metadataOffset, b: body)
     }
 
     /// Parses a getter body at the cursor (`{`) into `fun name(self) -> T` (no receiver when `isStatic`).
@@ -169,7 +169,7 @@ pub struct AstComputedParser {
         var params = Span<u32>(stack: 2)
         params[0] = AstFamily1.allocReceiver(&ast, &st, mode: 3, owned: false, selfToken: selfTok, keywordToken: setToken)
         let vTok: u32 = valueTok != 0xFFFF_FFFF ? valueTok : setToken
-        params[1] = AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: 0, tok: vTok, a: typeNode, b: 0xFFFF_FFFF)
+        params[1] = AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration, aux: 0, tok: vTok, a: typeNode, b: 0xFFFF_FFFF)
         let body: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
         AstComputedParser.allocFun(&ast, &extra, &st, params, pCount: 2, returnType: 0, specNode: sNode, nameToken: nameToken, aux: sFlags | Wire.funSetterFlag, body: body)
     }
@@ -230,7 +230,7 @@ pub struct AstComputedParser {
     }
 
     private static fun accessorKind(_ ast: Span<u32>, _ node: u32) -> u32 {
-        if AstArena.nodeKind(ast, node) != AstKind.funDeclaration() {
+        if AstArena.nodeKind(ast, node) != AstKind.funDeclaration {
             return 0
         }
         (AstArena.nodeAux(ast, node) & Wire.funAccessorMask) != 0 ? (AstArena.nodeAux(ast, node) & Wire.funAccessorMask) : 1

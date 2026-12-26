@@ -84,7 +84,7 @@ pub struct OwnershipLinear {
 
     /// Consumes `node` ONLY when it is a plain identifier naming an explicitly-consumed (non-auto-released) linear binding.
     pub static fun moveIfExplicitLinear(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, _ names: Span<u64>, flags: inout Span<u32>, state: inout Span<u32>) {
-        if node == 0 || AstArena.nodeKind(ast, node) != AstKind.ident() {
+        if node == 0 || AstArena.nodeKind(ast, node) != AstKind.ident {
             return
         }
         let tok: u32 = AstArena.nodeToken(ast, node)
@@ -96,7 +96,7 @@ pub struct OwnershipLinear {
 
     /// Consumes `node` when it is a plain identifier naming a linear binding (`let y = x`, `return x`, tail `x`).
     pub static fun moveIfLinear(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, _ names: Span<u64>, flags: inout Span<u32>, state: inout Span<u32>) {
-        if node == 0 || AstArena.nodeKind(ast, node) != AstKind.ident() {
+        if node == 0 || AstArena.nodeKind(ast, node) != AstKind.ident {
             return
         }
         let tok: u32 = AstArena.nodeToken(ast, node)
@@ -145,16 +145,16 @@ pub struct OwnershipLinear {
     }
 
     private static fun callReturnsLinear(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, exprNode: u32, _ state: Span<u32>) -> bool {
-        if AstArena.nodeKind(ast, exprNode) != AstKind.call() {
+        if AstArena.nodeKind(ast, exprNode) != AstKind.call {
             return false
         }
         let callee: u32 = AstArena.nodeA(ast, exprNode)
         let ck: u32 = AstArena.nodeKind(ast, callee)
         var s: u32 = 0xFFFF_FFFF
-        if ck == AstKind.ident() {
+        if ck == AstKind.ident {
             s = SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, callee)))
         }
-        else if ck == AstKind.member() && AstArena.nodeKind(ast, AstArena.nodeA(ast, callee)) == AstKind.ident() {
+        else if ck == AstKind.member && AstArena.nodeKind(ast, AstArena.nodeA(ast, callee)) == AstKind.ident {
             s = SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: AstArena.nodeToken(ast, AstArena.nodeA(ast, callee)), nameToken: AstArena.nodeToken(ast, callee)))
         }
         if s == 0xFFFF_FFFF {
@@ -173,11 +173,11 @@ pub struct OwnershipLinear {
             return
         }
         let k: u32 = AstArena.nodeKind(ast, blk)
-        if k == AstKind.returnStatement() {
+        if k == AstKind.returnStatement {
             OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, blk), code: OwnershipEnv.codeLinearLeak, &state)
             return
         }
-        if k == AstKind.block() {
+        if k == AstKind.block {
             let off = AstArena.nodeA(ast, blk) as usize
             let cnt = AstArena.nodeB(ast, blk) as usize
             for i in 0..cnt {
@@ -187,7 +187,7 @@ pub struct OwnershipLinear {
             }
             return
         }
-        if k == AstKind.ifStatement() {
+        if k == AstKind.ifStatement {
             let pair = AstArena.nodeB(ast, blk) as usize
             if pair +% 1 < extra.count {
                 OwnershipLinear.rejectDeferReturn(src, tokens, ast, extra, blk: extra[pair], depth: depth +% 1, &state)
@@ -366,7 +366,7 @@ pub struct OwnershipLinear {
                 break
             }
             let m: u32 = extra[mOff +% i]
-            if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration() {
+            if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration {
                 continue
             }
             let typeNode: u32 = AstArena.nodeA(ast, m)
@@ -400,7 +400,7 @@ pub struct OwnershipLinear {
                 break
             }
             let m: u32 = extra[mOff +% i]
-            if AstArena.nodeKind(ast, m) != AstKind.enumCase() || (AstArena.nodeAux(ast, m) & 1) == 0 {
+            if AstArena.nodeKind(ast, m) != AstKind.enumCase || (AstArena.nodeAux(ast, m) & 1) == 0 {
                 continue
             }
             let pTok: u32 = AstArena.nodeB(ast, m)
@@ -420,7 +420,7 @@ pub struct OwnershipLinear {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
         symbolCount: u32, functionNode: u32
     ) -> u32 {
-        if AstArena.nodeKind(ast, functionNode) != AstKind.funDeclaration() {
+        if AstArena.nodeKind(ast, functionNode) != AstKind.funDeclaration {
             return 0
         }
         let mOff = AstArena.nodeA(ast, functionNode) as usize
@@ -442,6 +442,6 @@ test "OwnershipLinear accepts empty non-linear struct with zero linear fields" {
     var syms = Span<u64>(stack: 8)
     var st = Span<u32>(stack: 8)
     st[1] = 1
-    let sn: u32 = AstArena.alloc(&ast, &st, kind: AstKind.structDeclaration(), aux: 0, tok: 0, a: 0, b: 0)
+    let sn: u32 = AstArena.alloc(&ast, &st, kind: AstKind.structDeclaration, aux: 0, tok: 0, a: 0, b: 0)
     expect(OwnershipLinear.checkStructLinearFields(src, toks, ast, extra, syms, symbolCount: 0, structNode: sn) == 0)
 }

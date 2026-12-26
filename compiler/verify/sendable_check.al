@@ -37,11 +37,11 @@ pub struct SendableCheck {
     }
 
     private static fun isTaskGroupRunCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callNode: u32) -> bool {
-        if AstArena.nodeKind(ast, callNode) != AstKind.call() || AstArena.nodeAux(ast, callNode) != 2 {
+        if AstArena.nodeKind(ast, callNode) != AstKind.call || AstArena.nodeAux(ast, callNode) != 2 {
             return false
         }
         let cal: u32 = AstArena.nodeA(ast, callNode)
-        if AstArena.nodeKind(ast, cal) != AstKind.member() {
+        if AstArena.nodeKind(ast, cal) != AstKind.member {
             return false
         }
         let baseTok = AstArena.nodeToken(ast, AstArena.nodeA(ast, cal)) as usize
@@ -60,7 +60,7 @@ pub struct SendableCheck {
             return 0
         }
         let vn: u32 = AstArena.nodeA(ast, extra[aOff +% 1])
-        AstArena.nodeKind(ast, vn) == AstKind.closureExpression()
+        AstArena.nodeKind(ast, vn) == AstKind.closureExpression
         ? SendableScan.scanClosureTokens(src, tokens, syms, symCount: symCount, keys, kinds, outerCnt: outerCnt, lbTok: AstArena.nodeToken(ast, vn))
         : 0
     }
@@ -74,7 +74,7 @@ pub struct SendableCheck {
             return 1
         }
         let blk: u32 = AstArena.nodeB(ast, st)
-        if blk == 0 || AstArena.nodeKind(ast, blk) != AstKind.block() {
+        if blk == 0 || AstArena.nodeKind(ast, blk) != AstKind.block {
             return 0
         }
         let sOff = AstArena.nodeA(ast, blk) as usize
@@ -83,7 +83,7 @@ pub struct SendableCheck {
             return 0
         }
         let lastSt: u32 = extra[sOff +% sLen -% 1]
-        let tailExpr: u32 = AstArena.nodeKind(ast, lastSt) == AstKind.expressionStatement() ? AstArena.nodeA(ast, lastSt) : lastSt
+        let tailExpr: u32 = AstArena.nodeKind(ast, lastSt) == AstKind.expressionStatement ? AstArena.nodeA(ast, lastSt) : lastSt
         var pOut = Span<u64>(stack: 1)
         ActorProtoCheck.classifyInitExprKind(src, tokens, ast, extra, syms, keys, kinds, prefs, sc, initNode: tailExpr, &pOut) != 0 ? 1 : 0
     }
@@ -101,7 +101,7 @@ pub struct SendableCheck {
         nwd[1] = wd[1] +% 1
         let e1: u32 = SendableCheck.walkBlock(src, tokens, ast, extra, syms, nwd, blk: extra[pair], &keys, &kinds, &prefs, &cnt)
         let elseN: u32 = extra[pair +% 1]
-        let e2: u32 = AstArena.nodeKind(ast, elseN) == AstKind.ifStatement()
+        let e2: u32 = AstArena.nodeKind(ast, elseN) == AstKind.ifStatement
         ? SendableCheck.walkIfBranches(src, tokens, ast, extra, syms, nwd, st: elseN, &keys, &kinds, &prefs, &cnt)
         : SendableCheck.walkBlock(src, tokens, ast, extra, syms, nwd, blk: elseN, &keys, &kinds, &prefs, &cnt)
         e1 +% e2
@@ -130,19 +130,19 @@ pub struct SendableCheck {
         _ wd: Span<u32>, st: u32, keys: inout Span<u64>, kinds: inout Span<u32>, prefs: inout Span<u64>, cnt: inout Span<usize>
     ) -> u32 {
         let sk: u32 = AstArena.nodeKind(ast, st)
-        if sk == AstKind.ifStatement() {
+        if sk == AstKind.ifStatement {
             return SendableCheck.walkIfBranches(src, tokens, ast, extra, syms, wd, st: st, &keys, &kinds, &prefs, &cnt)
         }
-        if sk == AstKind.switchStatement() {
+        if sk == AstKind.switchStatement {
             return SendableCheck.walkSwitchArms(src, tokens, ast, extra, syms, wd, st: st, &keys, &kinds, &prefs, &cnt)
         }
         var nwd = Span<u32>(stack: 2)
         nwd[0] = wd[0]
         nwd[1] = wd[1] +% 1
-        if sk == AstKind.deferStatement() {
+        if sk == AstKind.deferStatement {
             return SendableCheck.walkBlock(src, tokens, ast, extra, syms, nwd, blk: AstArena.nodeA(ast, st), &keys, &kinds, &prefs, &cnt)
         }
-        if sk == AstKind.block() {
+        if sk == AstKind.block {
             return SendableCheck.walkBlock(src, tokens, ast, extra, syms, nwd, blk: st, &keys, &kinds, &prefs, &cnt)
         }
         SendableScan.isLoopStmtKind(sk) ? SendableCheck.walkBlock(src, tokens, ast, extra, syms, nwd, blk: AstArena.nodeB(ast, st), &keys, &kinds, &prefs, &cnt) : 0
@@ -178,7 +178,7 @@ pub struct SendableCheck {
         info[1] = AstArena.nodeToken(ast, st)
         info[2] = AstArena.nodeA(ast, st)
         info[3] = initN
-        info[4] = AstArena.nodeKind(ast, st) == AstKind.variableStatement() ? 1 : 0
+        info[4] = AstArena.nodeKind(ast, st) == AstKind.variableStatement ? 1 : 0
         SendableCheck.recordBinding(src, tokens, ast, extra, syms, info, &keys, &kinds, &prefs, &cnt)
         tgErr
     }
@@ -191,13 +191,13 @@ pub struct SendableCheck {
             return 0
         }
         let sk: u32 = AstArena.nodeKind(ast, st)
-        if sk == AstKind.letStatement() && AstArena.nodeAux(ast, st) == 3 {
+        if sk == AstKind.letStatement && AstArena.nodeAux(ast, st) == 3 {
             return SendableCheck.handleAsyncLetStmt(src, tokens, ast, extra, syms, symCount: wd[0], st: st, &keys, &kinds, &prefs, &cnt)
         }
-        if sk == AstKind.letStatement() || sk == AstKind.variableStatement() {
+        if sk == AstKind.letStatement || sk == AstKind.variableStatement {
             return SendableCheck.handleBindingStmt(src, tokens, ast, extra, syms, symCount: wd[0], st: st, &keys, &kinds, &prefs, &cnt)
         }
-        let tgCall: u32 = sk == AstKind.call() ? st : (sk == AstKind.expressionStatement() ? AstArena.nodeA(ast, st) : 0)
+        let tgCall: u32 = sk == AstKind.call ? st : (sk == AstKind.expressionStatement ? AstArena.nodeA(ast, st) : 0)
         if tgCall != 0 && SendableCheck.isTaskGroupRunCall(src, tokens, ast, callNode: tgCall) {
             return SendableCheck.scanTaskGroupCall(src, tokens, ast, extra, syms, symCount: wd[0], keys, kinds, outerCnt: cnt[0], callN: tgCall)
         }
@@ -208,7 +208,7 @@ pub struct SendableCheck {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
         _ wd: Span<u32>, blk: u32, keys: inout Span<u64>, kinds: inout Span<u32>, prefs: inout Span<u64>, cnt: inout Span<usize>
     ) -> u32 {
-        if blk == 0 || wd[1] > 20 || AstArena.nodeKind(ast, blk) != AstKind.block() {
+        if blk == 0 || wd[1] > 20 || AstArena.nodeKind(ast, blk) != AstKind.block {
             return 0
         }
         let savedCnt: usize = cnt[0]

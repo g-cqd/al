@@ -226,13 +226,13 @@ pub struct LlvmWide128 {
             return false
         }
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.intLiteral() {
+        if k == AstKind.intLiteral {
             return LlvmWide128.evalLitExactConst(src, tokens, ast, node: node, &out)
         }
-        if k == AstKind.unary() && AstArena.nodeAux(ast, node) == 53 {
+        if k == AstKind.unary && AstArena.nodeAux(ast, node) == 53 {
             return LlvmWide128.evalNegExactConst(src, tokens, ast, node: node, depth: depth, &out)
         }
-        k == AstKind.binary() && LlvmWide128.evalBinaryExactConst(src, tokens, ast, node: node, depth: depth, &out)
+        k == AstKind.binary && LlvmWide128.evalBinaryExactConst(src, tokens, ast, node: node, depth: depth, &out)
     }
 
     /// Emits a 128-bit integer constant `(lo, hi)` of exact `ty` (`i128` or `si128`) using `(zext(hi) << 64) | zext(lo)`.

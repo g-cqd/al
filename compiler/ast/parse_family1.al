@@ -228,7 +228,7 @@ pub struct AstFamily1 {
     /// (a keyword can never collide with a user binding).
     pub static fun allocReceiver(ast: inout Span<u32>, st: inout Span<u32>, mode: u32, owned: bool, selfToken: u32, keywordToken: u32) -> u32 {
         let tok: u32 = selfToken != 0xFFFF_FFFF ? selfToken : keywordToken
-        AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: mode | (owned ? Wire.paramOwnedFlag : 0), tok: tok, a: 0, b: tok)
+        AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration, aux: mode | (owned ? Wire.paramOwnedFlag : 0), tok: tok, a: 0, b: tok)
     }
 
     /// Resolves the receiver to synthesize for `fun` at cursor (`(`), failing on invalid Family 1 combinations.

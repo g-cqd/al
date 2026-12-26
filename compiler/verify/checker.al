@@ -174,7 +174,7 @@ pub struct SelfHostCheck {
         if ownErrs > 0 && rep.count >= 3 {
             rep[2] +%= ownErrs
         }
-        let isTestFn: bool = (AstArena.nodeKind(ast, functionNode) != AstKind.funDeclaration())
+        let isTestFn: bool = (AstArena.nodeKind(ast, functionNode) != AstKind.funDeclaration)
         if rep.count >= 7 {
             let fnAux: u32 = AstArena.nodeAux(ast, functionNode)
             rep[6] = isTestFn ? 0 : (((fnAux & Wire.funDivFlag) != 0 ? 1 : 0) | ((fnAux & 256) != 0 ? 2 : 0))
@@ -208,9 +208,9 @@ pub struct SelfHostCheck {
         _ syms: Span<u64>, symbolCount: u32, structNode: u32, rep: inout Span<u32>
     ) {
         let sk: u32 = AstArena.nodeKind(ast, structNode)
-        var errs: u32 = sk == AstKind.structDeclaration()
+        var errs: u32 = sk == AstKind.structDeclaration
         ? OwnershipLinear.checkStructLinearFields(src, tokens, ast, extra, syms, symbolCount: symbolCount, structNode: structNode)
-        : (sk == AstKind.enumDeclaration() ? OwnershipLinear.checkEnumLocalPayloads(src, tokens, ast, extra, syms, symbolCount: symbolCount, enumNode: structNode) : 0)
+        : (sk == AstKind.enumDeclaration ? OwnershipLinear.checkEnumLocalPayloads(src, tokens, ast, extra, syms, symbolCount: symbolCount, enumNode: structNode) : 0)
         errs +%= ActorProtoCheck.checkStructOrEnumProtocols(src, tokens, ast, extra, syms, symbolCount: symbolCount, containerNode: structNode)
         if errs > 0 && rep.count >= 3 {
             rep[2] +%= errs
@@ -220,7 +220,7 @@ pub struct SelfHostCheck {
     private static fun isActorContainer(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, structNode: u32
     ) -> bool {
-        if AstArena.nodeKind(ast, structNode) != AstKind.structDeclaration() {
+        if AstArena.nodeKind(ast, structNode) != AstKind.structDeclaration {
             return false
         }
         if (AstArena.nodeAux(ast, structNode) & Wire.structActorFlag) != 0 {
@@ -247,9 +247,9 @@ pub struct SelfHostCheck {
             }
             let m: u32 = extra[mOffset +% j]
             let mk: u32 = AstArena.nodeKind(ast, m)
-            if isActor && mk == AstKind.fieldDeclaration() && rep.count >= 3 {
+            if isActor && mk == AstKind.fieldDeclaration && rep.count >= 3 {
                 rep[2] +%= ActorProtoCheck.checkActorField(src, tokens, ast, syms, symbolCount: symbolCount, fieldNode: m)
-            } else if mk == AstKind.funDeclaration() {
+            } else if mk == AstKind.funDeclaration {
                 if isActor && rep.count >= 3 {
                     rep[2] +%= ActorProtoCheck.checkActorMethod(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: m)
                 }
@@ -266,7 +266,7 @@ pub struct SelfHostCheck {
     }
 
     private static fun isContainerDecl(_ dk: u32) -> bool {
-        dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration()
+        dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration
     }
 
     private static fun countInvalidTokens(_ tokens: Span<u64>) -> u32 {
@@ -289,7 +289,7 @@ pub struct SelfHostCheck {
         fnNodes: inout Span<u32>, fnIdx: usize
     ) -> usize {
         let dk: u32 = AstArena.nodeKind(ast, decl)
-        if dk == AstKind.funDeclaration() {
+        if dk == AstKind.funDeclaration {
             SelfHostCheck.checkConstIfNeeded(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, ownerToken: 0xFFFF_FFFF, functionNode: decl, &rep)
             SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: decl, ownerToken: 0xFFFF_FFFF, &rep)
             if fnIdx < 64 && 64 +% fnIdx < fnNodes.count {
@@ -299,7 +299,7 @@ pub struct SelfHostCheck {
             }
             return fnIdx
         }
-        if dk == AstKind.testDeclaration() {
+        if dk == AstKind.testDeclaration {
             let testErrs: u32 = OwnershipStmts.checkTest(src, tokens, ast, extra, syms, symbolCount: symbolCount, testNode: decl)
             +% SendableCheck.checkTest(src, tokens, ast, extra, syms, symbolCount: symbolCount, testNode: decl)
             if testErrs > 0 && rep.count >= 3 {
@@ -407,7 +407,7 @@ test "SelfHostCheck verifies an empty module with RUP+LRAT self-check passing" {
     var syms = Span<u64>(stack: 8)
     var st = Span<u32>(stack: 8)
     st[1] = 1
-    let root: u32 = AstArena.alloc(&ast, &st, kind: AstKind.moduleNode(), aux: 0, tok: 0, a: 0, b: 0)
+    let root: u32 = AstArena.alloc(&ast, &st, kind: AstKind.moduleNode, aux: 0, tok: 0, a: 0, b: 0)
     var rep = Span<u32>(stack: 8)
     expect(SelfHostCheck.verifyModule2(src, toks, ast, extra, syms, symbolCount: 0, moduleRoot: root, &rep) == 0)
     expect(rep[2] == 0 && rep[3] == 1)

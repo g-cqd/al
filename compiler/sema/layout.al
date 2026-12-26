@@ -198,7 +198,7 @@ pub struct SemaLayout {
         for j in 0..mCnt {
             if mOff +% j >= extra.count { break }
             let m: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration() { continue }
+            if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration { continue }
             if fc >= 64 { return SemaLayout.failSummary(&outSummary) }
             let ft: u32 = SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, m))
             if SemaLayout.primitiveSize(ft) == 0 { return SemaLayout.failSummary(&outSummary) }

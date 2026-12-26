@@ -148,7 +148,7 @@ pub struct LlvmStrOps {
         symIdx: u32, argIdx: usize, argNode: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        if symIdx == 0xFFFF_FFFF || AstArena.nodeKind(ast, argNode) != AstKind.stringLiteral() {
+        if symIdx == 0xFFFF_FFFF || AstArena.nodeKind(ast, argNode) != AstKind.stringLiteral {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let fnKey: u64 = SemaTable.symbolKey(syms, symIdx)
@@ -230,7 +230,7 @@ pub struct LlvmStrOps {
             out[1] = len.reg
             return true
         }
-        if val.ty.id == 6 && node != 0 && AstArena.nodeKind(ast, node) == AstKind.stringLiteral() {
+        if val.ty.id == 6 && node != 0 && AstArena.nodeKind(ast, node) == AstKind.stringLiteral {
             let ti: u32 = AstArena.nodeToken(ast, node)
             let len: u64 = (ti as usize) < tokens.count ? (StringDecode.decodedLength(src, tokens[ti as usize]) as u64) : 0
             let lv: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, len)
@@ -282,7 +282,7 @@ pub struct LlvmStrOps {
     }
 
     private static fun isLitNode(_ ast: Span<u32>, _ node: u32) -> bool {
-        node != 0 && AstArena.nodeKind(ast, node) == AstKind.stringLiteral()
+        node != 0 && AstArena.nodeKind(ast, node) == AstKind.stringLiteral
     }
 
     /// Emits `a == b` (or `a != b` when `negate == true`) for `Span<u8>`, `Substring`, or `Str` operands.
@@ -469,7 +469,7 @@ pub struct LlvmStrOps {
         scrut: LlvmVal, patN: u32, pv: LlvmVal,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        if patN != 0 && AstArena.nodeKind(ast, patN) == AstKind.stringLiteral() {
+        if patN != 0 && AstArena.nodeKind(ast, patN) == AstKind.stringLiteral {
             let strEq: LlvmVal = LlvmStrOps.tryEmitStringEq(src, tokens, ast, lhsNode: 0, rhsNode: patN, l: scrut, r: pv, negate: false, &ir, &bst, &cpool)
             if strEq.ty.id != 0 {
                 return strEq

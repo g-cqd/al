@@ -175,7 +175,7 @@ pub struct SpecEnv {
     /// Evaluates an integer literal or negated integer literal node into `out[0..2]`.
     pub static fun evalIntLit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, out: inout Span<u64>) -> bool {
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == 0 {
+        if k == AstKind.intLiteral && AstArena.nodeAux(ast, node) == 0 {
             let v: u64 = LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, node))
             if v > 0x7FFF_FFFF_FFFF_FFFF {
                 return false
@@ -185,11 +185,11 @@ pub struct SpecEnv {
             out[2] = 0
             return true
         }
-        if k != AstKind.unary() || AstArena.nodeAux(ast, node) != 53 {
+        if k != AstKind.unary || AstArena.nodeAux(ast, node) != 53 {
             return false
         }
         let sub: u32 = AstArena.nodeA(ast, node)
-        if AstArena.nodeKind(ast, sub) != AstKind.intLiteral() || AstArena.nodeAux(ast, sub) != 0 {
+        if AstArena.nodeKind(ast, sub) != AstKind.intLiteral || AstArena.nodeAux(ast, sub) != 0 {
             return false
         }
         let raw: u64 = LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, sub))

@@ -63,7 +63,7 @@ pub struct OwnershipEnv {
 
     /// Parses a small non-negative decimal `intLiteral` token (`< 2^30`), returning `0xFFFF_FFFF` otherwise.
     pub static fun parseSmallDec(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> u32 {
-        if node == 0 || AstArena.nodeKind(ast, node) != AstKind.intLiteral() { return 0xFFFF_FFFF }
+        if node == 0 || AstArena.nodeKind(ast, node) != AstKind.intLiteral { return 0xFFFF_FFFF }
         let tok: u32 = AstArena.nodeToken(ast, node)
         if (tok as usize) >= tokens.count || tokenKind(tokens[tok as usize]) != 26 { return 0xFFFF_FFFF }
         let off: usize = tokenOffset(tokens[tok as usize])
@@ -81,7 +81,7 @@ pub struct OwnershipEnv {
     }
 
     private static fun identHash30(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> u32 {
-        AstArena.nodeKind(ast, node) == AstKind.ident()
+        AstArena.nodeKind(ast, node) == AstKind.ident
             ? ((OwnershipEnv.nameHash(src, tokens, tok: AstArena.nodeToken(ast, node)) as u32) & 0x3FFF_FFFF) : 0
     }
 
@@ -95,7 +95,7 @@ pub struct OwnershipEnv {
             OwnershipEnv.setPendingOriginAndSlice(&flagTable, &state, mask: mask, sliceKind: 1, lo: cLo, hi: cHi +% (AstArena.nodeAux(ast, node) != 0 ? 1 : 0))
             return
         }
-        if AstArena.nodeKind(ast, loN) == AstKind.member() && AstArena.nodeKind(ast, AstArena.nodeA(ast, loN)) == AstKind.ident() {
+        if AstArena.nodeKind(ast, loN) == AstKind.member && AstArena.nodeKind(ast, AstArena.nodeA(ast, loN)) == AstKind.ident {
             let rH: u32 = (OwnershipEnv.nameHash(src, tokens, tok: AstArena.nodeToken(ast, AstArena.nodeA(ast, loN))) as u32) & 0x3FFF_FFFF
             let fH: u32 = (OwnershipEnv.nameHash(src, tokens, tok: AstArena.nodeToken(ast, loN)) as u32) & 0x3FFF_FFFF
             OwnershipEnv.setPendingOriginAndSlice(&flagTable, &state, mask: mask, sliceKind: 3, lo: rH, hi: fH)
@@ -112,7 +112,7 @@ pub struct OwnershipEnv {
         flagTable: inout Span<u32>, state: inout Span<u32>, mask: u64
     ) {
         let off = AstArena.nodeB(ast, node) as usize
-        if mask != 0 && AstArena.nodeKind(ast, node) == AstKind.sliceExpression() && off +% 1 < extra.count {
+        if mask != 0 && AstArena.nodeKind(ast, node) == AstKind.sliceExpression && off +% 1 < extra.count {
             OwnershipEnv.fillSliceBounds(src, tokens, ast, node: node, loN: extra[off], hiN: extra[off +% 1], &flagTable, &state, mask: mask)
             return
         }
@@ -312,8 +312,8 @@ pub struct OwnershipEnv {
         let tok: u32 = AstArena.nodeToken(ast, callee)
         if (tok as usize) >= tokens.count { return false }
         let t: u64 = tokens[tok as usize]
-        if ck == AstKind.ident() { return AstArena.tokenIsWord(src, t, 0x6E617053, len: 4) || AstArena.tokenMatches(src, t, b"OutputSpan") || AstArena.tokenMatches(src, t, b"OutputRawSpan") }
-        ck == AstKind.member() && (AstArena.tokenMatches(src, t, b"allocate") || AstArena.tokenMatches(src, t, b"splitAt"))
+        if ck == AstKind.ident { return AstArena.tokenIsWord(src, t, 0x6E617053, len: 4) || AstArena.tokenMatches(src, t, b"OutputSpan") || AstArena.tokenMatches(src, t, b"OutputRawSpan") }
+        ck == AstKind.member && (AstArena.tokenMatches(src, t, b"allocate") || AstArena.tokenMatches(src, t, b"splitAt"))
     }
 
     /// Returns the span flag when `typeToken` names `Span`, else `0`.
@@ -458,19 +458,19 @@ pub struct OwnershipEnv {
         var cur: u32 = node
         for cur != 0 limit 16 {
             let k: u32 = AstArena.nodeKind(ast, cur)
-            if k == AstKind.ident() { return cur }
-            if k != AstKind.member() && k != AstKind.index() && !(k == AstKind.unary() && AstArena.nodeAux(ast, cur) == 54) { return 0 }
+            if k == AstKind.ident { return cur }
+            if k != AstKind.member && k != AstKind.index && !(k == AstKind.unary && AstArena.nodeAux(ast, cur) == 54) { return 0 }
             cur = AstArena.nodeA(ast, cur)
         }
         0
     }
 
     pub static fun ownerToken(_ ast: Span<u32>, typeNode: u32, initNode: u32) -> u32 {
-        if typeNode != 0 && AstArena.nodeKind(ast, typeNode) == AstKind.typeReference() { return AstArena.nodeToken(ast, typeNode) }
-        if initNode != 0 && AstArena.nodeKind(ast, initNode) == AstKind.call() {
+        if typeNode != 0 && AstArena.nodeKind(ast, typeNode) == AstKind.typeReference { return AstArena.nodeToken(ast, typeNode) }
+        if initNode != 0 && AstArena.nodeKind(ast, initNode) == AstKind.call {
             let callee: u32 = AstArena.nodeA(ast, initNode)
-            if AstArena.nodeKind(ast, callee) == AstKind.ident() { return AstArena.nodeToken(ast, callee) }
-            if AstArena.nodeKind(ast, callee) == AstKind.member() && AstArena.nodeKind(ast, AstArena.nodeA(ast, callee)) == AstKind.ident() {
+            if AstArena.nodeKind(ast, callee) == AstKind.ident { return AstArena.nodeToken(ast, callee) }
+            if AstArena.nodeKind(ast, callee) == AstKind.member && AstArena.nodeKind(ast, AstArena.nodeA(ast, callee)) == AstKind.ident {
                 return AstArena.nodeToken(ast, AstArena.nodeA(ast, callee))
             }
         }

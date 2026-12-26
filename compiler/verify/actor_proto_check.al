@@ -71,7 +71,7 @@ pub struct ActorProtoCheck {
     private static fun resolveReceiverPrefix(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ keys: Span<u64>, _ kinds: Span<u32>, _ prefs: Span<u64>, cnt: usize, baseN: u32
     ) -> u64 {
-        if baseN == 0 || AstArena.nodeKind(ast, baseN) != AstKind.ident() {
+        if baseN == 0 || AstArena.nodeKind(ast, baseN) != AstKind.ident {
             return 0
         }
         let bt: u32 = AstArena.nodeToken(ast, baseN)
@@ -87,7 +87,7 @@ pub struct ActorProtoCheck {
     ) -> u32 {
         let ck: u32 = AstArena.nodeKind(ast, cal)
         var sym: u32 = 0xFFFF_FFFF
-        if ck == AstKind.ident() {
+        if ck == AstKind.ident {
             let ct: u32 = AstArena.nodeToken(ast, cal)
             if ActorProtoCheck.isSpanTok(src, tokens, tok: ct) {
                 return 3
@@ -98,7 +98,7 @@ pub struct ActorProtoCheck {
                 return 2
             }
             sym = SemaTable.lookup(syms, symbolCount: sc[0], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ct))
-        } else if ck == AstKind.member() {
+        } else if ck == AstKind.member {
             let rPref: u64 = ActorProtoCheck.resolveReceiverPrefix(src, tokens, ast, keys, kinds, prefs, cnt: sc[1] as usize, baseN: AstArena.nodeA(ast, cal))
             sym = rPref != 0 ? SemaTable.lookup(syms, symbolCount: sc[0], SemaTable.qualHashFromPrefix(rPref, src, tokens, nameToken: AstArena.nodeToken(ast, cal))) : 0xFFFF_FFFF
         }
@@ -123,11 +123,11 @@ pub struct ActorProtoCheck {
         _ keys: Span<u64>, _ kinds: Span<u32>, _ prefs: Span<u64>, _ sc: Span<u32>, initNode: u32, outPref: inout Span<u64>
     ) -> u32 {
         let ik: u32 = AstArena.nodeKind(ast, initNode)
-        if ik == AstKind.castExpression() {
+        if ik == AstKind.castExpression {
             let tn: u32 = AstArena.nodeB(ast, initNode)
             return (tn != 0 && (AstArena.nodeAux(ast, tn) & 128) != 0) ? 1 : 0
         }
-        if ik == AstKind.ternary() {
+        if ik == AstKind.ternary {
             let pair = AstArena.nodeB(ast, initNode) as usize
             if pair +% 1 < extra.count {
                 var sc2 = Span<u32>(stack: 3)
@@ -138,7 +138,7 @@ pub struct ActorProtoCheck {
                 return k1 != 0 ? k1 : ActorProtoCheck.classifyInitExprKind(src, tokens, ast, extra, syms, keys, kinds, prefs, sc2, initNode: extra[pair +% 1], &outPref)
             }
         }
-        if ik == AstKind.index() {
+        if ik == AstKind.index {
             let bp: u64 = ActorProtoCheck.resolveReceiverPrefix(src, tokens, ast, keys, kinds, prefs, cnt: sc[1] as usize, baseN: AstArena.nodeA(ast, initNode))
             if bp != 0 && SemaTable.isNonSendableStructByPrefix(syms, symCount: sc[0], ownerPrefHash: bp) {
                 outPref[0] = bp
@@ -158,13 +158,13 @@ pub struct ActorProtoCheck {
             return 0
         }
         let ik: u32 = AstArena.nodeKind(ast, initNode)
-        if ik == AstKind.ident() {
+        if ik == AstKind.ident {
             return ActorProtoCheck.lookupLocal(keys, kinds, prefs, cnt: sc[1] as usize, h: ActorProtoCheck.hashIdent(src, tokens, tok: AstArena.nodeToken(ast, initNode)), &outPref)
         }
-        if ik == AstKind.call() {
+        if ik == AstKind.call {
             return ActorProtoCheck.classifyCallInitKind(src, tokens, ast, syms, keys, kinds, prefs, sc, cal: AstArena.nodeA(ast, initNode), &outPref)
         }
-        if ik == AstKind.member() {
+        if ik == AstKind.member {
             return ActorProtoCheck.classifyMemberInitKind(src, tokens, ast, syms, keys, kinds, prefs, sc, initNode: initNode, &outPref)
         }
         ActorProtoCheck.classifySpecialInitKind(src, tokens, ast, extra, syms, keys, kinds, prefs, sc, initNode: initNode, &outPref)
@@ -289,16 +289,16 @@ pub struct ActorProtoCheck {
 
     private static fun memberProtoBits(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, m: u32) -> u32 {
         let mk: u32 = AstArena.nodeKind(ast, m)
-        if mk == AstKind.conformanceDeclaration() {
+        if mk == AstKind.conformanceDeclaration {
             return ActorProtoCheck.conformanceProtoBits(src, tokens, ast, m: m)
         }
-        if mk == AstKind.fieldDeclaration() {
+        if mk == AstKind.fieldDeclaration {
             let ftn: u32 = AstArena.nodeA(ast, m)
             let secBit: u32 = ActorProtoCheck.fieldIsSecret(src, tokens, ast, syms, symbolCount: symbolCount, ftn: ftn) ? 8 : 0
             let nsBit: u32 = ActorProtoCheck.isTypeNonSendable(src, tokens, ast, syms, symCount: symbolCount, typeNode: ftn) ? 128 : 0
             return secBit | nsBit
         }
-        if mk == AstKind.funDeclaration() {
+        if mk == AstKind.funDeclaration {
             let nt = AstArena.nodeToken(ast, m) as usize
             let isEq: bool = ((AstArena.nodeAux(ast, m) >> 5) & 7) == 1 && !ActorProtoCheck.isSynthFun(src, tokens, ast, extra, m: m, isEq: true)
             let isHash: bool = nt < tokens.count && AstArena.tokenMatches(src, tokens[nt], b"hash") && !ActorProtoCheck.isSynthFun(src, tokens, ast, extra, m: m, isEq: false)
@@ -339,8 +339,8 @@ pub struct ActorProtoCheck {
         if inTaskGroup { return true }
         if enclosingNode == 0 { return false }
         let k: u32 = AstArena.nodeKind(ast, enclosingNode)
-        if k == AstKind.testDeclaration() { return true }
-        if k != AstKind.funDeclaration() { return false }
+        if k == AstKind.testDeclaration { return true }
+        if k != AstKind.funDeclaration { return false }
         if (AstArena.nodeAux(ast, enclosingNode) & 2) != 0 { return true }
         let ft = AstArena.nodeToken(ast, enclosingNode) as usize
         let lo: usize = ft > 4 ? (ft -% 4) : 0
@@ -355,7 +355,7 @@ pub struct ActorProtoCheck {
     /// H6: returns `true` iff `structNode` is a `global actor` declaration (prefixed by `global` or `@globalActor`).
     pub static fun isGlobalActorDecl(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, structNode: u32) -> bool
     spec { effects no_alloc, no_recursion } {
-        if structNode == 0 || AstArena.nodeKind(ast, structNode) != AstKind.structDeclaration() { return false }
+        if structNode == 0 || AstArena.nodeKind(ast, structNode) != AstKind.structDeclaration { return false }
         let nt = AstArena.nodeToken(ast, structNode) as usize
         let lo: usize = nt > 6 ? (nt -% 6) : 0
         var i: usize = nt
@@ -390,7 +390,7 @@ pub struct ActorProtoCheck {
         for j in 0..mCnt {
             if mOff +% j >= extra.count { break }
             let m: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, m) == AstKind.conformanceDeclaration() && (ActorProtoCheck.conformanceProtoBits(src, tokens, ast, m: m) & 256) != 0 {
+            if AstArena.nodeKind(ast, m) == AstKind.conformanceDeclaration && (ActorProtoCheck.conformanceProtoBits(src, tokens, ast, m: m) & 256) != 0 {
                 return true
             }
         }
@@ -408,7 +408,7 @@ pub struct ActorProtoCheck {
         for i in 0..dCnt {
             if dOff +% i >= extra.count { break }
             let d: u32 = extra[dOff +% i]
-            if AstArena.nodeKind(ast, d) == AstKind.structDeclaration() && ActorProtoCheck.hasUnsafeSendable(src, tokens, ast, extra, containerNode: d) {
+            if AstArena.nodeKind(ast, d) == AstKind.structDeclaration && ActorProtoCheck.hasUnsafeSendable(src, tokens, ast, extra, containerNode: d) {
                 total +%= 1
             }
         }
@@ -421,7 +421,7 @@ pub struct ActorProtoCheck {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, containerNode: u32
     ) -> u32 {
         let dk: u32 = AstArena.nodeKind(ast, containerNode)
-        if dk == AstKind.enumDeclaration() {
+        if dk == AstKind.enumDeclaration {
             return ((AstArena.nodeAux(ast, containerNode) & 2) != 0 && ActorProtoCheck.enumHeaderHasUnitSynthProto(src, tokens, nameTok: AstArena.nodeToken(ast, containerNode))) ? 1 : 0
         }
         let mOff = AstArena.nodeA(ast, containerNode) as usize
@@ -452,27 +452,27 @@ test "ActorProtoCheck validates H5 TaskGroup/test await, H6 global actor var fie
     var syms = Span<u64>(stack: 8)
     var st = Span<u32>(stack: 8)
     st[1] = 1
-    let fnSync: u32 = AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: 0, tok: 1, a: 0, b: 0)
-    let fnAsync: u32 = AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: 2, tok: 5, a: 0, b: 0)
-    let testDecl: u32 = AstArena.alloc(&ast, &st, kind: AstKind.testDeclaration(), aux: 0, tok: 6, a: 0, b: 0)
+    let fnSync: u32 = AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration, aux: 0, tok: 1, a: 0, b: 0)
+    let fnAsync: u32 = AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration, aux: 2, tok: 5, a: 0, b: 0)
+    let testDecl: u32 = AstArena.alloc(&ast, &st, kind: AstKind.testDeclaration, aux: 0, tok: 6, a: 0, b: 0)
     // H5: TaskGroup, test block, and async fun allow await; plain sync fun rejects
     expect(ActorProtoCheck.isAsyncActorAwaitAllowed(src, toks, ast, enclosingNode: fnSync, inTaskGroup: true))
     expect(ActorProtoCheck.isAsyncActorAwaitAllowed(src, toks, ast, enclosingNode: testDecl, inTaskGroup: false))
     expect(ActorProtoCheck.isAsyncActorAwaitAllowed(src, toks, ast, enclosingNode: fnAsync, inTaskGroup: false))
     expect(!ActorProtoCheck.isAsyncActorAwaitAllowed(src, toks, ast, enclosingNode: fnSync, inTaskGroup: false))
     // H6: global actor var field allowed inside isolated method, non-Sendable *u8 rejected outside
-    let ptrTy: u32 = AstArena.alloc(&ast, &st, kind: AstKind.typeReference(), aux: 128, tok: 1, a: 0, b: 0)
-    let fNode: u32 = AstArena.alloc(&ast, &st, kind: AstKind.fieldDeclaration(), aux: 2, tok: 5, a: ptrTy, b: 0)
-    let usConf: u32 = AstArena.alloc(&ast, &st, kind: AstKind.conformanceDeclaration(), aux: 3, tok: 7, a: 0, b: 0)
+    let ptrTy: u32 = AstArena.alloc(&ast, &st, kind: AstKind.typeReference, aux: 128, tok: 1, a: 0, b: 0)
+    let fNode: u32 = AstArena.alloc(&ast, &st, kind: AstKind.fieldDeclaration, aux: 2, tok: 5, a: ptrTy, b: 0)
+    let usConf: u32 = AstArena.alloc(&ast, &st, kind: AstKind.conformanceDeclaration, aux: 3, tok: 7, a: 0, b: 0)
     extra[0] = fNode
     extra[1] = usConf
-    let gaDecl: u32 = AstArena.alloc(&ast, &st, kind: AstKind.structDeclaration(), aux: 65, tok: 2, a: 0, b: 2)
+    let gaDecl: u32 = AstArena.alloc(&ast, &st, kind: AstKind.structDeclaration, aux: 65, tok: 2, a: 0, b: 2)
     expect(ActorProtoCheck.isGlobalActorDecl(src, toks, ast, structNode: gaDecl))
     expect(ActorProtoCheck.checkGlobalActorField(src, toks, ast, syms, symbolCount: 0, containerNode: gaDecl, fieldNode: fNode, inIsolatedMethod: true) == 0)
     expect(ActorProtoCheck.checkGlobalActorField(src, toks, ast, syms, symbolCount: 0, containerNode: gaDecl, fieldNode: fNode, inIsolatedMethod: false) == 1)
     // unsafe Sendable audit counter tracks explicit opt-outs in moduleRoot
     extra[2] = gaDecl
-    let modRoot: u32 = AstArena.alloc(&ast, &st, kind: AstKind.moduleNode(), aux: 0, tok: 0, a: 2, b: 1)
+    let modRoot: u32 = AstArena.alloc(&ast, &st, kind: AstKind.moduleNode, aux: 0, tok: 0, a: 2, b: 1)
     expect(ActorProtoCheck.hasUnsafeSendable(src, toks, ast, extra, containerNode: gaDecl))
     expect(ActorProtoCheck.countUnsafeSendableDecls(src, toks, ast, extra, moduleRoot: modRoot) == 1)
 }

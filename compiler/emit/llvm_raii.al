@@ -281,11 +281,11 @@ pub struct LlvmRaii {
         var cur: u32 = exprNode
         for _step in 0..4 {
             let k: u32 = AstArena.nodeKind(ast, cur)
-            if k == AstKind.ident() {
+            if k == AstKind.ident {
                 LlvmRaii.disarmName(src, tokens, nameToken: AstArena.nodeToken(ast, cur), &ir, &bst)
                 return
             }
-            if k == AstKind.tryExpression() {
+            if k == AstKind.tryExpression {
                 cur = AstArena.nodeA(ast, cur)
             } else {
                 return

@@ -17,6 +17,8 @@ use compiler.emit.llvm_rt_hdr
 use compiler.parser.cursor
 use compiler.verify.diff_graph
 
+native fun atof(_ s: Str) -> f64
+
 /// Pure serializer from validated `LlvmOp`/`LlvmTy` instructions to LLVM IR text.
 pub struct LlvmRender {
     pub static fun putType(out: inout Span<u8>, cur: inout Span<u32>, _ ty: LlvmTy) { LlvmRenderNames.putType(&out, &cur, ty) }
@@ -196,18 +198,34 @@ pub struct LlvmRender {
         }
     }
 
-    private static fun putFloatTokenClean(_ src: Span<u8>, _ tokens: Span<u64>, ti: usize, out: inout Span<u8>, cur: inout Span<u32>) {
-        if ti >= tokens.count {
-            return
-        }
-        let ftok: u64 = tokens[ti]
-        let foff: usize = tokenOffset(ftok)
-        let flen: usize = tokenLength(ftok)
-        for fi in 0..flen {
-            if foff +% fi < src.count && src[foff +% fi] != 95 {
-                C11Buf.putB(&out, &cur, src[foff +% fi])
+    private static fun putFloatTokenHex(_ src: Span<u8>, _ tokens: Span<u64>, tyId: u32, ti: usize, out: inout Span<u8>, cur: inout Span<u32>) {
+        var fbuf = Span<u8>(stack: 64)
+        var p: usize = 0
+        if ti < tokens.count {
+            let ftok: u64 = tokens[ti]
+            let foff: usize = tokenOffset(ftok)
+            let flen: usize = tokenLength(ftok)
+            for fi in 0..flen {
+                if foff +% fi >= src.count || p +% 1 >= fbuf.count { break }
+                let ch: u8 = src[foff +% fi]
+                if ch == 95 { continue }
+                if ch == 'f' || ch == 'F' { break }
+                fbuf[p] = ch
+                p +%= 1
             }
         }
+        if p == 0 {
+            fbuf[0] = 48
+            p = 1
+        }
+        fbuf[p] = 0
+        let parsed: f64 = unsafe { atof(fbuf.ptr) }
+        var exact: f64 = parsed
+        if tyId == 18 {
+            let f32v = parsed as f32
+            exact = f32v as f64
+        }
+        LlvmRenderNames.putHex64(&out, &cur, Math.f64ToBits(exact))
     }
 
     private static fun renderFloatOp(
@@ -220,8 +238,8 @@ pub struct LlvmRender {
         if op.code == 55 {
             LlvmRenderNames.putS("fadd ", &out, &cur)
             LlvmRenderNames.putType(&out, &cur, ty)
-            LlvmRenderNames.putS(" 0.0, ", &out, &cur)
-            LlvmRender.putFloatTokenClean(src, tokens, ti: aux as usize, &out, &cur)
+            LlvmRenderNames.putS(" -0.0, ", &out, &cur)
+            LlvmRender.putFloatTokenHex(src, tokens, tyId: ty.id, ti: aux as usize, &out, &cur)
             C11Buf.putB(&out, &cur, 10)
             return
         }

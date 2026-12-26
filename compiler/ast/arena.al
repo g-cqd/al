@@ -11,62 +11,62 @@ use compiler.parser.cursor
 /// Flat AST node kind constants and verified stride-4 arena operations.
 pub struct AstKind {
     // Declarations (1..9)
-    pub static fun none() -> u32 { 0 }
-    pub static fun moduleNode() -> u32 { 1 }
-    pub static fun useDeclaration() -> u32 { 2 }
-    pub static fun structDeclaration() -> u32 { 3 }
-    pub static fun funDeclaration() -> u32 { 4 }
-    pub static fun parameterDeclaration() -> u32 { 5 }
-    pub static fun typeReference() -> u32 { 6 }
-    pub static fun fieldDeclaration() -> u32 { 7 }
-    pub static fun testDeclaration() -> u32 { 8 }
-    pub static fun enumDeclaration() -> u32 { 9 }
+    pub static var none: u32 { 0 }
+    pub static var moduleNode: u32 { 1 }
+    pub static var useDeclaration: u32 { 2 }
+    pub static var structDeclaration: u32 { 3 }
+    pub static var funDeclaration: u32 { 4 }
+    pub static var parameterDeclaration: u32 { 5 }
+    pub static var typeReference: u32 { 6 }
+    pub static var fieldDeclaration: u32 { 7 }
+    pub static var testDeclaration: u32 { 8 }
+    pub static var enumDeclaration: u32 { 9 }
 
     // Statements (10..29)
-    pub static fun block() -> u32 { 10 }
-    pub static fun letStatement() -> u32 { 11 }
-    pub static fun variableStatement() -> u32 { 12 }
-    pub static fun assignStatement() -> u32 { 13 }
-    pub static fun ifStatement() -> u32 { 14 }
-    pub static fun switchStatement() -> u32 { 15 }
-    pub static fun caseArm() -> u32 { 16 }
-    pub static fun forRange() -> u32 { 17 }
-    pub static fun forCondition() -> u32 { 18 }
-    pub static fun returnStatement() -> u32 { 19 }
-    pub static fun breakStatement() -> u32 { 20 }
-    pub static fun continueStatement() -> u32 { 21 }
-    pub static fun expressionStatement() -> u32 { 22 }
-    pub static fun deferStatement() -> u32 { 23 }
-    pub static fun throwStatement() -> u32 { 24 }
-    pub static fun doCatchStatement() -> u32 { 25 }
+    pub static var block: u32 { 10 }
+    pub static var letStatement: u32 { 11 }
+    pub static var variableStatement: u32 { 12 }
+    pub static var assignStatement: u32 { 13 }
+    pub static var ifStatement: u32 { 14 }
+    pub static var switchStatement: u32 { 15 }
+    pub static var caseArm: u32 { 16 }
+    pub static var forRange: u32 { 17 }
+    pub static var forCondition: u32 { 18 }
+    pub static var returnStatement: u32 { 19 }
+    pub static var breakStatement: u32 { 20 }
+    pub static var continueStatement: u32 { 21 }
+    pub static var expressionStatement: u32 { 22 }
+    pub static var deferStatement: u32 { 23 }
+    pub static var throwStatement: u32 { 24 }
+    pub static var doCatchStatement: u32 { 25 }
 
     // Expressions (30..49)
-    pub static fun intLiteral() -> u32 { 30 }
-    pub static fun boolLiteral() -> u32 { 31 }
-    pub static fun stringLiteral() -> u32 { 32 }
-    pub static fun charLiteral() -> u32 { 33 }
-    pub static fun ident() -> u32 { 34 }
-    pub static fun unary() -> u32 { 35 }
-    pub static fun binary() -> u32 { 36 }
-    pub static fun ternary() -> u32 { 37 }
-    pub static fun call() -> u32 { 38 }
-    pub static fun index() -> u32 { 39 }
-    pub static fun member() -> u32 { 40 }
-    pub static fun castExpression() -> u32 { 41 }
-    pub static fun structLiteral() -> u32 { 42 }
-    pub static fun callArgument() -> u32 { 43 }
-    pub static fun tryExpression() -> u32 { 44 }
-    pub static fun enumCase() -> u32 { 45 }
-    pub static fun sliceExpression() -> u32 { 46 }
-    pub static fun forIn() -> u32 { 47 }
-    pub static fun decompStatement() -> u32 { 48 }
-    pub static fun invariantDeclaration() -> u32 { 49 }
-    pub static fun protocolDeclaration() -> u32 { 50 }
-    pub static fun axiomDeclaration() -> u32 { 51 }
-    pub static fun conformanceDeclaration() -> u32 { 52 }
-    pub static fun tupleLiteral() -> u32 { 53 }
-    pub static fun closureExpression() -> u32 { 54 }
-    pub static fun typeAliasDeclaration() -> u32 { 55 }
+    pub static var intLiteral: u32 { 30 }
+    pub static var boolLiteral: u32 { 31 }
+    pub static var stringLiteral: u32 { 32 }
+    pub static var charLiteral: u32 { 33 }
+    pub static var ident: u32 { 34 }
+    pub static var unary: u32 { 35 }
+    pub static var binary: u32 { 36 }
+    pub static var ternary: u32 { 37 }
+    pub static var call: u32 { 38 }
+    pub static var index: u32 { 39 }
+    pub static var member: u32 { 40 }
+    pub static var castExpression: u32 { 41 }
+    pub static var structLiteral: u32 { 42 }
+    pub static var callArgument: u32 { 43 }
+    pub static var tryExpression: u32 { 44 }
+    pub static var enumCase: u32 { 45 }
+    pub static var sliceExpression: u32 { 46 }
+    pub static var forIn: u32 { 47 }
+    pub static var decompStatement: u32 { 48 }
+    pub static var invariantDeclaration: u32 { 49 }
+    pub static var protocolDeclaration: u32 { 50 }
+    pub static var axiomDeclaration: u32 { 51 }
+    pub static var conformanceDeclaration: u32 { 52 }
+    pub static var tupleLiteral: u32 { 53 }
+    pub static var closureExpression: u32 { 54 }
+    pub static var typeAliasDeclaration: u32 { 55 }
 }
 
 /// Verified stride-4 SoA AST arena operations and token text helpers.
@@ -282,8 +282,8 @@ test "AstArena packs headers, allocates stride-4 nodes & matches ASCII words" {
     var ast = Span<u32>(stack: 64)
     var st = Span<u32>(stack: 8)
     AstArena.initializeState(&st)
-    let id1: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 7, tok: 3, a: 10, b: 20)
-    let id2: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: 52, tok: 4, a: id1, b: 99)
+    let id1: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral, aux: 7, tok: 3, a: 10, b: 20)
+    let id2: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary, aux: 52, tok: 4, a: id1, b: 99)
     let ok1: bool = id1 == 1 && AstArena.nodeKind(ast, id1) == 30 && AstArena.nodeAux(ast, id1) == 7
     let ok2: bool = id2 == 2 && AstArena.nodeA(ast, id2) == 1 && AstArena.nodeB(ast, id2) == 99
     expect(ok1)

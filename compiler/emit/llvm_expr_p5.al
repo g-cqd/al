@@ -83,7 +83,7 @@ pub struct LlvmExprP5 {
     }
 
     pub static fun isInstanceMemberCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32) -> bool {
-        AstArena.nodeKind(ast, callee) == AstKind.member() && !LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: AstArena.nodeA(ast, callee), nameToken: AstArena.nodeToken(ast, AstArena.nodeA(ast, callee)))
+        AstArena.nodeKind(ast, callee) == AstKind.member && !LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: AstArena.nodeA(ast, callee), nameToken: AstArena.nodeToken(ast, AstArena.nodeA(ast, callee)))
     }
     private static fun resolveCalleeOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
@@ -181,7 +181,7 @@ pub struct LlvmExprP5 {
         let lt: u64 = tokens[labelTok as usize]
         if AstArena.tokenIsWord(src, lt, 0x70616568, len: 4) { return true }
         if !AstArena.tokenIsWord(src, lt, 0x7974696361706163, len: 8) { return false }
-        AstArena.nodeKind(ast, argExpr) != AstKind.intLiteral() || LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, argExpr)) > 4096
+        AstArena.nodeKind(ast, argExpr) != AstKind.intLiteral || LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, argExpr)) > 4096
     }
 
     pub static fun isStructFieldLabel(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, ownerToken: u32, argWrap: u32) -> bool {
@@ -294,13 +294,13 @@ pub struct LlvmExprP5 {
         if fs == 0xFFFF_FFFF {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
-        if vk == AstKind.stringLiteral() {
+        if vk == AstKind.stringLiteral {
             if SemaTable.symbolReturnType(syms, fs) == SemaTy.typeSpanU8 {
                 return LlvmStrOps.tryEmitTypedStringLit(src, tokens, ast, syms, litNode: valNode, tyId: 7, &ir, &bst, &cpool)
             }
             return LlvmStrOps.tryEmitExpressibleByStringLit(src, tokens, ast, syms, litNode: valNode, ownerToken: 0xFFFF_FFFF, ownerPrefix: SemaTable.symbolReturnOwnerHash(syms, fs), &ir, &bst, &cpool)
         }
-        if vk != AstKind.ident() || AstArena.nodeAux(ast, valNode) != 1 {
+        if vk != AstKind.ident || AstArena.nodeAux(ast, valNode) != 1 {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let prefH: u64 = SemaTable.symbolReturnOwnerHash(syms, fs)
@@ -316,8 +316,8 @@ pub struct LlvmExprP5 {
 
     pub static fun isImplicitEnumCall(_ ast: Span<u32>, callee: u32) -> bool {
         let ck: u32 = AstArena.nodeKind(ast, callee)
-        (ck == AstKind.ident() && AstArena.nodeAux(ast, callee) == 1)
-            || (ck == AstKind.member() && AstArena.nodeA(ast, callee) == 0)
+        (ck == AstKind.ident && AstArena.nodeAux(ast, callee) == 1)
+            || (ck == AstKind.member && AstArena.nodeA(ast, callee) == 0)
     }
 
     pub static fun isLaneDispatch(_ src: Span<u8>, _ tokens: Span<u64>, sv: LlvmVal, symbolIndex: u32, nameToken: u32) -> bool {
@@ -401,10 +401,10 @@ pub struct LlvmExprP5 {
 
     pub static fun memberRootToken(_ ast: Span<u32>, _ node: u32) -> u32 {
         var cur: u32 = node
-        for AstArena.nodeKind(ast, cur) == AstKind.member() limit 8 {
+        for AstArena.nodeKind(ast, cur) == AstKind.member limit 8 {
             cur = AstArena.nodeA(ast, cur)
         }
-        AstArena.nodeKind(ast, cur) == AstKind.ident() ? AstArena.nodeToken(ast, cur) : 0xFFFF_FFFF
+        AstArena.nodeKind(ast, cur) == AstKind.ident ? AstArena.nodeToken(ast, cur) : 0xFFFF_FFFF
     }
 
     /// Lowers `base.path.name = v` / `op=` where `name` is a computed property of `base.path`'s type: the setter runs
@@ -431,7 +431,7 @@ pub struct LlvmExprP5 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, callee: u32, nameToken: u32
     ) -> u64 {
-        if AstArena.nodeKind(ast, callee) != AstKind.member() {
+        if AstArena.nodeKind(ast, callee) != AstKind.member {
             return 0
         }
         let recvPfx: u64 = LlvmExprP1.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: AstArena.nodeA(ast, callee), depth: 0)

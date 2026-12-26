@@ -12,7 +12,7 @@ use compiler.verify.axiom_verify
 pub struct AxiomTestHarness {
     private static fun extractTailExpr(_ ast: Span<u32>, _ extra: Span<u32>, fnNode: u32) -> u32 {
         let blk: u32 = AstArena.nodeB(ast, fnNode)
-        if blk == 0 || AstArena.nodeKind(ast, blk) != AstKind.block() {
+        if blk == 0 || AstArena.nodeKind(ast, blk) != AstKind.block {
             return 0
         }
         let off = AstArena.nodeA(ast, blk) as usize
@@ -22,7 +22,7 @@ pub struct AxiomTestHarness {
         }
         let last: u32 = extra[off +% (n -% 1)]
         let lk: u32 = AstArena.nodeKind(ast, last)
-        (lk == AstKind.returnStatement() || lk == AstKind.expressionStatement()) ? AstArena.nodeA(ast, last) : last
+        (lk == AstKind.returnStatement || lk == AstKind.expressionStatement) ? AstArena.nodeA(ast, last) : last
     }
 
     pub static fun run(_ bytes: Span<u8>, hasGuard: bool, rep: inout Span<u32>) -> u32 {

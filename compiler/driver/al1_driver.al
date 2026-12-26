@@ -74,7 +74,7 @@ pub struct Al1Driver {
     }
 
     /// Lexes & parses `src` ONCE into `ast`/`extra` and indexes symbols into `syms`.
-    /// Returns the root `AstKind.module_node()` ID (`0` on empty/error; `st[3] != 0` indicates error).
+    /// Returns the root `AstKind.moduleNode` ID (`0` on empty/error; `st[3] != 0` indicates error).
     pub static fun parseAndIndex(
         _ src: Span<u8>,
         fileIdentifier: u32,

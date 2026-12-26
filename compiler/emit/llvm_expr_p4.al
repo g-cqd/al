@@ -227,7 +227,7 @@ pub struct LlvmExprP4 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>,
         argNode: u32, isMutArg: bool, allowSpanPtr: bool, bst: inout Span<u32>
     ) -> LlvmVal {
-        if AstArena.nodeKind(ast, argNode) != AstKind.ident() {
+        if AstArena.nodeKind(ast, argNode) != AstKind.ident {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let si: LlvmVal = LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, argNode), lvars, bst)
@@ -246,7 +246,7 @@ pub struct LlvmExprP4 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
         argNode: u32, isMutArg: bool, isNative: bool, callMeta: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
-        if isMutArg && AstArena.nodeKind(ast, argNode) == AstKind.member() {
+        if isMutArg && AstArena.nodeKind(ast, argNode) == AstKind.member {
             return LlvmExprP4.lowerMutFieldArg(src, tokens, ast, syms, lvars, argNode: argNode, isNative: isNative, &callMeta, &ir, &bst)
         }
         LlvmExprP4.tryLowerMutPtrArg(src, tokens, ast, lvars, argNode: argNode, isMutArg: isMutArg, allowSpanPtr: !isNative, &bst)
@@ -256,7 +256,7 @@ pub struct LlvmExprP4 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
         _ syms: Span<u64>, symIdx: u32, argIdx: usize, argNode: u32, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
-        if symIdx == 0xFFFF_FFFF || AstArena.nodeKind(ast, argNode) != AstKind.ident() || AstArena.nodeAux(ast, argNode) != 1 {
+        if symIdx == 0xFFFF_FFFF || AstArena.nodeKind(ast, argNode) != AstKind.ident || AstArena.nodeAux(ast, argNode) != 1 {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let fnKey: u64 = SemaTable.symbolKey(syms, symIdx)
@@ -375,21 +375,21 @@ pub struct LlvmExprP4 {
     /// Returns `true` for integer literals or negated integer literals (`-42`).
     pub static fun isIntOrNegIntLiteral(_ ast: Span<u32>, _ node: u32) -> bool {
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.intLiteral() {
+        if k == AstKind.intLiteral {
             return true
         }
-        k == AstKind.unary() && AstArena.nodeAux(ast, node) == 53 && AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) == AstKind.intLiteral()
+        k == AstKind.unary && AstArena.nodeAux(ast, node) == 53 && AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) == AstKind.intLiteral
     }
 
     /// Lowers a direct `f64` or negated `f64` literal initializer.
     pub static fun lowerF64LiteralInit(_ ast: Span<u32>, initializeN: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let ik: u32 = AstArena.nodeKind(ast, initializeN)
-        if ik == AstKind.intLiteral() && AstArena.nodeAux(ast, initializeN) == 1 {
+        if ik == AstKind.intLiteral && AstArena.nodeAux(ast, initializeN) == 1 {
             return LlvmBuilder.fconst(&ir, &bst, LlvmTy.f64, tok: AstArena.nodeToken(ast, initializeN))
         }
-        if ik == AstKind.unary() && AstArena.nodeAux(ast, initializeN) == 53 {
+        if ik == AstKind.unary && AstArena.nodeAux(ast, initializeN) == 53 {
             let subN: u32 = AstArena.nodeA(ast, initializeN)
-            if AstArena.nodeKind(ast, subN) == AstKind.intLiteral() && AstArena.nodeAux(ast, subN) == 1 {
+            if AstArena.nodeKind(ast, subN) == AstKind.intLiteral && AstArena.nodeAux(ast, subN) == 1 {
                 let fv: LlvmVal = LlvmBuilder.fconst(&ir, &bst, LlvmTy.f64, tok: AstArena.nodeToken(ast, subN))
                 let z: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0), to: LlvmTy.f64)
                 return LlvmBuilder.binop(&ir, &bst, LlvmOp.sub, z, fv)
@@ -404,8 +404,8 @@ pub struct LlvmExprP4 {
         initializeN: u32, ownerToken: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let ck: u32 = AstArena.nodeKind(ast, initializeN)
-        let isDot: bool = (ck == AstKind.ident() && AstArena.nodeAux(ast, initializeN) == 1)
-            || (ck == AstKind.member() && AstArena.nodeA(ast, initializeN) == 0)
+        let isDot: bool = (ck == AstKind.ident && AstArena.nodeAux(ast, initializeN) == 1)
+            || (ck == AstKind.member && AstArena.nodeA(ast, initializeN) == 0)
         if !isDot {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }

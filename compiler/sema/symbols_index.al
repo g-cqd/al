@@ -216,9 +216,9 @@ pub struct SemaIndex {
             }
             let m: u32 = extra[mOffset +% j]
             let mk: u32 = AstArena.nodeKind(ast, m)
-            if mk == AstKind.funDeclaration() {
+            if mk == AstKind.funDeclaration {
                 SemaIndex.registerFun(src, tokens, ast, extra, functionNode: m, ownerToken: stateToken, fileIdentifier: fileIdentifier, &syms, &symbolState)
-            } else if mk == AstKind.fieldDeclaration() {
+            } else if mk == AstKind.fieldDeclaration {
                 let ftok: u32 = AstArena.nodeToken(ast, m)
                 let ftn: u32 = AstArena.nodeA(ast, m)
                 let fty: u32 = SemaMeta.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolState[0], ftn)
@@ -253,10 +253,10 @@ pub struct SemaIndex {
         let ve: u32 = AstArena.nodeA(ast, cn)
         if ve == 0 { return fallback }
         let vk: u32 = AstArena.nodeKind(ast, ve)
-        if vk == AstKind.intLiteral() {
+        if vk == AstKind.intLiteral {
             return SemaMeta.parseIntValChecked(src, tokens[AstArena.nodeToken(ast, ve) as usize])
         }
-        if vk == AstKind.unary() && AstArena.nodeAux(ast, ve) == 53 && AstArena.nodeKind(ast, AstArena.nodeA(ast, ve)) == AstKind.intLiteral() {
+        if vk == AstKind.unary && AstArena.nodeAux(ast, ve) == 53 && AstArena.nodeKind(ast, AstArena.nodeA(ast, ve)) == AstKind.intLiteral {
             return 0 -% SemaMeta.parseIntValChecked(src, tokens[AstArena.nodeToken(ast, AstArena.nodeA(ast, ve)) as usize])
         }
         fallback
@@ -280,7 +280,7 @@ pub struct SemaIndex {
         var caseTotal: u32 = 0
         for k in 0..cCount {
             if cOffset +% k >= extra.count { break }
-            if AstArena.nodeKind(ast, extra[cOffset +% k]) != AstKind.funDeclaration() { caseTotal +%= 1 }
+            if AstArena.nodeKind(ast, extra[cOffset +% k]) != AstKind.funDeclaration { caseTotal +%= 1 }
         }
         let eh: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: enToken)
         SemaDefaults.registerEntry(eh, returnType: enRetTy, parameterCount: caseTotal, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: enNode, nameToken: enToken, packed: 0, &syms, &symbolState)
@@ -288,7 +288,7 @@ pub struct SemaIndex {
         for j in 0..cCount {
             if cOffset +% j >= extra.count { break }
             let cn: u32 = extra[cOffset +% j]
-            if AstArena.nodeKind(ast, cn) == AstKind.funDeclaration() {
+            if AstArena.nodeKind(ast, cn) == AstKind.funDeclaration {
                 SemaIndex.registerFun(src, tokens, ast, extra, functionNode: cn, ownerToken: enToken, fileIdentifier: fileIdentifier, &syms, &symbolState)
                 continue
             }
@@ -341,7 +341,7 @@ pub struct SemaIndex {
                 break
             }
             let m: u32 = extra[mOffset +% j]
-            if AstArena.nodeKind(ast, m) == AstKind.fieldDeclaration() {
+            if AstArena.nodeKind(ast, m) == AstKind.fieldDeclaration {
                 let ftn: u32 = AstArena.nodeA(ast, m)
                 let fty: u32 = SemaMeta.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symCount, ftn)
                 let fw: u32 = SemaIndex.fieldWordWidth(src, tokens, ast, syms, symCount: symCount, typeNode: ftn, fty: fty)
@@ -383,7 +383,7 @@ pub struct SemaIndex {
                 break
             }
             let d: u32 = extra[dOff +% i]
-            if AstArena.nodeKind(ast, d) == AstKind.structDeclaration() && (AstArena.nodeAux(ast, d) & 32) == 0 {
+            if AstArena.nodeKind(ast, d) == AstKind.structDeclaration && (AstArena.nodeAux(ast, d) & 32) == 0 {
                 SemaIndex.refreshOneStruct(src, tokens, ast, extra, stateNode: d, symCount: symCount, markCycles: markCycles, &syms)
             }
         }
@@ -398,10 +398,10 @@ pub struct SemaIndex {
         if SemaMeta.lookup(syms, symbolCount: symbolState[0], h) != 0xFFFF_FFFF {
             return
         }
-        let fl: u32 = dk == AstKind.enumDeclaration() ? 0x80 : (dk == AstKind.protocolDeclaration() ? 0x10 : (dk == AstKind.typeAliasDeclaration() ? 0x04 : 0x20))
-        let rt: u32 = dk == AstKind.typeAliasDeclaration()
+        let fl: u32 = dk == AstKind.enumDeclaration ? 0x80 : (dk == AstKind.protocolDeclaration ? 0x10 : (dk == AstKind.typeAliasDeclaration ? 0x04 : 0x20))
+        let rt: u32 = dk == AstKind.typeAliasDeclaration
         ? SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, d))
-        : (dk == AstKind.enumDeclaration() ? ((AstArena.nodeAux(ast, d) & 2) != 0 ? SemaTy.typeUser : SemaTy.typeU32) : SemaTy.typeUser)
+        : (dk == AstKind.enumDeclaration ? ((AstArena.nodeAux(ast, d) & 2) != 0 ? SemaTy.typeUser : SemaTy.typeU32) : SemaTy.typeUser)
         SemaDefaults.registerEntry(h, returnType: rt, parameterCount: 0, flags: fl, fileIdentifier: fileIdentifier, ownerToken: tok, node: d, nameToken: tok, packed: 0, &syms, &symbolState)
     }
 
@@ -416,7 +416,7 @@ pub struct SemaIndex {
             }
             let d: u32 = extra[dOff +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
-            if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() || dk == AstKind.protocolDeclaration() || dk == AstKind.typeAliasDeclaration() {
+            if dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration || dk == AstKind.protocolDeclaration || dk == AstKind.typeAliasDeclaration {
                 SemaIndex.preRegisterOneType(src, tokens, ast, d: d, dk: dk, fileIdentifier: fileIdentifier, &syms, &symbolState)
             }
         }
@@ -444,9 +444,9 @@ pub struct SemaIndex {
             if declarationOffset +% i >= extra.count { break }
             let d: u32 = extra[declarationOffset +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
-            if dk == AstKind.funDeclaration() { SemaIndex.registerFun(src, tokens, ast, extra, functionNode: d, ownerToken: 0xFFFF_FFFF, fileIdentifier: fileIdentifier, &syms, &symbolState) }
-            else if dk == AstKind.structDeclaration() { SemaIndex.indexStruct(src, tokens, ast, extra, moduleRoot: moduleRoot, stateNode: d, fileIdentifier: fileIdentifier, &syms, &symbolState) }
-            else if dk == AstKind.enumDeclaration() { SemaIndex.indexEnum(src, tokens, ast, extra, enNode: d, fileIdentifier: fileIdentifier, &syms, &symbolState) }
+            if dk == AstKind.funDeclaration { SemaIndex.registerFun(src, tokens, ast, extra, functionNode: d, ownerToken: 0xFFFF_FFFF, fileIdentifier: fileIdentifier, &syms, &symbolState) }
+            else if dk == AstKind.structDeclaration { SemaIndex.indexStruct(src, tokens, ast, extra, moduleRoot: moduleRoot, stateNode: d, fileIdentifier: fileIdentifier, &syms, &symbolState) }
+            else if dk == AstKind.enumDeclaration { SemaIndex.indexEnum(src, tokens, ast, extra, enNode: d, fileIdentifier: fileIdentifier, &syms, &symbolState) }
         }
         let sc: u32 = symbolState.count > 0 ? symbolState[0] : 0
         for _ in 0..5 { SemaIndex.refreshStructLayouts(src, tokens, ast, extra, moduleRoot: moduleRoot, symCount: sc, markCycles: false, &syms) }

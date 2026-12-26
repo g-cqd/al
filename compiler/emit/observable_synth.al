@@ -72,7 +72,7 @@ pub struct ObservableSynth {
                 break
             }
             let m: u32 = extra[mOff +% i]
-            if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration() {
+            if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration {
                 continue
             }
             if (AstArena.nodeAux(ast, m) & 64) != 0 {
@@ -171,7 +171,7 @@ pub struct ObservableSynth {
                 break
             }
             let d: u32 = extra[dOff +% i]
-            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration() {
+            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration {
                 continue
             }
             if (AstArena.nodeAux(ast, d) & 0x8000) == 0 {

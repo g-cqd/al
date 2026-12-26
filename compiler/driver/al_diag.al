@@ -274,9 +274,9 @@ pub struct DriverDiag {
         let ast: Span<u32> = astPool[(fileMeta[mBase +% 2] as usize)..((fileMeta[mBase +% 2] as usize) +% (fileMeta[mBase +% 3] as usize))]
         let ext: Span<u32> = extPool[(fileMeta[mBase +% 4] as usize)..((fileMeta[mBase +% 4] as usize) +% (fileMeta[mBase +% 5] as usize))]
         let mk: u32 = AstArena.nodeKind(ast, member)
-        let bad: u32 = mk == AstKind.funDeclaration()
+        let bad: u32 = mk == AstKind.funDeclaration
             ? ActorProtoCheck.checkActorMethod(src, toks, ast, ext, syms, symbolCount: ctx[11] as u32, functionNode: member)
-            : (mk == AstKind.fieldDeclaration() ? ActorProtoCheck.checkActorField(src, toks, ast, syms, symbolCount: ctx[11] as u32, fieldNode: member) : 0)
+            : (mk == AstKind.fieldDeclaration ? ActorProtoCheck.checkActorField(src, toks, ast, syms, symbolCount: ctx[11] as u32, fieldNode: member) : 0)
         if bad > 0 {
             DriverDiag.emitKind(diagFlags: diagFlags, kind: 7, path, src, toks, tokIdx: AstArena.nodeToken(ast, member))
             return 1
@@ -303,7 +303,7 @@ pub struct DriverDiag {
         var emitted: u32 = 0
         let sk: u32 = AstArena.nodeKind(ast, node)
         let cTok: u32 = AstArena.nodeToken(ast, node)
-        let hdrErr: u32 = (sk == AstKind.structDeclaration()
+        let hdrErr: u32 = (sk == AstKind.structDeclaration
             ? OwnershipLinear.checkStructLinearFields(src, toks, ast, ext, syms, symbolCount: symCnt, structNode: node)
             : OwnershipLinear.checkEnumLocalPayloads(src, toks, ast, ext, syms, symbolCount: symCnt, enumNode: node))
             +% ActorProtoCheck.checkStructOrEnumProtocols(src, toks, ast, ext, syms, symbolCount: symCnt, containerNode: node)
@@ -313,12 +313,12 @@ pub struct DriverDiag {
         }
         let mOff = AstArena.nodeA(ast, node) as usize
         let mCnt = AstArena.nodeB(ast, node) as usize
-        let isActor: bool = sk == AstKind.structDeclaration() && cTok > 0 && ((cTok -% 1) as usize) < toks.count && AstArena.tokenMatches(src, toks[(cTok -% 1) as usize], b"actor")
+        let isActor: bool = sk == AstKind.structDeclaration && cTok > 0 && ((cTok -% 1) as usize) < toks.count && AstArena.tokenMatches(src, toks[(cTok -% 1) as usize], b"actor")
         for j in 0..mCnt {
             if mOff +% j >= ext.count || emitted >= 8 { break }
             let m: u32 = ext[mOff +% j]
             if isActor { emitted +%= DriverDiag.diagActorMember(diagFlags: diagFlags, path, ctx, fIdx: fIdx, member: m) }
-            if AstArena.nodeKind(ast, m) == AstKind.funDeclaration() { emitted +%= DriverDiag.diagOneFn(diagFlags: diagFlags, path, ctx, fIdx: fIdx, ownerTok: cTok, fnNode: m) }
+            if AstArena.nodeKind(ast, m) == AstKind.funDeclaration { emitted +%= DriverDiag.diagOneFn(diagFlags: diagFlags, path, ctx, fIdx: fIdx, ownerTok: cTok, fnNode: m) }
         }
         emitted
     }
@@ -346,11 +346,11 @@ pub struct DriverDiag {
             if dOff +% i >= ext.count || emitted >= 12 { break }
             let d: u32 = ext[dOff +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
-            if dk == AstKind.funDeclaration() {
+            if dk == AstKind.funDeclaration {
                 emitted +%= DriverDiag.diagOneFn(diagFlags: diagFlags, path, ctx, fIdx: fIdx, ownerTok: 0xFFFF_FFFF, fnNode: d)
-            } else if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() {
+            } else if dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration {
                 emitted +%= DriverDiag.diagContainer(diagFlags: diagFlags, path, ctx, fIdx: fIdx, node: d)
-            } else if dk == AstKind.testDeclaration() {
+            } else if dk == AstKind.testDeclaration {
                 let te: u32 = OwnershipStmts.checkTest(src, toks, ast, ext, syms, symbolCount: symCnt, testNode: d)
                     +% SendableCheck.checkTest(src, toks, ast, ext, syms, symbolCount: symCnt, testNode: d)
                 if te > 0 {

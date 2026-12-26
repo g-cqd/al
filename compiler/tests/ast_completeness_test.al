@@ -12,18 +12,18 @@ use compiler.verify.ast_walk
 pub struct AstCompletenessOracle {
     private static fun isPairKind(_ k: u32) -> bool
     spec { effects no_alloc, no_recursion } {
-        k == AstKind.assignStatement() || k == AstKind.forCondition() || k == AstKind.forIn()
-            || k == AstKind.doCatchStatement() || k == AstKind.binary() || k == AstKind.index()
-            || k == AstKind.closureExpression()
+        k == AstKind.assignStatement || k == AstKind.forCondition || k == AstKind.forIn
+            || k == AstKind.doCatchStatement || k == AstKind.binary || k == AstKind.index
+            || k == AstKind.closureExpression
     }
 
     private static fun isUnaryKind(_ k: u32) -> bool
     spec { effects no_alloc, no_recursion } {
-        k == AstKind.unary() || k == AstKind.castExpression() || k == AstKind.tryExpression()
-            || k == AstKind.member() || k == AstKind.callArgument()
-            || k == AstKind.expressionStatement() || k == AstKind.returnStatement()
-            || k == AstKind.deferStatement() || k == AstKind.throwStatement()
-            || k == AstKind.decompStatement()
+        k == AstKind.unary || k == AstKind.castExpression || k == AstKind.tryExpression
+            || k == AstKind.member || k == AstKind.callArgument
+            || k == AstKind.expressionStatement || k == AstKind.returnStatement
+            || k == AstKind.deferStatement || k == AstKind.throwStatement
+            || k == AstKind.decompStatement
     }
 
     private static fun synthSwitchOrArm(
@@ -35,8 +35,8 @@ pub struct AstCompletenessOracle {
         pg[0] = 7
         pg[1] = c2
         let pgOff: u32 = AstArena.commitList(&extra, &st, pg, count: 2)
-        let arm: u32 = AstArena.alloc(&ast, &st, kind: AstKind.caseArm(), aux: 1 | 0x100, tok: 1, a: pgOff, b: blk)
-        if k == AstKind.caseArm() {
+        let arm: u32 = AstArena.alloc(&ast, &st, kind: AstKind.caseArm, aux: 1 | 0x100, tok: 1, a: pgOff, b: blk)
+        if k == AstKind.caseArm {
             outNode[0] = arm
             return 2
         }
@@ -52,23 +52,23 @@ pub struct AstCompletenessOracle {
         ast: inout Span<u32>, st: inout Span<u32>, outNode: inout Span<u32>
     ) -> usize
     spec { effects no_alloc, no_recursion; requires outNode.count >= 1 } {
-        if k == AstKind.ifStatement() || k == AstKind.ternary() || k == AstKind.sliceExpression() {
+        if k == AstKind.ifStatement || k == AstKind.ternary || k == AstKind.sliceExpression {
             outNode[0] = AstArena.alloc(&ast, &st, kind: k, aux: 0, tok: 1, a: c1, b: pOff)
             return 3
         }
-        if k == AstKind.forRange() {
+        if k == AstKind.forRange {
             outNode[0] = AstArena.alloc(&ast, &st, kind: k, aux: 2, tok: 1, a: pOff, b: blk)
             return 4
         }
-        if k == AstKind.call() {
+        if k == AstKind.call {
             outNode[0] = AstArena.alloc(&ast, &st, kind: k, aux: 2, tok: 1, a: c1, b: pOff)
             return 3
         }
-        if k == AstKind.structLiteral() {
+        if k == AstKind.structLiteral {
             outNode[0] = AstArena.alloc(&ast, &st, kind: k, aux: 0, tok: 1, a: pOff, b: 2)
             return 2
         }
-        if k == AstKind.tupleLiteral() {
+        if k == AstKind.tupleLiteral {
             outNode[0] = AstArena.alloc(&ast, &st, kind: k, aux: 2, tok: 1, a: pOff, b: 0)
             return 2
         }
@@ -87,11 +87,11 @@ pub struct AstCompletenessOracle {
         pair[1] = c2
         pair[2] = c3
         let pOff: u32 = AstArena.commitList(&extra, &st, pair, count: 3)
-        if k == AstKind.block() {
+        if k == AstKind.block {
             outNode[0] = AstArena.alloc(&ast, &st, kind: k, aux: 0, tok: 1, a: pOff, b: 3)
             return 3
         }
-        if k == AstKind.letStatement() || k == AstKind.variableStatement() {
+        if k == AstKind.letStatement || k == AstKind.variableStatement {
             outNode[0] = AstArena.alloc(&ast, &st, kind: k, aux: 0, tok: 1, a: 0, b: c1)
             return 1
         }
@@ -103,7 +103,7 @@ pub struct AstCompletenessOracle {
             outNode[0] = AstArena.alloc(&ast, &st, kind: k, aux: 0, tok: 1, a: c1, b: 0)
             return 1
         }
-        if k == AstKind.caseArm() || k == AstKind.switchStatement() {
+        if k == AstKind.caseArm || k == AstKind.switchStatement {
             return AstCompletenessOracle.synthSwitchOrArm(k: k, c1: c1, c2: c2, blk: blk, &ast, &extra, &st, &outNode)
         }
         AstCompletenessOracle.synthCompoundExpr(k: k, c1: c1, pOff: pOff, blk: blk, &ast, &st, &outNode)
@@ -113,7 +113,7 @@ pub struct AstCompletenessOracle {
     pub static fun isExpectedChildless(_ k: u32) -> bool
     spec { effects no_alloc, no_recursion } {
         let cat: u32 = AstExprWalk.kindCategory(k)
-        cat == 0 || cat == 1 || cat == 4 || k == AstKind.breakStatement() || k == AstKind.continueStatement()
+        cat == 0 || cat == 1 || cat == 4 || k == AstKind.breakStatement || k == AstKind.continueStatement
     }
 }
 
@@ -123,14 +123,14 @@ suite "compiler.tests.ast_completeness_test — 56-AstKind Exhaustive Completene
         var extra = Span<u32>(stack: 512)
         var st = Span<u32>(stack: 8)
         AstArena.initializeState(&st)
-        let c1: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident(), aux: 0, tok: 10, a: 0, b: 0)
-        let c2: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident(), aux: 0, tok: 11, a: 0, b: 0)
-        let c3: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident(), aux: 0, tok: 12, a: 0, b: 0)
+        let c1: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident, aux: 0, tok: 10, a: 0, b: 0)
+        let c2: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident, aux: 0, tok: 11, a: 0, b: 0)
+        let c3: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident, aux: 0, tok: 12, a: 0, b: 0)
         var blkItems = Span<u32>(stack: 2)
         blkItems[0] = c1
         blkItems[1] = c2
         let blkOff: u32 = AstArena.commitList(&extra, &st, blkItems, count: 2)
-        let blk: u32 = AstArena.alloc(&ast, &st, kind: AstKind.block(), aux: 0, tok: 13, a: blkOff, b: 2)
+        let blk: u32 = AstArena.alloc(&ast, &st, kind: AstKind.block, aux: 0, tok: 13, a: blkOff, b: 2)
 
         var nodeBox = Span<u32>(stack: 1)
         var kids = Span<u32>(stack: 8)
@@ -168,22 +168,22 @@ suite "compiler.tests.ast_completeness_test — 56-AstKind Exhaustive Completene
         var extra = Span<u32>(stack: 128)
         var st = Span<u32>(stack: 8)
         AstArena.initializeState(&st)
-        let guardExpr: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident(), aux: 0, tok: 1, a: 0, b: 0)
-        let nonTailExpr: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident(), aux: 0, tok: 2, a: 0, b: 0)
-        let tailExpr: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident(), aux: 0, tok: 3, a: 0, b: 0)
-        let s1: u32 = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement(), aux: 0, tok: 0, a: nonTailExpr, b: 0)
-        let s2: u32 = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement(), aux: 0, tok: 0, a: tailExpr, b: 0)
+        let guardExpr: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident, aux: 0, tok: 1, a: 0, b: 0)
+        let nonTailExpr: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident, aux: 0, tok: 2, a: 0, b: 0)
+        let tailExpr: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident, aux: 0, tok: 3, a: 0, b: 0)
+        let s1: u32 = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement, aux: 0, tok: 0, a: nonTailExpr, b: 0)
+        let s2: u32 = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement, aux: 0, tok: 0, a: tailExpr, b: 0)
         var stmts = Span<u32>(stack: 2)
         stmts[0] = s1
         stmts[1] = s2
-        let blk: u32 = AstArena.alloc(&ast, &st, kind: AstKind.block(), aux: 0, tok: 0, a: AstArena.commitList(&extra, &st, stmts, count: 2), b: 2)
+        let blk: u32 = AstArena.alloc(&ast, &st, kind: AstKind.block, aux: 0, tok: 0, a: AstArena.commitList(&extra, &st, stmts, count: 2), b: 2)
         var pg = Span<u32>(stack: 2)
         pg[0] = 9
         pg[1] = guardExpr
-        let arm: u32 = AstArena.alloc(&ast, &st, kind: AstKind.caseArm(), aux: 1 | 0x100, tok: 0, a: AstArena.commitList(&extra, &st, pg, count: 2), b: blk)
+        let arm: u32 = AstArena.alloc(&ast, &st, kind: AstKind.caseArm, aux: 1 | 0x100, tok: 0, a: AstArena.commitList(&extra, &st, pg, count: 2), b: blk)
         var arms = Span<u32>(stack: 1)
         arms[0] = arm
-        let sw: u32 = AstArena.alloc(&ast, &st, kind: AstKind.switchStatement(), aux: 1, tok: 0, a: tailExpr, b: AstArena.commitList(&extra, &st, arms, count: 1))
+        let sw: u32 = AstArena.alloc(&ast, &st, kind: AstKind.switchStatement, aux: 1, tok: 0, a: tailExpr, b: AstArena.commitList(&extra, &st, arms, count: 1))
 
         var kids = Span<u32>(stack: 8)
         var ov = Span<u32>(stack: 1)

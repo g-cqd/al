@@ -43,11 +43,11 @@ pub struct TargetFactsEval {
 
     /// Returns `Target.<fact>` fact kind if `node` is a `Target.<fact>` member access, else `0`.
     pub static fun targetMemberKind(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> u32 {
-        if node == 0 || AstArena.nodeKind(ast, node) != AstKind.member() {
+        if node == 0 || AstArena.nodeKind(ast, node) != AstKind.member {
             return 0
         }
         let baseN: u32 = AstArena.nodeA(ast, node)
-        if baseN == 0 || AstArena.nodeKind(ast, baseN) != AstKind.ident() {
+        if baseN == 0 || AstArena.nodeKind(ast, baseN) != AstKind.ident {
             return 0
         }
         let bt: u32 = AstArena.nodeToken(ast, baseN)
@@ -127,10 +127,10 @@ pub struct TargetFactsEval {
     /// Extracts the `.case` token from a leading-dot expression node, or `0xFFFF_FFFF` if not a leading-dot node.
     pub static fun dotCaseToken(_ ast: Span<u32>, node: u32) -> u32 {
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.member() && AstArena.nodeA(ast, node) == 0 {
+        if k == AstKind.member && AstArena.nodeA(ast, node) == 0 {
             return AstArena.nodeToken(ast, node)
         }
-        if k == AstKind.ident() && AstArena.nodeAux(ast, node) == 1 {
+        if k == AstKind.ident && AstArena.nodeAux(ast, node) == 1 {
             return AstArena.nodeToken(ast, node)
         }
         0xFFFF_FFFF

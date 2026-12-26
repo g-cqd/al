@@ -92,7 +92,7 @@ pub struct SuggestSpecs {
         rhsN: u32, isPub: bool, out: inout Span<u8>, pos: inout Span<usize>,
         seen: inout Span<u64>, cnt: inout Span<u32>
     ) spec { effects no_alloc, no_recursion } {
-        if rhsN == 0 || AstArena.nodeKind(ast, rhsN) != AstKind.ident() { return }
+        if rhsN == 0 || AstArena.nodeKind(ast, rhsN) != AstKind.ident { return }
         let startPos: usize = pos[0]
         SuggestSpecs.pushPrefix(isPub: isPub, &out, &pos)
         SuggestSpecs.pushTok(src, tokens, tokIdx: AstArena.nodeToken(ast, rhsN), &out, &pos)
@@ -107,15 +107,15 @@ pub struct SuggestSpecs {
     ) -> bool spec { effects no_alloc, no_recursion } {
         if idxN == 0 { return false }
         let ik: u32 = AstArena.nodeKind(ast, idxN)
-        if ik == AstKind.ident() || ik == AstKind.intLiteral() {
+        if ik == AstKind.ident || ik == AstKind.intLiteral {
             SuggestSpecs.pushTok(src, tokens, tokIdx: AstArena.nodeToken(ast, idxN), &out, &pos)
             return true
         }
-        if ik == AstKind.binary() {
+        if ik == AstKind.binary {
             let op: u32 = AstArena.nodeAux(ast, idxN)
             let a: u32 = AstArena.nodeA(ast, idxN)
             let b: u32 = AstArena.nodeB(ast, idxN)
-            if (op == 52 || op == 57) && AstArena.nodeKind(ast, a) == AstKind.ident() && (AstArena.nodeKind(ast, b) == AstKind.intLiteral() || AstArena.nodeKind(ast, b) == AstKind.ident()) {
+            if (op == 52 || op == 57) && AstArena.nodeKind(ast, a) == AstKind.ident && (AstArena.nodeKind(ast, b) == AstKind.intLiteral || AstArena.nodeKind(ast, b) == AstKind.ident) {
                 SuggestSpecs.pushTok(src, tokens, tokIdx: AstArena.nodeToken(ast, a), &out, &pos)
                 SuggestSpecs.pushS(b" + ", &out, &pos)
                 SuggestSpecs.pushTok(src, tokens, tokIdx: AstArena.nodeToken(ast, b), &out, &pos)
@@ -132,7 +132,7 @@ pub struct SuggestSpecs {
     ) spec { effects no_alloc, no_recursion } {
         let arrN: u32 = AstArena.nodeA(ast, node)
         let idxN: u32 = AstArena.nodeB(ast, node)
-        if arrN == 0 || AstArena.nodeKind(ast, arrN) != AstKind.ident() { return }
+        if arrN == 0 || AstArena.nodeKind(ast, arrN) != AstKind.ident { return }
         let startPos: usize = pos[0]
         SuggestSpecs.pushPrefix(isPub: isPub, &out, &pos)
         if !SuggestSpecs.emitIndexExpr(src, tokens, ast, idxN: idxN, &out, &pos) {
@@ -193,7 +193,7 @@ pub struct SuggestSpecs {
         seen: inout Span<u64>, cnt: inout Span<u32>
     ) spec { effects no_alloc, no_recursion } {
         let exprN: u32 = AstArena.nodeA(ast, node)
-        if exprN == 0 || AstArena.nodeKind(ast, exprN) != AstKind.ident() { return }
+        if exprN == 0 || AstArena.nodeKind(ast, exprN) != AstKind.ident { return }
         let ck: u32 = SuggestSpecs.narrowCastKind(src, tokens, ast, tyN: AstArena.nodeB(ast, node))
         if ck == 0 { return }
         let startPos: usize = pos[0]
@@ -251,7 +251,7 @@ pub struct SuggestSpecs {
         fnNode: u32, out: inout Span<u8>, outLen: inout Span<usize>
     ) -> u32 spec { effects no_alloc, no_recursion } {
         outLen[0] = 0
-        if fnNode == 0 || AstArena.nodeKind(ast, fnNode) != AstKind.funDeclaration() { return 0 }
+        if fnNode == 0 || AstArena.nodeKind(ast, fnNode) != AstKind.funDeclaration { return 0 }
         let isPub: bool = (AstArena.nodeAux(ast, fnNode) & 1) != 0
         var work = Span<u32>(stack: 128)
         var sp = Span<usize>(stack: 1)
@@ -265,11 +265,11 @@ pub struct SuggestSpecs {
             sp[0] -%= 1
             let cur: u32 = work[sp[0]]
             let k: u32 = AstArena.nodeKind(ast, cur)
-            if k == AstKind.binary() && (AstArena.nodeAux(ast, cur) == 55 || AstArena.nodeAux(ast, cur) == 56) {
+            if k == AstKind.binary && (AstArena.nodeAux(ast, cur) == 55 || AstArena.nodeAux(ast, cur) == 56) {
                 SuggestSpecs.emitDivGuard(src, tokens, ast, rhsN: AstArena.nodeB(ast, cur), isPub: isPub, &out, &outLen, &seen, &cnt)
-            } else if k == AstKind.index() {
+            } else if k == AstKind.index {
                 SuggestSpecs.emitIndexGuard(src, tokens, ast, node: cur, isPub: isPub, &out, &outLen, &seen, &cnt)
-            } else if k == AstKind.castExpression() {
+            } else if k == AstKind.castExpression {
                 SuggestSpecs.emitNarrowCastGuard(src, tokens, ast, node: cur, isPub: isPub, &out, &outLen, &seen, &cnt)
             }
             SuggestSpecs.enqueueChildren(ast, extra, cur: cur, &work, &sp)

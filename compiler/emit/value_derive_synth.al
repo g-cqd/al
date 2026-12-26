@@ -31,7 +31,7 @@ pub struct ValueDeriveSynth {
                 break
             }
             let m: u32 = extra[mOff +% i]
-            if AstArena.nodeKind(ast, m) == AstKind.fieldDeclaration() {
+            if AstArena.nodeKind(ast, m) == AstKind.fieldDeclaration {
                 fieldNodes[n] = m
                 n +%= 1
             }
@@ -200,7 +200,7 @@ pub struct ValueDeriveSynth {
                 break
             }
             let d: u32 = extra[dOff +% i]
-            if AstArena.nodeKind(ast, d) == AstKind.structDeclaration() {
+            if AstArena.nodeKind(ast, d) == AstKind.structDeclaration {
                 let ti = AstArena.nodeToken(ast, d) as usize
                 if ti < tokens.count && tokenLength(tokens[ti]) == sLen && SynthCore.sliceEq(src, aLo: tokenOffset(tokens[ti]), aHi: tokenOffset(tokens[ti]) +% sLen, bLo: sOff, bHi: sOff +% sLen) {
                     if ValueDeriveSynth.structDefinesMember(src, tokens, ast, extra, structNode: d, wantOpCode: wantOpCode, fnName) {
@@ -220,7 +220,7 @@ pub struct ValueDeriveSynth {
                 break
             }
             let m: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, m) == AstKind.conformanceDeclaration() && AstArena.nodeAux(ast, m) == 0 {
+            if AstArena.nodeKind(ast, m) == AstKind.conformanceDeclaration && AstArena.nodeAux(ast, m) == 0 {
                 let ti = AstArena.nodeToken(ast, m) as usize
                 if ti < tokens.count && AstArena.tokenMatches(src, tokens[ti], protoName) {
                     return true
@@ -238,7 +238,7 @@ pub struct ValueDeriveSynth {
                 break
             }
             let m: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, m) != AstKind.funDeclaration() {
+            if AstArena.nodeKind(ast, m) != AstKind.funDeclaration {
                 continue
             }
             if wantOpCode != 0 && ((AstArena.nodeAux(ast, m) >> 5) & 7) == wantOpCode {
@@ -292,7 +292,7 @@ pub struct ValueDeriveSynth {
             }
             let d: u32 = extra[dOff +% i]
             let stTok = AstArena.nodeToken(ast, d) as usize
-            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration() || stTok >= tokens.count {
+            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration || stTok >= tokens.count {
                 continue
             }
             if !ValueDeriveSynth.shouldSynthesizeStruct(src, tokens, ast, extra, moduleRoot: moduleRoot, d: d, structTok: tokens[stTok], wantEq: wantEq, wantHash: wantHash, &sFlags) {

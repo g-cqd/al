@@ -31,7 +31,7 @@ pub struct LlvmAstHelpers {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         patN: u32, scrut: LlvmVal, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
     ) {
-        if AstArena.nodeKind(ast, patN) != AstKind.call() {
+        if AstArena.nodeKind(ast, patN) != AstKind.call {
             return
         }
         let aCnt = AstArena.nodeAux(ast, patN) as usize
@@ -41,8 +41,8 @@ pub struct LlvmAstHelpers {
                 break
             }
             let argN: u32 = extra[aOff +% ai]
-            let valN: u32 = AstArena.nodeKind(ast, argN) == AstKind.callArgument() ? AstArena.nodeA(ast, argN) : argN
-            if AstArena.nodeKind(ast, valN) == AstKind.ident() {
+            let valN: u32 = AstArena.nodeKind(ast, argN) == AstKind.callArgument ? AstArena.nodeA(ast, argN) : argN
+            if AstArena.nodeKind(ast, valN) == AstKind.ident {
                 let pv: LlvmVal = scrut.ty.id == 13
                 ? LlvmObjOps.objectGet(&ir, &bst, scrut, fieldIndex: (ai +% 1) as u32, fieldType: LlvmTy.i64)
                 : LlvmBuilder.coerce(&ir, &bst, scrut, to: LlvmTy.i64)
@@ -58,17 +58,17 @@ pub struct LlvmAstHelpers {
     ) -> LlvmVal {
         let pk: u32 = AstArena.nodeKind(ast, patN)
         // Enum payload pattern `case .ok(val)` parses as `.call(callee: .ident(aux: 1, tok: ok), args: [val])`!
-        let targetNode: u32 = pk == AstKind.call() ? AstArena.nodeA(ast, patN) : patN
+        let targetNode: u32 = pk == AstKind.call ? AstArena.nodeA(ast, patN) : patN
         let tk: u32 = AstArena.nodeKind(ast, targetNode)
-        let isDot: bool = (tk == AstKind.ident() && AstArena.nodeAux(ast, targetNode) == 1)
-            || (tk == AstKind.member() && AstArena.nodeA(ast, targetNode) == 0)
+        let isDot: bool = (tk == AstKind.ident && AstArena.nodeAux(ast, targetNode) == 1)
+            || (tk == AstKind.member && AstArena.nodeA(ast, targetNode) == 0)
         if isDot && scrutOwner != 0xFFFF_FFFF {
             let es: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: scrutOwner, nameToken: AstArena.nodeToken(ast, targetNode)))
             if es != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, es) == 0x80 {
                 return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32, SemaTable.symbolParameterCount(syms, es) as u64)
             }
         }
-        if pk == AstKind.call() && isDot {
+        if pk == AstKind.call && isDot {
             return LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, targetNode, &ir, &bst, &cpool)
         }
         LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, patN, &ir, &bst, &cpool)
@@ -78,7 +78,7 @@ pub struct LlvmAstHelpers {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, scrutN: u32, _ bst: Span<u32>
     ) -> u32 {
         let baseN: u32 = AstArena.nodeA(ast, scrutN)
-        if AstArena.nodeKind(ast, baseN) != AstKind.ident() {
+        if AstArena.nodeKind(ast, baseN) != AstKind.ident {
             return 0xFFFF_FFFF
         }
         let lo: u32 = LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, baseN), lvars, bst)
@@ -109,7 +109,7 @@ pub struct LlvmAstHelpers {
                 break
             }
             let d: u32 = extra[dOff +% i]
-            if AstArena.nodeKind(ast, d) == AstKind.enumDeclaration() {
+            if AstArena.nodeKind(ast, d) == AstKind.enumDeclaration {
                 if found != 0xFFFF_FFFF {
                     return 0xFFFF_FFFF
                 }
@@ -123,11 +123,11 @@ pub struct LlvmAstHelpers {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, scrutN: u32, _ bst: Span<u32>
     ) -> u32 {
         let sk: u32 = AstArena.nodeKind(ast, scrutN)
-        if sk == AstKind.ident() {
+        if sk == AstKind.ident {
             let lo: u32 = LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, scrutN), lvars, bst)
             return lo != 0xFFFF_FFFF ? lo : LlvmAstHelpers.findSingleLocalEnumTok(ast, extra, bst)
         }
-        if sk == AstKind.member() {
+        if sk == AstKind.member {
             return LlvmAstHelpers.resolveMemberFieldOwner(src, tokens, ast, syms, lvars, scrutN: scrutN, bst)
         }
         0xFFFF_FFFF
@@ -257,11 +257,11 @@ pub struct LlvmAstHelpers {
     }
 
     pub static fun isRequireAssertionCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, exprN: u32, _ bst: Span<u32>) -> bool {
-        if bst.count < 78 || bst[75] == 0 || AstArena.nodeKind(ast, exprN) != AstKind.call() {
+        if bst.count < 78 || bst[75] == 0 || AstArena.nodeKind(ast, exprN) != AstKind.call {
             return false
         }
         let callee: u32 = AstArena.nodeA(ast, exprN)
-        if AstArena.nodeKind(ast, callee) != AstKind.ident() {
+        if AstArena.nodeKind(ast, callee) != AstKind.ident {
             return false
         }
         let tokIdx: u32 = AstArena.nodeToken(ast, callee)

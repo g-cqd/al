@@ -71,7 +71,7 @@ pub struct CrossCaps {
                 break
             }
             let mem: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, mem) == AstKind.funDeclaration() {
+            if AstArena.nodeKind(ast, mem) == AstKind.funDeclaration {
                 let m: u64 = EffectCaps.declaredIoMaskForFn(src, toks, ast, fnNode: mem)
                 let fTokIdx = AstArena.nodeToken(ast, mem) as usize
                 if m != 0 && fTokIdx < toks.count {
@@ -87,7 +87,7 @@ pub struct CrossCaps {
         hashes: inout Span<u64>, masks: inout Span<u64>, files: inout Span<u32>, cnt: inout Span<usize>
     ) {
         let k: u32 = AstArena.nodeKind(ast, decl)
-        if k == AstKind.funDeclaration() {
+        if k == AstKind.funDeclaration {
             let m: u64 = EffectCaps.declaredIoMaskForFn(src, toks, ast, fnNode: decl)
             let tIdx = AstArena.nodeToken(ast, decl) as usize
             if m != 0 && tIdx < toks.count {
@@ -95,7 +95,7 @@ pub struct CrossCaps {
             }
             return
         }
-        if k != AstKind.structDeclaration() && k != AstKind.conformanceDeclaration() {
+        if k != AstKind.structDeclaration && k != AstKind.conformanceDeclaration {
             return
         }
         let oTokIdx = AstArena.nodeToken(ast, decl) as usize
@@ -175,10 +175,10 @@ pub struct CrossCaps {
         _ hashes: Span<u64>, _ masks: Span<u64>, _ files: Span<u32>, cnt: usize
     ) -> u32 {
         let k: u32 = AstArena.nodeKind(ast, decl)
-        if k == AstKind.funDeclaration() {
+        if k == AstKind.funDeclaration {
             return CrossCaps.scanBodyCallsForMissingCaps(src, toks, ast, fnNode: decl, fileIdx: fileIdx, hashes, masks, files, cnt: cnt)
         }
-        if k != AstKind.structDeclaration() && k != AstKind.conformanceDeclaration() {
+        if k != AstKind.structDeclaration && k != AstKind.conformanceDeclaration {
             return 0
         }
         let mOff = AstArena.nodeA(ast, decl) as usize
@@ -189,7 +189,7 @@ pub struct CrossCaps {
                 break
             }
             let mem: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, mem) == AstKind.funDeclaration() {
+            if AstArena.nodeKind(ast, mem) == AstKind.funDeclaration {
                 errs +%= CrossCaps.scanBodyCallsForMissingCaps(src, toks, ast, fnNode: mem, fileIdx: fileIdx, hashes, masks, files, cnt: cnt)
             }
         }
@@ -270,7 +270,7 @@ pub struct CrossCaps {
         changed: inout Span<u32>
     ) {
         let k: u32 = AstArena.nodeKind(ast, decl)
-        if k == AstKind.funDeclaration() {
+        if k == AstKind.funDeclaration {
             let tIdx = AstArena.nodeToken(ast, decl) as usize
             if tIdx < toks.count {
                 let req: u64 = CrossCaps.bodyRequiredCaps(src, toks, ast, fnNode: decl, fileIdx: fileIdx, hashes, masks, files, cnt: cnt[0])
@@ -278,7 +278,7 @@ pub struct CrossCaps {
             }
             return
         }
-        if k != AstKind.structDeclaration() && k != AstKind.conformanceDeclaration() {
+        if k != AstKind.structDeclaration && k != AstKind.conformanceDeclaration {
             return
         }
         let oTokIdx = AstArena.nodeToken(ast, decl) as usize
@@ -294,7 +294,7 @@ pub struct CrossCaps {
             }
             let mem: u32 = extra[mOff +% j]
             let fTokIdx = AstArena.nodeToken(ast, mem) as usize
-            if AstArena.nodeKind(ast, mem) == AstKind.funDeclaration() && fTokIdx < toks.count {
+            if AstArena.nodeKind(ast, mem) == AstKind.funDeclaration && fTokIdx < toks.count {
                 let req: u64 = CrossCaps.bodyRequiredCaps(src, toks, ast, fnNode: mem, fileIdx: fileIdx, hashes, masks, files, cnt: cnt[0])
                 CrossCaps.mergePropagatedCap(h: CrossCaps.hashQualToks(src, ownerTok: oTok, fnTok: toks[fTokIdx]), req: req, fileIdx: fileIdx, &hashes, &masks, &files, &cnt, &changed)
             }

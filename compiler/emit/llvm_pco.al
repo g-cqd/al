@@ -375,11 +375,11 @@ pub struct LlvmPco {
     }
 
     private static fun isConstZeroInt(_ ast: Span<u32>, _ src: Span<u8>, _ tokens: Span<u64>, node: u32) -> bool {
-        node != 0 && AstArena.nodeKind(ast, node) == AstKind.intLiteral() && AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, node) as usize], b"0")
+        node != 0 && AstArena.nodeKind(ast, node) == AstKind.intLiteral && AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, node) as usize], b"0")
     }
 
     private static fun isSameIdentPair(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, aN: u32, bN: u32) -> bool {
-        if AstArena.nodeKind(ast, aN) != AstKind.ident() || AstArena.nodeKind(ast, bN) != AstKind.ident() {
+        if AstArena.nodeKind(ast, aN) != AstKind.ident || AstArena.nodeKind(ast, bN) != AstKind.ident {
             return false
         }
         let ha: u32 = LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, aN))
@@ -432,7 +432,7 @@ pub struct LlvmPco {
         }
         let lhsN: u32 = AstArena.nodeA(ast, node)
         let rhsN: u32 = AstArena.nodeB(ast, node)
-        if AstArena.nodeKind(ast, lhsN) != AstKind.ident() || AstArena.nodeKind(ast, rhsN) != AstKind.intLiteral() {
+        if AstArena.nodeKind(ast, lhsN) != AstKind.ident || AstArena.nodeKind(ast, rhsN) != AstKind.intLiteral {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let h: u32 = LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, lhsN))

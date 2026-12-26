@@ -365,7 +365,7 @@ pub struct LlvmObjRender {
         let lblTok: u32 = rawLbl > 0 ? (rawLbl -% 1) : 0xFFFF_FFFF
         if (lblTok as usize) >= tokens.count || !AstArena.tokenMatches(src, tokens[lblTok as usize], b"stack") { return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
         let argExpr: u32 = AstArena.nodeA(ast, aw)
-        if AstArena.nodeKind(ast, argExpr) != AstKind.intLiteral() {
+        if AstArena.nodeKind(ast, argExpr) != AstKind.intLiteral {
             LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonConstStackSpan(), tok: AstArena.nodeToken(ast, argExpr))
             return LlvmObjOps.objectZero(&ir, &bst)
         }
@@ -388,7 +388,7 @@ pub struct LlvmObjRender {
         let argumentOffset = AstArena.nodeB(ast, node) as usize
         let sty = LlvmTy.fromIdentifier(LlvmObjRender.spanCtorTypeId(src, tokens, etok: etok))
         let argumentE: u32 = argumentOffset < extra.count ? AstArena.nodeA(ast, extra[argumentOffset]) : 0
-        if AstArena.nodeKind(ast, argumentE) != AstKind.intLiteral() {
+        if AstArena.nodeKind(ast, argumentE) != AstKind.intLiteral {
             LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonConstStackSpan(), tok: AstArena.nodeToken(ast, argumentE))
             return LlvmBuilder.stackSpan(&ir, &bst, spanType: sty, count: 0)
         }

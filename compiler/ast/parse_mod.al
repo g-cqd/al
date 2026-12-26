@@ -88,7 +88,7 @@ pub struct AstModParser {
                 let _sk: u32 = AstArena.bump(tokens, &st)
             }
         }
-        AstArena.alloc(&ast, &st, kind: AstKind.typeAliasDeclaration(), aux: flags & 1, tok: nameTok, a: targetTy, b: 0)
+        AstArena.alloc(&ast, &st, kind: AstKind.typeAliasDeclaration, aux: flags & 1, tok: nameTok, a: targetTy, b: 0)
     }
 
     private static fun isAllowedTopBinding(dk: u8, flags: u32) -> bool {
@@ -151,11 +151,11 @@ pub struct AstModParser {
             let iterExpr: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
             st[5] = savedNT
             let body: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
-            let paramFor: u32 = AstArena.alloc(&ast, &st, kind: AstKind.forIn(), aux: 0, tok: varToken, a: iterExpr, b: body)
-            return AstArena.alloc(&ast, &st, kind: AstKind.testDeclaration(), aux: 1, tok: nameToken, a: paramFor, b: body)
+            let paramFor: u32 = AstArena.alloc(&ast, &st, kind: AstKind.forIn, aux: 0, tok: varToken, a: iterExpr, b: body)
+            return AstArena.alloc(&ast, &st, kind: AstKind.testDeclaration, aux: 1, tok: nameToken, a: paramFor, b: body)
         }
         let body: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
-        AstArena.alloc(&ast, &st, kind: AstKind.testDeclaration(), aux: 0, tok: nameToken, a: 0, b: body)
+        AstArena.alloc(&ast, &st, kind: AstKind.testDeclaration, aux: 0, tok: nameToken, a: 0, b: body)
     }
 
     private static fun skipSuiteTestModifiers(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) {
@@ -233,7 +233,7 @@ pub struct AstModParser {
         if tokenKind(cur) == 2 {
             let _u: u32 = AstArena.bump(tokens, &st)
             let ut: u32 = AstModParser.skipDottedPath(tokens, &st)
-            let un: u32 = AstArena.alloc(&ast, &st, kind: AstKind.useDeclaration(), aux: 0, tok: ut, a: 0, b: 0)
+            let un: u32 = AstArena.alloc(&ast, &st, kind: AstKind.useDeclaration, aux: 0, tok: ut, a: 0, b: 0)
             return AstModParser.pushDeclBounded(un, n: nIn, &decls, &st)
         }
         if AstArena.tokenIsWord(src, cur, 0x74736574, len: 4) {
@@ -265,7 +265,7 @@ pub struct AstModParser {
     }
 
     /// Parses an entire tokenized `.al` module into the flat SoA `AstArena`.
-    /// Returns the root `AstKind.module_node()` ID (`st[3] == 0` means zero parse errors).
+    /// Returns the root `AstKind.moduleNode` ID (`st[3] == 0` means zero parse errors).
     pub static fun parseModule(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         AstArena.initializeState(&st)
         var moduleToken: u32 = 0
@@ -284,7 +284,7 @@ pub struct AstModParser {
             }
         }
         let off: u32 = AstArena.commitList(&extra, &st, decls, count: n)
-        AstArena.alloc(&ast, &st, kind: AstKind.moduleNode(), aux: n as u32, tok: moduleToken, a: off, b: n as u32)
+        AstArena.alloc(&ast, &st, kind: AstKind.moduleNode, aux: n as u32, tok: moduleToken, a: off, b: n as u32)
     }
 
     private static fun putWord(buf: inout Span<u8>, at pos: usize, _ word: u64, len n: usize) -> usize {
@@ -327,6 +327,6 @@ test "AstModParser parses mod, use, pub fun with params, let & binary expr into 
     expect(p == 60)
     expect(tn > 15)
     expect(st[3] == 0)
-    expect(AstArena.nodeKind(ast, root) == AstKind.moduleNode())
+    expect(AstArena.nodeKind(ast, root) == AstKind.moduleNode)
     expect(AstArena.nodeB(ast, root) == 2)
 }

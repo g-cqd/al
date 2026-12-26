@@ -72,7 +72,7 @@ pub struct AxiomEnv {
                 break
             }
             let m: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, m) == AstKind.fieldDeclaration() {
+            if AstArena.nodeKind(ast, m) == AstKind.fieldDeclaration {
                 let fh: u32 = AxiomEnv.hashTok(src, tokens, ti: AstArena.nodeToken(ast, m))
                 if AxiomEnv.lookup(env, h: AxiomEnv.fieldKey(v: from, f: fh), &tmp) {
                     AxiomEnv.push(&dst, h: AxiomEnv.fieldKey(v: to, f: fh), v: tmp[0])

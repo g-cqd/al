@@ -48,7 +48,7 @@ pub struct InvariantRel {
     private static fun reqContainsFieldRel(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, req: u32, fhL: u32, fhR: u32, op: u32, depth: u32
     ) -> bool {
-        if req == 0 || depth > 6 || AstArena.nodeKind(ast, req) != AstKind.binary() {
+        if req == 0 || depth > 6 || AstArena.nodeKind(ast, req) != AstKind.binary {
             return false
         }
         let rop: u32 = AstArena.nodeAux(ast, req)
@@ -77,7 +77,7 @@ pub struct InvariantRel {
         if !InvariantEnv.evalIntLit(src, tokens, ast, node: rhs, &rLit) || rLit[0] != 0 {
             return false
         }
-        if AstArena.nodeKind(ast, lhs) != AstKind.binary() || AstArena.nodeAux(ast, lhs) != 65 {
+        if AstArena.nodeKind(ast, lhs) != AstKind.binary || AstArena.nodeAux(ast, lhs) != 65 {
             return false
         }
         var aV = Span<u64>(stack: 4)
@@ -95,7 +95,7 @@ pub struct InvariantRel {
     }
 
     private static fun isOrPairMatch(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, subA: u32, fhA: u32, fhB: u32) -> bool {
-        if AstArena.nodeKind(ast, subA) != AstKind.binary() || AstArena.nodeAux(ast, subA) != 67 {
+        if AstArena.nodeKind(ast, subA) != AstKind.binary || AstArena.nodeAux(ast, subA) != 67 {
             return false
         }
         let rFhA: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: AstArena.nodeA(ast, subA))
@@ -106,7 +106,7 @@ pub struct InvariantRel {
     private static fun reqMatchesDisjoint(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, req: u32, fhA: u32, fhB: u32
     ) -> bool {
-        if AstArena.nodeKind(ast, req) != AstKind.binary() {
+        if AstArena.nodeKind(ast, req) != AstKind.binary {
             return false
         }
         let rop: u32 = AstArena.nodeAux(ast, req)
@@ -114,7 +114,7 @@ pub struct InvariantRel {
             return false
         }
         let rLhs: u32 = AstArena.nodeA(ast, req)
-        if AstArena.nodeKind(ast, rLhs) != AstKind.binary() || AstArena.nodeAux(ast, rLhs) != 65 {
+        if AstArena.nodeKind(ast, rLhs) != AstKind.binary || AstArena.nodeAux(ast, rLhs) != 65 {
             return false
         }
         let subA: u32 = AstArena.nodeA(ast, rLhs)
@@ -156,8 +156,8 @@ pub struct InvariantRel {
         if InvariantEnv.evalIntLit(src, tokens, ast, node: tRhs, &tMask)
             && InvariantEnv.evalIntLit(src, tokens, ast, node: rRhs, &rMask)
         { return tMask[0] == rMask[0] }
-        AstArena.nodeKind(ast, tRhs) == AstKind.binary()
-            && AstArena.nodeKind(ast, rRhs) == AstKind.binary()
+        AstArena.nodeKind(ast, tRhs) == AstKind.binary
+            && AstArena.nodeKind(ast, rRhs) == AstKind.binary
             && AstArena.nodeAux(ast, tRhs) == AstArena.nodeAux(ast, rRhs)
     }
 
@@ -169,12 +169,12 @@ pub struct InvariantRel {
             return false
         }
         let rLhs: u32 = AstArena.nodeA(ast, req)
-        if AstArena.nodeKind(ast, rLhs) != AstKind.binary() || AstArena.nodeAux(ast, rLhs) != 65 {
+        if AstArena.nodeKind(ast, rLhs) != AstKind.binary || AstArena.nodeAux(ast, rLhs) != 65 {
             return false
         }
         let fh: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: AstArena.nodeA(ast, targetLhs))
         let pNode: u32 = AstArena.nodeA(ast, rLhs)
-        if fh == 0 || AstArena.nodeKind(ast, pNode) != AstKind.ident() {
+        if fh == 0 || AstArena.nodeKind(ast, pNode) != AstKind.ident {
             return false
         }
         if InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, pNode)) != fh {
@@ -186,7 +186,7 @@ pub struct InvariantRel {
     private static fun exprMatchesRequireBitAndZero(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, req: u32, targetLhs: u32, depth: u32
     ) -> bool {
-        if req == 0 || depth > 6 || AstArena.nodeKind(ast, req) != AstKind.binary() {
+        if req == 0 || depth > 6 || AstArena.nodeKind(ast, req) != AstKind.binary {
             return false
         }
         let op: u32 = AstArena.nodeAux(ast, req)
@@ -234,7 +234,7 @@ pub struct InvariantRel {
     pub static fun verifyLinearDiffEq(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, op: u32, lhs: u32, rhs: u32, _ env: Span<u64>
     ) -> bool {
-        if op != 48 || AstArena.nodeKind(ast, rhs) != AstKind.binary() {
+        if op != 48 || AstArena.nodeKind(ast, rhs) != AstKind.binary {
             return false
         }
         let rop: u32 = AstArena.nodeAux(ast, rhs)

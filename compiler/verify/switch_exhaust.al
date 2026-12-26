@@ -32,7 +32,7 @@ pub struct SwitchExhaust {
     }
 
     private static fun isFloatTypeNode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeNode: u32) -> bool {
-        if typeNode == 0 || AstArena.nodeKind(ast, typeNode) != AstKind.typeReference() { return false }
+        if typeNode == 0 || AstArena.nodeKind(ast, typeNode) != AstKind.typeReference { return false }
         let tok: u32 = AstArena.nodeToken(ast, typeNode)
         if (tok as usize) >= tokens.count { return false }
         let t: u64 = tokens[tok as usize]
@@ -40,7 +40,7 @@ pub struct SwitchExhaust {
     }
 
     private static fun isFloatLitNode(_ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> bool {
-        if node == 0 || AstArena.nodeKind(ast, node) != AstKind.intLiteral() { return false }
+        if node == 0 || AstArena.nodeKind(ast, node) != AstKind.intLiteral { return false }
         let tok: u32 = AstArena.nodeToken(ast, node)
         (tok as usize) < tokens.count && tokenKind(tokens[tok as usize]) == 27
     }
@@ -65,7 +65,7 @@ pub struct SwitchExhaust {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, fnNode: u32,
         fVars: inout Span<u32>, fCnt: inout Span<usize>
     ) {
-        if AstArena.nodeKind(ast, fnNode) == AstKind.funDeclaration() {
+        if AstArena.nodeKind(ast, fnNode) == AstKind.funDeclaration {
             let fm = AstArena.nodeA(ast, fnNode) as usize
             if fm +% 1 < extra.count {
                 let pOff = extra[fm] as usize
@@ -88,7 +88,7 @@ pub struct SwitchExhaust {
     ) {
         if node == 0 || depth > 14 { return }
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.letStatement() || k == AstKind.variableStatement() {
+        if k == AstKind.letStatement || k == AstKind.variableStatement {
             if SwitchExhaust.isFloatTypeNode(src, tokens, ast, typeNode: AstArena.nodeA(ast, node))
                 || SwitchExhaust.isFloatLitNode(tokens, ast, node: AstArena.nodeB(ast, node))
             {
@@ -109,12 +109,12 @@ pub struct SwitchExhaust {
         if node == 0 || depth > 10 { return false }
         if SwitchExhaust.isFloatLitNode(tokens, ast, node: node) { return true }
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.ident() {
+        if k == AstKind.ident {
             return SwitchExhaust.hasFloatVar(SwitchExhaust.hashIdent(src, tokens, tok: AstArena.nodeToken(ast, node)), fVars, fCnt: fCnt)
         }
-        if k == AstKind.call() {
+        if k == AstKind.call {
             let c: u32 = AstArena.nodeA(ast, node)
-            let sym: u32 = AstArena.nodeKind(ast, c) == AstKind.ident()
+            let sym: u32 = AstArena.nodeKind(ast, c) == AstKind.ident
                 ? SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, c))) : 0xFFFF_FFFF
             if sym != 0xFFFF_FFFF {
                 let rty: u32 = SemaTable.symbolReturnType(syms, sym)
@@ -175,7 +175,7 @@ pub struct SwitchExhaust {
         for j in 0..(AstArena.nodeB(ast, structNode) as usize) {
             if mOff +% j >= extra.count { break }
             let m: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, m) == AstKind.funDeclaration() && SwitchExhaust.hashIdent(src, tokens, tok: AstArena.nodeToken(ast, m)) == wantFn {
+            if AstArena.nodeKind(ast, m) == AstKind.funDeclaration && SwitchExhaust.hashIdent(src, tokens, tok: AstArena.nodeToken(ast, m)) == wantFn {
                 let t: u32 = SwitchExhaust.funThrowsTok(ast, extra, fnNode: m)
                 if t != 0xFFFF_FFFF { return t }
             }
@@ -185,7 +185,7 @@ pub struct SwitchExhaust {
 
     private static fun findLocalFunThrowsPrefix(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, callNode: u32) -> u64 {
         let callee: u32 = AstArena.nodeA(ast, callNode)
-        let wantOwner: u32 = AstArena.nodeKind(ast, callee) == AstKind.member()
+        let wantOwner: u32 = AstArena.nodeKind(ast, callee) == AstKind.member
             ? SwitchExhaust.hashIdent(src, tokens, tok: AstArena.nodeToken(ast, AstArena.nodeA(ast, callee))) : 0
         let wantFn: u32 = SwitchExhaust.hashIdent(src, tokens, tok: AstArena.nodeToken(ast, callee))
         let dOff = AstArena.nodeA(ast, moduleRoot) as usize
@@ -194,10 +194,10 @@ pub struct SwitchExhaust {
             let d: u32 = extra[dOff +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
             let dh: u32 = SwitchExhaust.hashIdent(src, tokens, tok: AstArena.nodeToken(ast, d))
-            if dk == AstKind.funDeclaration() && wantOwner == 0 && dh == wantFn {
+            if dk == AstKind.funDeclaration && wantOwner == 0 && dh == wantFn {
                 let t: u32 = SwitchExhaust.funThrowsTok(ast, extra, fnNode: d)
                 if t != 0xFFFF_FFFF { return SemaTable.ownerPrefixHash(src, tokens, ownerToken: t) }
-            } else if dk == AstKind.structDeclaration() && wantOwner != 0 && dh == wantOwner {
+            } else if dk == AstKind.structDeclaration && wantOwner != 0 && dh == wantOwner {
                 let t: u32 = SwitchExhaust.findMethodThrowsTok(src, tokens, ast, extra, structNode: d, wantFn: wantFn)
                 if t != 0xFFFF_FFFF { return SemaTable.ownerPrefixHash(src, tokens, ownerToken: t) }
             }
@@ -211,7 +211,7 @@ pub struct SwitchExhaust {
     ) -> u64 {
         let callee: u32 = AstArena.nodeA(ast, callNode)
         let ck: u32 = AstArena.nodeKind(ast, callee)
-        let ownerTok: u32 = (ck == AstKind.member() && AstArena.nodeKind(ast, AstArena.nodeA(ast, callee)) == AstKind.ident())
+        let ownerTok: u32 = (ck == AstKind.member && AstArena.nodeKind(ast, AstArena.nodeA(ast, callee)) == AstKind.ident)
             ? AstArena.nodeToken(ast, AstArena.nodeA(ast, callee)) : 0xFFFF_FFFF
         let fnKey: u64 = SemaTable.qualHash(src, tokens, ownerToken: ownerTok, nameToken: AstArena.nodeToken(ast, callee))
         let tSym: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.paramEnumPrefixKey(fnKey, 15))
@@ -238,15 +238,15 @@ pub struct SwitchExhaust {
     ) {
         if node == 0 || depth > 16 { return }
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.doCatchStatement() {
+        if k == AstKind.doCatchStatement {
             SwitchExhaust.collectDoBlockErrors(src, tokens, ast, extra, syms, symCount: symCount, moduleRoot: moduleRoot, node: AstArena.nodeB(ast, node), &outPrefs, &outCnt, depth: depth +% 1)
             return
         }
-        if k == AstKind.tryExpression() && AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) == AstKind.call() {
+        if k == AstKind.tryExpression && AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) == AstKind.call {
             SwitchExhaust.pushUniquePrefix(SwitchExhaust.findCallThrowsPrefix(src, tokens, ast, extra, syms, symCount: symCount, moduleRoot: moduleRoot, callNode: AstArena.nodeA(ast, node)), &outPrefs, &outCnt)
-        } else if k == AstKind.throwStatement() {
+        } else if k == AstKind.throwStatement {
             let tv: u32 = AstArena.nodeA(ast, node)
-            if AstArena.nodeKind(ast, tv) == AstKind.member() && AstArena.nodeKind(ast, AstArena.nodeA(ast, tv)) == AstKind.ident() {
+            if AstArena.nodeKind(ast, tv) == AstKind.member && AstArena.nodeKind(ast, AstArena.nodeA(ast, tv)) == AstKind.ident {
                 SwitchExhaust.pushUniquePrefix(SemaTable.ownerPrefixHash(src, tokens, ownerToken: AstArena.nodeToken(ast, AstArena.nodeA(ast, tv))), &outPrefs, &outCnt)
             }
         }
@@ -259,11 +259,11 @@ pub struct SwitchExhaust {
 
     private static fun patternCaseToken(_ ast: Span<u32>, pat: u32) -> u32 {
         let pk: u32 = AstArena.nodeKind(ast, pat)
-        if pk == AstKind.member() || pk == AstKind.ident() { return AstArena.nodeToken(ast, pat) }
-        if pk == AstKind.call() {
+        if pk == AstKind.member || pk == AstKind.ident { return AstArena.nodeToken(ast, pat) }
+        if pk == AstKind.call {
             let c: u32 = AstArena.nodeA(ast, pat)
             if c == 0 { return AstArena.nodeToken(ast, pat) }
-            if AstArena.nodeKind(ast, c) == AstKind.member() || AstArena.nodeKind(ast, c) == AstKind.ident() { return AstArena.nodeToken(ast, c) }
+            if AstArena.nodeKind(ast, c) == AstKind.member || AstArena.nodeKind(ast, c) == AstKind.ident { return AstArena.nodeToken(ast, c) }
         }
         0xFFFF_FFFF
     }
@@ -328,9 +328,9 @@ pub struct SwitchExhaust {
     ) -> u32 {
         if node == 0 || depth > 14 { return 0 }
         var errs: u32 = 0
-        if AstArena.nodeKind(ast, node) == AstKind.switchStatement() {
+        if AstArena.nodeKind(ast, node) == AstKind.switchStatement {
             let subj: u32 = AstArena.nodeA(ast, node)
-            if AstArena.nodeKind(ast, subj) == AstKind.ident() && SwitchExhaust.hashIdent(src, tokens, tok: AstArena.nodeToken(ast, subj)) == errKey {
+            if AstArena.nodeKind(ast, subj) == AstKind.ident && SwitchExhaust.hashIdent(src, tokens, tok: AstArena.nodeToken(ast, subj)) == errKey {
                 errs +%= SwitchExhaust.checkSwitchAgainstAllErrors(src, tokens, ast, extra, syms, symCount: symCount, swNode: node, errPrefs, errCnt: errCnt)
             }
         }
@@ -349,9 +349,9 @@ pub struct SwitchExhaust {
         if node == 0 || depth > 14 { return 0 }
         var errs: u32 = 0
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.switchStatement() {
+        if k == AstKind.switchStatement {
             errs +%= SwitchExhaust.checkFloatSwitchNanFence(src, tokens, ast, extra, syms, symCount: symCount, swNode: node, fVars, fCnt: fCnt)
-        } else if k == AstKind.doCatchStatement() {
+        } else if k == AstKind.doCatchStatement {
             let rawEt: u32 = AstArena.nodeToken(ast, node)
             if rawEt > 0 {
                 var errPrefs = Span<u64>(stack: 16)
@@ -392,14 +392,14 @@ pub struct SwitchExhaust {
             if dOff +% i >= extra.count { break }
             let d: u32 = extra[dOff +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
-            if dk == AstKind.funDeclaration() || dk == AstKind.testDeclaration() {
+            if dk == AstKind.funDeclaration || dk == AstKind.testDeclaration {
                 errs +%= SwitchExhaust.checkFnDecl(src, tokens, ast, extra, syms, symCount: symCount, moduleRoot: moduleRoot, fnNode: d)
-            } else if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() {
+            } else if dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration {
                 let mOff = AstArena.nodeA(ast, d) as usize
                 for j in 0..(AstArena.nodeB(ast, d) as usize) {
                     if mOff +% j >= extra.count { break }
                     let m: u32 = extra[mOff +% j]
-                    if AstArena.nodeKind(ast, m) == AstKind.funDeclaration() {
+                    if AstArena.nodeKind(ast, m) == AstKind.funDeclaration {
                         errs +%= SwitchExhaust.checkFnDecl(src, tokens, ast, extra, syms, symCount: symCount, moduleRoot: moduleRoot, fnNode: m)
                     }
                 }

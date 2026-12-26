@@ -43,8 +43,8 @@ pub struct OwnershipStack {
     }
 
     private static fun isStackCapacityArg(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, argWrap: u32) -> bool {
-        let argExpr: u32 = AstArena.nodeKind(ast, argWrap) == AstKind.callArgument() ? AstArena.nodeA(ast, argWrap) : argWrap
-        if AstArena.nodeKind(ast, argExpr) != AstKind.intLiteral() { return false }
+        let argExpr: u32 = AstArena.nodeKind(ast, argWrap) == AstKind.callArgument ? AstArena.nodeA(ast, argWrap) : argWrap
+        if AstArena.nodeKind(ast, argExpr) != AstKind.intLiteral { return false }
         let tokIdx = AstArena.nodeToken(ast, argExpr) as usize
         tokIdx < tokens.count && OwnershipStack.parseSmallDec(src, tokens[tokIdx]) <= 4096
     }
@@ -68,10 +68,10 @@ pub struct OwnershipStack {
     }
 
     private static fun isStackCtorExpr(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, expr: u32) -> bool {
-        if expr == 0 || AstArena.nodeKind(ast, expr) != AstKind.call() { return false }
+        if expr == 0 || AstArena.nodeKind(ast, expr) != AstKind.call { return false }
         let callee: u32 = AstArena.nodeA(ast, expr)
         let ct = AstArena.nodeToken(ast, callee) as usize
-        if AstArena.nodeKind(ast, callee) != AstKind.ident() || ct >= tokens.count
+        if AstArena.nodeKind(ast, callee) != AstKind.ident || ct >= tokens.count
             || !OwnershipStack.isStackBufferIdent(src, tokens[ct]) {
             return false
         }
@@ -84,14 +84,14 @@ pub struct OwnershipStack {
     private static fun isConstElem(_ ast: Span<u32>, node: u32) -> bool {
         if node == 0 { return false }
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.intLiteral() || k == AstKind.boolLiteral() { return true }
-        k == AstKind.unary() && (AstArena.nodeAux(ast, node) == 53 || AstArena.nodeAux(ast, node) == 70)
-            && AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) == AstKind.intLiteral()
+        if k == AstKind.intLiteral || k == AstKind.boolLiteral { return true }
+        k == AstKind.unary && (AstArena.nodeAux(ast, node) == 53 || AstArena.nodeAux(ast, node) == 70)
+            && AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) == AstKind.intLiteral
     }
 
     /// Returns `true` iff `expr` is a non-dict array literal `[c0, c1, ...]` whose elements are all compile-time constants.
     pub static fun isConstArrayLiteral(_ ast: Span<u32>, _ extra: Span<u32>, expr: u32) -> bool {
-        if expr == 0 || AstArena.nodeKind(ast, expr) != AstKind.structLiteral() || (AstArena.nodeAux(ast, expr) & 0x8000) != 0 { return false }
+        if expr == 0 || AstArena.nodeKind(ast, expr) != AstKind.structLiteral || (AstArena.nodeAux(ast, expr) & 0x8000) != 0 { return false }
         let off = AstArena.nodeA(ast, expr) as usize
         let cnt = AstArena.nodeB(ast, expr) as usize
         if off +% cnt > extra.count { return false }
@@ -105,7 +105,7 @@ pub struct OwnershipStack {
     pub static fun containsArrayLiteral(_ ast: Span<u32>, _ extra: Span<u32>, expr: u32, depth: u32) -> bool {
         if expr == 0 || depth > 10 { return false }
         let k: u32 = AstArena.nodeKind(ast, expr)
-        if k == AstKind.structLiteral() { return (AstArena.nodeAux(ast, expr) & 0x8000) == 0 }
+        if k == AstKind.structLiteral { return (AstArena.nodeAux(ast, expr) & 0x8000) == 0 }
         var kids = Span<u32>(stack: 16)
         let n: usize = AstExprWalk.valueFlowChildren(ast, extra, node: expr, &kids)
         for i in 0..n {
@@ -137,9 +137,9 @@ pub struct OwnershipStack {
     }
 
     private static fun viewMethodReceiver(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, expr: u32) -> u32 {
-        if AstArena.nodeKind(ast, expr) != AstKind.call() { return 0 }
+        if AstArena.nodeKind(ast, expr) != AstKind.call { return 0 }
         let callee: u32 = AstArena.nodeA(ast, expr)
-        if AstArena.nodeKind(ast, callee) != AstKind.member() { return 0 }
+        if AstArena.nodeKind(ast, callee) != AstKind.member { return 0 }
         let mt = AstArena.nodeToken(ast, callee) as usize
         if mt >= tokens.count { return 0 }
         let isView: bool = AstArena.tokenMatches(src, tokens[mt], b"filled")
@@ -156,7 +156,7 @@ pub struct OwnershipStack {
         for i in 0..cnt {
             if off +% i >= extra.count { break }
             var arg: u32 = extra[off +% i]
-            if AstArena.nodeKind(ast, arg) == AstKind.callArgument() { arg = AstArena.nodeA(ast, arg) }
+            if AstArena.nodeKind(ast, arg) == AstKind.callArgument { arg = AstArena.nodeA(ast, arg) }
             if OwnershipStack.isStackBackedDepth(src, tokens, ast, extra, expr: arg, names, flags, state, depth: depth +% 1) { return true }
         }
         false
@@ -165,7 +165,7 @@ pub struct OwnershipStack {
     private static fun isUpperIdentCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, expr: u32) -> bool {
         let callee: u32 = AstArena.nodeA(ast, expr)
         let ct = AstArena.nodeToken(ast, callee) as usize
-        if AstArena.nodeKind(ast, callee) != AstKind.ident() || ct >= tokens.count { return false }
+        if AstArena.nodeKind(ast, callee) != AstKind.ident || ct >= tokens.count { return false }
         let off0: usize = tokenOffset(tokens[ct])
         off0 < src.count && src[off0] >= 'A' && src[off0] <= 'Z'
     }
@@ -185,13 +185,13 @@ pub struct OwnershipStack {
         if expr == 0 || depth > 12 { return false }
         if OwnershipStack.isStackCtorExpr(src, tokens, ast, extra, expr: expr) { return true }
         let k: u32 = AstArena.nodeKind(ast, expr)
-        if k == AstKind.structLiteral() && (AstArena.nodeAux(ast, expr) & 0x8000) == 0 {
+        if k == AstKind.structLiteral && (AstArena.nodeAux(ast, expr) & 0x8000) == 0 {
             return !OwnershipStack.isConstArrayLiteral(ast, extra, expr: expr)
         }
-        if k == AstKind.ident() { return OwnershipStack.isIdentStackBacked(src, tokens, ast, expr: expr, names, flags, state) }
+        if k == AstKind.ident { return OwnershipStack.isIdentStackBacked(src, tokens, ast, expr: expr, names, flags, state) }
         let viewBase: u32 = OwnershipStack.viewMethodReceiver(src, tokens, ast, expr: expr)
         if viewBase != 0 { return OwnershipStack.isStackBackedDepth(src, tokens, ast, extra, expr: viewBase, names, flags, state, depth: depth +% 1) }
-        if k == AstKind.call() && OwnershipStack.isUpperIdentCall(src, tokens, ast, expr: expr) {
+        if k == AstKind.call && OwnershipStack.isUpperIdentCall(src, tokens, ast, expr: expr) {
             return OwnershipStack.isStackBackedList(src, tokens, ast, extra, off: AstArena.nodeB(ast, expr) as usize, cnt: AstArena.nodeAux(ast, expr) as usize, names, flags, state, depth: depth)
         }
         var kids = Span<u32>(stack: 16)
@@ -216,13 +216,13 @@ pub struct OwnershipStack {
     ) -> bool {
         if expr == 0 || depth > 12 { return false }
         let k: u32 = AstArena.nodeKind(ast, expr)
-        if k == AstKind.ident() {
+        if k == AstKind.ident {
             let srcB: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, expr), names, state)
             return srcB != OwnershipEnv.notFound
                 && (flags[srcB as usize] & OwnershipEnv.spanFlag) != 0
                 && (flags[srcB as usize] & OwnershipEnv.mutableFlag) == 0
         }
-        if k == AstKind.structLiteral() || k == AstKind.tupleLiteral() { return false }
+        if k == AstKind.structLiteral || k == AstKind.tupleLiteral { return false }
         var kids = Span<u32>(stack: 16)
         let n: usize = AstExprWalk.valueFlowChildren(ast, extra, node: expr, &kids)
         for i in 0..n {
@@ -300,14 +300,14 @@ test "OwnershipStack allows static-const let Span literals while rejecting mutab
     var extra = Span<u32>(stack: 16)
     var st = Span<u32>(stack: 8)
     AstArena.initializeState(&st)
-    let idA: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident(), aux: 0, tok: 0, a: 0, b: 0)
-    let idX: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident(), aux: 0, tok: 1, a: 0, b: 0)
-    let int1: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 2, a: 0, b: 0)
+    let idA: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident, aux: 0, tok: 0, a: 0, b: 0)
+    let idX: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident, aux: 0, tok: 1, a: 0, b: 0)
+    let int1: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral, aux: 0, tok: 2, a: 0, b: 0)
     extra[0] = int1
     extra[1] = idX
-    let constArr: u32 = AstArena.alloc(&ast, &st, kind: AstKind.structLiteral(), aux: 1, tok: 2, a: 0, b: 1)
-    let rtArr: u32 = AstArena.alloc(&ast, &st, kind: AstKind.structLiteral(), aux: 2, tok: 4, a: 0, b: 2)
-    let innerConstArr: u32 = AstArena.alloc(&ast, &st, kind: AstKind.structLiteral(), aux: 1, tok: 4, a: 0, b: 1)
+    let constArr: u32 = AstArena.alloc(&ast, &st, kind: AstKind.structLiteral, aux: 1, tok: 2, a: 0, b: 1)
+    let rtArr: u32 = AstArena.alloc(&ast, &st, kind: AstKind.structLiteral, aux: 2, tok: 4, a: 0, b: 2)
+    let innerConstArr: u32 = AstArena.alloc(&ast, &st, kind: AstKind.structLiteral, aux: 1, tok: 4, a: 0, b: 1)
     var names = Span<u64>(stack: 16)
     var flags = Span<u32>(stack: 256)
     var owners = Span<u32>(stack: 16)

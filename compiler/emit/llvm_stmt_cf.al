@@ -312,9 +312,9 @@ pub struct LlvmStmtCf {
         }
     }
     private static fun isDirectExitOrLoop(_ k: u32) -> bool {
-        k == AstKind.breakStatement() || k == AstKind.continueStatement()
-            || k == AstKind.returnStatement() || k == AstKind.throwStatement()
-            || k == AstKind.forRange() || k == AstKind.forIn() || k == AstKind.forCondition()
+        k == AstKind.breakStatement || k == AstKind.continueStatement
+            || k == AstKind.returnStatement || k == AstKind.throwStatement
+            || k == AstKind.forRange || k == AstKind.forIn || k == AstKind.forCondition
     }
 
     private static fun hasLoopExitInBlock(_ ast: Span<u32>, _ extra: Span<u32>, off: usize, cnt: usize, depth: usize) -> bool {
@@ -338,19 +338,19 @@ pub struct LlvmStmtCf {
         if depth >= 16 { return true }
         let k: u32 = AstArena.nodeKind(ast, node)
         if LlvmStmtCf.isDirectExitOrLoop(k) { return true }
-        if k == AstKind.block() { return LlvmStmtCf.hasLoopExitInBlock(ast, extra, off: AstArena.nodeA(ast, node) as usize, cnt: AstArena.nodeB(ast, node) as usize, depth: depth) }
-        if k == AstKind.ifStatement() {
+        if k == AstKind.block { return LlvmStmtCf.hasLoopExitInBlock(ast, extra, off: AstArena.nodeA(ast, node) as usize, cnt: AstArena.nodeB(ast, node) as usize, depth: depth) }
+        if k == AstKind.ifStatement {
             let pair = AstArena.nodeB(ast, node) as usize
             return pair +% 1 >= extra.count
                 || LlvmStmtCf.hasLoopExitStmt(ast, extra, node: extra[pair], depth: depth +% 1)
                 || LlvmStmtCf.hasLoopExitStmt(ast, extra, node: extra[pair +% 1], depth: depth +% 1)
         }
-        if k == AstKind.switchStatement() { return LlvmStmtCf.hasLoopExitInSwitch(ast, extra, off: AstArena.nodeB(ast, node) as usize, cnt: AstArena.nodeAux(ast, node) as usize, depth: depth) }
-        if k == AstKind.doCatchStatement() {
+        if k == AstKind.switchStatement { return LlvmStmtCf.hasLoopExitInSwitch(ast, extra, off: AstArena.nodeB(ast, node) as usize, cnt: AstArena.nodeAux(ast, node) as usize, depth: depth) }
+        if k == AstKind.doCatchStatement {
             return LlvmStmtCf.hasLoopExitStmt(ast, extra, node: AstArena.nodeA(ast, node), depth: depth +% 1)
                 || LlvmStmtCf.hasLoopExitStmt(ast, extra, node: AstArena.nodeB(ast, node), depth: depth +% 1)
         }
-        k == AstKind.deferStatement() && LlvmStmtCf.hasLoopExitStmt(ast, extra, node: AstArena.nodeA(ast, node), depth: depth +% 1)
+        k == AstKind.deferStatement && LlvmStmtCf.hasLoopExitStmt(ast, extra, node: AstArena.nodeA(ast, node), depth: depth +% 1)
     }
 
     private static fun hasUnrollBefore(_ src: Span<u8>, _ tokens: Span<u64>, ivTok: usize) -> bool {
@@ -378,7 +378,7 @@ pub struct LlvmStmtCf {
         let pair = AstArena.nodeA(ast, node) as usize
         let loN: u32 = pair < extra.count ? extra[pair] : 0
         let hiN: u32 = pair +% 1 < extra.count ? extra[pair +% 1] : 0
-        if AstArena.nodeKind(ast, loN) != AstKind.intLiteral() || AstArena.nodeKind(ast, hiN) != AstKind.intLiteral() {
+        if AstArena.nodeKind(ast, loN) != AstKind.intLiteral || AstArena.nodeKind(ast, hiN) != AstKind.intLiteral {
             return false
         }
         let loV: u64 = LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, loN))

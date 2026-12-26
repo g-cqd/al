@@ -28,10 +28,10 @@ pub struct SpecSafety {
                 continue
             }
             let ex: u32 = AstArena.nodeA(ast, extra[cOff +% i])
-            if AstArena.nodeKind(ast, ex) == AstKind.binary() && AstArena.nodeAux(ast, ex) == 49 {
+            if AstArena.nodeKind(ast, ex) == AstKind.binary && AstArena.nodeAux(ast, ex) == 49 {
                 let lhs: u32 = AstArena.nodeA(ast, ex)
                 var cv = Span<u64>(stack: 4)
-                if AstArena.nodeKind(ast, lhs) == AstKind.ident() && SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, lhs)) == rhsHash
+                if AstArena.nodeKind(ast, lhs) == AstKind.ident && SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, lhs)) == rhsHash
                     && SpecEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeB(ast, ex), &cv) && (cv[0] as i64) == 0 {
                     return true
                 }
@@ -43,7 +43,7 @@ pub struct SpecSafety {
     private static fun isDivisorPossiblyZero(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, specNode: u32, rhs: u32
     ) -> bool {
-        if AstArena.nodeKind(ast, rhs) == AstKind.ident()
+        if AstArena.nodeKind(ast, rhs) == AstKind.ident
             && SpecSafety.hasNonZeroGuard(src, tokens, ast, extra, specNode: specNode, rhsHash: SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, rhs))) {
             return false
         }
@@ -66,7 +66,7 @@ pub struct SpecSafety {
             return 0
         }
         var errs: u32 = 0
-        if AstArena.nodeKind(ast, node) == AstKind.binary() {
+        if AstArena.nodeKind(ast, node) == AstKind.binary {
             let op: u32 = AstArena.nodeAux(ast, node)
             if (op == 55 || op == 56)
                 && SpecSafety.isDivisorPossiblyZero(src, tokens, ast, extra, env, specNode: specNode, rhs: AstArena.nodeB(ast, node)) {
@@ -83,13 +83,13 @@ pub struct SpecSafety {
 
     private static fun isStackBufferCallee(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32) -> bool {
         let ct = AstArena.nodeToken(ast, callee) as usize
-        if AstArena.nodeKind(ast, callee) != AstKind.ident() || ct >= tokens.count { return false }
+        if AstArena.nodeKind(ast, callee) != AstKind.ident || ct >= tokens.count { return false }
         let tk: u64 = tokens[ct]
         AstArena.tokenMatches(src, tk, b"Span") || AstArena.tokenMatches(src, tk, b"OutputSpan") || AstArena.tokenMatches(src, tk, b"OutputRawSpan")
     }
 
     private static fun parseStackSpanCap(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, initNode: u32) -> i64 {
-        if initNode == 0 || AstArena.nodeKind(ast, initNode) != AstKind.call() {
+        if initNode == 0 || AstArena.nodeKind(ast, initNode) != AstKind.call {
             return -1
         }
         if !SpecSafety.isStackBufferCallee(src, tokens, ast, callee: AstArena.nodeA(ast, initNode)) {
@@ -113,7 +113,7 @@ pub struct SpecSafety {
     ) -> u32 {
         let base: u32 = AstArena.nodeA(ast, node)
         var iv = Span<u64>(stack: 4)
-        if AstArena.nodeKind(ast, base) != AstKind.ident() || !SpecEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeB(ast, node), &iv) {
+        if AstArena.nodeKind(ast, base) != AstKind.ident || !SpecEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeB(ast, node), &iv) {
             return 0
         }
         let slot: usize = SpecEnv.findVar(spanCaps, k: SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, base)))
@@ -129,8 +129,8 @@ pub struct SpecSafety {
             return 0
         }
         let k: u32 = AstArena.nodeKind(ast, blk)
-        var errs: u32 = k == AstKind.index() ? SpecSafety.checkConstIndexOob(src, tokens, ast, spanCaps, node: blk) : 0
-        if k == AstKind.letStatement() || k == AstKind.variableStatement() {
+        var errs: u32 = k == AstKind.index ? SpecSafety.checkConstIndexOob(src, tokens, ast, spanCaps, node: blk) : 0
+        if k == AstKind.letStatement || k == AstKind.variableStatement {
             let cap: i64 = SpecSafety.parseStackSpanCap(src, tokens, ast, extra, initNode: AstArena.nodeB(ast, blk))
             if cap >= 0 {
                 SpecEnv.bindVar(&spanCaps, k: SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, blk)), lo: cap, hi: cap, ub: 0)
@@ -149,7 +149,7 @@ pub struct SpecSafety {
     pub static fun checkLoopInvOnEntry(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, invExpr: u32
     ) -> u32 {
-        if invExpr == 0 || AstArena.nodeKind(ast, invExpr) != AstKind.binary() {
+        if invExpr == 0 || AstArena.nodeKind(ast, invExpr) != AstKind.binary {
             return 0
         }
         let cErrs: u32 = SpecSafetyExt.evalConstBoolPred(src, tokens, ast, extra, env, node: invExpr, depth: 0)
@@ -225,7 +225,7 @@ pub struct SpecSafety {
                 break
             }
             let d: u32 = extra[dOff +% i]
-            if AstArena.nodeKind(ast, d) == AstKind.funDeclaration() && SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, d)) == nameHash {
+            if AstArena.nodeKind(ast, d) == AstKind.funDeclaration && SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, d)) == nameHash {
                 return d
             }
         }
@@ -241,9 +241,9 @@ pub struct SpecSafety {
             return 0
         }
         var errs: u32 = 0
-        if AstArena.nodeKind(ast, node) == AstKind.call() {
+        if AstArena.nodeKind(ast, node) == AstKind.call {
             let callee: u32 = AstArena.nodeA(ast, node)
-            if AstArena.nodeKind(ast, callee) == AstKind.ident() {
+            if AstArena.nodeKind(ast, callee) == AstKind.ident {
                 let fnN: u32 = SpecSafety.findTopLevelFn(src, tokens, ast, extra, moduleRoot: moduleRoot, nameHash: SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, callee)))
                 if fnN != 0 {
                     errs +%= SpecSafety.checkCalleeRequiresOne(src, tokens, ast, extra, calleeFn: fnN, callNode: node)
@@ -303,11 +303,11 @@ pub struct SpecSafety {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, callNode: u32, _ callerEnv: Span<u64>, calleeEnv: inout Span<u64>
     ) -> u32 {
-        if moduleRoot == 0 || AstArena.nodeKind(ast, callNode) != AstKind.call() {
+        if moduleRoot == 0 || AstArena.nodeKind(ast, callNode) != AstKind.call {
             return 0
         }
         let callee: u32 = AstArena.nodeA(ast, callNode)
-        if AstArena.nodeKind(ast, callee) != AstKind.ident() {
+        if AstArena.nodeKind(ast, callee) != AstKind.ident {
             return 0
         }
         let fnN: u32 = SpecSafety.findTopLevelFn(src, tokens, ast, extra, moduleRoot: moduleRoot, nameHash: SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, callee)))
@@ -380,7 +380,7 @@ pub struct SpecSafety {
         if cnt == 1 && off < extra.count {
             let st: u32 = extra[off]
             let sk: u32 = AstArena.nodeKind(ast, st)
-            if sk == AstKind.expressionStatement() || sk == AstKind.returnStatement() {
+            if sk == AstKind.expressionStatement || sk == AstKind.returnStatement {
                 let ex: u32 = AstArena.nodeA(ast, st)
                 if specNode != 0 {
                     errs +%= SpecSafety.checkDivByZeroExpr(src, tokens, ast, extra, env, specNode: specNode, node: ex, depth: 0)

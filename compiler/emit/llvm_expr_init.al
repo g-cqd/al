@@ -57,8 +57,8 @@ pub struct LlvmExprInit {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let ik: u32 = AstArena.nodeKind(ast, initializeN)
-        let isArr: bool = ik == AstKind.structLiteral()
-        let isBool: bool = ik == AstKind.boolLiteral()
+        let isArr: bool = ik == AstKind.structLiteral
+        let isBool: bool = ik == AstKind.boolLiteral
         var tokOut = Span<u32>(stack: 2)
         var symIdx: u32 = 0xFFFF_FFFF
         if isBool {
@@ -93,7 +93,7 @@ pub struct LlvmExprInit {
             return dv
         }
         let ik: u32 = AstArena.nodeKind(ast, initializeN)
-        if LlvmExprP4.isIntOrNegIntLiteral(ast, initializeN) || ik == AstKind.structLiteral() || ik == AstKind.boolLiteral() {
+        if LlvmExprP4.isIntOrNegIntLiteral(ast, initializeN) || ik == AstKind.structLiteral || ik == AstKind.boolLiteral {
             return LlvmExprInit.lowerStructLiteralInit(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ownerToken: ownerToken, &ir, &bst, &cpool)
         }
         LlvmVal(reg: 0, ty: LlvmTy.voidType)
@@ -138,7 +138,7 @@ pub struct LlvmExprInit {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let ik: u32 = AstArena.nodeKind(ast, initializeN)
-        if ik == AstKind.stringLiteral() && (ty.id == 7 || ty.id == 13) {
+        if ik == AstKind.stringLiteral && (ty.id == 7 || ty.id == 13) {
             return LlvmExprInit.lowerTypedStringInit(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: ty, &ir, &bst, &cpool)
         }
         if ik == 37 && (ty.id == 7 || ty.id == 13) {
@@ -199,12 +199,12 @@ pub struct LlvmExprInit {
             return stv
         }
         let ik: u32 = AstArena.nodeKind(ast, initializeN)
-        if ik == AstKind.call() && AstArena.nodeA(ast, initializeN) == 0 && LlvmExprP1.isSpanType(ty.id) {
+        if ik == AstKind.call && AstArena.nodeA(ast, initializeN) == 0 && LlvmExprP1.isSpanType(ty.id) {
             var sm = Span<u32>(stack: 3)
             let sv: LlvmVal = LlvmExprEmit2.checkDotSpanCtor(src, tokens, ast, extra, initializeN: initializeN, ty: ty, &sm, &ir, &bst)
             return sm[0] == 0 ? sv : LlvmExprEmit2.finishDotSpanHeap(ty: ty, isMapped: sm[1] != 0, cntRaw: LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, sm[2], &ir, &bst, &cpool), &ir, &bst, &cpool)
         }
-        if ik == AstKind.structLiteral() {
+        if ik == AstKind.structLiteral {
             return LlvmExprP1.isSpanType(ty.id)
             ? LlvmExprInit.evalSpanLiteralList(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: ty, &ir, &bst, &cpool)
             : LlvmExprInit.lowerCollectionLiteral(src, tokens, ast, extra, syms, lvars, litNode: initializeN, &ir, &bst, &cpool)
@@ -234,7 +234,7 @@ pub struct LlvmExprInit {
         _ syms: Span<u64>, _ lvars: Span<u64>, initializeN: u32, ty: LlvmTy, ownerToken: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        if AstArena.nodeKind(ast, initializeN) != AstKind.stringLiteral() {
+        if AstArena.nodeKind(ast, initializeN) != AstKind.stringLiteral {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let ti: u32 = AstArena.nodeToken(ast, initializeN)
@@ -284,7 +284,7 @@ test "LlvmExprInit lowerTypedInitialize lowers integer literal with expected typ
     var lvars = Span<u64>(stack: 8)
     var st = Span<u32>(stack: 8)
     AstArena.initializeState(&st)
-    let litN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 0, a: 0, b: 0)
+    let litN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral, aux: 0, tok: 0, a: 0, b: 0)
     var ir = Span<u64>(stack: 64)
     var bst = Span<u32>(stack: 32)
     var cpool = Span<u32>(stack: 16)

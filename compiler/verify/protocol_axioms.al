@@ -51,7 +51,7 @@ pub struct ProtocolAxiomVerifier {
                 break
             }
             let m: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, m) == AstKind.fieldDeclaration() {
+            if AstArena.nodeKind(ast, m) == AstKind.fieldDeclaration {
                 let fk: u32 = ProtocolAxiomVerifier.typeKind(src, tokens, ast, typeNode: AstArena.nodeA(ast, m))
                 if fk == 0 || fk == 3 || n >= kinds.count {
                     return 0
@@ -103,12 +103,12 @@ pub struct ProtocolAxiomVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         node: u32, k: u32, depth: u32, pool: inout Span<u64>, pCnt: inout Span<u32>
     ) {
-        if k == AstKind.funDeclaration() || k == AstKind.letStatement() || k == AstKind.variableStatement() {
+        if k == AstKind.funDeclaration || k == AstKind.letStatement || k == AstKind.variableStatement {
             ProtocolAxiomVerifier.collectConstPool(src, tokens, ast, extra, node: AstArena.nodeB(ast, node), depth: depth, &pool, &pCnt)
-        } else if k == AstKind.binary() || k == AstKind.assignStatement() || k == AstKind.ifStatement() {
+        } else if k == AstKind.binary || k == AstKind.assignStatement || k == AstKind.ifStatement {
             ProtocolAxiomVerifier.collectConstPool(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, &pool, &pCnt)
             ProtocolAxiomVerifier.collectConstPool(src, tokens, ast, extra, node: AstArena.nodeB(ast, node), depth: depth, &pool, &pCnt)
-        } else if k == AstKind.expressionStatement() || k == AstKind.returnStatement() || k == AstKind.unary() {
+        } else if k == AstKind.expressionStatement || k == AstKind.returnStatement || k == AstKind.unary {
             ProtocolAxiomVerifier.collectConstPool(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, &pool, &pCnt)
         }
     }
@@ -121,7 +121,7 @@ pub struct ProtocolAxiomVerifier {
             return
         }
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.intLiteral() {
+        if k == AstKind.intLiteral {
             let ti = AstArena.nodeToken(ast, node) as usize
             var cv = Span<u64>(stack: 1)
             if ti < tokens.count && ProtocolAxiomVerifier.parseSmallDec(src, tokens[ti], &cv) {
@@ -131,7 +131,7 @@ pub struct ProtocolAxiomVerifier {
             }
             return
         }
-        if k == AstKind.structDeclaration() || k == AstKind.block() {
+        if k == AstKind.structDeclaration || k == AstKind.block {
             let off = AstArena.nodeA(ast, node) as usize
             let cnt = AstArena.nodeB(ast, node) as usize
             for i in 0..cnt {
@@ -306,7 +306,7 @@ pub struct ProtocolAxiomVerifier {
                 break
             }
             let d: u32 = extra[dOff +% i]
-            if AstArena.nodeKind(ast, d) == AstKind.protocolDeclaration() && AxiomEnv.hashTok(src, tokens, ti: AstArena.nodeToken(ast, d)) == nameHash {
+            if AstArena.nodeKind(ast, d) == AstKind.protocolDeclaration && AxiomEnv.hashTok(src, tokens, ti: AstArena.nodeToken(ast, d)) == nameHash {
                 return d
             }
         }
@@ -323,7 +323,7 @@ pub struct ProtocolAxiomVerifier {
                 break
             }
             let d: u32 = extra[dOff +% i]
-            if AstArena.nodeKind(ast, d) == AstKind.structDeclaration() && AxiomEnv.hashTok(src, tokens, ti: AstArena.nodeToken(ast, d)) == typeHash
+            if AstArena.nodeKind(ast, d) == AstKind.structDeclaration && AxiomEnv.hashTok(src, tokens, ti: AstArena.nodeToken(ast, d)) == typeHash
                 && ProtocolAxiomVerifier.hasField(ast, extra, d)
             {
                 return d
@@ -336,7 +336,7 @@ pub struct ProtocolAxiomVerifier {
         let mOff = AstArena.nodeA(ast, d) as usize
         let mCnt = AstArena.nodeB(ast, d) as usize
         for j in 0..mCnt {
-            if mOff +% j < extra.count && AstArena.nodeKind(ast, extra[mOff +% j]) == AstKind.fieldDeclaration() {
+            if mOff +% j < extra.count && AstArena.nodeKind(ast, extra[mOff +% j]) == AstKind.fieldDeclaration {
                 return true
             }
         }
@@ -348,7 +348,7 @@ pub struct ProtocolAxiomVerifier {
         let aCnt = AstArena.nodeB(ast, proto) as usize
         var n: u32 = 0
         for k in 0..aCnt {
-            if aOff +% k < extra.count && AstArena.nodeKind(ast, extra[aOff +% k]) == AstKind.axiomDeclaration() {
+            if aOff +% k < extra.count && AstArena.nodeKind(ast, extra[aOff +% k]) == AstKind.axiomDeclaration {
                 n +%= 1
             }
         }
@@ -381,7 +381,7 @@ pub struct ProtocolAxiomVerifier {
         let primary: u32 = ProtocolAxiomVerifier.primaryDecl(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: structNode)
         var errs: u32 = 0
         for k in 0..aCnt {
-            if aOff +% k < extra.count && AstArena.nodeKind(ast, extra[aOff +% k]) == AstKind.axiomDeclaration() {
+            if aOff +% k < extra.count && AstArena.nodeKind(ast, extra[aOff +% k]) == AstKind.axiomDeclaration {
                 errs +%= ProtocolAxiomVerifier.verifyAxiom(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: primary, axNode: extra[aOff +% k], &rep)
             }
         }
@@ -398,14 +398,14 @@ pub struct ProtocolAxiomVerifier {
                 break
             }
             let d: u32 = extra[dOff +% i]
-            if AstArena.nodeKind(ast, d) == AstKind.enumDeclaration() {
+            if AstArena.nodeKind(ast, d) == AstKind.enumDeclaration {
                 errs +%= ProtocolAxiomVerifier.enumConformanceErrors(src, tokens, ast, extra, moduleRoot: moduleRoot, enumNode: d, rep)
             }
-            if AstArena.nodeKind(ast, d) == AstKind.structDeclaration() {
+            if AstArena.nodeKind(ast, d) == AstKind.structDeclaration {
                 let mOff = AstArena.nodeA(ast, d) as usize
                 let mCnt = AstArena.nodeB(ast, d) as usize
                 for j in 0..mCnt {
-                    if mOff +% j < extra.count && AstArena.nodeKind(ast, extra[mOff +% j]) == AstKind.conformanceDeclaration() {
+                    if mOff +% j < extra.count && AstArena.nodeKind(ast, extra[mOff +% j]) == AstKind.conformanceDeclaration {
                         errs +%= ProtocolAxiomVerifier.verifyConformance(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: d, confNode: extra[mOff +% j], &rep)
                     }
                 }
@@ -422,7 +422,7 @@ test "ProtocolAxiomVerifier returns zero errors on empty module" {
     var extra = Span<u32>(stack: 4)
     var st = Span<u32>(stack: 8)
     st[1] = 1
-    let root: u32 = AstArena.alloc(&ast, &st, kind: AstKind.moduleNode(), aux: 0, tok: 0, a: 0, b: 0)
+    let root: u32 = AstArena.alloc(&ast, &st, kind: AstKind.moduleNode, aux: 0, tok: 0, a: 0, b: 0)
     var rep = Span<u32>(stack: 6)
     expect(ProtocolAxiomVerifier.verifyModuleAxioms(src, toks, ast, extra, moduleRoot: root, &rep) == 0)
 }

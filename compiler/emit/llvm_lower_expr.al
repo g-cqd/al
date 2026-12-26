@@ -112,7 +112,7 @@ pub struct LlvmExprLower {
         if tyId != 0 && bk == 37 {
             return LlvmExprLower.lowerTernaryTypedSpan(src, tokens, ast, extra, syms, lvars, node: branchN, tyId: tyId, &ir, &bst, &cpool)
         }
-        if tyId != 0 && bk == AstKind.stringLiteral() {
+        if tyId != 0 && bk == AstKind.stringLiteral {
             let ti: u32 = AstArena.nodeToken(ast, branchN)
             if (ti as usize) < tokens.count && StringDecode.hasInterpolation(src, tokens[ti as usize]) {
                 let sp: LlvmVal = LlvmCallLower.lowerInterpLiteral(src, tokens, syms, lvars, litTokIdx: ti, &ir, &bst, &cpool)
@@ -155,7 +155,7 @@ pub struct LlvmExprLower {
         if baseN == 0 {
             return LlvmExprP1.lowerImplicitEnum(src, tokens, syms, symbolCount: symbolCount, etok: mtok, &ir, &bst, &cpool)
         }
-        if AstArena.nodeKind(ast, baseN) == AstKind.stringLiteral() && (mtok as usize) < tokens.count && AstArena.tokenMatches(src, tokens[mtok as usize], b"utf8") {
+        if AstArena.nodeKind(ast, baseN) == AstKind.stringLiteral && (mtok as usize) < tokens.count && AstArena.tokenMatches(src, tokens[mtok as usize], b"utf8") {
             let ti: u32 = AstArena.nodeToken(ast, baseN)
             return ((ti as usize) < tokens.count && StringDecode.hasInterpolation(src, tokens[ti as usize]))
             ? LlvmCallLower.lowerInterpLiteral(src, tokens, syms, lvars, litTokIdx: ti, &ir, &bst, &cpool)
@@ -181,13 +181,13 @@ pub struct LlvmExprLower {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let ik: u32 = AstArena.nodeKind(ast, argNode)
-        if ik == AstKind.stringLiteral() && pty.id == 7 {
+        if ik == AstKind.stringLiteral && pty.id == 7 {
             return LlvmStrOps.tryEmitTypedStringLitOrDefault(src, tokens, ast, syms, litNode: argNode, tyId: 7, &ir, &bst, &cpool)
         }
         if ik == 37 && pty.id == 7 {
             return LlvmExprLower.lowerTernaryTypedSpan(src, tokens, ast, extra, syms, lvars, node: argNode, tyId: 7, &ir, &bst, &cpool)
         }
-        if ik == AstKind.structLiteral() {
+        if ik == AstKind.structLiteral {
             return LlvmExprInit.evalSpanLiteralList(src, tokens, ast, extra, syms, lvars, initializeN: argNode, ty: pty, &ir, &bst, &cpool)
         }
         var sm = Span<u32>(stack: 3)
@@ -213,7 +213,7 @@ pub struct LlvmExprLower {
         if preK[0] == 2 {
             return LlvmExprLower.lowerSpecialCallArg(src, tokens, ast, extra, syms, lvars, argNode: argNode, pty: LlvmTy.fromIdentifier(preK[1]), &ir, &bst, &cpool)
         }
-        if preK[1] == 13 && AstArena.nodeKind(ast, argNode) == AstKind.stringLiteral() {
+        if preK[1] == 13 && AstArena.nodeKind(ast, argNode) == AstKind.stringLiteral {
             let ti: u32 = AstArena.nodeToken(ast, argNode)
             if (ti as usize) < tokens.count && StringDecode.hasInterpolation(src, tokens[ti as usize]) {
                 let sp: LlvmVal = LlvmCallLower.lowerInterpLiteral(src, tokens, syms, lvars, litTokIdx: ti, &ir, &bst, &cpool)
@@ -239,7 +239,7 @@ pub struct LlvmExprLower {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let wantPtr: bool = LlvmExprP2.isMemberReceiverPtr(syms, symbolIndex: symbolIndex)
-        if wantPtr && AstArena.nodeKind(ast, recvN) == AstKind.ident() {
+        if wantPtr && AstArena.nodeKind(ast, recvN) == AstKind.ident {
             let lv: LlvmVal = LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, recvN), lvars, bst)
             if lv.ty.id == 6 || (lv.reg & 0xFFFF_0000) == 0 {
                 return LlvmVal(reg: lv.reg & 0xFFFF, ty: LlvmTy.pointerType)

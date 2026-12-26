@@ -33,7 +33,8 @@ is_host_excluded() {
         std/graphics/render/metal_renderer.al|std/graphics/vector/sf_symbols.al|\
         std/graphics/font/*|\
         std/bench/capi.al|std/bench/charts.al|std/bench/cli.al|\
-        std/bench/clock.al|std/bench/report.al|std/bench/runner.al|\
+        std/bench/clock.al|std/bench/cmd_runner.al|std/bench/process_watch.al|\
+        std/bench/report.al|std/bench/runner.al|\
         std/ui/window/*|std/ui/core/surface.al|\
         std/ui/dsl/app.al|std/ui/dsl/app_loop.al|std/ui/dsl/environment.al|\
         std/ui/dsl/kit_bridge.al|std/ui/dsl/menu_dsl.al|std/ui/dsl/scene_dsl.al|\

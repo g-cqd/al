@@ -142,12 +142,12 @@ pub struct AstModFn {
         var isMut = Span<u32>(stack: 1)
         if allowSelf && AstFamily1.isSelfWord(src, AstArena.cur(tokens, st)) {
             let selfToken: u32 = AstArena.bump(tokens, &st)
-            return AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: 2, tok: selfToken, a: 0, b: selfToken)
+            return AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration, aux: 2, tok: selfToken, a: 0, b: selfToken)
         }
         if allowSelf && tokenKind(AstArena.cur(tokens, st)) == 13 && AstFamily1.isSelfWord(src, AstArena.peek(tokens, st, 1)) {
             let _mk: u32 = AstArena.bump(tokens, &st)
             let selfToken: u32 = AstArena.bump(tokens, &st)
-            return AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: 3, tok: selfToken, a: 0, b: selfToken)
+            return AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration, aux: 3, tok: selfToken, a: 0, b: selfToken)
         }
         if AstFamily1.isLegacyParameterStart(src, tokens, st) {
             AstArena.fail(&st)
@@ -169,7 +169,7 @@ pub struct AstModFn {
         let ty: u32 = AstExprParser.parseType(src, tokens, &ast, &st)
         let defFlag: u32 = AstModFn.parseDefaultValue(tokens, &st)
         let packedAux: u32 = AstModFn.encodeDefaultAux(isMut: isMut[0], defFlag: defFlag, rawEnc: st[6], nameToken: nameToken)
-        AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: packedAux | owned[0], tok: nameToken, a: ty, b: firstToken)
+        AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration, aux: packedAux | owned[0], tok: nameToken, a: ty, b: firstToken)
     }
 
     pub static fun parseParameters(
@@ -293,7 +293,7 @@ pub struct AstModFn {
         }
         let cnt = cntBox[0] as usize
         if exprN != 0 && cnt < clauses.count {
-            clauses[cnt] = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement(), aux: isEns, tok: kwTok, a: exprN, b: 0)
+            clauses[cnt] = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement, aux: isEns, tok: kwTok, a: exprN, b: 0)
             cntBox[0] = (cnt +% 1) as u32
         }
         0
@@ -324,7 +324,7 @@ pub struct AstModFn {
         let cnt = cntBox[0] as usize
         if cnt > 0 {
             let off: u32 = AstArena.commitList(&extra, &st, clauses, count: cnt)
-            st[6] = AstArena.alloc(&ast, &st, kind: AstKind.block(), aux: 0, tok: 0, a: off, b: cnt as u32)
+            st[6] = AstArena.alloc(&ast, &st, kind: AstKind.block, aux: 0, tok: 0, a: off, b: cnt as u32)
             flags |= 512
         }
         flags
@@ -371,7 +371,7 @@ pub struct AstModFn {
         AstArena.pushExtra(&extra, &st, returnType)
         AstArena.pushExtra(&extra, &st, specNode)
         AstArena.pushExtra(&extra, &st, throwsTypeNode)
-        AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: flags | tf | divFlag, tok: nameToken, a: metadataOffset, b: body)
+        AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration, aux: flags | tf | divFlag, tok: nameToken, a: metadataOffset, b: body)
     }
 
     /// Probes for `[pub|private] [@...] extern ["C"] {`; if matched, consumes header + `{`, stores base flags in `flagBox[0]`, and returns `true`.

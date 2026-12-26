@@ -172,7 +172,7 @@ pub struct LlvmAstLower {
         let mOffset = AstArena.nodeA(ast, stateNode) as usize
         let mCount = AstArena.nodeB(ast, stateNode) as usize
         for j in 0..mCount {
-            if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.funDeclaration() {
+            if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.funDeclaration {
                 let mFn: u32 = extra[mOffset +% j]
                 if LlvmAstLower.shouldEmitTextTargetVariant(src, tokens, ast, extra, dOffset: mOffset, dCount: mCount, fnNode: mFn, targetCode: bst[79] & 3) {
                     LlvmAstLower.emitOneFunction(src, tokens, ast, extra, syms, functionNode: mFn, &ir, &bst, &lvars, &cpool, &out, &cur)
@@ -193,12 +193,12 @@ pub struct LlvmAstLower {
         out: inout Span<u8>, cur: inout Span<u32>
     ) {
         let dk: u32 = AstArena.nodeKind(ast, declNode)
-        if dk == AstKind.funDeclaration() {
+        if dk == AstKind.funDeclaration {
             bst[28] = 0xFFFF_FFFF
             LlvmAstLower.emitOneFunction(src, tokens, ast, extra, syms, functionNode: declNode, &ir, &bst, &lvars, &cpool, &out, &cur)
-        } else if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() {
+        } else if dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration {
             LlvmAstLower.emitStructFunctions(src, tokens, ast, extra, syms, stateNode: declNode, &ir, &bst, &lvars, &cpool, &out, &cur)
-        } else if dk == AstKind.testDeclaration() && cur.count >= 8 && cur[7] != 0 {
+        } else if dk == AstKind.testDeclaration && cur.count >= 8 && cur[7] != 0 {
             LlvmAstLower.emitTestFunction(src, tokens, ast, extra, syms, testNode: declNode, &ir, &bst, &lvars, &cpool, &out, &cur)
         }
     }
@@ -232,7 +232,7 @@ pub struct LlvmAstLower {
                 break
             }
             let declNode: u32 = extra[dOffset +% i]
-            if AstArena.nodeKind(ast, declNode) == AstKind.funDeclaration()
+            if AstArena.nodeKind(ast, declNode) == AstKind.funDeclaration
                 && !LlvmAstLower.shouldEmitTextTargetVariant(src, tokens, ast, extra, dOffset: dOffset, dCount: dCount, fnNode: declNode, targetCode: tgtCode)
             {
                 continue
@@ -261,7 +261,7 @@ test "LlvmAstLower emits valid LLVM IR text for a minimal empty module" {
     var extra = Span<u32>(stack: 16)
     var st = Span<u32>(stack: 8)
     AstArena.initializeState(&st)
-    let root: u32 = AstArena.alloc(&ast, &st, kind: AstKind.moduleNode(), aux: 0, tok: 1, a: 0, b: 0)
+    let root: u32 = AstArena.alloc(&ast, &st, kind: AstKind.moduleNode, aux: 0, tok: 1, a: 0, b: 0)
     var syms = Span<u64>(stack: 16)
     var out = Span<u8>(stack: 32_768)
     var cur = Span<u32>(stack: 2)

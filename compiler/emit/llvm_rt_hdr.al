@@ -423,7 +423,7 @@ pub struct LlvmRtHeader {
 
     /// Returns `true` when `callee` is `reflect.declassify` or `reflect.endorse`.
     pub static fun isReflectCallee(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32) -> bool {
-        if AstArena.nodeKind(ast, callee) != AstKind.member() { return false }
+        if AstArena.nodeKind(ast, callee) != AstKind.member { return false }
         let btok: u32 = AstArena.nodeToken(ast, AstArena.nodeA(ast, callee))
         (btok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[btok as usize], 0x7463656C666572, len: 7)
     }

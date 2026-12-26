@@ -271,10 +271,10 @@ pub struct LlvmPrimProps {
     pub static fun staticFromBitsKind(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32, nameToken: u32, argc: usize
     ) -> u32 {
-        if argc != 1 || AstArena.nodeKind(ast, callee) != AstKind.member() || (nameToken as usize) >= tokens.count { return 0 }
+        if argc != 1 || AstArena.nodeKind(ast, callee) != AstKind.member || (nameToken as usize) >= tokens.count { return 0 }
         if !AstArena.tokenMatches(src, tokens[nameToken as usize], b"fromBits") { return 0 }
         let recvN: u32 = AstArena.nodeA(ast, callee)
-        if AstArena.nodeKind(ast, recvN) != AstKind.ident() { return 0 }
+        if AstArena.nodeKind(ast, recvN) != AstKind.ident { return 0 }
         let rt: u32 = AstArena.nodeToken(ast, recvN)
         if (rt as usize) >= tokens.count { return 0 }
         let tok: u64 = tokens[rt as usize]
@@ -390,7 +390,7 @@ pub struct LlvmPrimProps {
         let none = LlvmVal(reg: 0, ty: LlvmTy.voidType)
         let baseN: u32 = AstArena.nodeA(ast, node)
         let mtok: u32 = AstArena.nodeToken(ast, node)
-        if baseN == 0 || AstArena.nodeKind(ast, baseN) != AstKind.ident() || (mtok as usize) >= tokens.count { return none }
+        if baseN == 0 || AstArena.nodeKind(ast, baseN) != AstKind.ident || (mtok as usize) >= tokens.count { return none }
         let btok: u32 = AstArena.nodeToken(ast, baseN)
         if (btok as usize) >= tokens.count { return none }
         let pk: u32 = LlvmPrimProps.primStaticKind(src, tokens[btok as usize])
@@ -405,22 +405,22 @@ pub struct LlvmPrimProps {
         baseN: u32, btok: u32
     ) -> u32 {
         let bk: u32 = AstArena.nodeKind(ast, baseN)
-        if bk == AstKind.ident() { return LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst) }
-        if bk != AstKind.member() { return 0xFFFF_FFFF }
+        if bk == AstKind.ident { return LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst) }
+        if bk != AstKind.member { return 0xFFFF_FFFF }
         let recv: u32 = AstArena.nodeA(ast, baseN)
         if recv == 0 {
             let ds: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.dotHash(src, tokens, nameToken: AstArena.nodeToken(ast, baseN)))
             return (ds != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, ds) == 0x80) ? SemaTable.symbolOwnerToken(syms, ds) : 0xFFFF_FFFF
         }
-        AstArena.nodeKind(ast, recv) == AstKind.ident() ? AstArena.nodeToken(ast, recv) : 0xFFFF_FFFF
+        AstArena.nodeKind(ast, recv) == AstKind.ident ? AstArena.nodeToken(ast, recv) : 0xFFFF_FFFF
     }
 
     private static fun parseEnumCaseVal(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, cn: u32, fallback: u64) -> u64 {
         let ve: u32 = AstArena.nodeA(ast, cn)
         if ve == 0 { return fallback }
         let vk: u32 = AstArena.nodeKind(ast, ve)
-        if vk == AstKind.intLiteral() { return LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, ve)) }
-        if vk == AstKind.unary() && AstArena.nodeAux(ast, ve) == 53 && AstArena.nodeKind(ast, AstArena.nodeA(ast, ve)) == AstKind.intLiteral() {
+        if vk == AstKind.intLiteral { return LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, ve)) }
+        if vk == AstKind.unary && AstArena.nodeAux(ast, ve) == 53 && AstArena.nodeKind(ast, AstArena.nodeA(ast, ve)) == AstKind.intLiteral {
             return 0 -% LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, AstArena.nodeA(ast, ve)))
         }
         fallback
@@ -439,7 +439,7 @@ pub struct LlvmPrimProps {
         for i in 0..cCnt {
             if cOff +% i >= extra.count { break }
             let cn: u32 = extra[cOff +% i]
-            if AstArena.nodeKind(ast, cn) != AstKind.enumCase() { continue }
+            if AstArena.nodeKind(ast, cn) != AstKind.enumCase { continue }
             let ctok: u32 = AstArena.nodeToken(ast, cn)
             let v: u64 = LlvmPrimProps.parseEnumCaseVal(src, tokens, ast, cn: cn, fallback: nextV)
             nextV = v +% 1
@@ -470,7 +470,7 @@ pub struct LlvmPrimProps {
         let rawCode: u32 = (AstArena.nodeAux(ast, enNode) >> 2) & 0xF
         if rawCode == 0 { return base }
         let targetTy: LlvmTy = rawCode <= 4 ? LlvmPrimProps.primStaticIntTy(rawCode) : LlvmPrimProps.primStaticIntTy(rawCode +% 1)
-        let caseTok: u32 = AstArena.nodeKind(ast, baseN) == AstKind.member() ? AstArena.nodeToken(ast, baseN) : 0xFFFF_FFFF
+        let caseTok: u32 = AstArena.nodeKind(ast, baseN) == AstKind.member ? AstArena.nodeToken(ast, baseN) : 0xFFFF_FFFF
         LlvmPrimProps.emitRawEnumFromAst(src, tokens, ast, extra, enNode: enNode, base: base, caseTok: caseTok, targetTy: targetTy, &ir, &bst)
     }
 }

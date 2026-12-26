@@ -42,7 +42,7 @@ pub struct LlvmExprP1 {
         mtok: u32, argumentOffset: usize, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
         let argumentE: u32 = argumentOffset < extra.count ? AstArena.nodeA(ast, extra[argumentOffset]) : 0
-        let cnt: u64 = AstArena.nodeKind(ast, argumentE) == AstKind.intLiteral() ? LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, argumentE)) : 64
+        let cnt: u64 = AstArena.nodeKind(ast, argumentE) == AstKind.intLiteral ? LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, argumentE)) : 64
         LlvmBuilder.stackSpan(&ir, &bst, spanType: LlvmRtHeader.spanTypeFromName(src, tokens, mtok), count: cnt)
     }
 
@@ -166,7 +166,7 @@ pub struct LlvmExprP1 {
 
     /// Bases whose members are built in (`LlvmTy`/`LlvmOp`/`LlvmVal` values and spans), never computed properties.
     pub static fun isUpperIdentifier(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32, nameToken: u32) -> bool {
-        if AstArena.nodeKind(ast, callee) != AstKind.ident() || (nameToken as usize) >= tokens.count {
+        if AstArena.nodeKind(ast, callee) != AstKind.ident || (nameToken as usize) >= tokens.count {
             return false
         }
         let off: usize = tokenOffset(tokens[nameToken as usize])
@@ -233,7 +233,7 @@ pub struct LlvmExprP1 {
         let callee: u32 = AstArena.nodeA(ast, exprNode)
         let ck: u32 = AstArena.nodeKind(ast, callee)
         let ctok: u32 = AstArena.nodeToken(ast, callee)
-        if ck == AstKind.ident() && LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: callee, nameToken: ctok) {
+        if ck == AstKind.ident && LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: callee, nameToken: ctok) {
             let effTok: u32 = LlvmExprP1.resolveSelfType(src, tokens, bst, tok: ctok)
             let s0: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: effTok))
             if s0 != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, s0) != 0x20 {
@@ -241,7 +241,7 @@ pub struct LlvmExprP1 {
             }
             return SemaTable.ownerPrefixHash(src, tokens, ownerToken: effTok)
         }
-        let rPfx: u64 = ck == AstKind.member()
+        let rPfx: u64 = ck == AstKind.member
         ? LlvmExprP1.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: AstArena.nodeA(ast, callee), depth: depth +% 1)
         : 0
         let sym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHashFromPrefix(rPfx, src, tokens, nameToken: ctok))
@@ -296,8 +296,8 @@ pub struct LlvmExprP1 {
         for _ in 0..8 {
             if cur == 0 { break }
             let k: u32 = AstArena.nodeKind(ast, cur)
-            if k == AstKind.index() || k == AstKind.sliceExpression() || k == AstKind.tryExpression()
-                || (k == AstKind.unary() && AstArena.nodeAux(ast, cur) == 99)
+            if k == AstKind.index || k == AstKind.sliceExpression || k == AstKind.tryExpression
+                || (k == AstKind.unary && AstArena.nodeAux(ast, cur) == 99)
             {
                 cur = AstArena.nodeA(ast, cur)
             } else {
@@ -314,11 +314,11 @@ pub struct LlvmExprP1 {
         let cur: u32 = LlvmExprP1.unwrapOwnerExpr(ast, exprNode: exprNode)
         if cur == 0 || depth > 8 { return 0 }
         let k: u32 = AstArena.nodeKind(ast, cur)
-        if k == AstKind.castExpression() { return SemaTable.ownerPrefixHash(src, tokens, ownerToken: AstArena.nodeToken(ast, AstArena.nodeB(ast, cur))) }
-        if k == AstKind.ident() { return LlvmExprP1.inferIdentOwnerPrefix(src, tokens, syms, lvars, bst, nameTok: AstArena.nodeToken(ast, cur)) }
-        if k == AstKind.call() { return LlvmExprP1.inferCallOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: cur, depth: depth) }
-        if k == AstKind.ternary() { return LlvmExprP1.inferTernaryOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: cur, depth: depth) }
-        if k == AstKind.member() {
+        if k == AstKind.castExpression { return SemaTable.ownerPrefixHash(src, tokens, ownerToken: AstArena.nodeToken(ast, AstArena.nodeB(ast, cur))) }
+        if k == AstKind.ident { return LlvmExprP1.inferIdentOwnerPrefix(src, tokens, syms, lvars, bst, nameTok: AstArena.nodeToken(ast, cur)) }
+        if k == AstKind.call { return LlvmExprP1.inferCallOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: cur, depth: depth) }
+        if k == AstKind.ternary { return LlvmExprP1.inferTernaryOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: cur, depth: depth) }
+        if k == AstKind.member {
             let bPfx: u64 = LlvmExprP1.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: AstArena.nodeA(ast, cur), depth: depth +% 1)
             return bPfx != 0 ? LlvmExprP1.inferMemberReturnPrefix(src, tokens, syms, bst, bPfx: bPfx, mtok: AstArena.nodeToken(ast, cur)) : 0
         }
@@ -360,7 +360,7 @@ pub struct LlvmExprP1 {
             return none
         }
         let nomPref: u64 = LlvmExprP1.nominalIrOwnerPrefix(base.ty.id)
-        let otok: u32 = nomPref == 0 && AstArena.nodeKind(ast, baseN) == AstKind.ident() ? LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, baseN), lvars, bst) : 0xFFFF_FFFF
+        let otok: u32 = nomPref == 0 && AstArena.nodeKind(ast, baseN) == AstKind.ident ? LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, baseN), lvars, bst) : 0xFFFF_FFFF
         let prefix: u64 = nomPref != 0
         ? nomPref
         : (otok != 0xFFFF_FFFF
@@ -395,7 +395,7 @@ pub struct LlvmExprP1 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
         _ base: LlvmVal, baseN: u32, btok: u32, mtok: u32, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
-        let otok: u32 = AstArena.nodeKind(ast, baseN) == AstKind.ident()
+        let otok: u32 = AstArena.nodeKind(ast, baseN) == AstKind.ident
         ? LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst)
         : 0xFFFF_FFFF
         let fHash: u64 = (otok != 0xFFFF_FFFF && (otok as usize) < tokens.count)
@@ -471,12 +471,12 @@ pub struct LlvmExprP1 {
     }
 
     pub static fun isFloatLitNode(_ ast: Span<u32>, _ node: u32) -> bool {
-        AstArena.nodeKind(ast, node) == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == 1
+        AstArena.nodeKind(ast, node) == AstKind.intLiteral && AstArena.nodeAux(ast, node) == 1
     }
 
     pub static fun promoteF64Lit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, peerTyId: u32, node: u32, val: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         if peerTyId == 19 && LlvmExprP1.isFloatLitNode(ast, node) { return LlvmBuilder.fconst(&ir, &bst, LlvmTy.f64, tok: AstArena.nodeToken(ast, node)) }
-        if peerTyId == 4 && val.ty.id == 5 && AstArena.nodeKind(ast, node) == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == 0 {
+        if peerTyId == 4 && val.ty.id == 5 && AstArena.nodeKind(ast, node) == AstKind.intLiteral && AstArena.nodeAux(ast, node) == 0 {
             let v64: u64 = LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, node))
             if v64 <= 0xFFFF_FFFF { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32, v64) }
         }
@@ -485,7 +485,7 @@ pub struct LlvmExprP1 {
 
     /// Widens the RHS shift count of an untyped integer-literal shift (`1 << s`) to `u64` (or `u128`/`i128`).
     pub static fun widenShiftLitRhs(_ ast: Span<u32>, op: u32, lhsN: u32, rRaw: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        if (op != 90 && op != 91) || AstArena.nodeKind(ast, lhsN) != AstKind.intLiteral() || AstArena.nodeAux(ast, lhsN) != 0 { return rRaw }
+        if (op != 90 && op != 91) || AstArena.nodeKind(ast, lhsN) != AstKind.intLiteral || AstArena.nodeAux(ast, lhsN) != 0 { return rRaw }
         if rRaw.ty.id == 17 || rRaw.ty.id == 18 || LlvmTy.isFloat(rRaw.ty) || rRaw.ty.id == 5 { return rRaw }
         LlvmBuilder.coerce(&ir, &bst, rRaw, to: LlvmTy.i64)
     }

@@ -44,7 +44,7 @@ pub struct LlvmExprEmit2 {
         let isMapped: bool = (lblTok as usize) < tokens.count && AstArena.tokenMatches(src, tokens[lblTok as usize], b"mapped")
         if !isHeap && !isMapped {
             outMeta[0] = 0
-            if AstArena.nodeKind(ast, argExpr) != AstKind.intLiteral() {
+            if AstArena.nodeKind(ast, argExpr) != AstKind.intLiteral {
                 LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonConstStackSpan(), tok: AstArena.nodeToken(ast, argExpr))
                 return LlvmBuilder.stackSpan(&ir, &bst, spanType: ty, count: 0)
             }
@@ -81,7 +81,7 @@ pub struct LlvmExprEmit2 {
         lhs: u32, bst: inout Span<u32>
     ) -> u32 {
         let prev: u32 = bst.count >= 22 ? bst[21] : 0xFFFF_FFFF
-        if bst.count < 22 || AstArena.nodeKind(ast, lhs) != AstKind.ident() {
+        if bst.count < 22 || AstArena.nodeKind(ast, lhs) != AstKind.ident {
             return prev
         }
         let ot: u32 = LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, lhs), lvars, bst)
@@ -211,7 +211,7 @@ pub struct LlvmExprEmit2 {
         cm: inout Span<u32>, outInfo: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> bool {
         let callee: u32 = AstArena.nodeA(ast, node)
-        if tgt[1] != 0xFFFF_FFFF || rtk != 0 || tgt[0] != 0xFFFF_FFFF || AstArena.nodeKind(ast, callee) != AstKind.ident() {
+        if tgt[1] != 0xFFFF_FFFF || rtk != 0 || tgt[0] != 0xFFFF_FFFF || AstArena.nodeKind(ast, callee) != AstKind.ident {
             return false
         }
         let nt: u32 = AstArena.nodeToken(ast, callee)
@@ -336,13 +336,13 @@ pub struct LlvmExprEmit2 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, argNode: u32, expId: u32
     ) -> u32 {
         let ak: u32 = AstArena.nodeKind(ast, argNode)
-        if ak == AstKind.stringLiteral() && expId == 7 {
+        if ak == AstKind.stringLiteral && expId == 7 {
             let ti: u32 = AstArena.nodeToken(ast, argNode)
             return ((ti as usize) < tokens.count && !StringDecode.hasInterpolation(src, tokens[ti as usize])) ? 7 : 0
         }
         if ak == 37 && expId == 7 { return 7 }
-        if ak == AstKind.structLiteral() && LlvmExprP1.isSpanType(expId) { return expId }
-        (ak == AstKind.call() && AstArena.nodeA(ast, argNode) == 0 && LlvmExprP1.isSpanType(expId)) ? expId : 0
+        if ak == AstKind.structLiteral && LlvmExprP1.isSpanType(expId) { return expId }
+        (ak == AstKind.call && AstArena.nodeA(ast, argNode) == 0 && LlvmExprP1.isSpanType(expId)) ? expId : 0
     }
 
     /// Checks `lowerCallArg` pre-evaluation fast paths (scoped enum, mut field, mut ptr, span init).
@@ -424,7 +424,7 @@ pub struct LlvmExprEmit2 {
         if astTok == 0 {
             return 0
         }
-        if AstArena.nodeKind(ast, recvN) != AstKind.ident() {
+        if AstArena.nodeKind(ast, recvN) != AstKind.ident {
             LlvmEmitErr.record(&bst, code: LlvmEmitErr.unsupportedRawOrAtomic(), tok: AstArena.nodeToken(ast, recvN))
             return 1
         }

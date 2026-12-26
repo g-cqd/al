@@ -44,7 +44,7 @@ pub struct SendableScan {
 
     /// Returns `true` iff `sk` is a loop statement (`forRange`, `forCondition`, `forIn`).
     pub static fun isLoopStmtKind(_ sk: u32) -> bool {
-        sk == AstKind.forRange() || sk == AstKind.forCondition() || sk == AstKind.forIn()
+        sk == AstKind.forRange || sk == AstKind.forCondition || sk == AstKind.forIn
     }
 
     private static fun childSc(_ sc: Span<u32>, sCnt: usize, out: inout Span<u32>) {
@@ -66,7 +66,7 @@ pub struct SendableScan {
         for j in 0..aCnt {
             if aOff +% j < extra.count {
                 let argV: u32 = AstArena.nodeA(ast, extra[aOff +% j])
-                if AstArena.nodeKind(ast, argV) == AstKind.closureExpression() {
+                if AstArena.nodeKind(ast, argV) == AstKind.closureExpression {
                     e +%= SendableScan.scanClosureTokens(src, tokens, syms, symCount: sc[0], keys, kinds, outerCnt: sc[1] as usize, lbTok: AstArena.nodeToken(ast, argV))
                 } else {
                     e +%= SendableScan.scanExpr(src, tokens, ast, extra, syms, keys, kinds, shadows, nsc, expr: argV)
@@ -99,16 +99,16 @@ pub struct SendableScan {
             return 0
         }
         let k: u32 = AstArena.nodeKind(ast, expr)
-        if k == AstKind.ident() {
+        if k == AstKind.ident {
             let h: u64 = ActorProtoCheck.hashIdent(src, tokens, tok: AstArena.nodeToken(ast, expr))
             return (h != 0 && !SendableScan.isShadowed(shadows, sCnt: sc[2] as usize, h: h) && SendableScan.isCapturedBad(keys, kinds, outerCnt: sc[1] as usize, h: h, rejectSpan: true)) ? 1 : 0
         }
-        if k == AstKind.block() {
+        if k == AstKind.block {
             var nsc = Span<u32>(stack: 4)
             SendableScan.childSc(sc, sCnt: sc[2] as usize, &nsc)
             return SendableScan.scanBlock(src, tokens, ast, extra, syms, keys, kinds, shadows, nsc, blk: expr)
         }
-        if k == AstKind.call() {
+        if k == AstKind.call {
             return SendableScan.scanCall(src, tokens, ast, extra, syms, keys, kinds, shadows, sc, expr: expr)
         }
         SendableScan.scanChildren(src, tokens, ast, extra, syms, keys, kinds, shadows, sc, expr: expr)
@@ -125,7 +125,7 @@ pub struct SendableScan {
         if pair +% 1 < extra.count {
             e +%= SendableScan.scanBlock(src, tokens, ast, extra, syms, keys, kinds, shadows, nsc, blk: extra[pair])
             let elseN: u32 = extra[pair +% 1]
-            e +%= AstArena.nodeKind(ast, elseN) == AstKind.ifStatement()
+            e +%= AstArena.nodeKind(ast, elseN) == AstKind.ifStatement
             ? SendableScan.scanIf(src, tokens, ast, extra, syms, keys, kinds, shadows, nsc, st: elseN)
             : SendableScan.scanBlock(src, tokens, ast, extra, syms, keys, kinds, shadows, nsc, blk: elseN)
         }
@@ -157,7 +157,7 @@ pub struct SendableScan {
         SendableScan.childSc(sc, sCnt: sc[2] as usize, &nsc)
         let hdr: u32 = AstArena.nodeA(ast, st)
         var e: u32 = 0
-        if AstArena.nodeKind(ast, st) == AstKind.forRange() && (hdr as usize) +% 1 < extra.count {
+        if AstArena.nodeKind(ast, st) == AstKind.forRange && (hdr as usize) +% 1 < extra.count {
             e +%= SendableScan.scanExpr(src, tokens, ast, extra, syms, keys, kinds, shadows, nsc, expr: extra[hdr as usize])
             e +%= SendableScan.scanExpr(src, tokens, ast, extra, syms, keys, kinds, shadows, nsc, expr: extra[(hdr as usize) +% 1])
         } else {
@@ -174,7 +174,7 @@ pub struct SendableScan {
         SendableScan.childSc(sc, sCnt: sc[2] as usize, &nsc)
         let lhs: u32 = AstArena.nodeA(ast, st)
         var e: u32 = SendableScan.scanExpr(src, tokens, ast, extra, syms, keys, kinds, shadows, nsc, expr: AstArena.nodeB(ast, st))
-        if lhs != 0 && AstArena.nodeKind(ast, lhs) == AstKind.ident() {
+        if lhs != 0 && AstArena.nodeKind(ast, lhs) == AstKind.ident {
             let lh: u64 = ActorProtoCheck.hashIdent(src, tokens, tok: AstArena.nodeToken(ast, lhs))
             if lh != 0 && !SendableScan.isShadowed(shadows, sCnt: sc[2] as usize, h: lh) && SendableScan.isCapturedMut(keys, kinds, outerCnt: sc[1] as usize, h: lh) {
                 e +%= 1
@@ -188,7 +188,7 @@ pub struct SendableScan {
         _ keys: Span<u64>, _ kinds: Span<u32>, shadows: inout Span<u64>, sc: inout Span<u32>, st: u32
     ) -> u32 {
         let sk: u32 = AstArena.nodeKind(ast, st)
-        if sk == AstKind.letStatement() || sk == AstKind.variableStatement() {
+        if sk == AstKind.letStatement || sk == AstKind.variableStatement {
             var nsc = Span<u32>(stack: 4)
             SendableScan.childSc(sc, sCnt: sc[2] as usize, &nsc)
             let e: u32 = SendableScan.scanExpr(src, tokens, ast, extra, syms, keys, kinds, shadows, nsc, expr: AstArena.nodeB(ast, st))
@@ -198,16 +198,16 @@ pub struct SendableScan {
             }
             return e
         }
-        if sk == AstKind.assignStatement() {
+        if sk == AstKind.assignStatement {
             return SendableScan.scanAssign(src, tokens, ast, extra, syms, keys, kinds, shadows, sc, st: st)
         }
-        if sk == AstKind.ifStatement() {
+        if sk == AstKind.ifStatement {
             return SendableScan.scanIf(src, tokens, ast, extra, syms, keys, kinds, shadows, sc, st: st)
         }
-        if sk == AstKind.switchStatement() {
+        if sk == AstKind.switchStatement {
             return SendableScan.scanSwitch(src, tokens, ast, extra, syms, keys, kinds, shadows, sc, st: st)
         }
-        if sk == AstKind.deferStatement() {
+        if sk == AstKind.deferStatement {
             var nsc = Span<u32>(stack: 4)
             SendableScan.childSc(sc, sCnt: sc[2] as usize, &nsc)
             return SendableScan.scanBlock(src, tokens, ast, extra, syms, keys, kinds, shadows, nsc, blk: AstArena.nodeA(ast, st))
@@ -225,7 +225,7 @@ pub struct SendableScan {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
         _ keys: Span<u64>, _ kinds: Span<u32>, _ parentShadows: Span<u64>, _ sc: Span<u32>, blk: u32
     ) -> u32 {
-        if blk == 0 || sc[3] > 24 || AstArena.nodeKind(ast, blk) != AstKind.block() {
+        if blk == 0 || sc[3] > 24 || AstArena.nodeKind(ast, blk) != AstKind.block {
             return 0
         }
         var shadows = Span<u64>(stack: 32)

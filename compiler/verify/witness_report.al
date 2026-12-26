@@ -132,13 +132,13 @@ pub struct WitnessReport {
             }
             let d: u32 = extra[dOff +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
-            if dk == AstKind.funDeclaration() {
+            if dk == AstKind.funDeclaration {
                 WitnessReport.inspectFn(src, tokens, ast, extra, moduleRoot: moduleRoot, fnNode: d, &out, &pos)
-            } else if dk == AstKind.structDeclaration() {
+            } else if dk == AstKind.structDeclaration {
                 let mOff = AstArena.nodeA(ast, d) as usize
                 let mCnt = AstArena.nodeB(ast, d) as usize
                 for j in 0..mCnt {
-                    if mOff +% j < extra.count && AstArena.nodeKind(ast, extra[mOff +% j]) == AstKind.funDeclaration() {
+                    if mOff +% j < extra.count && AstArena.nodeKind(ast, extra[mOff +% j]) == AstKind.funDeclaration {
                         WitnessReport.inspectFn(src, tokens, ast, extra, moduleRoot: moduleRoot, fnNode: extra[mOff +% j], &out, &pos)
                     }
                 }

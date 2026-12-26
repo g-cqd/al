@@ -159,15 +159,15 @@ pub struct LlvmProto {
 
     private static fun isFloatExprNode(_ ast: Span<u32>, _ node: u32) -> bool {
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == 1 {
+        if k == AstKind.intLiteral && AstArena.nodeAux(ast, node) == 1 {
             return true
         }
-        k == AstKind.unary() && AstArena.nodeAux(ast, node) == 53 && AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) == AstKind.intLiteral() && AstArena.nodeAux(ast, AstArena.nodeA(ast, node)) == 1
+        k == AstKind.unary && AstArena.nodeAux(ast, node) == 53 && AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) == AstKind.intLiteral && AstArena.nodeAux(ast, AstArena.nodeA(ast, node)) == 1
     }
 
     /// Infers the element `Span` type (`Span<f64>` vs `Span<u64>`) for parameterized `test(...)` array literals.
     pub static fun paramArraySpanType(_ ast: Span<u32>, _ extra: Span<u32>, iterN: u32, bst: inout Span<u32>) -> LlvmTy {
-        if AstArena.nodeKind(ast, iterN) != AstKind.structLiteral() {
+        if AstArena.nodeKind(ast, iterN) != AstKind.structLiteral {
             return LlvmTy.spanU64
         }
         let cnt = AstArena.nodeAux(ast, iterN) as usize
@@ -181,13 +181,13 @@ pub struct LlvmProto {
 
     private static fun stmtHasUnboundedForCond(_ ast: Span<u32>, _ extra: Span<u32>, s: u32, depth: u32) -> bool {
         let k: u32 = AstArena.nodeKind(ast, s)
-        if k == AstKind.forCondition() && AstArena.nodeAux(ast, s) == 0 {
+        if k == AstKind.forCondition && AstArena.nodeAux(ast, s) == 0 {
             return true
         }
-        if k == AstKind.forCondition() || k == AstKind.forRange() || k == AstKind.forIn() {
+        if k == AstKind.forCondition || k == AstKind.forRange || k == AstKind.forIn {
             return LlvmProto.hasUnboundedForCond(ast, extra, blockN: AstArena.nodeB(ast, s), depth: depth +% 1)
         }
-        if k == AstKind.ifStatement() {
+        if k == AstKind.ifStatement {
             let pr = AstArena.nodeB(ast, s) as usize
             return pr +% 1 < extra.count && (LlvmProto.hasUnboundedForCond(ast, extra, blockN: extra[pr], depth: depth +% 1)
                 || LlvmProto.hasUnboundedForCond(ast, extra, blockN: extra[pr +% 1], depth: depth +% 1))
@@ -216,7 +216,7 @@ pub struct LlvmProto {
     /// Resolves generic specialization call hash `Owner<Arg>.method` (substituting `bst[250] -> bst[251]` inside monomorphized structs).
     /// Only triggers when `effArg` resolves to a concrete registered `struct` type (never bare unconstrained type params like `K` in `Dictionary<K, V>`).
     pub static fun resolveGenericCallHash(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ bst: Span<u32>, callee: u32, ownerToken: u32, nameToken: u32) -> u64 {
-        if AstArena.nodeKind(ast, callee) != AstKind.member() || ownerToken == 0xFFFF_FFFF {
+        if AstArena.nodeKind(ast, callee) != AstKind.member || ownerToken == 0xFFFF_FFFF {
             return 0
         }
         let rawArg: u32 = AstArena.nodeB(ast, callee)

@@ -47,7 +47,7 @@ pub struct LlvmPcoMonoid {
     }
 
     private static fun extractSingleAssignStmt(_ ast: Span<u32>, _ extra: Span<u32>, body: u32) -> u32 {
-        if body == 0 || AstArena.nodeKind(ast, body) != AstKind.block() || AstArena.nodeB(ast, body) != 1 {
+        if body == 0 || AstArena.nodeKind(ast, body) != AstKind.block || AstArena.nodeB(ast, body) != 1 {
             return 0
         }
         let off = AstArena.nodeA(ast, body) as usize
@@ -56,8 +56,8 @@ pub struct LlvmPcoMonoid {
         }
         let st: u32 = extra[off]
         let sk: u32 = AstArena.nodeKind(ast, st)
-        let ex: u32 = sk == AstKind.expressionStatement() ? AstArena.nodeA(ast, st) : st
-        AstArena.nodeKind(ast, ex) == AstKind.assignStatement() && AstArena.nodeAux(ast, ex) == 47 ? ex : 0
+        let ex: u32 = sk == AstKind.expressionStatement ? AstArena.nodeA(ast, st) : st
+        AstArena.nodeKind(ast, ex) == AstKind.assignStatement && AstArena.nodeAux(ast, ex) == 47 ? ex : 0
     }
 
     private static fun matchAssignCall2(
@@ -65,17 +65,17 @@ pub struct LlvmPcoMonoid {
     ) -> bool {
         let lhs: u32 = AstArena.nodeA(ast, assignN)
         let callN: u32 = AstArena.nodeB(ast, assignN)
-        if AstArena.nodeKind(ast, lhs) != AstKind.ident() || AstArena.nodeKind(ast, callN) != AstKind.call() || AstArena.nodeAux(ast, callN) != 2 {
+        if AstArena.nodeKind(ast, lhs) != AstKind.ident || AstArena.nodeKind(ast, callN) != AstKind.call || AstArena.nodeAux(ast, callN) != 2 {
             return false
         }
         let callee: u32 = AstArena.nodeA(ast, callN)
         let aOff = AstArena.nodeB(ast, callN) as usize
-        if AstArena.nodeKind(ast, callee) != AstKind.ident() || aOff +% 1 >= extra.count {
+        if AstArena.nodeKind(ast, callee) != AstKind.ident || aOff +% 1 >= extra.count {
             return false
         }
         let arg0: u32 = AstArena.nodeA(ast, extra[aOff])
         let accTok: u32 = AstArena.nodeToken(ast, lhs)
-        if AstArena.nodeKind(ast, arg0) != AstKind.ident() || !LlvmPcoMonoid.tokensEqual(src, tokens, tA: accTok, tB: AstArena.nodeToken(ast, arg0)) {
+        if AstArena.nodeKind(ast, arg0) != AstKind.ident || !LlvmPcoMonoid.tokensEqual(src, tokens, tA: accTok, tB: AstArena.nodeToken(ast, arg0)) {
             return false
         }
         out[0] = accTok
@@ -96,7 +96,7 @@ pub struct LlvmPcoMonoid {
             return false
         }
         let loN: u32 = extra[pair]
-        if AstArena.nodeKind(ast, loN) != AstKind.intLiteral() || !AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, loN) as usize], b"0") {
+        if AstArena.nodeKind(ast, loN) != AstKind.intLiteral || !AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, loN) as usize], b"0") {
             return false
         }
         let assignN: u32 = LlvmPcoMonoid.extractSingleAssignStmt(ast, extra, body: AstArena.nodeB(ast, node))
@@ -167,7 +167,7 @@ pub struct LlvmPcoMonoid {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let rhsN: u32 = AstArena.nodeB(ast, node)
-        let rh: u32 = AstArena.nodeKind(ast, rhsN) == AstKind.ident() ? LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, rhsN)) : 0
+        let rh: u32 = AstArena.nodeKind(ast, rhsN) == AstKind.ident ? LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, rhsN)) : 0
         if rh == 0 {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
@@ -176,7 +176,7 @@ pub struct LlvmPcoMonoid {
             return LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd, l, mask)
         }
         let lhsN: u32 = AstArena.nodeA(ast, node)
-        let lh: u32 = AstArena.nodeKind(ast, lhsN) == AstKind.ident() ? LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, lhsN)) : 0
+        let lh: u32 = AstArena.nodeKind(ast, lhsN) == AstKind.ident ? LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, lhsN)) : 0
         (rh == bst[234] && lh == bst[233]) ? LlvmPcoMonoid.emitGaloisSub(l: l, r: r, &ir, &bst) : LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 
@@ -201,18 +201,18 @@ pub struct LlvmPcoMonoid {
         if ti >= tokens.count {
             return 256
         }
-        if k == AstKind.charLiteral() {
+        if k == AstKind.charLiteral {
             let v: u64 = StringDecode.decodeCharLiteral(src, tokens[ti])
             return v < 128 ? (v as u32) : 256
         }
-        k == AstKind.intLiteral() ? LlvmPcoMonoid.parseSmallDec3(src, off: tokenOffset(tokens[ti]), len: tokenLength(tokens[ti])) : 256
+        k == AstKind.intLiteral ? LlvmPcoMonoid.parseSmallDec3(src, off: tokenOffset(tokens[ti]), len: tokenLength(tokens[ti])) : 256
     }
 
     private static fun addAsciiLeaf(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, l: u32, r: u32,
         varHashOut: inout Span<u32>, masks: inout Span<u64>, cntOut: inout Span<u32>
     ) -> bool {
-        if AstArena.nodeKind(ast, l) != AstKind.ident() {
+        if AstArena.nodeKind(ast, l) != AstKind.ident {
             return false
         }
         let vh: u32 = LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, l))
@@ -234,7 +234,7 @@ pub struct LlvmPcoMonoid {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, depth: u32,
         varHashOut: inout Span<u32>, masks: inout Span<u64>, cntOut: inout Span<u32>
     ) -> bool {
-        if node == 0 || depth > 24 || AstArena.nodeKind(ast, node) != AstKind.binary() {
+        if node == 0 || depth > 24 || AstArena.nodeKind(ast, node) != AstKind.binary {
             return false
         }
         let op: u32 = AstArena.nodeAux(ast, node)
@@ -282,11 +282,11 @@ pub struct LlvmPcoMonoid {
     }
 
     private static fun isModByHoistedOdd(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, l: u32, oddHash: u32) -> bool {
-        if AstArena.nodeKind(ast, l) != AstKind.binary() || AstArena.nodeAux(ast, l) != 56 {
+        if AstArena.nodeKind(ast, l) != AstKind.binary || AstArena.nodeAux(ast, l) != 56 {
             return false
         }
         let modR: u32 = AstArena.nodeB(ast, l)
-        AstArena.nodeKind(ast, modR) == AstKind.ident() && LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, modR)) == oddHash
+        AstArena.nodeKind(ast, modR) == AstKind.ident && LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, modR)) == oddHash
     }
 
     /// Detects `(expr % d) == 0` / `(expr % d) != 0` when `d` is a proven odd divisor with hoisted Hensel inverse in `bst[235..238]` (Theorem U5 / W17).
@@ -301,7 +301,7 @@ pub struct LlvmPcoMonoid {
         }
         let l: u32 = AstArena.nodeA(ast, node)
         let r: u32 = AstArena.nodeB(ast, node)
-        if AstArena.nodeKind(ast, r) != AstKind.intLiteral() || !AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, r) as usize], b"0") {
+        if AstArena.nodeKind(ast, r) != AstKind.intLiteral || !AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, r) as usize], b"0") {
             return 0
         }
         if !LlvmPcoMonoid.isModByHoistedOdd(src, tokens, ast, l: l, oddHash: bst[235]) {
@@ -373,7 +373,7 @@ test "LlvmPcoMonoid rejects non-invariant or constant_time loops cleanly" {
     var extra = Span<u32>(stack: 16)
     var st = Span<u32>(stack: 16)
     AstArena.initializeState(&st)
-    let forN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.forRange(), aux: 0, tok: 0, a: 0, b: 0)
+    let forN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.forRange, aux: 0, tok: 0, a: 0, b: 0)
     var src = Span<u8>(stack: 8)
     var toks = Span<u64>(stack: 8)
     var info = Span<u32>(stack: 4)

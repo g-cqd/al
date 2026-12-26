@@ -101,7 +101,7 @@ pub struct C11ExprEmit {
 
     private static fun spanPtrElemKind(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, etok: u32, ptrExpr: u32) -> u32 {
         if etok != 0 && (etok as usize) < tokens.count && tokenKind(tokens[etok as usize]) != 35 { return C11ExprOps.c11SpanElemKind(src, tokens, etok: etok) }
-        if AstArena.nodeKind(ast, ptrExpr) == AstKind.castExpression() {
+        if AstArena.nodeKind(ast, ptrExpr) == AstKind.castExpression {
             let pty: u32 = SemaTable.resolveType(src, tokens, ast, AstArena.nodeB(ast, ptrExpr))
             return (pty == 32 || pty == 34) ? 2 : ((pty == 31 || pty == 33) ? 1 : 0)
         }
@@ -175,12 +175,12 @@ pub struct C11ExprEmit {
         }
         let mt: u64 = tokens[mtok as usize]
         if argc == 0 && AstArena.tokenIsLongWord(src, mt, 0x61636F6C6C616564, 0x6574, len: 10) {
-            C11Raii.emitDeallocPrefix(isIdent: AstArena.nodeKind(ast, base) == AstKind.ident(), &out, &cur)
+            C11Raii.emitDeallocPrefix(isIdent: AstArena.nodeKind(ast, base) == AstKind.ident, &out, &cur)
             C11ExprEmit.emitExpression(src, tokens, ast, extra, base, &out, &cur)
             C11Buf.putB(&out, &cur, 41)
             return true
         }
-        if AstArena.nodeKind(ast, base) != AstKind.ident() {
+        if AstArena.nodeKind(ast, base) != AstKind.ident {
             return false
         }
         let btok: u32 = AstArena.nodeToken(ast, base)
@@ -208,7 +208,7 @@ pub struct C11ExprEmit {
             )
             return
         }
-        if AstArena.nodeKind(ast, callee) == AstKind.member() {
+        if AstArena.nodeKind(ast, callee) == AstKind.member {
             let base: u32 = AstArena.nodeA(ast, callee)
             let mtok: u32 = AstArena.nodeToken(ast, callee)
             if C11ExprEmit.tryEmitModernMemberCall(src, tokens, ast, extra, node: node, base: base, mtok: mtok, argumentOffset: argumentOffset, argc: argc, &out, &cur) {
@@ -227,7 +227,7 @@ pub struct C11ExprEmit {
                 C11ExprEmit.emitCallArgumentsTail(src, tokens, ast, extra, argumentOffset: argumentOffset, argc: argc, hasFirst: true, &out, &cur)
                 return
             }
-            if AstArena.nodeKind(ast, base) == AstKind.ident() {
+            if AstArena.nodeKind(ast, base) == AstKind.ident {
                 let vtok: u32 = AstArena.nodeToken(ast, base)
                 let stateType: u32 = C11ExprOps.lookupLocalStruct(src, tokens, cur, vtok)
                 if stateType != 0xFFFF_FFFF {
@@ -483,9 +483,9 @@ test "C11ExprEmit lowers integer literal and binary addition cleanly to C11" {
     var extra = Span<u32>(stack: 8)
     var st = Span<u32>(stack: 8)
     AstArena.initializeState(&st)
-    let a: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 0, a: 0, b: 0)
-    let b: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 1, a: 0, b: 0)
-    let addN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: 58, tok: 0, a: a, b: b)
+    let a: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral, aux: 0, tok: 0, a: 0, b: 0)
+    let b: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral, aux: 0, tok: 1, a: 0, b: 0)
+    let addN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary, aux: 58, tok: 0, a: a, b: b)
     var out = Span<u8>(stack: 64)
     var cur = Span<u32>(stack: 4)
     C11ExprEmit.emitExpression(src, toks, ast, extra, addN, &out, &cur)

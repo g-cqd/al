@@ -24,7 +24,7 @@ suite "W7 Red-TDD — Invariant Niche-Tag Packing (4B Optional<BoundedModQ>)" {
     test "BoundedModQ invariant + 4B niche packing round-trips exact sum" {
         var q = BoundedModQ(3320)
         q.addMod(15)
-        expect(q.value() == 6)
-        expect(pcoNicheOptionalSum(q.value(), 100) == 106)
+        expect(q.value == 6)
+        expect(pcoNicheOptionalSum(q.value, 100) == 106)
     }
 }

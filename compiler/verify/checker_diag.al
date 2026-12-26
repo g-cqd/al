@@ -53,7 +53,7 @@ pub struct CheckerDiag {
     ) {
         if expr == 0 || depth > 24 || (out[0] as usize) +% 1 >= out.count { return }
         let ek: u32 = AstArena.nodeKind(ast, expr)
-        if ek == AstKind.call() {
+        if ek == AstKind.call {
             var cRep = Span<u32>(stack: 12)
             CheckerDiag.initRep(cfg, &cRep)
             SelfHostCheckWalk.checkCallNode(src, tokens, ast, extra, syms, symbolCount: cfg[0], loc[0..64], loc[64..128], lcnt: loc[128] as usize, node: expr, &cRep)
@@ -66,7 +66,7 @@ pub struct CheckerDiag {
             for i in 0..aCnt {
                 if aOff +% i >= extra.count { break }
                 let aw: u32 = extra[aOff +% i]
-                let ae: u32 = AstArena.nodeKind(ast, aw) == AstKind.callArgument() ? AstArena.nodeA(ast, aw) : aw
+                let ae: u32 = AstArena.nodeKind(ast, aw) == AstKind.callArgument ? AstArena.nodeA(ast, aw) : aw
                 CheckerDiag.walkExpr(src, tokens, ast, extra, syms, loc, cfg, expr: ae, depth: depth +% 1, &out)
             }
             return
@@ -76,7 +76,7 @@ pub struct CheckerDiag {
     }
 
     private static fun isLoopStmt(_ sk: u32) -> bool {
-        sk == AstKind.forRange() || sk == AstKind.forCondition() || sk == AstKind.forIn()
+        sk == AstKind.forRange || sk == AstKind.forCondition || sk == AstKind.forIn
     }
 
     private static fun walkStmt(
@@ -85,11 +85,11 @@ pub struct CheckerDiag {
     ) {
         if stmt == 0 || depth > 16 || (out[0] as usize) +% 1 >= out.count { return }
         let sk: u32 = AstArena.nodeKind(ast, stmt)
-        if sk == AstKind.block() {
+        if sk == AstKind.block {
             CheckerDiag.walkBlock(src, tokens, ast, extra, syms, &loc, cfg, blk: stmt, depth: depth +% 1, &out)
             return
         }
-        if sk == AstKind.ifStatement() {
+        if sk == AstKind.ifStatement {
             let bOff = AstArena.nodeB(ast, stmt) as usize
             CheckerDiag.walkExpr(src, tokens, ast, extra, syms, loc, cfg, expr: AstArena.nodeA(ast, stmt), depth: 0, &out)
             if bOff < extra.count { CheckerDiag.walkStmt(src, tokens, ast, extra, syms, &loc, cfg, stmt: extra[bOff], depth: depth +% 1, &out) }

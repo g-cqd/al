@@ -21,9 +21,9 @@ use compiler.lexer.token
 pub struct C11Raii {
     /// Returns `true` iff `initNode` is a scope-managed `Span<T>(heap: N)` / `Span<T>(mapped: N)` / dynamic `Span<T>(capacity: N)` constructor.
     pub static fun isHeapSpanInit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, initNode: u32) -> bool {
-        if initNode == 0 || AstArena.nodeKind(ast, initNode) != AstKind.call() { return false }
+        if initNode == 0 || AstArena.nodeKind(ast, initNode) != AstKind.call { return false }
         let callee: u32 = AstArena.nodeA(ast, initNode)
-        if AstArena.nodeKind(ast, callee) != AstKind.ident() { return false }
+        if AstArena.nodeKind(ast, callee) != AstKind.ident { return false }
         let ct = AstArena.nodeToken(ast, callee) as usize
         if ct >= tokens.count || !AstArena.tokenIsWord(src, tokens[ct], 0x6E617053, len: 4) { return false }
         let aOff = AstArena.nodeB(ast, initNode) as usize
@@ -204,7 +204,7 @@ pub struct C11Raii {
     /// Returns `true` iff a block ending with `lastKind` should run scope-exit cleanups down to `raiiMark`.
     pub static fun needsScopeExitCleanup(_ cur: Span<u32>, raiiMark: usize, tailReturn: bool, lastKind: u32) -> bool {
         if cur.count < 64 || (cur[32] as usize) <= raiiMark { return false }
-        !tailReturn && lastKind != AstKind.returnStatement() && lastKind != AstKind.throwStatement()
+        !tailReturn && lastKind != AstKind.returnStatement && lastKind != AstKind.throwStatement
     }
 
     /// Emits `AL_FREE_SPAN(nt);` (or `AL_FREE_IF_NE(nt, _al_r<skipRetId>.ptr);` when returning a `Span<T>`).

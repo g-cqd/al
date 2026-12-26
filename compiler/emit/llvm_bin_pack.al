@@ -212,7 +212,7 @@ pub struct LlvmBinPack {
         if (stTok as usize) < tokens.count && TargetFactsEval.isTargetWord(src, tokens[stTok as usize]) && cur.count >= 9 {
             cur[8] +%= 1
         }
-        if AstArena.nodeKind(ast, stateNode) == AstKind.structDeclaration() {
+        if AstArena.nodeKind(ast, stateNode) == AstKind.structDeclaration {
             let ss: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: stTok))
             if ss != 0xFFFF_FFFF && SemaTable.symbolStructHasCycle(syms, ss) && cur.count >= 9 {
                 cur[8] +%= 1
@@ -270,7 +270,7 @@ pub struct LlvmBinPack {
         for i in 0..dCount {
             if dOffset +% i >= extra.count { break }
             let d: u32 = extra[dOffset +% i]
-            if AstArena.nodeKind(ast, d) != AstKind.funDeclaration() { continue }
+            if AstArena.nodeKind(ast, d) != AstKind.funDeclaration { continue }
             let dTok: u32 = AstArena.nodeToken(ast, d)
             let dt: u32 = LlvmBinPack.targetCodeForFun(src, tokens, nameToken: dTok)
             if (dt == pref || dt == 7) && SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: dTok) == myHash {

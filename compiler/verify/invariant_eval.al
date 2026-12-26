@@ -9,7 +9,7 @@ use compiler.verify.invariant_env
 pub struct InvariantEval {
     /// Returns `true` iff `typeNode` names an unsigned integer type (`u8`/`u16`/`u32`/`u64`/`usize`).
     pub static fun isUnsignedType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeNode: u32) -> bool {
-        if typeNode == 0 || AstArena.nodeKind(ast, typeNode) != AstKind.typeReference() {
+        if typeNode == 0 || AstArena.nodeKind(ast, typeNode) != AstKind.typeReference {
             return false
         }
         let ti = AstArena.nodeToken(ast, typeNode) as usize
@@ -77,11 +77,11 @@ pub struct InvariantEval {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, cond: u32, env: inout Span<u64>
     ) {
         InvariantEval.applyCondToEnv(src, tokens, ast, cond: cond, negate: true, &env, depth: 0)
-        if AstArena.nodeKind(ast, cond) != AstKind.binary() || AstArena.nodeAux(ast, cond) != 46 {
+        if AstArena.nodeKind(ast, cond) != AstKind.binary || AstArena.nodeAux(ast, cond) != 46 {
             return
         }
         let rhs: u32 = AstArena.nodeB(ast, cond)
-        if AstArena.nodeKind(ast, rhs) != AstKind.binary() || AstArena.nodeAux(ast, rhs) != 53 {
+        if AstArena.nodeKind(ast, rhs) != AstKind.binary || AstArena.nodeAux(ast, rhs) != 53 {
             return
         }
         let fhA: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: AstArena.nodeA(ast, rhs))
@@ -138,7 +138,7 @@ pub struct InvariantEval {
             return false
         }
         let lhs: u32 = AstArena.nodeA(ast, cond)
-        let key: u32 = AstArena.nodeKind(ast, lhs) == AstKind.ident()
+        let key: u32 = AstArena.nodeKind(ast, lhs) == AstKind.ident
         ? (InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, lhs)) ^ 0xA5A5_5A5A)
         : InvariantEnv.selfFieldHash(src, tokens, ast, node: lhs)
         let b: usize = key != 0 ? InvariantEnv.findField(env, k: key) : 0xFFFF_FFFF
@@ -170,7 +170,7 @@ pub struct InvariantEval {
         if !InvariantEnv.evalIntLit(src, tokens, ast, node: rhs, &lit) {
             return false
         }
-        if AstArena.nodeKind(ast, lhs) == AstKind.ident() {
+        if AstArena.nodeKind(ast, lhs) == AstKind.ident {
             let _e: u32 = InvariantEnv.narrowByOp(&env, fh: InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, lhs)) ^ 0xA5A5_5A5A, op: effOp, c: lit[0] as i64)
             return true
         }
@@ -213,11 +213,11 @@ pub struct InvariantEval {
             return
         }
         let ck: u32 = AstArena.nodeKind(ast, cond)
-        if ck == AstKind.unary() && AstArena.nodeAux(ast, cond) == 71 {
+        if ck == AstKind.unary && AstArena.nodeAux(ast, cond) == 71 {
             InvariantEval.applyCondToEnv(src, tokens, ast, cond: AstArena.nodeA(ast, cond), negate: !negate, &env, depth: depth +% 1)
             return
         }
-        if ck == AstKind.binary() {
+        if ck == AstKind.binary {
             InvariantEval.applyBinaryCond(src, tokens, ast, cond: cond, negate: negate, &env, depth: depth)
         }
     }
@@ -250,11 +250,11 @@ pub struct InvariantEval {
             return
         }
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.ident() {
+        if k == AstKind.ident {
             InvariantEval.loadEnvSlot(env, k: InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, node)) ^ 0xA5A5_5A5A, &out)
             return
         }
-        if k == AstKind.member() {
+        if k == AstKind.member {
             let fh: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: node)
             if fh != 0 {
                 InvariantEval.loadEnvSlot(env, k: fh, &out)
@@ -268,13 +268,13 @@ pub struct InvariantEval {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         node: u32, k: u32, _ env: Span<u64>, out: inout Span<u64>, depth: u32
     ) {
-        if k == AstKind.castExpression() {
+        if k == AstKind.castExpression {
             InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), env, &out, depth: depth +% 1)
-        } else if k == AstKind.ternary() {
+        } else if k == AstKind.ternary {
             InvariantEval.evalTernaryBound(src, tokens, ast, extra, node: node, env, &out, depth: depth)
-        } else if k == AstKind.call() {
+        } else if k == AstKind.call {
             InvariantEval.evalCalleeEnsuresBound(src, tokens, ast, extra, callN: node, env, &out)
-        } else if k == AstKind.binary() {
+        } else if k == AstKind.binary {
             InvariantEval.evalBinaryBound(src, tokens, ast, extra, node: node, env, &out, depth: depth)
         }
     }
@@ -334,7 +334,7 @@ pub struct InvariantEval {
         }
         let callee: u32 = AstArena.nodeA(ast, callN)
         let ck: u32 = AstArena.nodeKind(ast, callee)
-        if ck != AstKind.member() && ck != AstKind.ident() {
+        if ck != AstKind.member && ck != AstKind.ident {
             return
         }
         let fnHash: u32 = InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, callee))
@@ -345,7 +345,7 @@ pub struct InvariantEval {
                 break
             }
             let m: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, m) == AstKind.funDeclaration()
+            if AstArena.nodeKind(ast, m) == AstKind.funDeclaration
                 && InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, m)) == fnHash
                 && (AstArena.nodeAux(ast, m) & 512) != 0
             {
@@ -402,10 +402,10 @@ test "InvariantEval computes exact linear interval sums and differences on integ
     var extra = Span<u32>(stack: 4)
     var st = Span<u32>(stack: 8)
     st[1] = 1
-    let n10: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 0, a: 0, b: 0)
-    let n3: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 1, a: 0, b: 0)
-    let addN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: 52, tok: 0, a: n10, b: n3)
-    let subN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: 53, tok: 0, a: n10, b: n3)
+    let n10: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral, aux: 0, tok: 0, a: 0, b: 0)
+    let n3: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral, aux: 0, tok: 1, a: 0, b: 0)
+    let addN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary, aux: 52, tok: 0, a: n10, b: n3)
+    let subN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary, aux: 53, tok: 0, a: n10, b: n3)
     var env = Span<u64>(stack: 8)
     var out = Span<u64>(stack: 4)
     InvariantEval.evalBoundExpr(src, toks, ast, extra, node: addN, env, &out, depth: 0)

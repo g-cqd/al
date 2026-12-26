@@ -52,10 +52,10 @@ pub struct AstModMembers {
         }
         let _eq: u32 = AstArena.bump(tokens, &st)
         let valExpr: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
-        let es: u32 = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement(), aux: 0, tok: nameToken, a: valExpr, b: 0)
+        let es: u32 = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement, aux: 0, tok: nameToken, a: valExpr, b: 0)
         let off: u32 = st[2]
         AstArena.pushExtra(&extra, &st, es)
-        let body: u32 = AstArena.alloc(&ast, &st, kind: AstKind.block(), aux: 1, tok: nameToken, a: off, b: 1)
+        let body: u32 = AstArena.alloc(&ast, &st, kind: AstKind.block, aux: 1, tok: nameToken, a: off, b: 1)
         let metaOff: u32 = st[2]
         AstArena.pushExtra(&extra, &st, 0)
         AstArena.pushExtra(&extra, &st, 0)
@@ -63,7 +63,7 @@ pub struct AstModMembers {
         AstArena.pushExtra(&extra, &st, 0)
         AstArena.pushExtra(&extra, &st, 0)
         // `Wire.funConstFlag` (`0x800`, bit 11) marks compile-time `static let` / module-level `let` constant.
-        AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: (flags & 9) | Wire.funConstFlag, tok: nameToken, a: metaOff, b: body)
+        AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration, aux: (flags & 9) | Wire.funConstFlag, tok: nameToken, a: metaOff, b: body)
     }
 
     pub static fun parseFieldMember(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, mflags: u32) -> u32 {
@@ -78,7 +78,7 @@ pub struct AstModMembers {
             defExpr = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
         }
         // Bit 1 (`2`) encodes `var` (mutable field) alongside bit 0 (`pub`) and bit 3 (`private`).
-        AstArena.alloc(&ast, &st, kind: AstKind.fieldDeclaration(), aux: mflags | (mk == 12 ? 2 : 0), tok: ftok, a: fty, b: defExpr)
+        AstArena.alloc(&ast, &st, kind: AstKind.fieldDeclaration, aux: mflags | (mk == 12 ? 2 : 0), tok: ftok, a: fty, b: defExpr)
     }
 
     pub static fun parseInvariantBlock(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
@@ -102,7 +102,7 @@ pub struct AstModMembers {
         }
         if tokenKind(AstArena.cur(tokens, st)) == 34 { let _rb: u32 = AstArena.bump(tokens, &st) }
         let off: u32 = AstArena.commitList(&extra, &st, preds, count: n)
-        AstArena.alloc(&ast, &st, kind: AstKind.invariantDeclaration(), aux: 0, tok: invTok, a: off, b: n as u32)
+        AstArena.alloc(&ast, &st, kind: AstKind.invariantDeclaration, aux: 0, tok: invTok, a: off, b: n as u32)
     }
 
     pub static fun parseInitMember(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, flags: u32) -> u32 {
@@ -128,7 +128,7 @@ pub struct AstModMembers {
         AstArena.pushExtra(&extra, &st, specNode)
         AstArena.pushExtra(&extra, &st, throwsTypeNode)
         // Flag bit 16 marks `init(...)` so sema/emit give it `Self` (`%al_obj`) return type.
-        AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: flags | tf | divFlag | 16, tok: nameToken, a: metadataOffset, b: body)
+        AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration, aux: flags | tf | divFlag | 16, tok: nameToken, a: metadataOffset, b: body)
     }
 
     pub static fun operatorSuffixCode(_ kind: u8) -> u32 {
@@ -167,7 +167,7 @@ pub struct AstModMembers {
         AstArena.pushExtra(&extra, &st, returnType)
         AstArena.pushExtra(&extra, &st, specNode)
         AstArena.pushExtra(&extra, &st, throwsTypeNode)
-        AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: flags | tf | divFlag | (opCode << 5), tok: tok, a: metadataOffset, b: body)
+        AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration, aux: flags | tf | divFlag | (opCode << 5), tok: tok, a: metadataOffset, b: body)
     }
 
     pub static fun parseSubscriptMember(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, flags: u32) -> u32 {
@@ -393,7 +393,7 @@ pub struct AstModMembers {
         }
         AstComputedParser.rejectAccessorClashes(src, tokens, ast, members, count: n, &st)
         let off: u32 = AstArena.commitList(&extra, &st, members, count: n)
-        AstArena.alloc(&ast, &st, kind: AstKind.structDeclaration(), aux: isPublic | isGeneric, tok: nameToken, a: off, b: n as u32)
+        AstArena.alloc(&ast, &st, kind: AstKind.structDeclaration, aux: isPublic | isGeneric, tok: nameToken, a: off, b: n as u32)
     }
 
     pub static fun isEnumFunctionStart(_ src: Span<u8>, _ tok: u64) -> bool {
@@ -404,7 +404,7 @@ pub struct AstModMembers {
 
     private static fun enumHasPayloadCase(_ ast: Span<u32>, _ cases: Span<u32>, count: usize) -> u32 {
         for ci in 0..count {
-            if AstArena.nodeKind(ast, cases[ci]) == AstKind.enumCase() && (AstArena.nodeAux(ast, cases[ci]) & 1) != 0 { return 2 }
+            if AstArena.nodeKind(ast, cases[ci]) == AstKind.enumCase && (AstArena.nodeAux(ast, cases[ci]) & 1) != 0 { return 2 }
         }
         0
     }
@@ -429,14 +429,14 @@ pub struct AstModMembers {
         if tokenKind(AstArena.cur(tokens, st)) == 35 {
             let pTok: u32 = AstArena.peek(tokens, st, 1) != 0 ? (st[0] +% 1) : 0
             AstModFn.skipParens(tokens, &st)
-            return AstArena.alloc(&ast, &st, kind: AstKind.enumCase(), aux: 1, tok: cname, a: 0, b: pTok)
+            return AstArena.alloc(&ast, &st, kind: AstKind.enumCase, aux: 1, tok: cname, a: 0, b: pTok)
         }
         var valueE: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 47 {
             let _eq: u32 = AstArena.bump(tokens, &st)
             valueE = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
         }
-        AstArena.alloc(&ast, &st, kind: AstKind.enumCase(), aux: 0, tok: cname, a: valueE, b: 0)
+        AstArena.alloc(&ast, &st, kind: AstKind.enumCase, aux: 0, tok: cname, a: valueE, b: 0)
     }
 
     pub static fun parseEnumCase(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
@@ -493,6 +493,6 @@ pub struct AstModMembers {
         AstComputedParser.rejectAccessorClashes(src, tokens, ast, cases, count: n, &st)
         let off: u32 = AstArena.commitList(&extra, &st, cases, count: n)
         let payloadFlag: u32 = AstModMembers.enumHasPayloadCase(ast, cases, count: n)
-        AstArena.alloc(&ast, &st, kind: AstKind.enumDeclaration(), aux: isPublic | payloadFlag | ((rawCode & 0xF) << 2), tok: nameToken, a: off, b: n as u32)
+        AstArena.alloc(&ast, &st, kind: AstKind.enumDeclaration, aux: isPublic | payloadFlag | ((rawCode & 0xF) << 2), tok: nameToken, a: off, b: n as u32)
     }
 }

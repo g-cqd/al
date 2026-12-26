@@ -69,7 +69,7 @@ pub struct DriverAnalyze {
                 break
             }
             let m: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, m) == AstKind.funDeclaration() && (AstArena.nodeAux(ast, m) & 8) != 0 {
+            if AstArena.nodeKind(ast, m) == AstKind.funDeclaration && (AstArena.nodeAux(ast, m) & 8) != 0 {
                 let ti = AstArena.nodeToken(ast, m) as usize
                 if ti < fToks.count && DriverAnalyze.countIdentUses(fSrc, fToks, targetHash: DriverAnalyze.hashTokBytes(fSrc, fToks[ti])) <= 1 {
                     DriverFS.printStr("  dead private method: ")
@@ -97,7 +97,7 @@ pub struct DriverAnalyze {
             }
             let d: u32 = extra[dOff +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
-            if dk == AstKind.funDeclaration() && (AstArena.nodeAux(ast, d) & 8) != 0 {
+            if dk == AstKind.funDeclaration && (AstArena.nodeAux(ast, d) & 8) != 0 {
                 let ti = AstArena.nodeToken(ast, d) as usize
                 if ti < fToks.count && DriverAnalyze.countIdentUses(fSrc, fToks, targetHash: DriverAnalyze.hashTokBytes(fSrc, fToks[ti])) <= 1 {
                     DriverFS.printStr("  dead private fun: ")
@@ -108,7 +108,7 @@ pub struct DriverAnalyze {
                     dead +%= 1
                 }
             }
-            else if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() {
+            else if dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration {
                 dead +%= DriverAnalyze.checkDeadStructMembers(fSrc, fToks, ast, extra, d: d, pathPool, pathOffs, fi: fi)
             }
         }
@@ -313,7 +313,7 @@ pub struct DriverAnalyze {
             }
             let m: u32 = extra[mOff +% j]
             let mti = AstArena.nodeToken(ast, m) as usize
-            if AstArena.nodeKind(ast, m) == AstKind.funDeclaration() && mti < fToks.count && DriverAnalyze.tokMatchesQuery(fSrc, fToks[mti], query, qLen: qLen) {
+            if AstArena.nodeKind(ast, m) == AstKind.funDeclaration && mti < fToks.count && DriverAnalyze.tokMatchesQuery(fSrc, fToks[mti], query, qLen: qLen) {
                 DriverFS.printStr("  ")
                 DriverAnalyze.printPathAt(pathPool, pathOffs, fi: fi)
                 DriverFS.printStr(" :: ")
@@ -328,7 +328,7 @@ pub struct DriverAnalyze {
     }
 
     private static fun isSearchableTopDecl(_ dk: u32) -> bool {
-        dk == AstKind.funDeclaration() || dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() || dk == AstKind.protocolDeclaration()
+        dk == AstKind.funDeclaration || dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration || dk == AstKind.protocolDeclaration
     }
 
     private static fun emitMatchingDecls(
@@ -353,7 +353,7 @@ pub struct DriverAnalyze {
                 DriverFS.printStr("\n")
                 hits +%= 1
             }
-            if (dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration()) && ti < fToks.count {
+            if (dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration) && ti < fToks.count {
                 hits +%= DriverAnalyze.emitMatchingStructMethods(fSrc, fToks, ast, extra, d: d, ownerTokIdx: ti, query, qLen: qLen, pathPool, pathOffs, fi: fi)
             }
         }

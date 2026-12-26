@@ -101,7 +101,7 @@ pub struct AstTypeParser {
         let brBit: u32 = k0 == 37 ? (AstTypeParser.bracketHasColon(tokens, from: tok0 as usize, to: st[0] as usize) ? 2048 : 1024) : 0
         let tupBit: u32 = (k0 == 35 && fnBit == 0) ? 64 : 0
         let optBit: u32 = AstTypeParser.consumeOptionalSuffix(tokens, &st)
-        AstArena.alloc(&ast, &st, kind: AstKind.typeReference(), aux: qualBits | fnBit | tupBit | brBit | optBit, tok: tok0, a: rt, b: 0)
+        AstArena.alloc(&ast, &st, kind: AstKind.typeReference, aux: qualBits | fnBit | tupBit | brBit | optBit, tok: tok0, a: rt, b: 0)
     }
 
     /// Parses a typed pointer (`*T`, `*void`, `(*T)?`) when `k0 == 54` (`*`).
@@ -109,7 +109,7 @@ pub struct AstTypeParser {
         let starTok: u32 = AstArena.bump(tokens, &st)
         let inner: u32 = AstTypeParser.parseType(src, tokens, &ast, &st)
         let optBit: u32 = AstTypeParser.consumeOptionalSuffix(tokens, &st)
-        AstArena.alloc(&ast, &st, kind: AstKind.typeReference(), aux: 128 | qualBits | optBit, tok: starTok, a: inner, b: 0)
+        AstArena.alloc(&ast, &st, kind: AstKind.typeReference, aux: 128 | qualBits | optBit, tok: starTok, a: inner, b: 0)
     }
 
     /// Parses a type reference (`u64`, `Span<u8>`, `*T`, `[T]`, `(A) -> B`, `(A, B)`, `T?`).
@@ -139,7 +139,7 @@ pub struct AstTypeParser {
             }
         }
         let optBit: u32 = AstTypeParser.consumeOptionalSuffix(tokens, &st)
-        AstArena.alloc(&ast, &st, kind: AstKind.typeReference(), aux: hasArgument | qualBits | optBit, tok: nameToken, a: argumentNode, b: 0)
+        AstArena.alloc(&ast, &st, kind: AstKind.typeReference, aux: hasArgument | qualBits | optBit, tok: nameToken, a: argumentNode, b: 0)
     }
 
     /// Returns binary operator code (`0` if not binary), plus token width (`1` or `2` for `<<`/`>>`) in `st[6]`.
@@ -199,13 +199,13 @@ pub struct AstTypeParser {
                 let _rt: u32 = AstArena.bump(tokens, &st)
             }
             let _rb: u32 = AstArena.bump(tokens, &st)
-            let noopVal: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 2, tok: lb, a: 0, b: 0)
-            return AstArena.alloc(&ast, &st, kind: AstKind.callArgument(), aux: 0, tok: 0, a: noopVal, b: 0)
+            let noopVal: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral, aux: 2, tok: lb, a: 0, b: 0)
+            return AstArena.alloc(&ast, &st, kind: AstKind.callArgument, aux: 0, tok: 0, a: noopVal, b: 0)
         }
         let lb2: u32 = st[0]
         AstParseExt.skipBraced(tokens, &st)
-        let clsVal: u32 = AstArena.alloc(&ast, &st, kind: AstKind.closureExpression(), aux: 0, tok: lb2, a: 0, b: 0)
-        AstArena.alloc(&ast, &st, kind: AstKind.callArgument(), aux: 0, tok: 0, a: clsVal, b: 0)
+        let clsVal: u32 = AstArena.alloc(&ast, &st, kind: AstKind.closureExpression, aux: 0, tok: lb2, a: 0, b: 0)
+        AstArena.alloc(&ast, &st, kind: AstKind.callArgument, aux: 0, tok: 0, a: clsVal, b: 0)
     }
 
     /// Returns `true` when `*` starts a new line AND is tightly attached to its operand (`*p = v`),
@@ -237,7 +237,7 @@ pub struct AstTypeParser {
         var sp = spBox[0] as usize
         for sp > 0 && precStack[sp -% 1] >= minPrec limit 64 {
             sp -%= 1
-            lhs = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: opStack[sp], tok: tokStack[sp], a: valStack[sp], b: lhs)
+            lhs = AstArena.alloc(&ast, &st, kind: AstKind.binary, aux: opStack[sp], tok: tokStack[sp], a: valStack[sp], b: lhs)
         }
         spBox[0] = sp as u64
         lhs
@@ -252,8 +252,8 @@ pub struct AstTypeParser {
                 break
             }
             let sk: u32 = AstArena.nodeKind(ast, extra[off +% i])
-            if sk == AstKind.returnStatement() || sk == AstKind.throwStatement()
-                || sk == AstKind.breakStatement() || sk == AstKind.continueStatement() {
+            if sk == AstKind.returnStatement || sk == AstKind.throwStatement
+                || sk == AstKind.breakStatement || sk == AstKind.continueStatement {
                 return true
             }
         }
@@ -277,7 +277,7 @@ pub struct AstTypeParser {
         _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, expr: u32, cur: u64
     ) -> u32 {
         let ek: u32 = AstArena.nodeKind(ast, expr)
-        if tokenNewline(cur) || st[5] != 0 || (ek != AstKind.ident() && ek != AstKind.member()) {
+        if tokenNewline(cur) || st[5] != 0 || (ek != AstKind.ident && ek != AstKind.member) {
             return 0
         }
         let trArg: u32 = AstTypeParser.tryParseTrailingNoop(tokens, &ast, &st)
@@ -286,7 +286,7 @@ pub struct AstTypeParser {
         }
         let argOff: u32 = st[2]
         AstArena.pushExtra(&extra, &st, trArg)
-        AstArena.alloc(&ast, &st, kind: AstKind.call(), aux: 1, tok: AstArena.nodeToken(ast, trArg), a: expr, b: argOff)
+        AstArena.alloc(&ast, &st, kind: AstKind.call, aux: 1, tok: AstArena.nodeToken(ast, trArg), a: expr, b: argOff)
     }
 
     pub static fun parseExclusiveArgPrefix(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
