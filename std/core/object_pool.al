@@ -57,27 +57,19 @@ pub linear struct ObjectPool<T>: Releasable {
     private var capCount: usize
     private var liveCount: usize
 
-    /// Allocates a new generational `ObjectPool<T>` holding up to `capacity` objects (`1..=1_048_576`).
+    /// Allocates a new generational `ObjectPool<T>` holding up to `capacity` objects (`1..=1_048_576`)
+    /// in a single contiguous `[values | generations | occupancy]` slab allocation.
     pub init(capacity: usize) {
         let cap: usize = capacity == 0 ? 1 : (capacity > 1_048_576 ? 1_048_576 : capacity)
         let vBytes: u64 = (cap as u64) *% 8
         let gBytes: u64 = (cap as u64) *% 4
         let sBytes = cap as u64
-        let vp: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: vBytes) }
-        let gp: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: gBytes) }
-        let sp: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: sBytes) }
-        if vp == 0 || gp == 0 || sp == 0 {
-            if vp != 0 {
-                unsafe { UnsafeRawBuffer.free(vp) }
-            }
-            if gp != 0 {
-                unsafe { UnsafeRawBuffer.free(gp) }
-            }
-            if sp != 0 {
-                unsafe { UnsafeRawBuffer.free(sp) }
-            }
+        let base: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: vBytes +% gBytes +% sBytes) }
+        if base == 0 {
             unsafe { UnsafeRawBuffer.trap() }
         }
+        let gp: u64 = base +% vBytes
+        let sp: u64 = gp +% gBytes
         unsafe {
             var gArr: *u32 = gp
             var sArr: *u8 = sp
@@ -86,7 +78,7 @@ pub linear struct ObjectPool<T>: Releasable {
                 sArr[i] = 0
             }
         }
-        ObjectPool<T>(valuesPtr: vp, gensPtr: gp, statePtr: sp, capCount: cap, liveCount: 0)
+        ObjectPool<T>(valuesPtr: base, gensPtr: gp, statePtr: sp, capCount: cap, liveCount: 0)
     }
 
     /// Number of currently live objects in the pool.
@@ -169,16 +161,10 @@ pub linear struct ObjectPool<T>: Releasable {
         true
     }
 
-    /// Releases all backing pool buffers deterministically (zero leaks).
+    /// Releases the single backing pool slab deterministically (zero leaks).
     pub consuming fun release() {
         if self.valuesPtr != 0 {
             unsafe { UnsafeRawBuffer.free(self.valuesPtr) }
-        }
-        if self.gensPtr != 0 {
-            unsafe { UnsafeRawBuffer.free(self.gensPtr) }
-        }
-        if self.statePtr != 0 {
-            unsafe { UnsafeRawBuffer.free(self.statePtr) }
         }
     }
 }

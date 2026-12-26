@@ -21,8 +21,8 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 | `al check` | `al check [--auto] [--message-format=human\|short\|json\|xcode] [--color=auto\|always\|never] [file_or_dir...]` | Runs parser, type checker, ownership checker, and effect/policy checks with `E`/`W` codes, snippets, carets, and `help:` fix-its |
 | `al verify` | `al verify [--auto] [--certify-rup] [--message-format=...] [file_or_dir...]` | Runs built-in spec, invariant, protocol-axiom, and SAT/RUP verification |
 | `al build` | `al build [-O0\|-O1\|-O2\|-O3\|--release] [--auto] [file.al] [-o <bin>]` | Direct zero-text parallel `LLVMBuild*` + `ld_prime` native binary build |
-| `al build-obj` | `al build-obj [-O0..O3] [--target arm64\|arm64-ios\|arm64-iossim\|x86_64\|wasm32\|metal-air] [--auto] <file.al> -o <out.o>` | Emits native ARM64 (macOS/iOS/iOS Simulator), x86-64 ELF, WebAssembly, or Metal AIR 2.6 IR directly |
-| `al emit-llvm` | `al emit-llvm [--auto] <file.al> -o <out.ll>` | Emits textual LLVM IR for inspection |
+| `al build-obj` | `al build-obj [-O0..O3] [--emit-bc] [--fast] [--target arm64\|arm64-ios\|arm64-iossim\|x86_64\|x86_64-avx512\|x86_64-zen4\|x86_64-zen5\|x86\|riscv64\|riscv64-rvv\|wasm32\|metal-air] [--auto] <file.al> -o <out.o>` | Emits native ARM64 (macOS/iOS/iOS Simulator), x86-64 (AVX2/AVX-512/Zen 4/Zen 5), 32-bit x86 (`i686`), RISC-V (`Zbb`/`Zbc`/`Zicond`/`RVV`), WebAssembly (`wasm32`), Metal AIR 2.6 IR, LLVM ThinLTO bitcode (`--emit-bc`), or zero-LLVM TPDE objects (`--fast`) |
+| `al emit-llvm` | `al emit-llvm [--auto] <file.al> -o <out.ll>` | Emits textual LLVM IR with `"target-cpu"` attributes and lossless IEEE-754 hex floats for zero-call-overhead C++↔`al` ThinLTO and inspection |
 | `al emit-c` | `al emit-c [--auto] <file.al> -o <out.c>` | Emits portable ANSI C11 (used for Wheeler DDC seed regeneration) |
 | `al resolve` | `al resolve [--auto] <file.al>` | Prints the resolved transitive module import graph |
 | `al expand` | `al expand [--auto] <file.al>` | Emits full expanded `al` source for `@derive(Codable, Observable)`, protocol synthesis, `@propertyWrapper`, `#macro(...)`, `@threadLocal`, and `#assert(...)` |
@@ -34,7 +34,7 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 | Command | Usage | Description |
 | --- | --- | --- |
 | `al format` / `al style` | `al format [-i\|--in-place\|--check] <file_or_dir>...` | `al` formatter driven by `[format]`/`[lint]` in `al.toml` (`al style` is an alias for `al format`) |
-| `al lint` | `al lint [--auto] <file_or_dir>` | Runs unified lint rules (strict 500-line ceiling, complexity, nesting, `lowerCamelCase`, rule `128` `redundant_protocol_derive`) and prints human-readable `[rule_name,...]` alongside `mask=N` (e.g. `mask=64 [redundant_type_cast]`) |
+| `al lint` | `al lint [--auto] <file_or_dir>` | Runs all 13 active default lint rules (`ruleMask = 8191`, `W0001`–`W0213`: 500-line ceiling, line length, params, nesting, CC, `lowerCamelCase`, redundant casts, `W0128` redundant protocol `@derive`, `W0206` redundant inline DIT, `W0207` compiler seed safety, `W0211` inline budget explosion, `W0212` prefer computed property, `W0213` write-only private field) |
 | `al deadcode` | `al deadcode [--auto] <file_or_dir>` | Static unreachable-code & unused-declaration analyzer (`std/diagnostics/deadwood.al`) |
 | `al clones` | `al clones [--auto] <file_or_dir>` | Detects duplicated code blocks across modules (`std/diagnostics/dolly.al`) |
 | `al leaks` | `al leaks [--auto] <file_or_dir>` | Static leak & ownership-escape analyzer (`std/diagnostics/arcleak.al`) |
@@ -59,7 +59,7 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 | `al dev` | `al dev <file.al>` | Fast single-pass TPDE development runner |
 | `al bench` | `al bench <file.al>` | Runs `al` microbenchmarks |
 | `al bench-suite` | `al bench-suite` | Runs the built-in compiler and stdlib benchmark suite |
-| `al lsp` | `al lsp` | Starts the built-in Language Server Protocol server over stdio |
+| `al lsp` | `al lsp` | Starts the built-in LSP 3.17 stdio server with exact UTF-16 code-unit positions (including non-BMP emoji) and span-free `H_iface`/`H_body` early-cutoff caching |
 
 ## Shipped Flags
 
@@ -68,7 +68,8 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 | `--auto` | Most commands | Automatically resolves and loads transitive `use` module dependencies, including out-of-tree `std/...` lookup via `$AL_STD_DIR` (`/<rest>.al`, `/<rest>/mod.al`, `/std/<rest>.al`) and `$HOME/.local/share/al/std` (`b9a6bbd5`) |
 | `-o <path>` | `build`, `build-obj`, `emit-llvm`, `emit-c`, `doc`, `sarif` | Sets output file path |
 | `-O0`, `-O1`, `-O2`, `-O3` | `build`, `build-obj` | Selects LLVM New Pass Manager optimization level |
-| `--target <arch>` | `build`, `build-obj` | Selects target architecture: host `arm64` (default), `arm64-ios`, `arm64-iossim`, `x86_64` (`x64`), `wasm32` (`wasm`), or `metal-air` (`air64`) |
+| `--target <arch>` | `build`, `build-obj` | Selects target architecture: host `arm64` (default), `arm64-ios`, `arm64-iossim`, `x86_64` (`x64`), `x86_64-avx512`, `x86_64-zen4`, `x86_64-zen5`, `x86` (`i686`), `riscv64`, `riscv64-rvv`, `wasm32` (`wasm`), or `metal-air` (`air64`) |
+| `--emit-bc` | `build-obj` | Emits LLVM bitcode (`.bc`) for cross-language C++↔`al` ThinLTO inlining |
 | `--cache <dir>` | `build`, `build-obj`, `check`, `verify`, `test` | Sets incremental compilation/object cache directory |
 | `--certify-rup` | `verify` | Checks machine-verifiable RUP UNSAT proof certificates |
 | `--cert-ct` | `build`, `build-obj` | Runs post-RA machine-code constant-time certification (`post_ra_ct.al`) after codegen |
@@ -83,7 +84,7 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 | `--whole-program` | `build`, `build-obj` | Enables whole-program internalization and cross-module inlining |
 | `--lto=thin` | `build` | Enables multi-shard LLVM ThinLTO bitcode linking (`-50%` `__text` with fast parallel builds) |
 | `--pgo-gen` / `--pgo-use <prof>` | `build` | Instruments (`__profc_`) or optimizes builds using LLVM profile-guided optimization |
-| `--fast` | `build` | Routes `-O0` dev builds through the single-pass TPDE fast backend |
+| `--fast` | `build`, `build-obj`, `run` | Routes `-O0` builds and runs through the multi-arch zero-LLVM TPDE backend (`arm64` Mach-O/`MAP_JIT`, `x86_64` ELF, `riscv64` ELF), skipping `libLLVM` preload with transparent fallback |
 | `--message-format=<fmt>` | `check`, `verify`, `lint`, `build` | Sets diagnostic format: `human`, `short`, `json`, or `xcode` |
 | `--color=<mode>` | `check`, `verify`, `lint`, `build` | Sets ANSI color mode: `auto`, `always`, or `never` (`NO_COLOR`/`CLICOLOR_FORCE` respected) |
 | `--release` | `build`, `run` | Enables `-O3` release optimization for manifest-driven `al.toml` builds |
@@ -109,13 +110,18 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 | Target Value | Emitted Format | Notes |
 | --- | --- | --- |
 | *(default host)* | Host native ARM64 Mach-O / ELF | Native host CPU (`LLVMGetHostCPUName()`, fallback `apple-m1` on macOS ARM64) |
-| `arm64-ios` | Apple iOS ARM64 Mach-O (`platform=2`) | Native iOS device object emission (`74f849a1`) |
-| `arm64-iossim` | Apple iOS Simulator ARM64 Mach-O (`platform=7`) | Native Apple Silicon iOS Simulator object emission (`74f849a1`) |
-| `x86_64` / `x64` | Linux `x86_64` ELF object | Deterministic `x86-64-v3` cross-target emission |
-| `wasm32` / `wasm` | WebAssembly object | Portable `wasm32` (`+simd128`) emission |
+| `arm64-ios` | Apple iOS ARM64 Mach-O (`platform=2`) | Native iOS device object emission |
+| `arm64-iossim` | Apple iOS Simulator ARM64 Mach-O (`platform=7`) | Native Apple Silicon iOS Simulator object emission |
+| `x86_64` / `x64` | Linux `x86_64` ELF object | Deterministic `x86-64-v3` (AVX2/BMI2/FMA) cross-target emission |
+| `x86_64-avx512` | Linux `x86_64` ELF object | `x86-64-v4` with AVX-512F/BW/VL/DQ |
+| `x86_64-zen4` / `x86_64-zen5` | Linux `x86_64` ELF object | AMD Zen 4 / Zen 5 tuned AVX-512 & bit-manipulation emission |
+| `x86` / `i686` | Linux 32-bit `i686` ELF object | 32-bit x86 (`pointerBits = 32`) with SSE2 |
+| `riscv64` | Linux `riscv64` ELF object | RV64GC with `Zbb` (`cpop`/`clz`/`ctz`/`rev8`), `Zbc` (`clmul`), and `Zicond` (`czero`) |
+| `riscv64-rvv` | Linux `riscv64` ELF object | RV64GC + `Zbb`/`Zbc`/`Zicond` + RISC-V Vector (`+v` / RVV) |
+| `wasm32` / `wasm` | WebAssembly object | Portable `wasm32` (`+simd128`, `pointerBits = 32`); powers the 10 KB zero-import browser playground |
 | `metal-air` / `air64` | Metal AIR 2.6 IR | Apple GPU compute shader emission via `std/compiler/metal_emit.al` |
 
-For textual LLVM IR or portable ANSI C11, use the dedicated `al emit-llvm` and `al emit-c` commands.
+For textual LLVM IR (with `"target-cpu"` and lossless IEEE-754 hex floats), LLVM ThinLTO bitcode (`--emit-bc`), or portable ANSI C11 (with `_Generic` primitive properties), use `al emit-llvm`, `al build-obj --emit-bc`, and `al emit-c`.
 
 ## Bootstrap & Self-Host Verification Scripts
 
@@ -127,6 +133,6 @@ For textual LLVM IR or portable ANSI C11, use the dedicated `al emit-llvm` and `
 | `conformance/run-all.sh` | `bash conformance/run-all.sh` | `al` conformance gate across 21 core wire/protocol modules (zero Swift) |
 | `scripts/test_protocol_oracles.sh` | `bash scripts/test_protocol_oracles.sh` | Differential oracle suite (`ScalarCodec` vs C11 `strtod`/`strtof`, RFC 9535 `JSONPath`, RFC 7541 `HPACK`, HTTP/1.1 & `ChunkedCodec` prefix monotonicity, `TOML`, `RFC3339`) |
 
-> **CLI Coverage:** All CLI subcommands, flags, targets (`arm64`, `arm64-ios`, `arm64-iossim`, `x86_64`, `wasm32`, `metal-air`), and translation-validation certification commands (`al cert-llvm`, `al build --cert-llvm`, `al cert-asm`, `al build --cert-tpde`) are implemented in `compiler/driver/`.
+> **CLI Coverage:** All CLI subcommands, flags, multi-arch targets (`arm64`, `arm64-ios`, `arm64-iossim`, `x86_64`, `x86_64-avx512`, `x86_64-zen4`, `x86_64-zen5`, `x86`/`i686`, `riscv64`, `riscv64-rvv`, `wasm32`, `metal-air`), ThinLTO bitcode emission (`--emit-bc`), multi-arch zero-LLVM TPDE (`--fast`), and translation-validation certification commands (`al cert-llvm`, `al build --cert-llvm`, `al cert-asm`, `al build --cert-tpde`) are implemented in `compiler/driver/`.
 
 See also: [Language Reference](/reference/02-language-reference/) and [Official Style Guide](/style-guide/).

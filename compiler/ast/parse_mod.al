@@ -300,7 +300,7 @@ pub struct AstModParser {
 }
 
 /// Exported `al` C-ABI AST parser entry point (SH1/SH9).
-pub fun al_parse_module_ast(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
+pub fun parseModuleAst(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
     AstModParser.parseModule(src, tokens, &ast, &extra, &st)
 }
 
@@ -319,7 +319,7 @@ test "AstModParser parses mod, use, pub fun with params, let & binary expr into 
     p = AstModParser.putWord(&src, at: p, 0x0A7D207920, len: 5)
     var toks = Span<u64>(stack: 128)
     var scratch = Span<u8>(stack: 8)
-    let tn: usize = al_lex_tokenize(src, &toks, &scratch)
+    let tn: usize = lexTokenize(src, &toks, &scratch)
     var ast = Span<u32>(stack: 512)
     var extra = Span<u32>(stack: 256)
     var st = Span<u32>(stack: 8)

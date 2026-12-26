@@ -467,20 +467,20 @@ pub struct C11AstEmit {
 }
 
 /// Exported `al` C-ABI full-subset C11 emitter entry points (SH3/SH6/SH9/t621).
-pub fun al_emit_c11_prelude(out: inout Span<u8>, cur: inout Span<u32>) {
+pub fun emitC11Prelude(out: inout Span<u8>, cur: inout Span<u32>) {
     C11Buf.putPrelude(&out, &cur)
     C11RtEmit.emitRuntimeHelpers(&out, &cur)
     C11ExprOps.putBytes(b"#if defined(AL_SEED_TU)\n#undef AL_FN\n#define AL_FN\nextern _Thread_local int64_t _al_tu_err_flag;\nextern _Thread_local int64_t _al_tu_err_code;\n#if AL_SEED_TU == 0\n_Thread_local int64_t _al_tu_err_flag = 0;\n_Thread_local int64_t _al_tu_err_code = 0;\n#endif\n#define _al_err_flag _al_tu_err_flag\n#define _al_err_code _al_tu_err_code\n#endif\n", &out, &cur)
 }
 
-pub fun al_emit_c11_module_pass(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, prototypeOnly: u32, out: inout Span<u8>, cur: inout Span<u32>) {
+pub fun emitC11ModulePass(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, prototypeOnly: u32, out: inout Span<u8>, cur: inout Span<u32>) {
     C11AstEmit.emitModulePass(src, tokens, ast, extra, moduleRoot: moduleRoot, prototypeOnly: prototypeOnly != 0, &out, &cur)
 }
 
 test "C11AstEmit emits valid ANSI C11 prelude and handles empty module pass cleanly" {
     var out = Span<u8>(heap: 16_384)
     var cur = Span<u32>(stack: 8)
-    al_emit_c11_prelude(&out, &cur)
+    emitC11Prelude(&out, &cur)
     expect(cur[0] > 500 && out[0] == '#')
     let src: Span<u8> = "mod m"
     var toks = Span<u64>(stack: 2)
@@ -490,6 +490,6 @@ test "C11AstEmit emits valid ANSI C11 prelude and handles empty module pass clea
     st[1] = 1
     let root: u32 = AstArena.alloc(&ast, &st, kind: AstKind.moduleNode, aux: 0, tok: 0, a: 0, b: 0)
     let before: u32 = cur[0]
-    al_emit_c11_module_pass(src, toks, ast, extra, moduleRoot: root, prototypeOnly: 1, &out, &cur)
+    emitC11ModulePass(src, toks, ast, extra, moduleRoot: root, prototypeOnly: 1, &out, &cur)
     expect(cur[0] == before)
 }

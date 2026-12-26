@@ -10,7 +10,7 @@ test "SemPipeline passes LRAT self-check and detects transitive no_alloc violati
     let src: Span<u8> = b"proven mod demo.pipe\npub fun clamp10(_ x: u64) -> u64 { x +% 1 }\n"
     var toks = Span<u64>(stack: 64)
     var scratch = Span<u8>(stack: 16)
-    let tn: usize = al_lex_tokenize(src, &toks, &scratch)
+    let tn: usize = lexTokenize(src, &toks, &scratch)
     var counts = Span<u32>(stack: 8)
     SemPipeline.auditSourceCapabilities(src, toks[0..tn], &counts)
     expect(counts[0] == 0 && counts[3] == 1)

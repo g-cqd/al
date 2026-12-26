@@ -349,7 +349,7 @@ pub struct SelfHostGraph {
 }
 
 /// Top-level C-ABI bootstrap entry point for `al` iterative Tarjan SCC (`bootstrap/graph/scc.al`).
-pub fun al_graph_tarjan_scc(
+pub fun graphTarjanScc(
     nodeCount2: usize,
     _ rowPointer: Span<u32>,
     _ colIndex: Span<u32>,
@@ -368,7 +368,7 @@ spec {
 }
 
 /// Top-level C-ABI bootstrap entry point: deterministic Kahn topological sort & DAG cycle certification.
-pub fun al_graph_kahn_sort(
+pub fun graphKahnSort(
     nodeCount2: usize,
     _ rowPointer: Span<u32>,
     _ colIndex: Span<u32>,
@@ -401,15 +401,15 @@ test "Tarjan SCC collapses mutual cycles and Kahn sort certifies DAG vs cyclic g
     var stk = Span<u32>(stack: 4)
     var onS = Span<u8>(stack: 4)
     var cid = Span<u32>(stack: 4)
-    let comps: usize = al_graph_tarjan_scc(nodeCount2: 3, rp, ci, &work, &disc, &low, &stk, &onS, &cid)
+    let comps: usize = graphTarjanScc(nodeCount2: 3, rp, ci, &work, &disc, &low, &stk, &onS, &cid)
     expect(comps == 2 && cid[0] == cid[1] && cid[0] != cid[2])
     var indeg = Span<u32>(stack: 4)
     var vis = Span<u8>(stack: 4)
     var ord = Span<u32>(stack: 4)
-    let kCyc: usize = al_graph_kahn_sort(nodeCount2: 3, rp, ci, &indeg, &vis, &ord)
+    let kCyc: usize = graphKahnSort(nodeCount2: 3, rp, ci, &indeg, &vis, &ord)
     expect(kCyc < 3)
     var dagRp: Span<u32> = [0, 1, 2, 2]
     var dagCi: Span<u32> = [1, 2]
-    let kDag: usize = al_graph_kahn_sort(nodeCount2: 3, dagRp, dagCi, &indeg, &vis, &ord)
+    let kDag: usize = graphKahnSort(nodeCount2: 3, dagRp, dagCi, &indeg, &vis, &ord)
     expect(kDag == 3 && ord[0] == 0 && ord[1] == 1 && ord[2] == 2)
 }

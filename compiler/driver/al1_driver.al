@@ -39,7 +39,7 @@ pub struct Al1Driver {
         extra: inout Span<u32>,
         st: inout Span<u32>
     ) -> u32 {
-        let tn: usize = al_lex_tokenize(src, &toks, &scratch)
+        let tn: usize = lexTokenize(src, &toks, &scratch)
         if tn == 0 {
             if st.count >= 4 {
                 st[3] = 1
@@ -61,7 +61,7 @@ pub struct Al1Driver {
         syms: inout Span<u64>,
         symbolState: inout Span<u32>
     ) -> u32 {
-        let tn: usize = al_lex_tokenize(src, &toks, &scratch)
+        let tn: usize = lexTokenize(src, &toks, &scratch)
         if tn == 0 {
             return 0
         }
@@ -86,7 +86,7 @@ pub struct Al1Driver {
         syms: inout Span<u64>,
         symbolState: inout Span<u32>
     ) -> u32 {
-        let tn: usize = al_lex_tokenize(src, &toks, &scratch)
+        let tn: usize = lexTokenize(src, &toks, &scratch)
         if tn == 0 {
             return 0
         }
@@ -126,7 +126,7 @@ pub struct Al1Driver {
 }
 
 /// Exported `al` C-ABI Stage-1 parse+index entrypoint (`al1` -> `al2` -> `al3`).
-pub fun al1_parse_and_index(
+pub fun driverParseAndIndex(
     _ src: Span<u8>,
     fileIdentifier: u32,
     toks: inout Span<u64>,
@@ -143,7 +143,7 @@ pub fun al1_parse_and_index(
 }
 
 /// Exported `al` C-ABI Stage-1 dual-buffer C11 emit entrypoint (`al1` -> `al2` -> `al3`).
-pub fun al1_emit_both(
+pub fun driverEmitBoth(
     _ src: Span<u8>,
     _ toks: Span<u64>,
     _ ast: Span<u32>,
@@ -160,7 +160,7 @@ pub fun al1_emit_both(
 }
 
 /// Exported `al` C-ABI Stage-2 strongly-typed LLVM IR emit entrypoint.
-pub fun al1_emit_llvm(
+pub fun driverEmitLlvm(
     _ src: Span<u8>,
     _ toks: Span<u64>,
     _ ast: Span<u32>,
@@ -175,7 +175,7 @@ pub fun al1_emit_llvm(
 }
 
 /// Exported `al` C-ABI zero-text binary typed-IR packer entrypoint.
-pub fun al1_emit_llvm_bin(
+pub fun driverEmitLlvmBin(
     _ src: Span<u8>,
     _ toks: Span<u64>,
     _ ast: Span<u32>,
@@ -190,7 +190,7 @@ pub fun al1_emit_llvm_bin(
 }
 
 /// Exported `al` C-ABI `use`-import extractor entrypoint.
-pub fun al1_extract_imports(
+pub fun driverExtractImports(
     _ src: Span<u8>,
     toks: inout Span<u64>,
     scratch: inout Span<u8>,
@@ -201,7 +201,7 @@ pub fun al1_extract_imports(
 }
 
 /// Exported `al` C-ABI Kahn topological sort entrypoint.
-pub fun al1_topo_sort(
+pub fun driverTopoSort(
     nodeCount2: usize,
     _ rowPointer: Span<u32>,
     _ colIndex: Span<u32>,
@@ -215,7 +215,7 @@ pub fun al1_topo_sort(
 }
 
 /// Exported `al` C-ABI semantic checker entrypoint (`al check`).
-pub fun al1_check_module(
+pub fun driverCheckModule(
     _ src: Span<u8>,
     _ toks: Span<u64>,
     _ ast: Span<u32>,
@@ -229,7 +229,7 @@ pub fun al1_check_module(
 }
 
 /// Exported `al` C-ABI RUP-certified verifier entrypoint (`al verify`).
-pub fun al1_verify_module(
+pub fun driverVerifyModule(
     _ src: Span<u8>,
     _ toks: Span<u64>,
     _ ast: Span<u32>,
@@ -254,6 +254,6 @@ test "Al1Driver lexes, parses, indexes, and RUP-verifies a valid al module end-t
     let root: u32 = Al1Driver.parseAndIndex(src, fileIdentifier: 0, &toks, &scratch, &ast, &extra, &st, &syms, &symCnt)
     expect(root != 0 && st[3] == 0 && symCnt[0] >= 1)
     var rep = Span<u32>(stack: 8)
-    expect(al1_verify_module(src, toks, ast, extra, syms, symbolCount: symCnt[0], moduleRoot: root, &rep) == 0)
+    expect(driverVerifyModule(src, toks, ast, extra, syms, symbolCount: symCnt[0], moduleRoot: root, &rep) == 0)
     expect(rep[3] >= 1)
 }

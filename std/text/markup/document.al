@@ -69,19 +69,8 @@ pub linear struct MarkupDocument {
     let scratchCap: u64
     let meta: u64
 
-    private static fun freePartial(_ meta: u64, _ tape: u64, _ scratch: u64) spec { effects unsafe } {
-        if meta != 0 {
-            UnsafeRawBuffer.free(meta)
-        }
-        if tape != 0 {
-            UnsafeRawBuffer.free(tape)
-        }
-        if scratch != 0 {
-            UnsafeRawBuffer.free(scratch)
-        }
-    }
-
-    /// Allocates an empty `MarkupDocument` viewing `source[0..sourceLen]` with flat tape & scratch capacities.
+    /// Allocates an empty `MarkupDocument` viewing `source[0..sourceLen]` with a single contiguous
+    /// `[32 B meta | tapeCap * 8 B tape | scratchCap B scratch]` slab allocation (zero per-region mallocs).
     /// Passing `0` auto-sizes proportionally to `sourceLen` (bounded to `4M` slots / `16 MiB` scratch).
     pub init(
         source: u64, sourceLen: u64, ownsSource: bool, tapeCap: u32 = 0, scratchCap: u32 = 0
@@ -93,37 +82,29 @@ pub linear struct MarkupDocument {
         let autoScratch: u64 = sourceLen +% 512
         let reqScratch: u64 = scratchCap == 0 ? autoScratch : (scratchCap as u64)
         let sc: u64 = reqScratch < 256 ? 256 : (reqScratch > 16_777_216 ? 16_777_216 : reqScratch)
-        let meta: u64 = UnsafeRawBuffer.alloc(bytes: 32)
-        let tape: u64 = UnsafeRawBuffer.alloc(bytes: tc *% 8)
-        let scratch: u64 = UnsafeRawBuffer.alloc(bytes: sc)
-        if meta == 0 || tape == 0 || scratch == 0 {
-            MarkupDocument.freePartial(meta, tape, scratch)
+        let tapeBytes: u64 = tc *% 8
+        let base: u64 = UnsafeRawBuffer.alloc(bytes: 32 +% tapeBytes +% sc)
+        if base == 0 {
             return MarkupDocument(
                 source: source, sourceLen: sourceLen, ownsSource: ownsSource,
                 tape: 0, tapeCap: 0, scratch: 0, scratchCap: 0, meta: 0
             )
         }
-        var mp: *u64 = meta
+        var mp: *u64 = base
         mp[0] = 0
         mp[1] = 0
         MarkupDocument(
             source: source, sourceLen: sourceLen, ownsSource: ownsSource,
-            tape: tape, tapeCap: tc,
-            scratch: scratch, scratchCap: sc,
-            meta: meta
+            tape: base +% 32, tapeCap: tc,
+            scratch: base +% 32 +% tapeBytes, scratchCap: sc,
+            meta: base
         )
     }
 
-    /// Deterministically frees tape, scratch, and owned source copy (auto-synthesized on scope exit).
+    /// Deterministically frees the single backing slab and owned source copy (auto-synthesized on scope exit).
     pub consuming fun release() {
         if self.meta != 0 {
             unsafe { UnsafeRawBuffer.free(self.meta) }
-        }
-        if self.scratch != 0 {
-            unsafe { UnsafeRawBuffer.free(self.scratch) }
-        }
-        if self.tape != 0 {
-            unsafe { UnsafeRawBuffer.free(self.tape) }
         }
         if self.ownsSource && self.source != 0 {
             unsafe { UnsafeRawBuffer.free(self.source) }

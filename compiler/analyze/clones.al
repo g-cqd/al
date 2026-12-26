@@ -364,7 +364,7 @@ pub struct CloneKernel {
 }
 
 /// C-ABI entry point: normalizes `al` packed tokens into Type-1 exact (`mode=0`) or Type-2 near (`mode=1`) IDs.
-pub fun al_clone_normalize_tokens(_ src: Span<u8>, _ tokens: Span<u64>, count: usize, mode: u8, outputIdentifiers: inout Span<u32>) -> usize
+pub fun cloneNormalizeTokens(_ src: Span<u8>, _ tokens: Span<u64>, count: usize, mode: u8, outputIdentifiers: inout Span<u32>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires count <= tokens.count && count <= outputIdentifiers.count && count <= 65_536
@@ -373,7 +373,7 @@ spec {
 }
 
 /// C-ABI entry point: Suffix Array + Kasai LCP + `RepetitionRatio` maximal clone pair finder.
-pub fun al_clone_find_pairs(
+pub fun cloneFindPairs(
     _ ids: Span<u32>,
     n: usize,
     minimumTokens: usize,
@@ -399,7 +399,7 @@ test "CloneKernel finds exact & near clones via Suffix Array + Kasai LCP and fil
     var tmp = Span<u32>(stack: 18)
     var lcp = Span<u32>(stack: 18)
     var out = Span<u32>(stack: 18)
-    let cnt: usize = al_clone_find_pairs(ids, n: 18, minimumTokens: 8, &sa, &rank, &tmp, &lcp, &out)
+    let cnt: usize = cloneFindPairs(ids, n: 18, minimumTokens: 8, &sa, &rank, &tmp, &lcp, &out)
     expect(cnt == 1)
     expect(out[0] == 0)
     expect(out[1] == 10)

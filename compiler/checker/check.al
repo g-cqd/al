@@ -305,7 +305,7 @@ pub struct ModuleChecker {
 }
 
 /// C-ABI entry point forwarding to `ModuleChecker.check`.
-pub fun al_check_module(_ src: Span<u8>, _ tokens: Span<u64>, _ meta: Span<u64>, state: inout Span<u8>) -> u64
+pub fun checkModule(_ src: Span<u8>, _ tokens: Span<u64>, _ meta: Span<u64>, state: inout Span<u8>) -> u64
 spec {
     effects no_alloc, no_recursion
     requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000
@@ -323,5 +323,5 @@ test "ModuleChecker accepts a clean token stream with zero diagnostics" {
     toks[2] = 0
     let meta: Span<u64> = [0, 3]
     var st = Span<u8>(stack: 4)
-    expect(al_check_module(src, toks, meta, &st) == 0)
+    expect(checkModule(src, toks, meta, &st) == 0)
 }

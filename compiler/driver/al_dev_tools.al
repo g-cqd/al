@@ -291,7 +291,7 @@ pub struct DriverDevTools {
             }
             let orig: u8 = mutBuf[off]
             mutBuf[off] = repl
-            let tn: usize = al_lex_tokenize(mutBuf[0..src.count], &mToks, &scratch)
+            let tn: usize = lexTokenize(mutBuf[0..src.count], &mToks, &scratch)
             let root: u32 = AstModParser.parseModule(mutBuf[0..src.count], mToks[0..tn], &ast, &extra, &st)
             let killed: bool = root == 0 || st[3] != 0 || SpecVerifier.verifyModuleSpecs(mutBuf[0..src.count], mToks[0..tn], ast, extra, moduleRoot: root, &rep) > 0
             mutBuf[off] = orig
@@ -360,7 +360,7 @@ test "DriverDevTools detects HTML output paths and executes FormalSAT spec-claus
     let src: Span<u8> = b"proven mod m\npub fun one() -> u64 spec { ensures result == 1 } { 1 }\n"
     var toks = Span<u64>(stack: 128)
     var scratch = Span<u8>(stack: 16)
-    let tn: usize = al_lex_tokenize(src, &toks, &scratch)
+    let tn: usize = lexTokenize(src, &toks, &scratch)
     var counts = Span<u32>(stack: 2)
     DriverDevTools.executeSpecMutants(src, toks[0..tn], maxMutants: 4, &counts)
     expect(counts[0] >= 1 && counts[1] >= 1)

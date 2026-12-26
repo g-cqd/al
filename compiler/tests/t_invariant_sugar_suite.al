@@ -42,7 +42,7 @@ test "TwoBoundQuota certifies De Morgan || guard, guard-else & +%=/-%= and Invar
     let badSrc: Span<u8> = b"proven mod m\npub struct Bad {\n private var n: u32\n invariant { self.n <= 10 }\n pub init() { Bad(n: 0) }\n pub mutating fun boom() { self.n +%= 1 }\n}\n"
     var toks = Span<u64>(stack: 128)
     var scratch = Span<u8>(stack: 16)
-    let tn: usize = al_lex_tokenize(badSrc, &toks, &scratch)
+    let tn: usize = lexTokenize(badSrc, &toks, &scratch)
     var ast = Span<u32>(stack: 512)
     var extra = Span<u32>(stack: 256)
     var st = Span<u32>(stack: 8)

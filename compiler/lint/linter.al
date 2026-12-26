@@ -288,7 +288,7 @@ pub struct SelfHostLinter {
     }
 
     /// Returns `true` when identifier token `token` uses `snake_case` (internal `_`),
-    /// exempting `_`-prefixed discards, `al_*`/`al1_*` C-ABI exports, and `op_*` operator hooks.
+    /// exempting `_`-prefixed discards and `op_*` operator hooks (`@export(...)` and `native fun` are exempted by `hasSnakeCaseDecl`).
     pub static fun isSnakeCaseIdentifier(_ src: Span<u8>, _ token: u64) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -380,7 +380,7 @@ pub struct SelfHostLinter {
 }
 
 /// Top-level C-ABI bootstrap entry point running the self-hosted `al` linter with default limits.
-pub fun al_lint_module(_ src: Span<u8>, _ tokens: Span<u64>) -> u64
+pub fun lintModule(_ src: Span<u8>, _ tokens: Span<u64>) -> u64
 spec {
     effects no_alloc, no_recursion
     requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000
@@ -389,7 +389,7 @@ spec {
 }
 
 /// Top-level C-ABI bootstrap entry point running the self-hosted `al` linter with configurable limits.
-pub fun al_lint_module_with_limits(
+pub fun lintModuleWithLimits(
     _ src: Span<u8>,
     _ tokens: Span<u64>,
     maximumFileLines: usize,

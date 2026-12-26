@@ -453,7 +453,7 @@ test "CodableSynth handles : Codable / : Encodable / : Decodable + @derive(Codab
     let goodSrc: Span<u8> = b"mod m\nuse al.std.encoding.codable\npub struct User: Codable {\n    @field(1) pub let id: u64\n    @field(2) pub let active: bool\n    @field(7) pub let score: i64\n}\n"
     var toks = Span<u64>(stack: 128)
     var scratch = Span<u8>(stack: 16)
-    let tn: usize = al_lex_tokenize(goodSrc, &toks, &scratch)
+    let tn: usize = lexTokenize(goodSrc, &toks, &scratch)
     var ast = Span<u32>(stack: 512)
     var extra = Span<u32>(stack: 256)
     var st = Span<u32>(stack: 8)
@@ -466,7 +466,7 @@ test "CodableSynth handles : Codable / : Encodable / : Decodable + @derive(Codab
     expect(stats[0] == 1 && stats[1] == 0 && pos[0] > 1000)
 
     let dupSrc: Span<u8> = b"mod m\n@derive(Codable)\npub struct Bad {\n    @field(2) pub let a: u64\n    @field(2) pub let b: u64\n}\n"
-    let tn2: usize = al_lex_tokenize(dupSrc, &toks, &scratch)
+    let tn2: usize = lexTokenize(dupSrc, &toks, &scratch)
     let root2: u32 = AstModParser.parseModule(dupSrc, toks[0..tn2], &ast, &extra, &st)
     pos[0] = 0
     stats[0] = 0
@@ -475,7 +475,7 @@ test "CodableSynth handles : Codable / : Encodable / : Decodable + @derive(Codab
     expect(stats[0] == 0 && stats[1] == 1)
 
     let secSrc: Span<u8> = b"mod m\npub struct KeyBox: Codable {\n    pub let key: secret u64\n}\n"
-    let tn3: usize = al_lex_tokenize(secSrc, &toks, &scratch)
+    let tn3: usize = lexTokenize(secSrc, &toks, &scratch)
     let root3: u32 = AstModParser.parseModule(secSrc, toks[0..tn3], &ast, &extra, &st)
     pos[0] = 0
     stats[0] = 0

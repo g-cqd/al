@@ -318,7 +318,7 @@ test "ValueDeriveSynth synthesizes protocol Equatable and Hashable methods witho
     let src: Span<u8> = b"mod m\npub struct Point: Equatable, Hashable {\n    pub let x: i64\n    pub let y: u32\n    pub let ok: bool\n}\n"
     var toks = Span<u64>(stack: 128)
     var scratch = Span<u8>(stack: 16)
-    let tn: usize = al_lex_tokenize(src, &toks, &scratch)
+    let tn: usize = lexTokenize(src, &toks, &scratch)
     var ast = Span<u32>(stack: 512)
     var extra = Span<u32>(stack: 256)
     var st = Span<u32>(stack: 8)

@@ -21,20 +21,11 @@ pub struct LintChecks {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && off < src.count && length >= 1 && length <= src.count - off
     } {
-        if src[off] == 95 {
-            return true
-        }
-        if LintChecks.startsWith3(src, at: off, length: length, 97, 108, 95) {
-            return true
-        }
-        if LintChecks.startsWith3(src, at: off, length: length, 111, 112, 95) {
-            return true
-        }
-        length >= 4 && LintChecks.startsWith3(src, at: off, length: length, 97, 108, 49) && src[off + 3] == 95
+        src[off] == 95 || LintChecks.startsWith3(src, at: off, length: length, 111, 112, 95)
     }
 
     /// Returns `true` when identifier token `token` uses `snake_case` (internal `_`),
-    /// exempting `_`-prefixed discards, `al_*`/`al1_*` C-ABI exports, and `op_*` operator hooks.
+    /// exempting `_`-prefixed discards and `op_*` operator hooks (`@export(...)` and `native fun` are exempted by `hasSnakeCaseDecl`).
     pub static fun isSnakeCaseIdentifier(_ src: Span<u8>, _ token: u64) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -441,7 +432,7 @@ test "LintChecks flags snake_case, W0206 DIT, W0207 seed-unsafe, and W0211 unfor
     let tGood: u64 = ((25 as u64) << 56) | ((8 as u64) << 32) | 27
     expect(LintChecks.isSnakeCaseIdentifier(src, tBad))
     expect(!LintChecks.isSnakeCaseIdentifier(src, tDisc))
-    expect(!LintChecks.isSnakeCaseIdentifier(src, tAbi))
+    expect(LintChecks.isSnakeCaseIdentifier(src, tAbi))
     expect(!LintChecks.isSnakeCaseIdentifier(src, tOp))
     expect(!LintChecks.isSnakeCaseIdentifier(src, tGood))
 

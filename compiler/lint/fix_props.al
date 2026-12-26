@@ -248,7 +248,7 @@ test "FixProps migrates pure 0-arg getters & call sites, skips protocol/mutating
     let src: Span<u8> = b"mod demo\nprotocol P { fun isEmpty() -> bool }\nstruct S {\n    pub let n: u32\n    pub static fun empty() -> S spec { effects no_alloc } { S(n: 0) }\n    pub fun isEmpty() -> bool { self.n == 0 }\n    pub mutating fun count() -> u32 { self.n }\n    @export(\"C\") pub fun getVal() -> u32 { 1 }\n}\nfun run() -> bool { let s = S.empty()\n s.isEmpty() }\n"
     var toks = Span<u64>(stack: 256)
     var scratch = Span<u8>(stack: 16)
-    let tn: usize = al_lex_tokenize(src, &toks, &scratch)
+    let tn: usize = lexTokenize(src, &toks, &scratch)
     var out = Span<u8>(stack: 1024)
     var counts = Span<usize>(stack: 2)
     let outLen: usize = FixProps.migrateProps(src, toks[0..tn], &out, &counts)
@@ -257,7 +257,7 @@ test "FixProps migrates pure 0-arg getters & call sites, skips protocol/mutating
     expect(outLen > 0 && counts[0] == 2 && counts[1] == 2)
 
     // Idempotency: running a second pass on `out[0..outLen)` performs 0 rewrites and preserves exact length!
-    let tn2: usize = al_lex_tokenize(out[0..outLen], &toks, &scratch)
+    let tn2: usize = lexTokenize(out[0..outLen], &toks, &scratch)
     var out2 = Span<u8>(stack: 1024)
     var counts2 = Span<usize>(stack: 2)
     let outLen2: usize = FixProps.migrateProps(out[0..outLen], toks[0..tn2], &out2, &counts2)

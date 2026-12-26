@@ -286,7 +286,7 @@ pub struct AlLexer {
         requires src.count <= 1_000_000_000 && out.count <= 1_000_000_000 && scratch.count >= 2
         ensures result <= out.count
     } {
-        al_lex_tokenize(src, &out, &scratch)
+        lexTokenize(src, &out, &scratch)
     }
 }
 
@@ -384,7 +384,7 @@ spec {
 }
 
 /// Entry point: tokenizes UTF-8 `src` into packed 64-bit tokens in `out`, returning count (with EOF).
-pub fun al_lex_tokenize(_ src: Span<u8>, out: inout Span<u64>, scratch: inout Span<u8>) -> usize
+pub fun lexTokenize(_ src: Span<u8>, out: inout Span<u64>, scratch: inout Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires src.count <= 1_000_000_000 && out.count <= 1_000_000_000 && scratch.count >= 2
@@ -426,13 +426,13 @@ spec {
     appendPackedToken(&out, count: count, kind: 0, flags: 0, offset: n, length: 0)
 }
 
-test "al_lex_tokenize lexes function declaration, comments, and flags unclosed block comments" {
+test "lexTokenize lexes function declaration, comments, and flags unclosed block comments" {
     let src: Span<u8> = "pub fun add(_ x: u64) -> u64 { x + 1 }\n"
     var out = Span<u64>(stack: 64)
     var scratch = Span<u8>(stack: 4)
-    let cnt: usize = al_lex_tokenize(src, &out, &scratch)
+    let cnt: usize = lexTokenize(src, &out, &scratch)
     expect(cnt > 10 && ((out[cnt - 1] >> 56) & 0xFF) == 0)
     let bad: Span<u8> = "let x = /* unclosed"
-    let badCnt: usize = al_lex_tokenize(bad, &out, &scratch)
+    let badCnt: usize = lexTokenize(bad, &out, &scratch)
     expect(badCnt >= 2 && ((out[badCnt - 2] >> 56) & 0xFF) == 86)
 }

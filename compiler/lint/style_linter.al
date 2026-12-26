@@ -420,7 +420,7 @@ pub struct AlStyleLinter {
 }
 
 /// Top-level C-ABI bootstrap entry point for unified `al` style & static linting.
-pub fun al_style_lint_source(_ src: Span<u8>, _ cfg: Span<u32>, diagLines: inout Span<u32>, diagCodes: inout Span<u32>) -> usize
+pub fun styleLintSource(_ src: Span<u8>, _ cfg: Span<u32>, diagLines: inout Span<u32>, diagCodes: inout Span<u32>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires src.count <= 200_000_000 && cfg.count >= 16 && diagLines.count == diagCodes.count
@@ -433,13 +433,13 @@ test "AlStyleLinter passes clean source, flags missing newline, and enforces red
     var lines = Span<u32>(stack: 16)
     var codes = Span<u32>(stack: 16)
     let clean: Span<u8> = "mod m\npub fun ok() -> u64 {\n    1\n}\n"
-    expect(al_style_lint_source(clean, cfg, &lines, &codes) == 0)
+    expect(styleLintSource(clean, cfg, &lines, &codes) == 0)
     let noNl: Span<u8> = "mod m\npub fun ok() -> u64 { 1 }"
-    expect(al_style_lint_source(noNl, cfg, &lines, &codes) >= 1)
+    expect(styleLintSource(noNl, cfg, &lines, &codes) >= 1)
     let goodMacro: Span<u8> = "mod m\n@derive(Codable, Observable)\npub struct Model {\n    pub var x: u64\n}\n"
-    expect(al_style_lint_source(goodMacro, cfg, &lines, &codes) == 0)
+    expect(styleLintSource(goodMacro, cfg, &lines, &codes) == 0)
     let badProtoDerive: Span<u8> = "mod m\n@derive(Equatable)\npub struct Pt {\n    pub let x: u64\n}\n"
-    expect(al_style_lint_source(badProtoDerive, cfg, &lines, &codes) == 1 && codes[0] == 18)
+    expect(styleLintSource(badProtoDerive, cfg, &lines, &codes) == 1 && codes[0] == 18)
     let suppressed: Span<u8> = "mod m\n// style:ignore:next lint redundant_protocol_derive -- legacy test\n@derive(OptionSet)\npub struct F {\n    pub let rawValue: u64\n}\n"
-    expect(al_style_lint_source(suppressed, cfg, &lines, &codes) == 0)
+    expect(styleLintSource(suppressed, cfg, &lines, &codes) == 0)
 }

@@ -415,7 +415,7 @@ pub struct DriverDiag {
         let modRoot: u32 = fileMeta[mBase +% 6]
         var rep = Span<u32>(stack: 12)
         rep[7] = fIdx as u32
-        let errs: u32 = isVerify ? al1_verify_module(src, toks, ast, ext, syms, symCnt, modRoot, &rep) : al1_check_module(src, toks, ast, ext, syms, symCnt, modRoot, &rep)
+        let errs: u32 = isVerify ? driverVerifyModule(src, toks, ast, ext, syms, symCnt, modRoot, &rep) : driverCheckModule(src, toks, ast, ext, syms, symCnt, modRoot, &rep)
         if errs == 0 { return 0 }
         let path: Span<u8> = DriverDiag.pathSliceAt(pathPool, pathOffs, fi: fi)
         let cnt: u32 = DriverDiag.diagInvalidTokens(diagFlags: diagFlags, path, src, toks)

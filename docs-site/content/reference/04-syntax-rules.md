@@ -14,7 +14,7 @@ Every syntactic choice in `al` is designed to keep code **visually unambiguous t
 | Pillar | Syntax | Role | Examples |
 | --- | --- | --- | --- |
 | **1. Core Keywords** | Bare lowercase identifiers | Fundamental language semantics (control flow, types, ownership, policies) | `fun`, `struct`, `linear`, `local`, `actor`, `spec`, `throws`, `defer`, `proven mod` |
-| **2. Attributes (`@lowerCamelCase`)** | `@name` or `@name(args)` | Declarative metadata, macro synthesis, budgets, storage, and ABI tags attached to declarations (12 canonical fail-closed attributes) | `@derive(Codable, Observable)`, `@field(N)`, `@ignored`, `@threadLocal`, `@propertyWrapper`, `@budget(maxTraps: 0)`, `@export("C")`, `@inline`, `@unroll` |
+| **2. Attributes (`@lowerCamelCase`)** | `@name` or `@name(args)` | Declarative metadata, macro synthesis, budgets, storage, and ABI/trust-boundary tags attached to declarations (13 canonical fail-closed attributes, zero legacy `snake_case` aliases) | `@derive(Codable, Observable)`, `@field(N)`, `@ignored`, `@threadLocal`, `@propertyWrapper`, `@budget(maxTraps: 0)`, `@export("C")`, `@trustedBoundary`, `@inline`, `@unroll` |
 | **3. Compile-Time Directives & Macros (`#name(...)`)** | `#name(...)` | Compile-time code expansion and zero-cost local & cross-module compile-time assertions | `#sq(x)`, `#makeScaleFn(scaleBy7, 7)`, `#assert(reflect.fieldCount(ObjectHandle) == 2)`, `#assert(reflect.fieldName(ObjectHandle, 0) == "index")`, `#assert(reflect.caseName(GateDecision, 0) == "allow")` |
 
 ### Binding 4-Tier Protocol vs. Opportunistic Inference vs. Macro Governance
@@ -23,8 +23,8 @@ Every syntactic choice in `al` is designed to keep code **visually unambiguous t
 - **Tier 2 — Behavioral Protocols (`Comparable`, `Sequence`, `Collection`, `BidirectionalCollection`, `CustomStringConvertible`, `Error`, `Releasable`):** Manual conformance required because domain semantics cannot be deduced from field layout.
 - **Tier 3 — Macros Strictly Bounded (`@derive(Codable, Observable)`, `@propertyWrapper`, `@resultBuilder`, `#macro`):** Permitted **only** for storage/dirty-bitmask rewriting, wire schemas, or AST/DSL transforms. Protocol `@derive(...)` aliases are rejected at compile time by **`SynthCore.validateAttributes`**, **`al lint` rule `128`**, and **`AlStyleLinter` rule `18`** (`redundant_protocol_derive`).
 - **No silent unknown attributes:** Writing an unrecognized `@foo` or an unknown trait inside `@derive(...)` is a hard compile error with exact line numbers — typos can never silently turn off a security or synthesis guarantee.
-- **Strictly `lowerCamelCase` attribute names:** Attribute names use `lowerCamelCase` (`@ignored`, `@threadLocal var`, `@propertyWrapper`, `@budget`, `@export`).
-- **Single `#name(...)` macro invocation sigil:** Both declarative (`macro sq(x) = x *% x`) and procedural (`macro f(n) -> Code { ... }`, including Tier-2 `Code.repeat(reflect.{fields,cases})`) macros are always invoked as `#name(...)`, making compile-time expansion unmistakable at every call site.
+- **Strictly `lowerCamelCase` attribute names:** Attribute names use `lowerCamelCase` (`@ignored`, `@threadLocal var`, `@propertyWrapper`, `@budget`, `@export`, `@trustedBoundary`), with zero legacy `snake_case` aliases.
+- **Single `#name(...)` hygienic macro invocation sigil:** Both declarative (`macro sq(x) = x *% x`, `macro bump(x, dst) = { let tmp = ...; ... }` with automatic `__al_m_<id>_*` local-binding mangling preserving caller locals and `.field` accesses) and procedural (`macro f(n) -> Code { ... }`, including Tier-2 `Code.repeat(reflect.{fields,cases})`) macros are always invoked as `#name(...)`, making compile-time expansion unmistakable at every call site. `@propertyWrapper` expands before `@resultBuilder` so wrapped locals inside builder functions lower cleanly.
 
 ## 2. Type, Function & Parameter Rules
 
@@ -49,7 +49,8 @@ Every syntactic choice in `al` is designed to keep code **visually unambiguous t
 | **Explicit wrapping arithmetic** | `+%`, `-%`, `*%`, `+%=`, `-%=`, `*%=` | Modular two's-complement math (hashing, ring indices, PRNGs) is opt-in and visually distinct. |
 | **Exhaustive `switch` & value-position `switch`/`do`** | `switch v { case .a { ... } case .b(let n) if n > 0 { ... } }`, `addTwo(switch k { ... }, do { try f() } catch _ { 0 })` | Adding a new enum case surfaces unhandled dispatch sites immediately; value-position `switch`/`do` keeps nested expressions concise. |
 | **Explicit capture-list closures** | `{ [scale, bias] (_ x: i64) -> i64 in x *% scale +% bias }` | Captures are named explicitly at the closure boundary so readers and `al verify` see every captured value with zero hidden heap environments. |
-| **Bounded loops (`limit N`)** | `while idx < frame.count limit 65_536 { ... }` | Makes worst-case iteration bounds explicit on untrusted inputs and enables static termination verification. |
+| **Bounded loops (`while`, `while let`, `limit N`)** | `while cond { ... }`, `while let x = next() { ... }`, `while idx < frame.count limit 65_536 { ... }` | Contextual `while` / `while let` loops plus explicit `limit N` bounds on untrusted inputs for static termination verification. |
+| **Nested lvalue assignments** | `grid[i].cell.val = x`, `state.buf[idx] +%= 1` | Direct mutation through chained struct fields and indexed slices without temporary copies. |
 | **Explicit error flow** | `throws(E)`, `try`, `throw`, `do { ... } catch e { ... }`, `defer(on_error)` | Every failure path is visible in both the signature and the call site with zero hidden exception tables. |
 
 ## 4. Policies, `spec` Contracts, Capabilities & Budgets
@@ -68,6 +69,6 @@ Every syntactic choice in `al` is designed to keep code **visually unambiguous t
 | --- | --- | --- |
 | **Identifiers** | `UpperCamelCase` for types/protocols/modules; `lowerCamelCase` for functions, methods, variables, enum cases, and `@attributes` | `al lint`, `al style` |
 | **Indentation & width** | 4 spaces, no tabs, 120-character soft line limit, no unnecessary semicolons | `al format`, `al style` |
-| **File length cap** | **`<= 500` lines per `.al` file** across `compiler/` and `std/` | `al lint` (`0` violations across `850+` files, configured in `al.toml` `[lint]`) |
+| **File length cap & 13 default lint rules** | **`<= 500` lines per `.al` file** across `compiler/` and `std/`, plus all 13 active default rules (`ruleMask = 8191`, `W0001`–`W0213`) | `al lint` (`0` violations across `850+` files, configured in `al.toml` `[lint]`) |
 | **Documentation comments** | `///` with runnable ```` ```al ```` blocks (or `no-run` / `verify-fail` / `ignore`) | `al doc --check`, `al doc --verify`, `al test --doc` |
 | **Synced book/tutorial snippets** | `<!-- al:snippet path.al#region -->` stripped before HTML render, checked in CI | `al doc --sync`, `al doc --sync-check`, `al doc --verify` |

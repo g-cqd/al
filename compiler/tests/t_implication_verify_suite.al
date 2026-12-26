@@ -26,20 +26,20 @@ test "SpecVerifier RUP-certifies valid implications and refutes liar implication
 
     // Valid implication must certify with >= 1 RUP proof and 0 errors
     let okSrc: Span<u8> = b"proven mod m\npub fun f(_ x: u64) -> u64 spec { ensures x <= 50 ==> result <= 51 } { x +% 1 }\n"
-    let tn1: usize = al_lex_tokenize(okSrc, &toks, &scratch)
+    let tn1: usize = lexTokenize(okSrc, &toks, &scratch)
     let r1: u32 = AstModParser.parseModule(okSrc, toks[0..tn1], &ast, &extra, &st)
     rep[3] = 0
     expect(SpecVerifier.verifyModuleSpecs(okSrc, toks[0..tn1], ast, extra, moduleRoot: r1, &rep) == 0 && rep[3] >= 1)
 
     // Liar implication MUST be rejected (> 0 errors).
     let badSrc: Span<u8> = b"proven mod m\npub fun f(_ x: u64) -> u64 spec { ensures x <= 50 ==> result >= 100 } { x +% 1 }\n"
-    let tn2: usize = al_lex_tokenize(badSrc, &toks, &scratch)
+    let tn2: usize = lexTokenize(badSrc, &toks, &scratch)
     let r2: u32 = AstModParser.parseModule(badSrc, toks[0..tn2], &ast, &extra, &st)
     expect(SpecVerifier.verifyModuleSpecs(badSrc, toks[0..tn2], ast, extra, moduleRoot: r2, &rep) > 0)
 
     // Vacuous hypothesis (x <= 5 && x >= 10) is trivially sound (`0` errors)
     let vacSrc: Span<u8> = b"proven mod m\npub fun f(_ x: u64) -> u64 spec { ensures x <= 5 && x >= 10 ==> result == 999 } { x +% 1 }\n"
-    let tn3: usize = al_lex_tokenize(vacSrc, &toks, &scratch)
+    let tn3: usize = lexTokenize(vacSrc, &toks, &scratch)
     let r3: u32 = AstModParser.parseModule(vacSrc, toks[0..tn3], &ast, &extra, &st)
     expect(SpecVerifier.verifyModuleSpecs(vacSrc, toks[0..tn3], ast, extra, moduleRoot: r3, &rep) == 0)
 }

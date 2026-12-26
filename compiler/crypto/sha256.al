@@ -259,7 +259,7 @@ pub struct SelfHostSha256: Sendable {
 }
 
 /// Top-level C-ABI bootstrap entry point: FIPS 180-4 SHA-256 raw 32-byte digest.
-pub fun al_sha256_bytes(_ msg: Span<u8>, totalLen: usize, outDigest: inout Span<u8>)
+pub fun sha256Bytes(_ msg: Span<u8>, totalLen: usize, outDigest: inout Span<u8>)
 spec {
     effects no_alloc, no_recursion
     requires totalLen <= msg.count && totalLen <= 1_000_000_000
@@ -269,7 +269,7 @@ spec {
 }
 
 /// Top-level C-ABI bootstrap entry point: FIPS 180-4 SHA-256 lowercase 64-byte hex digest.
-pub fun al_sha256_hex(_ msg: Span<u8>, totalLen: usize, outHex: inout Span<u8>)
+pub fun sha256Hex(_ msg: Span<u8>, totalLen: usize, outHex: inout Span<u8>)
 spec {
     effects no_alloc, no_recursion
     requires totalLen <= msg.count && totalLen <= 1_000_000_000
@@ -282,13 +282,13 @@ suite "SelfHostSha256 C-ABI Seed NIST FIPS 180-4 Vectors" {
     test "empty message and abc match official NIST hex digests" {
         var empty = Span<u8>(capacity: 1)
         var hex0 = Span<u8>(capacity: 64)
-        al_sha256_hex(empty, totalLen: 0, &hex0)
+        sha256Hex(empty, totalLen: 0, &hex0)
         // e3b0c442 ... b855
         let ok0: bool = hex0[0] == 101 && hex0[1] == 51 && hex0[2] == 98 && hex0[3] == 48
             && hex0[60] == 98 && hex0[61] == 56 && hex0[62] == 53 && hex0[63] == 53
         let abc: Span<u8> = "abc"
         var hex1 = Span<u8>(capacity: 64)
-        al_sha256_hex(abc, totalLen: 3, &hex1)
+        sha256Hex(abc, totalLen: 3, &hex1)
         // ba7816bf ... 15ad
         let ok1: bool = hex1[0] == 98 && hex1[1] == 97 && hex1[2] == 55 && hex1[3] == 56
             && hex1[60] == 49 && hex1[61] == 53 && hex1[62] == 97 && hex1[63] == 100

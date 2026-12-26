@@ -346,7 +346,7 @@ pub struct SemaQuery {
 }
 
 /// Exported `al` C-ABI symbol indexing entry point (SH2).
-pub fun al_sema_index_module(
+pub fun semaIndexModule(
     _ src: Span<u8>,
     _ tokens: Span<u64>,
     _ ast: Span<u32>,

@@ -440,25 +440,25 @@ test "DriverLintDir accepts clean module and honors directive suppression" {
     let clean: Span<u8> = b"mod demo\npub fun addOne(_ x: u64) -> u64 { x +% 1 }\n"
     var toks = Span<u64>(stack: 64)
     var scratch = Span<u8>(stack: 8)
-    let tn: usize = al_lex_tokenize(clean, &toks, &scratch)
+    let tn: usize = lexTokenize(clean, &toks, &scratch)
     let m0: u64 = DriverLintDir.lintModuleHonoringDirectives(clean, toks[0..tn], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false)
     expect(m0 == 0)
     let badName: Span<u8> = b"mod demo\npub fun bad_snake(_ x: u64) -> u64 { x +% 1 }\n"
-    let tn2: usize = al_lex_tokenize(badName, &toks, &scratch)
+    let tn2: usize = lexTokenize(badName, &toks, &scratch)
     let m1: u64 = DriverLintDir.lintModuleHonoringDirectives(badName, toks[0..tn2], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false)
     expect(m1 != 0)
     // W0212 active default enforcement fires on pure O(1) 0-arg getter `isEmpty()` and respects protocol/extend/directive exemptions!
     let gSrc: Span<u8> = b"mod d\nstruct S { pub fun isEmpty() -> bool { true } }\n"
-    let tn3: usize = al_lex_tokenize(gSrc, &toks, &scratch)
+    let tn3: usize = lexTokenize(gSrc, &toks, &scratch)
     expect((DriverLintDir.lintModuleHonoringDirectives(gSrc, toks[0..tn3], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) & 2048) == 2048)
     var fixOut = Span<u8>(stack: 128)
     var fixCnt = Span<usize>(stack: 2)
     expect(DriverLintDir.migratePropsSource(gSrc, toks[0..tn3], &fixOut, &fixCnt) > 0 && fixCnt[0] == 1)
     let gSup: Span<u8> = b"mod d\nstruct S {\n    // al-lint: disable=prefer_computed_property\n    pub fun isEmpty() -> bool { true }\n}\n"
-    let tn3s: usize = al_lex_tokenize(gSup, &toks, &scratch)
+    let tn3s: usize = lexTokenize(gSup, &toks, &scratch)
     expect(DriverLintDir.lintModuleHonoringDirectives(gSup, toks[0..tn3s], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) == 0)
     let okSrc: Span<u8> = b"mod d\nprotocol P { fun isEmpty() -> bool }\nextend u32: P { pub static fun isSigned() -> bool { false } }\n@export(\"C\") pub fun getVal() -> u32 { 1 }\nstruct S { pub mutating fun count() -> u32 { 0 } pub consuming fun len() -> u32 { 0 } pub fun isReady(_ x: u32) -> bool { x == 0 } pub fun hasWork() {} }\n"
-    let tn4: usize = al_lex_tokenize(okSrc, &toks, &scratch)
+    let tn4: usize = lexTokenize(okSrc, &toks, &scratch)
     expect(DriverLintDir.lintModuleHonoringDirectives(okSrc, toks[0..tn4], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) == 0)
     var fmtBuf = Span<u8>(stack: 64)
     expect(DriverLintDir.formatLintMask(2048, &fmtBuf) > 10 && fmtBuf[2] == 'p')
@@ -466,19 +466,19 @@ test "DriverLintDir accepts clean module and honors directive suppression" {
     expect(DriverLintDir.parseFixFlag("--migrate-props") == 1 && DriverLintDir.parseFixFlag("--dry-run") == 2)
     // W0213 write_only_private_field: active default catches dead write-only private var, honors directive & passes read fields
     let woSrc: Span<u8> = b"struct H2 { private var isHttp: bool\n pub var ok: bool\n mutating fun set() { self.isHttp = true\n self.ok = true } }\n"
-    let tn5: usize = al_lex_tokenize(woSrc, &toks, &scratch)
+    let tn5: usize = lexTokenize(woSrc, &toks, &scratch)
     expect(DriverLintDir.lintModuleHonoringDirectives(woSrc, toks[0..tn5], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) == 4096)
     let woSup: Span<u8> = b"struct H2 {\n// style:disable:next write_only_private_field -- abi\nprivate var isHttp: bool\nmutating fun set() { self.isHttp = true } }\n"
-    let tn5s: usize = al_lex_tokenize(woSup, &toks, &scratch)
+    let tn5s: usize = lexTokenize(woSup, &toks, &scratch)
     expect(DriverLintDir.lintModuleHonoringDirectives(woSup, toks[0..tn5s], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) == 0)
     let rdSrc: Span<u8> = b"struct H2 { private var isHttp: bool\n mutating fun set() -> bool { self.isHttp = true\n self.isHttp } }\n"
-    let tn6: usize = al_lex_tokenize(rdSrc, &toks, &scratch)
+    let tn6: usize = lexTokenize(rdSrc, &toks, &scratch)
     expect(DriverLintDir.lintModuleHonoringDirectives(rdSrc, toks[0..tn6], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) == 0)
     // Unread out-slot check: catches ignored `&outErr` stack Span, passes read `outErr[0]`
     let uoBad: Span<u8> = b"fun f() { var st = Span<u32>(stack: 1)\n g(&st) }\n"
-    let tn7: usize = al_lex_tokenize(uoBad, &toks, &scratch)
+    let tn7: usize = lexTokenize(uoBad, &toks, &scratch)
     expect(SelfHostLinter.scanUnreadOutSlot(uoBad, toks[0..tn7]) == 1)
     let uoOk: Span<u8> = b"fun f() -> u32 { var st = Span<u32>(stack: 1)\n g(&st)\n st[0] }\n"
-    let tn8: usize = al_lex_tokenize(uoOk, &toks, &scratch)
+    let tn8: usize = lexTokenize(uoOk, &toks, &scratch)
     expect(SelfHostLinter.scanUnreadOutSlot(uoOk, toks[0..tn8]) == 0)
 }

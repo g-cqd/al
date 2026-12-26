@@ -73,11 +73,14 @@ Low-level memory allocations and C FFI are confined strictly to `unsafe { ... }`
 | Command | Output | Use Case |
 | --- | --- | --- |
 | `al build --auto -O3 src/main.al -o verigate` | Native executable (`arm64` / `x86_64`) | Production gateway binary |
-| `al build --fast --auto src/main.al -o verigate` | Native executable via single-pass TPDE | Sub-50 ms edit-compile dev builds |
+| `al build --fast --auto src/main.al -o verigate` | Native executable via multi-arch zero-LLVM TPDE | Sub-50 ms edit-compile dev builds (`arm64`/`x86_64`/`riscv64`) |
 | `al build --lto=thin --auto -O3 src/main.al -o verigate` | ThinLTO compact executable | `-50%` smaller `__text` footprint |
-| `al build --shared --auto -O3 src/lib.al -o libverigate.dylib` | Dynamic shared library (`.dylib` / `.so`) | C & Python `ctypes` FFI consumers |
+| `al build-obj --emit-bc -O3 src/lib.al -o lib.bc` | LLVM ThinLTO bitcode | Cross-language zero-call-overhead C++↔`al` ThinLTO inlining |
+| `al build --shared --auto -O3 src/lib.al -o libverigate.dylib` | Dynamic shared library (`.dylib` / `.so`) | C & Python `ctypes` FFI consumers (up to 24 `@export("C")` params) |
 | `al bindgen --c-header --python src/lib.al` | `.h` & `.py` bindings | Auto-generated wrappers for `@export("C")` |
-| `al build-obj --target x86_64 src/main.al -o verigate.o` | Linux x86-64 ELF object | Cross-compilation from macOS |
-| `al build-obj --target wasm32 src/main.al -o verigate.o` | WebAssembly (`+simd128`) object | Browser & edge sandboxes |
+| `al build-obj --target x86_64 src/main.al -o verigate.o` | Linux x86-64 ELF (`x86_64`, `x86_64-avx512`, `x86_64-zen4`, `x86_64-zen5`) | Cross-compilation for Intel/AMD AVX2 & AVX-512 |
+| `al build-obj --target x86 src/main.al -o verigate.o` | Linux 32-bit `i686` ELF object | 32-bit x86 (`pointerBits = 32`) cross-compilation |
+| `al build-obj --target riscv64-rvv src/main.al -o verigate.o` | Linux RISC-V 64 ELF (`riscv64`, `riscv64-rvv`) | RV64GC + `Zbb`/`Zbc`/`Zicond` + RVV vector emission |
+| `al build-obj --target wasm32 src/main.al -o verigate.o` | WebAssembly (`+simd128`) object | Browser & edge sandboxes (powers the 10 KB zero-import playground) |
 | `al build-obj --target metal-air src/kernel.al -o kernel.air` | Metal AIR 2.6 IR | Apple GPU compute kernels |
-| `al emit-c src/main.al -o verigate.c` | Portable ANSI C11 | Bootstrapping & Wheeler DDC |
+| `al emit-c src/main.al -o verigate.c` | Portable ANSI C11 (with `_Generic` primitive properties) | Bootstrapping & Wheeler DDC |

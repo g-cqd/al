@@ -406,7 +406,7 @@ pub struct StringDecode {
             exprBuf[i] = src[exprStart +% i]
         }
         var scratch = Span<u8>(stack: 128)
-        let tn: usize = al_lex_tokenize(exprBuf[0..len], &outToks, &scratch)
+        let tn: usize = lexTokenize(exprBuf[0..len], &outToks, &scratch)
         for i in 0..tn {
             let t: u64 = outToks[i]
             outToks[i] = (t & 0xFFFF_FFFF_0000_0000) | (((t & 0xFFFF_FFFF) +% (exprStart as u64)) & 0xFFFF_FFFF)

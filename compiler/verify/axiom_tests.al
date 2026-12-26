@@ -31,7 +31,7 @@ pub struct AxiomTestHarness {
         }
         var toks = Span<u64>(stack: 512)
         var scratch = Span<u8>(stack: 16)
-        let _tn: usize = al_lex_tokenize(bytes, &toks, &scratch)
+        let _tn: usize = lexTokenize(bytes, &toks, &scratch)
         var ast = Span<u32>(stack: 1024)
         var extra = Span<u32>(stack: 512)
         var st = Span<u32>(stack: 8)

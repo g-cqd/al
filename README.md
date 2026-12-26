@@ -5,7 +5,7 @@
 [![Docs](https://github.com/g-cqd/al/actions/workflows/docs.yml/badge.svg)](https://g-cqd.github.io/al/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A compiled, self-hosted systems language targeting ARM64 (macOS, iOS, iOS Simulator), x86-64 (Linux), WebAssembly (`wasm32`), and Metal AIR. `al` combines value ownership, linear types, and compile-time SAT/RUP contract verification with constant-time binary certification, explicit SIMD intrinsics, and a standard library written in `al`.
+A compiled, self-hosted systems language targeting ARM64 (macOS, iOS, iOS Simulator, Linux), x86-64 (`x86_64`, `x86_64-avx512`, `x86_64-zen4`, `x86_64-zen5`), 32-bit x86 (`x86`/`i686`), RISC-V (`riscv64`, `riscv64-rvv` with `Zbb`/`Zbc`/`Zicond`/`RVV`), WebAssembly (`wasm32`), and Metal AIR. `al` combines value ownership, linear types, and compile-time SAT/RUP contract verification with constant-time binary certification, explicit `lowerCamelCase` SIMD intrinsics, zero-LLVM TPDE `--fast` compilation (`arm64`, `x86_64`, `riscv64`), and a 100% `proven mod` standard library written in `al`.
 
 <!-- al:snippet docs/snippets/hero_score.al#clamp_score -->
 ```al
@@ -63,18 +63,19 @@ Single-file workflows also work directly:
 ./build/al -e 'IO.println("6 * 7 = \(6 * 7)")'
 ./build/al verify --auto --message-format=human app.al   # Also supports short | json | xcode
 ./build/al test --auto --sandbox=strict app.al           # Run inline tests via ORC LLJIT inside OS sandbox
-./build/al build -O3 --auto --emit-header app.h app.al -o app  # --target arm64|arm64-ios|arm64-iossim|x86_64|wasm32|metal-air
+./build/al build -O3 --auto --emit-header app.h app.al -o app  # --target arm64|arm64-ios|arm64-iossim|x86_64|x86_64-avx512|x86_64-zen4|x86_64-zen5|x86|riscv64|riscv64-rvv|wasm32|metal-air
+./build/al build-obj --emit-bc -O3 app.al -o app.bc      # LLVM bitcode for zero-call-overhead C++/al ThinLTO
 ./build/al import-c header.h -o bindings.al              # Generate extern "C" { ... } bindings from a C header
-./build/al format -i app.al && ./build/al lint app.al    # Configured via [format]/[lint] in al.toml
+./build/al format -i app.al && ./build/al lint app.al    # 13 active default lint rules (W0001..W0213) via al.toml
 ```
 
 ---
 
-## Standard Library (`std/` — 516 modules)
+## Standard Library (`std/` — 535 `proven mod` modules)
 
 | Domain | Modules & Capabilities |
 | --- | --- |
-| **Core & Collections** | 3-primitive buffer model (`Span<T>` / `Span(ptr, count:)` / `unsafe { ptr[lo..hi] }`, `OutputRawSpan` / `OutputSpan<T>`, `Array<T>(inline: scratch)`), overloaded `init(...)` constructors (`Box<T>(v)`, generational `ObjectPool<T>(capacity:)`, `Shared<T>(v)`, `Range(lower:upper:)`), zero-import primitive bit/float properties (`leadingZeros`, `trailingZeros`, `popcount`, `byteSwapped`, `bitReversed`), `Deque<T>`, SwissTable `Dictionary` / `Set`, `BTreeMap`, `MinMaxHeap`, `VerifiedView`, `Mmap` |
+| **Core & Collections** | 3-primitive buffer model (`Span<T>` / `Span(ptr, count:)` / `unsafe { ptr[lo..hi] }`, `OutputRawSpan` / `OutputSpan<T>`, `Array<T>(inline: scratch)` — zero legacy `UnsafeRawBuffer.makeSpan`), overloaded `init(...)` constructors (`Box<T>(v)`, generational `ObjectPool<T>(capacity:)`, `Shared<T>(v)`, `Range(lower:upper:)`), zero-import primitive properties (`leadingZeros`, `trailingZeros`, `popcount`, `byteSwapped`, `bitPattern`, `abs` in both LLVM and ISO C11 `_Generic`), strict `lowerCamelCase` SIMD intrinsics (`zipLo`, `reduceAdd`, `asSimd4`, `eqMask`, `rotateLanes`), `Deque<T>`, SwissTable `Dictionary` / `Set`, `BTreeMap`, `MinMaxHeap`, `VerifiedView`, `Mmap` |
 | **Cryptography (`constant_time`)** | `SHA-256` (ARMv8 SHA2), `SHA-512` / `SHA-384`, `SHA-3` / `Keccak` (ARMv8.2 EOR3/XAR), `BLAKE2b`, `BLAKE2s`, 4-way NEON `ChaCha20-Poly1305` (fused Block-0 OTK), `XChaCha20`, `AES-GCM`, `X25519`, `Ed25519`, `ECDSA` P-256 / P-384, FIPS 204 `ML-DSA-44/65/87`, `ML-KEM-768`, `Argon2`, `ReplayWindow`, `TAI64N`, `DNSSEC`, `ConstantTime` (inline ARMv8.4+ `PSTATE.DIT` + `csdb`) |
 | **Network, OS, Sandbox & Encodings** | POSIX TCP/UDP (loopback & arbitrary remote IPv4/IPv6 with `poll(2)` timeouts), Darwin `UtunDevice: Releasable` (`std/net/utun.al`), IPv4/IPv6 `LpmTable`, `ProcessArgs`, `kqueue` / `io_uring`, HTTP/1.1, HTTP/2 (zero-copy exchange), HTTP/3, QUIC v1, TLS 1.3 (zero-copy), WebSocket, `std/lisp/` (`SExpr`) & `std/sandbox/` (`SandboxPolicy` — macOS Seatbelt SBPL + Linux Landlock/seccomp-bpf), Swift-style zero-alloc `Codable` across RFC 8259 JSON, Protobuf, TOML, and YAML |
 | **Concurrency & Formal** | `actor`, `async`/`await`, `TaskGroup`, `Atomic<T>`, `Sendable` / `~Sendable` / `@unchecked Sendable`, `al-bench` (N-way `matrix`, `watch`, Apple Silicon hardware energy & PMU IPC), CDCL SAT, streaming LRAT+RAT, `DiffGraph`, `Octagon` (Farkas dual witness replay), `SmtWorkspace` (6-theory differential oracle), MLTT kernel, TLA+ liveness |
@@ -114,9 +115,9 @@ Reproduction details: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) · [`Benchmarks
 
 | Path | Role |
 | --- | --- |
-| `compiler/` · `seed/` | Self-hosted compiler (`228` self-hosted compiler modules, `<= 500` lines per file, `0` lint) + ANSI C11 bootstrap seed (`535 KiB`) verified by 3-compiler Wheeler Diverse Double-Compiling (Apple Clang, Homebrew LLVM Clang, GCC 16, Stage-2). |
-| `std/` · `al_tests/` · `conformance/` | `516` stdlib modules (`6,965` public symbols), `735` regression suites, `50/50` DevTools/CT/audit E2E tests, `18/18` native examples, `21/21` wire conformance tests. |
-| `Benchmarks/` · `editors/` · `docs-site/` | Cross-language & ML benchmarks (`al-bench`), VS Code & Zed LSP extensions, Homebrew `Formula/al.rb`, `install.sh`, `scripts/release.sh`, and Esperluette documentation site. |
+| `compiler/` · `seed/` | Self-hosted compiler (`<= 500` lines per file, `0` lint across all 13 default rules `W0001..W0213`, multi-arch zero-LLVM TPDE `--fast` backend for `arm64`/`x86_64`/`riscv64`, hygienic declarative `#macro` expansion, up to 24 C-ABI `@export("C")` parameters) + ANSI C11 bootstrap seed verified by 3-compiler Wheeler Diverse Double-Compiling (Apple Clang, Homebrew LLVM Clang, GCC 16, Stage-2). |
+| `std/` · `al_tests/` · `conformance/` | `535` 100% `proven mod` stdlib modules, `735+` regression suites, `50/50` DevTools/CT/audit E2E tests, `18/18` native examples, `21/21` wire conformance tests. |
+| `Benchmarks/` · `editors/` · `docs-site/` | Cross-language & ML benchmarks (`al-bench`), VS Code & Zed LSP extensions (UTF-16 emoji positions + span-free `H_iface`/`H_body` early-cutoff), Homebrew `Formula/al.rb`, `install.sh`, `scripts/release.sh`, Esperluette documentation site, and 10 KB zero-import browser WASM playground (`docs-site/playground/`). |
 
 ```sh
 bash seed/verify_ddc.sh    # 3-compiler Wheeler DDC fixed-point verification
@@ -128,6 +129,6 @@ bash scripts/release.sh    # Canonical reproducible release packaging + SHA-256
 
 ## Documentation, Assurance & License
 
-- **Documentation:** https://g-cqd.github.io/al/ ([Book](https://g-cqd.github.io/al/book/01-get-started/) · [Standard Library API](https://g-cqd.github.io/al/api/) · [CLI & Language Reference](https://g-cqd.github.io/al/reference/01-cli-reference/))
+- **Documentation & Playground:** https://g-cqd.github.io/al/ ([Book](https://g-cqd.github.io/al/book/01-get-started/) · [Standard Library API](https://g-cqd.github.io/al/api/) · [CLI & Language Reference](https://g-cqd.github.io/al/reference/01-cli-reference/) · [WASM Playground](https://g-cqd.github.io/al/playground/))
 - **Verification Suite:** `242/242` formal verification soundness checks (`0` XFAIL), `6/6` `-O0`/`-O3` differential checks, `25/25` 5-oracle differential proof checks (`Kissat`, `drat-trim`, `lrat-check`, `Z3`, `TLA+ TLC`) + 6-theory SMT differential oracle, `4/4` translation-validation CLI gates (`al cert-llvm`, `al cert-asm`, `al build --cert-tpde`), and verified executable doc snippets (`al doc --sync-check` and `al doc --verify`).
 - **Policies:** [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`docs/STYLE_GUIDE.md`](docs/STYLE_GUIDE.md) · [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) · [`docs/SOUNDNESS_RECORD.md`](docs/SOUNDNESS_RECORD.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`SECURITY.md`](SECURITY.md) · [`PRIVACY.md`](PRIVACY.md) · [MIT License](LICENSE).

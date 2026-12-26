@@ -466,8 +466,8 @@ test "TrustBoundary pinpoints offending use, unsafe block, and effects-unsafe ca
     var scratch = Span<u8>(stack: 16)
     var t0 = Span<u64>(stack: 32)
     var t1 = Span<u64>(stack: 32)
-    let n0: usize = al_lex_tokenize(s0, &t0, &scratch)
-    let n1: usize = al_lex_tokenize(s1, &t1, &scratch)
+    let n0: usize = lexTokenize(s0, &t0, &scratch)
+    let n1: usize = lexTokenize(s1, &t1, &scratch)
     for i in 0..n0 { tokPool[i] = t0[i] }
     for i in 0..n1 { tokPool[32 +% i] = t1[i] }
     var fileMeta = Span<u32>(stack: 16)
@@ -484,16 +484,16 @@ test "TrustBoundary pinpoints offending use, unsafe block, and effects-unsafe ca
     // 2. SubKind 2 (unsafe block in body): points directly at `unsafe` token (NOT `fun` header!)
     let sU: Span<u8> = "proven mod demo.u\npub fun bad() -> u64 spec { effects no_alloc } { unsafe { 1 } }\n"
     var tU = Span<u64>(stack: 48)
-    let nU: usize = al_lex_tokenize(sU, &tU, &scratch)
+    let nU: usize = lexTokenize(sU, &tU, &scratch)
     var det = Span<u32>(stack: 2)
     expect(UnsafeEffectAudit.findFirstUnsafeEffect(sU, tU[0..nU], &det) && det[1] == 2)
     expect(AstArena.tokenMatches(sU, tU[det[0] as usize], b"unsafe"))
     let sC: Span<u8> = "proven mod demo.c\nfun rawOp() -> u64 spec { effects unsafe } { 1 }\npub fun caller() -> u64 spec { effects no_alloc } { rawOp() }\n"
     var tC = Span<u64>(stack: 64)
-    let nC: usize = al_lex_tokenize(sC, &tC, &scratch)
+    let nC: usize = lexTokenize(sC, &tC, &scratch)
     expect(UnsafeEffectAudit.findFirstUnsafeEffect(sC, tC[0..nC], &det) && det[1] == 3 && AstArena.tokenMatches(sC, tC[det[0] as usize], b"rawOp"))
     // 4. t638: unguarded `u64 as Str` in proven mod without `unsafe` is rejected!
     let sStr: Span<u8> = "proven mod demo.s\npub fun bad(_ p: u64) -> Str { p as Str }\n"
-    let nS: usize = al_lex_tokenize(sStr, &tC, &scratch)
+    let nS: usize = lexTokenize(sStr, &tC, &scratch)
     expect(UnsafeEffectAudit.findFirstUnsafeEffect(sStr, tC[0..nS], &det) && det[1] == 2)
 }

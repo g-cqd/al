@@ -96,22 +96,15 @@ pub linear struct MarkupTree {
     pub static fun build(from doc: MarkupDocument, isHTML: bool = true) -> MarkupTree {
         let req: u64 = (doc.slotCount() as u64) +% 16
         let cap: u64 = req < 32 ? 32 : (req > 1_048_576 ? 1_048_576 : req)
-        let nodes: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: cap *% 32) }
-        let meta: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 16) }
-        if nodes == 0 || meta == 0 {
-            if nodes != 0 {
-                unsafe { UnsafeRawBuffer.free(nodes) }
-            }
-            if meta != 0 {
-                unsafe { UnsafeRawBuffer.free(meta) }
-            }
+        let base: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 16 +% (cap *% 32)) }
+        if base == 0 {
             return MarkupTree(nodes: 0, meta: 0, cap: 0)
         }
         unsafe {
-            var mp: *u64 = meta
+            var mp: *u64 = base
             mp[0] = 0
         }
-        let tree = MarkupTree(nodes: nodes, meta: meta, cap: cap)
+        let tree = MarkupTree(nodes: base +% 16, meta: base, cap: cap)
         let _root: u32 = tree.allocNode(
             kind: MarkupNodeKind.document, ns: MarkupNamespace.html, depth: 0, tokenSlot: 0
         )
@@ -119,11 +112,8 @@ pub linear struct MarkupTree {
         tree
     }
 
-    /// Releases the arena buffers cleanly.
+    /// Releases the single contiguous arena slab cleanly.
     pub consuming fun release() {
-        if self.nodes != 0 {
-            unsafe { UnsafeRawBuffer.free(self.nodes) }
-        }
         if self.meta != 0 {
             unsafe { UnsafeRawBuffer.free(self.meta) }
         }

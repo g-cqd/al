@@ -54,13 +54,22 @@ strict = false
 - **No trailing whitespace** (`trailing_whitespace`) and a **single trailing newline (`\n`)** (`trailing_newline`).
 - Single space before `{`, single space after `,`, no space inside `(...)` or `[...]`.
 
-### Size & Complexity Limits
-- **File length:** `<= 500` lines (`file_length`)
-- **Function body length:** `<= 60` lines (`function_body_length`)
-- **Type body length:** `<= 250` lines (`type_body_length`)
-- **Cyclomatic complexity:** `<= 12` (`cyclomatic_complexity`)
-- **Nesting depth:** `<= 4` (`nesting`)
-- **Parameters per function:** `<= 6` (`max_parameters`)
+### Size, Complexity & Default Lint Rules (`ruleMask = 8191`, 13 Active Rules)
+`al lint` enforces 13 active default rules (`W0001`–`W0213`, bitmask `8191`):
+- **File length (`W0001`, bit `1`):** `<= 500` lines (`file_length`).
+- **Line length (`W0002`, bit `2`):** `<= 120` columns (`line_length`).
+- **Parameter count (`W0004`, bit `4`):** `<= 6` parameters per function (`parameter_count`).
+- **Nesting depth (`W0008`, bit `8`):** `<= 4` nested control blocks (`nesting_depth`).
+- **Cyclomatic complexity (`W0016`, bit `16`):** `<= 12` per function (`cyclomatic_complexity`).
+- **Naming convention (`W0032`, bit `32`):** strict `lowerCamelCase` for functions, methods, variables, parameters, enum cases, SIMD intrinsics, and `@attributes` (`naming_convention`; `@export("C")` symbols exempted).
+- **Redundant type cast (`W0064`, bit `64`):** flags unnecessary `as T` casts (`redundant_type_cast`).
+- **Redundant protocol `@derive` (`W0128`, bit `128`):** conform directly to `: Equatable`, `: Hashable`, `: Identifiable`, `: Sendable`, `: CaseIterable`, `: RawRepresentable`, `: OptionSet` (`redundant_protocol_derive`).
+- **Redundant inline DIT (`W0206`, bit `256`):** flags manual `ConstantTime.beginTimingSafe()` inside `effects constant_time` functions where hardware `PSTATE.DIT` is already managed (`redundant_inline_dit`).
+- **Compiler seed safety (`W0207`, bit `512`):** forbids `use al.std.*` inside `compiler/` to preserve C11 bootstrap independence (`compiler_seed_unsafe`).
+- **Inline budget explosion (`W0211`, bit `1024`):** flags `@inline(always)` on oversized functions (`inline_budget_explosion`).
+- **Prefer computed property (`W0212`, bit `2048`):** flags pure O(1) zero-argument getters that should be `var` / `static var` computed properties (`prefer_computed_property`).
+- **Write-only private field (`W0213`, bit `4096`):** flags `private var` struct/actor fields that are written but never read (`write_only_private_field`).
+- **Function / type body length:** `<= 60` lines (`function_body_length`), `<= 250` lines (`type_body_length`).
 
 ---
 
@@ -76,12 +85,12 @@ strict = false
 - **Avoid redundant casts** (`redundant_type_cast`) and **avoid `@derive` for protocol-backed traits** (`redundant_protocol_derive` — conform directly to `: Equatable`, `: Hashable`, `: Identifiable`, `: Sendable`, `: CaseIterable`, `: RawRepresentable`, `: OptionSet`; reserve `@derive(...)` strictly for `Codable` and `Observable`).
 
 ### Naming & FFI Boundaries
-- **`lowerCamelCase`** for functions, methods, variables, parameters, and enum cases; prefer `.count` for collection/span lengths.
+- **Strict `lowerCamelCase`** for functions, methods, variables, parameters, enum cases, SIMD intrinsics (`zipLo`, `zipHi`, `reduceAdd`, `asSimd4`, `eqMask`, `rotateLanes`), and attributes (`@trustedBoundary`, `@propertyWrapper`, `@resultBuilder`, `@threadLocal`); prefer `.count` for collection/span lengths. Zero legacy `snake_case` aliases are kept.
 - **`UpperCamelCase`** for `struct`, `enum`, `actor`, `trait`, and `protocol` types.
 - **Constants, constructors & computed properties:** prefer `pub static let name: T = <expr>` for compile-time constants, `pub var prop: T spec { ... } { ... }` / `pub static var preset: Self { ... }` for O(1) pure queries and presets (`prefer_computed_property` / `W0212`), and overloaded `pub init(...)` constructors over `.create(...)` static factory methods.
-- **Buffer & slice primitives:** prefer the 3-primitive buffer model (`Span<T>` / `Span(ptr, count:)` / `unsafe { ptr[lo..hi] }`, `OutputRawSpan` / `OutputSpan<T>`, and `Array<T>(inline: scratch)`) rather than introducing ad-hoc allocator wrapper types.
+- **Buffer & slice primitives:** prefer the 3-primitive buffer model (`Span<T>` / `Span(ptr, count:)` / `unsafe { ptr[lo..hi] }`, `OutputRawSpan` / `OutputSpan<T>`, and `Array<T>(inline: scratch)`) rather than introducing ad-hoc allocator wrapper types (`UnsafeRawBuffer.makeSpan` is retired).
 - **Leading-dot syntax & type inference:** avoid repeating type names on both sides of `=` (write `var buf = Span<u64>(stack: 128)`, `let p: Point2D = .zero`, `if mode == .active { ... }`).
-- **C-ABI / FFI:** `native fun` and `extern "C" { ... }` declarations mirror foreign C/POSIX symbols verbatim with explicit `_` labels and fixed-width types (`i32`, `i64`, `u64`, `usize`, `Str`). `@export("C")` function names are exempted from `W0032` (`naming_convention`), while local variables inside exported functions remain `lowerCamelCase`. Keep `@export("C")` wrappers thin, validating all pointer/length preconditions before calling idiomatic `al` implementations.
+- **C-ABI / FFI:** `native fun` and `extern "C" { ... }` declarations mirror foreign C/POSIX symbols verbatim with explicit `_` labels and fixed-width types (`i32`, `i64`, `u64`, `usize`, `Str`). `@export("C")` supports up to 24 C-ABI parameters and is exempted from `W0032` (`naming_convention`), while local variables inside exported functions remain `lowerCamelCase`. Mark audited OS/FFI wrappers with `@trustedBoundary` / `@trustedBoundary("reason")` and validate pointer/length preconditions before calling idiomatic `al` implementations.
 - **Tests (`suite` + `expect` / `require` / `expectTrap`):** use explicit `expect(...)`, `require(...)`, and `expectTrap { ... }` assertions rather than coalescing assertions into a single boolean return.
 
 ---

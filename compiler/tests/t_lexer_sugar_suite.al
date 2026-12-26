@@ -10,7 +10,7 @@ test "Lexer tokenizes +%=, -%=, *%=, <<=, >>= accurately while preserving >> spl
     let src: Span<u8> = b"+%= -%= *%= <<= >>= Array<Span<u8>>"
     var toks = Span<u64>(stack: 32)
     var scratch = Span<u8>(stack: 16)
-    let tn: usize = al_lex_tokenize(src, &toks, &scratch)
+    let tn: usize = lexTokenize(src, &toks, &scratch)
     expect(tn >= 12)
     expect(tokenKind(toks[0]) == 92 && tokenKind(toks[1]) == 93 && tokenKind(toks[2]) == 94)
     expect(tokenKind(toks[3]) == 95 && tokenKind(toks[4]) == 96)
@@ -22,7 +22,7 @@ test "Lexer skips #! shebang, handles nested quotes inside string interpolation 
     let script: Span<u8> = b"#!/usr/bin/env al\nlet s = \"a=\\(\"ok\")\"\n"
     var toks = Span<u64>(stack: 32)
     var scratch = Span<u8>(stack: 16)
-    let tn: usize = al_lex_tokenize(script, &toks, &scratch)
+    let tn: usize = lexTokenize(script, &toks, &scratch)
     expect(tn >= 5)
     expect(AstArena.tokenMatches(script, toks[0], b"let"))
     expect(AstArena.tokenMatches(script, toks[1], b"s"))

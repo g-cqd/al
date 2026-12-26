@@ -12,7 +12,7 @@ test "C11ExprEmit lowers b\"...\" byte string to AL_BSPAN(...) and C11StmtEmit l
     let src: Span<u8> = b"mod m\npub fun f() -> u64 {\n    let p: Span<u8> = b\"ok\"\n    var x: u64 = p.count\n    x +%= 4\n    x <<= 1\n    x >>= 1\n    x\n}\n"
     var toks = Span<u64>(stack: 128)
     var scratch = Span<u8>(stack: 16)
-    let tn: usize = al_lex_tokenize(src, &toks, &scratch)
+    let tn: usize = lexTokenize(src, &toks, &scratch)
     var ast = Span<u32>(stack: 512)
     var extra = Span<u32>(stack: 256)
     var st = Span<u32>(stack: 8)

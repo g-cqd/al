@@ -131,7 +131,7 @@ pub struct SessionSafetyChecker {
 }
 
 /// Top-level C-ABI bootstrap entry point for `al` unbounded `session` safety verification.
-pub fun al_session_verify_safety(
+pub fun sessionVerifySafety(
     stateCount: usize,
     _ rowPtr: Span<u32>,
     _ colIdx: Span<u32>,

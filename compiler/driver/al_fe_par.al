@@ -3,7 +3,7 @@
 /// Parallelizes the 4 embarrassingly-parallel compiler phases across `K = min(8, cores)` POSIX pthreads:
 ///   - `job 0`: Parallel lex + parse (`Al1Driver.lexAndParseOnly`) into disjoint per-file `(tokPool, astPool, extPool)` slices
 ///   - `job 1`: Parallel `al lint` / `al check` / `al verify` (including all 275 RUP-certified proofs)
-///   - `job 2`: Parallel zero-text binary IR lowering (`al1_emit_llvm_bin`) with deterministic per-file `asyncId = idx * 64`
+///   - `job 2`: Parallel zero-text binary IR lowering (`driverEmitLlvmBin`) with deterministic per-file `asyncId = idx * 64`
 ///   - `job 3`: Parallel unit hashing (`computeUnitHash`) + FIPS 180-4 SHA-256 object sidecar verification (`verifyCachedObject`)
 mod compiler.driver.al_fe_par
 
@@ -223,9 +223,9 @@ pub struct DriverFePar {
             let eC = fileMeta[mBase +% 5] as usize
             rep[7] = idx as u32
             if subMode == 1 {
-                let _v: u32 = al1_verify_module(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &rep)
+                let _v: u32 = driverVerifyModule(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &rep)
             } else {
-                let _c: u32 = al1_check_module(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &rep)
+                let _c: u32 = driverCheckModule(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &rep)
             }
         }
         let wb: usize = w *% 8
@@ -266,7 +266,7 @@ pub struct DriverFePar {
             bcur[11] = idx as u32
             bcur[12] = (idx as u32) *% 64
             var bSlice: Span<u64> = binPool[bO..(bO +% (binMeta[idx *% 2 +% 1] as usize))]
-            let wCnt: usize = al1_emit_llvm_bin(srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))], astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))], syms, symCnt, fileMeta[mBase +% 6], &bSlice, &bcur)
+            let wCnt: usize = driverEmitLlvmBin(srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))], astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))], syms, symCnt, fileMeta[mBase +% 6], &bSlice, &bcur)
             binMeta[idx *% 2 +% 1] = wCnt as u32
             rejCnt +%= (bcur[8] as u64)
         }

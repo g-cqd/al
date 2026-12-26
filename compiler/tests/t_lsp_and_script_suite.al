@@ -30,7 +30,7 @@ test "DriverScript wraps shebang scripts with hoisted use imports and DriverDevT
     let specSrc: Span<u8> = b"proven mod m\npub fun two() -> u64 spec { ensures result == 2 } { 2 }\n"
     var toks = Span<u64>(stack: 64)
     var scratch = Span<u8>(stack: 16)
-    let tn: usize = al_lex_tokenize(specSrc, &toks, &scratch)
+    let tn: usize = lexTokenize(specSrc, &toks, &scratch)
     var counts = Span<u32>(stack: 2)
     DriverDevTools.executeSpecMutants(specSrc, toks[0..tn], maxMutants: 4, &counts)
     expect(counts[0] >= 1 && counts[1] >= 1)

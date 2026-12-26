@@ -70,7 +70,7 @@ pub struct DriverDerive {
         toks: inout Span<u64>, scratch: inout Span<u8>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>
     ) -> bool {
         genPos[0] = 0
-        let tn: usize = al_lex_tokenize(fSrc, &toks, &scratch)
+        let tn: usize = lexTokenize(fSrc, &toks, &scratch)
         let root: u32 = AstModParser.parseModule(fSrc, toks[0..tn], &ast, &extra, &st)
         if root == 0 || st[3] != 0 { return true }
         var cStats = Span<u32>(stack: 2)

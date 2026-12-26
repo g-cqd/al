@@ -1,7 +1,7 @@
 /// `al` POSIX File I/O, Stdout Formatting & Transitive Import Graph Discovery.
 ///
 /// Zero C driver code, zero Swift, zero libc stdio — talks directly to POSIX `open`/`read`/`write`/`close`
-/// via `native fun` and invokes `al1_extract_imports` + `al1_topo_sort` in `al`.
+/// via `native fun` and invokes `driverExtractImports` + `driverTopoSort` in `al`.
 mod compiler.driver.al_fs
 
 use compiler.driver.al1_driver
@@ -395,7 +395,7 @@ pub struct DriverFS {
         var icur = Span<u32>(stack: 4)
         var dummyToks = Span<u64>(stack: 1)
         var dummyScratch = Span<u8>(stack: 1)
-        let _ic: u32 = al1_extract_imports(src, &dummyToks, &dummyScratch, &impBuf, &icur)
+        let _ic: u32 = driverExtractImports(src, &dummyToks, &dummyScratch, &impBuf, &icur)
         let ilen = icur[0] as usize
         var p: usize = 0
         var cand = Span<u8>(stack: 256)
@@ -438,7 +438,7 @@ pub struct DriverFS {
                 cur[u] = (pos +% 1) as u32
             }
         }
-        let sorted: usize = al1_topo_sort(nodeCount, rowPtr, colIdx, &indeg, &visited, &order)
+        let sorted: usize = driverTopoSort(nodeCount, rowPtr, colIdx, &indeg, &visited, &order)
         rowPtr.deallocate()
         colIdx.deallocate()
         indeg.deallocate()

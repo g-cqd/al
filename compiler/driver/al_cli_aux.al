@@ -243,7 +243,7 @@ pub struct DriverCliAux {
         bcur[10] = tgtB | ((optFlags & 7) == 0 ? 256 : 0) | ((optFlags & 256) != 0 ? 512 : 0) | ((optFlags & 1024) != 0 ? 1024 : 0) | (tgtB != 0 ? (((optFlags >> 24) & 7) << 12) : 0)
         DriverCliAux.emitOptNotes(optFlags)
         if !isC11 { DriverCliAux.setupTextFnMap(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, &fnMap, &fnBuf, &bcur) }
-        if isC11 { al_emit_c11_prelude(&pout, &pcur) }
+        if isC11 { emitC11Prelude(&pout, &pcur) }
         for idx in 0..fileCount {
             let fi = order[idx] as usize
             let mBase: usize = idx *% 8
@@ -255,10 +255,10 @@ pub struct DriverCliAux {
             let tSl: Span<u64> = tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))]
             let aSl: Span<u32> = astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))]
             let eSl: Span<u32> = extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))]
-            if isC11 { al1_emit_both(sSl, tSl, aSl, eSl, fileMeta[mBase +% 6], &pout, &pcur, &bout, &bcur) }
+            if isC11 { driverEmitBoth(sSl, tSl, aSl, eSl, fileMeta[mBase +% 6], &pout, &pcur, &bout, &bcur) }
             else {
                 bcur[11] = idx as u32
-                let _em: usize = al1_emit_llvm(sSl, tSl, aSl, eSl, syms, symCnt, fileMeta[mBase +% 6], &bout, &bcur)
+                let _em: usize = driverEmitLlvm(sSl, tSl, aSl, eSl, syms, symCnt, fileMeta[mBase +% 6], &bout, &bcur)
             }
         }
         let rc: i32 = DriverCliAux.finishEmitText(t0: t0, isC11: isC11, outPath: outPath, fileCount: fileCount, fileMeta, pout, pcur, bout, bcur)
@@ -476,7 +476,7 @@ pub struct DriverCliAux {
                 let eO = fileMeta[mBase +% 4] as usize
                 bcur[0] = 0
                 var bSlice: Span<u64> = binPool[bUsed..binPool.count]
-                bUsed +%= al1_emit_llvm_bin(srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))], astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))], syms, symCnt, fileMeta[mBase +% 6], &bSlice, &bcur)
+                bUsed +%= driverEmitLlvmBin(srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))], astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))], syms, symCnt, fileMeta[mBase +% 6], &bSlice, &bcur)
             }
             wordsSink +%= (bUsed as u64)
         }

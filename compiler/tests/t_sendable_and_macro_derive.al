@@ -54,9 +54,9 @@ suite "Opportunistic Sendable Concurrency & Zero Legacy @derive" {
 
         var toks = Span<u64>(stack: 64)
         var scratch = Span<u8>(stack: 8)
-        let n1: usize = al_lex_tokenize(badEq, &toks, &scratch)
-        expect((al_lint_module(badEq, toks[0..n1]) & 128) != 0)
-        let n2: usize = al_lex_tokenize(goodMacro, &toks, &scratch)
-        expect((al_lint_module(goodMacro, toks[0..n2]) & 128) == 0)
+        let n1: usize = lexTokenize(badEq, &toks, &scratch)
+        expect((lintModule(badEq, toks[0..n1]) & 128) != 0)
+        let n2: usize = lexTokenize(goodMacro, &toks, &scratch)
+        expect((lintModule(goodMacro, toks[0..n2]) & 128) == 0)
     }
 }

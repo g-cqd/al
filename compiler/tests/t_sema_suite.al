@@ -9,7 +9,7 @@ test "SemaTable indexes structs, mutating/const methods, defaults & overloads ac
     let src: Span<u8> = b"mod m\npub struct Box {\n    pub var n: u64\n    pub fun read() -> u64 { self.n }\n    pub mutating fun bump(_ d: u64 = 1) { self.n +%= d }\n}\npub fun pick(_ a: u64) -> u64 { a }\npub fun pick(_ a: u64, _ b: u64) -> u64 { a +% b }\n"
     var toks = Span<u64>(stack: 256)
     var scratch = Span<u8>(stack: 16)
-    let tn: usize = al_lex_tokenize(src, &toks, &scratch)
+    let tn: usize = lexTokenize(src, &toks, &scratch)
     var ast = Span<u32>(stack: 1024)
     var extra = Span<u32>(stack: 512)
     var st = Span<u32>(stack: 8)

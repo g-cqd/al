@@ -250,7 +250,7 @@ pub struct CfgAnalysis {
 }
 
 /// C-ABI entry point: Cooper–Harvey–Kennedy iterative dominators over CSR predecessor lists.
-pub fun al_cfg_dominators(
+pub fun cfgDominators(
     blockCount: usize,
     _ predecessorOffsets: Span<u32>,
     _ predecessorColumns: Span<u32>,
@@ -267,7 +267,7 @@ spec {
 }
 
 /// C-ABI entry point: backward 64-slot bitvector liveness for `dead-store` analysis.
-pub fun al_cfg_liveness(
+pub fun cfgLiveness(
     blockCount: usize,
     _ successorOffsets: Span<u32>,
     _ successorColumns: Span<u32>,
@@ -286,7 +286,7 @@ spec {
 }
 
 /// C-ABI entry point: forward 64-slot `HeldBitSet` may-hold dataflow for `native-handle-leak`.
-pub fun al_cfg_held_exits(
+pub fun cfgHeldExits(
     blockCount: usize,
     _ successorOffsets: Span<u32>,
     _ successorColumns: Span<u32>,
@@ -314,7 +314,7 @@ test "CfgAnalysis computes diamond dominators, backward liveness & HeldBitSet le
     var rpoOrder: Span<u32> = [0, 1, 2, 3]
     var rpoPositions: Span<u32> = [0, 1, 2, 3]
     var idom = Span<u32>(stack: 4)
-    let _di: u32 = al_cfg_dominators(blockCount: 4, predecessorOffsets, predecessorColumns, rpoOrder, rpoPositions, &idom)
+    let _di: u32 = cfgDominators(blockCount: 4, predecessorOffsets, predecessorColumns, rpoOrder, rpoPositions, &idom)
     let dominatorsValid: bool = idom[0] == 0 && idom[1] == 0 && idom[2] == 0 && idom[3] == 0
 
     // Liveness: bb0 defs var0 (bit 1) & var1 (bit 2); bb1 uses var0; bb3 uses nothing -> var1 is dead.
@@ -322,7 +322,7 @@ test "CfgAnalysis computes diamond dominators, backward liveness & HeldBitSet le
     var definitionMasks: Span<u64> = [3, 0, 0, 0]
     var lin = Span<u64>(stack: 4)
     var lout = Span<u64>(stack: 4)
-    let _li: u32 = al_cfg_liveness(blockCount: 4, successorOffsets, successorColumns, useMasks, definitionMasks, &lin, &lout)
+    let _li: u32 = cfgLiveness(blockCount: 4, successorOffsets, successorColumns, useMasks, definitionMasks, &lin, &lout)
     let livenessValid: bool = lout[0] == 1 && lin[1] == 1 && lout[1] == 0
 
     // HeldBitSet: bb0 acquires fd0 (bit 1) & fd1 (bit 2); bb1 closes both (kill=3); bb2 closes only fd0 (kill=1)
@@ -332,7 +332,7 @@ test "CfgAnalysis computes diamond dominators, backward liveness & HeldBitSet le
     var exits: Span<u8> = [0, 0, 0, 1]
     var hin = Span<u64>(stack: 4)
     var hout = Span<u64>(stack: 4)
-    let leaked: u64 = al_cfg_held_exits(blockCount: 4, successorOffsets, successorColumns, generateMasks, killMasks, exits, &hin, &hout)
+    let leaked: u64 = cfgHeldExits(blockCount: 4, successorOffsets, successorColumns, generateMasks, killMasks, exits, &hin, &hout)
     expect(dominatorsValid)
     expect(livenessValid)
     expect(leaked == 2)

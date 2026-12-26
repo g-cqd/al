@@ -283,7 +283,7 @@ pub struct DriverCli {
             bcur[11] = idx as u32
             bcur[12] = (idx as u32) *% 64
             var bSlice: Span<u64> = binPool[bUsed..binPool.count]
-            let wCnt: usize = al1_emit_llvm_bin(srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))], astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))], syms, symCnt, fileMeta[mBase +% 6], &bSlice, &bcur)
+            let wCnt: usize = driverEmitLlvmBin(srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))], astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))], syms, symCnt, fileMeta[mBase +% 6], &bSlice, &bcur)
             binMeta[idx *% 2] = bUsed as u32
             binMeta[idx *% 2 +% 1] = wCnt as u32
             bUsed +%= wCnt

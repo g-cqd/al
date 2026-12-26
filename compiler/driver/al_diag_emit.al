@@ -2,7 +2,7 @@
 ///
 /// Extracted alongside `DriverDiag` (`compiler.driver.al_diag`) so both files stay strictly `<= 500` lines.
 /// Renders `E0301..E0316` with `file:line:col`, source snippet, underline caret, and actionable `help:` hint
-/// whenever `al1_emit_llvm` / `al1_emit_llvm_bin` rejects an unsupported or ill-typed construct.
+/// whenever `driverEmitLlvm` / `driverEmitLlvmBin` rejects an unsupported or ill-typed construct.
 mod compiler.driver.al_diag_emit
 
 use compiler.driver.al_diag

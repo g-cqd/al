@@ -1,6 +1,6 @@
 /// 100% `al` Zero-Text Binary `LlvmBuilder` -> Direct `LLVMBuild*` Lowering Engine.
 ///
-/// Consumes compact stride-2 binary word streams emitted by `al1_emit_llvm_bin` directly in pure
+/// Consumes compact stride-2 binary word streams emitted by `driverEmitLlvmBin` directly in pure
 /// `al` and constructs verified LLVM IR in-memory via `libLLVM.dylib` C-API calls — ZERO `.ll`
 /// text serialization, ZERO `LLVMParseIRInContext`, ZERO C code, ZERO Swift.
 mod compiler.driver.al_capi_ops

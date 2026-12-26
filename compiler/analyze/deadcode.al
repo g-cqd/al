@@ -218,7 +218,7 @@ pub struct DeadCodeKernel {
 }
 
 /// C-ABI entry point: two-level CSR reachability (`0=dead`, `1=test-only`, `2=live-prod`).
-pub fun al_dead_leveled_reach(
+pub fun deadLeveledReach(
     n: usize,
     _ rowOffsets: Span<u32>,
     _ columnIndices: Span<u32>,
@@ -234,7 +234,7 @@ spec {
 }
 
 /// C-ABI entry point: collapses dead chains & cycles onto outermost dead roots (`DeadCodeGroups`).
-pub fun al_dead_group_roots(
+pub fun deadGroupRoots(
     n: usize,
     _ rowOffsets: Span<u32>,
     _ columnIndices: Span<u32>,
@@ -259,10 +259,10 @@ test "DeadCodeKernel computes leveled reachability and collapses dead chains & c
     var rflags: Span<u8> = [1, 0, 0, 0, 0, 0]
     var q = Span<u32>(stack: 6)
     var st = Span<u8>(stack: 6)
-    let deadCount: usize = al_dead_leveled_reach(n: 6, rowOffsets, columnIndices, rflags, &q, &st)
+    let deadCount: usize = deadLeveledReach(n: 6, rowOffsets, columnIndices, rflags, &q, &st)
     var indeg = Span<u32>(stack: 6)
     var groot = Span<u32>(stack: 6)
-    let rootCount: usize = al_dead_group_roots(n: 6, rowOffsets, columnIndices, st, targetStatus: 0, &indeg, &q, &groot)
+    let rootCount: usize = deadGroupRoots(n: 6, rowOffsets, columnIndices, st, targetStatus: 0, &indeg, &q, &groot)
     expect(deadCount == 4)
     expect(st[0] == 2)
     expect(st[1] == 2)

@@ -47,7 +47,7 @@ test "SpecVerifier proves valid contracts and refutes broken postconditions" {
     let good: Span<u8> = b"proven mod m\npub fun one() -> u64 spec { ensures result == 1 } { 1 }\n"
     var toks = Span<u64>(stack: 128)
     var scratch = Span<u8>(stack: 16)
-    let tn: usize = al_lex_tokenize(good, &toks, &scratch)
+    let tn: usize = lexTokenize(good, &toks, &scratch)
     var ast = Span<u32>(stack: 512)
     var extra = Span<u32>(stack: 256)
     var st = Span<u32>(stack: 8)
@@ -56,13 +56,13 @@ test "SpecVerifier proves valid contracts and refutes broken postconditions" {
     expect(SpecVerifier.verifyModuleSpecs(good, toks[0..tn], ast, extra, moduleRoot: rGood, &rep) == 0)
 
     let bad: Span<u8> = b"proven mod m\npub fun lie() -> u64 spec { ensures result == 2 } { 1 }\n"
-    let tn2: usize = al_lex_tokenize(bad, &toks, &scratch)
+    let tn2: usize = lexTokenize(bad, &toks, &scratch)
     let rBad: u32 = AstModParser.parseModule(bad, toks[0..tn2], &ast, &extra, &st)
     expect(SpecVerifier.verifyModuleSpecs(bad, toks[0..tn2], ast, extra, moduleRoot: rBad, &rep) > 0)
 
     // Unsigned parameter seeding: `x: u64` has implicit `lo = 0` so `requires x <= 10; ensures result >= 20` on `x +% 1` MUST be refuted.
     let badU64: Span<u8> = b"proven mod m\npub fun badPost(_ x: u64) -> u64 spec { requires x <= 10\n ensures result >= 20 } { x +% 1 }\n"
-    let tn3: usize = al_lex_tokenize(badU64, &toks, &scratch)
+    let tn3: usize = lexTokenize(badU64, &toks, &scratch)
     let rBadU64: u32 = AstModParser.parseModule(badU64, toks[0..tn3], &ast, &extra, &st)
     expect(SpecVerifier.verifyModuleSpecs(badU64, toks[0..tn3], ast, extra, moduleRoot: rBadU64, &rep) > 0)
 }
@@ -71,7 +71,7 @@ test "OwnershipStmts accepts valid mutation and rejects assigning to immutable l
     let okSrc: Span<u8> = b"mod m\npub fun f() -> u64 { var x: u64 = 1\n x +%= 2\n x }\n"
     var toks = Span<u64>(stack: 128)
     var scratch = Span<u8>(stack: 16)
-    let tn: usize = al_lex_tokenize(okSrc, &toks, &scratch)
+    let tn: usize = lexTokenize(okSrc, &toks, &scratch)
     var ast = Span<u32>(stack: 512)
     var extra = Span<u32>(stack: 256)
     var st = Span<u32>(stack: 8)
@@ -83,7 +83,7 @@ test "OwnershipStmts accepts valid mutation and rejects assigning to immutable l
     expect(OwnershipStmts.checkFunction(okSrc, toks[0..tn], ast, extra, syms, symbolCount: sc, functionNode: fnOk, ownerToken: 0xFFFF_FFFF) == 0)
 
     let badSrc: Span<u8> = b"mod m\npub fun f() -> u64 { let x: u64 = 1\n x +%= 2\n x }\n"
-    let tn2: usize = al_lex_tokenize(badSrc, &toks, &scratch)
+    let tn2: usize = lexTokenize(badSrc, &toks, &scratch)
     let rBad: u32 = AstModParser.parseModule(badSrc, toks[0..tn2], &ast, &extra, &st)
     symSt[0] = 0
     symSt[1] = 0

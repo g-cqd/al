@@ -290,23 +290,12 @@ pub struct MarkupParser: Sendable {
         if options.strictXML {
             try MarkupCodec.validateXML10(ptr, start: startPos, len: len)
         }
-        let openBuf: u64 = UnsafeRawBuffer.alloc(bytes: 256 * 8)
-        let varsBuf: u64 = UnsafeRawBuffer.alloc(bytes: 16)
-        defer {
-            if varsBuf != 0 {
-                UnsafeRawBuffer.free(varsBuf)
-            }
-            if openBuf != 0 {
-                UnsafeRawBuffer.free(openBuf)
-            }
-        }
-        if openBuf == 0 || varsBuf == 0 {
-            throw .capacityExceeded(0)
-        }
-        var vp: *u64 = varsBuf
-        vp[0] = 0
+        var openBuf = Span<u64>(stack: 256)
+        var varsBuf = Span<u64>(stack: 2)
+        varsBuf[0] = 0
         let st = MarkupParseState(
-            ptr: ptr, len: len, opts: options, openStack: openBuf, stateVars: varsBuf
+            ptr: ptr, len: len, opts: options,
+            openStack: openBuf.rawPtr as u64, stateVars: varsBuf.rawPtr as u64
         )
         let endPos: u64 = try MarkupParser.runLoop(st, doc, startPos: startPos)
         if options.strictXML && !st.sawRoot() {

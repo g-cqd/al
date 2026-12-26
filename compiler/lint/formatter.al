@@ -288,7 +288,7 @@ pub struct AlFormatter {
 }
 
 /// Top-level C-ABI bootstrap entry point for canonical `al` source formatting.
-pub fun al_format_source(_ src: Span<u8>, out: inout Span<u8>, _ cfg: Span<u32>) -> usize
+pub fun formatSource(_ src: Span<u8>, out: inout Span<u8>, _ cfg: Span<u32>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires src.count <= 200_000_000 && cfg.count >= 16
@@ -301,8 +301,8 @@ test "AlFormatter normalizes indentation, strips trailing spaces, and is idempot
     let messy: Span<u8> = "mod m\npub fun f() -> u64 {  \nreturn 1\n}\n"
     var out1 = Span<u8>(stack: 128)
     var out2 = Span<u8>(stack: 128)
-    let n1: usize = al_format_source(messy, &out1, cfg)
-    let n2: usize = al_format_source(out1[0..n1], &out2, cfg)
+    let n1: usize = formatSource(messy, &out1, cfg)
+    let n2: usize = formatSource(out1[0..n1], &out2, cfg)
     expect(n1 > 0 && n1 == n2)
     var same = true
     for i in 0..n1 {

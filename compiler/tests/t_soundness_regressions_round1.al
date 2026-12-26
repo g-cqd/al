@@ -93,8 +93,8 @@ suite "Adversarial Fortress Regression Lock" {
         var toks = Span<u64>(stack: 64)
         var scratch = Span<u8>(stack: 8)
         let fakeObs: Span<u8> = b"mod m\n@derive(ObsFakeOne)\npub struct X { pub let a: u64 }\n"
-        let n: usize = al_lex_tokenize(fakeObs, &toks, &scratch)
-        expect((al_lint_module(fakeObs, toks[0..n]) & 128) != 0)
+        let n: usize = lexTokenize(fakeObs, &toks, &scratch)
+        expect((lintModule(fakeObs, toks[0..n]) & 128) != 0)
     }
 
     async test "TaskGroup.run inner let shadowing outer ~Sendable name is NOT a false positive (P1-6)" {

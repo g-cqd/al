@@ -30,7 +30,8 @@ pub struct MappedSafetensorsHeader: Sendable {
 
 /// `al` Hugging Face file loader for `config.json` and zero-copy `.safetensors` archives.
 pub struct HfWeightLoader: Sendable {
-    /// Reads and validates a Hugging Face `config.json` directly from disk via `MappedWeightFile`.
+    /// Reads and validates a Hugging Face `config.json` directly from disk via `MappedWeightFile`
+    /// (zero heap allocations for configs `<= 4 KiB`).
     pub static fun loadConfigFile(_ path: Str) -> HfModelConfig
     spec { effects io.fs, io.mmap } {
         let mapped: MappedWeightFile = MappedWeightFile.openReadOnlyShared(path)
@@ -39,6 +40,12 @@ pub struct HfWeightLoader: Sendable {
             return HfConfigParser.parseConfigJson(b"")
         }
         let len: usize = mapped.byteCount
+        if len <= 4096 {
+            var stk = Span<u8>(stack: 4096)
+            let ok: bool = mapped.readInto(offset: 0, &stk, count: len)
+            let _u: bool = mapped.unmap()
+            return ok ? HfConfigParser.parseConfigJson(stk[0..len]) : HfConfigParser.parseConfigJson(b"")
+        }
         var buf = Span<u8>(heap: len)
         let readOk: bool = mapped.readInto(offset: 0, &buf, count: len)
         let _u: bool = mapped.unmap()
@@ -155,7 +162,23 @@ pub struct HfWeightLoader: Sendable {
         }
     }
 
-    /// Loads one verified `F32`, `F16`, or `BF16` tensor from `mapped` into `dst[dstOff .. dstOff + count)` as `f32`.
+    private static fun readAndDecodeRaw(
+        _ mapped: MappedWeightFile, offset: usize, nBytes: usize, dtype: u8, count: usize, dst: inout Span<f32>, dstOff: usize
+    ) -> bool {
+        if nBytes <= 4096 {
+            var stk = Span<u8>(stack: 4096)
+            if !mapped.readInto(offset: offset, &stk, count: nBytes) { return false }
+            HfWeightLoader.decodeRawToF32(stk, dtype: dtype, count: count, &dst, dstOff: dstOff)
+            return true
+        }
+        var raw = Span<u8>(heap: nBytes)
+        if !mapped.readInto(offset: offset, &raw, count: nBytes) { return false }
+        HfWeightLoader.decodeRawToF32(raw, dtype: dtype, count: count, &dst, dstOff: dstOff)
+        true
+    }
+
+    /// Loads one verified `F32`, `F16`, or `BF16` tensor from `mapped` into `dst[dstOff .. dstOff + count)` as `f32`
+    /// (zero heap allocations for tensors `<= 4 KiB`).
     pub static fun loadTensorAsF32(
         _ mapped: MappedWeightFile,
         _ entry: HfSafetensorsEntry,
@@ -174,12 +197,7 @@ pub struct HfWeightLoader: Sendable {
         if dstOff > dst.count || dst.count -% dstOff < count {
             return false
         }
-        var raw = Span<u8>(heap: nBytes)
-        if !mapped.readInto(offset: entry.fileOffset as usize, &raw, count: nBytes) {
-            return false
-        }
-        HfWeightLoader.decodeRawToF32(raw, dtype: entry.dtype, count: count, &dst, dstOff: dstOff)
-        true
+        HfWeightLoader.readAndDecodeRaw(mapped, offset: entry.fileOffset as usize, nBytes: nBytes, dtype: entry.dtype, count: count, &dst, dstOff: dstOff)
     }
 }
 

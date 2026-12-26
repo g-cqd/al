@@ -91,7 +91,7 @@ pub struct DriverLsp {
         var ast = Span<u32>(heap: 32_768)
         var extra = Span<u32>(heap: 32_768)
         var st = Span<u32>(stack: 16)
-        let tn: usize = al_lex_tokenize(src, &toks, &scratch)
+        let tn: usize = lexTokenize(src, &toks, &scratch)
         if tn == 0 || !DriverLsp.hasBalancedDelims(toks, tn: tn) {
             return true
         }

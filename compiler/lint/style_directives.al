@@ -409,7 +409,7 @@ pub struct AlStyleDirectives {
 
 /// Top-level C-ABI export of the FormalSAT-proven unified `// style:...` comment parser
 /// Scans `style:disable`/`style:enable` directives in a single zero-allocation pass.
-pub fun al_style_parse_comment(_ src: Span<u8>, cmtAt: usize, hi: usize, isTrailing: bool) -> u64
+pub fun styleParseComment(_ src: Span<u8>, cmtAt: usize, hi: usize, isTrailing: bool) -> u64
 spec {
     effects no_alloc, no_recursion
     requires src.count <= 200_000_000 && cmtAt <= hi && hi <= src.count
@@ -419,7 +419,7 @@ spec {
 
 test "AlStyleDirectives parses inline ignore/disable rules and flags missing -- reason" {
     let withReason: Span<u8> = "// style:ignore:this lint line_length -- table"
-    let p1: u64 = al_style_parse_comment(withReason, cmtAt: 0, hi: withReason.count, isTrailing: true)
+    let p1: u64 = styleParseComment(withReason, cmtAt: 0, hi: withReason.count, isTrailing: true)
     expect(((p1 >> 32) & 0xFF) == 4 && ((p1 >> 40) & 1) == 1 && (p1 & 0xFFFF_FFFF) != 0)
     var st = Span<usize>(stack: 4)
     let noReason: Span<u8> = "// style:ignore:next lint line_length"

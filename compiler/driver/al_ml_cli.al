@@ -335,7 +335,7 @@ pub struct DriverMlCli {
             return 2 }
         var toks = Span<u64>(heap: 131_072)
         var scratch = Span<u8>(stack: 64)
-        let tn: usize = al_lex_tokenize(src[0..nb], &toks, &scratch)
+        let tn: usize = lexTokenize(src[0..nb], &toks, &scratch)
         var ast = Span<u32>(heap: 262_144)
         var extra = Span<u32>(heap: 131_072)
         var st = Span<u32>(stack: 12)
@@ -417,7 +417,7 @@ pub struct DriverMlCli {
             return 2 }
         var toks = Span<u64>(heap: 131_072)
         var scratch = Span<u8>(stack: 64)
-        let tn: usize = al_lex_tokenize(src[0..nb], &toks, &scratch)
+        let tn: usize = lexTokenize(src[0..nb], &toks, &scratch)
         var ast = Span<u32>(heap: 262_144)
         var extra = Span<u32>(heap: 131_072)
         var st = Span<u32>(stack: 12)

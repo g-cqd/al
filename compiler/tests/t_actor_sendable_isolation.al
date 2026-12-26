@@ -56,19 +56,19 @@ suite "Actor Sendable Isolation & Zero Legacy : mut / : move Parameter Syntax" {
 
         var st1 = Span<u32>(stack: 8)
         let goodSrc: Span<u8> = b"mod m\npub fun ok(_ x: inout u64, _ y: consuming u64) -> u64 { x +% y }\n"
-        let gn: usize = al_lex_tokenize(goodSrc, &toks, &scratch)
+        let gn: usize = lexTokenize(goodSrc, &toks, &scratch)
         let _gr: u32 = AstModParser.parseModule(goodSrc, toks[0..gn], &ast, &extra, &st1)
         expect(st1[3] == 0)
 
         var st2 = Span<u32>(stack: 8)
         let badMut: Span<u8> = b"mod m\npub fun bad(_ x: mut u64) -> u64 { x }\n"
-        let bn1: usize = al_lex_tokenize(badMut, &toks, &scratch)
+        let bn1: usize = lexTokenize(badMut, &toks, &scratch)
         let _br1: u32 = AstModParser.parseModule(badMut, toks[0..bn1], &ast, &extra, &st2)
         expect(st2[3] != 0)
 
         var st3 = Span<u32>(stack: 8)
         let badMove: Span<u8> = b"mod m\npub fun bad(_ x: move u64) -> u64 { x }\n"
-        let bn2: usize = al_lex_tokenize(badMove, &toks, &scratch)
+        let bn2: usize = lexTokenize(badMove, &toks, &scratch)
         let _br2: u32 = AstModParser.parseModule(badMove, toks[0..bn2], &ast, &extra, &st3)
         expect(st3[3] != 0)
     }

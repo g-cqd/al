@@ -45,7 +45,7 @@ test "LlvmBinLower lowers a pure function module directly into binary IR words" 
     let src: Span<u8> = b"mod m\npub fun mix(_ a: u64, _ b: u64) -> u64 {\n    var x: u64 = a\n    x +%= b\n    x <<= 1\n    x\n}\n"
     var toks = Span<u64>(stack: 128)
     var scratch = Span<u8>(stack: 16)
-    let tn: usize = al_lex_tokenize(src, &toks, &scratch)
+    let tn: usize = lexTokenize(src, &toks, &scratch)
     var ast = Span<u32>(stack: 512)
     var extra = Span<u32>(stack: 256)
     var st = Span<u32>(stack: 8)
