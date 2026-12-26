@@ -308,6 +308,7 @@ pub struct DriverCliAux {
         if DriverFS.strEquals(arg, "-O3") { return (curFlags & 0xFFFF_FFF8) | 3 }
         DriverCliAux.parseFeatureFlag(arg, curFlags: curFlags)
     }
+    private static fun isArm64TargetName(_ val: Str) -> bool { DriverFS.strEquals(val, "arm64") || DriverFS.strEquals(val, "aarch64") || DriverFS.strEquals(val, "arm64-linux") }
     /// Encodes `--target <val>` into `optFlags` (bits 5..6 = base family, bits 24..26 = subtarget, bits 30..31 = Apple platform).
     pub static fun parseTargetFlag(_ val: Str, curFlags: u32) -> u32 {
         let base: u32 = curFlags & 0x38FF_FF9F
@@ -318,6 +319,7 @@ pub struct DriverCliAux {
         if DriverFS.strEquals(val, "all") { return base | 64 | (7 << 24) }
         if DriverFS.strEquals(val, "wasm32") || DriverFS.strEquals(val, "wasm") { return base | 64 }
         if DriverFS.strEquals(val, "metal-air") || DriverFS.strEquals(val, "air64") { return base | 96 }
+        if DriverCliAux.isArm64TargetName(val) { return base | (1 << 24) }
         DriverFS.strEquals(val, "arm64-ios") ? (base | 0x4000_0000) : (DriverFS.strEquals(val, "arm64-iossim") ? (base | 0x8000_0000) : base)
     }
     /// Maps CLI `optFlags` target bits into the encoded `IntrinsicRegistry` `rep[10]` feature mask (`0x1000 | avail`, or `0` for host default).

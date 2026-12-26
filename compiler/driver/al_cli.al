@@ -300,7 +300,7 @@ pub struct DriverCli {
         defer { binPool.deallocate() }
         defer { binMeta.deallocate() }
         var bcur = Span<u32>(stack: 40)
-        let targetMeta: u32 = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0) | ((optFlags & 256) != 0 ? 512 : 0) | ((optFlags & 1024) != 0 ? 1024 : 0) | ((((optFlags & 96) >> 5) & 3) != 0 ? (((optFlags >> 24) & 7) << 12) : 0)
+        let targetMeta: u32 = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0) | ((optFlags & 256) != 0 ? 512 : 0) | ((optFlags & 1024) != 0 ? 1024 : 0) | (((optFlags >> 24) & 7) << 12)
         bcur[10] = targetMeta
         let syms: Span<u64> = unsafe { Span(((fileMeta[32_772] as u64) | ((fileMeta[32_773] as u64) << 32)) as *u64, count: SemaMeta.symTableCap(fileCount: fileCount)) }
         let cacheDir: Str = (fileMeta[32_770] as u64) | ((fileMeta[32_771] as u64) << 32)

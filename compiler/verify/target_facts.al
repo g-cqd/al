@@ -60,7 +60,7 @@ pub struct TargetFactsEval {
     private static fun activeArchCase(base: u32, archExt: u32) -> u32 {
         if archExt == 4 { return 5 }
         if archExt == 5 || archExt == 6 { return 4 }
-        if base == 0 { return Target.arch == .x86_64 ? 2 : 1 }
+        if base == 0 { return (archExt == 1 || Target.arch != .x86_64) ? 1 : 2 }
         base == 1 ? 2 : 3
     }
 
@@ -71,7 +71,7 @@ pub struct TargetFactsEval {
         let archExt: u32 = (targetCode >> 12) & 7
         if fk == 1 {
             if (targetCode & 512) != 0 { return 2 }
-            return (base == 0 && archExt == 0 && Target.os != .linux) ? 1 : 3
+            return (base == 0 && archExt <= 1 && Target.os != .linux) ? 1 : 3
         }
         fk == 2 ? TargetFactsEval.activeArchCase(base: base, archExt: archExt) : ((targetCode & 1024) != 0 ? 2 : 1)
     }

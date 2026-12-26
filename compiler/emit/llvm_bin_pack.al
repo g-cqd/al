@@ -339,8 +339,8 @@ pub struct LlvmBinPack {
     }
 
     private static fun preferredTargetCode(_ targetCode: u32) -> u32 {
-        switch targetCode {
-            case 0 { Target.arch == .x86_64 ? 3 : 2 }
+        switch targetCode & 3 {
+            case 0 { (((targetCode >> 12) & 7) == 1 || Target.arch != .x86_64) ? 2 : 3 }
             case 1 { 3 }
             case 2 { 6 }
             default { 1 }

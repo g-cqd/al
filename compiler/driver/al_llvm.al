@@ -34,7 +34,6 @@ pub struct DriverLlvm {
         let nullS: Str = z
         nullS
     }
-
     private static fun openLibLlvmLinux() -> Str {
         let l0: Str = DriverLlvm.tryOpenValidLlvm("/usr/lib/llvm-20/lib/libLLVM-20.so")
         if l0 as u64 != 0 { return l0 }
@@ -94,7 +93,7 @@ pub struct DriverLlvm {
             DriverLlvmLink.initRiscv(lib)
             return
         }
-        if targetCode == 1 || subTgt == 4 || (targetCode == 0 && Target.arch == .x86_64) {
+        if targetCode == 1 || subTgt == 4 || (targetCode == 0 && subTgt == 0 && Target.arch == .x86_64) {
             DriverLlvmLink.initX86OrWasm(lib, isX86: true)
             return
         }
@@ -133,7 +132,7 @@ pub struct DriverLlvm {
     /// Creates a reusable `(tm, triple, dl)` tuple for compiling multiple units on one worker thread.
     pub static fun createWorkerBackend(_ lib: Str, optLevel: u32, outCtx: inout Span<u64>) -> bool {
         let tgtCode: u32 = (optLevel >> 5) & 3
-        let subTgt: u32 = tgtCode != 0 ? ((optLevel >> 24) & 7) : 0
+        let subTgt: u32 = (optLevel >> 24) & 7
         let applePlat: u32 = (optLevel >> 30) & 3
         let level: u32 = optLevel & 7
         let triple: u64 = DriverLlvmLink.tripleForSpec(tgtCode: tgtCode, subTgt: subTgt, applePlat: applePlat)
@@ -378,13 +377,14 @@ pub struct DriverLlvm {
         DriverLlvm.runModOrcJit(lib, ctx: ctx, preTsc: preTsc, modVal: modVal, optLevel: optLevel, kind == 3 ? "__al_jit_user_main" : "__al_jit_entry")
     }
 
+    private static fun hasExtArchBit(rawTgt: u32, subTgt: u32) -> bool { subTgt >= 5 || (rawTgt == 0 && subTgt == 1) }
     private static fun packMonoFlags(kind: u32, optLevel: u32, isJit: bool, sanRun: bool) -> u32 {
         let jitBits: u32 = isJit ? ((kind == 2 ? 1 : 0) | (kind == 3 ? 2 : 0)) : ((sanRun && kind == 2) ? 2 : 0)
         let rawTgt: u32 = (optLevel >> 5) & 3
-        let subTgt: u32 = rawTgt != 0 ? ((optLevel >> 24) & 7) : 0
+        let subTgt: u32 = (optLevel >> 24) & 7
         let modTgt: u32 = subTgt >= 4 ? 3 : rawTgt
         let tgtBits: u32 = modTgt << 2
-        let optBits: u32 = ((optLevel & 256) != 0 ? 16 : 0) | ((optLevel & 1024) != 0 ? 32 : 0) | (DriverLlvmOpt.isSanitizeUbsan(optLevel) ? 64 : 0) | (subTgt >= 5 ? 128 : 0)
+        let optBits: u32 = ((optLevel & 256) != 0 ? 16 : 0) | ((optLevel & 1024) != 0 ? 32 : 0) | (DriverLlvmOpt.isSanitizeUbsan(optLevel) ? 64 : 0) | (DriverLlvm.hasExtArchBit(rawTgt: rawTgt, subTgt: subTgt) ? 128 : 0)
         jitBits | tgtBits | optBits
     }
 
@@ -400,7 +400,7 @@ pub struct DriverLlvm {
             return 20
         }
         let tgtCode: u32 = (optLevel >> 5) & 3
-        let subTgt: u32 = tgtCode != 0 ? ((optLevel >> 24) & 7) : 0
+        let subTgt: u32 = (optLevel >> 24) & 7
         DriverLlvm.initTargetSpec(lib, targetCode: tgtCode, subTgt: subTgt)
         let sanMode: u32 = DriverLlvmOpt.sanitizerMode(optLevel)
         let sanRun: bool = (kind == 2 || kind == 3) && (sanMode == 1 || sanMode == 2)

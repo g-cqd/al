@@ -74,7 +74,7 @@ pub struct TargetMask {
         let osBit: u32 = (t & 512) != 0
             ? ((t & 1024) != 0 ? TargetMask.osIossim : TargetMask.osIos)
             : (Target.os == .linux ? TargetMask.osLinux : TargetMask.osMacos)
-        let isX64Host: bool = (t & 512) == 0 && Target.arch == .x86_64
+        let isX64Host: bool = (t & 512) == 0 && ((t >> 12) & 7) == 0 && Target.arch == .x86_64
         let archFeats: u32 = isX64Host
             ? (TargetMask.archX64 | TargetMask.ptr64 | TargetMask.x64V3Feats)
             : (TargetMask.archArm64 | TargetMask.ptr64 | TargetMask.arm64Feats)
@@ -84,7 +84,7 @@ pub struct TargetMask {
     /// Maps `al`'s packed `targetCode` (`bcur[10]`/`bst[79]`) to its full active 32-bit `TargetMask`.
     pub static fun fromTargetId(_ t: u32) -> u32 spec { effects no_alloc, no_recursion } {
         let subTgt: u32 = (t >> 12) & 7
-        if subTgt != 0 { return TargetMask.fromSubTarget(subTgt) }
+        if subTgt >= 4 || ((t & 3) != 0 && subTgt != 0) { return TargetMask.fromSubTarget(subTgt) }
         switch t & 3 {
             case 1 { TargetMask.archX64 | TargetMask.osLinux | TargetMask.ptr64 | TargetMask.x64V3Feats }
             case 2 { TargetMask.archWasm32 | TargetMask.osWasi | TargetMask.osFreestanding | TargetMask.ptr32 | TargetMask.featSimd128 }
