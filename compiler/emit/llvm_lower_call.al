@@ -80,8 +80,8 @@ pub struct LlvmCallLower {
         }
         let initSym: u32 = LlvmExprP5.shouldDispatchInit(src, tokens, ast, extra, syms, bst, ownerToken: nameToken, argOff: argOff, argc: argc)
         if initSym != 0xFFFF_FFFF {
-            var ar = Span<u32>(stack: 16)
-            var at = Span<u32>(stack: 16)
+            var ar = Span<u32>(stack: 24)
+            var at = Span<u32>(stack: 24)
             var cm = Span<u32>(stack: 8)
             cm[0] = initSym
             cm[5] = node
@@ -310,8 +310,8 @@ pub struct LlvmCallLower {
     ) -> LlvmVal {
         let callee: u32 = AstArena.nodeA(ast, node)
         let nameToken: u32 = AstArena.nodeToken(ast, callee)
-        var ar = Span<u32>(stack: 16)
-        var at = Span<u32>(stack: 16)
+        var ar = Span<u32>(stack: 24)
+        var at = Span<u32>(stack: 24)
         var cm = Span<u32>(stack: 18)
         var indInfo = Span<u32>(stack: 2)
         if LlvmExprEmit2.prepareIndirectCall(src, tokens, ast, lvars, tgt, rtk: rtk, node: node, &cm, &indInfo, &ir, &bst) {

@@ -37,7 +37,7 @@ pub struct LogScan: Sendable {
         count
     }
 
-    /// Hardware-accelerated 16-bytes/iter `Simd16<u8>` byte counter (`eq_mask` + `movemask` + `popcount32`),
+    /// Hardware-accelerated 16-bytes/iter `Simd16<u8>` byte counter (`eqMask` + `movemask` + `popcount32`),
     /// certified bit-exact against `countByteScalar` on all lengths and alignments (ARM64 NEON & x86-64 SSE2).
     pub static fun countByteSimd(_ src: Span<u8>, length: usize, _ needle: u8) -> usize
     spec {
@@ -52,7 +52,7 @@ pub struct LogScan: Sendable {
             let chunks: usize = length / 16
             for _ in 0..chunks invariant p <= length {
                 let vec: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(base, at: p as u64)
-                let mask: u32 = vec.eq_mask(vNeedle).movemask()
+                let mask: u32 = vec.eqMask(vNeedle).movemask()
                 count +%= Bits.popcount32(mask) as usize
                 p +%= 16
             }

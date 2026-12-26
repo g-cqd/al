@@ -152,7 +152,7 @@ pub struct LlvmAstLower {
         C11Buf.putW(&out, &cur, 0x747365745F6C615F, len: 8)
         C11Buf.putB(&out, &cur, 95)
         C11Buf.putU32(&out, &cur, tid)
-        C11Buf.putW(&out, &cur, 0x0A7B202928, len: 5)
+        C11Buf.putW(&out, &cur, 0x0A7B203023202928, len: 8)
         C11Buf.putW(&out, &cur, 0x0A3A7972746E65, len: 7)
         LlvmRender.renderBody(src, tokens, ir, cpool, instructionCount: bst[0] as usize, &out, &cur)
         C11Buf.putW(&out, &cur, 0x0A0A7D, len: 3)

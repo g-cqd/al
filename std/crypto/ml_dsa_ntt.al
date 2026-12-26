@@ -39,8 +39,8 @@ pub struct MLDSARing: Sendable {
         let vZero = Simd4<u32>.splat(0)
         let vQ = Simd4<u32>.splat(8380417)
         let vQinv = Simd4<u32>.splat(58728449)
-        let pLo: Simd2<u64> = va.umull_lo(vb)
-        let pHi: Simd2<u64> = va.umull_hi(vb)
+        let pLo: Simd2<u64> = va.umullLo(vb)
+        let pHi: Simd2<u64> = va.umullHi(vb)
         let uProdHi = Simd4<u32>.make(
             (pLo.lane(0) >> 32) as u32, (pLo.lane(1) >> 32) as u32,
             (pHi.lane(0) >> 32) as u32, (pHi.lane(1) >> 32) as u32
@@ -50,8 +50,8 @@ pub struct MLDSARing: Sendable {
         let sProdHi: Simd4<u32> = uProdHi -% corrA -% corrB
 
         let vt: Simd4<u32> = (va *% vb) *% vQinv
-        let rLo: Simd2<u64> = vt.umull_lo(vQ)
-        let rHi: Simd2<u64> = vt.umull_hi(vQ)
+        let rLo: Simd2<u64> = vt.umullLo(vQ)
+        let rHi: Simd2<u64> = vt.umullHi(vQ)
         let uTqHi = Simd4<u32>.make(
             (rLo.lane(0) >> 32) as u32, (rLo.lane(1) >> 32) as u32,
             (rHi.lane(0) >> 32) as u32, (rHi.lane(1) >> 32) as u32

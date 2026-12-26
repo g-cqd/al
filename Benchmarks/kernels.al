@@ -19,7 +19,7 @@ spec {
     lo + ((hi - lo) >> 1)
 }
 
-/// 64-byte unrolled 128-bit NEON byte scanner (`Simd16<u8>.eq_mask` + `movemask` + `Bits.trailingZeros32`).
+/// 64-byte unrolled 128-bit NEON byte scanner (`Simd16<u8>.eqMask` + `movemask` + `Bits.trailingZeros32`).
 pub fun find_byte(_ buf: Span<u8>, target needle: u8) -> usize
 spec {
     effects no_alloc, no_recursion
@@ -30,11 +30,11 @@ spec {
     let n: usize = buf.count
     var i: usize = 0
     for i + 64 <= n invariant i <= n limit n - i {
-        let m0 = Simd16<u8>.load(buf, at: i).eq_mask(v)
-        let m1 = Simd16<u8>.load(buf, at: i +% 16).eq_mask(v)
-        let m2 = Simd16<u8>.load(buf, at: i +% 32).eq_mask(v)
-        let m3 = Simd16<u8>.load(buf, at: i +% 48).eq_mask(v)
-        if m0.or(m1).or(m2).or(m3).any_nonzero() {
+        let m0 = Simd16<u8>.load(buf, at: i).eqMask(v)
+        let m1 = Simd16<u8>.load(buf, at: i +% 16).eqMask(v)
+        let m2 = Simd16<u8>.load(buf, at: i +% 32).eqMask(v)
+        let m3 = Simd16<u8>.load(buf, at: i +% 48).eqMask(v)
+        if m0.or(m1).or(m2).or(m3).anyNonzero() {
             let b0: u32 = m0.movemask()
             if b0 != 0 {
                 return i +% ((Bits.trailingZeros32(b0) & 15) as usize)

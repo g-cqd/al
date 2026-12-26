@@ -140,6 +140,30 @@ pub struct TpdeRiscv64Enc {
         TpdeRiscv64Enc.push(TpdeRiscv64Enc.encI(imm12: imm12, rs1: rs1, funct3: f3, rd: rd, opcode: 0x13), &code, &pos)
     }
 
+    /// Emits RV64 Zbc carryless multiply low (`CLMUL rd, rs1, rs2`, `funct7=0x05, f3=1`) (`t716`).
+    pub static fun emitClmul(rd: u32, rs1: u32, rs2: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        TpdeRiscv64Enc.push(TpdeRiscv64Enc.encR(funct7: 0x05, rs2: rs2, rs1: rs1, funct3: 1, rd: rd, opcode: 0x33), &code, &pos)
+    }
+
+    /// Emits RV64 Zbc carryless multiply high (`CLMULH rd, rs1, rs2`, `funct7=0x05, f3=3`) (`t716`).
+    pub static fun emitClmulh(rd: u32, rs1: u32, rs2: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        TpdeRiscv64Enc.push(TpdeRiscv64Enc.encR(funct7: 0x05, rs2: rs2, rs1: rs1, funct3: 3, rd: rd, opcode: 0x33), &code, &pos)
+    }
+
+    /// Emits RV64 Zicond conditional zero if equal to zero (`CZERO.EQZ rd, rs1, rs2`, `funct7=0x07, f3=5`) (`t716`).
+    pub static fun emitCzeroEqz(rd: u32, rs1: u32, rs2: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        TpdeRiscv64Enc.push(TpdeRiscv64Enc.encR(funct7: 0x07, rs2: rs2, rs1: rs1, funct3: 5, rd: rd, opcode: 0x33), &code, &pos)
+    }
+
+    /// Emits RV64 Zicond conditional zero if non-zero (`CZERO.NEZ rd, rs1, rs2`, `funct7=0x07, f3=7`) (`t716`).
+    pub static fun emitCzeroNez(rd: u32, rs1: u32, rs2: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        TpdeRiscv64Enc.push(TpdeRiscv64Enc.encR(funct7: 0x07, rs2: rs2, rs1: rs1, funct3: 7, rd: rd, opcode: 0x33), &code, &pos)
+    }
+
     /// Emits `JAL x0, 0` placeholder and records its word index in `patchIdx[0]`.
     pub static fun emitJalPlaceholder(code: inout Span<u32>, pos: inout Span<usize>, patchIdx: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 && patchIdx.count >= 1 } {
@@ -357,7 +381,7 @@ pub struct TpdeRiscv64Enc {
     }
 }
 
-test "TpdeRiscv64Enc emits LLVM-verified RV64GC + Zbb ALU, LUI/ADDI, ROL/ROR/REV8/CPOP, BNE/JAL & RET" {
+test "TpdeRiscv64Enc emits LLVM-verified RV64GC + Zbb + Zbc + Zicond ALU, LUI/ADDI, CLMUL/CLMULH, CZERO, BNE/JAL & RET" {
     var code = Span<u32>(stack: 32)
     var pos = Span<usize>(stack: 1)
     expect(TpdeRiscv64Enc.emitAlu64(op: 0, rd: 10, rs1: 11, rs2: 12, &code, &pos) && code[0] == 0x00C5_8533)
@@ -368,6 +392,10 @@ test "TpdeRiscv64Enc emits LLVM-verified RV64GC + Zbb ALU, LUI/ADDI, ROL/ROR/REV
     expect(TpdeRiscv64Enc.emitZbb64(op: 1, rd: 10, rs1: 11, rs2: 12, &code, &pos) && code[5] == 0x60C5_D533)
     expect(TpdeRiscv64Enc.emitZbb64(op: 2, rd: 10, rs1: 11, rs2: 0, &code, &pos) && code[6] == 0x6B85_D513)
     expect(TpdeRiscv64Enc.emitZbb64(op: 3, rd: 10, rs1: 11, rs2: 0, &code, &pos) && code[7] == 0x6025_9513)
+    expect(TpdeRiscv64Enc.emitClmul(rd: 10, rs1: 11, rs2: 12, &code, &pos) && code[8] == 0x0AC5_9533)
+    expect(TpdeRiscv64Enc.emitClmulh(rd: 10, rs1: 11, rs2: 12, &code, &pos) && code[9] == 0x0AC5_B533)
+    expect(TpdeRiscv64Enc.emitCzeroEqz(rd: 10, rs1: 11, rs2: 12, &code, &pos) && code[10] == 0x0EC5_D533)
+    expect(TpdeRiscv64Enc.emitCzeroNez(rd: 10, rs1: 11, rs2: 12, &code, &pos) && code[11] == 0x0EC5_F533)
     var pBne = Span<usize>(stack: 1)
     var pJal = Span<usize>(stack: 1)
     expect(TpdeRiscv64Enc.emitBnePlaceholder(rs1: 10, rs2: 0, &code, &pos, &pBne))

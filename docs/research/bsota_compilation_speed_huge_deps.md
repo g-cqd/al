@@ -343,7 +343,7 @@ Now we challenge **Pass 3 itself**. Pass 3 reaches parity with Cargo + `uv` + Ba
   1. **Zero-Trust Default for Fetched Packages (No VCG Bypass, No Trojan Binaries!):** When `al_crypto@2.0.0` is fetched from a registry/git/HTTP source, `al` fetches ONLY its verified `src/<tree_sha256>` source tree, runs the **local** compiler + `MinimalVCG` + `AlCertKernel` + `EffectLattice` **once** to populate local `~/.cache/al/cas/v1/obj/<key>/`, and never trusts untrusted remote `.alcert` or `.a` binaries!
   2. **O(1) Reuse Across Every Local Workspace:** Every downstream package and every other workspace on the machine reuses that locally-compiled, locally-verified `obj/<key>/pkg.almeta` + `pkg.a` (with `< 3 ms` `AlCertKernel` integrity replay) — trusting `al_crypto`'s non-generic `requires`/`ensures`/`no_alloc`/`proven mod` guarantees in **`< 0.1 ms`** without re-verifying `al_crypto`'s body!
   3. **Strict Cross-Package `proven mod`, Generic & Post-Link CT Rules:**
-     - A `proven mod` caller importing a non-`proven` fetched package is **rejected (`E0210`)** unless annotated `@trusted_boundary` + pinned in `[capabilities.grants]`.
+     - A `proven mod` caller importing a non-`proven` fetched package is **rejected (`E0210`)** unless annotated `@trustedBoundary` + pinned in `[capabilities.grants]`.
      - `.almeta` Section 3 generics/`@inline(always)` are **always re-verified at the caller's concrete instantiation site**.
      - `PostRaCtCert` (`--cert-ct`) ALWAYS runs on the **final linked binary/object** (never bypassed by pre-link `.almeta` receipts across inlining or ThinLTO!).
 

@@ -74,10 +74,10 @@ Every blind spot below is paired with **concrete, testable closure criteria**.
   1. `EffectLattice` MUST run **after** `@derive`/synthesis expansion and support dynamic/chunked CSR (`>= 8,192` functions across the full module graph — NEVER silently `return 0` when `fnCount > 64`! Fail closed with `.capacityOverflow`!).
   2. For generic containers, either propagate effects per monomorphized instantiation OR require protocol bounds (`Equatable`/`Hashable`) used in `no_alloc` generic methods to specify `no_alloc`.
 
-### Blind Spot 2E — `@trusted_boundary` Without Verification Contract = `@unchecked` Proliferation
-- **Claim Attacked:** Pillar 2.2 allows `proven mod` to call `unsafe` via `@trusted_boundary`.
-- **Risk:** Without strict structural rules, `@trusted_boundary` becomes Swift's `@unchecked Sendable` — a rubber stamp that lets `unsafe` creep into `proven mod` unchecked.
-- **Closure Criterion:** Every `@trusted_boundary` function MUST: (a) carry an explicit `spec { requires ...; ensures ... }` contract + mandatory justification string, (b) be enumerated in `al audit --boundaries --strict` (requiring an explicit allowlist hash in `al.toml` so no PR can silently add a new `@trusted_boundary` without security review!), and (c) be unconditionally instrumented by ASan+UBSan+RTSan in CI (NEVER eligible for PGSE elision!).
+### Blind Spot 2E — `@trustedBoundary` Without Verification Contract = `@unchecked` Proliferation
+- **Claim Attacked:** Pillar 2.2 allows `proven mod` to call `unsafe` via `@trustedBoundary`.
+- **Risk:** Without strict structural rules, `@trustedBoundary` becomes Swift's `@unchecked Sendable` — a rubber stamp that lets `unsafe` creep into `proven mod` unchecked.
+- **Closure Criterion:** Every `@trustedBoundary` function MUST: (a) carry an explicit `spec { requires ...; ensures ... }` contract + mandatory justification string, (b) be enumerated in `al audit --boundaries --strict` (requiring an explicit allowlist hash in `al.toml` so no PR can silently add a new `@trustedBoundary` without security review!), and (c) be unconditionally instrumented by ASan+UBSan+RTSan in CI (NEVER eligible for PGSE elision!).
 
 ---
 
@@ -171,7 +171,7 @@ Every blind spot below is paired with **concrete, testable closure criteria**.
 | **2B** | `EFF_CONSTANT_TIME` in bottom-up `|` lattice is contravariantly wrong | **P0** | Split bottom-up effects (`ALLOC/REC/IO/UNSAFE/CT_FORBIDDEN`) from top-down `inCtScope` propagation |
 | **2C** | Indirect calls omit `EFF_REC` & lack `SemaTable` effect signatures | **P0** | Default unconstrained indirect calls to `ALLOC|REC|IO|NONDET`; forbid inside `no_recursion`/`no_alloc`/`constant_time` until effect-typed signatures land |
 | **2D** | Silent `fnCount > 64` cap & pre-monomorphization generic blind spot | **P0** | Raise CSR to `>= 8,192` fns + fail-closed `.capacityOverflow` (never silent `return 0`); run post-derive / post-monomorphization |
-| **2E** | `@trusted_boundary` proliferation risk | **P1** | Require `requires`/`ensures` + `al.toml` allowlist hash + mandatory ASan/UBSan/RTSan instrumentation |
+| **2E** | `@trustedBoundary` proliferation risk | **P1** | Require `requires`/`ensures` + `al.toml` allowlist hash + mandatory ASan/UBSan/RTSan instrumentation |
 | **3A/3B** | Wrong `std/sync` path; TSan blind to ARM64 weak-memory & `--whole-program` atomic demotion | **P0** | Re-anchor on `std/concurrency/` + `std/formal/{dpor,weak_memory}.al`; forbid `--whole-program` atomic demotion with `@export("C")`/`native fun` |
 | **3C** | PCT spinlock livelock & TSan blindness to actor reentrancy | **P1** | Add `spinHint()` yield-backoff + livelock step cap; wire `std/formal/dpor.al` `detectActorReentrancy` into `--concurrency=pct` |
 | **3D** | `sending` unsound under `Span` field/slice aliasing & `@export("C")` UAF | **P0** | Buffer-provenance region merging (`{s1, s2, buf}`) unless `Octagon`-disjoint; `@export("C")` `Span` params default non-escaping (`local`) |

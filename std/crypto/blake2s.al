@@ -98,10 +98,10 @@ pub struct Blake2s: Sendable {
         effects no_alloc, no_recursion
         requires h.count >= 8 && off +% 64 <= src.count
     } {
-        let w0: Simd4<u32> = Simd16<u8>.load(src, at: off).as_simd4()
-        let w1: Simd4<u32> = Simd16<u8>.load(src, at: off +% 16).as_simd4()
-        let w2: Simd4<u32> = Simd16<u8>.load(src, at: off +% 32).as_simd4()
-        let w3: Simd4<u32> = Simd16<u8>.load(src, at: off +% 48).as_simd4()
+        let w0: Simd4<u32> = Simd16<u8>.load(src, at: off).asSimd4()
+        let w1: Simd4<u32> = Simd16<u8>.load(src, at: off +% 16).asSimd4()
+        let w2: Simd4<u32> = Simd16<u8>.load(src, at: off +% 32).asSimd4()
+        let w3: Simd4<u32> = Simd16<u8>.load(src, at: off +% 48).asSimd4()
         var m = Span<u32>(stack: 16)
         w0.store(&m, at: 0)
         w1.store(&m, at: 4)

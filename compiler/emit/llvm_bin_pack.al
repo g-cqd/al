@@ -102,7 +102,8 @@ pub struct LlvmBinPack {
                 }
             }
         }
-        let w0e: u64 = LlvmBinPack.packHeader(flags: 4, returnIdentifier: returnType.id, pCount: pCount, testIdentifier: 0)
+        let pLim: usize = pCount <= 16 ? pCount : 16
+        let w0e: u64 = LlvmBinPack.packHeader(flags: 4, returnIdentifier: returnType.id, pCount: pLim, testIdentifier: 0)
         let w1e: u64 = (0xFFFF_FFFF as u64) | ((AstArena.nodeToken(ast, functionNode) as u64) << 32)
         LlvmBinPack.writeRecord(w0e, w1e, 0, packedLo, packedHi, ir, cpool, &binaryOutput, &cur)
     }

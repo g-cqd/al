@@ -76,14 +76,14 @@ pub struct FfiExportSynth {
         for i < hi limit 4096 {
             let d: i32 = FfiExportSynth.delimDelta(src[i])
             if d != 0 { depth = (depth +% d) < 0 ? 0 : (depth +% d) }
-            else if src[i] == ',' && depth == 0 && count < 16 {
+            else if src[i] == ',' && depth == 0 && count < 24 {
                 FfiExportSynth.parseOneParam(src, lo: cur, hi: i, idx: count, &pt)
                 count +%= 1
                 cur = i +% 1
             }
             i +%= 1
         }
-        if FfiExportSynth.skipWs(src, pos0: cur, hi: hi) < hi && count < 16 {
+        if FfiExportSynth.skipWs(src, pos0: cur, hi: hi) < hi && count < 24 {
             FfiExportSynth.parseOneParam(src, lo: cur, hi: hi, idx: count, &pt)
             count +%= 1
         }
@@ -395,7 +395,7 @@ pub struct FfiExportSynth {
             FfiExportSynth.pushBytes(b"\npub fun __al_ffi_err_export_c_cannot_throw() -> i32 { __al_error_export_c_cannot_declare_throws_FFI_C8() }\n", &wrapOut, &wrapPos)
             return
         }
-        var pt = Span<usize>(stack: 128)
+        var pt = Span<usize>(stack: 192)
         let pCount: usize = FfiExportSynth.parseParamTable(src, lo: info[4] +% 1, hi: info[5], &pt)
         var hasZeroCopy = false
         var hasMutOut = false

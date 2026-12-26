@@ -1,7 +1,7 @@
 /// 4-way parallel ARM64 NEON Poly1305 kernel (`proven`, `constant_time`, zero heap).
 ///
 /// Implements Goll & Gueron (2015) 4-block parallel Poly1305 modulo `2^130 - 5` using hardware
-/// `Simd4<u32>.umull_lo`/`umull_hi` + `Simd2<u64>.umlal_lo`/`umlal_hi` (`UMULL.2D`/`UMLAL.2D`),
+/// `Simd4<u32>.umullLo`/`umullHi` + `Simd2<u64>.umlalLo`/`umlalHi` (`UMULL.2D`/`UMLAL.2D`),
 /// processing 64 bytes per carry chain.
 ///
 /// ```al
@@ -136,11 +136,11 @@ pub struct Poly1305Neon: Sendable {
     spec {
         effects constant_time, no_alloc, no_recursion
     } {
-        var d: Simd2<u64> = xm0.umull_lo(k0).umlal_hi(xm0, k0)
-        d = d.umlal_lo(xm1, k1).umlal_hi(xm1, k1)
-        d = d.umlal_lo(xm2, k2).umlal_hi(xm2, k2)
-        d = d.umlal_lo(xm3, k3).umlal_hi(xm3, k3)
-        d.umlal_lo(xm4, k4).umlal_hi(xm4, k4).reduce_add()
+        var d: Simd2<u64> = xm0.umullLo(k0).umlalHi(xm0, k0)
+        d = d.umlalLo(xm1, k1).umlalHi(xm1, k1)
+        d = d.umlalLo(xm2, k2).umlalHi(xm2, k2)
+        d = d.umlalLo(xm3, k3).umlalHi(xm3, k3)
+        d.umlalLo(xm4, k4).umlalHi(xm4, k4).reduceAdd()
     }
 
     /// Processes `quads * 4` contiguous 16-byte blocks (`quads * 64` bytes) via 4-way NEON `UMULL`/`UMLAL`.

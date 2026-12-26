@@ -189,15 +189,15 @@ pub struct IntrinsicRegistry {
     }
 
     private static fun constantTimeCatalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
-        b"beginTimingSafe:1:0:0:0:0\nendTimingSafe:1:1:1:0:0\nisDITEnabled:1:0:0:0:0\nselect:1:3:3:0:0\nwipe:1:1:2:0:0\nbarrier:1:1:1:0:0\nspecBarrier:1:0:0:0:0\nbegin_timing_safe:1:0:0:0:0\nend_timing_safe:1:1:1:0:0\nis_dit_enabled:1:0:0:0:0\n"
+        b"beginTimingSafe:1:0:0:0:0\nendTimingSafe:1:1:1:0:0\nisDITEnabled:1:0:0:0:0\nselect:1:3:3:0:0\nwipe:1:1:2:0:0\nbarrier:1:1:1:0:0\nspecBarrier:1:0:0:0:0\n"
     }
 
     private static fun unsafeRawBufferCatalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
-        b"alloc:5:1:1:0:0\nrealloc:5:2:2:0:0\nfree:5:1:1:0:0\nload:5:2:2:0:0\nstore:5:3:3:0:0\nstringByte:5:2:2:0:0\nstr_byte:5:2:2:0:0\nstride:5:0:0:0:0\natomicLoad:5:2:2:0:0\natomicStore:5:3:3:0:0\nloadSIMD16:5:2:2:0:0\nargvAt:5:2:2:0:0\nu64ToPointer:5:1:1:0:0\npointerToU64:5:1:1:0:0\nmakeSpan:5:2:2:0:0\ntrap:5:0:0:0:0\ntlsGet:5:0:0:0:0\ntlsSet:5:1:1:0:0\ncall0:5:1:1:0:0\ncall1:5:2:2:0:0\ncall2:5:3:3:0:0\ncall3:5:4:4:0:0\ncall4:5:5:5:0:0\ncall5:5:6:6:0:0\ncall6:5:7:7:0:0\ncall7:5:8:8:0:0\n"
+        b"alloc:5:1:1:0:0\nrealloc:5:2:2:0:0\nfree:5:1:1:0:0\nload:5:2:2:0:0\nstore:5:3:3:0:0\nstringByte:5:2:2:0:0\nstride:5:0:0:0:0\natomicLoad:5:2:2:0:0\natomicStore:5:3:3:0:0\nloadSIMD16:5:2:2:0:0\nargvAt:5:2:2:0:0\nu64ToPointer:5:1:1:0:0\npointerToU64:5:1:1:0:0\nmakeSpan:5:2:2:0:0\ntrap:5:0:0:0:0\ntlsGet:5:0:0:0:0\ntlsSet:5:1:1:0:0\ncall0:5:1:1:0:0\ncall1:5:2:2:0:0\ncall2:5:3:3:0:0\ncall3:5:4:4:0:0\ncall4:5:5:5:0:0\ncall5:5:6:6:0:0\ncall6:5:7:7:0:0\ncall7:5:8:8:0:0\n"
     }
 
     private static fun simd2Catalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
-        b"zero:1:0:0:0:0\nsplat:1:1:1:0:0\nmake:1:2:2:0:0\nload:1:2:2:0:0\nstore:2:2:2:0:0\nlane:2:1:1:0:0\nadd:2:1:1:0:0\nsub:2:1:1:0:0\nmul:2:1:1:0:0\ndiv:2:1:1:0:0\nxor:2:1:1:0:0\nand:2:1:1:0:0\nor:2:1:1:0:0\nshl:2:1:1:0:0\nshr:2:1:1:0:0\nbswap:2:0:0:0:0\nswap:2:0:0:0:0\nblend_hl:2:1:1:0:0\nzip_lo:2:1:1:0:0\nzip_hi:2:1:1:0:0\nas_simd4:2:0:0:0:0\numlal_lo:2:2:2:0:0\numlal_hi:2:2:2:0:0\nblamka:2:1:1:0:0\nxar:2:2:2:0:0\neor3:2:2:2:0:0\npmull:2:1:1:4:0\npmull_hi:2:1:1:4:0\nsha512h:2:2:2:2:0\nsha512h2:2:2:2:2:0\nsha512su0:2:1:1:2:0\nsha512su1:2:2:2:2:0\nreduce_add:2:0:0:0:0\nreduce_or:2:0:0:0:0\nreduce_xor:2:0:0:0:0\nall_zero:2:0:0:0:0\nany_nonzero:2:0:0:0:0\n"
+        b"zero:1:0:0:0:0\nsplat:1:1:1:0:0\nmake:1:2:2:0:0\nload:1:2:2:0:0\nstore:2:2:2:0:0\nlane:2:1:1:0:0\nadd:2:1:1:0:0\nsub:2:1:1:0:0\nmul:2:1:1:0:0\ndiv:2:1:1:0:0\nxor:2:1:1:0:0\nand:2:1:1:0:0\nor:2:1:1:0:0\nshl:2:1:1:0:0\nshr:2:1:1:0:0\nbswap:2:0:0:0:0\nswap:2:0:0:0:0\nblendHL:2:1:1:0:0\nzipLo:2:1:1:0:0\nzipHi:2:1:1:0:0\nasSimd4:2:0:0:0:0\numlalLo:2:2:2:0:0\numlalHi:2:2:2:0:0\nblamka:2:1:1:0:0\nxar:2:2:2:0:0\neor3:2:2:2:0:0\npmull:2:1:1:4:0\npmullHi:2:1:1:4:0\nsha512h:2:2:2:2:0\nsha512h2:2:2:2:2:0\nsha512su0:2:1:1:2:0\nsha512su1:2:2:2:2:0\nreduceAdd:2:0:0:0:0\nreduceOr:2:0:0:0:0\nreduceXor:2:0:0:0:0\nallZero:2:0:0:0:0\nanyNonzero:2:0:0:0:0\n"
     }
 
     private static fun simd8Catalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
@@ -205,11 +205,11 @@ pub struct IntrinsicRegistry {
     }
 
     private static fun simd4Catalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
-        b"zero:1:0:0:0:0\nsplat:1:1:1:0:0\nmake:1:4:4:0:0\nload:1:2:2:0:0\nloadF16:1:2:2:0:0\nstore:2:2:2:0:0\nlane:2:1:1:0:0\nadd:2:1:1:0:0\nsub:2:1:1:0:0\nmul:2:1:1:0:0\ndiv:2:1:1:0:0\nsqrt:2:0:0:0:0\nmin:2:1:1:0:0\nmax:2:1:1:0:0\nxor:2:1:1:0:0\nand:2:1:1:0:0\nshl:2:1:1:0:0\nshr:2:1:1:0:0\nzip_lo:2:1:1:0:0\nzip_hi:2:1:1:0:0\numull_lo:2:1:1:0:0\numull_hi:2:1:1:0:0\nas_simd2:2:0:0:0:0\nas_simd16:2:0:0:0:0\nrotl:2:1:1:0:0\nrotate_lanes:2:1:1:0:0\nfma:2:2:2:0:0\nbswap:2:0:0:0:0\nsdot:2:2:2:0:0\nudot:2:2:2:0:0\nsha256su0:2:1:1:2:0\nsha256su1:2:2:2:2:0\nsha256h:2:2:2:2:0\nsha256h2:2:2:2:2:0\nreduce_add:2:0:0:0:0\nall_zero:2:0:0:0:0\nany_nonzero:2:0:0:0:0\n"
+        b"zero:1:0:0:0:0\nsplat:1:1:1:0:0\nmake:1:4:4:0:0\nload:1:2:2:0:0\nloadF16:1:2:2:0:0\nstore:2:2:2:0:0\nlane:2:1:1:0:0\nadd:2:1:1:0:0\nsub:2:1:1:0:0\nmul:2:1:1:0:0\ndiv:2:1:1:0:0\nsqrt:2:0:0:0:0\nmin:2:1:1:0:0\nmax:2:1:1:0:0\nxor:2:1:1:0:0\nand:2:1:1:0:0\nshl:2:1:1:0:0\nshr:2:1:1:0:0\nzipLo:2:1:1:0:0\nzipHi:2:1:1:0:0\numullLo:2:1:1:0:0\numullHi:2:1:1:0:0\nasSimd2:2:0:0:0:0\nasSimd16:2:0:0:0:0\nrotl:2:1:1:0:0\nrotateLanes:2:1:1:0:0\nfma:2:2:2:0:0\nbswap:2:0:0:0:0\nsdot:2:2:2:0:0\nudot:2:2:2:0:0\nsha256su0:2:1:1:2:0\nsha256su1:2:2:2:2:0\nsha256h:2:2:2:2:0\nsha256h2:2:2:2:2:0\nreduceAdd:2:0:0:0:0\nallZero:2:0:0:0:0\nanyNonzero:2:0:0:0:0\n"
     }
 
     private static fun simd16Catalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
-        b"zero:1:0:0:0:0\nsplat:1:1:1:0:0\nmake:1:16:16:0:0\nload:1:2:2:0:0\nstore:2:2:2:0:0\nlane:2:1:1:0:0\nand:2:1:1:0:0\nor:2:1:1:0:0\nxor:2:1:1:0:0\nmin:2:1:1:0:0\nsub:2:1:1:0:0\nshl:2:1:1:0:0\nshr:2:1:1:0:0\neq_mask:2:1:1:0:0\nall_zero:2:0:0:0:0\nany_nonzero:2:0:0:0:0\nmovemask:2:0:0:0:0\ntbl:2:1:1:0:0\nas_simd4:2:0:0:0:0\naese:2:1:1:1:0\naesd:2:1:1:1:0\naesmc:2:0:0:1:0\naesimc:2:0:0:1:0\nmovemask64:2:3:3:0:0\n"
+        b"zero:1:0:0:0:0\nsplat:1:1:1:0:0\nmake:1:16:16:0:0\nload:1:2:2:0:0\nstore:2:2:2:0:0\nlane:2:1:1:0:0\nand:2:1:1:0:0\nor:2:1:1:0:0\nxor:2:1:1:0:0\nmin:2:1:1:0:0\nsub:2:1:1:0:0\nshl:2:1:1:0:0\nshr:2:1:1:0:0\neqMask:2:1:1:0:0\nallZero:2:0:0:0:0\nanyNonzero:2:0:0:0:0\nmovemask:2:0:0:0:0\ntbl:2:1:1:0:0\nasSimd4:2:0:0:0:0\naese:2:1:1:1:0\naesd:2:1:1:1:0\naesmc:2:0:0:1:0\naesimc:2:0:0:1:0\nmovemask64:2:3:3:0:0\n"
     }
 
     private static fun atomicCatalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
@@ -389,7 +389,9 @@ test "IntrinsicRegistry resolves Bits, Math, Simd*, ConstantTime, UnsafeRawBuffe
     expect(dMk16 != 0 && IntrinsicRegistry.descMinArity(dMk16) == 16 && IntrinsicRegistry.descMaxArity(dMk16) == 16)
 
     let dBad: u64 = IntrinsicRegistry.lookupBytes(IntrinsicRegistry.ownerMath(), b"sqrtf", nameOff: 0, nameLen: 5)
-    expect(dBad == 0)
+    let dOldSnake: u64 = IntrinsicRegistry.lookupBytes(IntrinsicRegistry.ownerSimd4(), b"reduce_add", nameOff: 0, nameLen: 10)
+    let dNewCamel: u64 = IntrinsicRegistry.lookupBytes(IntrinsicRegistry.ownerSimd4(), b"reduceAdd", nameOff: 0, nameLen: 9)
+    expect(dBad == 0 && dOldSnake == 0 && dNewCamel != 0)
 
     let hO: u32 = IntrinsicRegistry.hashBytes(b"Bits", off: 0, len: 4)
     let hN: u32 = IntrinsicRegistry.hashBytes(b"clmul64", off: 0, len: 7)

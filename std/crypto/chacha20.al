@@ -124,13 +124,13 @@ pub struct ChaCha20: Sendable {
         var r3: Simd4<u32> = s3
         for _r in 0..10 {
             ChaCha20.simdQrStep(&r0, &r1, &r2, &r3)
-            r1 = r1.rotate_lanes(1)
-            r2 = r2.rotate_lanes(2)
-            r3 = r3.rotate_lanes(3)
+            r1 = r1.rotateLanes(1)
+            r2 = r2.rotateLanes(2)
+            r3 = r3.rotateLanes(3)
             ChaCha20.simdQrStep(&r0, &r1, &r2, &r3)
-            r1 = r1.rotate_lanes(3)
-            r2 = r2.rotate_lanes(2)
-            r3 = r3.rotate_lanes(1)
+            r1 = r1.rotateLanes(3)
+            r2 = r2.rotateLanes(2)
+            r3 = r3.rotateLanes(1)
         }
         r0.add(s0).store(&out, at: 0)
         r1.add(s1).store(&out, at: 16)
@@ -162,8 +162,8 @@ pub struct ChaCha20: Sendable {
         b1 = b1.xor(c1).rotl(12)
         a0 = a0.add(b0)
         a1 = a1.add(b1)
-        d0 = d0.xor(a0).as_simd16().tbl(rot8Tbl).as_simd4()
-        d1 = d1.xor(a1).as_simd16().tbl(rot8Tbl).as_simd4()
+        d0 = d0.xor(a0).asSimd16().tbl(rot8Tbl).asSimd4()
+        d1 = d1.xor(a1).asSimd16().tbl(rot8Tbl).asSimd4()
         c0 = c0.add(d0)
         c1 = c1.add(d1)
         b0 = b0.xor(c0).rotl(7)
@@ -176,15 +176,15 @@ pub struct ChaCha20: Sendable {
         _ v0: Simd4<u32>, _ v1: Simd4<u32>, _ v2: Simd4<u32>, _ v3: Simd4<u32>, out: inout Span<u8>
     )
     spec { effects no_alloc, no_recursion; requires baseOff <= 1_000_000_000 && wordOff <= 48 && baseOff + 256 <= inBuf.count && baseOff + 256 <= out.count } {
-        let t0: Simd4<u32> = v0.zip_lo(v1)
-        let t1: Simd4<u32> = v0.zip_hi(v1)
-        let t2: Simd4<u32> = v2.zip_lo(v3)
-        let t3: Simd4<u32> = v2.zip_hi(v3)
+        let t0: Simd4<u32> = v0.zipLo(v1)
+        let t1: Simd4<u32> = v0.zipHi(v1)
+        let t2: Simd4<u32> = v2.zipLo(v3)
+        let t3: Simd4<u32> = v2.zipHi(v3)
         let o0: usize = baseOff +% wordOff
-        Simd4<u32>.load(inBuf, at: o0).xor(t0.as_simd2().zip_lo(t2.as_simd2()).as_simd4()).store(&out, at: o0)
-        Simd4<u32>.load(inBuf, at: o0 +% 64).xor(t0.as_simd2().zip_hi(t2.as_simd2()).as_simd4()).store(&out, at: o0 +% 64)
-        Simd4<u32>.load(inBuf, at: o0 +% 128).xor(t1.as_simd2().zip_lo(t3.as_simd2()).as_simd4()).store(&out, at: o0 +% 128)
-        Simd4<u32>.load(inBuf, at: o0 +% 192).xor(t1.as_simd2().zip_hi(t3.as_simd2()).as_simd4()).store(&out, at: o0 +% 192)
+        Simd4<u32>.load(inBuf, at: o0).xor(t0.asSimd2().zipLo(t2.asSimd2()).asSimd4()).store(&out, at: o0)
+        Simd4<u32>.load(inBuf, at: o0 +% 64).xor(t0.asSimd2().zipHi(t2.asSimd2()).asSimd4()).store(&out, at: o0 +% 64)
+        Simd4<u32>.load(inBuf, at: o0 +% 128).xor(t1.asSimd2().zipLo(t3.asSimd2()).asSimd4()).store(&out, at: o0 +% 128)
+        Simd4<u32>.load(inBuf, at: o0 +% 192).xor(t1.asSimd2().zipHi(t3.asSimd2()).asSimd4()).store(&out, at: o0 +% 192)
     }
 
     @inline(always)
@@ -362,7 +362,7 @@ pub struct ChaCha20: Sendable {
     spec { effects no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 12 && n <= input.count && n <= out.count && n <= 1_000_000_000; ensures result <= n } {
         var initW = Span<u32>(stack: 16)
         ChaCha20.loadInitWords(key, counter: counter, nonce, &initW)
-        let rot8Tbl: Simd16<u8> = Simd4<u32>.make(0x0201_0003, 0x0605_0407, 0x0A09_080B, 0x0E0D_0C0F).as_simd16()
+        let rot8Tbl: Simd16<u8> = Simd4<u32>.make(0x0201_0003, 0x0605_0407, 0x0A09_080B, 0x0E0D_0C0F).asSimd16()
         var off: usize = 0
         var ctr: u32 = counter
         for off + 256 <= n limit n - off invariant off <= n {
@@ -380,7 +380,7 @@ pub struct ChaCha20: Sendable {
     spec { effects no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 12 && n <= input.count && n <= out.count && n <= 1_000_000_000; ensures result <= n } {
         var initW = Span<u32>(stack: 16)
         ChaCha20.loadInitWords(key, counter: counter, nonce, &initW)
-        let rot8Tbl: Simd16<u8> = Simd4<u32>.make(0x0201_0003, 0x0605_0407, 0x0A09_080B, 0x0E0D_0C0F).as_simd16()
+        let rot8Tbl: Simd16<u8> = Simd4<u32>.make(0x0201_0003, 0x0605_0407, 0x0A09_080B, 0x0E0D_0C0F).asSimd16()
         var off: usize = 0
         var ctr: u32 = counter
         for off + 576 <= n limit n - off invariant off <= n {

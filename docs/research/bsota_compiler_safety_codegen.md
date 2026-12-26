@@ -279,7 +279,7 @@ Under Conditions 1–3, loop-fixpoint joining, union-of-args return origins, and
    - Phase A computes local `localEff[f]` via a **single total `AstExprWalk`** (enforced by the `AstKind` completeness meta-test in `docs/architecture/compile-time-bug-class-detectors.md` so no `AstKind` can ever fall through `default {}`).
    - Phase B initializes `eff[f] = localEff[f]` and iterates over call edges `(u -> v)`: `if (eff[u] | eff[v]) != eff[u] { eff[u] |= eff[v]; changed = true }`. Since the lattice height is `9` bits and most call graphs have depth `< 16`, convergence takes **`≤ 8` passes ≈ `< 0.4 ms`** on the entire 222-file compiler!
    - **Protocol / Closure Soundness:** A protocol method requirement declares its permitted effect ceiling (default: no `EFF_UNSAFE`); every conforming implementation `impl.m` MUST satisfy `eff[impl.m] ⊆ reqEff[P.m]`. Any closure captures `eff[closure]`, which propagates to every callee taking that closure parameter.
-   - **`proven mod` Invariant (`E0210`):** Every function inside `proven mod`—**with or without an explicit `spec` block** (closing `2D`!)—must satisfy `(eff[f] & EFF_UNSAFE) == 0` unless annotated `@trusted_boundary` (which is forbidden inside `proven mod` and restricted to `mod` / `sealed mod`).
+   - **`proven mod` Invariant (`E0210`):** Every function inside `proven mod`—**with or without an explicit `spec` block** (closing `2D`!)—must satisfy `(eff[f] & EFF_UNSAFE) == 0` unless annotated `@trustedBoundary` (which is forbidden inside `proven mod` and restricted to `mod` / `sealed mod`).
 
 ### 3.3 Deepening Algebraic Exhaustiveness: Cross-Module Error Sets + Guard-Aware Coverage
 

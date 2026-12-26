@@ -274,7 +274,7 @@ pub struct LlvmExprLower {
             idxPack[0] = callMeta[4] as usize
             idxPack[1] = 0
             idxPack[2] = 0
-            for idxPack[0] < fullP && idxPack[0] < 16 limit 16 {
+            for idxPack[0] < fullP && idxPack[0] < ar.count limit 24 {
                 if !LlvmExprEmit2.tryFillDefaultOrMissing(src, tokens, ast, extra, syms, callMeta, idxPack, &ar, &at, &ir, &bst, &cpool) {
                     callMeta[3] = idxPack[0] as u32
                     let cv: LlvmVal = LlvmExprLower.lowerCallArg(src, tokens, ast, extra, syms, lvars, &callMeta, argWrap: extra[argOff +% idxPack[1]], &ir, &bst, &cpool)
@@ -295,7 +295,7 @@ pub struct LlvmExprLower {
         }
         var nArgs = callMeta[4] as usize
         for i in 0..argc {
-            if argOff +% i >= extra.count || nArgs >= 16 {
+            if argOff +% i >= extra.count || nArgs >= ar.count {
                 continue
             }
             callMeta[3] = nArgs as u32

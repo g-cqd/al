@@ -258,7 +258,7 @@ pub struct LlvmObjRender {
         } else if memClass == 2 {
             LlvmObjRender.putS(" willreturn nosync memory(read)", &out, &cur)
         }
-        LlvmObjRender.putS(" {\nentry:\n", &out, &cur)
+        LlvmObjRender.putS(" #0 {\nentry:\n", &out, &cur)
     }
 
     pub static fun putTypeQuick(out: inout Span<u8>, cur: inout Span<u32>, _ ty: LlvmTy) {

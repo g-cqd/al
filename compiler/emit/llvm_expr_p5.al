@@ -326,8 +326,8 @@ pub struct LlvmExprP5 {
         }
         let tok: u64 = tokens[nameToken as usize]
         AstArena.tokenIsWord(src, tok, 0x656E616C, len: 4)
-            || AstArena.tokenIsLongWord(src, tok, 0x785F656375646572, 0x726F, len: 10)
-            || AstArena.tokenIsLongWord(src, tok, 0x615F656375646572, 0x6464, len: 10)
+            || AstArena.tokenMatches(src, tok, b"reduceXor")
+            || AstArena.tokenMatches(src, tok, b"reduceAdd")
     }
 
     private static fun isSimd4ToSimd2Tok(_ s4: u32) -> bool {

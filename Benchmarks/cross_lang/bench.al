@@ -238,7 +238,7 @@ spec { effects io.stdio } {
 }
 
 pub fun main() -> i32
-spec { effects io.stdio } {
+spec { effects io.stdio, unsafe } {
     let logPtr: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: BenchConfig.logBytes as u64) }
     let jsonPtr: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: BenchConfig.jsonBytes as u64) }
     let tsPtr: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: (BenchConfig.tsCount *% 8) as u64) }

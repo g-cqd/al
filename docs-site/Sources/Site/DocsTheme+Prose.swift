@@ -78,4 +78,85 @@ extension DocsTheme {
             }
         }
     }
+
+    static var playgroundSheet: AemiCSS.StyleSheet {
+        StyleSheet {
+            Layer(.components) {
+                Rule(docsPgRoot) {
+                    display(.grid)
+                    gap(0.9.rem)
+                }
+                Rule(docsPgRow) {
+                    display(.flex)
+                    flexWrap(.wrap)
+                    gap(0.5.rem)
+                    alignItems(.center)
+                }
+                Rule(docsPgSelect) {
+                    padding(0.4.rem, 0.65.rem)
+                    borderRadius(6.px)
+                    border(1.px, .solid, .var(ThemeVars.rule))
+                    background(ThemeVars.surface)
+                    color(ThemeVars.fg)
+                }
+                Rule(docsPgBtn) {
+                    padding(0.42.rem, 0.8.rem)
+                    borderRadius(6.px)
+                    border(1.px, .solid, .var(ThemeVars.rule))
+                    background(ThemeVars.surface)
+                    color(ThemeVars.fg)
+                    cursor(.pointer)
+                }
+                Rule(docsPgBtnPrimary) {
+                    padding(0.42.rem, 0.8.rem)
+                    borderRadius(6.px)
+                    border(1.px, .solid, .var(ThemeVars.rule))
+                    background(ThemeVars.surface2)
+                    color(ThemeVars.fg)
+                    fontWeight(.semibold)
+                    cursor(.pointer)
+                }
+                Rule(docsPgStatus) {
+                    fontSize(0.82.rem)
+                    color(ThemeVars.muted)
+                }
+                Rule(docsPgEditor) {
+                    width(100.pct)
+                    minHeight(15.rem)
+                    padding(0.75.rem)
+                    borderRadius(8.px)
+                    border(1.px, .solid, .var(ThemeVars.rule))
+                    background(ThemeVars.surface)
+                    color(ThemeVars.fg)
+                    fontFamily(ThemeVars.fontMono)
+                    fontSize(0.88.rem)
+                    lineHeight(.unitless(1.5))
+                    boxSizing(.borderBox)
+                }
+                Rule(docsPgMetrics) {
+                    display(.flex)
+                    flexWrap(.wrap)
+                    gap(0.45.rem)
+                    fontSize(0.82.rem)
+                    color(ThemeVars.muted)
+                }
+                Rule(docsPgOutput) {
+                    margin(.zero)
+                    padding(0.75.rem)
+                    borderRadius(8.px)
+                    border(1.px, .solid, .var(ThemeVars.rule))
+                    background(ThemeVars.surface)
+                    overflow(.auto)
+                }
+                Rule(docsPgInput) {
+                    width(7.5.rem)
+                    padding(0.35.rem)
+                    borderRadius(6.px)
+                    border(1.px, .solid, .var(ThemeVars.rule))
+                    background(ThemeVars.surface)
+                    color(ThemeVars.fg)
+                }
+            }
+        }
+    }
 }

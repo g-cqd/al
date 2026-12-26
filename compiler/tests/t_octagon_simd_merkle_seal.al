@@ -13,7 +13,7 @@ pub struct Phase31Kernels {
 
     pub static fun sumFourF16(_ bytes: Span<u8>) -> f32 {
         let v: Simd4<f32> = Simd4<f32>.loadF16(bytes, at: 0)
-        v.reduce_add()
+        v.reduceAdd()
     }
 
     pub static fun prefixXor64(_ quoteMask: u64) -> u64 {
@@ -22,10 +22,10 @@ pub struct Phase31Kernels {
 
     pub static fun scanMask64(_ buf: Span<u8>, target: u8) -> u64 {
         let needle: Simd16<u8> = Simd16<u8>.splat(target)
-        let m0: Simd16<u8> = Simd16<u8>.load(buf, at: 0).eq_mask(needle)
-        let m1: Simd16<u8> = Simd16<u8>.load(buf, at: 16).eq_mask(needle)
-        let m2: Simd16<u8> = Simd16<u8>.load(buf, at: 32).eq_mask(needle)
-        let m3: Simd16<u8> = Simd16<u8>.load(buf, at: 48).eq_mask(needle)
+        let m0: Simd16<u8> = Simd16<u8>.load(buf, at: 0).eqMask(needle)
+        let m1: Simd16<u8> = Simd16<u8>.load(buf, at: 16).eqMask(needle)
+        let m2: Simd16<u8> = Simd16<u8>.load(buf, at: 32).eqMask(needle)
+        let m3: Simd16<u8> = Simd16<u8>.load(buf, at: 48).eqMask(needle)
         m0.movemask64(m1, m2, m3)
     }
 }

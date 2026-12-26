@@ -2,7 +2,7 @@
 ///
 /// Resolves types (`u8`..`usize`, `bool`, `void`, `Str`, `Span<T>`) and indexes all top-level
 /// functions and `struct` static methods into a flat L1-resident `Span<u64>` symbol table
-/// (stride-4 words per symbol: `[name_hash, meta, node_and_file, packed_param_types]`).
+/// (canonical stride-10 words per symbol).
 proven mod compiler.sema.symbols_overload
 
 use compiler.sema.symbols_defaults
@@ -243,7 +243,7 @@ pub struct SemaOverload {
         functionNode: u32, retTypeNode: u32, _ meta: Span<u32>, sbase: usize, stride: usize,
         syms: inout Span<u64>, symbolState: inout Span<u32>
     ) {
-        if stride < 10 || sbase +% 9 >= syms.count {
+        if sbase +% 9 >= syms.count {
             return
         }
         let returnType: u32 = meta[0]
@@ -405,9 +405,8 @@ pub struct SemaOverload {
 
     /// Computes the 64-bit FNV-1a hash of `"#ep:<fnKey>:<argIdx>"` for per-parameter enum owner prefix lookup.
     pub static fun markOwnedReceiver(receiverAux: u32, sbase: usize, stride: usize, syms: inout Span<u64>) {
-        if stride < 10 || sbase +% 9 >= syms.count {
-            return
-        }
+        let _u: usize = stride
+        if sbase +% 9 >= syms.count { return }
         let mode: u32 = receiverAux & Wire.paramModeMask
         if mode == Wire.paramModeMutatingSelf {
             syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symMutatingSelfBit)
@@ -420,9 +419,8 @@ pub struct SemaOverload {
 
     /// Returns `true` iff method symbol `symbolIndex` consumes its receiver.
     pub static fun markComputedAccessor(fAux: u32, sbase: usize, stride: usize, syms: inout Span<u64>) {
-        if stride < 10 || sbase +% 9 >= syms.count {
-            return
-        }
+        let _u: usize = stride
+        if sbase +% 9 >= syms.count { return }
         if (fAux & Wire.funGetterFlag) != 0 {
             syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symGetterBit)
         }
@@ -437,7 +435,7 @@ pub struct SemaOverload {
     /// `Wire.symRegThrowsBit` when eligible for zero-global register `throws(E)` ABI (`%al_throw`).
     private static fun registerThrowsErrorOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        functionNode: u32, retSemaTy: u32, fnKey: u64, fileIdentifier: u32, sbase: usize, stride: usize,
+        functionNode: u32, retSemaTy: u32, fnKey: u64, fileIdentifier: u32, sbase: usize,
         syms: inout Span<u64>, symbolState: inout Span<u32>
     ) {
         let metaOff = AstArena.nodeA(ast, functionNode) as usize
@@ -448,7 +446,7 @@ pub struct SemaOverload {
         let errTok: u32 = AstArena.nodeToken(ast, throwsN)
         let errTy: u32 = SemaMeta.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolState[0], throwsN)
         let isScalarRet: bool = retSemaTy == SemaTy.typeVoid || (retSemaTy >= 1 && retSemaTy <= 10) || retSemaTy == 40 || retSemaTy == 41
-        if isScalarRet && errTy != SemaTy.typeUser && stride >= 10 && sbase +% 9 < syms.count {
+        if isScalarRet && errTy != SemaTy.typeUser && sbase +% 9 < syms.count {
             syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symRegThrowsBit)
         }
         let epKey: u64 = SemaOverload.paramEnumPrefixKey(fnKey, 15)
@@ -456,9 +454,9 @@ pub struct SemaOverload {
         SemaDefaults.registerEntry(epKey, returnType: errTy, parameterCount: 0, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: errTok, node: 0, nameToken: 0, packed: prefH, &syms, &symbolState)
     }
 
-    private static fun markOpaqueParam(_ ast: Span<u32>, _ extra: Span<u32>, _ meta: Span<u32>, sbase: usize, stride: usize, syms: inout Span<u64>) {
+    private static fun markOpaqueParam(_ ast: Span<u32>, _ extra: Span<u32>, _ meta: Span<u32>, sbase: usize, syms: inout Span<u64>) {
         let opqIdx: u32 = SemaProto.findOpaqueParamIndex(ast, extra, pOffset: meta[6] as usize, pCount: meta[7] as usize)
-        if opqIdx != 0xFFFF_FFFF && stride >= 10 && sbase +% 9 < syms.count {
+        if opqIdx != 0xFFFF_FFFF && sbase +% 9 < syms.count {
             syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symOpaqueParamBit) | (((opqIdx & 0x0F) as u64) << 48)
         }
     }
@@ -487,11 +485,11 @@ pub struct SemaOverload {
         if meta[7] > 0 && (meta[6] as usize) < extra.count {
             SemaOverload.markOwnedReceiver(receiverAux: AstArena.nodeAux(ast, extra[meta[6] as usize]), sbase: sbase, stride: stride, &syms)
         }
-        SemaOverload.markOpaqueParam(ast, extra, meta, sbase: sbase, stride: stride, &syms)
+        SemaOverload.markOpaqueParam(ast, extra, meta, sbase: sbase, &syms)
         SemaProto.markSynthValueMethod(src, tokens, ast, extra, meta, functionNode: functionNode, sbase: sbase, stride: stride, symCount: symbolState[0], &syms)
         SemaOverload.stampRetOwnerTok(src, tokens, ast, extra, meta, functionNode: functionNode, sbase: sbase, stride: stride, &syms)
         SemaOverload.registerParamEnumOwners(meta[6] as usize, meta[7], fnKey: syms[sbase], src, tokens, ast, extra, fileIdentifier: meta[2], &syms, &symbolState)
-        SemaOverload.registerThrowsErrorOwner(src, tokens, ast, extra, functionNode: functionNode, retSemaTy: meta[0], fnKey: syms[sbase], fileIdentifier: meta[2], sbase: sbase, stride: stride, &syms, &symbolState)
+        SemaOverload.registerThrowsErrorOwner(src, tokens, ast, extra, functionNode: functionNode, retSemaTy: meta[0], fnKey: syms[sbase], fileIdentifier: meta[2], sbase: sbase, &syms, &symbolState)
         SemaOverload.registerOverloadDefaultAliases(src, tokens, ast, extra, meta, functionNode: functionNode, sbase: sbase, stride: stride, &syms, &symbolState)
         SemaOverload.registerInitAliases(src, tokens, ast, extra, meta, sbase: sbase, stride: stride, &syms, &symbolState)
     }

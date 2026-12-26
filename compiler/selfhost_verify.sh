@@ -42,6 +42,10 @@ link_stage_obj() {
 }
 
 SEED_OPT="${AL_SEED_OPT:--O0}"
+SEED_LDFLAGS=(-lm)
+if [ "$(uname -s)" = "Linux" ]; then
+  SEED_LDFLAGS=(-rdynamic -lm -lpthread -ldl)
+fi
 PREBUILT_AL="${AL_SELFHOST_PREBUILT_AL:-}"
 REF_HASH="${AL_SELFHOST_REF_HASH:-}"
 
@@ -75,7 +79,7 @@ else
   gzip -dc seed/al_seed.c.gz > "$TMP/al_seed.c"
   "${CC:-cc}" -std=c11 -Wpedantic "$SEED_OPT" -Wall -Wextra -Werror \
     -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits \
-    "$TMP/al_seed.c" -lm -o "$TMP/al_0"
+    "$TMP/al_seed.c" "${SEED_LDFLAGS[@]}" -o "$TMP/al_0"
 
   echo "=== [al Import Graph, Strict lowerCamelCase Lint, Check & RUP-Certified Verify] ==="
   PURE_CNT=$("$TMP/al_0" resolve compiler/driver/al_cli.al | wc -l | tr -d ' ')
@@ -143,7 +147,7 @@ echo "=== [Wheeler DDC C11 Round-Trip | ZERO C shims!] LLVM-built Stage-2 vs C11
 "$AL_1" emit-c --auto -o "$TMP/al_c.c" compiler/driver/al_cli.al
 clang "$SEED_OPT" -std=c11 -Wpedantic -Wall -Wextra -Werror \
   -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits \
-  "$TMP/al_c.c" -lm -o "$TMP/al_c"
+  "$TMP/al_c.c" "${SEED_LDFLAGS[@]}" -o "$TMP/al_c"
 "$TMP/al_c" build-obj --auto -O3 -o "$TMP/al_c.o" compiler/driver/al_cli.al
 H_OC="$(sha256_file "$TMP/al_c.o")"
 echo "SHA-256(al_c.o) = $H_OC"
@@ -162,15 +166,22 @@ file "$TMP/blake_x64.o" "$TMP/blake_wasm.o"
 JOBS="${AL_SELFHOST_JOBS:-6}"
 if [ "${AL_SELFHOST_SKIP_DUP_STDLIB:-0}" != "1" ]; then
   echo ""
-  echo "=== [al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (133/133 PASS, parallel)] ==="
+  echo "=== [al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (parallel)] ==="
   TEST_FILES=(
+    std/collections/array.al
+    std/collections/dictionary.al
+    std/collections/output_span.al
     std/collections/ring.al
     std/concurrency/atomic.al
     std/concurrency/parallel.al
     std/concurrency/thread.al
     std/concurrency/worksteal.al
     std/core/arena.al
+    std/core/box.al
+    std/core/numeric.al
     std/core/ops.al
+    std/core/range.al
+    std/core/shared.al
     std/core/units.al
     std/crypto/aes_gcm.al
     std/crypto/blake2b.al
@@ -179,13 +190,22 @@ if [ "${AL_SELFHOST_SKIP_DUP_STDLIB:-0}" != "1" ]; then
     std/crypto/hkdf.al
     std/crypto/hmac.al
     std/crypto/keccak.al
+    std/crypto/ml_dsa_ntt.al
     std/crypto/ml_kem.al
     std/crypto/ml_kem_ntt.al
+    std/crypto/ml_kem_ntt16.al
     std/crypto/obfuscation.al
     std/crypto/poly1305.al
     std/crypto/sha256.al
+    std/crypto/sha512.al
     std/crypto/siphash.al
     std/crypto/x25519.al
+    std/encoding/csv.al
+    std/encoding/json/json.al
+    std/encoding/json/jsonpath.al
+    std/encoding/protobuf/wire.al
+    std/encoding/toml.al
+    std/encoding/yaml.al
     std/graphics/font/font.al
     std/graphics/font/font_gpos.al
     std/graphics/font/font_var.al
@@ -201,102 +221,64 @@ if [ "${AL_SELFHOST_SKIP_DUP_STDLIB:-0}" != "1" ]; then
     std/graphics/vector/svg.al
     std/graphics/vector/vector_morph.al
     std/graphics/vector/vector_outline.al
-    std/net/quic/quic.al
-    std/net/quic/quic_frame.al
-    std/net/quic/quic_header.al
-    std/net/quic/quic_loss.al
-    std/net/quic/quic_packet.al
-    std/net/quic/quic_transport.al
-    std/net/tls/tls13.al
-    std/net/tls/tls13_handshake.al
-    std/net/tls/tls13_keys.al
-    std/net/tls/tls13_record.al
-    std/net/tls/x509.al
-    std/encoding/bencode.al
-    std/encoding/cbor.al
-    std/encoding/csv.al
-    std/encoding/ini.al
-    std/encoding/json/json.al
-    std/encoding/msgpack.al
-    std/encoding/protobuf/wire.al
-    std/encoding/toml.al
-    std/encoding/xml.al
-    std/encoding/yaml.al
     std/http/h1/parser.al
     std/http/h2/hpack.al
     std/http/h3/qpack.al
+    std/lisp/mod.al
     std/math/float_math.al
-    std/math/matrix4.al
     std/math/simd.al
-    std/math/vec3.al
-    std/ml/attention.al
+    std/ml/c_api.al
     std/ml/dequant.al
-    std/ml/gguf.al
-    std/ml/kv_cache.al
     std/ml/low_prec_fp.al
-    std/ml/matmul.al
-    std/ml/norm.al
-    std/ml/quant_ops.al
     std/ml/rope.al
-    std/ml/sampler.al
-    std/ml/tokenizer.al
     std/ml/transformer.al
-    std/ml/weights.al
-    std/text/base64.al
-    std/text/format.al
+    std/net/quic/quic.al
+    std/net/quic/quic_packet.al
+    std/net/tls/tls13.al
+    std/net/tls/tls13_keys.al
+    std/net/tls/tls13_record.al
+    std/sandbox/mod.al
     std/text/glob.al
-    std/text/hex.al
-    std/text/regex.al
-    std/text/scanner.al
-    std/text/unicode.al
+    std/text/string.al
     std/text/utf8.al
-    std/ui/app/app.al
-    std/ui/app/bridge.al
-    std/ui/app/widget.al
-    std/ui/canvas/canvas.al
-    std/ui/canvas/compositor.al
-    std/ui/canvas/frame.al
-    std/ui/canvas/painter.al
-    std/ui/components/button.al
-    std/ui/components/card.al
-    std/ui/components/dialog.al
-    std/ui/components/input.al
-    std/ui/components/list.al
-    std/ui/components/scroll.al
-    std/ui/components/toggle.al
-    std/ui/core/color.al
-    std/ui/core/geometry.al
+    std/ui/core/engine.al
     std/ui/core/layout.al
-    std/ui/core/style.al
     std/ui/core/theme.al
-    std/ui/events/event.al
-    std/ui/events/focus.al
-    std/ui/events/hit_test.al
-    std/ui/events/router.al
-    std/ui/state/binding.al
-    std/ui/state/computed.al
-    std/ui/state/signal.al
-    std/ui/state/store.al
-    std/ui/tree/diff.al
-    std/ui/tree/element.al
-    std/ui/tree/key.al
-    std/ui/tree/reconciler.al
-    compiler/tests/t_core_ops.al
-    compiler/tests/t_generics_and_traits.al
-    compiler/tests/t_throws_and_defer.al
-    compiler/tests/t_async_and_actors.al
-    compiler/tests/t_closures_and_hof.al
-    compiler/tests/t_collections_and_maps.al
-    compiler/tests/t_enums_and_patterns.al
-    compiler/tests/t_comptime_and_macros.al
-    compiler/tests/t_structs_and_methods.al
-    compiler/tests/t_slices_forin_decomp.al
-    compiler/tests/t_test_assertions.al
+    std/ui/dsl/accessibility_tree.al
+    compiler/tests/t_actor_sendable_isolation.al
+    compiler/tests/t_async_let.al
+    compiler/tests/t_codegen_regressions.al
+    compiler/tests/t_collections_stress_suite.al
+    compiler/tests/t_cross_mod_caps_closures_any.al
+    compiler/tests/t_extern_c_and_import_c.al
+    compiler/tests/t_f32_literal_typing.al
+    compiler/tests/t_ffi_zero_copy.al
+    compiler/tests/t_freeze_and_willreturn.al
+    compiler/tests/t_guards_defer_err_macros.al
+    compiler/tests/t_inline_asm.al
     compiler/tests/t_nested_mut_and_noop.al
-    compiler/tests/t_overloads_and_defaults.al
-    compiler/tests/t_receiver_and_property_syntax.al
     compiler/tests/t_nested_scopes.al
+    compiler/tests/t_overloads_and_defaults.al
+    compiler/tests/t_post_ra_ct_hardening.al
+    compiler/tests/t_primitive_props.al
+    compiler/tests/t_protocol_synthesis_and_props.al
+    compiler/tests/t_ptr_arith.al
+    compiler/tests/t_raw_enums_and_prim_static.al
+    compiler/tests/t_receiver_and_property_syntax.al
+    compiler/tests/t_rtsan_and_pco_flags.al
+    compiler/tests/t_sema_layout_and_niche.al
+    compiler/tests/t_shift_literal_widening.al
+    compiler/tests/t_simd2_f64_simd8_u16.al
+    compiler/tests/t_simd_operators.al
+    compiler/tests/t_slices_forin_decomp.al
+    compiler/tests/t_stdlib_integration_suite.al
     compiler/tests/t_string_escapes.al
+    compiler/tests/t_struct_key_dict_and_abi.al
+    compiler/tests/t_structs_enums_throws.al
+    compiler/tests/t_test_assertions.al
+    compiler/tests/t_trusted_boundary_attr.al
+    compiler/tests/t_ubsan_and_batch.al
+    compiler/tests/t_while_and_nested_lvalue.al
   )
   FAIL_LOG="$TMP/suite_fail.log"
   : > "$FAIL_LOG"

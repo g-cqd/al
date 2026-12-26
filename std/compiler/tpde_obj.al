@@ -1,6 +1,6 @@
 /// `al.std.compiler.tpde_obj` — Zero-allocation relocatable object file writer emitting valid
 /// **ELF64** (`ET_REL` for Linux x86-64 / ARM64) and **Mach-O 64-bit** (`MH_OBJECT` for macOS
-/// ARM64) relocatable `.o` buffers directly from `TpdeArm64` / `TpdeX86_64` machine code,
+/// ARM64) relocatable `.o` buffers directly from `TpdeArm64` / `TpdeX8664` machine code,
 /// including cross-package weak generic symbol linkage (`N_WEAK_DEF` `0x0080` in Mach-O `n_desc`
 /// and `STB_WEAK` `2` in ELF64 `st_info`) (`proven`, `no_alloc`, `no_recursion`).
 ///

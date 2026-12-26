@@ -39,7 +39,7 @@ pub struct TypedSpanHelper {
         let raw: *f32 = buf.rawPtr
         let view1: Span<f32> = unsafe { raw[0..buf.count] }
         let view2: Span<f32> = unsafe { Span(raw, count: buf.count) }
-        let view3: Span<f32> = unsafe { UnsafeRawBuffer.makeSpan<f32>(raw, buf.count) }
+        let view3: Span<f32> = unsafe { Span(raw, count: buf.count) }
         (view1[idx] + view2[idx] + view3[idx]) / 3.0
     }
 }

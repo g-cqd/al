@@ -141,7 +141,7 @@ pub struct OptPipeline: Sendable {
         optLevel >= 3 ? 8 : 4
     }
 
-    /// W14: Authorizes bypassing LLVM FastISel via `TpdeArm64`/`TpdeX86_64` + `TpdeObjWriter`
+    /// W14: Authorizes bypassing LLVM FastISel via `TpdeArm64`/`TpdeX8664` + `TpdeObjWriter`
     /// during `al build --fast` / `al dev` (`optLevel == 0`, native `arm64`/`x64` only,
     /// no inline asm, no Objective-C/Metal bridge, and never on `secret` / `constant_time`).
     pub static fun canUseTpdeFast(

@@ -12,9 +12,8 @@ use compiler.parser.cursor
 /// Pure proof-flag analyzer & LLVM-C pass helpers for `DriverCapiOps` and `DriverLlvmOpt`.
 pub struct DriverLlvmPco {
     private static fun symGlobal(_ name: Str) -> u64 {
-        let macDef: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0xFFFF_FFFF_FFFF_FFFE) }
-        let p1: u64 = DriverCapiRtCore.sym(macDef, name)
-        p1 != 0 ? p1 : DriverCapiRtCore.sym(unsafe { UnsafeRawBuffer.u64ToPointer(0) }, name)
+        let rtldDef: Str = unsafe { UnsafeRawBuffer.u64ToPointer(Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE) }
+        DriverCapiRtCore.sym(rtldDef, name)
     }
 
     private static fun symLib(_ lib: Str, _ name: Str) -> u64 {

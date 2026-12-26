@@ -106,7 +106,7 @@ private fun benchComputeAndCrypto(_ raw: Span<u8>) -> u64 {
         v3 = v3.fma(mulV, addV)
     }
     let dtFma: u64 = BenchClock.nowNanoseconds() -% t4
-    sink = sink +% ((v0.reduce_add() + v1.reduce_add() + v2.reduce_add() + v3.reduce_add()) as u64)
+    sink = sink +% ((v0.reduceAdd() + v1.reduceAdd() + v2.reduceAdd() + v3.reduceAdd()) as u64)
     let gflops: f64 = ((32.0 * (fmaIters as f64)) / 1_000_000_000.0) / ((dtFma as f64) / 1_000_000_000.0)
 
     // SwissTable Dictionary<u64, u64> lookup throughput (Simd16 + keyed SipHash-1-3)

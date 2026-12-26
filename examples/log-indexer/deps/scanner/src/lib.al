@@ -32,8 +32,8 @@ pub struct LogScanner {
         limit buf.count - i {
             if buf.count - i >= 16 {
                 let chunk = Simd16<u8>.load(buf, at: i)
-                let eq: Simd16<u8> = chunk.eq_mask(mask)
-                if eq.all_zero() {
+                let eq: Simd16<u8> = chunk.eqMask(mask)
+                if eq.allZero() {
                     i += 16
                     continue
                 }

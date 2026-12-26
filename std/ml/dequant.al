@@ -55,7 +55,7 @@ spec {
         vAcc = vAcc.add(Simd4<f32>.load(a, at: i).mul(Simd4<f32>.load(b, at: i)))
         i +%= 4
     }
-    var acc: f32 = vAcc.reduce_add()
+    var acc: f32 = vAcc.reduceAdd()
     for i < count limit 4 {
         acc += a[i] * b[i]
         i +%= 1
@@ -78,7 +78,7 @@ spec {
         vAcc = va.fma(vb, vAcc)
         i +%= 4
     }
-    var acc: f32 = vAcc.reduce_add()
+    var acc: f32 = vAcc.reduceAdd()
     for i < count limit 4 {
         acc = Math.fma32(a[i], b[i], acc)
         i +%= 1
@@ -101,7 +101,7 @@ spec {
         vAcc = va.fma(vb, vAcc)
         i +%= 4
     }
-    var acc: f32 = vAcc.reduce_add()
+    var acc: f32 = vAcc.reduceAdd()
     for i < count limit 4 {
         acc = Math.fma32(a[i], b[i], acc)
         i +%= 1
@@ -124,7 +124,7 @@ spec {
         vAcc = va.fma(vb, vAcc)
         i +%= 4
     }
-    var acc: f32 = vAcc.reduce_add()
+    var acc: f32 = vAcc.reduceAdd()
     for i < count limit 4 {
         acc = Math.fma32(a[i], b[i], acc)
         i +%= 1
@@ -282,7 +282,7 @@ pub struct BlockDequant: Sendable {
         v1 = v1.add(Simd4<f32>.load(tmpW, at: 20).mul(Simd4<f32>.load(x, at: xOff +% 20)))
         v0 = v0.add(Simd4<f32>.load(tmpW, at: 24).mul(Simd4<f32>.load(x, at: xOff +% 24)))
         v1 = v1.add(Simd4<f32>.load(tmpW, at: 28).mul(Simd4<f32>.load(x, at: xOff +% 28)))
-        v0.add(v1).reduce_add()
+        v0.add(v1).reduceAdd()
     }
 
     @inline(always)
@@ -296,7 +296,7 @@ pub struct BlockDequant: Sendable {
         v1 = Simd4<f32>.load(tmpW, at: 20).fma(Simd4<f32>.load(x, at: xOff +% 20), v1)
         v0 = Simd4<f32>.load(tmpW, at: 24).fma(Simd4<f32>.load(x, at: xOff +% 24), v0)
         v1 = Simd4<f32>.load(tmpW, at: 28).fma(Simd4<f32>.load(x, at: xOff +% 28), v1)
-        v0.add(v1).reduce_add()
+        v0.add(v1).reduceAdd()
     }
 
     @inline(always)

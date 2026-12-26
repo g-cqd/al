@@ -48,7 +48,7 @@ pub fun al_simd16_tbl(t: Simd16<u8>, idx: Simd16<u8>) -> Simd16<u8> {
 @export("C")
 pub fun al_aes_clmul(state: Simd16<u8>, key: Simd16<u8>, a: u64, b: u64) -> u64 {
     let enc: Simd16<u8> = state.aese(key)
-    let v4: Simd4<u32> = enc.as_simd4()
+    let v4: Simd4<u32> = enc.asSimd4()
     Bits.clmul64(a, b) ^ (v4[0] as u64)
 }
 
@@ -58,6 +58,11 @@ pub fun al_vadd_slice(dst: inout Span<f32>, a: Span<f32>, b: Span<f32>, n: usize
     for i in 0..n {
         dst[i] = a[i] + b[i]
     }
+}
+
+@export("C")
+pub fun al_branchless_select(cond: bool, a: u64, b: u64) -> u64 {
+    cond ? a : b
 }
 EOF
 
@@ -106,7 +111,9 @@ check_target "x86_64-zen4"   "vaddps.*%zmm"                                "AMD 
 check_target "x86_64-zen5"   "vaddps.*%zmm"                                "AMD Zen 5 (znver5 vaddps zmm)"
 check_target "x86"           "paddd.*%xmm"                                 "32-bit x86 i686 SSE2 (paddd xmm)"
 check_target "riscv64"       "rev8|cpop"                                   "RV64GC+Zbb (rev8/cpop)"
+check_target "riscv64"       "czero\.(eqz|nez)"                            "RV64GC+Zicond (czero.eqz/czero.nez)"
 check_target "riscv64-rvv"   "vadd\.vv|vsetvli"                            "RV64GC+RVV 1.0 (vsetvli/vadd.vv)"
+check_target "riscv64-rvv"   "czero\.(eqz|nez)"                            "RV64GC+RVV+Zicond (czero.eqz/nez)"
 check_target "wasm32"        "i8x16\.swizzle"                              "WASM32 SIMD128 (i8x16.swizzle)"
 
 echo "=== Multi-Arch Gate Summary: $PASS passed, $FAIL failed ==="

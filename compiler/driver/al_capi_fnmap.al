@@ -447,10 +447,8 @@ pub struct DriverCapiFnMap {
     }
 
     private static fun resolveGetValueName2() -> u64 {
-        let macDef: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0xFFFF_FFFF_FFFF_FFFE) }
-        let p1: u64 = DriverCapiRtCore.sym(macDef, "LLVMGetValueName2")
-        if p1 != 0 { return p1 }
-        DriverCapiRtCore.sym(unsafe { UnsafeRawBuffer.u64ToPointer(0) }, "LLVMGetValueName2")
+        let rtldDef: Str = unsafe { UnsafeRawBuffer.u64ToPointer(Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE) }
+        DriverCapiRtCore.sym(rtldDef, "LLVMGetValueName2")
     }
 
     /// Cold error-path helper: scans declared LLVM functions in `ct[18]` for edit distance `<= 2`

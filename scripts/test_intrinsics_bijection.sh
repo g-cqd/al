@@ -105,16 +105,21 @@ if '0x656469727473' in open("compiler/emit/llvm_expr_p4.al", encoding="utf-8").r
 if 'rtk != 1 && rtk != 11' in open("compiler/emit/llvm_expr_emit2.al", encoding="utf-8").read():
     direct_lowered.update({("ObjC", "load"), ("ObjC", "store")})
 
+def camel_to_snake(name: str) -> str:
+    s = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name)
+    return s.lower()
+
 def is_lowered(owner: str, name: str) -> bool:
     if (owner, name) in direct_lowered:
         return True
-    exact = f"{owner}__{name}"
-    if exact in capi_syms:
-        return True
-    if any(s.startswith(f"{owner}__{name}_") for s in capi_syms):
-        return True
-    if owner == "Simd4" and f"Simd4F32__{name}" in capi_syms:
-        return True
+    candidates = [name, camel_to_snake(name)]
+    for cand in candidates:
+        if f"{owner}__{cand}" in capi_syms:
+            return True
+        if any(s.startswith(f"{owner}__{cand}_") for s in capi_syms):
+            return True
+        if owner == "Simd4" and f"Simd4F32__{cand}" in capi_syms:
+            return True
     return False
 
 # Bijection ratchet reached ZERO pending stubs (t610: 17 -> 0 phantoms!)
@@ -217,13 +222,22 @@ pub fun main() -> i32 {
 }
 EOF
 
+cat > "$TMP/probe_bad_simd_snake.al" <<'EOF'
+mod probe_bad_simd_snake
+pub fun main() -> i32 {
+    let v = Simd4<u32>.splat(1)
+    let _w: u32 = v.reduce_add()
+    0
+}
+EOF
+
 cat > "$TMP/probe_ok.al" <<'EOF'
 mod probe_ok
 pub fun main() -> i32 {
     let p: u32 = Bits.popcount32(7)
     let f: f32 = Math.fma32(1.0, 2.0, 3.0)
     let v = Simd4<u32>.splat(p)
-    let _x: u32 = v.lane(0)
+    let _x: u32 = v.reduceAdd()
     (f as i32)
 }
 EOF
@@ -233,7 +247,8 @@ for bad in \
   "$TMP/probe_bad_math.al" \
   "$TMP/probe_bad_arity_bits.al" \
   "$TMP/probe_bad_arity_math.al" \
-  "$TMP/probe_bad_simd.al"; do
+  "$TMP/probe_bad_simd.al" \
+  "$TMP/probe_bad_simd_snake.al"; do
   if "$PROBE_AL" check "$bad" >/dev/null 2>&1; then
     echo "FAIL: al check accepted invalid intrinsic probe: $bad" >&2
     exit 1

@@ -15,6 +15,13 @@ pub struct DriverCapiRtBench {
         g
     }
 
+    private static fun loadAtomicI64(_ api: Span<u64>, _ ct: Span<u64>, ptr: u64) -> u64 {
+        let ld: u64 = DriverCapiRtCore.c4(api[33], ct[19], ct[5], ptr, "" as u64)
+        let _al: u64 = DriverCapiRtCore.c2(api[68], ld, 8)
+        let _or: u64 = DriverCapiRtCore.c2(api[92], ld, 2)
+        ld
+    }
+
     /// Initializes the 4 global `i64` counters into `gs[0..4)` and defines `__al_bench_alloc_stat(i32) -> i64`.
     pub static fun initCounters(_ api: Span<u64>, _ ct: Span<u64>, gs: inout Span<u64>) {
         let empty: u64 = ""
@@ -31,10 +38,10 @@ pub struct DriverCapiRtBench {
         let _lnk: u64 = DriverCapiRtCore.c2(api[6], fnV, 5)
         let _eb: u64 = DriverCapiRtCore.c2(api[3], b, DriverCapiRtCore.c3(api[4], ct[17], fnV, "entry" as u64))
         let idx: u64 = DriverCapiRtCore.c2(api[5], fnV, 0)
-        let v0: u64 = DriverCapiRtCore.c4(api[33], b, ct[5], gs[0], empty)
-        let v1: u64 = DriverCapiRtCore.c4(api[33], b, ct[5], gs[1], empty)
-        let v2: u64 = DriverCapiRtCore.c4(api[33], b, ct[5], gs[2], empty)
-        let v3: u64 = DriverCapiRtCore.c4(api[33], b, ct[5], gs[3], empty)
+        let v0: u64 = DriverCapiRtBench.loadAtomicI64(api, ct, ptr: gs[0])
+        let v1: u64 = DriverCapiRtBench.loadAtomicI64(api, ct, ptr: gs[1])
+        let v2: u64 = DriverCapiRtBench.loadAtomicI64(api, ct, ptr: gs[2])
+        let v3: u64 = DriverCapiRtBench.loadAtomicI64(api, ct, ptr: gs[3])
         let eq0: u64 = DriverCapiRtCore.c5(api[45], b, 32, idx, DriverCapiRtCore.c3(api[24], ct[4], 0, 0), empty)
         let eq1: u64 = DriverCapiRtCore.c5(api[45], b, 32, idx, DriverCapiRtCore.c3(api[24], ct[4], 1, 0), empty)
         let eq2: u64 = DriverCapiRtCore.c5(api[45], b, 32, idx, DriverCapiRtCore.c3(api[24], ct[4], 2, 0), empty)
@@ -46,29 +53,23 @@ pub struct DriverCapiRtBench {
         let _ret: u64 = DriverCapiRtCore.c2(api[55], b, s0)
     }
 
-    /// Emits inline counter updates for an allocation of `bytesVal` (`i64`) inside the current basic block.
+    /// Emits monotonic atomic RMW counter updates for an allocation of `bytesVal` (`i64`) (TSan-clean `BS13-C6`).
     pub static fun emitRecordAlloc(_ api: Span<u64>, _ ct: Span<u64>, _ gs: Span<u64>, bytesVal: u64) {
         let empty: u64 = ""
         let b: u64 = ct[19]
         let one: u64 = DriverCapiRtCore.c3(api[24], ct[5], 1, 0)
         let zero: u64 = DriverCapiRtCore.c3(api[24], ct[5], 0, 0)
-        let aOld: u64 = DriverCapiRtCore.c4(api[33], b, ct[5], gs[0], empty)
-        let _sa: u64 = DriverCapiRtCore.c3(api[34], b, DriverCapiRtCore.c4(api[35], b, aOld, one, empty), gs[0])
-        let bOld: u64 = DriverCapiRtCore.c4(api[33], b, ct[5], gs[2], empty)
-        let _sb: u64 = DriverCapiRtCore.c3(api[34], b, DriverCapiRtCore.c4(api[35], b, bOld, bytesVal, empty), gs[2])
+        let _sa: u64 = DriverCapiRtCore.c6(api[91], b, 1, gs[0], one, 2, 0)
+        let _sb: u64 = DriverCapiRtCore.c6(api[91], b, 1, gs[2], bytesVal, 2, 0)
         let isSmall: u64 = DriverCapiRtCore.c5(api[45], b, 37, bytesVal, DriverCapiRtCore.c3(api[24], ct[5], 16_384, 0), empty)
         let incS: u64 = DriverCapiRtCore.c5(api[61], b, isSmall, one, zero, empty)
-        let sOld: u64 = DriverCapiRtCore.c4(api[33], b, ct[5], gs[3], empty)
-        let _ss: u64 = DriverCapiRtCore.c3(api[34], b, DriverCapiRtCore.c4(api[35], b, sOld, incS, empty), gs[3])
+        let _ss: u64 = DriverCapiRtCore.c6(api[91], b, 1, gs[3], incS, 2, 0)
     }
 
-    /// Emits an inline free counter increment inside the current basic block.
+    /// Emits a monotonic atomic RMW free counter increment inside the current basic block (TSan-clean `BS13-C6`).
     pub static fun emitRecordFree(_ api: Span<u64>, _ ct: Span<u64>, _ gs: Span<u64>) {
-        let empty: u64 = ""
-        let b: u64 = ct[19]
         let one: u64 = DriverCapiRtCore.c3(api[24], ct[5], 1, 0)
-        let fOld: u64 = DriverCapiRtCore.c4(api[33], b, ct[5], gs[1], empty)
-        let _sf: u64 = DriverCapiRtCore.c3(api[34], b, DriverCapiRtCore.c4(api[35], b, fOld, one, empty), gs[1])
+        let _sf: u64 = DriverCapiRtCore.c6(api[91], ct[19], 1, gs[1], one, 2, 0)
     }
 
     /// Emits `__al_str_eq(ptr a, ptr b) -> i1` (`strcmp(a, b) == 0`) & `__al_bytes_eq(ptr a, i64 n1, ptr b, i64 n2) -> i1` (`n1 == n2 && (n1 == 0 || memcmp(a, b, n1) == 0)`).

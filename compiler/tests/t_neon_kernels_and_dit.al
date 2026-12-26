@@ -1,5 +1,5 @@
-/// Native ARM64 NEON Kernel Intrinsics (`zip_lo`/`zip_hi`, `umull_lo`/`umull_hi`,
-/// `umlal_lo`/`umlal_hi`, `as_simd2`/`as_simd4`/`as_simd16`, `shl`/`shr`/`and`/`or`),
+/// Native ARM64 NEON Kernel Intrinsics (`zipLo`/`zipHi`, `umullLo`/`umullHi`,
+/// `umlalLo`/`umlalHi`, `asSimd2`/`asSimd4`/`asSimd16`, `shl`/`shr`/`and`/`or`),
 /// `target(neon)` / `target(scalar)` auto-dispatch on struct methods, `@inline(always)` codegen,
 /// interprocedural nested-DIT elision, and 4-way NEON ChaCha20 + Poly1305 + X25519 verification!
 proven mod compiler.tests.t_neon_kernels_and_dit
@@ -17,7 +17,7 @@ pub struct NeonKernelDispatch {
     spec {
         effects no_alloc, no_recursion
     } {
-        a.umull_lo(b).umlal_hi(a, b).reduce_add()
+        a.umullLo(b).umlalHi(a, b).reduceAdd()
     }
 
     /// Portable scalar fallback for non-NEON targets.
@@ -39,26 +39,26 @@ suite "NEON Kernels, Target Dispatch, @inline(always) & Interprocedural DIT" {
         let a = Simd4<u32>.make(10, 20, 30, 40)
         let b = Simd4<u32>.make(3, 4, 5, 6)
         // ZIP1.4S / ZIP2.4S
-        let zlo: Simd4<u32> = a.zip_lo(b)
-        let zhi: Simd4<u32> = a.zip_hi(b)
+        let zlo: Simd4<u32> = a.zipLo(b)
+        let zhi: Simd4<u32> = a.zipHi(b)
         expect(zlo.lane(0) == 10 && zlo.lane(1) == 3 && zlo.lane(2) == 20 && zlo.lane(3) == 4)
         expect(zhi.lane(0) == 30 && zhi.lane(1) == 5 && zhi.lane(2) == 40 && zhi.lane(3) == 6)
         // UMULL.2D / UMULL2.2D / UMLAL.2D / UMLAL2.2D (full 64-bit widening beyond u32 overflow!)
         let bigA = Simd4<u32>.make(0x1_0000, 0x2_0000, 0x3_0000, 0x4_0000)
         let bigB = Simd4<u32>.make(0x1_0000, 0x1_0000, 0x1_0000, 0x1_0000)
-        let loProd: Simd2<u64> = bigA.umull_lo(bigB)
-        let hiProd: Simd2<u64> = bigA.umull_hi(bigB)
+        let loProd: Simd2<u64> = bigA.umullLo(bigB)
+        let hiProd: Simd2<u64> = bigA.umullHi(bigB)
         expect(loProd.lane(0) == 0x1_0000_0000 && loProd.lane(1) == 0x2_0000_0000)
         expect(hiProd.lane(0) == 0x3_0000_0000 && hiProd.lane(1) == 0x4_0000_0000)
-        let fused: Simd2<u64> = loProd.umlal_hi(bigA, bigB)
+        let fused: Simd2<u64> = loProd.umlalHi(bigA, bigB)
         expect(fused.lane(0) == 0x4_0000_0000 && fused.lane(1) == 0x6_0000_0000)
         expect(NeonKernelDispatch.dot4Widening(bigA, bigB) == 0xA_0000_0000)
         // Zero-cost register bitcasts & 1-cycle TBL.16B rotl(8)
-        let r8Tbl: Simd16<u8> = Simd4<u32>.make(0x0201_0003, 0x0605_0407, 0x0A09_080B, 0x0E0D_0C0F).as_simd16()
+        let r8Tbl: Simd16<u8> = Simd4<u32>.make(0x0201_0003, 0x0605_0407, 0x0A09_080B, 0x0E0D_0C0F).asSimd16()
         let v = Simd4<u32>.make(0x1234_5678, 0x9ABC_DEF0, 0x0102_0304, 0xDEAD_BEEF)
-        let r8: Simd4<u32> = v.as_simd16().tbl(r8Tbl).as_simd4()
+        let r8: Simd4<u32> = v.asSimd16().tbl(r8Tbl).asSimd4()
         expect(r8.lane(0) == 0x3456_7812 && r8.lane(1) == 0xBCDE_F09A && r8.lane(3) == 0xADBE_EFDE)
-        let rt4: Simd4<u32> = v.as_simd2().as_simd4()
+        let rt4: Simd4<u32> = v.asSimd2().asSimd4()
         expect(rt4.lane(0) == 0x1234_5678 && rt4.lane(3) == 0xDEAD_BEEF)
         // Lane shifts & bitwise masks
         let s4: Simd4<u32> = a.shl(2).shr(1).and(Simd4<u32>.splat(0xFF))

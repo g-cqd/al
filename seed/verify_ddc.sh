@@ -192,6 +192,10 @@ fi
 SEED_OPT="${AL_SEED_OPT:--O0}"
 CFLAGS=(-std=c11 -Wpedantic "$SEED_OPT" -Wall -Wextra -Werror
   -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits)
+SEED_LDFLAGS=(-lm)
+if [ "$(uname -s)" = "Linux" ]; then
+  SEED_LDFLAGS=(-rdynamic -lm -lpthread -ldl)
+fi
 NCPU="$(detect_ncpu)"
 USE_SPLIT_TU=0
 if [ "${AL_SEED_SPLIT:-1}" != "0" ] && [ "$NCPU" -ge 2 ] && grep -q 'AL_SEED_TU' "$TMP/al_seed.c"; then
@@ -219,7 +223,7 @@ if [ "$USE_SPLIT_TU" = "1" ]; then
       fi
     done
     for pid in "${TU_PIDS[@]}"; do wait "$pid"; done
-    "$cc_bin" "${TU_OBJS[@]}" -lm -o "$TMP/ddc_$IDX/al_seed"
+    "$cc_bin" "${TU_OBJS[@]}" "${SEED_LDFLAGS[@]}" -o "$TMP/ddc_$IDX/al_seed"
   done
 else
   CC_PIDS=()
@@ -228,7 +232,7 @@ else
     mkdir -p "$TMP/ddc_$IDX"
     ver="$("$cc_bin" --version | head -1)"
     echo "  [$IDX/${#COMPILERS[@]}] $cc_bin ($ver)"
-    "$cc_bin" "${CFLAGS[@]}" "$TMP/al_seed.c" -lm -o "$TMP/ddc_$IDX/al_seed" &
+    "$cc_bin" "${CFLAGS[@]}" "$TMP/al_seed.c" "${SEED_LDFLAGS[@]}" -o "$TMP/ddc_$IDX/al_seed" &
     CC_PIDS+=("$!")
   done
   for pid in "${CC_PIDS[@]}"; do

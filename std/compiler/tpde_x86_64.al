@@ -10,12 +10,12 @@
 /// ```al
 /// var code = Span<u8>(stack: 16)
 /// var pos = Span<usize>(stack: 1)
-/// TpdeX86_64.emitRet(&code, &pos) && pos[0] == 1 && code[0] == 0xC3
+/// TpdeX8664.emitRet(&code, &pos) && pos[0] == 1 && code[0] == 0xC3
 /// ```
 proven mod al.std.compiler.tpde_x86_64
 
 /// `al` single-pass x86-64 System V instruction encoder (`proven`, `no_alloc`, `no_recursion`).
-pub struct TpdeX86_64: Sendable {
+pub struct TpdeX8664: Sendable {
     /// System V AMD64 caller-saved integer register mask (`rax=0, rcx=1, rdx=2, rsi=6, rdi=7, r8..r11=8..11`).
     pub static fun sysvCallerSavedMask() -> u32
     spec { effects no_alloc, no_recursion } { 0x0FC7 }
@@ -31,10 +31,10 @@ pub struct TpdeX86_64: Sendable {
 
     private static fun putU32LE(_ val: u32, code: inout Span<u8>, pos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        TpdeX86_64.putB((val & 0xFF) as u8, &code, &pos)
-            && TpdeX86_64.putB(((val >> 8) & 0xFF) as u8, &code, &pos)
-            && TpdeX86_64.putB(((val >> 16) & 0xFF) as u8, &code, &pos)
-            && TpdeX86_64.putB(((val >> 24) & 0xFF) as u8, &code, &pos)
+        TpdeX8664.putB((val & 0xFF) as u8, &code, &pos)
+            && TpdeX8664.putB(((val >> 8) & 0xFF) as u8, &code, &pos)
+            && TpdeX8664.putB(((val >> 16) & 0xFF) as u8, &code, &pos)
+            && TpdeX8664.putB(((val >> 24) & 0xFF) as u8, &code, &pos)
     }
 
     private static fun rexByte(is64: bool, reg: u8, rm: u8) -> u8
@@ -56,12 +56,12 @@ pub struct TpdeX86_64: Sendable {
         let r: u8 = (reg & 7) << 3
         let b: u8 = base & 7
         if b == 4 {
-            return TpdeX86_64.putB(r | 4, &code, &pos) && TpdeX86_64.putB(0x24, &code, &pos)
+            return TpdeX8664.putB(r | 4, &code, &pos) && TpdeX8664.putB(0x24, &code, &pos)
         }
         if b == 5 {
-            return TpdeX86_64.putB(0x40 | r | 5, &code, &pos) && TpdeX86_64.putB(0x00, &code, &pos)
+            return TpdeX8664.putB(0x40 | r | 5, &code, &pos) && TpdeX8664.putB(0x00, &code, &pos)
         }
-        TpdeX86_64.putB(r | b, &code, &pos)
+        TpdeX8664.putB(r | b, &code, &pos)
     }
 
     /// Emits canonical 2-byte VEX (`0xC5`) when `map==1 && !w && (rm&8)==0`, else 3-byte VEX (`0xC4`).
@@ -76,11 +76,11 @@ pub struct TpdeX86_64: Sendable {
         let lBit: u8 = l ? 0x04 : 0x00
         let tail: u8 = invV | lBit | (pp & 3)
         if map == 1 && !w && (rm & 8) == 0 {
-            return TpdeX86_64.putB(0xC5, &code, &pos) && TpdeX86_64.putB(invR | tail, &code, &pos)
+            return TpdeX8664.putB(0xC5, &code, &pos) && TpdeX8664.putB(invR | tail, &code, &pos)
         }
         let b1: u8 = invR | 0x40 | invB | (map & 0x1F)
         let b2: u8 = (w ? 0x80 : 0x00) | tail
-        TpdeX86_64.putB(0xC4, &code, &pos) && TpdeX86_64.putB(b1, &code, &pos) && TpdeX86_64.putB(b2, &code, &pos)
+        TpdeX8664.putB(0xC4, &code, &pos) && TpdeX8664.putB(b1, &code, &pos) && TpdeX8664.putB(b2, &code, &pos)
     }
 
     /// Emits `ADD dst, src` (`0x01`) or `SUB dst, src` (`0x29`) with optional `JNO +2; UD2` overflow trap (`AL-SEC-28`).
@@ -89,23 +89,23 @@ pub struct TpdeX86_64: Sendable {
         code: inout Span<u8>, pos: inout Span<usize>
     ) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        let rex: u8 = TpdeX86_64.rexByte(is64: is64, reg: src, rm: dst)
-        if rex != 0x40 && !TpdeX86_64.putB(rex, &code, &pos) { return false }
+        let rex: u8 = TpdeX8664.rexByte(is64: is64, reg: src, rm: dst)
+        if rex != 0x40 && !TpdeX8664.putB(rex, &code, &pos) { return false }
         let op: u8 = isSub ? 0x29 : 0x01
-        if !TpdeX86_64.putB(op, &code, &pos) || !TpdeX86_64.putB(TpdeX86_64.modRmReg(reg: src, rm: dst), &code, &pos) {
+        if !TpdeX8664.putB(op, &code, &pos) || !TpdeX8664.putB(TpdeX8664.modRmReg(reg: src, rm: dst), &code, &pos) {
             return false
         }
         if provenNoOverflow { return true }
-        TpdeX86_64.putB(0x71, &code, &pos) && TpdeX86_64.putB(0x02, &code, &pos)
-            && TpdeX86_64.putB(0x0F, &code, &pos) && TpdeX86_64.putB(0x0B, &code, &pos)
+        TpdeX8664.putB(0x71, &code, &pos) && TpdeX8664.putB(0x02, &code, &pos)
+            && TpdeX8664.putB(0x0F, &code, &pos) && TpdeX8664.putB(0x0B, &code, &pos)
     }
 
     /// Emits width-exact shift right by `cl`: `SAR dst, cl` (`/7`) for signed or `SHR dst, cl` (`/5`) for unsigned.
     pub static fun emitShrByCl(isSigned: bool, is64: bool, dst: u8, code: inout Span<u8>, pos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        let rex: u8 = TpdeX86_64.rexByte(is64: is64, reg: 0, rm: dst)
-        if rex != 0x40 && !TpdeX86_64.putB(rex, &code, &pos) { return false }
-        TpdeX86_64.putB(0xD3, &code, &pos) && TpdeX86_64.putB(TpdeX86_64.modRmReg(reg: isSigned ? 7 : 5, rm: dst), &code, &pos)
+        let rex: u8 = TpdeX8664.rexByte(is64: is64, reg: 0, rm: dst)
+        if rex != 0x40 && !TpdeX8664.putB(rex, &code, &pos) { return false }
+        TpdeX8664.putB(0xD3, &code, &pos) && TpdeX8664.putB(TpdeX8664.modRmReg(reg: isSigned ? 7 : 5, rm: dst), &code, &pos)
     }
 
     /// Emits 128/256-bit VEX AVX2/SSSE3 vector op (`op`: `0`=VPADDD, `1`=VPXOR, `2`=VPOR, `3`=VPAND, `4`=VPSHUFB).
@@ -115,9 +115,9 @@ pub struct TpdeX86_64: Sendable {
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
         let map: u8 = op == 4 ? 2 : 1
         let opc: u8 = op == 0 ? 0xFE : (op == 1 ? 0xEF : (op == 2 ? 0xEB : (op == 3 ? 0xDB : 0x00)))
-        TpdeX86_64.emitVexPrefix(map: map, w: false, l: is256, pp: 1, reg: dst, vvvv: src1, rm: src2, &code, &pos)
-            && TpdeX86_64.putB(opc, &code, &pos)
-            && TpdeX86_64.putB(TpdeX86_64.modRmReg(reg: dst, rm: src2), &code, &pos)
+        TpdeX8664.emitVexPrefix(map: map, w: false, l: is256, pp: 1, reg: dst, vvvv: src1, rm: src2, &code, &pos)
+            && TpdeX8664.putB(opc, &code, &pos)
+            && TpdeX8664.putB(TpdeX8664.modRmReg(reg: dst, rm: src2), &code, &pos)
     }
 
     /// Emits `VPMOVMSKB dstGpr32, xmm/ymm` (`128`-bit when `!is256`, `256`-bit when `is256`).
@@ -125,9 +125,9 @@ pub struct TpdeX86_64: Sendable {
         is256: bool, dstGpr: u8, srcVec: u8, code: inout Span<u8>, pos: inout Span<usize>
     ) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        TpdeX86_64.emitVexPrefix(map: 1, w: false, l: is256, pp: 1, reg: dstGpr, vvvv: 0, rm: srcVec, &code, &pos)
-            && TpdeX86_64.putB(0xD7, &code, &pos)
-            && TpdeX86_64.putB(TpdeX86_64.modRmReg(reg: dstGpr, rm: srcVec), &code, &pos)
+        TpdeX8664.emitVexPrefix(map: 1, w: false, l: is256, pp: 1, reg: dstGpr, vvvv: 0, rm: srcVec, &code, &pos)
+            && TpdeX8664.putB(0xD7, &code, &pos)
+            && TpdeX8664.putB(TpdeX8664.modRmReg(reg: dstGpr, rm: srcVec), &code, &pos)
     }
 
     /// Emits unaligned 128/256-bit vector load/store `VMOVDQU vec, [baseGpr]` / `VMOVDQU [baseGpr], vec`.
@@ -135,9 +135,9 @@ pub struct TpdeX86_64: Sendable {
         isStore: bool, is256: bool, vec: u8, baseGpr: u8, code: inout Span<u8>, pos: inout Span<usize>
     ) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        TpdeX86_64.emitVexPrefix(map: 1, w: false, l: is256, pp: 2, reg: vec, vvvv: 0, rm: baseGpr, &code, &pos)
-            && TpdeX86_64.putB(isStore ? 0x7F : 0x6F, &code, &pos)
-            && TpdeX86_64.emitModRmMem(reg: vec, base: baseGpr, &code, &pos)
+        TpdeX8664.emitVexPrefix(map: 1, w: false, l: is256, pp: 2, reg: vec, vvvv: 0, rm: baseGpr, &code, &pos)
+            && TpdeX8664.putB(isStore ? 0x7F : 0x6F, &code, &pos)
+            && TpdeX8664.emitModRmMem(reg: vec, base: baseGpr, &code, &pos)
     }
 
     /// Emits 128-bit carryless multiply `VPCLMULQDQ xmmDst, xmmSrc1, xmmSrc2, imm8`.
@@ -145,10 +145,10 @@ pub struct TpdeX86_64: Sendable {
         dst: u8, src1: u8, src2: u8, imm8: u8, code: inout Span<u8>, pos: inout Span<usize>
     ) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        TpdeX86_64.emitVexPrefix(map: 3, w: false, l: false, pp: 1, reg: dst, vvvv: src1, rm: src2, &code, &pos)
-            && TpdeX86_64.putB(0x44, &code, &pos)
-            && TpdeX86_64.putB(TpdeX86_64.modRmReg(reg: dst, rm: src2), &code, &pos)
-            && TpdeX86_64.putB(imm8, &code, &pos)
+        TpdeX8664.emitVexPrefix(map: 3, w: false, l: false, pp: 1, reg: dst, vvvv: src1, rm: src2, &code, &pos)
+            && TpdeX8664.putB(0x44, &code, &pos)
+            && TpdeX8664.putB(TpdeX8664.modRmReg(reg: dst, rm: src2), &code, &pos)
+            && TpdeX8664.putB(imm8, &code, &pos)
     }
 
     /// Emits AES round `VAESENC` (`!isLast`) or final round `VAESENCLAST` (`isLast`) on `xmm0..15`.
@@ -156,9 +156,9 @@ pub struct TpdeX86_64: Sendable {
         isLast: bool, dst: u8, src1: u8, src2: u8, code: inout Span<u8>, pos: inout Span<usize>
     ) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        TpdeX86_64.emitVexPrefix(map: 2, w: false, l: false, pp: 1, reg: dst, vvvv: src1, rm: src2, &code, &pos)
-            && TpdeX86_64.putB(isLast ? 0xDD : 0xDC, &code, &pos)
-            && TpdeX86_64.putB(TpdeX86_64.modRmReg(reg: dst, rm: src2), &code, &pos)
+        TpdeX8664.emitVexPrefix(map: 2, w: false, l: false, pp: 1, reg: dst, vvvv: src1, rm: src2, &code, &pos)
+            && TpdeX8664.putB(isLast ? 0xDD : 0xDC, &code, &pos)
+            && TpdeX8664.putB(TpdeX8664.modRmReg(reg: dst, rm: src2), &code, &pos)
     }
 
     /// Emits 64-bit BMI2 register op: `op=0`: `MULX dst(hi), src1(lo), src2`, `op=1`: `SHRX dst, src1, src2`, `op=2`: `SHLX dst, src1, src2`.
@@ -171,9 +171,9 @@ pub struct TpdeX86_64: Sendable {
         let opc: u8 = isMulx ? 0xF6 : 0xF7
         let vvvv: u8 = isMulx ? src1 : src2
         let rm: u8 = isMulx ? src2 : src1
-        TpdeX86_64.emitVexPrefix(map: 2, w: true, l: false, pp: pp, reg: dst, vvvv: vvvv, rm: rm, &code, &pos)
-            && TpdeX86_64.putB(opc, &code, &pos)
-            && TpdeX86_64.putB(TpdeX86_64.modRmReg(reg: dst, rm: rm), &code, &pos)
+        TpdeX8664.emitVexPrefix(map: 2, w: true, l: false, pp: pp, reg: dst, vvvv: vvvv, rm: rm, &code, &pos)
+            && TpdeX8664.putB(opc, &code, &pos)
+            && TpdeX8664.putB(TpdeX8664.modRmReg(reg: dst, rm: rm), &code, &pos)
     }
 
     /// Emits 64-bit BMI2 non-flag rotate right `RORX dst, src, imm8`.
@@ -181,10 +181,10 @@ pub struct TpdeX86_64: Sendable {
         dst: u8, src: u8, imm8: u8, code: inout Span<u8>, pos: inout Span<usize>
     ) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        TpdeX86_64.emitVexPrefix(map: 3, w: true, l: false, pp: 3, reg: dst, vvvv: 0, rm: src, &code, &pos)
-            && TpdeX86_64.putB(0xF0, &code, &pos)
-            && TpdeX86_64.putB(TpdeX86_64.modRmReg(reg: dst, rm: src), &code, &pos)
-            && TpdeX86_64.putB(imm8, &code, &pos)
+        TpdeX8664.emitVexPrefix(map: 3, w: true, l: false, pp: 3, reg: dst, vvvv: 0, rm: src, &code, &pos)
+            && TpdeX8664.putB(0xF0, &code, &pos)
+            && TpdeX8664.putB(TpdeX8664.modRmReg(reg: dst, rm: src), &code, &pos)
+            && TpdeX8664.putB(imm8, &code, &pos)
     }
 
     /// Emits 64-bit bit-counting ops (`op`: `0`=TZCNT, `1`=LZCNT, `2`=POPCNT).
@@ -193,11 +193,11 @@ pub struct TpdeX86_64: Sendable {
     ) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
         let opc: u8 = op == 0 ? 0xBC : (op == 1 ? 0xBD : 0xB8)
-        TpdeX86_64.putB(0xF3, &code, &pos)
-            && TpdeX86_64.putB(TpdeX86_64.rexByte(is64: true, reg: dst, rm: src), &code, &pos)
-            && TpdeX86_64.putB(0x0F, &code, &pos)
-            && TpdeX86_64.putB(opc, &code, &pos)
-            && TpdeX86_64.putB(TpdeX86_64.modRmReg(reg: dst, rm: src), &code, &pos)
+        TpdeX8664.putB(0xF3, &code, &pos)
+            && TpdeX8664.putB(TpdeX8664.rexByte(is64: true, reg: dst, rm: src), &code, &pos)
+            && TpdeX8664.putB(0x0F, &code, &pos)
+            && TpdeX8664.putB(opc, &code, &pos)
+            && TpdeX8664.putB(TpdeX8664.modRmReg(reg: dst, rm: src), &code, &pos)
     }
 
     /// Emits 64-bit atomic `LOCK XADD [baseGpr], srcGpr` (`!isCmpxchg`) or `LOCK CMPXCHG [baseGpr], srcGpr` (`isCmpxchg`).
@@ -205,17 +205,17 @@ pub struct TpdeX86_64: Sendable {
         isCmpxchg: bool, baseGpr: u8, srcGpr: u8, code: inout Span<u8>, pos: inout Span<usize>
     ) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        TpdeX86_64.putB(0xF0, &code, &pos)
-            && TpdeX86_64.putB(TpdeX86_64.rexByte(is64: true, reg: srcGpr, rm: baseGpr), &code, &pos)
-            && TpdeX86_64.putB(0x0F, &code, &pos)
-            && TpdeX86_64.putB(isCmpxchg ? 0xB1 : 0xC1, &code, &pos)
-            && TpdeX86_64.emitModRmMem(reg: srcGpr, base: baseGpr, &code, &pos)
+        TpdeX8664.putB(0xF0, &code, &pos)
+            && TpdeX8664.putB(TpdeX8664.rexByte(is64: true, reg: srcGpr, rm: baseGpr), &code, &pos)
+            && TpdeX8664.putB(0x0F, &code, &pos)
+            && TpdeX8664.putB(isCmpxchg ? 0xB1 : 0xC1, &code, &pos)
+            && TpdeX8664.emitModRmMem(reg: srcGpr, base: baseGpr, &code, &pos)
     }
 
     /// Emits speculation/load barrier `LFENCE` (`0F AE E8`).
     pub static fun emitLfence(code: inout Span<u8>, pos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        TpdeX86_64.putB(0x0F, &code, &pos) && TpdeX86_64.putB(0xAE, &code, &pos) && TpdeX86_64.putB(0xE8, &code, &pos)
+        TpdeX8664.putB(0x0F, &code, &pos) && TpdeX8664.putB(0xAE, &code, &pos) && TpdeX8664.putB(0xE8, &code, &pos)
     }
 
     /// Emits 64-bit branchless constant-time select `CMOVcc dst, src` (`cond`: `0x4`=E, `0x5`=NE, `0x2`=B, `0xC`=L, etc.).
@@ -223,24 +223,24 @@ pub struct TpdeX86_64: Sendable {
         cond: u8, dst: u8, src: u8, code: inout Span<u8>, pos: inout Span<usize>
     ) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        TpdeX86_64.putB(TpdeX86_64.rexByte(is64: true, reg: dst, rm: src), &code, &pos)
-            && TpdeX86_64.putB(0x0F, &code, &pos)
-            && TpdeX86_64.putB(0x40 | (cond & 0x0F), &code, &pos)
-            && TpdeX86_64.putB(TpdeX86_64.modRmReg(reg: dst, rm: src), &code, &pos)
+        TpdeX8664.putB(TpdeX8664.rexByte(is64: true, reg: dst, rm: src), &code, &pos)
+            && TpdeX8664.putB(0x0F, &code, &pos)
+            && TpdeX8664.putB(0x40 | (cond & 0x0F), &code, &pos)
+            && TpdeX8664.putB(TpdeX8664.modRmReg(reg: dst, rm: src), &code, &pos)
     }
 
     /// Emits near `RET` (`0xC3`).
     pub static fun emitRet(code: inout Span<u8>, pos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        TpdeX86_64.putB(0xC3, &code, &pos)
+        TpdeX8664.putB(0xC3, &code, &pos)
     }
 
     /// Emits a 5-byte `JMP rel32` placeholder (`0xE9 00 00 00 00`) and stores the `rel32` offset in `patchPos[0]`.
     pub static fun emitJmpPlaceholder(code: inout Span<u8>, pos: inout Span<usize>, patchPos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 && patchPos.count >= 1 } {
-        if !TpdeX86_64.putB(0xE9, &code, &pos) { return false }
+        if !TpdeX8664.putB(0xE9, &code, &pos) { return false }
         patchPos[0] = pos[0]
-        TpdeX86_64.putU32LE(0, &code, &pos)
+        TpdeX8664.putU32LE(0, &code, &pos)
     }
 
     /// Patches a previously emitted `JMP rel32` displacement at `dispOffset` to target `targetOffset`.
@@ -259,7 +259,7 @@ pub struct TpdeX86_64: Sendable {
     /// Allocates the lowest available System V caller-saved GPR from `freeMask[0]` (`0xFF` if exhausted).
     pub static fun allocReg(freeMask: inout Span<u32>) -> u8
     spec { effects no_alloc, no_recursion; requires freeMask.count >= 1 } {
-        let m: u32 = freeMask[0] & TpdeX86_64.sysvCallerSavedMask()
+        let m: u32 = freeMask[0] & TpdeX8664.sysvCallerSavedMask()
         if m == 0 { return 0xFF }
         for r in 0..16 {
             let bit: u32 = (1 as u32) << (r as u32)
@@ -276,7 +276,7 @@ pub struct TpdeX86_64: Sendable {
     spec { effects no_alloc, no_recursion; requires freeMask.count >= 1 } {
         if reg < 16 {
             let bit: u32 = (1 as u32) << (reg as u32)
-            if (TpdeX86_64.sysvCallerSavedMask() & bit) != 0 { freeMask[0] = freeMask[0] | bit }
+            if (TpdeX8664.sysvCallerSavedMask() & bit) != 0 { freeMask[0] = freeMask[0] | bit }
         }
     }
 
@@ -307,12 +307,12 @@ suite "al.std.compiler.tpde_x86_64 — Full-Intrinsic x86-64 TPDE Encoder (AVX2,
         var c = Span<u8>(stack: 256)
         var p = Span<usize>(stack: 1)
         // AVX2 128/256-bit: VPADDD, VPXOR, VPOR, VPAND, VPSHUFB, VPMOVMSKB, VMOVDQU (incl r12 SIB & r13 disp8)
-        expect(TpdeX86_64.emitAvx2Alu(op: 0, is256: false, dst: 0, src1: 1, src2: 2, &c, &p))
-        expect(TpdeX86_64.emitAvx2Alu(op: 0, is256: true, dst: 9, src1: 10, src2: 11, &c, &p))
-        expect(TpdeX86_64.emitAvx2Alu(op: 4, is256: true, dst: 8, src1: 9, src2: 10, &c, &p))
-        expect(TpdeX86_64.emitVpmovmskb(is256: true, dstGpr: 8, srcVec: 11, &c, &p))
-        expect(TpdeX86_64.emitVmovdqu(isStore: false, is256: true, vec: 5, baseGpr: 12, &c, &p))
-        expect(TpdeX86_64.emitVmovdqu(isStore: false, is256: true, vec: 6, baseGpr: 13, &c, &p))
+        expect(TpdeX8664.emitAvx2Alu(op: 0, is256: false, dst: 0, src1: 1, src2: 2, &c, &p))
+        expect(TpdeX8664.emitAvx2Alu(op: 0, is256: true, dst: 9, src1: 10, src2: 11, &c, &p))
+        expect(TpdeX8664.emitAvx2Alu(op: 4, is256: true, dst: 8, src1: 9, src2: 10, &c, &p))
+        expect(TpdeX8664.emitVpmovmskb(is256: true, dstGpr: 8, srcVec: 11, &c, &p))
+        expect(TpdeX8664.emitVmovdqu(isStore: false, is256: true, vec: 5, baseGpr: 12, &c, &p))
+        expect(TpdeX8664.emitVmovdqu(isStore: false, is256: true, vec: 6, baseGpr: 13, &c, &p))
         // Bit-exact match against `clang -target x86_64-linux-gnu -march=x86-64-v3 -mpclmul -maes` + `llvm-objdump`!
         expect(c[0] == 0xC5 && c[1] == 0xF1 && c[2] == 0xFE && c[3] == 0xC2)
         expect(c[4] == 0xC4 && c[5] == 0x41 && c[6] == 0x2D && c[7] == 0xFE && c[8] == 0xCB)
@@ -323,16 +323,16 @@ suite "al.std.compiler.tpde_x86_64 — Full-Intrinsic x86-64 TPDE Encoder (AVX2,
 
         // Crypto (VPCLMULQDQ, VAESENC, VAESENCLAST) + BMI2 (MULX, SHRX, SHLX, RORX) + TZCNT/LZCNT/POPCNT
         p[0] = 0
-        expect(TpdeX86_64.emitVpclmulqdq(dst: 8, src1: 9, src2: 10, imm8: 0x11, &c, &p))
-        expect(TpdeX86_64.emitVaesenc(isLast: false, dst: 11, src1: 12, src2: 13, &c, &p))
-        expect(TpdeX86_64.emitVaesenc(isLast: true, dst: 14, src1: 15, src2: 0, &c, &p))
-        expect(TpdeX86_64.emitBmi2(op: 0, dst: 8, src1: 9, src2: 10, &c, &p))
-        expect(TpdeX86_64.emitBmi2(op: 1, dst: 8, src1: 9, src2: 10, &c, &p))
-        expect(TpdeX86_64.emitBmi2(op: 2, dst: 11, src1: 12, src2: 13, &c, &p))
-        expect(TpdeX86_64.emitRorx64(dst: 14, src: 15, imm8: 19, &c, &p))
-        expect(TpdeX86_64.emitBitCount64(op: 0, dst: 8, src: 9, &c, &p))
-        expect(TpdeX86_64.emitBitCount64(op: 1, dst: 10, src: 11, &c, &p))
-        expect(TpdeX86_64.emitBitCount64(op: 2, dst: 12, src: 13, &c, &p))
+        expect(TpdeX8664.emitVpclmulqdq(dst: 8, src1: 9, src2: 10, imm8: 0x11, &c, &p))
+        expect(TpdeX8664.emitVaesenc(isLast: false, dst: 11, src1: 12, src2: 13, &c, &p))
+        expect(TpdeX8664.emitVaesenc(isLast: true, dst: 14, src1: 15, src2: 0, &c, &p))
+        expect(TpdeX8664.emitBmi2(op: 0, dst: 8, src1: 9, src2: 10, &c, &p))
+        expect(TpdeX8664.emitBmi2(op: 1, dst: 8, src1: 9, src2: 10, &c, &p))
+        expect(TpdeX8664.emitBmi2(op: 2, dst: 11, src1: 12, src2: 13, &c, &p))
+        expect(TpdeX8664.emitRorx64(dst: 14, src: 15, imm8: 19, &c, &p))
+        expect(TpdeX8664.emitBitCount64(op: 0, dst: 8, src: 9, &c, &p))
+        expect(TpdeX8664.emitBitCount64(op: 1, dst: 10, src: 11, &c, &p))
+        expect(TpdeX8664.emitBitCount64(op: 2, dst: 12, src: 13, &c, &p))
         expect(c[0] == 0xC4 && c[1] == 0x43 && c[2] == 0x31 && c[3] == 0x44 && c[4] == 0xC2 && c[5] == 0x11)
         expect(c[6] == 0xC4 && c[7] == 0x42 && c[8] == 0x19 && c[9] == 0xDC && c[10] == 0xDD)
         expect(c[11] == 0xC4 && c[12] == 0x62 && c[13] == 0x01 && c[14] == 0xDD && c[15] == 0xF0)
@@ -346,10 +346,10 @@ suite "al.std.compiler.tpde_x86_64 — Full-Intrinsic x86-64 TPDE Encoder (AVX2,
 
         // Concurrency & CT: LOCK XADD [r12], r10; LOCK CMPXCHG [r9], r10; LFENCE; CMOVNE r8, r9
         p[0] = 0
-        expect(TpdeX86_64.emitLockRmw64(isCmpxchg: false, baseGpr: 12, srcGpr: 10, &c, &p))
-        expect(TpdeX86_64.emitLockRmw64(isCmpxchg: true, baseGpr: 9, srcGpr: 10, &c, &p))
-        expect(TpdeX86_64.emitLfence(&c, &p))
-        expect(TpdeX86_64.emitCmov64(cond: 0x05, dst: 8, src: 9, &c, &p))
+        expect(TpdeX8664.emitLockRmw64(isCmpxchg: false, baseGpr: 12, srcGpr: 10, &c, &p))
+        expect(TpdeX8664.emitLockRmw64(isCmpxchg: true, baseGpr: 9, srcGpr: 10, &c, &p))
+        expect(TpdeX8664.emitLfence(&c, &p))
+        expect(TpdeX8664.emitCmov64(cond: 0x05, dst: 8, src: 9, &c, &p))
         expect(c[0] == 0xF0 && c[1] == 0x4D && c[2] == 0x0F && c[3] == 0xC1 && c[4] == 0x14 && c[5] == 0x24)
         expect(c[6] == 0xF0 && c[7] == 0x4D && c[8] == 0x0F && c[9] == 0xB1 && c[10] == 0x11)
         expect(c[11] == 0x0F && c[12] == 0xAE && c[13] == 0xE8)
@@ -358,35 +358,35 @@ suite "al.std.compiler.tpde_x86_64 — Full-Intrinsic x86-64 TPDE Encoder (AVX2,
         // xmm/ymm 16-reg allocator
         var vm = Span<u32>(stack: 1)
         vm[0] = 0xFFFF
-        let v0: u8 = TpdeX86_64.allocVecReg(&vm)
-        let v1: u8 = TpdeX86_64.allocVecReg(&vm)
-        TpdeX86_64.freeVecReg(v0, &vm)
-        expect(v0 == 0 && v1 == 1 && TpdeX86_64.allocVecReg(&vm) == 0)
+        let v0: u8 = TpdeX8664.allocVecReg(&vm)
+        let v1: u8 = TpdeX8664.allocVecReg(&vm)
+        TpdeX8664.freeVecReg(v0, &vm)
+        expect(v0 == 0 && v1 == 1 && TpdeX8664.allocVecReg(&vm) == 0)
     }
 
     test "encodes checked ADD+JNO+UD2, SAR vs SHR, JMP rel32 patching, RET & SysV GPR allocator" {
         var code = Span<u8>(stack: 64)
         var pos = Span<usize>(stack: 1)
         var patch = Span<usize>(stack: 1)
-        expect(TpdeX86_64.emitAddSub(isSub: false, is64: true, provenNoOverflow: false, dst: 0, src: 7, &code, &pos))
+        expect(TpdeX8664.emitAddSub(isSub: false, is64: true, provenNoOverflow: false, dst: 0, src: 7, &code, &pos))
         expect(pos[0] == 7 && code[0] == 0x48 && code[1] == 0x01 && code[2] == 0xF8)
         expect(code[3] == 0x71 && code[4] == 0x02 && code[5] == 0x0F && code[6] == 0x0B)
-        expect(TpdeX86_64.emitShrByCl(isSigned: true, is64: true, dst: 0, &code, &pos))
+        expect(TpdeX8664.emitShrByCl(isSigned: true, is64: true, dst: 0, &code, &pos))
         expect(code[7] == 0x48 && code[8] == 0xD3 && code[9] == 0xF8)
-        expect(TpdeX86_64.emitShrByCl(isSigned: false, is64: true, dst: 0, &code, &pos))
+        expect(TpdeX8664.emitShrByCl(isSigned: false, is64: true, dst: 0, &code, &pos))
         expect(code[10] == 0x48 && code[11] == 0xD3 && code[12] == 0xE8)
-        expect(TpdeX86_64.emitJmpPlaceholder(&code, &pos, &patch))
+        expect(TpdeX8664.emitJmpPlaceholder(&code, &pos, &patch))
         let retOff: usize = pos[0]
-        expect(TpdeX86_64.emitRet(&code, &pos))
-        expect(TpdeX86_64.patchJmp(dispOffset: patch[0], targetOffset: retOff, &code) && code[retOff] == 0xC3)
+        expect(TpdeX8664.emitRet(&code, &pos))
+        expect(TpdeX8664.patchJmp(dispOffset: patch[0], targetOffset: retOff, &code) && code[retOff] == 0xC3)
         var freeMask = Span<u32>(stack: 1)
-        freeMask[0] = TpdeX86_64.sysvCallerSavedMask()
-        let r0: u8 = TpdeX86_64.allocReg(&freeMask)
-        let r1: u8 = TpdeX86_64.allocReg(&freeMask)
-        let r2: u8 = TpdeX86_64.allocReg(&freeMask)
-        let r3: u8 = TpdeX86_64.allocReg(&freeMask)
+        freeMask[0] = TpdeX8664.sysvCallerSavedMask()
+        let r0: u8 = TpdeX8664.allocReg(&freeMask)
+        let r1: u8 = TpdeX8664.allocReg(&freeMask)
+        let r2: u8 = TpdeX8664.allocReg(&freeMask)
+        let r3: u8 = TpdeX8664.allocReg(&freeMask)
         expect(r0 == 0 && r1 == 1 && r2 == 2 && r3 == 6)
-        TpdeX86_64.freeReg(r1, &freeMask)
-        expect(TpdeX86_64.allocReg(&freeMask) == 1)
+        TpdeX8664.freeReg(r1, &freeMask)
+        expect(TpdeX8664.allocReg(&freeMask) == 1)
     }
 }

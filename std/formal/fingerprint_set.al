@@ -1,7 +1,7 @@
 /// SOTA `al` SwissTable SIMD 128-bit Fingerprint Set (`al.std.formal.fingerprint_set`).
 ///
 /// Mirrors `AemiFormal.FormalKernels.FingerprintSet` (Roadmap 0012 + 0037) in 100% `safe` `al`:
-/// - **16-way SIMD control-tag probing** via `Simd16<u8>.load` + `eq_mask` + `movemask` + `Bits.trailingZeros32`
+/// - **16-way SIMD control-tag probing** via `Simd16<u8>.load` + `eqMask` + `movemask` + `Bits.trailingZeros32`
 ///   (compiles directly to ARM64 NEON `CMEQ.16B` + bitmask / x86-64 `PCMPEQB` + `PMOVMSKB`)
 /// - **Mirrored 16-byte control tail** (`ctrl.count == capacity + 16`) eliminating wrap-around branches on group loads
 /// - **Cache-interleaved 128-bit slots** (`slots[idx << 1] = lo`, `slots[(idx << 1) | 1] = hi`, 16 bytes per slot)
@@ -76,7 +76,7 @@ pub struct FingerprintSet {
         let maxGroups: usize = cap >> 3
         for _g in 0..maxGroups {
             let group = Simd16<u8>.load(ctrl, at: groupStart)
-            var matches: u32 = group.eq_mask(tagVec).movemask()
+            var matches: u32 = group.eqMask(tagVec).movemask()
             for _m in 0..16 {
                 if matches == 0 {
                     break
@@ -89,7 +89,7 @@ pub struct FingerprintSet {
                 }
                 matches = matches & (matches -% 1)
             }
-            let empties: u32 = group.eq_mask(emptyVec).movemask()
+            let empties: u32 = group.eqMask(emptyVec).movemask()
             if empties != 0 {
                 let lane = Bits.trailingZeros32(empties) as usize
                 let idx: usize = (groupStart +% lane) & mask

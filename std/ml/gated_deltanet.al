@@ -140,7 +140,7 @@ pub struct GatedDeltaNet: Sendable {
             vProj = vs.fma(vk, vProj)
             c +%= 4
         }
-        var projected: f32 = vProj.reduce_add()
+        var projected: f32 = vProj.reduceAdd()
         for c < kd limit 4 {
             let sv: f32 = state[start +% c] * retention
             state[start +% c] = sv
@@ -159,7 +159,7 @@ pub struct GatedDeltaNet: Sendable {
             vRead = vsNew.fma(vq, vRead)
             c +%= 4
         }
-        var readOut: f32 = vRead.reduce_add()
+        var readOut: f32 = vRead.reduceAdd()
         for c < kd limit 4 {
             let svNew: f32 = Math.fma32(kSlice[c], corr, state[start +% c])
             state[start +% c] = svNew

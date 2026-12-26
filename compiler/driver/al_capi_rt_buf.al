@@ -101,12 +101,10 @@ pub struct DriverCapiRtBuf {
         var idxA = Span<u64>(stack: 2)
         ps[0] = ct[6]
         ps[1] = ct[5]
-        for k in 0..2 {
-            let sbFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, k == 0 ? "UnsafeRawBuffer__str_byte" : "UnsafeRawBuffer__stringByte", fty: DriverCapiRtCore.c4(api[13], ct[2], ps.rawPtr as u64, 2, 0))
-            idxA[0] = DriverCapiRtCore.c2(api[5], sbFn, 1)
-            let ep: u64 = DriverCapiRtCore.c6(api[50], ct[19], ct[2], DriverCapiRtCore.c2(api[5], sbFn, 0), idxA.rawPtr as u64, 1, empty)
-            let _r0: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c4(api[33], ct[19], ct[2], ep, empty))
-        }
+        let sbFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "UnsafeRawBuffer__stringByte", fty: DriverCapiRtCore.c4(api[13], ct[2], ps.rawPtr as u64, 2, 0))
+        idxA[0] = DriverCapiRtCore.c2(api[5], sbFn, 1)
+        let ep: u64 = DriverCapiRtCore.c6(api[50], ct[19], ct[2], DriverCapiRtCore.c2(api[5], sbFn, 0), idxA.rawPtr as u64, 1, empty)
+        let _r0: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c4(api[33], ct[19], ct[2], ep, empty))
 
         let avFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "UnsafeRawBuffer__argvAt", fty: DriverCapiRtCore.c4(api[13], ct[6], ps.rawPtr as u64, 2, 0))
         idxA[0] = DriverCapiRtCore.c2(api[5], avFn, 1)

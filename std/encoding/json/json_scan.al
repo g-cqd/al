@@ -26,7 +26,7 @@ pub struct JSONScan: Sendable {
         let vAll = Simd16<u8>.splat(0xFF)
         for p + 16 <= end invariant p >= start && p <= end limit end - p {
             let chunk = Simd16<u8>.load(buf, at: p)
-            let isWS: Simd16<u8> = chunk.eq_mask(vSp) | chunk.eq_mask(vTab) | chunk.eq_mask(vLf) | chunk.eq_mask(vCr)
+            let isWS: Simd16<u8> = chunk.eqMask(vSp) | chunk.eqMask(vTab) | chunk.eqMask(vLf) | chunk.eqMask(vCr)
             let nonWS: u32 = (isWS ^ vAll).movemask()
             if nonWS != 0 {
                 let target: usize = p + (Bits.trailingZeros32(nonWS) as usize)
@@ -68,7 +68,7 @@ pub struct JSONScan: Sendable {
         let vZero = Simd16<u8>.zero()
         for p + 16 <= end invariant p >= start && p <= end limit end - p {
             let chunk = Simd16<u8>.load(buf, at: p)
-            let special: Simd16<u8> = chunk.eq_mask(vQuote) | chunk.eq_mask(vSlash) | (chunk & vCtrlMask).eq_mask(vZero)
+            let special: Simd16<u8> = chunk.eqMask(vQuote) | chunk.eqMask(vSlash) | (chunk & vCtrlMask).eqMask(vZero)
             let mask: u32 = special.movemask()
             if mask != 0 {
                 let target: usize = p + (Bits.trailingZeros32(mask) as usize)

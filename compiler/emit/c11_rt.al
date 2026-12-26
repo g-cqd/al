@@ -30,7 +30,6 @@ pub struct C11RtEmit {
         C11RtEmit.putString("#if defined(__GNUC__) || defined(__clang__)\n#define AL_TLS static _Thread_local __attribute__((unused))\n#else\n#define AL_TLS static _Thread_local\n#endif\n", &out, &cur)
         C11RtEmit.putString("AL_TLS int64_t _al_err_flag = 0;\n", &out, &cur)
         C11RtEmit.putString("AL_TLS int64_t _al_err_code = 0;\n", &out, &cur)
-        C11RtEmit.putString("AL_FN uint8_t UnsafeRawBuffer__str_byte(const char *s, size_t i) { return (uint8_t)s[i]; }\n", &out, &cur)
         C11RtEmit.putString("AL_FN uint8_t UnsafeRawBuffer__stringByte(const char *s, size_t i) { return (uint8_t)s[i]; }\n", &out, &cur)
         // Branchless constant-time select & compiler barrier
         C11RtEmit.putString("AL_FN uint32_t ConstantTime__select_u32(bool c, uint32_t a, uint32_t b) { uint32_t m = -(uint32_t)(c != 0); return (a & m) | (b & ~m); }\n", &out, &cur)
@@ -39,10 +38,9 @@ pub struct C11RtEmit {
         C11RtEmit.putString("AL_FN uint32_t ConstantTime__barrier(uint32_t x) { __asm__ volatile(\"\" : \"+r\"(x) : : \"memory\"); return x; }\n", &out, &cur)
         C11RtEmit.putString("AL_FN void ConstantTime__specBarrier(void) {\n#if defined(__aarch64__)\n  __asm__ volatile(\".inst 0xd50330ff\" ::: \"memory\");\n#elif defined(__x86_64__)\n  __asm__ volatile(\"lfence\" ::: \"memory\");\n#endif\n}\n", &out, &cur)
         // Hardware ARM64 PSTATE.DIT timing-safety toggles + volatile secret wipe
-        C11RtEmit.putString("AL_FN uint64_t ConstantTime__begin_timing_safe(void) {\n#if defined(__aarch64__)\n  uint64_t prev = 0; __asm__ volatile(\"mrs %0, S3_3_C4_C2_5\\nmsr S3_3_C4_C2_5, #1\\nisb\" : \"=r\"(prev) :: \"memory\"); return prev;\n#else\n  return 0;\n#endif\n}\n", &out, &cur)
-        C11RtEmit.putString("AL_FN void ConstantTime__end_timing_safe(uint64_t prev) {\n#if defined(__aarch64__)\n  __asm__ volatile(\"msr S3_3_C4_C2_5, %0\\nisb\" :: \"r\"(prev) : \"memory\");\n#else\n  (void)prev;\n#endif\n}\n", &out, &cur)
-        C11RtEmit.putString("AL_FN bool ConstantTime__is_dit_enabled(void) {\n#if defined(__aarch64__)\n  uint64_t v = 0; __asm__ volatile(\"mrs %0, S3_3_C4_C2_5\" : \"=r\"(v)); return ((v >> 24) & 1ULL) != 0;\n#else\n  return true;\n#endif\n}\n", &out, &cur)
-        C11RtEmit.putString("AL_FN uint64_t ConstantTime__beginTimingSafe(void) { return ConstantTime__begin_timing_safe(); }\nAL_FN void ConstantTime__endTimingSafe(uint64_t prev) { ConstantTime__end_timing_safe(prev); }\nAL_FN bool ConstantTime__isDITEnabled(void) { return ConstantTime__is_dit_enabled(); }\n", &out, &cur)
+        C11RtEmit.putString("AL_FN uint64_t ConstantTime__beginTimingSafe(void) {\n#if defined(__aarch64__)\n  uint64_t prev = 0; __asm__ volatile(\"mrs %0, S3_3_C4_C2_5\\nmsr S3_3_C4_C2_5, #1\\nisb\" : \"=r\"(prev) :: \"memory\"); return prev;\n#else\n  return 0;\n#endif\n}\n", &out, &cur)
+        C11RtEmit.putString("AL_FN void ConstantTime__endTimingSafe(uint64_t prev) {\n#if defined(__aarch64__)\n  __asm__ volatile(\"msr S3_3_C4_C2_5, %0\\nisb\" :: \"r\"(prev) : \"memory\");\n#else\n  (void)prev;\n#endif\n}\n", &out, &cur)
+        C11RtEmit.putString("AL_FN bool ConstantTime__isDITEnabled(void) {\n#if defined(__aarch64__)\n  uint64_t v = 0; __asm__ volatile(\"mrs %0, S3_3_C4_C2_5\" : \"=r\"(v)); return ((v >> 24) & 1ULL) != 0;\n#else\n  return true;\n#endif\n}\n", &out, &cur)
         C11RtEmit.putString("AL_FN void ConstantTime__wipe_u8(al_span_u8 s) { volatile uint8_t *p = s.ptr; for (size_t i = 0; i < s.count; ++i) p[i] = 0; }\n", &out, &cur)
         C11RtEmit.putString("AL_FN void ConstantTime__wipe_u32(al_span_u32 s) { volatile uint32_t *p = s.ptr; for (size_t i = 0; i < s.count; ++i) p[i] = 0; }\n", &out, &cur)
         C11RtEmit.putString("AL_FN void ConstantTime__wipe_u64(al_span_u64 s) { volatile uint64_t *p = s.ptr; for (size_t i = 0; i < s.count; ++i) p[i] = 0; }\n", &out, &cur)

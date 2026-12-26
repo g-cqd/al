@@ -187,7 +187,7 @@ pub struct IQuant: Sendable {
                 let sumI32 = Simd4<u32>.zero()
                     .sdot(iq4Lut.tbl(vp.and(loMask)), Simd16<u8>.load(xQ8, at: xOff +% 2))
                     .sdot(iq4Lut.tbl(vp.shr(4)), Simd16<u8>.load(xQ8, at: xOff +% 18))
-                    .reduce_add() as i32
+                    .reduceAdd() as i32
                 acc = Math.fma32(d * (level as f32) * dx, sumI32 as f32, acc)
             }
         }
@@ -241,11 +241,11 @@ pub struct IQuant: Sendable {
                     let sum0 = Simd4<u32>.zero()
                         .sdot(iq4Lut.tbl(vp0.and(loMask)), Simd16<u8>.load(xQ8, at: x0 +% 2))
                         .sdot(iq4Lut.tbl(vp0.shr(4)), Simd16<u8>.load(xQ8, at: x0 +% 18))
-                        .reduce_add() as i32
+                        .reduceAdd() as i32
                     let sum1 = Simd4<u32>.zero()
                         .sdot(iq4Lut.tbl(vp1.and(loMask)), Simd16<u8>.load(xQ8, at: x1 +% 2))
                         .sdot(iq4Lut.tbl(vp1.shr(4)), Simd16<u8>.load(xQ8, at: x1 +% 18))
-                        .reduce_add() as i32
+                        .reduceAdd() as i32
                     acc0 = Math.fma32(d * (sc0 as f32) * xScales[gb0], sum0 as f32, acc0)
                     acc1 = Math.fma32(d * (sc1 as f32) * xScales[gb0 +% 1], sum1 as f32, acc1)
                     g +%= 2

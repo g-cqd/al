@@ -99,7 +99,7 @@ pub struct KQuant: Sendable {
         for k in 0..8 {
             acc = acc.add(Simd4<f32>.load(x, at: off +% k *% 4))
         }
-        acc.reduce_add()
+        acc.reduceAdd()
     }
 
     /// Fused `Q4_K` × `f32` dot product over `blocks` super-blocks (`256` weights/block, zero `x` copy, SIMD `dotF32` + `sum32F32`).

@@ -107,9 +107,8 @@ pub struct LlvmRaii {
         if r == 0xFFFF_FFFF {
             return 0
         }
-        let stride: usize = SemaMeta.symStride(syms)
-        let rb: usize = ((r as usize) *% stride) +% 9
-        (stride >= 10 && rb < syms.count && ((syms[rb] >> Wire.symLinearReleaseBit) & 1) != 0) ? h : 0
+        let rb: usize = ((r as usize) *% SemaMeta.symStride(syms)) +% 9
+        (rb < syms.count && ((syms[rb] >> Wire.symLinearReleaseBit) & 1) != 0) ? h : 0
     }
 
     private static fun pushRaiiEntry(

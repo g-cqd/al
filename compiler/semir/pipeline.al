@@ -201,12 +201,9 @@ pub struct SemPipeline {
         )
     }
 
-    /// Scans `src` for capability-sensitive tokens (`native`, `UnsafeRawBuffer` or its old spelling `RawBuf`, `HeapBuf`,
-    /// `pub` decls) for `al_pure audit`/`doc`.
-    /// `UnsafeRawBuffer`, or `RawBuf` (accepted as its old spelling, so it must be counted too).
+    /// Scans `src` for capability-sensitive tokens (`native`, `UnsafeRawBuffer`, `HeapBuf`, `pub` decls) for `al_pure audit`/`doc`.
     static fun isRawBufferToken(_ src: Span<u8>, _ t: u64) -> bool {
-        AstArena.tokenIsWord(src, t, 0x667542776152, len: 6)
-            || AstArena.tokenIsLongWord(src, t, 0x6152656661736E55, 0x72656666754277, len: 15)
+        AstArena.tokenIsLongWord(src, t, 0x6152656661736E55, 0x72656666754277, len: 15)
     }
 
     pub static fun auditSourceCapabilities(_ src: Span<u8>, _ tokens: Span<u64>, outCounts: inout Span<u32>) {

@@ -1,5 +1,5 @@
 /// `al.std.compiler.pco_lower` — End-to-end Proof-Carrying Optimization lowering bridge
-/// connecting `ProofOpt` (PCO-1..PCO-10) directly to `TpdeArm64`, `TpdeX86_64`, and
+/// connecting `ProofOpt` (PCO-1..PCO-10) directly to `TpdeArm64`, `TpdeX8664`, and
 /// `WasmEmitter`, plus verified PCO-6 4-way associative monoid reduction and PCO-7
 /// zero-division Sudoku `[0, 80] / 9` Barrett lowering (`proven`, `no_alloc`, `no_recursion`).
 ///
@@ -84,7 +84,7 @@ pub struct PcoLower: Sendable {
         requires pos.count >= 1
     } {
         let provenSafe: bool = PcoLower.hasAddProof(proof)
-        TpdeX86_64.emitAddSub(isSub: false, is64: proof.is64, provenNoOverflow: provenSafe, dst: dst, src: src, &code, &pos)
+        TpdeX8664.emitAddSub(isSub: false, is64: proof.is64, provenNoOverflow: provenSafe, dst: dst, src: src, &code, &pos)
     }
 
     /// PCO-7 WASM32 lowering for `x / divisor` (`x` already on WASM operand stack, `0 <= x <= maxVal`):

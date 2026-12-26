@@ -9,8 +9,6 @@
 mod compiler.tpde.jit
 
 native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
-native fun pthread_jit_write_protect_np(_ enabled: i32) -> void
-native fun sys_icache_invalidate(_ start: u64, _ len: usize) -> void
 
 /// Live Apple Silicon `MAP_JIT` executable arena & strict `W^X` state machine.
 pub struct TpdeJit {
@@ -21,6 +19,20 @@ pub struct TpdeJit {
 
     private static fun resolveSym(_ name: Str) -> Str {
         unsafe { dlsym(TpdeJit.rtldDefault(), name) }
+    }
+
+    private static fun jitWriteProtect(_ enabled: u64) {
+        let fnPtr: Str = TpdeJit.resolveSym("pthread_jit_write_protect_np")
+        if (fnPtr as u64) != 0 {
+            let _r: u64 = unsafe { UnsafeRawBuffer.call1(fnPtr, enabled) }
+        }
+    }
+
+    private static fun flushIcache(_ start: u64, _ byteLen: usize) {
+        let fnPtr: Str = TpdeJit.resolveSym("sys_icache_invalidate")
+        if (fnPtr as u64) != 0 {
+            let _r: u64 = unsafe { UnsafeRawBuffer.call2(fnPtr, start, byteLen as u64) }
+        }
     }
 
     /// Arena state codes: `0=uninit`, `1=writable(RW)`, `2=sealed(RX)`, `3=fallback`, `4=retired`.
@@ -64,15 +76,15 @@ pub struct TpdeJit {
         if arena[0] != TpdeJit.stateWritable || arena[1] == 0 || wordCount == 0 { return false }
         let byteLen: usize = wordCount *% 4
         if (byteLen as u64) > arena[2] { return false }
+        TpdeJit.jitWriteProtect(0)
         unsafe {
-            pthread_jit_write_protect_np(0)
             var dst: *u32 = arena[1]
             for i in 0..wordCount {
                 dst[i] = words[i]
             }
-            pthread_jit_write_protect_np(1)
-            sys_icache_invalidate(arena[1], byteLen)
         }
+        TpdeJit.jitWriteProtect(1)
+        TpdeJit.flushIcache(arena[1], byteLen)
         arena[0] = TpdeJit.stateSealed
         arena[3] = byteLen as u64
         arena[4] = 1

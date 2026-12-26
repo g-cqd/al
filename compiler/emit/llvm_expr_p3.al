@@ -49,7 +49,7 @@ pub struct LlvmExprP3 {
         if AstArena.tokenIsWord(src, tok, 0x726F, len: 2) {
             return 0xFFFF_FFC6
         }
-        AstArena.tokenMatches(src, tok, b"as_simd4") ? 0xFFFF_FFC8 : 0
+        AstArena.tokenMatches(src, tok, b"asSimd4") ? 0xFFFF_FFC8 : 0
     }
 
     pub static fun synthSimd16Token(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
@@ -57,13 +57,13 @@ pub struct LlvmExprP3 {
             return 0
         }
         let tok: u64 = tokens[nameToken as usize]
-        if AstArena.tokenIsWord(src, tok, 0x6B73616D5F7165, len: 7) {
+        if AstArena.tokenMatches(src, tok, b"eqMask") {
             return 0xFFFF_FFE5
         }
-        if AstArena.tokenIsWord(src, tok, 0x6F72657A5F6C6C61, len: 8) {
+        if AstArena.tokenMatches(src, tok, b"allZero") {
             return 0xFFFF_FFE7
         }
-        if tokenLength(tok) == 11 && src[tokenOffset(tok)] == 97 {
+        if AstArena.tokenMatches(src, tok, b"anyNonzero") {
             return 0xFFFF_FFE6
         }
         if AstArena.tokenIsWord(src, tok, 0x6C6274, len: 3) {
@@ -131,7 +131,7 @@ pub struct LlvmExprP3 {
         if AstArena.tokenIsWord(src, tok, 0x6C6C756D70, len: 5) {
             return 0xFFFF_FFB4
         }
-        if AstArena.tokenIsWord(src, tok, 0x69685F6C6C756D70, len: 8) {
+        if AstArena.tokenMatches(src, tok, b"pmullHi") {
             return 0xFFFF_FFB5
         }
         if AstArena.tokenIsWord(src, tok, 0x65726F7473, len: 5) {

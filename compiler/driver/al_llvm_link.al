@@ -412,8 +412,8 @@ pub struct DriverLlvmLink {
         switch subTgt {
             case 1, 2, 3 { "+avx2,+avx512f,+avx512bw,+avx512vl,+avx512dq,+fma,+bmi2,+pclmul,+aes,+vaes,+vpclmulqdq,+sha,-prefer-256-bit" }
             case 4 { "+sse2,+ssse3" }
-            case 5 { "+m,+a,+f,+d,+c,+zba,+zbb,+zbc,+zbs,+zkt" }
-            case 6 { "+m,+a,+f,+d,+c,+v,+zba,+zbb,+zbc,+zbs,+zkt" }
+            case 5 { "+m,+a,+f,+d,+c,+zba,+zbb,+zbc,+zbs,+zicond,+zkt" }
+            case 6 { "+m,+a,+f,+d,+c,+v,+zba,+zbb,+zbc,+zbs,+zicond,+zkt" }
             default { tgtCode == 1 ? "+pclmul,+aes" : (tgtCode == 2 ? "+simd128,+relaxed-simd,+bulk-memory,+sign-ext,+mutable-globals,+nontrapping-fptoint,+multivalue,+tail-call" : "") }
         }
     }

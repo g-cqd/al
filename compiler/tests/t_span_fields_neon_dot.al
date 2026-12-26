@@ -44,14 +44,14 @@ pub struct Phase29Ops {
         let va: Simd16<u8> = Simd16<u8>.load(a, at: 0)
         let vb: Simd16<u8> = Simd16<u8>.load(b, at: 0)
         let acc: Simd4<u32> = Simd4<u32>.zero().sdot(va, vb)
-        acc.reduce_add() as i32
+        acc.reduceAdd() as i32
     }
 
     pub static fun dotUint8x16(_ a: Span<u8>, _ b: Span<u8>) -> u32 {
         let va: Simd16<u8> = Simd16<u8>.load(a, at: 0)
         let vb: Simd16<u8> = Simd16<u8>.load(b, at: 0)
         let acc: Simd4<u32> = Simd4<u32>.zero().udot(va, vb)
-        acc.reduce_add()
+        acc.reduceAdd()
     }
 }
 

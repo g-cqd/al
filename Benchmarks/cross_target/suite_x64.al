@@ -26,7 +26,7 @@ pub struct X64Bench: Sendable {
             v1 = v1.add(Simd4<f32>.load(a, at: i +% 4).mul(Simd4<f32>.load(b, at: i +% 4)))
             i +%= 8
         }
-        var acc: f32 = v0.add(v1).reduce_add()
+        var acc: f32 = v0.add(v1).reduceAdd()
         for i < count limit 8 {
             acc += a[i] * b[i]
             i +%= 1

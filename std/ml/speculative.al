@@ -110,7 +110,7 @@ pub struct SpeculativeEngine: Sendable {
             vTot = vTot.add(diff.max(vZero))
             i +%= 4
         }
-        var total: f32 = vTot.reduce_add()
+        var total: f32 = vTot.reduceAdd()
         for i < vocabSize limit 4 {
             let e: f32 = targetProbs[i] - draftProbs[i]
             total += e > 0.0 ? e : 0.0

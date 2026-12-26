@@ -134,15 +134,13 @@ pub struct DriverCapiRt {
         DriverCapiRt.initConstantTimeSelects(api, ct, targetCode: targetCode)
         let tsEnTy: u64 = DriverCapiRtCore.c4(api[13], ct[5], 0, 0, 0)
         let ditAsm: u64 = DriverCapiRtCore.c5(api[90], tsEnTy, "mrs $0, s3_3_c4_c2_5" as u64, "=r" as u64, 1, 0)
-        for k in 0..2 {
-            DriverCapiRt.emitDitHelperPair(api, ct, targetCode: targetCode, k == 0 ? "ConstantTime__begin_timing_safe" : "ConstantTime__beginTimingSafe", k == 0 ? "ConstantTime__end_timing_safe" : "ConstantTime__endTimingSafe")
-            let _dt: u64 = DriverCapiRtCore.defineInternalFn(api, ct, k == 0 ? "ConstantTime__is_dit_enabled" : "ConstantTime__isDITEnabled", fty: DriverCapiRtCore.c4(api[13], ct[1], 0, 0, 0))
-            if targetCode == 0 {
-                let dr: u64 = DriverCapiRtCore.c6(api[57], ct[19], tsEnTy, ditAsm, 0, 0, em)
-                let dm: u64 = DriverCapiRtCore.c4(api[40], ct[19], dr, DriverCapiRtCore.c3(api[24], ct[5], 16_777_216, 0), em)
-                let _r2: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c5(api[45], ct[19], 33, dm, DriverCapiRtCore.c3(api[24], ct[5], 0, 0), em))
-            } else { let _r2f: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c3(api[24], ct[1], 0, 0)) }
-        }
+        DriverCapiRt.emitDitHelperPair(api, ct, targetCode: targetCode, "ConstantTime__beginTimingSafe", "ConstantTime__endTimingSafe")
+        let _dt: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "ConstantTime__isDITEnabled", fty: DriverCapiRtCore.c4(api[13], ct[1], 0, 0, 0))
+        if targetCode == 0 {
+            let dr: u64 = DriverCapiRtCore.c6(api[57], ct[19], tsEnTy, ditAsm, 0, 0, em)
+            let dm: u64 = DriverCapiRtCore.c4(api[40], ct[19], dr, DriverCapiRtCore.c3(api[24], ct[5], 16_777_216, 0), em)
+            let _r2: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c5(api[45], ct[19], 33, dm, DriverCapiRtCore.c3(api[24], ct[5], 0, 0), em))
+        } else { let _r2f: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c3(api[24], ct[1], 0, 0)) }
         ps[0] = ct[7]
         ps[1] = ct[5]
         let wf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "ConstantTime__wipe_bytes", fty: DriverCapiRtCore.c4(api[13], ct[0], ps.rawPtr as u64, 2, 0))

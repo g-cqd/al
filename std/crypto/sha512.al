@@ -85,9 +85,9 @@ pub struct SHA512: CryptographicDigest, Sendable {
     )
     spec { effects no_alloc, no_recursion } {
         let sum: Simd2<u64> = s3.add(wk.swap())
-        let t1: Simd2<u64> = sum.sha512h(s2.blend_hl(s3), s1.blend_hl(s2))
+        let t1: Simd2<u64> = sum.sha512h(s2.blendHL(s3), s1.blendHL(s2))
         let newCd: Simd2<u64> = s1.add(t1)
-        let newAb: Simd2<u64> = t1.sha512h2(s0.blend_hl(s1).swap(), s0)
+        let newAb: Simd2<u64> = t1.sha512h2(s0.blendHL(s1).swap(), s0)
         s3 = s2
         s2 = newCd
         s1 = s0
@@ -99,7 +99,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
         _ w0: Simd2<u64>, _ w1: Simd2<u64>, _ w4: Simd2<u64>, _ w5: Simd2<u64>, _ w7: Simd2<u64>
     ) -> Simd2<u64>
     spec { effects no_alloc, no_recursion } {
-        w0.sha512su0(w1).sha512su1(w7, w4.blend_hl(w5))
+        w0.sha512su0(w1).sha512su1(w7, w4.blendHL(w5))
     }
 
     /// Compresses a single 128-byte block `block[off..off+128)` into `h[0..8)` using ARMv8.2 hardware SHA-512 instructions (`SHA512H`/`H2`/`SU0`/`SU1`).
@@ -182,8 +182,8 @@ pub struct SHA512: CryptographicDigest, Sendable {
         _ w0: Simd2<u64>, _ w1: Simd2<u64>, _ w4: Simd2<u64>, _ w5: Simd2<u64>, _ w7: Simd2<u64>
     ) -> Simd2<u64>
     spec { effects no_alloc, no_recursion } {
-        let w15: Simd2<u64> = w0.blend_hl(w1)
-        let w7v: Simd2<u64> = w4.blend_hl(w5)
+        let w15: Simd2<u64> = w0.blendHL(w1)
+        let w7v: Simd2<u64> = w4.blendHL(w5)
         let z = Simd2<u64>.splat(0)
         let s0: Simd2<u64> = w15.xar(z, 1).eor3(w15.xar(z, 8), w15.shr(7))
         let s1: Simd2<u64> = w7.xar(z, 19).eor3(w7.xar(z, 61), w7.shr(6))

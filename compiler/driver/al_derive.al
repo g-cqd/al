@@ -233,7 +233,7 @@ pub struct DriverDerive {
         tail[0] = afterOrig +% 1 +% gLen
     }
 
-    private static fun expandDynExportAndWrapper(
+    private static fun expandDynExportAndSugar(
         fi: usize, tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, genBuf: inout Span<u8>
     ) {
         if DynamicSynth.containsDynamicAttr(srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize) {
@@ -244,10 +244,6 @@ pub struct DriverDerive {
             let o = srcMeta[fi *% 2] as usize
             DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: FfiExportSynth.expandSource(srcPool[o..(o +% (srcMeta[fi *% 2 +% 1] as usize))], &genBuf), &tail, &srcPool, &srcMeta)
         }
-        if PropertyWrapperSynth.containsPropertyWrapper(srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize) {
-            let o = srcMeta[fi *% 2] as usize
-            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: PropertyWrapperSynth.expandSource(srcPool[o..(o +% (srcMeta[fi *% 2 +% 1] as usize))], &genBuf), &tail, &srcPool, &srcMeta)
-        }
         if ExprSugarSynth.containsExprSugar(srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize) {
             let o = srcMeta[fi *% 2] as usize
             DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: ExprSugarSynth.expandSource(srcPool[o..(o +% (srcMeta[fi *% 2 +% 1] as usize))], &genBuf), &tail, &srcPool, &srcMeta)
@@ -257,6 +253,11 @@ pub struct DriverDerive {
     private static fun expandPhase24Transforms(
         fi: usize, tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, genBuf: inout Span<u8>
     ) {
+        // BS13-C1 (SE-0373): expand @propertyWrapper BEFORE @resultBuilder so wrapped locals inside @Builder functions lower cleanly.
+        if PropertyWrapperSynth.containsPropertyWrapper(srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize) {
+            let o = srcMeta[fi *% 2] as usize
+            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: PropertyWrapperSynth.expandSource(srcPool[o..(o +% (srcMeta[fi *% 2 +% 1] as usize))], &genBuf), &tail, &srcPool, &srcMeta)
+        }
         if ResultBuilderSynth.containsResultBuilder(srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize) {
             let o = srcMeta[fi *% 2] as usize
             DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: ResultBuilderSynth.expandSource(srcPool[o..(o +% (srcMeta[fi *% 2 +% 1] as usize))], &genBuf), &tail, &srcPool, &srcMeta)
@@ -269,7 +270,7 @@ pub struct DriverDerive {
             let o = srcMeta[fi *% 2] as usize
             DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: TlsSynth.expandSource(srcPool[o..(o +% (srcMeta[fi *% 2 +% 1] as usize))], &genBuf), &tail, &srcPool, &srcMeta)
         }
-        DriverDerive.expandDynExportAndWrapper(fi: fi, &tail, &srcPool, &srcMeta, &genBuf)
+        DriverDerive.expandDynExportAndSugar(fi: fi, &tail, &srcPool, &srcMeta, &genBuf)
     }
 
     private static fun runComptimeAssertPass(

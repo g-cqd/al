@@ -942,13 +942,13 @@ pub fun pubSdot(_ a: Span<u8>, _ b: Span<u8>) -> i32 {
     let va: Simd16<u8> = Simd16<u8>.load(a, at: 0)
     let vb: Simd16<u8> = Simd16<u8>.load(b, at: 0)
     let acc: Simd4<u32> = Simd4<u32>.zero().sdot(va, vb)
-    acc.reduce_add() as i32
+    acc.reduceAdd() as i32
 }
 pub fun pubUdot(_ a: Span<u8>, _ b: Span<u8>) -> u32 {
     let va: Simd16<u8> = Simd16<u8>.load(a, at: 0)
     let vb: Simd16<u8> = Simd16<u8>.load(b, at: 0)
     let acc: Simd4<u32> = Simd4<u32>.zero().udot(va, vb)
-    acc.reduce_add()
+    acc.reduceAdd()
 }
 AL
 p29_arm_ok=1
@@ -1508,11 +1508,11 @@ use al.std.intrinsics.simd
 pub fun main() -> i32 {
     let a = Simd4<u32>.make(10, 20, 30, 40)
     let b = Simd4<u32>.make(3, 4, 5, 6)
-    let prod: u64 = a.umull_lo(b).umlal_hi(a, b).reduce_add()
-    let z: Simd4<u32> = a.zip_lo(b)
+    let prod: u64 = a.umullLo(b).umlalHi(a, b).reduceAdd()
+    let z: Simd4<u32> = a.zipLo(b)
     let sh: Simd4<u32> = z.shl(1).shr(1).and(Simd4<u32>.splat(0xFF))
-    let r2: Simd2<u64> = a.as_simd2().shl(2).shr(2).or(Simd2<u64>.make(1, 0))
-    let r4: Simd4<u32> = r2.as_simd4().as_simd16().as_simd4()
+    let r2: Simd2<u64> = a.asSimd2().shl(2).shr(2).or(Simd2<u64>.make(1, 0))
+    let r4: Simd4<u32> = r2.asSimd4().asSimd16().asSimd4()
     let cl: u64 = Bits.clmul64(0x13, 0x05)
     (prod == 500 && sh.lane(0) == 10 && r4.lane(0) == 11 && cl == 0x5F) ? 0 : 1
 }

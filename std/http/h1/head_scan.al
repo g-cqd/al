@@ -25,7 +25,7 @@ pub struct HTTP1Scanner: Sendable {
         invariant i >= start && i <= limit
         limit (limit - i) + 1 {
             let chunk = Simd16<u8>.load(buffer, at: i)
-            let mask: u32 = chunk.eq_mask(lineFeedVector).movemask()
+            let mask: u32 = chunk.eqMask(lineFeedVector).movemask()
             if mask != 0 {
                 let off = Bits.trailingZeros32(mask) as usize
                 if off < 16 {

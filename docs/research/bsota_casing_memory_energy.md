@@ -75,7 +75,7 @@ Pre-1.0.0 is the sole window to eliminate API naming drift, residual heap churn,
 1. **Zero Legacy Raw-Buffer Escapes in `std/`:**
    - `UnsafeRawBuffer.makeSpan`: **`0`** occurrences across `std/` (100% migrated to `unsafe { Span(ptr as *T, count: n) }`).
    - `UnsafeRawBuffer.u64ToPointer`: **`0`** occurrences across `std/` (Wave 24 `t690`).
-   - `proven mod` coverage: **`100%`** (`0` plain `mod` files left in `std/`), with `@trusted_boundary("posix")` accepted by `al_derive.al` and enforced by `BoundaryAudit`.
+   - `proven mod` coverage: **`100%`** (`0` plain `mod` files left in `std/`), with `@trustedBoundary("posix")` accepted by `al_derive.al` and enforced by `BoundaryAudit`.
 2. **Heap Allocation Hot-Spots Found & Fixed (Wave 26):**
    - `std/crypto/argon2.al` previously executed **12 heap allocations per `Argon2.verify`** (1 matrix `mem` + 1 `initialSeed` buffer + `2 * lanes` (`8`) `variableHash` buffers in `seedInitialBlocks` + 1 `variableHash` buffer in `finalizeTag` + 1 `computed` tag buffer in `verify`).
    - Adding bounded stack fast-paths (`1028 B` in `variableHash`, `256 B` in `initialSeed`, `64 B` in `verify`) with explicit `ConstantTime.wipe` before return cut live `@__al_bench_alloc_stat` heap allocations from **`12 -> 1`** (**91.7% reduction**) while passing `--sanitize=all --check-leaks`!

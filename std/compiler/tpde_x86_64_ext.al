@@ -101,34 +101,34 @@ pub struct TpdeX64Cert: Sendable {
         let is64: bool = (flags & TpdeX64Cert.flag32Bit()) == 0
         let noOvf: bool = (flags & TpdeX64Cert.flagProvenNoOvf()) != 0
         let is256: bool = (flags & TpdeX64Cert.flagAvx256()) != 0
-        if op == 1 { return TpdeX86_64.emitAddSub(isSub: false, is64: is64, provenNoOverflow: noOvf, dst: dst, src: src1, &code, &pos) }
-        if op == 2 { return TpdeX86_64.emitAddSub(isSub: true, is64: is64, provenNoOverflow: noOvf, dst: dst, src: src1, &code, &pos) }
-        if op == 3 { return TpdeX86_64.emitShrByCl(isSigned: (flags & TpdeX64Cert.flagSigned()) != 0, is64: is64, dst: dst, &code, &pos) }
-        if op >= 4 && op <= 8 { return TpdeX86_64.emitAvx2Alu(op: op -% 4, is256: is256, dst: dst, src1: src1, src2: src2, &code, &pos) }
-        if op == 9 { return TpdeX86_64.emitVpmovmskb(is256: is256, dstGpr: dst, srcVec: src1, &code, &pos) }
-        if op == 10 { return TpdeX86_64.emitVmovdqu(isStore: false, is256: is256, vec: dst, baseGpr: src1, &code, &pos) }
-        op == 11 && TpdeX86_64.emitVmovdqu(isStore: true, is256: is256, vec: dst, baseGpr: src1, &code, &pos)
+        if op == 1 { return TpdeX8664.emitAddSub(isSub: false, is64: is64, provenNoOverflow: noOvf, dst: dst, src: src1, &code, &pos) }
+        if op == 2 { return TpdeX8664.emitAddSub(isSub: true, is64: is64, provenNoOverflow: noOvf, dst: dst, src: src1, &code, &pos) }
+        if op == 3 { return TpdeX8664.emitShrByCl(isSigned: (flags & TpdeX64Cert.flagSigned()) != 0, is64: is64, dst: dst, &code, &pos) }
+        if op >= 4 && op <= 8 { return TpdeX8664.emitAvx2Alu(op: op -% 4, is256: is256, dst: dst, src1: src1, src2: src2, &code, &pos) }
+        if op == 9 { return TpdeX8664.emitVpmovmskb(is256: is256, dstGpr: dst, srcVec: src1, &code, &pos) }
+        if op == 10 { return TpdeX8664.emitVmovdqu(isStore: false, is256: is256, vec: dst, baseGpr: src1, &code, &pos) }
+        op == 11 && TpdeX8664.emitVmovdqu(isStore: true, is256: is256, vec: dst, baseGpr: src1, &code, &pos)
     }
 
     private static fun lowerCryptoBmi(
         op: u32, imm: u8, dst: u8, src1: u8, src2: u8, code: inout Span<u8>, pos: inout Span<usize>
     ) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        if op == 12 { return TpdeX86_64.emitVpclmulqdq(dst: dst, src1: src1, src2: src2, imm8: imm, &code, &pos) }
-        if op == 13 || op == 14 { return TpdeX86_64.emitVaesenc(isLast: op == 14, dst: dst, src1: src1, src2: src2, &code, &pos) }
-        if op >= 15 && op <= 17 { return TpdeX86_64.emitBmi2(op: op -% 15, dst: dst, src1: src1, src2: src2, &code, &pos) }
-        if op == 18 { return TpdeX86_64.emitRorx64(dst: dst, src: src1, imm8: imm, &code, &pos) }
-        TpdeX86_64.emitBitCount64(op: op -% 19, dst: dst, src: src1, &code, &pos)
+        if op == 12 { return TpdeX8664.emitVpclmulqdq(dst: dst, src1: src1, src2: src2, imm8: imm, &code, &pos) }
+        if op == 13 || op == 14 { return TpdeX8664.emitVaesenc(isLast: op == 14, dst: dst, src1: src1, src2: src2, &code, &pos) }
+        if op >= 15 && op <= 17 { return TpdeX8664.emitBmi2(op: op -% 15, dst: dst, src1: src1, src2: src2, &code, &pos) }
+        if op == 18 { return TpdeX8664.emitRorx64(dst: dst, src: src1, imm8: imm, &code, &pos) }
+        TpdeX8664.emitBitCount64(op: op -% 19, dst: dst, src: src1, &code, &pos)
     }
 
     private static fun lowerLockCt(
         op: u32, imm: u8, dst: u8, src1: u8, code: inout Span<u8>, pos: inout Span<usize>
     ) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        if op == 22 || op == 23 { return TpdeX86_64.emitLockRmw64(isCmpxchg: op == 23, baseGpr: dst, srcGpr: src1, &code, &pos) }
-        if op == 24 { return TpdeX86_64.emitLfence(&code, &pos) }
-        if op == 25 { return TpdeX86_64.emitCmov64(cond: imm, dst: dst, src: src1, &code, &pos) }
-        op == 26 && TpdeX86_64.emitRet(&code, &pos)
+        if op == 22 || op == 23 { return TpdeX8664.emitLockRmw64(isCmpxchg: op == 23, baseGpr: dst, srcGpr: src1, &code, &pos) }
+        if op == 24 { return TpdeX8664.emitLfence(&code, &pos) }
+        if op == 25 { return TpdeX8664.emitCmov64(cond: imm, dst: dst, src: src1, &code, &pos) }
+        op == 26 && TpdeX8664.emitRet(&code, &pos)
     }
 
     /// Lowers one packed x86-64 `AL-MIR` op into `code[pos[0]...]`.
@@ -204,7 +204,7 @@ pub struct TpdeX64Cert: Sendable {
         TpdeX64Cert.writeAlCertRupRecord(nSteps: mirCount, &certOut)
     }
 
-    /// Lowers a whole `AL-MIR` basic block via `TpdeX86_64` and immediately certifies it into `certOut`.
+    /// Lowers a whole `AL-MIR` basic block via `TpdeX8664` and immediately certifies it into `certOut`.
     pub static fun lowerAndCertifyBlock(
         _ mirOps: Span<u32>, mirCount: usize, code: inout Span<u8>, pos: inout Span<usize>, certOut: inout Span<u32>
     ) -> usize

@@ -182,7 +182,7 @@ pub struct UTF8: Sendable {
         invariant index >= 3 && index <= count
         limit count - index {
             let curr = Simd16<u8>.load(bytes, at: index)
-            if (curr & highMask).all_zero() {
+            if (curr & highMask).allZero() {
                 if prevNonAscii {
                     if bytes[index - 1] >= 0xC0 || bytes[index - 2] >= 0xE0 || bytes[index - 3] >= 0xF0 {
                         return count + 1
@@ -194,13 +194,13 @@ pub struct UTF8: Sendable {
                 let prev2 = Simd16<u8>.load(bytes, at: index - 2)
                 let prev3 = Simd16<u8>.load(bytes, at: index - 3)
                 let sc: Simd16<u8> = lut1Hi.tbl(prev1.shr(4)) & lut1Lo.tbl(prev1 & lowNibble) & lut2Hi.tbl(curr.shr(4))
-                let must23: Simd16<u8> = ((prev2 & mE0).eq_mask(mE0) | (prev3 & mF0).eq_mask(mF0)) & highMask
+                let must23: Simd16<u8> = ((prev2 & mE0).eqMask(mE0) | (prev3 & mF0).eqMask(mF0)) & highMask
                 errAcc = errAcc | (sc ^ must23)
                 prevNonAscii = true
             }
             index += 16
         }
-        errAcc.any_nonzero() ? count + 1 : index
+        errAcc.anyNonzero() ? count + 1 : index
     }
 
     /// Validates an entire byte span as strict RFC 3629 UTF-8 using a 16-byte `Simd16<u8>` ASCII fast-path

@@ -32,7 +32,7 @@ pub struct ChaCha20Neon: Sendable {
         c = c.add(d)
         b = b.xor(c).rotl(12)
         a = a.add(b)
-        d = d.xor(a).as_simd16().tbl(rot8Tbl).as_simd4()
+        d = d.xor(a).asSimd16().tbl(rot8Tbl).asSimd4()
         c = c.add(d)
         b = b.xor(c).rotl(7)
     }
@@ -43,14 +43,14 @@ pub struct ChaCha20Neon: Sendable {
         b0: inout Simd4<u32>, b1: inout Simd4<u32>, b2: inout Simd4<u32>, b3: inout Simd4<u32>
     )
     spec { effects constant_time, no_alloc, no_recursion } {
-        let t0: Simd4<u32> = v0.zip_lo(v1)
-        let t1: Simd4<u32> = v0.zip_hi(v1)
-        let t2: Simd4<u32> = v2.zip_lo(v3)
-        let t3: Simd4<u32> = v2.zip_hi(v3)
-        b0 = t0.as_simd2().zip_lo(t2.as_simd2()).as_simd4()
-        b1 = t0.as_simd2().zip_hi(t2.as_simd2()).as_simd4()
-        b2 = t1.as_simd2().zip_lo(t3.as_simd2()).as_simd4()
-        b3 = t1.as_simd2().zip_hi(t3.as_simd2()).as_simd4()
+        let t0: Simd4<u32> = v0.zipLo(v1)
+        let t1: Simd4<u32> = v0.zipHi(v1)
+        let t2: Simd4<u32> = v2.zipLo(v3)
+        let t3: Simd4<u32> = v2.zipHi(v3)
+        b0 = t0.asSimd2().zipLo(t2.asSimd2()).asSimd4()
+        b1 = t0.asSimd2().zipHi(t2.asSimd2()).asSimd4()
+        b2 = t1.asSimd2().zipLo(t3.asSimd2()).asSimd4()
+        b3 = t1.asSimd2().zipHi(t3.asSimd2()).asSimd4()
     }
 
     @inline(always)
@@ -181,7 +181,7 @@ pub struct ChaCha20Neon: Sendable {
         let s14 = Simd4<u32>.splat(ChaCha20.loadLE32(nonce, at: 4))
         let s15 = Simd4<u32>.splat(ChaCha20.loadLE32(nonce, at: 8))
         let step = Simd4<u32>.make(0, 1, 2, 3)
-        let rot8Tbl: Simd16<u8> = Simd4<u32>.make(0x0201_0003, 0x0605_0407, 0x0A09_080B, 0x0E0D_0C0F).as_simd16()
+        let rot8Tbl: Simd16<u8> = Simd4<u32>.make(0x0201_0003, 0x0605_0407, 0x0A09_080B, 0x0E0D_0C0F).asSimd16()
         var x0: Simd4<u32> = s0
         var x1: Simd4<u32> = s1
         var x2: Simd4<u32> = s2
@@ -257,7 +257,7 @@ pub struct ChaCha20Neon: Sendable {
         let s14 = Simd4<u32>.splat(ChaCha20.loadLE32(nonce, at: 4))
         let s15 = Simd4<u32>.splat(ChaCha20.loadLE32(nonce, at: 8))
         let step = Simd4<u32>.make(0, 1, 2, 3)
-        let rot8Tbl: Simd16<u8> = Simd4<u32>.make(0x0201_0003, 0x0605_0407, 0x0A09_080B, 0x0E0D_0C0F).as_simd16()
+        let rot8Tbl: Simd16<u8> = Simd4<u32>.make(0x0201_0003, 0x0605_0407, 0x0A09_080B, 0x0E0D_0C0F).asSimd16()
         var off: usize = startOff
         var ctr: u32 = startCtr
         for off + 256 <= n limit n - off invariant off <= n {

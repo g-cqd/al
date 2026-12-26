@@ -81,7 +81,7 @@ pub linear struct Set<T>: Releasable {
         var group: usize = (h1 as usize) & mask
         for _step in 0..(mask +% 1) {
             let ctrl: Simd16<u8> = unsafe { UnsafeRawBuffer.loadSIMD16(self.ctrlPtr, at: group as u64) }
-            var matchMask: u32 = ctrl.eq_mask(needle).movemask()
+            var matchMask: u32 = ctrl.eqMask(needle).movemask()
             for matchMask != 0 limit 16 {
                 let bit = Bits.trailingZeros32(matchMask) as usize
                 let slot: usize = (group +% bit) & mask
@@ -91,7 +91,7 @@ pub linear struct Set<T>: Releasable {
                 }
                 matchMask = matchMask & (matchMask -% 1)
             }
-            if ctrl.eq_mask(emptyVec).movemask() != 0 {
+            if ctrl.eqMask(emptyVec).movemask() != 0 {
                 return 0xFFFF_FFFF_FFFF_FFFF
             }
             group = (group +% 16) & mask
@@ -158,7 +158,7 @@ pub linear struct Set<T>: Releasable {
     }
 
     private fun groupContains(_ group: usize, mask: usize, ctrl: Simd16<u8>, needle: Simd16<u8>, _ value: T) -> bool {
-        var mm: u32 = ctrl.eq_mask(needle).movemask()
+        var mm: u32 = ctrl.eqMask(needle).movemask()
         for mm != 0 limit 16 {
             let bit = Bits.trailingZeros32(mm) as usize
             let slot: usize = (group +% bit) & mask
@@ -192,12 +192,12 @@ pub linear struct Set<T>: Releasable {
                 return false
             }
             if firstTomb == 0xFFFF_FFFF_FFFF_FFFF {
-                let dm: u32 = ctrl.eq_mask(Simd16<u8>.splat(0xFE)).movemask()
+                let dm: u32 = ctrl.eqMask(Simd16<u8>.splat(0xFE)).movemask()
                 if dm != 0 {
                     firstTomb = (group +% (Bits.trailingZeros32(dm) as usize)) & mask
                 }
             }
-            let em: u32 = ctrl.eq_mask(emptyVec).movemask()
+            let em: u32 = ctrl.eqMask(emptyVec).movemask()
             if em != 0 {
                 let dst: usize = firstTomb != 0xFFFF_FFFF_FFFF_FFFF ? firstTomb : ((group +% (Bits.trailingZeros32(em) as usize)) & mask)
                 if firstTomb != 0xFFFF_FFFF_FFFF_FFFF {

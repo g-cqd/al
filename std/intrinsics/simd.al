@@ -1,4 +1,3 @@
-// style:disable:file lint naming_convention -- SIMD intrinsic names (`all_zero`, `any_nonzero`, `reduce_add`, `rotate_lanes`, `pmull_hi`) match compiler intrinsics verbatim
 /// Hardware 128-bit SIMD vector intrinsics (`Simd2`, `Simd4`, `Simd16`), bit-manipulation (`Bits`), and IEEE-754 math (`Math`).
 proven mod al.std.intrinsics.simd
 
@@ -55,19 +54,19 @@ pub struct Simd2<T> {
     pub native "intrinsic" fun shr(_ bits: u64) -> Simd2<T>
 
     /// Interleaves low 64-bit lanes `(self[0], other[0])` (`ZIP1.2D`).
-    pub native "intrinsic" fun zip_lo(_ other: Simd2<T>) -> Simd2<T>
+    pub native "intrinsic" fun zipLo(_ other: Simd2<T>) -> Simd2<T>
 
     /// Interleaves high 64-bit lanes `(self[1], other[1])` (`ZIP2.2D`).
-    pub native "intrinsic" fun zip_hi(_ other: Simd2<T>) -> Simd2<T>
+    pub native "intrinsic" fun zipHi(_ other: Simd2<T>) -> Simd2<T>
 
     /// Zero-cost register bitcast `<2 x i64>` -> `<4 x i32>`.
-    pub native "intrinsic" fun as_simd4() -> Simd4<u32>
+    pub native "intrinsic" fun asSimd4() -> Simd4<u32>
 
-    /// Widening unsigned multiply-accumulate of low `u32` lanes (`self + umull_lo(a, b)` -> NEON `UMLAL.2D`).
-    pub native "intrinsic" fun umlal_lo(_ a: Simd4<u32>, _ b: Simd4<u32>) -> Simd2<u64>
+    /// Widening unsigned multiply-accumulate of low `u32` lanes (`self + umullLo(a, b)` -> NEON `UMLAL.2D`).
+    pub native "intrinsic" fun umlalLo(_ a: Simd4<u32>, _ b: Simd4<u32>) -> Simd2<u64>
 
-    /// Widening unsigned multiply-accumulate of high `u32` lanes (`self + umull_hi(a, b)` -> NEON `UMLAL2.2D`).
-    pub native "intrinsic" fun umlal_hi(_ a: Simd4<u32>, _ b: Simd4<u32>) -> Simd2<u64>
+    /// Widening unsigned multiply-accumulate of high `u32` lanes (`self + umullHi(a, b)` -> NEON `UMLAL2.2D`).
+    pub native "intrinsic" fun umlalHi(_ a: Simd4<u32>, _ b: Simd4<u32>) -> Simd2<u64>
 
     /// 2-lane RFC 9106 BlaMka multiply-add (`a + b + 2 * lo32(a) * lo32(b)`) emitting NEON `UMULL.2D`.
     pub native "intrinsic" fun blamka(_ b: Simd2<u64>) -> Simd2<u64>
@@ -82,7 +81,7 @@ pub struct Simd2<T> {
     pub native "intrinsic" fun pmull(_ b: Simd2<u64>) -> Simd2<u64>
 
     /// Carryless 64×64 -> 128-bit polynomial multiplication of high lanes (`PMULL2` / `PCLMULQDQ`).
-    pub native "intrinsic" fun pmull_hi(_ b: Simd2<u64>) -> Simd2<u64>
+    pub native "intrinsic" fun pmullHi(_ b: Simd2<u64>) -> Simd2<u64>
 
     /// ARMv8.2 SHA-512 hash update part 1 (`SHA512H`: `w + Sigma1/Ch` for 2 rounds).
     pub native "intrinsic" fun sha512h(_ fg: Simd2<u64>, _ de: Simd2<u64>) -> Simd2<u64>
@@ -94,22 +93,22 @@ pub struct Simd2<T> {
     pub native "intrinsic" fun sha512su0(_ w1: Simd2<u64>) -> Simd2<u64>
 
     /// ARMv8.2 SHA-512 message schedule update 1 (`SHA512SU1`).
-    pub native "intrinsic" fun sha512su1(_ w7: Simd2<u64>, _ w9_10: Simd2<u64>) -> Simd2<u64>
+    pub native "intrinsic" fun sha512su1(_ w7: Simd2<u64>, _ w910: Simd2<u64>) -> Simd2<u64>
 
     /// Horizontal wrapping sum across both lanes.
-    pub native "intrinsic" fun reduce_add() -> T
+    pub native "intrinsic" fun reduceAdd() -> T
 
     /// Horizontal bitwise OR across both lanes.
-    pub native "intrinsic" fun reduce_or() -> T
+    pub native "intrinsic" fun reduceOr() -> T
 
     /// Horizontal bitwise XOR across both lanes.
-    pub native "intrinsic" fun reduce_xor() -> T
+    pub native "intrinsic" fun reduceXor() -> T
 
     /// Returns `true` when all lanes are zero.
-    pub native "intrinsic" fun all_zero() -> bool
+    pub native "intrinsic" fun allZero() -> bool
 
     /// Returns `true` when any lane is non-zero.
-    pub native "intrinsic" fun any_nonzero() -> bool
+    pub native "intrinsic" fun anyNonzero() -> bool
 }
 
 /// 128-bit hardware SIMD vector of four `u32` or `f32` lanes (`<4 x i32>` / `<4 x float>`),
@@ -164,28 +163,28 @@ pub struct Simd4<T> {
     pub native "intrinsic" fun shr(_ bits: u32) -> Simd4<T>
 
     /// Interleaves low 32-bit lanes `(self[0], other[0], self[1], other[1])` (`ZIP1.4S`).
-    pub native "intrinsic" fun zip_lo(_ other: Simd4<T>) -> Simd4<T>
+    pub native "intrinsic" fun zipLo(_ other: Simd4<T>) -> Simd4<T>
 
     /// Interleaves high 32-bit lanes `(self[2], other[2], self[3], other[3])` (`ZIP2.4S`).
-    pub native "intrinsic" fun zip_hi(_ other: Simd4<T>) -> Simd4<T>
+    pub native "intrinsic" fun zipHi(_ other: Simd4<T>) -> Simd4<T>
 
     /// Widening unsigned multiply of low lanes `(0, 1)`: `u32 x u32 -> Simd2<u64>` (`UMULL.2D`).
-    pub native "intrinsic" fun umull_lo(_ other: Simd4<u32>) -> Simd2<u64>
+    pub native "intrinsic" fun umullLo(_ other: Simd4<u32>) -> Simd2<u64>
 
     /// Widening unsigned multiply of high lanes `(2, 3)`: `u32 x u32 -> Simd2<u64>` (`UMULL2.2D`).
-    pub native "intrinsic" fun umull_hi(_ other: Simd4<u32>) -> Simd2<u64>
+    pub native "intrinsic" fun umullHi(_ other: Simd4<u32>) -> Simd2<u64>
 
     /// Zero-cost register bitcast `<4 x i32>` -> `<2 x i64>`.
-    pub native "intrinsic" fun as_simd2() -> Simd2<u64>
+    pub native "intrinsic" fun asSimd2() -> Simd2<u64>
 
     /// Zero-cost register bitcast `<4 x i32>` -> `<16 x i8>`.
-    pub native "intrinsic" fun as_simd16() -> Simd16<u8>
+    pub native "intrinsic" fun asSimd16() -> Simd16<u8>
 
     /// Lane-wise left rotation by `bits`.
     pub native "intrinsic" fun rotl(_ bits: u32) -> Simd4<T>
 
     /// Rotates the 4 vector lanes by `shift` positions (`0..3`).
-    pub native "intrinsic" fun rotate_lanes(_ shift: u32) -> Simd4<T>
+    pub native "intrinsic" fun rotateLanes(_ shift: u32) -> Simd4<T>
 
     /// Fused multiply-add (`a * b + c`) lowering to `@llvm.fma.v4f32` -> Apple Silicon NEON `FMLA.4S` / AVX2 `VFMADD231PS`.
     pub native "intrinsic" fun fma(_ b: Simd4<f32>, _ c: Simd4<f32>) -> Simd4<f32>
@@ -206,20 +205,20 @@ pub struct Simd4<T> {
     pub native "intrinsic" fun sha256h2(_ state1: Simd4<u32>, _ wk: Simd4<u32>) -> Simd4<u32>
 
     /// Horizontal sum across all 4 lanes.
-    pub native "intrinsic" fun reduce_add() -> T
+    pub native "intrinsic" fun reduceAdd() -> T
 
     /// Returns `true` when all 4 lanes are zero.
-    pub native "intrinsic" fun all_zero() -> bool
+    pub native "intrinsic" fun allZero() -> bool
 
     /// Returns `true` when any lane is non-zero.
-    pub native "intrinsic" fun any_nonzero() -> bool
+    pub native "intrinsic" fun anyNonzero() -> bool
 }
 
 /// 128-bit hardware SIMD vector of sixteen `u8` lanes (`<16 x i8>`), ideal for byte scanning, UTF-8 fast paths, and AES.
 ///
 /// ```al
 /// let bytes: Span<u8> = [0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50]
-/// Simd16<u8>.load(bytes, at: 0).and(Simd16<u8>.splat(0x80)).all_zero()
+/// Simd16<u8>.load(bytes, at: 0).and(Simd16<u8>.splat(0x80)).allZero()
 /// ```
 pub struct Simd16<T> {
     /// Broadcasts `byte` across all 16 lanes of a 128-bit vector.
@@ -244,10 +243,10 @@ pub struct Simd16<T> {
     pub native "intrinsic" fun xor(_ other: Simd16<T>) -> Simd16<T>
 
     /// Returns `true` when all 16 lanes are `0` (horizontal vector OR reduction).
-    pub native "intrinsic" fun all_zero() -> bool
+    pub native "intrinsic" fun allZero() -> bool
 
     /// Returns `true` when any of the 16 lanes is non-zero.
-    pub native "intrinsic" fun any_nonzero() -> bool
+    pub native "intrinsic" fun anyNonzero() -> bool
 
     /// Packs the most-significant bit of each of the 16 byte lanes into a 16-bit bitmask (`PMOVMSKB` / NEON bitmask).
     pub native "intrinsic" fun movemask() -> u32
@@ -256,7 +255,7 @@ pub struct Simd16<T> {
     pub native "intrinsic" fun tbl(_ indices: Simd16<u8>) -> Simd16<u8>
 
     /// Zero-cost register bitcast `<16 x i8>` -> `<4 x i32>`.
-    pub native "intrinsic" fun as_simd4() -> Simd4<u32>
+    pub native "intrinsic" fun asSimd4() -> Simd4<u32>
 
     /// ARMv8.2-A hardware AES single-round encryption (`AESE`: AddRoundKey + SubBytes + ShiftRows).
     pub native "intrinsic" fun aese(_ roundKey: Simd16<u8>) -> Simd16<u8>
@@ -395,10 +394,10 @@ suite "al.std.intrinsics.simd — Hardware Bit, Float, FP16, Carry-Less Mul & Ve
         expect(Math.f64ToBits(1.0) == 0x3FF0_0000_0000_0000 && Math.bitsToF64(0x3FF0_0000_0000_0000) == 1.0)
         expect(Math.bitsToF32(Math.f32ToBits(3.25)) == 3.25 && Math.bitsToF64(Math.f64ToBits(6.5)) == 6.5)
 
-        // Hardware vector lanes: Simd4<u32> bswap involution + reduce_add, Simd2<u64> bswap involution + swap
+        // Hardware vector lanes: Simd4<u32> bswap involution + reduceAdd, Simd2<u64> bswap involution + swap
         let v4: Simd4<u32> = Simd4<u32>.make(0x1234_5678, 2, 3, 4)
         let v4b: Simd4<u32> = v4.bswap().bswap()
-        expect(v4b.lane(0) == 0x1234_5678 && Simd4<u32>.make(1, 2, 3, 4).reduce_add() == 10)
+        expect(v4b.lane(0) == 0x1234_5678 && Simd4<u32>.make(1, 2, 3, 4).reduceAdd() == 10)
         let v2: Simd2<u64> = Simd2<u64>.make(0x0123_4567_89AB_CDEF, 0xFEDC_BA98_7654_3210)
         expect(v2.bswap().bswap().lane(0) == 0x0123_4567_89AB_CDEF && v2.swap().lane(0) == 0xFEDC_BA98_7654_3210)
     }

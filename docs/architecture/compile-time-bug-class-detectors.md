@@ -97,8 +97,8 @@ Walk every function body using `AstExprWalk` / SemIR and set `inferred |= EFF_UN
 1. Any `AstKind.unsafeBlock()` first-class AST node.
 2. Any call to a `native fun` declaration.
 3. Any member/call targeting `UnsafeRawBuffer` or `UnsafePointer`, or any expression whose resolved semantic type is `*T` (dereference, pointer arithmetic, pointer/int `as` cast, or `.rawPtr`).
-4. Any `proven mod` containing `inferred & EFF_UNSAFE != 0` or calling a non-`proven` callee without an audited `@trusted_boundary` is **rejected at compile time (`E0210`)**.
-5. **Hardened `@trusted_boundary` Contract:** Every `@trusted_boundary` function MUST carry `spec { requires ...; ensures ... }` + mandatory justification string, MUST match an explicit allowlist hash in `al.toml` under `al audit --boundaries --strict` (preventing silent proliferation), and is **unconditionally instrumented by ASan+UBSan+RTSan** (never elided).
+4. Any `proven mod` containing `inferred & EFF_UNSAFE != 0` or calling a non-`proven` callee without an audited `@trustedBoundary` is **rejected at compile time (`E0210`)**.
+5. **Hardened `@trustedBoundary` Contract:** Every `@trustedBoundary` function MUST carry `spec { requires ...; ensures ... }` + mandatory justification string, MUST match an explicit allowlist hash in `al.toml` under `al audit --boundaries --strict` (preventing silent proliferation), and is **unconditionally instrumented by ASan+UBSan+RTSan** (never elided).
 
 **Phase B — Interprocedural Dual-Direction Fixed-Point Propagation (`O(|V| + |E|)` over unified CSR):**
 1. Build one cross-module CSR call graph (`>= 8,192` functions, iterative Tarjan SCC for `EFF_REC`, fail-closed `.capacityOverflow`).

@@ -6,7 +6,7 @@
 /// - **SWAR (`u64`, 8 bytes/op):** Zero-setup portable bit-twiddling byte predicates (`lessThan`,
 ///   `equals`, `nonASCII`, `nonZeroLanes`, `equalLanes`, `neitherLanes`) — ideal for short runs (`< 32B`).
 /// - **Hardware `Simd16<u8>` (`NEON` / `SSE4` / `WASM v128`, 16 bytes/op):** Native `UnsafeRawBuffer.loadSIMD16`
-///   + `eq_mask` + `movemask` + `Bits.trailingZeros32` for blazing-fast scanning of XML/HTML/SVG/JSON/CSV
+///   + `eqMask` + `movemask` + `Bits.trailingZeros32` for blazing-fast scanning of XML/HTML/SVG/JSON/CSV
 ///   delimiters (`<`, `&`, quotes, `>`, whitespace) and SIMD-accelerated XML 1.0 §2.2 character validation.
 proven mod al.std.text.scan
 
@@ -93,7 +93,7 @@ pub struct ByteScan: Sendable {
         let vn = Simd16<u8>.splat(needle)
         for end -% p >= 16 limit 16_777_216 {
             let chunk: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
-            let m: u32 = chunk.eq_mask(vn).movemask()
+            let m: u32 = chunk.eqMask(vn).movemask()
             if m != 0 {
                 return p +% (Bits.trailingZeros32(m) as u64)
             }
@@ -123,7 +123,7 @@ pub struct ByteScan: Sendable {
         let v1 = Simd16<u8>.splat(n1)
         for end -% p >= 16 limit 16_777_216 {
             let c: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
-            let m: u32 = (c.eq_mask(v0) | c.eq_mask(v1)).movemask()
+            let m: u32 = (c.eqMask(v0) | c.eqMask(v1)).movemask()
             if m != 0 {
                 return p +% (Bits.trailingZeros32(m) as u64)
             }
@@ -157,7 +157,7 @@ pub struct ByteScan: Sendable {
         let v3 = Simd16<u8>.splat(n3)
         for end -% p >= 16 limit 16_777_216 {
             let c: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
-            let hit: Simd16<u8> = c.eq_mask(v0) | c.eq_mask(v1) | c.eq_mask(v2) | c.eq_mask(v3)
+            let hit: Simd16<u8> = c.eqMask(v0) | c.eqMask(v1) | c.eqMask(v2) | c.eqMask(v3)
             let m: u32 = hit.movemask()
             if m != 0 {
                 return p +% (Bits.trailingZeros32(m) as u64)
@@ -192,7 +192,7 @@ pub struct ByteScan: Sendable {
         let vCR = Simd16<u8>.splat('\r')
         for end -% p >= 16 limit 16_777_216 {
             let c: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
-            let wsMask: u32 = (c.eq_mask(vSP) | c.eq_mask(vHT) | c.eq_mask(vLF) | c.eq_mask(vCR)).movemask()
+            let wsMask: u32 = (c.eqMask(vSP) | c.eqMask(vHT) | c.eqMask(vLF) | c.eqMask(vCR)).movemask()
             let nonWs: u32 = (wsMask ^ 0xFFFF) & 0xFFFF
             if nonWs != 0 {
                 return p +% (Bits.trailingZeros32(nonWs) as u64)
@@ -214,7 +214,7 @@ pub struct ByteScan: Sendable {
     }
 
     /// Scans 16 bytes at a time for any non-ASCII (`>= 0x80`) OR control byte (`< 0x20`) in `ptr[start..end)`.
-    /// Uses a single unsigned range test `(c -% 0x20) >= 0x60` (`c.sub(0x20).min(0x60).eq_mask(0x60)`), halving
+    /// Uses a single unsigned range test `(c -% 0x20) >= 0x60` (`c.sub(0x20).min(0x60).eqMask(0x60)`), halving
     /// NEON horizontal reductions per 16-byte iteration vs separate `< 0x20` + `>= 0x80` passes.
     /// Used by `MarkupCodec.validateXML10` to validate pure-ASCII XML/SVG at ~16 bytes/cycle.
     pub static fun findControlOrNonASCII(_ ptr: u64, from start: u64, to end: u64) -> u64
@@ -229,7 +229,7 @@ pub struct ByteScan: Sendable {
             let c: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
             // Byte `b` is printable ASCII (`0x20..0x7F`) iff `(b -% 0x20) < 0x60`,
             // i.e. `min(b -% 0x20, 0x60) != 0x60`. Single horizontal `umaxv` per 16 bytes.
-            let badMask: u32 = c.sub(v20).min(v60).eq_mask(v60).movemask()
+            let badMask: u32 = c.sub(v20).min(v60).eqMask(v60).movemask()
             if badMask != 0 {
                 return p +% (Bits.trailingZeros32(badMask) as u64)
             }

@@ -41,7 +41,7 @@ pub struct SdotKernels: Sendable {
             let sumI32 = Simd4<u32>.zero()
                 .sdot(Simd16<u8>.load(a, at: off +% 2), Simd16<u8>.load(b, at: off +% 2))
                 .sdot(Simd16<u8>.load(a, at: off +% 18), Simd16<u8>.load(b, at: off +% 18))
-                .reduce_add() as i32
+                .reduceAdd() as i32
             acc = Math.fma32(da * db, sumI32 as f32, acc)
         }
         acc
@@ -66,7 +66,7 @@ pub struct SdotKernels: Sendable {
             let sumI32 = Simd4<u32>.zero()
                 .sdot(q4Lut.tbl(vp.and(loMask)), Simd16<u8>.load(xQ8, at: xOff +% 2))
                 .sdot(q4Lut.tbl(vp.shr(4)), Simd16<u8>.load(xQ8, at: xOff +% 18))
-                .reduce_add() as i32
+                .reduceAdd() as i32
             acc = Math.fma32(dw * dx, sumI32 as f32, acc)
         }
         acc
@@ -114,19 +114,19 @@ pub struct SdotKernels: Sendable {
                 let s0 = Simd4<u32>.zero()
                     .sdot(Simd16<u8>.load(weightsQ8, at: w0 +% 2), Simd16<u8>.load(xQ8, at: x0 +% 2))
                     .sdot(Simd16<u8>.load(weightsQ8, at: w0 +% 18), Simd16<u8>.load(xQ8, at: x0 +% 18))
-                    .reduce_add() as i32
+                    .reduceAdd() as i32
                 let s1 = Simd4<u32>.zero()
                     .sdot(Simd16<u8>.load(weightsQ8, at: w1 +% 2), Simd16<u8>.load(xQ8, at: x1 +% 2))
                     .sdot(Simd16<u8>.load(weightsQ8, at: w1 +% 18), Simd16<u8>.load(xQ8, at: x1 +% 18))
-                    .reduce_add() as i32
+                    .reduceAdd() as i32
                 let s2 = Simd4<u32>.zero()
                     .sdot(Simd16<u8>.load(weightsQ8, at: w2 +% 2), Simd16<u8>.load(xQ8, at: x2 +% 2))
                     .sdot(Simd16<u8>.load(weightsQ8, at: w2 +% 18), Simd16<u8>.load(xQ8, at: x2 +% 18))
-                    .reduce_add() as i32
+                    .reduceAdd() as i32
                 let s3 = Simd4<u32>.zero()
                     .sdot(Simd16<u8>.load(weightsQ8, at: w3 +% 2), Simd16<u8>.load(xQ8, at: x3 +% 2))
                     .sdot(Simd16<u8>.load(weightsQ8, at: w3 +% 18), Simd16<u8>.load(xQ8, at: x3 +% 18))
-                    .reduce_add() as i32
+                    .reduceAdd() as i32
                 let da0: f32 = Math.f16BitsToF32(SdotKernels.readU16LE(weightsQ8, at: w0))
                 let da1: f32 = Math.f16BitsToF32(SdotKernels.readU16LE(weightsQ8, at: w1))
                 let da2: f32 = Math.f16BitsToF32(SdotKernels.readU16LE(weightsQ8, at: w2))
@@ -145,7 +145,7 @@ pub struct SdotKernels: Sendable {
                 let sumI32 = Simd4<u32>.zero()
                     .sdot(Simd16<u8>.load(weightsQ8, at: wOff +% 2), Simd16<u8>.load(xQ8, at: xOff +% 2))
                     .sdot(Simd16<u8>.load(weightsQ8, at: wOff +% 18), Simd16<u8>.load(xQ8, at: xOff +% 18))
-                    .reduce_add() as i32
+                    .reduceAdd() as i32
                 acc = Math.fma32(da * xScales[blk], sumI32 as f32, acc)
                 blk +%= 1
             }
@@ -202,19 +202,19 @@ pub struct SdotKernels: Sendable {
                 let s0 = Simd4<u32>.zero()
                     .sdot(q4Lut.tbl(vp0.and(loMask)), Simd16<u8>.load(xQ8, at: x0 +% 2))
                     .sdot(q4Lut.tbl(vp0.shr(4)), Simd16<u8>.load(xQ8, at: x0 +% 18))
-                    .reduce_add() as i32
+                    .reduceAdd() as i32
                 let s1 = Simd4<u32>.zero()
                     .sdot(q4Lut.tbl(vp1.and(loMask)), Simd16<u8>.load(xQ8, at: x1 +% 2))
                     .sdot(q4Lut.tbl(vp1.shr(4)), Simd16<u8>.load(xQ8, at: x1 +% 18))
-                    .reduce_add() as i32
+                    .reduceAdd() as i32
                 let s2 = Simd4<u32>.zero()
                     .sdot(q4Lut.tbl(vp2.and(loMask)), Simd16<u8>.load(xQ8, at: x2 +% 2))
                     .sdot(q4Lut.tbl(vp2.shr(4)), Simd16<u8>.load(xQ8, at: x2 +% 18))
-                    .reduce_add() as i32
+                    .reduceAdd() as i32
                 let s3 = Simd4<u32>.zero()
                     .sdot(q4Lut.tbl(vp3.and(loMask)), Simd16<u8>.load(xQ8, at: x3 +% 2))
                     .sdot(q4Lut.tbl(vp3.shr(4)), Simd16<u8>.load(xQ8, at: x3 +% 18))
-                    .reduce_add() as i32
+                    .reduceAdd() as i32
                 let dw0: f32 = Math.f16BitsToF32(SdotKernels.readU16LE(weightsQ4, at: w0))
                 let dw1: f32 = Math.f16BitsToF32(SdotKernels.readU16LE(weightsQ4, at: w1))
                 let dw2: f32 = Math.f16BitsToF32(SdotKernels.readU16LE(weightsQ4, at: w2))
@@ -234,7 +234,7 @@ pub struct SdotKernels: Sendable {
                 let sumI32 = Simd4<u32>.zero()
                     .sdot(q4Lut.tbl(vp.and(loMask)), Simd16<u8>.load(xQ8, at: xOff +% 2))
                     .sdot(q4Lut.tbl(vp.shr(4)), Simd16<u8>.load(xQ8, at: xOff +% 18))
-                    .reduce_add() as i32
+                    .reduceAdd() as i32
                 acc = Math.fma32(dw * xScales[blk], sumI32 as f32, acc)
                 blk +%= 1
             }

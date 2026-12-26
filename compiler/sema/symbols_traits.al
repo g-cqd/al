@@ -28,7 +28,7 @@ pub struct SemaTraits {
 
     private static fun lookupNestedStructW9(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, ftn: u32) -> u64 {
         let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 || ftn == 0 {
+        if ftn == 0 {
             return 0
         }
         let ss: u32 = SemaMeta.lookup(syms, symbolCount: symCount, SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, ftn)))
@@ -115,7 +115,7 @@ pub struct SemaTraits {
     }
 
     private static fun clearStructPodBit(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, symCount: u32, stride: usize, syms: inout Span<u64>) {
-        if ownerToken == 0xFFFF_FFFF || stride < 10 {
+        if ownerToken == 0xFFFF_FFFF {
             return
         }
         let sidx: u32 = SemaMeta.lookup(syms, symbolCount: symCount, SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerToken))
@@ -140,7 +140,7 @@ pub struct SemaTraits {
     /// Stamps `symSynthEqBit` / `symSynthHashBit` on synthesized methods, or transitively clears `symPodEqHashBit`
     /// on the owning struct (and any outer structs wrapping it) when a manual `operator ==` or `fun hash(` is registered!
     pub static fun markSynthValueMethod(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ meta: Span<u32>, functionNode: u32, sbase: usize, stride: usize, symCount: u32, syms: inout Span<u64>) {
-        if stride < 10 || sbase +% 9 >= syms.count {
+        if sbase +% 9 >= syms.count {
             return
         }
         if meta[7] == 2 && (meta[6] as usize) +% 1 < extra.count {
@@ -173,7 +173,8 @@ pub struct SemaTraits {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
         _ meta: Span<u32>, opTok: u32, sbase: usize, stride: usize, syms: inout Span<u64>
     ) {
-        if meta[9] != 0 || meta[5] == 0 || stride < 10 || sbase +% 8 >= syms.count {
+        let _u: usize = stride
+        if meta[9] != 0 || meta[5] == 0 || sbase +% 8 >= syms.count {
             return
         }
         if meta[0] != SemaTy.typeUser && meta[0] != SemaTy.typeU32 {

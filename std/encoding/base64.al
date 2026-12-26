@@ -117,7 +117,7 @@ pub struct Base64: Sendable {
         let m7 = Simd16<u8>.make(169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 0, 0, 0, 0, 0).tbl(inp.sub(Simd16<u8>.splat(0x70)))
         let mapped: Simd16<u8> = m2 | m3 | m4 | m5 | m6 | m7
         let hiBit = Simd16<u8>.splat(0x80)
-        if ((mapped & hiBit) ^ hiBit).any_nonzero() {
+        if ((mapped & hiBit) ^ hiBit).anyNonzero() {
             return false
         }
         let v: Simd16<u8> = mapped & Simd16<u8>.splat(0x3F)

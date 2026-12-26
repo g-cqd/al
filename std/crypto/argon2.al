@@ -76,10 +76,10 @@ pub struct Argon2: Sendable {
             c1 = c1.blamka(d1)
             b0 = b0.xar(c0, 63)
             b1 = b1.xar(c1, 63)
-            let nb0: Simd2<u64> = half == 0 ? b0.blend_hl(b1) : b1.blend_hl(b0)
-            let nb1: Simd2<u64> = half == 0 ? b1.blend_hl(b0) : b0.blend_hl(b1)
-            let nd0: Simd2<u64> = half == 0 ? d1.blend_hl(d0) : d0.blend_hl(d1)
-            let nd1: Simd2<u64> = half == 0 ? d0.blend_hl(d1) : d1.blend_hl(d0)
+            let nb0: Simd2<u64> = half == 0 ? b0.blendHL(b1) : b1.blendHL(b0)
+            let nb1: Simd2<u64> = half == 0 ? b1.blendHL(b0) : b0.blendHL(b1)
+            let nd0: Simd2<u64> = half == 0 ? d1.blendHL(d0) : d0.blendHL(d1)
+            let nd1: Simd2<u64> = half == 0 ? d0.blendHL(d1) : d1.blendHL(d0)
             let tc: Simd2<u64> = c0
             c0 = c1
             c1 = tc

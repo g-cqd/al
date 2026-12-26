@@ -80,7 +80,7 @@ pub struct TOML: Sendable {
         let vLf = Simd16<u8>.splat('\n')
         for p + 16 <= limit invariant p >= start && p <= limit limit limit - p + 1 {
             let chunk = Simd16<u8>.load(buf, at: p)
-            let mask: u32 = chunk.eq_mask(vLf).movemask()
+            let mask: u32 = chunk.eqMask(vLf).movemask()
             if mask != 0 {
                 let target: usize = p + (Bits.trailingZeros32(mask) as usize)
                 return target <= limit ? target : limit
@@ -162,7 +162,7 @@ pub struct TOML: Sendable {
         let vZero = Simd16<u8>.zero()
         for p + 16 <= limit invariant p >= start && p <= limit limit limit - p + 1 {
             let chunk = Simd16<u8>.load(buf, at: p)
-            let special: Simd16<u8> = chunk.eq_mask(vQ) | chunk.eq_mask(vBs) | (chunk & vCtrl).eq_mask(vZero)
+            let special: Simd16<u8> = chunk.eqMask(vQ) | chunk.eqMask(vBs) | (chunk & vCtrl).eqMask(vZero)
             let mask: u32 = special.movemask()
             if mask != 0 {
                 let target: usize = p + (Bits.trailingZeros32(mask) as usize)
@@ -236,7 +236,7 @@ pub struct TOML: Sendable {
             if p + 16 > limit { return p }
             let v = Simd16<u8>.load(buf, at: p)
             let cls: Simd16<u8> = loLut.tbl(v & loMask) & hiLut.tbl(v.shr(4))
-            let m: u32 = ((cls.eq_mask(vZero) ^ vAll) | (v & vCtrl).eq_mask(vZero)).movemask()
+            let m: u32 = ((cls.eqMask(vZero) ^ vAll) | (v & vCtrl).eqMask(vZero)).movemask()
             win.base = p
             win.end = p + 16
             if m != 0 {

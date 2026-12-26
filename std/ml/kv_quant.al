@@ -156,7 +156,7 @@ pub struct KiviKvCodec: Sendable {
             for k in 0..8 {
                 vSum = vSum.add(Simd4<f32>.load(q, at: qOff +% k *% 4))
             }
-            let sumQ: f32 = vSum.reduce_add()
+            let sumQ: f32 = vSum.reduceAdd()
             let qSlice: Span<f32> = q[qOff..(qOff +% 32)]
             acc = Math.fma32(scale, dotF32(tmp, qSlice, count: 32), acc) + offset * sumQ
         }

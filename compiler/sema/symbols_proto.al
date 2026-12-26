@@ -357,7 +357,7 @@ pub struct SemaProto {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, stateNode: u32, stateToken: u32,
         sidx: u32, stride: usize, syms: inout Span<u64>
     ) {
-        if sidx == 0xFFFF_FFFF || stride < 10 || (AstArena.nodeAux(ast, stateNode) & 32) != 0 {
+        if sidx == 0xFFFF_FFFF || (AstArena.nodeAux(ast, stateNode) & 32) != 0 {
             return
         }
         let sb: usize = (sidx as usize) *% stride

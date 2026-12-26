@@ -51,34 +51,34 @@ struct PlaygroundPage: Page {
 
     private static func playgroundHTML(wasmBase64: String) -> String {
         """
-        <div id="al-pg-root" style="display:grid;gap:0.9rem;">
-          <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;">
-            <select id="al-pg-preset" style="padding:0.4rem 0.65rem;border-radius:6px;">
+        <div id="al-pg-root" class="docs-pg-root">
+          <div class="docs-pg-row">
+            <select id="al-pg-preset" class="docs-pg-select" aria-label="Code preset">
               <option value="clamp">Proven Midpoint (no_alloc)</option>
               <option value="contract">RUP Contract &amp; Tests</option>
               <option value="cutoff">Blank-Line / Comment Early-Cutoff</option>
               <option value="broken">Syntax &amp; Delimiter Diagnostics</option>
             </select>
-            <button id="al-pg-check" type="button" style="padding:0.42rem 0.8rem;border-radius:6px;font-weight:600;cursor:pointer;">Check &amp; Hash (WASM)</button>
-            <button id="al-pg-format" type="button" style="padding:0.42rem 0.8rem;border-radius:6px;cursor:pointer;">Format (WASM)</button>
-            <span id="al-pg-status" style="font-size:0.82rem;opacity:0.8;">Loading WASM32…</span>
+            <button id="al-pg-check" type="button" class="docs-pg-btn-primary">Check &amp; Hash (WASM)</button>
+            <button id="al-pg-format" type="button" class="docs-pg-btn">Format (WASM)</button>
+            <span id="al-pg-status" class="docs-pg-status">Loading WASM32…</span>
           </div>
-          <textarea id="al-pg-editor" spellcheck="false" style="width:100%;min-height:240px;padding:0.75rem;border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.88rem;line-height:1.5;box-sizing:border-box;"></textarea>
-          <div id="al-pg-metrics" style="display:flex;flex-wrap:wrap;gap:0.45rem;font-size:0.82rem;"></div>
-          <pre id="al-pg-diag" style="margin:0;padding:0.75rem;border-radius:8px;overflow:auto;">Waiting for WebAssembly module…</pre>
-          <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;">
+          <textarea id="al-pg-editor" class="docs-pg-editor" spellcheck="false" aria-label="al source code editor"></textarea>
+          <div id="al-pg-metrics" class="docs-pg-metrics"></div>
+          <pre id="al-pg-diag" class="docs-pg-output">Waiting for WebAssembly module…</pre>
+          <div class="docs-pg-row">
             <strong>Verified WASM32 Kernel:</strong>
-            <select id="al-pg-kernel" style="padding:0.35rem 0.6rem;border-radius:6px;">
+            <select id="al-pg-kernel" class="docs-pg-select" aria-label="Verified kernel">
               <option value="0">midpoint(a, b)</option>
               <option value="1">gcd(a, b)</option>
               <option value="2">fnv1a32(a, b)</option>
               <option value="3">fib(a &lt;= 46)</option>
             </select>
-            <input id="al-pg-a" type="number" value="4294967280" style="width:7.5rem;padding:0.35rem;border-radius:6px;" />
-            <input id="al-pg-b" type="number" value="4294967294" style="width:7.5rem;padding:0.35rem;border-radius:6px;" />
-            <button id="al-pg-eval" type="button" style="padding:0.38rem 0.75rem;border-radius:6px;cursor:pointer;">Run</button>
+            <input id="al-pg-a" class="docs-pg-input" type="number" value="4294967280" aria-label="Kernel argument a" />
+            <input id="al-pg-b" class="docs-pg-input" type="number" value="4294967294" aria-label="Kernel argument b" />
+            <button id="al-pg-eval" type="button" class="docs-pg-btn">Run</button>
           </div>
-          <pre id="al-pg-eval-out" style="margin:0;padding:0.75rem;border-radius:8px;overflow:auto;">Click Run to invoke pg_demo_eval in WebAssembly.</pre>
+          <pre id="al-pg-eval-out" class="docs-pg-output">Click Run to invoke pg_demo_eval in WebAssembly.</pre>
         </div>
         <script>
         (function(){

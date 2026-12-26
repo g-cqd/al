@@ -81,7 +81,7 @@ pub struct DriverCapiRtCore {
     }
 
     private static fun symFromHost(_ name: Str) -> u64 {
-        DriverCapiRtCore.sym(unsafe { UnsafeRawBuffer.u64ToPointer(Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE) }, name)
+        DriverCapiRtCore.sym(unsafe { UnsafeRawBuffer.u64ToPointer(Target.os == .macOS ? (0 -% 2) : 0) }, name)
     }
 
     /// Emits `LLVMBuildFreeze` on `val` (`AL-SEC-11` / `t683`) so raw-pointer/FFI/uninit `undef`/`poison` cannot trigger UB.
@@ -385,9 +385,11 @@ pub struct DriverCapiRtCore {
     }
 
     private static fun initLifetimeIntrinsics(_ api: Span<u64>, modVal: u64, ct: inout Span<u64>) {
-        if ct.count < 56 {
-            return
-        }
+        if ct.count < 56 { return }
+        let verFn: u64 = DriverCapiRtCore.symFromHost("LLVMGetVersion")
+        var maj = Span<u32>(stack: 1)
+        if verFn != 0 { let _v: u64 = DriverCapiRtCore.c3(verFn, maj.rawPtr as u64, 0, 0) }
+        if maj[0] < 22 { return }
         var p1 = Span<u64>(stack: 1)
         p1[0] = ct[6]
         let ltTy: u64 = DriverCapiRtCore.c4(api[13], ct[0], p1.rawPtr as u64, 1, 0)

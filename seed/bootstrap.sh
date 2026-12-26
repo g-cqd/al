@@ -144,6 +144,10 @@ compile_seed_c() {
   local seed_opt="${AL_SEED_OPT:--O0}"
   local cflags=(-std=c11 -Wpedantic "$seed_opt" -Wall -Wextra -Werror -fstack-protector-strong
     -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits)
+  local ldflags=(-lm)
+  if [ "$(uname -s)" = "Linux" ]; then
+    ldflags=(-rdynamic -lm -lpthread -ldl)
+  fi
   local ncpu
   ncpu="$(detect_ncpu)"
   if [ "${AL_SEED_SPLIT:-1}" != "0" ] && [ "$ncpu" -ge 2 ] && grep -q 'AL_SEED_TU' "$src_c"; then
@@ -161,9 +165,9 @@ compile_seed_c() {
       fi
     done
     for pid in "${pids[@]}"; do wait "$pid"; done
-    "$cc_bin" "${objs[@]}" -lm -o "$out_bin"
+    "$cc_bin" "${objs[@]}" "${ldflags[@]}" -o "$out_bin"
   else
-    "$cc_bin" "${cflags[@]}" "$src_c" -lm -o "$out_bin"
+    "$cc_bin" "${cflags[@]}" "$src_c" "${ldflags[@]}" -o "$out_bin"
   fi
 }
 

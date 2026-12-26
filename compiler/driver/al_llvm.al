@@ -22,7 +22,8 @@ native fun unlink(_ path: Str) -> i32
 /// `al` zero-text LLVM 23 backend: direct `LLVMBuild*`, ORC LLJIT, `.o` codegen & `ld_prime`.
 pub struct DriverLlvm {
     private static fun tryOpenValidLlvm(_ path: Str) -> Str {
-        let h: Str = dlopen(path, 1)
+        let flags: i32 = Target.os == .linux ? 257 : 9
+        let h: Str = dlopen(path, flags)
         guard (h as u64) != 0 else { return 0 as Str }
         let sym: Str = dlsym(h, "LLVMContextCreate")
         if (sym as u64) != 0 {

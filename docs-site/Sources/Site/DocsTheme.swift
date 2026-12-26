@@ -79,6 +79,16 @@ internal import Esperluette
 enum DocsTheme {
     static let docsImportStrip = CSSClass("docs-import-strip", preserveName: true)
     static let docsSymbolSig = CSSClass("docs-symbol-sig", preserveName: true)
+    static let docsPgRoot = CSSClass("docs-pg-root", preserveName: true)
+    static let docsPgRow = CSSClass("docs-pg-row", preserveName: true)
+    static let docsPgSelect = CSSClass("docs-pg-select", preserveName: true)
+    static let docsPgBtn = CSSClass("docs-pg-btn", preserveName: true)
+    static let docsPgBtnPrimary = CSSClass("docs-pg-btn-primary", preserveName: true)
+    static let docsPgStatus = CSSClass("docs-pg-status", preserveName: true)
+    static let docsPgEditor = CSSClass("docs-pg-editor", preserveName: true)
+    static let docsPgMetrics = CSSClass("docs-pg-metrics", preserveName: true)
+    static let docsPgOutput = CSSClass("docs-pg-output", preserveName: true)
+    static let docsPgInput = CSSClass("docs-pg-input", preserveName: true)
 
     static var displayTitleSize: CSSLength {
         .clamp(
@@ -95,7 +105,7 @@ enum DocsTheme {
     }
 
     static var styleSheet: AemiCSS.StyleSheet {
-        ThemeStyleSheet.base + workspaceSheet + contentSheet + proseSheet
+        ThemeStyleSheet.base + workspaceSheet + contentSheet + proseSheet + playgroundSheet
     }
 
     private static var workspaceSheet: AemiCSS.StyleSheet {

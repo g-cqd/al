@@ -102,16 +102,16 @@ pub struct JSONBitmaskCursor: Sendable {
         let inStr: u64 = Bits.clmul64(unescQt, 0xFFFF_FFFF_FFFF_FFFF) ^ self.prevInStr
         let scalar: u64 = (~(sm | ws)) & (~inStr) & (~unescQt)
         let scalarStart: u64 = scalar & (~((scalar << 1) | self.prevScalar))
-        let ctrlAny: bool = v0.and(vE0).eq_mask(vZero).or(v1.and(vE0).eq_mask(vZero))
-            .or(v2.and(vE0).eq_mask(vZero)).or(v3.and(vE0).eq_mask(vZero)).any_nonzero()
+        let ctrlAny: bool = v0.and(vE0).eqMask(vZero).or(v1.and(vE0).eqMask(vZero))
+            .or(v2.and(vE0).eqMask(vZero)).or(v3.and(vE0).eqMask(vZero)).anyNonzero()
         var badCtrl = false
         if ctrlAny {
-            let ctrl: u64 = v0.and(vE0).eq_mask(vZero).movemask64(
-                v1.and(vE0).eq_mask(vZero), v2.and(vE0).eq_mask(vZero), v3.and(vE0).eq_mask(vZero)
+            let ctrl: u64 = v0.and(vE0).eqMask(vZero).movemask64(
+                v1.and(vE0).eqMask(vZero), v2.and(vE0).eqMask(vZero), v3.and(vE0).eqMask(vZero)
             )
             badCtrl = ((ctrl & inStr) & validMask) != 0
         }
-        if v0.or(v1).or(v2).or(v3).and(Simd16<u8>.splat(0x80)).any_nonzero() {
+        if v0.or(v1).or(v2).or(v3).and(Simd16<u8>.splat(0x80)).anyNonzero() {
             self.sawNonAscii = true
         }
         self.tokBits = ((sm & (~inStr)) | (unescQt & inStr) | scalarStart) & validMask

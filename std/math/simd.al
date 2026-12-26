@@ -89,14 +89,14 @@ pub struct SIMDOperations: Sendable {
             acc = acc.eor3(va, vb)
             i += 2
         }
-        acc.reduce_xor()
+        acc.reduceXor()
     }
 
     /// Vectorized 16-byte constant-time equality check using `Simd16<u8>`.
     pub static fun equals16(_ a: Span<u8>, _ b: Span<u8>) -> bool {
         let va = Simd16<u8>.load(a, at: 0)
         let vb = Simd16<u8>.load(b, at: 0)
-        va.xor(vb).all_zero()
+        va.xor(vb).allZero()
     }
 }
 
@@ -109,9 +109,9 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         let xr: Simd2<u64> = a.xar(b, 32)
         let exp0: u64 = ((3 ^ 7) >> 32) | ((3 ^ 7) << 32)
         let sw: Simd2<u64> = a.swap()
-        let bl: Simd2<u64> = a.blend_hl(b)
-        let zl: Simd2<u64> = a.zip_lo(b)
-        let zh: Simd2<u64> = a.zip_hi(b)
+        let bl: Simd2<u64> = a.blendHL(b)
+        let zl: Simd2<u64> = a.zipLo(b)
+        let zh: Simd2<u64> = a.zipHi(b)
         expect(bm.lane(0) == 52)
         expect(bm.lane(1) == 126)
         expect(xr.lane(0) == exp0)
@@ -123,7 +123,7 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         expect(zl.lane(1) == 7)
         expect(zh.lane(0) == 5)
         expect(zh.lane(1) == 11)
-        expect(a.add(b).reduce_add() == 26)
+        expect(a.add(b).reduceAdd() == 26)
     }
 
     test "Simd4<u32> and Simd16<u8> execute arithmetic, masks, load/store & reductions" {
@@ -145,7 +145,7 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         expect(same)
         expect(diff)
         expect(xorSum == ((10 ^ 3) ^ (11 ^ 4) ^ (12 ^ 5) ^ (13 ^ 6)))
-        expect(reloaded.reduce_add() == 120)
+        expect(reloaded.reduceAdd() == 120)
         expect(v4a.min(v4b).lane(0) == 5)
         expect(v4a.max(v4b).lane(3) == 40)
     }
@@ -161,7 +161,7 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         let reloaded = Simd4<f32>.load(buf, at: 0)
         expect(reloaded.lane(0) == 2.5)
         expect(reloaded.lane(3) == 8.5)
-        expect(reloaded.reduce_add() == 22.0)
+        expect(reloaded.reduceAdd() == 22.0)
     }
 
     test "dual-body target(scalar|neon) xorFoldBytes matches across arbitrary lengths" {

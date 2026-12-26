@@ -143,7 +143,7 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
         var jump: usize = 0
         for _step in 0..(bucketCount / 16 +% 1) {
             let ctrl: Simd16<u8> = unsafe { UnsafeRawBuffer.loadSIMD16(cp, at: group as u64) }
-            var matchMask: u32 = ctrl.eq_mask(tagVec).movemask()
+            var matchMask: u32 = ctrl.eqMask(tagVec).movemask()
             for matchMask != 0 limit 16 {
                 let slot: usize = (group +% SwissLayout.lowestBitIndex(matchMask)) & mask
                 let storedKey: K = unsafe { UnsafeRawBuffer.load<K>(kp, at: slot as u64) }
@@ -152,7 +152,7 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
                 }
                 matchMask = matchMask & (matchMask -% 1)
             }
-            if ctrl.eq_mask(emptyVec).movemask() != 0 {
+            if ctrl.eqMask(emptyVec).movemask() != 0 {
                 return bucketCount
             }
             jump = jump +% 16
@@ -186,7 +186,7 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
         var reused = false
         for _step in 0..(bucketCount / 16 +% 1) {
             let ctrl: Simd16<u8> = unsafe { UnsafeRawBuffer.loadSIMD16(cp, at: group as u64) }
-            var matchMask: u32 = ctrl.eq_mask(tagVec).movemask()
+            var matchMask: u32 = ctrl.eqMask(tagVec).movemask()
             for matchMask != 0 limit 16 {
                 let slot: usize = (group +% SwissLayout.lowestBitIndex(matchMask)) & mask
                 let storedKey: K = unsafe { UnsafeRawBuffer.load<K>(kp, at: slot as u64) }
@@ -204,7 +204,7 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
                     reused = unsafe { (cp as *u8)[cand] } == 0xFE
                 }
             }
-            if ctrl.eq_mask(emptyVec).movemask() != 0 {
+            if ctrl.eqMask(emptyVec).movemask() != 0 {
                 if firstFree < bucketCount {
                     return Dictionary<K, V>.writeEntry(
                         kp, vp, cp, slot: firstFree, bucketCount: bucketCount, tag: tag, key: key, value: value, reused: reused

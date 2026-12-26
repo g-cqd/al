@@ -111,7 +111,7 @@ pub struct AES128GCM: Sendable {
         let vx = Simd2<u64>.make(xLo, xHi)
         let vh = Simd2<u64>.make(hLo, hHi)
         let loP: Simd2<u64> = vx.pmull(vh)
-        let hiP: Simd2<u64> = vx.pmull_hi(vh)
+        let hiP: Simd2<u64> = vx.pmullHi(vh)
         let midP = Simd2<u64>.splat(xLo ^ xHi).pmull(Simd2<u64>.splat(hLo ^ hHi))
         let t0Lo: u64 = loP.lane(0)
         let t0Hi: u64 = loP.lane(1)
@@ -163,7 +163,7 @@ pub struct AES128GCM: Sendable {
         let vh1 = Simd2<u64>.make(hPow[1], hPow[0])
         // Accumulate 4 independent Karatsuba triples in GF(2)[x] BEFORE reducing.
         let loSum: Simd2<u64> = vx0.pmull(vh4).xor(vx1.pmull(vh3)).xor(vx2.pmull(vh2)).xor(vx3.pmull(vh1))
-        let hiSum: Simd2<u64> = vx0.pmull_hi(vh4).xor(vx1.pmull_hi(vh3)).xor(vx2.pmull_hi(vh2)).xor(vx3.pmull_hi(vh1))
+        let hiSum: Simd2<u64> = vx0.pmullHi(vh4).xor(vx1.pmullHi(vh3)).xor(vx2.pmullHi(vh2)).xor(vx3.pmullHi(vh1))
         let m0 = Simd2<u64>.splat(x0Lo ^ x0Hi).pmull(Simd2<u64>.splat(hPow[7] ^ hPow[6]))
         let m1 = Simd2<u64>.splat(x1Lo ^ x1Hi).pmull(Simd2<u64>.splat(hPow[5] ^ hPow[4]))
         let m2 = Simd2<u64>.splat(x2Lo ^ x2Hi).pmull(Simd2<u64>.splat(hPow[3] ^ hPow[2]))
