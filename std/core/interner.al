@@ -1,6 +1,5 @@
 /// Bounded string interner (`StringInterner`, `proven mod`, zero heap).
 /// Fixed-capacity, open-addressed FNV-1a hash table over a caller-provided byte slab + index table.
-/// For byte-level scratch bump allocation, use `al.std.core.arena.BumpArena` (`BumpArena.allocBytes`).
 ///
 /// ```al
 /// let h1: u64 = StringInterner.fnv1a(b"alpha", at: 0, length: 5)

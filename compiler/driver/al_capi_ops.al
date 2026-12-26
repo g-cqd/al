@@ -33,9 +33,9 @@ pub struct DriverCapiOps {
     private static fun isObjCPrefix(_ name: Span<u8>) -> bool { name.count >= 6 && name[0] == 79 && name[1] == 98 && name[2] == 106 && name[3] == 67 && name[4] == 95 && name[5] == 95 }
 
     private static fun lookupOrDefineCallee(_ api: Span<u64>, _ ct: Span<u64>, ot: u32, nt: u32, _ cname: Span<u8>) -> u64 {
-        if (ot & Wire.calleeTagMask) == Wire.calleeTag {
-            return DriverCapiDecl.fnMapGet(ct, ot: ot, nt: nt)
-        }
+        if (ot & Wire.calleeTagMask) == Wire.calleeTag { return DriverCapiDecl.fnMapGet(ct, ot: ot, nt: nt) }
+        let wex: u64 = DriverCapiNames.lookupWasmInnerCallee(api, ct, cname)
+        if wex != 0 { return wex }
         let ex: u64 = DriverCapiNames.c2(api[11], ct[18], cname.rawPtr as u64)
         (ex == 0 && DriverCapiOps.isObjCPrefix(cname)) ? DriverCapiObjC.defineHelper(api, ct, cname.ptr) : ex
     }
@@ -490,5 +490,6 @@ pub struct DriverCapiOps {
             }
             pos = pos +% hdrW +% instCnt *% 2 +% cpWords
         }
+        DriverCapiNames.emitFileWasm32Shims(api, ct, src, toks, bin, renameMain: renameMain)
     }
 }

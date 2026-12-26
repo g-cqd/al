@@ -103,7 +103,7 @@ pub struct AstProtocolParser {
     }
 
     private static fun isLegacyProtoParamMode(_ src: Span<u8>, _ tok: u64) -> bool {
-        tokenKind(tok) == 13 || AstArena.tokenIsWord(src, tok, 0x65766F6D, len: 4)
+        AstArena.tokenIsWord(src, tok, 0x74756D, len: 3) || AstArena.tokenIsWord(src, tok, 0x65766F6D, len: 4)
     }
 
     private static fun stepSkipDepth(_ k: u8, depth: u32) -> u32 {

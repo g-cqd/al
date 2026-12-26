@@ -376,7 +376,7 @@ for (let i = 0; i < 8; i++) {
   f32[8 + i] = 2.0;      // b: 2
   f32[16 + i] = 1.0;     // c: 1 -> fma(a,b,c)=2a+1; (fused+a)*b=(3a+1)*2 = 6a+2
 }
-const axpySum = se.al_simd8_f32_axpy(base, 8n, base + 32, 8n, base + 64, 8n, base + 96, 8n);
+const axpySum = se.al_simd8_f32_axpy(base, 8, base + 32, 8, base + 64, 8, base + 96, 8);
 // sum_{i=1..8} (6*i + 2) = 6*36 + 16 = 232
 if (Math.abs(axpySum - 232.0) > 0.001) {
   throw new Error(`al_simd8_f32_axpy sum=${axpySum}, expected 232`);
@@ -386,7 +386,7 @@ for (let i = 0; i < 8; i++) {
   u32[i] = i + 1;
   u32[8 + i] = 10;
 }
-const mix = se.al_simd8_u32_mix(base + 256, 8n, base + 288, 8n, base + 320, 8n) >>> 0;
+const mix = se.al_simd8_u32_mix(base + 256, 8, base + 288, 8, base + 320, 8) >>> 0;
 // lane0: (1+10)^(1<<1)=11^2=9; lane7: (8+10)^(8<<1)=18^16=2 -> 9+2=11
 if (mix !== 11) {
   throw new Error(`al_simd8_u32_mix=${mix}, expected 11`);

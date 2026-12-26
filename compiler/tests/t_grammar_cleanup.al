@@ -22,12 +22,15 @@ spec { effects no_alloc, no_recursion } {
     with +% delta
 }
 
-test "retired hard keyword 'with' works as an ordinary identifier for bindings, params, and fields" {
+test "retired hard keywords 'with' and 'mut' work as ordinary identifiers for bindings, params, and fields" {
     let with: u64 = 42
-    expect(with == 42)
-    expect(addWith(with, 8) == 50)
+    let mut: u64 = 7
+    expect(with == 42 && mut == 7)
+    expect(addWith(with, mut) == 49)
     expect(classifyKeywordLen4(b"with", start: 0) == 25)
     expect(classifyKeywordLen4(b"else", start: 0) == 15)
+    expect(classifyKeywordLen3(b"mut", start: 0) == 25)
+    expect(classifyKeywordLen3(b"var", start: 0) == 12)
 }
 
 test "@repr(C), @unchecked, and canonical @threadLocal are registered and accepted while bare threadlocal/observable modifiers are retired" {

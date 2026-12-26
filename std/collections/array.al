@@ -103,7 +103,7 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
     }
 
     /// Random-access `MutableCollection` subscript setter (`array[index] = value`); traps cleanly on out-of-bounds.
-    pub subscript(mut self, _ index: usize, _ value: T) {
+    pub mutating subscript(_ index: usize, _ value: T) {
         if index >= self.elementCount || self.dataPtr == 0 {
             unsafe { UnsafeRawBuffer.trap() }
         }

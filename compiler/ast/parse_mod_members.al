@@ -136,8 +136,8 @@ pub struct AstModMembers {
         }
     }
 
-    private static fun parseOpOrSubscriptBody(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, flags: u32, opCode: u32, tok: u32) -> u32 {
-        let pOffset: u32 = AstModFn.parseParameters(src, tokens, &ast, &extra, &st, receiver: 0, allowSelf: true)
+    private static fun parseOpOrSubscriptBody(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, flags: u32, opCode: u32, tok: u32, recv: u32) -> u32 {
+        let pOffset: u32 = AstModFn.parseParameters(src, tokens, &ast, &extra, &st, receiver: recv, allowSelf: recv == 0)
         let pCount: u32 = st[7]
         let tf: u32 = AstModFn.skipThrowsClause(src, tokens, &ast, &st)
         let throwsTypeNode: u32 = st[6]
@@ -163,9 +163,14 @@ pub struct AstModMembers {
         AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration, aux: flags | tf | divFlag | (opCode << 5), tok: tok, a: metadataOffset, b: body)
     }
 
-    pub static fun parseSubscriptMember(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, flags: u32) -> u32 {
+    pub static fun parseSubscriptMember(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, flags: u32, selfMode: u32, keywordToken: u32) -> u32 {
         let subTok: u32 = AstArena.bump(tokens, &st)
-        AstModMembers.parseOpOrSubscriptBody(src, tokens, &ast, &extra, &st, flags: flags, opCode: 7, tok: subTok)
+        var recv: u32 = 0
+        if selfMode == 3 {
+            let selfTok: u32 = AstFamily1.findSelfToken(src, tokens, from: st[0])
+            recv = AstFamily1.allocReceiver(&ast, &st, mode: 3, owned: false, selfToken: selfTok, keywordToken: keywordToken)
+        }
+        AstModMembers.parseOpOrSubscriptBody(src, tokens, &ast, &extra, &st, flags: flags, opCode: 7, tok: subTok, recv: recv)
     }
 
     pub static fun parseOperatorMember(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, flags: u32) -> u32 {
@@ -181,7 +186,7 @@ pub struct AstModMembers {
             return 0
         }
         let opTok: u32 = AstArena.bump(tokens, &st)
-        AstModMembers.parseOpOrSubscriptBody(src, tokens, &ast, &extra, &st, flags: flags, opCode: opCode, tok: opTok)
+        AstModMembers.parseOpOrSubscriptBody(src, tokens, &ast, &extra, &st, flags: flags, opCode: opCode, tok: opTok, recv: 0)
     }
 
     pub static fun skipConcurrencyModifiers(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) {
@@ -341,7 +346,7 @@ pub struct AstModMembers {
             return 0 }
         let specM: u32 = AstModMembers.parseSpecialMember(src, tokens, &ast, &extra, &st, mflags: mflags, curM)
         if specM != 0 { return specM }
-        if AstArena.tokenIsLongWord(src, curM, 0x7069726373627573, 0x74, len: 9) { return AstModMembers.parseSubscriptMember(src, tokens, &ast, &extra, &st, flags: mflags) }
+        if AstArena.tokenIsLongWord(src, curM, 0x7069726373627573, 0x74, len: 9) { return AstModMembers.parseSubscriptMember(src, tokens, &ast, &extra, &st, flags: mflags, selfMode: 0, keywordToken: 0) }
         if AstParseExt.isSkippedMemberWord(src, curM) { AstModMembers.skipOperatorMember(src, tokens, &st)
             return 0 }
         if tokenKind(curM) == 5 || AstArena.tokenIsWord(src, curM, 0x65707974, len: 4) { AstParseExt.skipTypeAliasLine(tokens, &st)
@@ -358,9 +363,12 @@ pub struct AstModMembers {
         n +% 1
     }
 
-    /// Parses `mutating fun` / `consuming fun`; any other follower (`init`, `static`, a second modifier) is rejected.
+    /// Parses `mutating fun`, `consuming fun`, or `mutating subscript`; any other follower is rejected.
     pub static fun parseReceiverFun(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, mflags: u32, mode: u32) -> u32 {
         let keywordToken: u32 = AstArena.bump(tokens, &st)
+        if mode == 3 && AstArena.tokenIsLongWord(src, AstArena.cur(tokens, st), 0x7069726373627573, 0x74, len: 9) {
+            return AstModMembers.parseSubscriptMember(src, tokens, &ast, &extra, &st, flags: mflags, selfMode: 3, keywordToken: keywordToken)
+        }
         if tokenKind(AstArena.cur(tokens, st)) != 4 { AstArena.fail(&st)
             return 0 }
         AstModFn.parseFun(src, tokens, &ast, &extra, &st, flags: mflags, selfMode: mode, keywordToken: keywordToken, isStatic: false)

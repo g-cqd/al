@@ -26,7 +26,7 @@ pub struct TableU16 {
         slot == 0 ? self.a : self.b
     }
 
-    pub subscript(mut self, _ slot: u16, _ newValue: u64) {
+    pub mutating subscript(_ slot: u16, _ newValue: u64) {
         if slot == 0 {
             self.a = newValue
         } else {

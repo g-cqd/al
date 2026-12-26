@@ -116,7 +116,7 @@ spec {
     }
 }
 
-/// Classifies 3-byte keywords (`mod`, `use`, `pub`, `fun`, `let`, `var`, `mut`, `for`).
+/// Classifies 3-byte keywords (`mod`, `use`, `pub`, `fun`, `let`, `var`, `for`; `mut` retired in Wave 43 `t801`).
 pub fun classifyKeywordLen3(_ src: Span<u8>, start: usize) -> u8
 spec {
     effects no_alloc, no_recursion
@@ -131,7 +131,6 @@ spec {
         case 0x6e7566 { 4 } // fun
         case 0x74656c { 11 } // let
         case 0x726176 { 12 } // var
-        case 0x74756d { 13 } // mut
         case 0x726f66 { 16 } // for
         default { 25 }
     }
@@ -196,7 +195,7 @@ spec {
     w7 == 0x746c7561666564 ? 10 : 25 // default
 }
 
-/// Classifies all 22 hard keywords + `true`/`false` in O(1) via length-dispatched SWAR switches.
+/// Classifies all 20 hard keywords + `true`/`false` in O(1) via length-dispatched SWAR switches.
 pub fun classifyKeywordSWAR(_ src: Span<u8>, start: usize, length: usize) -> u8
 spec {
     effects no_alloc, no_recursion

@@ -375,7 +375,7 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
     }
 
     /// Subscript setter (`dictionary[key] = value`).
-    pub subscript(mut self, _ key: K, _ value: V)
+    pub mutating subscript(_ key: K, _ value: V)
     spec { effects io.rng } { self.set(key, value) }
 
     /// Consumes this linear `Dictionary<K, V>` and frees the single contiguous heap allocation.

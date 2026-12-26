@@ -3,7 +3,6 @@
 /// Modes: resolve|lint|check|verify|audit|doc|test|jit|run|build|build-obj|emit-llvm|emit-c|bench
 mod compiler.driver.al_cli_aux
 
-use compiler.checker.check
 use compiler.driver.al1_driver
 use compiler.driver.al_asm_targets
 use compiler.driver.al_diag
@@ -319,7 +318,7 @@ pub struct DriverCliAux {
         if DriverFS.strEquals(val, "all") { return base | 64 | (7 << 24) }
         if DriverFS.strEquals(val, "wasm32") || DriverFS.strEquals(val, "wasm") { return base | 64 }
         if DriverFS.strEquals(val, "metal-air") || DriverFS.strEquals(val, "air64") { return base | 96 }
-        if DriverCliAux.isArm64TargetName(val) { return base | (1 << 24) }
+        if DriverCliAux.isArm64TargetName(val) { return base | 0xC000_0000 }
         DriverFS.strEquals(val, "arm64-ios") ? (base | 0x4000_0000) : (DriverFS.strEquals(val, "arm64-iossim") ? (base | 0x8000_0000) : base)
     }
     /// Maps CLI `optFlags` target bits into the encoded `IntrinsicRegistry` `rep[10]` feature mask (`0x1000 | avail`, or `0` for host default).

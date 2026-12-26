@@ -8,7 +8,7 @@
 ///   4. `SemVerifyPass` (sound `storeUnknown`-initialized Tier-0 `AbstractBV` + Tier-1 `Pentagon` + DMP flags)
 ///   5. `SemCtDmpAudit` (Apple Silicon M1/M2 DMP `< (1 << 52)` + Blade CT secret load/store audit)
 ///   6. `SemLratChecker` (O(|P|) linear-time LRAT UNSAT proof verification)
-///   7. `SemHash` (128-bit declaration signature + body digest) + `SemLlvmEmit` / `SemC11Emit`
+///   7. `SemHash` (128-bit declaration signature + body digest) + `SemC11Emit`
 proven mod compiler.semir.pipeline
 
 use compiler.abi.wire
@@ -20,7 +20,6 @@ use compiler.semir.check_ifc
 use compiler.semir.check_ownership
 use compiler.semir.emit_c11
 use compiler.semir.emit_ct_audit
-use compiler.semir.emit_llvm
 use compiler.semir.hash
 use compiler.semir.inst
 use compiler.semir.types
@@ -71,7 +70,7 @@ pub struct SemPipeline {
     }
 
     /// Runs `SemIfcCheck`, `SemOwnCheck`, `SemVerifyPass` (sound `storeUnknown` init), `SemCtDmpAudit`,
-    /// 128-bit `SemHash` digest, and proof-guided `SemLlvmEmit` + `SemC11Emit` on lowered `SemIR` `words`.
+    /// 128-bit `SemHash` digest, and proof-guided `SemC11Emit` on lowered `SemIR` `words`.
     pub static fun runOnWords(
         words: inout Span<u64>,
         nInst: usize,
@@ -108,21 +107,16 @@ pub struct SemPipeline {
         SemHash.hashSignature(nameHash: nameHash, returnType: SemType.typeU64, paramTys, paramCount: 0, effectMask: 0, &sigDig)
         SemHash.hashBody(sigDig, words, startInst: 0, instCount: nInst, &bodyDig)
 
-        var irOut = Span<u64>(stack: 512)
-        var irCnt = Span<u32>(stack: 1)
-        irCnt[0] = 0
-        let llvmChecks: usize = SemLlvmEmit.emitFunction(words, instCount: nInst, &irOut, &irCnt)
-
         var c11Out = Span<u8>(stack: 1024)
         var c11Cur = Span<u32>(stack: 1)
         c11Cur[0] = 0
-        let _c11Checks: usize = SemC11Emit.emitFunction(words, instCount: nInst, &c11Out, &c11Cur)
+        let c11Checks: usize = SemC11Emit.emitFunction(words, instCount: nInst, &c11Out, &c11Cur)
 
         let totalErrs: usize = (ifcErr != 0 ? 1 : 0) +% (ownErr != 0 ? 1 : 0) +% ctErrs
         if statsOut.count >= 5 {
             statsOut[0] +%= (totalErrs as u32)
             statsOut[1] +%= promoted
-            statsOut[2] +%= (llvmChecks as u32)
+            statsOut[2] +%= (c11Checks as u32)
             statsOut[3] +%= c11Cur[0]
             statsOut[4] = statsOut[4] ^ ((bodyDig[0] & 0xFFFF_FFFF) as u32)
         }
@@ -227,7 +221,7 @@ pub struct SemPipeline {
     }
 }
 
-test "SemPipeline runs IFC, ownership, effects, 4-tier verify, LRAT, hash & LLVM/C11 emit" {
+test "SemPipeline runs IFC, ownership, effects, 4-tier verify, LRAT, hash & C11 emit" {
     var words = Span<u64>(stack: 32)
     var cnt = Span<u32>(stack: 1)
     cnt[0] = 0

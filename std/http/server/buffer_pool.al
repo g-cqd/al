@@ -3,7 +3,7 @@
 /// Replaces per-connection upfront 24 KiB RX/TX allocations with a bounded freelist of `capacity` reusable
 /// buffers: idle connections hold `0` buffer bytes (`BufferPool.none`) and lease a buffer only while they
 /// hold unread or unsent bytes, cutting idle connection memory by 10-20x (enabling 100k-200k+ idle
-/// connections in <150 MiB). Modeled after `std/core/region_slab.al` (`S-14`, StarMalloc linear tokens).
+/// connections in <150 MiB), using StarMalloc-style linear lease tokens and out-of-band bitmaps.
 ///
 /// ```al
 /// var freeStack = Span<u32>(stack: 4)

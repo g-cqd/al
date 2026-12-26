@@ -288,4 +288,208 @@ pub struct DriverCapiNames {
             let _c: usize = DriverFS.copyStr("__al_jit_user_main", &out, at: 0)
         }
     }
+
+    private static fun llvmSym(_ name: Str) -> u64 {
+        let rtldDef: u64 = Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE
+        var p: Str = dlsym(rtldDef as Str, name)
+        if (p as u64) == 0 && Target.os == .linux {
+            let h: Str = dlopen("libLLVM.so", 5)
+            if (h as u64) != 0 { p = dlsym(h, name) }
+        }
+        p as u64
+    }
+
+    private static fun tokMatchesBytes(_ src: Span<u8>, _ tok: u64, _ pat: Span<u8>) -> bool {
+        let len: usize = tokenLength(tok)
+        if len != pat.count { return false }
+        let off: usize = tokenOffset(tok)
+        if off +% len > src.count { return false }
+        for i in 0..len {
+            if src[off +% i] != pat[i] { return false }
+        }
+        true
+    }
+
+    private static fun wasmSizeKind(_ src: Span<u8>, _ tok: u64) -> u32 {
+        if DriverCapiNames.tokMatchesBytes(src, tok, b"usize") { return 1 }
+        DriverCapiNames.tokMatchesBytes(src, tok, b"isize") ? 2 : 0
+    }
+
+    private static fun wasmDelimDelta(_ tk: u8) -> i32 {
+        (tk == 35 || tk == 37 || tk == 45) ? 1 : ((tk == 36 || tk == 38 || tk == 46) ? -1 : 0)
+    }
+
+    private static fun scanOneWasmParam(
+        _ src: Span<u8>, _ toks: Span<u64>, startIdx: usize, lim: usize, outNext: inout Span<usize>
+    ) -> u32 {
+        var i: usize = startIdx
+        var depth: i32 = 0
+        var flags: u32 = 0 // bit0=inType, bit1=hasPtr
+        var kind: u32 = 0
+        for i < lim limit 64 {
+            let tk: u8 = tokenKind(toks[i])
+            if depth == 0 && tk == 39 {
+                outNext[0] = i +% 1
+                return kind
+            }
+            depth +%= DriverCapiNames.wasmDelimDelta(tk)
+            if depth == 0 {
+                if tk == 41 { flags |= 1 }
+                else if (flags & 1) != 0 && tk == 54 { flags |= 2 }
+                else if flags == 1 && kind == 0 { kind = DriverCapiNames.wasmSizeKind(src, toks[i]) }
+            }
+            i +%= 1
+        }
+        outNext[0] = i
+        kind
+    }
+
+    private static fun scanWasmParamKinds(_ src: Span<u8>, _ toks: Span<u64>, lpIdx: usize, rpIdx: usize, pKinds: inout Span<u32>, pCnt: usize) -> bool {
+        var i: usize = lpIdx +% 1
+        let lim: usize = rpIdx <= toks.count ? rpIdx : toks.count
+        var pi: usize = 0
+        var any = false
+        var nextBox = Span<usize>(stack: 1)
+        for i < lim && pi < pCnt limit 32 {
+            let sk: u32 = DriverCapiNames.scanOneWasmParam(src, toks, startIdx: i, lim: lim, &nextBox)
+            if sk != 0 { pKinds[pi] = sk
+                any = true }
+            i = nextBox[0] > i ? nextBox[0] : (i +% 1)
+            pi +%= 1
+        }
+        any
+    }
+
+    private static fun findCloseParen(_ toks: Span<u64>, lpIdx: usize) -> usize {
+        var rpIdx: usize = lpIdx +% 1
+        var depth: u32 = 1
+        for rpIdx < toks.count && depth > 0 limit 256 {
+            let tk: u8 = tokenKind(toks[rpIdx])
+            if tk == 35 { depth +%= 1 }
+            else if tk == 36 { depth -%= 1 }
+            if depth > 0 { rpIdx +%= 1 }
+        }
+        depth == 0 ? rpIdx : toks.count
+    }
+
+    /// Scans a top-level function's signature at `nameTok` to classify `usize` (`1`) / `isize` (`2`) params and return type.
+    /// Returns `true` iff any parameter or the return type is a non-pointer `usize`/`isize` requiring `wasm32` `i32` ABI wrapping.
+    pub static fun collectWasmSizeSig(
+        _ src: Span<u8>, _ toks: Span<u64>, nameTok: u32, pCnt: usize, pKinds: inout Span<u32>, retKind: inout Span<u32>
+    ) -> bool {
+        retKind[0] = 0
+        if pCnt > pKinds.count || (nameTok as usize) +% 2 >= toks.count { return false }
+        for k in 0..pCnt { pKinds[k] = 0 }
+        let lpIdx: usize = (nameTok as usize) +% 1
+        if tokenKind(toks[lpIdx]) != 35 { return false }
+        let rpIdx: usize = DriverCapiNames.findCloseParen(toks, lpIdx: lpIdx)
+        if rpIdx >= toks.count { return false }
+        var any: bool = DriverCapiNames.scanWasmParamKinds(src, toks, lpIdx: lpIdx, rpIdx: rpIdx, &pKinds, pCnt: pCnt)
+        if rpIdx +% 2 < toks.count && tokenKind(toks[rpIdx +% 1]) == 72 {
+            let rk: u32 = DriverCapiNames.wasmSizeKind(src, toks[rpIdx +% 2])
+            if rk != 0 { retKind[0] = rk
+                any = true }
+        }
+        any
+    }
+
+    private static fun buildWasmShimBody(
+        _ api: Span<u64>, _ ct: Span<u64>, shimFn: u64, innerFn: u64, innerTy: u64,
+        _ pKinds: Span<u32>, pCnt: usize, retKind: u32, retTyId: u32
+    ) {
+        let b: u64 = ct[19]
+        let em: u64 = ""
+        let bb: u64 = DriverCapiNames.c3(api[4], ct[17], shimFn, "entry" as u64)
+        let _pos: u64 = DriverCapiNames.c2(api[3], b, bb)
+        var callArgs = Span<u64>(stack: 24)
+        for i in 0..pCnt {
+            let pv: u64 = DriverCapiNames.c2(api[5], shimFn, i as u64)
+            callArgs[i] = pKinds[i] == 1 ? DriverCapiNames.c4(api[46], b, pv, ct[5], em) : (pKinds[i] == 2 ? DriverCapiNames.c4(api[67], b, pv, ct[5], em) : pv)
+        }
+        let rv: u64 = DriverCapiNames.c6(api[57], b, innerTy, innerFn, pCnt > 0 ? callArgs.rawPtr as u64 : 0, pCnt as u64, em)
+        if retTyId == 0 {
+            let _rv: u64 = DriverCapiNames.c1(api[56], b)
+            return
+        }
+        let outV: u64 = retKind != 0 ? DriverCapiNames.c4(api[47], b, rv, ct[4], em) : rv
+        let _r: u64 = DriverCapiNames.c2(api[55], b, outV)
+    }
+
+    private static fun hasValidWasmMeta(_ ct: Span<u64>, flags: u32, ownerTok: u32, nameTok: u32, pCnt: usize) -> bool {
+        ct.count >= 44 && ct[43] != 0 && (flags & 22) == 0 && ownerTok == 0xFFFF_FFFF && nameTok < 0xFFFF_0000 && pCnt <= 24
+    }
+
+    private static fun isWasmExportCandidate(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ fname: Span<u8>, flags: u32, ownerTok: u32, nameTok: u32, pCnt: usize) -> bool {
+        if !DriverCapiNames.hasValidWasmMeta(ct, flags: flags, ownerTok: ownerTok, nameTok: nameTok, pCnt: pCnt) { return false }
+        if api.count < 106 || api[105] == 0 || (DriverCapiNames.c1(api[105], fnVal) & 0xFFFF_FFFF) == 8 { return false }
+        let getUse: u64 = DriverCapiNames.llvmSym("LLVMGetFirstUse")
+        if getUse != 0 && DriverCapiNames.c1(getUse, fnVal) != 0 { return false }
+        !DriverCapiNames.isMainName(fname, len: DriverFS.strLength(fname.ptr)) && !DriverFS.strEquals(fname.ptr, "__al_jit_user_main")
+    }
+
+    private static fun makeWasm32ShimType(_ api: Span<u64>, _ ct: Span<u64>, innerTy: u64, getPT: u64, _ pKinds: Span<u32>, pCnt: usize, retTyId: u32, retIsI64: bool) -> u64 {
+        var shimPT = Span<u64>(stack: 24)
+        if pCnt > 0 { let _gp: u64 = DriverCapiNames.c2(getPT, innerTy, shimPT.rawPtr as u64) }
+        for i in 0..pCnt { if pKinds[i] != 0 && shimPT[i] == ct[5] { shimPT[i] = ct[4] } }
+        DriverCapiNames.c4(api[13], retIsI64 ? ct[4] : DriverCapiNames.tyOf(ct, retTyId), pCnt > 0 ? shimPT.rawPtr as u64 : 0, pCnt as u64, 0)
+    }
+
+    private static fun emitWasm32ShimFn(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ fname: Span<u8>, _ pKinds: Span<u32>, pCnt: usize, retKind: u32, retTyId: u32) {
+        let setNm: u64 = DriverCapiNames.llvmSym("LLVMSetValueName2")
+        let getPT: u64 = DriverCapiNames.llvmSym("LLVMGetParamTypes")
+        if setNm == 0 || getPT == 0 { return }
+        let innerTy: u64 = DriverCapiNames.c1(api[12], fnVal)
+        let retIsI64: bool = retKind != 0 && DriverCapiNames.tyOf(ct, retTyId) == ct[5]
+        let shimTy: u64 = DriverCapiNames.makeWasm32ShimType(api, ct, innerTy: innerTy, getPT: getPT, pKinds, pCnt: pCnt, retTyId: retTyId, retIsI64: retIsI64)
+        var innerNm = Span<u8>(stack: 224)
+        let p0: usize = DriverFS.copyStr("__al_w32_", &innerNm, at: 0)
+        let p1: usize = DriverFS.copyStr(fname.ptr, &innerNm, at: p0 -% 1)
+        let _rn: u64 = DriverCapiNames.c3(setNm, fnVal, innerNm.rawPtr as u64, (p1 -% 1) as u64)
+        let _il: u64 = DriverCapiNames.c2(api[6], fnVal, 8)
+        let shimFn: u64 = DriverCapiNames.c3(api[10], ct[18], fname.rawPtr as u64, shimTy)
+        let _sa: u64 = DriverCapiNames.c3(api[9], shimFn, 0xFFFF_FFFF, ct[16])
+        DriverCapiNames.buildWasmShimBody(api, ct, shimFn: shimFn, innerFn: fnVal, innerTy: innerTy, pKinds, pCnt: pCnt, retKind: retIsI64 ? retKind : 0, retTyId: retTyId)
+    }
+
+    /// On `wasm32` (`ct[43] != 0`), wraps an externally-visible `@export` function whose signature uses `usize`/`isize`
+    /// with a thin `i32`-ABI export shim under the original C symbol name (`__al_w32_<name>` keeps internal 64-bit IR).
+    pub static fun maybeEmitWasm32ExportShim(_ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, fnVal: u64, _ fname: Span<u8>, flags: u32, ownerTok: u32, nameTok: u32, retTyId: u32, pCnt: usize) {
+        if !DriverCapiNames.isWasmExportCandidate(api, ct, fnVal: fnVal, fname, flags: flags, ownerTok: ownerTok, nameTok: nameTok, pCnt: pCnt) { return }
+        var pKinds = Span<u32>(stack: 24)
+        var retKind = Span<u32>(stack: 1)
+        if !DriverCapiNames.collectWasmSizeSig(src, toks, nameTok: nameTok, pCnt: pCnt, &pKinds, &retKind) { return }
+        DriverCapiNames.emitWasm32ShimFn(api, ct, fnVal: fnVal, fname, pKinds, pCnt: pCnt, retKind: retKind[0], retTyId: retTyId)
+    }
+
+    /// Resolves `__al_w32_<cname>` when `wasm32` (`ct[43] != 0`) already shimmed an earlier file's top-level function.
+    pub static fun lookupWasmInnerCallee(_ api: Span<u64>, _ ct: Span<u64>, _ cname: Span<u8>) -> u64 {
+        if ct.count < 44 || ct[43] == 0 { return 0 }
+        var wname = Span<u8>(stack: 224)
+        let p0: usize = DriverFS.copyStr("__al_w32_", &wname, at: 0)
+        let _p1: usize = DriverFS.copyStr(cname.ptr, &wname, at: p0 -% 1)
+        DriverCapiNames.c2(api[11], ct[18], wname.rawPtr as u64)
+    }
+
+    /// Emits deferred `wasm32` `i32`-ABI export shims for externally-visible `@export` `usize`/`isize` functions
+    /// AFTER all function bodies in the file have already resolved direct calls to internal 64-bit definitions.
+    pub static fun emitFileWasm32Shims(_ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>, renameMain: bool) {
+        if ct.count < 44 || ct[43] == 0 { return }
+        var pos: usize = 0
+        var fname = Span<u8>(stack: 192)
+        for pos +% 5 <= bin.count limit 4096 {
+            let w0: u64 = bin[pos]
+            let w1: u64 = bin[pos +% 1]
+            let w2: u64 = bin[pos +% 2]
+            if (w0 & 0xFFFF) != 0xA1F0 { break }
+            let flags = ((w0 >> 16) & 0xFFFF) as u32
+            let pCnt = ((w0 >> 40) & 0xFF) as usize
+            let hdrW: usize = pCnt > 16 ? 6 : 5
+            if (flags & 4) == 0 {
+                DriverCapiNames.buildFnName(src, toks, flags: flags, testId: ((w0 >> 48) & 0xFFFF) as u32, ownerTok: (w1 & 0xFFFF_FFFF) as u32, nameTok: (w1 >> 32) as u32, renameMain: renameMain, &fname)
+                let fnVal: u64 = DriverCapiNames.c2(api[11], ct[18], fname.rawPtr as u64)
+                if fnVal != 0 { DriverCapiNames.maybeEmitWasm32ExportShim(api, ct, src, toks, fnVal: fnVal, fname, flags: flags, ownerTok: (w1 & 0xFFFF_FFFF) as u32, nameTok: (w1 >> 32) as u32, retTyId: ((w0 >> 32) & 0xFF) as u32, pCnt: pCnt) }
+            }
+            pos = pos +% hdrW +% ((w2 & 0xFFFF_FFFF) as usize) *% 2 +% ((((w2 >> 32) as usize) +% 1) / 2)
+        }
+    }
 }

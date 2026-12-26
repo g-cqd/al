@@ -377,6 +377,25 @@ pub struct SymbolsTarget {
         }
         count
     }
+
+    /// Maps a `rep[9]` target-gating diagnostic code (`419`/`420`) to its code label (`b"E0419"` / `b"E0420"`).
+    pub static fun diagCodeText(_ code: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
+        code == SymbolsTarget.diagPtrWidthMismatch ? b"E0420" : b"E0419"
+    }
+
+    /// Maps a `rep[9]` target-gating diagnostic code (`419`/`420`) to its concise human/JSON diagnostic message.
+    pub static fun diagMessageText(_ code: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
+        code == SymbolsTarget.diagPtrWidthMismatch
+            ? b"target pointer-width mismatch: calling ptr32/ptr64-gated declaration without a matching target(...) or Target.pointerBits guard"
+            : b"target arch/OS mismatch: calling target-gated declaration without a matching target(...) or switch Target.os/arch guard"
+    }
+
+    /// Maps a `rep[9]` target-gating diagnostic code (`419`/`420`) to its actionable `help:` hint.
+    pub static fun diagHelpText(_ code: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
+        code == SymbolsTarget.diagPtrWidthMismatch
+            ? b"annotate the caller with `target(ptr64)` / `target(ptr32)` or guard with `if Target.pointerBits == ...`"
+            : b"annotate the caller with a matching `target(...)` modifier or guard with `switch Target.os` / `if Target.arch == ...`"
+    }
 }
 
 test "SymbolsTarget parses composable target(...) modifiers, joins multi-version overloads, and enforces E0419/E0420" {

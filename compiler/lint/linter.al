@@ -1,7 +1,6 @@
 /// Formally verified Stage-1 code quality, complexity & naming linter (`proven`, 0 OOB, 0 overflow).
 proven mod al.compiler.lint
 
-use compiler.checker.check
 use compiler.lint.diag_codes
 use compiler.lint.lint_checks
 use compiler.parser.cursor
@@ -12,57 +11,62 @@ use compiler.parser.cursor
 /// max parameter count (12), max cyclomatic complexity (12), `lowerCamelCase`, and forbids redundant `effects total`.
 pub struct SelfHostLinter {
     /// Maximum lines permitted in a single `.al` source file.
-    pub static fun maximumFileLines() -> usize
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == 500
-    } { 500 }
+    pub static fun maximumFileLines() -> usize spec { effects no_alloc, no_recursion; ensures result == 500 } { 500 }
 
     /// Maximum lines permitted in a single function body.
-    pub static fun maxFunctionLines() -> usize
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == 80
-    } { 80 }
+    pub static fun maxFunctionLines() -> usize spec { effects no_alloc, no_recursion; ensures result == 80 } { 80 }
 
     /// Maximum parameter count permitted in a single function declaration.
-    pub static fun maximumParameters() -> usize
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == 12
-    } { 12 }
+    pub static fun maximumParameters() -> usize spec { effects no_alloc, no_recursion; ensures result == 12 } { 12 }
 
     /// Maximum cyclomatic complexity permitted in a single function body.
-    pub static fun maxComplexity() -> usize
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == 12
-    } { 12 }
+    pub static fun maxComplexity() -> usize spec { effects no_alloc, no_recursion; ensures result == 12 } { 12 }
+
+    /// Skips balanced delimiter pairs (`<...>`, `(...)`, `{...}`) starting at `start`.
+    pub static fun skipBalanced(_ tokens: Span<u64>, start: usize, openK: u8, closeK: u8) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= tokens.count && tokens.count <= 1_000_000_000; ensures result >= start && result <= tokens.count } {
+        let n: usize = tokens.count
+        if start >= n || tokenKind(tokens[start]) != openK { return start }
+        var i: usize = start + 1
+        var depth: usize = 1
+        for i < n && depth > 0 invariant i >= start + 1 && i <= n limit n - i {
+            let k: u8 = tokenKind(tokens[i])
+            if k == openK { depth = depth +% 1 } else if k == closeK { depth -%= 1 }
+            i += 1
+        }
+        i
+    }
+
+    /// Advances past generics, parameter list, and return type to reach `spec` or `{`.
+    pub static fun findFunSpecOrBody(_ src: Span<u8>, _ tokens: Span<u64>, from start: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 && start <= tokens.count; ensures result >= start && result <= tokens.count } {
+        let n: usize = tokens.count
+        var j: usize = start
+        if j < n && tokenKind(tokens[j]) == 45 { j = SelfHostLinter.skipBalanced(tokens, start: j, openK: 45, closeK: 46) }
+        if j < n && tokenKind(tokens[j]) == 35 { j = SelfHostLinter.skipBalanced(tokens, start: j, openK: 35, closeK: 36) }
+        for j < n && tokenKind(tokens[j]) != 33 && !isWord(src, tokens[j], expected: 0x63657073, expectedLength: 4) invariant j >= start && j <= n limit n - j {
+            let k: u8 = tokenKind(tokens[j])
+            if k == 34 || (k >= 3 && k <= 7) { return n }
+            j += 1
+        }
+        j
+    }
 
     /// Returns `true` when `kind` increments cyclomatic complexity (`if`, `for`, `?`, `&&`, `||`).
     pub static fun isBranchToken(_ kind: u8) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (kind == 14 || kind == 16 || kind == 44 || kind == 66 || kind == 68)
-    } {
+    spec { effects no_alloc, no_recursion; ensures result == (kind == 14 || kind == 16 || kind == 44 || kind == 66 || kind == 68) } {
         kind == 14 || kind == 16 || kind == 44 || kind == 66 || kind == 68
     }
 
     /// Returns `true` for opening delimiters `(`, `[`, `<`.
     pub static fun isOpenDelimiter(_ kind: u8) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (kind == 35 || kind == 37 || kind == 45)
-    } {
+    spec { effects no_alloc, no_recursion; ensures result == (kind == 35 || kind == 37 || kind == 45) } {
         kind == 35 || kind == 37 || kind == 45
     }
 
     /// Returns `true` for closing delimiters `)`, `]`, `>`.
     pub static fun isCloseDelimiter(_ kind: u8) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (kind == 36 || kind == 38 || kind == 46)
-    } {
+    spec { effects no_alloc, no_recursion; ensures result == (kind == 36 || kind == 38 || kind == 46) } {
         kind == 36 || kind == 38 || kind == 46
     }
 
@@ -104,7 +108,7 @@ pub struct SelfHostLinter {
         if tokenKind(tokens[lparenIndex + 1]) == 36 {
             return 0
         }
-        let end: usize = ModuleChecker.skipBalanced(tokens, start: lparenIndex, openK: 35, closeK: 36)
+        let end: usize = SelfHostLinter.skipBalanced(tokens, start: lparenIndex, openK: 35, closeK: 36)
         if lparenIndex + 1 > end {
             return 0
         }
@@ -148,7 +152,7 @@ pub struct SelfHostLinter {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 && bracePosition < tokens.count
     } {
-        let end: usize = ModuleChecker.skipBalanced(tokens, start: bracePosition, openK: 33, closeK: 34)
+        let end: usize = SelfHostLinter.skipBalanced(tokens, start: bracePosition, openK: 33, closeK: 34)
         var i: usize = bracePosition + 1
         if i >= end {
             return false
@@ -180,7 +184,7 @@ pub struct SelfHostLinter {
         if bracePosition >= n || tokenKind(tokens[bracePosition]) != 33 {
             return 0
         }
-        let bodyEnd: usize = ModuleChecker.skipBalanced(tokens, start: bracePosition, openK: 33, closeK: 34)
+        let bodyEnd: usize = SelfHostLinter.skipBalanced(tokens, start: bracePosition, openK: 33, closeK: 34)
         if bodyEnd <= bracePosition || bodyEnd > n {
             return 0
         }
@@ -204,7 +208,7 @@ pub struct SelfHostLinter {
     } {
         let n: usize = tokens.count
         if pos + 1 < n && isWord(src, tokens[pos], expected: 0x63657073, expectedLength: 4) && tokenKind(tokens[pos + 1]) == 33 {
-            return ModuleChecker.skipBalanced(tokens, start: pos + 1, openK: 33, closeK: 34)
+            return SelfHostLinter.skipBalanced(tokens, start: pos + 1, openK: 33, closeK: 34)
         }
         pos
     }
@@ -237,7 +241,7 @@ pub struct SelfHostLinter {
     } {
         if bodyPos >= tokens.count || tokenKind(tokens[bodyPos]) != 33 { return 0 }
         if !LintChecks.hasUnforcedInlineAlways(src, tokens, funPos: funPos) { return 0 }
-        let bodyEnd: usize = ModuleChecker.skipBalanced(tokens, start: bodyPos, openK: 33, closeK: 34)
+        let bodyEnd: usize = SelfHostLinter.skipBalanced(tokens, start: bodyPos, openK: 33, closeK: 34)
         if bodyEnd <= bodyPos || bodyEnd > tokens.count { return 0 }
         let bStart: usize = tokenOffset(tokens[bodyPos])
         let bEnd: usize = tokenOffset(tokens[bodyEnd - 1])
@@ -266,15 +270,15 @@ pub struct SelfHostLinter {
         }
         var j: usize = funPosition + 2
         if j < n && tokenKind(tokens[j]) == 45 {
-            j = ModuleChecker.skipBalanced(tokens, start: j, openK: 45, closeK: 46)
+            j = SelfHostLinter.skipBalanced(tokens, start: j, openK: 45, closeK: 46)
         }
         if j < n && tokenKind(tokens[j]) == 35 {
             if SelfHostLinter.countParameters(tokens, at: j) > SelfHostLinter.maximumParameters() {
                 mask |= 4
             }
-            j = ModuleChecker.skipBalanced(tokens, start: j, openK: 35, closeK: 36)
+            j = SelfHostLinter.skipBalanced(tokens, start: j, openK: 35, closeK: 36)
         }
-        j = ModuleChecker.findFunSpecOrBody(src, tokens, from: j)
+        j = SelfHostLinter.findFunSpecOrBody(src, tokens, from: j)
         mask |= SelfHostLinter.checkSpecRedundantTotal(src, tokens, at: j, checkTotal: checkTotal)
         if LintChecks.hasRedundantInlineDit(src, tokens, funPos: funPosition, specPos: j) {
             mask |= 256

@@ -47,6 +47,10 @@ pub struct AstFamily1 {
         AstArena.tokenIsWord(src, tok, 0x65766F6D, len: 4)
     }
 
+    pub static fun isMutWord(_ src: Span<u8>, _ tok: u64) -> bool {
+        AstArena.tokenIsWord(src, tok, 0x74756D, len: 3)
+    }
+
     /// Returns the receiver mode introduced by a member modifier word (`3` mutating, `2` consuming, `0` none).
     pub static fun receiverModifierMode(_ src: Span<u8>, _ tok: u64) -> u32 {
         if AstFamily1.isMutatingWord(src, tok) {
@@ -61,7 +65,7 @@ pub struct AstFamily1 {
         if tokenKind(next) != 25 && tokenKind(next) != 54 {
             return 0
         }
-        if tokenKind(tok) == 13 || AstFamily1.isMoveWord(src, tok) {
+        if AstFamily1.isMutWord(src, tok) || AstFamily1.isMoveWord(src, tok) {
             return 4
         }
         if AstFamily1.isInoutWord(src, tok) {
@@ -83,17 +87,17 @@ pub struct AstFamily1 {
     pub static fun isLegacyCallArgument(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
         let cur: u64 = AstArena.cur(tokens, st)
         let next: u64 = AstArena.peek(tokens, st, 1)
-        (tokenKind(cur) == 13 || AstFamily1.isInoutWord(src, cur)) && tokenKind(next) == 25 && !tokenNewline(next)
+        (AstFamily1.isMutWord(src, cur) || AstFamily1.isInoutWord(src, cur)) && tokenKind(next) == 25 && !tokenNewline(next)
     }
 
-    /// Returns `true` iff the parameter at the cursor starts with a legacy spelling: `mut`, `move` or `self`
-    /// (before the parameter name; the name `self` is the implicit receiver and is never written).
+    /// Returns `true` iff the parameter at the cursor starts with a legacy spelling: `mut <ident>`, `move <ident>:` or `self`
+    /// (before the parameter name; ordinary `mut: T` or `_ mut: T` remain valid identifiers!).
     pub static fun isLegacyParameterStart(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
         let t: u64 = AstArena.cur(tokens, st)
         if AstFamily1.isSelfWord(src, t) {
             return true
         }
-        if tokenKind(t) == 13 {
+        if AstFamily1.isMutWord(src, t) && tokenKind(AstArena.peek(tokens, st, 1)) == 25 {
             return true
         }
         AstFamily1.isMoveWord(src, t) && tokenKind(AstArena.peek(tokens, st, 1)) == 25 && tokenKind(AstArena.peek(tokens, st, 2)) == 41
@@ -114,7 +118,7 @@ pub struct AstFamily1 {
         if AstFamily1.isSelfWord(src, p1) {
             return true
         }
-        let isModifier: bool = tokenKind(p1) == 13 || AstFamily1.isMoveWord(src, p1)
+        let isModifier: bool = AstFamily1.isMutWord(src, p1) || AstFamily1.isMoveWord(src, p1)
         isModifier && AstFamily1.isSelfWord(src, AstArena.peek(tokens, st, 2))
     }
 

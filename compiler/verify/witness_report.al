@@ -72,13 +72,11 @@ pub struct WitnessReport {
         (lo <= 0 && hi >= 0) ? 0 : hi
     }
 
-    private static fun formatFnWitness(
+    private static fun formatFnWitnessCore(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         functionNode: u32, _ env: Span<u64>, out: inout Span<u8>, pos: inout Span<usize>
     ) {
-        WitnessReport.pushBytes(b"  verify-witness: fun ", &out, &pos)
-        WitnessReport.pushTok(src, tokens, tokIdx: AstArena.nodeToken(ast, functionNode), &out, &pos)
-        WitnessReport.pushBytes(b" -> counterexample {", &out, &pos)
+        WitnessReport.pushBytes(b"counterexample {", &out, &pos)
         let mOff = AstArena.nodeA(ast, functionNode) as usize
         let pOff = mOff < extra.count ? (extra[mOff] as usize) : 0
         let pCnt = mOff +% 1 < extra.count ? (extra[mOff +% 1] as usize) : 0
@@ -96,7 +94,34 @@ pub struct WitnessReport {
             WitnessReport.pushBytes(b" = ", &out, &pos)
             WitnessReport.pushI64(WitnessReport.witnessValForParam(env, h: SpecEnv.hashTok(src, tokens, pTok)), &out, &pos)
         }
-        WitnessReport.pushBytes(b" }\n", &out, &pos)
+        WitnessReport.pushBytes(b" }", &out, &pos)
+    }
+
+    private static fun formatFnWitness(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        functionNode: u32, _ env: Span<u64>, out: inout Span<u8>, pos: inout Span<usize>
+    ) {
+        WitnessReport.pushBytes(b"  verify-witness: fun ", &out, &pos)
+        WitnessReport.pushTok(src, tokens, tokIdx: AstArena.nodeToken(ast, functionNode), &out, &pos)
+        WitnessReport.pushBytes(b" -> ", &out, &pos)
+        WitnessReport.formatFnWitnessCore(src, tokens, ast, extra, functionNode: functionNode, env, &out, &pos)
+        WitnessReport.pushByte('\n', &out, &pos)
+    }
+
+    /// Formats a compact single-line counterexample string (`counterexample { a = 0, ... }`) for `fnNode` into `out` (zero stdout side effects).
+    pub static fun formatFnWitnessCompact(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        fnNode: u32, out: inout Span<u8>
+    ) -> usize {
+        var pos = Span<usize>(stack: 1)
+        pos[0] = 0
+        let mOff = AstArena.nodeA(ast, fnNode) as usize
+        let specN: u32 = mOff +% 3 < extra.count ? extra[mOff +% 3] : 0
+        var env = Span<u64>(stack: 132)
+        env[0] = 0
+        SpecSafety.seedParamsAndRequires(src, tokens, ast, extra, metaOff: mOff, specNode: specN, &env)
+        WitnessReport.formatFnWitnessCore(src, tokens, ast, extra, functionNode: fnNode, env, &out, &pos)
+        pos[0]
     }
 
     private static fun inspectFn(

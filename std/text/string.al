@@ -165,7 +165,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     }
 
     /// `MutableCollection` byte subscript setter (`string[index] = byte`).
-    pub subscript(mut self, _ index: usize, _ value: u8) {
+    pub mutating subscript(_ index: usize, _ value: u8) {
         if self.isInline {
             if index < self.inlineLen() {
                 self.setInlineByte(at: index, value)

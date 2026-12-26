@@ -54,7 +54,7 @@ extend Collection {
 
 /// A `Collection` supporting in-place element mutation via `coll[index] = value`.
 pub protocol MutableCollection: Collection {
-    subscript(mut self, _ index: usize, _ value: Element)
+    mutating subscript(_ index: usize, _ value: Element)
 }
 
 /// A `Collection` supporting both forward and reverse traversal (`indexBefore`, `last`).

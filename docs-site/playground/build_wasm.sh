@@ -75,7 +75,7 @@ const bytes = fs.readFileSync(wasmPath);
     const mem = new Uint8Array(memory.buffer);
     const s = enc.encode(code);
     mem.set(s, srcOff);
-    const packed = pg_check_verify(srcOff, BigInt(s.length), outOff, 32768n, outLenOff, workOff, 40960n, workLenOff) >>> 0;
+    const packed = pg_check_verify(srcOff, s.length, outOff, 32768, outLenOff, workOff, 40960, workLenOff) >>> 0;
     const errs = packed >>> 16;
     const n = packed & 0xFFFF;
     return { errs, text: dec.decode(mem.subarray(outOff, outOff + n)), witness: witnessLog.trim() };
@@ -85,7 +85,7 @@ const bytes = fs.readFileSync(wasmPath);
     const mem = new Uint8Array(memory.buffer);
     const s = enc.encode(code);
     mem.set(s, srcOff);
-    const packed = pg_lint_source(srcOff, BigInt(s.length), outOff, 32768n, outLenOff) >>> 0;
+    const packed = pg_lint_source(srcOff, s.length, outOff, 32768, outLenOff) >>> 0;
     return { violations: packed >>> 16, text: dec.decode(mem.subarray(outOff, outOff + (packed & 0xFFFF))) };
   }
 
@@ -93,7 +93,7 @@ const bytes = fs.readFileSync(wasmPath);
     const mem = new Uint8Array(memory.buffer);
     const s = enc.encode(code);
     mem.set(s, srcOff);
-    const n = pg_format_source(srcOff, BigInt(s.length), outOff, 32768n, outLenOff) >>> 0;
+    const n = pg_format_source(srcOff, s.length, outOff, 32768, outLenOff) >>> 0;
     return dec.decode(mem.subarray(outOff, outOff + n));
   }
 
@@ -102,7 +102,7 @@ const bytes = fs.readFileSync(wasmPath);
     const mem = new Uint8Array(memory.buffer);
     const s = enc.encode(code);
     mem.set(s, srcOff);
-    const packed = pg_run_source(srcOff, BigInt(s.length), outOff, 32768n, outLenOff, workOff, 40960n, workLenOff) >>> 0;
+    const packed = pg_run_source(srcOff, s.length, outOff, 32768, outLenOff, workOff, 40960, workLenOff) >>> 0;
     const fails = packed >>> 16;
     const n = packed & 0xFFFF;
     return { fails, text: dec.decode(mem.subarray(outOff, outOff + n)), witness: witnessLog.trim() };
