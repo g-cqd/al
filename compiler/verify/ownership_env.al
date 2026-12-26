@@ -2,7 +2,7 @@
 ///
 /// Layout inside stack-allocated `flags` (`256` `u32` words) and `state` (`40` `u32` words):
 /// - `flags[0..127]`: per-binding flags (`bits 0..7`: `1` mutable, `2` consumed, `4` span, `8` linear,
-///   `16` borrowed linear, `32` stack-local, `64` alias-tracked; `bits 8..31`: declaring token).
+///   `16` borrowed linear, `32` stack-local, `64` alias-tracked, `128` FFI raw-pointer borrow; `bits 8..31`: declaring token).
 /// - `flags[128..223]`: 64-bit `originMask[0..47]` (`lo = flags[128 + 2*i]`, `hi = flags[129 + 2*i]`)
 ///   with sticky overflow bit `63` (`i < 63 ? (1 << i) : (1 << 63)`, and `i >= 48` sticky in 256-word slab).
 /// - `flags[224..241]`: up to `6` disjoint-subslice descriptors (`3` words each: `w0 = bIdx | (kind<<8)`, `w1 = lo`, `w2 = hi`).
@@ -23,6 +23,7 @@ pub struct OwnershipEnv {
     pub static fun spanFlag() -> u32 { 4 }
     pub static fun stackLocalFlag() -> u32 { 32 }
     pub static fun aliasFlag() -> u32 { 64 }
+    pub static fun ffiBorrowFlag() -> u32 { 128 }
     pub static fun notFound() -> u32 { 0xFFFF_FFFF }
     pub static fun stickyOriginBit() -> u64 { (1 as u64) << 63 }
 
@@ -443,7 +444,7 @@ pub struct OwnershipEnv {
 
     pub static fun mergeConsumed(flagTable: inout Span<u32>, count: usize, _ other: Span<u32>) {
         let n: usize = count <= other.count && count <= flagTable.count ? count : 0
-        let mask: u32 = OwnershipEnv.consumedFlag() | OwnershipEnv.stackLocalFlag() | OwnershipEnv.aliasFlag()
+        let mask: u32 = OwnershipEnv.consumedFlag() | OwnershipEnv.stackLocalFlag() | OwnershipEnv.aliasFlag() | OwnershipEnv.ffiBorrowFlag()
         for i in 0..n { flagTable[i] = flagTable[i] | (other[i] & mask) }
     }
 
@@ -479,8 +480,8 @@ pub struct OwnershipEnv {
     }
 }
 
-test "OwnershipEnv 64-bit originMask, sticky bit 63, and disjoint subslice invariants hold" {
-    expect(OwnershipEnv.isWritable(OwnershipEnv.mutableFlag()) && !OwnershipEnv.isWritable(0))
+test "OwnershipEnv 64-bit originMask, ffiBorrowFlag, sticky bit 63, and disjoint subslice invariants hold" {
+    expect(OwnershipEnv.isWritable(OwnershipEnv.mutableFlag()) && !OwnershipEnv.isWritable(0) && OwnershipEnv.ffiBorrowFlag() == 128 && (OwnershipEnv.ffiBorrowFlag() & OwnershipEnv.aliasFlag()) == 0)
     expect(OwnershipEnv.slotOriginBit(0) == 1 && OwnershipEnv.slotOriginBit(63) == OwnershipEnv.stickyOriginBit())
     expect(OwnershipEnv.slotOriginBit(99) == OwnershipEnv.stickyOriginBit())
     var fl = Span<u32>(stack: 256)

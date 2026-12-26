@@ -28,6 +28,13 @@ pub struct Span<T> {
     /// Allocates a span of `count` elements filled with `value`.
     pub native "intrinsic" init(repeating value: T, count: usize)
 
+    /// Non-owning view over `count` elements starting at raw pointer `start` (`unsafe` FFI/raw-buffer borrow;
+    /// equivalent to `unsafe { start[0..count] }`, emitting zero-overhead inline `MK_SPAN` without `as Str`).
+    pub native "intrinsic" init(_ start: *T, count: usize)
+
+    /// Labeled form of `Span(_ start: *T, count:)` for explicit call-site clarity at FFI boundaries.
+    pub native "intrinsic" init(unsafeStart start: *T, count: usize)
+
     /// Allocates a zeroed heap span that the function releases manually with `deallocate()`; the checker rejects
     /// leaks, double frees, and uses after release.
     pub native "intrinsic" static fun allocate(count: usize) -> Span<T>
@@ -79,7 +86,8 @@ pub struct UnsafeRawBuffer {
     /// Returns the numeric address of a `Str` or pointer value as `u64`.
     pub native "intrinsic" static fun pointerToU64(_ s: Str) -> u64
 
-    /// Wraps a raw pointer `ptr` and element `count` into a typed `Span<T>`.
+    /// Wraps a raw pointer (`*T`, `Str`, or `u64` address) and element `count` into a typed `Span<T>`
+    /// via universal inline `MK_SPAN` (all scalar/float/signed/unsigned types; prefer `unsafe { ptr[0..count] }` or `unsafe { Span(ptr, count: count) }`).
     pub native "intrinsic" static fun makeSpan<T>(_ ptr: Str, _ count: usize) -> Span<T>
 
     /// Aborts execution immediately via `@llvm.trap()`.

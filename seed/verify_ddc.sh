@@ -1,77 +1,231 @@
 #!/usr/bin/env bash
-# 3-Compiler Wheeler Diverse Double-Compiling (DDC) verification against `seed/al_seed.c.gz`.
-# Proves the al compiler produces bit-identical native ARM64 object code whether bootstrapped
-# via Apple Clang, Homebrew LLVM Clang, GNU GCC, or itself (Stage 2).
-# Compiles the independent C11 seeds in parallel across cores, then runs deterministic verification.
+# Wheeler Diverse Double-Compiling (DDC) Verification for `al` (BSOTA-8 Bounded-Parallel).
+#
+# Proves immunity to Ken Thompson's "Trusting Trust" attack by compiling the reproducible
+# C11 seed (`seed/al_seed.c.gz`) with EVERY distinct C compiler installed on this machine
+# (e.g., Apple Clang, Homebrew LLVM Clang, GNU GCC — zero shared state, zero --cache!),
+# running each Stage-0 seed in an isolated temp directory to emit native Stage-1 objects,
+# and proving ALL diverse Stage-1 objects AND Stage-2 are bit-for-bit SHA-256 identical.
+#
+# Self-contained by default (`bash seed/verify_ddc.sh`).
+# Optional `--ref-hash <sha256> --already-verified-cc <path>` (used by scripts/gate.sh after
+# seed/bootstrap.sh already verified that exact compiler via canonical realpath!).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
-
-CLI_ENTRY="compiler/driver/al_cli.al"
-
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/al-ddc.XXXXXX")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/al-ddc-XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-gzip -dc seed/al_seed.c.gz > "$TMP/al_seed.c"
-EXPECTED="$(awk '{print $1}' seed/al_seed.sha256)"
-ACTUAL="$(shasum -a 256 "$TMP/al_seed.c" | awk '{print $1}')"
-test "$ACTUAL" = "$EXPECTED" || { echo "FAIL: seed SHA-256 mismatch" >&2; exit 1; }
-
-SEED_OPT="${AL_SEED_OPT:--O0}"
-CFLAGS="-std=c11 $SEED_OPT -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits"
-COMPILERS=()
-[ -x /usr/bin/clang ] && COMPILERS+=("/usr/bin/clang")
-[ -x /opt/homebrew/opt/llvm/bin/clang ] && COMPILERS+=("/opt/homebrew/opt/llvm/bin/clang")
-for g in gcc-16 gcc-15 gcc-14 gcc; do
-    if command -v "$g" >/dev/null 2>&1; then
-        GP="$(command -v "$g")"
-        if "$GP" --version 2>&1 | grep -qi "Free Software Foundation"; then
-            COMPILERS+=("$GP")
-            break
-        fi
-    fi
+REF_HASH=""
+ALREADY_CC=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --ref-hash)
+      REF_HASH="${2:-}"
+      shift 2
+      ;;
+    --already-verified-cc)
+      ALREADY_CC="${2:-}"
+      shift 2
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      exit 2
+      ;;
+  esac
 done
 
-if [ "${#COMPILERS[@]}" -lt 2 ]; then
-    echo "WARN: only ${#COMPILERS[@]} distinct C compiler(s) found; running available compiler(s)"
+sha256_file() {
+  if command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | awk '{print $1}'
+  else
+    sha256sum "$1" | awk '{print $1}'
+  fi
+}
+
+canon_path() {
+  if command -v realpath >/dev/null 2>&1; then
+    realpath "$1" 2>/dev/null || echo "$1"
+  else
+    readlink -f "$1" 2>/dev/null || echo "$1"
+  fi
+}
+
+detect_ncpu() {
+  if command -v nproc >/dev/null 2>&1; then
+    nproc
+  elif command -v sysctl >/dev/null 2>&1; then
+    sysctl -n hw.ncpu 2>/dev/null || echo 4
+  else
+    echo 4
+  fi
+}
+
+detect_mem_gib() {
+  if command -v sysctl >/dev/null 2>&1 && sysctl -n hw.memsize >/dev/null 2>&1; then
+    echo $(( $(sysctl -n hw.memsize) / 1073741824 ))
+  elif [ -r /proc/meminfo ]; then
+    awk '/MemTotal:/ { printf "%d\n", $2 / 1048576 }' /proc/meminfo
+  else
+    echo 8
+  fi
+}
+
+link_stage_obj() {
+  local cc_bin="$1"
+  local obj="$2"
+  local dst="$3"
+  if [ "$(uname -s)" = "Darwin" ]; then
+    "$cc_bin" -Wl,-dead_strip -Wl,-export_dynamic "$obj" -lm -o "$dst"
+  else
+    "$cc_bin" -rdynamic -Wl,--gc-sections "$obj" -lm -lpthread -ldl -o "$dst"
+  fi
+}
+
+gzip -dc "$ROOT/seed/al_seed.c.gz" > "$TMP/al_seed.c"
+GOT_SHA="$(sha256_file "$TMP/al_seed.c")"
+EXP_SHA="$(awk '{print $1}' "$ROOT/seed/al_seed.sha256")"
+if [ "$GOT_SHA" != "$EXP_SHA" ]; then
+  echo "FAIL: seed/al_seed.c SHA-256 mismatch!" >&2
+  exit 1
 fi
 
-echo "=== [DDC] Compiling seed/al_seed.c in parallel with ${#COMPILERS[@]} distinct C compilers ==="
-PIDS=()
-IDX=0
-for CC_BIN in "${COMPILERS[@]}"; do
-    IDX=$((IDX + 1))
-    echo "  -> [DDC #$IDX] $CC_BIN"
-    # shellcheck disable=SC2086
-    "$CC_BIN" $CFLAGS "$TMP/al_seed.c" -lm -o "$TMP/seed_$IDX" &
-    PIDS+=("$!")
-done
-for pid in "${PIDS[@]}"; do
-    wait "$pid"
-done
-
-REF_HASH=""
-IDX=0
-LAST_BIN=""
-for CC_BIN in "${COMPILERS[@]}"; do
-    IDX=$((IDX + 1))
-    "$TMP/seed_$IDX" build-obj -O3 --auto "$CLI_ENTRY" -o "$TMP/stage1_$IDX.o"
-    H="$(shasum -a 256 "$TMP/stage1_$IDX.o" | awk '{print $1}')"
-    echo "SHA-256(stage1_$IDX.o via $CC_BIN) = $H"
-    if [ -z "$REF_HASH" ]; then
-        REF_HASH="$H"
-    elif [ "$H" != "$REF_HASH" ]; then
-        echo "FAIL: DDC hash mismatch ($H != $REF_HASH)!" >&2
-        exit 1
-    fi
-    LAST_BIN="$TMP/seed_$IDX"
+ALL_COMPILERS=()
+SEEN_VERS=""
+for cand in \
+  /usr/bin/clang \
+  /opt/homebrew/opt/llvm/bin/clang \
+  /opt/homebrew/bin/gcc-16 \
+  /opt/homebrew/bin/gcc-15 \
+  /opt/homebrew/bin/gcc-14 \
+  /usr/bin/gcc; do
+  if [ -x "$cand" ]; then
+    ver_line="$("$cand" --version 2>/dev/null | head -1 || true)"
+    case "$SEEN_VERS" in
+      *"|$ver_line|"*) continue ;;
+    esac
+    SEEN_VERS="${SEEN_VERS}|${ver_line}|"
+    ALL_COMPILERS+=("$cand")
+  fi
 done
 
-echo "=== [Stage 2] Self-hosted al compiler verification ==="
-"$LAST_BIN" build -O3 --auto "$CLI_ENTRY" -o "$TMP/al_stage1"
-"$TMP/al_stage1" build-obj -O3 --auto "$CLI_ENTRY" -o "$TMP/stage2.o"
-H2="$(shasum -a 256 "$TMP/stage2.o" | awk '{print $1}')"
-echo "SHA-256(stage2.o via al) = $H2"
-test "$H2" = "$REF_HASH" || { echo "FAIL: Stage-2 mismatch ($H2 != $REF_HASH)!" >&2; exit 1; }
-echo "PASS: ${#COMPILERS[@]}-Compiler Wheeler DDC + Stage-2 fixed point verified ($REF_HASH)!"
+if [ "${#ALL_COMPILERS[@]}" -lt 2 ]; then
+  echo "WARN: only ${#ALL_COMPILERS[@]} C compiler found; DDC requires >= 2 diverse compilers." >&2
+  exit 1
+fi
+
+ALREADY_CANON=""
+ALREADY_VER=""
+if [ -n "$ALREADY_CC" ] && [ -n "$REF_HASH" ]; then
+  if command -v "$ALREADY_CC" >/dev/null 2>&1; then
+    ALREADY_RESOLVED="$(command -v "$ALREADY_CC")"
+    ALREADY_CANON="$(canon_path "$ALREADY_RESOLVED")"
+    ALREADY_VER="$("$ALREADY_RESOLVED" --version 2>/dev/null | head -1 || true)"
+  else
+    ALREADY_CANON="$(canon_path "$ALREADY_CC")"
+  fi
+fi
+
+COMPILERS=()
+SKIPPED_CC=""
+for cc_bin in "${ALL_COMPILERS[@]}"; do
+  cc_ver="$("$cc_bin" --version 2>/dev/null | head -1 || true)"
+  if [ -n "$ALREADY_CANON" ] && { [ "$(canon_path "$cc_bin")" = "$ALREADY_CANON" ] || { [ -n "$ALREADY_VER" ] && [ "$cc_ver" = "$ALREADY_VER" ]; }; }; then
+    SKIPPED_CC="$cc_bin"
+  else
+    COMPILERS+=("$cc_bin")
+  fi
+done
+
+if [ -n "$SKIPPED_CC" ]; then
+  echo "=== Wheeler Diverse Double-Compiling (DDC) across ${#ALL_COMPILERS[@]} independent C compilers (${#COMPILERS[@]} remaining + verified $SKIPPED_CC) ==="
+else
+  echo "=== Wheeler Diverse Double-Compiling (DDC) across ${#COMPILERS[@]} independent C compilers ==="
+fi
+
+SEED_OPT="${AL_SEED_OPT:--O0}"
+CFLAGS=(-std=c11 -Wpedantic "$SEED_OPT" -Wall -Wextra -Werror
+  -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits)
+
+# Phase 1: Compile all diverse C11 Stage-0 seeds in parallel in isolated subdirectories.
+IDX=0
+CC_PIDS=()
+for cc_bin in "${COMPILERS[@]}"; do
+  IDX=$((IDX + 1))
+  mkdir -p "$TMP/ddc_$IDX"
+  ver="$("$cc_bin" --version | head -1)"
+  echo "  [$IDX/${#COMPILERS[@]}] $cc_bin ($ver)"
+  "$cc_bin" "${CFLAGS[@]}" "$TMP/al_seed.c" -lm -o "$TMP/ddc_$IDX/al_seed" &
+  CC_PIDS+=("$!")
+done
+for pid in "${CC_PIDS[@]}"; do
+  wait "$pid"
+done
+
+# Phase 2: Build diverse Stage-1 objects in strictly isolated directories (zero --cache!)
+# using (NCPU, MEM_GIB)-bounded parallelism so L2/RAM never thrash.
+cd "$ROOT"
+NCPU="$(detect_ncpu)"
+MEM_GIB="$(detect_mem_gib)"
+STAGE_CONC=$(( NCPU / 3 ))
+[ "$STAGE_CONC" -gt $(( MEM_GIB / 2 )) ] && STAGE_CONC=$(( MEM_GIB / 2 ))
+[ "$STAGE_CONC" -lt 1 ] && STAGE_CONC=1
+[ "$STAGE_CONC" -gt "${#COMPILERS[@]}" ] && STAGE_CONC="${#COMPILERS[@]}"
+AL_JOBS_DDC=$(( NCPU / STAGE_CONC ))
+[ "$AL_JOBS_DDC" -gt 8 ] && AL_JOBS_DDC=8
+[ "$AL_JOBS_DDC" -lt 1 ] && AL_JOBS_DDC=1
+
+IDX=0
+ACTIVE_PIDS=()
+for _ in "${COMPILERS[@]}"; do
+  IDX=$((IDX + 1))
+  AL_JOBS="$AL_JOBS_DDC" "$TMP/ddc_$IDX/al_seed" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/ddc_$IDX/stage1.o" &
+  ACTIVE_PIDS+=("$!")
+  if [ "${#ACTIVE_PIDS[@]}" -ge "$STAGE_CONC" ]; then
+    for pid in "${ACTIVE_PIDS[@]}"; do
+      wait "$pid"
+    done
+    ACTIVE_PIDS=()
+  fi
+done
+for pid in "${ACTIVE_PIDS[@]}"; do
+  wait "$pid"
+done
+
+HASHES=()
+IDX=0
+for cc_bin in "${COMPILERS[@]}"; do
+  IDX=$((IDX + 1))
+  H="$(sha256_file "$TMP/ddc_$IDX/stage1.o")"
+  HASHES+=("$H")
+  echo "      SHA-256(stage1_$IDX.o) [$cc_bin] = $H"
+done
+
+# Phase 3: Cross-check all diverse Stage-1 hashes (+ optional bootstrap --ref-hash).
+BASE_H="${REF_HASH:-${HASHES[0]}}"
+if [ -n "$SKIPPED_CC" ]; then
+  echo "      SHA-256(stage1_ref.o) [$SKIPPED_CC] = $BASE_H (verified by bootstrap)"
+fi
+for idx in "${!HASHES[@]}"; do
+  if [ "${HASHES[$idx]}" != "$BASE_H" ]; then
+    echo "FAIL: DDC hash divergence between reference and ${COMPILERS[$idx]}!" >&2
+    exit 1
+  fi
+done
+
+# Phase 4: Link Stage-1 directly from the LAST (e.g. GCC-built!) stage1.o and verify Stage-2 fixed point.
+if [ -z "$SKIPPED_CC" ]; then
+  LAST_IDX="${#COMPILERS[@]}"
+  LAST_CC="${COMPILERS[$((LAST_IDX - 1))]}"
+  mkdir -p "$TMP/ddc_stage2"
+  link_stage_obj "$LAST_CC" "$TMP/ddc_$LAST_IDX/stage1.o" "$TMP/ddc_stage2/al_stage1"
+  "$TMP/ddc_stage2/al_stage1" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/ddc_stage2/stage2.o"
+  H2="$(sha256_file "$TMP/ddc_stage2/stage2.o")"
+  echo "  [Stage-2] SHA-256(stage2.o) [via $LAST_CC Stage-1] = $H2"
+  if [ "$H2" != "$BASE_H" ]; then
+    echo "FAIL: Stage-2 diverged from diverse Stage-1!" >&2
+    exit 1
+  fi
+fi
+
+echo "PASS: ${#ALL_COMPILERS[@]}-compiler Wheeler DDC + Stage-2 fixed point BIT-IDENTICAL ($BASE_H)!"

@@ -20,8 +20,8 @@ pub struct FloatMath: Sendable {
         FloatMath.isFinite(value) ? value : fallback
     }
 
-    /// Absolute value.
-    pub static fun abs(_ value: f32) -> f32 { value < 0.0 ? 0.0 - value : value }
+    /// Absolute value (`Math.abs32`, single-cycle `FABS`).
+    pub static fun abs(_ value: f32) -> f32 { Math.abs32(value) }
 
     /// Smaller of two values.
     pub static fun min(_ lhs: f32, _ rhs: f32) -> f32 { lhs < rhs ? lhs : rhs }
@@ -42,22 +42,14 @@ pub struct FloatMath: Sendable {
         start + (end - start) * fraction
     }
 
-    /// Largest integer value `<= value` (exact for `|value| < 2^23`; returns `0.0` for non-finite inputs).
+    /// Largest integer value `<= value` via hardware `Math.floor32` (returns `0.0` for non-finite inputs).
     pub static fun floor(_ value: f32) -> f32 {
-        if !FloatMath.isFinite(value) {
-            return 0.0
-        }
-        if value >= 8388608.0 || value <= -8388608.0 {
-            return value
-        }
-        let truncated = (value as i32) as f32
-        truncated > value ? truncated - 1.0 : truncated
+        FloatMath.isFinite(value) ? Math.floor32(value) : 0.0
     }
 
-    /// Smallest integer value `>= value`.
+    /// Smallest integer value `>= value` via hardware `Math.ceil32` (returns `0.0` for non-finite inputs).
     pub static fun ceil(_ value: f32) -> f32 {
-        let floored: f32 = FloatMath.floor(value)
-        floored < value ? floored + 1.0 : floored
+        FloatMath.isFinite(value) ? Math.ceil32(value) : 0.0
     }
 
     /// Round half away from zero to `i32` (saturating at `+-2^30`; returns `0` for non-finite inputs).

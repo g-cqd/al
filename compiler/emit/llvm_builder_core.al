@@ -111,7 +111,10 @@ pub struct LlvmBuilderCore {
     /// Emits a typed integer constant (`i1`..`i64`); packs `0..16383` inline (`0xC000 | val`) with ZERO IR instructions.
     pub static fun iconst(ir: inout Span<u64>, bst: inout Span<u32>, _ ty: LlvmTy, _ val: u64) -> LlvmVal {
         let bits: u32 = LlvmTy.intBits(ty)
-        let eff: u64 = bits == 1 ? (val != 0 ? 1 : 0) : (bits == 8 ? (val & 0xFF) : (bits == 16 ? (val & 0xFFFF) : val))
+        let eff: u64 = bits == 1 ? (val != 0 ? 1 : 0)
+            : (bits == 8 ? (val & 0xFF)
+            : (bits == 16 ? (val & 0xFFFF)
+            : (bits == 32 ? (val & 0xFFFF_FFFF) : val)))
         if bits > 0 && eff < 16384 {
             return LlvmVal(reg: 0xC000 | (eff as u32), ty: ty)
         }

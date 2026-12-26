@@ -127,6 +127,12 @@ pub struct Simd4<T> {
     /// Lane-wise floating-point square root (`FSQRT.4S` / `VSQRTPS` / `f32x4.sqrt`).
     pub native "intrinsic" fun sqrt() -> Simd4<T>
 
+    /// Lane-wise minimum (`FMINNM.4S` / `UMIN.4S`).
+    pub native "intrinsic" fun min(_ other: Simd4<T>) -> Simd4<T>
+
+    /// Lane-wise maximum (`FMAXNM.4S` / `UMAX.4S`).
+    pub native "intrinsic" fun max(_ other: Simd4<T>) -> Simd4<T>
+
     /// Lane-wise bitwise XOR.
     pub native "intrinsic" fun xor(_ other: Simd4<T>) -> Simd4<T>
 
@@ -332,6 +338,9 @@ suite "al.std.intrinsics.simd — Hardware Bit, Float, FP16, Carry-Less Mul & Ve
     test "Bits ctz/clz/popcnt/clmul64, Math fma/sqrt/f16/bitcasts, and Simd4/Simd2/Simd4F32 obey algebraic laws" {
         expect(Bits.trailingZeros32(0x0010_0000) == 20 && Bits.leadingZeros32(0x0010_0000) == 11 && Bits.popcount32(0xA5A5_5A5A) == 16)
         expect(Bits.trailingZeros64(0x0000_0100_0000_0000) == 40 && Bits.leadingZeros64(0x0000_0100_0000_0000) == 23 && Bits.popcount64(0xFFFF_0000_AAAA_5555) == 32)
+        expect(Bits.byteSwap32(0x1234_5678) == 0x7856_3412 && Bits.byteSwap64(0x0102_0304_0506_0708) == 0x0807_0605_0403_0201)
+        expect(Bits.rotateLeft32(0x1234_5678, 8) == 0x3456_7812 && Bits.rotateRight32(0x1234_5678, 8) == 0x7812_3456)
+        expect(Bits.rotateLeft64(0x0123_4567_89AB_CDEF, 8) == 0x2345_6789_ABCD_EF01 && Bits.rotateRight64(0x0123_4567_89AB_CDEF, 8) == 0xEF01_2345_6789_ABCD)
 
         // GF(2)[x] distributivity: clmul(a, b ^ c) == clmul(a, b) ^ clmul(a, c) & prefix-XOR identity with ~0
         let a: u64 = 0x1357_9BDF_2468_ACE0
@@ -340,11 +349,15 @@ suite "al.std.intrinsics.simd — Hardware Bit, Float, FP16, Carry-Less Mul & Ve
         expect(Simd.clmul64(a, b ^ c) == (Simd.clmul64(a, b) ^ Simd.clmul64(a, c)))
         expect(Simd.clmul64(0x0000_0000_0000_0005, 0xFFFF_FFFF_FFFF_FFFF) == 0x0000_0000_0000_0003)
 
-        // IEEE-754 FMA, sqrt, FP16 round-trip, and bit-pattern casts
+        // IEEE-754 FMA, sqrt, FP16 round-trip, and exact bit-pattern casts
         let fv = Simd4<f32>.make(4.0, 9.0, 16.0, 25.0)
+        let fv2 = Simd4<f32>.make(10.0, 2.0, 20.0, 1.0)
         let fsq: Simd4<f32> = fv.sqrt()
         let fdv: Simd4<f32> = fv.div(fsq)
+        let fmn: Simd4<f32> = fv.min(fv2)
+        let fmx: Simd4<f32> = fv.max(fv2)
         expect(fsq.lane(0) == 2.0 && fsq.lane(3) == 5.0 && fdv.lane(1) == 3.0 && fdv.lane(2) == 4.0)
+        expect(fmn.lane(0) == 4.0 && fmn.lane(1) == 2.0 && fmx.lane(0) == 10.0 && fmx.lane(3) == 25.0)
         expect(Math.fma32(2.0, 3.0, 4.0) == 10.0 && Math.sqrt32(9.0) == 3.0)
         expect(Math.fma64(2.5, 4.0, 1.5) == 11.5 && Math.sqrt64(16.0) == 4.0)
         expect(Math.floor32(-1.25) == -2.0 && Math.ceil32(1.25) == 2.0 && Math.trunc32(-1.75) == -1.0)
@@ -353,6 +366,8 @@ suite "al.std.intrinsics.simd — Hardware Bit, Float, FP16, Carry-Less Mul & Ve
         expect(Math.round64(2.5) == 2.0 && Math.abs64(-3.5) == 3.5)
         let hBits: u16 = Math.f32ToF16Bits(1.5)
         expect(hBits == 0x3E00 && Math.f16BitsToF32(hBits) == 1.5)
+        expect(Math.f32ToBits(1.0) == 0x3F80_0000 && Math.bitsToF32(0x3F80_0000) == 1.0)
+        expect(Math.f64ToBits(1.0) == 0x3FF0_0000_0000_0000 && Math.bitsToF64(0x3FF0_0000_0000_0000) == 1.0)
         expect(Math.bitsToF32(Math.f32ToBits(3.25)) == 3.25 && Math.bitsToF64(Math.f64ToBits(6.5)) == 6.5)
 
         // Hardware vector lanes: Simd4<u32> bswap involution + reduce_add, Simd2<u64> bswap involution + swap

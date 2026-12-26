@@ -211,29 +211,91 @@ pub struct C11ExprOps {
         v
     }
 
-    pub static fun spanCtorMode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, rawLbl: u32, countExpr: u32, forceHeap: bool) -> u32 {
-        if forceHeap {
-            return 1
-        }
-        let lblTok: u32 = rawLbl > 0 ? (rawLbl -% 1) : 0xFFFF_FFFF
-        if (lblTok as usize) >= tokens.count {
-            return 0
-        }
-        let lt: u64 = tokens[lblTok as usize]
-        if AstArena.tokenIsWord(src, lt, 0x70616568, len: 4) {
-            return 1
-        }
-        if AstArena.tokenIsWord(src, lt, 0x64657070616D, len: 6) {
-            return 2
-        }
-        if AstArena.tokenIsWord(src, lt, 0x7974696361706163, len: 8) {
-            if AstArena.nodeKind(ast, countExpr) != AstKind.intLiteral() {
-                return 1
+    private static fun isElem1B(_ src: Span<u8>, _ tok: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        AstArena.tokenMatches(src, tok, b"u8") || AstArena.tokenMatches(src, tok, b"i8") || AstArena.tokenMatches(src, tok, b"bool")
+    }
+
+    private static fun isElem4B(_ src: Span<u8>, _ tok: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        AstArena.tokenMatches(src, tok, b"u32") || AstArena.tokenMatches(src, tok, b"i32") || AstArena.tokenMatches(src, tok, b"f32")
+    }
+
+    private static fun isElem8B(_ src: Span<u8>, _ tok: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        AstArena.tokenMatches(src, tok, b"u64") || AstArena.tokenMatches(src, tok, b"i64")
+            || AstArena.tokenMatches(src, tok, b"usize") || AstArena.tokenMatches(src, tok, b"isize")
+            || AstArena.tokenMatches(src, tok, b"f64")
+    }
+
+    private static fun isElem16B(_ src: Span<u8>, _ tok: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        AstArena.tokenMatches(src, tok, b"u128") || AstArena.tokenMatches(src, tok, b"i128")
+            || AstArena.tokenMatches(src, tok, b"Simd16") || AstArena.tokenMatches(src, tok, b"Simd4")
+            || AstArena.tokenMatches(src, tok, b"Simd2") || AstArena.tokenMatches(src, tok, b"Simd4F32")
+            || AstArena.tokenMatches(src, tok, b"Span") || AstArena.tokenMatches(src, tok, b"Str")
+    }
+
+    /// Exact primitive/built-in byte size for `Span<T>(capacity: N)` stack-vs-heap byte budgeting (`CH-10-1`).
+    /// Unknown user struct names default conservatively to `64` bytes so large structs never silently blow the stack.
+    pub static fun elemBytesForToken(_ src: Span<u8>, _ tok: u64) -> u64
+    spec { effects no_alloc, no_recursion } {
+        if C11ExprOps.isElem1B(src, tok) { return 1 }
+        if AstArena.tokenMatches(src, tok, b"u16") || AstArena.tokenMatches(src, tok, b"i16") { return 2 }
+        if C11ExprOps.isElem4B(src, tok) { return 4 }
+        if C11ExprOps.isElem8B(src, tok) { return 8 }
+        C11ExprOps.isElem16B(src, tok) ? 16 : 64
+    }
+
+    private static fun spanElemBytesBeforeLabel(_ src: Span<u8>, _ tokens: Span<u64>, lblTok: u32) -> u64 {
+        if lblTok < 3 || (lblTok as usize) >= tokens.count { return 8 }
+        let closeIdx = (lblTok -% 2) as usize
+        if tokenKind(tokens[closeIdx]) != 46 { return 8 }
+        var depth: u32 = 1
+        var j: usize = closeIdx
+        for _step in 0..16 {
+            if j == 0 { return 8 }
+            j -%= 1
+            let tk: u8 = tokenKind(tokens[j])
+            if tk == 46 { depth +%= 1 }
+            else if tk == 45 {
+                depth -%= 1
+                if depth == 0 {
+                    let tyIdx: usize = j +% 1
+                    return tyIdx < closeIdx ? C11ExprOps.elemBytesForToken(src, tokens[tyIdx]) : 8
+                }
             }
+        }
+        8
+    }
+
+    /// Byte-size-aware `Span<T>(capacity: N)` mode decider (`0 = stack`, `1 = heap`, `2 = mapped`):
+    /// places `capacity: N` on the stack ONLY when `N` is a compile-time literal AND `N * elemBytes <= 4096`.
+    pub static fun spanCtorModeWithElemBytes(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, rawLbl: u32, countExpr: u32,
+        elemBytes: u64, forceHeap: bool
+    ) -> u32 {
+        if forceHeap { return 1 }
+        let lblTok: u32 = rawLbl > 0 ? (rawLbl -% 1) : 0xFFFF_FFFF
+        if (lblTok as usize) >= tokens.count { return 0 }
+        let lt: u64 = tokens[lblTok as usize]
+        if AstArena.tokenIsWord(src, lt, 0x70616568, len: 4) { return 1 }
+        if AstArena.tokenIsWord(src, lt, 0x64657070616D, len: 6) { return 2 }
+        if AstArena.tokenIsWord(src, lt, 0x7974696361706163, len: 8) {
+            if AstArena.nodeKind(ast, countExpr) != AstKind.intLiteral() { return 1 }
             let ct: u32 = AstArena.nodeToken(ast, countExpr)
-            return ((ct as usize) >= tokens.count || C11ExprOps.parseSmallDec(src, tokens[ct as usize]) > 4096) ? 1 : 0
+            if (ct as usize) >= tokens.count { return 1 }
+            let n: u64 = C11ExprOps.parseSmallDec(src, tokens[ct as usize])
+            let stride: u64 = elemBytes > 0 ? elemBytes : 8
+            return (n > 4096 || n *% stride > 4096) ? 1 : 0
         }
         0
+    }
+
+    pub static fun spanCtorMode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, rawLbl: u32, countExpr: u32, forceHeap: bool) -> u32 {
+        let lblTok: u32 = rawLbl > 0 ? (rawLbl -% 1) : 0xFFFF_FFFF
+        let elemBytes: u64 = C11ExprOps.spanElemBytesBeforeLabel(src, tokens, lblTok: lblTok)
+        C11ExprOps.spanCtorModeWithElemBytes(src, tokens, ast, rawLbl: rawLbl, countExpr: countExpr, elemBytes: elemBytes, forceHeap: forceHeap)
     }
 
     pub static fun putRawBufElemSuffix(isMk: bool, ek: u32, out: inout Span<u8>, cur: inout Span<u32>) {
@@ -258,7 +320,7 @@ pub struct C11ExprOps {
     }
 }
 
-test "C11ExprOps emits exact C11 binary comparison, shift, and logical operators" {
+test "C11ExprOps emits C11 binary ops and enforces 4096-byte Span(capacity: N) ceiling" {
     var out = Span<u8>(stack: 32)
     var cur = Span<u32>(stack: 1)
     cur[0] = 0
@@ -267,4 +329,27 @@ test "C11ExprOps emits exact C11 binary comparison, shift, and logical operators
     C11ExprOps.emitBinaryOpcode(66, &out, &cur)
     expect(cur[0] == 12)
     expect(out[1] == '=' && out[2] == '=' && out[5] == '<' && out[6] == '<' && out[9] == '&' && out[10] == '&')
+
+    // CH-10-1: Span<u64>(capacity: 512) == 4096 B (stack=0); Span<u64>(capacity: 513) == 4104 B (heap=1)!
+    let src: Span<u8> = "Span<u64>(capacity:512) 513 Simd16"
+    var toks = Span<u64>(stack: 10)
+    toks[0] = ((25 as u64) << 56) | ((4 as u64) << 32) | 0
+    toks[1] = ((45 as u64) << 56) | ((1 as u64) << 32) | 4
+    toks[2] = ((25 as u64) << 56) | ((3 as u64) << 32) | 5
+    toks[3] = ((46 as u64) << 56) | ((1 as u64) << 32) | 8
+    toks[4] = ((35 as u64) << 56) | ((1 as u64) << 32) | 9
+    toks[5] = ((25 as u64) << 56) | ((8 as u64) << 32) | 10
+    toks[6] = ((41 as u64) << 56) | ((1 as u64) << 32) | 18
+    toks[7] = ((26 as u64) << 56) | ((3 as u64) << 32) | 19
+    toks[8] = ((26 as u64) << 56) | ((3 as u64) << 32) | 24
+    toks[9] = ((25 as u64) << 56) | ((6 as u64) << 32) | 28
+    var ast = Span<u32>(stack: 32)
+    var st = Span<u32>(stack: 8)
+    AstArena.initializeState(&st)
+    let lit512: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 7, a: 0, b: 0)
+    let lit513: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 8, a: 0, b: 0)
+    expect(C11ExprOps.spanCtorMode(src, toks, ast, rawLbl: 6, countExpr: lit512, forceHeap: false) == 0)
+    expect(C11ExprOps.spanCtorMode(src, toks, ast, rawLbl: 6, countExpr: lit513, forceHeap: false) == 1)
+    expect(C11ExprOps.elemBytesForToken(src, toks[9]) == 16)
+    expect(C11ExprOps.spanCtorModeWithElemBytes(src, toks, ast, rawLbl: 6, countExpr: lit512, elemBytes: 16, forceHeap: false) == 1)
 }

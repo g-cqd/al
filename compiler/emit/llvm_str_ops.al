@@ -477,7 +477,7 @@ pub struct LlvmStrOps {
         }
         let scrutTag: LlvmVal = scrut.ty.id == 13
         ? LlvmBuilder.coerce(&ir, &bst, LlvmObjOps.objectGet(&ir, &bst, scrut, fieldIndex: 0, fieldType: LlvmTy.i64()), to: LlvmTy.i32())
-        : scrut
+        : (scrut.ty.id == 6 && !LlvmTy.isAnyPtr(pv.ty) ? LlvmBuilder.load(&ir, &bst, scrut, pv.ty) : scrut)
         LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals(), scrutTag, pv)
     }
 }

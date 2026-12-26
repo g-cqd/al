@@ -4,11 +4,13 @@ proven mod compiler.emit.c11_ast
 use compiler.ast.arena
 use compiler.emit.c11_buf
 use compiler.emit.c11_expr
+use compiler.emit.c11_prop
 use compiler.emit.c11_raii
 use compiler.emit.c11_rt
 use compiler.emit.c11_stmt
 use compiler.parser.cursor
 use compiler.sema.symbols
+use compiler.sema.symbols_ty
 
 /// Module & declaration C11 emitter over `AstArena`.
 pub struct C11AstEmit {
@@ -36,7 +38,15 @@ pub struct C11AstEmit {
                     cur[5] = 1
                 }
             } else {
-                let _pt: u32 = C11Buf.putTypeNode(src, tokens, ast, AstArena.nodeA(ast, pn), &out, &cur)
+                let pt: u32 = C11Buf.putTypeNode(src, tokens, ast, AstArena.nodeA(ast, pn), &out, &cur)
+                if pt == SemaTy.typeUser() && cur.count >= 32 {
+                    let ln = cur[6] as usize
+                    if ln < 12 {
+                        cur[8 +% (ln *% 2)] = AstArena.nodeToken(ast, pn)
+                        cur[8 +% (ln *% 2) +% 1] = AstArena.nodeToken(ast, AstArena.nodeA(ast, pn))
+                        cur[6] = (ln +% 1) as u32
+                    }
+                }
                 C11Buf.putB(&out, &cur, 32)
                 C11Buf.putToken(src, tokens, AstArena.nodeToken(ast, pn), &out, &cur)
             }
@@ -58,6 +68,9 @@ pub struct C11AstEmit {
             C11Buf.putW(&out, &cur, 0x5F5F, len: 2)
         }
         C11Buf.putToken(src, tokens, AstArena.nodeToken(ast, functionNode), &out, &cur)
+        if C11Prop.isInstanceSetter(ast, functionNode: functionNode) {
+            C11Buf.putW(&out, &cur, 0x7465735F, len: 4) // "_set"
+        }
         C11Buf.putB(&out, &cur, 40)
         if cur.count >= 7 {
             cur[4] = ownerToken
@@ -248,35 +261,10 @@ pub struct C11AstEmit {
         metaOff +% 2 < extra.count ? extra[metaOff +% 2] : 0
     }
 
-    private static fun emitOneFunction(
+    private static fun emitOneFunctionBody(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        functionNode: u32, ownerToken: u32, prototypeOnly: bool, out: inout Span<u8>, cur: inout Span<u32>
+        functionNode: u32, ownerToken: u32, returnType: u32, body: u32, out: inout Span<u8>, cur: inout Span<u32>
     ) {
-        let body: u32 = AstArena.nodeB(ast, functionNode)
-        if body == 0 {
-            if prototypeOnly && (AstArena.nodeAux(ast, functionNode) & 2) != 0 {
-                C11AstEmit.emitNativeExtern(src, tokens, ast, extra, functionNode: functionNode, &out, &cur)
-            }
-            return
-        }
-        if !prototypeOnly {
-            C11Buf.putB(&out, &cur, 10)
-        }
-        if C11AstEmit.isMainToken(src, tokens, ownerToken: ownerToken, fnTok: AstArena.nodeToken(ast, functionNode)) {
-            if !prototypeOnly {
-                C11AstEmit.emitMainEntry(src, tokens, ast, extra, body: body, &out, &cur)
-            }
-            return
-        }
-        let isExported: bool = ownerToken == 0xFFFF_FFFF && (AstArena.nodeAux(ast, functionNode) & 1) != 0
-        if !isExported {
-            C11Buf.putW(&out, &cur, 0x204E465F4C41, len: 6)
-        }
-        let returnType: u32 = C11AstEmit.emitFunctionSignature(src, tokens, ast, extra, functionNode: functionNode, ownerToken: ownerToken, &out, &cur)
-        if prototypeOnly {
-            C11Buf.putW(&out, &cur, 0x0A3B, len: 2)
-            return
-        }
         if cur.count >= 32 {
             cur[30] = 0
             cur[31] = returnType == 0 ? 1 : 0
@@ -285,6 +273,59 @@ pub struct C11AstEmit {
         C11Buf.putW(&out, &cur, 0x0A7B20, len: 3)
         C11StmtEmit.emitBlockBody(src, tokens, ast, extra, body, tailReturn: returnType != 0, &out, &cur)
         C11Buf.putW(&out, &cur, 0x0A7D, len: 2)
+        if C11Prop.isInstanceGetter(ast, extra, functionNode: functionNode) {
+            C11Prop.emitGetterByValTrampoline(src, tokens, ast, extra, functionNode: functionNode, ownerToken: ownerToken, prototypeOnly: false, &out, &cur)
+        }
+    }
+
+    private static fun tryEmitSpecialFunction(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        functionNode: u32, ownerToken: u32, body: u32, prototypeOnly: bool, out: inout Span<u8>, cur: inout Span<u32>
+    ) -> bool {
+        if body == 0 {
+            if prototypeOnly && (AstArena.nodeAux(ast, functionNode) & 2) != 0 {
+                C11AstEmit.emitNativeExtern(src, tokens, ast, extra, functionNode: functionNode, &out, &cur)
+            }
+            return true
+        }
+        let scalarExpr: u32 = C11Prop.scalarStaticLetExpr(ast, extra, functionNode: functionNode)
+        if scalarExpr != 0 {
+            if prototypeOnly {
+                C11Prop.emitScalarStaticLetMacro(src, tokens, ast, extra, functionNode: functionNode, ownerToken: ownerToken, exprNode: scalarExpr, &out, &cur)
+            }
+            return true
+        }
+        if C11AstEmit.isMainToken(src, tokens, ownerToken: ownerToken, fnTok: AstArena.nodeToken(ast, functionNode)) {
+            if !prototypeOnly {
+                C11Buf.putB(&out, &cur, 10)
+                C11AstEmit.emitMainEntry(src, tokens, ast, extra, body: body, &out, &cur)
+            }
+            return true
+        }
+        false
+    }
+
+    private static fun emitOneFunction(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        functionNode: u32, ownerToken: u32, prototypeOnly: bool, out: inout Span<u8>, cur: inout Span<u32>
+    ) {
+        let body: u32 = AstArena.nodeB(ast, functionNode)
+        if C11AstEmit.tryEmitSpecialFunction(src, tokens, ast, extra, functionNode: functionNode, ownerToken: ownerToken, body: body, prototypeOnly: prototypeOnly, &out, &cur) {
+            return
+        }
+        if !prototypeOnly { C11Buf.putB(&out, &cur, 10) }
+        if ownerToken != 0xFFFF_FFFF || (AstArena.nodeAux(ast, functionNode) & 1) == 0 {
+            C11Buf.putW(&out, &cur, 0x204E465F4C41, len: 6)
+        }
+        let returnType: u32 = C11AstEmit.emitFunctionSignature(src, tokens, ast, extra, functionNode: functionNode, ownerToken: ownerToken, &out, &cur)
+        if prototypeOnly {
+            C11Buf.putW(&out, &cur, 0x0A3B, len: 2)
+            if C11Prop.isInstanceGetter(ast, extra, functionNode: functionNode) {
+                C11Prop.emitGetterByValTrampoline(src, tokens, ast, extra, functionNode: functionNode, ownerToken: ownerToken, prototypeOnly: true, &out, &cur)
+            }
+            return
+        }
+        C11AstEmit.emitOneFunctionBody(src, tokens, ast, extra, functionNode: functionNode, ownerToken: ownerToken, returnType: returnType, body: body, &out, &cur)
     }
 
     private static fun emitStructPass(
@@ -294,6 +335,7 @@ pub struct C11AstEmit {
         if prototypeOnly {
             C11AstEmit.emitStructTypedef(src, tokens, ast, extra, stateNode: stateNode, &out, &cur)
         }
+        C11Prop.indexStructMembers(src, tokens, ast, extra, stateNode: stateNode, &cur)
         let stateToken: u32 = AstArena.nodeToken(ast, stateNode)
         let mOffset = AstArena.nodeA(ast, stateNode) as usize
         let mCount = AstArena.nodeB(ast, stateNode) as usize
@@ -304,11 +346,31 @@ pub struct C11AstEmit {
         }
     }
 
+    /// Pre-indexes all struct members in `moduleRoot` into `cur[64..1024)` so forward/order-independent
+    /// references to computed properties and `static let` constants resolve cleanly in body emission.
+    private static fun preIndexModuleProps(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        moduleRoot: u32, cur: inout Span<u32>
+    ) {
+        let dOffset = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCount = AstArena.nodeB(ast, moduleRoot) as usize
+        for i in 0..dCount {
+            if dOffset +% i >= extra.count { break }
+            let d: u32 = extra[dOffset +% i]
+            if AstArena.nodeKind(ast, d) == AstKind.structDeclaration() {
+                C11Prop.indexStructMembers(src, tokens, ast, extra, stateNode: d, &cur)
+            }
+        }
+    }
+
     /// Emits a complete module's forward prototypes (`proto_only == true`) or definitions into `out`.
     pub static fun emitModulePass(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, prototypeOnly: bool, out: inout Span<u8>, cur: inout Span<u32>
     ) {
+        if !prototypeOnly {
+            C11AstEmit.preIndexModuleProps(src, tokens, ast, extra, moduleRoot: moduleRoot, &cur)
+        }
         let dOffset = AstArena.nodeA(ast, moduleRoot) as usize
         let dCount = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCount {

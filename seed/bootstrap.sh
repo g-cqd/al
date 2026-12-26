@@ -1,68 +1,132 @@
 #!/usr/bin/env bash
-# Zero-Swift reproducible bootstrap of the `al` compiler from `seed/al_seed.c.gz`.
-# Requires ONLY a POSIX C11 compiler (`cc` / `clang` / `gcc`), `gzip`, and `libLLVM`.
+# Zero-Swift Self-Hosting Bootstrap for `al` (BSOTA-8 Optimized, 100% Fixed-Point Parity).
+#
+# Builds the production `al` Stage-2 compiler binary from the pinned, auditable C11
+# seed (`seed/al_seed.c.gz`) using ONLY a standard C11 compiler (`cc`) and `libLLVM`:
+#
+#   seed/al_seed.c.gz (SHA-256 verified, -std=c11 -Wpedantic -Werror)
+#     --[cc -O0]--> al_seed (Stage 0)
+#     --[al_seed build -O0]--> al_stage1 (fast throwaway Stage 1, ~600 ms)
+#     --[bounded-parallel isolated dirs, zero --cache]:
+#         al_seed   build-obj -O3 --> stage1.o
+#         al_stage1 build-obj -O3 --> stage1b.o
+#     --[direct link from verified stage1b.o]--> build/al (Stage 2, -O3!)
+#     --[build/al build-obj -O3]--> stage2.o
+#     Verify: SHA-256(stage1.o) == SHA-256(stage1b.o) == SHA-256(stage2.o)
+#
+# Usage: bash seed/bootstrap.sh [output_path]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
-
-CC="${CC:-cc}"
 OUT="${1:-$ROOT/build/al}"
-CLI_ENTRY="compiler/driver/al_cli.al"
+mkdir -p "$(dirname "$OUT")"
 
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/al-seed-boot.XXXXXX")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/al-bootstrap-XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== [1/4] Verifying seed/al_seed.c.gz SHA-256 ==="
-gzip -dc seed/al_seed.c.gz > "$TMP/al_seed.c"
-EXPECTED="$(awk '{print $1}' seed/al_seed.sha256)"
-ACTUAL="$(shasum -a 256 "$TMP/al_seed.c" | awk '{print $1}')"
-if [ "$ACTUAL" != "$EXPECTED" ]; then
-    echo "FAIL: seed/al_seed.c SHA-256 mismatch (expected $EXPECTED, got $ACTUAL)" >&2
-    exit 1
-fi
-echo "OK: seed/al_seed.c SHA-256 = $ACTUAL"
+sha256_file() {
+  if command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | awk '{print $1}'
+  else
+    sha256sum "$1" | awk '{print $1}'
+  fi
+}
 
-echo "=== [2/4] Compiling Stage-0 seed with $CC -std=c11 -O0 ==="
-# Stage-0 runs only twice (building Stage-1 and stage1.o), where >95% of wall time is inside
-# libLLVM.dylib C++ codegen — `-O0` cuts C11 seed compile time ~10x while keeping strict
-# `-Wall -Wextra -Werror` and bit-identical Stage-1 == Stage-2 output.
+detect_ncpu() {
+  if command -v nproc >/dev/null 2>&1; then
+    nproc
+  elif command -v sysctl >/dev/null 2>&1; then
+    sysctl -n hw.ncpu 2>/dev/null || echo 4
+  else
+    echo 4
+  fi
+}
+
+detect_mem_gib() {
+  if command -v sysctl >/dev/null 2>&1 && sysctl -n hw.memsize >/dev/null 2>&1; then
+    echo $(( $(sysctl -n hw.memsize) / 1073741824 ))
+  elif [ -r /proc/meminfo ]; then
+    awk '/MemTotal:/ { printf "%d\n", $2 / 1048576 }' /proc/meminfo
+  else
+    echo 8
+  fi
+}
+
+link_stage_obj() {
+  local obj="$1"
+  local dst="$2"
+  local cc_bin="${CC:-cc}"
+  if [ "$(uname -s)" = "Darwin" ]; then
+    "$cc_bin" -Wl,-dead_strip -Wl,-export_dynamic "$obj" -lm -o "$dst"
+  else
+    "$cc_bin" -rdynamic -Wl,--gc-sections "$obj" -lm -lpthread -ldl -o "$dst"
+  fi
+}
+
+echo "=== [1/4] Decompressing & verifying reproducible C11 seed (ZERO Swift!) ==="
+gzip -dc "$ROOT/seed/al_seed.c.gz" > "$TMP/al_seed.c"
+GOT_SHA="$(sha256_file "$TMP/al_seed.c")"
+EXP_SHA="$(awk '{print $1}' "$ROOT/seed/al_seed.sha256")"
+if [ "$GOT_SHA" != "$EXP_SHA" ]; then
+  echo "FAIL: seed/al_seed.c SHA-256 mismatch!" >&2
+  echo "  expected: $EXP_SHA" >&2
+  echo "  got:      $GOT_SHA" >&2
+  exit 1
+fi
+echo "  seed/al_seed.c SHA-256 verified: $GOT_SHA"
+
+echo "=== [2/4] Compiling Stage-0 seed with ${CC:-cc} (-std=c11 -Wpedantic -O0) ==="
 SEED_OPT="${AL_SEED_OPT:--O0}"
-EXTRA_LIBS="-lm"
-if [ "$(uname -s)" = "Linux" ]; then
-    EXTRA_LIBS="-rdynamic -lm -ldl -lpthread"
-fi
-# shellcheck disable=SC2086
-"$CC" -std=c11 "$SEED_OPT" -Wall -Wextra -Werror \
-    -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits \
-    "$TMP/al_seed.c" $EXTRA_LIBS -o "$TMP/al_seed"
+"${CC:-cc}" -std=c11 -Wpedantic "$SEED_OPT" -Wall -Wextra -Werror -fstack-protector-strong \
+  -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits \
+  "$TMP/al_seed.c" -lm -o "$TMP/al_seed"
 
-echo "=== [3/4] Stage-0 seed compiles al Stage-1 -> Stage-2 ==="
-mkdir -p "$(dirname "$OUT")"
-"$TMP/al_seed" build -O3 --auto "$CLI_ENTRY" -o "$TMP/al_stage1"
-# Default to 8-shard parallel `-O3` (~2s, bit-identical output, identical build-obj speed);
-# pass `AL_BOOTSTRAP_LTO=1` for `--single-thread` whole-program binary size/latency tuning.
-if [ "${AL_BOOTSTRAP_LTO:-0}" = "1" ]; then
-    "$TMP/al_stage1" build -O3 --single-thread --auto "$CLI_ENTRY" -o "$OUT"
+echo "=== [3/4] Stage 0 -> fast Stage 1 (-O0) -> isolated Stage 1 & 1b (-O3 .o) -> Stage 2 ($OUT) ==="
+cd "$ROOT"
+mkdir -p "$TMP/s1" "$TMP/s1b" "$TMP/s2"
+"$TMP/al_seed" build -O0 --auto compiler/driver/al_cli.al -o "$TMP/al_stage1"
+
+NCPU="$(detect_ncpu)"
+MEM_GIB="$(detect_mem_gib)"
+if [ "$NCPU" -ge 4 ] && [ "$MEM_GIB" -ge 4 ]; then
+  JOBS_PAIR=$(( NCPU / 2 ))
+  [ "$JOBS_PAIR" -gt 4 ] && JOBS_PAIR=4
+  [ "$JOBS_PAIR" -lt 2 ] && JOBS_PAIR=2
+  AL_JOBS="$JOBS_PAIR" "$TMP/al_seed" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s1/stage1.o" &
+  PID_S1=$!
+  AL_JOBS="$JOBS_PAIR" "$TMP/al_stage1" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s1b/stage1b.o" &
+  PID_S1B=$!
+  wait "$PID_S1"
+  wait "$PID_S1B"
 else
-    "$TMP/al_stage1" build -O3 --auto "$CLI_ENTRY" -o "$OUT"
+  "$TMP/al_seed" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s1/stage1.o"
+  "$TMP/al_stage1" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s1b/stage1b.o"
 fi
 
-echo "=== [4/4] Checking Stage-1 == Stage-2 bit-identical object fixed point ==="
-"$TMP/al_seed" build-obj -O3 --auto "$CLI_ENTRY" -o "$TMP/stage1.o"
-"$TMP/al_stage1" build-obj -O3 --auto "$CLI_ENTRY" -o "$TMP/stage1b.o"
-"$OUT" build-obj -O3 --auto "$CLI_ENTRY" -o "$TMP/stage2.o"
-H1="$(shasum -a 256 "$TMP/stage1.o" | awk '{print $1}')"
-H1B="$(shasum -a 256 "$TMP/stage1b.o" | awk '{print $1}')"
-H2="$(shasum -a 256 "$TMP/stage2.o" | awk '{print $1}')"
-echo "SHA-256(stage1.o  via al_seed)   = $H1"
-echo "SHA-256(stage1b.o via al_stage1) = $H1B"
-echo "SHA-256(stage2.o  via Stage-2)   = $H2"
-if [ "$H1" != "$H2" ] || [ "$H1B" != "$H2" ]; then
-    echo "FAIL: Stage-1 != Stage-2 fixed point mismatch!" >&2
-    "$TMP/al_seed" emit-llvm --auto "$CLI_ENTRY" -o "$TMP/s0.ll" || true
-    "$OUT" emit-llvm --auto "$CLI_ENTRY" -o "$TMP/s2.ll" || true
-    diff -u "$TMP/s0.ll" "$TMP/s2.ll" | head -n 60 || true
-    exit 1
+if [ "${AL_BOOTSTRAP_LTO:-0}" = "1" ]; then
+  "$TMP/al_stage1" build -O3 --single-thread --auto compiler/driver/al_cli.al -o "$OUT"
+else
+  link_stage_obj "$TMP/s1b/stage1b.o" "$OUT"
 fi
-echo "PASS: Bootstrapped al compiler -> $OUT (ZERO Swift, bit-identical SHA-256 $H2)"
+
+echo "=== [4/4] Verifying 3-way native fixed point (stage1.o == stage1b.o == stage2.o) ==="
+"$OUT" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s2/stage2.o"
+H1="$(sha256_file "$TMP/s1/stage1.o")"
+H1B="$(sha256_file "$TMP/s1b/stage1b.o")"
+H2="$(sha256_file "$TMP/s2/stage2.o")"
+echo "  SHA-256(stage1.o)  [C11 Stage-0]  = $H1"
+echo "  SHA-256(stage1b.o) [-O0 Stage-1]  = $H1B"
+echo "  SHA-256(stage2.o)  [-O3 Stage-2]  = $H2"
+if [ "$H1" != "$H1B" ] || [ "$H1B" != "$H2" ]; then
+  echo "FAIL: Stage-0 -> Stage-1 -> Stage-2 fixed point diverged!" >&2
+  "$TMP/al_seed" emit-llvm --auto compiler/driver/al_cli.al -o "$TMP/s0.ll" || true
+  "$OUT" emit-llvm --auto compiler/driver/al_cli.al -o "$TMP/s2.ll" || true
+  diff -u "$TMP/s0.ll" "$TMP/s2.ll" | head -n 60 || true
+  exit 1
+fi
+
+if [ -n "${AL_BOOTSTRAP_HASH_OUT:-}" ]; then
+  printf '%s\n' "$H2" > "$AL_BOOTSTRAP_HASH_OUT"
+fi
+
+echo "PASS: $OUT bootstrapped from zero Swift with bit-identical Stage-0/1/2 fixed point!"

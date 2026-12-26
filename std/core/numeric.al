@@ -123,83 +123,30 @@ extend u32: FixedWidthInteger, UnsignedInteger {
     /// Returns the unsigned magnitude (`self`).
     pub fun magnitude() -> u32
     spec { effects no_alloc, no_recursion } { self }
-    /// Returns `self` with its 4 bytes reversed.
+    /// Returns `self` with its 4 bytes reversed (`Bits.byteSwap32`, hardware `REV`/`BSWAP`).
     pub fun byteSwapped() -> u32
-    spec { effects no_alloc, no_recursion } {
-        ((self & 0x0000_00FF) << 24) | ((self & 0x0000_FF00) << 8)
-        | ((self >> 8) & 0x0000_FF00) | ((self >> 24) & 0x0000_00FF)
-    }
-    /// Returns the number of leading zero bits (`0..32`).
+    spec { effects no_alloc, no_recursion } { Bits.byteSwap32(self) }
+    /// Returns the number of leading zero bits (`0..32`, hardware `CLZ`/`LZCNT`).
     pub fun leadingZeroBitCount() -> u32
     spec {
         effects no_alloc, no_recursion
         ensures result <= 32
     } {
-        if self == 0 {
-            return 32
-        }
-        var x: u32 = self
-        var n: u32 = 0
-        if (x & 0xFFFF_0000) == 0 {
-            n +%= 16
-            x <<= 16
-        }
-        if (x & 0xFF00_0000) == 0 {
-            n +%= 8
-            x <<= 8
-        }
-        if (x & 0xF000_0000) == 0 {
-            n +%= 4
-            x <<= 4
-        }
-        if (x & 0xC000_0000) == 0 {
-            n +%= 2
-            x <<= 2
-        }
-        if (x & 0x8000_0000) == 0 {
-            n +%= 1
-        }
-        n
+        let c: u32 = Bits.leadingZeros32(self)
+        c <= 32 ? c : 32
     }
-    /// Returns the number of trailing zero bits (`0..32`).
+    /// Returns the number of trailing zero bits (`0..32`, hardware `CTZ`/`TZCNT`).
     pub fun trailingZeroBitCount() -> u32
     spec {
         effects no_alloc, no_recursion
         ensures result <= 32
     } {
-        if self == 0 {
-            return 32
-        }
-        var x: u32 = self
-        var n: u32 = 0
-        if (x & 0x0000_FFFF) == 0 {
-            n +%= 16
-            x >>= 16
-        }
-        if (x & 0x0000_00FF) == 0 {
-            n +%= 8
-            x >>= 8
-        }
-        if (x & 0x0000_000F) == 0 {
-            n +%= 4
-            x >>= 4
-        }
-        if (x & 0x0000_0003) == 0 {
-            n +%= 2
-            x >>= 2
-        }
-        if (x & 0x0000_0001) == 0 {
-            n +%= 1
-        }
-        n
+        let c: u32 = Bits.trailingZeros32(self)
+        c <= 32 ? c : 32
     }
-    /// Returns the Hamming weight (number of set `1` bits, `0..32`).
+    /// Returns the Hamming weight (number of set `1` bits, `0..32`, hardware `CNT`/`POPCNT`).
     pub fun nonzeroBitCount() -> u32
-    spec { effects no_alloc, no_recursion } {
-        var x: u32 = self -% ((self >> 1) & 0x5555_5555)
-        x = (x & 0x3333_3333) +% ((x >> 2) & 0x3333_3333)
-        (((x +% (x >> 4)) & 0x0F0F_0F0F) *% 0x0101_0101) >> 24
-    }
+    spec { effects no_alloc, no_recursion } { Bits.popcount32(self) }
 }
 
 extend u64: FixedWidthInteger, UnsignedInteger {
@@ -221,38 +168,18 @@ extend u64: FixedWidthInteger, UnsignedInteger {
     /// Returns the unsigned magnitude (`self`).
     pub fun magnitude() -> u64
     spec { effects no_alloc, no_recursion } { self }
-    /// Returns `self` with its 8 bytes reversed.
+    /// Returns `self` with its 8 bytes reversed (`Bits.byteSwap64`, hardware `REV`/`BSWAP`).
     pub fun byteSwapped() -> u64
-    spec { effects no_alloc, no_recursion } {
-        let lo = ((self & 0xFFFF_FFFF) as u32).byteSwapped() as u64
-        let hi = (((self >> 32) & 0xFFFF_FFFF) as u32).byteSwapped() as u64
-        (lo << 32) | hi
-    }
-    /// Returns the number of leading zero bits (`0..64`).
+    spec { effects no_alloc, no_recursion } { Bits.byteSwap64(self) }
+    /// Returns the number of leading zero bits (`0..64`, hardware `CLZ`/`LZCNT`).
     pub fun leadingZeroBitCount() -> u32
-    spec { effects no_alloc, no_recursion } {
-        let hi = ((self >> 32) & 0xFFFF_FFFF) as u32
-        if hi != 0 {
-            return hi.leadingZeroBitCount()
-        }
-        32 +% ((self & 0xFFFF_FFFF) as u32).leadingZeroBitCount()
-    }
-    /// Returns the number of trailing zero bits (`0..64`).
+    spec { effects no_alloc, no_recursion } { Bits.leadingZeros64(self) as u32 }
+    /// Returns the number of trailing zero bits (`0..64`, hardware `CTZ`/`TZCNT`).
     pub fun trailingZeroBitCount() -> u32
-    spec { effects no_alloc, no_recursion } {
-        let lo = (self & 0xFFFF_FFFF) as u32
-        if lo != 0 {
-            return lo.trailingZeroBitCount()
-        }
-        32 +% (((self >> 32) & 0xFFFF_FFFF) as u32).trailingZeroBitCount()
-    }
-    /// Returns the Hamming weight (number of set `1` bits, `0..64`).
+    spec { effects no_alloc, no_recursion } { Bits.trailingZeros64(self) as u32 }
+    /// Returns the Hamming weight (number of set `1` bits, `0..64`, hardware `CNT`/`POPCNT`).
     pub fun nonzeroBitCount() -> u32
-    spec { effects no_alloc, no_recursion } {
-        let lo = (self & 0xFFFF_FFFF) as u32
-        let hi = ((self >> 32) & 0xFFFF_FFFF) as u32
-        lo.nonzeroBitCount() +% hi.nonzeroBitCount()
-    }
+    spec { effects no_alloc, no_recursion } { Bits.popcount64(self) as u32 }
 }
 
 extend i64: FixedWidthInteger, SignedInteger {

@@ -92,13 +92,19 @@ pub struct LlvmExprEmit2 {
         prev
     }
 
-    /// Checks `Span(...)` constructor; sets `outMeta = [0]` if stack-span handled, or `[1, isMapped, argExpr]` for heap/mapped.
+    /// Checks `Span(...)` constructor; sets `outMeta` to `[0]` (stack), `[1, isMapped, cntExpr]` (heap/mapped), or `[2, ptrExpr, cntExpr]` (`Span(ptr, count:)`).
     pub static fun checkSpanCtor(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         node: u32, outMeta: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
         let argOff = AstArena.nodeB(ast, node) as usize
         let aw: u32 = argOff < extra.count ? extra[argOff] : 0
+        if AstArena.nodeAux(ast, node) == 2 && argOff +% 1 < extra.count {
+            outMeta[0] = 2
+            outMeta[1] = AstArena.nodeA(ast, aw)
+            outMeta[2] = AstArena.nodeA(ast, extra[argOff +% 1])
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
         let rawLbl: u32 = AstArena.nodeToken(ast, aw)
         let lblTok: u32 = rawLbl > 0 ? (rawLbl -% 1) : 0xFFFF_FFFF
         let isHeap: bool = LlvmExprP5.isHeapSpanLabel(src, tokens, ast, labelTok: lblTok, argExpr: AstArena.nodeA(ast, aw))
@@ -111,6 +117,44 @@ pub struct LlvmExprEmit2 {
         outMeta[1] = isMapped ? 1 : 0
         outMeta[2] = AstArena.nodeA(ast, aw)
         LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    /// Emits inline `Span(ptr, count:)` / `Span<T>(ptr, count:)` from pre-evaluated `(ptrRaw, cntRaw)` via `MK_SPAN`.
+    pub static fun emitSpanFromPtr(
+        _ src: Span<u8>, _ tokens: Span<u64>, etok: u32, ptrRaw: LlvmVal, cntRaw: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let ptrV: LlvmVal = LlvmExprP4.coerceRawBufPtr(ptrRaw, &ir, &bst, &cpool)
+        let spanTy: LlvmTy = LlvmExprP4.resolveSpanPtrType(src, tokens, etok: etok, ptrTy: ptrRaw.ty)
+        LlvmExprP4.emitMakeSpan(&ir, &bst, ptrVal: ptrV, countVal: cntRaw, spanTy: spanTy)
+    }
+
+    /// Emits `unsafe { ptr[lo..hi] }` / `ptr[lo..=hi]` with range-order & overflow trap guard and typed inline `MK_SPAN`.
+    pub static fun finishPtrSlice(
+        isInclusive: bool, ptrV: LlvmVal, lowV: LlvmVal, rawHigh: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let lo: LlvmVal = LlvmBuilder.coerce(&ir, &bst, lowV, to: LlvmTy.i64())
+        let hi: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rawHigh, to: LlvmTy.i64())
+        var ok: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpUle(), lo, hi)
+        var hiEnd: LlvmVal = hi
+        if isInclusive {
+            let maxV: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0xFFFF_FFFF_FFFF_FFFF)
+            ok = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), ok, LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpUlt(), hi, maxV))
+            hiEnd = LlvmBuilder.binop(&ir, &bst, LlvmOp.add(), hi, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1))
+        }
+        let lOk: u32 = LlvmBuilder.nextLabel(&bst)
+        let lBad: u32 = LlvmBuilder.nextLabel(&bst)
+        LlvmBuilder.conditionBranch(&ir, &bst, ok, thenL: lOk, elseL: lBad)
+        LlvmBuilder.label(&ir, &bst, lBad)
+        var ar = Span<u32>(stack: 1)
+        var at = Span<u32>(stack: 1)
+        let _t: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF95, ar, at, argc: 0, returnType: LlvmTy.voidType())
+        LlvmBuilder.br(&ir, &bst, to: lOk)
+        LlvmBuilder.label(&ir, &bst, lOk)
+        let newLen: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.sub(), hiEnd, lo)
+        let basePtr: LlvmVal = LlvmBuilder.ptrElementPointer(&ir, &bst, ptrV, lo)
+        LlvmExprP4.emitMakeSpan(&ir, &bst, ptrVal: basePtr, countVal: newLen, spanTy: LlvmExprP4.ptrToSpanTy(ptrV.ty))
     }
 
     /// Initializes `callMeta` for `lowerCall` and stores `retId` in `cm[16]`.
@@ -270,44 +314,28 @@ pub struct LlvmExprEmit2 {
     pub static fun emitStringConstAtom(_ ast: Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.emitStringConstAtom(ast, node: node, &ir, &bst) }
 
     /// Delegates character literal atom emission to `LlvmCfEmit`.
-    pub static fun emitCharConstAtom(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        LlvmCfEmit.emitCharConstAtom(src, tokens, ast, node: node, &ir, &bst)
-    }
+    pub static fun emitCharConstAtom(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.emitCharConstAtom(src, tokens, ast, node: node, &ir, &bst) }
 
     /// Delegates ternary entry emission to `LlvmCfEmit`.
-    pub static fun beginTernary(c: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, outLabels: inout Span<u32>) -> u32 {
-        LlvmCfEmit.beginTernary(c, &ir, &bst, &outLabels)
-    }
+    pub static fun beginTernary(c: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, outLabels: inout Span<u32>) -> u32 { LlvmCfEmit.beginTernary(c, &ir, &bst, &outLabels) }
 
     /// Delegates ternary join emission to `LlvmCfEmit`.
-    pub static fun endTernary(t: LlvmVal, predT: u32, eRaw: LlvmVal, _ labels: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        LlvmCfEmit.endTernary(t, predT: predT, eRaw, labels, &ir, &bst)
-    }
+    pub static fun endTernary(t: LlvmVal, predT: u32, eRaw: LlvmVal, _ labels: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.endTernary(t, predT: predT, eRaw, labels, &ir, &bst) }
 
     /// Delegates nil-coalesce entry emission to `LlvmCfEmit`.
-    pub static fun beginNilCoalesce(lhs: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, outMeta: inout Span<u32>) -> LlvmVal {
-        LlvmCfEmit.beginNilCoalesce(lhs, &ir, &bst, &outMeta)
-    }
+    pub static fun beginNilCoalesce(lhs: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, outMeta: inout Span<u32>) -> LlvmVal { LlvmCfEmit.beginNilCoalesce(lhs, &ir, &bst, &outMeta) }
 
     /// Delegates nil-coalesce join emission to `LlvmCfEmit`.
-    pub static fun endNilCoalesce(someRaw: LlvmVal, rhsRaw: LlvmVal, _ meta: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        LlvmCfEmit.endNilCoalesce(someRaw, rhsRaw, meta, &ir, &bst)
-    }
+    pub static fun endNilCoalesce(someRaw: LlvmVal, rhsRaw: LlvmVal, _ meta: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.endNilCoalesce(someRaw, rhsRaw, meta, &ir, &bst) }
 
     /// Delegates short-circuit entry emission to `LlvmCfEmit`.
-    pub static fun beginShortCircuit(rawL: LlvmVal, isAnd: bool, ir: inout Span<u64>, bst: inout Span<u32>, outMeta: inout Span<u32>) {
-        LlvmCfEmit.beginShortCircuit(rawL, isAnd: isAnd, &ir, &bst, &outMeta)
-    }
+    pub static fun beginShortCircuit(rawL: LlvmVal, isAnd: bool, ir: inout Span<u64>, bst: inout Span<u32>, outMeta: inout Span<u32>) { LlvmCfEmit.beginShortCircuit(rawL, isAnd: isAnd, &ir, &bst, &outMeta) }
 
     /// Delegates short-circuit join emission to `LlvmCfEmit`.
-    pub static fun endShortCircuit(rawR: LlvmVal, isAnd: bool, _ meta: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        LlvmCfEmit.endShortCircuit(rawR, isAnd: isAnd, meta, &ir, &bst)
-    }
+    pub static fun endShortCircuit(rawR: LlvmVal, isAnd: bool, _ meta: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.endShortCircuit(rawR, isAnd: isAnd, meta, &ir, &bst) }
 
     /// Delegates tuple packing emission to `LlvmCfEmit`.
-    pub static fun emitTupleObj(_ rawR: Span<u32>, _ rawT: Span<u32>, lim: usize, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        LlvmCfEmit.emitTupleObj(rawR, rawT, lim: lim, &ir, &bst)
-    }
+    pub static fun emitTupleObj(_ rawR: Span<u32>, _ rawT: Span<u32>, lim: usize, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.emitTupleObj(rawR, rawT, lim: lim, &ir, &bst) }
 
     private static fun checkSpecialCallArgKind(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, argNode: u32, expId: u32
@@ -317,12 +345,8 @@ pub struct LlvmExprEmit2 {
             let ti: u32 = AstArena.nodeToken(ast, argNode)
             return ((ti as usize) < tokens.count && !StringDecode.hasInterpolation(src, tokens[ti as usize])) ? 7 : 0
         }
-        if ak == 37 && expId == 7 {
-            return 7
-        }
-        if ak == AstKind.structLiteral() && LlvmExprP1.isSpanType(expId) {
-            return expId
-        }
+        if ak == 37 && expId == 7 { return 7 }
+        if ak == AstKind.structLiteral() && LlvmExprP1.isSpanType(expId) { return expId }
         (ak == AstKind.call() && AstArena.nodeA(ast, argNode) == 0 && LlvmExprP1.isSpanType(expId)) ? expId : 0
     }
 
@@ -438,9 +462,7 @@ pub struct LlvmExprEmit2 {
 
     /// Returns `true` when `node` is a `Simd4<f32>.{make,splat,load}(...)` static call.
     pub static fun isSimd4F32StaticCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, rtk: u32, node: u32) -> bool {
-        if rtk != 8 {
-            return false
-        }
+        if rtk != 8 { return false }
         let etok: u32 = AstArena.nodeToken(ast, node)
         (etok as usize) < tokens.count && AstArena.tokenMatches(src, tokens[etok as usize], b"f32")
     }
@@ -468,9 +490,7 @@ pub struct LlvmExprEmit2 {
             at[pi] = dv.ty.id
             return true
         }
-        if hasArg {
-            return false
-        }
+        if hasArg { return false }
         let zv: LlvmVal = LlvmExprP4.emitMissingArgFallback(syms, symIdx: symIdx, pi: pi, &ir, &bst)
         ar[pi] = zv.reg
         at[pi] = zv.ty.id

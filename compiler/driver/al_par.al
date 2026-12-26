@@ -14,6 +14,7 @@ use compiler.driver.al_llvm
 use compiler.parser.cursor
 
 native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
+native fun getenv(_ name: Str) -> Str
 native fun sysconf(_ name: i32) -> i64
 native fun pthread_create(_ threadOut: Str, _ attr: Str, _ startRoutine: Str, _ arg: Str) -> i32
 native fun pthread_join(_ thread: u64, _ retvalOut: Str) -> i32
@@ -82,8 +83,7 @@ pub struct DriverPar {
     private static fun mixB(_ h: u64, _ x: u64) -> u64 { DriverFePar.mixB(h, x) }
     private static fun putHex64(_ v: u64, buf: inout Span<u8>, at off: usize) -> usize { DriverFePar.putHex64(v, &buf, at: off) }
 
-    /// Body-invariant API hash of `SemaTable` (`syms`): masks out `ownerToken` (`syms[sb+1] >> 32`)
-    /// and AST/token indices (`syms[sb+2]` for non-fn entries) so private body edits NEVER bust other units.
+    /// Body-invariant API hash of `SemaTable` (`syms`): masks out `ownerToken` & non-fn AST/token indices.
     private static fun hashApiTable(_ syms: Span<u64>, outH: inout Span<u64>) {
         let tgtTag: u64 = (Target.os == .linux ? 1 : 0) | (Target.arch == .x86_64 ? 2 : 0)
         var h0: u64 = DriverPar.mixA(0x517C_C1B7_2722_0A95, tgtTag)
@@ -97,9 +97,7 @@ pub struct DriverPar {
                 let fl: u64 = (meta >> 16) & 0xFF
                 h0 = DriverPar.mixA(h0, key ^ (sb as u64))
                 h1 = DriverPar.mixB(h1, meta)
-                if (fl & 0xF0) == 0 {
-                    h0 = DriverPar.mixA(h0, syms[sb +% 2])
-                }
+                if (fl & 0xF0) == 0 { h0 = DriverPar.mixA(h0, syms[sb +% 2]) }
                 for k in 3..stride {
                     let w: u64 = syms[sb +% k]
                     if w != 0 {
@@ -114,27 +112,39 @@ pub struct DriverPar {
         outH[1] = h1
     }
 
+    private static fun parseJobsEnv() -> usize {
+        let ev: Str = getenv("AL_JOBS")
+        if (ev as u64) == 0 { return 0 }
+        let p = ev as *u8
+        var v: usize = 0
+        for i in 0..4 {
+            let ch: u8 = p[i]
+            if ch < 48 || ch > 57 { break }
+            v = v *% 10 +% ((ch -% 48) as usize)
+        }
+        v > 8 ? 8 : v
+    }
+
+    private static fun canonicalShardCount(fileCount: usize) -> usize {
+        fileCount < 8 ? (fileCount < 1 ? 1 : fileCount) : 8
+    }
+
     private static fun chooseCoreCount(limitN: usize) -> usize {
+        let envJ: usize = DriverPar.parseJobsEnv()
         let scOnln: i32 = Target.os == .linux ? 84 : 58
         let coresRaw: i64 = sysconf(scOnln)
-        var k: usize = coresRaw > 1 ? (coresRaw <= 8 ? (coresRaw as usize) : 8) : 4
-        if k > 8 {
-            k = 8
-        }
-        if k > limitN {
-            k = limitN
-        }
+        var k: usize = envJ > 0 ? envJ : (coresRaw > 1 ? (coresRaw <= 8 ? (coresRaw as usize) : 8) : 4)
+        if k > 8 { k = 8 }
+        if k > limitN { k = limitN }
         k < 1 ? 1 : k
     }
 
     private static fun partitionUnits(_ binMeta: Span<u32>, fileCount: usize, perFile: bool, bounds: inout Span<u32>) -> usize {
         if perFile {
-            for i in 0..=fileCount {
-                bounds[i] = i as u32
-            }
+            for i in 0..=fileCount { bounds[i] = i as u32 }
             return fileCount
         }
-        let numShards: usize = DriverPar.chooseCoreCount(limitN: fileCount)
+        let numShards: usize = DriverPar.canonicalShardCount(fileCount: fileCount)
         var totalW: u64 = 0
         for i in 0..fileCount {
             totalW = totalW +% (binMeta[i *% 2 +% 1] as u64)
@@ -286,30 +296,23 @@ pub struct DriverPar {
         var anyErr: i32 = 0
         for u in 0..numUnits {
             let st: u64 = unitMeta[u *% 4 +% 3]
-            if st >= 200 && anyErr == 0 {
-                anyErr = ((st >> 1) -% 100) as i32
-            }
+            if st >= 200 && anyErr == 0 { anyErr = ((st >> 1) -% 100) as i32 }
         }
         anyErr
     }
 
-    /// Spawns a background pthread to overlap `dlopen(libLLVM.dylib)` + `initTarget` + `loadApi` (~16 ms) with the compiler front-end.
-    /// `preBuf` must have at least 116 `u64` slots: `[0]=libHandle`, `[1]=apiLoaded`, `[2..114]=api[0..112]`.
+    /// Spawns a background pthread to overlap `dlopen(libLLVM.dylib)` + `initTarget` + `loadApi` with the front-end.
     pub static fun beginLlvmPreload(modeCode: u32, preThread: inout Span<u64>, preBuf: inout Span<u64>) {
-        if modeCode != 6 && modeCode != 7 && modeCode != 8 && modeCode != 9 {
-            return
-        }
+        if modeCode != 6 && modeCode != 7 && modeCode != 8 && modeCode != 9 { return }
         let rtldDefault: u64 = Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE
         let preFn: Str = dlsym(rtldDefault as Str, "alLlvmPreloadWorker")
         if preFn as u64 != 0 {
             let nullPtr: Str = 0
-            if pthread_create(preThread.ptr, nullPtr, preFn, preBuf.ptr) != 0 {
-                preThread[0] = 0
-            }
+            if pthread_create(preThread.ptr, nullPtr, preFn, preBuf.ptr) != 0 { preThread[0] = 0 }
         }
     }
 
-    /// Joins the background LLVM preload thread (idempotent: clears `preThread[0] = 0` so double-join never occurs).
+    /// Joins the background LLVM preload thread (idempotent).
     pub static fun finishLlvmPreload(preThread: inout Span<u64>, _ preBuf: Span<u64>) -> u64 {
         if preThread[0] != 0 {
             let _jp: i32 = pthread_join(preThread[0], 0 as Str)
@@ -322,9 +325,7 @@ pub struct DriverPar {
         if preBufAddr != 0 {
             let preBuf: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(preBufAddr as Str, 128) }
             if preBuf[0] != 0 && preBuf[1] != 0 {
-                for i in 0..121 {
-                    api[i] = preBuf[2 +% i]
-                }
+                for i in 0..121 { api[i] = preBuf[2 +% i] }
                 return preBuf[0] as Str
             }
         }

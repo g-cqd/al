@@ -131,37 +131,28 @@ pub struct LlvmExprEmit {
             ar[i] = cv.reg
             at[i] = cv.ty.id
         }
+        if gk == 3 {
+            return LlvmExprP4.emitMakeSpan(&ir, &bst, ptrVal: LlvmVal(reg: ar[0], ty: LlvmTy.pointerType()), countVal: LlvmVal(reg: ar[1], ty: LlvmTy.i64()), spanTy: LlvmExprP4.rawBufSpanTy(ec))
+        }
         let synth: u32 = LlvmExprP4.rawBufSynthTok(gk: gk, ec: ec)
         if gk == 2 {
             let _s: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synth, ar, at, argc: lim, returnType: LlvmTy.voidType())
             return LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType())
         }
-        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synth, ar, at, argc: lim, returnType: gk == 1 ? elemTy : LlvmExprP4.rawBufSpanTy(ec))
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synth, ar, at, argc: lim, returnType: elemTy)
     }
 
     private static fun simdMethodWantType(svTyId: u32, synthTok: u32, argIdx: usize, rawTy: LlvmTy) -> LlvmTy {
-        if svTyId == 20 {
-            return LlvmExprP3.simd16MethodArgType(synthTok: synthTok, argIdx: argIdx)
-        }
-        if svTyId == 21 {
-            return LlvmExprP3.simd4MethodArgType(synthTok: synthTok, argIdx: argIdx, rawTy: rawTy)
-        }
-        if svTyId == 40 {
-            return LlvmExprP3.simd4F32MethodArgType(synthTok: synthTok, argIdx: argIdx, rawTy: rawTy)
-        }
+        if svTyId == 20 { return LlvmExprP3.simd16MethodArgType(synthTok: synthTok, argIdx: argIdx) }
+        if svTyId == 21 { return LlvmExprP3.simd4MethodArgType(synthTok: synthTok, argIdx: argIdx, rawTy: rawTy) }
+        if svTyId == 40 { return LlvmExprP3.simd4F32MethodArgType(synthTok: synthTok, argIdx: argIdx, rawTy: rawTy) }
         LlvmExprP3.simd2MethodArgType(synthTok: synthTok, argIdx: argIdx, rawTy: rawTy)
     }
 
     private static fun simd4RetType(_ synthTok: u32) -> LlvmTy {
-        if synthTok == 0xFFFF_FFD9 {
-            return LlvmTy.voidType()
-        }
-        if synthTok == 0xFFFF_FFC9 {
-            return LlvmTy.simd16()
-        }
-        if synthTok == 0xFFFF_FF1A || synthTok == 0xFFFF_FF1B || synthTok == 0xFFFF_FF1C {
-            return LlvmTy.simd2()
-        }
+        if synthTok == 0xFFFF_FFD9 { return LlvmTy.voidType() }
+        if synthTok == 0xFFFF_FFC9 { return LlvmTy.simd16() }
+        if synthTok == 0xFFFF_FF1A || synthTok == 0xFFFF_FF1B || synthTok == 0xFFFF_FF1C { return LlvmTy.simd2() }
         (synthTok == 0xFFFF_FF10 || synthTok == 0xFFFF_FF13) ? LlvmTy.i32() : LlvmTy.simd4()
     }
 

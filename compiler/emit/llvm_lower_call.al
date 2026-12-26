@@ -338,10 +338,12 @@ pub struct LlvmCallLower {
         if (nameToken as usize) < tokens.count && AstArena.tokenMatches(src, tokens[nameToken as usize], b"Span") {
             var sm = Span<u32>(stack: 3)
             let stkV: LlvmVal = LlvmExprEmit2.checkSpanCtor(src, tokens, ast, extra, node: node, &sm, &ir, &bst)
-            if sm[0] == 0 {
-                return stkV
-            }
+            if sm[0] == 0 { return stkV }
             let cntRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, sm[2], &ir, &bst, &cpool)
+            if sm[0] == 2 {
+                let ptrRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, sm[1], &ir, &bst, &cpool)
+                return LlvmExprEmit2.emitSpanFromPtr(src, tokens, etok: AstArena.nodeToken(ast, node), ptrRaw: ptrRaw, cntRaw: cntRaw, &ir, &bst, &cpool)
+            }
             return LlvmExprEmit.emitSpanHeapAlloc(src, tokens, etok: AstArena.nodeToken(ast, node), isMapped: sm[1] != 0, cntRaw: cntRaw, &ir, &bst, &cpool)
         }
         let osV: LlvmVal = LlvmObjRender.tryLowerOutputSpanStack(src, tokens, ast, extra, nameToken: nameToken, node: node, &ir, &bst)

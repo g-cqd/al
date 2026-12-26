@@ -331,7 +331,7 @@ pub struct AstStmtParser {
             return AstStmtParser.parseGuardLet(src, tokens, &ast, &extra, &st)
         }
         let gTok: u32 = AstArena.bump(tokens, &st)
-        let cond: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
+        let cond: u32 = AstStmtParser.parseHeaderExpr(src, tokens, &ast, &extra, &st)
         let negCond: u32 = AstArena.alloc(&ast, &st, kind: AstKind.unary(), aux: 71, tok: gTok, a: cond, b: 0)
         if tokenKind(AstArena.cur(tokens, st)) == 15 {
             let _el: u32 = AstArena.bump(tokens, &st)

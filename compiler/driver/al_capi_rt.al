@@ -252,21 +252,28 @@ pub struct DriverCapiRt {
         DriverCapiRt.emitOneBitCount(api, ct, ity: ct[5], "llvm.ctlz.i64", "Bits__leadingZeros64", withBool: true)
         DriverCapiRt.emitOneBitCount(api, ct, ity: ct[4], "llvm.ctpop.i32", "Bits__popcount32", withBool: false)
         DriverCapiRt.emitOneBitCount(api, ct, ity: ct[5], "llvm.ctpop.i64", "Bits__popcount64", withBool: false)
+        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[4], "llvm.bswap.i32", "Bits__byteSwap32", withBool: false)
+        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[5], "llvm.bswap.i64", "Bits__byteSwap64", withBool: false)
+        DriverCapiRt.emitOneTernary(api, ct, ty: ct[4], "llvm.fshl.i32", "Bits__rotateLeft32", dupFirst: true)
+        DriverCapiRt.emitOneTernary(api, ct, ty: ct[5], "llvm.fshl.i64", "Bits__rotateLeft64", dupFirst: true)
+        DriverCapiRt.emitOneTernary(api, ct, ty: ct[4], "llvm.fshr.i32", "Bits__rotateRight32", dupFirst: true)
+        DriverCapiRt.emitOneTernary(api, ct, ty: ct[5], "llvm.fshr.i64", "Bits__rotateRight64", dupFirst: true)
     }
 
-    private static fun emitOneFmaIntrinsic(_ api: Span<u64>, _ ct: Span<u64>, fty: u64, _ intrName: Str, _ fnName: Str) {
+    private static fun emitOneTernary(_ api: Span<u64>, _ ct: Span<u64>, ty: u64, _ intrName: Str, _ fnName: Str, dupFirst: bool) {
         let em: u64 = ""
         var ps = Span<u64>(stack: 4)
         var ca = Span<u64>(stack: 4)
-        ps[0] = fty
-        ps[1] = fty
-        ps[2] = fty
-        let fnTy: u64 = DriverCapiRtCore.c4(api[13], fty, ps.rawPtr as u64, 3, 0)
+        ps[0] = ty
+        ps[1] = ty
+        ps[2] = ty
+        let fnTy: u64 = DriverCapiRtCore.c4(api[13], ty, ps.rawPtr as u64, 3, 0)
         let intrFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], intrName as u64, fnTy)
-        let wrapFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, fnName, fty: fnTy)
+        let wTy: u64 = dupFirst ? DriverCapiRtCore.c4(api[13], ty, ps.rawPtr as u64, 2, 0) : fnTy
+        let wrapFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, fnName, fty: wTy)
         ca[0] = DriverCapiRtCore.c2(api[5], wrapFn, 0)
-        ca[1] = DriverCapiRtCore.c2(api[5], wrapFn, 1)
-        ca[2] = DriverCapiRtCore.c2(api[5], wrapFn, 2)
+        ca[1] = dupFirst ? ca[0] : DriverCapiRtCore.c2(api[5], wrapFn, 1)
+        ca[2] = DriverCapiRtCore.c2(api[5], wrapFn, dupFirst ? 1 : 2)
         let _r: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], fnTy, intrFn, ca.rawPtr as u64, 3, em))
     }
 
@@ -283,8 +290,8 @@ pub struct DriverCapiRt {
         DriverCapiRt.emitOneBitCount(api, ct, ity: ct[25], "llvm.roundeven.f64", "Math__round64", withBool: false)
         DriverCapiRt.emitOneBitCount(api, ct, ity: ct[24], "llvm.fabs.f32", "Math__abs32", withBool: false)
         DriverCapiRt.emitOneBitCount(api, ct, ity: ct[25], "llvm.fabs.f64", "Math__abs64", withBool: false)
-        DriverCapiRt.emitOneFmaIntrinsic(api, ct, fty: ct[24], "llvm.fma.f32", "Math__fma32")
-        DriverCapiRt.emitOneFmaIntrinsic(api, ct, fty: ct[25], "llvm.fma.f64", "Math__fma64")
+        DriverCapiRt.emitOneTernary(api, ct, ty: ct[24], "llvm.fma.f32", "Math__fma32", dupFirst: false)
+        DriverCapiRt.emitOneTernary(api, ct, ty: ct[25], "llvm.fma.f64", "Math__fma64", dupFirst: false)
     }
 
     private static fun initSimd16AndBits(_ api: Span<u64>, _ ct: Span<u64>) {

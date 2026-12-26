@@ -454,4 +454,22 @@ test "SelfHostLinter flags W0211 (bit 1024) on >80-line @inline(always) unless @
     fToks[11] = ((34 as u64) << 56) | ((1 as u64) << 32) | (fp as u64)
     let mForce: u64 = SelfHostLinter.lintModuleWith(fSrc, fToks, maximumFileLines: 500, maximumFunctionLines: 200, maximumComplexity: 12, checkTotal: true)
     expect((mForce & 1024) == 0)
+
+    // @export("C") exempts exported function name from W0032 (bit 32), while local snake_case vars remain flagged!
+    let eSrc: Span<u8> = "@export(\"C\") pub fun my_c_abi() { let bad_var = 1 }"
+    var eToks = Span<u64>(stack: 12)
+    eToks[0] = ((32 as u64) << 56) | ((7 as u64) << 32) | 0
+    eToks[1] = ((35 as u64) << 56) | ((1 as u64) << 32) | 7
+    eToks[2] = ((29 as u64) << 56) | ((3 as u64) << 32) | 8
+    eToks[3] = ((36 as u64) << 56) | ((1 as u64) << 32) | 11
+    eToks[4] = ((3 as u64) << 56) | ((3 as u64) << 32) | 13
+    eToks[5] = ((4 as u64) << 56) | ((3 as u64) << 32) | 17
+    eToks[6] = ((25 as u64) << 56) | ((8 as u64) << 32) | 21
+    eToks[7] = ((35 as u64) << 56) | ((1 as u64) << 32) | 29
+    eToks[8] = ((36 as u64) << 56) | ((1 as u64) << 32) | 30
+    eToks[9] = ((33 as u64) << 56) | ((1 as u64) << 32) | 32
+    eToks[10] = ((11 as u64) << 56) | ((3 as u64) << 32) | 34
+    eToks[11] = ((25 as u64) << 56) | ((7 as u64) << 32) | 38
+    expect(!LintChecks.hasSnakeCaseDecl(eSrc, eToks, at: 5))
+    expect(LintChecks.hasSnakeCaseDecl(eSrc, eToks, at: 10))
 }

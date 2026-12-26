@@ -147,9 +147,11 @@ pub struct LlvmAstAssign {
         var lhsTy = LlvmTy.voidType()
         if ak == 47 && AstArena.nodeKind(ast, lhs) == AstKind.ident() {
             let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, AstArena.nodeToken(ast, lhs), lvars, bst)
-            lhsTy = si.ty
-            if LlvmTy.isSpan(si.ty) || si.ty.id == 13 {
-                v = LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: rhsN, ty: si.ty, &ir, &bst, &cpool)
+            if !LlvmAstAssign.isPointerReceiver(src, tokens, ast, lhs: lhs, si: si) {
+                lhsTy = si.ty
+                if LlvmTy.isSpan(si.ty) || si.ty.id == 13 {
+                    v = LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: rhsN, ty: si.ty, &ir, &bst, &cpool)
+                }
             }
         }
         if v.ty.id == 0 {

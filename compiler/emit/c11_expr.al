@@ -9,6 +9,7 @@ use compiler.emit.c11_expr_ops
 
 use compiler.ast.arena
 use compiler.emit.c11_buf
+use compiler.emit.c11_prop
 use compiler.emit.c11_raii
 use compiler.parser.cursor
 use compiler.sema.symbols
@@ -410,6 +411,12 @@ pub struct C11ExprEmit {
     ) {
         let baseN: u32 = AstArena.nodeA(ast, node)
         let mtok: u32 = AstArena.nodeToken(ast, node)
+        let propRes: u32 = C11Prop.tryEmitComputedMemberPrefix(src, tokens, ast, baseN: baseN, mtok: mtok, &out, &cur)
+        if propRes != 0 {
+            if propRes == 2 { C11ExprEmit.emitExpression(src, tokens, ast, extra, baseN, &out, &cur) }
+            if propRes == 2 { C11Buf.putB(&out, &cur, 41) }
+            return
+        }
         if (mtok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x727450776172, len: 6) {
             C11ExprEmit.emitExpression(src, tokens, ast, extra, baseN, &out, &cur)
             C11Buf.putW(&out, &cur, 0x7274702E, len: 4)
@@ -421,19 +428,9 @@ pub struct C11ExprEmit {
             C11Buf.putW(&out, &cur, 0x28292A7261686320, len: 8)
         }
         C11ExprEmit.emitExpression(src, tokens, ast, extra, baseN, &out, &cur)
-        if C11ExprOps.isUpperIdentifier(src, tokens, ast, baseN) {
-            C11Buf.putW(&out, &cur, 0x5F5F, len: 2)
-        }
-        else if cur.count >= 6 && cur[5] != 0 && C11ExprOps.isSelfIdentifier(src, tokens, ast, baseN) {
-            C11Buf.putW(&out, &cur, 0x3E2D, len: 2)
-        }
-        else {
-            C11Buf.putB(&out, &cur, 46)
-        }
+        C11Prop.putMemberSep(src, tokens, ast, baseN: baseN, &out, &cur)
         C11Buf.putToken(src, tokens, mtok, &out, &cur)
-        if isPtr {
-            C11Buf.putW(&out, &cur, 0x2929, len: 2)
-        }
+        if isPtr { C11Buf.putW(&out, &cur, 0x2929, len: 2) }
     }
 
     /// Emits any expression AST node into `out`.

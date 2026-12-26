@@ -15,13 +15,26 @@ use compiler.parser.cursor
 
 /// `al` binary-IR to `LLVMModuleRef` scalar, memory, trap-guard, and float instruction lowerer.
 pub struct DriverCapiDecl {
+    /// Masks a 64-bit integer constant to the exact bit width of `tyId` so LLVM `APInt` never sees stray high bits.
+    pub static fun maskIntConst(_ tyId: u32, _ val: u64) -> u64 {
+        switch tyId {
+            case 1 { val & 1 }
+            case 2 { val & 0xFF }
+            case 3 { val & 0xFFFF }
+            case 29 { val & 0xFFFF }
+            case 4 { val & 0xFFFF_FFFF }
+            case 14 { val & 0xFFFF_FFFF }
+            default { val }
+        }
+    }
+
     /// Resolves an encoded operand (`0xC000` small const, `0x8000` param, or vreg index) to an `LLVMValueRef`.
     pub static fun resolveOp(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ vregs: Span<u64>, enc: u32, tyId: u32) -> u64 {
         if (enc & 0xC000) == 0xC000 {
             if tyId == 18 || tyId == 19 {
                 return DriverCapiNames.c1(api[25], DriverCapiNames.tyOf(ct, tyId))
             }
-            return DriverCapiNames.c3(api[24], DriverCapiNames.tyOf(ct, tyId), (enc & 0x3FFF) as u64, 0)
+            return DriverCapiNames.c3(api[24], DriverCapiNames.tyOf(ct, tyId), DriverCapiDecl.maskIntConst(tyId, (enc & 0x3FFF) as u64), 0)
         }
         if (enc & 0xC000) == 0x8000 {
             return DriverCapiNames.c2(api[5], fnVal, (enc & 0x3FFF) as u64)
@@ -184,7 +197,8 @@ pub struct DriverCapiDecl {
     private static fun buildSignedNoOverflowGuard(_ api: Span<u64>, _ ct: Span<u64>, tyId: u32, ty: u64, lhsV: u64, rhsV: u64, nz: u64) -> u64 {
         let b: u64 = ct[19]
         let em: u64 = ""
-        let isNeg1: u64 = DriverCapiNames.c5(api[45], b, 32, rhsV, DriverCapiNames.c3(api[24], ty, 0xFFFF_FFFF_FFFF_FFFF, 1), em)
+        let neg1Bits: u64 = DriverCapiDecl.maskIntConst(tyId, 0xFFFF_FFFF_FFFF_FFFF)
+        let isNeg1: u64 = DriverCapiNames.c5(api[45], b, 32, rhsV, DriverCapiNames.c3(api[24], ty, neg1Bits, tyId == 17 ? 1 : 0), em)
         var minV: u64 = DriverCapiNames.c3(api[24], ty, tyId == 14 ? 0x8000_0000 : 0x8000_0000_0000_0000, 0)
         if tyId == 17 {
             minV = DriverCapiNames.c4(api[43], b, DriverCapiNames.c3(api[24], ty, 1, 0), DriverCapiNames.c3(api[24], ty, 127, 0), em)
@@ -285,7 +299,7 @@ pub struct DriverCapiDecl {
         let ty: u64 = DriverCapiNames.tyOf(ct, safeTy)
         let em: u64 = ""
         if op == 1 {
-            return DriverCapiNames.c3(api[24], ty, aux, 0)
+            return DriverCapiNames.c3(api[24], ty, DriverCapiDecl.maskIntConst(safeTy, aux), 0)
         }
         if op == 2 {
             let al: u64 = DriverCapiDecl.buildEntryAlloca(api, ct, fnVal: fnVal, ty: ty, count: 0)

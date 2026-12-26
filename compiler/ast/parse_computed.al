@@ -26,11 +26,14 @@ pub struct AstComputedParser {
         AstArena.tokenIsWord(src, tok, 0x746573, len: 3)
     }
 
-    /// Returns `true` iff the body at the cursor (`{`) starts an explicit `get` / `set` accessor list.
+    /// Returns `true` iff the body at the cursor (`{`) starts an explicit `get` / `set` accessor list
+    /// (`{ get { ... } }`, `{ get spec { ... } { ... } }`, `{ set(v) { ... } }`).
     private static fun isAccessorList(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
         let p1: u64 = AstArena.peek(tokens, st, 1)
-        let k2: u8 = tokenKind(AstArena.peek(tokens, st, 2))
-        (AstComputedParser.isGetWord(src, p1) || AstComputedParser.isSetWord(src, p1)) && (k2 == 33 || k2 == 35)
+        let p2: u64 = AstArena.peek(tokens, st, 2)
+        let k2: u8 = tokenKind(p2)
+        (AstComputedParser.isGetWord(src, p1) || AstComputedParser.isSetWord(src, p1))
+            && (k2 == 33 || k2 == 35 || AstArena.tokenIsWord(src, p2, 0x63657073, len: 4))
     }
 
     private static fun parseVis(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
@@ -54,23 +57,81 @@ pub struct AstComputedParser {
         n +% 1
     }
 
+    private static fun parseSpecEffectWord(_ src: Span<u8>, _ tokens: Span<u64>, cur: u64, st: inout Span<u32>) -> u32 {
+        let _w: u32 = AstArena.bump(tokens, &st)
+        if AstArena.tokenIsWord(src, cur, 0x766964, len: 3) { return Wire.funDivFlag() }
+        if AstArena.tokenIsWord(src, cur, 0x636F6C6C615F6F6E, len: 8) { return 256 }
+        if AstArena.tokenMatches(src, cur, b"no_recursion") { return Wire.funNoRecursionFlag() }
+        if AstArena.tokenMatches(src, cur, b"constant_time") { return 1024 }
+        0
+    }
+
+    private static fun parseSpecStep(
+        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>,
+        st: inout Span<u32>, clauses: inout Span<u32>, cntBox: inout Span<u32>
+    ) -> u32 {
+        let cur: u64 = AstArena.cur(tokens, st)
+        if AstArena.tokenIsWord(src, cur, 0x7365726975716572, len: 8) || AstArena.tokenIsWord(src, cur, 0x73657275736E65, len: 7) {
+            let isEns: u32 = tokenLength(cur) == 7 ? 1 : 0
+            let kwTok: u32 = AstArena.bump(tokens, &st)
+            let exprN: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
+            let cnt = cntBox[0] as usize
+            if exprN != 0 && cnt < clauses.count {
+                clauses[cnt] = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement(), aux: isEns, tok: kwTok, a: exprN, b: 0)
+                cntBox[0] = (cnt +% 1) as u32
+            }
+            return 0
+        }
+        AstComputedParser.parseSpecEffectWord(src, tokens, cur: cur, &st)
+    }
+
+    /// Parses an optional `spec { ... }` block on a computed property or accessor; returns effect flags and stores the spec AST node in `st[6]`.
+    private static fun parseOptSpec(
+        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>
+    ) -> u32 {
+        st[6] = 0
+        if !AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x63657073, len: 4) { return 0 }
+        let _sp: u32 = AstArena.bump(tokens, &st)
+        if tokenKind(AstArena.cur(tokens, st)) != 33 {
+            AstArena.fail(&st)
+            return 0
+        }
+        let _lb: u32 = AstArena.bump(tokens, &st)
+        var clauses = Span<u32>(stack: 16)
+        var cntBox = Span<u32>(stack: 2)
+        var flags: u32 = 0
+        for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 128 {
+            let before: u32 = st[0]
+            flags |= AstComputedParser.parseSpecStep(src, tokens, &ast, &extra, &st, &clauses, &cntBox)
+            if st[0] == before { let _adv: u32 = AstArena.bump(tokens, &st) }
+        }
+        if tokenKind(AstArena.cur(tokens, st)) == 34 { let _rb: u32 = AstArena.bump(tokens, &st) }
+        let cnt = cntBox[0] as usize
+        if cnt > 0 {
+            let off: u32 = AstArena.commitList(&extra, &st, clauses, count: cnt)
+            st[6] = AstArena.alloc(&ast, &st, kind: AstKind.block(), aux: 0, tok: 0, a: off, b: cnt as u32)
+            flags |= 512
+        }
+        flags
+    }
+
     private static fun allocFun(
         ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, _ params: Span<u32>, pCount: usize,
-        returnType: u32, nameToken: u32, aux: u32, body: u32
+        returnType: u32, specNode: u32, nameToken: u32, aux: u32, body: u32
     ) -> u32 {
         let pOffset: u32 = AstArena.commitList(&extra, &st, params, count: pCount)
         let metadataOffset: u32 = st[2]
         AstArena.pushExtra(&extra, &st, pOffset)
         AstArena.pushExtra(&extra, &st, pCount as u32)
         AstArena.pushExtra(&extra, &st, returnType)
-        AstArena.pushExtra(&extra, &st, 0)
+        AstArena.pushExtra(&extra, &st, specNode)
         AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: aux, tok: nameToken, a: metadataOffset, b: body)
     }
 
     /// Parses a getter body at the cursor (`{`) into `fun name(self) -> T` (no receiver when `isStatic`).
     private static fun parseGetter(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>,
-        nameToken: u32, typeNode: u32, flags: u32, keywordToken: u32, isStatic: bool
+        nameToken: u32, typeNode: u32, specNode: u32, flags: u32, keywordToken: u32, isStatic: bool
     ) -> u32 {
         let selfTok: u32 = AstFamily1.findSelfToken(src, tokens, from: st[0])
         if isStatic && selfTok != 0xFFFF_FFFF {
@@ -83,13 +144,13 @@ pub struct AstComputedParser {
             pCount = 1
         }
         let body: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
-        AstComputedParser.allocFun(&ast, &extra, &st, params, pCount: pCount, returnType: typeNode, nameToken: nameToken, aux: flags | Wire.funGetterFlag(), body: body)
+        AstComputedParser.allocFun(&ast, &extra, &st, params, pCount: pCount, returnType: typeNode, specNode: specNode, nameToken: nameToken, aux: flags | Wire.funGetterFlag(), body: body)
     }
 
     /// Parses `set { ... }` / `set(name) { ... }` (cursor after `set`) into `fun name(mut self, _ newValue: T)`.
     private static fun parseSetter(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>,
-        nameToken: u32, typeNode: u32, flags: u32, setToken: u32
+        nameToken: u32, typeNode: u32, specNode: u32, flags: u32, setToken: u32
     ) -> u32 {
         var valueTok: u32 = 0xFFFF_FFFF
         if tokenKind(AstArena.cur(tokens, st)) == 35 {
@@ -102,20 +163,22 @@ pub struct AstComputedParser {
         } else {
             valueTok = AstFamily1.findNewValueToken(src, tokens, from: st[0])
         }
+        let sFlags: u32 = flags | AstComputedParser.parseOptSpec(src, tokens, &ast, &extra, &st)
+        let sNode: u32 = st[6] != 0 ? st[6] : specNode
         let selfTok: u32 = AstFamily1.findSelfToken(src, tokens, from: st[0])
         var params = Span<u32>(stack: 2)
         params[0] = AstFamily1.allocReceiver(&ast, &st, mode: 3, owned: false, selfToken: selfTok, keywordToken: setToken)
         let vTok: u32 = valueTok != 0xFFFF_FFFF ? valueTok : setToken
         params[1] = AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: 0, tok: vTok, a: typeNode, b: 0xFFFF_FFFF)
         let body: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
-        AstComputedParser.allocFun(&ast, &extra, &st, params, pCount: 2, returnType: 0, nameToken: nameToken, aux: flags | Wire.funSetterFlag(), body: body)
+        AstComputedParser.allocFun(&ast, &extra, &st, params, pCount: 2, returnType: 0, specNode: sNode, nameToken: nameToken, aux: sFlags | Wire.funSetterFlag(), body: body)
     }
 
     /// Parses `{ get { ... } set(v) { ... } }` (either order, `set` optional, `get` required); the getter is
     /// always appended before the setter so the setter registers as the 2-parameter overload.
     private static fun parseAccessors(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>,
-        nameToken: u32, typeNode: u32, flags: u32, members: inout Span<u32>, at n: usize
+        nameToken: u32, typeNode: u32, specNode: u32, flags: u32, members: inout Span<u32>, at n: usize
     ) -> usize {
         let _lb: u32 = AstArena.bump(tokens, &st)
         var getter: u32 = 0
@@ -124,9 +187,11 @@ pub struct AstComputedParser {
             let accTok: u32 = AstArena.bump(tokens, &st)
             let t: u64 = tokens[accTok as usize]
             if AstComputedParser.isGetWord(src, t) && getter == 0 {
-                getter = AstComputedParser.parseGetter(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, flags: flags, keywordToken: accTok, isStatic: false)
+                let gFlags: u32 = flags | AstComputedParser.parseOptSpec(src, tokens, &ast, &extra, &st)
+                let gSpec: u32 = st[6] != 0 ? st[6] : specNode
+                getter = AstComputedParser.parseGetter(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, specNode: gSpec, flags: gFlags, keywordToken: accTok, isStatic: false)
             } else if AstComputedParser.isSetWord(src, t) && setter == 0 {
-                setter = AstComputedParser.parseSetter(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, flags: flags, setToken: accTok)
+                setter = AstComputedParser.parseSetter(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, specNode: specNode, flags: flags, setToken: accTok)
             } else {
                 AstArena.fail(&st)
                 break
@@ -197,7 +262,7 @@ pub struct AstComputedParser {
         }
     }
 
-    /// Parses `[pub|private] var name: T { ... }` at the cursor, appending the getter (and setter) to `members`.
+    /// Parses `[pub|private] var name: T [spec { ... }] { ... }` at the cursor, appending the getter (and setter) to `members`.
     pub static fun parseInstance(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>,
         members: inout Span<u32>, at n: usize
@@ -207,19 +272,21 @@ pub struct AstComputedParser {
         let nameToken: u32 = AstArena.bump(tokens, &st)
         let _colon: u32 = AstArena.bump(tokens, &st)
         let typeNode: u32 = AstExprParser.parseType(src, tokens, &ast, &st)
+        let specFlags: u32 = AstComputedParser.parseOptSpec(src, tokens, &ast, &extra, &st)
+        let specNode: u32 = st[6]
         if tokenKind(AstArena.cur(tokens, st)) != 33 {
             AstArena.fail(&st)
             return n
         }
         if AstComputedParser.isAccessorList(src, tokens, st) {
-            return AstComputedParser.parseAccessors(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, flags: flags, &members, at: n)
+            return AstComputedParser.parseAccessors(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, specNode: specNode, flags: flags | specFlags, &members, at: n)
         }
-        let getter: u32 = AstComputedParser.parseGetter(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, flags: flags, keywordToken: varToken, isStatic: false)
+        let getter: u32 = AstComputedParser.parseGetter(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, specNode: specNode, flags: flags | specFlags, keywordToken: varToken, isStatic: false)
         AstComputedParser.push(&members, at: n, getter)
     }
 
-    /// Parses `static var name: T { ... }` / `{ get { ... } }` (cursor at `var`, after `static`) into a receiver-less
-    /// getter. Stored `static var name = ...`, a missing body, and a `set` accessor are rejected.
+    /// Parses `static var name: T [spec { ... }] { ... }` / `{ get [spec { ... }] { ... } }` (cursor at `var`, after `static`)
+    /// into a receiver-less getter. Stored `static var name = ...`, a missing body, and a `set` accessor are rejected.
     pub static fun parseStatic(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, flags: u32
     ) -> u32 {
@@ -231,28 +298,36 @@ pub struct AstComputedParser {
         }
         let _colon: u32 = AstArena.bump(tokens, &st)
         let typeNode: u32 = AstExprParser.parseType(src, tokens, &ast, &st)
+        let specFlags: u32 = AstComputedParser.parseOptSpec(src, tokens, &ast, &extra, &st)
+        let specNode: u32 = st[6]
         if tokenKind(AstArena.cur(tokens, st)) != 33 {
             AstArena.fail(&st)
             return 0
         }
         if !AstComputedParser.isAccessorList(src, tokens, st) {
-            return AstComputedParser.parseGetter(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, flags: flags, keywordToken: varToken, isStatic: true)
+            return AstComputedParser.parseGetter(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, specNode: specNode, flags: flags | specFlags, keywordToken: varToken, isStatic: true)
         }
-        AstComputedParser.parseStaticGetOnly(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, flags: flags)
+        AstComputedParser.parseStaticGetOnly(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, specNode: specNode, flags: flags | specFlags)
     }
 
-    /// Parses `{ get { ... } }` for a `static var` (a type property has no storage to set, so `set` is rejected).
+    /// Parses `{ get [spec { ... }] { ... } }` for a `static var` (a type property has no storage to set, so `set` is rejected).
     private static fun parseStaticGetOnly(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>,
-        nameToken: u32, typeNode: u32, flags: u32
+        nameToken: u32, typeNode: u32, specNode: u32, flags: u32
     ) -> u32 {
         let _lb: u32 = AstArena.bump(tokens, &st)
         let getTok: u32 = AstArena.bump(tokens, &st)
-        if !AstComputedParser.isGetWord(src, tokens[getTok as usize]) || tokenKind(AstArena.cur(tokens, st)) != 33 {
+        if !AstComputedParser.isGetWord(src, tokens[getTok as usize]) {
             AstArena.fail(&st)
             return 0
         }
-        let getter: u32 = AstComputedParser.parseGetter(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, flags: flags, keywordToken: getTok, isStatic: true)
+        let gFlags: u32 = flags | AstComputedParser.parseOptSpec(src, tokens, &ast, &extra, &st)
+        let gSpec: u32 = st[6] != 0 ? st[6] : specNode
+        if tokenKind(AstArena.cur(tokens, st)) != 33 {
+            AstArena.fail(&st)
+            return 0
+        }
+        let getter: u32 = AstComputedParser.parseGetter(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, specNode: gSpec, flags: gFlags, keywordToken: getTok, isStatic: true)
         if tokenKind(AstArena.cur(tokens, st)) != 34 {
             AstArena.fail(&st)
             return 0

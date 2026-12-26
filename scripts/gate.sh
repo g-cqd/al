@@ -1,15 +1,104 @@
 #!/usr/bin/env bash
-# `al` local mirror of CI (ZERO Swift, ZERO C compiler source!).
+# `al` local mirror of CI (ZERO Swift, ZERO C compiler source! BSOTA-8 Deduplicated DAG).
 #
-#   scripts/gate.sh            run every step
-#   scripts/gate.sh --list     print the step names
-#   scripts/gate.sh lint tests run only the named steps (in gate order)
+#   scripts/gate.sh              run all 15 steps (bounded-parallel waves + quiet serial `scale`)
+#   scripts/gate.sh --serial     run all 15 steps strictly serially
+#   scripts/gate.sh --quick      fast pre-commit subset (workflows bootstrap lint tests examples)
+#   scripts/gate.sh --list       print all step names
+#   scripts/gate.sh lint tests   run only the named steps (dash or underscore accepted)
+#   scripts/gate.sh --only tests run one named step
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/al-gate.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
-AL="${GATE_AL:-$PWD/build/al}"
+AL="${GATE_AL:-${AL:-$ROOT/build/al}}"
+export AL
+export AL_BIN="$AL"
+export AL_STD_DIR="$ROOT/std"
+BOOT_HASH_FILE="$TMP/stage2.sha256"
+
+STEPS=(
+  workflows
+  bootstrap
+  ddc
+  stage0_san
+  lint
+  selfhost
+  tests
+  conformance
+  cache
+  examples
+  devtools
+  soundness
+  sanitizers
+  pco
+  scale
+)
+QUICK_STEPS=(workflows bootstrap lint tests examples)
+
+SERIAL=0
+WANTED=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --list)
+      printf '%s\n' "${STEPS[@]//_/-}"
+      exit 0
+      ;;
+    --serial)
+      SERIAL=1
+      shift
+      ;;
+    --quick)
+      WANTED=("${QUICK_STEPS[@]}")
+      shift
+      ;;
+    --only)
+      if [ -z "${2:-}" ]; then
+        echo "gate: --only requires a step name (see --list)" >&2
+        exit 2
+      fi
+      WANTED+=("$2")
+      shift 2
+      ;;
+    -*)
+      echo "gate: unknown flag '$1' (see --list)" >&2
+      exit 2
+      ;;
+    *)
+      WANTED+=("$1")
+      shift
+      ;;
+  esac
+done
+
+selected() {
+  [ "${#WANTED[@]}" -eq 0 ] && return 0
+  local name
+  for name in "${WANTED[@]}"; do
+    [ "${name//-/_}" = "$1" ] && return 0
+  done
+  return 1
+}
+
+for name in "${WANTED[@]}"; do
+  known=0
+  for step in "${STEPS[@]}"; do
+    [ "${name//-/_}" = "$step" ] && known=1
+  done
+  if [ "$known" -ne 1 ]; then
+    echo "gate: unknown step '$name' (see --list)" >&2
+    exit 2
+  fi
+done
+
+ensure_al() {
+  if [ ! -x "$AL" ]; then
+    AL_BOOTSTRAP_HASH_OUT="$BOOT_HASH_FILE" bash seed/bootstrap.sh "$AL"
+  fi
+}
 
 step_workflows() {
   local file
@@ -25,10 +114,28 @@ step_workflows() {
     end
   ' || { echo "gate: invalid YAML frontmatter in docs-site" >&2; return 1; }
 }
-step_bootstrap() { bash seed/bootstrap.sh "$AL"; }
-step_ddc() { bash seed/verify_ddc.sh; }
+
+step_bootstrap() {
+  AL_BOOTSTRAP_HASH_OUT="$BOOT_HASH_FILE" bash seed/bootstrap.sh "$AL"
+}
+
+step_ddc() {
+  if [ -s "$BOOT_HASH_FILE" ]; then
+    local ref_h cc_bin
+    ref_h="$(cat "$BOOT_HASH_FILE")"
+    cc_bin="${CC:-cc}"
+    bash seed/verify_ddc.sh --ref-hash "$ref_h" --already-verified-cc "$cc_bin"
+  else
+    bash seed/verify_ddc.sh
+  fi
+}
+
+step_stage0_san() {
+  bash scripts/test_stage0_sanitizers.sh
+}
+
 step_lint() {
-  if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
+  ensure_al
   "$AL" lint --auto compiler/driver/al_cli.al
   local all_files=()
   while IFS= read -r f; do
@@ -50,26 +157,45 @@ step_lint() {
     return 1
   fi
 }
-step_selfhost() { bash compiler/selfhost_verify.sh; }
+
+step_selfhost() {
+  if [ -s "$BOOT_HASH_FILE" ] && [ -x "$AL" ]; then
+    local ref_h skip_dup
+    ref_h="$(cat "$BOOT_HASH_FILE")"
+    skip_dup=0
+    selected tests && skip_dup=1
+    AL_SELFHOST_PREBUILT_AL="$AL" \
+      AL_SELFHOST_REF_HASH="$ref_h" \
+      AL_SELFHOST_SKIP_DUP_STDLIB="$skip_dup" \
+      bash compiler/selfhost_verify.sh
+  else
+    bash compiler/selfhost_verify.sh
+  fi
+}
+
 step_tests() {
-  if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
+  ensure_al
   bash al_tests/run_all.sh "$AL"
 }
+
 step_conformance() {
-  if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
-  AL_BIN="$AL" bash conformance/run-all.sh
+  ensure_al
+  bash conformance/run-all.sh
 }
+
 step_cache() {
-  if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
-  AL_BIN="$AL" bash scripts/test_inc_cache_soundness.sh --strict-workers
+  ensure_al
+  bash scripts/test_inc_cache_soundness.sh --strict-workers
 }
+
 step_examples() {
-  if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
-  AL_BIN="$AL" bash scripts/test_examples_build.sh
+  ensure_al
+  bash scripts/test_examples_build.sh
 }
+
 step_devtools() {
-  if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
-  if ! (AL_BIN="$AL" bash scripts/test_devtools_e2e.sh); then return 1; fi
+  ensure_al
+  if ! (bash scripts/test_devtools_e2e.sh); then return 1; fi
   "$AL" lint docs/snippets/*.al
   "$AL" doc --sync-check docs-site/content/
   "$AL" doc --sync-check README.md
@@ -77,75 +203,142 @@ step_devtools() {
   "$AL" doc --verify README.md
   "$AL" doc --verify docs/STYLE_GUIDE.md
 }
+
 step_soundness() {
-  if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
-  AL_BIN="$AL" bash scripts/test_verify_soundness.sh
+  ensure_al
+  bash scripts/test_verify_soundness.sh
   "$AL" test --auto compiler/tests/ast_completeness_test.al
-  AL_BIN="$AL" bash scripts/test_cert_ct_adversarial.sh
-  AL_BIN="$AL" bash scripts/test_cert_corrupt_fuzz.sh
-  AL_BIN="$AL" bash scripts/test_verifier_soundness_fuzz.sh
+  bash scripts/test_cert_ct_adversarial.sh
+  bash scripts/test_cert_corrupt_fuzz.sh
+  bash scripts/test_verifier_soundness_fuzz.sh
 }
+
 step_scale() {
-  if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
-  AL_BIN="$AL" bash scripts/test_huge_deps.sh
-  AL_BIN="$AL" bash scripts/test_compiler_speed_gate.sh
+  ensure_al
+  bash scripts/test_huge_deps.sh
+  bash scripts/test_compiler_speed_gate.sh
 }
+
 step_pco() {
-  if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
-  AL_BIN="$AL" bash scripts/test_pco.sh "$AL" --strict
-  AL_BIN="$AL" bash scripts/test_theory_opts.sh "$AL" --strict
-  AL_BIN="$AL" bash scripts/test_certified_tv.sh "$AL" --strict
-  AL_BIN="$AL" bash scripts/test_diffgraph_cli.sh "$AL" --strict
-  AL_BIN="$AL" bash scripts/test_octagon_simd_tools.sh "$AL" --strict
-  AL_BIN="$AL" bash scripts/test_formal_diff.sh
+  ensure_al
+  bash scripts/test_pco.sh "$AL" --strict
+  bash scripts/test_theory_opts.sh "$AL" --strict
+  bash scripts/test_certified_tv.sh "$AL" --strict
+  bash scripts/test_diffgraph_cli.sh "$AL" --strict
+  bash scripts/test_octagon_simd_tools.sh "$AL" --strict
+  bash scripts/test_formal_diff.sh
   if command -v wasm-ld >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
-    AL_BIN="$AL" bash scripts/test_x64_wasm_opt.sh
+    bash scripts/test_x64_wasm_opt.sh
   fi
   if command -v drat-trim >/dev/null 2>&1 || [ -x "$HOME/.local/bin/drat-trim" ]; then
-    AL_BIN="$AL" bash scripts/test_proof_differential.sh
+    bash scripts/test_proof_differential.sh
   fi
 }
 
 step_sanitizers() {
-  if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
-  AL_BIN="$AL" bash scripts/test_sanitizers.sh
-  AL_BIN="$AL" bash scripts/test_concurrency_san.sh
+  ensure_al
+  bash scripts/test_sanitizers.sh
+  bash scripts/test_concurrency_san.sh
 }
 
-STEPS=(workflows bootstrap ddc lint selfhost tests conformance cache examples devtools soundness sanitizers scale pco)
+T_TOTAL_START=$SECONDS
+FAILED=0
+SUMMARY=()
 
-if [[ "${1:-}" == "--list" ]]; then
-  printf '%s\n' "${STEPS[@]//_/-}"
-  exit 0
+run_step() {
+  local s="$1"
+  local started=$SECONDS
+  echo "=== gate: ${s//_/-}"
+  if "step_$s"; then
+    SUMMARY+=("ok    ${s//_/-} ($((SECONDS - started))s)")
+    return 0
+  else
+    SUMMARY+=("FAIL  ${s//_/-} ($((SECONDS - started))s)")
+    FAILED=1
+    return 1
+  fi
+}
+
+run_wave() {
+  local wave_name="$1"
+  shift
+  local active=()
+  local s
+  for s in "$@"; do
+    selected "$s" && active+=("$s")
+  done
+  [ "${#active[@]}" -eq 0 ] && return 0
+
+  if [ "$SERIAL" = "1" ] || [ "${#active[@]}" -le 1 ]; then
+    for s in "${active[@]}"; do
+      run_step "$s" || return 1
+    done
+    return 0
+  fi
+
+  echo "=== gate wave [$wave_name]: ${active[*]//_/-}"
+  local pids=()
+  local starts=()
+  for s in "${active[@]}"; do
+    local log="$TMP/wave_${s}.log"
+    starts+=("$SECONDS")
+    ( "step_$s" > "$log" 2>&1 ) &
+    pids+=("$!")
+  done
+
+  local wave_fail=0
+  local i=0
+  for s in "${active[@]}"; do
+    local rc=0
+    wait "${pids[$i]}" || rc=$?
+    local dt=$((SECONDS - starts[i]))
+    local log="$TMP/wave_${s}.log"
+    if [ "$rc" -eq 0 ]; then
+      echo "  ok    ${s//_/-} (${dt}s)"
+      SUMMARY+=("ok    ${s//_/-} (${dt}s)")
+    else
+      echo "  FAIL  ${s//_/-} (${dt}s) — tail of output:" >&2
+      tail -40 "$log" >&2
+      SUMMARY+=("FAIL  ${s//_/-} (${dt}s)")
+      FAILED=1
+      wave_fail=1
+    fi
+    i=$((i + 1))
+  done
+  return "$wave_fail"
+}
+
+if [ "$SERIAL" = "1" ] || [ "${#WANTED[@]}" -eq 1 ]; then
+  for step in "${STEPS[@]}"; do
+    selected "$step" || continue
+    run_step "$step" || break
+  done
+else
+  # Wave 0: workflows + bootstrap (bootstrap produces $AL and $BOOT_HASH_FILE for downstream waves)
+  if run_wave "0-bootstrap" workflows bootstrap; then
+    # Wave 1: independent verification & fast suites (DDC + Stage-0 ASan/UBSan + lint + conformance + cache + examples)
+    run_wave "1-verify" ddc stage0_san lint conformance cache examples || true
+    # Wave 2: main test suites + selfhost + devtools
+    if [ "$FAILED" -eq 0 ]; then
+      run_wave "2-suites" tests selfhost devtools || true
+    fi
+    # Wave 3: soundness + sanitizers + PCO
+    if [ "$FAILED" -eq 0 ]; then
+      run_wave "3-hardening" soundness sanitizers pco || true
+    fi
+    # Wave 4: QUIET serial phase for speed & huge-deps gates (zero CPU contention -> SH-C7!)
+    if [ "$FAILED" -eq 0 ] && selected scale; then
+      run_step scale || true
+    fi
+  fi
 fi
 
-wanted=("$@")
-selected() {
-  [[ ${#wanted[@]} -eq 0 ]] && return 0
-  local name
-  for name in "${wanted[@]}"; do [[ "${name//-/_}" == "$1" ]] && return 0; done
-  return 1
-}
-
-for name in "${wanted[@]}"; do
-  known=0
-  for step in "${STEPS[@]}"; do [[ "${name//-/_}" == "$step" ]] && known=1; done
-  [[ $known -eq 1 ]] || { echo "gate: unknown step '$name' (see --list)" >&2; exit 2; }
-done
-
-summary=()
-for step in "${STEPS[@]}"; do
-  selected "$step" || continue
-  echo "=== gate: ${step//_/-}"
-  started=$SECONDS
-  if "step_$step"; then
-    summary+=("ok    ${step//_/-} ($((SECONDS - started))s)")
-  else
-    echo "gate: FAILED at step '${step//_/-}'" >&2
-    printf '%s\n' "${summary[@]}" >&2
-    exit 1
-  fi
-done
-
-echo "=== gate: all green"
-printf '%s\n' "${summary[@]}"
+T_TOTAL=$((SECONDS - T_TOTAL_START))
+echo ""
+if [ "$FAILED" -ne 0 ]; then
+  echo "=== gate: FAILED (${T_TOTAL}s total)" >&2
+  printf '%s\n' "${SUMMARY[@]}" >&2
+  exit 1
+fi
+echo "=== gate: all green (${T_TOTAL}s total)"
+printf '%s\n' "${SUMMARY[@]}"

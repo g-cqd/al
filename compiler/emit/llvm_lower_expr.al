@@ -39,27 +39,13 @@ pub struct LlvmExprLower {
     }
 
     /// Delegates stack-slot local binding to `LlvmExprP1`.
-    pub static fun lvarBind(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ nameToken: u32, slot: LlvmVal, valueType: LlvmTy,
-        lvars: inout Span<u64>, bst: inout Span<u32>
-    ) {
-        LlvmExprP1.lvarBind(src, tokens, nameToken, slot: slot, valueType: valueType, &lvars, &bst)
-    }
+    pub static fun lvarBind(_ src: Span<u8>, _ tokens: Span<u64>, _ nameToken: u32, slot: LlvmVal, valueType: LlvmTy, lvars: inout Span<u64>, bst: inout Span<u32>) { LlvmExprP1.lvarBind(src, tokens, nameToken, slot: slot, valueType: valueType, &lvars, &bst) }
 
     /// Delegates SSA local binding to `LlvmExprP1`.
-    pub static fun lvarBindSSA(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ nameToken: u32, val: LlvmVal,
-        lvars: inout Span<u64>, bst: inout Span<u32>
-    ) {
-        LlvmExprP1.lvarBindSSA(src, tokens, nameToken, val: val, &lvars, &bst)
-    }
+    pub static fun lvarBindSSA(_ src: Span<u8>, _ tokens: Span<u64>, _ nameToken: u32, val: LlvmVal, lvars: inout Span<u64>, bst: inout Span<u32>) { LlvmExprP1.lvarBindSSA(src, tokens, nameToken, val: val, &lvars, &bst) }
 
     /// Delegates local variable lookup to `LlvmExprP1`.
-    pub static fun lvarFind(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ nameToken: u32, _ lvars: Span<u64>, _ bst: Span<u32>
-    ) -> LlvmVal {
-        LlvmExprP1.lvarFind(src, tokens, nameToken, lvars, bst)
-    }
+    pub static fun lvarFind(_ src: Span<u8>, _ tokens: Span<u64>, _ nameToken: u32, _ lvars: Span<u64>, _ bst: Span<u32>) -> LlvmVal { LlvmExprP1.lvarFind(src, tokens, nameToken, lvars, bst) }
 
     private static fun evalPackedList(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -450,6 +436,14 @@ pub struct LlvmExprLower {
         let loN: u32 = off < extra.count ? extra[off] : 0
         let hiN: u32 = off +% 1 < extra.count ? extra[off +% 1] : 0
         let lowV: LlvmVal = loN != 0 ? LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, loN, &ir, &bst, &cpool) : LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
+        if LlvmTy.isAnyPtr(sp.ty) {
+            if hiN == 0 {
+                LlvmEmitErr.record(&bst, code: LlvmEmitErr.unsupportedExpr(), tok: AstArena.nodeToken(ast, node))
+                return LlvmExprP4.emitMakeSpan(&ir, &bst, ptrVal: sp, countVal: lowV, spanTy: LlvmExprP4.ptrToSpanTy(sp.ty))
+            }
+            let hiP: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, hiN, &ir, &bst, &cpool)
+            return LlvmExprEmit2.finishPtrSlice(isInclusive: AstArena.nodeAux(ast, node) != 0, ptrV: sp, lowV: lowV, rawHigh: hiP, &ir, &bst, &cpool)
+        }
         let hiV: LlvmVal = hiN != 0 ? LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, hiN, &ir, &bst, &cpool) : LlvmBuilder.spanLength(&ir, &bst, sp)
         LlvmExprEmit.finishSlice(isInclusive: AstArena.nodeAux(ast, node) != 0, sp: sp, lowV: lowV, rawHigh: hiV, &ir, &bst)
     }

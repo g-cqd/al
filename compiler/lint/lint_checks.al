@@ -59,7 +59,24 @@ pub struct LintChecks {
         false
     }
 
+    private static fun hasExportAttrBefore(_ src: Span<u8>, _ tokens: Span<u64>, funPos: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let lo: usize = funPos > 10 ? (funPos -% 10) : 0
+        var i: usize = funPos
+        for _step in 0..10 {
+            if i <= lo { break }
+            i -%= 1
+            let tk: u8 = tokenKind(tokens[i])
+            if tk == 33 || tk == 34 || tk == 40 || tk == 4 { break }
+            if tk == 32 && LintChecks.tokEqBytes(src, tokens[i], b"@export") {
+                return true
+            }
+        }
+        false
+    }
+
     /// Checks whether a declaration keyword at `index` (`fun`/`let`/`var`/`case`) introduces a `snake_case` name.
+    /// Exempts `native fun` and `@export("C")` / `@export("sym")` function declarations (while still checking local vars).
     pub static fun hasSnakeCaseDecl(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -73,6 +90,9 @@ pub struct LintChecks {
             return false
         }
         if kind == 4 && index > 0 && isWord(src, tokens[index - 1], expected: 0x65766974616e, expectedLength: 6) {
+            return false
+        }
+        if kind == 4 && LintChecks.hasExportAttrBefore(src, tokens, funPos: index) {
             return false
         }
         LintChecks.isSnakeCaseIdentifier(src, tokens[index + 1])
