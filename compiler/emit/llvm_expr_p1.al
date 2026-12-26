@@ -14,6 +14,7 @@ use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
+use compiler.emit.llvm_prim_props
 use compiler.emit.llvm_proto
 use compiler.emit.llvm_rt_hdr
 use compiler.parser.cursor
@@ -467,6 +468,10 @@ pub struct LlvmExprP1 {
         }
         if base.ty.id == 6 {
             return LlvmExprP1.lowerObjectField(src, tokens, ast, extra, syms, lvars, base, baseN: baseN, btok: btok, mtok: mtok, &ir, &bst)
+        }
+        let primV: LlvmVal = LlvmPrimProps.tryEmitMemberProp(src, tokens, base: base, mtok: mtok, &ir, &bst)
+        if primV.ty.id != 0 {
+            return primV
         }
         LlvmExprP1.lowerSpanMember(src, tokens, base, mtok: mtok, &ir, &bst)
     }

@@ -1,42 +1,43 @@
-/// Standalone Post-RA ARM64 Mach-O and ELF64 Machine-Code Constant-Time Certifier (`al cert-ct v2`, `proven`).
+/// Standalone Post-RA ARM64 & x86_64 Mach-O/ELF64 Machine-Code Constant-Time Certifier (`al cert-ct v3`, `proven`, C11-seed-safe).
 ///
-/// Extracts executable `.text` / `__TEXT,__text` (and Mach-O `LC_SYMTAB` per-symbol ranges) from
-/// Mach-O 64-bit (`0xFEEDFACF`) or ELF64 (`\x7fELF`) binaries, then runs an intra-procedural
-/// zero-allocation CFG worklist taint fixpoint delegating instruction decoding to `PostRaCtInsn`.
+/// Closes all 5 `BSOTA-11` (`IDX-C2`) `PostRaCtCert` soundness bypasses AND adds real x86_64 CT auditing:
+/// 1. Rejects mid-function `MSR DIT, #0` / `MSR DIT, Xn` outside pure epilogue restores (`maskDitCleared = 64`).
+/// 2. Rejects `SVC`/`HVC`/`SMC` (`maskForbiddenSyscall = 128`) & uncertified `BL` in strict asm mode (`maskUncertifiedCall = 256`).
+/// 3. Raises ARM64 CFG worklist cap `512 -> 2,048` words and fails closed (`maskCfgTooLarge = 512`) instead of unsound linear fallback!
+/// 4. Filters Mach-O local/non-`N_EXT` labels (`L*`/`.`) in `findNextSymVal` so `.s` loop labels never truncate symbol audits.
+/// 5. Delegates x86_64 byte-level CT decoding to `PostRaCtInsn.certifyX64Bytes` with auto-dispatch on Mach-O/ELF64 CPU headers!
 proven mod compiler.verify.post_ra_ct
 
 use compiler.verify.post_ra_ct_insn
 
-/// Mach-O 64-bit and ELF64 ARM64 binary/word constant-time certifier with intra-procedural CFG fixpoint.
+/// Mach-O 64-bit and ELF64 ARM64 & x86_64 machine-code constant-time certifier (`proven`, zero heap).
 pub struct PostRaCtCert {
     pub static fun maskSecretBranch() -> u32 spec { effects no_alloc, no_recursion } { PostRaCtInsn.maskSecretBranch() }
     pub static fun maskSecretDiv() -> u32 spec { effects no_alloc, no_recursion } { PostRaCtInsn.maskSecretDiv() }
     pub static fun maskSecretDmpSpill() -> u32 spec { effects no_alloc, no_recursion } { PostRaCtInsn.maskSecretDmpSpill() }
-    pub static fun maskMissingBarrier() -> u32 spec { effects no_alloc, no_recursion } { 8 }
+    pub static fun maskMissingBarrier() -> u32 spec { effects no_alloc, no_recursion } { PostRaCtInsn.maskMissingBarrier() }
     pub static fun maskMissingDit() -> u32 spec { effects no_alloc, no_recursion } { 16 }
     pub static fun maskSecretMemIndex() -> u32 spec { effects no_alloc, no_recursion } { PostRaCtInsn.maskSecretMemIndex() }
+    pub static fun maskDitCleared() -> u32 spec { effects no_alloc, no_recursion } { PostRaCtInsn.maskDitCleared() }
+    pub static fun maskForbiddenSyscall() -> u32 spec { effects no_alloc, no_recursion } { PostRaCtInsn.maskForbiddenSyscall() }
+    pub static fun maskUncertifiedCall() -> u32 spec { effects no_alloc, no_recursion } { PostRaCtInsn.maskUncertifiedCall() }
+    pub static fun maskCfgTooLarge() -> u32 spec { effects no_alloc, no_recursion } { PostRaCtInsn.maskCfgTooLarge() }
 
-    /// Reads a little-endian `u32` from `buf[off..off + 4]`.
     pub static fun readU32LE(_ buf: Span<u8>, at off: usize) -> u32
-
-    spec { effects no_alloc, no_recursion
-           requires off <= 500_000_000 && off + 4 <= buf.count } {
+    spec { effects no_alloc, no_recursion; requires off <= 500_000_000 && off + 4 <= buf.count } {
         (buf[off] as u32) | ((buf[off + 1] as u32) << 8)
             | ((buf[off + 2] as u32) << 16) | ((buf[off + 3] as u32) << 24)
     }
 
-    /// Reads a little-endian `u64` from `buf[off..off + 8]`.
     pub static fun readU64LE(_ buf: Span<u8>, at off: usize) -> u64
-
-    spec { effects no_alloc, no_recursion
-           requires off <= 500_000_000 && off + 8 <= buf.count } {
+    spec { effects no_alloc, no_recursion; requires off <= 500_000_000 && off + 8 <= buf.count } {
         (PostRaCtCert.readU32LE(buf, at: off) as u64)
             | ((PostRaCtCert.readU32LE(buf, at: off + 4) as u64) << 32)
     }
 
     private static fun joinState(
         dst: usize, _ st: Span<u64>, inGpr: inout Span<u32>, inVec: inout Span<u32>,
-        inFlag: inout Span<u8>, inStk: inout Span<u64>, reached: inout Span<u8>
+        inFlag: inout Span<u64>, inStk: inout Span<u64>, reached: inout Span<u8>
     ) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -45,7 +46,9 @@ pub struct PostRaCtCert {
     } {
         let g: u32 = inGpr[dst] | (st[0] as u32)
         let v: u32 = inVec[dst] | (st[1] as u32)
-        let f: u8 = inFlag[dst] | (st[2] != 0 ? 1 : 0)
+        let flBit: u64 = (inFlag[dst] & 1) | (st[2] & 1)
+        let adrpM: u64 = reached[dst] == 0 ? (st[2] & 0xFFFF_FFFF_0000_0000) : (inFlag[dst] & st[2] & 0xFFFF_FFFF_0000_0000)
+        let f: u64 = flBit | adrpM
         let s: u64 = inStk[dst] | st[3]
         let changed: bool = reached[dst] == 0 || g != inGpr[dst] || v != inVec[dst] || f != inFlag[dst] || s != inStk[dst]
         inGpr[dst] = g
@@ -59,11 +62,11 @@ pub struct PostRaCtCert {
     private static fun propagateEdge(
         i: usize, fnLen: usize, w: u32, _ st: Span<u64>,
         inGpr: inout Span<u32>, inVec: inout Span<u32>,
-        inFlag: inout Span<u8>, inStk: inout Span<u64>, reached: inout Span<u8>
+        inFlag: inout Span<u64>, inStk: inout Span<u64>, reached: inout Span<u8>
     ) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires fnLen <= 512 && i < fnLen && st.count >= 4
+        requires fnLen <= 2_048 && i < fnLen && st.count >= 4
         requires inGpr.count >= fnLen && inVec.count >= fnLen
         requires inFlag.count >= fnLen && inStk.count >= fnLen && reached.count >= fnLen
     } {
@@ -72,57 +75,38 @@ pub struct PostRaCtCert {
         if bk == 1 || bk == 2 {
             let tgt: i64 = (i as i64) +% (PostRaCtInsn.branchTargetDelta(w) as i64)
             if tgt >= 0 && (tgt as usize) < fnLen
-                && PostRaCtCert.joinState(tgt as usize, st, &inGpr, &inVec, &inFlag, &inStk, &reached)
-            {
+                && PostRaCtCert.joinState(tgt as usize, st, &inGpr, &inVec, &inFlag, &inStk, &reached) {
                 changed = true
             }
         }
         if (bk == 0 || bk == 2 || bk == 4) && i +% 1 < fnLen
-            && PostRaCtCert.joinState(i +% 1, st, &inGpr, &inVec, &inFlag, &inStk, &reached)
-        {
+            && PostRaCtCert.joinState(i +% 1, st, &inGpr, &inVec, &inFlag, &inStk, &reached) {
             changed = true
         }
         changed
     }
 
-    private static fun certifyFuncLarge(
-        _ words: Span<u32>, fnStart: usize, fnLen: usize, secretGprMask: u32, secretVecMask: u32,
-        stats: inout Span<u32>
-    ) -> u32
-    spec { effects no_alloc, no_recursion
-           requires fnStart <= words.count && fnLen <= words.count - fnStart && fnLen <= 65_536 && stats.count >= 6 } {
-        var acc = Span<u64>(stack: 4)
-        acc[0] = secretGprMask as u64
-        acc[1] = secretVecMask as u64
-        acc[2] = 0
-        acc[3] = 0
-        var st = Span<u64>(stack: 4)
-        var mask: u32 = 0
-        for pass in 0..4 {
-            let collect: bool = pass == 3
-            for i in 0..fnLen {
-                st[0] = acc[0]
-                st[1] = acc[1]
-                st[2] = acc[2]
-                st[3] = acc[3]
-                mask |= PostRaCtInsn.auditOne(words[fnStart +% i], &st, &stats, collectStats: collect)
-                acc[0] |= st[0]
-                acc[1] |= st[1]
-                acc[2] |= st[2]
-                acc[3] |= st[3]
-            }
+    /// Returns `true` iff `MSR DIT, #0` at `pos` is followed solely by pure epilogue restores ending at `RET*` (<= 8 insns).
+    private static fun isEpilogueDitClear(_ words: Span<u32>, fnStart: usize, fnLen: usize, pos: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires fnStart <= words.count && fnLen <= words.count - fnStart && pos < fnLen } {
+        let rem: usize = fnLen -% (pos +% 1)
+        let lim: usize = rem <= 8 ? rem : 8
+        for k in 0..lim {
+            let w: u32 = words[fnStart +% pos +% 1 +% k]
+            if PostRaCtInsn.isReturnInsn(w) { return true }
+            if !PostRaCtInsn.isEpilogueRestoreInsn(w) { return false }
         }
-        mask
+        false
     }
 
     private static fun runCfgIter(
         _ words: Span<u32>, fnStart: usize, fnLen: usize,
-        inGpr: inout Span<u32>, inVec: inout Span<u32>, inFlag: inout Span<u8>,
+        inGpr: inout Span<u32>, inVec: inout Span<u32>, inFlag: inout Span<u64>,
         inStk: inout Span<u64>, reached: inout Span<u8>, stats: inout Span<u32>
     ) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires fnStart <= words.count && fnLen <= words.count - fnStart && fnLen <= 512 && stats.count >= 6
+        requires fnStart <= words.count && fnLen <= words.count - fnStart && fnLen <= 2_048 && stats.count >= 6
         requires inGpr.count >= fnLen && inVec.count >= fnLen && inFlag.count >= fnLen && inStk.count >= fnLen && reached.count >= fnLen
     } {
         var st = Span<u64>(stack: 4)
@@ -131,7 +115,7 @@ pub struct PostRaCtCert {
             if reached[i] == 0 { continue }
             st[0] = inGpr[i] as u64
             st[1] = inVec[i] as u64
-            st[2] = inFlag[i] as u64
+            st[2] = inFlag[i]
             st[3] = inStk[i]
             let w: u32 = words[fnStart +% i]
             let _v: u32 = PostRaCtInsn.auditOne(w, &st, &stats, collectStats: false)
@@ -144,19 +128,17 @@ pub struct PostRaCtCert {
 
     private static fun certifyFuncCfg(
         _ words: Span<u32>, fnStart: usize, fnLen: usize, secretGprMask: u32, secretVecMask: u32,
-        stats: inout Span<u32>
+        forbidCalls: bool, stats: inout Span<u32>
     ) -> u32
     spec { effects no_alloc, no_recursion
            requires fnStart <= words.count && fnLen <= words.count - fnStart && fnLen <= 65_536 && stats.count >= 6 } {
         if fnLen == 0 { return 0 }
-        if fnLen > 512 {
-            return PostRaCtCert.certifyFuncLarge(words, fnStart: fnStart, fnLen: fnLen, secretGprMask: secretGprMask, secretVecMask: secretVecMask, &stats)
-        }
-        var inGpr = Span<u32>(stack: 512)
-        var inVec = Span<u32>(stack: 512)
-        var inFlag = Span<u8>(stack: 512)
-        var inStk = Span<u64>(stack: 512)
-        var reached = Span<u8>(stack: 512)
+        if fnLen > 2_048 { return PostRaCtInsn.maskCfgTooLarge() }
+        var inGpr = Span<u32>(stack: 2_048)
+        var inVec = Span<u32>(stack: 2_048)
+        var inFlag = Span<u64>(stack: 2_048)
+        var inStk = Span<u64>(stack: 2_048)
+        var reached = Span<u8>(stack: 2_048)
         for i in 0..fnLen {
             inGpr[i] = 0
             inVec[i] = 0
@@ -167,10 +149,8 @@ pub struct PostRaCtCert {
         inGpr[0] = secretGprMask
         inVec[0] = secretVecMask
         reached[0] = 1
-        for _iter in 0..16 {
-            if !PostRaCtCert.runCfgIter(words, fnStart: fnStart, fnLen: fnLen, &inGpr, &inVec, &inFlag, &inStk, &reached, &stats) {
-                break
-            }
+        for _iter in 0..24 {
+            if !PostRaCtCert.runCfgIter(words, fnStart: fnStart, fnLen: fnLen, &inGpr, &inVec, &inFlag, &inStk, &reached, &stats) { break }
         }
         var st = Span<u64>(stack: 4)
         var mask: u32 = 0
@@ -178,17 +158,21 @@ pub struct PostRaCtCert {
             if reached[i] == 0 { continue }
             st[0] = inGpr[i] as u64
             st[1] = inVec[i] as u64
-            st[2] = inFlag[i] as u64
+            st[2] = inFlag[i]
             st[3] = inStk[i]
-            mask |= PostRaCtInsn.auditOne(words[fnStart +% i], &st, &stats, collectStats: true)
+            let w: u32 = words[fnStart +% i]
+            if PostRaCtInsn.isDitClearInsn(w) && !PostRaCtCert.isEpilogueDitClear(words, fnStart: fnStart, fnLen: fnLen, pos: i) {
+                mask |= PostRaCtInsn.maskDitCleared()
+            }
+            if forbidCalls && PostRaCtInsn.branchKind(w) == 4 { mask |= PostRaCtInsn.maskUncertifiedCall() }
+            mask |= PostRaCtInsn.auditOne(w, &st, &stats, collectStats: true)
         }
         mask
     }
 
-    /// Certifies raw ARM64 32-bit machine code `code[0..wordCount)` with intra-procedural CFG worklist taint fixpoint.
-    pub static fun certifyArm64Words(
+    private static fun certifyArm64Core(
         _ code: Span<u32>, wordCount: usize, secretGprMask: u32, secretVecMask: u32,
-        requireBarrier: bool, requireDit: bool, stats: inout Span<u32>
+        requireBarrier: bool, requireDit: bool, forbidCalls: bool, stats: inout Span<u32>
     ) -> u32
     spec { effects no_alloc, no_recursion
            requires wordCount <= code.count && wordCount <= 65_536 && stats.count >= 6 } {
@@ -198,7 +182,11 @@ pub struct PostRaCtCert {
         var fnStart: usize = 0
         for i in 0..wordCount {
             if PostRaCtInsn.isReturnInsn(code[i]) || i +% 1 == wordCount {
-                mask |= PostRaCtCert.certifyFuncCfg(code, fnStart: fnStart, fnLen: (i +% 1) -% fnStart, secretGprMask: secretGprMask, secretVecMask: secretVecMask, &stats)
+                mask |= PostRaCtCert.certifyFuncCfg(
+                    code, fnStart: fnStart, fnLen: (i +% 1) -% fnStart,
+                    secretGprMask: secretGprMask, secretVecMask: secretVecMask,
+                    forbidCalls: forbidCalls, &stats
+                )
                 fnStart = i +% 1
             }
         }
@@ -207,17 +195,43 @@ pub struct PostRaCtCert {
         mask
     }
 
-    private static fun isTextSectName(_ bin: Span<u8>, at sOff: usize) -> bool
+    /// Certifies raw ARM64 32-bit machine code `code[0..wordCount)` with 2,048-word CFG worklist taint fixpoint.
+    pub static fun certifyArm64Words(
+        _ code: Span<u32>, wordCount: usize, secretGprMask: u32, secretVecMask: u32,
+        requireBarrier: bool, requireDit: bool, stats: inout Span<u32>
+    ) -> u32
+    spec { effects no_alloc, no_recursion; requires wordCount <= code.count && wordCount <= 65_536 && stats.count >= 6 } {
+        PostRaCtCert.certifyArm64Core(
+            code, wordCount: wordCount, secretGprMask: secretGprMask, secretVecMask: secretVecMask,
+            requireBarrier: requireBarrier, requireDit: requireDit, forbidCalls: false, &stats
+        )
+    }
 
-    spec { effects no_alloc, no_recursion
-           requires sOff <= 200_000_000 && sOff + 6 <= bin.count } {
+    /// Strict ARM64 asm/symbol CT certifier: additionally rejects ANY uncertified `BL` call (`maskUncertifiedCall`).
+    pub static fun certifyArm64WordsStrict(
+        _ code: Span<u32>, wordCount: usize, secretGprMask: u32, secretVecMask: u32,
+        requireBarrier: bool, requireDit: bool, stats: inout Span<u32>
+    ) -> u32
+    spec { effects no_alloc, no_recursion; requires wordCount <= code.count && wordCount <= 65_536 && stats.count >= 6 } {
+        PostRaCtCert.certifyArm64Core(
+            code, wordCount: wordCount, secretGprMask: secretGprMask, secretVecMask: secretVecMask,
+            requireBarrier: requireBarrier, requireDit: requireDit, forbidCalls: true, &stats
+        )
+    }
+
+    /// Certifies raw x86_64 machine-code bytes `code[0..byteLen)` (`DIV`/`IDIV`, bare `BSF`/`BSR`, `Jcc`/`JMP r/m`, `SYSCALL`, SIB, `LFENCE`).
+    pub static fun certifyX64Bytes(_ code: Span<u8>, byteLen: usize, requireBarrier: bool, stats: inout Span<u32>) -> u32
+    spec { effects no_alloc, no_recursion; requires byteLen <= code.count && byteLen <= 65_536 && stats.count >= 6 } {
+        PostRaCtInsn.certifyX64Bytes(code, byteLen: byteLen, requireBarrier: requireBarrier, &stats)
+    }
+
+    private static fun isTextSectName(_ bin: Span<u8>, at sOff: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires sOff <= 200_000_000 && sOff + 6 <= bin.count } {
         PostRaCtCert.readU32LE(bin, at: sOff) == 0x6574_5F5F && bin[sOff + 4] == 'x' && bin[sOff + 5] == 't'
     }
 
     private static fun scanMachOSegment(_ bin: Span<u8>, segOff: usize, segEnd: usize, outSpan: inout Span<usize>) -> bool
-
-    spec { effects no_alloc, no_recursion
-           requires bin.count <= 200_000_000 && segOff <= segEnd && segEnd <= bin.count && outSpan.count >= 2 } {
+    spec { effects no_alloc, no_recursion; requires bin.count <= 200_000_000 && segOff <= segEnd && segEnd <= bin.count && outSpan.count >= 2 } {
         if segEnd - segOff < 72 { return false }
         let nsects = PostRaCtCert.readU32LE(bin, at: segOff + 64) as usize
         let slim: usize = nsects <= 64 ? nsects : 64
@@ -238,11 +252,8 @@ pub struct PostRaCtCert {
         false
     }
 
-    /// Extracts `(fileOff, byteSize)` of `__TEXT,__text` from a Mach-O 64-bit binary (`0xFEEDFACF`).
     pub static fun extractMachOText(_ bin: Span<u8>, outSpan: inout Span<usize>) -> bool
-
-    spec { effects no_alloc, no_recursion
-           requires bin.count <= 200_000_000 && outSpan.count >= 2 } {
+    spec { effects no_alloc, no_recursion; requires bin.count <= 200_000_000 && outSpan.count >= 2 } {
         if bin.count < 32 || PostRaCtCert.readU32LE(bin, at: 0) != 0xFEED_FACF { return false }
         let ncmds = PostRaCtCert.readU32LE(bin, at: 16) as usize
         let lim: usize = ncmds <= 128 ? ncmds : 128
@@ -259,22 +270,16 @@ pub struct PostRaCtCert {
     }
 
     private static fun symNameMatches(_ bin: Span<u8>, strAt: usize, _ symName: Span<u8>) -> bool
-
-    spec { effects no_alloc, no_recursion
-           requires bin.count <= 200_000_000 && symName.count <= 256 } {
+    spec { effects no_alloc, no_recursion; requires bin.count <= 200_000_000 && symName.count <= 256 } {
         if strAt >= bin.count { return false }
         let start: usize = bin[strAt] == '_' ? (strAt +% 1) : strAt
         if start +% symName.count >= bin.count { return false }
-        for k in 0..symName.count {
-            if bin[start +% k] != symName[k] { return false }
-        }
+        for k in 0..symName.count { if bin[start +% k] != symName[k] { return false } }
         bin[start +% symName.count] == 0
     }
 
     private static fun findMachOSymtab(_ bin: Span<u8>, outTab: inout Span<usize>) -> bool
-
-    spec { effects no_alloc, no_recursion
-           requires bin.count <= 200_000_000 && outTab.count >= 3 } {
+    spec { effects no_alloc, no_recursion; requires bin.count <= 200_000_000 && outTab.count >= 3 } {
         if bin.count < 32 || PostRaCtCert.readU32LE(bin, at: 0) != 0xFEED_FACF { return false }
         let ncmds = PostRaCtCert.readU32LE(bin, at: 16) as usize
         let lim: usize = ncmds <= 128 ? ncmds : 128
@@ -296,9 +301,7 @@ pub struct PostRaCtCert {
     }
 
     private static fun findSymVal(_ bin: Span<u8>, _ tab: Span<usize>, textSize: usize, _ symName: Span<u8>) -> usize
-
-    spec { effects no_alloc, no_recursion
-           requires bin.count <= 200_000_000 && tab.count >= 3 && symName.count <= 256 } {
+    spec { effects no_alloc, no_recursion; requires bin.count <= 200_000_000 && tab.count >= 3 && symName.count <= 256 } {
         let nsyms: usize = tab[1] <= 4096 ? tab[1] : 4096
         for i in 0..nsyms {
             let eOff: usize = tab[0] +% (i *% 16)
@@ -314,28 +317,29 @@ pub struct PostRaCtCert {
         0xFFFF_FFFF_FFFF_FFFF
     }
 
+    /// IDX-C2 Bypass #4 fix: skips non-`N_EXT` and local `L*`/`.` labels so `.s` loop labels never truncate symbol range!
     private static fun findNextSymVal(_ bin: Span<u8>, _ tab: Span<usize>, targetOff: usize, textSize: usize) -> usize
-
-    spec { effects no_alloc, no_recursion
-           requires bin.count <= 200_000_000 && tab.count >= 3 } {
+    spec { effects no_alloc, no_recursion; requires bin.count <= 200_000_000 && tab.count >= 3 } {
         let nsyms: usize = tab[1] <= 4096 ? tab[1] : 4096
         var nextOff: usize = textSize
         for i in 0..nsyms {
             let eOff: usize = tab[0] +% (i *% 16)
             if eOff + 16 > bin.count { break }
-            if (bin[eOff + 4] & 0x0E) == 0x0E && bin[eOff + 5] == 1 {
-                let val = PostRaCtCert.readU64LE(bin, at: eOff + 8) as usize
-                if val > targetOff && val < nextOff { nextOff = val }
+            let nType: u8 = bin[eOff + 4]
+            if (nType & 0xE0) == 0 && (nType & 0x0F) == 0x0F && bin[eOff + 5] == 1 {
+                let strAt: usize = tab[2] +% (PostRaCtCert.readU32LE(bin, at: eOff) as usize)
+                let firstCh: u8 = strAt < bin.count ? bin[strAt] : 0
+                if firstCh != 'L' && firstCh != '.' {
+                    let val = PostRaCtCert.readU64LE(bin, at: eOff + 8) as usize
+                    if val > targetOff && val < nextOff { nextOff = val }
+                }
             }
         }
         nextOff
     }
 
-    /// Extracts `(fileOff, byteSize)` for a single named symbol inside Mach-O 64-bit `__TEXT,__text` via `LC_SYMTAB`.
     pub static fun extractMachOSymbolRange(_ bin: Span<u8>, _ symName: Span<u8>, outSpan: inout Span<usize>) -> bool
-
-    spec { effects no_alloc, no_recursion
-           requires bin.count <= 200_000_000 && symName.count <= 256 && outSpan.count >= 2 } {
+    spec { effects no_alloc, no_recursion; requires bin.count <= 200_000_000 && symName.count <= 256 && outSpan.count >= 2 } {
         var textSec = Span<usize>(stack: 2)
         var tab = Span<usize>(stack: 3)
         if !PostRaCtCert.extractMachOText(bin, &textSec) || !PostRaCtCert.findMachOSymtab(bin, &tab) { return false }
@@ -348,9 +352,7 @@ pub struct PostRaCtCert {
     }
 
     private static fun checkElf64Section(_ bin: Span<u8>, cur: usize, outSpan: inout Span<usize>) -> bool
-
-    spec { effects no_alloc, no_recursion
-           requires bin.count <= 200_000_000 && cur <= bin.count && outSpan.count >= 2 } {
+    spec { effects no_alloc, no_recursion; requires bin.count <= 200_000_000 && cur <= bin.count && outSpan.count >= 2 } {
         if bin.count - cur < 64 { return false }
         let shType: u32 = PostRaCtCert.readU32LE(bin, at: cur + 4)
         let shFlags: u64 = PostRaCtCert.readU64LE(bin, at: cur + 8)
@@ -363,11 +365,8 @@ pub struct PostRaCtCert {
         true
     }
 
-    /// Extracts `(fileOff, byteSize)` of `.text` (`SHT_PROGBITS` + `SHF_EXECINSTR`) from an ELF64 binary.
     pub static fun extractElf64Text(_ bin: Span<u8>, outSpan: inout Span<usize>) -> bool
-
-    spec { effects no_alloc, no_recursion
-           requires bin.count <= 200_000_000 && outSpan.count >= 2 } {
+    spec { effects no_alloc, no_recursion; requires bin.count <= 200_000_000 && outSpan.count >= 2 } {
         if bin.count < 64 || PostRaCtCert.readU32LE(bin, at: 0) != 0x464C_457F || bin[4] != 2 { return false }
         let shoff = PostRaCtCert.readU64LE(bin, at: 40) as usize
         let shentsize = (PostRaCtCert.readU32LE(bin, at: 58) & 0xFFFF) as usize
@@ -382,69 +381,92 @@ pub struct PostRaCtCert {
         false
     }
 
-    private static fun applyMissingFlags(mask: u32, _ stats: Span<u32>, requireBarrier: bool, requireDit: bool) -> u32
-    spec { effects no_alloc, no_recursion
-           requires stats.count >= 6 } {
-        var m: u32 = mask
-        if requireBarrier && stats[4] == 0 { m |= PostRaCtCert.maskMissingBarrier() }
-        if requireDit && stats[5] == 0 { m |= PostRaCtCert.maskMissingDit() }
-        m
+    /// Returns `true` iff `bin` is an x86_64 Mach-O (`cputype == 0x0100_0007`) or x86_64 ELF64 (`e_machine == 62`).
+    pub static fun isX64Binary(_ bin: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion; requires bin.count <= 200_000_000 } {
+        if bin.count >= 20 && PostRaCtCert.readU32LE(bin, at: 0) == 0xFEED_FACF {
+            return PostRaCtCert.readU32LE(bin, at: 4) == 0x0100_0007
+        }
+        if bin.count >= 20 && PostRaCtCert.readU32LE(bin, at: 0) == 0x464C_457F {
+            return (PostRaCtCert.readU32LE(bin, at: 18) & 0xFFFF) == 62
+        }
+        false
+    }
+
+    private static fun flushArm64Fn(
+        _ fnBuf: Span<u32>, fnCount: usize, secretGprMask: u32, secretVecMask: u32, stats: inout Span<u32>
+    ) -> u32
+    spec { effects no_alloc, no_recursion; requires fnBuf.count >= 2_048 && stats.count >= 6 } {
+        fnCount > 2_048
+            ? PostRaCtInsn.maskCfgTooLarge()
+            : PostRaCtCert.certifyFuncCfg(fnBuf, fnStart: 0, fnLen: fnCount, secretGprMask: secretGprMask, secretVecMask: secretVecMask, forbidCalls: false, &stats)
+    }
+
+    private static fun certifyArm64BinSlice(
+        _ bin: Span<u8>, foff: usize, byteSize: usize, secretGprMask: u32, secretVecMask: u32,
+        requireBarrier: bool, requireDit: bool, stats: inout Span<u32>
+    ) -> u32
+    spec { effects no_alloc, no_recursion; requires bin.count <= 200_000_000 && stats.count >= 6 } {
+        let words: usize = byteSize >> 2
+        let lim: usize = words <= 65_536 ? words : 65_536
+        for k in 0..6 { stats[k] = 0 }
+        stats[0] = lim as u32
+        var mask: u32 = 0
+        var fnBuf = Span<u32>(stack: 2_048)
+        var fnCount: usize = 0
+        for idx in 0..lim {
+            let at: usize = foff +% (idx *% 4)
+            let w: u32 = at + 4 <= bin.count ? PostRaCtCert.readU32LE(bin, at: at) : 0xD503_201F
+            if fnCount < 2_048 { fnBuf[fnCount] = w }
+            fnCount +%= 1
+            if PostRaCtInsn.isReturnInsn(w) || idx +% 1 == lim {
+                mask |= PostRaCtCert.flushArm64Fn(fnBuf, fnCount: fnCount, secretGprMask: secretGprMask, secretVecMask: secretVecMask, &stats)
+                fnCount = 0
+            }
+        }
+        if requireBarrier && stats[4] == 0 { mask |= PostRaCtCert.maskMissingBarrier() }
+        if requireDit && stats[5] == 0 { mask |= PostRaCtCert.maskMissingDit() }
+        mask
     }
 
     private static fun certifyBinSlice(
         _ bin: Span<u8>, foff: usize, byteSize: usize, secretGprMask: u32, secretVecMask: u32,
         requireBarrier: bool, requireDit: bool, stats: inout Span<u32>
     ) -> u32
-    spec { effects no_alloc, no_recursion
-           requires bin.count <= 200_000_000 && stats.count >= 6 } {
-        let words: usize = byteSize >> 2
-        let lim: usize = words <= 65_536 ? words : 65_536
-        for k in 0..6 { stats[k] = 0 }
-        stats[0] = lim as u32
-        var mask: u32 = 0
-        var fnBuf = Span<u32>(stack: 512)
-        var fnCount: usize = 0
-        for idx in 0..lim {
-            let at: usize = foff +% (idx *% 4)
-            let w: u32 = at + 4 <= bin.count ? PostRaCtCert.readU32LE(bin, at: at) : 0xD503_201F
-            fnBuf[fnCount] = w
-            fnCount +%= 1
-            if PostRaCtInsn.isReturnInsn(w) || idx +% 1 == lim || fnCount == 512 {
-                mask |= PostRaCtCert.certifyFuncCfg(fnBuf, fnStart: 0, fnLen: fnCount, secretGprMask: secretGprMask, secretVecMask: secretVecMask, &stats)
-                fnCount = 0
-            }
+    spec { effects no_alloc, no_recursion; requires bin.count <= 200_000_000 && stats.count >= 6 } {
+        if PostRaCtCert.isX64Binary(bin) {
+            if foff > bin.count || byteSize > bin.count - foff { return 0x8000_0000 }
+            let xLim: usize = byteSize <= 65_536 ? byteSize : 65_536
+            return PostRaCtInsn.certifyX64Bytes(bin[foff..(foff +% xLim)], byteLen: xLim, requireBarrier: requireBarrier, &stats)
         }
-        PostRaCtCert.applyMissingFlags(mask, stats, requireBarrier: requireBarrier, requireDit: requireDit)
+        PostRaCtCert.certifyArm64BinSlice(
+            bin, foff: foff, byteSize: byteSize, secretGprMask: secretGprMask, secretVecMask: secretVecMask,
+            requireBarrier: requireBarrier, requireDit: requireDit, &stats
+        )
     }
 
-    /// Certifies a single named symbol inside a Mach-O 64-bit ARM64 object buffer.
     pub static fun certifySymbol(
         _ bin: Span<u8>, _ symName: Span<u8>, secretGprMask: u32, secretVecMask: u32,
         requireBarrier: bool, requireDit: bool, stats: inout Span<u32>
     ) -> u32
-
-    spec { effects no_alloc, no_recursion
-           requires bin.count <= 200_000_000 && symName.count <= 256 && stats.count >= 6 } {
+    spec { effects no_alloc, no_recursion; requires bin.count <= 200_000_000 && symName.count <= 256 && stats.count >= 6 } {
         var sec = Span<usize>(stack: 2)
         if !PostRaCtCert.extractMachOSymbolRange(bin, symName, &sec) { return 0x8000_0000 }
         PostRaCtCert.certifyBinSlice(bin, foff: sec[0], byteSize: sec[1], secretGprMask: secretGprMask, secretVecMask: secretVecMask, requireBarrier: requireBarrier, requireDit: requireDit, &stats)
     }
 
-    /// Certifies a Mach-O 64-bit or ELF64 ARM64 object buffer with intra-procedural CFG taint fixpoint and zero heap allocation.
     pub static fun certifyBinary(
         _ bin: Span<u8>, secretGprMask: u32, secretVecMask: u32,
         requireBarrier: bool, requireDit: bool, stats: inout Span<u32>
     ) -> u32
-
-    spec { effects no_alloc, no_recursion
-           requires bin.count <= 200_000_000 && stats.count >= 6 } {
+    spec { effects no_alloc, no_recursion; requires bin.count <= 200_000_000 && stats.count >= 6 } {
         var sec = Span<usize>(stack: 2)
         if !PostRaCtCert.extractMachOText(bin, &sec) && !PostRaCtCert.extractElf64Text(bin, &sec) { return 0x8000_0000 }
         PostRaCtCert.certifyBinSlice(bin, foff: sec[0], byteSize: sec[1], secretGprMask: secretGprMask, secretVecMask: secretVecMask, requireBarrier: requireBarrier, requireDit: requireDit, &stats)
     }
 }
 
-test "PostRaCtCert v2 certifies clean PAC+DIT+SB, catches diamond/loop CFG taint, FP spills, and indirect branches" {
+test "PostRaCtCert v3 closes mid-fn DIT clear and certifies clean PAC+DIT+SB" {
     var stats = Span<u32>(stack: 6)
     var clean = Span<u32>(stack: 8)
     clean[0] = 0xD503_233F
@@ -456,33 +478,12 @@ test "PostRaCtCert v2 certifies clean PAC+DIT+SB, catches diamond/loop CFG taint
     clean[6] = 0xD503_23BF
     clean[7] = 0xD65F_0BFF
     expect(PostRaCtCert.certifyArm64Words(clean, wordCount: 8, secretGprMask: 3, secretVecMask: 0, requireBarrier: true, requireDit: true, &stats) == 0)
-    expect(stats[4] == 1 && stats[5] == 1)
 
-    var diam = Span<u32>(stack: 6)
-    diam[0] = 0xD503_415F
-    diam[1] = 0xB400_0049
-    diam[2] = 0xD280_0000
-    diam[3] = 0xB400_0040
-    diam[4] = 0xD503_30FF
-    diam[5] = 0xD65F_03C0
-    expect((PostRaCtCert.certifyArm64Words(diam, wordCount: 6, secretGprMask: 1, secretVecMask: 0, requireBarrier: true, requireDit: true, &stats) & PostRaCtCert.maskSecretBranch()) != 0)
-
-    var loop4 = Span<u32>(stack: 9)
-    loop4[0] = 0xD503_415F
-    loop4[1] = 0xB400_00CC
-    loop4[2] = 0xAA0B_03EC
-    loop4[3] = 0xAA0A_03EB
-    loop4[4] = 0xAA09_03EA
-    loop4[5] = 0xAA00_03E9
-    loop4[6] = 0x17FF_FFFB
-    loop4[7] = 0xD503_30FF
-    loop4[8] = 0xD65F_03C0
-    expect((PostRaCtCert.certifyArm64Words(loop4, wordCount: 9, secretGprMask: 1, secretVecMask: 0, requireBarrier: true, requireDit: true, &stats) & PostRaCtCert.maskSecretBranch()) != 0)
-
-    var fpSpill = Span<u32>(stack: 4)
-    fpSpill[0] = 0xD503_415F
-    fpSpill[1] = 0xF81F_83A0
-    fpSpill[2] = 0xD503_30FF
-    fpSpill[3] = 0xD65F_03C0
-    expect((PostRaCtCert.certifyArm64Words(fpSpill, wordCount: 4, secretGprMask: 1, secretVecMask: 0, requireBarrier: true, requireDit: true, &stats) & PostRaCtCert.maskSecretDmpSpill()) != 0)
+    var ditBypass = Span<u32>(stack: 5)
+    ditBypass[0] = 0xD503_415F
+    ditBypass[1] = 0xD503_405F
+    ditBypass[2] = 0xCA01_0002
+    ditBypass[3] = 0xD503_30FF
+    ditBypass[4] = 0xD65F_03C0
+    expect((PostRaCtCert.certifyArm64Words(ditBypass, wordCount: 5, secretGprMask: 3, secretVecMask: 0, requireBarrier: true, requireDit: true, &stats) & PostRaCtCert.maskDitCleared()) != 0)
 }

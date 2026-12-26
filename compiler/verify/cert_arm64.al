@@ -8,6 +8,7 @@ proven mod compiler.verify.cert_arm64
 
 use compiler.verify.cert_tv
 use compiler.verify.post_ra_ct
+use compiler.verify.post_ra_ct_insn
 use compiler.verify.sat_rup
 
 /// Stateless Post-RA ARM64 machine-code evaluator and object certifier.
@@ -116,6 +117,28 @@ pub struct CertArm64 {
         0
     }
 
+    private static fun isKnownArm64AluOp(_ w: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let opMov: u32 = (w >> 23) & 0xFF
+        let opImm: u32 = (w >> 24) & 0x7F
+        if opMov == 0xA5 || opMov == 0xA6 || opMov == 0x26 { return true }
+        if opImm == 0x11 || opImm == 0x31 || opImm == 0x51 || opImm == 0x71 { return true }
+        opImm == 0x0B || opImm == 0x4B || opImm == 0x0A || opImm == 0x2A || opImm == 0x4A
+    }
+
+    /// Fail-closed check: returns `true` iff ARM64 word `w` is an unrecognized raw `.inst`/`.word` opcode
+    /// or a forbidden CT-bypass instruction (`SVC`/`HVC`/`SMC`, `MSR DIT, #0`, `UDIV`/`SDIV`).
+    pub static fun isUnrecognizedOrCtUnsafeWord(_ w: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if PostRaCtInsn.isSyscallOrTrap(w) || PostRaCtInsn.isDitClearInsn(w) || PostRaCtInsn.isDivInsn(w) {
+            return true
+        }
+        if PostRaCtInsn.isReturnInsn(w) || PostRaCtInsn.isPacOrHintInsn(w) || w == 0xD503_415F || w == 0xD503_30FF || w == 0xD503_229F {
+            return false
+        }
+        !(CertArm64.isKnownArm64AluOp(w) || (w & 0x7FE0_FC00) == 0x1B00_7C00 || (w & 0x1FE0_0000) == 0x1A80_0000)
+    }
+
     /// Executes an ARM64 word slice `words[0..cnt)` starting with `x0 = p0, x1 = p1` until `RET`; returns `[ok, x0]`.
     pub static fun evalArm64Seq(_ words: Span<u32>, cnt: usize, bits: u32, p0: u64, p1: u64, out: inout Span<u64>) {
         out[0] = 0
@@ -128,6 +151,7 @@ pub struct CertArm64 {
         let lim: usize = cnt <= words.count ? cnt : words.count
         for i in 0..lim {
             let w: u32 = words[i]
+            if PostRaCtInsn.isSyscallOrTrap(w) || PostRaCtInsn.isDitClearInsn(w) { return }
             if w == 0xD65F_03C0 {
                 out[0] = 1
                 out[1] = regs[0] & mask

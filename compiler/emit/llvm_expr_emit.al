@@ -15,6 +15,7 @@ use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_raii
 use compiler.emit.llvm_rt_hdr
+use compiler.emit.llvm_simd_ops
 use compiler.sema.symbols
 use compiler.verify.target_facts
 
@@ -390,11 +391,13 @@ pub struct LlvmExprEmit {
         LlvmExprEmit.emitDirectTryBranch(v: v, err: err, useRegErr: useRegErr, errReg: errReg, catchTag: catchTag, &ir, &bst)
     }
 
-    /// Emits unary operator (`-`, `*` typed-pointer deref, `~`, `!`) from pre-evaluated operand `sub`.
-    pub static fun emitUnaryOp(op: u32, sub: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        if op == 99 {
-            return sub
-        }
+    /// Emits unary operator (`-`, `*` typed-pointer deref, `~`, `!`, and SIMD `-v`/`~v`) from pre-evaluated operand `sub`.
+    pub static fun emitUnaryOp(
+        op: u32, sub: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        if op == 99 { return sub }
+        let sv: LlvmVal = LlvmSimdOps.tryEmitUnary(op: op, sub: sub, &ir, &bst, &cpool)
+        if sv.ty.id != 0 { return sv }
         if op == 54 {
             if !LlvmTy.isAnyPtr(sub.ty) {
                 if bst.count >= 32 {

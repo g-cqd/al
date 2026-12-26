@@ -124,7 +124,7 @@ pub struct OwnershipEnv {
         AstArena.tokenIsWord(src, tok, 0x796C656B696C, len: 6) || AstArena.tokenIsWord(src, tok, 0x796C656B696C6E75, len: 8)
             || AstArena.tokenIsWord(src, tok, 0x746365707865, len: 6) || AstArena.tokenIsWord(src, tok, 0x65726975716572, len: 7)
             || AstArena.tokenIsWord(src, tok, 0x7463656C666572, len: 7) || AstArena.tokenIsWord(src, tok, 0x747265737361, len: 6)
-            || AstArena.tokenIsWord(src, tok, 0x6C696166, len: 4)
+            || AstArena.tokenIsWord(src, tok, 0x6C696166, len: 4) || AstArena.tokenMatches(src, tok, b"f32") || AstArena.tokenMatches(src, tok, b"f64")
     }
 
     /// Stores pending top-level expression origin + optional subslice interval (`kind`: `0`=none, `1`=const `[lo,hi)`, `2`=sym `[loH,hiH)`).
