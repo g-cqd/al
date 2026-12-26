@@ -363,13 +363,53 @@ test "f64/f32 Newton sqrt, casts, comparisons, and exact -0.0 run dynamically in
     throw new Error("Dynamic float execution failed: " + JSON.stringify(fpRun));
   }
 
+  // 9. Brand-new arbitrary program calling built-in Math.*, Bits.*, and Span sub-slicing xs[1..4] dynamically in WASM!
+  const intrinsicsSliceProg = `proven mod user_intrinsics_slice
+
+pub fun sumSlice(_ xs: Span<i64>) -> i64 {
+    var acc: i64 = 0
+    for i in 0..xs.count {
+        acc +%= xs[i]
+    }
+    acc
+}
+
+pub fun main() -> i32 {
+    let s: f64 = Math.sqrt64(2.0)
+    let pc: u64 = Bits.popcount64(0xF0F0_0F0F)
+    let xs: Span<i64> = [10, 20, 30, 40, 50]
+    let ss: i64 = sumSlice(xs[1..4])
+    IO.println("sqrt=\\(s) pop=\\(pc) sliceSum=\\(ss)")
+    0
+}
+
+test "Math.*, Bits.*, and Span sub-slicing xs[1..4] execute dynamically in WASM" {
+    expect((Math.sqrt64(9.0) - 3.0).abs < 1e-12)
+    expect(Math.abs64(-3.5) == 3.5 && Math.floor64(3.9) == 3.0 && Math.ceil64(3.1) == 4.0)
+    expect(Math.fma64(2.0, 3.0, 1.5) == 7.5)
+    expect(Bits.popcount64(0xF0F0_0F0F) == 16)
+    expect(Bits.leadingZeros64(1) == 63 && Bits.trailingZeros64(16) == 4)
+    expect(Bits.rotateLeft64(1, 4) == 16 && Bits.rotateRight64(16, 4) == 1)
+    expect(Bits.byteSwap64(0x0102_0304_0506_0708) == 0x0807_0605_0403_0201)
+    let xs: Span<i64> = [10, 20, 30, 40, 50]
+    let mid: Span<i64> = xs[1..4]
+    expect(mid.count == 3 && mid[0] == 20 && mid[2] == 40)
+    expect(sumSlice(mid) == 90 && sumSlice(xs[..3]) == 60 && sumSlice(xs[3..]) == 90)
+}
+`;
+  const isRun = callRun(intrinsicsSliceProg);
+  if (isRun.fails !== 0 || !isRun.text.includes("[PASS] test #0") || !isRun.text.includes("sqrt=1.414214 pop=16 sliceSum=90") || !isRun.text.includes("main() -> 0")) {
+    throw new Error("Dynamic Math/Bits/Slice execution failed: " + JSON.stringify(isRun));
+  }
+
   console.log("REAL_COMPILER_IN_WASM_NODE_V8_PASS:", JSON.stringify({
     wasmBytes: bytes.length,
     verifyLine: cv.text.split("\n")[0],
     runOut: runOk.text.trim().split("\n"),
     structSpanOut: ssRun.text.trim().split("\n"),
     enumWhileLetOut: ewRun.text.trim().split("\n"),
-    floatMathOut: fpRun.text.trim().split("\n")
+    floatMathOut: fpRun.text.trim().split("\n"),
+    intrinsicsSliceOut: isRun.text.trim().split("\n")
   }));
 })();
 NODE

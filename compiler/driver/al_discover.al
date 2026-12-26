@@ -7,6 +7,7 @@ mod compiler.driver.al_discover
 use compiler.driver.al_diag
 use compiler.driver.al_fs
 use compiler.driver.al_llvm_opt
+use compiler.driver.al_sandbox
 
 native fun opendir(_ path: Str) -> Str
 native fun readdir(_ dir: Str) -> Str
@@ -48,7 +49,10 @@ pub struct DriverDiscover {
         let n = meta[0] as usize
         let used = meta[1] as usize
         let pl: usize = DriverFS.strLength(p)
-        if n >= pathOffs.count || used +% pl +% 2 >= pathPool.count { return }
+        if n >= pathOffs.count || used +% pl +% 2 >= pathPool.count {
+            if meta.count >= 3 { meta[2] = 1 }
+            return
+        }
         pathOffs[n] = used as u32
         meta[1] = DriverFS.copyStr(p, &pathPool, at: used) as u32
         meta[0] = (n +% 1) as u32
@@ -278,7 +282,7 @@ pub struct DriverDiscover {
         let argvPtr = argv as *u64
         var i: usize = 2
         let nArgs = argc as usize
-        for i < nArgs limit 1024 {
+        for i < nArgs limit 4160 {
             let arg = argvPtr[i] as Str
             if DriverFS.strEquals(arg, "--list") { cfg[0] = 1
                 i +%= 1 }
@@ -298,7 +302,7 @@ pub struct DriverDiscover {
         var hadPos = false
         var i: usize = 2
         let nArgs = argc as usize
-        for i < nArgs limit 1024 {
+        for i < nArgs limit 4160 {
             let arg = argvPtr[i] as Str
             if DriverFS.strEquals(arg, "--partition") || DriverLlvmOpt.isCliValueFlag(arg) { i +%= 2
                 continue }
@@ -358,13 +362,13 @@ pub struct DriverDiscover {
             DriverFS.printStr("al test --list: invalid --partition spec (expected slice:m/n or hash:m/n)\n")
             return 2
         }
-        var pathPool = Span<u8>.allocate(count: 524_288)
+        var pathPool = Span<u8>.allocate(count: 1_048_576)
         var allOffs = Span<u32>.allocate(count: 4096)
         var testOffs = Span<u32>.allocate(count: 4096)
         defer { pathPool.deallocate() }
         defer { allOffs.deallocate() }
         defer { testOffs.deallocate() }
-        var meta = Span<u32>(stack: 2)
+        var meta = Span<u32>(stack: 3)
         DriverDiscover.collectListInputs(argc: argc, argv, &pathPool, &allOffs, &meta)
         let allCnt = meta[0] as usize
         DriverDiscover.sortPaths(pathPool, &allOffs, count: allCnt)
@@ -373,12 +377,50 @@ pub struct DriverDiscover {
         0
     }
 
+    /// Strips `--sandbox*` flags for up to `4158` CLI arguments (`4096+` positional files), failing closed (`sbCfg[2]=2`) on overflow.
+    pub static fun prepareCleanArgv(argc: i32, _ argv: Str, cleanArgv: inout Span<u64>, sbCfg: inout Span<u32>) -> i32 {
+        sbCfg[0] = 0
+        sbCfg[1] = 0
+        sbCfg[2] = 0
+        if argc < 0 || (argc as usize) >= cleanArgv.count {
+            sbCfg[2] = 2
+            return 0
+        }
+        if argc <= 1000 { return DriverSandbox.stripSandboxArgs(argc: argc, argv, &cleanArgv, &sbCfg) }
+        let argvPtr = argv as *u64
+        var miniIn = Span<u64>(stack: 3)
+        var miniOut = Span<u64>(stack: 3)
+        var miniCfg = Span<u32>(stack: 4)
+        var outIdx: usize = 0
+        var i: usize = 0
+        let nArgs = argc as usize
+        for i < nArgs limit 4160 {
+            let arg = argvPtr[i] as Str
+            if DriverDiscover.hasPrefixStr(arg, "--sandbox") {
+                let take: usize = (DriverFS.strEquals(arg, "--sandbox") && i +% 1 < nArgs) ? 2 : 1
+                miniIn[0] = argvPtr[i]
+                if take == 2 { miniIn[1] = argvPtr[i +% 1] }
+                let _mc: i32 = DriverSandbox.stripSandboxArgs(argc: take as i32, miniIn.ptr, &miniOut, &miniCfg)
+                if miniCfg[2] != 0 { sbCfg[2] = 1 }
+                else { sbCfg[0] = miniCfg[0]
+                    sbCfg[1] = miniCfg[1] }
+                i +%= take
+                continue
+            }
+            cleanArgv[outIdx] = argvPtr[i]
+            outIdx +%= 1
+            i +%= 1
+        }
+        cleanArgv[outIdx] = 0
+        outIdx as i32
+    }
+
     /// Returns `true` iff any positional CLI argument in `argv[firstArg..argc)` is a directory.
     pub static fun hasDirectoryArg(argc: i32, _ argv: Str, firstArg: usize) -> bool {
         let argvPtr = argv as *u64
         var i: usize = firstArg
         let nArgs = argc as usize
-        for i < nArgs limit 1024 {
+        for i < nArgs limit 4160 {
             let arg = argvPtr[i] as Str
             if DriverLlvmOpt.isCliValueFlag(arg) || DriverFS.strEquals(arg, "--partition") { i +%= 2
                 continue }
@@ -390,9 +432,9 @@ pub struct DriverDiscover {
         false
     }
 
-    /// Resolves source pool byte capacity (`16 MiB` when `al lint <dir>` expands a directory tree).
+    /// Resolves source pool byte capacity (`64 MiB` when expanding directory trees or `> 4` explicit files).
     pub static fun resolveSrcCap(modeCode: u32, cArgc: i32, _ cArgv: Str, isAuto: bool) -> usize {
-        if modeCode == 10 && DriverDiscover.hasDirectoryArg(argc: cArgc, cArgv, firstArg: 2) { return 16_777_216 }
+        if modeCode == 10 && DriverDiscover.hasDirectoryArg(argc: cArgc, cArgv, firstArg: 2) { return 67_108_864 }
         DriverDiag.resolveSrcPoolCap(cArgc: cArgc, isAuto: isAuto)
     }
 
@@ -403,10 +445,10 @@ pub struct DriverDiscover {
         srcPool: inout Span<u8>, srcMeta: inout Span<u32>, order: inout Span<u32>
     ) -> usize {
         let argvPtr = argv as *u64
-        var meta = Span<u32>(stack: 2)
+        var meta = Span<u32>(stack: 3)
         var i: usize = firstArg
         let nArgs = argc as usize
-        for i < nArgs limit 1024 {
+        for i < nArgs limit 4160 {
             let arg = argvPtr[i] as Str
             if DriverLlvmOpt.isCliValueFlag(arg) || DriverFS.strEquals(arg, "--partition") { i +%= 2
                 continue }
@@ -415,6 +457,10 @@ pub struct DriverDiscover {
             if DriverDiscover.isDirectory(arg) { DriverDiscover.collectAlFiles(arg, &pathPool, &pathOffs, &meta) }
             else { DriverDiscover.appendPath(arg, &pathPool, &pathOffs, &meta) }
             i +%= 1
+        }
+        if meta[2] != 0 {
+            DriverFS.printStr("al lint: too many input files (max 4096)\n")
+            return 0
         }
         let nFiles = meta[0] as usize
         DriverDiscover.sortPaths(pathPool, &pathOffs, count: nFiles)

@@ -21,10 +21,10 @@ pub struct LockEntry {
 /// Deterministic `al.lock` v1 parser/formatter & `AL-SEC-36` capability-grant validator (`proven`, C11-seed-safe).
 pub struct PkgLockfile {
     pub static fun formatVersion() -> u32 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
-    pub static fun diagOk() -> u32 spec { effects no_alloc, no_recursion; ensures result == 0 } { 0 }
-    pub static fun diagInvalidLock() -> u32 spec { effects no_alloc, no_recursion; ensures result == 403 } { 403 }
-    pub static fun diagPrivilegeEscalation() -> u32 spec { effects no_alloc, no_recursion; ensures result == 436 } { 436 }
-    pub static fun diagGrantPinMismatch() -> u32 spec { effects no_alloc, no_recursion; ensures result == 437 } { 437 }
+    pub static var diagOk: u32 spec { effects no_alloc, no_recursion; ensures result == 0 } { 0 }
+    pub static var diagInvalidLock: u32 spec { effects no_alloc, no_recursion; ensures result == 403 } { 403 }
+    pub static var diagPrivilegeEscalation: u32 spec { effects no_alloc, no_recursion; ensures result == 436 } { 436 }
+    pub static var diagGrantPinMismatch: u32 spec { effects no_alloc, no_recursion; ensures result == 437 } { 437 }
 
     // Capability bit flags (aligned with `SemEffectCheck`)
     pub static fun capUnsafe() -> u64 spec { effects no_alloc, no_recursion; ensures result == 8 } { 8 }
@@ -319,9 +319,9 @@ pub struct PkgLockfile {
         }
         for u in 0..pkgCount {
             if (requestedCaps[u] & (~effCeiling[u])) != 0 {
-                diagOut[0] = PkgLockfile.diagPrivilegeEscalation()
+                diagOut[0] = PkgLockfile.diagPrivilegeEscalation
                 diagOut[1] = u as u32
-                return PkgLockfile.diagPrivilegeEscalation()
+                return PkgLockfile.diagPrivilegeEscalation
             }
         }
         0
@@ -383,14 +383,14 @@ test "PkgLockfile v1 round-trips deterministically & AL-SEC-36 blocks cross-majo
     var eff = Span<u64>(stack: 3)
     var diag = Span<u32>(stack: 2)
     let esc: u32 = PkgLockfile.validateCapabilityGrants(pkgCount: 3, rp, ci, triples, req, grants, grantCount: 1, rootCaps: net, &eff, &diag)
-    expect(esc == PkgLockfile.diagPrivilegeEscalation() && diag[1] == 2)
+    expect(esc == PkgLockfile.diagPrivilegeEscalation && diag[1] == 2)
 
     // Granting Mid(1) io.net passes (0); bumping Leaf(2) to major bucket b2 OR changing treeHash revokes grant (436)!
     PkgLockfile.setGrant(&grants, idx: 1, nameHash: 20, bucket: b1, treeHash: 0xBBBB, caps: net)
     expect(PkgLockfile.validateCapabilityGrants(pkgCount: 3, rp, ci, triples, req, grants, grantCount: 2, rootCaps: net, &eff, &diag) == 0)
     triples[7] = b2
-    expect(PkgLockfile.validateCapabilityGrants(pkgCount: 3, rp, ci, triples, req, grants, grantCount: 2, rootCaps: net, &eff, &diag) == PkgLockfile.diagPrivilegeEscalation())
+    expect(PkgLockfile.validateCapabilityGrants(pkgCount: 3, rp, ci, triples, req, grants, grantCount: 2, rootCaps: net, &eff, &diag) == PkgLockfile.diagPrivilegeEscalation)
     triples[7] = b1
     triples[8] = 0xDEAD
-    expect(PkgLockfile.validateCapabilityGrants(pkgCount: 3, rp, ci, triples, req, grants, grantCount: 2, rootCaps: net, &eff, &diag) == PkgLockfile.diagPrivilegeEscalation())
+    expect(PkgLockfile.validateCapabilityGrants(pkgCount: 3, rp, ci, triples, req, grants, grantCount: 2, rootCaps: net, &eff, &diag) == PkgLockfile.diagPrivilegeEscalation)
 }

@@ -25,13 +25,12 @@ pub struct DriverPipelineCache {
         var st = Span<u64>(stack: 24)
         if lstat(path, st.ptr) != 0 { return false }
         if Target.os == .linux {
-            let mBase: usize = Target.arch == .arm64 ? 9 : 11
             out[0] = st[1]
             out[1] = st[6]
-            out[2] = st[mBase]
-            out[3] = st[mBase +% 1]
-            out[4] = st[mBase +% 2]
-            out[5] = st[mBase +% 3]
+            out[2] = st[11]
+            out[3] = st[12]
+            out[4] = st[13]
+            out[5] = st[14]
         } else {
             out[0] = st[1]
             out[1] = st[12]

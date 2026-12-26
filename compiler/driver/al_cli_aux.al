@@ -357,7 +357,7 @@ pub struct DriverCliAux {
     private static fun splitBatchArgs(argc: i32, _ argvPtr: *u64, flags: inout Span<u64>, files: inout Span<u64>, meta: inout Span<u32>) {
         var i: usize = 2
         let nArgs = argc as usize
-        for i < nArgs limit 1024 {
+        for i < nArgs limit 4160 {
             let arg = argvPtr[i] as Str
             if DriverFS.strEquals(arg, "--batch") { i +%= 1 }
             else if (DriverLlvmOpt.isCliValueFlag(arg) || DriverDiag.isDiagValueFlag(arg)) && i +% 1 < nArgs {
@@ -447,7 +447,7 @@ pub struct DriverCliAux {
         parsed[5] = 0
         parsed[6] = 0
         var i: usize = 2
-        for i < (argc as usize) limit 1024 { i +%= DriverCliAux.stepCliArg(argvPtr, i: i, nArgs: argc as usize, &optBox, &parsed, &counts) }
+        for i < (argc as usize) limit 4160 { i +%= DriverCliAux.stepCliArg(argvPtr, i: i, nArgs: argc as usize, &optBox, &parsed, &counts) }
         if counts[0] > 1 && counts[1] == 0 { parsed[0] = 0 }
         parsed[1] = optBox[0] as u64
     }

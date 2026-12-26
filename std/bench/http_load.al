@@ -13,6 +13,7 @@ use al.std.bench.hdr_histogram
 use al.std.bench.stats
 use al.std.net.posix
 
+target(posix)
 native fun usleep(_ usec: u32) -> i32
 
 /// Configuration for a loopback or TCP HTTP/1.1 load benchmark.
@@ -156,6 +157,17 @@ pub struct HttpLoadBench: Sendable {
         }
     }
 
+    private static fun sleepMicros(_ usec: u32)
+    spec { effects no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return }
+        let _sl: i32 = switch Target.os { case .macOS, .iOS, .linux { usleep(usec) } }
+    }
+
+    private static fun nowNs() -> u64
+    spec { effects no_alloc, no_recursion } {
+        Target.arch == .wasm32 ? 0 : BenchClock.nowNanoseconds()
+    }
+
     /// Issues `config.totalRequests` HTTP/1.1 GET requests against `127.0.0.1:config.port`, populating `outBuckets[0..512)`
     /// with the exact HDR latency histogram (for `oha`-style ASCII bar-chart rendering via `BenchCharts.writeHdrBarChart`).
     pub static fun runLoopbackInto(
@@ -179,11 +191,11 @@ pub struct HttpLoadBench: Sendable {
         }
         HdrHistogram.reset(&outBuckets, &meta)
         let expectedIntervalUs: u64 = config.targetQps > 0 ? (1_000_000 / config.targetQps) : 0
-        let wallStart: u64 = BenchClock.nowNanoseconds()
+        let wallStart: u64 = HttpLoadBench.nowNs()
         for i in 0..n {
-            let t0: u64 = BenchClock.nowNanoseconds()
+            let t0: u64 = HttpLoadBench.nowNs()
             let status: u32 = HttpLoadBench.oneRequest(port: config.port, rawRequest, &rxBuf, &bytesBox)
-            let dtNs: u64 = BenchClock.nowNanoseconds() -% t0
+            let dtNs: u64 = HttpLoadBench.nowNs() -% t0
             let dtUs: u64 = dtNs / 1_000
             samples[i] = (dtNs as f64) / 1_000.0
             if config.latencyCorrection && expectedIntervalUs > 0 {
@@ -194,10 +206,10 @@ pub struct HttpLoadBench: Sendable {
             HttpLoadBench.classifyStatus(status, &statusCnts)
             if expectedIntervalUs > 0 && dtUs < expectedIntervalUs {
                 let sleepUs: u64 = expectedIntervalUs -% dtUs
-                let _sl: i32 = usleep(sleepUs < 1_000_000 ? (sleepUs as u32) : 1_000_000)
+                HttpLoadBench.sleepMicros(sleepUs < 1_000_000 ? (sleepUs as u32) : 1_000_000)
             }
         }
-        let wallTotal: u64 = BenchClock.nowNanoseconds() -% wallStart
+        let wallTotal: u64 = HttpLoadBench.nowNs() -% wallStart
         let stats: SummaryStats = BenchStats.summarize(
             samples, count: n, bootstrapResamples: 400, seed: config.seed, zeroEnergyCount: 0
         )

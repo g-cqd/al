@@ -339,7 +339,7 @@ pub struct LlvmBinEmit {
         for j in 0..mCount {
             if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.funDeclaration {
                 let mFn: u32 = extra[mOffset +% j]
-                if LlvmBinPack.shouldEmitTargetVariant(src, tokens, ast, extra, dOffset: mOffset, dCount: mCount, fnNode: mFn, targetCode: bst[79] & 3) {
+                if LlvmBinPack.shouldEmitTargetVariant(src, tokens, ast, extra, dOffset: mOffset, dCount: mCount, fnNode: mFn, targetCode: bst[79]) {
                     LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: mFn, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
                 }
             }
@@ -389,7 +389,7 @@ pub struct LlvmBinEmit {
         let dOffset = AstArena.nodeA(ast, moduleRoot) as usize
         let dCount = AstArena.nodeB(ast, moduleRoot) as usize
         if dk == AstKind.funDeclaration {
-            if LlvmBinPack.shouldEmitTargetVariant(src, tokens, ast, extra, dOffset: dOffset, dCount: dCount, fnNode: d, targetCode: bst[79] & 3) {
+            if LlvmBinPack.shouldEmitTargetVariant(src, tokens, ast, extra, dOffset: dOffset, dCount: dCount, fnNode: d, targetCode: bst[79]) {
                 bst[28] = 0xFFFF_FFFF
                 LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: d, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
             }

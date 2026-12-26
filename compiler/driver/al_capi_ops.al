@@ -72,6 +72,9 @@ pub struct DriverCapiOps {
     private static fun maybeMarkFastCcDef(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, retTyId: u32, flags: u32) {
         if !DriverCapiOps.isFastCcEligible(ct, retTyId: retTyId, flags: flags) || api.count < 118 || api[117] == 0 || api[105] == 0 { return }
         if (DriverCapiNames.c1(api[105], fnVal) & 0xFFFF_FFFF) == 8 {
+            let rtldDef: u64 = Target.os == .linux ? 0 : (0 -% 2)
+            let getFirstUse: u64 = DriverCapiRtCore.sym(rtldDef as Str, "LLVMGetFirstUse")
+            if getFirstUse != 0 && DriverCapiNames.c1(getFirstUse, fnVal) != 0 { return }
             let _fc: u64 = DriverCapiNames.c2(api[117], fnVal, 8)
         }
     }

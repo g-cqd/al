@@ -9,32 +9,15 @@ proven mod compiler.tcb.tnum_core
 
 /// Zero-allocation sound `Tnum` bitmask transfer and full-SSA `BV_TNUM_CHAIN` witness verifier.
 pub struct TcbTnumCore {
-    pub static fun opConst() -> u32
-    spec { effects no_alloc, no_recursion } { 0 }
-
-    pub static fun opInput() -> u32
-    spec { effects no_alloc, no_recursion } { 1 }
-
-    pub static fun opAdd() -> u32
-    spec { effects no_alloc, no_recursion } { 2 }
-
-    pub static fun opSub() -> u32
-    spec { effects no_alloc, no_recursion } { 3 }
-
-    pub static fun opAnd() -> u32
-    spec { effects no_alloc, no_recursion } { 4 }
-
-    pub static fun opOr() -> u32
-    spec { effects no_alloc, no_recursion } { 5 }
-
-    pub static fun opXor() -> u32
-    spec { effects no_alloc, no_recursion } { 6 }
-
-    pub static fun opShl() -> u32
-    spec { effects no_alloc, no_recursion } { 7 }
-
-    pub static fun opLshr() -> u32
-    spec { effects no_alloc, no_recursion } { 8 }
+    pub static var opConst: u32 spec { effects no_alloc, no_recursion } { 0 }
+    pub static var opInput: u32 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var opAdd: u32 spec { effects no_alloc, no_recursion } { 2 }
+    pub static var opSub: u32 spec { effects no_alloc, no_recursion } { 3 }
+    pub static var opAnd: u32 spec { effects no_alloc, no_recursion } { 4 }
+    pub static var opOr: u32 spec { effects no_alloc, no_recursion } { 5 }
+    pub static var opXor: u32 spec { effects no_alloc, no_recursion } { 6 }
+    pub static var opShl: u32 spec { effects no_alloc, no_recursion } { 7 }
+    pub static var opLshr: u32 spec { effects no_alloc, no_recursion } { 8 }
 
     /// Returns `true` iff `(v, m)` is a canonical tristate number (`(v & m) == 0`).
     pub static fun isCanonical(v: u64, m: u64) -> bool

@@ -80,6 +80,54 @@ pub struct PlaygroundEvalFp {
         0
     }
 
+    private static fun evalMathRound(_ src: Span<u8>, _ tok: u64, x: f64, env: inout Span<i64>) -> i64
+    spec { effects no_alloc; requires env.count >= 528 } {
+        if AstArena.tokenMatches(src, tok, b"floor64") || AstArena.tokenMatches(src, tok, b"floor32")
+            || AstArena.tokenMatches(src, tok, b"floor") { return PlaygroundEvalFp.boxF64(Math.floor64(x), &env) }
+        if AstArena.tokenMatches(src, tok, b"ceil64") || AstArena.tokenMatches(src, tok, b"ceil32")
+            || AstArena.tokenMatches(src, tok, b"ceil") { return PlaygroundEvalFp.boxF64(Math.ceil64(x), &env) }
+        if AstArena.tokenMatches(src, tok, b"trunc64") || AstArena.tokenMatches(src, tok, b"trunc32") {
+            return PlaygroundEvalFp.boxF64(Math.trunc64(x), &env)
+        }
+        if AstArena.tokenMatches(src, tok, b"round64") || AstArena.tokenMatches(src, tok, b"round32") {
+            return PlaygroundEvalFp.boxF64(Math.round64(x), &env)
+        }
+        0
+    }
+
+    private static fun evalMathUnary(_ src: Span<u8>, _ tok: u64, x: f64, env: inout Span<i64>) -> i64
+    spec { effects no_alloc; requires env.count >= 528 } {
+        if AstArena.tokenMatches(src, tok, b"sqrt64") || AstArena.tokenMatches(src, tok, b"sqrt32")
+            || AstArena.tokenMatches(src, tok, b"sqrt") { return PlaygroundEvalFp.boxF64(Math.sqrt64(x), &env) }
+        if AstArena.tokenMatches(src, tok, b"abs64") || AstArena.tokenMatches(src, tok, b"abs32")
+            || AstArena.tokenMatches(src, tok, b"abs") { return PlaygroundEvalFp.boxF64(Math.abs64(x), &env) }
+        PlaygroundEvalFp.evalMathRound(src, tok, x: x, &env)
+    }
+
+    private static fun evalMathMulti(_ src: Span<u8>, _ tok: u64, x: f64, _ args: Span<i64>, argc: usize, env: inout Span<i64>) -> i64
+    spec { effects no_alloc; requires env.count >= 528 } {
+        let y: f64 = PlaygroundEvalFp.toF64(args[1], env)
+        if AstArena.tokenMatches(src, tok, b"min") { return PlaygroundEvalFp.boxF64(x < y ? x : y, &env) }
+        if AstArena.tokenMatches(src, tok, b"max") { return PlaygroundEvalFp.boxF64(x > y ? x : y, &env) }
+        if argc < 3 { return 0 }
+        let z: f64 = PlaygroundEvalFp.toF64(args[2], env)
+        if AstArena.tokenMatches(src, tok, b"clamp") { return PlaygroundEvalFp.boxF64(x < y ? y : (x > z ? z : x), &env) }
+        if AstArena.tokenMatches(src, tok, b"fma64") || AstArena.tokenMatches(src, tok, b"fma32") {
+            return PlaygroundEvalFp.boxF64((x * y) + z, &env)
+        }
+        0
+    }
+
+    /// Evaluates built-in `Math.*` intrinsic calls (`sqrt`, `abs`, `floor`, `ceil`, `min`, `max`, `clamp`, `fma64`, bitcasts).
+    pub static fun evalMathCall(_ src: Span<u8>, _ tok: u64, _ args: Span<i64>, argc: usize, env: inout Span<i64>) -> i64
+    spec { effects no_alloc; requires env.count >= 528 } {
+        if argc == 0 { return 0 }
+        if AstArena.tokenMatches(src, tok, b"f64ToBits") { return Math.f64ToBits(PlaygroundEvalFp.toF64(args[0], env)) as i64 }
+        if AstArena.tokenMatches(src, tok, b"bitsToF64") { return PlaygroundEvalFp.boxF64Bits(bits: args[0] as u64, &env) }
+        let x: f64 = PlaygroundEvalFp.toF64(args[0], env)
+        argc == 1 ? PlaygroundEvalFp.evalMathUnary(src, tok, x: x, &env) : PlaygroundEvalFp.evalMathMulti(src, tok, x: x, args, argc: argc, &env)
+    }
+
     private static fun parseExp10(_ src: Span<u8>, from: usize, hi: usize) -> i64
     spec { effects no_alloc, no_recursion } {
         var i: usize = from

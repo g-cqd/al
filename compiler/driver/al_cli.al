@@ -46,26 +46,26 @@ pub struct DriverCli {
         var sOff: usize = 0
         var i: usize = firstArg
         let nArgs = argc as usize
-        for i < nArgs limit 1024 {
+        for i < nArgs limit 4160 {
             let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverCli.isValueFlag(arg) { i +%= 2
                 continue }
             if DriverCliAux.isFlag(arg) { i +%= 1
                 continue }
-            if count < pathOffs.count {
-                pathOffs[count] = pOff as u32
-                pOff = DriverFS.copyStr(arg, &pathPool, at: pOff)
-                let slen: usize = DriverFS.readFileInto(arg, &srcPool, at: sOff)
-                if slen == 0xFFFF_FFFF { DriverFS.printStr("al: cannot read: ")
-                    DriverFS.printStr(arg)
-                    DriverFS.printStr("\n")
-                    return 0 }
-                srcMeta[count *% 2] = sOff as u32
-                srcMeta[count *% 2 +% 1] = slen as u32
-                order[count] = count as u32
-                sOff +%= slen
-                count +%= 1
-            }
+            if count >= pathOffs.count { DriverFS.printStr("al: too many input files (max 4096)\n")
+                return 0 }
+            pathOffs[count] = pOff as u32
+            pOff = DriverFS.copyStr(arg, &pathPool, at: pOff)
+            let slen: usize = DriverFS.readFileInto(arg, &srcPool, at: sOff)
+            if slen == 0xFFFF_FFFF { DriverFS.printStr("al: cannot read: ")
+                DriverFS.printStr(arg)
+                DriverFS.printStr("\n")
+                return 0 }
+            srcMeta[count *% 2] = sOff as u32
+            srcMeta[count *% 2 +% 1] = slen as u32
+            order[count] = count as u32
+            sOff +%= slen
+            count +%= 1
             i +%= 1
         }
         count
@@ -300,7 +300,7 @@ pub struct DriverCli {
         defer { binPool.deallocate() }
         defer { binMeta.deallocate() }
         var bcur = Span<u32>(stack: 40)
-        let targetMeta: u32 = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0)
+        let targetMeta: u32 = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0) | ((optFlags & 256) != 0 ? 512 : 0) | ((optFlags & 1024) != 0 ? 1024 : 0) | ((((optFlags & 96) >> 5) & 3) != 0 ? (((optFlags >> 24) & 7) << 12) : 0)
         bcur[10] = targetMeta
         let syms: Span<u64> = unsafe { Span(((fileMeta[32_772] as u64) | ((fileMeta[32_773] as u64) << 32)) as *u64, count: SemaMeta.symTableCap(fileCount: fileCount)) }
         let cacheDir: Str = (fileMeta[32_770] as u64) | ((fileMeta[32_771] as u64) << 32)
@@ -443,7 +443,7 @@ pub struct DriverCli {
         var preThread = Span<u64>(stack: 1)
         var preBuf = Span<u64>(stack: 128)
         DriverPar.beginLlvmPreload(modeCode: DriverTpde.preloadModeFor(modeCode: modeCode, optFlags: optFlagsAll), &preThread, &preBuf)
-        var pathPool = Span<u8>.allocate(count: 524_288)
+        var pathPool = Span<u8>.allocate(count: 1_048_576)
         var pathOffs = Span<u32>.allocate(count: 4096)
         var srcPool = Span<u8>.allocate(count: DriverDiscover.resolveSrcCap(modeCode: modeCode, cArgc: cArgc, cArgv, isAuto: parsed[0] != 0))
         var srcMeta = Span<u32>.allocate(count: 8192)
@@ -481,19 +481,19 @@ pub struct DriverCli {
 
     pub static fun run(argc: i32, _ argv: Str) -> i32 {
         let t0: u64 = DriverFS.nowNs()
-        var cleanArgv = Span<u64>(stack: 128)
+        var cleanArgv = Span<u64>.allocate(count: 4160)
+        defer { cleanArgv.deallocate() }
         var sbCfg = Span<u32>(stack: 4)
-        let cArgc: i32 = DriverSandbox.stripSandboxArgs(argc: argc, argv, &cleanArgv, &sbCfg)
-        if sbCfg[2] != 0 { DriverFS.printStr("al: invalid --sandbox mode (expected strict|auto|off|loopback)\n")
+        let cArgc: i32 = DriverDiscover.prepareCleanArgv(argc: argc, argv, &cleanArgv, &sbCfg)
+        if sbCfg[2] != 0 { DriverFS.printStr(sbCfg[2] == 2 ? "al: too many CLI arguments (max 4096 positional files)\n" : "al: invalid --sandbox mode (expected strict|auto|off|loopback)\n")
             return 2 }
-        let cArgv: Str = cleanArgv.ptr
-        let standaloneRc: i32 = DriverCli.tryStandaloneMode(t0: t0, argc: cArgc, cArgv)
+        let standaloneRc: i32 = DriverCli.tryStandaloneMode(t0: t0, argc: cArgc, cleanArgv.ptr)
         if standaloneRc >= 0 { return standaloneRc }
         if cArgc < 3 { DriverFS.printStr("usage: al <new|init|clean|build|run|test|verify|check|lint|format|bundle|release|doctor|--version|resolve|audit|doc|bindgen|profile|map|show|context|guide|sarif|pkg|pipeline|ci|expand|mutate|emit-llvm|emit-c|build-obj|bench|bench-suite|repl|-e> [--auto] [--sandbox=strict|auto|off|loopback] [-O0..-O3] [-o out] <files...>\n")
             return 1 }
-        let modeCode: u32 = DriverCliAux.parseMode(unsafe { UnsafeRawBuffer.argvAt(cArgv, 1) })
+        let modeCode: u32 = DriverCliAux.parseMode(unsafe { UnsafeRawBuffer.argvAt(cleanArgv.ptr, 1) })
         if modeCode == 0 { DriverFS.printStr("al: unknown mode\n") }
-        modeCode == 0 ? 1 : DriverCli.runWithMode(t0: t0, cArgc: cArgc, cArgv, modeCode: modeCode, sbCfg)
+        modeCode == 0 ? 1 : DriverCli.runWithMode(t0: t0, cArgc: cArgc, cleanArgv.ptr, modeCode: modeCode, sbCfg)
     }
 }
 pub fun main(_ argc: i32, _ argv: Str) -> i32 { DriverCli.run(argc: argc, argv) }

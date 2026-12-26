@@ -48,9 +48,9 @@ pub struct SemEffectCheck {
     /// Conservative covariant effect mask joined onto any function with an unconstrained indirect call (`ALLOC|REC|IO_ALL|NONDET`).
     pub static fun effIndirectConservative() -> u64 spec { effects no_alloc, no_recursion } { 0xFFFF_FFB0 }
 
-    // Diagnostic codes (`diagOk()`/`diagNoAllocViolated()` kept as funs for external `t_semir_pipeline_suite.al`)
-    pub static fun diagOk() -> u32 spec { effects no_alloc, no_recursion; ensures result == 0 } { 0 }
-    pub static fun diagNoAllocViolated() -> u32 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
+    // Diagnostic codes
+    pub static var diagOk: u32 spec { effects no_alloc, no_recursion; ensures result == 0 } { 0 }
+    pub static var diagNoAllocViolated: u32 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
     pub static var diagNoRecursionViolated: u32 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
     pub static var diagUndeclaredUnsafe: u32 spec { effects no_alloc, no_recursion; ensures result == 3 } { 3 }
     pub static var diagUndeclaredIo: u32 spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
@@ -149,7 +149,7 @@ pub struct SemEffectCheck {
         ensures result <= 4
     } {
         if (decl & SemEffectCheck.effNoAlloc()) != 0 && (actual & SemEffectCheck.effAlloc()) != 0 {
-            return SemEffectCheck.diagNoAllocViolated()
+            return SemEffectCheck.diagNoAllocViolated
         }
         if (decl & SemEffectCheck.effNoRecursion()) != 0 && (actual & SemEffectCheck.effRec()) != 0 {
             return SemEffectCheck.diagNoRecursionViolated
@@ -364,7 +364,7 @@ test "SemEffectCheck dual-lattice: 128 fns (>64 cap), cycle ancestors, unsafe/al
     rp[128] = 127
     decl[0] = SemEffectCheck.effNoAlloc()
     dir[127] = SemEffectCheck.effAlloc()
-    expect(SemEffectCheck.checkModuleEffectsDual(fnCount: 128, rp, ci, decl, dir, meta, &act, &indeg, &vis, &topo, &scope, &diag) == SemEffectCheck.diagNoAllocViolated())
+    expect(SemEffectCheck.checkModuleEffectsDual(fnCount: 128, rp, ci, decl, dir, meta, &act, &indeg, &vis, &topo, &scope, &diag) == SemEffectCheck.diagNoAllocViolated)
 
     decl[0] = 0
     dir[127] = SemEffectCheck.effUnsafe()

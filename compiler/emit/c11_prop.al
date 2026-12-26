@@ -21,10 +21,10 @@ use compiler.sema.symbols_ty
 
 /// Zero-allocation C11 property table, scalar `static let` folder, and scoped `C11TypeEnv`.
 pub struct C11Prop {
-    pub static fun kindStaticFn() -> u32 spec { effects no_alloc, no_recursion } { 1 }
-    pub static fun kindStaticMacro() -> u32 spec { effects no_alloc, no_recursion } { 2 }
-    pub static fun kindInstGetter() -> u32 spec { effects no_alloc, no_recursion } { 3 }
-    pub static fun kindStructField() -> u32 spec { effects no_alloc, no_recursion } { 4 }
+    pub static var kindStaticFn: u32 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var kindStaticMacro: u32 spec { effects no_alloc, no_recursion } { 2 }
+    pub static var kindInstGetter: u32 spec { effects no_alloc, no_recursion } { 3 }
+    pub static var kindStructField: u32 spec { effects no_alloc, no_recursion } { 4 }
 
     private static fun hash32(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32) -> u32 {
         if (tok as usize) >= tokens.count { return 0 }
@@ -164,7 +164,7 @@ pub struct C11Prop {
                 let fty: u32 = SemaTable.resolveType(src, tokens, ast, ftNode)
                 let rH: u32 = (fty >= 13 && fty <= 16) ? C11Prop.hash32(src, tokens, AstArena.nodeToken(ast, ftNode)) : 0
                 if rH != 0 {
-                    C11Prop.recordEntry(ownerH: ownerH, memberH: mH, kind: C11Prop.kindStructField(), retH: rH, &cur)
+                    C11Prop.recordEntry(ownerH: ownerH, memberH: mH, kind: C11Prop.kindStructField, retH: rH, &cur)
                 }
             } else if mk == AstKind.funDeclaration {
                 C11Prop.indexStructFun(src, tokens, ast, extra, ownerH: ownerH, memberH: mH, fnNode: m, &cur)
@@ -185,10 +185,10 @@ pub struct C11Prop {
         let retH: u32 = (rty >= 13 && rty <= 16) ? C11Prop.hash32(src, tokens, AstArena.nodeToken(ast, retNode)) : 0
         if (aux & Wire.funConstFlag) != 0 {
             let isScalar: bool = C11Prop.scalarStaticLetExpr(ast, extra, functionNode: fnNode) != 0
-            let k: u32 = isScalar ? C11Prop.kindStaticMacro() : C11Prop.kindStaticFn()
+            let k: u32 = isScalar ? C11Prop.kindStaticMacro : C11Prop.kindStaticFn
             C11Prop.recordEntry(ownerH: ownerH, memberH: memberH, kind: k, retH: retH, &cur)
         } else if (aux & Wire.funGetterFlag) != 0 {
-            let k: u32 = pCount == 0 ? C11Prop.kindStaticFn() : C11Prop.kindInstGetter()
+            let k: u32 = pCount == 0 ? C11Prop.kindStaticFn : C11Prop.kindInstGetter
             C11Prop.recordEntry(ownerH: ownerH, memberH: memberH, kind: k, retH: retH, &cur)
         }
     }
@@ -294,7 +294,7 @@ pub struct C11Prop {
     ) -> u32 {
         if C11ExprOps.isUpperIdentifier(src, tokens, ast, baseN) {
             let oTok: u32 = AstArena.nodeToken(ast, baseN)
-            if C11Prop.queryMemberKind(src, tokens, cur, ownerTok: oTok, memberTok: mtok) == C11Prop.kindStaticFn() {
+            if C11Prop.queryMemberKind(src, tokens, cur, ownerTok: oTok, memberTok: mtok) == C11Prop.kindStaticFn {
                 C11Buf.putToken(src, tokens, oTok, &out, &cur)
                 C11Buf.putW(&out, &cur, 0x5F5F, len: 2)
                 C11Buf.putToken(src, tokens, mtok, &out, &cur)
@@ -304,7 +304,7 @@ pub struct C11Prop {
             return 0
         }
         let ownerTok: u32 = C11Prop.inferExprOwnerTok(src, tokens, ast, cur, node: baseN)
-        if ownerTok == 0xFFFF_FFFF || C11Prop.queryMemberKind(src, tokens, cur, ownerTok: ownerTok, memberTok: mtok) != C11Prop.kindInstGetter() {
+        if ownerTok == 0xFFFF_FFFF || C11Prop.queryMemberKind(src, tokens, cur, ownerTok: ownerTok, memberTok: mtok) != C11Prop.kindInstGetter {
             return 0
         }
         C11Buf.putToken(src, tokens, ownerTok, &out, &cur)
@@ -398,5 +398,5 @@ test "C11Prop indexes static let macros, static var getters, and chained struct 
     var cur = Span<u32>(stack: 1024)
     expect(C11Prop.queryMemberKind(src, toks, cur, ownerTok: 0, memberTok: 1) == 0)
     // Verify static/instance kind constants are distinct
-    expect(C11Prop.kindStaticFn() == 1 && C11Prop.kindStaticMacro() == 2 && C11Prop.kindInstGetter() == 3)
+    expect(C11Prop.kindStaticFn == 1 && C11Prop.kindStaticMacro == 2 && C11Prop.kindInstGetter == 3)
 }

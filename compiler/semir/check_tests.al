@@ -196,7 +196,7 @@ spec {
     let e1: u32 = SemEffectCheck.checkModuleEffects(
         fnCount: 3, rowPtr, colIdx, decl, direct, &actual, &indeg, &visited, &topo, &diag
     )
-    if e1 != SemEffectCheck.diagNoAllocViolated() || diag[1] != 0 {
+    if e1 != SemEffectCheck.diagNoAllocViolated || diag[1] != 0 {
         return false
     }
 

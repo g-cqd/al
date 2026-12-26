@@ -5,14 +5,15 @@ order: 5
 part: "Interactive"
 ---
 
-The interactive **al Browser Compiler & Verifier Playground** compiles `al`'s real self-hosted compiler front-end, semantic checker, SAT/RUP formal verifier, linter, formatter, and pure-`al` AST evaluator (`compiler/lexer/`, `compiler/ast/`, `compiler/sema/`, `compiler/verify/`, `compiler/lint/`, `docs-site/playground/al_playground_eval_fp.al`, `docs-site/playground/al_playground_eval_ops.al`, `docs-site/playground/al_playground_eval.al`, `docs-site/playground/al_playground_wasm.al`) directly into WebAssembly (`docs-site/playground/al_playground.wasm`, `593 KiB`, `112` transitive compiler modules) via `al build-obj -O2 --target wasm32`.
+The interactive **al Browser Compiler & Verifier Playground** compiles `al`'s real self-hosted compiler front-end, semantic checker, SAT/RUP formal verifier, linter, formatter, and pure-`al` AST evaluator (`compiler/lexer/`, `compiler/ast/`, `compiler/sema/`, `compiler/verify/`, `compiler/lint/`, `docs-site/playground/al_playground_eval_fp.al`, `docs-site/playground/al_playground_eval_ops.al`, `docs-site/playground/al_playground_eval.al`, `docs-site/playground/al_playground_wasm.al`) directly into WebAssembly (`docs-site/playground/al_playground.wasm`, `599 KiB`, `112` transitive compiler modules, zero external `libm` imports) via `al build-obj -O2 --target wasm32`.
 
 ## Live Capabilities (100% Client-Side, Arbitrary User Code)
 
 - **Run (`pg_run_source`):** Parses, type-checks, verifies, and dynamically executes arbitrary user-written `al` code:
   - First-class IEEE-754 floating-point (`f64`/`f32`) literals (`3.14159`, `0.5`, `1e-6`, `0.0`), arithmetic (`+`, `-`, `*`, `/`), exact IEEE-754 unary negation (`-0.0` preserves sign bit `0x8000_0000_0000_0000`), `.bitPattern`/`.abs`, comparisons (`<`, `<=`, `>`, `>=`, `==`, `!=`), numeric casts (`as f64`, `as f32`, `as i64`), and formatted decimal/scientific interpolation in `IO.println("sqrt(2) = \(x)")`,
+  - Built-in hardware intrinsics: `Math.{sqrt64, abs64, floor64, ceil64, trunc64, round64, fma64, min, max, clamp, f64ToBits, bitsToF64}` (plus short aliases `sqrt`/`abs`/`floor`/`ceil`) and `Bits.{popcount64, leadingZeros64/clz64, trailingZeros64/ctz64, rotateLeft64, rotateRight64, byteSwap64}` (and 32-bit variants),
   - User-defined `struct` constructors (`Point(x: 3, y: 4)`), field reads & nested mutations (`p.x = 6`, `self.x +%= dx`), and instance/`mutating` methods (`self.x`),
-  - Local stack `Span<i64>`/`Span<u64>`/`Span<u8>` buffers (`Span<i64>(stack: 8)`, bounds-checked `buf[i]` / `buf[i] = v`, `buf.count`), array literals (`[10, 20, 30]`), and `for x in xs`,
+  - Local stack `Span<i64>`/`Span<u64>`/`Span<u8>` buffers (`Span<i64>(stack: 8)`, bounds-checked `buf[i]` / `buf[i] = v`, `buf.count`), bounds-checked sub-slicing (`xs[lo..hi]`, `xs[lo...hi]`, `xs[..hi]`, `xs[lo..]`), array literals (`[10, 20, 30]`), and `for x in xs`,
   - Typed raw-value `enum` declarations (`enum Status: u8 { case ok = 1; ... }`), `Status.ok` / `.ok` / `.rawValue`, and multi-pattern/guarded `switch`,
   - `Optional` / `nil` / `??` nil-coalescing, `if let`, `guard let`, and `while let` loops,
   - Top-level `fun` and `struct` `static fun` calls (fuel-bounded recursion), `let`/`var` bindings & compound assignments, full arithmetic/bitwise/boolean/ternary expressions, `IO.println("... \(x) ...")` stdout capture, `main()`, and inline `test "..."` blocks with `expect(...)` / `require(...)`.
@@ -26,7 +27,7 @@ The interactive **al Browser Compiler & Verifier Playground** compiles `al`'s re
 bash docs-site/playground/build_wasm.sh
 ```
 
-The build script runs `al lint`, `al check`, `al verify`, and `al test --sanitize=all` across the full transitive compiler + playground graph (`112` files, `102/102` tests), compiles `al_playground.wasm` with `al build-obj -O2 --target wasm32` + `wasm-ld`, and executes a live Node.js V8 test suite covering arbitrary user code (Newton-Raphson `f64` `sqrt` + `f32`/`i64` casts + exact `-0.0` + decimal printing, recursive factorial + Collatz `while`, user `struct` + `mutating` methods + stack `Span` + array literals, raw-value `enum` + `switch` + `while let`/`if let`/`guard let`/`??`, `IO.println`, verified & failing `spec` contracts, failing `expect`, `W0032` lint detection, and `AlFormatter`).
+The build script runs `al lint`, `al check`, `al verify`, and `al test --sanitize=all` across the full transitive compiler + playground graph (`112` files, `102/102` tests), compiles `al_playground.wasm` with `al build-obj -O2 --target wasm32` + `wasm-ld`, and executes a live Node.js V8 test suite covering arbitrary user code (built-in `Math.*`/`Bits.*`/`Span` slicing `xs[1..4]`, Newton-Raphson `f64` `sqrt` + `f32`/`i64` casts + exact `-0.0` + decimal printing, recursive factorial + Collatz `while`, user `struct` + `mutating` methods + stack `Span` + array literals, raw-value `enum` + `switch` + `while let`/`if let`/`guard let`/`??`, `IO.println`, verified & failing `spec` contracts, failing `expect`, `W0032` lint detection, and `AlFormatter`).
 
 ## Verified Executable Example
 

@@ -20,7 +20,7 @@ test "SemPipeline passes LRAT self-check and detects transitive no_alloc violati
     let colIdx: Span<u32> = [1]
     let declaredOpen: Span<u64> = [0, 0]
     let directAlloc: Span<u64> = [0, SemEffectCheck.effAlloc()]
-    expect(SemPipeline.auditModuleEffects(fnCount: 2, rowPtr, colIdx, declaredOpen, directAlloc) == SemEffectCheck.diagOk())
+    expect(SemPipeline.auditModuleEffects(fnCount: 2, rowPtr, colIdx, declaredOpen, directAlloc) == SemEffectCheck.diagOk)
     let declaredStrict: Span<u64> = [SemEffectCheck.effNoAlloc(), 0]
-    expect(SemPipeline.auditModuleEffects(fnCount: 2, rowPtr, colIdx, declaredStrict, directAlloc) == SemEffectCheck.diagNoAllocViolated())
+    expect(SemPipeline.auditModuleEffects(fnCount: 2, rowPtr, colIdx, declaredStrict, directAlloc) == SemEffectCheck.diagNoAllocViolated)
 }

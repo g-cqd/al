@@ -14,8 +14,11 @@ use al.std.bench.runner
 use al.std.io.stdio
 use al.std.text.substring
 
+target(posix)
 native fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
+target(posix)
 native fun creat(_ path: Str, _ mode: i32) -> i32
+target(posix)
 native fun close(_ fd: i32) -> i32
 
 /// Parsed numeric metrics extracted from one JSON benchmark record.
@@ -206,27 +209,45 @@ pub struct BenchBaseline: Sendable {
         )
     }
 
+    private static fun rawOpen(_ path: Str) -> i32
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { open(path, 0, 0) } }
+    }
+
+    private static fun rawCreat(_ path: Str, mode: i32) -> i32
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { creat(path, mode) } }
+    }
+
+    private static fun rawClose(_ fd: i32)
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return }
+        let _c: i32 = switch Target.os { case .macOS, .iOS, .linux { close(fd) } }
+    }
+
     /// Reads up to `out.count` bytes from `path` into `out` via `EINTR`-safe `FDStream`; returns bytes read.
     pub static fun readFile(_ path: Str, out: inout Span<u8>) -> usize
     spec { effects io.fs, io.stdio } {
-        let fd: i32 = open(path, 0, 0)
+        let fd: i32 = BenchBaseline.rawOpen(path)
         if fd < 0 {
             return 0
         }
         let n: i64 = FDStream.readSome(fd: fd, &out, maxLen: out.count)
-        let _c: i32 = close(fd)
+        BenchBaseline.rawClose(fd)
         n > 0 ? (n as usize) : 0
     }
 
     /// Writes `data[0..len)` to `path` (mode `0644`) via partial-write & `EINTR`-safe `FDStream`.
     pub static fun writeFile(_ path: Str, _ data: Span<u8>, len: usize) -> bool
     spec { effects io.fs, io.stdio } {
-        let fd: i32 = creat(path, 420)
+        let fd: i32 = BenchBaseline.rawCreat(path, mode: 420)
         if fd < 0 {
             return false
         }
         let ok: bool = FDStream.writeAll(fd: fd, data, len: len)
-        let _c: i32 = close(fd)
+        BenchBaseline.rawClose(fd)
         ok
     }
 

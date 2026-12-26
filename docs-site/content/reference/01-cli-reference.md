@@ -56,7 +56,7 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 | `al sarif` | `al sarif [--auto] <file_or_dir> [-o <out.sarif>]` | Emits SARIF static analysis diagnostics |
 | `al mutate` | `al mutate [--auto] <file.al>` | Runs mutation testing against your `suite`/`test` coverage |
 | `al pkg` | `al pkg <init\|check\|build\|tree\|sbom> [path]` | Package manifest (`al.toml`, including `[package] targets = [...]`), dependency tree, build, and SBOM workflows |
-| `al pipeline` | `al pipeline [name] [--manifest al.toml] [--dry-run] [--json]` | Executes declarative `[pipeline.*]` / `[step.*]` DAGs from `al.toml` (`depends`, `exclusive`, `targets`) validated by Tarjan SCC & Kahn topological sort |
+| `al pipeline` | `al pipeline [name] [--manifest al.toml] [--dry-run] [--json] [--no-cache]` | Executes declarative `[pipeline.*]` / `[step.*]` DAGs from `al.toml` (`depends`, `exclusive`, `targets`, plus content-addressed SHA-256 step caching via `cache = true` & `inputs = [...]` with `[CACHED]` warm hits in `< 1 ms`) validated by Tarjan SCC & Kahn topological sort |
 | `al ci` | `al ci --emit-matrix [--target <all\|native\|cross\|wasm\|csv>]` | Emits GitHub Actions `fromJSON(...)` JSON matrix rows for all 9 execution targets (`arm64-macos`, `x86_64-linux`, `arm64-linux`, `x86-linux`, `riscv64-linux`, `riscv64-rvv-linux`, `wasm32-node`, `wasm32-deno`, `wasm32-bun`) |
 | `al dev` | `al dev <file.al>` | Fast single-pass TPDE development runner |
 | `al bench` | `al bench <file.al>` | Runs `al` microbenchmarks |
@@ -72,6 +72,7 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 | `-O0`, `-O1`, `-O2`, `-O3` | `build`, `build-obj` | Selects LLVM New Pass Manager optimization level |
 | `--target <arch\|host\|a,b\|group\|all>` | `build`, `build-obj`, `check`, `verify`, `test`, `ci` | Selects target architecture (`arm64`, `arm64-ios`, `arm64-iossim`, `x86_64`, `x86_64-avx512`, `x86_64-zen4`, `x86_64-zen5`, `x86`/`i686`, `riscv64`, `riscv64-rvv`, `wasm32`, `metal-air`), host-only opt-in (`--target host`), CSV multi-target sets (`--target arm64,x86_64,wasm32`), matrix groups (`all`, `native`, `cross`, `wasm`), or `--target all` (default for `al check` and `al verify`) for single-pass TypeChef presence-condition & transitive `E0419`/`E0420` checking |
 | `--emit-matrix` | `ci`, `test` | Emits GitHub Actions `fromJSON(...)` JSON matrix rows from the 9-target `al_matrix` catalog (`--target <all\|native\|cross\|wasm\|csv>`) |
+| `--no-cache` | `pipeline` | Bypasses content-addressed SHA-256 step seals (`.al-cache/pipeline/<step>.seal`) and forces re-execution of cached `[step.*]` tasks |
 | `--emit-bc` | `build-obj` | Emits LLVM bitcode (`.bc`) for cross-language C++↔`al` ThinLTO inlining |
 | `--cache <dir>` | `build`, `build-obj`, `check`, `verify`, `test` | Sets incremental compilation/object cache directory |
 | `--certify-rup` | `verify` | Checks machine-verifiable RUP UNSAT proof certificates |
@@ -125,21 +126,25 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 | `x86` / `i686` | Linux 32-bit `i686` ELF object | 32-bit x86 (`pointerBits = 32`) with SSE2 |
 | `riscv64` | Linux `riscv64` ELF object | RV64GC with `Zbb` (`cpop`/`clz`/`ctz`/`rev8`), `Zbc` (`clmul`), and `Zicond` (`czero`) |
 | `riscv64-rvv` | Linux `riscv64` ELF object | RV64GC + `Zbb`/`Zbc`/`Zicond` + RISC-V Vector (`+v` / RVV) |
-| `wasm32` / `wasm` | WebAssembly object | Portable `wasm32` (`+simd128`, `pointerWidth = 32`); compiles `al`'s real `586 KiB` self-hosted browser compiler + SAT/RUP verifier + AST executor playground (`111` transitive compiler modules) |
+| `wasm32` / `wasm` | WebAssembly object | Portable `wasm32` (`+simd128`, `pointerWidth = 32`); compiles `al`'s real `599 KiB` self-hosted browser compiler + SAT/RUP verifier + AST executor playground (`112` transitive compiler modules) with `0` POSIX imports in freestanding `std/` objects |
 | `metal-air` / `air64` | Metal AIR 2.6 IR | Apple GPU compute shader emission via `std/compiler/metal_emit.al` |
 
 For textual LLVM IR (with `"target-cpu"` and lossless IEEE-754 hex floats), LLVM ThinLTO bitcode (`--emit-bc`), or portable ANSI C11 (`7/7` differential parity with LLVM `-O2` including `while`/`while let`, nested lvalues, hygienic macros, and `_Generic` primitive properties), use `al emit-llvm`, `al build-obj --emit-bc`, and `al emit-c`.
 
 ## Declarative Pipelines & Multi-Arch CI Matrix (`al.toml`)
 
-Define reproducible build/verify DAGs directly in `al.toml` (as in `examples/hello-project/al.toml`) and inspect or run them with `al pipeline`:
+Define reproducible build/verify DAGs directly in `al.toml` with optional content-addressed SHA-256 step caching (`cache = true`, `inputs = [...]` sealed in `.al-cache/pipeline/<step>.seal` for `[CACHED]` warm hits in `< 1 ms`, bypassable via `--no-cache`):
 
 ```toml
 [step.lint]
 cmd = "${AL_BIN:-al} lint examples/hello-project/src/lib.al"
+cache = true
+inputs = ["examples/hello-project/src"]
 
 [step.check]
 cmd = "${AL_BIN:-al} check --auto examples/hello-project/src/lib.al"
+cache = true
+inputs = ["examples/hello-project/src"]
 
 [step.verify]
 cmd = "${AL_BIN:-al} verify --auto examples/hello-project/src/lib.al"
@@ -151,7 +156,7 @@ steps = ["verify"]
 ```
 
 ```bash
-# Plan waves without executing (or pass --json for CI)
+# Plan waves without executing (or pass --json for CI, --no-cache to bypass seals)
 al pipeline ci --manifest examples/hello-project/al.toml --dry-run
 
 # Emit the 9-target GitHub Actions execution matrix (or narrow with --target native|cross|wasm|csv)

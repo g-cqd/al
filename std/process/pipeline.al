@@ -56,6 +56,26 @@ pub linear struct PipelineOutput {
 
 /// Safe shell-free subprocess pipeline runner (`set -o pipefail` semantics).
 pub struct ProcessPipeline: Sendable {
+    private static fun rawRead(_ fd: i32, _ buf: Str, _ len: usize) -> i64 {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { read(fd, buf, len) } }
+    }
+
+    private static fun rawPoll(_ fds: Str, _ nfds: u32, _ timeoutMs: i32) -> i32 {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { poll(fds, nfds, timeoutMs) } }
+    }
+
+    private static fun rawWaitpid(_ pid: i32, _ statusOut: Str, _ options: i32) -> i32 {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { waitpid(pid, statusOut, options) } }
+    }
+
+    private static fun rawUsleep(_ usec: u32) {
+        if Target.arch == .wasm32 { return }
+        let _sl: i32 = switch Target.os { case .macOS, .iOS, .linux { usleep(usec) } }
+    }
+
     private static fun makeArgv(_ exe: Str, _ args: Span<u64>, outArgv: inout Span<u64>)
     spec { requires outArgv.count >= args.count + 2 } {
         outArgv[0] = exe as u64
@@ -91,7 +111,7 @@ pub struct ProcessPipeline: Sendable {
     private static fun drainPipeFd(_ fd: i32, buf: inout StringBuilder, maxBytes: usize, truncated: inout bool, scratch: inout Span<u8>) -> bool {
         var eof = false
         for _ in 0..64 {
-            let n: i64 = read(fd, scratch.ptr, scratch.count)
+            let n: i64 = ProcessPipeline.rawRead(fd, scratch.ptr, scratch.count)
             if n > 0 {
                 let got = n as usize
                 let cur: usize = buf.count
@@ -135,7 +155,7 @@ pub struct ProcessPipeline: Sendable {
         if done {
             return
         }
-        let wr: i32 = waitpid(pid, statusBuf.ptr, ProcessPosix.wNoHang)
+        let wr: i32 = ProcessPipeline.rawWaitpid(pid, statusBuf.ptr, ProcessPosix.wNoHang)
         if wr == pid || wr < 0 {
             done = true
             if wr < 0 {
@@ -173,7 +193,7 @@ pub struct ProcessPipeline: Sendable {
         pfds[0] = ProcessPosix.packPollFd(fd: outFd, events: ProcessPosix.pollIn)
         pfds[1] = ProcessPosix.packPollFd(fd: errFd, events: ProcessPosix.pollIn)
         let slice: i32 = ProcessValidate.nextPollSliceMs(nowNs: now, deadlineNs: deadlineNs, hasDeadline: limits.timeoutMs > 0)
-        let _pr: i32 = poll(pfds.ptr, 2, slice)
+        let _pr: i32 = ProcessPipeline.rawPoll(pfds.ptr, 2, slice)
         ProcessPipeline.pollOne(&outFd, revents: ProcessPosix.pollRevents(pfds[0]), &outBuf, maxBytes: limits.maxOutputBytes, &truncated, &scratch)
         ProcessPipeline.pollOne(&errFd, revents: ProcessPosix.pollRevents(pfds[1]), &errBuf, maxBytes: limits.maxOutputBytes, &truncated, &scratch)
     }
@@ -185,10 +205,10 @@ pub struct ProcessPipeline: Sendable {
     ) -> u32
     spec { effects io.process } {
         if !done1 {
-            let _w1: i32 = waitpid(pid1, st1.ptr, 0)
+            let _w1: i32 = ProcessPipeline.rawWaitpid(pid1, st1.ptr, 0)
         }
         if !done2 {
-            let _w2: i32 = waitpid(pid2, st2.ptr, 0)
+            let _w2: i32 = ProcessPipeline.rawWaitpid(pid2, st2.ptr, 0)
         }
         ProcessPosix.closeIfOpen(outFd)
         ProcessPosix.closeIfOpen(errFd)
@@ -234,7 +254,7 @@ pub struct ProcessPipeline: Sendable {
             ProcessPipeline.reapWait(pid1, &st1, &done1)
             ProcessPipeline.reapWait(pid2, &st2, &done2)
             if allClosed && (!done1 || !done2) {
-                let _sl: i32 = usleep(1_000)
+                ProcessPipeline.rawUsleep(1_000)
             }
         }
         ProcessPipeline.finishReap(
@@ -281,7 +301,7 @@ pub struct ProcessPipeline: Sendable {
         if rc1 == 0 {
             ProcessPosix.signalProcess(pid1[0], sig: ProcessPosix.sigKill, isolated: newProcessGroup)
             var dummy = Span<u32>(stack: 2)
-            let _w: i32 = waitpid(pid1[0], dummy.ptr, 0)
+            let _w: i32 = ProcessPipeline.rawWaitpid(pid1[0], dummy.ptr, 0)
         }
         false
     }
@@ -293,6 +313,9 @@ pub struct ProcessPipeline: Sendable {
         limits: ProcessLimits = ProcessLimits.defaults()
     ) throws(ProcessError) -> PipelineOutput
     spec { effects io.process } {
+        if Target.arch == .wasm32 {
+            throw .spawnFailed
+        }
         if Substring.fromCString(exe1).isEmpty || Substring.fromCString(exe2).isEmpty {
             throw .emptyExecutable
         }

@@ -437,14 +437,23 @@ pub struct LlvmAstStmt {
         }
     }
 
+    private static fun lowerLetStmt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
+        let preDefers: u32 = bst.count >= 33 ? bst[32] : 0
+        LlvmStmtSlot.lowerLet(src, tokens, ast, extra, syms, &lvars, node, &ir, &bst, &cpool)
+        let postDefers: u32 = bst.count >= 33 ? bst[32] : 0
+        if bst.count >= 59 && bst[58] > 0 && postDefers > preDefers {
+            bst[32] = preDefers
+            LlvmAstStmt.flushTryDefers(src, tokens, ast, extra, syms, &lvars, &ir, &bst, &cpool)
+            bst[32] = postDefers
+        }
+    }
+
     /// Lowers one AST statement (exported for `LlvmBinEmit.lowerParamTest`).
     pub static fun lowerStatement(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32, tailReturn: bool, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
-        if bst[3] != 0 {
-            return
-        }
+        if bst[3] != 0 { return }
         let returnType = LlvmTy.fromIdentifier(bst[24])
         switch AstArena.nodeKind(ast, node) {
-            case 11, 12 { LlvmStmtSlot.lowerLet(src, tokens, ast, extra, syms, &lvars, node, &ir, &bst, &cpool) }
+            case 11, 12 { LlvmAstStmt.lowerLetStmt(src, tokens, ast, extra, syms, &lvars, node, &ir, &bst, &cpool) }
             case 13 { LlvmAstAssign.lowerAssign(src, tokens, ast, extra, syms, lvars, node, &ir, &bst, &cpool) }
             case 19 { LlvmAstStmt.lowerReturn(src, tokens, ast, extra, syms, &lvars, rv: AstArena.nodeA(ast, node), returnType: returnType, &ir, &bst, &cpool) }
             case 22 {
@@ -466,15 +475,10 @@ pub struct LlvmAstStmt {
                 }
             }
             default {
-                // Names bound by a control statement (loop variables, `catch` errors, branch locals) end with it, so
-                // a shadowing declaration inside never replaces the outer binding (`let v` in an `if` / loop / arm).
                 let scope: u32 = bst[5]
                 LlvmAstStmt.lowerCtrlStatement(src, tokens, ast, extra, syms, &lvars, node, tailReturn: tailReturn, &ir, &bst, &cpool)
                 let nk: u32 = AstArena.nodeKind(ast, node)
-                let keepBindings: bool = nk == 48 || (nk == 14 && AstArena.nodeAux(ast, node) == 2)
-                if !keepBindings {
-                    bst[5] = scope
-                }
+                if !(nk == 48 || (nk == 14 && AstArena.nodeAux(ast, node) == 2)) { bst[5] = scope }
             }
         }
         LlvmAstStmt.flushTryDefers(src, tokens, ast, extra, syms, &lvars, &ir, &bst, &cpool)
@@ -487,13 +491,9 @@ pub struct LlvmAstStmt {
         let off = AstArena.nodeA(ast, blk) as usize
         let cnt = AstArena.nodeB(ast, blk) as usize
         for i in 0..cnt {
-            if off +% i < extra.count {
-                LlvmAstStmt.lowerStatement(src, tokens, ast, extra, syms, &lvars, extra[off +% i], tailReturn: tailReturn && (i +% 1 == cnt), &ir, &bst, &cpool)
-            }
+            if off +% i < extra.count { LlvmAstStmt.lowerStatement(src, tokens, ast, extra, syms, &lvars, extra[off +% i], tailReturn: tailReturn && (i +% 1 == cnt), &ir, &bst, &cpool) }
         }
-        if bst[3] == 0 {
-            LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: savedDefers, isError: false, &ir, &bst, &cpool)
-        }
+        if bst[3] == 0 { LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: savedDefers, isError: false, &ir, &bst, &cpool) }
         LlvmRaii.restoreScope(savedDefers: savedDefers, savedRaii: savedRaii, &bst)
     }
 }

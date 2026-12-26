@@ -249,6 +249,58 @@ pub struct PlaygroundEvalOps {
         if fIdx < nf && off +% 2 +% nf +% fIdx < env.count { env[off +% 2 +% nf +% fIdx] = val }
     }
 
+    /// Allocates a bounds-checked sub-span `h[lo..hi]` inside `env[528..env.count)`.
+    pub static fun sliceSpan(_ h: i64, lo: i64, hi: i64, env: inout Span<i64>) -> i64
+    spec { effects no_alloc; requires env.count >= 528 } {
+        if !PlaygroundEvalOps.isSpanHandle(h) { env[513] = 4
+            return 0 }
+        let srcOff = ((h as u64) & 0xFFFF) as usize
+        if srcOff < 528 || srcOff >= env.count || lo < 0 || hi < lo || hi > env[srcOff] {
+            env[513] = 4
+            return 0
+        }
+        let cnt: i64 = hi -% lo
+        let sub: i64 = PlaygroundEvalOps.allocSpan(count: cnt, &env)
+        if sub == 0 { return 0 }
+        let dstOff = ((sub as u64) & 0xFFFF) as usize
+        let n = cnt as usize
+        let loU = lo as usize
+        for i in 0..n {
+            if srcOff +% 1 +% loU +% i < env.count && dstOff +% 1 +% i < env.count {
+                env[dstOff +% 1 +% i] = env[srcOff +% 1 +% loU +% i]
+            }
+        }
+        sub
+    }
+
+    private static fun evalBitsShift(_ src: Span<u8>, _ tok: u64, x: u64, by: u32) -> i64
+    spec { effects no_alloc, no_recursion } {
+        if AstArena.tokenMatches(src, tok, b"rotateLeft64") { return Bits.rotateLeft64(x, by) as i64 }
+        if AstArena.tokenMatches(src, tok, b"rotateRight64") { return Bits.rotateRight64(x, by) as i64 }
+        if AstArena.tokenMatches(src, tok, b"rotateLeft32") { return Bits.rotateLeft32(x as u32, by) as i64 }
+        if AstArena.tokenMatches(src, tok, b"rotateRight32") { return Bits.rotateRight32(x as u32, by) as i64 }
+        0
+    }
+
+    /// Evaluates built-in `Bits.*` intrinsic calls (`popcount64`, `leadingZeros64`/`clz64`, `trailingZeros64`/`ctz64`, rotates, byteSwap).
+    pub static fun evalBitsCall(_ src: Span<u8>, _ tok: u64, _ args: Span<i64>, argc: usize) -> i64
+    spec { effects no_alloc, no_recursion } {
+        if argc == 0 { return 0 }
+        let x = args[0] as u64
+        if argc >= 2 { return PlaygroundEvalOps.evalBitsShift(src, tok, x: x, by: args[1] as u32) }
+        if AstArena.tokenMatches(src, tok, b"popcount64") { return Bits.popcount64(x) as i64 }
+        if AstArena.tokenMatches(src, tok, b"popcount32") { return Bits.popcount32(x as u32) as i64 }
+        if AstArena.tokenMatches(src, tok, b"leadingZeros64") || AstArena.tokenMatches(src, tok, b"clz64") {
+            return Bits.leadingZeros64(x) as i64
+        }
+        if AstArena.tokenMatches(src, tok, b"trailingZeros64") || AstArena.tokenMatches(src, tok, b"ctz64") {
+            return Bits.trailingZeros64(x) as i64
+        }
+        if AstArena.tokenMatches(src, tok, b"byteSwap64") { return Bits.byteSwap64(x) as i64 }
+        if AstArena.tokenMatches(src, tok, b"byteSwap32") { return Bits.byteSwap32(x as u32) as i64 }
+        0
+    }
+
     /// Returns element count of span handle `h`, or `0`.
     pub static fun spanCount(_ h: i64, _ env: Span<i64>) -> i64
     spec { effects no_alloc, no_recursion } {

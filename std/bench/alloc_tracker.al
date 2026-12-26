@@ -10,6 +10,7 @@
 /// ```
 proven mod al.std.bench.alloc_tracker
 
+target(posix)
 native fun dlsym(_ handle: u64, _ symbol: u64) -> u64
 native fun __al_bench_alloc_stat(_ idx: u32) -> u64
 
@@ -208,9 +209,14 @@ pub struct JemallocProbe: Sendable {
 
     /// Returns the raw address of `mallctl` if `jemalloc` is loaded in this process, or `0` otherwise.
     pub static fun mallctlAddress() -> u64 {
+        if Target.arch == .wasm32 {
+            return 0
+        }
         let rtld: u64 = Target.os == .linux ? 0 : JemallocProbe.darwinRtldDefault
         let sym: Str = "mallctl"
-        unsafe { dlsym(rtld, sym as u64) }
+        switch Target.os {
+            case .macOS, .iOS, .linux { unsafe { dlsym(rtld, sym as u64) } }
+        }
     }
 
     /// Returns `true` iff `jemalloc` `mallctl` is dynamically resolvable in the current process.

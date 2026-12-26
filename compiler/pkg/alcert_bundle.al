@@ -24,21 +24,21 @@ pub struct AlCertBundle {
     pub static fun maxCertWords() -> usize spec { effects no_alloc, no_recursion } { 512 }
 
     // Release certification capability flags
-    pub static fun flagZeroUnsafe() -> u32 spec { effects no_alloc, no_recursion } { 1 }
-    pub static fun flagPostRaCt() -> u32 spec { effects no_alloc, no_recursion } { 2 }
-    pub static fun flagTpdeCert() -> u32 spec { effects no_alloc, no_recursion } { 4 }
-    pub static fun flagWheelerDdc() -> u32 spec { effects no_alloc, no_recursion } { 8 }
-    pub static fun flagSignedEd25519() -> u32 spec { effects no_alloc, no_recursion } { 16 }
+    pub static var flagZeroUnsafe: u32 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var flagPostRaCt: u32 spec { effects no_alloc, no_recursion } { 2 }
+    pub static var flagTpdeCert: u32 spec { effects no_alloc, no_recursion } { 4 }
+    pub static var flagWheelerDdc: u32 spec { effects no_alloc, no_recursion } { 8 }
+    pub static var flagSignedEd25519: u32 spec { effects no_alloc, no_recursion } { 16 }
 
     // Fail-closed verification diagnostic codes
     pub static fun ok() -> u32 spec { effects no_alloc, no_recursion } { 0 }
-    pub static fun errFormat() -> u32 spec { effects no_alloc, no_recursion } { 1 }
-    pub static fun errIntegrity() -> u32 spec { effects no_alloc, no_recursion } { 2 }
-    pub static fun errCertDigest() -> u32 spec { effects no_alloc, no_recursion } { 3 }
-    pub static fun errCertReplay() -> u32 spec { effects no_alloc, no_recursion } { 4 }
-    pub static fun errMissingSig() -> u32 spec { effects no_alloc, no_recursion } { 5 }
-    pub static fun errPubKeyMismatch() -> u32 spec { effects no_alloc, no_recursion } { 6 }
-    pub static fun errPolicyFlag() -> u32 spec { effects no_alloc, no_recursion } { 7 }
+    pub static var errFormat: u32 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var errIntegrity: u32 spec { effects no_alloc, no_recursion } { 2 }
+    pub static var errCertDigest: u32 spec { effects no_alloc, no_recursion } { 3 }
+    pub static var errCertReplay: u32 spec { effects no_alloc, no_recursion } { 4 }
+    pub static var errMissingSig: u32 spec { effects no_alloc, no_recursion } { 5 }
+    pub static var errPubKeyMismatch: u32 spec { effects no_alloc, no_recursion } { 6 }
+    pub static var errPolicyFlag: u32 spec { effects no_alloc, no_recursion } { 7 }
 
     private static fun putU32(buf: inout Span<u8>, at off: usize, _ v: u32)
     spec { effects no_alloc, no_recursion } {
@@ -143,7 +143,7 @@ pub struct AlCertBundle {
     ) -> usize
     spec { effects no_alloc, no_recursion } {
         if certWords > AlCertBundle.maxCertWords() || certWords > certStream.count || digests.count < 20 { return 0 }
-        let hasSig: bool = (flags & AlCertBundle.flagSignedEd25519()) != 0
+        let hasSig: bool = (flags & AlCertBundle.flagSignedEd25519) != 0
         let total: usize = AlCertBundle.bundleSize(certWords: certWords, hasSig: hasSig)
         if total > outBuf.count || (hasSig && (pubKey.count < 32 || sig64.count < 64)) { return 0 }
 
@@ -183,13 +183,13 @@ pub struct AlCertBundle {
 
     private static fun checkSigAndKey(_ buf: Span<u8>, sigOff: usize, _ expectedPubKey: Span<u8>) -> u32
     spec { effects no_alloc, no_recursion } {
-        if expectedPubKey.count < 32 { return AlCertBundle.errPubKeyMismatch() }
+        if expectedPubKey.count < 32 { return AlCertBundle.errPubKeyMismatch }
         var keyDiff: u8 = 0
         for i in 0..32 { keyDiff |= buf[224 +% i] ^ expectedPubKey[i] }
-        if keyDiff != 0 { return AlCertBundle.errPubKeyMismatch() }
+        if keyDiff != 0 { return AlCertBundle.errPubKeyMismatch }
         var sigNonZero: u8 = 0
         for i in 0..64 { sigNonZero |= buf[sigOff +% i] }
-        sigNonZero != 0 ? AlCertBundle.ok() : AlCertBundle.errMissingSig()
+        sigNonZero != 0 ? AlCertBundle.ok() : AlCertBundle.errMissingSig
     }
 
     private static fun replayEmbeddedCert(_ buf: Span<u8>, bodyOff: usize, certWords: usize) -> bool
@@ -209,7 +209,7 @@ pub struct AlCertBundle {
             || AlCertBundle.getU32(buf, at: 4) != AlCertBundle.formatVersion() { return false }
         let flags: u32 = AlCertBundle.getU32(buf, at: 8)
         let certWords = AlCertBundle.getU32(buf, at: 12) as usize
-        let hasSig: bool = (flags & AlCertBundle.flagSignedEd25519()) != 0
+        let hasSig: bool = (flags & AlCertBundle.flagSignedEd25519) != 0
         if certWords > AlCertBundle.maxCertWords() { return false }
         let expectedLen: usize = AlCertBundle.bundleSize(certWords: certWords, hasSig: hasSig)
         expectedLen == bufLen && AlCertBundle.getU64(buf, at: 16) == (bufLen as u64) && AlCertBundle.hasZeroReserved(buf)
@@ -223,29 +223,29 @@ pub struct AlCertBundle {
         replayAlCert: bool, requireSigned: bool, _ expectedPubKey: Span<u8>
     ) -> u32
     spec { effects no_alloc, no_recursion } {
-        if !AlCertBundle.validateFraming(buf, bufLen: bufLen) { return AlCertBundle.errFormat() }
+        if !AlCertBundle.validateFraming(buf, bufLen: bufLen) { return AlCertBundle.errFormat }
         let flags: u32 = AlCertBundle.getU32(buf, at: 8)
         let certWords = AlCertBundle.getU32(buf, at: 12) as usize
-        let hasSig: bool = (flags & AlCertBundle.flagSignedEd25519()) != 0
+        let hasSig: bool = (flags & AlCertBundle.flagSignedEd25519) != 0
         let trailerOff: usize = bufLen -% AlCertBundle.trailerBytes()
 
         var wholeDig = Span<u64>(stack: 4)
         AlCertBundle.hash256(buf, start: 0, len: trailerOff, domain: 0x414C_4331, &wholeDig)
-        if !AlCertBundle.eqDigest4(buf, at: trailerOff, wholeDig) { return AlCertBundle.errIntegrity() }
+        if !AlCertBundle.eqDigest4(buf, at: trailerOff, wholeDig) { return AlCertBundle.errIntegrity }
 
         let bodyOff: usize = AlCertBundle.headerBytes()
         var certDig = Span<u64>(stack: 4)
         AlCertBundle.hash256(buf, start: bodyOff, len: certWords *% 4, domain: 0x4345_5254, &certDig)
-        if !AlCertBundle.eqDigest4(buf, at: 96, certDig) { return AlCertBundle.errCertDigest() }
+        if !AlCertBundle.eqDigest4(buf, at: 96, certDig) { return AlCertBundle.errCertDigest }
 
-        if (flags & requiredFlags) != requiredFlags { return AlCertBundle.errPolicyFlag() }
+        if (flags & requiredFlags) != requiredFlags { return AlCertBundle.errPolicyFlag }
         if requireSigned {
-            if !hasSig { return AlCertBundle.errMissingSig() }
+            if !hasSig { return AlCertBundle.errMissingSig }
             let sigErr: u32 = AlCertBundle.checkSigAndKey(buf, sigOff: bodyOff +% (certWords *% 4), expectedPubKey)
             if sigErr != 0 { return sigErr }
         }
         if replayAlCert && !AlCertBundle.replayEmbeddedCert(buf, bodyOff: bodyOff, certWords: certWords) {
-            return AlCertBundle.errCertReplay()
+            return AlCertBundle.errCertReplay
         }
         AlCertBundle.ok()
     }
@@ -271,8 +271,8 @@ suite "compiler.pkg.alcert_bundle — Composable .alcert v1 Release Proof Bundle
         for i in 0..32 { pk[i] = (i +% 11) as u8 }
         for i in 0..64 { sig[i] = (i +% 33) as u8 }
 
-        let allFlags: u32 = AlCertBundle.flagZeroUnsafe() | AlCertBundle.flagPostRaCt()
-            | AlCertBundle.flagWheelerDdc() | AlCertBundle.flagSignedEd25519()
+        let allFlags: u32 = AlCertBundle.flagZeroUnsafe | AlCertBundle.flagPostRaCt
+            | AlCertBundle.flagWheelerDdc | AlCertBundle.flagSignedEd25519
         var out = Span<u8>(stack: 512)
         let n: usize = AlCertBundle.emitBundle(
             flags: allFlags, targetArch: 0x61726D3634, digests, cert, certWords: 9, pk, sig, &out
@@ -282,15 +282,15 @@ suite "compiler.pkg.alcert_bundle — Composable .alcert v1 Release Proof Bundle
 
         // 1-bit tamper anywhere in header/body/signature -> errIntegrity!
         out[40] = out[40] ^ 1
-        expect(AlCertBundle.verifyBundle(out, bufLen: n, requiredFlags: allFlags, replayAlCert: true, requireSigned: true, pk) == AlCertBundle.errIntegrity())
+        expect(AlCertBundle.verifyBundle(out, bufLen: n, requiredFlags: allFlags, replayAlCert: true, requireSigned: true, pk) == AlCertBundle.errIntegrity)
         out[40] = out[40] ^ 1
         out[300] = out[300] ^ 1
-        expect(AlCertBundle.verifyBundle(out, bufLen: n, requiredFlags: allFlags, replayAlCert: true, requireSigned: true, pk) == AlCertBundle.errIntegrity())
+        expect(AlCertBundle.verifyBundle(out, bufLen: n, requiredFlags: allFlags, replayAlCert: true, requireSigned: true, pk) == AlCertBundle.errIntegrity)
         out[300] = out[300] ^ 1
 
         // Wrong expected pubkey -> errPubKeyMismatch!
         pk[0] = pk[0] ^ 1
-        expect(AlCertBundle.verifyBundle(out, bufLen: n, requiredFlags: allFlags, replayAlCert: true, requireSigned: true, pk) == AlCertBundle.errPubKeyMismatch())
+        expect(AlCertBundle.verifyBundle(out, bufLen: n, requiredFlags: allFlags, replayAlCert: true, requireSigned: true, pk) == AlCertBundle.errPubKeyMismatch)
         pk[0] = pk[0] ^ 1
 
         // Forged RUP cert re-signed cleanly -> caught by AlCertKernel replay (errCertReplay)!
@@ -298,6 +298,6 @@ suite "compiler.pkg.alcert_bundle — Composable .alcert v1 Release Proof Bundle
         let nBad: usize = AlCertBundle.emitBundle(
             flags: allFlags, targetArch: 0x61726D3634, digests, cert, certWords: 9, pk, sig, &out
         )
-        expect(AlCertBundle.verifyBundle(out, bufLen: nBad, requiredFlags: allFlags, replayAlCert: true, requireSigned: true, pk) == AlCertBundle.errCertReplay())
+        expect(AlCertBundle.verifyBundle(out, bufLen: nBad, requiredFlags: allFlags, replayAlCert: true, requireSigned: true, pk) == AlCertBundle.errCertReplay)
     }
 }

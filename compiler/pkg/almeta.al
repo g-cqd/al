@@ -36,15 +36,15 @@ pub struct AlMeta {
     pub static fun maxDeps() -> usize spec { effects no_alloc, no_recursion; ensures result == 1_024 } { 1_024 }
 
     // Section 1 descriptor flag bits (packed into low 16 bits of word 3: `(fieldOffset << 16) | flags`)
-    pub static fun flagPubField() -> u64 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
-    pub static fun flagPrivateField() -> u64 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
-    pub static fun flagSymHasSecret() -> u64 spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
-    pub static fun flagPubFn() -> u64 spec { effects no_alloc, no_recursion; ensures result == 8 } { 8 }
+    pub static var flagPubField: u64 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
+    pub static var flagPrivateField: u64 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
+    pub static var flagSymHasSecret: u64 spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
+    pub static var flagPubFn: u64 spec { effects no_alloc, no_recursion; ensures result == 8 } { 8 }
 
     // Target architecture identifiers mixed into CH-10 `ifaceHash`
-    pub static fun archArm64() -> u32 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
-    pub static fun archAmd64() -> u32 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
-    pub static fun archWasm32() -> u32 spec { effects no_alloc, no_recursion; ensures result == 3 } { 3 }
+    pub static var archArm64: u32 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
+    pub static var archAmd64: u32 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
+    pub static var archWasm32: u32 spec { effects no_alloc, no_recursion; ensures result == 3 } { 3 }
 
     /// Computes exact serialized byte length for a `.almeta` v1 image with `symCount` symbols and `depCount` transitive deps.
     pub static fun encodedSize(symCount: usize, depCount: usize) -> usize
@@ -315,8 +315,8 @@ pub struct AlMeta {
 test "AlMeta v1 round-trip, CH-10 early cutoff on private body edit, and rejection on private field / secret / arch / 1-byte tamper" {
     var syms = Span<u64>(stack: 14)
     // Sym 0: pub fn encrypt; Sym 1: private field of pub struct KeyState (size=32, align=8, offset=16)
-    AlMeta.setSymbolDesc(&syms, idx: 0, nameHash: 0x1111, sigOrTypeHash: 0x2222, sizeBytes: 0, alignBytes: 0, fieldOffset: 0, flags: AlMeta.flagPubFn(), effectsMask: 3, codableTag: 0, staticLetValHash: 0)
-    AlMeta.setSymbolDesc(&syms, idx: 1, nameHash: 0x3333, sigOrTypeHash: 0x4444, sizeBytes: 32, alignBytes: 8, fieldOffset: 16, flags: AlMeta.flagPrivateField(), effectsMask: 0, codableTag: 7, staticLetValHash: 0)
+    AlMeta.setSymbolDesc(&syms, idx: 0, nameHash: 0x1111, sigOrTypeHash: 0x2222, sizeBytes: 0, alignBytes: 0, fieldOffset: 0, flags: AlMeta.flagPubFn, effectsMask: 3, codableTag: 0, staticLetValHash: 0)
+    AlMeta.setSymbolDesc(&syms, idx: 1, nameHash: 0x3333, sigOrTypeHash: 0x4444, sizeBytes: 32, alignBytes: 8, fieldOffset: 16, flags: AlMeta.flagPrivateField, effectsMask: 0, codableTag: 7, staticLetValHash: 0)
     var sec2 = Span<u64>(stack: 4)
     sec2[0] = 0xAA01
     sec2[1] = 0xBB02
@@ -329,44 +329,44 @@ test "AlMeta v1 round-trip, CH-10 early cutoff on private body edit, and rejecti
     deps[3] = 0x4040
 
     var mBase = Span<u8>(stack: 512)
-    let nBase: usize = AlMeta.serialize(pkgIdHash: 0xCAFE_BABE, targetArch: AlMeta.archArm64(), privateBodyDigest: 0x1000, syms, symCount: 2, sec2, deps, depCount: 1, effectSummary: 0x05, alCertDigest: 0x9999, &mBase)
+    let nBase: usize = AlMeta.serialize(pkgIdHash: 0xCAFE_BABE, targetArch: AlMeta.archArm64, privateBodyDigest: 0x1000, syms, symCount: 2, sec2, deps, depCount: 1, effectSummary: 0x05, alCertDigest: 0x9999, &mBase)
     expect(nBase == AlMeta.encodedSize(symCount: 2, depCount: 1) && AlMeta.verifyIntegrity(mBase, length: nBase))
 
     // Round-trip header & Section 1 readback
     var hOut = Span<u64>(stack: 4)
     let hdr: AlMetaHeader = AlMeta.deserializeHeader(mBase, length: nBase, &hOut)
-    expect(hdr.valid && hdr.pkgIdHash == 0xCAFE_BABE && hdr.targetArch == AlMeta.archArm64() && hdr.symCount == 2 && hdr.depCount == 1 && hdr.effectSummary == 0x05 && hdr.alCertDigest == 0x9999)
+    expect(hdr.valid && hdr.pkgIdHash == 0xCAFE_BABE && hdr.targetArch == AlMeta.archArm64 && hdr.symCount == 2 && hdr.depCount == 1 && hdr.effectSummary == 0x05 && hdr.alCertDigest == 0x9999)
     var d1 = Span<u64>(stack: 7)
     expect(AlMeta.readSymbolDesc(mBase, length: nBase, idx: 1, &d1) && d1[0] == 0x3333 && d1[5] == 7)
 
     // 1. Private-body-only edit (privateBodyDigest changes 0x1000 -> 0x9999) => earlyCutoffMatch MUST be TRUE!
     var mPrivEdit = Span<u8>(stack: 512)
-    let nPriv: usize = AlMeta.serialize(pkgIdHash: 0xCAFE_BABE, targetArch: AlMeta.archArm64(), privateBodyDigest: 0x9999_8888, syms, symCount: 2, sec2, deps, depCount: 1, effectSummary: 0x05, alCertDigest: 0x9999, &mPrivEdit)
+    let nPriv: usize = AlMeta.serialize(pkgIdHash: 0xCAFE_BABE, targetArch: AlMeta.archArm64, privateBodyDigest: 0x9999_8888, syms, symCount: 2, sec2, deps, depCount: 1, effectSummary: 0x05, alCertDigest: 0x9999, &mPrivEdit)
     expect(AlMeta.earlyCutoffMatch(mBase, oldLen: nBase, mPrivEdit, newLen: nPriv))
 
     // 2. Editing a PRIVATE field of a pub struct (offset 16 -> 24) => earlyCutoffMatch MUST be FALSE!
     var mOther = Span<u8>(stack: 512)
-    AlMeta.setSymbolDesc(&syms, idx: 1, nameHash: 0x3333, sigOrTypeHash: 0x4444, sizeBytes: 32, alignBytes: 8, fieldOffset: 24, flags: AlMeta.flagPrivateField(), effectsMask: 0, codableTag: 7, staticLetValHash: 0)
-    let nField: usize = AlMeta.serialize(pkgIdHash: 0xCAFE_BABE, targetArch: AlMeta.archArm64(), privateBodyDigest: 0x1000, syms, symCount: 2, sec2, deps, depCount: 1, effectSummary: 0x05, alCertDigest: 0x9999, &mOther)
+    AlMeta.setSymbolDesc(&syms, idx: 1, nameHash: 0x3333, sigOrTypeHash: 0x4444, sizeBytes: 32, alignBytes: 8, fieldOffset: 24, flags: AlMeta.flagPrivateField, effectsMask: 0, codableTag: 7, staticLetValHash: 0)
+    let nField: usize = AlMeta.serialize(pkgIdHash: 0xCAFE_BABE, targetArch: AlMeta.archArm64, privateBodyDigest: 0x1000, syms, symCount: 2, sec2, deps, depCount: 1, effectSummary: 0x05, alCertDigest: 0x9999, &mOther)
     expect(!AlMeta.earlyCutoffMatch(mBase, oldLen: nBase, mOther, newLen: nField))
 
     // 3. Flipping symHasSecretBit on sym 1 => earlyCutoffMatch MUST be FALSE!
-    AlMeta.setSymbolDesc(&syms, idx: 1, nameHash: 0x3333, sigOrTypeHash: 0x4444, sizeBytes: 32, alignBytes: 8, fieldOffset: 16, flags: AlMeta.flagPrivateField() | AlMeta.flagSymHasSecret(), effectsMask: 0, codableTag: 7, staticLetValHash: 0)
-    let nSec: usize = AlMeta.serialize(pkgIdHash: 0xCAFE_BABE, targetArch: AlMeta.archArm64(), privateBodyDigest: 0x1000, syms, symCount: 2, sec2, deps, depCount: 1, effectSummary: 0x05, alCertDigest: 0x9999, &mOther)
+    AlMeta.setSymbolDesc(&syms, idx: 1, nameHash: 0x3333, sigOrTypeHash: 0x4444, sizeBytes: 32, alignBytes: 8, fieldOffset: 16, flags: AlMeta.flagPrivateField | AlMeta.flagSymHasSecret, effectsMask: 0, codableTag: 7, staticLetValHash: 0)
+    let nSec: usize = AlMeta.serialize(pkgIdHash: 0xCAFE_BABE, targetArch: AlMeta.archArm64, privateBodyDigest: 0x1000, syms, symCount: 2, sec2, deps, depCount: 1, effectSummary: 0x05, alCertDigest: 0x9999, &mOther)
     expect(!AlMeta.earlyCutoffMatch(mBase, oldLen: nBase, mOther, newLen: nSec))
 
     // 4. Changing Target.arch (arm64 -> x86_64) => earlyCutoffMatch MUST be FALSE!
-    AlMeta.setSymbolDesc(&syms, idx: 1, nameHash: 0x3333, sigOrTypeHash: 0x4444, sizeBytes: 32, alignBytes: 8, fieldOffset: 16, flags: AlMeta.flagPrivateField(), effectsMask: 0, codableTag: 7, staticLetValHash: 0)
-    let nArch: usize = AlMeta.serialize(pkgIdHash: 0xCAFE_BABE, targetArch: AlMeta.archAmd64(), privateBodyDigest: 0x1000, syms, symCount: 2, sec2, deps, depCount: 1, effectSummary: 0x05, alCertDigest: 0x9999, &mOther)
+    AlMeta.setSymbolDesc(&syms, idx: 1, nameHash: 0x3333, sigOrTypeHash: 0x4444, sizeBytes: 32, alignBytes: 8, fieldOffset: 16, flags: AlMeta.flagPrivateField, effectsMask: 0, codableTag: 7, staticLetValHash: 0)
+    let nArch: usize = AlMeta.serialize(pkgIdHash: 0xCAFE_BABE, targetArch: AlMeta.archAmd64, privateBodyDigest: 0x1000, syms, symCount: 2, sec2, deps, depCount: 1, effectSummary: 0x05, alCertDigest: 0x9999, &mOther)
     expect(!AlMeta.earlyCutoffMatch(mBase, oldLen: nBase, mOther, newLen: nArch))
 
     // 5. Changing Section 2 (@inline(always)/generic/macro/static let) OR transitive depIfaceHash => earlyCutoffMatch MUST be FALSE!
     sec2[0] = 0xAA02
-    let nInl: usize = AlMeta.serialize(pkgIdHash: 0xCAFE_BABE, targetArch: AlMeta.archArm64(), privateBodyDigest: 0x1000, syms, symCount: 2, sec2, deps, depCount: 1, effectSummary: 0x05, alCertDigest: 0x9999, &mOther)
+    let nInl: usize = AlMeta.serialize(pkgIdHash: 0xCAFE_BABE, targetArch: AlMeta.archArm64, privateBodyDigest: 0x1000, syms, symCount: 2, sec2, deps, depCount: 1, effectSummary: 0x05, alCertDigest: 0x9999, &mOther)
     expect(!AlMeta.earlyCutoffMatch(mBase, oldLen: nBase, mOther, newLen: nInl))
     sec2[0] = 0xAA01
     deps[2] = 0x3031
-    let nDep: usize = AlMeta.serialize(pkgIdHash: 0xCAFE_BABE, targetArch: AlMeta.archArm64(), privateBodyDigest: 0x1000, syms, symCount: 2, sec2, deps, depCount: 1, effectSummary: 0x05, alCertDigest: 0x9999, &mOther)
+    let nDep: usize = AlMeta.serialize(pkgIdHash: 0xCAFE_BABE, targetArch: AlMeta.archArm64, privateBodyDigest: 0x1000, syms, symCount: 2, sec2, deps, depCount: 1, effectSummary: 0x05, alCertDigest: 0x9999, &mOther)
     expect(!AlMeta.earlyCutoffMatch(mBase, oldLen: nBase, mOther, newLen: nDep))
 
     // 6. Mutating 1 single byte in .almeta => verifyIntegrity AND earlyCutoffMatch MUST BOTH FAIL!

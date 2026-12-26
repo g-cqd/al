@@ -52,6 +52,31 @@ pub linear struct ProcessOutput {
 
 /// Safe, structured subprocess runner (`Process.run`, `Process.runWithInput`, `Process.shell`).
 pub struct Process: Sendable {
+    private static fun rawRead(_ fd: i32, _ buf: Str, _ len: usize) -> i64 {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { read(fd, buf, len) } }
+    }
+
+    private static fun rawWrite(_ fd: i32, _ buf: Str, _ len: usize) -> i64 {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { write(fd, buf, len) } }
+    }
+
+    private static fun rawPoll(_ fds: Str, _ nfds: u32, _ timeoutMs: i32) -> i32 {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { poll(fds, nfds, timeoutMs) } }
+    }
+
+    private static fun rawWaitpid(_ pid: i32, _ statusOut: Str, _ options: i32) -> i32 {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { waitpid(pid, statusOut, options) } }
+    }
+
+    private static fun rawUsleep(_ usec: u32) {
+        if Target.arch == .wasm32 { return }
+        let _sl: i32 = switch Target.os { case .macOS, .iOS, .linux { usleep(usec) } }
+    }
+
     private static fun buildEnv(_ policy: EnvPolicy, outEnv: inout Span<u64>)
     spec { requires outEnv.count >= 4 } {
         if policy == .cleared {
@@ -74,7 +99,7 @@ pub struct Process: Sendable {
     ) -> bool {
         var eof = false
         for _ in 0..64 {
-            let n: i64 = read(fd, scratch.ptr, scratch.count)
+            let n: i64 = Process.rawRead(fd, scratch.ptr, scratch.count)
             if n > 0 {
                 let got = n as usize
                 let cur: usize = buf.count
@@ -107,7 +132,7 @@ pub struct Process: Sendable {
         for sent < input.count limit 65_536 {
             let rem: usize = input.count -% sent
             let chunk: Span<u8> = input[sent..input.count]
-            let nw: i64 = write(writeFd, chunk.ptr, rem)
+            let nw: i64 = Process.rawWrite(writeFd, chunk.ptr, rem)
             if nw <= 0 {
                 break
             }
@@ -189,7 +214,7 @@ pub struct Process: Sendable {
         let slice: i32 = ProcessValidate.nextPollSliceMs(
             nowNs: now, deadlineNs: deadlineNs, hasDeadline: limits.timeoutMs > 0
         )
-        let _pr: i32 = poll(pfds.ptr, 2, slice)
+        let _pr: i32 = Process.rawPoll(pfds.ptr, 2, slice)
         Process.handlePollFd(&outFd, revents: ProcessPosix.pollRevents(pfds[0]), &outBuf, maxBytes: limits.maxOutputBytes, &truncated, &scratch)
         Process.handlePollFd(&errFd, revents: ProcessPosix.pollRevents(pfds[1]), &errBuf, maxBytes: limits.maxOutputBytes, &truncated, &scratch)
     }
@@ -198,7 +223,7 @@ pub struct Process: Sendable {
         if reaped {
             return
         }
-        let wr: i32 = waitpid(pid, statusBuf.ptr, ProcessPosix.wNoHang)
+        let wr: i32 = Process.rawWaitpid(pid, statusBuf.ptr, ProcessPosix.wNoHang)
         if wr == pid || wr < 0 {
             reaped = true
             if wr < 0 {
@@ -207,7 +232,7 @@ pub struct Process: Sendable {
             return
         }
         if outFd < 0 && errFd < 0 {
-            let _sl: i32 = usleep(1_000)
+            Process.rawUsleep(1_000)
         }
     }
 
@@ -249,7 +274,7 @@ pub struct Process: Sendable {
         }
         if !reaped {
             ProcessPosix.signalProcess(pid, sig: ProcessPosix.sigKill, isolated: limits.newProcessGroup)
-            let _fw: i32 = waitpid(pid, statusBuf.ptr, 0)
+            let _fw: i32 = Process.rawWaitpid(pid, statusBuf.ptr, 0)
         }
         ProcessPosix.closeIfOpen(outFd)
         ProcessPosix.closeIfOpen(errFd)
@@ -276,6 +301,9 @@ pub struct Process: Sendable {
         limits: ProcessLimits = ProcessLimits.defaults()
     ) throws(ProcessError) -> ProcessOutput
     spec { effects io.process } {
+        if Target.arch == .wasm32 {
+            throw .spawnFailed
+        }
         if Substring.fromCString(executable).isEmpty {
             throw .emptyExecutable
         }

@@ -359,12 +359,17 @@ pub struct PostRaCtInsn {
         2 +% mlen
     }
 
+    private static fun x64GroupImmLen(_ op: u8, regOp: u8) -> usize spec { effects no_alloc, no_recursion } {
+        regOp <= 1 ? (op == 0xF6 ? 1 : (op == 0xF7 ? 4 : 0)) : 0
+    }
     private static fun stepX64F6F7FF(_ code: Span<u8>, p: usize, len: usize, op: u8, vio: inout Span<u32>, stats: inout Span<u32>) -> usize
     spec { effects no_alloc, no_recursion; requires p < len && len <= code.count && vio.count >= 1 && stats.count >= 6 } {
         var sib = Span<u8>(stack: 1)
         let mlen: usize = PostRaCtInsn.x64ModrmLen(code, pos: p +% 1, limitLen: len, &sib)
+        var imm: usize = 0
         if p +% 1 < len {
             let regOp: u8 = (code[p +% 1] >> 3) & 7
+            imm = PostRaCtInsn.x64GroupImmLen(op, regOp: regOp)
             if (op == 0xF6 || op == 0xF7) && regOp >= 6 {
                 vio[0] |= PostRaCtInsn.maskSecretDiv()
                 stats[2] +%= 1
@@ -375,33 +380,33 @@ pub struct PostRaCtInsn {
             }
         }
         if sib[0] != 0 { vio[0] |= PostRaCtInsn.maskSecretMemIndex() }
-        1 +% mlen
+        1 +% imm +% mlen
     }
 
-    private static fun isX64AluModrmOp(_ op: u8) -> bool spec { effects no_alloc, no_recursion } {
-        op == 0x85 || op == 0x89 || op == 0x8B || op == 0x31 || op == 0x33 || op == 0x01 || op == 0x03 || op == 0x29 || op == 0x2B || op == 0x21 || op == 0x09
+    private static fun isX64AluModrmOp(_ op: u8) -> bool spec { effects no_alloc, no_recursion } { (op <= 0x3B && (op & 7) <= 3) || (op >= 0x84 && op <= 0x8B) || op == 0x63 }
+    private static fun x64ModrmImmLen(_ op: u8) -> usize spec { effects no_alloc, no_recursion } {
+        (op == 0x69 || op == 0x81 || op == 0xC7) ? 4 : ((op == 0x6B || op == 0x80 || op == 0x83 || op == 0xC0 || op == 0xC1 || op == 0xC6) ? 1 : 0)
     }
-
-    private static fun isX64ShortBranch(_ op: u8) -> bool spec { effects no_alloc, no_recursion } {
-        (op >= 0x70 && op <= 0x7F) || (op >= 0xE0 && op <= 0xE3)
+    private static fun x64AccImmLen(_ op: u8) -> usize spec { effects no_alloc, no_recursion } {
+        (op == 0xA9 || (op <= 0x3D && (op & 7) == 5)) ? 5 : ((op == 0xA8 || (op <= 0x3C && (op & 7) == 4)) ? 2 : 0)
     }
-
-    private static fun isX64OneByteNoOp(_ op: u8) -> bool spec { effects no_alloc, no_recursion } {
-        op == 0x90 || op == 0xC3 || (op >= 0x50 && op <= 0x5F)
-    }
-
-    private static fun stepX64ModrmOp(_ code: Span<u8>, p: usize, len: usize, immBytes: usize, vio: inout Span<u32>) -> usize
+    private static fun isX64ShortBranch(_ op: u8) -> bool spec { effects no_alloc, no_recursion } { (op >= 0x70 && op <= 0x7F) || (op >= 0xE0 && op <= 0xE3) }
+    private static fun isX64OneByteNoOp(_ op: u8) -> bool spec { effects no_alloc, no_recursion } { op == 0x90 || op == 0xC3 || (op >= 0x50 && op <= 0x5F) }
+    private static fun stepX64ModrmOp(_ code: Span<u8>, p: usize, len: usize, immBytes: usize, checkSib: bool, vio: inout Span<u32>) -> usize
     spec { effects no_alloc, no_recursion; requires p < len && len <= code.count && vio.count >= 1 } {
         var sib = Span<u8>(stack: 1)
         let mlen: usize = PostRaCtInsn.x64ModrmLen(code, pos: p +% 1, limitLen: len, &sib)
-        if sib[0] != 0 { vio[0] |= PostRaCtInsn.maskSecretMemIndex() }
+        if checkSib && sib[0] != 0 { vio[0] |= PostRaCtInsn.maskSecretMemIndex() }
         1 +% immBytes +% mlen
     }
-
-    private static fun isX64GroupOp(_ op: u8) -> bool spec { effects no_alloc, no_recursion } {
-        op == 0xF6 || op == 0xF7 || op == 0xFF
+    private static fun stepX64OneByteData(_ code: Span<u8>, p: usize, len: usize, op: u8, vio: inout Span<u32>, stats: inout Span<u32>) -> usize
+    spec { effects no_alloc, no_recursion; requires p < len && len <= code.count && vio.count >= 1 && stats.count >= 6 } {
+        if op == 0xF6 || op == 0xF7 || op == 0xFF { return PostRaCtInsn.stepX64F6F7FF(code, p: p, len: len, op: op, &vio, &stats) }
+        if op == 0x8D { return PostRaCtInsn.stepX64ModrmOp(code, p: p, len: len, immBytes: 0, checkSib: false, &vio) }
+        let immN: usize = PostRaCtInsn.x64ModrmImmLen(op)
+        if immN != 0 { return PostRaCtInsn.stepX64ModrmOp(code, p: p, len: len, immBytes: immN, checkSib: true, &vio) }
+        PostRaCtInsn.isX64AluModrmOp(op) ? PostRaCtInsn.stepX64ModrmOp(code, p: p, len: len, immBytes: 0, checkSib: true, &vio) : 1
     }
-
     private static fun stepX64OneByte(_ code: Span<u8>, p: usize, len: usize, hasRexW: bool, vio: inout Span<u32>, stats: inout Span<u32>) -> usize
     spec { effects no_alloc, no_recursion; requires p < len && len <= code.count && vio.count >= 1 && stats.count >= 6 } {
         let op: u8 = code[p]
@@ -416,9 +421,8 @@ pub struct PostRaCtInsn {
         }
         if PostRaCtInsn.isX64OneByteNoOp(op) { return 1 }
         if op >= 0xB8 && op <= 0xBF { return hasRexW ? 9 : 5 }
-        if PostRaCtInsn.isX64GroupOp(op) { return PostRaCtInsn.stepX64F6F7FF(code, p: p, len: len, op: op, &vio, &stats) }
-        if op == 0xC1 || op == 0x83 { return PostRaCtInsn.stepX64ModrmOp(code, p: p, len: len, immBytes: 1, &vio) }
-        PostRaCtInsn.isX64AluModrmOp(op) ? PostRaCtInsn.stepX64ModrmOp(code, p: p, len: len, immBytes: 0, &vio) : 1
+        let accLen: usize = PostRaCtInsn.x64AccImmLen(op)
+        accLen != 0 ? accLen : PostRaCtInsn.stepX64OneByteData(code, p: p, len: len, op: op, &vio, &stats)
     }
 
     private static fun scanX64Prefixes(_ code: Span<u8>, p0: usize, len: usize, flagsOut: inout Span<u8>) -> usize
@@ -446,10 +450,11 @@ pub struct PostRaCtInsn {
     spec { effects no_alloc, no_recursion; requires p < len && len <= code.count && vio.count >= 1 } {
         let hdr: usize = op == 0xC5 ? 3 : 4
         if p +% hdr >= len { return len -% p }
+        let imm: usize = (op == 0xC4 && (code[p +% 1] & 0x1F) == 3) ? 1 : 0
         var sib = Span<u8>(stack: 1)
         let mlen: usize = PostRaCtInsn.x64ModrmLen(code, pos: p +% hdr, limitLen: len, &sib)
         if sib[0] != 0 { vio[0] |= PostRaCtInsn.maskSecretMemIndex() }
-        hdr +% mlen
+        hdr +% imm +% mlen
     }
 
     /// Audits raw x86_64 machine-code bytes `code[0..byteLen)` (`DIV`/`IDIV`, bare `BSF`/`BSR`, `Jcc`/`JMP r/m`/`CALL r/m`,

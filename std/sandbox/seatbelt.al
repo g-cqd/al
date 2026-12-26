@@ -17,13 +17,21 @@ use al.std.lisp.sexpr
 use al.std.net.posix
 use al.std.sandbox.policy
 
+target(darwin)
 native fun sandbox_init_with_parameters(_ profile: Span<u8>, _ flags: u64, _ params: Span<u64>, _ errBuf: inout Span<u64>) -> i32
+target(darwin)
 native fun sandbox_free_error(_ errPtr: u64)
+target(darwin)
 native fun sandbox_check(_ pid: i32, _ op: u64, _ kind: i32) -> i32
+target(posix)
 native fun getpid() -> i32
+target(posix)
 native fun fork() -> i32
+target(posix)
 native fun waitpid(_ pid: i32, _ status: inout Span<i32>, _ options: i32) -> i32
+target(posix)
 native fun _exit(_ code: i32)
+target(posix)
 native fun open(_ path: Span<u8>, _ flags: i32, _ mode: u32) -> i32
 
 /// Formally verified rule-precedence & subpath-boundary proofs (`AemiSeatbelt.SeatbeltProofs` port, RUP-certified!).
@@ -180,8 +188,26 @@ pub struct Seatbelt: Sendable {
 
     /// Returns `true` iff the current process is already confined by a macOS Seatbelt sandbox (`SH-C13 #3`).
     pub static var isAlreadySandboxed: bool spec { effects no_alloc, no_recursion } {
-        if Target.os != .macOS { return false }
-        sandbox_check(getpid(), 0, 0) != 0
+        if Target.arch == .wasm32 || Target.os != .macOS { return false }
+        switch Target.os {
+            case .macOS { sandbox_check(getpid(), 0, 0) != 0 }
+            default { false }
+        }
+    }
+
+    private static fun invokeSandboxInit(_ sbpl: Span<u8>, _ paramPtrs: Span<u64>) -> i32
+    spec { effects no_alloc, no_recursion } {
+        if Target.arch == .wasm32 || Target.os != .macOS { return -95 }
+        switch Target.os {
+            case .macOS {
+                var errOut = Span<u64>(stack: 1)
+                errOut[0] = 0
+                let rc: i32 = sandbox_init_with_parameters(sbpl, 0, paramPtrs, &errOut)
+                if errOut[0] != 0 { sandbox_free_error(errOut[0]) }
+                rc
+            }
+            default { -95 }
+        }
     }
 
     /// Enforces `policy` in-process on macOS via `sandbox_init_with_parameters` (`-D P<i >= <path>`).
@@ -196,7 +222,7 @@ pub struct Seatbelt: Sendable {
         requires policy.ruleCount <= 128 && policy.ruleCount * 4 <= ruleWords.count && pathPool.count <= 65_536
     } {
         if policy.mode == SandboxMode.off { return 0 }
-        if Target.os != .macOS { return policy.mode == SandboxMode.strict ? -95 : 0 }
+        if Target.arch == .wasm32 || Target.os != .macOS { return policy.mode == SandboxMode.strict ? -95 : 0 }
         if Seatbelt.isAlreadySandboxed {
             return policy.mode == SandboxMode.autoMode ? 1 : -16
         }
@@ -224,11 +250,54 @@ pub struct Seatbelt: Sendable {
             paramPtrs[i * 2 + 1] = valBase +% (vOff as u64)
         }
         paramPtrs[policy.ruleCount * 2] = 0
-        var errOut = Span<u64>(stack: 1)
-        errOut[0] = 0
-        let rc: i32 = sandbox_init_with_parameters(sbpl, 0, paramPtrs, &errOut)
-        if errOut[0] != 0 { sandbox_free_error(errOut[0]) }
-        rc
+        Seatbelt.invokeSandboxInit(sbpl, paramPtrs)
+    }
+
+    private static fun runChildProbe(policy: SandboxPolicy, _ rules: Span<u32>, _ pool: Span<u8>) -> i32
+    spec { effects io.net, io.fs, io.process } {
+        if Target.arch == .wasm32 || Target.os != .macOS { return 0 }
+        let rc: i32 = Seatbelt.applyInProcess(policy: policy, rules, pool)
+        if rc != 0 { return 2 }
+        var forbidden = Span<u8>(stack: 20)
+        let fp: Span<u8> = b"/private/etc/hosts"
+        for i in 0..fp.count { forbidden[i] = fp[i] }
+        forbidden[fp.count] = 0
+        let fdBad: i32 = switch Target.os { case .macOS { open(forbidden, 0, 0) } default { -1 } }
+        if fdBad >= 0 { return 3 }
+        let sock: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockStream, protocolNumber: 0)
+        if sock >= 0 {
+            var addr = Span<u8>(stack: 16)
+            POSIXNet.encodeIPv4(&addr, a: 1, b: 1, c: 1, d: 1, port: 443)
+            let cr: i32 = POSIXNet.connectAddress(sock, addr, length: 16)
+            POSIXNet.closeFileDescriptor(sock)
+            if cr == 0 { return 4 }
+        }
+        var okPath = Span<u8>(stack: 12)
+        let okLit: Span<u8> = b"/dev/null"
+        for i in 0..okLit.count { okPath[i] = okLit[i] }
+        okPath[okLit.count] = 0
+        let fdOk: i32 = switch Target.os { case .macOS { open(okPath, 0, 0) } default { -1 } }
+        if fdOk < 0 { return 5 }
+        POSIXNet.closeFileDescriptor(fdOk)
+        0
+    }
+
+    private static fun runForkedEscapeProbe(policy: SandboxPolicy, _ rules: Span<u32>, _ pool: Span<u8>) -> bool
+    spec { effects io.net, io.fs, io.process } {
+        if Target.arch == .wasm32 || Target.os != .macOS || Seatbelt.isAlreadySandboxed { return true }
+        switch Target.os {
+            case .macOS {
+                let pid: i32 = fork()
+                if pid == 0 {
+                    _exit(Seatbelt.runChildProbe(policy: policy, rules, pool))
+                }
+                if pid <= 0 { return false }
+                var status = Span<i32>(stack: 1)
+                let wr: i32 = waitpid(pid, &status, 0)
+                wr == pid && ((status[0] >> 8) & 0xFF) == 0 && (status[0] & 0x7F) == 0
+            }
+            default { true }
+        }
     }
 }
 
@@ -254,40 +323,5 @@ test "SeatbeltProofs boundary safety, SBPL AST compilation, and LIVE macOS forke
     expect(pr.errorCode == 0 && pr.rootCount >= 9)
 
     // 3. LIVE macOS forked child test: apply compileStrict in child -> /etc/hosts & 1.1.1.1:443 MUST be denied!
-    if Target.os == .macOS && !Seatbelt.isAlreadySandboxed {
-        let pid: i32 = fork()
-        if pid == 0 {
-            let rc: i32 = Seatbelt.applyInProcess(policy: pol, rules, pool)
-            if rc != 0 { _exit(2) }
-            // Attempt unauthorized read of /private/etc/hosts (NOT in allowlist -> MUST fail with EPERM!)
-            var forbidden = Span<u8>(stack: 20)
-            let fp: Span<u8> = b"/private/etc/hosts"
-            for i in 0..fp.count { forbidden[i] = fp[i] }
-            forbidden[fp.count] = 0
-            let fdBad: i32 = open(forbidden, 0, 0)
-            if fdBad >= 0 { _exit(3) }
-            // Attempt unauthorized outbound TCP socket to 1.1.1.1:443 (MUST fail under deny network*!)
-            let sock: i32 = socket(POSIXNet.afInet, POSIXNet.sockStream, 0)
-            if sock >= 0 {
-                var addr = Span<u8>(stack: 16)
-                POSIXNet.encodeIPv4(&addr, a: 1, b: 1, c: 1, d: 1, port: 443)
-                let cr: i32 = connect(sock, addr, 16)
-                let _cl: i32 = close(sock)
-                if cr == 0 { _exit(4) }
-            }
-            // Attempt allowed read of /dev/null (MUST succeed!)
-            var okPath = Span<u8>(stack: 12)
-            let okLit: Span<u8> = b"/dev/null"
-            for i in 0..okLit.count { okPath[i] = okLit[i] }
-            okPath[okLit.count] = 0
-            let fdOk: i32 = open(okPath, 0, 0)
-            if fdOk < 0 { _exit(5) }
-            let _cl2: i32 = close(fdOk)
-            _exit(0)
-        }
-        expect(pid > 0)
-        var status = Span<i32>(stack: 1)
-        let wr: i32 = waitpid(pid, &status, 0)
-        expect(wr == pid && ((status[0] >> 8) & 0xFF) == 0 && (status[0] & 0x7F) == 0)
-    }
+    expect(Seatbelt.runForkedEscapeProbe(policy: pol, rules, pool))
 }
