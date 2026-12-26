@@ -103,6 +103,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
         effects no_alloc, no_recursion
         requires off <= 1_000_000_000 && off + 64 <= blk.count && k.count >= 64
     } {
+        guard Target.arch == .arm64 || Target.arch == .x86_64 else { return }
         var ab: Simd4<u32> = h0
         var ef: Simd4<u32> = h1
         var w0: Simd4<u32> = Simd4<u32>.load(blk, at: off).bswap()
@@ -152,7 +153,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
         h1 = h1.add(ef)
     }
 
-    private target(simd) static fun hashCore(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
+    private static fun hashCoreHw(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
     spec {
         effects no_alloc, no_recursion
         requires totalLength <= msg.count && totalLength <= 1_000_000_000
@@ -253,7 +254,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
         ConstantTime.wipe(&w)
     }
 
-    private target(scalar) static fun hashCore(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
+    private static fun hashCoreScalar(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
     spec {
         effects no_alloc, no_recursion
         requires totalLength <= msg.count && totalLength <= 1_000_000_000
@@ -304,6 +305,19 @@ pub struct SHA256: CryptographicDigest, Sendable {
         }
         ConstantTime.wipe(&blk)
         ConstantTime.wipe(&h)
+    }
+
+    private static fun hashCore(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
+    spec {
+        effects no_alloc, no_recursion
+        requires totalLength <= msg.count && totalLength <= 1_000_000_000
+        requires out.count >= 32
+    } {
+        if Target.arch == .arm64 || Target.arch == .x86_64 {
+            SHA256.hashCoreHw(msg, len: totalLength, &out)
+        } else {
+            SHA256.hashCoreScalar(msg, len: totalLength, &out)
+        }
     }
 
     /// Computes the FIPS 180-4 SHA-256 digest of `msg[0..totalLength)` into `out[0..32)`.

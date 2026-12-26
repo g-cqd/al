@@ -457,6 +457,7 @@ pub struct DriverLlvm {
     }
 
     /// Sets or clears `AL_TEST_FILTER` from `--filter <pat>` (`outPath` when `kind == 2`, `t732`).
+    /// Note: `AL_TEST_STRICT_TARGETS=1` is preserved automatically across both ORC JIT and spawned AOT `--sanitize=all` child runs (`t747`).
     private static fun applyTestFilterEnv(kind: u32, _ outPath: Str) {
         if kind != 2 { return }
         let isDef: bool = DriverFS.strEquals(outPath, "out.ll") || DriverFS.strLength(outPath) == 0

@@ -154,56 +154,124 @@ pub struct LlvmBinPack {
             && (AstArena.tokenMatches(src, tokens[i +% 2], b"always") || AstArena.tokenMatches(src, tokens[i +% 2], b"__always"))
     }
 
+    private static fun matchTargetArchExt(_ src: Span<u8>, _ at: u64) -> u32 {
+        if AstArena.tokenMatches(src, at, b"wasm_simd") || AstArena.tokenMatches(src, at, b"wasm32") { return 6 }
+        if AstArena.tokenMatches(src, at, b"simd") { return 7 }
+        if AstArena.tokenMatches(src, at, b"riscv64") || AstArena.tokenMatches(src, at, b"rvv") { return 8 }
+        AstArena.tokenMatches(src, at, b"x86") ? 9 : 5
+    }
+
     private static fun matchTargetArch(_ src: Span<u8>, _ at: u64) -> u32 {
         if AstArena.tokenMatches(src, at, b"scalar") { return 1 }
-        if AstArena.tokenMatches(src, at, b"neon") { return 2 }
-        if AstArena.tokenMatches(src, at, b"avx2") { return 3 }
+        if AstArena.tokenMatches(src, at, b"neon") || AstArena.tokenMatches(src, at, b"arm64") { return 2 }
+        if AstArena.tokenMatches(src, at, b"avx2") || AstArena.tokenMatches(src, at, b"x86_64") { return 3 }
         if AstArena.tokenMatches(src, at, b"avx512") { return 4 }
-        if AstArena.tokenMatches(src, at, b"wasm_simd") { return 6 }
-        AstArena.tokenMatches(src, at, b"simd") ? 7 : 5
+        LlvmBinPack.matchTargetArchExt(src, at)
+    }
+
+    private static fun matchArchPredLo(_ src: Span<u8>, _ tok: u64, arch: u32, archExt: u32) -> u32 {
+        if AstArena.tokenMatches(src, tok, b"arm64") || AstArena.tokenMatches(src, tok, b"neon") { return arch == 1 ? 2 : 1 }
+        if AstArena.tokenMatches(src, tok, b"x86_64") || AstArena.tokenMatches(src, tok, b"avx2") { return arch == 2 ? 2 : 1 }
+        if AstArena.tokenMatches(src, tok, b"avx512") { return (arch == 2 && archExt >= 1 && archExt <= 3) ? 2 : 1 }
+        0
+    }
+
+    private static fun matchArchPredHi(_ src: Span<u8>, _ tok: u64, arch: u32, archExt: u32) -> u32 {
+        if AstArena.tokenMatches(src, tok, b"wasm32") || AstArena.tokenMatches(src, tok, b"wasm_simd") { return arch == 3 ? 2 : 1 }
+        if AstArena.tokenMatches(src, tok, b"riscv64") { return arch == 4 ? 2 : 1 }
+        if AstArena.tokenMatches(src, tok, b"rvv") { return (arch == 4 && archExt == 6) ? 2 : 1 }
+        if AstArena.tokenMatches(src, tok, b"x86") { return arch == 5 ? 2 : 1 }
+        0
+    }
+
+    private static fun matchOsPtrPred(_ src: Span<u8>, _ tok: u64, targetCode: u32) -> bool {
+        let os: u32 = TargetFactsEval.activeCase(1, targetCode: targetCode)
+        if AstArena.tokenMatches(src, tok, b"macos") { return os == 1 }
+        if AstArena.tokenMatches(src, tok, b"darwin") { return os == 1 || os == 2 }
+        if AstArena.tokenMatches(src, tok, b"linux") { return os == 3 }
+        let ptrBits: u64 = TargetFactsEval.activeScalar(4, targetCode: targetCode)
+        AstArena.tokenMatches(src, tok, b"ptr64") ? (ptrBits == 64) : (AstArena.tokenMatches(src, tok, b"ptr32") && ptrBits == 32)
+    }
+
+    private static fun matchSinglePred(_ src: Span<u8>, _ tok: u64, targetCode: u32) -> bool {
+        if AstArena.tokenMatches(src, tok, b"scalar") || AstArena.tokenMatches(src, tok, b"posix") { return true }
+        let arch: u32 = TargetFactsEval.activeCase(2, targetCode: targetCode)
+        let archExt: u32 = (targetCode >> 12) & 7
+        if AstArena.tokenMatches(src, tok, b"simd") { return arch <= 3 || (arch == 4 && archExt == 6) }
+        let lo: u32 = LlvmBinPack.matchArchPredLo(src, tok, arch: arch, archExt: archExt)
+        if lo != 0 { return lo == 2 }
+        let hi: u32 = LlvmBinPack.matchArchPredHi(src, tok, arch: arch, archExt: archExt)
+        if hi != 0 { return hi == 2 }
+        LlvmBinPack.matchOsPtrPred(src, tok, targetCode: targetCode)
+    }
+
+    private static fun findTargetParenBefore(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> usize {
+        let hi = nameToken as usize
+        if hi == 0 || hi >= tokens.count { return 0xFFFF_FFFF }
+        let lo: usize = hi > 48 ? (hi -% 48) : 0
+        var i: usize = hi
+        for i > lo limit 48 {
+            i -%= 1
+            let tk: u8 = tokenKind(tokens[i])
+            if LlvmBinPack.isDeclBoundaryTok(tk) { return 0xFFFF_FFFF }
+            if tk == 25 && AstArena.tokenMatches(src, tokens[i], b"target") && i +% 2 < hi && tokenKind(tokens[i +% 1]) == 35 {
+                return i +% 1
+            }
+        }
+        0xFFFF_FFFF
+    }
+
+    private static fun targetPredsMatchAt(_ src: Span<u8>, _ tokens: Span<u64>, lpIdx: usize, targetCode: u32) -> bool {
+        var j: usize = lpIdx +% 1
+        var saw = false
+        for j < tokens.count && tokenKind(tokens[j]) != 36 limit 32 {
+            if tokenKind(tokens[j]) == 39 { j +%= 1
+                continue }
+            saw = true
+            if !LlvmBinPack.matchSinglePred(src, tokens[j], targetCode: targetCode) { return false }
+            j +%= 1
+        }
+        saw
     }
 
     /// Scans tokens immediately preceding `nameToken` for `@inline(always)` / `@inline(__always)`.
     pub static fun hasInlineAlwaysAttr(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> bool {
         let hi = nameToken as usize
-        if hi == 0 || hi >= tokens.count {
-            return false
-        }
+        if hi == 0 || hi >= tokens.count { return false }
         let lo: usize = hi > 32 ? (hi -% 32) : 0
         var i: usize = hi
         for i > lo limit 32 {
             i -%= 1
-            if LlvmBinPack.isDeclBoundaryTok(tokenKind(tokens[i])) {
-                return false
-            }
-            if LlvmBinPack.isInlineAlwaysAt(src, tokens, i: i, hi: hi) {
-                return true
-            }
+            if LlvmBinPack.isDeclBoundaryTok(tokenKind(tokens[i])) { return false }
+            if LlvmBinPack.isInlineAlwaysAt(src, tokens, i: i, hi: hi) { return true }
         }
         false
     }
 
-    /// Scans tokens immediately preceding `nameToken` for `target(scalar|neon|avx2|avx512)` (works on BOTH free functions and struct methods).
+    /// Evaluates whether the optional `target(<predicates>)` modifier immediately preceding `nameToken`
+    /// matches `targetCode` (returns `true` when no `target(...)` modifier is present).
+    pub static fun targetPredicatesMatch(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32, targetCode: u32) -> bool {
+        let lp: usize = LlvmBinPack.findTargetParenBefore(src, tokens, nameToken: nameToken)
+        lp == 0xFFFF_FFFF ? true : LlvmBinPack.targetPredsMatchAt(src, tokens, lpIdx: lp, targetCode: targetCode)
+    }
+
+    /// Scans tokens immediately preceding `nameToken` for `target(scalar|neon|avx2|avx512|wasm_simd|simd|arm64|x86_64|...)`.
+    /// Works on single-predicate and comma-separated multi-predicate `target(...)` modifiers on free functions and struct methods.
     pub static fun targetCodeForFun(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
-        let hi = nameToken as usize
-        if hi == 0 || hi >= tokens.count {
-            return 0
-        }
-        let lo: usize = hi > 32 ? (hi -% 32) : 0
-        var i: usize = hi
-        for i > lo limit 32 {
-            i -%= 1
-            let tk: u8 = tokenKind(tokens[i])
-            if LlvmBinPack.isDeclBoundaryTok(tk) {
-                return 0
+        let lp: usize = LlvmBinPack.findTargetParenBefore(src, tokens, nameToken: nameToken)
+        if lp == 0xFFFF_FFFF { return 0 }
+        var j: usize = lp +% 1
+        var firstCode: u32 = 0
+        var count: u32 = 0
+        for j < tokens.count && tokenKind(tokens[j]) != 36 limit 32 {
+            if tokenKind(tokens[j]) != 39 {
+                let c: u32 = LlvmBinPack.matchTargetArch(src, tokens[j])
+                if count == 0 { firstCode = c }
+                count +%= 1
             }
-            if tk == 25 && AstArena.tokenMatches(src, tokens[i], b"target") && i +% 3 < hi
-                && tokenKind(tokens[i +% 1]) == 35 && tokenKind(tokens[i +% 3]) == 36
-            {
-                return LlvmBinPack.matchTargetArch(src, tokens[i +% 2])
-            }
+            j +%= 1
         }
-        0
+        count > 1 ? 10 : firstCode
     }
 
     /// Packs method/divergence/visibility/alwaysinline/readonly-self flags into the binary record header flags word.
@@ -237,8 +305,13 @@ pub struct LlvmBinPack {
         wIdx < cur.count ? (((cur[wIdx] >> (((idx & 3) *% 8) as u32)) & 0xFF) as u8) : 0
     }
 
-    /// Checks whether a test declaration's string literal name matches the optional packed `--filter` pattern in `cur[14..31]`.
+    /// Checks whether a test declaration's optional `target(...)` modifier matches the active target AND its
+    /// string literal title matches the optional packed `--filter` pattern in `cur[14..31]`.
     pub static fun testMatchesFilter(_ src: Span<u8>, _ tokens: Span<u64>, testTok: u32, _ cur: Span<u32>) -> bool {
+        let tgtCode: u32 = cur.count >= 11 ? cur[10] : 0
+        if !LlvmBinPack.targetPredicatesMatch(src, tokens, nameToken: testTok, targetCode: tgtCode) {
+            return false
+        }
         if cur.count < 16 || cur[14] == 0 || (testTok as usize) >= tokens.count {
             return true
         }
@@ -292,7 +365,23 @@ pub struct LlvmBinPack {
         foundMask
     }
 
-    /// Selects whether a `target(scalar|neon|avx2|avx512|wasm_simd|simd)` function or struct-method variant should be emitted for the active target.
+    private static fun hasSiblingWithName(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        dOffset: usize, dCount: usize, fnNode: u32, myHash: u64
+    ) -> bool {
+        for i in 0..dCount {
+            if dOffset +% i >= extra.count { break }
+            let d: u32 = extra[dOffset +% i]
+            if d != fnNode && AstArena.nodeKind(ast, d) == AstKind.funDeclaration
+                && SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, d)) == myHash
+            {
+                return true
+            }
+        }
+        false
+    }
+
+    /// Selects whether a `target(<predicates>)` function or struct-method variant should be emitted for the active target.
     pub static fun shouldEmitTargetVariant(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         dOffset: usize, dCount: usize, fnNode: u32, targetCode: u32
@@ -300,8 +389,16 @@ pub struct LlvmBinPack {
         let myTok: u32 = AstArena.nodeToken(ast, fnNode)
         let tCode: u32 = LlvmBinPack.targetCodeForFun(src, tokens, nameToken: myTok)
         if tCode == 0 { return true }
-        let pref: u32 = LlvmBinPack.preferredTargetCode(targetCode)
         let myHash: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: myTok)
+        // Composable multi-predicate or non-legacy standalone `target(...)` (e.g. `target(arm64, macos)`, `target(linux)`):
+        // evaluate predicates directly when not part of a legacy multi-version sibling group!
+        if tCode >= 8 || tCode == 5 {
+            return LlvmBinPack.targetPredicatesMatch(src, tokens, nameToken: myTok, targetCode: targetCode)
+        }
+        if !LlvmBinPack.hasSiblingWithName(src, tokens, ast, extra, dOffset: dOffset, dCount: dCount, fnNode: fnNode, myHash: myHash) {
+            return LlvmBinPack.targetPredicatesMatch(src, tokens, nameToken: myTok, targetCode: targetCode)
+        }
+        let pref: u32 = LlvmBinPack.preferredTargetCode(targetCode)
         let foundMask: u32 = LlvmBinPack.scanSiblingTargetMask(src, tokens, ast, extra, dOffset: dOffset, dCount: dCount, pref: pref, myHash: myHash)
         if (foundMask & 1) != 0 { return tCode == pref }
         if targetCode <= 2 && (foundMask & 2) != 0 { return tCode == 7 }

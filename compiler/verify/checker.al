@@ -12,6 +12,7 @@ use compiler.verify.checker_walk
 
 use compiler.abi.wire
 use compiler.ast.arena
+use compiler.checker.target_prop
 use compiler.emit.llvm_obj
 use compiler.parser.cursor
 use compiler.sema.symbols
@@ -186,7 +187,9 @@ pub struct SelfHostCheck {
             var lcnt = Span<u32>(stack: 2)
             lcnt[0] = 0
             SelfHostCheck.seedParamOwners(src, tokens, ast, extra, functionNode: functionNode, &lkeys, &lowners, &lcnt)
+            let savedMask: u32 = TargetProp.pushFunVariantRep(src, tokens, nameToken: AstArena.nodeToken(ast, functionNode), &rep)
             SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: body, depth: 0, &rep)
+            if rep.count >= 11 { rep[10] = savedMask }
             let semErrs: usize = SelfHostCheck.runSemIrAudit(src, tokens, ast, extra, functionNode: functionNode, bodyNode: body, &rep)
             if semErrs > 0 && rep.count >= 3 {
                 rep[2] +%= (semErrs as u32)

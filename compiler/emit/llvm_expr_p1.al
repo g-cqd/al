@@ -385,7 +385,7 @@ pub struct LlvmExprP1 {
         if fk == 0 { return LlvmPrimProps.tryEmitStaticProp(src, tokens, ast, node: node, &ir, &bst) }
         let tc: u32 = bst.count >= 80 ? bst[79] : 0
         if fk == 4 { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, TargetFactsEval.activeScalar(4, targetCode: tc)) }
-        if fk == 5 { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, TargetFactsEval.activeScalar(5, targetCode: tc)) }
+        if fk >= 5 && fk <= 10 { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, TargetFactsEval.activeScalar(fk, targetCode: tc)) }
         // Target.os/arch/environment as a runtime value, or unknown/minimumOS fact -> fail loud rc=22.
         LlvmEmitErr.record(&bst, code: LlvmEmitErr.runtimeTargetFact(), tok: AstArena.nodeToken(ast, node))
         LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0)

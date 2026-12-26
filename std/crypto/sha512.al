@@ -80,7 +80,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
     }
 
     @inline(always)
-    private static fun round2Hw(
+    private target(neon) static fun round2Hw(
         s0: inout Simd2<u64>, s1: inout Simd2<u64>, s2: inout Simd2<u64>, s3: inout Simd2<u64>, wk: Simd2<u64>
     )
     spec { effects no_alloc, no_recursion } {
@@ -95,7 +95,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
     }
 
     @inline(always)
-    private static fun sched2Hw(
+    private target(neon) static fun sched2Hw(
         _ w0: Simd2<u64>, _ w1: Simd2<u64>, _ w4: Simd2<u64>, _ w5: Simd2<u64>, _ w7: Simd2<u64>
     ) -> Simd2<u64>
     spec { effects no_alloc, no_recursion } {

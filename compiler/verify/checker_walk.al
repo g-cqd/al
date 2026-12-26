@@ -2,6 +2,7 @@
 proven mod compiler.verify.checker_walk
 
 use compiler.ast.arena
+use compiler.checker.target_prop
 use compiler.emit.llvm_obj
 use compiler.parser.cursor
 use compiler.sema.intrinsic_registry
@@ -94,11 +95,10 @@ pub struct SelfHostCheckWalk {
                 rep[2] +%= 1
                 return true
             }
-            let reqFeat: u32 = IntrinsicRegistry.descRequiredFeatures(desc)
+            let reqFeat: u32 = TargetProp.requiredFeaturesForIntrinsic(src, tokens, ownerKind: ownerKind, nameTok: callTok, desc: desc)
             if reqFeat != 0 && rep.count >= 3 {
                 let enc: u32 = rep.count >= 11 ? rep[10] : 0
-                let avail: u32 = IntrinsicRegistry.resolveFeatureMask(enc)
-                if (reqFeat & (~avail)) != 0 {
+                if !TargetProp.isFeatureAvailable(enc, reqFeat: reqFeat) {
                     SelfHostCheckWalk.recordFirstErrTok(&rep, tok: callTok, subKind: IntrinsicRegistry.diagMissingFeature())
                     rep[2] +%= 1
                 }
@@ -353,22 +353,6 @@ pub struct SelfHostCheckWalk {
         for i in 0..n { SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: kids[i], depth: depth +% 1, &rep) }
     }
 
-    private static fun archGuardGrant(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, condNode: u32, forElse: bool) -> u32 {
-        if condNode == 0 || AstArena.nodeKind(ast, condNode) != AstKind.binary { return 0 }
-        let op: u32 = AstArena.nodeAux(ast, condNode)
-        if (op != 48 && op != 49) || ((op == 48) == forElse) { return 0 }
-        let rhs: u32 = AstArena.nodeB(ast, condNode)
-        if TargetFactsEval.targetMemberKind(src, tokens, ast, node: AstArena.nodeA(ast, condNode)) != 2 || rhs == 0 || AstArena.nodeKind(ast, rhs) != AstKind.member || AstArena.nodeA(ast, rhs) != 0 { return 0 }
-        let ord: u32 = TargetFactsEval.caseOrdinal(src, tokens, fk: 2, caseTok: AstArena.nodeToken(ast, rhs))
-        ord == 1 ? IntrinsicRegistry.arm64Features() : (ord == 2 ? IntrinsicRegistry.x64Features() : 0)
-    }
-
-    private static fun applyFeatGrant(rep: inout Span<u32>, grant: u32) -> u32 {
-        let saved: u32 = rep.count >= 11 ? rep[10] : 0
-        if grant != 0 && rep.count >= 11 { rep[10] = IntrinsicRegistry.encodeTargetMask(IntrinsicRegistry.resolveFeatureMask(saved) | grant) }
-        saved
-    }
-
     private static fun checkControlStmt(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, lkeys: inout Span<u32>, lowners: inout Span<u32>, lcnt: inout Span<u32>,
@@ -380,20 +364,31 @@ pub struct SelfHostCheckWalk {
             SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: condN, depth: 0, &rep)
             let pair = AstArena.nodeB(ast, st) as usize
             if pair +% 1 < extra.count {
-                let s0: u32 = SelfHostCheckWalk.applyFeatGrant(&rep, grant: SelfHostCheckWalk.archGuardGrant(src, tokens, ast, condNode: condN, forElse: false))
+                var pm = Span<u32>(stack: 2)
+                TargetProp.evalPredicateMask(src, tokens, ast, condNode: condN, depth: 0, &pm)
+                let s0: u32 = TargetProp.pushNarrowedRep(&rep, predMask: pm[0])
                 SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: extra[pair], depth: depth +% 1, &rep)
-                if rep.count >= 11 { rep[10] = s0 }
-                let s1: u32 = SelfHostCheckWalk.applyFeatGrant(&rep, grant: SelfHostCheckWalk.archGuardGrant(src, tokens, ast, condNode: condN, forElse: true))
+                TargetProp.restoreRep(&rep, saved: s0)
+                let s1: u32 = TargetProp.pushNarrowedRep(&rep, predMask: pm[1])
                 SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: extra[pair +% 1], depth: depth +% 1, &rep)
-                if rep.count >= 11 { rep[10] = s1 }
+                TargetProp.restoreRep(&rep, saved: s1)
             }
             return
         }
         if k == AstKind.switchStatement {
-            SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeA(ast, st), depth: 0, &rep)
+            let scrut: u32 = AstArena.nodeA(ast, st)
+            SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: scrut, depth: 0, &rep)
+            let fk: u32 = TargetFactsEval.targetMemberKind(src, tokens, ast, node: scrut)
             let off = AstArena.nodeB(ast, st) as usize
             let cnt = AstArena.nodeAux(ast, st) as usize
-            for i in 0..cnt { if off +% i < extra.count { SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: AstArena.nodeB(ast, extra[off +% i]), depth: depth +% 1, &rep) } }
+            var cov = Span<u32>(stack: 1)
+            for i in 0..cnt {
+                if off +% i >= extra.count { break }
+                let arm: u32 = extra[off +% i]
+                let sv: u32 = TargetProp.pushSwitchArmRep(src, tokens, ast, extra, fk: fk, armNode: arm, &cov, &rep)
+                SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: AstArena.nodeB(ast, arm), depth: depth +% 1, &rep)
+                TargetProp.restoreRep(&rep, saved: sv)
+            }
             return
         }
         if k == AstKind.doCatchStatement {
@@ -442,12 +437,16 @@ pub struct SelfHostCheckWalk {
             SelfHostCheckWalk.checkStatementWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, st: blk, depth: depth +% 1, &rep)
             return
         }
+        let savedMask: u32 = rep.count >= 11 ? rep[10] : 0
         let off = AstArena.nodeA(ast, blk) as usize
         let cnt = AstArena.nodeB(ast, blk) as usize
         for i in 0..cnt {
             if off +% i >= extra.count { break }
-            SelfHostCheckWalk.checkStatementWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, st: extra[off +% i], depth: depth, &rep)
+            let st: u32 = extra[off +% i]
+            SelfHostCheckWalk.checkStatementWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, st: st, depth: depth, &rep)
+            TargetProp.applyEarlyReturnRep(src, tokens, ast, extra, st: st, &rep)
         }
+        if rep.count >= 11 { rep[10] = savedMask }
     }
 }
 

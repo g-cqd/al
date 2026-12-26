@@ -8,6 +8,7 @@ use compiler.driver.al1_driver
 use compiler.driver.al_asm_targets
 use compiler.driver.al_diag
 use compiler.driver.al_diag_emit
+use compiler.driver.al_discover
 use compiler.driver.al_fs
 use compiler.driver.al_lint_dir
 use compiler.driver.al_llvm
@@ -80,6 +81,7 @@ pub struct DriverCliAux {
 
     pub static fun isFlag(_ arg: Str) -> bool {
         DriverFS.strEquals(arg, "--auto") || DriverFS.strEquals(arg, "--single-thread")
+            || DriverFS.strEquals(arg, "--list") || DriverFS.strEquals(arg, "--json")
             || DriverCliAux.isOptLevelFlag(arg) || DriverCliAux.isFeatureFlag(arg)
             || DriverDiag.isDiagInlineFlag(arg)
     }
@@ -318,10 +320,13 @@ pub struct DriverCliAux {
         if x86Bits != 0 { return base | x86Bits }
         if DriverFS.strEquals(val, "riscv64") { return base | 64 | (5 << 24) }
         if DriverFS.strEquals(val, "riscv64-rvv") { return base | 64 | (6 << 24) }
+        if DriverFS.strEquals(val, "all") { return base | 64 | (7 << 24) }
         if DriverFS.strEquals(val, "wasm32") || DriverFS.strEquals(val, "wasm") { return base | 64 }
         if DriverFS.strEquals(val, "metal-air") || DriverFS.strEquals(val, "air64") { return base | 96 }
         DriverFS.strEquals(val, "arm64-ios") ? (base | 0x4000_0000) : (DriverFS.strEquals(val, "arm64-iossim") ? (base | 0x8000_0000) : base)
     }
+    /// Maps CLI `optFlags` target bits into the encoded `IntrinsicRegistry` `rep[10]` feature mask (`0x1000 | avail`, or `0` for host default).
+    pub static fun targetMaskForOptFlags(_ optFlags: u32) -> u32 { ((optFlags >> 5) & 3) == 1 ? 0x1007 : (((optFlags >> 5) & 3) >= 2 ? 0x1000 : 0) }
     pub static fun kindForMode(_ modeCode: u32) -> u32 { modeCode == 6 ? 0 : (modeCode == 7 ? 1 : (modeCode == 8 ? 2 : 3)) }
     pub static fun isAutoDefault(_ modeCode: u32) -> u64 { modeCode >= 1 && modeCode <= 5 ? 1 : 0 }
 
@@ -335,8 +340,10 @@ pub struct DriverCliAux {
         kind[0] != 0 && DriverPkgCli.consumeOptValueFlag("--timeout", val, &optBox)
     }
 
-    /// Dispatches `al test --concurrency=pct` (`t620`) or `al test --batch` (`t622`), returning `-1` for normal test execution.
+    /// Dispatches `al test --list` (`t745`), `--concurrency=pct` (`t620`), or `--batch` (`t622`), returning `-1` for normal test execution.
     pub static fun trySpecialTestMode(_ selfBin: Str, argc: i32, _ argv: Str) -> i32 {
+        let lrc: i32 = DriverDiscover.tryRunTestList(argc: argc, argv)
+        if lrc >= 0 { return lrc }
         if DriverAsmTargets.hasPctFlag(argc: argc, argv) { return DriverAsmTargets.runPctTest(selfBin, argc: argc, argv) }
         DriverCliAux.hasBatchFlag(argc: argc, argv) ? DriverCliAux.runBatchTest(selfBin, argc: argc, argv) : -1
     }
@@ -356,19 +363,15 @@ pub struct DriverCliAux {
             if DriverFS.strEquals(arg, "--batch") { i +%= 1 }
             else if (DriverLlvmOpt.isCliValueFlag(arg) || DriverDiag.isDiagValueFlag(arg)) && i +% 1 < nArgs {
                 let fc = meta[0] as usize
-                if fc +% 2 <= flags.count {
-                    flags[fc] = argvPtr[i]
+                if fc +% 2 <= flags.count { flags[fc] = argvPtr[i]
                     flags[fc +% 1] = argvPtr[i +% 1]
-                    meta[0] +%= 2
-                }
+                    meta[0] +%= 2 }
                 i +%= 2
             } else {
                 if DriverFS.strEquals(arg, "--auto") { meta[2] = 1 }
                 if (arg as *u8)[0] == 45 {
-                    if (meta[0] as usize) < flags.count {
-                        flags[meta[0] as usize] = argvPtr[i]
-                        meta[0] +%= 1
-                    }
+                    if (meta[0] as usize) < flags.count { flags[meta[0] as usize] = argvPtr[i]
+                        meta[0] +%= 1 }
                 } else if (meta[1] as usize) < files.count {
                     files[meta[1] as usize] = argvPtr[i]
                     meta[1] +%= 1
@@ -386,10 +389,8 @@ pub struct DriverCliAux {
         DriverCliAux.splitBatchArgs(argc: argc, argv as *u64, &flags, &files, &meta)
         let nFlags = meta[0] as usize
         let nFiles = meta[1] as usize
-        if nFiles == 0 {
-            DriverFS.printStr("al test --batch: no test files specified\n")
-            return 1
-        }
+        if nFiles == 0 { DriverFS.printStr("al test --batch: no test files specified\n")
+            return 1 }
         var cArgv = Span<u64>(stack: 104)
         cArgv[0] = selfBin as u64
         cArgv[1] = "test" as u64
@@ -414,11 +415,9 @@ pub struct DriverCliAux {
         _ argvPtr: *u64, i: usize, nArgs: usize, optBox: inout Span<u32>, parsed: inout Span<u64>, counts: inout Span<u32>
     ) -> usize {
         let arg = argvPtr[i] as Str
-        if DriverFS.strEquals(arg, "--auto") {
-            parsed[0] = 1
+        if DriverFS.strEquals(arg, "--auto") { parsed[0] = 1
             counts[1] = 1
-            return 1
-        }
+            return 1 }
         let pgoP: Str = DriverLlvmOpt.pgoPathFromArg(arg)
         if (pgoP as *u8)[0] != 0 { parsed[5] = pgoP as u64 }
         if DriverCliAux.parseOptOrEqFlag(arg, &optBox) { return 1 }

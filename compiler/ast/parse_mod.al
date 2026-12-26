@@ -39,8 +39,9 @@ pub struct AstModParser {
                 flags |= AstParseExt.parseAttributeFlags(src, tokens, &st)
                 continue
             }
+            let prevPos: u32 = st[0]
             let tf: u32 = AstModMembers.parseTargetModifier(src, tokens, &st)
-            if tf != 0 {
+            if st[0] != prevPos {
                 flags |= tf
                 continue
             }
@@ -159,7 +160,10 @@ pub struct AstModParser {
     }
 
     private static fun skipSuiteTestModifiers(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) {
-        for _ in 0..4 {
+        for _ in 0..8 {
+            let before: u32 = st[0]
+            let _tf: u32 = AstModMembers.parseTargetModifier(src, tokens, &st)
+            if st[0] != before { continue }
             let m0: u64 = AstArena.cur(tokens, st)
             if tokenKind(m0) == 25 && tokenLength(m0) == 10 && tokenOffset(m0) < src.count && src[tokenOffset(m0)] == 115 {
                 let _ser: u32 = AstArena.bump(tokens, &st)
@@ -225,6 +229,26 @@ pub struct AstModParser {
         0
     }
 
+    private static fun tryParseTargetExternBlock(
+        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>,
+        st: inout Span<u32>, decls: inout Span<u32>, at nIn: usize, outN: inout Span<usize>
+    ) -> bool {
+        let saved: u32 = st[0]
+        var extFlags = Span<u32>(stack: 1)
+        if AstModFn.tryParseExternBlockHeader(src, tokens, &st, &extFlags) {
+            outN[0] = AstModFn.parseExternBlockBody(src, tokens, &ast, &extra, &st, &decls, at: nIn, blockFlags: extFlags[0])
+            return true
+        }
+        // Support `target(...) [pub|private] extern "C" { ... }` and `[pub|private] target(...) extern "C" { ... }`
+        let _tf: u32 = AstModMembers.parseTargetModifier(src, tokens, &st)
+        if st[0] != saved && AstModFn.tryParseExternBlockHeader(src, tokens, &st, &extFlags) {
+            outN[0] = AstModFn.parseExternBlockBody(src, tokens, &ast, &extra, &st, &decls, at: nIn, blockFlags: extFlags[0])
+            return true
+        }
+        st[0] = saved
+        false
+    }
+
     private static fun parseModuleItem(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>,
         st: inout Span<u32>, decls: inout Span<u32>, at nIn: usize
@@ -247,9 +271,9 @@ pub struct AstModParser {
         if mt != 0 {
             return mt == 2 ? (nIn +% 1) : nIn
         }
-        var extFlags = Span<u32>(stack: 1)
-        if AstModFn.tryParseExternBlockHeader(src, tokens, &st, &extFlags) {
-            return AstModFn.parseExternBlockBody(src, tokens, &ast, &extra, &st, &decls, at: nIn, blockFlags: extFlags[0])
+        var extN = Span<usize>(stack: 1)
+        if AstModParser.tryParseTargetExternBlock(src, tokens, &ast, &extra, &st, &decls, at: nIn, &extN) {
+            return extN[0]
         }
         AstModParser.pushDeclBounded(AstModParser.parseTopDeclaration(src, tokens, &ast, &extra, &st), n: nIn, &decls, &st)
     }

@@ -78,12 +78,8 @@ pub struct DriverCapiRtBuf {
         ps[0] = ct[6]
         ps[1] = ct[5]
         let lim: usize = splitDmp ? 2 : 3
-        for k in 0..lim {
-            DriverCapiRtBuf.emitRawLoadStoreOne(api, ct, &ps, k: k)
-        }
-        if splitDmp {
-            DriverCapiRtBuf.emitSplitDmpRawU64(api, ct, ps)
-        }
+        for k in 0..lim { DriverCapiRtBuf.emitRawLoadStoreOne(api, ct, &ps, k: k) }
+        if splitDmp { DriverCapiRtBuf.emitSplitDmpRawU64(api, ct, ps) }
     }
 
     pub static fun initRawBufCore(_ api: Span<u64>, _ ct: Span<u64>) {
@@ -222,105 +218,68 @@ pub struct DriverCapiRtBuf {
         ekF
     }
 
-    /// Emits `Atomic__load/store/fetchAdd/fetchSubtract/compareExchange` as either hardware `seq_cst`
-    /// atomics (`demote == false`) or single-thread scalar loads/stores/add/sub/select (`demote == true`,
-    /// `--whole-program` atomic demotion).
-    pub static fun initAtomicOps32(_ api: Span<u64>, _ ct: Span<u64>, demote: bool) {
-        let empty: u64 = ""
+    private static fun emitAtomicLoadStore(_ api: Span<u64>, _ ct: Span<u64>, ty: u64, aln: u64, demote: bool, _ ldNm: Str, _ stNm: Str) {
+        let em: u64 = ""
         let b: u64 = ct[19]
-        var ps = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 2)
         ps[0] = ct[6]
-        let ldF: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Atomic32__load", fty: DriverCapiRtCore.c4(api[13], ct[4], ps.rawPtr as u64, 1, 0))
-        let ldV: u64 = DriverCapiRtCore.c4(api[33], b, ct[4], DriverCapiRtCore.c2(api[5], ldF, 0), empty)
-        let _la: u64 = DriverCapiRtCore.c2(api[68], ldV, 4)
-        if !demote {
-            let _lo: u64 = DriverCapiRtCore.c2(api[92], ldV, 7)
-        }
+        let ldF: u64 = DriverCapiRtCore.defineInternalFn(api, ct, ldNm, fty: DriverCapiRtCore.c4(api[13], ty, ps.rawPtr as u64, 1, 0))
+        let ldV: u64 = DriverCapiRtCore.c4(api[33], b, ty, DriverCapiRtCore.c2(api[5], ldF, 0), em)
+        let _la: u64 = DriverCapiRtCore.c2(api[68], ldV, aln)
+        if !demote { let _lo: u64 = DriverCapiRtCore.c2(api[92], ldV, 7) }
         let _rl: u64 = DriverCapiRtCore.c2(api[55], b, ldV)
-        ps[1] = ct[4]
-        let stF: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Atomic32__store", fty: DriverCapiRtCore.c4(api[13], ct[0], ps.rawPtr as u64, 2, 0))
+        ps[1] = ty
+        let stF: u64 = DriverCapiRtCore.defineInternalFn(api, ct, stNm, fty: DriverCapiRtCore.c4(api[13], ct[0], ps.rawPtr as u64, 2, 0))
         let stV: u64 = DriverCapiRtCore.c3(api[34], b, DriverCapiRtCore.c2(api[5], stF, 1), DriverCapiRtCore.c2(api[5], stF, 0))
-        let _sa: u64 = DriverCapiRtCore.c2(api[68], stV, 4)
-        if !demote {
-            let _so: u64 = DriverCapiRtCore.c2(api[92], stV, 7)
-        }
+        let _sa: u64 = DriverCapiRtCore.c2(api[68], stV, aln)
+        if !demote { let _so: u64 = DriverCapiRtCore.c2(api[92], stV, 7) }
         let _rs: u64 = DriverCapiRtCore.c1(api[56], b)
-        let rmwTy: u64 = DriverCapiRtCore.c4(api[13], ct[4], ps.rawPtr as u64, 2, 0)
+    }
+
+    private static fun emitAtomicRmwCas(_ api: Span<u64>, _ ct: Span<u64>, ty: u64, demote: bool, _ addNm: Str, _ subNm: Str, _ casNm: Str) {
+        let em: u64 = ""
+        let b: u64 = ct[19]
+        var ps = Span<u64>(stack: 3)
+        ps[0] = ct[6]
+        ps[1] = ty
+        let rmwTy: u64 = DriverCapiRtCore.c4(api[13], ty, ps.rawPtr as u64, 2, 0)
         for k in 0..2 {
-            let fnV: u64 = DriverCapiRtCore.defineInternalFn(api, ct, k == 0 ? "Atomic32__fetchAdd" : "Atomic32__fetchSubtract", fty: rmwTy)
+            let fnV: u64 = DriverCapiRtCore.defineInternalFn(api, ct, k == 0 ? addNm : subNm, fty: rmwTy)
             if demote {
                 let pArg: u64 = DriverCapiRtCore.c2(api[5], fnV, 0)
-                let oldV: u64 = DriverCapiRtCore.c4(api[33], b, ct[4], pArg, empty)
-                let nxtV: u64 = DriverCapiRtCore.c4(k == 0 ? api[35] : api[36], b, oldV, DriverCapiRtCore.c2(api[5], fnV, 1), empty)
-                let _sw: u64 = DriverCapiRtCore.c3(api[34], b, nxtV, pArg)
+                let oldV: u64 = DriverCapiRtCore.c4(api[33], b, ty, pArg, em)
+                let _sw: u64 = DriverCapiRtCore.c3(api[34], b, DriverCapiRtCore.c4(k == 0 ? api[35] : api[36], b, oldV, DriverCapiRtCore.c2(api[5], fnV, 1), em), pArg)
                 let _rr: u64 = DriverCapiRtCore.c2(api[55], b, oldV)
             } else {
-                let oldV: u64 = DriverCapiRtCore.c6(api[91], b, k == 0 ? 1 : 2, DriverCapiRtCore.c2(api[5], fnV, 0), DriverCapiRtCore.c2(api[5], fnV, 1), 7, 0)
-                let _rr: u64 = DriverCapiRtCore.c2(api[55], b, oldV)
+                let _rr: u64 = DriverCapiRtCore.c2(api[55], b, DriverCapiRtCore.c6(api[91], b, k == 0 ? 1 : 2, DriverCapiRtCore.c2(api[5], fnV, 0), DriverCapiRtCore.c2(api[5], fnV, 1), 7, 0))
             }
         }
-        ps[2] = ct[4]
-        let casF: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Atomic32__compareExchange", fty: DriverCapiRtCore.c4(api[13], ct[1], ps.rawPtr as u64, 3, 0))
+        ps[2] = ty
+        let casF: u64 = DriverCapiRtCore.defineInternalFn(api, ct, casNm, fty: DriverCapiRtCore.c4(api[13], ct[1], ps.rawPtr as u64, 3, 0))
         if demote {
             let pArg: u64 = DriverCapiRtCore.c2(api[5], casF, 0)
-            let curV: u64 = DriverCapiRtCore.c4(api[33], b, ct[4], pArg, empty)
-            let eqV: u64 = DriverCapiRtCore.c5(api[45], b, 32, curV, DriverCapiRtCore.c2(api[5], casF, 1), empty)
-            let selV: u64 = DriverCapiRtCore.c5(api[61], b, eqV, DriverCapiRtCore.c2(api[5], casF, 2), curV, empty)
-            let _sw: u64 = DriverCapiRtCore.c3(api[34], b, selV, pArg)
+            let curV: u64 = DriverCapiRtCore.c4(api[33], b, ty, pArg, em)
+            let eqV: u64 = DriverCapiRtCore.c5(api[45], b, 32, curV, DriverCapiRtCore.c2(api[5], casF, 1), em)
+            let _sw: u64 = DriverCapiRtCore.c3(api[34], b, DriverCapiRtCore.c5(api[61], b, eqV, DriverCapiRtCore.c2(api[5], casF, 2), curV, em), pArg)
             let _rc: u64 = DriverCapiRtCore.c2(api[55], b, eqV)
         } else {
             let pair: u64 = DriverCapiRtCore.c7(api[93], b, DriverCapiRtCore.c2(api[5], casF, 0), DriverCapiRtCore.c2(api[5], casF, 1), DriverCapiRtCore.c2(api[5], casF, 2), 7, 7, 0)
-            let _rc: u64 = DriverCapiRtCore.c2(api[55], b, DriverCapiRtCore.c4(api[51], b, pair, 1, empty))
+            let _rc: u64 = DriverCapiRtCore.c2(api[55], b, DriverCapiRtCore.c4(api[51], b, pair, 1, em))
         }
     }
 
+    /// Emits `Atomic32__*` as hardware `seq_cst` atomics or demoted single-thread scalar ops.
+    pub static fun initAtomicOps32(_ api: Span<u64>, _ ct: Span<u64>, demote: bool) {
+        DriverCapiRtBuf.emitAtomicLoadStore(api, ct, ty: ct[4], aln: 4, demote: demote, "Atomic32__load", "Atomic32__store")
+        DriverCapiRtBuf.emitAtomicRmwCas(api, ct, ty: ct[4], demote: demote, "Atomic32__fetchAdd", "Atomic32__fetchSubtract", "Atomic32__compareExchange")
+    }
+
     pub static fun initAtomicOps(_ api: Span<u64>, _ ct: Span<u64>, demote: bool) {
+        DriverCapiRtBuf.emitAtomicLoadStore(api, ct, ty: ct[5], aln: 8, demote: demote, "Atomic__load", "Atomic__store")
+        DriverCapiRtBuf.emitAtomicRmwCas(api, ct, ty: ct[5], demote: demote, "Atomic__fetchAdd", "Atomic__fetchSubtract", "Atomic__compareExchange")
         let empty: u64 = ""
         let b: u64 = ct[19]
         var ps = Span<u64>(stack: 4)
-        ps[0] = ct[6]
-        let ldF: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Atomic__load", fty: DriverCapiRtCore.c4(api[13], ct[5], ps.rawPtr as u64, 1, 0))
-        let ldV: u64 = DriverCapiRtCore.c4(api[33], b, ct[5], DriverCapiRtCore.c2(api[5], ldF, 0), empty)
-        let _la: u64 = DriverCapiRtCore.c2(api[68], ldV, 8)
-        if !demote {
-            let _lo: u64 = DriverCapiRtCore.c2(api[92], ldV, 7)
-        }
-        let _rl: u64 = DriverCapiRtCore.c2(api[55], b, ldV)
-        ps[1] = ct[5]
-        let stF: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Atomic__store", fty: DriverCapiRtCore.c4(api[13], ct[0], ps.rawPtr as u64, 2, 0))
-        let stV: u64 = DriverCapiRtCore.c3(api[34], b, DriverCapiRtCore.c2(api[5], stF, 1), DriverCapiRtCore.c2(api[5], stF, 0))
-        let _sa: u64 = DriverCapiRtCore.c2(api[68], stV, 8)
-        if !demote {
-            let _so: u64 = DriverCapiRtCore.c2(api[92], stV, 7)
-        }
-        let _rs: u64 = DriverCapiRtCore.c1(api[56], b)
-        let rmwTy: u64 = DriverCapiRtCore.c4(api[13], ct[5], ps.rawPtr as u64, 2, 0)
-        for k in 0..2 {
-            let fnV: u64 = DriverCapiRtCore.defineInternalFn(api, ct, k == 0 ? "Atomic__fetchAdd" : "Atomic__fetchSubtract", fty: rmwTy)
-            if demote {
-                let pArg: u64 = DriverCapiRtCore.c2(api[5], fnV, 0)
-                let oldV: u64 = DriverCapiRtCore.c4(api[33], b, ct[5], pArg, empty)
-                let nxtV: u64 = DriverCapiRtCore.c4(k == 0 ? api[35] : api[36], b, oldV, DriverCapiRtCore.c2(api[5], fnV, 1), empty)
-                let _sw: u64 = DriverCapiRtCore.c3(api[34], b, nxtV, pArg)
-                let _rr: u64 = DriverCapiRtCore.c2(api[55], b, oldV)
-            } else {
-                let oldV: u64 = DriverCapiRtCore.c6(api[91], b, k == 0 ? 1 : 2, DriverCapiRtCore.c2(api[5], fnV, 0), DriverCapiRtCore.c2(api[5], fnV, 1), 7, 0)
-                let _rr: u64 = DriverCapiRtCore.c2(api[55], b, oldV)
-            }
-        }
-        ps[2] = ct[5]
-        let casF: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Atomic__compareExchange", fty: DriverCapiRtCore.c4(api[13], ct[1], ps.rawPtr as u64, 3, 0))
-        if demote {
-            let pArg: u64 = DriverCapiRtCore.c2(api[5], casF, 0)
-            let curV: u64 = DriverCapiRtCore.c4(api[33], b, ct[5], pArg, empty)
-            let eqV: u64 = DriverCapiRtCore.c5(api[45], b, 32, curV, DriverCapiRtCore.c2(api[5], casF, 1), empty)
-            let selV: u64 = DriverCapiRtCore.c5(api[61], b, eqV, DriverCapiRtCore.c2(api[5], casF, 2), curV, empty)
-            let _sw: u64 = DriverCapiRtCore.c3(api[34], b, selV, pArg)
-            let _rc: u64 = DriverCapiRtCore.c2(api[55], b, eqV)
-        } else {
-            let pair: u64 = DriverCapiRtCore.c7(api[93], b, DriverCapiRtCore.c2(api[5], casF, 0), DriverCapiRtCore.c2(api[5], casF, 1), DriverCapiRtCore.c2(api[5], casF, 2), 7, 7, 0)
-            let _rc: u64 = DriverCapiRtCore.c2(api[55], b, DriverCapiRtCore.c4(api[51], b, pair, 1, empty))
-        }
         ps[0] = ct[6]
         ps[1] = ct[5]
         let alF: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "UnsafeRawBuffer__atomicLoad", fty: DriverCapiRtCore.c4(api[13], ct[5], ps.rawPtr as u64, 2, 0))
@@ -464,27 +423,43 @@ pub struct DriverCapiRtBuf {
         let _keep: u64 = rbTrap
     }
 
-    /// Emits `t732` single test dispatch block (optional `AL_TEST_FILTER` `strstr(title, filter)` guard + pass/ran counter updates).
+    /// Emits `t732`+`t747` single test dispatch block (`AL_TEST_FILTER` guard + honest `[PASS]/[SKIP]/[FAIL]` accounting).
     pub static fun emitOneTestRun(
         _ api: Span<u64>, _ ct: Span<u64>, mFn: u64, t: usize, tfn: u64, titlePtr: u64,
         _ refs: Span<u64>, _ fmts: Span<u64>, _ slots: Span<u64>
     ) {
         let em: u64 = ""
         var ps = Span<u64>(stack: 4)
+        let z0: u64 = DriverCapiRtCore.c3(api[24], ct[4], 0, 0)
+        let z1: u64 = DriverCapiRtCore.c3(api[24], ct[4], 1, 0)
+        let np: u64 = DriverCapiRtCore.c1(api[25], ct[6])
         let bbDo: u64 = DriverCapiRtCore.c3(api[4], ct[17], mFn, "t_do" as u64)
         let bbNext: u64 = DriverCapiRtCore.c3(api[4], ct[17], mFn, "t_nx" as u64)
         let bbMatch: u64 = DriverCapiRtCore.c3(api[4], ct[17], mFn, "t_mt" as u64)
+        let bbSkip: u64 = DriverCapiRtCore.c3(api[4], ct[17], mFn, "t_sk" as u64)
+        let bbRes: u64 = DriverCapiRtCore.c3(api[4], ct[17], mFn, "t_rs" as u64)
         let _b0: u64 = DriverCapiRtCore.c4(api[54], ct[19], refs[5], bbMatch, bbDo)
         let _pm: u64 = DriverCapiRtCore.c2(api[3], ct[19], bbMatch)
         ps[0] = titlePtr
         ps[1] = refs[4]
         let hit: u64 = DriverCapiRtCore.c6(api[57], ct[19], refs[2], refs[3], ps.rawPtr as u64, 2, em)
-        let _b1: u64 = DriverCapiRtCore.c4(api[54], ct[19], DriverCapiRtCore.c5(api[45], ct[19], 33, hit, DriverCapiRtCore.c1(api[25], ct[6]), em), bbDo, bbNext)
+        let _b1: u64 = DriverCapiRtCore.c4(api[54], ct[19], DriverCapiRtCore.c5(api[45], ct[19], 33, hit, np, em), bbDo, bbNext)
         let _pd: u64 = DriverCapiRtCore.c2(api[3], ct[19], bbDo)
-        let z0: u64 = DriverCapiRtCore.c3(api[24], ct[4], 0, 0)
         if refs[6] != 0 { let _zfl: u64 = DriverCapiRtCore.c3(api[34], ct[19], z0, refs[6]) }
+        if refs[7] != 0 { let _zsk: u64 = DriverCapiRtCore.c3(api[34], ct[19], np, refs[7]) }
         let ok: u64 = DriverCapiRtCore.c6(api[57], ct[19], DriverCapiRtCore.c1(api[12], tfn), tfn, 0, 0, em)
-        let _sr: u64 = DriverCapiRtCore.c3(api[34], ct[19], DriverCapiRtCore.c4(api[35], ct[19], DriverCapiRtCore.c4(api[33], ct[19], ct[4], slots[1], em), DriverCapiRtCore.c3(api[24], ct[4], 1, 0), em), slots[1])
+        let skP: u64 = refs[7] != 0 ? DriverCapiRtCore.c4(api[33], ct[19], ct[6], refs[7], em) : np
+        let _b2: u64 = DriverCapiRtCore.c4(api[54], ct[19], DriverCapiRtCore.c5(api[45], ct[19], 33, skP, np, em), bbSkip, bbRes)
+        let _psk: u64 = DriverCapiRtCore.c2(api[3], ct[19], bbSkip)
+        let _incS: u64 = DriverCapiRtCore.c3(api[34], ct[19], DriverCapiRtCore.c4(api[35], ct[19], DriverCapiRtCore.c4(api[33], ct[19], ct[4], slots[2], em), z1, em), slots[2])
+        ps[0] = fmts[4]
+        ps[1] = DriverCapiRtCore.c3(api[24], ct[4], t as u64, 0)
+        ps[2] = titlePtr
+        ps[3] = skP
+        let _pk: u64 = DriverCapiRtCore.c6(api[57], ct[19], refs[0], refs[1], ps.rawPtr as u64, 4, em)
+        let _jk: u64 = DriverCapiRtCore.c2(api[53], ct[19], bbNext)
+        let _prs: u64 = DriverCapiRtCore.c2(api[3], ct[19], bbRes)
+        let _sr: u64 = DriverCapiRtCore.c3(api[34], ct[19], DriverCapiRtCore.c4(api[35], ct[19], DriverCapiRtCore.c4(api[33], ct[19], ct[4], slots[1], em), z1, em), slots[1])
         let _sp: u64 = DriverCapiRtCore.c3(api[34], ct[19], DriverCapiRtCore.c4(api[35], ct[19], DriverCapiRtCore.c4(api[33], ct[19], ct[4], slots[0], em), DriverCapiRtCore.c4(api[46], ct[19], ok, ct[4], em), em), slots[0])
         let failLn: u64 = refs[6] != 0 ? DriverCapiRtCore.c4(api[33], ct[19], ct[4], refs[6], em) : z0
         ps[0] = DriverCapiRtCore.c5(api[61], ct[19], ok, fmts[0], DriverCapiRtCore.c5(api[61], ct[19], DriverCapiRtCore.c5(api[45], ct[19], 33, failLn, z0, em), fmts[2], fmts[1], em), em)
@@ -494,5 +469,29 @@ pub struct DriverCapiRtBuf {
         let _pr: u64 = DriverCapiRtCore.c6(api[57], ct[19], refs[0], refs[1], ps.rawPtr as u64, 4, em)
         let _j1: u64 = DriverCapiRtCore.c2(api[53], ct[19], bbNext)
         let _pn: u64 = DriverCapiRtCore.c2(api[3], ct[19], bbNext)
+    }
+
+    /// Emits `al test: P/R` (or `al test: P/R (S skipped)`) and enforces `AL_TEST_STRICT_TARGETS=1` fail-closed exit (`t747`).
+    pub static fun emitTestSummaryAndRet(
+        _ api: Span<u64>, _ ct: Span<u64>, geTy: u64, geFn: u64, _ refs: Span<u64>, _ fmts: Span<u64>, _ slots: Span<u64>
+    ) {
+        let em: u64 = ""
+        let z0: u64 = DriverCapiRtCore.c3(api[24], ct[4], 0, 0)
+        let pass: u64 = DriverCapiRtCore.c4(api[33], ct[19], ct[4], slots[0], em)
+        let ran: u64 = DriverCapiRtCore.c4(api[33], ct[19], ct[4], slots[1], em)
+        let skipped: u64 = DriverCapiRtCore.c4(api[33], ct[19], ct[4], slots[2], em)
+        let hasSkip: u64 = DriverCapiRtCore.c5(api[45], ct[19], 33, skipped, z0, em)
+        var ps = Span<u64>(stack: 4)
+        ps[0] = DriverCapiRtCore.c5(api[61], ct[19], hasSkip, fmts[5], fmts[3], em)
+        ps[1] = pass
+        ps[2] = ran
+        ps[3] = skipped
+        let _ps: u64 = DriverCapiRtCore.c6(api[57], ct[19], refs[0], refs[1], ps.rawPtr as u64, 4, em)
+        ps[0] = DriverCapiRtCore.makeConstStrGlobal(api, ct, ".al_st", "AL_TEST_STRICT_TARGETS", length: 22)
+        let stEnv: u64 = DriverCapiRtCore.c6(api[57], ct[19], geTy, geFn, ps.rawPtr as u64, 1, em)
+        let strictOn: u64 = DriverCapiRtCore.c5(api[45], ct[19], 33, stEnv, DriverCapiRtCore.c1(api[25], ct[6]), em)
+        let strictBad: u64 = DriverCapiRtCore.c4(api[40], ct[19], strictOn, hasSkip, em)
+        let okAll: u64 = DriverCapiRtCore.c4(api[40], ct[19], DriverCapiRtCore.c5(api[45], ct[19], 32, pass, ran, em), DriverCapiRtCore.c4(api[42], ct[19], strictBad, DriverCapiRtCore.c3(api[24], ct[1], 1, 0), em), em)
+        let _ret: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c5(api[61], ct[19], okAll, z0, DriverCapiRtCore.c3(api[24], ct[4], 1, 0), em))
     }
 }

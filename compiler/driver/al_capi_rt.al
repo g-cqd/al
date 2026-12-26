@@ -109,20 +109,12 @@ pub struct DriverCapiRt {
             let _r1: u64 = DriverCapiRtCore.c1(api[56], ct[19])
             return
         }
-        if targetCode != 0 {
-            let _r0: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c3(api[24], ct[5], 0, 0))
-            let _etf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, endNm, fty: tsRsTy)
-            if targetCode == 1 { let _lf: u64 = DriverCapiRtCore.c6(api[57], ct[19], vTy, DriverCapiRtCore.c5(api[90], vTy, "lfence" as u64, "~{memory}" as u64, 1, 0), 0, 0, em) }
-            let _r1: u64 = DriverCapiRtCore.c1(api[56], ct[19])
-            return
+        let _r0: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c3(api[24], ct[5], 0, 0))
+        let _etf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, endNm, fty: tsRsTy)
+        if targetCode <= 1 {
+            let bAsm: Str = targetCode == 0 ? "csdb" : "lfence"
+            let _b: u64 = DriverCapiRtCore.c6(api[57], ct[19], vTy, DriverCapiRtCore.c5(api[90], vTy, bAsm as u64, "~{memory}" as u64, 1, 0), 0, 0, em)
         }
-        let tsEnFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], "timingsafe_enable_if_supported" as u64, tsEnTy)
-        let tsRsFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], "timingsafe_restore_if_supported" as u64, tsRsTy)
-        let _r0: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], tsEnTy, tsEnFn, 0, 0, em))
-        let etf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, endNm, fty: tsRsTy)
-        let _cs: u64 = DriverCapiRtCore.c6(api[57], ct[19], vTy, DriverCapiRtCore.c5(api[90], vTy, "csdb" as u64, "~{memory}" as u64, 1, 0), 0, 0, em)
-        ca[0] = DriverCapiRtCore.c2(api[5], etf, 0)
-        let _rs: u64 = DriverCapiRtCore.c6(api[57], ct[19], tsRsTy, tsRsFn, ca.rawPtr as u64, 1, em)
         let _r1: u64 = DriverCapiRtCore.c1(api[56], ct[19])
     }
 
@@ -351,6 +343,14 @@ pub struct DriverCapiRt {
         ca[1] = lnArg
         let _ep: u64 = DriverCapiRtCore.c6(api[57], ct[19], pfTy, DriverCapiRt.getOrDeclareFn(api, ct, "printf", fty: pfTy), ca.rawPtr as u64, 2, em)
         let _er: u64 = DriverCapiRtCore.c1(api[56], ct[19])
+        // __al_skip_reason + alTestSkip(_ reason: Str) -> void: honest [SKIP] runtime marker (`t747`, zero overhead when unused)
+        let skG: u64 = DriverCapiRtCore.c3(api[27], ct[18], ct[6], "__al_skip_reason" as u64)
+        let _skl: u64 = DriverCapiRtCore.c2(api[6], skG, 8)
+        let _ski: u64 = DriverCapiRtCore.c2(api[28], skG, DriverCapiRtCore.c1(api[25], ct[6]))
+        ps[0] = ct[6]
+        let skFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "alTestSkip", fty: DriverCapiRtCore.c4(api[13], ct[0], ps.rawPtr as u64, 1, 0))
+        let _ssk: u64 = DriverCapiRtCore.c3(api[34], ct[19], DriverCapiRtCore.c2(api[5], skFn, 0), skG)
+        let _sr2: u64 = DriverCapiRtCore.c1(api[56], ct[19])
     }
 
     private static fun initUbsanTrap(_ api: Span<u64>, ct: inout Span<u64>, isWasm: bool) {
@@ -450,14 +450,15 @@ pub struct DriverCapiRt {
         DriverCapiRtCore.makeConstStrGlobal(api, ct, ".al_tn", fallback.ptr, length: DriverFS.strLength(fallback.ptr) as u64)
     }
 
-    /// Emits a synthetic test runner (`entryName` = `"main"` or `"__al_jit_entry"`) with `AL_TEST_FILTER` title matching (`t732`).
+    /// Emits a synthetic test runner (`entryName` = `"main"` or `"__al_jit_entry"`) with `AL_TEST_FILTER` title matching (`t732`)
+    /// and honest `[PASS] / [SKIP] / [FAIL]` + `AL_TEST_STRICT_TARGETS` accounting (`t747`).
     pub static fun emitTestMain(_ api: Span<u64>, _ ct: Span<u64>, totalTests: u32, _ entryName: Str) {
         if DriverCapiRtCore.c2(api[11], ct[18], entryName as u64) != 0 { return }
         let em: u64 = ""
         var ps = Span<u64>(stack: 4)
-        var refs = Span<u64>(stack: 7)
-        var fmts = Span<u64>(stack: 4)
-        var slots = Span<u64>(stack: 2)
+        var refs = Span<u64>(stack: 8)
+        var fmts = Span<u64>(stack: 6)
+        var slots = Span<u64>(stack: 3)
         ps[0] = ct[6]
         refs[0] = DriverCapiRtCore.c4(api[13], ct[4], ps.rawPtr as u64, 1, 1)
         refs[1] = DriverCapiRt.getOrDeclareFn(api, ct, "printf", fty: refs[0])
@@ -465,33 +466,34 @@ pub struct DriverCapiRt {
         refs[2] = DriverCapiRtCore.c4(api[13], ct[6], ps.rawPtr as u64, 2, 0)
         refs[3] = DriverCapiRt.getOrDeclareFn(api, ct, "strstr", fty: refs[2])
         let geTy: u64 = DriverCapiRtCore.c4(api[13], ct[6], ps.rawPtr as u64, 1, 0)
+        let geFn: u64 = DriverCapiRt.getOrDeclareFn(api, ct, "getenv", fty: geTy)
         let syTy: u64 = DriverCapiRtCore.c4(api[13], ct[4], 0, 0, 0)
         let mFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], entryName as u64, syTy)
         let _p: u64 = DriverCapiRtCore.c2(api[3], ct[19], DriverCapiRtCore.c3(api[4], ct[17], mFn, "entry" as u64))
         let z0: u64 = DriverCapiRtCore.c3(api[24], ct[4], 0, 0)
-        slots[0] = DriverCapiRtCore.c3(api[31], ct[19], ct[4], em)
-        slots[1] = DriverCapiRtCore.c3(api[31], ct[19], ct[4], em)
-        let _z0: u64 = DriverCapiRtCore.c3(api[34], ct[19], z0, slots[0])
-        let _z1: u64 = DriverCapiRtCore.c3(api[34], ct[19], z0, slots[1])
+        for s in 0..3 {
+            slots[s] = DriverCapiRtCore.c3(api[31], ct[19], ct[4], em)
+            let _zs: u64 = DriverCapiRtCore.c3(api[34], ct[19], z0, slots[s])
+        }
         DriverCapiRt.emitPctHook(api, ct, mFn: mFn, syTy: syTy, em)
         ps[0] = DriverCapiRtCore.makeConstStrGlobal(api, ct, ".al_flt", "AL_TEST_FILTER", length: 14)
-        refs[4] = DriverCapiRtCore.c6(api[57], ct[19], geTy, DriverCapiRt.getOrDeclareFn(api, ct, "getenv", fty: geTy), ps.rawPtr as u64, 1, em)
+        refs[4] = DriverCapiRtCore.c6(api[57], ct[19], geTy, geFn, ps.rawPtr as u64, 1, em)
         refs[5] = DriverCapiRtCore.c5(api[45], ct[19], 33, refs[4], DriverCapiRtCore.c1(api[25], ct[6]), em)
-        refs[6] = (api.count >= 122 && api[121] != 0) ? DriverCapiRtCore.c2(api[121], ct[18], "__al_fail_line" as u64) : 0
+        let hasG: bool = api.count >= 122 && api[121] != 0
+        refs[6] = hasG ? DriverCapiRtCore.c2(api[121], ct[18], "__al_fail_line" as u64) : 0
+        refs[7] = hasG ? DriverCapiRtCore.c2(api[121], ct[18], "__al_skip_reason" as u64) : 0
         fmts[0] = DriverCapiRtCore.makeConstStrGlobal(api, ct, ".al_tp", "[PASS] test #%d \"%s\"\n", length: 21)
         fmts[1] = DriverCapiRtCore.makeConstStrGlobal(api, ct, ".al_tf", "[FAIL] test #%d \"%s\"\n", length: 21)
         fmts[2] = DriverCapiRtCore.makeConstStrGlobal(api, ct, ".al_tfl", "[FAIL] test #%d \"%s\" (line %d)\n", length: 31)
         fmts[3] = DriverCapiRtCore.makeConstStrGlobal(api, ct, ".al_ts", "al test: %d/%d\n", length: 15)
+        fmts[4] = DriverCapiRtCore.makeConstStrGlobal(api, ct, ".al_tk", "[SKIP] test #%d \"%s\" (target: %s)\n", length: 34)
+        fmts[5] = DriverCapiRtCore.makeConstStrGlobal(api, ct, ".al_tsk", "al test: %d/%d (%d skipped)\n", length: 28)
         var tname = Span<u8>(stack: 32)
         for t in 0..(totalTests as usize) {
             DriverCapiRt.formatTestName(testId: t as u32, &tname)
             let tfn: u64 = DriverCapiRtCore.c2(api[11], ct[18], tname.rawPtr as u64)
             if tfn != 0 { DriverCapiRtBuf.emitOneTestRun(api, ct, mFn: mFn, t: t, tfn: tfn, titlePtr: DriverCapiRt.lookupTestTitle(api, ct, testId: t as u32, tname), refs, fmts, slots) }
         }
-        ps[0] = fmts[3]
-        ps[1] = DriverCapiRtCore.c4(api[33], ct[19], ct[4], slots[0], em)
-        ps[2] = DriverCapiRtCore.c4(api[33], ct[19], ct[4], slots[1], em)
-        let _ps: u64 = DriverCapiRtCore.c6(api[57], ct[19], refs[0], refs[1], ps.rawPtr as u64, 3, em)
-        let _ret: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c5(api[61], ct[19], DriverCapiRtCore.c5(api[45], ct[19], 32, ps[1], ps[2], em), z0, DriverCapiRtCore.c3(api[24], ct[4], 1, 0), em))
+        DriverCapiRtBuf.emitTestSummaryAndRet(api, ct, geTy: geTy, geFn: geFn, refs, fmts, slots)
     }
 }

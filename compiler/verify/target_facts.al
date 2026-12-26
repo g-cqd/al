@@ -11,6 +11,7 @@ proven mod compiler.verify.target_facts
 
 use compiler.ast.arena
 use compiler.parser.cursor
+use compiler.sema.target_mask
 
 /// Compile-time `Target.*` fact evaluator and static misuse validator.
 pub struct TargetFactsEval {
@@ -19,26 +20,25 @@ pub struct TargetFactsEval {
         AstArena.tokenIsWord(src, tok, 0x746567726154, len: 6)
     }
 
+    private static fun featureFactKind(_ src: Span<u8>, _ t: u64) -> u32 {
+        if AstArena.tokenMatches(src, t, b"hasNeon") { return 6 }
+        if AstArena.tokenMatches(src, t, b"hasAvx2") { return 7 }
+        if AstArena.tokenMatches(src, t, b"hasRvv") { return 8 }
+        if AstArena.tokenMatches(src, t, b"hasSimd128") { return 9 }
+        AstArena.tokenMatches(src, t, b"hasSha512") ? 10 : 99
+    }
+
     /// Returns fact kind code for `Target.<fact>`:
-    /// `1 = os`, `2 = arch`, `3 = environment`, `4 = pointerBits`, `5 = isDebug`, `99 = minimumOS/unknown`.
+    /// `1=os`, `2=arch`, `3=environment`, `4=pointerBits/pointerWidth`, `5=isDebug`,
+    /// `6=hasNeon`, `7=hasAvx2`, `8=hasRvv`, `9=hasSimd128`, `10=hasSha512`, `99=unknown`.
     pub static fun factKind(_ src: Span<u8>, _ tokens: Span<u64>, factTok: u32) -> u32 {
-        if (factTok as usize) >= tokens.count {
-            return 99
-        }
+        if (factTok as usize) >= tokens.count { return 99 }
         let t: u64 = tokens[factTok as usize]
-        if AstArena.tokenIsWord(src, t, 0x736F, len: 2) {
-            return 1
-        }
-        if AstArena.tokenIsWord(src, t, 0x68637261, len: 4) {
-            return 2
-        }
-        if AstArena.tokenIsLongWord(src, t, 0x6D6E6F7269766E65, 0x746E65, len: 11) {
-            return 3
-        }
-        if AstArena.tokenIsLongWord(src, t, 0x427265746E696F70, 0x737469, len: 11) {
-            return 4
-        }
-        AstArena.tokenIsWord(src, t, 0x67756265447369, len: 7) ? 5 : 99
+        if AstArena.tokenIsWord(src, t, 0x736F, len: 2) { return 1 }
+        if AstArena.tokenIsWord(src, t, 0x68637261, len: 4) { return 2 }
+        if AstArena.tokenIsLongWord(src, t, 0x6D6E6F7269766E65, 0x746E65, len: 11) { return 3 }
+        if AstArena.tokenIsLongWord(src, t, 0x427265746E696F70, 0x737469, len: 11) || AstArena.tokenMatches(src, t, b"pointerWidth") { return 4 }
+        AstArena.tokenIsWord(src, t, 0x67756265447369, len: 7) ? 5 : TargetFactsEval.featureFactKind(src, t)
     }
 
     /// Returns `Target.<fact>` fact kind if `node` is a `Target.<fact>` member access, else `0`.
@@ -76,13 +76,20 @@ pub struct TargetFactsEval {
         fk == 2 ? TargetFactsEval.activeArchCase(base: base, archExt: archExt) : ((targetCode & 1024) != 0 ? 2 : 1)
     }
 
-    /// Returns the active scalar value for `pointerBits` (`4`) or `isDebug` (`5`) on `targetCode`.
+    /// Returns the active scalar value for `pointerBits`/`pointerWidth` (`4`), `isDebug` (`5`),
+    /// or `hasNeon`..`hasSha512` (`6..10`) on `targetCode` via `TargetMask` SSoT.
     pub static fun activeScalar(_ fk: u32, targetCode: u32) -> u64 {
-        let archExt: u32 = (targetCode >> 12) & 7
-        if fk == 4 {
-            return (((targetCode & 3) == 2 && archExt == 0) || archExt == 4) ? 32 : 64
+        let mask: u32 = TargetMask.fromTargetId(targetCode)
+        switch fk {
+            case 4 { (mask & TargetMask.ptr32) != 0 ? 32 : 64 }
+            case 5 { (targetCode & 256) != 0 ? 1 : 0 }
+            case 6 { (mask & TargetMask.featNeon) != 0 ? 1 : 0 }
+            case 7 { (mask & TargetMask.featAvx2) != 0 ? 1 : 0 }
+            case 8 { (mask & TargetMask.featRvv) != 0 ? 1 : 0 }
+            case 9 { (mask & TargetMask.featSimd128) != 0 ? 1 : 0 }
+            case 10 { (mask & TargetMask.featSha512) != 0 ? 1 : 0 }
+            default { 0 }
         }
-        (targetCode & 256) != 0 ? 1 : 0
     }
 
     private static fun caseOrdinalOs(_ src: Span<u8>, _ t: u64) -> u32 {
@@ -232,7 +239,7 @@ pub struct TargetFactsEval {
     }
 }
 
-test "TargetFactsEval resolves macOS/arm64, Linux/x86_64, wasm32/x86 32-bit pointerBits, riscv64, iOS simulator, and isDebug" {
+test "TargetFactsEval resolves macOS/arm64, Linux/x86_64, wasm32/x86 32-bit pointerWidth, riscv64/RVV, hasNeon..hasSha512, and isDebug" {
     expect(TargetFactsEval.activeCase(1, targetCode: 0) == 1 && TargetFactsEval.activeCase(2, targetCode: 0) == 1)
     expect(TargetFactsEval.activeCase(1, targetCode: 1) == 3 && TargetFactsEval.activeCase(2, targetCode: 1) == 2)
     expect(TargetFactsEval.activeCase(2, targetCode: 2) == 3)
@@ -242,4 +249,7 @@ test "TargetFactsEval resolves macOS/arm64, Linux/x86_64, wasm32/x86 32-bit poin
     expect(TargetFactsEval.activeCase(2, targetCode: 5 << 12) == 4 && TargetFactsEval.activeScalar(4, targetCode: 5 << 12) == 64)
     expect(TargetFactsEval.activeCase(2, targetCode: 6 << 12) == 4 && TargetFactsEval.activeCase(1, targetCode: 6 << 12) == 3)
     expect(TargetFactsEval.activeScalar(5, targetCode: 0) == 0 && TargetFactsEval.activeScalar(5, targetCode: 256) == 1)
+    expect(TargetFactsEval.activeScalar(6, targetCode: 0) == 1 && TargetFactsEval.activeScalar(10, targetCode: 0) == 1)
+    expect(TargetFactsEval.activeScalar(7, targetCode: 1) == 1 && TargetFactsEval.activeScalar(10, targetCode: 1) == 0)
+    expect(TargetFactsEval.activeScalar(8, targetCode: 2 | (6 << 12)) == 1 && TargetFactsEval.activeScalar(9, targetCode: 2) == 1)
 }

@@ -203,7 +203,8 @@ pub struct DriverFePar {
         var outMasks: Span<u64> = unsafe { Span(((argPtr as *u64)[14]) as *u64, count: 4096) }
         var wStats: Span<u64> = unsafe { Span(((argPtr as *u64)[16]) as *u64, count: 64) }
         let ruleMask: u64 = (argPtr as *u64)[17]
-        var rep = Span<u32>(stack: 8)
+        var rep = Span<u32>(stack: 12)
+        if subMode != 2 { rep[10] = ruleMask as u32 }
         for idx in 0..n {
             if (idx % k) != w { continue }
             let fi = order[idx] as usize
@@ -212,8 +213,7 @@ pub struct DriverFePar {
             let mBase: usize = idx *% 8
             let tO = fileMeta[mBase] as usize
             if subMode == 2 {
-                let tN = fileMeta[mBase +% 7] as usize
-                outMasks[idx] = DriverLintDir.lintModuleHonoringDirectives(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tN)], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) & ruleMask
+                outMasks[idx] = DriverLintDir.lintModuleHonoringDirectives(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% (fileMeta[mBase +% 7] as usize))], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) & ruleMask
                 continue
             }
             let tC = fileMeta[mBase +% 1] as usize

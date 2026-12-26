@@ -13,21 +13,17 @@ use compiler.emit.synth_core
 use compiler.sema.layout
 use compiler.sema.symbols_ty
 use compiler.verify.reflect_types
+use compiler.verify.target_facts
 
 /// Stateless compile-time reflection & `#assert(...)` gate evaluator.
 pub struct ComptimeReflect {
     /// Fast O(n) pre-scan returning `true` iff `src[off..off+len]` contains `#assert(`.
     pub static fun containsComptimeAssert(_ src: Span<u8>, off: usize, len: usize) -> bool {
-        if len < 10 || off > src.count || len > src.count -% off {
-            return false
-        }
+        if len < 10 || off > src.count || len > src.count -% off { return false }
         let end: usize = off +% len
         let lim: usize = end -% 8
         for i in off..lim {
-            if src[i] == '#' && SynthCore.isAtLineStart(src, idx: i, off: off)
-                && SynthCore.matchAt(src, at: i, hi: end, b"#assert(") {
-                return true
-            }
+            if src[i] == '#' && SynthCore.isAtLineStart(src, idx: i, off: off) && SynthCore.matchAt(src, at: i, hi: end, b"#assert(") { return true }
         }
         false
     }
@@ -38,18 +34,10 @@ pub struct ComptimeReflect {
         for pos < src.count limit 65_536 {
             let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
             let p: usize = SynthCore.skipHorizWs(src, pos0: pos, hi: le)
-            if SynthCore.matchAt(src, at: p, hi: le, b"sealed mod ") {
-                return 3
-            }
-            if SynthCore.matchAt(src, at: p, hi: le, b"proven mod ") {
-                return 2
-            }
-            if SynthCore.matchAt(src, at: p, hi: le, b"draft mod ") {
-                return 0
-            }
-            if SynthCore.matchAt(src, at: p, hi: le, b"safe mod ") || SynthCore.matchAt(src, at: p, hi: le, b"mod ") {
-                return 1
-            }
+            if SynthCore.matchAt(src, at: p, hi: le, b"sealed mod ") { return 3 }
+            if SynthCore.matchAt(src, at: p, hi: le, b"proven mod ") { return 2 }
+            if SynthCore.matchAt(src, at: p, hi: le, b"draft mod ") { return 0 }
+            if SynthCore.matchAt(src, at: p, hi: le, b"safe mod ") || SynthCore.matchAt(src, at: p, hi: le, b"mod ") { return 1 }
             pos = le < src.count ? (le +% 1) : src.count
         }
         1
@@ -60,9 +48,7 @@ pub struct ComptimeReflect {
         let hi: usize = SynthCore.trimEnd(src, lo: lo, hi0: hi0)
         var acc: u64 = 0
         for i in lo..hi {
-            if SynthCore.isDigit(src[i]) {
-                acc = (acc *% 10) +% ((src[i] - '0') as u64)
-            }
+            if SynthCore.isDigit(src[i]) { acc = (acc *% 10) +% ((src[i] - '0') as u64) }
         }
         acc
     }
@@ -330,12 +316,26 @@ pub struct ComptimeReflect {
         0
     }
 
-    private static fun evalIntTerm(_ src: Span<u8>, _ uni: Span<u8>, lo0: usize, hi0: usize, okOut: inout Span<u32>) -> u64 {
+    private static fun evalTargetScalar(_ src: Span<u8>, lo: usize, hi: usize, targetCode: u32, hit: inout Span<u32>) -> u64 {
+        hit[0] = 1
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.pointerBits") || SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.pointerWidth") { return TargetFactsEval.activeScalar(4, targetCode: targetCode) }
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasNeon") { return TargetFactsEval.activeScalar(6, targetCode: targetCode) }
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasAvx2") { return TargetFactsEval.activeScalar(7, targetCode: targetCode) }
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasRvv") { return TargetFactsEval.activeScalar(8, targetCode: targetCode) }
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasSimd128") { return TargetFactsEval.activeScalar(9, targetCode: targetCode) }
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasSha512") { return TargetFactsEval.activeScalar(10, targetCode: targetCode) }
+        hit[0] = 0
+        0
+    }
+
+    private static fun evalIntTerm(_ src: Span<u8>, _ uni: Span<u8>, lo0: usize, hi0: usize, targetCode: u32, okOut: inout Span<u32>) -> u64 {
         let lo: usize = SynthCore.skipHorizWs(src, pos0: lo0, hi: hi0)
         let hi: usize = SynthCore.trimEnd(src, lo: lo, hi0: hi0)
         let pw: u64 = ReflectTypes.evalPolicyWord(src, lo: lo, hi: hi)
         if pw <= 3 { return pw }
-        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.pointerBits") { return (Target.arch == .arm64 || Target.arch == .x86_64) ? 64 : 32 }
+        var thit = Span<u32>(stack: 1)
+        let tv: u64 = ComptimeReflect.evalTargetScalar(src, lo: lo, hi: hi, targetCode: targetCode, &thit)
+        if thit[0] != 0 { return tv }
         if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.policy(") { return ComptimeReflect.modulePolicyRank(src) }
         if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.layout(") { return ComptimeReflect.evalLayoutProp(src, uni, lo: lo, hi: hi, &okOut) }
         var hit = Span<u32>(stack: 1)
@@ -347,12 +347,8 @@ pub struct ComptimeReflect {
         let rp: usize = SynthCore.findByte(src, from: lo +% 16, hi: hi, ch: ')')
         var fnd = Span<u32>(stack: 1)
         let mask: u64 = rp < hi ? ComptimeReflect.lookupFnEffects(src, nameLo: SynthCore.skipHorizWs(src, pos0: lo +% 16, hi: rp), nameHi: SynthCore.trimEnd(src, lo: lo +% 16, hi0: rp), &fnd) : 0
-        if fnd[0] == 0 {
-            return false
-        }
-        if SynthCore.matchAt(src, at: rp +% 1, hi: hi, b".isTotal") {
-            return (mask & 24) == 0
-        }
+        if fnd[0] == 0 { return false }
+        if SynthCore.matchAt(src, at: rp +% 1, hi: hi, b".isTotal") { return (mask & 24) == 0 }
         if SynthCore.matchAt(src, at: rp +% 1, hi: hi, b".contains(") {
             let cRp: usize = SynthCore.findByte(src, from: rp +% 11, hi: hi, ch: ')')
             let bit: u64 = cRp < hi ? ComptimeReflect.effectTagBit(src, lo0: rp +% 11, hi0: cRp) : 0
@@ -390,19 +386,19 @@ pub struct ComptimeReflect {
         0
     }
 
-    private static fun evalCmpExpr(_ src: Span<u8>, _ uni: Span<u8>, lo: usize, hi: usize, errLine: inout Span<u32>) -> bool {
+    private static fun evalCmpExpr(_ src: Span<u8>, _ uni: Span<u8>, lo: usize, hi: usize, targetCode: u32, errLine: inout Span<u32>) -> bool {
         var opInfo = Span<usize>(stack: 2)
         let opCode: u32 = ComptimeReflect.findCmpOp(src, lo: lo, hi: hi, &opInfo)
         if opCode == 0 {
-            return SynthCore.eqWord(src, lo: lo, hi: hi, b"true")
+            var thit = Span<u32>(stack: 1)
+            let tv: u64 = ComptimeReflect.evalTargetScalar(src, lo: lo, hi: hi, targetCode: targetCode, &thit)
+            return thit[0] != 0 ? (tv != 0) : SynthCore.eqWord(src, lo: lo, hi: hi, b"true")
         }
         var ok = Span<u32>(stack: 1)
         ok[0] = 1
-        let lhs: u64 = ComptimeReflect.evalIntTerm(src, uni, lo0: lo, hi0: opInfo[0], &ok)
-        let rhs: u64 = ComptimeReflect.evalIntTerm(src, uni, lo0: opInfo[0] +% opInfo[1], hi0: hi, &ok)
-        if ok[0] == 0 {
-            return false
-        }
+        let lhs: u64 = ComptimeReflect.evalIntTerm(src, uni, lo0: lo, hi0: opInfo[0], targetCode: targetCode, &ok)
+        let rhs: u64 = ComptimeReflect.evalIntTerm(src, uni, lo0: opInfo[0] +% opInfo[1], hi0: hi, targetCode: targetCode, &ok)
+        if ok[0] == 0 { return false }
         let passed: bool = switch opCode {
             case 1 { lhs == rhs }
             case 2 { lhs != rhs }
@@ -428,7 +424,7 @@ pub struct ComptimeReflect {
         isNe ? !eq : eq
     }
 
-    private static fun evalBoolPredicate(_ src: Span<u8>, _ uni: Span<u8>, lo0: usize, hi0: usize, errLine: inout Span<u32>) -> bool {
+    private static fun evalBoolPredicate(_ src: Span<u8>, _ uni: Span<u8>, lo0: usize, hi0: usize, targetCode: u32, errLine: inout Span<u32>) -> bool {
         var lo: usize = SynthCore.skipHorizWs(src, pos0: lo0, hi: hi0)
         let hi: usize = SynthCore.trimEnd(src, lo: lo, hi0: hi0)
         var neg = false
@@ -438,25 +434,23 @@ pub struct ComptimeReflect {
         }
         var objHit = Span<u32>(stack: 1)
         var res: bool = ReflectTypes.evalObjectPredIn(src, uni, lo: lo, hi: hi, &objHit)
-        if objHit[0] != 0 {
-            return neg ? !res : res
-        }
+        if objHit[0] != 0 { return neg ? !res : res }
         if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.effects(") {
             res = ComptimeReflect.evalEffectsPred(src, lo: lo, hi: hi)
         } else if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.layout(") && SynthCore.matchAt(src, at: hi >= 9 ? (hi -% 9) : lo, hi: hi, b".isPacked") {
             var ok = Span<u32>(stack: 1)
             ok[0] = 1
-            res = ComptimeReflect.evalIntTerm(src, uni, lo0: lo, hi0: hi, &ok) != 0 && ok[0] != 0
+            res = ComptimeReflect.evalIntTerm(src, uni, lo0: lo, hi0: hi, targetCode: targetCode, &ok) != 0 && ok[0] != 0
         } else if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.typeName(") {
             res = ComptimeReflect.evalTypeNamePred(src, lo: lo, hi: hi)
         } else {
-            res = ComptimeReflect.evalCmpExpr(src, uni, lo: lo, hi: hi, &errLine)
+            res = ComptimeReflect.evalCmpExpr(src, uni, lo: lo, hi: hi, targetCode: targetCode, &errLine)
         }
         neg ? !res : res
     }
 
-    /// Evaluates every `#assert(...)` gate in `src` (with cross-module lookup in `universe`), stripping passing gates into `out`.
-    pub static fun evaluateAndStripInUniverse(_ src: Span<u8>, universe: Span<u8>, out: inout Span<u8>, errLine: inout Span<u32>) -> usize {
+    /// Evaluates every `#assert(...)` gate in `src` for `targetCode` (with cross-module lookup in `universe`), stripping passing gates into `out`.
+    pub static fun evaluateAndStripForTarget(_ src: Span<u8>, universe: Span<u8>, targetCode: u32, out: inout Span<u8>, errLine: inout Span<u32>) -> usize {
         errLine[0] = 0
         if errLine.count >= 2 { errLine[1] = 0 }
         if !ComptimeReflect.containsComptimeAssert(src, off: 0, len: src.count) { return 0 }
@@ -468,7 +462,7 @@ pub struct ComptimeReflect {
             let p: usize = SynthCore.skipHorizWs(src, pos0: lineStart, hi: le)
             if SynthCore.matchAt(src, at: p, hi: le, b"#assert(") {
                 let rp: usize = SynthCore.findMatchingDelim(src, openIdx: p +% 7, hi: le, openCh: '(', closeCh: ')')
-                if rp >= le || !ComptimeReflect.evalBoolPredicate(src, universe, lo0: p +% 8, hi0: rp, &errLine) {
+                if rp >= le || !ComptimeReflect.evalBoolPredicate(src, universe, lo0: p +% 8, hi0: rp, targetCode: targetCode, &errLine) {
                     errLine[0] = lineNo
                     return 0
                 }
@@ -483,11 +477,11 @@ pub struct ComptimeReflect {
         pos[0]
     }
 
-    /// Single-file wrapper for `evaluateAndStripInUniverse`.
-    pub static fun evaluateAndStrip(_ src: Span<u8>, out: inout Span<u8>, errLine: inout Span<u32>) -> usize { ComptimeReflect.evaluateAndStripInUniverse(src, universe: src, &out, &errLine) }
+    pub static fun evaluateAndStripInUniverse(_ src: Span<u8>, universe: Span<u8>, out: inout Span<u8>, errLine: inout Span<u32>) -> usize { ComptimeReflect.evaluateAndStripForTarget(src, universe: universe, targetCode: 0, &out, &errLine) }
+    pub static fun evaluateAndStrip(_ src: Span<u8>, out: inout Span<u8>, errLine: inout Span<u32>) -> usize { ComptimeReflect.evaluateAndStripForTarget(src, universe: src, targetCode: 0, &out, &errLine) }
 }
 
-test "ComptimeReflect evaluates #assert(reflect.{policy,effects,layout,cSizeOf,typeName}) and fails closed" {
+test "ComptimeReflect evaluates #assert(reflect.* & Target.*) per targetCode and fails closed" {
     let good: Span<u8> = b"proven mod demo\npub packed struct Hdr {\n    pub let a: u8\n    pub let b: u64\n}\npub struct Mixed {\n    pub let x: u32\n    pub let y: u16\n    pub let z: u8\n    pub let s: Str\n}\npub fun pureFn(_ x: u64) -> u64 spec { effects no_alloc, no_recursion } { x }\n#assert(reflect.policy(pureFn) >= .proven)\n#assert(!reflect.effects(pureFn).contains(.unsafe))\n#assert(reflect.effects(pureFn).contains(.noAlloc))\n#assert(reflect.effects(pureFn).isTotal)\n#assert(reflect.layout(Hdr).bytes == 9)\n#assert(reflect.layout(Hdr).bits == 72)\n#assert(reflect.layout(Hdr).fieldCount == 2)\n#assert(reflect.layout(Hdr).isPacked)\n#assert(reflect.cSizeOf(Mixed) == 16)\n#assert(reflect.cAlignOf(Mixed) == 8)\n#assert(reflect.typeName(Hdr) == \"Hdr\")\n"
     var out = Span<u8>(stack: 4096)
     var err = Span<u32>(stack: 1)
@@ -495,4 +489,10 @@ test "ComptimeReflect evaluates #assert(reflect.{policy,effects,layout,cSizeOf,t
     expect(err[0] == 0 && n > 50 && !ComptimeReflect.containsComptimeAssert(out, off: 0, len: n))
     let _n2: usize = ComptimeReflect.evaluateAndStrip(b"mod safe_only\n#assert(reflect.policy() == .sealed)\n", &out, &err)
     expect(err[0] == 2)
+    let rv: Span<u8> = b"mod rv\n#assert(Target.pointerWidth == 64)\n#assert(Target.hasRvv)\n#assert(!Target.hasSha512)\n"
+    let nRv: usize = ComptimeReflect.evaluateAndStripForTarget(rv, universe: rv, targetCode: 2 | (6 << 12), &out, &err)
+    expect(err[0] == 0 && nRv > 0)
+    let i32Src: Span<u8> = b"mod x86m\n#assert(Target.pointerBits == 32)\n#assert(!Target.hasNeon)\n"
+    let n32: usize = ComptimeReflect.evaluateAndStripForTarget(i32Src, universe: i32Src, targetCode: 2 | (4 << 12), &out, &err)
+    expect(err[0] == 0 && n32 > 0)
 }
