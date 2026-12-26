@@ -167,7 +167,7 @@ pub struct LintChecks {
     } {
         var depth: usize = 0
         var j: usize = rhsStart
-        for j < tokens.count limit 256 {
+        while j < tokens.count limit 256 {
             let tk: u8 = tokenKind(tokens[j])
             if tk == 0 {
                 break
@@ -269,7 +269,7 @@ pub struct LintChecks {
             return false
         }
         var j: usize = index + 2
-        for j < tokens.count && tokenKind(tokens[j]) != 36 invariant j >= index + 2 && j <= tokens.count limit 32 {
+        while j < tokens.count && tokenKind(tokens[j]) != 36 invariant j >= index + 2 && j <= tokens.count limit 32 {
             if tokenKind(tokens[j]) == 25 && !LintChecks.isAllowedMacroDerive(src, tokens[j]) {
                 return true
             }
@@ -328,7 +328,7 @@ pub struct LintChecks {
         }
         var depth: u32 = 1
         var j: usize = bracePos +% 1
-        for j < tokens.count && depth > 0 limit 256 {
+        while j < tokens.count && depth > 0 limit 256 {
             let tk: u8 = tokenKind(tokens[j])
             if tk == 33 { depth +%= 1 }
             else if tk == 34 { depth -%= 1 }
@@ -355,7 +355,7 @@ pub struct LintChecks {
     pub static fun isCompilerSeedModule(_ src: Span<u8>, _ tokens: Span<u64>) -> bool
     spec { effects no_alloc, no_recursion } {
         var i: usize = 0
-        for i < tokens.count limit 64 {
+        while i < tokens.count limit 64 {
             if tokenKind(tokens[i]) == 1 && i +% 1 < tokens.count {
                 var p: usize = i +% 1
                 if LintChecks.tokEqBytes(src, tokens[p], b"al") && p +% 2 < tokens.count {
@@ -389,7 +389,7 @@ pub struct LintChecks {
         }
         var depth: u32 = 1
         var j: usize = index +% 2
-        for j < tokens.count && depth > 0 limit 32 {
+        while j < tokens.count && depth > 0 limit 32 {
             let tk: u8 = tokenKind(tokens[j])
             if tk == 45 { depth +%= 1 }
             else if tk == 46 { depth -%= 1 }

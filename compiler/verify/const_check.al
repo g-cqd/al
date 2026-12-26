@@ -233,14 +233,14 @@ pub struct ConstCheck {
     private static fun skipWs(_ s: Span<u8>, from lo: usize, to hi: usize) -> usize
     spec { effects no_alloc, no_recursion } {
         var i: usize = lo
-        for i < hi && (s[i] == 32 || s[i] == 9 || s[i] == 13) limit 256 { i +%= 1 }
+        while i < hi && (s[i] == 32 || s[i] == 9 || s[i] == 13) limit 256 { i +%= 1 }
         i
     }
 
     private static fun trimEnd(_ s: Span<u8>, from lo: usize, to hi: usize) -> usize
     spec { effects no_alloc, no_recursion } {
         var i: usize = hi
-        for i > lo && (s[i -% 1] == 32 || s[i -% 1] == 9 || s[i -% 1] == 13) limit 256 { i -%= 1 }
+        while i > lo && (s[i -% 1] == 32 || s[i -% 1] == 9 || s[i -% 1] == 13) limit 256 { i -%= 1 }
         i
     }
 
@@ -258,7 +258,7 @@ pub struct ConstCheck {
         var digits: usize = 0
         var p: usize = p0
         let base: u64 = hex ? 16 : 10
-        for p < hi limit 64 {
+        while p < hi limit 64 {
             let b: u8 = s[p]
             p +%= 1
             if b == '_' { continue }
@@ -439,7 +439,7 @@ pub struct ConstCheck {
         var dn: usize = 0
         if u == 0 { digits[0] = '0'
             dn = 1 }
-        for u > 0 limit 24 {
+        while u > 0 limit 24 {
             digits[dn] = 48 +% ((u % 10) as u8)
             dn +%= 1
             u = u / 10

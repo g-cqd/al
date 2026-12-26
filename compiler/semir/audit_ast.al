@@ -263,7 +263,7 @@ pub struct SemAstAudit {
         // Match `Span<...>(capacity: ...)` / `Span<...>(mapped: ...)` without false-positiving on a parameter/field named `capacity`.
         if AstArena.tokenMatches(src, t, b"Span") && i +% 6 < tokens.count && tokenKind(tokens[i +% 1]) == 45 {
             var j: usize = i +% 2
-            for j +% 2 < tokens.count && tokenKind(tokens[j]) != 46 limit 8 {
+            while j +% 2 < tokens.count && tokenKind(tokens[j]) != 46 limit 8 {
                 j +%= 1
             }
             if j +% 2 < tokens.count && tokenKind(tokens[j]) == 46 && tokenKind(tokens[j +% 1]) == 35 {

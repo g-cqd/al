@@ -10,15 +10,18 @@ use al.std.core.ops
 use al.std.core.protocols
 use al.std.net.posix
 
-target(darwin) native fun kqueue() -> i32
-target(darwin) native fun kevent(
-    _ kqueueDescriptor: i32,
-    _ changeList: Span<u8>,
-    _ changeCount: i32,
-    eventList: inout Span<u8>,
-    _ eventCount: i32,
-    _ timeout: Span<u8>
-) -> i32
+@target(darwin)
+extern "C" {
+    fun kqueue() -> i32
+    fun kevent(
+        _ kqueueDescriptor: i32,
+        _ changeList: Span<u8>,
+        _ changeCount: i32,
+        eventList: inout Span<u8>,
+        _ eventCount: i32,
+        _ timeout: Span<u8>
+    ) -> i32
+}
 
 /// Typed error domain for `KqueueReactor` operations.
 pub enum ReactorError: Error, Sendable {

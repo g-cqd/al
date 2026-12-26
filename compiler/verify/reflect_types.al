@@ -106,7 +106,7 @@ pub struct ReflectTypes {
     /// Classifies `needle[nameLo..nameHi]` in `hay`: `0=not found, 1=struct, 2=linear, 3=local, 4=packed, 5=actor, 6=enum`.
     pub static fun lookupTypeKindIn(_ hay: Span<u8>, _ needle: Span<u8>, nameLo: usize, nameHi: usize) -> u32 {
         var pos: usize = 0
-        for pos < hay.count limit 262_144 {
+        while pos < hay.count limit 262_144 {
             let le: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
             let k: u32 = ReflectTypes.parseTypeDeclKind(hay, p: SynthCore.skipHorizWs(hay, pos0: pos, hi: le), le: le, needle, nameLo: nameLo, nameHi: nameHi)
             if k != 0 {
@@ -126,7 +126,7 @@ pub struct ReflectTypes {
         _ hay: Span<u8>, _ needle: Span<u8>, nameLo: usize, nameHi: usize, wantKind: u32
     ) -> usize {
         var pos: usize = 0
-        for pos < hay.count limit 262_144 {
+        while pos < hay.count limit 262_144 {
             let le: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
             let k: u32 = ReflectTypes.parseTypeDeclKind(hay, p: SynthCore.skipHorizWs(hay, pos0: pos, hi: le), le: le, needle, nameLo: nameLo, nameHi: nameHi)
             if k != 0 && (wantKind == 0 || k == wantKind) {
@@ -187,7 +187,7 @@ pub struct ReflectTypes {
         var count: u64 = 0
         var depth: u32 = 1
         var pos: usize = ob +% 1
-        for pos < hay.count && depth > 0 limit 4096 {
+        while pos < hay.count && depth > 0 limit 4096 {
             let le: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
             let p: usize = SynthCore.skipHorizWs(hay, pos0: pos, hi: le)
             if depth == 1 && SynthCore.matchAt(hay, at: p, hi: le, b"case ") {
@@ -214,7 +214,7 @@ pub struct ReflectTypes {
         var depth: u32 = 1
         var pos: usize = ob +% 1
         var fSpan = Span<usize>(stack: 2)
-        for pos < hay.count && depth > 0 limit 4096 {
+        while pos < hay.count && depth > 0 limit 4096 {
             let le: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
             if depth == 1 && ReflectTypes.extractFieldIdent(hay, p: SynthCore.skipHorizWs(hay, pos0: pos, hi: le), le: le, &fSpan) {
                 count +%= 1
@@ -234,7 +234,7 @@ pub struct ReflectTypes {
         var depth: u32 = 1
         var pos: usize = ob +% 1
         var fSpan = Span<usize>(stack: 2)
-        for pos < hay.count && depth > 0 limit 4096 {
+        while pos < hay.count && depth > 0 limit 4096 {
             let le: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
             if depth == 1 && ReflectTypes.extractFieldIdent(hay, p: SynthCore.skipHorizWs(hay, pos0: pos, hi: le), le: le, &fSpan) {
                 if ReflectTypes.bytesEq(hay, aLo: fSpan[0], aHi: fSpan[1], needle, bLo: fLo, bHi: fHi) {
@@ -282,7 +282,7 @@ pub struct ReflectTypes {
         var depth: u32 = 1
         var pos: usize = ob +% 1
         var mSpan = Span<usize>(stack: 2)
-        for pos < hay.count && depth > 0 limit 4096 {
+        while pos < hay.count && depth > 0 limit 4096 {
             let le: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
             let p: usize = SynthCore.skipHorizWs(hay, pos0: pos, hi: le)
             if depth == 1 && ReflectTypes.lineMemberIdent(hay, p: p, le: le, isCase: isCase, &mSpan) {
@@ -329,7 +329,7 @@ pub struct ReflectTypes {
         let hi: usize = SynthCore.trimEnd(src, lo: lo, hi0: hi0)
         var v: u64 = 0
         var i: usize = lo
-        for i < hi limit 24 {
+        while i < hi limit 24 {
             let c: u8 = src[i]
             if c >= '0' && c <= '9' {
                 v = v *% 10 +% ((c -% '0') as u64)

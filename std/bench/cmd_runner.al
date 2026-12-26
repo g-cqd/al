@@ -18,13 +18,19 @@ use al.std.bench.stats_compare
 use al.std.text.string_builder
 use al.std.text.substring
 
-target(posix) native fun posix_spawn(_ pidOut: Str, _ path: Str, _ fileActs: Str, _ attrp: Str, _ argv: Str, _ envp: Str) -> i32
-target(posix) native fun waitid(_ idtype: i32, _ id: u32, _ infop: Str, _ options: i32) -> i32
-target(darwin) native fun proc_pid_rusage(_ pid: i32, _ flavor: i32, buffer: inout Span<u64>) -> i32
-target(posix) native fun wait4(_ pid: i32, _ statusOut: Str, _ options: i32, _ rusageOut: Str) -> i32
-target(posix) native fun unlink(_ path: Str) -> i32
-target(posix) native fun getpid() -> i32
-target(posix) native fun getenv(_ name: Str) -> u64
+@target(posix)
+extern "C" {
+    fun posix_spawn(_ pidOut: Str, _ path: Str, _ fileActs: Str, _ attrp: Str, _ argv: Str, _ envp: Str) -> i32
+    fun waitid(_ idtype: i32, _ id: u32, _ infop: Str, _ options: i32) -> i32
+    fun wait4(_ pid: i32, _ statusOut: Str, _ options: i32, _ rusageOut: Str) -> i32
+    fun unlink(_ path: Str) -> i32
+    fun getpid() -> i32
+    fun getenv(_ name: Str) -> u64
+}
+@target(darwin)
+extern "C" {
+    fun proc_pid_rusage(_ pid: i32, _ flavor: i32, buffer: inout Span<u64>) -> i32
+}
 
 /// Resource sample captured from a single subprocess invocation via `waitid(WNOWAIT)` + `proc_pid_rusage` + `wait4`.
 pub struct CmdRunSample: Sendable {

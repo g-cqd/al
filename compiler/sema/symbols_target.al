@@ -33,7 +33,7 @@ pub struct SymbolsTarget {
         var ptrM: u32 = TargetMask.ptrAll
         var featM: u32 = 0
         var j: usize = lpIdx +% 1
-        for j < tokens.count && tokenKind(tokens[j]) != 36 limit 32 {
+        while j < tokens.count && tokenKind(tokens[j]) != 36 limit 32 {
             if tokenKind(tokens[j]) != 39 {
                 let pm: u32 = SymbolsTarget.predMaskFromTok(src, tokens[j])
                 let pa: u32 = pm & SymbolsTarget.allArchMask
@@ -57,7 +57,7 @@ pub struct SymbolsTarget {
         let lo: usize = hi > maxScan ? (hi -% maxScan) : 0
         var sawFun = false
         var i: usize = hi
-        for i > lo limit 64 {
+        while i > lo limit 64 {
             i -%= 1
             let tk: u8 = tokenKind(tokens[i])
             if SymbolsTarget.isDeclStopTok(tk) { return 0xFFFF_FFFF }
@@ -70,7 +70,7 @@ pub struct SymbolsTarget {
     private static fun findExternBeforeBrace(_ src: Span<u8>, _ tokens: Span<u64>, lbIdx: usize) -> usize spec { effects no_alloc, no_recursion } {
         let lo: usize = lbIdx > 4 ? (lbIdx -% 4) : 0
         var i: usize = lbIdx
-        for i > lo limit 4 {
+        while i > lo limit 4 {
             i -%= 1
             if tokenKind(tokens[i]) == 25 && AstArena.tokenMatches(src, tokens[i], b"extern") { return i }
         }
@@ -81,7 +81,7 @@ pub struct SymbolsTarget {
         let lo: usize = fromPos > 256 ? (fromPos -% 256) : 0
         var depth: i32 = 0
         var i: usize = fromPos
-        for i > lo limit 256 {
+        while i > lo limit 256 {
             i -%= 1
             let tk: u8 = tokenKind(tokens[i])
             if tk == 34 { depth += 1 }
@@ -115,7 +115,7 @@ pub struct SymbolsTarget {
         let lo: usize = hi > 160 ? (hi -% 160) : 0
         var depths = Span<i32>(stack: 2)
         var i: usize = hi
-        for i > lo limit 160 {
+        while i > lo limit 160 {
             i -%= 1
             let tk: u8 = tokenKind(tokens[i])
             if !SymbolsTarget.stepRevDepth(tk, &depths) { return TargetMask.portable }
@@ -297,7 +297,7 @@ pub struct SymbolsTarget {
         stk[0] = rootExpr
         var sp: usize = 1
         var acc: u32 = curMask
-        for sp > 0 limit 256 {
+        while sp > 0 limit 256 {
             sp -%= 1
             let n: u32 = stk[sp]
             let k: u32 = AstArena.nodeKind(ast, n)
@@ -341,7 +341,7 @@ pub struct SymbolsTarget {
         var sp = Span<usize>(stack: 1)
         SymbolsTarget.pushWork(&wNodes, &wGuards, &sp, node: body, g: TargetProp.allTargets)
         var acc: u32 = curMask
-        for sp[0] > 0 limit 512 {
+        while sp[0] > 0 limit 512 {
             sp[0] -%= 1
             let st: u32 = wNodes[sp[0]]
             let g: u32 = wGuards[sp[0]]

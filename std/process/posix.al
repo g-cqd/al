@@ -7,30 +7,34 @@
 /// ```
 proven mod al.std.process.posix
 
-native fun pipe(_ fdsOut: Str) -> i32
-native fun close(_ fd: i32) -> i32
-native fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
-native fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
-native fun fcntl(_ fd: i32, _ cmd: i32, _ arg: i32) -> i32
-native fun poll(_ fds: Str, _ nfds: u32, _ timeoutMs: i32) -> i32
-native fun kill(_ pid: i32, _ sig: i32) -> i32
-native fun waitpid(_ pid: i32, _ statusOut: Str, _ options: i32) -> i32
-native fun usleep(_ usec: u32) -> i32
+extern "C" {
+    fun pipe(_ fdsOut: Str) -> i32
+    fun close(_ fd: i32) -> i32
+    fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
+    fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
+    fun fcntl(_ fd: i32, _ cmd: i32, _ arg: i32) -> i32
+    fun poll(_ fds: Str, _ nfds: u32, _ timeoutMs: i32) -> i32
+    fun kill(_ pid: i32, _ sig: i32) -> i32
+    fun waitpid(_ pid: i32, _ statusOut: Str, _ options: i32) -> i32
+    fun usleep(_ usec: u32) -> i32
+}
 
-native fun posix_spawn(
-    _ pidOut: Str, _ path: Str, _ fileActs: Str, _ attrp: Str, _ argv: Str, _ envp: Str
-) -> i32
-native fun posix_spawnp(
-    _ pidOut: Str, _ file: Str, _ fileActs: Str, _ attrp: Str, _ argv: Str, _ envp: Str
-) -> i32
-native fun posix_spawn_file_actions_init(_ acts: Str) -> i32
-native fun posix_spawn_file_actions_destroy(_ acts: Str) -> i32
-native fun posix_spawn_file_actions_adddup2(_ acts: Str, _ fd: i32, _ newfd: i32) -> i32
-native fun posix_spawn_file_actions_addclose(_ acts: Str, _ fd: i32) -> i32
-native fun posix_spawnattr_init(_ attr: Str) -> i32
-native fun posix_spawnattr_destroy(_ attr: Str) -> i32
-native fun posix_spawnattr_setflags(_ attr: Str, _ flags: i16) -> i32
-native fun posix_spawnattr_setpgroup(_ attr: Str, _ pgroup: i32) -> i32
+extern "C" {
+    fun posix_spawn(
+        _ pidOut: Str, _ path: Str, _ fileActs: Str, _ attrp: Str, _ argv: Str, _ envp: Str
+    ) -> i32
+    fun posix_spawnp(
+        _ pidOut: Str, _ file: Str, _ fileActs: Str, _ attrp: Str, _ argv: Str, _ envp: Str
+    ) -> i32
+    fun posix_spawn_file_actions_init(_ acts: Str) -> i32
+    fun posix_spawn_file_actions_destroy(_ acts: Str) -> i32
+    fun posix_spawn_file_actions_adddup2(_ acts: Str, _ fd: i32, _ newfd: i32) -> i32
+    fun posix_spawn_file_actions_addclose(_ acts: Str, _ fd: i32) -> i32
+    fun posix_spawnattr_init(_ attr: Str) -> i32
+    fun posix_spawnattr_destroy(_ attr: Str) -> i32
+    fun posix_spawnattr_setflags(_ attr: Str, _ flags: i16) -> i32
+    fun posix_spawnattr_setpgroup(_ attr: Str, _ pgroup: i32) -> i32
+}
 
 /// Portable POSIX constants & safe wrappers for subprocess pipe/spawn/poll operations.
 pub struct ProcessPosix: Sendable {

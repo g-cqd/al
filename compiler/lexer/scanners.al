@@ -12,7 +12,7 @@ spec {
 } {
     let n: usize = src.count
     var i: usize = start
-    for i < n && src[i] == 0x23 invariant i >= start && i <= n limit n - i {
+    while i < n && src[i] == 0x23 invariant i >= start && i <= n limit n - i {
         i += 1
     }
     i - start
@@ -28,7 +28,7 @@ spec {
     let n: usize = src.count
     var i: usize = start + 2
     var depth: usize = 1
-    for i < n && depth > 0 invariant i >= start + 2 && i <= n limit n - i {
+    while i < n && depth > 0 invariant i >= start + 2 && i <= n limit n - i {
         if src[i] == 0x0A {
             nl[0] = 1
         }
@@ -80,7 +80,7 @@ spec {
     var i: usize = start
     var depth: usize = 1
     var inStr = false
-    for i < n && depth > 0 invariant i >= start && i <= n limit n - i {
+    while i < n && depth > 0 invariant i >= start && i <= n limit n - i {
         let ch: u8 = src[i]
         if inStr {
             if ch == 0x5C && i + 1 < n {
@@ -173,7 +173,7 @@ spec {
         return n
     }
 
-    for i < n invariant i > start && i <= n limit n - i {
+    while i < n invariant i > start && i <= n limit n - i {
         let ch: u8 = src[i]
         if ch == 0x5C {
             i = stepStringEscape(src, at: i, hashes: hashes, &meta)
@@ -200,7 +200,7 @@ spec {
 } {
     let n: usize = src.count
     var i: usize = start + 1
-    for i < n invariant i > start && i <= n limit n - i {
+    while i < n invariant i > start && i <= n limit n - i {
         if src[i] == 0x5C && i + 1 < n {
             meta[1] |= 8
             i += 2
@@ -224,7 +224,7 @@ spec {
 } {
     let n: usize = src.count
     var i: usize = start
-    for i < n && (isHexDigit(src[i]) || src[i] == 0x5F) invariant i >= start && i <= n limit n - i {
+    while i < n && (isHexDigit(src[i]) || src[i] == 0x5F) invariant i >= start && i <= n limit n - i {
         i += 1
     }
     i
@@ -239,7 +239,7 @@ spec {
 } {
     let n: usize = src.count
     var i: usize = start
-    for i < n && (src[i] == 0x30 || src[i] == 0x31 || src[i] == 0x5F) invariant i >= start && i <= n limit n - i {
+    while i < n && (src[i] == 0x30 || src[i] == 0x31 || src[i] == 0x5F) invariant i >= start && i <= n limit n - i {
         i += 1
     }
     i
@@ -254,7 +254,7 @@ spec {
 } {
     let n: usize = src.count
     var i: usize = start
-    for i < n && (isDigit(src[i]) || src[i] == 0x5F) invariant i >= start && i <= n limit n - i {
+    while i < n && (isDigit(src[i]) || src[i] == 0x5F) invariant i >= start && i <= n limit n - i {
         i += 1
     }
     i
@@ -268,7 +268,7 @@ spec {
 } {
     let n: usize = src.count
     var i: usize = start
-    for i < n && ((src[i] >= 0x30 && src[i] <= 0x37) || src[i] == 0x5F) invariant i >= start && i <= n limit n - i {
+    while i < n && ((src[i] >= 0x30 && src[i] <= 0x37) || src[i] == 0x5F) invariant i >= start && i <= n limit n - i {
         i += 1
     }
     i

@@ -68,7 +68,7 @@ pub struct CasValidate {
     private static fun validateUtf8AndBytes(_ path: Span<u8>) -> u32
     spec { effects no_alloc, no_recursion } {
         var i: usize = 0
-        for i < path.count limit 1024 {
+        while i < path.count limit 1024 {
             let b: u8 = path[i]
             if b == 92 { return CasValidate.errBackslash }
             if b < 32 || b == 127 { return CasValidate.errCtrlOrUtf8 }
@@ -139,9 +139,9 @@ pub struct CasValidate {
     private static fun skipLeadingDotSlash(_ path: Span<u8>) -> usize
     spec { effects no_alloc, no_recursion } {
         var start: usize = 0
-        for start +% 1 < path.count && path[start] == 46 && path[start +% 1] == 47 limit 16 {
+        while start +% 1 < path.count && path[start] == 46 && path[start +% 1] == 47 limit 16 {
             start +%= 2
-            for start < path.count && path[start] == 47 limit 16 { start +%= 1 }
+            while start < path.count && path[start] == 47 limit 16 { start +%= 1 }
         }
         start
     }
@@ -153,7 +153,7 @@ pub struct CasValidate {
         if CasValidate.validatePath(path) != 0 { return 0 }
         let start: usize = CasValidate.skipLeadingDotSlash(path)
         var end: usize = path.count
-        for end > start && path[end -% 1] == 47 limit 16 { end -%= 1 }
+        while end > start && path[end -% 1] == 47 limit 16 { end -%= 1 }
         if end <= start { return 0 }
         var w: usize = 0
         var prevSlash = false
@@ -279,7 +279,7 @@ pub struct CasValidate {
         for i in 1..count {
             let key: u32 = order[i]
             var j: usize = i
-            for j > 0 limit 4096 {
+            while j > 0 limit 4096 {
                 if CasValidate.compareIndexed(pool, offs, lens, idxA: order[j -% 1] as usize, idxB: key as usize) <= 0 {
                     break
                 }

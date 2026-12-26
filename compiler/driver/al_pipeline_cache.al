@@ -11,9 +11,11 @@ use compiler.crypto.sha256
 use compiler.driver.al_discover
 use compiler.driver.al_fs
 
-native fun lstat(_ path: Str, _ statBuf: Str) -> i32
-native fun mkdir(_ path: Str, _ mode: i32) -> i32
-native fun getenv(_ name: Str) -> Str
+extern "C" {
+    fun lstat(_ path: Str, _ statBuf: Str) -> i32
+    fun mkdir(_ path: Str, _ mode: i32) -> i32
+    fun getenv(_ name: Str) -> Str
+}
 
 /// Pure content-addressed SHA-256 step seal computation, stat-index fast path, and `.seal` I/O.
 pub struct DriverPipelineCache {

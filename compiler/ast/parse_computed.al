@@ -100,7 +100,7 @@ pub struct AstComputedParser {
         var clauses = Span<u32>(stack: 16)
         var cntBox = Span<u32>(stack: 2)
         var flags: u32 = 0
-        for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 128 {
+        while tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 128 {
             let before: u32 = st[0]
             flags |= AstComputedParser.parseSpecStep(src, tokens, &ast, &extra, &st, &clauses, &cntBox)
             if st[0] == before { let _adv: u32 = AstArena.bump(tokens, &st) }
@@ -183,7 +183,7 @@ pub struct AstComputedParser {
         let _lb: u32 = AstArena.bump(tokens, &st)
         var getter: u32 = 0
         var setter: u32 = 0
-        for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 4 {
+        while tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 4 {
             let accTok: u32 = AstArena.bump(tokens, &st)
             let t: u64 = tokens[accTok as usize]
             if AstComputedParser.isGetWord(src, t) && getter == 0 {

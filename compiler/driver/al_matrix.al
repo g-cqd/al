@@ -11,8 +11,10 @@ mod compiler.driver.al_matrix
 use compiler.driver.al_fs
 use compiler.driver.al_llvm_link
 
-native fun access(_ path: Str, _ mode: i32) -> i32
-native fun getenv(_ name: Str) -> Str
+extern "C" {
+    fun access(_ path: Str, _ mode: i32) -> i32
+    fun getenv(_ name: Str) -> Str
+}
 
 /// Multi-target matrix expansion, cross-runner probe, and CI matrix JSON emitter.
 pub struct DriverMatrix {

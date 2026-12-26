@@ -64,7 +64,7 @@ pub struct AlStyleScan {
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
         var i: usize = lo
-        for i < hi invariant i >= lo && i <= hi limit hi - i {
+        while i < hi invariant i >= lo && i <= hi limit hi - i {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
             if nxt > i {
                 i = nxt
@@ -115,7 +115,7 @@ pub struct AlStyleScan {
     } {
         var pts: usize = 0
         var i: usize = lo
-        for i < hi invariant i >= lo && i <= hi && pts <= i - lo limit hi - i {
+        while i < hi invariant i >= lo && i <= hi && pts <= i - lo limit hi - i {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
             if nxt > i {
                 i = nxt
@@ -143,7 +143,7 @@ pub struct AlStyleScan {
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
         var i: usize = lo
-        for i < hi invariant i >= lo && i <= hi limit hi - i {
+        while i < hi invariant i >= lo && i <= hi limit hi - i {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
             if nxt > i {
                 i = nxt
@@ -178,7 +178,7 @@ pub struct AlStyleScan {
         requires src.count <= 200_000_000 && cmtAt <= hi && hi <= src.count
     } {
         var i: usize = cmtAt
-        for i + 4 <= hi invariant i >= cmtAt && i <= hi limit hi - i {
+        while i + 4 <= hi invariant i >= cmtAt && i <= hi limit hi - i {
             if AlStyleScan.isTodoAt(src, at: i, to: hi) || AlStyleScan.isFixmeAt(src, at: i, to: hi) {
                 return true
             }
@@ -228,7 +228,7 @@ pub struct AlStyleScan {
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && st.count >= 21
     } {
         var i: usize = lo
-        for i < hi invariant i >= lo && i <= hi limit hi - i {
+        while i < hi invariant i >= lo && i <= hi limit hi - i {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
             if nxt > i {
                 i = nxt

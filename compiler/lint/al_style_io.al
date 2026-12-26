@@ -27,7 +27,7 @@ native fun getpid() -> i32
 pub struct AlStyleIO {
     pub static fun strLen(_ s: Str) -> usize {
         var n: usize = 0
-        for (s as *u8)[n] != 0 limit 4096 {
+        while (s as *u8)[n] != 0 limit 4096 {
             n +%= 1
         }
         n
@@ -35,7 +35,7 @@ pub struct AlStyleIO {
 
     pub static fun strEq(_ a: Str, _ b: Str) -> bool {
         var i: usize = 0
-        for i < 4096 limit 4096 {
+        while i < 4096 limit 4096 {
             let ba: u8 = (a as *u8)[i]
             let bb: u8 = (b as *u8)[i]
             if ba != bb {
@@ -63,7 +63,7 @@ pub struct AlStyleIO {
         var rev = Span<u8>(stack: 16)
         var x: u32 = v
         var n: usize = 0
-        for x > 0 && n < 12 limit 12 {
+        while x > 0 && n < 12 limit 12 {
             let q: u32 = x / 10
             rev[n] = (48 +% (x -% q *% 10)) as u8
             x = q
@@ -85,7 +85,7 @@ pub struct AlStyleIO {
             return 0xFFFF_FFFF
         }
         var total: usize = 0
-        for total < buf.count limit 65536 {
+        while total < buf.count limit 65536 {
             let rem: usize = buf.count -% total
             let want: usize = rem > 65536 ? 65536 : rem
             let dst: Span<u8> = buf[total..(total +% want)]
@@ -115,7 +115,7 @@ pub struct AlStyleIO {
 
     pub static fun writeAll(fd: i32, _ buf: Span<u8>, len: usize) -> bool {
         var off: usize = 0
-        for off < len limit len +% 1 {
+        while off < len limit len +% 1 {
             let chunk: Span<u8> = buf[off..len]
             let n: i64 = write(fd, chunk.ptr, chunk.count)
             let nu = n as u64
@@ -149,7 +149,7 @@ pub struct AlStyleIO {
             rev[0] = 48
             n = 1
         }
-        for pid > 0 && n < 10 limit 10 {
+        while pid > 0 && n < 10 limit 10 {
             let q: u32 = pid / 10
             rev[n] = (48 +% (pid -% q *% 10)) as u8
             pid = q

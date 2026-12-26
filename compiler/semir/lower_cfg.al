@@ -42,7 +42,7 @@ pub struct SemCfgLower {
             SemCfgLower.markOv(&overflow)
         }
         var i: usize = lo
-        for i < hi && i < originToks.count limit 4096 {
+        while i < hi && i < originToks.count limit 4096 {
             originToks[i] = tok
             i +%= 1
         }

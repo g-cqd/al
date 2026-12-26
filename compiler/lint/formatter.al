@@ -16,7 +16,7 @@ pub struct AlFormatter {
         ensures result >= lo && result <= src.count
     } {
         var i: usize = lo
-        for i < src.count && src[i] != 10 invariant i >= lo && i <= src.count limit src.count - i {
+        while i < src.count && src[i] != 10 invariant i >= lo && i <= src.count limit src.count - i {
             i += 1
         }
         i
@@ -277,7 +277,7 @@ pub struct AlFormatter {
         var impEnds = Span<u32>(stack: 64)
         var pos: usize = 0
         var cur: usize = 0
-        for cur < src.count invariant cur <= src.count && pos <= 500_000_000 limit src.count - cur {
+        while cur < src.count invariant cur <= src.count && pos <= 500_000_000 limit src.count - cur {
             let lineEnd: usize = AlFormatter.findLineEnd(src, from: cur)
             let np: usize = AlFormatter.processLine(src, from: cur, to: lineEnd, &state, &impStarts, &impEnds, cfg, &out, at: pos)
             pos = np <= 500_000_000 ? np : 500_000_000

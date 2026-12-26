@@ -10,9 +10,11 @@
 /// ```
 proven mod al.std.bench.alloc_tracker
 
-target(posix)
-native fun dlsym(_ handle: u64, _ symbol: u64) -> u64
-native fun __al_bench_alloc_stat(_ idx: u32) -> u64
+@target(posix)
+extern "C" {
+    fun dlsym(_ handle: u64, _ symbol: u64) -> u64
+}
+extern "C" fun __al_bench_alloc_stat(_ idx: u32) -> u64
 
 /// Point-in-time allocation counter snapshot.
 pub struct AllocSnapshot: Sendable {

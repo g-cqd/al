@@ -25,12 +25,14 @@ use compiler.verify.sendable_check
 use compiler.verify.spec_verify
 use compiler.verify.witness_report
 
-native fun getenv(_ name: Str) -> Str
-native fun isatty(_ fd: i32) -> i32
-native fun dup(_ fd: i32) -> i32
-native fun dup2(_ oldfd: i32, _ newfd: i32) -> i32
-native fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
-native fun close(_ fd: i32) -> i32
+extern "C" {
+    fun getenv(_ name: Str) -> Str
+    fun isatty(_ fd: i32) -> i32
+    fun dup(_ fd: i32) -> i32
+    fun dup2(_ oldfd: i32, _ newfd: i32) -> i32
+    fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
+    fun close(_ fd: i32) -> i32
+}
 
 /// Failure-only diagnostic locator, multi-error collector, and coded/SARIF formatter for the `al` CLI driver.
 pub struct DriverDiag {

@@ -7,8 +7,10 @@
 proven mod al.std.concurrency.thread
 
 /// POSIX `sysconf(3)` (`_SC_NPROCESSORS_ONLN = 58` on macOS / Apple Silicon).
-target(posix)
-native fun sysconf(_ name: i32) -> i64
+@target(posix)
+extern "C" {
+    fun sysconf(_ name: i32) -> i64
+}
 
 /// OS hardware thread topology helpers written directly in `al` via `native` syscalls.
 pub struct Thread: Sendable {

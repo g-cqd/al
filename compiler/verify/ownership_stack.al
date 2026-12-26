@@ -127,7 +127,7 @@ pub struct OwnershipStack {
         var depth: i32 = 0
         var i: usize = (fromTok as usize) +% 1
         let end = toTok as usize
-        for i < end limit 4096 {
+        while i < end limit 4096 {
             let tk: u8 = tokenKind(tokens[i])
             if tk == 33 { depth +%= 1 }
             else if tk == 34 && depth > 0 { depth -%= 1 }

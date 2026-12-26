@@ -19,6 +19,7 @@ use compiler.emit.ffi_export_synth
 use compiler.emit.keypath_tls_synth
 use compiler.emit.macro_expand
 use compiler.emit.observable_synth
+use compiler.emit.packed_codec_synth
 use compiler.emit.proc_macro_synth
 use compiler.emit.property_wrapper_synth
 use compiler.emit.result_builder_synth
@@ -76,14 +77,16 @@ pub struct DriverDerive {
         var cStats = Span<u32>(stack: 2)
         var oStats = Span<u32>(stack: 2)
         var vStats = Span<u32>(stack: 2)
+        var pStats = Span<u32>(stack: 2)
         ValueDeriveSynth.synthesizeModule(fSrc, toks[0..tn], ast, extra, moduleRoot: root, wantEq: true, wantHash: true, &genBuf, &genPos, &vStats)
         CodableSynth.synthesizeModule(fSrc, toks[0..tn], ast, extra, moduleRoot: root, &genBuf, &genPos, &cStats)
+        PackedCodecSynth.synthesizeModule(fSrc, toks[0..tn], ast, extra, moduleRoot: root, &genBuf, &genPos, &pStats)
         if !DriverDerive.hasSubstr(fSrc, b"fun trackedFieldCount(") {
             ObservableSynth.synthesizeModule(fSrc, toks[0..tn], ast, extra, moduleRoot: root, &genBuf, &genPos, &oStats)
         }
         AttrSynth.synthesizeModule(fSrc, &genBuf, &genPos)
-        if cStats[1] != 0 || oStats[1] != 0 {
-            DriverFS.printStr("al derive: Codable/Observable synthesis error (duplicate @field(N), secret Codable field, or >64 tracked fields)\n")
+        if cStats[1] != 0 || oStats[1] != 0 || pStats[1] != 0 {
+            DriverFS.printStr("al derive: Codable/Observable/@packed synthesis error (duplicate @field(N), secret Codable field, >64 tracked fields, or invalid @packed/@bits layout)\n")
             return false
         }
         true
@@ -108,10 +111,10 @@ pub struct DriverDerive {
     private static fun isCompilerOnlyAttrAt(_ src: Span<u8>, at i: usize, end: usize) -> bool {
         if DriverDerive.isTrustedBoundaryAttrAt(src, at: i, end: end) { return true }
         if i +% 5 <= end && (i +% 5 == end || !SynthCore.isIdentByte(src[i +% 5]))
-            && SynthCore.matchAt(src, at: i, hi: end, b"@repr") { return true }
+            && (SynthCore.matchAt(src, at: i, hi: end, b"@repr") || SynthCore.matchAt(src, at: i, hi: end, b"@bits")) { return true }
         if i +% 7 > end { return false }
         let atBoundary: bool = i +% 7 == end || !SynthCore.isIdentByte(src[i +% 7])
-        atBoundary && (SynthCore.matchAt(src, at: i, hi: end, b"@inline") || SynthCore.matchAt(src, at: i, hi: end, b"@budget"))
+        atBoundary && (SynthCore.matchAt(src, at: i, hi: end, b"@inline") || SynthCore.matchAt(src, at: i, hi: end, b"@budget") || SynthCore.matchAt(src, at: i, hi: end, b"@target"))
     }
 
     private static fun matchesCodableOrObsAt(_ src: Span<u8>, at ts: usize, end: usize) -> bool {
@@ -150,7 +153,7 @@ pub struct DriverDerive {
     }
 
     private static fun classifyAtSign(modeCode: u32, _ src: Span<u8>, at i: usize, off: usize, end: usize) -> u32 {
-        if modeCode != 10 && i +% 8 <= end && DriverDerive.matchDeriveAt(src, at: i) { return 3 }
+        if modeCode != 10 && i +% 8 <= end && (DriverDerive.matchDeriveAt(src, at: i) || SynthCore.matchAt(src, at: i, hi: end, b"@packed(")) { return 3 }
         if !SynthCore.isAttrCandidateAt(src, at: i, off: off) { return 0 }
         DriverDerive.isCompilerOnlyAttrAt(src, at: i, end: end) ? 0 : 1
     }

@@ -65,7 +65,7 @@ pub struct ReflectTraits {
     private static fun findTypeDecl(_ hay: Span<u8>, _ needle: Span<u8>, nameLo: usize, nameHi: usize, out: inout Span<usize>) -> bool {
         var pos: usize = 0
         var rest = Span<usize>(stack: 1)
-        for pos < hay.count limit 65_536 {
+        while pos < hay.count limit 65_536 {
             let le: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
             let p: usize = SynthCore.skipHorizWs(hay, pos0: pos, hi: le)
             let k: u32 = ReflectTraits.parseHeaderKind(hay, p0: p, le: le, &rest)
@@ -97,7 +97,7 @@ pub struct ReflectTraits {
             return false
         }
         var i: usize = colon +% 1
-        for i +% proto.count <= ob limit 256 {
+        while i +% proto.count <= ob limit 256 {
             let endI: usize = i +% proto.count
             let prevOk: bool = i == colon +% 1 || ReflectTraits.isProtoSep(hay[i -% 1])
             let nextOk: bool = endI >= ob || ReflectTraits.isProtoSep(hay[endI])
@@ -114,7 +114,7 @@ pub struct ReflectTraits {
             return false
         }
         var i: usize = lo
-        for i +% pat.count <= hi limit 512 {
+        while i +% pat.count <= hi limit 512 {
             if SynthCore.matchAt(hay, at: i, hi: hi, pat) {
                 return true
             }
@@ -242,7 +242,7 @@ pub struct ReflectTraits {
     private static fun scanBodyFacts(_ hay: Span<u8>, _ uni: Span<u8>, ob: usize, depth: u32, flags: inout Span<u32>) {
         var bDepth: u32 = 1
         var pos: usize = ob +% 1
-        for pos < hay.count && bDepth > 0 limit 4096 {
+        while pos < hay.count && bDepth > 0 limit 4096 {
             let nl: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
             let rb: usize = bDepth == 1 ? SynthCore.findByte(hay, from: pos, hi: nl, ch: '}') : nl
             let le: usize = rb < nl ? rb : nl

@@ -17,22 +17,20 @@ use al.std.lisp.sexpr
 use al.std.net.posix
 use al.std.sandbox.policy
 
-target(darwin)
-native fun sandbox_init_with_parameters(_ profile: Span<u8>, _ flags: u64, _ params: Span<u64>, _ errBuf: inout Span<u64>) -> i32
-target(darwin)
-native fun sandbox_free_error(_ errPtr: u64)
-target(darwin)
-native fun sandbox_check(_ pid: i32, _ op: u64, _ kind: i32) -> i32
-target(posix)
-native fun getpid() -> i32
-target(posix)
-native fun fork() -> i32
-target(posix)
-native fun waitpid(_ pid: i32, _ status: inout Span<i32>, _ options: i32) -> i32
-target(posix)
-native fun _exit(_ code: i32)
-target(posix)
-native fun open(_ path: Span<u8>, _ flags: i32, _ mode: u32) -> i32
+@target(darwin)
+extern "C" {
+    fun sandbox_init_with_parameters(_ profile: Span<u8>, _ flags: u64, _ params: Span<u64>, _ errBuf: inout Span<u64>) -> i32
+    fun sandbox_free_error(_ errPtr: u64)
+    fun sandbox_check(_ pid: i32, _ op: u64, _ kind: i32) -> i32
+}
+@target(posix)
+extern "C" {
+    fun getpid() -> i32
+    fun fork() -> i32
+    fun waitpid(_ pid: i32, _ status: inout Span<i32>, _ options: i32) -> i32
+    fun _exit(_ code: i32)
+    fun open(_ path: Span<u8>, _ flags: i32, _ mode: u32) -> i32
+}
 
 /// Formally verified rule-precedence & subpath-boundary proofs (`AemiSeatbelt.SeatbeltProofs` port, RUP-certified!).
 pub struct SeatbeltProofs: Sendable {

@@ -72,13 +72,28 @@ pub struct C11AstEmit {
         returnType
     }
 
+    private static fun emitStructSizeAssert(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, stateNode: u32, out: inout Span<u8>, cur: inout Span<u32>) {
+        var offs = Span<u32>(stack: 64)
+        var sum = Span<u32>(stack: 4)
+        let sAux: u32 = AstArena.nodeAux(ast, stateNode)
+        if !SemaLayout.computeStructLayoutFromAst(src, tokens, ast, extra, stateNode: stateNode, cAbiZst: true, &offs, &sum) || sum[0] == 0 { return }
+        C11AstEmit.putTokWrap(src, tokens, b"_Static_assert(sizeof(", tok: AstArena.nodeToken(ast, stateNode), b") == ", &out, &cur)
+        C11Buf.putU32(&out, &cur, sum[0])
+        C11AstEmit.putTokWrap(src, tokens, b" && _Alignof(", tok: AstArena.nodeToken(ast, stateNode), b") == ", &out, &cur)
+        C11Buf.putU32(&out, &cur, sum[1])
+        if (SemaLayout.packedEndian(sAux) != 0 || (sAux & 32) != 0) && SemaLayout.computePackedStructLayoutFromAst(src, tokens, ast, extra, stateNode: stateNode, &offs, &sum) && sum[0] > 0 {
+            C11ExprOps.putBytes(b" && ", &out, &cur)
+            C11Buf.putU32(&out, &cur, sum[0])
+            C11AstEmit.putTokWrap(src, tokens, b" <= sizeof(", tok: AstArena.nodeToken(ast, stateNode), b")", &out, &cur)
+        }
+        C11ExprOps.putBytes(b", \"SemaLayout ABI\");\n", &out, &cur)
+    }
+
     private static fun emitStructTypedef(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, stateNode: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         let mOff = AstArena.nodeA(ast, stateNode) as usize
         let mCnt = AstArena.nodeB(ast, stateNode) as usize
         var hasFields = false
-        for j in 0..mCnt {
-            if mOff +% j < extra.count && AstArena.nodeKind(ast, extra[mOff +% j]) == AstKind.fieldDeclaration { hasFields = true }
-        }
+        for j in 0..mCnt { if mOff +% j < extra.count && AstArena.nodeKind(ast, extra[mOff +% j]) == AstKind.fieldDeclaration { hasFields = true } }
         if !hasFields { return }
         C11ExprOps.putBytes(b"typedef struct { ", &out, &cur)
         for j in 0..mCnt {
@@ -89,15 +104,7 @@ pub struct C11AstEmit {
             }
         }
         C11AstEmit.putTokWrap(src, tokens, b"} ", tok: AstArena.nodeToken(ast, stateNode), b";\n", &out, &cur)
-        var offs = Span<u32>(stack: 64)
-        var sum = Span<u32>(stack: 4)
-        if SemaLayout.computeStructLayoutFromAst(src, tokens, ast, extra, stateNode: stateNode, cAbiZst: true, &offs, &sum) && sum[0] > 0 {
-            C11AstEmit.putTokWrap(src, tokens, b"_Static_assert(sizeof(", tok: AstArena.nodeToken(ast, stateNode), b") == ", &out, &cur)
-            C11Buf.putU32(&out, &cur, sum[0])
-            C11AstEmit.putTokWrap(src, tokens, b" && _Alignof(", tok: AstArena.nodeToken(ast, stateNode), b") == ", &out, &cur)
-            C11Buf.putU32(&out, &cur, sum[1])
-            C11ExprOps.putBytes(b", \"SemaLayout ABI\");\n", &out, &cur)
-        }
+        C11AstEmit.emitStructSizeAssert(src, tokens, ast, extra, stateNode: stateNode, &out, &cur)
     }
 
     private static fun emitFieldEq(_ src: Span<u8>, _ tokens: Span<u64>, ft: u32, ftok: u32, out: inout Span<u8>, cur: inout Span<u32>) {
@@ -172,10 +179,7 @@ pub struct C11AstEmit {
         C11Buf.putU32(&out, &cur, tu)
         C11Buf.putB(&out, &cur, 10)
     }
-
-    private static fun endTuGuard(out: inout Span<u8>, cur: inout Span<u32>) {
-        C11ExprOps.putBytes(b"#endif\n", &out, &cur)
-    }
+    private static fun endTuGuard(out: inout Span<u8>, cur: inout Span<u32>) { C11ExprOps.putBytes(b"#endif\n", &out, &cur) }
 
     private static fun emitStructSynthEq(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, stateNode: u32, protoOnly: bool, out: inout Span<u8>, cur: inout Span<u32>) {
         let stTok: u32 = AstArena.nodeToken(ast, stateNode)
@@ -473,10 +477,7 @@ pub fun emitC11Prelude(out: inout Span<u8>, cur: inout Span<u32>) {
     C11ExprOps.putBytes(b"#if defined(AL_SEED_TU)\n#undef AL_FN\n#define AL_FN\nextern _Thread_local int64_t _al_tu_err_flag;\nextern _Thread_local int64_t _al_tu_err_code;\n#if AL_SEED_TU == 0\n_Thread_local int64_t _al_tu_err_flag = 0;\n_Thread_local int64_t _al_tu_err_code = 0;\n#endif\n#define _al_err_flag _al_tu_err_flag\n#define _al_err_code _al_tu_err_code\n#endif\n", &out, &cur)
 }
 
-pub fun emitC11ModulePass(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, prototypeOnly: u32, out: inout Span<u8>, cur: inout Span<u32>) {
-    C11AstEmit.emitModulePass(src, tokens, ast, extra, moduleRoot: moduleRoot, prototypeOnly: prototypeOnly != 0, &out, &cur)
-}
-
+pub fun emitC11ModulePass(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, prototypeOnly: u32, out: inout Span<u8>, cur: inout Span<u32>) { C11AstEmit.emitModulePass(src, tokens, ast, extra, moduleRoot: moduleRoot, prototypeOnly: prototypeOnly != 0, &out, &cur) }
 test "C11AstEmit emits valid ANSI C11 prelude and handles empty module pass cleanly" {
     var out = Span<u8>(heap: 16_384)
     var cur = Span<u32>(stack: 8)

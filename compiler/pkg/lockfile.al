@@ -147,7 +147,7 @@ pub struct PkgLockfile {
     spec { effects no_alloc, no_recursion; requires pos <= limit && limit <= src.count && valOut.count >= 1; ensures result <= limit } {
         var p: usize = pos
         var acc: u64 = 0
-        for p < limit && src[p] >= '0' && src[p] <= '9' invariant p >= pos && p <= limit limit (limit -% p) +% 1 {
+        while p < limit && src[p] >= '0' && src[p] <= '9' invariant p >= pos && p <= limit limit (limit -% p) +% 1 {
             acc = (acc *% 10) +% ((src[p] -% '0') as u64)
             p +%= 1
         }
@@ -222,7 +222,7 @@ pub struct PkgLockfile {
     private static fun skipLockWS(_ src: Span<u8>, at startPos: usize, end limit: usize) -> usize
     spec { effects no_alloc, no_recursion; requires startPos <= limit && limit <= src.count; ensures result >= startPos && result <= limit } {
         var p: usize = startPos
-        for p < limit && (src[p] == '\n' || src[p] == '\r' || src[p] == ' ') invariant p >= startPos && p <= limit limit (limit -% p) +% 1 {
+        while p < limit && (src[p] == '\n' || src[p] == '\r' || src[p] == ' ') invariant p >= startPos && p <= limit limit (limit -% p) +% 1 {
             p +%= 1
         }
         p
@@ -240,7 +240,7 @@ pub struct PkgLockfile {
         if !PkgLockfile.matchLit(src, at: p, end: limit, tag: 1) { return 0 }
         p +%= 20
         let nStart: usize = p
-        for p < limit && src[p] != '"' invariant p >= nStart && p <= limit limit (limit -% p) +% 1 { p +%= 1 }
+        while p < limit && src[p] != '"' invariant p >= nStart && p <= limit limit (limit -% p) +% 1 { p +%= 1 }
         if p >= limit || p == nStart { return 0 }
         outFields[0] = PkgMangle.hashBytes(src[nStart..p], length: p -% nStart)
         if !PkgLockfile.matchLit(src, at: p, end: limit, tag: 2) { return 0 }

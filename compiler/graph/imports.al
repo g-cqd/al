@@ -21,7 +21,7 @@ pub struct ImportScanner {
     private static fun skipLine(_ src: Span<u8>, from pos: usize) -> usize {
         var i: usize = pos
         let n: usize = src.count
-        for i < n limit 65_536 {
+        while i < n limit 65_536 {
             let b: u8 = src[i]
             i +%= 1
             if b == 10 {
@@ -45,7 +45,7 @@ pub struct ImportScanner {
     private static fun skipString(_ src: Span<u8>, from pos: usize) -> usize {
         var i: usize = pos +% 1
         let n: usize = src.count
-        for i < n limit 65_536 {
+        while i < n limit 65_536 {
             let b: u8 = src[i]
             if b == 92 && i +% 1 < n {
                 i +%= 2
@@ -62,7 +62,7 @@ pub struct ImportScanner {
     private static fun readIdentEnd(_ src: Span<u8>, from pos: usize) -> usize {
         var i: usize = pos
         let n: usize = src.count
-        for i < n && ImportScanner.isIdentByte(src[i]) limit 128 {
+        while i < n && ImportScanner.isIdentByte(src[i]) limit 128 {
             i = i +% 1
         }
         i
@@ -71,7 +71,7 @@ pub struct ImportScanner {
     private static fun skipSpacesAndAlPrefix(_ src: Span<u8>, from pos: usize) -> usize {
         var i: usize = pos
         let n: usize = src.count
-        for i < n && ImportScanner.isSpace(src[i]) limit 64 {
+        while i < n && ImportScanner.isSpace(src[i]) limit 64 {
             i = i +% 1
         }
         if i +% 2 < n && src[i] == 97 && src[i +% 1] == 108 && src[i +% 2] == 46 {
@@ -189,7 +189,7 @@ pub struct ImportScanner {
         atLine[0] = 1
         var i: usize = 0
         let n: usize = src.count
-        for i < n limit 1_048_576 {
+        while i < n limit 1_048_576 {
             i = ImportScanner.stepByte(src, i: i, &depth, &atLine, &out, &cur, &cnt)
         }
         cnt[0]

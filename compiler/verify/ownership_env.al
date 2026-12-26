@@ -372,7 +372,7 @@ pub struct OwnershipEnv {
         var digits = Span<u8>(stack: 12)
         var v: u32 = value
         var n: usize = 0
-        for n < 10 limit 10 {
+        while n < 10 limit 10 {
             digits[9 -% n] = (48 +% (v % 10)) as u8
             v = v / 10
             n +%= 1
@@ -423,7 +423,7 @@ pub struct OwnershipEnv {
     pub static fun find(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32, _ names: Span<u64>, _ state: Span<u32>) -> u32 {
         let h: u64 = OwnershipEnv.nameHash(src, tokens, tok: tok)
         var i = state[0] as usize
-        for i > 0 limit names.count {
+        while i > 0 limit names.count {
             i -%= 1
             if i < names.count && names[i] == h { return i as u32 }
         }
@@ -456,7 +456,7 @@ pub struct OwnershipEnv {
 
     pub static fun placeRoot(_ ast: Span<u32>, _ node: u32) -> u32 {
         var cur: u32 = node
-        for cur != 0 limit 16 {
+        while cur != 0 limit 16 {
             let k: u32 = AstArena.nodeKind(ast, cur)
             if k == AstKind.ident { return cur }
             if k != AstKind.member && k != AstKind.index && !(k == AstKind.unary && AstArena.nodeAux(ast, cur) == 54) { return 0 }

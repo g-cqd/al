@@ -94,7 +94,7 @@ pub struct FpCastGuard {
     private static fun isProvenModule(_ src: Span<u8>, _ tokens: Span<u64>) -> bool
     spec { effects no_alloc, no_recursion } {
         var i: usize = 0
-        for i < tokens.count limit 32 {
+        while i < tokens.count limit 32 {
             if tokenKind(tokens[i]) == 1 {
                 return i > 0 && FpCastGuard.tokEq(src, tokens[i -% 1], b"proven")
             }

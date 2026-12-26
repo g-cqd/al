@@ -184,8 +184,69 @@ pub struct SemaLayout {
         SemaLayout.computeStructLayout(fSizes, fAligns, fieldCount: fieldCount, cAbiZst: cAbiZst, &outOffsets, &outSummary)
     }
 
-    /// Computes exact ABI layout directly from an AST `structDeclaration` node when all fields are primitive/pointer/Span.
-    /// Returns `false` if any field is a nested user struct, packed, or exceeds 64 fields (`outSummary` still populated).
+    /// Returns packed byte-order code from struct `aux` (`1` = `@packed(be)`, `2` = `@packed(le)`, `0` = none).
+    pub static fun packedEndian(_ structAux: u32) -> u32
+    spec { effects no_alloc, no_recursion; ensures result <= 2 } {
+        (structAux & 0x0080) != 0 ? 1 : ((structAux & 0x0100) != 0 ? 2 : 0)
+    }
+
+    /// Returns exact bit width for a struct field (`@bits(N)` when `fieldAux & 0x80 != 0`, else `primitiveSize(semaTy) * 8`).
+    pub static fun fieldBitWidth(fieldAux: u32, semaTy: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        (fieldAux & 0x0080) != 0 ? ((fieldAux >> 8) & 0x7F) : (SemaLayout.primitiveSize(semaTy) *% 8)
+    }
+
+    /// Computes bit-packed wire layout from `bitWidths[0..fieldCount)`:
+    /// - Writes cumulative bit offsets into `outBitOffsets[0..fieldCount)`.
+    /// - Writes `[wireBytes = ceil(totalBits/8), align = 1, totalBits, overflow]` into `outSummary[0..4)`.
+    pub static fun computePackedBitLayout(
+        _ bitWidths: Span<u32>, fieldCount: usize, outBitOffsets: inout Span<u32>, outSummary: inout Span<u32>
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires outSummary.count >= 4 } {
+        if fieldCount == 0 {
+            SemaLayout.writeSummary(&outSummary, size: 0, align: 1, hasPad: 0, overflow: 0)
+            return true
+        }
+        if fieldCount > bitWidths.count || fieldCount > outBitOffsets.count {
+            return SemaLayout.failSummary(&outSummary)
+        }
+        var totalBits: u32 = 0
+        for i in 0..fieldCount {
+            let bw: u32 = bitWidths[i]
+            if bw == 0 || bw > 64 || totalBits > 0xFFFF_FF00 -% bw { return SemaLayout.failSummary(&outSummary) }
+            outBitOffsets[i] = totalBits
+            totalBits +%= bw
+        }
+        SemaLayout.writeSummary(&outSummary, size: (totalBits +% 7) / 8, align: 1, hasPad: totalBits, overflow: 0)
+        true
+    }
+
+    /// Computes exact bit-packed wire layout (`ceil(sum(bits)/8)`, `align = 1`) for `@packed(be|le)` or `packed struct`.
+    pub static fun computePackedStructLayoutFromAst(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        stateNode: u32, outBitOffsets: inout Span<u32>, outSummary: inout Span<u32>
+    ) -> bool {
+        let mOff = AstArena.nodeA(ast, stateNode) as usize
+        let mCnt = AstArena.nodeB(ast, stateNode) as usize
+        var fBits = Span<u32>(stack: 64)
+        var fc: usize = 0
+        for j in 0..mCnt {
+            if mOff +% j >= extra.count { break }
+            let m: u32 = extra[mOff +% j]
+            if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration { continue }
+            if fc >= 64 { return SemaLayout.failSummary(&outSummary) }
+            let ft: u32 = SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, m))
+            let maxBits: u32 = SemaLayout.primitiveSize(ft) *% 8
+            let bw: u32 = SemaLayout.fieldBitWidth(fieldAux: AstArena.nodeAux(ast, m), semaTy: ft)
+            if maxBits == 0 || bw == 0 || bw > maxBits { return SemaLayout.failSummary(&outSummary) }
+            fBits[fc] = bw
+            fc +%= 1
+        }
+        SemaLayout.computePackedBitLayout(fBits, fieldCount: fc, &outBitOffsets, &outSummary)
+    }
+
+    /// Computes exact C11 in-memory ABI layout directly from an AST `structDeclaration` node when all fields are primitive/pointer/Span.
+    /// Returns `false` if any field is a nested user struct or exceeds 64 fields (`outSummary` still populated).
     pub static fun computeStructLayoutFromAst(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         stateNode: u32, cAbiZst: bool, outOffsets: inout Span<u32>, outSummary: inout Span<u32>
@@ -382,5 +443,30 @@ suite "compiler.sema.layout — Single SemaLayout Authority & FastCC / AAPCS64 /
         expect(SemaLayout.computeTypedStructLayout(mix, fieldCount: 2, cAbiZst: true, &offs, &sum))
         expect(SemaLayout.classifyAapcs64(mix, fieldCount: 2, totalSize: 16, &regs) == SemaLayout.abiDirectInt() && regs[0] == 2)
         expect(SemaLayout.classifySysVAmd64(mix, offs, fieldCount: 2, totalSize: 16, &regs) == SemaLayout.abiDirectMixed() && regs[0] == 2)
+    }
+
+    test "computes bit-exact packed wire layout ceil(sum(bits)/8) align 1 for HTTP/2 9B BE & 4B LE descriptors" {
+        var bOffs = Span<u32>(stack: 8)
+        var sum = Span<u32>(stack: 4)
+        var h2 = Span<u32>(stack: 5)
+        h2[0] = 24
+        h2[1] = 8
+        h2[2] = 8
+        h2[3] = 1
+        h2[4] = 31
+        expect(SemaLayout.computePackedBitLayout(h2, fieldCount: 5, &bOffs, &sum))
+        expect(sum[0] == 9 && sum[1] == 1 && sum[2] == 72 && bOffs[3] == 40 && bOffs[4] == 41)
+
+        var hw = Span<u32>(stack: 4)
+        hw[0] = 3
+        hw[1] = 5
+        hw[2] = 12
+        hw[3] = 12
+        expect(SemaLayout.computePackedBitLayout(hw, fieldCount: 4, &bOffs, &sum))
+        expect(sum[0] == 4 && sum[1] == 1 && sum[2] == 32 && bOffs[1] == 3 && bOffs[2] == 8 && bOffs[3] == 20)
+
+        expect(SemaLayout.packedEndian(0x0080) == 1 && SemaLayout.packedEndian(0x0100) == 2 && SemaLayout.packedEndian(0) == 0)
+        expect(SemaLayout.fieldBitWidth(fieldAux: 0x0080 | (24 << 8), semaTy: SemaTy.typeU32) == 24)
+        expect(SemaLayout.fieldBitWidth(fieldAux: 0, semaTy: SemaTy.typeU16) == 16)
     }
 }

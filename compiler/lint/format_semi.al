@@ -56,7 +56,7 @@ pub struct FormatSemi {
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && state.count >= 10
     } {
         var i: usize = lo
-        for i < hi invariant i >= lo && i <= hi limit hi - i {
+        while i < hi invariant i >= lo && i <= hi limit hi - i {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
             if nxt > i {
                 i = nxt
@@ -77,7 +77,7 @@ pub struct FormatSemi {
     } {
         var depth: usize = 0
         var i: usize = lo
-        for i < hi invariant i >= lo && i <= hi limit hi - i {
+        while i < hi invariant i >= lo && i <= hi limit hi - i {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
             if nxt > i {
                 i = nxt
@@ -112,7 +112,7 @@ pub struct FormatSemi {
         var bDepth: usize = 1
         var j: usize = openIdx + 1
         hasSemi[0] = 0
-        for j < hi invariant j >= openIdx + 1 && j <= hi limit hi - j {
+        while j < hi invariant j >= openIdx + 1 && j <= hi limit hi - j {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: j, to: hi)
             if nxt > j {
                 j = nxt
@@ -147,7 +147,7 @@ pub struct FormatSemi {
         var pDepth: usize = 0
         var i: usize = lo
         var foundSemi = Span<u64>(stack: 1)
-        for i < hi invariant i >= lo && i <= hi limit hi - i {
+        while i < hi invariant i >= lo && i <= hi limit hi - i {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
             if nxt > i {
                 i = nxt
@@ -359,7 +359,7 @@ pub struct FormatSemi {
     } {
         var sp: usize = count
         var pos: usize = startPos
-        for sp > 0 invariant sp <= 32 && pos <= 500_000_000 limit sp {
+        while sp > 0 invariant sp <= 32 && pos <= 500_000_000 limit sp {
             sp -= 1
             let lo: usize = FormatSemi.clampIdx(stLo[sp], cap: src.count)
             let rawHi: usize = FormatSemi.clampIdx(stHi[sp], cap: src.count)
@@ -387,7 +387,7 @@ pub struct FormatSemi {
         var sp: usize = FormatSemi.pushItem(&stLo, &stHi, &stFl, at: 0, lo: tLo, hi: rawCodeHi, fl: cmtAt < tHi ? 4 : 0)
         var pos: usize = startPos
         var steps: usize = 0
-        for sp > 0 && steps < 256 invariant sp <= 32 && steps <= 256 && pos <= 500_000_000 limit 256 - steps {
+        while sp > 0 && steps < 256 invariant sp <= 32 && steps <= 256 && pos <= 500_000_000 limit 256 - steps {
             steps += 1
             sp -= 1
             let lo: usize = FormatSemi.clampIdx(stLo[sp], cap: src.count)

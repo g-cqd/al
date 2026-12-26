@@ -14,8 +14,10 @@ proven mod al.std.crypto.csprng
 use al.std.core.protocols
 
 /// OS kernel CSPRNG syscall (max 256 bytes per call per POSIX/Darwin/Linux contract).
-target(posix)
-native fun getentropy(buffer: inout Span<u8>, _ length: usize) -> i32
+@target(posix)
+extern "C" {
+    fun getentropy(buffer: inout Span<u8>, _ length: usize) -> i32
+}
 
 /// Error returned when the OS CSPRNG fails.
 pub enum RandomError: Error, Sendable {

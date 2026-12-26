@@ -24,7 +24,7 @@ pub struct AstModFn {
         }
         let _o: u32 = AstArena.bump(tokens, &st)
         var depth: u32 = 1
-        for depth > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit tokens.count {
+        while depth > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit tokens.count {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
             if k == 33 {
                 depth = depth +% 1
@@ -84,7 +84,7 @@ pub struct AstModFn {
         let firstIdx: u32 = st[0]
         var count: u32 = 0
         var depth: u32 = 0
-        for tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
+        while tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
             if depth == 0 && (k == 39 || k == 36) {
                 break
@@ -180,7 +180,7 @@ pub struct AstModFn {
         if tokenKind(AstArena.cur(tokens, st)) == 35 {
             let _lp: u32 = AstArena.bump(tokens, &st)
         }
-        for tokenKind(AstArena.cur(tokens, st)) != 36 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
+        while tokenKind(AstArena.cur(tokens, st)) != 36 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
             let pnode: u32 = AstModFn.parseOneParameter(src, tokens, &ast, &st, allowSelf: allowSelf)
             if n < params.count {
                 params[n] = pnode
@@ -306,7 +306,7 @@ pub struct AstModFn {
         var cntBox = Span<u32>(stack: 2)
         cntBox[0] = 0
         var flags: u32 = 0
-        for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
+        while tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
             let before: u32 = st[0]
             flags |= AstModFn.parseSpecStep(src, tokens, &ast, &extra, &st, &clauses, &cntBox)
             if st[0] == before {
@@ -375,7 +375,7 @@ pub struct AstModFn {
     ) -> bool {
         let saved: u32 = st[0]
         var flags: u32 = 2
-        for true limit 8 {
+        while true limit 8 {
             let cur: u64 = AstArena.cur(tokens, st)
             if tokenKind(cur) == 32 {
                 flags |= AstParseExt.parseAttributeFlags(src, tokens, &st)
@@ -412,7 +412,7 @@ pub struct AstModFn {
 
     private static fun parseExternItemMods(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
         var flags: u32 = 0
-        for true limit 8 {
+        while true limit 8 {
             let cur: u64 = AstArena.cur(tokens, st)
             if tokenKind(cur) == 32 {
                 flags |= AstParseExt.parseAttributeFlags(src, tokens, &st)
@@ -435,7 +435,7 @@ pub struct AstModFn {
         st: inout Span<u32>, decls: inout Span<u32>, at nIn: usize, blockFlags: u32
     ) -> usize {
         var n: usize = nIn
-        for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
+        while tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
             let before: u32 = st[0]
             if tokenKind(AstArena.cur(tokens, st)) == 40 {
                 let _sc: u32 = AstArena.bump(tokens, &st)
@@ -467,7 +467,7 @@ pub struct AstModFn {
         }
         let _lp: u32 = AstArena.bump(tokens, &st)
         var depth: u32 = 1
-        for depth > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
+        while depth > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
             if k == 35 {
                 depth = depth +% 1

@@ -354,21 +354,24 @@ pub struct DriverCliTools {
         meta[1] == 0 ? 2 : DriverCliTools.writeEmittedHeader(t0: t0, meta[1] as Str, meta[0] as Str)
     }
 
+    private static fun parseBindgenModeFlag(_ a: Str) -> u32 {
+        if DriverFS.strEquals(a, "--cmake") || DriverFS.strEquals(a, "--cmake=shared") { return 1 }
+        if DriverFS.strEquals(a, "--swift") { return 2 }
+        if DriverFS.strEquals(a, "--cmake=static") { return 3 }
+        DriverFS.strEquals(a, "--cmake=thinlto") ? 4 : 0
+    }
+
     private static fun parseImportOrBindgenArgs(argc: i32, _ argv: Str, paths: inout Span<u64>, flags: inout Span<u32>) {
         var i: i32 = 2
         for i < argc limit 32 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
-            if DriverFS.strEquals(a, "--cmake") { flags[0] = 1 }
-            else if DriverFS.strEquals(a, "--swift") { flags[0] = 2 }
-            else if DriverFS.strEquals(a, "-o") && i +% 1 < argc {
-                i +%= 1
-                paths[1] = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) } as u64
-            } else if DriverFS.strEquals(a, "--mod") && i +% 1 < argc {
-                i +%= 1
-                paths[2] = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) } as u64
-            } else if DriverFS.strLength(a) > 0 && unsafe { UnsafeRawBuffer.stringByte(a, 0) } != '-' {
-                paths[0] = a as u64
-            }
+            let bf: u32 = DriverCliTools.parseBindgenModeFlag(a)
+            if bf != 0 { flags[0] = bf }
+            else if DriverFS.strEquals(a, "-o") && i +% 1 < argc { i +%= 1
+                paths[1] = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) } as u64 }
+            else if DriverFS.strEquals(a, "--mod") && i +% 1 < argc { i +%= 1
+                paths[2] = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) } as u64 }
+            else if DriverFS.strLength(a) > 0 && unsafe { UnsafeRawBuffer.stringByte(a, 0) } != '-' { paths[0] = a as u64 }
             i +%= 1
         }
     }
@@ -394,7 +397,10 @@ pub struct DriverCliTools {
             let mSpan: Span<u8> = unsafe { Span(mStr as *u8, count: DriverFS.strLength(mStr)) }
             return CImport.emitAlBindings(src, mSpan, &out, &pos)
         }
-        flag == 1 ? BindgenEmit.emitCMakeSnippet(src, &out, &pos) : BindgenEmit.emitSwiftBridge(src, &out, &pos)
+        if flag == 1 { return BindgenEmit.emitCMakeMode(src, mode: 0, &out, &pos) }
+        if flag == 3 { return BindgenEmit.emitCMakeMode(src, mode: 1, &out, &pos) }
+        if flag == 4 { return BindgenEmit.emitCMakeMode(src, mode: 2, &out, &pos) }
+        BindgenEmit.emitSwiftBridge(src, &out, &pos)
     }
 
     private static fun tryImportCOrBindgenExt(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
@@ -405,21 +411,18 @@ pub struct DriverCliTools {
         DriverCliTools.parseImportOrBindgenArgs(argc: argc, argv, &paths, &flags)
         if !isImportC && flags[0] == 0 { return -1 }
         if paths[0] == 0 {
-            DriverFS.printStr(isImportC ? "usage: al import-c <header.h> [-o out.al] [--mod name]\n" : "usage: al bindgen [--c-header|--python|--cmake|--swift] <file.al> [-o out]\n")
+            DriverFS.printStr(isImportC ? "usage: al import-c <header.h> [-o out.al] [--mod name]\n" : "usage: al bindgen [--c-header|--python|--cmake[=thinlto|static|shared]|--swift] <file.al> [-o out]\n")
             return 2
         }
         var src = Span<u8>(heap: 524_288)
         let nBytes: usize = DriverFS.readFileInto(paths[0] as Str, &src, at: 0)
-        if nBytes == 0xFFFF_FFFF || nBytes == 0 {
-            src.deallocate()
-            return 2
-        }
+        if nBytes == 0xFFFF_FFFF || nBytes == 0 { src.deallocate()
+            return 2 }
         var out = Span<u8>(heap: 524_288)
         var pos = Span<usize>(stack: 1)
         let nFns: u32 = DriverCliTools.emitImportOrBindgen(isImportC: isImportC, flag: flags[0], modPtr: paths[2], src[0..nBytes], &out, &pos)
         src.deallocate()
-        let outPath: Str = paths[1] != 0 ? (paths[1] as Str) : ""
-        let rc: i32 = DriverCliTools.finishToolWrite(t0: t0, isImportC ? "al import-c: " : "al bindgen: ", nFns: nFns, outPath, out, len: pos[0])
+        let rc: i32 = DriverCliTools.finishToolWrite(t0: t0, isImportC ? "al import-c: " : "al bindgen: ", nFns: nFns, paths[1] != 0 ? (paths[1] as Str) : "", out, len: pos[0])
         out.deallocate()
         rc
     }
@@ -432,10 +435,7 @@ pub struct DriverCliTools {
         if ibRc >= 0 { return ibRc }
         let ehRc: i32 = DriverCliTools.tryEmitHeaderBuild(t0: t0, argc: argc, argv, cmd)
         if ehRc >= 0 { return ehRc }
-        if DriverFS.strEquals(cmd, "verify-targets") || DriverFS.strEquals(cmd, "--verify-targets") {
-            let mf: Str = argc >= 3 ? unsafe { UnsafeRawBuffer.argvAt(argv, 2) } : "al.toml"
-            return DriverAsmTargets.runVerifyTargets(t0: t0, mf)
-        }
+        if DriverFS.strEquals(cmd, "verify-targets") || DriverFS.strEquals(cmd, "--verify-targets") { return DriverAsmTargets.runVerifyTargets(t0: t0, argc >= 3 ? unsafe { UnsafeRawBuffer.argvAt(argv, 2) } : "al.toml") }
         if argc >= 3 && DriverFS.strEquals(cmd, "cert-ct") { return DriverCliTools.runCertCt(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 2) }) }
         let projRc: i32 = DriverBundle.tryStandalone(t0: t0, argc: argc, argv, cmd)
         if projRc >= 0 { return projRc }

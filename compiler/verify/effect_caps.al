@@ -53,7 +53,7 @@ pub struct EffectCaps {
     private static fun scanIoEffectsSlice(_ src: Span<u8>, lo: usize, hi: usize) -> u64 {
         var mask: u64 = 0
         var i: usize = lo
-        for i < hi limit 2048 {
+        while i < hi limit 2048 {
             if i +% 1 < hi && src[i] == '/' && src[i +% 1] == '/' {
                 let le: usize = SynthCore.findByte(src, from: i, hi: hi, ch: '\n')
                 i = le < hi ? (le +% 1) : hi
@@ -96,7 +96,7 @@ pub struct EffectCaps {
         // Only scan when `effects` appears in this function's header slice.
         var hasEff = false
         var j: usize = lo
-        for j +% 7 <= hi limit 2048 {
+        while j +% 7 <= hi limit 2048 {
             if SynthCore.matchAt(src, at: j, hi: hi, b"effects") {
                 hasEff = true
                 break
@@ -110,7 +110,7 @@ pub struct EffectCaps {
         let lo: usize = SynthCore.skipHorizWs(src, pos0: lo0, hi: hi0)
         var acc: u32 = 0
         var i: usize = lo
-        for i < hi0 && SynthCore.isDigit(src[i]) limit 12 {
+        while i < hi0 && SynthCore.isDigit(src[i]) limit 12 {
             acc = acc *% 10 +% ((src[i] - '0') as u32)
             i +%= 1
         }
@@ -119,7 +119,7 @@ pub struct EffectCaps {
 
     private static fun parseBudgetArgs(_ src: Span<u8>, lo: usize, hi: usize, budget: inout Span<u32>) {
         var i: usize = lo
-        for i < hi limit 512 {
+        while i < hi limit 512 {
             if SynthCore.matchAt(src, at: i, hi: hi, b"maxTraps:") || SynthCore.matchAt(src, at: i, hi: hi, b"max_traps:") {
                 let col: usize = SynthCore.findByte(src, from: i, hi: hi, ch: ':')
                 budget[0] = 1
@@ -146,7 +146,7 @@ pub struct EffectCaps {
         let fnOff: usize = tokenOffset(tokens[fnTok])
         let winLo: usize = fnOff > 256 ? (fnOff -% 256) : 0
         var i: usize = fnOff
-        for i > winLo limit 256 {
+        while i > winLo limit 256 {
             i -%= 1
             if src[i] == '}' {
                 return false
@@ -185,7 +185,7 @@ pub struct EffectCaps {
         }
         let closeOff: usize = SynthCore.findMatchingDelim(src, openIdx: openOff, hi: src.count, openCh: '{', closeCh: '}')
         var i: usize = openOff +% 1
-        for i < closeOff limit 16_384 {
+        while i < closeOff limit 16_384 {
             if i +% 1 < closeOff && src[i] == '/' && src[i +% 1] == '/' {
                 i = SynthCore.findByte(src, from: i, hi: closeOff, ch: '\n') +% 1
             } else if EffectCaps.isHeapAllocSite(src, at: i, hi: closeOff) {

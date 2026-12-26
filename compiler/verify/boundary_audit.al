@@ -38,7 +38,7 @@ pub struct BoundaryAudit {
 
     private static fun skipHorizWs(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        for i < hi && (s[i] == ' ' || s[i] == '\t') limit 256 {
+        while i < hi && (s[i] == ' ' || s[i] == '\t') limit 256 {
             i +%= 1
         }
         i
@@ -46,7 +46,7 @@ pub struct BoundaryAudit {
 
     private static fun findLineEnd(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        for i < hi && s[i] != '\n' limit 8192 {
+        while i < hi && s[i] != '\n' limit 8192 {
             i +%= 1
         }
         i
@@ -115,7 +115,7 @@ pub struct BoundaryAudit {
 
     private static fun scanLineTokens(_ src: Span<u8>, lo: usize, hi: usize, isProven: bool, stats: inout Span<u32>) {
         var i: usize = lo
-        for i < hi limit 4096 {
+        while i < hi limit 4096 {
             if i +% 1 < hi && src[i] == '/' && src[i +% 1] == '/' {
                 break
             }
@@ -132,7 +132,7 @@ pub struct BoundaryAudit {
 
     private static fun skipBlockCommentLine(_ src: Span<u8>, pos0: usize, hi: usize, depth: inout Span<u32>) -> usize {
         var p: usize = pos0
-        for p +% 1 < hi limit 4096 {
+        while p +% 1 < hi limit 4096 {
             if src[p] == '/' && src[p +% 1] == '*' {
                 depth[0] +%= 1
                 p +%= 2
@@ -150,7 +150,7 @@ pub struct BoundaryAudit {
     private static fun scanHeaderProven(_ src: Span<u8>, stats: inout Span<u32>) -> bool {
         var pos: usize = 0
         var cDepth = Span<u32>(stack: 1)
-        for pos < src.count limit 65_536 {
+        while pos < src.count limit 65_536 {
             let le: usize = BoundaryAudit.findLineEnd(src, pos0: pos, hi: src.count)
             var p: usize = BoundaryAudit.skipHorizWs(src, pos0: pos, hi: le)
             if cDepth[0] > 0 || (p +% 1 < le && src[p] == '/' && src[p +% 1] == '*') {
@@ -178,7 +178,7 @@ pub struct BoundaryAudit {
         let isProven: bool = BoundaryAudit.scanHeaderProven(src, &stats)
         var pos: usize = 0
         var cDepth = Span<u32>(stack: 1)
-        for pos < src.count limit 65_536 {
+        while pos < src.count limit 65_536 {
             let le: usize = BoundaryAudit.findLineEnd(src, pos0: pos, hi: src.count)
             var p: usize = BoundaryAudit.skipHorizWs(src, pos0: pos, hi: le)
             if cDepth[0] > 0 || (p +% 1 < le && src[p] == '/' && src[p +% 1] == '*') {
@@ -210,7 +210,7 @@ pub struct BoundaryAudit {
     private static fun findTrustedSectionStart(_ tomlSrc: Span<u8>) -> usize
     spec { effects no_alloc, no_recursion } {
         var pos: usize = 0
-        for pos < tomlSrc.count limit 65_536 {
+        while pos < tomlSrc.count limit 65_536 {
             let le: usize = BoundaryAudit.findLineEnd(tomlSrc, pos0: pos, hi: tomlSrc.count)
             let p: usize = BoundaryAudit.skipHorizWs(tomlSrc, pos0: pos, hi: le)
             if BoundaryAudit.matchAt(tomlSrc, at: p, hi: le, b"[security.trusted_boundaries]") {
@@ -251,7 +251,7 @@ pub struct BoundaryAudit {
         if p >= hi || tomlSrc[p] != '"' { return false }
         p +%= 1
         var e: usize = p
-        for e < hi && tomlSrc[e] != '"' limit 128 { e +%= 1 }
+        while e < hi && tomlSrc[e] != '"' limit 128 { e +%= 1 }
         if e >= hi || tomlSrc[e] != '"' { return false }
         if BoundaryAudit.matchAt(tomlSrc, at: p, hi: e, b"allow") && e -% p == 5 { return true }
         let parsed: u64 = BoundaryAudit.parseHexU64(tomlSrc, from: p, to: e)
@@ -275,7 +275,7 @@ pub struct BoundaryAudit {
         let secStart: usize = BoundaryAudit.findTrustedSectionStart(tomlSrc)
         if secStart >= tomlSrc.count { return false }
         var pos: usize = secStart
-        for pos < tomlSrc.count limit 1024 {
+        while pos < tomlSrc.count limit 1024 {
             let le: usize = BoundaryAudit.findLineEnd(tomlSrc, pos0: pos, hi: tomlSrc.count)
             let p: usize = BoundaryAudit.skipHorizWs(tomlSrc, pos0: pos, hi: le)
             if p < le && tomlSrc[p] == '[' { break }
@@ -294,12 +294,12 @@ pub struct BoundaryAudit {
             if pos >= src.count { return false }
             let le: usize = BoundaryAudit.findLineEnd(src, pos0: pos, hi: src.count)
             var p: usize = BoundaryAudit.skipHorizWs(src, pos0: pos, hi: le)
-            for p < le limit 256 {
+            while p < le limit 256 {
                 if p +% 1 < le && src[p] == '/' && src[p +% 1] == '/' { break }
                 if BoundaryAudit.isWordAt(src, at: p, hi: le, b"fun") {
                     let ns: usize = BoundaryAudit.skipHorizWs(src, pos0: p +% 3, hi: le)
                     var ne: usize = ns
-                    for ne < le && BoundaryAudit.isIdentByte(src[ne]) limit 128 { ne +%= 1 }
+                    while ne < le && BoundaryAudit.isIdentByte(src[ne]) limit 128 { ne +%= 1 }
                     if ne > ns {
                         outRange[0] = ns
                         outRange[1] = ne
@@ -342,7 +342,7 @@ pub struct BoundaryAudit {
         let hasSection: bool = BoundaryAudit.findTrustedSectionStart(tomlSrc) < tomlSrc.count
         var pos: usize = 0
         var cDepth = Span<u32>(stack: 1)
-        for pos < alSrc.count limit 65_536 {
+        while pos < alSrc.count limit 65_536 {
             let le: usize = BoundaryAudit.findLineEnd(alSrc, pos0: pos, hi: alSrc.count)
             var p: usize = BoundaryAudit.skipHorizWs(alSrc, pos0: pos, hi: le)
             if cDepth[0] > 0 || (p +% 1 < le && alSrc[p] == '/' && alSrc[p +% 1] == '*') {

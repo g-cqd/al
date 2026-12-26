@@ -9,16 +9,14 @@ proven mod al.std.graphics.font.font_io
 
 use al.std.core.protocols
 
-target(posix)
-native fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
-target(posix)
-native fun lseek(_ fd: i32, _ off: i64, _ whence: i32) -> i64
-target(posix)
-native fun close(_ fd: i32) -> i32
-target(posix)
-native fun mmap(_ addr: u64, _ len: usize, _ prot: i32, _ flags: i32, _ fd: i32, _ off: i64) -> u64
-target(posix)
-native fun munmap(_ addr: u64, _ len: usize) -> i32
+@target(posix)
+extern "C" {
+    fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
+    fun lseek(_ fd: i32, _ off: i64, _ whence: i32) -> i64
+    fun close(_ fd: i32) -> i32
+    fun mmap(_ addr: u64, _ len: usize, _ prot: i32, _ flags: i32, _ fd: i32, _ off: i64) -> u64
+    fun munmap(_ addr: u64, _ len: usize) -> i32
+}
 
 /// Typed font parsing and loading errors.
 pub enum FontError: Error, Sendable {

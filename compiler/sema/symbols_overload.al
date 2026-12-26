@@ -91,7 +91,7 @@ pub struct SemaOverload {
         let hi = nameToken as usize
         let lo: usize = hi > 24 ? (hi -% 24) : 0
         var i: usize = hi < tokens.count ? hi : 0
-        for i > lo limit 24 {
+        while i > lo limit 24 {
             i -%= 1
             if SemaOverload.isDeclStop(tokenKind(tokens[i])) { return false }
             if tokenKind(tokens[i]) == 25 && AstArena.tokenMatches(src, tokens[i], b"target") && i +% 1 < hi && tokenKind(tokens[i +% 1]) == 35 { return true }
@@ -298,13 +298,13 @@ pub struct SemaOverload {
         }
         let minA: u32 = pCount -% defCnt
         var altA: u32 = minA
-        for altA < pCount limit 8 {
+        while altA < pCount limit 8 {
             if altA == 0 {
                 SemaOverload.insertInitAlias(src, tokens, ownerToken: meta[1], altA: 0, firstLabelTok: 0xFFFF_FFFF, sbase: sbase, stride: stride, &syms, &symbolState)
             } else {
                 let maxStart: u32 = minA == 0 ? (pCount -% altA) : 0
                 var si: u32 = 0
-                for si <= maxStart limit 8 {
+                while si <= maxStart limit 8 {
                     let lblTok: u32 = (pOffset +% (si as usize) < extra.count) ? AstArena.nodeB(ast, extra[pOffset +% (si as usize)]) : 0xFFFF_FFFF
                     SemaOverload.insertInitAlias(src, tokens, ownerToken: meta[1], altA: altA, firstLabelTok: lblTok, sbase: sbase, stride: stride, &syms, &symbolState)
                     si +%= 1
@@ -349,7 +349,7 @@ pub struct SemaOverload {
         let pref: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: meta[1])
         let lim: u32 = defCnt <= 6 ? defCnt : 6
         var k: u32 = 1
-        for k <= lim limit 6 {
+        while k <= lim limit 6 {
             if k < pCount {
                 let subP: u32 = pCount -% k
                 let subLblH: u32 = SemaDefaults.paramLabelsHash16(src, tokens, ast, extra, pOffset: meta[6] as usize, pCount: subP as usize)

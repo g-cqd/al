@@ -17,10 +17,13 @@ use al.std.math.float_math
 use al.std.platform.objc.objc_object
 use al.std.platform.objc.objc_runtime
 
-target(darwin) native fun CGColorCreateSRGB(_ r: f64, _ g: f64, _ b: f64, _ a: f64) -> u64
-target(darwin) native fun CGColorRelease(_ color: u64)
-target(darwin) native fun CGSMainConnectionID() -> u32
-target(darwin) native fun CGSSetWindowBackgroundBlurRadius(_ conn: u32, _ wid: u32, _ radius: i32) -> i32
+@target(darwin)
+extern "C" {
+    fun CGColorCreateSRGB(_ r: f64, _ g: f64, _ b: f64, _ a: f64) -> u64
+    fun CGColorRelease(_ color: u64)
+    fun CGSMainConnectionID() -> u32
+    fun CGSSetWindowBackgroundBlurRadius(_ conn: u32, _ wid: u32, _ radius: i32) -> i32
+}
 
 /// Linear handle tracking installed macOS behind-window backdrop subviews (`NSVisualEffectView` /
 /// `NSGlassEffectView` / tint overlay) + hardware WindowServer blur radius for any `NSWindow`.

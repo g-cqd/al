@@ -457,7 +457,7 @@ pub struct InvariantScan {
     ) -> bool {
         var m = false
         var d: usize = deferCnt
-        for d > 0 limit 16 {
+        while d > 0 limit 16 {
             d -%= 1
             let body: u32 = AstArena.nodeA(ast, defers[d])
             if AstArena.nodeKind(ast, body) == AstKind.block {

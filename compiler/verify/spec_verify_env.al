@@ -21,7 +21,7 @@ pub struct SpecEnv {
             return 0xFFFF_FFFF
         }
         var i = env[0] as usize
-        for i > 0 limit 32 {
+        while i > 0 limit 32 {
             i -%= 1
             let b: usize = 4 +% (i *% 4)
             if b +% 3 < env.count && (env[b] as u32) == k {

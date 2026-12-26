@@ -140,7 +140,7 @@ pub struct CrossCaps {
         var i: usize = bStart +% 1
         var errs: u32 = 0
         var step = Span<usize>(stack: 1)
-        for i < toks.count && depth > 0 limit 8192 {
+        while i < toks.count && depth > 0 limit 8192 {
             let tk: u8 = tokenKind(toks[i])
             if tk == 33 {
                 depth +%= 1
@@ -219,7 +219,7 @@ pub struct CrossCaps {
         var i: usize = bStart +% 1
         var reqMask: u64 = 0
         var step = Span<usize>(stack: 1)
-        for i < toks.count && depth > 0 limit 8192 {
+        while i < toks.count && depth > 0 limit 8192 {
             let tk: u8 = tokenKind(toks[i])
             if tk == 33 {
                 depth +%= 1

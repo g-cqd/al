@@ -159,7 +159,7 @@ pub struct AstFamily1 {
         var depth: u32 = 0
         var inSpec = false
         var i = from as usize
-        for i < tokens.count limit tokens.count {
+        while i < tokens.count limit tokens.count {
             if AstFamily1.endsMemberScan(tokens, i, depth: depth) {
                 return 0xFFFF_FFFF
             }

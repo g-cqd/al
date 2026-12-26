@@ -293,7 +293,7 @@ pub struct AlStyleCLI {
         var fileCount: usize = 0
         var rc: i32 = 0
         var i: i32 = 2
-        for i < argc limit 4096 {
+        while i < argc limit 4096 {
             let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, at: i as u64) }
             if AlStyleIO.strEq(arg, "-i") || AlStyleIO.strEq(arg, "--in-place") {
                 inPlace = true

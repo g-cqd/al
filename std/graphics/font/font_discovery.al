@@ -17,22 +17,17 @@ use al.std.graphics.font.font_name
 use al.std.graphics.font.sfnt_tables
 use al.std.graphics.render.render
 
-target(posix)
-native fun opendir(_ path: u64) -> u64
-target(posix)
-native fun readdir(_ dir: u64) -> u64
-target(posix)
-native fun closedir(_ dir: u64) -> i32
-target(posix)
-native fun getenv(_ name: Str) -> u64
-target(posix)
-native fun openat(_ dirfd: i32, _ path: u64, _ flags: i32, _ mode: u32) -> i32
-target(posix)
-native fun lseek(_ fd: i32, _ off: i64, _ whence: i32) -> i64
-target(posix)
-native fun close(_ fd: i32) -> i32
-target(posix)
-native fun mmap(_ addr: u64, _ len: usize, _ prot: i32, _ flags: i32, _ fd: i32, _ off: i64) -> u64
+@target(posix)
+extern "C" {
+    fun opendir(_ path: u64) -> u64
+    fun readdir(_ dir: u64) -> u64
+    fun closedir(_ dir: u64) -> i32
+    fun getenv(_ name: Str) -> u64
+    fun openat(_ dirfd: i32, _ path: u64, _ flags: i32, _ mode: u32) -> i32
+    fun lseek(_ fd: i32, _ off: i64, _ whence: i32) -> i64
+    fun close(_ fd: i32) -> i32
+    fun mmap(_ addr: u64, _ len: usize, _ prot: i32, _ flags: i32, _ fd: i32, _ off: i64) -> u64
+}
 
 /// Discovered system TrueType font catalog grouped alphabetically by Typeface family (`linear struct`).
 pub linear struct SystemFontIndex {

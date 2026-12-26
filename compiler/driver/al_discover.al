@@ -10,9 +10,11 @@ use compiler.driver.al_fs
 use compiler.driver.al_llvm_opt
 use compiler.driver.al_sandbox
 
-native fun opendir(_ path: Str) -> Str
-native fun readdir(_ dir: Str) -> Str
-native fun closedir(_ dir: Str) -> i32
+extern "C" {
+    fun opendir(_ path: Str) -> Str
+    fun readdir(_ dir: Str) -> Str
+    fun closedir(_ dir: Str) -> i32
+}
 
 /// Native recursive `.al` discovery, test-block scanning, partitioning, and `--list` emitter.
 pub struct DriverDiscover {

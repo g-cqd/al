@@ -24,7 +24,7 @@ use compiler.verify.checker_diag
 use compiler.verify.ownership_stmts
 use compiler.verify.spec_verify
 use compiler.verify.witness_report
-native fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
+extern "C" fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
 /// Stdio JSON-RPC 2.0 language server dispatcher (`al lsp 2.0`).
 pub struct DriverLsp {
     private static fun readExactStdin(buf: inout Span<u8>, count: usize) -> bool {

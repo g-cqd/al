@@ -178,7 +178,7 @@ pub struct CertArm64 {
         var rAsm = Span<u64>(stack: 2)
         let n0: u64 = domMax < 128 ? domMax : 128
         var p0: u64 = 0
-        for p0 <= n0 limit 129 {
+        while p0 <= n0 limit 129 {
             CertTv.evalLlvmBody(specIr, irLen: specLen, bits: bits, p0: p0, p1: 1, &rSpec)
             CertArm64.evalArm64Seq(words, cnt: cnt, bits: bits, p0: p0, p1: 1, &rAsm)
             if rSpec[0] == 0 || rAsm[0] == 0 || rSpec[2] != rAsm[1] {

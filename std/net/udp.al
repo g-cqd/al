@@ -11,17 +11,18 @@ use al.std.core.ops
 use al.std.core.protocols
 use al.std.net.posix
 
-target(posix)
-native fun sendto(_ fileDescriptor: i32, _ buffer: Span<u8>, _ length: usize, _ flags: i32, _ address: Span<u8>, _ addressLength: u32) -> i64
-target(posix)
-native fun recvfrom(
-    _ fileDescriptor: i32,
-    buffer: inout Span<u8>,
-    _ length: usize,
-    _ flags: i32,
-    address: inout Span<u8>,
-    addressLength: inout Span<u32>
-) -> i64
+@target(posix)
+extern "C" {
+    fun sendto(_ fileDescriptor: i32, _ buffer: Span<u8>, _ length: usize, _ flags: i32, _ address: Span<u8>, _ addressLength: u32) -> i64
+    fun recvfrom(
+        _ fileDescriptor: i32,
+        buffer: inout Span<u8>,
+        _ length: usize,
+        _ flags: i32,
+        address: inout Span<u8>,
+        addressLength: inout Span<u32>
+    ) -> i64
+}
 
 /// Typed error domain for UDP socket operations.
 pub enum UDPError: Error, Sendable {

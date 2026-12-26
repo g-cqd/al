@@ -38,7 +38,7 @@ pub struct DiagFmt {
     private static fun pushBytes(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 && s.count <= 65_536 } {
         var i: usize = 0
-        for i < s.count invariant i <= s.count limit s.count - i {
+        while i < s.count invariant i <= s.count limit s.count - i {
             DiagFmt.pushByte(s[i], &out, &pos)
             i += 1
         }
@@ -47,7 +47,7 @@ pub struct DiagFmt {
     private static fun pushSlice(_ s: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 && lo <= hi && hi <= s.count && hi - lo <= 65_536 } {
         var i: usize = lo
-        for i < hi invariant i >= lo && i <= hi limit hi - i {
+        while i < hi invariant i >= lo && i <= hi limit hi - i {
             DiagFmt.pushByte(s[i], &out, &pos)
             i += 1
         }
@@ -90,7 +90,7 @@ pub struct DiagFmt {
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
         let lim: usize = count <= 256 ? count : 256
         var i: usize = 0
-        for i < lim invariant i <= lim limit lim - i {
+        while i < lim invariant i <= lim limit lim - i {
             DiagFmt.pushByte(ch, &out, &pos)
             i += 1
         }
@@ -105,7 +105,7 @@ pub struct DiagFmt {
     private static fun pushJsonEscaped(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 && s.count <= 65_536 } {
         var i: usize = 0
-        for i < s.count invariant i <= s.count limit s.count - i {
+        while i < s.count invariant i <= s.count limit s.count - i {
             let b: u8 = s[i]
             if b == 34 { DiagFmt.pushBytes(b"\\\"", &out, &pos) }
             else if b == 92 { DiagFmt.pushBytes(b"\\\\", &out, &pos) }
@@ -133,7 +133,7 @@ pub struct DiagFmt {
         var lineStart: usize = 0
         var col: usize = 1
         var i: usize = 0
-        for i < target invariant i <= target && lineStart <= i limit target - i {
+        while i < target invariant i <= target && lineStart <= i limit target - i {
             let b: u8 = src[i]
             if b == 10 {
                 line +%= 1
@@ -145,7 +145,7 @@ pub struct DiagFmt {
             i += 1
         }
         var lineEnd: usize = target
-        for lineEnd < src.count && src[lineEnd] != 10 invariant lineEnd <= src.count limit src.count - lineEnd {
+        while lineEnd < src.count && src[lineEnd] != 10 invariant lineEnd <= src.count limit src.count - lineEnd {
             lineEnd += 1
         }
         if lineEnd > lineStart && lineEnd <= src.count && src[lineEnd - 1] == 13 {

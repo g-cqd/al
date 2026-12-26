@@ -270,7 +270,7 @@ pub struct OwnershipCheck {
         _ names: Span<u64>, flags: inout Span<u32>, _ owners: Span<u32>, state: inout Span<u32>
     ) {
         var cur: u32 = lhs
-        for AstArena.nodeKind(ast, cur) == AstKind.member || AstArena.nodeKind(ast, cur) == AstKind.index limit 16 {
+        while AstArena.nodeKind(ast, cur) == AstKind.member || AstArena.nodeKind(ast, cur) == AstKind.index limit 16 {
             if AstArena.nodeKind(ast, cur) == AstKind.index {
                 OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeB(ast, cur), names, &flags, owners, &state, depth: 1)
             }
@@ -289,7 +289,7 @@ pub struct OwnershipCheck {
         var chain = Span<u32>(stack: 8)
         var depth: usize = 0
         var cur: u32 = AstArena.nodeA(ast, callee)
-        for cur != root && depth < 8 limit 8 {
+        while cur != root && depth < 8 limit 8 {
             if AstArena.nodeKind(ast, cur) != AstKind.member { return OwnershipEnv.notFound }
             chain[depth] = AstArena.nodeToken(ast, cur)
             depth +%= 1

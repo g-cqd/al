@@ -133,7 +133,7 @@ pub struct SemaLit {
         }
         var mant: u64 = mantIn
         var exp10: i64 = expIn
-        for (mant % 10) == 0 && exp10 < 9 limit 16 {
+        while (mant % 10) == 0 && exp10 < 9 limit 16 {
             mant = mant / 10
             exp10 +%= 1
         }

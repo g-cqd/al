@@ -9,6 +9,7 @@ use compiler.driver.al_diag
 use compiler.driver.al_diag_emit
 use compiler.driver.al_discover
 use compiler.driver.al_fs
+use compiler.driver.al_introspect
 use compiler.driver.al_lint_dir
 use compiler.driver.al_llvm
 use compiler.driver.al_llvm_link
@@ -319,6 +320,114 @@ pub struct DriverCliAux {
     }
 
     /// Runs the 100% `al` compiler CLI driver.
+
+    /// Prints clean categorized help covering the primary daily-driver CLI verbs and key flags.
+    pub static fun printGroupedHelp() {
+        DriverFS.printStr("al — Self-Hosted, Formally Verified Systems Language\n\nBuild & Run:\n  new [--ffi|--wasm|--swift|--lib|--bin] <name>  Create a new project or FFI/WASM/Swift starter\n  build [--auto] [-O0..-O3] [--target <t>]       Build native, shared, or cross-target artifacts\n  run [--auto] <file.al>                         Run a program (-e 'expr' or repl for interactive)\n  test [--auto] [-j N] [--sanitize=all]          Run tests (--filter pat, --list, --strict-targets)\n\nVerify & Quality:\n  check [--auto] [--target all] <files...>       Type, ownership, effect & target check\n  verify [--auto] <files...>                     Formal RUP proof verification & counterexamples\n  lint <dirs|files...>                           Static style & complexity linter (0 violations)\n  format [--check] <files...>                    Canonical source formatter\n  fix [--migrate-props|--suggest-specs|--dry-run] Apply safe MachineApplicable fixes\n\nWorkflow, FFI & Tooling:\n  doc [--verify|--check|--symbols] <files...>    Generate or verify documentation & doctests\n  pipeline <name> [--dry-run --json|--affected]  Run declarative al.toml DAG pipelines\n  ffi <bindgen|import-c> [flags...]              C11/ThinLTO/Swift/Python/CMake FFI bindings\n  inspect <map|show|context|search|expand|deadcode|clones|leaks>  Codebase & symbol analysis\n  lsp                                            LSP 3.17 language server (v2.0)\n  guide <agent|ffi|overview|prove|caps|list>     Built-in quick-reference guides\n\nCommon Flags:\n  --message-format=human|short|json|sarif|xcode  --color=auto|always|never  --sandbox=strict|auto|off\n")
+    }
+
+    private static fun isInspectSubcmd(_ s: Str) -> bool {
+        DriverFS.strEquals(s, "map") || DriverFS.strEquals(s, "show") || DriverFS.strEquals(s, "context")
+            || DriverFS.strEquals(s, "search") || DriverFS.strEquals(s, "expand")
+            || DriverFS.strEquals(s, "deadcode") || DriverFS.strEquals(s, "clones") || DriverFS.strEquals(s, "leaks")
+    }
+
+    private static fun spawnShiftedSubcmd(_ selfBin: Str, argc: i32, _ argv: Str) -> i32 {
+        var child = Span<u64>(stack: 128)
+        child[0] = selfBin as u64
+        var outI: usize = 1
+        for i in 2..(argc > 2 ? (argc as usize) : 2) {
+            if outI >= 127 { break }
+            child[outI] = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) } as u64
+            outI +%= 1
+        }
+        child[outI] = 0
+        DriverLlvmLink.spawnAndWait(selfBin, child)
+    }
+
+    private static fun isHelpArg(argc: i32, _ argv: Str) -> bool {
+        if argc < 3 { return false }
+        let s: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 2) }
+        DriverFS.strEquals(s, "--help") || DriverFS.strEquals(s, "-h")
+    }
+
+    private static fun dispatchInspectOrFfi(_ selfBin: Str, argc: i32, _ argv: Str, isInspect: bool) -> i32 {
+        if argc < 3 || DriverCliAux.isHelpArg(argc: argc, argv) {
+            DriverFS.printStr(isInspect ? "usage: al inspect <map|show|context|search|expand|deadcode|clones|leaks> [args...]\n" : "usage: al ffi <bindgen|import-c> [flags...] <file>\n")
+            return argc < 3 ? 2 : 0
+        }
+        let sub: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 2) }
+        let valid: bool = isInspect ? DriverCliAux.isInspectSubcmd(sub) : (DriverFS.strEquals(sub, "bindgen") || DriverFS.strEquals(sub, "import-c"))
+        if !valid {
+            DriverFS.printStr(isInspect ? "al inspect: unknown subcommand\n" : "al ffi: unknown subcommand (expected bindgen|import-c)\n")
+            return 2
+        }
+        DriverCliAux.spawnShiftedSubcmd(selfBin, argc: argc, argv)
+    }
+
+    private static fun joinPathBuf(_ dir: Str, _ leaf: Str, out: inout Span<u8>) -> Str {
+        let p0: usize = DriverFS.copyStr(dir, &out, at: 0)
+        let p1: usize = DriverFS.copyStr("/", &out, at: p0 > 0 ? (p0 -% 1) : 0)
+        let _p2: usize = DriverFS.copyStr(leaf, &out, at: p1 > 0 ? (p1 -% 1) : 0)
+        out.ptr
+    }
+
+    private static fun writeNewTemplateFiles(_ name: Str, kind: u32) -> bool {
+        let _d0: i32 = mkdir(name, 493)
+        var pBuf = Span<u8>(stack: 256)
+        let _d1: i32 = mkdir(DriverCliAux.joinPathBuf(name, "src", &pBuf), 493)
+        var tBuf = Span<u8>(stack: 512)
+        let q0: usize = DriverFS.copyStr("[package]\nname = \"", &tBuf, at: 0)
+        let q1: usize = DriverFS.copyStr(name, &tBuf, at: q0 > 0 ? (q0 -% 1) : 0)
+        let q2: usize = DriverFS.copyStr("\"\nversion = \"0.1.0\"\nedition = \"2026\"\nentry = \"src/lib.al\"\n", &tBuf, at: q1 > 0 ? (q1 -% 1) : 0)
+        let ok1: bool = DriverFS.writeFile(DriverCliAux.joinPathBuf(name, "al.toml", &pBuf), tBuf, byteCount: q2 > 0 ? (q2 -% 1) : 0)
+        let libSrc: Span<u8> = b"/// Exported C/WASM/Swift starter module (`proven mod`).\nproven mod lib\n\n/// Adds two 32-bit integers with wrapping arithmetic (zero-BigInt WASM32 & C11 ABI).\n@export(\"C\")\npub fun al_add(_ a: i32, _ b: i32) -> i32\nspec { effects no_alloc, no_recursion } {\n    a +% b\n}\n\ntest \"al_add returns exact sum\" {\n    expect(al_add(20, 22) == 42)\n}\n"
+        let ok2: bool = DriverFS.writeFile(DriverCliAux.joinPathBuf(name, "src/lib.al", &pBuf), libSrc, byteCount: libSrc.count)
+        let extraPath: Str = DriverCliAux.joinPathBuf(name, kind == 1 ? "CMakeLists.txt" : (kind == 2 ? "run.mjs" : "Package.swift"), &pBuf)
+        let extraBody: Span<u8> = kind == 1
+            ? b"cmake_minimum_required(VERSION 3.20)\nproject(al_ffi_demo C)\n# Generate ThinLTO target + C11 header:\n#   al ffi bindgen --cmake=thinlto src/lib.al -o al_lib.cmake\n#   al ffi bindgen --c-header src/lib.al -o al_lib.h\n"
+            : (kind == 2
+                ? b"// Run in Node.js, Deno, or Bun after: al build-obj --auto --target wasm32 -O2 src/lib.al -o lib.o && wasm-ld --no-entry --export-all --allow-undefined lib.o -o lib.wasm\nimport { readFileSync } from \"node:fs\";\nconst { instance } = await WebAssembly.instantiate(readFileSync(\"lib.wasm\"));\nconsole.log(\"al_add(20, 22) =\", instance.exports.al_add(20, 22));\n"
+                : b"// swift-tools-version: 6.0\n// Generate Swift 6 bridge: al ffi bindgen --swift src/lib.al -o Sources/AlBridge.swift\nimport PackageDescription\nlet package = Package(name: \"AlSwiftStarter\", products: [.library(name: \"AlSwiftStarter\", targets: [\"AlSwiftStarter\"])], targets: [.target(name: \"AlSwiftStarter\")])\n")
+        ok1 && ok2 && DriverFS.writeFile(extraPath, extraBody, byteCount: extraBody.count)
+    }
+
+    private static fun parseNewTemplateFlag(_ a: Str) -> u32 {
+        if DriverFS.strEquals(a, "--ffi") { return 1 }
+        if DriverFS.strEquals(a, "--wasm") { return 2 }
+        DriverFS.strEquals(a, "--swift") ? 3 : 0
+    }
+
+    private static fun tryNewTemplate(t0: u64, argc: i32, _ argv: Str) -> i32 {
+        var kind: u32 = 0
+        var pkgName: Str = ""
+        for i in 2..(argc > 2 ? (argc as usize) : 2) {
+            let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
+            let fk: u32 = DriverCliAux.parseNewTemplateFlag(a)
+            if fk != 0 { kind = fk }
+            else if (a as *u8)[0] != 45 { pkgName = a }
+        }
+        if kind == 0 { return -1 }
+        if DriverFS.strLength(pkgName) == 0 || !DriverPaths.isValidPkgIdent(pkgName) { DriverFS.printStr("usage: al new --ffi|--wasm|--swift <valid_name>\n")
+            return 2 }
+        if !DriverCliAux.writeNewTemplateFiles(pkgName, kind: kind) { DriverFS.printStr("al new: failed to write template files\n")
+            return 1 }
+        DriverFS.printStr("al new: created ")
+        DriverFS.printStr(pkgName)
+        DriverFS.printStr(kind == 1 ? " (--ffi C11/ThinLTO) (" : (kind == 2 ? " (--wasm WASM32) (" : " (--swift Swift 6) ("))
+        DriverFS.printMs(DriverFS.nowNs() -% t0)
+        DriverFS.printStr(")\n")
+        0
+    }
+
+    /// Dispatches `al fix`, `al guide agent|ffi`, `al new --ffi|--wasm|--swift`, `al inspect <subcmd>`, and `al ffi <subcmd>`.
+    pub static fun tryGroupedOrAgentCmd(t0: u64, _ selfBin: Str, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
+        if DriverFS.strEquals(cmd, "fix") { return DriverLintDir.runFix(argc: argc, argv) }
+        if DriverFS.strEquals(cmd, "guide") { return DriverIntrospect.tryGuideAgentOrFfi(argc: argc, argv) }
+        if DriverFS.strEquals(cmd, "new") { return DriverCliAux.tryNewTemplate(t0: t0, argc: argc, argv) }
+        if DriverFS.strEquals(cmd, "inspect") { return DriverCliAux.dispatchInspectOrFfi(selfBin, argc: argc, argv, isInspect: true) }
+        DriverFS.strEquals(cmd, "ffi") ? DriverCliAux.dispatchInspectOrFfi(selfBin, argc: argc, argv, isInspect: false) : -1
+    }
 
     pub static fun runBench(
         fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,

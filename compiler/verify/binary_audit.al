@@ -63,7 +63,7 @@ pub struct BinaryAudit {
         var start: usize = strOff
         if start < buf.count && buf[start] == 95 { start +%= 1 }
         var p: usize = start
-        for p < buf.count limit 128 {
+        while p < buf.count limit 128 {
             let c: u8 = buf[p]
             if c == 0 || c == 64 || c == 36 { break }
             p +%= 1
@@ -76,9 +76,9 @@ pub struct BinaryAudit {
     spec { effects no_alloc, no_recursion } {
         if len == 0 { return false }
         var p: usize = 0
-        for p < list.count limit 24 {
+        while p < list.count limit 24 {
             var q: usize = p
-            for q < list.count limit 32 {
+            while q < list.count limit 32 {
                 if list[q] == 10 { break }
                 q +%= 1
             }

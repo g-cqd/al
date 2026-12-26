@@ -7,16 +7,14 @@ use al.std.text.string_builder
 use al.std.text.substring
 
 /// Direct POSIX / Darwin `libSystem.B.dylib` file I/O syscalls (zero Swift runtime).
-target(posix)
-native fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
-target(posix)
-native fun write(_ fd: i32, _ buf: Span<u8>, _ len: usize) -> i64
-target(posix)
-native fun read(_ fd: i32, buf: inout Span<u8>, _ len: usize) -> i64
-target(posix)
-native fun close(_ fd: i32) -> i32
-target(posix)
-native fun unlink(_ path: Str) -> i32
+@target(posix)
+extern "C" {
+    fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
+    fun write(_ fd: i32, _ buf: Span<u8>, _ len: usize) -> i64
+    fun read(_ fd: i32, buf: inout Span<u8>, _ len: usize) -> i64
+    fun close(_ fd: i32) -> i32
+    fun unlink(_ path: Str) -> i32
+}
 
 /// Typed error enum for POSIX & in-memory file system operations.
 pub enum IOError: Error, Sendable {

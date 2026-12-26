@@ -32,13 +32,13 @@ pub struct DiagBag {
     private static fun pushBytes(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 && s.count <= 65_536 } {
         var i: usize = 0
-        for i < s.count invariant i <= s.count limit s.count - i { DiagBag.pushByte(s[i], &out, &pos)
+        while i < s.count invariant i <= s.count limit s.count - i { DiagBag.pushByte(s[i], &out, &pos)
             i += 1 }
     }
     private static fun pushSlice(_ s: Span<u8>, off: usize, len: usize, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 && off <= s.count && len <= s.count && off + len <= s.count && len <= 65_536 } {
         var i: usize = 0
-        for i < len invariant i <= len limit len - i { DiagBag.pushByte(s[off +% i], &out, &pos)
+        while i < len invariant i <= len limit len - i { DiagBag.pushByte(s[off +% i], &out, &pos)
             i += 1 }
     }
     private static fun pushU32(_ v: u32, out: inout Span<u8>, pos: inout Span<usize>)
@@ -75,7 +75,7 @@ pub struct DiagBag {
     private static fun pushJsonEscaped(_ s: Span<u8>, off: usize, len: usize, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 && off <= s.count && len <= s.count && off + len <= s.count && len <= 65_536 } {
         var i: usize = 0
-        for i < len invariant i <= len limit len - i {
+        while i < len invariant i <= len limit len - i {
             let b: u8 = s[off +% i]
             if b == 34 { DiagBag.pushBytes(b"\\\"", &out, &pos) }
             else if b == 92 { DiagBag.pushBytes(b"\\\\", &out, &pos) }
@@ -98,7 +98,7 @@ pub struct DiagBag {
         let avail: usize = start < text.count ? (text.count -% start) : 0
         let copyLen: usize = s.count <= avail ? s.count : avail
         var i: usize = 0
-        for i < copyLen invariant i <= copyLen limit copyLen - i { text[start +% i] = s[i]
+        while i < copyLen invariant i <= copyLen limit copyLen - i { text[start +% i] = s[i]
             i += 1 }
         meta[1] = (start +% copyLen) as u32
         outOffLen[0] = start as u32
@@ -219,7 +219,7 @@ pub struct DiagBag {
     spec { effects no_alloc, no_recursion; requires src.count <= 262_144 } {
         var cur: u32 = 1
         var i: usize = 0
-        for i < src.count invariant i <= src.count limit src.count - i {
+        while i < src.count invariant i <= src.count limit src.count - i {
             if cur == targetLine { return i }
             if src[i] == 10 { cur +%= 1 }
             i += 1
@@ -229,7 +229,7 @@ pub struct DiagBag {
     private static fun findLineEnd(_ src: Span<u8>, from lo: usize) -> usize
     spec { effects no_alloc, no_recursion; requires lo <= src.count && src.count <= 262_144 } {
         var hi: usize = lo
-        for hi < src.count && src[hi] != 10 invariant hi <= src.count && lo <= hi limit src.count - hi { hi += 1 }
+        while hi < src.count && src[hi] != 10 invariant hi <= src.count && lo <= hi limit src.count - hi { hi += 1 }
         (hi > lo && src[hi -% 1] == 13) ? (hi -% 1) : hi
     }
     private static fun renderOneHumanSnippet(_ src: Span<u8>, line: u32, col: u32, spanLen: u32, out: inout Span<u8>, pos: inout Span<usize>)

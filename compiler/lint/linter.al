@@ -29,7 +29,7 @@ pub struct SelfHostLinter {
         if start >= n || tokenKind(tokens[start]) != openK { return start }
         var i: usize = start + 1
         var depth: usize = 1
-        for i < n && depth > 0 invariant i >= start + 1 && i <= n limit n - i {
+        while i < n && depth > 0 invariant i >= start + 1 && i <= n limit n - i {
             let k: u8 = tokenKind(tokens[i])
             if k == openK { depth = depth +% 1 } else if k == closeK { depth -%= 1 }
             i += 1
@@ -44,7 +44,7 @@ pub struct SelfHostLinter {
         var j: usize = start
         if j < n && tokenKind(tokens[j]) == 45 { j = SelfHostLinter.skipBalanced(tokens, start: j, openK: 45, closeK: 46) }
         if j < n && tokenKind(tokens[j]) == 35 { j = SelfHostLinter.skipBalanced(tokens, start: j, openK: 35, closeK: 36) }
-        for j < n && tokenKind(tokens[j]) != 33 && !isWord(src, tokens[j], expected: 0x63657073, expectedLength: 4) invariant j >= start && j <= n limit n - j {
+        while j < n && tokenKind(tokens[j]) != 33 && !isWord(src, tokens[j], expected: 0x63657073, expectedLength: 4) invariant j >= start && j <= n limit n - j {
             let k: u8 = tokenKind(tokens[j])
             if k == 34 || (k >= 3 && k <= 7) { return n }
             j += 1
@@ -157,7 +157,7 @@ pub struct SelfHostLinter {
         if i >= end {
             return false
         }
-        for i + 1 < end invariant i >= bracePosition + 1 && i <= end limit end - i {
+        while i + 1 < end invariant i >= bracePosition + 1 && i <= end limit end - i {
             let isEff: bool = isWord(src, tokens[i], expected: 0x73746365666665, expectedLength: 7)
             let isTot: bool = isWord(src, tokens[i + 1], expected: 0x6c61746f74, expectedLength: 5)
             if isEff && isTot {

@@ -29,7 +29,7 @@ pub struct ActorProtoCheck {
 
     private static fun lookupLocal(_ keys: Span<u64>, _ kinds: Span<u32>, _ prefs: Span<u64>, cnt: usize, h: u64, outPref: inout Span<u64>) -> u32 {
         var i: usize = cnt
-        for i > 0 limit 64 {
+        while i > 0 limit 64 {
             i -%= 1
             if keys[i] == h {
                 outPref[0] = prefs[i]
@@ -297,7 +297,7 @@ pub struct ActorProtoCheck {
     private static fun enumHeaderHasUnitSynthProto(_ src: Span<u8>, _ tokens: Span<u64>, nameTok: u32) -> bool {
         var i = (nameTok as usize) +% 1
         var sawColon = false
-        for i < tokens.count limit 32 {
+        while i < tokens.count limit 32 {
             let k: u8 = tokenKind(tokens[i])
             if k == 33 || k == 0 {
                 return false
@@ -332,7 +332,7 @@ pub struct ActorProtoCheck {
         let ft = AstArena.nodeToken(ast, enclosingNode) as usize
         let lo: usize = ft > 4 ? (ft -% 4) : 0
         var i: usize = ft
-        for i > lo limit 4 {
+        while i > lo limit 4 {
             i -%= 1
             if i < tokens.count && AstArena.tokenMatches(src, tokens[i], b"async") { return true }
         }
@@ -346,7 +346,7 @@ pub struct ActorProtoCheck {
         let nt = AstArena.nodeToken(ast, structNode) as usize
         let lo: usize = nt > 6 ? (nt -% 6) : 0
         var i: usize = nt
-        for i > lo limit 6 {
+        while i > lo limit 6 {
             i -%= 1
             if i < tokens.count && (AstArena.tokenMatches(src, tokens[i], b"global") || AstArena.tokenMatches(src, tokens[i], b"globalActor")) {
                 return true

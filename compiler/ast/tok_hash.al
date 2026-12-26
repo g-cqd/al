@@ -70,7 +70,7 @@ pub struct TokHash {
         var h: u64 = 0xCBF2_9CE4_8422_2325
         let p = s as *u8
         var i: usize = 0
-        for i < 65_536 limit 65_536 {
+        while i < 65_536 limit 65_536 {
             let b: u8 = unsafe { p[i] }
             if b == 0 { break }
             h = (h ^ (b as u64)) *% 0x0000_0100_0000_01B3

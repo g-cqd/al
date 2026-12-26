@@ -11,10 +11,13 @@ use al.std.core.protocols
 use al.std.net.posix
 use al.std.text.ascii_num
 
-target(darwin) native fun ioctl(_ fileDescriptor: i32, _ request: u64, arg: inout Span<u8>) -> i32
-target(darwin) native fun getsockopt(_ fileDescriptor: i32, _ level: i32, _ option: i32, value: inout Span<u8>, length: inout Span<u32>) -> i32
-target(darwin) native fun read(_ fileDescriptor: i32, buffer: inout Span<u8>, _ length: usize) -> i64
-target(darwin) native fun write(_ fileDescriptor: i32, _ buffer: Span<u8>, _ length: usize) -> i64
+@target(darwin)
+extern "C" {
+    fun ioctl(_ fileDescriptor: i32, _ request: u64, arg: inout Span<u8>) -> i32
+    fun getsockopt(_ fileDescriptor: i32, _ level: i32, _ option: i32, value: inout Span<u8>, length: inout Span<u32>) -> i32
+    fun read(_ fileDescriptor: i32, buffer: inout Span<u8>, _ length: usize) -> i64
+    fun write(_ fileDescriptor: i32, _ buffer: Span<u8>, _ length: usize) -> i64
+}
 
 /// Typed error domain for Darwin `utun` kernel control tunnel operations.
 pub enum UtunError: Error, Sendable {

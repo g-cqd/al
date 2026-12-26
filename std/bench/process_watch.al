@@ -18,9 +18,15 @@ use al.std.bench.clock
 use al.std.text.string_builder
 use al.std.text.substring
 
-target(posix) native fun getpid() -> i32
-target(darwin) native fun proc_pid_rusage(_ pid: i32, _ flavor: i32, buffer: inout Span<u64>) -> i32
-target(posix) native fun usleep(_ usec: u32) -> i32
+@target(posix)
+extern "C" {
+    fun getpid() -> i32
+    fun usleep(_ usec: u32) -> i32
+}
+@target(darwin)
+extern "C" {
+    fun proc_pid_rusage(_ pid: i32, _ flavor: i32, buffer: inout Span<u64>) -> i32
+}
 
 /// Point-in-time `rusage_info_v6` snapshot for any target PID.
 pub struct PidSnapshot: Sendable {

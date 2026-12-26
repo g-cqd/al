@@ -4,6 +4,7 @@ mod compiler.driver.al_dev_tools
 use compiler.ast.arena
 use compiler.ast.parse_mod
 use compiler.driver.al_affected
+use compiler.driver.al_ci_plan
 use compiler.driver.al_fs
 use compiler.driver.al_lsp
 use compiler.driver.al_matrix
@@ -437,27 +438,30 @@ pub struct DriverDevTools {
         rc
     }
 
-    /// Runs `al ci --emit-matrix [--target <group|csv>]`, emitting GitHub Actions `fromJSON(...)` JSON.
+    /// Runs `al ci plan [--format ci-plan-v1] ...` or `al ci --emit-matrix [--target <group|csv>]`.
     pub static fun runCi(argc: i32, _ argv: Str) -> i32 {
+        let prc: i32 = DriverCiPlan.tryRunCiPlan(argc: argc, argv)
+        if prc >= 0 { return prc }
         let argvPtr = argv as *u64
         for i in 2..(argc as usize) {
             let a = argvPtr[i] as Str
             if DriverFS.strEquals(a, "--help") || DriverFS.strEquals(a, "-h") {
-                DriverFS.printStr("usage: al ci --emit-matrix [--target <group|csv>]\n")
+                DriverFS.printStr("usage: al ci <plan [--format ci-plan-v1] [--affected] [--since ref] | --emit-matrix [--target <group|csv>]>\n")
                 return 0
             }
         }
         let mrc: i32 = DriverMatrix.tryRunEmitMatrix(argc: argc, argv)
         if mrc >= 0 { return mrc }
-        DriverFS.printStr("usage: al ci --emit-matrix [--target <group|csv>]\n")
+        DriverFS.printStr("usage: al ci <plan [--format ci-plan-v1] | --emit-matrix [--target <group|csv>]>\n")
         2
     }
 
-    /// Dispatches standalone developer commands (`lsp`, `pipeline`, `ci`), returning `-1` if unmatched.
+    /// Dispatches standalone developer commands (`lsp`, `pipeline`, `ci`, `hooks`), returning `-1` if unmatched.
     pub static fun tryRunDevCmd(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
         if DriverFS.strEquals(cmd, "lsp") { return DriverDevTools.runLsp() }
         if DriverFS.strEquals(cmd, "pipeline") { return DriverDevTools.runPipeline(t0: t0, argc: argc, argv) }
         if DriverFS.strEquals(cmd, "ci") { return DriverDevTools.runCi(argc: argc, argv) }
+        if DriverFS.strEquals(cmd, "hooks") { return DriverCiPlan.runHooks(argc: argc, argv) }
         -1
     }
 }

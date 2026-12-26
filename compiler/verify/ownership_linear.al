@@ -110,7 +110,7 @@ pub struct OwnershipLinear {
     pub static fun reportLeaks(_ src: Span<u8>, _ tokens: Span<u64>, from: usize, to: usize, _ flags: Span<u32>, state: inout Span<u32>) {
         let end: usize = to <= flags.count ? to : flags.count
         var i: usize = from
-        for i < end limit flags.count {
+        while i < end limit flags.count {
             if OwnershipLinear.isOwnedLive(flags[i]) {
                 OwnershipEnv.failAt(src, tokens, tok: OwnershipEnv.declToken(flags[i]), code: OwnershipEnv.codeLinearLeak, &state)
             }

@@ -15,16 +15,22 @@ proven mod al.std.platform.objc.objc_runtime
 use al.std.crypto.obfuscation
 use al.std.platform.objc.objc_object
 
-target(darwin) native fun objc_lookUpClass(_ name: u64) -> u64
-target(darwin) native fun class_getImageName(_ cls: u64) -> u64
-target(darwin) native fun sel_getUid(_ name: u64) -> u64
-target(darwin) native fun class_getInstanceMethod(_ cls: u64, _ sel: u64) -> u64
-target(darwin) native fun class_getClassMethod(_ cls: u64, _ sel: u64) -> u64
-target(darwin) native fun object_getClass(_ obj: u64) -> u64
-target(darwin) native fun method_getTypeEncoding(_ method: u64) -> u64
-target(darwin) native fun method_getNumberOfArguments(_ method: u64) -> u32
-target(darwin) native fun method_getArgumentType(_ method: u64, _ index: u32, _ dst: u64, _ dstLen: u64)
-target(posix) native fun dlsym(_ handle: u64, _ symbol: u64) -> u64
+@target(darwin)
+extern "C" {
+    fun objc_lookUpClass(_ name: u64) -> u64
+    fun class_getImageName(_ cls: u64) -> u64
+    fun sel_getUid(_ name: u64) -> u64
+    fun class_getInstanceMethod(_ cls: u64, _ sel: u64) -> u64
+    fun class_getClassMethod(_ cls: u64, _ sel: u64) -> u64
+    fun object_getClass(_ obj: u64) -> u64
+    fun method_getTypeEncoding(_ method: u64) -> u64
+    fun method_getNumberOfArguments(_ method: u64) -> u32
+    fun method_getArgumentType(_ method: u64, _ index: u32, _ dst: u64, _ dstLen: u64)
+}
+@target(posix)
+extern "C" {
+    fun dlsym(_ handle: u64, _ symbol: u64) -> u64
+}
 
 /// Abysm-grade Objective-C runtime lookup, image provenance, signature verification, and obfuscated FFI.
 pub struct ObjCRuntime: Sendable {

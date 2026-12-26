@@ -25,13 +25,13 @@ pub struct CertTv {
 
     private static fun skipWs(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        for i < hi && CertTv.isWs(s[i]) limit 256 { i +%= 1 }
+        while i < hi && CertTv.isWs(s[i]) limit 256 { i +%= 1 }
         i
     }
 
     private static fun findLineEnd(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        for i < hi && s[i] != '\n' limit 4096 { i +%= 1 }
+        while i < hi && s[i] != '\n' limit 4096 { i +%= 1 }
         i
     }
 
@@ -45,7 +45,7 @@ pub struct CertTv {
             i +%= 1
         }
         var v: u64 = 0
-        for i < hi && CertTv.isDigit(s[i]) limit 24 {
+        while i < hi && CertTv.isDigit(s[i]) limit 24 {
             v = v *% 10 +% ((s[i] -% '0') as u64)
             i +%= 1
         }
@@ -88,7 +88,7 @@ pub struct CertTv {
     pub static fun detectBits(_ ir: Span<u8>, irLen: usize) -> u32 {
         let lim: usize = irLen <= ir.count ? irLen : ir.count
         var i: usize = 0
-        for i +% 2 < lim limit 65_536 {
+        while i +% 2 < lim limit 65_536 {
             if ir[i] == ';' {
                 i = CertTv.findLineEnd(ir, pos0: i, hi: lim) +% 1
                 continue
@@ -127,7 +127,7 @@ pub struct CertTv {
         if i < hi && s[i] == '%' {
             let rs: usize = i +% 1
             var re: usize = rs
-            for re < hi && CertTv.isIdChar(s[re]) limit 64 {
+            while re < hi && CertTv.isIdChar(s[re]) limit 64 {
                 re +%= 1
             }
             outEnd[0] = re
@@ -266,7 +266,7 @@ pub struct CertTv {
     ) -> bool {
         let rs: usize = lo +% 1
         var re: usize = rs
-        for re < hi && CertTv.isIdChar(s[re]) limit 64 {
+        while re < hi && CertTv.isIdChar(s[re]) limit 64 {
             re +%= 1
         }
         var i: usize = CertTv.skipWs(s, pos0: re, hi: hi)
@@ -275,7 +275,7 @@ pub struct CertTv {
         }
         i = CertTv.skipWs(s, pos0: i +% 1, hi: hi)
         let os: usize = i
-        for i < hi && CertTv.isIdChar(s[i]) limit 32 {
+        while i < hi && CertTv.isIdChar(s[i]) limit 32 {
             i +%= 1
         }
         let op: u32 = CertTv.matchOpCode(s, lo: os, hi: i)
@@ -329,7 +329,7 @@ pub struct CertTv {
         var poison = Span<u32>(stack: 1)
         CertTv.seedDefaultParams(p0: p0, p1: p1, bits: bits, &keys, &vals, &cnt)
         var i: usize = 0
-        for i < lim limit 4096 {
+        while i < lim limit 4096 {
             let le: usize = CertTv.findLineEnd(ir, pos0: i, hi: lim)
             let s0: usize = CertTv.skipWs(ir, pos0: i, hi: le)
             if s0 < le && ir[s0] == '%' {
@@ -435,7 +435,7 @@ pub struct CertTv {
     ) -> u32 {
         let n0: u64 = domMax < 512 ? domMax : 512
         var p0: u64 = 0
-        for p0 <= n0 limit 513 {
+        while p0 <= n0 limit 513 {
             let kLim: usize = usesP1 ? 8 : 1
             for k in 0..kLim {
                 let curP1: u64 = pow2P1 ? ((1 as u64) << (k as u64)) : ((k as u64) +% 1)

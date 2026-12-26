@@ -7,9 +7,15 @@
 /// ```
 proven mod al.std.bench.clock
 
-target(posix) native fun clock_gettime(_ clockIdentifier: i32, timespec: inout Span<u64>) -> i32
-target(darwin) native fun mach_timebase_info(_ info: inout Span<u32>) -> i32
-target(darwin) native fun pthread_set_qos_class_self_np(_ qosClass: u32, _ relativePriority: i32) -> i32
+@target(posix)
+extern "C" {
+    fun clock_gettime(_ clockIdentifier: i32, timespec: inout Span<u64>) -> i32
+}
+@target(darwin)
+extern "C" {
+    fun mach_timebase_info(_ info: inout Span<u32>) -> i32
+    fun pthread_set_qos_class_self_np(_ qosClass: u32, _ relativePriority: i32) -> i32
+}
 
 /// CPU cluster affinity target for heterogeneous silicon (Apple M-series P-cores vs E-cores).
 pub enum CpuCluster: u32 {

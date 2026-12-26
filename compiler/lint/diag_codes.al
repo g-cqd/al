@@ -115,7 +115,7 @@ pub struct DiagCodes {
         var depth: u32 = 1
         var cc: u32 = 1
         var j: usize = openIdx +% 1
-        for j < toks.count && depth > 0 limit 8192 {
+        while j < toks.count && depth > 0 limit 8192 {
             let tk: u8 = tokenKind(toks[j])
             if tk == 0 { break }
             if tk == 33 { depth +%= 1 }
@@ -133,7 +133,7 @@ pub struct DiagCodes {
         var j: usize = start
         var parenDepth: u32 = 0
         var endOut = Span<usize>(stack: 1)
-        for j < toks.count limit 512 {
+        while j < toks.count limit 512 {
             let tk: u8 = tokenKind(toks[j])
             if tk == 0 { return toks.count }
             if tk == 35 { parenDepth +%= 1 }
@@ -157,7 +157,7 @@ pub struct DiagCodes {
         outCc[0] = 0
         var i: usize = 0
         var endOut = Span<usize>(stack: 1)
-        for i < toks.count limit 262_144 {
+        while i < toks.count limit 262_144 {
             let k: u8 = tokenKind(toks[i])
             if k == 0 { break }
             if k == 4 && i +% 1 < toks.count {
@@ -202,7 +202,7 @@ pub struct DiagCodes {
         var dn: usize = cc == 0 ? 1 : 0
         if cc == 0 { d[0] = '0' }
         var v: u32 = cc
-        for v > 0 && dn < 10 limit 10 {
+        while v > 0 && dn < 10 limit 10 {
             d[dn] = ('0' as u8) +% ((v % 10) as u8)
             v = v / 10
             dn +%= 1
@@ -318,7 +318,7 @@ pub struct DiagCodes {
     private static fun isLeafBodySpan(_ src: Span<u8>, _ toks: Span<u64>, openIdx: usize) -> bool spec { effects no_alloc, no_recursion } {
         var depth: u32 = 1
         var j: usize = openIdx +% 1
-        for j < toks.count && depth > 0 limit 512 {
+        while j < toks.count && depth > 0 limit 512 {
             let tk: u8 = tokenKind(toks[j])
             if tk == 33 { depth +%= 1 }
             else if tk == 34 { depth -%= 1 }

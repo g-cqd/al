@@ -60,7 +60,7 @@ pub struct AstExprParser {
         var n: usize = 0
         let savedHeader: u32 = st[5]
         st[5] = 0
-        for tokenKind(AstArena.cur(tokens, st)) != 36 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
+        while tokenKind(AstArena.cur(tokens, st)) != 36 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
             let argumentNode: u32 = AstExprParser.parseOneCallArg(src, tokens, &ast, &extra, &st)
             if n < args.count {
                 args[n] = argumentNode
@@ -95,9 +95,9 @@ pub struct AstExprParser {
         var elems = Span<u32>(stack: 2048)
         var n: usize = 0
         var isDict: u32 = 0
-        for tokenKind(AstArena.cur(tokens, st)) != 38 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 2048 {
+        while tokenKind(AstArena.cur(tokens, st)) != 38 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 2048 {
             var spreadBit: u32 = 0
-            for tokenKind(AstArena.cur(tokens, st)) == 42 || tokenKind(AstArena.cur(tokens, st)) == 76 limit 4 {
+            while tokenKind(AstArena.cur(tokens, st)) == 42 || tokenKind(AstArena.cur(tokens, st)) == 76 limit 4 {
                 spreadBit = 0x8000_0000
                 let _sp: u32 = AstArena.bump(tokens, &st)
             }
@@ -296,7 +296,7 @@ pub struct AstExprParser {
         var elems = Span<u32>(stack: 16)
         elems[0] = first
         var cnt: usize = 1
-        for tokenKind(AstArena.cur(tokens, st)) == 39 limit 16 {
+        while tokenKind(AstArena.cur(tokens, st)) == 39 limit 16 {
             let _cm: u32 = AstArena.bump(tokens, &st)
             if tokenKind(AstArena.cur(tokens, st)) == 36 {
                 break
@@ -413,7 +413,7 @@ pub struct AstExprParser {
 
     private static fun parsePostfix(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         var expr: u32 = AstExprParser.parsePrimary(src, tokens, &ast, &extra, &st)
-        for true limit 64 {
+        while true limit 64 {
             let cur: u64 = AstArena.cur(tokens, st)
             let next: u32 = AstExprParser.parsePostfixStep(src, tokens, &ast, &extra, &st, expr: expr, cur: cur, k: tokenKind(cur))
             if next == 0 {
@@ -442,7 +442,7 @@ pub struct AstExprParser {
 
     private static fun parseCast(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         var expr: u32 = AstExprParser.parseUnary(src, tokens, &ast, &extra, &st)
-        for tokenKind(AstArena.cur(tokens, st)) == 21 limit 16 {
+        while tokenKind(AstArena.cur(tokens, st)) == 21 limit 16 {
             let asToken: u32 = AstArena.bump(tokens, &st)
             expr = AstArena.alloc(&ast, &st, kind: AstKind.castExpression, aux: 0, tok: asToken, a: expr, b: AstTypeParser.parseType(src, tokens, &ast, &st))
         }
@@ -460,7 +460,7 @@ pub struct AstExprParser {
         var spBox = Span<u64>(stack: 1)
         spBox[0] = 0
         var lhs: u32 = AstExprParser.parseCast(src, tokens, &ast, &extra, &st)
-        for true limit 256 {
+        while true limit 256 {
             let op: u32 = AstTypeParser.peekBinop(tokens, &st)
             let prec: u32 = AstTypeParser.binaryPrec(op)
             if prec == 0 || prec < minimumPrec || AstTypeParser.isNewlinePrefixStar(src, tokens, st, op: op) { break }

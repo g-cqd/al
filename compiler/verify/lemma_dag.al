@@ -30,7 +30,7 @@ pub struct LemmaDag {
         let end = fnTok as usize
         let start: usize = end > 12 ? (end -% 12) : 0
         var i: usize = end
-        for i > start limit 12 {
+        while i > start limit 12 {
             i -%= 1
             if i < tokens.count && tokenKind(tokens[i]) == 32 && i +% 1 < tokens.count {
                 if AstArena.tokenMatches(src, tokens[i +% 1], b"lemma") { return true }

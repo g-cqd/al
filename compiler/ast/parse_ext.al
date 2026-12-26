@@ -13,7 +13,7 @@ pub struct AstParseExt {
         }
         let _lb: u32 = AstArena.bump(tokens, &st)
         var d: u32 = 1
-        for d > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
+        while d > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
             if k == 33 {
                 d = d +% 1
@@ -32,7 +32,7 @@ pub struct AstParseExt {
         }
         let _lt: u32 = AstArena.bump(tokens, &st)
         var d: usize = 1
-        for d > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 32 {
+        while d > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 32 {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
             if k == 45 {
                 d = d +% 1
@@ -51,7 +51,7 @@ pub struct AstParseExt {
         }
         let _o: u32 = AstArena.bump(tokens, &st)
         var d: usize = 1
-        for d > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
+        while d > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
             if k == openKind {
                 d = d +% 1
@@ -71,7 +71,7 @@ pub struct AstParseExt {
     pub static fun looksLikeGenericArgs(_ tokens: Span<u64>, _ st: Span<u32>) -> bool {
         var off: usize = 1
         var depth: usize = 1
-        for off < 24 limit 24 {
+        while off < 24 limit 24 {
             let k: u8 = tokenKind(AstArena.peek(tokens, st, off))
             if k == 45 {
                 depth +%= 1
@@ -102,7 +102,7 @@ pub struct AstParseExt {
 
     /// Skips a single `type Alias = Target` associated type declaration inside a struct/protocol.
     pub static fun skipTypeAliasLine(_ tokens: Span<u64>, st: inout Span<u32>) {
-        for tokenKind(AstArena.cur(tokens, st)) != 0 && !tokenNewline(AstArena.peek(tokens, st, 1)) limit 16 {
+        while tokenKind(AstArena.cur(tokens, st)) != 0 && !tokenNewline(AstArena.peek(tokens, st, 1)) limit 16 {
             let _s: u32 = AstArena.bump(tokens, &st)
         }
         let _last: u32 = AstArena.bump(tokens, &st)
@@ -125,15 +125,15 @@ pub struct AstParseExt {
     /// Skips an inline `if cond { ... } else { ... }` or `switch x { ... }` expression.
     pub static fun skipControlExpr(_ tokens: Span<u64>, st: inout Span<u32>, _ k: u8) -> u32 {
         let kt: u32 = AstArena.bump(tokens, &st)
-        for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
+        while tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
             let _s: u32 = AstArena.bump(tokens, &st)
         }
         AstParseExt.skipBraced(tokens, &st)
         if k == 14 {
-            for tokenKind(AstArena.cur(tokens, st)) == 15 limit 16 {
+            while tokenKind(AstArena.cur(tokens, st)) == 15 limit 16 {
                 let _el: u32 = AstArena.bump(tokens, &st)
                 if tokenKind(AstArena.cur(tokens, st)) == 14 {
-                    for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
+                    while tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
                         let _s2: u32 = AstArena.bump(tokens, &st)
                     }
                 }
@@ -183,7 +183,7 @@ pub struct AstParseExt {
         let _o: u32 = AstArena.bump(tokens, &st)
         var depth: u32 = 1
         var flags: u32 = 0
-        for depth > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit tokens.count {
+        while depth > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit tokens.count {
             let cur: u64 = AstArena.cur(tokens, st)
             let k: u8 = tokenKind(cur)
             if k == 33 {
@@ -229,7 +229,7 @@ pub struct AstParseExt {
             return
         }
         let _lt: u32 = AstArena.bump(tokens, &st)
-        for tokenKind(AstArena.cur(tokens, st)) != 46 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 32 {
+        while tokenKind(AstArena.cur(tokens, st)) != 46 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 32 {
             let _ga: u32 = AstArena.bump(tokens, &st)
         }
         if tokenKind(AstArena.cur(tokens, st)) == 46 {
@@ -298,7 +298,7 @@ pub struct AstParseExt {
         var depth: u32 = 1
         var outFlags: u32 = 0
         var argCount: u32 = 0
-        for depth > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
+        while depth > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
             let cur: u64 = AstArena.cur(tokens, st)
             let k: u8 = tokenKind(cur)
             if k == 35 { depth +%= 1 }

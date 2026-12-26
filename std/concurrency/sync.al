@@ -8,11 +8,17 @@
 proven mod al.std.concurrency.sync
 
 /// Direct POSIX scheduler yield & Darwin libdispatch semaphore syscalls (`libSystem.B.dylib`, zero Swift bridge).
-target(posix) native fun sched_yield() -> i32
-target(darwin) native fun dispatch_semaphore_create(_ value: i64) -> u64
-target(darwin) native fun dispatch_semaphore_wait(_ dsema: u64, _ timeout: u64) -> i64
-target(darwin) native fun dispatch_semaphore_signal(_ dsema: u64) -> i64
-target(darwin) native fun dispatch_release(_ object: u64)
+@target(posix)
+extern "C" {
+    fun sched_yield() -> i32
+}
+@target(darwin)
+extern "C" {
+    fun dispatch_semaphore_create(_ value: i64) -> u64
+    fun dispatch_semaphore_wait(_ dsema: u64, _ timeout: u64) -> i64
+    fun dispatch_semaphore_signal(_ dsema: u64) -> i64
+    fun dispatch_release(_ object: u64)
+}
 
 /// Protocol seam for lock-rank deadlock prevention enforced by `FormalSAT` on every lock type.
 pub protocol Lockable {

@@ -14,12 +14,12 @@ use al.std.bench.runner
 use al.std.io.stdio
 use al.std.text.substring
 
-target(posix)
-native fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
-target(posix)
-native fun creat(_ path: Str, _ mode: i32) -> i32
-target(posix)
-native fun close(_ fd: i32) -> i32
+@target(posix)
+extern "C" {
+    fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
+    fun creat(_ path: Str, _ mode: i32) -> i32
+    fun close(_ fd: i32) -> i32
+}
 
 /// Parsed numeric metrics extracted from one JSON benchmark record.
 pub struct BaselineRecord: Sendable {

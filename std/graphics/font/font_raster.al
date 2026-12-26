@@ -24,7 +24,7 @@ use al.std.graphics.render.render
 use al.std.math.float_math
 use al.std.math.geometry
 
-native fun munmap(_ addr: u64, _ len: usize) -> i32
+extern "C" fun munmap(_ addr: u64, _ len: usize) -> i32
 
 /// Baked glyph entry inside a `FontAtlas` (in exact physical pixels at the requested `pixelSize`).
 pub struct BakedGlyph: Sendable {

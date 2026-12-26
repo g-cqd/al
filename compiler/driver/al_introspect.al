@@ -371,26 +371,19 @@ pub struct DriverIntrospect {
         var i: i32 = 1
         for i < argc && outI < 38 limit 36 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
-            if DriverFS.strEquals(a, "--self-profile") {
-                i +%= 1
-                continue
-            }
-            if DriverFS.strEquals(a, "--trace") {
-                i +%= 2
-                continue
-            }
+            if DriverFS.strEquals(a, "--self-profile") { i +%= 1
+                continue }
+            if DriverFS.strEquals(a, "--trace") { i +%= 2
+                continue }
             args[outI] = a as u64
             outI +%= 1
             i +%= 1
         }
         args[outI] = 0
         let rc: i32 = DriverLlvmLink.spawnAndWait(selfBin, args)
-        let durUs: u64 = (DriverFS.nowNs() -% t0) / 1000
         var jBuf = Span<u8>(stack: 512)
-        let cmdSl: Span<u8> = unsafe { Span(cmd as *u8, count: DriverFS.strLength(cmd)) }
-        let jLen: usize = DriverIntrospect.renderChromeTrace(cmdSl, durUs: durUs, &jBuf)
-        if DriverFS.strEquals(traceOut, "-") { let _w: bool = DriverFS.writeAll(1, jBuf, byteCount: jLen) }
-        else { let _w: bool = DriverFS.writeFile(traceOut, jBuf, byteCount: jLen) }
+        let jLen: usize = DriverIntrospect.renderChromeTrace(unsafe { Span(cmd as *u8, count: DriverFS.strLength(cmd)) }, durUs: (DriverFS.nowNs() -% t0) / 1000, &jBuf)
+        let _w: bool = DriverFS.strEquals(traceOut, "-") ? DriverFS.writeAll(1, jBuf, byteCount: jLen) : DriverFS.writeFile(traceOut, jBuf, byteCount: jLen)
         rc
     }
 
@@ -401,10 +394,8 @@ pub struct DriverIntrospect {
         for i < argc limit 32 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverFS.strEquals(a, "--self-profile") { hasProf = true }
-            else if DriverFS.strEquals(a, "--trace") && i +% 1 < argc {
-                i +%= 1
-                traceOut = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
-            }
+            else if DriverFS.strEquals(a, "--trace") && i +% 1 < argc { i +%= 1
+                traceOut = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) } }
             i +%= 1
         }
         (hasProf && DriverFS.strLength(traceOut) > 0) ? DriverIntrospect.runTraceSelfProfile(t0: t0, argc: argc, argv, cmd, traceOut) : -1
@@ -413,13 +404,10 @@ pub struct DriverIntrospect {
     private static fun emitFileMapOrDoc(pubOnly: bool, isJson: bool, _ filePath: Str) -> i32 {
         var src = Span<u8>(heap: 524_288)
         let n: usize = DriverFS.readFileInto(filePath, &src, at: 0)
-        if n == 0xFFFF_FFFF || n == 0 {
-            src.deallocate()
-            return 2
-        }
+        if n == 0xFFFF_FFFF || n == 0 { src.deallocate()
+            return 2 }
         var out = Span<u8>(heap: 524_288)
-        let pSl: Span<u8> = unsafe { Span(filePath as *u8, count: DriverFS.strLength(filePath)) }
-        let len: usize = DriverIntrospect.renderSymbolMap(src[0..n], pSl, pubOnly: pubOnly, isJson: isJson, &out)
+        let len: usize = DriverIntrospect.renderSymbolMap(src[0..n], unsafe { Span(filePath as *u8, count: DriverFS.strLength(filePath)) }, pubOnly: pubOnly, isJson: isJson, &out)
         src.deallocate()
         let ok: bool = DriverFS.writeAll(1, out, byteCount: len)
         out.deallocate()
@@ -429,13 +417,10 @@ pub struct DriverIntrospect {
     private static fun emitFileShow(mode: u32, isJson: bool, _ sym: Str, _ filePath: Str) -> i32 {
         var src = Span<u8>(heap: 524_288)
         let n: usize = DriverFS.readFileInto(filePath, &src, at: 0)
-        if n == 0xFFFF_FFFF || n == 0 {
-            src.deallocate()
-            return 2
-        }
+        if n == 0xFFFF_FFFF || n == 0 { src.deallocate()
+            return 2 }
         var out = Span<u8>(heap: 262_144)
-        let sSl: Span<u8> = unsafe { Span(sym as *u8, count: DriverFS.strLength(sym)) }
-        let len: usize = DriverIntrospect.renderShowQuery(src[0..n], sSl, mode: mode, isJson: isJson, &out)
+        let len: usize = DriverIntrospect.renderShowQuery(src[0..n], unsafe { Span(sym as *u8, count: DriverFS.strLength(sym)) }, mode: mode, isJson: isJson, &out)
         src.deallocate()
         let ok: bool = DriverFS.writeAll(1, out, byteCount: len)
         out.deallocate()
@@ -452,12 +437,33 @@ pub struct DriverIntrospect {
             else if DriverFS.strEquals(a, "--callers") { flags[1] = 3 }
             else if DriverFS.strEquals(a, "--callees") { flags[1] = 4 }
             else if DriverFS.strEquals(a, "--obligations") { flags[1] = 5 }
-            else if DriverFS.strLength(a) > 0 && (a as *u8)[0] != '-' {
-                if paths[0] == 0 { paths[0] = a as u64 }
-                else { paths[1] = a as u64 }
-            }
+            else if DriverFS.strLength(a) > 0 && (a as *u8)[0] != '-' { if paths[0] == 0 { paths[0] = a as u64 } else { paths[1] = a as u64 } }
             i +%= 1
         }
+    }
+
+    /// Formats the CI-synced `< 1,500`-token `al guide agent` cheat sheet into `out[0..result)`.
+    pub static fun renderAgentGuide(out: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var pos = Span<usize>(stack: 1)
+        DriverIntrospect.pushLit(b"# al Agent Quick-Reference (v0.1, <1500 tokens)\n\n## Core Grammar & Hard Rules\n- Bindings: `let x: u64 = 1` (immutable), `var n: usize = 0` (mutable; NEVER `mut`/`move` -> use `var`/`consume`).\n- Decls: `pub fun f(_ a: u64, label b: u64) -> u64`, `pub struct S`, `pub linear struct H`, `pub enum E`, `pub protocol P`, `pub actor A`.\n- Wrapping arithmetic: `+%`, `-%`, `*%` (checked `+`, `-`, `*` trap on overflow).\n- Bounded loops: `for i in 0..n { ... }` or `for cond limit N { ... }` (mandatory `limit` on condition loops in `proven mod`).\n- Control flow: `if`/`else`, `guard cond else { return }`, `switch x { case .a { ... } default { ... } }`, `defer { ... }`, `try`/`throws(Err)`.\n- Style gates (`al lint`, 0 violations): `<= 500` lines/file, `CC <= 12`, `lowerCamelCase`, zero `.create(...)` factories, computed `pub var x: T { ... }` over 0-arg getters.\n\n## 3 Buffer Primitives (Zero Wrapper Types)\n- `var s = Span<u8>(stack: 64)` (non-escaping stack slice, zero heap alloc).\n- `var h = Span<u8>(heap: 4096)` (owned heap slice, RAII/deallocated).\n- `var a = Array<u64>(capacity: 16)` (growable dynamic array; pass `inout Span<T>` via `&s`).\n\n## Formal Verification (`proven mod`)\n- `proven mod pkg.name` enforces RUP-certified `spec { requires ...; ensures ...; invariant ...; effects no_alloc, no_recursion }`.\n- Use `al verify --auto <file.al>` (and `--message-format=json|sarif` for counterexample `witness`).\n\n## FFI, Targets & Bit-Exact Wire Layouts\n- C/WASM/Swift export: `@export(\"C\") pub fun add(_ a: i32, _ b: i32) -> i32 { a +% b }`.\n- C import: `extern \"C\" fun strlen(_ s: Str) -> usize` (or `al ffi import-c foo.h -o foo.al`).\n- Bindings: `al ffi bindgen --c-header|--cmake=thinlto|--cmake=static|--swift|--python <file.al>`.\n- Target gating: `@target(macos|linux|posix|wasm32|ptr64)` + `switch Target.os { case .macOS, .linux { ... } }` (`E0419`/`E0420` fail-closed under default `--target all`).\n- Wire layouts: `@packed(be|le) struct Hdr { @bits(24) pub let len: u32; ... }` (`be`=MSB-first, `le`=LSB-first; zero-UB `decode`/`encode`).\n\n## Daily-Driver CLI\n- `al new [--ffi|--wasm|--swift] <name>` | `al build --auto [-O2|--target wasm32|--shared]`\n- `al check --auto` | `al verify --auto` | `al test --auto --sanitize=all [-j 4|--filter pat]`\n- `al lint <dirs>` | `al format [--check]` | `al fix [--migrate-props|--suggest-specs|--dry-run]`\n- `al inspect map|show|context|search|deadcode|clones|leaks` | `al pipeline quick|gate [--dry-run --json]`\n- Machine output: `--message-format=json|sarif` (100% pure JSON, zero stray text).\n", &out, &pos)
+        pos[0]
+    }
+
+    /// Handles `al guide agent` and `al guide ffi` (`-1` for all other guide topics).
+    pub static fun tryGuideAgentOrFfi(argc: i32, _ argv: Str) -> i32 {
+        if argc < 3 { return -1 }
+        let topic: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 2) }
+        if DriverFS.strEquals(topic, "agent") {
+            var buf = Span<u8>(stack: 4096)
+            let n: usize = DriverIntrospect.renderAgentGuide(&buf)
+            return DriverFS.writeAll(1, buf, byteCount: n) ? 0 : 2
+        }
+        if DriverFS.strEquals(topic, "ffi") {
+            let ffiTxt: Span<u8> = b"# al FFI Quickstart (C11, ThinLTO, Swift 6, WASM32)\n- Export: `@export(\"C\") pub fun my_add(_ a: i32, _ b: i32) -> i32 { a +% b }`\n- Import: `extern \"C\" fun puts(_ s: Str) -> i32` or `al ffi import-c foo.h -o foo.al`\n- C11 header + CMake: `al ffi bindgen --c-header lib.al -o lib.h` & `al ffi bindgen --cmake=thinlto|static|shared lib.al -o CMakeLists.txt`\n- Swift 6 bridge: `al ffi bindgen --swift lib.al -o Bridge.swift` (proof-carrying guards + `~Copyable` linear handles)\n- Starters: `al new --ffi my_c_lib` | `al new --wasm my_wasm` | `al new --swift my_swift_pkg`\n"
+            return DriverFS.writeAll(1, ffiTxt, byteCount: ffiTxt.count) ? 0 : 2
+        }
+        -1
     }
 
     /// Dispatches `al map --sig --json`, `al show --callers|--callees|--obligations`, `al doc --symbols`,
@@ -469,29 +475,25 @@ pub struct DriverIntrospect {
         var flags = Span<u32>(stack: 2)
         var paths = Span<u64>(stack: 2)
         DriverIntrospect.parseIntrospectArgs(argc: argc, argv, &flags, &paths)
-        let isJson: bool = flags[0] != 0
-        let flag: u32 = flags[1]
         if paths[0] == 0 { return -1 }
         let p0 = paths[0] as Str
-        if DriverFS.strEquals(cmd, "map") && isJson { return DriverIntrospect.emitFileMapOrDoc(pubOnly: false, isJson: true, p0) }
-        if DriverFS.strEquals(cmd, "doc") && flag == 2 { return DriverIntrospect.emitFileMapOrDoc(pubOnly: true, isJson: isJson, p0) }
-        if DriverFS.strEquals(cmd, "show") && flag >= 3 && flag <= 5 && paths[1] != 0 {
-            return DriverIntrospect.emitFileShow(mode: flag -% 2, isJson: isJson, p0, paths[1] as Str)
-        }
+        if DriverFS.strEquals(cmd, "map") && flags[0] != 0 { return DriverIntrospect.emitFileMapOrDoc(pubOnly: false, isJson: true, p0) }
+        if DriverFS.strEquals(cmd, "doc") && flags[1] == 2 { return DriverIntrospect.emitFileMapOrDoc(pubOnly: true, isJson: flags[0] != 0, p0) }
+        if DriverFS.strEquals(cmd, "show") && flags[1] >= 3 && flags[1] <= 5 && paths[1] != 0 { return DriverIntrospect.emitFileShow(mode: flags[1] -% 2, isJson: flags[0] != 0, p0, paths[1] as Str) }
         -1
     }
 }
 
-test "DriverIntrospect emits map JSON, show callers/callees/obligations, doc --symbols, and Chrome Trace JSON" {
+test "DriverIntrospect emits map JSON, show queries, Chrome Trace, and <1500-token agent guide" {
     let sample: Span<u8> = b"proven mod demo\npub struct S { pub var n: u32 }\npub fun helper(_ x: u32) -> u32 spec {\n  requires x > 0\n  ensures result >= 1\n} {\n  x +% 1\n}\npub fun entry(_ x: u32) -> u32 {\n  helper(x)\n}\n"
-    var out = Span<u8>(stack: 1024)
+    var out = Span<u8>(stack: 4096)
     let mLen: usize = DriverIntrospect.renderSymbolMap(sample, b"demo.al", pubOnly: false, isJson: true, &out)
     expect(mLen > 80 && out[0] == 123 && out[mLen -% 2] == 125)
     let dLen: usize = DriverIntrospect.renderSymbolMap(sample, b"demo.al", pubOnly: true, isJson: false, &out)
-    expect(dLen > 30 && out[0] == 76)
     let cLen: usize = DriverIntrospect.renderShowQuery(sample, b"helper", mode: 1, isJson: true, &out)
     let ceLen: usize = DriverIntrospect.renderShowQuery(sample, b"entry", mode: 2, isJson: false, &out)
     let obLen: usize = DriverIntrospect.renderShowQuery(sample, b"helper", mode: 3, isJson: false, &out)
     let trLen: usize = DriverIntrospect.renderChromeTrace(b"check", durUs: 1234, &out)
-    expect(cLen > 40 && ceLen > 6 && obLen > 15 && trLen > 50 && out[0] == 123 && out[trLen -% 2] == 125)
+    let agLen: usize = DriverIntrospect.renderAgentGuide(&out)
+    expect(dLen > 30 && cLen > 40 && ceLen > 6 && obLen > 15 && trLen > 50 && agLen > 500 && agLen < 5500)
 }

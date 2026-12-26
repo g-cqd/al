@@ -13,26 +13,19 @@
 /// ```
 proven mod al.std.io.mmap
 
-target(posix)
-native fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
-target(posix)
-native fun write(_ fd: i32, _ buf: Span<u8>, _ len: usize) -> i64
-target(posix)
-native fun close(_ fd: i32) -> i32
-target(posix)
-native fun unlink(_ path: Str) -> i32
-target(posix)
-native fun lseek(_ fd: i32, _ offset: i64, _ whence: i32) -> i64
-target(posix)
-native fun mmap(_ addr: u64, _ len: usize, _ prot: i32, _ flags: i32, _ fd: i32, _ offset: i64) -> u64
-target(posix)
-native fun munmap(_ addr: u64, _ len: usize) -> i32
-target(posix)
-native fun madvise(_ addr: u64, _ len: usize, _ advice: i32) -> i32
-target(posix)
-native fun mlock(_ addr: u64, _ len: usize) -> i32
-target(posix)
-native fun munlock(_ addr: u64, _ len: usize) -> i32
+@target(posix)
+extern "C" {
+    fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
+    fun write(_ fd: i32, _ buf: Span<u8>, _ len: usize) -> i64
+    fun close(_ fd: i32) -> i32
+    fun unlink(_ path: Str) -> i32
+    fun lseek(_ fd: i32, _ offset: i64, _ whence: i32) -> i64
+    fun mmap(_ addr: u64, _ len: usize, _ prot: i32, _ flags: i32, _ fd: i32, _ offset: i64) -> u64
+    fun munmap(_ addr: u64, _ len: usize) -> i32
+    fun madvise(_ addr: u64, _ len: usize, _ advice: i32) -> i32
+    fun mlock(_ addr: u64, _ len: usize) -> i32
+    fun munlock(_ addr: u64, _ len: usize) -> i32
+}
 
 /// POSIX / Darwin / Linux memory-mapping, `madvise`, and direct-I/O flag constants.
 pub struct MmapFlags: Sendable {

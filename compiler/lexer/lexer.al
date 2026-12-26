@@ -30,7 +30,7 @@ spec {
 } {
     let n: usize = src.count
     var i: usize = start + 1
-    for i < n && src[i] != 0x60 && src[i] != 0x0A invariant i > start && i <= n limit n - i {
+    while i < n && src[i] != 0x60 && src[i] != 0x0A invariant i > start && i <= n limit n - i {
         i += 1
     }
     if i >= n || src[i] != 0x60 {
@@ -53,7 +53,7 @@ spec {
 } {
     let n: usize = src.count
     var i: usize = start + 1
-    for i < n && (isIdentifierContinue(src[i]) || src[i] == 0x2E) invariant i > start && i <= n limit n - i {
+    while i < n && (isIdentifierContinue(src[i]) || src[i] == 0x2E) invariant i > start && i <= n limit n - i {
         i += 1
     }
     i
@@ -67,7 +67,7 @@ spec {
 } {
     let n: usize = src.count
     var i: usize = start + 1
-    for i < n && isIdentifierContinue(src[i]) invariant i > start && i <= n limit n - i {
+    while i < n && isIdentifierContinue(src[i]) invariant i > start && i <= n limit n - i {
         i += 1
     }
     i
@@ -133,7 +133,7 @@ spec {
 } {
     let n: usize = src.count
     var i: usize = start + 1
-    for i < n && asciiClass(src[i]) <= 1 invariant i > start && i <= n limit n - i {
+    while i < n && asciiClass(src[i]) <= 1 invariant i > start && i <= n limit n - i {
         i += 1
     }
     i
@@ -210,7 +210,7 @@ spec {
 } {
     let n: usize = src.count
     var i: usize = start + 2
-    for i < n && src[i] != 0x0A invariant i >= start + 2 && i <= n limit n - i {
+    while i < n && src[i] != 0x0A invariant i >= start + 2 && i <= n limit n - i {
         i += 1
     }
     i
@@ -251,7 +251,7 @@ spec {
 } {
     let n: usize = src.count
     var i: usize = start
-    for i < n invariant i >= start && i <= n limit n - i {
+    while i < n invariant i >= start && i <= n limit n - i {
         if i + 4 <= n && ((src[i] ^ 0x20) | (src[i + 1] ^ 0x20) | (src[i + 2] ^ 0x20) | (src[i + 3] ^ 0x20)) == 0 {
             i = i + 4
             continue
@@ -377,7 +377,7 @@ spec {
         return 0
     }
     var i: usize = 2
-    for i < n && src[i] != 0x0A invariant i <= n limit n - i {
+    while i < n && src[i] != 0x0A invariant i <= n limit n - i {
         i += 1
     }
     i
@@ -396,7 +396,7 @@ spec {
     var count: usize = 0
     var firstToken2 = true
 
-    for i < n invariant i <= n && count <= out.count limit n - i {
+    while i < n invariant i <= n && count <= out.count limit n - i {
         let triviaStart: usize = i
         var b: u8 = src[i]
         var cls: u8 = asciiClass(b)

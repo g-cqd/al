@@ -45,7 +45,7 @@ pub struct WitnessReport {
         }
         var digits = Span<u8>(stack: 24)
         var dn: usize = 0
-        for mag > 0 && dn < 24 limit 24 {
+        while mag > 0 && dn < 24 limit 24 {
             digits[dn] = ('0' as u8) +% ((mag % 10) as u8)
             mag = mag / 10
             dn +%= 1

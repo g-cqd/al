@@ -16,8 +16,10 @@ proven mod al.std.graphics.font.font
 use al.std.graphics.font.font_io
 use al.std.graphics.font.sfnt_tables
 
-target(posix)
-native fun munmap(_ addr: u64, _ len: usize) -> i32
+@target(posix)
+extern "C" {
+    fun munmap(_ addr: u64, _ len: usize) -> i32
+}
 
 /// Parsed OpenType / TrueType (`sfnt`) font face (`linear struct` owning its `mmap` backing).
 pub linear struct FontFace {

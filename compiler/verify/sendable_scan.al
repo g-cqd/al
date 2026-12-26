@@ -24,7 +24,7 @@ pub struct SendableScan {
 
     private static fun lookupOuterKind(_ keys: Span<u64>, _ kinds: Span<u32>, outerCnt: usize, h: u64) -> u32 {
         var i: usize = outerCnt
-        for i > 0 limit 64 {
+        while i > 0 limit 64 {
             i -%= 1
             if keys[i] == h {
                 return kinds[i]
@@ -250,7 +250,7 @@ pub struct SendableScan {
 
     private static fun lineEndOffset(_ src: Span<u8>, from off0: usize) -> usize {
         var p: usize = off0
-        for p < src.count && src[p] != '\n' limit 256 {
+        while p < src.count && src[p] != '\n' limit 256 {
             p +%= 1
         }
         p
@@ -346,7 +346,7 @@ pub struct SendableScan {
         cs[3] = 1
         var i: usize = SendableScan.parseClosureParamHeader(src, tokens, i0: (lbTok as usize) +% 1, &shadows, &cs)
         var errs: u32 = 0
-        for i < tokens.count && cs[3] > 0 limit 2048 {
+        while i < tokens.count && cs[3] > 0 limit 2048 {
             SendableScan.flushPendingShadow(tokens, i: i, &shadows, &cs, &pend)
             if SendableScan.stepClosureBrace(tokenKind(tokens[i]), &cs) {
                 i +%= 1

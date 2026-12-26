@@ -45,7 +45,7 @@ pub struct SemC11Emit {
         var digits = Span<u8>(stack: 12)
         var n: u32 = val
         var cnt: usize = 0
-        for n > 0 && cnt < 10 limit 10 invariant cnt <= 10 {
+        while n > 0 && cnt < 10 limit 10 invariant cnt <= 10 {
             digits[cnt] = (48 + (n % 10)) as u8
             n = n / 10
             cnt = cnt + 1

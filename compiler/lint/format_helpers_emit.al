@@ -150,7 +150,7 @@ pub struct FormatEmit {
         st[1] = 0
         st[2] = 0
         var k: usize = lo
-        for k < i invariant k >= lo && k <= i limit i - k {
+        while k < i invariant k >= lo && k <= i limit i - k {
             k = FormatEmit.stepVoidPrefixScan(src, lo: lo, at: k, to: i, &st)
         }
         st[0] == 0 && st[2] == 0
@@ -282,7 +282,7 @@ pub struct FormatEmit {
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
         var i: usize = lo
-        for i < hi invariant i >= lo && i <= hi limit hi - i {
+        while i < hi invariant i >= lo && i <= hi limit hi - i {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
             if nxt > i {
                 i = nxt
@@ -362,7 +362,7 @@ pub struct FormatEmit {
         var pos: usize = startPos
         var i: usize = lo
         var prev: u8 = 0
-        for i < hi invariant i >= lo && i <= hi && pos <= 900_000_000 limit hi - i {
+        while i < hi invariant i >= lo && i <= hi && pos <= 900_000_000 limit hi - i {
             let endSkip: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
             if endSkip > i {
                 pos = FormatEmit.clampPos(FormatHelpers.emitRange(src, from: i, to: endSkip, &out, at: pos))

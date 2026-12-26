@@ -92,11 +92,12 @@ pub struct DriverCapiRtCore {
         fnAddr != 0 ? DriverCapiRtCore.c3(fnAddr, ct[19], val, "" as u64) : val
     }
 
-    /// Freezes a raw-pointer load (`pV` is not a local `alloca`) to neutralize uninit/FFI `undef`/`poison` (`AL-SEC-11`).
+    /// Freezes ONLY genuine unsafe `inttoptr` raw-pointer loads (`AL-SEC-11`) so safe `al`-managed `alloca`/`inout`/`Span<T>`/struct
+    /// loads keep full LLVM Bounds-Check Elimination (BCE), LoadCombine, GVN, and SLP vectorization.
     pub static fun freezeIfRawLoad(_ api: Span<u64>, _ ct: Span<u64>, pV: u64, loadV: u64) -> u64 {
         if loadV == 0 { return 0 }
-        let isAl: u64 = DriverCapiRtCore.symFromHost("LLVMIsAAllocaInst")
-        (isAl != 0 && DriverCapiRtCore.c1(isAl, pV) != 0) ? loadV : DriverCapiRtCore.freezeValue(api, ct, val: loadV)
+        let isI2P: u64 = DriverCapiRtCore.symFromHost("LLVMIsAIntToPtrInst")
+        (isI2P != 0 && DriverCapiRtCore.c1(isI2P, pV) != 0) ? DriverCapiRtCore.freezeValue(api, ct, val: loadV) : loadV
     }
 
     private static fun isSeenLbl(_ seen: Span<u64>, lbl: u32) -> bool {

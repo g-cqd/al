@@ -29,7 +29,7 @@ pub struct AstModMembers {
 
     pub static fun skipOperatorMember(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) {
         let _op: u32 = AstArena.bump(tokens, &st)
-        for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 { let _sk: u32 = AstArena.bump(tokens, &st) }
+        while tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 { let _sk: u32 = AstArena.bump(tokens, &st) }
         let hadSpec: bool = st[0] > 0 && AstArena.tokenIsWord(src, tokens[(st[0] -% 1) as usize], 0x63657073, len: 4)
         AstModFn.skipBraces(tokens, &st)
         if hadSpec && tokenKind(AstArena.cur(tokens, st)) == 33 { AstModFn.skipBraces(tokens, &st) }
@@ -79,7 +79,7 @@ pub struct AstModMembers {
         if tokenKind(AstArena.cur(tokens, st)) == 33 { let _lb: u32 = AstArena.bump(tokens, &st) }
         var preds = Span<u32>(stack: 32)
         var n: usize = 0
-        for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
+        while tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
             let before: u32 = st[0]
             if tokenKind(AstArena.cur(tokens, st)) == 40 {
                 let _sc: u32 = AstArena.bump(tokens, &st)
@@ -190,7 +190,7 @@ pub struct AstModMembers {
     }
 
     pub static fun skipConcurrencyModifiers(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) {
-        for true limit 8 {
+        while true limit 8 {
             let cur: u64 = AstArena.cur(tokens, st)
             if AstArena.tokenIsWord(src, cur, 0x636E797361, len: 5) {
                 let _a: u32 = AstArena.bump(tokens, &st)
@@ -228,7 +228,7 @@ pub struct AstModMembers {
         let _at: u32 = AstArena.bump(tokens, &st)
         if tokenKind(AstArena.cur(tokens, st)) == 45 {
             let _lt: u32 = AstArena.bump(tokens, &st)
-            for tokenKind(AstArena.cur(tokens, st)) != 46 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 32 {
+            while tokenKind(AstArena.cur(tokens, st)) != 46 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 32 {
                 let _ga: u32 = AstArena.bump(tokens, &st)
             }
             if tokenKind(AstArena.cur(tokens, st)) == 46 {
@@ -265,7 +265,7 @@ pub struct AstModMembers {
         let _tk: u32 = AstArena.bump(tokens, &st)
         let _lp: u32 = AstArena.bump(tokens, &st)
         var saw = false
-        for tokenKind(AstArena.cur(tokens, st)) != 36 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 32 {
+        while tokenKind(AstArena.cur(tokens, st)) != 36 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 32 {
             let t: u64 = AstArena.cur(tokens, st)
             if tokenKind(t) == 39 { let _c: u32 = AstArena.bump(tokens, &st)
                 continue }
@@ -280,7 +280,7 @@ pub struct AstModMembers {
 
     pub static fun parseMemberVis(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
         var f: u32 = 0
-        for true limit 8 {
+        while true limit 8 {
             AstModMembers.skipConcurrencyModifiers(src, tokens, &st)
             let prevPos: u32 = st[0]
             let tf: u32 = AstModMembers.parseTargetModifier(src, tokens, &st)
@@ -382,7 +382,7 @@ pub struct AstModMembers {
         var members = Span<u32>(stack: 256)
         var n: usize = AstProtocolParser.parseConformances(src, tokens, &ast, &st, &members)
         if tokenKind(AstArena.cur(tokens, st)) == 33 { let _lb: u32 = AstArena.bump(tokens, &st) }
-        for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
+        while tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
             n = AstModMembers.appendStructMember(src, tokens, &ast, &extra, &st, &members, at: n)
         }
         if tokenKind(AstArena.cur(tokens, st)) == 34 { let _rb: u32 = AstArena.bump(tokens, &st) }
@@ -449,7 +449,7 @@ pub struct AstModMembers {
             cases[n] = cn
             n +%= 1
         }
-        for tokenKind(AstArena.cur(tokens, st)) == 39 && tokenKind(AstArena.peek(tokens, st, 1)) == 25 limit 64 {
+        while tokenKind(AstArena.cur(tokens, st)) == 39 && tokenKind(AstArena.peek(tokens, st, 1)) == 25 limit 64 {
             let _cm: u32 = AstArena.bump(tokens, &st)
             let cn2: u32 = AstModMembers.parseEnumCaseBody(src, tokens, &ast, &extra, &st)
             if n < cases.count {
@@ -467,7 +467,7 @@ pub struct AstModMembers {
         if tokenKind(AstArena.cur(tokens, st)) == 41 {
             let _c: u32 = AstArena.bump(tokens, &st)
             rawCode = AstModMembers.enumRawTypeCode(src, tokens, ast, typeNode: AstExprParser.parseType(src, tokens, &ast, &st))
-            for tokenKind(AstArena.cur(tokens, st)) == 39 limit 8 {
+            while tokenKind(AstArena.cur(tokens, st)) == 39 limit 8 {
                 let _cm: u32 = AstArena.bump(tokens, &st)
                 let _pt: u32 = AstExprParser.parseType(src, tokens, &ast, &st)
             }
@@ -475,7 +475,7 @@ pub struct AstModMembers {
         if tokenKind(AstArena.cur(tokens, st)) == 33 { let _lb: u32 = AstArena.bump(tokens, &st) }
         var cases = Span<u32>(stack: 128)
         var n: usize = 0
-        for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
+        while tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
             let before: u32 = st[0]
             let curToken: u64 = AstArena.cur(tokens, st)
             if tokenKind(curToken) == 8 { n = AstModMembers.appendEnumCases(src, tokens, &ast, &extra, &st, &cases, at: n) }

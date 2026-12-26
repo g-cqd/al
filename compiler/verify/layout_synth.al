@@ -50,7 +50,7 @@ pub struct LayoutSynth {
         }
         var span: u64 = hi - lo
         var bits: u32 = 0
-        for span > 0 && bits < 64 limit 64 {
+        while span > 0 && bits < 64 limit 64 {
             span >>= 1
             bits = bits + 1
         }

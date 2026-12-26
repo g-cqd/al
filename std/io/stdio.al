@@ -13,18 +13,21 @@
 /// ```
 proven mod al.std.io.stdio
 
-target(posix)
-native fun write(_ fd: i32, _ buf: Str, _ len: usize) -> i64
-target(posix)
-native fun read(_ fd: i32, _ buf: Str, _ len: usize) -> i64
-target(posix)
-native fun isatty(_ fd: i32) -> i32
-target(posix)
-native fun getenv(_ name: Str) -> u64
-target(darwin)
-native fun __error() -> u64
-target(linux)
-native fun __errno_location() -> u64
+@target(posix)
+extern "C" {
+    fun write(_ fd: i32, _ buf: Str, _ len: usize) -> i64
+    fun read(_ fd: i32, _ buf: Str, _ len: usize) -> i64
+    fun isatty(_ fd: i32) -> i32
+    fun getenv(_ name: Str) -> u64
+}
+@target(darwin)
+extern "C" {
+    fun __error() -> u64
+}
+@target(linux)
+extern "C" {
+    fun __errno_location() -> u64
+}
 
 /// Standard POSIX file descriptors (`stdin = 0`, `stdout = 1`, `stderr = 2`).
 pub struct StandardFD: Sendable {

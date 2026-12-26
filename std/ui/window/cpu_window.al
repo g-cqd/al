@@ -25,16 +25,19 @@ use al.std.ui.core.input
 use al.std.ui.window.appkit_events
 use al.std.ui.window.window_backdrop
 
-target(darwin) native fun CGColorSpaceCreateDeviceRGB() -> u64
-target(darwin) native fun CGColorSpaceRelease(_ cs: u64)
-target(darwin) native fun CGBitmapContextCreate(
-    _ data: u64, _ width: usize, _ height: usize, _ bitsPerComponent: usize,
-    _ bytesPerRow: usize, _ space: u64, _ bitmapInfo: u32
-) -> u64
-target(darwin) native fun CGBitmapContextGetData(_ ctx: u64) -> u64
-target(darwin) native fun CGBitmapContextCreateImage(_ ctx: u64) -> u64
-target(darwin) native fun CGContextRelease(_ ctx: u64)
-target(darwin) native fun CGImageRelease(_ image: u64)
+@target(darwin)
+extern "C" {
+    fun CGColorSpaceCreateDeviceRGB() -> u64
+    fun CGColorSpaceRelease(_ cs: u64)
+    fun CGBitmapContextCreate(
+        _ data: u64, _ width: usize, _ height: usize, _ bitsPerComponent: usize,
+        _ bytesPerRow: usize, _ space: u64, _ bitmapInfo: u32
+    ) -> u64
+    fun CGBitmapContextGetData(_ ctx: u64) -> u64
+    fun CGBitmapContextCreateImage(_ ctx: u64) -> u64
+    fun CGContextRelease(_ ctx: u64)
+    fun CGImageRelease(_ image: u64)
+}
 
 /// Linear handle to a 100% CPU-rendered live macOS `NSWindow` (no Metal / no GPU pipeline).
 pub linear struct CPUWindow {

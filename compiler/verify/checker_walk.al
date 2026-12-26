@@ -68,7 +68,7 @@ pub struct SelfHostCheckWalk {
     ) -> u32 {
         let h: u32 = SelfHostCheckWalk.hashIdentTok(src, tokens, tokIdx: nameTok)
         var i: usize = lcnt
-        for i > 0 limit 64 {
+        while i > 0 limit 64 {
             i -%= 1
             if i < lkeys.count && lkeys[i] == h { return lowners[i] }
         }

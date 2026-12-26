@@ -22,18 +22,15 @@ proven mod al.std.io.atomic_file
 
 use al.std.io.file
 
-target(posix)
-native fun fsync(_ fd: i32) -> i32
-target(posix)
-native fun rename(_ from: Str, _ to: Str) -> i32
-target(posix)
-native fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
-target(posix)
-native fun write(_ fd: i32, _ buf: Span<u8>, _ len: usize) -> i64
-target(posix)
-native fun close(_ fd: i32) -> i32
-target(posix)
-native fun unlink(_ path: Str) -> i32
+@target(posix)
+extern "C" {
+    fun fsync(_ fd: i32) -> i32
+    fun rename(_ from: Str, _ to: Str) -> i32
+    fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
+    fun write(_ fd: i32, _ buf: Span<u8>, _ len: usize) -> i64
+    fun close(_ fd: i32) -> i32
+    fun unlink(_ path: Str) -> i32
+}
 
 /// A replacement in progress: the staging file is open for writing.
 pub linear struct StagedFile {

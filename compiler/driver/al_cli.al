@@ -407,25 +407,20 @@ pub struct DriverCli {
         var selfBuf = Span<u8>(stack: 4096)
         let selfBin: Str = DriverCli.resolveSelfBin(argv, &selfBuf)
         let cmd: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 1) }
-        if DriverFS.strEquals(cmd, "--help") || DriverFS.strEquals(cmd, "-h") { DriverFS.printStr("usage: al <new|init|clean|build|run|test|verify|check|lint|format|bundle|release|doctor|--version|resolve|audit|doc|bindgen|profile|map|show|context|guide|sarif|pkg|pipeline|ci|expand|mutate|emit-llvm|emit-c|build-obj|bench|bench-suite|repl|-e> [--auto] [--message-format=human|short|json|xcode] [--color=auto|always|never] [-O0..-O3] [-o out] <files...>\n")
+        if DriverFS.strEquals(cmd, "--help") || DriverFS.strEquals(cmd, "-h") { DriverCliAux.printGroupedHelp()
             return 0 }
+        let grpRc: i32 = DriverCliAux.tryGroupedOrAgentCmd(t0: t0, selfBin, argc: argc, argv, cmd)
+        if grpRc >= 0 { return grpRc }
         if DriverFS.strEquals(cmd, "bench-suite") { return DriverCliAux.dispatchBenchSuite(argc: argc, argv) }
         let devRc: i32 = DriverDevTools.tryRunDevCmd(t0: t0, argc: argc, argv, cmd)
         if devRc >= 0 { return devRc }
         if DriverFS.strEquals(cmd, "repl") { return DriverScript.runRepl(selfBin) }
         if argc >= 3 && DriverFS.strEquals(cmd, "-e") { return DriverScript.runEval(selfBin, unsafe { UnsafeRawBuffer.argvAt(argv, 2) }) }
-        if DriverScript.isAlFilePath(cmd) { return DriverScript.runDirectScript(selfBin, cmd) }
-        DriverCliTools.tryCertOrPkg(t0: t0, argc: argc, argv, cmd)
+        DriverScript.isAlFilePath(cmd) ? DriverScript.runDirectScript(selfBin, cmd) : DriverCliTools.tryCertOrPkg(t0: t0, argc: argc, argv, cmd)
     }
-
-    private static fun loadModeInputs(
-        modeCode: u32, isAuto: bool, firstPath: Str, argc: i32, _ argv: Str,
-        pathPool: inout Span<u8>, pathOffs: inout Span<u32>,
-        srcPool: inout Span<u8>, srcMeta: inout Span<u32>, order: inout Span<u32>
-    ) -> usize {
+    private static fun loadModeInputs(modeCode: u32, isAuto: bool, firstPath: Str, argc: i32, _ argv: Str, pathPool: inout Span<u8>, pathOffs: inout Span<u32>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, order: inout Span<u32>) -> usize {
         if isAuto { return DriverFS.discoverGraph(firstPath, &pathPool, &pathOffs, &srcPool, &srcMeta, &order) }
-        if modeCode == 10 { return DriverDiscover.loadLintFiles(argc: argc, argv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order) }
-        DriverCli.loadExplicitFiles(argc: argc, argv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
+        modeCode == 10 ? DriverDiscover.loadLintFiles(argc: argc, argv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order) : DriverCli.loadExplicitFiles(argc: argc, argv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
     }
 
     private static fun runWithMode(t0: u64, cArgc: i32, _ cArgv: Str, modeCode: u32, _ sbCfg: Span<u32>) -> i32 {
@@ -488,11 +483,12 @@ pub struct DriverCli {
             return 2 }
         let standaloneRc: i32 = DriverCli.tryStandaloneMode(t0: t0, argc: cArgc, cleanArgv.ptr)
         if standaloneRc >= 0 { return standaloneRc }
-        if cArgc < 3 { DriverFS.printStr("usage: al <new|init|clean|build|run|test|verify|check|lint|format|bundle|release|doctor|--version|resolve|audit|doc|bindgen|profile|map|show|context|guide|sarif|pkg|pipeline|ci|expand|mutate|emit-llvm|emit-c|build-obj|bench|bench-suite|repl|-e> [--auto] [--sandbox=strict|auto|off|loopback] [-O0..-O3] [-o out] <files...>\n")
+        if cArgc < 3 { DriverCliAux.printGroupedHelp()
             return 1 }
         let modeCode: u32 = DriverCliAux.parseMode(unsafe { UnsafeRawBuffer.argvAt(cleanArgv.ptr, 1) })
-        if modeCode == 0 { DriverFS.printStr("al: unknown mode\n") }
-        modeCode == 0 ? 1 : DriverCli.runWithMode(t0: t0, cArgc: cArgc, cleanArgv.ptr, modeCode: modeCode, sbCfg)
+        if modeCode == 0 { DriverFS.printStr("al: unknown mode\n")
+            return 1 }
+        DriverCli.runWithMode(t0: t0, cArgc: cArgc, cleanArgv.ptr, modeCode: modeCode, sbCfg)
     }
 }
 pub fun main(_ argc: i32, _ argv: Str) -> i32 { DriverCli.run(argc: argc, argv) }

@@ -255,7 +255,7 @@ pub struct IntrinsicRegistry {
     spec { effects no_alloc, no_recursion } {
         var v: u32 = 0
         var p: usize = pos[0]
-        for p < cat.count limit 4 {
+        while p < cat.count limit 4 {
             let c: u8 = cat[p]
             if c < 48 || c > 57 { break }
             v = v *% 10 +% ((c -% 48) as u32)
@@ -281,7 +281,7 @@ pub struct IntrinsicRegistry {
     private static fun findNextByte(_ cat: Span<u8>, from: usize, needle: u8) -> usize
     spec { effects no_alloc, no_recursion } {
         var p: usize = from
-        for p < cat.count limit 64 {
+        while p < cat.count limit 64 {
             if cat[p] == needle { return p }
             p +%= 1
         }
@@ -304,7 +304,7 @@ pub struct IntrinsicRegistry {
         if cat.count == 0 || nameLen == 0 { return 0 }
         var p: usize = 0
         var idx: u32 = 0
-        for p < cat.count limit 64 {
+        while p < cat.count limit 64 {
             let colon: usize = IntrinsicRegistry.findNextByte(cat, from: p, needle: 58)
             let nl: usize = IntrinsicRegistry.findNextByte(cat, from: colon, needle: 10)
             if IntrinsicRegistry.matchSlice(src, aOff: nameOff, aLen: nameLen, cat, bOff: p, bLen: colon -% p) {
@@ -332,7 +332,7 @@ pub struct IntrinsicRegistry {
         if cat.count == 0 { return 0 }
         var p: usize = 0
         var idx: u32 = 0
-        for p < cat.count limit 64 {
+        while p < cat.count limit 64 {
             let colon: usize = IntrinsicRegistry.findNextByte(cat, from: p, needle: 58)
             let nl: usize = IntrinsicRegistry.findNextByte(cat, from: colon, needle: 10)
             if IntrinsicRegistry.hashBytes(cat, off: p, len: colon -% p) == nameHash {

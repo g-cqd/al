@@ -9,10 +9,11 @@ use al.std.core.ops
 use al.std.core.protocols
 use al.std.net.posix
 
-target(posix)
-native fun poll(pollDescriptors: inout Span<u8>, _ descriptorCount: u32, _ timeoutMilliseconds: i32) -> i32
-target(posix)
-native fun getpid() -> i32
+@target(posix)
+extern "C" {
+    fun poll(pollDescriptors: inout Span<u8>, _ descriptorCount: u32, _ timeoutMilliseconds: i32) -> i32
+    fun getpid() -> i32
+}
 
 /// Typed error domain for POSIX TCP socket and listener operations.
 pub enum NetError: Error, Sendable {

@@ -262,7 +262,7 @@ pub struct AlStyleLinter {
             return false
         }
         var i: usize = lo
-        for i + patLen <= hi invariant i >= lo && i <= hi limit hi - lo {
+        while i + patLen <= hi invariant i >= lo && i <= hi limit hi - lo {
             var ok = true
             for j in 0..patLen {
                 if src[i + j] != (pat as *u8)[j] {
@@ -284,7 +284,7 @@ pub struct AlStyleLinter {
         requires src.count <= 200_000_000 && tLo <= codeHi && codeHi <= src.count
     } {
         var i: usize = tLo
-        for i + 8 <= codeHi invariant i >= tLo && i <= codeHi limit codeHi - tLo {
+        while i + 8 <= codeHi invariant i >= tLo && i <= codeHi limit codeHi - tLo {
             if AlStyleLinter.hasSubstrInLine(src, from: i, to: i + 8, "@derive(", patLen: 8) {
                 return i
             }
@@ -403,10 +403,10 @@ pub struct AlStyleLinter {
         var dCount = Span<usize>(stack: 1)
         var cur: usize = 0
         var lineNo: u32 = 0
-        for cur < src.count invariant cur <= src.count limit src.count - cur {
+        while cur < src.count invariant cur <= src.count limit src.count - cur {
             lineNo = lineNo < 10_000_000 ? lineNo + 1 : 10_000_000
             var endIdx: usize = cur
-            for endIdx < src.count && src[endIdx] != 10 invariant endIdx >= cur && endIdx <= src.count limit src.count - endIdx {
+            while endIdx < src.count && src[endIdx] != 10 invariant endIdx >= cur && endIdx <= src.count limit src.count - endIdx {
                 endIdx += 1
             }
             AlStyleLinter.lintOneLine(src, from: cur, to: endIdx, lineNo: lineNo, cfg, &st, &diagLines, &diagCodes, &dCount)

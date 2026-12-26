@@ -144,7 +144,7 @@ pub struct SimdDfaSynth {
         requires len <= buf.count && len <= 1_000_000_000
     } {
         var i: usize = 0
-        for i < len invariant i <= len limit len - i {
+        while i < len invariant i <= len limit len - i {
             if i + 8 <= len {
                 let w: u64 = (buf[i] as u64)
                 | ((buf[i + 1] as u64) << 8)
@@ -179,7 +179,7 @@ pub struct SimdDfaSynth {
         requires len <= buf.count && len <= 1_000_000_000
     } {
         var i: usize = 0
-        for i < len invariant i <= len limit len - i {
+        while i < len invariant i <= len limit len - i {
             let b: u8 = buf[i]
             if b == '\r' {
                 if i + 1 >= len || buf[i + 1] != '\n' {

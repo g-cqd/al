@@ -7,30 +7,21 @@
 /// ```
 proven mod al.std.net.posix
 
-target(posix)
-native fun socket(_ domain: i32, _ kind: i32, _ protocolNumber: i32) -> i32
-target(posix)
-native fun setsockopt(_ fileDescriptor: i32, _ level: i32, _ option: i32, _ value: Span<u32>, _ length: u32) -> i32
-target(posix)
-native fun bind(_ fileDescriptor: i32, _ address: Span<u8>, _ length: u32) -> i32
-target(posix)
-native fun listen(_ fileDescriptor: i32, _ backlog: i32) -> i32
-target(posix)
-native fun getsockname(_ fileDescriptor: i32, address: inout Span<u8>, length: inout Span<u32>) -> i32
-target(posix)
-native fun accept(_ fileDescriptor: i32, address: inout Span<u8>, length: inout Span<u32>) -> i32
-target(posix)
-native fun connect(_ fileDescriptor: i32, _ address: Span<u8>, _ length: u32) -> i32
-target(posix)
-native fun send(_ fileDescriptor: i32, _ buffer: Span<u8>, _ length: usize, _ flags: i32) -> i64
-target(posix)
-native fun recv(_ fileDescriptor: i32, buffer: inout Span<u8>, _ length: usize, _ flags: i32) -> i64
-target(posix)
-native fun poll(_ descriptors: inout Span<u8>, _ descriptorCount: u32, _ timeoutMilliseconds: i32) -> i32
-target(posix)
-native fun shutdown(_ fileDescriptor: i32, _ how: i32) -> i32
-target(posix)
-native fun close(_ fileDescriptor: i32) -> i32
+@target(posix)
+extern "C" {
+    fun socket(_ domain: i32, _ kind: i32, _ protocolNumber: i32) -> i32
+    fun setsockopt(_ fileDescriptor: i32, _ level: i32, _ option: i32, _ value: Span<u32>, _ length: u32) -> i32
+    fun bind(_ fileDescriptor: i32, _ address: Span<u8>, _ length: u32) -> i32
+    fun listen(_ fileDescriptor: i32, _ backlog: i32) -> i32
+    fun getsockname(_ fileDescriptor: i32, address: inout Span<u8>, length: inout Span<u32>) -> i32
+    fun accept(_ fileDescriptor: i32, address: inout Span<u8>, length: inout Span<u32>) -> i32
+    fun connect(_ fileDescriptor: i32, _ address: Span<u8>, _ length: u32) -> i32
+    fun send(_ fileDescriptor: i32, _ buffer: Span<u8>, _ length: usize, _ flags: i32) -> i64
+    fun recv(_ fileDescriptor: i32, buffer: inout Span<u8>, _ length: usize, _ flags: i32) -> i64
+    fun poll(_ descriptors: inout Span<u8>, _ descriptorCount: u32, _ timeoutMilliseconds: i32) -> i32
+    fun shutdown(_ fileDescriptor: i32, _ how: i32) -> i32
+    fun close(_ fileDescriptor: i32) -> i32
+}
 
 /// Shared POSIX/Darwin socket constants, `sockaddr_in` helpers, and zero-allocation syscall wrappers (`proven`).
 pub struct POSIXNet: Sendable {

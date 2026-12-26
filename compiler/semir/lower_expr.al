@@ -432,7 +432,7 @@ pub struct SemExprLower {
         nodeStack[0] = rootNode
         stateStack[0] = 0
 
-        for spBox[0] > 0 limit 256 {
+        while spBox[0] > 0 limit 256 {
             if !SemExprLower.stepLowerFrame(
                 ast, locals, localCount: localCount, &nodeStack, &stateStack,
                 &valStack, &spBox, &vspBox, &words, &instCount

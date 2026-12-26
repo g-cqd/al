@@ -466,7 +466,7 @@ pub struct PostRaCtInsn {
         var pfx = Span<u8>(stack: 2)
         vio[0] = 0
         var p: usize = 0
-        for p < byteLen limit 65_536 invariant p <= byteLen {
+        while p < byteLen limit 65_536 invariant p <= byteLen {
             stats[0] +%= 1
             p = PostRaCtInsn.scanX64Prefixes(code, p0: p, len: byteLen, &pfx)
             if p >= byteLen { break }

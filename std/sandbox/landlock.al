@@ -15,12 +15,15 @@ proven mod al.std.sandbox.landlock
 use al.std.core.endian
 use al.std.sandbox.policy
 
-target(linux)
-native fun syscall(_ nr: i64, _ a1: i64, _ a2: i64, _ a3: i64, _ a4: i64, _ a5: i64) -> i64
-target(posix)
-native fun open(_ path: Span<u8>, _ flags: i32, _ mode: u32) -> i32
-target(posix)
-native fun close(_ fd: i32) -> i32
+@target(linux)
+extern "C" {
+    fun syscall(_ nr: i64, _ a1: i64, _ a2: i64, _ a3: i64, _ a4: i64, _ a5: i64) -> i64
+}
+@target(posix)
+extern "C" {
+    fun open(_ path: Span<u8>, _ flags: i32, _ mode: u32) -> i32
+    fun close(_ fd: i32) -> i32
+}
 
 /// Linux Landlock LSM UAPI constants (universal across aarch64 & x86_64, Linux 5.13–6.12+).
 pub struct LandlockABI: Sendable {

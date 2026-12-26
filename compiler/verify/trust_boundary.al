@@ -19,7 +19,7 @@ pub struct UnsafeEffectAudit {
 
     private static fun isStdOrCompilerMod(_ src: Span<u8>, _ toks: Span<u64>) -> bool {
         var i: usize = 0
-        for i +% 3 < toks.count limit 16 {
+        while i +% 3 < toks.count limit 16 {
             if tokenKind(toks[i]) == 1 {
                 let t1: u64 = toks[i +% 1]
                 if AstArena.tokenMatches(src, t1, b"compiler") { return true }
@@ -37,7 +37,7 @@ pub struct UnsafeEffectAudit {
         var hasEffects = false
         var hasUnsafeEff = false
         var i: usize = specLb +% 1
-        for i < toks.count && depth > 0 limit 512 {
+        while i < toks.count && depth > 0 limit 512 {
             let kind: u8 = tokenKind(toks[i])
             if kind == 33 || kind == 34 {
                 depth = kind == 33 ? (depth +% 1) : (depth -% 1)
@@ -118,7 +118,7 @@ pub struct UnsafeEffectAudit {
         outEnd[1] = 0xFFFF_FFFF
         outEnd[2] = 0
         var i: usize = bodyLb +% 1
-        for i < toks.count && depth > 0 limit 2048 {
+        while i < toks.count && depth > 0 limit 2048 {
             let kind: u8 = tokenKind(toks[i])
             if kind == 33 || kind == 34 {
                 depth = kind == 33 ? (depth +% 1) : (depth -% 1)
@@ -144,7 +144,7 @@ pub struct UnsafeEffectAudit {
         outEnd[1] = 0xFFFF_FFFF
         outEnd[2] = 0
         var i: usize = bodyLb +% 1
-        for i < toks.count && depth > 0 limit 2048 {
+        while i < toks.count && depth > 0 limit 2048 {
             let kind: u8 = tokenKind(toks[i])
             if kind == 33 || kind == 34 {
                 depth = kind == 33 ? (depth +% 1) : (depth -% 1)
@@ -162,9 +162,9 @@ pub struct UnsafeEffectAudit {
 
     private static fun skipToParamEnd(_ toks: Span<u64>, funIdx: usize, outHasPtr: inout Span<u32>) -> usize {
         var j: usize = funIdx +% 1
-        for j < toks.count && tokenKind(toks[j]) != 35 && tokenKind(toks[j]) != 33 && tokenKind(toks[j]) != 0 limit 32 { j +%= 1 }
+        while j < toks.count && tokenKind(toks[j]) != 35 && tokenKind(toks[j]) != 33 && tokenKind(toks[j]) != 0 limit 32 { j +%= 1 }
         let pStart: usize = j
-        for j < toks.count && tokenKind(toks[j]) != 36 && tokenKind(toks[j]) != 0 limit 128 { j +%= 1 }
+        while j < toks.count && tokenKind(toks[j]) != 36 && tokenKind(toks[j]) != 0 limit 128 { j +%= 1 }
         outHasPtr[0] = (pStart < j && UnsafeEffectAudit.hasPointerParam(toks, startIdx: pStart, endIdx: j)) ? 1 : 0
         j
     }
@@ -178,7 +178,7 @@ pub struct UnsafeEffectAudit {
         var endBox = Span<u32>(stack: 1)
         let nameTok: u64 = toks[funIdx +% 1]
         var j: usize = UnsafeEffectAudit.skipToParamEnd(toks, funIdx: funIdx, &ptrBox)
-        for j < toks.count && tokenKind(toks[j]) != 33 && tokenKind(toks[j]) != 0 limit 64 {
+        while j < toks.count && tokenKind(toks[j]) != 33 && tokenKind(toks[j]) != 0 limit 64 {
             if UnsafeEffectAudit.isSpecOpen(src, toks, j: j) {
                 let fl: u32 = UnsafeEffectAudit.scanSpecFlags(src, toks, specLb: j +% 1, &endBox)
                 if (fl & 2) != 0 && cntBox[0] < outFns.count {
@@ -195,7 +195,7 @@ pub struct UnsafeEffectAudit {
     private static fun collectUnsafeFns(_ src: Span<u8>, _ toks: Span<u64>, outFns: inout Span<u64>) -> usize {
         var cntBox = Span<usize>(stack: 1)
         var i: usize = 0
-        for i < toks.count limit 16_384 {
+        while i < toks.count limit 16_384 {
             let kind: u8 = tokenKind(toks[i])
             if kind == 0 { break }
             if kind == 4 && i +% 1 < toks.count && tokenKind(toks[i +% 1]) == 25 {
@@ -232,7 +232,7 @@ pub struct UnsafeEffectAudit {
         var ptrBox = Span<u32>(stack: 1)
         var j: usize = UnsafeEffectAudit.skipToParamEnd(toks, funIdx: funIdx, &ptrBox)
         var endBox = Span<u32>(stack: 3)
-        for j < toks.count && tokenKind(toks[j]) != 33 && tokenKind(toks[j]) != 0 limit 64 {
+        while j < toks.count && tokenKind(toks[j]) != 33 && tokenKind(toks[j]) != 0 limit 64 {
             if UnsafeEffectAudit.isSpecOpen(src, toks, j: j) {
                 let fl: u32 = UnsafeEffectAudit.scanSpecFlags(src, toks, specLb: j +% 1, &endBox)
                 let bIdx = endBox[0] as usize
@@ -253,7 +253,7 @@ pub struct UnsafeEffectAudit {
         let uCnt: usize = isTrusted ? 0 : UnsafeEffectAudit.collectUnsafeFns(src, toks, &unsafeFns)
         var i: usize = 0
         var nextBox = Span<u32>(stack: 3)
-        for i < toks.count limit 16_384 {
+        while i < toks.count limit 16_384 {
             let kind: u8 = tokenKind(toks[i])
             if kind == 0 { break }
             if kind == 4 {
@@ -284,7 +284,7 @@ pub struct UnsafeEffectAudit {
         var errs: u32 = 0
         var i: usize = 0
         var nextBox = Span<u32>(stack: 3)
-        for i < toks.count limit 16_384 {
+        while i < toks.count limit 16_384 {
             let kind: u8 = tokenKind(toks[i])
             if kind == 0 { break }
             if kind == 4 {
@@ -308,7 +308,7 @@ pub struct TrustBoundary {
     private static fun parseModNameHash(_ src: Span<u8>, _ toks: Span<u64>, startIdx: usize) -> u64 {
         var h: u64 = TokHash.basis64
         var i: usize = startIdx
-        for i < toks.count limit 32 {
+        while i < toks.count limit 32 {
             let kind: u8 = tokenKind(toks[i])
             if kind == 25 { h = TrustBoundary.hashModSeg(src, tok: toks[i], isFirst: i == startIdx, hIn: h) }
             else if kind != 42 { break }
@@ -374,7 +374,7 @@ pub struct TrustBoundary {
         let startOff: usize = tokenOffset(toks[useTokIdx])
         var endOff: usize = startOff +% tokenLength(toks[useTokIdx])
         var i: usize = useTokIdx +% 1
-        for i < toks.count limit 32 {
+        while i < toks.count limit 32 {
             let k: u8 = tokenKind(toks[i])
             if k != 25 && k != 42 { break }
             endOff = tokenOffset(toks[i]) +% tokenLength(toks[i])

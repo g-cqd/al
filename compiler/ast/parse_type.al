@@ -36,7 +36,7 @@ pub struct AstTypeParser {
 
     pub static fun parseTypeQualifiers(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
         var qualBits: u32 = 0
-        for true limit 4 {
+        while true limit 4 {
             let curQ: u64 = AstArena.cur(tokens, st)
             if AstArena.tokenIsWord(src, curQ, 0x746572636573, len: 6) {
                 let _q: u32 = AstArena.bump(tokens, &st)
@@ -130,7 +130,7 @@ pub struct AstTypeParser {
             let _lt: u32 = AstArena.bump(tokens, &st)
             argumentNode = AstTypeParser.parseType(src, tokens, &ast, &st)
             hasArgument = 1
-            for tokenKind(AstArena.cur(tokens, st)) == 39 limit 8 {
+            while tokenKind(AstArena.cur(tokens, st)) == 39 limit 8 {
                 let _cm: u32 = AstArena.bump(tokens, &st)
                 let _ex: u32 = AstTypeParser.parseType(src, tokens, &ast, &st)
             }
@@ -235,7 +235,7 @@ pub struct AstTypeParser {
     ) -> u32 {
         var lhs: u32 = lhsIn
         var sp = spBox[0] as usize
-        for sp > 0 && precStack[sp -% 1] >= minPrec limit 64 {
+        while sp > 0 && precStack[sp -% 1] >= minPrec limit 64 {
             sp -%= 1
             lhs = AstArena.alloc(&ast, &st, kind: AstKind.binary, aux: opStack[sp], tok: tokStack[sp], a: valStack[sp], b: lhs)
         }
@@ -263,7 +263,7 @@ pub struct AstTypeParser {
     /// Skips trailing loop clauses until `{` and returns `1` if `limit` appears.
     pub static fun skipLoopClausesHasLimit(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
         var hasLimit: u32 = 0
-        for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
+        while tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
             if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x74696D696C, len: 5) {
                 hasLimit = 1
             }

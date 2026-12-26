@@ -41,7 +41,7 @@ pub struct ManifestCaps {
 
     private static fun skipHorizWs(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        for i < hi && (s[i] == ' ' || s[i] == '\t') limit 256 {
+        while i < hi && (s[i] == ' ' || s[i] == '\t') limit 256 {
             i +%= 1
         }
         i
@@ -49,7 +49,7 @@ pub struct ManifestCaps {
 
     private static fun findLineEnd(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        for i < hi && s[i] != '\n' limit 4096 {
+        while i < hi && s[i] != '\n' limit 4096 {
             i +%= 1
         }
         i
@@ -103,11 +103,11 @@ pub struct ManifestCaps {
     private static fun parseQuotedCapMask(_ s: Span<u8>, lo: usize, hi: usize) -> u32 {
         var mask: u32 = 0
         var i: usize = lo
-        for i < hi limit 1024 {
+        while i < hi limit 1024 {
             if s[i] == '"' {
                 let s0: usize = i +% 1
                 var s1: usize = s0
-                for s1 < hi && s[s1] != '"' limit 64 {
+                while s1 < hi && s[s1] != '"' limit 64 {
                     s1 +%= 1
                 }
                 mask |= ManifestCaps.capBitForWord(s, lo: s0, hi: s1)
@@ -123,11 +123,11 @@ pub struct ManifestCaps {
         _ s: Span<u8>, lo: usize, hi: usize, symOffs: inout Span<u32>, symLens: inout Span<u32>, cnt: inout Span<u32>
     ) {
         var i: usize = lo
-        for i < hi && (cnt[0] as usize) < symOffs.count limit 1024 {
+        while i < hi && (cnt[0] as usize) < symOffs.count limit 1024 {
             if s[i] == '"' {
                 let s0: usize = i +% 1
                 var s1: usize = s0
-                for s1 < hi && s[s1] != '"' limit 128 {
+                while s1 < hi && s[s1] != '"' limit 128 {
                     s1 +%= 1
                 }
                 if s1 > s0 {
@@ -186,7 +186,7 @@ pub struct ManifestCaps {
         var inCaps = false
         var pos: usize = 0
         var sCnt = Span<u32>(stack: 1)
-        for pos < tomlSrc.count limit 16_384 {
+        while pos < tomlSrc.count limit 16_384 {
             let le: usize = ManifestCaps.findLineEnd(tomlSrc, pos0: pos, hi: tomlSrc.count)
             let p: usize = ManifestCaps.skipHorizWs(tomlSrc, pos0: pos, hi: le)
             ManifestCaps.parseTomlLine(tomlSrc, p: p, le: le, &inCaps, &policy, &symOffs, &symLens, &sCnt)
@@ -214,13 +214,13 @@ pub struct ManifestCaps {
     ) -> u32 {
         var missing: u32 = 0
         var pos: usize = 0
-        for pos < alSrc.count limit 65_536 {
+        while pos < alSrc.count limit 65_536 {
             let le: usize = ManifestCaps.findLineEnd(alSrc, pos0: pos, hi: alSrc.count)
             let p: usize = ManifestCaps.skipHorizWs(alSrc, pos0: pos, hi: le)
             if ManifestCaps.matchAt(alSrc, at: p, hi: le, b"@export(\"") {
                 let s0: usize = p +% 9
                 var s1: usize = s0
-                for s1 < le && alSrc[s1] != '"' limit 128 {
+                while s1 < le && alSrc[s1] != '"' limit 128 {
                     s1 +%= 1
                 }
                 let isGenericC: bool = s1 -% s0 == 1 && alSrc[s0] == 'C'
@@ -236,11 +236,11 @@ pub struct ManifestCaps {
     private static fun scanDeclaredIoMask(_ alSrc: Span<u8>) -> u32 {
         var mask: u32 = 0
         var i: usize = 0
-        for i +% 4 < alSrc.count limit 65_536 {
+        while i +% 4 < alSrc.count limit 65_536 {
             if alSrc[i] == 'i' && alSrc[i +% 1] == 'o' && alSrc[i +% 2] == '.' {
                 let s0: usize = i +% 3
                 var s1: usize = s0
-                for s1 < alSrc.count && ((alSrc[s1] >= 'a' && alSrc[s1] <= 'z') || alSrc[s1] == '_') limit 16 {
+                while s1 < alSrc.count && ((alSrc[s1] >= 'a' && alSrc[s1] <= 'z') || alSrc[s1] == '_') limit 16 {
                     s1 +%= 1
                 }
                 mask |= ManifestCaps.ioCapBitForSub(alSrc, lo: s0, hi: s1)

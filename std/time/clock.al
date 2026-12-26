@@ -8,10 +8,11 @@
 proven mod al.std.time.clock
 
 /// Direct POSIX OS time syscalls (zero C wrapper; works on macOS, iOS, and Linux).
-target(posix)
-native fun clock_gettime(_ clockIdentifier: i32, timespec: inout Span<u64>) -> i32
-target(posix)
-native fun time(_ timeLocation: i64) -> i64
+@target(posix)
+extern "C" {
+    fun clock_gettime(_ clockIdentifier: i32, timespec: inout Span<u64>) -> i32
+    fun time(_ timeLocation: i64) -> i64
+}
 
 /// Monotonic nanosecond clock and zero-allocation RFC 9110 HTTP-date formatter.
 pub struct Clock: Sendable {

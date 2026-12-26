@@ -49,7 +49,7 @@ pub struct AlStyleConfig {
     } {
         var i: usize = lo
         var inQuote: bool = false
-        for i < hi invariant i >= lo && i <= hi limit hi - i {
+        while i < hi invariant i >= lo && i <= hi limit hi - i {
             let b: u8 = src[i]
             if b == 34 {
                 inQuote = !inQuote
@@ -71,7 +71,7 @@ pub struct AlStyleConfig {
         }
         var acc: u32 = 0
         var i: usize = lo
-        for i < hi invariant i >= lo && i <= hi limit hi - i {
+        while i < hi invariant i >= lo && i <= hi limit hi - i {
             let c: u8 = src[i]
             if c >= 48 && c <= 57 {
                 let d = (c - 48) as u32
@@ -216,7 +216,7 @@ pub struct AlStyleConfig {
         ensures result >= lo && result <= hi
     } {
         var i: usize = lo
-        for i < hi && src[i] != target invariant i >= lo && i <= hi limit hi - i {
+        while i < hi && src[i] != target invariant i >= lo && i <= hi limit hi - i {
             i += 1
         }
         i
@@ -286,7 +286,7 @@ pub struct AlStyleConfig {
     } {
         var cur: usize = 0
         var secKind: u32 = 0
-        for cur < src.count invariant cur <= src.count limit src.count - cur {
+        while cur < src.count invariant cur <= src.count limit src.count - cur {
             let lineEnd: usize = AlStyleConfig.findChar(src, from: cur, to: src.count, target: 10)
             secKind = AlStyleConfig.parseConfigLine(src, from: cur, to: lineEnd, secKind: secKind, &cfg)
             cur = lineEnd < src.count ? lineEnd + 1 : src.count

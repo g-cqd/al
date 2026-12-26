@@ -13,8 +13,10 @@ use al.std.bench.hdr_histogram
 use al.std.bench.stats
 use al.std.net.posix
 
-target(posix)
-native fun usleep(_ usec: u32) -> i32
+@target(posix)
+extern "C" {
+    fun usleep(_ usec: u32) -> i32
+}
 
 /// Configuration for a loopback or TCP HTTP/1.1 load benchmark.
 pub struct HttpLoadConfig: Sendable {

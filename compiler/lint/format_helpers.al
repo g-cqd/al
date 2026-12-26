@@ -71,7 +71,7 @@ pub struct FormatHelpers {
         ensures result >= lo && result <= hi
     } {
         var i: usize = lo
-        for i < hi && FormatHelpers.isHorizSpace(src[i]) invariant i >= lo && i <= hi limit hi - i {
+        while i < hi && FormatHelpers.isHorizSpace(src[i]) invariant i >= lo && i <= hi limit hi - i {
             i += 1
         }
         i
@@ -85,7 +85,7 @@ pub struct FormatHelpers {
         ensures result >= lo && result <= hi
     } {
         var e: usize = hi
-        for e > lo && (src[e - 1] == ' ' || src[e - 1] == '\t' || src[e - 1] == '\r')
+        while e > lo && (src[e - 1] == ' ' || src[e - 1] == '\t' || src[e - 1] == '\r')
         invariant e >= lo && e <= hi limit e - lo
         { e -= 1 }
         e
@@ -134,7 +134,7 @@ pub struct FormatHelpers {
         let q: u8 = src[lo]
         var i: usize = lo + 1
         var esc = false
-        for i < hi invariant i >= lo + 1 && i <= hi limit hi - i {
+        while i < hi invariant i >= lo + 1 && i <= hi limit hi - i {
             let c: u8 = src[i]
             if esc {
                 esc = false
@@ -159,7 +159,7 @@ pub struct FormatHelpers {
         ensures result > lo && result <= hi
     } {
         var i: usize = lo + 3
-        for i + 2 < hi invariant i >= lo + 3 && i <= hi limit hi - i {
+        while i + 2 < hi invariant i >= lo + 3 && i <= hi limit hi - i {
             if src[i] == 34 && src[i + 1] == 34 && src[i + 2] == 34 {
                 return i + 3
             }
@@ -178,7 +178,7 @@ pub struct FormatHelpers {
     } {
         var depth: usize = 1
         var i: usize = lo + 2
-        for i + 1 < hi invariant i >= lo + 2 && i <= hi limit hi - i {
+        while i + 1 < hi invariant i >= lo + 2 && i <= hi limit hi - i {
             let c0: u8 = src[i]
             let c1: u8 = src[i + 1]
             if c0 == 47 && c1 == 42 {
@@ -225,7 +225,7 @@ pub struct FormatHelpers {
     } {
         var hashes: usize = 0
         var i: usize = lo
-        for i < hi && src[i] == 35 && hashes < 16 invariant i >= lo && i <= hi limit hi - i {
+        while i < hi && src[i] == 35 && hashes < 16 invariant i >= lo && i <= hi limit hi - i {
             hashes += 1
             i += 1
         }
@@ -233,7 +233,7 @@ pub struct FormatHelpers {
             return lo
         }
         i += 1
-        for i < hi invariant i <= hi limit hi - i {
+        while i < hi invariant i <= hi limit hi - i {
             if FormatHelpers.hasRawCloseAt(src, at: i, to: hi, hashes: hashes) {
                 return i + 1 + hashes
             }
@@ -355,7 +355,7 @@ pub struct FormatHelpers {
         requires tqSlot < st.count && bcSlot < st.count
     } {
         var i: usize = lo
-        for i < hi invariant i >= lo && i <= hi limit hi - i {
+        while i < hi invariant i >= lo && i <= hi limit hi - i {
             if st[tqSlot] != 0 {
                 if FormatHelpers.isTripleAt(src, at: i, to: hi) {
                     st[tqSlot] = 0
@@ -378,7 +378,7 @@ pub struct FormatHelpers {
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
         var i: usize = lo
-        for i < hi invariant i >= lo && i <= hi limit hi - i {
+        while i < hi invariant i >= lo && i <= hi limit hi - i {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
             if nxt > i {
                 i = nxt
@@ -401,7 +401,7 @@ pub struct FormatHelpers {
         ensures result >= lo && result <= hi
     } {
         var i: usize = lo
-        for i < hi invariant i >= lo && i <= hi limit hi - i {
+        while i < hi invariant i >= lo && i <= hi limit hi - i {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
             if nxt > i {
                 i = nxt
@@ -424,7 +424,7 @@ pub struct FormatHelpers {
         ensures result <= hi - lo
     } {
         var i: usize = lo
-        for i < hi && (src[i] == '}' || src[i] == ')' || src[i] == ']') invariant i >= lo && i <= hi limit hi - i {
+        while i < hi && (src[i] == '}' || src[i] == ')' || src[i] == ']') invariant i >= lo && i <= hi limit hi - i {
             i += 1
         }
         i - lo

@@ -77,7 +77,7 @@ pub struct AlStyleDirectives {
         ensures result >= lo && result <= hi
     } {
         var i: usize = lo
-        for i < hi && (FormatHelpers.isWordByte(src[i]) || src[i] == 45) invariant i >= lo && i <= hi limit hi - i {
+        while i < hi && (FormatHelpers.isWordByte(src[i]) || src[i] == 45) invariant i >= lo && i <= hi limit hi - i {
             i += 1
         }
         i
@@ -127,7 +127,7 @@ pub struct AlStyleDirectives {
         ensures result >= lo && result <= hi
     } {
         var i: usize = lo
-        for i + 1 < hi invariant i >= lo && i <= hi limit hi - i {
+        while i + 1 < hi invariant i >= lo && i <= hi limit hi - i {
             if src[i] == 45 && src[i + 1] == 45 && (i == lo || FormatHelpers.isHorizSpace(src[i - 1])) {
                 return i
             }
@@ -241,7 +241,7 @@ pub struct AlStyleDirectives {
         var acc = Span<u32>(stack: 3)
         var sawToken = false
         var i: usize = lo
-        for i < stopAt invariant i >= lo && i <= stopAt limit stopAt - i {
+        while i < stopAt invariant i >= lo && i <= stopAt limit stopAt - i {
             let c: u8 = src[i]
             if FormatHelpers.isHorizSpace(c) || c == 44 {
                 i += 1
