@@ -52,8 +52,8 @@ pub linear struct CPUWindow {
 
     private static fun invalid() -> CPUWindow {
         CPUWindow(
-            app: ObjCObject.null(), nsWindow: ObjCObject.null(), contentView: ObjCObject.null(),
-            layer: ObjCObject.null(), colorSpace: 0, scratch: 0, runLoopMode: ObjCObject.null(),
+            app: ObjCObject.null, nsWindow: ObjCObject.null, contentView: ObjCObject.null,
+            layer: ObjCObject.null, colorSpace: 0, scratch: 0, runLoopMode: ObjCObject.null,
             backdrop: WindowBackdropHost()
         )
     }
@@ -204,7 +204,7 @@ pub linear struct CPUWindow {
         let safeTimeout: f64 = finitePos ? (timeoutSeconds > 60.0 ? 60.0 : timeoutSeconds) : 0.0
         let untilDate: ObjCObject = safeTimeout > 0.0
         ? unsafe { ObjCRuntime.lookupClass("NSDate", image: .foundation).sendWithFloat1("dateWithTimeIntervalSinceNow:", safeTimeout) }
-        : ObjCObject.null()
+        : ObjCObject.null
         let event: ObjCObject = unsafe { self.app.send4UInt(
                 "nextEventMatchingMask:untilDate:inMode:dequeue:",
                 0xFFFF_FFFF_FFFF_FFFF, unsafe { untilDate.rawAddress }, unsafe { self.runLoopMode.rawAddress }, 1

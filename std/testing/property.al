@@ -10,7 +10,7 @@ proven mod al.std.testing.property
 /// Protocol seam for randomness ([[SplitMix64]] for seeded property testing,
 /// [[FixedRandom]] for deterministic boundary-case test doubles).
 pub protocol RandomSource {
-    static fun isDeterministic() -> bool
+    static var isDeterministic: bool { get }
     static fun sampleMasked(_ raw: u32, lo: u32, mask: u32) -> u32
     spec {
         requires lo <= 0xFFFFFFFF - mask
@@ -23,7 +23,7 @@ pub struct SplitMix64: RandomSource {
     var state: u64
 
     /// Always returns `true` because [[SplitMix64]] is strictly seed-reproducible.
-    pub static fun isDeterministic() -> bool
+    pub static var isDeterministic: bool
     spec { ensures result == true } { true }
 
     /// Advances a SplitMix64 state by one golden-ratio Weyl increment (`0x9E3779B97F4A7C15`).
@@ -85,7 +85,7 @@ pub struct FixedRandom: RandomSource {
     var draws: u32
 
     /// Always returns `true` because [[FixedRandom]] yields a constant fixed sequence.
-    pub static fun isDeterministic() -> bool
+    pub static var isDeterministic: bool
     spec { ensures result == true } { true }
 
     /// Creates a [[FixedRandom]] double that returns `value` on every `draw()`.
@@ -140,7 +140,7 @@ suite "RandomSource, SplitMix64 & FixedRandom" {
         var fixed = FixedRandom(0xFFFF)
         let v1: u64 = fixed.draw()
         let v2: u64 = fixed.draw()
-        expect(FixedRandom.isDeterministic())
+        expect(FixedRandom.isDeterministic)
         expect(v1 == 0xFFFF)
         expect(v2 == 0xFFFF)
         expect(fixed.draws == 2)

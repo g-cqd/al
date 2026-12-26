@@ -143,7 +143,7 @@ pub struct CheckerDiag {
         cfg[1] = fIdx
         cfg[2] = tokens.count > 0 && AstArena.tokenIsWord(src, tokens[0], 0x6E65766F7270, len: 6) ? 2 : 0
         let fnAux: u32 = AstArena.nodeAux(ast, functionNode)
-        cfg[3] = ((fnAux & Wire.funDivFlag()) != 0 ? 1 : 0) | ((fnAux & 256) != 0 ? 2 : 0)
+        cfg[3] = ((fnAux & Wire.funDivFlag) != 0 ? 1 : 0) | ((fnAux & 256) != 0 ? 2 : 0)
         var loc = Span<u32>(stack: 130)
         CheckerDiag.seedParams(src, tokens, ast, extra, functionNode: functionNode, &loc)
         CheckerDiag.walkBlock(src, tokens, ast, extra, syms, &loc, cfg, blk: body, depth: 0, &out)

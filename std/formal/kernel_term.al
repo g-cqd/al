@@ -7,7 +7,7 @@
 /// var meta = Span<u32>(stack: 8)
 /// MlttTerm.initArena(maxNodes: 64, &meta)
 /// let v0: u32 = MlttTerm.mkVar(0, &nodes, &meta)
-/// let z: u32 = MlttTerm.mkNode(tag: TermTag.zero(), a: 0, b: 0, c: 0, &nodes, &meta)
+/// let z: u32 = MlttTerm.mkNode(tag: TermTag.zero, a: 0, b: 0, c: 0, &nodes, &meta)
 /// expect(MlttTerm.subst(v0, idx: 0, val: z, depth: 0, &nodes, &meta) == z)
 /// ```
 proven mod al.std.formal.kernel_term
@@ -31,7 +31,7 @@ pub struct TermTag: Sendable {
     /// Primitive natural number type `Nat : Type_1`.
     pub static fun natTy() -> u32 { 8 }
     /// Natural number `0 : Nat`.
-    pub static fun zero() -> u32 { 9 }
+    pub static var zero: u32 { 9 }
     /// Natural number successor `Succ(n) : Nat` (`a = n`).
     pub static fun succ() -> u32 { 10 }
     /// Primitive `Nat` recursor `NatRec(motive, base, step, target)`.
@@ -128,7 +128,7 @@ pub struct MlttTerm: Sendable {
 
     /// Constructs the numeral `k : Nat` (`Succ^k(Zero)`).
     pub static fun mkNatLit(_ k: u32, nodes: inout Span<u32>, meta: inout Span<u32>) -> u32 {
-        var cur: u32 = MlttTerm.mkNode(tag: TermTag.zero(), a: 0, b: 0, c: 0, &nodes, &meta)
+        var cur: u32 = MlttTerm.mkNode(tag: TermTag.zero, a: 0, b: 0, c: 0, &nodes, &meta)
         for _i in 0..(k as usize) {
             cur = MlttTerm.mkNode(tag: TermTag.succ(), a: cur, b: 0, c: 0, &nodes, &meta)
         }
@@ -226,7 +226,7 @@ pub struct MlttTerm: Sendable {
     }
 
     private static fun isAtomicTag(_ tag: u32) -> bool {
-        tag == TermTag.sort() || tag == TermTag.natTy() || tag == TermTag.zero()
+        tag == TermTag.sort() || tag == TermTag.natTy() || tag == TermTag.zero
             || tag == TermTag.boolTy() || tag == TermTag.boolTrue() || tag == TermTag.boolFalse()
             || tag == TermTag.lratProof()
     }
@@ -268,7 +268,7 @@ suite "MlttTerm De Bruijn Substitution & Atomic Terms" {
         MlttTerm.initArena(maxNodes: 64, &meta)
         let v0: u32 = MlttTerm.mkVar(0, &nodes, &meta)
         let v2: u32 = MlttTerm.mkVar(2, &nodes, &meta)
-        let zero: u32 = MlttTerm.mkNode(tag: TermTag.zero(), a: 0, b: 0, c: 0, &nodes, &meta)
+        let zero: u32 = MlttTerm.mkNode(tag: TermTag.zero, a: 0, b: 0, c: 0, &nodes, &meta)
         let r0: u32 = MlttTerm.subst(v0, idx: 0, val: zero, depth: 0, &nodes, &meta)
         let r2: u32 = MlttTerm.subst(v2, idx: 0, val: zero, depth: 0, &nodes, &meta)
         expect(r0 == zero)

@@ -330,7 +330,7 @@ pub struct LlvmPco {
         if !isScalarRet {
             return false
         }
-        SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symCount, throwsN) != SemaTy.typeUser()
+        SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symCount, throwsN) != SemaTy.typeUser
     }
 
     /// Computes a 32-bit FNV-1a hash of identifier token `tokIdx` for spec upper-bound matching.

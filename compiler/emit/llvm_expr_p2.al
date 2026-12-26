@@ -338,7 +338,7 @@ pub struct LlvmExprP2 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
         let laux: u32 = AstArena.nodeAux(ast, node)
-        if laux == Wire.unsupportedExpressionAux() {
+        if laux == Wire.unsupportedExpressionAux {
             LlvmEmitErr.record(&bst, code: LlvmEmitErr.unsupportedExpr(), tok: AstArena.nodeToken(ast, node))
         }
         if laux == 2 {

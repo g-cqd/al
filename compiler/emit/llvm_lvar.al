@@ -91,7 +91,7 @@ pub struct LlvmLvar {
             }
         }
         let es: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerToken))
-        (es != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, es) == 0x80 && SemaTable.symbolReturnType(syms, es) != SemaTy.typeUser())
+        (es != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, es) == 0x80 && SemaTable.symbolReturnType(syms, es) != SemaTy.typeUser)
         ? LlvmTy.i32()
         : LlvmTy.userObject()
     }
@@ -111,7 +111,7 @@ pub struct LlvmLvar {
         let paux: u32 = AstArena.nodeAux(ast, pn) & 3
         if paux == 2 {
             let st: LlvmTy = LlvmLvar.resolveSelfTypeForOwner(src, tokens, syms, symbolCount: symbolCount, ownerToken: ownerToken)
-            return (st.id == 13 && (AstArena.nodeAux(ast, pn) & Wire.paramOwnedFlag()) == 0) ? LlvmTy.pointerType() : st
+            return (st.id == 13 && (AstArena.nodeAux(ast, pn) & Wire.paramOwnedFlag) == 0) ? LlvmTy.pointerType() : st
         }
         if paux == 3 {
             return LlvmTy.pointerType()
@@ -217,11 +217,11 @@ pub struct LlvmLvar {
         lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> bool {
         let aux: u32 = AstArena.nodeAux(ast, pn)
-        if (aux & 3) == 2 && pVal.ty.id == 6 && (aux & Wire.paramOwnedFlag()) == 0 {
+        if (aux & 3) == 2 && pVal.ty.id == 6 && (aux & Wire.paramOwnedFlag) == 0 {
             LlvmLvar.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, valueType: LlvmTy.userObject(), ownerToken: ownerToken, &lvars, &bst)
             return true
         }
-        if (aux & 1) != 0 || (aux & Wire.paramOwnedFlag()) == 0 {
+        if (aux & 1) != 0 || (aux & Wire.paramOwnedFlag) == 0 {
             return false
         }
         let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, pVal.ty)

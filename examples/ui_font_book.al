@@ -169,7 +169,7 @@ spec { effects io.window, io.clock } {
     let window = NativeWindow.open(title: "al Font Book — Typefaces & Unicode Minimap", width: 1120.0, height: 740.0, maxCommands: 8192)
     let dl = DisplayList(capacity: 8192)
     let cf = ConcentricField(capacity: 64)
-    let cov = UnicodeCoverage.empty()
+    let cov = UnicodeCoverage()
     defer {
         cov.release()
         cf.release()

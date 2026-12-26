@@ -8,9 +8,11 @@
 /// Strictly C11-seed-safe (`W0207`-clean, zero `al.std.*` imports, zero `pub static let`, zero `Span=[...]`).
 mod compiler.tpde.driver
 
+use compiler.driver.al_fs
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_builder_core
 use compiler.emit.llvm_ir_ty
+use compiler.lexer.token
 use compiler.tpde.arm64
 use compiler.tpde.jit
 use compiler.tpde.macho
@@ -39,7 +41,7 @@ pub struct DriverTpde {
         0xFF
     }
 
-    /// Materializes operand `vreg` (either inline immediate `0xC000 | val` or mapped physical GPR) into a register.
+    /// Materializes operand `vreg` (inline immediate `0xC000 | val`, direct SSA param `0x8000 | idx`, or mapped GPR).
     private static fun materializeOperand(
         vreg: u32, scratchReg: u32, _ regMap: Span<u8>, code: inout Span<u32>, pos: inout Span<usize>
     ) -> u32
@@ -48,6 +50,10 @@ pub struct DriverTpde {
             let imm = (vreg & 0x3FFF) as u64
             if !TpdeArm64Enc.emitMovImm64(rd: scratchReg, imm, &code, &pos) { return 0xFF }
             return scratchReg
+        }
+        if (vreg & 0xC000) == 0x8000 {
+            let pIdx: u32 = vreg & 0x3FFF
+            return pIdx < 8 ? pIdx : 0xFF
         }
         DriverTpde.regForVreg(vreg, regMap)
     }
@@ -187,16 +193,16 @@ pub struct DriverTpde {
     }
 
     /// Lowers a flat `LlvmBuilder` SSA IR function (`ir[0..instCount*2)`) directly into ARM64 machine code
-    /// (`code[0..result)`). Returns emitted instruction word count (`> 0`), or `0` if any instruction
-    /// requires fallback to `libLLVM` (e.g. calls, heap allocs, floats, or >15 live regs).
-    pub static fun lowerFlatIrToArm64(_ ir: Span<u64>, instCount: usize, code: inout Span<u32>) -> usize
+    /// (`code[0..result)`). Reserves `x0..x(paramCount-1)` for incoming ARM64 ABI args (`0x8000 | idx`).
+    pub static fun lowerFlatIrToArm64WithParams(_ ir: Span<u64>, instCount: usize, paramCount: u32, code: inout Span<u32>) -> usize
     spec { effects no_alloc, no_recursion } {
-        if instCount == 0 || instCount *% 2 > ir.count { return 0 }
+        if instCount == 0 || instCount *% 2 > ir.count || paramCount > 8 { return 0 }
         var regMap = Span<u8>(stack: 256)
         for i in 0..256 { regMap[i] = 0xFF }
         var freeMask = Span<u32>(stack: 1)
-        // Reserve x0..x14 for SSA allocation; x15..x17 are scratch/veneer temps
-        freeMask[0] = 0x7FFF
+        // Reserve x0..(paramCount-1) for incoming ABI params, x15..x17 for scratch/veneer temps
+        let pMask: u32 = paramCount == 0 ? 0 : (((1 as u32) << paramCount) -% 1)
+        freeMask[0] = 0x7FFF & (~pMask)
         var pos = Span<usize>(stack: 1)
         for i in 0..instCount {
             let w0: u64 = ir[i *% 2]
@@ -208,6 +214,12 @@ pub struct DriverTpde {
         pos[0]
     }
 
+    /// Lowers a flat `LlvmBuilder` SSA IR function (`ir[0..instCount*2)`) directly into ARM64 machine code.
+    pub static fun lowerFlatIrToArm64(_ ir: Span<u64>, instCount: usize, code: inout Span<u32>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        DriverTpde.lowerFlatIrToArm64WithParams(ir, instCount: instCount, paramCount: 0, &code)
+    }
+
     /// Zero-LLVM `--fast` / `al test` entrypoint: lowers flat `LlvmBuilder` IR to ARM64, runs it directly
     /// under Apple Silicon `MAP_JIT` (`TpdeJit`) with `(arg0, arg1)`, writes result to `outResult[0]`, and returns `0`.
     /// Returns **`-1`** cleanly when any op is unsupported or `MAP_JIT` is unavailable so the caller falls back to `libLLVM`!
@@ -216,7 +228,7 @@ pub struct DriverTpde {
     ) -> i32
     spec { requires outResult.count >= 1 } {
         var code = Span<u32>(stack: 512)
-        let nWords: usize = DriverTpde.lowerFlatIrToArm64(ir, instCount: instCount, &code)
+        let nWords: usize = DriverTpde.lowerFlatIrToArm64WithParams(ir, instCount: instCount, paramCount: argCount, &code)
         if nWords == 0 { return -1 }
         var arena = Span<u64>(stack: 8)
         if !TpdeJit.mapArena(&arena, capacityBytes: 16_384) { return -1 }
@@ -233,14 +245,126 @@ pub struct DriverTpde {
 
     /// Zero-LLVM `--fast` Mach-O `.o` emitter: lowers flat `LlvmBuilder` IR directly to a linkable ARM64 `.o` buffer.
     /// Returns emitted `.o` byte length (`> 0`), or `0` to fall back to `libLLVM`.
+    pub static fun tryEmitFastMachoObjWithParams(
+        _ symName: Span<u8>, _ ir: Span<u64>, instCount: usize, paramCount: u32, outObj: inout Span<u8>
+    ) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var code = Span<u32>(stack: 512)
+        let nWords: usize = DriverTpde.lowerFlatIrToArm64WithParams(ir, instCount: instCount, paramCount: paramCount, &code)
+        if nWords == 0 { return 0 }
+        TpdeObj.writeMachoArm64Object(symName, code, wordCount: nWords, &outObj)
+    }
+
     pub static fun tryEmitFastMachoObj(
         _ symName: Span<u8>, _ ir: Span<u64>, instCount: usize, outObj: inout Span<u8>
     ) -> usize
     spec { effects no_alloc, no_recursion } {
-        var code = Span<u32>(stack: 512)
-        let nWords: usize = DriverTpde.lowerFlatIrToArm64(ir, instCount: instCount, &code)
-        if nWords == 0 { return 0 }
-        TpdeObj.writeMachoArm64Object(symName, code, wordCount: nWords, &outObj)
+        DriverTpde.tryEmitFastMachoObjWithParams(symName, ir, instCount: instCount, paramCount: 0, &outObj)
+    }
+
+    private static fun isMainTok(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if (tokIdx as usize) >= tokens.count { return false }
+        let t: u64 = tokens[tokIdx as usize]
+        let off: usize = tokenOffset(t)
+        let len: usize = tokenLength(t)
+        len == 4 && off +% 4 <= src.count && src[off] == 'm' && src[off +% 1] == 'a' && src[off +% 2] == 'i' && src[off +% 3] == 'n'
+    }
+
+    private static fun copyMachoSymName(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32, out: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        if (tokIdx as usize) >= tokens.count || out.count < 3 { return 0 }
+        let t: u64 = tokens[tokIdx as usize]
+        let off: usize = tokenOffset(t)
+        let len: usize = tokenLength(t)
+        if len == 0 || len +% 1 > out.count || off +% len > src.count { return 0 }
+        out[0] = '_'
+        for i in 0..len { out[1 +% i] = src[off +% i] }
+        1 +% len
+    }
+
+    private static fun emitFastObjFile(
+        t0: u64, outPath: Str, _ src: Span<u8>, _ tokens: Span<u64>, nameTok: u32,
+        _ irSlice: Span<u64>, instCnt: usize, paramCount: u32
+    ) -> i32 {
+        var symBuf = Span<u8>(stack: 128)
+        let sLen: usize = DriverTpde.copyMachoSymName(src, tokens, tokIdx: nameTok, &symBuf)
+        if sLen == 0 { return -1 }
+        var objBuf = Span<u8>(heap: 16_384)
+        let oLen: usize = DriverTpde.tryEmitFastMachoObjWithParams(symBuf[0..sLen], irSlice, instCount: instCnt, paramCount: paramCount, &objBuf)
+        if oLen == 0 {
+            objBuf.deallocate()
+            return -1
+        }
+        let ok: bool = DriverFS.writeFile(outPath, objBuf, byteCount: oLen)
+        objBuf.deallocate()
+        if !ok { return -1 }
+        DriverFS.printStr("al build-obj (TPDE --fast zero-LLVM ARM64): 1 files -> ")
+        DriverFS.printStr(outPath)
+        DriverFS.printStr(" (")
+        DriverFS.printU32(oLen as u32)
+        DriverFS.printStr(" B, ")
+        DriverFS.printMs(DriverFS.nowNs() -% t0)
+        DriverFS.printStr(")\n")
+        0
+    }
+
+    /// Returns `0` (suppressing `dlopen(libLLVM)` preload) for `--fast` `run` / `build-obj`, else `modeCode`.
+    pub static fun preloadModeFor(modeCode: u32, optFlags: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        ((optFlags & 262_144) != 0 && (modeCode == 6 || modeCode == 9)) ? 0 : modeCode
+    }
+
+    /// Single-file zero-LLVM `--fast` helper called from `al_cli.al` (`-1` falls back to `libLLVM`).
+    pub static fun tryFastSingleFile(
+        t0: u64, modeCode: u32, optFlags: u32, outPath: Str, fileCount: usize,
+        _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
+        _ tokPool: Span<u64>, _ fileMeta: Span<u32>, _ binPool: Span<u64>, _ binMeta: Span<u32>
+    ) -> i32 {
+        if fileCount != 1 { return -1 }
+        let fi0 = order[0] as usize
+        let sOff = srcMeta[fi0 *% 2] as usize
+        let sLen = srcMeta[fi0 *% 2 +% 1] as usize
+        let tOff = fileMeta[0] as usize
+        let tLen = fileMeta[1] as usize
+        DriverTpde.tryFastBinStream(
+            t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath,
+            srcPool[sOff..(sOff +% sLen)], tokPool[tOff..(tOff +% tLen)], binPool, wCnt: binMeta[1] as usize
+        )
+    }
+
+    private static fun parseSingleFnStream(_ binPool: Span<u64>, wCnt: usize, outMeta: inout Span<u32>) -> bool
+    spec { effects no_alloc, no_recursion; requires outMeta.count >= 4 } {
+        if wCnt < 7 || wCnt > binPool.count || (binPool[0] & 0xFFFF) != 0xA1F0 { return false }
+        let instCnt = (binPool[2] & 0xFFFF_FFFF) as usize
+        let cpCnt = ((binPool[2] >> 32) & 0xFFFF_FFFF) as usize
+        let ownerTok = (binPool[1] & 0xFFFF_FFFF) as u32
+        if instCnt == 0 || cpCnt != 0 || 5 +% (instCnt *% 2) != wCnt || ownerTok != 0xFFFF_FFFF { return false }
+        outMeta[0] = instCnt as u32
+        outMeta[1] = ((binPool[1] >> 32) & 0xFFFF_FFFF) as u32
+        outMeta[2] = ((binPool[0] >> 40) & 0xFF) as u32
+        true
+    }
+
+    /// Single-file zero-LLVM `--fast` hook for `al run --fast` (`modeCode == 9`) and `al build-obj --fast` (`modeCode == 6`).
+    /// Parses the packed `0xA1F0` binary IR stream for a single pure-integer function, executes via Apple Silicon `MAP_JIT`
+    /// or writes a linkable ARM64 Mach-O `.o` with **ZERO `dlopen(libLLVM)`**, returning `-1` to fall back to `libLLVM`.
+    pub static fun tryFastBinStream(
+        t0: u64, modeCode: u32, optFlags: u32, outPath: Str,
+        _ src: Span<u8>, _ tokens: Span<u64>, _ binPool: Span<u64>, wCnt: usize
+    ) -> i32 {
+        if (optFlags & 262_144) == 0 || (optFlags & 96) != 0 || (modeCode != 6 && modeCode != 9) { return -1 }
+        var meta = Span<u32>(stack: 4)
+        if !DriverTpde.parseSingleFnStream(binPool, wCnt: wCnt, &meta) { return -1 }
+        let instCnt = meta[0] as usize
+        let irSlice: Span<u64> = binPool[5..(5 +% (instCnt *% 2))]
+        if modeCode == 9 {
+            if meta[2] != 0 || !DriverTpde.isMainTok(src, tokens, tokIdx: meta[1]) { return -1 }
+            var res = Span<u64>(stack: 1)
+            return DriverTpde.tryCompileAndRunFast(irSlice, instCount: instCnt, argCount: 0, arg0: 0, arg1: 0, &res) == 0
+                ? ((res[0] & 0xFF) as i32) : -1
+        }
+        DriverTpde.emitFastObjFile(t0: t0, outPath: outPath, src, tokens, nameTok: meta[1], irSlice, instCnt: instCnt, paramCount: meta[2])
     }
 }
 

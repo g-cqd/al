@@ -8,13 +8,21 @@
 /// Strictly C11-seed-safe: zero `al.std.*` imports (`W0207`-clean), zero `pub static let`, zero `Span=[...]`.
 mod compiler.tpde.jit
 
-native fun mmap(_ addr: u64, _ length: usize, _ prot: i32, _ flags: i32, _ fd: i32, _ offset: i64) -> u64
-native fun munmap(_ addr: u64, _ length: usize) -> i32
+native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
 native fun pthread_jit_write_protect_np(_ enabled: i32) -> void
 native fun sys_icache_invalidate(_ start: u64, _ len: usize) -> void
 
 /// Live Apple Silicon `MAP_JIT` executable arena & strict `W^X` state machine.
 pub struct TpdeJit {
+    private static fun rtldDefault() -> Str {
+        let raw: u64 = Target.os == .macOS ? (0 -% 2) : 0
+        unsafe { UnsafeRawBuffer.u64ToPointer(raw) }
+    }
+
+    private static fun resolveSym(_ name: Str) -> Str {
+        unsafe { dlsym(TpdeJit.rtldDefault(), name) }
+    }
+
     /// Arena state codes: `0=uninit`, `1=writable(RW)`, `2=sealed(RX)`, `3=fallback`, `4=retired`.
     pub static var stateUninit: u64 spec { effects no_alloc, no_recursion } { 0 }
     pub static var stateWritable: u64 spec { effects no_alloc, no_recursion } { 1 }
@@ -33,7 +41,12 @@ pub struct TpdeJit {
     spec { requires arena.count >= 8 } {
         for i in 0..8 { arena[i] = 0 }
         let cap: usize = capacityBytes < 4096 ? 4096 : capacityBytes
-        let addr: u64 = unsafe { mmap(0, cap, TpdeJit.protRwx, TpdeJit.mapPrivateAnonJit, -1, 0) }
+        let fnPtr: Str = TpdeJit.resolveSym("mmap")
+        if (fnPtr as u64) == 0 {
+            arena[0] = TpdeJit.stateFallback
+            return false
+        }
+        let addr: u64 = unsafe { UnsafeRawBuffer.call6(fnPtr, 0, cap as u64, TpdeJit.protRwx as u64, TpdeJit.mapPrivateAnonJit as u64, (0 -% 1) as u64, 0) }
         if addr == 0 || addr == 0xFFFF_FFFF_FFFF_FFFF {
             arena[0] = TpdeJit.stateFallback
             return false
@@ -89,7 +102,10 @@ pub struct TpdeJit {
     pub static fun unmapArena(arena: inout Span<u64>)
     spec { requires arena.count >= 8 } {
         if arena[1] != 0 && arena[2] != 0 {
-            let _rc: i32 = unsafe { munmap(arena[1], arena[2] as usize) }
+            let fnPtr: Str = TpdeJit.resolveSym("munmap")
+            if (fnPtr as u64) != 0 {
+                let _rc: u64 = unsafe { UnsafeRawBuffer.call2(fnPtr, arena[1], arena[2]) }
+            }
         }
         arena[0] = TpdeJit.stateRetired
         arena[1] = 0

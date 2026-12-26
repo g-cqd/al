@@ -228,7 +228,7 @@ pub struct AstFamily1 {
     /// (a keyword can never collide with a user binding).
     pub static fun allocReceiver(ast: inout Span<u32>, st: inout Span<u32>, mode: u32, owned: bool, selfToken: u32, keywordToken: u32) -> u32 {
         let tok: u32 = selfToken != 0xFFFF_FFFF ? selfToken : keywordToken
-        AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: mode | (owned ? Wire.paramOwnedFlag() : 0), tok: tok, a: 0, b: tok)
+        AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: mode | (owned ? Wire.paramOwnedFlag : 0), tok: tok, a: 0, b: tok)
     }
 
     /// Resolves the receiver to synthesize for `fun` at cursor (`(`), failing on invalid Family 1 combinations.
@@ -265,5 +265,5 @@ test "AstFamily1 synthesizes borrowing/mutating/consuming receiver parameters wi
     let rOwn: u32 = AstFamily1.allocReceiver(&ast, &st, mode: 2, owned: true, selfToken: 7, keywordToken: 3)
     expect(AstArena.nodeToken(ast, rBor) == 5 && AstArena.nodeAux(ast, rBor) == 2)
     expect(AstArena.nodeToken(ast, rMut) == 2 && AstArena.nodeAux(ast, rMut) == 3)
-    expect((AstArena.nodeAux(ast, rOwn) & Wire.paramOwnedFlag()) != 0)
+    expect((AstArena.nodeAux(ast, rOwn) & Wire.paramOwnedFlag) != 0)
 }

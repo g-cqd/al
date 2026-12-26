@@ -79,7 +79,7 @@ pub struct LlvmProto {
             return 0xFFFF_FFFF
         }
         let w: u64 = syms[base]
-        (w & ((1 as u64) << Wire.symOpaqueParamBit())) != 0 ? (((w >> 48) & 0x0F) as u32) : 0xFFFF_FFFF
+        (w & ((1 as u64) << Wire.symOpaqueParamBit)) != 0 ? (((w >> 48) & 0x0F) as u32) : 0xFFFF_FFFF
     }
 
     /// Computes a hashed `Owner.method_ov<tag>` key for a `some Proto` call when argument `argIdx` has concrete prefix `argPref`.
@@ -125,7 +125,7 @@ pub struct LlvmProto {
         var at = Span<u32>(stack: 1)
         ar[0] = seqPtr.reg
         at[0] = seqPtr.ty.id
-        let mkO: u32 = Wire.calleeTag() | ((mkKey & Wire.calleeKeyMask()) as u32)
+        let mkO: u32 = Wire.calleeTag | ((mkKey & Wire.calleeKeyMask) as u32)
         let mkN = ((mkKey >> 16) & 0xFFFF_FFFF) as u32
         let mkRetId: u32 = mkSym != 0xFFFF_FFFF ? SemaTable.symbolCompactReturnTyId(syms, symCount: bst[25], mkSym) : 13
         let itVal: LlvmVal = LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: mkO, nameToken: mkN, ar, at, argc: 1, returnType: LlvmTy.fromIdentifier(mkRetId)))
@@ -139,7 +139,7 @@ pub struct LlvmProto {
         LlvmBuilder.label(&ir, &bst, lc)
         ar[0] = itSlot.reg
         at[0] = LlvmTy.pointerType().id
-        let nxO: u32 = Wire.calleeTag() | ((nxKey & Wire.calleeKeyMask()) as u32)
+        let nxO: u32 = Wire.calleeTag | ((nxKey & Wire.calleeKeyMask) as u32)
         let nxN = ((nxKey >> 16) & 0xFFFF_FFFF) as u32
         let nxRetId: u32 = nxSym != 0xFFFF_FFFF ? SemaTable.symbolCompactReturnTyId(syms, symCount: bst[25], nxSym) : 13
         let optVal: LlvmVal = LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: nxO, nameToken: nxN, ar, at, argc: 1, returnType: LlvmTy.fromIdentifier(nxRetId)))

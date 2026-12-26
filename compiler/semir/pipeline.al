@@ -149,7 +149,7 @@ pub struct SemPipeline {
             let ot: u32 = i < fnOwnerToks.count ? fnOwnerToks[i] : 0xFFFF_FFFF
             fnOwners[i] = ot != 0xFFFF_FFFF ? SemAstAudit.hashIdentTok(src, tokens, tokIdx: ot) : 0
             declEff[i] = ((fAux & 256) != 0 ? SemEffectCheck.effNoAlloc() : 0)
-            | ((fAux & Wire.funNoRecursionFlag()) != 0 ? SemEffectCheck.effNoRecursion() : 0)
+            | ((fAux & Wire.funNoRecursionFlag) != 0 ? SemEffectCheck.effNoRecursion() : 0)
             dirEff[i] = SemAstAudit.bodyDirectEffectMask(src, tokens, ast, bodyNode: AstArena.nodeB(ast, fnNode))
         }
         var rowPtr = Span<u32>(stack: 65)

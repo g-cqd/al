@@ -40,7 +40,7 @@ pub struct SegMonoid: Sendable {
     }
 
     /// Empty-segment identity element `(0, 0, 0, 0)`.
-    pub static fun empty() -> SegMonoid
+    pub static var empty: SegMonoid
     spec { effects no_alloc, no_recursion } {
         SegMonoid(tot: 0, pre: 0, suf: 0, best: 0)
     }
@@ -256,10 +256,10 @@ pub struct CombinatoricsOpt: Sendable {
         requires len <= a.count && len <= 1_000_000
     } {
         let q: usize = len / 4
-        var m0: SegMonoid = SegMonoid.empty()
-        var m1: SegMonoid = SegMonoid.empty()
-        var m2: SegMonoid = SegMonoid.empty()
-        var m3: SegMonoid = SegMonoid.empty()
+        var m0: SegMonoid = SegMonoid.empty
+        var m1: SegMonoid = SegMonoid.empty
+        var m2: SegMonoid = SegMonoid.empty
+        var m3: SegMonoid = SegMonoid.empty
         for i in 0..q {
             m0 = m0.push(a[i] as i64)
             m1 = m1.push(a[q +% i] as i64)

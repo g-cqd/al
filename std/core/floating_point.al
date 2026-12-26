@@ -11,7 +11,7 @@ use al.std.core.numeric
 
 extend f64: BinaryFloatingPoint {
     /// Additive identity `0.0`.
-    pub static fun zero() -> f64
+    pub static var zero: f64
     spec { effects no_alloc, no_recursion } { 0.0 }
 
     /// Arithmetic negation (`-self`).
@@ -40,7 +40,7 @@ extend f64: BinaryFloatingPoint {
 
 extend f32: BinaryFloatingPoint {
     /// Additive identity `0.0`.
-    pub static fun zero() -> f32
+    pub static var zero: f32
     spec { effects no_alloc, no_recursion } { 0.0 }
 
     /// Arithmetic negation (`-self`).

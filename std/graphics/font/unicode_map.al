@@ -110,7 +110,7 @@ pub linear struct UnicodeCoverage {
     }
 
     /// Allocates reusable buffers for Unicode coverage & 256-bucket minimap (zero realloc on font switch).
-    pub static fun empty() -> UnicodeCoverage {
+    pub init() {
         let m: u64 = unsafe { allocateZeroed(4, stride: 4) }
         unsafe {
             var mp: *u32 = m
@@ -158,7 +158,7 @@ pub linear struct UnicodeCoverage {
 
     /// Builds complete sorted Unicode coverage & 256-bucket density minimap directly from `face`.
     pub static fun build(_ face: FontFace) -> UnicodeCoverage {
-        let cov = UnicodeCoverage.empty()
+        let cov = UnicodeCoverage()
         cov.reload(face)
         cov
     }

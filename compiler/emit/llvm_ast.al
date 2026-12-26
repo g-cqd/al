@@ -59,7 +59,7 @@ pub struct LlvmAstLower {
         if bst.count < 210 {
             return
         }
-        let isDivFn: bool = (AstArena.nodeAux(ast, functionNode) & Wire.funDivFlag()) != 0
+        let isDivFn: bool = (AstArena.nodeAux(ast, functionNode) & Wire.funDivFlag) != 0
             || LlvmProto.hasUnboundedForCond(ast, extra, blockN: body, depth: 0)
         bst[209] = isDivFn ? 0 : LlvmPco.analyzeFnMemClass(ir, cpool, instOff: 0, instCnt: bst[0] as usize)
     }

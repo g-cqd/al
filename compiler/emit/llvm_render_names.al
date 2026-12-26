@@ -270,7 +270,7 @@ pub struct LlvmRenderNames {
             LlvmRenderNames.putS(" @", &out, &cur)
             if ownerToken == 0xFFFF_FFDF {
                 LlvmRenderNames.putS(LlvmRenderNames.synthBuiltinName(nameToken), &out, &cur)
-            } else if (ownerToken & Wire.calleeTagMask()) == Wire.calleeTag() {
+            } else if (ownerToken & Wire.calleeTagMask) == Wire.calleeTag {
                 LlvmRenderNames.putHashedCalleeName(ownerToken: ownerToken, nameToken: nameToken, &out, &cur)
             } else {
                 if ownerToken != 0xFFFF_FFFF {

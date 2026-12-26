@@ -30,7 +30,7 @@ pub struct OwnershipStmts {
             let aux: u32 = AstArena.nodeAux(ast, pn)
             let mode: u32 = aux & 3
             let pTypeN: u32 = AstArena.nodeA(ast, pn)
-            let isMutable: bool = mode == Wire.paramModeInout() || mode == Wire.paramModeMutatingSelf() || (aux & Wire.paramOwnedFlag()) != 0
+            let isMutable: bool = mode == Wire.paramModeInout || mode == Wire.paramModeMutatingSelf || (aux & Wire.paramOwnedFlag) != 0
             let owner: u32 = mode >= 2 ? state[3] : OwnershipEnv.ownerToken(ast, typeNode: pTypeN, initNode: 0)
             let f: u32 = (isMutable ? OwnershipEnv.mutableFlag : 0) | OwnershipEnv.spanFlagFor(src, tokens, typeToken: owner)
             OwnershipEnv.push(src, tokens, tok: AstArena.nodeToken(ast, pn), flags: f | OwnershipStmts.linearParamFlags(src, tokens, syms, aux: aux, owner: owner, state), owner: owner, &names, &flags, &owners, &state)
@@ -47,7 +47,7 @@ pub struct OwnershipStmts {
         if lin == 0 {
             return 0
         }
-        (aux & Wire.paramOwnedFlag()) != 0 ? lin : (lin | OwnershipLinear.borrowedFlag())
+        (aux & Wire.paramOwnedFlag) != 0 ? lin : (lin | OwnershipLinear.borrowedFlag())
     }
 
     /// The function body's final expression is its return value: a linear binding named there is moved out.

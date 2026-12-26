@@ -209,7 +209,7 @@ pub struct OwnershipCheck {
             OwnershipCheck.consumeOperand(src, tokens, ast, extra, syms, node: node, names, &flags, owners, &state, depth: depth)
         } else if k == AstKind.ternary() {
             OwnershipCheck.walkTernary(src, tokens, ast, extra, syms, node: node, names, &flags, owners, &state, depth: depth)
-        } else if k == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == Wire.unsupportedExpressionAux() {
+        } else if k == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == Wire.unsupportedExpressionAux {
             OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, node), code: OwnershipEnv.codeUnsupported, &state)
         } else if k == AstKind.structLiteral() {
             OwnershipCheck.walkList(src, tokens, ast, extra, syms, offset: AstArena.nodeA(ast, node) as usize, count: AstArena.nodeB(ast, node) as usize, names, &flags, owners, &state, depth: depth)

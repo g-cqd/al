@@ -284,7 +284,7 @@ pub struct ActorProtoCheck {
             return true
         }
         let fp: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: AstArena.nodeToken(ast, ftn))
-        fp != 0 && SemaTable.structHasW9BitByPrefix(syms, symCount: symbolCount, ownerPrefHash: fp, bit: Wire.symHasSecretBit())
+        fp != 0 && SemaTable.structHasW9BitByPrefix(syms, symCount: symbolCount, ownerPrefHash: fp, bit: Wire.symHasSecretBit)
     }
 
     private static fun memberProtoBits(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, m: u32) -> u32 {

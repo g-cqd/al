@@ -109,7 +109,7 @@ pub struct LlvmRaii {
         }
         let stride: usize = SemaMeta.symStride(syms)
         let rb: usize = ((r as usize) *% stride) +% 9
-        (stride >= 10 && rb < syms.count && ((syms[rb] >> Wire.symLinearReleaseBit()) & 1) != 0) ? h : 0
+        (stride >= 10 && rb < syms.count && ((syms[rb] >> Wire.symLinearReleaseBit) & 1) != 0) ? h : 0
     }
 
     private static fun pushRaiiEntry(
@@ -143,7 +143,7 @@ pub struct LlvmRaii {
         bst[base +% 1] = slotReg
         bst[base +% 2] = liveSlot.reg
         bst[base +% 3] = kind == 4 ? (((relKey >> 16) & 0xFFFF_FFFF) as u32) : nameToken
-        bst[148 +% r] = kind == 4 ? (Wire.calleeTag() | ((relKey & Wire.calleeKeyMask()) as u32)) : 0xFFFF_FFFF
+        bst[148 +% r] = kind == 4 ? (Wire.calleeTag | ((relKey & Wire.calleeKeyMask) as u32)) : 0xFFFF_FFFF
         bst[164 +% r] = (AstArena.tokenHash(src, tokens[nameToken as usize]) & 0xFFFF_FFFF) as u32
         bst[82] = (r +% 1) as u32
         bst[33 +% d] = LlvmRaii.raiiDeferBit() | (r as u32)

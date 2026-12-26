@@ -164,8 +164,8 @@ pub struct FrameMetrics: Sendable {
     /// Number of UI scene nodes built during the most recent frame.
     pub let lastNodeCount: u32
 
-    /// Returns an empty zero-initialized metrics snapshot.
-    pub static fun zero() -> FrameMetrics
+    /// Empty zero-initialized metrics snapshot.
+    pub static var zero: FrameMetrics
     spec {
         effects no_alloc, no_recursion
         ensures result.presentedFrames == 0 && result.skippedFrames == 0 && result.lastCommandCount == 0 && result.lastNodeCount == 0

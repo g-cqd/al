@@ -1,11 +1,11 @@
 /// Structural Trait-Bit Propagation & Transitive POD Invalidation (`proven mod`).
 ///
 /// Computes and maintains word-9 struct trait bits in `SemaTable`:
-/// - `Wire.symActorTypeBit()` (bit 55)
-/// - `Wire.symHasSecretBit()` (bit 56, recursively propagated across nested struct fields)
-/// - `Wire.symPodEqHashBit()` (bit 61, transitively cleared when ANY nested struct declares manual `==`/`hash`)
-/// - `Wire.symSendableBit()` (bit 62, recursively propagated; `~Sendable` strictly dominates `: Sendable`)
-/// - `Wire.symIdentifiableBit()` (bit 63, non-`linear` struct with stored `id` field)
+/// - `Wire.symActorTypeBit` (bit 55)
+/// - `Wire.symHasSecretBit` (bit 56, recursively propagated across nested struct fields)
+/// - `Wire.symPodEqHashBit` (bit 61, transitively cleared when ANY nested struct declares manual `==`/`hash`)
+/// - `Wire.symSendableBit` (bit 62, recursively propagated; `~Sendable` strictly dominates `: Sendable`)
+/// - `Wire.symIdentifiableBit` (bit 63, non-`linear` struct with stored `id` field)
 proven mod compiler.sema.symbols_traits
 
 use compiler.abi.wire
@@ -52,12 +52,12 @@ pub struct SemaTraits {
         if SemaTraits.isDirectSecretField(src, tokens, ast, ftn: ftn, tAux: tAux) {
             tFlags[4] = 1
         }
-        if fty == SemaTy.typeUser() && (tAux & (2 | 16 | 32 | 64 | 128)) == 0 {
+        if fty == SemaTy.typeUser && (tAux & (2 | 16 | 32 | 64 | 128)) == 0 {
             let nw9: u64 = SemaTraits.lookupNestedStructW9(src, tokens, ast, syms, symCount: symCount, ftn: ftn)
             if nw9 != 0 {
-                podOk = ((nw9 >> Wire.symPodEqHashBit()) & 1) != 0
-                sendOk = sendOk && (((nw9 >> Wire.symSendableBit()) & 1) != 0)
-                tFlags[4] |= (((nw9 >> Wire.symHasSecretBit()) & 1) as u32)
+                podOk = ((nw9 >> Wire.symPodEqHashBit) & 1) != 0
+                sendOk = sendOk && (((nw9 >> Wire.symSendableBit) & 1) != 0)
+                tFlags[4] |= (((nw9 >> Wire.symHasSecretBit) & 1) as u32)
             }
         }
         tFlags[0] = podOk ? tFlags[0] : 0
@@ -98,11 +98,11 @@ pub struct SemaTraits {
     }
 
     private static fun propagateClearPodOnce(slots: usize, stride: usize, clearedPref: u64, syms: inout Span<u64>) -> u64 {
-        let podMask: u64 = 0xFFFF_FFFF_FFFF_FFFF ^ ((1 as u64) << Wire.symPodEqHashBit())
+        let podMask: u64 = 0xFFFF_FFFF_FFFF_FFFF ^ ((1 as u64) << Wire.symPodEqHashBit)
         var nextCleared: u64 = 0
         for i in 0..slots {
             let sb: usize = i *% stride
-            if syms[sb] != 0 && SemaMeta.metadataFlags(syms[sb +% 1]) == 0x20 && ((syms[sb +% 9] >> Wire.symPodEqHashBit()) & 1) != 0 {
+            if syms[sb] != 0 && SemaMeta.metadataFlags(syms[sb +% 1]) == 0x20 && ((syms[sb +% 9] >> Wire.symPodEqHashBit) & 1) != 0 {
                 let ot: u32 = SemaMeta.metadataOwnerToken(syms[sb +% 1])
                 let fid: u32 = SemaMeta.metadataFileIdentifier(syms[sb +% 1])
                 if SemaTraits.hasFieldOfOwner(syms, slots: slots, stride: stride, structOwnerTok: ot, structFileId: fid, targetPref: clearedPref) {
@@ -126,7 +126,7 @@ pub struct SemaTraits {
         if sb +% 9 >= syms.count {
             return
         }
-        syms[sb +% 9] = syms[sb +% 9] & (0xFFFF_FFFF_FFFF_FFFF ^ ((1 as u64) << Wire.symPodEqHashBit()))
+        syms[sb +% 9] = syms[sb +% 9] & (0xFFFF_FFFF_FFFF_FFFF ^ ((1 as u64) << Wire.symPodEqHashBit))
         var targetPref: u64 = syms[sb +% 8]
         let slots: usize = syms.count / stride
         for _pass in 0..4 {
@@ -146,11 +146,11 @@ pub struct SemaTraits {
         if meta[7] == 2 && (meta[6] as usize) +% 1 < extra.count {
             let p1Tok = AstArena.nodeToken(ast, extra[(meta[6] as usize) +% 1]) as usize
             if p1Tok < tokens.count && AstArena.tokenMatches(src, tokens[p1Tok], b"_alSynthOther") {
-                syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symSynthEqBit())
+                syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symSynthEqBit)
                 return
             }
             if p1Tok < tokens.count && AstArena.tokenMatches(src, tokens[p1Tok], b"_alSynthHasher") {
-                syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symSynthHashBit())
+                syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symSynthHashBit)
                 return
             }
         }
@@ -176,11 +176,11 @@ pub struct SemaTraits {
         if meta[9] != 0 || meta[5] == 0 || stride < 10 || sbase +% 8 >= syms.count {
             return
         }
-        if meta[0] != SemaTy.typeUser() && meta[0] != SemaTy.typeU32() {
+        if meta[0] != SemaTy.typeUser && meta[0] != SemaTy.typeU32 {
             return
         }
         let rt: u32 = opTok != 0xFFFF_FFFF ? opTok : AstArena.nodeToken(ast, meta[5])
-        if meta[0] == SemaTy.typeU32() && !SemaTraits.isUpperTok(src, tokens, rt: rt) {
+        if meta[0] == SemaTy.typeU32 && !SemaTraits.isUpperTok(src, tokens, rt: rt) {
             return
         }
         let effRt: u32 = ((rt as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rt as usize], 0x666C6553, len: 4)) ? meta[1] : rt
@@ -199,19 +199,19 @@ pub struct SemaTraits {
     }
 
     private static fun computeSendableBit(sAux: u32, metaBits: u32) -> u64 {
-        let nonLinLoc: bool = (sAux & (Wire.structLinearFlag() | Wire.structLocalFlag())) == 0
-        let isActor: bool = (sAux & Wire.structActorFlag()) != 0
+        let nonLinLoc: bool = (sAux & (Wire.structLinearFlag | Wire.structLocalFlag)) == 0
+        let isActor: bool = (sAux & Wire.structActorFlag) != 0
         let isSend: bool = (metaBits & 0x1000) == 0 && (isActor || ((metaBits & 0x800) != 0) || (nonLinLoc && (metaBits & 0x200) != 0))
-        isSend ? ((1 as u64) << Wire.symSendableBit()) : 0
+        isSend ? ((1 as u64) << Wire.symSendableBit) : 0
     }
 
     /// Stamps `actor` (bit 55), `hasSecret` (bit 56), `POD Eq/Hash` (bit 61), `Sendable` (bit 62), and `Identifiable` (bit 63) into word 9.
     pub static fun stampStructTraitBits(sAux: u32, wordOff: u32, metaBits: u32, w9: u64) -> u64 {
-        let nonRes: bool = (sAux & (Wire.structLinearFlag() | Wire.structLocalFlag() | Wire.structGenericFlag() | Wire.structActorFlag())) == 0
-        let actBit: u64 = (sAux & Wire.structActorFlag()) != 0 ? ((1 as u64) << Wire.symActorTypeBit()) : 0
-        let secBit: u64 = (metaBits & 0x2000) != 0 ? ((1 as u64) << Wire.symHasSecretBit()) : 0
-        let podBit: u64 = (nonRes && (metaBits & 0x2000) == 0 && wordOff >= 1 && wordOff <= 8 && (metaBits & 0x100) != 0) ? ((1 as u64) << Wire.symPodEqHashBit()) : 0
-        let idBit: u64 = ((sAux & Wire.structLinearFlag()) == 0 && (metaBits & 0x400) != 0) ? ((1 as u64) << Wire.symIdentifiableBit()) : 0
+        let nonRes: bool = (sAux & (Wire.structLinearFlag | Wire.structLocalFlag | Wire.structGenericFlag | Wire.structActorFlag)) == 0
+        let actBit: u64 = (sAux & Wire.structActorFlag) != 0 ? ((1 as u64) << Wire.symActorTypeBit) : 0
+        let secBit: u64 = (metaBits & 0x2000) != 0 ? ((1 as u64) << Wire.symHasSecretBit) : 0
+        let podBit: u64 = (nonRes && (metaBits & 0x2000) == 0 && wordOff >= 1 && wordOff <= 8 && (metaBits & 0x100) != 0) ? ((1 as u64) << Wire.symPodEqHashBit) : 0
+        let idBit: u64 = ((sAux & Wire.structLinearFlag) == 0 && (metaBits & 0x400) != 0) ? ((1 as u64) << Wire.symIdentifiableBit) : 0
         w9 | actBit | secBit | podBit | SemaTraits.computeSendableBit(sAux: sAux, metaBits: metaBits) | idBit
     }
 }
@@ -223,7 +223,7 @@ test "SemaTraits packs and stamps actor, secret, POD, Sendable, and Identifiable
     tf[2] = 1
     let mb: u32 = SemaTraits.packStructMetaBits(defFields: 0, fidx: 2, tf)
     let w9: u64 = SemaTraits.stampStructTraitBits(sAux: 0, wordOff: 2, metaBits: mb, w9: 0)
-    expect(((w9 >> Wire.symPodEqHashBit()) & 1) == 1)
-    expect(((w9 >> Wire.symSendableBit()) & 1) == 1)
-    expect(((w9 >> Wire.symIdentifiableBit()) & 1) == 1)
+    expect(((w9 >> Wire.symPodEqHashBit) & 1) == 1)
+    expect(((w9 >> Wire.symSendableBit) & 1) == 1)
+    expect(((w9 >> Wire.symIdentifiableBit) & 1) == 1)
 }

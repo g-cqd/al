@@ -136,7 +136,7 @@ pub linear struct NativeWindow {
                 : 0
             ) }
         let view: ObjCObject = unsafe { nsWin.send0("contentView") }
-        let layer: ObjCObject = nsWin.isValid ? unsafe { ObjCRuntime.lookupClass("CAMetalLayer", image: .quartzCore).send0("layer") } : ObjCObject.null()
+        let layer: ObjCObject = nsWin.isValid ? unsafe { ObjCRuntime.lookupClass("CAMetalLayer", image: .quartzCore).send0("layer") } : ObjCObject.null
         if view.isNull || layer.isNull {
             if nsWin.isValid {
                 unsafe { nsWin.callVoid("close") }
@@ -165,10 +165,10 @@ pub linear struct NativeWindow {
     /// Inert sentinel window handle when headless or Metal/AppKit is unavailable.
     pub static fun invalid() -> NativeWindow {
         NativeWindow(
-            app: ObjCObject.null(), nsWindow: ObjCObject.null(), contentView: ObjCObject.null(),
-            metalLayer: ObjCObject.null(), device: ObjCObject.null(), queue: ObjCObject.null(),
+            app: ObjCObject.null, nsWindow: ObjCObject.null, contentView: ObjCObject.null,
+            metalLayer: ObjCObject.null, device: ObjCObject.null, queue: ObjCObject.null,
             pipeline: 0, atlasBuffer: 0, atlasTexture: 0, commandGpuBuffer: 0,
-            commandCapacity: 0, scratch: 0, runLoopMode: ObjCObject.null()
+            commandCapacity: 0, scratch: 0, runLoopMode: ObjCObject.null
         )
     }
 
@@ -262,7 +262,7 @@ pub linear struct NativeWindow {
         let safeTimeout: f64 = finitePos ? (timeoutSeconds > 60.0 ? 60.0 : timeoutSeconds) : 0.0
         let untilDate: ObjCObject = safeTimeout > 0.0
         ? unsafe { ObjCRuntime.lookupClass("NSDate", image: .foundation).sendWithFloat1("dateWithTimeIntervalSinceNow:", safeTimeout) }
-        : ObjCObject.null()
+        : ObjCObject.null
         let event: ObjCObject = unsafe { self.app.send4UInt(
                 "nextEventMatchingMask:untilDate:inMode:dequeue:",
                 0xFFFF_FFFF_FFFF_FFFF, unsafe { untilDate.rawAddress }, unsafe { self.runLoopMode.rawAddress }, 1
@@ -304,8 +304,8 @@ pub linear struct NativeWindow {
                 green: (((clearRGBA >> 16) & 255) as f64) / 255.0, blue: (((clearRGBA >> 8) & 255) as f64) / 255.0,
                 alpha: ((clearRGBA & 255) as f64) / 255.0
             ) }
-        let cmdBuf: ObjCObject = pass != 0 ? unsafe { self.queue.send0("commandBuffer") } : ObjCObject.null()
-        let enc: ObjCObject = cmdBuf.isValid ? unsafe { cmdBuf.send1UInt("renderCommandEncoderWithDescriptor:", pass) } : ObjCObject.null()
+        let cmdBuf: ObjCObject = pass != 0 ? unsafe { self.queue.send0("commandBuffer") } : ObjCObject.null
+        let enc: ObjCObject = cmdBuf.isValid ? unsafe { cmdBuf.send1UInt("renderCommandEncoderWithDescriptor:", pass) } : ObjCObject.null
         if enc.isNull {
             if synchronous {
                 unsafe { self.metalLayer.callVoidUInt("setPresentsWithTransaction:", 0) }

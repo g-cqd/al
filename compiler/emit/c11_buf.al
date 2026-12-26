@@ -186,7 +186,7 @@ pub struct C11Buf {
 
     /// Returns `true` when `ty` is a pointer or 64-bit address integer requiring `(uintptr_t)` bridging in C11.
     pub static fun isPtrOrAddrSemaTy(_ ty: u32) -> bool {
-        C11Buf.isPtrSemaTy(ty) || ty == SemaTy.typeU64() || ty == SemaTy.typeUsize()
+        C11Buf.isPtrSemaTy(ty) || ty == SemaTy.typeU64 || ty == SemaTy.typeUsize
     }
 
     private static fun putPtrCType(out: inout Span<u8>, cur: inout Span<u32>, _ ty: u32) {
@@ -297,10 +297,10 @@ pub struct C11Buf {
         C11Buf.putW(&out, &cur, 0x6474733C2065, len: 6)
         C11Buf.putW(&out, &cur, 0x3E682E6C6F6F62, len: 7)
         C11Buf.putB(&out, &cur, 10)
-        C11Buf.putSpanTypedef(&out, &cur, elementType: SemaTy.typeU8(), spanType: SemaTy.typeSpanU8())
-        C11Buf.putSpanTypedef(&out, &cur, elementType: SemaTy.typeU32(), spanType: SemaTy.typeSpanU32())
-        C11Buf.putSpanTypedef(&out, &cur, elementType: SemaTy.typeU64(), spanType: SemaTy.typeSpanU64())
-        C11Buf.putSpanTypedef(&out, &cur, elementType: SemaTy.typeI64(), spanType: SemaTy.typeSpanI64())
+        C11Buf.putSpanTypedef(&out, &cur, elementType: SemaTy.typeU8, spanType: SemaTy.typeSpanU8)
+        C11Buf.putSpanTypedef(&out, &cur, elementType: SemaTy.typeU32, spanType: SemaTy.typeSpanU32)
+        C11Buf.putSpanTypedef(&out, &cur, elementType: SemaTy.typeU64, spanType: SemaTy.typeSpanU64)
+        C11Buf.putSpanTypedef(&out, &cur, elementType: SemaTy.typeI64, spanType: SemaTy.typeSpanI64)
         // #if defined(__GNUC__) || defined(__clang__)
         // #define AL_FN static inline __attribute__((unused))
         // #else
@@ -338,7 +338,7 @@ pub struct C11Buf {
         if ty >= 13 && ty <= 16 && typeNode != 0 {
             C11Buf.putToken(src, tokens, AstArena.nodeToken(ast, typeNode), &out, &cur)
         } else {
-            C11Buf.putCType(&out, &cur, ty == 0 ? SemaTy.typeVoid() : ty)
+            C11Buf.putCType(&out, &cur, ty == 0 ? SemaTy.typeVoid : ty)
         }
         ty
     }

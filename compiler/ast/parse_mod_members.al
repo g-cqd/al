@@ -62,8 +62,8 @@ pub struct AstModMembers {
         AstArena.pushExtra(&extra, &st, returnType)
         AstArena.pushExtra(&extra, &st, 0)
         AstArena.pushExtra(&extra, &st, 0)
-        // `Wire.funConstFlag()` (`0x800`, bit 11) marks compile-time `static let` / module-level `let` constant.
-        AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: (flags & 9) | Wire.funConstFlag(), tok: nameToken, a: metaOff, b: body)
+        // `Wire.funConstFlag` (`0x800`, bit 11) marks compile-time `static let` / module-level `let` constant.
+        AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: (flags & 9) | Wire.funConstFlag, tok: nameToken, a: metaOff, b: body)
     }
 
     pub static fun parseFieldMember(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, mflags: u32) -> u32 {
@@ -240,7 +240,7 @@ pub struct AstModMembers {
         AstModFn.skipParens(tokens, &st)
     }
 
-    /// Parses `target(scalar|neon|avx2|avx512|...)` cleanly without colliding with `Wire.funAccessorMask()` (`0x2000`/`0x4000`) on struct methods.
+    /// Parses `target(scalar|neon|avx2|avx512|...)` cleanly without colliding with `Wire.funAccessorMask` (`0x2000`/`0x4000`) on struct methods.
     /// `LlvmBinPack.targetCodeForFun` resolves the target code directly from the preceding token stream for both free functions and struct methods.
     pub static fun parseTargetModifier(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
         let cur: u64 = AstArena.cur(tokens, st)
@@ -379,7 +379,7 @@ pub struct AstModMembers {
     pub static fun parseStruct(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, isPublic: u32) -> u32 {
         let _sk: u32 = AstArena.bump(tokens, &st)
         let nameToken: u32 = AstArena.bump(tokens, &st)
-        let isGeneric: u32 = tokenKind(AstArena.cur(tokens, st)) == 45 ? Wire.structGenericFlag() : 0
+        let isGeneric: u32 = tokenKind(AstArena.cur(tokens, st)) == 45 ? Wire.structGenericFlag : 0
         var members = Span<u32>(stack: 256)
         var n: usize = AstProtocolParser.parseConformances(src, tokens, &ast, &st, &members)
         if tokenKind(AstArena.cur(tokens, st)) == 33 {

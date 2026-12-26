@@ -179,7 +179,7 @@ pub struct ObjCRuntime: Sendable {
     /// Creates an autoreleased `NSString` wrapped in an `ObjCObject` (`effects unsafe`; null on Linux).
     pub static fun nsString(_ text: Str) -> ObjCObject spec { effects unsafe } {
         if Target.os == .linux {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         ObjCObject.fromRaw(ObjC.nsstring(text))
     }
@@ -187,7 +187,7 @@ pub struct ObjCRuntime: Sendable {
     /// Acquires the system default Metal GPU device (`MTLCreateSystemDefaultDevice`, `effects unsafe`).
     pub static fun metalDevice() -> ObjCObject spec { effects unsafe } {
         if Target.os == .linux {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         ObjCObject.fromRaw(ObjC.metalDevice())
     }
@@ -195,7 +195,7 @@ pub struct ObjCRuntime: Sendable {
     /// Attaches the synchronous live-resize AppKit window delegate (`effects unsafe`; null on Linux).
     pub static fun attachResizeDelegate(_ window: ObjCObject) -> ObjCObject spec { effects unsafe } {
         if Target.os == .linux || window.isNull {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         ObjCObject.fromRaw(ObjC.attachResizeDelegate(window.rawAddress))
     }
@@ -319,10 +319,10 @@ pub struct ObjCRuntime: Sendable {
     /// Signature-verified 0-argument class getter returning an `ObjCObject` (`'@'`, `effects unsafe`).
     pub static fun classObjectIfSupported(_ cls: ObjCClass, selector: Str) -> ObjCObject spec { effects unsafe } {
         if Target.os == .linux || !cls.isValid {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         if !ObjCRuntime.verifyMethod(cls.rawAddress, selector: selector, isClassMethod: true, expectedArgs: 0, expectedReturn: '@', arg0Kind: 0) {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         cls.send0(selector)
     }

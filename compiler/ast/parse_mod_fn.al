@@ -112,7 +112,7 @@ pub struct AstModFn {
     private static fun consumeParamPrefix(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
         if AstArena.tokenMatches(src, AstArena.cur(tokens, st), b"consuming") {
             let _ck: u32 = AstArena.bump(tokens, &st)
-            return Wire.paramOwnedFlag()
+            return Wire.paramOwnedFlag
         }
         0
     }
@@ -129,7 +129,7 @@ pub struct AstModFn {
             if tm == 1 {
                 isMutOut[0] = 1
             } else if tm == 3 {
-                ownedOut[0] = Wire.paramOwnedFlag()
+                ownedOut[0] = Wire.paramOwnedFlag
             }
             let _pm: u32 = AstArena.bump(tokens, &st)
         }
@@ -251,7 +251,7 @@ pub struct AstModFn {
     private static fun parseSpecEffectFlag(_ src: Span<u8>, _ tokens: Span<u64>, cur: u64, st: inout Span<u32>) -> u32 {
         if AstArena.tokenIsWord(src, cur, 0x766964, len: 3) {
             let _d: u32 = AstArena.bump(tokens, &st)
-            return Wire.funDivFlag()
+            return Wire.funDivFlag
         }
         if AstArena.tokenIsWord(src, cur, 0x636F6C6C615F6F6E, len: 8) {
             let _na: u32 = AstArena.bump(tokens, &st)
@@ -259,7 +259,7 @@ pub struct AstModFn {
         }
         if AstArena.tokenMatches(src, cur, b"no_recursion") {
             let _nr: u32 = AstArena.bump(tokens, &st)
-            return Wire.funNoRecursionFlag()
+            return Wire.funNoRecursionFlag
         }
         if AstModFn.isConstantTimeWord(src, cur) {
             let _ct: u32 = AstArena.bump(tokens, &st)

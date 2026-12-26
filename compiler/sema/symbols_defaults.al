@@ -147,10 +147,10 @@ pub struct SemaDefaults {
     }
 
     pub static fun packNumDefault(_ src: Span<u8>, _ t: u64, k: u8, isNeg: bool, paramTy: u32) -> u64 {
-        if paramTy == SemaTy.typeF32() || paramTy == SemaTy.typeF64() {
+        if paramTy == SemaTy.typeF32 || paramTy == SemaTy.typeF64 {
             return (k == 27 || k == 26) ? SemaDefaults.packFloatDefault(src, t, isNeg: isNeg) : 0
         }
-        k == 26 ? SemaMeta.packIntDefault(src, t, isNeg: isNeg, isSignedParam: paramTy == SemaTy.typeI32() || paramTy == SemaTy.typeI64()) : 0
+        k == 26 ? SemaMeta.packIntDefault(src, t, isNeg: isNeg, isSignedParam: paramTy == SemaTy.typeI32 || paramTy == SemaTy.typeI64) : 0
     }
 
     pub static fun packDefaultVal(
@@ -169,7 +169,7 @@ pub struct SemaDefaults {
             return isNeg ? 0 : SemaDefaults.lookupConstDefaultScalar(src, tokens, syms, symCount: symCount, ownerToken: ownerToken, defTokIdx: defTokIdx)
         }
         if k == 29 {
-            return (!isNeg && paramTy == SemaTy.typeString()) ? 0x4_0000_0000 : 0
+            return (!isNeg && paramTy == SemaTy.typeString) ? 0x4_0000_0000 : 0
         }
         SemaDefaults.packNumDefault(src, t, k: k, isNeg: isNeg, paramTy: paramTy)
     }
@@ -285,7 +285,7 @@ pub struct SemaDefaults {
             packed = packed | ((b as u64) << ((i *% 8) as u64))
         }
         let fk: u64 = SemaDefaults.defaultFactoryKey(fnKey, defSlot)
-        SemaDefaults.registerEntry(fk, returnType: SemaTy.typeString(), parameterCount: innerLen as u32, flags: 0x82, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: packed, &syms, &symbolState)
+        SemaDefaults.registerEntry(fk, returnType: SemaTy.typeString, parameterCount: innerLen as u32, flags: 0x82, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: packed, &syms, &symbolState)
     }
 
     pub static fun packOneDefaultSlot(
@@ -369,6 +369,7 @@ pub struct SemaDefaults {
         if nonTrailing {
             out[4] = out[4] | ((defMask & 0xFFFF) << 48)
         }
+        out[4] = out[4] | (syms[sbase +% 9] & 0x0000_0000_FF00_0000)
         for w in 0..5 {
             syms[sbase +% 5 +% w] = out[w]
         }

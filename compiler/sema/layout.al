@@ -53,17 +53,17 @@ pub struct SemaLayout {
     pub static fun semaTyForRawBufCode(_ ec: u32) -> u32
     spec { effects no_alloc, no_recursion } {
         switch ec {
-            case 0 { SemaTy.typeU8() }
-            case 1 { SemaTy.typeU32() }
-            case 2 { SemaTy.typeU64() }
-            case 3 { SemaTy.typeU16() }
-            case 4 { SemaTy.typeF32() }
-            case 5 { SemaTy.typeF64() }
-            case 6 { SemaTy.typeI32() }
-            case 7 { SemaTy.typeI64() }
-            case 8 { SemaTy.typeI8() }
-            case 9 { SemaTy.typeI16() }
-            default { SemaTy.typeVoid() }
+            case 0 { SemaTy.typeU8 }
+            case 1 { SemaTy.typeU32 }
+            case 2 { SemaTy.typeU64 }
+            case 3 { SemaTy.typeU16 }
+            case 4 { SemaTy.typeF32 }
+            case 5 { SemaTy.typeF64 }
+            case 6 { SemaTy.typeI32 }
+            case 7 { SemaTy.typeI64 }
+            case 8 { SemaTy.typeI8 }
+            case 9 { SemaTy.typeI16 }
+            default { SemaTy.typeVoid }
         }
     }
 
@@ -227,11 +227,11 @@ pub struct SemaLayout {
     spec { effects no_alloc, no_recursion } {
         if fieldCount == 0 || fieldCount > 4 || fieldCount > fieldTys.count { return 0 }
         let first: u32 = fieldTys[0]
-        if first != SemaTy.typeF32() && first != SemaTy.typeF64() { return 0 }
+        if first != SemaTy.typeF32 && first != SemaTy.typeF64 { return 0 }
         for i in 1..fieldCount {
             if fieldTys[i] != first { return 0 }
         }
-        first == SemaTy.typeF32() ? SemaLayout.abiHfaF32() : SemaLayout.abiHfaF64()
+        first == SemaTy.typeF32 ? SemaLayout.abiHfaF32() : SemaLayout.abiHfaF64()
     }
 
     /// AAPCS64 (`arm64` C ABI / `@export("C")`) classifier:
@@ -261,7 +261,7 @@ pub struct SemaLayout {
 
     private static fun sysVFieldClass(_ ty: u32) -> u32
     spec { effects no_alloc, no_recursion } {
-        (ty == SemaTy.typeF32() || ty == SemaTy.typeF64() || ty == SemaTy.typeSimd4F32()) ? 1 : 2
+        (ty == SemaTy.typeF32 || ty == SemaTy.typeF64 || ty == SemaTy.typeSimd4F32) ? 1 : 2
     }
 
     private static fun mergeEightbyteClass(cur: u32, add: u32) -> u32
@@ -330,23 +330,23 @@ suite "compiler.sema.layout — Single SemaLayout Authority & FastCC / AAPCS64 /
 
         // Padded { u8, u64 }: offset[0]=0, offset[1]=8, size=16, align=8, hasPadding=1
         var padTys = Span<u32>(stack: 2)
-        padTys[0] = SemaTy.typeU8()
-        padTys[1] = SemaTy.typeU64()
+        padTys[0] = SemaTy.typeU8
+        padTys[1] = SemaTy.typeU64
         expect(SemaLayout.computeTypedStructLayout(padTys, fieldCount: 2, cAbiZst: true, &offs, &sum))
         expect(offs[0] == 0 && offs[1] == 8 && sum[0] == 16 && sum[1] == 8 && sum[2] == 1 && sum[3] == 0)
 
         // Unpadded { u64, u64 }: size=16, align=8, hasPadding=0
         var unpadTys = Span<u32>(stack: 2)
-        unpadTys[0] = SemaTy.typeU64()
-        unpadTys[1] = SemaTy.typeU64()
+        unpadTys[0] = SemaTy.typeU64
+        unpadTys[1] = SemaTy.typeU64
         expect(SemaLayout.computeTypedStructLayout(unpadTys, fieldCount: 2, cAbiZst: true, &offs, &sum))
         expect(offs[0] == 0 && offs[1] == 8 && sum[0] == 16 && sum[1] == 8 && sum[2] == 0)
 
         // Span<u8> (16B, align 8), Str (8B, align 8), *u64 (8B, align 8), & Simd16 (16B, align 16)
-        expect(SemaLayout.primitiveSize(SemaTy.typeSpanU8()) == 16 && SemaLayout.primitiveAlign(SemaTy.typeSpanU8()) == 8)
-        expect(SemaLayout.primitiveSize(SemaTy.typeString()) == 8 && SemaLayout.primitiveAlign(SemaTy.typeString()) == 8)
+        expect(SemaLayout.primitiveSize(SemaTy.typeSpanU8) == 16 && SemaLayout.primitiveAlign(SemaTy.typeSpanU8) == 8)
+        expect(SemaLayout.primitiveSize(SemaTy.typeString) == 8 && SemaLayout.primitiveAlign(SemaTy.typeString) == 8)
         expect(SemaLayout.primitiveSize(32) == 8 && SemaLayout.primitiveAlign(32) == 8)
-        expect(SemaLayout.primitiveSize(SemaTy.typeSimd16()) == 16 && SemaLayout.primitiveAlign(SemaTy.typeSimd16()) == 16)
+        expect(SemaLayout.primitiveSize(SemaTy.typeSimd16) == 16 && SemaLayout.primitiveAlign(SemaTy.typeSimd16) == 16)
         expect(SemaLayout.primitiveSize(SemaLayout.semaTyForRawBufCode(4)) == 4 && SemaLayout.primitiveSize(SemaLayout.semaTyForRawBufCode(5)) == 8)
     }
 
@@ -357,9 +357,9 @@ suite "compiler.sema.layout — Single SemaLayout Authority & FastCC / AAPCS64 /
 
         // 1. 3-field f64 HFA (24B): AAPCS64 -> HFA v0..v2 (3 regs); SysV -> MEMORY; FastCC -> 3 GPRs!
         var vec3 = Span<u32>(stack: 3)
-        vec3[0] = SemaTy.typeF64()
-        vec3[1] = SemaTy.typeF64()
-        vec3[2] = SemaTy.typeF64()
+        vec3[0] = SemaTy.typeF64
+        vec3[1] = SemaTy.typeF64
+        vec3[2] = SemaTy.typeF64
         expect(SemaLayout.computeTypedStructLayout(vec3, fieldCount: 3, cAbiZst: true, &offs, &sum))
         expect(sum[0] == 24 && sum[1] == 8 && sum[2] == 0)
         expect(SemaLayout.classifyAapcs64(vec3, fieldCount: 3, totalSize: 24, &regs) == SemaLayout.abiHfaF64() && regs[0] == 3)
@@ -368,17 +368,17 @@ suite "compiler.sema.layout — Single SemaLayout Authority & FastCC / AAPCS64 /
 
         // 2. 24B integer struct { u64, u64, u64 }: AAPCS64 -> x8 sret; SysV -> MEMORY; FastCC -> 3 GPRs!
         var int3 = Span<u32>(stack: 3)
-        int3[0] = SemaTy.typeU64()
-        int3[1] = SemaTy.typeU64()
-        int3[2] = SemaTy.typeU64()
+        int3[0] = SemaTy.typeU64
+        int3[1] = SemaTy.typeU64
+        int3[2] = SemaTy.typeU64
         expect(SemaLayout.classifyAapcs64(int3, fieldCount: 3, totalSize: 24, &regs) == SemaLayout.abiIndirectSret())
         expect(SemaLayout.classifySysVAmd64(int3, offs, fieldCount: 3, totalSize: 24, &regs) == SemaLayout.abiIndirectSret())
         expect(SemaLayout.classifyFastCc(totalSize: 24, &regs) == SemaLayout.abiDirectInt() && regs[0] == 3)
 
         // 3. 16B mixed { u64, f64 }: AAPCS64 -> DirectInt (2 regs); SysV -> DirectMixed (rax + xmm0, 2 regs)
         var mix = Span<u32>(stack: 2)
-        mix[0] = SemaTy.typeU64()
-        mix[1] = SemaTy.typeF64()
+        mix[0] = SemaTy.typeU64
+        mix[1] = SemaTy.typeF64
         expect(SemaLayout.computeTypedStructLayout(mix, fieldCount: 2, cAbiZst: true, &offs, &sum))
         expect(SemaLayout.classifyAapcs64(mix, fieldCount: 2, totalSize: 16, &regs) == SemaLayout.abiDirectInt() && regs[0] == 2)
         expect(SemaLayout.classifySysVAmd64(mix, offs, fieldCount: 2, totalSize: 16, &regs) == SemaLayout.abiDirectMixed() && regs[0] == 2)

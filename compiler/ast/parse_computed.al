@@ -59,9 +59,9 @@ pub struct AstComputedParser {
 
     private static fun parseSpecEffectWord(_ src: Span<u8>, _ tokens: Span<u64>, cur: u64, st: inout Span<u32>) -> u32 {
         let _w: u32 = AstArena.bump(tokens, &st)
-        if AstArena.tokenIsWord(src, cur, 0x766964, len: 3) { return Wire.funDivFlag() }
+        if AstArena.tokenIsWord(src, cur, 0x766964, len: 3) { return Wire.funDivFlag }
         if AstArena.tokenIsWord(src, cur, 0x636F6C6C615F6F6E, len: 8) { return 256 }
-        if AstArena.tokenMatches(src, cur, b"no_recursion") { return Wire.funNoRecursionFlag() }
+        if AstArena.tokenMatches(src, cur, b"no_recursion") { return Wire.funNoRecursionFlag }
         if AstArena.tokenMatches(src, cur, b"constant_time") { return 1024 }
         0
     }
@@ -144,7 +144,7 @@ pub struct AstComputedParser {
             pCount = 1
         }
         let body: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
-        AstComputedParser.allocFun(&ast, &extra, &st, params, pCount: pCount, returnType: typeNode, specNode: specNode, nameToken: nameToken, aux: flags | Wire.funGetterFlag(), body: body)
+        AstComputedParser.allocFun(&ast, &extra, &st, params, pCount: pCount, returnType: typeNode, specNode: specNode, nameToken: nameToken, aux: flags | Wire.funGetterFlag, body: body)
     }
 
     /// Parses `set { ... }` / `set(name) { ... }` (cursor after `set`) into `fun name(mut self, _ newValue: T)`.
@@ -171,7 +171,7 @@ pub struct AstComputedParser {
         let vTok: u32 = valueTok != 0xFFFF_FFFF ? valueTok : setToken
         params[1] = AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: 0, tok: vTok, a: typeNode, b: 0xFFFF_FFFF)
         let body: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
-        AstComputedParser.allocFun(&ast, &extra, &st, params, pCount: 2, returnType: 0, specNode: sNode, nameToken: nameToken, aux: sFlags | Wire.funSetterFlag(), body: body)
+        AstComputedParser.allocFun(&ast, &extra, &st, params, pCount: 2, returnType: 0, specNode: sNode, nameToken: nameToken, aux: sFlags | Wire.funSetterFlag, body: body)
     }
 
     /// Parses `{ get { ... } set(v) { ... } }` (either order, `set` optional, `get` required); the getter is
@@ -233,7 +233,7 @@ pub struct AstComputedParser {
         if AstArena.nodeKind(ast, node) != AstKind.funDeclaration() {
             return 0
         }
-        (AstArena.nodeAux(ast, node) & Wire.funAccessorMask()) != 0 ? (AstArena.nodeAux(ast, node) & Wire.funAccessorMask()) : 1
+        (AstArena.nodeAux(ast, node) & Wire.funAccessorMask) != 0 ? (AstArena.nodeAux(ast, node) & Wire.funAccessorMask) : 1
     }
 
     /// Returns `true` iff members `i` and `j` clash: an accessor sharing its name with a method (as Stage-0 rejects), or

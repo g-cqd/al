@@ -224,7 +224,7 @@ pub struct AstExprParser {
         }
         if k == 9 {
             let kt: u32 = AstParseExt.skipControlExpr(tokens, &st, k)
-            return AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: Wire.unsupportedExpressionAux(), tok: kt, a: 0, b: 0)
+            return AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: Wire.unsupportedExpressionAux, tok: kt, a: 0, b: 0)
         }
         AstArena.fail(&st)
         let _skip: u32 = AstArena.bump(tokens, &st)
@@ -240,7 +240,7 @@ pub struct AstExprParser {
         let k: u8 = tokenKind(cur)
         if k == 25 && AstArena.tokenIsWord(src, cur, 0x6F64, len: 2) && tokenKind(AstArena.peek(tokens, st, 1)) == 33 {
             let dt: u32 = AstParseExt.skipDoCatchExpr(src, tokens, &st)
-            return AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: Wire.unsupportedExpressionAux(), tok: dt, a: 0, b: 0)
+            return AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: Wire.unsupportedExpressionAux, tok: dt, a: 0, b: 0)
         }
         // `unsafe { <expression> }` is preserved in the AST as `AstKind.unary()` (`aux: 99`, `a: wrapped`) so
         // verifiers observe the unsafe boundary while LLVM/C11 emitters lower `op == 99` as a zero-cost pass-through.
@@ -289,7 +289,7 @@ pub struct AstExprParser {
             }
             if hasLabel {
                 AstArena.fail(&st)
-                return AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: Wire.unsupportedExpressionAux(), tok: lp, a: 0, b: 0)
+                return AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: Wire.unsupportedExpressionAux, tok: lp, a: 0, b: 0)
             }
             return first
         }

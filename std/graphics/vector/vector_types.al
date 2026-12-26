@@ -121,10 +121,10 @@ pub struct VectorMetrics: Sendable {
     pub let yUp: bool
 
     /// Empty metrics preset (`static var` enabling `let m: VectorMetrics = .emptyMetrics`).
-    pub static var emptyMetrics: VectorMetrics { VectorMetrics.empty() }
+    pub static var emptyMetrics: VectorMetrics { VectorMetrics.empty }
 
     /// Empty zero-initialized metrics sentinel.
-    pub static fun empty() -> VectorMetrics {
+    pub static var empty: VectorMetrics {
         VectorMetrics(
             minX: 0.0, minY: 0.0, maxX: 0.0, maxY: 0.0,
             unitsPerEm: 100.0, advanceWidth: 0.0, baselineY: 0.0, yUp: false

@@ -123,7 +123,7 @@ pub struct LlvmExprP5 {
     private static fun writeCalleeOut(ownerToken: u32, symIdx: u32, nameToken: u32, effH: u64, useH: bool, out: inout Span<u32>) {
         out[0] = ownerToken
         out[1] = symIdx
-        out[2] = useH ? (Wire.calleeTag() | ((effH & Wire.calleeKeyMask()) as u32)) : ownerToken
+        out[2] = useH ? (Wire.calleeTag | ((effH & Wire.calleeKeyMask) as u32)) : ownerToken
         out[3] = useH ? (((effH >> 16) & 0xFFFF_FFFF) as u32) : nameToken
     }
 
@@ -295,7 +295,7 @@ pub struct LlvmExprP5 {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType())
         }
         if vk == AstKind.stringLiteral() {
-            if SemaTable.symbolReturnType(syms, fs) == SemaTy.typeSpanU8() {
+            if SemaTable.symbolReturnType(syms, fs) == SemaTy.typeSpanU8 {
                 return LlvmStrOps.tryEmitTypedStringLit(src, tokens, ast, syms, litNode: valNode, tyId: 7, &ir, &bst, &cpool)
             }
             return LlvmStrOps.tryEmitExpressibleByStringLit(src, tokens, ast, syms, litNode: valNode, ownerToken: 0xFFFF_FFFF, ownerPrefix: SemaTable.symbolReturnOwnerHash(syms, fs), &ir, &bst, &cpool)

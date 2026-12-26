@@ -3,7 +3,7 @@
 /// exposition formatting) (`proven`, `no_alloc`, `no_recursion`), providing `AemiMetrics` parity.
 ///
 /// ```al
-/// let c = MetricCounter.zero().add(10).add(32)
+/// let c = MetricCounter.zero.add(10).add(32)
 /// let g = MetricGauge(5).set(-3).set(19)
 /// expect(c.count == 42 && g.minSeen == -3 && g.maxSeen == 19)
 /// ```
@@ -14,8 +14,8 @@ pub struct MetricCounter: Sendable {
     /// Current monotonic count.
     pub let count: u64
 
-    /// Creates a zero-initialized counter.
-    pub static fun zero() -> MetricCounter
+    /// Zero-initialized counter.
+    pub static var zero: MetricCounter
     spec { effects no_alloc, no_recursion } {
         MetricCounter(count: 0)
     }
@@ -153,7 +153,7 @@ pub struct MetricHistogram: Sendable {
 
 suite "al.std.observation.metrics — Counter, Gauge, Histogram & Prometheus Format" {
     test "tracks saturating counters, gauge watermarks, p50/p95/p99 buckets & Prometheus output" {
-        let c = MetricCounter.zero().add(10).add(32)
+        let c = MetricCounter.zero.add(10).add(32)
         expect(c.count == 42)
         let g = MetricGauge(5).set(-3).set(19).set(7)
         expect(g.value == 7 && g.minSeen == -3 && g.maxSeen == 19)

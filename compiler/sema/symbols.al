@@ -91,9 +91,9 @@ test "SemaTable resolves primitive tokens and builds distinct overload/default k
     let tU64: u64 = ((25 as u64) << 56) | ((3 as u64) << 32) | 0
     let tI16: u64 = ((25 as u64) << 56) | ((3 as u64) << 32) | 4
     let tBool: u64 = ((25 as u64) << 56) | ((4 as u64) << 32) | 8
-    expect(SemaTable.resolvePrimitiveToken(src, tU64) == SemaTy.typeU64())
-    expect(SemaTable.resolvePrimitiveToken(src, tI16) == SemaTy.typeI16())
-    expect(SemaTable.resolvePrimitiveToken(src, tBool) == SemaTy.typeBool())
+    expect(SemaTable.resolvePrimitiveToken(src, tU64) == SemaTy.typeU64)
+    expect(SemaTable.resolvePrimitiveToken(src, tI16) == SemaTy.typeI16)
+    expect(SemaTable.resolvePrimitiveToken(src, tBool) == SemaTy.typeBool)
     let k0: u64 = SemaTable.defaultFactoryKey(0x1234, 0)
     let k1: u64 = SemaTable.defaultFactoryKey(0x1234, 1)
     expect(k0 != k1 && SemaTable.overloadAliasTargetKey(k0) != k0)

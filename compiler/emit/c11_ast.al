@@ -40,7 +40,7 @@ pub struct C11AstEmit {
                 if cur.count >= 6 { cur[5] = 1 }
             } else {
                 let pt: u32 = C11Buf.putTypeNode(src, tokens, ast, AstArena.nodeA(ast, pn), &out, &cur)
-                if pt == SemaTy.typeUser() && cur.count >= 32 {
+                if pt == SemaTy.typeUser && cur.count >= 32 {
                     let ln = cur[6] as usize
                     if ln < 12 {
                         cur[8 +% (ln *% 2)] = AstArena.nodeToken(ast, pn)
@@ -265,7 +265,7 @@ pub struct C11AstEmit {
     }
 
     private static fun rawEnumSemaTy(_ rc: u32) -> u32 {
-        rc == 1 ? SemaTy.typeU8() : (rc == 2 ? SemaTy.typeU16() : (rc == 4 ? SemaTy.typeU64() : (rc == 5 ? SemaTy.typeI8() : (rc == 6 ? SemaTy.typeI16() : (rc == 7 ? SemaTy.typeI32() : (rc == 8 ? SemaTy.typeI64() : SemaTy.typeU32()))))))
+        rc == 1 ? SemaTy.typeU8 : (rc == 2 ? SemaTy.typeU16 : (rc == 4 ? SemaTy.typeU64 : (rc == 5 ? SemaTy.typeI8 : (rc == 6 ? SemaTy.typeI16 : (rc == 7 ? SemaTy.typeI32 : (rc == 8 ? SemaTy.typeI64 : SemaTy.typeU32))))))
     }
 
     private static fun emitRawEnumTypedef(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, enNode: u32, rawCode: u32, out: inout Span<u8>, cur: inout Span<u32>) {

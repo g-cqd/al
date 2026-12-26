@@ -68,22 +68,22 @@ pub struct ComptimeReflect {
     }
 
     private static fun smallSemaTyForText(_ src: Span<u8>, lo: usize, hi: usize) -> u32 {
-        if SynthCore.eqWord(src, lo: lo, hi: hi, b"bool") { return SemaTy.typeBool() }
-        if SynthCore.eqWord(src, lo: lo, hi: hi, b"u8") || SynthCore.eqWord(src, lo: lo, hi: hi, b"i8") { return SemaTy.typeU8() }
-        if SynthCore.eqWord(src, lo: lo, hi: hi, b"u16") || SynthCore.eqWord(src, lo: lo, hi: hi, b"i16") { return SemaTy.typeU16() }
-        (SynthCore.eqWord(src, lo: lo, hi: hi, b"u32") || SynthCore.eqWord(src, lo: lo, hi: hi, b"i32") || SynthCore.eqWord(src, lo: lo, hi: hi, b"f32")) ? SemaTy.typeU32() : 0
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b"bool") { return SemaTy.typeBool }
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b"u8") || SynthCore.eqWord(src, lo: lo, hi: hi, b"i8") { return SemaTy.typeU8 }
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b"u16") || SynthCore.eqWord(src, lo: lo, hi: hi, b"i16") { return SemaTy.typeU16 }
+        (SynthCore.eqWord(src, lo: lo, hi: hi, b"u32") || SynthCore.eqWord(src, lo: lo, hi: hi, b"i32") || SynthCore.eqWord(src, lo: lo, hi: hi, b"f32")) ? SemaTy.typeU32 : 0
     }
 
     private static fun semaTyForText(_ src: Span<u8>, lo0: usize, hi0: usize) -> u32 {
         let lo: usize = SynthCore.skipHorizWs(src, pos0: lo0, hi: hi0)
         let hi: usize = SynthCore.trimEnd(src, lo: lo, hi0: hi0)
-        if hi <= lo { return SemaTy.typeVoid() }
-        if src[lo] == '*' || SynthCore.eqWord(src, lo: lo, hi: hi, b"Str") { return SemaTy.typeString() }
-        if SynthCore.matchAt(src, at: lo, hi: hi, b"Span<") { return SemaTy.typeSpanU8() }
+        if hi <= lo { return SemaTy.typeVoid }
+        if src[lo] == '*' || SynthCore.eqWord(src, lo: lo, hi: hi, b"Str") { return SemaTy.typeString }
+        if SynthCore.matchAt(src, at: lo, hi: hi, b"Span<") { return SemaTy.typeSpanU8 }
         let sm: u32 = ComptimeReflect.smallSemaTyForText(src, lo: lo, hi: hi)
         if sm != 0 { return sm }
         let is16: bool = SynthCore.eqWord(src, lo: lo, hi: hi, b"u128") || SynthCore.eqWord(src, lo: lo, hi: hi, b"i128") || SynthCore.matchAt(src, at: lo, hi: hi, b"Simd")
-        is16 ? SemaTy.typeU128() : SemaTy.typeU64()
+        is16 ? SemaTy.typeU128 : SemaTy.typeU64
     }
 
     private static fun parseFieldLineSemaTy(_ src: Span<u8>, p: usize, le: usize) -> u32 {

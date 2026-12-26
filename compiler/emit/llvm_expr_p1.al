@@ -49,7 +49,7 @@ pub struct LlvmExprP1 {
     /// Builds a tagged enum value (`i32` for plain enum, `%al_obj` `{ tag, payload... }` for payload enum).
     pub static fun buildEnumTagVal(_ syms: Span<u64>, symIdx: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let tagV = SemaTable.symbolParameterCount(syms, symIdx) as u64
-        if SemaTable.symbolReturnType(syms, symIdx) == SemaTy.typeUser() {
+        if SemaTable.symbolReturnType(syms, symIdx) == SemaTy.typeUser {
             let obj: LlvmVal = LlvmObjOps.objectUndef(&ir, &bst)
             return LlvmObjOps.objectSet(&ir, &bst, obj, fieldIndex: 0, value: LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), tagV))
         }

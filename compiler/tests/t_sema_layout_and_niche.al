@@ -45,22 +45,22 @@ pub enum Color {
 
 test "SemaLayout matches reflect.sizeOf, UnsafeRawBuffer.stride<T>(), and ABI classifications" {
     // UnsafeRawBuffer.stride<T>() backed directly by SemaLayout
-    expect(UnsafeRawBuffer.stride<u8>() == (SemaLayout.primitiveSize(SemaTy.typeU8()) as usize))
-    expect(UnsafeRawBuffer.stride<u16>() == (SemaLayout.primitiveSize(SemaTy.typeU16()) as usize))
-    expect(UnsafeRawBuffer.stride<u32>() == (SemaLayout.primitiveSize(SemaTy.typeU32()) as usize))
-    expect(UnsafeRawBuffer.stride<i32>() == (SemaLayout.primitiveSize(SemaTy.typeI32()) as usize))
-    expect(UnsafeRawBuffer.stride<f32>() == (SemaLayout.primitiveSize(SemaTy.typeF32()) as usize))
-    expect(UnsafeRawBuffer.stride<u64>() == (SemaLayout.primitiveSize(SemaTy.typeU64()) as usize))
-    expect(UnsafeRawBuffer.stride<i64>() == (SemaLayout.primitiveSize(SemaTy.typeI64()) as usize))
-    expect(UnsafeRawBuffer.stride<f64>() == (SemaLayout.primitiveSize(SemaTy.typeF64()) as usize))
+    expect(UnsafeRawBuffer.stride<u8>() == (SemaLayout.primitiveSize(SemaTy.typeU8) as usize))
+    expect(UnsafeRawBuffer.stride<u16>() == (SemaLayout.primitiveSize(SemaTy.typeU16) as usize))
+    expect(UnsafeRawBuffer.stride<u32>() == (SemaLayout.primitiveSize(SemaTy.typeU32) as usize))
+    expect(UnsafeRawBuffer.stride<i32>() == (SemaLayout.primitiveSize(SemaTy.typeI32) as usize))
+    expect(UnsafeRawBuffer.stride<f32>() == (SemaLayout.primitiveSize(SemaTy.typeF32) as usize))
+    expect(UnsafeRawBuffer.stride<u64>() == (SemaLayout.primitiveSize(SemaTy.typeU64) as usize))
+    expect(UnsafeRawBuffer.stride<i64>() == (SemaLayout.primitiveSize(SemaTy.typeI64) as usize))
+    expect(UnsafeRawBuffer.stride<f64>() == (SemaLayout.primitiveSize(SemaTy.typeF64) as usize))
 
     // Exact layout of MixedHeader: { u32@0, u16@4, u8@6, Str@8, Span<u8>@16 } -> size=32, align=8, hasPad=1
     var fTys = Span<u32>(stack: 5)
-    fTys[0] = SemaTy.typeU32()
-    fTys[1] = SemaTy.typeU16()
-    fTys[2] = SemaTy.typeU8()
-    fTys[3] = SemaTy.typeString()
-    fTys[4] = SemaTy.typeSpanU8()
+    fTys[0] = SemaTy.typeU32
+    fTys[1] = SemaTy.typeU16
+    fTys[2] = SemaTy.typeU8
+    fTys[3] = SemaTy.typeString
+    fTys[4] = SemaTy.typeSpanU8
     var offs = Span<u32>(stack: 5)
     var sum = Span<u32>(stack: 4)
     expect(SemaLayout.computeTypedStructLayout(fTys, fieldCount: 5, cAbiZst: true, &offs, &sum))
@@ -72,29 +72,29 @@ test "LayoutSynth niche-tag Optional<bool>, Optional<Enum>, Optional<*T>, and Ll
     var np = Span<u32>(stack: 4)
 
     // Optional<bool>: size=1, align=1, sentinel=2
-    expect(LayoutSynth.synthesizeOptionalNiche(innerTy: SemaTy.typeBool(), enumCaseCount: 0, invLo: 0, invHi: 1, hasInvariant: false, &np))
+    expect(LayoutSynth.synthesizeOptionalNiche(innerTy: SemaTy.typeBool, enumCaseCount: 0, invLo: 0, invHi: 1, hasInvariant: false, &np))
     expect(np[0] == 1 && np[1] == 1 && np[2] == 1 && np[3] == 2)
     expect(!LayoutSynth.nicheIsSome(raw: LayoutSynth.nicheEncodeNone(sentinel: 2), sentinel: 2))
     expect(LayoutSynth.nicheIsSome(raw: LayoutSynth.nicheEncodeSome(val: 0), sentinel: 2))
     expect(LayoutSynth.nicheIsSome(raw: LayoutSynth.nicheEncodeSome(val: 1), sentinel: 2))
 
     // Optional<Color> (4 cases): size=1, align=1, sentinel=4
-    expect(LayoutSynth.synthesizeOptionalNiche(innerTy: SemaTy.typeUser(), enumCaseCount: 4, invLo: 0, invHi: 0, hasInvariant: false, &np))
+    expect(LayoutSynth.synthesizeOptionalNiche(innerTy: SemaTy.typeUser, enumCaseCount: 4, invLo: 0, invHi: 0, hasInvariant: false, &np))
     expect(np[0] == 1 && np[1] == 1 && np[2] == 1 && np[3] == 4)
 
     // Optional<*u64> & Optional<Str>: size=8, align=8, sentinel=0 (NULL)
     expect(LayoutSynth.synthesizeOptionalNiche(innerTy: 32, enumCaseCount: 0, invLo: 0, invHi: 0, hasInvariant: false, &np))
     expect(np[0] == 1 && np[1] == 8 && np[2] == 8 && np[3] == 0)
-    expect(LayoutSynth.synthesizeOptionalNiche(innerTy: SemaTy.typeString(), enumCaseCount: 0, invLo: 0, invHi: 0, hasInvariant: false, &np))
+    expect(LayoutSynth.synthesizeOptionalNiche(innerTy: SemaTy.typeString, enumCaseCount: 0, invLo: 0, invHi: 0, hasInvariant: false, &np))
     expect(np[0] == 1 && np[1] == 8 && np[2] == 8 && np[3] == 0)
 
     // LlvmObjOps niche IR lowering emits single-register i8/ptr (NOT 512B %al_obj!)
     var ir = Span<u64>(stack: 64)
     var bst = Span<u32>(stack: 32)
     LlvmBuilder.initialize(&bst)
-    let noneBool: LlvmVal = LlvmObjOps.emitNicheOptionalNone(&ir, &bst, innerSemaTy: SemaTy.typeBool(), enumCases: 0)
-    let someBool: LlvmVal = LlvmObjOps.emitNicheOptionalSome(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1), innerSemaTy: SemaTy.typeBool(), enumCases: 0)
-    let isSome: LlvmVal = LlvmObjOps.emitNicheOptionalIsSome(&ir, &bst, someBool, innerSemaTy: SemaTy.typeBool(), enumCases: 0)
+    let noneBool: LlvmVal = LlvmObjOps.emitNicheOptionalNone(&ir, &bst, innerSemaTy: SemaTy.typeBool, enumCases: 0)
+    let someBool: LlvmVal = LlvmObjOps.emitNicheOptionalSome(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1), innerSemaTy: SemaTy.typeBool, enumCases: 0)
+    let isSome: LlvmVal = LlvmObjOps.emitNicheOptionalIsSome(&ir, &bst, someBool, innerSemaTy: SemaTy.typeBool, enumCases: 0)
     let unwrapped: LlvmVal = LlvmObjOps.emitNicheOptionalUnwrap(&ir, &bst, someBool, payloadTy: LlvmTy.i1())
     expect(noneBool.ty.id == LlvmTy.i8().id && someBool.ty.id == LlvmTy.i8().id)
     expect(isSome.ty.id == LlvmTy.i1().id && unwrapped.ty.id == LlvmTy.i1().id)

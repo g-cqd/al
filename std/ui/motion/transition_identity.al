@@ -74,7 +74,7 @@ pub struct GeometrySnapshot: Sendable {
     pub let symbolHash: u64
 
     /// Empty sentinel snapshot (`id == 0`).
-    pub static fun empty() -> GeometrySnapshot {
+    pub static var empty: GeometrySnapshot {
         GeometrySnapshot(
             id: 0, frame: Rect(x: 0.0, y: 0.0, width: 0.0, height: 0.0), radius: 0.0,
             cornerCurve: CornerCurve.appleContinuous(), opacity: 0.0, shapeKind: 0, symbolHash: 0
@@ -95,7 +95,7 @@ pub struct GeometrySnapshot: Sendable {
     }
 
     /// Empty sentinel snapshot (`static var` enabling `let s: GeometrySnapshot = .emptySnapshot`).
-    pub static var emptySnapshot: GeometrySnapshot { GeometrySnapshot.empty() }
+    pub static var emptySnapshot: GeometrySnapshot { GeometrySnapshot.empty }
 
     /// `true` when this snapshot holds a valid recorded entry (`id != 0`).
     pub var valid: bool { self.id != 0 }
@@ -276,7 +276,7 @@ pub linear struct TransitionStore {
 
     private static fun lookupInBank(_ buf: u64, targetGen: u32, id: u64, mask: u32) -> GeometrySnapshot spec { effects unsafe } {
         if buf == 0 || id == 0 || targetGen == 0 {
-            return GeometrySnapshot.empty()
+            return GeometrySnapshot.empty
         }
         let bu: *u32 = buf
         let start: u32 = ((id ^ (id >> 17)) as u32) & mask
@@ -284,20 +284,20 @@ pub linear struct TransitionStore {
         for probe < 16 limit 16 {
             let slot: u32 = (start + probe) & mask
             if bu[((slot as u64) * 16) + 4] != targetGen {
-                return GeometrySnapshot.empty()
+                return GeometrySnapshot.empty
             }
             if TransitionStore.readId(buf, slot: slot) == id {
                 return TransitionStore.readSlot(buf, slot: slot)
             }
             probe += 1
         }
-        GeometrySnapshot.empty()
+        GeometrySnapshot.empty
     }
 
-    /// Looks up the previous frame's snapshot for `id` (`GeometrySnapshot.empty()` if newly inserted).
+    /// Looks up the previous frame's snapshot for `id` (`GeometrySnapshot.empty` if newly inserted).
     pub fun previous(id: u64) -> GeometrySnapshot {
         if self.generation <= 1 {
-            return GeometrySnapshot.empty()
+            return GeometrySnapshot.empty
         }
         unsafe { TransitionStore.lookupInBank(self.previousBuf(), targetGen: self.generation - 1, id: id, mask: self.mask) }
     }

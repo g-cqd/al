@@ -20,13 +20,13 @@ use compiler.verify.target_facts
 pub struct C11ExprEmit {
     private static fun emitStackbufCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, methodToken: u32, argumentOffset: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         let mtok: u64 = (methodToken as usize) < tokens.count ? tokens[methodToken as usize] : 0
-        var spanType: u32 = SemaTy.typeSpanU8()
-        var elementType: u32 = SemaTy.typeU8()
+        var spanType: u32 = SemaTy.typeSpanU8
+        var elementType: u32 = SemaTy.typeU8
         if tokenLength(mtok) == 9 {
             let lastOffset: usize = tokenOffset(mtok) +% 8
             let is64: bool = lastOffset < src.count && src[lastOffset] == 52
-            spanType = is64 ? SemaTy.typeSpanU64() : SemaTy.typeSpanU32()
-            elementType = is64 ? SemaTy.typeU64() : SemaTy.typeU32()
+            spanType = is64 ? SemaTy.typeSpanU64 : SemaTy.typeSpanU32
+            elementType = is64 ? SemaTy.typeU64 : SemaTy.typeU32
         }
         let argumentNode: u32 = (argumentOffset as usize) < extra.count ? extra[argumentOffset as usize] : 0
         let countExpression: u32 = AstArena.nodeA(ast, argumentNode)
@@ -130,8 +130,8 @@ pub struct C11ExprEmit {
             C11ExprEmit.emitHeapOrMappedCall(src, tokens, ast, extra, countExpr: countExpr, ek: ek, isMapped: mode == 2, &out, &cur)
             return
         }
-        let spanType: u32 = ek == 2 ? SemaTy.typeSpanU64() : (ek == 1 ? SemaTy.typeSpanU32() : SemaTy.typeSpanU8())
-        let elemType: u32 = ek == 2 ? SemaTy.typeU64() : (ek == 1 ? SemaTy.typeU32() : SemaTy.typeU8())
+        let spanType: u32 = ek == 2 ? SemaTy.typeSpanU64 : (ek == 1 ? SemaTy.typeSpanU32 : SemaTy.typeSpanU8)
+        let elemType: u32 = ek == 2 ? SemaTy.typeU64 : (ek == 1 ? SemaTy.typeU32 : SemaTy.typeU8)
         C11Buf.putB(&out, &cur, 40)
         C11Buf.putCType(&out, &cur, spanType)
         C11ExprOps.putBytes(b"){ (", &out, &cur)

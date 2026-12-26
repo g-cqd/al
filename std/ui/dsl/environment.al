@@ -60,7 +60,7 @@ pub struct UIEnvironment: Sendable {
             reduceTransparency: false,
             increaseContrast: false,
             differentiateWithoutColor: false,
-            safeAreaInsets: EdgeInsets.zero(),
+            safeAreaInsets: EdgeInsets.zero,
             accentColor: 0x0A84_FFFF,
             backgroundMaterial: .none
         )

@@ -204,7 +204,7 @@ pub struct MlttKernel: Sendable {
         if !MlttKernel.defEq(tgtTy, natTy, depth: 0, &nodes, &meta) {
             return TermTag.invalid()
         }
-        let zNode: u32 = MlttTerm.mkNode(tag: TermTag.zero(), a: 0, b: 0, c: 0, &nodes, &meta)
+        let zNode: u32 = MlttTerm.mkNode(tag: TermTag.zero, a: 0, b: 0, c: 0, &nodes, &meta)
         let baseTy: u32 = MlttKernel.infer(base, &ctx, ctxLen: ctxLen, depth: depth +% 1, &nodes, &meta)
         let expBase: u32 = MlttTerm.mkApp(fnNode: motive, arg: zNode, &nodes, &meta)
         if !MlttKernel.defEq(baseTy, expBase, depth: 0, &nodes, &meta) {
@@ -247,7 +247,7 @@ pub struct MlttKernel: Sendable {
         if tag == TermTag.natTy() || tag == TermTag.boolTy() {
             return MlttTerm.mkSort(1, &nodes, &meta)
         }
-        if tag == TermTag.zero() {
+        if tag == TermTag.zero {
             return MlttTerm.mkNode(tag: TermTag.natTy(), a: 0, b: 0, c: 0, &nodes, &meta)
         }
         if tag == TermTag.boolTrue() || tag == TermTag.boolFalse() {

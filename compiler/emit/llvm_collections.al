@@ -24,12 +24,12 @@ pub struct LlvmCollections {
         LlvmSynthTok.hashSuffixBytes(prefix, name)
     }
 
-    /// Calls a compiled function directly via its 48-bit `Wire.calleeTag()` hash key.
+    /// Calls a compiled function directly via its 48-bit `Wire.calleeTag` hash key.
     pub static fun callHash(
         key: u64, _ ar: Span<u32>, _ at: Span<u32>, argc: usize, retTy: LlvmTy,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        let ot: u32 = Wire.calleeTag() | ((key & Wire.calleeKeyMask()) as u32)
+        let ot: u32 = Wire.calleeTag | ((key & Wire.calleeKeyMask) as u32)
         let nt = ((key >> 16) & 0xFFFF_FFFF) as u32
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ot, nameToken: nt, ar, at, argc: argc, returnType: retTy)
     }

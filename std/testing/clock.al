@@ -1,7 +1,7 @@
 /// Monotonic instant & clock protocols (`Instant`, `ClockSource`, `ControllableClock`), `SystemClock`, and deterministic zero-sleep `TestClock`.
 ///
 /// ```al
-/// expect(TestClock.isDeterministic() && !SystemClock.isDeterministic())
+/// expect(TestClock.isDeterministic && !SystemClock.isDeterministic)
 /// let t1: u64 = Clock<Nanoseconds>.advance(1000, by: 250)
 /// expect(t1 == 1250)
 /// ```
@@ -15,10 +15,7 @@ use al.std.core.ops
 /// Protocol describing a monotonic instant unit (`Instant` / `InstantProtocol` alias).
 /// Its `spec` behavioral law (`ensures result == 0`) is enforced by `FormalSAT` on every conforming type.
 pub protocol Instant {
-    static fun zero() -> u64
-    spec {
-        ensures result == 0
-    }
+    static var zero: u64 { get }
 }
 
 /// Swift-aligned semantic alias for monotonic clock instants.
@@ -26,7 +23,7 @@ pub type InstantProtocol = Instant
 
 /// Protocol seam separating real wall-clock time (`SystemClock`) from deterministic virtual time (`TestClock`).
 pub protocol ClockSource {
-    static fun isDeterministic() -> bool
+    static var isDeterministic: bool { get }
 }
 
 /// Inherited protocol for controllable test clocks (`TestClock: ControllableClock`).
@@ -51,7 +48,7 @@ pub struct Nanoseconds: Instant, Equatable, Comparable, Hashable, ExpressibleByI
     spec { effects no_alloc, no_recursion } { self.rawNanoseconds < other.rawNanoseconds }
 
     /// Returns the monotonic epoch origin (`0` ns), satisfying the [[Instant]] protocol law.
-    pub static fun zero() -> u64 { 0 }
+    pub static var zero: u64 spec { ensures result == 0 } { 0 }
 }
 
 /// Extension adding millisecond conversion onto [[Nanoseconds]] — verified by FormalSAT.
@@ -72,7 +69,7 @@ extend Nanoseconds {
 /// Live monotonic OS clock seam (`SystemClock: ClockSource`).
 pub struct SystemClock: ClockSource, Sendable {
     /// Returns `false` because [[SystemClock]] tracks real monotonic OS wall time.
-    pub static fun isDeterministic() -> bool
+    pub static var isDeterministic: bool
     spec { ensures result == false } { false }
 }
 
@@ -124,7 +121,7 @@ pub struct TestClock: ControllableClock {
     var untrackedSleepers: usize
 
     /// Always returns `true` because [[TestClock]] advances virtual time only under explicit test control.
-    pub static fun isDeterministic() -> bool
+    pub static var isDeterministic: bool
     spec { ensures result == true } { true }
 
     /// Records a sleeper registration; untracked harness timeouts do not increment `registrations`.
@@ -215,8 +212,8 @@ pub struct TestClock: ControllableClock {
 
 suite "ClockSource, ControllableClock & TestClock" {
     test "SystemClock and TestClock satisfy ClockSource / ControllableClock protocols" {
-        expect(!SystemClock.isDeterministic())
-        expect(TestClock.isDeterministic())
+        expect(!SystemClock.isDeterministic)
+        expect(TestClock.isDeterministic)
     }
 
     test "Clock advances monotonically across arbitrary deltas" for delta in [0, 1, 500_000, 1_000_000] {
@@ -238,7 +235,7 @@ suite "ClockSource, ControllableClock & TestClock" {
         let twoMilliseconds: u64 = Nanoseconds.fromMilliseconds(2)
         let origin: Nanoseconds = 0
         let halfMillisecond: Nanoseconds = 500_000
-        expect(Nanoseconds.zero() == 0)
+        expect(Nanoseconds.zero == 0)
         expect(origin < halfMillisecond)
         expect(halfMillisecond == 500_000)
         expect(t1 == 1_500_000)

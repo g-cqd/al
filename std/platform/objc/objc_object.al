@@ -6,7 +6,7 @@
 /// `@objc_*` calls in Linux LLVM IR).
 ///
 /// ```al
-/// let nilObj: ObjCObject = ObjCObject.null()
+/// let nilObj: ObjCObject = ObjCObject.null
 /// let nilCls = ObjCClass(raw: 0)
 /// nilObj.isNull && !nilCls.isValid
 /// ```
@@ -71,7 +71,7 @@ pub struct ObjCObject {
     let raw: u64
 
     /// Null Objective-C object (`nil`).
-    pub static fun null() -> ObjCObject { ObjCObject(raw: 0) }
+    pub static var null: ObjCObject { ObjCObject(raw: 0) }
 
     /// Wraps a raw Objective-C pointer at FFI boundaries (`effects unsafe`).
     pub static fun fromRaw(_ address: u64) -> ObjCObject spec { effects unsafe } {
@@ -93,7 +93,7 @@ pub struct ObjCObject {
     /// Sends a 0-argument message returning an `ObjCObject` (`effects unsafe`).
     pub fun send0(_ selector: Str) -> ObjCObject spec { effects unsafe } {
         if Target.os == .linux || self.raw == 0 {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         ObjCObject(raw: ObjC.msg0(self.raw, selector))
     }
@@ -101,7 +101,7 @@ pub struct ObjCObject {
     /// Sends a 1-object-argument message returning an `ObjCObject` (`effects unsafe`).
     pub fun send1(_ selector: Str, _ arg0: ObjCObject) -> ObjCObject spec { effects unsafe } {
         if Target.os == .linux || self.raw == 0 {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         ObjCObject(raw: ObjC.msg1(self.raw, selector, arg0.raw))
     }
@@ -110,7 +110,7 @@ pub struct ObjCObject {
     pub fun send2(_ selector: Str, _ arg0: ObjCObject, _ arg1: ObjCObject) -> ObjCObject
     spec { effects unsafe } {
         if Target.os == .linux || self.raw == 0 {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         ObjCObject(raw: ObjC.msg2(self.raw, selector, arg0.raw, arg1.raw))
     }
@@ -118,7 +118,7 @@ pub struct ObjCObject {
     /// Sends a 1-integer-argument message returning an `ObjCObject` (`effects unsafe`).
     pub fun send1UInt(_ selector: Str, _ arg0: u64) -> ObjCObject spec { effects unsafe } {
         if Target.os == .linux || self.raw == 0 {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         ObjCObject(raw: ObjC.msg1(self.raw, selector, arg0))
     }
@@ -126,7 +126,7 @@ pub struct ObjCObject {
     /// Sends a 2-integer-argument message returning an `ObjCObject` (`effects unsafe`).
     pub fun send2UInt(_ selector: Str, _ arg0: u64, _ arg1: u64) -> ObjCObject spec { effects unsafe } {
         if Target.os == .linux || self.raw == 0 {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         ObjCObject(raw: ObjC.msg2(self.raw, selector, arg0, arg1))
     }
@@ -135,7 +135,7 @@ pub struct ObjCObject {
     pub fun send3UInt(_ selector: Str, _ arg0: u64, _ arg1: u64, _ arg2: u64) -> ObjCObject
     spec { effects unsafe } {
         if Target.os == .linux || self.raw == 0 {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         ObjCObject(raw: ObjC.msg3(self.raw, selector, arg0, arg1, arg2))
     }
@@ -144,7 +144,7 @@ pub struct ObjCObject {
     pub fun send4UInt(_ selector: Str, _ arg0: u64, _ arg1: u64, _ arg2: u64, _ arg3: u64) -> ObjCObject
     spec { effects unsafe } {
         if Target.os == .linux || self.raw == 0 {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         ObjCObject(raw: ObjC.msg4(self.raw, selector, arg0, arg1, arg2, arg3))
     }
@@ -154,7 +154,7 @@ pub struct ObjCObject {
         _ selector: Str, _ x: f64, _ y: f64, _ w: f64, _ h: f64, _ a: u64, _ b: u64, _ c: u64
     ) -> ObjCObject spec { effects unsafe } {
         if Target.os == .linux || self.raw == 0 {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         ObjCObject(raw: ObjC.msgRect3(self.raw, selector, x, y, w, h, a, b, c))
     }
@@ -303,7 +303,7 @@ pub struct ObjCObject {
     /// Retains an Objective-C object (`-retain`, `effects unsafe`).
     pub fun retainObject() -> ObjCObject spec { effects unsafe } {
         if Target.os == .linux || self.raw == 0 {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         ObjCObject(raw: ObjC.msg0(self.raw, "retain"))
     }
@@ -340,11 +340,11 @@ pub struct ObjCClass {
     /// Allocates and default-initializes an instance (`[[cls alloc] init]`, `effects unsafe`).
     pub fun allocInit() -> ObjCObject spec { effects unsafe } {
         if Target.os == .linux || self.raw == 0 {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         let allocated: u64 = ObjC.msg0(self.raw, "alloc")
         if allocated == 0 {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         ObjCObject(raw: ObjC.msg0(allocated, "init"))
     }
@@ -352,7 +352,7 @@ pub struct ObjCClass {
     /// Sends a 0-argument class message returning an `ObjCObject` (`effects unsafe`).
     pub fun send0(_ selector: Str) -> ObjCObject spec { effects unsafe } {
         if Target.os == .linux || self.raw == 0 {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         ObjCObject(raw: ObjC.msg0(self.raw, selector))
     }
@@ -360,7 +360,7 @@ pub struct ObjCClass {
     /// Sends a 1-integer-argument class message returning an `ObjCObject` (`effects unsafe`).
     pub fun send1UInt(_ selector: Str, _ arg0: u64) -> ObjCObject spec { effects unsafe } {
         if Target.os == .linux || self.raw == 0 {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         ObjCObject(raw: ObjC.msg1(self.raw, selector, arg0))
     }
@@ -368,7 +368,7 @@ pub struct ObjCClass {
     /// Sends a 1-object-argument class message returning an `ObjCObject` (`effects unsafe`).
     pub fun send1Object(_ selector: Str, _ arg0: ObjCObject) -> ObjCObject spec { effects unsafe } {
         if Target.os == .linux || self.raw == 0 {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         ObjCObject(raw: ObjC.msg1(self.raw, selector, arg0.raw))
     }
@@ -377,7 +377,7 @@ pub struct ObjCClass {
     pub fun send4UInt(_ selector: Str, _ arg0: u64, _ arg1: u64, _ arg2: u64, _ arg3: u64) -> ObjCObject
     spec { effects unsafe } {
         if Target.os == .linux || self.raw == 0 {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         ObjCObject(raw: ObjC.msg4(self.raw, selector, arg0, arg1, arg2, arg3))
     }
@@ -385,7 +385,7 @@ pub struct ObjCClass {
     /// Sends a 1-double-argument class message returning an `ObjCObject` (`effects unsafe`, e.g., `NSDate`).
     pub fun sendWithFloat1(_ selector: Str, _ value: f64) -> ObjCObject spec { effects unsafe } {
         if Target.os == .linux || self.raw == 0 {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         ObjCObject(raw: ObjC.msgWithFloat1(self.raw, selector, value))
     }
@@ -393,7 +393,7 @@ pub struct ObjCClass {
 
 suite "ObjCObject & ObjCClass null-safety guards" {
     test "null ObjCObject/ObjCClass fail closed without dispatching into libobjc" {
-        let nilObj: ObjCObject = ObjCObject.null()
+        let nilObj: ObjCObject = ObjCObject.null
         let nilCls = ObjCClass(raw: 0)
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let b: bool = unsafe { nilObj.callBool("description") }

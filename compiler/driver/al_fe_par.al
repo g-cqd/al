@@ -199,7 +199,7 @@ pub struct DriverFePar {
         let tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[9]) as *u64, count: 8_388_608) }
         let astPool: Span<u32> = unsafe { Span(((argPtr as *u64)[10]) as *u32, count: 33_554_432) }
         let extPool: Span<u32> = unsafe { Span(((argPtr as *u64)[11]) as *u32, count: 16_777_216) }
-        let syms: Span<u64> = unsafe { Span(((argPtr as *u64)[13]) as *u64, count: n > 512 ? 655_360 : (n > 128 ? 163_840 : 40_960)) }
+        let syms: Span<u64> = unsafe { Span(((argPtr as *u64)[13]) as *u64, count: n > 200 ? 655_360 : (n > 64 ? 163_840 : 40_960)) }
         var outMasks: Span<u64> = unsafe { Span(((argPtr as *u64)[14]) as *u64, count: 4096) }
         var wStats: Span<u64> = unsafe { Span(((argPtr as *u64)[16]) as *u64, count: 64) }
         let ruleMask: u64 = (argPtr as *u64)[17]
@@ -243,7 +243,7 @@ pub struct DriverFePar {
         let tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[9]) as *u64, count: 8_388_608) }
         let astPool: Span<u32> = unsafe { Span(((argPtr as *u64)[10]) as *u32, count: 33_554_432) }
         let extPool: Span<u32> = unsafe { Span(((argPtr as *u64)[11]) as *u32, count: 16_777_216) }
-        let syms: Span<u64> = unsafe { Span(((argPtr as *u64)[13]) as *u64, count: n > 512 ? 655_360 : (n > 128 ? 163_840 : 40_960)) }
+        let syms: Span<u64> = unsafe { Span(((argPtr as *u64)[13]) as *u64, count: n > 200 ? 655_360 : (n > 64 ? 163_840 : 40_960)) }
         var binPool: Span<u64> = unsafe { Span(((argPtr as *u64)[14]) as *u64, count: 33_554_432) }
         var binMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[15]) as *u32, count: 8192) }
         var wStats: Span<u64> = unsafe { Span(((argPtr as *u64)[16]) as *u64, count: 64) }

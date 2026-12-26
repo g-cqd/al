@@ -424,7 +424,7 @@ pub struct LlvmExprEmit {
         let es: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: btok, nameToken: mtok))
         if es != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, es) == 0x80 {
             let rty: u32 = SemaTable.symbolReturnType(syms, es)
-            let lty: LlvmTy = (rty == SemaTy.typeU64() || rty == SemaTy.typeI64()) ? LlvmTy.fromSema(rty) : LlvmTy.i32()
+            let lty: LlvmTy = (rty == SemaTy.typeU64 || rty == SemaTy.typeI64) ? LlvmTy.fromSema(rty) : LlvmTy.i32()
             return LlvmBuilder.iconst(&ir, &bst, lty, SemaDefaults.symbolEnumValue64(syms, es))
         }
         if LlvmExprP1.isZeroArgTypeValue(syms, es) { return LlvmExprP1.lowerConstCall(syms, ownerToken: btok, nameToken: mtok, symIdx: es, &ir, &bst, &cpool) }

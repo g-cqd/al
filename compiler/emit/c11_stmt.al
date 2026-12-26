@@ -120,7 +120,7 @@ pub struct C11StmtEmit {
         out: inout Span<u8>, cur: inout Span<u32>
     ) -> u32 {
         let ek: u32 = C11ExprOps.c11SpanElemKind(src, tokens, etok: etok)
-        let sty: u32 = ek == 2 ? SemaTy.typeSpanU64() : (ek == 1 ? SemaTy.typeSpanU32() : SemaTy.typeSpanU8())
+        let sty: u32 = ek == 2 ? SemaTy.typeSpanU64 : (ek == 1 ? SemaTy.typeSpanU32 : SemaTy.typeSpanU8)
         C11Buf.putCType(&out, &cur, sty)
         sty
     }
@@ -142,11 +142,11 @@ pub struct C11StmtEmit {
             if off < src.count && src[off] >= 65 && src[off] <= 90 {
                 C11Buf.putToken(src, tokens, typeTok, &out, &cur)
                 inferredOwner[0] = typeTok
-                return SemaTy.typeUser()
+                return SemaTy.typeUser
             }
         }
-        C11Buf.putCType(&out, &cur, SemaTy.typeU64())
-        SemaTy.typeU64()
+        C11Buf.putCType(&out, &cur, SemaTy.typeU64)
+        SemaTy.typeU64
     }
 
     private static fun emitInferredLocalType(
@@ -156,8 +156,8 @@ pub struct C11StmtEmit {
         let eff: u32 = (AstArena.nodeKind(ast, initNode) == AstKind.unary() && AstArena.nodeAux(ast, initNode) == 99) ? AstArena.nodeA(ast, initNode) : initNode
         let ik: u32 = AstArena.nodeKind(ast, eff)
         if ik == AstKind.boolLiteral() {
-            C11Buf.putCType(&out, &cur, SemaTy.typeBool())
-            return SemaTy.typeBool()
+            C11Buf.putCType(&out, &cur, SemaTy.typeBool)
+            return SemaTy.typeBool
         }
         if ik == AstKind.call() {
             return C11StmtEmit.emitInferredCallType(src, tokens, ast, initNode: eff, &out, &cur, &inferredOwner)
@@ -169,10 +169,10 @@ pub struct C11StmtEmit {
         if mOwner != 0xFFFF_FFFF {
             C11Buf.putToken(src, tokens, mOwner, &out, &cur)
             inferredOwner[0] = mOwner
-            return SemaTy.typeUser()
+            return SemaTy.typeUser
         }
-        C11Buf.putCType(&out, &cur, SemaTy.typeU64())
-        SemaTy.typeU64()
+        C11Buf.putCType(&out, &cur, SemaTy.typeU64)
+        SemaTy.typeU64
     }
 
     private static fun emitLetRhs(
@@ -201,7 +201,7 @@ pub struct C11StmtEmit {
         let ty: u32 = typeNode != 0
         ? C11Buf.putTypeNode(src, tokens, ast, typeNode, &out, &cur)
         : C11StmtEmit.emitInferredLocalType(src, tokens, ast, initNode: initNode, &out, &cur, &inferredOwner)
-        if ty == SemaTy.typeUser() && inferredOwner[0] != 0xFFFF_FFFF && cur.count >= 32 {
+        if ty == SemaTy.typeUser && inferredOwner[0] != 0xFFFF_FFFF && cur.count >= 32 {
             let ln = cur[6] as usize
             if ln < 12 {
                 cur[8 +% (ln *% 2)] = nt

@@ -436,7 +436,7 @@ pub struct DriverPar {
         }
         var bounds = Span<u32>.allocate(count: fileCount +% 2)
         let numUnits: usize = DriverPar.partitionUnits(binMeta, fileCount: fileCount, perFile: hasCache, &bounds)
-        let symCap: usize = fileCount > 512 ? 655_360 : (fileCount > 128 ? 163_840 : 40_960)
+        let symCap: usize = fileCount > 200 ? 655_360 : (fileCount > 64 ? 163_840 : 40_960)
         let syms: Span<u64> = unsafe { Span(((fileMeta[32_772] as u64) | ((fileMeta[32_773] as u64) << 32)) as *u64, count: symCap) }
         var apiH = Span<u64>(stack: 2)
         if hasCache {

@@ -14,7 +14,7 @@ use al.std.platform.gpu.device
 /// CPU reference execution (`CPUReferenceDevice`) in CI tests.
 /// `FormalSAT` verifies `align_page` never shrinks `bytes` on every conforming compute device.
 pub protocol ComputeDevice {
-    static fun isGPU() -> bool
+    static var isGPU: bool { get }
     static fun pageSize() -> usize
     static fun alignPage(_ bytes: usize) -> usize
     spec {
@@ -35,7 +35,7 @@ pub linear struct UnifiedBuffer: Releasable {
 /// Apple Silicon Metal GPU geometry, 16 KiB Unified Memory alignment & typed-throwing kernel dispatch (`Metal: ComputeDevice`).
 pub struct Metal: ComputeDevice, Sendable {
     /// Returns `true` because [[Metal]] dispatches compute kernels onto the Apple Silicon GPU.
-    pub static fun isGPU() -> bool
+    pub static var isGPU: bool
     spec { ensures result == true } { true }
 
     /// Apple Silicon hardware virtual memory page size is 16 KiB (`16_384` bytes).
@@ -219,7 +219,7 @@ pub struct CPUReferenceDevice: ComputeDevice {
     var dispatches: u32
 
     /// Returns `false` because [[CPUReferenceDevice]] executes deterministically on CPU without GPU hardware.
-    pub static fun isGPU() -> bool
+    pub static var isGPU: bool
     spec { ensures result == false } { false }
 
     /// Returns the 128-byte Apple Silicon CPU cache-line alignment unit (`128`).
@@ -266,7 +266,7 @@ suite "ComputeDevice Protocol (Metal & CPUReferenceDevice)" {
         let aligned: usize = Metal.alignPage((count as usize) * 4)
         let tg: u32 = Metal.optimalThreadgroup(count as u32)
         let groups: u32 = Metal.threadgroupsFor(count as u32, threadsPerGroup: tg)
-        expect(Metal.isGPU())
+        expect(Metal.isGPU)
         expect(Metal.pageSize() == 16384)
         expect(Metal.simdWidth() == 32)
         expect(Metal.maximumThreadsPerGroup() == 1024)
@@ -279,7 +279,7 @@ suite "ComputeDevice Protocol (Metal & CPUReferenceDevice)" {
     test "CPUReferenceDevice conforms to ComputeDevice for deterministic headless CI tests" {
         var dev = CPUReferenceDevice()
         let d1: u32 = dev.recordDispatch()
-        expect(!CPUReferenceDevice.isGPU())
+        expect(!CPUReferenceDevice.isGPU)
         expect(CPUReferenceDevice.pageSize() == 128)
         expect(CPUReferenceDevice.alignPage(1) == 128)
         expect(d1 == 1)

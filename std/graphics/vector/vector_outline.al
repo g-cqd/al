@@ -125,7 +125,7 @@ pub linear struct VectorOutline {
     /// Reads outline bounds and typographic metrics.
     pub fun metrics() -> VectorMetrics {
         if self.header == 0 {
-            return VectorMetrics.empty()
+            return VectorMetrics.empty
         }
         unsafe {
             let mf: *f32 = self.header

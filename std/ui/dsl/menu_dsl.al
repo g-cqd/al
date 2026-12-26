@@ -69,7 +69,7 @@ pub struct MenuEntry: Sendable {
     pub let checked: bool
 
     /// Sentinel entry returned on out-of-bounds reads.
-    pub static fun empty() -> MenuEntry {
+    pub static var empty: MenuEntry {
         MenuEntry(
             sectionID: 0, actionID: MenuAction.none,
             shortcut: KeyboardShortcut(keyCode: 0, modifiers: KeyModifiers.none),
@@ -210,10 +210,10 @@ pub linear struct MenuBar {
             role: .separator, enabled: false, checked: false
         )
     }
-    /// Reads the `MenuEntry` at `index` (or `MenuEntry.empty()` if out of bounds).
+    /// Reads the `MenuEntry` at `index` (or `MenuEntry.empty` if out of bounds).
     pub fun entryAt(_ index: u32) -> MenuEntry {
         if self.entries == 0 || index >= self.entryCount() {
-            return MenuEntry.empty()
+            return MenuEntry.empty
         }
         let base: u64 = (index as u64) * MenuBar.strideWords
         unsafe {
@@ -309,7 +309,7 @@ pub linear struct MenuBar {
 
     private static fun attachSubmenu(_ mainMenu: ObjCObject, menuCls: ObjCClass, itemCls: ObjCClass, title: Str) -> ObjCObject {
         if !PlatformKit.isMacOS {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         let holder: ObjCObject = unsafe { itemCls.allocInit() }
         let sub: ObjCObject = unsafe { menuCls.send0("alloc").send1("initWithTitle:", unsafe { ObjCRuntime.nsString(title) }) }

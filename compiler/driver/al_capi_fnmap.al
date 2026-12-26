@@ -193,7 +193,7 @@ pub struct DriverCapiFnMap {
 
     private static fun markCalleeRef(_ src: Span<u8>, _ toks: Span<u64>, ot: u32, nt: u32, cname: inout Span<u8>, refBits: inout Span<u64>) {
         if ot == 0xFFFF_FFDE { return }
-        if (ot & Wire.calleeTagMask()) == Wire.calleeTag() {
+        if (ot & Wire.calleeTagMask) == Wire.calleeTag {
             let key: u64 = (((ot & 0xFFFF) as u64) | ((nt as u64) << 16)) | 0x0001_0000_0000_0000
             DriverCapiFnMap.bloomMark(key: key, &refBits)
             return

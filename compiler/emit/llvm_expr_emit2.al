@@ -186,7 +186,7 @@ pub struct LlvmExprEmit2 {
         if thSym == 0xFFFF_FFFF {
             return
         }
-        bst[181] = SemaTable.symbolReturnType(syms, thSym) == SemaTy.typeUser() ? 1 : 0
+        bst[181] = SemaTable.symbolReturnType(syms, thSym) == SemaTy.typeUser ? 1 : 0
         bst[182] = SemaTable.symbolFileIdentifier(syms, thSym) == bst[78] ? SemaTable.symbolOwnerToken(syms, thSym) : 0xFFFF_FFFF
     }
 

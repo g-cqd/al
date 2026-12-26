@@ -177,7 +177,7 @@ pub struct SelfHostCheck {
         let isTestFn: bool = (AstArena.nodeKind(ast, functionNode) != AstKind.funDeclaration())
         if rep.count >= 7 {
             let fnAux: u32 = AstArena.nodeAux(ast, functionNode)
-            rep[6] = isTestFn ? 0 : (((fnAux & Wire.funDivFlag()) != 0 ? 1 : 0) | ((fnAux & 256) != 0 ? 2 : 0))
+            rep[6] = isTestFn ? 0 : (((fnAux & Wire.funDivFlag) != 0 ? 1 : 0) | ((fnAux & 256) != 0 ? 2 : 0))
         }
         let body: u32 = AstArena.nodeB(ast, functionNode)
         if body != 0 {
@@ -223,11 +223,11 @@ pub struct SelfHostCheck {
         if AstArena.nodeKind(ast, structNode) != AstKind.structDeclaration() {
             return false
         }
-        if (AstArena.nodeAux(ast, structNode) & Wire.structActorFlag()) != 0 {
+        if (AstArena.nodeAux(ast, structNode) & Wire.structActorFlag) != 0 {
             return true
         }
         let pref: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: AstArena.nodeToken(ast, structNode))
-        SemaTable.structHasW9BitByPrefix(syms, symCount: symbolCount, ownerPrefHash: pref, bit: Wire.symActorTypeBit())
+        SemaTable.structHasW9BitByPrefix(syms, symCount: symbolCount, ownerPrefHash: pref, bit: Wire.symActorTypeBit)
     }
 
     private static fun checkStructMethods(

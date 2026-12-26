@@ -25,13 +25,13 @@ struct MetalArchiveCache {
     spec { effects unsafe } {
         let fm: ObjCObject = ObjCRuntime.lookupClass("NSFileManager", image: .foundation).send0("defaultManager")
         if fm.isNull {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         // NSCachesDirectory = 13, NSUserDomainMask = 1, create = YES (1)
         let cachesUrl: ObjCObject = fm.send2UInt("URLsForDirectory:inDomains:", 13, 1)
             .send0("firstObject")
         if cachesUrl.isNull {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         cachesUrl.send1("URLByAppendingPathComponent:", ObjCRuntime.nsString("al_ui_pso_v5.metallib"))
     }
@@ -42,7 +42,7 @@ struct MetalArchiveCache {
         let archDesc: ObjCObject = ObjCRuntime.lookupClass("MTLBinaryArchiveDescriptor", image: .metal).allocInit()
         if url.isNull || archDesc.isNull {
             archDesc.releaseObject()
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         archDesc.callVoidObject("setUrl:", url)
         let existing: ObjCObject = device.send2UInt("newBinaryArchiveWithDescriptor:error:", archDesc.rawAddress, 0)

@@ -34,6 +34,7 @@ pub enum Phase {
     case idle
     case running
 
+    // al-lint: disable=prefer_computed_property
     pub fun isActive() -> bool { self == Phase.running }
 
     pub static fun initial() -> Phase { Phase.idle }

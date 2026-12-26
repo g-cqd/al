@@ -122,7 +122,7 @@ pub struct DriverLintDir {
             sawAnyToken = true
             if DriverLintDir.wordEq(src, from: start, to: i, "lint") {
                 if !sawSpecific {
-                    mask = 63
+                    mask = 8191
                 }
             } else if !DriverLintDir.isStyleOnlyRule(src, from: start, to: i) {
                 let bit: u64 = DriverLintDir.ruleMaskForWord(src, from: start, to: i)
@@ -133,7 +133,7 @@ pub struct DriverLintDir {
                 sawSpecific = true
             }
         }
-        sawAnyToken ? mask : 63
+        sawAnyToken ? mask : 8191
     }
 
     private static fun parseVerb(_ src: Span<u8>, at p: usize, to hi: usize) -> u64 {
@@ -178,9 +178,21 @@ pub struct DriverLintDir {
         mask == 0 ? 0 : (mask | (verb << 16) | (scope << 24))
     }
 
+    private static fun parseAlLintPragma(_ src: Span<u8>, from p0: usize, to lineHi: usize) -> u64 {
+        let p: usize = DriverLintDir.trimLeft(src, from: p0, to: lineHi)
+        if !DriverLintDir.startsWith(src, at: p, to: lineHi, "disable=") { return 0 }
+        let rs: usize = p +% 8
+        let re: usize = DriverLintDir.scanRuleWord(src, from: rs, to: lineHi)
+        let m: u64 = DriverLintDir.ruleMaskForWord(src, from: rs, to: re)
+        m == 0 ? 0 : (m | (2 << 16) | (2 << 24))
+    }
+
     private static fun parseLineDirective(_ src: Span<u8>, from cmtAt: usize, to lineHi: usize) -> u64 {
         if cmtAt +% 8 >= lineHi || src[cmtAt] != 47 || src[cmtAt +% 1] != 47 { return 0 }
         let c: usize = DriverLintDir.trimLeft(src, from: cmtAt +% 2, to: lineHi)
+        if DriverLintDir.startsWith(src, at: c, to: lineHi, "al-lint:") {
+            return DriverLintDir.parseAlLintPragma(src, from: c +% 8, to: lineHi)
+        }
         if !DriverLintDir.startsWith(src, at: c, to: lineHi, "style:") { return 0 }
         let p: usize = c +% 6
         let verb: u64 = DriverLintDir.parseVerb(src, at: p, to: lineHi)
@@ -262,24 +274,16 @@ pub struct DriverLintDir {
         let prevNext: u64 = state[1]
         state[1] = 0
         if d != 0 {
-            let m: u64 = d & 63
+            let m: u64 = d & 8191
             let v: u64 = (d >> 16) & 7
             let sc: u64 = (d >> 24) & 7
-            if v == 3 {
-                state[0] &= (63 ^ m)
-            }
-            else if sc == 2 {
-                state[1] = m
-            }
-            else if sc == 1 || sc == 3 {
-                state[0] |= m
-            }
+            if v == 3 { state[0] &= (8191 ^ m) }
+            else if sc == 2 { state[1] = m }
+            else if sc == 1 || sc == 3 { state[0] |= m }
             return
         }
         let trimmed: usize = DriverLintDir.trimLeft(src, from: lineStart, to: pos)
-        if trimmed == pos || cmtAt < pos {
-            state[1] = prevNext
-        }
+        if trimmed == pos || cmtAt < pos { state[1] = prevNext }
     }
 
     private static fun isLineFunctionSuppressed(_ src: Span<u8>, targetByte: usize, ruleBit: u64) -> bool {
@@ -315,15 +319,11 @@ pub struct DriverLintDir {
                 let cmtAt: usize = DriverLintDir.scanLineComment(src, from: lineStart, to: pos, &lex)
                 let d: u64 = cmtAt < pos ? DriverLintDir.parseLineDirective(src, from: cmtAt, to: pos) : 0
                 if d != 0 {
-                    let m: u64 = d & 63
+                    let m: u64 = d & 8191
                     let v: u64 = (d >> 16) & 7
                     let sc: u64 = (d >> 24) & 7
-                    if v == 3 {
-                        sup &= (63 ^ m)
-                    }
-                    else if sc == 3 {
-                        sup |= m
-                    }
+                    if v == 3 { sup &= (8191 ^ m) }
+                    else if sc == 3 { sup |= m }
                 }
                 if pos == src.count {
                     break
@@ -344,33 +344,26 @@ pub struct DriverLintDir {
             if tokenKind(tokens[i]) == 4 && !isNative {
                 let fm: u64 = SelfHostLinter.auditFunctionWith(src, tokens, at: i, maximumFunctionLines: maxFnLines, maximumComplexity: maxComplexity, checkTotal: checkTotal)
                 let off: usize = tokenOffset(tokens[i])
-                if (fm & 8) != 0 && !DriverLintDir.isLineFunctionSuppressed(src, targetByte: off, ruleBit: 8) {
-                    fnMask |= 8
-                }
-                if (fm & 16) != 0 && !DriverLintDir.isLineFunctionSuppressed(src, targetByte: off, ruleBit: 16) {
-                    fnMask |= 16
-                }
+                if (fm & 8) != 0 && !DriverLintDir.isLineFunctionSuppressed(src, targetByte: off, ruleBit: 8) { fnMask |= 8 }
+                if (fm & 16) != 0 && !DriverLintDir.isLineFunctionSuppressed(src, targetByte: off, ruleBit: 16) { fnMask |= 16 }
+                if (fm & 2048) != 0 && !DriverLintDir.isLineFunctionSuppressed(src, targetByte: off, ruleBit: 2048) { fnMask |= 2048 }
             }
         }
         fnMask
     }
 
-    /// Runs `SelfHostLinter` honoring `// style:disable:file` and per-function `// style:disable:next` directives.
+    /// Runs `SelfHostLinter` honoring `// style:disable:file` and per-function `// style:disable:next` / `// al-lint: disable=` directives.
     pub static fun lintModuleHonoringDirectives(
         _ src: Span<u8>, _ tokens: Span<u64>,
         maxFileLines: usize, maxFnLines: usize, maxComplexity: usize, checkTotal: bool
     ) -> u64 {
-        let raw: u64 = al_lint_module_with_limits(src, tokens, maxFileLines, maxFnLines, maxComplexity, checkTotal)
-        if raw == 0 {
-            return 0
-        }
+        let raw: u64 = SelfHostLinter.lintModuleWith(src, tokens, maximumFileLines: maxFileLines, maximumFunctionLines: maxFnLines, maximumComplexity: maxComplexity, checkTotal: checkTotal)
+        if raw == 0 { return 0 }
         let fileSup: u64 = DriverLintDir.fileSuppressedMask(src)
         let mask: u64 = raw & (8191 ^ fileSup)
-        if (mask & 24) == 0 {
-            return mask
-        }
+        if (mask & 2072) == 0 { return mask }
         let fnMask: u64 = DriverLintDir.auditAllFunsWithDirectives(src, tokens, maxFnLines: maxFnLines, maxComplexity: maxComplexity, checkTotal: checkTotal)
-        (mask & (8191 ^ 24)) | (fnMask & (8191 ^ fileSup))
+        (mask & (8191 ^ 2072)) | (fnMask & (8191 ^ fileSup))
     }
 
     private static fun pushRuleWord(_ name: Span<u8>, first: bool, out: inout Span<u8>, pos: usize) -> usize {
@@ -462,16 +455,19 @@ test "DriverLintDir accepts clean module and honors directive suppression" {
     let tn2: usize = al_lex_tokenize(badName, &toks, &scratch)
     let m1: u64 = DriverLintDir.lintModuleHonoringDirectives(badName, toks[0..tn2], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false)
     expect(m1 != 0)
-    // W0212 advisory scan fires on pure 0-arg getter `isEmpty()` / `getFoo()` and ignores mutating/consuming/@export/void/parameterized methods
+    // W0212 active default enforcement fires on pure O(1) 0-arg getter `isEmpty()` and respects protocol/extend/directive exemptions!
     let gSrc: Span<u8> = b"mod d\nstruct S { pub fun isEmpty() -> bool { true } }\n"
     let tn3: usize = al_lex_tokenize(gSrc, &toks, &scratch)
-    expect(DiagCodes.scanPreferComputedProps(gSrc, toks[0..tn3]) == 2048)
+    expect((DriverLintDir.lintModuleHonoringDirectives(gSrc, toks[0..tn3], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) & 2048) == 2048)
     var fixOut = Span<u8>(stack: 128)
     var fixCnt = Span<usize>(stack: 2)
     expect(DriverLintDir.migratePropsSource(gSrc, toks[0..tn3], &fixOut, &fixCnt) > 0 && fixCnt[0] == 1)
-    let okSrc: Span<u8> = b"mod d\n@export(\"C\") pub fun getVal() -> u32 { 1 }\nstruct S { pub mutating fun count() -> u32 { 0 } pub consuming fun len() -> u32 { 0 } pub fun isReady(_ x: u32) -> bool { x == 0 } pub fun hasWork() {} }\n"
+    let gSup: Span<u8> = b"mod d\nstruct S {\n    // al-lint: disable=prefer_computed_property\n    pub fun isEmpty() -> bool { true }\n}\n"
+    let tn3s: usize = al_lex_tokenize(gSup, &toks, &scratch)
+    expect(DriverLintDir.lintModuleHonoringDirectives(gSup, toks[0..tn3s], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) == 0)
+    let okSrc: Span<u8> = b"mod d\nprotocol P { fun isEmpty() -> bool }\nextend u32: P { pub static fun isSigned() -> bool { false } }\n@export(\"C\") pub fun getVal() -> u32 { 1 }\nstruct S { pub mutating fun count() -> u32 { 0 } pub consuming fun len() -> u32 { 0 } pub fun isReady(_ x: u32) -> bool { x == 0 } pub fun hasWork() {} }\n"
     let tn4: usize = al_lex_tokenize(okSrc, &toks, &scratch)
-    expect(DiagCodes.scanPreferComputedProps(okSrc, toks[0..tn4]) == 0)
+    expect(DriverLintDir.lintModuleHonoringDirectives(okSrc, toks[0..tn4], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) == 0)
     var fmtBuf = Span<u8>(stack: 64)
     expect(DriverLintDir.formatLintMask(2048, &fmtBuf) > 10 && fmtBuf[2] == 'p')
     expect(DriverLintDir.formatLintMask(4096, &fmtBuf) > 10 && fmtBuf[2] == 'w')

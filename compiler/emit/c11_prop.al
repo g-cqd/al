@@ -114,7 +114,7 @@ pub struct C11Prop {
     /// Returns the single expression node inside a `static let` constant body, or `0` if not scalar-foldable.
     pub static fun scalarStaticLetExpr(_ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32) -> u32
     spec { effects no_alloc, no_recursion } {
-        if (AstArena.nodeAux(ast, functionNode) & Wire.funConstFlag()) == 0 { return 0 }
+        if (AstArena.nodeAux(ast, functionNode) & Wire.funConstFlag) == 0 { return 0 }
         let body: u32 = AstArena.nodeB(ast, functionNode)
         if body == 0 || AstArena.nodeKind(ast, body) != AstKind.block() || AstArena.nodeB(ast, body) != 1 { return 0 }
         let off = AstArena.nodeA(ast, body) as usize
@@ -128,7 +128,7 @@ pub struct C11Prop {
     /// Returns `true` iff `functionNode` is a non-mutating instance computed getter (`funGetterFlag`, 1 receiver param).
     pub static fun isInstanceGetter(_ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32) -> bool
     spec { effects no_alloc, no_recursion } {
-        if (AstArena.nodeAux(ast, functionNode) & Wire.funGetterFlag()) == 0 { return false }
+        if (AstArena.nodeAux(ast, functionNode) & Wire.funGetterFlag) == 0 { return false }
         let meta = AstArena.nodeA(ast, functionNode) as usize
         meta +% 1 < extra.count && extra[meta +% 1] == 1
     }
@@ -136,7 +136,7 @@ pub struct C11Prop {
     /// Returns `true` iff `functionNode` is a computed setter (`funSetterFlag`, 2 params).
     pub static fun isInstanceSetter(_ ast: Span<u32>, functionNode: u32) -> bool
     spec { effects no_alloc, no_recursion } {
-        (AstArena.nodeAux(ast, functionNode) & Wire.funSetterFlag()) != 0
+        (AstArena.nodeAux(ast, functionNode) & Wire.funSetterFlag) != 0
     }
 
     /// Indexes a struct's fields, `static var`, `static let`, and instance computed getters into `cur[64..1024)`.
@@ -158,7 +158,9 @@ pub struct C11Prop {
                 let ftNode: u32 = AstArena.nodeA(ast, m)
                 let fty: u32 = SemaTable.resolveType(src, tokens, ast, ftNode)
                 let rH: u32 = (fty >= 13 && fty <= 16) ? C11Prop.hash32(src, tokens, AstArena.nodeToken(ast, ftNode)) : 0
-                C11Prop.recordEntry(ownerH: ownerH, memberH: mH, kind: C11Prop.kindStructField(), retH: rH, &cur)
+                if rH != 0 {
+                    C11Prop.recordEntry(ownerH: ownerH, memberH: mH, kind: C11Prop.kindStructField(), retH: rH, &cur)
+                }
             } else if mk == AstKind.funDeclaration() {
                 C11Prop.indexStructFun(src, tokens, ast, extra, ownerH: ownerH, memberH: mH, fnNode: m, &cur)
             }
@@ -176,11 +178,11 @@ pub struct C11Prop {
         let retNode: u32 = extra[meta +% 2]
         let rty: u32 = SemaTable.resolveType(src, tokens, ast, retNode)
         let retH: u32 = (rty >= 13 && rty <= 16) ? C11Prop.hash32(src, tokens, AstArena.nodeToken(ast, retNode)) : 0
-        if (aux & Wire.funConstFlag()) != 0 {
+        if (aux & Wire.funConstFlag) != 0 {
             let isScalar: bool = C11Prop.scalarStaticLetExpr(ast, extra, functionNode: fnNode) != 0
             let k: u32 = isScalar ? C11Prop.kindStaticMacro() : C11Prop.kindStaticFn()
             C11Prop.recordEntry(ownerH: ownerH, memberH: memberH, kind: k, retH: retH, &cur)
-        } else if (aux & Wire.funGetterFlag()) != 0 {
+        } else if (aux & Wire.funGetterFlag) != 0 {
             let k: u32 = pCount == 0 ? C11Prop.kindStaticFn() : C11Prop.kindInstGetter()
             C11Prop.recordEntry(ownerH: ownerH, memberH: memberH, kind: k, retH: retH, &cur)
         }

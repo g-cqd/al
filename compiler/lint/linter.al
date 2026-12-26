@@ -279,6 +279,9 @@ pub struct SelfHostLinter {
         if LintChecks.hasRedundantInlineDit(src, tokens, funPos: funPosition, specPos: j) {
             mask |= 256
         }
+        if DiagCodes.isPreferComputedPropAt(src, tokens, funPos: funPosition) {
+            mask |= 2048
+        }
         let bodyPos: usize = SelfHostLinter.skipSpecBlock(src, tokens, at: j)
         mask |= SelfHostLinter.checkInlineBudget(src, tokens, funPos: funPosition, bodyPos: bodyPos)
         mask | SelfHostLinter.auditBodyWith(src, tokens, at: bodyPos, maximumFunctionLines: maximumFunctionLines, maximumComplexity: maximumComplexity)

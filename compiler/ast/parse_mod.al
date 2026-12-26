@@ -126,7 +126,7 @@ pub struct AstModParser {
             return AstModMembers.parseStruct(src, tokens, &ast, &extra, &st, isPublic: flags)
         }
         if AstArena.tokenIsWord(src, cur, 0x726F746361, len: 5) {
-            return AstModMembers.parseStruct(src, tokens, &ast, &extra, &st, isPublic: flags | Wire.structActorFlag())
+            return AstModMembers.parseStruct(src, tokens, &ast, &extra, &st, isPublic: flags | Wire.structActorFlag)
         }
         if dk == 7 {
             return AstModMembers.parseEnum(src, tokens, &ast, &extra, &st, isPublic: flags & 1)

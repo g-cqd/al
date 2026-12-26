@@ -23,7 +23,7 @@ pub enum IOError: Sendable {
 /// Protocol seam abstracting file I/O so code defaults to `PosixFileSystem` in production
 /// and injects `InMemoryFileSystem` (zero-disk + fault injection) in tests.
 pub protocol FileSystem {
-    static fun isInMemory() -> bool
+    static var isInMemory: bool { get }
     static fun defaultMode() -> u32
     spec {
         ensures result == 420
@@ -180,7 +180,7 @@ pub linear struct File: Releasable {
 /// Live Darwin / POSIX [[FileSystem]] backed directly by `open`/`write`/`read`/`close`/`unlink`.
 pub struct PosixFileSystem: FileSystem, Sendable {
     /// Returns `false` because [[PosixFileSystem]] writes directly to the host OS filesystem.
-    pub static fun isInMemory() -> bool
+    pub static var isInMemory: bool
     spec { ensures result == false } { false }
 
     /// Default safe POSIX file mode (`0644` = `420`).
@@ -199,7 +199,7 @@ pub struct InMemoryFileSystem: FileSystem {
     var injectedErrno: i32
 
     /// Returns `true` because [[InMemoryFileSystem]] never touches host disk storage.
-    pub static fun isInMemory() -> bool
+    pub static var isInMemory: bool
     spec { ensures result == true } { true }
 
     /// Default safe POSIX file mode (`0644` = `420`).
@@ -236,7 +236,7 @@ pub struct InMemoryFileSystem: FileSystem {
     ///         default { -1 }
     ///     }
     /// }
-    /// code == 13 && InMemoryFileSystem.isInMemory()
+    /// code == 13 && InMemoryFileSystem.isInMemory
     /// ```
     ///
     /// @param errnoCode POSIX `errno` integer to surface via [[IOError.permissionDenied]].
@@ -278,8 +278,8 @@ suite "FileSystem Protocol (Linear File + Typed throws(IOError) & InMemoryFileSy
             }
         }
         try fs.recordWrite(16)
-        expect(!PosixFileSystem.isInMemory())
-        expect(InMemoryFileSystem.isInMemory())
+        expect(!PosixFileSystem.isInMemory)
+        expect(InMemoryFileSystem.isInMemory)
         expect(fs.openCount == 2)
         expect(fs.bytesWritten == 80)
         expect(caughtErrno == 13)

@@ -15,7 +15,7 @@ use al.std.core.ops
 
 /// A type with values that support addition, subtraction, and an additive identity (`zero`).
 pub protocol AdditiveArithmetic: Equatable {
-    static fun zero() -> Self
+    static var zero: Self { get }
     operator fun +(self, _ other: Self) -> Self
     operator fun -(self, _ other: Self) -> Self
 }
@@ -41,7 +41,7 @@ pub protocol Strideable: Comparable {
 
 /// An integer type with binary representation, bitwise operations, and quotient/remainder arithmetic.
 pub protocol BinaryInteger: Hashable, Numeric, Strideable {
-    static fun isSigned() -> bool
+    static var isSigned: bool { get }
     static fun bitWidth() -> u32
 }
 
@@ -77,9 +77,9 @@ pub protocol FloatingPoint: SignedNumeric, Strideable {
 pub protocol BinaryFloatingPoint: FloatingPoint, ExpressibleByFloatLiteral {}
 
 extend AdditiveArithmetic {
-    /// `true` when this value equals `Self.zero()`.
+    /// `true` when this value equals `Self.zero`.
     pub var isAdditiveZero: bool spec { effects no_alloc, no_recursion } {
-        self == Self.zero()
+        self == Self.zero
     }
 }
 
@@ -102,12 +102,12 @@ extend FixedWidthInteger {
 
 extend u32: FixedWidthInteger, UnsignedInteger {
     /// Additive identity `0`.
-    pub static fun zero() -> u32
+    pub static var zero: u32
     spec { effects no_alloc, no_recursion } { 0 }
     /// `true` when `self == 0`.
     pub var isAdditiveZero: bool spec { effects no_alloc, no_recursion } { self == 0 }
     /// `false` (`u32` is unsigned).
-    pub static fun isSigned() -> bool
+    pub static var isSigned: bool
     spec { effects no_alloc, no_recursion } { false }
     /// Fixed width in bits (`32`).
     pub static fun bitWidth() -> u32
@@ -150,12 +150,12 @@ extend u32: FixedWidthInteger, UnsignedInteger {
 
 extend u64: FixedWidthInteger, UnsignedInteger {
     /// Additive identity `0`.
-    pub static fun zero() -> u64
+    pub static var zero: u64
     spec { effects no_alloc, no_recursion } { 0 }
     /// `true` when `self == 0`.
     pub var isAdditiveZero: bool spec { effects no_alloc, no_recursion } { self == 0 }
     /// `false` (`u64` is unsigned).
-    pub static fun isSigned() -> bool
+    pub static var isSigned: bool
     spec { effects no_alloc, no_recursion } { false }
     /// Fixed width in bits (`64`).
     pub static fun bitWidth() -> u32
@@ -186,12 +186,12 @@ extend u64: FixedWidthInteger, UnsignedInteger {
 
 extend i64: FixedWidthInteger, SignedInteger {
     /// Additive identity `0`.
-    pub static fun zero() -> i64
+    pub static var zero: i64
     spec { effects no_alloc, no_recursion } { 0 }
     /// `true` when `self == 0`.
     pub var isAdditiveZero: bool spec { effects no_alloc, no_recursion } { self == 0 }
     /// `true` (`i64` is signed).
-    pub static fun isSigned() -> bool
+    pub static var isSigned: bool
     spec { effects no_alloc, no_recursion } { true }
     /// Fixed width in bits (`64`).
     pub static fun bitWidth() -> u32

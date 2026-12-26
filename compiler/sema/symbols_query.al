@@ -143,7 +143,7 @@ pub struct SemaQuery {
             return false
         }
         let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
-        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symOwnedReceiverBit()) & 1) != 0
+        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symOwnedReceiverBit) & 1) != 0
     }
 
     /// Returns `true` iff symbol `symbolIndex` has an exclusive `mutating` receiver (`symMutatingSelfBit`).
@@ -153,7 +153,7 @@ pub struct SemaQuery {
             return false
         }
         let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
-        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symMutatingSelfBit()) & 1) != 0
+        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symMutatingSelfBit) & 1) != 0
     }
 
     /// Returns the stored hash key at word 0 of symbol `symbolIndex` (for per-param enum prefix lookups).
@@ -187,7 +187,7 @@ pub struct SemaQuery {
             return false
         }
         let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
-        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symLinearTypeBit()) & 1) != 0
+        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symLinearTypeBit) & 1) != 0
     }
 
     /// Returns `true` iff struct symbol `symbolIndex` was declared `local` (non-escaping, bit 53).
@@ -197,7 +197,7 @@ pub struct SemaQuery {
             return false
         }
         let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
-        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symLocalTypeBit()) & 1) != 0
+        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symLocalTypeBit) & 1) != 0
     }
 
     /// Returns `true` iff function symbol `symbolIndex` uses the zero-global register `throws(E)` ABI (`%al_throw`).
@@ -207,7 +207,7 @@ pub struct SemaQuery {
             return false
         }
         let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
-        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symRegThrowsBit()) & 1) != 0
+        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symRegThrowsBit) & 1) != 0
     }
 
     /// Returns the compact register struct return type (`%al_reg1..4`, IDs `45..48`) for struct symbol `ownerPrefHash`
@@ -238,7 +238,7 @@ pub struct SemaQuery {
 
     /// Returns the compact register struct return type (`%al_obj1..4` -> `45..48`, else `13`) for a function symbol.
     pub static fun symbolCompactReturnTyId(_ syms: Span<u64>, symCount: u32, _ symbolIndex: u32) -> u32 {
-        if symbolIndex == 0xFFFF_FFFF || SemaDefaults.symbolReturnType(syms, symbolIndex) != SemaTy.typeUser() {
+        if symbolIndex == 0xFFFF_FFFF || SemaDefaults.symbolReturnType(syms, symbolIndex) != SemaTy.typeUser {
             return 13
         }
         let pref: u64 = SemaQuery.symbolReturnOwnerHash(syms, symbolIndex)
@@ -252,7 +252,7 @@ pub struct SemaQuery {
             return false
         }
         let idx: usize = ((symbolIndex as usize) *% stride) +% 9
-        idx < syms.count && ((syms[idx] >> Wire.symSynthEqBit()) & 1) != 0
+        idx < syms.count && ((syms[idx] >> Wire.symSynthEqBit) & 1) != 0
     }
 
     /// Returns `true` iff symbol `symbolIndex` is an auto-synthesized `fun hash(into:)` (eligible for inline register POD hashing).
@@ -262,7 +262,7 @@ pub struct SemaQuery {
             return false
         }
         let idx: usize = ((symbolIndex as usize) *% stride) +% 9
-        idx < syms.count && ((syms[idx] >> Wire.symSynthHashBit()) & 1) != 0
+        idx < syms.count && ((syms[idx] >> Wire.symSynthHashBit) & 1) != 0
     }
 
     /// Returns `true` iff `syms` contains a struct with `ownerPrefHash` that has word-9 bit `bit` set (`O(1)`).
@@ -282,7 +282,7 @@ pub struct SemaQuery {
             return false
         }
         let b: usize = (s as usize) *% SemaMeta.symStride(syms)
-        b +% 9 < syms.count && ((syms[b +% 9] >> Wire.symSendableBit()) & 1) == 0
+        b +% 9 < syms.count && ((syms[b +% 9] >> Wire.symSendableBit) & 1) == 0
     }
 
     /// Returns the flattened word count (`1..8`) iff the struct with `ownerPrefHash` is opportunistic POD `Equatable`/`Hashable`-eligible (bit 61), else `0` (`O(1)`).
@@ -292,7 +292,7 @@ pub struct SemaQuery {
             return 0
         }
         let b: usize = (s as usize) *% SemaMeta.symStride(syms)
-        if b +% 9 >= syms.count || ((syms[b +% 9] >> Wire.symPodEqHashBit()) & 1) == 0 {
+        if b +% 9 >= syms.count || ((syms[b +% 9] >> Wire.symPodEqHashBit) & 1) == 0 {
             return 0
         }
         let w = (syms[b +% 5] & 0xFFFF_FFFF) as u32
@@ -306,7 +306,7 @@ pub struct SemaQuery {
             return false
         }
         let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
-        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symGetterBit()) & 1) != 0
+        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symGetterBit) & 1) != 0
     }
 
     /// Returns `true` iff symbol `symbolIndex` is a computed-property getter or setter (never callable as a method).
@@ -316,7 +316,7 @@ pub struct SemaQuery {
             return false
         }
         let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
-        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symGetterBit()) & 3) != 0
+        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symGetterBit) & 3) != 0
     }
 
     /// Returns `true` iff a `.name` dot-alias slot had colliding constant declarations from multiple types.
@@ -373,13 +373,13 @@ pub struct SemaQuery {
         let stride: usize = SemaMeta.symStride(syms)
         let sbase: usize = (symbolIndex as usize) *% stride
         if pIndex >= 16 || sbase +% 3 >= syms.count {
-            return SemaTy.typeU64()
+            return SemaTy.typeU64
         }
         if stride >= 8 {
             if pIndex < 8 {
                 return ((syms[sbase +% 3] >> ((pIndex *% 8) as u64)) & 0xFF) as u32
             }
-            return sbase +% 4 < syms.count ? (((syms[sbase +% 4] >> (((pIndex -% 8) *% 8) as u64)) & 0xFF) as u32) : SemaTy.typeU64()
+            return sbase +% 4 < syms.count ? (((syms[sbase +% 4] >> (((pIndex -% 8) *% 8) as u64)) & 0xFF) as u32) : SemaTy.typeU64
         }
         ((syms[sbase +% 3] >> ((pIndex *% 4) as u64)) & 0xF) as u32
     }

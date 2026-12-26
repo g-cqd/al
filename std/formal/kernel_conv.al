@@ -41,7 +41,7 @@ pub struct MlttConv: Sendable {
                     return TermTag.invalid()
                 }
                 let tTag: u32 = nodes[(targetW as usize) *% 4]
-                if tTag == TermTag.zero() {
+                if tTag == TermTag.zero {
                     cur = nodes[off +% 1] & 0xFFFF
                     continue
                 }
@@ -87,7 +87,7 @@ pub struct MlttConv: Sendable {
         if tag == TermTag.natRec() {
             return MlttConv.defEqNatRec(o1: o1, o2: o2, depth: depth, &nodes, &meta)
         }
-        tag == TermTag.natTy() || tag == TermTag.zero()
+        tag == TermTag.natTy() || tag == TermTag.zero
     }
 
     /// Definitional equality (`t1 ≡ t2`) up to `β`/`ι`-reduction (`WHNF`).
@@ -136,7 +136,7 @@ suite "MlttConv Definitional Equality & Universe Levels" {
         MlttTerm.initArena(maxNodes: 64, &meta)
         let s0: u32 = MlttTerm.mkNode(tag: TermTag.sort(), a: 0, b: 0, c: 0, &nodes, &meta)
         let s0Copy: u32 = MlttTerm.mkNode(tag: TermTag.sort(), a: 0, b: 0, c: 0, &nodes, &meta)
-        let zero: u32 = MlttTerm.mkNode(tag: TermTag.zero(), a: 0, b: 0, c: 0, &nodes, &meta)
+        let zero: u32 = MlttTerm.mkNode(tag: TermTag.zero, a: 0, b: 0, c: 0, &nodes, &meta)
         let v0: u32 = MlttTerm.mkVar(0, &nodes, &meta)
         let idLam: u32 = MlttTerm.mkNode(tag: TermTag.lam(), a: s0, b: v0, c: 0, &nodes, &meta)
         let appZero: u32 = MlttTerm.mkNode(tag: TermTag.app(), a: idLam, b: zero, c: 0, &nodes, &meta)

@@ -33,7 +33,7 @@ pub struct DriverCapiOps {
     private static fun isObjCPrefix(_ name: Span<u8>) -> bool { name.count >= 6 && name[0] == 79 && name[1] == 98 && name[2] == 106 && name[3] == 67 && name[4] == 95 && name[5] == 95 }
 
     private static fun lookupOrDefineCallee(_ api: Span<u64>, _ ct: Span<u64>, ot: u32, nt: u32, _ cname: Span<u8>) -> u64 {
-        if (ot & Wire.calleeTagMask()) == Wire.calleeTag() {
+        if (ot & Wire.calleeTagMask) == Wire.calleeTag {
             return DriverCapiDecl.fnMapGet(ct, ot: ot, nt: nt)
         }
         let ex: u64 = DriverCapiNames.c2(api[11], ct[18], cname.rawPtr as u64)
@@ -77,7 +77,7 @@ pub struct DriverCapiOps {
     }
 
     private static fun isTrapCallee(ot: u32, nt: u32, _ cname: Span<u8>) -> bool {
-        (ot == 0xFFFF_FFDF && nt == 0xFFFF_FF95) || ((ot & Wire.calleeTagMask()) != Wire.calleeTag() && DriverFS.strEquals(cname.ptr, "UnsafeRawBuffer__trap"))
+        (ot == 0xFFFF_FFDF && nt == 0xFFFF_FF95) || ((ot & Wire.calleeTagMask) != Wire.calleeTag && DriverFS.strEquals(cname.ptr, "UnsafeRawBuffer__trap"))
     }
 
     private static fun maybeMarkCallCc(_ api: Span<u64>, _ ct: Span<u64>, ot: u32, nt: u32, _ cname: Span<u8>, callee: u64, callV: u64) {
@@ -98,7 +98,7 @@ pub struct DriverCapiOps {
         fnVal: u64, _ vregs: Span<u64>, _ cpool: Span<u32>, off: usize, ot: u32, nt: u32, argc: usize, retTyId: u32
     ) -> u64 {
         var cname = Span<u8>(stack: 192)
-        if (ot & Wire.calleeTagMask()) != Wire.calleeTag() {
+        if (ot & Wire.calleeTagMask) != Wire.calleeTag {
             DriverCapiNames.buildFnName(src, toks, flags: 0, testId: 0, ownerTok: ot, nameTok: nt, renameMain: false, &cname)
         }
         let callee: u64 = DriverCapiOps.lookupOrDefineCallee(api, ct, ot: ot, nt: nt, cname)

@@ -36,7 +36,7 @@ pub struct LlvmComputedOps {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, key: u64,
         _ args: Span<u32>, _ types: Span<u32>, argc: usize, returnType: LlvmTy
     ) -> LlvmVal {
-        let ot: u32 = Wire.calleeTag() | ((key & Wire.calleeKeyMask()) as u32)
+        let ot: u32 = Wire.calleeTag | ((key & Wire.calleeKeyMask) as u32)
         let nt = ((key >> 16) & 0xFFFF_FFFF) as u32
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ot, nameToken: nt, args, types, argc: argc, returnType: returnType)
     }
@@ -193,7 +193,7 @@ pub struct LlvmComputedOps {
     }
 
     /// Opportunistically emits branchless POD `==`/`!=` whenever no MANUAL `operator ==` exists
-    /// (`opSym == 0xFFFF_FFFF` OR auto-synthesized by `ValueDeriveSynth`) and the struct carries `Wire.symPodEqHashBit()`.
+    /// (`opSym == 0xFFFF_FFFF` OR auto-synthesized by `ValueDeriveSynth`) and the struct carries `Wire.symPodEqHashBit`.
     pub static fun tryEmitOpportunisticPodEq(
         _ syms: Span<u64>, ownerPref: u64, opH: u64, op: u32, l: LlvmVal, r: LlvmVal,
         ir: inout Span<u64>, bst: inout Span<u32>
@@ -243,7 +243,7 @@ pub struct LlvmComputedOps {
             return 0
         }
         if argc == 0 && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x6469, len: 2) {
-            if !SemaTable.structHasW9BitByPrefix(syms, symCount: bst[25], ownerPrefHash: recvPref, bit: Wire.symIdentifiableBit()) {
+            if !SemaTable.structHasW9BitByPrefix(syms, symCount: bst[25], ownerPrefHash: recvPref, bit: Wire.symIdentifiableBit) {
                 return 0
             }
             let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHashFromPrefix(recvPref, src, tokens, nameToken: mtok))

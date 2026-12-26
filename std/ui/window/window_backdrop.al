@@ -66,7 +66,7 @@ pub linear struct WindowBackdropHost {
     private static fun makeNSColor(_ rgba: u32) -> ObjCObject spec { effects unsafe } {
         let cg: u64 = WindowBackdropHost.makeCGColor(rgba)
         if cg == 0 {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSColor", image: .appKit)
         let col: ObjCObject = cls.send1UInt("colorWithCGColor:", cg)
@@ -78,7 +78,7 @@ pub linear struct WindowBackdropHost {
         let cls: ObjCClass = ObjCRuntime.lookupClass(className, image: .appKit)
         let v: ObjCObject = unsafe { cls.allocInit() }
         if v.isNull {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         unsafe { v.callVoidRect("setFrame:", 0.0, 0.0, w, h) }
         unsafe { v.callVoidUInt("setAutoresizingMask:", 18) }
@@ -88,7 +88,7 @@ pub linear struct WindowBackdropHost {
     private static fun makeVisualEffectView(thickness: u32, w: f64, h: f64) -> ObjCObject {
         let v: ObjCObject = WindowBackdropHost.allocAppKitView("NSVisualEffectView", w: w, h: h)
         if v.isNull {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         let _m: bool = unsafe { ObjCRuntime.setUIntIfSupported(v, selector: "setMaterial:", value: thickness as u64) }
         let _b: bool = unsafe { ObjCRuntime.setUIntIfSupported(v, selector: "setBlendingMode:", value: 0) }
@@ -113,11 +113,11 @@ pub linear struct WindowBackdropHost {
 
     private static fun makeTintView(tintRGBA: u32, w: f64, h: f64) -> ObjCObject spec { effects unsafe } {
         if (tintRGBA & 255) == 0 {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         let view: ObjCObject = WindowBackdropHost.allocAppKitView("NSView", w: w, h: h)
         if view.isNull {
-            return ObjCObject.null()
+            return ObjCObject.null
         }
         view.callVoidUInt("setWantsLayer:", 1)
         let layer: ObjCObject = view.send0("layer")
@@ -150,7 +150,7 @@ pub linear struct WindowBackdropHost {
     }
 
     private fun installBackdropViews(_ style: WindowStyle, frameView: ObjCObject, content: ObjCObject, bw: f64, bh: f64) spec { effects unsafe } {
-        var baseView = ObjCObject.null()
+        var baseView = ObjCObject.null
         if style.kind == WindowMaterialKind.systemMaterial {
             baseView = WindowBackdropHost.makeVisualEffectView(thickness: style.thickness, w: bw, h: bh)
         } else if style.kind == WindowMaterialKind.liquidGlass {

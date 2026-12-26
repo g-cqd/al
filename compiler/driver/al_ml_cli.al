@@ -5,11 +5,17 @@
 /// - `al audit --boundaries [--json] [--auto] <file.al>`
 mod compiler.driver.al_ml_cli
 
+use compiler.ast.arena
+use compiler.ast.parse_mod
 use compiler.driver.al_fs
 use compiler.emit.bindgen_emit
+use compiler.lexer.lexer
+use compiler.parser.cursor
 use compiler.verify.binary_audit
 use compiler.verify.boundary_audit
 use compiler.verify.profile_prove
+use compiler.verify.suggest_specs
+use compiler.verify.witness_pbt
 
 /// `al` CLI orchestrator for `al bindgen` and `al audit --boundaries`.
 pub struct DriverMlCli {
@@ -184,9 +190,7 @@ pub struct DriverMlCli {
         0
     }
 
-    private static fun binaryFormatStr(_ fmtCode: u32) -> Str {
-        fmtCode == 1 ? "macho64" : (fmtCode == 2 ? "elf64" : "unknown")
-    }
+    private static fun binaryFormatStr(_ fmtCode: u32) -> Str { fmtCode == 1 ? "macho64" : (fmtCode == 2 ? "elf64" : "unknown") }
 
     private static fun printBinaryAudit(
         t0: u64, isJson: bool, _ binPath: Str, _ trapSt: Span<u32>, _ symSt: Span<u32>, _ binRep: Span<u32>
@@ -266,11 +270,9 @@ pub struct DriverMlCli {
     private static fun runAuditBinary(t0: u64, isJson: bool, isStrict: bool, allowMask: u32, _ binPath: Str) -> i32 {
         var buf = Span<u8>(heap: 16_777_216)
         let nb: usize = DriverFS.readFileInto(binPath, &buf, at: 0)
-        if nb == 0xFFFF_FFFF || nb == 0 {
-            buf.deallocate()
+        if nb == 0xFFFF_FFFF || nb == 0 { buf.deallocate()
             DriverFS.printStr("al-trust-boundary-binary: cannot read binary\n")
-            return 2
-        }
+            return 2 }
         var trapSt = Span<u32>(stack: 6)
         var symSt = Span<u32>(stack: 5)
         var binRep = Span<u32>(stack: 4)
@@ -296,30 +298,186 @@ pub struct DriverMlCli {
             else if DriverFS.strEquals(a, "--allow-mask") && i +% 1 < argc {
                 i +%= 1
                 flags[1] = DriverMlCli.parseU32Dec(unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) })
-            } else if DriverFS.strLength(a) > 0 && (a as *u8)[0] != '-' {
-                target = a
-            }
+            } else if DriverFS.strLength(a) > 0 && (a as *u8)[0] != '-' { target = a }
             i +%= 1
         }
         target
     }
 
-    /// Dispatches `al bindgen ...` and `al audit --boundaries [--binary] ...` (`-1` if unmatched).
+    private static fun printTokWord(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) {
+        if (tokIdx as usize) >= tokens.count { return }
+        let t: u64 = tokens[tokIdx as usize]
+        let off: usize = tokenOffset(t)
+        let len: usize = tokenLength(t)
+        if off +% len <= src.count { let _w: bool = DriverFS.writeAll(1, src[off..(off +% len)], byteCount: len) }
+    }
+
+    private static fun runSuggestSpecsForFn(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, fnNode: u32,
+        out: inout Span<u8>, totalBox: inout Span<u32>
+    ) {
+        var outLen = Span<usize>(stack: 1)
+        let n: u32 = SuggestSpecs.suggestForFunction(src, tokens, ast, extra, fnNode: fnNode, &out, &outLen)
+        if n == 0 { return }
+        DriverFS.printStr("  fun ")
+        DriverMlCli.printTokWord(src, tokens, tokIdx: AstArena.nodeToken(ast, fnNode))
+        DriverFS.printStr(":\n")
+        let _w: bool = DriverFS.writeAll(1, out, byteCount: outLen[0])
+        totalBox[0] +%= n
+    }
+
+    /// Runs `al verify --suggest-specs <file.al>` (`t678`): synthesizes semver-safe `requires` / `guard` clauses via `SuggestSpecs`.
+    pub static fun runSuggestSpecs(t0: u64, _ filePath: Str) -> i32 {
+        var src = Span<u8>(heap: 524_288)
+        let nb: usize = DriverFS.readFileInto(filePath, &src, at: 0)
+        if nb == 0xFFFF_FFFF || nb == 0 { src.deallocate()
+            DriverFS.printStr("al verify --suggest-specs: cannot read file\n")
+            return 2 }
+        var toks = Span<u64>(heap: 131_072)
+        var scratch = Span<u8>(stack: 64)
+        let tn: usize = al_lex_tokenize(src[0..nb], &toks, &scratch)
+        var ast = Span<u32>(heap: 262_144)
+        var extra = Span<u32>(heap: 131_072)
+        var st = Span<u32>(stack: 12)
+        let root: u32 = AstModParser.parseModule(src[0..nb], toks[0..tn], &ast, &extra, &st)
+        var out = Span<u8>(stack: 4096)
+        var total = Span<u32>(stack: 1)
+        let dOff = AstArena.nodeA(ast, root) as usize
+        let dCnt = AstArena.nodeB(ast, root) as usize
+        for i in 0..dCnt {
+            if dOff +% i >= extra.count { break }
+            let d: u32 = extra[dOff +% i]
+            let dk: u32 = AstArena.nodeKind(ast, d)
+            if dk == AstKind.funDeclaration() {
+                DriverMlCli.runSuggestSpecsForFn(src[0..nb], toks[0..tn], ast, extra, fnNode: d, &out, &total)
+            } else if dk == AstKind.structDeclaration() {
+                let mOff = AstArena.nodeA(ast, d) as usize
+                let mCnt = AstArena.nodeB(ast, d) as usize
+                for j in 0..mCnt {
+                    if mOff +% j < extra.count && AstArena.nodeKind(ast, extra[mOff +% j]) == AstKind.funDeclaration() {
+                        DriverMlCli.runSuggestSpecsForFn(src[0..nb], toks[0..tn], ast, extra, fnNode: extra[mOff +% j], &out, &total)
+                    }
+                }
+            }
+        }
+        DriverFS.printStr("al verify --suggest-specs: ")
+        DriverFS.printU32(total[0])
+        DriverFS.printStr(" suggestions for ")
+        DriverFS.printStr(filePath)
+        DriverFS.printStr(" (")
+        DriverFS.printMs(DriverFS.nowNs() -% t0)
+        DriverFS.printStr(")\n")
+        extra.deallocate()
+        ast.deallocate()
+        toks.deallocate()
+        src.deallocate()
+        0
+    }
+
+    private static fun emitPbtTapeForFn(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, fnNode: u32, cntBox: inout Span<u32>
+    ) {
+        let meta = AstArena.nodeA(ast, fnNode) as usize
+        if meta +% 1 >= extra.count { return }
+        let pOff = extra[meta] as usize
+        let pCnt = extra[meta +% 1] as usize
+        if pCnt == 0 { return }
+        let n: usize = pCnt <= 16 ? pCnt : 16
+        var pH = Span<u64>(stack: 16)
+        var tape = Span<u64>(stack: 16)
+        for i in 0..n {
+            if pOff +% i >= extra.count { break }
+            let pt: u32 = AstArena.nodeToken(ast, extra[pOff +% i])
+            let off: usize = (pt as usize) < tokens.count ? tokenOffset(tokens[pt as usize]) : 0
+            let len: usize = (pt as usize) < tokens.count ? tokenLength(tokens[pt as usize]) : 0
+            pH[i] = (off +% len <= src.count) ? WitnessPbt.hashVarName(src[off..(off +% len)]) : (i as u64)
+            let sampleVal: i64 = (i == 0) ? 0 : ((i as i64) *% 17)
+            tape[i] = WitnessPbt.encodeChoice(val: sampleVal, lo: 0, hi: 4096)
+        }
+        let dig: u64 = WitnessPbt.tapeDigest(tape, len: n)
+        DriverFS.printStr("  pbt_tape fun=")
+        DriverMlCli.printTokWord(src, tokens, tokIdx: AstArena.nodeToken(ast, fnNode))
+        DriverFS.printStr(" words=[")
+        for i in 0..n {
+            if i > 0 { DriverFS.printStr(",") }
+            DriverFS.printU32(tape[i] as u32)
+        }
+        DriverFS.printStr("] digest=")
+        DriverFS.printU32((dig & 0xFFFF_FFFF) as u32)
+        DriverFS.printStr("\n")
+        cntBox[0] +%= 1
+    }
+
+    /// Runs `al verify-witness --pbt-tape <file.al>` (`t678`): emits deterministic `PbtTape` replay words via `WitnessPbt`.
+    pub static fun runVerifyWitnessPbt(t0: u64, _ filePath: Str) -> i32 {
+        var src = Span<u8>(heap: 524_288)
+        let nb: usize = DriverFS.readFileInto(filePath, &src, at: 0)
+        if nb == 0xFFFF_FFFF || nb == 0 { src.deallocate()
+            DriverFS.printStr("al verify-witness --pbt-tape: cannot read file\n")
+            return 2 }
+        var toks = Span<u64>(heap: 131_072)
+        var scratch = Span<u8>(stack: 64)
+        let tn: usize = al_lex_tokenize(src[0..nb], &toks, &scratch)
+        var ast = Span<u32>(heap: 262_144)
+        var extra = Span<u32>(heap: 131_072)
+        var st = Span<u32>(stack: 12)
+        let root: u32 = AstModParser.parseModule(src[0..nb], toks[0..tn], &ast, &extra, &st)
+        var cnt = Span<u32>(stack: 1)
+        let dOff = AstArena.nodeA(ast, root) as usize
+        let dCnt = AstArena.nodeB(ast, root) as usize
+        for i in 0..dCnt {
+            if dOff +% i < extra.count && AstArena.nodeKind(ast, extra[dOff +% i]) == AstKind.funDeclaration() {
+                DriverMlCli.emitPbtTapeForFn(src[0..nb], toks[0..tn], ast, extra, fnNode: extra[dOff +% i], &cnt)
+            }
+        }
+        DriverFS.printStr("al verify-witness --pbt-tape: ")
+        DriverFS.printU32(cnt[0])
+        DriverFS.printStr(" tapes for ")
+        DriverFS.printStr(filePath)
+        DriverFS.printStr(" (")
+        DriverFS.printMs(DriverFS.nowNs() -% t0)
+        DriverFS.printStr(")\n")
+        extra.deallocate()
+        ast.deallocate()
+        toks.deallocate()
+        src.deallocate()
+        0
+    }
+
+    private static fun findTargetWithFlag(argc: i32, _ argv: Str, _ wantFlag: Str) -> Str {
+        var saw = false
+        var target: Str = ""
+        for i in 2..(argc as usize) {
+            let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
+            if DriverFS.strEquals(a, wantFlag) { saw = true }
+            else if DriverFS.strLength(a) > 0 && (a as *u8)[0] != '-' { target = a }
+        }
+        saw ? target : ""
+    }
+
+    private static fun tryVerifyExt(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
+        if argc < 4 { return -1 }
+        if DriverFS.strEquals(cmd, "verify") {
+            let t: Str = DriverMlCli.findTargetWithFlag(argc: argc, argv, "--suggest-specs")
+            if DriverFS.strLength(t) > 0 { return DriverMlCli.runSuggestSpecs(t0: t0, t) }
+        }
+        if DriverFS.strEquals(cmd, "verify-witness") {
+            let t: Str = DriverMlCli.findTargetWithFlag(argc: argc, argv, "--pbt-tape")
+            if DriverFS.strLength(t) > 0 { return DriverMlCli.runVerifyWitnessPbt(t0: t0, t) }
+        }
+        -1
+    }
+
+    /// Dispatches `al verify --suggest-specs`, `al verify-witness --pbt-tape`, `al bindgen`, and `al audit --boundaries [--binary]` (`-1` if unmatched).
     pub static fun tryMlCli(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
-        if DriverFS.strEquals(cmd, "bindgen") {
-            return DriverMlCli.runBindgen(t0: t0, argc: argc, argv)
-        }
-        if argc < 4 || !DriverFS.strEquals(cmd, "audit") {
-            return -1
-        }
+        let vRc: i32 = DriverMlCli.tryVerifyExt(t0: t0, argc: argc, argv, cmd)
+        if vRc >= 0 { return vRc }
+        if DriverFS.strEquals(cmd, "bindgen") { return DriverMlCli.runBindgen(t0: t0, argc: argc, argv) }
+        if argc < 4 || !DriverFS.strEquals(cmd, "audit") { return -1 }
         var flags = Span<u32>(stack: 2)
         let target: Str = DriverMlCli.parseAuditArgs(argc: argc, argv, &flags)
-        if (flags[0] & 1) == 0 || DriverFS.strLength(target) == 0 {
-            return -1
-        }
-        if (flags[0] & 8) != 0 {
-            return DriverMlCli.runAuditBinary(t0: t0, isJson: (flags[0] & 2) != 0, isStrict: (flags[0] & 16) != 0, allowMask: flags[1], target)
-        }
+        if (flags[0] & 1) == 0 || DriverFS.strLength(target) == 0 { return -1 }
+        if (flags[0] & 8) != 0 { return DriverMlCli.runAuditBinary(t0: t0, isJson: (flags[0] & 2) != 0, isStrict: (flags[0] & 16) != 0, allowMask: flags[1], target) }
         DriverMlCli.runAuditBoundaries(t0: t0, isJson: (flags[0] & 2) != 0, isAuto: (flags[0] & 4) != 0, target)
     }
 }

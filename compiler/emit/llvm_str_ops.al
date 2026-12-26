@@ -93,7 +93,7 @@ pub struct LlvmStrOps {
                 return LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ownerToken, nameToken: LlvmStrOps.stringLiteralInitSynthTok(), ar, at, argc: 1, returnType: LlvmTy.fromIdentifier(cRetId)))
             }
             let fh: u64 = LlvmStrOps.stringLiteralFnMapHash(ownerPrefix)
-            let ot: u32 = Wire.calleeTag() | ((fh & Wire.calleeKeyMask()) as u32)
+            let ot: u32 = Wire.calleeTag | ((fh & Wire.calleeKeyMask) as u32)
             let nt = ((fh >> 16) & 0xFFFF_FFFF) as u32
             return LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ot, nameToken: nt, ar, at, argc: 1, returnType: LlvmTy.fromIdentifier(cRetId)))
         }

@@ -196,8 +196,8 @@ pub struct LlvmBinPack {
     /// Packs method/divergence/visibility/alwaysinline/readonly-self flags into the binary record header flags word.
     pub static fun packFnFlags(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, ownerToken: u32, pOffset: usize, pCount: usize) -> u32 {
         let faux: u32 = AstArena.nodeAux(ast, functionNode)
-        let isDiv: bool = (faux & Wire.funDivFlag()) != 0 || LlvmProto.hasUnboundedForCond(ast, extra, blockN: AstArena.nodeB(ast, functionNode), depth: 0)
-        let isRoSelf: bool = ownerToken != 0xFFFF_FFFF && pCount > 0 && pOffset < extra.count && (AstArena.nodeAux(ast, extra[pOffset]) & 3) == 2 && (AstArena.nodeAux(ast, extra[pOffset]) & Wire.paramOwnedFlag()) == 0
+        let isDiv: bool = (faux & Wire.funDivFlag) != 0 || LlvmProto.hasUnboundedForCond(ast, extra, blockN: AstArena.nodeB(ast, functionNode), depth: 0)
+        let isRoSelf: bool = ownerToken != 0xFFFF_FFFF && pCount > 0 && pOffset < extra.count && (AstArena.nodeAux(ast, extra[pOffset]) & 3) == 2 && (AstArena.nodeAux(ast, extra[pOffset]) & Wire.paramOwnedFlag) == 0
         let isAlwaysInline: bool = LlvmBinPack.hasInlineAlwaysAttr(src, tokens, nameToken: AstArena.nodeToken(ast, functionNode))
         (ownerToken != 0xFFFF_FFFF ? 1 : 0) | (isDiv ? 8 : 0) | (isAlwaysInline ? 64 : 0) | ((faux & 8) != 0 ? 128 : 0) | (isRoSelf ? 512 : 0)
     }

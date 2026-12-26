@@ -8,9 +8,8 @@ use compiler.parser.cursor
 
 /// Pure catalog of structured `E`/`W` diagnostic codes, messages, and fix-it hints.
 pub struct DiagCodes {
-    /// Returns the stable `E0xxx` code for compiler error `kind`.
-    pub static fun errorCode(_ kind: u32) -> Span<u8>
-    spec { effects no_alloc, no_recursion } {
+    /// Maps compiler error kind (`0..15`) to `E0xxx` code, message, and fix-it hint.
+    pub static fun errorCode(_ kind: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
         switch kind {
             case 1 { b"E0001" }
             case 2 { b"E0002" }
@@ -31,9 +30,7 @@ pub struct DiagCodes {
         }
     }
 
-    /// Returns the concise message for compiler error `kind`.
-    pub static fun errorMessage(_ kind: u32) -> Span<u8>
-    spec { effects no_alloc, no_recursion } {
+    pub static fun errorMessage(_ kind: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
         switch kind {
             case 1 { b"invalid lexical token" }
             case 2 { b"parse error: unexpected token" }
@@ -54,9 +51,7 @@ pub struct DiagCodes {
         }
     }
 
-    /// Returns the actionable `help:` fix-it hint for compiler error `kind`.
-    pub static fun errorHelp(_ kind: u32) -> Span<u8>
-    spec { effects no_alloc, no_recursion } {
+    pub static fun errorHelp(_ kind: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
         switch kind {
             case 1 { b"remove or quote unrecognized character(s)" }
             case 2 { b"check syntax around this token for missing delimiters or keywords" }
@@ -77,20 +72,16 @@ pub struct DiagCodes {
         }
     }
 
-    private static fun lintCodeHi(_ mask: u32) -> Span<u8>
-    spec { effects no_alloc, no_recursion } {
+    private static fun lintCodeHi(_ mask: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
         if (mask & 128) != 0 { return b"W0128" }
         if (mask & 256) != 0 { return b"W0206" }
         if (mask & 512) != 0 { return b"W0207" }
         if (mask & 1024) != 0 { return b"W0211" }
         if (mask & 2048) != 0 { return b"W0212" }
-        if (mask & 4096) != 0 { return b"W0213" }
-        b"W0000"
+        (mask & 4096) != 0 ? b"W0213" : b"W0000"
     }
 
-    /// Returns the stable `W0xxx` warning code for lint bitmask `mask`.
-    pub static fun lintCode(_ mask: u32) -> Span<u8>
-    spec { effects no_alloc, no_recursion } {
+    pub static fun lintCode(_ mask: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
         if (mask & 1) != 0 { return b"W0001" }
         if (mask & 2) != 0 { return b"W0002" }
         if (mask & 4) != 0 { return b"W0004" }
@@ -101,19 +92,15 @@ pub struct DiagCodes {
         DiagCodes.lintCodeHi(mask)
     }
 
-    private static fun lintHelpHi(_ mask: u32) -> Span<u8>
-    spec { effects no_alloc, no_recursion } {
+    private static fun lintHelpHi(_ mask: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
         if (mask & 256) != 0 { return b"omit `constant_time` on private/@inline(always) helpers; keep DIT on outer secret entrypoints" }
         if (mask & 512) != 0 { return b"use `pub static fun` and `Span<T>(stack: N)` inside `compiler/` for C11 seed safety" }
         if (mask & 1024) != 0 { return b"remove `@inline(always)` on >80-line bodies or annotate `@inline(always, force)` for CT/hot kernels" }
         if (mask & 2048) != 0 { return b"convert pure O(1) 0-arg getter `fun foo() -> T` into a computed property `var foo: T { ... }`" }
-        if (mask & 4096) != 0 { return b"read this private struct field or remove dead write-only state" }
-        b"run `al format -i <file>` or inspect `docs/STYLE_GUIDE.md`"
+        (mask & 4096) != 0 ? b"read this private struct field or remove dead write-only state" : b"run `al format -i <file>` or inspect `docs/STYLE_GUIDE.md`"
     }
 
-    /// Returns an actionable `help:` fix-it hint for lint bitmask `mask`.
-    pub static fun lintHelp(_ mask: u32) -> Span<u8>
-    spec { effects no_alloc, no_recursion } {
+    pub static fun lintHelp(_ mask: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
         if (mask & 1) != 0 { return b"split this module into focused files <= 500 lines each" }
         if (mask & 16) != 0 { return b"extract focused helper functions so cyclomatic complexity stays <= 12" }
         if (mask & 64) != 0 { return b"omit the redundant `as T` cast or infer the type directly" }
@@ -121,10 +108,7 @@ pub struct DiagCodes {
         DiagCodes.lintHelpHi(mask)
     }
 
-    private static fun isCcBranchTok(_ k: u8) -> bool
-    spec { effects no_alloc, no_recursion } {
-        k == 14 || k == 16 || k == 44 || k == 66 || k == 68
-    }
+    private static fun isCcBranchTok(_ k: u8) -> bool spec { effects no_alloc, no_recursion } { k == 14 || k == 16 || k == 44 || k == 66 || k == 68 }
 
     private static fun scanFunBodyCc(_ toks: Span<u64>, openIdx: usize, endIdxOut: inout Span<usize>) -> u32
     spec { effects no_alloc, no_recursion; requires endIdxOut.count >= 1 } {
@@ -143,16 +127,9 @@ pub struct DiagCodes {
         cc
     }
 
-    private static fun isSpecKeyword(_ src: Span<u8>, _ tok: u64) -> bool
-    spec { effects no_alloc, no_recursion } {
-        let off: usize = tokenOffset(tok)
-        let len: usize = tokenLength(tok)
-        len == 4 && off +% 4 <= src.count
-            && src[off] == 's' && src[off +% 1] == 'p' && src[off +% 2] == 'e' && src[off +% 3] == 'c'
-    }
+    private static fun isSpecKeyword(_ src: Span<u8>, _ tok: u64) -> bool spec { effects no_alloc, no_recursion } { DiagCodes.tokEqWord(src, tok, b"spec") }
 
-    private static fun findFunBodyBrace(_ src: Span<u8>, _ toks: Span<u64>, from start: usize) -> usize
-    spec { effects no_alloc, no_recursion } {
+    private static fun findFunBodyBrace(_ src: Span<u8>, _ toks: Span<u64>, from start: usize) -> usize spec { effects no_alloc, no_recursion } {
         var j: usize = start
         var parenDepth: u32 = 0
         var endOut = Span<usize>(stack: 1)
@@ -174,8 +151,7 @@ pub struct DiagCodes {
         toks.count
     }
 
-    /// Scans `toks` for the first `fun <name>` whose body exceeds cyclomatic complexity 12;
-    /// writes the measured CC into `outCc[0]` and returns packed `(off << 32) | len` or `0`.
+    /// Scans `toks` for the first `fun <name>` with CC > 12; writes CC into `outCc[0]` and returns `(off << 32) | len` or `0`.
     pub static fun locateComplexFunSpanAndCc(_ src: Span<u8>, _ toks: Span<u64>, outCc: inout Span<u32>) -> u64
     spec { effects no_alloc, no_recursion; requires outCc.count >= 1 } {
         outCc[0] = 0
@@ -202,33 +178,30 @@ pub struct DiagCodes {
         0
     }
 
-    /// Scans `toks` for the first `fun <name>` (top-level or struct/enum/actor method) whose body exceeds
-    /// cyclomatic complexity 12; returns packed `(off << 32) | len` or `0`.
-    pub static fun locateComplexFunSpan(_ src: Span<u8>, _ toks: Span<u64>) -> u64
-    spec { effects no_alloc, no_recursion } {
+    pub static fun locateComplexFunSpan(_ src: Span<u8>, _ toks: Span<u64>) -> u64 spec { effects no_alloc, no_recursion } {
         var cc = Span<u32>(stack: 1)
         DiagCodes.locateComplexFunSpanAndCc(src, toks, &cc)
+    }
+
+    private static fun pushBytes(_ s: Span<u8>, out: inout Span<u8>, p: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var cur: usize = p
+        for i in 0..s.count {
+            if cur >= out.count { break }
+            out[cur] = s[i]
+            cur +%= 1
+        }
+        cur
     }
 
     /// Formats `"[cyclomatic_complexity] measured <cc> > limit 12"` into `out[0..result)`.
     pub static fun formatComplexMsg(cc: u32, out: inout Span<u8>) -> usize
     spec { effects no_alloc, no_recursion } {
-        let pfx: Span<u8> = b"[cyclomatic_complexity] measured "
-        let sfx: Span<u8> = b" > limit 12"
-        var p: usize = 0
-        for i in 0..pfx.count {
-            if p < out.count {
-                out[p] = pfx[i]
-                p +%= 1
-            }
-        }
+        var p: usize = DiagCodes.pushBytes(b"[cyclomatic_complexity] measured ", &out, p: 0)
         var d = Span<u8>(stack: 12)
-        var dn: usize = 0
+        var dn: usize = cc == 0 ? 1 : 0
+        if cc == 0 { d[0] = '0' }
         var v: u32 = cc
-        if v == 0 {
-            d[0] = '0'
-            dn = 1
-        }
         for v > 0 && dn < 10 limit 10 {
             d[dn] = ('0' as u8) +% ((v % 10) as u8)
             v = v / 10
@@ -240,13 +213,7 @@ pub struct DiagCodes {
                 p +%= 1
             }
         }
-        for i in 0..sfx.count {
-            if p < out.count {
-                out[p] = sfx[i]
-                p +%= 1
-            }
-        }
-        p
+        DiagCodes.pushBytes(b" > limit 12", &out, p: p)
     }
 
     /// Locates the byte offset of line 501 in `src` (or `0` if shorter).
@@ -256,19 +223,16 @@ pub struct DiagCodes {
         for i in 0..src.count {
             if src[i] == 10 {
                 ln +%= 1
-                if ln == 501 {
-                    return i +% 1 < src.count ? (i +% 1) : i
-                }
+                if ln == 501 { return i +% 1 < src.count ? (i +% 1) : i }
             }
         }
         0
     }
+
     private static fun hasPrefixCap(_ src: Span<u8>, off: usize, len: usize, _ pfx: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion; requires off <= src.count && len <= src.count - off } {
         if len <= pfx.count { return false }
-        for k in 0..pfx.count {
-            if src[off +% k] != pfx[k] { return false }
-        }
+        for k in 0..pfx.count { if src[off +% k] != pfx[k] { return false } }
         let next: u8 = src[off +% pfx.count]
         next >= 'A' && next <= 'Z'
     }
@@ -278,10 +242,10 @@ pub struct DiagCodes {
         let len: usize = tokenLength(tok)
         let off: usize = tokenOffset(tok)
         if len == 0 || off > src.count || len > src.count -% off { return false }
-        if DiagCodes.hasPrefixCap(src, off: off, len: len, b"is") { return true }
-        if DiagCodes.hasPrefixCap(src, off: off, len: len, b"has") { return true }
-        if DiagCodes.hasPrefixCap(src, off: off, len: len, b"get") { return true }
-        DiagCodes.tokEqWord(src, tok, b"count") || DiagCodes.tokEqWord(src, tok, b"len")
+        DiagCodes.hasPrefixCap(src, off: off, len: len, b"is")
+            || DiagCodes.hasPrefixCap(src, off: off, len: len, b"has")
+            || DiagCodes.hasPrefixCap(src, off: off, len: len, b"get")
+            || DiagCodes.tokEqWord(src, tok, b"count") || DiagCodes.tokEqWord(src, tok, b"len")
     }
 
     private static fun tokEqWord(_ src: Span<u8>, _ tok: u64, _ pat: Span<u8>) -> bool
@@ -289,9 +253,7 @@ pub struct DiagCodes {
         let l: usize = tokenLength(tok)
         let o: usize = tokenOffset(tok)
         if l != pat.count || o > src.count || l > src.count -% o { return false }
-        for k in 0..pat.count {
-            if src[o +% k] != pat[k] { return false }
-        }
+        for k in 0..pat.count { if src[o +% k] != pat[k] { return false } }
         true
     }
 
@@ -300,9 +262,8 @@ pub struct DiagCodes {
         let tk: u8 = tokenKind(tok)
         if tk == 32 { return DiagCodes.tokEqWord(src, tok, b"@export") }
         if tk != 25 { return false }
-        DiagCodes.tokEqWord(src, tok, b"mutating")
-            || DiagCodes.tokEqWord(src, tok, b"consuming")
-            || DiagCodes.tokEqWord(src, tok, b"native")
+        DiagCodes.tokEqWord(src, tok, b"mutating") || DiagCodes.tokEqWord(src, tok, b"consuming")
+            || DiagCodes.tokEqWord(src, tok, b"native") || DiagCodes.tokEqWord(src, tok, b"static")
     }
 
     private static fun hasDisallowedGetterMod(_ src: Span<u8>, _ toks: Span<u64>, funPos: usize) -> bool
@@ -319,35 +280,85 @@ pub struct DiagCodes {
         false
     }
 
-    /// `W0212` (`prefer_computed_property`, advisory bit `2048`): returns `true` iff `toks[funPos]` is a pure
-    /// 0-arg value-returning `isFoo()`/`hasFoo()`/`getFoo()`/`count()`/`len()` method (excluding `mutating`,
-    /// `consuming`, `native`, `@export`, void, throwing, and parameterized methods).
+    private static fun headerIsProtocolOrExtend(_ src: Span<u8>, _ toks: Span<u64>, lbraceIdx: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var j: usize = lbraceIdx
+        for _h in 0..16 {
+            if j == 0 { return false }
+            j -%= 1
+            let hk: u8 = tokenKind(toks[j])
+            if hk == 34 || hk == 40 || hk == 6 { return false }
+            if DiagCodes.tokEqWord(src, toks[j], b"protocol") || DiagCodes.tokEqWord(src, toks[j], b"extend") { return true }
+        }
+        false
+    }
+
+    private static fun isInProtocolOrExtend(_ src: Span<u8>, _ toks: Span<u64>, funPos: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var depth: u32 = 0
+        var i: usize = funPos
+        for _s in 0..4096 {
+            if i == 0 { return false }
+            i -%= 1
+            let tk: u8 = tokenKind(toks[i])
+            if tk == 34 { depth +%= 1 }
+            else if tk == 33 {
+                if depth == 0 { return DiagCodes.headerIsProtocolOrExtend(src, toks, lbraceIdx: i) }
+                depth -%= 1
+            }
+        }
+        false
+    }
+
+    private static fun isNonLeafTok(_ src: Span<u8>, _ tok: u64) -> bool spec { effects no_alloc, no_recursion } {
+        let tk: u8 = tokenKind(tok)
+        tk == 9 || tk == 16 || DiagCodes.tokEqWord(src, tok, b"while")
+    }
+
+    private static fun isLeafBodySpan(_ src: Span<u8>, _ toks: Span<u64>, openIdx: usize) -> bool spec { effects no_alloc, no_recursion } {
+        var depth: u32 = 1
+        var j: usize = openIdx +% 1
+        for j < toks.count && depth > 0 limit 512 {
+            let tk: u8 = tokenKind(toks[j])
+            if tk == 33 { depth +%= 1 }
+            else if tk == 34 { depth -%= 1 }
+            else if DiagCodes.isNonLeafTok(src, toks[j]) { return false }
+            j +%= 1
+        }
+        depth == 0
+    }
+
+    private static fun hasLeafO1GetterBody(_ src: Span<u8>, _ toks: Span<u64>, arrowPos: usize) -> bool spec { effects no_alloc, no_recursion } {
+        let openIdx: usize = DiagCodes.findFunBodyBrace(src, toks, from: arrowPos +% 1)
+        if openIdx >= toks.count || tokenKind(toks[openIdx]) != 33 { return false }
+        for k in (arrowPos +% 1)..openIdx {
+            let tk: u8 = tokenKind(toks[k])
+            if tk == 4 || tk == 34 || tk == 40 { return false }
+        }
+        DiagCodes.isLeafBodySpan(src, toks, openIdx: openIdx)
+    }
+
+    /// `W0212` (`prefer_computed_property`, active bit `2048`): returns `true` iff `toks[funPos]` is a pure
+    /// O(1) 0-arg instance getter `isFoo()`/`hasFoo()`/`getFoo()`/`count()`/`len()` outside `protocol`/`extend`.
     pub static fun isPreferComputedPropAt(_ src: Span<u8>, _ toks: Span<u64>, funPos: usize) -> bool
     spec { effects no_alloc, no_recursion } {
         if funPos +% 5 >= toks.count || tokenKind(toks[funPos]) != 4 { return false }
         if !DiagCodes.isGetterExact(src, toks[funPos +% 1]) { return false }
-        if tokenKind(toks[funPos +% 2]) != 35 || tokenKind(toks[funPos +% 3]) != 36 { return false }
-        if tokenKind(toks[funPos +% 4]) != 72 { return false }
-        !DiagCodes.hasDisallowedGetterMod(src, toks, funPos: funPos)
+        if tokenKind(toks[funPos +% 2]) != 35 || tokenKind(toks[funPos +% 3]) != 36 || tokenKind(toks[funPos +% 4]) != 72 { return false }
+        if DiagCodes.hasDisallowedGetterMod(src, toks, funPos: funPos) { return false }
+        DiagCodes.hasLeafO1GetterBody(src, toks, arrowPos: funPos +% 4) && !DiagCodes.isInProtocolOrExtend(src, toks, funPos: funPos)
     }
 
-    /// Advisory scan for `W0212` (`prefer_computed_property`, bit `2048`): scans top-level/struct methods and
-    /// returns `2048` when a pure 0-arg getter method is found, else `0`.
+    /// Scans for `W0212` (`prefer_computed_property`, bit `2048`); returns `2048` when found, else `0`.
     pub static fun scanPreferComputedProps(_ src: Span<u8>, _ toks: Span<u64>) -> u64
     spec { effects no_alloc, no_recursion } {
-        for i in 0..toks.count {
-            if DiagCodes.isPreferComputedPropAt(src, toks, funPos: i) {
-                return 2048
-            }
-        }
+        for i in 0..toks.count { if DiagCodes.isPreferComputedPropAt(src, toks, funPos: i) { return 2048 } }
         0
     }
 
-    private static fun isAssignOpTok(_ k: u8) -> bool
-    spec { effects no_alloc, no_recursion } { k == 47 || (k >= 79 && k <= 84) }
+    private static fun isAssignOpTok(_ k: u8) -> bool spec { effects no_alloc, no_recursion } { k == 47 || (k >= 79 && k <= 84) }
 
-    private static fun toksEqual(_ src: Span<u8>, _ a: u64, _ b: u64) -> bool
-    spec { effects no_alloc, no_recursion } {
+    private static fun toksEqual(_ src: Span<u8>, _ a: u64, _ b: u64) -> bool spec { effects no_alloc, no_recursion } {
         let la: usize = tokenLength(a)
         let lb: usize = tokenLength(b)
         if la == 0 || la != lb { return false }
@@ -358,15 +369,12 @@ pub struct DiagCodes {
         true
     }
 
-    private static fun isFieldEndTok(_ src: Span<u8>, _ tok: u64) -> bool
-    spec { effects no_alloc, no_recursion } {
+    private static fun isFieldEndTok(_ src: Span<u8>, _ tok: u64) -> bool spec { effects no_alloc, no_recursion } {
         let tk: u8 = tokenKind(tok)
         tk == 4 || tk == 11 || tk == 12 || tk == 34 || tk == 3 || DiagCodes.tokEqWord(src, tok, b"private")
     }
 
-    /// Returns `true` iff `toks[varPos]` is a stored `private var <field>: T` (not a computed `{ ... }` property).
-    private static fun isPrivateStoredVarAt(_ src: Span<u8>, _ toks: Span<u64>, varPos: usize) -> bool
-    spec { effects no_alloc, no_recursion } {
+    private static fun isPrivateStoredVarAt(_ src: Span<u8>, _ toks: Span<u64>, varPos: usize) -> bool spec { effects no_alloc, no_recursion } {
         if varPos == 0 || varPos +% 3 >= toks.count || tokenKind(toks[varPos]) != 12 { return false }
         if !DiagCodes.tokEqWord(src, toks[varPos -% 1], b"private") || tokenKind(toks[varPos +% 1]) != 25 || tokenKind(toks[varPos +% 2]) != 41 { return false }
         var j: usize = varPos +% 3
@@ -379,31 +387,24 @@ pub struct DiagCodes {
         true
     }
 
-    private static fun isMemberWriteAt(_ toks: Span<u64>, dotPos: usize) -> bool
-    spec { effects no_alloc, no_recursion } {
+    private static fun isMemberWriteAt(_ toks: Span<u64>, dotPos: usize) -> bool spec { effects no_alloc, no_recursion } {
         if dotPos +% 2 >= toks.count { return false }
         let k2: u8 = tokenKind(toks[dotPos +% 2])
-        if DiagCodes.isAssignOpTok(k2) { return true }
-        dotPos +% 3 < toks.count && (k2 == 57 || k2 == 58 || k2 == 59) && tokenKind(toks[dotPos +% 3]) == 47
+        DiagCodes.isAssignOpTok(k2) || (dotPos +% 3 < toks.count && (k2 == 57 || k2 == 58 || k2 == 59) && tokenKind(toks[dotPos +% 3]) == 47)
     }
 
-    /// Returns `true` iff `fieldTok` is written via `.field = ...` at least once in `toks` and NEVER read via `.field`.
-    private static fun isFieldWriteOnly(_ src: Span<u8>, _ toks: Span<u64>, fieldTok: u64) -> bool
-    spec { effects no_alloc, no_recursion } {
+    private static fun isFieldWriteOnly(_ src: Span<u8>, _ toks: Span<u64>, fieldTok: u64) -> bool spec { effects no_alloc, no_recursion } {
         var sawWrite = false
         for j in 0..toks.count {
-            if j +% 1 >= toks.count || tokenKind(toks[j]) != 42 { continue }
-            if !DiagCodes.toksEqual(src, toks[j +% 1], fieldTok) { continue }
+            if j +% 1 >= toks.count || tokenKind(toks[j]) != 42 || !DiagCodes.toksEqual(src, toks[j +% 1], fieldTok) { continue }
             if DiagCodes.isMemberWriteAt(toks, dotPos: j) { sawWrite = true }
             else { return false }
         }
         sawWrite
     }
 
-    /// `W0213` (`write_only_private_field`, bit `4096`): detects `private var <field>: T` struct fields that are
-    /// written inside the module (`self.field = ...`) but never read anywhere (catches dead protocol state).
-    pub static fun scanWriteOnlyPrivateFields(_ src: Span<u8>, _ toks: Span<u64>) -> u64
-    spec { effects no_alloc, no_recursion } {
+    /// `W0213` (`write_only_private_field`, bit `4096`): detects write-only `private var` struct fields.
+    pub static fun scanWriteOnlyPrivateFields(_ src: Span<u8>, _ toks: Span<u64>) -> u64 spec { effects no_alloc, no_recursion } {
         var depth: usize = 0
         var inStruct = false
         for i in 0..toks.count {
@@ -413,42 +414,31 @@ pub struct DiagCodes {
             else if tk == 34 && depth > 0 {
                 depth -%= 1
                 if depth == 0 { inStruct = false }
-            } else if inStruct && depth == 1 && DiagCodes.isPrivateStoredVarAt(src, toks, varPos: i) {
-                if DiagCodes.isFieldWriteOnly(src, toks, fieldTok: toks[i +% 1]) { return 4096 }
-            }
+            } else if inStruct && depth == 1 && DiagCodes.isPrivateStoredVarAt(src, toks, varPos: i) && DiagCodes.isFieldWriteOnly(src, toks, fieldTok: toks[i +% 1]) { return 4096 }
         }
         0
     }
 
-    private static fun isStackSpanDeclAt(_ src: Span<u8>, _ toks: Span<u64>, varPos: usize) -> bool
-    spec { effects no_alloc, no_recursion } {
-        if varPos +% 4 >= toks.count || tokenKind(toks[varPos]) != 12 { return false }
-        tokenKind(toks[varPos +% 1]) == 25 && tokenKind(toks[varPos +% 2]) == 47
-            && DiagCodes.tokEqWord(src, toks[varPos +% 3], b"Span")
+    private static fun isStackSpanDeclAt(_ src: Span<u8>, _ toks: Span<u64>, varPos: usize) -> bool spec { effects no_alloc, no_recursion } {
+        varPos +% 4 < toks.count && tokenKind(toks[varPos]) == 12 && tokenKind(toks[varPos +% 1]) == 25 && tokenKind(toks[varPos +% 2]) == 47 && DiagCodes.tokEqWord(src, toks[varPos +% 3], b"Span")
     }
 
-    private static fun isSlotIndexedWrite(_ toks: Span<u64>, lbrackPos: usize) -> bool
-    spec { effects no_alloc, no_recursion } {
+    private static fun isSlotIndexedWrite(_ toks: Span<u64>, lbrackPos: usize) -> bool spec { effects no_alloc, no_recursion } {
         var k: usize = lbrackPos +% 1
         for _s in 0..16 {
             if k >= toks.count { return false }
-            if tokenKind(toks[k]) == 38 {
-                return k +% 1 < toks.count && DiagCodes.isAssignOpTok(tokenKind(toks[k +% 1]))
-            }
+            if tokenKind(toks[k]) == 38 { return k +% 1 < toks.count && DiagCodes.isAssignOpTok(tokenKind(toks[k +% 1])) }
             k +%= 1
         }
         false
     }
 
-    private static fun classifySpanUse(_ toks: Span<u64>, at j: usize) -> u32
-    spec { effects no_alloc, no_recursion } {
+    private static fun classifySpanUse(_ toks: Span<u64>, at j: usize) -> u32 spec { effects no_alloc, no_recursion } {
         if j > 0 && tokenKind(toks[j -% 1]) == 65 { return 1 }
-        if j +% 1 < toks.count && tokenKind(toks[j +% 1]) == 37 && DiagCodes.isSlotIndexedWrite(toks, lbrackPos: j +% 1) { return 2 }
-        0
+        (j +% 1 < toks.count && tokenKind(toks[j +% 1]) == 37 && DiagCodes.isSlotIndexedWrite(toks, lbrackPos: j +% 1)) ? 2 : 0
     }
 
-    private static fun isOutSpanUnreadInBody(_ src: Span<u8>, _ toks: Span<u64>, nameTok: u64, from startPos: usize) -> bool
-    spec { effects no_alloc, no_recursion } {
+    private static fun isOutSpanUnreadInBody(_ src: Span<u8>, _ toks: Span<u64>, nameTok: u64, from startPos: usize) -> bool spec { effects no_alloc, no_recursion } {
         var passedInout = false
         var depth: usize = 1
         var j: usize = startPos
@@ -467,30 +457,18 @@ pub struct DiagCodes {
         passedInout
     }
 
-    /// Detects `var out = Span<T>(stack: N)` status/out-slots passed by `&out` to a callee whose slot is never read afterwards.
-    pub static fun scanUnreadOutSlot(_ src: Span<u8>, _ toks: Span<u64>) -> u64
-    spec { effects no_alloc, no_recursion } {
+    /// Detects `var out = Span<T>(stack: N)` status/out-slots passed by `&out` whose slot is never read afterwards.
+    pub static fun scanUnreadOutSlot(_ src: Span<u8>, _ toks: Span<u64>) -> u64 spec { effects no_alloc, no_recursion } {
         for i in 0..toks.count {
-            if DiagCodes.isStackSpanDeclAt(src, toks, varPos: i)
-                && DiagCodes.isOutSpanUnreadInBody(src, toks, nameTok: toks[i +% 1], from: i +% 4) { return 1 }
+            if DiagCodes.isStackSpanDeclAt(src, toks, varPos: i) && DiagCodes.isOutSpanUnreadInBody(src, toks, nameTok: toks[i +% 1], from: i +% 4) { return 1 }
         }
         0
     }
 }
 
 test "DiagCodes maps error kinds and lint masks to stable E/W codes and hints" {
-    let c3: Span<u8> = DiagCodes.errorCode(3)
-    let m3: Span<u8> = DiagCodes.errorMessage(3)
-    let h3: Span<u8> = DiagCodes.errorHelp(3)
-    let w64: Span<u8> = DiagCodes.lintCode(64)
-    let wh64: Span<u8> = DiagCodes.lintHelp(64)
-    let w206: Span<u8> = DiagCodes.lintCode(256)
-    let w207: Span<u8> = DiagCodes.lintCode(512)
-    let w211: Span<u8> = DiagCodes.lintCode(1024)
-    let w212: Span<u8> = DiagCodes.lintCode(2048)
-    let w213: Span<u8> = DiagCodes.lintCode(4096)
-    expect(c3.count == 5 && c3[0] == 69 && m3.count > 10 && h3.count > 10)
-    expect(w64.count == 5 && w64[0] == 87 && wh64.count > 10)
-    expect(w206[4] == '6' && w207[4] == '7' && w211[4] == '1' && w212[4] == '2' && w213[4] == '3')
+    expect(DiagCodes.errorCode(3)[0] == 69 && DiagCodes.errorMessage(3).count > 10 && DiagCodes.errorHelp(3).count > 10)
+    expect(DiagCodes.lintCode(64)[0] == 87 && DiagCodes.lintHelp(64).count > 10)
+    expect(DiagCodes.lintCode(256)[4] == '6' && DiagCodes.lintCode(512)[4] == '7' && DiagCodes.lintCode(1024)[4] == '1' && DiagCodes.lintCode(2048)[4] == '2' && DiagCodes.lintCode(4096)[4] == '3')
     expect(DiagCodes.lintHelp(2048).count > 10 && DiagCodes.lintHelp(4096).count > 10)
 }

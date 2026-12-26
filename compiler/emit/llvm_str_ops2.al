@@ -118,7 +118,7 @@ pub struct LlvmStrOps2 {
         at[0] = LlvmTy.pointerType().id
         ar[1] = argV.reg
         at[1] = argV.ty.id
-        let ot: u32 = Wire.calleeTag() | ((mh & Wire.calleeKeyMask()) as u32)
+        let ot: u32 = Wire.calleeTag | ((mh & Wire.calleeKeyMask) as u32)
         let nt = ((mh >> 16) & 0xFFFF_FFFF) as u32
         let _call: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ot, nameToken: nt, ar, at, argc: 2, returnType: LlvmTy.voidType())
         true

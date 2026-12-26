@@ -46,18 +46,18 @@ pub struct SemaMeta {
             w = w | ((src[off +% i] as u64) << ((i *% 8) as u64))
         }
         switch w {
-            case 0x6C6F6F62 { SemaTy.typeBool() }
-            case 0x3875 { SemaTy.typeU8() }
-            case 0x363175 { SemaTy.typeU16() }
-            case 0x323375 { SemaTy.typeU32() }
-            case 0x343675 { SemaTy.typeU64() }
-            case 0x3869 { SemaTy.typeI8() }
-            case 0x363169 { SemaTy.typeI16() }
-            case 0x323369 { SemaTy.typeI32() }
-            case 0x343669 { SemaTy.typeI64() }
-            case 0x657A697375 { SemaTy.typeUsize() }
-            case 0x323366 { SemaTy.typeF32() }
-            case 0x343666 { SemaTy.typeF64() }
+            case 0x6C6F6F62 { SemaTy.typeBool }
+            case 0x3875 { SemaTy.typeU8 }
+            case 0x363175 { SemaTy.typeU16 }
+            case 0x323375 { SemaTy.typeU32 }
+            case 0x343675 { SemaTy.typeU64 }
+            case 0x3869 { SemaTy.typeI8 }
+            case 0x363169 { SemaTy.typeI16 }
+            case 0x323369 { SemaTy.typeI32 }
+            case 0x343669 { SemaTy.typeI64 }
+            case 0x657A697375 { SemaTy.typeUsize }
+            case 0x323366 { SemaTy.typeF32 }
+            case 0x343666 { SemaTy.typeF64 }
             default { 0 }
         }
     }
@@ -80,48 +80,48 @@ pub struct SemaMeta {
 
     private static fun resolveSpanType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, innerNode: u32) -> u32 {
         switch SemaMeta.resolveType(src, tokens, ast, innerNode) {
-            case 2 { SemaTy.typeSpanU8() }
-            case 3 { SemaTy.typeSpanU16() }
-            case 40 { SemaTy.typeSpanI8() }
-            case 41 { SemaTy.typeSpanI16() }
-            case 4 { SemaTy.typeSpanU32() }
-            case 6 { SemaTy.typeSpanI32() }
-            case 5 { SemaTy.typeSpanU64() }
-            case 7 { SemaTy.typeSpanI64() }
-            case 8 { SemaTy.typeSpanUsize() }
-            case 19 { SemaTy.typeSpanF32() }
-            case 20 { SemaTy.typeSpanF64() }
-            case 16 { SemaTy.typeSpanObj() }
-            default { SemaTy.typeSpanU8() }
+            case 2 { SemaTy.typeSpanU8 }
+            case 3 { SemaTy.typeSpanU16 }
+            case 40 { SemaTy.typeSpanI8 }
+            case 41 { SemaTy.typeSpanI16 }
+            case 4 { SemaTy.typeSpanU32 }
+            case 6 { SemaTy.typeSpanI32 }
+            case 5 { SemaTy.typeSpanU64 }
+            case 7 { SemaTy.typeSpanI64 }
+            case 8 { SemaTy.typeSpanUsize }
+            case 19 { SemaTy.typeSpanF32 }
+            case 20 { SemaTy.typeSpanF64 }
+            case 16 { SemaTy.typeSpanObj }
+            default { SemaTy.typeSpanU8 }
         }
     }
 
     private static fun resolveTypeWord(_ w: u64) -> u32 {
         switch w {
-            case 0x64696F76 { SemaTy.typeVoid() } // void
-            case 0x6C6F6F62 { SemaTy.typeBool() } // bool
-            case 0x3875 { SemaTy.typeU8() } // u8
-            case 0x363175 { SemaTy.typeU16() } // u16
-            case 0x3869 { SemaTy.typeI8() } // i8
-            case 0x363169 { SemaTy.typeI16() } // i16
-            case 0x323375 { SemaTy.typeU32() } // u32
-            case 0x343675 { SemaTy.typeU64() } // u64
-            case 0x323369 { SemaTy.typeI32() } // i32
-            case 0x343669 { SemaTy.typeI64() } // i64
-            case 0x38323175 { SemaTy.typeU128() } // u128
-            case 0x38323169 { SemaTy.typeI128() } // i128
-            case 0x323366 { SemaTy.typeF32() } // f32
-            case 0x343666 { SemaTy.typeF64() } // f64
-            case 0x657A697375 { SemaTy.typeUsize() } // usize
-            case 0x727453 { SemaTy.typeString() } // Str
-            case 0x3631646D6953 { SemaTy.typeSimd16() } // Simd16
-            case 0x38646D6953 { SemaTy.typeSimd8U16() } // Simd8
-            case 0x34646D6953 { SemaTy.typeSimd4() } // Simd4
-            case 0x32646D6953 { SemaTy.typeSimd2() } // Simd2
+            case 0x64696F76 { SemaTy.typeVoid } // void
+            case 0x6C6F6F62 { SemaTy.typeBool } // bool
+            case 0x3875 { SemaTy.typeU8 } // u8
+            case 0x363175 { SemaTy.typeU16 } // u16
+            case 0x3869 { SemaTy.typeI8 } // i8
+            case 0x363169 { SemaTy.typeI16 } // i16
+            case 0x323375 { SemaTy.typeU32 } // u32
+            case 0x343675 { SemaTy.typeU64 } // u64
+            case 0x323369 { SemaTy.typeI32 } // i32
+            case 0x343669 { SemaTy.typeI64 } // i64
+            case 0x38323175 { SemaTy.typeU128 } // u128
+            case 0x38323169 { SemaTy.typeI128 } // i128
+            case 0x323366 { SemaTy.typeF32 } // f32
+            case 0x343666 { SemaTy.typeF64 } // f64
+            case 0x657A697375 { SemaTy.typeUsize } // usize
+            case 0x727453 { SemaTy.typeString } // Str
+            case 0x3631646D6953 { SemaTy.typeSimd16 } // Simd16
+            case 0x38646D6953 { SemaTy.typeSimd8U16 } // Simd8
+            case 0x34646D6953 { SemaTy.typeSimd4 } // Simd4
+            case 0x32646D6953 { SemaTy.typeSimd2 } // Simd2
             case 0x79546D766C4C { 13 } // LlvmTy
             case 0x704F6D766C4C { 14 } // LlvmOp
             case 0x6C61566D766C4C { 15 } // LlvmVal
-            default { SemaTy.typeUser() }
+            default { SemaTy.typeUser }
         }
     }
 
@@ -129,41 +129,41 @@ pub struct SemaMeta {
         if w == 0x6E617053 && len == 4 {
             return SemaMeta.resolveSpanType(src, tokens, ast, innerNode: AstArena.nodeA(ast, typeNode))
         }
-        if w == 0x34646D6953 && len == 5 && SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode)) == SemaTy.typeF32() {
-            return SemaTy.typeSimd4F32()
+        if w == 0x34646D6953 && len == 5 && SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode)) == SemaTy.typeF32 {
+            return SemaTy.typeSimd4F32
         }
-        if w == 0x32646D6953 && len == 5 && SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode)) == SemaTy.typeF64() {
-            return SemaTy.typeSimd2F64()
+        if w == 0x32646D6953 && len == 5 && SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode)) == SemaTy.typeF64 {
+            return SemaTy.typeSimd2F64
         }
         SemaMeta.resolveTypeWord(w)
     }
 
     pub static fun resolveType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ typeNode: u32) -> u32 {
         if typeNode == 0 {
-            return SemaTy.typeVoid()
+            return SemaTy.typeVoid
         }
         let taux: u32 = AstArena.nodeAux(ast, typeNode)
         if (taux & 3168) != 0 {
-            return SemaTy.typeUser()
+            return SemaTy.typeUser
         }
         if (taux & 128) != 0 {
             return SemaMeta.resolvePointerType(SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode)))
         }
         if (taux & 16) != 0 {
-            return SemaTy.typeString()
+            return SemaTy.typeString
         }
         let ti = AstArena.nodeToken(ast, typeNode) as usize
         if ti >= tokens.count {
-            return SemaTy.typeU64()
+            return SemaTy.typeU64
         }
         let tok: u64 = tokens[ti]
         let len: usize = tokenLength(tok)
         let off: usize = tokenOffset(tok)
         if len == 0 || off +% len > src.count {
-            return SemaTy.typeU64()
+            return SemaTy.typeU64
         }
         if len > 8 {
-            return SemaTy.typeUser()
+            return SemaTy.typeUser
         }
         var w: u64 = 0
         for i in 0..len {
@@ -241,7 +241,7 @@ pub struct SemaMeta {
 
     /// Returns the stride-10 `SemaTable` backing `u64` capacity (`40,960` / `163,840` / `655,360`) for `fileCount`.
     pub static fun symTableCap(fileCount: usize) -> usize {
-        fileCount > 512 ? 655_360 : (fileCount > 128 ? 163_840 : 40_960)
+        fileCount > 200 ? 655_360 : (fileCount > 64 ? 163_840 : 40_960)
     }
 
     /// Computes power-of-2 open-addressed slot mask (`2047`..`65535`) from `syms.count`.
@@ -289,7 +289,7 @@ pub struct SemaMeta {
     /// Extracts the return type tag of symbol `sym_idx`.
     pub static fun resolveTypeWithSyms(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ typeNode: u32) -> u32 {
         let base: u32 = SemaMeta.resolveType(src, tokens, ast, typeNode)
-        if base != SemaTy.typeUser() || typeNode == 0 || (AstArena.nodeAux(ast, typeNode) & 3168) != 0 {
+        if base != SemaTy.typeUser || typeNode == 0 || (AstArena.nodeAux(ast, typeNode) & 3168) != 0 {
             return base
         }
         let tn: u32 = AstArena.nodeToken(ast, typeNode)
@@ -298,11 +298,11 @@ pub struct SemaMeta {
             let sfl: u32 = SemaMeta.symbolFlags(syms, sidx)
             if sfl == 0x80 || sfl == 0x04 {
                 let b: usize = ((sidx as usize) *% SemaMeta.symStride(syms)) +% 1
-                return b < syms.count ? SemaMeta.metadataReturnType(syms[b]) : SemaTy.typeU32()
+                return b < syms.count ? SemaMeta.metadataReturnType(syms[b]) : SemaTy.typeU32
             }
             return base
         }
-        SemaMeta.isSingleUpperGenericParam(src, tokens, tn: tn) ? SemaTy.typeU64() : base
+        SemaMeta.isSingleUpperGenericParam(src, tokens, tn: tn) ? SemaTy.typeU64 : base
     }
 
     /// Computes the 64-bit FNV-1a prefix hash of `Owner.` (for chaining member/call lookups across modules), or `0` if invalid.
@@ -411,11 +411,11 @@ pub struct SemaMeta {
             }
             let s: u32 = SemaMeta.lookup(syms, symbolCount: symCount, SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerToken))
             let mb: usize = ((s as usize) *% SemaMeta.symStride(syms)) +% 1
-            if s != 0xFFFF_FFFF && mb < syms.count && SemaMeta.metadataFlags(syms[mb]) == 0x80 && SemaMeta.metadataReturnType(syms[mb]) != SemaTy.typeUser() {
+            if s != 0xFFFF_FFFF && mb < syms.count && SemaMeta.metadataFlags(syms[mb]) == 0x80 && SemaMeta.metadataReturnType(syms[mb]) != SemaTy.typeUser {
                 return SemaMeta.metadataReturnType(syms[mb])
             }
         }
-        SemaTy.typeUser()
+        SemaTy.typeUser
     }
 
     pub static fun resolveTypeForOwner(
@@ -437,18 +437,18 @@ pub struct SemaMeta {
     ) -> u32 {
         let paux: u32 = AstArena.nodeAux(ast, pnode) & 3
         if paux == 3 {
-            return SemaTy.typeString()
+            return SemaTy.typeString
         }
         if paux == 2 {
             let st: u32 = SemaMeta.resolveSelfSemaTy(src, tokens, syms, symCount: symCount, ownerToken: ownerToken)
-            if st == SemaTy.typeUser() && (AstArena.nodeAux(ast, pnode) & Wire.paramOwnedFlag()) == 0 {
-                return SemaTy.typeString()
+            if st == SemaTy.typeUser && (AstArena.nodeAux(ast, pnode) & Wire.paramOwnedFlag) == 0 {
+                return SemaTy.typeString
             }
             return st
         }
         let baseTy: u32 = SemaMeta.resolveTypeForOwner(src, tokens, ast, syms, symbolCount: symCount, ownerToken: ownerToken, AstArena.nodeA(ast, pnode))
         let isSpan: bool = SemaMeta.isSpanSemaTy(baseTy)
-        (isNative && isSpan) || (paux == 1 && baseTy != SemaTy.typeString()) ? SemaTy.typeString() : baseTy
+        (isNative && isSpan) || (paux == 1 && baseTy != SemaTy.typeString) ? SemaTy.typeString : baseTy
     }
 
     pub static fun hexDigit(_ ch: u8) -> u64 { SemaLit.hexDigit(ch) }

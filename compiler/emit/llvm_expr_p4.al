@@ -468,7 +468,7 @@ pub struct LlvmExprP4 {
             &ir, &bst,
             LlvmBuilder.callDirect(
                 &ir, &bst, &cpool,
-                ownerToken: Wire.calleeTag() | ((ch & Wire.calleeKeyMask()) as u32),
+                ownerToken: Wire.calleeTag | ((ch & Wire.calleeKeyMask) as u32),
                 nameToken: ((ch >> 16) & 0xFFFF_FFFF) as u32,
                 emptyA, emptyA, argc: 0, returnType: effTy
             )

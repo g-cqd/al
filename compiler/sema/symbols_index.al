@@ -39,7 +39,7 @@ pub struct SemaIndex {
         let pOffset = extra[metadataOffset] as usize
         let pCount: u32 = extra[metadataOffset +% 1]
         let fAux: u32 = AstArena.nodeAux(ast, functionNode)
-        let returnType: u32 = (fAux & 16) != 0 ? SemaTy.typeUser() : SemaMeta.resolveTypeForOwner(src, tokens, ast, syms, symbolCount: symbolState[0], ownerToken: ownerToken, extra[metadataOffset +% 2])
+        let returnType: u32 = (fAux & 16) != 0 ? SemaTy.typeUser : SemaMeta.resolveTypeForOwner(src, tokens, ast, syms, symbolCount: symbolState[0], ownerToken: ownerToken, extra[metadataOffset +% 2])
         let stride: usize = SemaMeta.symStride(syms)
         var packed = Span<u64>(stack: 2)
         SemaDefaults.packParams(pOffset, pCount, src, tokens, ast, extra, syms, symCount: symbolState[0], ownerToken: ownerToken, stride: stride, isNative: (fAux & 2) != 0, &packed)
@@ -98,10 +98,10 @@ pub struct SemaIndex {
 
     /// Returns the flattened `i64` word width (`1` for scalar, `2` for `u128`/`i128`/`Span`/`T?`, `N` for nested struct) of a field symbol.
     pub static fun fieldWordWidth(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, typeNode: u32, fty: u32) -> u32 {
-        if fty == SemaTy.typeU128() || fty == SemaTy.typeI128() || SemaMeta.isSpanSemaTy(fty) {
+        if fty == SemaTy.typeU128 || fty == SemaTy.typeI128 || SemaMeta.isSpanSemaTy(fty) {
             return 2
         }
-        if fty != SemaTy.typeUser() || typeNode == 0 {
+        if fty != SemaTy.typeUser || typeNode == 0 {
             return 1
         }
         if (AstArena.nodeAux(ast, typeNode) & 32) != 0 {
@@ -155,8 +155,8 @@ pub struct SemaIndex {
         let ridx: u32 = SemaMeta.lookup(syms, symbolCount: symCount, rh)
         if ridx != 0xFFFF_FFFF && SemaDefaults.symbolParameterCount(syms, ridx) == 1 {
             let rb: usize = (ridx as usize) *% stride
-            if rb +% 9 < syms.count && ((syms[rb +% 9] >> Wire.symOwnedReceiverBit()) & 1) != 0 {
-                syms[rb +% 9] = syms[rb +% 9] | ((1 as u64) << Wire.symLinearReleaseBit())
+            if rb +% 9 < syms.count && ((syms[rb +% 9] >> Wire.symOwnedReceiverBit) & 1) != 0 {
+                syms[rb +% 9] = syms[rb +% 9] | ((1 as u64) << Wire.symLinearReleaseBit)
             }
         }
     }
@@ -178,11 +178,11 @@ pub struct SemaIndex {
         if sb +% 9 < syms.count {
             let defFields: u32 = metaBits & 0xFF
             var w9: u64 = syms[sb +% 9] | (defFields > 0 ? ((defFields as u64) << 48) : 0)
-            if (sAux & Wire.structLinearFlag()) != 0 {
-                w9 = w9 | ((1 as u64) << Wire.symLinearTypeBit())
+            if (sAux & Wire.structLinearFlag) != 0 {
+                w9 = w9 | ((1 as u64) << Wire.symLinearTypeBit)
                 SemaIndex.markLinearRelease(src, tokens, stateToken: stateToken, symCount: symCount, stride: stride, &syms)
             }
-            w9 = w9 | ((sAux & Wire.structLocalFlag()) != 0 ? ((1 as u64) << Wire.symLocalTypeBit()) : 0)
+            w9 = w9 | ((sAux & Wire.structLocalFlag) != 0 ? ((1 as u64) << Wire.symLocalTypeBit) : 0)
             syms[sb +% 9] = SemaProto.stampStructTraitBits(sAux: sAux, wordOff: wordOff, metaBits: metaBits, w9: w9)
         }
     }
@@ -253,7 +253,7 @@ pub struct SemaIndex {
         let sh: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: stateToken)
         let metaBits: u32 = SemaProto.packStructMetaBits(defFields: defFields, fidx: fidx, tFlags)
         if fidx > 0 || SemaMeta.lookup(syms, symbolCount: symbolState[0], sh) == 0xFFFF_FFFF {
-            SemaDefaults.registerEntry(sh, returnType: SemaTy.typeUser(), parameterCount: fidx, flags: 0x20, fileIdentifier: fileIdentifier, ownerToken: stateToken, node: stateNode, nameToken: stateToken, packed: packedFtys, &syms, &symbolState)
+            SemaDefaults.registerEntry(sh, returnType: SemaTy.typeUser, parameterCount: fidx, flags: 0x20, fileIdentifier: fileIdentifier, ownerToken: stateToken, node: stateNode, nameToken: stateToken, packed: packedFtys, &syms, &symbolState)
             SemaIndex.finalizeStructEntry(src, tokens, ast, stateNode: stateNode, stateToken: stateToken, wordOff: wordOff, packedOffs: packedOffs, packedWids: packedWids, metaBits: metaBits, sh: sh, &syms, symCount: symbolState[0])
         }
     }
@@ -272,10 +272,10 @@ pub struct SemaIndex {
     }
 
     private static fun enumRawReturnType(_ aux: u32) -> u32 {
-        if (aux & 2) != 0 { return SemaTy.typeUser() }
+        if (aux & 2) != 0 { return SemaTy.typeUser }
         let rc: u32 = (aux >> 2) & 0xF
-        if rc == 4 { return SemaTy.typeU64() }
-        rc == 8 ? SemaTy.typeI64() : SemaTy.typeU32()
+        if rc == 4 { return SemaTy.typeU64 }
+        rc == 8 ? SemaTy.typeI64 : SemaTy.typeU32
     }
 
     pub static fun indexEnum(
@@ -414,7 +414,7 @@ pub struct SemaIndex {
         let fl: u32 = dk == AstKind.enumDeclaration() ? 0x80 : (dk == AstKind.protocolDeclaration() ? 0x10 : (dk == AstKind.typeAliasDeclaration() ? 0x04 : 0x20))
         let rt: u32 = dk == AstKind.typeAliasDeclaration()
         ? SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, d))
-        : (dk == AstKind.enumDeclaration() ? ((AstArena.nodeAux(ast, d) & 2) != 0 ? SemaTy.typeUser() : SemaTy.typeU32()) : SemaTy.typeUser())
+        : (dk == AstKind.enumDeclaration() ? ((AstArena.nodeAux(ast, d) & 2) != 0 ? SemaTy.typeUser : SemaTy.typeU32) : SemaTy.typeUser)
         SemaDefaults.registerEntry(h, returnType: rt, parameterCount: 0, flags: fl, fileIdentifier: fileIdentifier, ownerToken: tok, node: d, nameToken: tok, packed: 0, &syms, &symbolState)
     }
 

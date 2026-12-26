@@ -139,7 +139,7 @@ pub struct EdgeInsets: Sendable {
     pub let trailing: f32
 
     /// Zero insets on all four edges.
-    pub static fun zero() -> EdgeInsets {
+    pub static var zero: EdgeInsets {
         EdgeInsets(top: 0.0, leading: 0.0, bottom: 0.0, trailing: 0.0)
     }
 

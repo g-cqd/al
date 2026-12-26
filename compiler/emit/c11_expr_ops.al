@@ -225,16 +225,16 @@ pub struct C11ExprOps {
     }
 
     /// Maps compact span kind (`0=u8`, `1=u32`, `2=u64`, `3=i64`) to its `SemaTy` span code.
-    pub static fun spanKindToSemaSpan(_ sk: u32) -> u32 { sk == 0 ? SemaTy.typeSpanU8() : (sk == 1 ? SemaTy.typeSpanU32() : (sk == 3 ? SemaTy.typeSpanI64() : SemaTy.typeSpanU64())) }
+    pub static fun spanKindToSemaSpan(_ sk: u32) -> u32 { sk == 0 ? SemaTy.typeSpanU8 : (sk == 1 ? SemaTy.typeSpanU32 : (sk == 3 ? SemaTy.typeSpanI64 : SemaTy.typeSpanU64)) }
 
     /// Maps compact span kind (`0=u8`, `1=u32`, `2=u64`, `3=i64`) to its `SemaTy` element code.
-    pub static fun spanKindToSemaElem(_ sk: u32) -> u32 { sk == 0 ? SemaTy.typeU8() : (sk == 1 ? SemaTy.typeU32() : (sk == 3 ? SemaTy.typeI64() : SemaTy.typeU64())) }
+    pub static fun spanKindToSemaElem(_ sk: u32) -> u32 { sk == 0 ? SemaTy.typeU8 : (sk == 1 ? SemaTy.typeU32 : (sk == 3 ? SemaTy.typeI64 : SemaTy.typeU64)) }
 
     /// Maps an AST `typeNode` to compact span kind (`0=u8`, `1=u32`, `2=u64`, `3=i64`).
     pub static fun spanKindFromTypeNode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeNode: u32) -> u32 {
         if typeNode == 0 { return 2 }
         let ty: u32 = SemaTable.resolveType(src, tokens, ast, typeNode)
-        ty == SemaTy.typeSpanU8() ? 0 : ((ty == SemaTy.typeSpanU32() || ty == 28) ? 1 : (ty == SemaTy.typeSpanI64() ? 3 : 2))
+        ty == SemaTy.typeSpanU8 ? 0 : ((ty == SemaTy.typeSpanU32 || ty == 28) ? 1 : (ty == SemaTy.typeSpanI64 ? 3 : 2))
     }
 
     /// Returns `true` iff AST `node` is a C11 compile-time constant scalar expression.
