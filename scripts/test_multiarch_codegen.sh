@@ -108,7 +108,7 @@ echo "=== al Multi-Arch Codegen Gate (t706) ==="
 echo "Binary  : $AL_BIN"
 echo "Objdump : $OBJDUMP"
 
-check_target "arm64"         "add\.4s|fadd\.4s"                            "ARM64 NEON (add.4s/fadd.4s)"
+check_target "arm64"         "add\.4s|fadd\.4s|f?add[[:space:]]+v[0-9]+\.4s" "ARM64 NEON (add.4s/fadd.4s)"
 check_target "x86_64"        "vpshufb"                                     "x86_64-v3 AVX2 (vpshufb/vaddps ymm)"
 check_target "x86_64-avx512" "vaddps.*%zmm"                                "x86_64-v4 AVX-512 (vaddps zmm)"
 check_target "x86_64-zen4"   "vaddps.*%zmm"                                "AMD Zen 4 (znver4 vaddps zmm)"
