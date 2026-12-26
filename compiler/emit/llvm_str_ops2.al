@@ -20,16 +20,16 @@ pub struct LlvmStrOps2 {
         acc: LlvmVal, v: LlvmVal, dec: i32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        let dv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, v, to: LlvmTy.f64())
+        let dv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, v, to: LlvmTy.f64)
         var ar = Span<u32>(stack: 3)
         var at = Span<u32>(stack: 3)
         ar[0] = acc.reg
-        at[0] = LlvmTy.spanU8().id
+        at[0] = LlvmTy.spanU8.id
         ar[1] = dv.reg
-        at[1] = LlvmTy.f64().id
-        ar[2] = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), dec as u64).reg
-        at[2] = LlvmTy.i32().id
-        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF4F, ar, at, argc: 3, returnType: LlvmTy.spanU8())
+        at[1] = LlvmTy.f64.id
+        ar[2] = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32, dec as u64).reg
+        at[2] = LlvmTy.i32.id
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF4F, ar, at, argc: 3, returnType: LlvmTy.spanU8)
     }
 
     private static fun isLitNode(_ ast: Span<u32>, _ n: u32) -> bool {
@@ -47,20 +47,20 @@ pub struct LlvmStrOps2 {
         let srcPtr: bool = LlvmTy.isAnyPtr(val.ty)
         let dstPtr: bool = LlvmTy.isAnyPtr(target)
         if !srcPtr && dstPtr && LlvmTy.intBits(val.ty) > 0 {
-            let u64v: LlvmVal = LlvmBuilder.coerce(&ir, &bst, val, to: LlvmTy.i64())
+            let u64v: LlvmVal = LlvmBuilder.coerce(&ir, &bst, val, to: LlvmTy.i64)
             var ar = Span<u32>(stack: 1)
             var at = Span<u32>(stack: 1)
             ar[0] = u64v.reg
-            at[0] = LlvmTy.i64().id
-            let p: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF99, ar, at, argc: 1, returnType: LlvmTy.pointerType())
+            at[0] = LlvmTy.i64.id
+            let p: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF99, ar, at, argc: 1, returnType: LlvmTy.pointerType)
             return LlvmVal(reg: p.reg, ty: target)
         }
         if srcPtr && !dstPtr && LlvmTy.intBits(target) > 0 {
             var ar = Span<u32>(stack: 1)
             var at = Span<u32>(stack: 1)
             ar[0] = val.reg
-            at[0] = LlvmTy.pointerType().id
-            let u64v: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF47, ar, at, argc: 1, returnType: LlvmTy.i64())
+            at[0] = LlvmTy.pointerType.id
+            let u64v: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF47, ar, at, argc: 1, returnType: LlvmTy.i64)
             return LlvmBuilder.coerce(&ir, &bst, u64v, to: target)
         }
         LlvmBuilder.coerce(&ir, &bst, val, to: target)
@@ -77,7 +77,7 @@ pub struct LlvmStrOps2 {
         let lSub: bool = l.ty.id == 13 && (rStr || r.ty.id == 6)
         let rSub: bool = r.ty.id == 13 && (lStr || l.ty.id == 6)
         if !(lStr || rStr || lSub || rSub) {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let acc0: LlvmVal = LlvmStrOps.interpNew(&ir, &bst, &cpool)
         let acc1: LlvmVal = LlvmStrOps.interpAppendVal(acc: acc0, v: l, &ir, &bst, &cpool)
@@ -115,12 +115,12 @@ pub struct LlvmStrOps2 {
         var ar = Span<u32>(stack: 2)
         var at = Span<u32>(stack: 2)
         ar[0] = si.reg & 0xFFFF
-        at[0] = LlvmTy.pointerType().id
+        at[0] = LlvmTy.pointerType.id
         ar[1] = argV.reg
         at[1] = argV.ty.id
         let ot: u32 = Wire.calleeTag | ((mh & Wire.calleeKeyMask) as u32)
         let nt = ((mh >> 16) & 0xFFFF_FFFF) as u32
-        let _call: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ot, nameToken: nt, ar, at, argc: 2, returnType: LlvmTy.voidType())
+        let _call: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ot, nameToken: nt, ar, at, argc: 2, returnType: LlvmTy.voidType)
         true
     }
 }
@@ -130,10 +130,10 @@ test "LlvmStrOps2 emitCast lowers identity and scalar/ptr conversions cleanly" {
     var bst = Span<u32>(stack: 32)
     var cpool = Span<u32>(stack: 32)
     LlvmBuilder.initialize(&bst)
-    let v32: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), 7)
-    let same: LlvmVal = LlvmStrOps2.emitCast(val: v32, target: LlvmTy.i32(), &ir, &bst, &cpool)
-    let wide: LlvmVal = LlvmStrOps2.emitCast(val: v32, target: LlvmTy.i64(), &ir, &bst, &cpool)
-    let ptrV: LlvmVal = LlvmStrOps2.emitCast(val: wide, target: LlvmTy.pointerType(), &ir, &bst, &cpool)
-    expect(same.reg == v32.reg && wide.ty.id == LlvmTy.i64().id && ptrV.ty.id == LlvmTy.pointerType().id)
+    let v32: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32, 7)
+    let same: LlvmVal = LlvmStrOps2.emitCast(val: v32, target: LlvmTy.i32, &ir, &bst, &cpool)
+    let wide: LlvmVal = LlvmStrOps2.emitCast(val: v32, target: LlvmTy.i64, &ir, &bst, &cpool)
+    let ptrV: LlvmVal = LlvmStrOps2.emitCast(val: wide, target: LlvmTy.pointerType, &ir, &bst, &cpool)
+    expect(same.reg == v32.reg && wide.ty.id == LlvmTy.i64.id && ptrV.ty.id == LlvmTy.pointerType.id)
     expect(bst[0] >= 1)
 }

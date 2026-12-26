@@ -1,15 +1,14 @@
 /// ISO C11 Computed Properties, Scalar `static let`, & Scoped `C11TypeEnv` Helper (`t588` / `DX-P0-1`).
 ///
 /// Tracks per-module computed getters, `static let` constants, and struct field types inside the
-/// existing `cur: Span<u32>` state buffer (`cur[64..1024)` allocated by `al_cli_aux.al` when `cur.count >= 512`),
-/// with zero heap allocation (`no_alloc`, `no_recursion`, strict ISO C11 `-Wpedantic -Werror` safe):
-/// - `cur[64]`: registered entry count (`0..220`)
+/// existing `cur: Span<u32>` state buffer (`cur[64..4096)` allocated by `al_cli_aux.al`, with automatic
+/// 1024-slot fallback for compact unit tests), with zero heap allocation (`no_alloc`, `no_recursion`):
+/// - `cur[64]`: registered entry count (`0..960` when `cur.count >= 4096`, else `0..220`)
 /// - `cur[68 + i*4 .. +4)`: `(ownerHash32, memberHash32, kindFlags, retTypeHash32)`
 ///   - `kindFlags`: `1` = `static var` / non-scalar `static let` (`Owner__m()`), `2` = scalar `static let` (`#define`),
 ///     `3` = instance computed getter (`Owner__m_v(recv)` for rvalues or `Owner__m(&lval)`),
 ///     `4` = struct stored field (`retTypeHash32` = field struct type hash for chained `r.origin.isZero`!)
-/// - `cur[960]`: registered type-token-table count (`0..28`); `cur[964 + j*2 .. +2)` = `(typeHash32, typeTok)`
-///   for emitting C11 type names of chained field/getter receivers (`Vec2__isZero_v(r.origin)`).
+/// - `cur[typeBase]`: registered type-token-table count (`typeBase = cur.count >= 4096 ? 3968 : 960`).
 proven mod compiler.emit.c11_prop
 
 use compiler.abi.wire
@@ -35,30 +34,34 @@ pub struct C11Prop {
 
     private static fun recordTypeTok(_ src: Span<u8>, _ tokens: Span<u64>, typeTok: u32, cur: inout Span<u32>) {
         if cur.count < 1024 || (typeTok as usize) >= tokens.count { return }
+        let tb: usize = cur.count >= 4096 ? 3968 : 960
+        let cap: usize = cur.count >= 4096 ? 60 : 28
         let th: u32 = C11Prop.hash32(src, tokens, typeTok)
-        let n = cur[960] as usize
+        let n = cur[tb] as usize
         for i in 0..n {
-            if i >= 28 { break }
-            if cur[964 +% (i *% 2)] == th {
-                cur[964 +% (i *% 2) +% 1] = typeTok
+            if i >= cap { break }
+            if cur[tb +% 4 +% (i *% 2)] == th {
+                cur[tb +% 4 +% (i *% 2) +% 1] = typeTok
                 return
             }
         }
-        if n < 28 {
-            cur[964 +% (n *% 2)] = th
-            cur[964 +% (n *% 2) +% 1] = typeTok
-            cur[960] = (n +% 1) as u32
+        if n < cap {
+            cur[tb +% 4 +% (n *% 2)] = th
+            cur[tb +% 4 +% (n *% 2) +% 1] = typeTok
+            cur[tb] = (n +% 1) as u32
         }
     }
 
     private static fun lookupTypeTok(_ cur: Span<u32>, typeHash: u32) -> u32
     spec { effects no_alloc, no_recursion } {
         if cur.count < 1024 || typeHash == 0 { return 0xFFFF_FFFF }
-        let n = cur[960] as usize
+        let tb: usize = cur.count >= 4096 ? 3968 : 960
+        let cap: usize = cur.count >= 4096 ? 60 : 28
+        let n = cur[tb] as usize
         for i in 0..n {
-            if i >= 28 { break }
-            if cur[964 +% (i *% 2)] == typeHash {
-                return cur[964 +% (i *% 2) +% 1]
+            if i >= cap { break }
+            if cur[tb +% 4 +% (i *% 2)] == typeHash {
+                return cur[tb +% 4 +% (i *% 2) +% 1]
             }
         }
         0xFFFF_FFFF
@@ -67,9 +70,10 @@ pub struct C11Prop {
     private static fun recordEntry(ownerH: u32, memberH: u32, kind: u32, retH: u32, cur: inout Span<u32>)
     spec { effects no_alloc, no_recursion } {
         if cur.count < 960 || ownerH == 0 || memberH == 0 { return }
+        let cap: usize = cur.count >= 4096 ? 960 : 220
         let n = cur[64] as usize
         for i in 0..n {
-            if i >= 220 { break }
+            if i >= cap { break }
             let base: usize = 68 +% (i *% 4)
             if cur[base] == ownerH && cur[base +% 1] == memberH {
                 cur[base +% 2] = kind
@@ -77,7 +81,7 @@ pub struct C11Prop {
                 return
             }
         }
-        if n < 220 {
+        if n < cap {
             let base: usize = 68 +% (n *% 4)
             cur[base] = ownerH
             cur[base +% 1] = memberH
@@ -90,9 +94,10 @@ pub struct C11Prop {
     private static fun findEntrySlot(_ cur: Span<u32>, ownerH: u32, memberH: u32) -> usize
     spec { effects no_alloc, no_recursion } {
         if cur.count < 960 || ownerH == 0 || memberH == 0 { return 0xFFFF_FFFF }
+        let cap: usize = cur.count >= 4096 ? 960 : 220
         let n = cur[64] as usize
         for i in 0..n {
-            if i >= 220 { break }
+            if i >= cap { break }
             let base: usize = 68 +% (i *% 4)
             if cur[base] == ownerH && cur[base +% 1] == memberH {
                 return base

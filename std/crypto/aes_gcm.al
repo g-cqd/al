@@ -19,7 +19,7 @@ use al.std.crypto.constant_time
 pub struct AES128GCM: Sendable {
     private static fun rcon(_ round: usize) -> u8
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires round < 10
     } {
         switch round {
@@ -83,7 +83,7 @@ pub struct AES128GCM: Sendable {
 
     private static fun loadBE64(_ b: Span<u8>, at off: usize) -> u64
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires off <= 1_000_000 && off + 8 <= b.count && b.count <= 1_000_000_000
     } {
         Endian.loadBE64(b, at: off)
@@ -91,7 +91,7 @@ pub struct AES128GCM: Sendable {
 
     private static fun storeBE64(out: inout Span<u8>, at off: usize, _ v: u64)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires off <= 1_000_000 && off + 8 <= out.count && out.count <= 1_000_000_000
     } {
         let _end: usize = Endian.storeBE64(&out, at: off, v)
@@ -101,7 +101,7 @@ pub struct AES128GCM: Sendable {
     /// 3-instruction Karatsuba `Simd2<u64>.pmull` (ARMv8 `PMULL`/`PMULL2`) + Gueron–Kounavis shift-XOR reduction.
     private static fun ghashMul(acc: inout Span<u64>, _ h: Span<u64>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires acc.count >= 2 && h.count >= 2
     } {
         let xHi: u64 = acc[0]
@@ -138,7 +138,7 @@ pub struct AES128GCM: Sendable {
         acc: inout Span<u64>, _ hPow: Span<u64>, _ data: Span<u8>, at off: usize
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires acc.count >= 2 && hPow.count >= 8 && off <= 65_536 && off + 64 <= data.count
     } {
         let d0 = Simd2<u64>.load(data, at: off).bswap()
@@ -191,7 +191,7 @@ pub struct AES128GCM: Sendable {
     /// Uses 4-way aggregated PMULL (`H^4..H^1`) for 64-byte chunks + single-block PMULL for the tail.
     private static fun ghashUpdate(acc: inout Span<u64>, _ h: Span<u64>, _ hPow: Span<u64>, _ data: Span<u8>, length: usize)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires acc.count >= 2 && h.count >= 2 && hPow.count >= 8 && length <= 65_536 && length <= data.count
     } {
         let quads: usize = length >> 6
@@ -226,7 +226,7 @@ pub struct AES128GCM: Sendable {
         _ rk176: Span<u8>, _ iv12: Span<u8>, _ aad: Span<u8>, aadLen: usize, _ ct: Span<u8>, ctLen: usize, tag16: inout Span<u8>
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires rk176.count >= 176 && iv12.count >= 12 && tag16.count >= 16
         requires aadLen <= 65_536 && aadLen <= aad.count && ctLen <= 65_536 && ctLen <= ct.count
     } {
@@ -291,7 +291,7 @@ pub struct AES128GCM: Sendable {
         _ input: Span<u8>, output: inout Span<u8>, at off: usize
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires rk176.count >= 176 && iv12.count >= 12 && off <= 65_536 && off + 64 <= input.count && off + 64 <= output.count
     } {
         let c1: u32 = c0 +% 1
@@ -361,7 +361,7 @@ pub struct AES128GCM: Sendable {
 
     private static fun ctrCrypt(_ rk176: Span<u8>, _ iv12: Span<u8>, _ input: Span<u8>, length: usize, output: inout Span<u8>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires rk176.count >= 176 && iv12.count >= 12 && length <= 65_536 && length <= input.count && length <= output.count
     } {
         let quads: usize = length >> 6

@@ -50,8 +50,8 @@ pub struct LlvmComputedOps {
         if recv.ty.id == 6 && recvTy.id != 6 {
             value = LlvmBuilder.load(&ir, &bst, recv, recvTy)
         } else if recvTy.id == 6 && recv.ty.id == 13 {
-            let tmp: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
-            LlvmBuilder.store(&ir, &bst, recv, into: tmp, ty: LlvmTy.userObject())
+            let tmp: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject)
+            LlvmBuilder.store(&ir, &bst, recv, into: tmp, ty: LlvmTy.userObject)
             value = tmp
         }
         var ar = Span<u32>(stack: 1)
@@ -82,10 +82,10 @@ pub struct LlvmComputedOps {
         var ar = Span<u32>(stack: 2)
         var at = Span<u32>(stack: 2)
         ar[0] = ptr.reg
-        at[0] = LlvmTy.pointerType().id
+        at[0] = LlvmTy.pointerType.id
         ar[1] = nv.reg
         at[1] = nv.ty.id
-        let _r: LlvmVal = LlvmComputedOps.hashedCall(&ir, &bst, &cpool, key: setKey, ar, at, argc: 2, returnType: LlvmTy.voidType())
+        let _r: LlvmVal = LlvmComputedOps.hashedCall(&ir, &bst, &cpool, key: setKey, ar, at, argc: 2, returnType: LlvmTy.voidType)
     }
 
     /// Calls a zero-arg `static let` constant registered under `key` via hashed-callee dispatch (cross-module safe).
@@ -105,7 +105,7 @@ pub struct LlvmComputedOps {
         let s: u32 = SemaTable.lookup(syms, symbolCount: bst[25], opH)
         let rty: LlvmTy = s != 0xFFFF_FFFF
         ? LlvmTy.fromSema(SemaTable.symbolReturnType(syms, s))
-        : (opCode <= 2 ? LlvmTy.i1() : LlvmTy.userObject())
+        : (opCode <= 2 ? LlvmTy.i1 : LlvmTy.userObject)
         let effTy: LlvmTy = (s != 0xFFFF_FFFF && rty.id == 13) ? LlvmTy.fromIdentifier(SemaTable.symbolCompactReturnTyId(syms, symCount: bst[25], s)) : rty
         let fVal: LlvmVal = (s != 0xFFFF_FFFF && LlvmTy.fromSema(SemaTable.symbolParameterType(syms, s, 0)).id == 6) ? LlvmObjOps.ensureObjPtr(first, &ir, &bst) : first
         var ar = Span<u32>(stack: 2)
@@ -118,8 +118,8 @@ pub struct LlvmComputedOps {
         if !negate {
             return res
         }
-        let bres: LlvmVal = LlvmBuilder.coerce(&ir, &bst, res, to: LlvmTy.i1())
-        LlvmBuilder.binop(&ir, &bst, LlvmOp.bitXor(), bres, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1))
+        let bres: LlvmVal = LlvmBuilder.coerce(&ir, &bst, res, to: LlvmTy.i1)
+        LlvmBuilder.binop(&ir, &bst, LlvmOp.bitXor, bres, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 1))
     }
 
     /// Returns `true` iff `tyId` is a built-in nominal IR struct (`LlvmTy`=10, `LlvmOp`=11, `LlvmVal`=12).
@@ -167,29 +167,29 @@ pub struct LlvmComputedOps {
     pub static fun emitBranchlessPodEq(
         l: LlvmVal, r: LlvmVal, wordCount: u32, negate: bool, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
-        let lv: LlvmVal = l.ty.id == 6 ? LlvmBuilder.load(&ir, &bst, l, LlvmTy.userObject()) : l
-        let rv: LlvmVal = r.ty.id == 6 ? LlvmBuilder.load(&ir, &bst, r, LlvmTy.userObject()) : r
-        let cmpOp: LlvmOp = negate ? LlvmOp.icmpNotEquals() : LlvmOp.icmpEquals()
+        let lv: LlvmVal = l.ty.id == 6 ? LlvmBuilder.load(&ir, &bst, l, LlvmTy.userObject) : l
+        let rv: LlvmVal = r.ty.id == 6 ? LlvmBuilder.load(&ir, &bst, r, LlvmTy.userObject) : r
+        let cmpOp: LlvmOp = negate ? LlvmOp.icmpNotEquals : LlvmOp.icmpEquals
         if wordCount <= 1 {
-            let l0: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, lv, fieldIndex: 0, fieldType: LlvmTy.i64())
-            let r0: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, rv, fieldIndex: 0, fieldType: LlvmTy.i64())
+            let l0: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, lv, fieldIndex: 0, fieldType: LlvmTy.i64)
+            let r0: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, rv, fieldIndex: 0, fieldType: LlvmTy.i64)
             return LlvmBuilder.icmp(&ir, &bst, cmpOp, l0, r0)
         }
         var acc: LlvmVal = LlvmBuilder.binop(
-            &ir, &bst, LlvmOp.bitXor(),
-            LlvmObjOps.objectGet(&ir, &bst, lv, fieldIndex: 0, fieldType: LlvmTy.i64()),
-            LlvmObjOps.objectGet(&ir, &bst, rv, fieldIndex: 0, fieldType: LlvmTy.i64())
+            &ir, &bst, LlvmOp.bitXor,
+            LlvmObjOps.objectGet(&ir, &bst, lv, fieldIndex: 0, fieldType: LlvmTy.i64),
+            LlvmObjOps.objectGet(&ir, &bst, rv, fieldIndex: 0, fieldType: LlvmTy.i64)
         )
         let lim = (wordCount <= 8 ? wordCount : 8) as usize
         for k in 1..lim {
             let diff: LlvmVal = LlvmBuilder.binop(
-                &ir, &bst, LlvmOp.bitXor(),
-                LlvmObjOps.objectGet(&ir, &bst, lv, fieldIndex: k as u32, fieldType: LlvmTy.i64()),
-                LlvmObjOps.objectGet(&ir, &bst, rv, fieldIndex: k as u32, fieldType: LlvmTy.i64())
+                &ir, &bst, LlvmOp.bitXor,
+                LlvmObjOps.objectGet(&ir, &bst, lv, fieldIndex: k as u32, fieldType: LlvmTy.i64),
+                LlvmObjOps.objectGet(&ir, &bst, rv, fieldIndex: k as u32, fieldType: LlvmTy.i64)
             )
-            acc = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr(), acc, diff)
+            acc = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr, acc, diff)
         }
-        LlvmBuilder.icmp(&ir, &bst, cmpOp, acc, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0))
+        LlvmBuilder.icmp(&ir, &bst, cmpOp, acc, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0))
     }
 
     /// Opportunistically emits branchless POD `==`/`!=` whenever no MANUAL `operator ==` exists
@@ -199,14 +199,14 @@ pub struct LlvmComputedOps {
         ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
         if (op != 48 && op != 49) || ownerPref == 0 {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let opSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], opH)
         if opSym != 0xFFFF_FFFF && !SemaTable.symbolIsSynthEq(syms, opSym) {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let w: u32 = SemaTable.podWordCountByPrefix(syms, symCount: bst[25], ownerPrefHash: ownerPref)
-        w >= 1 ? LlvmComputedOps.emitBranchlessPodEq(l: l, r: r, wordCount: w, negate: op == 49, &ir, &bst) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        w >= 1 ? LlvmComputedOps.emitBranchlessPodEq(l: l, r: r, wordCount: w, negate: op == 49, &ir, &bst) : LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 
     /// Opportunistically hashes a 1..8 word POD struct directly from registers via `Hasher.combineU64` (zero 512B stack spill!).
@@ -214,19 +214,19 @@ pub struct LlvmComputedOps {
         hasherPtr: LlvmVal, val: LlvmVal, wordCount: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        let obj: LlvmVal = val.ty.id == 6 ? LlvmBuilder.load(&ir, &bst, val, LlvmTy.userObject()) : val
+        let obj: LlvmVal = val.ty.id == 6 ? LlvmBuilder.load(&ir, &bst, val, LlvmTy.userObject) : val
         var ar = Span<u32>(stack: 2)
         var at = Span<u32>(stack: 2)
         ar[0] = hasherPtr.reg
-        at[0] = LlvmTy.pointerType().id
-        at[1] = LlvmTy.i64().id
+        at[0] = LlvmTy.pointerType.id
+        at[1] = LlvmTy.i64.id
         let lim = (wordCount <= 8 ? wordCount : 8) as usize
         for k in 0..lim {
-            let wk: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: k as u32, fieldType: LlvmTy.i64())
+            let wk: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: k as u32, fieldType: LlvmTy.i64)
             ar[1] = wk.reg
-            let _h: LlvmVal = LlvmComputedOps.hashedCall(&ir, &bst, &cpool, key: 0x613C_7EDF_CDBB_28CA, ar, at, argc: 2, returnType: LlvmTy.voidType())
+            let _h: LlvmVal = LlvmComputedOps.hashedCall(&ir, &bst, &cpool, key: 0x613C_7EDF_CDBB_28CA, ar, at, argc: 2, returnType: LlvmTy.voidType)
         }
-        LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType())
+        LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType)
     }
 
     private static fun isOpportunisticCallEligible(_ syms: Span<u64>, symIdx: u32) -> bool {
@@ -272,11 +272,11 @@ pub struct LlvmComputedOps {
     /// Zero-cost `==` / `!=` comparison on single-word nominal IR types (`LlvmTy` / `LlvmOp`); returns void if inapplicable.
     pub static fun tryEmitNominalIrEq(op: u32, l: LlvmVal, r: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         if (op != 48 && op != 49) || (l.ty.id != 10 && l.ty.id != 11) || r.ty.id != l.ty.id {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
-        let lf: LlvmVal = LlvmBuilder.getField(&ir, &bst, l, fieldIndex: 0, fieldType: LlvmTy.i32())
-        let rf: LlvmVal = LlvmBuilder.getField(&ir, &bst, r, fieldIndex: 0, fieldType: LlvmTy.i32())
-        LlvmBuilder.icmp(&ir, &bst, op == 48 ? LlvmOp.icmpEquals() : LlvmOp.icmpNotEquals(), lf, rf)
+        let lf: LlvmVal = LlvmBuilder.getField(&ir, &bst, l, fieldIndex: 0, fieldType: LlvmTy.i32)
+        let rf: LlvmVal = LlvmBuilder.getField(&ir, &bst, r, fieldIndex: 0, fieldType: LlvmTy.i32)
+        LlvmBuilder.icmp(&ir, &bst, op == 48 ? LlvmOp.icmpEquals : LlvmOp.icmpNotEquals, lf, rf)
     }
 }
 

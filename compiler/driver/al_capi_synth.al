@@ -117,9 +117,6 @@ pub struct DriverCapiSynth {
             case 0xFFFF_FF64 { "UnsafeRawBuffer__store_u8" }
             case 0xFFFF_FF65 { "UnsafeRawBuffer__store_u32" }
             case 0xFFFF_FF66 { "UnsafeRawBuffer__store_u64" }
-            case 0xFFFF_FF67 { "UnsafeRawBuffer__makeSpan" }
-            case 0xFFFF_FF68 { "UnsafeRawBuffer__makeSpanU32" }
-            case 0xFFFF_FF69 { "UnsafeRawBuffer__makeSpanU64" }
             case 0xFFFF_FF6A { "UnsafeRawBuffer__load_u16" }
             case 0xFFFF_FF6B { "UnsafeRawBuffer__load_f32" }
             case 0xFFFF_FF6C { "UnsafeRawBuffer__load_f64" }

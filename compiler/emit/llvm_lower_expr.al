@@ -242,19 +242,19 @@ pub struct LlvmExprLower {
         if wantPtr && AstArena.nodeKind(ast, recvN) == AstKind.ident() {
             let lv: LlvmVal = LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, recvN), lvars, bst)
             if lv.ty.id == 6 || (lv.reg & 0xFFFF_0000) == 0 {
-                return LlvmVal(reg: lv.reg & 0xFFFF, ty: LlvmTy.pointerType())
+                return LlvmVal(reg: lv.reg & 0xFFFF, ty: LlvmTy.pointerType)
             }
         }
         let raw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, recvN, &ir, &bst, &cpool)
         if wantPtr && raw.ty.id != 6 {
-            let tmp: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
-            LlvmBuilder.store(&ir, &bst, raw, into: tmp, ty: LlvmTy.userObject())
+            let tmp: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject)
+            LlvmBuilder.store(&ir, &bst, raw, into: tmp, ty: LlvmTy.userObject)
             if callMeta.count >= 9 && SemaTable.symbolMutatesReceiver(syms, symbolIndex) {
                 callMeta[8] = tmp.reg
             }
             return tmp
         }
-        (!wantPtr && raw.ty.id == 6) ? LlvmBuilder.load(&ir, &bst, raw, LlvmTy.userObject()) : raw
+        (!wantPtr && raw.ty.id == 6) ? LlvmBuilder.load(&ir, &bst, raw, LlvmTy.userObject) : raw
     }
 
     /// Evaluates and coerces call arguments (filling default parameters when needed) into `(ar, at)`.
@@ -323,14 +323,14 @@ pub struct LlvmExprLower {
                 return LlvmPcoMonoid.emitHenselDivCheck(xVal: xv, mode: hm, &ir, &bst)
             }
         }
-        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 
     private static fun lowerNilCoalesce(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         let lhs: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool)
         if lhs.ty.id != 13 {
             LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonOptionalCoalesce(), tok: AstArena.nodeToken(ast, node))
-            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
+            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0)
         }
         var meta = Span<u32>(stack: 3)
         let someRaw: LlvmVal = LlvmExprEmit2.beginNilCoalesce(lhs: lhs, &ir, &bst, &meta)
@@ -348,7 +348,7 @@ pub struct LlvmExprLower {
             if tcmp == 3 {
                 LlvmEmitErr.record(&bst, code: LlvmEmitErr.runtimeTargetFact(), tok: AstArena.nodeToken(ast, node))
             }
-            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), tcmp == 2 ? 1 : 0)
+            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, tcmp == 2 ? 1 : 0)
         }
         let op: u32 = AstArena.nodeAux(ast, node)
         if op == 78 {
@@ -402,13 +402,13 @@ pub struct LlvmExprLower {
         }
         switch k {
             case 30 { return LlvmExprP2.lowerNumOrNoopLit(src, tokens, ast, node: node, &ir, &bst) }
-            case 31 { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), AstArena.nodeAux(ast, node) != 0 ? 1 : 0) }
+            case 31 { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, AstArena.nodeAux(ast, node) != 0 ? 1 : 0) }
             case 32, 33 { return LlvmExprLower.lowerStringOrCharAtom(src, tokens, ast, syms, lvars, node, isChar: k == 33, &ir, &bst, &cpool) }
             case 34 { return LlvmExprP2.lowerIdent(src, tokens, ast, syms, symbolCount: symbolCount, lvars, node, &ir, &bst, &cpool) }
             case 35 { return LlvmExprEmit.emitUnaryOp(op: AstArena.nodeAux(ast, node), tok: AstArena.nodeToken(ast, node), sub: LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool), &ir, &bst, &cpool) }
             case 36 { return LlvmExprLower.lowerBinary(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node: node, &ir, &bst, &cpool) }
             case 37 { return LlvmExprLower.lowerTernaryTypedSpan(src, tokens, ast, extra, syms, lvars, node: node, tyId: 0, &ir, &bst, &cpool) }
-            default { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0) }
+            default { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0) }
         }
     }
 
@@ -440,7 +440,7 @@ pub struct LlvmExprLower {
         let off = AstArena.nodeB(ast, node) as usize
         let loN: u32 = off < extra.count ? extra[off] : 0
         let hiN: u32 = off +% 1 < extra.count ? extra[off +% 1] : 0
-        let lowV: LlvmVal = loN != 0 ? LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, loN, &ir, &bst, &cpool) : LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
+        let lowV: LlvmVal = loN != 0 ? LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, loN, &ir, &bst, &cpool) : LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0)
         if LlvmTy.isAnyPtr(sp.ty) {
             if hiN == 0 {
                 LlvmEmitErr.record(&bst, code: LlvmEmitErr.unsupportedExpr(), tok: AstArena.nodeToken(ast, node))
@@ -476,7 +476,7 @@ pub struct LlvmExprLower {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         if node == 0 {
-            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
+            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0)
         }
         let k: u32 = AstArena.nodeKind(ast, node)
         if k <= 37 {
@@ -491,7 +491,7 @@ pub struct LlvmExprLower {
             case 46 { return LlvmExprLower.lowerSliceExpr(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, &ir, &bst, &cpool) }
             case 53 { return LlvmExprLower.lowerTupleExpr(src, tokens, ast, extra, syms, lvars, node, &ir, &bst, &cpool) }
             case 54 { return LlvmAsync.lowerClosureExpr(tokens, ast, lvars, node, &ir, &bst, &cpool) }
-            default { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0) }
+            default { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0) }
         }
     }
 }

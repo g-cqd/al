@@ -44,8 +44,8 @@ pub struct LlvmAstHelpers {
             let valN: u32 = AstArena.nodeKind(ast, argN) == AstKind.callArgument() ? AstArena.nodeA(ast, argN) : argN
             if AstArena.nodeKind(ast, valN) == AstKind.ident() {
                 let pv: LlvmVal = scrut.ty.id == 13
-                ? LlvmObjOps.objectGet(&ir, &bst, scrut, fieldIndex: (ai +% 1) as u32, fieldType: LlvmTy.i64())
-                : LlvmBuilder.coerce(&ir, &bst, scrut, to: LlvmTy.i64())
+                ? LlvmObjOps.objectGet(&ir, &bst, scrut, fieldIndex: (ai +% 1) as u32, fieldType: LlvmTy.i64)
+                : LlvmBuilder.coerce(&ir, &bst, scrut, to: LlvmTy.i64)
                 LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, valN), pv, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
             }
         }
@@ -65,7 +65,7 @@ pub struct LlvmAstHelpers {
         if isDot && scrutOwner != 0xFFFF_FFFF {
             let es: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: scrutOwner, nameToken: AstArena.nodeToken(ast, targetNode)))
             if es != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, es) == 0x80 {
-                return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), SemaTable.symbolParameterCount(syms, es) as u64)
+                return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32, SemaTable.symbolParameterCount(syms, es) as u64)
             }
         }
         if pk == AstKind.call() && isDot {
@@ -141,7 +141,7 @@ pub struct LlvmAstHelpers {
         let pn = AstArena.nodeAux(ast, arm) as usize
         let poff = AstArena.nodeA(ast, arm) as usize
         let scrutOwner: u32 = bst[20]
-        var cond: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0)
+        var cond: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 0)
         for j in 0..pn {
             if poff +% j >= extra.count {
                 break
@@ -149,7 +149,7 @@ pub struct LlvmAstHelpers {
             let patN: u32 = extra[poff +% j]
             let pv: LlvmVal = LlvmAstHelpers.lowerSwitchPattern(src, tokens, ast, extra, syms, lvars, patN: patN, scrutOwner: scrutOwner, &ir, &bst, &cpool)
             let eq: LlvmVal = LlvmStrOps.emitSwitchArmEq(src, tokens, ast, scrut: scrut, patN: patN, pv: pv, &ir, &bst, &cpool)
-            cond = j == 0 ? eq : LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr(), cond, eq)
+            cond = j == 0 ? eq : LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr, cond, eq)
         }
         cond
     }
@@ -187,7 +187,7 @@ pub struct LlvmAstHelpers {
         }
         var ar = Span<u32>(stack: 1)
         var at = Span<u32>(stack: 1)
-        let tok: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF41, ar, at, argc: 0, returnType: LlvmTy.i64())
+        let tok: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF41, ar, at, argc: 0, returnType: LlvmTy.i64)
         bst[81] = tok.reg +% 1
     }
 
@@ -199,8 +199,8 @@ pub struct LlvmAstHelpers {
         var ar = Span<u32>(stack: 1)
         var at = Span<u32>(stack: 1)
         ar[0] = bst[81] -% 1
-        at[0] = LlvmTy.i64().id
-        let _r: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF42, ar, at, argc: 1, returnType: LlvmTy.voidType())
+        at[0] = LlvmTy.i64.id
+        let _r: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF42, ar, at, argc: 1, returnType: LlvmTy.voidType)
     }
 
     pub static fun emitCtEpilogueIfOpen(ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
@@ -219,8 +219,8 @@ pub struct LlvmAstHelpers {
         if bst.count < 77 {
             return
         }
-        let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i1())
-        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0), into: slot, ty: LlvmTy.i1())
+        let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i1)
+        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 0), into: slot, ty: LlvmTy.i1)
         bst[75] = slot.reg
         bst[76] = 0
     }
@@ -237,23 +237,23 @@ pub struct LlvmAstHelpers {
         }
         if isVoidVal {
             if bst[76] == 0 {
-                LlvmBuilder.ret(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0), expected: LlvmTy.i1())
+                LlvmBuilder.ret(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 0), expected: LlvmTy.i1)
                 return
             }
-            let failed: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: bst[75], ty: LlvmTy.pointerType()), LlvmTy.i1())
-            let ok: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals(), failed, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0))
-            LlvmBuilder.ret(&ir, &bst, ok, expected: LlvmTy.i1())
+            let failed: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: bst[75], ty: LlvmTy.pointerType), LlvmTy.i1)
+            let ok: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals, failed, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 0))
+            LlvmBuilder.ret(&ir, &bst, ok, expected: LlvmTy.i1)
             return
         }
-        let tv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, v, to: LlvmTy.i1())
+        let tv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, v, to: LlvmTy.i1)
         if bst[76] == 0 {
-            LlvmBuilder.ret(&ir, &bst, tv, expected: LlvmTy.i1())
+            LlvmBuilder.ret(&ir, &bst, tv, expected: LlvmTy.i1)
             return
         }
-        let failed: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: bst[75], ty: LlvmTy.pointerType()), LlvmTy.i1())
-        let noFail: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals(), failed, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0))
-        let comb: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), tv, noFail)
-        LlvmBuilder.ret(&ir, &bst, comb, expected: LlvmTy.i1())
+        let failed: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: bst[75], ty: LlvmTy.pointerType), LlvmTy.i1)
+        let noFail: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals, failed, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 0))
+        let comb: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd, tv, noFail)
+        LlvmBuilder.ret(&ir, &bst, comb, expected: LlvmTy.i1)
     }
 
     pub static fun isRequireAssertionCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, exprN: u32, _ bst: Span<u32>) -> bool {
@@ -280,18 +280,18 @@ pub struct LlvmAstHelpers {
         let ivToken: u32 = AstArena.nodeToken(ast, node)
         LlvmAstHelpers.checkReservedTarget(src, tokens, tok: ivToken, &bst)
         let pair = AstArena.nodeA(ast, node) as usize
-        let lo: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, pair < extra.count ? extra[pair] : 0, &ir, &bst, &cpool), to: LlvmTy.i64())
-        let hi: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, pair +% 1 < extra.count ? extra[pair +% 1] : 0, &ir, &bst, &cpool), to: LlvmTy.i64())
-        let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64())
-        LlvmExprLower.lvarBind(src, tokens, ivToken, slot, LlvmTy.i64(), &lvars, &bst)
-        LlvmBuilder.store(&ir, &bst, lo, into: slot, ty: LlvmTy.i64())
+        let lo: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, pair < extra.count ? extra[pair] : 0, &ir, &bst, &cpool), to: LlvmTy.i64)
+        let hi: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, pair +% 1 < extra.count ? extra[pair +% 1] : 0, &ir, &bst, &cpool), to: LlvmTy.i64)
+        let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64)
+        LlvmExprLower.lvarBind(src, tokens, ivToken, slot, LlvmTy.i64, &lvars, &bst)
+        LlvmBuilder.store(&ir, &bst, lo, into: slot, ty: LlvmTy.i64)
         let lc: u32 = LlvmBuilder.nextLabel(&bst)
         let lb: u32 = LlvmBuilder.nextLabel(&bst)
         let ls: u32 = LlvmBuilder.nextLabel(&bst)
         let le: u32 = LlvmBuilder.nextLabel(&bst)
         LlvmBuilder.br(&ir, &bst, to: lc)
         LlvmBuilder.label(&ir, &bst, lc)
-        let iv: LlvmVal = LlvmBuilder.load(&ir, &bst, slot, LlvmTy.i64())
+        let iv: LlvmVal = LlvmBuilder.load(&ir, &bst, slot, LlvmTy.i64)
         let isIncl: bool = (AstArena.nodeAux(ast, node) & 1) != 0
         let cmp: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.fromCode(isIncl ? 18 : 17), iv, hi)
         LlvmBuilder.conditionBranch(&ir, &bst, cmp, thenL: lb, elseL: le)
@@ -316,9 +316,9 @@ pub struct LlvmAstHelpers {
         if regs[0] != 0xFFFF_FFFF {
             let nuwAux: u64 = (regs.count >= 3 && regs[2] != 0) ? 1 : 0
             let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-            let c1: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1)
-            LlvmBuilder.push(&ir, &bst, LlvmOp.add(), LlvmTy.i64(), dst: r, lhs: regs[1], rhs: c1.reg, aux: nuwAux)
-            LlvmBuilder.store(&ir, &bst, LlvmVal(reg: r, ty: LlvmTy.i64()), into: LlvmVal(reg: regs[0], ty: LlvmTy.pointerType()), ty: LlvmTy.i64())
+            let c1: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 1)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.add, LlvmTy.i64, dst: r, lhs: regs[1], rhs: c1.reg, aux: nuwAux)
+            LlvmBuilder.store(&ir, &bst, LlvmVal(reg: r, ty: LlvmTy.i64), into: LlvmVal(reg: regs[0], ty: LlvmTy.pointerType), ty: LlvmTy.i64)
         }
         LlvmBuilder.br(&ir, &bst, to: labels[0])
         LlvmBuilder.label(&ir, &bst, labels[2])
@@ -335,18 +335,18 @@ pub struct LlvmAstHelpers {
         let hasGuard: bool = (rawAux & 0x100) != 0
         let lHit: u32 = LlvmBuilder.nextLabel(&bst)
         let lNext: u32 = LlvmBuilder.nextLabel(&bst)
-        let mSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i1())
-        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0), into: mSlot, ty: LlvmTy.i1())
+        let mSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i1)
+        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 0), into: mSlot, ty: LlvmTy.i1)
         for j in 0..pn {
             if poff +% j < extra.count {
                 let patN: u32 = extra[poff +% j]
                 let pv: LlvmVal = LlvmAstHelpers.lowerSwitchPattern(src, tokens, ast, extra, syms, lvars, patN: patN, scrutOwner: scrutOwner, &ir, &bst, &cpool)
                 let eq: LlvmVal = LlvmStrOps.emitSwitchArmEq(src, tokens, ast, scrut: scrut, patN: patN, pv: pv, &ir, &bst, &cpool)
-                let previousM: LlvmVal = LlvmBuilder.load(&ir, &bst, mSlot, LlvmTy.i1())
-                LlvmBuilder.store(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr(), previousM, eq), into: mSlot, ty: LlvmTy.i1())
+                let previousM: LlvmVal = LlvmBuilder.load(&ir, &bst, mSlot, LlvmTy.i1)
+                LlvmBuilder.store(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr, previousM, eq), into: mSlot, ty: LlvmTy.i1)
             }
         }
-        LlvmBuilder.conditionBranch(&ir, &bst, LlvmBuilder.load(&ir, &bst, mSlot, LlvmTy.i1()), thenL: lHit, elseL: lNext)
+        LlvmBuilder.conditionBranch(&ir, &bst, LlvmBuilder.load(&ir, &bst, mSlot, LlvmTy.i1), thenL: lHit, elseL: lNext)
         LlvmBuilder.label(&ir, &bst, lHit)
         for j2 in 0..pn {
             if poff +% j2 < extra.count {
@@ -355,7 +355,7 @@ pub struct LlvmAstHelpers {
         }
         if hasGuard && poff +% pn < extra.count {
             let gv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, extra[poff +% pn], &ir, &bst, &cpool)
-            let gBool: LlvmVal = LlvmBuilder.coerce(&ir, &bst, gv, to: LlvmTy.i1())
+            let gBool: LlvmVal = LlvmBuilder.coerce(&ir, &bst, gv, to: LlvmTy.i1)
             let lGuardOk: u32 = LlvmBuilder.nextLabel(&bst)
             LlvmBuilder.conditionBranch(&ir, &bst, gBool, thenL: lGuardOk, elseL: lNext)
             LlvmBuilder.label(&ir, &bst, lGuardOk)
@@ -373,19 +373,19 @@ pub struct LlvmAstHelpers {
         outOptReg[0] = optV.reg
         outOptTy[0] = optV.ty.id
         let tag: LlvmVal = optV.ty.id == 13
-        ? LlvmObjOps.objectGet(&ir, &bst, optV, fieldIndex: 0, fieldType: LlvmTy.i64())
-        : LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
-        LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals(), tag, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0))
+        ? LlvmObjOps.objectGet(&ir, &bst, optV, fieldIndex: 0, fieldType: LlvmTy.i64)
+        : LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0)
+        LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals, tag, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0))
     }
 
     pub static fun bindOptPayload(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ node: u32,
         optReg: u32, optTy: u32, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
     ) {
-        let rawPayload: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, LlvmVal(reg: optReg, ty: LlvmTy.fromIdentifier(optTy)), fieldIndex: 1, fieldType: LlvmTy.i64())
+        let rawPayload: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, LlvmVal(reg: optReg, ty: LlvmTy.fromIdentifier(optTy)), fieldIndex: 1, fieldType: LlvmTy.i64)
         let otok: u32 = LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeA(ast, node), depth: 0)
         let isEnum: bool = otok != 0xFFFF_FFFF && SemaTable.isEnumOwner(src, tokens, syms, symCount: bst[25], ownerToken: otok)
-        let payload: LlvmVal = isEnum ? LlvmBuilder.coerce(&ir, &bst, rawPayload, to: LlvmTy.i32()) : rawPayload
+        let payload: LlvmVal = isEnum ? LlvmBuilder.coerce(&ir, &bst, rawPayload, to: LlvmTy.i32) : rawPayload
         LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, node), payload, ownerToken: isEnum ? otok : 0xFFFF_FFFF, &lvars, &bst)
     }
 
@@ -397,7 +397,7 @@ pub struct LlvmAstHelpers {
     ) -> bool {
         LlvmAstHelpers.checkReservedTarget(src, tokens, tok: AstArena.nodeToken(ast, node), &bst)
         let iterN: u32 = AstArena.nodeA(ast, node)
-        let sp: LlvmVal = LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: iterN, ty: LlvmTy.spanU64(), &ir, &bst, &cpool)
+        let sp: LlvmVal = LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: iterN, ty: LlvmTy.spanU64, &ir, &bst, &cpool)
         if sp.ty.id == 13 {
             let seqPref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: iterN, depth: 0)
             if LlvmProto.lowerSequenceForIn(src, tokens, syms, seqVal: sp, seqPref: seqPref, varTok: AstArena.nodeToken(ast, node), &lvars, &ir, &bst, &cpool, &outLabels, &outRegs) {
@@ -408,16 +408,16 @@ pub struct LlvmAstHelpers {
             }
         }
         let highV: LlvmVal = LlvmBuilder.spanLength(&ir, &bst, sp)
-        let islot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64())
-        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), into: islot, ty: LlvmTy.i64())
+        let islot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64)
+        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0), into: islot, ty: LlvmTy.i64)
         let lc: u32 = LlvmBuilder.nextLabel(&bst)
         let lb: u32 = LlvmBuilder.nextLabel(&bst)
         let ls: u32 = LlvmBuilder.nextLabel(&bst)
         let le: u32 = LlvmBuilder.nextLabel(&bst)
         LlvmBuilder.br(&ir, &bst, to: lc)
         LlvmBuilder.label(&ir, &bst, lc)
-        let iv: LlvmVal = LlvmBuilder.load(&ir, &bst, islot, LlvmTy.i64())
-        LlvmBuilder.conditionBranch(&ir, &bst, LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpUlt(), iv, highV), thenL: lb, elseL: le)
+        let iv: LlvmVal = LlvmBuilder.load(&ir, &bst, islot, LlvmTy.i64)
+        LlvmBuilder.conditionBranch(&ir, &bst, LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpUlt, iv, highV), thenL: lb, elseL: le)
         LlvmBuilder.pushLoop(&bst, contL: ls, endL: le)
         LlvmBuilder.label(&ir, &bst, lb)
         LlvmExprLower.lvarBindSSA(src, tokens, AstArena.nodeToken(ast, node), LlvmBuilder.loadSpan(&ir, &bst, sp, iv), &lvars, &bst)

@@ -135,14 +135,14 @@ pub struct LlvmAstStmt {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
         _ ctx: Span<u32>, offset: u64, laneReg: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) {
-        let ivSlot = LlvmVal(reg: ctx[0], ty: LlvmTy.pointerType())
-        let ivBase = LlvmVal(reg: ctx[1], ty: LlvmTy.i64())
-        let curIdx: LlvmVal = offset == 0 ? ivBase : LlvmBuilder.binopNuw(&ir, &bst, ivBase, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), offset))
-        LlvmBuilder.store(&ir, &bst, curIdx, into: ivSlot, ty: LlvmTy.i64())
-        let elem: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, ctx[3], &ir, &bst, &cpool), to: LlvmTy.i64())
-        let laneSlot = LlvmVal(reg: laneReg, ty: LlvmTy.pointerType())
-        let next: LlvmVal = LlvmPcoMonoid.emitCall2(fnTok: ctx[2], LlvmBuilder.load(&ir, &bst, laneSlot, LlvmTy.i64()), elem, &ir, &bst, &cpool)
-        LlvmBuilder.store(&ir, &bst, next, into: laneSlot, ty: LlvmTy.i64())
+        let ivSlot = LlvmVal(reg: ctx[0], ty: LlvmTy.pointerType)
+        let ivBase = LlvmVal(reg: ctx[1], ty: LlvmTy.i64)
+        let curIdx: LlvmVal = offset == 0 ? ivBase : LlvmBuilder.binopNuw(&ir, &bst, ivBase, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, offset))
+        LlvmBuilder.store(&ir, &bst, curIdx, into: ivSlot, ty: LlvmTy.i64)
+        let elem: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, ctx[3], &ir, &bst, &cpool), to: LlvmTy.i64)
+        let laneSlot = LlvmVal(reg: laneReg, ty: LlvmTy.pointerType)
+        let next: LlvmVal = LlvmPcoMonoid.emitCall2(fnTok: ctx[2], LlvmBuilder.load(&ir, &bst, laneSlot, LlvmTy.i64), elem, &ir, &bst, &cpool)
+        LlvmBuilder.store(&ir, &bst, next, into: laneSlot, ty: LlvmTy.i64)
     }
 
     private static fun tryLowerForRange4Way(
@@ -157,10 +157,10 @@ pub struct LlvmAstStmt {
         if accFound.reg == 0xFFFF_FFFF || accFound.ty.id != 5 {
             return false
         }
-        let accPtr = LlvmVal(reg: accFound.reg & 0xFFFF, ty: LlvmTy.pointerType())
-        let hi: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, info[3], &ir, &bst, &cpool), to: LlvmTy.i64())
-        let ivSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64())
-        LlvmExprLower.lvarBind(src, tokens, AstArena.nodeToken(ast, node), ivSlot, LlvmTy.i64(), &lvars, &bst)
+        let accPtr = LlvmVal(reg: accFound.reg & 0xFFFF, ty: LlvmTy.pointerType)
+        let hi: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, info[3], &ir, &bst, &cpool), to: LlvmTy.i64)
+        let ivSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64)
+        LlvmExprLower.lvarBind(src, tokens, AstArena.nodeToken(ast, node), ivSlot, LlvmTy.i64, &lvars, &bst)
         var lanes = Span<u32>(stack: 4)
         var lm = Span<u32>(stack: 5)
         LlvmPcoMonoid.emitPrologue(ivSlot: ivSlot, hi: hi, accPtr: accPtr, &lanes, &lm, &ir, &bst)
@@ -172,14 +172,14 @@ pub struct LlvmAstStmt {
         for k in 0..4 {
             LlvmAstStmt.stepMonoidLane(src, tokens, ast, extra, syms, lvars, ctx, offset: k as u64, laneReg: lanes[k], &ir, &bst, &cpool)
         }
-        LlvmBuilder.store(&ir, &bst, LlvmVal(reg: lm[4], ty: LlvmTy.i64()), into: ivSlot, ty: LlvmTy.i64())
+        LlvmBuilder.store(&ir, &bst, LlvmVal(reg: lm[4], ty: LlvmTy.i64), into: ivSlot, ty: LlvmTy.i64)
         LlvmBuilder.br(&ir, &bst, to: lm[0])
         LlvmBuilder.label(&ir, &bst, lm[2])
         var tm = Span<u32>(stack: 4)
         LlvmPcoMonoid.emitTreeMergeAndTailHead(ivSlot: ivSlot, hi: hi, accPtr: accPtr, lanes, fnTok: info[1], &tm, &ir, &bst, &cpool)
         ctx[1] = tm[3]
         LlvmAstStmt.stepMonoidLane(src, tokens, ast, extra, syms, lvars, ctx, offset: 0, laneReg: accPtr.reg, &ir, &bst, &cpool)
-        LlvmBuilder.store(&ir, &bst, LlvmBuilder.binopNuw(&ir, &bst, LlvmVal(reg: tm[3], ty: LlvmTy.i64()), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1)), into: ivSlot, ty: LlvmTy.i64())
+        LlvmBuilder.store(&ir, &bst, LlvmBuilder.binopNuw(&ir, &bst, LlvmVal(reg: tm[3], ty: LlvmTy.i64), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 1)), into: ivSlot, ty: LlvmTy.i64)
         LlvmBuilder.br(&ir, &bst, to: tm[0])
         LlvmBuilder.label(&ir, &bst, tm[2])
         true
@@ -189,7 +189,7 @@ pub struct LlvmAstStmt {
         var uBounds = Span<u64>(stack: 2)
         if LlvmStmtCf.checkUnrollForRange(src, tokens, ast, extra, node: node, &uBounds) {
             for k in 0..((uBounds[1] -% uBounds[0]) as usize) {
-                LlvmExprLower.lvarBindSSA(src, tokens, AstArena.nodeToken(ast, node), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), uBounds[0] +% (k as u64)), &lvars, &bst)
+                LlvmExprLower.lvarBindSSA(src, tokens, AstArena.nodeToken(ast, node), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, uBounds[0] +% (k as u64)), &lvars, &bst)
                 LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, node), tailReturn: false, &ir, &bst, &cpool)
             }
             return
@@ -382,7 +382,7 @@ pub struct LlvmAstStmt {
             case 48 {
                 let sn: u32 = AstArena.nodeA(ast, node)
                 let sk: u32 = AstArena.nodeKind(ast, sn)
-                let sp: LlvmVal = (sk == AstKind.structLiteral() || sk == AstKind.stringLiteral()) ? LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: sn, ty: sk == AstKind.stringLiteral() ? LlvmTy.spanU8() : LlvmTy.spanU64(), &ir, &bst, &cpool) : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, sn, &ir, &bst, &cpool)
+                let sp: LlvmVal = (sk == AstKind.structLiteral() || sk == AstKind.stringLiteral()) ? LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: sn, ty: sk == AstKind.stringLiteral() ? LlvmTy.spanU8 : LlvmTy.spanU64, &ir, &bst, &cpool) : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, sn, &ir, &bst, &cpool)
                 LlvmObjRender.lowerDecompStatement(src, tokens, ast, extra, sp, node, &lvars, &ir, &bst)
             }
             case 20 {
@@ -404,7 +404,7 @@ pub struct LlvmAstStmt {
     private static fun lowerReturn(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, rv: u32, returnType: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
         if rv == 0 {
             LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: 0, isError: false, &ir, &bst, &cpool)
-            LlvmAstHelpers.emitCtAndReturn(LlvmVal(reg: 0, ty: LlvmTy.voidType()), isVoidVal: true, expected: returnType, &ir, &bst, &cpool)
+            LlvmAstHelpers.emitCtAndReturn(LlvmVal(reg: 0, ty: LlvmTy.voidType), isVoidVal: true, expected: returnType, &ir, &bst, &cpool)
             return
         }
         LlvmRaii.disarmExpr(src, tokens, ast, exprNode: rv, &ir, &bst)
@@ -427,13 +427,13 @@ pub struct LlvmAstStmt {
             LlvmBuilder.br(&ir, &bst, to: bst[77] -% 1)
         } else {
             LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: 0, isError: false, &ir, &bst, &cpool)
-            LlvmBuilder.ret(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0), expected: LlvmTy.i1())
+            LlvmBuilder.ret(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 0), expected: LlvmTy.i1)
         }
         LlvmBuilder.label(&ir, &bst, lOk)
         if tailReturn && bst[3] == 0 {
             LlvmAstStmt.flushTryDefers(src, tokens, ast, extra, syms, &lvars, &ir, &bst, &cpool)
             LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: 0, isError: false, &ir, &bst, &cpool)
-            LlvmAstHelpers.emitTestReturn(LlvmVal(reg: 0, ty: LlvmTy.voidType()), isVoidVal: true, expected: LlvmTy.i1(), &ir, &bst)
+            LlvmAstHelpers.emitTestReturn(LlvmVal(reg: 0, ty: LlvmTy.voidType), isVoidVal: true, expected: LlvmTy.i1, &ir, &bst)
         }
     }
 

@@ -78,7 +78,7 @@ pub struct LlvmAstLower {
         let pOffset = extra[metadataOffset] as usize
         let pCount = extra[metadataOffset +% 1] as usize
         let ownerToken: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF
-        let returnType: LlvmTy = (AstArena.nodeAux(ast, functionNode) & 16) != 0 ? LlvmTy.userObject() : LlvmProto.resolveTypeOrSelf(src, tokens, ast, syms, symCount: bst[25], ownerToken: ownerToken, typeNode: extra[metadataOffset +% 2])
+        let returnType: LlvmTy = (AstArena.nodeAux(ast, functionNode) & 16) != 0 ? LlvmTy.userObject : LlvmProto.resolveTypeOrSelf(src, tokens, ast, syms, symCount: bst[25], ownerToken: ownerToken, typeNode: extra[metadataOffset +% 2])
         if body == 0 {
             if (AstArena.nodeAux(ast, functionNode) & 2) != 0 {
                 LlvmObjRender.renderExternDeclaration(src, tokens, ast, extra, functionNode: functionNode, pOffset: pOffset, pCount: pCount, returnType: returnType, &out, &cur)
@@ -97,11 +97,11 @@ pub struct LlvmAstLower {
             }
         }
         let isInit: bool = (AstArena.nodeAux(ast, functionNode) & 16) != 0
-        let initSelf: LlvmVal = isInit ? LlvmObjOps.bindInitSelf(src, tokens, syms, &ir, &bst, ownerToken: ownerToken, &lvars) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        let initSelf: LlvmVal = isInit ? LlvmObjOps.bindInitSelf(src, tokens, syms, &ir, &bst, ownerToken: ownerToken, &lvars) : LlvmVal(reg: 0, ty: LlvmTy.voidType)
         LlvmAstHelpers.emitCtPrologue(ast, functionNode: functionNode, &ir, &bst, &cpool)
         LlvmSpecGuard.emitRequiresGuards(src, tokens, ast, extra, syms, lvars, functionNode: functionNode, metadataOffset: metadataOffset, &ir, &bst, &cpool)
         bst[21] = LlvmAstLower.fnRetTypeToken(ast, functionNode: functionNode, retTypeNode: extra[metadataOffset +% 2])
-        LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, body, tailReturn: !LlvmTy.isEquals(returnType, LlvmTy.voidType()), &ir, &bst, &cpool)
+        LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, body, tailReturn: !LlvmTy.isEquals(returnType, LlvmTy.voidType), &ir, &bst, &cpool)
         bst[21] = 0xFFFF_FFFF
         LlvmAstHelpers.emitCtEpilogueIfOpen(&ir, &bst, &cpool)
         LlvmObjOps.emitInitOrDefaultReturn(&ir, &bst, isInit: isInit, initSelf: initSelf, expected: returnType)
@@ -135,12 +135,12 @@ pub struct LlvmAstLower {
         let tid: u32 = cur[3]
         cur[3] = tid +% 1
         LlvmBuilder.initialize(&bst)
-        bst[24] = LlvmTy.i1().id
+        bst[24] = LlvmTy.i1.id
         bst[26] = cur.count >= 10 ? cur[9] : 0
         LlvmAstHelpers.initTestFailSlot(&ir, &bst)
         LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, testNode), tailReturn: true, &ir, &bst, &cpool)
         if bst[3] == 0 {
-            LlvmAstHelpers.emitTestReturn(LlvmVal(reg: 0, ty: LlvmTy.voidType()), isVoidVal: true, expected: LlvmTy.i1(), &ir, &bst)
+            LlvmAstHelpers.emitTestReturn(LlvmVal(reg: 0, ty: LlvmTy.voidType), isVoidVal: true, expected: LlvmTy.i1, &ir, &bst)
         }
         LlvmAstLower.flushMeta(bst, &cur)
         if bst.count >= 28 && bst[27] != 0 {

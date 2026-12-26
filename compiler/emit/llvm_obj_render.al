@@ -83,7 +83,7 @@ pub struct LlvmObjRender {
                 LlvmObjRender.putS("  ", &out, &cur)
                 LlvmObjRender.putRegister(&out, &cur, dst)
                 LlvmObjRender.putS(" = extractvalue ", &out, &cur)
-                LlvmObjRender.putTypeQuick(&out, &cur, aux >= 45 && aux <= 48 ? LlvmTy.fromIdentifier(aux as u32) : LlvmTy.userObject())
+                LlvmObjRender.putTypeQuick(&out, &cur, aux >= 45 && aux <= 48 ? LlvmTy.fromIdentifier(aux as u32) : LlvmTy.userObject)
                 C11Buf.putB(&out, &cur, 32)
                 LlvmObjRender.putRegister(&out, &cur, lhs)
                 LlvmObjRender.putS(", ", &out, &cur)
@@ -162,7 +162,7 @@ pub struct LlvmObjRender {
             }
             if pOffset +% i < extra.count {
                 let rawTy: LlvmTy = LlvmObjOps.parameterLLVMType(src, tokens, ast, extra[pOffset +% i])
-                LlvmObjRender.putTypeQuick(&out, &cur, LlvmTy.isSpan(rawTy) ? LlvmTy.pointerType() : rawTy)
+                LlvmObjRender.putTypeQuick(&out, &cur, LlvmTy.isSpan(rawTy) ? LlvmTy.pointerType : rawTy)
             }
         }
         C11Buf.putW(&out, &cur, 0x0A29, len: 2)
@@ -205,7 +205,7 @@ pub struct LlvmObjRender {
 
     private static fun effectiveHeaderReturnType(_ bst: Span<u32>) -> LlvmTy {
         if bst.count >= 211 && bst[210] != 0 {
-            return LlvmTy.regThrow()
+            return LlvmTy.regThrow
         }
         let id: u32 = (bst.count >= 215 && bst[214] >= 45 && bst[214] <= 48) ? bst[214] : bst[24]
         LlvmTy.fromIdentifier(id)
@@ -354,16 +354,16 @@ pub struct LlvmObjRender {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         nameToken: u32, node: u32, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
-        if (nameToken as usize) >= tokens.count { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        if (nameToken as usize) >= tokens.count { return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
         let nt: u64 = tokens[nameToken as usize]
         let isRawBytes: bool = AstArena.tokenMatches(src, nt, b"OutputRawSpan")
-        if !isRawBytes && !AstArena.tokenMatches(src, nt, b"OutputSpan") { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        if !isRawBytes && !AstArena.tokenMatches(src, nt, b"OutputSpan") { return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
         let argOff = AstArena.nodeB(ast, node) as usize
-        if AstArena.nodeAux(ast, node) != 1 || argOff >= extra.count { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        if AstArena.nodeAux(ast, node) != 1 || argOff >= extra.count { return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
         let aw: u32 = extra[argOff]
         let rawLbl: u32 = AstArena.nodeToken(ast, aw)
         let lblTok: u32 = rawLbl > 0 ? (rawLbl -% 1) : 0xFFFF_FFFF
-        if (lblTok as usize) >= tokens.count || !AstArena.tokenMatches(src, tokens[lblTok as usize], b"stack") { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        if (lblTok as usize) >= tokens.count || !AstArena.tokenMatches(src, tokens[lblTok as usize], b"stack") { return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
         let argExpr: u32 = AstArena.nodeA(ast, aw)
         if AstArena.nodeKind(ast, argExpr) != AstKind.intLiteral() {
             LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonConstStackSpan(), tok: AstArena.nodeToken(ast, argExpr))
@@ -375,8 +375,8 @@ pub struct LlvmObjRender {
         let ptrV: LlvmVal = LlvmBuilder.spanPointer(&ir, &bst, rawSp)
         let o0: LlvmVal = LlvmObjOps.objectUndef(&ir, &bst)
         let o1: LlvmVal = LlvmObjOps.objectSetRange(&ir, &bst, o0, fieldIndex: 0, width: 1, ptrV)
-        let o2: LlvmVal = LlvmObjOps.objectSetRange(&ir, &bst, o1, fieldIndex: 1, width: 1, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), rawCnt))
-        LlvmObjOps.objectSetRange(&ir, &bst, o2, fieldIndex: 2, width: 1, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0))
+        let o2: LlvmVal = LlvmObjOps.objectSetRange(&ir, &bst, o1, fieldIndex: 1, width: 1, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, rawCnt))
+        LlvmObjOps.objectSetRange(&ir, &bst, o2, fieldIndex: 2, width: 1, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0))
     }
 
     /// Lowers `Span<T>(capacity: N)` to a zero-initialized stack-backed `%al_span`.
@@ -409,11 +409,11 @@ pub struct LlvmObjRender {
             let lim: usize = pcnt < 8 ? pcnt : 8
             for i in 0..lim {
                 if off +% i < extra.count {
-                    let ev: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, sp, fieldIndex: i as u32, fieldType: LlvmTy.i64())
+                    let ev: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, sp, fieldIndex: i as u32, fieldType: LlvmTy.i64)
                     if isVar {
-                        let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64())
-                        LlvmObjOps.lvarBindOwner(src, tokens, extra[off +% i], slot, LlvmTy.i64(), ownerToken: 0xFFFF_FFFF, &lvars, &bst)
-                        LlvmBuilder.store(&ir, &bst, ev, into: slot, ty: LlvmTy.i64())
+                        let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64)
+                        LlvmObjOps.lvarBindOwner(src, tokens, extra[off +% i], slot, LlvmTy.i64, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
+                        LlvmBuilder.store(&ir, &bst, ev, into: slot, ty: LlvmTy.i64)
                     } else {
                         LlvmObjOps.lvarBindSSAOwner(src, tokens, extra[off +% i], ev, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
                     }
@@ -423,13 +423,13 @@ pub struct LlvmObjRender {
         }
         for i in 0..pcnt {
             if off +% i < extra.count {
-                let ev: LlvmVal = LlvmBuilder.loadSpan(&ir, &bst, sp, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), i as u64))
+                let ev: LlvmVal = LlvmBuilder.loadSpan(&ir, &bst, sp, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, i as u64))
                 LlvmObjOps.lvarBindSSAOwner(src, tokens, extra[off +% i], ev, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
             }
         }
         if hasRest && off +% pcnt < extra.count {
-            let lo: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), pcnt as u64)
-            let nlen: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.sub(), LlvmBuilder.spanLength(&ir, &bst, sp), lo)
+            let lo: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, pcnt as u64)
+            let nlen: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.sub, LlvmBuilder.spanLength(&ir, &bst, sp), lo)
             let sub: LlvmVal = LlvmObjOps.spanSlice(&ir, &bst, sp, lo: lo, newLength: nlen)
             LlvmObjOps.lvarBindSSAOwner(src, tokens, extra[off +% pcnt], sub, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
         }
@@ -464,9 +464,9 @@ test "LlvmObjRender formats registers, types and objectZero/objectUndef IR clean
     cur[0] = 0
     LlvmObjRender.putRegister(&out, &cur, 7)
     LlvmObjRender.putS(":", &out, &cur)
-    LlvmObjRender.putTypeQuick(&out, &cur, LlvmTy.i64())
+    LlvmObjRender.putTypeQuick(&out, &cur, LlvmTy.i64)
     expect(cur[0] == 7 && out[0] == 37 && out[1] == 118 && out[2] == 55 && out[4] == 105)
     cur[0] = 0
-    LlvmObjRender.renderObjectOrError(LlvmOp.objectZero(), LlvmTy.userObject(), dst: 1, lhs: 0, rhs: 0, aux: 1, &out, &cur)
+    LlvmObjRender.renderObjectOrError(LlvmOp.objectZero, LlvmTy.userObject, dst: 1, lhs: 0, rhs: 0, aux: 1, &out, &cur)
     expect(cur[0] > 20)
 }

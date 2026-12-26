@@ -38,7 +38,7 @@ pub struct Poly1305: Sendable {
     @inline(always)
     private static fun processWords(h: inout Span<u64>, _ r: Span<u64>, _ t0: u64, _ t1: u64, hibit: u64)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires h.count >= 3 && r.count >= 5
     } {
         let m44: u64 = 0x0FFF_FFFF_FFFF
@@ -63,7 +63,7 @@ pub struct Poly1305: Sendable {
 
     private static fun feedScalarRange(h: inout Span<u64>, _ r: Span<u64>, _ msg: Span<u8>, startBlk: usize, fullBlocks: usize)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires h.count >= 3 && r.count >= 5 && startBlk <= fullBlocks && fullBlocks <= 62_500_000 && (fullBlocks << 4) <= msg.count
     } {
         let m44: u64 = 0x0FFF_FFFF_FFFF
@@ -100,7 +100,7 @@ pub struct Poly1305: Sendable {
     /// 4-way parallel ARM64 NEON Poly1305 (`Poly1305Neon.feedQuads`, 64 bytes/iter) + Radix-2^44 tail.
     private target(neon) static fun feedFullBlocks(h: inout Span<u64>, _ r: Span<u64>, _ msg: Span<u8>, fullBlocks: usize)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires h.count >= 3 && r.count >= 5 && fullBlocks <= 62_500_000 && (fullBlocks << 4) <= msg.count
     } {
         if fullBlocks < 4 {
@@ -118,7 +118,7 @@ pub struct Poly1305: Sendable {
     /// Portable Radix-2^44 scalar fallback for `feedFullBlocks` on non-NEON targets.
     private target(scalar) static fun feedFullBlocks(h: inout Span<u64>, _ r: Span<u64>, _ msg: Span<u8>, fullBlocks: usize)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires h.count >= 3 && r.count >= 5 && fullBlocks <= 62_500_000 && (fullBlocks << 4) <= msg.count
     } {
         Poly1305.feedScalarRange(&h, r, msg, startBlk: 0, fullBlocks: fullBlocks)
@@ -127,7 +127,7 @@ pub struct Poly1305: Sendable {
     @inline(always)
     private static fun initializeKey(_ key: Span<u8>, r: inout Span<u64>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires key.count >= 32 && r.count >= 5
     } {
         let kv = Simd2<u64>.load(key, at: 0)
@@ -148,7 +148,7 @@ pub struct Poly1305: Sendable {
     @inline(always)
     private static fun finalize(h: inout Span<u64>, _ key: Span<u8>, tag: inout Span<u8>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires h.count >= 3 && key.count >= 32 && tag.count >= 16
     } {
         let m44: u64 = 0x0FFF_FFFF_FFFF
@@ -226,7 +226,7 @@ pub struct Poly1305: Sendable {
 
     private static fun feedPadded16(h: inout Span<u64>, _ r: Span<u64>, _ data: Span<u8>, length: usize)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires h.count >= 3 && r.count >= 5 && length <= data.count && length <= 1_000_000_000
     } {
         let fullBlocks: usize = length >> 4

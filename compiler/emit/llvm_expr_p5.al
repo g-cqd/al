@@ -46,7 +46,7 @@ pub struct LlvmExprP5 {
                 return fv
             }
             LlvmEmitErr.record(&bst, code: LlvmEmitErr.arityMismatch(), tok: 0xFFFF_FFFF)
-            return LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), to: expTy)
+            return LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0), to: expTy)
         }
         let raw32: u32 = SemaTable.symbolDefaultValueWithCount(syms, symCount: bst[25], symIdx, defSlot)
         if LlvmTy.isFloat(expTy) {
@@ -54,9 +54,9 @@ pub struct LlvmExprP5 {
         }
         if LlvmTy.isSigned(expTy) {
             let v64: u64 = (raw32 & 0x8000_0000) != 0 ? ((raw32 as u64) | 0xFFFF_FFFF_0000_0000) : (raw32 as u64)
-            return LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.si64(), v64), to: expTy)
+            return LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.si64, v64), to: expTy)
         }
-        LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), raw32 as u64), to: expTy)
+        LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, raw32 as u64), to: expTy)
     }
 
     pub static fun tryResolveOverloadTarget(
@@ -166,10 +166,10 @@ pub struct LlvmExprP5 {
             let rootPtr: LlvmVal = LlvmExprP4.fieldPlaceRoot(src, tokens, ast, syms, lvars, place: callMeta[10 +% k *% 2], bst, &info)
             if rootPtr.ty.id != 6 { continue }
             let fty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[3]))
-            let valTy: LlvmTy = (info[2] > 1 && !LlvmTy.isSpan(fty)) ? LlvmTy.userObject() : fty
-            let updated: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: callMeta[11 +% k *% 2], ty: LlvmTy.pointerType()), valTy)
-            let obj: LlvmVal = LlvmBuilder.load(&ir, &bst, rootPtr, LlvmTy.userObject())
-            LlvmBuilder.store(&ir, &bst, LlvmObjOps.objectSetRange(&ir, &bst, obj, fieldIndex: info[1], width: info[2], updated), into: rootPtr, ty: LlvmTy.userObject())
+            let valTy: LlvmTy = (info[2] > 1 && !LlvmTy.isSpan(fty)) ? LlvmTy.userObject : fty
+            let updated: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: callMeta[11 +% k *% 2], ty: LlvmTy.pointerType), valTy)
+            let obj: LlvmVal = LlvmBuilder.load(&ir, &bst, rootPtr, LlvmTy.userObject)
+            LlvmBuilder.store(&ir, &bst, LlvmObjOps.objectSetRange(&ir, &bst, obj, fieldIndex: info[1], width: info[2], updated), into: rootPtr, ty: LlvmTy.userObject)
         }
     }
 
@@ -288,11 +288,11 @@ pub struct LlvmExprP5 {
         let vk: u32 = AstArena.nodeKind(ast, valNode)
         let rawLbl: u32 = AstArena.nodeToken(ast, argWrap)
         if rawLbl == 0 {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: rawLbl -% 1))
         if fs == 0xFFFF_FFFF {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         if vk == AstKind.stringLiteral() {
             if SemaTable.symbolReturnType(syms, fs) == SemaTy.typeSpanU8 {
@@ -301,17 +301,17 @@ pub struct LlvmExprP5 {
             return LlvmStrOps.tryEmitExpressibleByStringLit(src, tokens, ast, syms, litNode: valNode, ownerToken: 0xFFFF_FFFF, ownerPrefix: SemaTable.symbolReturnOwnerHash(syms, fs), &ir, &bst, &cpool)
         }
         if vk != AstKind.ident() || AstArena.nodeAux(ast, valNode) != 1 {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let prefH: u64 = SemaTable.symbolReturnOwnerHash(syms, fs)
         if prefH == 0 {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let ch: u64 = SemaTable.qualHashFromPrefix(prefH, src, tokens, nameToken: AstArena.nodeToken(ast, valNode))
         let es: u32 = SemaTable.lookup(syms, symbolCount: bst[25], ch)
         (es != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, es) == 0x80)
-        ? LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), SemaTable.symbolParameterCount(syms, es) as u64)
-        : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        ? LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32, SemaTable.symbolParameterCount(syms, es) as u64)
+        : LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 
     pub static fun isImplicitEnumCall(_ ast: Span<u32>, callee: u32) -> bool {
@@ -357,11 +357,11 @@ pub struct LlvmExprP5 {
         at[0] = sv.ty.id
         let lim: usize = argc >= 1 ? 1 : 0
         if lim == 1 {
-            let cv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmVal(reg: rawR[0], ty: LlvmTy.fromIdentifier(rawT[0])), to: isLane ? LlvmTy.i32() : LlvmTy.simd8U16())
+            let cv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmVal(reg: rawR[0], ty: LlvmTy.fromIdentifier(rawT[0])), to: isLane ? LlvmTy.i32 : LlvmTy.simd8U16)
             ar[1] = cv.reg
             at[1] = cv.ty.id
         }
-        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synthTok, ar, at, argc: 1 +% lim, returnType: isLane ? LlvmTy.i16() : LlvmTy.simd8U16())
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synthTok, ar, at, argc: 1 +% lim, returnType: isLane ? LlvmTy.i16 : LlvmTy.simd8U16)
     }
 
     private static fun isSimd2F64BinTok(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> bool {
@@ -420,11 +420,11 @@ pub struct LlvmExprP5 {
             LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonPlaceInout(), tok: AstArena.nodeToken(ast, lhs))
             return
         }
-        let ptr = LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType())
+        let ptr = LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType)
         let fty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[3]))
-        let curObj: LlvmVal = LlvmBuilder.load(&ir, &bst, ptr, LlvmTy.userObject())
-        let nv: LlvmVal = ak == 47 ? LlvmBuilder.coerce(&ir, &bst, v, to: (info[2] > 1 && !LlvmTy.isSpan(fty)) ? LlvmTy.userObject() : fty) : LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectGetRange(&ir, &bst, curObj, fieldIndex: info[1], width: info[2], fieldType: fty), v)
-        LlvmBuilder.store(&ir, &bst, LlvmObjOps.objectSetRange(&ir, &bst, curObj, fieldIndex: info[1], width: info[2], nv), into: ptr, ty: LlvmTy.userObject())
+        let curObj: LlvmVal = LlvmBuilder.load(&ir, &bst, ptr, LlvmTy.userObject)
+        let nv: LlvmVal = ak == 47 ? LlvmBuilder.coerce(&ir, &bst, v, to: (info[2] > 1 && !LlvmTy.isSpan(fty)) ? LlvmTy.userObject : fty) : LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectGetRange(&ir, &bst, curObj, fieldIndex: info[1], width: info[2], fieldType: fty), v)
+        LlvmBuilder.store(&ir, &bst, LlvmObjOps.objectSetRange(&ir, &bst, curObj, fieldIndex: info[1], width: info[2], nv), into: ptr, ty: LlvmTy.userObject)
     }
 
     pub static fun resolveCrossFileCallHash(

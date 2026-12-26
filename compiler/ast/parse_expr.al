@@ -17,8 +17,8 @@ use compiler.parser.cursor
 
 /// Expression & type parser populating the flat SoA `AstArena`.
 pub struct AstExprParser {
-    pub static fun op_shl() -> u32 { AstTypeParser.op_shl() }
-    pub static fun op_shr() -> u32 { AstTypeParser.op_shr() }
+    pub static fun opShl() -> u32 { AstTypeParser.opShl() }
+    pub static fun opShr() -> u32 { AstTypeParser.opShr() }
     pub static fun parseType(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>) -> u32 {
         AstTypeParser.parseType(src, tokens, &ast, &st)
     }

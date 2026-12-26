@@ -81,19 +81,19 @@ pub struct LlvmLvar {
                 return LlvmTy.fromSema(prim)
             }
             if AstArena.tokenMatches(src, tok, b"LlvmTy") {
-                return LlvmTy.llvmType()
+                return LlvmTy.llvmType
             }
             if AstArena.tokenMatches(src, tok, b"LlvmOp") {
-                return LlvmTy.llvmOpcode()
+                return LlvmTy.llvmOpcode
             }
             if AstArena.tokenMatches(src, tok, b"LlvmVal") {
-                return LlvmTy.llvmValue()
+                return LlvmTy.llvmValue
             }
         }
         let es: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerToken))
         (es != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, es) == 0x80 && SemaTable.symbolReturnType(syms, es) != SemaTy.typeUser)
-        ? LlvmTy.i32()
-        : LlvmTy.userObject()
+        ? LlvmTy.i32
+        : LlvmTy.userObject
     }
 
     private static fun isSelfTypeNode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, ownerToken: u32, ptn: u32) -> bool {
@@ -111,29 +111,29 @@ pub struct LlvmLvar {
         let paux: u32 = AstArena.nodeAux(ast, pn) & 3
         if paux == 2 {
             let st: LlvmTy = LlvmLvar.resolveSelfTypeForOwner(src, tokens, syms, symbolCount: symbolCount, ownerToken: ownerToken)
-            return (st.id == 13 && (AstArena.nodeAux(ast, pn) & Wire.paramOwnedFlag) == 0) ? LlvmTy.pointerType() : st
+            return (st.id == 13 && (AstArena.nodeAux(ast, pn) & Wire.paramOwnedFlag) == 0) ? LlvmTy.pointerType : st
         }
         if paux == 3 {
-            return LlvmTy.pointerType()
+            return LlvmTy.pointerType
         }
         let ptn: u32 = AstArena.nodeA(ast, pn)
         let baseTy: LlvmTy = LlvmLvar.isSelfTypeNode(src, tokens, ast, ownerToken: ownerToken, ptn: ptn)
         ? LlvmLvar.resolveSelfTypeForOwner(src, tokens, syms, symbolCount: symbolCount, ownerToken: ownerToken)
         : LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolCount, ptn))
-        (paux == 1 && !LlvmTy.isAnyPtr(baseTy)) ? LlvmTy.pointerType() : baseTy
+        (paux == 1 && !LlvmTy.isAnyPtr(baseTy)) ? LlvmTy.pointerType : baseTy
     }
 
     /// Resolves the LLVM ABI type of parameter node `pn` without semantic symbol lookup.
     pub static fun parameterLLVMType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ pn: u32) -> LlvmTy {
         let paux: u32 = AstArena.nodeAux(ast, pn) & 3
         if paux == 2 {
-            return LlvmTy.userObject()
+            return LlvmTy.userObject
         }
         if paux == 3 {
-            return LlvmTy.pointerType()
+            return LlvmTy.pointerType
         }
         let baseTy = LlvmTy.fromSema(SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, pn)))
-        (paux == 1 && !LlvmTy.isAnyPtr(baseTy)) ? LlvmTy.pointerType() : baseTy
+        (paux == 1 && !LlvmTy.isAnyPtr(baseTy)) ? LlvmTy.pointerType : baseTy
     }
 
     /// Encodes a function-pointer type node's return type into the `lvars` owner slot (`0x8000_0000 | retId`).
@@ -218,7 +218,7 @@ pub struct LlvmLvar {
     ) -> bool {
         let aux: u32 = AstArena.nodeAux(ast, pn)
         if (aux & 3) == 2 && pVal.ty.id == 6 && (aux & Wire.paramOwnedFlag) == 0 {
-            LlvmLvar.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, valueType: LlvmTy.userObject(), ownerToken: ownerToken, &lvars, &bst)
+            LlvmLvar.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, valueType: LlvmTy.userObject, ownerToken: ownerToken, &lvars, &bst)
             return true
         }
         if (aux & 1) != 0 || (aux & Wire.paramOwnedFlag) == 0 {
@@ -371,7 +371,7 @@ pub struct LlvmLvar {
     /// Looks up the most recent binding for `nameToken` in `lvars`, returning a void value if absent.
     pub static fun lvarFind(_ src: Span<u8>, _ tokens: Span<u64>, _ nameToken: u32, _ lvars: Span<u64>, _ bst: Span<u32>) -> LlvmVal {
         if (nameToken as usize) >= tokens.count {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let h: u64 = AstArena.tokenHash(src, tokens[nameToken as usize])
         var i = bst[5] as usize
@@ -382,7 +382,7 @@ pub struct LlvmLvar {
                 return LlvmVal(reg: lvars[base +% 1] as u32, ty: LlvmTy.fromIdentifier((lvars[base +% 2] & 0x00FF_FFFF) as u32))
             }
         }
-        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 
     /// Looks up the owner type token associated with `nameToken` in `lvars`, or `0xFFFF_FFFF` if none.
@@ -413,8 +413,8 @@ test "LlvmLvar parses decimal/hex integers and binds/resolves local variables an
 
     var lvars = Span<u64>(stack: 12)
     var bst = Span<u32>(stack: 32)
-    LlvmLvar.lvarBindSSAOwner(src, toks, 2, LlvmVal(reg: 7, ty: LlvmTy.i64()), ownerToken: 99, &lvars, &bst)
+    LlvmLvar.lvarBindSSAOwner(src, toks, 2, LlvmVal(reg: 7, ty: LlvmTy.i64), ownerToken: 99, &lvars, &bst)
     let found: LlvmVal = LlvmLvar.lvarFind(src, toks, 2, lvars, bst)
-    expect((found.reg & 0xFFFF) == 7 && found.ty.id == LlvmTy.i64().id)
+    expect((found.reg & 0xFFFF) == 7 && found.ty.id == LlvmTy.i64.id)
     expect(LlvmLvar.lvarOwner(src, toks, 2, lvars, bst) == 99)
 }

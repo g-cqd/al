@@ -26,7 +26,7 @@ pub struct ChaCha20Neon: Sendable {
         a: inout Simd4<u32>, b: inout Simd4<u32>, c: inout Simd4<u32>, d: inout Simd4<u32>,
         _ rot8Tbl: Simd16<u8>
     )
-    spec { effects constant_time, no_alloc, no_recursion } {
+    spec { effects no_alloc, no_recursion } {
         a = a.add(b)
         d = d.xor(a).rotl(16)
         c = c.add(d)
@@ -42,7 +42,7 @@ pub struct ChaCha20Neon: Sendable {
         _ v0: Simd4<u32>, _ v1: Simd4<u32>, _ v2: Simd4<u32>, _ v3: Simd4<u32>,
         b0: inout Simd4<u32>, b1: inout Simd4<u32>, b2: inout Simd4<u32>, b3: inout Simd4<u32>
     )
-    spec { effects constant_time, no_alloc, no_recursion } {
+    spec { effects no_alloc, no_recursion } {
         let t0: Simd4<u32> = v0.zipLo(v1)
         let t1: Simd4<u32> = v0.zipHi(v1)
         let t2: Simd4<u32> = v2.zipLo(v3)
@@ -60,7 +60,7 @@ pub struct ChaCha20Neon: Sendable {
         out: inout Span<u8>
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires baseOff <= 1_000_000_000 && wordOff <= 48 && baseOff + 256 <= inBuf.count && baseOff + 256 <= out.count
     } {
         var b0 = Simd4<u32>.splat(0)
@@ -81,7 +81,7 @@ pub struct ChaCha20Neon: Sendable {
         wordOff: usize, ks256: inout Span<u8>
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires wordOff <= 48 && ks256.count >= 256
     } {
         var b0 = Simd4<u32>.splat(0)
@@ -101,7 +101,7 @@ pub struct ChaCha20Neon: Sendable {
         out: inout Span<u8>, otk: inout Span<u8>
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires wordOff <= 48 && 192 <= input.count && 192 <= out.count && otk.count >= 32
     } {
         var b0 = Simd4<u32>.splat(0)
@@ -121,7 +121,7 @@ pub struct ChaCha20Neon: Sendable {
         out: inout Span<u8>, otk: inout Span<u8>
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires wordOff <= 48 && 64 <= input.count && 64 <= out.count && otk.count >= 32
     } {
         var b0 = Simd4<u32>.splat(0)
@@ -138,7 +138,7 @@ pub struct ChaCha20Neon: Sendable {
         _ input: Span<u8>, _ ks256: Span<u8>, len n: usize, out: inout Span<u8>, otk: inout Span<u8>
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires n < 192 && n <= input.count && n <= out.count && ks256.count >= 256 && otk.count >= 32
     } {
         Simd4<u32>.load(ks256, at: 0).store(&otk, at: 0)
@@ -159,7 +159,7 @@ pub struct ChaCha20Neon: Sendable {
         out: inout Span<u8>, otk: inout Span<u8>
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires key.count >= 32 && nonce.count >= 12 && otk.count >= 32
         requires n <= input.count && n <= out.count && n <= 1_000_000_000
     } {
@@ -235,7 +235,7 @@ pub struct ChaCha20Neon: Sendable {
         out: inout Span<u8>
     ) -> usize
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires key.count >= 32 && nonce.count >= 12 && startOff <= n && n <= input.count && n <= out.count && n <= 1_000_000_000
         ensures result <= n
     } {

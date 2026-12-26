@@ -29,26 +29,26 @@ pub struct LlvmExprEmit {
         condRaw: LlvmVal, aV: LlvmVal, bRaw: LlvmVal,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        let condV: LlvmVal = LlvmBuilder.coerce(&ir, &bst, condRaw, to: LlvmTy.i1())
+        let condV: LlvmVal = LlvmBuilder.coerce(&ir, &bst, condRaw, to: LlvmTy.i1)
         let bV: LlvmVal = LlvmBuilder.coerce(&ir, &bst, bRaw, to: aV.ty)
         let id: u32 = aV.ty.id
         var nt: u32 = 0
         var cty: LlvmTy = aV.ty
         if id == 2 || id == 36 {
             nt = 0xFFFF_FF96
-            cty = LlvmTy.i8()
+            cty = LlvmTy.i8
         } else if id == 4 || id == 25 {
             nt = 0xFFFF_FF97
-            cty = LlvmTy.i32()
+            cty = LlvmTy.i32
         } else if id == 5 || id == 24 {
             nt = 0xFFFF_FF98
-            cty = LlvmTy.i64()
+            cty = LlvmTy.i64
         }
         if nt != 0 {
             var ar = Span<u32>(stack: 3)
             var at = Span<u32>(stack: 3)
             ar[0] = condV.reg
-            at[0] = LlvmTy.i1().id
+            at[0] = LlvmTy.i1.id
             ar[1] = aV.reg
             at[1] = cty.id
             ar[2] = bV.reg
@@ -57,22 +57,22 @@ pub struct LlvmExprEmit {
             return LlvmVal(reg: res.reg, ty: aV.ty)
         }
         let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-        LlvmBuilder.push(&ir, &bst, LlvmOp.selectOpcode(), aV.ty, dst: r, lhs: aV.reg, rhs: bV.reg, aux: condV.reg as u64)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.selectOpcode, aV.ty, dst: r, lhs: aV.reg, rhs: bV.reg, aux: condV.reg as u64)
         LlvmVal(reg: r, ty: aV.ty)
     }
 
     /// Emits `ConstantTime.wipe(&sp)` from pre-evaluated span `spV`.
     pub static fun emitCtWipe(spV: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         let eb: u64 = LlvmTy.spanElementBytes(spV.ty)
-        let ebV: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), eb > 0 ? eb : 1)
+        let ebV: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, eb > 0 ? eb : 1)
         var ar = Span<u32>(stack: 2)
         var at = Span<u32>(stack: 2)
         ar[0] = spV.reg
         at[0] = spV.ty.id
         ar[1] = ebV.reg
-        at[1] = LlvmTy.i64().id
-        let _w: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF9A, ar, at, argc: 2, returnType: LlvmTy.voidType())
-        LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType())
+        at[1] = LlvmTy.i64.id
+        let _w: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF9A, ar, at, argc: 2, returnType: LlvmTy.voidType)
+        LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType)
     }
 
     /// Emits `Simd2.load(sp, idx)` or `Simd4.load(sp, idx)` from pre-evaluated `(spV, idxRaw)`.
@@ -80,17 +80,17 @@ pub struct LlvmExprEmit {
         isSimd2: bool, spV: LlvmVal, idxRaw: LlvmVal,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        let idxV: LlvmVal = LlvmBuilder.coerce(&ir, &bst, idxRaw, to: LlvmTy.i64())
+        let idxV: LlvmVal = LlvmBuilder.coerce(&ir, &bst, idxRaw, to: LlvmTy.i64)
         var ar = Span<u32>(stack: 4)
         var at = Span<u32>(stack: 4)
         ar[0] = spV.reg
         at[0] = spV.ty.id
         ar[1] = idxV.reg
-        at[1] = LlvmTy.i64().id
+        at[1] = LlvmTy.i64.id
         let synthTok: u32 = isSimd2
         ? (spV.ty.id == 9 ? 0xFFFF_FFB8 : 0xFFFF_FFB9)
         : (spV.ty.id == 8 ? 0xFFFF_FFDB : 0xFFFF_FFDC)
-        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synthTok, ar, at, argc: 2, returnType: isSimd2 ? LlvmTy.simd2() : LlvmTy.simd4())
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synthTok, ar, at, argc: 2, returnType: isSimd2 ? LlvmTy.simd2 : LlvmTy.simd4)
     }
 
     /// Emits explicit manual `Span<T>.allocate(count: n)` (caller owns `.deallocate()` — NOT auto-RAII).
@@ -109,16 +109,16 @@ pub struct LlvmExprEmit {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let sty: LlvmTy = LlvmExprP3.spanElemType(src, tokens, etok: etok)
-        let argVal: LlvmVal = LlvmBuilder.coerce(&ir, &bst, cntRaw, to: LlvmTy.i64())
+        let argVal: LlvmVal = LlvmBuilder.coerce(&ir, &bst, cntRaw, to: LlvmTy.i64)
         var ar = Span<u32>(stack: 2)
         var at = Span<u32>(stack: 2)
         ar[0] = argVal.reg
-        at[0] = LlvmTy.i64().id
+        at[0] = LlvmTy.i64.id
         LlvmRaii.noteSpanAlloc(isMapped: isMapped, styId: sty.id, &bst)
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmExprP3.synthHeapToken(isMapped: isMapped, styId: sty.id), ar, at, argc: 1, returnType: sty)
     }
 
-    /// Emits `RawBuf.load<T>/store<T>/asSpan<T>` from pre-evaluated raw args `(rawR, rawT, argc)`.
+    /// Emits `UnsafeRawBuffer.load<T>/store<T>` from pre-evaluated raw args `(rawR, rawT, argc)`.
     pub static fun emitRawBufGeneric(
         gk: u32, ec: u32, _ rawR: Span<u32>, _ rawT: Span<u32>, argc: usize,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
@@ -131,17 +131,14 @@ pub struct LlvmExprEmit {
             let rawA = LlvmVal(reg: rawR[i], ty: LlvmTy.fromIdentifier(rawT[i]))
             let cv: LlvmVal = i == 0
             ? LlvmExprP4.coerceRawBufPtr(rawA, &ir, &bst, &cpool)
-            : LlvmBuilder.coerce(&ir, &bst, rawA, to: i == 2 ? elemTy : LlvmTy.i64())
+            : LlvmBuilder.coerce(&ir, &bst, rawA, to: i == 2 ? elemTy : LlvmTy.i64)
             ar[i] = cv.reg
             at[i] = cv.ty.id
         }
-        if gk == 3 {
-            return LlvmExprP4.emitMakeSpan(&ir, &bst, ptrVal: LlvmVal(reg: ar[0], ty: LlvmTy.pointerType()), countVal: LlvmVal(reg: ar[1], ty: LlvmTy.i64()), spanTy: LlvmExprP4.rawBufSpanTy(ec))
-        }
         let synth: u32 = LlvmExprP4.rawBufSynthTok(gk: gk, ec: ec)
         if gk == 2 {
-            let _s: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synth, ar, at, argc: lim, returnType: LlvmTy.voidType())
-            return LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType())
+            let _s: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synth, ar, at, argc: lim, returnType: LlvmTy.voidType)
+            return LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType)
         }
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synth, ar, at, argc: lim, returnType: elemTy)
     }
@@ -150,30 +147,30 @@ pub struct LlvmExprEmit {
         if svTyId == 20 { return LlvmExprP3.simd16MethodArgType(synthTok: synthTok, argIdx: argIdx) }
         if svTyId == 21 { return LlvmExprP3.simd4MethodArgType(synthTok: synthTok, argIdx: argIdx, rawTy: rawTy) }
         if svTyId == 40 { return LlvmExprP3.simd4F32MethodArgType(synthTok: synthTok, argIdx: argIdx, rawTy: rawTy) }
-        if svTyId == 50 { return synthTok == 0xFFFF_FF72 ? LlvmTy.i32() : LlvmTy.simd2F64() }
+        if svTyId == 50 { return synthTok == 0xFFFF_FF72 ? LlvmTy.i32 : LlvmTy.simd2F64 }
         LlvmExprP3.simd2MethodArgType(synthTok: synthTok, argIdx: argIdx, rawTy: rawTy)
     }
 
     private static fun simd4RetType(_ synthTok: u32) -> LlvmTy {
-        if synthTok == 0xFFFF_FFD9 { return LlvmTy.voidType() }
-        if synthTok == 0xFFFF_FFC9 { return LlvmTy.simd16() }
-        if synthTok == 0xFFFF_FF1A || synthTok == 0xFFFF_FF1B || synthTok == 0xFFFF_FF1C { return LlvmTy.simd2() }
-        (synthTok == 0xFFFF_FF10 || synthTok == 0xFFFF_FF13) ? LlvmTy.i32() : LlvmTy.simd4()
+        if synthTok == 0xFFFF_FFD9 { return LlvmTy.voidType }
+        if synthTok == 0xFFFF_FFC9 { return LlvmTy.simd16 }
+        if synthTok == 0xFFFF_FF1A || synthTok == 0xFFFF_FF1B || synthTok == 0xFFFF_FF1C { return LlvmTy.simd2 }
+        (synthTok == 0xFFFF_FF10 || synthTok == 0xFFFF_FF13) ? LlvmTy.i32 : LlvmTy.simd4
     }
 
     private static fun simd4F32RetType(_ synthTok: u32) -> LlvmTy {
-        if synthTok == 0xFFFF_FF24 { return LlvmTy.voidType() }
-        (synthTok == 0xFFFF_FF25 || synthTok == 0xFFFF_FF26) ? LlvmTy.f32() : LlvmTy.simd4F32()
+        if synthTok == 0xFFFF_FF24 { return LlvmTy.voidType }
+        (synthTok == 0xFFFF_FF25 || synthTok == 0xFFFF_FF26) ? LlvmTy.f32 : LlvmTy.simd4F32
     }
 
     private static fun simdMethodRetType(svTyId: u32, synthTok: u32) -> LlvmTy {
         if svTyId == 20 { return LlvmExprP3.simd16ReturnType(synthTok) }
         if svTyId == 21 { return LlvmExprEmit.simd4RetType(synthTok) }
         if svTyId == 40 { return LlvmExprEmit.simd4F32RetType(synthTok) }
-        if svTyId == 50 { return synthTok == 0xFFFF_FF72 ? LlvmTy.f64() : LlvmTy.simd2F64() }
-        if synthTok == 0xFFFF_FFAB { return LlvmTy.simd4() }
-        if synthTok == 0xFFFF_FFB0 || synthTok == 0xFFFF_FFA3 || synthTok == 0xFFFF_FFA8 { return LlvmTy.i64() }
-        synthTok == 0xFFFF_FFB6 ? LlvmTy.voidType() : LlvmTy.simd2()
+        if svTyId == 50 { return synthTok == 0xFFFF_FF72 ? LlvmTy.f64 : LlvmTy.simd2F64 }
+        if synthTok == 0xFFFF_FFAB { return LlvmTy.simd4 }
+        if synthTok == 0xFFFF_FFB0 || synthTok == 0xFFFF_FFA3 || synthTok == 0xFFFF_FFA8 { return LlvmTy.i64 }
+        synthTok == 0xFFFF_FFB6 ? LlvmTy.voidType : LlvmTy.simd2
     }
 
     private static fun simdFloatStaticSynth(_ src: Span<u8>, _ tok: u64, isF64: bool) -> u32 {
@@ -193,18 +190,18 @@ pub struct LlvmExprEmit {
         let isF64: bool = nameToken >= 3 && ((nameToken -% 3) as usize) < tokens.count && AstArena.tokenMatches(src, tokens[(nameToken -% 3) as usize], b"f64")
         let synth: u32 = LlvmExprEmit.simdFloatStaticSynth(src, tok, isF64: isF64)
         let isLoad: bool = synth == 0xFFFF_FF22 || synth == 0xFFFF_FF2C
-        let elemTy: LlvmTy = isF64 ? LlvmTy.f64() : LlvmTy.f32()
+        let elemTy: LlvmTy = isF64 ? LlvmTy.f64 : LlvmTy.f32
         var ar = Span<u32>(stack: 4)
         var at = Span<u32>(stack: 4)
         let maxC: usize = isF64 ? 2 : 4
         let lim: usize = argc <= maxC ? argc : maxC
         for i in 0..lim {
             let rawA = LlvmVal(reg: rawR[i], ty: LlvmTy.fromIdentifier(rawT[i]))
-            let cv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rawA, to: isLoad ? (i == 0 ? rawA.ty : LlvmTy.i64()) : elemTy)
+            let cv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rawA, to: isLoad ? (i == 0 ? rawA.ty : LlvmTy.i64) : elemTy)
             ar[i] = cv.reg
             at[i] = cv.ty.id
         }
-        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synth, ar, at, argc: lim, returnType: isF64 ? LlvmTy.simd2F64() : LlvmTy.simd4F32())
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synth, ar, at, argc: lim, returnType: isF64 ? LlvmTy.simd2F64 : LlvmTy.simd4F32)
     }
 
     private static fun adjustSimdStoreSynth(svTyId: u32, synthTok: u32, rawTyId: u32) -> u32 {
@@ -245,10 +242,10 @@ pub struct LlvmExprEmit {
         var ar = Span<u32>(stack: 4)
         var at = Span<u32>(stack: 4)
         ar[0] = ptrReg
-        at[0] = LlvmTy.pointerType().id
+        at[0] = LlvmTy.pointerType.id
         ar[1] = cv.reg
         at[1] = cv.ty.id
-        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synthTok, ar, at, argc: 2, returnType: LlvmTy.voidType())
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synthTok, ar, at, argc: 2, returnType: LlvmTy.voidType)
     }
 
     /// Emits `Atomic<T>.load/store/fetchAdd/fetchSub/compareExchange` from pre-evaluated args.
@@ -257,12 +254,12 @@ pub struct LlvmExprEmit {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let effSynth: u32 = isA32 ? (synthTok +% 5) : synthTok
-        let valTy: LlvmTy = isA32 ? LlvmTy.i32() : LlvmTy.i64()
+        let valTy: LlvmTy = isA32 ? LlvmTy.i32 : LlvmTy.i64
         let wantValArgs: usize = synthTok == 0xFFFF_FF50 ? 0 : (synthTok == 0xFFFF_FF54 ? 2 : 1)
         var ar = Span<u32>(stack: 4)
         var at = Span<u32>(stack: 4)
         ar[0] = ptrReg
-        at[0] = LlvmTy.pointerType().id
+        at[0] = LlvmTy.pointerType.id
         for i in 0..wantValArgs {
             let av: LlvmVal = i < argc
             ? LlvmBuilder.coerce(&ir, &bst, LlvmVal(reg: rawR[i], ty: LlvmTy.fromIdentifier(rawT[i])), to: valTy)
@@ -270,7 +267,7 @@ pub struct LlvmExprEmit {
             ar[i +% 1] = av.reg
             at[i +% 1] = valTy.id
         }
-        let retTy: LlvmTy = synthTok == 0xFFFF_FF51 ? LlvmTy.voidType() : (synthTok == 0xFFFF_FF54 ? LlvmTy.i1() : valTy)
+        let retTy: LlvmTy = synthTok == 0xFFFF_FF51 ? LlvmTy.voidType : (synthTok == 0xFFFF_FF54 ? LlvmTy.i1 : valTy)
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: effSynth, ar, at, argc: wantValArgs +% 1, returnType: retTy)
     }
 
@@ -281,19 +278,19 @@ pub struct LlvmExprEmit {
     ) -> LlvmVal {
         let lOk: u32 = LlvmBuilder.nextLabel(&bst)
         let lFail: u32 = LlvmBuilder.nextLabel(&bst)
-        LlvmBuilder.conditionBranch(&ir, &bst, LlvmBuilder.coerce(&ir, &bst, condRaw, to: LlvmTy.i1()), thenL: lOk, elseL: lFail)
+        LlvmBuilder.conditionBranch(&ir, &bst, LlvmBuilder.coerce(&ir, &bst, condRaw, to: LlvmTy.i1), thenL: lOk, elseL: lFail)
         LlvmBuilder.label(&ir, &bst, lFail)
         if failLine != 0 {
             var ar = Span<u32>(stack: 1)
             var at = Span<u32>(stack: 1)
-            ar[0] = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), failLine as u64).reg
-            at[0] = LlvmTy.i32().id
-            let _ef: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF9E, ar, at, argc: 1, returnType: LlvmTy.voidType())
+            ar[0] = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32, failLine as u64).reg
+            at[0] = LlvmTy.i32.id
+            let _ef: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF9E, ar, at, argc: 1, returnType: LlvmTy.voidType)
         }
-        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1), into: LlvmVal(reg: bst[75], ty: LlvmTy.pointerType()), ty: LlvmTy.i1())
-        if kind == 2 { LlvmBuilder.ret(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0), expected: LlvmTy.i1()) } else { LlvmBuilder.br(&ir, &bst, to: lOk) }
+        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 1), into: LlvmVal(reg: bst[75], ty: LlvmTy.pointerType), ty: LlvmTy.i1)
+        if kind == 2 { LlvmBuilder.ret(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 0), expected: LlvmTy.i1) } else { LlvmBuilder.br(&ir, &bst, to: lOk) }
         LlvmBuilder.label(&ir, &bst, lOk)
-        LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType())
+        LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType)
     }
 
     /// Disarms RAII if `innerN` is a moved/consumed local and emits the `try` error-propagation branch.
@@ -313,7 +310,7 @@ pub struct LlvmExprEmit {
         let lValid: u32 = LlvmBuilder.nextLabel(&bst)
         LlvmBuilder.conditionBranch(&ir, &bst, err, thenL: lStore, elseL: lValid)
         LlvmBuilder.label(&ir, &bst, lStore)
-        LlvmObjOps.storeError(&ir, &bst, LlvmVal(reg: errReg, ty: LlvmTy.i64()))
+        LlvmObjOps.storeError(&ir, &bst, LlvmVal(reg: errReg, ty: LlvmTy.i64))
         if hasPendingDefer {
             let cnt = bst[58] as usize
             let lErr: u32 = LlvmBuilder.nextLabel(&bst)
@@ -356,7 +353,7 @@ pub struct LlvmExprEmit {
         if catchTag == 0 {
             LlvmBuilder.label(&ir, &bst, lError)
             if useRegErr {
-                LlvmObjOps.emitRegThrowRet(&ir, &bst, LlvmVal(reg: errReg, ty: LlvmTy.i64()))
+                LlvmObjOps.emitRegThrowRet(&ir, &bst, LlvmVal(reg: errReg, ty: LlvmTy.i64))
             } else {
                 LlvmBuilder.returnDefault(&ir, &bst, expected: LlvmTy.fromIdentifier(bst[24]))
             }
@@ -373,7 +370,7 @@ pub struct LlvmExprEmit {
     pub static fun emitTryBranch(v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let useRegErr: bool = bst.count >= 214 && bst[211] != 0
         let errReg: u32 = useRegErr ? bst[212] : 0
-        let err: LlvmVal = useRegErr ? LlvmVal(reg: bst[213], ty: LlvmTy.i1()) : LlvmObjOps.checkError(&ir, &bst)
+        let err: LlvmVal = useRegErr ? LlvmVal(reg: bst[213], ty: LlvmTy.i1) : LlvmObjOps.checkError(&ir, &bst)
         if bst.count >= 214 { bst[211] = 0 }
         let catchTag: u32 = bst.count >= 31 ? bst[30] : 0
         let hasPendingDefer: bool = bst.count >= 80 && bst[32] > (catchTag != 0 ? bst[57] : 0)
@@ -394,19 +391,19 @@ pub struct LlvmExprEmit {
         if op == 54 {
             if !LlvmTy.isAnyPtr(sub.ty) {
                 LlvmEmitErr.record(&bst, code: LlvmEmitErr.derefNonPointer(), tok: tok)
-                return LlvmVal(reg: 0, ty: LlvmTy.i64())
+                return LlvmVal(reg: 0, ty: LlvmTy.i64)
             }
             return LlvmBuilder.load(&ir, &bst, sub, LlvmTy.ptrElement(sub.ty))
         }
         if op == 53 {
-            let negTy: LlvmTy = sub.ty.id == 5 ? LlvmTy.si64() : (sub.ty.id == 4 ? LlvmTy.si32() : sub.ty)
-            let z: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), to: negTy)
-            return LlvmBuilder.binop(&ir, &bst, LlvmOp.sub(), z, LlvmBuilder.coerce(&ir, &bst, sub, to: negTy))
+            let negTy: LlvmTy = sub.ty.id == 5 ? LlvmTy.si64 : (sub.ty.id == 4 ? LlvmTy.si32 : sub.ty)
+            let z: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0), to: negTy)
+            return LlvmBuilder.binop(&ir, &bst, LlvmOp.sub, z, LlvmBuilder.coerce(&ir, &bst, sub, to: negTy))
         }
         if op == 70 {
-            return LlvmBuilder.binop(&ir, &bst, LlvmOp.bitXor(), sub, LlvmBuilder.iconst(&ir, &bst, sub.ty, 0xFFFF_FFFF_FFFF_FFFF))
+            return LlvmBuilder.binop(&ir, &bst, LlvmOp.bitXor, sub, LlvmBuilder.iconst(&ir, &bst, sub.ty, 0xFFFF_FFFF_FFFF_FFFF))
         }
-        LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals(), sub, LlvmBuilder.iconst(&ir, &bst, sub.ty, 0))
+        LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals, sub, LlvmBuilder.iconst(&ir, &bst, sub.ty, 0))
     }
 
     /// Finishes `lowerMember` static-type lookup (`Type.prop`, `Enum.case`, `Type.const`, `Type.fnRef`).
@@ -416,7 +413,7 @@ pub struct LlvmExprEmit {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         if !LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: baseN, nameToken: AstArena.nodeToken(ast, baseN)) {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let sgKey: u64 = LlvmComputedOps.getterKey(src, tokens, ownerPrefix: SemaTable.ownerPrefixHash(src, tokens, ownerToken: btok), nameToken: mtok, isStatic: true)
         let sg: u32 = LlvmComputedOps.getterSymbol(syms, symbolCount: symbolCount, key: sgKey)
@@ -424,18 +421,18 @@ pub struct LlvmExprEmit {
         let es: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: btok, nameToken: mtok))
         if es != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, es) == 0x80 {
             let rty: u32 = SemaTable.symbolReturnType(syms, es)
-            let lty: LlvmTy = (rty == SemaTy.typeU64 || rty == SemaTy.typeI64) ? LlvmTy.fromSema(rty) : LlvmTy.i32()
+            let lty: LlvmTy = (rty == SemaTy.typeU64 || rty == SemaTy.typeI64) ? LlvmTy.fromSema(rty) : LlvmTy.i32
             return LlvmBuilder.iconst(&ir, &bst, lty, SemaDefaults.symbolEnumValue64(syms, es))
         }
         if LlvmExprP1.isZeroArgTypeValue(syms, es) { return LlvmExprP1.lowerConstCall(syms, ownerToken: btok, nameToken: mtok, symIdx: es, &ir, &bst, &cpool) }
         if es != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, es) & 0xE0) == 0 { return LlvmBuilder.fnRef(&ir, &bst, ownerToken: btok, nameToken: mtok) }
-        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 
     /// Emits `Optional.some(v)` wrap for `lowerTypedInitialize` when `ty` is userObject and `v` is scalar.
     pub static fun wrapOptionalSome(v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let z: LlvmVal = LlvmObjOps.objectUndef(&ir, &bst)
-        let tagged: LlvmVal = LlvmObjOps.objectSet(&ir, &bst, z, fieldIndex: 0, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1))
+        let tagged: LlvmVal = LlvmObjOps.objectSet(&ir, &bst, z, fieldIndex: 0, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 1))
         LlvmObjOps.objectSet(&ir, &bst, tagged, fieldIndex: 1, v)
     }
 
@@ -451,7 +448,7 @@ pub struct LlvmExprEmit {
             : LlvmBuilder.coerce(&ir, &bst, rawFv, to: expTy)
         let fSlot: u32 = LlvmExprP5.memberwiseFieldSlot(src, tokens, ast, syms, symCount: bst[25], ownerToken: effOwner, structSym: ss, argWrap: wrap, idx: idx)
         let fWid: u32 = LlvmExprP5.memberwiseFieldWidth(src, tokens, ast, syms, symCount: bst[25], ownerToken: effOwner, structSym: ss, argWrap: wrap, idx: idx)
-        LlvmObjOps.objectSetRange(&ir, &bst, LlvmVal(reg: curReg, ty: LlvmTy.userObject()), fieldIndex: fSlot, width: fWid, fv).reg
+        LlvmObjOps.objectSetRange(&ir, &bst, LlvmVal(reg: curReg, ty: LlvmTy.userObject), fieldIndex: fSlot, width: fWid, fv).reg
     }
 
     private static fun isFloatBinOp(_ op: u32) -> bool {
@@ -466,11 +463,11 @@ pub struct LlvmExprEmit {
     ) -> LlvmVal {
         if peerTyId != 18 || val.ty.id != 19 || !LlvmExprEmit.isFloatBinOp(op) { return val }
         if LlvmExprP1.isFloatLitNode(ast, node) {
-            return LlvmBuilder.fconst(&ir, &bst, LlvmTy.f32(), tok: AstArena.nodeToken(ast, node))
+            return LlvmBuilder.fconst(&ir, &bst, LlvmTy.f32, tok: AstArena.nodeToken(ast, node))
         }
         if AstArena.nodeKind(ast, node) == 35 && AstArena.nodeAux(ast, node) == 53
             && LlvmExprP1.isFloatLitNode(ast, AstArena.nodeA(ast, node)) {
-            let c: LlvmVal = LlvmBuilder.fconst(&ir, &bst, LlvmTy.f32(), tok: AstArena.nodeToken(ast, AstArena.nodeA(ast, node)))
+            let c: LlvmVal = LlvmBuilder.fconst(&ir, &bst, LlvmTy.f32, tok: AstArena.nodeToken(ast, AstArena.nodeA(ast, node)))
             return LlvmExprEmit.emitUnaryOp(op: 53, tok: 0xFFFF_FFFF, sub: c, &ir, &bst, &cpool)
         }
         val
@@ -481,8 +478,8 @@ pub struct LlvmExprEmit {
         isInclusive: bool, sp: LlvmVal, lowV: LlvmVal, rawHigh: LlvmVal,
         ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
-        let highReg: u32 = isInclusive ? LlvmBuilder.binop(&ir, &bst, LlvmOp.add(), rawHigh, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1)).reg : rawHigh.reg
-        let newLen: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.sub(), LlvmVal(reg: highReg, ty: rawHigh.ty), lowV)
+        let highReg: u32 = isInclusive ? LlvmBuilder.binop(&ir, &bst, LlvmOp.add, rawHigh, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 1)).reg : rawHigh.reg
+        let newLen: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.sub, LlvmVal(reg: highReg, ty: rawHigh.ty), lowV)
         LlvmObjOps.spanSlice(&ir, &bst, sp, lo: lowV, newLength: newLen)
     }
 }
@@ -491,8 +488,8 @@ test "LlvmExprEmit wrapOptionalSome, finishSlice, and narrowF32LitForBinary emit
     var ir = Span<u64>(stack: 128)
     var bst = Span<u32>(stack: 32)
     LlvmBuilder.initialize(&bst)
-    let v: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 42)
-    expect(LlvmExprEmit.wrapOptionalSome(v, &ir, &bst).ty.id == LlvmTy.userObject().id && bst[0] >= 3)
-    let sl: LlvmVal = LlvmExprEmit.finishSlice(isInclusive: true, sp: LlvmVal(reg: 0x8000, ty: LlvmTy.spanU8()), lowV: LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1), rawHigh: LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 4), &ir, &bst)
-    expect(sl.ty.id == LlvmTy.spanU8().id && LlvmAsm.validateAsm(archKind: 1, activeArch: 1, dialect: 0, b"nop", b"~{memory}", flags: 1) == 0)
+    let v: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 42)
+    expect(LlvmExprEmit.wrapOptionalSome(v, &ir, &bst).ty.id == LlvmTy.userObject.id && bst[0] >= 3)
+    let sl: LlvmVal = LlvmExprEmit.finishSlice(isInclusive: true, sp: LlvmVal(reg: 0x8000, ty: LlvmTy.spanU8), lowV: LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 1), rawHigh: LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 4), &ir, &bst)
+    expect(sl.ty.id == LlvmTy.spanU8.id && LlvmAsm.validateAsm(archKind: 1, activeArch: 1, dialect: 0, b"nop", b"~{memory}", flags: 1) == 0)
 }

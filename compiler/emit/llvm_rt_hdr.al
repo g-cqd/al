@@ -48,9 +48,6 @@ pub struct LlvmRtHeader {
         } else {
             LlvmRtHeader.putS("define internal void @UnsafeRawBuffer__store_u8(ptr %p, i64 %i, i8 %v) nounwind alwaysinline {\nentry:\n  %e = getelementptr inbounds i8, ptr %p, i64 %i\n  store i8 %v, ptr %e\n  ret void\n}\ndefine internal void @UnsafeRawBuffer__store_u32(ptr %p, i64 %i, i32 %v) nounwind alwaysinline {\nentry:\n  %e = getelementptr inbounds i32, ptr %p, i64 %i\n  store i32 %v, ptr %e\n  ret void\n}\ndefine internal void @UnsafeRawBuffer__store_u64(ptr %p, i64 %i, i64 %v) nounwind alwaysinline {\nentry:\n  %e = getelementptr inbounds i64, ptr %p, i64 %i\n  store i64 %v, ptr %e\n  ret void\n}\n", &out, &cur)
         }
-        LlvmRtHeader.putS("define internal %al_span @UnsafeRawBuffer__makeSpan(ptr %p, i64 %n) nounwind alwaysinline {\nentry:\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", &out, &cur)
-        LlvmRtHeader.putS("define internal %al_span @UnsafeRawBuffer__makeSpanU32(ptr %p, i64 %n) nounwind alwaysinline {\nentry:\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", &out, &cur)
-        LlvmRtHeader.putS("define internal %al_span @UnsafeRawBuffer__makeSpanU64(ptr %p, i64 %n) nounwind alwaysinline {\nentry:\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", &out, &cur)
         LlvmRtHeader.putS("define internal i64 @UnsafeRawBuffer__call0(ptr %f) {\nentry:\n  %r = call i64 %f()\n  ret i64 %r\n}\ndefine internal i64 @UnsafeRawBuffer__call1(ptr %f, i64 %a) {\nentry:\n  %r = call i64 %f(i64 %a)\n  ret i64 %r\n}\n", &out, &cur)
         LlvmRtHeader.putS("define internal i64 @UnsafeRawBuffer__call2(ptr %f, i64 %a, i64 %b) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b)\n  ret i64 %r\n}\n", &out, &cur)
         LlvmRtHeader.putS("define internal i64 @UnsafeRawBuffer__call3(ptr %f, i64 %a, i64 %b, i64 %c) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b, i64 %c)\n  ret i64 %r\n}\n", &out, &cur)
@@ -136,10 +133,10 @@ pub struct LlvmRtHeader {
         let ml: usize = tokenLength(mt)
         if ml >= 2 && tokenOffset(mt) +% ml -% 1 < src.count {
             let b: u8 = src[tokenOffset(mt) +% ml -% 1]
-            if b == 52 { return LlvmTy.spanU64() }
-            if b == 50 { return LlvmTy.spanU32() }
+            if b == 52 { return LlvmTy.spanU64 }
+            if b == 50 { return LlvmTy.spanU32 }
         }
-        LlvmTy.spanU8()
+        LlvmTy.spanU8
     }
 
     private static fun firstByteOf(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) -> u8 {
@@ -243,9 +240,9 @@ pub struct LlvmRtHeader {
             return 0
         }
         if AstArena.tokenIsLongWord(src, mt, 0x6F4C63696D6F7461, 0x6461, len: 10) {
-            return LlvmTy.i64().id
+            return LlvmTy.i64.id
         }
-        AstArena.tokenIsWord(src, mt, 0x636F6C6C61, len: 5) ? LlvmTy.i64().id : LlvmTy.pointerType().id
+        AstArena.tokenIsWord(src, mt, 0x636F6C6C61, len: 5) ? LlvmTy.i64.id : LlvmTy.pointerType.id
     }
 
     private static fun rawbufReturnId(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32) -> u32 {
@@ -254,43 +251,43 @@ pub struct LlvmRtHeader {
         let m0: u8 = mo < src.count ? src[mo] : 0
         switch m0 {
             case 102 { 0 }
-            case 108 { LlvmRtHeader.isLoadSimd16(src, mt) ? LlvmTy.simd16().id : LlvmTy.i64().id }
-            case 116 { AstArena.tokenIsWord(src, mt, 0x746547736C74, len: 6) ? LlvmTy.i64().id : 0 }
+            case 108 { LlvmRtHeader.isLoadSimd16(src, mt) ? LlvmTy.simd16.id : LlvmTy.i64.id }
+            case 116 { AstArena.tokenIsWord(src, mt, 0x746547736C74, len: 6) ? LlvmTy.i64.id : 0 }
             case 97 { LlvmRtHeader.rawbufReturnA(src, mt) }
             case 109 { LlvmRtHeader.spanTypeFromName(src, tokens, mtok).id }
-            case 115 { (mo +% 2 < src.count && src[mo +% 2] == 111) ? 0 : LlvmTy.i8().id }
-            default { LlvmTy.i64().id }
+            case 115 { (mo +% 2 < src.count && src[mo +% 2] == 111) ? 0 : LlvmTy.i8.id }
+            default { LlvmTy.i64.id }
         }
     }
 
     private static fun simd16ReturnId(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32) -> u32 {
         let m0: u8 = LlvmRtHeader.firstByteOf(src, tokens, mtok)
         if m0 == 97 {
-            return LlvmTy.i1().id
+            return LlvmTy.i1.id
         }
         if m0 == 109 {
             let tok: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
-            return AstArena.tokenIsWord(src, tok, 0x656B616D, len: 4) ? LlvmTy.simd16().id : LlvmTy.i32().id
+            return AstArena.tokenIsWord(src, tok, 0x656B616D, len: 4) ? LlvmTy.simd16.id : LlvmTy.i32.id
         }
-        LlvmTy.simd16().id
+        LlvmTy.simd16.id
     }
 
     private static fun simd16ParamType(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32, argIdx: usize) -> LlvmTy {
         let m0: u8 = LlvmRtHeader.firstByteOf(src, tokens, mtok)
         if m0 == 115 || m0 == 109 {
-            return LlvmTy.i8()
+            return LlvmTy.i8
         }
         if m0 == 108 {
-            return argIdx == 0 ? LlvmTy.spanU8() : LlvmTy.i64()
+            return argIdx == 0 ? LlvmTy.spanU8 : LlvmTy.i64
         }
-        LlvmTy.simd16()
+        LlvmTy.simd16
     }
 
     private static fun ctParamType(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32, argIdx: usize, fallbackId: u32) -> LlvmTy {
         let retId: u32 = LlvmRtHeader.ctReturnId(src, tokens, mtok)
         if retId == 2 || retId == 4 || retId == 5 {
             if LlvmRtHeader.firstByteOf(src, tokens, mtok) == 115 && argIdx == 0 {
-                return LlvmTy.i1()
+                return LlvmTy.i1
             }
             return LlvmTy.fromIdentifier(retId)
         }
@@ -300,33 +297,33 @@ pub struct LlvmRtHeader {
     private static fun simd4ParamType(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32, argIdx: usize, fallbackId: u32) -> LlvmTy {
         let m0: u8 = LlvmRtHeader.firstByteOf(src, tokens, mtok)
         if m0 == 109 || m0 == 115 {
-            return LlvmTy.i32()
+            return LlvmTy.i32
         }
         if m0 == 108 {
-            return argIdx == 0 ? LlvmTy.fromIdentifier(fallbackId) : LlvmTy.i64()
+            return argIdx == 0 ? LlvmTy.fromIdentifier(fallbackId) : LlvmTy.i64
         }
-        LlvmTy.simd4()
+        LlvmTy.simd4
     }
 
     private static fun simd2ParamType(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32, argIdx: usize, fallbackId: u32) -> LlvmTy {
         let m0: u8 = LlvmRtHeader.firstByteOf(src, tokens, mtok)
         if m0 == 109 || m0 == 115 {
-            return LlvmTy.i64()
+            return LlvmTy.i64
         }
         if m0 == 108 {
-            return argIdx == 0 ? LlvmTy.fromIdentifier(fallbackId) : LlvmTy.i64()
+            return argIdx == 0 ? LlvmTy.fromIdentifier(fallbackId) : LlvmTy.i64
         }
-        LlvmTy.simd2()
+        LlvmTy.simd2
     }
 
     private static fun rawbufParamType(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32, argIdx: usize) -> LlvmTy {
         if argIdx != 0 {
-            return LlvmTy.i64()
+            return LlvmTy.i64
         }
         let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
         let mo: usize = tokenOffset(mt)
         let m0: u8 = mo < src.count ? src[mo] : 0
-        LlvmRtHeader.isRawbufU64FirstArg(src, mt, m0: m0) ? LlvmTy.i64() : LlvmTy.pointerType()
+        LlvmRtHeader.isRawbufU64FirstArg(src, mt, m0: m0) ? LlvmTy.i64 : LlvmTy.pointerType
     }
 
     private static fun isObjCVoidMsg(_ src: Span<u8>, _ mt: u64) -> bool {
@@ -343,9 +340,9 @@ pub struct LlvmRtHeader {
             return 0
         }
         if AstArena.tokenIsLongWord(src, mt, 0x74616F6C4667736D, 0x30, len: 9) {
-            return LlvmTy.f64().id
+            return LlvmTy.f64.id
         }
-        LlvmRtHeader.isObjCVoidMsg(src, mt) ? 0 : LlvmTy.i64().id
+        LlvmRtHeader.isObjCVoidMsg(src, mt) ? 0 : LlvmTy.i64.id
     }
 
     private static fun isObjCFloatArg(_ src: Span<u8>, _ mt: u64, m0: u8, argIdx: usize) -> bool {
@@ -363,17 +360,17 @@ pub struct LlvmRtHeader {
     }
 
     private static fun objcParamType1(_ src: Span<u8>, _ mt: u64, m0: u8) -> LlvmTy {
-        (m0 == 109 || m0 == 118) ? LlvmTy.pointerType() : (LlvmRtHeader.isObjCSetBytes(src, mt) ? LlvmTy.i32() : LlvmTy.i64())
+        (m0 == 109 || m0 == 118) ? LlvmTy.pointerType : (LlvmRtHeader.isObjCSetBytes(src, mt) ? LlvmTy.i32 : LlvmTy.i64)
     }
 
     private static fun objcParamType(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32, argIdx: usize) -> LlvmTy {
         let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
         let mo: usize = tokenOffset(mt)
         let m0: u8 = mo < src.count ? src[mo] : 0
-        if argIdx == 0 { return LlvmRtHeader.isObjCPtrArg0(src, mt) ? LlvmTy.pointerType() : LlvmTy.i64() }
+        if argIdx == 0 { return LlvmRtHeader.isObjCPtrArg0(src, mt) ? LlvmTy.pointerType : LlvmTy.i64 }
         if argIdx == 1 { return LlvmRtHeader.objcParamType1(src, mt, m0: m0) }
-        if argIdx == 2 && m0 == 115 && tokenLength(mt) == 19 { return LlvmTy.userObject() }
-        LlvmRtHeader.isObjCFloatArg(src, mt, m0: m0, argIdx: argIdx) ? LlvmTy.f64() : LlvmTy.i64()
+        if argIdx == 2 && m0 == 115 && tokenLength(mt) == 19 { return LlvmTy.userObject }
+        LlvmRtHeader.isObjCFloatArg(src, mt, m0: m0, argIdx: argIdx) ? LlvmTy.f64 : LlvmTy.i64
     }
 
     private static fun bitsIs64(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32) -> bool {
@@ -387,15 +384,15 @@ pub struct LlvmRtHeader {
     pub static fun builtinParamType(_ src: Span<u8>, _ tokens: Span<u64>, rtKind: u32, mtok: u32, argIdx: usize, fallbackId: u32) -> LlvmTy {
         switch rtKind {
             case 1 { LlvmRtHeader.rawbufParamType(src, tokens, mtok: mtok, argIdx: argIdx) }
-            case 2, 4 { LlvmTy.i64() }
+            case 2, 4 { LlvmTy.i64 }
             case 5 { LlvmRtHeader.ctParamType(src, tokens, mtok: mtok, argIdx: argIdx, fallbackId: fallbackId) }
-            case 6 { LlvmRtHeader.bitsIs64(src, tokens, mtok: mtok) ? LlvmTy.i64() : LlvmTy.i32() }
+            case 6 { LlvmRtHeader.bitsIs64(src, tokens, mtok: mtok) ? LlvmTy.i64 : LlvmTy.i32 }
             case 7 { LlvmRtHeader.simd16ParamType(src, tokens, mtok: mtok, argIdx: argIdx) }
             case 8 { LlvmRtHeader.simd4ParamType(src, tokens, mtok: mtok, argIdx: argIdx, fallbackId: fallbackId) }
             case 9 { LlvmRtHeader.simd2ParamType(src, tokens, mtok: mtok, argIdx: argIdx, fallbackId: fallbackId) }
             case 10 { LlvmTy.fromIdentifier(LlvmRtNeon.mathTypeId(src, tokens, mtok: mtok, isRet: false)) }
             case 11 { LlvmRtHeader.objcParamType(src, tokens, mtok: mtok, argIdx: argIdx) }
-            case 12 { LlvmTy.i16() }
+            case 12 { LlvmTy.i16 }
             default { LlvmTy.fromIdentifier(fallbackId) }
         }
     }
@@ -403,11 +400,11 @@ pub struct LlvmRtHeader {
     private static fun builtinReturnIdExt(_ src: Span<u8>, _ tokens: Span<u64>, rtKind: u32, mtok: u32) -> u32 {
         switch rtKind {
             case 7 { LlvmRtHeader.simd16ReturnId(src, tokens, mtok) }
-            case 8 { LlvmTy.simd4().id }
-            case 9 { LlvmTy.simd2().id }
+            case 8 { LlvmTy.simd4.id }
+            case 9 { LlvmTy.simd2.id }
             case 10 { LlvmRtNeon.mathTypeId(src, tokens, mtok: mtok, isRet: true) }
             case 11 { LlvmRtHeader.objcReturnId(src, tokens, mtok) }
-            case 12 { LlvmTy.simd8U16().id }
+            case 12 { LlvmTy.simd8U16.id }
             default { LlvmRtHeader.rawbufReturnId(src, tokens, mtok) }
         }
     }
@@ -417,9 +414,9 @@ pub struct LlvmRtHeader {
         switch rtKind {
             case 3 { 0 }
             case 2 { LlvmRtHeader.spanTypeFromName(src, tokens, mtok).id }
-            case 4 { LlvmTy.pointerType().id }
+            case 4 { LlvmTy.pointerType.id }
             case 5 { LlvmRtHeader.ctReturnId(src, tokens, mtok) }
-            case 6 { LlvmRtHeader.bitsIs64(src, tokens, mtok: mtok) ? LlvmTy.i64().id : LlvmTy.i32().id }
+            case 6 { LlvmRtHeader.bitsIs64(src, tokens, mtok: mtok) ? LlvmTy.i64.id : LlvmTy.i32.id }
             default { LlvmRtHeader.builtinReturnIdExt(src, tokens, rtKind: rtKind, mtok: mtok) }
         }
     }

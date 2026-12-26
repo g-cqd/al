@@ -119,7 +119,7 @@ pub struct LlvmBuilderCore {
             return LlvmVal(reg: 0xC000 | (eff as u32), ty: ty)
         }
         let r: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
-        LlvmBuilderCore.push(&ir, &bst, LlvmOp.iconst(), ty, dst: r, lhs: 0, rhs: 0, aux: eff)
+        LlvmBuilderCore.push(&ir, &bst, LlvmOp.iconst, ty, dst: r, lhs: 0, rhs: 0, aux: eff)
         LlvmVal(reg: r, ty: ty)
     }
 
@@ -137,14 +137,14 @@ pub struct LlvmBuilderCore {
     /// Emits a typed IEEE-754 floating-point constant from source token `tok` (`f32` or `f64`).
     pub static fun fconst(ir: inout Span<u64>, bst: inout Span<u32>, _ ty: LlvmTy, tok: u32) -> LlvmVal {
         let r: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
-        LlvmBuilderCore.push(&ir, &bst, LlvmOp.fconst(), ty, dst: r, lhs: 0, rhs: 0, aux: tok as u64)
+        LlvmBuilderCore.push(&ir, &bst, LlvmOp.fconst, ty, dst: r, lhs: 0, rhs: 0, aux: tok as u64)
         LlvmVal(reg: r, ty: ty)
     }
 
     /// Emits a raw bitcast (e.g. `f32 <-> i32`, `f64 <-> i64`) for struct slot packing.
     pub static fun bitcast(ir: inout Span<u64>, bst: inout Span<u32>, _ val: LlvmVal, to target: LlvmTy) -> LlvmVal {
         let r: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
-        LlvmBuilderCore.push(&ir, &bst, LlvmOp.bitcast(), target, dst: r, lhs: val.reg, rhs: 0, aux: val.ty.id as u64)
+        LlvmBuilderCore.push(&ir, &bst, LlvmOp.bitcast, target, dst: r, lhs: val.reg, rhs: 0, aux: val.ty.id as u64)
         LlvmVal(reg: r, ty: target)
     }
 
@@ -164,7 +164,7 @@ pub struct LlvmBuilderCore {
     private static fun coerceFloat(ir: inout Span<u64>, bst: inout Span<u32>, _ val: LlvmVal, to target: LlvmTy) -> LlvmVal {
         let sub: u64 = LlvmBuilderCore.fpCastSubop(val.ty, target)
         let r: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
-        LlvmBuilderCore.push(&ir, &bst, LlvmOp.fpCast(), target, dst: r, lhs: val.reg, rhs: 0, aux: (val.ty.id as u64) | (sub << 8))
+        LlvmBuilderCore.push(&ir, &bst, LlvmOp.fpCast, target, dst: r, lhs: val.reg, rhs: 0, aux: (val.ty.id as u64) | (sub << 8))
         LlvmVal(reg: r, ty: target)
     }
 
@@ -177,11 +177,11 @@ pub struct LlvmBuilderCore {
         }
         let r: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
         if destinationB > sourceB {
-            LlvmBuilderCore.push(&ir, &bst, LlvmTy.isSigned(val.ty) ? LlvmOp.sext() : LlvmOp.zext(), target, dst: r, lhs: val.reg, rhs: 0, aux: val.ty.id as u64)
-        } else if LlvmTy.isEquals(target, LlvmTy.i1()) {
-            LlvmBuilderCore.push(&ir, &bst, LlvmOp.icmpNotEquals(), val.ty, dst: r, lhs: val.reg, rhs: 0xC000, aux: 0)
+            LlvmBuilderCore.push(&ir, &bst, LlvmTy.isSigned(val.ty) ? LlvmOp.sext : LlvmOp.zext, target, dst: r, lhs: val.reg, rhs: 0, aux: val.ty.id as u64)
+        } else if LlvmTy.isEquals(target, LlvmTy.i1) {
+            LlvmBuilderCore.push(&ir, &bst, LlvmOp.icmpNotEquals, val.ty, dst: r, lhs: val.reg, rhs: 0xC000, aux: 0)
         } else {
-            LlvmBuilderCore.push(&ir, &bst, LlvmOp.trunc(), target, dst: r, lhs: val.reg, rhs: 0, aux: val.ty.id as u64)
+            LlvmBuilderCore.push(&ir, &bst, LlvmOp.trunc, target, dst: r, lhs: val.reg, rhs: 0, aux: val.ty.id as u64)
         }
         LlvmVal(reg: r, ty: target)
     }
@@ -214,9 +214,9 @@ test "LlvmBuilderCore initializes state, packs small inline iconst with zero IR,
     var bst = Span<u32>(stack: 32)
     LlvmBuilderCore.initialize(&bst)
     expect(bst[0] == 0 && bst[1] == 1 && bst[2] == 0)
-    let small: LlvmVal = LlvmBuilderCore.iconst(&ir, &bst, LlvmTy.i64(), 42)
+    let small: LlvmVal = LlvmBuilderCore.iconst(&ir, &bst, LlvmTy.i64, 42)
     expect(bst[0] == 0 && small.reg == (0xC000 | 42))
-    let big: LlvmVal = LlvmBuilderCore.iconst(&ir, &bst, LlvmTy.i64(), 100_000)
-    expect(bst[0] == 1 && big.ty.id == LlvmTy.i64().id)
+    let big: LlvmVal = LlvmBuilderCore.iconst(&ir, &bst, LlvmTy.i64, 100_000)
+    expect(bst[0] == 1 && big.ty.id == LlvmTy.i64.id)
     expect(LlvmBuilderCore.nextLabel(&bst) == 0 && LlvmBuilderCore.nextLabel(&bst) == 1)
 }

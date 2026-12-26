@@ -55,7 +55,7 @@ pub struct DriverCliAux {
     }
 
     pub static fun emitOptNotes(_ optFlags: u32) {
-        if (optFlags & 512) == 0 { return }
+        if (optFlags & 8_388_608) == 0 { return }
         if (optFlags & 256) != 0 { DriverFS.printStr("opt-note: --whole-program single-thread atomic demotion enabled (Atomic/Atomic32 lowered to non-atomic scalar IR)\n") }
         if (optFlags & 1024) != 0 { DriverFS.printStr("opt-note: --split-secrets-dmp enabled (Apple Silicon DMP pointer-masking barrier active)\n") }
     }
@@ -235,7 +235,7 @@ pub struct DriverCliAux {
         var fnMap = Span<u64>.allocate(count: isC11 ? 8 : 32_768)
         var fnBuf = Span<u8>.allocate(count: isC11 ? 8 : 262_144)
         var pcur = Span<u32>(stack: 32)
-        var bcur = Span<u32>.allocate(count: 1024)
+        var bcur = Span<u32>.allocate(count: 4096)
         defer { bcur.deallocate() }
         let optFlags: u32 = fileMeta[32_776]
         let symCnt: u32 = fileMeta[32_775]
@@ -295,7 +295,7 @@ pub struct DriverCliAux {
         if DriverFS.strEquals(arg, "--single-thread") { return curFlags | 8 }
         if DriverFS.strEquals(arg, "--certify-rup") { return curFlags | 128 }
         if DriverFS.strEquals(arg, "--whole-program") { return curFlags | 256 }
-        if DriverFS.strEquals(arg, "--opt-notes") { return curFlags | 512 }
+        if DriverFS.strEquals(arg, "--opt-notes") { return curFlags | 8_388_608 }
         if DriverFS.strEquals(arg, "--split-secrets-dmp") { return curFlags | 1024 }
         if DriverFS.strEquals(arg, "--check") { return curFlags | 4096 }
         if DriverFS.strEquals(arg, "-i") || DriverFS.strEquals(arg, "--in-place") { return curFlags | 8192 }

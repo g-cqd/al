@@ -74,7 +74,6 @@ pub struct DriverCapiRtBuf {
     }
 
     pub static fun initRawBufExt(_ api: Span<u64>, _ ct: Span<u64>, splitDmp: bool) {
-        let empty: u64 = ""
         var ps = Span<u64>(stack: 4)
         ps[0] = ct[6]
         ps[1] = ct[5]
@@ -84,14 +83,6 @@ pub struct DriverCapiRtBuf {
         }
         if splitDmp {
             DriverCapiRtBuf.emitSplitDmpRawU64(api, ct, ps)
-        }
-
-        let msTy: u64 = DriverCapiRtCore.c4(api[13], ct[7], ps.rawPtr as u64, 2, 0)
-        for k in 0..3 {
-            let nm: Str = k == 0 ? "UnsafeRawBuffer__makeSpan" : (k == 1 ? "UnsafeRawBuffer__makeSpanU32" : "UnsafeRawBuffer__makeSpanU64")
-            let mf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, nm, fty: msTy)
-            let s0: u64 = DriverCapiRtCore.c5(api[52], ct[19], DriverCapiRtCore.c1(api[26], ct[7]), DriverCapiRtCore.c2(api[5], mf, 0), 0, empty)
-            let _rm: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c5(api[52], ct[19], s0, DriverCapiRtCore.c2(api[5], mf, 1), 1, empty))
         }
     }
 

@@ -89,17 +89,17 @@ pub struct LlvmObjOps {
     /// Maps compound assignment token kind (`79..84`, `92..96`) to its corresponding `LlvmOp`.
     pub static fun compoundOpcode(_ ak: u32) -> LlvmOp {
         switch ak {
-            case 79, 92 { return LlvmOp.add() }
-            case 80, 93 { return LlvmOp.sub() }
-            case 81, 94 { return LlvmOp.mul() }
-            case 82 { return LlvmOp.bitOr() }
-            case 83 { return LlvmOp.bitAnd() }
-            case 84 { return LlvmOp.bitXor() }
-            case 95 { return LlvmOp.shl() }
-            case 96 { return LlvmOp.lshr() }
-            default { return LlvmOp.bitXor() }
+            case 79, 92 { return LlvmOp.add }
+            case 80, 93 { return LlvmOp.sub }
+            case 81, 94 { return LlvmOp.mul }
+            case 82 { return LlvmOp.bitOr }
+            case 83 { return LlvmOp.bitAnd }
+            case 84 { return LlvmOp.bitXor }
+            case 95 { return LlvmOp.shl }
+            case 96 { return LlvmOp.lshr }
+            default { return LlvmOp.bitXor }
         }
-        LlvmOp.add()
+        LlvmOp.add
     }
 
     /// Emits a zero-copy `Span<u8>` (`%al_span { ptr @.str.<id>, i64 count }`) from a string literal.
@@ -108,59 +108,59 @@ pub struct LlvmObjOps {
         if bst.count >= 28 {
             bst[27] = 1
         }
-        LlvmBuilder.push(&ir, &bst, LlvmOp.stringSpan(), LlvmTy.spanU8(), dst: r, lhs: stringToken, rhs: stringIdentifier, aux: count)
-        LlvmVal(reg: r, ty: LlvmTy.spanU8())
+        LlvmBuilder.push(&ir, &bst, LlvmOp.stringSpan, LlvmTy.spanU8, dst: r, lhs: stringToken, rhs: stringIdentifier, aux: count)
+        LlvmVal(reg: r, ty: LlvmTy.spanU8)
     }
 
     /// Emits a zero-copy sub-span (`{ gep(span.ptr, lo), new_len }`) preserving the span element type.
     pub static fun spanSlice(ir: inout Span<u64>, bst: inout Span<u32>, _ sp: LlvmVal, lo: LlvmVal, newLength: LlvmVal) -> LlvmVal {
-        let lo64: LlvmVal = LlvmBuilder.coerce(&ir, &bst, lo, to: LlvmTy.i64())
-        let len64: LlvmVal = LlvmBuilder.coerce(&ir, &bst, newLength, to: LlvmTy.i64())
+        let lo64: LlvmVal = LlvmBuilder.coerce(&ir, &bst, lo, to: LlvmTy.i64)
+        let len64: LlvmVal = LlvmBuilder.coerce(&ir, &bst, newLength, to: LlvmTy.i64)
         let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-        LlvmBuilder.push(&ir, &bst, LlvmOp.spanSlice(), sp.ty, dst: r, lhs: sp.reg, rhs: lo64.reg, aux: len64.reg as u64)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.spanSlice, sp.ty, dst: r, lhs: sp.reg, rhs: lo64.reg, aux: len64.reg as u64)
         LlvmVal(reg: r, ty: sp.ty)
     }
 
     /// Emits a zero-initialized `%al_obj` aggregate (`zeroinitializer`).
     pub static fun objectZero(ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-        LlvmBuilder.push(&ir, &bst, LlvmOp.objectZero(), LlvmTy.userObject(), dst: r, lhs: 0, rhs: 0, aux: 0)
-        LlvmVal(reg: r, ty: LlvmTy.userObject())
+        LlvmBuilder.push(&ir, &bst, LlvmOp.objectZero, LlvmTy.userObject, dst: r, lhs: 0, rhs: 0, aux: 0)
+        LlvmVal(reg: r, ty: LlvmTy.userObject)
     }
 
     /// Emits an `undef`-padded `%al_obj` aggregate so dead trailing words are elided by SROA.
     pub static fun objectUndef(ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-        LlvmBuilder.push(&ir, &bst, LlvmOp.objectZero(), LlvmTy.userObject(), dst: r, lhs: 0, rhs: 0, aux: 1)
-        LlvmVal(reg: r, ty: LlvmTy.userObject())
+        LlvmBuilder.push(&ir, &bst, LlvmOp.objectZero, LlvmTy.userObject, dst: r, lhs: 0, rhs: 0, aux: 1)
+        LlvmVal(reg: r, ty: LlvmTy.userObject)
     }
 
     private static fun packFieldWord(ir: inout Span<u64>, bst: inout Span<u32>, _ val: LlvmVal) -> LlvmVal {
         if LlvmTy.isAnyPtr(val.ty) {
             let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-            LlvmBuilder.push(&ir, &bst, LlvmOp.fpCast(), LlvmTy.i64(), dst: r, lhs: val.reg, rhs: 0, aux: (6 << 8) | (val.ty.id as u64))
-            return LlvmVal(reg: r, ty: LlvmTy.i64())
+            LlvmBuilder.push(&ir, &bst, LlvmOp.fpCast, LlvmTy.i64, dst: r, lhs: val.reg, rhs: 0, aux: (6 << 8) | (val.ty.id as u64))
+            return LlvmVal(reg: r, ty: LlvmTy.i64)
         }
         if val.ty.id == 18 {
-            return LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.bitcast(&ir, &bst, val, to: LlvmTy.i32()), to: LlvmTy.i64())
+            return LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.bitcast(&ir, &bst, val, to: LlvmTy.i32), to: LlvmTy.i64)
         }
         if val.ty.id == 19 {
-            return LlvmBuilder.bitcast(&ir, &bst, val, to: LlvmTy.i64())
+            return LlvmBuilder.bitcast(&ir, &bst, val, to: LlvmTy.i64)
         }
-        LlvmBuilder.coerce(&ir, &bst, val, to: LlvmTy.i64())
+        LlvmBuilder.coerce(&ir, &bst, val, to: LlvmTy.i64)
     }
 
     private static fun unpackFieldWord(ir: inout Span<u64>, bst: inout Span<u32>, _ word: LlvmVal, fieldType: LlvmTy) -> LlvmVal {
         if LlvmTy.isAnyPtr(fieldType) {
             let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-            LlvmBuilder.push(&ir, &bst, LlvmOp.fpCast(), fieldType, dst: r, lhs: word.reg, rhs: 0, aux: (7 << 8) | (LlvmTy.i64().id as u64))
+            LlvmBuilder.push(&ir, &bst, LlvmOp.fpCast, fieldType, dst: r, lhs: word.reg, rhs: 0, aux: (7 << 8) | (LlvmTy.i64.id as u64))
             return LlvmVal(reg: r, ty: fieldType)
         }
         if fieldType.id == 18 {
-            return LlvmBuilder.bitcast(&ir, &bst, LlvmBuilder.coerce(&ir, &bst, word, to: LlvmTy.i32()), to: LlvmTy.f32())
+            return LlvmBuilder.bitcast(&ir, &bst, LlvmBuilder.coerce(&ir, &bst, word, to: LlvmTy.i32), to: LlvmTy.f32)
         }
         if fieldType.id == 19 {
-            return LlvmBuilder.bitcast(&ir, &bst, word, to: LlvmTy.f64())
+            return LlvmBuilder.bitcast(&ir, &bst, word, to: LlvmTy.f64)
         }
         LlvmBuilder.coerce(&ir, &bst, word, to: fieldType)
     }
@@ -173,8 +173,8 @@ pub struct LlvmObjOps {
         }
         let v64: LlvmVal = LlvmObjOps.packFieldWord(&ir, &bst, val)
         let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-        LlvmBuilder.push(&ir, &bst, LlvmOp.objectSet(), LlvmTy.userObject(), dst: r, lhs: obj.reg, rhs: v64.reg, aux: fieldIndex as u64)
-        LlvmVal(reg: r, ty: LlvmTy.userObject())
+        LlvmBuilder.push(&ir, &bst, LlvmOp.objectSet, LlvmTy.userObject, dst: r, lhs: obj.reg, rhs: v64.reg, aux: fieldIndex as u64)
+        LlvmVal(reg: r, ty: LlvmTy.userObject)
     }
 
     /// Extracts scalar field at word `fieldIndex` from `%al_obj` aggregate `obj`.
@@ -184,8 +184,8 @@ pub struct LlvmObjOps {
             return LlvmBuilder.iconst(&ir, &bst, fieldType, 0)
         }
         let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-        LlvmBuilder.push(&ir, &bst, LlvmOp.objectGet(), LlvmTy.i64(), dst: r, lhs: obj.reg, rhs: fieldIndex, aux: 0)
-        LlvmObjOps.unpackFieldWord(&ir, &bst, LlvmVal(reg: r, ty: LlvmTy.i64()), fieldType: fieldType)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.objectGet, LlvmTy.i64, dst: r, lhs: obj.reg, rhs: fieldIndex, aux: 0)
+        LlvmObjOps.unpackFieldWord(&ir, &bst, LlvmVal(reg: r, ty: LlvmTy.i64), fieldType: fieldType)
     }
 
     /// Inserts a multi-word (`i128`/`u128`, `Span<T>`, or nested `%al_obj`) value starting at `fieldIndex`.
@@ -196,8 +196,8 @@ pub struct LlvmObjOps {
             return LlvmObjOps.objectSet(&ir, &bst, LlvmObjOps.objectSet(&ir, &bst, obj, fieldIndex: fieldIndex, spPtr), fieldIndex: fieldIndex +% 1, spLen)
         }
         if val.ty.id == 16 || val.ty.id == 17 {
-            let lo: LlvmVal = LlvmBuilder.coerce(&ir, &bst, val, to: LlvmTy.i64())
-            let hi: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), LlvmBuilder.coerce(&ir, &bst, val, to: LlvmTy.i128()), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i128(), 64)), to: LlvmTy.i64())
+            let lo: LlvmVal = LlvmBuilder.coerce(&ir, &bst, val, to: LlvmTy.i64)
+            let hi: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr, LlvmBuilder.coerce(&ir, &bst, val, to: LlvmTy.i128), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i128, 64)), to: LlvmTy.i64)
             return LlvmObjOps.objectSet(&ir, &bst, LlvmObjOps.objectSet(&ir, &bst, obj, fieldIndex: fieldIndex, lo), fieldIndex: fieldIndex +% 1, hi)
         }
         if val.ty.id != 13 {
@@ -211,27 +211,27 @@ pub struct LlvmObjOps {
         var curReg: u32 = obj.reg
         for k in 0..(w as usize) {
             let wr: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-            LlvmBuilder.push(&ir, &bst, LlvmOp.objectGet(), LlvmTy.i64(), dst: wr, lhs: val.reg, rhs: k as u32, aux: 0)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.objectGet, LlvmTy.i64, dst: wr, lhs: val.reg, rhs: k as u32, aux: 0)
             let nr: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-            LlvmBuilder.push(&ir, &bst, LlvmOp.objectSet(), LlvmTy.userObject(), dst: nr, lhs: curReg, rhs: wr, aux: (fieldIndex +% (k as u32)) as u64)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.objectSet, LlvmTy.userObject, dst: nr, lhs: curReg, rhs: wr, aux: (fieldIndex +% (k as u32)) as u64)
             curReg = nr
         }
-        LlvmVal(reg: curReg, ty: LlvmTy.userObject())
+        LlvmVal(reg: curReg, ty: LlvmTy.userObject)
     }
 
     /// Extracts a multi-word (`i128`/`u128`, `Span<T>`, or nested `%al_obj`) value starting at `fieldIndex`.
     pub static fun objectGetRange(ir: inout Span<u64>, bst: inout Span<u32>, _ obj: LlvmVal, fieldIndex: u32, width: u32, fieldType: LlvmTy) -> LlvmVal {
         if LlvmTy.isSpan(fieldType) {
-            let spPtr: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: fieldIndex, fieldType: LlvmTy.pointerType())
-            let spLen: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: fieldIndex +% 1, fieldType: LlvmTy.i64())
+            let spPtr: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: fieldIndex, fieldType: LlvmTy.pointerType)
+            let spLen: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: fieldIndex +% 1, fieldType: LlvmTy.i64)
             let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-            LlvmBuilder.push(&ir, &bst, LlvmOp.structNew2(), fieldType, dst: r, lhs: spPtr.reg, rhs: spLen.reg, aux: 1)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.structNew2, fieldType, dst: r, lhs: spPtr.reg, rhs: spLen.reg, aux: 1)
             return LlvmVal(reg: r, ty: fieldType)
         }
         if fieldType.id == 16 || fieldType.id == 17 {
-            let lo: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: fieldIndex, fieldType: LlvmTy.i64()), to: fieldType)
-            let hi: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: fieldIndex +% 1, fieldType: LlvmTy.i64()), to: fieldType)
-            return LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr(), LlvmBuilder.binop(&ir, &bst, LlvmOp.shl(), hi, LlvmBuilder.iconst(&ir, &bst, fieldType, 64)), lo)
+            let lo: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: fieldIndex, fieldType: LlvmTy.i64), to: fieldType)
+            let hi: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: fieldIndex +% 1, fieldType: LlvmTy.i64), to: fieldType)
+            return LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr, LlvmBuilder.binop(&ir, &bst, LlvmOp.shl, hi, LlvmBuilder.iconst(&ir, &bst, fieldType, 64)), lo)
         }
         if fieldType.id != 13 {
             return LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: fieldIndex, fieldType: fieldType)
@@ -244,24 +244,24 @@ pub struct LlvmObjOps {
         var curReg: u32 = LlvmObjOps.objectUndef(&ir, &bst).reg
         for k in 0..(w as usize) {
             let wr: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-            LlvmBuilder.push(&ir, &bst, LlvmOp.objectGet(), LlvmTy.i64(), dst: wr, lhs: obj.reg, rhs: fieldIndex +% (k as u32), aux: 0)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.objectGet, LlvmTy.i64, dst: wr, lhs: obj.reg, rhs: fieldIndex +% (k as u32), aux: 0)
             let nr: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-            LlvmBuilder.push(&ir, &bst, LlvmOp.objectSet(), LlvmTy.userObject(), dst: nr, lhs: curReg, rhs: wr, aux: k as u64)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.objectSet, LlvmTy.userObject, dst: nr, lhs: curReg, rhs: wr, aux: k as u64)
             curReg = nr
         }
-        LlvmVal(reg: curReg, ty: LlvmTy.userObject())
+        LlvmVal(reg: curReg, ty: LlvmTy.userObject)
     }
 
     /// Loads a single scalar field word (`ptr[fieldIndex]`) directly via 8-byte GEP and load.
     pub static fun objectPtrGetField(ir: inout Span<u64>, bst: inout Span<u32>, ptrV: LlvmVal, fieldIndex: u32, fieldType: LlvmTy) -> LlvmVal {
-        let ep: LlvmVal = LlvmBuilder.ptrElementPointer(&ir, &bst, LlvmVal(reg: ptrV.reg, ty: LlvmTy(id: 32)), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), fieldIndex as u64))
-        LlvmObjOps.unpackFieldWord(&ir, &bst, LlvmBuilder.load(&ir, &bst, ep, LlvmTy.i64()), fieldType: fieldType)
+        let ep: LlvmVal = LlvmBuilder.ptrElementPointer(&ir, &bst, LlvmVal(reg: ptrV.reg, ty: LlvmTy(id: 32)), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, fieldIndex as u64))
+        LlvmObjOps.unpackFieldWord(&ir, &bst, LlvmBuilder.load(&ir, &bst, ep, LlvmTy.i64), fieldType: fieldType)
     }
 
     /// Stores a single scalar field word (`ptr[fieldIndex] = val`) directly via 8-byte GEP and store.
     pub static fun objectPtrSetField(ir: inout Span<u64>, bst: inout Span<u32>, ptrV: LlvmVal, fieldIndex: u32, _ val: LlvmVal) {
-        let ep: LlvmVal = LlvmBuilder.ptrElementPointer(&ir, &bst, LlvmVal(reg: ptrV.reg, ty: LlvmTy(id: 32)), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), fieldIndex as u64))
-        LlvmBuilder.store(&ir, &bst, LlvmObjOps.packFieldWord(&ir, &bst, val), into: ep, ty: LlvmTy.i64())
+        let ep: LlvmVal = LlvmBuilder.ptrElementPointer(&ir, &bst, LlvmVal(reg: ptrV.reg, ty: LlvmTy(id: 32)), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, fieldIndex as u64))
+        LlvmBuilder.store(&ir, &bst, LlvmObjOps.packFieldWord(&ir, &bst, val), into: ep, ty: LlvmTy.i64)
     }
 
     /// Returns `val` if already a pointer, otherwise spills `%al_obj` to a fresh stack alloca.
@@ -269,8 +269,8 @@ pub struct LlvmObjOps {
         if val.ty.id == 6 {
             return val
         }
-        let tmp: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
-        LlvmBuilder.store(&ir, &bst, val, into: tmp, ty: LlvmTy.userObject())
+        let tmp: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject)
+        LlvmBuilder.store(&ir, &bst, val, into: tmp, ty: LlvmTy.userObject)
         tmp
     }
 
@@ -279,12 +279,12 @@ pub struct LlvmObjOps {
         let w = (compactTyId -% 44) as usize
         let cty = LlvmTy.fromIdentifier(compactTyId)
         var curReg: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-        LlvmBuilder.push(&ir, &bst, LlvmOp.objectZero(), cty, dst: curReg, lhs: 0, rhs: 0, aux: 1)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.objectZero, cty, dst: curReg, lhs: 0, rhs: 0, aux: 1)
         for k in 0..w {
             let wr: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-            LlvmBuilder.push(&ir, &bst, LlvmOp.objectGet(), LlvmTy.i64(), dst: wr, lhs: obj.reg, rhs: k as u32, aux: 0)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.objectGet, LlvmTy.i64, dst: wr, lhs: obj.reg, rhs: k as u32, aux: 0)
             let nr: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-            LlvmBuilder.push(&ir, &bst, LlvmOp.objectSet(), cty, dst: nr, lhs: curReg, rhs: wr, aux: k as u64)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.objectSet, cty, dst: nr, lhs: curReg, rhs: wr, aux: k as u64)
             curReg = nr
         }
         LlvmVal(reg: curReg, ty: cty)
@@ -299,12 +299,12 @@ pub struct LlvmObjOps {
         var curReg: u32 = LlvmObjOps.objectUndef(&ir, &bst).reg
         for k in 0..w {
             let wr: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-            LlvmBuilder.push(&ir, &bst, LlvmOp.objectGet(), LlvmTy.i64(), dst: wr, lhs: compact.reg, rhs: k as u32, aux: compact.ty.id as u64)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.objectGet, LlvmTy.i64, dst: wr, lhs: compact.reg, rhs: k as u32, aux: compact.ty.id as u64)
             let nr: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-            LlvmBuilder.push(&ir, &bst, LlvmOp.objectSet(), LlvmTy.userObject(), dst: nr, lhs: curReg, rhs: wr, aux: k as u64)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.objectSet, LlvmTy.userObject, dst: nr, lhs: curReg, rhs: wr, aux: k as u64)
             curReg = nr
         }
-        LlvmVal(reg: curReg, ty: LlvmTy.userObject())
+        LlvmVal(reg: curReg, ty: LlvmTy.userObject)
     }
 
     private static fun resolveRetStructTok(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, ownerToken: u32) -> u32 {
@@ -336,8 +336,8 @@ pub struct LlvmObjOps {
     }
 
     private static fun nicheLlvmTy(packedBytes: u32, isPtr: bool) -> LlvmTy {
-        if isPtr { return LlvmTy.pointerType() }
-        packedBytes <= 1 ? LlvmTy.i8() : (packedBytes <= 2 ? LlvmTy.i16() : (packedBytes <= 4 ? LlvmTy.i32() : LlvmTy.i64()))
+        if isPtr { return LlvmTy.pointerType }
+        packedBytes <= 1 ? LlvmTy.i8 : (packedBytes <= 2 ? LlvmTy.i16 : (packedBytes <= 4 ? LlvmTy.i32 : LlvmTy.i64))
     }
 
     /// Emits a single-register niche-packed `Optional<T>.none` (`t647`: `i8 2` for `bool`, `ptr null` for `*T`/`Str`, `i8/16/32 N` for `Enum(N)`).
@@ -358,7 +358,7 @@ pub struct LlvmObjOps {
     ) -> LlvmVal {
         var np = Span<u32>(stack: 4)
         if !LayoutSynth.synthesizeOptionalNiche(innerTy: innerSemaTy, enumCaseCount: enumCases, invLo: 0, invHi: 0, hasInvariant: false, &np) {
-            return LlvmObjOps.objectSet(&ir, &bst, LlvmObjOps.objectSet(&ir, &bst, LlvmObjOps.objectZero(&ir, &bst), fieldIndex: 0, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1)), fieldIndex: 1, val)
+            return LlvmObjOps.objectSet(&ir, &bst, LlvmObjOps.objectSet(&ir, &bst, LlvmObjOps.objectZero(&ir, &bst), fieldIndex: 0, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 1)), fieldIndex: 1, val)
         }
         let nty: LlvmTy = LlvmObjOps.nicheLlvmTy(packedBytes: np[1], isPtr: SemaLayout.isPtrTy(innerSemaTy))
         LlvmBuilder.coerce(&ir, &bst, val, to: nty)
@@ -371,7 +371,7 @@ pub struct LlvmObjOps {
         var np = Span<u32>(stack: 4)
         let _ok: bool = LayoutSynth.synthesizeOptionalNiche(innerTy: innerSemaTy, enumCaseCount: enumCases, invLo: 0, invHi: 0, hasInvariant: false, &np)
         let sent: LlvmVal = LlvmBuilder.iconst(&ir, &bst, optVal.ty, np[3] as u64)
-        LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals(), optVal, sent)
+        LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals, optVal, sent)
     }
 
     /// Unwraps a verified `.some` niche-packed `Optional<T>` back to `payloadTy`.
@@ -392,7 +392,7 @@ pub struct LlvmObjOps {
             return
         }
         if isInit {
-            LlvmBuilder.ret(&ir, &bst, LlvmBuilder.load(&ir, &bst, initSelf, LlvmTy.userObject()), expected: expected)
+            LlvmBuilder.ret(&ir, &bst, LlvmBuilder.load(&ir, &bst, initSelf, LlvmTy.userObject), expected: expected)
         } else {
             LlvmBuilder.returnDefault(&ir, &bst, expected: expected)
         }
@@ -410,14 +410,14 @@ pub struct LlvmObjOps {
                 tot +%= SemaTable.symbolStructFieldWidth(syms, ss, k)
             }
             if tot > 0 && tot <= 16 {
-                let z0: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
+                let z0: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0)
                 for w in 0..(tot as usize) {
                     LlvmObjOps.objectPtrSetField(&ir, &bst, ptrV: slot, fieldIndex: w as u32, z0)
                 }
                 return
             }
         }
-        LlvmBuilder.store(&ir, &bst, LlvmObjOps.objectZero(&ir, &bst), into: slot, ty: LlvmTy.userObject())
+        LlvmBuilder.store(&ir, &bst, LlvmObjOps.objectZero(&ir, &bst), into: slot, ty: LlvmTy.userObject)
     }
 
     /// Allocates and word-exact zero-initializes mutable `self` for imperative `init` bodies.
@@ -425,14 +425,14 @@ pub struct LlvmObjOps {
         if bst.count >= 23 {
             bst[22] = 1
         }
-        let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
+        let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject)
         LlvmObjOps.zeroInitWords(src, tokens, syms, ownerToken: ownerToken, slot: slot, &ir, &bst)
         let n = bst[5] as usize
         let base: usize = n *% 3
         if base +% 2 < lvars.count {
             lvars[base] = 0x2D19_E518_D407_92B7
             lvars[base +% 1] = slot.reg as u64
-            lvars[base +% 2] = (LlvmTy.userObject().id as u64) | ((ownerToken as u64) << 32)
+            lvars[base +% 2] = (LlvmTy.userObject.id as u64) | ((ownerToken as u64) << 32)
             bst[5] = (n +% 1) as u32
         }
         slot
@@ -440,8 +440,8 @@ pub struct LlvmObjOps {
 
     /// Writes `errorValue` into the thread-local typed-`throws` error channel.
     pub static fun storeError(ir: inout Span<u64>, bst: inout Span<u32>, _ errorValue: LlvmVal) {
-        let ev: LlvmVal = errorValue.ty.id == 13 ? errorValue : LlvmBuilder.coerce(&ir, &bst, errorValue, to: LlvmTy.i64())
-        LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), ev.ty, dst: 0, lhs: ev.reg, rhs: 0, aux: 0)
+        let ev: LlvmVal = errorValue.ty.id == 13 ? errorValue : LlvmBuilder.coerce(&ir, &bst, errorValue, to: LlvmTy.i64)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode, ev.ty, dst: 0, lhs: ev.reg, rhs: 0, aux: 0)
     }
 
     /// Emits a register-ABI throw return (`ret %al_throw { 0, err64, true }`) without touching global `@__al_err_flag`.
@@ -449,10 +449,10 @@ pub struct LlvmObjOps {
         if bst[3] != 0 {
             return
         }
-        let z0: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
-        let e64: LlvmVal = LlvmBuilder.coerce(&ir, &bst, errVal, to: LlvmTy.i64())
+        let z0: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0)
+        let e64: LlvmVal = LlvmBuilder.coerce(&ir, &bst, errVal, to: LlvmTy.i64)
         let packed: LlvmVal = LlvmBuilder.packRegThrow(&ir, &bst, z0, e64, isErr: true)
-        LlvmBuilder.push(&ir, &bst, LlvmOp.ret(), LlvmTy.regThrow(), dst: 0, lhs: packed.reg, rhs: 0, aux: 0)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.ret, LlvmTy.regThrow, dst: 0, lhs: packed.reg, rhs: 0, aux: 0)
         bst[3] = 1
     }
 
@@ -469,24 +469,24 @@ pub struct LlvmObjOps {
     /// Loads the active error-channel flag as an `i1` boolean.
     pub static fun checkError(ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-        LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), LlvmTy.i1(), dst: r, lhs: 0, rhs: 0, aux: 1)
-        LlvmVal(reg: r, ty: LlvmTy.i1())
+        LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode, LlvmTy.i1, dst: r, lhs: 0, rhs: 0, aux: 1)
+        LlvmVal(reg: r, ty: LlvmTy.i1)
     }
 
     /// Resets the active error-channel flag.
-    pub static fun clearError(ir: inout Span<u64>, bst: inout Span<u32>) { LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), LlvmTy.voidType(), dst: 0, lhs: 0, rhs: 0, aux: 2) }
+    pub static fun clearError(ir: inout Span<u64>, bst: inout Span<u32>) { LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode, LlvmTy.voidType, dst: 0, lhs: 0, rhs: 0, aux: 2) }
 
     /// Loads the scalar `i64` payload from the error channel.
     pub static fun loadError(ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-        LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), LlvmTy.i64(), dst: r, lhs: 0, rhs: 0, aux: 3)
-        LlvmVal(reg: r, ty: LlvmTy.i64())
+        LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode, LlvmTy.i64, dst: r, lhs: 0, rhs: 0, aux: 3)
+        LlvmVal(reg: r, ty: LlvmTy.i64)
     }
 
     /// Loads the `%al_obj` payload from the error channel.
     pub static fun loadErrorObj(ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
-        LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), LlvmTy.userObject(), dst: r, lhs: 0, rhs: 0, aux: 3)
-        LlvmVal(reg: r, ty: LlvmTy.userObject())
+        LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode, LlvmTy.userObject, dst: r, lhs: 0, rhs: 0, aux: 3)
+        LlvmVal(reg: r, ty: LlvmTy.userObject)
     }
 }

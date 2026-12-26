@@ -246,14 +246,14 @@ pub struct LlvmSpecGuard {
         if cv.ty.id == 0 {
             return
         }
-        let condI1: LlvmVal = LlvmBuilder.coerce(&ir, &bst, cv, to: LlvmTy.i1())
+        let condI1: LlvmVal = LlvmBuilder.coerce(&ir, &bst, cv, to: LlvmTy.i1)
         let lOk: u32 = LlvmBuilder.nextLabel(&bst)
         let lBad: u32 = LlvmBuilder.nextLabel(&bst)
         LlvmBuilder.conditionBranch(&ir, &bst, condI1, thenL: lOk, elseL: lBad)
         LlvmBuilder.label(&ir, &bst, lBad)
         var ar = Span<u32>(stack: 1)
         var at = Span<u32>(stack: 1)
-        let _t: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF95, ar, at, argc: 0, returnType: LlvmTy.voidType())
+        let _t: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF95, ar, at, argc: 0, returnType: LlvmTy.voidType)
         LlvmBuilder.br(&ir, &bst, to: lOk)
         LlvmBuilder.label(&ir, &bst, lOk)
     }
@@ -310,15 +310,15 @@ pub struct LlvmSpecGuard {
         if dSlot.reg == 0xFFFF_FFFF || dSlot.ty.id != 5 {
             return
         }
-        let dVal: LlvmVal = (dSlot.reg & 0x10000) != 0 ? LlvmVal(reg: dSlot.reg & 0xFFFF, ty: LlvmTy.i64()) : LlvmBuilder.load(&ir, &bst, LlvmVal(reg: dSlot.reg & 0xFFFF, ty: LlvmTy.pointerType()), LlvmTy.i64())
-        let c2: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 2)
+        let dVal: LlvmVal = (dSlot.reg & 0x10000) != 0 ? LlvmVal(reg: dSlot.reg & 0xFFFF, ty: LlvmTy.i64) : LlvmBuilder.load(&ir, &bst, LlvmVal(reg: dSlot.reg & 0xFFFF, ty: LlvmTy.pointerType), LlvmTy.i64)
+        let c2: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 2)
         var inv: LlvmVal = dVal
         for _step in 0..5 {
-            let prod: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.mul(), dVal, inv)
-            let diff: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.sub(), c2, prod)
-            inv = LlvmBuilder.binop(&ir, &bst, LlvmOp.mul(), inv, diff)
+            let prod: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.mul, dVal, inv)
+            let diff: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.sub, c2, prod)
+            inv = LlvmBuilder.binop(&ir, &bst, LlvmOp.mul, inv, diff)
         }
-        let qMax: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.udiv(), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0xFFFF_FFFF_FFFF_FFFF), dVal)
+        let qMax: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.udiv, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0xFFFF_FFFF_FFFF_FFFF), dVal)
         bst[237] = inv.reg
         bst[238] = qMax.reg
     }

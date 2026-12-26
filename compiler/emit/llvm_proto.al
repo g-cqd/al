@@ -128,8 +128,8 @@ pub struct LlvmProto {
         let mkN = ((mkKey >> 16) & 0xFFFF_FFFF) as u32
         let mkRetId: u32 = mkSym != 0xFFFF_FFFF ? SemaTable.symbolCompactReturnTyId(syms, symCount: bst[25], mkSym) : 13
         let itVal: LlvmVal = LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: mkO, nameToken: mkN, ar, at, argc: 1, returnType: LlvmTy.fromIdentifier(mkRetId)))
-        let itSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
-        LlvmBuilder.store(&ir, &bst, itVal, into: itSlot, ty: LlvmTy.userObject())
+        let itSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject)
+        LlvmBuilder.store(&ir, &bst, itVal, into: itSlot, ty: LlvmTy.userObject)
         let lc: u32 = LlvmBuilder.nextLabel(&bst)
         let lb: u32 = LlvmBuilder.nextLabel(&bst)
         let ls: u32 = LlvmBuilder.nextLabel(&bst)
@@ -137,17 +137,17 @@ pub struct LlvmProto {
         LlvmBuilder.br(&ir, &bst, to: lc)
         LlvmBuilder.label(&ir, &bst, lc)
         ar[0] = itSlot.reg
-        at[0] = LlvmTy.pointerType().id
+        at[0] = LlvmTy.pointerType.id
         let nxO: u32 = Wire.calleeTag | ((nxKey & Wire.calleeKeyMask) as u32)
         let nxN = ((nxKey >> 16) & 0xFFFF_FFFF) as u32
         let nxRetId: u32 = nxSym != 0xFFFF_FFFF ? SemaTable.symbolCompactReturnTyId(syms, symCount: bst[25], nxSym) : 13
         let optVal: LlvmVal = LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: nxO, nameToken: nxN, ar, at, argc: 1, returnType: LlvmTy.fromIdentifier(nxRetId)))
-        let tagV: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optVal, fieldIndex: 0, fieldType: LlvmTy.i64())
-        let hasV: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals(), tagV, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0))
+        let tagV: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optVal, fieldIndex: 0, fieldType: LlvmTy.i64)
+        let hasV: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals, tagV, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0))
         LlvmBuilder.conditionBranch(&ir, &bst, hasV, thenL: lb, elseL: le)
         LlvmBuilder.pushLoop(&bst, contL: ls, endL: le)
         LlvmBuilder.label(&ir, &bst, lb)
-        let elemV: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optVal, fieldIndex: 1, fieldType: LlvmTy.i64())
+        let elemV: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optVal, fieldIndex: 1, fieldType: LlvmTy.i64)
         LlvmObjOps.lvarBindSSAOwner(src, tokens, varTok, elemV, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
         outLabels[0] = lc
         outLabels[1] = ls
@@ -168,15 +168,15 @@ pub struct LlvmProto {
     /// Infers the element `Span` type (`Span<f64>` vs `Span<u64>`) for parameterized `test(...)` array literals.
     pub static fun paramArraySpanType(_ ast: Span<u32>, _ extra: Span<u32>, iterN: u32, bst: inout Span<u32>) -> LlvmTy {
         if AstArena.nodeKind(ast, iterN) != AstKind.structLiteral() {
-            return LlvmTy.spanU64()
+            return LlvmTy.spanU64
         }
         let cnt = AstArena.nodeAux(ast, iterN) as usize
         let off = AstArena.nodeA(ast, iterN) as usize
         if cnt == 0 {
             LlvmEmitErr.record(&bst, code: LlvmEmitErr.unsupportedExpr(), tok: AstArena.nodeToken(ast, iterN))
-            return LlvmTy.spanU64()
+            return LlvmTy.spanU64
         }
-        (off < extra.count && LlvmProto.isFloatExprNode(ast, extra[off])) ? LlvmTy.spanF64() : LlvmTy.spanU64()
+        (off < extra.count && LlvmProto.isFloatExprNode(ast, extra[off])) ? LlvmTy.spanF64 : LlvmTy.spanU64
     }
 
     private static fun stmtHasUnboundedForCond(_ ast: Span<u32>, _ extra: Span<u32>, s: u32, depth: u32) -> bool {
@@ -251,9 +251,9 @@ pub struct LlvmProto {
 }
 
 test "LlvmProto primitivePrefixHash and resolveOwnerOrSelf handle primitive & Self types" {
-    let h32: u64 = LlvmProto.primitivePrefixHash(LlvmTy.i32().id)
-    let h64: u64 = LlvmProto.primitivePrefixHash(LlvmTy.i64().id)
-    let hb: u64 = LlvmProto.primitivePrefixHash(LlvmTy.i1().id)
+    let h32: u64 = LlvmProto.primitivePrefixHash(LlvmTy.i32.id)
+    let h64: u64 = LlvmProto.primitivePrefixHash(LlvmTy.i64.id)
+    let hb: u64 = LlvmProto.primitivePrefixHash(LlvmTy.i1.id)
     expect(h32 != 0 && h64 != 0 && hb != 0 && h32 != h64 && h64 != hb)
     let src: Span<u8> = b"Self"
     var toks = Span<u64>(stack: 2)

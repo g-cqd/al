@@ -62,16 +62,16 @@ pub struct LlvmAsync {
     private static fun storeCapWord(
         ir: inout Span<u64>, bst: inout Span<u32>, ctx: LlvmVal, wordIdx: u32, _ val: LlvmVal
     ) {
-        let ep: LlvmVal = LlvmBuilder.ptrElementPointer(&ir, &bst, LlvmVal(reg: ctx.reg, ty: LlvmTy(id: 32)), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), wordIdx as u64))
-        LlvmBuilder.store(&ir, &bst, val, into: ep, ty: LlvmTy.i64())
+        let ep: LlvmVal = LlvmBuilder.ptrElementPointer(&ir, &bst, LlvmVal(reg: ctx.reg, ty: LlvmTy(id: 32)), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, wordIdx as u64))
+        LlvmBuilder.store(&ir, &bst, val, into: ep, ty: LlvmTy.i64)
     }
 
     /// Emits a load of `i64` from capture buffer `ctx` at `i64` slot `wordIdx`.
     pub static fun loadCapWord(
         ir: inout Span<u64>, bst: inout Span<u32>, ctx: LlvmVal, wordIdx: u32
     ) -> LlvmVal {
-        let ep: LlvmVal = LlvmBuilder.ptrElementPointer(&ir, &bst, LlvmVal(reg: ctx.reg, ty: LlvmTy(id: 32)), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), wordIdx as u64))
-        LlvmBuilder.load(&ir, &bst, ep, LlvmTy.i64())
+        let ep: LlvmVal = LlvmBuilder.ptrElementPointer(&ir, &bst, LlvmVal(reg: ctx.reg, ty: LlvmTy(id: 32)), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, wordIdx as u64))
+        LlvmBuilder.load(&ir, &bst, ep, LlvmTy.i64)
     }
 
     private static fun packSingleCapture(
@@ -86,15 +86,15 @@ pub struct LlvmAsync {
             return 0
         }
         if isSlot {
-            let addr: LlvmVal = LlvmAsync.ptrToU64(&ir, &bst, &cpool, LlvmVal(reg: reg, ty: LlvmTy.pointerType()))
+            let addr: LlvmVal = LlvmAsync.ptrToU64(&ir, &bst, &cpool, LlvmVal(reg: reg, ty: LlvmTy.pointerType))
             LlvmAsync.storeCapWord(&ir, &bst, ctx: ctx, wordIdx: wordOff, addr)
             return 1
         }
         let ty = LlvmTy.fromIdentifier(tyId)
         let v = LlvmVal(reg: reg, ty: ty)
         if tyId == 13 {
-            let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
-            LlvmBuilder.store(&ir, &bst, v, into: slot, ty: LlvmTy.userObject())
+            let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject)
+            LlvmBuilder.store(&ir, &bst, v, into: slot, ty: LlvmTy.userObject)
             let addr: LlvmVal = LlvmAsync.ptrToU64(&ir, &bst, &cpool, slot)
             LlvmAsync.storeCapWord(&ir, &bst, ctx: ctx, wordIdx: wordOff, addr)
             return 1
@@ -115,16 +115,16 @@ pub struct LlvmAsync {
         var ar = Span<u32>(stack: 1)
         var at = Span<u32>(stack: 1)
         ar[0] = p.reg
-        at[0] = LlvmTy.pointerType().id
-        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF47, ar, at, argc: 1, returnType: LlvmTy.i64())
+        at[0] = LlvmTy.pointerType.id
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF47, ar, at, argc: 1, returnType: LlvmTy.i64)
     }
 
     pub static fun u64ToPtr(ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, _ w: LlvmVal, target: LlvmTy) -> LlvmVal {
         var ar = Span<u32>(stack: 1)
         var at = Span<u32>(stack: 1)
         ar[0] = w.reg
-        at[0] = LlvmTy.i64().id
-        let p: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF99, ar, at, argc: 1, returnType: LlvmTy.pointerType())
+        at[0] = LlvmTy.i64.id
+        let p: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF99, ar, at, argc: 1, returnType: LlvmTy.pointerType)
         LlvmVal(reg: p.reg, ty: target)
     }
 
@@ -133,12 +133,12 @@ pub struct LlvmAsync {
             return LlvmAsync.ptrToU64(&ir, &bst, &cpool, v)
         }
         if v.ty.id == 18 {
-            return LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.bitcast(&ir, &bst, v, to: LlvmTy.i32()), to: LlvmTy.i64())
+            return LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.bitcast(&ir, &bst, v, to: LlvmTy.i32), to: LlvmTy.i64)
         }
         if v.ty.id == 19 {
-            return LlvmBuilder.bitcast(&ir, &bst, v, to: LlvmTy.i64())
+            return LlvmBuilder.bitcast(&ir, &bst, v, to: LlvmTy.i64)
         }
-        LlvmBuilder.coerce(&ir, &bst, v, to: LlvmTy.i64())
+        LlvmBuilder.coerce(&ir, &bst, v, to: LlvmTy.i64)
     }
 
     pub static fun word64ToVal(ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, _ w: LlvmVal, to ty: LlvmTy) -> LlvmVal {
@@ -146,10 +146,10 @@ pub struct LlvmAsync {
             return LlvmAsync.u64ToPtr(&ir, &bst, &cpool, w, target: ty)
         }
         if ty.id == 18 {
-            return LlvmBuilder.bitcast(&ir, &bst, LlvmBuilder.coerce(&ir, &bst, w, to: LlvmTy.i32()), to: LlvmTy.f32())
+            return LlvmBuilder.bitcast(&ir, &bst, LlvmBuilder.coerce(&ir, &bst, w, to: LlvmTy.i32), to: LlvmTy.f32)
         }
         if ty.id == 19 {
-            return LlvmBuilder.bitcast(&ir, &bst, w, to: LlvmTy.f64())
+            return LlvmBuilder.bitcast(&ir, &bst, w, to: LlvmTy.f64)
         }
         LlvmBuilder.coerce(&ir, &bst, w, to: ty)
     }
@@ -209,15 +209,15 @@ pub struct LlvmAsync {
         let clsId: u32 = bst[183]
         bst[183] = clsId +% 1
         let lvarN = bst[5] as usize
-        let ctx: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
+        let ctx: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject)
         let _cCnt: u32 = LlvmAsync.packCapturesIntoCtx(lvars, lvarN: lvarN, ctx: ctx, &ir, &bst, &cpool)
         var ar = Span<u32>(stack: 2)
         var at = Span<u32>(stack: 2)
-        ar[0] = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), clsId as u64).reg
-        at[0] = LlvmTy.i64().id
+        ar[0] = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, clsId as u64).reg
+        at[0] = LlvmTy.i64.id
         ar[1] = ctx.reg
-        at[1] = LlvmTy.pointerType().id
-        let _s: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmAsync.synthClsSet(), ar, at, argc: 2, returnType: LlvmTy.voidType())
+        at[1] = LlvmTy.pointerType.id
+        let _s: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmAsync.synthClsSet(), ar, at, argc: 2, returnType: LlvmTy.voidType)
         let cb: usize = 188 +% (qIdx *% 4)
         bst[cb] = clsId
         bst[cb +% 1] = lbTok
@@ -246,15 +246,15 @@ pub struct LlvmAsync {
         bst[183] = asyncId +% 1
         var ar = Span<u32>(stack: 2)
         var at = Span<u32>(stack: 2)
-        let ctx: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmAsync.synthAsyncAlloc(), ar, at, argc: 0, returnType: LlvmTy.pointerType())
+        let ctx: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmAsync.synthAsyncAlloc(), ar, at, argc: 0, returnType: LlvmTy.pointerType)
         let lvarN = bst[5] as usize
         let _cCnt: u32 = LlvmAsync.packCapturesIntoCtx(lvars, lvarN: lvarN, ctx: ctx, &ir, &bst, &cpool)
         let fnPtr: LlvmVal = LlvmBuilder.fnRef(&ir, &bst, ownerToken: LlvmAsync.asyncFnOwnerTag(), nameToken: asyncId)
         ar[0] = fnPtr.reg
-        at[0] = LlvmTy.pointerType().id
+        at[0] = LlvmTy.pointerType.id
         ar[1] = ctx.reg
-        at[1] = LlvmTy.pointerType().id
-        let _sp: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmAsync.synthAsyncSpawn(), ar, at, argc: 2, returnType: LlvmTy.voidType())
+        at[1] = LlvmTy.pointerType.id
+        let _sp: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmAsync.synthAsyncSpawn(), ar, at, argc: 2, returnType: LlvmTy.voidType)
         let capBase: usize = 188 +% (qIdx *% 4)
         bst[capBase] = asyncId
         bst[capBase +% 1] = AstArena.nodeB(ast, node)
@@ -279,9 +279,9 @@ pub struct LlvmAsync {
     pub static fun loadClosureEnv(clsId: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         var ar = Span<u32>(stack: 1)
         var at = Span<u32>(stack: 1)
-        ar[0] = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), clsId as u64).reg
-        at[0] = LlvmTy.i64().id
-        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmAsync.synthClsGet(), ar, at, argc: 1, returnType: LlvmTy.pointerType())
+        ar[0] = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, clsId as u64).reg
+        at[0] = LlvmTy.i64.id
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmAsync.synthClsGet(), ar, at, argc: 1, returnType: LlvmTy.pointerType)
     }
 
     /// Unpacks captured parent `lvars[0..snapCount)` from worker param `%0` (`ptr %ctx`) into `wLvars`.
@@ -311,17 +311,17 @@ pub struct LlvmAsync {
             wLvars[wb] = parentLvars[base]
             wLvars[wb +% 2] = parentLvars[base +% 2]
             if isSlot || tyId == 13 {
-                let pVal: LlvmVal = LlvmAsync.u64ToPtr(&ir, &bst, &cpool, LlvmAsync.loadCapWord(&ir, &bst, ctx: ctxParam, wordIdx: wordOff), target: LlvmTy.pointerType())
+                let pVal: LlvmVal = LlvmAsync.u64ToPtr(&ir, &bst, &cpool, LlvmAsync.loadCapWord(&ir, &bst, ctx: ctxParam, wordIdx: wordOff), target: LlvmTy.pointerType)
                 wLvars[wb +% 1] = pVal.reg as u64
             } else if LlvmTy.isSpan(LlvmTy.fromIdentifier(tyId)) {
-                let ptrV: LlvmVal = LlvmAsync.u64ToPtr(&ir, &bst, &cpool, LlvmAsync.loadCapWord(&ir, &bst, ctx: ctxParam, wordIdx: wordOff), target: LlvmTy.pointerType())
+                let ptrV: LlvmVal = LlvmAsync.u64ToPtr(&ir, &bst, &cpool, LlvmAsync.loadCapWord(&ir, &bst, ctx: ctxParam, wordIdx: wordOff), target: LlvmTy.pointerType)
                 let lenV: LlvmVal = LlvmAsync.loadCapWord(&ir, &bst, ctx: ctxParam, wordIdx: wordOff +% 1)
                 var ar = Span<u32>(stack: 2)
                 var at = Span<u32>(stack: 2)
                 ar[0] = ptrV.reg
-                at[0] = LlvmTy.pointerType().id
+                at[0] = LlvmTy.pointerType.id
                 ar[1] = lenV.reg
-                at[1] = LlvmTy.i64().id
+                at[1] = LlvmTy.i64.id
                 let spV: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmAsync.synthAsyncSpan(), ar, at, argc: 2, returnType: LlvmTy.fromIdentifier(tyId))
                 wLvars[wb +% 1] = (spV.reg as u64) | 0x10000
             } else {
@@ -340,8 +340,8 @@ pub struct LlvmAsync {
         var ar = Span<u32>(stack: 1)
         var at = Span<u32>(stack: 1)
         ar[0] = ctxReg
-        at[0] = LlvmTy.pointerType().id
-        let raw: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmAsync.synthAsyncJoin(), ar, at, argc: 1, returnType: LlvmTy.i64())
+        at[0] = LlvmTy.pointerType.id
+        let raw: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmAsync.synthAsyncJoin(), ar, at, argc: 1, returnType: LlvmTy.i64)
         LlvmAsync.word64ToVal(&ir, &bst, &cpool, raw, to: targetTy)
     }
 
@@ -353,8 +353,8 @@ pub struct LlvmAsync {
             let w64: LlvmVal = LlvmAsync.valToWord64(&ir, &bst, &cpool, resultVal)
             LlvmAsync.storeCapWord(&ir, &bst, ctx: ctxParam, wordIdx: 1, w64)
         }
-        let zPtr: LlvmVal = LlvmAsync.u64ToPtr(&ir, &bst, &cpool, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), target: LlvmTy.pointerType())
-        LlvmBuilder.ret(&ir, &bst, zPtr, expected: LlvmTy.pointerType())
+        let zPtr: LlvmVal = LlvmAsync.u64ToPtr(&ir, &bst, &cpool, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0), target: LlvmTy.pointerType)
+        LlvmBuilder.ret(&ir, &bst, zPtr, expected: LlvmTy.pointerType)
     }
 }
 
@@ -366,6 +366,6 @@ test "LlvmAsync synthetic async & closure tokens are distinct and emitWorkerRetu
     var bst = Span<u32>(stack: 32)
     var cpool = Span<u32>(stack: 32)
     LlvmBuilder.initialize(&bst)
-    LlvmAsync.emitWorkerReturn(ctxParam: LlvmVal(reg: 0x8000, ty: LlvmTy.pointerType()), resultVal: LlvmVal(reg: 0, ty: LlvmTy.voidType()), &ir, &bst, &cpool)
+    LlvmAsync.emitWorkerReturn(ctxParam: LlvmVal(reg: 0x8000, ty: LlvmTy.pointerType), resultVal: LlvmVal(reg: 0, ty: LlvmTy.voidType), &ir, &bst, &cpool)
     expect(bst[0] >= 2)
 }

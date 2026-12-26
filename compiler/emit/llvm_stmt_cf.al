@@ -109,9 +109,9 @@ pub struct LlvmStmtCf {
         if failLine == 0 { return }
         var ar = Span<u32>(stack: 1)
         var at = Span<u32>(stack: 1)
-        ar[0] = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), failLine as u64).reg
-        at[0] = LlvmTy.i32().id
-        let _ef: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF9E, ar, at, argc: 1, returnType: LlvmTy.voidType())
+        ar[0] = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32, failLine as u64).reg
+        at[0] = LlvmTy.i32.id
+        let _ef: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF9E, ar, at, argc: 1, returnType: LlvmTy.voidType)
     }
 
     /// Emits the condition check and failure-flag store for a `require(cond)` test assertion statement.
@@ -127,13 +127,13 @@ pub struct LlvmStmtCf {
         }
         bst[76] = 1
         let condRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, extra[argOff]), &ir, &bst, &cpool)
-        let condVal: LlvmVal = LlvmBuilder.coerce(&ir, &bst, condRaw, to: LlvmTy.i1())
+        let condVal: LlvmVal = LlvmBuilder.coerce(&ir, &bst, condRaw, to: LlvmTy.i1)
         let lOk: u32 = LlvmBuilder.nextLabel(&bst)
         let lFail: u32 = LlvmBuilder.nextLabel(&bst)
         LlvmBuilder.conditionBranch(&ir, &bst, condVal, thenL: lOk, elseL: lFail)
         LlvmBuilder.label(&ir, &bst, lFail)
         LlvmStmtCf.emitExpectFailCall(failLine: LlvmEmitErr.tokenLineNumber(src, tokens, tokIdx: AstArena.nodeToken(ast, AstArena.nodeA(ast, exprN))), &ir, &bst, &cpool)
-        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1), into: LlvmVal(reg: bst[75], ty: LlvmTy.pointerType()), ty: LlvmTy.i1())
+        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 1), into: LlvmVal(reg: bst[75], ty: LlvmTy.pointerType), ty: LlvmTy.i1)
         lOk
     }
 
@@ -153,7 +153,7 @@ pub struct LlvmStmtCf {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>,
         outPair: inout Span<u32>, outLabels: inout Span<u32>
     ) {
-        let cond: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool), to: LlvmTy.i1())
+        let cond: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool), to: LlvmTy.i1)
         let pair = AstArena.nodeB(ast, node) as usize
         let tb: u32 = pair < extra.count ? extra[pair] : 0
         let eb: u32 = pair +% 1 < extra.count ? extra[pair +% 1] : 0
@@ -219,7 +219,7 @@ pub struct LlvmStmtCf {
         let le: u32 = LlvmBuilder.nextLabel(&bst)
         LlvmBuilder.br(&ir, &bst, to: lc)
         LlvmBuilder.label(&ir, &bst, lc)
-        let cond: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool), to: LlvmTy.i1())
+        let cond: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool), to: LlvmTy.i1)
         LlvmBuilder.conditionBranch(&ir, &bst, cond, thenL: lb, elseL: le)
         LlvmBuilder.pushLoop(&bst, contL: lc, endL: le)
         LlvmBuilder.label(&ir, &bst, lb)
@@ -254,8 +254,8 @@ pub struct LlvmStmtCf {
     ) {
         var ar = Span<u32>(stack: 2)
         var at = Span<u32>(stack: 2)
-        let pid: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF9B, ar, at, argc: 0, returnType: LlvmTy.i32())
-        let isChild: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals(), pid, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), 0))
+        let pid: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF9B, ar, at, argc: 0, returnType: LlvmTy.i32)
+        let isChild: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals, pid, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32, 0))
         let lChild: u32 = LlvmBuilder.nextLabel(&bst)
         let lParent: u32 = LlvmBuilder.nextLabel(&bst)
         let lOk: u32 = LlvmBuilder.nextLabel(&bst)
@@ -273,18 +273,18 @@ pub struct LlvmStmtCf {
         var ar = Span<u32>(stack: 2)
         var at = Span<u32>(stack: 2)
         if bst[3] == 0 {
-            let _ex: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF9C, ar, at, argc: 0, returnType: LlvmTy.voidType())
+            let _ex: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF9C, ar, at, argc: 0, returnType: LlvmTy.voidType)
             LlvmBuilder.br(&ir, &bst, to: meta[2])
         }
         LlvmBuilder.label(&ir, &bst, meta[1])
         ar[0] = meta[0]
-        at[0] = LlvmTy.i32().id
-        let trapped: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF9D, ar, at, argc: 1, returnType: LlvmTy.i1())
+        at[0] = LlvmTy.i32.id
+        let trapped: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF9D, ar, at, argc: 1, returnType: LlvmTy.i1)
         bst[76] = 1
         let lFail: u32 = LlvmBuilder.nextLabel(&bst)
         LlvmBuilder.conditionBranch(&ir, &bst, trapped, thenL: meta[2], elseL: lFail)
         LlvmBuilder.label(&ir, &bst, lFail)
-        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1), into: LlvmVal(reg: bst[75], ty: LlvmTy.pointerType()), ty: LlvmTy.i1())
+        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 1), into: LlvmVal(reg: bst[75], ty: LlvmTy.pointerType), ty: LlvmTy.i1)
         LlvmBuilder.br(&ir, &bst, to: meta[2])
         LlvmBuilder.label(&ir, &bst, meta[2])
     }

@@ -26,7 +26,7 @@ pub struct LlvmAstAssign {
     pub static fun lowerFieldAssign(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, lhs: u32, ak: u32, v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) {
         let btok: u32 = AstArena.nodeToken(ast, AstArena.nodeA(ast, lhs))
         let mtok: u32 = AstArena.nodeToken(ast, lhs)
-        let ptrV = LlvmVal(reg: LlvmExprLower.lvarFind(src, tokens, btok, lvars, bst).reg & 0xFFFF, ty: LlvmTy.pointerType())
+        let ptrV = LlvmVal(reg: LlvmExprLower.lvarFind(src, tokens, btok, lvars, bst).reg & 0xFFFF, ty: LlvmTy.pointerType)
         let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst), nameToken: mtok))
         let fidx: u32 = fs != 0xFFFF_FFFF ? SemaTable.symbolParameterCount(syms, fs) : 0
         let fwid: u32 = fs != 0xFFFF_FFFF ? SemaTable.symbolFieldWordWidth(syms, fs) : 1
@@ -36,9 +36,9 @@ pub struct LlvmAstAssign {
             LlvmObjOps.objectPtrSetField(&ir, &bst, ptrV: ptrV, fieldIndex: fidx, nv)
             return
         }
-        let curObj: LlvmVal = LlvmBuilder.load(&ir, &bst, ptrV, LlvmTy.userObject())
+        let curObj: LlvmVal = LlvmBuilder.load(&ir, &bst, ptrV, LlvmTy.userObject)
         let nv: LlvmVal = ak == 47 ? v : LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectGetRange(&ir, &bst, curObj, fieldIndex: fidx, width: fwid, fieldType: fty), v)
-        LlvmBuilder.store(&ir, &bst, LlvmObjOps.objectSetRange(&ir, &bst, curObj, fieldIndex: fidx, width: fwid, nv), into: ptrV, ty: LlvmTy.userObject())
+        LlvmBuilder.store(&ir, &bst, LlvmObjOps.objectSetRange(&ir, &bst, curObj, fieldIndex: fidx, width: fwid, nv), into: ptrV, ty: LlvmTy.userObject)
     }
 
     private static fun resolveIndexedElemOwner(
@@ -114,7 +114,7 @@ pub struct LlvmAstAssign {
         let ix: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeB(ast, cur), &ir, &bst, &cpool)
         let curObj: LlvmVal = LlvmBuilder.loadSpan(&ir, &bst, sp, ix)
         let fty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[2]))
-        let dstTy: LlvmTy = (info[1] > 1 && !LlvmTy.isSpan(fty)) ? LlvmTy.userObject() : fty
+        let dstTy: LlvmTy = (info[1] > 1 && !LlvmTy.isSpan(fty)) ? LlvmTy.userObject : fty
         let nv: LlvmVal = ak == 47
             ? LlvmBuilder.coerce(&ir, &bst, v, to: dstTy)
             : LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectGetRange(&ir, &bst, curObj, fieldIndex: info[0], width: info[1], fieldType: fty), v)
@@ -168,7 +168,7 @@ pub struct LlvmAstAssign {
             LlvmEmitErr.record(&bst, code: LlvmEmitErr.readOnlyPropertyAssign(), tok: mtok)
             return true
         }
-        let ptr = LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType())
+        let ptr = LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType)
         let nv: LlvmVal = ak == 47 ? v : LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmComputedOps.emitGetter(&ir, &bst, &cpool, syms, sym: getSym, key: getKey, recv: ptr), v)
         LlvmComputedOps.emitSetter(&ir, &bst, &cpool, syms, setSym: setSym, setKey: setKey, ptr: ptr, v: nv)
         true
@@ -183,7 +183,7 @@ pub struct LlvmAstAssign {
 
     /// Lowers `self = v` / `self op= v` through a pointer receiver, storing the value's own type (enum tag or object).
     pub static fun assignThroughReceiver(si: LlvmVal, ak: u32, v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) {
-        let ptr = LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType())
+        let ptr = LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType)
         if ak == 47 {
             LlvmBuilder.store(&ir, &bst, v, into: ptr, ty: v.ty)
             return
@@ -197,7 +197,7 @@ pub struct LlvmAstAssign {
     ) {
         var valToStore: LlvmVal = v
         if ak != 47 {
-            let curV: LlvmVal = LlvmCollections.emitSubscriptGet(syms, ownerPref: ownerPref, base: LlvmVal(reg: ptrReg, ty: LlvmTy.pointerType()), idx: ix, &ir, &bst, &cpool)
+            let curV: LlvmVal = LlvmCollections.emitSubscriptGet(syms, ownerPref: ownerPref, base: LlvmVal(reg: ptrReg, ty: LlvmTy.pointerType), idx: ix, &ir, &bst, &cpool)
             valToStore = LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), curV, v)
         }
         LlvmCollections.emitSubscriptSet(syms, ownerPref: ownerPref, basePtrReg: ptrReg, idx: ix, val: valToStore, &ir, &bst, &cpool)
@@ -220,11 +220,11 @@ pub struct LlvmAstAssign {
         }
         let sp: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, baseN, &ir, &bst, &cpool)
         if sp.ty.id == 13 && AstArena.nodeKind(ast, baseN) == AstKind.member() {
-            let tmpSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
-            LlvmBuilder.store(&ir, &bst, sp, into: tmpSlot, ty: LlvmTy.userObject())
+            let tmpSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject)
+            LlvmBuilder.store(&ir, &bst, sp, into: tmpSlot, ty: LlvmTy.userObject)
             let pref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: baseN, depth: 0)
             LlvmAstAssign.emitCollectionSubscriptAssign(syms, ownerPref: pref, ptrReg: tmpSlot.reg, ix: ix, ak: ak, v: v, &ir, &bst, &cpool)
-            let updated: LlvmVal = LlvmBuilder.load(&ir, &bst, tmpSlot, LlvmTy.userObject())
+            let updated: LlvmVal = LlvmBuilder.load(&ir, &bst, tmpSlot, LlvmTy.userObject)
             LlvmAstAssign.lowerMemberAssign(src, tokens, ast, extra, syms, lvars, lhs: baseN, ak: 47, v: updated, &ir, &bst, &cpool)
             return
         }
@@ -248,8 +248,8 @@ pub struct LlvmAstAssign {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let prevAo: u32 = LlvmExprEmit2.pushAssignOwner(src, tokens, ast, lvars, lhs: lhs, &bst)
-        var v: LlvmVal = LlvmVal(reg: 0, ty: LlvmTy.voidType())
-        var lhsTy = LlvmTy.voidType()
+        var v: LlvmVal = LlvmVal(reg: 0, ty: LlvmTy.voidType)
+        var lhsTy: LlvmTy = LlvmTy.voidType
         if ak == 47 && AstArena.nodeKind(ast, lhs) == AstKind.ident() {
             let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, AstArena.nodeToken(ast, lhs), lvars, bst)
             if !LlvmAstAssign.isPointerReceiver(src, tokens, ast, lhs: lhs, si: si) {
@@ -303,7 +303,7 @@ pub struct LlvmAstAssign {
             LlvmAstAssign.assignThroughReceiver(si: si, ak: ak, v: v, &ir, &bst)
             return
         }
-        let pointerV = LlvmVal(reg: si.reg, ty: LlvmTy.pointerType())
+        let pointerV = LlvmVal(reg: si.reg, ty: LlvmTy.pointerType)
         if ak == 47 {
             LlvmRaii.cleanupBeforeReassign(src, tokens, nameToken: AstArena.nodeToken(ast, lhs), newVal: v, &ir, &bst, &cpool)
             LlvmBuilder.store(&ir, &bst, v, into: pointerV, ty: si.ty)

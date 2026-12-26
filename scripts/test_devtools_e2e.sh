@@ -1410,20 +1410,20 @@ use al.std.crypto.chacha20
 use al.std.crypto.poly1305
 use al.std.crypto.x25519
 @export("C")
-pub fun p50_seal(_ key: Str, _ nonce: Str, _ pt: Str, _ ct: Str, _ tag: Str, _ n: usize) {
-    let k: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(key, 32) }
-    let nc: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(nonce, 12) }
-    let aad: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(key, 0) }
-    let p: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(pt, n) }
-    var c: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ct, n) }
-    var t: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(tag, 16) }
+pub fun p50_seal(_ key: *u8, _ nonce: *u8, _ pt: *u8, _ ct: *u8, _ tag: *u8, _ n: usize) {
+    let k: Span<u8> = unsafe { Span(key, count: 32) }
+    let nc: Span<u8> = unsafe { Span(nonce, count: 12) }
+    let aad: Span<u8> = unsafe { Span(key, count: 0) }
+    let p: Span<u8> = unsafe { Span(pt, count: n) }
+    var c: Span<u8> = unsafe { Span(ct, count: n) }
+    var t: Span<u8> = unsafe { Span(tag, count: 16) }
     ChaCha20Poly1305.seal(k, nonce: nc, aad: aad, associatedDataLength: 0, pt: p, plaintextLength: n, &c, &t)
 }
 @export("C")
-pub fun p50_x25519(_ sk: Str, _ pk: Str, _ out: Str) -> bool {
-    let s: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(sk, 32) }
-    let p: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(pk, 32) }
-    var o: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(out, 32) }
+pub fun p50_x25519(_ sk: *u8, _ pk: *u8, _ out: *u8) -> bool {
+    let s: Span<u8> = unsafe { Span(sk, count: 32) }
+    let p: Span<u8> = unsafe { Span(pk, count: 32) }
+    var o: Span<u8> = unsafe { Span(out, count: 32) }
     X25519.scalarMult(s, p, &o)
 }
 AL
@@ -1459,9 +1459,9 @@ use al.std.collections.output_span
 use al.std.crypto.chacha20
 use al.std.crypto.poly1305
 @export("C")
-pub fun p51_outspan(_ src: Str, _ dst: Str, _ n: usize) -> usize {
-    let s: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(src, n) }
-    var d: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(dst, n) }
+pub fun p51_outspan(_ src: *u8, _ dst: *u8, _ n: usize) -> usize {
+    let s: Span<u8> = unsafe { Span(src, count: n) }
+    var d: Span<u8> = unsafe { Span(dst, count: n) }
     var out = OutputRawSpan(stack: 2048)
     let w: usize = out.appendBytes(s, count: n)
     let v: Span<u8> = out.filled()
@@ -1469,13 +1469,13 @@ pub fun p51_outspan(_ src: Str, _ dst: Str, _ n: usize) -> usize {
     w
 }
 @export("C")
-pub fun p51_seal(_ key: Str, _ nonce: Str, _ pt: Str, _ ct: Str, _ tag: Str, _ n: usize) {
-    let k: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(key, 32) }
-    let nc: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(nonce, 12) }
-    let aad: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(key, 0) }
-    let p: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(pt, n) }
-    var c: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ct, n) }
-    var t: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(tag, 16) }
+pub fun p51_seal(_ key: *u8, _ nonce: *u8, _ pt: *u8, _ ct: *u8, _ tag: *u8, _ n: usize) {
+    let k: Span<u8> = unsafe { Span(key, count: 32) }
+    let nc: Span<u8> = unsafe { Span(nonce, count: 12) }
+    let aad: Span<u8> = unsafe { Span(key, count: 0) }
+    let p: Span<u8> = unsafe { Span(pt, count: n) }
+    var c: Span<u8> = unsafe { Span(ct, count: n) }
+    var t: Span<u8> = unsafe { Span(tag, count: 16) }
     ChaCha20Poly1305.seal(k, nonce: nc, aad: aad, associatedDataLength: 0, pt: p, plaintextLength: n, &c, &t)
 }
 AL

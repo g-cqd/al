@@ -135,8 +135,8 @@ pub struct LlvmRaii {
             LlvmBuilder.store(&ir, &bst, LlvmVal(reg: valReg, ty: valTy), into: spillSlot, ty: valTy)
             slotReg = spillSlot.reg
         }
-        let liveSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i1())
-        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1), into: liveSlot, ty: LlvmTy.i1())
+        let liveSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i1)
+        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 1), into: liveSlot, ty: LlvmTy.i1)
         let base: usize = 84 +% (r *% 4)
         bst[base] = kind | ((valTyId & 0xFF) << 8) | 0x10000
         bst[base +% 1] = slotReg
@@ -195,7 +195,7 @@ pub struct LlvmRaii {
         meta[0] = 5
         meta[1] = nameToken
         meta[2] = ctxReg
-        meta[3] = LlvmTy.pointerType().id
+        meta[3] = LlvmTy.pointerType.id
         meta[4] = 0
         LlvmRaii.pushRaiiEntry(src, tokens, meta, relKey: 0, &ir, &bst)
     }
@@ -221,7 +221,7 @@ pub struct LlvmRaii {
             }
             if bst[164 +% i] == h32 {
                 let liveReg: u32 = bst[84 +% (i *% 4) +% 2]
-                LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0), into: LlvmVal(reg: liveReg, ty: LlvmTy.pointerType()), ty: LlvmTy.i1())
+                LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 0), into: LlvmVal(reg: liveReg, ty: LlvmTy.pointerType), ty: LlvmTy.i1)
                 return
             }
         }
@@ -249,10 +249,10 @@ pub struct LlvmRaii {
             if kind == 5 { continue }
             if bst[164 +% i] == h32 {
                 if kind >= 1 && kind <= 3 && LlvmExprP1.isSpanType(newVal.ty.id) {
-                    let oldVal: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: bst[base +% 1], ty: LlvmTy.pointerType()), newVal.ty)
+                    let oldVal: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: bst[base +% 1], ty: LlvmTy.pointerType), newVal.ty)
                     let oldPtr: LlvmVal = LlvmBuilder.spanPointer(&ir, &bst, oldVal)
                     let newPtr: LlvmVal = LlvmBuilder.spanPointer(&ir, &bst, newVal)
-                    let isDiff: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals(), oldPtr, newPtr)
+                    let isDiff: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals, oldPtr, newPtr)
                     let lClean: u32 = LlvmBuilder.nextLabel(&bst)
                     let lSkip: u32 = LlvmBuilder.nextLabel(&bst)
                     LlvmBuilder.conditionBranch(&ir, &bst, isDiff, thenL: lClean, elseL: lSkip)
@@ -264,7 +264,7 @@ pub struct LlvmRaii {
                     LlvmRaii.emitCleanup(idx: i as u32, &ir, &bst, &cpool)
                 }
                 let liveReg: u32 = bst[base +% 2]
-                LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1), into: LlvmVal(reg: liveReg, ty: LlvmTy.pointerType()), ty: LlvmTy.i1())
+                LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 1), into: LlvmVal(reg: liveReg, ty: LlvmTy.pointerType), ty: LlvmTy.i1)
                 return
             }
         }
@@ -305,13 +305,13 @@ pub struct LlvmRaii {
         let packed: u32 = bst[base]
         let kind: u32 = packed & 0xFF
         let valTy = LlvmTy.fromIdentifier((packed >> 8) & 0xFF)
-        let liveV: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: bst[base +% 2], ty: LlvmTy.pointerType()), LlvmTy.i1())
+        let liveV: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: bst[base +% 2], ty: LlvmTy.pointerType), LlvmTy.i1)
         let lDrop: u32 = LlvmBuilder.nextLabel(&bst)
         let lDone: u32 = LlvmBuilder.nextLabel(&bst)
         LlvmBuilder.conditionBranch(&ir, &bst, liveV, thenL: lDrop, elseL: lDone)
         LlvmBuilder.label(&ir, &bst, lDrop)
         let val: LlvmVal = (packed & 0x10000) != 0
-        ? LlvmBuilder.load(&ir, &bst, LlvmVal(reg: bst[base +% 1], ty: LlvmTy.pointerType()), valTy)
+        ? LlvmBuilder.load(&ir, &bst, LlvmVal(reg: bst[base +% 1], ty: LlvmTy.pointerType), valTy)
         : LlvmVal(reg: bst[base +% 1], ty: valTy)
         var ar = Span<u32>(stack: 1)
         var at = Span<u32>(stack: 1)
@@ -319,7 +319,7 @@ pub struct LlvmRaii {
         at[0] = val.ty.id
         let ot: u32 = kind == 4 ? bst[148 +% r] : 0xFFFF_FFDF
         let nt: u32 = kind == 4 ? bst[base +% 3] : (kind == 5 ? 0xFFFF_FF34 : (kind == 3 ? 0xFFFF_FF44 : (kind == 2 ? 0xFFFF_FF43 : 0xFFFF_FF60)))
-        let _c: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ot, nameToken: nt, ar, at, argc: 1, returnType: LlvmTy.voidType())
+        let _c: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ot, nameToken: nt, ar, at, argc: 1, returnType: LlvmTy.voidType)
         LlvmBuilder.br(&ir, &bst, to: lDone)
         LlvmBuilder.label(&ir, &bst, lDone)
     }
@@ -330,9 +330,9 @@ test "LlvmRaii emits guarded cleanup branch when an RAII drop slot is registered
     var bst = Span<u32>(stack: 256)
     var cpool = Span<u32>(stack: 32)
     LlvmBuilder.initialize(&bst)
-    let liveSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i1())
+    let liveSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i1)
     bst[82] = 1
-    bst[84] = 1 | (LlvmTy.spanU8().id << 8)
+    bst[84] = 1 | (LlvmTy.spanU8.id << 8)
     bst[85] = 1
     bst[86] = liveSlot.reg
     bst[87] = 0

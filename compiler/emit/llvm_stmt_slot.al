@@ -128,7 +128,7 @@ pub struct LlvmStmtSlot {
         LlvmAstHelpers.checkReservedTarget(src, tokens, tok: AstArena.nodeToken(ast, node), &bst)
         let typeN: u32 = AstArena.nodeA(ast, node)
         let curOwner: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF
-        let declarationType: LlvmTy = typeN != 0 ? LlvmProto.resolveTypeOrSelf(src, tokens, ast, syms, symCount: bst[25], ownerToken: curOwner, typeNode: typeN) : LlvmTy.i64()
+        let declarationType: LlvmTy = typeN != 0 ? LlvmProto.resolveTypeOrSelf(src, tokens, ast, syms, symCount: bst[25], ownerToken: curOwner, typeNode: typeN) : LlvmTy.i64
         let laux: u32 = AstArena.nodeAux(ast, node)
         if laux == 1 {
             LlvmStmtSlot.lowerLetDoCatch(src, tokens, ast, extra, syms, &lvars, node, ty: declarationType, &ir, &bst, &cpool)
@@ -156,7 +156,7 @@ test "LlvmStmtSlot lowerDoCatchIntoSlot emits catch/done labels for empty blocks
     var bst = Span<u32>(stack: 184)
     var cpool = Span<u32>(stack: 16)
     LlvmBuilder.initialize(&bst)
-    let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64())
-    LlvmStmtSlot.lowerDoCatchIntoSlot(src, tokens, ast, extra, syms, &lvars, dcNode: 0, slot: slot, ty: LlvmTy.i64(), &ir, &bst, &cpool)
+    let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64)
+    LlvmStmtSlot.lowerDoCatchIntoSlot(src, tokens, ast, extra, syms, &lvars, dcNode: 0, slot: slot, ty: LlvmTy.i64, &ir, &bst, &cpool)
     expect(bst[0] >= 4 && bst[2] >= 2)
 }

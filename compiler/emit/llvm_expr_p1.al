@@ -51,9 +51,9 @@ pub struct LlvmExprP1 {
         let tagV = SemaTable.symbolParameterCount(syms, symIdx) as u64
         if SemaTable.symbolReturnType(syms, symIdx) == SemaTy.typeUser {
             let obj: LlvmVal = LlvmObjOps.objectUndef(&ir, &bst)
-            return LlvmObjOps.objectSet(&ir, &bst, obj, fieldIndex: 0, value: LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), tagV))
+            return LlvmObjOps.objectSet(&ir, &bst, obj, fieldIndex: 0, value: LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, tagV))
         }
-        LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), tagV)
+        LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32, tagV)
     }
 
     pub static fun packEnumPayloads(
@@ -78,7 +78,7 @@ pub struct LlvmExprP1 {
     ) -> LlvmVal {
         let expPref: u64 = bst.count >= 241 ? ((bst[239] as u64) | ((bst[240] as u64) << 32)) : 0
         if expPref == 0 {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let sgKey: u64 = LlvmComputedOps.getterKey(src, tokens, ownerPrefix: expPref, nameToken: etok, isStatic: true)
         let sg: u32 = LlvmComputedOps.getterSymbol(syms, symbolCount: symbolCount, key: sgKey)
@@ -93,7 +93,7 @@ pub struct LlvmExprP1 {
         if scoped != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, scoped) {
             return LlvmComputedOps.emitHashedConst(&ir, &bst, &cpool, syms, sym: scoped, key: scKey)
         }
-        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 
     pub static fun tryLowerExpectedEnum(
@@ -116,7 +116,7 @@ pub struct LlvmExprP1 {
         if scoped != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, scoped) {
             return LlvmExprP1.lowerConstCall(syms, ownerToken: expOwner, nameToken: etok, symIdx: scoped, &ir, &bst, &cpool)
         }
-        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 
     pub static fun lowerConstCall(
@@ -142,7 +142,7 @@ pub struct LlvmExprP1 {
         if ds != 0xFFFF_FFFF {
             if SemaTable.symbolIsAmbiguousDot(syms, ds) {
                 LlvmEmitErr.record(&bst, code: LlvmEmitErr.ambiguousDotEnum(), tok: etok)
-                return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), 0)
+                return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32, 0)
             }
             if SemaTable.symbolIsConstant(syms, ds) && SemaTable.symbolFileIdentifier(syms, ds) == bst[78] {
                 return LlvmExprP1.lowerConstCall(syms, ownerToken: SemaTable.symbolOwnerToken(syms, ds), nameToken: etok, symIdx: ds, &ir, &bst, &cpool)
@@ -154,7 +154,7 @@ pub struct LlvmExprP1 {
         let es: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: etok))
         let h: u64 = (etok as usize) < tokens.count ? (AstArena.tokenHash(src, tokens[etok as usize]) & 0x7FFF_FFFF) : 1
         let tag: u64 = es != 0xFFFF_FFFF ? (SemaTable.symbolParameterCount(syms, es) as u64) : h
-        LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), tag)
+        LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32, tag)
     }
 
     pub static fun isZeroArgTypeValue(_ syms: Span<u64>, _ es: u32) -> bool {
@@ -355,7 +355,7 @@ pub struct LlvmExprP1 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
         _ base: LlvmVal, baseN: u32, mtok: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        let none = LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        let none = LlvmVal(reg: 0, ty: LlvmTy.voidType)
         if LlvmExprP1.isSpanType(base.ty.id) {
             return none
         }
@@ -384,11 +384,11 @@ pub struct LlvmExprP1 {
         let fk: u32 = TargetFactsEval.targetMemberKind(src, tokens, ast, node: node)
         if fk == 0 { return LlvmPrimProps.tryEmitStaticProp(src, tokens, ast, node: node, &ir, &bst) }
         let tc: u32 = bst.count >= 80 ? bst[79] : 0
-        if fk == 4 { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), TargetFactsEval.activeScalar(4, targetCode: tc)) }
-        if fk == 5 { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), TargetFactsEval.activeScalar(5, targetCode: tc)) }
+        if fk == 4 { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, TargetFactsEval.activeScalar(4, targetCode: tc)) }
+        if fk == 5 { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, TargetFactsEval.activeScalar(5, targetCode: tc)) }
         // Target.os/arch/environment as a runtime value, or unknown/minimumOS fact -> fail loud rc=22.
         LlvmEmitErr.record(&bst, code: LlvmEmitErr.runtimeTargetFact(), tok: AstArena.nodeToken(ast, node))
-        LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
+        LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0)
     }
 
     pub static fun lowerObjectField(
@@ -409,7 +409,7 @@ pub struct LlvmExprP1 {
             if fidx < 64 && LlvmObjOps.isSingleWordScalar(fty.id) {
                 return LlvmObjOps.objectPtrGetField(&ir, &bst, ptrV: base, fieldIndex: fidx, fieldType: fty)
             }
-            return LlvmObjOps.objectGetRange(&ir, &bst, LlvmBuilder.load(&ir, &bst, base, LlvmTy.userObject()), fieldIndex: fidx, width: fwid, fieldType: fty)
+            return LlvmObjOps.objectGetRange(&ir, &bst, LlvmBuilder.load(&ir, &bst, base, LlvmTy.userObject), fieldIndex: fidx, width: fwid, fieldType: fty)
         }
         LlvmObjOps.objectGetRange(&ir, &bst, base, fieldIndex: fidx, width: fwid, fieldType: fty)
     }
@@ -423,7 +423,7 @@ pub struct LlvmExprP1 {
         if (mtok as usize) < tokens.count && tokenKind(tokens[mtok as usize]) == 26 {
             let tidx: u64 = LlvmExprP1.parseInt(src, tokens, mtok)
             if tidx < 8 {
-                return LlvmObjOps.objectGet(&ir, &bst, base, fieldIndex: tidx as u32, fieldType: LlvmTy.i64())
+                return LlvmObjOps.objectGet(&ir, &bst, base, fieldIndex: tidx as u32, fieldType: LlvmTy.i64)
             }
         }
         LlvmExprP1.lowerObjectField(src, tokens, ast, extra, syms, lvars, base, baseN: baseN, btok: btok, mtok: mtok, &ir, &bst)
@@ -451,11 +451,11 @@ pub struct LlvmExprP1 {
 
     pub static fun lowerMemberValue(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ base: LlvmVal, baseN: u32, btok: u32, mtok: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         if base.ty.id == 10 || base.ty.id == 11 {
-            return LlvmBuilder.getField(&ir, &bst, base, fieldIndex: 0, fieldType: LlvmTy.i32())
+            return LlvmBuilder.getField(&ir, &bst, base, fieldIndex: 0, fieldType: LlvmTy.i32)
         }
         if base.ty.id == 12 {
             let isType: bool = (mtok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x7974, len: 2)
-            return LlvmBuilder.getField(&ir, &bst, base, fieldIndex: isType ? 1 : 0, fieldType: isType ? LlvmTy.llvmType() : LlvmTy.i32())
+            return LlvmBuilder.getField(&ir, &bst, base, fieldIndex: isType ? 1 : 0, fieldType: isType ? LlvmTy.llvmType : LlvmTy.i32)
         }
         if base.ty.id == 13 {
             return LlvmExprP1.lowerObjectOrTupleField(src, tokens, ast, extra, syms, lvars, base, baseN: baseN, btok: btok, mtok: mtok, &ir, &bst)
@@ -475,10 +475,10 @@ pub struct LlvmExprP1 {
     }
 
     pub static fun promoteF64Lit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, peerTyId: u32, node: u32, val: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        if peerTyId == 19 && LlvmExprP1.isFloatLitNode(ast, node) { return LlvmBuilder.fconst(&ir, &bst, LlvmTy.f64(), tok: AstArena.nodeToken(ast, node)) }
+        if peerTyId == 19 && LlvmExprP1.isFloatLitNode(ast, node) { return LlvmBuilder.fconst(&ir, &bst, LlvmTy.f64, tok: AstArena.nodeToken(ast, node)) }
         if peerTyId == 4 && val.ty.id == 5 && AstArena.nodeKind(ast, node) == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == 0 {
             let v64: u64 = LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, node))
-            if v64 <= 0xFFFF_FFFF { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), v64) }
+            if v64 <= 0xFFFF_FFFF { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32, v64) }
         }
         val
     }
@@ -487,7 +487,7 @@ pub struct LlvmExprP1 {
     pub static fun widenShiftLitRhs(_ ast: Span<u32>, op: u32, lhsN: u32, rRaw: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         if (op != 90 && op != 91) || AstArena.nodeKind(ast, lhsN) != AstKind.intLiteral() || AstArena.nodeAux(ast, lhsN) != 0 { return rRaw }
         if rRaw.ty.id == 17 || rRaw.ty.id == 18 || LlvmTy.isFloat(rRaw.ty) || rRaw.ty.id == 5 { return rRaw }
-        LlvmBuilder.coerce(&ir, &bst, rRaw, to: LlvmTy.i64())
+        LlvmBuilder.coerce(&ir, &bst, rRaw, to: LlvmTy.i64)
     }
 
     pub static fun isNegatedStructOp(_ op: u32) -> bool { op == 49 || op == 50 || op == 51 }

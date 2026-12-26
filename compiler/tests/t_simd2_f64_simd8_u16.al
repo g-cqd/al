@@ -20,11 +20,11 @@ pub fun lemmaTop(_ x: i64) -> i64
 spec { effects no_alloc, no_recursion } { lemmaMid(x) +% 1 }
 
 test "LlvmTy allocates non-colliding IDs 50 (Simd2<f64>) and 51 (Simd8<u16>) clear of regThrow(44) & obj1..4(45..48)" {
-    expect(LlvmTy.simd2F64().id == 50 && LlvmTy.simd8U16().id == 51)
+    expect(LlvmTy.simd2F64.id == 50 && LlvmTy.simd8U16.id == 51)
     expect(LlvmTy.fromSema(50).id == 50 && LlvmTy.fromSema(51).id == 51)
-    expect(LlvmTy.regThrow().id == 44 && LlvmTy.obj1().id == 45 && LlvmTy.obj4().id == 48)
-    expect(LlvmSimdOps.isSimdTy(LlvmTy.simd2F64()) && LlvmSimdOps.isSimdTy(LlvmTy.simd8U16()))
-    expect(LlvmSimdOps.isSimdFloatTy(LlvmTy.simd2F64()) && !LlvmSimdOps.isSimdFloatTy(LlvmTy.simd8U16()))
+    expect(LlvmTy.regThrow.id == 44 && LlvmTy.obj1.id == 45 && LlvmTy.obj4.id == 48)
+    expect(LlvmSimdOps.isSimdTy(LlvmTy.simd2F64) && LlvmSimdOps.isSimdTy(LlvmTy.simd8U16))
+    expect(LlvmSimdOps.isSimdFloatTy(LlvmTy.simd2F64) && !LlvmSimdOps.isSimdFloatTy(LlvmTy.simd8U16))
 }
 
 test "LlvmSimdOps lowers Simd2<f64> float ops (+,-,*,/,unary -,v[i]) and Simd8<u16> int ops (+%,-%,*%,&,|,^,~,<<,>>,v[i])" {
@@ -32,10 +32,10 @@ test "LlvmSimdOps lowers Simd2<f64> float ops (+,-,*,/,unary -,v[i]) and Simd8<u
     var bst = Span<u32>(stack: 32)
     var cpool = Span<u32>(stack: 32)
     LlvmBuilder.initialize(&bst)
-    let idx = LlvmVal(reg: 0x8009, ty: LlvmTy.i32())
+    let idx = LlvmVal(reg: 0x8009, ty: LlvmTy.i32)
 
-    let dA = LlvmVal(reg: 0x8001, ty: LlvmTy.simd2F64())
-    let dB = LlvmVal(reg: 0x8002, ty: LlvmTy.simd2F64())
+    let dA = LlvmVal(reg: 0x8001, ty: LlvmTy.simd2F64)
+    let dB = LlvmVal(reg: 0x8002, ty: LlvmTy.simd2F64)
     let dAdd: LlvmVal = LlvmSimdOps.tryEmitBinop(op: 52, l: dA, r: dB, &ir, &bst, &cpool)
     let dSub: LlvmVal = LlvmSimdOps.tryEmitBinop(op: 53, l: dA, r: dB, &ir, &bst, &cpool)
     let dMul: LlvmVal = LlvmSimdOps.tryEmitBinop(op: 54, l: dA, r: dB, &ir, &bst, &cpool)
@@ -43,10 +43,10 @@ test "LlvmSimdOps lowers Simd2<f64> float ops (+,-,*,/,unary -,v[i]) and Simd8<u
     let dNeg: LlvmVal = LlvmSimdOps.tryEmitUnary(op: 53, sub: dA, &ir, &bst, &cpool)
     let dLane: LlvmVal = LlvmSimdOps.tryEmitIndex(vec: dA, idx: idx, &ir, &bst, &cpool)
     expect(dAdd.ty.id == 50 && dSub.ty.id == 50 && dMul.ty.id == 50 && dDiv.ty.id == 50 && dNeg.ty.id == 50)
-    expect(dLane.ty.id == LlvmTy.f64().id)
+    expect(dLane.ty.id == LlvmTy.f64.id)
 
-    let hA = LlvmVal(reg: 0x8003, ty: LlvmTy.simd8U16())
-    let hB = LlvmVal(reg: 0x8004, ty: LlvmTy.simd8U16())
+    let hA = LlvmVal(reg: 0x8003, ty: LlvmTy.simd8U16)
+    let hB = LlvmVal(reg: 0x8004, ty: LlvmTy.simd8U16)
     let hAdd: LlvmVal = LlvmSimdOps.tryEmitBinop(op: 57, l: hA, r: hB, &ir, &bst, &cpool)
     let hSub: LlvmVal = LlvmSimdOps.tryEmitBinop(op: 58, l: hA, r: hB, &ir, &bst, &cpool)
     let hMul: LlvmVal = LlvmSimdOps.tryEmitBinop(op: 59, l: hA, r: hB, &ir, &bst, &cpool)
@@ -58,7 +58,7 @@ test "LlvmSimdOps lowers Simd2<f64> float ops (+,-,*,/,unary -,v[i]) and Simd8<u
     let hNot: LlvmVal = LlvmSimdOps.tryEmitUnary(op: 70, sub: hA, &ir, &bst, &cpool)
     let hLane: LlvmVal = LlvmSimdOps.tryEmitIndex(vec: hA, idx: idx, &ir, &bst, &cpool)
     expect(hAdd.ty.id == 51 && hSub.ty.id == 51 && hMul.ty.id == 51 && hAnd.ty.id == 51 && hOr.ty.id == 51)
-    expect(hXor.ty.id == 51 && hShl.ty.id == 51 && hShr.ty.id == 51 && hNot.ty.id == 51 && hLane.ty.id == LlvmTy.i16().id)
+    expect(hXor.ty.id == 51 && hShl.ty.id == 51 && hShr.ty.id == 51 && hNot.ty.id == 51 && hLane.ty.id == LlvmTy.i16.id)
 }
 
 test "IntrinsicRegistry resolves Simd2<f64> (mul/div) and Simd8<u16> (make/splat/lane/add/sub/mul/and/or/xor) & LlvmRtNeon emits helpers" {

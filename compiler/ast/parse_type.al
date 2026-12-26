@@ -16,8 +16,8 @@ use compiler.parser.cursor
 /// Expression & type parser populating the flat SoA `AstArena`.
 pub struct AstTypeParser {
     /// Synthetic binary operator codes for two-token `<<` (90) and `>>` (91).
-    pub static fun op_shl() -> u32 { 90 }
-    pub static fun op_shr() -> u32 { 91 }
+    pub static fun opShl() -> u32 { 90 }
+    pub static fun opShr() -> u32 { 91 }
 
     pub static fun tokenIsUntrusted(_ src: Span<u8>, _ tok: u64) -> bool {
         if tokenKind(tok) != 25 || tokenLength(tok) != 9 {
@@ -151,7 +151,7 @@ pub struct AstTypeParser {
             let t1: u64 = AstArena.peek(tokens, st, 1)
             if tokenKind(t1) == 45 && tokenAdjacent(t1) {
                 st[6] = 2
-                return AstTypeParser.op_shl()
+                return AstTypeParser.opShl()
             }
             return 45
         }
@@ -159,7 +159,7 @@ pub struct AstTypeParser {
             let t1: u64 = AstArena.peek(tokens, st, 1)
             if tokenKind(t1) == 46 && tokenAdjacent(t1) {
                 st[6] = 2
-                return AstTypeParser.op_shr()
+                return AstTypeParser.opShr()
             }
             return 46
         }

@@ -237,13 +237,13 @@ pub struct LlvmWide128 {
 
     /// Emits a 128-bit integer constant `(lo, hi)` of exact `ty` (`i128` or `si128`) using `(zext(hi) << 64) | zext(lo)`.
     pub static fun emitConst128(lo: u64, hi: u64, ty: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        let loV: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), lo), to: ty)
+        let loV: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, lo), to: ty)
         if hi == 0 {
             return loV
         }
-        let hiV: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), hi), to: ty)
-        let shV: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.shl(), hiV, LlvmBuilder.iconst(&ir, &bst, ty, 64))
-        lo == 0 ? shV : LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr(), shV, loV)
+        let hiV: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, hi), to: ty)
+        let shV: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.shl, hiV, LlvmBuilder.iconst(&ir, &bst, ty, 64))
+        lo == 0 ? shV : LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr, shV, loV)
     }
 
     /// Tries to fold a wide (>64-bit) constant expression (`(1 << 100)`, `(1 << 64) - 1`, `-170141183460469231731687303715884105728`, etc.).
@@ -254,17 +254,17 @@ pub struct LlvmWide128 {
     ) -> LlvmVal {
         var cv = Span<u64>(stack: 4)
         if !LlvmWide128.tryEvalExactConst(src, tokens, ast, node: node, depth: 0, &cv) {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         if (cv[3] & 1) == 0 {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         if cv[1] == 0 && cv[2] == 0 && (cv[3] & 2) == 0 {
             // Exact constant like `(1 << 64) - 1` folded cleanly into `u64`!
-            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), cv[0])
+            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, cv[0])
         }
         let isSigned: bool = hintSigned || ((cv[3] & 2) != 0)
-        LlvmWide128.emitConst128(lo: cv[0], hi: cv[1], ty: isSigned ? LlvmTy.si128() : LlvmTy.i128(), &ir, &bst)
+        LlvmWide128.emitConst128(lo: cv[0], hi: cv[1], ty: isSigned ? LlvmTy.si128 : LlvmTy.i128, &ir, &bst)
     }
 
     private static fun satOpFnTok(op: u32, isSigned: bool) -> u32 {
@@ -282,11 +282,11 @@ pub struct LlvmWide128 {
         op: u32, l: LlvmVal, r: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         if op < 60 || op > 62 {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let common: LlvmTy = LlvmTy.wider(l.ty, r.ty)
         let isSigned: bool = LlvmTy.isSigned(common)
-        let targetTy: LlvmTy = isSigned ? LlvmTy.si128() : LlvmTy.i128()
+        let targetTy: LlvmTy = isSigned ? LlvmTy.si128 : LlvmTy.i128
         let a128: LlvmVal = LlvmBuilder.coerce(&ir, &bst, l, to: targetTy)
         let b128: LlvmVal = LlvmBuilder.coerce(&ir, &bst, r, to: targetTy)
         var ar = Span<u32>(stack: 2)
@@ -305,10 +305,10 @@ test "LlvmWide128 lowers saturating ops (+|, -|, *|) into runtime calls and igno
     var bst = Span<u32>(stack: 32)
     var cpool = Span<u32>(stack: 32)
     LlvmBuilder.initialize(&bst)
-    let a = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 10)
-    let b = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 20)
+    let a = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 10)
+    let b = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 20)
     let noop: LlvmVal = LlvmWide128.tryEmitSatOp(op: 52, l: a, r: b, &ir, &bst, &cpool)
     expect(noop.ty.id == 0)
     let sat: LlvmVal = LlvmWide128.tryEmitSatOp(op: 60, l: a, r: b, &ir, &bst, &cpool)
-    expect(sat.ty.id == LlvmTy.i64().id && bst[0] > 0)
+    expect(sat.ty.id == LlvmTy.i64.id && bst[0] > 0)
 }

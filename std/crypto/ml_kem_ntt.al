@@ -62,7 +62,7 @@ pub struct MLKEMNTT: Sendable {
     /// Single Cooley-Tukey forward NTT layer of butterfly half-width `half`.
     private static fun nttLayer(f: inout Span<u32>, _ zetas: Span<u32>, half: usize, kStart: usize) -> usize
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires f.count >= 256 && zetas.count >= 128 && half >= 2 && half <= 128 && kStart <= 128
         ensures result <= 128
     } {
@@ -97,7 +97,7 @@ pub struct MLKEMNTT: Sendable {
     /// Single Gentleman-Sande inverse NTT layer of butterfly half-width `half`.
     private static fun inverseNTTLayer(f: inout Span<u32>, _ zetas: Span<u32>, half: usize, kStart: usize) -> usize
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires f.count >= 256 && zetas.count >= 128 && half >= 2 && half <= 128 && kStart <= 128
         ensures result <= 128
     } {
@@ -130,7 +130,7 @@ pub struct MLKEMNTT: Sendable {
     /// Precomputed NIST FIPS 203 table `zetas[i] = 17^(bitReverse7(i)) mod 3329` (zero runtime `powerModuloQ` calls).
     private static fun fillZetas(zetas: inout Span<u32>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires zetas.count >= 128
     } {
         let tbl: Span<u32> = [

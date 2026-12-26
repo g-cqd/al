@@ -139,7 +139,6 @@ pub struct ChaCha20: Sendable {
     }
 
     /// Generates one 64-byte RFC 8439 ChaCha20 keystream block using 4×128-bit `Simd4<u32>` registers. @req(RFC-8439)
-    @inline(always)
     pub static fun blockSimd(_ key: Span<u8>, counter: u32, _ nonce: Span<u8>, out: inout Span<u8>)
     spec { effects constant_time, no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 12 && out.count >= 64 } {
         ChaCha20.blockSimdCore(key, counter: counter, nonce, &out)

@@ -93,12 +93,12 @@ test "LayoutSynth niche-tag Optional<bool>, Optional<Enum>, Optional<*T>, and Ll
     var bst = Span<u32>(stack: 32)
     LlvmBuilder.initialize(&bst)
     let noneBool: LlvmVal = LlvmObjOps.emitNicheOptionalNone(&ir, &bst, innerSemaTy: SemaTy.typeBool, enumCases: 0)
-    let someBool: LlvmVal = LlvmObjOps.emitNicheOptionalSome(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1), innerSemaTy: SemaTy.typeBool, enumCases: 0)
+    let someBool: LlvmVal = LlvmObjOps.emitNicheOptionalSome(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 1), innerSemaTy: SemaTy.typeBool, enumCases: 0)
     let isSome: LlvmVal = LlvmObjOps.emitNicheOptionalIsSome(&ir, &bst, someBool, innerSemaTy: SemaTy.typeBool, enumCases: 0)
-    let unwrapped: LlvmVal = LlvmObjOps.emitNicheOptionalUnwrap(&ir, &bst, someBool, payloadTy: LlvmTy.i1())
-    expect(noneBool.ty.id == LlvmTy.i8().id && someBool.ty.id == LlvmTy.i8().id)
-    expect(isSome.ty.id == LlvmTy.i1().id && unwrapped.ty.id == LlvmTy.i1().id)
+    let unwrapped: LlvmVal = LlvmObjOps.emitNicheOptionalUnwrap(&ir, &bst, someBool, payloadTy: LlvmTy.i1)
+    expect(noneBool.ty.id == LlvmTy.i8.id && someBool.ty.id == LlvmTy.i8.id)
+    expect(isSome.ty.id == LlvmTy.i1.id && unwrapped.ty.id == LlvmTy.i1.id)
 
     let nonePtr: LlvmVal = LlvmObjOps.emitNicheOptionalNone(&ir, &bst, innerSemaTy: 32, enumCases: 0)
-    expect(nonePtr.ty.id == LlvmTy.pointerType().id)
+    expect(nonePtr.ty.id == LlvmTy.pointerType.id)
 }

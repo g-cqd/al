@@ -13,25 +13,25 @@ use compiler.lexer.lexer
 use compiler.sema.symbols
 
 test "LlvmObjOps compoundOpcode, objectUndef/objectZero & LlvmRenderNames emit exact typed IR" {
-    expect(LlvmObjOps.compoundOpcode(79).code == LlvmOp.add().code)
-    expect(LlvmObjOps.compoundOpcode(92).code == LlvmOp.add().code)
-    expect(LlvmObjOps.compoundOpcode(93).code == LlvmOp.sub().code)
-    expect(LlvmObjOps.compoundOpcode(94).code == LlvmOp.mul().code)
-    expect(LlvmObjOps.compoundOpcode(95).code == LlvmOp.shl().code)
-    expect(LlvmObjOps.compoundOpcode(96).code == LlvmOp.lshr().code)
+    expect(LlvmObjOps.compoundOpcode(79).code == LlvmOp.add.code)
+    expect(LlvmObjOps.compoundOpcode(92).code == LlvmOp.add.code)
+    expect(LlvmObjOps.compoundOpcode(93).code == LlvmOp.sub.code)
+    expect(LlvmObjOps.compoundOpcode(94).code == LlvmOp.mul.code)
+    expect(LlvmObjOps.compoundOpcode(95).code == LlvmOp.shl.code)
+    expect(LlvmObjOps.compoundOpcode(96).code == LlvmOp.lshr.code)
 
     var ir = Span<u64>(stack: 64)
     var bst = Span<u32>(stack: 32)
     LlvmBuilder.initialize(&bst)
     let z: LlvmVal = LlvmObjOps.objectZero(&ir, &bst)
     let u: LlvmVal = LlvmObjOps.objectUndef(&ir, &bst)
-    expect(z.ty.id == LlvmTy.userObject().id && u.ty.id == LlvmTy.userObject().id && bst[0] == 2)
+    expect(z.ty.id == LlvmTy.userObject.id && u.ty.id == LlvmTy.userObject.id && bst[0] == 2)
 
     var out = Span<u8>(stack: 256)
     var cur = Span<u32>(stack: 2)
     LlvmRenderNames.putRegister(&out, &cur, 12)
     LlvmRenderNames.putS(" : ", &out, &cur)
-    LlvmRenderNames.putType(&out, &cur, LlvmTy.i64())
+    LlvmRenderNames.putType(&out, &cur, LlvmTy.i64)
     expect(cur[0] == 10 && out[0] == '%' && out[1] == 'v')
 
     var hdr = Span<u8>(stack: 8192)

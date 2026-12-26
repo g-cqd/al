@@ -259,7 +259,7 @@ pub struct DriverCliTools {
     pub static fun resolveSafeDemoteBits(optFlags: u32, fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>) -> u32 {
         let want: bool = (optFlags & 256) != 0
         let blocked: bool = want && DriverCliTools.hasConcurrentThreadSpawn(fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
-        if (optFlags & 512) != 0 {
+        if (optFlags & 8_388_608) != 0 {
             if want { DriverFS.printStr(blocked ? "opt-note: --whole-program atomic demotion suppressed (concurrent thread spawn detected; seq_cst preserved)\n" : "opt-note: --whole-program single-thread atomic demotion enabled (0 thread spawns proven; Atomic/Atomic32 lowered to scalar IR)\n") }
             if (optFlags & 1024) != 0 { DriverFS.printStr("opt-note: --split-secrets-dmp enabled (Apple Silicon DMP pointer-masking barrier active)\n") }
         }

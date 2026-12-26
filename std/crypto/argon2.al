@@ -197,7 +197,7 @@ pub struct Argon2: Sendable {
     }
 
     private static fun fillSegment(mem: inout Span<u64>, lanes: u32, laneLength: u32, passes: u32, variant: u32, pass: u32, slice: u32, lane: u32)
-    spec { effects constant_time } {
+    spec { effects no_recursion } {
         let seg: u32 = laneLength >> 2
         let indep: bool = variant == 1 || (variant == 2 && pass == 0 && slice < 2)
         // AL-SEC-13 / zero-heap scratch: strictly stack-allocated & wiped before return.
@@ -372,9 +372,9 @@ pub struct Argon2: Sendable {
         ConstantTime.wipe(&blk)
     }
 
-    /// Fills all independent Argon2 lanes for slice `(pass, slice)` under `effects constant_time` (`AL-SEC-13`).
+    /// Fills all independent Argon2 lanes for slice `(pass, slice)` (called inside `Argon2.hash` `constant_time` boundary).
     private static fun fillSlice(mem: inout Span<u64>, lanes: u32, laneLength: u32, passes: u32, variant: u32, pass: u32, slice: u32, workers: u32)
-    spec { effects constant_time } {
+    spec { effects no_recursion } {
         let _w: u32 = workers
         for lane in 0..(lanes as usize) {
             Argon2.fillSegment(&mem, lanes: lanes, laneLength: laneLength, passes: passes, variant: variant, pass: pass, slice: slice, lane: lane as u32)

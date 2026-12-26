@@ -176,28 +176,51 @@ pub struct DriverLlvmOpt {
         ((optSpec & 512) != 0 ? 1 : 0) | ((optSpec & 4096) != 0 ? 2 : 0)
     }
 
+    private static fun optPassForAsanLinux(level: u32, isFastPgse: bool) -> Str {
+        if isFastPgse {
+            switch level {
+                case 0 { return "asan" }
+                case 1 { return "asan,default<O1>" }
+                case 3 { return "asan,default<O3>" }
+                default { return "asan,default<O2>" }
+            }
+        }
+        switch level {
+            case 0 { "asan" }
+            case 1 { "function(sroa,early-cse),asan,default<O1>" }
+            case 3 { "function(sroa,early-cse),asan,default<O3>" }
+            default { "function(sroa,early-cse),asan,default<O2>" }
+        }
+    }
+
+    private static fun optPassForAsanDarwin(level: u32, isFastPgse: bool) -> Str {
+        if isFastPgse {
+            switch level {
+                case 0 { return "asan<use-after-scope>" }
+                case 1 { return "asan<use-after-scope>,default<O1>" }
+                case 3 { return "asan<use-after-scope>,default<O3>" }
+                default { return "asan<use-after-scope>,default<O2>" }
+            }
+        }
+        switch level {
+            case 0 { "asan<use-after-scope>" }
+            case 1 { "function(sroa,early-cse),asan<use-after-scope>,default<O1>" }
+            case 3 { "function(sroa,early-cse),asan<use-after-scope>,default<O3>" }
+            default { "function(sroa,early-cse),asan<use-after-scope>,default<O2>" }
+        }
+    }
+
     private static fun optPassForSanitizer(level: u32, isTsan: bool, isFastPgse: bool) -> Str {
-        if isTsan {
-            switch level {
-                case 0 { "tsan-module,function(tsan)" }
-                case 1 { "function(sroa,early-cse),tsan-module,function(tsan),default<O1>" }
-                case 3 { "function(sroa,early-cse),tsan-module,function(tsan),default<O3>" }
-                default { "function(sroa,early-cse),tsan-module,function(tsan),default<O2>" }
-            }
-        } else if isFastPgse {
-            switch level {
-                case 0 { "asan<use-after-scope>" }
-                case 1 { "asan<use-after-scope>,default<O1>" }
-                case 3 { "asan<use-after-scope>,default<O3>" }
-                default { "asan<use-after-scope>,default<O2>" }
-            }
-        } else {
-            switch level {
-                case 0 { "asan<use-after-scope>" }
-                case 1 { "function(sroa,early-cse),asan<use-after-scope>,default<O1>" }
-                case 3 { "function(sroa,early-cse),asan<use-after-scope>,default<O3>" }
-                default { "function(sroa,early-cse),asan<use-after-scope>,default<O2>" }
-            }
+        if !isTsan {
+            return Target.os == .linux
+                ? DriverLlvmOpt.optPassForAsanLinux(level: level, isFastPgse: isFastPgse)
+                : DriverLlvmOpt.optPassForAsanDarwin(level: level, isFastPgse: isFastPgse)
+        }
+        switch level {
+            case 0 { "tsan-module,function(tsan)" }
+            case 1 { "function(sroa,early-cse),tsan-module,function(tsan),default<O1>" }
+            case 3 { "function(sroa,early-cse),tsan-module,function(tsan),default<O3>" }
+            default { "function(sroa,early-cse),tsan-module,function(tsan),default<O2>" }
         }
     }
 
@@ -453,7 +476,7 @@ test "DriverLlvmOpt maps opt levels, --sanitize=fast PGSE, --sanitize=rtsan, and
     expect(DriverLlvmOpt.optPassForLevel(0) == "" && DriverLlvmOpt.optPassForLevel(2) == "default<O2>")
     let fFast: u32 = DriverLlvmOpt.parseOptExtraFlag("--sanitize=fast", curFlags: 2)
     expect(DriverLlvmOpt.sanitizerMode(fFast) == 1 && DriverLlvmOpt.isSanitizeFast(fFast) && !DriverLlvmOpt.isSanitizeRtsan(fFast))
-    expect(DriverFS.strEquals(DriverLlvmOpt.optPassForSpec(fFast), "asan<use-after-scope>,default<O2>"))
+    expect(DriverFS.strEquals(DriverLlvmOpt.optPassForSpec(fFast), Target.os == .linux ? "asan,default<O2>" : "asan<use-after-scope>,default<O2>"))
     let fRt: u32 = DriverLlvmOpt.parseOptExtraFlag("--sanitize=rtsan", curFlags: 2)
     expect(DriverLlvmOpt.sanitizerMode(fRt) == 0 && DriverLlvmOpt.isSanitizeRtsan(fRt) && !DriverLlvmOpt.isSanitizeFast(fRt))
     expect(DriverFS.strEquals(DriverLlvmOpt.optPassForSpec(fRt), "rtsan,default<O2>"))

@@ -68,10 +68,10 @@ pub struct LlvmExprInit {
             symIdx = LlvmSynthTok.lookupLiteralCtor(src, tokens, syms, symCount: bst[25], ownerToken: ownerToken, isArray: isArr, &tokOut)
         }
         if symIdx == 0xFFFF_FFFF {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
-        let paramTy: LlvmTy = isArr ? LlvmTy.fromSema(SemaTable.symbolParameterType(syms, symIdx, 0)) : (isBool ? LlvmTy.i1() : LlvmTy.i64())
-        let spanTy: LlvmTy = LlvmExprP1.isSpanType(paramTy.id) ? paramTy : LlvmTy.spanU64()
+        let paramTy: LlvmTy = isArr ? LlvmTy.fromSema(SemaTable.symbolParameterType(syms, symIdx, 0)) : (isBool ? LlvmTy.i1 : LlvmTy.i64)
+        let spanTy: LlvmTy = LlvmExprP1.isSpanType(paramTy.id) ? paramTy : LlvmTy.spanU64
         let argVal: LlvmVal = isArr
         ? LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: spanTy, &ir, &bst, &cpool)
         : LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, initializeN, &ir, &bst, &cpool), to: paramTy)
@@ -96,7 +96,7 @@ pub struct LlvmExprInit {
         if LlvmExprP4.isIntOrNegIntLiteral(ast, initializeN) || ik == AstKind.structLiteral() || ik == AstKind.boolLiteral() {
             return LlvmExprInit.lowerStructLiteralInit(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ownerToken: ownerToken, &ir, &bst, &cpool)
         }
-        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 
     private static fun lowerTypedStringInit(
@@ -127,7 +127,7 @@ pub struct LlvmExprInit {
             if off +% i >= extra.count {
                 continue
             }
-            LlvmBuilder.storeSpanUnchecked(&ir, &bst, sp, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), i as u64), LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, extra[off +% i], &ir, &bst, &cpool))
+            LlvmBuilder.storeSpanUnchecked(&ir, &bst, sp, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, i as u64), LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, extra[off +% i], &ir, &bst, &cpool))
         }
         sp
     }
@@ -144,7 +144,7 @@ pub struct LlvmExprInit {
         if ik == 37 && (ty.id == 7 || ty.id == 13) {
             return LlvmExprLower.lowerTernaryTypedSpan(src, tokens, ast, extra, syms, lvars, node: initializeN, tyId: ty.id, &ir, &bst, &cpool)
         }
-        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 
     /// Lowers `[a, ...b, c]` into an `Array<T>` (`%al_obj`) or `[k: v, ...]` into a `Dictionary<K, V>` (`%al_obj`).
@@ -156,9 +156,9 @@ pub struct LlvmExprInit {
         let isDict: bool = (AstArena.nodeAux(ast, litNode) & 0x8000) != 0
         let off = AstArena.nodeA(ast, litNode) as usize
         let cnt = AstArena.nodeB(ast, litNode) as usize
-        let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
+        let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject)
         if isDict {
-            LlvmBuilder.store(&ir, &bst, LlvmCollections.emitDictEmpty(&ir, &bst, &cpool), into: slot, ty: LlvmTy.userObject())
+            LlvmBuilder.store(&ir, &bst, LlvmCollections.emitDictEmpty(&ir, &bst, &cpool), into: slot, ty: LlvmTy.userObject)
             var i: usize = 0
             for i +% 1 < cnt limit 256 {
                 if off +% i +% 1 >= extra.count {
@@ -169,9 +169,9 @@ pub struct LlvmExprInit {
                 LlvmCollections.emitDictSet(slotPtr: slot, k: kv, v: vv, &ir, &bst, &cpool)
                 i +%= 2
             }
-            return LlvmBuilder.load(&ir, &bst, slot, LlvmTy.userObject())
+            return LlvmBuilder.load(&ir, &bst, slot, LlvmTy.userObject)
         }
-        LlvmBuilder.store(&ir, &bst, LlvmCollections.emitArrayEmpty(&ir, &bst, &cpool), into: slot, ty: LlvmTy.userObject())
+        LlvmBuilder.store(&ir, &bst, LlvmCollections.emitArrayEmpty(&ir, &bst, &cpool), into: slot, ty: LlvmTy.userObject)
         for i in 0..cnt {
             if off +% i >= extra.count {
                 break
@@ -186,7 +186,7 @@ pub struct LlvmExprInit {
                 LlvmCollections.emitArrayAppend(slotPtr: slot, elem: ev, &ir, &bst, &cpool)
             }
         }
-        LlvmBuilder.load(&ir, &bst, slot, LlvmTy.userObject())
+        LlvmBuilder.load(&ir, &bst, slot, LlvmTy.userObject)
     }
 
     pub static fun lowerTypedInitialize(
@@ -235,11 +235,11 @@ pub struct LlvmExprInit {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         if AstArena.nodeKind(ast, initializeN) != AstKind.stringLiteral() {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let ti: u32 = AstArena.nodeToken(ast, initializeN)
         if (ti as usize) >= tokens.count || !StringDecode.hasInterpolation(src, tokens[ti as usize]) {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let sp: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, initializeN, &ir, &bst, &cpool)
         if ty.id == 13 && LlvmStrOps.isSubstringToken(src, tokens, tok: ownerToken) {
@@ -289,6 +289,6 @@ test "LlvmExprInit lowerTypedInitialize lowers integer literal with expected typ
     var bst = Span<u32>(stack: 32)
     var cpool = Span<u32>(stack: 16)
     LlvmBuilder.initialize(&bst)
-    let v: LlvmVal = LlvmExprInit.lowerTypedInitialize(src, toks, ast, extra, syms, lvars, initializeN: litN, ty: LlvmTy.i64(), &ir, &bst, &cpool)
-    expect(v.ty.id == LlvmTy.i64().id && (v.reg & 0x3FFF) == 42)
+    let v: LlvmVal = LlvmExprInit.lowerTypedInitialize(src, toks, ast, extra, syms, lvars, initializeN: litN, ty: LlvmTy.i64, &ir, &bst, &cpool)
+    expect(v.ty.id == LlvmTy.i64.id && (v.reg & 0x3FFF) == 42)
 }

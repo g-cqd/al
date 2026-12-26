@@ -256,7 +256,7 @@ pub struct LlvmRenderNames {
         let nameToken: u32 = cpool[off +% 1]
         let argc = cpool[off +% 2] as usize
         LlvmRenderNames.putS("  ", &out, &cur)
-        if !LlvmTy.isEquals(returnType, LlvmTy.voidType()) {
+        if !LlvmTy.isEquals(returnType, LlvmTy.voidType) {
             LlvmRenderNames.putRegister(&out, &cur, dst)
             LlvmRenderNames.putS(" = ", &out, &cur)
         }

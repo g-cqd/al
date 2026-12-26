@@ -77,7 +77,7 @@ pub struct LlvmBinPack {
 
     private static fun nativeAbiParamId(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ pnode: u32) -> u32 {
         let rawTy: LlvmTy = LlvmObjOps.parameterLLVMType(src, tokens, ast, pnode)
-        LlvmTy.isSpan(rawTy) ? LlvmTy.pointerType().id : rawTy.id
+        LlvmTy.isSpan(rawTy) ? LlvmTy.pointerType.id : rawTy.id
     }
 
     /// Emits a zero-body `extern` (`flags=4`) function declaration record for a `native fun`.

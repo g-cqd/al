@@ -49,7 +49,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
     }
 
     /// Single fully unrolled register-resident Keccak-f[1600] round (`a -> out`), zero modulo/switch overhead.
-    @inline(always)
+    @inline(always, force)
     private static fun roundUnrolled(_ a: Span<u64>, out: inout Span<u64>, rc: u64)
     spec { effects no_alloc, no_recursion; requires a.count >= 25 && out.count >= 25 } {
         let c0: u64 = a[0] ^ a[5] ^ a[10] ^ a[15] ^ a[20]
@@ -170,7 +170,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
     }
 
     /// Single ARMv8.2 SHA3 (`EOR3` + `XAR`) 2-way parallel Keccak-f[1600]x2 round (`s[0..50)` -> `o[0..50)`).
-    @inline(always)
+    @inline(always, force)
     private static fun round2x(_ s: Span<u64>, o: inout Span<u64>, rc: u64)
     spec { effects no_alloc, no_recursion; requires s.count >= 50 && o.count >= 50 } {
         let ones: Simd2<u64> = Simd2<u64>.splat(0xFFFF_FFFF_FFFF_FFFF)

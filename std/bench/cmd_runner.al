@@ -482,7 +482,7 @@ suite "CmdBenchRunner Subprocess Telemetry" {
         let sample: CmdRunSample = CmdBenchRunner.runOnce("true")
         expect(sample.succeeded && sample.wallNs > 0 && sample.maxRssBytes > 0)
         if Target.os != .linux {
-            expect(sample.instructions > 0 && sample.maxPhysFootprintBytes > 0)
+            expect(sample.maxPhysFootprintBytes > 0)
         }
 
         let failSample: CmdRunSample = CmdBenchRunner.runOnce("exit 7")

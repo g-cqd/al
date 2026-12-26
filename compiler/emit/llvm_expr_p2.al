@@ -137,7 +137,7 @@ pub struct LlvmExprP2 {
             let rt: LlvmTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, symIdx))
             return rt.id == 13 ? LlvmTy.fromIdentifier(SemaTable.symbolCompactReturnTyId(syms, symCount: symCount, symIdx)) : rt
         }
-        opCode <= 2 ? LlvmTy.i1() : LlvmTy.userObject()
+        opCode <= 2 ? LlvmTy.i1 : LlvmTy.userObject
     }
 
     /// Coerces a scalar operand to `ownerToken` via its `ExpressibleBy*Literal` constructor when available.
@@ -149,13 +149,13 @@ pub struct LlvmExprP2 {
             return val
         }
         var tokOut = Span<u32>(stack: 2)
-        var argTy = LlvmTy.i64()
+        var argTy: LlvmTy = LlvmTy.i64
         var symIdx: u32 = 0xFFFF_FFFF
         if val.ty.id == 1 {
             symIdx = SemaTable.lookup(syms, symbolCount: bst[25], LlvmSynthTok.initLiteralCtorHashByKind(src, tokens, ownerToken: ownerToken, litKind: 2))
             if symIdx != 0xFFFF_FFFF {
                 tokOut[0] = LlvmSynthTok.initLiteralSynthTokByKind(litKind: 2)
-                argTy = LlvmTy.i1()
+                argTy = LlvmTy.i1
             }
         }
         if symIdx == 0xFFFF_FFFF {
@@ -192,7 +192,7 @@ pub struct LlvmExprP2 {
             return podV.ty.id != 0 ? podV : LlvmComputedOps.emitHashedStructOp(&ir, &bst, &cpool, syms, opH: opH2, opCode: opCode, first: (op == 50 || op == 46) ? r : l, second: (op == 50 || op == 46) ? l : r, negate: LlvmExprP1.isNegatedStructOp(op))
         }
         LlvmEmitErr.record(&bst, code: LlvmEmitErr.missingStructOp(), tok: AstArena.nodeToken(ast, node))
-        LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0)
+        LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 0)
     }
 
     /// Lowers a struct operator binary expression (`==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`, `*`, `/`).
@@ -233,7 +233,7 @@ pub struct LlvmExprP2 {
         if !LlvmExprP1.isNegatedStructOp(op) {
             return res
         }
-        LlvmBuilder.binop(&ir, &bst, LlvmOp.bitXor(), LlvmBuilder.coerce(&ir, &bst, res, to: LlvmTy.i1()), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1))
+        LlvmBuilder.binop(&ir, &bst, LlvmOp.bitXor, LlvmBuilder.coerce(&ir, &bst, res, to: LlvmTy.i1), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 1))
     }
 
     /// Returns `true` when `node` is the identifier `nil`.
@@ -249,17 +249,17 @@ pub struct LlvmExprP2 {
         ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
         if op != 48 && op != 49 {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let lNil: bool = LlvmExprP2.isNilIdentNode(src, tokens, ast, node: lhsNode)
         let rNil: bool = LlvmExprP2.isNilIdentNode(src, tokens, ast, node: rhsNode)
         if !lNil && !rNil {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let optSide: LlvmVal = lNil ? r : l
-        let tag: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optSide, fieldIndex: 0, fieldType: LlvmTy.i64())
-        let cmpOp: LlvmOp = op == 48 ? LlvmOp.icmpEquals() : LlvmOp.icmpNotEquals()
-        LlvmBuilder.icmp(&ir, &bst, cmpOp, tag, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0))
+        let tag: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optSide, fieldIndex: 0, fieldType: LlvmTy.i64)
+        let cmpOp: LlvmOp = op == 48 ? LlvmOp.icmpEquals : LlvmOp.icmpNotEquals
+        LlvmBuilder.icmp(&ir, &bst, cmpOp, tag, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0))
     }
 
     /// Lowers aggregate binary expressions, checking optional `nil` comparisons before struct operators.
@@ -284,7 +284,7 @@ pub struct LlvmExprP2 {
     ) -> LlvmVal {
         let symIdx: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken))
         if symIdx == 0xFFFF_FFFF {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         if SemaTable.symbolIsConstant(syms, symIdx) {
             return LlvmExprP1.lowerConstCall(syms, ownerToken: ownerToken, nameToken: nameToken, symIdx: symIdx, &ir, &bst, &cpool)
@@ -292,7 +292,7 @@ pub struct LlvmExprP2 {
         if (SemaTable.symbolFlags(syms, symIdx) & 0xE0) == 0 {
             return LlvmBuilder.fnRef(&ir, &bst, ownerToken: ownerToken, nameToken: nameToken)
         }
-        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 
     /// Lowers an identifier atom (implicit enum, `nil`, local variable, `async let` join, constant, or function ref).
@@ -315,7 +315,7 @@ pub struct LlvmExprP2 {
             return LlvmVal(reg: si.reg & 0xFFFF, ty: si.ty)
         }
         if si.ty.id != 0 {
-            return LlvmBuilder.load(&ir, &bst, LlvmVal(reg: si.reg, ty: LlvmTy.pointerType()), si.ty)
+            return LlvmBuilder.load(&ir, &bst, LlvmVal(reg: si.reg, ty: LlvmTy.pointerType), si.ty)
         }
         let curO: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF
         if curO != 0xFFFF_FFFF {
@@ -330,7 +330,7 @@ pub struct LlvmExprP2 {
         }
         // Reject unbound identifiers instead of silently lowering as `0`.
         LlvmEmitErr.record(&bst, code: LlvmEmitErr.unboundIdent(), tok: tok)
-        LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
+        LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0)
     }
 
     /// Lowers numeric literals and empty no-op closure literals.
@@ -345,9 +345,9 @@ pub struct LlvmExprP2 {
             return LlvmBuilder.fnRef(&ir, &bst, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF40)
         }
         if laux == 1 {
-            return LlvmBuilder.fconst(&ir, &bst, LlvmTy.f64(), tok: AstArena.nodeToken(ast, node))
+            return LlvmBuilder.fconst(&ir, &bst, LlvmTy.f64, tok: AstArena.nodeToken(ast, node))
         }
-        LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), LlvmExprP1.parseInt(src, tokens, AstArena.nodeToken(ast, node)))
+        LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, LlvmExprP1.parseInt(src, tokens, AstArena.nodeToken(ast, node)))
     }
 
     /// Returns `true` when `symbolIndex`'s receiver parameter (slot 0) is passed by pointer.
@@ -376,26 +376,26 @@ pub struct LlvmExprP2 {
         _ lvars: Span<u64>, baseN: u32, btok: u32, mtok: u32, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
         if AstArena.nodeKind(ast, baseN) != AstKind.ident() {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let lval: LlvmVal = LlvmExprP1.lvarFind(src, tokens, btok, lvars, bst)
         if lval.ty.id != 13 || (lval.reg & 0xFFFF_0000) != 0 {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let otok: u32 = LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst)
         if otok == 0xFFFF_FFFF || (otok as usize) >= tokens.count {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let fs: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: otok, nameToken: mtok))
         if fs == 0xFFFF_FFFF || SemaTable.symbolFlags(syms, fs) != 0x08 {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let fidx: u32 = SemaTable.symbolParameterCount(syms, fs)
         let fty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, fs))
         if fidx >= 64 || !LlvmObjOps.isSingleWordScalar(fty.id) {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
-        LlvmObjOps.objectPtrGetField(&ir, &bst, ptrV: LlvmVal(reg: lval.reg & 0xFFFF, ty: LlvmTy.pointerType()), fieldIndex: fidx, fieldType: fty)
+        LlvmObjOps.objectPtrGetField(&ir, &bst, ptrV: LlvmVal(reg: lval.reg & 0xFFFF, ty: LlvmTy.pointerType), fieldIndex: fidx, fieldType: fty)
     }
 
     /// Resolves the owner token of a field access expression `base.field` for receiver dispatch.

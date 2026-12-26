@@ -252,18 +252,10 @@ spec { effects io.stdio, unsafe } {
         unsafe { UnsafeRawBuffer.free(tsPtr) }
         unsafe { UnsafeRawBuffer.free(qPtr) }
     }
-    var logBuf: Span<u8> = unsafe {
-        UnsafeRawBuffer.makeSpan<u8>(UnsafeRawBuffer.u64ToPointer(logPtr), BenchConfig.logBytes)
-    }
-    var jsonBuf: Span<u8> = unsafe {
-        UnsafeRawBuffer.makeSpan<u8>(UnsafeRawBuffer.u64ToPointer(jsonPtr), BenchConfig.jsonBytes)
-    }
-    var tsBuf: Span<u64> = unsafe {
-        UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(tsPtr), BenchConfig.tsCount)
-    }
-    var qBuf: Span<u64> = unsafe {
-        UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(qPtr), BenchConfig.queryCount)
-    }
+    var logBuf: Span<u8> = unsafe { Span(logPtr as *u8, count: BenchConfig.logBytes) }
+    var jsonBuf: Span<u8> = unsafe { Span(jsonPtr as *u8, count: BenchConfig.jsonBytes) }
+    var tsBuf: Span<u64> = unsafe { Span(tsPtr as *u64, count: BenchConfig.tsCount) }
+    var qBuf: Span<u64> = unsafe { Span(qPtr as *u64, count: BenchConfig.queryCount) }
     fillLogs(&logBuf)
     fillJson(&jsonBuf)
     fillTimeSeries(&tsBuf, &qBuf)

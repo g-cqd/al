@@ -44,9 +44,9 @@ pub struct IntrinsicRegistry {
     pub static fun featArm64Sha2() -> u32 spec { effects no_alloc, no_recursion } { 2 }
     pub static fun featClmul() -> u32 spec { effects no_alloc, no_recursion } { 4 }
 
-    /// Default feature masks per architecture (`arm64 = AES|SHA2|CLMUL`, `x86_64 = CLMUL`, `wasm32 = 0`).
+    /// Default feature masks per architecture (`arm64 = AES|SHA2|CLMUL`, `x86_64 = AES-NI|SHA-NI|PCLMULQDQ`, `wasm32 = 0`).
     pub static fun arm64Features() -> u32 spec { effects no_alloc, no_recursion } { 7 }
-    pub static fun x64Features() -> u32 spec { effects no_alloc, no_recursion } { 4 }
+    pub static fun x64Features() -> u32 spec { effects no_alloc, no_recursion } { 7 }
     pub static fun wasm32Features() -> u32 spec { effects no_alloc, no_recursion } { 0 }
 
     /// Encodes an explicit feature mask for `rep[10]` (bit `12` marks explicit override so `0` means default host).
@@ -54,8 +54,7 @@ pub struct IntrinsicRegistry {
 
     /// Returns the compile-time host target feature mask.
     pub static fun hostFeatureMask() -> u32 spec { effects no_alloc, no_recursion } {
-        if Target.arch == .arm64 { return 7 }
-        if Target.arch == .x86_64 { return 4 }
+        if Target.arch == .arm64 || Target.arch == .x86_64 { return 7 }
         0
     }
 
@@ -193,7 +192,7 @@ pub struct IntrinsicRegistry {
     }
 
     private static fun unsafeRawBufferCatalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
-        b"alloc:5:1:1:0:0\nrealloc:5:2:2:0:0\nfree:5:1:1:0:0\nload:5:2:2:0:0\nstore:5:3:3:0:0\nstringByte:5:2:2:0:0\nstride:5:0:0:0:0\natomicLoad:5:2:2:0:0\natomicStore:5:3:3:0:0\nloadSIMD16:5:2:2:0:0\nargvAt:5:2:2:0:0\nu64ToPointer:5:1:1:0:0\npointerToU64:5:1:1:0:0\nmakeSpan:5:2:2:0:0\ntrap:5:0:0:0:0\ntlsGet:5:0:0:0:0\ntlsSet:5:1:1:0:0\ncall0:5:1:1:0:0\ncall1:5:2:2:0:0\ncall2:5:3:3:0:0\ncall3:5:4:4:0:0\ncall4:5:5:5:0:0\ncall5:5:6:6:0:0\ncall6:5:7:7:0:0\ncall7:5:8:8:0:0\n"
+        b"alloc:5:1:1:0:0\nrealloc:5:2:2:0:0\nfree:5:1:1:0:0\nload:5:2:2:0:0\nstore:5:3:3:0:0\nstringByte:5:2:2:0:0\nstride:5:0:0:0:0\natomicLoad:5:2:2:0:0\natomicStore:5:3:3:0:0\nloadSIMD16:5:2:2:0:0\nargvAt:5:2:2:0:0\nu64ToPointer:5:1:1:0:0\npointerToU64:5:1:1:0:0\ntrap:5:0:0:0:0\ntlsGet:5:0:0:0:0\ntlsSet:5:1:1:0:0\ncall0:5:1:1:0:0\ncall1:5:2:2:0:0\ncall2:5:3:3:0:0\ncall3:5:4:4:0:0\ncall4:5:5:5:0:0\ncall5:5:6:6:0:0\ncall6:5:7:7:0:0\ncall7:5:8:8:0:0\n"
     }
 
     private static fun simd2Catalog() -> Span<u8> spec { effects no_alloc, no_recursion } {

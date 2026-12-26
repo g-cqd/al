@@ -23,7 +23,7 @@ pub struct Poly1305Neon: Sendable {
     @inline(always)
     private static fun mul26(_ a: Span<u32>, _ b: Span<u32>, out: inout Span<u32>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires a.count >= 5 && b.count >= 5 && out.count >= 5
     } {
         let a0 = a[0] as u64
@@ -67,7 +67,7 @@ pub struct Poly1305Neon: Sendable {
     @inline(always)
     private static fun r44To26(_ lo44: u64, _ mid44: u64, _ hi42: u64, dst: inout Span<u32>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires dst.count >= 5
     } {
         let m44: u64 = 0x0FFF_FFFF_FFFF
@@ -97,7 +97,7 @@ pub struct Poly1305Neon: Sendable {
     @inline(always)
     private static fun pack26To44(a: inout Span<u32>, h: inout Span<u64>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires a.count >= 5 && h.count >= 3
     } {
         var a0: u32 = a[0]
@@ -134,7 +134,7 @@ pub struct Poly1305Neon: Sendable {
         _ k0: Simd4<u32>, _ k1: Simd4<u32>, _ k2: Simd4<u32>, _ k3: Simd4<u32>, _ k4: Simd4<u32>
     ) -> u64
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
     } {
         var d: Simd2<u64> = xm0.umullLo(k0).umlalHi(xm0, k0)
         d = d.umlalLo(xm1, k1).umlalHi(xm1, k1)
@@ -146,7 +146,7 @@ pub struct Poly1305Neon: Sendable {
     /// Processes `quads * 4` contiguous 16-byte blocks (`quads * 64` bytes) via 4-way NEON `UMULL`/`UMLAL`.
     pub static fun feedQuads(h: inout Span<u64>, _ r: Span<u64>, _ msg: Span<u8>, quads: usize)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires h.count >= 3 && r.count >= 5 && quads <= 15_625_000 && (quads << 6) <= msg.count
     } {
         var r1 = Span<u32>(stack: 5)

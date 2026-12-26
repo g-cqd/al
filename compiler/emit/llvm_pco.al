@@ -390,7 +390,7 @@ pub struct LlvmPco {
         if (op == 52 || op == 57 || op == 67 || op == 69) && (rZero || lZero) {
             return rZero ? l : r
         }
-        ((op == 53 || op == 58) && rZero) ? l : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        ((op == 53 || op == 58) && rZero) ? l : LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 
     private static fun foldZeroOrSelfId(op: u32, l: LlvmVal, r: LlvmVal, rZero: bool, lZero: bool, sameId: bool, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
@@ -401,7 +401,7 @@ pub struct LlvmPco {
         if sameId && (op == 69 || op == 53 || op == 58) {
             return LlvmBuilder.iconst(&ir, &bst, l.ty, 0)
         }
-        (sameId && (op == 65 || op == 67)) ? l : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        (sameId && (op == 65 || op == 67)) ? l : LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 
     /// Pre-LLVM E-graph algebraic/bitwise identity folding (`x +% 0 -> x`, `x ^ 0 -> x`, `x ^ x -> 0`, `x & x -> x`, `x | 0 -> x`).
@@ -411,7 +411,7 @@ pub struct LlvmPco {
         isCtFn: bool, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
         if isCtFn || l.ty.id == 0 || l.ty.id != r.ty.id || (l.ty.id > 5 && !LlvmTy.isSigned(l.ty)) {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let aN: u32 = AstArena.nodeA(ast, node)
         let bN: u32 = AstArena.nodeB(ast, node)
@@ -428,12 +428,12 @@ pub struct LlvmPco {
         ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
         if (l.ty.id != 4 && l.ty.id != 5) || bst.count < 209 || bst[200] == 0 {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let lhsN: u32 = AstArena.nodeA(ast, node)
         let rhsN: u32 = AstArena.nodeB(ast, node)
         if AstArena.nodeKind(ast, lhsN) != AstKind.ident() || AstArena.nodeKind(ast, rhsN) != AstKind.intLiteral() {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let h: u32 = LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, lhsN))
         let d: u64 = LlvmPco.parseSmallDivisor(src, tokens, tokIdx: AstArena.nodeToken(ast, rhsN))
@@ -442,12 +442,12 @@ pub struct LlvmPco {
             if bst[201 +% (i *% 2)] == h {
                 var pair = Span<u64>(stack: 2)
                 if LlvmPco.findNarrowBarrett(maxX: bst[202 +% (i *% 2)] as u64, divisor: d, &pair) {
-                    let prod: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.mul(), l, LlvmBuilder.iconst(&ir, &bst, l.ty, pair[0]))
-                    return LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), prod, LlvmBuilder.iconst(&ir, &bst, l.ty, pair[1]))
+                    let prod: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.mul, l, LlvmBuilder.iconst(&ir, &bst, l.ty, pair[0]))
+                    return LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr, prod, LlvmBuilder.iconst(&ir, &bst, l.ty, pair[1]))
                 }
             }
         }
-        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 }
 

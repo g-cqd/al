@@ -86,10 +86,6 @@ pub struct UnsafeRawBuffer {
     /// Returns the numeric address of a `Str` or pointer value as `u64`.
     pub native "intrinsic" static fun pointerToU64(_ s: Str) -> u64
 
-    /// Wraps a raw pointer (`*T`, `Str`, or `u64` address) and element `count` into a typed `Span<T>`
-    /// via universal inline `MK_SPAN` (all scalar/float/signed/unsigned types; prefer `unsafe { ptr[0..count] }` or `unsafe { Span(ptr, count: count) }`).
-    pub native "intrinsic" static fun makeSpan<T>(_ ptr: Str, _ count: usize) -> Span<T>
-
     /// Aborts execution immediately via `@llvm.trap()`.
     pub native "intrinsic" static fun trap()
 

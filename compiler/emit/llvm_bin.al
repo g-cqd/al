@@ -137,16 +137,16 @@ pub struct LlvmBinEmit {
         let retTy = LlvmTy.fromIdentifier(qMeta[qb +% 2])
         var wLvars = Span<u64>(stack: 256)
         LlvmBuilder.initialize(&bst)
-        bst[24] = LlvmTy.pointerType().id
+        bst[24] = LlvmTy.pointerType.id
         bst[26] = cur.count >= 10 ? cur[9] : 0
-        let ctxParam: LlvmVal = LlvmBuilder.parameterSSA(parameterIndex: 0, LlvmTy.pointerType())
+        let ctxParam: LlvmVal = LlvmBuilder.parameterSSA(parameterIndex: 0, LlvmTy.pointerType)
         LlvmAsync.unpackCapturesIntoWorker(parentLvars, snapCount: qMeta[qb +% 3] as usize, ctxParam: ctxParam, &wLvars, &ir, &bst, &cpool)
         let resSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, retTy)
         LlvmAstLower.lowerBlockIntoSlot(src, tokens, ast, extra, syms, &wLvars, blk: qMeta[qb +% 1], slot: resSlot, targetTy: retTy, &ir, &bst, &cpool)
         LlvmAsync.emitWorkerReturn(ctxParam: ctxParam, resultVal: LlvmBuilder.load(&ir, &bst, resSlot, retTy), &ir, &bst, &cpool)
         LlvmBinPack.flushMeta(bst, &cur)
-        let w0: u64 = LlvmBinPack.packHeader(flags: 17, returnIdentifier: LlvmTy.pointerType().id, pCount: 1, testIdentifier: qMeta[qb])
-        LlvmBinPack.writeRecord(w0, 0xFFFF_FFFF_FFFF_FFFF, (bst[0] as u64) | ((bst[6] as u64) << 32), LlvmTy.pointerType().id as u64, 0, ir, cpool, &binaryOutput, &cur)
+        let w0: u64 = LlvmBinPack.packHeader(flags: 17, returnIdentifier: LlvmTy.pointerType.id, pCount: 1, testIdentifier: qMeta[qb])
+        LlvmBinPack.writeRecord(w0, 0xFFFF_FFFF_FFFF_FFFF, (bst[0] as u64) | ((bst[6] as u64) << 32), LlvmTy.pointerType.id as u64, 0, ir, cpool, &binaryOutput, &cur)
     }
 
     private static fun packPendingAsyncThunks(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ parentLvars: Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {
@@ -171,7 +171,7 @@ pub struct LlvmBinEmit {
 
     private static fun effectiveRetId(_ bst: Span<u32>, _ retId: u32) -> u32 {
         if bst.count >= 211 && bst[210] != 0 {
-            return LlvmTy.regThrow().id
+            return LlvmTy.regThrow.id
         }
         (retId == 13 && bst.count >= 215 && bst[214] >= 45 && bst[214] <= 48) ? bst[214] : retId
     }
@@ -205,7 +205,7 @@ pub struct LlvmBinEmit {
         let pOffset = extra[metadataOffset] as usize
         let pCount = extra[metadataOffset +% 1] as usize
         let ownerToken: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF
-        let returnType: LlvmTy = (AstArena.nodeAux(ast, functionNode) & 16) != 0 ? LlvmTy.userObject() : LlvmProto.resolveTypeOrSelf(src, tokens, ast, syms, symCount: bst[25], ownerToken: ownerToken, typeNode: extra[metadataOffset +% 2])
+        let returnType: LlvmTy = (AstArena.nodeAux(ast, functionNode) & 16) != 0 ? LlvmTy.userObject : LlvmProto.resolveTypeOrSelf(src, tokens, ast, syms, symCount: bst[25], ownerToken: ownerToken, typeNode: extra[metadataOffset +% 2])
         if body == 0 {
             LlvmBinPack.packExternFunction(src, tokens, ast, extra, functionNode: functionNode, pOffset: pOffset, pCount: pCount, returnType: returnType, ir, cpool, &binaryOutput, &cur)
             return
@@ -228,12 +228,12 @@ pub struct LlvmBinEmit {
         LlvmBinEmit.checkTargetReserved(src, tokens, tok: AstArena.nodeToken(ast, functionNode), &bst)
         LlvmBinEmit.bindPackedParams(src, tokens, ast, extra, syms, functionNode: functionNode, ownerToken: ownerToken, &packed, &lvars, &ir, &bst)
         let isInit: bool = (AstArena.nodeAux(ast, functionNode) & 16) != 0
-        let initSelf: LlvmVal = isInit ? LlvmObjOps.bindInitSelf(src, tokens, syms, &ir, &bst, ownerToken: ownerToken, &lvars) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        let initSelf: LlvmVal = isInit ? LlvmObjOps.bindInitSelf(src, tokens, syms, &ir, &bst, ownerToken: ownerToken, &lvars) : LlvmVal(reg: 0, ty: LlvmTy.voidType)
         LlvmAstHelpers.emitCtPrologue(ast, functionNode: functionNode, &ir, &bst, &cpool)
         LlvmSpecGuard.emitRequiresGuards(src, tokens, ast, extra, syms, lvars, functionNode: functionNode, metadataOffset: metadataOffset, &ir, &bst, &cpool)
         let savedRet: u32 = bst[21]
         bst[21] = (!isInit && extra[metadataOffset +% 2] != 0) ? AstArena.nodeToken(ast, extra[metadataOffset +% 2]) : 0xFFFF_FFFF
-        LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, &lvars, body, tailReturn: !LlvmTy.isEquals(returnType, LlvmTy.voidType()), &ir, &bst, &cpool)
+        LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, &lvars, body, tailReturn: !LlvmTy.isEquals(returnType, LlvmTy.voidType), &ir, &bst, &cpool)
         bst[21] = savedRet
         LlvmAstHelpers.emitCtEpilogueIfOpen(&ir, &bst, &cpool)
         LlvmObjOps.emitInitOrDefaultReturn(&ir, &bst, isInit: isInit, initSelf: initSelf, expected: returnType)
@@ -255,8 +255,8 @@ pub struct LlvmBinEmit {
         let spTy: LlvmTy = LlvmProto.paramArraySpanType(ast, extra, iterN: iterN, &bst)
         let sp: LlvmVal = LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: iterN, ty: spTy, &ir, &bst, &cpool)
         let highV: LlvmVal = LlvmBuilder.spanLength(&ir, &bst, sp)
-        let islot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64())
-        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), into: islot, ty: LlvmTy.i64())
+        let islot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64)
+        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0), into: islot, ty: LlvmTy.i64)
         let lc: u32 = LlvmBuilder.nextLabel(&bst)
         let lb: u32 = LlvmBuilder.nextLabel(&bst)
         let ls: u32 = LlvmBuilder.nextLabel(&bst)
@@ -264,8 +264,8 @@ pub struct LlvmBinEmit {
         let le: u32 = LlvmBuilder.nextLabel(&bst)
         LlvmBuilder.br(&ir, &bst, to: lc)
         LlvmBuilder.label(&ir, &bst, lc)
-        let iv: LlvmVal = LlvmBuilder.load(&ir, &bst, islot, LlvmTy.i64())
-        LlvmBuilder.conditionBranch(&ir, &bst, LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpUlt(), iv, highV), thenL: lb, elseL: le)
+        let iv: LlvmVal = LlvmBuilder.load(&ir, &bst, islot, LlvmTy.i64)
+        LlvmBuilder.conditionBranch(&ir, &bst, LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpUlt, iv, highV), thenL: lb, elseL: le)
         LlvmBuilder.label(&ir, &bst, lb)
         LlvmExprLower.lvarBindSSA(src, tokens, AstArena.nodeToken(ast, fnode), LlvmBuilder.loadSpan(&ir, &bst, sp, iv), &lvars, &bst)
         let blk: u32 = AstArena.nodeB(ast, fnode)
@@ -278,10 +278,10 @@ pub struct LlvmBinEmit {
             let sn: u32 = extra[off +% i]
             if i +% 1 == cnt && AstArena.nodeKind(ast, sn) == AstKind.expressionStatement() {
                 let cv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, sn), &ir, &bst, &cpool)
-                let failed: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: bst[75], ty: LlvmTy.pointerType()), LlvmTy.i1())
-                var okV: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals(), failed, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0))
+                let failed: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: bst[75], ty: LlvmTy.pointerType), LlvmTy.i1)
+                var okV: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals, failed, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 0))
                 if cv.ty.id != 0 {
-                    okV = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), LlvmBuilder.coerce(&ir, &bst, cv, to: LlvmTy.i1()), okV)
+                    okV = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd, LlvmBuilder.coerce(&ir, &bst, cv, to: LlvmTy.i1), okV)
                 }
                 LlvmBuilder.conditionBranch(&ir, &bst, okV, thenL: ls, elseL: lf)
             } else {
@@ -290,12 +290,12 @@ pub struct LlvmBinEmit {
         }
         LlvmBuilder.br(&ir, &bst, to: ls)
         LlvmBuilder.label(&ir, &bst, lf)
-        LlvmBuilder.ret(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0), expected: LlvmTy.i1())
+        LlvmBuilder.ret(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 0), expected: LlvmTy.i1)
         LlvmBuilder.label(&ir, &bst, ls)
-        LlvmBuilder.store(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmOp.add(), LlvmBuilder.load(&ir, &bst, islot, LlvmTy.i64()), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1)), into: islot, ty: LlvmTy.i64())
+        LlvmBuilder.store(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmOp.add, LlvmBuilder.load(&ir, &bst, islot, LlvmTy.i64), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 1)), into: islot, ty: LlvmTy.i64)
         LlvmBuilder.br(&ir, &bst, to: lc)
         LlvmBuilder.label(&ir, &bst, le)
-        LlvmBuilder.ret(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1), expected: LlvmTy.i1())
+        LlvmBuilder.ret(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 1), expected: LlvmTy.i1)
     }
 
     private static fun packTestFunction(
@@ -310,7 +310,7 @@ pub struct LlvmBinEmit {
         let tid: u32 = cur[3]
         cur[3] = tid +% 1
         LlvmBuilder.initialize(&bst)
-        bst[24] = LlvmTy.i1().id
+        bst[24] = LlvmTy.i1.id
         bst[26] = cur.count >= 10 ? cur[9] : 0
         LlvmAstLower.initTestFailSlot(&ir, &bst)
         if AstArena.nodeAux(ast, testNode) == 1 {
@@ -319,10 +319,10 @@ pub struct LlvmBinEmit {
             LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, testNode), tailReturn: true, &ir, &bst, &cpool)
         }
         if bst[3] == 0 {
-            LlvmAstLower.emitTestReturn(LlvmVal(reg: 0, ty: LlvmTy.voidType()), isVoidVal: true, expected: LlvmTy.i1(), &ir, &bst)
+            LlvmAstLower.emitTestReturn(LlvmVal(reg: 0, ty: LlvmTy.voidType), isVoidVal: true, expected: LlvmTy.i1, &ir, &bst)
         }
         LlvmBinPack.flushMeta(bst, &cur)
-        let w0: u64 = LlvmBinPack.packHeader(flags: 2, returnIdentifier: LlvmTy.i1().id, pCount: 0, testIdentifier: tid)
+        let w0: u64 = LlvmBinPack.packHeader(flags: 2, returnIdentifier: LlvmTy.i1.id, pCount: 0, testIdentifier: tid)
         let titleTok: u32 = AstArena.nodeToken(ast, testNode)
         let w1: u64 = 0xFFFF_FFFF | ((titleTok as u64) << 32)
         let w2: u64 = (bst[0] as u64) | ((bst[6] as u64) << 32)

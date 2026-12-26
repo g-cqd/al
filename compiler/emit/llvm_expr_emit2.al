@@ -53,7 +53,7 @@ pub struct LlvmExprEmit2 {
         outMeta[0] = 1
         outMeta[1] = isMapped ? 1 : 0
         outMeta[2] = argExpr
-        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 
     /// Emits heap or mapped `Span<T>` allocation call for a pre-lowered element count `cntRaw`.
@@ -61,11 +61,11 @@ pub struct LlvmExprEmit2 {
         ty: LlvmTy, isMapped: bool, cntRaw: LlvmVal,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        let argVal: LlvmVal = LlvmBuilder.coerce(&ir, &bst, cntRaw, to: LlvmTy.i64())
+        let argVal: LlvmVal = LlvmBuilder.coerce(&ir, &bst, cntRaw, to: LlvmTy.i64)
         var ar = Span<u32>(stack: 2)
         var at = Span<u32>(stack: 2)
         ar[0] = argVal.reg
-        at[0] = LlvmTy.i64().id
+        at[0] = LlvmTy.i64.id
         LlvmRaii.noteSpanAlloc(isMapped: isMapped, styId: ty.id, &bst)
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmExprP3.synthHeapToken(isMapped: isMapped, styId: ty.id), ar, at, argc: 1, returnType: ty)
     }
@@ -102,7 +102,7 @@ pub struct LlvmExprEmit2 {
             outMeta[0] = 2
             outMeta[1] = AstArena.nodeA(ast, aw)
             outMeta[2] = AstArena.nodeA(ast, extra[argOff +% 1])
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let rawLbl: u32 = AstArena.nodeToken(ast, aw)
         let lblTok: u32 = rawLbl > 0 ? (rawLbl -% 1) : 0xFFFF_FFFF
@@ -115,7 +115,7 @@ pub struct LlvmExprEmit2 {
         outMeta[0] = 1
         outMeta[1] = isMapped ? 1 : 0
         outMeta[2] = AstArena.nodeA(ast, aw)
-        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 
     /// Emits inline `Span(ptr, count:)` / `Span<T>(ptr, count:)` from pre-evaluated `(ptrRaw, cntRaw)` via `MK_SPAN`.
@@ -133,14 +133,14 @@ pub struct LlvmExprEmit2 {
         isInclusive: bool, ptrV: LlvmVal, lowV: LlvmVal, rawHigh: LlvmVal,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        let lo: LlvmVal = LlvmBuilder.coerce(&ir, &bst, lowV, to: LlvmTy.i64())
-        let hi: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rawHigh, to: LlvmTy.i64())
-        var ok: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpUle(), lo, hi)
+        let lo: LlvmVal = LlvmBuilder.coerce(&ir, &bst, lowV, to: LlvmTy.i64)
+        let hi: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rawHigh, to: LlvmTy.i64)
+        var ok: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpUle, lo, hi)
         var hiEnd: LlvmVal = hi
         if isInclusive {
-            let maxV: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0xFFFF_FFFF_FFFF_FFFF)
-            ok = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), ok, LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpUlt(), hi, maxV))
-            hiEnd = LlvmBuilder.binop(&ir, &bst, LlvmOp.add(), hi, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1))
+            let maxV: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0xFFFF_FFFF_FFFF_FFFF)
+            ok = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd, ok, LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpUlt, hi, maxV))
+            hiEnd = LlvmBuilder.binop(&ir, &bst, LlvmOp.add, hi, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 1))
         }
         let lOk: u32 = LlvmBuilder.nextLabel(&bst)
         let lBad: u32 = LlvmBuilder.nextLabel(&bst)
@@ -148,10 +148,10 @@ pub struct LlvmExprEmit2 {
         LlvmBuilder.label(&ir, &bst, lBad)
         var ar = Span<u32>(stack: 1)
         var at = Span<u32>(stack: 1)
-        let _t: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF95, ar, at, argc: 0, returnType: LlvmTy.voidType())
+        let _t: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF95, ar, at, argc: 0, returnType: LlvmTy.voidType)
         LlvmBuilder.br(&ir, &bst, to: lOk)
         LlvmBuilder.label(&ir, &bst, lOk)
-        let newLen: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.sub(), hiEnd, lo)
+        let newLen: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.sub, hiEnd, lo)
         let basePtr: LlvmVal = LlvmBuilder.ptrElementPointer(&ir, &bst, ptrV, lo)
         LlvmExprP4.emitMakeSpan(&ir, &bst, ptrVal: basePtr, countVal: newLen, spanTy: LlvmExprP4.ptrToSpanTy(ptrV.ty))
     }
@@ -219,7 +219,7 @@ pub struct LlvmExprEmit2 {
         if si.ty.id != 6 {
             return false
         }
-        let fnReg: u32 = si.reg < 0x10000 ? LlvmBuilder.load(&ir, &bst, LlvmVal(reg: si.reg, ty: LlvmTy.pointerType()), LlvmTy.pointerType()).reg : (si.reg & 0xFFFF)
+        let fnReg: u32 = si.reg < 0x10000 ? LlvmBuilder.load(&ir, &bst, LlvmVal(reg: si.reg, ty: LlvmTy.pointerType), LlvmTy.pointerType).reg : (si.reg & 0xFFFF)
         let fMeta: u32 = LlvmObjOps.lvarOwner(src, tokens, nt, lvars, bst)
         outInfo[0] = fnReg
         outInfo[1] = (fMeta & 0x8000_0000) != 0 ? (fMeta & 0xFFFF) : 0
@@ -250,15 +250,15 @@ pub struct LlvmExprEmit2 {
         if l.ty.id >= 2 && l.ty.id <= 5 && r.ty.id >= 2 && r.ty.id <= 5 {
             return LlvmBuilder.binopNuw(&ir, &bst, l, r)
         }
-        (LlvmTy.isSigned(l.ty) && LlvmTy.isSigned(r.ty) && l.ty.id != 17 && r.ty.id != 17) ? LlvmBuilder.binopNsw(&ir, &bst, l, r) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        (LlvmTy.isSigned(l.ty) && LlvmTy.isSigned(r.ty) && l.ty.id != 17 && r.ty.id != 17) ? LlvmBuilder.binopNsw(&ir, &bst, l, r) : LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 
     private static fun tryEmitPtrArith(op: u32, l: LlvmVal, r: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         if !LlvmTy.isAnyPtr(l.ty) || LlvmTy.intBits(r.ty) == 0 || (op != 52 && op != 53 && op != 57 && op != 58) {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
-        let idx: LlvmVal = LlvmBuilder.coerce(&ir, &bst, r, to: LlvmTy.i64())
-        let off: LlvmVal = (op == 53 || op == 58) ? LlvmBuilder.binop(&ir, &bst, LlvmOp.sub(), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), idx) : idx
+        let idx: LlvmVal = LlvmBuilder.coerce(&ir, &bst, r, to: LlvmTy.i64)
+        let off: LlvmVal = (op == 53 || op == 58) ? LlvmBuilder.binop(&ir, &bst, LlvmOp.sub, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0), idx) : idx
         LlvmBuilder.ptrElementPointer(&ir, &bst, l, off)
     }
 
@@ -272,7 +272,7 @@ pub struct LlvmExprEmit2 {
         if egV.ty.id != 0 { return egV }
         if op == 52 && !isCt { return LlvmExprEmit2.tryEmitNoWrapAdd(l: l, r: r, &ir, &bst) }
         if op == 55 { return LlvmPco.tryEmitNarrowBarrett(src, tokens, ast, node: node, l: l, &ir, &bst) }
-        op == 56 ? LlvmPcoMonoid.tryEmitTheoryMod(src, tokens, ast, node: node, l: l, r: r, isCtFn: isCt, &ir, &bst) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        op == 56 ? LlvmPcoMonoid.tryEmitTheoryMod(src, tokens, ast, node: node, l: l, r: r, isCtFn: isCt, &ir, &bst) : LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 
     pub static fun finishBinaryOp(
@@ -375,11 +375,11 @@ pub struct LlvmExprEmit2 {
         if spKind != 0 {
             outKind[0] = 2
             outKind[1] = spKind
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         outKind[0] = 0
         outKind[1] = exp.id
-        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 
     /// Resolves `RawBuf` generic call metadata (`outInfo = [gk, ec]`).
@@ -390,26 +390,26 @@ pub struct LlvmExprEmit2 {
     ) -> LlvmVal {
         outInfo[0] = 0
         if (rtk != 1 && rtk != 11) || AstArena.nodeToken(ast, node) == 0 {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let gk: u32 = LlvmExprP4.rawBufGenericKind(src, tokens, nameToken: nameToken)
         if gk == 0 {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let ec: u32 = LlvmExprP4.rawBufElemCode(src, tokens, etok: AstArena.nodeToken(ast, node))
         if ec == 99 {
             LlvmEmitErr.record(&bst, code: LlvmEmitErr.unsupportedRawOrAtomic(), tok: AstArena.nodeToken(ast, node))
             outInfo[0] = 1
-            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
+            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0)
         }
         if gk == 4 {
             outInfo[0] = 1
-            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), LlvmExprP4.rawBufElemBytes(ec))
+            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, LlvmExprP4.rawBufElemBytes(ec))
         }
         outInfo[0] = 2
         outInfo[1] = gk
         outInfo[2] = ec
-        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 
     /// Resolves `Atomic<T>` method metadata on `recvN` (`0` = not atomic, `1` = error, `2` = ready).

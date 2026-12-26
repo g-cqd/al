@@ -86,25 +86,25 @@ pub struct LlvmExprP3 {
 
     pub static fun simd4MethodArgType(synthTok: u32, argIdx: usize, rawTy: LlvmTy) -> LlvmTy {
         if synthTok == 0xFFFF_FFD3 || synthTok == 0xFFFF_FFD4 || synthTok == 0xFFFF_FF10 || synthTok == 0xFFFF_FF1E || synthTok == 0xFFFF_FF1F {
-            return LlvmTy.i32()
+            return LlvmTy.i32
         }
         if synthTok == 0xFFFF_FF16 || synthTok == 0xFFFF_FF17 {
-            return LlvmTy.simd16()
+            return LlvmTy.simd16
         }
         if synthTok == 0xFFFF_FFD9 {
-            return argIdx == 0 ? rawTy : LlvmTy.i64()
+            return argIdx == 0 ? rawTy : LlvmTy.i64
         }
-        LlvmTy.simd4()
+        LlvmTy.simd4
     }
 
     pub static fun simd4F32MethodArgType(synthTok: u32, argIdx: usize, rawTy: LlvmTy) -> LlvmTy {
         if synthTok == 0xFFFF_FF25 {
-            return LlvmTy.i32()
+            return LlvmTy.i32
         }
         if synthTok == 0xFFFF_FF24 {
-            return argIdx == 0 ? rawTy : LlvmTy.i64()
+            return argIdx == 0 ? rawTy : LlvmTy.i64
         }
-        LlvmTy.simd4F32()
+        LlvmTy.simd4F32
     }
 
     pub static fun synthSimd2ExtToken(_ src: Span<u8>, _ tok: u64) -> u32 {
@@ -142,47 +142,47 @@ pub struct LlvmExprP3 {
 
     pub static fun simd16ReturnType(_ synthTok: u32) -> LlvmTy {
         if synthTok == 0xFFFF_FFCE {
-            return LlvmTy.voidType()
+            return LlvmTy.voidType
         }
         if synthTok == 0xFFFF_FFC8 {
-            return LlvmTy.simd4()
+            return LlvmTy.simd4
         }
         if synthTok == 0xFFFF_FFC3 {
-            return LlvmTy.i32()
+            return LlvmTy.i32
         }
         if synthTok == 0xFFFF_FFC7 {
-            return LlvmTy.i64()
+            return LlvmTy.i64
         }
-        (synthTok == 0xFFFF_FFE6 || synthTok == 0xFFFF_FFE7) ? LlvmTy.i1() : LlvmTy.simd16()
+        (synthTok == 0xFFFF_FFE6 || synthTok == 0xFFFF_FFE7) ? LlvmTy.i1 : LlvmTy.simd16
     }
 
     pub static fun simd16MethodArgType(synthTok: u32, argIdx: usize) -> LlvmTy {
         if synthTok == 0xFFFF_FFCC || synthTok == 0xFFFF_FFCD {
-            return LlvmTy.i8()
+            return LlvmTy.i8
         }
         if synthTok == 0xFFFF_FFCE {
-            return argIdx == 0 ? LlvmTy.spanU8() : LlvmTy.i64()
+            return argIdx == 0 ? LlvmTy.spanU8 : LlvmTy.i64
         }
-        LlvmTy.simd16()
+        LlvmTy.simd16
     }
 
     pub static fun simd2MethodArgType(synthTok: u32, argIdx: usize, rawTy: LlvmTy) -> LlvmTy {
         if synthTok == 0xFFFF_FFB0 {
-            return LlvmTy.i32()
+            return LlvmTy.i32
         }
         if synthTok == 0xFFFF_FFA9 || synthTok == 0xFFFF_FFAA {
-            return LlvmTy.simd4()
+            return LlvmTy.simd4
         }
         if synthTok == 0xFFFF_FFAC || synthTok == 0xFFFF_FFAD {
-            return LlvmTy.i64()
+            return LlvmTy.i64
         }
         if synthTok == 0xFFFF_FFA1 {
-            return argIdx == 0 ? LlvmTy.simd2() : LlvmTy.i64()
+            return argIdx == 0 ? LlvmTy.simd2 : LlvmTy.i64
         }
         if synthTok == 0xFFFF_FFB6 {
-            return argIdx == 0 ? rawTy : LlvmTy.i64()
+            return argIdx == 0 ? rawTy : LlvmTy.i64
         }
-        LlvmTy.simd2()
+        LlvmTy.simd2
     }
 
     pub static fun isDeallocateCall(_ src: Span<u8>, _ tokens: Span<u64>, sv: LlvmVal, nameToken: u32) -> bool {
@@ -192,13 +192,13 @@ pub struct LlvmExprP3 {
 
     pub static fun hasherWantType(_ id: u32) -> LlvmTy {
         switch id {
-            case 7 { LlvmTy.spanU8() }
-            case 1 { LlvmTy.i1() }
-            case 2 { LlvmTy.i8() }
-            case 14 { LlvmTy.si32() }
-            case 4 { LlvmTy.i32() }
-            case 15 { LlvmTy.si64() }
-            default { LlvmTy.i64() }
+            case 7 { LlvmTy.spanU8 }
+            case 1 { LlvmTy.i1 }
+            case 2 { LlvmTy.i8 }
+            case 14 { LlvmTy.si32 }
+            case 4 { LlvmTy.i32 }
+            case 15 { LlvmTy.si64 }
+            default { LlvmTy.i64 }
         }
     }
 
@@ -223,8 +223,8 @@ pub struct LlvmExprP3 {
         var at = Span<u32>(stack: 2)
         ar[0] = sv.reg
         at[0] = sv.ty.id
-        let _d: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF60, ar, at, argc: 1, returnType: LlvmTy.voidType())
-        LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType())
+        let _d: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF60, ar, at, argc: 1, returnType: LlvmTy.voidType)
+        LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType)
     }
 
     pub static fun isHasherCombineCall(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, nameToken: u32, argc: usize) -> bool {
@@ -344,11 +344,11 @@ pub struct LlvmExprP3 {
             LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonPlaceInout(), tok: info[0])
             return
         }
-        let bptr = LlvmVal(reg: bslot.reg & 0xFFFF, ty: LlvmTy.pointerType())
-        let updated: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: tmpReg, ty: LlvmTy.pointerType()), LlvmTy.userObject())
-        let curObj: LlvmVal = LlvmBuilder.load(&ir, &bst, bptr, LlvmTy.userObject())
+        let bptr = LlvmVal(reg: bslot.reg & 0xFFFF, ty: LlvmTy.pointerType)
+        let updated: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: tmpReg, ty: LlvmTy.pointerType), LlvmTy.userObject)
+        let curObj: LlvmVal = LlvmBuilder.load(&ir, &bst, bptr, LlvmTy.userObject)
         let nextObj: LlvmVal = LlvmObjOps.objectSetRange(&ir, &bst, curObj, fieldIndex: info[1], width: info[2], updated)
-        LlvmBuilder.store(&ir, &bst, nextObj, into: bptr, ty: LlvmTy.userObject())
+        LlvmBuilder.store(&ir, &bst, nextObj, into: bptr, ty: LlvmTy.userObject)
     }
 
     pub static fun testAssertKind(
@@ -372,40 +372,40 @@ pub struct LlvmExprP3 {
 
     private static fun spanSmallElemType(_ src: Span<u8>, _ t: u64) -> LlvmTy {
         if AstArena.tokenIsWord(src, t, 0x363175, len: 3) {
-            return LlvmTy.spanU16()
+            return LlvmTy.spanU16
         }
         if AstArena.tokenIsWord(src, t, 0x363169, len: 3) {
-            return LlvmTy.spanI16()
+            return LlvmTy.spanI16
         }
         if AstArena.tokenIsWord(src, t, 0x3869, len: 2) {
-            return LlvmTy.spanI8()
+            return LlvmTy.spanI8
         }
         let off: usize = tokenOffset(t)
-        (off < src.count && src[off] >= 65 && src[off] <= 90) ? LlvmTy.spanObj() : LlvmTy.spanU8()
+        (off < src.count && src[off] >= 65 && src[off] <= 90) ? LlvmTy.spanObj : LlvmTy.spanU8
     }
 
     pub static fun spanElemType(_ src: Span<u8>, _ tokens: Span<u64>, etok: u32) -> LlvmTy {
         if (etok as usize) >= tokens.count {
-            return LlvmTy.spanU8()
+            return LlvmTy.spanU8
         }
         let t: u64 = tokens[etok as usize]
         if AstArena.tokenIsWord(src, t, 0x343666, len: 3) {
-            return LlvmTy.spanF64()
+            return LlvmTy.spanF64
         }
         if AstArena.tokenIsWord(src, t, 0x323366, len: 3) {
-            return LlvmTy.spanF32()
+            return LlvmTy.spanF32
         }
         if AstArena.tokenIsWord(src, t, 0x343669, len: 3) {
-            return LlvmTy.spanI64()
+            return LlvmTy.spanI64
         }
         if AstArena.tokenIsWord(src, t, 0x323369, len: 3) {
-            return LlvmTy.spanI32()
+            return LlvmTy.spanI32
         }
         if AstArena.tokenIsWord(src, t, 0x343675, len: 3) || AstArena.tokenIsWord(src, t, 0x657A697375, len: 5) {
-            return LlvmTy.spanU64()
+            return LlvmTy.spanU64
         }
         if AstArena.tokenIsWord(src, t, 0x323375, len: 3) {
-            return LlvmTy.spanU32()
+            return LlvmTy.spanU32
         }
         LlvmExprP3.spanSmallElemType(src, t)
     }
@@ -472,8 +472,8 @@ test "LlvmExprP3 SIMD method arg & return type decoders are consistent" {
     let rI32: LlvmTy = LlvmExprP3.simd16ReturnType(0xFFFF_FFC3)
     let rBool: LlvmTy = LlvmExprP3.simd16ReturnType(0xFFFF_FFE6)
     let rVec: LlvmTy = LlvmExprP3.simd16ReturnType(0xFFFF_FF61)
-    let a4: LlvmTy = LlvmExprP3.simd4MethodArgType(0xFFFF_FFD3, argIdx: 0, rawTy: LlvmTy.i32())
-    let af: LlvmTy = LlvmExprP3.simd4F32MethodArgType(0xFFFF_FF25, argIdx: 0, rawTy: LlvmTy.f32())
-    expect(rVoid.id == 0 && rI32.id == LlvmTy.i32().id && rBool.id == LlvmTy.i1().id && rVec.id == LlvmTy.simd16().id)
-    expect(a4.id == LlvmTy.i32().id && af.id == LlvmTy.i32().id)
+    let a4: LlvmTy = LlvmExprP3.simd4MethodArgType(0xFFFF_FFD3, argIdx: 0, rawTy: LlvmTy.i32)
+    let af: LlvmTy = LlvmExprP3.simd4F32MethodArgType(0xFFFF_FF25, argIdx: 0, rawTy: LlvmTy.f32)
+    expect(rVoid.id == 0 && rI32.id == LlvmTy.i32.id && rBool.id == LlvmTy.i1.id && rVec.id == LlvmTy.simd16.id)
+    expect(a4.id == LlvmTy.i32.id && af.id == LlvmTy.i32.id)
 }
