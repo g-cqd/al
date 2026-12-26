@@ -108,43 +108,52 @@ pub struct TurboQuant: Sendable {
             buf[i +% 3] = b1 - b3
             i +%= 4
         }
-        // Stages h = 4, 8, ..., dim/2 via 4-wide NEON SIMD
-        var h: usize = 4
+        // Stage h = 4 via 4-wide Simd4<f32>
+        var base4: usize = 0
+        for base4 < dim limit 65_536 {
+            let lo4 = Simd4<f32>.load(buf, at: base4)
+            let hi4 = Simd4<f32>.load(buf, at: base4 +% 4)
+            (lo4 + hi4).store(&buf, at: base4)
+            (lo4 - hi4).store(&buf, at: base4 +% 4)
+            base4 +%= 8
+        }
+        // Stages h = 8, 16, ..., dim/2 via 256-bit Simd8<f32> (AVX2 %ymm / RVV / 2xNEON)
+        var h: usize = 8
         for h < dim limit 20 {
             let step: usize = h << 1
             var base: usize = 0
             for base < dim limit 65_536 {
                 var j: usize = 0
-                for j < h limit 65_536 {
-                    let lo = Simd4<f32>.load(buf, at: base +% j)
-                    let hi = Simd4<f32>.load(buf, at: base +% j +% h)
-                    lo.add(hi).store(&buf, at: base +% j)
-                    lo.sub(hi).store(&buf, at: base +% j +% h)
-                    j +%= 4
+                for j < h limit 32_768 {
+                    let lo: Simd8<f32> = Simd8<f32>.load(buf, base +% j)
+                    let hi: Simd8<f32> = Simd8<f32>.load(buf, base +% j +% h)
+                    (lo + hi).store(&buf, base +% j)
+                    (lo - hi).store(&buf, base +% j +% h)
+                    j +%= 8
                 }
                 base +%= step
             }
             h = step
         }
-        let invSqrt = Simd4<f32>.splat(1.0 / FloatMath.sqrt(dim as f32))
+        let invSqrt8: Simd8<f32> = Simd8<f32>.splat(1.0 / FloatMath.sqrt(dim as f32))
         var k: usize = 0
-        for k < dim limit 65_536 {
-            Simd4<f32>.load(buf, at: k).mul(invSqrt).store(&buf, at: k)
-            k +%= 4
+        for k < dim limit 32_768 {
+            (Simd8<f32>.load(buf, k) * invSqrt8).store(&buf, k)
+            k +%= 8
         }
         true
     }
 
-    /// Applies randomized orthogonal preconditioning `out = (H * D / sqrt(d)) * src` (preserves inner products exactly).
+    /// Applies randomized orthogonal preconditioning `out = (H * D / sqrt(d)) * src` via 256-bit `Simd8<f32>`.
     pub static fun rotateOrthogonal(_ src: Span<f32>, _ signs: Span<f32>, dim: usize, out: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
         if !TurboQuant.isPowerOfTwoDim(dim) || dim > src.count || dim > signs.count || dim > out.count {
             return false
         }
         var k: usize = 0
-        for k < dim limit 65_536 {
-            Simd4<f32>.load(src, at: k).mul(Simd4<f32>.load(signs, at: k)).store(&out, at: k)
-            k +%= 4
+        for k < dim limit 32_768 {
+            (Simd8<f32>.load(src, k) * Simd8<f32>.load(signs, k)).store(&out, k)
+            k +%= 8
         }
         TurboQuant.fwhtInPlace(&out, dim: dim)
     }
@@ -202,10 +211,10 @@ pub struct TurboQuant: Sendable {
         }
         let invNorm: f32 = 1.0 / norm
         var k: usize = 0
-        let vInv = Simd4<f32>.splat(invNorm)
-        for k < dim limit 65_536 {
-            Simd4<f32>.load(vec, at: k).mul(vInv).mul(Simd4<f32>.load(signs, at: k)).store(&rotScratch, at: k)
-            k +%= 4
+        let vInv8: Simd8<f32> = Simd8<f32>.splat(invNorm)
+        for k < dim limit 32_768 {
+            (Simd8<f32>.load(vec, k) * vInv8 * Simd8<f32>.load(signs, k)).store(&rotScratch, k)
+            k +%= 8
         }
         let _ok: bool = TurboQuant.fwhtInPlace(&rotScratch, dim: dim)
         var dotUX: f32 = 0.0

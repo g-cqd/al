@@ -31,24 +31,20 @@ pub enum PoolingMode: u32 {
 
 /// `al` embedding pooling, Matryoshka L2 normalization, and SIMD Top-K cosine retrieval engine.
 pub struct Embeddings: Sendable {
-    /// Normalizes `vec[0..dim)` in place to unit L2 norm (`v / max(||v||_2, 1e-12)`) using 4-wide NEON SIMD.
+    /// Normalizes `vec[0..dim)` in place to unit L2 norm (`v / max(||v||_2, 1e-12)`) using 256-bit `Simd8<f32>`.
     pub static fun l2NormalizeInPlace(vec: inout Span<f32>, dim: usize) -> bool
     spec { effects no_alloc, no_recursion } {
-        if dim == 0 || dim > vec.count {
-            return false
-        }
+        if dim == 0 || dim > vec.count { return false }
         let norm: f32 = FloatMath.sqrt(dotF32(vec, vec, count: dim))
-        if norm <= 0.000000000001 || !FloatMath.isFinite(norm) {
-            return false
-        }
+        if norm <= 0.000000000001 || !FloatMath.isFinite(norm) { return false }
         let inv: f32 = 1.0 / norm
-        let vInv = Simd4<f32>.splat(inv)
+        let vInv8: Simd8<f32> = Simd8<f32>.splat(inv)
         var i: usize = 0
-        for i +% 4 <= dim limit 262_144 {
-            Simd4<f32>.load(vec, at: i).mul(vInv).store(&vec, at: i)
-            i +%= 4
+        for i +% 8 <= dim limit 131_072 {
+            (Simd8<f32>.load(vec, i) * vInv8).store(&vec, i)
+            i +%= 8
         }
-        for i < dim limit 4 {
+        for i < dim limit 8 {
             vec[i] = vec[i] * inv
             i +%= 1
         }
@@ -57,41 +53,36 @@ pub struct Embeddings: Sendable {
 
     private static fun copySlice(_ src: Span<f32>, srcOff: usize, outDim: usize, out: inout Span<f32>)
     spec { effects no_alloc, no_recursion } {
-        for d in 0..outDim {
-            out[d] = src[srcOff +% d]
-        }
+        for d in 0..outDim { out[d] = src[srcOff +% d] }
     }
 
     private static fun poolMeanSimd(_ hidden: Span<f32>, seqLen: usize, hiddenDim: usize, outDim: usize, weighted: bool, out: inout Span<f32>)
     spec { effects no_alloc, no_recursion } {
-        for d in 0..outDim {
-            out[d] = 0.0
-        }
+        for d in 0..outDim { out[d] = 0.0 }
         var totalWeight: f32 = 0.0
         for t in 0..seqLen {
             let w: f32 = weighted ? ((t +% 1) as f32) : 1.0
             totalWeight += w
             let rowOff: usize = t *% hiddenDim
-            let vw = Simd4<f32>.splat(w)
+            let vw8: Simd8<f32> = Simd8<f32>.splat(w)
             var d: usize = 0
-            for d +% 4 <= outDim limit 65_536 {
-                let cur = Simd4<f32>.load(out, at: d)
-                let vx = Simd4<f32>.load(hidden, at: rowOff +% d)
-                vx.fma(vw, cur).store(&out, at: d)
-                d +%= 4
+            for d +% 8 <= outDim limit 32_768 {
+                let cur: Simd8<f32> = Simd8<f32>.load(out, d)
+                Simd8<f32>.load(hidden, rowOff +% d).fma(vw8, cur).store(&out, d)
+                d +%= 8
             }
-            for d < outDim limit 4 {
+            for d < outDim limit 8 {
                 out[d] = Math.fma32(w, hidden[rowOff +% d], out[d])
                 d +%= 1
             }
         }
-        let invW = Simd4<f32>.splat(1.0 / totalWeight)
+        let invW8: Simd8<f32> = Simd8<f32>.splat(1.0 / totalWeight)
         var d: usize = 0
-        for d +% 4 <= outDim limit 65_536 {
-            Simd4<f32>.load(out, at: d).mul(invW).store(&out, at: d)
-            d +%= 4
+        for d +% 8 <= outDim limit 32_768 {
+            (Simd8<f32>.load(out, d) * invW8).store(&out, d)
+            d +%= 8
         }
-        for d < outDim limit 4 {
+        for d < outDim limit 8 {
             out[d] = out[d] / totalWeight
             d +%= 1
         }

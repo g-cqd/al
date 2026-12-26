@@ -17,8 +17,8 @@ pub linear struct TrackedResource {
 
     pub consuming fun release() {
         unsafe {
-            let cur: u64 = UnsafeRawBuffer.load<u64>(UnsafeRawBuffer.u64ToPointer(self.ptr), at: 0)
-            UnsafeRawBuffer.store<u64>(UnsafeRawBuffer.u64ToPointer(self.ptr), at: 0, cur +% 1)
+            let cur: u64 = UnsafeRawBuffer.load<u64>(self.ptr as Str, at: 0)
+            UnsafeRawBuffer.store<u64>(self.ptr as Str, at: 0, cur +% 1)
         }
     }
 }
@@ -33,8 +33,8 @@ pub linear struct OrderRecorder {
 
     pub consuming fun release() {
         unsafe {
-            let cur: u64 = UnsafeRawBuffer.load<u64>(UnsafeRawBuffer.u64ToPointer(self.ptr), at: 0)
-            UnsafeRawBuffer.store<u64>(UnsafeRawBuffer.u64ToPointer(self.ptr), at: 0, cur *% 10 +% self.tag)
+            let cur: u64 = UnsafeRawBuffer.load<u64>(self.ptr as Str, at: 0)
+            UnsafeRawBuffer.store<u64>(self.ptr as Str, at: 0, cur *% 10 +% self.tag)
         }
     }
 }
@@ -78,8 +78,8 @@ fun lifoDeferAndRaii(_ logAddr: u64) {
     let _first = OrderRecorder.open(logAddr, tag: 1)
     defer {
         unsafe {
-            let cur: u64 = UnsafeRawBuffer.load<u64>(UnsafeRawBuffer.u64ToPointer(logAddr), at: 0)
-            UnsafeRawBuffer.store<u64>(UnsafeRawBuffer.u64ToPointer(logAddr), at: 0, cur *% 10 +% 2)
+            let cur: u64 = UnsafeRawBuffer.load<u64>(logAddr as Str, at: 0)
+            UnsafeRawBuffer.store<u64>(logAddr as Str, at: 0, cur *% 10 +% 2)
         }
     }
     let _third = OrderRecorder.open(logAddr, tag: 3)

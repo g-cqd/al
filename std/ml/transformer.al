@@ -167,16 +167,15 @@ pub struct HfTransformer: Sendable {
         true
     }
 
-    private static fun attendOneHead(
+    private static fun computeHeadScores(
         _ kvLayout: KvCacheLayout, layer: usize, pos: usize, qHead: usize, kvHead: usize, scale: f32,
-        _ qVec: Span<f32>, _ kCache: Span<f32>, _ vCache: Span<f32>,
-        scores: inout Span<f32>, attnOut: inout Span<f32>
+        _ qVec: Span<f32>, _ kCache: Span<f32>, scores: inout Span<f32>
     ) -> bool
     spec { effects no_alloc, no_recursion } {
         let hd: usize = kvLayout.headDim
         let qOff: usize = qHead *% hd
         let seqLen: usize = pos +% 1
-        if seqLen > scores.count || qOff +% hd > qVec.count || qOff +% hd > attnOut.count {
+        if seqLen > scores.count || qOff +% hd > qVec.count {
             return false
         }
         let qSlice: Span<f32> = qVec[qOff..(qOff +% hd)]
@@ -185,7 +184,18 @@ pub struct HfTransformer: Sendable {
             let kSlice: Span<f32> = kCache[kOff..(kOff +% hd)]
             scores[t] = dotF32(qSlice, kSlice, count: hd) * scale
         }
-        if !NnOps.softmaxInPlace(&scores, count: seqLen) {
+        NnOps.softmaxInPlace(&scores, count: seqLen)
+    }
+
+    private static fun accumulateHeadValues(
+        _ kvLayout: KvCacheLayout, layer: usize, pos: usize, qHead: usize, kvHead: usize,
+        _ scores: Span<f32>, _ vCache: Span<f32>, attnOut: inout Span<f32>
+    ) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let hd: usize = kvLayout.headDim
+        let qOff: usize = qHead *% hd
+        let seqLen: usize = pos +% 1
+        if seqLen > scores.count || qOff +% hd > attnOut.count {
             return false
         }
         for d in 0..hd {
@@ -220,11 +230,33 @@ pub struct HfTransformer: Sendable {
         let invSqrtD: f32 = 1.0 / FloatMath.sqrt(cfg.headDim as f32)
         for qh in 0..cfg.numHeads {
             let kvh: usize = qh / groupSize
-            if !HfTransformer.attendOneHead(kvLayout, layer: layer, pos: pos, qHead: qh, kvHead: kvh, scale: invSqrtD, qVec, kCache, vCache, &scores, &attnOut) {
+            if !HfTransformer.computeHeadScores(kvLayout, layer: layer, pos: pos, qHead: qh, kvHead: kvh, scale: invSqrtD, qVec, kCache, &scores) {
+                return false
+            }
+            if !HfTransformer.accumulateHeadValues(kvLayout, layer: layer, pos: pos, qHead: qh, kvHead: kvh, scores, vCache, &attnOut) {
                 return false
             }
         }
         true
+    }
+
+    private static fun projectQKV(
+        _ cfg: HfModelConfig, _ weights: Span<f32>, _ lo: HfLayerOffsets,
+        pos: usize, _ invFreq: Span<f32>, _ normBuf: Span<f32>,
+        scratch: inout Span<f32>, _ sc: HfScratchLayout
+    ) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let h: usize = cfg.hiddenSize
+        let qDim: usize = cfg.numHeads *% cfg.headDim
+        let kvDim: usize = cfg.numKvHeads *% cfg.headDim
+        var qBuf: Span<f32> = scratch[sc.qOff..(sc.qOff +% qDim)]
+        var kBuf: Span<f32> = scratch[sc.kOff..(sc.kOff +% kvDim)]
+        var vBuf: Span<f32> = scratch[sc.vOff..(sc.vOff +% kvDim)]
+        let ok: bool = NnOps.matVecF32(weights, wOffset: lo.qProj, normBuf, rows: qDim, cols: h, &qBuf)
+            && NnOps.matVecF32(weights, wOffset: lo.kProj, normBuf, rows: kvDim, cols: h, &kBuf)
+            && NnOps.matVecF32(weights, wOffset: lo.vProj, normBuf, rows: kvDim, cols: h, &vBuf)
+        ok && RotaryEmbedding.applyNeoX(&qBuf, numHeads: cfg.numHeads, headDim: cfg.headDim, pos: pos, invFreq)
+            && RotaryEmbedding.applyNeoX(&kBuf, numHeads: cfg.numKvHeads, headDim: cfg.headDim, pos: pos, invFreq)
     }
 
     private static fun attentionSublayer(
@@ -238,25 +270,29 @@ pub struct HfTransformer: Sendable {
         let qDim: usize = cfg.numHeads *% cfg.headDim
         let kvDim: usize = cfg.numKvHeads *% cfg.headDim
         var normBuf: Span<f32> = scratch[sc.normOff..(sc.normOff +% h)]
-        var qBuf: Span<f32> = scratch[sc.qOff..(sc.qOff +% qDim)]
-        var kBuf: Span<f32> = scratch[sc.kOff..(sc.kOff +% kvDim)]
-        var vBuf: Span<f32> = scratch[sc.vOff..(sc.vOff +% kvDim)]
+        let inW: Span<f32> = weights[lo.inputNorm..(lo.inputNorm +% h)]
+        if !NnOps.rmsNorm(x, inW, count: h, eps: rmsEps, unitOffset: cfg.family == 5, &normBuf) { return false }
+        if !HfTransformer.projectQKV(cfg, weights, lo, pos: pos, invFreq, normBuf, &scratch, sc) { return false }
+        if cfg.numKvHeads == 0 || (cfg.numHeads % cfg.numKvHeads) != 0 { return false }
+        let qBuf: Span<f32> = scratch[sc.qOff..(sc.qOff +% qDim)]
+        let kBuf: Span<f32> = scratch[sc.kOff..(sc.kOff +% kvDim)]
+        let vBuf: Span<f32> = scratch[sc.vOff..(sc.vOff +% kvDim)]
         var attnBuf: Span<f32> = scratch[sc.attnOff..(sc.attnOff +% qDim)]
         var scores: Span<f32> = scratch[sc.scoresOff..(sc.scoresOff +% kvLayout.maxSeqLen)]
-        let inW: Span<f32> = weights[lo.inputNorm..(lo.inputNorm +% h)]
-        if !NnOps.rmsNorm(x, inW, count: h, eps: rmsEps, unitOffset: cfg.family == 5, &normBuf) {
-            return false
+        if !HfTransformer.writeKvSlot(kvLayout, layer: layer, pos: pos, kBuf, vBuf, &kCache, &vCache) { return false }
+        let groupSize: usize = cfg.numHeads / cfg.numKvHeads
+        let invSqrtD: f32 = 1.0 / FloatMath.sqrt(cfg.headDim as f32)
+        for qh in 0..cfg.numHeads {
+            let kvh: usize = qh / groupSize
+            if !HfTransformer.computeHeadScores(kvLayout, layer: layer, pos: pos, qHead: qh, kvHead: kvh, scale: invSqrtD, qBuf, kCache, &scores) {
+                return false
+            }
+            if !HfTransformer.accumulateHeadValues(kvLayout, layer: layer, pos: pos, qHead: qh, kvHead: kvh, scores, vCache, &attnBuf) {
+                return false
+            }
         }
-        let projOk: bool = NnOps.matVecF32(weights, wOffset: lo.qProj, normBuf, rows: qDim, cols: h, &qBuf)
-            && NnOps.matVecF32(weights, wOffset: lo.kProj, normBuf, rows: kvDim, cols: h, &kBuf)
-            && NnOps.matVecF32(weights, wOffset: lo.vProj, normBuf, rows: kvDim, cols: h, &vBuf)
-        let ropeOk: bool = projOk
-            && RotaryEmbedding.applyNeoX(&qBuf, numHeads: cfg.numHeads, headDim: cfg.headDim, pos: pos, invFreq)
-            && RotaryEmbedding.applyNeoX(&kBuf, numHeads: cfg.numKvHeads, headDim: cfg.headDim, pos: pos, invFreq)
-        let attnOk: bool = ropeOk
-            && HfTransformer.gqaAttentionStep(cfg, kvLayout, layer: layer, pos: pos, qBuf, kBuf, vBuf, &kCache, &vCache, &scores, &attnBuf)
-            && NnOps.matVecF32(weights, wOffset: lo.oProj, attnBuf, rows: h, cols: qDim, &normBuf)
-        attnOk && NnOps.addResidual(&x, normBuf, count: h)
+        NnOps.matVecF32(weights, wOffset: lo.oProj, attnBuf, rows: h, cols: qDim, &normBuf)
+            && NnOps.addResidual(&x, normBuf, count: h)
     }
 
     private static fun mlpSublayer(

@@ -351,7 +351,7 @@ pub struct DriverCliTools {
         childArgv[cLen] = 0
         let rc: i32 = DriverLlvmLink.spawnAndWait(selfBin, childArgv)
         if rc != 0 { return rc }
-        meta[1] == 0 ? 2 : DriverCliTools.writeEmittedHeader(t0: t0, unsafe { UnsafeRawBuffer.u64ToPointer(meta[1]) }, unsafe { UnsafeRawBuffer.u64ToPointer(meta[0]) })
+        meta[1] == 0 ? 2 : DriverCliTools.writeEmittedHeader(t0: t0, meta[1] as Str, meta[0] as Str)
     }
 
     private static fun parseImportOrBindgenArgs(argc: i32, _ argv: Str, paths: inout Span<u64>, flags: inout Span<u32>) {
@@ -390,7 +390,7 @@ pub struct DriverCliTools {
         isImportC: bool, flag: u32, modPtr: u64, _ src: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>
     ) -> u32 {
         if isImportC {
-            let mStr: Str = modPtr != 0 ? unsafe { UnsafeRawBuffer.u64ToPointer(modPtr) } : "ffi.imported"
+            let mStr: Str = modPtr != 0 ? (modPtr as Str) : "ffi.imported"
             let mSpan: Span<u8> = unsafe { Span(mStr as *u8, count: DriverFS.strLength(mStr)) }
             return CImport.emitAlBindings(src, mSpan, &out, &pos)
         }
@@ -409,7 +409,7 @@ pub struct DriverCliTools {
             return 2
         }
         var src = Span<u8>(heap: 524_288)
-        let nBytes: usize = DriverFS.readFileInto(unsafe { UnsafeRawBuffer.u64ToPointer(paths[0]) }, &src, at: 0)
+        let nBytes: usize = DriverFS.readFileInto(paths[0] as Str, &src, at: 0)
         if nBytes == 0xFFFF_FFFF || nBytes == 0 {
             src.deallocate()
             return 2
@@ -418,7 +418,7 @@ pub struct DriverCliTools {
         var pos = Span<usize>(stack: 1)
         let nFns: u32 = DriverCliTools.emitImportOrBindgen(isImportC: isImportC, flag: flags[0], modPtr: paths[2], src[0..nBytes], &out, &pos)
         src.deallocate()
-        let outPath: Str = paths[1] != 0 ? unsafe { UnsafeRawBuffer.u64ToPointer(paths[1]) } : ""
+        let outPath: Str = paths[1] != 0 ? (paths[1] as Str) : ""
         let rc: i32 = DriverCliTools.finishToolWrite(t0: t0, isImportC ? "al import-c: " : "al bindgen: ", nFns: nFns, outPath, out, len: pos[0])
         out.deallocate()
         rc

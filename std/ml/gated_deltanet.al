@@ -118,7 +118,7 @@ pub struct GatedDeltaNet: Sendable {
         true
     }
 
-    /// Updates one row `state[start .. start + kd)` with `retention`, `key`, `value`, `strength`, `query` using 4-wide NEON SIMD.
+    /// Updates one row `state[start .. start + kd)` with `retention`, `key`, `value`, `strength`, `query` using 256-bit `Simd8<f32>`.
     private static fun deltaRuleRow(
         state: inout Span<f32>,
         start: usize,
@@ -130,37 +130,36 @@ pub struct GatedDeltaNet: Sendable {
         _ qSlice: Span<f32>
     ) -> f32
     spec { effects no_alloc, no_recursion } {
-        let vRet = Simd4<f32>.splat(retention)
-        var vProj = Simd4<f32>.splat(0.0)
+        let vRet8: Simd8<f32> = Simd8<f32>.splat(retention)
+        var vProj8: Simd8<f32> = Simd8<f32>.splat(0.0)
         var c: usize = 0
-        for c +% 4 <= kd limit 1024 {
-            let vs = Simd4<f32>.load(state, at: start +% c).mul(vRet)
-            vs.store(&state, at: start +% c)
-            let vk = Simd4<f32>.load(kSlice, at: c)
-            vProj = vs.fma(vk, vProj)
-            c +%= 4
+        for c +% 8 <= kd limit 512 {
+            let vs: Simd8<f32> = Simd8<f32>.load(state, start +% c) * vRet8
+            vs.store(&state, start +% c)
+            vProj8 = vs.fma(Simd8<f32>.load(kSlice, c), vProj8)
+            c +%= 8
         }
-        var projected: f32 = vProj.reduceAdd()
-        for c < kd limit 4 {
+        var projected: f32 = vProj8.reduceAdd()
+        for c < kd limit 8 {
             let sv: f32 = state[start +% c] * retention
             state[start +% c] = sv
             projected = Math.fma32(sv, kSlice[c], projected)
             c +%= 1
         }
         let corr: f32 = (valElem - projected) * strength
-        let vCorr = Simd4<f32>.splat(corr)
-        var vRead = Simd4<f32>.splat(0.0)
+        let vCorr8: Simd8<f32> = Simd8<f32>.splat(corr)
+        var vRead8: Simd8<f32> = Simd8<f32>.splat(0.0)
         c = 0
-        for c +% 4 <= kd limit 1024 {
-            let vk = Simd4<f32>.load(kSlice, at: c)
-            let vq = Simd4<f32>.load(qSlice, at: c)
-            let vsNew = vk.fma(vCorr, Simd4<f32>.load(state, at: start +% c))
-            vsNew.store(&state, at: start +% c)
-            vRead = vsNew.fma(vq, vRead)
-            c +%= 4
+        for c +% 8 <= kd limit 512 {
+            let vk: Simd8<f32> = Simd8<f32>.load(kSlice, c)
+            let vq: Simd8<f32> = Simd8<f32>.load(qSlice, c)
+            let vsNew: Simd8<f32> = vk.fma(vCorr8, Simd8<f32>.load(state, start +% c))
+            vsNew.store(&state, start +% c)
+            vRead8 = vsNew.fma(vq, vRead8)
+            c +%= 8
         }
-        var readOut: f32 = vRead.reduceAdd()
-        for c < kd limit 4 {
+        var readOut: f32 = vRead8.reduceAdd()
+        for c < kd limit 8 {
             let svNew: f32 = Math.fma32(kSlice[c], corr, state[start +% c])
             state[start +% c] = svNew
             readOut = Math.fma32(svNew, qSlice[c], readOut)

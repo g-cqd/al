@@ -87,7 +87,8 @@ pub struct DriverCapiOps {
             return
         }
         if api[105] == 0 || (DriverCapiNames.c1(api[105], callee) & 0xFFFF_FFFF) != 8 { return }
-        let getCc: u64 = DriverCapiRtCore.sym(unsafe { UnsafeRawBuffer.u64ToPointer(Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE) }, "LLVMGetFunctionCallConv")
+        let rtldDef: u64 = Target.os == .linux ? 0 : (0 -% 2)
+        let getCc: u64 = DriverCapiRtCore.sym(rtldDef as Str, "LLVMGetFunctionCallConv")
         if getCc != 0 && (DriverCapiNames.c1(getCc, callee) & 0xFFFF_FFFF) == 8 {
             let _fc: u64 = DriverCapiNames.c2(api[118], callV, 8)
         }

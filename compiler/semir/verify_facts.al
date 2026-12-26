@@ -14,16 +14,16 @@ pub struct SemProofFacts {
         effects no_alloc, no_recursion
         ensures result == 0 || result == 8 || result == 16 || result == 32 || result == 64
     } {
-        if typeID == SemType.typeU8() || typeID == SemType.typeI8() {
+        if typeID == SemType.typeU8 || typeID == SemType.typeI8 {
             return 8
         }
-        if typeID == SemType.typeU16() || typeID == SemType.typeI16() {
+        if typeID == SemType.typeU16 || typeID == SemType.typeI16 {
             return 16
         }
-        if typeID == SemType.typeU32() || typeID == SemType.typeI32() {
+        if typeID == SemType.typeU32 || typeID == SemType.typeI32 {
             return 32
         }
-        if typeID == SemType.typeU64() || typeID == SemType.typeI64() || typeID == SemType.typeUsize() {
+        if typeID == SemType.typeU64 || typeID == SemType.typeI64 || typeID == SemType.typeUsize {
             return 64
         }
         0
@@ -34,8 +34,8 @@ pub struct SemProofFacts {
     spec {
         effects no_alloc, no_recursion
     } {
-        typeID == SemType.typeI8() || typeID == SemType.typeI16()
-            || typeID == SemType.typeI32() || typeID == SemType.typeI64()
+        typeID == SemType.typeI8 || typeID == SemType.typeI16
+            || typeID == SemType.typeI32 || typeID == SemType.typeI64
     }
     /// Maximum unsigned value for integer width `bw ∈ {8, 16, 32, 64}` (`0` otherwise).
     pub static fun uMaxForWidth(_ bw: u8) -> u64

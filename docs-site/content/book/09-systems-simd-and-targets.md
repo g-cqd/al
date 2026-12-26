@@ -64,6 +64,40 @@ test "VeriGate SIMD, constant-time tag, @export(C) & Target facts execute cleanl
 }
 ```
 
+## 256-Bit `Simd8<f32>` & `Simd8<u32>` (AVX2, RVV 1.0, 2×NEON, `wasm32`)
+
+`Simd8<f32>` (`<8 x float>`) and `Simd8<u32>` (`<8 x i32>`) lower directly to 256-bit AVX2 `%ymm` registers on `x86_64`, RVV 1.0 vector instructions (`vfmacc.vv`/`vfadd.vv`/`vadd.vv`) on `riscv64-rvv`, paired 128-bit NEON registers on `arm64`, and portable SIMD on `wasm32`:
+
+```al
+proven mod verigate.simd8
+
+/// Fused 8-wide AXPY + horizontal sum portable across AVX2, RVV 1.0, ARM64 NEON, and wasm32.
+pub fun axpySum8(_ a: Span<f32>, _ b: Span<f32>, scale: f32) -> f32
+spec { effects no_alloc, no_recursion } {
+    if a.count < 8 || b.count < 8 { return 0.0 }
+    let va: Simd8<f32> = Simd8<f32>.load(a, 0)
+    let vb: Simd8<f32> = Simd8<f32>.load(b, 0)
+    let s: Simd8<f32> = Simd8<f32>.splat(scale)
+    va.fma(s, vb).reduceAdd()
+}
+
+test "256-bit Simd8<f32> and Simd8<u32> operators and reductions work cleanly" {
+    var a = Span<f32>(stack: 8)
+    var b = Span<f32>(stack: 8)
+    for i in 0..8 {
+        a[i] = (i +% 1) as f32
+        b[i] = 1.0
+    }
+    // sum(2 * (1..8) + 1) = 2*36 + 8 = 80.0
+    expect(axpySum8(a, b, scale: 2.0) == 80.0)
+    let u: Simd8<u32> = Simd8<u32>.make(1, 2, 3, 4, 5, 6, 7, 8)
+    let v: Simd8<u32> = (u +% Simd8<u32>.splat(10)) ^ (u << 1)
+    expect(v[0] == 9 && v[7] == 2)
+}
+```
+
+On the cryptography side, `std/crypto/sha256.al` dispatches natively to ARMv8 SHA2 (`2.2 GiB/s`) and x86-64 SHA-NI (`sha256rnds2`/`sha256msg1`/`sha256msg2`), while `std/crypto/poly1305.al` runs 4-way NEON on ARM64 and 4-way AVX2 (`vpmuludq`/`vpaddq`) on x86-64 alongside hardware `PSTATE.DIT`.
+
 ## Controlled `unsafe`, Typed `*T` Pointers, `extern "C"` & OS Sandboxing
 
 Low-level memory allocations and C FFI are confined strictly to `unsafe { ... }` blocks or functions declaring `effects unsafe`. Prefer typed `*T` pointers (`.rawPtr`, `*p`, `p[i]`, `Span(ptr, count:)`, `unsafe { ptr[lo..hi] }`) over raw `u64` addresses, use `extern "C" { ... }` blocks or `al import-c <header.h>` for foreign C declarations, emit matching headers with `--emit-header <out.h>`, and wrap allocations inside a `linear struct` (like `PacketLease` in Chapter 5) so callers remain safe. Build and test invocations can be confined under OS-enforced sandboxing (`--sandbox=strict|auto|off|loopback`) backed by `std/sandbox/` (macOS Seatbelt SBPL via `std/lisp/` and Linux Landlock LSM + seccomp-bpf).
@@ -83,4 +117,4 @@ Low-level memory allocations and C FFI are confined strictly to `unsafe { ... }`
 | `al build-obj --target riscv64-rvv src/main.al -o verigate.o` | Linux RISC-V 64 ELF (`riscv64`, `riscv64-rvv`) | RV64GC + `Zbb`/`Zbc`/`Zicond` + RVV vector emission |
 | `al build-obj --target wasm32 src/main.al -o verigate.o` | WebAssembly (`+simd128`) object | Browser & edge sandboxes (powers the 10 KB zero-import playground) |
 | `al build-obj --target metal-air src/kernel.al -o kernel.air` | Metal AIR 2.6 IR | Apple GPU compute kernels |
-| `al emit-c src/main.al -o verigate.c` | Portable ANSI C11 (with `_Generic` primitive properties) | Bootstrapping & Wheeler DDC |
+| `al emit-c src/main.al -o verigate.c` | Portable ANSI C11 (`7/7` differential parity with LLVM `-O2`: `while`/`while let`, nested lvalues, hygienic macros, `_Generic` primitive properties) | Bootstrapping & Wheeler DDC |

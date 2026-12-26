@@ -1,6 +1,15 @@
 name: CI
 
 # `al` Self-Hosted CI (ZERO Swift, ZERO C compiler source!)
+# Multi-Architecture Coverage:
+#   - macOS ARM64 (`macos-26`): full self-host, Wheeler DDC, regression, CT, C11 diff, sandbox, docs, benchmarks
+#   - Linux x86-64 (`ubuntu-24.04`): full self-host, regression, CT, C11 diff, multi-arch codegen, intrinsics, sandbox, docs
+#   - Linux ARM64 (`ubuntu-24.04-arm`): full native Linux ARM64 self-host, regression, CT, C11 diff, sandbox
+#   - Cross-Target Live Execution Matrix (`ubuntu-24.04`):
+#       * x86 (i686 32-bit ELF linked + executed)
+#       * riscv64 (RV64GC+Zbb+Zbc+Zicond linked + executed under qemu-riscv64)
+#       * riscv64-rvv (RV64GC+RVV 1.0+Zbb+Zbc+Zicond linked + executed under qemu-riscv64)
+#       * wasm32 (+simd128 linked via wasm-ld + matrix-executed across Node.js, Deno, and Bun!)
 on:
   push:
     branches: [main]
@@ -20,7 +29,7 @@ concurrency:
 
 jobs:
   al-selfhost:
-    name: al Bootstrap, Wheeler DDC, Self-Host & Tests (macOS)
+    name: al Bootstrap, Wheeler DDC, Self-Host & Tests (macOS ARM64)
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,9 +62,21 @@ jobs:
         run: AL_BIN="$PWD/build/al" bash scripts/test_inc_cache_soundness.sh --strict-workers
       - name: Run native executable examples smoke test (18/18)
         run: AL_BIN="$PWD/build/al" bash scripts/test_examples_build.sh
-      - name: Run DevTools, Post-RA CT, Scripting, Macros & Audit E2E suite (50/50)
+      - name: Run DevTools, Post-RA CT, Scripting, Macros & Audit E2E suite (51/51)
         run: AL_BIN="$PWD/build/al" bash scripts/test_devtools_e2e.sh
-      - name: Run Formal Verification Soundness Suite (214/214, 0 gaps)
+      - name: Run LLVM vs ISO C11 Differential Parity Oracle
+        run: AL="$PWD/build/al" bash scripts/test_c11_diff.sh
+      - name: Run Crypto Constant-Time & Wycheproof Adversarial Gate
+        run: AL_BIN="$PWD/build/al" bash scripts/test_crypto_ct.sh
+      - name: Run Multi-Arch Codegen Gate (17/17 across ARM64/x86_64/AVX-512/Zen4-5/i686/RV64/RVV/WASM/TPDE/Simd8)
+        run: AL_BIN="$PWD/build/al" bash scripts/test_multiarch_codegen.sh
+      - name: Run WASM32 SIMD128 Live Execution across available local JS runtimes (Node/Deno/Bun)
+        run: AL_BIN="$PWD/build/al" bash scripts/test_multiarch_exec.sh --arch wasm32 --wasm-runtime all
+      - name: Run Intrinsics Bijection Ratchet (0 phantoms)
+        run: bash scripts/test_intrinsics_bijection.sh
+      - name: Run Strict OS Sandbox Confinement Gate (Seatbelt)
+        run: AL_BIN="$PWD/build/al" bash scripts/test_sandbox.sh
+      - name: Run Formal Verification Soundness Suite (0 gaps)
         run: AL_BIN="$PWD/build/al" bash scripts/test_verify_soundness.sh
       - name: Run Proof-Carrying Optimization Suite (14/14 W1-W14 --strict)
         run: bash scripts/test_pco.sh "$PWD/build/al" --strict
@@ -83,17 +104,18 @@ jobs:
           cat bench-ci.md >> "$GITHUB_STEP_SUMMARY"
 
   al-linux-x86_64:
-    name: al Bootstrap, Self-Host, Conformance & Soundness (Linux x86-64)
+    name: al Bootstrap, Self-Host, Regression & Soundness (Linux x86-64)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Install C11 compiler & LLVM 18/19/20 shared library
+      - name: Install C11 compiler & LLVM 18 shared library
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq clang llvm-18 llvm-18-dev libllvm18 lld-18
           ls -la /usr/lib/llvm-18/lib/libLLVM-18.so
+          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
       - name: Bootstrap al compiler from seed/al_seed.c.gz on Linux x86-64 (ZERO Swift!)
         run: CC=clang bash seed/bootstrap.sh build/al
       - name: Run repo-wide al lint on Linux x86-64 (0 violations)
@@ -101,20 +123,24 @@ jobs:
           ALL_FILES=()
           while IFS= read -r f; do ALL_FILES+=("$f"); done < <(find compiler std examples Benchmarks -name '*.al' | sort)
           ./build/al lint "${ALL_FILES[@]}"
+      - name: Run all al regression & stdlib suites on Linux x86-64
+        run: bash al_tests/run_all.sh build/al
       - name: Run al RFC conformance suite on Linux x86-64 (21/21)
         run: AL_BIN="$PWD/build/al" bash conformance/run-all.sh
-      - name: Run adversarial incremental cache soundness suite on Linux x86-64 (11/11 + workers)
+      - name: Run adversarial incremental cache soundness suite on Linux x86-64 (12/12 + workers)
         run: AL_BIN="$PWD/build/al" bash scripts/test_inc_cache_soundness.sh --strict-workers
-      - name: Build & execute native Linux x86-64 ELF examples (hello-project, stdlib_parity_demo & frontier_perf_demo)
-        run: |
-          TMP_EX="$(mktemp -d /tmp/al-linux-ex.XXXXXX)"
-          trap 'rm -rf "$TMP_EX"' EXIT
-          ./build/al build -O2 --auto examples/hello-project/src/lib.al -o "$TMP_EX/hello_project"
-          "$TMP_EX/hello_project" | grep -q "midpoint(3_000_000_000, 4_000_000_000)     = 3500000000"
-          ./build/al build -O2 --auto examples/stdlib_parity_demo.al -o "$TMP_EX/stdlib_parity_demo"
-          "$TMP_EX/stdlib_parity_demo" | grep -q "stdlib_parity_demo: ALL PASS"
-          ./build/al build -O2 --auto examples/frontier_perf_demo.al -o "$TMP_EX/frontier_perf_demo"
-          "$TMP_EX/frontier_perf_demo" | grep -q "frontier_perf_demo: ALL PASS"
+      - name: Run native executable examples smoke test on Linux x86-64
+        run: AL_BIN="$PWD/build/al" bash scripts/test_examples_build.sh
+      - name: Run LLVM vs ISO C11 Differential Parity Oracle on Linux x86-64
+        run: AL="$PWD/build/al" bash scripts/test_c11_diff.sh
+      - name: Run Crypto Constant-Time & Wycheproof Adversarial Gate on Linux x86-64
+        run: AL_BIN="$PWD/build/al" bash scripts/test_crypto_ct.sh
+      - name: Run Multi-Arch Codegen Gate on Linux x86-64 (17/17)
+        run: AL_BIN="$PWD/build/al" bash scripts/test_multiarch_codegen.sh
+      - name: Run Intrinsics Bijection Ratchet (0 phantoms)
+        run: bash scripts/test_intrinsics_bijection.sh
+      - name: Run Strict OS Sandbox Confinement Gate (Linux Landlock/seccomp)
+        run: AL_BIN="$PWD/build/al" bash scripts/test_sandbox.sh
       - name: Run Formal Verification Soundness Suite on Linux x86-64
         run: AL_BIN="$PWD/build/al" bash scripts/test_verify_soundness.sh
       - name: Run Proof-Carrying Optimization Suite on Linux x86-64 (14/14 W1-W14 --strict)
@@ -136,3 +162,100 @@ jobs:
           ./build/al doc --verify README.md
           ./build/al doc --verify docs/STYLE_GUIDE.md
           bash scripts/verify_docs_std.sh ./build/al
+
+  al-linux-arm64:
+    name: al Bootstrap, Self-Host, Regression & CT (Linux ARM64)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install C11 compiler & LLVM 18 shared library on Linux ARM64
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang llvm-18 llvm-18-dev libllvm18 lld-18
+          ls -la /usr/lib/llvm-18/lib/libLLVM-18.so
+          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
+      - name: Bootstrap al compiler from seed/al_seed.c.gz on Linux ARM64 (ZERO Swift!)
+        run: CC=clang bash seed/bootstrap.sh build/al
+      - name: Run repo-wide al lint on Linux ARM64 (0 violations)
+        run: |
+          ALL_FILES=()
+          while IFS= read -r f; do ALL_FILES+=("$f"); done < <(find compiler std examples Benchmarks -name '*.al' | sort)
+          ./build/al lint "${ALL_FILES[@]}"
+      - name: Run al RFC conformance suite on Linux ARM64 (21/21)
+        run: AL_BIN="$PWD/build/al" bash conformance/run-all.sh
+      - name: Run all al regression & stdlib suites on Linux ARM64
+        run: bash al_tests/run_all.sh build/al
+      - name: Run Crypto Constant-Time & Wycheproof Adversarial Gate on Linux ARM64
+        run: AL_BIN="$PWD/build/al" bash scripts/test_crypto_ct.sh
+      - name: Run LLVM vs ISO C11 Differential Parity Oracle on Linux ARM64
+        run: AL="$PWD/build/al" bash scripts/test_c11_diff.sh
+      - name: Run Strict OS Sandbox Confinement Gate (Linux ARM64 Landlock/seccomp)
+        run: AL_BIN="$PWD/build/al" bash scripts/test_sandbox.sh
+
+  al-multiarch-exec:
+    name: al Cross-Target Live Execution (i686, RISC-V 64/RVV, WASM32)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install cross-target toolchains (i686 multilib, RISC-V 64, QEMU, LLVM 18 / wasm-ld, Node.js, unzip)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            clang llvm-18 llvm-18-dev libllvm18 lld-18 \
+            gcc-multilib libc6-dev-i386 \
+            gcc-riscv64-linux-gnu libc6-dev-riscv64-cross \
+            qemu-user nodejs unzip curl
+          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
+      - name: Bootstrap al compiler from seed/al_seed.c.gz
+        run: CC=clang bash seed/bootstrap.sh build/al
+      - name: Live-execute x86 (i686), riscv64 & riscv64-rvv (RVV 1.0 + Zbb + Zbc + Zicond) binaries
+        run: |
+          AL_BIN="$PWD/build/al" bash scripts/test_multiarch_exec.sh --arch x86 --strict
+          AL_BIN="$PWD/build/al" bash scripts/test_multiarch_exec.sh --arch riscv64 --strict
+          AL_BIN="$PWD/build/al" bash scripts/test_multiarch_exec.sh --arch riscv64-rvv --strict
+
+  al-wasm-matrix:
+    name: al WASM32 SIMD128 Live Execution Matrix (${{ matrix.runtime }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [node, deno, bun]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install LLVM 18 (libLLVM + wasm-ld) & requested JS/WASM runtime (${{ matrix.runtime }})
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang llvm-18 llvm-18-dev libllvm18 lld-18 unzip curl
+          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
+          case "${{ matrix.runtime }}" in
+            node)
+              sudo apt-get install -y -qq nodejs
+              node --version
+              ;;
+            deno)
+              curl -fsSL https://deno.land/install.sh | sh -s -- --yes
+              echo "$HOME/.deno/bin" >> "$GITHUB_PATH"
+              "$HOME/.deno/bin/deno" --version
+              ;;
+            bun)
+              curl -fsSL https://bun.sh/install | bash
+              echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
+              "$HOME/.bun/bin/bun" --version
+              ;;
+          esac
+      - name: Bootstrap al compiler from seed/al_seed.c.gz
+        run: CC=clang bash seed/bootstrap.sh build/al
+      - name: Live-execute WASM32 SIMD128 harness & 256-bit Simd8 kernels on ${{ matrix.runtime }}
+        run: AL_BIN="$PWD/build/al" bash scripts/test_multiarch_exec.sh --arch wasm32 --wasm-runtime "${{ matrix.runtime }}" --strict
+      - name: Run x86_64 + WASM32 SIMD codegen & live parity gate on ${{ matrix.runtime }}
+        run: |
+          if [ "${{ matrix.runtime }}" = "node" ]; then
+            AL_BIN="$PWD/build/al" bash scripts/test_x64_wasm_opt.sh
+          fi

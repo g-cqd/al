@@ -166,5 +166,40 @@ check_tpde_fast() {
 check_tpde_fast "x86_64"  "TPDE --fast zero-LLVM x86_64"    "imulq|xorq"         ""
 check_tpde_fast "riscv64" "TPDE --fast zero-LLVM RISC-V 64" "mul[[:space:]]|xor" "--mattr=+m,+zbb"
 
+check_simd8_256() {
+    local tgt="$1"
+    local re1="$2"
+    local re2="$3"
+    local desc="$4"
+    local obj="$TMP/simd8_${tgt}.o"
+    local dis="$TMP/simd8_${tgt}.s"
+    if ! "$AL_BIN" build-obj -O3 --target "$tgt" "$ROOT/compiler/tests/t_simd8_256bit.al" -o "$obj" > "$TMP/simd8_${tgt}.log" 2>&1; then
+        echo "  [FAIL] simd8 $tgt: al build-obj failed"
+        cat "$TMP/simd8_${tgt}.log"
+        FAIL=$((FAIL + 1))
+        return
+    fi
+    if ! "$OBJDUMP" -d "$obj" > "$dis" 2>&1; then
+        echo "  [FAIL] simd8 $tgt: llvm-objdump -d failed"
+        cat "$dis"
+        FAIL=$((FAIL + 1))
+        return
+    fi
+    if grep -E -q "$re1" "$dis" && grep -E -q "$re2" "$dis"; then
+        local s1 s2
+        s1="$(grep -E "$re1" "$dis" | head -n 1 | tr '\t' ' ' | xargs)"
+        s2="$(grep -E "$re2" "$dis" | head -n 1 | tr '\t' ' ' | xargs)"
+        printf '  [PASS] %-14s | %-36s | %s ; %s\n' "simd8:$tgt" "$desc" "$s1" "$s2"
+        PASS=$((PASS + 1))
+    else
+        echo "  [FAIL] simd8 $tgt: expected '$re1' AND '$re2' not found"
+        head -n 60 "$dis"
+        FAIL=$((FAIL + 1))
+    fi
+}
+
+check_simd8_256 "x86_64"      "vaddps.*%ymm" "vpaddd.*%ymm" "Simd8 AVX2 256-bit (vaddps+vpaddd ymm)"
+check_simd8_256 "riscv64-rvv" "vfadd\.vv"    "vadd\.vv"     "Simd8 RVV 1.0 (vfadd.vv+vadd.vv)"
+
 echo "=== Multi-Arch Gate Summary: $PASS passed, $FAIL failed ==="
 [[ "$FAIL" -eq 0 ]]

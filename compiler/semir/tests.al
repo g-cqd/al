@@ -11,22 +11,22 @@ spec {
 } {
     let secretUntrusted: u8 = SemType.packQualifiers(secret: true, untrusted: true, linear: false, local: false)
     let endorsed: u8 = SemType.endorseQualifiers(secretUntrusted)
-    if endorsed != SemType.qualSecret() {
+    if endorsed != SemType.qualSecret {
         return false
     }
-    if !SemType.isIllegalFlow(srcQual: SemType.qualSecret(), dstQual: 0) {
+    if !SemType.isIllegalFlow(srcQual: SemType.qualSecret, dstQual: 0) {
         return false
     }
-    if !SemType.isIllegalFlow(srcQual: SemType.qualLocal(), dstQual: 0) {
+    if !SemType.isIllegalFlow(srcQual: SemType.qualLocal, dstQual: 0) {
         return false
     }
     if SemType.isIllegalFlow(srcQual: secretUntrusted, dstQual: secretUntrusted) {
         return false
     }
-    if SemType.canBranchOrIndex(SemType.qualSecret()) {
+    if SemType.canBranchOrIndex(SemType.qualSecret) {
         return false
     }
-    SemType.canBranchOrIndex(SemType.qualUntrusted())
+    SemType.canBranchOrIndex(SemType.qualUntrusted)
 }
 
 /// Verifies canonical `TypeID` interning, deduplication, `local struct`, and 4-bit IFC lattice soundness.
@@ -41,9 +41,9 @@ spec {
         return false
     }
 
-    let spanU8: u32 = SemType.internSpan(&table, &count, elementType: SemType.typeU8(), isMut: false, qualifiers: 0)
-    let spanU8Dup: u32 = SemType.internSpan(&table, &count, elementType: SemType.typeU8(), isMut: false, qualifiers: 0)
-    let locStruct: u32 = SemType.internLocalStruct(&table, &count, symbolID: 42, fieldCount: 3, qualifiers: SemType.qualSecret())
+    let spanU8: u32 = SemType.internSpan(&table, &count, elementType: SemType.typeU8, isMut: false, qualifiers: 0)
+    let spanU8Dup: u32 = SemType.internSpan(&table, &count, elementType: SemType.typeU8, isMut: false, qualifiers: 0)
+    let locStruct: u32 = SemType.internLocalStruct(&table, &count, symbolID: 42, fieldCount: 3, qualifiers: SemType.qualSecret)
     if spanU8 != 13 || spanU8Dup != 13 || locStruct != 14 {
         return false
     }
@@ -67,13 +67,13 @@ spec {
     if SemInstBuf.unpackOp(w0) != SemOp.opAddChecked {
         return false
     }
-    if SemInstBuf.unpackQualifiers(w0) != SemType.qualSecret() {
+    if SemInstBuf.unpackQualifiers(w0) != SemType.qualSecret {
         return false
     }
     if SemInstBuf.unpackFlags(w0) != expectedFlags {
         return false
     }
-    if SemInstBuf.unpackTypeID(w0) != SemType.typeU64() {
+    if SemInstBuf.unpackTypeID(w0) != SemType.typeU64 {
         return false
     }
     SemInstBuf.unpackArg0(w1) == 11 && SemInstBuf.unpackArg1(w1) == 22
@@ -93,8 +93,8 @@ spec {
 
     let began: bool = SemInstBuf.beginBlock(&blocks, blockID: 0, count)
     let v0: u32 = SemInstBuf.append(
-        &words, &count, op: SemOp.opAddChecked, qualifiers: SemType.qualSecret(),
-        flags: SemOp.flagDmpSafe, typeID: SemType.typeU64(), arg0: 11, arg1: 22
+        &words, &count, op: SemOp.opAddChecked, qualifiers: SemType.qualSecret,
+        flags: SemOp.flagDmpSafe, typeID: SemType.typeU64, arg0: 11, arg1: 22
     )
     let marked: bool = SemInstBuf.markFlags(&words, id: v0, addFlags: SemOp.flagOverflowProven | SemOp.flagCtMasked)
 
@@ -106,7 +106,7 @@ spec {
     )
     let retID: u32 = SemInstBuf.append(
         &words, &count, op: SemOp.opRet, qualifiers: 0, flags: 0,
-        typeID: SemType.typeVoid(), arg0: v0, arg1: 0
+        typeID: SemType.typeVoid, arg0: v0, arg1: 0
     )
     let sealed: bool = SemInstBuf.endBlock(&blocks, blockID: 0, count)
     if !began || !marked || !sealed || edges != 3 || retID != 4 {
@@ -130,13 +130,13 @@ spec {
     effects no_alloc, no_recursion
 } {
     var params = Span<u32>(stack: 4)
-    params[0] = SemType.typeU64()
-    params[1] = SemType.typeU32()
+    params[0] = SemType.typeU64
+    params[1] = SemType.typeU32
 
     var sigA = Span<u64>(stack: 2)
     var sigB = Span<u64>(stack: 2)
-    SemHash.hashSignature(nameHash: 0xABCD_1234, returnType: SemType.typeU64(), params, paramCount: 2, effectMask: 3, &sigA)
-    SemHash.hashSignature(nameHash: 0xABCD_1234, returnType: SemType.typeU64(), params, paramCount: 2, effectMask: 3, &sigB)
+    SemHash.hashSignature(nameHash: 0xABCD_1234, returnType: SemType.typeU64, params, paramCount: 2, effectMask: 3, &sigA)
+    SemHash.hashSignature(nameHash: 0xABCD_1234, returnType: SemType.typeU64, params, paramCount: 2, effectMask: 3, &sigB)
     if !SemHash.digestsEqual(sigA, sigB) {
         return false
     }
@@ -146,7 +146,7 @@ spec {
     count[0] = 0
     let v0: u32 = SemInstBuf.append(
         &words, &count, op: SemOp.opAddChecked, qualifiers: 0, flags: 0,
-        typeID: SemType.typeU64(), arg0: 1, arg1: 2
+        typeID: SemType.typeU64, arg0: 1, arg1: 2
     )
     var body1 = Span<u64>(stack: 2)
     var body2 = Span<u64>(stack: 2)

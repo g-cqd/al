@@ -74,23 +74,23 @@ pub struct SemC11Emit {
         effects no_alloc, no_recursion
         requires out.count <= 2_000_000 && cur.count >= 1
     } {
-        if typeID == SemType.typeBool() {
+        if typeID == SemType.typeBool {
             SemC11Emit.putWord(&out, &cur, 0x206C6F6F622020, len: 7) // "  bool "
             return
         }
-        if typeID == SemType.typeI32() {
+        if typeID == SemType.typeI32 {
             SemC11Emit.putWord(&out, &cur, 0x203233692020, len: 6) // "  i32 "
             return
         }
-        if typeID == SemType.typeI64() {
+        if typeID == SemType.typeI64 {
             SemC11Emit.putWord(&out, &cur, 0x203436692020, len: 6) // "  i64 "
             return
         }
-        if typeID == SemType.typeU32() {
+        if typeID == SemType.typeU32 {
             SemC11Emit.putWord(&out, &cur, 0x203233752020, len: 6) // "  u32 "
             return
         }
-        if typeID == SemType.typeU8() {
+        if typeID == SemType.typeU8 {
             SemC11Emit.putWord(&out, &cur, 0x2038752020, len: 5) // "  u8 "
             return
         }
@@ -126,8 +126,8 @@ pub struct SemC11Emit {
             return 0
         }
         SemC11Emit.putWord(&out, &cur, 0x5F6B635F6C61, len: 6) // "al_ck_"
-        let isSigned: bool = typeID == SemType.typeI8() || typeID == SemType.typeI16()
-            || typeID == SemType.typeI32() || typeID == SemType.typeI64()
+        let isSigned: bool = typeID == SemType.typeI8 || typeID == SemType.typeI16
+            || typeID == SemType.typeI32 || typeID == SemType.typeI64
         SemC11Emit.putWord(&out, &cur, isSigned ? 115 : 117, len: 1) // 's' or 'u'
         let fnWord: u64 = op == SemOp.opAddChecked
         ? 0x28646461
@@ -310,14 +310,14 @@ pub struct SemC11Emit {
 
 test "SemC11Emit omits runtime overflow checks when flagOverflowProven is set" {
     var words = Span<u64>(stack: 6)
-    words[0] = SemInstBuf.packWord0(op: SemOp.opParam, qualifiers: 0, flags: 0, typeID: SemType.typeU64())
+    words[0] = SemInstBuf.packWord0(op: SemOp.opParam, qualifiers: 0, flags: 0, typeID: SemType.typeU64)
     words[1] = 0
-    words[2] = SemInstBuf.packWord0(op: SemOp.opAddChecked, qualifiers: 0, flags: 0, typeID: SemType.typeU64())
+    words[2] = SemInstBuf.packWord0(op: SemOp.opAddChecked, qualifiers: 0, flags: 0, typeID: SemType.typeU64)
     words[3] = SemInstBuf.packWord1(arg0: 0, arg1: 0)
     var out = Span<u8>(stack: 256)
     var cur: Span<u32> = [0]
     let uncheckedCnt: usize = SemC11Emit.emitFunction(words, instCount: 2, &out, &cur)
-    words[2] = SemInstBuf.packWord0(op: SemOp.opAddChecked, qualifiers: 0, flags: SemOp.flagOverflowProven, typeID: SemType.typeU64())
+    words[2] = SemInstBuf.packWord0(op: SemOp.opAddChecked, qualifiers: 0, flags: SemOp.flagOverflowProven, typeID: SemType.typeU64)
     cur[0] = 0
     let provenCnt: usize = SemC11Emit.emitFunction(words, instCount: 2, &out, &cur)
     expect(uncheckedCnt == 1 && provenCnt == 0 && cur[0] > 0)

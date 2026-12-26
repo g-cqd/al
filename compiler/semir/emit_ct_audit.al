@@ -15,24 +15,24 @@ use compiler.semir.verify_facts
 
 /// Formally verified hardware side-channel & DMP auditor over `SemIR`.
 pub struct SemCtDmpAudit {
-    pub static fun diagOk() -> u32 spec {
+    pub static var diagOk: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 0
     } { 0 }
-    pub static fun diagSecretBranch() -> u32 spec {
+    pub static var diagSecretBranch: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 1
     } { 1 }
-    pub static fun diagUnmaskedSecretLoad() -> u32 spec {
+    pub static var diagUnmaskedSecretLoad: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 2
     } { 2 }
-    pub static fun diagUnsafeDmpSecretStore() -> u32 spec {
+    pub static var diagUnsafeDmpSecretStore: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 3
     } { 3 }
     /// AX-1 CT gate violation: a `secret`-tainted or `constant_time` instruction carries a proof-driven LLVM opt flag.
-    pub static fun diagSecretProofOpt() -> u32 spec {
+    pub static var diagSecretProofOpt: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 4
     } { 4 }
@@ -43,10 +43,10 @@ pub struct SemCtDmpAudit {
         effects no_alloc, no_recursion
         ensures result == (typeID == 5 || typeID == 9 || typeID == 10 || typeID == 12)
     } {
-        typeID == SemType.typeU64()
-            || typeID == SemType.typeI64()
-            || typeID == SemType.typeUsize()
-            || typeID == SemType.typeF64()
+        typeID == SemType.typeU64
+            || typeID == SemType.typeI64
+            || typeID == SemType.typeUsize
+            || typeID == SemType.typeF64
     }
 
     private static fun auditStoreDmp(
@@ -66,7 +66,7 @@ pub struct SemCtDmpAudit {
         if isSpanStore {
             let idxQ: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg0))
             if !SemType.canBranchOrIndex(idxQ) && (flags & SemOp.flagCtMasked) == 0 {
-                return SemCtDmpAudit.diagUnmaskedSecretLoad()
+                return SemCtDmpAudit.diagUnmaskedSecretLoad
             }
         }
         let valQ: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg1))
@@ -74,9 +74,9 @@ pub struct SemCtDmpAudit {
         // Flag both 64-bit scalars AND aggregate struct/enum types (typeID >= 13) unless DMP-safe proven.
         let mayContainPtr: bool = SemCtDmpAudit.isWide64Scalar(typeID) || typeID >= 13
         if isSecret && mayContainPtr && (flags & SemOp.flagDmpSafe) == 0 {
-            return SemCtDmpAudit.diagUnsafeDmpSecretStore()
+            return SemCtDmpAudit.diagUnsafeDmpSecretStore
         }
-        SemCtDmpAudit.diagOk()
+        SemCtDmpAudit.diagOk
     }
 
     private static fun hasSecretOperand(_ words: Span<u64>, op: u8, arg0: u32, arg1: u32) -> bool
@@ -125,8 +125,8 @@ pub struct SemCtDmpAudit {
             let idxQ: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg1))
             let secretAccess: bool = !SemType.canBranchOrIndex(idxQ) || !SemType.canBranchOrIndex(qual)
             return secretAccess && (flags & SemOp.flagCtMasked) == 0
-            ? SemCtDmpAudit.diagUnmaskedSecretLoad()
-            : SemCtDmpAudit.diagOk()
+            ? SemCtDmpAudit.diagUnmaskedSecretLoad
+            : SemCtDmpAudit.diagOk
         }
         if op == SemOp.opStoreSpan || op == SemOp.opStoreField {
             return SemCtDmpAudit.auditStoreDmp(
@@ -134,7 +134,7 @@ pub struct SemCtDmpAudit {
                 arg0: arg0, arg1: arg1, isSpanStore: op == SemOp.opStoreSpan
             )
         }
-        SemCtDmpAudit.diagOk()
+        SemCtDmpAudit.diagOk
     }
 
     /// Audits a single `SemInst` at index `id` for constant-time, M1/M2 DMP, and AX-1 proof-opt CT gate safety.
@@ -155,13 +155,13 @@ pub struct SemCtDmpAudit {
         if SemCtDmpAudit.violatesProofOptCt(
             words, op: op, qual: qual, flags: flags, arg0: arg0, arg1: arg1, isConstantTimeFn: isConstantTimeFn
         ) {
-            return SemCtDmpAudit.diagSecretProofOpt()
+            return SemCtDmpAudit.diagSecretProofOpt
         }
         if op == SemOp.opCondBr {
             let condQ: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg0))
             return (!SemType.canBranchOrIndex(qual) || !SemType.canBranchOrIndex(condQ))
-            ? SemCtDmpAudit.diagSecretBranch()
-            : SemCtDmpAudit.diagOk()
+            ? SemCtDmpAudit.diagSecretBranch
+            : SemCtDmpAudit.diagOk
         }
         SemCtDmpAudit.auditMemOp(
             words, op: op, qual: qual, flags: flags, typeID: SemInstBuf.unpackTypeID(w0), arg0: arg0, arg1: arg1
@@ -213,7 +213,7 @@ pub struct SemCtDmpAudit {
             if code == 0 && tainted {
                 let flags: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: i as u32))
                 if (flags & SemOp.flagProofOptMask) != 0 {
-                    code = SemCtDmpAudit.diagSecretProofOpt()
+                    code = SemCtDmpAudit.diagSecretProofOpt
                 }
             }
             if code != 0 {
@@ -251,12 +251,12 @@ test "SemCtDmpAudit blocks proof-driven opt flags on secret/constant_time instru
     var codes = Span<u32>(stack: 4)
     var insts = Span<u32>(stack: 4)
     // Inst 0: secret param; Inst 1: add with flagNuw on secret -> must reject.
-    words[0] = SemInstBuf.packWord0(op: SemOp.opParam, qualifiers: SemType.qualSecret(), flags: 0, typeID: SemType.typeU64())
+    words[0] = SemInstBuf.packWord0(op: SemOp.opParam, qualifiers: SemType.qualSecret, flags: 0, typeID: SemType.typeU64)
     words[1] = 0
-    words[2] = SemInstBuf.packWord0(op: SemOp.opAddWrap, qualifiers: 0, flags: SemOp.flagNuw, typeID: SemType.typeU64())
+    words[2] = SemInstBuf.packWord0(op: SemOp.opAddWrap, qualifiers: 0, flags: SemOp.flagNuw, typeID: SemType.typeU64)
     words[3] = SemInstBuf.packWord1(arg0: 0, arg1: 0)
     expect(SemCtDmpAudit.auditFunctionWithCt(words, instCount: 2, isConstantTimeFn: true, &codes, &insts) >= 1)
     // Clean CT add with zero opt flags -> 0 errors
-    words[2] = SemInstBuf.packWord0(op: SemOp.opAddWrap, qualifiers: 0, flags: 0, typeID: SemType.typeU64())
+    words[2] = SemInstBuf.packWord0(op: SemOp.opAddWrap, qualifiers: 0, flags: 0, typeID: SemType.typeU64)
     expect(SemCtDmpAudit.auditFunctionWithCt(words, instCount: 2, isConstantTimeFn: true, &codes, &insts) == 0)
 }

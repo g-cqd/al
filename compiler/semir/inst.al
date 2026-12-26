@@ -309,7 +309,7 @@ pub struct SemInstBuf {
             if idx < activeAsyncHandles.count {
                 let id: u32 = SemInstBuf.append(
                     &words, &countOut, op: SemOp.opAsyncJoin, qualifiers: 0, flags: 0,
-                    typeID: SemType.typeVoid(), arg0: activeAsyncHandles[idx], arg1: 0
+                    typeID: SemType.typeVoid, arg0: activeAsyncHandles[idx], arg1: 0
                 )
                 if id != 0xFFFF_FFFF { emitted += 1 }
             }
@@ -319,7 +319,7 @@ pub struct SemInstBuf {
             if idx < activeDefers.count {
                 let id: u32 = SemInstBuf.append(
                     &words, &countOut, op: SemOp.opDeferEdge, qualifiers: 0, flags: 0,
-                    typeID: SemType.typeVoid(), arg0: activeDefers[idx], arg1: 0
+                    typeID: SemType.typeVoid, arg0: activeDefers[idx], arg1: 0
                 )
                 if id != 0xFFFF_FFFF { emitted += 1 }
             }
@@ -349,7 +349,7 @@ test "SemInstBuf appends AL-MIR CFG/SSA ops, tracks originToks, and emits LIFO e
     ov[0] = 0
     let phiID: u32 = SemInstBuf.appendWithOrigin(
         &words, &cnt, &orig, &ov, op: SemOp.opPhi, qualifiers: 0, flags: 0,
-        typeID: SemType.typeU64(), arg0: 0, arg1: 1, originTok: 99
+        typeID: SemType.typeU64, arg0: 0, arg1: 1, originTok: 99
     )
     expect(phiID == 3 && orig[3] == 99 && ov[0] == 0)
     expect(SemOp.isTerminator(SemOp.opSwitch) && SemOp.isWrappingArith(SemOp.opSubWrap))

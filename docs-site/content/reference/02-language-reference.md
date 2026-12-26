@@ -20,6 +20,7 @@ A dense, scannable reference for `al`'s type system, operators, keywords, formal
 | `Str` | 8 B | Immutable NUL-terminated UTF-8 string slice (compile-time `.count`, native `==`/`!=` & `switch`, `"\(expr)"` interpolation, `b"..."` byte literals, `#"..."#` raw & `"""..."""` multiline strings) |
 | `Span<T>` | 16 B | Borrowed contiguous slice `(ptr, count)` with bounds-checked `xs[i]`, stack allocation via `Span<T>(stack: N)`, and `.rawPtr` (`*T`) |
 | `*T`, `*void` | 8 B | Typed raw pointers (`let p: *T` read-only, `var p: *T` / `inout *T` writable; deref `*p` & index `p[i]` inside `unsafe { ... }`) |
+| `Simd2/4/8/16<T>` | 16 or 32 B | First-class hardware SIMD vectors: 128-bit `Simd2<f64>`, `Simd2<u64>`, `Simd4<f32>`, `Simd4<u32>`, `Simd16<u8>` and 256-bit `Simd8<f32>` (`<8 x float>`), `Simd8<u32>` (`<8 x i32>`) lowering to AVX2 `%ymm`, RVV 1.0, ARM64 NEON, and `wasm32` |
 
 ## Operators
 

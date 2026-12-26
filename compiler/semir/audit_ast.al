@@ -14,9 +14,9 @@ pub struct SemAstAudit {
             return 0
         }
         let aux: u32 = AstArena.nodeAux(ast, typeNode)
-        let sec: u8 = (aux & 2) != 0 ? SemType.qualSecret() : 0
-        let unt: u8 = (aux & 4) != 0 ? SemType.qualUntrusted() : 0
-        let lin: u8 = (aux & 8) != 0 ? SemType.qualLinear() : 0
+        let sec: u8 = (aux & 2) != 0 ? SemType.qualSecret : 0
+        let unt: u8 = (aux & 4) != 0 ? SemType.qualUntrusted : 0
+        let lin: u8 = (aux & 8) != 0 ? SemType.qualLinear : 0
         sec | unt | lin
     }
 

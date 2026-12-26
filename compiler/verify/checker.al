@@ -82,7 +82,7 @@ pub struct SelfHostCheck {
             if pOff +% pi < extra.count {
                 let pNode: u32 = extra[pOff +% pi]
                 let pQual: u8 = SemPipeline.extractTypeQual(ast, typeNode: AstArena.nodeA(ast, pNode))
-                let pSsa: u32 = SemInstBuf.append(&words, &instCnt, op: SemOp.opParam, qualifiers: pQual, flags: 0, typeID: SemType.typeU64(), arg0: pi as u32, arg1: 0)
+                let pSsa: u32 = SemInstBuf.append(&words, &instCnt, op: SemOp.opParam, qualifiers: pQual, flags: 0, typeID: SemType.typeU64, arg0: pi as u32, arg1: 0)
                 let pTok: u32 = AstArena.nodeToken(ast, pNode)
                 let _b: bool = SemExprLower.bindLocal(&locals, &localCnt, key: pTok, ssaID: pSsa)
                 SemPipeline.recordTaint(&taintTbl, h: SemPipeline.hashIdentTok(src, tokens, tokIdx: pTok), m: pQual & 3)

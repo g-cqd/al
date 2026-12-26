@@ -105,7 +105,7 @@ pub struct SemPipeline {
         var paramTys = Span<u32>(stack: 1)
         var sigDig = Span<u64>(stack: 2)
         var bodyDig = Span<u64>(stack: 2)
-        SemHash.hashSignature(nameHash: nameHash, returnType: SemType.typeU64(), paramTys, paramCount: 0, effectMask: 0, &sigDig)
+        SemHash.hashSignature(nameHash: nameHash, returnType: SemType.typeU64, paramTys, paramCount: 0, effectMask: 0, &sigDig)
         SemHash.hashBody(sigDig, words, startInst: 0, instCount: nInst, &bodyDig)
 
         var irOut = Span<u64>(stack: 512)
@@ -231,10 +231,10 @@ test "SemPipeline runs IFC, ownership, effects, 4-tier verify, LRAT, hash & LLVM
     var words = Span<u64>(stack: 32)
     var cnt = Span<u32>(stack: 1)
     cnt[0] = 0
-    let c0: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 10, arg1: 0)
-    let c1: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 20, arg1: 0)
-    let sum: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opAddChecked, qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: c0, arg1: c1)
-    let _ret: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opRet, qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: sum, arg1: 0)
+    let c0: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: SemType.typeU64, arg0: 10, arg1: 0)
+    let c1: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: SemType.typeU64, arg0: 20, arg1: 0)
+    let sum: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opAddChecked, qualifiers: 0, flags: 0, typeID: SemType.typeU64, arg0: c0, arg1: c1)
+    let _ret: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opRet, qualifiers: 0, flags: 0, typeID: SemType.typeU64, arg0: sum, arg1: 0)
     var stats = Span<u32>(stack: 8)
     let errs: usize = SemPipeline.runOnWords(&words, nInst: 4, retQual: 0, nameHash: 42, &stats)
     var rowPtr = Span<u32>(stack: 3)

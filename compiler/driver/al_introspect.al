@@ -472,11 +472,11 @@ pub struct DriverIntrospect {
         let isJson: bool = flags[0] != 0
         let flag: u32 = flags[1]
         if paths[0] == 0 { return -1 }
-        let p0: Str = unsafe { UnsafeRawBuffer.u64ToPointer(paths[0]) }
+        let p0 = paths[0] as Str
         if DriverFS.strEquals(cmd, "map") && isJson { return DriverIntrospect.emitFileMapOrDoc(pubOnly: false, isJson: true, p0) }
         if DriverFS.strEquals(cmd, "doc") && flag == 2 { return DriverIntrospect.emitFileMapOrDoc(pubOnly: true, isJson: isJson, p0) }
         if DriverFS.strEquals(cmd, "show") && flag >= 3 && flag <= 5 && paths[1] != 0 {
-            return DriverIntrospect.emitFileShow(mode: flag -% 2, isJson: isJson, p0, unsafe { UnsafeRawBuffer.u64ToPointer(paths[1]) })
+            return DriverIntrospect.emitFileShow(mode: flag -% 2, isJson: isJson, p0, paths[1] as Str)
         }
         -1
     }

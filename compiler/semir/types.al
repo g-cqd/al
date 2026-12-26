@@ -10,47 +10,47 @@ proven mod compiler.semir.types
 /// Canonical scalar & structural `TypeID` constants and flat interning table (`proven`, zero heap alloc).
 pub struct SemType {
     // Canonical pre-interned scalar TypeIDs (0..15)
-    pub static fun typeVoid() -> u32 spec {
+    pub static var typeVoid: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 0
     } { 0 }
-    pub static fun typeBool() -> u32 spec {
+    pub static var typeBool: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 1
     } { 1 }
-    pub static fun typeU8() -> u32 spec {
+    pub static var typeU8: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 2
     } { 2 }
-    pub static fun typeU16() -> u32 spec {
+    pub static var typeU16: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 3
     } { 3 }
-    pub static fun typeU32() -> u32 spec {
+    pub static var typeU32: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 4
     } { 4 }
-    pub static fun typeU64() -> u32 spec {
+    pub static var typeU64: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 5
     } { 5 }
-    pub static fun typeI8() -> u32 spec {
+    pub static var typeI8: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 6
     } { 6 }
-    pub static fun typeI16() -> u32 spec {
+    pub static var typeI16: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 7
     } { 7 }
-    pub static fun typeI32() -> u32 spec {
+    pub static var typeI32: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 8
     } { 8 }
-    pub static fun typeI64() -> u32 spec {
+    pub static var typeI64: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 9
     } { 9 }
-    pub static fun typeUsize() -> u32 spec {
+    pub static var typeUsize: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 10
     } { 10 }
@@ -58,7 +58,7 @@ pub struct SemType {
         effects no_alloc, no_recursion
         ensures result == 11
     } { 11 }
-    pub static fun typeF64() -> u32 spec {
+    pub static var typeF64: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 12
     } { 12 }
@@ -90,19 +90,19 @@ pub struct SemType {
     } { 5 }
 
     // 4-bit safety qualifier bit constants
-    pub static fun qualSecret() -> u8 spec {
+    pub static var qualSecret: u8 spec {
         effects no_alloc, no_recursion
         ensures result == 1
     } { 1 }
-    pub static fun qualUntrusted() -> u8 spec {
+    pub static var qualUntrusted: u8 spec {
         effects no_alloc, no_recursion
         ensures result == 2
     } { 2 }
-    pub static fun qualLinear() -> u8 spec {
+    pub static var qualLinear: u8 spec {
         effects no_alloc, no_recursion
         ensures result == 4
     } { 4 }
-    pub static fun qualLocal() -> u8 spec {
+    pub static var qualLocal: u8 spec {
         effects no_alloc, no_recursion
         ensures result == 8
     } { 8 }
@@ -304,7 +304,7 @@ pub struct SemType {
         effects no_alloc, no_recursion
         requires countOut.count >= 1 && table.count <= 1_000_000 && qualifiers <= 15
     } {
-        let q: u8 = SemType.joinQualifiers(qualifiers, SemType.qualLocal())
+        let q: u8 = SemType.joinQualifiers(qualifiers, SemType.qualLocal)
         let entry: u64 = SemType.packTypeEntry(
             kind: SemType.kindLocalStruct,
             qualifiers: q,
@@ -316,15 +316,15 @@ pub struct SemType {
 }
 
 test "SemType qualifier lattice enforces IFC flow rules and interns deduplicated span/local types" {
-    let sec: u8 = SemType.qualSecret()
-    let unt: u8 = SemType.qualUntrusted()
+    let sec: u8 = SemType.qualSecret
+    let unt: u8 = SemType.qualUntrusted
     expect(SemType.canBranchOrIndex(0) && !SemType.canBranchOrIndex(sec))
     expect(SemType.joinQualifiers(sec, unt) == (sec | unt))
     var tbl = Span<u64>(stack: 8)
     var cnt = Span<u32>(stack: 1)
     cnt[0] = 0
-    let id1: u32 = SemType.internSpan(&tbl, &cnt, elementType: SemType.typeU8(), isMut: false, qualifiers: 0)
-    let id2: u32 = SemType.internSpan(&tbl, &cnt, elementType: SemType.typeU8(), isMut: false, qualifiers: 0)
+    let id1: u32 = SemType.internSpan(&tbl, &cnt, elementType: SemType.typeU8, isMut: false, qualifiers: 0)
+    let id2: u32 = SemType.internSpan(&tbl, &cnt, elementType: SemType.typeU8, isMut: false, qualifiers: 0)
     let id3: u32 = SemType.internLocalStruct(&tbl, &cnt, symbolID: 7, fieldCount: 2, qualifiers: 0)
     expect(id1 == id2 && id3 != id1 && cnt[0] == 2)
 }

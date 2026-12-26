@@ -17,13 +17,13 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 | `al release` | `al release [--tarball\|--app\|--static-lib\|--shared-lib\|--xcframework] [-o dist]` | Runs `al lint` -> `al verify` -> `al test` -> `al bundle` from `al.toml` |
 | `al doctor` / `al --version` | `al doctor` · `al --version` | Verifies relocatable `exe-dir`, `stdlib`, `libLLVM`, linker, SDK, and sibling `al-bench` |
 | `al run` | `al run [--auto] [file.al]` | Type-checks, compiles via in-process LLVM 23 ORC LLJIT, and executes `main()` (reads `al.toml` `entry` when omitted) |
-| `al test` / `al jit` | `al test [--auto] [--doc] [--filter <pat>] [--timeout <ms>] [--check-leaks] [file_or_dir]` | Runs `suite`/`test` blocks (`expect`, `require`, `expectTrap`), runnable doc tests (`--doc`), and real runtime heap leak detection (`--check-leaks` via `__al_bench_alloc_stat`) |
+| `al test` / `al jit` | `al test [--auto] [--doc] [--filter <pat>] [--sanitize=all\|asan\|ubsan\|tsan] [--timeout <ms>] [--check-leaks] [file_or_dir]` | Runs `suite`/`test` blocks (`expect`, `require`, `expectTrap`), runnable doc tests (`--doc`), and real runtime heap leak detection (`--check-leaks`); `--filter <pat>` matches human-readable `test "..."` titles by substring in both JIT and AOT `--sanitize=all` modes |
 | `al check` | `al check [--auto] [--message-format=human\|short\|json\|xcode] [--color=auto\|always\|never] [file_or_dir...]` | Runs parser, type checker, ownership checker, and effect/policy checks with `E`/`W` codes, snippets, carets, and `help:` fix-its |
 | `al verify` | `al verify [--auto] [--certify-rup] [--message-format=...] [file_or_dir...]` | Runs built-in spec, invariant, protocol-axiom, and SAT/RUP verification |
 | `al build` | `al build [-O0\|-O1\|-O2\|-O3\|--release] [--auto] [file.al] [-o <bin>]` | Direct zero-text parallel `LLVMBuild*` + `ld_prime` native binary build |
 | `al build-obj` | `al build-obj [-O0..O3] [--emit-bc] [--fast] [--target arm64\|arm64-ios\|arm64-iossim\|x86_64\|x86_64-avx512\|x86_64-zen4\|x86_64-zen5\|x86\|riscv64\|riscv64-rvv\|wasm32\|metal-air] [--auto] <file.al> -o <out.o>` | Emits native ARM64 (macOS/iOS/iOS Simulator), x86-64 (AVX2/AVX-512/Zen 4/Zen 5), 32-bit x86 (`i686`), RISC-V (`Zbb`/`Zbc`/`Zicond`/`RVV`), WebAssembly (`wasm32`), Metal AIR 2.6 IR, LLVM ThinLTO bitcode (`--emit-bc`), or zero-LLVM TPDE objects (`--fast`) |
 | `al emit-llvm` | `al emit-llvm [--auto] <file.al> -o <out.ll>` | Emits textual LLVM IR with `"target-cpu"` attributes and lossless IEEE-754 hex floats for zero-call-overhead C++↔`al` ThinLTO and inspection |
-| `al emit-c` | `al emit-c [--auto] <file.al> -o <out.c>` | Emits portable ANSI C11 (used for Wheeler DDC seed regeneration) |
+| `al emit-c` | `al emit-c [--auto] <file.al> -o <out.c>` | Emits portable ANSI C11 (`7/7` differential parity with LLVM `-O2`: `while`/`while let`, nested lvalues, hygienic macros, `_Generic` primitive properties; used for Wheeler DDC seed regeneration) |
 | `al resolve` | `al resolve [--auto] <file.al>` | Prints the resolved transitive module import graph |
 | `al expand` | `al expand [--auto] <file.al>` | Emits full expanded `al` source for `@derive(Codable, Observable)`, protocol synthesis, `@propertyWrapper`, `#macro(...)`, `@threadLocal`, and `#assert(...)` |
 | `al repl` | `al repl` | Starts the interactive `al` REPL |
@@ -33,7 +33,7 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 
 | Command | Usage | Description |
 | --- | --- | --- |
-| `al format` / `al style` | `al format [-i\|--in-place\|--check] <file_or_dir>...` | `al` formatter driven by `[format]`/`[lint]` in `al.toml` (`al style` is an alias for `al format`) |
+| `al format` / `al style` | `al format [-i\|--in-place\|--check] <file_or_dir>...` | Byte-for-byte idempotent `al` formatter across all modern syntax (`while`, `while let`, `extern "C"`, `@trustedBoundary`, typed raw enums, `spec` properties, `Simd*`), driven by `[format]`/`[lint]` in `al.toml` |
 | `al lint` | `al lint [--auto] <file_or_dir>` | Runs all 13 active default lint rules (`ruleMask = 8191`, `W0001`–`W0213`: 500-line ceiling, line length, params, nesting, CC, `lowerCamelCase`, redundant casts, `W0128` redundant protocol `@derive`, `W0206` redundant inline DIT, `W0207` compiler seed safety, `W0211` inline budget explosion, `W0212` prefer computed property, `W0213` write-only private field) |
 | `al deadcode` | `al deadcode [--auto] <file_or_dir>` | Static unreachable-code & unused-declaration analyzer (`std/diagnostics/deadwood.al`) |
 | `al clones` | `al clones [--auto] <file_or_dir>` | Detects duplicated code blocks across modules (`std/diagnostics/dolly.al`) |
@@ -121,7 +121,7 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 | `wasm32` / `wasm` | WebAssembly object | Portable `wasm32` (`+simd128`, `pointerBits = 32`); powers the 10 KB zero-import browser playground |
 | `metal-air` / `air64` | Metal AIR 2.6 IR | Apple GPU compute shader emission via `std/compiler/metal_emit.al` |
 
-For textual LLVM IR (with `"target-cpu"` and lossless IEEE-754 hex floats), LLVM ThinLTO bitcode (`--emit-bc`), or portable ANSI C11 (with `_Generic` primitive properties), use `al emit-llvm`, `al build-obj --emit-bc`, and `al emit-c`.
+For textual LLVM IR (with `"target-cpu"` and lossless IEEE-754 hex floats), LLVM ThinLTO bitcode (`--emit-bc`), or portable ANSI C11 (`7/7` differential parity with LLVM `-O2` including `while`/`while let`, nested lvalues, hygienic macros, and `_Generic` primitive properties), use `al emit-llvm`, `al build-obj --emit-bc`, and `al emit-c`.
 
 ## Bootstrap & Self-Host Verification Scripts
 

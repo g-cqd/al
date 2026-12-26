@@ -22,11 +22,11 @@ pub struct SemEffectCt {
     pub static fun metaHasIndirectCall() -> u32 spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
 
     /// Diagnostic code `6`: `inCtScope` function or transitive callee performs CT-forbidden op (`alloc`/`io`/`async`/`div`).
-    pub static fun diagCtForbiddenInScope() -> u32 spec { effects no_alloc, no_recursion; ensures result == 6 } { 6 }
+    pub static var diagCtForbiddenInScope: u32 spec { effects no_alloc, no_recursion; ensures result == 6 } { 6 }
     /// Diagnostic code `7`: `W0206` redundant nested `effects constant_time` (`MSR DIT` flush) on private/inlined callee inside `inCtScope`.
-    pub static fun diagRedundantNestedDit() -> u32 spec { effects no_alloc, no_recursion; ensures result == 7 } { 7 }
+    pub static var diagRedundantNestedDit: u32 spec { effects no_alloc, no_recursion; ensures result == 7 } { 7 }
     /// Diagnostic code `8`: fail-closed capacity overflow (`fnCount > maxFunctions()` or undersized caller buffers).
-    pub static fun diagCapacityOverflow() -> u32 spec { effects no_alloc, no_recursion; ensures result == 8 } { 8 }
+    pub static var diagCapacityOverflow: u32 spec { effects no_alloc, no_recursion; ensures result == 8 } { 8 }
 
     /// Propagates `inCtScope` downward one pass across CSR edges `u -> v`.
     private static fun propagateCtDownStep(
@@ -110,12 +110,12 @@ pub struct SemEffectCt {
             return 0
         }
         if (actual & 0xFFFF_FF70) != 0 {
-            return SemEffectCt.diagCtForbiddenInScope()
+            return SemEffectCt.diagCtForbiddenInScope
         }
         let isNestedCallee: bool = (ctScopeBits & 2) != 0
         let isPrivateOrInline: bool = (meta & (SemEffectCt.metaPrivate() | SemEffectCt.metaInlineAlways())) != 0
         if isNestedCallee && isPrivateOrInline && (decl & 4) != 0 {
-            return SemEffectCt.diagRedundantNestedDit()
+            return SemEffectCt.diagRedundantNestedDit
         }
         0
     }

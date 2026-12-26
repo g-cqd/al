@@ -20,27 +20,27 @@ use compiler.semir.types
 
 /// Single-pass linear-resource, non-escaping `local`, and structured-concurrency capture verifier (`proven`).
 pub struct SemOwnCheck {
-    pub static fun diagOk() -> u32 spec {
+    pub static var diagOk: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 0
     } { 0 }
-    pub static fun diagUseAfterMove() -> u32 spec {
+    pub static var diagUseAfterMove: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 1
     } { 1 }
-    pub static fun diagDoubleConsume() -> u32 spec {
+    pub static var diagDoubleConsume: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 2
     } { 2 }
-    pub static fun diagLinearLeak() -> u32 spec {
+    pub static var diagLinearLeak: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 3
     } { 3 }
-    pub static fun diagLocalEscape() -> u32 spec {
+    pub static var diagLocalEscape: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 4
     } { 4 }
-    pub static fun diagConcurrentCapture() -> u32 spec {
+    pub static var diagConcurrentCapture: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 5
     } { 5 }
@@ -107,10 +107,10 @@ pub struct SemOwnCheck {
             return 0
         }
         if SemOwnCheck.isConsumed(linearState, lim: lim, id: arg0) {
-            return SemOwnCheck.diagUseAfterMove()
+            return SemOwnCheck.diagUseAfterMove
         }
         if SemOwnCheck.hasSecondOperand(op) && SemOwnCheck.isConsumed(linearState, lim: lim, id: arg1) {
-            return SemOwnCheck.diagUseAfterMove()
+            return SemOwnCheck.diagUseAfterMove
         }
         0
     }
@@ -130,21 +130,21 @@ pub struct SemOwnCheck {
     } {
         if op == SemOp.opRet {
             let retQ: u8 = SemOwnCheck.readQual(words, lim: lim, id: arg0)
-            if (retQ & SemType.qualLocal()) != 0 {
-                return SemOwnCheck.diagLocalEscape()
+            if (retQ & SemType.qualLocal) != 0 {
+                return SemOwnCheck.diagLocalEscape
             }
         }
         if op == SemOp.opStoreField {
             let valQ: u8 = SemOwnCheck.readQual(words, lim: lim, id: arg1)
-            if (valQ & SemType.qualLocal()) != 0 && (instQual & SemType.qualLocal()) == 0 {
-                return SemOwnCheck.diagLocalEscape()
+            if (valQ & SemType.qualLocal) != 0 && (instQual & SemType.qualLocal) == 0 {
+                return SemOwnCheck.diagLocalEscape
             }
         }
         if op == SemOp.opAsyncSpawn {
             let capQ: u8 = SemOwnCheck.readQual(words, lim: lim, id: arg1)
-            let forbidden: u8 = SemType.qualLocal() | SemType.qualLinear()
+            let forbidden: u8 = SemType.qualLocal | SemType.qualLinear
             if (capQ & forbidden) != 0 {
-                return SemOwnCheck.diagConcurrentCapture()
+                return SemOwnCheck.diagConcurrentCapture
             }
         }
         0
@@ -167,7 +167,7 @@ pub struct SemOwnCheck {
         }
         if op == SemOp.opMove || op == SemOp.opRelease {
             if linearState[target] == 2 {
-                return SemOwnCheck.diagDoubleConsume()
+                return SemOwnCheck.diagDoubleConsume
             }
             if linearState[target] == 1 || linearState[target] == 3 {
                 linearState[target] = 2
@@ -194,7 +194,7 @@ pub struct SemOwnCheck {
         if op == SemOp.opRet && (arg0 as usize) < lim && linearState[arg0 as usize] == 1 {
             linearState[arg0 as usize] = 2
         }
-        SemOwnCheck.hasUnconsumedLinear(linearState, lim: lim) ? SemOwnCheck.diagLinearLeak() : 0
+        SemOwnCheck.hasUnconsumedLinear(linearState, lim: lim) ? SemOwnCheck.diagLinearLeak : 0
     }
 
     private static fun checkInstStep(
@@ -217,7 +217,7 @@ pub struct SemOwnCheck {
         let arg0: u32 = SemInstBuf.unpackArg0(w1)
         let arg1: u32 = SemInstBuf.unpackArg1(w1)
 
-        if (instQual & SemType.qualLinear()) != 0 && op != SemOp.opMove && op != SemOp.opRelease {
+        if (instQual & SemType.qualLinear) != 0 && op != SemOp.opMove && op != SemOp.opRelease {
             linearState[i] = 1
         }
         let uam: u32 = SemOwnCheck.checkConsumedOperands(linearState, lim: lim, op: op, arg0: arg0, arg1: arg1)
@@ -280,11 +280,11 @@ test "SemOwnCheck allows released linear values and rejects linear leak on retur
     var st = Span<u8>(stack: 4)
     var diag = Span<u32>(stack: 2)
     // Inst 0: linear value; Inst 1: release(0); Inst 2: ret -> clean (0)
-    words[0] = SemInstBuf.packWord0(op: SemOp.opParam, qualifiers: SemType.qualLinear(), flags: 0, typeID: SemType.typeU64())
+    words[0] = SemInstBuf.packWord0(op: SemOp.opParam, qualifiers: SemType.qualLinear, flags: 0, typeID: SemType.typeU64)
     words[1] = 0
-    words[2] = SemInstBuf.packWord0(op: SemOp.opRelease, qualifiers: 0, flags: 0, typeID: SemType.typeVoid())
+    words[2] = SemInstBuf.packWord0(op: SemOp.opRelease, qualifiers: 0, flags: 0, typeID: SemType.typeVoid)
     words[3] = SemInstBuf.packWord1(arg0: 0, arg1: 0)
-    words[4] = SemInstBuf.packWord0(op: SemOp.opRet, qualifiers: 0, flags: 0, typeID: SemType.typeVoid())
+    words[4] = SemInstBuf.packWord0(op: SemOp.opRet, qualifiers: 0, flags: 0, typeID: SemType.typeVoid)
     words[5] = SemInstBuf.packWord1(arg0: 0xFFFF_FFFF, arg1: 0)
     expect(SemOwnCheck.checkFunction(words, instCount: 3, &st, &diag) == 0)
     // Omit release -> linear leak on ret must be rejected (!= 0)

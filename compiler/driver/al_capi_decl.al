@@ -437,7 +437,8 @@ pub struct DriverCapiDecl {
         _ api: Span<u64>, _ ct: Span<u64>, fnTy: u64, _ cpool: Span<u32>, off: usize, lim: usize, args: inout Span<u64>
     ) {
         if lim <= 16 { return }
-        let getParams: u64 = DriverCapiRtCore.sym(unsafe { UnsafeRawBuffer.u64ToPointer(Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE) }, "LLVMGetParamTypes")
+        let rtldDef: u64 = Target.os == .linux ? 0 : (0 -% 2)
+        let getParams: u64 = DriverCapiRtCore.sym(rtldDef as Str, "LLVMGetParamTypes")
         if getParams == 0 { return }
         var pTys = Span<u64>(stack: 24)
         let _gp: u64 = DriverCapiNames.c2(getParams, fnTy, pTys.rawPtr as u64)

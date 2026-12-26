@@ -1543,6 +1543,31 @@ else
 fi
 }
 
+run_test_51() {
+    local TMP="$BASE_TMP/t_51"
+    local RES_FILE="$BASE_TMP/res_51.txt"
+    mkdir -p "$TMP"
+# 51. Wave 32–33 permanent regressions: human-readable `al test --filter` (JIT + AOT --sanitize=all + 0-match) & `al format --check` modern syntax (`t732`, `t737`)
+local o_jit="" o_san="" o_zero="" o_fmt=""
+if o_jit="$(cd "$ROOT" && "$AL_BIN" test --filter "second" compiler/tests/t_test_filter_titles.al 2>&1)" \
+    && printf '%s\n' "$o_jit" | grep -q '\[PASS\] test #1 "second beta distinctive target match"' \
+    && printf '%s\n' "$o_jit" | grep -q '^al test: 1/1$' \
+    && ! printf '%s\n' "$o_jit" | grep -qE 'test #0|test #2' \
+    && o_san="$(cd "$ROOT" && "$AL_BIN" test --sanitize=all --filter "second" compiler/tests/t_test_filter_titles.al 2>&1)" \
+    && printf '%s\n' "$o_san" | grep -q '\[PASS\] test #1 "second beta distinctive target match"' \
+    && printf '%s\n' "$o_san" | grep -q '^al test: 1/1$' \
+    && ! printf '%s\n' "$o_san" | grep -qE 'test #0|test #2' \
+    && o_zero="$(cd "$ROOT" && "$AL_BIN" test --filter "nonexistent_xyz" compiler/tests/t_test_filter_titles.al 2>&1)" \
+    && printf '%s\n' "$o_zero" | grep -q '^al test: 0/0$' \
+    && o_fmt="$(cd "$ROOT" && "$AL_BIN" format --check compiler/tests/t_fmt_modern_syntax.al 2>&1)" \
+    && (cd "$ROOT" && "$AL_BIN" lint compiler/tests/t_fmt_modern_syntax.al >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_fmt_modern_syntax.al >/dev/null 2>&1); then
+    ok "51. Human-readable al test --filter (JIT + AOT --sanitize=all + 0/0) & al format --check modern syntax pass"
+else
+    fail "51. Wave 32-33 --filter/format gate failed: jit=$o_jit san=$o_san zero=$o_zero fmt=$o_fmt"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -1627,7 +1652,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -1671,7 +1696,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 50); do
+for tid in $(seq 1 51); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -1689,4 +1714,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 50 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 51 ]]

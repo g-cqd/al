@@ -48,16 +48,16 @@ pub struct SemEffectCheck {
     /// Conservative covariant effect mask joined onto any function with an unconstrained indirect call (`ALLOC|REC|IO_ALL|NONDET`).
     pub static fun effIndirectConservative() -> u64 spec { effects no_alloc, no_recursion } { 0xFFFF_FFB0 }
 
-    // Diagnostic codes
+    // Diagnostic codes (`diagOk()`/`diagNoAllocViolated()` kept as funs for external `t_semir_pipeline_suite.al`)
     pub static fun diagOk() -> u32 spec { effects no_alloc, no_recursion; ensures result == 0 } { 0 }
     pub static fun diagNoAllocViolated() -> u32 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
-    pub static fun diagNoRecursionViolated() -> u32 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
-    pub static fun diagUndeclaredUnsafe() -> u32 spec { effects no_alloc, no_recursion; ensures result == 3 } { 3 }
-    pub static fun diagUndeclaredIo() -> u32 spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
-    pub static fun diagNonConstantTimeCall() -> u32 spec { effects no_alloc, no_recursion; ensures result == 5 } { 5 }
-    pub static fun diagCtForbiddenInScope() -> u32 spec { effects no_alloc, no_recursion; ensures result == 6 } { 6 }
-    pub static fun diagRedundantNestedDit() -> u32 spec { effects no_alloc, no_recursion; ensures result == 7 } { 7 }
-    pub static fun diagCapacityOverflow() -> u32 spec { effects no_alloc, no_recursion; ensures result == 8 } { 8 }
+    pub static var diagNoRecursionViolated: u32 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
+    pub static var diagUndeclaredUnsafe: u32 spec { effects no_alloc, no_recursion; ensures result == 3 } { 3 }
+    pub static var diagUndeclaredIo: u32 spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
+    pub static var diagNonConstantTimeCall: u32 spec { effects no_alloc, no_recursion; ensures result == 5 } { 5 }
+    pub static var diagCtForbiddenInScope: u32 spec { effects no_alloc, no_recursion; ensures result == 6 } { 6 }
+    pub static var diagRedundantNestedDit: u32 spec { effects no_alloc, no_recursion; ensures result == 7 } { 7 }
+    pub static var diagCapacityOverflow: u32 spec { effects no_alloc, no_recursion; ensures result == 8 } { 8 }
 
     /// Propagates one pass of `actualEffects[u] |= (actualEffects[v] & covariantMask)` across CSR call edges `u -> v`.
     /// `covariantMask = 0xFFFF_FFF8` (`effUnsafe | effAlloc | effNonDet | effCtForbidden | effRec | effIoMask`).
@@ -152,15 +152,15 @@ pub struct SemEffectCheck {
             return SemEffectCheck.diagNoAllocViolated()
         }
         if (decl & SemEffectCheck.effNoRecursion()) != 0 && (actual & SemEffectCheck.effRec()) != 0 {
-            return SemEffectCheck.diagNoRecursionViolated()
+            return SemEffectCheck.diagNoRecursionViolated
         }
         if (actual & SemEffectCheck.effUnsafe()) != 0 && (decl & SemEffectCheck.effUnsafe()) == 0 {
-            return SemEffectCheck.diagUndeclaredUnsafe()
+            return SemEffectCheck.diagUndeclaredUnsafe
         }
         let actualIo: u64 = actual & 0xFFFF_FF00
         let declIo: u64 = decl & 0xFFFF_FF00
         if (actualIo & ~declIo) != 0 {
-            return SemEffectCheck.diagUndeclaredIo()
+            return SemEffectCheck.diagUndeclaredIo
         }
         0
     }
@@ -220,8 +220,8 @@ pub struct SemEffectCheck {
             indegLen: indeg.count, visLen: visited.count, topoLen: topoOrder.count
         )
         if !bufOk || fnCount > metaFlags.count || fnCount > inCtScope.count {
-            diagOut[0] = SemEffectCheck.diagCapacityOverflow()
-            return SemEffectCheck.diagCapacityOverflow()
+            diagOut[0] = SemEffectCheck.diagCapacityOverflow
+            return SemEffectCheck.diagCapacityOverflow
         }
         for u in 0..fnCount {
             let ind: u64 = (metaFlags[u] & SemEffectCt.metaHasIndirectCall()) != 0 ? SemEffectCheck.effIndirectConservative() : 0
@@ -276,8 +276,8 @@ pub struct SemEffectCheck {
             indegLen: indeg.count, visLen: visited.count, topoLen: topoOrder.count
         )
         if !bufOk {
-            diagOut[0] = SemEffectCheck.diagCapacityOverflow()
-            return SemEffectCheck.diagCapacityOverflow()
+            diagOut[0] = SemEffectCheck.diagCapacityOverflow
+            return SemEffectCheck.diagCapacityOverflow
         }
         for u in 0..fnCount {
             actualEffects[u] = directEffects[u]
@@ -294,7 +294,7 @@ pub struct SemEffectCheck {
             let covErr: u32 = SemEffectCheck.auditCovariantEffects(decl: declaredEffects[u], actual: actualEffects[u])
             let err: u32 = covErr != 0 ? covErr : (
                 SemEffectCheck.violatesConstantTimeLegacy(u: u, fnCount: fnCount, rowPtr, colIdx, declaredEffects)
-                    ? SemEffectCheck.diagNonConstantTimeCall()
+                    ? SemEffectCheck.diagNonConstantTimeCall
                     : 0
             )
             if err != 0 {
@@ -358,7 +358,7 @@ test "SemEffectCheck dual-lattice: 128 fns (>64 cap), cycle ancestors, unsafe/al
     // Ancestor fn 0 declaring no_recursion reaches cycle 126<->127 through 126 hops (> 64!) -> MUST fail with diagNoRecursionViolated (2)!
     decl[0] = SemEffectCheck.effNoRecursion()
     let rCyc: u32 = SemEffectCheck.checkModuleEffectsDual(fnCount: 128, rp, ci, decl, dir, meta, &act, &indeg, &vis, &topo, &scope, &diag)
-    expect(rCyc == SemEffectCheck.diagNoRecursionViolated() && diag[1] == 0)
+    expect(rCyc == SemEffectCheck.diagNoRecursionViolated && diag[1] == 0)
 
     // Break cycle (127 -> no edges), verify transitive no_alloc & undeclared unsafe from leaf 127 to root 0!
     rp[128] = 127
@@ -368,13 +368,13 @@ test "SemEffectCheck dual-lattice: 128 fns (>64 cap), cycle ancestors, unsafe/al
 
     decl[0] = 0
     dir[127] = SemEffectCheck.effUnsafe()
-    expect(SemEffectCheck.checkModuleEffectsDual(fnCount: 128, rp, ci, decl, dir, meta, &act, &indeg, &vis, &topo, &scope, &diag) == SemEffectCheck.diagUndeclaredUnsafe())
+    expect(SemEffectCheck.checkModuleEffectsDual(fnCount: 128, rp, ci, decl, dir, meta, &act, &indeg, &vis, &topo, &scope, &diag) == SemEffectCheck.diagUndeclaredUnsafe)
 
     // 3. Conservative indirect-call taint: leaf 127 has metaHasIndirectCall -> violates no_recursion on root 0!
     dir[127] = 0
     decl[0] = SemEffectCheck.effNoRecursion()
     meta[127] = SemEffectCt.metaHasIndirectCall()
-    expect(SemEffectCheck.checkModuleEffectsDual(fnCount: 128, rp, ci, decl, dir, meta, &act, &indeg, &vis, &topo, &scope, &diag) == SemEffectCheck.diagNoRecursionViolated())
+    expect(SemEffectCheck.checkModuleEffectsDual(fnCount: 128, rp, ci, decl, dir, meta, &act, &indeg, &vis, &topo, &scope, &diag) == SemEffectCheck.diagNoRecursionViolated)
 
     // 4. Top-down contravariant inCtScope: root 0 is constant_time, leaf 127 is plain private helper -> CLEAN (0)!
     meta[127] = SemEffectCt.metaPrivate()
@@ -384,14 +384,14 @@ test "SemEffectCheck dual-lattice: 128 fns (>64 cap), cycle ancestors, unsafe/al
 
     // Private helper 127 redundantly declares constant_time inside outer CT scope -> W0206 diagRedundantNestedDit (7)!
     decl[127] = SemEffectCheck.effConstantTime()
-    expect(SemEffectCheck.checkModuleEffectsDual(fnCount: 128, rp, ci, decl, dir, meta, &act, &indeg, &vis, &topo, &scope, &diag) == SemEffectCheck.diagRedundantNestedDit() && diag[1] == 127)
+    expect(SemEffectCheck.checkModuleEffectsDual(fnCount: 128, rp, ci, decl, dir, meta, &act, &indeg, &vis, &topo, &scope, &diag) == SemEffectCheck.diagRedundantNestedDit && diag[1] == 127)
 
     // Leaf 127 performs CT_FORBIDDEN op inside CT scope -> diagCtForbiddenInScope (6)!
     decl[127] = 0
     dir[127] = SemEffectCheck.effCtForbidden()
-    expect(SemEffectCheck.checkModuleEffectsDual(fnCount: 128, rp, ci, decl, dir, meta, &act, &indeg, &vis, &topo, &scope, &diag) == SemEffectCheck.diagCtForbiddenInScope())
+    expect(SemEffectCheck.checkModuleEffectsDual(fnCount: 128, rp, ci, decl, dir, meta, &act, &indeg, &vis, &topo, &scope, &diag) == SemEffectCheck.diagCtForbiddenInScope)
 
     // 5. Fail-closed capacity overflow (> 8,192 or > buffer length) -> diagCapacityOverflow (8)!
-    expect(SemEffectCheck.checkModuleEffectsDual(fnCount: 8_193, rp, ci, decl, dir, meta, &act, &indeg, &vis, &topo, &scope, &diag) == SemEffectCheck.diagCapacityOverflow())
-    expect(SemEffectCheck.checkModuleEffects(fnCount: 200, rp, ci, decl, dir, &act, &indeg, &vis, &topo, &diag) == SemEffectCheck.diagCapacityOverflow())
+    expect(SemEffectCheck.checkModuleEffectsDual(fnCount: 8_193, rp, ci, decl, dir, meta, &act, &indeg, &vis, &topo, &scope, &diag) == SemEffectCheck.diagCapacityOverflow)
+    expect(SemEffectCheck.checkModuleEffects(fnCount: 200, rp, ci, decl, dir, &act, &indeg, &vis, &topo, &diag) == SemEffectCheck.diagCapacityOverflow)
 }

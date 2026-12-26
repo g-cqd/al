@@ -1,4 +1,4 @@
-/// First-class portable 128-bit hardware SIMD vectors (`Simd2<u64>`, `Simd4<u32>`, `Simd4<f32>` FMA, `Simd16<u8>`).
+/// First-class portable 128-bit & 256-bit hardware SIMD vectors (`Simd2<u64>`, `Simd4<u32>`, `Simd4<f32>`, `Simd16<u8>`, `Simd8<f32>`, `Simd8<u32>`).
 ///
 /// ```al
 /// let a = Simd2<u64>.make(3, 5)
@@ -98,6 +98,93 @@ pub struct SIMDOperations: Sendable {
         let vb = Simd16<u8>.load(b, at: 0)
         va.xor(vb).allZero()
     }
+
+    /// 256-bit `Simd8<f32>` horizontal sum (`<8 x float>`, AVX2 `vaddps %ymm` / RVV `vfadd.vv` / 2x NEON) with scalar tail.
+    pub static fun sum8(_ a: Span<f32>) -> f32
+    spec {
+        effects no_alloc, no_recursion
+        requires a.count <= 1_000_000_000
+    } {
+        var acc: Simd8<f32> = Simd8<f32>.splat(0.0)
+        var i: usize = 0
+        for i +% 8 <= a.count limit a.count invariant i <= a.count {
+            acc = acc + Simd8<f32>.load(a, at: i)
+            i +%= 8
+        }
+        var total: f32 = acc.reduceAdd()
+        for i < a.count limit 8 invariant i <= a.count {
+            total = total + a[i]
+            i +%= 1
+        }
+        total
+    }
+
+    /// 256-bit `Simd8<f32>` fused multiply-accumulate dot product (`fma` + `reduceAdd`) with scalar tail.
+    pub static fun dot8(_ a: Span<f32>, _ b: Span<f32>) -> f32
+    spec {
+        effects no_alloc, no_recursion
+        requires a.count <= b.count && a.count <= 1_000_000_000
+    } {
+        var acc: Simd8<f32> = Simd8<f32>.splat(0.0)
+        var i: usize = 0
+        for i +% 8 <= a.count limit a.count invariant i <= a.count {
+            let va: Simd8<f32> = Simd8<f32>.load(a, at: i)
+            let vb: Simd8<f32> = Simd8<f32>.load(b, at: i)
+            acc = va.fma(vb, acc)
+            i +%= 8
+        }
+        var total: f32 = acc.reduceAdd()
+        for i < a.count limit 8 invariant i <= a.count {
+            total = total + a[i] * b[i]
+            i +%= 1
+        }
+        total
+    }
+
+    /// 256-bit `Simd8<f32>` in-place AXPY kernel (`y[i] = alpha * x[i] + y[i]`) using `Simd8<f32>.fma` with scalar tail.
+    pub static fun axpy8(alpha: f32, _ x: Span<f32>, _ y: inout Span<f32>)
+    spec {
+        effects no_alloc, no_recursion
+        requires x.count <= y.count && x.count <= 1_000_000_000
+    } {
+        let va: Simd8<f32> = Simd8<f32>.splat(alpha)
+        var i: usize = 0
+        for i +% 8 <= x.count limit x.count invariant i <= x.count {
+            let vx: Simd8<f32> = Simd8<f32>.load(x, at: i)
+            let vy: Simd8<f32> = Simd8<f32>.load(y, at: i)
+            va.fma(vx, vy).store(&y, at: i)
+            i +%= 8
+        }
+        for i < x.count limit 8 invariant i <= x.count {
+            y[i] = alpha * x[i] + y[i]
+            i +%= 1
+        }
+    }
+
+    /// 256-bit `Simd8<u32>` vectorized XOR-mix fold (`(va +% vb) ^ vb`) across 8-lane `u32` chunks with scalar tail.
+    pub static fun xorMix8(_ a: Span<u32>, _ b: Span<u32>) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires a.count <= b.count && a.count <= 1_000_000_000
+    } {
+        var acc: Simd8<u32> = Simd8<u32>.splat(0)
+        var i: usize = 0
+        for i +% 8 <= a.count limit a.count invariant i <= a.count {
+            let va: Simd8<u32> = Simd8<u32>.load(a, at: i)
+            let vb: Simd8<u32> = Simd8<u32>.load(b, at: i)
+            acc = acc ^ ((va +% vb) ^ vb)
+            i +%= 8
+        }
+        var folded: u32 = 0
+        for k in 0..8 {
+            folded ^= acc[k]
+        }
+        for i < a.count limit 8 invariant i <= a.count {
+            folded ^= (a[i] +% b[i]) ^ b[i]
+            i +%= 1
+        }
+        folded
+    }
 }
 
 suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
@@ -173,5 +260,37 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
             expected ^= v
         }
         expect(xorFoldBytes(buf) == expected)
+    }
+
+    test "256-bit Simd8<f32> (sum8, dot8, axpy8) and Simd8<u32> (xorMix8) handle vector + scalar tail cleanly" {
+        var x = Span<f32>(stack: 19)
+        var y = Span<f32>(stack: 19)
+        var expSum: f32 = 0.0
+        var expDot: f32 = 0.0
+        for i in 0..19 {
+            let fx = (i +% 1) as f32
+            let fy = ((i % 4) +% 1) as f32
+            x[i] = fx
+            y[i] = fy
+            expSum = expSum + fx
+            expDot = expDot + fx * fy
+        }
+        expect(SIMDOperations.sum8(x) == expSum)
+        expect(SIMDOperations.dot8(x, y) == expDot)
+        SIMDOperations.axpy8(alpha: 2.0, x, &y)
+        // y[0] = 2*1 + 1 = 3.0; y[18] = 2*19 + 3 = 41.0
+        expect(y[0] == 3.0 && y[8] == 19.0 && y[18] == 41.0)
+
+        var ua = Span<u32>(stack: 19)
+        var ub = Span<u32>(stack: 19)
+        var expMix: u32 = 0
+        for i in 0..19 {
+            let av = (i *% 13 +% 7) as u32
+            let bv = (i *% 5 +% 3) as u32
+            ua[i] = av
+            ub[i] = bv
+            expMix ^= (av +% bv) ^ bv
+        }
+        expect(SIMDOperations.xorMix8(ua, ub) == expMix)
     }
 }

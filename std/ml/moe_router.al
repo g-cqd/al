@@ -203,7 +203,7 @@ pub struct MoeRouter: Sendable {
         true
     }
 
-    /// Accumulates a routed expert output into `dst`: `dst[i] = fma(weight, expertOut[i], dst[i])` using NEON 4-wide SIMD.
+    /// Accumulates a routed expert output into `dst`: `dst[i] = fma(weight, expertOut[i], dst[i])` using 256-bit `Simd8<f32>`.
     pub static fun accumulateExpertOutput(
         dst: inout Span<f32>,
         _ expertOut: Span<f32>,
@@ -214,15 +214,14 @@ pub struct MoeRouter: Sendable {
         if count > dst.count || count > expertOut.count {
             return false
         }
-        let vw = Simd4<f32>.splat(weight)
+        let vw8: Simd8<f32> = Simd8<f32>.splat(weight)
         var i: usize = 0
-        for i +% 4 <= count limit 262_144 {
-            let vd = Simd4<f32>.load(dst, at: i)
-            let ve = Simd4<f32>.load(expertOut, at: i)
-            ve.fma(vw, vd).store(&dst, at: i)
-            i +%= 4
+        for i +% 8 <= count limit 131_072 {
+            let vd: Simd8<f32> = Simd8<f32>.load(dst, i)
+            Simd8<f32>.load(expertOut, i).fma(vw8, vd).store(&dst, i)
+            i +%= 8
         }
-        for i < count limit 4 {
+        for i < count limit 8 {
             dst[i] = Math.fma32(weight, expertOut[i], dst[i])
             i +%= 1
         }

@@ -353,19 +353,19 @@ pub struct SemVerifyPass {
 
 test "SemVerifyPass promotes proven non-overflowing public const add and blocks promotion in CT mode" {
     var words = Span<u64>(stack: 8)
-    words[0] = SemInstBuf.packWord0(op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: SemType.typeU64())
+    words[0] = SemInstBuf.packWord0(op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: SemType.typeU64)
     words[1] = 10
-    words[2] = SemInstBuf.packWord0(op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: SemType.typeU64())
+    words[2] = SemInstBuf.packWord0(op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: SemType.typeU64)
     words[3] = 20
-    words[4] = SemInstBuf.packWord0(op: SemOp.opAddChecked, qualifiers: 0, flags: 0, typeID: SemType.typeU64())
+    words[4] = SemInstBuf.packWord0(op: SemOp.opAddChecked, qualifiers: 0, flags: 0, typeID: SemType.typeU64)
     words[5] = SemInstBuf.packWord1(arg0: 0, arg1: 1)
     var slots = Span<u64>(stack: 16)
     var lt = Span<u64>(stack: 64)
     var le = Span<u64>(stack: 64)
     expect(SemVerifyPass.runPass(&words, instCount: 3, &slots, lt, le) >= 1)
     expect((SemInstBuf.unpackFlags(words[4]) & SemOp.flagNuw) != 0)
-    words[0] = SemInstBuf.packWord0(op: SemOp.opConst, qualifiers: SemType.qualSecret(), flags: 0, typeID: SemType.typeU64())
-    words[4] = SemInstBuf.packWord0(op: SemOp.opAddChecked, qualifiers: 0, flags: 0, typeID: SemType.typeU64())
+    words[0] = SemInstBuf.packWord0(op: SemOp.opConst, qualifiers: SemType.qualSecret, flags: 0, typeID: SemType.typeU64)
+    words[4] = SemInstBuf.packWord0(op: SemOp.opAddChecked, qualifiers: 0, flags: 0, typeID: SemType.typeU64)
     let _ct: u32 = SemVerifyPass.runPassWithCt(&words, instCount: 3, isConstantTimeFn: true, &slots, lt, le)
     expect((SemInstBuf.unpackFlags(words[4]) & SemOp.flagNuw) == 0)
 }

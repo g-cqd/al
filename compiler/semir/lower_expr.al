@@ -209,14 +209,14 @@ pub struct SemExprLower {
             let tok: u32 = SemExprLower.readTok(ast, nodeID)
             return SemInstBuf.append(
                 &words, &instCount, op: SemOp.opConst, qualifiers: 0, flags: 0,
-                typeID: SemType.typeU64(), arg0: tok, arg1: 0
+                typeID: SemType.typeU64, arg0: tok, arg1: 0
             )
         }
         if kind == SemLowerKind.boolLit() {
             let bval: u32 = SemExprLower.readAux(ast, nodeID)
             return SemInstBuf.append(
                 &words, &instCount, op: SemOp.opConst, qualifiers: 0, flags: 0,
-                typeID: SemType.typeBool(), arg0: bval, arg1: 0
+                typeID: SemType.typeBool, arg0: bval, arg1: 0
             )
         }
         if kind == SemLowerKind.ident() {
@@ -227,7 +227,7 @@ pub struct SemExprLower {
             }
             return SemInstBuf.append(
                 &words, &instCount, op: SemOp.opParam, qualifiers: 0, flags: 0,
-                typeID: SemType.typeU64(), arg0: key, arg1: 0
+                typeID: SemType.typeU64, arg0: key, arg1: 0
             )
         }
         0xFFFF_FFFF
@@ -264,20 +264,20 @@ pub struct SemExprLower {
         if kind == SemLowerKind.index() {
             return SemInstBuf.append(
                 &words, &instCount, op: SemOp.opLoadSpan, qualifiers: joinedQ, flags: 0,
-                typeID: SemType.typeU64(), arg0: lhsVal, arg1: rhsVal
+                typeID: SemType.typeU64, arg0: lhsVal, arg1: rhsVal
             )
         }
         if kind == SemLowerKind.member() {
             return SemInstBuf.append(
                 &words, &instCount, op: SemOp.opLoadField, qualifiers: qL, flags: 0,
-                typeID: SemType.typeU64(), arg0: lhsVal, arg1: SemExprLower.readTok(ast, nodeID)
+                typeID: SemType.typeU64, arg0: lhsVal, arg1: SemExprLower.readTok(ast, nodeID)
             )
         }
         if kind == SemLowerKind.call() {
             // Propagate callee/argument qualifiers onto opCall so IFC never loses taint across calls.
             return SemInstBuf.append(
                 &words, &instCount, op: SemOp.opCall, qualifiers: joinedQ, flags: 0,
-                typeID: SemType.typeU64(), arg0: lhsVal, arg1: SemExprLower.readAux(ast, nodeID)
+                typeID: SemType.typeU64, arg0: lhsVal, arg1: SemExprLower.readAux(ast, nodeID)
             )
         }
         0xFFFF_FFFF

@@ -166,43 +166,29 @@ pub struct NnOps: Sendable {
         0.5 * x * (1.0 + NnOps.tanhApprox(inner))
     }
 
-    /// Root-Mean-Square Normalization: `out[i] = x[i] * rsqrt(mean(x^2) + eps) * (unitOffset ? (1 + w[i]) : w[i])`.
-    /// Set `unitOffset: false` for Llama/Qwen/Mistral/SmolLM2 and `unitOffset: true` for Gemma/Gemma2/Gemma3.
+    /// Root-Mean-Square Normalization using 256-bit `Simd8<f32>` (AVX2 `%ymm` / RVV / 2xNEON):
+    /// `out[i] = x[i] * rsqrt(mean(x^2) + eps) * (unitOffset ? (1 + w[i]) : w[i])`.
     pub static fun rmsNorm(
-        _ x: Span<f32>,
-        _ weight: Span<f32>,
-        count: usize,
-        eps: f32,
-        unitOffset: bool,
-        out: inout Span<f32>
+        _ x: Span<f32>, _ weight: Span<f32>, count: usize, eps: f32, unitOffset: bool, out: inout Span<f32>
     ) -> bool
     spec { effects no_alloc, no_recursion } {
-        if count == 0 || count > x.count || count > weight.count || count > out.count {
-            return false
-        }
-        let sumSq: f32 = dotF32(x, x, count: count)
-        let denom: f32 = FloatMath.sqrt(sumSq / (count as f32) + eps)
-        if denom <= 0.0 || !FloatMath.isFinite(denom) {
-            return false
-        }
+        if count == 0 || count > x.count || count > weight.count || count > out.count { return false }
+        let denom: f32 = FloatMath.sqrt(dotF32(x, x, count: count) / (count as f32) + eps)
+        if denom <= 0.0 || !FloatMath.isFinite(denom) { return false }
         let inv: f32 = 1.0 / denom
-        if !unitOffset {
-            let vInv = Simd4<f32>.splat(inv)
-            var i: usize = 0
-            for i +% 4 <= count limit 262_144 {
-                let vx = Simd4<f32>.load(x, at: i)
-                let vw = Simd4<f32>.load(weight, at: i)
-                vx.mul(vw).mul(vInv).store(&out, at: i)
-                i +%= 4
-            }
-            for i < count limit 4 {
-                out[i] = x[i] * inv * weight[i]
-                i +%= 1
-            }
-            return true
+        let vInv8: Simd8<f32> = Simd8<f32>.splat(inv)
+        let vOne8: Simd8<f32> = Simd8<f32>.splat(unitOffset ? 1.0 : 0.0)
+        var i: usize = 0
+        for i +% 8 <= count limit 131_072 {
+            let vx: Simd8<f32> = Simd8<f32>.load(x, i)
+            let vw: Simd8<f32> = Simd8<f32>.load(weight, i) + vOne8
+            (vx * vw * vInv8).store(&out, i)
+            i +%= 8
         }
-        for i in 0..count {
-            out[i] = x[i] * inv * (1.0 + weight[i])
+        let addOff: f32 = unitOffset ? 1.0 : 0.0
+        for i < count limit 8 {
+            out[i] = x[i] * inv * (weight[i] + addOff)
+            i +%= 1
         }
         true
     }
@@ -311,14 +297,18 @@ pub struct NnOps: Sendable {
         true
     }
 
-    /// Residual connection in place: `dst[i] += addend[i]` for `0 <= i < count`.
+    /// Residual connection in place via 256-bit `Simd8<f32>`: `dst[i] += addend[i]` for `0 <= i < count`.
     pub static fun addResidual(dst: inout Span<f32>, _ addend: Span<f32>, count: usize) -> bool
     spec { effects no_alloc, no_recursion } {
-        if count > dst.count || count > addend.count {
-            return false
+        if count > dst.count || count > addend.count { return false }
+        var i: usize = 0
+        for i +% 8 <= count limit 131_072 {
+            (Simd8<f32>.load(dst, i) + Simd8<f32>.load(addend, i)).store(&dst, i)
+            i +%= 8
         }
-        for i in 0..count {
+        for i < count limit 8 {
             dst[i] = dst[i] + addend[i]
+            i +%= 1
         }
         true
     }

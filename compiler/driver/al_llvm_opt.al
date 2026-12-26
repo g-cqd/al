@@ -33,16 +33,21 @@ pub struct DriverLlvmOpt {
             || DriverFS.strEquals(arg, "--min-os") || DriverFS.strEquals(arg, "--sanitize")
     }
 
+    private static fun strOffset(_ arg: Str, by: u64) -> Str {
+        let base = arg as u64
+        (base +% by) as Str
+    }
+
     /// Returns the suffix pointer after `--target=` (`kind=1`) or `--timeout=` (`kind=2`), or `""` if unmatched.
     pub static fun eqOptValue(_ arg: Str, outKind: inout Span<u32>) -> Str {
         let n: usize = DriverFS.strLength(arg)
         if n > 9 && DriverLlvmOpt.hasPrefix(arg, "--target=") {
             outKind[0] = 1
-            return unsafe { UnsafeRawBuffer.u64ToPointer((arg as u64) +% 9) }
+            return DriverLlvmOpt.strOffset(arg, by: 9)
         }
         if n > 10 && DriverLlvmOpt.hasPrefix(arg, "--timeout=") {
             outKind[0] = 2
-            return unsafe { UnsafeRawBuffer.u64ToPointer((arg as u64) +% 10) }
+            return DriverLlvmOpt.strOffset(arg, by: 10)
         }
         outKind[0] = 0
         ""
@@ -64,14 +69,12 @@ pub struct DriverLlvmOpt {
 
     private static fun parseSanitizeEqFlag(_ arg: Str, curFlags: u32) -> u32 {
         if !DriverLlvmOpt.hasPrefix(arg, "--sanitize=") { return curFlags }
-        let suffix: Str = unsafe { UnsafeRawBuffer.u64ToPointer((arg as u64) +% 11) }
-        DriverLlvmOpt.parseSanitizeVal(suffix, curFlags: curFlags)
+        DriverLlvmOpt.parseSanitizeVal(DriverLlvmOpt.strOffset(arg, by: 11), curFlags: curFlags)
     }
 
     private static fun isSanitizeEqFlag(_ arg: Str) -> bool {
         if !DriverLlvmOpt.hasPrefix(arg, "--sanitize=") { return false }
-        let suffix: Str = unsafe { UnsafeRawBuffer.u64ToPointer((arg as u64) +% 11) }
-        DriverLlvmOpt.parseSanitizeVal(suffix, curFlags: 0) != 0
+        DriverLlvmOpt.parseSanitizeVal(DriverLlvmOpt.strOffset(arg, by: 11), curFlags: 0) != 0
     }
 
     private static fun parseFpAndCertFlag(_ arg: Str, curFlags: u32) -> u32 {
@@ -107,7 +110,7 @@ pub struct DriverLlvmOpt {
     pub static fun pgoPathFromArg(_ arg: Str) -> Str {
         let n: usize = DriverFS.strLength(arg)
         if n > 10 && (DriverLlvmOpt.hasPrefix(arg, "--pgo-gen=") || DriverLlvmOpt.hasPrefix(arg, "--pgo-use=")) {
-            return unsafe { UnsafeRawBuffer.u64ToPointer((arg as u64) +% 10) }
+            return DriverLlvmOpt.strOffset(arg, by: 10)
         }
         ""
     }
