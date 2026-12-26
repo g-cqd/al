@@ -299,14 +299,14 @@ use al.std.io.stdio
 pub fun runObjects() -> u64 {
     var acc: u64 = 14695981039346656037
     // Box<u64> mutate + take
-    var b = Box<u64>.create(42)
+    var b = Box<u64>(42)
     let v0: u64 = b.get()
     b.set(v0 *% 3 +% 7)
     let v1: u64 = b.take()
     acc = (acc ^ v0 ^ v1) *% 1099511628211
 
     // ObjectPool<u64> ABA generation reuse across 16 insert/remove cycles
-    var pool = ObjectPool<u64>.create(capacity: 4)
+    var pool = ObjectPool<u64>(capacity: 4)
     let h0: ObjectHandle = pool.insert(100)
     let h1: ObjectHandle = pool.insert(200)
     let h2: ObjectHandle = pool.insert(300)
@@ -321,7 +321,7 @@ pub fun runObjects() -> u64 {
     acc = (acc ^ sumPool ^ abaSafe ^ (r0 && r1 && r2 && r3 ? 11 : 0)) *% 1099511628211
 
     // Shared<u64> clone + strongCount + release
-    let s1: Shared<u64> = Shared<u64>.create(9001)
+    let s1: Shared<u64> = Shared<u64>(9001)
     let s2: Shared<u64> = s1.clone()
     let s3: Shared<u64> = s2.clone()
     let sc3: u64 = s1.strongCount()

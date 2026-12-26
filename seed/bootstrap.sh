@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Zero-Swift Self-Hosting Bootstrap for `al` (BSOTA-8 Optimized, 100% Fixed-Point Parity).
+# Zero-Swift Self-Hosting Bootstrap for `al` (BSOTA-8 P1: Reproducible Link + Optional OS Sandbox + `.bootstrap.alcert`).
 #
 # Builds the production `al` Stage-2 compiler binary from the pinned, auditable C11
 # seed (`seed/al_seed.c.gz`) using ONLY a standard C11 compiler (`cc`) and `libLLVM`:
@@ -10,15 +10,34 @@
 #     --[bounded-parallel isolated dirs, zero --cache]:
 #         al_seed   build-obj -O3 --> stage1.o
 #         al_stage1 build-obj -O3 --> stage1b.o
-#     --[direct link from verified stage1b.o]--> build/al (Stage 2, -O3!)
+#     --[deterministic link (-no_uuid / --build-id=none) from stage1b.o]--> build/al (Stage 2, -O3!)
 #     --[build/al build-obj -O3]--> stage2.o
 #     Verify: SHA-256(stage1.o) == SHA-256(stage1b.o) == SHA-256(stage2.o)
+#     Emit:   sidecar `${OUT}.bootstrap.alcert` JSON provenance attestation (never embedded in binary!)
 #
-# Usage: bash seed/bootstrap.sh [output_path]
+# Usage: bash seed/bootstrap.sh [--sandbox] [output_path]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="${1:-$ROOT/build/al}"
+SANDBOX_MODE="${AL_BOOTSTRAP_SANDBOX:-0}"
+OUT=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --sandbox)
+      SANDBOX_MODE=1
+      shift
+      ;;
+    --no-sandbox)
+      SANDBOX_MODE=0
+      shift
+      ;;
+    *)
+      OUT="$1"
+      shift
+      ;;
+  esac
+done
+OUT="${OUT:-$ROOT/build/al}"
 mkdir -p "$(dirname "$OUT")"
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/al-bootstrap-XXXXXX")"
@@ -29,6 +48,14 @@ sha256_file() {
     shasum -a 256 "$1" | awk '{print $1}'
   else
     sha256sum "$1" | awk '{print $1}'
+  fi
+}
+
+canon_path() {
+  if command -v realpath >/dev/null 2>&1; then
+    realpath "$1" 2>/dev/null || echo "$1"
+  else
+    readlink -f "$1" 2>/dev/null || echo "$1"
   fi
 }
 
@@ -57,9 +84,43 @@ link_stage_obj() {
   local dst="$2"
   local cc_bin="${CC:-cc}"
   if [ "$(uname -s)" = "Darwin" ]; then
-    "$cc_bin" -Wl,-dead_strip -Wl,-export_dynamic "$obj" -lm -o "$dst"
+    "$cc_bin" -Wl,-reproducible -Wl,-dead_strip -Wl,-export_dynamic "$obj" -lm -o "$dst"
   else
-    "$cc_bin" -rdynamic -Wl,--gc-sections "$obj" -lm -lpthread -ldl -o "$dst"
+    "$cc_bin" -rdynamic -Wl,--gc-sections -Wl,--build-id=none "$obj" -lm -lpthread -ldl -o "$dst"
+  fi
+}
+
+SBPL_FILE=""
+SANDBOX_ENFORCED="false"
+if [ "$SANDBOX_MODE" = "1" ] && [ "$(uname -s)" = "Darwin" ] && [ -x /usr/bin/sandbox-exec ]; then
+  SBPL_FILE="$TMP/bootstrap.sb"
+  cat > "$SBPL_FILE" <<'SBPL'
+(version 1)
+(deny default)
+(import "dyld-support.sb")
+(allow sysctl-read process-fork signal file-read-metadata ipc-posix-shm ipc-posix-sem)
+(allow file-read* (literal "/dev/null" "/dev/urandom" "/dev/random" "/dev/dtracehelper"))
+(allow file-write* (literal "/dev/null" "/dev/dtracehelper"))
+(allow file-read* file-map-executable process-exec
+  (subpath "/System" "/Library/Apple" "/Library/Developer" "/Applications/Xcode.app" "/opt/homebrew" "/usr/lib" "/usr/bin" "/usr/share"))
+(allow file-read* (subpath "/private/var/db/timezone" "/private/var/select" "/private/var/folders"))
+(deny mach-lookup (global-name "com.apple.mDNSResponder" "com.apple.SecurityServer" "com.apple.securityd.xpc" "com.apple.pasteboard.1" "com.apple.nsurlsessiond"))
+(allow mach-lookup (global-name "com.apple.system.logger" "com.apple.bsd.dirhelper"))
+(deny network*)
+(allow file-read* file-map-executable (subpath (param "ROOT")))
+(allow file-read* file-write* file-map-executable process-exec (subpath (param "TMP") (param "OUTDIR")))
+SBPL
+  CANON_ROOT="$(canon_path "$ROOT")"
+  CANON_TMP="$(canon_path "$TMP")"
+  CANON_OUTDIR="$(canon_path "$(dirname "$OUT")")"
+  SANDBOX_ENFORCED="true"
+fi
+
+run_confined() {
+  if [ -n "$SBPL_FILE" ]; then
+    /usr/bin/sandbox-exec -f "$SBPL_FILE" -D "ROOT=$CANON_ROOT" -D "TMP=$CANON_TMP" -D "OUTDIR=$CANON_OUTDIR" "$@"
+  else
+    "$@"
   fi
 }
 
@@ -84,7 +145,7 @@ SEED_OPT="${AL_SEED_OPT:--O0}"
 echo "=== [3/4] Stage 0 -> fast Stage 1 (-O0) -> isolated Stage 1 & 1b (-O3 .o) -> Stage 2 ($OUT) ==="
 cd "$ROOT"
 mkdir -p "$TMP/s1" "$TMP/s1b" "$TMP/s2"
-"$TMP/al_seed" build -O0 --auto compiler/driver/al_cli.al -o "$TMP/al_stage1"
+run_confined "$TMP/al_seed" build -O0 --auto compiler/driver/al_cli.al -o "$TMP/al_stage1"
 
 NCPU="$(detect_ncpu)"
 MEM_GIB="$(detect_mem_gib)"
@@ -92,28 +153,29 @@ if [ "$NCPU" -ge 4 ] && [ "$MEM_GIB" -ge 4 ]; then
   JOBS_PAIR=$(( NCPU / 2 ))
   [ "$JOBS_PAIR" -gt 4 ] && JOBS_PAIR=4
   [ "$JOBS_PAIR" -lt 2 ] && JOBS_PAIR=2
-  AL_JOBS="$JOBS_PAIR" "$TMP/al_seed" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s1/stage1.o" &
+  AL_JOBS="$JOBS_PAIR" run_confined "$TMP/al_seed" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s1/stage1.o" &
   PID_S1=$!
-  AL_JOBS="$JOBS_PAIR" "$TMP/al_stage1" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s1b/stage1b.o" &
+  AL_JOBS="$JOBS_PAIR" run_confined "$TMP/al_stage1" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s1b/stage1b.o" &
   PID_S1B=$!
   wait "$PID_S1"
   wait "$PID_S1B"
 else
-  "$TMP/al_seed" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s1/stage1.o"
-  "$TMP/al_stage1" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s1b/stage1b.o"
+  run_confined "$TMP/al_seed" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s1/stage1.o"
+  run_confined "$TMP/al_stage1" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s1b/stage1b.o"
 fi
 
 if [ "${AL_BOOTSTRAP_LTO:-0}" = "1" ]; then
-  "$TMP/al_stage1" build -O3 --single-thread --auto compiler/driver/al_cli.al -o "$OUT"
+  run_confined "$TMP/al_stage1" build -O3 --single-thread --auto compiler/driver/al_cli.al -o "$OUT"
 else
   link_stage_obj "$TMP/s1b/stage1b.o" "$OUT"
 fi
 
 echo "=== [4/4] Verifying 3-way native fixed point (stage1.o == stage1b.o == stage2.o) ==="
-"$OUT" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s2/stage2.o"
+run_confined "$OUT" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s2/stage2.o"
 H1="$(sha256_file "$TMP/s1/stage1.o")"
 H1B="$(sha256_file "$TMP/s1b/stage1b.o")"
 H2="$(sha256_file "$TMP/s2/stage2.o")"
+H_BIN="$(sha256_file "$OUT")"
 echo "  SHA-256(stage1.o)  [C11 Stage-0]  = $H1"
 echo "  SHA-256(stage1b.o) [-O0 Stage-1]  = $H1B"
 echo "  SHA-256(stage2.o)  [-O3 Stage-2]  = $H2"
@@ -128,5 +190,26 @@ fi
 if [ -n "${AL_BOOTSTRAP_HASH_OUT:-}" ]; then
   printf '%s\n' "$H2" > "$AL_BOOTSTRAP_HASH_OUT"
 fi
+
+# Emit sidecar bootstrap provenance attestation (`al.bootstrap.alcert.v1`, never embedded in binary!)
+CERT_PATH="${AL_BOOTSTRAP_CERT_OUT:-${OUT}.bootstrap.alcert}"
+GIT_REV="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo "unknown")"
+HOST_TRIPLE="$(uname -m)-$(uname -s | tr '[:upper:]' '[:lower:]')"
+cat > "$CERT_PATH" <<EOF
+{
+  "schema": "al.bootstrap.alcert.v1",
+  "git_rev": "$GIT_REV",
+  "host_triple": "$HOST_TRIPLE",
+  "seed_sha256": "$GOT_SHA",
+  "stage0_cc": "${CC:-cc}",
+  "stage1_o_sha256": "$H1",
+  "stage1b_o_sha256": "$H1B",
+  "stage2_o_sha256": "$H2",
+  "stage2_bin_sha256": "$H_BIN",
+  "sandbox_enforced": $SANDBOX_ENFORCED,
+  "reproducible_link": true
+}
+EOF
+echo "  sidecar provenance written: $CERT_PATH"
 
 echo "PASS: $OUT bootstrapped from zero Swift with bit-identical Stage-0/1/2 fixed point!"

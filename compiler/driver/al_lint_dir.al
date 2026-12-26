@@ -7,6 +7,7 @@ proven mod compiler.driver.al_lint_dir
 
 use compiler.lexer.lexer
 use compiler.lexer.token
+use compiler.lint.diag_codes
 use compiler.lint.linter
 
 /// `al` directive-aware wrapper around `SelfHostLinter` for `al_cli`.
@@ -84,21 +85,19 @@ pub struct DriverLintDir {
     }
 
     private static fun ruleMaskHi(_ src: Span<u8>, from lo: usize, to hi: usize) -> u64 {
-        if DriverLintDir.wordEq(src, from: lo, to: hi, "naming_convention") || DriverLintDir.wordEq(src, from: lo, to: hi, "identifier_naming") {
-            return 32
-        }
-        if DriverLintDir.wordEq(src, from: lo, to: hi, "redundant_type_cast") {
-            return 64
-        }
-        if DriverLintDir.wordEq(src, from: lo, to: hi, "redundant_protocol_derive") {
-            return 128
-        }
+        if DriverLintDir.wordEq(src, from: lo, to: hi, "naming_convention") || DriverLintDir.wordEq(src, from: lo, to: hi, "identifier_naming") { return 32 }
+        if DriverLintDir.wordEq(src, from: lo, to: hi, "redundant_type_cast") { return 64 }
+        if DriverLintDir.wordEq(src, from: lo, to: hi, "redundant_protocol_derive") { return 128 }
+        if DriverLintDir.wordEq(src, from: lo, to: hi, "redundant_inline_dit") { return 256 }
+        if DriverLintDir.wordEq(src, from: lo, to: hi, "compiler_seed_unsafe") { return 512 }
+        if DriverLintDir.wordEq(src, from: lo, to: hi, "inline_budget_explosion") { return 1024 }
+        if DriverLintDir.wordEq(src, from: lo, to: hi, "prefer_computed_property") { return 2048 }
         0
     }
 
     private static fun ruleMaskForWord(_ src: Span<u8>, from lo: usize, to hi: usize) -> u64 {
         if DriverLintDir.wordEq(src, from: lo, to: hi, "all") || DriverLintDir.wordEq(src, from: lo, to: hi, "lint") {
-            return 255
+            return 4095
         }
         if DriverLintDir.wordEq(src, from: lo, to: hi, "file_length") {
             return 1
@@ -406,12 +405,12 @@ pub struct DriverLintDir {
             return 0
         }
         let fileSup: u64 = DriverLintDir.fileSuppressedMask(src)
-        let mask: u64 = raw & (255 ^ fileSup)
+        let mask: u64 = raw & (4095 ^ fileSup)
         if (mask & 24) == 0 {
             return mask
         }
         let fnMask: u64 = DriverLintDir.auditAllFunsWithDirectives(src, tokens, maxFnLines: maxFnLines, maxComplexity: maxComplexity, checkTotal: checkTotal)
-        (mask & (255 ^ 24)) | (fnMask & (255 ^ fileSup))
+        (mask & (4095 ^ 24)) | (fnMask & (4095 ^ fileSup))
     }
 
     private static fun pushRuleWord(_ name: Span<u8>, first: bool, out: inout Span<u8>, pos: usize) -> usize {
@@ -438,7 +437,11 @@ pub struct DriverLintDir {
             case 16 { b"cyclomatic_complexity" }
             case 32 { b"naming_convention" }
             case 64 { b"redundant_type_cast" }
-            default { b"redundant_protocol_derive" }
+            case 128 { b"redundant_protocol_derive" }
+            case 256 { b"redundant_inline_dit" }
+            case 512 { b"compiler_seed_unsafe" }
+            case 1024 { b"inline_budget_explosion" }
+            default { b"prefer_computed_property" }
         }
     }
 
@@ -451,7 +454,7 @@ pub struct DriverLintDir {
         out[1] = 91
         var p: usize = 2
         var first = true
-        for shift in 0..8 {
+        for shift in 0..12 {
             let bit: u32 = 1 << (shift as u32)
             if (mask & bit) != 0 {
                 p = DriverLintDir.pushRuleWord(DriverLintDir.ruleNameBytes(bit), first: first, &out, pos: p)
@@ -479,4 +482,13 @@ test "DriverLintDir accepts clean module and honors directive suppression" {
     let tn2: usize = al_lex_tokenize(badName, &toks, &scratch)
     let m1: u64 = DriverLintDir.lintModuleHonoringDirectives(badName, toks[0..tn2], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false)
     expect(m1 != 0)
+    // W0212 advisory scan fires on pure 0-arg getter `isEmpty()` / `getFoo()` and ignores mutating/consuming/@export/void/parameterized methods
+    let gSrc: Span<u8> = b"mod d\nstruct S { pub fun isEmpty() -> bool { true } }\n"
+    let tn3: usize = al_lex_tokenize(gSrc, &toks, &scratch)
+    expect(DiagCodes.scanPreferComputedProps(gSrc, toks[0..tn3]) == 2048)
+    let okSrc: Span<u8> = b"mod d\n@export(\"C\") pub fun getVal() -> u32 { 1 }\nstruct S { pub mutating fun count() -> u32 { 0 } pub consuming fun len() -> u32 { 0 } pub fun isReady(_ x: u32) -> bool { x == 0 } pub fun hasWork() {} }\n"
+    let tn4: usize = al_lex_tokenize(okSrc, &toks, &scratch)
+    expect(DiagCodes.scanPreferComputedProps(okSrc, toks[0..tn4]) == 0)
+    var fmtBuf = Span<u8>(stack: 64)
+    expect(DriverLintDir.formatLintMask(2048, &fmtBuf) > 10 && fmtBuf[2] == 'p')
 }

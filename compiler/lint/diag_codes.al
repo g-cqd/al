@@ -77,6 +77,16 @@ pub struct DiagCodes {
         }
     }
 
+    private static fun lintCodeHi(_ mask: u32) -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        if (mask & 128) != 0 { return b"W0128" }
+        if (mask & 256) != 0 { return b"W0206" }
+        if (mask & 512) != 0 { return b"W0207" }
+        if (mask & 1024) != 0 { return b"W0211" }
+        if (mask & 2048) != 0 { return b"W0212" }
+        b"W0000"
+    }
+
     /// Returns the stable `W0xxx` warning code for lint bitmask `mask`.
     pub static fun lintCode(_ mask: u32) -> Span<u8>
     spec { effects no_alloc, no_recursion } {
@@ -87,11 +97,7 @@ pub struct DiagCodes {
         if (mask & 16) != 0 { return b"W0016" }
         if (mask & 32) != 0 { return b"W0032" }
         if (mask & 64) != 0 { return b"W0064" }
-        if (mask & 128) != 0 { return b"W0128" }
-        if (mask & 256) != 0 { return b"W0206" }
-        if (mask & 512) != 0 { return b"W0207" }
-        if (mask & 1024) != 0 { return b"W0211" }
-        b"W0000"
+        DiagCodes.lintCodeHi(mask)
     }
 
     /// Returns an actionable `help:` fix-it hint for lint bitmask `mask`.
@@ -104,6 +110,7 @@ pub struct DiagCodes {
         if (mask & 256) != 0 { return b"omit `constant_time` on private/@inline(always) helpers; keep DIT on outer secret entrypoints" }
         if (mask & 512) != 0 { return b"use `pub static fun` and `Span<T>(stack: N)` inside `compiler/` for C11 seed safety" }
         if (mask & 1024) != 0 { return b"remove `@inline(always)` on >80-line bodies or annotate `@inline(always, force)` for CT/hot kernels" }
+        if (mask & 2048) != 0 { return b"convert pure O(1) 0-arg getter `fun foo() -> T` into a computed property `var foo: T { ... }`" }
         b"run `al format -i <file>` or inspect `docs/STYLE_GUIDE.md`"
     }
 
@@ -249,6 +256,85 @@ pub struct DiagCodes {
         }
         0
     }
+    private static fun hasPrefixCap(_ src: Span<u8>, off: usize, len: usize, _ pfx: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion; requires off <= src.count && len <= src.count - off } {
+        if len <= pfx.count { return false }
+        for k in 0..pfx.count {
+            if src[off +% k] != pfx[k] { return false }
+        }
+        let next: u8 = src[off +% pfx.count]
+        next >= 'A' && next <= 'Z'
+    }
+
+    private static fun isGetterExact(_ src: Span<u8>, _ tok: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let len: usize = tokenLength(tok)
+        let off: usize = tokenOffset(tok)
+        if len == 0 || off > src.count || len > src.count -% off { return false }
+        if DiagCodes.hasPrefixCap(src, off: off, len: len, b"is") { return true }
+        if DiagCodes.hasPrefixCap(src, off: off, len: len, b"has") { return true }
+        if DiagCodes.hasPrefixCap(src, off: off, len: len, b"get") { return true }
+        DiagCodes.tokEqWord(src, tok, b"count") || DiagCodes.tokEqWord(src, tok, b"len")
+    }
+
+    private static fun tokEqWord(_ src: Span<u8>, _ tok: u64, _ pat: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let l: usize = tokenLength(tok)
+        let o: usize = tokenOffset(tok)
+        if l != pat.count || o > src.count || l > src.count -% o { return false }
+        for k in 0..pat.count {
+            if src[o +% k] != pat[k] { return false }
+        }
+        true
+    }
+
+    private static fun isDisallowedModTok(_ src: Span<u8>, _ tok: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let tk: u8 = tokenKind(tok)
+        if tk == 32 { return DiagCodes.tokEqWord(src, tok, b"@export") }
+        if tk != 25 { return false }
+        DiagCodes.tokEqWord(src, tok, b"mutating")
+            || DiagCodes.tokEqWord(src, tok, b"consuming")
+            || DiagCodes.tokEqWord(src, tok, b"native")
+    }
+
+    private static fun hasDisallowedGetterMod(_ src: Span<u8>, _ toks: Span<u64>, funPos: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let lo: usize = funPos > 8 ? (funPos -% 8) : 0
+        var i: usize = funPos
+        for _s in 0..8 {
+            if i <= lo { break }
+            i -%= 1
+            let tk: u8 = tokenKind(toks[i])
+            if tk == 33 || tk == 34 || tk == 40 || tk == 4 { break }
+            if DiagCodes.isDisallowedModTok(src, toks[i]) { return true }
+        }
+        false
+    }
+
+    /// `W0212` (`prefer_computed_property`, advisory bit `2048`): returns `true` iff `toks[funPos]` is a pure
+    /// 0-arg value-returning `isFoo()`/`hasFoo()`/`getFoo()`/`count()`/`len()` method (excluding `mutating`,
+    /// `consuming`, `native`, `@export`, void, throwing, and parameterized methods).
+    pub static fun isPreferComputedPropAt(_ src: Span<u8>, _ toks: Span<u64>, funPos: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if funPos +% 5 >= toks.count || tokenKind(toks[funPos]) != 4 { return false }
+        if !DiagCodes.isGetterExact(src, toks[funPos +% 1]) { return false }
+        if tokenKind(toks[funPos +% 2]) != 35 || tokenKind(toks[funPos +% 3]) != 36 { return false }
+        if tokenKind(toks[funPos +% 4]) != 72 { return false }
+        !DiagCodes.hasDisallowedGetterMod(src, toks, funPos: funPos)
+    }
+
+    /// Advisory scan for `W0212` (`prefer_computed_property`, bit `2048`): scans top-level/struct methods and
+    /// returns `2048` when a pure 0-arg getter method is found, else `0`.
+    pub static fun scanPreferComputedProps(_ src: Span<u8>, _ toks: Span<u64>) -> u64
+    spec { effects no_alloc, no_recursion } {
+        for i in 0..toks.count {
+            if DiagCodes.isPreferComputedPropAt(src, toks, funPos: i) {
+                return 2048
+            }
+        }
+        0
+    }
 }
 
 test "DiagCodes maps error kinds and lint masks to stable E/W codes and hints" {
@@ -260,8 +346,11 @@ test "DiagCodes maps error kinds and lint masks to stable E/W codes and hints" {
     let w206: Span<u8> = DiagCodes.lintCode(256)
     let w207: Span<u8> = DiagCodes.lintCode(512)
     let w211: Span<u8> = DiagCodes.lintCode(1024)
+    let w212: Span<u8> = DiagCodes.lintCode(2048)
+    let wh212: Span<u8> = DiagCodes.lintHelp(2048)
     expect(c3.count == 5 && c3[0] == 69 && m3.count > 10 && h3.count > 10)
     expect(w64.count == 5 && w64[0] == 87 && wh64.count > 10)
+    expect(w206.count == 5 && w207.count == 5 && w211.count == 5 && w212.count == 5 && w212[4] == '2' && wh212.count > 10)
     expect(w206.count == 5 && w206[3] == '0' && w206[4] == '6' && DiagCodes.lintHelp(256).count > 10)
     expect(w207.count == 5 && w207[3] == '0' && w207[4] == '7' && DiagCodes.lintHelp(512).count > 10)
     expect(w211.count == 5 && w211[3] == '1' && w211[4] == '1' && DiagCodes.lintHelp(1024).count > 10)

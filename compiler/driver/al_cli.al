@@ -15,6 +15,7 @@ use compiler.driver.al_llvm
 use compiler.driver.al_par
 use compiler.driver.al_paths
 use compiler.driver.al_pkg
+use compiler.driver.al_sandbox
 use compiler.driver.al_script
 use compiler.driver.al_seal
 use compiler.driver.al_tools
@@ -120,9 +121,7 @@ pub struct DriverCli {
         tokPool: inout Span<u64>, astPool: inout Span<u32>, extPool: inout Span<u32>,
         fileMeta: inout Span<u32>, syms: inout Span<u64>, symSt: inout Span<u32>
     ) -> bool {
-        if !DriverFePar.parseAllParallel(fileCount: fileCount, order, srcPool, srcMeta, &tokPool, &astPool, &extPool, &fileMeta) {
-            return false
-        }
+        if !DriverFePar.parseAllParallel(fileCount: fileCount, order, srcPool, srcMeta, &tokPool, &astPool, &extPool, &fileMeta) { return false }
         DriverCli.indexAllParsed(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, &syms, &symSt)
         true
     }
@@ -212,9 +211,7 @@ pub struct DriverCli {
         DriverFePar.dispatch(tmpl, itemCount: fileCount)
         for w in 0..8 {
             let wb: usize = w *% 8
-            for j in 0..5 {
-                rep[j] = rep[j] +% (wStats[wb +% j] as u32)
-            }
+            for j in 0..5 { rep[j] = rep[j] +% (wStats[wb +% j] as u32) }
         }
     }
 
@@ -389,23 +386,14 @@ pub struct DriverCli {
         fileMeta[32_786] = (dcAddr & 0xFFFF_FFFF) as u32
         fileMeta[32_787] = (dcAddr >> 32) as u32
         var rc: i32 = 3
-        if !ok {
-            DriverDiag.emitParseError(diagFlags: fileMeta[32_784], diagCtx)
-        } else if modeCode == 10 {
-            rc = DriverCli.runLint(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
-        } else if modeCode == 2 || modeCode == 3 {
-            rc = DriverCli.runCheckOrVerify(t0: t0, isVerify: modeCode == 3, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symSt[0])
-        } else if DriverCli.isCodegenMode(modeCode) && DriverCli.checkErrorCount(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symSt[0]) != 0 {
-            rc = 4
-        } else if modeCode == 4 || modeCode == 5 {
-            rc = DriverCliAux.runEmitText(t0: t0, isC11: modeCode == 5, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms)
-        } else if modeCode == 11 {
-            rc = DriverCliAux.runBench(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms)
-        } else if modeCode >= 12 {
-            rc = DriverCliTools.dispatchAuditDocOrTool(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
-        } else {
-            rc = DriverCli.runZeroTextBackend(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, &fileMeta)
-        }
+        if !ok { DriverDiag.emitParseError(diagFlags: fileMeta[32_784], diagCtx) }
+        else if modeCode == 10 { rc = DriverCli.runLint(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
+        else if modeCode == 2 || modeCode == 3 { rc = DriverCli.runCheckOrVerify(t0: t0, isVerify: modeCode == 3, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symSt[0]) }
+        else if DriverCli.isCodegenMode(modeCode) && DriverCli.checkErrorCount(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symSt[0]) != 0 { rc = 4 }
+        else if modeCode == 4 || modeCode == 5 { rc = DriverCliAux.runEmitText(t0: t0, isC11: modeCode == 5, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms) }
+        else if modeCode == 11 { rc = DriverCliAux.runBench(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms) }
+        else if modeCode >= 12 { rc = DriverCliTools.dispatchAuditDocOrTool(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
+        else { rc = DriverCli.runZeroTextBackend(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, &fileMeta) }
         tokPool.deallocate()
         astPool.deallocate()
         extPool.deallocate()
@@ -434,26 +422,14 @@ pub struct DriverCli {
         DriverCliTools.tryCertOrPkg(t0: t0, argc: argc, argv, cmd)
     }
 
-    pub static fun run(argc: i32, _ argv: Str) -> i32 {
-        let t0: u64 = DriverFS.nowNs()
-        let standaloneRc: i32 = DriverCli.tryStandaloneMode(t0: t0, argc: argc, argv)
-        if standaloneRc >= 0 {
-            return standaloneRc
-        }
-        if argc < 3 {
-            DriverFS.printStr("usage: al <new|init|clean|build|run|test|verify|check|lint|format|bundle|release|doctor|--version|resolve|audit|doc|bindgen|profile|map|show|context|guide|sarif|pkg|expand|mutate|emit-llvm|emit-c|build-obj|bench|bench-suite|repl|-e> [--auto] [--message-format=human|short|json|xcode] [--color=auto|always|never] [-O0..-O3] [-o out] <files...>\n")
-            return 1
-        }
-        let modeCode: u32 = DriverCliAux.parseMode(unsafe { UnsafeRawBuffer.argvAt(argv, 1) })
-        if modeCode == 0 {
-            DriverFS.printStr("al: unknown mode\n")
-            return 1
-        }
+    private static fun runWithMode(t0: u64, cArgc: i32, _ cArgv: Str, modeCode: u32, _ sbCfg: Span<u32>) -> i32 {
         var parsed = Span<u64>(stack: 8)
-        DriverCliAux.parseCliArgs(argc: argc, argv, modeCode: modeCode, &parsed)
+        DriverCliAux.parseCliArgs(argc: cArgc, cArgv, modeCode: modeCode, &parsed)
+        let sbRc: i32 = DriverSandbox.applyForCli(sbMode: sbCfg[0], allowLoopback: sbCfg[1] != 0, modeCode: modeCode, parsed[2] as Str, parsed[3] as Str, parsed[4] as Str)
+        if sbRc != 0 { return sbRc }
         let optFlagsAll: u32 = (parsed[1] as u32) | (parsed[0] != 0 ? 2048 : 0)
         var selfBuf = Span<u8>(stack: 4096)
-        let selfBin: Str = DriverCli.resolveSelfBin(argv, &selfBuf)
+        let selfBin: Str = DriverCli.resolveSelfBin(cArgv, &selfBuf)
         if DriverSeal.tryFastHit(t0: t0, modeCode: modeCode, selfBin, parsed[2] as Str, parsed[3] as Str, optFlags: optFlagsAll) { return 0 }
         var preThread = Span<u64>(stack: 1)
         var preBuf = Span<u64>(stack: 128)
@@ -464,9 +440,9 @@ pub struct DriverCli {
         var srcMeta = Span<u32>.allocate(count: 8192)
         var order = Span<u32>.allocate(count: 4096)
         let nFiles: usize = parsed[0] != 0
-        ? DriverFS.discoverGraph(parsed[4] as Str, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
-        : DriverCli.loadExplicitFiles(argc: argc, argv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
-        let diagFlags: u32 = DriverDiag.parseFlags(argc: argc, argv)
+            ? DriverFS.discoverGraph(parsed[4] as Str, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
+            : DriverCli.loadExplicitFiles(argc: cArgc, cArgv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
+        let diagFlags: u32 = DriverDiag.parseFlags(argc: cArgc, cArgv)
         var rc: i32 = 0
         if nFiles == 0 {
             let _jp0: u64 = DriverPar.finishLlvmPreload(&preThread, preBuf)
@@ -493,6 +469,30 @@ pub struct DriverCli {
         srcMeta.deallocate()
         order.deallocate()
         rc
+    }
+
+    pub static fun run(argc: i32, _ argv: Str) -> i32 {
+        let t0: u64 = DriverFS.nowNs()
+        var cleanArgv = Span<u64>(stack: 128)
+        var sbCfg = Span<u32>(stack: 4)
+        let cArgc: i32 = DriverSandbox.stripSandboxArgs(argc: argc, argv, &cleanArgv, &sbCfg)
+        if sbCfg[2] != 0 {
+            DriverFS.printStr("al: invalid --sandbox mode (expected strict|auto|off|loopback)\n")
+            return 2
+        }
+        let cArgv: Str = cleanArgv.ptr
+        let standaloneRc: i32 = DriverCli.tryStandaloneMode(t0: t0, argc: cArgc, cArgv)
+        if standaloneRc >= 0 { return standaloneRc }
+        if cArgc < 3 {
+            DriverFS.printStr("usage: al <new|init|clean|build|run|test|verify|check|lint|format|bundle|release|doctor|--version|resolve|audit|doc|bindgen|profile|map|show|context|guide|sarif|pkg|expand|mutate|emit-llvm|emit-c|build-obj|bench|bench-suite|repl|-e> [--auto] [--sandbox=strict|auto|off|loopback] [-O0..-O3] [-o out] <files...>\n")
+            return 1
+        }
+        let modeCode: u32 = DriverCliAux.parseMode(unsafe { UnsafeRawBuffer.argvAt(cArgv, 1) })
+        if modeCode == 0 {
+            DriverFS.printStr("al: unknown mode\n")
+            return 1
+        }
+        DriverCli.runWithMode(t0: t0, cArgc: cArgc, cArgv, modeCode: modeCode, sbCfg)
     }
 }
 pub fun main(_ argc: i32, _ argv: Str) -> i32 { DriverCli.run(argc: argc, argv) }

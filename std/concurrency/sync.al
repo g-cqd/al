@@ -122,13 +122,13 @@ pub struct Semaphore {
     let capacity: u32
 
     /// Creates an OS counting semaphore with `initialCount` permits backed by Darwin `dispatch_semaphore_create`.
-    pub static fun create(_ initialCount: i64) -> Semaphore {
+    pub init(_ initialCount: i64) {
         let clamped: i64 = initialCount < 0 ? 0 : initialCount
         Semaphore(handle: dispatch_semaphore_create(clamped), capacity: clamped as u32)
     }
 
     /// Creates an OS counting semaphore with explicit `(initial:, capacity:)` permit bounds.
-    pub static fun create(initial: i64, capacity: u32) -> Semaphore {
+    pub init(initial: i64, capacity: u32) {
         let clamped: i64 = initial < 0 ? 0 : initial
         Semaphore(handle: dispatch_semaphore_create(clamped), capacity: capacity)
     }
@@ -241,7 +241,7 @@ suite "Lockable, Mutex, LockSpy, Semaphore & Barrier" {
     }
 
     test "OS Semaphore executes live Darwin dispatch_semaphore wait/try_wait/signal/destroy" {
-        var sem = Semaphore.create(initial: 2, capacity: 2)
+        var sem = Semaphore(initial: 2, capacity: 2)
         let p1: bool = sem.tryWait()
         let p2: bool = sem.tryWait()
         let empty: bool = !sem.tryWait()

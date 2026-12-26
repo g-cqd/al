@@ -85,7 +85,7 @@ pub struct UIEnvironment: Sendable {
             reduceTransparency: false,
             increaseContrast: false,
             differentiateWithoutColor: false,
-            safeAreaInsets: EdgeInsets.create(top: 59.0, leading: 0.0, bottom: 34.0, trailing: 0.0),
+            safeAreaInsets: EdgeInsets(top: 59.0, leading: 0.0, bottom: 34.0, trailing: 0.0),
             accentColor: 0x0A84_FFFF,
             backgroundMaterial: .none
         )

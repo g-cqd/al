@@ -144,7 +144,7 @@ pub struct EdgeInsets: Sendable {
     }
 
     /// Constructs sanitized non-negative edge insets.
-    pub static fun create(top: f32 = 0.0, leading: f32 = 0.0, bottom: f32 = 0.0, trailing: f32 = 0.0) -> EdgeInsets {
+    pub init(top: f32 = 0.0, leading: f32 = 0.0, bottom: f32 = 0.0, trailing: f32 = 0.0) {
         EdgeInsets(
             top: FloatMath.max(FloatMath.sanitize(top, fallback: 0.0), 0.0),
             leading: FloatMath.max(FloatMath.sanitize(leading, fallback: 0.0), 0.0),

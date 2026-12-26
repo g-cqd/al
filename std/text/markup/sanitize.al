@@ -140,7 +140,7 @@ pub struct HTMLSanitizer: Sendable {
         let tree = MarkupTree.build(from: doc, isHTML: true)
         let body: u32 = HTMLSanitizer.findTopLevelBody(doc, tree, maxSiblings: maxSiblings)
         let estCap: u64 = (doc.sourceLength() +% (doc.scratchCount() as u64)) *% 6 +% 256
-        let out = MarkupBuffer.create(capacity: estCap)
+        let out = MarkupBuffer(capacity: estCap)
         if !tree.isValid() || !out.isValid() || body == HTMLSanitizer.siblingCapExceeded {
             return out
         }
@@ -184,7 +184,7 @@ pub struct HTMLSanitizer: Sendable {
             let doc: MarkupDocument = try MarkupParser.parseString(html, options: MarkupOptions.html())
             HTMLSanitizer.sanitizeDocument(doc, allowDataImages: allowDataImages)
         } catch _ {
-            MarkupBuffer.create(capacity: 64)
+            MarkupBuffer(capacity: 64)
         }
     }
 
@@ -195,7 +195,7 @@ pub struct HTMLSanitizer: Sendable {
             let doc: MarkupDocument = try MarkupParser.parseBytes(ptr, length: length, options: MarkupOptions.html())
             HTMLSanitizer.sanitizeDocument(doc, allowDataImages: allowDataImages)
         } catch _ {
-            MarkupBuffer.create(capacity: 64)
+            MarkupBuffer(capacity: 64)
         }
     }
 }

@@ -76,7 +76,7 @@ pub fun totalScore(_ first: any RateScorer, _ second: any RateScorer, _ load: i6
 
 test "Shared<T>, capturing closures, value-position switch/do, cross-mod reflect.* & any Protocol" {
     // Shared<T> cycle-free atomic refcounted sharing (0 leaks)
-    let s1: Shared<u64> = Shared<u64>.create(42)
+    let s1: Shared<u64> = Shared<u64>(42)
     let s2: Shared<u64> = s1.clone()
     expect(s1.strongCount() == 2 && s2.get() == 42)
     s2.release()

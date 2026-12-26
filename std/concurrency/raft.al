@@ -63,7 +63,7 @@ pub struct RaftReplica: Sendable {
     }
 
     /// Creates a fresh follower replica at term 0 with an empty durable log.
-    pub static fun fresh(nodeId: u32, clusterSize: u32) -> RaftReplica
+    pub init(nodeId: u32, clusterSize: u32)
     spec {
         effects no_alloc, no_recursion
         requires clusterSize >= 1 && clusterSize <= 64
@@ -75,13 +75,17 @@ pub struct RaftReplica: Sendable {
         )
     }
 
-    /// Canonical `std/` constructor alias for `fresh(nodeId:clusterSize:)`.
-    pub static fun create(nodeId: u32, clusterSize: u32) -> RaftReplica
+    /// Creates a fresh follower replica at term 0 with an empty durable log.
+    pub static fun fresh(nodeId: u32, clusterSize: u32) -> RaftReplica
     spec {
         effects no_alloc, no_recursion
         requires clusterSize >= 1 && clusterSize <= 64
     } {
-        RaftReplica.fresh(nodeId: nodeId, clusterSize: clusterSize)
+        RaftReplica(
+            nodeId: nodeId, clusterSize: clusterSize, role: 0,
+            currentTerm: 0, durableTerm: 0, logLen: 0, durableIndex: 0,
+            commitIndex: 0, votedFor: 0xFFFF_FFFF, durableVotedFor: 0xFFFF_FFFF
+        )
     }
 
     /// Strict quorum majority check (`votes * 2 > clusterSize`).

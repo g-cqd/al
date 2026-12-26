@@ -21,7 +21,7 @@ use al.std.ui.window.cpu_window
 private linear struct StageCache {
     let meta: u64
 
-    static fun create() -> StageCache {
+    init() {
         unsafe { StageCache(meta: allocateZeroed(6, stride: 8)) }
     }
 
@@ -385,7 +385,7 @@ spec { effects io.window } {
     )
     let dl = DisplayList(capacity: 2048)
     let cf = ConcentricField(capacity: 32)
-    let cache = StageCache.create()
+    let cache = StageCache()
     defer {
         cache.release()
         cf.release()

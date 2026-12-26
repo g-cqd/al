@@ -3,7 +3,7 @@
 /// and entity registries without `class`, reference cycles, or garbage collection.
 ///
 /// ```al
-/// var pool = ObjectPool<u64>.create(capacity: 8)
+/// var pool = ObjectPool<u64>(capacity: 8)
 /// let h: ObjectHandle = pool.insert(42)
 /// expect(pool.isLive(h) && pool.getOr(h, fallback: 0) == 42)
 /// expect(pool.remove(h) && !pool.isLive(h))
@@ -64,7 +64,7 @@ pub linear struct ObjectPool<T>: Releasable {
     private var liveCount: usize
 
     /// Allocates a new generational `ObjectPool<T>` holding up to `capacity` objects (`1..=1_048_576`).
-    pub static fun create(capacity: usize) -> ObjectPool<T> {
+    pub init(capacity: usize) {
         let cap: usize = capacity == 0 ? 1 : (capacity > 1_048_576 ? 1_048_576 : capacity)
         let vBytes: u64 = (cap as u64) *% 8
         let gBytes: u64 = (cap as u64) *% 4
@@ -193,7 +193,7 @@ pub linear struct ObjectPool<T>: Releasable {
 }
 
 test "ObjectPool<T> provides ABA-safe generational object handles without class or GC" {
-    var pool = ObjectPool<u64>.create(capacity: 4)
+    var pool = ObjectPool<u64>(capacity: 4)
     expect(pool.isEmpty() && pool.capacity() == 4)
     let h1: ObjectHandle = pool.insert(10)
     let h2: ObjectHandle = pool.insert(20)

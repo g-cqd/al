@@ -26,7 +26,7 @@ pub struct VisibleRange: Equatable, Hashable, Sendable {
     pub static let empty: VisibleRange = VisibleRange(first: 0, end: 0)
 
     /// Constructs a valid `VisibleRange`, clamping `first` to `<= end`.
-    pub static fun make(first: u32, end: u32) -> VisibleRange
+    pub init(first: u32, end: u32)
     spec {
         effects no_alloc, no_recursion
         ensures result.first <= result.end && result.end == end
@@ -34,13 +34,13 @@ pub struct VisibleRange: Equatable, Hashable, Sendable {
         VisibleRange(first: first > end ? end : first, end: end)
     }
 
-    /// Canonical `std/` constructor alias for `make(first:end:)`.
-    pub static fun create(first: u32, end: u32) -> VisibleRange
+    /// Constructs a valid `VisibleRange`, clamping `first` to `<= end`.
+    pub static fun make(first: u32, end: u32) -> VisibleRange
     spec {
         effects no_alloc, no_recursion
         ensures result.first <= result.end && result.end == end
     } {
-        VisibleRange.make(first: first, end: end)
+        VisibleRange(first: first, end: end)
     }
 
     /// Number of materialized rows in `[first, end)`.

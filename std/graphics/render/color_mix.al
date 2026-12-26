@@ -126,7 +126,7 @@ pub struct ColorMix: Sendable {
         let lch1: OKLCH = lab1.toOKLCH()
         let lch2: OKLCH = lab2.toOKLCH()
         let h: f32 = ColorMix.interpolateHue(lch1.h, c1: lch1.c, lch2.h, c2: lch2.c, t: u2, method: hue)
-        let mixed = OKLCH.create(l: lch1.l * u1 + lch2.l * u2, c: lch1.c * u1 + lch2.c * u2, h: h)
+        let mixed = OKLCH(l: lch1.l * u1 + lch2.l * u2, c: lch1.c * u1 + lch2.c * u2, h: h)
         MixedColor(ok: true, color: mixed.gamutMappedRGB(alpha: finalA))
     }
 

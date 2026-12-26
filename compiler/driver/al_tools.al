@@ -3,45 +3,24 @@
 mod compiler.driver.al_tools
 
 use compiler.ast.arena
-use compiler.ast.parse_mod
 use compiler.driver.al_analyze
 use compiler.driver.al_bundle
 use compiler.driver.al_cert
 use compiler.driver.al_dev_tools
 use compiler.driver.al_fs
 use compiler.driver.al_lint_dir
+use compiler.driver.al_llvm_link
 use compiler.driver.al_pkg
 use compiler.driver.al_project
-use compiler.emit.codable_synth
-use compiler.emit.observable_synth
-use compiler.emit.value_derive_synth
-use compiler.lint.format_helpers
+use compiler.emit.bindgen_emit
 use compiler.lint.formatter
-use compiler.lint.style_config
-use compiler.semir.pipeline
 use compiler.verify.post_ra_ct
 
 /// `al` CLI ecosystem subcommand dispatcher (Workstream 3).
 pub struct DriverCliTools {
     private static fun pushSlice(_ s: Str, out: inout Span<u8>, pos: inout Span<usize>) {
         let next: usize = DriverFS.copyStr(s, &out, at: pos[0])
-        if next > 0 {
-            pos[0] = next -% 1
-        }
-    }
-
-    private static fun pushCStringSpan(_ src: Span<u8>, off: usize, out: inout Span<u8>, pos: inout Span<usize>) {
-        var i: usize = off
-        for _step in 0..1024 {
-            if i >= src.count || src[i] == 0 {
-                return
-            }
-            if pos[0] < out.count {
-                out[pos[0]] = src[i]
-                pos[0] +%= 1
-            }
-            i +%= 1
-        }
+        if next > 0 { pos[0] = next -% 1 }
     }
 
     private static fun pushU32(_ n0: u32, out: inout Span<u8>, pos: inout Span<usize>) {
@@ -146,23 +125,15 @@ pub struct DriverCliTools {
     }
 
     /// Dispatches standalone `al` ecosystem tools (`14..24`).
-    pub static fun isToolMode(_ modeCode: u32) -> bool {
-        modeCode >= 14 && modeCode <= 24
-    }
+    pub static fun isToolMode(_ modeCode: u32) -> bool { modeCode >= 14 && modeCode <= 24 }
 
     /// Parses extended ecosystem tool mode strings (`14..24`).
-    pub static fun parseToolMode(_ modeStr: Str) -> u32 {
-        DriverPkgCli.parseExtToolMode(modeStr)
-    }
+    pub static fun parseToolMode(_ modeStr: Str) -> u32 { DriverPkgCli.parseExtToolMode(modeStr) }
 
     private static fun spansEqual(_ a: Span<u8>, lenA: usize, _ b: Span<u8>, lenB: usize) -> bool {
-        if lenA != lenB {
-            return false
-        }
+        if lenA != lenB { return false }
         for i in 0..lenA {
-            if a[i] != b[i] {
-                return false
-            }
+            if a[i] != b[i] { return false }
         }
         true
     }
@@ -222,60 +193,15 @@ pub struct DriverCliTools {
         (checkOnly && changed > 0) ? 1 : 0
     }
 
-    /// Runs `al audit` / `al doc` capability & public-symbol summary.
-    pub static fun runAuditOrDoc(
-        t0: u64, isDoc: bool, fileCount: usize, _ order: Span<u32>,
-        _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
-    ) -> i32 {
-        var counts = Span<u32>(stack: 4)
-        for idx in 0..fileCount {
-            let fi = order[idx] as usize
-            let mBase: usize = idx *% 8
-            let sOff = srcMeta[fi *% 2] as usize
-            let sLen = srcMeta[fi *% 2 +% 1] as usize
-            let tO = fileMeta[mBase] as usize
-            let tC = fileMeta[mBase +% 1] as usize
-            SemPipeline.auditSourceCapabilities(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], &counts)
-        }
-        DriverFS.printStr(isDoc ? "al doc: " : "al audit: ")
-        DriverFS.printU32(fileCount as u32)
-        DriverFS.printStr(" files | ")
-        if isDoc {
-            DriverFS.printU32(counts[3])
-            DriverFS.printStr(" pub-decls (")
-        }
-        else {
-            DriverFS.printU32(counts[0])
-            DriverFS.printStr(" native, ")
-            DriverFS.printU32(counts[1])
-            DriverFS.printStr(" UnsafeRawBuffer, ")
-            DriverFS.printU32(counts[2])
-            DriverFS.printStr(" HeapBuf (")
-        }
-        DriverFS.printMs(DriverFS.nowNs() -% t0)
-        DriverFS.printStr(")\n")
-        0
-    }
-
     private static fun dispatchAnalyzeOrCov(
         t0: u64, modeCode: u32, outPath: Str, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
     ) -> i32 {
-        if modeCode == 23 {
-            return DriverPkgCli.runCoverage(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
-        }
-        if modeCode == 24 {
-            return DriverPkgCli.runObligations(t0: t0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
-        }
-        if modeCode == 19 {
-            return DriverAnalyze.runDeadcode(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
-        }
-        if modeCode == 20 {
-            return DriverAnalyze.runClones(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, tokPool, fileMeta)
-        }
-        if modeCode == 21 {
-            return DriverAnalyze.runLeaks(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
-        }
+        if modeCode == 23 { return DriverPkgCli.runCoverage(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
+        if modeCode == 24 { return DriverPkgCli.runObligations(t0: t0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta) }
+        if modeCode == 19 { return DriverAnalyze.runDeadcode(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
+        if modeCode == 20 { return DriverAnalyze.runClones(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, tokPool, fileMeta) }
+        if modeCode == 21 { return DriverAnalyze.runLeaks(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
         DriverAnalyze.runSearch(t0: t0, outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
     }
 
@@ -284,30 +210,16 @@ pub struct DriverCliTools {
         t0: u64, modeCode: u32, optFlags: u32, outPath: Str, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
     ) -> i32 {
-        if modeCode >= 19 {
-            return DriverCliTools.dispatchAnalyzeOrCov(t0: t0, modeCode: modeCode, outPath: outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
-        }
-        if modeCode == 18 {
-            return DriverCliTools.runFormat(t0: t0, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta)
-        }
+        if modeCode >= 19 { return DriverCliTools.dispatchAnalyzeOrCov(t0: t0, modeCode: modeCode, outPath: outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
+        if modeCode == 18 { return DriverCliTools.runFormat(t0: t0, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta) }
         if modeCode == 13 {
-            if (optFlags & 4096) != 0 {
-                return DriverPkgCli.runDocCheck(t0: t0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
-            }
+            if (optFlags & 4096) != 0 { return DriverPkgCli.runDocCheck(t0: t0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta) }
             return DriverDevTools.runDoc(t0: t0, outPath: outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta)
         }
-        if modeCode == 12 {
-            return DriverPkgCli.runAuditExt(t0: t0, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
-        }
-        if modeCode == 14 {
-            return DriverCliTools.runSarif(fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
-        }
-        if modeCode == 15 {
-            return DriverCliTools.runPkg(t0: t0, fileCount: fileCount, order, pathPool, pathOffs)
-        }
-        if modeCode == 17 {
-            return DriverDevTools.runMutate(t0: t0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
-        }
+        if modeCode == 12 { return DriverPkgCli.runAuditExt(t0: t0, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
+        if modeCode == 14 { return DriverCliTools.runSarif(fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
+        if modeCode == 15 { return DriverCliTools.runPkg(t0: t0, fileCount: fileCount, order, pathPool, pathOffs) }
+        if modeCode == 17 { return DriverDevTools.runMutate(t0: t0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta) }
         DriverCliTools.runExpand(t0: t0, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
     }
 
@@ -413,17 +325,100 @@ pub struct DriverCliTools {
 
     /// Runs post-RA CT or zero-LLVM TPDE certification automatically after `al build` / `al build-obj`.
     pub static fun maybeCertCt(t0: u64, modeCode: u32, optFlags: u32, _ outPath: Str) -> i32 {
-        if modeCode != 6 && modeCode != 7 {
-            return 0
-        }
-        if (optFlags & 16_384) != 0 {
-            return DriverCliTools.runCertCt(t0: t0, outPath)
-        }
+        if modeCode != 6 && modeCode != 7 { return 0 }
+        if (optFlags & 16_384) != 0 { return DriverCliTools.runCertCt(t0: t0, outPath) }
         ((optFlags & 262_144) != 0 && (optFlags & 4096) != 0) ? DriverCert.certifyTpdeOutput(t0: t0, outPath) : 0
     }
 
-    /// Dispatches standalone certification commands (`cert-ct`, `cert-llvm`, `cert-asm`) before `DriverPkgCli.tryDevOrPkg`.
+    private static fun hasEmitHeaderPrefix(_ arg: Str) -> bool {
+        let len: usize = DriverFS.strLength(arg)
+        if len <= 14 { return false }
+        let pfx: Span<u8> = b"--emit-header="
+        for i in 0..14 {
+            if unsafe { UnsafeRawBuffer.stringByte(arg, i as u64) } != pfx[i] { return false }
+        }
+        true
+    }
+
+    private static fun endsWithAlExt(_ s: Str) -> bool {
+        let n: usize = DriverFS.strLength(s)
+        n > 3 && unsafe { UnsafeRawBuffer.stringByte(s, (n -% 3) as u64) } == '.'
+            && unsafe { UnsafeRawBuffer.stringByte(s, (n -% 2) as u64) } == 'a'
+            && unsafe { UnsafeRawBuffer.stringByte(s, (n -% 1) as u64) } == 'l'
+    }
+
+    private static fun writeEmittedHeader(t0: u64, _ entryPath: Str, _ hdrPath: Str) -> i32 {
+        var src = Span<u8>(heap: 524_288)
+        let nBytes: usize = DriverFS.readFileInto(entryPath, &src, at: 0)
+        if nBytes == 0xFFFF_FFFF || nBytes == 0 {
+            DriverFS.printStr("al build --emit-header: cannot read source: ")
+            DriverFS.printStr(entryPath)
+            DriverFS.printStr("\n")
+            return 2
+        }
+        var out = Span<u8>(heap: 262_144)
+        var pos = Span<usize>(stack: 1)
+        let nFns: u32 = BindgenEmit.emitCHeader(src[0..nBytes], &out, &pos)
+        if !DriverFS.writeFile(hdrPath, out, byteCount: pos[0]) { return 2 }
+        DriverFS.printStr("al build: emitted C11 header -> ")
+        DriverFS.printStr(hdrPath)
+        DriverFS.printStr(" (")
+        DriverFS.printU32(nFns)
+        DriverFS.printStr(" functions, ")
+        DriverFS.printMs(DriverFS.nowNs() -% t0)
+        DriverFS.printStr(")\n")
+        0
+    }
+
+    private static fun scanEmitHeaderArgs(
+        argc: i32, _ argv: Str, childArgv: inout Span<u64>, outMeta: inout Span<u64>
+    ) -> usize {
+        var cLen: usize = 2
+        var skipNextOut = false
+        var i: i32 = 2
+        for i < argc limit 60 {
+            let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
+            if DriverFS.strEquals(a, "--emit-header") && i +% 1 < argc {
+                outMeta[0] = unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) } as u64
+                i +%= 2
+                continue
+            }
+            if DriverCliTools.hasEmitHeaderPrefix(a) {
+                outMeta[0] = (a as u64) +% 14
+                i +%= 1
+                continue
+            }
+            if cLen < 63 {
+                childArgv[cLen] = a as u64
+                cLen +%= 1
+            }
+            if !skipNextOut && outMeta[1] == 0 && DriverCliTools.endsWithAlExt(a) { outMeta[1] = a as u64 }
+            skipNextOut = DriverFS.strEquals(a, "-o")
+            i +%= 1
+        }
+        cLen
+    }
+
+    private static fun tryEmitHeaderBuild(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
+        if argc < 4 || (!DriverFS.strEquals(cmd, "build") && !DriverFS.strEquals(cmd, "build-obj")) { return -1 }
+        var childArgv = Span<u64>(stack: 64)
+        var meta = Span<u64>(stack: 2)
+        let cLen: usize = DriverCliTools.scanEmitHeaderArgs(argc: argc, argv, &childArgv, &meta)
+        if meta[0] == 0 { return -1 }
+        var selfBuf = Span<u8>(stack: 4096)
+        let selfBin: Str = DriverProject.resolveSelfBin(argv, &selfBuf)
+        childArgv[0] = selfBin as u64
+        childArgv[1] = cmd as u64
+        childArgv[cLen] = 0
+        let rc: i32 = DriverLlvmLink.spawnAndWait(selfBin, childArgv)
+        if rc != 0 { return rc }
+        meta[1] == 0 ? 2 : DriverCliTools.writeEmittedHeader(t0: t0, unsafe { UnsafeRawBuffer.u64ToPointer(meta[1]) }, unsafe { UnsafeRawBuffer.u64ToPointer(meta[0]) })
+    }
+
+    /// Dispatches standalone certification commands (`cert-ct`, `cert-llvm`, `cert-asm`) and `--emit-header` builds before `DriverPkgCli.tryDevOrPkg`.
     pub static fun tryCertOrPkg(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
+        let ehRc: i32 = DriverCliTools.tryEmitHeaderBuild(t0: t0, argc: argc, argv, cmd)
+        if ehRc >= 0 { return ehRc }
         if argc >= 3 && DriverFS.strEquals(cmd, "cert-ct") {
             return DriverCliTools.runCertCt(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 2) })
         }

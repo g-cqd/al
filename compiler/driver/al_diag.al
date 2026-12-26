@@ -12,6 +12,7 @@ use compiler.lint.diag_codes
 use compiler.lint.diag_fmt
 use compiler.parser.cursor
 use compiler.verify.actor_proto_check
+use compiler.verify.checker_diag
 use compiler.verify.const_check
 use compiler.verify.invariant_verify
 use compiler.verify.ownership_linear
@@ -193,9 +194,7 @@ pub struct DriverDiag {
         var cnt: u32 = 0
         for ti in 0..toks.count {
             let tk: u8 = tokenKind(toks[ti])
-            if tk == 0 || cnt >= 4 {
-                break
-            }
+            if tk == 0 || cnt >= 4 { break }
             if tk == 86 {
                 DriverDiag.emitKind(diagFlags: diagFlags, kind: 1, path, src, toks, tokIdx: ti as u32)
                 cnt +%= 1
@@ -247,7 +246,10 @@ pub struct DriverDiag {
                 emitted +%= 1
             }
         }
-        emitted
+        var cOut = Span<u32>(stack: 10)
+        let cCnt: usize = CheckerDiag.collectFunctionErrTokens(src, toks, ast, ext, syms, symbolCount: symCnt, fIdx: fIdx as u32, functionNode: fnNode, &cOut)
+        for ci in 0..cCnt { DriverDiag.emitKind(diagFlags: diagFlags, kind: 0, path, src, toks, tokIdx: cOut[ci +% 1]) }
+        emitted +% (cCnt as u32)
     }
 
     private static fun diagActorMember(
@@ -491,7 +493,6 @@ pub struct DriverDiag {
         var mb = Span<u8>(stack: 64)
         let mn: usize = ((mask & 16) != 0 && cc[0] > 12) ? DiagCodes.formatComplexMsg(cc: cc[0], &mb) : 0
         let start: usize = (ruleMsg.count > 0 && ruleMsg[0] == 32) ? 1 : 0
-        let msg: Span<u8> = mn > 0 ? mb[0..mn] : ruleMsg[start..ruleMsg.count]
-        DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevWarning(), DiagCodes.lintCode(mask), msg, DiagCodes.lintHelp(mask), path, src, spanInfo: sp != 0 ? sp : 1)
+        DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevWarning(), DiagCodes.lintCode(mask), mn > 0 ? mb[0..mn] : ruleMsg[start..ruleMsg.count], DiagCodes.lintHelp(mask), path, src, spanInfo: sp != 0 ? sp : 1)
     }
 }

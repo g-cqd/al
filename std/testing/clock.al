@@ -251,8 +251,8 @@ suite "ClockSource, ControllableClock & TestClock" {
 
     async test "Live virtual TestClock sleeper rendezvous across concurrent async let pthread (zero wall sleep)" {
         var virtualNow = Atomic<u64>(1_000_000)
-        var parkedSem = Semaphore.create(0)
-        var wakeSem = Semaphore.create(0)
+        var parkedSem = Semaphore(0)
+        var wakeSem = Semaphore(0)
         async let wokeAt: u64 = {
             parkedSem.signal()
             wakeSem.wait()

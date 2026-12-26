@@ -12,7 +12,7 @@ pub linear struct MarkupBuffer {
     let cap: u64
 
     /// Allocates an empty linear UTF-8 byte sink (`capacity` clamped to `[64, 16_777_216]`).
-    pub static fun create(capacity: u64 = 1024) -> MarkupBuffer {
+    pub init(capacity: u64 = 1024) {
         let c: u64 = capacity < 64 ? 64 : (capacity > 16_777_216 ? 16_777_216 : capacity)
         let data: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: c) }
         let meta: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 16) }
@@ -262,7 +262,7 @@ pub struct HTMLScriptEscape: Sendable {
         var len: u64 = 0
         let raw: u64 = unsafe { HTMLScriptEscape.copyStr(source, &len) }
         if raw == 0 {
-            return MarkupBuffer.create(capacity: 64)
+            return MarkupBuffer(capacity: 64)
         }
         defer {
             unsafe { UnsafeRawBuffer.free(raw) }
@@ -273,7 +273,7 @@ pub struct HTMLScriptEscape: Sendable {
     /// SIMD-accelerated `escapeScript` over borrowed raw bytes `ptr[0..length)`.
     pub static fun escapeScriptBytes(_ ptr: u64, length: u64) -> MarkupBuffer
     spec { effects unsafe } {
-        let out = MarkupBuffer.create(capacity: length *% 3 +% 64)
+        let out = MarkupBuffer(capacity: length *% 3 +% 64)
         if ptr == 0 || !out.isValid() {
             return out
         }
@@ -317,7 +317,7 @@ pub struct HTMLScriptEscape: Sendable {
         var len: u64 = 0
         let raw: u64 = unsafe { HTMLScriptEscape.copyStr(css, &len) }
         if raw == 0 {
-            return MarkupBuffer.create(capacity: 64)
+            return MarkupBuffer(capacity: 64)
         }
         defer {
             unsafe { UnsafeRawBuffer.free(raw) }
@@ -328,7 +328,7 @@ pub struct HTMLScriptEscape: Sendable {
     /// SIMD-accelerated `escapeStyle` over borrowed raw bytes `ptr[0..length)`.
     pub static fun escapeStyleBytes(_ ptr: u64, length: u64) -> MarkupBuffer
     spec { effects unsafe } {
-        let out = MarkupBuffer.create(capacity: length *% 2 +% 32)
+        let out = MarkupBuffer(capacity: length *% 2 +% 32)
         if ptr == 0 || !out.isValid() {
             return out
         }

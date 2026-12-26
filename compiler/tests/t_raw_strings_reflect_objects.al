@@ -51,12 +51,12 @@ test "raw string JSON preserved by formatter, Box<T>, ObjectPool<T> & reflection
     let rawJson: Span<u8> = #"{"a":1,"b":2,"c":[3,4]}"#
     expect(rawJson.count == 23 && rawJson[6] == ',' && rawJson[7] == '"')
 
-    var boxed = Box<u64>.create(77)
+    var boxed = Box<u64>(77)
     expect(boxed.isValid() && boxed.get() == 77)
     boxed.set(88)
     expect(boxed.take() == 88)
 
-    var pool = ObjectPool<u64>.create(capacity: 4)
+    var pool = ObjectPool<u64>(capacity: 4)
     let h1: ObjectHandle = pool.insert(101)
     let h2: ObjectHandle = pool.insert(202)
     expect(pool.isLive(h1) && pool.getOr(h1, fallback: 0) == 101 && pool.getOr(h2, fallback: 0) == 202)

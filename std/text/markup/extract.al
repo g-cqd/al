@@ -118,7 +118,7 @@ pub struct HTMLExtractor: Sendable {
     pub static fun extractDocument(_ doc: MarkupDocument) -> MarkupBuffer {
         let tree = MarkupTree.build(from: doc, isHTML: true)
         let cap: u64 = doc.sourceLength() +% (doc.scratchCount() as u64) +% 256
-        let out = MarkupBuffer.create(capacity: cap)
+        let out = MarkupBuffer(capacity: cap)
         if !tree.isValid() || !out.isValid() {
             return out
         }
@@ -158,7 +158,7 @@ pub struct HTMLExtractor: Sendable {
             let doc: MarkupDocument = try MarkupParser.parseString(source, options: MarkupOptions.html())
             HTMLExtractor.extractDocument(doc)
         } catch _ {
-            MarkupBuffer.create(capacity: 64)
+            MarkupBuffer(capacity: 64)
         }
     }
 }

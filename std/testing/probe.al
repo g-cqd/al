@@ -160,7 +160,7 @@ suite "EventProbe<Event>, AsyncGate & AsyncLatch" {
 
     async test "Live EventProbe rendezvous across real concurrent async let worker returning typed u64" {
         var count = Atomic<u64>(0)
-        var wake = Semaphore.create(0)
+        var wake = Semaphore(0)
         async let producerSum: u64 = {
             var sum: u64 = 0
             for i in 1..6 {

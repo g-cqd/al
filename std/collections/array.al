@@ -1,8 +1,10 @@
-/// Human-friendly generic dynamic array (`Array<T>`, sugar `[T]`) conforming to `MutableCollection`.
+/// Unified generic dynamic array (`Array<T>`, sugar `[T]`) conforming to `MutableCollection` & `Releasable`.
 ///
-/// Supports zero-allocation lazy construction via `let a = [u8]()`, literal initialization
-/// `var nums: [u64] = [10, 20, 30]`, `for x in nums`, subscript read/write `nums[i]` / `nums[i] = v`,
-/// automatic geometric growth via `realloc`, and automatic RAII linear cleanup at scope exit.
+/// The single growable collection in `al` — supporting lazy zero-allocation construction (`[u8]()`),
+/// pre-allocated heap capacity (`[u8](capacity: 16)`), stack-first inline byte scratch with automatic heap
+/// spill (`Array<u64>(inline: stackBytes)` — zero `malloc` while `count * stride<T>() <= stackBytes.count`,
+/// seamlessly promoting to heap on overflow with zero extra struct bytes!), typed literals `[10, 20, 30]`,
+/// `for x in nums`, subscript read/write, and deterministic `release()` / CT-6 `releaseZeroized()`.
 ///
 /// ```al
 /// var nums = Array<u64>()
@@ -18,7 +20,9 @@ use al.std.core.literals
 use al.std.core.ops
 use al.std.crypto.constant_time
 
-/// Linear auto-growing heap-backed dynamic array (`Array<T>`, type sugar `[T]`).
+/// Linear auto-growing dynamic array (`Array<T>`, type sugar `[T]`, compact `24 B` layout).
+/// Top bit of `elementCapacity` (`0x8000_0000_0000_0000`) flags caller-provided inline stack scratch
+/// so stack-first arrays pay zero struct size overhead and spill transparently to heap only when full.
 pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasable, ExpressibleByArrayLiteral {
     type Element = T
     type ArrayLiteralElement = T
@@ -26,16 +30,23 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
     var elementCount: usize
     var elementCapacity: usize
 
+    private static fun inlineFlag() -> usize
+    spec { effects no_alloc, no_recursion } { 0x8000_0000_0000_0000 }
+
+    private static fun capMask() -> usize
+    spec { effects no_alloc, no_recursion } { 0x7FFF_FFFF_FFFF_FFFF }
+
     /// Creates an empty `Array<T>` with zero heap allocation (`let a = [u8]()`).
     pub init()
     spec {
+        effects no_alloc, no_recursion
         ensures result.elementCount == 0
         ensures result.elementCapacity == 0
     } {
         Array<T>(dataPtr: 0, elementCount: 0, elementCapacity: 0)
     }
 
-    /// Creates an empty `Array<T>` pre-allocated for at least `capacity` elements (`let a = [u8](capacity: 16)`).
+    /// Creates an empty `Array<T>` pre-allocated on the heap for at least `capacity` elements (`[u8](capacity: 16)`).
     pub init(capacity: usize)
     spec {
         ensures result.elementCount == 0
@@ -49,17 +60,44 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
         Array<T>(dataPtr: ptr, elementCount: 0, elementCapacity: ptr != 0 ? initialCapacity : 0)
     }
 
+    /// Creates a stack-first `Array<T>` backed initially by caller byte `scratch` (`0` heap allocations while
+    /// `count * stride<T>() <= scratch.count`), automatically spilling to heap if `append`/`reserveCapacity` overflows.
+    pub init(inline scratch: Span<u8>)
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.elementCount == 0
+    } {
+        let ptr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(scratch.ptr) }
+        let stride: u64 = unsafe { UnsafeRawBuffer.stride<T>() }
+        if ptr == 0 || stride == 0 {
+            return Array<T>(dataPtr: 0, elementCount: 0, elementCapacity: 0)
+        }
+        let elemCap: usize = (scratch.count / (stride as usize)) & Array<T>.capMask()
+        if elemCap == 0 {
+            return Array<T>(dataPtr: 0, elementCount: 0, elementCapacity: 0)
+        }
+        Array<T>(dataPtr: ptr, elementCount: 0, elementCapacity: elemCap | Array<T>.inlineFlag())
+    }
+
     /// Returns the number of elements stored in this `Array<T>`.
     pub fun count() -> usize
-    spec { ensures result == self.elementCount } { self.elementCount }
+    spec { effects no_alloc, no_recursion; ensures result == self.elementCount } { self.elementCount }
 
     /// Returns `true` when this `Array<T>` contains zero elements.
     pub fun isEmpty() -> bool
-    spec { ensures result == (self.elementCount == 0) } { self.elementCount == 0 }
+    spec { effects no_alloc, no_recursion; ensures result == (self.elementCount == 0) } { self.elementCount == 0 }
 
-    /// Returns the currently allocated element capacity.
+    /// Returns the currently available element capacity (inline stack or heap).
     pub fun capacity() -> usize
-    spec { ensures result == self.elementCapacity } { self.elementCapacity }
+    spec { effects no_alloc, no_recursion } { self.elementCapacity & Array<T>.capMask() }
+
+    /// Returns `true` when currently backed by caller inline stack scratch (`0` heap allocations so far).
+    pub fun isInline() -> bool
+    spec { effects no_alloc, no_recursion } { (self.elementCapacity & Array<T>.inlineFlag()) != 0 }
+
+    /// Returns `true` when backed by an owned heap buffer that `release()` will free.
+    pub fun isHeap() -> bool
+    spec { effects no_alloc, no_recursion } { self.dataPtr != 0 && !self.isInline() }
 
     /// Random-access `Collection` subscript getter (`array[index]`); traps cleanly on out-of-bounds.
     pub subscript(self, _ index: usize) -> T {
@@ -102,57 +140,86 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
         unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: self.elementCount as u64) }
     }
 
-    private mutating fun grow() {
-        if self.elementCapacity >= 0x1FFF_FFFF_FFFF_FFFF {
-            return
-        }
-        let nextCapacity: usize = self.elementCapacity < 4 ? 4 : (self.elementCapacity * 2)
+    private mutating fun growTo(_ minCapacity: usize) -> bool {
+        let curCap: usize = self.elementCapacity & Array<T>.capMask()
+        if curCap >= minCapacity { return true }
+        if curCap >= 0x1FFF_FFFF_FFFF_FFFF { return false }
+        var nextCapacity: usize = curCap < 4 ? 4 : (curCap *% 2)
+        if nextCapacity < minCapacity { nextCapacity = minCapacity }
         let stride: u64 = unsafe { UnsafeRawBuffer.stride<T>() }
         if stride == 0 || (nextCapacity as u64) > (0x3FFF_FFFF_FFFF_FFFF / stride) {
-            return
+            return false
         }
         let bytes: u64 = (nextCapacity as u64) * stride
-        let ptr: u64 = self.dataPtr == 0 ? unsafe { UnsafeRawBuffer.alloc(bytes: bytes) } : unsafe { UnsafeRawBuffer.realloc(self.dataPtr, bytes: bytes) }
-        if ptr != 0 {
+        if (self.elementCapacity & Array<T>.inlineFlag()) != 0 {
+            // Spill from inline stack scratch -> fresh heap buffer, copying live initialized elements!
+            let ptr: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: bytes) }
+            if ptr == 0 { return false }
+            let n: usize = self.elementCount
+            for i in 0..n {
+                let elem: T = unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: i as u64) }
+                unsafe { UnsafeRawBuffer.store<T>(ptr, at: i as u64, elem) }
+            }
             self.dataPtr = ptr
             self.elementCapacity = nextCapacity
+            return true
+        }
+        let ptr: u64 = self.dataPtr == 0
+            ? unsafe { UnsafeRawBuffer.alloc(bytes: bytes) }
+            : unsafe { UnsafeRawBuffer.realloc(self.dataPtr, bytes: bytes) }
+        if ptr == 0 { return false }
+        self.dataPtr = ptr
+        self.elementCapacity = nextCapacity
+        true
+    }
+
+    /// Ensures capacity for at least `minCapacity` elements (spilling from inline stack to heap if needed).
+    /// Returns `false` on OOM or overflow without mutating existing elements.
+    pub mutating fun reserveCapacity(_ minCapacity: usize) -> bool {
+        self.growTo(minCapacity)
+    }
+
+    /// Fallible append: returns `false` on OOM instead of trapping.
+    pub mutating fun tryAppend(_ value: T) -> bool {
+        let prevCount: usize = self.elementCount
+        let curCap: usize = self.elementCapacity & Array<T>.capMask()
+        if prevCount >= curCap && !self.growTo(prevCount +% 1) {
+            return false
+        }
+        if self.dataPtr == 0 { return false }
+        unsafe { UnsafeRawBuffer.store<T>(self.dataPtr, at: prevCount as u64, value) }
+        self.elementCount = prevCount +% 1
+        true
+    }
+
+    /// Appends `value` to the end of this `Array<T>`, lazily allocating or spilling from inline stack as needed.
+    pub mutating fun append(_ value: T) {
+        if !self.tryAppend(value) {
+            unsafe { UnsafeRawBuffer.trap() }
         }
     }
 
-    /// Appends `value` to the end of this `Array<T>`, lazily allocating or doubling capacity as needed.
-    pub mutating fun append(_ value: T) {
-        let prevCount: usize = self.elementCount
-        if self.elementCount >= self.elementCapacity {
-            self.grow()
-        }
-        if self.elementCount >= self.elementCapacity || self.dataPtr == 0 {
-            unsafe { UnsafeRawBuffer.trap() }
-        }
-        unsafe { UnsafeRawBuffer.store<T>(self.dataPtr, at: prevCount as u64, value) }
-        self.elementCount = prevCount +% 1
+    /// Resets `count` to `0` in O(1) while preserving the underlying inline or heap buffer for reuse.
+    pub mutating fun clear()
+    spec { effects no_alloc, no_recursion } {
+        self.elementCount = 0
     }
 
     /// Returns the first element as `T?` (`nil` when empty).
     pub fun first() -> T? {
-        if self.elementCount == 0 || self.dataPtr == 0 {
-            return nil
-        }
+        if self.elementCount == 0 || self.dataPtr == 0 { return nil }
         unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: 0) }
     }
 
     /// Returns the last element as `T?` (`nil` when empty; satisfies `BidirectionalCollection`).
     pub fun last() -> T? {
-        if self.elementCount == 0 || self.dataPtr == 0 {
-            return nil
-        }
+        if self.elementCount == 0 || self.dataPtr == 0 { return nil }
         unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: (self.elementCount -% 1) as u64) }
     }
 
     /// Removes and returns the last element as `T?` (`nil` when empty; safe for arbitrary structs & scalars).
     pub mutating fun pop() -> T? {
-        if self.elementCount == 0 || self.dataPtr == 0 {
-            return nil
-        }
+        if self.elementCount == 0 || self.dataPtr == 0 { return nil }
         self.elementCount = self.elementCount -% 1
         unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: self.elementCount as u64) }
     }
@@ -165,7 +232,6 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
         }
     }
 
-    /// Consumes this linear `Array<T>` and frees its backing heap buffer if allocated.
     /// Zero-copy borrowed byte view of the live initialized element bytes `[0..self.count * stride<T>())`.
     /// Valid while `self` is not mutated or released.
     pub fun asRawByteSpan() -> Span<u8>
@@ -175,26 +241,29 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
         UnsafeRawBuffer.makeSpan<u8>(self.dataPtr as Str, byteLen)
     }
 
-    /// Consumes this linear `Array<T>` and frees its backing heap buffer.
+    /// Consumes this linear `Array<T>` and frees its backing heap buffer (no-op when backed by inline stack scratch).
     pub consuming fun release() {
-        if self.dataPtr != 0 {
+        if self.dataPtr != 0 && (self.elementCapacity & Array<T>.inlineFlag()) == 0 {
             unsafe { UnsafeRawBuffer.free(self.dataPtr) }
         }
     }
 
     /// Securely scrubs all allocated element bytes with volatile `ConstantTime.wipe` + memory barrier
-    /// (`MED-09`, non-eliminable under `-O3` DSE) before releasing backing storage.
+    /// (`MED-09`, non-eliminable under `-O3` DSE) on BOTH inline stack AND heap before freeing heap if spilled.
     pub consuming fun releaseZeroized() {
+        let curCap: usize = self.elementCapacity & Array<T>.capMask()
         if self.dataPtr != 0 {
             let stride: u64 = unsafe { UnsafeRawBuffer.stride<T>() }
-            if stride > 0 && (self.elementCapacity as u64) <= (0x3FFF_FFFF_FFFF_FFFF / stride) {
-                let totalBytes: u64 = (self.elementCapacity as u64) * stride
+            if stride > 0 && (curCap as u64) <= (0x3FFF_FFFF_FFFF_FFFF / stride) {
+                let totalBytes: u64 = (curCap as u64) * stride
                 var raw: Span<u8> = unsafe {
                     UnsafeRawBuffer.makeSpan<u8>(self.dataPtr as Str, totalBytes)
                 }
                 ConstantTime.wipe(&raw)
             }
-            unsafe { UnsafeRawBuffer.free(self.dataPtr) }
+            if (self.elementCapacity & Array<T>.inlineFlag()) == 0 {
+                unsafe { UnsafeRawBuffer.free(self.dataPtr) }
+            }
         }
     }
 }
@@ -226,25 +295,43 @@ suite "Array" {
         for r in remaining {
             remainingSum = remainingSum +% r
         }
-        expect(a[0] == 65)
-        expect(b[0] == 66)
-        expect(c[0] == 67)
-        expect(d[0] == 68)
-        expect(e[0] == 69)
-        expect(f[0] == 70)
-        expect(g.capacity >= 16)
-        expect(g[0] == 71)
-        expect(numbers.count == 4)
-        expect(!numbers.isEmpty)
-        expect(numbers[1] == 25)
+        expect(a[0] == 65 && b[0] == 66 && c[0] == 67 && d[0] == 68 && e[0] == 69 && f[0] == 70)
+        expect(g.capacity >= 16 && g[0] == 71 && g.isHeap() && !g.isInline())
+        expect(numbers.count == 4 && !numbers.isEmpty && numbers[1] == 25)
         expect((numbers.first() ?? 0) == 10 && (numbers.last() ?? 0) == 40)
-        expect(total == 105)
-        expect(first == 100)
-        expect(remaining.count == 3)
-        expect(remainingSum == 900)
+        expect(total == 105 && first == 100 && remaining.count == 3 && remainingSum == 900)
     }
 
-    test "releaseZeroized scrubs secret Array<u8> safely without leaking" {
+    test "Array(inline: stackBytes) stays 0-alloc inline up to N, spills transparently to heap, and scrubs on releaseZeroized" {
+        var scratch = Span<u8>(stack: 64)
+        var xs = Array<u64>(inline: scratch)
+        expect(xs.isInline() && !xs.isHeap() && xs.capacity == 8 && xs.isEmpty)
+        for i in 0..8 {
+            expect(xs.tryAppend((i as u64) *% 10 +% 1))
+        }
+        // Still 100% on stack (0 heap allocs!) with all 8 elements live
+        expect(xs.isInline() && !xs.isHeap() && xs.count == 8 && xs[0] == 1 && xs[7] == 71)
+        // Element 9..20 spills cleanly to heap preserving all 8 stack elements!
+        for i in 8..20 {
+            xs.append((i as u64) *% 10 +% 1)
+        }
+        expect(xs.isHeap() && !xs.isInline() && xs.count == 20 && xs.capacity >= 20)
+        expect(xs[0] == 1 && xs[7] == 71 && xs[19] == 191)
+        xs.clear()
+        expect(xs.isEmpty && xs.isHeap() && xs.reserveCapacity(64) && xs.capacity >= 64)
+        xs.release()
+
+        // Inline-only path with releaseZeroized scrubs stack scratch directly with 0 heap frees!
+        var secBuf = Span<u8>(stack: 64)
+        var sec = Array<u8>(inline: secBuf)
+        sec.append(0xDE)
+        sec.append(0xAD)
+        expect(sec.isInline() && sec[0] == 0xDE && sec[1] == 0xAD && secBuf[0] == 0xDE)
+        sec.releaseZeroized()
+        expect(secBuf[0] == 0 && secBuf[8] == 0)
+    }
+
+    test "releaseZeroized scrubs secret heap Array<u8> safely without leaking" {
         var secretKey = [u8](capacity: 32)
         secretKey.append(0xDE)
         secretKey.append(0xAD)

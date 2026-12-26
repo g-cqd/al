@@ -95,13 +95,13 @@ test "Tour 3: non-class object model — struct, -> some Protocol, linear, local
     expect(cursor.remaining() == 3)
 
     // Single-owner heap allocation without `class` or GC: `Box<T>`
-    var boxed = Box<u64>.create(77)
+    var boxed = Box<u64>(77)
     expect(boxed.isValid() && boxed.get() == 77)
     boxed.set(88)
     expect(boxed.take() == 88)
 
     // Shared ABA-safe object identity without ARC cycles: `ObjectPool<T>` + `ObjectHandle`
-    var pool = ObjectPool<u64>.create(capacity: 4)
+    var pool = ObjectPool<u64>(capacity: 4)
     let h1: ObjectHandle = pool.insert(101)
     let h2: ObjectHandle = pool.insert(202)
     expect(pool.isLive(h1) && pool.getOr(h1, fallback: 0) == 101 && pool.getOr(h2, fallback: 0) == 202)
@@ -111,7 +111,7 @@ test "Tour 3: non-class object model — struct, -> some Protocol, linear, local
     pool.release()
 
     // Cycle-free atomic refcounted sharing without `class` (Tier-5 `Shared<T>`, 0 leaks)
-    let cfg1: Shared<u64> = Shared<u64>.create(42)
+    let cfg1: Shared<u64> = Shared<u64>(42)
     let cfg2: Shared<u64> = cfg1.clone()
     expect(cfg1.strongCount() == 2 && cfg2.get() == 42)
     cfg2.release()

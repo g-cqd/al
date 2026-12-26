@@ -169,7 +169,7 @@ pub struct ColorMix: Sendable {
         let lv: f32 = (c1.l * wa1 + c2.l * wa2) * invA
         let cv: f32 = (c1.c * wa1 + c2.c * wa2) * invA
         let hv: f32 = ColorMix.interpolateHue(c1: c1, c2: c2, t: w2, method: hue)
-        OKLCH.create(l: lv, c: cv, h: hv).gamutMappedRGB(alpha: finalA)
+        OKLCH(l: lv, c: cv, h: hv).gamutMappedRGB(alpha: finalA)
     }
 
     /// Convenience perceptual OKLab mix between two packed `0xRRGGBBAA` colors at `t` in `[0.0, 1.0]`.

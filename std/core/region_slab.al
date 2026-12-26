@@ -70,12 +70,12 @@ pub struct RegionSlab {
     }
 
     /// Creates a hardened slab owned by `ownerRegionId` with `slotCount` slots of `slotBytes` bytes.
-    pub static fun create(
+    pub init(
         ownerRegionId: u32,
         slotBytes: u32,
         slotCount: u32,
         isSecretRegion: bool
-    ) -> RegionSlab
+    )
     spec {
         effects no_alloc, no_recursion
         requires slotBytes >= 8 && slotBytes <= 65_536
@@ -256,7 +256,7 @@ pub struct RegionSlab {
 
 suite "RegionSlab StarMalloc+DisLog Hardening" {
     test "guard page layout, out-of-band alloc, secret zero-on-free & quarantine flush" {
-        var slab = RegionSlab.create(
+        var slab = RegionSlab(
             ownerRegionId: 7,
             slotBytes: 64,
             slotCount: 16,

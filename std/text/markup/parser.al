@@ -325,7 +325,7 @@ pub struct MarkupParser: Sendable {
         if ptr == 0 {
             throw .noRoot(0)
         }
-        let doc = MarkupDocument.create(source: ptr, sourceLen: length, ownsSource: false)
+        let doc = MarkupDocument(source: ptr, sourceLen: length, ownsSource: false)
         do {
             try MarkupParser.parseInto(doc, ptr: ptr, len: length, options: options)
         } catch err {
@@ -367,7 +367,7 @@ pub struct MarkupParser: Sendable {
                 dstP[i] = srcP[i]
             }
         }
-        let doc: MarkupDocument = unsafe { MarkupDocument.create(source: copyBuf, sourceLen: len, ownsSource: true) }
+        let doc: MarkupDocument = unsafe { MarkupDocument(source: copyBuf, sourceLen: len, ownsSource: true) }
         do {
             try unsafe { MarkupParser.parseInto(doc, ptr: copyBuf, len: len, options: options) }
         } catch err {

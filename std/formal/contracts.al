@@ -75,8 +75,8 @@ pub struct NonZeroU64: Sendable {
         NonZeroU64(value: 1, ok: false)
     }
 
-    /// Canonical `std/` constructor alias for `make(_:)`.
-    pub static fun create(_ raw: u64) -> NonZeroU64
+    /// Canonical overloaded `init` constructor (`ok == (raw > 0)`).
+    pub init(_ raw: u64)
     spec {
         effects no_alloc, no_recursion
         ensures result.ok == (raw > 0) && result.value >= 1

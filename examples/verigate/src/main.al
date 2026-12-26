@@ -107,7 +107,7 @@ spec {
 
 /// Runs the generational `ObjectPool<u64>` + `Box<u64>` + linear `SessionLease` lifecycle cleanly.
 pub fun runSessionPipeline() -> u64 {
-    var pool = ObjectPool<u64>.create(capacity: 8)
+    var pool = ObjectPool<u64>(capacity: 8)
     let h1: ObjectHandle = pool.insert(101)
     let h2: ObjectHandle = pool.insert(202)
     let v1: u64 = pool.getOr(h1, fallback: 0)
@@ -118,7 +118,7 @@ pub fun runSessionPipeline() -> u64 {
     let v3: u64 = pool.getOr(h3, fallback: 0)
     pool.release()
 
-    var boxed = Box<u64>.create(v1 +% v2 +% v3)
+    var boxed = Box<u64>(v1 +% v2 +% v3)
     let boxedSum: u64 = boxed.take()
 
     let lease = SessionLease(id: 7, quota: removed && staleGone ? boxedSum : 0)

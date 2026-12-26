@@ -3,7 +3,7 @@
 ///
 /// ```al
 /// let safe: Span<u8> = "https://example.com/a.png 1x"
-/// let doc: MarkupDocument = unsafe { MarkupDocument.create(source: safe.rawPtr as u64, sourceLen: safe.count as u64, ownsSource: false) }
+/// let doc: MarkupDocument = unsafe { MarkupDocument(source: safe.rawPtr as u64, sourceLen: safe.count as u64, ownsSource: false) }
 /// let slot: u64 = TapeSlot.packRange(tag: MarkupTag.value(), offset: 0, length: safe.count as u32, inScratch: false)
 /// expect(URLRules.isSafeSrcset(doc, slot))
 /// ```
@@ -210,13 +210,13 @@ suite "URLRules Safe URL & Srcset Sanitization" {
         let safeRaw: Span<u8> = "https://example.com/a.png 1x, /img/b.png 2x"
         let badRaw: Span<u8> = "javascript:alert(1)"
         let d1: MarkupDocument = unsafe {
-            MarkupDocument.create(source: safeRaw.rawPtr as u64, sourceLen: safeRaw.count as u64, ownsSource: false)
+            MarkupDocument(source: safeRaw.rawPtr as u64, sourceLen: safeRaw.count as u64, ownsSource: false)
         }
         let s1: u64 = TapeSlot.packRange(tag: MarkupTag.value(), offset: 0, length: safeRaw.count as u32, inScratch: false)
         expect(URLRules.isSafeSrcset(d1, s1))
 
         let d2: MarkupDocument = unsafe {
-            MarkupDocument.create(source: badRaw.rawPtr as u64, sourceLen: badRaw.count as u64, ownsSource: false)
+            MarkupDocument(source: badRaw.rawPtr as u64, sourceLen: badRaw.count as u64, ownsSource: false)
         }
         let s2: u64 = TapeSlot.packRange(tag: MarkupTag.value(), offset: 0, length: badRaw.count as u32, inScratch: false)
         expect(!URLRules.isSafeSrcset(d2, s2))

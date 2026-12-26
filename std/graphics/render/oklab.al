@@ -148,7 +148,7 @@ pub struct OKLab: Sendable {
     pub fun toOKLCH() -> OKLCH {
         let ch: f32 = FloatMath.sqrt(self.a * self.a + self.b * self.b)
         let deg: f32 = FloatMath.atan2(self.b, self.a) * (180.0 / FloatMath.pi())
-        OKLCH.create(l: self.l, c: ch, h: deg)
+        OKLCH(l: self.l, c: ch, h: deg)
     }
 }
 
@@ -162,7 +162,7 @@ pub struct OKLCH: Sendable {
     pub let h: f32
 
     /// Constructs a sanitized `OKLCH` with non-negative chroma and hue wrapped to `[0, 360)`.
-    pub static fun create(l: f32, c: f32, h: f32) -> OKLCH {
+    pub init(l: f32, c: f32, h: f32) {
         let safeL: f32 = FloatMath.sanitize(l, fallback: 0.0)
         let safeC: f32 = FloatMath.max(FloatMath.sanitize(c, fallback: 0.0), 0.0)
         let safeH: f32 = FloatMath.sanitize(h, fallback: 0.0)
@@ -184,7 +184,7 @@ pub struct OKLCH: Sendable {
     /// gamut boundary, preserving perceptual lightness and hue without channel-clipping hue shifts.
     ///
     /// ```al
-    /// let vivid: OKLCH = OKLCH.create(l: 0.7, c: 0.45, h: 145.0)
+    /// let vivid: OKLCH = OKLCH(l: 0.7, c: 0.45, h: 145.0)
     /// let mapped: ColorRGB = vivid.gamutMappedRGB()
     /// let back: OKLCH = OKLCH.fromRGB(mapped)
     /// FloatMath.abs(back.l - 0.7) < 0.03 && FloatMath.abs(back.h - 145.0) < 3.0
@@ -215,7 +215,7 @@ suite "al.std.graphics.render.oklab AemiColor OKLab/OKLCH & linear compositing p
         let s1 = ColorRGB.rgb(0.25, 0.55, 0.85)
         let r0: ColorRGB = OKLab.fromRGB(s0).toRGB()
         let r1: ColorRGB = OKLCH.fromRGB(s1).toOKLab().toRGB()
-        let vivid: ColorRGB = OKLCH.create(l: 0.7, c: 0.45, h: 145.0).gamutMappedRGB()
+        let vivid: ColorRGB = OKLCH(l: 0.7, c: 0.45, h: 145.0).gamutMappedRGB()
         let back = OKLCH.fromRGB(vivid)
         let halfW = ColorRGB.rgb(1.0, 1.0, 1.0, a: 0.5)
         let linMix: ColorRGB = halfW.overLinear(ColorRGB.rgb(0.0, 0.0, 0.0))

@@ -54,6 +54,6 @@ test "CaseIterable, RawRepresentable, OptionSet, Equatable, Hashable auto-synthe
     expect(h1.finalize() == h2.finalize())
 
     // 3. Range/ClosedRange computed properties + auto Equatable
-    let win = Range.create(lower: 0, upper: GateStage.allCases.count as i64)
+    let win = Range(lower: 0, upper: GateStage.allCases.count as i64)
     expect(!win.isEmpty && win.count == 4 && win.contains(GateStage.audit.rawValue as i64))
 }

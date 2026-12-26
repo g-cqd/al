@@ -62,8 +62,8 @@ pub struct Rational: Equatable, Hashable, Sendable {
         Rational(num: n1 / gn, den: d1 / gn)
     }
 
-    /// Canonical `std/` constructor alias for `make(_:_:)`.
-    pub static fun create(_ n0: i64, _ d0: i64) -> Rational {
+    /// Canonical overloaded `init` constructor (reduces `n0 / d0` to lowest terms).
+    pub init(_ n0: i64, _ d0: i64) {
         Rational.make(n0, d0)
     }
 

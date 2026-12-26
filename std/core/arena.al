@@ -148,6 +148,38 @@ pub struct BumpArena {
         self.cursor = 0
     }
 
+    /// Resets a caller-owned byte-bump cursor (`state[0]`) to `0` while keeping its high-water mark (`state[1]`).
+    pub static fun resetBytes(state: inout Span<usize>)
+    spec {
+        effects no_alloc, no_recursion
+        requires state.count >= 2
+    } {
+        state[0] = 0
+    }
+
+    /// Reserves `bytes` aligned to power-of-two `align` (`1..64`) from a byte region of `capacity` bytes,
+    /// tracking cursor in `state[0]` and high-water mark in `state[1]`. Returns start offset, or `capacity + 1` on overflow.
+    pub static fun allocBytes(state: inout Span<usize>, capacity: usize, bytes: usize, align: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires state.count >= 2 && capacity <= 1_000_000_000 && bytes <= 1_000_000_000
+        requires align == 1 || align == 2 || align == 4 || align == 8 || align == 16 || align == 32 || align == 64
+        ensures result <= capacity + 1
+    } {
+        let cur: usize = state[0]
+        if cur > capacity { return capacity + 1 }
+        let mask: usize = align - 1
+        let low: usize = cur & mask
+        let pad: usize = low == 0 ? 0 : (align - low)
+        if pad > capacity - cur { return capacity + 1 }
+        let aligned: usize = cur + pad
+        if bytes > capacity - aligned { return capacity + 1 }
+        let next: usize = aligned + bytes
+        state[0] = next
+        if next > state[1] { state[1] = next }
+        aligned
+    }
+
     /// Exercises LIFO `defer` execution on both normal exit and early `return` with `Span<u64>(mmap:)`.
     pub static fun runScopedBump(earlyExit: bool, trace: inout Span<u64>) -> u64
     spec {
@@ -236,5 +268,16 @@ suite "Branded BumpArena, Rooted<T> & LIFO defer Cleanup" {
         expect(traceNorm[0] == 12)
         expect(sumEarly == 42)
         expect(traceEarly[0] == 12)
+
+        // Byte-level bump allocation & high-water tracking (consolidated from legacy ScratchPool)
+        var bState = Span<usize>(stack: 2)
+        bState[0] = 0
+        bState[1] = 0
+        let bo1: usize = BumpArena.allocBytes(&bState, capacity: 256, bytes: 5, align: 8)
+        let bo2: usize = BumpArena.allocBytes(&bState, capacity: 256, bytes: 16, align: 8)
+        expect(bo1 == 0 && bo2 == 8 && bState[0] == 24 && bState[1] == 24)
+        BumpArena.resetBytes(&bState)
+        expect(bState[0] == 0 && bState[1] == 24)
+        expect(BumpArena.allocBytes(&bState, capacity: 256, bytes: 300, align: 8) == 257)
     }
 }

@@ -83,9 +83,9 @@ pub linear struct MarkupDocument {
 
     /// Allocates an empty `MarkupDocument` viewing `source[0..sourceLen]` with flat tape & scratch capacities.
     /// Passing `0` auto-sizes proportionally to `sourceLen` (bounded to `4M` slots / `16 MiB` scratch).
-    pub static fun create(
+    pub init(
         source: u64, sourceLen: u64, ownsSource: bool, tapeCap: u32 = 0, scratchCap: u32 = 0
-    ) -> MarkupDocument
+    )
     spec { effects unsafe } {
         let autoTape: u64 = (sourceLen >> 1) +% 512
         let reqTape: u64 = tapeCap == 0 ? autoTape : (tapeCap as u64)
@@ -317,7 +317,7 @@ suite "MarkupDocument Linear Tape & Bounds-Checked Attribute Queries" {
     test "pushes startElement + attribute slots and resolves attribute values case-sensitively and insensitively" {
         let raw: Span<u8> = "divIdVal"
         let doc: MarkupDocument = unsafe {
-            MarkupDocument.create(source: raw.rawPtr as u64, sourceLen: raw.count as u64, ownsSource: false)
+            MarkupDocument(source: raw.rawPtr as u64, sourceLen: raw.count as u64, ownsSource: false)
         }
         var ok = true
         do {

@@ -41,6 +41,7 @@ test "@export(\"C\") / @export(\"sym\") wrappers & Simd4<f32>.min/.max" {
     expect(mx.lane(3) > 7.99 && mx.lane(3) < 8.01)
     let cl: f32 = clampF32(15.0, lo: 0.0, hi: 10.0)
     expect(cl > 9.99 && cl < 10.01)
+    expect(al_p28_add_scaled(3, 4, scale: 6) == 42)
 }
 
 test "0b binary & 0o octal literals, *p as T precedence, and multiple pub async fun" {

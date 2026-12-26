@@ -4,7 +4,7 @@
 ///
 /// ```al
 /// let c = MetricCounter.zero().add(10).add(32)
-/// let g = MetricGauge.create(5).set(-3).set(19)
+/// let g = MetricGauge(5).set(-3).set(19)
 /// expect(c.count == 42 && g.minSeen == -3 && g.maxSeen == 19)
 /// ```
 proven mod al.std.observation.metrics
@@ -38,7 +38,7 @@ pub struct MetricGauge: Sendable {
     pub let maxSeen: i64
 
     /// Initializes a gauge at `initial`.
-    pub static fun create(_ initial: i64 = 0) -> MetricGauge
+    pub init(_ initial: i64 = 0)
     spec { effects no_alloc, no_recursion } {
         MetricGauge(value: initial, minSeen: initial, maxSeen: initial)
     }
@@ -155,7 +155,7 @@ suite "al.std.observation.metrics — Counter, Gauge, Histogram & Prometheus For
     test "tracks saturating counters, gauge watermarks, p50/p95/p99 buckets & Prometheus output" {
         let c = MetricCounter.zero().add(10).add(32)
         expect(c.count == 42)
-        let g = MetricGauge.create(5).set(-3).set(19).set(7)
+        let g = MetricGauge(5).set(-3).set(19).set(7)
         expect(g.value == 7 && g.minSeen == -3 && g.maxSeen == 19)
 
         var bounds = Span<u64>(stack: 4)

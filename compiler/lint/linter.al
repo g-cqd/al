@@ -2,6 +2,7 @@
 proven mod al.compiler.lint
 
 use compiler.checker.check
+use compiler.lint.diag_codes
 use compiler.lint.lint_checks
 use compiler.parser.cursor
 
@@ -346,6 +347,12 @@ pub struct SelfHostLinter {
             }
         }
         mask
+    }
+
+    /// Advisory `W0212` (`prefer_computed_property`, bit `2048`) scan for pure 0-arg `isFoo()`/`hasFoo()`/`getFoo()`/`count()`/`len()` getters.
+    pub static fun scanPreferComputedProps(_ src: Span<u8>, _ tokens: Span<u64>) -> u64
+    spec { effects no_alloc, no_recursion } {
+        DiagCodes.scanPreferComputedProps(src, tokens)
     }
 
     /// Lints an entire `.al` module with default thresholds; returns `0` if clean or violation bitmask (`1|2|4|8|16|32`).

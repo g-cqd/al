@@ -82,10 +82,10 @@ pub struct GeometrySnapshot: Sendable {
     }
 
     /// Constructs a sanitized geometry snapshot safe against NaN/Inf inputs.
-    pub static fun create(
+    pub init(
         id: u64, frame: Rect, radius: f32, cornerCurve: CornerCurve,
         opacity: f32 = 1.0, shapeKind: u32 = 0, symbolHash: u64 = 0
-    ) -> GeometrySnapshot {
+    ) {
         let safeR: f32 = FloatMath.max(FloatMath.sanitize(radius, fallback: 0.0), 0.0)
         let safeOp: f32 = FloatMath.clamp(FloatMath.sanitize(opacity, fallback: 1.0), lower: 0.0, upper: 1.0)
         GeometrySnapshot(
@@ -326,7 +326,7 @@ suite "al.std.ui.motion.transition_identity cross-frame store" {
         let resolved = TransitionID.resolve(explicitId: exp.raw, structuralId: sA.raw)
 
         var store = TransitionStore(capacity: 64)
-        let snap1 = GeometrySnapshot.create(
+        let snap1 = GeometrySnapshot(
             id: sA.raw,
             frame: Rect(x: 10.0, y: 20.0, width: 120.0, height: 44.0),
             radius: 12.0,
@@ -336,7 +336,7 @@ suite "al.std.ui.motion.transition_identity cross-frame store" {
             symbolHash: 0xABCD
         )
         let ok1: bool = store.record(snapshot: snap1)
-        let ok2: bool = store.record(snapshot: GeometrySnapshot.create(
+        let ok2: bool = store.record(snapshot: GeometrySnapshot(
                 id: exp.raw,
                 frame: Rect(x: 200.0, y: 80.0, width: 60.0, height: 60.0),
                 radius: 30.0,

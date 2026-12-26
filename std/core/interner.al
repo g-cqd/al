@@ -1,5 +1,6 @@
-/// Bounded string interner & scratch-pool bump allocator (port of `AemiKernel` `StringInterner` / `ScratchPool`).
-/// Fixed-capacity, open-addressed FNV-1a hash table over a caller-provided byte slab + index table (`proven`, zero heap).
+/// Bounded string interner (`StringInterner`, `proven mod`, zero heap).
+/// Fixed-capacity, open-addressed FNV-1a hash table over a caller-provided byte slab + index table.
+/// For byte-level scratch bump allocation, use `al.std.core.arena.BumpArena` (`BumpArena.allocBytes`).
 ///
 /// ```al
 /// let h1: u64 = StringInterner.fnv1a(b"alpha", at: 0, length: 5)
@@ -112,49 +113,7 @@ pub struct StringInterner: Sendable {
     }
 }
 
-/// Fixed-capacity bump/scratch arena pool (`state[0]` = cursor, `state[1]` = high-water mark).
-pub struct ScratchPool: Sendable {
-    /// Resets the scratch cursor to `0` while keeping the high-water mark in `state[1]`.
-    pub static fun reset(state: inout Span<usize>)
-    spec {
-        effects no_alloc, no_recursion
-        requires state.count >= 2
-    } {
-        state[0] = 0
-    }
-
-    /// Reserves `bytes` aligned to `align` (power of 2) from `capacity`; returns start offset, or `capacity + 1` on overflow.
-    pub static fun allocate(state: inout Span<usize>, capacity: usize, bytes: usize, align: usize) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires state.count >= 2 && capacity <= 1_000_000_000 && bytes <= 1_000_000_000
-        requires align == 1 || align == 2 || align == 4 || align == 8 || align == 16 || align == 32 || align == 64
-        ensures result <= capacity + 1
-    } {
-        let cur: usize = state[0]
-        if cur > capacity {
-            return capacity + 1
-        }
-        let mask: usize = align - 1
-        let low: usize = cur & mask
-        let pad: usize = low == 0 ? 0 : (align - low)
-        if pad > capacity - cur {
-            return capacity + 1
-        }
-        let aligned: usize = cur + pad
-        if bytes > capacity - aligned {
-            return capacity + 1
-        }
-        let next: usize = aligned + bytes
-        state[0] = next
-        if next > state[1] {
-            state[1] = next
-        }
-        aligned
-    }
-}
-
-test "StringInterner deduplicates symbols and ScratchPool aligns and tracks high-water mark" {
+test "StringInterner deduplicates symbols deterministically over caller byte slab" {
     var slab = Span<u8>(stack: 128)
     var slots = Span<u64>(stack: 32)
     var state = Span<usize>(stack: 2)
@@ -164,17 +123,6 @@ test "StringInterner deduplicates symbols and ScratchPool aligns and tracks high
     let id1: usize = StringInterner.intern(&slab, &slots, &state, a, at: 0, length: a.count)
     let id2: usize = StringInterner.intern(&slab, &slots, &state, b, at: 0, length: b.count)
     let id3: usize = StringInterner.intern(&slab, &slots, &state, a, at: 0, length: a.count)
-    var pState = Span<usize>(stack: 2)
-    pState[0] = 0
-    pState[1] = 0
-    let o1: usize = ScratchPool.allocate(&pState, capacity: 256, bytes: 5, align: 8)
-    let o2: usize = ScratchPool.allocate(&pState, capacity: 256, bytes: 16, align: 8)
-    expect(id1 != StringInterner.full)
-    expect(id2 != StringInterner.full)
-    expect(id1 != id2)
-    expect(id1 == id3)
-    expect(state[1] == 2)
-    expect(o1 == 0)
-    expect(o2 == 8)
-    expect(pState[1] == 24)
+    expect(id1 != StringInterner.full && id2 != StringInterner.full)
+    expect(id1 != id2 && id1 == id3 && state[1] == 2)
 }

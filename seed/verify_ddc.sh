@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Wheeler Diverse Double-Compiling (DDC) Verification for `al` (BSOTA-8 Bounded-Parallel).
+# Wheeler Diverse Double-Compiling (DDC) Verification for `al` (BSOTA-8 Bounded-Parallel + Optional OS Sandbox + Reproducible Link).
 #
 # Proves immunity to Ken Thompson's "Trusting Trust" attack by compiling the reproducible
 # C11 seed (`seed/al_seed.c.gz`) with EVERY distinct C compiler installed on this machine
@@ -8,8 +8,7 @@
 # and proving ALL diverse Stage-1 objects AND Stage-2 are bit-for-bit SHA-256 identical.
 #
 # Self-contained by default (`bash seed/verify_ddc.sh`).
-# Optional `--ref-hash <sha256> --already-verified-cc <path>` (used by scripts/gate.sh after
-# seed/bootstrap.sh already verified that exact compiler via canonical realpath!).
+# Optional `--sandbox`, `--ref-hash <sha256> --already-verified-cc <path>`, `--cert-out <path>`.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -18,6 +17,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 REF_HASH=""
 ALREADY_CC=""
+CERT_OUT=""
+SANDBOX_MODE="${AL_BOOTSTRAP_SANDBOX:-0}"
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --ref-hash)
@@ -27,6 +28,18 @@ while [ "$#" -gt 0 ]; do
     --already-verified-cc)
       ALREADY_CC="${2:-}"
       shift 2
+      ;;
+    --cert-out)
+      CERT_OUT="${2:-}"
+      shift 2
+      ;;
+    --sandbox)
+      SANDBOX_MODE=1
+      shift
+      ;;
+    --no-sandbox)
+      SANDBOX_MODE=0
+      shift
       ;;
     *)
       echo "Unknown option: $1" >&2
@@ -76,9 +89,42 @@ link_stage_obj() {
   local obj="$2"
   local dst="$3"
   if [ "$(uname -s)" = "Darwin" ]; then
-    "$cc_bin" -Wl,-dead_strip -Wl,-export_dynamic "$obj" -lm -o "$dst"
+    "$cc_bin" -Wl,-reproducible -Wl,-dead_strip -Wl,-export_dynamic "$obj" -lm -o "$dst"
   else
-    "$cc_bin" -rdynamic -Wl,--gc-sections "$obj" -lm -lpthread -ldl -o "$dst"
+    "$cc_bin" -rdynamic -Wl,--gc-sections -Wl,--build-id=none "$obj" -lm -lpthread -ldl -o "$dst"
+  fi
+}
+
+SBPL_FILE=""
+SANDBOX_ENFORCED="false"
+if [ "$SANDBOX_MODE" = "1" ] && [ "$(uname -s)" = "Darwin" ] && [ -x /usr/bin/sandbox-exec ]; then
+  SBPL_FILE="$TMP/ddc.sb"
+  cat > "$SBPL_FILE" <<'SBPL'
+(version 1)
+(deny default)
+(import "dyld-support.sb")
+(allow sysctl-read process-fork signal file-read-metadata ipc-posix-shm ipc-posix-sem)
+(allow file-read* (literal "/dev/null" "/dev/urandom" "/dev/random" "/dev/dtracehelper"))
+(allow file-write* (literal "/dev/null" "/dev/dtracehelper"))
+(allow file-read* file-map-executable process-exec
+  (subpath "/System" "/Library/Apple" "/Library/Developer" "/Applications/Xcode.app" "/opt/homebrew" "/usr/lib" "/usr/bin" "/usr/share"))
+(allow file-read* (subpath "/private/var/db/timezone" "/private/var/select" "/private/var/folders"))
+(deny mach-lookup (global-name "com.apple.mDNSResponder" "com.apple.SecurityServer" "com.apple.securityd.xpc" "com.apple.pasteboard.1" "com.apple.nsurlsessiond"))
+(allow mach-lookup (global-name "com.apple.system.logger" "com.apple.bsd.dirhelper"))
+(deny network*)
+(allow file-read* file-map-executable (subpath (param "ROOT")))
+(allow file-read* file-write* file-map-executable process-exec (subpath (param "TMP")))
+SBPL
+  CANON_ROOT="$(canon_path "$ROOT")"
+  CANON_TMP="$(canon_path "$TMP")"
+  SANDBOX_ENFORCED="true"
+fi
+
+run_confined() {
+  if [ -n "$SBPL_FILE" ]; then
+    /usr/bin/sandbox-exec -f "$SBPL_FILE" -D "ROOT=$CANON_ROOT" -D "TMP=$CANON_TMP" "$@"
+  else
+    "$@"
   fi
 }
 
@@ -179,7 +225,7 @@ IDX=0
 ACTIVE_PIDS=()
 for _ in "${COMPILERS[@]}"; do
   IDX=$((IDX + 1))
-  AL_JOBS="$AL_JOBS_DDC" "$TMP/ddc_$IDX/al_seed" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/ddc_$IDX/stage1.o" &
+  AL_JOBS="$AL_JOBS_DDC" run_confined "$TMP/ddc_$IDX/al_seed" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/ddc_$IDX/stage1.o" &
   ACTIVE_PIDS+=("$!")
   if [ "${#ACTIVE_PIDS[@]}" -ge "$STAGE_CONC" ]; then
     for pid in "${ACTIVE_PIDS[@]}"; do
@@ -219,13 +265,31 @@ if [ -z "$SKIPPED_CC" ]; then
   LAST_CC="${COMPILERS[$((LAST_IDX - 1))]}"
   mkdir -p "$TMP/ddc_stage2"
   link_stage_obj "$LAST_CC" "$TMP/ddc_$LAST_IDX/stage1.o" "$TMP/ddc_stage2/al_stage1"
-  "$TMP/ddc_stage2/al_stage1" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/ddc_stage2/stage2.o"
+  run_confined "$TMP/ddc_stage2/al_stage1" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/ddc_stage2/stage2.o"
   H2="$(sha256_file "$TMP/ddc_stage2/stage2.o")"
   echo "  [Stage-2] SHA-256(stage2.o) [via $LAST_CC Stage-1] = $H2"
   if [ "$H2" != "$BASE_H" ]; then
     echo "FAIL: Stage-2 diverged from diverse Stage-1!" >&2
     exit 1
   fi
+fi
+
+if [ -n "$CERT_OUT" ]; then
+  GIT_REV="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo "unknown")"
+  HOST_TRIPLE="$(uname -m)-$(uname -s | tr '[:upper:]' '[:lower:]')"
+  {
+    printf '{\n'
+    printf '  "schema": "al.ddc.alcert.v1",\n'
+    printf '  "git_rev": "%s",\n' "$GIT_REV"
+    printf '  "host_triple": "%s",\n' "$HOST_TRIPLE"
+    printf '  "seed_sha256": "%s",\n' "$GOT_SHA"
+    printf '  "verified_stage1_o_sha256": "%s",\n' "$BASE_H"
+    printf '  "compiler_count": %d,\n' "${#ALL_COMPILERS[@]}"
+    printf '  "sandbox_enforced": %s,\n' "$SANDBOX_ENFORCED"
+    printf '  "reproducible_link": true\n'
+    printf '}\n'
+  } > "$CERT_OUT"
+  echo "  sidecar DDC provenance written: $CERT_OUT"
 fi
 
 echo "PASS: ${#ALL_COMPILERS[@]}-compiler Wheeler DDC + Stage-2 fixed point BIT-IDENTICAL ($BASE_H)!"

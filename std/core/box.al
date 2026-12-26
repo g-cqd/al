@@ -4,7 +4,7 @@
 /// while preserving `al`'s strict single-owner linear verification and zero-GC deterministic cleanup.
 ///
 /// ```al
-/// var b = Box<u64>.create(42)
+/// var b = Box<u64>(42)
 /// expect(b.isValid() && b.get() == 42)
 /// b.set(99)
 /// let v: u64 = b.take()
@@ -20,7 +20,7 @@ pub linear struct Box<T>: Releasable {
     private var rawAddr: u64
 
     /// Allocates a new heap slot initialized with `value` (traps on OOM).
-    pub static fun create(_ value: T) -> Box<T> {
+    pub init(_ value: T) {
         let addr: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 8) }
         if addr == 0 {
             unsafe { UnsafeRawBuffer.trap() }
@@ -82,14 +82,14 @@ pub linear struct Box<T>: Releasable {
 }
 
 test "Box<T> provides deterministic single-owner heap storage without class or GC" {
-    var b = Box<u64>.create(100)
+    var b = Box<u64>(100)
     expect(b.isValid() && b.address() != 0 && b.get() == 100)
     b.set(250)
     expect(b.get() == 250)
     let taken: u64 = b.take()
     expect(taken == 250)
 
-    var b2 = Box<i64>.create(-7)
+    var b2 = Box<i64>(-7)
     expect(b2.get() == -7)
     b2.release()
 }

@@ -5,7 +5,7 @@
 /// memory is freed deterministically when the final owner calls `release()`.
 ///
 /// ```al
-/// let a: Shared<u64> = Shared<u64>.create(42)
+/// let a: Shared<u64> = Shared<u64>(42)
 /// let b: Shared<u64> = a.clone()
 /// expect(a.strongCount() == 2 && a.get() == 42 && b.get() == 42)
 /// b.release()
@@ -22,7 +22,7 @@ pub linear struct Shared<T>: Releasable {
     private var rawAddr: u64
 
     /// Allocates a new immutable `Shared<T>` cell with `strongCount() == 1` (traps on OOM).
-    pub static fun create(_ value: T) -> Shared<T> {
+    pub init(_ value: T) {
         let addr: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 16) }
         if addr == 0 {
             unsafe { UnsafeRawBuffer.trap() }
@@ -98,7 +98,7 @@ pub linear struct Shared<T>: Releasable {
 #assert(reflect.isLinear(Shared))
 
 test "Shared<T> provides cycle-free immutable reference-counted sharing with deterministic cleanup" {
-    let s1: Shared<u64> = Shared<u64>.create(1337)
+    let s1: Shared<u64> = Shared<u64>(1337)
     expect(s1.isValid() && s1.strongCount() == 1 && s1.get() == 1337)
     let s2: Shared<u64> = s1.clone()
     let s3: Shared<u64> = s2.clone()

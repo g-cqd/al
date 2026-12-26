@@ -6,9 +6,9 @@
 /// and closed interval values with computed properties (`count`, `isEmpty`, `lowerBound`, `upperBound`).
 ///
 /// ```al
-/// let r = Range.create(lower: 2, upper: 7)
+/// let r = Range(lower: 2, upper: 7)
 /// expect(!r.isEmpty && r.count == 5 && r.contains(2) && !r.contains(7))
-/// let cr = ClosedRange.create(lower: 2, upper: 7)
+/// let cr = ClosedRange(lower: 2, upper: 7)
 /// expect(!cr.isEmpty && cr.count == 6 && cr.contains(7) && cr.clamped(99) == 7)
 /// ```
 proven mod al.std.core.range
@@ -23,7 +23,7 @@ pub struct Range: Equatable, Hashable, Sendable {
     pub let upperBound: i64
 
     /// Constructs a canonical half-open `Range` (clamping `upper < lower` to an empty range at `lower`).
-    pub static fun create(lower: i64, upper: i64) -> Range
+    pub init(lower: i64, upper: i64)
     spec {
         effects no_alloc, no_recursion
         ensures result.lowerBound <= result.upperBound
@@ -35,10 +35,10 @@ pub struct Range: Equatable, Hashable, Sendable {
     pub static let empty: Range = Range(lowerBound: 0, upperBound: 0)
 
     /// Returns `true` when the interval contains zero elements (`lowerBound == upperBound`).
-    pub var isEmpty: bool { self.lowerBound >= self.upperBound }
+    pub var isEmpty: bool spec { effects no_alloc, no_recursion } { self.lowerBound >= self.upperBound }
 
     /// Number of integer elements contained in `lowerBound..<upperBound`.
-    pub var count: usize {
+    pub var count: usize spec { effects no_alloc, no_recursion } {
         self.upperBound > self.lowerBound ? ((self.upperBound -% self.lowerBound) as usize) : 0
     }
 
@@ -59,7 +59,7 @@ pub struct Range: Equatable, Hashable, Sendable {
     spec { effects no_alloc, no_recursion } {
         let lo: i64 = self.lowerBound > limits.lowerBound ? self.lowerBound : limits.lowerBound
         let hi: i64 = self.upperBound < limits.upperBound ? self.upperBound : limits.upperBound
-        Range.create(lower: lo, upper: hi)
+        Range(lower: lo, upper: hi)
     }
 
     /// Structural equality (`Equatable`) and `Hashable` are compiler-synthesized from the protocol conformance!
@@ -73,7 +73,7 @@ pub struct ClosedRange: Equatable, Hashable, Sendable {
     pub let upperBound: i64
 
     /// Constructs a canonical `ClosedRange` (normalizing `upper < lower` to `[lower, lower]`).
-    pub static fun create(lower: i64, upper: i64) -> ClosedRange
+    pub init(lower: i64, upper: i64)
     spec {
         effects no_alloc, no_recursion
         ensures result.lowerBound <= result.upperBound
@@ -82,10 +82,10 @@ pub struct ClosedRange: Equatable, Hashable, Sendable {
     }
 
     /// Always `false` for a valid closed interval `[a, b]` with `a <= b`.
-    pub var isEmpty: bool { self.lowerBound > self.upperBound }
+    pub var isEmpty: bool spec { effects no_alloc, no_recursion } { self.lowerBound > self.upperBound }
 
     /// Number of integer elements contained in `lowerBound...upperBound`.
-    pub var count: usize {
+    pub var count: usize spec { effects no_alloc, no_recursion } {
         self.upperBound >= self.lowerBound ? (((self.upperBound -% self.lowerBound) as usize) +% 1) : 0
     }
 
@@ -118,16 +118,16 @@ pub struct ClosedRange: Equatable, Hashable, Sendable {
 #assert(reflect.isValueType(ClosedRange))
 
 test "Range and ClosedRange provide verified Swift-style intervals with computed properties" {
-    let r = Range.create(lower: 10, upper: 15)
+    let r = Range(lower: 10, upper: 15)
     expect(!r.isEmpty && r.count == 5 && r.contains(10) && r.contains(14) && !r.contains(15))
     expect(Range.empty.isEmpty && Range.empty.count == 0)
-    let r2 = Range.create(lower: 13, upper: 20)
+    let r2 = Range(lower: 13, upper: 20)
     expect(r.overlaps(r2))
     let clipped: Range = r.clamped(to: r2)
-    expect(clipped == Range.create(lower: 13, upper: 15) && clipped.count == 2)
+    expect(clipped == Range(lower: 13, upper: 15) && clipped.count == 2)
 
-    let cr = ClosedRange.create(lower: 0, upper: 100)
+    let cr = ClosedRange(lower: 0, upper: 100)
     expect(!cr.isEmpty && cr.count == 101 && cr.contains(0) && cr.contains(100))
     expect(cr.clamped(-5) == 0 && cr.clamped(50) == 50 && cr.clamped(999) == 100)
-    expect(cr.overlaps(ClosedRange.create(lower: 100, upper: 120)))
+    expect(cr.overlaps(ClosedRange(lower: 100, upper: 120)))
 }

@@ -211,6 +211,8 @@ step_soundness() {
   bash scripts/test_cert_ct_adversarial.sh
   bash scripts/test_cert_corrupt_fuzz.sh
   bash scripts/test_verifier_soundness_fuzz.sh
+  AL_BIN="$AL" bash scripts/test_sandbox.sh
+  AL_BIN="$AL" bash scripts/test_intrinsics_bijection.sh
 }
 
 step_scale() {

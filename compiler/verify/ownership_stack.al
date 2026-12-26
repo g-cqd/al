@@ -1,10 +1,9 @@
 /// Stack-Frame Escape & Aliasing Analysis for `OwnershipLinear` (`proven mod`).
 ///
-/// Tracks whether any expression evaluates to a stack-local buffer (`Span`/`OutputRawSpan`/`OutputSpan`/
-/// `AutoByteBuffer`/`InlineArray`/`SmallArray` with ANY `stack:`, `capacity:`, `auto:`, or `in:` label
-/// across ANY argument count `>= 1`, plus `withAutoStorage`/`AutoByteBuffer.create*` factories) or a view
-/// derived from one through `.filled()`, `.asSpan()`, `.asOutputSpan()`, `.asMutableSpan()`, subslices,
-/// ternaries, tuples, or struct constructors (`BSOTA-10 P0-1` / `CH-10-1`).
+/// Tracks whether any expression evaluates to a stack-local buffer across `al`'s 3 core primitives
+/// (`Span`, `OutputRawSpan`/`OutputSpan`, `Array` with `stack:`, `inline:`, `in:`, or `Span(capacity: N <= 4096)`
+/// across ANY argument count `>= 1`) or a view derived from one through `.filled()`, `.asSpan()`,
+/// `.asOutputSpan()`, `.asMutableSpan()`, subslices, ternaries, tuples, or struct constructors (`BSOTA-10`).
 proven mod compiler.verify.ownership_stack
 
 use compiler.ast.arena
@@ -18,14 +17,12 @@ pub struct OwnershipStack {
         AstArena.tokenMatches(src, tok, b"OutputRawSpan")
             || AstArena.tokenMatches(src, tok, b"OutputSpan")
             || AstArena.tokenMatches(src, tok, b"Span")
-            || AstArena.tokenMatches(src, tok, b"AutoByteBuffer")
-            || AstArena.tokenMatches(src, tok, b"InlineArray")
-            || AstArena.tokenMatches(src, tok, b"SmallArray")
+            || AstArena.tokenMatches(src, tok, b"Array")
     }
 
     private static fun isStackCtorLabel(_ src: Span<u8>, _ tok: u64, isSpanTy: bool) -> bool {
         AstArena.tokenMatches(src, tok, b"stack")
-            || AstArena.tokenMatches(src, tok, b"auto")
+            || AstArena.tokenMatches(src, tok, b"inline")
             || AstArena.tokenMatches(src, tok, b"in")
             || (isSpanTy && AstArena.tokenMatches(src, tok, b"capacity"))
     }
