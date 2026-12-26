@@ -13,6 +13,8 @@ use compiler.driver.al_pipeline
 use compiler.driver.al_pipeline_cache
 
 native fun unlink(_ path: Str) -> i32
+native fun rename(_ oldPath: Str, _ newPath: Str) -> i32
+native fun utimes(_ path: Str, _ times: Str) -> i32
 
 fun spanContains(_ hay: Span<u8>, hayLen: usize, _ needle: Span<u8>) -> bool {
     if needle.count == 0 || needle.count > hayLen || hayLen > hay.count { return false }
@@ -106,10 +108,13 @@ suite "Declarative Pipeline DAG Engine (BSOTA-16 Phase 4)" {
         expect(DriverPipeline.executeWaves(failToml, meta, counts) == 7)
     }
 
-    test "content-addressed step cache: cold run executes, warm hits [CACHED], 1-byte edit busts, --no-cache bypasses" {
+    test "content-addressed step cache: mtime touch & new inode still hit [CACHED], 1-byte edit busts, --no-cache bypasses" {
         DriverPipelineCache.ensureCacheDir("/tmp/al_t769_work/cache")
         let _rm0: i32 = unlink("/tmp/al_t769_work/marker.txt")
         let _rm1: i32 = unlink("/tmp/al_t769_work/cache/buildstep.seal")
+        let _rm2: i32 = unlink("/tmp/al_t769_work/cache/stat-index.bin")
+        let _rm3: i32 = unlink("/tmp/al_t769_work/input.al")
+        let _rm4: i32 = unlink("/tmp/al_t769_work/input_new.al")
         expect(DriverFS.writeFile("/tmp/al_t769_work/input.al", b"mod m\npub fun f() -> u32 { 1 }\n", byteCount: 31))
 
         let toml: Span<u8> = b"[step.buildstep]\ncmd = \"printf X >> /tmp/al_t769_work/marker.txt\"\ncache = true\ninputs = [\"/tmp/al_t769_work/input.al\"]\n[pipeline.p]\nsteps = [\"buildstep\"]\n"
@@ -120,26 +125,45 @@ suite "Declarative Pipeline DAG Engine (BSOTA-16 Phase 4)" {
         expect(DriverPipeline.planPipeline(toml, "p", &meta, &rawDeps, &pipeSteps, &counts) == 0)
         expect((meta[6] & 4) == 4)
 
-        // 1. Cold run: executes step -> marker has 1 byte ('X') and .seal is written
+        // 1. Cold run: executes step -> marker has 1 byte ('X'), writes .seal + stat-index.bin
         expect(DriverPipeline.executeWavesEx(toml, meta, counts, cacheDir: "/tmp/al_t769_work/cache", useCache: true) == 0)
         var mk = Span<u8>(stack: 32)
         expect(DriverFS.readFileInto("/tmp/al_t769_work/marker.txt", &mk, at: 0) == 1)
+        var idxProbe = Span<u8>(stack: 128)
+        expect(DriverFS.readFileInto("/tmp/al_t769_work/cache/stat-index.bin", &idxProbe, at: 0) >= 88)
 
-        // 2. Warm run: hits [CACHED] -> command skipped, marker stays 1 byte!
+        // 2. Warm run via stat-index.bin fast path: hits [CACHED] -> marker stays 1 byte!
         expect(DriverPipeline.executeWavesEx(toml, meta, counts, cacheDir: "/tmp/al_t769_work/cache", useCache: true) == 0)
         expect(DriverFS.readFileInto("/tmp/al_t769_work/marker.txt", &mk, at: 0) == 1)
 
-        // 3. 1-byte edit to input.al ('1' -> '2', same size!) deterministically busts cache -> marker grows to 2 bytes!
+        // 3. Touch mtime (simulating clock/git checkout bump with identical bytes) -> STILL hits [CACHED] (0 spurious rebuilds)!
+        var tv = Span<u64>(stack: 4)
+        tv[0] = 1_700_000_123
+        tv[1] = 456
+        tv[2] = 1_700_000_123
+        tv[3] = 456
+        expect(utimes("/tmp/al_t769_work/input.al", tv.ptr) == 0)
+        expect(DriverPipeline.executeWavesEx(toml, meta, counts, cacheDir: "/tmp/al_t769_work/cache", useCache: true) == 0)
+        expect(DriverFS.readFileInto("/tmp/al_t769_work/marker.txt", &mk, at: 0) == 1)
+
+        // 4. Replace input.al with a brand-new inode holding identical bytes (simulating fresh CI `git clone`) -> STILL hits [CACHED]!
+        expect(DriverFS.writeFile("/tmp/al_t769_work/input_new.al", b"mod m\npub fun f() -> u32 { 1 }\n", byteCount: 31))
+        expect(rename("/tmp/al_t769_work/input_new.al", "/tmp/al_t769_work/input.al") == 0)
+        expect(DriverPipeline.executeWavesEx(toml, meta, counts, cacheDir: "/tmp/al_t769_work/cache", useCache: true) == 0)
+        expect(DriverFS.readFileInto("/tmp/al_t769_work/marker.txt", &mk, at: 0) == 1)
+
+        // 5. 1-byte edit to input.al ('1' -> '2', same size!) deterministically busts cache -> marker grows to 2 bytes!
         expect(DriverFS.writeFile("/tmp/al_t769_work/input.al", b"mod m\npub fun f() -> u32 { 2 }\n", byteCount: 31))
         expect(DriverPipeline.executeWavesEx(toml, meta, counts, cacheDir: "/tmp/al_t769_work/cache", useCache: true) == 0)
         expect(DriverFS.readFileInto("/tmp/al_t769_work/marker.txt", &mk, at: 0) == 2)
 
-        // 4. --no-cache (useCache: false) forces re-execution even when inputs unchanged -> marker grows to 3 bytes!
+        // 6. --no-cache (useCache: false) forces re-execution even when inputs unchanged -> marker grows to 3 bytes!
         expect(DriverPipeline.executeWavesEx(toml, meta, counts, cacheDir: "/tmp/al_t769_work/cache", useCache: false) == 0)
         expect(DriverFS.readFileInto("/tmp/al_t769_work/marker.txt", &mk, at: 0) == 3)
 
         let _c0: i32 = unlink("/tmp/al_t769_work/marker.txt")
         let _c1: i32 = unlink("/tmp/al_t769_work/input.al")
         let _c2: i32 = unlink("/tmp/al_t769_work/cache/buildstep.seal")
+        let _c3: i32 = unlink("/tmp/al_t769_work/cache/stat-index.bin")
     }
 }

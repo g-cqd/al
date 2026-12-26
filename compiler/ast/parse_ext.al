@@ -153,18 +153,6 @@ pub struct AstParseExt {
         }
     }
 
-    private static fun matchLongModifier(_ src: Span<u8>, _ cur: u64) -> u32 {
-        let len: usize = tokenLength(cur)
-        let off: usize = tokenOffset(cur)
-        if len == 10 && off +% 10 <= src.count && src[off] == 111 && src[off +% 9] == 101 {
-            return 128
-        }
-        if len == 11 && off +% 11 <= src.count && src[off] == 116 && src[off +% 10] == 108 {
-            return 2048
-        }
-        0
-    }
-
     pub static fun matchModifierFlag(_ src: Span<u8>, _ cur: u64) -> u32 {
         if tokenKind(cur) == 3 {
             return 1
@@ -184,10 +172,7 @@ pub struct AstParseExt {
         if AstArena.tokenIsWord(src, cur, 0x64656B636170, len: 6) {
             return 32
         }
-        if AstArena.tokenIsWord(src, cur, 0x636E797361, len: 5) {
-            return 0x1000
-        }
-        AstParseExt.matchLongModifier(src, cur)
+        AstArena.tokenIsWord(src, cur, 0x636E797361, len: 5) ? 0x1000 : 0
     }
 
     /// Skips a `spec { ... }` block, returning `128` if `div` and `256` if `no_alloc` appear inside `effects`.

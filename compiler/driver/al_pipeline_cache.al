@@ -1,8 +1,10 @@
-/// Content-Addressed Step Cache Engine for `al pipeline` (`BSOTA-16`, `t769`, `< 5 ms` Warm Hit).
+/// Mokhov Content-Addressed Step Cache Engine for `al pipeline` (`BSOTA-29`, `t818`, `< 5 ms` Warm Hit).
 ///
-/// Computes a deterministic SHA-256 seal (`sha256Hex`) over `(stepId, cmd, host OS/arch)` plus every
-/// file under the step's optional `inputs = [...]` paths (`(relPath, inode, size, mtimeSec, mtimeNsec, ctimeNsec)`,
-/// plus content FNV-1a for compact `<= 16`-file sets), stored at `.al-cache/pipeline/<step>.seal`.
+/// Computes pure content SHA-256 seals (`al-pipe-seal-v2`) over `(hostOsArch, stepId, cmd, sorted
+/// (relPath, fileLen, sha256(fileBytes)))` — NEVER `inode`, `mtime`, or `ctime` — so fresh CI checkouts
+/// achieve 100% cache hits on identical bytes. A compact `.al-cache/pipeline/stat-index.bin` fast path
+/// maps `(relPathHash, inode, size, mtimeSec, mtimeNsec) -> sha256(fileBytes)` to skip re-reading
+/// locally unchanged files in `< 5 ms`.
 mod compiler.driver.al_pipeline_cache
 
 use compiler.crypto.sha256
@@ -13,7 +15,7 @@ native fun lstat(_ path: Str, _ statBuf: Str) -> i32
 native fun mkdir(_ path: Str, _ mode: i32) -> i32
 native fun getenv(_ name: Str) -> Str
 
-/// Deterministic SHA-256 step seal computation and `.al-cache/pipeline/<step>.seal` I/O.
+/// Pure content-addressed SHA-256 step seal computation, stat-index fast path, and `.seal` I/O.
 pub struct DriverPipelineCache {
     /// Returns `false` when `AL_PIPELINE_NO_CACHE=1` is set in the environment.
     pub static fun envCacheEnabled() -> bool {
@@ -21,23 +23,18 @@ pub struct DriverPipelineCache {
         (v as u64) == 0 || (v as *u8)[0] != '1'
     }
 
-    private static fun statQuad(_ path: Str, out: inout Span<u64>) -> bool {
+    private static fun statFast(_ path: Str, out: inout Span<u64>) -> bool {
         var st = Span<u64>(stack: 24)
         if lstat(path, st.ptr) != 0 { return false }
+        out[0] = st[1]
         if Target.os == .linux {
-            out[0] = st[1]
             out[1] = st[6]
             out[2] = st[11]
             out[3] = st[12]
-            out[4] = st[13]
-            out[5] = st[14]
         } else {
-            out[0] = st[1]
             out[1] = st[12]
             out[2] = st[6]
             out[3] = st[7]
-            out[4] = st[8]
-            out[5] = st[9]
         }
         true
     }
@@ -68,6 +65,20 @@ pub struct DriverPipelineCache {
 
     private static fun pushU64LE(v: u64, buf: inout Span<u8>, pos: inout Span<usize>) {
         for i in 0..8 { DriverPipelineCache.pushByte(((v >> ((i *% 8) as u64)) & 0xFF) as u8, &buf, &pos) }
+    }
+
+    private static fun loadU64LE(_ buf: Span<u8>, at off: usize) -> u64 {
+        var v: u64 = 0
+        for i in 0..8 {
+            if off +% i < buf.count { v |= (buf[off +% i] as u64) << ((i *% 8) as u64) }
+        }
+        v
+    }
+
+    private static fun storeU64LE(v: u64, buf: inout Span<u8>, at off: usize) {
+        for i in 0..8 {
+            if off +% i < buf.count { buf[off +% i] = ((v >> ((i *% 8) as u64)) & 0xFF) as u8 }
+        }
     }
 
     private static fun trimLo(_ s: Span<u8>, lo: usize, hi: usize) -> usize {
@@ -165,41 +176,127 @@ pub struct DriverPipelineCache {
         }
     }
 
-    private static fun foldSmallContent(_ path: Str, fSize: u64, hashBuf: inout Span<u8>, hPos: inout Span<usize>) {
-        if fSize > 65_536 { return }
-        var tmp = Span<u8>.allocate(count: (fSize as usize) +% 1)
+    private static fun buildIdxPath(_ cacheDir: Str, outPath: inout Span<u8>) {
+        var pos = Span<usize>(stack: 1)
+        pos[0] = 0
+        DriverPipelineCache.pushStr(cacheDir, &outPath, &pos)
+        if pos[0] > 0 && outPath[pos[0] -% 1] != '/' { DriverPipelineCache.pushByte('/', &outPath, &pos) }
+        DriverPipelineCache.pushStr("stat-index.bin", &outPath, &pos)
+        if pos[0] < outPath.count { outPath[pos[0]] = 0 }
+    }
+
+    private static fun loadStatIndex(_ cacheDir: Str, idxBuf: inout Span<u8>) -> usize {
+        if DriverFS.strLength(cacheDir) == 0 { return 0 }
+        var p = Span<u8>(stack: 512)
+        DriverPipelineCache.buildIdxPath(cacheDir, &p)
+        let nr: usize = DriverFS.readFileInto(p.ptr, &idxBuf, at: 0)
+        if nr == 0xFFFF_FFFF || nr < 16 { return 0 }
+        if DriverPipelineCache.loadU64LE(idxBuf, at: 0) != 0x3158_4449_504C_4153 { return 0 }
+        let cnt = DriverPipelineCache.loadU64LE(idxBuf, at: 8) as usize
+        let maxCnt: usize = (nr -% 16) / 72
+        cnt <= maxCnt ? cnt : maxCnt
+    }
+
+    private static fun saveStatIndex(_ cacheDir: Str, idxBuf: inout Span<u8>, count: usize) {
+        if DriverFS.strLength(cacheDir) == 0 || count == 0 { return }
+        DriverPipelineCache.ensureCacheDir(cacheDir)
+        DriverPipelineCache.storeU64LE(0x3158_4449_504C_4153, &idxBuf, at: 0)
+        DriverPipelineCache.storeU64LE(count as u64, &idxBuf, at: 8)
+        var p = Span<u8>(stack: 512)
+        DriverPipelineCache.buildIdxPath(cacheDir, &p)
+        let _ok: bool = DriverFS.writeFile(p.ptr, idxBuf, byteCount: 16 +% count *% 72)
+    }
+
+    private static fun findStatEntry(_ idxBuf: Span<u8>, count: usize, pathHash: u64) -> i32 {
+        for i in 0..count {
+            if DriverPipelineCache.loadU64LE(idxBuf, at: 16 +% i *% 72) == pathHash { return i as i32 }
+        }
+        -1
+    }
+
+    private static fun statEntryMatches(_ idxBuf: Span<u8>, slot: usize, _ st: Span<u64>) -> bool {
+        let base: usize = 16 +% slot *% 72
+        DriverPipelineCache.loadU64LE(idxBuf, at: base +% 8) == st[0]
+            && DriverPipelineCache.loadU64LE(idxBuf, at: base +% 16) == st[1]
+            && DriverPipelineCache.loadU64LE(idxBuf, at: base +% 24) == st[2]
+            && DriverPipelineCache.loadU64LE(idxBuf, at: base +% 32) == st[3]
+    }
+
+    private static fun writeStatEntry(
+        idxBuf: inout Span<u8>, slot: usize, pathHash: u64, _ st: Span<u64>, _ digest: Span<u8>
+    ) {
+        let base: usize = 16 +% slot *% 72
+        if base +% 72 > idxBuf.count { return }
+        DriverPipelineCache.storeU64LE(pathHash, &idxBuf, at: base)
+        DriverPipelineCache.storeU64LE(st[0], &idxBuf, at: base +% 8)
+        DriverPipelineCache.storeU64LE(st[1], &idxBuf, at: base +% 16)
+        DriverPipelineCache.storeU64LE(st[2], &idxBuf, at: base +% 24)
+        DriverPipelineCache.storeU64LE(st[3], &idxBuf, at: base +% 32)
+        for k in 0..32 { idxBuf[base +% 40 +% k] = digest[k] }
+    }
+
+    private static fun hashFileContent(_ path: Str, fSize: u64, outDigest: inout Span<u8>) -> bool {
+        if fSize > 67_108_864 { return false }
+        let cap: usize = (fSize as usize) +% 1
+        var tmp = Span<u8>.allocate(count: cap)
         defer { tmp.deallocate() }
         let nr: usize = DriverFS.readFileInto(path, &tmp, at: 0)
-        if nr != 0xFFFF_FFFF {
-            DriverPipelineCache.pushU64LE(DriverDiscover.fnv1a64(tmp[0..nr]), &hashBuf, &hPos)
+        if nr == 0xFFFF_FFFF { return false }
+        sha256Bytes(tmp, totalLen: nr, &outDigest)
+        true
+    }
+
+    private static fun resolveFileDigest(
+        _ path: Str, pathHash: u64, _ st: Span<u64>, idxBuf: inout Span<u8>, idxState: inout Span<usize>, outDigest: inout Span<u8>
+    ) -> bool {
+        let cnt: usize = idxState[0]
+        let hit: i32 = DriverPipelineCache.findStatEntry(idxBuf, count: cnt, pathHash: pathHash)
+        if hit >= 0 && DriverPipelineCache.statEntryMatches(idxBuf, slot: hit as usize, st) {
+            let dOff: usize = 16 +% (hit as usize) *% 72 +% 40
+            for k in 0..32 { outDigest[k] = idxBuf[dOff +% k] }
+            return true
         }
+        if !DriverPipelineCache.hashFileContent(path, fSize: st[1], &outDigest) { return false }
+        let maxSlots: usize = (idxBuf.count -% 16) / 72
+        let slot: usize = hit >= 0 ? (hit as usize) : (cnt < maxSlots ? cnt : 0)
+        if hit < 0 && cnt < maxSlots { idxState[0] = cnt +% 1 }
+        DriverPipelineCache.writeStatEntry(&idxBuf, slot: slot, pathHash: pathHash, st, outDigest)
+        idxState[1] = 1
+        true
     }
 
     private static fun foldCollectedFiles(
-        _ pathPool: Span<u8>, _ pathOffs: Span<u32>, nFiles: usize, hashBuf: inout Span<u8>, hPos: inout Span<usize>
+        _ pathPool: Span<u8>, _ pathOffs: Span<u32>, nFiles: usize, _ cacheDir: Str, hashBuf: inout Span<u8>, hPos: inout Span<usize>
     ) {
-        var st = Span<u64>(stack: 6)
-        let hashSmallContent: bool = nFiles <= 16
+        var idxBuf = Span<u8>.allocate(count: 294_928)
+        defer { idxBuf.deallocate() }
+        var idxState = Span<usize>(stack: 2)
+        idxState[0] = DriverPipelineCache.loadStatIndex(cacheDir, &idxBuf)
+        idxState[1] = 0
+        var st = Span<u64>(stack: 4)
+        var dig = Span<u8>(stack: 32)
         for i in 0..nFiles {
             let off = pathOffs[i] as usize
             let pStr: Str = pathPool[off..pathPool.count].ptr
             let pLen: usize = DriverFS.strLength(pStr)
             DriverPipelineCache.pushSlice(pathPool, lo: off, len: pLen, &hashBuf, &hPos)
             DriverPipelineCache.pushByte(0, &hashBuf, &hPos)
-            if DriverPipelineCache.statQuad(pStr, &st) {
-                for k in 0..6 { DriverPipelineCache.pushU64LE(st[k], &hashBuf, &hPos) }
-                if hashSmallContent { DriverPipelineCache.foldSmallContent(pStr, fSize: st[1], &hashBuf, &hPos) }
+            let pHash: u64 = DriverDiscover.fnv1a64(pathPool[off..(off +% pLen)])
+            if DriverPipelineCache.statFast(pStr, &st) && DriverPipelineCache.resolveFileDigest(pStr, pathHash: pHash, st, &idxBuf, &idxState, &dig) {
+                DriverPipelineCache.pushU64LE(st[1], &hashBuf, &hPos)
+                for k in 0..32 { DriverPipelineCache.pushByte(dig[k], &hashBuf, &hPos) }
             } else {
                 DriverPipelineCache.pushU64LE(0xDEAD_BEEF, &hashBuf, &hPos)
             }
         }
+        if idxState[1] != 0 { DriverPipelineCache.saveStatIndex(cacheDir, &idxBuf, count: idxState[0]) }
     }
 
-    /// Computes a deterministic 64-hex-char SHA-256 seal into `outHex` for one pipeline step.
-    pub static fun computeStepSeal(
-        _ toml: Span<u8>, stepOff: usize, stepLen: usize, cmdOff: usize, cmdLen: usize, outHex: inout Span<u8>
+    /// Computes a deterministic 64-hex-char pure content SHA-256 seal into `outHex` using `cacheDir/stat-index.bin`.
+    pub static fun computeStepSealEx(
+        _ toml: Span<u8>, stepOff: usize, stepLen: usize, cmdOff: usize, cmdLen: usize, _ cacheDir: Str, outHex: inout Span<u8>
     ) {
-        var hashBuf = Span<u8>.allocate(count: 262_144)
+        var hashBuf = Span<u8>.allocate(count: 524_288)
         var pathPool = Span<u8>.allocate(count: 524_288)
         var pathOffs = Span<u32>.allocate(count: 4096)
         defer { hashBuf.deallocate() }
@@ -207,7 +304,7 @@ pub struct DriverPipelineCache {
         defer { pathOffs.deallocate() }
         var hPos = Span<usize>(stack: 1)
         hPos[0] = 0
-        DriverPipelineCache.pushStr("al-pipe-seal-v1:", &hashBuf, &hPos)
+        DriverPipelineCache.pushStr("al-pipe-seal-v2:", &hashBuf, &hPos)
         DriverPipelineCache.pushStr(DriverPipelineCache.hostTag(), &hashBuf, &hPos)
         DriverPipelineCache.pushByte(0, &hashBuf, &hPos)
         DriverPipelineCache.pushSlice(toml, lo: stepOff, len: stepLen, &hashBuf, &hPos)
@@ -219,8 +316,15 @@ pub struct DriverPipelineCache {
         let nFiles = meta[0] as usize
         DriverDiscover.sortPaths(pathPool, &pathOffs, count: nFiles)
         DriverPipelineCache.pushU64LE(nFiles as u64, &hashBuf, &hPos)
-        DriverPipelineCache.foldCollectedFiles(pathPool, pathOffs, nFiles: nFiles, &hashBuf, &hPos)
+        DriverPipelineCache.foldCollectedFiles(pathPool, pathOffs, nFiles: nFiles, cacheDir, &hashBuf, &hPos)
         sha256Hex(hashBuf, totalLen: hPos[0], &outHex)
+    }
+
+    /// Computes a deterministic 64-hex-char pure content SHA-256 seal into `outHex` (no stat-index disk I/O).
+    pub static fun computeStepSeal(
+        _ toml: Span<u8>, stepOff: usize, stepLen: usize, cmdOff: usize, cmdLen: usize, outHex: inout Span<u8>
+    ) {
+        DriverPipelineCache.computeStepSealEx(toml, stepOff: stepOff, stepLen: stepLen, cmdOff: cmdOff, cmdLen: cmdLen, "", &outHex)
     }
 
     private static fun buildSealPath(_ cacheDir: Str, _ toml: Span<u8>, stepOff: usize, stepLen: usize, outPath: inout Span<u8>) {
@@ -301,7 +405,7 @@ pub struct DriverPipelineCache {
         let b: usize = i *% 8
         let sOff = meta[b] as usize
         let sLen = meta[b +% 1] as usize
-        DriverPipelineCache.computeStepSeal(toml, stepOff: sOff, stepLen: sLen, cmdOff: meta[b +% 2] as usize, cmdLen: meta[b +% 3] as usize, &sealOut)
+        DriverPipelineCache.computeStepSealEx(toml, stepOff: sOff, stepLen: sLen, cmdOff: meta[b +% 2] as usize, cmdLen: meta[b +% 3] as usize, cacheDir, &sealOut)
         if useCache && DriverPipelineCache.matchesSavedSeal(cacheDir, toml, stepOff: sOff, stepLen: sLen, sealOut) {
             DriverPipelineCache.printCachedStep(toml, stepOff: sOff, stepLen: sLen)
             return true

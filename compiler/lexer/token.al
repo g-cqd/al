@@ -137,7 +137,7 @@ spec {
     }
 }
 
-/// Classifies 4-byte keywords (`type`, `enum`, `case`, `else`, `with`, `true`).
+/// Classifies 4-byte keywords (`type`, `enum`, `case`, `else`, `true`; `with` retired in Wave 42 `t800`).
 pub fun classifyKeywordLen4(_ src: Span<u8>, start: usize) -> u8
 spec {
     effects no_alloc, no_recursion
@@ -153,7 +153,6 @@ spec {
         case 0x6d756e65 { 7 } // enum
         case 0x65736163 { 8 } // case
         case 0x65736c65 { 15 } // else
-        case 0x68746977 { 19 } // with
         case 0x65757274 { 23 } // true
         default { 25 }
     }

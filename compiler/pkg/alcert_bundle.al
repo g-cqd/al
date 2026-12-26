@@ -11,6 +11,7 @@
 /// - **Trailer (`32` B):** 256-bit whole-bundle integrity hash covering `[0..trailerOff)`.
 proven mod compiler.pkg.alcert_bundle
 
+use compiler.crypto.sha256
 use compiler.tcb.al_cert
 use compiler.tcb.verdict
 
@@ -67,33 +68,43 @@ pub struct AlCertBundle {
         (AlCertBundle.getU32(buf, at: off) as u64) | ((AlCertBundle.getU32(buf, at: off +% 4) as u64) << 32)
     }
 
-    private static fun mix64(_ x: u64) -> u64
+    private static fun getBe64(_ buf: Span<u8>, at off: usize) -> u64
     spec { effects no_alloc, no_recursion } {
-        var z: u64 = (x ^ (x >> 30)) *% 0xBF58_476D_1CE4_E5B9
-        z = (z ^ (z >> 27)) *% 0x94D0_49BB_1331_11EB
-        z ^ (z >> 31)
+        if off +% 7 >= buf.count { return 0 }
+        ((buf[off] as u64) << 56) | ((buf[off +% 1] as u64) << 48)
+            | ((buf[off +% 2] as u64) << 40) | ((buf[off +% 3] as u64) << 32)
+            | ((buf[off +% 4] as u64) << 24) | ((buf[off +% 5] as u64) << 16)
+            | ((buf[off +% 6] as u64) << 8) | (buf[off +% 7] as u64)
     }
 
-    /// Computes a deterministic 256-bit (4 x `u64`) keyed sponge digest over `buf[start .. start + len)`.
+    private static fun unpackSha256(_ dig: Span<u8>, out4: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires dig.count >= 32 && out4.count >= 4 } {
+        for i in 0..4 { out4[i] = AlCertBundle.getBe64(dig, at: i *% 8) }
+    }
+
+    /// Computes a FIPS 180-4 SHA-256 digest (4 x big-endian `u64` words) over `buf[start .. start + len)`.
+    /// When `domain != 0`, prefixes the 8-byte little-endian `domain` tag for strict domain separation.
     pub static fun hash256(_ buf: Span<u8>, start: usize, len: usize, domain: u64, out4: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires out4.count >= 4 } {
-        var h0: u64 = 0x243F_6A88_85A3_08D3 ^ domain
-        var h1: u64 = 0x1319_8A2E_0370_7344 ^ (len as u64)
-        var h2: u64 = 0xA409_3822_299F_31D0 ^ (domain *% 0x9E37_79B9_7F4A_7C15)
-        var h3: u64 = 0x082E_FA98_EC4E_6C89
-        for i in 0..len {
-            if start +% i >= buf.count { break }
-            let b = buf[start +% i] as u64
-            let lane: usize = i & 3
-            if lane == 0 { h0 = AlCertBundle.mix64(h0 ^ (b *% 0x1000_0000_1B3) ^ h3) }
-            else if lane == 1 { h1 = AlCertBundle.mix64(h1 ^ (b *% 0x1000_0000_1B3) ^ h0) }
-            else if lane == 2 { h2 = AlCertBundle.mix64(h2 ^ (b *% 0x1000_0000_1B3) ^ h1) }
-            else { h3 = AlCertBundle.mix64(h3 ^ (b *% 0x1000_0000_1B3) ^ h2) }
+        var dig = Span<u8>(stack: 32)
+        if domain == 0 && start == 0 && len <= buf.count && len <= 1_000_000_000 {
+            sha256Bytes(buf, totalLen: len, &dig)
+            AlCertBundle.unpackSha256(dig, &out4)
+            return
         }
-        out4[0] = AlCertBundle.mix64(h0 ^ h2)
-        out4[1] = AlCertBundle.mix64(h1 ^ h3)
-        out4[2] = AlCertBundle.mix64(h2 ^ out4[0])
-        out4[3] = AlCertBundle.mix64(h3 ^ out4[1])
+        var msg = Span<u8>(stack: 4096)
+        var n: usize = 0
+        if domain != 0 {
+            AlCertBundle.putU64(&msg, at: 0, domain)
+            n = 8
+        }
+        for i in 0..len {
+            if start +% i >= buf.count || n >= 4096 { break }
+            msg[n] = buf[start +% i]
+            n +%= 1
+        }
+        sha256Bytes(msg, totalLen: n, &dig)
+        AlCertBundle.unpackSha256(dig, &out4)
     }
 
     private static fun writeDigest4(buf: inout Span<u8>, at off: usize, _ d: Span<u64>, srcOff: usize)
@@ -252,6 +263,24 @@ pub struct AlCertBundle {
 }
 
 suite "compiler.pkg.alcert_bundle — Composable .alcert v1 Release Proof Bundle" {
+    test "AlCertBundle.hash256 matches official NIST FIPS 180-4 SHA-256 vector for abc" {
+        var abc = Span<u8>(stack: 3)
+        abc[0] = 97
+        abc[1] = 98
+        abc[2] = 99
+        var dig = Span<u64>(stack: 4)
+        AlCertBundle.hash256(abc, start: 0, len: 3, domain: 0, &dig)
+        // NIST FIPS 180-4 SHA-256("abc") = ba7816bf8f01cfea 414140de5dae2223 b00361a396177a9c b410ff61f20015ad
+        expect(dig[0] == 0xBA78_16BF_8F01_CFEA)
+        expect(dig[1] == 0x4141_40DE_5DAE_2223)
+        expect(dig[2] == 0xB003_61A3_9617_7A9C)
+        expect(dig[3] == 0xB410_FF61_F200_15AD)
+        // Non-zero domain tag produces a distinct domain-separated SHA-256 digest
+        var domDig = Span<u64>(stack: 4)
+        AlCertBundle.hash256(abc, start: 0, len: 3, domain: 0x414C_4331, &domDig)
+        expect(domDig[0] != dig[0] || domDig[1] != dig[1])
+    }
+
     test "emits, replays AlCertKernel, verifies Ed25519 key slot, and rejects 1-bit tamper or wrong key" {
         var digests = Span<u64>(stack: 20)
         for i in 0..20 { digests[i] = (i as u64) *% 0x1010_0101 +% 7 }

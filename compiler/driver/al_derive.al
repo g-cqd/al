@@ -107,6 +107,8 @@ pub struct DriverDerive {
     }
     private static fun isCompilerOnlyAttrAt(_ src: Span<u8>, at i: usize, end: usize) -> bool {
         if DriverDerive.isTrustedBoundaryAttrAt(src, at: i, end: end) { return true }
+        if i +% 5 <= end && (i +% 5 == end || !SynthCore.isIdentByte(src[i +% 5]))
+            && SynthCore.matchAt(src, at: i, hi: end, b"@repr") { return true }
         if i +% 7 > end { return false }
         let atBoundary: bool = i +% 7 == end || !SynthCore.isIdentByte(src[i +% 7])
         atBoundary && (SynthCore.matchAt(src, at: i, hi: end, b"@inline") || SynthCore.matchAt(src, at: i, hi: end, b"@budget"))
@@ -144,7 +146,6 @@ pub struct DriverDerive {
     private static fun matchesExpandKeywordAt(_ src: Span<u8>, at i: usize, off: usize, end: usize) -> bool {
         let b: u8 = src[i]
         if b == 'm' && DriverDerive.isWordBefore(src, at: i, off: off) { return SynthCore.matchAt(src, at: i, hi: end, b"macro ") }
-        if b == 't' && DriverDerive.isWordBefore(src, at: i, off: off) { return SynthCore.matchAt(src, at: i, hi: end, b"threadlocal ") }
         b == '\\' && i +% 1 < end && src[i +% 1] >= 'A' && src[i +% 1] <= 'Z'
     }
 

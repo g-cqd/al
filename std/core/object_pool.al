@@ -2,6 +2,9 @@
 /// the canonical `al` pattern for shared object identities, cyclic graphs, DOM/scene trees,
 /// and entity registries without `class`, reference cycles, or garbage collection.
 ///
+/// Allocates a single contiguous 16-byte-section-aligned `[values | generations | occupancy]` slab
+/// sized by `UnsafeRawBuffer.stride<T>()` (or explicit `slotBytes:` for multi-word structs).
+///
 /// ```al
 /// var pool = ObjectPool<u64>(capacity: 8)
 /// let h: ObjectHandle = pool.insert(42)
@@ -56,14 +59,30 @@ pub linear struct ObjectPool<T>: Releasable {
     private var statePtr: u64
     private var capCount: usize
     private var liveCount: usize
+    private var slotStride: u64
 
-    /// Allocates a new generational `ObjectPool<T>` holding up to `capacity` objects (`1..=1_048_576`)
-    /// in a single contiguous `[values | generations | occupancy]` slab allocation.
-    pub init(capacity: usize) {
+    private static fun alignUp8(_ bytes: u64) -> u64
+    spec { effects no_alloc, no_recursion } {
+        (bytes +% 7) & (~7)
+    }
+
+    private static fun alignUp16(_ bytes: u64) -> u64
+    spec { effects no_alloc, no_recursion } {
+        (bytes +% 15) & (~15)
+    }
+
+    private static fun rawElementStride() -> u64
+    spec { effects no_alloc, no_recursion } {
+        let s: u64 = unsafe { UnsafeRawBuffer.stride<T>() }
+        s > 0 ? s : 8
+    }
+
+    private static fun allocSlab(capacity: usize, stride: u64) -> ObjectPool<T> {
         let cap: usize = capacity == 0 ? 1 : (capacity > 1_048_576 ? 1_048_576 : capacity)
-        let vBytes: u64 = (cap as u64) *% 8
-        let gBytes: u64 = (cap as u64) *% 4
-        let sBytes = cap as u64
+        let clampedStride: u64 = stride > 1_048_576 ? 1_048_576 : (stride > 0 ? stride : 8)
+        let vBytes: u64 = ObjectPool<T>.alignUp16((cap as u64) *% clampedStride)
+        let gBytes: u64 = ObjectPool<T>.alignUp16((cap as u64) *% 4)
+        let sBytes: u64 = ObjectPool<T>.alignUp16(cap as u64)
         let base: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: vBytes +% gBytes +% sBytes) }
         if base == 0 {
             unsafe { UnsafeRawBuffer.trap() }
@@ -78,7 +97,23 @@ pub linear struct ObjectPool<T>: Releasable {
                 sArr[i] = 0
             }
         }
-        ObjectPool<T>(valuesPtr: base, gensPtr: gp, statePtr: sp, capCount: cap, liveCount: 0)
+        ObjectPool<T>(valuesPtr: base, gensPtr: gp, statePtr: sp, capCount: cap, liveCount: 0, slotStride: clampedStride)
+    }
+
+    /// Allocates a new generational `ObjectPool<T>` holding up to `capacity` objects (`1..=1_048_576`)
+    /// in a single contiguous 16-byte-section-aligned `[values | generations | occupancy]` slab
+    /// using exact `UnsafeRawBuffer.stride<T>()` bytes per slot.
+    pub init(capacity: usize) {
+        ObjectPool<T>.allocSlab(capacity: capacity, stride: ObjectPool<T>.rawElementStride())
+    }
+
+    /// Allocates a single contiguous 16-byte-section-aligned `ObjectPool<T>` with at least `slotBytes`
+    /// (8-byte aligned) per slot for multi-word structs without adjacent-slot overlap.
+    pub init(capacity: usize, slotBytes: usize) {
+        let minStride: u64 = ObjectPool<T>.rawElementStride()
+        let reqStride: u64 = ObjectPool<T>.alignUp8(slotBytes as u64)
+        let stride: u64 = reqStride > minStride ? reqStride : minStride
+        ObjectPool<T>.allocSlab(capacity: capacity, stride: stride)
     }
 
     /// Number of currently live objects in the pool.
@@ -86,6 +121,9 @@ pub linear struct ObjectPool<T>: Releasable {
 
     /// Maximum number of concurrent objects this pool can hold.
     pub var capacity: usize spec { effects no_alloc, no_recursion } { self.capCount }
+
+    /// Per-slot byte stride inside the contiguous values slab.
+    pub var elementStride: u64 spec { effects no_alloc, no_recursion } { self.slotStride }
 
     /// `true` when zero objects are currently live.
     pub var isEmpty: bool spec { effects no_alloc, no_recursion } { self.liveCount == 0 }
@@ -101,6 +139,38 @@ pub linear struct ObjectPool<T>: Releasable {
         occupied != 0 && gen == handle.generation
     }
 
+    /// Returns the stable byte address of the live slot at `handle` (`0` if stale or null).
+    pub fun slotAddress(_ handle: ObjectHandle) -> u64 {
+        if !self.isLive(handle) || self.valuesPtr == 0 {
+            return 0
+        }
+        self.valuesPtr +% ((handle.index as u64) *% self.slotStride)
+    }
+
+    /// Reserves the first free zero-initialized slot of `elementStride` bytes and returns its handle (or `.null` if full).
+    pub mutating fun allocSlot() -> ObjectHandle {
+        if self.liveCount >= self.capCount || self.statePtr == 0 {
+            return ObjectHandle.null
+        }
+        for i in 0..self.capCount {
+            if unsafe { (self.statePtr as *u8)[i] } == 0 {
+                let slotAddr: u64 = self.valuesPtr +% ((i as u64) *% self.slotStride)
+                unsafe {
+                    var sArr: *u8 = self.statePtr
+                    sArr[i] = 1
+                    var raw: Span<u8> = Span(slotAddr as *u8, count: self.slotStride as usize)
+                    for b in 0..raw.count {
+                        raw[b] = 0
+                    }
+                }
+                let gen: u32 = unsafe { (self.gensPtr as *u32)[i] }
+                self.liveCount +%= 1
+                return ObjectHandle(index: i as u32, generation: gen)
+            }
+        }
+        ObjectHandle.null
+    }
+
     /// Inserts `value` into the first free slot and returns its generational `ObjectHandle` (or `.null` if full).
     pub mutating fun insert(_ value: T) -> ObjectHandle {
         if self.liveCount >= self.capCount || self.statePtr == 0 {
@@ -108,11 +178,11 @@ pub linear struct ObjectPool<T>: Releasable {
         }
         for i in 0..self.capCount {
             if unsafe { (self.statePtr as *u8)[i] } == 0 {
+                let slotAddr: u64 = self.valuesPtr +% ((i as u64) *% self.slotStride)
                 unsafe {
                     var sArr: *u8 = self.statePtr
-                    var vArr: *u64 = self.valuesPtr
                     sArr[i] = 1
-                    vArr[i] = value as u64
+                    UnsafeRawBuffer.store<T>(slotAddr, at: 0, value)
                 }
                 let gen: u32 = unsafe { (self.gensPtr as *u32)[i] }
                 self.liveCount +%= 1
@@ -127,8 +197,8 @@ pub linear struct ObjectPool<T>: Releasable {
         if !self.isLive(handle) {
             return fallback
         }
-        let idx = handle.index as usize
-        unsafe { ((self.valuesPtr as *u64)[idx]) as T }
+        let slotAddr: u64 = self.valuesPtr +% ((handle.index as u64) *% self.slotStride)
+        unsafe { UnsafeRawBuffer.load<T>(slotAddr, at: 0) }
     }
 
     /// Overwrites the live object at `handle`; returns `false` if `handle` is stale or null.
@@ -136,11 +206,8 @@ pub linear struct ObjectPool<T>: Releasable {
         if !self.isLive(handle) {
             return false
         }
-        let idx = handle.index as usize
-        unsafe {
-            var vArr: *u64 = self.valuesPtr
-            vArr[idx] = value as u64
-        }
+        let slotAddr: u64 = self.valuesPtr +% ((handle.index as u64) *% self.slotStride)
+        unsafe { UnsafeRawBuffer.store<T>(slotAddr, at: 0, value) }
         true
     }
 
@@ -169,9 +236,33 @@ pub linear struct ObjectPool<T>: Releasable {
     }
 }
 
+struct Node3 {
+    var a: u64
+    var b: u64
+    var c: u64
+}
+
+#assert(reflect.sizeOf(Node3) == 24)
+
+private fun writeNode3(at addr: u64, _ node: Node3) {
+    unsafe {
+        var words: Span<u64> = Span(addr as *u64, count: 3)
+        words[0] = node.a
+        words[1] = node.b
+        words[2] = node.c
+    }
+}
+
+private fun readNode3(at addr: u64) -> Node3 {
+    unsafe {
+        let words: Span<u64> = Span(addr as *u64, count: 3)
+        Node3(a: words[0], b: words[1], c: words[2])
+    }
+}
+
 test "ObjectPool<T> provides ABA-safe generational object handles without class or GC" {
     var pool = ObjectPool<u64>(capacity: 4)
-    expect(pool.isEmpty && pool.capacity == 4)
+    expect(pool.isEmpty && pool.capacity == 4 && pool.elementStride == 8)
     let h1: ObjectHandle = pool.insert(10)
     let h2: ObjectHandle = pool.insert(20)
     expect(!h1.isNull && pool.count == 2 && pool.getOr(h1, fallback: 0) == 10 && pool.getOr(h2, fallback: 0) == 20)
@@ -188,5 +279,41 @@ test "ObjectPool<T> provides ABA-safe generational object handles without class 
     expect(h3.index == h1.index && h3.generation != h1.generation && h1 != h3 && !h1.equals(h3))
     expect(hx1.finalize() == hx2.finalize())
     expect(!pool.isLive(h1) && pool.isLive(h3) && pool.getOr(h3, fallback: 0) == 30)
+    pool.release()
+}
+
+test "ObjectPool<Node3> stores 24-byte multi-field structs with zero adjacent-slot corruption" {
+    var pool = ObjectPool<Node3>(capacity: 4, slotBytes: 24)
+    expect(pool.isEmpty && pool.capacity == 4 && pool.elementStride == 24)
+    let h0: ObjectHandle = pool.allocSlot()
+    let h1: ObjectHandle = pool.allocSlot()
+    let h2: ObjectHandle = pool.allocSlot()
+    let a0: u64 = pool.slotAddress(h0)
+    let a1: u64 = pool.slotAddress(h1)
+    let a2: u64 = pool.slotAddress(h2)
+    expect(a0 != 0 && a1 == a0 +% 24 && a2 == a1 +% 24)
+    writeNode3(at: a0, Node3(a: 0x1111_0001, b: 0x1111_0002, c: 0x1111_0003))
+    writeNode3(at: a1, Node3(a: 0x2222_0001, b: 0x2222_0002, c: 0x2222_0003))
+    writeNode3(at: a2, Node3(a: 0x3333_0001, b: 0x3333_0002, c: 0x3333_0003))
+    let n0: Node3 = readNode3(at: a0)
+    let n1: Node3 = readNode3(at: a1)
+    let n2: Node3 = readNode3(at: a2)
+    expect(n0.a == 0x1111_0001 && n0.b == 0x1111_0002 && n0.c == 0x1111_0003)
+    expect(n1.a == 0x2222_0001 && n1.b == 0x2222_0002 && n1.c == 0x2222_0003)
+    expect(n2.a == 0x3333_0001 && n2.b == 0x3333_0002 && n2.c == 0x3333_0003)
+    // Remove middle slot and reuse it: stale h1 becomes invalid while h0 & h2 stay intact!
+    expect(pool.remove(h1) && !pool.isLive(h1) && pool.slotAddress(h1) == 0)
+    let h1New: ObjectHandle = pool.allocSlot()
+    let a1New: u64 = pool.slotAddress(h1New)
+    expect(h1New.index == h1.index && h1New.generation != h1.generation && a1New == a1)
+    let z1: Node3 = readNode3(at: a1New)
+    expect(z1.a == 0 && z1.b == 0 && z1.c == 0)
+    writeNode3(at: a1New, Node3(a: 0x4444_0001, b: 0x4444_0002, c: 0x4444_0003))
+    let n0After: Node3 = readNode3(at: a0)
+    let n1After: Node3 = readNode3(at: a1New)
+    let n2After: Node3 = readNode3(at: a2)
+    expect(n0After.a == 0x1111_0001 && n0After.b == 0x1111_0002 && n0After.c == 0x1111_0003)
+    expect(n1After.a == 0x4444_0001 && n1After.b == 0x4444_0002 && n1After.c == 0x4444_0003)
+    expect(n2After.a == 0x3333_0001 && n2After.b == 0x3333_0002 && n2After.c == 0x3333_0003)
     pool.release()
 }
