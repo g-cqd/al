@@ -287,7 +287,7 @@ suite "al.std.ui.dsl.scene_dsl WindowGroup & SwiftUI-like DSL" {
         expect(normalSpec.windowStyle.kind == WindowMaterialKind.liquidGlass)
         expect(normalSpec.styleMask == 32_783)
         expect(normalSpec.transparentTitlebar)
-        expect(reducedSpec.windowStyle.isOpaque())
+        expect(reducedSpec.windowStyle.isOpaque)
         expect(nodes >= 4)
     }
 }

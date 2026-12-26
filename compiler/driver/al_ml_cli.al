@@ -7,6 +7,7 @@ mod compiler.driver.al_ml_cli
 
 use compiler.driver.al_fs
 use compiler.emit.bindgen_emit
+use compiler.verify.binary_audit
 use compiler.verify.boundary_audit
 use compiler.verify.profile_prove
 
@@ -183,9 +184,23 @@ pub struct DriverMlCli {
         0
     }
 
-    private static fun printBinaryAudit(t0: u64, isJson: bool, _ binPath: Str, _ trapSt: Span<u32>, _ symSt: Span<u32>) {
+    private static fun binaryFormatStr(_ fmtCode: u32) -> Str {
+        fmtCode == 1 ? "macho64" : (fmtCode == 2 ? "elf64" : "unknown")
+    }
+
+    private static fun printBinaryAudit(
+        t0: u64, isJson: bool, _ binPath: Str, _ trapSt: Span<u32>, _ symSt: Span<u32>, _ binRep: Span<u32>
+    ) {
         if isJson {
-            DriverFS.printStr("{\"schema\":\"al-trust-boundary-binary-v1\",\"text_bytes\":")
+            DriverFS.printStr("{\"schema\":\"al-trust-boundary-binary-v1\",\"binary_format\":\"")
+            DriverFS.printStr(DriverMlCli.binaryFormatStr(binRep[0]))
+            DriverFS.printStr("\",\"undef_externs\":")
+            DriverFS.printU32(binRep[1])
+            DriverFS.printStr(",\"unallowlisted_imports\":")
+            DriverFS.printU32(binRep[2])
+            DriverFS.printStr(",\"capability_mask\":")
+            DriverFS.printU32(binRep[3])
+            DriverFS.printStr(",\"text_bytes\":")
             DriverFS.printU32(trapSt[0])
             DriverFS.printStr(",\"insns\":")
             DriverFS.printU32(trapSt[1])
@@ -208,6 +223,14 @@ pub struct DriverMlCli {
         }
         DriverFS.printStr("al-trust-boundary-binary: ")
         DriverFS.printStr(binPath)
+        DriverFS.printStr(" | format=")
+        DriverFS.printStr(DriverMlCli.binaryFormatStr(binRep[0]))
+        DriverFS.printStr(" undef_ext=")
+        DriverFS.printU32(binRep[1])
+        DriverFS.printStr(" unallowlisted=")
+        DriverFS.printU32(binRep[2])
+        DriverFS.printStr(" cap_mask=")
+        DriverFS.printU32(binRep[3])
         DriverFS.printStr(" | .text=")
         DriverFS.printU32(trapSt[0])
         DriverFS.printStr("B brk_traps=")
@@ -229,7 +252,18 @@ pub struct DriverMlCli {
         DriverFS.printStr(")\n")
     }
 
-    private static fun runAuditBinary(t0: u64, isJson: bool, _ binPath: Str) -> i32 {
+    private static fun parseU32Dec(_ s: Str) -> u32 {
+        let n: usize = DriverFS.strLength(s)
+        var v: u32 = 0
+        for i in 0..n {
+            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, i as u64) }
+            if b < '0' || b > '9' { break }
+            v = v *% 10 +% ((b -% '0') as u32)
+        }
+        v
+    }
+
+    private static fun runAuditBinary(t0: u64, isJson: bool, isStrict: bool, allowMask: u32, _ binPath: Str) -> i32 {
         var buf = Span<u8>(heap: 16_777_216)
         let nb: usize = DriverFS.readFileInto(binPath, &buf, at: 0)
         if nb == 0xFFFF_FFFF || nb == 0 {
@@ -239,11 +273,14 @@ pub struct DriverMlCli {
         }
         var trapSt = Span<u32>(stack: 6)
         var symSt = Span<u32>(stack: 5)
+        var binRep = Span<u32>(stack: 4)
+        var offHashes = Span<u32>(stack: 32)
         let _ok: bool = ProfileProve.analyzeBinaryTraps(buf[0..nb], &trapSt)
         ProfileProve.scanBinarySymbols(buf[0..nb], &symSt)
+        let _off: u32 = BinaryAudit.auditImage(buf[0..nb], allowMask: allowMask, &binRep, &offHashes)
         buf.deallocate()
-        DriverMlCli.printBinaryAudit(t0: t0, isJson: isJson, binPath, trapSt, symSt)
-        0
+        DriverMlCli.printBinaryAudit(t0: t0, isJson: isJson, binPath, trapSt, symSt, binRep)
+        (isStrict && binRep[2] > 0) ? 4 : 0
     }
 
     private static fun parseAuditArgs(argc: i32, _ argv: Str, flags: inout Span<u32>) -> Str {
@@ -251,14 +288,14 @@ pub struct DriverMlCli {
         var i: i32 = 2
         for i < argc limit 32 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
-            if DriverFS.strEquals(a, "--boundaries") {
-                flags[0] |= 1
-            } else if DriverFS.strEquals(a, "--json") {
-                flags[0] |= 2
-            } else if DriverFS.strEquals(a, "--auto") {
-                flags[0] |= 4
-            } else if DriverFS.strEquals(a, "--binary") {
-                flags[0] |= 8
+            if DriverFS.strEquals(a, "--boundaries") { flags[0] |= 1 }
+            else if DriverFS.strEquals(a, "--json") { flags[0] |= 2 }
+            else if DriverFS.strEquals(a, "--auto") { flags[0] |= 4 }
+            else if DriverFS.strEquals(a, "--binary") { flags[0] |= 8 }
+            else if DriverFS.strEquals(a, "--strict") { flags[0] |= 16 }
+            else if DriverFS.strEquals(a, "--allow-mask") && i +% 1 < argc {
+                i +%= 1
+                flags[1] = DriverMlCli.parseU32Dec(unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) })
             } else if DriverFS.strLength(a) > 0 && (a as *u8)[0] != '-' {
                 target = a
             }
@@ -275,13 +312,13 @@ pub struct DriverMlCli {
         if argc < 4 || !DriverFS.strEquals(cmd, "audit") {
             return -1
         }
-        var flags = Span<u32>(stack: 1)
+        var flags = Span<u32>(stack: 2)
         let target: Str = DriverMlCli.parseAuditArgs(argc: argc, argv, &flags)
         if (flags[0] & 1) == 0 || DriverFS.strLength(target) == 0 {
             return -1
         }
         if (flags[0] & 8) != 0 {
-            return DriverMlCli.runAuditBinary(t0: t0, isJson: (flags[0] & 2) != 0, target)
+            return DriverMlCli.runAuditBinary(t0: t0, isJson: (flags[0] & 2) != 0, isStrict: (flags[0] & 16) != 0, allowMask: flags[1], target)
         }
         DriverMlCli.runAuditBoundaries(t0: t0, isJson: (flags[0] & 2) != 0, isAuto: (flags[0] & 4) != 0, target)
     }

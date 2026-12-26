@@ -168,4 +168,25 @@ pub struct DriverDiagEmit {
             DriverDiag.pathSliceAt(pathPool, pathOffs, fi: fi), src, spanInfo: (off << 32) | (len & 0xFFFF_FFFF)
         )
     }
+
+    /// Emits a multi-span JSON diagnostic with `"related": [...]` using a `16 KiB` (`>= 8 KiB`) buffer (`t634`).
+    pub static fun emitCodedRelated(
+        level: u32, _ code: Span<u8>, _ msg: Span<u8>, _ help: Span<u8>, _ path: Span<u8>,
+        _ loc: Span<u32>, _ relPath: Span<u8>, _ relMsg: Span<u8>, _ relTriples: Span<u32>, relCount: usize
+    ) {
+        var out = Span<u8>.allocate(count: 16_384)
+        let n: usize = DiagFmt.renderJsonWithRelated(
+            level: level, code, msg, help, path, loc, relPath, relMsg, relTriples, relCount: relCount, &out
+        )
+        let _w: bool = DriverFS.writeAll(1, out, byteCount: n)
+        out.deallocate()
+    }
+
+    /// Prints a CWE-209 CT-safe `expect` failure line (redacts values inside `effects constant_time` or `Secret` scopes).
+    pub static fun printExpectFailureSafe(inCtScope: bool, isSecret: bool, lhs: i64, rhs: i64) {
+        var buf = Span<u8>(stack: 128)
+        let n: usize = DiagFmt.formatExpectFailure(inCtScope: inCtScope, isSecret: isSecret, lhs: lhs, rhs: rhs, &buf)
+        let _w: bool = DriverFS.writeAll(1, buf, byteCount: n)
+        DriverFS.printStr("\n")
+    }
 }

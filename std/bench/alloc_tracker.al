@@ -214,7 +214,7 @@ pub struct JemallocProbe: Sendable {
     }
 
     /// Returns `true` iff `jemalloc` `mallctl` is dynamically resolvable in the current process.
-    pub static fun isAvailable() -> bool { JemallocProbe.mallctlAddress() != 0 }
+    pub static var isAvailable: bool { JemallocProbe.mallctlAddress() != 0 }
 }
 
 suite "AllocTracker & JemallocProbe" {
@@ -253,7 +253,7 @@ suite "AllocTracker & JemallocProbe" {
         let d: AllocDelta = AllocTracker.delta(from: s0, to: s1)
         expect(d.isZeroAlloc)
         expect(d.meanBytesPerAlloc == 0.0)
-        let avail: bool = JemallocProbe.isAvailable()
+        let avail: bool = JemallocProbe.isAvailable
         expect(avail || !avail)
     }
 

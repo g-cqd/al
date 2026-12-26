@@ -33,7 +33,7 @@ struct GlyphPointWork {
     let nPts: u32
     let numC: u32
 
-    fun isAllocated() -> bool {
+    var isAllocated: bool {
         self.origX != 0 && self.origY != 0 && self.accX != 0
             && self.accY != 0 && self.flags != 0 && self.ends != 0
     }
@@ -82,7 +82,7 @@ struct GvarExecutor {
     let touched: u64
     let totalPts: u32
 
-    fun isAllocated() -> bool {
+    var isAllocated: bool {
         self.sharedPts != 0 && self.privPts != 0 && self.rawDX != 0 && self.rawDY != 0
             && self.tmpDX != 0 && self.tmpDY != 0 && self.touched != 0
     }
@@ -244,7 +244,7 @@ pub struct VariableGlyphOutline: Sendable {
         defer {
             ws.freeAll()
         }
-        if !ws.isAllocated() {
+        if !ws.isAllocated {
             return
         }
         let shCnt: u32 = (tvRaw & 0x8000) != 0
@@ -363,7 +363,7 @@ pub struct VariableGlyphOutline: Sendable {
         defer {
             work0.freeAll()
         }
-        if !work0.isAllocated() {
+        if !work0.isAllocated {
             return false
         }
         let nPts: u32 = unsafe { GvarExecutor.decodeSimpleGlyf(buf, len, gOff: gOff, numC: numC as u32, work: work0) }

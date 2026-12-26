@@ -148,7 +148,7 @@ pub struct RFC3339: Sendable {
             throw .outOfRange
         }
         let date = CivilDate(year: year as i64, month: month as u32, day: day as u32)
-        if !date.isValid() {
+        if !date.isValid {
             throw .outOfRange
         }
         let days: i64 = date.toDays()

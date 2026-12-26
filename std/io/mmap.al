@@ -9,7 +9,7 @@
 ///   parsers (`al.std.ml.gguf_safetensors`) validate headers and bounds before any tensor view is read.
 ///
 /// ```al
-/// expect(MmapFlags.protRead() == 1 && MmapFlags.mapShared() == 1 && MmapFlags.madvWillNeed() == 3)
+/// expect(MmapFlags.protRead == 1 && MmapFlags.mapShared == 1 && MmapFlags.madvWillNeed == 3)
 /// ```
 mod al.std.io.mmap
 
@@ -27,27 +27,27 @@ native fun munlock(_ addr: u64, _ len: usize) -> i32
 /// POSIX / Darwin / Linux memory-mapping, `madvise`, and direct-I/O flag constants.
 pub struct MmapFlags: Sendable {
     /// `PROT_READ` (`0x1`) — read-only mapping so writes fault rather than triggering COW copies.
-    pub static fun protRead() -> i32 { 1 }
+    pub static var protRead: i32 { 1 }
 
     /// `MAP_SHARED` (`0x1`) — shares clean file-backed page-cache pages across CPU and unified-memory GPU.
-    pub static fun mapShared() -> i32 { 1 }
+    pub static var mapShared: i32 { 1 }
 
     /// `O_RDONLY | O_CLOEXEC` for the active target OS (`0x0100_0000` on Darwin, `0x0008_0000` on Linux).
-    pub static fun openReadOnlyFlags() -> i32 {
+    pub static var openReadOnlyFlags: i32 {
         Target.os == .linux ? 0x0008_0000 : 0x0100_0000
     }
 
     /// `MADV_SEQUENTIAL` (`2`) — hint sequential forward scans (streaming weight/checkpoint loads).
-    pub static fun madvSequential() -> i32 { 2 }
+    pub static var madvSequential: i32 { 2 }
 
     /// `MADV_WILLNEED` (`3`) — asynchronously fault in upcoming weight slabs / MoE experts ahead of compute.
-    pub static fun madvWillNeed() -> i32 { 3 }
+    pub static var madvWillNeed: i32 { 3 }
 
     /// `MADV_DONTNEED` (`4`) — release clean file-backed pages without paging to swap.
-    pub static fun madvDontNeed() -> i32 { 4 }
+    pub static var madvDontNeed: i32 { 4 }
 
     /// Direct-I/O flag (`O_DIRECT` on Linux: `0x4000` x86-64 / `0x10000` ARM64; Darwin uses `fcntl(F_NOCACHE=48)`).
-    pub static fun directIoFlag() -> i32 {
+    pub static var directIoFlag: i32 {
         if Target.os == .linux {
             return Target.arch == .arm64 ? 0x10000 : 0x4000
         }
@@ -55,7 +55,7 @@ pub struct MmapFlags: Sendable {
     }
 
     /// `MAP_FAILED` sentinel returned by `mmap(2)` on error (`(void *)-1`).
-    pub static fun mapFailed() -> u64 { 0xFFFF_FFFF_FFFF_FFFF }
+    pub static var mapFailed: u64 { 0xFFFF_FFFF_FFFF_FFFF }
 }
 
 /// Linear zero-copy `PROT_READ | MAP_SHARED` file mapping (compiler-enforced non-leak: must call `unmap()`).
@@ -65,18 +65,18 @@ pub linear struct MappedWeightFile {
     let valid: bool
 
     /// Returns `true` iff the file was opened and mapped successfully (`baseAddr != 0 && byteLen > 0`).
-    pub fun isMapped() -> bool { self.valid }
+    pub var isMapped: bool { self.valid }
 
     /// Total mapped byte length of the file (`0` on failure or empty file).
-    pub fun byteCount() -> usize { self.byteLen }
+    pub var byteCount: usize { self.byteLen }
 
     /// Raw read-only virtual address for explicit FFI / GPU `bytesNoCopy` interop (`0` if unmapped).
-    pub fun rawAddress() -> u64 { self.baseAddr }
+    pub var rawAddress: u64 { self.baseAddr }
 
     /// Maps `path` read-only and shared (`PROT_READ | MAP_SHARED`), closing the descriptor immediately after `mmap`.
     pub static fun openReadOnlyShared(_ path: Str) -> MappedWeightFile
     spec { effects io.fs, io.mmap } {
-        let fd: i32 = open(path, MmapFlags.openReadOnlyFlags(), 0)
+        let fd: i32 = open(path, MmapFlags.openReadOnlyFlags, 0)
         if fd < 0 {
             return MappedWeightFile(baseAddr: 0, byteLen: 0, valid: false)
         }
@@ -86,9 +86,9 @@ pub linear struct MappedWeightFile {
             return MappedWeightFile(baseAddr: 0, byteLen: 0, valid: false)
         }
         let len = sz as usize
-        let addr: u64 = mmap(0, len, MmapFlags.protRead(), MmapFlags.mapShared(), fd, 0)
+        let addr: u64 = mmap(0, len, MmapFlags.protRead, MmapFlags.mapShared, fd, 0)
         let _c: i32 = close(fd)
-        if addr == 0 || addr == MmapFlags.mapFailed() {
+        if addr == 0 || addr == MmapFlags.mapFailed {
             return MappedWeightFile(baseAddr: 0, byteLen: 0, valid: false)
         }
         MappedWeightFile(baseAddr: addr, byteLen: len, valid: true)
@@ -122,7 +122,7 @@ pub linear struct MappedWeightFile {
         }
         let avail: usize = self.byteLen -% offset
         let clamped: usize = count < avail ? count : avail
-        madvise(self.baseAddr +% (offset as u64), clamped, MmapFlags.madvWillNeed()) == 0
+        madvise(self.baseAddr +% (offset as u64), clamped, MmapFlags.madvWillNeed) == 0
     }
 
     /// Advises the OS VM subsystem (`MADV_SEQUENTIAL`) for streaming forward scans over the mapping.
@@ -133,7 +133,7 @@ pub linear struct MappedWeightFile {
         }
         let avail: usize = self.byteLen -% offset
         let clamped: usize = count < avail ? count : avail
-        madvise(self.baseAddr +% (offset as u64), clamped, MmapFlags.madvSequential()) == 0
+        madvise(self.baseAddr +% (offset as u64), clamped, MmapFlags.madvSequential) == 0
     }
 
     /// Advises the OS VM subsystem (`MADV_DONTNEED`) that clean mapped pages can be reclaimed without swap.
@@ -144,7 +144,7 @@ pub linear struct MappedWeightFile {
         }
         let avail: usize = self.byteLen -% offset
         let clamped: usize = count < avail ? count : avail
-        madvise(self.baseAddr +% (offset as u64), clamped, MmapFlags.madvDontNeed()) == 0
+        madvise(self.baseAddr +% (offset as u64), clamped, MmapFlags.madvDontNeed) == 0
     }
 
     /// Pins mapped pages in physical RAM (`mlock`); returns `false` if OS wire limit rejects the lock.
@@ -205,7 +205,7 @@ test "MappedWeightFile maps PROT_READ|MAP_SHARED, prefetches via madvise, reads 
     expect(MappedWeightFile.writeRawFile(path, payload))
 
     let mapped: MappedWeightFile = MappedWeightFile.openReadOnlyShared(path)
-    expect(mapped.isMapped() && mapped.byteCount() == 64 && mapped.rawAddress() != 0)
+    expect(mapped.isMapped && mapped.byteCount == 64 && mapped.rawAddress != 0)
     expect(mapped.adviseSequential(offset: 0, count: 64))
     expect(mapped.prefetch(offset: 0, count: 64))
     expect(mapped.byteAt(offset: 0) == 0x47 && mapped.byteAt(offset: 4) == 3 && mapped.byteAt(offset: 63) == 0xA5)

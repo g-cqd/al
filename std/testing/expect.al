@@ -185,24 +185,21 @@ pub struct Confirmation {
     }
 
     /// Returns `true` iff `actualCount == expectedCount`.
-    pub fun isSatisfied() -> bool
-    spec {
+    pub var isSatisfied: bool spec {
         ensures result == (self.actualCount == self.expectedCount)
     } {
         self.actualCount == self.expectedCount
     }
 
     /// Returns `true` iff at least `expectedCount` events were recorded.
-    pub fun isSatisfiedAtLeast() -> bool
-    spec {
+    pub var isSatisfiedAtLeast: bool spec {
         ensures result == (self.actualCount >= self.expectedCount)
     } {
         self.actualCount >= self.expectedCount
     }
 
     /// Returns how many more confirmations are still required (`0` once satisfied or exceeded).
-    pub fun remaining() -> u64
-    spec {
+    pub var remaining: u64 spec {
         ensures (self.actualCount >= self.expectedCount) ==> (result == 0)
         ensures (self.actualCount < self.expectedCount) ==> (result == self.expectedCount - self.actualCount)
     } {
@@ -243,13 +240,13 @@ suite "Expect & Confirmation" {
 
     test "Confirmation tracks exact counts, computed properties, and remaining events" {
         var conf = Confirmation(expectedCount: 3)
-        expect(conf.remaining() == 3 && conf.pending == 3)
-        expect(!conf.isSatisfied() && !conf.satisfied)
+        expect(conf.remaining == 3 && conf.pending == 3)
+        expect(!conf.isSatisfied && !conf.satisfied)
         let _c1: u64 = conf.confirm()
         let _c2: u64 = conf.confirmCount(count: 2)
         expect(conf.actualCount == 3)
-        expect(conf.isSatisfied() && conf.satisfied)
-        expect(conf.isSatisfiedAtLeast())
-        expect(conf.remaining() == 0 && conf.pending == 0)
+        expect(conf.isSatisfied && conf.satisfied)
+        expect(conf.isSatisfiedAtLeast)
+        expect(conf.remaining == 0 && conf.pending == 0)
     }
 }

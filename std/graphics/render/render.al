@@ -164,8 +164,8 @@ pub linear struct DisplayList {
         let current: Rect = self.currentClip()
         let x0: f32 = FloatMath.max(current.x, rect.x)
         let y0: f32 = FloatMath.max(current.y, rect.y)
-        let x1: f32 = FloatMath.min(current.maxX(), rect.maxX())
-        let y1: f32 = FloatMath.min(current.maxY(), rect.maxY())
+        let x1: f32 = FloatMath.min(current.maxX, rect.maxX)
+        let y1: f32 = FloatMath.min(current.maxY, rect.maxY)
         let depth: u32 = self.clipDepth() < 32 ? self.clipDepth() + 1 : 32
         let base: u64 = (depth as u64) * 4
         unsafe {

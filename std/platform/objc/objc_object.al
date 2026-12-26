@@ -8,7 +8,7 @@
 /// ```al
 /// let nilObj: ObjCObject = ObjCObject.null()
 /// let nilCls = ObjCClass(raw: 0)
-/// nilObj.isNull() && !nilCls.isValid()
+/// nilObj.isNull && !nilCls.isValid
 /// ```
 proven mod al.std.platform.objc.objc_object
 
@@ -79,13 +79,13 @@ pub struct ObjCObject {
     }
 
     /// Extracts the raw pointer only at verified FFI boundaries (`effects unsafe`).
-    pub fun rawAddress() -> u64 spec { effects unsafe } { self.raw }
+    pub var rawAddress: u64 spec { effects unsafe } { self.raw }
 
     /// Returns `true` when this object handle is `nil`.
-    pub fun isNull() -> bool { self.raw == 0 }
+    pub var isNull: bool { self.raw == 0 }
 
     /// Returns `true` when this object handle is non-nil.
-    pub fun isValid() -> bool { self.raw != 0 }
+    pub var isValid: bool { self.raw != 0 }
 
     /// Pointer-identity equality between two Objective-C object handles.
     pub fun equals(_ other: ObjCObject) -> bool { self.raw == other.raw }
@@ -332,10 +332,10 @@ pub struct ObjCClass {
     }
 
     /// Extracts the raw class pointer (`effects unsafe`).
-    pub fun rawAddress() -> u64 spec { effects unsafe } { self.raw }
+    pub var rawAddress: u64 spec { effects unsafe } { self.raw }
 
     /// Returns `true` when the class was found and passed image provenance checks.
-    pub fun isValid() -> bool { self.raw != 0 }
+    pub var isValid: bool { self.raw != 0 }
 
     /// Allocates and default-initializes an instance (`[[cls alloc] init]`, `effects unsafe`).
     pub fun allocInit() -> ObjCObject spec { effects unsafe } {
@@ -399,8 +399,8 @@ suite "ObjCObject & ObjCClass null-safety guards" {
         let b: bool = unsafe { nilObj.callBool("description") }
         let u: u64 = unsafe { nilObj.callUInt64("hash") }
         let inst: ObjCObject = unsafe { nilCls.allocInit() }
-        expect(nilObj.isNull() && nilObj.rawAddress() == 0)
-        expect(!nilCls.isValid() && nilCls.rawAddress() == 0)
-        expect(!b && u == 0 && inst.isNull())
+        expect(nilObj.isNull && nilObj.rawAddress == 0)
+        expect(!nilCls.isValid && nilCls.rawAddress == 0)
+        expect(!b && u == 0 && inst.isNull)
     }
 }

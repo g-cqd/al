@@ -148,10 +148,10 @@ pub struct ObjCRuntime: Sendable {
             return ObjCClass.missing()
         }
         let secret = DecodedSecret.decode(encoded, key: key)
-        if !secret.isValid() {
+        if !secret.isValid {
             return ObjCClass.missing()
         }
-        let raw: u64 = objc_lookUpClass(unsafe { secret.cStringAddress() })
+        let raw: u64 = objc_lookUpClass(unsafe { secret.cStringAddress })
         if raw == 0 {
             return ObjCClass.missing()
         }
@@ -165,7 +165,7 @@ pub struct ObjCRuntime: Sendable {
     /// Selects Darwin `RTLD_DEFAULT` (`(void*)-2`) on macOS/iOS and `NULL` (`0`) on Linux at compile time.
     pub static fun resolveObfuscatedSymbol(_ encoded: Span<u8>, key: u64) -> u64 spec { effects unsafe } {
         let secret = DecodedSecret.decode(encoded, key: key)
-        if !secret.isValid() {
+        if !secret.isValid {
             return 0
         }
         let rtldDefault: u64 = switch Target.os {
@@ -173,7 +173,7 @@ pub struct ObjCRuntime: Sendable {
             case .iOS { 0xFFFF_FFFF_FFFF_FFFE }
             default { 0 }
         }
-        dlsym(rtldDefault, secret.cStringAddress())
+        dlsym(rtldDefault, secret.cStringAddress)
     }
 
     /// Creates an autoreleased `NSString` wrapped in an `ObjCObject` (`effects unsafe`; null on Linux).
@@ -194,19 +194,19 @@ pub struct ObjCRuntime: Sendable {
 
     /// Attaches the synchronous live-resize AppKit window delegate (`effects unsafe`; null on Linux).
     pub static fun attachResizeDelegate(_ window: ObjCObject) -> ObjCObject spec { effects unsafe } {
-        if Target.os == .linux || window.isNull() {
+        if Target.os == .linux || window.isNull {
             return ObjCObject.null()
         }
-        ObjCObject.fromRaw(ObjC.attachResizeDelegate(window.rawAddress()))
+        ObjCObject.fromRaw(ObjC.attachResizeDelegate(window.rawAddress))
     }
 
     /// Dispatches an AppKit `NSEvent` while invoking `onResize` synchronously during live resize (`effects unsafe`).
     pub static fun sendEventWithResize(_ app: ObjCObject, _ event: ObjCObject, _ onResize: () -> void)
     spec { effects unsafe } {
-        if Target.os == .linux || app.isNull() || event.isNull() {
+        if Target.os == .linux || app.isNull || event.isNull {
             return
         }
-        ObjC.sendEventWithResize(app.rawAddress(), event.rawAddress(), onResize)
+        ObjC.sendEventWithResize(app.rawAddress, event.rawAddress, onResize)
     }
 
     /// Resolves an Objective-C `SEL` pointer by selector name (`effects unsafe`; `0` on Linux).
@@ -292,10 +292,10 @@ pub struct ObjCRuntime: Sendable {
 
     /// Signature-verified 1-integer `void` setter (Abysm guard: verifies return `'v'` AND integer scalar arg).
     pub static fun setUIntIfSupported(_ object: ObjCObject, selector: Str, value: u64) -> bool spec { effects unsafe } {
-        if Target.os == .linux || object.isNull() {
+        if Target.os == .linux || object.isNull {
             return false
         }
-        let cls: u64 = object_getClass(object.rawAddress())
+        let cls: u64 = object_getClass(object.rawAddress)
         if !ObjCRuntime.verifyMethod(cls, selector: selector, isClassMethod: false, expectedArgs: 1, expectedReturn: 'v', arg0Kind: 1) {
             return false
         }
@@ -305,10 +305,10 @@ pub struct ObjCRuntime: Sendable {
 
     /// Signature-verified 1-object `void` setter (Abysm guard: verifies return `'v'` AND `'@'` object arg).
     pub static fun setObjectIfSupported(_ object: ObjCObject, selector: Str, value: ObjCObject) -> bool spec { effects unsafe } {
-        if Target.os == .linux || object.isNull() {
+        if Target.os == .linux || object.isNull {
             return false
         }
-        let cls: u64 = object_getClass(object.rawAddress())
+        let cls: u64 = object_getClass(object.rawAddress)
         if !ObjCRuntime.verifyMethod(cls, selector: selector, isClassMethod: false, expectedArgs: 1, expectedReturn: 'v', arg0Kind: 2) {
             return false
         }
@@ -318,10 +318,10 @@ pub struct ObjCRuntime: Sendable {
 
     /// Signature-verified 0-argument class getter returning an `ObjCObject` (`'@'`, `effects unsafe`).
     pub static fun classObjectIfSupported(_ cls: ObjCClass, selector: Str) -> ObjCObject spec { effects unsafe } {
-        if Target.os == .linux || !cls.isValid() {
+        if Target.os == .linux || !cls.isValid {
             return ObjCObject.null()
         }
-        if !ObjCRuntime.verifyMethod(cls.rawAddress(), selector: selector, isClassMethod: true, expectedArgs: 0, expectedReturn: '@', arg0Kind: 0) {
+        if !ObjCRuntime.verifyMethod(cls.rawAddress, selector: selector, isClassMethod: true, expectedArgs: 0, expectedReturn: '@', arg0Kind: 0) {
             return ObjCObject.null()
         }
         cls.send0(selector)
@@ -339,8 +339,8 @@ suite "ObjCRuntime type-encoding & class provenance" {
         if Target.os == .macOS {
             let cls: ObjCClass = ObjCRuntime.lookupClass("NSString", image: .foundation)
             let missing: ObjCClass = ObjCRuntime.lookupClass("ALNonExistentClass9999", image: .any)
-            expect(cls.isValid())
-            expect(!missing.isValid())
+            expect(cls.isValid)
+            expect(!missing.isValid)
         }
     }
 }

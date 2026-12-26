@@ -10,6 +10,7 @@ use compiler.emit.c11_raii
 use compiler.emit.c11_rt
 use compiler.emit.c11_stmt
 use compiler.parser.cursor
+use compiler.sema.layout
 use compiler.sema.symbols
 use compiler.sema.symbols_ty
 
@@ -88,6 +89,15 @@ pub struct C11AstEmit {
             }
         }
         C11AstEmit.putTokWrap(src, tokens, b"} ", tok: AstArena.nodeToken(ast, stateNode), b";\n", &out, &cur)
+        var offs = Span<u32>(stack: 64)
+        var sum = Span<u32>(stack: 4)
+        if SemaLayout.computeStructLayoutFromAst(src, tokens, ast, extra, stateNode: stateNode, cAbiZst: true, &offs, &sum) && sum[0] > 0 {
+            C11AstEmit.putTokWrap(src, tokens, b"_Static_assert(sizeof(", tok: AstArena.nodeToken(ast, stateNode), b") == ", &out, &cur)
+            C11Buf.putU32(&out, &cur, sum[0])
+            C11AstEmit.putTokWrap(src, tokens, b" && _Alignof(", tok: AstArena.nodeToken(ast, stateNode), b") == ", &out, &cur)
+            C11Buf.putU32(&out, &cur, sum[1])
+            C11ExprOps.putBytes(b", \"SemaLayout ABI\");\n", &out, &cur)
+        }
     }
 
     private static fun emitFieldEq(_ src: Span<u8>, _ tokens: Span<u64>, ft: u32, ftok: u32, out: inout Span<u8>, cur: inout Span<u32>) {

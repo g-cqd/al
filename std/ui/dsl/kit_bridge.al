@@ -49,7 +49,7 @@ pub struct NativeKit: Sendable {
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSCursor", image: .appKit)
         let obj: ObjCObject = unsafe { ObjCRuntime.classObjectIfSupported(cls, selector: NativeKit.cursorSelector(cursor)) }
-        if obj.isNull() {
+        if obj.isNull {
             return false
         }
         unsafe { obj.callVoid("set") }
@@ -64,7 +64,7 @@ pub struct NativeKit: Sendable {
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSHapticFeedbackManager", image: .appKit)
         let performer: ObjCObject = unsafe { ObjCRuntime.classObjectIfSupported(cls, selector: "defaultPerformer") }
-        if performer.isNull() {
+        if performer.isNull {
             return false
         }
         unsafe { performer.callVoid2UInt(
@@ -86,22 +86,22 @@ pub struct NativeKit: Sendable {
     }
 
     /// Queries macOS System Settings -> Accessibility -> Reduce Motion.
-    pub static fun isReduceMotionEnabled() -> bool {
+    pub static var isReduceMotionEnabled: bool {
         NativeKit.workspaceFlag("accessibilityDisplayShouldReduceMotion")
     }
 
     /// Queries macOS System Settings -> Accessibility -> Reduce Transparency.
-    pub static fun isReduceTransparencyEnabled() -> bool {
+    pub static var isReduceTransparencyEnabled: bool {
         NativeKit.workspaceFlag("accessibilityDisplayShouldReduceTransparency")
     }
 
     /// Queries macOS System Settings -> Accessibility -> Increase Contrast.
-    pub static fun isIncreaseContrastEnabled() -> bool {
+    pub static var isIncreaseContrastEnabled: bool {
         NativeKit.workspaceFlag("accessibilityDisplayShouldIncreaseContrast")
     }
 
     /// Queries macOS System Settings -> Accessibility -> Differentiate Without Color.
-    pub static fun isDifferentiateWithoutColorEnabled() -> bool {
+    pub static var isDifferentiateWithoutColorEnabled: bool {
         NativeKit.workspaceFlag("accessibilityDisplayShouldDifferentiateWithoutColor")
     }
 
@@ -113,10 +113,10 @@ pub struct NativeKit: Sendable {
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSScreen", image: .appKit)
         let screen: ObjCObject = unsafe { ObjCRuntime.classObjectIfSupported(cls, selector: "mainScreen") }
-        if screen.isNull() {
+        if screen.isNull {
             return 2.0
         }
-        if !unsafe { ObjCRuntime.verifyMethod(cls.rawAddress(), selector: "backingScaleFactor", isClassMethod: false, expectedArgs: 0, expectedReturn: 'd') } {
+        if !unsafe { ObjCRuntime.verifyMethod(cls.rawAddress, selector: "backingScaleFactor", isClassMethod: false, expectedArgs: 0, expectedReturn: 'd') } {
             return 2.0
         }
         let raw = unsafe { screen.callDouble("backingScaleFactor") } as f32
@@ -131,10 +131,10 @@ pub struct NativeKit: Sendable {
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSScreen", image: .appKit)
         let screen: ObjCObject = unsafe { ObjCRuntime.classObjectIfSupported(cls, selector: "mainScreen") }
-        if screen.isNull() {
+        if screen.isNull {
             return 60.0
         }
-        if !unsafe { ObjCRuntime.verifyMethod(cls.rawAddress(), selector: "maximumFramesPerSecond", isClassMethod: false, expectedArgs: 0, expectedReturn: 'q') } {
+        if !unsafe { ObjCRuntime.verifyMethod(cls.rawAddress, selector: "maximumFramesPerSecond", isClassMethod: false, expectedArgs: 0, expectedReturn: 'q') } {
             return 60.0
         }
         let hz: u64 = unsafe { screen.callUInt64("maximumFramesPerSecond") }
@@ -156,10 +156,10 @@ pub struct NativeKit: Sendable {
         base
             .withDisplay(scale: displayScale, refreshRateHz: refreshRateHz, gamut: .displayP3)
             .withAccessibility(
-            reducedMotion: NativeKit.isReduceMotionEnabled(),
-            reduceTransparency: NativeKit.isReduceTransparencyEnabled(),
-            increaseContrast: NativeKit.isIncreaseContrastEnabled(),
-            differentiateWithoutColor: NativeKit.isDifferentiateWithoutColorEnabled()
+            reducedMotion: NativeKit.isReduceMotionEnabled,
+            reduceTransparency: NativeKit.isReduceTransparencyEnabled,
+            increaseContrast: NativeKit.isIncreaseContrastEnabled,
+            differentiateWithoutColor: NativeKit.isDifferentiateWithoutColorEnabled
         )
     }
 
@@ -180,13 +180,13 @@ pub struct NativeKit: Sendable {
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSPasteboard", image: .appKit)
         let pb: ObjCObject = unsafe { ObjCRuntime.classObjectIfSupported(cls, selector: "generalPasteboard") }
-        if pb.isNull() {
+        if pb.isNull {
             return false
         }
         let _chg: u64 = unsafe { pb.callUInt64("clearContents") }
         let nsText: ObjCObject = unsafe { ObjCRuntime.nsString(text) }
         let nsType: ObjCObject = unsafe { ObjCRuntime.nsString("public.utf8-plain-text") }
-        if nsText.isNull() || nsType.isNull() {
+        if nsText.isNull || nsType.isNull {
             return false
         }
         unsafe { pb.callBool2("setString:forType:", nsText, nsType) }

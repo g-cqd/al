@@ -217,13 +217,13 @@ private fun paintVibrantBackdrop(_ dl: DisplayList, stage: Rect) {
     let _o5: bool = dl.squircle(Rect(x: stage.x + 140.0, y: stage.y + 260.0, width: 240.0, height: 210.0), color: 0xFACC_15FF, radius: 105.0)
     for g in 0..14 {
         let gx: f32 = stage.x + 36.0 + (g as f32) * 64.0
-        if gx < stage.maxX() - 12.0 {
+        if gx < stage.maxX - 12.0 {
             let _v: bool = dl.rect(Rect(x: gx, y: stage.y + 12.0, width: 2.0, height: stage.height - 24.0), color: 0xFFFF_FF32)
         }
     }
     for r in 0..8 {
         let gy: f32 = stage.y + 32.0 + (r as f32) * 60.0
-        if gy < stage.maxY() - 12.0 {
+        if gy < stage.maxY - 12.0 {
             let _h: bool = dl.rect(Rect(x: stage.x + 12.0, y: gy, width: stage.width - 24.0, height: 2.0), color: 0xFFFF_FF32)
         }
     }
@@ -317,11 +317,11 @@ private fun handleClick(st: inout StudioState, x: f32, y: f32) -> bool {
 }
 
 private fun renderLive(_ win: CPUWindow, _ dl: DisplayList, _ atlas: FontAtlas, _ cf: ConcentricField, _ cache: StageCache, st: inout StudioState, liveResize: bool) {
-    let sz: Size = win.contentSize()
-    let scale: f32 = liveResize ? (1.0 as f32) : win.backingScale()
+    let sz: Size = win.contentSize
+    let scale: f32 = liveResize ? (1.0 as f32) : win.backingScale
     let pw = FloatMath.clamp(sz.width * scale + 0.5, lower: 32.0, upper: 4096.0) as u32
     let ph = FloatMath.clamp(sz.height * scale + 0.5, lower: 32.0, upper: 4096.0) as u32
-    let opaque: bool = makeWindowStyle(st.winPreset, blurIdx: st.blurPreset).isOpaque()
+    let opaque: bool = makeWindowStyle(st.winPreset, blurIdx: st.blurPreset).isOpaque
     let fb = Framebuffer(width: pw, height: ph)
     defer {
         fb.release()
@@ -392,13 +392,13 @@ spec { effects io.window } {
         dl.release()
         win.close()
     }
-    if !win.isValid() {
+    if !win.isValid {
         return 1
     }
 
     var running = true
     var needsDraw = true
-    for running && win.isOpen() limit 3_600_000 {
+    for running && win.isOpen limit 3_600_000 {
         let ev: UIEvent = win.waitEventLive(timeoutSeconds: st.needsRetinaSettle ? 0.04 : 0.25) {
             renderLive(win, dl, atlas, cf, cache, &st, liveResize: true)
         }

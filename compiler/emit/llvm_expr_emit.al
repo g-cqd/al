@@ -18,6 +18,7 @@ use compiler.emit.llvm_raii
 use compiler.emit.llvm_rt_hdr
 use compiler.emit.llvm_simd_ops
 use compiler.sema.symbols
+use compiler.sema.symbols_defaults
 use compiler.verify.target_facts
 
 pub struct LlvmExprEmit {
@@ -148,6 +149,7 @@ pub struct LlvmExprEmit {
         if svTyId == 20 { return LlvmExprP3.simd16MethodArgType(synthTok: synthTok, argIdx: argIdx) }
         if svTyId == 21 { return LlvmExprP3.simd4MethodArgType(synthTok: synthTok, argIdx: argIdx, rawTy: rawTy) }
         if svTyId == 40 { return LlvmExprP3.simd4F32MethodArgType(synthTok: synthTok, argIdx: argIdx, rawTy: rawTy) }
+        if svTyId == 50 { return synthTok == 0xFFFF_FF72 ? LlvmTy.i32() : LlvmTy.simd2F64() }
         LlvmExprP3.simd2MethodArgType(synthTok: synthTok, argIdx: argIdx, rawTy: rawTy)
     }
 
@@ -167,32 +169,41 @@ pub struct LlvmExprEmit {
         if svTyId == 20 { return LlvmExprP3.simd16ReturnType(synthTok) }
         if svTyId == 21 { return LlvmExprEmit.simd4RetType(synthTok) }
         if svTyId == 40 { return LlvmExprEmit.simd4F32RetType(synthTok) }
+        if svTyId == 50 { return synthTok == 0xFFFF_FF72 ? LlvmTy.f64() : LlvmTy.simd2F64() }
         if synthTok == 0xFFFF_FFAB { return LlvmTy.simd4() }
         if synthTok == 0xFFFF_FFB0 || synthTok == 0xFFFF_FFA3 || synthTok == 0xFFFF_FFA8 { return LlvmTy.i64() }
         synthTok == 0xFFFF_FFB6 ? LlvmTy.voidType() : LlvmTy.simd2()
     }
 
-    /// Emits `Simd4<f32>.make / splat / load / loadF16` from pre-evaluated raw args `(rawR, rawT, argc)`.
+    private static fun simdFloatStaticSynth(_ src: Span<u8>, _ tok: u64, isF64: bool) -> u32 {
+        let isSplat: bool = AstArena.tokenIsWord(src, tok, 0x74616C7073, len: 5)
+        if isF64 { return isSplat ? 0xFFFF_FF71 : 0xFFFF_FF70 }
+        if AstArena.tokenIsWord(src, tok, 0x36314664616F6C, len: 7) { return 0xFFFF_FF2C }
+        if AstArena.tokenIsWord(src, tok, 0x64616F6C, len: 4) { return 0xFFFF_FF22 }
+        isSplat ? 0xFFFF_FF21 : 0xFFFF_FF20
+    }
+
+    /// Emits `Simd4<f32>` or `Simd2<f64>` static `make / splat / load / loadF16` from pre-evaluated raw args.
     pub static fun emitSimd4F32Static(
         _ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32, _ rawR: Span<u32>, _ rawT: Span<u32>, argc: usize,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let tok: u64 = (nameToken as usize) < tokens.count ? tokens[nameToken as usize] : 0
-        let isLoadF16: bool = AstArena.tokenIsWord(src, tok, 0x36314664616F6C, len: 7)
-        let isLoad: bool = isLoadF16 || AstArena.tokenIsWord(src, tok, 0x64616F6C, len: 4)
-        let isSplat: bool = AstArena.tokenIsWord(src, tok, 0x74616C7073, len: 5)
-        let synth: u32 = isLoadF16 ? 0xFFFF_FF2C : (isLoad ? 0xFFFF_FF22 : (isSplat ? 0xFFFF_FF21 : 0xFFFF_FF20))
+        let isF64: bool = nameToken >= 3 && ((nameToken -% 3) as usize) < tokens.count && AstArena.tokenMatches(src, tokens[(nameToken -% 3) as usize], b"f64")
+        let synth: u32 = LlvmExprEmit.simdFloatStaticSynth(src, tok, isF64: isF64)
+        let isLoad: bool = synth == 0xFFFF_FF22 || synth == 0xFFFF_FF2C
+        let elemTy: LlvmTy = isF64 ? LlvmTy.f64() : LlvmTy.f32()
         var ar = Span<u32>(stack: 4)
         var at = Span<u32>(stack: 4)
-        let lim: usize = argc <= 4 ? argc : 4
+        let maxC: usize = isF64 ? 2 : 4
+        let lim: usize = argc <= maxC ? argc : maxC
         for i in 0..lim {
             let rawA = LlvmVal(reg: rawR[i], ty: LlvmTy.fromIdentifier(rawT[i]))
-            let wantTy: LlvmTy = isLoad ? (i == 0 ? rawA.ty : LlvmTy.i64()) : LlvmTy.f32()
-            let cv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rawA, to: wantTy)
+            let cv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rawA, to: isLoad ? (i == 0 ? rawA.ty : LlvmTy.i64()) : elemTy)
             ar[i] = cv.reg
             at[i] = cv.ty.id
         }
-        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synth, ar, at, argc: lim, returnType: LlvmTy.simd4F32())
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synth, ar, at, argc: lim, returnType: isF64 ? LlvmTy.simd2F64() : LlvmTy.simd4F32())
     }
 
     private static fun adjustSimdStoreSynth(svTyId: u32, synthTok: u32, rawTyId: u32) -> u32 {
@@ -362,17 +373,13 @@ pub struct LlvmExprEmit {
         let useRegErr: bool = bst.count >= 214 && bst[211] != 0
         let errReg: u32 = useRegErr ? bst[212] : 0
         let err: LlvmVal = useRegErr ? LlvmVal(reg: bst[213], ty: LlvmTy.i1()) : LlvmObjOps.checkError(&ir, &bst)
-        if bst.count >= 214 {
-            bst[211] = 0
-        }
+        if bst.count >= 214 { bst[211] = 0 }
         let catchTag: u32 = bst.count >= 31 ? bst[30] : 0
         let hasPendingDefer: bool = bst.count >= 80 && bst[32] > (catchTag != 0 ? bst[57] : 0)
         if LlvmExprEmit.shouldSpillRegErr(useRegErr: useRegErr, hasPendingDefer: hasPendingDefer, catchTag: catchTag, bst) {
             return LlvmExprEmit.emitRegErrSpillBranch(v: v, err: err, errReg: errReg, catchTag: catchTag, hasPendingDefer: hasPendingDefer, &ir, &bst)
         }
-        if hasPendingDefer {
-            return LlvmExprEmit.emitDeferTryBranch(v: v, err: err, &ir, &bst)
-        }
+        if hasPendingDefer { return LlvmExprEmit.emitDeferTryBranch(v: v, err: err, &ir, &bst) }
         LlvmExprEmit.emitDirectTryBranch(v: v, err: err, useRegErr: useRegErr, errReg: errReg, catchTag: catchTag, &ir, &bst)
     }
 
@@ -412,19 +419,15 @@ pub struct LlvmExprEmit {
         }
         let sgKey: u64 = LlvmComputedOps.getterKey(src, tokens, ownerPrefix: SemaTable.ownerPrefixHash(src, tokens, ownerToken: btok), nameToken: mtok, isStatic: true)
         let sg: u32 = LlvmComputedOps.getterSymbol(syms, symbolCount: symbolCount, key: sgKey)
-        if sg != 0xFFFF_FFFF {
-            return LlvmComputedOps.emitStaticGetter(&ir, &bst, &cpool, syms, sym: sg, key: sgKey)
-        }
+        if sg != 0xFFFF_FFFF { return LlvmComputedOps.emitStaticGetter(&ir, &bst, &cpool, syms, sym: sg, key: sgKey) }
         let es: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: btok, nameToken: mtok))
         if es != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, es) == 0x80 {
-            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), SemaTable.symbolParameterCount(syms, es) as u64)
+            let rty: u32 = SemaTable.symbolReturnType(syms, es)
+            let lty: LlvmTy = (rty == SemaTy.typeU64() || rty == SemaTy.typeI64()) ? LlvmTy.fromSema(rty) : LlvmTy.i32()
+            return LlvmBuilder.iconst(&ir, &bst, lty, SemaDefaults.symbolEnumValue64(syms, es))
         }
-        if LlvmExprP1.isZeroArgTypeValue(syms, es) {
-            return LlvmExprP1.lowerConstCall(syms, ownerToken: btok, nameToken: mtok, symIdx: es, &ir, &bst, &cpool)
-        }
-        if es != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, es) & 0xE0) == 0 {
-            return LlvmBuilder.fnRef(&ir, &bst, ownerToken: btok, nameToken: mtok)
-        }
+        if LlvmExprP1.isZeroArgTypeValue(syms, es) { return LlvmExprP1.lowerConstCall(syms, ownerToken: btok, nameToken: mtok, symIdx: es, &ir, &bst, &cpool) }
+        if es != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, es) & 0xE0) == 0 { return LlvmBuilder.fnRef(&ir, &bst, ownerToken: btok, nameToken: mtok) }
         LlvmVal(reg: 0, ty: LlvmTy.voidType())
     }
 

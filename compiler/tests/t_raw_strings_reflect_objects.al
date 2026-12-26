@@ -52,7 +52,7 @@ test "raw string JSON preserved by formatter, Box<T>, ObjectPool<T> & reflection
     expect(rawJson.count == 23 && rawJson[6] == ',' && rawJson[7] == '"')
 
     var boxed = Box<u64>(77)
-    expect(boxed.isValid() && boxed.get() == 77)
+    expect(boxed.isValid && boxed.get() == 77)
     boxed.set(88)
     expect(boxed.take() == 88)
 

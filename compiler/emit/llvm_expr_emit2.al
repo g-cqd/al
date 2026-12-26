@@ -441,28 +441,29 @@ pub struct LlvmExprEmit2 {
         2
     }
 
+    private static fun synthSimd2F64Method(_ src: Span<u8>, _ t: u64) -> u32 {
+        if AstArena.tokenIsWord(src, t, 0x656E616C, len: 4) { return 0xFFFF_FF72 }
+        if AstArena.tokenIsWord(src, t, 0x646461, len: 3) { return 0xFFFF_FF73 }
+        if AstArena.tokenIsWord(src, t, 0x627573, len: 3) { return 0xFFFF_FF74 }
+        if AstArena.tokenIsWord(src, t, 0x6C756D, len: 3) { return 0xFFFF_FF75 }
+        AstArena.tokenIsWord(src, t, 0x766964, len: 3) ? 0xFFFF_FF76 : 0
+    }
+
     /// Computes SIMD instance method synthetic token (`0` if not a SIMD method).
     pub static fun simdMethodSynthTok(_ src: Span<u8>, _ tokens: Span<u64>, tyId: u32, nameToken: u32) -> u32 {
-        if tyId == 20 {
-            return LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken)
-        }
-        if tyId == 21 {
-            return LlvmExprP2.synthSimd4Token(src, tokens, nameToken: nameToken)
-        }
-        if tyId == 40 {
-            return LlvmExprP2.synthSimd4F32Token(src, tokens, nameToken: nameToken)
-        }
-        if tyId == 22 {
-            return LlvmExprP3.synthSimd2Token(src, tokens, nameToken: nameToken)
-        }
+        if tyId == 20 { return LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) }
+        if tyId == 21 { return LlvmExprP2.synthSimd4Token(src, tokens, nameToken: nameToken) }
+        if tyId == 40 { return LlvmExprP2.synthSimd4F32Token(src, tokens, nameToken: nameToken) }
+        if tyId == 22 { return LlvmExprP3.synthSimd2Token(src, tokens, nameToken: nameToken) }
+        if tyId == 50 && (nameToken as usize) < tokens.count { return LlvmExprEmit2.synthSimd2F64Method(src, tokens[nameToken as usize]) }
         0
     }
 
-    /// Returns `true` when `node` is a `Simd4<f32>.{make,splat,load}(...)` static call.
+    /// Returns `true` when `node` is a `Simd4<f32>` or `Simd2<f64>` static call (`make`/`splat`/`load`/`loadF16`).
     pub static fun isSimd4F32StaticCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, rtk: u32, node: u32) -> bool {
-        if rtk != 8 { return false }
-        let etok: u32 = AstArena.nodeToken(ast, node)
-        (etok as usize) < tokens.count && AstArena.tokenMatches(src, tokens[etok as usize], b"f32")
+        if rtk != 8 && rtk != 9 { return false }
+        let etok = AstArena.nodeToken(ast, node) as usize
+        etok < tokens.count && (rtk == 8 ? AstArena.tokenMatches(src, tokens[etok], b"f32") : AstArena.tokenMatches(src, tokens[etok], b"f64"))
     }
 
     /// Fills parameter slot `pi` with a default value or missing-argument fallback when applicable.

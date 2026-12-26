@@ -42,7 +42,7 @@ pub struct CivilDate: Equatable, Comparable, Hashable, Sendable {
     /// ```al
     /// let d: CivilDate = CivilDate(year: 2024, month: 2, day: 29)
     /// let roundTrip: CivilDate = CivilDate(days: d.toDays())
-    /// CivilDate.isLeapYear(2024) && !CivilDate.isLeapYear(1900) && d.isValid() && roundTrip == d
+    /// CivilDate.isLeapYear(2024) && !CivilDate.isLeapYear(1900) && d.isValid && roundTrip == d
     /// ```
     pub static fun isLeapYear(_ year: i64) -> bool
     spec {
@@ -72,14 +72,13 @@ pub struct CivilDate: Equatable, Comparable, Hashable, Sendable {
     pub static var unixEpoch: CivilDate { CivilDate(year: 1970, month: 1, day: 1) }
 
     /// `true` when the fields name a real proleptic Gregorian date (computed property).
-    pub var valid: bool { self.isValid() }
+    pub var valid: bool { self.isValid }
 
     /// `true` when this date falls in a Gregorian leap year.
     pub var isInLeapYear: bool { CivilDate.isLeapYear(self.year) }
 
     /// `true` when the fields name a real date.
-    pub fun isValid() -> bool
-    spec { effects no_alloc, no_recursion } {
+    pub var isValid: bool spec { effects no_alloc, no_recursion } {
         self.year >= -1_000_000 && self.year <= 1_000_000 && self.month >= 1 && self.month <= 12
             && self.day >= 1 && self.day <= CivilDate.daysInMonth(self.year, self.month)
     }
@@ -168,7 +167,7 @@ suite "Civil calendar" {
         var dayNumber: i64 = start
         for dayNumber <= end limit end - dayNumber + 1 {
             let civilDate = CivilDate(days: dayNumber)
-            if !civilDate.isValid() || civilDate.toDays() != dayNumber {
+            if !civilDate.isValid || civilDate.toDays() != dayNumber {
                 valid = false
             }
             dayNumber += 1
@@ -188,6 +187,6 @@ suite "Civil calendar" {
         expect(CivilDate.weekday(0) == 4)
         expect(CivilDate.weekday(-1) == 3)
         expect(CivilDate.weekday(CivilDate(year: 2026, month: 12, day: 13).toDays()) == 7)
-        expect(!CivilDate(year: 2023, month: 2, day: 29).isValid())
+        expect(!CivilDate(year: 2023, month: 2, day: 29).isValid)
     }
 }

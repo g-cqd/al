@@ -184,12 +184,8 @@ pub struct DriverLlvm {
 
     /// Disposes reusable worker backend `(tm, dl)`.
     pub static fun disposeWorkerBackend(_ lib: Str, _ wCtx: Span<u64>) {
-        if wCtx[2] != 0 {
-            let _d1: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeMessage"), wCtx[2]) }
-        }
-        if wCtx[0] != 0 {
-            let _d0: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeTargetMachine"), wCtx[0]) }
-        }
+        if wCtx[2] != 0 { let _d1: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeMessage"), wCtx[2]) } }
+        if wCtx[0] != 0 { let _d0: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeTargetMachine"), wCtx[0]) } }
     }
 
     /// Optimizes and emits `modVal` reusing an existing worker `(tm, triple, dl)`.
@@ -211,8 +207,8 @@ pub struct DriverLlvm {
         _ binPool: Span<u64>, _ binMeta: Span<u32>
     ) -> u64 {
         let modVal: u64 = unsafe { UnsafeRawBuffer.call2(api[0] as Str, "al_bin" as u64, ctx) }
-        var ct = Span<u64>(stack: 56)
-        DriverCapiRt.initModule(api, ctx: ctx, modVal: modVal, shardMode: cfg[3] | ((cfg[5] & 12) << 2) | ((cfg[5] & 16) << 2) | ((cfg[5] & 32) << 2), &ct)
+        var ct = Span<u64>(stack: 60)
+        DriverCapiRt.initModule(api, ctx: ctx, modVal: modVal, shardMode: cfg[3] | ((cfg[5] & 12) << 2) | ((cfg[5] & 16) << 2) | ((cfg[5] & 32) << 2) | ((cfg[5] & 64) << 2), &ct)
         var fnMap = Span<u64>.allocate(count: 32_768)
         ct[31] = fnMap.rawPtr as u64
         let fStart = cfg[1] as usize
@@ -346,7 +342,7 @@ pub struct DriverLlvm {
         if checkLeaks {
             let _sl: u64 = unsafe { UnsafeRawBuffer.call3(dlsym(lib, "LLVMOrcLLJITLookup"), jit, statAddr.rawPtr as u64, "__al_bench_alloc_stat" as u64) }
         }
-        let ret: i32 = DriverPkgCli.runJitEntryWithTimeout(fnAddr: mainAddr[0], statFnAddr: statAddr[0], timeoutSecs: (optLevel >> 24) & 63, checkLeaks: checkLeaks)
+        let ret: i32 = DriverPkgCli.runJitEntryWithTimeout(fnAddr: mainAddr[0], statFnAddr: statAddr[0], timeoutSecs: (optLevel >> 24) & 15, checkLeaks: checkLeaks)
         let _dj: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcDisposeLLJIT"), jit) }
         ret
     }
@@ -411,7 +407,7 @@ pub struct DriverLlvm {
     private static fun packMonoFlags(kind: u32, optLevel: u32, isJit: bool, sanRun: bool) -> u32 {
         let jitBits: u32 = isJit ? ((kind == 2 ? 1 : 0) | (kind == 3 ? 2 : 0)) : ((sanRun && kind == 2) ? 2 : 0)
         let tgtBits: u32 = ((optLevel >> 5) & 3) << 2
-        let optBits: u32 = ((optLevel & 256) != 0 ? 16 : 0) | ((optLevel & 1024) != 0 ? 32 : 0)
+        let optBits: u32 = ((optLevel & 256) != 0 ? 16 : 0) | ((optLevel & 1024) != 0 ? 32 : 0) | (DriverLlvmOpt.isSanitizeUbsan(optLevel) ? 64 : 0)
         jitBits | tgtBits | optBits
     }
 
@@ -449,6 +445,12 @@ pub struct DriverLlvm {
         DriverLlvm.finishMonoAot(lib, ctx: ctx, modVal: modVal, kind: kind, optLevel: optLevel, sanMode: sanMode, sanRun: sanRun, outPath, fileMeta)
     }
 
+    private static fun applyPgoIfSet(_ lib: Str, modVal: u64, optLevel: u32, _ fileMeta: Span<u32>) {
+        if (optLevel & 196_608) == 0 { return }
+        let pgoAddr: u64 = fileMeta.count >= 32_794 ? ((fileMeta[32_792] as u64) | ((fileMeta[32_793] as u64) << 32)) : 0
+        DriverLlvmOpt.applyPgoConfig(lib, modVal: modVal, optLevel: optLevel, pgoAddr != 0 ? (pgoAddr as Str) : "")
+    }
+
     private static fun finishMonoAot(
         _ lib: Str, ctx: u64, modVal: u64, kind: u32, optLevel: u32, sanMode: u32, sanRun: bool, _ outPath: Str, _ fileMeta: Span<u32>
     ) -> i32 {
@@ -460,6 +462,7 @@ pub struct DriverLlvm {
             DriverLlvm.writeTempObjPath(effExe, &objBuf)
             targetObj = objBuf.ptr
         }
+        DriverLlvm.applyPgoIfSet(lib, modVal: modVal, optLevel: optLevel, fileMeta)
         let orc: i32 = DriverLlvm.emitModToObj(lib, modVal: modVal, optLevel: optLevel, targetObj)
         let _dmd: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeModule"), modVal) }
         let _dctx: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMContextDispose"), ctx) }

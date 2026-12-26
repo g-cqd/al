@@ -34,11 +34,11 @@ pub struct HfWeightLoader: Sendable {
     pub static fun loadConfigFile(_ path: Str) -> HfModelConfig
     spec { effects io.fs, io.mmap } {
         let mapped: MappedWeightFile = MappedWeightFile.openReadOnlyShared(path)
-        if !mapped.isMapped() || mapped.byteCount() == 0 || mapped.byteCount() > 65_536 {
+        if !mapped.isMapped || mapped.byteCount == 0 || mapped.byteCount > 65_536 {
             let _u: bool = mapped.unmap()
             return HfConfigParser.parseConfigJson(b"")
         }
-        let len: usize = mapped.byteCount()
+        let len: usize = mapped.byteCount
         var buf = Span<u8>(heap: len)
         let readOk: bool = mapped.readInto(offset: 0, &buf, count: len)
         let _u: bool = mapped.unmap()
@@ -47,14 +47,14 @@ pub struct HfWeightLoader: Sendable {
 
     /// Validates the 8-byte length prefix & header framing of an already-mapped `.safetensors` file.
     pub static fun inspectSafetensors(_ mapped: MappedWeightFile) -> MappedSafetensorsHeader {
-        if !mapped.isMapped() || mapped.byteCount() < 10 {
+        if !mapped.isMapped || mapped.byteCount < 10 {
             return MappedSafetensorsHeader(ok: false, headerBytes: 0, dataOffset: 0, fileBytes: 0)
         }
         var prefix = Span<u8>(stack: 16)
         if !mapped.readInto(offset: 0, &prefix, count: 9) {
             return MappedSafetensorsHeader(ok: false, headerBytes: 0, dataOffset: 0, fileBytes: 0)
         }
-        let fBytes = mapped.byteCount() as u64
+        let fBytes = mapped.byteCount as u64
         let sh: SafetensorsHeaderCheck = WeightFormatValidator.validateSafetensorsHeader(prefix, fileBytes: fBytes)
         if !sh.ok || sh.headerBytes > 65_536 {
             return MappedSafetensorsHeader(ok: false, headerBytes: 0, dataOffset: 0, fileBytes: fBytes)

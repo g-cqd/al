@@ -211,8 +211,8 @@ pub struct CPUMaterialRenderer: Sendable {
         let s: f32 = FloatMath.clamp(FloatMath.sanitize(scale, fallback: 1.0), lower: 1.0, upper: 8.0)
         let rx0: u32 = CPUMaterialRenderer.safePixelCoord(FloatMath.floor((rect.x - 3.0) * s), maxV: fb.width - 1)
         let ry0: u32 = CPUMaterialRenderer.safePixelCoord(FloatMath.floor((rect.y - 3.0) * s), maxV: fb.height - 1)
-        let rx1: u32 = CPUMaterialRenderer.safePixelCoord(FloatMath.ceil((rect.maxX() + 3.0) * s), maxV: fb.width)
-        let ry1: u32 = CPUMaterialRenderer.safePixelCoord(FloatMath.ceil((rect.maxY() + 3.0) * s), maxV: fb.height)
+        let rx1: u32 = CPUMaterialRenderer.safePixelCoord(FloatMath.ceil((rect.maxX + 3.0) * s), maxV: fb.width)
+        let ry1: u32 = CPUMaterialRenderer.safePixelCoord(FloatMath.ceil((rect.maxY + 3.0) * s), maxV: fb.height)
         if rx1 <= rx0 + 2 || ry1 <= ry0 + 2 {
             return
         }

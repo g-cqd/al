@@ -69,7 +69,7 @@ pub linear struct DecodedSecret {
     }
 
     /// Returns `true` when decoding succeeded and holds a live NUL-terminated buffer.
-    pub fun isValid() -> bool { self.buffer != 0 && self.byteLength > 0 }
+    pub var isValid: bool { self.buffer != 0 && self.byteLength > 0 }
 
     /// Returns the decoded byte at `index` (`0` if out of bounds).
     pub fun byteAt(_ index: u32) -> u8 {
@@ -80,7 +80,7 @@ pub linear struct DecodedSecret {
     }
 
     /// Raw NUL-terminated C-string address for FFI / ObjC runtime lookup (`effects unsafe`).
-    pub fun cStringAddress() -> u64 spec { effects unsafe } { self.buffer }
+    pub var cStringAddress: u64 spec { effects unsafe } { self.buffer }
 
     /// Scrubs all decoded plaintext bytes to zero via volatile `ConstantTime.wipe` + memory barrier and frees storage.
     pub consuming fun release() {
@@ -207,7 +207,7 @@ suite "al.std.crypto.obfuscation wire-compatible SplitMix64 + linear DecodedSecr
         ObfuscatedString.decodeLayered(enc2, &dec2, key1: k1, key2: k2)
 
         let sec = DecodedSecret.decodeLayered(enc2, key1: k1, key2: k2)
-        let secOk: bool = sec.isValid() && sec.byteLength == 8 && sec.byteAt(0) == 78 && sec.byteAt(7) == 119
+        let secOk: bool = sec.isValid && sec.byteLength == 8 && sec.byteAt(0) == 78 && sec.byteAt(7) == 119
         sec.release()
 
         let eq1: bool = ConstantTime.equalBytes(plain, dec1)

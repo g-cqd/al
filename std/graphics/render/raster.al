@@ -99,7 +99,7 @@ pub linear struct Framebuffer {
 
     /// Draws all commands in `displayList` intersecting `damage` and each command's clip scissor.
     pub fun draw(_ displayList: DisplayList, damage: IntegerRect, scale: f32) -> u64 {
-        if damage.isEmpty() {
+        if damage.isEmpty {
             return 0
         }
         let safeScale: f32 = FloatMath.max(FloatMath.sanitize(scale, fallback: 1.0), 0.25)
@@ -151,7 +151,7 @@ pub linear struct Framebuffer {
             return 0
         }
         let bounds: IntegerRect = self.commandPixelBounds(displayList, index, damage: damage, scale: scale)
-        if bounds.isEmpty() {
+        if bounds.isEmpty {
             return 0
         }
         if op == 6 {

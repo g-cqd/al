@@ -164,7 +164,7 @@ spec { effects io.window } {
         displayList.release()
         window.close()
     }
-    if !window.isValid() {
+    if !window.isValid {
         return 1
     }
 
@@ -175,7 +175,7 @@ spec { effects io.window } {
     var running = true
     var needsDraw = true
 
-    for running && window.isOpen() limit 360_000 {
+    for running && window.isOpen limit 360_000 {
         let animating: bool = !barSpring.isSettled(tolerance: 0.0005)
         var event: UIEvent = window.waitEvent(timeoutSeconds: animating ? 0.008 : 0.25)
         for _ in 0..32 {
@@ -187,7 +187,7 @@ spec { effects io.window } {
                 running = false
                 break
             }
-            let size: Size = window.contentSize()
+            let size: Size = window.contentSize
             if event.kind == EventKind.pointerMoved {
                 hoverIndex = hitButton(size: size, x: event.x, y: event.y)
             } else {
@@ -201,7 +201,7 @@ spec { effects io.window } {
         }
         if animating || needsDraw {
             let barValue: f32 = barSpring.step(deltaTime: 0.016)
-            renderScene(displayList, size: window.contentSize(), counter: counter, barFill: barValue, hoverIndex: hoverIndex, frame: frame)
+            renderScene(displayList, size: window.contentSize, counter: counter, barFill: barValue, hoverIndex: hoverIndex, frame: frame)
             let _presented: bool = window.present(displayList)
             frame +%= 1
             needsDraw = false

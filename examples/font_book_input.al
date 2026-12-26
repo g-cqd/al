@@ -121,7 +121,7 @@ pub struct FontBookInput {
         let maxG: f32 = FontBookLayout.maxGridScroll(cov, cols: cols, gridH: grid.height)
         gridRig.axis.jumpImmediate(to: (row as f32) * FontBookLayout.cellPitch(), maxScroll: maxG)
         st.gridScroll = gridRig.axis.position
-        st.selectedCharIdx = targetIdx < cov.count() ? targetIdx : 0
+        st.selectedCharIdx = targetIdx < cov.count ? targetIdx : 0
     }
 
     private static fun hitStylePill(_ idx: SystemFontIndex, st: FontBookState, x: f32, y: f32, w: f32) -> i32 {
@@ -245,7 +245,7 @@ pub struct FontBookInput {
         let row = FloatMath.floor((y - grid.y - 14.0 + st.gridScroll) / pitch) as i32
         if col >= 0 && row >= 0 && (col as u32) < cols {
             let ci: u32 = (row as u32) *% cols +% (col as u32)
-            if ci < cov.count() {
+            if ci < cov.count {
                 st.selectedCharIdx = ci
             }
         }
@@ -278,9 +278,9 @@ pub struct FontBookInput {
         _ ev: UIEvent, _ idx: SystemFontIndex, _ cov: UnicodeCoverage, st: inout FontBookState,
         panes: inout ScrollPair, gridRig: inout GridTabRig, w: f32, h: f32, now: f64
     ) {
-        let precise: bool = ev.isPreciseScroll()
-        let ph: u32 = ev.scrollPhase()
-        let mph: u32 = ev.scrollMomentumPhase()
+        let precise: bool = ev.isPreciseScroll
+        let ph: u32 = ev.scrollPhase
+        let mph: u32 = ev.scrollMomentumPhase
         if ev.x < FontBookLayout.sidebarW() {
             panes.sidebar.onScrollEvent(deltaY: ev.deltaY, precise: precise, phase: ph, momentumPhase: mph, nowSeconds: now, maxScroll: FontBookLayout.maxSidebarScroll(idx, h), viewportExtent: FloatMath.max(h - 43.0, 120.0))
             st.sidebarScroll = panes.sidebar.position
@@ -338,6 +338,6 @@ test "ScrollPair and GridTabRig initialize settled at origin/tab 1" {
     let panes: ScrollPair = ScrollPair.initial()
     let rig: GridTabRig = GridTabRig.initial()
     expect(panes.sidebar.position == 0.0 && panes.sample.position == 0.0)
-    expect(!panes.sidebar.isAnimating() && !panes.sample.isAnimating())
+    expect(!panes.sidebar.isAnimating && !panes.sample.isAnimating)
     expect(rig.axis.position == 0.0 && rig.pos == 1.0 && !rig.animating)
 }

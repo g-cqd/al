@@ -45,7 +45,7 @@ private fun digitButton(_ label: Str, action: i32, flex: f32, engine: inout Calc
         .frame(width: 0.0)
         .flex(flex)
         .interactiveBackground(base: 0x2A2E_3BFF, hover: 0x383D_4EFF, press: 0x4E55_6BFF, cornerRadius: 18.0)
-    let _b: View = btn.border(btn.isHovered() ? 0xFFFF_FF44 : 0xFFFF_FF18, width: 1.0)
+    let _b: View = btn.border(btn.isHovered ? 0xFFFF_FF44 : 0xFFFF_FF18, width: 1.0)
 }
 
 private fun utilButton(_ label: Str, size: f32, action: i32, engine: inout CalcEngine) {
@@ -54,7 +54,7 @@ private fun utilButton(_ label: Str, size: f32, action: i32, engine: inout CalcE
         .frame(width: 0.0)
         .flex(1.0)
         .interactiveBackground(base: 0x5054_62FF, hover: 0x666B_7DFF, press: 0x848A_9EFF, cornerRadius: 18.0)
-    let _b: View = btn.border(btn.isHovered() ? 0xFFFF_FF44 : 0xFFFF_FF18, width: 1.0)
+    let _b: View = btn.border(btn.isHovered ? 0xFFFF_FF44 : 0xFFFF_FF18, width: 1.0)
 }
 
 private fun opButton(_ label: Str, opCode: u32, action: i32, engine: inout CalcEngine, pulse: inout Spring) {
@@ -71,7 +71,7 @@ private fun opButton(_ label: Str, opCode: u32, action: i32, engine: inout CalcE
     let styled: View = active
     ? btn.background(0xFFFF_FFFF, cornerRadius: 18.0).foregroundColor(0xFF9F_0AFF)
     : btn.interactiveBackground(base: 0xFF9F_0AFF, hover: 0xFFB3_40FF, press: 0xFFD0_80FF, cornerRadius: 18.0)
-    let _b: View = styled.border(btn.isHovered() ? 0xFFFF_FF55 : 0xFFFF_FF20, width: 1.0)
+    let _b: View = styled.border(btn.isHovered ? 0xFFFF_FF55 : 0xFFFF_FF20, width: 1.0)
 }
 
 private fun displayBezel(engine: CalcEngine, glow: f32) {
@@ -230,8 +230,8 @@ private fun drawFrame(
     triggeredID: inout u32,
     glow: f32
 ) {
-    let size: Size = window.contentSize()
-    scene.setFontAtlas(fontAtlas, backingScale: window.backingScale())
+    let size: Size = window.contentSize
+    scene.setFontAtlas(fontAtlas, backingScale: window.backingScale)
     scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: triggeredID)
     let _n1: u32 = renderScene(scene) { calculatorBody(&engine, &pulse, glow: glow) }
     if triggeredID != 0 {
@@ -255,7 +255,7 @@ spec { effects io.window } {
         scene.release()
         window.close()
     }
-    if !window.isValid() {
+    if !window.isValid {
         return 1
     }
 
@@ -266,7 +266,7 @@ spec { effects io.window } {
         fontAtlas.release()
     }
     let _fontReady: bool = window.setFontAtlas(fontAtlas)
-    scene.setFontAtlas(fontAtlas, backingScale: window.backingScale())
+    scene.setFontAtlas(fontAtlas, backingScale: window.backingScale)
 
     var engine = CalcEngine()
     var pulse = Spring(SpringParameters.response(0.28, dampingFraction: 0.85), from: 0.0, to: 0.0)
@@ -276,7 +276,7 @@ spec { effects io.window } {
     var running = true
     var needsDraw = true
 
-    for running && window.isOpen() limit 3_600_000 {
+    for running && window.isOpen limit 3_600_000 {
         let animating: bool = !pulse.isSettled(tolerance: 0.002)
         var event: UIEvent = window.waitEventLive(timeoutSeconds: animating ? 0.008 : 0.25) {
             drawFrame(

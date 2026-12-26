@@ -30,7 +30,6 @@ pub struct DriverCliAux {
         bArgv[4] = "-o" as u64
         bArgv[5] = "build/al-bench" as u64
         bArgv[6] = "std/bench/cli.al" as u64
-        bArgv[7] = 0
         DriverLlvmLink.spawnAndWait(alBin, bArgv) == 0
     }
 
@@ -47,9 +46,8 @@ pub struct DriverCliAux {
         rArgv[0] = benchPath as u64
         var o: usize = 1
         for i in 2..argc {
-            if o >= 62 { break }
-            rArgv[o] = argvPtr[i as usize]
-            o +%= 1
+            if o < 62 { rArgv[o] = argvPtr[i as usize] }
+            if o < 62 { o +%= 1 }
         }
         rArgv[o] = 0
         DriverLlvmLink.spawnAndWait(benchPath, rArgv)
@@ -63,12 +61,11 @@ pub struct DriverCliAux {
 
     pub static fun useParallelShards(modeCode: u32, fileCount: usize, optFlags: u32) -> bool {
         let isParMode: bool = modeCode == 7 || (modeCode == 6 && (optFlags & 96) == 0 && (optFlags & 16_384) == 0)
-        isParMode && fileCount >= 16 && (optFlags & 8) == 0 && (optFlags & 256) == 0 && (optFlags & 229_376) == 0 && DriverLlvmOpt.sanitizerMode(optFlags) == 0
+        isParMode && fileCount >= 16 && (optFlags & 8) == 0 && (optFlags & 256) == 0 && (optFlags & 229_376) == 0 && DriverLlvmOpt.sanitizerMode(optFlags) == 0 && !DriverLlvmOpt.isSanitizeUbsan(optFlags)
     }
 
     pub static fun isOptLevelFlag(_ arg: Str) -> bool {
-        DriverFS.strEquals(arg, "-O0") || DriverFS.strEquals(arg, "-O1")
-            || DriverFS.strEquals(arg, "-O2") || DriverFS.strEquals(arg, "-O3")
+        DriverFS.strEquals(arg, "-O0") || DriverFS.strEquals(arg, "-O1") || DriverFS.strEquals(arg, "-O2") || DriverFS.strEquals(arg, "-O3")
     }
 
     pub static fun isFeatureFlag(_ arg: Str) -> bool {
@@ -90,9 +87,7 @@ pub struct DriverCliAux {
         ownerTok: u32, fnNode: u32, start: u32, len: u32, fnMap: inout Span<u64>
     ) {
         let mOff = AstArena.nodeA(ast, fnNode) as usize
-        if mOff +% 1 >= ext.count {
-            return
-        }
+        if mOff +% 1 >= ext.count { return }
         let pOff = ext[mOff] as usize
         let pCnt: u32 = ext[mOff +% 1]
         let pref: u64 = SemaTable.ownerPrefixHash(src, toks, ownerToken: ownerTok)
@@ -103,8 +98,7 @@ pub struct DriverCliAux {
                 let subP: u32 = pCnt -% k
                 let subLblH: u32 = SemaTable.paramLabelsHash16(src, toks, ast, ext, pOffset: pOff, pCount: subP as usize)
                 let ah: u64 = SemaTable.overloadQualHash(src, toks, ownerPrefix: pref, nameToken: fnTok, pCount: subP, allLblHash: subLblH)
-                let aKey: u64 = (ah & 0xFFFF_FFFF_FFFF) | 0x0001_0000_0000_0000
-                DriverCliAux.putFnMapEntry(key: aKey, start: start, len: len, &fnMap)
+                DriverCliAux.putFnMapEntry(key: (ah & 0xFFFF_FFFF_FFFF) | 0x0001_0000_0000_0000, start: start, len: len, &fnMap)
             }
             k +%= 1
         }
@@ -146,19 +140,10 @@ pub struct DriverCliAux {
         }
         let len: u32 = fnCur[0] -% start
         let rawH: u64 = ovTag != 0
-        ? SemaTable.overloadQualHash(
-            src, toks, ownerPrefix: SemaTable.ownerPrefixHash(src, toks, ownerToken: ownerTok),
-            nameToken: fnTok, pCount: pCnt as u32,
-            allLblHash: SemaTable.paramLabelsHash16(src, toks, ast, ext, pOffset: pOff, pCount: pCnt)
-        )
-        : SemaTable.qualHash(src, toks, ownerToken: ownerTok, nameToken: fnTok)
-        let key: u64 = (rawH & 0xFFFF_FFFF_FFFF) | 0x0001_0000_0000_0000
-        DriverCliAux.putFnMapEntry(key: key, start: start, len: len, &fnMap)
-        if ovTag != 0 {
-            DriverCliAux.recordOverloadAliasesInMap(
-                src, toks, ast, ext, ownerTok: ownerTok, fnNode: fnNode, start: start, len: len, &fnMap
-            )
-        }
+            ? SemaTable.overloadQualHash(src, toks, ownerPrefix: SemaTable.ownerPrefixHash(src, toks, ownerToken: ownerTok), nameToken: fnTok, pCount: pCnt as u32, allLblHash: SemaTable.paramLabelsHash16(src, toks, ast, ext, pOffset: pOff, pCount: pCnt))
+            : SemaTable.qualHash(src, toks, ownerToken: ownerTok, nameToken: fnTok)
+        DriverCliAux.putFnMapEntry(key: (rawH & 0xFFFF_FFFF_FFFF) | 0x0001_0000_0000_0000, start: start, len: len, &fnMap)
+        if ovTag != 0 { DriverCliAux.recordOverloadAliasesInMap(src, toks, ast, ext, ownerTok: ownerTok, fnNode: fnNode, start: start, len: len, &fnMap) }
     }
 
     pub static fun indexOneFileMethodNames(
@@ -169,9 +154,7 @@ pub struct DriverCliAux {
         let dOff = AstArena.nodeA(ast, modRoot) as usize
         let dCnt = AstArena.nodeB(ast, modRoot) as usize
         for di in 0..dCnt {
-            if dOff +% di >= ext.count {
-                break
-            }
+            if dOff +% di >= ext.count { break }
             let d: u32 = ext[dOff +% di]
             let dk: u32 = AstArena.nodeKind(ast, d)
             if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() {
@@ -197,15 +180,10 @@ pub struct DriverCliAux {
             let fi = order[idx] as usize
             let mBase: usize = idx *% 8
             let sOff = srcMeta[fi *% 2] as usize
-            let sLen = srcMeta[fi *% 2 +% 1] as usize
             let tO = fileMeta[mBase] as usize
             let aO = fileMeta[mBase +% 2] as usize
             let eO = fileMeta[mBase +% 4] as usize
-            DriverCliAux.indexOneFileMethodNames(
-                srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))],
-                astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))],
-                syms, symCnt: symCnt, modRoot: fileMeta[mBase +% 6], &fnMap, &fnBuf, &fnCur
-            )
+            DriverCliAux.indexOneFileMethodNames(srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))], astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))], syms, symCnt: symCnt, modRoot: fileMeta[mBase +% 6], &fnMap, &fnBuf, &fnCur)
         }
     }
 
@@ -261,30 +239,23 @@ pub struct DriverCliAux {
         let symCnt: u32 = fileMeta[32_775]
         bcur[10] = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0) | ((optFlags & 256) != 0 ? 512 : 0) | ((optFlags & 1024) != 0 ? 1024 : 0)
         DriverCliAux.emitOptNotes(optFlags)
-        if !isC11 {
-            DriverCliAux.setupTextFnMap(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, &fnMap, &fnBuf, &bcur)
-        }
-        if isC11 {
-            al_emit_c11_prelude(&pout, &pcur)
-        }
+        if !isC11 { DriverCliAux.setupTextFnMap(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, &fnMap, &fnBuf, &bcur) }
+        if isC11 { al_emit_c11_prelude(&pout, &pcur) }
         for idx in 0..fileCount {
             let fi = order[idx] as usize
             let mBase: usize = idx *% 8
             let sOff = srcMeta[fi *% 2] as usize
-            let sLen = srcMeta[fi *% 2 +% 1] as usize
             let tO = fileMeta[mBase] as usize
-            let tC = fileMeta[mBase +% 1] as usize
             let aO = fileMeta[mBase +% 2] as usize
-            let aC = fileMeta[mBase +% 3] as usize
             let eO = fileMeta[mBase +% 4] as usize
-            let eC = fileMeta[mBase +% 5] as usize
-            if isC11 {
-                al1_emit_both(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], fileMeta[mBase +% 6], &pout, &pcur, &bout, &bcur)
-            }
+            let sSl: Span<u8> = srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))]
+            let tSl: Span<u64> = tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))]
+            let aSl: Span<u32> = astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))]
+            let eSl: Span<u32> = extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))]
+            if isC11 { al1_emit_both(sSl, tSl, aSl, eSl, fileMeta[mBase +% 6], &pout, &pcur, &bout, &bcur) }
             else {
                 bcur[11] = idx as u32
-                bcur[11] = idx as u32
-                let _em: usize = al1_emit_llvm(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &bout, &bcur)
+                let _em: usize = al1_emit_llvm(sSl, tSl, aSl, eSl, syms, symCnt, fileMeta[mBase +% 6], &bout, &bcur)
             }
         }
         let rc: i32 = DriverCliAux.finishEmitText(t0: t0, isC11: isC11, outPath: outPath, fileCount: fileCount, fileMeta, pout, pcur, bout, bcur)
@@ -296,76 +267,36 @@ pub struct DriverCliAux {
     }
 
     pub static fun parseExecMode(_ modeStr: Str) -> u32 {
-        if DriverFS.strEquals(modeStr, "build-obj") {
-            return 6
-        }
-        if DriverFS.strEquals(modeStr, "build") {
-            return 7
-        }
-        if DriverFS.strEquals(modeStr, "test") || DriverFS.strEquals(modeStr, "jit") {
-            return 8
-        }
-        if DriverFS.strEquals(modeStr, "run") {
-            return 9
-        }
-        if DriverFS.strEquals(modeStr, "lint") {
-            return 10
-        }
-        if DriverFS.strEquals(modeStr, "bench") {
-            return 11
-        }
-        if DriverFS.strEquals(modeStr, "audit") {
-            return 12
-        }
-        if DriverFS.strEquals(modeStr, "doc") {
-            return 13
-        }
+        if DriverFS.strEquals(modeStr, "build-obj") { return 6 }
+        if DriverFS.strEquals(modeStr, "build") { return 7 }
+        if DriverFS.strEquals(modeStr, "test") || DriverFS.strEquals(modeStr, "jit") { return 8 }
+        if DriverFS.strEquals(modeStr, "run") { return 9 }
+        if DriverFS.strEquals(modeStr, "lint") { return 10 }
+        if DriverFS.strEquals(modeStr, "bench") { return 11 }
+        if DriverFS.strEquals(modeStr, "audit") { return 12 }
+        if DriverFS.strEquals(modeStr, "doc") { return 13 }
         DriverCliTools.parseToolMode(modeStr)
     }
+
     pub static fun parseMode(_ modeStr: Str) -> u32 {
-        if DriverFS.strEquals(modeStr, "resolve") {
-            return 1
-        }
-        if DriverFS.strEquals(modeStr, "check") {
-            return 2
-        }
-        if DriverFS.strEquals(modeStr, "verify") {
-            return 3
-        }
-        if DriverFS.strEquals(modeStr, "emit-llvm") {
-            return 4
-        }
-        if DriverFS.strEquals(modeStr, "emit-c") {
-            return 5
-        }
+        if DriverFS.strEquals(modeStr, "resolve") { return 1 }
+        if DriverFS.strEquals(modeStr, "check") { return 2 }
+        if DriverFS.strEquals(modeStr, "verify") { return 3 }
+        if DriverFS.strEquals(modeStr, "emit-llvm") { return 4 }
+        if DriverFS.strEquals(modeStr, "emit-c") { return 5 }
         DriverCliAux.parseExecMode(modeStr)
     }
+
     /// Maps feature flags (`--single-thread`, `--whole-program`, `--cert-ct`, etc.) into the CLI flag bitmask.
     pub static fun parseFeatureFlag(_ arg: Str, curFlags: u32) -> u32 {
-        if DriverFS.strEquals(arg, "--single-thread") {
-            return curFlags | 8
-        }
-        if DriverFS.strEquals(arg, "--certify-rup") {
-            return curFlags | 128
-        }
-        if DriverFS.strEquals(arg, "--whole-program") {
-            return curFlags | 256
-        }
-        if DriverFS.strEquals(arg, "--opt-notes") {
-            return curFlags | 512
-        }
-        if DriverFS.strEquals(arg, "--split-secrets-dmp") {
-            return curFlags | 1024
-        }
-        if DriverFS.strEquals(arg, "--check") {
-            return curFlags | 4096
-        }
-        if DriverFS.strEquals(arg, "-i") || DriverFS.strEquals(arg, "--in-place") {
-            return curFlags | 8192
-        }
-        if DriverFS.strEquals(arg, "--cert-ct") {
-            return curFlags | 16_384
-        }
+        if DriverFS.strEquals(arg, "--single-thread") { return curFlags | 8 }
+        if DriverFS.strEquals(arg, "--certify-rup") { return curFlags | 128 }
+        if DriverFS.strEquals(arg, "--whole-program") { return curFlags | 256 }
+        if DriverFS.strEquals(arg, "--opt-notes") { return curFlags | 512 }
+        if DriverFS.strEquals(arg, "--split-secrets-dmp") { return curFlags | 1024 }
+        if DriverFS.strEquals(arg, "--check") { return curFlags | 4096 }
+        if DriverFS.strEquals(arg, "-i") || DriverFS.strEquals(arg, "--in-place") { return curFlags | 8192 }
+        if DriverFS.strEquals(arg, "--cert-ct") { return curFlags | 16_384 }
         DriverLlvmOpt.parseOptExtraFlag(arg, curFlags: curFlags)
     }
 
@@ -378,17 +309,12 @@ pub struct DriverCliAux {
     }
     pub static fun parseTargetFlag(_ val: Str, curFlags: u32) -> u32 {
         let base: u32 = curFlags & 0xFFFF_FF9F
-        if DriverFS.strEquals(val, "x86_64") || DriverFS.strEquals(val, "x64") {
-            return base | 32
-        }
-        if DriverFS.strEquals(val, "wasm32") || DriverFS.strEquals(val, "wasm") {
-            return base | 64
-        }
+        if DriverFS.strEquals(val, "x86_64") || DriverFS.strEquals(val, "x64") { return base | 32 }
+        if DriverFS.strEquals(val, "wasm32") || DriverFS.strEquals(val, "wasm") { return base | 64 }
         base
     }
-    pub static fun kindForMode(_ modeCode: u32) -> u32 {
-        modeCode == 6 ? 0 : (modeCode == 7 ? 1 : (modeCode == 8 ? 2 : 3))
-    }
+    pub static fun kindForMode(_ modeCode: u32) -> u32 { modeCode == 6 ? 0 : (modeCode == 7 ? 1 : (modeCode == 8 ? 2 : 3)) }
+    pub static fun isAutoDefault(_ modeCode: u32) -> u64 { modeCode >= 1 && modeCode <= 5 ? 1 : 0 }
 
     private static fun parseOptOrEqFlag(_ arg: Str, optBox: inout Span<u32>) -> bool {
         if DriverCliAux.isFlag(arg) {
@@ -400,8 +326,88 @@ pub struct DriverCliAux {
         kind[0] != 0 && DriverPkgCli.consumeOptValueFlag(kind[0] == 1 ? "--target" : "--timeout", val, &optBox)
     }
 
-    pub static fun isAutoDefault(_ modeCode: u32) -> u64 {
-        modeCode == 1 || modeCode == 2 || modeCode == 3 || modeCode == 4 || modeCode == 5 ? 1 : 0
+    /// Returns `true` when `--batch` appears in `argv[2..argc)`.
+    pub static fun hasBatchFlag(argc: i32, _ argv: Str) -> bool {
+        let argvPtr = argv as *u64
+        for i in 2..(argc as usize) { if DriverFS.strEquals(argvPtr[i] as Str, "--batch") { return true } }
+        false
+    }
+
+    private static fun splitBatchArgs(argc: i32, _ argvPtr: *u64, flags: inout Span<u64>, files: inout Span<u64>, meta: inout Span<u32>) {
+        var i: usize = 2
+        let nArgs = argc as usize
+        for i < nArgs limit 1024 {
+            let arg = argvPtr[i] as Str
+            if DriverFS.strEquals(arg, "--batch") { i +%= 1 }
+            else if (DriverLlvmOpt.isCliValueFlag(arg) || DriverDiag.isDiagValueFlag(arg)) && i +% 1 < nArgs {
+                let fc = meta[0] as usize
+                if fc +% 2 <= flags.count {
+                    flags[fc] = argvPtr[i]
+                    flags[fc +% 1] = argvPtr[i +% 1]
+                    meta[0] +%= 2
+                }
+                i +%= 2
+            } else {
+                if DriverFS.strEquals(arg, "--auto") { meta[2] = 1 }
+                if (arg as *u8)[0] == 45 {
+                    if (meta[0] as usize) < flags.count {
+                        flags[meta[0] as usize] = argvPtr[i]
+                        meta[0] +%= 1
+                    }
+                } else if (meta[1] as usize) < files.count {
+                    files[meta[1] as usize] = argvPtr[i]
+                    meta[1] +%= 1
+                }
+                i +%= 1
+            }
+        }
+    }
+
+    private static fun printBatchTotal(passed: u32, total: u32, _ suffix: Str) {
+        DriverFS.printStr("al test --batch: ")
+        DriverFS.printU32(passed)
+        DriverFS.printStr("/")
+        DriverFS.printU32(total)
+        DriverFS.printStr(suffix)
+    }
+
+    /// Multi-file batched test runner (`al test --batch <f1.al> <f2.al> ...`, `SH-C6`) with automatic per-file fallback on failure/crash.
+    pub static fun runBatchTest(_ selfBin: Str, argc: i32, _ argv: Str) -> i32 {
+        var flags = Span<u64>(stack: 32)
+        var files = Span<u64>(stack: 64)
+        var meta = Span<u32>(stack: 4)
+        DriverCliAux.splitBatchArgs(argc: argc, argv as *u64, &flags, &files, &meta)
+        let nFlags = meta[0] as usize
+        let nFiles = meta[1] as usize
+        if nFiles == 0 {
+            DriverFS.printStr("al test --batch: no test files specified\n")
+            return 1
+        }
+        var cArgv = Span<u64>(stack: 104)
+        cArgv[0] = selfBin as u64
+        cArgv[1] = "test" as u64
+        for fi in 0..nFlags { cArgv[2 +% fi] = flags[fi] }
+        if nFiles >= 2 && meta[2] == 0 {
+            for k in 0..nFiles { cArgv[2 +% nFlags +% k] = files[k] }
+            cArgv[2 +% nFlags +% nFiles] = 0
+            if DriverLlvmLink.spawnAndWait(selfBin, cArgv) == 0 {
+                DriverCliAux.printBatchTotal(passed: nFiles as u32, total: nFiles as u32, " files passed (batched)\n")
+                return 0
+            }
+            DriverFS.printStr("al test --batch: batch failed; falling back to per-file isolation...\n")
+        }
+        var passed: u32 = 0
+        for k in 0..nFiles {
+            cArgv[2 +% nFlags] = files[k]
+            cArgv[3 +% nFlags] = 0
+            let ok: bool = DriverLlvmLink.spawnAndWait(selfBin, cArgv) == 0
+            if ok { passed +%= 1 }
+            DriverFS.printStr(ok ? "[BATCH PASS] " : "[BATCH FAIL] ")
+            DriverFS.printStr(files[k] as Str)
+            DriverFS.printStr("\n")
+        }
+        DriverCliAux.printBatchTotal(passed: passed, total: nFiles as u32, " files passed\n")
+        passed == (nFiles as u32) ? 0 : 1
     }
 
     private static fun stepCliArg(
@@ -413,6 +419,8 @@ pub struct DriverCliAux {
             counts[1] = 1
             return 1
         }
+        let pgoP: Str = DriverLlvmOpt.pgoPathFromArg(arg)
+        if (pgoP as *u8)[0] != 0 { parsed[5] = pgoP as u64 }
         if DriverCliAux.parseOptOrEqFlag(arg, &optBox) { return 1 }
         if i +% 1 < nArgs {
             if DriverFS.strEquals(arg, "-o") || DriverFS.strEquals(arg, "--query") || DriverFS.strEquals(arg, "--filter") {
@@ -439,11 +447,9 @@ pub struct DriverCliAux {
         parsed[2] = "out.ll" as u64
         parsed[3] = "" as u64
         parsed[4] = argc > 2 ? argvPtr[2] : 0
+        parsed[5] = 0
         var i: usize = 2
-        let nArgs = argc as usize
-        for i < nArgs limit 1024 {
-            i +%= DriverCliAux.stepCliArg(argvPtr, i: i, nArgs: nArgs, &optBox, &parsed, &counts)
-        }
+        for i < (argc as usize) limit 1024 { i +%= DriverCliAux.stepCliArg(argvPtr, i: i, nArgs: argc as usize, &optBox, &parsed, &counts) }
         if counts[0] > 1 && counts[1] == 0 { parsed[0] = 0 }
         parsed[1] = optBox[0] as u64
     }
@@ -458,9 +464,7 @@ pub struct DriverCliAux {
         var bcur = Span<u32>(stack: 32)
         let symCnt: u32 = fileMeta[32_775]
         var totalBytes: u64 = 0
-        for idx in 0..fileCount {
-            totalBytes = totalBytes +% (srcMeta[(order[idx] as usize) *% 2 +% 1] as u64)
-        }
+        for idx in 0..fileCount { totalBytes +%= (srcMeta[(order[idx] as usize) *% 2 +% 1] as u64) }
         let t0: u64 = DriverFS.nowNs()
         var wordsSink: u64 = 0
         for _iter in 0..100 {
@@ -469,16 +473,12 @@ pub struct DriverCliAux {
                 let fi = order[idx] as usize
                 let mBase: usize = idx *% 8
                 let sOff = srcMeta[fi *% 2] as usize
-                let sLen = srcMeta[fi *% 2 +% 1] as usize
                 let tO = fileMeta[mBase] as usize
-                let tC = fileMeta[mBase +% 1] as usize
                 let aO = fileMeta[mBase +% 2] as usize
-                let aC = fileMeta[mBase +% 3] as usize
                 let eO = fileMeta[mBase +% 4] as usize
-                let eC = fileMeta[mBase +% 5] as usize
                 bcur[0] = 0
                 var bSlice: Span<u64> = binPool[bUsed..binPool.count]
-                bUsed = bUsed +% al1_emit_llvm_bin(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &bSlice, &bcur)
+                bUsed +%= al1_emit_llvm_bin(srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))], astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))], syms, symCnt, fileMeta[mBase +% 6], &bSlice, &bcur)
             }
             wordsSink +%= (bUsed as u64)
         }

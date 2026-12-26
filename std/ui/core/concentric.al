@@ -55,8 +55,8 @@ pub struct ConcentricMath: Sendable {
         inner.width > 0.0 && inner.height > 0.0
             && inner.x >= outer.x - 0.5
             && inner.y >= outer.y - 0.5
-            && inner.maxX() <= outer.maxX() + 0.5
-            && inner.maxY() <= outer.maxY() + 0.5
+            && inner.maxX <= outer.maxX + 0.5
+            && inner.maxY <= outer.maxY + 0.5
     }
 
     /// Computes exact 4-corner concentric radii (`R_inner = max(minRadius, R_outer - max(dx, dy))`)
@@ -64,8 +64,8 @@ pub struct ConcentricMath: Sendable {
     pub static fun cornerRadii(outer: Rect, outerRadii: ConcentricRadii, inner: Rect, minRadius: f32 = 0.0) -> ConcentricRadii {
         let dL: f32 = FloatMath.max(inner.x - outer.x, 0.0)
         let dT: f32 = FloatMath.max(inner.y - outer.y, 0.0)
-        let dR: f32 = FloatMath.max(outer.maxX() - inner.maxX(), 0.0)
-        let dB: f32 = FloatMath.max(outer.maxY() - inner.maxY(), 0.0)
+        let dR: f32 = FloatMath.max(outer.maxX - inner.maxX, 0.0)
+        let dB: f32 = FloatMath.max(outer.maxY - inner.maxY, 0.0)
         let floorR: f32 = FloatMath.max(FloatMath.sanitize(minRadius, fallback: 0.0), 0.0)
         ConcentricRadii(
             topLeft: ConcentricMath.clampForRect(FloatMath.max(outerRadii.topLeft - FloatMath.max(dL, dT), floorR), inner),
@@ -87,8 +87,8 @@ pub struct ConcentricMath: Sendable {
         }
         let dL: f32 = FloatMath.max(inner.x - outer.x, 0.0)
         let dT: f32 = FloatMath.max(inner.y - outer.y, 0.0)
-        let dR: f32 = FloatMath.max(outer.maxX() - inner.maxX(), 0.0)
-        let dB: f32 = FloatMath.max(outer.maxY() - inner.maxY(), 0.0)
+        let dR: f32 = FloatMath.max(outer.maxX - inner.maxX, 0.0)
+        let dB: f32 = FloatMath.max(outer.maxY - inner.maxY, 0.0)
         let dH: f32 = FloatMath.min(dL, dR)
         let dV: f32 = FloatMath.min(dT, dB)
         let nearCorner: bool = dH <= oR && dV <= oR

@@ -107,7 +107,7 @@ pub struct WindowStyle: Sendable {
     }
 
     /// Returns `true` when nothing behind the window can show through.
-    pub fun isOpaque() -> bool {
+    pub var isOpaque: bool {
         self.kind == WindowMaterialKind.opaque || (self.kind == WindowMaterialKind.translucentColor && (self.tintRGBA & 255) == 255)
     }
 }
@@ -117,7 +117,7 @@ suite "WindowStyle Presets & Opacity Classification" {
         let solid: WindowStyle = .solidOpaque
         let glass: WindowStyle = .regularGlass
         let clear: WindowStyle = .clearLiquidGlass
-        expect(solid.opaqueSurface && solid.isOpaque())
+        expect(solid.opaqueSurface && solid.isOpaque)
         expect(!glass.opaqueSurface && !glass.clearGlass)
         expect(!clear.opaqueSurface && clear.clearGlass)
     }

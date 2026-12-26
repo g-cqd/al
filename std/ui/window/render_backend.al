@@ -121,48 +121,48 @@ pub linear struct RenderSurface {
             styleMask: styleMask, transparentTitlebar: transparentTitlebar
         )
         let bd = WindowBackdropHost()
-        if gw.isValid() {
-            unsafe { bd.apply(style, nsWindow: unsafe { gw.rawNSWindow() }, contentLayer: unsafe { gw.rawMetalLayer() }) }
+        if gw.isValid {
+            unsafe { bd.apply(style, nsWindow: unsafe { gw.rawNSWindow }, contentLayer: unsafe { gw.rawMetalLayer }) }
         }
         RenderSurface(backend: resolved, gpuWindow: gw, cpuWindow: CPUWindow.invalidHandle(), backdrop: bd)
     }
 
     /// Returns `true` if the underlying window backend initialized cleanly.
-    pub fun isValid() -> bool {
-        self.backend == RenderBackend.cpuSoftware ? self.cpuWindow.isValid() : self.gpuWindow.isValid()
+    pub var isValid: bool {
+        self.backend == RenderBackend.cpuSoftware ? self.cpuWindow.isValid : self.gpuWindow.isValid
     }
 
     /// Returns `true` while the window stays visible on screen.
-    pub fun isOpen() -> bool {
-        self.backend == RenderBackend.cpuSoftware ? self.cpuWindow.isOpen() : self.gpuWindow.isOpen()
+    pub var isOpen: bool {
+        self.backend == RenderBackend.cpuSoftware ? self.cpuWindow.isOpen : self.gpuWindow.isOpen
     }
 
     /// Current logical content size in points.
-    pub fun contentSize() -> Size {
-        self.backend == RenderBackend.cpuSoftware ? self.cpuWindow.contentSize() : self.gpuWindow.contentSize()
+    pub var contentSize: Size {
+        self.backend == RenderBackend.cpuSoftware ? self.cpuWindow.contentSize : self.gpuWindow.contentSize
     }
 
     /// Current Retina backing scale (`1.0..4.0`).
-    pub fun backingScale() -> f32 {
-        self.backend == RenderBackend.cpuSoftware ? self.cpuWindow.backingScale() : self.gpuWindow.backingScale()
+    pub var backingScale: f32 {
+        self.backend == RenderBackend.cpuSoftware ? self.cpuWindow.backingScale : self.gpuWindow.backingScale
     }
 
     /// Active display refresh rate in Hz (`120.0` ProMotion, `60.0` standard).
-    pub fun refreshRateHz() -> f32 {
-        self.backend == RenderBackend.cpuSoftware ? self.cpuWindow.refreshRateHz() : self.gpuWindow.refreshRateHz()
+    pub var refreshRateHz: f32 {
+        self.backend == RenderBackend.cpuSoftware ? self.cpuWindow.refreshRateHz : self.gpuWindow.refreshRateHz
     }
 
-    /// Native display frame interval in seconds (`1.0 / refreshRateHz()`).
-    pub fun frameInterval() -> f64 {
-        self.backend == RenderBackend.cpuSoftware ? self.cpuWindow.frameInterval() : self.gpuWindow.frameInterval()
+    /// Native display frame interval in seconds (`1.0 / refreshRateHz`).
+    pub var frameInterval: f64 {
+        self.backend == RenderBackend.cpuSoftware ? self.cpuWindow.frameInterval : self.gpuWindow.frameInterval
     }
 
     /// Applies Sunset / AemiFX `WindowStyle` (materials, Liquid Glass, custom window blur) on EITHER backend.
     pub fun setWindowStyle(_ style: WindowStyle) {
         if self.backend == RenderBackend.cpuSoftware {
             self.cpuWindow.setWindowStyle(style)
-        } else if self.gpuWindow.isValid() {
-            unsafe { self.backdrop.apply(style, nsWindow: unsafe { self.gpuWindow.rawNSWindow() }, contentLayer: unsafe { self.gpuWindow.rawMetalLayer() }) }
+        } else if self.gpuWindow.isValid {
+            unsafe { self.backdrop.apply(style, nsWindow: unsafe { self.gpuWindow.rawNSWindow }, contentLayer: unsafe { self.gpuWindow.rawMetalLayer }) }
         }
     }
 
@@ -181,8 +181,8 @@ pub linear struct RenderSurface {
     /// Presents a `DisplayList` through whichever backend is active (`Metal GPU` OR `Pure-CPU Framebuffer`).
     pub fun presentDisplayList(_ dl: DisplayList, clearRGBA: u32 = 0x1010_15FF, synchronous: bool = false) -> bool {
         if self.backend == RenderBackend.cpuSoftware {
-            let sz: Size = self.cpuWindow.contentSize()
-            let scale: f32 = self.cpuWindow.backingScale()
+            let sz: Size = self.cpuWindow.contentSize
+            let scale: f32 = self.cpuWindow.backingScale
             let pw = FloatMath.clamp(sz.width * scale + 0.5, lower: 16.0, upper: 4096.0) as u32
             let ph = FloatMath.clamp(sz.height * scale + 0.5, lower: 16.0, upper: 4096.0) as u32
             let fb = Framebuffer(width: pw, height: ph)

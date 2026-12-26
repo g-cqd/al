@@ -6,7 +6,7 @@
 ///
 /// ```al
 /// let inv: NativeWindow = NativeWindow.invalid()
-/// let open: bool = inv.isOpen()
+/// let open: bool = inv.isOpen
 /// inv.close()
 /// !open
 /// ```
@@ -55,7 +55,7 @@ struct WindowEvents {
         sf[7] = (width as f64) * scale
         sf[8] = (height as f64) * scale
         sf[9] = scale
-        su[11] = resizeDel.rawAddress()
+        su[11] = resizeDel.rawAddress
         scratch
     }
 
@@ -69,18 +69,18 @@ struct WindowEvents {
         let gpuBuf: ObjCObject = device.send2UInt("newBufferWithLength:options:", bytes, 0)
         let tex = ObjCObject.fromRaw(
             MetalUIRenderer.buildR8AtlasTexture(
-                gpuBuffer: gpuBuf.rawAddress(), pixels: atlas.rawPixels(), width: atlas.width, height: atlas.height
+                gpuBuffer: gpuBuf.rawAddress, pixels: atlas.rawPixels(), width: atlas.width, height: atlas.height
             )
         )
-        if gpuBuf.isNull() || tex.isNull() {
+        if gpuBuf.isNull || tex.isNull {
             tex.releaseObject()
             gpuBuf.releaseObject()
             return false
         }
         WindowEvents.releaseCustomAtlas(scratch)
         var su: *u64 = scratch
-        su[12] = gpuBuf.rawAddress()
-        su[13] = tex.rawAddress()
+        su[12] = gpuBuf.rawAddress
+        su[13] = tex.rawAddress
         su[14] = atlas.headerAddress()
         su[15] = atlas.version()
         true
@@ -117,41 +117,41 @@ pub linear struct NativeWindow {
         let cap: u32 = ((maxCommands > 0 && maxCommands <= 65_532 ? maxCommands : 2048) + 3) & 0xFFFF_FFFC
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let device: ObjCObject = unsafe { ObjCRuntime.metalDevice() }
-        if device.isNull() {
+        if device.isNull {
             return NativeWindow.invalid()
         }
         let queue: ObjCObject = unsafe { device.send0("newCommandQueue") }
-        let pipeline: u64 = unsafe { MetalUIRenderer.buildPipeline(device: unsafe { device.rawAddress() }) }
-        let atlasBuffer: u64 = unsafe { device.send2UInt("newBufferWithLength:options:", 32_768, 0).rawAddress() }
+        let pipeline: u64 = unsafe { MetalUIRenderer.buildPipeline(device: unsafe { device.rawAddress }) }
+        let atlasBuffer: u64 = unsafe { device.send2UInt("newBufferWithLength:options:", 32_768, 0).rawAddress }
         let atlasTexture: u64 = unsafe { MetalUIRenderer.buildAtlasTexture(atlasBuffer: atlasBuffer) }
-        let cmdGpu: u64 = unsafe { device.send2UInt("newBufferWithLength:options:", (cap as u64) * 64 * 3, 0).rawAddress() }
+        let cmdGpu: u64 = unsafe { device.send2UInt("newBufferWithLength:options:", (cap as u64) * 64 * 3, 0).rawAddress }
         let app: ObjCObject = unsafe { ObjCRuntime.lookupClass("NSApplication", image: .appKit).send0("sharedApplication") }
-        let coreOK: bool = WindowEvents.allNonZero(unsafe { queue.rawAddress() }, pipeline, atlasTexture, cmdGpu, unsafe { app.rawAddress() })
+        let coreOK: bool = WindowEvents.allNonZero(unsafe { queue.rawAddress }, pipeline, atlasTexture, cmdGpu, unsafe { app.rawAddress })
         let nsWin: ObjCObject = unsafe { ObjCObject.fromRaw(
                 coreOK
                 ? MetalUIRenderer.createNSWindow(
-                    app: unsafe { app.rawAddress() }, width: clampedW, height: clampedH,
+                    app: unsafe { app.rawAddress }, width: clampedW, height: clampedH,
                     styleMask: styleMask, transparentTitlebar: transparentTitlebar
                 )
                 : 0
             ) }
         let view: ObjCObject = unsafe { nsWin.send0("contentView") }
-        let layer: ObjCObject = nsWin.isValid() ? unsafe { ObjCRuntime.lookupClass("CAMetalLayer", image: .quartzCore).send0("layer") } : ObjCObject.null()
-        if view.isNull() || layer.isNull() {
-            if nsWin.isValid() {
+        let layer: ObjCObject = nsWin.isValid ? unsafe { ObjCRuntime.lookupClass("CAMetalLayer", image: .quartzCore).send0("layer") } : ObjCObject.null()
+        if view.isNull || layer.isNull {
+            if nsWin.isValid {
                 unsafe { nsWin.callVoid("close") }
                 unsafe { nsWin.releaseObject() }
             }
             unsafe { MetalUIRenderer.releaseHandles(
-                    device: unsafe { device.rawAddress() }, queue: unsafe { queue.rawAddress() }, pipeline: pipeline,
+                    device: unsafe { device.rawAddress }, queue: unsafe { queue.rawAddress }, pipeline: pipeline,
                     atlasBuffer: atlasBuffer, atlasTexture: atlasTexture, commandBuffer: cmdGpu
                 ) }
             return NativeWindow.invalid()
         }
         let _retainedLayer: ObjCObject = unsafe { layer.retainObject() }
         let scale: f64 = unsafe { MetalUIRenderer.configureWindowAndLayer(
-                app: unsafe { app.rawAddress() }, nsWindow: unsafe { nsWin.rawAddress() }, contentView: unsafe { view.rawAddress() },
-                metalLayer: unsafe { layer.rawAddress() }, device: unsafe { device.rawAddress() }, title: title, width: clampedW, height: clampedH
+                app: unsafe { app.rawAddress }, nsWindow: unsafe { nsWin.rawAddress }, contentView: unsafe { view.rawAddress },
+                metalLayer: unsafe { layer.rawAddress }, device: unsafe { device.rawAddress }, title: title, width: clampedW, height: clampedH
             ) }
         let mode: ObjCObject = unsafe { ObjCRuntime.nsString("kCFRunLoopDefaultMode").retainObject() }
         let scratch: u64 = unsafe { WindowEvents.allocScratch(nsWindow: nsWin, width: clampedW, height: clampedH, scale: scale) }
@@ -173,18 +173,18 @@ pub linear struct NativeWindow {
     }
 
     /// Returns `true` when the native window and Metal pipeline initialized cleanly.
-    pub fun isValid() -> bool {
-        self.nsWindow.isValid() && self.metalLayer.isValid() && self.pipeline != 0 && self.queue.isValid()
+    pub var isValid: bool {
+        self.nsWindow.isValid && self.metalLayer.isValid && self.pipeline != 0 && self.queue.isValid
     }
 
     /// Returns `true` while the user has not closed the window.
-    pub fun isOpen() -> bool {
-        self.isValid() && unsafe { self.nsWindow.callBool("isVisible") }
+    pub var isOpen: bool {
+        self.isValid && unsafe { self.nsWindow.callBool("isVisible") }
     }
 
     /// Binds a dynamic `R8` `FontAtlas` (Inter / SF Pro) to this window's Metal GPU texture slot.
     pub fun setFontAtlas(_ atlas: FontAtlas) -> bool {
-        if !self.isValid() || self.scratch == 0 {
+        if !self.isValid || self.scratch == 0 {
             return false
         }
         unsafe { WindowEvents.bindR8Atlas(device: self.device, scratch: self.scratch, atlas) }
@@ -192,7 +192,7 @@ pub linear struct NativeWindow {
 
     /// Synchronizes any newly on-demand-rasterized glyphs in `atlas` to the GPU (`0` work if unchanged).
     pub fun syncFontAtlas(_ atlas: FontAtlas) {
-        if !self.isValid() || self.scratch == 0 {
+        if !self.isValid || self.scratch == 0 {
             return
         }
         var su: *u64 = self.scratch
@@ -216,7 +216,7 @@ pub linear struct NativeWindow {
 
     /// Updates the native window title bar text.
     pub fun setTitle(_ title: Str) {
-        if !self.isValid() {
+        if !self.isValid {
             return
         }
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
@@ -224,8 +224,8 @@ pub linear struct NativeWindow {
     }
 
     /// Current logical content size in points (tracks live window resize).
-    pub fun contentSize() -> Size {
-        if !self.isValid() || self.scratch == 0 {
+    pub var contentSize: Size {
+        if !self.isValid || self.scratch == 0 {
             return Size(width: 0.0, height: 0.0)
         }
         unsafe { self.contentView.callRect("bounds", scratch: self.scratch) }
@@ -234,27 +234,27 @@ pub linear struct NativeWindow {
     }
 
     /// Current HiDPI backing scale factor clamped into `[1.0, 4.0]`.
-    pub fun backingScale() -> f32 {
-        self.isValid() ? (unsafe { MetalUIRenderer.clampedScale(nsWindow: self.nsWindow.rawAddress()) } as f32) : 1.0
+    pub var backingScale: f32 {
+        self.isValid ? (unsafe { MetalUIRenderer.clampedScale(nsWindow: self.nsWindow.rawAddress) } as f32) : 1.0
     }
-    /// Returns an inert handle (`isValid() == false`) for interchangeable backend composition.
+    /// Returns an inert handle (`isValid == false`) for interchangeable backend composition.
     pub static fun invalidHandle() -> NativeWindow { NativeWindow.invalid() }
     /// Raw `NSWindow` pointer for `WindowBackdropHost` integration (`effects unsafe`).
-    pub fun rawNSWindow() -> u64 spec { effects unsafe } { self.nsWindow.rawAddress() }
+    pub var rawNSWindow: u64 spec { effects unsafe } { self.nsWindow.rawAddress }
     /// Raw `CAMetalLayer` pointer for `WindowBackdropHost` integration (`effects unsafe`).
-    pub fun rawMetalLayer() -> u64 spec { effects unsafe } { self.metalLayer.rawAddress() }
+    pub var rawMetalLayer: u64 spec { effects unsafe } { self.metalLayer.rawAddress }
     /// Active display refresh rate in Hz (`120.0` on ProMotion, `60.0` on standard panels).
-    pub fun refreshRateHz() -> f32 {
-        unsafe { MetalUIRenderer.refreshRateHz(nsWindow: self.nsWindow.rawAddress()) }
+    pub var refreshRateHz: f32 {
+        unsafe { MetalUIRenderer.refreshRateHz(nsWindow: self.nsWindow.rawAddress) }
     }
-    /// Native display frame interval in seconds (`1.0 / refreshRateHz()`).
-    pub fun frameInterval() -> f64 { 1.0 / (self.refreshRateHz() as f64) }
+    /// Native display frame interval in seconds (`1.0 / refreshRateHz`).
+    pub var frameInterval: f64 { 1.0 / (self.refreshRateHz as f64) }
     /// Polls one pending macOS AppKit event without blocking.
     pub fun pollEvent() -> UIEvent { self.waitEvent(timeoutSeconds: 0.0) }
 
     /// Waits up to `timeoutSeconds` in AppKit's event loop AND invokes `onResize` synchronously on live resize.
     pub fun waitEventLive(timeoutSeconds: f64, _ onResize: () -> void) -> UIEvent {
-        if !self.isValid() {
+        if !self.isValid {
             return UIEvent.none()
         }
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
@@ -265,14 +265,14 @@ pub linear struct NativeWindow {
         : ObjCObject.null()
         let event: ObjCObject = unsafe { self.app.send4UInt(
                 "nextEventMatchingMask:untilDate:inMode:dequeue:",
-                0xFFFF_FFFF_FFFF_FFFF, unsafe { untilDate.rawAddress() }, unsafe { self.runLoopMode.rawAddress() }, 1
+                0xFFFF_FFFF_FFFF_FFFF, unsafe { untilDate.rawAddress }, unsafe { self.runLoopMode.rawAddress }, 1
             ) }
-        if event.isNull() {
-            return self.isOpen() ? UIEvent.none() : UIEvent(kind: EventKind.windowClosed, x: 0.0, y: 0.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
+        if event.isNull {
+            return self.isOpen ? UIEvent.none() : UIEvent(kind: EventKind.windowClosed, x: 0.0, y: 0.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
         }
         let translated: UIEvent = unsafe { AppKitEvents.translate(
-                event: unsafe { event.rawAddress() }, nsWindow: unsafe { self.nsWindow.rawAddress() },
-                nsType: event.callUInt64("type"), scratch: self.scratch, size: self.contentSize()
+                event: unsafe { event.rawAddress }, nsWindow: unsafe { self.nsWindow.rawAddress },
+                nsType: event.callUInt64("type"), scratch: self.scratch, size: self.contentSize
             ) }
         unsafe { ObjCRuntime.sendEventWithResize(self.app, event, onResize) }
         unsafe { self.app.callVoid("updateWindows") }
@@ -286,12 +286,12 @@ pub linear struct NativeWindow {
 
     /// Renders `displayList` onto the next `CAMetalLayer` drawable using packed `clearRGBA`.
     pub fun presentRGBA(_ displayList: DisplayList, clearRGBA: u32, synchronous: bool = false) -> bool {
-        if !self.isValid() || self.scratch == 0 {
+        if !self.isValid || self.scratch == 0 {
             return false
         }
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
-        let size: Size = self.contentSize()
-        let scale: f64 = unsafe { MetalUIRenderer.clampedScale(nsWindow: self.nsWindow.rawAddress()) }
+        let size: Size = self.contentSize
+        let scale: f64 = unsafe { MetalUIRenderer.clampedScale(nsWindow: self.nsWindow.rawAddress) }
         let pw: f64 = (FloatMath.max(size.width, 1.0) as f64) * scale
         let ph: f64 = (FloatMath.max(size.height, 1.0) as f64) * scale
         unsafe { WindowEvents.syncDrawableSize(metalLayer: self.metalLayer, scratch: self.scratch, pixelWidth: pw, pixelHeight: ph, scale: scale) }
@@ -300,13 +300,13 @@ pub linear struct NativeWindow {
         }
         let drawable: ObjCObject = unsafe { self.metalLayer.send0("nextDrawable") }
         let pass: u64 = unsafe { MetalUIRenderer.prepareClearPassRGBA(
-                drawable: drawable.rawAddress(), red: (((clearRGBA >> 24) & 255) as f64) / 255.0,
+                drawable: drawable.rawAddress, red: (((clearRGBA >> 24) & 255) as f64) / 255.0,
                 green: (((clearRGBA >> 16) & 255) as f64) / 255.0, blue: (((clearRGBA >> 8) & 255) as f64) / 255.0,
                 alpha: ((clearRGBA & 255) as f64) / 255.0
             ) }
         let cmdBuf: ObjCObject = pass != 0 ? unsafe { self.queue.send0("commandBuffer") } : ObjCObject.null()
-        let enc: ObjCObject = cmdBuf.isValid() ? unsafe { cmdBuf.send1UInt("renderCommandEncoderWithDescriptor:", pass) } : ObjCObject.null()
-        if enc.isNull() {
+        let enc: ObjCObject = cmdBuf.isValid ? unsafe { cmdBuf.send1UInt("renderCommandEncoderWithDescriptor:", pass) } : ObjCObject.null()
+        if enc.isNull {
             if synchronous {
                 unsafe { self.metalLayer.callVoidUInt("setPresentsWithTransaction:", 0) }
             }
@@ -321,15 +321,15 @@ pub linear struct NativeWindow {
         }
         let customAtlas: u64 = unsafe { (self.scratch as *u64)[13] }
         unsafe { MetalUIRenderer.encodeDraw(
-                encoder: enc.rawAddress(), pipeline: self.pipeline,
+                encoder: enc.rawAddress, pipeline: self.pipeline,
                 atlasTexture: customAtlas != 0 ? customAtlas : self.atlasTexture,
                 commandGpuBuffer: self.commandGpuBuffer, commandCapacity: self.commandCapacity,
                 scratch: self.scratch, displayList
             ) }
         unsafe { enc.callVoid("endEncoding") }
         unsafe { MetalUIRenderer.commitDrawable(
-                metalLayer: self.metalLayer.rawAddress(), commandBuffer: cmdBuf.rawAddress(),
-                drawable: drawable.rawAddress(), synchronous: synchronous
+                metalLayer: self.metalLayer.rawAddress, commandBuffer: cmdBuf.rawAddress,
+                drawable: drawable.rawAddress, synchronous: synchronous
             ) }
         true
     }
@@ -345,14 +345,14 @@ pub linear struct NativeWindow {
     /// Consumes and releases the native window, Metal pipeline, textures, and scratch memory.
     pub consuming fun close() {
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
-        if self.nsWindow.isValid() {
+        if self.nsWindow.isValid {
             unsafe { self.nsWindow.callVoidUInt("setDelegate:", 0) }
             unsafe { self.nsWindow.callVoid("close") }
             unsafe { self.nsWindow.releaseObject() }
         }
         unsafe { self.metalLayer.releaseObject() }
         unsafe { MetalUIRenderer.releaseHandles(
-                device: self.device.rawAddress(), queue: self.queue.rawAddress(), pipeline: self.pipeline,
+                device: self.device.rawAddress, queue: self.queue.rawAddress, pipeline: self.pipeline,
                 atlasBuffer: self.atlasBuffer, atlasTexture: self.atlasTexture, commandBuffer: self.commandGpuBuffer
             ) }
         unsafe { self.runLoopMode.releaseObject() }

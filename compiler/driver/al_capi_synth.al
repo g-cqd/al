@@ -276,6 +276,29 @@ pub struct DriverCapiSynth {
         }
     }
 
+    /// Returns the runtime symbol name for `Simd2<f64>` & `Simd8<u16>` synthetic tokens (`0xFFFF_FF70..0xFFFF_FF80`).
+    private static fun synthSimd2F64Or8Name(_ nameTok: u32) -> Str
+    spec { effects no_alloc, no_recursion } {
+        switch nameTok {
+            case 0xFFFF_FF70 { "Simd2F64__make" }
+            case 0xFFFF_FF71 { "Simd2F64__splat" }
+            case 0xFFFF_FF72 { "Simd2F64__lane" }
+            case 0xFFFF_FF73 { "Simd2__add_f64" }
+            case 0xFFFF_FF74 { "Simd2__sub_f64" }
+            case 0xFFFF_FF75 { "Simd2__mul_f64" }
+            case 0xFFFF_FF76 { "Simd2__div_f64" }
+            case 0xFFFF_FF78 { "Simd8__make" }
+            case 0xFFFF_FF79 { "Simd8__splat" }
+            case 0xFFFF_FF7A { "Simd8__lane" }
+            case 0xFFFF_FF7B { "Simd8__add" }
+            case 0xFFFF_FF7C { "Simd8__sub" }
+            case 0xFFFF_FF7D { "Simd8__mul" }
+            case 0xFFFF_FF7E { "Simd8__and" }
+            case 0xFFFF_FF7F { "Simd8__or" }
+            default { "Simd8__xor" }
+        }
+    }
+
     /// Resolves synthetic runtime tokens in `0xFFFF_FF10..0xFFFF_FF9F`.
     pub static fun synthModernOrAtomicName(_ nameTok: u32) -> Str
     spec {
@@ -295,6 +318,9 @@ pub struct DriverCapiSynth {
         }
         if nameTok <= 0xFFFF_FF6F {
             return DriverCapiSynth.synthModernSpellingName(nameTok)
+        }
+        if nameTok <= 0xFFFF_FF80 {
+            return DriverCapiSynth.synthSimd2F64Or8Name(nameTok)
         }
         DriverCapiSynth.synthCtOrPtrName(nameTok)
     }

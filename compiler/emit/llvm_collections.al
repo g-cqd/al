@@ -177,6 +177,34 @@ pub struct LlvmCollections {
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF33, pa, pt, argc: 2, returnType: LlvmTy.spanU8())
     }
 
+    /// Resolves `Owner.count` as either a plain method (`count()`) or a computed-property getter (`pub var count: usize`, `count_ov9b1` with `symGetterBit`) and calls it with exact receiver ABI coercion (`t669`).
+    private static fun emitCountCall(
+        _ syms: Span<u64>, ownerPref: u64, recvVal: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        var key: u64 = LlvmCollections.hashSuffix(ownerPref, b"count")
+        var sym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], key)
+        if sym == 0xFFFF_FFFF {
+            let gk: u64 = LlvmCollections.hashSuffix(ownerPref, b"count_ov9b1")
+            let gs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], gk)
+            if gs != 0xFFFF_FFFF && SemaTable.symbolIsComputedGetter(syms, gs) {
+                key = gk
+                sym = gs
+            }
+        }
+        var argV: LlvmVal = recvVal
+        if sym != 0xFFFF_FFFF {
+            let p0Ty: LlvmTy = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, sym, 0))
+            if recvVal.ty.id == 6 && p0Ty.id != 6 { argV = LlvmBuilder.load(&ir, &bst, recvVal, p0Ty) }
+            else if p0Ty.id == 6 && recvVal.ty.id != 6 { argV = LlvmObjOps.ensureObjPtr(recvVal, &ir, &bst) }
+        }
+        var ca = Span<u32>(stack: 1)
+        var ct = Span<u32>(stack: 1)
+        ca[0] = argV.reg
+        ct[0] = argV.ty.id
+        LlvmCollections.callHash(key, ca, ct, argc: 1, retTy: LlvmTy.i64(), &ir, &bst, &cpool)
+    }
+
     /// Appends all elements of `srcVal` (`Span<u8>` or `String`/`Array` `%al_obj`) into `arrSlot` (`ptr` to `Array`).
     pub static fun emitAppendSpread(
         _ syms: Span<u64>, arrSlot: LlvmVal, srcVal: LlvmVal, srcPref: u64,
@@ -188,11 +216,7 @@ pub struct LlvmCollections {
         if isSpan {
             lenV = LlvmBuilder.spanLength(&ir, &bst, srcVal)
         } else if srcPref != 0 {
-            var ca = Span<u32>(stack: 1)
-            var ct = Span<u32>(stack: 1)
-            ca[0] = srcPtr.reg
-            ct[0] = srcPtr.ty.id
-            lenV = LlvmCollections.callHash(LlvmCollections.hashSuffix(srcPref, b"count"), ca, ct, argc: 1, retTy: LlvmTy.i64(), &ir, &bst, &cpool)
+            lenV = LlvmCollections.emitCountCall(syms, ownerPref: srcPref, recvVal: srcPtr, &ir, &bst, &cpool)
         } else {
             return
         }
@@ -213,17 +237,15 @@ pub struct LlvmCollections {
         LlvmBuilder.label(&ir, &bst, le)
     }
 
-    /// Builds a `String` from an `Array` (`String(a1)`).
-    pub static fun emitStringFromArray(arrVal: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
+    /// Builds a `String` from an `Array` (`String(a1)`), supporting both `Array.count()` and `pub var count: usize` (`t669`).
+    pub static fun emitStringFromArray(_ syms: Span<u64>, arrVal: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         var ar = Span<u32>(stack: 2)
         var at = Span<u32>(stack: 2)
         let s0: LlvmVal = LlvmCollections.callHash(0x981E_7F11_F3C9_407F, ar, at, argc: 0, retTy: LlvmTy.userObject(), &ir, &bst, &cpool)
         let sSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
         LlvmBuilder.store(&ir, &bst, s0, into: sSlot, ty: LlvmTy.userObject())
         let arrPtr: LlvmVal = LlvmObjOps.ensureObjPtr(arrVal, &ir, &bst)
-        ar[0] = arrPtr.reg
-        at[0] = arrPtr.ty.id
-        let lenV: LlvmVal = LlvmCollections.callHash(0x8967_9497_BFD4_E2D7, ar, at, argc: 1, retTy: LlvmTy.i64(), &ir, &bst, &cpool)
+        let lenV: LlvmVal = LlvmCollections.emitCountCall(syms, ownerPref: LlvmCollections.arrayPrefixHash(), recvVal: arrPtr, &ir, &bst, &cpool)
         let iSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64())
         LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), into: iSlot, ty: LlvmTy.i64())
         let lc: u32 = LlvmBuilder.nextLabel(&bst)
@@ -336,7 +358,7 @@ pub struct LlvmCollections {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         if kind == 2 {
-            return LlvmCollections.emitStringFromArray(arrVal: srcVal, &ir, &bst, &cpool)
+            return LlvmCollections.emitStringFromArray(syms, arrVal: srcVal, &ir, &bst, &cpool)
         }
         let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
         LlvmBuilder.store(&ir, &bst, LlvmCollections.emitArrayEmpty(&ir, &bst, &cpool), into: slot, ty: LlvmTy.userObject())

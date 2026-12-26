@@ -363,7 +363,7 @@ pub struct DriverLlvmPco {
         let np: u64 = DriverCapiNames.c2(syms[8], callee, lenBox.rawPtr as u64)
         let n = lenBox[0] as usize
         if np == 0 || n < 12 { return false }
-        let s: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(np as Str, n) }
+        let s: Span<u8> = unsafe { Span(np as *u8, count: n) }
         s[0] == 'l' && ((s[5] == 'l' && s[6] == 'i') || (s[5] == 'm' && s[6] == 'e'))
     }
 

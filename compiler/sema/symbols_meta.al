@@ -115,6 +115,7 @@ pub struct SemaMeta {
             case 0x657A697375 { SemaTy.typeUsize() } // usize
             case 0x727453 { SemaTy.typeString() } // Str
             case 0x3631646D6953 { SemaTy.typeSimd16() } // Simd16
+            case 0x38646D6953 { SemaTy.typeSimd8U16() } // Simd8
             case 0x34646D6953 { SemaTy.typeSimd4() } // Simd4
             case 0x32646D6953 { SemaTy.typeSimd2() } // Simd2
             case 0x79546D766C4C { 13 } // LlvmTy
@@ -130,6 +131,9 @@ pub struct SemaMeta {
         }
         if w == 0x34646D6953 && len == 5 && SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode)) == SemaTy.typeF32() {
             return SemaTy.typeSimd4F32()
+        }
+        if w == 0x32646D6953 && len == 5 && SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode)) == SemaTy.typeF64() {
+            return SemaTy.typeSimd2F64()
         }
         SemaMeta.resolveTypeWord(w)
     }
@@ -408,7 +412,7 @@ pub struct SemaMeta {
             let s: u32 = SemaMeta.lookup(syms, symbolCount: symCount, SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerToken))
             let mb: usize = ((s as usize) *% SemaMeta.symStride(syms)) +% 1
             if s != 0xFFFF_FFFF && mb < syms.count && SemaMeta.metadataFlags(syms[mb]) == 0x80 && SemaMeta.metadataReturnType(syms[mb]) != SemaTy.typeUser() {
-                return SemaTy.typeU32()
+                return SemaMeta.metadataReturnType(syms[mb])
             }
         }
         SemaTy.typeUser()

@@ -71,7 +71,7 @@ pub struct FontBookLayout {
     }
     /// Maximum valid vertical scroll offset for the virtualized character grid.
     pub static fun maxGridScroll(_ cov: UnicodeCoverage, cols: u32, gridH: f32) -> f32 {
-        let n: u32 = cov.count()
+        let n: u32 = cov.count
         let rows: u32 = cols == 0 ? 0 : ((n +% cols -% 1) / cols)
         FloatMath.max((rows as f32) * FontBookLayout.cellPitch() + 24.0 - gridH, 0.0)
     }
@@ -193,7 +193,7 @@ pub struct FontBookViews {
         let _t1: f32 = FontDraw.drawText(dl, atlas, "Characters", x: seg.x + halfW + 26.0, baselineY: seg.y + 19.5, fontSize: 12.5, rgba: c1, scale: scale, fontSlot: 0)
         FontBookViews.paintStylePills(dl, atlas, idx, st, sx: sx, w: w, scale: scale)
         var chBuf = Span<u8>(capacity: 12)
-        let chL: usize = FontDraw.formatU32(cov.count(), &chBuf)
+        let chL: usize = FontDraw.formatU32(cov.count, &chBuf)
         let numX: f32 = w - 62.0 - (chL as f32) * 7.2
         let numW: f32 = FontDraw.drawBytes(dl, atlas, chBuf, count: chL, x: numX, baselineY: 66.0, fontSize: 11.5, rgba: FontBookViews.rgba(130, 198, 255, 255), scale: scale, fontSlot: 0)
         let _cl: f32 = FontDraw.drawText(dl, atlas, "chars", x: numX + numW + 5.0, baselineY: 66.0, fontSize: 11.5, rgba: FontBookViews.rgba(142, 148, 166, 255), scale: scale, fontSlot: 0)
@@ -240,7 +240,7 @@ pub struct FontBookViews {
         let _m2: f32 = FontDraw.drawText(dl, atlas, "Glyphs:", x: x0 + 130.0, baselineY: y + 52.0, fontSize: 12.0, rgba: FontBookViews.rgba(130, 136, 154, 255), scale: scale, fontSlot: 0)
         let _v2: f32 = FontDraw.drawBytes(dl, atlas, nb, count: FontDraw.formatU32(st.faceGlyphs, &nb), x: x0 + 180.0, baselineY: y + 52.0, fontSize: 12.5, rgba: FontBookViews.rgba(240, 244, 252, 255), scale: scale, fontSlot: 0)
         let _m3: f32 = FontDraw.drawText(dl, atlas, "Unicode Mapped:", x: x0 + 258.0, baselineY: y + 52.0, fontSize: 12.0, rgba: FontBookViews.rgba(130, 136, 154, 255), scale: scale, fontSlot: 0)
-        let _v3: f32 = FontDraw.drawBytes(dl, atlas, nb, count: FontDraw.formatU32(cov.count(), &nb), x: x0 + 368.0, baselineY: y + 52.0, fontSize: 12.5, rgba: FontBookViews.rgba(56, 189, 248, 255), scale: scale, fontSlot: 0)
+        let _v3: f32 = FontDraw.drawBytes(dl, atlas, nb, count: FontDraw.formatU32(cov.count, &nb), x: x0 + 368.0, baselineY: y + 52.0, fontSize: 12.5, rgba: FontBookViews.rgba(56, 189, 248, 255), scale: scale, fontSlot: 0)
         dl.popClip()
     }
     private static fun paintMinimapTick(_ dl: DisplayList, _ atlas: FontAtlas, mm: Rect, innerTop: f32, rowH: f32, bIdx: f32, lbl: Str, scale: f32) {
@@ -258,7 +258,7 @@ pub struct FontBookViews {
         let innerH: f32 = FloatMath.max(mm.height - 24.0, 32.0)
         let barX: f32 = mm.x + 44.0
         let maxBarW: f32 = FloatMath.max(mm.width - 52.0, 12.0)
-        let invMax: f32 = 1.0 / FloatMath.max(cov.maxBucketDensity() as f32, 1.0)
+        let invMax: f32 = 1.0 / FloatMath.max(cov.maxBucketDensity as f32, 1.0)
         let rowH: f32 = innerH / 256.0
         for b in 0..256 {
             let d: u32 = cov.bucketDensity(b as u32)
@@ -275,12 +275,12 @@ pub struct FontBookViews {
         FontBookViews.paintMinimapTick(dl, atlas, mm: mm, innerTop: innerTop, rowH: rowH, bIdx: 144.0, lbl: "C000", scale: scale)
         FontBookViews.paintMinimapTick(dl, atlas, mm: mm, innerTop: innerTop, rowH: rowH, bIdx: 168.0, lbl: "E000", scale: scale)
         FontBookViews.paintMinimapTick(dl, atlas, mm: mm, innerTop: innerTop, rowH: rowH, bIdx: 192.0, lbl: "10000", scale: scale)
-        let n: u32 = cov.count()
+        let n: u32 = cov.count
         if n > 0 {
             let b0: u32 = UnicodeCoverage.bucketForCodePoint(cov.codePointAt(firstVisIdx < n ? firstVisIdx : (n - 1)))
             let b1: u32 = UnicodeCoverage.bucketForCodePoint(cov.codePointAt(lastVisIdx < n ? lastVisIdx : (n - 1)))
             let vh: f32 = FloatMath.clamp(((b1 >= b0 ? (b1 - b0 + 1) : 1) as f32) * rowH, lower: 14.0, upper: mm.height - 8.0)
-            let vy: f32 = FloatMath.clamp(innerTop + (b0 as f32) * rowH - 2.0, lower: mm.y + 4.0, upper: mm.maxY() - vh - 4.0)
+            let vy: f32 = FloatMath.clamp(innerTop + (b0 as f32) * rowH - 2.0, lower: mm.y + 4.0, upper: mm.maxY - vh - 4.0)
             let vp = Rect(x: mm.x + 4.0, y: vy, width: mm.width - 8.0, height: vh)
             let vpR: f32 = cf.resolveUniform(inner: vp, layer: 2, minRadius: 4.0, fallback: 8.0, propagate: false)
             let _vf: bool = dl.squircle(vp, color: FontBookViews.rgba(255, 255, 255, 36), radius: vpR)
@@ -314,7 +314,7 @@ pub struct FontBookViews {
         let pitch: f32 = FontBookLayout.cellPitch()
         let firstRow = FloatMath.max(FloatMath.floor((st.gridScroll - 14.0) / pitch), 0.0) as u32
         let visRows: u32 = (FloatMath.ceil(grid.height / pitch) as u32) + 3
-        let n: u32 = cov.count()
+        let n: u32 = cov.count
         let _cl: bool = dl.pushClip(grid)
         for rOff in 0..(visRows as usize) {
             let row: u32 = firstRow +% (rOff as u32)

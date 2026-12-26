@@ -132,14 +132,14 @@ pub struct IntegerRect: Sendable {
     }
 
     /// Returns `true` when either extent is zero or negative.
-    pub fun isEmpty() -> bool { self.width <= 0 || self.height <= 0 }
+    pub var isEmpty: bool { self.width <= 0 || self.height <= 0 }
 
     /// Overflow-safe union of two damage rectangles (for incremental dirty-rect tracking).
     pub fun union(_ other: IntegerRect) -> IntegerRect {
-        if self.isEmpty() {
+        if self.isEmpty {
             return other
         }
-        if other.isEmpty() {
+        if other.isEmpty {
             return self
         }
         let x0: i64 = (self.x as i64) < (other.x as i64) ? (self.x as i64) : (other.x as i64)
@@ -240,9 +240,9 @@ pub struct Rect: Sendable {
     pub var isEmpty: bool { self.width <= 0.0 || self.height <= 0.0 }
 
     /// Right-edge X coordinate (`x + width`).
-    pub fun maxX() -> f32 { self.x + self.width }
+    pub var maxX: f32 { self.x + self.width }
     /// Bottom-edge Y coordinate (`y + height`).
-    pub fun maxY() -> f32 { self.y + self.height }
+    pub var maxY: f32 { self.y + self.height }
 
     /// Half-open point containment check (`[x, maxX) x [y, maxY)`).
     pub fun contains(x: f32, y: f32) -> bool {

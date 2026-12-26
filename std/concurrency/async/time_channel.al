@@ -4,9 +4,9 @@
 /// ```al
 /// var clk = VirtualTestClock(startNs: 0)
 /// var th = AsyncThrottle(intervalNs: 100)
-/// expect(th.offer(1, clk).isReady())
+/// expect(th.offer(1, clk).isReady)
 /// clk.advance(byNs: 50)
-/// expect(th.offer(2, clk).isPending())
+/// expect(th.offer(2, clk).isPending)
 /// ```
 proven mod al.std.concurrency.async.time_channel
 
@@ -68,10 +68,10 @@ pub struct AsyncThrottle: Sendable {
         ensures !result.hasEmitted && result.intervalNs == intervalNs
     } { AsyncThrottle(intervalNs: intervalNs, hasEmitted: false, nextAllowedNs: 0) }
 
-    /// Offers `value` at `clock.nowNs()`: returns `ready(value)` if window open, else `pending(timer)`.
+    /// Offers `value` at `clock.nowNs`: returns `ready(value)` if window open, else `pending(timer)`.
     pub mutating fun offer(_ value: u64, _ clock: VirtualTestClock) -> PollValue
     spec { effects no_alloc, no_recursion } {
-        let now: u64 = clock.nowNs()
+        let now: u64 = clock.nowNs
         if !self.hasEmitted || now >= self.nextAllowedNs {
             self.hasEmitted = true
             let nxt: u64 = now +% self.intervalNs
@@ -106,8 +106,7 @@ pub struct AsyncChannelState: Sendable {
     } { AsyncChannelState(head: 0, tail: 0, capacity: capacity, closed: false, cancelled: false) }
 
     /// Number of buffered elements currently queued (`<= capacity`).
-    pub fun count() -> usize
-    spec { effects no_alloc, no_recursion } { self.tail -% self.head }
+    pub var count: usize spec { effects no_alloc, no_recursion } { self.tail -% self.head }
 
     /// Non-blocking send: writes `value` into `ring` if space available and channel open.
     pub mutating fun trySend(ring: inout Span<u64>, _ value: u64) -> bool
@@ -172,33 +171,33 @@ pub struct AsyncChannelState: Sendable {
 test "AsyncDebounce, AsyncThrottle and bounded AsyncChannelState work deterministically with VirtualTestClock" {
     var clk = VirtualTestClock(startNs: 0)
     var db = AsyncDebounce(quietWindowNs: 100)
-    db.push(1, atNs: clk.nowNs())
+    db.push(1, atNs: clk.nowNs)
     clk.advance(byNs: 50)
-    expect(db.poll(clk).isPending())
-    db.push(2, atNs: clk.nowNs())
+    expect(db.poll(clk).isPending)
+    db.push(2, atNs: clk.nowNs)
     clk.advance(byNs: 60)
-    expect(db.poll(clk).isPending())
+    expect(db.poll(clk).isPending)
     clk.advance(byNs: 40)
     let dr: PollValue = db.poll(clk)
-    expect(dr.isReady() && dr.value == 2)
+    expect(dr.isReady && dr.value == 2)
 
     var th = AsyncThrottle(intervalNs: 100)
     let t0: PollValue = th.offer(10, clk)
-    expect(t0.isReady() && t0.value == 10)
+    expect(t0.isReady && t0.value == 10)
     clk.advance(byNs: 50)
-    expect(th.offer(20, clk).isPending())
+    expect(th.offer(20, clk).isPending)
     clk.advance(byNs: 50)
     let t1: PollValue = th.offer(30, clk)
-    expect(t1.isReady() && t1.value == 30)
+    expect(t1.isReady && t1.value == 30)
 
     var ring = Span<u64>(stack: 4)
     var ch = AsyncChannelState(capacity: 4)
     expect(ch.trySend(&ring, 11) && ch.trySend(&ring, 22) && ch.trySend(&ring, 33) && ch.trySend(&ring, 44))
     expect(!ch.trySend(&ring, 55))
     let r0: PollValue = ch.pollRecv(ring)
-    expect(r0.isReady() && r0.value == 11 && ch.count() == 3)
+    expect(r0.isReady && r0.value == 11 && ch.count == 3)
     var drained = Span<u64>(stack: 4)
     let dn: usize = ch.cancelAndDrain(ring, &drained)
-    expect(dn == 3 && drained[0] == 22 && drained[1] == 33 && drained[2] == 44 && ch.count() == 0)
+    expect(dn == 3 && drained[0] == 22 && drained[1] == 33 && drained[2] == 44 && ch.count == 0)
     expect(ch.pollRecv(ring).status == 3)
 }

@@ -21,6 +21,7 @@ use compiler.emit.llvm_rt_hdr
 use compiler.emit.llvm_str_ops2
 use compiler.emit.string_decode
 use compiler.parser.cursor
+use compiler.sema.layout
 use compiler.sema.symbols
 use compiler.verify.target_facts
 
@@ -38,14 +39,9 @@ pub struct LlvmExprP4 {
         LlvmExprP3.rawBufElemCodeHi(src, t)
     }
 
+    /// Exact element byte stride from `SemaLayout` single ABI authority (`UnsafeRawBuffer.stride<T>()`).
     pub static fun rawBufElemBytes(_ ec: u32) -> u64 {
-        switch ec {
-            case 0, 8 { 1 }
-            case 1, 4, 6 { 4 }
-            case 2, 5, 7 { 8 }
-            case 3, 9 { 2 }
-            default { 0 }
-        }
+        SemaLayout.primitiveSize(SemaLayout.semaTyForRawBufCode(ec)) as u64
     }
 
     pub static fun rawBufElemTy(_ ec: u32) -> LlvmTy {

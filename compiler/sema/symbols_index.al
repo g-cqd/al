@@ -258,13 +258,24 @@ pub struct SemaIndex {
         }
     }
 
-    pub static fun enumCaseRawVal(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, cn: u32, fallback: u32) -> u32 {
+    pub static fun enumCaseRawVal(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, cn: u32, fallback: u64) -> u64 {
         let ve: u32 = AstArena.nodeA(ast, cn)
-        if ve == 0 || AstArena.nodeKind(ast, ve) != AstKind.intLiteral() {
-            return fallback
+        if ve == 0 { return fallback }
+        let vk: u32 = AstArena.nodeKind(ast, ve)
+        if vk == AstKind.intLiteral() {
+            return SemaMeta.parseIntValChecked(src, tokens[AstArena.nodeToken(ast, ve) as usize])
         }
-        let v: u64 = SemaMeta.parseIntValChecked(src, tokens[AstArena.nodeToken(ast, ve) as usize])
-        v <= 0xFFFF_FFFF ? (v as u32) : fallback
+        if vk == AstKind.unary() && AstArena.nodeAux(ast, ve) == 53 && AstArena.nodeKind(ast, AstArena.nodeA(ast, ve)) == AstKind.intLiteral() {
+            return 0 -% SemaMeta.parseIntValChecked(src, tokens[AstArena.nodeToken(ast, AstArena.nodeA(ast, ve)) as usize])
+        }
+        fallback
+    }
+
+    private static fun enumRawReturnType(_ aux: u32) -> u32 {
+        if (aux & 2) != 0 { return SemaTy.typeUser() }
+        let rc: u32 = (aux >> 2) & 0xF
+        if rc == 4 { return SemaTy.typeU64() }
+        rc == 8 ? SemaTy.typeI64() : SemaTy.typeU32()
     }
 
     pub static fun indexEnum(
@@ -274,7 +285,7 @@ pub struct SemaIndex {
         let enToken: u32 = AstArena.nodeToken(ast, enNode)
         let cOffset = AstArena.nodeA(ast, enNode) as usize
         let cCount = AstArena.nodeB(ast, enNode) as usize
-        let enRetTy: u32 = (AstArena.nodeAux(ast, enNode) & 2) != 0 ? SemaTy.typeUser() : SemaTy.typeU32()
+        let enRetTy: u32 = SemaIndex.enumRawReturnType(AstArena.nodeAux(ast, enNode))
         var caseTotal: u32 = 0
         for k in 0..cCount {
             if cOffset +% k >= extra.count { break }
@@ -282,31 +293,29 @@ pub struct SemaIndex {
         }
         let eh: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: enToken)
         SemaDefaults.registerEntry(eh, returnType: enRetTy, parameterCount: caseTotal, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: enNode, nameToken: enToken, packed: 0, &syms, &symbolState)
-        var cidx: u32 = 0
+        var cidx: u64 = 0
         for j in 0..cCount {
-            if cOffset +% j >= extra.count {
-                break
-            }
+            if cOffset +% j >= extra.count { break }
             let cn: u32 = extra[cOffset +% j]
             if AstArena.nodeKind(ast, cn) == AstKind.funDeclaration() {
                 SemaIndex.registerFun(src, tokens, ast, extra, functionNode: cn, ownerToken: enToken, fileIdentifier: fileIdentifier, &syms, &symbolState)
-            } else {
-                let ctok: u32 = AstArena.nodeToken(ast, cn)
-                let cval: u32 = SemaIndex.enumCaseRawVal(src, tokens, ast, cn: cn, fallback: cidx)
-                let ch: u64 = SemaMeta.qualHash(src, tokens, ownerToken: enToken, nameToken: ctok)
-                SemaDefaults.registerEntry(ch, returnType: enRetTy, parameterCount: cval, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: cn, nameToken: ctok, packed: 0, &syms, &symbolState)
-                let dh: u64 = SemaMeta.dotHash(src, tokens, nameToken: ctok)
-                let prevDot: u32 = SemaMeta.lookup(syms, symbolCount: symbolState[0], dh)
-                if prevDot == 0xFFFF_FFFF {
-                    SemaDefaults.registerEntry(dh, returnType: enRetTy, parameterCount: cval, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: cn, nameToken: ctok, packed: 0, &syms, &symbolState)
-                } else {
-                    let pBase: usize = (prevDot as usize) *% SemaMeta.symStride(syms)
-                    if pBase +% 9 < syms.count && (SemaMeta.symbolFlags(syms, prevDot) != 0x80 || SemaDefaults.symbolParameterCount(syms, prevDot) != cval) {
-                        syms[pBase +% 9] = syms[pBase +% 9] | ((1 as u64) << 40)
-                    }
-                }
-                cidx = cval +% 1
+                continue
             }
+            let ctok: u32 = AstArena.nodeToken(ast, cn)
+            let cval: u64 = SemaIndex.enumCaseRawVal(src, tokens, ast, cn: cn, fallback: cidx)
+            let ch: u64 = SemaMeta.qualHash(src, tokens, ownerToken: enToken, nameToken: ctok)
+            SemaDefaults.registerEntry(ch, returnType: enRetTy, parameterCount: (cval & 0xFF) as u32, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: cn, nameToken: ctok, packed: cval, &syms, &symbolState)
+            let dh: u64 = SemaMeta.dotHash(src, tokens, nameToken: ctok)
+            let prevDot: u32 = SemaMeta.lookup(syms, symbolCount: symbolState[0], dh)
+            if prevDot == 0xFFFF_FFFF {
+                SemaDefaults.registerEntry(dh, returnType: enRetTy, parameterCount: (cval & 0xFF) as u32, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: cn, nameToken: ctok, packed: cval, &syms, &symbolState)
+            } else {
+                let pBase: usize = (prevDot as usize) *% SemaMeta.symStride(syms)
+                if pBase +% 9 < syms.count && (SemaMeta.symbolFlags(syms, prevDot) != 0x80 || SemaDefaults.symbolEnumValue64(syms, prevDot) != cval) {
+                    syms[pBase +% 9] = syms[pBase +% 9] | ((1 as u64) << 40)
+                }
+            }
+            cidx = cval +% 1
         }
     }
 
@@ -438,38 +447,22 @@ pub struct SemaIndex {
     }
 
     pub static fun indexModule(
-        _ src: Span<u8>,
-        _ tokens: Span<u64>,
-        _ ast: Span<u32>,
-        _ extra: Span<u32>,
-        moduleRoot: u32,
-        fileIdentifier: u32,
-        syms: inout Span<u64>,
-        symbolState: inout Span<u32>
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        moduleRoot: u32, fileIdentifier: u32, syms: inout Span<u64>, symbolState: inout Span<u32>
     ) -> u32 {
         let declarationOffset = AstArena.nodeA(ast, moduleRoot) as usize
         let declarationCount = AstArena.nodeB(ast, moduleRoot) as usize
         SemaIndex.preRegisterTypes(src, tokens, ast, extra, dOff: declarationOffset, dCnt: declarationCount, fileIdentifier: fileIdentifier, &syms, &symbolState)
         for i in 0..declarationCount {
-            if declarationOffset +% i >= extra.count {
-                break
-            }
+            if declarationOffset +% i >= extra.count { break }
             let d: u32 = extra[declarationOffset +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
-            if dk == AstKind.funDeclaration() {
-                SemaIndex.registerFun(
-                    src, tokens, ast, extra, functionNode: d, ownerToken: 0xFFFF_FFFF, fileIdentifier: fileIdentifier, &syms, &symbolState
-                )
-            } else if dk == AstKind.structDeclaration() {
-                SemaIndex.indexStruct(src, tokens, ast, extra, moduleRoot: moduleRoot, stateNode: d, fileIdentifier: fileIdentifier, &syms, &symbolState)
-            } else if dk == AstKind.enumDeclaration() {
-                SemaIndex.indexEnum(src, tokens, ast, extra, enNode: d, fileIdentifier: fileIdentifier, &syms, &symbolState)
-            }
+            if dk == AstKind.funDeclaration() { SemaIndex.registerFun(src, tokens, ast, extra, functionNode: d, ownerToken: 0xFFFF_FFFF, fileIdentifier: fileIdentifier, &syms, &symbolState) }
+            else if dk == AstKind.structDeclaration() { SemaIndex.indexStruct(src, tokens, ast, extra, moduleRoot: moduleRoot, stateNode: d, fileIdentifier: fileIdentifier, &syms, &symbolState) }
+            else if dk == AstKind.enumDeclaration() { SemaIndex.indexEnum(src, tokens, ast, extra, enNode: d, fileIdentifier: fileIdentifier, &syms, &symbolState) }
         }
         let sc: u32 = symbolState.count > 0 ? symbolState[0] : 0
-        for _ in 0..5 {
-            SemaIndex.refreshStructLayouts(src, tokens, ast, extra, moduleRoot: moduleRoot, symCount: sc, markCycles: false, &syms)
-        }
+        for _ in 0..5 { SemaIndex.refreshStructLayouts(src, tokens, ast, extra, moduleRoot: moduleRoot, symCount: sc, markCycles: false, &syms) }
         SemaIndex.refreshStructLayouts(src, tokens, ast, extra, moduleRoot: moduleRoot, symCount: sc, markCycles: true, &syms)
         sc
     }

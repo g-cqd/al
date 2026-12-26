@@ -344,10 +344,10 @@ test "GgufLoader parses real GGUF v3 binary metadata, tensor descriptors & verif
     let path: Str = "/tmp/al_gguf_loader_test.gguf"
     expect(MappedWeightFile.writeRawFile(path, img))
     let mapped: MappedWeightFile = MappedWeightFile.openReadOnlyShared(path)
-    expect(mapped.isMapped() && mapped.byteCount() == 320)
+    expect(mapped.isMapped && mapped.byteCount == 320)
     var hdr = Span<u8>(stack: 128)
     expect(mapped.readInto(offset: 0, &hdr, count: 128))
-    let layout: GgufParsedLayout = GgufLoader.parseLayoutFromBuffer(hdr, fileBytes: mapped.byteCount() as u64)
+    let layout: GgufParsedLayout = GgufLoader.parseLayoutFromBuffer(hdr, fileBytes: mapped.byteCount as u64)
     expect(layout.ok && layout.version == 3 && layout.alignment == 32 && layout.dataOffset == 128)
     let ent: GgufTensorEntry = GgufLoader.findTensor(hdr, layout, targetName: tName)
     let _u: bool = mapped.unmap()

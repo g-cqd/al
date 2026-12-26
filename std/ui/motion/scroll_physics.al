@@ -44,7 +44,7 @@ pub struct SmoothScrollAxis {
     }
 
     /// Returns `true` while momentum coasting, elastic spring-back, or animated glide needs refresh-rate ticks.
-    pub fun isAnimating() -> bool { self.mode != 0 }
+    pub var isAnimating: bool { self.mode != 0 }
 
     /// Immediately jumps to `offset` (used while dragging a scrollbar/minimap 1:1 or resetting on content change).
     pub mutating fun jumpImmediate(to offset: f32, maxScroll: f32) {

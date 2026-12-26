@@ -7,6 +7,8 @@
 ///    `> 16 B` `x8 sret`) vs **SysV AMD64** (`x86_64` eightbyte `INTEGER`/`SSE`/`MIXED` for `<= 16 B`, else `MEMORY`).
 proven mod compiler.sema.layout
 
+use compiler.ast.arena
+use compiler.sema.symbols
 use compiler.sema.symbols_ty
 
 /// Canonical ABI passing/return classification codes & single layout authority (`SemaLayout`).
@@ -19,10 +21,16 @@ pub struct SemaLayout {
     pub static fun abiDirectMixed() -> u32 spec { effects no_alloc, no_recursion } { 5 }
     pub static fun abiIndirectSret() -> u32 spec { effects no_alloc, no_recursion } { 6 }
 
-    /// Returns `true` iff `ty` is a `Span<T>` or `String` fat pointer (`16 B`, `align 8`).
+    /// Returns `true` iff `ty` is a `Str` or typed raw pointer `*T` (`8 B`, `align 8`, nullable `0` niche).
+    pub static fun isPtrTy(_ ty: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        ty == 9 || (ty >= 30 && ty <= 39)
+    }
+
+    /// Returns `true` iff `ty` is a `Span<T>` fat pointer (`16 B`, `align 8`).
     pub static fun isSpanOrStrTy(_ ty: u32) -> bool
     spec { effects no_alloc, no_recursion } {
-        (ty >= 9 && ty <= 12) || (ty >= 21 && ty <= 24) || ty == 28 || ty == 29 || (ty >= 43 && ty <= 45)
+        (ty >= 10 && ty <= 12) || (ty >= 21 && ty <= 24) || ty == 28 || ty == 29 || (ty >= 43 && ty <= 45)
     }
 
     /// Returns `true` iff `ty` is a 128-bit integer or 128-bit SIMD vector (`16 B`, `align 16`).
@@ -33,12 +41,30 @@ pub struct SemaLayout {
 
     private static fun isScalar8Ty(_ ty: u32) -> bool
     spec { effects no_alloc, no_recursion } {
-        ty == 5 || ty == 7 || ty == 8 || ty == 20
+        ty == 5 || ty == 7 || ty == 8 || ty == 20 || SemaLayout.isPtrTy(ty)
     }
 
     private static fun isScalar4Ty(_ ty: u32) -> bool
     spec { effects no_alloc, no_recursion } {
         ty == 4 || ty == 6 || ty == 19
+    }
+
+    /// Maps `UnsafeRawBuffer` element code (`0..9`) to its canonical `SemaTy` ID (`0` if invalid).
+    pub static fun semaTyForRawBufCode(_ ec: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        switch ec {
+            case 0 { SemaTy.typeU8() }
+            case 1 { SemaTy.typeU32() }
+            case 2 { SemaTy.typeU64() }
+            case 3 { SemaTy.typeU16() }
+            case 4 { SemaTy.typeF32() }
+            case 5 { SemaTy.typeF64() }
+            case 6 { SemaTy.typeI32() }
+            case 7 { SemaTy.typeI64() }
+            case 8 { SemaTy.typeI8() }
+            case 9 { SemaTy.typeI16() }
+            default { SemaTy.typeVoid() }
+        }
     }
 
     /// Returns exact byte size of primitive/built-in `SemaTy` ID `ty` (`0` for `void` or unknown user type).
@@ -156,6 +182,30 @@ pub struct SemaLayout {
             fAligns[i] = SemaLayout.primitiveAlign(fieldTys[i])
         }
         SemaLayout.computeStructLayout(fSizes, fAligns, fieldCount: fieldCount, cAbiZst: cAbiZst, &outOffsets, &outSummary)
+    }
+
+    /// Computes exact ABI layout directly from an AST `structDeclaration` node when all fields are primitive/pointer/Span.
+    /// Returns `false` if any field is a nested user struct, packed, or exceeds 64 fields (`outSummary` still populated).
+    pub static fun computeStructLayoutFromAst(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        stateNode: u32, cAbiZst: bool, outOffsets: inout Span<u32>, outSummary: inout Span<u32>
+    ) -> bool {
+        if (AstArena.nodeAux(ast, stateNode) & 2) != 0 { return SemaLayout.failSummary(&outSummary) }
+        let mOff = AstArena.nodeA(ast, stateNode) as usize
+        let mCnt = AstArena.nodeB(ast, stateNode) as usize
+        var fTys = Span<u32>(stack: 64)
+        var fc: usize = 0
+        for j in 0..mCnt {
+            if mOff +% j >= extra.count { break }
+            let m: u32 = extra[mOff +% j]
+            if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration() { continue }
+            if fc >= 64 { return SemaLayout.failSummary(&outSummary) }
+            let ft: u32 = SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, m))
+            if SemaLayout.primitiveSize(ft) == 0 { return SemaLayout.failSummary(&outSummary) }
+            fTys[fc] = ft
+            fc +%= 1
+        }
+        SemaLayout.computeTypedStructLayout(fTys, fieldCount: fc, cAbiZst: cAbiZst, &outOffsets, &outSummary)
     }
 
     /// Internal FastCC classifier: `0 B -> abiVoid`, `1..32 B -> abiDirectInt (1..4 GPRs)`, `> 32 B -> abiIndirectSret`.
@@ -292,9 +342,12 @@ suite "compiler.sema.layout — Single SemaLayout Authority & FastCC / AAPCS64 /
         expect(SemaLayout.computeTypedStructLayout(unpadTys, fieldCount: 2, cAbiZst: true, &offs, &sum))
         expect(offs[0] == 0 && offs[1] == 8 && sum[0] == 16 && sum[1] == 8 && sum[2] == 0)
 
-        // Span<u8> (16B, align 8) & Simd16 (16B, align 16)
+        // Span<u8> (16B, align 8), Str (8B, align 8), *u64 (8B, align 8), & Simd16 (16B, align 16)
         expect(SemaLayout.primitiveSize(SemaTy.typeSpanU8()) == 16 && SemaLayout.primitiveAlign(SemaTy.typeSpanU8()) == 8)
+        expect(SemaLayout.primitiveSize(SemaTy.typeString()) == 8 && SemaLayout.primitiveAlign(SemaTy.typeString()) == 8)
+        expect(SemaLayout.primitiveSize(32) == 8 && SemaLayout.primitiveAlign(32) == 8)
         expect(SemaLayout.primitiveSize(SemaTy.typeSimd16()) == 16 && SemaLayout.primitiveAlign(SemaTy.typeSimd16()) == 16)
+        expect(SemaLayout.primitiveSize(SemaLayout.semaTyForRawBufCode(4)) == 4 && SemaLayout.primitiveSize(SemaLayout.semaTyForRawBufCode(5)) == 8)
     }
 
     test "classifies 3-field f64 HFA (24B), 24B int struct, and mixed { u64, f64 } across FastCC, AAPCS64, and SysV" {

@@ -180,18 +180,18 @@ pub linear struct UnicodeCoverage {
     }
 
     /// Total number of mapped Unicode scalar values in the active font.
-    pub fun count() -> u32 {
+    pub var count: u32 {
         self.meta == 0 ? 0 : unsafe { (self.meta as *u32)[0] }
     }
 
     /// Maximum mapped character density across all 256 minimap buckets (`>= 1`).
-    pub fun maxBucketDensity() -> u32 {
+    pub var maxBucketDensity: u32 {
         self.meta == 0 ? 1 : unsafe { (self.meta as *u32)[1] }
     }
 
     /// Returns the `index`-th compatible Unicode scalar value (`0` if out of bounds).
     pub fun codePointAt(_ index: u32) -> u32 {
-        index >= self.count() ? 0 : unsafe { (self.codePoints as *u32)[index as u64] }
+        index >= self.count ? 0 : unsafe { (self.codePoints as *u32)[index as u64] }
     }
 
     /// Returns the mapped glyph count inside minimap bucket `0..255`.
@@ -218,6 +218,6 @@ suite "al System Font Discovery & Full-Unicode Minimap Coverage" {
         let face: FontFace = try FontFace.parse(consume data)
         let cov = UnicodeCoverage.build(face)
         expect(idx.familyCount() >= 20 && idx.fontCount() >= 30)
-        expect(cov.count() >= 50 && cov.maxBucketDensity() >= 1)
+        expect(cov.count >= 50 && cov.maxBucketDensity >= 1)
     }
 }

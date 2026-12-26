@@ -207,6 +207,46 @@ pub struct DriverCapiDecl {
         DriverCapiNames.c4(api[40], b, nz, DriverCapiNames.c4(api[42], b, ovf, DriverCapiNames.c3(api[24], ct[1], 1, 0), em), em)
     }
 
+    /// Emits a branch-to-`__al_ubsan_trap(kind)` guard when `--sanitize=ubsan` is enabled, or `emitTrapGuard` otherwise.
+    pub static fun emitUbsanGuard(_ api: Span<u64>, ct: inout Span<u64>, fnVal: u64, bbs: inout Span<u64>, condOk: u64, kind: u64) {
+        if ct.count < 59 || ct[56] == 0 || ct[57] == 0 {
+            DriverCapiDecl.emitTrapGuard(api, &ct, fnVal: fnVal, &bbs, condOk: condOk)
+            return
+        }
+        let b: u64 = ct[19]
+        let bbOk: u64 = DriverCapiNames.c3(api[4], ct[17], fnVal, "chk_ok" as u64)
+        let bbBad: u64 = DriverCapiNames.c3(api[4], ct[17], fnVal, "ub_trap" as u64)
+        let brInst: u64 = DriverCapiNames.c4(api[54], b, condOk, bbOk, bbBad)
+        if ct[35] != 0 && api.count >= 110 && api[109] != 0 {
+            let _md: u64 = DriverCapiNames.c3(api[109], brInst, ct[34], ct[35])
+        }
+        let _p1: u64 = DriverCapiNames.c2(api[3], b, bbBad)
+        var a = Span<u64>(stack: 1)
+        a[0] = DriverCapiNames.c3(api[24], ct[4], kind, 0)
+        let _uc: u64 = DriverCapiNames.c6(api[57], b, ct[58], ct[57], a.rawPtr as u64, 1, "" as u64)
+        let _ur: u64 = DriverCapiNames.c1(api[72], b)
+        let _p2: u64 = DriverCapiNames.c2(api[3], b, bbOk)
+        let curLbl: u64 = ct[29]
+        if curLbl == 0xFFFF_FFFF { ct[30] = bbOk }
+        else if (1024 +% (curLbl as usize)) < bbs.count { bbs[1024 +% (curLbl as usize)] = bbOk }
+    }
+
+    private static fun shiftBitWidth(_ tyId: u32) -> u64 {
+        tyId == 1 ? 1 : (tyId == 2 ? 8 : (tyId == 3 ? 16 : ((tyId == 4 || tyId == 14) ? 32 : ((tyId == 16 || tyId == 17) ? 128 : 64))))
+    }
+
+    private static fun emitUbsanShiftGuard(_ api: Span<u64>, ct: inout Span<u64>, fnVal: u64, bbs: inout Span<u64>, op: u32, tyId: u32, rhsV: u64) {
+        if (op != 13 && op != 14 && op != 49) || ct.count < 59 || ct[56] == 0 { return }
+        let w: u64 = DriverCapiDecl.shiftBitWidth(tyId)
+        if api.count >= 109 && api[107] != 0 && DriverCapiNames.c1(api[107], rhsV) != 0 {
+            let sv: u64 = DriverCapiNames.c1(api[108], rhsV)
+            if sv < w { return }
+        }
+        let ty: u64 = DriverCapiNames.tyOf(ct, tyId)
+        let ok: u64 = DriverCapiNames.c5(api[45], ct[19], 36, rhsV, DriverCapiNames.c3(api[24], ty, w, 0), "" as u64)
+        DriverCapiDecl.emitUbsanGuard(api, &ct, fnVal: fnVal, &bbs, condOk: ok, kind: 1)
+    }
+
     /// Lowers integer division or remainder with zero-divisor and signed `MIN / -1` overflow guards.
     pub static fun lowerGuardedDivRem(
         _ api: Span<u64>, ct: inout Span<u64>, fnVal: u64, bbs: inout Span<u64>, op: u32, tyId: u32, lhsV: u64, rhsV: u64
@@ -217,7 +257,7 @@ pub struct DriverCapiDecl {
         if !DriverCapiDecl.isSafeConstDivisor(api, op: op, tyId: tyId, rhsV: rhsV) {
             let nz: u64 = DriverCapiNames.c5(api[45], b, 33, rhsV, DriverCapiNames.c3(api[24], ty, 0, 0), em)
             let ok: u64 = (op == 47 || op == 48) ? DriverCapiDecl.buildSignedNoOverflowGuard(api, ct, tyId: tyId, ty: ty, lhsV: lhsV, rhsV: rhsV, nz: nz) : nz
-            DriverCapiDecl.emitTrapGuard(api, &ct, fnVal: fnVal, &bbs, condOk: ok)
+            DriverCapiDecl.emitUbsanGuard(api, &ct, fnVal: fnVal, &bbs, condOk: ok, kind: 2)
         }
         DriverCapiNames.c4(api[op >= 47 ? ((17 +% op) as usize) : ((30 +% op) as usize)], b, lhsV, rhsV, em)
     }
@@ -334,10 +374,21 @@ pub struct DriverCapiDecl {
             return al
         }
         if op == 3 {
-            return DriverCapiNames.c4(api[33], b, ty, DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 6), em)
+            let pV: u64 = DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 6)
+            if ct.count >= 59 && ct[56] != 0 {
+                let nn: u64 = DriverCapiNames.c5(api[45], b, 33, pV, DriverCapiNames.c1(api[25], ct[6]), em)
+                DriverCapiDecl.emitUbsanGuard(api, &ct, fnVal: fnVal, &bbs, condOk: nn, kind: 3)
+            }
+            return DriverCapiNames.c4(api[33], b, ty, pV, em)
         }
         if op == 4 {
-            let _s: u64 = DriverCapiNames.c3(api[34], b, DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, safeTy), DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, 6))
+            let valV: u64 = DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, safeTy)
+            let pV: u64 = DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, 6)
+            if ct.count >= 59 && ct[56] != 0 {
+                let nn: u64 = DriverCapiNames.c5(api[45], b, 33, pV, DriverCapiNames.c1(api[25], ct[6]), em)
+                DriverCapiDecl.emitUbsanGuard(api, &ct, fnVal: fnVal, &bbs, condOk: nn, kind: 3)
+            }
+            let _s: u64 = DriverCapiNames.c3(api[34], b, valV, pV)
             return 0
         }
         DriverCapiDecl.lowerCastOrSelect(api, &ct, fnVal, vregs, &bbs, op: op, safeTy: safeTy, ty: ty, lhs: lhs, rhs: rhs, aux: aux)
@@ -370,6 +421,7 @@ pub struct DriverCapiDecl {
             if DriverCapiDecl.isDivRemOp(op) {
                 return DriverCapiDecl.lowerGuardedDivRem(api, &ct, fnVal: fnVal, &bbs, op: op, tyId: tyId, lhsV: lhsV, rhsV: rhsV)
             }
+            DriverCapiDecl.emitUbsanShiftGuard(api, &ct, fnVal: fnVal, &bbs, op: op, tyId: tyId, rhsV: rhsV)
             return DriverCapiNames.c4(DriverCapiDecl.aluFnSlot(api, op: op, aux: aux), b, lhsV, rhsV, em)
         }
         if (op >= 15 && op <= 20) || (op >= 50 && op <= 53) {

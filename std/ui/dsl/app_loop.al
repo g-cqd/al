@@ -148,9 +148,9 @@ pub struct UIAppLoop: Sendable {
         synchronous: bool,
         _ body: () -> void
     ) {
-        let size: Size = surface.contentSize()
+        let size: Size = surface.contentSize
         let prevVer: u64 = atlas.version()
-        scene.setFontAtlas(atlas, backingScale: surface.backingScale())
+        scene.setFontAtlas(atlas, backingScale: surface.backingScale)
         scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: triggeredID)
         let _n1: u32 = renderScene(scene, body)
         if triggeredID != 0 {
@@ -181,7 +181,7 @@ pub struct UIAppLoop: Sendable {
         synchronous: bool,
         _ body: () -> void
     ) {
-        let size: Size = surface.contentSize()
+        let size: Size = surface.contentSize
         scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: triggeredID)
         let _n1: u32 = renderScene(scene, body)
         if triggeredID != 0 {
@@ -215,12 +215,12 @@ pub struct UIAppLoop: Sendable {
         var pressedID: u32 = 0
         var triggeredID: u32 = 0
         var lastHash: u64 = 0
-        let nativeHz: f32 = surface.frameInterval() > 0.001 ? ((1.0 / surface.frameInterval()) as f32) : 60.0
+        let nativeHz: f32 = surface.frameInterval > 0.001 ? ((1.0 / surface.frameInterval) as f32) : 60.0
         var pacer = FramePacer(maxRefreshRateHz: nativeHz, cadence: .proMotion)
         var running = true
         var animating = false
         var needsDraw = true
-        for running && surface.isOpen() limit 3_600_000 {
+        for running && surface.isOpen limit 3_600_000 {
             let waitSec: f64 = pacer.waitSeconds(now: MetalUIRenderer.uptimeSeconds(), animating: animating)
             let first: UIEvent = surface.waitEventLive(timeoutSeconds: waitSec) {
                 UIAppLoop.renderFrameWithAtlas(
@@ -263,12 +263,12 @@ pub struct UIAppLoop: Sendable {
         var pressedID: u32 = 0
         var triggeredID: u32 = 0
         var lastHash: u64 = 0
-        let nativeHz: f32 = surface.frameInterval() > 0.001 ? ((1.0 / surface.frameInterval()) as f32) : 60.0
+        let nativeHz: f32 = surface.frameInterval > 0.001 ? ((1.0 / surface.frameInterval) as f32) : 60.0
         var pacer = FramePacer(maxRefreshRateHz: nativeHz, cadence: .proMotion)
         var running = true
         var animating = false
         var needsDraw = true
-        for running && surface.isOpen() limit 3_600_000 {
+        for running && surface.isOpen limit 3_600_000 {
             let waitSec: f64 = pacer.waitSeconds(now: MetalUIRenderer.uptimeSeconds(), animating: animating)
             let first: UIEvent = surface.waitEventLive(timeoutSeconds: waitSec) {
                 UIAppLoop.renderFrameBitmap(

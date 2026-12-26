@@ -184,7 +184,7 @@ spec { effects io.window } {
     defer {
         win.close()
     }
-    if !win.isValid() {
+    if !win.isValid {
         return 1
     }
     parseStudioSVGs(bell: bell, bellSlash: bellSlash, checkDraw: checkDraw)
@@ -195,11 +195,11 @@ spec { effects io.window } {
     var colorMorph = ColorMorph(from: 0x0A84_FFCC, to: 0xBF5A_F2CC, reducedMotion: env.reducedMotion)
     var running = true
     var dirty = true
-    let dtStep: f32 = FloatMath.clamp(win.frameInterval() as f32, lower: 0.004, upper: 0.033)
+    let dtStep: f32 = FloatMath.clamp(win.frameInterval as f32, lower: 0.004, upper: 0.033)
 
-    for running && win.isOpen() limit 3_600_000 {
+    for running && win.isOpen limit 3_600_000 {
         let animating: bool = symTr.active || shapeMorph.active || colorMorph.active
-        let timeout: f64 = animating ? win.frameInterval() : 0.25
+        let timeout: f64 = animating ? win.frameInterval : 0.25
         let ev: UIEvent = win.waitEventLive(timeoutSeconds: timeout) { return }
         if handleStudioEvent(ev, &state, &symTr, &shapeMorph, &colorMorph, &running) {
             dirty = true

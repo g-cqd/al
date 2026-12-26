@@ -30,8 +30,7 @@ pub struct JsonGrammarState: Sendable {
     }
 
     /// Returns `true` iff the grammar has reached a complete, balanced root JSON value.
-    pub fun isComplete() -> bool
-    spec { effects no_alloc, no_recursion } {
+    pub var isComplete: bool spec { effects no_alloc, no_recursion } {
         self.state == 6 && self.depth == 0
     }
 
@@ -403,7 +402,7 @@ test "ConstrainedDecode JSON grammar token masker & DeepSeek/Qwen3 <think> reaso
     for k in 1..8 {
         st = ConstrainedDecode.advanceJsonByte(st, vBytes[k])
     }
-    expect(st.isComplete())
+    expect(st.isComplete)
 
     let msg: Span<u8> = b"<think>\nstep1\n</think>\n42"
     let sp: ReasoningRanges = ConstrainedDecode.splitReasoning(msg, startsInsideReasoning: false)

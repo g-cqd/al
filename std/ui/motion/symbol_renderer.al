@@ -285,8 +285,8 @@ pub linear struct SymbolRenderer {
         let safePad: f32 = FloatMath.clamp(FloatMath.sanitize(pad, fallback: 24.0), lower: 2.0, upper: 128.0)
         let minX: u32 = SymbolRenderer.clampCoord(FloatMath.min(morph.from.frame.x, morph.to.frame.x) - safePad, upper: fb.width)
         let minY: u32 = SymbolRenderer.clampCoord(FloatMath.min(morph.from.frame.y, morph.to.frame.y) - safePad, upper: fb.height)
-        let maxX: u32 = SymbolRenderer.clampCoord(FloatMath.max(morph.from.frame.maxX(), morph.to.frame.maxX()) + safePad, upper: fb.width)
-        let maxY: u32 = SymbolRenderer.clampCoord(FloatMath.max(morph.from.frame.maxY(), morph.to.frame.maxY()) + safePad, upper: fb.height)
+        let maxX: u32 = SymbolRenderer.clampCoord(FloatMath.max(morph.from.frame.maxX, morph.to.frame.maxX) + safePad, upper: fb.width)
+        let maxY: u32 = SymbolRenderer.clampCoord(FloatMath.max(morph.from.frame.maxY, morph.to.frame.maxY) + safePad, upper: fb.height)
         let safeBW: f32 = FloatMath.clamp(FloatMath.sanitize(borderWidth, fallback: 0.0), lower: 0.0, upper: 16.0)
         var shaded: u64 = 0
         for y in (minY as usize)..(maxY as usize) {

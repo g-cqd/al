@@ -31,8 +31,8 @@ private fun drawFrame(
     _ window: NativeWindow, _ dl: DisplayList, _ atlas: FontAtlas, _ cf: ConcentricField,
     _ idx: SystemFontIndex, _ cov: UnicodeCoverage, _ st: FontBookState, lastHash: inout u64, synchronous: bool = false
 ) {
-    let size: Size = window.contentSize()
-    let scale: f32 = window.backingScale()
+    let size: Size = window.contentSize
+    let scale: f32 = window.backingScale
     atlas.beginFrame()
     cf.reset()
     let _winSurf: u32 = cf.publishUniform(frame: Rect(x: 0.0, y: 0.0, width: size.width, height: size.height), radius: 14.0, layer: 0)
@@ -104,7 +104,7 @@ private fun processEvent(
 }
 
 private fun isAnyAnimating(_ panes: ScrollPair, _ gridRig: GridTabRig) -> bool {
-    panes.sidebar.isAnimating() || panes.sample.isAnimating() || gridRig.axis.isAnimating() || gridRig.animating
+    panes.sidebar.isAnimating || panes.sample.isAnimating || gridRig.axis.isAnimating || gridRig.animating
 }
 
 private fun runEventLoop(
@@ -117,14 +117,14 @@ spec { effects io.clock } {
     var needsDraw = true
     var lastHash: u64 = 0
     var lastTick: f64 = MetalUIRenderer.uptimeSeconds()
-    for running && window.isOpen() limit 3_600_000 {
-        let ev: UIEvent = window.waitEventLive(timeoutSeconds: isAnyAnimating(panes, gridRig) ? window.frameInterval() : 0.25) {
+    for running && window.isOpen limit 3_600_000 {
+        let ev: UIEvent = window.waitEventLive(timeoutSeconds: isAnyAnimating(panes, gridRig) ? window.frameInterval : 0.25) {
             drawFrame(window, dl, atlas, cf, idx, cov, st, &lastHash, synchronous: true)
         }
         let now: f64 = MetalUIRenderer.uptimeSeconds()
         let dt: f32 = FloatMath.clamp((now - lastTick) as f32, lower: 0.001, upper: 0.05)
         lastTick = now
-        let sz: Size = window.contentSize()
+        let sz: Size = window.contentSize
         let tick = EventTick(w: sz.width, h: sz.height, now: now, dt: dt)
         if processEvent(ev, tick, idx, atlas, cov, &st, &panes, &gridRig, &running) {
             needsDraw = true
@@ -176,7 +176,7 @@ spec { effects io.window, io.clock } {
         dl.release()
         window.close()
     }
-    if !window.isValid() {
+    if !window.isValid {
         return 1
     }
     let _ready: bool = window.setFontAtlas(atlas)

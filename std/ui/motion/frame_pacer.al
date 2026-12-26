@@ -100,12 +100,12 @@ pub struct FramePacer {
     pub mutating fun enterIdle() {
         self.wasIdle = true
         self.nextDeadline = 0.0
-        if self.isAdaptive() {
+        if self.isAdaptive {
             self.activeTargetHz = 0.0
         }
     }
 
-    private fun isAdaptive() -> bool {
+    private var isAdaptive: bool {
         switch self.cadence {
             case .adaptive { true }
             default { false }
@@ -119,7 +119,7 @@ pub struct FramePacer {
             self.enterIdle()
             return
         }
-        if !self.isAdaptive() {
+        if !self.isAdaptive {
             self.activeTargetHz = FramePacer.cadenceHz(maxHz: self.maxRefreshRateHz, cadence: self.cadence)
             return
         }

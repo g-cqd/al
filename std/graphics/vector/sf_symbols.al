@@ -65,10 +65,10 @@ pub struct SFSymbolInfo: Sendable {
 /// Public Darwin-only SF Symbols runtime query & SF Symbols SVG template loader.
 pub struct SFSymbols: Sendable {
     /// Returns `true` when the current host is Darwin with AppKit `NSImage` SF Symbol support available.
-    pub static fun isSupportedHost() -> bool {
+    pub static var isSupportedHost: bool {
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSImage", image: .appKit)
         let cfgCls: ObjCClass = ObjCRuntime.lookupClass("NSImageSymbolConfiguration", image: .appKit)
-        cls.isValid() && cfgCls.isValid()
+        cls.isValid && cfgCls.isValid
     }
 
     /// Queries a system SF Symbol by canonical `name` (e.g. `"wifi"`, `"heart.fill"`) using Apple's
@@ -79,7 +79,7 @@ pub struct SFSymbols: Sendable {
         let nameHash: u64 = VectorHash.str64(name)
         let nsImageCls: ObjCClass = ObjCRuntime.lookupClass("NSImage", image: .appKit)
         let cfgCls: ObjCClass = ObjCRuntime.lookupClass("NSImageSymbolConfiguration", image: .appKit)
-        if !nsImageCls.isValid() || !cfgCls.isValid() {
+        if !nsImageCls.isValid || !cfgCls.isValid {
             return SFSymbolInfo(available: false, width: 0.0, height: 0.0, nameHash: nameHash)
         }
         let pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
@@ -87,19 +87,19 @@ pub struct SFSymbols: Sendable {
             unsafe { pool.pop() }
         }
         let rawBase: u64 = unsafe { ObjC.msg2(
-                nsImageCls.rawAddress(),
+                nsImageCls.rawAddress,
                 "imageWithSystemSymbolName:accessibilityDescription:",
                 ObjC.nsstring(name),
                 0
             ) }
         let baseImg: ObjCObject = unsafe { ObjCObject.fromRaw(rawBase) }
-        if baseImg.isNull() {
+        if baseImg.isNull {
             return SFSymbolInfo(available: false, width: 0.0, height: 0.0, nameHash: nameHash)
         }
         let sc: u64 = (scale >= 1 && scale <= 3) ? (scale as u64) : 2
         let cfg: ObjCObject = unsafe { cfgCls.send1UInt("configurationWithScale:", sc) }
-        let img: ObjCObject = cfg.isValid() ? unsafe { baseImg.send1("imageWithSymbolConfiguration:", cfg) } : baseImg
-        let finalImg: ObjCObject = img.isValid() ? img : baseImg
+        let img: ObjCObject = cfg.isValid ? unsafe { baseImg.send1("imageWithSymbolConfiguration:", cfg) } : baseImg
+        let finalImg: ObjCObject = img.isValid ? img : baseImg
         let scratch: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 32) }
         defer {
             unsafe { UnsafeRawBuffer.free(scratch) }
@@ -149,7 +149,7 @@ suite "al.std.graphics.vector.sf_symbols Darwin public SF Symbols & template imp
         let sk: u32 = VectorSourceKind.sfSymbol
         let out = VectorOutline(maxPoints: 128, maxContours: 8, maxLayers: 4, sourceKind: sk)
         let tplOK: bool = unsafe { SVGImporter.parseBytes(tpl.rawPtr as u64, length: tpl.count as u64, into: out) }
-        let hostOK: bool = !SFSymbols.isSupportedHost() || (wifi.available && wifi.width > 16.0 && wifi.height > 12.0)
+        let hostOK: bool = !SFSymbols.isSupportedHost || (wifi.available && wifi.width > 16.0 && wifi.height > 12.0)
         expect(hostOK)
         expect(!missing.available)
         expect(tplOK)

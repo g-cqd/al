@@ -9,6 +9,8 @@
 /// Rejects packing whenever any field is `secret`/DMP, atomic, address-taken, or part of an FFI `@packed`/`C` struct.
 proven mod compiler.verify.layout_synth
 
+use compiler.sema.layout
+
 /// Physical layout strategy synthesized by `LayoutSynth`.
 pub struct LayoutPlan: Sendable {
     /// Strategy code: `0=unpacked`, `1=bitPacked64`, `2=byteNarrowedAos`, `3=columnarSoA`.
@@ -180,9 +182,85 @@ pub struct LayoutSynth {
         let mask: u64 = width == 64 ? 0xFFFF_FFFF_FFFF_FFFF : (((1 as u64) << (width as u64)) -% 1)
         lo +% ((word >> (offset as u64)) & mask)
     }
+
+    private static fun writeNichePlan(
+        outPlan: inout Span<u32>, hasNiche: u32, bytes: u32, align: u32, sentinel: u32
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires outPlan.count >= 4 } {
+        outPlan[0] = hasNiche
+        outPlan[1] = bytes
+        outPlan[2] = align
+        outPlan[3] = sentinel
+        hasNiche != 0
+    }
+
+    private static fun maxUnsignedForBytes(_ baseSz: u32) -> u64
+    spec { effects no_alloc, no_recursion } {
+        baseSz == 1 ? 255 : (baseSz == 2 ? 65_535 : (baseSz == 4 ? 0xFFFF_FFFF : 0xFFFF_FFFF_FFFF_FFFF))
+    }
+
+    private static fun synthesizeRefinedNiche(
+        innerTy: u32, invLo: u64, invHi: u64, outPlan: inout Span<u32>
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires outPlan.count >= 4 } {
+        let baseSz: u32 = SemaLayout.primitiveSize(innerTy)
+        let baseAl: u32 = SemaLayout.primitiveAlign(innerTy)
+        if baseSz == 0 || invLo > invHi { return false }
+        if invLo > 0 {
+            let nb: u32 = LayoutSynth.narrowedByteSize(LayoutSynth.requiredBits(lo: 0, hi: invHi))
+            let sz: u32 = nb > 0 && nb < baseSz ? nb : baseSz
+            return LayoutSynth.writeNichePlan(&outPlan, hasNiche: 1, bytes: sz, align: sz < baseAl ? sz : baseAl, sentinel: 0)
+        }
+        if invHi < LayoutSynth.maxUnsignedForBytes(baseSz) && invHi < 0xFFFF_FFFE {
+            let sent = (invHi +% 1) as u32
+            let nb: u32 = LayoutSynth.narrowedByteSize(LayoutSynth.requiredBits(lo: 0, hi: invHi +% 1))
+            let sz: u32 = nb > 0 && nb < baseSz ? nb : baseSz
+            return LayoutSynth.writeNichePlan(&outPlan, hasNiche: 1, bytes: sz, align: sz < baseAl ? sz : baseAl, sentinel: sent)
+        }
+        false
+    }
+
+    /// Synthesizes invariant niche-tag layout for `Optional<T>` into `outPlan = [hasNiche, packedBytes, packedAlign, sentinel]`:
+    /// - `Optional<bool>` -> `size=1, align=1, sentinel=2`
+    /// - `Optional<*T>` / `Optional<Str>` -> `size=8, align=8, sentinel=0` (`NULL`)
+    /// - `Optional<Enum(N)>` (`N < 0xFFFF_FFFF`) -> `1/2/4 B`, `sentinel=N`
+    /// - `Optional<RefinedInt>` (`invLo > 0` or `invHi < max`) -> zero extra tag byte (`sentinel=0` or `invHi + 1`)
+    /// - Full-range fallback -> `hasNiche=0`, tagged `alignUp(size + 1, align)`
+    pub static fun synthesizeOptionalNiche(
+        innerTy: u32, enumCaseCount: u32, invLo: u64, invHi: u64, hasInvariant: bool,
+        outPlan: inout Span<u32>
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires outPlan.count >= 4 } {
+        if innerTy == 1 {
+            return LayoutSynth.writeNichePlan(&outPlan, hasNiche: 1, bytes: 1, align: 1, sentinel: 2)
+        }
+        if SemaLayout.isPtrTy(innerTy) {
+            return LayoutSynth.writeNichePlan(&outPlan, hasNiche: 1, bytes: 8, align: 8, sentinel: 0)
+        }
+        if enumCaseCount > 0 && enumCaseCount < 0xFFFF_FFFF {
+            let eSz: u32 = enumCaseCount < 255 ? 1 : (enumCaseCount < 65_535 ? 2 : 4)
+            return LayoutSynth.writeNichePlan(&outPlan, hasNiche: 1, bytes: eSz, align: eSz, sentinel: enumCaseCount)
+        }
+        if hasInvariant && LayoutSynth.synthesizeRefinedNiche(innerTy: innerTy, invLo: invLo, invHi: invHi, &outPlan) {
+            return true
+        }
+        let sz: u32 = SemaLayout.primitiveSize(innerTy)
+        let al: u32 = SemaLayout.primitiveAlign(innerTy)
+        let tagged: u32 = SemaLayout.alignUp(offset: sz +% 1, align: al)
+        LayoutSynth.writeNichePlan(&outPlan, hasNiche: 0, bytes: tagged, align: al, sentinel: 0)
+    }
+
+    /// Encodes `Optional<T>.none` as its synthesized niche sentinel value.
+    pub static fun nicheEncodeNone(sentinel: u64) -> u64 spec { effects no_alloc, no_recursion } { sentinel }
+    /// Encodes `Optional<T>.some(val)` in niche-packed form (identity on valid domain `val != sentinel`).
+    pub static fun nicheEncodeSome(val: u64) -> u64 spec { effects no_alloc, no_recursion } { val }
+    /// Returns `true` iff niche-packed `raw` represents `.some(...)` (`raw != sentinel`).
+    pub static fun nicheIsSome(raw: u64, sentinel: u64) -> bool spec { effects no_alloc, no_recursion } { raw != sentinel }
+    /// Decodes a verified `.some` niche-packed value back to its payload.
+    pub static fun nicheDecode(raw: u64) -> u64 spec { effects no_alloc, no_recursion } { raw }
 }
 
-test "LayoutSynth compresses 4-field refined struct 8x (32B -> 4B), elides constants, and certifies bijection" {
+test "LayoutSynth compresses 4-field refined struct 8x (32B -> 4B), certifies bijection, and synthesizes Optional niches" {
     // Fields: [version=7..7 (0b elided), month=1..12 (4b), day=1..31 (5b), port=0..65535 (16b)] => 25 bits (4B vs 32B)
     let los: Span<u64> = [7, 1, 1, 0]
     let his: Span<u64> = [7, 12, 31, 65_535]
@@ -204,4 +282,23 @@ test "LayoutSynth compresses 4-field refined struct 8x (32B -> 4B), elides const
     // Large array (>= 1024) selects columnar SoA SIMD strategy (3)
     let soa: LayoutPlan = LayoutSynth.synthesize(los, his, fieldCount: 4, barrierFlags: 0, elementCount: 4096, &offs, &wids)
     expect(soa.strategy == 3 && soa.packedBytes == 4)
+
+    // Niche-tag Optional<T> packing (t647):
+    var np = Span<u32>(stack: 4)
+    expect(LayoutSynth.synthesizeOptionalNiche(innerTy: 1, enumCaseCount: 0, invLo: 0, invHi: 1, hasInvariant: false, &np))
+    expect(np[0] == 1 && np[1] == 1 && np[2] == 1 && np[3] == 2)
+    expect(!LayoutSynth.nicheIsSome(raw: LayoutSynth.nicheEncodeNone(sentinel: 2), sentinel: 2))
+    expect(LayoutSynth.nicheIsSome(raw: LayoutSynth.nicheEncodeSome(val: 0), sentinel: 2) && LayoutSynth.nicheDecode(raw: 1) == 1)
+
+    expect(LayoutSynth.synthesizeOptionalNiche(innerTy: 32, enumCaseCount: 0, invLo: 0, invHi: 0, hasInvariant: false, &np))
+    expect(np[0] == 1 && np[1] == 8 && np[2] == 8 && np[3] == 0)
+
+    expect(LayoutSynth.synthesizeOptionalNiche(innerTy: 16, enumCaseCount: 4, invLo: 0, invHi: 0, hasInvariant: false, &np))
+    expect(np[0] == 1 && np[1] == 1 && np[2] == 1 && np[3] == 4)
+
+    expect(LayoutSynth.synthesizeOptionalNiche(innerTy: 5, enumCaseCount: 0, invLo: 1, invHi: 0xFFFF_FFFF_FFFF_FFFF, hasInvariant: true, &np))
+    expect(np[0] == 1 && np[1] == 8 && np[2] == 8 && np[3] == 0)
+
+    expect(!LayoutSynth.synthesizeOptionalNiche(innerTy: 5, enumCaseCount: 0, invLo: 0, invHi: 0, hasInvariant: false, &np))
+    expect(np[0] == 0 && np[1] == 16 && np[2] == 8)
 }

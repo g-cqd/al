@@ -111,7 +111,7 @@ pub fun PrimaryButton(
         .interactiveBackground(
         base: theme.accent, hover: theme.accentHover, press: theme.accentPress, cornerRadius: 12.0
     )
-    btn.border(btn.isHovered() ? 0xFFFF_FF55 : 0xFFFF_FF20, width: 1.0)
+    btn.border(btn.isHovered ? 0xFFFF_FF55 : 0xFFFF_FF20, width: 1.0)
 }
 
 /// Secondary neutral interactive button (`SecondaryButton("Cancel") { ... }`).
@@ -150,7 +150,7 @@ pub fun DestructiveButton(
         press: theme.destructivePress,
         cornerRadius: 12.0
     )
-    btn.border(btn.isHovered() ? 0xFFFF_FF44 : 0xFFFF_FF18, width: 1.0)
+    btn.border(btn.isHovered ? 0xFFFF_FF44 : 0xFFFF_FF18, width: 1.0)
 }
 
 /// Segmented control / tab pill button (`TabButton("Overview", selected: tab == 0) { tab = 0 }`).

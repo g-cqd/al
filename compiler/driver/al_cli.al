@@ -277,6 +277,8 @@ pub struct DriverCli {
         let binCap: usize = DriverCli.cappedPoolSize(need: srcBytes *% 3 +% (fileCount *% 4096) +% 65_536, lo: 131_072, hi: 33_554_432)
         var binPool = Span<u64>.allocate(count: binCap)
         var binMeta = Span<u32>.allocate(count: (fileCount +% 1) *% 2)
+        defer { binPool.deallocate() }
+        defer { binMeta.deallocate() }
         var bcur = Span<u32>(stack: 40)
         let targetMeta: u32 = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0)
         bcur[10] = targetMeta
@@ -312,8 +314,6 @@ pub struct DriverCli {
         }
         if rejCnt != 0 {
             DriverDiagEmit.emitRejection(fileMeta, bcur)
-            binPool.deallocate()
-            binMeta.deallocate()
             return 22
         }
         let optLevel: u32 = optFlags & 7
@@ -331,8 +331,6 @@ pub struct DriverCli {
             DriverSeal.printBuildBanner(t0, modeCode: modeCode, fileCount: fileCount, outPath, optLevel: optLevel, optFlags: optFlags, cacheStats)
             rc = DriverCliTools.maybeCertCt(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath)
         }
-        binPool.deallocate()
-        binMeta.deallocate()
         rc
     }
 
@@ -366,6 +364,8 @@ pub struct DriverCli {
         fileMeta[32_781] = (preMeta[0] >> 32) as u32
         fileMeta[32_784] = preMeta[2] as u32
         fileMeta[32_791] = srcPool.count as u32
+        fileMeta[32_792] = (preMeta[3] & 0xFFFF_FFFF) as u32
+        fileMeta[32_793] = (preMeta[3] >> 32) as u32
         var diagCtx = Span<u64>(stack: 16)
         diagCtx[0] = fileCount as u64
         diagCtx[1] = order.rawPtr as u64
@@ -431,6 +431,7 @@ pub struct DriverCli {
         let optFlagsAll: u32 = (parsed[1] as u32) | (parsed[0] != 0 ? 2048 : 0)
         var selfBuf = Span<u8>(stack: 4096)
         let selfBin: Str = DriverCli.resolveSelfBin(cArgv, &selfBuf)
+        if modeCode == 8 && DriverCliAux.hasBatchFlag(argc: cArgc, cArgv) { return DriverCliAux.runBatchTest(selfBin, argc: cArgc, cArgv) }
         if DriverSeal.tryFastHit(t0: t0, modeCode: modeCode, selfBin, parsed[2] as Str, parsed[3] as Str, optFlags: optFlagsAll) { return 0 }
         var preThread = Span<u64>(stack: 1)
         var preBuf = Span<u64>(stack: 128)
@@ -460,6 +461,7 @@ pub struct DriverCli {
             preMeta[0] = preThread.rawPtr as u64
             preMeta[1] = preBuf.rawPtr as u64
             preMeta[2] = diagFlags as u64
+            preMeta[3] = parsed[5]
             rc = DriverCli.runPipeline(t0: t0, modeCode: modeCode, optFlags: optFlagsAll, outPath: parsed[2] as Str, cacheDir: parsed[3] as Str, fileCount: nFiles, order, pathPool, pathOffs, srcPool, srcMeta, preMeta)
             let _jp1: u64 = DriverPar.finishLlvmPreload(&preThread, preBuf)
             DriverSeal.maybeWriteSeal(rc: rc, modeCode: modeCode, selfBin, parsed[2] as Str, parsed[3] as Str, optFlags: optFlagsAll, fileCount: nFiles, order, pathPool, pathOffs)
@@ -489,11 +491,8 @@ pub struct DriverCli {
             return 1
         }
         let modeCode: u32 = DriverCliAux.parseMode(unsafe { UnsafeRawBuffer.argvAt(cArgv, 1) })
-        if modeCode == 0 {
-            DriverFS.printStr("al: unknown mode\n")
-            return 1
-        }
-        DriverCli.runWithMode(t0: t0, cArgc: cArgc, cArgv, modeCode: modeCode, sbCfg)
+        if modeCode == 0 { DriverFS.printStr("al: unknown mode\n") }
+        modeCode == 0 ? 1 : DriverCli.runWithMode(t0: t0, cArgc: cArgc, cArgv, modeCode: modeCode, sbCfg)
     }
 }
 pub fun main(_ argc: i32, _ argv: Str) -> i32 { DriverCli.run(argc: argc, argv) }

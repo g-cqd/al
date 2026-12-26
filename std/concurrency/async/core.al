@@ -4,7 +4,7 @@
 /// var clk = VirtualTestClock(startNs: 100)
 /// clk.advance(byNs: 50)
 /// let pv = PollValue.ready(42)
-/// expect(clk.nowNs() == 150 && pv.isReady() && pv.value == 42)
+/// expect(clk.nowNs == 150 && pv.isReady && pv.value == 42)
 /// ```
 ///
 /// Foundation for `std/concurrency/async`:
@@ -77,16 +77,13 @@ pub struct PollValue: Sendable {
     } { PollValue(status: 3, value: 0, interest: WaitInterest.none()) }
 
     /// Returns `true` iff `status == 1` (`ready`).
-    pub fun isReady() -> bool
-    spec { effects no_alloc, no_recursion } { self.status == 1 }
+    pub var isReady: bool spec { effects no_alloc, no_recursion } { self.status == 1 }
 
     /// Returns `true` iff `status == 0` (`pending`).
-    pub fun isPending() -> bool
-    spec { effects no_alloc, no_recursion } { self.status == 0 }
+    pub var isPending: bool spec { effects no_alloc, no_recursion } { self.status == 0 }
 
     /// Returns `true` iff `status == 2` (`done`) or `status == 3` (`cancelled`).
-    pub fun isTerminal() -> bool
-    spec { effects no_alloc, no_recursion } { self.status >= 2 }
+    pub var isTerminal: bool spec { effects no_alloc, no_recursion } { self.status >= 2 }
 }
 
 /// Deterministic virtual nanosecond clock (`proven`, zero syscalls, zero flaky timing tests).
@@ -101,11 +98,7 @@ pub struct VirtualTestClock: Sendable {
     } { VirtualTestClock(currentNs: startNs) }
 
     /// Returns the current virtual timestamp in nanoseconds.
-    pub fun nowNs() -> u64
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == self.currentNs
-    } { self.currentNs }
+    pub var nowNs: u64 spec { effects no_alloc, no_recursion; ensures result == self.currentNs } { self.currentNs }
 
     /// Advances virtual time monotonically by `deltaNs` (saturating on `u64` overflow).
     pub mutating fun advance(byNs deltaNs: u64)
@@ -166,7 +159,7 @@ pub struct AsyncRange: Sequence, IteratorProtocol {
     /// Yields the next element (`u64?`) for `for await` loops (`nil` when done or cancelled).
     pub mutating fun next() -> u64? {
         let p: PollValue = self.poll()
-        if p.isReady() {
+        if p.isReady {
             return p.value
         }
         nil
@@ -175,9 +168,9 @@ pub struct AsyncRange: Sequence, IteratorProtocol {
 
 test "PollValue, VirtualTestClock and AsyncRange with for-await work deterministically" {
     var clk = VirtualTestClock(startNs: 1_000)
-    expect(clk.nowNs() == 1_000 && !clk.isExpired(deadlineNs: 2_500))
+    expect(clk.nowNs == 1_000 && !clk.isExpired(deadlineNs: 2_500))
     clk.advance(byNs: 1_500)
-    expect(clk.nowNs() == 2_500 && clk.isExpired(deadlineNs: 2_500))
+    expect(clk.nowNs == 2_500 && clk.isExpired(deadlineNs: 2_500))
 
     var s = AsyncRange(start: 1, end: 6)
     var sum: u64 = 0
@@ -188,8 +181,8 @@ test "PollValue, VirtualTestClock and AsyncRange with for-await work determinist
 
     var s2 = AsyncRange(start: 10, end: 20)
     let p0: PollValue = s2.poll()
-    expect(p0.isReady() && p0.value == 10)
+    expect(p0.isReady && p0.value == 10)
     s2.cancel()
     let p1: PollValue = s2.poll()
-    expect(p1.isTerminal() && p1.status == 3)
+    expect(p1.isTerminal && p1.status == 3)
 }

@@ -5,7 +5,7 @@
 ///
 /// ```al
 /// var b = Box<u64>(42)
-/// expect(b.isValid() && b.get() == 42)
+/// expect(b.isValid && b.get() == 42)
 /// b.set(99)
 /// let v: u64 = b.take()
 /// expect(v == 99)
@@ -48,20 +48,17 @@ pub linear struct Box<T>: Releasable {
     }
 
     /// Returns `true` when this box owns a non-null heap allocation.
-    pub fun isValid() -> bool
-    spec { effects no_alloc, no_recursion } {
+    pub var isValid: bool spec { effects no_alloc, no_recursion } {
         self.rawAddr != 0
     }
 
     /// Returns the stable heap address of the boxed value (`0` if unallocated).
-    pub fun address() -> u64
-    spec { effects no_alloc, no_recursion } {
+    pub var address: u64 spec { effects no_alloc, no_recursion } {
         self.rawAddr
     }
 
     /// Returns the compile-time element stride in bytes (`UnsafeRawBuffer.stride<T>()`).
-    pub static fun elementStride() -> u64
-    spec { effects no_alloc, no_recursion } {
+    pub static var elementStride: u64 spec { effects no_alloc, no_recursion } {
         unsafe { UnsafeRawBuffer.stride<T>() }
     }
 
@@ -101,7 +98,7 @@ pub linear struct Box<T>: Releasable {
 
 test "Box<T> allocates stride<T>() bytes and multi-word 32-byte slots cleanly under ASan/UBSan" {
     var b = Box<u64>(100)
-    expect(b.isValid() && b.address() != 0 && b.get() == 100 && Box<u64>.elementStride() >= 8)
+    expect(b.isValid && b.address != 0 && b.get() == 100 && Box<u64>.elementStride >= 8)
     b.set(250)
     expect(b.get() == 250)
     let taken: u64 = b.take()
@@ -117,8 +114,8 @@ test "Box<T> allocates stride<T>() bytes and multi-word 32-byte slots cleanly un
 
     // 32-byte multi-word allocation (4 x u64) — verifies exact multi-word write/read with 0 ASan overflow & 0 leaks!
     var big = Box<u64>(bytes: 32)
-    expect(big.isValid() && big.address() != 0)
-    var words: Span<u64> = unsafe { Span(big.address() as *u64, count: 4) }
+    expect(big.isValid && big.address != 0)
+    var words: Span<u64> = unsafe { Span(big.address as *u64, count: 4) }
     words[0] = 11
     words[1] = 22
     words[2] = 33

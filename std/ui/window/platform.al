@@ -7,7 +7,7 @@
 /// ```al
 /// let desk = WindowSpec.desktop()
 /// let glass = WindowSpec.liquidGlass(clear: true)
-/// desk.backend == RenderBackend.metalGPU && !glass.windowStyle.isOpaque()
+/// desk.backend == RenderBackend.metalGPU && !glass.windowStyle.isOpaque
 /// ```
 proven mod al.std.ui.window.platform
 
@@ -232,7 +232,7 @@ suite "al.std.ui.window.platform capabilities and WindowSpec" {
         let macCPU: SurfaceCapabilities = PlatformRuntime.capabilities(.macOSCPUSoftware)
         expect(desk.backend == RenderBackend.metalGPU)
         expect(glass.windowStyle.kind == WindowMaterialKind.liquidGlass)
-        expect(!glass.windowStyle.isOpaque())
+        expect(!glass.windowStyle.isOpaque)
         expect(vib.windowStyle.kind == WindowMaterialKind.systemMaterial)
         expect(cpu.backend == RenderBackend.cpuSoftware)
         expect(mac.targetRefreshHz == 120)

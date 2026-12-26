@@ -41,20 +41,20 @@ fun verifyMappedSafetensors(_ path: Str) -> bool {
         return false
     }
     let mapped: MappedWeightFile = MappedWeightFile.openReadOnlyShared(path)
-    if !mapped.isMapped() {
+    if !mapped.isMapped {
         let _u: bool = mapped.unmap()
         let _r: bool = MappedWeightFile.removeFile(path)
         return false
     }
-    let _pf: bool = mapped.prefetch(offset: 0, count: mapped.byteCount())
+    let _pf: bool = mapped.prefetch(offset: 0, count: mapped.byteCount)
     var prefix = Span<u8>(stack: 16)
     let _rp: bool = mapped.readInto(offset: 0, &prefix, count: 9)
-    let sh: SafetensorsHeaderCheck = WeightFormatValidator.validateSafetensorsHeader(prefix, fileBytes: mapped.byteCount() as u64)
+    let sh: SafetensorsHeaderCheck = WeightFormatValidator.validateSafetensorsHeader(prefix, fileBytes: mapped.byteCount as u64)
     var ok = false
     if sh.ok {
         var stHdr = Span<u8>(heap: sh.headerBytes as usize)
         let _rh: bool = mapped.readInto(offset: 8, &stHdr, count: sh.headerBytes as usize)
-        let embEnt: HfSafetensorsEntry = HfConfigParser.lookupSafetensorsTensor(stHdr, dataOffset: sh.dataOffset, fileBytes: mapped.byteCount() as u64, tensorName: b"model.embed_tokens.weight")
+        let embEnt: HfSafetensorsEntry = HfConfigParser.lookupSafetensorsTensor(stHdr, dataOffset: sh.dataOffset, fileBytes: mapped.byteCount as u64, tensorName: b"model.embed_tokens.weight")
         ok = embEnt.ok && embEnt.dim0 == 6 && embEnt.dim1 == 8
     }
     let _unm: bool = mapped.unmap()

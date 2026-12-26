@@ -51,15 +51,15 @@ test "VirtualTestClock drives AsyncDebounce + AsyncThrottle + bounded AsyncChann
     var ring = Span<u64>(stack: 8)
     var ch = AsyncChannelState(capacity: 8)
 
-    db.push(77, atNs: clk.nowNs())
+    db.push(77, atNs: clk.nowNs)
     clk.advance(byNs: 50)
     let r: PollValue = db.poll(clk)
-    expect(r.isReady() && r.value == 77)
+    expect(r.isReady && r.value == 77)
     let t0: PollValue = th.offer(r.value, clk)
-    expect(t0.isReady() && ch.trySend(&ring, t0.value))
+    expect(t0.isReady && ch.trySend(&ring, t0.value))
     expect(ch.trySend(&ring, 88))
 
     var drained = Span<u64>(stack: 8)
     let dn: usize = ch.cancelAndDrain(ring, &drained)
-    expect(dn == 2 && drained[0] == 77 && drained[1] == 88 && ch.count() == 0)
+    expect(dn == 2 && drained[0] == 77 && drained[1] == 88 && ch.count == 0)
 }

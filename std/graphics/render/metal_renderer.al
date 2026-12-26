@@ -24,13 +24,13 @@ struct MetalArchiveCache {
     private static fun privateArchiveUrl() -> ObjCObject
     spec { effects unsafe } {
         let fm: ObjCObject = ObjCRuntime.lookupClass("NSFileManager", image: .foundation).send0("defaultManager")
-        if fm.isNull() {
+        if fm.isNull {
             return ObjCObject.null()
         }
         // NSCachesDirectory = 13, NSUserDomainMask = 1, create = YES (1)
         let cachesUrl: ObjCObject = fm.send2UInt("URLsForDirectory:inDomains:", 13, 1)
             .send0("firstObject")
-        if cachesUrl.isNull() {
+        if cachesUrl.isNull {
             return ObjCObject.null()
         }
         cachesUrl.send1("URLByAppendingPathComponent:", ObjCRuntime.nsString("al_ui_pso_v5.metallib"))
@@ -40,27 +40,27 @@ struct MetalArchiveCache {
     spec { effects unsafe } {
         let url: ObjCObject = MetalArchiveCache.privateArchiveUrl()
         let archDesc: ObjCObject = ObjCRuntime.lookupClass("MTLBinaryArchiveDescriptor", image: .metal).allocInit()
-        if url.isNull() || archDesc.isNull() {
+        if url.isNull || archDesc.isNull {
             archDesc.releaseObject()
             return ObjCObject.null()
         }
         archDesc.callVoidObject("setUrl:", url)
-        let existing: ObjCObject = device.send2UInt("newBinaryArchiveWithDescriptor:error:", archDesc.rawAddress(), 0)
-        if existing.isValid() {
+        let existing: ObjCObject = device.send2UInt("newBinaryArchiveWithDescriptor:error:", archDesc.rawAddress, 0)
+        if existing.isValid {
             let arr: ObjCObject = ObjCRuntime.lookupClass("NSArray", image: .foundation).send1Object("arrayWithObject:", existing)
-            if arr.isValid() {
+            if arr.isValid {
                 descriptor.callVoidObject("setBinaryArchives:", arr)
             }
             archDesc.releaseObject()
             return existing
         }
         archDesc.callVoidUInt("setUrl:", 0)
-        let fresh: ObjCObject = device.send2UInt("newBinaryArchiveWithDescriptor:error:", archDesc.rawAddress(), 0)
+        let fresh: ObjCObject = device.send2UInt("newBinaryArchiveWithDescriptor:error:", archDesc.rawAddress, 0)
         archDesc.releaseObject()
-        if fresh.isValid() {
-            let added: ObjCObject = fresh.send2UInt("addRenderPipelineFunctionsWithDescriptor:error:", descriptor.rawAddress(), 0)
-            if added.isValid() {
-                let _saved: ObjCObject = fresh.send2UInt("serializeToURL:error:", url.rawAddress(), 0)
+        if fresh.isValid {
+            let added: ObjCObject = fresh.send2UInt("addRenderPipelineFunctionsWithDescriptor:error:", descriptor.rawAddress, 0)
+            if added.isValid {
+                let _saved: ObjCObject = fresh.send2UInt("serializeToURL:error:", url.rawAddress, 0)
             }
         }
         fresh
@@ -74,13 +74,13 @@ pub struct MetalUIRenderer: Sendable {
     spec { effects unsafe } {
         let dev = ObjCObject.fromRaw(device)
         let src: ObjCObject = ObjCRuntime.nsString(UIShader.source())
-        let library: ObjCObject = dev.send3UInt("newLibraryWithSource:options:error:", src.rawAddress(), 0, 0)
-        if library.isNull() {
+        let library: ObjCObject = dev.send3UInt("newLibraryWithSource:options:error:", src.rawAddress, 0, 0)
+        if library.isNull {
             return 0
         }
         let vertexFn: ObjCObject = library.send1("newFunctionWithName:", ObjCRuntime.nsString(UIShader.vertexEntry))
         let fragmentFn: ObjCObject = library.send1("newFunctionWithName:", ObjCRuntime.nsString(UIShader.fragmentEntry))
-        if vertexFn.isNull() || fragmentFn.isNull() {
+        if vertexFn.isNull || fragmentFn.isNull {
             vertexFn.releaseObject()
             fragmentFn.releaseObject()
             library.releaseObject()
@@ -97,13 +97,13 @@ pub struct MetalUIRenderer: Sendable {
         color0.callVoidUInt("setSourceAlphaBlendFactor:", 1)
         color0.callVoidUInt("setDestinationAlphaBlendFactor:", 5)
         let archive: ObjCObject = MetalArchiveCache.attachOrSave(device: dev, descriptor: descriptor)
-        let pipeline: ObjCObject = dev.send2UInt("newRenderPipelineStateWithDescriptor:error:", descriptor.rawAddress(), 0)
+        let pipeline: ObjCObject = dev.send2UInt("newRenderPipelineStateWithDescriptor:error:", descriptor.rawAddress, 0)
         archive.releaseObject()
         descriptor.releaseObject()
         vertexFn.releaseObject()
         fragmentFn.releaseObject()
         library.releaseObject()
-        pipeline.rawAddress()
+        pipeline.rawAddress
     }
 
     /// Populates `atlasBuffer` (`>= 32768` bytes) with `BuiltinFont5x7` glyphs and creates a zero-copy
@@ -111,7 +111,7 @@ pub struct MetalUIRenderer: Sendable {
     pub static fun buildAtlasTexture(atlasBuffer: u64) -> u64
     spec { effects unsafe } {
         let buf = ObjCObject.fromRaw(atlasBuffer)
-        if buf.isNull() {
+        if buf.isNull {
             return 0
         }
         let pointer: u64 = buf.callUInt64("contents")
@@ -122,19 +122,19 @@ pub struct MetalUIRenderer: Sendable {
         let descriptor: ObjCObject = ObjCRuntime.lookupClass("MTLTextureDescriptor", image: .metal).send4UInt(
             "texture2DDescriptorWithPixelFormat:width:height:mipmapped:", 70, 128, 64, 0
         )
-        if descriptor.isNull() {
+        if descriptor.isNull {
             return 0
         }
         descriptor.callVoidUInt("setStorageMode:", 0)
         descriptor.callVoidUInt("setUsage:", 1)
-        buf.send3UInt("newTextureWithDescriptor:offset:bytesPerRow:", descriptor.rawAddress(), 0, 512).rawAddress()
+        buf.send3UInt("newTextureWithDescriptor:offset:bytesPerRow:", descriptor.rawAddress, 0, 512).rawAddress
     }
 
     /// Copies a dirty byte range `[byteOffset .. byteOffset + byteCount)` of an `R8` atlas into shared `MTLBuffer`.
     pub static fun syncR8AtlasBuffer(gpuBuffer: u64, pixels: u64, byteCount: u64, byteOffset: u64 = 0)
     spec { effects unsafe } {
         let buf = ObjCObject.fromRaw(gpuBuffer)
-        if buf.isNull() || pixels == 0 || byteCount == 0 {
+        if buf.isNull || pixels == 0 || byteCount == 0 {
             return
         }
         let dstAddr: u64 = buf.callUInt64("contents")
@@ -155,7 +155,7 @@ pub struct MetalUIRenderer: Sendable {
     pub static fun buildR8AtlasTexture(gpuBuffer: u64, pixels: u64, width: u32, height: u32) -> u64
     spec { effects unsafe } {
         let buf = ObjCObject.fromRaw(gpuBuffer)
-        if buf.isNull() || pixels == 0 || width == 0 || height == 0 {
+        if buf.isNull || pixels == 0 || width == 0 || height == 0 {
             return 0
         }
         let byteCount: u64 = (width as u64) * (height as u64)
@@ -163,31 +163,31 @@ pub struct MetalUIRenderer: Sendable {
         let desc: ObjCObject = ObjCRuntime.lookupClass("MTLTextureDescriptor", image: .metal).send4UInt(
             "texture2DDescriptorWithPixelFormat:width:height:mipmapped:", 10, width as u64, height as u64, 0
         )
-        if desc.isNull() {
+        if desc.isNull {
             return 0
         }
         desc.callVoidUInt("setStorageMode:", 0)
         desc.callVoidUInt("setUsage:", 1)
-        buf.send3UInt("newTextureWithDescriptor:offset:bytesPerRow:", desc.rawAddress(), 0, width as u64).rawAddress()
+        buf.send3UInt("newTextureWithDescriptor:offset:bytesPerRow:", desc.rawAddress, 0, width as u64).rawAddress
     }
 
     /// Prepares a clear-action `MTLRenderPassDescriptor` targeting `drawable` with explicit `alpha`.
     pub static fun prepareClearPassRGBA(drawable: u64, red: f64, green: f64, blue: f64, alpha: f64) -> u64
     spec { effects unsafe } {
         let texture = ObjCObject.fromRaw(drawable).send0("texture")
-        if texture.isNull() {
+        if texture.isNull {
             return 0
         }
         let pass: ObjCObject = ObjCRuntime.lookupClass("MTLRenderPassDescriptor", image: .metal).send0("renderPassDescriptor")
         let color0: ObjCObject = pass.send0("colorAttachments").send1UInt("objectAtIndexedSubscript:", 0)
-        if color0.isNull() {
+        if color0.isNull {
             return 0
         }
         color0.callVoidObject("setTexture:", texture)
         color0.callVoidUInt("setLoadAction:", 2)
         color0.callVoidUInt("setStoreAction:", 1)
         color0.callVoidRect("setClearColor:", red * alpha, green * alpha, blue * alpha, alpha)
-        pass.rawAddress()
+        pass.rawAddress
     }
 
     /// Prepares an opaque clear-action `MTLRenderPassDescriptor` targeting `drawable`.
@@ -309,11 +309,11 @@ pub struct MetalUIRenderer: Sendable {
             "initWithContentRect:styleMask:backing:defer:",
             120.0, 120.0, width as f64, height as f64, styleMask, 2, 0
         )
-        if transparentTitlebar && win.isValid() {
+        if transparentTitlebar && win.isValid {
             win.callVoidUInt("setTitlebarAppearsTransparent:", 1)
             win.callVoidUInt("setTitleVisibility:", 1)
         }
-        win.rawAddress()
+        win.rawAddress
     }
 
     /// Returns clamped `[1.0, 4.0]` backing scale factor for `nsWindow`.
@@ -327,10 +327,10 @@ pub struct MetalUIRenderer: Sendable {
     pub static fun refreshRateHz(nsWindow: u64) -> f32
     spec { effects unsafe } {
         var screen = ObjCObject.fromRaw(nsWindow).send0("screen")
-        if screen.isNull() {
+        if screen.isNull {
             screen = ObjCRuntime.lookupClass("NSScreen", image: .appKit).send0("mainScreen")
         }
-        if screen.isNull() {
+        if screen.isNull {
             return 60.0
         }
         let fps = screen.callUInt64("maximumFramesPerSecond") as f32

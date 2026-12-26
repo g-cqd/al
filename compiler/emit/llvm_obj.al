@@ -9,94 +9,53 @@ use compiler.emit.llvm_builder
 use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lvar
+use compiler.sema.layout
 use compiler.sema.symbols
+use compiler.verify.layout_synth
 
 /// Universal value-aggregate (`%al_obj`), span-slicing, and typed-`throws` LLVM IR builder facade.
 pub struct LlvmObjOps {
     /// Delegates integer literal parsing to `LlvmLvar.parseInt`.
-    pub static fun parseInt(_ src: Span<u8>, _ tokens: Span<u64>, _ ti: u32) -> u64 {
-        LlvmLvar.parseInt(src, tokens, ti)
-    }
+    pub static fun parseInt(_ src: Span<u8>, _ tokens: Span<u64>, _ ti: u32) -> u64 { LlvmLvar.parseInt(src, tokens, ti) }
 
     /// Delegates `self` receiver LLVM type resolution to `LlvmLvar.resolveSelfTypeForOwner`.
-    pub static fun resolveSelfTypeForOwner(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symbolCount: u32, ownerToken: u32
-    ) -> LlvmTy {
-        LlvmLvar.resolveSelfTypeForOwner(src, tokens, syms, symbolCount: symbolCount, ownerToken: ownerToken)
-    }
+    pub static fun resolveSelfTypeForOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symbolCount: u32, ownerToken: u32) -> LlvmTy { LlvmLvar.resolveSelfTypeForOwner(src, tokens, syms, symbolCount: symbolCount, ownerToken: ownerToken) }
 
     /// Delegates symbol-aware parameter LLVM type resolution to `LlvmLvar.parameterLLVMTypeWithSyms`.
-    pub static fun parameterLLVMTypeWithSyms(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, ownerToken: u32, _ pn: u32
-    ) -> LlvmTy {
-        LlvmLvar.parameterLLVMTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolCount, ownerToken: ownerToken, pn)
-    }
+    pub static fun parameterLLVMTypeWithSyms(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, ownerToken: u32, _ pn: u32) -> LlvmTy { LlvmLvar.parameterLLVMTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolCount, ownerToken: ownerToken, pn) }
 
     /// Delegates basic parameter LLVM type resolution to `LlvmLvar.parameterLLVMType`.
-    pub static fun parameterLLVMType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ pn: u32) -> LlvmTy {
-        LlvmLvar.parameterLLVMType(src, tokens, ast, pn)
-    }
+    pub static fun parameterLLVMType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ pn: u32) -> LlvmTy { LlvmLvar.parameterLLVMType(src, tokens, ast, pn) }
 
     /// Delegates function-pointer return metadata encoding to `LlvmLvar.fnPtrReturnMeta`.
-    pub static fun fnPtrReturnMeta(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, typeN: u32, _ bst: Span<u32>
-    ) -> u32 {
-        LlvmLvar.fnPtrReturnMeta(src, tokens, ast, syms, typeN: typeN, bst)
-    }
+    pub static fun fnPtrReturnMeta(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, typeN: u32, _ bst: Span<u32>) -> u32 { LlvmLvar.fnPtrReturnMeta(src, tokens, ast, syms, typeN: typeN, bst) }
 
     /// Delegates function parameter binding to `LlvmLvar.bindFunctionParam`.
-    pub static fun bindFunctionParam(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
-        pn: u32, paramIdx: u32, pty: LlvmTy, ownerToken: u32, bodyNode: u32, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
-    ) {
-        LlvmLvar.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: paramIdx, pty: pty, ownerToken: ownerToken, bodyNode: bodyNode, &lvars, &ir, &bst)
-    }
+    pub static fun bindFunctionParam(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, pn: u32, paramIdx: u32, pty: LlvmTy, ownerToken: u32, bodyNode: u32, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>) { LlvmLvar.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: paramIdx, pty: pty, ownerToken: ownerToken, bodyNode: bodyNode, &lvars, &ir, &bst) }
 
     /// Delegates parameter owner-token resolution to `LlvmLvar.parameterOwnerToken`.
-    pub static fun parameterOwnerToken(_ ast: Span<u32>, _ pn: u32, pty: LlvmTy, ownerToken: u32) -> u32 {
-        LlvmLvar.parameterOwnerToken(ast, pn, pty: pty, ownerToken: ownerToken)
-    }
+    pub static fun parameterOwnerToken(_ ast: Span<u32>, _ pn: u32, pty: LlvmTy, ownerToken: u32) -> u32 { LlvmLvar.parameterOwnerToken(ast, pn, pty: pty, ownerToken: ownerToken) }
 
     /// Delegates pointer-backed local binding to `LlvmLvar.lvarBindOwner`.
-    pub static fun lvarBindOwner(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ nameToken: u32, slot: LlvmVal, valueType: LlvmTy, ownerToken: u32,
-        lvars: inout Span<u64>, bst: inout Span<u32>
-    ) {
-        LlvmLvar.lvarBindOwner(src, tokens, nameToken, slot: slot, valueType: valueType, ownerToken: ownerToken, &lvars, &bst)
-    }
+    pub static fun lvarBindOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ nameToken: u32, slot: LlvmVal, valueType: LlvmTy, ownerToken: u32, lvars: inout Span<u64>, bst: inout Span<u32>) { LlvmLvar.lvarBindOwner(src, tokens, nameToken, slot: slot, valueType: valueType, ownerToken: ownerToken, &lvars, &bst) }
 
     /// Delegates SSA local binding to `LlvmLvar.lvarBindSSAOwner`.
-    pub static fun lvarBindSSAOwner(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ nameToken: u32, val: LlvmVal, ownerToken: u32,
-        lvars: inout Span<u64>, bst: inout Span<u32>
-    ) {
-        LlvmLvar.lvarBindSSAOwner(src, tokens, nameToken, val: val, ownerToken: ownerToken, &lvars, &bst)
-    }
+    pub static fun lvarBindSSAOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ nameToken: u32, val: LlvmVal, ownerToken: u32, lvars: inout Span<u64>, bst: inout Span<u32>) { LlvmLvar.lvarBindSSAOwner(src, tokens, nameToken, val: val, ownerToken: ownerToken, &lvars, &bst) }
 
     /// Delegates 32-bit atomic local check to `LlvmLvar.lvarIsAtomic32`.
-    pub static fun lvarIsAtomic32(_ src: Span<u8>, _ tokens: Span<u64>, _ nameToken: u32, _ lvars: Span<u64>, _ bst: Span<u32>) -> bool {
-        LlvmLvar.lvarIsAtomic32(src, tokens, nameToken, lvars, bst)
-    }
+    pub static fun lvarIsAtomic32(_ src: Span<u8>, _ tokens: Span<u64>, _ nameToken: u32, _ lvars: Span<u64>, _ bst: Span<u32>) -> bool { LlvmLvar.lvarIsAtomic32(src, tokens, nameToken, lvars, bst) }
 
     /// Delegates 32-bit atomic local tagging to `LlvmLvar.markLastLvarAtomic32`.
-    pub static fun markLastLvarAtomic32(lvars: inout Span<u64>, _ bst: Span<u32>) {
-        LlvmLvar.markLastLvarAtomic32(&lvars, bst)
-    }
+    pub static fun markLastLvarAtomic32(lvars: inout Span<u64>, _ bst: Span<u32>) { LlvmLvar.markLastLvarAtomic32(&lvars, bst) }
 
     /// Delegates `Atomic<T>` width classification to `LlvmLvar.atomicWidthCode`.
-    pub static fun atomicWidthCode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeNode: u32, initNode: u32) -> u32 {
-        LlvmLvar.atomicWidthCode(src, tokens, ast, typeNode: typeNode, initNode: initNode)
-    }
+    pub static fun atomicWidthCode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeNode: u32, initNode: u32) -> u32 { LlvmLvar.atomicWidthCode(src, tokens, ast, typeNode: typeNode, initNode: initNode) }
 
     /// Delegates local variable lookup to `LlvmLvar.lvarFind`.
-    pub static fun lvarFind(_ src: Span<u8>, _ tokens: Span<u64>, _ nameToken: u32, _ lvars: Span<u64>, _ bst: Span<u32>) -> LlvmVal {
-        LlvmLvar.lvarFind(src, tokens, nameToken, lvars, bst)
-    }
+    pub static fun lvarFind(_ src: Span<u8>, _ tokens: Span<u64>, _ nameToken: u32, _ lvars: Span<u64>, _ bst: Span<u32>) -> LlvmVal { LlvmLvar.lvarFind(src, tokens, nameToken, lvars, bst) }
 
     /// Delegates local owner lookup to `LlvmLvar.lvarOwner`.
-    pub static fun lvarOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ nameToken: u32, _ lvars: Span<u64>, _ bst: Span<u32>) -> u32 {
-        LlvmLvar.lvarOwner(src, tokens, nameToken, lvars, bst)
-    }
+    pub static fun lvarOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ nameToken: u32, _ lvars: Span<u64>, _ bst: Span<u32>) -> u32 { LlvmLvar.lvarOwner(src, tokens, nameToken, lvars, bst) }
 
     /// Maps compound assignment token kind (`79..84`, `92..96`) to its corresponding `LlvmOp`.
     pub static fun compoundOpcode(_ ak: u32) -> LlvmOp {
@@ -342,19 +301,65 @@ pub struct LlvmObjOps {
         ((tok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[tok as usize], 0x666C6553, len: 4)) ? ownerToken : tok
     }
 
-    /// Resolves the compact register struct return type (`45..48` for `%al_obj1..4`, else `13`) for a function declaration.
+    /// Resolves the compact register struct return type (`45..48` for `%al_obj1..4`, else `13`) via `SemaLayout.classifyFastCc`.
     pub static fun compactReturnTyForFn(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symCount: u32, functionNode: u32, ownerToken: u32, retId: u32
     ) -> u32 {
-        if retId != 13 {
-            return retId
-        }
+        if retId != 13 { return retId }
         let retTok: u32 = LlvmObjOps.resolveRetStructTok(src, tokens, ast, extra, functionNode: functionNode, ownerToken: ownerToken)
-        if retTok == 0xFFFF_FFFF {
-            return 13
+        if retTok == 0xFFFF_FFFF { return 13 }
+        let cty: u32 = SemaTable.compactObjTyByPrefix(syms, symCount: symCount, ownerPrefHash: SemaTable.ownerPrefixHash(src, tokens, ownerToken: retTok))
+        if cty < 45 || cty > 48 { return 13 }
+        var regs = Span<u32>(stack: 1)
+        let cls: u32 = SemaLayout.classifyFastCc(totalSize: (cty -% 44) *% 8, &regs)
+        (cls == SemaLayout.abiDirectInt() && regs[0] >= 1 && regs[0] <= 4) ? (44 +% regs[0]) : 13
+    }
+
+    private static fun nicheLlvmTy(packedBytes: u32, isPtr: bool) -> LlvmTy {
+        if isPtr { return LlvmTy.pointerType() }
+        packedBytes <= 1 ? LlvmTy.i8() : (packedBytes <= 2 ? LlvmTy.i16() : (packedBytes <= 4 ? LlvmTy.i32() : LlvmTy.i64()))
+    }
+
+    /// Emits a single-register niche-packed `Optional<T>.none` (`t647`: `i8 2` for `bool`, `ptr null` for `*T`/`Str`, `i8/16/32 N` for `Enum(N)`).
+    pub static fun emitNicheOptionalNone(
+        ir: inout Span<u64>, bst: inout Span<u32>, innerSemaTy: u32, enumCases: u32
+    ) -> LlvmVal {
+        var np = Span<u32>(stack: 4)
+        if !LayoutSynth.synthesizeOptionalNiche(innerTy: innerSemaTy, enumCaseCount: enumCases, invLo: 0, invHi: 0, hasInvariant: false, &np) {
+            return LlvmObjOps.objectZero(&ir, &bst)
         }
-        SemaTable.compactObjTyByPrefix(syms, symCount: symCount, ownerPrefHash: SemaTable.ownerPrefixHash(src, tokens, ownerToken: retTok))
+        let nty: LlvmTy = LlvmObjOps.nicheLlvmTy(packedBytes: np[1], isPtr: SemaLayout.isPtrTy(innerSemaTy))
+        LlvmBuilder.iconst(&ir, &bst, nty, LayoutSynth.nicheEncodeNone(sentinel: np[3] as u64))
+    }
+
+    /// Emits a single-register niche-packed `Optional<T>.some(val)` (`zext i1 -> i8` for `bool`, zero-cost identity for `*T`/`Enum`).
+    pub static fun emitNicheOptionalSome(
+        ir: inout Span<u64>, bst: inout Span<u32>, _ val: LlvmVal, innerSemaTy: u32, enumCases: u32
+    ) -> LlvmVal {
+        var np = Span<u32>(stack: 4)
+        if !LayoutSynth.synthesizeOptionalNiche(innerTy: innerSemaTy, enumCaseCount: enumCases, invLo: 0, invHi: 0, hasInvariant: false, &np) {
+            return LlvmObjOps.objectSet(&ir, &bst, LlvmObjOps.objectSet(&ir, &bst, LlvmObjOps.objectZero(&ir, &bst), fieldIndex: 0, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1)), fieldIndex: 1, val)
+        }
+        let nty: LlvmTy = LlvmObjOps.nicheLlvmTy(packedBytes: np[1], isPtr: SemaLayout.isPtrTy(innerSemaTy))
+        LlvmBuilder.coerce(&ir, &bst, val, to: nty)
+    }
+
+    /// Emits a 1-instruction `icmp ne optVal, sentinel` presence test for a niche-packed `Optional<T>`.
+    pub static fun emitNicheOptionalIsSome(
+        ir: inout Span<u64>, bst: inout Span<u32>, _ optVal: LlvmVal, innerSemaTy: u32, enumCases: u32
+    ) -> LlvmVal {
+        var np = Span<u32>(stack: 4)
+        let _ok: bool = LayoutSynth.synthesizeOptionalNiche(innerTy: innerSemaTy, enumCaseCount: enumCases, invLo: 0, invHi: 0, hasInvariant: false, &np)
+        let sent: LlvmVal = LlvmBuilder.iconst(&ir, &bst, optVal.ty, np[3] as u64)
+        LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals(), optVal, sent)
+    }
+
+    /// Unwraps a verified `.some` niche-packed `Optional<T>` back to `payloadTy`.
+    pub static fun emitNicheOptionalUnwrap(
+        ir: inout Span<u64>, bst: inout Span<u32>, _ optVal: LlvmVal, payloadTy: LlvmTy
+    ) -> LlvmVal {
+        LlvmBuilder.coerce(&ir, &bst, optVal, to: payloadTy)
     }
 
     /// Returns `true` when `tyId` fits inside one 64-bit scalar word.

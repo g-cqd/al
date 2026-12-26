@@ -45,7 +45,7 @@ pub struct AppKitEvents: Sendable {
         ev: ObjCObject, win: ObjCObject, nsType: u64, scratch: u64, size: Size
     ) -> UIEvent spec { effects unsafe } {
         // AppKit sets [event window] == nil when mouse is outside our window and returns SCREEN coordinates.
-        if win.isNull() || !ev.send0("window").equals(win) {
+        if win.isNull || !ev.send0("window").equals(win) {
             return AppKitEvents.translateForeignPointer(nsType: nsType, scratch: scratch)
         }
         ev.callPoint("locationInWindow", scratch: scratch)
@@ -75,7 +75,7 @@ pub struct AppKitEvents: Sendable {
     }
 
     private static fun translateScroll(ev: ObjCObject, win: ObjCObject, scratch: u64, size: Size) -> UIEvent spec { effects unsafe } {
-        if win.isNull() || !ev.send0("window").equals(win) {
+        if win.isNull || !ev.send0("window").equals(win) {
             return UIEvent.none()
         }
         ev.callPoint("locationInWindow", scratch: scratch)

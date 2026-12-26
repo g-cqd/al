@@ -134,13 +134,13 @@ pub struct UIEvent: Equatable, Sendable {
     }
 
     /// Returns `true` if a scroll event came from a precise device (trackpad / Magic Mouse).
-    pub fun isPreciseScroll() -> bool { (self.modifiers & 1) != 0 }
+    pub var isPreciseScroll: bool { (self.modifiers & 1) != 0 }
 
     /// Returns AppKit `NSEvent.phase` bitmask packed into a scroll event (`began=1, changed=4, ended=8, cancelled=16`).
-    pub fun scrollPhase() -> u32 { (self.modifiers >> 1) & 63 }
+    pub var scrollPhase: u32 { (self.modifiers >> 1) & 63 }
 
     /// Returns AppKit `NSEvent.momentumPhase` bitmask packed into a scroll event.
-    pub fun scrollMomentumPhase() -> u32 { (self.modifiers >> 7) & 63 }
+    pub var scrollMomentumPhase: u32 { (self.modifiers >> 7) & 63 }
 }
 
 suite "al.std.ui.core.input AppKit coordinate flip and NaN sanitization" {

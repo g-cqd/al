@@ -14,12 +14,14 @@ pub enum PortKind: u16 {
 }
 
 pub enum WireTag: u32 {
+    case zeroTag = 0
     case none = 0x10
     case calleeTag = 0x8000_0000
     case nextTag
 }
 
 pub enum BigMask: u64 {
+    case zeroMask = 0
     case empty = 1
     case highBit = 0x8000_0000_0000_0000
 }
@@ -83,10 +85,15 @@ test "Typed raw-value enums (u8/u16/u32/i8) lower .rawValue with exact type and 
     expect(rp == 443 && PortKind.http.rawValue == 80 && PortKind.altHttp.rawValue == 8080)
 
     let w: WireTag = WireTag.calleeTag
+    let wz: WireTag = WireTag.zeroTag
     let rw: u32 = w.rawValue
     let wn: WireTag = WireTag.nextTag
     expect(rw == 0x8000_0000 && WireTag.calleeTag.rawValue == 0x8000_0000 && wn.rawValue == 0x8000_0001)
-    expect(BigMask.highBit.rawValue == 0x8000_0000_0000_0000)
+    // t670: full 32/64-bit raw enum runtime equality distinguishes mod-256 colliding cases (`0` vs `0x8000_0000`, `0` vs `0x8000_0000_0000_0000`)!
+    expect(w != wz && w == WireTag.calleeTag && wn != w && wz == WireTag.zeroTag)
+    let mz: BigMask = BigMask.zeroMask
+    let mh: BigMask = BigMask.highBit
+    expect(mh != mz && mh == BigMask.highBit && mz == BigMask.zeroMask && BigMask.highBit.rawValue == 0x8000_0000_0000_0000)
 
     let s: SmallSigned = SmallSigned.maxPos
     let rs: i8 = s.rawValue

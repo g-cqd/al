@@ -107,7 +107,7 @@ suite "Window & Component Material Optical Math" {
         expect(pMid < 25.0)
         expect(pFar == 0.0)
         expect(lTop > lSide * 2.0)
-        expect(!ws.isOpaque())
+        expect(!ws.isOpaque)
         expect(sm.rimDepth > 20.0)
     }
 }

@@ -52,13 +52,26 @@ pub struct SemaDefaults {
         SemaMeta.finishPackedFloat(mantIn: mant, expIn: exp10, isNeg: isNeg)
     }
 
-    pub static fun symbolParameterCount(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
-        let base: usize = ((symbolIndex as usize) *% SemaMeta.symStride(syms)) +% 1
-        if base >= syms.count {
-            return 0
+    /// Returns the full 64-bit raw value of an enum case symbol (`syms[sbase + 3]`, falling back to `parameterCount`).
+    pub static fun symbolEnumValue64(_ syms: Span<u64>, _ symbolIndex: u32) -> u64 {
+        let sbase: usize = (symbolIndex as usize) *% SemaMeta.symStride(syms)
+        if sbase +% 3 >= syms.count { return 0 }
+        let meta: u64 = syms[sbase +% 1]
+        if SemaMeta.metadataFlags(meta) == 0x80 && (syms[sbase +% 2] & 0xFFFF_FFFF) != 0 && syms[sbase +% 3] != 0 {
+            return syms[sbase +% 3]
         }
-        let raw: u32 = SemaMeta.metadataParameterCount(syms[base])
-        let fl: u32 = SemaMeta.metadataFlags(syms[base])
+        SemaMeta.metadataParameterCount(meta) as u64
+    }
+
+    pub static fun symbolParameterCount(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
+        let sbase: usize = (symbolIndex as usize) *% SemaMeta.symStride(syms)
+        if sbase +% 1 >= syms.count { return 0 }
+        let meta: u64 = syms[sbase +% 1]
+        let raw: u32 = SemaMeta.metadataParameterCount(meta)
+        let fl: u32 = SemaMeta.metadataFlags(meta)
+        if fl == 0x80 && sbase +% 3 < syms.count && (syms[sbase +% 2] & 0xFFFF_FFFF) != 0 && syms[sbase +% 3] != 0 {
+            return (syms[sbase +% 3] & 0xFFFF_FFFF) as u32
+        }
         (fl & 0xE0) != 0 ? raw : (raw & 0x0F)
     }
 

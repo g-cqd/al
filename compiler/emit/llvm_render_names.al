@@ -212,8 +212,8 @@ pub struct LlvmRenderNames {
         if mAddr == 0 || bAddr == 0 {
             return
         }
-        let fnMap: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(mAddr as Str, 8192) }
-        let fnBuf: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(bAddr as Str, 65_536) }
+        let fnMap: Span<u64> = unsafe { Span(mAddr as *u64, count: 8192) }
+        let fnBuf: Span<u8> = unsafe { Span(bAddr as *u8, count: 65_536) }
         let key: u64 = (((ownerToken & 0xFFFF) as u64) | ((nameToken as u64) << 16)) | 0x0001_0000_0000_0000
         var probe: usize = (key as usize) & 4095
         for _ in 0..4096 {

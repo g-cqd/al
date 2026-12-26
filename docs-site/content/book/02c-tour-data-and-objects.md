@@ -96,7 +96,7 @@ test "Tour 3: non-class object model — struct, -> some Protocol, linear, local
 
     // Single-owner heap allocation without `class` or GC: `Box<T>`
     var boxed = Box<u64>(77)
-    expect(boxed.isValid() && boxed.get() == 77)
+    expect(boxed.isValid && boxed.get() == 77)
     boxed.set(88)
     expect(boxed.take() == 88)
 

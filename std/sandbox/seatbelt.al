@@ -179,8 +179,7 @@ pub struct Seatbelt: Sendable {
     }
 
     /// Returns `true` iff the current process is already confined by a macOS Seatbelt sandbox (`SH-C13 #3`).
-    pub static fun isAlreadySandboxed() -> bool
-    spec { effects no_alloc, no_recursion } {
+    pub static var isAlreadySandboxed: bool spec { effects no_alloc, no_recursion } {
         if Target.os != .macOS { return false }
         sandbox_check(getpid(), 0, 0) != 0
     }
@@ -198,7 +197,7 @@ pub struct Seatbelt: Sendable {
     } {
         if policy.mode == SandboxMode.off { return 0 }
         if Target.os != .macOS { return policy.mode == SandboxMode.strict ? -95 : 0 }
-        if Seatbelt.isAlreadySandboxed() {
+        if Seatbelt.isAlreadySandboxed {
             return policy.mode == SandboxMode.autoMode ? 1 : -16
         }
         var sbpl = Span<u8>(stack: 16_384)
@@ -255,7 +254,7 @@ test "SeatbeltProofs boundary safety, SBPL AST compilation, and LIVE macOS forke
     expect(pr.errorCode == 0 && pr.rootCount >= 9)
 
     // 3. LIVE macOS forked child test: apply compileStrict in child -> /etc/hosts & 1.1.1.1:443 MUST be denied!
-    if Target.os == .macOS && !Seatbelt.isAlreadySandboxed() {
+    if Target.os == .macOS && !Seatbelt.isAlreadySandboxed {
         let pid: i32 = fork()
         if pid == 0 {
             let rc: i32 = Seatbelt.applyInProcess(policy: pol, rules, pool)

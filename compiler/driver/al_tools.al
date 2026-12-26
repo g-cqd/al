@@ -8,6 +8,7 @@ use compiler.driver.al_bundle
 use compiler.driver.al_cert
 use compiler.driver.al_dev_tools
 use compiler.driver.al_fs
+use compiler.driver.al_introspect
 use compiler.driver.al_lint_dir
 use compiler.driver.al_llvm_link
 use compiler.driver.al_pkg
@@ -40,10 +41,8 @@ pub struct DriverCliTools {
             }
         }
         for i in 0..dLen {
-            if pos[0] < out.count {
-                out[pos[0]] = digits[dLen -% 1 -% i]
-                pos[0] +%= 1
-            }
+            if pos[0] < out.count { out[pos[0]] = digits[dLen -% 1 -% i]
+                pos[0] +%= 1 }
         }
     }
 
@@ -424,8 +423,10 @@ pub struct DriverCliTools {
         rc
     }
 
-    /// Dispatches standalone certification commands (`cert-ct`, `cert-llvm`, `cert-asm`), `import-c`, `bindgen --cmake/--swift`, and `--emit-header` builds before `DriverPkgCli.tryDevOrPkg`.
+    /// Dispatches standalone certification commands (`cert-ct`, `cert-llvm`, `cert-asm`), `import-c`, `bindgen --cmake/--swift`, `--emit-header`, and agent introspection (`map --json`, `show`, `doc --symbols`, `--self-profile --trace`).
     pub static fun tryCertOrPkg(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
+        let inRc: i32 = DriverIntrospect.tryIntrospect(t0: t0, argc: argc, argv, cmd)
+        if inRc >= 0 { return inRc }
         let ibRc: i32 = DriverCliTools.tryImportCOrBindgenExt(t0: t0, argc: argc, argv, cmd)
         if ibRc >= 0 { return ibRc }
         let ehRc: i32 = DriverCliTools.tryEmitHeaderBuild(t0: t0, argc: argc, argv, cmd)

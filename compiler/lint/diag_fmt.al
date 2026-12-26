@@ -27,10 +27,7 @@ pub struct DiagFmt {
     pub static fun sevNote() -> u32 { 2 }
 
     private static fun pushByte(_ b: u8, out: inout Span<u8>, pos: inout Span<usize>)
-    spec {
-        effects no_alloc, no_recursion
-        requires pos.count >= 1
-    } {
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
         let p: usize = pos[0]
         if p < out.count {
             out[p] = b
@@ -39,10 +36,7 @@ pub struct DiagFmt {
     }
 
     private static fun pushBytes(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>)
-    spec {
-        effects no_alloc, no_recursion
-        requires pos.count >= 1 && s.count <= 65_536
-    } {
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 && s.count <= 65_536 } {
         var i: usize = 0
         for i < s.count invariant i <= s.count limit s.count - i {
             DiagFmt.pushByte(s[i], &out, &pos)
@@ -51,10 +45,7 @@ pub struct DiagFmt {
     }
 
     private static fun pushSlice(_ s: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>)
-    spec {
-        effects no_alloc, no_recursion
-        requires pos.count >= 1 && lo <= hi && hi <= s.count && hi - lo <= 65_536
-    } {
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 && lo <= hi && hi <= s.count && hi - lo <= 65_536 } {
         var i: usize = lo
         for i < hi invariant i >= lo && i <= hi limit hi - i {
             DiagFmt.pushByte(s[i], &out, &pos)
@@ -63,51 +54,32 @@ pub struct DiagFmt {
     }
 
     private static fun pushU32(_ n: u32, out: inout Span<u8>, pos: inout Span<usize>)
-    spec {
-        effects no_alloc, no_recursion
-        requires pos.count >= 1
-    } {
-        if n == 0 {
-            DiagFmt.pushByte(48, &out, &pos)
-            return
-        }
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        if n == 0 { DiagFmt.pushByte(48, &out, &pos)
+            return }
         var tmp = Span<u8>(stack: 12)
         var cnt: usize = 0
         var v: u32 = n
         for _step in 0..10 {
-            if v == 0 {
-                break
-            }
-            let d = (v % 10) as u8
-            if cnt < 12 {
-                tmp[cnt] = 48 +% d
-                cnt +%= 1
-            }
+            if v == 0 { break }
+            if cnt < 12 { tmp[cnt] = 48 +% ((v % 10) as u8)
+                cnt +%= 1 }
             v = v / 10
         }
         var k: usize = cnt
         for _step in 0..10 {
-            if k == 0 {
-                break
-            }
+            if k == 0 { break }
             k -%= 1
-            if k < 12 {
-                DiagFmt.pushByte(tmp[k], &out, &pos)
-            }
+            if k < 12 { DiagFmt.pushByte(tmp[k], &out, &pos) }
         }
     }
 
     private static fun digitCount(_ n: u32) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        ensures result >= 1 && result <= 10
-    } {
+    spec { effects no_alloc, no_recursion; ensures result >= 1 && result <= 10 } {
         var v: u32 = n
         var d: usize = 1
         for _step in 0..9 {
-            if v < 10 {
-                break
-            }
+            if v < 10 { break }
             v = v / 10
             d += 1
         }
@@ -115,10 +87,7 @@ pub struct DiagFmt {
     }
 
     private static fun pushRepeat(_ ch: u8, count: usize, out: inout Span<u8>, pos: inout Span<usize>)
-    spec {
-        effects no_alloc, no_recursion
-        requires pos.count >= 1
-    } {
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
         let lim: usize = count <= 256 ? count : 256
         var i: usize = 0
         for i < lim invariant i <= lim limit lim - i {
@@ -134,30 +103,20 @@ pub struct DiagFmt {
     }
 
     private static fun pushJsonEscaped(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>)
-    spec {
-        effects no_alloc, no_recursion
-        requires pos.count >= 1 && s.count <= 65_536
-    } {
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 && s.count <= 65_536 } {
         var i: usize = 0
         for i < s.count invariant i <= s.count limit s.count - i {
             let b: u8 = s[i]
-            if b == 34 {
-                DiagFmt.pushBytes(b"\\\"", &out, &pos)
-            } else if b == 92 {
-                DiagFmt.pushBytes(b"\\\\", &out, &pos)
-            } else if b == 10 {
-                DiagFmt.pushBytes(b"\\n", &out, &pos)
-            } else if b == 13 {
-                DiagFmt.pushBytes(b"\\r", &out, &pos)
-            } else if b == 9 {
-                DiagFmt.pushBytes(b"\\t", &out, &pos)
-            } else if b < 32 {
+            if b == 34 { DiagFmt.pushBytes(b"\\\"", &out, &pos) }
+            else if b == 92 { DiagFmt.pushBytes(b"\\\\", &out, &pos) }
+            else if b == 10 { DiagFmt.pushBytes(b"\\n", &out, &pos) }
+            else if b == 13 { DiagFmt.pushBytes(b"\\r", &out, &pos) }
+            else if b == 9 { DiagFmt.pushBytes(b"\\t", &out, &pos) }
+            else if b < 32 {
                 DiagFmt.pushBytes(b"\\u00", &out, &pos)
                 DiagFmt.pushByte(DiagFmt.hexDigit(b >> 4), &out, &pos)
                 DiagFmt.pushByte(DiagFmt.hexDigit(b & 15), &out, &pos)
-            } else {
-                DiagFmt.pushByte(b, &out, &pos)
-            }
+            } else { DiagFmt.pushByte(b, &out, &pos) }
             i += 1
         }
     }
@@ -199,59 +158,35 @@ pub struct DiagFmt {
     }
 
     private static fun pushAnsi(_ code: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>)
-    spec {
-        effects no_alloc, no_recursion
-        requires pos.count >= 1 && code.count <= 16
-    } {
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 && code.count <= 16 } {
         DiagFmt.pushByte(27, &out, &pos)
         DiagFmt.pushByte(91, &out, &pos)
         DiagFmt.pushBytes(code, &out, &pos)
         DiagFmt.pushByte(109, &out, &pos)
     }
 
-    private static fun pushColoredToken(
-        _ text: Span<u8>, _ code: Span<u8>, useColor: bool, out: inout Span<u8>, pos: inout Span<usize>
-    )
-    spec {
-        effects no_alloc, no_recursion
-        requires pos.count >= 1 && text.count <= 65_536 && code.count <= 16
-    } {
-        if useColor {
-            DiagFmt.pushAnsi(code, &out, &pos)
-        }
+    private static fun pushColoredToken(_ text: Span<u8>, _ code: Span<u8>, useColor: bool, out: inout Span<u8>, pos: inout Span<usize>)
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 && text.count <= 65_536 && code.count <= 16 } {
+        if useColor { DiagFmt.pushAnsi(code, &out, &pos) }
         DiagFmt.pushBytes(text, &out, &pos)
-        if useColor {
-            DiagFmt.pushAnsi(b"0", &out, &pos)
-        }
+        if useColor { DiagFmt.pushAnsi(b"0", &out, &pos) }
     }
 
     private static fun pushLevelLabel(level: u32, _ code: Span<u8>, useColor: bool, out: inout Span<u8>, pos: inout Span<usize>)
-    spec {
-        effects no_alloc, no_recursion
-        requires pos.count >= 1 && code.count <= 32
-    } {
-        if useColor {
-            let colCode: Span<u8> = level == DiagFmt.sevWarning() ? b"1;33" : (level == DiagFmt.sevNote() ? b"1;36" : b"1;31")
-            DiagFmt.pushAnsi(colCode, &out, &pos)
-        }
-        if level == DiagFmt.sevWarning() {
-            DiagFmt.pushBytes(b"warning", &out, &pos)
-        } else if level == DiagFmt.sevNote() {
-            DiagFmt.pushBytes(b"note", &out, &pos)
-        } else {
-            DiagFmt.pushBytes(b"error", &out, &pos)
-        }
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 && code.count <= 32 } {
+        if useColor { DiagFmt.pushAnsi(level == DiagFmt.sevWarning() ? b"1;33" : (level == DiagFmt.sevNote() ? b"1;36" : b"1;31"), &out, &pos) }
+        if level == DiagFmt.sevWarning() { DiagFmt.pushBytes(b"warning", &out, &pos) }
+        else if level == DiagFmt.sevNote() { DiagFmt.pushBytes(b"note", &out, &pos) }
+        else { DiagFmt.pushBytes(b"error", &out, &pos) }
         if code.count > 0 {
             DiagFmt.pushByte(91, &out, &pos)
             DiagFmt.pushBytes(code, &out, &pos)
             DiagFmt.pushByte(93, &out, &pos)
         }
-        if useColor {
-            DiagFmt.pushAnsi(b"0", &out, &pos)
-        }
+        if useColor { DiagFmt.pushAnsi(b"0", &out, &pos) }
     }
 
-    private static fun formatJson(
+    private static fun formatJsonCore(
         level: u32, _ code: Span<u8>, _ msg: Span<u8>, _ help: Span<u8>, _ path: Span<u8>,
         line: u32, col: u32, spanLen: u32, out: inout Span<u8>, pos: inout Span<usize>
     )
@@ -279,6 +214,17 @@ pub struct DiagFmt {
         DiagFmt.pushU32(col, &out, &pos)
         DiagFmt.pushBytes(b",\"length\":", &out, &pos)
         DiagFmt.pushU32(spanLen > 0 ? spanLen : 1, &out, &pos)
+    }
+
+    private static fun formatJson(
+        level: u32, _ code: Span<u8>, _ msg: Span<u8>, _ help: Span<u8>, _ path: Span<u8>,
+        line: u32, col: u32, spanLen: u32, out: inout Span<u8>, pos: inout Span<usize>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires pos.count >= 1 && code.count <= 32 && msg.count <= 65_536 && help.count <= 65_536 && path.count <= 65_536
+    } {
+        DiagFmt.formatJsonCore(level: level, code, msg, help, path, line: line, col: col, spanLen: spanLen, &out, &pos)
         DiagFmt.pushBytes(b"}\n", &out, &pos)
     }
 
@@ -429,9 +375,93 @@ pub struct DiagFmt {
         }
         pos[0]
     }
+    private static fun pushI64(_ v: i64, out: inout Span<u8>, pos: inout Span<usize>)
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        var u = v as u64
+        if v < 0 {
+            DiagFmt.pushByte(45, &out, &pos)
+            u = 0 -% u
+        }
+        if u == 0 {
+            DiagFmt.pushByte(48, &out, &pos)
+            return
+        }
+        var tmp = Span<u8>(stack: 24)
+        var cnt: usize = 0
+        for _step in 0..20 {
+            if u == 0 { break }
+            if cnt < 24 {
+                tmp[cnt] = 48 +% ((u % 10) as u8)
+                cnt +%= 1
+            }
+            u = u / 10
+        }
+        var k: usize = cnt
+        for _step in 0..20 {
+            if k == 0 { break }
+            k -%= 1
+            if k < 24 { DiagFmt.pushByte(tmp[k], &out, &pos) }
+        }
+    }
+
+    /// CWE-209 constant-time value-printing suppression guard: returns `true` whenever secret/CT values must be redacted.
+    pub static fun shouldSuppressValuePrint(inCtScope: bool, isSecret: bool) -> bool
+    spec { effects no_alloc, no_recursion } {
+        inCtScope || isSecret
+    }
+
+    /// Formats a typed `expect` failure with CWE-209 CT-safe suppression (`<redacted: constant_time>` in CT/secret scopes).
+    pub static fun formatExpectFailure(inCtScope: bool, isSecret: bool, lhs: i64, rhs: i64, out: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var pos = Span<usize>(stack: 1)
+        if DiagFmt.shouldSuppressValuePrint(inCtScope: inCtScope, isSecret: isSecret) {
+            DiagFmt.pushBytes(b"expect failed: <redacted: constant_time>", &out, &pos)
+            return pos[0]
+        }
+        DiagFmt.pushBytes(b"expect failed: left = ", &out, &pos)
+        DiagFmt.pushI64(lhs, &out, &pos)
+        DiagFmt.pushBytes(b", right = ", &out, &pos)
+        DiagFmt.pushI64(rhs, &out, &pos)
+        pos[0]
+    }
+
+    /// Renders a multi-span JSON diagnostic into `out` (`>= 8 KiB` recommended) with a `"related": [...]` array.
+    /// `loc = [line, col, spanLen]`, `relTriples = [line0, col0, len0, ...]` (3 `u32`s per related span).
+    pub static fun renderJsonWithRelated(
+        level: u32, _ code: Span<u8>, _ msg: Span<u8>, _ help: Span<u8>, _ path: Span<u8>,
+        _ loc: Span<u32>, _ relPath: Span<u8>, _ relMsg: Span<u8>, _ relTriples: Span<u32>, relCount: usize,
+        out: inout Span<u8>
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires code.count <= 32 && msg.count <= 65_536 && help.count <= 65_536 && path.count <= 65_536
+            && relPath.count <= 65_536 && relMsg.count <= 65_536
+            && loc.count >= 3 && relCount <= 16 && relCount *% 3 <= relTriples.count
+    } {
+        var pos = Span<usize>(stack: 1)
+        DiagFmt.formatJsonCore(level: level, code, msg, help, path, line: loc[0], col: loc[1], spanLen: loc[2], &out, &pos)
+        DiagFmt.pushBytes(b",\"related\":[", &out, &pos)
+        for i in 0..relCount {
+            let base: usize = i *% 3
+            if i > 0 { DiagFmt.pushByte(44, &out, &pos) }
+            DiagFmt.pushBytes(b"{\"file\":\"", &out, &pos)
+            DiagFmt.pushJsonEscaped(relPath, &out, &pos)
+            DiagFmt.pushBytes(b"\",\"line\":", &out, &pos)
+            DiagFmt.pushU32(relTriples[base], &out, &pos)
+            DiagFmt.pushBytes(b",\"column\":", &out, &pos)
+            DiagFmt.pushU32(relTriples[base +% 1], &out, &pos)
+            DiagFmt.pushBytes(b",\"length\":", &out, &pos)
+            DiagFmt.pushU32(relTriples[base +% 2] > 0 ? relTriples[base +% 2] : 1, &out, &pos)
+            DiagFmt.pushBytes(b",\"message\":\"", &out, &pos)
+            DiagFmt.pushJsonEscaped(relMsg, &out, &pos)
+            DiagFmt.pushBytes(b"\"}", &out, &pos)
+        }
+        DiagFmt.pushBytes(b"]}\n", &out, &pos)
+        pos[0]
+    }
 }
 
-test "DiagFmt renders coded E/W diagnostics with help hints across human, short, json & xcode" {
+test "DiagFmt renders coded E/W diagnostics, multi-span JSON related array, and CWE-209 CT redaction" {
     let src: Span<u8> = b"mod app\n\npub fun bad(_ x: i64) -> i64 {\n    let y = foo(x)\n}\n"
     let path: Span<u8> = b"src/app.al"
     let msg: Span<u8> = b"unresolved call"
@@ -445,4 +475,20 @@ test "DiagFmt renders coded E/W diagnostics with help hints across human, short,
     expect(nJ > 70 && out[0] == 123 && out[nJ -% 2] == 125)
     let nX: usize = DiagFmt.renderCoded(level: DiagFmt.sevWarning(), b"W0064", msg, help, path, src, byteOff: 52, spanLen: 3, formatMode: DiagFmt.fmtXcode(), useColor: false, &out)
     expect(nX > 25 && out[0] == 115)
+    // Multi-span JSON "related": [...] array + CWE-209 CT-safe value redaction
+    var loc = Span<u32>(stack: 3)
+    loc[0] = 4
+    loc[1] = 13
+    loc[2] = 3
+    var rel = Span<u32>(stack: 3)
+    rel[0] = 3
+    rel[1] = 9
+    rel[2] = 3
+    let nRel: usize = DiagFmt.renderJsonWithRelated(level: DiagFmt.sevError(), b"E0201", msg, help, path, loc, path, b"first declared here", rel, relCount: 1, &out)
+    expect(nRel > nJ && out[nRel -% 3] == 93 && out[nRel -% 2] == 125)
+    var ctBuf = Span<u8>(stack: 64)
+    let nPub: usize = DiagFmt.formatExpectFailure(inCtScope: false, isSecret: false, lhs: 42, rhs: 7, &ctBuf)
+    expect(nPub > 20 && ctBuf[22] == '4' && ctBuf[23] == '2')
+    let nCt: usize = DiagFmt.formatExpectFailure(inCtScope: true, isSecret: false, lhs: 42, rhs: 7, &ctBuf)
+    expect(nCt == 40 && ctBuf[15] == '<' && DiagFmt.shouldSuppressValuePrint(inCtScope: false, isSecret: true))
 }

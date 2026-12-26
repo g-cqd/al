@@ -56,7 +56,7 @@ pub struct FDStream: Sendable {
         addr != 0 && unsafe { *(addr as *u8) } != 0
     }
 
-    private static fun isDumbTerm() -> bool {
+    private static var isDumbTerm: bool {
         let addr: u64 = getenv("TERM")
         if addr == 0 {
             return false
@@ -70,7 +70,7 @@ pub struct FDStream: Sendable {
     /// Returns `true` iff ANSI color sequences should be emitted to `fd` (`isatty`, no `NO_COLOR`, `TERM != dumb`).
     pub static fun supportsColor(_ fd: i32) -> bool
     spec { effects io.stdio } {
-        FDStream.isTTY(fd) && !FDStream.envPresentNonEmpty("NO_COLOR") && !FDStream.isDumbTerm()
+        FDStream.isTTY(fd) && !FDStream.envPresentNonEmpty("NO_COLOR") && !FDStream.isDumbTerm
     }
 
     /// Writes ALL `len` bytes of `data[0..len)` to `fd`, looping on partial writes and retrying `EINTR`.

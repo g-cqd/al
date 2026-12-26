@@ -12,6 +12,9 @@ use compiler.driver.al_capi_synth
 use compiler.driver.al_fs
 use compiler.parser.cursor
 
+native fun dlopen(_ path: Str, _ mode: i32) -> Str
+native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
+
 /// `al` C-API type resolver, indirect call trampolines, and LLVM function name builder.
 pub struct DriverCapiNames {
     /// Invokes a 1-argument C-API function pointer.
@@ -27,19 +30,23 @@ pub struct DriverCapiNames {
     /// Invokes a 6-argument C-API function pointer.
     pub static fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ g: u64) -> u64 { DriverCapiCore.c6(fnAddr, a, b, c, d, e, g) }
 
+    private static fun buildVecTy(_ elemTy: u64, lanes: u64, fallback: u64) -> u64 {
+        let rtldDef: u64 = Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE
+        var vf: Str = dlsym(rtldDef as Str, "LLVMVectorType")
+        if (vf as u64) == 0 && Target.os == .linux {
+            let h: Str = dlopen("libLLVM.so", 5)
+            if (h as u64) != 0 { vf = dlsym(h, "LLVMVectorType") }
+        }
+        (vf as u64) != 0 ? DriverCapiNames.c2(vf as u64, elemTy, lanes) : fallback
+    }
+
     private static fun tyOfHi(_ ct: Span<u64>, _ id: u32) -> u64 {
-        if id >= 44 && id <= 48 && ct.count >= 50 {
-            return ct[(45 +% (id -% 44)) as usize]
-        }
-        if id >= 30 && id <= 39 {
-            return ct[6]
-        }
-        if id == 40 {
-            return ct[32]
-        }
-        if id == 28 || id == 29 {
-            return id == 28 ? ct[2] : ct[3]
-        }
+        if id == 50 { return DriverCapiNames.buildVecTy(ct[25], lanes: 2, fallback: ct[28]) }
+        if id == 51 { return DriverCapiNames.buildVecTy(ct[3], lanes: 8, fallback: ct[27]) }
+        if id >= 44 && id <= 48 && ct.count >= 50 { return ct[(45 +% (id -% 44)) as usize] }
+        if id >= 30 && id <= 39 { return ct[6] }
+        if id == 40 { return ct[32] }
+        if id == 28 || id == 29 { return id == 28 ? ct[2] : ct[3] }
         ct[7]
     }
 

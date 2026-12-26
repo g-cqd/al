@@ -290,19 +290,19 @@ pub linear struct MenuBar {
     private static fun appendNativeItem(
         _ menu: ObjCObject, title: Str, actionSelector: Str, keyEquiv: Str, shiftCmd: bool = false
     ) {
-        if !PlatformKit.isMacOS || menu.isNull() {
+        if !PlatformKit.isMacOS || menu.isNull {
             return
         }
         let nsTitle: ObjCObject = unsafe { ObjCRuntime.nsString(title) }
         let nsKey: ObjCObject = unsafe { ObjCRuntime.nsString(keyEquiv) }
         let sel: u64 = unsafe { ObjCRuntime.selector(actionSelector) }
-        if nsTitle.isNull() || nsKey.isNull() {
+        if nsTitle.isNull || nsKey.isNull {
             return
         }
         let item: ObjCObject = unsafe { menu.send3UInt(
-                "addItemWithTitle:action:keyEquivalent:", unsafe { nsTitle.rawAddress() }, sel, unsafe { nsKey.rawAddress() }
+                "addItemWithTitle:action:keyEquivalent:", unsafe { nsTitle.rawAddress }, sel, unsafe { nsKey.rawAddress }
             ) }
-        if shiftCmd && item.isValid() {
+        if shiftCmd && item.isValid {
             let _ok: bool = unsafe { ObjCRuntime.setUIntIfSupported(item, selector: "setKeyEquivalentModifierMask:", value: 0x12_0000) }
         }
     }
@@ -313,7 +313,7 @@ pub linear struct MenuBar {
         }
         let holder: ObjCObject = unsafe { itemCls.allocInit() }
         let sub: ObjCObject = unsafe { menuCls.send0("alloc").send1("initWithTitle:", unsafe { ObjCRuntime.nsString(title) }) }
-        if holder.isValid() && sub.isValid() {
+        if holder.isValid && sub.isValid {
             let _s: bool = unsafe { ObjCRuntime.setObjectIfSupported(holder, selector: "setSubmenu:", value: sub) }
             unsafe { mainMenu.callVoidObject("addItem:", holder) }
         }
@@ -332,18 +332,18 @@ pub linear struct MenuBar {
         let menuCls: ObjCClass = ObjCRuntime.lookupClass("NSMenu", image: .appKit)
         let itemCls: ObjCClass = ObjCRuntime.lookupClass("NSMenuItem", image: .appKit)
         let nsApp: ObjCObject = unsafe { ObjCRuntime.classObjectIfSupported(appCls, selector: "sharedApplication") }
-        if nsApp.isNull() || !menuCls.isValid() || !itemCls.isValid() {
+        if nsApp.isNull || !menuCls.isValid || !itemCls.isValid {
             return false
         }
 
         let mainMenu: ObjCObject = unsafe { menuCls.allocInit() }
-        if mainMenu.isNull() {
+        if mainMenu.isNull {
             return false
         }
         let appSub: ObjCObject = MenuBar.attachSubmenu(mainMenu, menuCls: menuCls, itemCls: itemCls, title: appName)
         MenuBar.appendNativeItem(appSub, title: "Hide", actionSelector: "hide:", keyEquiv: "h")
         let sep: ObjCObject = unsafe { ObjCRuntime.classObjectIfSupported(itemCls, selector: "separatorItem") }
-        if sep.isValid() {
+        if sep.isValid {
             unsafe { appSub.callVoidObject("addItem:", sep) }
         }
         MenuBar.appendNativeItem(appSub, title: "Quit", actionSelector: "terminate:", keyEquiv: "q")

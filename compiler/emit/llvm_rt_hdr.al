@@ -158,13 +158,10 @@ pub struct LlvmRtHeader {
     }
 
     private static fun classifySimdNamespace(_ src: Span<u8>, _ ot: u64) -> u32 {
-        if AstArena.tokenIsWord(src, ot, 0x3631646D6953, len: 6) {
-            return 7
-        }
-        if AstArena.tokenIsWord(src, ot, 0x34646D6953, len: 5) {
-            return 8
-        }
-        AstArena.tokenIsWord(src, ot, 0x32646D6953, len: 5) ? 9 : 0
+        if AstArena.tokenIsWord(src, ot, 0x3631646D6953, len: 6) { return 7 }
+        if AstArena.tokenIsWord(src, ot, 0x34646D6953, len: 5) { return 8 }
+        if AstArena.tokenIsWord(src, ot, 0x32646D6953, len: 5) { return 9 }
+        AstArena.tokenIsWord(src, ot, 0x38646D6953, len: 5) ? 12 : 0
     }
 
     private static fun classifyRtNamespace(_ src: Span<u8>, _ ot: u64, firstByte: u8) -> u32 {
@@ -342,15 +339,8 @@ pub struct LlvmRtHeader {
     }
 
     private static fun isObjCFloatArg(_ src: Span<u8>, _ mt: u64, m0: u8, argIdx: usize) -> bool {
-        if argIdx < 2 || argIdx > 5 {
-            return false
-        }
-        if m0 == 118 && tokenLength(mt) >= 9 {
-            return true
-        }
-        if AstArena.tokenIsWord(src, mt, 0x337463655267736D, len: 8) {
-            return true
-        }
+        if argIdx < 2 || argIdx > 5 { return false }
+        if (m0 == 118 && tokenLength(mt) >= 9) || AstArena.tokenIsWord(src, mt, 0x337463655267736D, len: 8) { return true }
         argIdx == 2 && AstArena.tokenIsLongWord(src, mt, 0x466874695767736D, 0x3174616F6C, len: 13)
     }
 
@@ -359,30 +349,20 @@ pub struct LlvmRtHeader {
     }
 
     private static fun isObjCSetBytes(_ src: Span<u8>, _ mt: u64) -> bool {
-        AstArena.tokenIsWord(src, mt, 0x7365747942746573, len: 8)
-            || AstArena.tokenIsLongWord(src, mt, 0x7365747942746573, 0x323355, len: 11)
+        AstArena.tokenIsWord(src, mt, 0x7365747942746573, len: 8) || AstArena.tokenIsLongWord(src, mt, 0x7365747942746573, 0x323355, len: 11)
     }
 
     private static fun objcParamType1(_ src: Span<u8>, _ mt: u64, m0: u8) -> LlvmTy {
-        if m0 == 109 || m0 == 118 {
-            return LlvmTy.pointerType()
-        }
-        LlvmRtHeader.isObjCSetBytes(src, mt) ? LlvmTy.i32() : LlvmTy.i64()
+        (m0 == 109 || m0 == 118) ? LlvmTy.pointerType() : (LlvmRtHeader.isObjCSetBytes(src, mt) ? LlvmTy.i32() : LlvmTy.i64())
     }
 
     private static fun objcParamType(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32, argIdx: usize) -> LlvmTy {
         let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
         let mo: usize = tokenOffset(mt)
         let m0: u8 = mo < src.count ? src[mo] : 0
-        if argIdx == 0 {
-            return LlvmRtHeader.isObjCPtrArg0(src, mt) ? LlvmTy.pointerType() : LlvmTy.i64()
-        }
-        if argIdx == 1 {
-            return LlvmRtHeader.objcParamType1(src, mt, m0: m0)
-        }
-        if argIdx == 2 && m0 == 115 && tokenLength(mt) == 19 {
-            return LlvmTy.userObject()
-        }
+        if argIdx == 0 { return LlvmRtHeader.isObjCPtrArg0(src, mt) ? LlvmTy.pointerType() : LlvmTy.i64() }
+        if argIdx == 1 { return LlvmRtHeader.objcParamType1(src, mt, m0: m0) }
+        if argIdx == 2 && m0 == 115 && tokenLength(mt) == 19 { return LlvmTy.userObject() }
         LlvmRtHeader.isObjCFloatArg(src, mt, m0: m0, argIdx: argIdx) ? LlvmTy.f64() : LlvmTy.i64()
     }
 
@@ -405,6 +385,7 @@ pub struct LlvmRtHeader {
             case 9 { LlvmRtHeader.simd2ParamType(src, tokens, mtok: mtok, argIdx: argIdx, fallbackId: fallbackId) }
             case 10 { LlvmTy.fromIdentifier(LlvmRtNeon.mathTypeId(src, tokens, mtok: mtok, isRet: false)) }
             case 11 { LlvmRtHeader.objcParamType(src, tokens, mtok: mtok, argIdx: argIdx) }
+            case 12 { LlvmTy.i16() }
             default { LlvmTy.fromIdentifier(fallbackId) }
         }
     }
@@ -416,6 +397,7 @@ pub struct LlvmRtHeader {
             case 9 { LlvmTy.simd2().id }
             case 10 { LlvmRtNeon.mathTypeId(src, tokens, mtok: mtok, isRet: true) }
             case 11 { LlvmRtHeader.objcReturnId(src, tokens, mtok) }
+            case 12 { LlvmTy.simd8U16().id }
             default { LlvmRtHeader.rawbufReturnId(src, tokens, mtok) }
         }
     }
@@ -475,7 +457,21 @@ pub struct LlvmRtHeader {
         }
     }
 
+    pub static fun synthSimd2F64Or8Name(_ nameToken: u32) -> Str {
+        switch nameToken {
+            case 0xFFFF_FF70 { "Simd2F64__make" }
+            case 0xFFFF_FF71 { "Simd2F64__splat" }
+            case 0xFFFF_FF72 { "Simd2F64__lane" }
+            case 0xFFFF_FF73 { "Simd2__add_f64" }
+            case 0xFFFF_FF74 { "Simd2__sub_f64" }
+            case 0xFFFF_FF75 { "Simd2__mul_f64" }
+            case 0xFFFF_FF76 { "Simd2__div_f64" }
+            default { "" }
+        }
+    }
+
     pub static fun synthCtOrPtrName(_ nameToken: u32) -> Str {
+        if nameToken >= 0xFFFF_FF70 && nameToken <= 0xFFFF_FF76 { return LlvmRtHeader.synthSimd2F64Or8Name(nameToken) }
         switch nameToken {
             case 0xFFFF_FF95 { "UnsafeRawBuffer__trap" }
             case 0xFFFF_FF96 { "ConstantTime__select_u8" }

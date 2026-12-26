@@ -26,6 +26,13 @@ pub struct DriverLlvmOpt {
         false
     }
 
+    /// Returns `true` when `arg` is a two-token CLI flag expecting a following value argument.
+    pub static fun isCliValueFlag(_ arg: Str) -> bool {
+        DriverFS.strEquals(arg, "-o") || DriverFS.strEquals(arg, "--cache") || DriverFS.strEquals(arg, "--target")
+            || DriverFS.strEquals(arg, "--query") || DriverFS.strEquals(arg, "--filter") || DriverFS.strEquals(arg, "--timeout")
+            || DriverFS.strEquals(arg, "--min-os") || DriverFS.strEquals(arg, "--sanitize")
+    }
+
     /// Returns the suffix pointer after `--target=` (`kind=1`) or `--timeout=` (`kind=2`), or `""` if unmatched.
     pub static fun eqOptValue(_ arg: Str, outKind: inout Span<u32>) -> Str {
         let n: usize = DriverFS.strLength(arg)
@@ -41,26 +48,17 @@ pub struct DriverLlvmOpt {
         ""
     }
 
-    /// Parses `--sanitize` value (`asan`, `address`, `ubsan`, `asan,ubsan`, `fast`, `tsan`, `thread`, `rtsan`, `realtime`, `all`) into `optFlags` (`512=ASan`, `4096=TSan`, `0x1000_0000=PGSE-fast`, `0x2000_0000=RTSan`).
+    /// Parses `--sanitize` value (`asan`, `address`, `ubsan`, `asan,ubsan`, `fast`, `tsan`, `thread`, `rtsan`, `realtime`, `all`)
+    /// into `optFlags` (`512=ASan`, `4096=TSan`, bits 28..29: `1=PGSE-fast`, `2=RTSan`, `3=UBSan`).
     pub static fun parseSanitizeVal(_ val: Str, curFlags: u32) -> u32 {
         let base: u32 = curFlags & 0xCFFB_FFFF
-        if DriverFS.strEquals(val, "asan") || DriverFS.strEquals(val, "address")
-            || DriverFS.strEquals(val, "asan,ubsan") || DriverFS.strEquals(val, "ubsan")
-        {
-            return base | 512
-        }
-        if DriverFS.strEquals(val, "fast") {
-            return base | 512 | 0x1000_0000
-        }
-        if DriverFS.strEquals(val, "rtsan") || DriverFS.strEquals(val, "realtime") {
-            return (base & 0xFFFF_EDFF) | 0x2000_0000
-        }
-        if DriverFS.strEquals(val, "tsan") || DriverFS.strEquals(val, "thread") {
-            return base | 4096
-        }
-        if DriverFS.strEquals(val, "all") {
-            return base | 4608
-        }
+        if DriverFS.strEquals(val, "asan") || DriverFS.strEquals(val, "address") { return base | 512 }
+        if DriverFS.strEquals(val, "ubsan") { return (base & 0xFFFF_EDFF) | 0x3000_0000 }
+        if DriverFS.strEquals(val, "asan,ubsan") { return base | 512 | 0x3000_0000 }
+        if DriverFS.strEquals(val, "fast") { return base | 512 | 0x1000_0000 }
+        if DriverFS.strEquals(val, "rtsan") || DriverFS.strEquals(val, "realtime") { return (base & 0xFFFF_EDFF) | 0x2000_0000 }
+        if DriverFS.strEquals(val, "tsan") || DriverFS.strEquals(val, "thread") { return base | 4096 }
+        if DriverFS.strEquals(val, "all") { return base | 4608 | 0x3000_0000 }
         curFlags
     }
 
@@ -105,20 +103,21 @@ pub struct DriverLlvmOpt {
         DriverLlvmOpt.parseFpAndCertFlag(arg, curFlags: curFlags)
     }
 
+    /// Extracts `<path>` from `--pgo-gen=<path>` or `--pgo-use=<path>`, or returns `""` if unset.
+    pub static fun pgoPathFromArg(_ arg: Str) -> Str {
+        let n: usize = DriverFS.strLength(arg)
+        if n > 10 && (DriverLlvmOpt.hasPrefix(arg, "--pgo-gen=") || DriverLlvmOpt.hasPrefix(arg, "--pgo-use=")) {
+            return unsafe { UnsafeRawBuffer.u64ToPointer((arg as u64) +% 10) }
+        }
+        ""
+    }
+
     /// Maps SOTA & ecosystem pipeline flags into CLI flag bits.
     pub static fun parseOptExtraFlag(_ arg: Str, curFlags: u32) -> u32 {
-        if DriverFS.strEquals(arg, "--lto=thin") {
-            return curFlags | 32_768
-        }
-        if DriverFS.strEquals(arg, "--pgo-gen") {
-            return curFlags | 65_536
-        }
-        if DriverFS.strEquals(arg, "--pgo-use") {
-            return curFlags | 131_072
-        }
-        if DriverFS.strEquals(arg, "--fast") {
-            return (curFlags & 0xFFFF_FFF8) | 262_144
-        }
+        if DriverFS.strEquals(arg, "--lto=thin") { return curFlags | 32_768 }
+        if DriverFS.strEquals(arg, "--pgo-gen") || DriverLlvmOpt.hasPrefix(arg, "--pgo-gen=") { return (curFlags & 0xFFFD_FFFF) | 65_536 }
+        if DriverFS.strEquals(arg, "--pgo-use") || DriverLlvmOpt.hasPrefix(arg, "--pgo-use=") { return (curFlags & 0xFFFE_FFFF) | 131_072 }
+        if DriverFS.strEquals(arg, "--fast") { return (curFlags & 0xFFFF_FFF8) | 262_144 }
         DriverLlvmOpt.parseOptExtraFlagExt(arg, curFlags: curFlags)
     }
 
@@ -134,7 +133,8 @@ pub struct DriverLlvmOpt {
     /// Returns `true` when `arg` is a SOTA or ecosystem CLI flag.
     pub static fun isSotaFlag(_ arg: Str) -> bool {
         DriverFS.strEquals(arg, "--lto=thin") || DriverFS.strEquals(arg, "--pgo-gen")
-            || DriverFS.strEquals(arg, "--pgo-use") || DriverFS.strEquals(arg, "--fast")
+            || DriverLlvmOpt.hasPrefix(arg, "--pgo-gen=") || DriverFS.strEquals(arg, "--pgo-use")
+            || DriverLlvmOpt.hasPrefix(arg, "--pgo-use=") || DriverFS.strEquals(arg, "--fast")
             || DriverFS.strEquals(arg, "--strict-ct") || DriverFS.strEquals(arg, "--export-smt")
             || DriverFS.strEquals(arg, "--check-leaks") || DriverLlvmOpt.isCertOrDebugFlag(arg)
     }
@@ -157,12 +157,17 @@ pub struct DriverLlvmOpt {
 
     /// Returns `true` iff `--sanitize=fast` (opt-in stack-local PGSE) is active on `optSpec`.
     pub static fun isSanitizeFast(_ optSpec: u32) -> bool {
-        (optSpec & 262_144) == 0 && (optSpec & 0x1000_0000) != 0
+        (optSpec & 262_144) == 0 && ((optSpec >> 28) & 3) == 1
     }
 
     /// Returns `true` iff `--sanitize=rtsan` (LLVM 23 RealtimeSanitizer on `effects no_alloc`) is active.
     pub static fun isSanitizeRtsan(_ optSpec: u32) -> bool {
-        (optSpec & 262_144) == 0 && (optSpec & 0x2000_0000) != 0
+        (optSpec & 262_144) == 0 && ((optSpec >> 28) & 3) == 2
+    }
+
+    /// Returns `true` iff `--sanitize=ubsan`, `--sanitize=asan,ubsan`, or `--sanitize=all` is active.
+    pub static fun isSanitizeUbsan(_ optSpec: u32) -> bool {
+        (optSpec & 262_144) == 0 && ((optSpec >> 28) & 3) == 3
     }
 
     /// Returns `1` for ASan (or ASan-fast), `2` for TSan, `3` for both (`--sanitize=all`), or `0` when ASan/TSan are off.
@@ -214,6 +219,9 @@ pub struct DriverLlvmOpt {
             return DriverLlvmOpt.optPassForSanitizer(level: level, isTsan: san == 2, isFastPgse: DriverLlvmOpt.isSanitizeFast(optSpec))
         }
         if DriverLlvmOpt.isSanitizeRtsan(optSpec) { return DriverLlvmOpt.optPassForRtsan(level: level) }
+        if (optSpec & 131_072) != 0 {
+            return level >= 3 ? "pgo-instr-use,default<O3>" : "pgo-instr-use,default<O2>"
+        }
         if (optSpec & 65_536) != 0 {
             return level >= 3 ? "pgo-instr-gen,instrprof,default<O3>" : "pgo-instr-gen,instrprof,default<O2>"
         }
@@ -325,11 +333,66 @@ pub struct DriverLlvmOpt {
         let _pg: u32 = DriverLlvmPco.applyPgseNoSanitize(lib, modVal: modVal)
     }
 
+    private static fun setPgoGenFilenameGlobal(_ lib: Str, modVal: u64, _ pgoPath: Str) {
+        let pLen: usize = DriverFS.strLength(pgoPath)
+        if pLen == 0 { return }
+        let ctx: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMGetModuleContext"), modVal) }
+        let i8Ty: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMInt8TypeInContext"), ctx) }
+        let arrTy: u64 = unsafe { UnsafeRawBuffer.call2(dlsym(lib, "LLVMArrayType2"), i8Ty, (pLen +% 1) as u64) }
+        let g: u64 = unsafe { UnsafeRawBuffer.call3(dlsym(lib, "LLVMAddGlobal"), modVal, arrTy, "__llvm_profile_filename" as u64) }
+        let _lk: u64 = unsafe { UnsafeRawBuffer.call2(dlsym(lib, "LLVMSetLinkage"), g, 5) }
+        let visFn: Str = dlsym(lib, "LLVMSetVisibility")
+        if visFn as u64 != 0 { let _vs: u64 = unsafe { UnsafeRawBuffer.call2(visFn, g, 1) } }
+        let _gc: u64 = unsafe { UnsafeRawBuffer.call2(dlsym(lib, "LLVMSetGlobalConstant"), g, 1) }
+        let csFn: Str = dlsym(lib, "LLVMConstStringInContext2")
+        let initV: u64 = unsafe { UnsafeRawBuffer.call4(csFn as u64 != 0 ? csFn : dlsym(lib, "LLVMConstStringInContext"), ctx, pgoPath as u64, pLen as u64, 0) }
+        let _si: u64 = unsafe { UnsafeRawBuffer.call2(dlsym(lib, "LLVMSetInitializer"), g, initV) }
+    }
+
+    /// Configures LLVM 23 PGO profile path for `--pgo-gen=<path>` or `--pgo-use=<path>` (zero-op when unset!).
+    pub static fun applyPgoConfig(_ lib: Str, modVal: u64, optLevel: u32, _ pgoPath: Str) {
+        if (optLevel & 196_608) == 0 { return }
+        if (optLevel & 65_536) != 0 {
+            DriverLlvmOpt.setPgoGenFilenameGlobal(lib, modVal: modVal, pgoPath)
+            return
+        }
+        let parseCl: Str = dlsym(lib, "LLVMParseCommandLineOptions")
+        if parseCl as u64 == 0 { return }
+        let usePath: Str = (pgoPath as u64 != 0 && DriverFS.strLength(pgoPath) > 0) ? pgoPath : "default.profdata"
+        var flagBuf = Span<u8>(stack: 512)
+        let p0: usize = DriverFS.copyStr("-pgo-test-profile-file=", &flagBuf, at: 0) -% 1
+        let _p1: usize = DriverFS.copyStr(usePath, &flagBuf, at: p0)
+        var clArgs = Span<u64>(stack: 2)
+        clArgs[0] = "al" as u64
+        clArgs[1] = flagBuf.rawPtr as u64
+        let _cl: u64 = unsafe { UnsafeRawBuffer.call3(parseCl, 2, clArgs.rawPtr as u64, "al" as u64) }
+    }
+
+    private static fun stripPureAttrsForUbsan(_ lib: Str, modVal: u64) {
+        let getKind: Str = dlsym(lib, "LLVMGetEnumAttributeKindForName")
+        let rmAttr: Str = dlsym(lib, "LLVMRemoveEnumAttributeAtIndex")
+        let firstFn: Str = dlsym(lib, "LLVMGetFirstFunction")
+        let nextFn: Str = dlsym(lib, "LLVMGetNextFunction")
+        let isDecl: Str = dlsym(lib, "LLVMIsDeclaration")
+        if (getKind as u64) == 0 || (rmAttr as u64) == 0 || (firstFn as u64) == 0 { return }
+        let memK: u64 = unsafe { UnsafeRawBuffer.call2(getKind, "memory" as u64, 6) } & 0xFFFF_FFFF
+        let wrK: u64 = unsafe { UnsafeRawBuffer.call2(getKind, "willreturn" as u64, 10) } & 0xFFFF_FFFF
+        var cur: u64 = unsafe { UnsafeRawBuffer.call1(firstFn, modVal) }
+        for cur != 0 limit 16_384 {
+            if (unsafe { UnsafeRawBuffer.call1(isDecl, cur) } & 0xFFFF_FFFF) == 0 {
+                if memK != 0 { let _r0: u64 = unsafe { UnsafeRawBuffer.call3(rmAttr, cur, 0xFFFF_FFFF, memK) } }
+                if wrK != 0 { let _r1: u64 = unsafe { UnsafeRawBuffer.call3(rmAttr, cur, 0xFFFF_FFFF, wrK) } }
+            }
+            cur = unsafe { UnsafeRawBuffer.call1(nextFn, cur) }
+        }
+    }
+
     /// Runs the DIT prepass, optional `--sanitize=rtsan` / `--sanitize=fast` PGSE prep, and LLVM New Pass Manager pipeline `passes` on `modVal`.
     pub static fun runOptPasses(_ lib: Str, modVal: u64, tmVal: u64, optLevel: u32, _ passes: Str) -> bool {
         if (optLevel & 1_048_576) != 0 { DriverLlvmOpt.applyFtzMode(lib, modVal: modVal) }
         let san: u32 = DriverLlvmOpt.sanitizerMode(optLevel)
         if san == 1 || san == 2 { DriverLlvmOpt.applySanitizerAttr(lib, modVal: modVal, isTsan: san == 2) }
+        if DriverLlvmOpt.isSanitizeUbsan(optLevel) { DriverLlvmOpt.stripPureAttrsForUbsan(lib, modVal: modVal) }
         if DriverLlvmOpt.isSanitizeRtsan(optLevel) {
             DriverLlvmPco.preloadRtsanRuntime()
             let _rt: u32 = DriverLlvmPco.applyRtsanAttrs(lib, modVal: modVal)
@@ -395,5 +458,11 @@ test "DriverLlvmOpt maps opt levels, --sanitize=fast PGSE, --sanitize=rtsan, and
     expect(DriverLlvmOpt.sanitizerMode(fRt) == 0 && DriverLlvmOpt.isSanitizeRtsan(fRt) && !DriverLlvmOpt.isSanitizeFast(fRt))
     expect(DriverFS.strEquals(DriverLlvmOpt.optPassForSpec(fRt), "rtsan,default<O2>"))
     let fAll: u32 = DriverLlvmOpt.parseOptExtraFlag("--sanitize=all", curFlags: 2)
-    expect(DriverLlvmOpt.sanitizerMode(fAll) == 3 && !DriverLlvmOpt.isSanitizeFast(fAll))
+    expect(DriverLlvmOpt.sanitizerMode(fAll) == 3 && !DriverLlvmOpt.isSanitizeFast(fAll) && DriverLlvmOpt.isSanitizeUbsan(fAll))
+    let fUb: u32 = DriverLlvmOpt.parseOptExtraFlag("--sanitize=ubsan", curFlags: 2)
+    expect(DriverLlvmOpt.sanitizerMode(fUb) == 0 && DriverLlvmOpt.isSanitizeUbsan(fUb) && !DriverLlvmOpt.isSanitizeRtsan(fUb))
+    let fPg: u32 = DriverLlvmOpt.parseOptExtraFlag("--pgo-gen=/tmp/a.profraw", curFlags: 2)
+    let fPu: u32 = DriverLlvmOpt.parseOptExtraFlag("--pgo-use=/tmp/a.profdata", curFlags: 3)
+    expect(DriverFS.strEquals(DriverLlvmOpt.optPassForSpec(fPg), "pgo-instr-gen,instrprof,default<O2>") && DriverFS.strEquals(DriverLlvmOpt.optPassForSpec(fPu), "pgo-instr-use,default<O3>"))
+    expect(DriverFS.strEquals(DriverLlvmOpt.pgoPathFromArg("--pgo-use=/tmp/a.profdata"), "/tmp/a.profdata"))
 }

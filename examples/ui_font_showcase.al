@@ -142,8 +142,8 @@ private fun drawShowcase(
     pressedID: u32,
     triggeredID: inout u32
 ) {
-    let size: Size = window.contentSize()
-    let bScale: f32 = window.backingScale()
+    let size: Size = window.contentSize
+    let bScale: f32 = window.backingScale
     bindSelectedAtlas(activeFont, scene, sf, sfR, inter, bScale: bScale)
     scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: triggeredID)
     let _n1: u32 = renderScene(scene) { showcaseBody(&activeFont, &fontChanged) }
@@ -201,7 +201,7 @@ spec { effects io.window } {
         scene.release()
         window.close()
     }
-    if !window.isValid() {
+    if !window.isValid {
         return 1
     }
 
@@ -234,7 +234,7 @@ spec { effects io.window } {
     var running = true
     var needsDraw = true
 
-    for running && window.isOpen() limit 3_600_000 {
+    for running && window.isOpen limit 3_600_000 {
         var event: UIEvent = window.waitEventLive(timeoutSeconds: 0.25) {
             drawShowcase(
                 window, scene, displayList, sfAtlas, sfRounded, interAtlas,

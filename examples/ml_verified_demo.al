@@ -50,7 +50,7 @@ pub fun main() -> i32 {
 
     // 1. Explicit OS/DMA boundary: zero-copy PROT_READ | MAP_SHARED mmap + madvise prefetch
     let mapped: MappedWeightFile = MappedWeightFile.openReadOnlyShared(path)
-    if !mapped.isMapped() {
+    if !mapped.isMapped {
         let _u: bool = mapped.unmap()
         return 2
     }
@@ -59,10 +59,10 @@ pub fun main() -> i32 {
     // 2. Pure proven-mod validation of header, block geometry & 32-byte alignment
     var hdr = Span<u8>(stack: 24)
     let _rh: bool = mapped.readInto(offset: 0, &hdr, count: 24)
-    let gh: GgufHeaderCheck = WeightFormatValidator.validateGgufHeader(hdr, fileBytes: mapped.byteCount() as u64)
+    let gh: GgufHeaderCheck = WeightFormatValidator.validateGgufHeader(hdr, fileBytes: mapped.byteCount as u64)
     let q4Size: TensorByteCheck = QuantTypes.checkedTensorBytes(scheme: 10, elements: 32)
     let tSpan: VerifiedTensorSpan = WeightFormatValidator.validateGgufTensorSpan(
-        dataOffset: 64, tensorOffset: 0, byteCount: q4Size.bytes, alignment: 32, fileBytes: mapped.byteCount() as u64
+        dataOffset: 64, tensorOffset: 0, byteCount: q4Size.bytes, alignment: 32, fileBytes: mapped.byteCount as u64
     )
     if !gh.ok || !q4Size.ok || !tSpan.ok {
         let _u: bool = mapped.unmap()

@@ -30,7 +30,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     private static fun ssoHeader(_ len: usize) -> usize {
         ((1 as u64) << 63) | (((len & 0x7F) as u64) << 56)
     }
-    private fun isInline() -> bool { ((self.byteCapacity as u64) >> 63) != 0 }
+    private var isInline: bool { ((self.byteCapacity as u64) >> 63) != 0 }
     private fun inlineLen() -> usize { (((self.byteCapacity as u64) >> 56) & 0x7F) as usize }
 
     private fun inlineByte(at index: usize) -> u8 {
@@ -144,7 +144,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
 
     /// Returns the UTF-8 byte count (excluding trailing NUL terminator).
     pub fun count() -> usize {
-        self.isInline() ? self.inlineLen() : self.byteCount
+        self.isInline ? self.inlineLen() : self.byteCount
     }
 
     /// `true` when this [[String]] contains zero UTF-8 bytes.
@@ -152,12 +152,12 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
 
     /// Currently available byte capacity (`16` when inline SSO).
     pub var capacity: usize {
-        self.isInline() ? 16 : self.byteCapacity
+        self.isInline ? 16 : self.byteCapacity
     }
 
     /// `Collection` byte subscript getter (`string[index]`).
     pub subscript(self, _ index: usize) -> u8 {
-        if self.isInline() {
+        if self.isInline {
             return index < self.inlineLen() ? self.inlineByte(at: index) : 0
         }
         let p: *u8 = self.dataPtr
@@ -166,7 +166,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
 
     /// `MutableCollection` byte subscript setter (`string[index] = byte`).
     pub subscript(mut self, _ index: usize, _ value: u8) {
-        if self.isInline() {
+        if self.isInline {
             if index < self.inlineLen() {
                 self.setInlineByte(at: index, value)
             }
@@ -185,7 +185,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         if n != other.count {
             return false
         }
-        if self.isInline() && other.isInline() {
+        if self.isInline && other.isInline {
             return self.dataPtr == other.dataPtr && self.byteCount == other.byteCount
         }
         for i in 0..n {
@@ -251,7 +251,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             throw .allocationFailed
         }
         let needed: usize = cur + extra
-        if self.isInline() {
+        if self.isInline {
             if needed <= 16 {
                 return
             }
@@ -274,7 +274,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         if cur >= 1_000_000_000 {
             return
         }
-        if self.isInline() {
+        if self.isInline {
             if cur < 16 {
                 self.setInlineByte(at: cur, byte)
                 self.byteCapacity = String.ssoHeader(cur + 1)
@@ -300,7 +300,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     /// Appends a single byte and keeps the buffer NUL-terminated.
     pub mutating fun pushByte(_ byte: u8) throws(StringError) {
         try self.ensureCapacity(extra: 1)
-        if self.isInline() {
+        if self.isInline {
             let cur: usize = self.inlineLen()
             self.setInlineByte(at: cur, byte)
             self.byteCapacity = String.ssoHeader(cur +% 1)
@@ -323,7 +323,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             actual +%= 1
         }
         try self.ensureCapacity(extra: actual)
-        if self.isInline() {
+        if self.isInline {
             let base: usize = self.inlineLen()
             for i in 0..actual {
                 self.setInlineByte(at: base +% i, unsafe { raw[i] })
@@ -418,14 +418,14 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
 
     /// Consumes this linear [[String]] and frees its heap buffer only when promoted past 16-byte SSO.
     pub consuming fun release() {
-        if !self.isInline() && self.dataPtr != 0 {
+        if !self.isInline && self.dataPtr != 0 {
             unsafe { UnsafeRawBuffer.free(self.dataPtr) }
         }
     }
 
     /// Scrubs all heap bytes with `ConstantTime.barrier` before freeing (for passwords/tokens/keys).
     pub consuming fun releaseZeroized() {
-        if self.isInline() || self.dataPtr == 0 {
+        if self.isInline || self.dataPtr == 0 {
             return
         }
         let cap: usize = self.byteCapacity <= 1_000_000_000 ? self.byteCapacity : 0

@@ -275,21 +275,21 @@ pub struct View: Sendable {
     }
 
     /// Returns `true` when this interactive view currently holds keyboard focus.
-    pub fun isFocused() -> bool {
+    pub var isFocused: bool {
         unsafe { ViewUtil.matchHit(self.index, self.generation, slot: 35, isU32: true) }
     }
     /// Returns `true` when this button/interactive view is currently hovered by the pointer.
-    pub fun isHovered() -> bool {
+    pub var isHovered: bool {
         unsafe { ViewUtil.matchHit(self.index, self.generation, slot: 10, isU32: false) }
     }
     /// Returns `true` when this button/interactive view is currently pressed by the pointer.
-    pub fun isPressed() -> bool {
+    pub var isPressed: bool {
         unsafe { ViewUtil.matchHit(self.index, self.generation, slot: 11, isU32: false) }
     }
 
     /// Applies hover and press background tints automatically for interactive controls.
     pub fun interactiveBackground(base: u32, hover: u32, press: u32, cornerRadius: f32 = 0.0) -> View {
-        let col: u32 = self.isPressed() ? press : (self.isHovered() ? hover : base)
+        let col: u32 = self.isPressed ? press : (self.isHovered ? hover : base)
         self.background(col, cornerRadius: cornerRadius)
     }
 
