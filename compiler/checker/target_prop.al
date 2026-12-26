@@ -38,32 +38,15 @@ pub struct TargetProp: Sendable {
     pub static var maskFlag: u32   spec { effects no_alloc, no_recursion } { 0x1_0000 }
 
     /// Encodes a `u32` arch/OS `TargetMask` for `rep[10]`.
-    pub static fun encodeCtxMask(_ mask: u32) -> u32 spec { effects no_alloc, no_recursion } {
-        TargetProp.maskFlag | (mask & TargetProp.allTargets)
-    }
-
+    pub static fun encodeCtxMask(_ mask: u32) -> u32 spec { effects no_alloc, no_recursion } { TargetProp.maskFlag | (mask & TargetProp.allTargets) }
     /// Returns `true` iff `encoded` carries a lifted `TargetMask` (bit 16 set).
-    pub static fun hasCtxMask(_ encoded: u32) -> bool spec { effects no_alloc, no_recursion } {
-        (encoded & TargetProp.maskFlag) != 0
-    }
-
+    pub static fun hasCtxMask(_ encoded: u32) -> bool spec { effects no_alloc, no_recursion } { (encoded & TargetProp.maskFlag) != 0 }
     /// Extracts the active `TargetMask` from `rep[10]` (falling back to single-host mask when bit 16 is unset).
-    pub static fun decodeCtxMask(_ encoded: u32) -> u32 spec { effects no_alloc, no_recursion } {
-        if (encoded & TargetProp.maskFlag) != 0 { return encoded & TargetProp.allTargets }
-        TargetProp.hostMask()
-    }
-
+    pub static fun decodeCtxMask(_ encoded: u32) -> u32 spec { effects no_alloc, no_recursion } { (encoded & TargetProp.maskFlag) != 0 ? (encoded & TargetProp.allTargets) : TargetProp.hostMask() }
     /// Returns the single-host `TargetMask` matching the compiler host.
-    pub static fun hostMask() -> u32 spec { effects no_alloc, no_recursion } {
-        let a: u32 = Target.arch == .x86_64 ? TargetProp.x8664 : TargetProp.arm64
-        let o: u32 = Target.os == .linux ? TargetProp.osLinux : TargetProp.osMacos
-        a | o
-    }
-
+    pub static fun hostMask() -> u32 spec { effects no_alloc, no_recursion } { (Target.arch == .x86_64 ? TargetProp.x8664 : TargetProp.arm64) | (Target.os == .linux ? TargetProp.osLinux : TargetProp.osMacos) }
     /// Returns the `TargetMask` for `--target all` (all 6 CPU/WASM architectures + all 4 OS families).
-    pub static fun allMask() -> u32 spec { effects no_alloc, no_recursion } {
-        TargetProp.allTargets
-    }
+    pub static fun allMask() -> u32 spec { effects no_alloc, no_recursion } { TargetProp.allTargets }
 
     /// Returns the intersection of target capabilities guaranteed across EVERY active arch in `ctxMask`.
     /// When `(ctxMask & allCpu) == 0` (unreachable dead target branch), returns `0xFF` (skip false errors).
@@ -104,9 +87,7 @@ pub struct TargetProp: Sendable {
             return (reqFeat & (~avail)) == 0
         }
         let legacyAvail: u32 = IntrinsicRegistry.resolveFeatureMask(encodedRep10)
-        // Under legacy single-host mode, bit 3 (ARMv8.2 SHA512) is available iff arm64 host (feat == 7 && arm64).
-        let extAvail: u32 = legacyAvail | ((legacyAvail == 7 && Target.arch == .arm64) ? 8 : 0)
-        (reqFeat & (~extAvail)) == 0
+        (reqFeat & (~legacyAvail)) == 0
     }
 
     /// Narrows `ctxMask` by keeping arch bits intersecting `predMask & allCpu` (if non-zero) and OS bits intersecting `predMask & allOs`.
@@ -279,44 +260,130 @@ pub struct TargetProp: Sendable {
         lk == AstKind.returnStatement || lk == AstKind.throwStatement || lk == AstKind.breakStatement || lk == AstKind.continueStatement
     }
 
-    /// Maps a `target(...)` variant token (`neon`, `avx2`, `avx512`, `rvv`, `wasm_simd`, `simd`, `scalar`) to its `TargetMask` (`0` = none).
+    private static fun predArchExt(_ src: Span<u8>, _ tok: u64) -> u32 spec { effects no_alloc, no_recursion } {
+        if AstArena.tokenMatches(src, tok, b"riscv64") { return TargetProp.riscv64 | TargetProp.riscv64Rvv }
+        if AstArena.tokenMatches(src, tok, b"rvv") || AstArena.tokenMatches(src, tok, b"riscv64_rvv") { return TargetProp.riscv64Rvv }
+        if AstArena.tokenMatches(src, tok, b"wasm32") || AstArena.tokenMatches(src, tok, b"wasm") || AstArena.tokenMatches(src, tok, b"wasm_simd") { return TargetProp.wasm32 }
+        if AstArena.tokenMatches(src, tok, b"simd") { return TargetProp.arm64 | TargetProp.x8664 | TargetProp.riscv64Rvv | TargetProp.wasm32 }
+        (AstArena.tokenMatches(src, tok, b"scalar") || AstArena.tokenMatches(src, tok, b"all")) ? TargetProp.allCpu : 0
+    }
+
+    private static fun predArchBits(_ src: Span<u8>, _ tok: u64) -> u32 spec { effects no_alloc, no_recursion } {
+        if AstArena.tokenMatches(src, tok, b"arm64") || AstArena.tokenMatches(src, tok, b"neon") { return TargetProp.arm64 }
+        if AstArena.tokenMatches(src, tok, b"x86_64") || AstArena.tokenMatches(src, tok, b"x64")
+            || AstArena.tokenMatches(src, tok, b"avx2") || AstArena.tokenMatches(src, tok, b"avx512") { return TargetProp.x8664 }
+        if AstArena.tokenMatches(src, tok, b"x86") { return TargetProp.x86 }
+        TargetProp.predArchExt(src, tok)
+    }
+
+    private static fun predOsBits(_ src: Span<u8>, _ tok: u64) -> u32 spec { effects no_alloc, no_recursion } {
+        if AstArena.tokenMatches(src, tok, b"macos") || AstArena.tokenMatches(src, tok, b"macOS") { return TargetProp.osMacos }
+        if AstArena.tokenMatches(src, tok, b"linux") { return TargetProp.osLinux }
+        if AstArena.tokenMatches(src, tok, b"ios") || AstArena.tokenMatches(src, tok, b"iOS") { return TargetProp.osIos }
+        if AstArena.tokenMatches(src, tok, b"darwin") { return TargetProp.osMacos | TargetProp.osIos }
+        if AstArena.tokenMatches(src, tok, b"posix") { return TargetProp.osMacos | TargetProp.osLinux | TargetProp.osIos }
+        AstArena.tokenMatches(src, tok, b"wasi") ? TargetProp.osWasi : 0
+    }
+
+    private static fun predPtrBits(_ src: Span<u8>, _ tok: u64) -> u32 spec { effects no_alloc, no_recursion } {
+        if AstArena.tokenMatches(src, tok, b"ptr64") { return TargetProp.arm64 | TargetProp.x8664 | TargetProp.riscv64 | TargetProp.riscv64Rvv }
+        AstArena.tokenMatches(src, tok, b"ptr32") ? (TargetProp.x86 | TargetProp.wasm32) : 0
+    }
+
+    /// Maps a single `target(...)` predicate token to its `TargetMask`.
     pub static fun variantMaskForTok(_ src: Span<u8>, _ tok: u64) -> u32 spec { effects no_alloc, no_recursion } {
-        if AstArena.tokenMatches(src, tok, b"neon") { return TargetProp.arm64 | TargetProp.allOs }
-        if AstArena.tokenMatches(src, tok, b"avx2") || AstArena.tokenMatches(src, tok, b"avx512") || AstArena.tokenMatches(src, tok, b"x86_64") {
-            return TargetProp.x8664 | TargetProp.allOs
-        }
-        if AstArena.tokenMatches(src, tok, b"rvv") || AstArena.tokenMatches(src, tok, b"riscv64_rvv") {
-            return TargetProp.riscv64Rvv | TargetProp.allOs
-        }
-        if AstArena.tokenMatches(src, tok, b"wasm_simd") || AstArena.tokenMatches(src, tok, b"wasm32") {
-            return TargetProp.wasm32 | TargetProp.allOs
-        }
-        if AstArena.tokenMatches(src, tok, b"simd") {
-            return (TargetProp.arm64 | TargetProp.x8664 | TargetProp.riscv64Rvv | TargetProp.wasm32) | TargetProp.allOs
-        }
-        AstArena.tokenMatches(src, tok, b"scalar") ? TargetProp.allTargets : 0
+        let ab: u32 = TargetProp.predArchBits(src, tok)
+        if ab != 0 { return ab | TargetProp.allOs }
+        let ob: u32 = TargetProp.predOsBits(src, tok)
+        if ob != 0 { return TargetProp.allCpu | ob }
+        let pb: u32 = TargetProp.predPtrBits(src, tok)
+        pb != 0 ? (pb | TargetProp.allOs) : 0
     }
 
-    private static fun isTargetParenAt(_ src: Span<u8>, _ tokens: Span<u64>, at i: usize, hi: usize) -> bool {
-        tokenKind(tokens[i]) == 25 && AstArena.tokenMatches(src, tokens[i], b"target")
-            && i +% 3 < hi && tokenKind(tokens[i +% 1]) == 35 && tokenKind(tokens[i +% 3]) == 36
+    private static fun finalizeTargetAxes(archU: u32, osU: u32, ptrM: u32, hadPtr: bool) -> u32 {
+        if archU == 0 && osU == 0 && !hadPtr { return 0 }
+        let finalArch: u32 = (archU != 0 ? archU : TargetProp.allCpu) & ptrM
+        finalArch == 0 ? 0 : (finalArch | (osU != 0 ? osU : TargetProp.allOs))
     }
 
-    /// Extracts the `target(...)` variant mask preceding `fun` `nameToken` (`0` if unannotated).
+    private static fun parseTargetParenList(_ src: Span<u8>, _ tokens: Span<u64>, openIdx: usize, hi: usize) -> u32 {
+        var archU: u32 = 0
+        var osU: u32 = 0
+        var ptrM: u32 = TargetProp.allCpu
+        var hadPtr = false
+        var j: usize = openIdx +% 1
+        for j < hi limit 24 {
+            let tk: u8 = tokenKind(tokens[j])
+            if tk == 36 { return TargetProp.finalizeTargetAxes(archU: archU, osU: osU, ptrM: ptrM, hadPtr: hadPtr) }
+            if tk != 39 {
+                let t: u64 = tokens[j]
+                archU |= TargetProp.predArchBits(src, t)
+                osU |= TargetProp.predOsBits(src, t)
+                let pb: u32 = TargetProp.predPtrBits(src, t)
+                if pb != 0 { ptrM &= pb
+                    hadPtr = true }
+            }
+            j +%= 1
+        }
+        0
+    }
+    private static fun isDeclStop(_ tk: u8, sawFun: bool) -> bool spec { effects no_alloc, no_recursion } { tk == 33 || tk == 34 || tk == 40 || tk == 47 || tk == 59 || (tk == 4 && sawFun) }
+    private static fun isTargetHead(_ src: Span<u8>, _ tokens: Span<u64>, at i: usize, hi: usize) -> bool spec { effects no_alloc, no_recursion } { tokenKind(tokens[i]) == 25 && AstArena.tokenMatches(src, tokens[i], b"target") && i +% 2 < hi && tokenKind(tokens[i +% 1]) == 35 }
+    /// Extracts the combined `target(a, b, ...)` mask preceding `fun` `nameToken` (`0` if unannotated).
     pub static fun funVariantMask(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
         let hi = nameToken as usize
         if hi == 0 || hi >= tokens.count { return 0 }
-        let lo: usize = hi > 32 ? (hi -% 32) : 0
+        let lo: usize = hi > 48 ? (hi -% 48) : 0
+        var sawFun = false
         var i: usize = hi
-        for i > lo limit 32 {
+        for i > lo limit 48 {
             i -%= 1
             let tk: u8 = tokenKind(tokens[i])
-            if tk == 33 || tk == 34 || tk == 40 { return 0 }
-            if TargetProp.isTargetParenAt(src, tokens, at: i, hi: hi) {
-                return TargetProp.variantMaskForTok(src, tokens[i +% 2])
-            }
+            if TargetProp.isDeclStop(tk, sawFun: sawFun) { return 0 }
+            if tk == 4 { sawFun = true }
+            if TargetProp.isTargetHead(src, tokens, at: i, hi: hi) { return TargetProp.parseTargetParenList(src, tokens, openIdx: i +% 1, hi: hi) }
         }
         0
+    }
+    private static fun eqBytes(_ a: Span<u8>, _ b: Span<u8>) -> bool spec { effects no_alloc, no_recursion } {
+        if a.count != b.count { return false }
+        for i in 0..a.count { if a[i] != b[i] { return false } }
+        true
+    }
+    private static fun csvItemArchOs2(_ s: Span<u8>) -> u32 spec { effects no_alloc, no_recursion } {
+        if TargetProp.eqBytes(s, b"x86_64-linux") { return TargetProp.x8664 | TargetProp.osLinux }
+        if TargetProp.eqBytes(s, b"x86_64-macos") { return TargetProp.x8664 | TargetProp.osMacos }
+        if TargetProp.eqBytes(s, b"x86") || TargetProp.eqBytes(s, b"x86-linux") { return TargetProp.x86 | TargetProp.osLinux }
+        if TargetProp.eqBytes(s, b"riscv64") { return TargetProp.riscv64 | TargetProp.osLinux }
+        if TargetProp.eqBytes(s, b"riscv64-rvv") || TargetProp.eqBytes(s, b"rvv") { return TargetProp.riscv64Rvv | TargetProp.osLinux }
+        (TargetProp.eqBytes(s, b"wasm32") || TargetProp.eqBytes(s, b"wasm")) ? (TargetProp.wasm32 | TargetProp.osWasi) : 0
+    }
+    private static fun csvItemArchOs(_ s: Span<u8>) -> u32 spec { effects no_alloc, no_recursion } {
+        if TargetProp.eqBytes(s, b"all") || TargetProp.eqBytes(s, b"scalar") { return TargetProp.allTargets }
+        if TargetProp.eqBytes(s, b"arm64") || TargetProp.eqBytes(s, b"neon") { return TargetProp.arm64 | TargetProp.allOs }
+        if TargetProp.eqBytes(s, b"arm64-macos") { return TargetProp.arm64 | TargetProp.osMacos }
+        if TargetProp.eqBytes(s, b"arm64-linux") { return TargetProp.arm64 | TargetProp.osLinux }
+        if TargetProp.eqBytes(s, b"arm64-ios") || TargetProp.eqBytes(s, b"arm64-iossim") { return TargetProp.arm64 | TargetProp.osIos }
+        if TargetProp.eqBytes(s, b"x86_64") || TargetProp.eqBytes(s, b"x64") || TargetProp.eqBytes(s, b"avx2") { return TargetProp.x8664 | TargetProp.allOs }
+        TargetProp.csvItemArchOs2(s)
+    }
+    private static fun isCsvSepOrQuote(_ b: u8) -> bool spec { effects no_alloc, no_recursion } { b == ' ' || b == '\t' || b == '\r' || b == '\n' || b == '"' || b == '\'' || b == '[' || b == ']' }
+
+    /// Parses comma-separated targets (`"arm64,x86_64,wasm32"`, `"all"`, or TOML array bytes) into their union `TargetMask` (`0` if unrecognized).
+    pub static fun parseCsvTargetMask(_ csv: Span<u8>) -> u32 spec { effects no_alloc, no_recursion } {
+        var acc: u32 = 0
+        var i: usize = 0
+        for i < csv.count limit 256 {
+            for i < csv.count && (csv[i] == ',' || TargetProp.isCsvSepOrQuote(csv[i])) limit 256 { i +%= 1 }
+            let start: usize = i
+            for i < csv.count && csv[i] != ',' && !TargetProp.isCsvSepOrQuote(csv[i]) limit 256 { i +%= 1 }
+            if i > start {
+                let m: u32 = TargetProp.csvItemArchOs(csv[start..i])
+                if m == 0 { return 0 }
+                acc |= m
+            }
+        }
+        acc
     }
 
     /// Computes the `TargetMask` for a `switch Target.arch` / `switch Target.os` arm (`0` if non-target switch or default arm).
@@ -349,7 +416,7 @@ pub struct TargetProp: Sendable {
         }
         let grant: u32 = TargetProp.guaranteedFeatureMask(predMask)
         if grant != 0 && grant != 0xFF {
-            rep[10] = IntrinsicRegistry.encodeTargetMask(IntrinsicRegistry.resolveFeatureMask(saved) | (grant & 7))
+            rep[10] = IntrinsicRegistry.encodeTargetMask(IntrinsicRegistry.resolveFeatureMask(saved) | (grant & 15))
         }
         saved
     }
@@ -417,4 +484,11 @@ test "TargetProp narrows presence-condition masks across arch, OS, capability, n
     expect(TargetProp.isFeatureAvailable(encX64, reqFeat: 2))
     expect(TargetProp.narrowMask(allM, TargetProp.arm64 | TargetProp.allOs) == (TargetProp.arm64 | TargetProp.allOs))
     expect(TargetProp.narrowMask(TargetProp.arm64 | TargetProp.osMacos, TargetProp.x8664 | TargetProp.allOs) == 0)
+    // Regression: legacy x86_64 host rep[10]=0x1007 entering target(neon) MUST preserve bit 3 (featArm64Sha512=8)!
+    var x64Rep = Span<u32>(stack: 12)
+    x64Rep[10] = IntrinsicRegistry.encodeTargetMask(7)
+    let sv: u32 = TargetProp.pushNarrowedRep(&x64Rep, predMask: TargetProp.arm64 | TargetProp.allOs)
+    expect(x64Rep[10] == 0x100F && TargetProp.isFeatureAvailable(x64Rep[10], reqFeat: 8))
+    TargetProp.restoreRep(&x64Rep, saved: sv)
+    expect(x64Rep[10] == 0x1007 && !TargetProp.isFeatureAvailable(x64Rep[10], reqFeat: 8))
 }

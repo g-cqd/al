@@ -6,17 +6,17 @@ DIR="$ROOT/docs-site/playground"
 AL="${AL_BIN:-$HOME/.local/bin/al}"
 WASM_LD="${WASM_LD:-$(command -v wasm-ld || echo /Users/gc/.swiftly/bin/wasm-ld)}"
 
-"$AL" lint "$DIR/al_playground_eval.al" "$DIR/al_playground_wasm.al"
+"$AL" lint "$DIR/al_playground_eval_ops.al" "$DIR/al_playground_eval.al" "$DIR/al_playground_wasm.al"
 
 # Resolve transitive compiler modules for al_playground_wasm.al (lexer, parser, sema, checker/verifier, linter, formatter)
-# and prepend al_playground_eval.al immediately before al_playground_wasm.al so both build cleanly as one unit.
+# and append al_playground_eval_ops.al + al_playground_eval.al + al_playground_wasm.al so all compile as one unit.
 DEPS=()
 while IFS= read -r f; do
   if [ "$f" != "docs-site/playground/al_playground_wasm.al" ] && [ "$f" != "$DIR/al_playground_wasm.al" ]; then
     DEPS+=("$f")
   fi
 done < <("$AL" resolve --auto "$DIR/al_playground_wasm.al")
-DEPS+=("$DIR/al_playground_eval.al" "$DIR/al_playground_wasm.al")
+DEPS+=("$DIR/al_playground_eval_ops.al" "$DIR/al_playground_eval.al" "$DIR/al_playground_wasm.al")
 
 "$AL" check "${DEPS[@]}"
 "$AL" verify "${DEPS[@]}"
@@ -201,10 +201,69 @@ test "intentionally failing assertion" {
     throw new Error("Real formatter failed: " + JSON.stringify(formatted));
   }
 
+  // 6. Brand-new arbitrary user program using custom struct + mutating method + Span<i64>(stack: 8) + array literal [10, 20, 30]!
+  const structSpanProg = `proven mod user_structs_spans
+
+pub struct Point {
+    pub var x: i64
+    pub var y: i64
+
+    pub fun distSq() -> i64 {
+        (self.x *% self.x) +% (self.y *% self.y)
+    }
+
+    pub mutating fun moveBy(dx: i64, dy: i64) {
+        self.x +%= dx
+        self.y +%= dy
+    }
+}
+
+pub fun sumSquares8() -> i64 {
+    var buf = Span<i64>(stack: 8)
+    for i in 0..8 {
+        buf[i] = ((i as i64) +% 1) *% ((i as i64) +% 1)
+    }
+    var acc: i64 = 0
+    for i in 0..buf.count {
+        acc +%= buf[i]
+    }
+    acc
+}
+
+pub fun main() -> i32 {
+    var p = Point(x: 3, y: 4)
+    p.moveBy(dx: 2, dy: 8)
+    let d: i64 = p.distSq()
+    let sq: i64 = sumSquares8()
+    IO.println("p.distSq=\\(d) sumSq8=\\(sq)")
+    0
+}
+
+test "user structs, mutating methods, stack Span<i64>, and array literals run dynamically in WASM" {
+    var p = Point(x: 3, y: 4)
+    expect(p.x == 3 && p.y == 4 && p.distSq() == 25)
+    p.x = 6
+    p.moveBy(dx: 0, dy: 4)
+    expect(p.x == 6 && p.y == 8 && p.distSq() == 100)
+    expect(sumSquares8() == 204)
+    let xs: Span<i64> = [10, 20, 30]
+    var tot: i64 = 0
+    for i in 0..xs.count {
+        tot +%= xs[i]
+    }
+    expect(xs.count == 3 && tot == 60)
+}
+`;
+  const ssRun = callRun(structSpanProg);
+  if (ssRun.fails !== 0 || !ssRun.text.includes("[PASS] test #0") || !ssRun.text.includes("p.distSq=169 sumSq8=204") || !ssRun.text.includes("main() -> 0")) {
+    throw new Error("Dynamic struct/Span execution failed: " + JSON.stringify(ssRun));
+  }
+
   console.log("REAL_COMPILER_IN_WASM_NODE_V8_PASS:", JSON.stringify({
     wasmBytes: bytes.length,
     verifyLine: cv.text.split("\n")[0],
-    runOut: runOk.text.trim().split("\n")
+    runOut: runOk.text.trim().split("\n"),
+    structSpanOut: ssRun.text.trim().split("\n")
   }));
 })();
 NODE

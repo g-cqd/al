@@ -17,6 +17,7 @@ use compiler.driver.al_llvm_opt
 use compiler.driver.al_par
 use compiler.driver.al_paths
 use compiler.driver.al_pkg
+use compiler.driver.al_project
 use compiler.driver.al_runner
 use compiler.driver.al_tools
 use compiler.lint.linter
@@ -66,20 +67,14 @@ pub struct DriverCliAux {
         let isParMode: bool = modeCode == 7 || (modeCode == 6 && (optFlags & 96) == 0 && (optFlags & 16_384) == 0 && (optFlags & 0x0800_0000) == 0)
         isParMode && fileCount >= 16 && (optFlags & 8) == 0 && (optFlags & 256) == 0 && (optFlags & 229_376) == 0 && DriverLlvmOpt.sanitizerMode(optFlags) == 0 && !DriverLlvmOpt.isSanitizeUbsan(optFlags)
     }
-
-    pub static fun isOptLevelFlag(_ arg: Str) -> bool {
-        DriverFS.strEquals(arg, "-O0") || DriverFS.strEquals(arg, "-O1") || DriverFS.strEquals(arg, "-O2") || DriverFS.strEquals(arg, "-O3")
-    }
-
+    pub static fun isOptLevelFlag(_ arg: Str) -> bool { DriverFS.strEquals(arg, "-O0") || DriverFS.strEquals(arg, "-O1") || DriverFS.strEquals(arg, "-O2") || DriverFS.strEquals(arg, "-O3") }
     pub static fun isFeatureFlag(_ arg: Str) -> bool {
         DriverFS.strEquals(arg, "--whole-program") || DriverFS.strEquals(arg, "--opt-notes")
             || DriverFS.strEquals(arg, "--split-secrets-dmp") || DriverFS.strEquals(arg, "--certify-rup")
             || DriverFS.strEquals(arg, "--check") || DriverFS.strEquals(arg, "-i")
             || DriverFS.strEquals(arg, "--in-place") || DriverFS.strEquals(arg, "--cert-ct")
-            || DriverFS.strEquals(arg, "--emit-bc")
-            || DriverLlvmOpt.isSotaFlag(arg)
+            || DriverFS.strEquals(arg, "--emit-bc") || DriverLlvmOpt.isSotaFlag(arg)
     }
-
     pub static fun isFlag(_ arg: Str) -> bool {
         DriverFS.strEquals(arg, "--auto") || DriverFS.strEquals(arg, "--single-thread") || DriverFS.strEquals(arg, "--list")
             || DriverFS.strEquals(arg, "--json") || DriverRunner.isRunnerInlineFlag(arg)
@@ -327,15 +322,17 @@ pub struct DriverCliAux {
     }
     /// Maps CLI `optFlags` target bits into the encoded `IntrinsicRegistry` `rep[10]` feature mask (`0x1000 | avail`, or `0` for host default).
     pub static fun targetMaskForOptFlags(_ optFlags: u32) -> u32 { ((optFlags >> 5) & 3) == 1 ? 0x1007 : (((optFlags >> 5) & 3) >= 2 ? 0x1000 : 0) }
+    pub static fun resolveCheckTargetMask(optFlags: u32, cliCtxMask: u32) -> u32 { DriverProject.resolveCheckTargetMask(optFlags: optFlags, cliCtxMask: cliCtxMask) }
     pub static fun kindForMode(_ modeCode: u32) -> u32 { modeCode == 6 ? 0 : (modeCode == 7 ? 1 : (modeCode == 8 ? 2 : 3)) }
     pub static fun isAutoDefault(_ modeCode: u32) -> u64 { modeCode >= 1 && modeCode <= 5 ? 1 : 0 }
 
-    private static fun parseOptOrEqFlag(_ arg: Str, optBox: inout Span<u32>) -> bool {
+    private static fun parseOptOrEqFlag(_ arg: Str, optBox: inout Span<u32>, parsed: inout Span<u64>) -> bool {
         if DriverCliAux.isFlag(arg) { optBox[0] = DriverCliAux.parseOptFlag(arg, curFlags: optBox[0])
             return true }
         var kind = Span<u32>(stack: 1)
         let val: Str = DriverLlvmOpt.eqOptValue(arg, &kind)
         if kind[0] == 1 { optBox[0] = DriverCliAux.parseTargetFlag(val, curFlags: optBox[0])
+            parsed[6] = DriverProject.parseTargetCsvStr(val) as u64
             return true }
         kind[0] != 0 && DriverPkgCli.consumeOptValueFlag("--timeout", val, &optBox)
     }
@@ -422,13 +419,14 @@ pub struct DriverCliAux {
             return 1 }
         let pgoP: Str = DriverLlvmOpt.pgoPathFromArg(arg)
         if (pgoP as *u8)[0] != 0 { parsed[5] = pgoP as u64 }
-        if DriverCliAux.parseOptOrEqFlag(arg, &optBox) { return 1 }
+        if DriverCliAux.parseOptOrEqFlag(arg, &optBox, &parsed) { return 1 }
         if i +% 1 < nArgs {
             if DriverFS.strEquals(arg, "-o") || DriverFS.strEquals(arg, "--query") || DriverFS.strEquals(arg, "--filter") { parsed[2] = argvPtr[i +% 1]
                 return 2 }
             if DriverFS.strEquals(arg, "--cache") { parsed[3] = argvPtr[i +% 1]
                 return 2 }
             if DriverFS.strEquals(arg, "--target") { optBox[0] = DriverCliAux.parseTargetFlag(argvPtr[i +% 1] as Str, curFlags: optBox[0])
+                parsed[6] = DriverProject.parseTargetCsvStr(argvPtr[i +% 1] as Str) as u64
                 return 2 }
             if DriverRunner.isRunnerValueFlag(arg) || DriverPkgCli.consumeOptValueFlag(arg, argvPtr[i +% 1] as Str, &optBox) { return 2 }
         }
@@ -447,6 +445,7 @@ pub struct DriverCliAux {
         parsed[3] = "" as u64
         parsed[4] = argc > 2 ? argvPtr[2] : 0
         parsed[5] = 0
+        parsed[6] = 0
         var i: usize = 2
         for i < (argc as usize) limit 1024 { i +%= DriverCliAux.stepCliArg(argvPtr, i: i, nArgs: argc as usize, &optBox, &parsed, &counts) }
         if counts[0] > 1 && counts[1] == 0 { parsed[0] = 0 }

@@ -7,6 +7,7 @@ use compiler.emit.llvm_obj
 use compiler.parser.cursor
 use compiler.sema.intrinsic_registry
 use compiler.sema.symbols
+use compiler.sema.symbols_target
 use compiler.verify.ast_walk
 use compiler.verify.target_facts
 
@@ -25,8 +26,8 @@ pub struct SelfHostCheckWalk {
     }
 
     private static fun recordFirstErrTok(rep: inout Span<u32>, tok: u32, subKind: u32) {
-        if rep.count >= 10 && rep[9] == 0 { rep[8] = tok }
-        if rep.count >= 10 && rep[9] == 0 { rep[9] = subKind }
+        if rep.count >= 10 && rep[9] == 0 { rep[8] = tok
+            rep[9] = subKind }
     }
 
     pub static fun checkConstRange(
@@ -96,12 +97,9 @@ pub struct SelfHostCheckWalk {
                 return true
             }
             let reqFeat: u32 = TargetProp.requiredFeaturesForIntrinsic(src, tokens, ownerKind: ownerKind, nameTok: callTok, desc: desc)
-            if reqFeat != 0 && rep.count >= 3 {
-                let enc: u32 = rep.count >= 11 ? rep[10] : 0
-                if !TargetProp.isFeatureAvailable(enc, reqFeat: reqFeat) {
-                    SelfHostCheckWalk.recordFirstErrTok(&rep, tok: callTok, subKind: IntrinsicRegistry.diagMissingFeature())
-                    rep[2] +%= 1
-                }
+            if reqFeat != 0 && rep.count >= 3 && !TargetProp.isFeatureAvailable(rep.count >= 11 ? rep[10] : 0, reqFeat: reqFeat) {
+                SelfHostCheckWalk.recordFirstErrTok(&rep, tok: callTok, subKind: IntrinsicRegistry.diagMissingFeature())
+                rep[2] +%= 1
             }
             return true
         }
@@ -122,7 +120,11 @@ pub struct SelfHostCheckWalk {
             rep[2] +%= 1
             return
         }
-        SelfHostCheckWalk.checkResolvedSymbol(syms, symIdx: meta[0], argc: meta[4], curFileId: rep.count >= 8 ? rep[7] : 0, callTok: meta[5], &rep)
+        let curFid: u32 = rep.count >= 8 ? rep[7] : 0
+        SelfHostCheckWalk.checkResolvedSymbol(syms, symIdx: meta[0], argc: meta[4], curFileId: curFid, callTok: meta[5], &rep)
+        let tDiag: u32 = SymbolsTarget.checkSameFileCallTarget(src, tokens, syms, symIdx: meta[0], callTok: meta[5], curFileId: curFid, rep10: rep.count >= 11 ? rep[10] : 0)
+        if tDiag != 0 && rep.count >= 3 { SelfHostCheckWalk.recordFirstErrTok(&rep, tok: meta[5], subKind: tDiag)
+            rep[2] +%= 1 }
     }
 
     private static fun packCallMeta(symIdx: u32, callNode: u32, argc: u32, isInst: u32, effArgc: u32, callTok: u32, out: inout Span<u32>) {
@@ -366,10 +368,10 @@ pub struct SelfHostCheckWalk {
             if pair +% 1 < extra.count {
                 var pm = Span<u32>(stack: 2)
                 TargetProp.evalPredicateMask(src, tokens, ast, condNode: condN, depth: 0, &pm)
-                let s0: u32 = TargetProp.pushNarrowedRep(&rep, predMask: pm[0])
+                let s0: u32 = SymbolsTarget.pushNarrowedCtxRep(&rep, predMask: pm[0])
                 SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: extra[pair], depth: depth +% 1, &rep)
                 TargetProp.restoreRep(&rep, saved: s0)
-                let s1: u32 = TargetProp.pushNarrowedRep(&rep, predMask: pm[1])
+                let s1: u32 = SymbolsTarget.pushNarrowedCtxRep(&rep, predMask: pm[1])
                 SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: extra[pair +% 1], depth: depth +% 1, &rep)
                 TargetProp.restoreRep(&rep, saved: s1)
             }
@@ -433,18 +435,17 @@ pub struct SelfHostCheckWalk {
         blk: u32, depth: u32, rep: inout Span<u32>
     ) {
         if blk == 0 || depth > 16 { return }
-        if AstArena.nodeKind(ast, blk) != AstKind.block {
-            SelfHostCheckWalk.checkStatementWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, st: blk, depth: depth +% 1, &rep)
-            return
-        }
+        if AstArena.nodeKind(ast, blk) != AstKind.block { SelfHostCheckWalk.checkStatementWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, st: blk, depth: depth +% 1, &rep)
+            return }
         let savedMask: u32 = rep.count >= 11 ? rep[10] : 0
+        SymbolsTarget.narrowBodyEnclosingRep(src, tokens, ast, blk: blk, depth: depth, &rep)
         let off = AstArena.nodeA(ast, blk) as usize
         let cnt = AstArena.nodeB(ast, blk) as usize
         for i in 0..cnt {
             if off +% i >= extra.count { break }
             let st: u32 = extra[off +% i]
             SelfHostCheckWalk.checkStatementWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, st: st, depth: depth, &rep)
-            TargetProp.applyEarlyReturnRep(src, tokens, ast, extra, st: st, &rep)
+            SymbolsTarget.applyEarlyReturnCtxRep(src, tokens, ast, extra, st: st, &rep)
         }
         if rep.count >= 11 { rep[10] = savedMask }
     }

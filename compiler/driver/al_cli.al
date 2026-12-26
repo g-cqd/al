@@ -184,7 +184,6 @@ pub struct DriverCli {
     }
 
     private static fun isCodegenMode(_ modeCode: u32) -> bool { modeCode >= 4 && modeCode <= 9 }
-
     private static fun dispatchCheckOrVerify(
         subMode: u32, fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
         _ tokPool: Span<u64>, _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>,
@@ -218,7 +217,7 @@ pub struct DriverCli {
         _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>, _ syms: Span<u64>, symCnt: u32
     ) -> u32 {
         var rep = Span<u32>(stack: 12)
-        rep[10] = DriverCliAux.targetMaskForOptFlags(fileMeta[32_776])
+        rep[10] = DriverCliAux.resolveCheckTargetMask(optFlags: fileMeta[32_776], cliCtxMask: fileMeta[32_794])
         DriverCli.dispatchCheckOrVerify(subMode: 0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symCnt, &rep)
         if rep[2] != 0 {
             let diagCtx: Span<u64> = unsafe { Span(((fileMeta[32_786] as u64) | ((fileMeta[32_787] as u64) << 32)) as *u64, count: 16) }
@@ -236,7 +235,7 @@ pub struct DriverCli {
         _ syms: Span<u64>, symCnt: u32
     ) -> i32 {
         var rep = Span<u32>(stack: 12)
-        rep[10] = DriverCliAux.targetMaskForOptFlags(fileMeta[32_776])
+        rep[10] = DriverCliAux.resolveCheckTargetMask(optFlags: fileMeta[32_776], cliCtxMask: fileMeta[32_794])
         DriverCli.dispatchCheckOrVerify(subMode: isVerify ? 1 : 0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symCnt, &rep)
         if isVerify {
             rep[2] +%= CrossCaps.checkCrossModuleIoCaps(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta)
@@ -256,7 +255,6 @@ pub struct DriverCli {
         for idx in 0..fileCount { total +%= (srcMeta[(order[idx] as usize) *% 2 +% 1] as usize) }
         total
     }
-
     private static fun cappedPoolSize(need: usize, lo: usize, hi: usize) -> usize { need < lo ? lo : (need > hi ? hi : need) }
 
     private static fun emitBinSequential(
@@ -364,6 +362,7 @@ pub struct DriverCli {
         fileMeta[32_791] = srcPool.count as u32
         fileMeta[32_792] = (preMeta[3] & 0xFFFF_FFFF) as u32
         fileMeta[32_793] = (preMeta[3] >> 32) as u32
+        fileMeta[32_794] = preMeta[4] as u32
         var diagCtx = Span<u64>(stack: 16)
         diagCtx[0] = fileCount as u64
         diagCtx[1] = order.rawPtr as u64
@@ -461,11 +460,12 @@ pub struct DriverCli {
             DriverDiag.emitPrePipelineError(diagFlags: diagFlags, b"E0106", b"derive, Codable, or macro expansion failed", parsed[4] as Str)
             rc = 4
         } else {
-            var preMeta = Span<u64>(stack: 4)
+            var preMeta = Span<u64>(stack: 5)
             preMeta[0] = preThread.rawPtr as u64
             preMeta[1] = preBuf.rawPtr as u64
             preMeta[2] = diagFlags as u64
             preMeta[3] = parsed[5]
+            preMeta[4] = parsed[6]
             rc = DriverCli.runPipeline(t0: t0, modeCode: modeCode, optFlags: optFlagsAll, outPath: parsed[2] as Str, cacheDir: parsed[3] as Str, fileCount: nFiles, order, pathPool, pathOffs, srcPool, srcMeta, preMeta)
             let _jp1: u64 = DriverPar.finishLlvmPreload(&preThread, preBuf)
             DriverSeal.maybeWriteSeal(rc: rc, modeCode: modeCode, selfBin, parsed[2] as Str, parsed[3] as Str, optFlags: optFlagsAll, fileCount: nFiles, order, pathPool, pathOffs)

@@ -62,7 +62,7 @@ pub linear struct File: Releasable {
     pub static fun writeExclusiveNoFollowFlags() -> i32
     spec { ensures result != 0 } {
         if Target.os == .linux {
-            let noFollow: i32 = Target.arch == .arm64 ? 0x00010000 : 0x00020000
+            let noFollow: i32 = Target.arch == .arm64 ? 0x00008000 : 0x00020000
             0x0001 | 0x0040 | 0x0080 | noFollow | 0x00080000
         } else {
             0x0001 | 0x0200 | 0x0800 | 0x0100 | 0x01000000

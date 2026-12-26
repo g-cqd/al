@@ -435,21 +435,25 @@ pub struct DriverCapiRtInterp {
         let uMax: u64 = DriverCapiRtCore.c3(api[24], t128, 0xFFFF_FFFF_FFFF_FFFF, 1)
         let _ru: u64 = DriverCapiRtCore.c2(api[55], b, DriverCapiRtCore.c5(api[61], b, uOv, uMax, uVal, empty))
 
-        let sIntr: u64 = DriverCapiRtCore.c3(api[10], ct[18], "llvm.smul.with.overflow.i128" as u64, ovFnTy)
+        // Signed saturating mul via unsigned-magnitude `llvm.umul.with.overflow.i128` (0 `__muloti4` libcalls on Linux ARM64!).
         let sf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "__al_smul_sat_i128", fty: binTy)
         let sa: u64 = DriverCapiRtCore.c2(api[5], sf, 0)
         let sb: u64 = DriverCapiRtCore.c2(api[5], sf, 1)
-        ca[0] = sa
-        ca[1] = sb
-        let sRes: u64 = DriverCapiRtCore.c6(api[57], b, ovFnTy, sIntr, ca.rawPtr as u64, 2, empty)
-        let sVal: u64 = DriverCapiRtCore.c4(api[51], b, sRes, 0, empty)
-        let sOv: u64 = DriverCapiRtCore.c4(api[51], b, sRes, 1, empty)
-        // Sign of overflow = sign of `sa ^ sb`: negative -> `i128.min` (`1 << 127`), non-negative -> `i128.max` (`(1 << 127) - 1`).
+        let z128: u64 = DriverCapiRtCore.c3(api[24], t128, 0, 0)
+        let aNeg: u64 = DriverCapiRtCore.c5(api[45], b, 40, sa, z128, empty)
+        let bNeg: u64 = DriverCapiRtCore.c5(api[45], b, 40, sb, z128, empty)
+        let isNeg: u64 = DriverCapiRtCore.c5(api[45], b, 40, DriverCapiRtCore.c4(api[42], b, sa, sb, empty), z128, empty)
+        ca[0] = DriverCapiRtCore.c5(api[61], b, aNeg, DriverCapiRtCore.c4(api[36], b, z128, sa, empty), sa, empty)
+        ca[1] = DriverCapiRtCore.c5(api[61], b, bNeg, DriverCapiRtCore.c4(api[36], b, z128, sb, empty), sb, empty)
+        let mRes: u64 = DriverCapiRtCore.c6(api[57], b, ovFnTy, uIntr, ca.rawPtr as u64, 2, empty)
+        let mag: u64 = DriverCapiRtCore.c4(api[51], b, mRes, 0, empty)
+        let mOv: u64 = DriverCapiRtCore.c4(api[51], b, mRes, 1, empty)
         let sMin: u64 = DriverCapiRtCore.c4(api[43], b, DriverCapiRtCore.c3(api[24], t128, 1, 0), DriverCapiRtCore.c3(api[24], t128, 127, 0), empty)
         let sMax: u64 = DriverCapiRtCore.c4(api[36], b, sMin, DriverCapiRtCore.c3(api[24], t128, 1, 0), empty)
-        let isNeg: u64 = DriverCapiRtCore.c5(api[45], b, 40, DriverCapiRtCore.c4(api[42], b, sa, sb, empty), DriverCapiRtCore.c3(api[24], t128, 0, 0), empty)
-        let clamped: u64 = DriverCapiRtCore.c5(api[61], b, isNeg, sMin, sMax, empty)
-        let _rs: u64 = DriverCapiRtCore.c2(api[55], b, DriverCapiRtCore.c5(api[61], b, sOv, clamped, sVal, empty))
+        let lim: u64 = DriverCapiRtCore.c5(api[61], b, isNeg, sMin, sMax, empty)
+        let sOv: u64 = DriverCapiRtCore.c4(api[41], b, mOv, DriverCapiRtCore.c5(api[45], b, 34, mag, lim, empty), empty)
+        let signedVal: u64 = DriverCapiRtCore.c5(api[61], b, isNeg, DriverCapiRtCore.c4(api[36], b, z128, mag, empty), mag, empty)
+        let _rs: u64 = DriverCapiRtCore.c2(api[55], b, DriverCapiRtCore.c5(api[61], b, sOv, lim, signedVal, empty))
     }
 
     /// Initializes all 8 string interpolation runtime helpers + 5 POSIX pthread async & closure helpers + 6 wide-int sat helpers.

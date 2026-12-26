@@ -47,9 +47,13 @@ pub fun al_simd16_tbl(t: Simd16<u8>, idx: Simd16<u8>) -> Simd16<u8> {
 
 @export("C")
 pub fun al_aes_clmul(state: Simd16<u8>, key: Simd16<u8>, a: u64, b: u64) -> u64 {
-    let enc: Simd16<u8> = state.aese(key)
-    let v4: Simd4<u32> = enc.asSimd4()
-    Bits.clmul64(a, b) ^ (v4[0] as u64)
+    let cl: u64 = Bits.clmul64(a, b)
+    if Target.arch == .arm64 || Target.arch == .x86_64 {
+        let enc: Simd16<u8> = state.aese(key)
+        let v4: Simd4<u32> = enc.asSimd4()
+        return cl ^ (v4[0] as u64)
+    }
+    cl
 }
 
 @export("C")

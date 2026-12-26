@@ -14,7 +14,7 @@ A dense, scannable reference for `al`'s type system, operators, keywords, formal
 | `u8`, `u16`, `u32`, `u64`, `u128` | 1, 2, 4, 8, 16 B | Unsigned fixed-width integers (`0 .. 2^N - 1`) |
 | `i8`, `i16`, `i32`, `i64`, `i128` | 1, 2, 4, 8, 16 B | Signed two's-complement integers (`-2^(N-1) .. 2^(N-1) - 1`) |
 | `usize`, `isize` | 4 or 8 B | Pointer-width unsigned/signed integers (`Target.pointerBits`) |
-| `f32`, `f64` | 4, 8 B | IEEE 754 binary32 / binary64 floating-point numbers |
+| `f32`, `f64` | 4, 8 B | IEEE 754 binary32 / binary64 floating-point numbers (exact IEEE-754 `fneg` so `-(+0.0) == -0.0`, lossless hex floats in `emit-llvm`, zero-import `.bitPattern`/`.abs`) |
 | `bool` | 1 B | Boolean (`true` or `false`); required by `if`, `while`, `&&`, `||` |
 | `void` | 0 B | Empty return type (omitted in idiomatic signatures) |
 | `Str` | 8 B | Immutable NUL-terminated UTF-8 string slice (compile-time `.count`, native `==`/`!=` & `switch`, `"\(expr)"` interpolation, `b"..."` byte literals, `#"..."#` raw & `"""..."""` multiline strings) |
@@ -103,15 +103,17 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 | `constant_time` | `effects constant_time` | Audited for secret-independent control flow and memory access (`al cert-ct` / `--cert-ct`) |
 | `no_alloc` / `no_recursion` | `effects no_alloc, no_recursion` | Prohibits heap allocation or recursive call graphs |
 
-## Compile-Time `Target` Facts
+## Compile-Time `Target` Facts & Composable `target(...)` Modifiers
 
-| Fact | Type / Cases | Folding Rules |
+| Fact / Modifier | Type / Cases | Folding & Composition Rules |
 | --- | --- | --- |
 | `Target.os` | `.macOS`, `.iOS`, `.linux` | Compare with `==` / `!=` or exhaustive `switch Target.os` |
 | `Target.arch` | `.arm64`, `.x86_64`, `.x86`, `.riscv64`, `.wasm32` | Compare with `==` / `!=` or `switch Target.arch` |
-| `Target.pointerBits` | `64`, `32` | Compile-time integer constant |
+| `Target.pointerBits` / `Target.pointerWidth` | `64`, `32` | Compile-time pointer width integer constant |
+| `Target.hasNeon`, `Target.hasAvx2`, `Target.hasRvv`, `Target.hasSimd128`, `Target.hasSha512` | `true`, `false` | Compile-time ISA capability predicates narrowed in single-pass `--target all` presence-condition propagation |
 | `Target.isDebug` | `true`, `false` | Compile-time boolean constant |
-| Constant selection | `static let isApple: bool = Target.os != .linux` | `if isApple { ... }` folds away untaken branches before codegen |
+| Composable `target(<preds>)` | `fun`, `test`, `extern "C" { ... }`, `native fun` | Single or comma-separated predicates (e.g. `target(arm64, macos)`, `target(posix, ptr64)`, `target(riscv64, rvv)`); unknown predicates fail closed at parse time |
+| Constant selection | `static let isApple: bool = Target.os != .linux` | `if isApple { ... }` folds away untaken branches before codegen; `--target all` checks all reachable target partitions in one pass |
 
 ## Core Compiler Intrinsics & Standard Primitives
 

@@ -11,6 +11,7 @@ use compiler.driver.al_discover
 use compiler.driver.al_fs
 use compiler.driver.al_llvm_link
 use compiler.driver.al_llvm_opt
+use compiler.driver.al_matrix
 use compiler.driver.al_paths
 
 /// Bounded parallel process-per-suite test runner (`al test <dir>`).
@@ -62,9 +63,9 @@ pub struct DriverRunner {
         DriverRunner.isJobsValueFlag(arg) || DriverFS.strEquals(arg, "--partition")
     }
 
-    /// Returns `true` iff `arg` is a runner-only boolean flag (`--strict-targets` or `-j=N`/`--jobs=N`).
+    /// Returns `true` iff `arg` is a runner-only boolean flag (`--strict-targets`, `--emit-matrix`, or `-j=N`/`--jobs=N`).
     pub static fun isRunnerInlineFlag(_ arg: Str) -> bool {
-        DriverFS.strEquals(arg, "--strict-targets") || DriverRunner.parseInlineJobs(arg) != 0
+        DriverFS.strEquals(arg, "--strict-targets") || DriverFS.strEquals(arg, "--emit-matrix") || DriverRunner.parseInlineJobs(arg) != 0
     }
 
     /// Sets `AL_TEST_STRICT_TARGETS=1` in the process environment if `--strict-targets` is present in `argv[2..argc)`.
@@ -420,8 +421,12 @@ pub struct DriverRunner {
         counts[1] == 0 ? 0 : 4
     }
 
-    /// Runs `al test [-j N] [--partition ...] [--strict-targets] [--json] <dir|files...>`, returning `-1` for single-file default runs.
+    /// Runs `al test [--emit-matrix] [--target csv|group] [-j N] [--partition ...] [--strict-targets] [--json] <dir|files...>`, returning `-1` for single-file default runs.
     pub static fun tryRunParallelSuites(_ selfBin: Str, argc: i32, _ argv: Str) -> i32 {
+        let emRc: i32 = DriverMatrix.tryRunEmitMatrix(argc: argc, argv)
+        if emRc >= 0 { return emRc }
+        let fanRc: i32 = DriverMatrix.tryRunMultiTargetFanOut(selfBin, argc: argc, argv)
+        if fanRc >= 0 { return fanRc }
         var cfg = Span<u32>(stack: 8)
         var partCfg = Span<u32>(stack: 4)
         var fwdFlags = Span<u64>(stack: 32)

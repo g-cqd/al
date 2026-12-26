@@ -17,8 +17,8 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 | `al release` | `al release [--tarball\|--app\|--static-lib\|--shared-lib\|--xcframework] [-o dist]` | Runs `al lint` -> `al verify` -> `al test` -> `al bundle` from `al.toml` |
 | `al doctor` / `al --version` | `al doctor` · `al --version` | Verifies relocatable `exe-dir`, `stdlib`, `libLLVM`, linker, SDK, and sibling `al-bench` |
 | `al run` | `al run [--auto] [file.al]` | Type-checks, compiles via in-process LLVM 23 ORC LLJIT, and executes `main()` (reads `al.toml` `entry` when omitted) |
-| `al test` / `al jit` | `al test [--auto] [--doc] [--filter <pat>] [--sanitize=all\|asan\|ubsan\|tsan] [--timeout <ms>] [--check-leaks] [file_or_dir]` | Runs `suite`/`test` blocks (`expect`, `require`, `expectTrap`), runnable doc tests (`--doc`), and real runtime heap leak detection (`--check-leaks`); `--filter <pat>` matches human-readable `test "..."` titles by substring in both JIT and AOT `--sanitize=all` modes |
-| `al check` | `al check [--auto] [--message-format=human\|short\|json\|xcode] [--color=auto\|always\|never] [file_or_dir...]` | Runs parser, type checker, ownership checker, and effect/policy checks with `E`/`W` codes, snippets, carets, and `help:` fix-its |
+| `al test` / `al jit` | `al test [--auto] [--doc] [--list [--json]] [-j N] [--partition slice\|hash:m/n] [--strict-targets] [--filter <pat>] [--sanitize=all\|asan\|ubsan\|tsan] [--timeout <ms>] [--check-leaks] [file_or_dir...]` | Runs `suite`/`test` blocks (`expect`, `require`, `expectTrap`), parallel directory execution (`-j N`), test discovery (`--list [--json]`), CI sharding (`--partition`), runnable doc tests (`--doc`), and heap leak detection (`--check-leaks`) with honest `[PASS] / [SKIP (target: ...)] / [FAIL]` reporting (`--strict-targets` fails on skipped cross-targets) |
+| `al check` | `al check [--auto] [--target all\|<arch>] [--message-format=human\|short\|json\|xcode] [--color=auto\|always\|never] [file_or_dir...]` | Runs parser, type checker, single-pass `--target all` TypeChef presence-condition propagation, ownership checker, and effect/policy checks with `E`/`W` codes, snippets, carets, and `help:` fix-its |
 | `al verify` | `al verify [--auto] [--certify-rup] [--message-format=...] [file_or_dir...]` | Runs built-in spec, invariant, protocol-axiom, and SAT/RUP verification |
 | `al build` | `al build [-O0\|-O1\|-O2\|-O3\|--release] [--auto] [file.al] [-o <bin>]` | Direct zero-text parallel `LLVMBuild*` + `ld_prime` native binary build |
 | `al build-obj` | `al build-obj [-O0..O3] [--emit-bc] [--fast] [--target arm64\|arm64-ios\|arm64-iossim\|x86_64\|x86_64-avx512\|x86_64-zen4\|x86_64-zen5\|x86\|riscv64\|riscv64-rvv\|wasm32\|metal-air] [--auto] <file.al> -o <out.o>` | Emits native ARM64 (macOS/iOS/iOS Simulator), x86-64 (AVX2/AVX-512/Zen 4/Zen 5), 32-bit x86 (`i686`), RISC-V (`Zbb`/`Zbc`/`Zicond`/`RVV`), WebAssembly (`wasm32`), Metal AIR 2.6 IR, LLVM ThinLTO bitcode (`--emit-bc`), or zero-LLVM TPDE objects (`--fast`) |
@@ -34,7 +34,7 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 | Command | Usage | Description |
 | --- | --- | --- |
 | `al format` / `al style` | `al format [-i\|--in-place\|--check] <file_or_dir>...` | Byte-for-byte idempotent `al` formatter across all modern syntax (`while`, `while let`, `extern "C"`, `@trustedBoundary`, typed raw enums, `spec` properties, `Simd*`), driven by `[format]`/`[lint]` in `al.toml` |
-| `al lint` | `al lint [--auto] <file_or_dir>` | Runs all 13 active default lint rules (`ruleMask = 8191`, `W0001`–`W0213`: 500-line ceiling, line length, params, nesting, CC, `lowerCamelCase`, redundant casts, `W0128` redundant protocol `@derive`, `W0206` redundant inline DIT, `W0207` compiler seed safety, `W0211` inline budget explosion, `W0212` prefer computed property, `W0213` write-only private field) |
+| `al lint` | `al lint [--auto] <file_or_dir...>` | Native recursive directory discovery + all 13 active default lint rules (`ruleMask = 8191`, `W0001`–`W0213`: 500-line ceiling, line length, params, nesting, CC, `lowerCamelCase`, redundant casts, `W0128` redundant protocol `@derive`, `W0206` redundant inline DIT, `W0207` compiler seed safety, `W0211` inline budget explosion, `W0212` prefer computed property, `W0213` write-only private field) |
 | `al deadcode` | `al deadcode [--auto] <file_or_dir>` | Static unreachable-code & unused-declaration analyzer (`std/diagnostics/deadwood.al`) |
 | `al clones` | `al clones [--auto] <file_or_dir>` | Detects duplicated code blocks across modules (`std/diagnostics/dolly.al`) |
 | `al leaks` | `al leaks [--auto] <file_or_dir>` | Static leak & ownership-escape analyzer (`std/diagnostics/arcleak.al`) |
@@ -68,7 +68,7 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 | `--auto` | Most commands | Automatically resolves and loads transitive `use` module dependencies, including out-of-tree `std/...` lookup via `$AL_STD_DIR` (`/<rest>.al`, `/<rest>/mod.al`, `/std/<rest>.al`) and `$HOME/.local/share/al/std` (`b9a6bbd5`) |
 | `-o <path>` | `build`, `build-obj`, `emit-llvm`, `emit-c`, `doc`, `sarif` | Sets output file path |
 | `-O0`, `-O1`, `-O2`, `-O3` | `build`, `build-obj` | Selects LLVM New Pass Manager optimization level |
-| `--target <arch>` | `build`, `build-obj` | Selects target architecture: host `arm64` (default), `arm64-ios`, `arm64-iossim`, `x86_64` (`x64`), `x86_64-avx512`, `x86_64-zen4`, `x86_64-zen5`, `x86` (`i686`), `riscv64`, `riscv64-rvv`, `wasm32` (`wasm`), or `metal-air` (`air64`) |
+| `--target <arch\|all>` | `build`, `build-obj`, `check`, `test` | Selects target architecture (`arm64`, `arm64-ios`, `arm64-iossim`, `x86_64`, `x86_64-avx512`, `x86_64-zen4`, `x86_64-zen5`, `x86`/`i686`, `riscv64`, `riscv64-rvv`, `wasm32`, `metal-air`) or `--target all` for single-pass TypeChef presence-condition checking across all targets |
 | `--emit-bc` | `build-obj` | Emits LLVM bitcode (`.bc`) for cross-language C++↔`al` ThinLTO inlining |
 | `--cache <dir>` | `build`, `build-obj`, `check`, `verify`, `test` | Sets incremental compilation/object cache directory |
 | `--certify-rup` | `verify` | Checks machine-verifiable RUP UNSAT proof certificates |
@@ -92,7 +92,11 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 | `--lib`, `--bin`, `--force` | `new`, `init` | Scaffolds a library or binary project (`--force` allows overwriting existing `al.toml`) |
 | `--opt-notes` | `build`, `build-obj` | Prints LLVM optimization pass diagnostics |
 | `-i`, `--in-place`, `--check` | `format` | Formats files in-place (`-i`/`--in-place`) or verifies formatting without writing (`--check`) |
-| `--filter <pat>` | `test` | Runs only tests whose name contains `<pat>` |
+| `--list [--json]` | `test` | Discovers tests recursively across directories/files and prints a structured test inventory (`--json` for CI) without executing |
+| `-j <N>` / `--jobs <N>` | `test` | Runs test files concurrently across `N` worker processes with deterministic summary aggregation |
+| `--partition slice\|hash:m/n` | `test` | Deterministic CI sharding (slice or FNV-1a hash bucket `m` of `n`) for both `al test --list` and `al test -j N` |
+| `--strict-targets` | `test` | Fails closed (`[FAIL]`) if any target-filtered test or requested cross-target runner would be skipped (`[SKIP (target: ...)]`) |
+| `--filter <pat>` | `test` | Runs only tests whose human-readable `test "..."` title contains `<pat>` (both ORC LLJIT and `--sanitize=all` AOT) |
 | `--doc` | `test` | Executes ` ```al ` doc-comment examples and type-checks ` ```al no-run ` blocks |
 | `--timeout <ms>` | `test` | Sets per-test execution timeout in milliseconds |
 | `--check-leaks` | `test` | Checks `__al_bench_alloc_stat` counters and fails if `allocs > frees` |
@@ -118,7 +122,7 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 | `x86` / `i686` | Linux 32-bit `i686` ELF object | 32-bit x86 (`pointerBits = 32`) with SSE2 |
 | `riscv64` | Linux `riscv64` ELF object | RV64GC with `Zbb` (`cpop`/`clz`/`ctz`/`rev8`), `Zbc` (`clmul`), and `Zicond` (`czero`) |
 | `riscv64-rvv` | Linux `riscv64` ELF object | RV64GC + `Zbb`/`Zbc`/`Zicond` + RISC-V Vector (`+v` / RVV) |
-| `wasm32` / `wasm` | WebAssembly object | Portable `wasm32` (`+simd128`, `pointerBits = 32`); powers the 10 KB zero-import browser playground |
+| `wasm32` / `wasm` | WebAssembly object | Portable `wasm32` (`+simd128`, `pointerWidth = 32`); compiles `al`'s real `575 KiB` self-hosted browser compiler + SAT/RUP verifier + AST executor playground (`110` transitive compiler modules) |
 | `metal-air` / `air64` | Metal AIR 2.6 IR | Apple GPU compute shader emission via `std/compiler/metal_emit.al` |
 
 For textual LLVM IR (with `"target-cpu"` and lossless IEEE-754 hex floats), LLVM ThinLTO bitcode (`--emit-bc`), or portable ANSI C11 (`7/7` differential parity with LLVM `-O2` including `while`/`while let`, nested lvalues, hygienic macros, and `_Generic` primitive properties), use `al emit-llvm`, `al build-obj --emit-bc`, and `al emit-c`.

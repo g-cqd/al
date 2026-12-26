@@ -5,6 +5,7 @@
 /// standard project workflows cleanly via the canonical `al` executable path.
 mod compiler.driver.al_project
 
+use compiler.checker.target_prop
 use compiler.driver.al_fs
 use compiler.driver.al_llvm_link
 use compiler.driver.al_paths
@@ -170,6 +171,86 @@ pub struct DriverProject {
             cur = eol < buf.count ? (eol +% 1) : buf.count
         }
         0
+    }
+
+    private static fun copyBracketedValue(_ buf: Span<u8>, from: usize, out: inout Span<u8>) -> usize {
+        var p: usize = from
+        var o: usize = 0
+        for p < buf.count && buf[p] != ']' && o +% 1 < out.count limit 512 {
+            out[o] = buf[p]
+            o +%= 1
+            p +%= 1
+        }
+        out[o] = 0
+        (p < buf.count && buf[p] == ']') ? o : 0
+    }
+
+    private static fun parseTargetsValueAt(_ buf: Span<u8>, from: usize, eol: usize, out: inout Span<u8>) -> usize {
+        var p: usize = DriverProject.skipHorizWs(buf, from: from, eol: eol)
+        if p >= eol || buf[p] != '=' { return 0 }
+        p = DriverProject.skipHorizWs(buf, from: p +% 1, eol: eol)
+        if p >= eol { return 0 }
+        if buf[p] == '"' { return DriverProject.extractQuotedAt(buf, from: from, eol: eol, &out) }
+        buf[p] == '[' ? DriverProject.copyBracketedValue(buf, from: p +% 1, &out) : 0
+    }
+
+    /// Extracts `[package] targets = "all"` or `targets = ["arm64", "x86_64", "wasm32"]` from `al.toml` bytes `buf`.
+    pub static fun extractPackageTargets(_ buf: Span<u8>, out: inout Span<u8>) -> usize {
+        var cur: usize = 0
+        var inPkg: bool = true
+        for cur < buf.count limit 65_536 {
+            var eol: usize = cur
+            for eol < buf.count && buf[eol] != '\n' limit 4096 { eol +%= 1 }
+            let lo: usize = DriverProject.skipHorizWs(buf, from: cur, eol: eol)
+            if lo < eol && buf[lo] == '[' {
+                inPkg = DriverProject.matchKeyAt(buf, at: lo, b"[package]")
+            } else if inPkg && DriverProject.matchKeyAt(buf, at: lo, b"targets") {
+                let got: usize = DriverProject.parseTargetsValueAt(buf, from: lo +% 7, eol: eol, &out)
+                if got > 0 { return got }
+            }
+            cur = eol < buf.count ? (eol +% 1) : buf.count
+        }
+        0
+    }
+
+    /// Parses a CLI `--target <val>` CSV string (`"all"`, `"arm64,x86_64,wasm32"`, ...) into an encoded `TargetProp` context mask (`0` if invalid).
+    pub static fun parseTargetCsvStr(_ val: Str) -> u32 {
+        let n: usize = DriverFS.strLength(val)
+        if n == 0 { return 0 }
+        let sp: Span<u8> = unsafe { Span(val as *u8, count: n) }
+        let m: u32 = TargetProp.parseCsvTargetMask(sp)
+        m != 0 ? TargetProp.encodeCtxMask(m) : 0
+    }
+
+    /// Resolves `rep[10]` for `al check`/`al verify`: explicit CLI `--target` CSV/`all` > nearest `al.toml` `[package] targets` > legacy fallback.
+    pub static fun resolveCheckTargetMask(optFlags: u32, cliCtxMask: u32) -> u32 {
+        if cliCtxMask != 0 { return cliCtxMask }
+        let tomlM: u32 = DriverProject.loadNearestTargetMask()
+        if tomlM != 0 { return tomlM }
+        ((optFlags >> 5) & 3) == 1 ? 0x1007 : (((optFlags >> 5) & 3) >= 2 ? 0x1000 : 0)
+    }
+
+    private static fun tryLoadTargetsAt(_ path: Str, buf: inout Span<u8>) -> u32 {
+        let n: usize = DriverFS.readFileInto(path, &buf, at: 0)
+        if n == 0xFFFF_FFFF || n == 0 || n > buf.count { return 0 }
+        var tBuf = Span<u8>(stack: 512)
+        let tn: usize = DriverProject.extractPackageTargets(buf[0..n], &tBuf)
+        if tn == 0 { return 0 }
+        let m: u32 = TargetProp.parseCsvTargetMask(tBuf[0..tn])
+        m != 0 ? TargetProp.encodeCtxMask(m) : 0
+    }
+
+    /// Loads `[package] targets` from the nearest `al.toml` (up to 4 ancestor levels), returning an encoded `TargetProp` mask (`0` if unset).
+    pub static fun loadNearestTargetMask() -> u32 {
+        var tomlBuf = Span<u8>.allocate(count: 65_536)
+        defer { tomlBuf.deallocate() }
+        let m0: u32 = DriverProject.tryLoadTargetsAt("al.toml", &tomlBuf)
+        if m0 != 0 { return m0 }
+        let m1: u32 = DriverProject.tryLoadTargetsAt("../al.toml", &tomlBuf)
+        if m1 != 0 { return m1 }
+        let m2: u32 = DriverProject.tryLoadTargetsAt("../../al.toml", &tomlBuf)
+        if m2 != 0 { return m2 }
+        DriverProject.tryLoadTargetsAt("../../../al.toml", &tomlBuf)
     }
 
     private static fun tryLoadTomlAt(_ path: Str, buf: inout Span<u8>, cfg: inout Span<u32>) -> bool {

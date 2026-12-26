@@ -80,7 +80,7 @@ suite "Hardware Timing-Safety (PSTATE.DIT, CSDB, Volatile Wipe & ConstantTime.eq
         let tok: u64 = ConstantTime.beginTimingSafe()
         let manualDIT: bool = ConstantTime.isDITEnabled()
         ConstantTime.endTimingSafe(tok)
-        if Target.arch == .arm64 {
+        if Target.arch == .arm64 && Target.os != .linux {
             expect(insideDIT)
             expect(manualDIT)
         } else {

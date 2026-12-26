@@ -5,6 +5,7 @@ use compiler.ast.arena
 use compiler.ast.parse_mod
 use compiler.driver.al_fs
 use compiler.driver.al_lsp
+use compiler.driver.al_pipeline
 use compiler.lexer.lexer
 use compiler.verify.spec_verify
 
@@ -352,6 +353,61 @@ pub struct DriverDevTools {
     /// Runs `al lsp` — delegates to `DriverLsp.run()`.
     pub static fun runLsp() -> i32 {
         DriverLsp.run()
+    }
+
+    private static fun parsePipelineArgs(argc: i32, _ argvPtr: *u64, outPaths: inout Span<u64>) -> u32 {
+        outPaths[0] = "al.toml" as u64
+        outPaths[1] = "" as u64
+        var flags: u32 = 0
+        var i: usize = 2
+        for i < (argc as usize) limit 64 {
+            let a = argvPtr[i] as Str
+            if DriverFS.strEquals(a, "--dry-run") { flags = flags | 1 }
+            else if DriverFS.strEquals(a, "--json") { flags = flags | 2 }
+            else if DriverFS.strEquals(a, "--manifest") && i +% 1 < (argc as usize) {
+                i +%= 1
+                outPaths[0] = argvPtr[i]
+            } else if DriverFS.strEquals(a, "--help") || DriverFS.strEquals(a, "-h") { return 4 }
+            else if (a as *u8)[0] != '-' { outPaths[1] = argvPtr[i] }
+            i +%= 1
+        }
+        flags
+    }
+
+    /// Runs `al pipeline [name] [--manifest path] [--dry-run] [--json]` — parses CLI flags and delegates to `DriverPipeline`.
+    pub static fun runPipeline(t0: u64, argc: i32, _ argv: Str) -> i32 {
+        var paths = Span<u64>(stack: 2)
+        let flags: u32 = DriverDevTools.parsePipelineArgs(argc: argc, argv as *u64, &paths)
+        if flags == 4 {
+            DriverFS.printStr("usage: al pipeline [name] [--manifest al.toml] [--dry-run] [--json]\n")
+            return 0
+        }
+        var toml = Span<u8>(heap: 65_536)
+        let nRead: usize = DriverFS.readFileInto(paths[0] as Str, &toml, at: 0)
+        if nRead == 0 {
+            DriverFS.printStr("al pipeline: cannot read manifest\n")
+            return 1
+        }
+        var meta = Span<u32>(stack: 512)
+        var rawDeps = Span<u32>(stack: 768)
+        var pipeSteps = Span<u32>(stack: 128)
+        var counts = Span<u32>(stack: 8)
+        let err: u32 = DriverPipeline.planPipeline(toml[0..nRead], paths[1] as Str, &meta, &rawDeps, &pipeSteps, &counts)
+        var out = Span<u8>(heap: 32_768)
+        let outLen: usize = DriverPipeline.formatPlan(toml[0..nRead], meta, counts, asJson: (flags & 2) != 0, &out)
+        if err != 0 || (flags & 1) != 0 {
+            let _w: bool = DriverFS.writeAll(1, out[0..outLen], byteCount: outLen)
+            return err as i32
+        }
+        let rc: i32 = DriverPipeline.executeWaves(toml[0..nRead], meta, counts)
+        if (flags & 2) != 0 {
+            let _wj: bool = DriverFS.writeAll(1, out[0..outLen], byteCount: outLen)
+        } else {
+            DriverFS.printStr(rc == 0 ? "al pipeline: PASS (" : "al pipeline: FAIL (")
+            DriverFS.printMs(DriverFS.nowNs() -% t0)
+            DriverFS.printStr(")\n")
+        }
+        rc
     }
 }
 
