@@ -76,14 +76,25 @@ pub struct UnsafeEffectAudit {
         tokenKind(toks[i]) == 25 && AstArena.tokenMatches(src, toks[i], b"unsafe") && i +% 1 < toks.count && tokenKind(toks[i +% 1]) == 33
     }
 
-    private static fun isUnaryStarOrIndex(_ toks: Span<u64>, i: usize) -> bool {
-        let k: u8 = tokenKind(toks[i])
-        if k == 54 {
-            let prev: u8 = i > 0 ? tokenKind(toks[i -% 1]) : 33
-            let next: u8 = i +% 1 < toks.count ? tokenKind(toks[i +% 1]) : 0
-            return prev != 25 && prev != 26 && prev != 36 && prev != 38 && (next == 25 || next == 35)
+    private static fun isStarValOrTypePrev(_ prev: u8) -> bool {
+        switch prev {
+            case 21, 25, 26, 27, 36, 38, 41, 45, 59 { true }
+            default { false }
         }
-        k == 25 && i +% 1 < toks.count && tokenKind(toks[i +% 1]) == 37
+    }
+
+    private static fun isUnaryStarDeref(_ toks: Span<u64>, i: usize) -> bool {
+        if tokenKind(toks[i]) != 54 { return false }
+        let next: u8 = i +% 1 < toks.count ? tokenKind(toks[i +% 1]) : 0
+        if next != 25 && next != 35 { return false }
+        if tokenNewline(toks[i]) { return true }
+        let prev: u8 = i > 0 ? tokenKind(toks[i -% 1]) : 33
+        !UnsafeEffectAudit.isStarValOrTypePrev(prev)
+    }
+
+    private static fun isUnaryStarOrIndex(_ toks: Span<u64>, i: usize) -> bool {
+        UnsafeEffectAudit.isUnaryStarDeref(toks, i: i)
+            || (tokenKind(toks[i]) == 25 && i +% 1 < toks.count && tokenKind(toks[i +% 1]) == 37)
     }
 
     private static fun callsUnsafeFn(_ src: Span<u8>, _ toks: Span<u64>, i: usize, _ unsafeFns: Span<u64>, uCnt: usize) -> bool {
@@ -100,6 +111,7 @@ pub struct UnsafeEffectAudit {
         _ unsafeFns: Span<u64>, uCnt: usize
     ) -> bool {
         if hasPtrParam && UnsafeEffectAudit.isUnaryStarOrIndex(toks, i: i) { return true }
+        if !isTrustedMod && UnsafeEffectAudit.isUnaryStarDeref(toks, i: i) { return true }
         if !isTrustedMod && tokenKind(toks[i]) == 25 && AstArena.tokenMatches(src, toks[i], b"UnsafeRawBuffer") { return true }
         if !isTrustedMod && UnsafeEffectAudit.callsUnsafeFn(src, toks, i: i, unsafeFns, uCnt: uCnt) { return true }
         unsafeDepth != 0 && tokenKind(toks[i]) == 25 && UnsafeEffectAudit.isRawMemOp(src, toks[i])
@@ -130,7 +142,7 @@ pub struct UnsafeEffectAudit {
         hit
     }
 
-    private static fun bodyHasUnguardedPtrOp(_ src: Span<u8>, _ toks: Span<u64>, bodyLb: usize, outEnd: inout Span<u32>) -> bool {
+    private static fun bodyHasUnguardedPtrOp(_ src: Span<u8>, _ toks: Span<u64>, bodyLb: usize, hasPtrParam: bool, outEnd: inout Span<u32>) -> bool {
         var depth: u32 = 1
         var hit = false
         var unsafeDepth: u32 = 0
@@ -142,7 +154,7 @@ pub struct UnsafeEffectAudit {
                 unsafeDepth = depth < unsafeDepth ? 0 : unsafeDepth
             } else if UnsafeEffectAudit.isUnsafeOpen(src, toks, i: i) {
                 unsafeDepth = depth +% 1
-            } else if unsafeDepth == 0 && UnsafeEffectAudit.isUnaryStarOrIndex(toks, i: i) {
+            } else if unsafeDepth == 0 && (hasPtrParam ? UnsafeEffectAudit.isUnaryStarOrIndex(toks, i: i) : UnsafeEffectAudit.isUnaryStarDeref(toks, i: i)) {
                 hit = true
             }
             i +%= 1
@@ -207,8 +219,8 @@ pub struct UnsafeEffectAudit {
         _ src: Span<u8>, _ toks: Span<u64>, j: usize, hasPtr: bool, isTrustedMod: bool, nextOut: inout Span<u32>
     ) -> u32 {
         var endBox = Span<u32>(stack: 1)
-        if !isTrustedMod && hasPtr && j < toks.count && tokenKind(toks[j]) == 33 {
-            let bad: bool = UnsafeEffectAudit.bodyHasUnguardedPtrOp(src, toks, bodyLb: j, &endBox)
+        if !isTrustedMod && j < toks.count && tokenKind(toks[j]) == 33 {
+            let bad: bool = UnsafeEffectAudit.bodyHasUnguardedPtrOp(src, toks, bodyLb: j, hasPtrParam: hasPtr, &endBox)
             nextOut[0] = endBox[0]
             return bad ? 1 : 0
         }

@@ -391,7 +391,10 @@ pub struct SpecEval {
         switch effOp {
             case 48 { SpecEnv.narrowVar(&env, k: k, nLo: c, nHi: c, nUb: 0) }
             case 51 { SpecEnv.narrowVar(&env, k: k, nLo: c, nHi: 0, nUb: 2) }
-            case 46 { SpecEnv.narrowVar(&env, k: k, nLo: c +% 1, nHi: 0, nUb: 2) }
+            case 46 {
+                let maxI64 = 9_223_372_036_854_775_807 as i64
+                if c < maxI64 { SpecEnv.narrowVar(&env, k: k, nLo: c +% 1, nHi: 0, nUb: 2) }
+            }
             case 50 { SpecEnv.narrowVar(&env, k: k, nLo: 0, nHi: c, nUb: 1) }
             case 45 { SpecEnv.narrowVar(&env, k: k, nLo: 0, nHi: c -% 1, nUb: 1) }
             default {}

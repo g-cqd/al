@@ -31,6 +31,7 @@ on:
     branches: [main]
     paths:
       - "Benchmarks/comprehensive/**"
+      - "Benchmarks/cross_target/**"
       - ".github/workflows/benchmarks-x86_64.yml"
   schedule:
     - cron: "30 4 * * 1"
@@ -55,10 +56,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install Clang, LLVM 18, Rust, Go & Zig toolchains
+      - name: Install Clang, LLVM 18, Rust, Go, Node.js & Zig toolchains
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq clang llvm-18 llvm-18-dev libllvm18 lld-18 golang-go curl tar xz-utils
+          sudo apt-get install -y -qq clang llvm-18 llvm-18-dev libllvm18 lld-18 golang-go curl tar xz-utils nodejs
           command -v rustc >/dev/null || sudo apt-get install -y -qq rustc
           if ! command -v zig >/dev/null; then
             sudo snap install zig --classic --beta || true
@@ -67,6 +68,7 @@ jobs:
           clang++ --version | head -n 1
           rustc --version
           go version
+          node --version || true
           zig version || true
 
       - name: Install Blood v${{ env.BLOOD_VERSION }} (Linux x86-64, SHA-256 verified)
@@ -173,6 +175,17 @@ jobs:
             --json-out bench-cross-lang-x86_64.json
           cat bench-cross-lang-x86_64.md >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Run Cross-Target WASM32 SIMD128 & Native Linux x86_64 Suite (al vs C vs Rust vs Zig)
+        run: |
+          ./build/al lint Benchmarks/cross_target/suite_wasm.al Benchmarks/cross_target/suite_x64.al
+          python3 Benchmarks/cross_target/run_cross_target.py \
+            --al-bin build/al \
+            --std-dir "$PWD/std" \
+            --rounds "${{ inputs.rounds || '7' }}" \
+            --out-md bench-cross-target-x86_64-wasm32.md \
+            --out-json bench-cross-target-x86_64-wasm32.json
+          cat bench-cross-target-x86_64-wasm32.md >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload Linux x86-64 Comprehensive Benchmark Artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -182,3 +195,5 @@ jobs:
             bench-comprehensive-x86_64.json
             bench-cross-lang-x86_64.md
             bench-cross-lang-x86_64.json
+            bench-cross-target-x86_64-wasm32.md
+            bench-cross-target-x86_64-wasm32.json

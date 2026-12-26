@@ -270,6 +270,23 @@ pub struct DriverCapiRt {
         let _r: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], fnTy, intrFn, ca.rawPtr as u64, 3, em))
     }
 
+    private static fun initMathIntrinsics(_ api: Span<u64>, _ ct: Span<u64>) {
+        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[24], "llvm.sqrt.f32", "Math__sqrt32", withBool: false)
+        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[25], "llvm.sqrt.f64", "Math__sqrt64", withBool: false)
+        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[24], "llvm.floor.f32", "Math__floor32", withBool: false)
+        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[25], "llvm.floor.f64", "Math__floor64", withBool: false)
+        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[24], "llvm.ceil.f32", "Math__ceil32", withBool: false)
+        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[25], "llvm.ceil.f64", "Math__ceil64", withBool: false)
+        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[24], "llvm.trunc.f32", "Math__trunc32", withBool: false)
+        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[25], "llvm.trunc.f64", "Math__trunc64", withBool: false)
+        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[24], "llvm.roundeven.f32", "Math__round32", withBool: false)
+        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[25], "llvm.roundeven.f64", "Math__round64", withBool: false)
+        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[24], "llvm.fabs.f32", "Math__abs32", withBool: false)
+        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[25], "llvm.fabs.f64", "Math__abs64", withBool: false)
+        DriverCapiRt.emitOneFmaIntrinsic(api, ct, fty: ct[24], "llvm.fma.f32", "Math__fma32")
+        DriverCapiRt.emitOneFmaIntrinsic(api, ct, fty: ct[25], "llvm.fma.f64", "Math__fma64")
+    }
+
     private static fun initSimd16AndBits(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = ""
         var ps = Span<u64>(stack: 4)
@@ -277,23 +294,8 @@ pub struct DriverCapiRt {
         let v16: u64 = ct[26]
         let trapTy: u64 = DriverCapiRtCore.c4(api[13], ct[0], 0, 0, 0)
         let trapFn: u64 = DriverCapiRtCore.c2(api[11], ct[18], "llvm.trap" as u64)
-        // Bits__trailingZeros32/64, Bits__leadingZeros32/64, Bits__popcount32/64 -> hardware LLVM intrinsics
         DriverCapiRt.initBitsIntrinsics(api, ct)
-        // Math__sqrt32(float) -> float & Math__sqrt64(double) -> double
-        ps[0] = ct[24]
-        let f32Ty: u64 = DriverCapiRtCore.c4(api[13], ct[24], ps.rawPtr as u64, 1, 0)
-        let sqI: u64 = DriverCapiRtCore.c3(api[10], ct[18], "llvm.sqrt.f32" as u64, f32Ty)
-        let sqF: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Math__sqrt32", fty: f32Ty)
-        ca[0] = DriverCapiRtCore.c2(api[5], sqF, 0)
-        let _rsq: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], f32Ty, sqI, ca.rawPtr as u64, 1, em))
-        ps[0] = ct[25]
-        let f64Ty: u64 = DriverCapiRtCore.c4(api[13], ct[25], ps.rawPtr as u64, 1, 0)
-        let sq64I: u64 = DriverCapiRtCore.c3(api[10], ct[18], "llvm.sqrt.f64" as u64, f64Ty)
-        let sq64F: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Math__sqrt64", fty: f64Ty)
-        ca[0] = DriverCapiRtCore.c2(api[5], sq64F, 0)
-        let _rsq64: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], f64Ty, sq64I, ca.rawPtr as u64, 1, em))
-        DriverCapiRt.emitOneFmaIntrinsic(api, ct, fty: ct[24], "llvm.fma.f32", "Math__fma32")
-        DriverCapiRt.emitOneFmaIntrinsic(api, ct, fty: ct[25], "llvm.fma.f64", "Math__fma64")
+        DriverCapiRt.initMathIntrinsics(api, ct)
         // Simd16__splat(i8) -> <16 x i8>
         ps[0] = ct[2]
         let spFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Simd16__splat", fty: DriverCapiRtCore.c4(api[13], v16, ps.rawPtr as u64, 1, 0))

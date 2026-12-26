@@ -284,6 +284,21 @@ pub struct Math {
     pub native "intrinsic" static fun fma64(_ a: f64, _ b: f64, _ c: f64) -> f64
     /// Double-precision hardware square root (`FSQRT`).
     pub native "intrinsic" static fun sqrt64(_ x: f64) -> f64
+    /// Hardware floor (`f32`/`f64`, `FRINTM`/`VROUNDSS`/`f32.floor`).
+    pub native "intrinsic" static fun floor32(_ x: f32) -> f32
+    pub native "intrinsic" static fun floor64(_ x: f64) -> f64
+    /// Hardware ceiling (`f32`/`f64`, `FRINTP`/`VROUNDSS`/`f32.ceil`).
+    pub native "intrinsic" static fun ceil32(_ x: f32) -> f32
+    pub native "intrinsic" static fun ceil64(_ x: f64) -> f64
+    /// Hardware truncate toward zero (`f32`/`f64`, `FRINTZ`/`VROUNDSS`/`f32.trunc`).
+    pub native "intrinsic" static fun trunc32(_ x: f32) -> f32
+    pub native "intrinsic" static fun trunc64(_ x: f64) -> f64
+    /// Hardware round-to-nearest-even (`f32`/`f64`, `FRINTN`/`VROUNDSS`/`f32.nearest`).
+    pub native "intrinsic" static fun round32(_ x: f32) -> f32
+    pub native "intrinsic" static fun round64(_ x: f64) -> f64
+    /// Hardware IEEE-754 absolute value (`f32`/`f64`, `FABS`/`f32.abs`).
+    pub native "intrinsic" static fun abs32(_ x: f32) -> f32
+    pub native "intrinsic" static fun abs64(_ x: f64) -> f64
     /// Hardware IEEE-754 binary16 bit pattern -> `f32` (`FCVT s, h`).
     pub native "intrinsic" static fun f16BitsToF32(_ bits: u16) -> f32
     /// Hardware `f32` -> IEEE-754 binary16 bit pattern (`FCVT h, s`).
@@ -322,6 +337,10 @@ suite "al.std.intrinsics.simd — Hardware Bit, Float, FP16, Carry-Less Mul & Ve
         // IEEE-754 FMA, sqrt, FP16 round-trip, and bit-pattern casts
         expect(Math.fma32(2.0, 3.0, 4.0) == 10.0 && Math.sqrt32(9.0) == 3.0)
         expect(Math.fma64(2.5, 4.0, 1.5) == 11.5 && Math.sqrt64(16.0) == 4.0)
+        expect(Math.floor32(-1.25) == -2.0 && Math.ceil32(1.25) == 2.0 && Math.trunc32(-1.75) == -1.0)
+        expect(Math.round32(2.5) == 2.0 && Math.abs32(-3.5) == 3.5)
+        expect(Math.floor64(-1.25) == -2.0 && Math.ceil64(1.25) == 2.0 && Math.trunc64(-1.75) == -1.0)
+        expect(Math.round64(2.5) == 2.0 && Math.abs64(-3.5) == 3.5)
         let hBits: u16 = Math.f32ToF16Bits(1.5)
         expect(hBits == 0x3E00 && Math.f16BitsToF32(hBits) == 1.5)
         expect(Math.bitsToF32(Math.f32ToBits(3.25)) == 3.25 && Math.bitsToF64(Math.f64ToBits(6.5)) == 6.5)

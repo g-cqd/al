@@ -15,7 +15,7 @@ pub struct SemPentagon {
     } {
         for i in 0..64 {
             ltRows[i] = 0
-            leRows[i] = 1 << (i as u64)
+            leRows[i] = (1 as u64) << (i as u64)
         }
     }
 
@@ -28,7 +28,7 @@ pub struct SemPentagon {
         if a >= 64 || b >= 64 || a == b {
             return
         }
-        let bit: u64 = 1 << (b as u64)
+        let bit: u64 = (1 as u64) << (b as u64)
         ltRows[a] |= bit
         leRows[a] |= bit
     }
@@ -42,7 +42,7 @@ pub struct SemPentagon {
         if a >= 64 || b >= 64 {
             return
         }
-        leRows[a] = leRows[a] | (1 << (b as u64))
+        leRows[a] = leRows[a] | ((1 as u64) << (b as u64))
     }
 
     /// Computes the set of all nodes `u` reachable from `start` via `<=` edges (`start <= u`).
@@ -54,11 +54,11 @@ pub struct SemPentagon {
         if start >= 64 {
             return 0
         }
-        var reached: u64 = (1 << (start as u64)) | leRows[start]
+        var reached: u64 = ((1 as u64) << (start as u64)) | leRows[start]
         for _step in 0..64 {
             var next: u64 = reached
             for u in 0..64 {
-                if (reached & (1 << (u as u64))) != 0 {
+                if (reached & ((1 as u64) << (u as u64))) != 0 {
                     next |= leRows[u]
                 }
             }
@@ -83,7 +83,7 @@ pub struct SemPentagon {
             return true
         }
         let reached: u64 = SemPentagon.reachableLe(leRows, from: a)
-        let targetBit: u64 = 1 << (b as u64)
+        let targetBit: u64 = (1 as u64) << (b as u64)
         let masked: u64 = reached & targetBit
         masked != 0
     }
@@ -98,11 +98,11 @@ pub struct SemPentagon {
         if a >= 64 || b >= 64 || a == b {
             return false
         }
-        let targetBit: u64 = 1 << (b as u64)
+        let targetBit: u64 = (1 as u64) << (b as u64)
         let pre: u64 = SemPentagon.reachableLe(leRows, from: a)
         var strictlyAfter: u64 = 0
         for u in 0..64 {
-            if (pre & (1 << (u as u64))) != 0 {
+            if (pre & ((1 as u64) << (u as u64))) != 0 {
                 strictlyAfter |= ltRows[u]
             }
         }
@@ -113,7 +113,7 @@ pub struct SemPentagon {
         for _step in 0..64 {
             var next: u64 = strictlyAfter
             for v in 0..64 {
-                if (strictlyAfter & (1 << (v as u64))) != 0 {
+                if (strictlyAfter & ((1 as u64) << (v as u64))) != 0 {
                     next |= leRows[v]
                 }
             }

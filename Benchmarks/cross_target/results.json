@@ -1,0 +1,566 @@
+{
+  "host": {
+    "os": "Darwin",
+    "arch": "arm64"
+  },
+  "wasm32": {
+    "runtime": "Node.js v26.12.1 (V8)",
+    "binaries": {
+      "al": {
+        "size_bytes": 18394,
+        "flags": "--target wasm32 -O3"
+      },
+      "C": {
+        "size_bytes": 6722,
+        "flags": "--target=wasm32 -O3 -msimd128"
+      },
+      "Zig": {
+        "size_bytes": 88212,
+        "flags": "-target wasm32-freestanding -O ReleaseFast +simd128"
+      },
+      "Rust": {
+        "size_bytes": 186178,
+        "flags": "--target wasm32-wasip1 -O3 +simd128"
+      }
+    },
+    "workloads": {
+      "JSON_SIMD": {
+        "unit": "MiB/s",
+        "iters": 3000,
+        "langs": {
+          "al": {
+            "median_ms": 9.454,
+            "rate": 1239.59,
+            "csum": "18648"
+          },
+          "C": {
+            "median_ms": 22.104,
+            "rate": 530.18,
+            "csum": "18648"
+          },
+          "Zig": {
+            "median_ms": 20.68,
+            "rate": 566.68,
+            "csum": "18648"
+          },
+          "Rust": {
+            "median_ms": 20.625,
+            "rate": 568.19,
+            "csum": "18648"
+          }
+        }
+      },
+      "CHACHA20": {
+        "unit": "MiB/s",
+        "iters": 600,
+        "langs": {
+          "al": {
+            "median_ms": 7.742,
+            "rate": 1210.99,
+            "csum": "5014934500"
+          },
+          "C": {
+            "median_ms": 14.127,
+            "rate": 663.61,
+            "csum": "5014934500"
+          },
+          "Zig": {
+            "median_ms": 21.251,
+            "rate": 441.17,
+            "csum": "5014934500"
+          },
+          "Rust": {
+            "median_ms": 14.255,
+            "rate": 657.69,
+            "csum": "5014934500"
+          }
+        }
+      },
+      "SHA512": {
+        "unit": "MiB/s",
+        "iters": 300,
+        "langs": {
+          "al": {
+            "median_ms": 8.525,
+            "rate": 549.87,
+            "csum": "510370080"
+          },
+          "C": {
+            "median_ms": 13.457,
+            "rate": 348.32,
+            "csum": "510370080"
+          },
+          "Zig": {
+            "median_ms": 13.652,
+            "rate": 343.36,
+            "csum": "510370080"
+          },
+          "Rust": {
+            "median_ms": 15.635,
+            "rate": 299.8,
+            "csum": "510370080"
+          }
+        }
+      },
+      "UTF8": {
+        "unit": "MiB/s",
+        "iters": 3000,
+        "langs": {
+          "al": {
+            "median_ms": 2.164,
+            "rate": 5414.8,
+            "csum": "3000"
+          },
+          "C": {
+            "median_ms": 8.743,
+            "rate": 1340.31,
+            "csum": "3000"
+          },
+          "Zig": {
+            "median_ms": 9.627,
+            "rate": 1217.28,
+            "csum": "3000"
+          },
+          "Rust": {
+            "median_ms": 8.483,
+            "rate": 1381.5,
+            "csum": "3000"
+          }
+        }
+      },
+      "DOT_F32": {
+        "unit": "MiB/s",
+        "iters": 30000,
+        "langs": {
+          "al": {
+            "median_ms": 2.749,
+            "rate": 85242.77,
+            "csum": "1205763072"
+          },
+          "C": {
+            "median_ms": 2.757,
+            "rate": 85012.15,
+            "csum": "1205763072"
+          },
+          "Zig": {
+            "median_ms": 2.782,
+            "rate": 84259.57,
+            "csum": "1205763072"
+          },
+          "Rust": {
+            "median_ms": 2.757,
+            "rate": 85005.73,
+            "csum": "1205763072"
+          }
+        }
+      },
+      "BSEARCH": {
+        "unit": "Mq/s",
+        "iters": 6,
+        "langs": {
+          "al": {
+            "median_ms": 5.155,
+            "rate": 116.39,
+            "csum": "1229145728"
+          },
+          "C": {
+            "median_ms": 5.347,
+            "rate": 112.21,
+            "csum": "1229145728"
+          },
+          "Zig": {
+            "median_ms": 5.348,
+            "rate": 112.2,
+            "csum": "1229145728"
+          },
+          "Rust": {
+            "median_ms": 5.31,
+            "rate": 113.0,
+            "csum": "1229145728"
+          }
+        }
+      },
+      "SUM_COMPUTE": {
+        "unit": "Mop/s",
+        "iters": 30,
+        "langs": {
+          "al": {
+            "median_ms": 6.036,
+            "rate": 497.01,
+            "csum": "5784353523866417027"
+          },
+          "C": {
+            "median_ms": 6.047,
+            "rate": 496.1,
+            "csum": "5784353523866417027"
+          },
+          "Zig": {
+            "median_ms": 6.046,
+            "rate": 496.18,
+            "csum": "5784353523866417027"
+          },
+          "Rust": {
+            "median_ms": 6.033,
+            "rate": 497.25,
+            "csum": "5784353523866417027"
+          }
+        }
+      }
+    }
+  },
+  "x86_64": {
+    "mode": "macOS Apple Silicon Rosetta 2 (`arch -x86_64`) + Skylake `llvm-mca` Static",
+    "static": {
+      "al": {
+        "JSON_SIMD": {
+          "insns": 350,
+          "skylake_ipc": 5.16,
+          "skylake_rthroughput": 35.5
+        },
+        "CHACHA20": {
+          "insns": 383,
+          "skylake_ipc": 2.65,
+          "skylake_rthroughput": 52.0
+        },
+        "SHA512": {
+          "insns": 2398,
+          "skylake_ipc": 4.05,
+          "skylake_rthroughput": 314.5
+        },
+        "UTF8": {
+          "insns": 253,
+          "skylake_ipc": 5.1,
+          "skylake_rthroughput": 11.7
+        },
+        "DOT_F32": {
+          "insns": 107,
+          "skylake_ipc": 3.35,
+          "skylake_rthroughput": 11.7
+        },
+        "BSEARCH": {
+          "insns": 140,
+          "skylake_ipc": 4.55,
+          "skylake_rthroughput": 9.0
+        },
+        "SUM_COMPUTE": {
+          "insns": 80,
+          "skylake_ipc": 1.2,
+          "skylake_rthroughput": 11.8
+        }
+      },
+      "C": {
+        "JSON_SIMD": {
+          "insns": 213,
+          "skylake_ipc": 4.34,
+          "skylake_rthroughput": 13.2
+        },
+        "CHACHA20": {
+          "insns": 303,
+          "skylake_ipc": 4.13,
+          "skylake_rthroughput": 24.3
+        },
+        "SHA512": {
+          "insns": 393,
+          "skylake_ipc": 3.91,
+          "skylake_rthroughput": 34.2
+        },
+        "UTF8": {
+          "insns": 142,
+          "skylake_ipc": 3.75,
+          "skylake_rthroughput": 6.2
+        },
+        "DOT_F32": {
+          "insns": 109,
+          "skylake_ipc": 3.92,
+          "skylake_rthroughput": 11.3
+        },
+        "BSEARCH": {
+          "insns": 144,
+          "skylake_ipc": 4.43,
+          "skylake_rthroughput": 9.2
+        },
+        "SUM_COMPUTE": {
+          "insns": 85,
+          "skylake_ipc": 1.25,
+          "skylake_rthroughput": 12.0
+        }
+      },
+      "Zig": {
+        "JSON_SIMD": {
+          "insns": 165,
+          "skylake_ipc": 4.47,
+          "skylake_rthroughput": 13.2
+        },
+        "CHACHA20": {
+          "insns": 129,
+          "skylake_ipc": 4.52,
+          "skylake_rthroughput": 10.2
+        },
+        "SHA512": {
+          "insns": 2556,
+          "skylake_ipc": 2.98,
+          "skylake_rthroughput": 396.3
+        },
+        "UTF8": {
+          "insns": 163,
+          "skylake_ipc": 4.34,
+          "skylake_rthroughput": 14.0
+        },
+        "DOT_F32": {
+          "insns": 103,
+          "skylake_ipc": 3.3,
+          "skylake_rthroughput": 12.5
+        },
+        "BSEARCH": {
+          "insns": 124,
+          "skylake_ipc": 5.02,
+          "skylake_rthroughput": 5.8
+        },
+        "SUM_COMPUTE": {
+          "insns": 86,
+          "skylake_ipc": 1.25,
+          "skylake_rthroughput": 12.2
+        }
+      },
+      "Rust": {
+        "JSON_SIMD": {
+          "insns": 171,
+          "skylake_ipc": 4.55,
+          "skylake_rthroughput": 13.5
+        },
+        "CHACHA20": {
+          "insns": 314,
+          "skylake_ipc": 4.34,
+          "skylake_rthroughput": 23.2
+        },
+        "SHA512": {
+          "insns": 347,
+          "skylake_ipc": 4.32,
+          "skylake_rthroughput": 30.0
+        },
+        "UTF8": {
+          "insns": 60,
+          "skylake_ipc": 3.21,
+          "skylake_rthroughput": 7.3
+        },
+        "DOT_F32": {
+          "insns": 115,
+          "skylake_ipc": 3.11,
+          "skylake_rthroughput": 13.0
+        },
+        "BSEARCH": {
+          "insns": 149,
+          "skylake_ipc": 4.52,
+          "skylake_rthroughput": 9.7
+        },
+        "SUM_COMPUTE": {
+          "insns": 86,
+          "skylake_ipc": 1.29,
+          "skylake_rthroughput": 12.5
+        }
+      }
+    },
+    "binaries": {
+      "al": {
+        "size_bytes": 39984,
+        "flags": "build-obj --target x86_64 -O3 (x86-64-v3+pclmul+aes)"
+      },
+      "C": {
+        "size_bytes": 21312,
+        "flags": "-O3 -march=x86-64-v3 -mpclmul -maes"
+      },
+      "Zig": {
+        "size_bytes": 36973,
+        "flags": "-target x86_64-macos -O ReleaseFast x86_64_v3"
+      },
+      "Rust": {
+        "size_bytes": 462760,
+        "flags": "--target x86_64-apple-darwin -O3 x86-64-v3"
+      }
+    },
+    "workloads": {
+      "JSON_SIMD": {
+        "unit": "MiB/s",
+        "iters": 5000,
+        "langs": {
+          "al": {
+            "median_ms": 10.982,
+            "rate": 1778.48,
+            "csum": "32392"
+          },
+          "C": {
+            "median_ms": 24.084,
+            "rate": 810.96,
+            "csum": "32392"
+          },
+          "Zig": {
+            "median_ms": 23.787,
+            "rate": 821.09,
+            "csum": "32392"
+          },
+          "Rust": {
+            "median_ms": 24.234,
+            "rate": 805.95,
+            "csum": "32392"
+          }
+        }
+      },
+      "CHACHA20": {
+        "unit": "MiB/s",
+        "iters": 1000,
+        "langs": {
+          "al": {
+            "median_ms": 16.741,
+            "rate": 933.34,
+            "csum": "8481645519"
+          },
+          "C": {
+            "median_ms": 31.081,
+            "rate": 502.72,
+            "csum": "8481645519"
+          },
+          "Zig": {
+            "median_ms": 40.422,
+            "rate": 386.55,
+            "csum": "8481645519"
+          },
+          "Rust": {
+            "median_ms": 28.464,
+            "rate": 548.93,
+            "csum": "8481645519"
+          }
+        }
+      },
+      "SHA512": {
+        "unit": "MiB/s",
+        "iters": 500,
+        "langs": {
+          "al": {
+            "median_ms": 13.046,
+            "rate": 598.84,
+            "csum": "2056607457"
+          },
+          "C": {
+            "median_ms": 20.251,
+            "rate": 385.78,
+            "csum": "2056607457"
+          },
+          "Zig": {
+            "median_ms": 18.03,
+            "rate": 433.31,
+            "csum": "2056607457"
+          },
+          "Rust": {
+            "median_ms": 19.079,
+            "rate": 409.48,
+            "csum": "2056607457"
+          }
+        }
+      },
+      "UTF8": {
+        "unit": "MiB/s",
+        "iters": 5000,
+        "langs": {
+          "al": {
+            "median_ms": 4.723,
+            "rate": 4135.35,
+            "csum": "5000"
+          },
+          "C": {
+            "median_ms": 10.61,
+            "rate": 1840.83,
+            "csum": "5000"
+          },
+          "Zig": {
+            "median_ms": 11.393,
+            "rate": 1714.32,
+            "csum": "5000"
+          },
+          "Rust": {
+            "median_ms": 14.726,
+            "rate": 1326.3,
+            "csum": "5000"
+          }
+        }
+      },
+      "DOT_F32": {
+        "unit": "MiB/s",
+        "iters": 50000,
+        "langs": {
+          "al": {
+            "median_ms": 7.489,
+            "rate": 52159.83,
+            "csum": "2009603072"
+          },
+          "C": {
+            "median_ms": 18.395,
+            "rate": 21235.39,
+            "csum": "2009603072"
+          },
+          "Zig": {
+            "median_ms": 7.424,
+            "rate": 52616.51,
+            "csum": "2009603072"
+          },
+          "Rust": {
+            "median_ms": 10.045,
+            "rate": 38887.67,
+            "csum": "2009603072"
+          }
+        }
+      },
+      "BSEARCH": {
+        "unit": "Mq/s",
+        "iters": 10,
+        "langs": {
+          "al": {
+            "median_ms": 40.436,
+            "rate": 24.73,
+            "csum": "2048621380"
+          },
+          "C": {
+            "median_ms": 40.677,
+            "rate": 24.58,
+            "csum": "2048621380"
+          },
+          "Zig": {
+            "median_ms": 40.431,
+            "rate": 24.73,
+            "csum": "2048621380"
+          },
+          "Rust": {
+            "median_ms": 40.633,
+            "rate": 24.61,
+            "csum": "2048621380"
+          }
+        }
+      },
+      "SUM_COMPUTE": {
+        "unit": "Mop/s",
+        "iters": 50,
+        "langs": {
+          "al": {
+            "median_ms": 7.669,
+            "rate": 651.98,
+            "csum": "4198540246410542451"
+          },
+          "C": {
+            "median_ms": 7.655,
+            "rate": 653.17,
+            "csum": "4198540246410542451"
+          },
+          "Zig": {
+            "median_ms": 7.643,
+            "rate": 654.19,
+            "csum": "4198540246410542451"
+          },
+          "Rust": {
+            "median_ms": 7.704,
+            "rate": 648.98,
+            "csum": "4198540246410542451"
+          }
+        }
+      }
+    }
+  }
+}
