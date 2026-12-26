@@ -253,22 +253,25 @@ pub struct LlvmExprEmit2 {
         (LlvmTy.isSigned(l.ty) && LlvmTy.isSigned(r.ty) && l.ty.id != 17 && r.ty.id != 17) ? LlvmBuilder.binopNsw(&ir, &bst, l, r) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
     }
 
-    private static fun tryEmitPcoBinOp(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, op: u32, node: u32, l: LlvmVal, r: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        let nirEq: LlvmVal = LlvmComputedOps.tryEmitNominalIrEq(op: op, l: l, r: r, &ir, &bst)
-        if nirEq.ty.id != 0 {
-            return nirEq
+    private static fun tryEmitPtrArith(op: u32, l: LlvmVal, r: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        if !LlvmTy.isAnyPtr(l.ty) || LlvmTy.intBits(r.ty) == 0 || (op != 52 && op != 53 && op != 57 && op != 58) {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
         }
+        let idx: LlvmVal = LlvmBuilder.coerce(&ir, &bst, r, to: LlvmTy.i64())
+        let off: LlvmVal = (op == 53 || op == 58) ? LlvmBuilder.binop(&ir, &bst, LlvmOp.sub(), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), idx) : idx
+        LlvmBuilder.ptrElementPointer(&ir, &bst, l, off)
+    }
+
+    private static fun tryEmitPcoBinOp(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, op: u32, node: u32, l: LlvmVal, r: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let ptrV: LlvmVal = LlvmExprEmit2.tryEmitPtrArith(op: op, l: l, r: r, &ir, &bst)
+        if ptrV.ty.id != 0 { return ptrV }
+        let nirEq: LlvmVal = LlvmComputedOps.tryEmitNominalIrEq(op: op, l: l, r: r, &ir, &bst)
+        if nirEq.ty.id != 0 { return nirEq }
         let isCt: bool = bst.count >= 82 && bst[81] != 0
         let egV: LlvmVal = LlvmPco.tryFoldEgraphIdentity(src, tokens, ast, op: op, node: node, l: l, r: r, isCtFn: isCt, &ir, &bst)
-        if egV.ty.id != 0 {
-            return egV
-        }
-        if op == 52 && !isCt {
-            return LlvmExprEmit2.tryEmitNoWrapAdd(l: l, r: r, &ir, &bst)
-        }
-        if op == 55 {
-            return LlvmPco.tryEmitNarrowBarrett(src, tokens, ast, node: node, l: l, &ir, &bst)
-        }
+        if egV.ty.id != 0 { return egV }
+        if op == 52 && !isCt { return LlvmExprEmit2.tryEmitNoWrapAdd(l: l, r: r, &ir, &bst) }
+        if op == 55 { return LlvmPco.tryEmitNarrowBarrett(src, tokens, ast, node: node, l: l, &ir, &bst) }
         op == 56 ? LlvmPcoMonoid.tryEmitTheoryMod(src, tokens, ast, node: node, l: l, r: r, isCtFn: isCt, &ir, &bst) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
     }
 
@@ -284,27 +287,17 @@ pub struct LlvmExprEmit2 {
         let l: LlvmVal = LlvmExprP1.promoteF64Lit(src, tokens, ast, peerTyId: rWid.ty.id, node: lhsN, val: lRaw, &ir, &bst)
         let r: LlvmVal = LlvmExprP1.promoteF64Lit(src, tokens, ast, peerTyId: l.ty.id, node: rhsN, val: rWid, &ir, &bst)
         if op == 48 || op == 49 {
-            let seq: LlvmVal = LlvmStrOps.tryEmitStringEq(src, tokens, ast, lhsNode: AstArena.nodeA(ast, node), rhsNode: AstArena.nodeB(ast, node), l: l, r: r, negate: op == 49, &ir, &bst, &cpool)
-            if seq.ty.id != 0 {
-                return seq
-            }
+            let seq: LlvmVal = LlvmStrOps.tryEmitStringEq(src, tokens, ast, lhsNode: lhsN, rhsNode: rhsN, l: l, r: r, negate: op == 49, &ir, &bst, &cpool)
+            if seq.ty.id != 0 { return seq }
         }
         if op == 52 {
-            let cat: LlvmVal = LlvmStrOps2.tryEmitStringConcat(ast, lhsNode: AstArena.nodeA(ast, node), rhsNode: AstArena.nodeB(ast, node), l: l, r: r, &ir, &bst, &cpool)
-            if cat.ty.id != 0 {
-                return cat
-            }
+            let cat: LlvmVal = LlvmStrOps2.tryEmitStringConcat(ast, lhsNode: lhsN, rhsNode: rhsN, l: l, r: r, &ir, &bst, &cpool)
+            if cat.ty.id != 0 { return cat }
         }
-        if l.ty.id == 13 || r.ty.id == 13 {
-            return LlvmExprP2.lowerAggregateBinary(src, tokens, ast, extra, syms, lvars, node: node, l: l, r: r, &ir, &bst, &cpool)
-        }
-        if op >= 60 && op <= 62 {
-            return LlvmWide128.tryEmitSatOp(op: op, l: l, r: r, &ir, &bst, &cpool)
-        }
+        if l.ty.id == 13 || r.ty.id == 13 { return LlvmExprP2.lowerAggregateBinary(src, tokens, ast, extra, syms, lvars, node: node, l: l, r: r, &ir, &bst, &cpool) }
+        if op >= 60 && op <= 62 { return LlvmWide128.tryEmitSatOp(op: op, l: l, r: r, &ir, &bst, &cpool) }
         let pcoV: LlvmVal = LlvmExprEmit2.tryEmitPcoBinOp(src, tokens, ast, op: op, node: node, l: l, r: r, &ir, &bst)
-        if pcoV.ty.id != 0 {
-            return pcoV
-        }
+        if pcoV.ty.id != 0 { return pcoV }
         let lop = LlvmOp.fromTokenOpcode(op)
         LlvmOp.isCmp(lop) ? LlvmBuilder.icmp(&ir, &bst, lop, l, r) : LlvmBuilder.binop(&ir, &bst, lop, l, r)
     }

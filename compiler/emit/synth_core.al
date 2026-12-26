@@ -3,7 +3,8 @@
 /// Provides common scanning/emission primitives for compiler synthesis passes and enforces `al`'s
 /// canonical `lowerCamelCase` attribute grammar:
 /// - Compiler attributes: `@derive`, `@field`, `@ignored`, `@threadLocal`, `@export`,
-///   `@propertyWrapper`, `@resultBuilder`, `@dynamicMemberLookup`, `@dynamicCallable`, `@budget`, `@inline`
+///   `@propertyWrapper`, `@resultBuilder`, `@dynamicMemberLookup`, `@dynamicCallable`,
+///   `@budget`, `@inline`, `@unroll`, `@trustedBoundary`
 /// - `@derive(...)` traits: `Codable`, `Observable` ONLY (layout/wire-format/AST macros).
 ///   Structural value/enum traits (`Equatable`, `Hashable`, `CaseIterable`, `RawRepresentable`, `OptionSet`,
 ///   `Identifiable`, `Sendable`) are pure protocols — NEVER `@derive(...)` macros!
@@ -226,9 +227,10 @@ pub struct SynthCore {
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"dynamicCallable")
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"budget")
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"unroll")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"trustedBoundary")
     }
 
-    /// Returns `true` iff `src[lo..hi]` names one of the 12 canonical `lowerCamelCase` compiler attributes.
+    /// Returns `true` iff `src[lo..hi]` names one of the 13 canonical `lowerCamelCase` compiler attributes.
     pub static fun isKnownBuiltinAttr(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
         SynthCore.isBuiltinAttrLo(src, lo: lo, hi: hi) || SynthCore.isBuiltinAttrHi(src, lo: lo, hi: hi)
     }
@@ -258,6 +260,27 @@ pub struct SynthCore {
             }
             j +%= 1
         }
+    }
+
+    /// Scans `src` for line-leading `@<attrWord>` annotations followed by `struct <Name>`, recording
+    /// each struct name's `(offset, len)` into `cOffs`/`cLens` and returning the total count collected.
+    pub static fun collectAnnotatedStructNames(
+        _ src: Span<u8>, _ attrWord: Span<u8>, cOffs: inout Span<u32>, cLens: inout Span<u32>
+    ) -> usize {
+        var nC = Span<usize>(stack: 1)
+        var pos: usize = 0
+        for pos < src.count && nC[0] < cOffs.count limit 65_536 {
+            let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
+            let p: usize = SynthCore.skipHorizWs(src, pos0: pos, hi: le)
+            if p < le && src[p] == '@' {
+                let ne: usize = SynthCore.scanIdentEnd(src, pos0: p +% 1, hi: le)
+                if SynthCore.eqWord(src, lo: p +% 1, hi: ne, attrWord) {
+                    SynthCore.collectCustomAttrName(src, afterAttr: le, &cOffs, &cLens, &nC)
+                }
+            }
+            pos = le < src.count ? (le +% 1) : src.count
+        }
+        nC[0]
     }
 
     private static fun collectCustomAttrs(_ src: Span<u8>, cOffs: inout Span<u32>, cLens: inout Span<u32>) -> usize {
@@ -346,6 +369,16 @@ pub struct SynthCore {
         p
     }
 
+    private static fun validateAttrPayload(_ src: Span<u8>, nameLo: usize, ne: usize, le: usize) -> bool {
+        if SynthCore.eqWord(src, lo: nameLo, hi: ne, b"derive") {
+            return ne < le && src[ne] == '(' && SynthCore.validateDeriveList(src, lp: ne, le: le)
+        }
+        if SynthCore.eqWord(src, lo: nameLo, hi: ne, b"trustedBoundary") {
+            return ne >= le || src[ne] != '(' || SynthCore.findByte(src, from: ne +% 1, hi: le, ch: ')') < le
+        }
+        true
+    }
+
     /// Validates every `@attribute` (including after leading `/* ... */` comments) and `@derive(...)` list in `src`.
     /// Returns `0` when all attributes are valid, or the 1-based line number of the first invalid attribute.
     pub static fun validateAttributes(_ src: Span<u8>) -> u32 {
@@ -359,18 +392,10 @@ pub struct SynthCore {
             let p: usize = SynthCore.skipLeadingBlockComments(src, pos0: pos, hi: le)
             if p < le && src[p] == '@' {
                 let ne: usize = SynthCore.scanIdentEnd(src, pos0: p +% 1, hi: le)
-                if ne <= p +% 1 {
+                let okName: bool = ne > p +% 1 && (SynthCore.isKnownBuiltinAttr(src, lo: p +% 1, hi: ne)
+                    || SynthCore.matchesCustomAttr(src, lo: p +% 1, hi: ne, cOffs, cLens, nC: nC))
+                if !okName || !SynthCore.validateAttrPayload(src, nameLo: p +% 1, ne: ne, le: le) {
                     return lineNo
-                }
-                let okName: bool = SynthCore.isKnownBuiltinAttr(src, lo: p +% 1, hi: ne)
-                    || SynthCore.matchesCustomAttr(src, lo: p +% 1, hi: ne, cOffs, cLens, nC: nC)
-                if !okName {
-                    return lineNo
-                }
-                if SynthCore.eqWord(src, lo: p +% 1, hi: ne, b"derive") {
-                    if ne >= le || src[ne] != '(' || !SynthCore.validateDeriveList(src, lp: ne, le: le) {
-                        return lineNo
-                    }
                 }
             }
             pos = le < src.count ? (le +% 1) : src.count
@@ -381,11 +406,17 @@ pub struct SynthCore {
 }
 
 test "SynthCore enforces canonical lowerCamelCase attributes and macro-only @derive(Codable, Observable)" {
-    let okSrc: Span<u8> = b"mod m\n@derive(Codable, Observable)\npub struct M: Equatable {\n    pub var a: i64\n}\n@propertyWrapper\npub struct Clamped { pub var wrappedValue: i64 }\n@Clamped\npub var x: i64 = 1\n@threadLocal var tls: i64 = 0\n@budget(maxTraps: 0)\npub fun f() {}\n"
+    let okSrc: Span<u8> = b"mod m\n@derive(Codable, Observable)\npub struct M: Equatable {\n    pub var a: i64\n}\n@propertyWrapper\npub struct Clamped { pub var wrappedValue: i64 }\n@Clamped\npub var x: i64 = 1\n@threadLocal var tls: i64 = 0\n@budget(maxTraps: 0)\n@trustedBoundary(\"posix\")\npub fun f() {}\n"
     expect(SynthCore.validateAttributes(okSrc) == 0)
 
     let badAttr: Span<u8> = b"mod m\n@dervie(Codable)\npub struct S { pub let a: i64 }\n"
     expect(SynthCore.validateAttributes(badAttr) == 2)
+
+    let badSnake: Span<u8> = b"mod m\n@trusted_boundary(\"posix\")\npub fun f() {}\n"
+    expect(SynthCore.validateAttributes(badSnake) == 2)
+
+    let badUnclosedTb: Span<u8> = b"mod m\n@trustedBoundary(\"posix\"\npub fun f() {}\n"
+    expect(SynthCore.validateAttributes(badUnclosedTb) == 2)
 
     let badProtoEq: Span<u8> = b"mod m\n@derive(Equatable)\npub struct S { pub let a: i64 }\n"
     expect(SynthCore.validateAttributes(badProtoEq) == 2)

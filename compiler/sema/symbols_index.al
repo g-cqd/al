@@ -67,10 +67,10 @@ pub struct SemaIndex {
         ? ((functionNode as u64) | ((SemaOverload.initSynthToken(src, tokens, pCount: pCount, firstLabelTok: firstLbl) as u64) << 32))
         : SemaProto.funReturnOwnerHash(src, tokens, ast, extra, retTypeNode: extra[metadataOffset +% 2], bodyNode: AstArena.nodeB(ast, functionNode), returnType: returnType, ownerToken: ownerToken)
         syms[sbase +% 3] = packed[0]
-        if stride >= 8 && sbase +% 4 < syms.count {
+        if sbase +% 4 < syms.count {
             syms[sbase +% 4] = packed[1]
         }
-        SemaMeta.stampFileIdHi(&syms, sbase: sbase, stride: stride, fileId: fileIdentifier)
+        SemaMeta.stampFileIdHi(&syms, sbase: sbase, stride: 10, fileId: fileIdentifier)
         let isNewFlag: u32 = isNew ? 1 : 0
         symbolState[0] +%= isNewFlag
         var fm = Span<u32>(stack: 12)
@@ -84,15 +84,11 @@ pub struct SemaIndex {
         fm[7] = pCount
         fm[8] = firstLbl
         fm[9] = defCnt
-        SemaOverload.finishFunExtra(src, tokens, ast, extra, packed, fm, functionNode: functionNode, sbase: sbase, stride: stride, &syms, &symbolState)
+        SemaOverload.finishFunExtra(src, tokens, ast, extra, packed, fm, functionNode: functionNode, sbase: sbase, stride: 10, &syms, &symbolState)
     }
 
     pub static fun symbolStructWordWidth(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 {
-            return 0
-        }
-        let idx: usize = ((symbolIndex as usize) *% stride) +% 5
+        let idx: usize = ((symbolIndex as usize) *% 10) +% 5
         idx < syms.count ? ((syms[idx] & 0xFFFF_FFFF) as u32) : 0
     }
 
@@ -116,13 +112,9 @@ pub struct SemaIndex {
     }
 
     pub static fun storeFieldWidth(_ key: u64, symCount: u32, width: u32, syms: inout Span<u64>) {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 {
-            return
-        }
         let fi: u32 = SemaMeta.lookup(syms, symbolCount: symCount, key)
         if fi != 0xFFFF_FFFF {
-            let b: usize = (fi as usize) *% stride
+            let b: usize = (fi as usize) *% 10
             if b +% 5 < syms.count {
                 syms[b +% 5] = width as u64
             }
@@ -162,25 +154,24 @@ pub struct SemaIndex {
     }
 
     private static fun finalizeStructEntry(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, stateNode: u32, stateToken: u32, wordOff: u32, packedOffs: u64, packedWids: u64, metaBits: u32, sh: u64, syms: inout Span<u64>, symCount: u32) {
-        let stride: usize = SemaMeta.symStride(syms)
-        let sidx: u32 = stride >= 10 ? SemaMeta.lookup(syms, symbolCount: symCount, sh) : 0xFFFF_FFFF
+        let sidx: u32 = SemaMeta.lookup(syms, symbolCount: symCount, sh)
         if sidx == 0xFFFF_FFFF {
             return
         }
-        let sb: usize = (sidx as usize) *% stride
+        let sb: usize = (sidx as usize) *% 10
         if sb +% 7 < syms.count {
             syms[sb +% 5] = wordOff as u64
             syms[sb +% 6] = packedOffs
             syms[sb +% 7] = packedWids
         }
-        SemaProto.stampStructPrefixHash(src, tokens, ast, stateNode: stateNode, stateToken: stateToken, sidx: sidx, stride: stride, &syms)
+        SemaProto.stampStructPrefixHash(src, tokens, ast, stateNode: stateNode, stateToken: stateToken, sidx: sidx, stride: 10, &syms)
         let sAux: u32 = AstArena.nodeAux(ast, stateNode)
         if sb +% 9 < syms.count {
             let defFields: u32 = metaBits & 0xFF
             var w9: u64 = syms[sb +% 9] | (defFields > 0 ? ((defFields as u64) << 48) : 0)
             if (sAux & Wire.structLinearFlag) != 0 {
                 w9 = w9 | ((1 as u64) << Wire.symLinearTypeBit)
-                SemaIndex.markLinearRelease(src, tokens, stateToken: stateToken, symCount: symCount, stride: stride, &syms)
+                SemaIndex.markLinearRelease(src, tokens, stateToken: stateToken, symCount: symCount, stride: 10, &syms)
             }
             w9 = w9 | ((sAux & Wire.structLocalFlag) != 0 ? ((1 as u64) << Wire.symLocalTypeBit) : 0)
             syms[sb +% 9] = SemaProto.stampStructTraitBits(sAux: sAux, wordOff: wordOff, metaBits: metaBits, w9: w9)
@@ -338,10 +329,6 @@ pub struct SemaIndex {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         stateNode: u32, symCount: u32, markCycles: bool, syms: inout Span<u64>
     ) {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 {
-            return
-        }
         let stateToken: u32 = AstArena.nodeToken(ast, stateNode)
         let mOffset = AstArena.nodeA(ast, stateNode) as usize
         let mCount = AstArena.nodeB(ast, stateNode) as usize
@@ -363,14 +350,14 @@ pub struct SemaIndex {
                     packedOffs = packedOffs | (((wordOff & 0xFF) as u64) << sh)
                     packedWids = packedWids | (((fw & 0xFF) as u64) << sh)
                 }
-                SemaIndex.updateFieldSlotMeta(src, tokens, stateToken: stateToken, ftok: AstArena.nodeToken(ast, m), wordOff: wordOff, fw: fw, symCount: symCount, stride: stride, &syms)
+                SemaIndex.updateFieldSlotMeta(src, tokens, stateToken: stateToken, ftok: AstArena.nodeToken(ast, m), wordOff: wordOff, fw: fw, symCount: symCount, stride: 10, &syms)
                 fidx +%= 1
                 wordOff +%= fw
             }
         }
         let sidx: u32 = SemaMeta.lookup(syms, symbolCount: symCount, SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: stateToken))
         if sidx != 0xFFFF_FFFF {
-            let sb: usize = (sidx as usize) *% stride
+            let sb: usize = (sidx as usize) *% 10
             if sb +% 9 < syms.count {
                 let prevW: u64 = syms[sb +% 5]
                 syms[sb +% 5] = wordOff as u64
@@ -469,16 +456,15 @@ pub struct SemaIndex {
 
     /// Returns the full 16-bit `fileIdentifier` (`0..65535`) of `symbolIndex` (low 8 bits in word 1, high 8 bits in word 9 bits 24..31).
     pub static fun symbolFileIdentifier(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
-        let stride: usize = SemaMeta.symStride(syms)
-        let base: usize = (symbolIndex as usize) *% stride
+        let base: usize = (symbolIndex as usize) *% 10
         if base +% 1 >= syms.count { return 0 }
         let lo: u32 = SemaMeta.metadataFileIdentifier(syms[base +% 1])
-        let hi: u32 = (stride >= 10 && base +% 9 < syms.count) ? (((syms[base +% 9] >> 24) & 0xFF) as u32) : 0
+        let hi: u32 = base +% 9 < syms.count ? (((syms[base +% 9] >> 24) & 0xFF) as u32) : 0
         lo | (hi << 8)
     }
 
     pub static fun symbolDefaultParameterCount(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
-        let base: usize = ((symbolIndex as usize) *% SemaMeta.symStride(syms)) +% 1
+        let base: usize = ((symbolIndex as usize) *% 10) +% 1
         if base >= syms.count {
             return 0
         }

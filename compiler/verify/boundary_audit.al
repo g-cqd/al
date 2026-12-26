@@ -330,7 +330,7 @@ pub struct BoundaryAudit {
         outCounts[2] +%= 1
     }
 
-    /// Verifies every `@trusted_boundary` declaration in `alSrc` against `[security.trusted_boundaries]` in `tomlSrc`.
+    /// Verifies every `@trustedBoundary` declaration in `alSrc` against `[security.trusted_boundaries]` in `tomlSrc`.
     /// Records `outCounts[0] = total`, `outCounts[1] = approved`, `outCounts[2] = unapproved`.
     /// Returns `true` iff all boundaries are approved (or `strict == false` and `[security.trusted_boundaries]` is absent).
     pub static fun verifyTrustedBoundaries(
@@ -349,7 +349,7 @@ pub struct BoundaryAudit {
             if cDepth[0] > 0 || (p +% 1 < le && alSrc[p] == '/' && alSrc[p +% 1] == '*') {
                 p = BoundaryAudit.skipBlockCommentLine(alSrc, pos0: p, hi: le, &cDepth)
             }
-            if cDepth[0] == 0 && p < le && BoundaryAudit.matchAt(alSrc, at: p, hi: le, b"@trusted_boundary") {
+            if cDepth[0] == 0 && p < le && BoundaryAudit.matchAt(alSrc, at: p, hi: le, b"@trustedBoundary") {
                 BoundaryAudit.checkOneTrustedBoundary(alSrc, tomlSrc, from: pos, &outCounts)
             }
             pos = le < alSrc.count ? (le +% 1) : alSrc.count
@@ -368,14 +368,14 @@ test "BoundaryAudit classifies proven mod vs OS mmap/GPU/FFI boundary shell accu
     expect(stats[2] == 2 && stats[3] == 1 && stats[4] == 2)
     expect(stats[5] == 1 && stats[6] == 1 && stats[7] == 1 && stats[11] == 1 && stats[12] == 1)
 
-    // @trusted_boundary al.toml allowlist verification (strict allowlist + fail-closed unlisted rejection)
-    let tbOk: Span<u8> = b"mod ffi.bridge\n// @trusted_boundary ignored in comment\n@trusted_boundary\npub fun openDevice() -> i32 { 0 }\n@trusted_boundary(\"posix\")\npub fun mmapRegion() -> u64 { 0 }\n"
+    // @trustedBoundary al.toml allowlist verification (strict allowlist + fail-closed unlisted rejection)
+    let tbOk: Span<u8> = b"mod ffi.bridge\n// @trustedBoundary ignored in comment\n@trustedBoundary\npub fun openDevice() -> i32 { 0 }\n@trustedBoundary(\"posix\")\npub fun mmapRegion() -> u64 { 0 }\n"
     let tomlOk: Span<u8> = b"[package]\nname = \"demo\"\n[security.trusted_boundaries]\nopenDevice = \"allow\"\nmmapRegion = \"allow\"\n"
     var cnt = Span<u32>(stack: 3)
     expect(BoundaryAudit.verifyTrustedBoundaries(tbOk, tomlOk, strict: true, &cnt))
     expect(cnt[0] == 2 && cnt[1] == 2 && cnt[2] == 0)
 
-    // Unlisted @trusted_boundary MUST fail closed under strict mode!
+    // Unlisted @trustedBoundary MUST fail closed under strict mode!
     let tomlMiss: Span<u8> = b"[security.trusted_boundaries]\nopenDevice = \"allow\"\n"
     expect(!BoundaryAudit.verifyTrustedBoundaries(tbOk, tomlMiss, strict: true, &cnt))
     expect(cnt[0] == 2 && cnt[1] == 1 && cnt[2] == 1)

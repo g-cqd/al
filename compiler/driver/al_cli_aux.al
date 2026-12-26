@@ -239,7 +239,8 @@ pub struct DriverCliAux {
         defer { bcur.deallocate() }
         let optFlags: u32 = fileMeta[32_776]
         let symCnt: u32 = fileMeta[32_775]
-        bcur[10] = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0) | ((optFlags & 256) != 0 ? 512 : 0) | ((optFlags & 1024) != 0 ? 1024 : 0)
+        let tgtB: u32 = ((optFlags & 96) >> 5) & 3
+        bcur[10] = tgtB | ((optFlags & 7) == 0 ? 256 : 0) | ((optFlags & 256) != 0 ? 512 : 0) | ((optFlags & 1024) != 0 ? 1024 : 0) | (tgtB != 0 ? (((optFlags >> 24) & 7) << 12) : 0)
         DriverCliAux.emitOptNotes(optFlags)
         if !isC11 { DriverCliAux.setupTextFnMap(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, &fnMap, &fnBuf, &bcur) }
         if isC11 { al_emit_c11_prelude(&pout, &pcur) }
@@ -310,23 +311,28 @@ pub struct DriverCliAux {
         if DriverFS.strEquals(arg, "-O3") { return (curFlags & 0xFFFF_FFF8) | 3 }
         DriverCliAux.parseFeatureFlag(arg, curFlags: curFlags)
     }
+    /// Encodes `--target <val>` into `optFlags` (bits 5..6 = base family, bits 24..26 = subtarget, bits 30..31 = Apple platform).
     pub static fun parseTargetFlag(_ val: Str, curFlags: u32) -> u32 {
-        let base: u32 = curFlags & 0xFFFF_FF9F
-        if DriverFS.strEquals(val, "x86_64") || DriverFS.strEquals(val, "x64") { return base | 32 }
+        let base: u32 = curFlags & 0x38FF_FF9F
+        let x86Bits: u32 = DriverLlvmLink.parseX86TargetBits(val)
+        if x86Bits != 0 { return base | x86Bits }
+        if DriverFS.strEquals(val, "riscv64") { return base | 64 | (5 << 24) }
+        if DriverFS.strEquals(val, "riscv64-rvv") { return base | 64 | (6 << 24) }
         if DriverFS.strEquals(val, "wasm32") || DriverFS.strEquals(val, "wasm") { return base | 64 }
-        base
+        if DriverFS.strEquals(val, "metal-air") || DriverFS.strEquals(val, "air64") { return base | 96 }
+        DriverFS.strEquals(val, "arm64-ios") ? (base | 0x4000_0000) : (DriverFS.strEquals(val, "arm64-iossim") ? (base | 0x8000_0000) : base)
     }
     pub static fun kindForMode(_ modeCode: u32) -> u32 { modeCode == 6 ? 0 : (modeCode == 7 ? 1 : (modeCode == 8 ? 2 : 3)) }
     pub static fun isAutoDefault(_ modeCode: u32) -> u64 { modeCode >= 1 && modeCode <= 5 ? 1 : 0 }
 
     private static fun parseOptOrEqFlag(_ arg: Str, optBox: inout Span<u32>) -> bool {
-        if DriverCliAux.isFlag(arg) {
-            optBox[0] = DriverCliAux.parseOptFlag(arg, curFlags: optBox[0])
-            return true
-        }
+        if DriverCliAux.isFlag(arg) { optBox[0] = DriverCliAux.parseOptFlag(arg, curFlags: optBox[0])
+            return true }
         var kind = Span<u32>(stack: 1)
         let val: Str = DriverLlvmOpt.eqOptValue(arg, &kind)
-        kind[0] != 0 && DriverPkgCli.consumeOptValueFlag(kind[0] == 1 ? "--target" : "--timeout", val, &optBox)
+        if kind[0] == 1 { optBox[0] = DriverCliAux.parseTargetFlag(val, curFlags: optBox[0])
+            return true }
+        kind[0] != 0 && DriverPkgCli.consumeOptValueFlag("--timeout", val, &optBox)
     }
 
     /// Dispatches `al test --concurrency=pct` (`t620`) or `al test --batch` (`t622`), returning `-1` for normal test execution.
@@ -417,14 +423,12 @@ pub struct DriverCliAux {
         if (pgoP as *u8)[0] != 0 { parsed[5] = pgoP as u64 }
         if DriverCliAux.parseOptOrEqFlag(arg, &optBox) { return 1 }
         if i +% 1 < nArgs {
-            if DriverFS.strEquals(arg, "-o") || DriverFS.strEquals(arg, "--query") || DriverFS.strEquals(arg, "--filter") {
-                parsed[2] = argvPtr[i +% 1]
-                return 2
-            }
-            if DriverFS.strEquals(arg, "--cache") {
-                parsed[3] = argvPtr[i +% 1]
-                return 2
-            }
+            if DriverFS.strEquals(arg, "-o") || DriverFS.strEquals(arg, "--query") || DriverFS.strEquals(arg, "--filter") { parsed[2] = argvPtr[i +% 1]
+                return 2 }
+            if DriverFS.strEquals(arg, "--cache") { parsed[3] = argvPtr[i +% 1]
+                return 2 }
+            if DriverFS.strEquals(arg, "--target") { optBox[0] = DriverCliAux.parseTargetFlag(argvPtr[i +% 1] as Str, curFlags: optBox[0])
+                return 2 }
             if DriverPkgCli.consumeOptValueFlag(arg, argvPtr[i +% 1] as Str, &optBox) { return 2 }
         }
         parsed[4] = arg as u64

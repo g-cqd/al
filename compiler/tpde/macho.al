@@ -10,6 +10,7 @@ proven mod compiler.tpde.macho
 pub struct TpdeObj {
     pub static var archArm64: u8 spec { effects no_alloc, no_recursion } { 0 }
     pub static var archX64: u8 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var archRiscv64: u8 spec { effects no_alloc, no_recursion } { 2 }
 
     private static fun putU16(out: inout Span<u8>, at pos: usize, _ v: u16)
     spec { effects no_alloc, no_recursion; requires pos +% 2 <= out.count } {
@@ -113,7 +114,51 @@ pub struct TpdeObj {
         TpdeObj.putU64(&out, at: off +% 48, shAlign)
     }
 
-    /// Writes a minimal valid ELF64 `ET_REL` object for ARM64 (`archArm64`) or x86-64 (`archX64`).
+    private static fun elfMachineFor(arch: u8) -> u16
+    spec { effects no_alloc, no_recursion } {
+        arch == TpdeObj.archX64 ? 62 : (arch == TpdeObj.archRiscv64 ? 243 : 183)
+    }
+
+    private static fun putElfHeaderAndShdrs(arch: u8, codeLen: usize, shStrOff: usize, shOff: usize, out: inout Span<u8>)
+    spec { effects no_alloc, no_recursion; requires shOff +% 192 <= out.count } {
+        out[0] = 0x7F
+        out[1] = 69
+        out[2] = 76
+        out[3] = 70
+        out[4] = 2
+        out[5] = 1
+        out[6] = 1
+        TpdeObj.putU16(&out, at: 16, 1) // ET_REL
+        TpdeObj.putU16(&out, at: 18, TpdeObj.elfMachineFor(arch: arch))
+        TpdeObj.putU32(&out, at: 20, 1)
+        TpdeObj.putU64(&out, at: 40, shOff as u64)
+        TpdeObj.putU32(&out, at: 48, arch == TpdeObj.archRiscv64 ? 4 : 0) // EF_RISCV_FLOAT_ABI_DOUBLE
+        TpdeObj.putU16(&out, at: 52, 64)
+        TpdeObj.putU16(&out, at: 58, 64)
+        TpdeObj.putU16(&out, at: 60, 3)
+        TpdeObj.putU16(&out, at: 62, 2)
+        TpdeObj.copyBytes(&out, at: shStrOff +% 1, b".text")
+        TpdeObj.copyBytes(&out, at: shStrOff +% 7, b".shstrtab")
+        let align: u64 = arch == TpdeObj.archX64 ? 16 : 4
+        TpdeObj.putElfShdr(&out, at: shOff +% 64, nameOff: 1, shType: 1, shFlags: 6, shOff: 64, shSize: codeLen as u64, shAlign: align)
+        TpdeObj.putElfShdr(&out, at: shOff +% 128, nameOff: 7, shType: 3, shFlags: 0, shOff: shStrOff as u64, shSize: 17, shAlign: 1)
+    }
+
+    /// Writes a minimal valid ELF64 `ET_REL` object from variable-length `codeBytes[0..byteCount)` (`EM_X86_64=62`, `EM_AARCH64=183`, `EM_RISCV=243`).
+    pub static fun writeElf64Bytes(arch: u8, _ codeBytes: Span<u8>, byteCount: usize, out: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion; requires byteCount <= codeBytes.count } {
+        if byteCount == 0 { return 0 }
+        let shStrOff: usize = (64 +% byteCount +% 7) & (~(7 as usize))
+        let shOff: usize = (shStrOff +% 24 +% 7) & (~(7 as usize))
+        let total: usize = shOff +% 192
+        if total > out.count { return 0 }
+        for i in 0..total { out[i] = 0 }
+        TpdeObj.putElfHeaderAndShdrs(arch: arch, codeLen: byteCount, shStrOff: shStrOff, shOff: shOff, &out)
+        TpdeObj.copyBytes(&out, at: 64, codeBytes[0..byteCount])
+        total
+    }
+
+    /// Writes a minimal valid ELF64 `ET_REL` object for ARM64 (`183`), x86-64 (`62`), or RISC-V 64 (`243`) from 32-bit words.
     pub static fun writeElf64Object(arch: u8, _ words: Span<u32>, wordCount: usize, out: inout Span<u8>) -> usize
     spec { effects no_alloc, no_recursion; requires wordCount <= words.count } {
         if wordCount == 0 { return 0 }
@@ -123,31 +168,13 @@ pub struct TpdeObj {
         let total: usize = shOff +% 192
         if total > out.count { return 0 }
         for i in 0..total { out[i] = 0 }
-        out[0] = 0x7F
-        out[1] = 69
-        out[2] = 76
-        out[3] = 70
-        out[4] = 2
-        out[5] = 1
-        out[6] = 1
-        TpdeObj.putU16(&out, at: 16, 1) // ET_REL
-        TpdeObj.putU16(&out, at: 18, arch == TpdeObj.archX64 ? 62 : 183)
-        TpdeObj.putU32(&out, at: 20, 1)
-        TpdeObj.putU64(&out, at: 40, shOff as u64)
-        TpdeObj.putU16(&out, at: 52, 64)
-        TpdeObj.putU16(&out, at: 58, 64)
-        TpdeObj.putU16(&out, at: 60, 3)
-        TpdeObj.putU16(&out, at: 62, 2)
+        TpdeObj.putElfHeaderAndShdrs(arch: arch, codeLen: codeLen, shStrOff: shStrOff, shOff: shOff, &out)
         TpdeObj.copyWordsLE(&out, at: 64, words, wordCount: wordCount)
-        TpdeObj.copyBytes(&out, at: shStrOff +% 1, b".text")
-        TpdeObj.copyBytes(&out, at: shStrOff +% 7, b".shstrtab")
-        TpdeObj.putElfShdr(&out, at: shOff +% 64, nameOff: 1, shType: 1, shFlags: 6, shOff: 64, shSize: codeLen as u64, shAlign: 4)
-        TpdeObj.putElfShdr(&out, at: shOff +% 128, nameOff: 7, shType: 3, shFlags: 0, shOff: shStrOff as u64, shSize: 17, shAlign: 1)
         total
     }
 }
 
-test "TpdeObj emits valid ARM64 Mach-O MH_OBJECT with exported symbol and ELF64 ET_REL" {
+test "TpdeObj emits valid ARM64 Mach-O MH_OBJECT and ELF64 ET_REL for ARM64, x86_64 & RISC-V 64" {
     var code = Span<u32>(stack: 4)
     code[0] = 0x8B01_0000
     code[1] = 0xD65F_03C0
@@ -156,5 +183,13 @@ test "TpdeObj emits valid ARM64 Mach-O MH_OBJECT with exported symbol and ELF64 
     expect(mLen >= 240 && macho[0] == 0xCF && macho[1] == 0xFA && macho[2] == 0xED && macho[3] == 0xFE)
     var elf = Span<u8>(stack: 512)
     let eLen: usize = TpdeObj.writeElf64Object(arch: TpdeObj.archArm64, code, wordCount: 2, &elf)
-    expect(eLen >= 256 && elf[0] == 0x7F && elf[1] == 69 && elf[2] == 76 && elf[3] == 70)
+    expect(eLen >= 256 && elf[0] == 0x7F && elf[18] == 183)
+    var xBytes = Span<u8>(stack: 4)
+    xBytes[0] = 0xC3
+    let xLen: usize = TpdeObj.writeElf64Bytes(arch: TpdeObj.archX64, xBytes, byteCount: 1, &elf)
+    expect(xLen >= 256 && elf[18] == 62)
+    var rvCode = Span<u32>(stack: 2)
+    rvCode[0] = 0x0000_8067
+    let rLen: usize = TpdeObj.writeElf64Object(arch: TpdeObj.archRiscv64, rvCode, wordCount: 1, &elf)
+    expect(rLen >= 256 && elf[18] == 243)
 }

@@ -1,10 +1,10 @@
-// style:disable:file lint naming_convention,function_body_length -- FIPS 202 `sha3_256`/`sha3_512` API names & fully register-unrolled ARMv8.2 `EOR3`/`XAR` Keccak-f[1600] rounds
+// style:disable:file lint function_body_length -- fully register-unrolled ARMv8.2 `EOR3`/`XAR` Keccak-f[1600] rounds
 /// NIST FIPS 202 Keccak-f[1600] permutation, SHA3-256 / SHA3-512, and SHAKE128 / SHAKE256
 /// (register-unrolled scalar + ARMv8.2 SHA3 `EOR3`/`XAR` 2-way parallel Keccak-f[1600]x2, zero heap).
 ///
 /// ```al
 /// var digest = Span<u8>(stack: 32)
-/// Keccak.sponge(b"abc", len: 3, rate: 136, pad: 0x06, &digest, outputLength: 32)
+/// Keccak.digest256(b"abc", len: 3, &digest)
 /// expect(digest[0] == 0x3a && digest[1] == 0x98 && digest[31] == 0x32)
 /// ```
 proven mod al.std.crypto.keccak
@@ -422,13 +422,13 @@ pub struct Keccak: CryptographicDigest, Sendable {
     }
 
     /// SHA3-256 (FIPS 202): 32-byte digest into `out[0..32)`.
-    pub static fun sha3_256(_ msg: Span<u8>, len count: usize, out: inout Span<u8>)
+    pub static fun digest256(_ msg: Span<u8>, len count: usize, out: inout Span<u8>)
     spec { effects no_alloc, no_recursion; requires count <= msg.count && count <= 1_000_000_000 && out.count >= 32 } {
         Keccak.sponge(msg, len: count, rate: 136, pad: 0x06, &out, outputLength: 32)
     }
 
     /// SHA3-512 (FIPS 202): 64-byte digest into `out[0..64)`.
-    pub static fun sha3_512(_ msg: Span<u8>, len count: usize, out: inout Span<u8>)
+    pub static fun digest512(_ msg: Span<u8>, len count: usize, out: inout Span<u8>)
     spec { effects no_alloc, no_recursion; requires count <= msg.count && count <= 1_000_000_000 && out.count >= 64 } {
         Keccak.sponge(msg, len: count, rate: 72, pad: 0x06, &out, outputLength: 64)
     }
@@ -439,11 +439,11 @@ suite "FIPS 202 Keccak-f[1600] & ARMv8.2 SHA3 2-Way Parallel permute2x" {
         var empty = Span<u8>(stack: 1)
         var d32 = Span<u8>(stack: 32)
         var d64 = Span<u8>(stack: 64)
-        Keccak.sha3_256(empty, len: 0, &d32)
+        Keccak.digest256(empty, len: 0, &d32)
         expect(d32[0] == 0xa7 && d32[1] == 0xff && d32[31] == 0x4a)
-        Keccak.sha3_256("abc", len: 3, &d32)
+        Keccak.digest256("abc", len: 3, &d32)
         expect(d32[0] == 0x3a && d32[1] == 0x98 && d32[31] == 0x32)
-        Keccak.sha3_512("abc", len: 3, &d64)
+        Keccak.digest512("abc", len: 3, &d64)
         expect(d64[0] == 0xb7 && d64[1] == 0x51 && d64[63] == 0xf0)
         Keccak.shake256("abc", len: 3, &d32, outputLength: 32)
         expect(d32[0] == 0x48 && d32[1] == 0x33 && d32[31] == 0x39)

@@ -73,9 +73,8 @@ pub struct LlvmProto {
         if symIdx == 0xFFFF_FFFF {
             return 0xFFFF_FFFF
         }
-        let stride: usize = syms.count >= 40_960 ? 10 : (syms.count >= 16_384 ? 8 : 4)
-        let base: usize = ((symIdx as usize) *% stride) +% 9
-        if stride < 10 || base >= syms.count {
+        let base: usize = ((symIdx as usize) *% 10) +% 9
+        if base >= syms.count {
             return 0xFFFF_FFFF
         }
         let w: u64 = syms[base]

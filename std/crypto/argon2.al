@@ -253,57 +253,57 @@ pub struct Argon2: Sendable {
         rem
     }
 
+    @inline(always)
     private static fun writeLE32(buf: inout Span<u8>, at off: usize, _ v: u32) spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires off <= 1_000_000_000 && off + 4 <= buf.count && buf.count <= 1_000_000_000
     } { let _end: usize = Endian.storeLE32(&buf, at: off, v) }
 
-    private static fun variableHash(_ input: Span<u8>, inLength: usize, out: inout Span<u8>, targetLength: usize) {
-        var prefixed = Span<u8>(heap: inLength + 4)
-        Argon2.writeLE32(&prefixed, at: 0, targetLength as u32)
-        for i in 0..inLength {
-            prefixed[4 + i] = input[i]
-        }
+    private static fun variableHashPrefixed(_ prefixed: Span<u8>, totalLen: usize, out: inout Span<u8>, targetLength: usize) {
         if targetLength <= 64 {
-            Blake2b.hash(prefixed, count: inLength + 4, &out, digestLength: targetLength)
-            ConstantTime.wipe(&prefixed)
-            prefixed.deallocate()
+            Blake2b.hash(prefixed, count: totalLen, &out, digestLength: targetLength)
             return
         }
         var cur = Span<u8>(stack: 64)
         var nxt = Span<u8>(stack: 64)
-        Blake2b.hash(prefixed, count: inLength + 4, &cur, digestLength: 64)
-        ConstantTime.wipe(&prefixed)
-        prefixed.deallocate()
-        for i in 0..32 {
-            out[i] = cur[i]
-        }
+        Blake2b.hash(prefixed, count: totalLen, &cur, digestLength: 64)
+        for i in 0..32 { out[i] = cur[i] }
         var pos: usize = 32
         for (targetLength - pos) > 64 limit targetLength - pos {
             Blake2b.hash(cur, count: 64, &nxt, digestLength: 64)
-            for i in 0..32 {
-                out[pos + i] = nxt[i]
-            }
-            for i in 0..64 {
-                cur[i] = nxt[i]
-            }
+            for i in 0..32 { out[pos + i] = nxt[i] }
+            for i in 0..64 { cur[i] = nxt[i] }
             pos += 32
         }
         let tail: usize = targetLength - pos
         Blake2b.hash(cur, count: 64, &nxt, digestLength: tail)
-        for i in 0..tail {
-            out[pos + i] = nxt[i]
-        }
+        for i in 0..tail { out[pos + i] = nxt[i] }
         ConstantTime.wipe(&cur)
         ConstantTime.wipe(&nxt)
     }
 
-    private static fun initialSeed(
+    private static fun variableHash(_ input: Span<u8>, inLength: usize, out: inout Span<u8>, targetLength: usize) {
+        if inLength <= 1024 {
+            var stk = Span<u8>(stack: 1028)
+            Argon2.writeLE32(&stk, at: 0, targetLength as u32)
+            for i in 0..inLength { stk[4 + i] = input[i] }
+            Argon2.variableHashPrefixed(stk, totalLen: inLength + 4, &out, targetLength: targetLength)
+            ConstantTime.wipe(&stk)
+            return
+        }
+        var prefixed = Span<u8>(heap: inLength + 4)
+        Argon2.writeLE32(&prefixed, at: 0, targetLength as u32)
+        for i in 0..inLength { prefixed[4 + i] = input[i] }
+        Argon2.variableHashPrefixed(prefixed, totalLen: inLength + 4, &out, targetLength: targetLength)
+        ConstantTime.wipe(&prefixed)
+        prefixed.deallocate()
+    }
+
+    private static fun packInitialSeed(
+        buf: inout Span<u8>,
         _ pwd: Span<u8>, _ salt: Span<u8>, _ secret: Span<u8>, _ ad: Span<u8>,
-        memoryKib: u32, passes: u32, lanes: u32, tagLength: u32, variant: u32, seedOut: inout Span<u8>
+        memoryKib: u32, passes: u32, lanes: u32, tagLength: u32, variant: u32
     ) {
-        let total: usize = 40 + pwd.count + salt.count + secret.count + ad.count
-        var buf = Span<u8>(heap: total)
         Argon2.writeLE32(&buf, at: 0, lanes)
         Argon2.writeLE32(&buf, at: 4, tagLength)
         Argon2.writeLE32(&buf, at: 8, memoryKib)
@@ -313,27 +313,35 @@ pub struct Argon2: Sendable {
         var p: usize = 24
         Argon2.writeLE32(&buf, at: p, pwd.count as u32)
         p += 4
-        for i in 0..pwd.count {
-            buf[p + i] = pwd[i]
-        }
+        for i in 0..pwd.count { buf[p + i] = pwd[i] }
         p += pwd.count
         Argon2.writeLE32(&buf, at: p, salt.count as u32)
         p += 4
-        for i in 0..salt.count {
-            buf[p + i] = salt[i]
-        }
+        for i in 0..salt.count { buf[p + i] = salt[i] }
         p += salt.count
         Argon2.writeLE32(&buf, at: p, secret.count as u32)
         p += 4
-        for i in 0..secret.count {
-            buf[p + i] = secret[i]
-        }
+        for i in 0..secret.count { buf[p + i] = secret[i] }
         p += secret.count
         Argon2.writeLE32(&buf, at: p, ad.count as u32)
         p += 4
-        for i in 0..ad.count {
-            buf[p + i] = ad[i]
+        for i in 0..ad.count { buf[p + i] = ad[i] }
+    }
+
+    private static fun initialSeed(
+        _ pwd: Span<u8>, _ salt: Span<u8>, _ secret: Span<u8>, _ ad: Span<u8>,
+        memoryKib: u32, passes: u32, lanes: u32, tagLength: u32, variant: u32, seedOut: inout Span<u8>
+    ) {
+        let total: usize = 40 + pwd.count + salt.count + secret.count + ad.count
+        if total <= 256 {
+            var stk = Span<u8>(stack: 256)
+            Argon2.packInitialSeed(&stk, pwd, salt, secret, ad, memoryKib: memoryKib, passes: passes, lanes: lanes, tagLength: tagLength, variant: variant)
+            Blake2b.hash(stk, count: total, &seedOut, digestLength: 64)
+            ConstantTime.wipe(&stk)
+            return
         }
+        var buf = Span<u8>(heap: total)
+        Argon2.packInitialSeed(&buf, pwd, salt, secret, ad, memoryKib: memoryKib, passes: passes, lanes: lanes, tagLength: tagLength, variant: variant)
         Blake2b.hash(buf, count: total, &seedOut, digestLength: 64)
         ConstantTime.wipe(&buf)
         buf.deallocate()
@@ -421,12 +429,20 @@ pub struct Argon2: Sendable {
         0
     }
 
-    /// Constant-time password verification: derives tag under `PSTATE.DIT`, compares via `ConstantTime.equal_bytes`, wipes computed tag.
+    /// Constant-time password verification: derives tag under `PSTATE.DIT`, compares via `ConstantTime.equalBytes`, wipes computed tag.
     pub static fun verify(
         _ expectedTag: Span<u8>, _ pwd: Span<u8>, _ salt: Span<u8>, _ secret: Span<u8>, _ ad: Span<u8>,
         memoryKib: u32, passes: u32, lanes: u32, variant: u32, threads: u32
     ) -> bool
     spec { effects constant_time } {
+        if expectedTag.count <= 64 {
+            var stk = Span<u8>(stack: 64)
+            var view: Span<u8> = stk[0..expectedTag.count]
+            let rc: i32 = Argon2.hash(pwd, salt, secret, ad, memoryKib: memoryKib, passes: passes, lanes: lanes, variant: variant, threads: threads, &view)
+            let matches: bool = rc == 0 && ConstantTime.equalBytes(view, expectedTag)
+            ConstantTime.wipe(&stk)
+            return matches
+        }
         var computed = Span<u8>(heap: expectedTag.count)
         let rc: i32 = Argon2.hash(pwd, salt, secret, ad, memoryKib: memoryKib, passes: passes, lanes: lanes, variant: variant, threads: threads, &computed)
         let matches: bool = rc == 0 && ConstantTime.equalBytes(computed, expectedTag)
@@ -442,18 +458,10 @@ suite "Timing-Safe RFC 9106 Argon2 (use Blake2b + ConstantTime + NEON+SHA3)" {
         var salt = Span<u8>(capacity: 16)
         var sec = Span<u8>(capacity: 8)
         var ad = Span<u8>(capacity: 12)
-        for i in 0..32 {
-            pwd[i] = 1
-        }
-        for i in 0..16 {
-            salt[i] = 2
-        }
-        for i in 0..8 {
-            sec[i] = 3
-        }
-        for i in 0..12 {
-            ad[i] = 4
-        }
+        for i in 0..32 { pwd[i] = 1 }
+        for i in 0..16 { salt[i] = 2 }
+        for i in 0..8 { sec[i] = 3 }
+        for i in 0..12 { ad[i] = 4 }
         var tag1 = Span<u8>(capacity: 32)
         var tag4 = Span<u8>(capacity: 32)
         let rc1: i32 = Argon2.hash(pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 2, threads: 1, &tag1)
@@ -461,14 +469,8 @@ suite "Timing-Safe RFC 9106 Argon2 (use Blake2b + ConstantTime + NEON+SHA3)" {
         let validVersion: bool = Argon2.verify(tag1, pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 2, threads: 4)
         tag4[31] = tag4[31] ^ 1
         let badVersion: bool = Argon2.verify(tag4, pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 2, threads: 4)
-        expect(rc1 == 0)
-        expect(rc4 == 0)
-        expect(validVersion)
-        expect(!badVersion)
-        expect(tag1[0] == 0x0D)
-        expect(tag1[1] == 0x64)
-        expect(tag1[30] == 0xE6)
-        expect(tag1[31] == 0x59)
+        expect(rc1 == 0 && rc4 == 0 && validVersion && !badVersion)
+        expect(tag1[0] == 0x0D && tag1[1] == 0x64 && tag1[30] == 0xE6 && tag1[31] == 0x59)
     }
 
     test "Argon2d and Argon2i match official RFC 9106 section 5 test vectors bit-for-bit" {
@@ -476,18 +478,10 @@ suite "Timing-Safe RFC 9106 Argon2 (use Blake2b + ConstantTime + NEON+SHA3)" {
         var salt = Span<u8>(capacity: 16)
         var sec = Span<u8>(capacity: 8)
         var ad = Span<u8>(capacity: 12)
-        for i in 0..32 {
-            pwd[i] = 1
-        }
-        for i in 0..16 {
-            salt[i] = 2
-        }
-        for i in 0..8 {
-            sec[i] = 3
-        }
-        for i in 0..12 {
-            ad[i] = 4
-        }
+        for i in 0..32 { pwd[i] = 1 }
+        for i in 0..16 { salt[i] = 2 }
+        for i in 0..8 { sec[i] = 3 }
+        for i in 0..12 { ad[i] = 4 }
         var tagD = Span<u8>(capacity: 32)
         var tagI = Span<u8>(capacity: 32)
         let rcd: i32 = Argon2.hash(pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 0, threads: 2, &tagD)

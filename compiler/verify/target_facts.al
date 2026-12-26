@@ -57,31 +57,30 @@ pub struct TargetFactsEval {
         TargetFactsEval.factKind(src, tokens, factTok: AstArena.nodeToken(ast, node))
     }
 
-    /// Returns the active enum case ordinal (`1..3`) for fact kind `fk` (`1=os, 2=arch, 3=env`) on `targetCode`.
+    private static fun activeArchCase(base: u32, archExt: u32) -> u32 {
+        if archExt == 4 { return 5 }
+        if archExt == 5 || archExt == 6 { return 4 }
+        if base == 0 { return Target.arch == .x86_64 ? 2 : 1 }
+        base == 1 ? 2 : 3
+    }
+
+    /// Returns the active enum case ordinal for fact kind `fk` (`1=os, 2=arch, 3=env`) on `targetCode`.
+    /// `arch` ordinals: `1=.arm64`, `2=.x86_64`, `3=.wasm32`, `4=.riscv64`, `5=.x86`.
     pub static fun activeCase(_ fk: u32, targetCode: u32) -> u32 {
         let base: u32 = targetCode & 3
+        let archExt: u32 = (targetCode >> 12) & 7
         if fk == 1 {
-            if (targetCode & 512) != 0 { // .iOS
-                return 2
-            }
-            if base == 0 {
-                return Target.os == .linux ? 3 : 1
-            }
-            return 3
+            if (targetCode & 512) != 0 { return 2 }
+            return (base == 0 && archExt == 0 && Target.os != .linux) ? 1 : 3
         }
-        if fk == 2 { // .arm64(1), .x86_64(2), .wasm32(3)
-            if base == 0 {
-                return Target.arch == .x86_64 ? 2 : 1
-            }
-            return base == 1 ? 2 : 3
-        }
-        (targetCode & 1024) != 0 ? 2 : 1 // .device(1), .simulator(2)
+        fk == 2 ? TargetFactsEval.activeArchCase(base: base, archExt: archExt) : ((targetCode & 1024) != 0 ? 2 : 1)
     }
 
     /// Returns the active scalar value for `pointerBits` (`4`) or `isDebug` (`5`) on `targetCode`.
     pub static fun activeScalar(_ fk: u32, targetCode: u32) -> u64 {
+        let archExt: u32 = (targetCode >> 12) & 7
         if fk == 4 {
-            return (targetCode & 3) == 2 ? 32 : 64
+            return (((targetCode & 3) == 2 && archExt == 0) || archExt == 4) ? 32 : 64
         }
         (targetCode & 256) != 0 ? 1 : 0
     }
@@ -97,13 +96,11 @@ pub struct TargetFactsEval {
     }
 
     private static fun caseOrdinalArch(_ src: Span<u8>, _ t: u64) -> u32 {
-        if AstArena.tokenIsWord(src, t, 0x34366D7261, len: 5) {
-            return 1
-        }
-        if AstArena.tokenIsWord(src, t, 0x34365F363878, len: 6) {
-            return 2
-        }
-        AstArena.tokenIsWord(src, t, 0x32336D736177, len: 6) ? 3 : 0
+        if AstArena.tokenIsWord(src, t, 0x34366D7261, len: 5) { return 1 }
+        if AstArena.tokenIsWord(src, t, 0x34365F363878, len: 6) { return 2 }
+        if AstArena.tokenIsWord(src, t, 0x32336D736177, len: 6) { return 3 }
+        if AstArena.tokenIsWord(src, t, 0x34367663736972, len: 7) { return 4 }
+        AstArena.tokenIsWord(src, t, 0x363878, len: 3) ? 5 : 0
     }
 
     /// Maps a leading-dot case token `.name` to its ordinal (`1..3`) for fact kind `fk`, or `0` if invalid.
@@ -235,11 +232,14 @@ pub struct TargetFactsEval {
     }
 }
 
-test "TargetFactsEval resolves macOS/arm64, Linux/x86_64, wasm32 32-bit pointerBits, iOS simulator, and isDebug" {
+test "TargetFactsEval resolves macOS/arm64, Linux/x86_64, wasm32/x86 32-bit pointerBits, riscv64, iOS simulator, and isDebug" {
     expect(TargetFactsEval.activeCase(1, targetCode: 0) == 1 && TargetFactsEval.activeCase(2, targetCode: 0) == 1)
     expect(TargetFactsEval.activeCase(1, targetCode: 1) == 3 && TargetFactsEval.activeCase(2, targetCode: 1) == 2)
     expect(TargetFactsEval.activeCase(2, targetCode: 2) == 3)
     expect(TargetFactsEval.activeCase(1, targetCode: 512) == 2 && TargetFactsEval.activeCase(3, targetCode: 1024) == 2)
     expect(TargetFactsEval.activeScalar(4, targetCode: 0) == 64 && TargetFactsEval.activeScalar(4, targetCode: 2) == 32)
+    expect(TargetFactsEval.activeCase(2, targetCode: 4 << 12) == 5 && TargetFactsEval.activeScalar(4, targetCode: 4 << 12) == 32)
+    expect(TargetFactsEval.activeCase(2, targetCode: 5 << 12) == 4 && TargetFactsEval.activeScalar(4, targetCode: 5 << 12) == 64)
+    expect(TargetFactsEval.activeCase(2, targetCode: 6 << 12) == 4 && TargetFactsEval.activeCase(1, targetCode: 6 << 12) == 3)
     expect(TargetFactsEval.activeScalar(5, targetCode: 0) == 0 && TargetFactsEval.activeScalar(5, targetCode: 256) == 1)
 }

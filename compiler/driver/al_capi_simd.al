@@ -6,6 +6,7 @@
 proven mod compiler.driver.al_capi_simd
 
 use compiler.driver.al_capi_core
+use compiler.driver.al_capi_neon
 
 /// `al` `Simd4<u32>` LLVM C-API module initializers.
 pub struct DriverCapiSimd {
@@ -16,17 +17,9 @@ pub struct DriverCapiSimd {
     private static fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 { DriverCapiCore.c5(fnAddr, a, b, c, d, e) }
     private static fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ f: u64) -> u64 { DriverCapiCore.c6(fnAddr, a, b, c, d, e, f) }
 
-    private static fun addTargetFeatures(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ feats: Str, featLen: u64) {
-        DriverCapiCore.addTargetFeatures(api, ct, fnVal: fnVal, feats, featLen: featLen)
-    }
-
-    private static fun defFn(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fty: u64) -> u64 {
-        DriverCapiCore.defFn(api, ct, name, fty: fty, alwaysInline: false)
-    }
-
-    private static fun emitBoundsTrap(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, spArg: u64, idxArg: u64, minElems: u64) {
-        DriverCapiCore.emitBoundsTrap(api, ct, fnVal: fnVal, spArg: spArg, idxArg: idxArg, minElems: minElems)
-    }
+    private static fun addTargetFeatures(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ feats: Str, featLen: u64) { DriverCapiCore.addTargetFeatures(api, ct, fnVal: fnVal, feats, featLen: featLen) }
+    private static fun defFn(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fty: u64) -> u64 { DriverCapiCore.defFn(api, ct, name, fty: fty, alwaysInline: false) }
+    private static fun emitBoundsTrap(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, spArg: u64, idxArg: u64, minElems: u64) { DriverCapiCore.emitBoundsTrap(api, ct, fnVal: fnVal, spArg: spArg, idxArg: idxArg, minElems: minElems) }
 
     private static fun initMakeAndMem(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = ""
@@ -133,8 +126,13 @@ pub struct DriverCapiSimd {
         let _rrl: u64 = DriverCapiSimd.c2(api[55], ct[19], outV)
     }
 
-    private static fun initSha256Crypto(_ api: Span<u64>, _ ct: Span<u64>, isArm64: bool) {
-        if !isArm64 {
+    private static fun initSha256Crypto(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
+        if targetCode == 1 {
+            DriverCapiNeon.initX64Sha256(api, ct)
+            return
+        }
+        if targetCode != 0 {
+            DriverCapiNeon.initPortableSha256(api, ct)
             return
         }
         let em: u64 = ""
@@ -177,6 +175,10 @@ pub struct DriverCapiSimd {
             ca[0] = DriverCapiSimd.c2(api[5], tblF, 0)
             ca[1] = DriverCapiSimd.c2(api[5], tblF, 1)
             let _rtb: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c6(api[57], ct[19], binTy, tblI, ca.rawPtr as u64, 2, em))
+            return
+        }
+        if targetCode != 1 {
+            DriverCapiNeon.emitPortableTbl(api, ct, tblF: tblF)
             return
         }
         // x86_64 SSSE3/AVX2 `vpshufb`: zeroes when bit 7 is set; setting bit 7 for `idx > 15` (`vpcmpeqb` + `vpshufb`) is exact in 2 insns!
@@ -390,7 +392,7 @@ pub struct DriverCapiSimd {
         // Atomic__fence() -> void (hardware DMB ISH / MFENCE / compiler memory barrier)
         let vTy: u64 = DriverCapiSimd.c4(api[13], ct[0], 0, 0, 0)
         let _af: u64 = DriverCapiSimd.defFn(api, ct, "Atomic__fence", fty: vTy)
-        let fStr: Str = targetCode == 1 ? "mfence" : (targetCode == 2 ? "" : "dmb ish")
+        let fStr: Str = targetCode == 1 ? "mfence" : (targetCode == 2 ? "" : (targetCode == 3 ? "fence rw, rw" : "dmb ish"))
         let fAsm: u64 = DriverCapiSimd.c5(api[90], vTy, fStr as u64, "~{memory}" as u64, 1, 0)
         let _fc: u64 = DriverCapiSimd.c6(api[57], ct[19], vTy, fAsm, 0, 0, em)
         let _rf: u64 = DriverCapiSimd.c1(api[56], ct[19])
@@ -479,7 +481,7 @@ pub struct DriverCapiSimd {
     pub static fun initSimd4(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
         DriverCapiSimd.initMakeAndMem(api, ct)
         DriverCapiSimd.initAluAndRot(api, ct)
-        DriverCapiSimd.initSha256Crypto(api, ct, isArm64: targetCode == 0)
+        DriverCapiSimd.initSha256Crypto(api, ct, targetCode: targetCode)
         DriverCapiSimd.initSimd4Extra(api, ct)
         DriverCapiSimd.initSimd4F32Mem(api, ct)
         DriverCapiSimd.initSimd4F32Ops(api, ct)

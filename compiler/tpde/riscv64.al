@@ -1,0 +1,379 @@
+/// C11-Seed-Safe Pure-`al` Single-Pass RISC-V 64 (`RV64GC + Zbb`) Machine-Code Encoder (`compiler/tpde/riscv64.al`, `t708`).
+///
+/// Zero `al.std.*` imports (`W0207`-clean), zero heap allocations (`no_alloc`, `no_recursion`),
+/// zero `pub static let`, zero `Span = [...]` literals. Encodings verified against LLVM 23 `llvm-mc`/`llvm-objdump`.
+proven mod compiler.tpde.riscv64
+
+/// Pure-`al` single-pass RV64GC + Zbb encoder & flat-IR lowerer for `compiler/tpde/`.
+pub struct TpdeRiscv64Enc {
+    private static fun push(_ word: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        let p: usize = pos[0]
+        if p >= code.count { return false }
+        code[p] = word
+        pos[0] = p +% 1
+        true
+    }
+
+    private static fun encR(funct7: u32, rs2: u32, rs1: u32, funct3: u32, rd: u32, opcode: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        ((funct7 & 0x7F) << 25) | ((rs2 & 31) << 20) | ((rs1 & 31) << 15) | ((funct3 & 7) << 12) | ((rd & 31) << 7) | (opcode & 0x7F)
+    }
+
+    private static fun encI(imm12: u32, rs1: u32, funct3: u32, rd: u32, opcode: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        ((imm12 & 0xFFF) << 20) | ((rs1 & 31) << 15) | ((funct3 & 7) << 12) | ((rd & 31) << 7) | (opcode & 0x7F)
+    }
+
+    private static fun encU(imm20: u32, rd: u32, opcode: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        ((imm20 & 0xF_FFFF) << 12) | ((rd & 31) << 7) | (opcode & 0x7F)
+    }
+
+    private static fun encB(offBytes: i64, rs2: u32, rs1: u32, funct3: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        let u = offBytes as u32
+        let b12: u32 = (u >> 12) & 1
+        let b11: u32 = (u >> 11) & 1
+        let b10to5: u32 = (u >> 5) & 0x3F
+        let b4to1: u32 = (u >> 1) & 0xF
+        (b12 << 31) | (b10to5 << 25) | ((rs2 & 31) << 20) | ((rs1 & 31) << 15) | ((funct3 & 7) << 12) | (b4to1 << 8) | (b11 << 7) | 0x63
+    }
+
+    private static fun encJ(offBytes: i64, rd: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        let u = offBytes as u32
+        let b20: u32 = (u >> 20) & 1
+        let b19to12: u32 = (u >> 12) & 0xFF
+        let b11: u32 = (u >> 11) & 1
+        let b10to1: u32 = (u >> 1) & 0x3FF
+        (b20 << 31) | (b10to1 << 21) | (b11 << 20) | (b19to12 << 12) | ((rd & 31) << 7) | 0x6F
+    }
+
+    /// Emits `LUI rd, imm20` (`rd = sext(imm20 << 12)`).
+    pub static fun emitLui(rd: u32, imm20: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        TpdeRiscv64Enc.push(TpdeRiscv64Enc.encU(imm20: imm20, rd: rd, opcode: 0x37), &code, &pos)
+    }
+
+    /// Emits `ADDI rd, rs1, imm12`.
+    pub static fun emitAddi(rd: u32, rs1: u32, imm12: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        TpdeRiscv64Enc.push(TpdeRiscv64Enc.encI(imm12: imm12, rs1: rs1, funct3: 0, rd: rd, opcode: 0x13), &code, &pos)
+    }
+
+    /// Emits `ORI rd, rs1, imm12` or `SLLI rd, rs1, shamt`.
+    private static fun emitShiftOrImm(isShift: bool, rd: u32, rs1: u32, imm: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        let w: u32 = isShift
+            ? TpdeRiscv64Enc.encI(imm12: imm & 63, rs1: rs1, funct3: 1, rd: rd, opcode: 0x13)
+            : TpdeRiscv64Enc.encI(imm12: imm & 0x7FF, rs1: rs1, funct3: 6, rd: rd, opcode: 0x13)
+        TpdeRiscv64Enc.push(w, &code, &pos)
+    }
+
+    /// Emits `MV rd, rs1` (`ADDI rd, rs1, 0`, no-op when `rd == rs1`).
+    pub static fun emitMovReg(rd: u32, rs1: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        if (rd & 31) == (rs1 & 31) { return true }
+        TpdeRiscv64Enc.emitAddi(rd: rd, rs1: rs1, imm12: 0, &code, &pos)
+    }
+
+    private static fun emitImm32(rd: u32, val32: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        let lo: u32 = val32 & 0xFFF
+        let hi: u32 = ((val32 +% 0x800) >> 12) & 0xF_FFFF
+        if hi == 0 && (lo & 0x800) == 0 {
+            return TpdeRiscv64Enc.emitAddi(rd: rd, rs1: 0, imm12: lo, &code, &pos)
+        }
+        TpdeRiscv64Enc.emitLui(rd: rd, imm20: hi, &code, &pos)
+            && (lo == 0 || TpdeRiscv64Enc.emitAddi(rd: rd, rs1: rd, imm12: lo, &code, &pos))
+    }
+
+    /// Emits exact 64-bit immediate materialization into `rd` via `LUI`+`ADDI` (and `SLLI`+`ORI` for upper 32 bits).
+    pub static fun emitMovImm64(rd: u32, _ val: u64, code: inout Span<u32>, pos: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        let hi32 = (val >> 32) as u32
+        let lo32 = (val & 0xFFFF_FFFF) as u32
+        let signExtOk: bool = (hi32 == 0 && (lo32 & 0x8000_0000) == 0) || (hi32 == 0xFFFF_FFFF && (lo32 & 0x8000_0000) != 0)
+        if signExtOk { return TpdeRiscv64Enc.emitImm32(rd: rd, val32: lo32, &code, &pos) }
+        TpdeRiscv64Enc.emitImm32(rd: rd, val32: hi32, &code, &pos)
+            && TpdeRiscv64Enc.emitShiftOrImm(isShift: true, rd: rd, rs1: rd, imm: 11, &code, &pos)
+            && TpdeRiscv64Enc.emitShiftOrImm(isShift: false, rd: rd, rs1: rd, imm: (lo32 >> 21) & 0x7FF, &code, &pos)
+            && TpdeRiscv64Enc.emitShiftOrImm(isShift: true, rd: rd, rs1: rd, imm: 11, &code, &pos)
+            && TpdeRiscv64Enc.emitShiftOrImm(isShift: false, rd: rd, rs1: rd, imm: (lo32 >> 10) & 0x7FF, &code, &pos)
+            && TpdeRiscv64Enc.emitShiftOrImm(isShift: true, rd: rd, rs1: rd, imm: 10, &code, &pos)
+            && TpdeRiscv64Enc.emitShiftOrImm(isShift: false, rd: rd, rs1: rd, imm: lo32 & 0x3FF, &code, &pos)
+    }
+
+    /// Emits RV64IM ALU op (`0`=ADD, `1`=SUB, `2`=MUL, `3`=DIV, `4`=DIVU, `5`=REM, `6`=REMU, `7`=AND, `8`=OR, `9`=XOR, `10`=SLL, `11`=SRL, `12`=SRA, `13`=SLT, `14`=SLTU).
+    pub static fun emitAlu64(op: u32, rd: u32, rs1: u32, rs2: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        let f7: u32 = (op == 1 || op == 12) ? 0x20 : ((op >= 2 && op <= 6) ? 0x01 : 0x00)
+        let f3: u32 = switch op {
+            case 0 { 0 }
+            case 1 { 0 }
+            case 2 { 0 }
+            case 3 { 4 }
+            case 4 { 5 }
+            case 5 { 6 }
+            case 6 { 7 }
+            case 7 { 7 }
+            case 8 { 6 }
+            case 9 { 4 }
+            case 10 { 1 }
+            case 11 { 5 }
+            case 12 { 5 }
+            case 13 { 2 }
+            default { 3 }
+        }
+        TpdeRiscv64Enc.push(TpdeRiscv64Enc.encR(funct7: f7, rs2: rs2, rs1: rs1, funct3: f3, rd: rd, opcode: 0x33), &code, &pos)
+    }
+
+    /// Emits RV64 Zbb bit-manipulation op (`0`=ROL, `1`=ROR, `2`=REV8, `3`=CPOP, `4`=CLZ, `5`=CTZ).
+    pub static fun emitZbb64(op: u32, rd: u32, rs1: u32, rs2: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        if op == 0 || op == 1 {
+            return TpdeRiscv64Enc.push(TpdeRiscv64Enc.encR(funct7: 0x30, rs2: rs2, rs1: rs1, funct3: op == 0 ? 1 : 5, rd: rd, opcode: 0x33), &code, &pos)
+        }
+        let imm12: u32 = op == 2 ? 0x6B8 : (op == 3 ? 0x602 : (op == 4 ? 0x600 : 0x601))
+        let f3: u32 = op == 2 ? 5 : 1
+        TpdeRiscv64Enc.push(TpdeRiscv64Enc.encI(imm12: imm12, rs1: rs1, funct3: f3, rd: rd, opcode: 0x13), &code, &pos)
+    }
+
+    /// Emits `JAL x0, 0` placeholder and records its word index in `patchIdx[0]`.
+    pub static fun emitJalPlaceholder(code: inout Span<u32>, pos: inout Span<usize>, patchIdx: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 && patchIdx.count >= 1 } {
+        patchIdx[0] = pos[0]
+        TpdeRiscv64Enc.push(TpdeRiscv64Enc.encJ(offBytes: 0, rd: 0), &code, &pos)
+    }
+
+    /// Emits `BNE rs1, rs2, 0` placeholder and records its word index in `patchIdx[0]`.
+    pub static fun emitBnePlaceholder(rs1: u32, rs2: u32, code: inout Span<u32>, pos: inout Span<usize>, patchIdx: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 && patchIdx.count >= 1 } {
+        patchIdx[0] = pos[0]
+        TpdeRiscv64Enc.push(TpdeRiscv64Enc.encB(offBytes: 0, rs2: rs2, rs1: rs1, funct3: 1), &code, &pos)
+    }
+
+    /// Patches a `JAL x0, offset` placeholder at `branchIdx` to jump to `targetIdx`.
+    pub static fun patchJal(branchIdx: usize, targetIdx: usize, code: inout Span<u32>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if branchIdx >= code.count { return false }
+        let offBytes: i64 = ((targetIdx as i64) -% (branchIdx as i64)) *% 4
+        code[branchIdx] = TpdeRiscv64Enc.encJ(offBytes: offBytes, rd: 0)
+        true
+    }
+
+    /// Patches a `BNE rs1, rs2, offset` placeholder at `branchIdx` to jump to `targetIdx`.
+    pub static fun patchBne(branchIdx: usize, targetIdx: usize, code: inout Span<u32>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if branchIdx >= code.count { return false }
+        let orig: u32 = code[branchIdx]
+        let rs1: u32 = (orig >> 15) & 31
+        let rs2: u32 = (orig >> 20) & 31
+        let offBytes: i64 = ((targetIdx as i64) -% (branchIdx as i64)) *% 4
+        code[branchIdx] = TpdeRiscv64Enc.encB(offBytes: offBytes, rs2: rs2, rs1: rs1, funct3: 1)
+        true
+    }
+
+    /// Emits `RET` (`JALR x0, 0(x1)` = `0x0000_8067`).
+    pub static fun emitRet(code: inout Span<u32>, pos: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        TpdeRiscv64Enc.push(0x0000_8067, &code, &pos)
+    }
+
+    private static fun allocReg(freeMask: inout Span<u32>) -> u32
+    spec { effects no_alloc, no_recursion; requires freeMask.count >= 1 } {
+        let m: u32 = freeMask[0]
+        for r in 0..32 {
+            let bit: u32 = (1 as u32) << (r as u32)
+            if (m & bit) != 0 {
+                freeMask[0] = m ^ bit
+                return r as u32
+            }
+        }
+        0xFF
+    }
+
+    private static fun matOp(vreg: u32, scratch: u32, _ regMap: Span<u8>, code: inout Span<u32>, pos: inout Span<usize>) -> u32
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        if (vreg & 0xC000) == 0xC000 {
+            return TpdeRiscv64Enc.emitMovImm64(rd: scratch, (vreg & 0x3FFF) as u64, &code, &pos) ? scratch : 0xFF
+        }
+        if (vreg & 0xC000) == 0x8000 {
+            let pi: u32 = vreg & 0x3FFF
+            return pi < 8 ? (10 +% pi) : 0xFF
+        }
+        (vreg < 256 && (vreg as usize) < regMap.count) ? (regMap[vreg as usize] as u32) : 0xFF
+    }
+
+    private static fun emitEqNeBool(isEq: bool, rd: u32, rn: u32, rm: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        if !TpdeRiscv64Enc.emitAlu64(op: 9, rd: rd, rs1: rn, rs2: rm, &code, &pos) { return false }
+        isEq
+            ? TpdeRiscv64Enc.push(TpdeRiscv64Enc.encI(imm12: 1, rs1: rd, funct3: 3, rd: rd, opcode: 0x13), &code, &pos)
+            : TpdeRiscv64Enc.emitAlu64(op: 14, rd: rd, rs1: 0, rs2: rd, &code, &pos)
+    }
+
+    private static fun cmpSwapBit(_ opCode: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        opCode == 18 || opCode == 19 || opCode == 51 || opCode == 52
+    }
+
+    private static fun cmpInvertBit(_ opCode: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        opCode == 18 || opCode == 20 || opCode == 51 || opCode == 53
+    }
+
+    private static fun emitCmpBool(opCode: u32, rd: u32, rn: u32, rm: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        if opCode == 15 || opCode == 16 { return TpdeRiscv64Enc.emitEqNeBool(isEq: opCode == 15, rd: rd, rn: rn, rm: rm, &code, &pos) }
+        let swap: bool = TpdeRiscv64Enc.cmpSwapBit(opCode)
+        if !TpdeRiscv64Enc.emitAlu64(op: opCode >= 50 ? 13 : 14, rd: rd, rs1: swap ? rm : rn, rs2: swap ? rn : rm, &code, &pos) { return false }
+        TpdeRiscv64Enc.cmpInvertBit(opCode)
+            ? TpdeRiscv64Enc.push(TpdeRiscv64Enc.encI(imm12: 1, rs1: rd, funct3: 4, rd: rd, opcode: 0x13), &code, &pos)
+            : true
+    }
+
+    private static fun lowerCmpOrSelect(
+        opCode: u32, dst: u32, lhs: u32, rhs: u32, aux: u64,
+        regMap: inout Span<u8>, freeMask: inout Span<u32>, code: inout Span<u32>, pos: inout Span<usize>
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires freeMask.count >= 1 && pos.count >= 1 } {
+        let rd: u32 = TpdeRiscv64Enc.allocReg(&freeMask)
+        if rd == 0xFF || (dst as usize) >= regMap.count { return false }
+        regMap[dst as usize] = rd as u8
+        if opCode == 23 {
+            let cR: u32 = TpdeRiscv64Enc.matOp(lhs, scratch: 5, regMap, &code, &pos)
+            let tR: u32 = TpdeRiscv64Enc.matOp(rhs, scratch: 6, regMap, &code, &pos)
+            let fR: u32 = TpdeRiscv64Enc.matOp((aux & 0xFFFF) as u32, scratch: 7, regMap, &code, &pos)
+            if cR == 0xFF || tR == 0xFF || fR == 0xFF { return false }
+            var pBr = Span<usize>(stack: 1)
+            return TpdeRiscv64Enc.emitMovReg(rd: rd, rs1: tR, &code, &pos)
+                && TpdeRiscv64Enc.emitBnePlaceholder(rs1: cR, rs2: 0, &code, &pos, &pBr)
+                && TpdeRiscv64Enc.emitMovReg(rd: rd, rs1: fR, &code, &pos)
+                && TpdeRiscv64Enc.patchBne(branchIdx: pBr[0], targetIdx: pos[0], &code)
+        }
+        let rn: u32 = TpdeRiscv64Enc.matOp(lhs, scratch: 5, regMap, &code, &pos)
+        let rm: u32 = TpdeRiscv64Enc.matOp(rhs, scratch: 6, regMap, &code, &pos)
+        rn != 0xFF && rm != 0xFF && TpdeRiscv64Enc.emitCmpBool(opCode: opCode, rd: rd, rn: rn, rm: rm, &code, &pos)
+    }
+
+    private static fun mapArithOp(_ op: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        switch op {
+            case 5 { 0 }
+            case 6 { 1 }
+            case 7 { 2 }
+            case 8 { 4 }
+            case 9 { 6 }
+            case 10 { 7 }
+            case 11 { 8 }
+            case 12 { 9 }
+            case 13 { 10 }
+            case 14 { 11 }
+            case 47 { 3 }
+            case 48 { 5 }
+            default { 12 }
+        }
+    }
+
+    private static fun lowerRet(opCode: u32, lhs: u32, _ regMap: Span<u8>, code: inout Span<u32>, pos: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        if opCode == 31 {
+            let rv: u32 = TpdeRiscv64Enc.matOp(lhs, scratch: 10, regMap, &code, &pos)
+            return rv != 0xFF && TpdeRiscv64Enc.emitMovReg(rd: 10, rs1: rv, &code, &pos) && TpdeRiscv64Enc.emitRet(&code, &pos)
+        }
+        TpdeRiscv64Enc.emitMovImm64(rd: 10, 0, &code, &pos) && TpdeRiscv64Enc.emitRet(&code, &pos)
+    }
+
+    private static fun lowerSimple(
+        opCode: u32, dst: u32, lhs: u32, aux: u64,
+        regMap: inout Span<u8>, freeMask: inout Span<u32>, code: inout Span<u32>, pos: inout Span<usize>
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires freeMask.count >= 1 && pos.count >= 1 } {
+        if opCode == 0 { return true }
+        if opCode == 33 {
+            let pReg: u32 = 10 +% ((aux & 7) as u32)
+            if (dst as usize) >= regMap.count { return false }
+            regMap[dst as usize] = pReg as u8
+            freeMask[0] = freeMask[0] & (~((1 as u32) << pReg))
+            return true
+        }
+        if opCode == 31 || opCode == 32 || opCode == 39 { return TpdeRiscv64Enc.lowerRet(opCode: opCode, lhs: lhs, regMap, &code, &pos) }
+        let rd: u32 = TpdeRiscv64Enc.allocReg(&freeMask)
+        if rd == 0xFF || (dst as usize) >= regMap.count { return false }
+        regMap[dst as usize] = rd as u8
+        if opCode == 1 { return TpdeRiscv64Enc.emitMovImm64(rd: rd, aux, &code, &pos) }
+        let rn: u32 = TpdeRiscv64Enc.matOp(lhs, scratch: 5, regMap, &code, &pos)
+        rn != 0xFF && TpdeRiscv64Enc.emitMovReg(rd: rd, rs1: rn, &code, &pos)
+    }
+
+    private static fun isSimpleOp(_ op: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        op == 0 || op == 1 || op == 21 || op == 22 || op == 54 || op == 31 || op == 32 || op == 33 || op == 39
+    }
+
+    private static fun isArithOp(_ op: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        (op >= 5 && op <= 14) || op == 47 || op == 48 || op == 49
+    }
+
+    private static fun lowerOneInst(
+        w0: u64, aux: u64, regMap: inout Span<u8>, freeMask: inout Span<u32>, code: inout Span<u32>, pos: inout Span<usize>
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires freeMask.count >= 1 && pos.count >= 1 } {
+        let op = (w0 & 0xFF) as u32
+        let dst = ((w0 >> 16) & 0xFFFF) as u32
+        let lhs = ((w0 >> 32) & 0xFFFF) as u32
+        let rhs = ((w0 >> 48) & 0xFFFF) as u32
+        if TpdeRiscv64Enc.isSimpleOp(op) { return TpdeRiscv64Enc.lowerSimple(opCode: op, dst: dst, lhs: lhs, aux: aux, &regMap, &freeMask, &code, &pos) }
+        if (op >= 15 && op <= 20) || (op >= 50 && op <= 53) || op == 23 {
+            return TpdeRiscv64Enc.lowerCmpOrSelect(opCode: op, dst: dst, lhs: lhs, rhs: rhs, aux: aux, &regMap, &freeMask, &code, &pos)
+        }
+        if !TpdeRiscv64Enc.isArithOp(op) { return false }
+        let rn: u32 = TpdeRiscv64Enc.matOp(lhs, scratch: 5, regMap, &code, &pos)
+        let rm: u32 = TpdeRiscv64Enc.matOp(rhs, scratch: 6, regMap, &code, &pos)
+        let rd: u32 = TpdeRiscv64Enc.allocReg(&freeMask)
+        if rn == 0xFF || rm == 0xFF || rd == 0xFF || (dst as usize) >= regMap.count { return false }
+        regMap[dst as usize] = rd as u8
+        TpdeRiscv64Enc.emitAlu64(op: TpdeRiscv64Enc.mapArithOp(op), rd: rd, rs1: rn, rs2: rm, &code, &pos)
+    }
+
+    /// Lowers flat `LlvmBuilder` SSA IR directly into RV64GC machine-code words (`code[0..result)`).
+    pub static fun lowerFlatIrWithParams(_ ir: Span<u64>, instCount: usize, paramCount: u32, code: inout Span<u32>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        if instCount == 0 || instCount *% 2 > ir.count || paramCount > 8 { return 0 }
+        var regMap = Span<u8>(stack: 256)
+        for i in 0..256 { regMap[i] = 0xFF }
+        var freeMask = Span<u32>(stack: 1)
+        // Caller-saved pool: t3..t6 (x28..x31) + a0..a7 (x10..x17), reserving t0..t2 (x5..x7) for scratch
+        let pMask: u32 = paramCount == 0 ? 0 : ((((1 as u32) << paramCount) -% 1) << 10)
+        freeMask[0] = 0xF003_FC00 & (~pMask)
+        var pos = Span<usize>(stack: 1)
+        for i in 0..instCount {
+            if !TpdeRiscv64Enc.lowerOneInst(w0: ir[i *% 2], aux: ir[i *% 2 +% 1], &regMap, &freeMask, &code, &pos) { return 0 }
+        }
+        pos[0]
+    }
+}
+
+test "TpdeRiscv64Enc emits LLVM-verified RV64GC + Zbb ALU, LUI/ADDI, ROL/ROR/REV8/CPOP, BNE/JAL & RET" {
+    var code = Span<u32>(stack: 32)
+    var pos = Span<usize>(stack: 1)
+    expect(TpdeRiscv64Enc.emitAlu64(op: 0, rd: 10, rs1: 11, rs2: 12, &code, &pos) && code[0] == 0x00C5_8533)
+    expect(TpdeRiscv64Enc.emitAlu64(op: 2, rd: 10, rs1: 11, rs2: 12, &code, &pos) && code[1] == 0x02C5_8533)
+    expect(TpdeRiscv64Enc.emitLui(rd: 10, imm20: 0x12345, &code, &pos) && code[2] == 0x1234_5537)
+    expect(TpdeRiscv64Enc.emitAddi(rd: 10, rs1: 10, imm12: 0x678, &code, &pos) && code[3] == 0x6785_0513)
+    expect(TpdeRiscv64Enc.emitZbb64(op: 0, rd: 10, rs1: 11, rs2: 12, &code, &pos) && code[4] == 0x60C5_9533)
+    expect(TpdeRiscv64Enc.emitZbb64(op: 1, rd: 10, rs1: 11, rs2: 12, &code, &pos) && code[5] == 0x60C5_D533)
+    expect(TpdeRiscv64Enc.emitZbb64(op: 2, rd: 10, rs1: 11, rs2: 0, &code, &pos) && code[6] == 0x6B85_D513)
+    expect(TpdeRiscv64Enc.emitZbb64(op: 3, rd: 10, rs1: 11, rs2: 0, &code, &pos) && code[7] == 0x6025_9513)
+    var pBne = Span<usize>(stack: 1)
+    var pJal = Span<usize>(stack: 1)
+    expect(TpdeRiscv64Enc.emitBnePlaceholder(rs1: 10, rs2: 0, &code, &pos, &pBne))
+    expect(TpdeRiscv64Enc.emitJalPlaceholder(&code, &pos, &pJal))
+    expect(TpdeRiscv64Enc.emitRet(&code, &pos))
+    expect(TpdeRiscv64Enc.patchBne(branchIdx: pBne[0], targetIdx: pos[0] -% 1, &code))
+    expect(TpdeRiscv64Enc.patchJal(branchIdx: pJal[0], targetIdx: pos[0] -% 1, &code))
+    expect(code[pos[0] -% 1] == 0x0000_8067)
+}

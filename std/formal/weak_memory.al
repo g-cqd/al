@@ -315,8 +315,9 @@ pub struct WeakMemoryChecker: Sendable {
     }
 }
 
-/// C-ABI / `CAlBootstrap` entry point delegating directly to [[WeakMemoryChecker.explore]].
-pub fun al_weak_memory_explore(
+/// C-ABI / `CAlBootstrap` entry point (`al_weak_memory_explore`) delegating directly to [[WeakMemoryChecker.explore]].
+@export("al_weak_memory_explore")
+pub fun weakMemoryExploreExport(
     _ events: Span<u32>,
     numEvents: usize,
     numLocs: usize,

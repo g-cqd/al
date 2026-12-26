@@ -5,7 +5,7 @@
 ///   clean page-cache pages directly without triggering copy-on-write anonymous page duplication.
 /// - Exposes explicit `madvise(MADV_WILLNEED / MADV_DONTNEED / MADV_SEQUENTIAL)` for MoE expert prefetching
 ///   and cold slab eviction, plus `mlock` / `munlock` for resident pinning.
-/// - Verified `proven mod` with `@trusted_boundary("posix")` + `spec { effects io.fs, io.mmap }` on the
+/// - Verified `proven mod` with `@trustedBoundary("posix")` + `spec { effects io.fs, io.mmap }` on the
 ///   OS `mmap` boundary helper; pure `al.std.ml.gguf_safetensors` validates headers before any tensor read.
 ///
 /// ```al
@@ -74,7 +74,7 @@ pub linear struct MappedWeightFile {
     pub var rawAddress: u64 { self.baseAddr }
 
     /// Maps `path` read-only and shared (`PROT_READ | MAP_SHARED`), closing the descriptor immediately after `mmap`.
-    @trusted_boundary("posix")
+    @trustedBoundary("posix")
     pub static fun openReadOnlyShared(_ path: Str) -> MappedWeightFile
     spec { effects io.fs, io.mmap } {
         let fd: i32 = open(path, MmapFlags.openReadOnlyFlags, 0)

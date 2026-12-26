@@ -203,19 +203,20 @@ pub struct SemaMeta {
         h
     }
 
-    /// Allocates 10-word stride when `syms.count >= 40_960` (4096, 8192, or 16384 slots with full 8-bit params, defaults & 16-bit label hashes),
-    /// 8-word stride when `syms.count >= 16_384`, or 4-word stride for small legacy tables.
+    /// Returns the canonical 10-word `SemaTable` stride (full 8-bit params, defaults, 16-bit label hashes, and word-9 flags/fileIdHi).
     pub static fun symStride(_ syms: Span<u64>) -> usize {
-        syms.count >= 40_960 ? 10 : (syms.count >= 16_384 ? 8 : 4)
+        let _unused: usize = syms.count
+        10
     }
     pub static fun symbolFlags(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
-        let base: usize = ((symbolIndex as usize) *% SemaMeta.symStride(syms)) +% 1
+        let base: usize = ((symbolIndex as usize) *% 10) +% 1
         base < syms.count ? SemaMeta.metadataFlags(syms[base]) : 0
     }
 
     /// Stamps the high 8 bits (`fileId >> 8`) of a 16-bit `fileIdentifier` into word 9 bits `24..31`.
     pub static fun stampFileIdHi(syms: inout Span<u64>, sbase: usize, stride: usize, fileId: u32) {
-        if stride >= 10 && sbase +% 9 < syms.count {
+        let _st: usize = stride
+        if sbase +% 9 < syms.count {
             syms[sbase +% 9] = (syms[sbase +% 9] & 0xFFFF_FFFF_00FF_FFFF) | ((((fileId >> 8) & 0xFF) as u64) << 24)
         }
     }
@@ -226,16 +227,12 @@ pub struct SemaMeta {
         if ownerPrefHash == 0 || symCount == 0 {
             return 0xFFFF_FFFF
         }
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 {
-            return 0xFFFF_FFFF
-        }
         let key: u64 = (ownerPrefHash *% 0xCE96_5057_AFF6_957B) ^ 0x2E
         let s: u32 = SemaMeta.lookup(syms, symbolCount: symCount, key)
         if s == 0xFFFF_FFFF {
             return 0xFFFF_FFFF
         }
-        let b: usize = (s as usize) *% stride
+        let b: usize = (s as usize) *% 10
         (b +% 8 < syms.count && SemaMeta.metadataFlags(syms[b +% 1]) == 0x20 && syms[b +% 8] == ownerPrefHash) ? s : 0xFFFF_FFFF
     }
 
@@ -244,20 +241,19 @@ pub struct SemaMeta {
         fileCount > 200 ? 655_360 : (fileCount > 64 ? 163_840 : 40_960)
     }
 
-    /// Computes power-of-2 open-addressed slot mask (`2047`..`65535`) from `syms.count`.
+    /// Computes power-of-2 open-addressed slot mask (`2047`..`65535`) for stride-10 `SemaTable`.
     pub static fun symMask(_ syms: Span<u64>) -> usize {
-        syms.count >= 655_360 ? 65_535 : (syms.count >= 163_840 ? 16_383 : (syms.count >= 81_920 ? 8191 : (syms.count >= 32_768 ? 4095 : 2047)))
+        syms.count >= 655_360 ? 65_535 : (syms.count >= 163_840 ? 16_383 : (syms.count >= 81_920 ? 8191 : (syms.count >= 40_960 ? 4095 : 2047)))
     }
 
-    /// Computes a nonzero 16-bit FNV-1a label hash (`1..65535`) for parameter/argument matching, or `0` for `_`/unlabeled.
+    /// Looks up symbol slot index for `hash` in stride-10 `SemaTable` (open-addressed when `syms.count >= 20_480`, linear for tiny test tables).
     pub static fun lookup(_ syms: Span<u64>, symbolCount: u32, _ hash: u64) -> u32 {
         let key: u64 = hash != 0 ? hash : 1
-        let stride: usize = SemaMeta.symStride(syms)
-        if syms.count >= 8192 {
+        if syms.count >= 20_480 {
             let mask: usize = SemaMeta.symMask(syms)
             var probe: usize = (key as usize) & mask
             for _ in 0..65_536 {
-                let k: u64 = syms[probe *% stride]
+                let k: u64 = syms[probe *% 10]
                 if k == key {
                     return probe as u32
                 }
@@ -270,7 +266,7 @@ pub struct SemaMeta {
         }
         let n = symbolCount as usize
         for i in 0..n {
-            let base: usize = i *% stride
+            let base: usize = i *% 10
             if base < syms.count && syms[base] == key {
                 return i as u32
             }
@@ -374,14 +370,13 @@ pub struct SemaMeta {
     }
 
     pub static fun findInsertSlot(_ syms: Span<u64>, _ key: u64, fallbackIndex: usize) -> usize {
-        if syms.count < 8192 {
+        if syms.count < 20_480 {
             return fallbackIndex
         }
-        let stride: usize = SemaMeta.symStride(syms)
         let mask: usize = SemaMeta.symMask(syms)
         var probe: usize = (key as usize) & mask
         for _ in 0..65_536 {
-            let k: u64 = syms[probe *% stride]
+            let k: u64 = syms[probe *% 10]
             if k == 0 || k == key {
                 return probe
             }

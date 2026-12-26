@@ -75,34 +75,27 @@ pub struct SemaDefaults {
         (fl & 0xE0) != 0 ? raw : (raw & 0x0F)
     }
 
-    /// Returns the number of parameters with default values on a function symbol (`0..15`).
+    /// Returns `true` iff default-slot `defIndex` (`0..5`) holds a valid scalar default in stride-10 `syms`.
     pub static fun symbolDefaultIsValid(_ syms: Span<u64>, _ symbolIndex: u32, _ defIndex: usize) -> bool {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 || defIndex >= 6 {
+        if defIndex >= 6 {
             return false
         }
-        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        let wordIdx: usize = ((symbolIndex as usize) *% 10) +% 9
         wordIdx < syms.count && ((syms[wordIdx] >> ((32 +% defIndex) as u64)) & 1) != 0
     }
 
-    /// Extracts parameter `p_idx`'s full 8-bit `SemaTy` tag from symbol `sym_idx` (or 4-bit in legacy small tables).
+    /// Returns `true` iff symbol `symbolIndex` is a compile-time constant (`static let` / module `let`).
     pub static fun symbolIsConstant(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 {
-            return false
-        }
-        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        let wordIdx: usize = ((symbolIndex as usize) *% 10) +% 9
         wordIdx < syms.count && ((syms[wordIdx] >> 38) & 1) != 0
     }
 
-    /// Marks computed-property accessors in `syms[sbase+9]`: bit `Wire.symGetterBit` getter (`Wire.funGetterFlag`), bit 43 setter (`aux 0x2000`).
-    /// Accessors take no defaults, so bits 32..47 carry no default-validity data for them.
+    /// Returns the packed 32-bit default value for default-slot `defIndex` (`0..5`).
     pub static fun symbolDefaultValue(_ syms: Span<u64>, _ symbolIndex: u32, _ defIndex: usize) -> u32 {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 || defIndex >= 6 {
+        if defIndex >= 6 {
             return 0
         }
-        let sbase: usize = (symbolIndex as usize) *% stride
+        let sbase: usize = (symbolIndex as usize) *% 10
         let wordIdx: usize = sbase +% 5 +% (defIndex / 2)
         if wordIdx >= syms.count {
             return 0
@@ -332,12 +325,13 @@ pub struct SemaDefaults {
     }
 
     /// Packs up to 6 default parameter values, 16-bit label hashes, and scalar validity bitmask
-    /// directly into `syms[sbase+5..9]` when `stride == 10`.
+    /// directly into `syms[sbase+5..9]` (canonical stride-10 layout).
     pub static fun storeDefaults(
         _ pOffset: usize, _ pCount: u32, _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ packedParams: Span<u64>, ownerToken: u32, sbase: usize, stride: usize, syms: inout Span<u64>, symbolState: inout Span<u32>
     ) {
-        if stride < 10 || sbase +% 9 >= syms.count {
+        let _st: usize = stride
+        if sbase +% 9 >= syms.count {
             return
         }
         let fnKey: u64 = syms[sbase]
@@ -390,22 +384,17 @@ pub struct SemaDefaults {
         _ pOffset: usize, _ pCount: u32, _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symCount: u32, ownerToken: u32, stride: usize, isNative: bool, out: inout Span<u64>
     ) {
+        let _st: usize = stride
         var lo: u64 = 0
         var hi: u64 = 0
         let n: usize = (pCount as usize) <= 16 ? (pCount as usize) : 16
         for i in 0..n {
             if pOffset +% i < extra.count {
                 let pty: u32 = SemaMeta.resolvePackedParamTy(src, tokens, ast, syms, symCount: symCount, ownerToken: ownerToken, pnode: extra[pOffset +% i], isNative: isNative)
-                if stride >= 8 {
-                    if i < 8 {
-                        lo = lo | (((pty & 0xFF) as u64) << ((i *% 8) as u64))
-                    }
-                    else {
-                        hi = hi | (((pty & 0xFF) as u64) << (((i -% 8) *% 8) as u64))
-                    }
+                if i < 8 {
+                    lo = lo | (((pty & 0xFF) as u64) << ((i *% 8) as u64))
                 } else {
-                    let pt4: u32 = pty == 16 ? 15 : (pty & 0xF)
-                    lo = lo | ((pt4 as u64) << ((i *% 4) as u64))
+                    hi = hi | (((pty & 0xFF) as u64) << (((i -% 8) *% 8) as u64))
                 }
             }
         }

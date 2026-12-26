@@ -28,30 +28,7 @@ pub struct PropertyWrapperSynth {
     }
 
     private static fun collectWrappers(_ src: Span<u8>, wOffs: inout Span<u32>, wLens: inout Span<u32>) -> usize {
-        var nW: usize = 0
-        var pos: usize = 0
-        for pos < src.count && nW < wOffs.count limit 65_536 {
-            let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
-            let p: usize = SynthCore.skipHorizWs(src, pos0: pos, hi: le)
-            if p < le && SynthCore.matchAt(src, at: p, hi: le, b"@propertyWrapper") {
-                var j: usize = le
-                for j +% 7 < src.count limit 128 {
-                    if SynthCore.matchAt(src, at: j, hi: src.count, b"struct ") {
-                        let ns: usize = SynthCore.skipWs(src, pos0: j +% 7, hi: src.count)
-                        let ne: usize = SynthCore.scanIdentEnd(src, pos0: ns, hi: src.count)
-                        if ne > ns {
-                            wOffs[nW] = ns as u32
-                            wLens[nW] = (ne -% ns) as u32
-                            nW +%= 1
-                        }
-                        break
-                    }
-                    j +%= 1
-                }
-            }
-            pos = le < src.count ? (le +% 1) : src.count
-        }
-        nW
+        SynthCore.collectAnnotatedStructNames(src, b"propertyWrapper", &wOffs, &wLens)
     }
 
     private static fun findWrapperIdx(_ src: Span<u8>, lo: usize, hi: usize, _ wOffs: Span<u32>, _ wLens: Span<u32>, nW: usize) -> usize {

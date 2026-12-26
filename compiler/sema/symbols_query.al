@@ -2,7 +2,7 @@
 ///
 /// Resolves types (`u8`..`usize`, `bool`, `void`, `Str`, `Span<T>`) and indexes all top-level
 /// functions and `struct` static methods into a flat L1-resident `Span<u64>` symbol table
-/// (stride-4 words per symbol: `[name_hash, meta, node_and_file, packed_param_types]`).
+/// (canonical stride-10 words per symbol).
 proven mod compiler.sema.symbols_query
 
 use compiler.sema.symbols_defaults
@@ -57,11 +57,10 @@ pub struct SemaQuery {
 
     /// Returns the 16-bit parameter label hash for default-slot `defIndex` (`0..11`).
     pub static fun symbolDefaultLabelHash(_ syms: Span<u64>, _ symbolIndex: u32, _ defIndex: usize) -> u32 {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 || defIndex >= 6 {
+        if defIndex >= 6 {
             return 0
         }
-        let sbase: usize = (symbolIndex as usize) *% stride
+        let sbase: usize = (symbolIndex as usize) *% 10
         let wordIdx: usize = sbase +% (defIndex < 4 ? 8 : 9)
         if wordIdx >= syms.count {
             return 0
@@ -86,17 +85,13 @@ pub struct SemaQuery {
         SemaDefaults.symbolDefaultIsValid(syms, symbolIndex, defIndex)
     }
 
-    /// Returns the packed 32-bit default value for default-slot `defIndex` (`0..5`, matching trailing default params).
+    /// Returns the 16-bit non-trailing default-parameter bitmask (`0` when all defaults are trailing).
     pub static fun symbolNonTrailingDefaultMask(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 {
-            return 0
-        }
-        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        let wordIdx: usize = ((symbolIndex as usize) *% 10) +% 9
         wordIdx < syms.count ? (((syms[wordIdx] >> 48) & 0xFFFF) as u32) : 0
     }
 
-    /// Returns the 16-bit parameter label hash for default-slot `defIndex` (`0..5`), or `0` if unlabeled.
+    /// Returns the flattened word width of a struct field (`1` default).
     pub static fun symbolFieldWordWidth(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
         let w: u32 = SemaIndex.symbolStructWordWidth(syms, symbolIndex)
         w > 0 ? w : 1
@@ -104,31 +99,25 @@ pub struct SemaQuery {
 
     /// Returns the number of default-initialized stored fields in struct symbol `symbolIndex`.
     pub static fun symbolStructDefaultFieldCount(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 {
-            return 0
-        }
-        let idx: usize = ((symbolIndex as usize) *% stride) +% 9
+        let idx: usize = ((symbolIndex as usize) *% 10) +% 9
         idx < syms.count ? (((syms[idx] >> 48) & 0xFF) as u32) : 0
     }
 
     /// Returns the flattened starting word offset for field index `fidx` (`0..7`) of a struct symbol.
     pub static fun symbolStructFieldOffset(_ syms: Span<u64>, _ symbolIndex: u32, _ fidx: usize) -> u32 {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 || fidx >= 8 {
+        if fidx >= 8 {
             return fidx as u32
         }
-        let idx: usize = ((symbolIndex as usize) *% stride) +% 6
+        let idx: usize = ((symbolIndex as usize) *% 10) +% 6
         idx < syms.count ? (((syms[idx] >> ((fidx *% 8) as u64)) & 0xFF) as u32) : (fidx as u32)
     }
 
     /// Returns the flattened word width for field index `fidx` (`0..7`) of a struct symbol (`1` default).
     pub static fun symbolStructFieldWidth(_ syms: Span<u64>, _ symbolIndex: u32, _ fidx: usize) -> u32 {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 || fidx >= 8 {
+        if fidx >= 8 {
             return 1
         }
-        let idx: usize = ((symbolIndex as usize) *% stride) +% 7
+        let idx: usize = ((symbolIndex as usize) *% 10) +% 7
         if idx >= syms.count {
             return 1
         }
@@ -136,77 +125,72 @@ pub struct SemaQuery {
         w > 0 ? w : 1
     }
 
-    /// Returns `true` iff symbol `symbolIndex` is a compile-time `static let` / module-level `let` constant.
+    /// Returns `true` iff symbol `symbolIndex` has a `consuming` receiver (`symOwnedReceiverBit`).
     pub static fun symbolConsumesReceiver(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 || symbolIndex == 0xFFFF_FFFF {
+        if symbolIndex == 0xFFFF_FFFF {
             return false
         }
-        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        let wordIdx: usize = ((symbolIndex as usize) *% 10) +% 9
         wordIdx < syms.count && ((syms[wordIdx] >> Wire.symOwnedReceiverBit) & 1) != 0
     }
 
     /// Returns `true` iff symbol `symbolIndex` has an exclusive `mutating` receiver (`symMutatingSelfBit`).
     pub static fun symbolMutatesReceiver(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 || symbolIndex == 0xFFFF_FFFF {
+        if symbolIndex == 0xFFFF_FFFF {
             return false
         }
-        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        let wordIdx: usize = ((symbolIndex as usize) *% 10) +% 9
         wordIdx < syms.count && ((syms[wordIdx] >> Wire.symMutatingSelfBit) & 1) != 0
     }
 
     /// Returns the stored hash key at word 0 of symbol `symbolIndex` (for per-param enum prefix lookups).
     pub static fun symbolKey(_ syms: Span<u64>, _ symbolIndex: u32) -> u64 {
-        let base: usize = (symbolIndex as usize) *% SemaMeta.symStride(syms)
+        let base: usize = (symbolIndex as usize) *% 10
         base < syms.count ? syms[base] : 0
     }
 
     /// Returns the stored word 3 value of symbol `symbolIndex` (used for packed param enum owner prefix hash).
     pub static fun symbolPackedWord(_ syms: Span<u64>, _ symbolIndex: u32) -> u64 {
-        let base: usize = ((symbolIndex as usize) *% SemaMeta.symStride(syms)) +% 3
+        let base: usize = ((symbolIndex as usize) *% 10) +% 3
         base < syms.count ? syms[base] : 0
     }
 
     /// Returns the AST declaration node index stored in word 2 low 32 bits for symbol `symbolIndex`.
     pub static fun symbolNode(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
-        let base: usize = ((symbolIndex as usize) *% SemaMeta.symStride(syms)) +% 2
+        let base: usize = ((symbolIndex as usize) *% 10) +% 2
         base < syms.count ? ((syms[base] & 0xFFFF_FFFF) as u32) : 0
     }
 
     /// Returns the stored name (or synthesized `init` overload) token for `init` symbol `symbolIndex`.
     pub static fun symbolNameToken(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
-        let base: usize = ((symbolIndex as usize) *% SemaMeta.symStride(syms)) +% 2
+        let base: usize = ((symbolIndex as usize) *% 10) +% 2
         base < syms.count ? ((syms[base] >> 32) as u32) : 0
     }
 
     /// Returns `true` iff struct symbol `symbolIndex` was declared `linear` (bit 45).
     pub static fun symbolIsLinearType(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 || symbolIndex == 0xFFFF_FFFF {
+        if symbolIndex == 0xFFFF_FFFF {
             return false
         }
-        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        let wordIdx: usize = ((symbolIndex as usize) *% 10) +% 9
         wordIdx < syms.count && ((syms[wordIdx] >> Wire.symLinearTypeBit) & 1) != 0
     }
 
     /// Returns `true` iff struct symbol `symbolIndex` was declared `local` (non-escaping, bit 53).
     pub static fun symbolIsLocalType(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 || symbolIndex == 0xFFFF_FFFF {
+        if symbolIndex == 0xFFFF_FFFF {
             return false
         }
-        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        let wordIdx: usize = ((symbolIndex as usize) *% 10) +% 9
         wordIdx < syms.count && ((syms[wordIdx] >> Wire.symLocalTypeBit) & 1) != 0
     }
 
     /// Returns `true` iff function symbol `symbolIndex` uses the zero-global register `throws(E)` ABI (`%al_throw`).
     pub static fun symbolUsesRegThrows(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 || symbolIndex == 0xFFFF_FFFF {
+        if symbolIndex == 0xFFFF_FFFF {
             return false
         }
-        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        let wordIdx: usize = ((symbolIndex as usize) *% 10) +% 9
         wordIdx < syms.count && ((syms[wordIdx] >> Wire.symRegThrowsBit) & 1) != 0
     }
 
@@ -247,21 +231,19 @@ pub struct SemaQuery {
 
     /// Returns `true` iff symbol `symbolIndex` is an auto-synthesized `operator ==` (eligible for branchless POD IR).
     pub static fun symbolIsSynthEq(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
-        let stride: usize = SemaMeta.symStride(syms)
-        if symbolIndex == 0xFFFF_FFFF || stride < 10 {
+        if symbolIndex == 0xFFFF_FFFF {
             return false
         }
-        let idx: usize = ((symbolIndex as usize) *% stride) +% 9
+        let idx: usize = ((symbolIndex as usize) *% 10) +% 9
         idx < syms.count && ((syms[idx] >> Wire.symSynthEqBit) & 1) != 0
     }
 
     /// Returns `true` iff symbol `symbolIndex` is an auto-synthesized `fun hash(into:)` (eligible for inline register POD hashing).
     pub static fun symbolIsSynthHash(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
-        let stride: usize = SemaMeta.symStride(syms)
-        if symbolIndex == 0xFFFF_FFFF || stride < 10 {
+        if symbolIndex == 0xFFFF_FFFF {
             return false
         }
-        let idx: usize = ((symbolIndex as usize) *% stride) +% 9
+        let idx: usize = ((symbolIndex as usize) *% 10) +% 9
         idx < syms.count && ((syms[idx] >> Wire.symSynthHashBit) & 1) != 0
     }
 
@@ -271,7 +253,7 @@ pub struct SemaQuery {
         if s == 0xFFFF_FFFF {
             return false
         }
-        let b: usize = (s as usize) *% SemaMeta.symStride(syms)
+        let b: usize = (s as usize) *% 10
         b +% 9 < syms.count && ((syms[b +% 9] >> bit) & 1) != 0
     }
 
@@ -281,7 +263,7 @@ pub struct SemaQuery {
         if s == 0xFFFF_FFFF {
             return false
         }
-        let b: usize = (s as usize) *% SemaMeta.symStride(syms)
+        let b: usize = (s as usize) *% 10
         b +% 9 < syms.count && ((syms[b +% 9] >> Wire.symSendableBit) & 1) == 0
     }
 
@@ -291,7 +273,7 @@ pub struct SemaQuery {
         if s == 0xFFFF_FFFF {
             return 0
         }
-        let b: usize = (s as usize) *% SemaMeta.symStride(syms)
+        let b: usize = (s as usize) *% 10
         if b +% 9 >= syms.count || ((syms[b +% 9] >> Wire.symPodEqHashBit) & 1) == 0 {
             return 0
         }
@@ -301,87 +283,65 @@ pub struct SemaQuery {
 
     /// Returns `true` iff symbol `symbolIndex` is a computed-property getter (`var name: T { ... }`).
     pub static fun symbolIsComputedGetter(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 || symbolIndex == 0xFFFF_FFFF {
+        if symbolIndex == 0xFFFF_FFFF {
             return false
         }
-        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        let wordIdx: usize = ((symbolIndex as usize) *% 10) +% 9
         wordIdx < syms.count && ((syms[wordIdx] >> Wire.symGetterBit) & 1) != 0
     }
 
     /// Returns `true` iff symbol `symbolIndex` is a computed-property getter or setter (never callable as a method).
     pub static fun symbolIsComputedAccessor(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 || symbolIndex == 0xFFFF_FFFF {
+        if symbolIndex == 0xFFFF_FFFF {
             return false
         }
-        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        let wordIdx: usize = ((symbolIndex as usize) *% 10) +% 9
         wordIdx < syms.count && ((syms[wordIdx] >> Wire.symGetterBit) & 3) != 0
     }
 
     /// Returns `true` iff a `.name` dot-alias slot had colliding constant declarations from multiple types.
     pub static fun symbolIsAmbiguousDot(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 {
-            return false
-        }
-        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        let wordIdx: usize = ((symbolIndex as usize) *% 10) +% 9
         wordIdx < syms.count && ((syms[wordIdx] >> 40) & 1) != 0
     }
 
     /// Returns `true` iff a struct symbol contains a cyclic or >32-word value layout (RT-43).
     pub static fun symbolStructHasCycle(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 {
-            return false
-        }
-        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        let wordIdx: usize = ((symbolIndex as usize) *% 10) +% 9
         wordIdx < syms.count && ((syms[wordIdx] >> 41) & 1) != 0
     }
 
     /// Returns `true` iff a constant declaration failed static type/clash validation.
     pub static fun symbolConstHasError(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 {
-            return false
-        }
-        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        let wordIdx: usize = ((symbolIndex as usize) *% 10) +% 9
         wordIdx < syms.count && ((syms[wordIdx] >> 39) & 1) != 0
     }
 
     /// Returns the `ownerToken` stored in metadata of symbol `symbolIndex`.
     pub static fun symbolOwnerToken(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
-        let base: usize = ((symbolIndex as usize) *% SemaMeta.symStride(syms)) +% 1
+        let base: usize = ((symbolIndex as usize) *% 10) +% 1
         base < syms.count ? SemaMeta.metadataOwnerToken(syms[base]) : 0xFFFF_FFFF
     }
 
     /// Returns the return struct's `ownerToken` for a same-file struct-typed constant, or `0xFFFF_FFFF`.
     pub static fun symbolConstReturnOwnerToken(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 {
-            return 0xFFFF_FFFF
-        }
-        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 8
+        let wordIdx: usize = ((symbolIndex as usize) *% 10) +% 8
         if wordIdx >= syms.count || syms[wordIdx] == 0 {
             return 0xFFFF_FFFF
         }
         (syms[wordIdx] & 0xFFFF_FFFF) as u32
     }
 
-    /// Returns `true` iff default-slot `defIndex` (`0..5`) holds an exact scalar default value.
+    /// Extracts parameter `pIndex`'s full 8-bit `SemaTy` tag from stride-10 `syms`.
     pub static fun symbolParameterType(_ syms: Span<u64>, _ symbolIndex: u32, _ pIndex: usize) -> u32 {
-        let stride: usize = SemaMeta.symStride(syms)
-        let sbase: usize = (symbolIndex as usize) *% stride
+        let sbase: usize = (symbolIndex as usize) *% 10
         if pIndex >= 16 || sbase +% 3 >= syms.count {
             return SemaTy.typeU64
         }
-        if stride >= 8 {
-            if pIndex < 8 {
-                return ((syms[sbase +% 3] >> ((pIndex *% 8) as u64)) & 0xFF) as u32
-            }
-            return sbase +% 4 < syms.count ? (((syms[sbase +% 4] >> (((pIndex -% 8) *% 8) as u64)) & 0xFF) as u32) : SemaTy.typeU64
+        if pIndex < 8 {
+            return ((syms[sbase +% 3] >> ((pIndex *% 8) as u64)) & 0xFF) as u32
         }
-        ((syms[sbase +% 3] >> ((pIndex *% 4) as u64)) & 0xF) as u32
+        sbase +% 4 < syms.count ? (((syms[sbase +% 4] >> (((pIndex -% 8) *% 8) as u64)) & 0xFF) as u32) : SemaTy.typeU64
     }
 }
 

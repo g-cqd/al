@@ -16,6 +16,8 @@ use compiler.lexer.token
 use compiler.tpde.arm64
 use compiler.tpde.jit
 use compiler.tpde.macho
+use compiler.tpde.riscv64
+use compiler.tpde.x86_64
 
 /// Zero-LLVM single-pass ARM64 TPDE lowering & `MAP_JIT` execution driver.
 pub struct DriverTpde {
@@ -220,6 +222,46 @@ pub struct DriverTpde {
         DriverTpde.lowerFlatIrToArm64WithParams(ir, instCount: instCount, paramCount: 0, &code)
     }
 
+    /// Lowers flat `LlvmBuilder` SSA IR directly into SysV AMD64 (`x86_64`) machine code bytes (`t708`).
+    pub static fun lowerFlatIrToX64WithParams(_ ir: Span<u64>, instCount: usize, paramCount: u32, code: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        TpdeX64Enc.lowerFlatIrWithParams(ir, instCount: instCount, paramCount: paramCount, &code)
+    }
+
+    /// Lowers flat `LlvmBuilder` SSA IR directly into SysV AMD64 (`x86_64`) machine code bytes (`0` params).
+    pub static fun lowerFlatIrToX64(_ ir: Span<u64>, instCount: usize, code: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        TpdeX64Enc.lowerFlatIrWithParams(ir, instCount: instCount, paramCount: 0, &code)
+    }
+
+    /// Lowers flat `LlvmBuilder` SSA IR directly into RISC-V 64 (`RV64GC`) machine code words (`t708`).
+    pub static fun lowerFlatIrToRiscv64WithParams(_ ir: Span<u64>, instCount: usize, paramCount: u32, code: inout Span<u32>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        TpdeRiscv64Enc.lowerFlatIrWithParams(ir, instCount: instCount, paramCount: paramCount, &code)
+    }
+
+    /// Lowers flat `LlvmBuilder` SSA IR directly into RISC-V 64 (`RV64GC`) machine code words (`0` params).
+    pub static fun lowerFlatIrToRiscv64(_ ir: Span<u64>, instCount: usize, code: inout Span<u32>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        TpdeRiscv64Enc.lowerFlatIrWithParams(ir, instCount: instCount, paramCount: 0, &code)
+    }
+
+    /// Emits a relocatable ELF64 `EM_X86_64` (62) `.o` buffer directly from flat `LlvmBuilder` IR (`t708`).
+    pub static fun tryEmitFastElf64X64Obj(_ ir: Span<u64>, instCount: usize, paramCount: u32, outObj: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var code = Span<u8>(stack: 1024)
+        let nBytes: usize = TpdeX64Enc.lowerFlatIrWithParams(ir, instCount: instCount, paramCount: paramCount, &code)
+        nBytes == 0 ? 0 : TpdeObj.writeElf64Bytes(arch: TpdeObj.archX64, code, byteCount: nBytes, &outObj)
+    }
+
+    /// Emits a relocatable ELF64 `EM_RISCV` (243) `.o` buffer directly from flat `LlvmBuilder` IR (`t708`).
+    pub static fun tryEmitFastElf64Riscv64Obj(_ ir: Span<u64>, instCount: usize, paramCount: u32, outObj: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var code = Span<u32>(stack: 512)
+        let nWords: usize = TpdeRiscv64Enc.lowerFlatIrWithParams(ir, instCount: instCount, paramCount: paramCount, &code)
+        nWords == 0 ? 0 : TpdeObj.writeElf64Object(arch: TpdeObj.archRiscv64, code, wordCount: nWords, &outObj)
+    }
+
     /// Zero-LLVM `--fast` / `al test` entrypoint: lowers flat `LlvmBuilder` IR to ARM64, runs it directly
     /// under Apple Silicon `MAP_JIT` (`TpdeJit`) with `(arg0, arg1)`, writes result to `outResult[0]`, and returns `0`.
     /// Returns **`-1`** cleanly when any op is unsupported or `MAP_JIT` is unavailable so the caller falls back to `libLLVM`!
@@ -398,12 +440,18 @@ test "DriverTpde compiles flat LlvmBuilder IR -> ARM64 -> MAP_JIT with ZERO libL
     expect(DriverTpde.tryCompileAndRunFast(ir, instCount: bst[0] as usize, argCount: 2, arg0: 4, arg1: 5, &out) == 0)
     expect(out[0] == 9)
 
-    // Also emit linkable ARM64 Mach-O MH_OBJECT directly from the same IR!
+    // Also emit linkable ARM64 Mach-O, x86_64 ELF64 (EM_X86_64=62), and RISC-V 64 ELF64 (EM_RISCV=243) objects!
     var obj = Span<u8>(stack: 1024)
     let oLen: usize = DriverTpde.tryEmitFastMachoObj(b"_tpde_fast_fn", ir, instCount: bst[0] as usize, &obj)
     expect(oLen >= 256 && obj[0] == 0xCF && obj[1] == 0xFA && obj[2] == 0xED && obj[3] == 0xFE)
+    let xLen: usize = DriverTpde.tryEmitFastElf64X64Obj(ir, instCount: bst[0] as usize, paramCount: 2, &obj)
+    expect(xLen >= 256 && obj[0] == 0x7F && obj[18] == 62)
+    let rLen: usize = DriverTpde.tryEmitFastElf64Riscv64Obj(ir, instCount: bst[0] as usize, paramCount: 2, &obj)
+    expect(rLen >= 256 && obj[0] == 0x7F && obj[18] == 243)
 
-    // Unsupported op (e.g. fadd=56) MUST cleanly return -1 so caller falls back to libLLVM!
+    // Unsupported op (e.g. fadd=56) MUST cleanly return -1 / 0 so caller falls back to libLLVM!
     LlvmBuilderCore.push(&ir, &bst, LlvmOp.fadd(), LlvmTy.f64(), dst: 99, lhs: pA, rhs: pB, aux: 0)
     expect(DriverTpde.tryCompileAndRunFast(ir, instCount: bst[0] as usize, argCount: 2, arg0: 1, arg1: 2, &out) == -1)
+    expect(DriverTpde.tryEmitFastElf64X64Obj(ir, instCount: bst[0] as usize, paramCount: 2, &obj) == 0)
+    expect(DriverTpde.tryEmitFastElf64Riscv64Obj(ir, instCount: bst[0] as usize, paramCount: 2, &obj) == 0)
 }

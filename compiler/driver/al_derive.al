@@ -102,8 +102,8 @@ pub struct DriverDerive {
         b < 128 && ((word >> ((b & 63) as u64)) & 1) != 0
     }
     private static fun isTrustedBoundaryAttrAt(_ src: Span<u8>, at i: usize, end: usize) -> bool {
-        i +% 17 <= end && (i +% 17 == end || !SynthCore.isIdentByte(src[i +% 17]))
-            && SynthCore.matchAt(src, at: i, hi: end, b"@trusted_boundary")
+        i +% 16 <= end && (i +% 16 == end || !SynthCore.isIdentByte(src[i +% 16]))
+            && SynthCore.matchAt(src, at: i, hi: end, b"@trustedBoundary")
     }
     private static fun isCompilerOnlyAttrAt(_ src: Span<u8>, at i: usize, end: usize) -> bool {
         if DriverDerive.isTrustedBoundaryAttrAt(src, at: i, end: end) { return true }
@@ -315,44 +315,6 @@ pub struct DriverDerive {
         }
     }
 
-    private static fun nthLineStart(_ src: Span<u8>, from cur: usize, lineNum: u32) -> usize {
-        var pos: usize = cur
-        var ln: u32 = 1
-        for pos < src.count && ln < lineNum limit 65_536 {
-            let nl: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
-            pos = nl < src.count ? (nl +% 1) : src.count
-            ln +%= 1
-        }
-        pos
-    }
-
-    private static fun isValidTrustedBoundaryLine(_ src: Span<u8>, lineStart: usize, lineEnd: usize) -> bool {
-        let p: usize = SynthCore.skipHorizWs(src, pos0: lineStart, hi: lineEnd)
-        if !DriverDerive.isTrustedBoundaryAttrAt(src, at: p, end: lineEnd) { return false }
-        let after: usize = p +% 17
-        if after < lineEnd && src[after] == '(' {
-            return SynthCore.findByte(src, from: after +% 1, hi: lineEnd, ch: ')') < lineEnd
-        }
-        true
-    }
-
-    /// Validates `@attributes` via `SynthCore.validateAttributes`, permitting `@trusted_boundary` / `@trusted_boundary("...")`
-    /// while preserving fail-closed rejection (with exact 1-based line number) for all unknown attributes.
-    pub static fun validateAttributesAllowTrusted(_ src: Span<u8>) -> u32 {
-        var cur: usize = 0
-        var baseLine: u32 = 0
-        for cur < src.count limit 256 {
-            let rel: u32 = SynthCore.validateAttributes(src[cur..src.count])
-            if rel == 0 { return 0 }
-            let ls: usize = DriverDerive.nthLineStart(src, from: cur, lineNum: rel)
-            let le: usize = SynthCore.findByte(src, from: ls, hi: src.count, ch: '\n')
-            if !DriverDerive.isValidTrustedBoundaryLine(src, lineStart: ls, lineEnd: le) { return baseLine +% rel }
-            cur = le < src.count ? (le +% 1) : src.count
-            baseLine +%= rel
-        }
-        0
-    }
-
     private static fun expandSourceTransforms(
         modeCode: u32, fi: usize, tail: inout Span<usize>,
         srcPool: inout Span<u8>, srcMeta: inout Span<u32>,
@@ -361,7 +323,7 @@ pub struct DriverDerive {
         let sOff = srcMeta[fi *% 2] as usize
         let sLen = srcMeta[fi *% 2 +% 1] as usize
         if DriverDerive.hasAnyLineAttr(srcPool, sOff: sOff, sLen: sLen) {
-            let badLine: u32 = DriverDerive.validateAttributesAllowTrusted(srcPool[sOff..(sOff +% sLen)])
+            let badLine: u32 = SynthCore.validateAttributes(srcPool[sOff..(sOff +% sLen)])
             if badLine > 0 {
                 DriverFS.printStr("al attr: unknown or invalid @attribute at line ")
                 DriverFS.printU32(badLine)
@@ -473,14 +435,16 @@ pub struct DriverDerive {
     }
 }
 
-test "DriverDerive fast pre-scan skips clean/@trusted_boundary files, expands @derive, and rejects @bogus_attr" {
+test "DriverDerive fast pre-scan skips clean/@trustedBoundary files, expands @derive, and rejects @bogus_attr" {
     expect(DriverDerive.shouldAutoExpand(modeCode: 6) && DriverDerive.shouldAutoExpand(modeCode: 11) && DriverDerive.shouldAutoExpand(modeCode: 16))
     expect(!DriverDerive.shouldAutoExpand(modeCode: 10) && !DriverDerive.shouldAutoExpand(modeCode: 18))
-    let clean: Span<u8> = b"mod m\n@inline(always)\n@budget(maxTraps: 0)\n@trusted_boundary(\"posix\")\npub fun add(_ a: u64, _ b: u64) -> u64 { a +% b }\n"
+    let clean: Span<u8> = b"mod m\n@inline(always)\n@budget(maxTraps: 0)\n@trustedBoundary(\"posix\")\npub fun add(_ a: u64, _ b: u64) -> u64 { a +% b }\n"
     expect(DriverDerive.scanFileFlags(modeCode: 6, clean, off: 0, len: clean.count) == 0)
-    expect(DriverDerive.validateAttributesAllowTrusted(clean) == 0)
-    let bogusAfter: Span<u8> = b"mod m\n@trusted_boundary(\"posix\")\n@bogus_attr\npub fun f() {}\n"
-    expect(DriverDerive.validateAttributesAllowTrusted(bogusAfter) == 3)
+    expect(SynthCore.validateAttributes(clean) == 0)
+    let bogusAfter: Span<u8> = b"mod m\n@trustedBoundary(\"posix\")\n@bogus_attr\npub fun f() {}\n"
+    expect(SynthCore.validateAttributes(bogusAfter) == 3)
+    let legacySnake: Span<u8> = b"mod m\n@trusted_boundary(\"posix\")\npub fun f() {}\n"
+    expect(SynthCore.validateAttributes(legacySnake) == 2)
     expect((DriverDerive.scanFileFlags(modeCode: 6, b"mod m\npub struct P: Equatable { pub let x: i64 }\n", off: 0, len: 47) & 2) != 0)
     expect((DriverDerive.scanFileFlags(modeCode: 6, b"mod m\n@propertyWrapper\npub struct W { pub var wrappedValue: i64 }\n", off: 0, len: 66) & 1) != 0)
     let src: Span<u8> = b"mod m\n@derive(Observable)\npub struct S {\n    pub var x: u64\n}\n"

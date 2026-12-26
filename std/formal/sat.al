@@ -324,10 +324,10 @@ pub struct SatSolver {
     }
 }
 
-/// Top-level C-ABI bootstrap entry point for `al` iterative SAT solving (`std/formal/sat.al`).
-pub fun al_sat_solve(
+/// Top-level C-ABI bootstrap entry point (`al_sat_solve`) for `al` iterative SAT solving (`std/formal/sat.al`).
+@export("al_sat_solve")
+pub fun satSolveExport(
     _ cnf: Span<u32>,
-    cnfLen: usize,
     numVars: usize,
     maxSteps: u32,
     assign: inout Span<u8>,
@@ -337,10 +337,10 @@ pub fun al_sat_solve(
 ) -> u32
 spec {
     effects no_alloc, no_recursion
-    requires cnfLen <= cnf.count && cnfLen <= 1_000_000_000 && numVars <= 1_000_000_000
+    requires cnf.count <= 1_000_000_000 && numVars <= 1_000_000_000
     ensures result <= 2
 } {
-    SatSolver.solve(cnf, cnfLen: cnfLen, numVars: numVars, maxSteps: maxSteps, &assign, &trail, &decStack, &markStack)
+    SatSolver.solve(cnf, cnfLen: cnf.count, numVars: numVars, maxSteps: maxSteps, &assign, &trail, &decStack, &markStack)
 }
 
 suite "std.formal.sat — al Iterative Zero-Alloc SAT Solver" {

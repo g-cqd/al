@@ -7,21 +7,8 @@ proven mod compiler.emit.result_builder_synth
 
 use compiler.emit.synth_core
 
-/// Stateless `@resultBuilder` desugaring pass.
+/// Stateless `@resultBuilder` desugaring pass (delegating text primitives directly to `SynthCore`).
 pub struct ResultBuilderSynth {
-    private static fun isIdentByte(_ b: u8) -> bool { SynthCore.isIdentByte(b) }
-    private static fun isWs(_ b: u8) -> bool { SynthCore.isWs(b) }
-    private static fun pushByte(_ b: u8, out: inout Span<u8>, pos: inout Span<usize>) { SynthCore.pushByte(b, &out, &pos) }
-    private static fun pushBytes(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) { SynthCore.pushBytes(s, &out, &pos) }
-    private static fun pushSlice(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) { SynthCore.pushSlice(src, lo: lo, hi: hi, &out, &pos) }
-    private static fun pushDigit(_ n: usize, out: inout Span<u8>, pos: inout Span<usize>) { SynthCore.pushUsize(n, &out, &pos) }
-    private static fun matchAt(_ src: Span<u8>, at idx: usize, hi: usize, _ pat: Span<u8>) -> bool { SynthCore.matchAt(src, at: idx, hi: hi, pat) }
-    private static fun isAtLineStart(_ src: Span<u8>, idx: usize, off: usize) -> bool { SynthCore.isAtLineStart(src, idx: idx, off: off) }
-    private static fun skipWs(_ src: Span<u8>, pos0: usize, hi: usize) -> usize { SynthCore.skipWs(src, pos0: pos0, hi: hi) }
-    private static fun trimEnd(_ src: Span<u8>, lo: usize, hi0: usize) -> usize { SynthCore.trimEndAllWs(src, lo: lo, hi0: hi0) }
-    private static fun scanIdentEnd(_ src: Span<u8>, pos0: usize, hi: usize) -> usize { SynthCore.scanIdentEnd(src, pos0: pos0, hi: hi) }
-    private static fun findByte(_ src: Span<u8>, from pos0: usize, hi: usize, ch: u8) -> usize { SynthCore.findByte(src, from: pos0, hi: hi, ch: ch) }
-
     private static fun findMatchingBrace(_ src: Span<u8>, openBrace: usize, hi: usize) -> usize {
         var depth: u32 = 1
         var i: usize = openBrace +% 1
@@ -48,8 +35,8 @@ pub struct ResultBuilderSynth {
         let hi: usize = off +% len
         let lim: usize = hi -% 13
         for i in off..lim {
-            if src[i] == '@' && ResultBuilderSynth.isAtLineStart(src, idx: i, off: off)
-                && ResultBuilderSynth.matchAt(src, at: i, hi: hi, b"@resultBuilder") {
+            if src[i] == '@' && SynthCore.isAtLineStart(src, idx: i, off: off)
+                && SynthCore.matchAt(src, at: i, hi: hi, b"@resultBuilder") {
                 return true
             }
         }
@@ -62,7 +49,7 @@ pub struct ResultBuilderSynth {
         }
         let lim: usize = hi -% pat.count +% 1
         for i in lo..lim {
-            if ResultBuilderSynth.matchAt(src, at: i, hi: hi, pat) {
+            if SynthCore.matchAt(src, at: i, hi: hi, pat) {
                 return true
             }
         }
@@ -75,12 +62,12 @@ pub struct ResultBuilderSynth {
         let pat: Span<u8> = b"buildOptional("
         var i: usize = bodyLo
         for i +% pat.count < bodyHi limit 4096 {
-            if ResultBuilderSynth.matchAt(src, at: i, hi: bodyHi, pat) {
-                let col: usize = ResultBuilderSynth.findByte(src, from: i +% pat.count, hi: bodyHi, ch: ':')
+            if SynthCore.matchAt(src, at: i, hi: bodyHi, pat) {
+                let col: usize = SynthCore.findByte(src, from: i +% pat.count, hi: bodyHi, ch: ':')
                 if col < bodyHi {
-                    let ts: usize = ResultBuilderSynth.skipWs(src, pos0: col +% 1, hi: bodyHi)
-                    let qm: usize = ResultBuilderSynth.findByte(src, from: ts, hi: bodyHi, ch: '?')
-                    let te: usize = ResultBuilderSynth.trimEnd(src, lo: ts, hi0: qm)
+                    let ts: usize = SynthCore.skipWs(src, pos0: col +% 1, hi: bodyHi)
+                    let qm: usize = SynthCore.findByte(src, from: ts, hi: bodyHi, ch: '?')
+                    let te: usize = SynthCore.trimEndAllWs(src, lo: ts, hi0: qm)
                     tOff[slot] = ts as u32
                     tLen[slot] = te > ts ? ((te -% ts) as u32) : 0
                 }
@@ -96,10 +83,10 @@ pub struct ResultBuilderSynth {
     ) -> usize {
         var j: usize = start
         for j +% 7 < src.count limit 64 {
-            if ResultBuilderSynth.matchAt(src, at: j, hi: src.count, b"struct ") {
-                let ns: usize = ResultBuilderSynth.skipWs(src, pos0: j +% 7, hi: src.count)
-                let ne: usize = ResultBuilderSynth.scanIdentEnd(src, pos0: ns, hi: src.count)
-                let ob: usize = ResultBuilderSynth.findByte(src, from: ne, hi: src.count, ch: '{')
+            if SynthCore.matchAt(src, at: j, hi: src.count, b"struct ") {
+                let ns: usize = SynthCore.skipWs(src, pos0: j +% 7, hi: src.count)
+                let ne: usize = SynthCore.scanIdentEnd(src, pos0: ns, hi: src.count)
+                let ob: usize = SynthCore.findByte(src, from: ne, hi: src.count, ch: '{')
                 let cb: usize = ob < src.count ? ResultBuilderSynth.findMatchingBrace(src, openBrace: ob, hi: src.count) : ob
                 if ne > ns {
                     bOffs[slot] = ns as u32
@@ -121,8 +108,8 @@ pub struct ResultBuilderSynth {
         var n: usize = 0
         var i: usize = 0
         for i < src.count && n < 16 limit 65_536 {
-            if src[i] == '@' && ResultBuilderSynth.isAtLineStart(src, idx: i, off: 0)
-                && ResultBuilderSynth.matchAt(src, at: i, hi: src.count, b"@resultBuilder") {
+            if src[i] == '@' && SynthCore.isAtLineStart(src, idx: i, off: 0)
+                && SynthCore.matchAt(src, at: i, hi: src.count, b"@resultBuilder") {
                 let nextI: usize = ResultBuilderSynth.parseOneBuilder(src, start: i +% 14, slot: n, &bOffs, &bLens, &bPartial, &optOffs, &optLens)
                 if bLens[n] > 0 {
                     n +%= 1
@@ -137,7 +124,7 @@ pub struct ResultBuilderSynth {
 
     private static fun matchBuilderIndex(_ src: Span<u8>, nameLo: usize, nameLen: usize, nB: usize, _ bOffs: Span<u32>, _ bLens: Span<u32>) -> usize {
         for k in 0..nB {
-            if nameLen == (bLens[k] as usize) && ResultBuilderSynth.matchAt(src, at: nameLo, hi: src.count, src[(bOffs[k] as usize)..((bOffs[k] as usize) +% nameLen)]) {
+            if nameLen == (bLens[k] as usize) && SynthCore.matchAt(src, at: nameLo, hi: src.count, src[(bOffs[k] as usize)..((bOffs[k] as usize) +% nameLen)]) {
                 return k
             }
         }
@@ -145,8 +132,8 @@ pub struct ResultBuilderSynth {
     }
 
     private static fun pushNonCommentStmt(_ src: Span<u8>, lo: usize, hi: usize, sOffs: inout Span<u32>, sEnds: inout Span<u32>, n: inout Span<usize>) {
-        let s0: usize = ResultBuilderSynth.skipWs(src, pos0: lo, hi: hi)
-        let e0: usize = ResultBuilderSynth.trimEnd(src, lo: s0, hi0: hi)
+        let s0: usize = SynthCore.skipWs(src, pos0: lo, hi: hi)
+        let e0: usize = SynthCore.trimEndAllWs(src, lo: s0, hi0: hi)
         if e0 > s0 && n[0] < 32 && !(s0 +% 1 < e0 && src[s0] == '/' && src[s0 +% 1] == '/') {
             sOffs[n[0]] = s0 as u32
             sEnds[n[0]] = e0 as u32
@@ -187,26 +174,26 @@ pub struct ResultBuilderSynth {
     }
 
     private static fun parseIfComponent(_ src: Span<u8>, lo: usize, hi: usize, parts: inout Span<u32>) -> u32 {
-        if !ResultBuilderSynth.matchAt(src, at: lo, hi: hi, b"if ") {
+        if !SynthCore.matchAt(src, at: lo, hi: hi, b"if ") {
             return 0
         }
-        let ob: usize = ResultBuilderSynth.findByte(src, from: lo +% 3, hi: hi, ch: '{')
+        let ob: usize = SynthCore.findByte(src, from: lo +% 3, hi: hi, ch: '{')
         let cb: usize = ob < hi ? ResultBuilderSynth.findMatchingBrace(src, openBrace: ob, hi: hi) : hi
         if cb >= hi {
             return 0
         }
-        parts[0] = ResultBuilderSynth.skipWs(src, pos0: lo +% 3, hi: ob) as u32
-        parts[1] = ResultBuilderSynth.trimEnd(src, lo: parts[0] as usize, hi0: ob) as u32
-        parts[2] = ResultBuilderSynth.skipWs(src, pos0: ob +% 1, hi: cb) as u32
-        parts[3] = ResultBuilderSynth.trimEnd(src, lo: parts[2] as usize, hi0: cb) as u32
-        let afterIf: usize = ResultBuilderSynth.skipWs(src, pos0: cb +% 1, hi: hi)
-        if !ResultBuilderSynth.matchAt(src, at: afterIf, hi: hi, b"else") {
+        parts[0] = SynthCore.skipWs(src, pos0: lo +% 3, hi: ob) as u32
+        parts[1] = SynthCore.trimEndAllWs(src, lo: parts[0] as usize, hi0: ob) as u32
+        parts[2] = SynthCore.skipWs(src, pos0: ob +% 1, hi: cb) as u32
+        parts[3] = SynthCore.trimEndAllWs(src, lo: parts[2] as usize, hi0: cb) as u32
+        let afterIf: usize = SynthCore.skipWs(src, pos0: cb +% 1, hi: hi)
+        if !SynthCore.matchAt(src, at: afterIf, hi: hi, b"else") {
             return 1
         }
-        let ob2: usize = ResultBuilderSynth.findByte(src, from: afterIf +% 4, hi: hi, ch: '{')
+        let ob2: usize = SynthCore.findByte(src, from: afterIf +% 4, hi: hi, ch: '{')
         let cb2: usize = ob2 < hi ? ResultBuilderSynth.findMatchingBrace(src, openBrace: ob2, hi: hi) : hi
-        parts[4] = ResultBuilderSynth.skipWs(src, pos0: ob2 +% 1, hi: cb2) as u32
-        parts[5] = ResultBuilderSynth.trimEnd(src, lo: parts[4] as usize, hi0: cb2) as u32
+        parts[4] = SynthCore.skipWs(src, pos0: ob2 +% 1, hi: cb2) as u32
+        parts[5] = SynthCore.trimEndAllWs(src, lo: parts[4] as usize, hi0: cb2) as u32
         cb2 < hi ? 2 : 1
     }
 
@@ -214,80 +201,80 @@ pub struct ResultBuilderSynth {
         var p = Span<u32>(stack: 6)
         let ifKind: u32 = ResultBuilderSynth.parseIfComponent(src, lo: lo, hi: hi, &p)
         if ifKind == 2 {
-            ResultBuilderSynth.pushBytes(b"((", &out, &pos)
-            ResultBuilderSynth.pushSlice(src, lo: p[0] as usize, hi: p[1] as usize, &out, &pos)
-            ResultBuilderSynth.pushBytes(b") ? ", &out, &pos)
-            ResultBuilderSynth.pushSlice(src, lo: bLo, hi: bHi, &out, &pos)
-            ResultBuilderSynth.pushBytes(b".buildEither(first: ", &out, &pos)
-            ResultBuilderSynth.pushSlice(src, lo: p[2] as usize, hi: p[3] as usize, &out, &pos)
-            ResultBuilderSynth.pushBytes(b") : ", &out, &pos)
-            ResultBuilderSynth.pushSlice(src, lo: bLo, hi: bHi, &out, &pos)
-            ResultBuilderSynth.pushBytes(b".buildEither(second: ", &out, &pos)
-            ResultBuilderSynth.pushSlice(src, lo: p[4] as usize, hi: p[5] as usize, &out, &pos)
-            ResultBuilderSynth.pushBytes(b"))", &out, &pos)
+            SynthCore.pushBytes(b"((", &out, &pos)
+            SynthCore.pushSlice(src, lo: p[0] as usize, hi: p[1] as usize, &out, &pos)
+            SynthCore.pushBytes(b") ? ", &out, &pos)
+            SynthCore.pushSlice(src, lo: bLo, hi: bHi, &out, &pos)
+            SynthCore.pushBytes(b".buildEither(first: ", &out, &pos)
+            SynthCore.pushSlice(src, lo: p[2] as usize, hi: p[3] as usize, &out, &pos)
+            SynthCore.pushBytes(b") : ", &out, &pos)
+            SynthCore.pushSlice(src, lo: bLo, hi: bHi, &out, &pos)
+            SynthCore.pushBytes(b".buildEither(second: ", &out, &pos)
+            SynthCore.pushSlice(src, lo: p[4] as usize, hi: p[5] as usize, &out, &pos)
+            SynthCore.pushBytes(b"))", &out, &pos)
             return
         }
         if ifKind == 1 {
-            ResultBuilderSynth.pushSlice(src, lo: bLo, hi: bHi, &out, &pos)
-            ResultBuilderSynth.pushBytes(b".buildOptional(__al_rb_opt_", &out, &pos)
-            ResultBuilderSynth.pushDigit(optIdx, &out, &pos)
-            ResultBuilderSynth.pushByte(')', &out, &pos)
+            SynthCore.pushSlice(src, lo: bLo, hi: bHi, &out, &pos)
+            SynthCore.pushBytes(b".buildOptional(__al_rb_opt_", &out, &pos)
+            SynthCore.pushUsize(optIdx, &out, &pos)
+            SynthCore.pushByte(')', &out, &pos)
             return
         }
-        ResultBuilderSynth.pushSlice(src, lo: lo, hi: hi, &out, &pos)
+        SynthCore.pushSlice(src, lo: lo, hi: hi, &out, &pos)
     }
 
     private static fun emitBuilderCombine(
         _ src: Span<u8>, _ sOffs: Span<u32>, _ sEnds: Span<u32>, _ compIdx: Span<u32>, _ optMap: Span<u32>,
         nComps: usize, bLo: usize, bHi: usize, usePartial: bool, out: inout Span<u8>, pos: inout Span<usize>
     ) {
-        ResultBuilderSynth.pushBytes(b"    ", &out, &pos)
+        SynthCore.pushBytes(b"    ", &out, &pos)
         if usePartial {
-            ResultBuilderSynth.pushBytes(b"var __al_rb_acc = ", &out, &pos)
-            ResultBuilderSynth.pushSlice(src, lo: bLo, hi: bHi, &out, &pos)
-            ResultBuilderSynth.pushBytes(b".buildPartialBlock(first: ", &out, &pos)
+            SynthCore.pushBytes(b"var __al_rb_acc = ", &out, &pos)
+            SynthCore.pushSlice(src, lo: bLo, hi: bHi, &out, &pos)
+            SynthCore.pushBytes(b".buildPartialBlock(first: ", &out, &pos)
             let c0 = compIdx[0] as usize
             ResultBuilderSynth.emitOneComponent(src, lo: sOffs[c0] as usize, hi: sEnds[c0] as usize, bLo: bLo, bHi: bHi, optIdx: optMap[0] as usize, &out, &pos)
-            ResultBuilderSynth.pushBytes(b")\n", &out, &pos)
+            SynthCore.pushBytes(b")\n", &out, &pos)
             for m in 1..nComps {
-                ResultBuilderSynth.pushBytes(b"    __al_rb_acc = ", &out, &pos)
-                ResultBuilderSynth.pushSlice(src, lo: bLo, hi: bHi, &out, &pos)
-                ResultBuilderSynth.pushBytes(b".buildPartialBlock(accumulated: __al_rb_acc, next: ", &out, &pos)
+                SynthCore.pushBytes(b"    __al_rb_acc = ", &out, &pos)
+                SynthCore.pushSlice(src, lo: bLo, hi: bHi, &out, &pos)
+                SynthCore.pushBytes(b".buildPartialBlock(accumulated: __al_rb_acc, next: ", &out, &pos)
                 let cm = compIdx[m] as usize
                 ResultBuilderSynth.emitOneComponent(src, lo: sOffs[cm] as usize, hi: sEnds[cm] as usize, bLo: bLo, bHi: bHi, optIdx: optMap[m] as usize, &out, &pos)
-                ResultBuilderSynth.pushBytes(b")\n", &out, &pos)
+                SynthCore.pushBytes(b")\n", &out, &pos)
             }
-            ResultBuilderSynth.pushBytes(b"    __al_rb_acc\n", &out, &pos)
+            SynthCore.pushBytes(b"    __al_rb_acc\n", &out, &pos)
             return
         }
-        ResultBuilderSynth.pushSlice(src, lo: bLo, hi: bHi, &out, &pos)
-        ResultBuilderSynth.pushBytes(b".buildBlock(", &out, &pos)
+        SynthCore.pushSlice(src, lo: bLo, hi: bHi, &out, &pos)
+        SynthCore.pushBytes(b".buildBlock(", &out, &pos)
         for m in 0..nComps {
             if m > 0 {
-                ResultBuilderSynth.pushBytes(b", ", &out, &pos)
+                SynthCore.pushBytes(b", ", &out, &pos)
             }
             let cm = compIdx[m] as usize
             ResultBuilderSynth.emitOneComponent(src, lo: sOffs[cm] as usize, hi: sEnds[cm] as usize, bLo: bLo, bHi: bHi, optIdx: optMap[m] as usize, &out, &pos)
         }
-        ResultBuilderSynth.pushBytes(b")\n", &out, &pos)
+        SynthCore.pushBytes(b")\n", &out, &pos)
     }
 
     private static fun emitOptTemp(_ src: Span<u8>, _ p: Span<u32>, optIdx: usize, optTyLo: usize, optTyHi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
-        ResultBuilderSynth.pushBytes(b"    var __al_rb_opt_", &out, &pos)
-        ResultBuilderSynth.pushDigit(optIdx, &out, &pos)
-        ResultBuilderSynth.pushBytes(b": ", &out, &pos)
+        SynthCore.pushBytes(b"    var __al_rb_opt_", &out, &pos)
+        SynthCore.pushUsize(optIdx, &out, &pos)
+        SynthCore.pushBytes(b": ", &out, &pos)
         if optTyHi > optTyLo {
-            ResultBuilderSynth.pushSlice(src, lo: optTyLo, hi: optTyHi, &out, &pos)
+            SynthCore.pushSlice(src, lo: optTyLo, hi: optTyHi, &out, &pos)
         } else {
-            ResultBuilderSynth.pushBytes(b"i64", &out, &pos)
+            SynthCore.pushBytes(b"i64", &out, &pos)
         }
-        ResultBuilderSynth.pushBytes(b"? = nil\n    if ", &out, &pos)
-        ResultBuilderSynth.pushSlice(src, lo: p[0] as usize, hi: p[1] as usize, &out, &pos)
-        ResultBuilderSynth.pushBytes(b" { __al_rb_opt_", &out, &pos)
-        ResultBuilderSynth.pushDigit(optIdx, &out, &pos)
-        ResultBuilderSynth.pushBytes(b" = ", &out, &pos)
-        ResultBuilderSynth.pushSlice(src, lo: p[2] as usize, hi: p[3] as usize, &out, &pos)
-        ResultBuilderSynth.pushBytes(b" }\n", &out, &pos)
+        SynthCore.pushBytes(b"? = nil\n    if ", &out, &pos)
+        SynthCore.pushSlice(src, lo: p[0] as usize, hi: p[1] as usize, &out, &pos)
+        SynthCore.pushBytes(b" { __al_rb_opt_", &out, &pos)
+        SynthCore.pushUsize(optIdx, &out, &pos)
+        SynthCore.pushBytes(b" = ", &out, &pos)
+        SynthCore.pushSlice(src, lo: p[2] as usize, hi: p[3] as usize, &out, &pos)
+        SynthCore.pushBytes(b" }\n", &out, &pos)
     }
 
     private static fun emitBuilderBody(
@@ -301,14 +288,14 @@ pub struct ResultBuilderSynth {
         var optMap = Span<u32>(stack: 32)
         var nComps: usize = 0
         var nOpts: usize = 0
-        ResultBuilderSynth.pushByte('\n', &out, &pos)
+        SynthCore.pushByte('\n', &out, &pos)
         for k in 0..nStmts {
             let s0 = sOffs[k] as usize
             let e0 = sEnds[k] as usize
-            if ResultBuilderSynth.matchAt(src, at: s0, hi: e0, b"let ") || ResultBuilderSynth.matchAt(src, at: s0, hi: e0, b"var ") {
-                ResultBuilderSynth.pushBytes(b"    ", &out, &pos)
-                ResultBuilderSynth.pushSlice(src, lo: s0, hi: e0, &out, &pos)
-                ResultBuilderSynth.pushByte('\n', &out, &pos)
+            if SynthCore.matchAt(src, at: s0, hi: e0, b"let ") || SynthCore.matchAt(src, at: s0, hi: e0, b"var ") {
+                SynthCore.pushBytes(b"    ", &out, &pos)
+                SynthCore.pushSlice(src, lo: s0, hi: e0, &out, &pos)
+                SynthCore.pushByte('\n', &out, &pos)
                 continue
             }
             var p = Span<u32>(stack: 6)
@@ -323,7 +310,7 @@ pub struct ResultBuilderSynth {
             nComps +%= 1
         }
         if nComps == 0 {
-            ResultBuilderSynth.pushSlice(src, lo: bodyLo, hi: bodyHi, &out, &pos)
+            SynthCore.pushSlice(src, lo: bodyLo, hi: bodyHi, &out, &pos)
             return
         }
         ResultBuilderSynth.emitBuilderCombine(src, sOffs, sEnds, compIdx, optMap, nComps: nComps, bLo: bLo, bHi: bHi, usePartial: usePartial, &out, &pos)
@@ -334,21 +321,21 @@ pub struct ResultBuilderSynth {
         _ bPartial: Span<u32>, _ optOffs: Span<u32>, _ optLens: Span<u32>,
         out: inout Span<u8>, pos: inout Span<usize>
     ) -> usize {
-        let ne: usize = ResultBuilderSynth.scanIdentEnd(src, pos0: idx +% 1, hi: src.count)
+        let ne: usize = SynthCore.scanIdentEnd(src, pos0: idx +% 1, hi: src.count)
         let bi: usize = ResultBuilderSynth.matchBuilderIndex(src, nameLo: idx +% 1, nameLen: ne -% (idx +% 1), nB: nB, bOffs, bLens)
         if bi >= nB {
             return 0
         }
-        let ob: usize = ResultBuilderSynth.findByte(src, from: ne, hi: src.count, ch: '{')
+        let ob: usize = SynthCore.findByte(src, from: ne, hi: src.count, ch: '{')
         let cb: usize = ob < src.count ? ResultBuilderSynth.findMatchingBrace(src, openBrace: ob, hi: src.count) : src.count
         if ob >= src.count || cb >= src.count {
             return 0
         }
-        ResultBuilderSynth.pushSlice(src, lo: ne, hi: ob +% 1, &out, &pos)
+        SynthCore.pushSlice(src, lo: ne, hi: ob +% 1, &out, &pos)
         let bLo = bOffs[bi] as usize
         let oLo = optOffs[bi] as usize
         ResultBuilderSynth.emitBuilderBody(src, bodyLo: ob +% 1, bodyHi: cb, bLo: bLo, bHi: bLo +% (bLens[bi] as usize), usePartial: bPartial[bi] != 0, optTyLo: oLo, optTyHi: oLo +% (optLens[bi] as usize), &out, &pos)
-        ResultBuilderSynth.pushByte('}', &out, &pos)
+        SynthCore.pushByte('}', &out, &pos)
         cb +% 1
     }
 
@@ -370,7 +357,7 @@ pub struct ResultBuilderSynth {
         var changed = false
         var i: usize = 0
         for i < src.count limit 65_536 {
-            if src[i] == '@' && ResultBuilderSynth.isAtLineStart(src, idx: i, off: 0) {
+            if src[i] == '@' && SynthCore.isAtLineStart(src, idx: i, off: 0) {
                 let nextI: usize = ResultBuilderSynth.tryExpandAnnotatedFn(src, at: i, nB: nB, bOffs, bLens, bPartial, optOffs, optLens, &out, &pos)
                 if nextI > 0 {
                     changed = true
@@ -378,7 +365,7 @@ pub struct ResultBuilderSynth {
                     continue
                 }
             }
-            ResultBuilderSynth.pushByte(src[i], &out, &pos)
+            SynthCore.pushByte(src[i], &out, &pos)
             i +%= 1
         }
         changed ? pos[0] : 0

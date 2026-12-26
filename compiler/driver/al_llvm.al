@@ -85,58 +85,26 @@ pub struct DriverLlvm {
         let _i4: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeAArch64AsmParser")) }
     }
 
-    /// Initializes target backend (`0` = host arch, `1` = x86_64/AVX2, `2` = wasm32/SIMD128).
-    pub static fun initTarget(_ lib: Str, targetCode: u32) {
-        if targetCode == 1 || (targetCode == 0 && Target.arch == .x86_64) {
-            let _x0: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeX86TargetInfo")) }
-            let _x1: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeX86Target")) }
-            let _x2: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeX86TargetMC")) }
-            let _x3: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeX86AsmPrinter")) }
-            let _x4: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeX86AsmParser")) }
+    /// Initializes target backend (`0` = host arch, `1` = x86_64/x86, `2` = wasm32, `subTgt` `4` = i686, `5..6` = riscv64/RVV).
+    pub static fun initTargetSpec(_ lib: Str, targetCode: u32, subTgt: u32) {
+        if subTgt == 5 || subTgt == 6 {
+            DriverLlvmLink.initRiscv(lib)
+            return
+        }
+        if targetCode == 1 || subTgt == 4 || (targetCode == 0 && Target.arch == .x86_64) {
+            DriverLlvmLink.initX86OrWasm(lib, isX86: true)
             return
         }
         if targetCode == 2 {
-            let _w0: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeWebAssemblyTargetInfo")) }
-            let _w1: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeWebAssemblyTarget")) }
-            let _w2: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeWebAssemblyTargetMC")) }
-            let _w3: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeWebAssemblyAsmPrinter")) }
-            let _w4: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeWebAssemblyAsmParser")) }
+            DriverLlvmLink.initX86OrWasm(lib, isX86: false)
             return
         }
         DriverLlvm.initAArch64(lib)
     }
 
-    private static fun tripleForTarget(_ targetCode: u32, applePlat: u32) -> Str {
-        if targetCode == 1 {
-            return "x86_64-unknown-linux-gnu"
-        }
-        if targetCode == 2 {
-            return "wasm32-unknown-unknown"
-        }
-        if Target.os == .linux {
-            return Target.arch == .arm64 ? "aarch64-unknown-linux-gnu" : "x86_64-unknown-linux-gnu"
-        }
-        if applePlat == 1 {
-            return "arm64-apple-ios17.0.0"
-        }
-        applePlat == 2 ? "arm64-apple-ios17.0.0-simulator" : "arm64-apple-macosx14.0.0"
-    }
-
-    private static fun cpuForTarget(_ targetCode: u32) -> Str {
-        if targetCode == 1 {
-            return "x86-64-v3"
-        }
-        if targetCode == 2 {
-            return "generic"
-        }
-        Target.os == .linux ? "generic" : "apple-m1"
-    }
-
-    private static fun featuresForTarget(_ targetCode: u32) -> Str {
-        if targetCode == 1 {
-            return "+pclmul,+aes"
-        }
-        targetCode == 2 ? "+simd128,+bulk-memory,+sign-ext,+mutable-globals,+nontrapping-fptoint,+multivalue,+tail-call" : ""
+    /// Initializes target backend (`0` = host arch, `1` = x86_64/AVX2, `2` = wasm32/SIMD128).
+    pub static fun initTarget(_ lib: Str, targetCode: u32) {
+        DriverLlvm.initTargetSpec(lib, targetCode: targetCode, subTgt: 0)
     }
 
     /// Maps optimization level (`0..3`) to the LLVM New Pass Manager pipeline string.
@@ -162,16 +130,17 @@ pub struct DriverLlvm {
     /// Creates a reusable `(tm, triple, dl)` tuple for compiling multiple units on one worker thread.
     pub static fun createWorkerBackend(_ lib: Str, optLevel: u32, outCtx: inout Span<u64>) -> bool {
         let tgtCode: u32 = (optLevel >> 5) & 3
+        let subTgt: u32 = tgtCode != 0 ? ((optLevel >> 24) & 7) : 0
         let applePlat: u32 = (optLevel >> 30) & 3
         let level: u32 = optLevel & 7
-        let triple: u64 = DriverLlvm.tripleForTarget(tgtCode, applePlat: applePlat)
+        let triple: u64 = DriverLlvmLink.tripleForSpec(tgtCode: tgtCode, subTgt: subTgt, applePlat: applePlat)
         var tgtSlot = Span<u64>(stack: 2)
         var errSlot = Span<u64>(stack: 2)
         let trc: u64 = unsafe { UnsafeRawBuffer.call3(dlsym(lib, "LLVMGetTargetFromTriple"), triple, tgtSlot.rawPtr as u64, errSlot.rawPtr as u64) }
         if (trc & 0xFFFF_FFFF) != 0 {
             return false
         }
-        let tm: u64 = DriverLlvm.createTargetMachine(lib, tgt: tgtSlot[0], triple: triple, tgtCode: tgtCode, level: level)
+        let tm: u64 = DriverLlvm.createTargetMachine(lib, tgt: tgtSlot[0], triple: triple, tgtCode: tgtCode, subTgt: subTgt, level: level)
         let td: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMCreateTargetDataLayout"), tm) }
         outCtx[0] = tm
         outCtx[1] = triple
@@ -262,16 +231,7 @@ pub struct DriverLlvm {
         DriverLlvm.buildShardModuleWithApi(api, ctx: ctx, cfg, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta)
     }
 
-    private static fun createTargetMachine(_ lib: Str, tgt: u64, triple: u64, tgtCode: u32, level: u32) -> u64 {
-        let cgOpt = (level <= 3 ? level : 2) as u64
-        let reloc: u64 = tgtCode == 2 ? 0 : 2
-        if tgtCode != 0 {
-            return unsafe { UnsafeRawBuffer.call7(
-                    dlsym(lib, "LLVMCreateTargetMachine"), tgt, triple,
-                    (DriverLlvm.cpuForTarget(tgtCode)) as u64, (DriverLlvm.featuresForTarget(tgtCode)) as u64,
-                    cgOpt, reloc, 0
-                ) }
-        }
+    private static fun createHostTargetMachine(_ lib: Str, tgt: u64, triple: u64, cgOpt: u64, reloc: u64) -> u64 {
         let hcFn: Str = dlsym(lib, "LLVMGetHostCPUName")
         let hfFn: Str = dlsym(lib, "LLVMGetHostCPUFeatures")
         let hostCpu: u64 = (hcFn as u64) != 0 ? unsafe { UnsafeRawBuffer.call0(hcFn) } : 0
@@ -281,13 +241,23 @@ pub struct DriverLlvm {
         let featPtr: u64 = hostFeat != 0 ? hostFeat : "" as u64
         let tm: u64 = unsafe { UnsafeRawBuffer.call7(dlsym(lib, "LLVMCreateTargetMachine"), tgt, triple, cpuPtr, featPtr, cgOpt, reloc, 0) }
         let disp: Str = dlsym(lib, "LLVMDisposeMessage")
-        if hostCpu != 0 {
-            let _dc: u64 = unsafe { UnsafeRawBuffer.call1(disp, hostCpu) }
-        }
-        if hostFeat != 0 {
-            let _df: u64 = unsafe { UnsafeRawBuffer.call1(disp, hostFeat) }
-        }
+        if hostCpu != 0 { let _dc: u64 = unsafe { UnsafeRawBuffer.call1(disp, hostCpu) } }
+        if hostFeat != 0 { let _df: u64 = unsafe { UnsafeRawBuffer.call1(disp, hostFeat) } }
         tm
+    }
+
+    private static fun createTargetMachine(_ lib: Str, tgt: u64, triple: u64, tgtCode: u32, subTgt: u32, level: u32) -> u64 {
+        let cgOpt = (level <= 3 ? level : 2) as u64
+        let reloc: u64 = (tgtCode == 2 && subTgt == 0) ? 0 : 2
+        if tgtCode != 0 || subTgt != 0 {
+            return unsafe { UnsafeRawBuffer.call7(
+                    dlsym(lib, "LLVMCreateTargetMachine"), tgt, triple,
+                    (DriverLlvmLink.cpuForSpec(tgtCode: tgtCode, subTgt: subTgt)) as u64,
+                    (DriverLlvmLink.featuresForSpec(tgtCode: tgtCode, subTgt: subTgt)) as u64,
+                    cgOpt, reloc, 0
+                ) }
+        }
+        DriverLlvm.createHostTargetMachine(lib, tgt: tgt, triple: triple, cgOpt: cgOpt, reloc: reloc)
     }
 
     /// Optimizes `modVal` at `optLevel` (`optSpec = (targetCode << 5) | optLevel`) and emits `outObj`.
@@ -407,7 +377,10 @@ pub struct DriverLlvm {
 
     private static fun packMonoFlags(kind: u32, optLevel: u32, isJit: bool, sanRun: bool) -> u32 {
         let jitBits: u32 = isJit ? ((kind == 2 ? 1 : 0) | (kind == 3 ? 2 : 0)) : ((sanRun && kind == 2) ? 2 : 0)
-        let tgtBits: u32 = ((optLevel >> 5) & 3) << 2
+        let rawTgt: u32 = (optLevel >> 5) & 3
+        let subTgt: u32 = (optLevel >> 24) & 7
+        let modTgt: u32 = (subTgt == 4 || subTgt == 5 || subTgt == 6) ? 3 : rawTgt
+        let tgtBits: u32 = modTgt << 2
         let optBits: u32 = ((optLevel & 256) != 0 ? 16 : 0) | ((optLevel & 1024) != 0 ? 32 : 0) | (DriverLlvmOpt.isSanitizeUbsan(optLevel) ? 64 : 0)
         jitBits | tgtBits | optBits
     }
@@ -423,7 +396,9 @@ pub struct DriverLlvm {
             DriverFS.printStr("al llvm: cannot dlopen libLLVM\n")
             return 20
         }
-        DriverLlvm.initTarget(lib, targetCode: (optLevel >> 5) & 3)
+        let tgtCode: u32 = (optLevel >> 5) & 3
+        let subTgt: u32 = tgtCode != 0 ? ((optLevel >> 24) & 7) : 0
+        DriverLlvm.initTargetSpec(lib, targetCode: tgtCode, subTgt: subTgt)
         let sanMode: u32 = DriverLlvmOpt.sanitizerMode(optLevel)
         let sanRun: bool = (kind == 2 || kind == 3) && (sanMode == 1 || sanMode == 2)
         let isJit: bool = (kind == 2 || kind == 3) && !sanRun
@@ -452,6 +427,12 @@ pub struct DriverLlvm {
         DriverLlvmOpt.applyPgoConfig(lib, modVal: modVal, optLevel: optLevel, pgoAddr != 0 ? (pgoAddr as Str) : "")
     }
 
+    private static fun monoLinkFlags(optLevel: u32, sanMode: u32, _ fileMeta: Span<u32>) -> u32 {
+        let isWasm: bool = ((optLevel >> 5) & 3) == 2 && ((optLevel >> 24) & 7) == 0
+        let sanFlag: u32 = sanMode == 1 ? 16 : (sanMode == 2 ? 32 : 0)
+        (fileMeta.count > 32_777 ? fileMeta[32_777] : 0) | ((optLevel & 65_536) != 0 ? 2 : 0) | sanFlag | (isWasm ? 64 : 0)
+    }
+
     private static fun finishMonoAot(
         _ lib: Str, ctx: u64, modVal: u64, kind: u32, optLevel: u32, sanMode: u32, sanRun: bool, _ outPath: Str, _ fileMeta: Span<u32>
     ) -> i32 {
@@ -468,8 +449,7 @@ pub struct DriverLlvm {
         let _dmd: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeModule"), modVal) }
         let _dctx: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMContextDispose"), ctx) }
         if orc != 0 || kind == 0 { return orc }
-        let wasmFlag: u32 = ((optLevel >> 5) & 3) == 2 ? 64 : 0
-        let linkFlags: u32 = (fileMeta.count > 32_777 ? fileMeta[32_777] : 0) | ((optLevel & 65_536) != 0 ? 2 : 0) | (sanMode == 1 ? 16 : (sanMode == 2 ? 32 : 0)) | wasmFlag
+        let linkFlags: u32 = DriverLlvm.monoLinkFlags(optLevel: optLevel, sanMode: sanMode, fileMeta)
         DriverLlvmLink.finishSingleObjLink(targetObj, effExe, linkFlags: linkFlags, sanRun: sanRun)
     }
 

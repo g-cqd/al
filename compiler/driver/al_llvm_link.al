@@ -373,6 +373,77 @@ pub struct DriverLlvmLink {
         rc == 0 ? 0 : (rc < 0 ? 30 : 31)
     }
 
+    /// Parses x86 / x86_64 target names into `(bits 5..6) | (subtarget << 24)`, returning `0` if unmatched.
+    pub static fun parseX86TargetBits(_ val: Str) -> u32 {
+        if DriverFS.strEquals(val, "x86_64") || DriverFS.strEquals(val, "x64") { return 32 }
+        if DriverFS.strEquals(val, "x86_64-avx512") || DriverFS.strEquals(val, "x64-avx512") { return 32 | (1 << 24) }
+        if DriverFS.strEquals(val, "x86_64-zen4") { return 32 | (2 << 24) }
+        if DriverFS.strEquals(val, "x86_64-zen5") { return 32 | (3 << 24) }
+        (DriverFS.strEquals(val, "x86") || DriverFS.strEquals(val, "i686")) ? (64 | (4 << 24)) : 0
+    }
+
+    /// Target triple for `(tgtCode, subTgt, applePlat)`: `subTgt` only active when `tgtCode != 0` (`1=x86_64-avx512`, `2=zen4`, `3=zen5`, `4=i686`, `5=riscv64`, `6=riscv64-rvv`).
+    pub static fun tripleForSpec(tgtCode: u32, subTgt: u32, applePlat: u32) -> Str {
+        if tgtCode != 0 && subTgt == 4 { return "i686-unknown-linux-gnu" }
+        if tgtCode != 0 && (subTgt == 5 || subTgt == 6) { return "riscv64-unknown-linux-gnu" }
+        if tgtCode == 1 { return "x86_64-unknown-linux-gnu" }
+        if tgtCode == 2 { return "wasm32-unknown-unknown" }
+        if Target.os == .linux { return Target.arch == .arm64 ? "aarch64-unknown-linux-gnu" : "x86_64-unknown-linux-gnu" }
+        if applePlat == 1 { return "arm64-apple-ios17.0.0" }
+        applePlat == 2 ? "arm64-apple-ios17.0.0-simulator" : "arm64-apple-macosx14.0.0"
+    }
+
+    /// Target CPU name for `(tgtCode, subTgt)`.
+    pub static fun cpuForSpec(tgtCode: u32, subTgt: u32) -> Str {
+        if tgtCode == 0 { return Target.os == .linux ? "generic" : "apple-m1" }
+        switch subTgt {
+            case 1 { "x86-64-v4" }
+            case 2 { "znver4" }
+            case 3 { "znver5" }
+            case 4 { "pentium4" }
+            case 5, 6 { "generic-rv64" }
+            default { tgtCode == 1 ? "x86-64-v3" : (tgtCode == 2 || Target.os == .linux ? "generic" : "apple-m1") }
+        }
+    }
+
+    /// Target feature string for `(tgtCode, subTgt)`.
+    pub static fun featuresForSpec(tgtCode: u32, subTgt: u32) -> Str {
+        if tgtCode == 0 { return "" }
+        switch subTgt {
+            case 1, 2, 3 { "+avx2,+avx512f,+avx512bw,+avx512vl,+avx512dq,+fma,+bmi2,+pclmul,+aes,+vaes,+vpclmulqdq,+sha,-prefer-256-bit" }
+            case 4 { "+sse2,+ssse3" }
+            case 5 { "+m,+a,+f,+d,+c,+zba,+zbb,+zbc,+zbs,+zkt" }
+            case 6 { "+m,+a,+f,+d,+c,+v,+zba,+zbb,+zbc,+zbs,+zkt" }
+            default { tgtCode == 1 ? "+pclmul,+aes" : (tgtCode == 2 ? "+simd128,+relaxed-simd,+bulk-memory,+sign-ext,+mutable-globals,+nontrapping-fptoint,+multivalue,+tail-call" : "") }
+        }
+    }
+
+    /// Initializes LLVM X86 or WebAssembly target backend components.
+    pub static fun initX86OrWasm(_ lib: Str, isX86: bool) {
+        if isX86 {
+            let _x0: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeX86TargetInfo")) }
+            let _x1: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeX86Target")) }
+            let _x2: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeX86TargetMC")) }
+            let _x3: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeX86AsmPrinter")) }
+            let _x4: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeX86AsmParser")) }
+            return
+        }
+        let _w0: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeWebAssemblyTargetInfo")) }
+        let _w1: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeWebAssemblyTarget")) }
+        let _w2: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeWebAssemblyTargetMC")) }
+        let _w3: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeWebAssemblyAsmPrinter")) }
+        let _w4: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeWebAssemblyAsmParser")) }
+    }
+
+    /// Initializes LLVM RISCV target info, codegen, MC, asm printer, and asm parser.
+    pub static fun initRiscv(_ lib: Str) {
+        let _r0: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeRISCVTargetInfo")) }
+        let _r1: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeRISCVTarget")) }
+        let _r2: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeRISCVTargetMC")) }
+        let _r3: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeRISCVAsmPrinter")) }
+        let _r4: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeRISCVAsmParser")) }
+    }
+
     private static fun stampTargetCpuAttr(_ lib: Str, modVal: u64, optLevel: u32) {
         let mkAttr: Str = dlsym(lib, "LLVMCreateStringAttribute")
         let addAttr: Str = dlsym(lib, "LLVMAddAttributeAtIndex")
@@ -381,8 +452,7 @@ pub struct DriverLlvmLink {
         let nextFn: Str = dlsym(lib, "LLVMGetNextFunction")
         let isDecl: Str = dlsym(lib, "LLVMIsDeclaration")
         if (mkAttr as u64) == 0 || (addAttr as u64) == 0 || (firstFn as u64) == 0 { return }
-        let tgtCode: u32 = (optLevel >> 5) & 3
-        let cpu: Str = tgtCode == 1 ? "x86-64-v3" : (tgtCode == 2 || Target.os == .linux ? "generic" : "apple-m1")
+        let cpu: Str = DriverLlvmLink.cpuForSpec(tgtCode: (optLevel >> 5) & 3, subTgt: (optLevel >> 24) & 7)
         let cpuLen: u64 = DriverFS.strLength(cpu)
         let ctx: u64 = unsafe { UnsafeRawBuffer.call1(getCtx, modVal) }
         let attr: u64 = unsafe { UnsafeRawBuffer.call5(mkAttr, ctx, "target-cpu" as u64, 10, cpu as u64, cpuLen) }

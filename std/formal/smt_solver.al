@@ -343,10 +343,11 @@ pub struct SmtSolver: Sendable {
     }
 }
 
-/// Top-level C-ABI bootstrap entry point for Stage-0 `AlVerify` & `AlAuditKernel` (`CAlBootstrap`):
+/// Top-level C-ABI bootstrap entry point (`al_smt_check_certified`) for Stage-0 `AlVerify` & `AlAuditKernel`:
 /// solves an SMT-LIB2 `QF_ABV` + `EUF` script with optional independent RUP UNSAT certification.
 /// Returns: `0` = UNSAT (RUP-verified when `certifyRup != 0`), `1` = SAT, `2` = UNKNOWN/ERROR, `3` = RUP_FAILED.
-pub fun al_smt_check_certified(
+@export("al_smt_check_certified")
+pub fun smtCheckCertifiedExport(
     _ src: Span<u8>,
     srcLen: usize,
     maxConflicts: u32,
@@ -409,7 +410,7 @@ suite "std.formal.smt_solver — al QF_ABV + EUF + RUP-Certified SMT-LIB2 Solver
         var model = Span<u64>(stack: 8)
         var symMeta = Span<u32>(stack: 24)
         var stats: Span<u32> = [0, 0, 0, 0]
-        let r: u32 = al_smt_check_certified(script, srcLen: script.count, maxConflicts: 100_000, certifyRup: 1, &model, &symMeta, &stats)
+        let r: u32 = smtCheckCertifiedExport(script, srcLen: script.count, maxConflicts: 100_000, certifyRup: 1, &model, &symMeta, &stats)
         expect(r == 0)
         expect(stats[2] == 1)
     }
