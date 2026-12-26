@@ -68,9 +68,17 @@ pub struct LlvmRtNeon {
         LlvmRtNeon.putS("define internal i64 @Bits__clmul64(i64 %a, i64 %b) alwaysinline nounwind {\nentry:\n  br label %lp\nlp:\n  %i = phi i64 [ 0, %entry ], [ %ni, %lp ]\n  %acc = phi i64 [ 0, %entry ], [ %nacc, %lp ]\n  %sh = lshr i64 %b, %i\n  %bit = and i64 %sh, 1\n  %mask = sub i64 0, %bit\n  %sa = shl i64 %a, %i\n  %term = and i64 %sa, %mask\n  %nacc = xor i64 %acc, %term\n  %ni = add i64 %i, 1\n  %dn = icmp eq i64 %ni, 64\n  br i1 %dn, label %done, label %lp\ndone:\n  ret i64 %nacc\n}\n", &out, &cur)
     }
 
-    /// Emits all NEON/SIMD and CLMUL LLVM text-IR helper definitions.
+    private static fun emitMathHelpers(out: inout Span<u8>, cur: inout Span<u32>) {
+        LlvmRtNeon.putS("declare float @llvm.fabs.f32(float)\ndeclare double @llvm.fabs.f64(double)\ndeclare float @llvm.floor.f32(float)\ndeclare double @llvm.floor.f64(double)\ndeclare float @llvm.ceil.f32(float)\ndeclare double @llvm.ceil.f64(double)\ndeclare float @llvm.trunc.f32(float)\ndeclare double @llvm.trunc.f64(double)\ndeclare float @llvm.roundeven.f32(float)\ndeclare double @llvm.roundeven.f64(double)\n", &out, &cur)
+        LlvmRtNeon.putS("define internal float @Math__abs32(float %x) alwaysinline nounwind {\nentry:\n  %r = call float @llvm.fabs.f32(float %x)\n  ret float %r\n}\ndefine internal double @Math__abs64(double %x) alwaysinline nounwind {\nentry:\n  %r = call double @llvm.fabs.f64(double %x)\n  ret double %r\n}\ndefine internal float @Math__floor32(float %x) alwaysinline nounwind {\nentry:\n  %r = call float @llvm.floor.f32(float %x)\n  ret float %r\n}\ndefine internal double @Math__floor64(double %x) alwaysinline nounwind {\nentry:\n  %r = call double @llvm.floor.f64(double %x)\n  ret double %r\n}\ndefine internal float @Math__ceil32(float %x) alwaysinline nounwind {\nentry:\n  %r = call float @llvm.ceil.f32(float %x)\n  ret float %r\n}\ndefine internal double @Math__ceil64(double %x) alwaysinline nounwind {\nentry:\n  %r = call double @llvm.ceil.f64(double %x)\n  ret double %r\n}\n", &out, &cur)
+        LlvmRtNeon.putS("define internal float @Math__trunc32(float %x) alwaysinline nounwind {\nentry:\n  %r = call float @llvm.trunc.f32(float %x)\n  ret float %r\n}\ndefine internal double @Math__trunc64(double %x) alwaysinline nounwind {\nentry:\n  %r = call double @llvm.trunc.f64(double %x)\n  ret double %r\n}\ndefine internal float @Math__round32(float %x) alwaysinline nounwind {\nentry:\n  %r = call float @llvm.roundeven.f32(float %x)\n  ret float %r\n}\ndefine internal double @Math__round64(double %x) alwaysinline nounwind {\nentry:\n  %r = call double @llvm.roundeven.f64(double %x)\n  ret double %r\n}\n", &out, &cur)
+        LlvmRtNeon.putS("define internal float @Math__f16BitsToF32(i16 %b) alwaysinline nounwind {\nentry:\n  %h = bitcast i16 %b to half\n  %r = fpext half %h to float\n  ret float %r\n}\ndefine internal i16 @Math__f32ToF16Bits(float %v) alwaysinline nounwind {\nentry:\n  %h = fptrunc float %v to half\n  %r = bitcast half %h to i16\n  ret i16 %r\n}\n", &out, &cur)
+    }
+
+    /// Emits all NEON/SIMD, Math, and CLMUL LLVM text-IR helper definitions.
     pub static fun emit(out: inout Span<u8>, cur: inout Span<u32>) {
         LlvmRtNeon.emitSimd4Helpers(&out, &cur)
         LlvmRtNeon.emitSimd2AndClmulHelpers(&out, &cur)
+        LlvmRtNeon.emitMathHelpers(&out, &cur)
     }
 }

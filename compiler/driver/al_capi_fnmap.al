@@ -11,6 +11,8 @@ use compiler.driver.al_capi_rt
 use compiler.driver.al_capi_rt_core
 use compiler.driver.al_fs
 use compiler.emit.llvm_pco
+use compiler.emit.string_decode
+use compiler.parser.cursor
 
 /// Function-declaration symbol map and Pass-A LLVM module registration helpers.
 pub struct DriverCapiFnMap {
@@ -150,20 +152,71 @@ pub struct DriverCapiFnMap {
         instCnt <= 160 ? 32 : 0
     }
 
+    private static fun isExportAttrTok(_ src: Span<u8>, _ tok: u64) -> bool {
+        if tokenKind(tok) != 32 || tokenLength(tok) != 7 { return false }
+        let off: usize = tokenOffset(tok)
+        if off +% 7 > src.count { return false }
+        let pat: Span<u8> = b"@export"
+        for k in 0..7 { if src[off +% k] != pat[k] { return false } }
+        true
+    }
+
+    private static fun isDeclBoundary(_ tk: u8) -> bool { tk == 33 || tk == 34 || tk == 40 || tk == 6 || tk == 7 || tk == 8 }
+
+    private static fun hasPubOrExportBefore(_ src: Span<u8>, _ toks: Span<u64>, nameTok: u32) -> bool {
+        let hi = nameTok as usize
+        if hi == 0 || hi >= toks.count { return true }
+        let lo: usize = hi > 32 ? (hi -% 32) : 0
+        var i: usize = hi
+        for i > lo limit 32 {
+            i -%= 1
+            let tk: u8 = tokenKind(toks[i])
+            if DriverCapiFnMap.isDeclBoundary(tk) { return false }
+            if tk == 3 { return true }
+            if DriverCapiFnMap.isExportAttrTok(src, toks[i]) { return true }
+        }
+        false
+    }
+
+    private static fun isInternalLinkageCandidate(
+        _ src: Span<u8>, _ toks: Span<u64>, _ fname: Span<u8>, flags: u32, ownerTok: u32, nameTok: u32, isShard: bool
+    ) -> bool {
+        if (flags & 22) != 0 { return false }
+        if (flags & 128) != 0 || (!isShard && (flags & 1) != 0 && (ownerTok >> 16) == 0) { return true }
+        if ownerTok == 0xFFFF_FFFF && nameTok < 0xFFFF_0000 {
+            let fnLen: usize = DriverFS.strLength(fname.ptr)
+            if DriverCapiNames.isMainName(fname, len: fnLen) || DriverFS.strEquals(fname.ptr, "__al_jit_user_main") { return false }
+            return !DriverCapiFnMap.hasPubOrExportBefore(src, toks, nameTok: nameTok)
+        }
+        false
+    }
+
+    private static fun emitTestTitleGlobal(_ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, testId: u32, titleTok: u32) {
+        if (titleTok as usize) >= toks.count || tokenKind(toks[titleTok as usize]) != 29 { return }
+        var gname = Span<u8>(stack: 32)
+        DriverCapiRt.formatTestSym(testId: testId, isTitle: true, &gname)
+        if api.count >= 122 && api[121] != 0 && DriverCapiNames.c2(api[121], ct[18], gname.rawPtr as u64) != 0 { return }
+        let tok: u64 = toks[titleTok as usize]
+        let n: usize = StringDecode.decodedLength(src, tok)
+        var unesc = Span<u8>.allocate(count: n +% 1)
+        let _w: usize = StringDecode.decodeInto(src, tok, writeBytes: true, &unesc)
+        unesc[n] = 0
+        let _g: u64 = DriverCapiRtCore.makeConstStrGlobal(api, ct, gname.ptr, unesc.ptr, length: n as u64)
+        unesc.deallocate()
+    }
+
     private static fun registerDeclFn(
-        _ api: Span<u64>, _ ct: Span<u64>, _ bin: Span<u64>, _ fname: Span<u8>, fty: u64,
-        _ meta: Span<u64>, isShard: bool
+        _ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>,
+        _ fname: Span<u8>, fty: u64, _ meta: Span<u64>, isShard: bool
     ) -> u64 {
         let existing: u64 = DriverCapiNames.c2(api[11], ct[18], fname.rawPtr as u64)
-        if existing != 0 {
-            return existing
-        }
+        if existing != 0 { return existing }
         let fnVal: u64 = DriverCapiNames.c3(api[10], ct[18], fname.rawPtr as u64, fty)
         let flags = meta[2] as u32
-        let ownerTok = meta[3] as u32
-        if !isShard && ((flags & 128) != 0 || ((flags & 1) != 0 && (ownerTok >> 16) == 0)) {
-            let _sl: u64 = DriverCapiNames.c2(api[6], fnVal, 8)
-        }
+        let ownerTok = (meta[3] & 0xFFFF_FFFF) as u32
+        let nameTok = (meta[3] >> 32) as u32
+        if (flags & 2) != 0 { DriverCapiFnMap.emitTestTitleGlobal(api, ct, src, toks, testId: (meta[2] >> 32) as u32, titleTok: nameTok) }
+        if DriverCapiFnMap.isInternalLinkageCandidate(src, toks, fname, flags: flags, ownerTok: ownerTok, nameTok: nameTok, isShard: isShard) { let _sl: u64 = DriverCapiNames.c2(api[6], fnVal, 8) }
         if (flags & 4) == 0 {
             let instCnt = meta[1] as usize
             let instOff = (meta[0] as usize) +% 5
@@ -256,9 +309,7 @@ pub struct DriverCapiFnMap {
         var meta = Span<u64>(stack: 8)
         for pos +% 5 <= bin.count limit 4096 {
             let w0: u64 = bin[pos]
-            if (w0 & 0xFFFF) != 0xA1F0 {
-                break
-            }
+            if (w0 & 0xFFFF) != 0xA1F0 { break }
             let w1: u64 = bin[pos +% 1]
             let w2: u64 = bin[pos +% 2]
             let w3: u64 = bin[pos +% 3]
@@ -281,13 +332,13 @@ pub struct DriverCapiFnMap {
             let fty: u64 = DriverCapiFnMap.buildDeclFnType(api, ct, retId: retId, ptys, pLim: pLim, isExt: (flags & 4) != 0, fname)
             meta[0] = pos as u64
             meta[1] = instCnt as u64
-            meta[2] = flags as u64
-            meta[3] = w1 & 0xFFFF_FFFF
+            meta[2] = (flags as u64) | (((w0 >> 48) & 0xFFFF) << 32)
+            meta[3] = w1
             meta[4] = retId as u64
             meta[5] = pLim as u64
             meta[6] = w3
             meta[7] = w4
-            DriverCapiFnMap.fnMapPut(ct, fname, fnVal: DriverCapiFnMap.registerDeclFn(api, ct, bin, fname, fty: fty, meta, isShard: isShard))
+            DriverCapiFnMap.fnMapPut(ct, fname, fnVal: DriverCapiFnMap.registerDeclFn(api, ct, src, toks, bin, fname, fty: fty, meta, isShard: isShard))
             pos = nextPos
         }
     }
@@ -310,24 +361,18 @@ pub struct DriverCapiFnMap {
                 let fi = order[idx] as usize
                 let mBase: usize = idx *% 8
                 let sOff = srcMeta[fi *% 2] as usize
-                let sLen = srcMeta[fi *% 2 +% 1] as usize
                 let tO = fileMeta[mBase] as usize
-                let tC = fileMeta[mBase +% 1] as usize
                 let bO = binMeta[idx *% 2] as usize
-                let bW = binMeta[idx *% 2 +% 1] as usize
-                DriverCapiFnMap.collectRefBloom(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], binPool[bO..(bO +% bW)], &refBits)
+                DriverCapiFnMap.collectRefBloom(srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))], binPool[bO..(bO +% (binMeta[idx *% 2 +% 1] as usize))], &refBits)
             }
         }
         for idx in 0..fileCount {
             let fi = order[idx] as usize
             let mBase: usize = idx *% 8
             let sOff = srcMeta[fi *% 2] as usize
-            let sLen = srcMeta[fi *% 2 +% 1] as usize
             let tO = fileMeta[mBase] as usize
-            let tC = fileMeta[mBase +% 1] as usize
             let bO = binMeta[idx *% 2] as usize
-            let bW = binMeta[idx *% 2 +% 1] as usize
-            DriverCapiFnMap.declareFileFnsFiltered(api, ct, srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], binPool[bO..(bO +% bW)], isShard: isShard, renameMain: renameMain, refBits, useFilter: filterForeign && (idx < fStart || idx >= fEnd))
+            DriverCapiFnMap.declareFileFnsFiltered(api, ct, srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))], binPool[bO..(bO +% (binMeta[idx *% 2 +% 1] as usize))], isShard: isShard, renameMain: renameMain, refBits, useFilter: filterForeign && (idx < fStart || idx >= fEnd))
         }
     }
 
@@ -445,15 +490,9 @@ test "DriverCapiFnMap trap detection, qualified hashing, and edit-distance sugge
     expect(DriverCapiFnMap.isTrapInst(8, aux: 0) && DriverCapiFnMap.isTrapInst(24, aux: 1))
     expect(!DriverCapiFnMap.isTrapInst(24, aux: 0) && !DriverCapiFnMap.isTrapInst(5, aux: 0))
     var n1 = Span<u8>(stack: 12)
-    n1[0] = 65
-    n1[1] = 95
-    n1[2] = 95
-    n1[3] = 102
-    n1[4] = 0
+    let _c: usize = DriverFS.copyStr("A__f", &n1, at: 0)
     expect((DriverCapiFnMap.fnQualHash48(n1) & 0x0001_0000_0000_0000) != 0)
-    expect(DriverCapiFnMap.boundedEditDist(b"Foo__bar", aLen: 8, b"Foo__baz", bLen: 8) == 1)
-    expect(DriverCapiFnMap.boundedEditDist(b"Foo__bar", aLen: 8, b"Foo__bars", bLen: 9) == 1)
+    expect(DriverCapiFnMap.boundedEditDist(b"Foo__bar", aLen: 8, b"Foo__baz", bLen: 8) == 1 && DriverCapiFnMap.boundedEditDist(b"Foo__bar", aLen: 8, b"Foo__bars", bLen: 9) == 1)
     expect(DriverCapiFnMap.boundedEditDist(b"Foo__bar", aLen: 8, b"CompletelyDiff", bLen: 14) == 99)
-    expect(DriverCapiFnMap.sharesOwnerPrefix(b"Foo__bar", aLen: 8, b"Foo__other", bLen: 10))
-    expect(!DriverCapiFnMap.sharesOwnerPrefix(b"Foo__bar", aLen: 8, b"Bar__other", bLen: 10))
+    expect(DriverCapiFnMap.sharesOwnerPrefix(b"Foo__bar", aLen: 8, b"Foo__other", bLen: 10) && !DriverCapiFnMap.sharesOwnerPrefix(b"Foo__bar", aLen: 8, b"Bar__other", bLen: 10))
 }

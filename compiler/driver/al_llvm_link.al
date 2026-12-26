@@ -373,6 +373,41 @@ pub struct DriverLlvmLink {
         rc == 0 ? 0 : (rc < 0 ? 30 : 31)
     }
 
+    private static fun stampTargetCpuAttr(_ lib: Str, modVal: u64, optLevel: u32) {
+        let mkAttr: Str = dlsym(lib, "LLVMCreateStringAttribute")
+        let addAttr: Str = dlsym(lib, "LLVMAddAttributeAtIndex")
+        let getCtx: Str = dlsym(lib, "LLVMGetModuleContext")
+        let firstFn: Str = dlsym(lib, "LLVMGetFirstFunction")
+        let nextFn: Str = dlsym(lib, "LLVMGetNextFunction")
+        let isDecl: Str = dlsym(lib, "LLVMIsDeclaration")
+        if (mkAttr as u64) == 0 || (addAttr as u64) == 0 || (firstFn as u64) == 0 { return }
+        let tgtCode: u32 = (optLevel >> 5) & 3
+        let cpu: Str = tgtCode == 1 ? "x86-64-v3" : (tgtCode == 2 || Target.os == .linux ? "generic" : "apple-m1")
+        let cpuLen: u64 = DriverFS.strLength(cpu)
+        let ctx: u64 = unsafe { UnsafeRawBuffer.call1(getCtx, modVal) }
+        let attr: u64 = unsafe { UnsafeRawBuffer.call5(mkAttr, ctx, "target-cpu" as u64, 10, cpu as u64, cpuLen) }
+        var cur: u64 = unsafe { UnsafeRawBuffer.call1(firstFn, modVal) }
+        for cur != 0 limit 16_384 {
+            if (unsafe { UnsafeRawBuffer.call1(isDecl, cur) } & 0xFFFF_FFFF) == 0 {
+                let _a: u64 = unsafe { UnsafeRawBuffer.call3(addAttr, cur, 0xFFFF_FFFF, attr) }
+            }
+            cur = unsafe { UnsafeRawBuffer.call1(nextFn, cur) }
+        }
+    }
+
+    /// Writes an optimized `LLVMModuleRef` to LLVM bitcode (`.bc`) via `LLVMWriteBitcodeToFile` (`t700`).
+    /// Stamps `"target-cpu"` on all defined functions so C/C++ ThinLTO callers (`clang -flto=thin`) inline across the boundary.
+    pub static fun writeBitcodeToFile(_ lib: Str, modVal: u64, optLevel: u32, _ outPath: Str) -> i32 {
+        DriverLlvmLink.stampTargetCpuAttr(lib, modVal: modVal, optLevel: optLevel)
+        let sym: Str = dlsym(lib, "LLVMWriteBitcodeToFile")
+        if (sym as u64) == 0 {
+            DriverFS.printStr("al llvm: LLVMWriteBitcodeToFile symbol not found in libLLVM\n")
+            return 24
+        }
+        let rc: u64 = unsafe { UnsafeRawBuffer.call2(sym, modVal, outPath as u64) }
+        (rc & 0xFFFF_FFFF) != 0 ? 24 : 0
+    }
+
     pub static fun linkMachOMulti(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str) -> i32 {
         DriverLlvmLink.linkMachOMultiWithFlags(objPtrs, objCount: objCount, outExe, linkFlags: 0)
     }

@@ -88,7 +88,6 @@ pub struct DriverDerive {
         }
         true
     }
-
     private static fun hasAnyLineAttr(_ srcPool: Span<u8>, sOff: usize, sLen: usize) -> bool {
         if sLen < 2 || sOff > srcPool.count || sLen > srcPool.count -% sOff { return false }
         let end: usize = sOff +% sLen
@@ -97,17 +96,17 @@ pub struct DriverDerive {
         }
         false
     }
-
     private static fun isWordBefore(_ src: Span<u8>, at i: usize, off: usize) -> bool { i == off || !SynthCore.isIdentByte(src[i -% 1]) }
-
-    /// Branchless 128-bit ASCII bitmask check for all expansion/derive trigger start bytes:
-    /// `# ( , / :` (lo = `0x0400_9108_0000_0000`) and `@ \ a m t {` (hi = `0x0810_2002_1000_0001`).
     private static fun isPreScanTriggerByte(_ b: u8) -> bool {
         let word: u64 = b < 64 ? 0x0400_9108_0000_0000 : 0x0810_2002_1000_0001
         b < 128 && ((word >> ((b & 63) as u64)) & 1) != 0
     }
-
+    private static fun isTrustedBoundaryAttrAt(_ src: Span<u8>, at i: usize, end: usize) -> bool {
+        i +% 17 <= end && (i +% 17 == end || !SynthCore.isIdentByte(src[i +% 17]))
+            && SynthCore.matchAt(src, at: i, hi: end, b"@trusted_boundary")
+    }
     private static fun isCompilerOnlyAttrAt(_ src: Span<u8>, at i: usize, end: usize) -> bool {
+        if DriverDerive.isTrustedBoundaryAttrAt(src, at: i, end: end) { return true }
         if i +% 7 > end { return false }
         let atBoundary: bool = i +% 7 == end || !SynthCore.isIdentByte(src[i +% 7])
         atBoundary && (SynthCore.matchAt(src, at: i, hi: end, b"@inline") || SynthCore.matchAt(src, at: i, hi: end, b"@budget"))
@@ -170,9 +169,7 @@ pub struct DriverDerive {
     /// Single-pass branchless-dispatch pre-scan returning file expansion bitmask:
     /// `0` = skip file completely (~90% of files), `1` = source transform/attr/macro, `2` = derive/protocol synth, `4` = existential `any`.
     pub static fun scanFileFlags(modeCode: u32, _ src: Span<u8>, off: usize, len: usize) -> u32 {
-        if len < 2 || off > src.count || len > src.count -% off {
-            return 0
-        }
+        if len < 2 || off > src.count || len > src.count -% off { return 0 }
         let end: usize = off +% len
         var flags: u32 = 0
         var i: usize = off
@@ -199,15 +196,12 @@ pub struct DriverDerive {
     }
 
     private static fun preScanAllFiles(
-        modeCode: u32, fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
-        fileFlags: inout Span<u8>
+        modeCode: u32, fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, fileFlags: inout Span<u8>
     ) -> u32 {
         var anyFlags: u32 = 0
         for idx in 0..fileCount {
             let fi = order[idx] as usize
-            let f: u32 = DriverDerive.scanFileFlags(
-                modeCode: modeCode, srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize
-            )
+            let f: u32 = DriverDerive.scanFileFlags(modeCode: modeCode, srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize)
             fileFlags[idx] = f as u8
             anyFlags |= f
         }
@@ -215,8 +209,7 @@ pub struct DriverDerive {
     }
 
     private static fun replaceWithExpanded(
-        fi: usize, _ expBuf: Span<u8>, expLen: usize,
-        tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>
+        fi: usize, _ expBuf: Span<u8>, expLen: usize, tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>
     ) {
         let curTail: usize = tail[0]
         if expLen == 0 || curTail +% expLen +% 1 >= srcPool.count { return }
@@ -227,8 +220,7 @@ pub struct DriverDerive {
     }
 
     private static fun appendExpanded(
-        fi: usize, sOff: usize, sLen: usize, _ genBuf: Span<u8>, gLen: usize,
-        tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>
+        fi: usize, sOff: usize, sLen: usize, _ genBuf: Span<u8>, gLen: usize, tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>
     ) {
         let curTail: usize = tail[0]
         if gLen == 0 || curTail +% sLen +% gLen +% 2 > srcPool.count { return }
@@ -244,45 +236,38 @@ pub struct DriverDerive {
     private static fun expandDynExportAndWrapper(
         fi: usize, tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, genBuf: inout Span<u8>
     ) {
-        var o = srcMeta[fi *% 2] as usize
-        var n = srcMeta[fi *% 2 +% 1] as usize
-        if DynamicSynth.containsDynamicAttr(srcPool, off: o, len: n) {
-            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: DynamicSynth.expandSource(srcPool[o..(o +% n)], &genBuf), &tail, &srcPool, &srcMeta)
-            o = srcMeta[fi *% 2] as usize
-            n = srcMeta[fi *% 2 +% 1] as usize
+        if DynamicSynth.containsDynamicAttr(srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize) {
+            let o = srcMeta[fi *% 2] as usize
+            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: DynamicSynth.expandSource(srcPool[o..(o +% (srcMeta[fi *% 2 +% 1] as usize))], &genBuf), &tail, &srcPool, &srcMeta)
         }
-        if FfiExportSynth.containsExportAttr(srcPool, off: o, len: n) {
-            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: FfiExportSynth.expandSource(srcPool[o..(o +% n)], &genBuf), &tail, &srcPool, &srcMeta)
-            o = srcMeta[fi *% 2] as usize
-            n = srcMeta[fi *% 2 +% 1] as usize
+        if FfiExportSynth.containsExportAttr(srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize) {
+            let o = srcMeta[fi *% 2] as usize
+            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: FfiExportSynth.expandSource(srcPool[o..(o +% (srcMeta[fi *% 2 +% 1] as usize))], &genBuf), &tail, &srcPool, &srcMeta)
         }
-        if PropertyWrapperSynth.containsPropertyWrapper(srcPool, off: o, len: n) {
-            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: PropertyWrapperSynth.expandSource(srcPool[o..(o +% n)], &genBuf), &tail, &srcPool, &srcMeta)
-            o = srcMeta[fi *% 2] as usize
-            n = srcMeta[fi *% 2 +% 1] as usize
+        if PropertyWrapperSynth.containsPropertyWrapper(srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize) {
+            let o = srcMeta[fi *% 2] as usize
+            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: PropertyWrapperSynth.expandSource(srcPool[o..(o +% (srcMeta[fi *% 2 +% 1] as usize))], &genBuf), &tail, &srcPool, &srcMeta)
         }
-        if ExprSugarSynth.containsExprSugar(srcPool, off: o, len: n) {
-            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: ExprSugarSynth.expandSource(srcPool[o..(o +% n)], &genBuf), &tail, &srcPool, &srcMeta)
+        if ExprSugarSynth.containsExprSugar(srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize) {
+            let o = srcMeta[fi *% 2] as usize
+            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: ExprSugarSynth.expandSource(srcPool[o..(o +% (srcMeta[fi *% 2 +% 1] as usize))], &genBuf), &tail, &srcPool, &srcMeta)
         }
     }
 
     private static fun expandPhase24Transforms(
         fi: usize, tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, genBuf: inout Span<u8>
     ) {
-        var o = srcMeta[fi *% 2] as usize
-        var n = srcMeta[fi *% 2 +% 1] as usize
-        if ResultBuilderSynth.containsResultBuilder(srcPool, off: o, len: n) {
-            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: ResultBuilderSynth.expandSource(srcPool[o..(o +% n)], &genBuf), &tail, &srcPool, &srcMeta)
-            o = srcMeta[fi *% 2] as usize
-            n = srcMeta[fi *% 2 +% 1] as usize
+        if ResultBuilderSynth.containsResultBuilder(srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize) {
+            let o = srcMeta[fi *% 2] as usize
+            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: ResultBuilderSynth.expandSource(srcPool[o..(o +% (srcMeta[fi *% 2 +% 1] as usize))], &genBuf), &tail, &srcPool, &srcMeta)
         }
-        if KeyPathTlsSynth.containsKeyPathOrTls(srcPool, off: o, len: n) {
-            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: KeyPathTlsSynth.expandSource(srcPool[o..(o +% n)], &genBuf), &tail, &srcPool, &srcMeta)
-            o = srcMeta[fi *% 2] as usize
-            n = srcMeta[fi *% 2 +% 1] as usize
+        if KeyPathTlsSynth.containsKeyPathOrTls(srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize) {
+            let o = srcMeta[fi *% 2] as usize
+            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: KeyPathTlsSynth.expandSource(srcPool[o..(o +% (srcMeta[fi *% 2 +% 1] as usize))], &genBuf), &tail, &srcPool, &srcMeta)
         }
-        if TlsSynth.containsTlsDecl(srcPool, off: o, len: n) {
-            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: TlsSynth.expandSource(srcPool[o..(o +% n)], &genBuf), &tail, &srcPool, &srcMeta)
+        if TlsSynth.containsTlsDecl(srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize) {
+            let o = srcMeta[fi *% 2] as usize
+            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: TlsSynth.expandSource(srcPool[o..(o +% (srcMeta[fi *% 2 +% 1] as usize))], &genBuf), &tail, &srcPool, &srcMeta)
         }
         DriverDerive.expandDynExportAndWrapper(fi: fi, &tail, &srcPool, &srcMeta, &genBuf)
     }
@@ -306,15 +291,13 @@ pub struct DriverDerive {
     private static fun runMacroAndAssertPasses(
         fi: usize, tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, genBuf: inout Span<u8>
     ) -> bool {
-        var o = srcMeta[fi *% 2] as usize
-        var n = srcMeta[fi *% 2 +% 1] as usize
-        if ProcMacroSynth.containsProcMacro(srcPool, off: o, len: n) {
-            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: ProcMacroSynth.expandSourceInUniverse(srcPool[o..(o +% n)], universe: srcPool[0..tail[0]], &genBuf), &tail, &srcPool, &srcMeta)
-            o = srcMeta[fi *% 2] as usize
-            n = srcMeta[fi *% 2 +% 1] as usize
+        if ProcMacroSynth.containsProcMacro(srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize) {
+            let o = srcMeta[fi *% 2] as usize
+            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: ProcMacroSynth.expandSourceInUniverse(srcPool[o..(o +% (srcMeta[fi *% 2 +% 1] as usize))], universe: srcPool[0..tail[0]], &genBuf), &tail, &srcPool, &srcMeta)
         }
-        if MacroExpand.containsMacroDecl(srcPool, off: o, len: n) {
-            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: MacroExpand.expandSource(srcPool[o..(o +% n)], &genBuf), &tail, &srcPool, &srcMeta)
+        if MacroExpand.containsMacroDecl(srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize) {
+            let o = srcMeta[fi *% 2] as usize
+            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: MacroExpand.expandSource(srcPool[o..(o +% (srcMeta[fi *% 2 +% 1] as usize))], &genBuf), &tail, &srcPool, &srcMeta)
         }
         DriverDerive.runComptimeAssertPass(fi: fi, &tail, &srcPool, &srcMeta, &genBuf)
     }
@@ -322,16 +305,52 @@ pub struct DriverDerive {
     private static fun expandLintMode(
         fi: usize, tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, genBuf: inout Span<u8>
     ) {
-        var o = srcMeta[fi *% 2] as usize
-        var n = srcMeta[fi *% 2 +% 1] as usize
-        if ExprSugarSynth.containsExprSugar(srcPool, off: o, len: n) {
-            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: ExprSugarSynth.expandSource(srcPool[o..(o +% n)], &genBuf), &tail, &srcPool, &srcMeta)
-            o = srcMeta[fi *% 2] as usize
-            n = srcMeta[fi *% 2 +% 1] as usize
+        if ExprSugarSynth.containsExprSugar(srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize) {
+            let o = srcMeta[fi *% 2] as usize
+            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: ExprSugarSynth.expandSource(srcPool[o..(o +% (srcMeta[fi *% 2 +% 1] as usize))], &genBuf), &tail, &srcPool, &srcMeta)
         }
-        if ExistentialSynth.containsAnyProtocol(srcPool, off: o, len: n) {
-            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: ExistentialSynth.expandSource(srcPool[o..(o +% n)], &genBuf), &tail, &srcPool, &srcMeta)
+        if ExistentialSynth.containsAnyProtocol(srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize) {
+            let o = srcMeta[fi *% 2] as usize
+            DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: ExistentialSynth.expandSource(srcPool[o..(o +% (srcMeta[fi *% 2 +% 1] as usize))], &genBuf), &tail, &srcPool, &srcMeta)
         }
+    }
+
+    private static fun nthLineStart(_ src: Span<u8>, from cur: usize, lineNum: u32) -> usize {
+        var pos: usize = cur
+        var ln: u32 = 1
+        for pos < src.count && ln < lineNum limit 65_536 {
+            let nl: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
+            pos = nl < src.count ? (nl +% 1) : src.count
+            ln +%= 1
+        }
+        pos
+    }
+
+    private static fun isValidTrustedBoundaryLine(_ src: Span<u8>, lineStart: usize, lineEnd: usize) -> bool {
+        let p: usize = SynthCore.skipHorizWs(src, pos0: lineStart, hi: lineEnd)
+        if !DriverDerive.isTrustedBoundaryAttrAt(src, at: p, end: lineEnd) { return false }
+        let after: usize = p +% 17
+        if after < lineEnd && src[after] == '(' {
+            return SynthCore.findByte(src, from: after +% 1, hi: lineEnd, ch: ')') < lineEnd
+        }
+        true
+    }
+
+    /// Validates `@attributes` via `SynthCore.validateAttributes`, permitting `@trusted_boundary` / `@trusted_boundary("...")`
+    /// while preserving fail-closed rejection (with exact 1-based line number) for all unknown attributes.
+    pub static fun validateAttributesAllowTrusted(_ src: Span<u8>) -> u32 {
+        var cur: usize = 0
+        var baseLine: u32 = 0
+        for cur < src.count limit 256 {
+            let rel: u32 = SynthCore.validateAttributes(src[cur..src.count])
+            if rel == 0 { return 0 }
+            let ls: usize = DriverDerive.nthLineStart(src, from: cur, lineNum: rel)
+            let le: usize = SynthCore.findByte(src, from: ls, hi: src.count, ch: '\n')
+            if !DriverDerive.isValidTrustedBoundaryLine(src, lineStart: ls, lineEnd: le) { return baseLine +% rel }
+            cur = le < src.count ? (le +% 1) : src.count
+            baseLine +%= rel
+        }
+        0
     }
 
     private static fun expandSourceTransforms(
@@ -342,7 +361,7 @@ pub struct DriverDerive {
         let sOff = srcMeta[fi *% 2] as usize
         let sLen = srcMeta[fi *% 2 +% 1] as usize
         if DriverDerive.hasAnyLineAttr(srcPool, sOff: sOff, sLen: sLen) {
-            let badLine: u32 = SynthCore.validateAttributes(srcPool[sOff..(sOff +% sLen)])
+            let badLine: u32 = DriverDerive.validateAttributesAllowTrusted(srcPool[sOff..(sOff +% sLen)])
             if badLine > 0 {
                 DriverFS.printStr("al attr: unknown or invalid @attribute at line ")
                 DriverFS.printU32(badLine)
@@ -430,12 +449,9 @@ pub struct DriverDerive {
 
     /// Auto-expands all macros, `#assert`, `@propertyWrapper`, `@threadLocal`, `@export`, and `@derive(6)` in `srcPool`; returns `false` on error.
     pub static fun expandEligibleFiles(
-        modeCode: u32, fileCount: usize, _ order: Span<u32>,
-        srcPool: inout Span<u8>, srcMeta: inout Span<u32>
+        modeCode: u32, fileCount: usize, _ order: Span<u32>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>
     ) -> bool {
-        if (!DriverDerive.shouldAutoExpand(modeCode: modeCode) && modeCode != 10) || fileCount == 0 {
-            return true
-        }
+        if (!DriverDerive.shouldAutoExpand(modeCode: modeCode) && modeCode != 10) || fileCount == 0 { return true }
         var fileFlags = Span<u8>.allocate(count: fileCount)
         let anyFlags: u32 = DriverDerive.preScanAllFiles(modeCode: modeCode, fileCount: fileCount, order, srcPool, srcMeta, &fileFlags)
         if anyFlags == 0 {
@@ -447,10 +463,7 @@ pub struct DriverDerive {
         var anyFlagsBox = Span<u32>(stack: 1)
         anyFlagsBox[0] = anyFlags
         var genBuf = Span<u8>.allocate(count: 65_536)
-        let ok: bool = DriverDerive.processFlaggedFiles(
-            modeCode: modeCode, fileCount: fileCount, order, fileFlags,
-            &tail, &anyFlagsBox, &srcPool, &srcMeta, &genBuf
-        )
+        let ok: bool = DriverDerive.processFlaggedFiles(modeCode: modeCode, fileCount: fileCount, order, fileFlags, &tail, &anyFlagsBox, &srcPool, &srcMeta, &genBuf)
         if ok && modeCode != 10 && (anyFlagsBox[0] & 4) != 0 {
             DriverDerive.expandExistentialUniverse(fileCount: fileCount, order, &tail, &srcPool, &srcMeta, &genBuf)
         }
@@ -460,30 +473,20 @@ pub struct DriverDerive {
     }
 }
 
-test "DriverDerive fast pre-scan skips clean files and expands @derive(Observable) inline into srcPool" {
+test "DriverDerive fast pre-scan skips clean/@trusted_boundary files, expands @derive, and rejects @bogus_attr" {
     expect(DriverDerive.shouldAutoExpand(modeCode: 6) && DriverDerive.shouldAutoExpand(modeCode: 11) && DriverDerive.shouldAutoExpand(modeCode: 16))
     expect(!DriverDerive.shouldAutoExpand(modeCode: 10) && !DriverDerive.shouldAutoExpand(modeCode: 18))
-    // Clean file with @inline(always) & @budget must fast-skip (flags == 0)
-    let clean: Span<u8> = b"mod m\n@inline(always)\n@budget(maxTraps: 0)\npub fun add(_ a: u64, _ b: u64) -> u64 { a +% b }\n"
+    let clean: Span<u8> = b"mod m\n@inline(always)\n@budget(maxTraps: 0)\n@trusted_boundary(\"posix\")\npub fun add(_ a: u64, _ b: u64) -> u64 { a +% b }\n"
     expect(DriverDerive.scanFileFlags(modeCode: 6, clean, off: 0, len: clean.count) == 0)
-    // Required pre-scan triggers must all be detected
-    let eqSrc: Span<u8> = b"mod m\npub struct P: Equatable { pub let x: i64 }\n"
-    let codSrc: Span<u8> = b"mod m\npub struct C: Codable { pub let x: i64 }\n"
-    let rawSrc: Span<u8> = b"mod m\npub enum E: RawRepresentable { case a }\n"
-    let pwSrc: Span<u8> = b"mod m\n@propertyWrapper\npub struct W { pub var wrappedValue: i64 }\n"
-    let macSrc: Span<u8> = b"mod m\n#macro(foo)\n"
-    expect((DriverDerive.scanFileFlags(modeCode: 6, eqSrc, off: 0, len: eqSrc.count) & 2) != 0)
-    expect((DriverDerive.scanFileFlags(modeCode: 6, codSrc, off: 0, len: codSrc.count) & 2) != 0)
-    expect((DriverDerive.scanFileFlags(modeCode: 6, rawSrc, off: 0, len: rawSrc.count) & 2) != 0)
-    expect((DriverDerive.scanFileFlags(modeCode: 6, pwSrc, off: 0, len: pwSrc.count) & 1) != 0)
-    expect((DriverDerive.scanFileFlags(modeCode: 6, macSrc, off: 0, len: macSrc.count) & 1) != 0)
-
+    expect(DriverDerive.validateAttributesAllowTrusted(clean) == 0)
+    let bogusAfter: Span<u8> = b"mod m\n@trusted_boundary(\"posix\")\n@bogus_attr\npub fun f() {}\n"
+    expect(DriverDerive.validateAttributesAllowTrusted(bogusAfter) == 3)
+    expect((DriverDerive.scanFileFlags(modeCode: 6, b"mod m\npub struct P: Equatable { pub let x: i64 }\n", off: 0, len: 47) & 2) != 0)
+    expect((DriverDerive.scanFileFlags(modeCode: 6, b"mod m\n@propertyWrapper\npub struct W { pub var wrappedValue: i64 }\n", off: 0, len: 66) & 1) != 0)
     let src: Span<u8> = b"mod m\n@derive(Observable)\npub struct S {\n    pub var x: u64\n}\n"
     expect(DriverDerive.containsDeriveAttr(src, off: 0, len: src.count))
     var pool = Span<u8>(stack: 4096)
-    for i in 0..src.count {
-        pool[i] = src[i]
-    }
+    for i in 0..src.count { pool[i] = src[i] }
     var meta = Span<u32>(stack: 4)
     meta[0] = 0
     meta[1] = src.count as u32

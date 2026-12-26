@@ -306,7 +306,8 @@ pub struct LlvmBinEmit {
         }
         LlvmBinPack.flushMeta(bst, &cur)
         let w0: u64 = LlvmBinPack.packHeader(flags: 2, returnIdentifier: LlvmTy.i1().id, pCount: 0, testIdentifier: tid)
-        let w1: u64 = 0xFFFF_FFFF_FFFF_FFFF
+        let titleTok: u32 = AstArena.nodeToken(ast, testNode)
+        let w1: u64 = 0xFFFF_FFFF | ((titleTok as u64) << 32)
         let w2: u64 = (bst[0] as u64) | ((bst[6] as u64) << 32)
         LlvmBinPack.writeRecord(w0, w1, w2, 0, 0, ir, cpool, &binaryOutput, &cur)
         LlvmBinEmit.packPendingAsyncThunks(src, tokens, ast, extra, syms, lvars, &ir, &bst, &cpool, &binaryOutput, &cur)

@@ -61,7 +61,7 @@ pub struct DriverCliAux {
     }
 
     pub static fun useParallelShards(modeCode: u32, fileCount: usize, optFlags: u32) -> bool {
-        let isParMode: bool = modeCode == 7 || (modeCode == 6 && (optFlags & 96) == 0 && (optFlags & 16_384) == 0)
+        let isParMode: bool = modeCode == 7 || (modeCode == 6 && (optFlags & 96) == 0 && (optFlags & 16_384) == 0 && (optFlags & 0x0800_0000) == 0)
         isParMode && fileCount >= 16 && (optFlags & 8) == 0 && (optFlags & 256) == 0 && (optFlags & 229_376) == 0 && DriverLlvmOpt.sanitizerMode(optFlags) == 0 && !DriverLlvmOpt.isSanitizeUbsan(optFlags)
     }
 
@@ -74,6 +74,7 @@ pub struct DriverCliAux {
             || DriverFS.strEquals(arg, "--split-secrets-dmp") || DriverFS.strEquals(arg, "--certify-rup")
             || DriverFS.strEquals(arg, "--check") || DriverFS.strEquals(arg, "-i")
             || DriverFS.strEquals(arg, "--in-place") || DriverFS.strEquals(arg, "--cert-ct")
+            || DriverFS.strEquals(arg, "--emit-bc")
             || DriverLlvmOpt.isSotaFlag(arg)
     }
 
@@ -288,7 +289,7 @@ pub struct DriverCliAux {
         DriverCliAux.parseExecMode(modeStr)
     }
 
-    /// Maps feature flags (`--single-thread`, `--whole-program`, `--cert-ct`, etc.) into the CLI flag bitmask.
+    /// Maps feature flags (`--single-thread`, `--whole-program`, `--cert-ct`, `--emit-bc`, etc.) into the CLI flag bitmask.
     pub static fun parseFeatureFlag(_ arg: Str, curFlags: u32) -> u32 {
         if DriverFS.strEquals(arg, "--single-thread") { return curFlags | 8 }
         if DriverFS.strEquals(arg, "--certify-rup") { return curFlags | 128 }
@@ -298,6 +299,7 @@ pub struct DriverCliAux {
         if DriverFS.strEquals(arg, "--check") { return curFlags | 4096 }
         if DriverFS.strEquals(arg, "-i") || DriverFS.strEquals(arg, "--in-place") { return curFlags | 8192 }
         if DriverFS.strEquals(arg, "--cert-ct") { return curFlags | 16_384 }
+        if DriverFS.strEquals(arg, "--emit-bc") { return curFlags | 0x0800_0000 }
         DriverLlvmOpt.parseOptExtraFlag(arg, curFlags: curFlags)
     }
 
@@ -488,4 +490,4 @@ pub struct DriverCliAux {
         0
     }
 }
-test "DriverCliAux flags" { expect(DriverCliAux.isOptLevelFlag("-O0") && DriverCliAux.isOptLevelFlag("-O3") && !DriverCliAux.isOptLevelFlag("-O9") && DriverCliAux.isFeatureFlag("--whole-program") && DriverCliAux.isFlag("-O2") && !DriverCliAux.useParallelShards(modeCode: 5, fileCount: 1, optFlags: 0)) }
+test "DriverCliAux flags" { expect(DriverCliAux.isOptLevelFlag("-O0") && DriverCliAux.isOptLevelFlag("-O3") && !DriverCliAux.isOptLevelFlag("-O9") && DriverCliAux.isFeatureFlag("--whole-program") && DriverCliAux.isFeatureFlag("--emit-bc") && DriverCliAux.parseOptFlag("--emit-bc", curFlags: 2) == 0x0800_0002 && DriverCliAux.isFlag("--emit-bc") && !DriverCliAux.useParallelShards(modeCode: 6, fileCount: 32, optFlags: 0x0800_0002)) }

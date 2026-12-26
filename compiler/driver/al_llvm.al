@@ -188,7 +188,7 @@ pub struct DriverLlvm {
         if wCtx[0] != 0 { let _d0: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeTargetMachine"), wCtx[0]) } }
     }
 
-    /// Optimizes and emits `modVal` reusing an existing worker `(tm, triple, dl)`.
+    /// Optimizes and emits `modVal` reusing an existing worker `(tm, triple, dl)`; writes `.bc` when bit 27 (`--emit-bc`) is set.
     pub static fun emitModToObjWithBackend(_ lib: Str, _ wCtx: Span<u64>, modVal: u64, optLevel: u32, _ outObj: Str) -> i32 {
         var errSlot = Span<u64>(stack: 2)
         let _st: u64 = unsafe { UnsafeRawBuffer.call2(wCtx[3] as Str, modVal, wCtx[1]) }
@@ -196,6 +196,7 @@ pub struct DriverLlvm {
         if !DriverLlvmOpt.runOptPasses(lib, modVal: modVal, tmVal: wCtx[0], optLevel: optLevel, DriverLlvmOpt.optPassForSpec(optLevel)) {
             return 23
         }
+        if (optLevel & 0x0800_0000) != 0 { return DriverLlvmLink.writeBitcodeToFile(lib, modVal: modVal, optLevel: optLevel, outObj) }
         let erc: u64 = unsafe { UnsafeRawBuffer.call5(wCtx[5] as Str, wCtx[0], modVal, outObj as u64, 1, errSlot.rawPtr as u64) }
         (erc & 0xFFFF_FFFF) != 0 ? 24 : 0
     }
