@@ -18,20 +18,13 @@ use al.std.bench.stats_compare
 use al.std.text.string_builder
 use al.std.text.substring
 
-native fun posix_spawn(
-    _ pidOut: Str,
-    _ path: Str,
-    _ fileActs: Str,
-    _ attrp: Str,
-    _ argv: Str,
-    _ envp: Str
-) -> i32
-native fun waitid(_ idtype: i32, _ id: u32, _ infop: Str, _ options: i32) -> i32
-native fun proc_pid_rusage(_ pid: i32, _ flavor: i32, buffer: inout Span<u64>) -> i32
-native fun wait4(_ pid: i32, _ statusOut: Str, _ options: i32, _ rusageOut: Str) -> i32
-native fun unlink(_ path: Str) -> i32
-native fun getpid() -> i32
-native fun getenv(_ name: Str) -> u64
+target(posix) native fun posix_spawn(_ pidOut: Str, _ path: Str, _ fileActs: Str, _ attrp: Str, _ argv: Str, _ envp: Str) -> i32
+target(posix) native fun waitid(_ idtype: i32, _ id: u32, _ infop: Str, _ options: i32) -> i32
+target(darwin) native fun proc_pid_rusage(_ pid: i32, _ flavor: i32, buffer: inout Span<u64>) -> i32
+target(posix) native fun wait4(_ pid: i32, _ statusOut: Str, _ options: i32, _ rusageOut: Str) -> i32
+target(posix) native fun unlink(_ path: Str) -> i32
+target(posix) native fun getpid() -> i32
+target(posix) native fun getenv(_ name: Str) -> u64
 
 /// Resource sample captured from a single subprocess invocation via `waitid(WNOWAIT)` + `proc_pid_rusage` + `wait4`.
 pub struct CmdRunSample: Sendable {
@@ -253,22 +246,26 @@ pub struct CmdBenchRunner: Sendable {
         }
 
         let t0: u64 = BenchClock.nowNanoseconds()
-        let spawnRc: i32 = posix_spawn(pidBuf.ptr, execPath, nullPtr, nullPtr, argv.ptr, envp.ptr)
-        if spawnRc != 0 {
-            return CmdBenchRunner.emptySample(exitCode: -1, wallNs: 0)
+        let spawnRc: i32 = switch Target.os {
+            case .macOS, .iOS, .linux { posix_spawn(pidBuf.ptr, execPath, nullPtr, nullPtr, argv.ptr, envp.ptr) }
+            default { -1 }
         }
+        if spawnRc != 0 { return CmdBenchRunner.emptySample(exitCode: -1, wallNs: 0) }
         let childPid = pidBuf[0] as i32
-        var riOk = false
-        if Target.os != .linux {
-            let _wid: i32 = waitid(1, pidBuf[0], sigInfo.ptr, 36)
-            riOk = proc_pid_rusage(childPid, 6, &ri) == 0
+        let riOk: bool = switch Target.os {
+            case .macOS, .iOS {
+                let _wid: i32 = waitid(1, pidBuf[0], sigInfo.ptr, 36)
+                proc_pid_rusage(childPid, 6, &ri) == 0
+            }
+            default { false }
         }
-        let reaped: i32 = wait4(childPid, statusBuf.ptr, 0, ru.ptr)
+        let reaped: i32 = switch Target.os {
+            case .macOS, .iOS, .linux { wait4(childPid, statusBuf.ptr, 0, ru.ptr) }
+            default { -1 }
+        }
         let t1: u64 = BenchClock.nowNanoseconds()
         let wallNs: u64 = t1 >= t0 ? (t1 -% t0) : 0
-        if reaped < 0 {
-            return CmdBenchRunner.emptySample(exitCode: -2, wallNs: wallNs)
-        }
+        if reaped < 0 { return CmdBenchRunner.emptySample(exitCode: -2, wallNs: wallNs) }
         CmdBenchRunner.buildSample(rawStatus: statusBuf[0], wallNs: wallNs, ru, ri, riOk: riOk)
     }
 
@@ -278,7 +275,10 @@ pub struct CmdBenchRunner: Sendable {
     }
 
     private static fun appendEnvVar(_ key: Span<u8>, _ keyC: Str, buf: inout Span<u8>, cur: inout usize, envp: inout Span<u64>, eCnt: inout usize) {
-        let val: u64 = getenv(keyC)
+        let val: u64 = switch Target.os {
+            case .macOS, .iOS, .linux { getenv(keyC) }
+            default { 0 }
+        }
         if val == 0 || eCnt +% 1 >= envp.count { return }
         let vs: Substring = Substring.fromCString(val as Str)
         if cur +% key.count +% 1 +% vs.count +% 1 > buf.count { return }
@@ -321,41 +321,40 @@ pub struct CmdBenchRunner: Sendable {
 
     /// Runs `command` once with `DYLD_INSERT_LIBRARIES=<dylibPath>` (`LD_PRELOAD` on Linux) passed strictly via `envp`
     /// (zero shell string interpolation) and captures external-binary `[allocs, bytes]` into `outAlloc[0..2)`.
-    pub static fun probeAllocInterpose(
-        _ command: Str,
-        interposeLib: Str,
-        outAlloc: inout Span<f64>
-    ) -> bool
+    pub static fun probeAllocInterpose(_ command: Str, interposeLib: Str, outAlloc: inout Span<f64>) -> bool
     spec { effects io.fs, io.stdio, io.process } {
         outAlloc[0] = -1.0
         outAlloc[1] = -1.0
-        let pidU = getpid() as u64
-        var pathSb = StringBuilder(capacity: 96)
-        pathSb += "/tmp/al_bench_ext_alloc_\(pidU).json"
-        let tmpPath: Str = pathSb.asSubstring().address
-        let _rm0: i32 = unlink(tmpPath)
-        var outEnv = StringBuilder(capacity: 128)
-        outEnv += "AL_BENCH_ALLOC_OUT="
-        outEnv.appendSubstring(Substring.fromCString(tmpPath))
-        var libEnv = StringBuilder(capacity: 384)
-        libEnv.append(Target.os == .linux ? "LD_PRELOAD=" : "DYLD_INSERT_LIBRARIES=")
-        libEnv.appendSubstring(Substring.fromCString(interposeLib))
-        var envp = Span<u64>(stack: 4)
-        envp[0] = outEnv.asSubstring().address as u64
-        envp[1] = libEnv.asSubstring().address as u64
-        envp[2] = 0
-        let sample: CmdRunSample = CmdBenchRunner.runOnceWithEnv(command, envp)
-        var jBuf = Span<u8>(stack: 256)
-        let n: usize = BenchBaseline.readFile(tmpPath, &jBuf)
-        let _rm1: i32 = unlink(tmpPath)
-        if n == 0 || !sample.succeeded {
-            return false
+        switch Target.os {
+            case .macOS, .iOS, .linux {
+                let pidU = getpid() as u64
+                var pathSb = StringBuilder(capacity: 96)
+                pathSb += "/tmp/al_bench_ext_alloc_\(pidU).json"
+                let tmpPath: Str = pathSb.asSubstring().address
+                let _rm0: i32 = unlink(tmpPath)
+                var outEnv = StringBuilder(capacity: 128)
+                outEnv += "AL_BENCH_ALLOC_OUT="
+                outEnv.appendSubstring(Substring.fromCString(tmpPath))
+                var libEnv = StringBuilder(capacity: 384)
+                libEnv.append(Target.os == .linux ? "LD_PRELOAD=" : "DYLD_INSERT_LIBRARIES=")
+                libEnv.appendSubstring(Substring.fromCString(interposeLib))
+                var envp = Span<u64>(stack: 4)
+                envp[0] = outEnv.asSubstring().address as u64
+                envp[1] = libEnv.asSubstring().address as u64
+                envp[2] = 0
+                let sample: CmdRunSample = CmdBenchRunner.runOnceWithEnv(command, envp)
+                var jBuf = Span<u8>(stack: 256)
+                let n: usize = BenchBaseline.readFile(tmpPath, &jBuf)
+                let _rm1: i32 = unlink(tmpPath)
+                if n == 0 || !sample.succeeded { return false }
+                let a: f64 = BenchBaseline.extractJsonNumber(jBuf, len: n, key: "allocs", fallback: -1.0)
+                let b: f64 = BenchBaseline.extractJsonNumber(jBuf, len: n, key: "bytes", fallback: -1.0)
+                outAlloc[0] = a
+                outAlloc[1] = b
+                a >= 0.0
+            }
+            default { false }
         }
-        let a: f64 = BenchBaseline.extractJsonNumber(jBuf, len: n, key: "allocs", fallback: -1.0)
-        let b: f64 = BenchBaseline.extractJsonNumber(jBuf, len: n, key: "bytes", fallback: -1.0)
-        outAlloc[0] = a
-        outAlloc[1] = b
-        a >= 0.0
     }
 
     private static fun medOf(_ xs: Span<f64>, count: usize, seed: u64) -> f64 {

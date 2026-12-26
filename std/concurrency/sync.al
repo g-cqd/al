@@ -8,11 +8,11 @@
 proven mod al.std.concurrency.sync
 
 /// Direct POSIX scheduler yield & Darwin libdispatch semaphore syscalls (`libSystem.B.dylib`, zero Swift bridge).
-native fun sched_yield() -> i32
-native fun dispatch_semaphore_create(_ value: i64) -> u64
-native fun dispatch_semaphore_wait(_ dsema: u64, _ timeout: u64) -> i64
-native fun dispatch_semaphore_signal(_ dsema: u64) -> i64
-native fun dispatch_release(_ object: u64)
+target(posix) native fun sched_yield() -> i32
+target(darwin) native fun dispatch_semaphore_create(_ value: i64) -> u64
+target(darwin) native fun dispatch_semaphore_wait(_ dsema: u64, _ timeout: u64) -> i64
+target(darwin) native fun dispatch_semaphore_signal(_ dsema: u64) -> i64
+target(darwin) native fun dispatch_release(_ object: u64)
 
 /// Protocol seam for lock-rank deadlock prevention enforced by `FormalSAT` on every lock type.
 pub protocol Lockable {
@@ -119,35 +119,57 @@ pub struct Semaphore {
     /// Creates an OS counting semaphore with `initialCount` permits backed by Darwin `dispatch_semaphore_create`.
     pub init(_ initialCount: i64) {
         let clamped: i64 = initialCount < 0 ? 0 : initialCount
-        Semaphore(handle: dispatch_semaphore_create(clamped), capacity: clamped as u32)
+        let h: u64 = switch Target.os {
+            case .macOS, .iOS { dispatch_semaphore_create(clamped) }
+            default { 0 }
+        }
+        Semaphore(handle: h, capacity: clamped as u32)
     }
 
     /// Creates an OS counting semaphore with explicit `(initial:, capacity:)` permit bounds.
     pub init(initial: i64, capacity: u32) {
         let clamped: i64 = initial < 0 ? 0 : initial
-        Semaphore(handle: dispatch_semaphore_create(clamped), capacity: capacity)
+        let h: u64 = switch Target.os {
+            case .macOS, .iOS { dispatch_semaphore_create(clamped) }
+            default { 0 }
+        }
+        Semaphore(handle: h, capacity: capacity)
     }
 
     /// Blocks until a permit is available (`DISPATCH_TIME_FOREVER = ~0`); returns `-1` if already destroyed.
     pub mutating fun wait() -> i64 {
-        self.handle == 0 ? -1 : dispatch_semaphore_wait(self.handle, 0xFFFF_FFFF_FFFF_FFFF)
+        switch Target.os {
+            case .macOS, .iOS { self.handle == 0 ? -1 : dispatch_semaphore_wait(self.handle, 0xFFFF_FFFF_FFFF_FFFF) }
+            default { -1 }
+        }
     }
 
     /// Non-blocking permit acquisition (`DISPATCH_TIME_NOW = 0`); returns `true` iff acquired.
     pub mutating fun tryWait() -> bool {
-        self.handle != 0 && dispatch_semaphore_wait(self.handle, 0) == 0
+        switch Target.os {
+            case .macOS, .iOS { self.handle != 0 && dispatch_semaphore_wait(self.handle, 0) == 0 }
+            default { false }
+        }
     }
 
     /// Releases one permit, waking a waiting thread if any; returns `0` if already destroyed.
     pub mutating fun signal() -> i64 {
-        self.handle == 0 ? 0 : dispatch_semaphore_signal(self.handle)
+        switch Target.os {
+            case .macOS, .iOS { self.handle == 0 ? 0 : dispatch_semaphore_signal(self.handle) }
+            default { 0 }
+        }
     }
 
     /// Releases the underlying Darwin `dispatch_semaphore_t` object idempotently (`self.handle = 0`).
     pub mutating fun destroy() {
-        if self.handle != 0 {
-            dispatch_release(self.handle)
-            self.handle = 0
+        switch Target.os {
+            case .macOS, .iOS {
+                if self.handle != 0 {
+                    dispatch_release(self.handle)
+                    self.handle = 0
+                }
+            }
+            default { self.handle = 0 }
         }
     }
 
@@ -200,7 +222,10 @@ pub struct Barrier: Sendable {
 
     /// Cooperative OS thread yield directly via POSIX `sched_yield(2)`.
     pub static fun yieldNow() -> i32 {
-        sched_yield()
+        switch Target.os {
+            case .macOS, .iOS, .linux { sched_yield() }
+            default { 0 }
+        }
     }
 }
 
@@ -235,7 +260,7 @@ suite "Lockable, Mutex, LockSpy, Semaphore & Barrier" {
         expect(afterRelease <= 4)
     }
 
-    test "OS Semaphore executes live Darwin dispatch_semaphore wait/try_wait/signal/destroy" {
+    target(darwin) test "OS Semaphore executes live Darwin dispatch_semaphore wait/try_wait/signal/destroy" {
         var sem = Semaphore(initial: 2, capacity: 2)
         let p1: bool = sem.tryWait()
         let p2: bool = sem.tryWait()

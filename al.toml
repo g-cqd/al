@@ -26,3 +26,45 @@ max_parameters = 6
 check_indentation = true
 require_public_docs = false
 strict = false
+
+[step.lint]
+cmd = "${AL_BIN:-./build/al} lint compiler std examples Benchmarks"
+
+[step.check]
+cmd = "${AL_BIN:-./build/al} check --auto compiler/driver/al_cli.al"
+
+[step.verify]
+cmd = "${AL_BIN:-./build/al} verify --auto compiler/driver/al_cli.al"
+
+[step.tests]
+cmd = "${AL_BIN:-./build/al} test -j 4 compiler/pkg"
+depends = ["lint", "check", "verify"]
+exclusive = true
+
+[step.conformance]
+cmd = "AL_BIN=${AL_BIN:-./build/al} bash conformance/run-all.sh"
+depends = ["lint", "check", "verify"]
+
+[step.examples]
+cmd = "AL_BIN=${AL_BIN:-./build/al} bash scripts/test_examples_build.sh"
+depends = ["lint", "check", "verify"]
+
+[step.multiarch]
+cmd = "AL_BIN=${AL_BIN:-./build/al} bash scripts/test_multiarch_codegen.sh"
+depends = ["lint", "check", "verify"]
+
+[step.full_tests]
+cmd = "bash al_tests/run_all.sh ${AL_BIN:-./build/al}"
+depends = ["conformance", "examples", "multiarch"]
+exclusive = true
+
+[step.devtools]
+cmd = "AL_BIN=${AL_BIN:-./build/al} bash scripts/test_devtools_e2e.sh"
+depends = ["full_tests"]
+exclusive = true
+
+[pipeline.quick]
+steps = ["tests"]
+
+[pipeline.gate]
+steps = ["devtools"]

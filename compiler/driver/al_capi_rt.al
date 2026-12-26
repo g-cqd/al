@@ -352,7 +352,6 @@ pub struct DriverCapiRt {
         let _ssk: u64 = DriverCapiRtCore.c3(api[34], ct[19], DriverCapiRtCore.c2(api[5], skFn, 0), skG)
         let _sr2: u64 = DriverCapiRtCore.c1(api[56], ct[19])
     }
-
     private static fun initUbsanTrap(_ api: Span<u64>, ct: inout Span<u64>, isWasm: bool) {
         let em: u64 = ""
         var ps = Span<u64>(stack: 3)
@@ -380,7 +379,8 @@ pub struct DriverCapiRt {
         let _tc: u64 = DriverCapiRtCore.c6(api[57], ct[19], tTy, DriverCapiRt.getOrDeclareFn(api, ct, "llvm.trap", fty: tTy), 0, 0, em)
         let _ur: u64 = DriverCapiRtCore.c1(api[72], ct[19])
     }
-
+    private static fun isI686Mode(_ shardMode: u32) -> bool { ((shardMode >> 4) & 3) == 3 && (shardMode & 512) == 0 }
+    private static fun ctTargetCode(_ shardMode: u32) -> u32 { DriverCapiRt.isI686Mode(shardMode) ? 1 : ((((shardMode >> 4) & 3) == 0 && Target.arch == .x86_64) ? 1 : ((shardMode >> 4) & 3)) }
     /// Initializes all LLVM types, globals, and internal runtime helper functions in `modVal`.
     pub static fun initModule(_ api: Span<u64>, ctx: u64, modVal: u64, shardMode: u32, ct: inout Span<u64>) {
         let rawTgt: u32 = (shardMode >> 4) & 3
@@ -389,9 +389,9 @@ pub struct DriverCapiRt {
         DriverCapiRtCore.initBaseTypes(api, ctx: ctx, modVal: modVal, shardMode: shardMode & 3, &ct)
         DriverCapiRtBuf.initRawBufCore(api, ct)
         DriverCapiRtBuf.initRawBufExt(api, ct, splitDmp: (shardMode & 128) != 0)
-        DriverCapiRtBuf.initHeapBuf(api, ct, demoteAtomics: (shardMode & 64) != 0, is32: rawTgt == 2 || rawTgt == 4)
+        DriverCapiRtBuf.initHeapBuf(api, ct, demoteAtomics: (shardMode & 64) != 0, is32: rawTgt == 2 || DriverCapiRt.isI686Mode(shardMode))
         DriverCapiRt.initCallTrampolines(api, ct)
-        let ctTgt: u32 = (rawTgt == 0 && Target.arch == .x86_64) ? 1 : rawTgt
+        let ctTgt: u32 = DriverCapiRt.ctTargetCode(shardMode)
         DriverCapiRt.initConstantTime(api, ct, targetCode: ctTgt)
         DriverCapiRt.initSimd16AndBits(api, ct, targetCode: ctTgt)
         DriverCapiSimd.initSimd4(api, ct, targetCode: ctTgt)
@@ -402,15 +402,16 @@ pub struct DriverCapiRt {
             if ct[56] != 0 { DriverCapiRt.initUbsanTrap(api, &ct, isWasm: rawTgt == 2) }
         }
     }
-
     /// Writes `__al_test_<id>\0` (`isTitle == false`) or `__al_test_title_<id>\0` (`isTitle == true`) into `out[0...]`.
     pub static fun formatTestSym(testId: u32, isTitle: bool, out: inout Span<u8>) {
         let pfx: usize = DriverFS.copyStr(isTitle ? "__al_test_title_" : "__al_test_", &out, at: 0) -% 1
         var rev = Span<u8>(stack: 16)
         var v: u32 = testId
         var n: usize = 0
-        if v == 0 { rev[0] = 48 }
-        if v == 0 { n = 1 }
+        if v == 0 {
+            rev[0] = 48
+            n = 1
+        }
         for v > 0 && n < 12 limit 12 {
             let q: u32 = v / 10
             rev[n] = (48 +% (v -% q *% 10)) as u8
@@ -420,7 +421,6 @@ pub struct DriverCapiRt {
         for i in 0..n { out[pfx +% i] = rev[n -% 1 -% i] }
         out[pfx +% n] = 0
     }
-
     /// Writes `__al_test_<id>\0` into `out[0...]`.
     pub static fun formatTestName(testId: u32, out: inout Span<u8>) { DriverCapiRt.formatTestSym(testId: testId, isTitle: false, &out) }
 

@@ -96,16 +96,19 @@ test "256-bit Simd8<f32> and Simd8<u32> operators and reductions work cleanly" {
 }
 ```
 
-On the cryptography side, `std/crypto/sha256.al` dispatches natively to ARMv8 SHA2 (`2.2 GiB/s`) and x86-64 SHA-NI (`sha256rnds2`/`sha256msg1`/`sha256msg2`), while `std/crypto/poly1305.al` runs 4-way NEON on ARM64 and 4-way AVX2 (`vpmuludq`/`vpaddq`) on x86-64 alongside hardware `PSTATE.DIT`.
+On the cryptography side, `std/crypto/sha256.al` dispatches natively to ARMv8 SHA2 (`2.2 GiB/s`) and x86-64 SHA-NI (`sha256rnds2`/`sha256msg1`/`sha256msg2`), `std/crypto/poly1305.al` runs 4-way NEON on ARM64 and 4-way AVX2 (`vpmuludq`/`vpaddq`) on x86-64 alongside hardware `PSTATE.DIT`, and `std/crypto/aes_gcm.al` automatically falls back to constant-time zero-table **`AES128GCMScalar`** (`std/crypto/aes_gcm_scalar.al`) on `wasm32`, `riscv64`, and 32-bit `x86` so all **`536 / 536` (`100.0%`)** `std/` modules verify under both `al verify --auto` and `al check --target all --auto`.
 
-## Controlled `unsafe`, Typed `*T` Pointers, `extern "C"` & OS Sandboxing
+## Controlled `unsafe`, Typed `*T` Pointers, `target(...)` FFI Gating & OS Sandboxing
 
-Low-level memory allocations and C FFI are confined strictly to `unsafe { ... }` blocks or functions declaring `effects unsafe`. Prefer typed `*T` pointers (`.rawPtr`, `*p`, `p[i]`, `Span(ptr, count:)`, `unsafe { ptr[lo..hi] }`) over raw `u64` addresses, use `extern "C" { ... }` blocks or `al import-c <header.h>` for foreign C declarations, emit matching headers with `--emit-header <out.h>`, and wrap allocations inside a `linear struct` (like `PacketLease` in Chapter 5) so callers remain safe. Build and test invocations can be confined under OS-enforced sandboxing (`--sandbox=strict|auto|off|loopback`) backed by `std/sandbox/` (macOS Seatbelt SBPL via `std/lisp/` and Linux Landlock LSM + seccomp-bpf).
+Low-level memory allocations and C FFI are confined strictly to `unsafe { ... }` blocks or functions declaring `effects unsafe`. Prefer typed `*T` pointers (`.rawPtr`, `*p`, `p[i]`, `Span(ptr, count:)`, `unsafe { ptr[lo..hi] }`) over raw `u64` addresses, gate OS-specific bindings cleanly with composable `target(darwin)` / `target(posix)` / `target(posix, ptr64)` modifiers on `extern "C" { ... }` or `native fun` (checked by default via `al check` & `al verify`'s `--target all` single-pass TypeChef engine, with explicit `--target host` opt-in, CSV `--target a,b`, or `al.toml` `[package] targets`), emit matching headers with `--emit-header <out.h>`, and wrap allocations inside a `linear struct` (like `PacketLease` in Chapter 5) so callers remain safe. Build and test invocations can be confined under OS-enforced sandboxing (`--sandbox=strict|auto|off|loopback`) backed by `std/sandbox/` (macOS Seatbelt SBPL via `std/lisp/` and Linux Landlock LSM + seccomp-bpf).
 
-## Multi-Target & Shared Library Emission
+## Multi-Target, Shared Library Emission & Live Multi-Arch CI
 
 | Command | Output | Use Case |
 | --- | --- | --- |
+| `al check --auto src/main.al` | Default `--target all` diagnostics (`--target host` opt-in) | Single-pass multi-target & `E0419`/`E0420` FFI/arch verification |
+| `al ci --emit-matrix [--target <all\|native\|cross\|wasm\|csv>]` | 9-target GitHub Actions `fromJSON(...)` JSON | Live execution CI across **macOS ARM64**, **Linux x86-64**, **Linux ARM64**, **`i686` 32-bit `x86`**, **`RISC-V 64/RVV 1.0`**, and **`wasm32` (Node, Deno, Bun)** |
+| `al pipeline [name] [--manifest al.toml] [--dry-run] [--json]` | Wave-scheduled DAG execution | Declarative `[pipeline.*]` / `[step.*]` CI & release workflows |
 | `al build --auto -O3 src/main.al -o verigate` | Native executable (`arm64` / `x86_64`) | Production gateway binary |
 | `al build --fast --auto src/main.al -o verigate` | Native executable via multi-arch zero-LLVM TPDE | Sub-50 ms edit-compile dev builds (`arm64`/`x86_64`/`riscv64`) |
 | `al build --lto=thin --auto -O3 src/main.al -o verigate` | ThinLTO compact executable | `-50%` smaller `__text` footprint |
@@ -115,6 +118,6 @@ Low-level memory allocations and C FFI are confined strictly to `unsafe { ... }`
 | `al build-obj --target x86_64 src/main.al -o verigate.o` | Linux x86-64 ELF (`x86_64`, `x86_64-avx512`, `x86_64-zen4`, `x86_64-zen5`) | Cross-compilation for Intel/AMD AVX2 & AVX-512 |
 | `al build-obj --target x86 src/main.al -o verigate.o` | Linux 32-bit `i686` ELF object | 32-bit x86 (`pointerBits = 32`) cross-compilation |
 | `al build-obj --target riscv64-rvv src/main.al -o verigate.o` | Linux RISC-V 64 ELF (`riscv64`, `riscv64-rvv`) | RV64GC + `Zbb`/`Zbc`/`Zicond` + RVV vector emission |
-| `al build-obj --target wasm32 src/main.al -o verigate.o` | WebAssembly (`+simd128`) object | Browser & edge sandboxes (powers the 10 KB zero-import playground) |
+| `al build-obj --target wasm32 src/main.al -o verigate.o` | WebAssembly (`+simd128`) object | Browser & edge sandboxes (compiles the real `586 KiB` self-hosted browser compiler + SAT/RUP verifier + AST executor across `111` modules) |
 | `al build-obj --target metal-air src/kernel.al -o kernel.air` | Metal AIR 2.6 IR | Apple GPU compute kernels |
 | `al emit-c src/main.al -o verigate.c` | Portable ANSI C11 (`7/7` differential parity with LLVM `-O2`: `while`/`while let`, nested lvalues, hygienic macros, `_Generic` primitive properties) | Bootstrapping & Wheeler DDC |

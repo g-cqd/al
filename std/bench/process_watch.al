@@ -18,9 +18,9 @@ use al.std.bench.clock
 use al.std.text.string_builder
 use al.std.text.substring
 
-native fun getpid() -> i32
-native fun proc_pid_rusage(_ pid: i32, _ flavor: i32, buffer: inout Span<u64>) -> i32
-native fun usleep(_ usec: u32) -> i32
+target(posix) native fun getpid() -> i32
+target(darwin) native fun proc_pid_rusage(_ pid: i32, _ flavor: i32, buffer: inout Span<u64>) -> i32
+target(posix) native fun usleep(_ usec: u32) -> i32
 
 /// Point-in-time `rusage_info_v6` snapshot for any target PID.
 pub struct PidSnapshot: Sendable {
@@ -85,29 +85,39 @@ pub struct ProcessWatch: Sendable {
     /// Captures one `rusage_info_v6` snapshot for `pid`.
     pub static fun capturePid(_ pid: i32) -> PidSnapshot {
         let wall: u64 = BenchClock.nowNanoseconds()
-        if Target.os == .linux || pid <= 0 {
-            return PidSnapshot(
-                pid: pid, wallNs: wall, userNs: 0, systemNs: 0, idleWakeups: 0, intrWakeups: 0,
-                physBytes: 0, maxPhysBytes: 0, instructions: 0, cycles: 0, energyNj: 0, valid: false
-            )
+        switch Target.os {
+            case .macOS, .iOS {
+                if pid <= 0 {
+                    return PidSnapshot(
+                        pid: pid, wallNs: wall, userNs: 0, systemNs: 0, idleWakeups: 0, intrWakeups: 0,
+                        physBytes: 0, maxPhysBytes: 0, instructions: 0, cycles: 0, energyNj: 0, valid: false
+                    )
+                }
+                var ri = Span<u64>(stack: 58)
+                if proc_pid_rusage(pid, 6, &ri) != 0 {
+                    return PidSnapshot(
+                        pid: pid, wallNs: wall, userNs: 0, systemNs: 0, idleWakeups: 0, intrWakeups: 0,
+                        physBytes: 0, maxPhysBytes: 0, instructions: 0, cycles: 0, energyNj: 0, valid: false
+                    )
+                }
+                var tb = Span<u32>(stack: 2)
+                let _tb: bool = BenchClock.readTimebase(&tb)
+                let uNs: u64 = BenchClock.machTicksToNanoseconds(ri[2], numer: tb[0], denom: tb[1])
+                let sNs: u64 = BenchClock.machTicksToNanoseconds(ri[3], numer: tb[0], denom: tb[1])
+                PidSnapshot(
+                    pid: pid, wallNs: wall, userNs: uNs, systemNs: sNs,
+                    idleWakeups: ri[4], intrWakeups: ri[5],
+                    physBytes: ri[9], maxPhysBytes: ri[30],
+                    instructions: ri[31], cycles: ri[32], energyNj: ri[42], valid: true
+                )
+            }
+            default {
+                PidSnapshot(
+                    pid: pid, wallNs: wall, userNs: 0, systemNs: 0, idleWakeups: 0, intrWakeups: 0,
+                    physBytes: 0, maxPhysBytes: 0, instructions: 0, cycles: 0, energyNj: 0, valid: false
+                )
+            }
         }
-        var ri = Span<u64>(stack: 58)
-        if proc_pid_rusage(pid, 6, &ri) != 0 {
-            return PidSnapshot(
-                pid: pid, wallNs: wall, userNs: 0, systemNs: 0, idleWakeups: 0, intrWakeups: 0,
-                physBytes: 0, maxPhysBytes: 0, instructions: 0, cycles: 0, energyNj: 0, valid: false
-            )
-        }
-        var tb = Span<u32>(stack: 2)
-        let _tb: bool = BenchClock.readTimebase(&tb)
-        let uNs: u64 = BenchClock.machTicksToNanoseconds(ri[2], numer: tb[0], denom: tb[1])
-        let sNs: u64 = BenchClock.machTicksToNanoseconds(ri[3], numer: tb[0], denom: tb[1])
-        PidSnapshot(
-            pid: pid, wallNs: wall, userNs: uNs, systemNs: sNs,
-            idleWakeups: ri[4], intrWakeups: ri[5],
-            physBytes: ri[9], maxPhysBytes: ri[30],
-            instructions: ri[31], cycles: ri[32], energyNj: ri[42], valid: true
-        )
     }
 
     /// Computes a [[WatchSample]] between `start` and `end`.
@@ -146,17 +156,25 @@ pub struct ProcessWatch: Sendable {
 
     /// Sleeps for `durationMs` milliseconds in 100ms increments.
     pub static fun sleepMs(_ durationMs: u64) {
-        var rem: u64 = durationMs
-        for rem > 0 limit 36_000 {
-            let chunk: u64 = rem > 100 ? 100 : rem
-            let _s: i32 = usleep((chunk *% 1_000) as u32)
-            rem -%= chunk
+        switch Target.os {
+            case .macOS, .iOS, .linux {
+                var rem: u64 = durationMs
+                for rem > 0 limit 36_000 {
+                    let chunk: u64 = rem > 100 ? 100 : rem
+                    let _s: i32 = usleep((chunk *% 1_000) as u32)
+                    rem -%= chunk
+                }
+            }
+            default {}
         }
     }
 
     /// Samples the current process for `durationMs` milliseconds.
     pub static fun sampleSelf(durationMs: u64) -> WatchSample {
-        let p: i32 = getpid()
+        let p: i32 = switch Target.os {
+            case .macOS, .iOS, .linux { getpid() }
+            default { 0 }
+        }
         let s0: PidSnapshot = ProcessWatch.capturePid(p)
         ProcessWatch.sleepMs(durationMs)
         let s1: PidSnapshot = ProcessWatch.capturePid(p)

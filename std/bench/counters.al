@@ -9,9 +9,9 @@ proven mod al.std.bench.counters
 
 use al.std.bench.clock
 
-native fun getpid() -> i32
-native fun proc_pid_rusage(_ pid: i32, _ flavor: i32, buffer: inout Span<u64>) -> i32
-native fun getrusage(_ who: i32, usage: inout Span<u64>) -> i32
+target(posix) native fun getpid() -> i32
+target(darwin) native fun proc_pid_rusage(_ pid: i32, _ flavor: i32, buffer: inout Span<u64>) -> i32
+target(posix) native fun getrusage(_ who: i32, usage: inout Span<u64>) -> i32
 
 /// Point-in-time hardware and OS resource snapshot for the current process.
 pub struct ResourceSnapshot: Sendable {
@@ -153,45 +153,52 @@ pub struct HardwareCounters: Sendable {
     spec { effects no_alloc, no_recursion } {
         let wall: u64 = BenchClock.nowNanoseconds()
         var ru = Span<u64>(stack: 18)
-        let ruOk: bool = getrusage(0, &ru) == 0
+        let ruOk: bool = switch Target.os {
+            case .macOS, .iOS, .linux { getrusage(0, &ru) == 0 }
+            default { false }
+        }
         let maxRssRaw: u64 = ruOk ? ru[4] : 0
         let maxRss: u64 = Target.os == .linux ? (maxRssRaw *% 1024) : maxRssRaw
         let minFlt: u64 = ruOk ? ru[8] : 0
         let majFlt: u64 = ruOk ? ru[9] : 0
         let nvCsw: u64 = ruOk ? ru[16] : 0
         let nivCsw: u64 = ruOk ? ru[17] : 0
-        if Target.os == .linux {
-            return HardwareCounters.captureLinux(
-                wall: wall, ruOk: ruOk, ru, maxRss: maxRss,
-                minFlt: minFlt, majFlt: majFlt, nvCsw: nvCsw, nivCsw: nivCsw
-            )
+        switch Target.os {
+            case .macOS, .iOS {
+                var ri = Span<u64>(stack: 58)
+                let pid: i32 = getpid()
+                let riOk: bool = proc_pid_rusage(pid, HardwareCounters.rusageInfoV6Flavor, &ri) == 0
+                if !riOk {
+                    return ResourceSnapshot(
+                        wallNs: wall, userNs: 0, systemNs: 0, instructions: 0, cycles: 0,
+                        physFootprintBytes: 0, residentBytes: 0, peakFootprintBytes: 0,
+                        maxRssBytes: maxRss, energyNj: 0, minorFaults: minFlt, majorFaults: majFlt,
+                        voluntarySwitches: nvCsw, involuntarySwitches: nivCsw,
+                        diskReadBytes: 0, diskWriteBytes: 0, valid: false
+                    )
+                }
+                var tb = Span<u32>(stack: 2)
+                let _tbOk: bool = BenchClock.readTimebase(&tb)
+                let userNs: u64 = BenchClock.machTicksToNanoseconds(ri[2], numer: tb[0], denom: tb[1])
+                let sysNs: u64 = BenchClock.machTicksToNanoseconds(ri[3], numer: tb[0], denom: tb[1])
+                ResourceSnapshot(
+                    wallNs: wall, userNs: userNs, systemNs: sysNs,
+                    instructions: ri[31], cycles: ri[32],
+                    physFootprintBytes: ri[9], residentBytes: ri[8],
+                    peakFootprintBytes: ri[30], maxRssBytes: maxRss,
+                    energyNj: ri[42], minorFaults: minFlt, majorFaults: majFlt,
+                    voluntarySwitches: nvCsw, involuntarySwitches: nivCsw,
+                    diskReadBytes: ri[18], diskWriteBytes: ri[19],
+                    valid: ruOk
+                )
+            }
+            default {
+                HardwareCounters.captureLinux(
+                    wall: wall, ruOk: ruOk, ru, maxRss: maxRss,
+                    minFlt: minFlt, majFlt: majFlt, nvCsw: nvCsw, nivCsw: nivCsw
+                )
+            }
         }
-        var ri = Span<u64>(stack: 58)
-        let pid: i32 = getpid()
-        let riOk: bool = proc_pid_rusage(pid, HardwareCounters.rusageInfoV6Flavor, &ri) == 0
-        if !riOk {
-            return ResourceSnapshot(
-                wallNs: wall, userNs: 0, systemNs: 0, instructions: 0, cycles: 0,
-                physFootprintBytes: 0, residentBytes: 0, peakFootprintBytes: 0,
-                maxRssBytes: maxRss, energyNj: 0, minorFaults: minFlt, majorFaults: majFlt,
-                voluntarySwitches: nvCsw, involuntarySwitches: nivCsw,
-                diskReadBytes: 0, diskWriteBytes: 0, valid: false
-            )
-        }
-        var tb = Span<u32>(stack: 2)
-        let _tbOk: bool = BenchClock.readTimebase(&tb)
-        let userNs: u64 = BenchClock.machTicksToNanoseconds(ri[2], numer: tb[0], denom: tb[1])
-        let sysNs: u64 = BenchClock.machTicksToNanoseconds(ri[3], numer: tb[0], denom: tb[1])
-        ResourceSnapshot(
-            wallNs: wall, userNs: userNs, systemNs: sysNs,
-            instructions: ri[31], cycles: ri[32],
-            physFootprintBytes: ri[9], residentBytes: ri[8],
-            peakFootprintBytes: ri[30], maxRssBytes: maxRss,
-            energyNj: ri[42], minorFaults: minFlt, majorFaults: majFlt,
-            voluntarySwitches: nvCsw, involuntarySwitches: nivCsw,
-            diskReadBytes: ri[18], diskWriteBytes: ri[19],
-            valid: ruOk
-        )
     }
 
     /// Computes a saturated [[ResourceDelta]] from `start` to `end`.

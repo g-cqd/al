@@ -222,12 +222,13 @@ pub struct DriverProject {
         m != 0 ? TargetProp.encodeCtxMask(m) : 0
     }
 
-    /// Resolves `rep[10]` for `al check`/`al verify`: explicit CLI `--target` CSV/`all` > nearest `al.toml` `[package] targets` > legacy fallback.
+    /// Resolves `rep[10]` for `al check`/`al verify`: explicit `--target` (`host`/CSV/`all`) > explicit `optFlags` target > nearest `al.toml` `[package] targets` > default `--target all`.
     pub static fun resolveCheckTargetMask(optFlags: u32, cliCtxMask: u32) -> u32 {
         if cliCtxMask != 0 { return cliCtxMask }
+        let tf: u32 = (optFlags >> 5) & 3
+        if tf != 0 { return tf == 1 ? 0x1007 : 0x1000 }
         let tomlM: u32 = DriverProject.loadNearestTargetMask()
-        if tomlM != 0 { return tomlM }
-        ((optFlags >> 5) & 3) == 1 ? 0x1007 : (((optFlags >> 5) & 3) >= 2 ? 0x1000 : 0)
+        tomlM != 0 ? tomlM : TargetProp.encodeCtxMask(TargetProp.allMask())
     }
 
     private static fun tryLoadTargetsAt(_ path: Str, buf: inout Span<u8>) -> u32 {

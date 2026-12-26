@@ -9,8 +9,8 @@ use al.std.core.endian
 use al.std.core.ops
 use al.std.net.posix
 
-native fun kqueue() -> i32
-native fun kevent(
+target(darwin) native fun kqueue() -> i32
+target(darwin) native fun kevent(
     _ kqueueDescriptor: i32,
     _ changeList: Span<u8>,
     _ changeCount: i32,
@@ -247,14 +247,14 @@ pub linear struct KqueueReactor: Releasable {
     /// Creates a new OS `kqueue(2)` descriptor, throwing [[ReactorError.kqueueFailed]] on failure.
     pub init() throws(ReactorError)
     spec { effects io.net, no_alloc, no_recursion } {
-        if Target.os == .linux {
-            throw .kqueueFailed
+        switch Target.os {
+            case .macOS, .iOS {
+                let descriptor: i32 = kqueue()
+                if descriptor < 0 { throw .kqueueFailed }
+                KqueueReactor(kqueueDescriptor: descriptor)
+            }
+            default { throw .kqueueFailed }
         }
-        let descriptor: i32 = kqueue()
-        if descriptor < 0 {
-            throw .kqueueFailed
-        }
-        KqueueReactor(kqueueDescriptor: descriptor)
     }
 
     private fun applyFilter(fileDescriptor: i32, filter: u16, flags: u16, userData: u64) throws(ReactorError)
@@ -262,16 +262,18 @@ pub linear struct KqueueReactor: Releasable {
         effects io.net, no_alloc, no_recursion
         requires fileDescriptor >= 0
     } {
-        if Target.os == .linux {
-            throw .keventFailed
-        }
-        var change = Span<u8>(stack: 32)
-        var empty = Span<u8>(stack: 32)
-        var timespec = Span<u8>(stack: 16)
-        Reactor.encodeKevent(&change, at: 0, fileDescriptor: fileDescriptor, filter: filter, flags: flags, userData: userData)
-        Reactor.encodeTimespecMilliseconds(&timespec, milliseconds: 0)
-        if kevent(self.kqueueDescriptor, change, 1, &empty, 0, timespec) < 0 {
-            throw .keventFailed
+        switch Target.os {
+            case .macOS, .iOS {
+                var change = Span<u8>(stack: 32)
+                var empty = Span<u8>(stack: 32)
+                var timespec = Span<u8>(stack: 16)
+                Reactor.encodeKevent(&change, at: 0, fileDescriptor: fileDescriptor, filter: filter, flags: flags, userData: userData)
+                Reactor.encodeTimespecMilliseconds(&timespec, milliseconds: 0)
+                if kevent(self.kqueueDescriptor, change, 1, &empty, 0, timespec) < 0 {
+                    throw .keventFailed
+                }
+            }
+            default { throw .keventFailed }
         }
     }
 
@@ -307,21 +309,19 @@ pub linear struct KqueueReactor: Releasable {
     spec {
         effects io.net, no_alloc, no_recursion
     } {
-        if Target.os == .linux {
-            throw .keventFailed
+        switch Target.os {
+            case .macOS, .iOS {
+                let chOk: bool = changeCount >= 0 && changeCount <= 512 && ((changeCount as usize) *% 32) <= changes.count
+                let evOk: bool = maximumEvents >= 1 && maximumEvents <= 512 && ((maximumEvents as usize) *% 32) <= events.count
+                if !chOk || !evOk { throw .keventFailed }
+                var timespec = Span<u8>(stack: 16)
+                Reactor.encodeTimespecMilliseconds(&timespec, milliseconds: timeoutMilliseconds)
+                let readyCount: i32 = kevent(self.kqueueDescriptor, changes, changeCount, &events, maximumEvents, timespec)
+                if readyCount < 0 { throw .keventFailed }
+                readyCount
+            }
+            default { throw .keventFailed }
         }
-        let chOk: bool = changeCount >= 0 && changeCount <= 512 && ((changeCount as usize) *% 32) <= changes.count
-        let evOk: bool = maximumEvents >= 1 && maximumEvents <= 512 && ((maximumEvents as usize) *% 32) <= events.count
-        if !chOk || !evOk {
-            throw .keventFailed
-        }
-        var timespec = Span<u8>(stack: 16)
-        Reactor.encodeTimespecMilliseconds(&timespec, milliseconds: timeoutMilliseconds)
-        let readyCount: i32 = kevent(self.kqueueDescriptor, changes, changeCount, &events, maximumEvents, timespec)
-        if readyCount < 0 {
-            throw .keventFailed
-        }
-        readyCount
     }
 
     /// Polls up to `maximumEvents` ready kevents with no pending filter changes.

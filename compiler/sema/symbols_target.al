@@ -219,6 +219,23 @@ pub struct SymbolsTarget {
         TargetProp.evalPredicateMask(src, tokens, ast, condNode: AstArena.nodeA(ast, st), depth: 0, &pm)
         let _s: u32 = SymbolsTarget.pushNarrowedCtxRep(&rep, predMask: te ? pm[1] : pm[0])
     }
+    /// Narrows `rep[10]` for one `switch Target.os|arch` arm in BOTH lifted and legacy (`rep[10] == 0`) modes.
+    pub static fun pushSwitchArmCtxRep(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        fk: u32, armNode: u32, covered: inout Span<u32>, rep: inout Span<u32>
+    ) -> u32 spec { effects no_alloc, no_recursion } {
+        if rep.count < 11 { return 0 }
+        if fk != 1 && fk != 2 { return rep[10] }
+        let am: u32 = TargetProp.switchArmMask(src, tokens, ast, extra, fk: fk, armNode: armNode)
+        if am != 0 {
+            covered[0] |= (fk == 2 ? (am & TargetProp.allCpu) : (am & TargetProp.allOs))
+            return SymbolsTarget.pushNarrowedCtxRep(&rep, predMask: am)
+        }
+        let rem: u32 = fk == 2
+            ? ((TargetProp.allCpu & (~covered[0])) | TargetProp.allOs)
+            : (TargetProp.allCpu | (TargetProp.allOs & (~covered[0])))
+        SymbolsTarget.pushNarrowedCtxRep(&rep, predMask: rem)
+    }
     /// Narrows `rep[10]` when entering a function body block (`depth == 0`) annotated with `target(...)`.
     pub static fun narrowBodyEnclosingRep(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, blk: u32, depth: u32, rep: inout Span<u32>) spec { effects no_alloc, no_recursion } {
         if depth != 0 || rep.count < 11 { return }

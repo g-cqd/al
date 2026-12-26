@@ -73,6 +73,11 @@ pub struct FDStream: Sendable {
         FDStream.isTTY(fd) && !FDStream.envPresentNonEmpty("NO_COLOR") && !FDStream.isDumbTerm
     }
 
+    private static fun normSsize(_ raw: i64) -> i64
+    spec { effects no_alloc, no_recursion } {
+        Target.pointerBits == 32 ? ((raw as i32) as i64) : raw
+    }
+
     /// Writes ALL `len` bytes of `data[0..len)` to `fd`, looping on partial writes and retrying `EINTR`.
     /// Returns `true` iff every requested byte was written cleanly.
     pub static fun writeAll(fd: i32, _ data: Span<u8>, len: usize) -> bool
@@ -83,7 +88,7 @@ pub struct FDStream: Sendable {
         while written < total && retries < 1_000_000 limit 1_000_000 {
             let base: u64 = (data.rawPtr as u64) +% (written as u64)
             let ptr: Str = base
-            let rc: i64 = write(fd, ptr, total -% written)
+            let rc: i64 = FDStream.normSsize(write(fd, ptr, total -% written))
             if rc > 0 {
                 written = written +% (rc as usize)
                 retries +%= 1
@@ -109,7 +114,7 @@ pub struct FDStream: Sendable {
         while written < total && retries < 1_000_000 limit 1_000_000 {
             let base: u64 = (text as u64) +% (written as u64)
             let ptr: Str = base
-            let rc: i64 = write(fd, ptr, total -% written)
+            let rc: i64 = FDStream.normSsize(write(fd, ptr, total -% written))
             if rc > 0 {
                 written = written +% (rc as usize)
                 retries +%= 1
@@ -130,7 +135,7 @@ pub struct FDStream: Sendable {
             return 0
         }
         for _ in 0..1024 {
-            let rc: i64 = read(fd, dst.ptr, cap)
+            let rc: i64 = FDStream.normSsize(read(fd, dst.ptr, cap))
             if rc >= 0 {
                 return rc
             }

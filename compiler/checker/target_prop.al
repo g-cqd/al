@@ -356,6 +356,7 @@ pub struct TargetProp: Sendable {
         if TargetProp.eqBytes(s, b"x86") || TargetProp.eqBytes(s, b"x86-linux") { return TargetProp.x86 | TargetProp.osLinux }
         if TargetProp.eqBytes(s, b"riscv64") { return TargetProp.riscv64 | TargetProp.osLinux }
         if TargetProp.eqBytes(s, b"riscv64-rvv") || TargetProp.eqBytes(s, b"rvv") { return TargetProp.riscv64Rvv | TargetProp.osLinux }
+        if TargetProp.eqBytes(s, b"host") { return TargetProp.hostMask() }
         (TargetProp.eqBytes(s, b"wasm32") || TargetProp.eqBytes(s, b"wasm")) ? (TargetProp.wasm32 | TargetProp.osWasi) : 0
     }
     private static fun csvItemArchOs(_ s: Span<u8>) -> u32 spec { effects no_alloc, no_recursion } {

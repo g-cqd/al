@@ -25,16 +25,16 @@ use al.std.ui.core.input
 use al.std.ui.window.appkit_events
 use al.std.ui.window.window_backdrop
 
-native fun CGColorSpaceCreateDeviceRGB() -> u64
-native fun CGColorSpaceRelease(_ cs: u64)
-native fun CGBitmapContextCreate(
+target(darwin) native fun CGColorSpaceCreateDeviceRGB() -> u64
+target(darwin) native fun CGColorSpaceRelease(_ cs: u64)
+target(darwin) native fun CGBitmapContextCreate(
     _ data: u64, _ width: usize, _ height: usize, _ bitsPerComponent: usize,
     _ bytesPerRow: usize, _ space: u64, _ bitmapInfo: u32
 ) -> u64
-native fun CGBitmapContextGetData(_ ctx: u64) -> u64
-native fun CGBitmapContextCreateImage(_ ctx: u64) -> u64
-native fun CGContextRelease(_ ctx: u64)
-native fun CGImageRelease(_ image: u64)
+target(darwin) native fun CGBitmapContextGetData(_ ctx: u64) -> u64
+target(darwin) native fun CGBitmapContextCreateImage(_ ctx: u64) -> u64
+target(darwin) native fun CGContextRelease(_ ctx: u64)
+target(darwin) native fun CGImageRelease(_ image: u64)
 
 /// Linear handle to a 100% CPU-rendered live macOS `NSWindow` (no Metal / no GPU pipeline).
 pub linear struct CPUWindow {
@@ -64,48 +64,49 @@ pub linear struct CPUWindow {
         styleMask: u64 = 15, transparentTitlebar: bool = false
     ) -> CPUWindow
     spec { effects io.window } {
-        let cw: f32 = FloatMath.clamp(width, lower: 160.0, upper: 4096.0)
-        let ch: f32 = FloatMath.clamp(height, lower: 120.0, upper: 4096.0)
-        let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
-        let app: ObjCObject = unsafe { ObjCRuntime.lookupClass("NSApplication", image: .appKit).send0("sharedApplication") }
-        let nsWinRaw: u64 = app.isValid
-        ? unsafe { MetalUIRenderer.createNSWindow(
-                app: unsafe { app.rawAddress }, width: cw, height: ch,
-                styleMask: styleMask, transparentTitlebar: transparentTitlebar
-            ) }
-        : 0
-        let nsWin: ObjCObject = unsafe { ObjCObject.fromRaw(nsWinRaw) }
-        let view: ObjCObject = unsafe { nsWin.send0("contentView") }
-        let cs: u64 = CGColorSpaceCreateDeviceRGB()
-        if nsWin.isNull || view.isNull || cs == 0 {
-            if cs != 0 {
-                CGColorSpaceRelease(cs)
+        switch Target.os {
+            case .macOS, .iOS {
+                let cw: f32 = FloatMath.clamp(width, lower: 160.0, upper: 4096.0)
+                let ch: f32 = FloatMath.clamp(height, lower: 120.0, upper: 4096.0)
+                let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
+                let app: ObjCObject = unsafe { ObjCRuntime.lookupClass("NSApplication", image: .appKit).send0("sharedApplication") }
+                let nsWinRaw: u64 = app.isValid
+                ? unsafe { MetalUIRenderer.createNSWindow(
+                        app: unsafe { app.rawAddress }, width: cw, height: ch,
+                        styleMask: styleMask, transparentTitlebar: transparentTitlebar
+                    ) }
+                : 0
+                let nsWin: ObjCObject = unsafe { ObjCObject.fromRaw(nsWinRaw) }
+                let view: ObjCObject = unsafe { nsWin.send0("contentView") }
+                let cs: u64 = CGColorSpaceCreateDeviceRGB()
+                if nsWin.isNull || view.isNull || cs == 0 {
+                    if cs != 0 { CGColorSpaceRelease(cs) }
+                    if nsWin.isValid {
+                        unsafe { nsWin.callVoid("close") }
+                        unsafe { nsWin.releaseObject() }
+                    }
+                    return CPUWindow.invalid()
+                }
+                unsafe { view.callVoidUInt("setWantsLayer:", 1) }
+                let layer: ObjCObject = unsafe { view.send0("layer") }
+                let scale: f64 = unsafe { MetalUIRenderer.clampedScale(nsWindow: unsafe { nsWin.rawAddress }) }
+                if layer.isValid { unsafe { layer.callVoidFloat1("setContentsScale:", scale) } }
+                unsafe { nsWin.callVoidObject("setTitle:", unsafe { ObjCRuntime.nsString(title) }) }
+                unsafe { nsWin.callVoid("center") }
+                unsafe { nsWin.callVoidUInt("makeKeyAndOrderFront:", 0) }
+                unsafe { app.callVoidUInt("activateIgnoringOtherApps:", 1) }
+                let scratch: u64 = unsafe { allocateZeroed(16, stride: 8) }
+                unsafe {
+                    var su: *u64 = scratch
+                    su[11] = ObjCRuntime.attachResizeDelegate(nsWin).rawAddress
+                }
+                let mode: ObjCObject = unsafe { ObjCRuntime.nsString("kCFRunLoopDefaultMode").retainObject() }
+                let bd = WindowBackdropHost()
+                unsafe { bd.apply(style, nsWindow: unsafe { nsWin.rawAddress }, contentLayer: unsafe { layer.rawAddress }) }
+                return CPUWindow(app: app, nsWindow: nsWin, contentView: view, layer: layer, colorSpace: cs, scratch: scratch, runLoopMode: mode, backdrop: bd)
             }
-            if nsWin.isValid {
-                unsafe { nsWin.callVoid("close") }
-                unsafe { nsWin.releaseObject() }
-            }
-            return CPUWindow.invalid()
+            default { return CPUWindow.invalid() }
         }
-        unsafe { view.callVoidUInt("setWantsLayer:", 1) }
-        let layer: ObjCObject = unsafe { view.send0("layer") }
-        let scale: f64 = unsafe { MetalUIRenderer.clampedScale(nsWindow: unsafe { nsWin.rawAddress }) }
-        if layer.isValid {
-            unsafe { layer.callVoidFloat1("setContentsScale:", scale) }
-        }
-        unsafe { nsWin.callVoidObject("setTitle:", unsafe { ObjCRuntime.nsString(title) }) }
-        unsafe { nsWin.callVoid("center") }
-        unsafe { nsWin.callVoidUInt("makeKeyAndOrderFront:", 0) }
-        unsafe { app.callVoidUInt("activateIgnoringOtherApps:", 1) }
-        let scratch: u64 = unsafe { allocateZeroed(16, stride: 8) }
-        unsafe {
-            var su: *u64 = scratch
-            su[11] = ObjCRuntime.attachResizeDelegate(nsWin).rawAddress
-        }
-        let mode: ObjCObject = unsafe { ObjCRuntime.nsString("kCFRunLoopDefaultMode").retainObject() }
-        let bd = WindowBackdropHost()
-        unsafe { bd.apply(style, nsWindow: unsafe { nsWin.rawAddress }, contentLayer: unsafe { layer.rawAddress }) }
-        CPUWindow(app: app, nsWindow: nsWin, contentView: view, layer: layer, colorSpace: cs, scratch: scratch, runLoopMode: mode, backdrop: bd)
     }
 
     /// Returns `true` if the CPU window initialized cleanly.
@@ -152,46 +153,45 @@ pub linear struct CPUWindow {
     /// Packs `Framebuffer` (`0xRRGGBBAA`) into a CoreGraphics-owned `CGBitmapContext` (COW immutable
     /// `CGImage`) and presents onto `CALayer.contents` (100% CPU, ZERO Metal).
     pub fun presentFramebuffer(_ fb: Framebuffer) -> bool {
-        if !self.isValid || fb.width == 0 || fb.height == 0 {
-            return false
-        }
-        let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
-        let ctx: u64 = CGBitmapContextCreate(0, fb.width as usize, fb.height as usize, 8, (fb.width as usize) * 4, self.colorSpace, 1)
-        if ctx == 0 {
-            return false
-        }
-        let dst: u64 = CGBitmapContextGetData(ctx)
-        if dst == 0 {
-            CGContextRelease(ctx)
-            return false
-        }
-        let count: u64 = (fb.width as u64) *% (fb.height as u64)
-        let srcPix: *u32 = fb.rawPixels
-        var dstPix: *u32 = dst
-        unsafe {
-            for i in 0..(count as usize) {
-                let p: u32 = srcPix[i]
-                let a: u32 = p & 255
-                if a == 255 {
-                    dstPix[i] = 0xFF00_0000 | (((p >> 8) & 255) << 16) | (((p >> 16) & 255) << 8) | ((p >> 24) & 255)
-                } else if a == 0 {
-                    dstPix[i] = 0
-                } else {
-                    let r: u32 = (((p >> 24) & 255) *% a +% 128) >> 8
-                    let g: u32 = (((p >> 16) & 255) *% a +% 128) >> 8
-                    let b: u32 = (((p >> 8) & 255) *% a +% 128) >> 8
-                    dstPix[i] = (a << 24) | (b << 16) | (g << 8) | r
+        switch Target.os {
+            case .macOS, .iOS {
+                if !self.isValid || fb.width == 0 || fb.height == 0 { return false }
+                let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
+                let ctx: u64 = CGBitmapContextCreate(0, fb.width as usize, fb.height as usize, 8, (fb.width as usize) * 4, self.colorSpace, 1)
+                if ctx == 0 { return false }
+                let dst: u64 = CGBitmapContextGetData(ctx)
+                if dst == 0 {
+                    CGContextRelease(ctx)
+                    return false
                 }
+                let count: u64 = (fb.width as u64) *% (fb.height as u64)
+                let srcPix: *u32 = fb.rawPixels
+                var dstPix: *u32 = dst
+                unsafe {
+                    for i in 0..(count as usize) {
+                        let p: u32 = srcPix[i]
+                        let a: u32 = p & 255
+                        if a == 255 {
+                            dstPix[i] = 0xFF00_0000 | (((p >> 8) & 255) << 16) | (((p >> 16) & 255) << 8) | ((p >> 24) & 255)
+                        } else if a == 0 {
+                            dstPix[i] = 0
+                        } else {
+                            let r: u32 = (((p >> 24) & 255) *% a +% 128) >> 8
+                            let g: u32 = (((p >> 16) & 255) *% a +% 128) >> 8
+                            let b: u32 = (((p >> 8) & 255) *% a +% 128) >> 8
+                            dstPix[i] = (a << 24) | (b << 16) | (g << 8) | r
+                        }
+                    }
+                }
+                let img: u64 = CGBitmapContextCreateImage(ctx)
+                CGContextRelease(ctx)
+                if img == 0 { return false }
+                unsafe { self.layer.callVoidUInt("setContents:", img) }
+                CGImageRelease(img)
+                true
             }
+            default { false }
         }
-        let img: u64 = CGBitmapContextCreateImage(ctx)
-        CGContextRelease(ctx)
-        if img == 0 {
-            return false
-        }
-        unsafe { self.layer.callVoidUInt("setContents:", img) }
-        CGImageRelease(img)
-        true
     }
 
     /// Waits up to `timeoutSeconds` in AppKit's event loop, invoking `onResize` synchronously during live resize.
@@ -240,8 +240,13 @@ pub linear struct CPUWindow {
             unsafe { self.nsWindow.callVoid("close") }
             unsafe { self.nsWindow.releaseObject() }
         }
-        if self.colorSpace != 0 {
-            CGColorSpaceRelease(self.colorSpace)
+        switch Target.os {
+            case .macOS, .iOS {
+                if self.colorSpace != 0 {
+                    CGColorSpaceRelease(self.colorSpace)
+                }
+            }
+            default {}
         }
     }
 }

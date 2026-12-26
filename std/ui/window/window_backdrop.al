@@ -17,10 +17,10 @@ use al.std.math.float_math
 use al.std.platform.objc.objc_object
 use al.std.platform.objc.objc_runtime
 
-native fun CGColorCreateSRGB(_ r: f64, _ g: f64, _ b: f64, _ a: f64) -> u64
-native fun CGColorRelease(_ color: u64)
-native fun CGSMainConnectionID() -> u32
-native fun CGSSetWindowBackgroundBlurRadius(_ conn: u32, _ wid: u32, _ radius: i32) -> i32
+target(darwin) native fun CGColorCreateSRGB(_ r: f64, _ g: f64, _ b: f64, _ a: f64) -> u64
+target(darwin) native fun CGColorRelease(_ color: u64)
+target(darwin) native fun CGSMainConnectionID() -> u32
+target(darwin) native fun CGSSetWindowBackgroundBlurRadius(_ conn: u32, _ wid: u32, _ radius: i32) -> i32
 
 /// Linear handle tracking installed macOS behind-window backdrop subviews (`NSVisualEffectView` /
 /// `NSGlassEffectView` / tint overlay) + hardware WindowServer blur radius for any `NSWindow`.
@@ -56,22 +56,30 @@ pub linear struct WindowBackdropHost {
     }
 
     private static fun makeCGColor(_ rgba: u32) -> u64 spec { effects unsafe } {
-        let r: f64 = (((rgba >> 24) & 255) as f64) / 255.0
-        let g: f64 = (((rgba >> 16) & 255) as f64) / 255.0
-        let b: f64 = (((rgba >> 8) & 255) as f64) / 255.0
-        let a: f64 = ((rgba & 255) as f64) / 255.0
-        CGColorCreateSRGB(r, g, b, a)
+        switch Target.os {
+            case .macOS, .iOS {
+                let r: f64 = (((rgba >> 24) & 255) as f64) / 255.0
+                let g: f64 = (((rgba >> 16) & 255) as f64) / 255.0
+                let b: f64 = (((rgba >> 8) & 255) as f64) / 255.0
+                let a: f64 = ((rgba & 255) as f64) / 255.0
+                CGColorCreateSRGB(r, g, b, a)
+            }
+            default { 0 }
+        }
     }
 
     private static fun makeNSColor(_ rgba: u32) -> ObjCObject spec { effects unsafe } {
-        let cg: u64 = WindowBackdropHost.makeCGColor(rgba)
-        if cg == 0 {
-            return ObjCObject.null
+        switch Target.os {
+            case .macOS, .iOS {
+                let cg: u64 = WindowBackdropHost.makeCGColor(rgba)
+                if cg == 0 { return ObjCObject.null }
+                let cls: ObjCClass = ObjCRuntime.lookupClass("NSColor", image: .appKit)
+                let col: ObjCObject = cls.send1UInt("colorWithCGColor:", cg)
+                CGColorRelease(cg)
+                col
+            }
+            default { ObjCObject.null }
         }
-        let cls: ObjCClass = ObjCRuntime.lookupClass("NSColor", image: .appKit)
-        let col: ObjCObject = cls.send1UInt("colorWithCGColor:", cg)
-        CGColorRelease(cg)
-        col
     }
 
     private static fun allocAppKitView(_ className: Str, w: f64, h: f64) -> ObjCObject {
@@ -112,23 +120,20 @@ pub linear struct WindowBackdropHost {
     }
 
     private static fun makeTintView(tintRGBA: u32, w: f64, h: f64) -> ObjCObject spec { effects unsafe } {
-        if (tintRGBA & 255) == 0 {
-            return ObjCObject.null
+        switch Target.os {
+            case .macOS, .iOS {
+                if (tintRGBA & 255) == 0 { return ObjCObject.null }
+                let view: ObjCObject = WindowBackdropHost.allocAppKitView("NSView", w: w, h: h)
+                if view.isNull { return ObjCObject.null }
+                view.callVoidUInt("setWantsLayer:", 1)
+                let layer: ObjCObject = view.send0("layer")
+                let cg: u64 = WindowBackdropHost.makeCGColor(tintRGBA)
+                if layer.isValid && cg != 0 { layer.callVoidUInt("setBackgroundColor:", cg) }
+                if cg != 0 { CGColorRelease(cg) }
+                view
+            }
+            default { ObjCObject.null }
         }
-        let view: ObjCObject = WindowBackdropHost.allocAppKitView("NSView", w: w, h: h)
-        if view.isNull {
-            return ObjCObject.null
-        }
-        view.callVoidUInt("setWantsLayer:", 1)
-        let layer: ObjCObject = view.send0("layer")
-        let cg: u64 = WindowBackdropHost.makeCGColor(tintRGBA)
-        if layer.isValid && cg != 0 {
-            layer.callVoidUInt("setBackgroundColor:", cg)
-        }
-        if cg != 0 {
-            CGColorRelease(cg)
-        }
-        view
     }
 
     private fun attachBelow(slot: u64, view: ObjCObject, frameView: ObjCObject, content: ObjCObject) spec { effects unsafe } {
@@ -141,12 +146,15 @@ pub linear struct WindowBackdropHost {
     }
 
     private static fun setHardwareWindowBlur(win: ObjCObject, radius: f32) spec { effects unsafe } {
-        let winNum: u64 = win.callUInt64("windowNumber")
-        if winNum == 0 || winNum > 0xFFFF_FFFF {
-            return
+        switch Target.os {
+            case .macOS, .iOS {
+                let winNum: u64 = win.callUInt64("windowNumber")
+                if winNum == 0 || winNum > 0xFFFF_FFFF { return }
+                let r: i32 = FloatMath.roundToInt32(FloatMath.clamp(FloatMath.sanitize(radius, fallback: 0.0), lower: 0.0, upper: 100.0))
+                let _rc: i32 = CGSSetWindowBackgroundBlurRadius(CGSMainConnectionID(), winNum as u32, r)
+            }
+            default {}
         }
-        let r: i32 = FloatMath.roundToInt32(FloatMath.clamp(FloatMath.sanitize(radius, fallback: 0.0), lower: 0.0, upper: 100.0))
-        let _rc: i32 = CGSSetWindowBackgroundBlurRadius(CGSMainConnectionID(), winNum as u32, r)
     }
 
     private fun installBackdropViews(_ style: WindowStyle, frameView: ObjCObject, content: ObjCObject, bw: f64, bh: f64) spec { effects unsafe } {

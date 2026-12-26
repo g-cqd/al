@@ -137,11 +137,7 @@ step_stage0_san() {
 step_lint() {
   ensure_al
   "$AL" lint --auto compiler/driver/al_cli.al
-  local all_files=()
-  while IFS= read -r f; do
-    all_files+=("$f")
-  done < <(find compiler std examples Benchmarks -name '*.al' | sort)
-  "$AL" lint "${all_files[@]}"
+  "$AL" lint compiler std examples Benchmarks
   local over
   over="$(find compiler std examples al_tests Benchmarks -name '*.al' -exec wc -l {} + 2>/dev/null | awk '$1 > 500 && $2 != "total" {print $1, $2}' || true)"
   if [ -n "$over" ]; then

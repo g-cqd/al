@@ -387,7 +387,7 @@ pub struct SelfHostCheckWalk {
             for i in 0..cnt {
                 if off +% i >= extra.count { break }
                 let arm: u32 = extra[off +% i]
-                let sv: u32 = TargetProp.pushSwitchArmRep(src, tokens, ast, extra, fk: fk, armNode: arm, &cov, &rep)
+                let sv: u32 = SymbolsTarget.pushSwitchArmCtxRep(src, tokens, ast, extra, fk: fk, armNode: arm, &cov, &rep)
                 SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: AstArena.nodeB(ast, arm), depth: depth +% 1, &rep)
                 TargetProp.restoreRep(&rep, saved: sv)
             }

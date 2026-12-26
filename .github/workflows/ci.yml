@@ -46,10 +46,12 @@ jobs:
       - name: Bootstrap al compiler from seed/al_seed.c.gz (ZERO Swift!)
         run: bash seed/bootstrap.sh build/al
       - name: Run repo-wide single-command al lint (0 violations)
+        run: ./build/al lint compiler std examples Benchmarks
+      - name: Smoke-check BSOTA-16 native matrix & declarative pipeline dry-run JSON
         run: |
-          ALL_FILES=()
-          while IFS= read -r f; do ALL_FILES+=("$f"); done < <(find compiler std examples Benchmarks -name '*.al' | sort)
-          ./build/al lint "${ALL_FILES[@]}"
+          ./build/al ci --emit-matrix | python3 -m json.tool > /dev/null
+          ./build/al pipeline quick --dry-run --json | python3 -m json.tool > /dev/null
+          ./build/al pipeline gate --dry-run --json | python3 -m json.tool > /dev/null
       - name: Verify Wheeler Diverse Double-Compiling (DDC) & Stage-2 fixed point
         run: bash seed/verify_ddc.sh
       - name: Run full al selfhost verification (130+ modules, RUP proofs, x86_64/wasm32, ORC JIT)
@@ -62,7 +64,7 @@ jobs:
         run: AL_BIN="$PWD/build/al" bash scripts/test_inc_cache_soundness.sh --strict-workers
       - name: Run native executable examples smoke test (18/18)
         run: AL_BIN="$PWD/build/al" bash scripts/test_examples_build.sh
-      - name: Run DevTools, Post-RA CT, Scripting, Macros & Audit E2E suite (51/51)
+      - name: Run DevTools, Post-RA CT, Scripting, Macros & Audit E2E suite (54/54)
         run: AL_BIN="$PWD/build/al" bash scripts/test_devtools_e2e.sh
       - name: Run LLVM vs ISO C11 Differential Parity Oracle
         run: AL="$PWD/build/al" bash scripts/test_c11_diff.sh
@@ -119,10 +121,7 @@ jobs:
       - name: Bootstrap al compiler from seed/al_seed.c.gz on Linux x86-64 (ZERO Swift!)
         run: CC=clang bash seed/bootstrap.sh build/al
       - name: Run repo-wide al lint on Linux x86-64 (0 violations)
-        run: |
-          ALL_FILES=()
-          while IFS= read -r f; do ALL_FILES+=("$f"); done < <(find compiler std examples Benchmarks -name '*.al' | sort)
-          ./build/al lint "${ALL_FILES[@]}"
+        run: ./build/al lint compiler std examples Benchmarks
       - name: Run all al regression & stdlib suites on Linux x86-64
         run: bash al_tests/run_all.sh build/al
       - name: Run al RFC conformance suite on Linux x86-64 (21/21)
@@ -179,10 +178,7 @@ jobs:
       - name: Bootstrap al compiler from seed/al_seed.c.gz on Linux ARM64 (ZERO Swift!)
         run: CC=clang bash seed/bootstrap.sh build/al
       - name: Run repo-wide al lint on Linux ARM64 (0 violations)
-        run: |
-          ALL_FILES=()
-          while IFS= read -r f; do ALL_FILES+=("$f"); done < <(find compiler std examples Benchmarks -name '*.al' | sort)
-          ./build/al lint "${ALL_FILES[@]}"
+        run: ./build/al lint compiler std examples Benchmarks
       - name: Run al RFC conformance suite on Linux ARM64 (21/21)
         run: AL_BIN="$PWD/build/al" bash conformance/run-all.sh
       - name: Run all al regression & stdlib suites on Linux ARM64
