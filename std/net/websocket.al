@@ -171,7 +171,7 @@ pub struct WebSocket: Sendable {
         Base64.encode(sha, len: 20, &acceptOut28, url: false)
     }
 
-    private static fun failFrame() -> WebSocketFrame spec { effects no_alloc, no_recursion } {
+    private static var failFrame: WebSocketFrame spec { effects no_alloc, no_recursion } {
         WebSocketFrame(ok: false, fin: false, opcode: 0, masked: false, maskOffset: 0, payloadOffset: 0, payloadLength: 0, frameBytes: 0)
     }
 
@@ -220,7 +220,7 @@ pub struct WebSocket: Sendable {
         requires available <= buf.count && available <= 1_000_000 && maxPayload <= 1_000_000
     } {
         if available < 2 || !WebSocket.isValidFrameHeader(b0: buf[0], b1: buf[1], expectMasked: expectMasked) {
-            return WebSocket.failFrame()
+            return WebSocket.failFrame
         }
         let fin: bool = (buf[0] & 0x80) != 0
         let opcode: u8 = buf[0] & 0x0F
@@ -228,13 +228,13 @@ pub struct WebSocket: Sendable {
         let len7: u8 = buf[1] & 0x7F
         let payLen64: u64 = WebSocket.decodePayloadLength(buf, len7: len7, available: available)
         if payLen64 > (maxPayload as u64) || !WebSocket.isValidControlPayload(opcode: opcode, fin: fin, payLen: payLen64) {
-            return WebSocket.failFrame()
+            return WebSocket.failFrame
         }
         let maskOff: usize = 2 +% (len7 < 126 ? 0 : (len7 == 126 ? 2 : 8))
         let payOff: usize = maskOff +% (masked ? 4 : 0)
         let payLen = payLen64 as usize
         if payOff +% payLen > available {
-            return WebSocket.failFrame()
+            return WebSocket.failFrame
         }
         WebSocketFrame(ok: true, fin: fin, opcode: opcode, masked: masked, maskOffset: maskOff, payloadOffset: payOff, payloadLength: payLen, frameBytes: payOff +% payLen)
     }

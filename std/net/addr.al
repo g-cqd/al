@@ -32,7 +32,7 @@ pub struct IPv4Address: Equatable, Comparable, Hashable, ExpressibleByIntegerLit
     ///
     /// ```al
     /// let lo: u32 = IPv4Address.pack(127, 0, 0, 1)
-    /// lo == IPv4Address.loopback() && IPv4Address.htons(IPv4Address.htons(8080)) == 8080
+    /// lo == IPv4Address.loopback && IPv4Address.htons(IPv4Address.htons(8080)) == 8080
     /// ```
     pub static fun pack(_ a: u8, _ b: u8, _ c: u8, _ d: u8) -> u32
     spec {
@@ -43,16 +43,14 @@ pub struct IPv4Address: Equatable, Comparable, Hashable, ExpressibleByIntegerLit
     }
 
     /// Loopback IPv4 address `127.0.0.1` (`0x7F000001`).
-    pub static fun loopback() -> u32
-    spec {
+    pub static var loopback: u32 spec {
         ensures result == 0x7F000001
     } {
         IPv4Address.pack(127, 0, 0, 1)
     }
 
     /// Unspecified wildcard address `0.0.0.0`.
-    pub static fun any() -> u32
-    spec {
+    pub static var any: u32 spec {
         ensures result == 0
     } {
         IPv4Address.pack(0, 0, 0, 0)
@@ -91,7 +89,7 @@ pub struct SocketAddressV4: Equatable, Hashable, Sendable {
 
 suite "IPv4Address" {
     test "IPv4Address loopback, endian conversions, literal initialization, and custom == / != operators" {
-        let lo: u32 = IPv4Address.loopback()
+        let lo: u32 = IPv4Address.loopback
         let p: u16 = IPv4Address.htons(8080)
         let a: IPv4Address = [127, 0, 0, 1]
         let b: IPv4Address = 0x7F000001
@@ -99,7 +97,7 @@ suite "IPv4Address" {
         let s1 = SocketAddressV4(ip: lo, port: 443)
         let s2 = SocketAddressV4(ip: lo, port: 443)
         let s3 = SocketAddressV4(ip: lo, port: 80)
-        expect(IPv4Address.any() == 0)
+        expect(IPv4Address.any == 0)
         expect(lo == 0x7F000001)
         expect(IPv4Address.htons(p) == 8080)
         expect(IPv4Address.htonl(IPv4Address.htonl(lo)) == lo)

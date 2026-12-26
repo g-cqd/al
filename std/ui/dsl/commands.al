@@ -161,8 +161,8 @@ pub struct ViewAccessibility: Sendable {
         ViewAccessibility(role: role, traits: AccessibilityTraits.none, sortPriority: 0.0)
     }
 
-    /// Returns `true` when this element should be exposed to assistive technologies.
-    pub fun isAccessible() -> bool {
+    /// `true` when this element should be exposed to assistive technologies.
+    pub var isAccessible: bool {
         !self.traits.contains(AccessibilityTraits.hidden)
     }
 }
@@ -183,8 +183,8 @@ suite "al.std.ui.dsl.commands KeyboardShortcut, KeyModifiers & Accessibility" {
         expect(KeyboardShortcut.redo.matchesAppKit(keyCode: KeyCode.keyZ, flags: 0x12_0000))
         expect(!KeyboardShortcut.undo.matchesAppKit(keyCode: KeyCode.keyZ, flags: 0x12_0000))
         expect(KeyboardShortcut.cancel.matches(keyCode: KeyCode.escape, modifiers: KeyModifiers.none))
-        expect(acc.isAccessible())
-        expect(!hiddenAcc.isAccessible())
+        expect(acc.isAccessible)
+        expect(!hiddenAcc.isAccessible)
         expect(acc.traits.contains(AccessibilityTraits.selected))
     }
 }

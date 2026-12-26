@@ -77,6 +77,9 @@ pub struct DriverCapiRtCore {
         if api.count >= 121 {
             api[120] = DriverCapiRtCore.sym(lib, "LLVMHalfTypeInContext")
         }
+        if api.count >= 122 {
+            api[121] = DriverCapiRtCore.sym(lib, "LLVMGetNamedGlobal")
+        }
     }
 
     pub static fun loadPart2(_ lib: Str, api: inout Span<u64>) {
@@ -331,6 +334,41 @@ pub struct DriverCapiRtCore {
         }
     }
 
+    /// Creates a private constant null-terminated byte-array global (`[length+1 x i8]`) in `ct[18]`.
+    pub static fun makeConstStrGlobal(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, _ text: Str, length: u64) -> u64 {
+        let g: u64 = DriverCapiRtCore.c3(api[27], ct[18], DriverCapiRtCore.c2(api[23], ct[2], length +% 1), name as u64)
+        let _l: u64 = DriverCapiRtCore.c2(api[6], g, 9)
+        let _c: u64 = DriverCapiRtCore.c2(api[29], g, 1)
+        let _i: u64 = DriverCapiRtCore.c2(api[28], g, DriverCapiRtCore.c4(api[30], ct[17], text as u64, length, 0))
+        g
+    }
+
+    /// Emits LLVM 23 `@llvm.lifetime.start.p0(ptr)` (`isEnd == false`) or `@llvm.lifetime.end.p0(ptr)` (`isEnd == true`).
+    pub static fun emitLifetimeCall(_ api: Span<u64>, _ ct: Span<u64>, isEnd: bool, ptrVal: u64) {
+        if ptrVal == 0 || ct.count < 56 || ct[53] == 0 {
+            return
+        }
+        let intr: u64 = isEnd ? ct[55] : ct[54]
+        if intr == 0 {
+            return
+        }
+        var a = Span<u64>(stack: 1)
+        a[0] = ptrVal
+        let _lc: u64 = DriverCapiRtCore.c6(api[57], ct[19], ct[53], intr, a.rawPtr as u64, 1, "" as u64)
+    }
+
+    private static fun initLifetimeIntrinsics(_ api: Span<u64>, modVal: u64, ct: inout Span<u64>) {
+        if ct.count < 56 {
+            return
+        }
+        var p1 = Span<u64>(stack: 1)
+        p1[0] = ct[6]
+        let ltTy: u64 = DriverCapiRtCore.c4(api[13], ct[0], p1.rawPtr as u64, 1, 0)
+        ct[53] = ltTy
+        ct[54] = DriverCapiRtCore.c3(api[10], modVal, "llvm.lifetime.start.p0" as u64, ltTy)
+        ct[55] = DriverCapiRtCore.c3(api[10], modVal, "llvm.lifetime.end.p0" as u64, ltTy)
+    }
+
     pub static fun initBaseTypes(_ api: Span<u64>, ctx: u64, modVal: u64, shardMode: u32, ct: inout Span<u64>) {
         ct[0] = DriverCapiRtCore.c1(api[14], ctx)
         ct[1] = DriverCapiRtCore.c1(api[15], ctx)
@@ -390,5 +428,6 @@ pub struct DriverCapiRtCore {
             ct[32] = DriverCapiRtCore.c2(api[73], ct[24], 4)
         }
         DriverCapiRtCore.initProfAndInlineMeta(api, ctx: ctx, &ct)
+        DriverCapiRtCore.initLifetimeIntrinsics(api, modVal: modVal, &ct)
     }
 }

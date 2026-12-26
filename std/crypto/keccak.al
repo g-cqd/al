@@ -15,13 +15,13 @@ use al.std.intrinsics.simd
 /// Keccak-f[1600] over 25 little-endian 64-bit lanes indexed `x + 5 * y`, plus ARMv8.2 SHA3 2-way parallel `permute2x`.
 pub struct Keccak: CryptographicDigest, Sendable {
     /// Default SHA3-256 digest length (`32` bytes).
-    pub static fun digestByteCount() -> usize spec {
+    pub static var digestByteCount: usize spec {
         effects no_alloc, no_recursion
         ensures result == 32
     } { 32 }
 
     /// Default SHA3-256 sponge rate / block length (`136` bytes).
-    pub static fun blockByteCount() -> usize spec {
+    pub static var blockByteCount: usize spec {
         effects no_alloc, no_recursion
         ensures result == 136
     } { 136 }

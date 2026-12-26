@@ -45,12 +45,16 @@ pub struct PostRaCtInsn {
             || w == 0xD503_23BF || w == 0xD503_23FF || (w & 0xFFFF_FF3F) == 0xD503_241F || (w & 0xFFFF_C000) == 0xDAC1_0000
     }
 
+    private static fun isEpilogueSpRestore(_ w: u32) -> bool spec { effects no_alloc, no_recursion } {
+        let rn: u32 = (w >> 5) & 31
+        PostRaCtInsn.isSpOrFp(rn) && ((w & 0x3A40_0000) == 0x2840_0000 || (w & 0xBFC0_0000) == 0xB940_0000 || (w & 0xBFE0_0000) == 0xB840_0000)
+    }
+
     /// Returns `true` when `w` is a pure function-epilogue instruction permitted between `MSR DIT, #0` and `RET`.
     pub static fun isEpilogueRestoreInsn(_ w: u32) -> bool spec { effects no_alloc, no_recursion } {
         if PostRaCtInsn.isReturnInsn(w) || PostRaCtInsn.isPacOrHintInsn(w) || w == 0xD503_30FF || w == 0xD503_229F { return true }
         if (w & 0xFF00_03FF) == 0x9100_03FF || w == 0x9100_03BF || (w & 0xFC00_0000) == 0x1400_0000 { return true }
-        let rn: u32 = (w >> 5) & 31
-        PostRaCtInsn.isSpOrFp(rn) && ((w & 0x3A40_0000) == 0x2840_0000 || (w & 0xBFC0_0000) == 0xB940_0000 || (w & 0xBFE0_0000) == 0xB840_0000)
+        (w & 0x7FE0_FFE0) == 0x2A00_03E0 || (w & 0x7F80_001F) == 0x5280_0000 || PostRaCtInsn.isEpilogueSpRestore(w)
     }
 
     pub static fun branchKind(_ w: u32) -> u32 spec { effects no_alloc, no_recursion } {

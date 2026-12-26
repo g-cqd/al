@@ -26,9 +26,8 @@ pub struct BoundedModQ: Equatable, Hashable, Sendable {
         BoundedModQ(val: raw <= 3328 ? raw : 0)
     }
 
-    /// Returns the canonical integer value in `0..=3328`.
-    pub fun value() -> u32
-    spec {
+    /// Canonical integer value in `0..=3328`.
+    pub var value: u32 spec {
         effects no_alloc, no_recursion
         ensures result <= 3328
     } {
@@ -178,8 +177,8 @@ suite "al.std.core.niche_pack — Invariant Niche-Tag Compression (4B Optional<M
         var h2 = Hasher(k0: 1, k1: 2)
         q.hash(into: &h1)
         q2.hash(into: &h2)
-        expect(q.value() == 21 && q == q2 && h1.finalize() == h2.finalize())
-        expect(NichePackedU32.setSome(&arr, index: 4, value: q.value(), minVal: 0, maxVal: 3328, sentinel: sentinel))
+        expect(q.value == 21 && q == q2 && h1.finalize() == h2.finalize())
+        expect(NichePackedU32.setSome(&arr, index: 4, value: q.value, minVal: 0, maxVal: 3328, sentinel: sentinel))
         expect(NichePackedU32.getOr(arr, index: 4, sentinel: sentinel, fallback: 0) == 21)
     }
 }

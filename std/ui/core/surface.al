@@ -144,7 +144,7 @@ pub linear struct SoftwareSurface {
         FrameMetrics(
             presentedFrames: self.state == 0 ? 0 : unsafe { st[1] },
             skippedFrames: self.state == 0 ? 0 : unsafe { st[2] },
-            lastCommandCount: self.displayList.count(),
+            lastCommandCount: self.displayList.count,
             lastNodeCount: self.scene.nodeCount()
         )
     }

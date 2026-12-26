@@ -6,10 +6,10 @@
 /// (`CertTv.evalLlvmBody`), and certifies refinement with an independent RUP proof (`SatRup`).
 proven mod compiler.verify.cert_arm64
 
+use compiler.tcb.sat_core
 use compiler.verify.cert_tv
 use compiler.verify.post_ra_ct
 use compiler.verify.post_ra_ct_insn
-use compiler.verify.sat_rup
 
 /// Stateless Post-RA ARM64 machine-code evaluator and object certifier.
 pub struct CertArm64 {
@@ -222,7 +222,7 @@ pub struct CertArm64 {
             }
             if w == 0xD65F_03C0 {
                 if fnLen >= 2 && CertArm64.verifyOneArm64Fn(fnWords, cnt: fnLen, specIr, specLen: specLen, bits: bits, domMax: domMax) {
-                    let rupOk: bool = BvVerify.proveXorInvolutionCertified()
+                    let rupOk: bool = TcbSatCore.proveXorInvolutionCertified()
                     outStats[0] = fnLen as u32
                     outStats[1] = rupOk ? 1 : 0
                     return rupOk ? 0 : 2

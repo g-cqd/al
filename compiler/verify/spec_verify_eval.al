@@ -11,55 +11,17 @@ use compiler.verify.spec_verify_env
 
 /// Expression interval evaluation, `requires` narrowing, and typed-parameter seeding for `SpecVerifier`.
 pub struct SpecEval {
-    /// Delegates token hashing to `SpecEnv`.
-    pub static fun hashTok(_ src: Span<u8>, _ tokens: Span<u64>, _ tokIdx: u32) -> u32 {
-        SpecEnv.hashTok(src, tokens, tokIdx)
-    }
-
-    /// Delegates variable lookup to `SpecEnv`.
-    pub static fun findVar(_ env: Span<u64>, k: u32) -> usize {
-        SpecEnv.findVar(env, k: k)
-    }
-
-    /// Delegates variable binding to `SpecEnv`.
-    pub static fun bindVar(env: inout Span<u64>, k: u32, lo: i64, hi: i64, ub: u32) {
-        SpecEnv.bindVar(&env, k: k, lo: lo, hi: hi, ub: ub)
-    }
-
-    /// Delegates scoped push to `SpecEnv`.
-    pub static fun pushVar(env: inout Span<u64>, k: u32, lo: i64, hi: i64, ub: u32) -> bool {
-        SpecEnv.pushVar(&env, k: k, lo: lo, hi: hi, ub: ub)
-    }
-
-    /// Delegates environment copy to `SpecEnv`.
-    pub static fun copyEnv(_ srcEnv: Span<u64>, dstEnv: inout Span<u64>) {
-        SpecEnv.copyEnv(srcEnv, &dstEnv)
-    }
-
-    /// Delegates branch environment join to `SpecEnv`.
-    pub static fun joinEnvs(env: inout Span<u64>, _ envT: Span<u64>, _ envE: Span<u64>) {
-        SpecEnv.joinEnvs(&env, envT, envE)
-    }
-
-    /// Delegates empty-interval check to `SpecEnv`.
-    pub static fun hasEmptyInterval(_ env: Span<u64>) -> bool {
-        SpecEnv.hasEmptyInterval(env)
-    }
-
-    /// Delegates branch return merge to `SpecEnv`.
-    pub static fun mergeRet(out: inout Span<u64>, hasIn: bool, _ tmp: Span<u64>) -> bool {
-        SpecEnv.mergeRet(&out, hasIn: hasIn, tmp)
-    }
-
-    /// Delegates checked/wrapping add/sub combinator to `SpecEnv`.
-    pub static fun combineAddSub(op: u32, aLo: i64, aHi: i64, bLo: i64, bHi: i64, out: inout Span<u64>) -> bool {
-        SpecEnv.combineAddSub(op: op, aLo: aLo, aHi: aHi, bLo: bLo, bHi: bHi, &out)
-    }
-
-    /// Delegates checked/wrapping mul combinator to `SpecEnv`.
-    pub static fun combineMul(isWrap: bool, aLo: i64, aHi: i64, bLo: i64, bHi: i64, out: inout Span<u64>) -> bool {
-        SpecEnv.combineMul(isWrap: isWrap, aLo: aLo, aHi: aHi, bLo: bLo, bHi: bHi, &out)
-    }
+    /// Delegates token hashing, variable lookup, binding, copy, join, and arithmetic combinators to `SpecEnv`.
+    pub static fun hashTok(_ src: Span<u8>, _ tokens: Span<u64>, _ tokIdx: u32) -> u32 { SpecEnv.hashTok(src, tokens, tokIdx) }
+    pub static fun findVar(_ env: Span<u64>, k: u32) -> usize { SpecEnv.findVar(env, k: k) }
+    pub static fun bindVar(env: inout Span<u64>, k: u32, lo: i64, hi: i64, ub: u32) { SpecEnv.bindVar(&env, k: k, lo: lo, hi: hi, ub: ub) }
+    pub static fun pushVar(env: inout Span<u64>, k: u32, lo: i64, hi: i64, ub: u32) -> bool { SpecEnv.pushVar(&env, k: k, lo: lo, hi: hi, ub: ub) }
+    pub static fun copyEnv(_ srcEnv: Span<u64>, dstEnv: inout Span<u64>) { SpecEnv.copyEnv(srcEnv, &dstEnv) }
+    pub static fun joinEnvs(env: inout Span<u64>, _ envT: Span<u64>, _ envE: Span<u64>) { SpecEnv.joinEnvs(&env, envT, envE) }
+    pub static fun hasEmptyInterval(_ env: Span<u64>) -> bool { SpecEnv.hasEmptyInterval(env) }
+    pub static fun mergeRet(out: inout Span<u64>, hasIn: bool, _ tmp: Span<u64>) -> bool { SpecEnv.mergeRet(&out, hasIn: hasIn, tmp) }
+    pub static fun combineAddSub(op: u32, aLo: i64, aHi: i64, bLo: i64, bHi: i64, out: inout Span<u64>) -> bool { SpecEnv.combineAddSub(op: op, aLo: aLo, aHi: aHi, bLo: bLo, bHi: bHi, &out) }
+    pub static fun combineMul(isWrap: bool, aLo: i64, aHi: i64, bLo: i64, bHi: i64, out: inout Span<u64>) -> bool { SpecEnv.combineMul(isWrap: isWrap, aLo: aLo, aHi: aHi, bLo: bLo, bHi: bHi, &out) }
 
     private static fun isMaskConst(_ rv: Span<u64>) -> bool {
         rv[2] == 0 && (rv[0] as i64) == (rv[1] as i64) && (rv[0] as i64) >= 0 && (rv[0] as i64) <= 65_535
@@ -197,36 +159,63 @@ pub struct SpecEval {
         false
     }
 
-    /// Evaluates any supported expression AST node into `out = [lo, hi, flags]`.
+    /// Computes the prophetic `old(x)` snapshot key for variable key `k`.
+    pub static fun oldVarKey(_ k: u32) -> u32 { k ^ 0x6F6C_645F }
+
+    /// Snapshots all current pre-state variable bindings in `baseEnv` into `dstEnv` under `oldVarKey(k)`.
+    pub static fun snapshotOldVars(_ baseEnv: Span<u64>, dstEnv: inout Span<u64>) {
+        if baseEnv.count < 4 { return }
+        let n = baseEnv[0] as usize
+        for i in 0..n {
+            let b: usize = 4 +% (i *% 4)
+            if b +% 3 >= baseEnv.count { break }
+            let k = baseEnv[b] as u32
+            if k != 0x0A37_7624 {
+                SpecEnv.bindVar(&dstEnv, k: SpecEval.oldVarKey(k), lo: baseEnv[b +% 1] as i64, hi: baseEnv[b +% 2] as i64, ub: baseEnv[b +% 3] as u32)
+            }
+        }
+    }
+
+    private static fun evalOldCall(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, node: u32, out: inout Span<u64>
+    ) -> bool {
+        if AstArena.nodeAux(ast, node) != 1 { return false }
+        let callee: u32 = AstArena.nodeA(ast, node)
+        if callee == 0 || AstArena.nodeKind(ast, callee) != AstKind.ident() { return false }
+        let ctok = AstArena.nodeToken(ast, callee) as usize
+        if ctok >= tokens.count || !AstArena.tokenMatches(src, tokens[ctok], b"old") { return false }
+        let argOff = AstArena.nodeB(ast, node) as usize
+        if argOff >= extra.count { return false }
+        let argN: u32 = AstArena.nodeKind(ast, extra[argOff]) == AstKind.callArgument() ? AstArena.nodeA(ast, extra[argOff]) : extra[argOff]
+        if argN == 0 || AstArena.nodeKind(ast, argN) != AstKind.ident() { return false }
+        let k: u32 = SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, argN))
+        let b: usize = SpecEnv.findVar(env, k: SpecEval.oldVarKey(k))
+        if b == 0xFFFF_FFFF { return false }
+        out[0] = env[b +% 1]
+        out[1] = env[b +% 2]
+        out[2] = env[b +% 3]
+        true
+    }
+
+    /// Evaluates any supported expression AST node (including prophetic `old(x)`) into `out = [lo, hi, flags]`.
     pub static fun evalInterval(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, node: u32, depth: u32, out: inout Span<u64>
     ) -> bool {
-        if node == 0 || depth > 12 {
-            return false
-        }
-        if SpecEnv.evalIntLit(src, tokens, ast, node: node, &out) {
-            return true
-        }
+        if node == 0 || depth > 12 { return false }
+        if SpecEnv.evalIntLit(src, tokens, ast, node: node, &out) { return true }
         let k: u32 = AstArena.nodeKind(ast, node)
         if k == AstKind.ident() {
             let b: usize = SpecEnv.findVar(env, k: SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, node)))
-            if b == 0xFFFF_FFFF {
-                return false
-            }
+            if b == 0xFFFF_FFFF { return false }
             out[0] = env[b +% 1]
             out[1] = env[b +% 2]
             out[2] = env[b +% 3]
             return true
         }
-        if k == AstKind.binary() {
-            return SpecEval.evalBinaryInterval(src, tokens, ast, extra, env, node: node, depth: depth, &out)
-        }
-        if k == AstKind.ternary() {
-            return SpecEval.evalTernaryInterval(src, tokens, ast, extra, env, node: node, depth: depth, &out)
-        }
-        if k == AstKind.castExpression() {
-            return SpecEval.evalCastInterval(src, tokens, ast, extra, env, node: node, depth: depth, &out)
-        }
+        if k == AstKind.call() { return SpecEval.evalOldCall(src, tokens, ast, extra, env, node: node, &out) }
+        if k == AstKind.binary() { return SpecEval.evalBinaryInterval(src, tokens, ast, extra, env, node: node, depth: depth, &out) }
+        if k == AstKind.ternary() { return SpecEval.evalTernaryInterval(src, tokens, ast, extra, env, node: node, depth: depth, &out) }
+        if k == AstKind.castExpression() { return SpecEval.evalCastInterval(src, tokens, ast, extra, env, node: node, depth: depth, &out) }
         false
     }
 
@@ -418,21 +407,11 @@ pub struct SpecEval {
     }
 
     private static fun seedSignedParam(_ src: Span<u8>, tk: u64, k: u32, env: inout Span<u64>) {
-        if AstArena.tokenMatches(src, tk, b"i8") {
-            SpecEnv.bindVar(&env, k: k, lo: -128, hi: 127, ub: 5 << 8)
-        }
-        else if AstArena.tokenMatches(src, tk, b"i16") {
-            SpecEnv.bindVar(&env, k: k, lo: -32_768, hi: 32_767, ub: 6 << 8)
-        }
-        else if AstArena.tokenMatches(src, tk, b"i32") {
-            SpecEnv.bindVar(&env, k: k, lo: -2_147_483_648, hi: 2_147_483_647, ub: 7 << 8)
-        }
-        else if AstArena.tokenMatches(src, tk, b"i64") || AstArena.tokenMatches(src, tk, b"isize") {
-            SpecEnv.bindVar(&env, k: k, lo: 0, hi: 0, ub: 3 | (8 << 8))
-        }
-        else {
-            SpecEnv.bindVar(&env, k: k, lo: 0, hi: 0, ub: 3)
-        }
+        if AstArena.tokenMatches(src, tk, b"i8") { SpecEnv.bindVar(&env, k: k, lo: -128, hi: 127, ub: 5 << 8) }
+        else if AstArena.tokenMatches(src, tk, b"i16") { SpecEnv.bindVar(&env, k: k, lo: -32_768, hi: 32_767, ub: 6 << 8) }
+        else if AstArena.tokenMatches(src, tk, b"i32") { SpecEnv.bindVar(&env, k: k, lo: -2_147_483_648, hi: 2_147_483_647, ub: 7 << 8) }
+        else if AstArena.tokenMatches(src, tk, b"i64") || AstArena.tokenMatches(src, tk, b"isize") { SpecEnv.bindVar(&env, k: k, lo: 0, hi: 0, ub: 3 | (8 << 8)) }
+        else { SpecEnv.bindVar(&env, k: k, lo: 0, hi: 0, ub: 3) }
     }
 
     /// Seeds a parameter in `env` with sound type-derived interval bounds (`u8..usize`, `i8..i64`, `bool`).
@@ -445,34 +424,24 @@ pub struct SpecEval {
             return
         }
         let tk: u64 = tokens[ti]
-        if AstArena.tokenMatches(src, tk, b"u8") {
-            SpecEnv.bindVar(&env, k: k, lo: 0, hi: 255, ub: 1 << 8)
-        }
-        else if AstArena.tokenMatches(src, tk, b"u16") {
-            SpecEnv.bindVar(&env, k: k, lo: 0, hi: 65_535, ub: 2 << 8)
-        }
-        else if AstArena.tokenMatches(src, tk, b"u32") {
-            SpecEnv.bindVar(&env, k: k, lo: 0, hi: 4_294_967_295, ub: 3 << 8)
-        }
-        else if AstArena.tokenMatches(src, tk, b"u64") || AstArena.tokenMatches(src, tk, b"usize") {
-            SpecEnv.bindVar(&env, k: k, lo: 0, hi: 0, ub: 2 | (4 << 8))
-        }
-        else if AstArena.tokenMatches(src, tk, b"bool") {
-            SpecEnv.bindVar(&env, k: k, lo: 0, hi: 1, ub: 0)
-        }
-        else {
-            SpecEval.seedSignedParam(src, tk: tk, k: k, &env)
-        }
+        if AstArena.tokenMatches(src, tk, b"u8") { SpecEnv.bindVar(&env, k: k, lo: 0, hi: 255, ub: 1 << 8) }
+        else if AstArena.tokenMatches(src, tk, b"u16") { SpecEnv.bindVar(&env, k: k, lo: 0, hi: 65_535, ub: 2 << 8) }
+        else if AstArena.tokenMatches(src, tk, b"u32") { SpecEnv.bindVar(&env, k: k, lo: 0, hi: 4_294_967_295, ub: 3 << 8) }
+        else if AstArena.tokenMatches(src, tk, b"u64") || AstArena.tokenMatches(src, tk, b"usize") { SpecEnv.bindVar(&env, k: k, lo: 0, hi: 0, ub: 2 | (4 << 8)) }
+        else if AstArena.tokenMatches(src, tk, b"bool") { SpecEnv.bindVar(&env, k: k, lo: 0, hi: 1, ub: 0) }
+        else { SpecEval.seedSignedParam(src, tk: tk, k: k, &env) }
     }
 }
 
-test "SpecEval narrows variable bounds from requires x >= 10 && x < 20" {
-    let src: Span<u8> = "x 10 20"
-    var toks = Span<u64>(stack: 3)
+test "SpecEval narrows variable bounds and resolves prophetic old(x) pre-state snapshots" {
+    let src: Span<u8> = "x 10 20 old"
+    var toks = Span<u64>(stack: 4)
     toks[0] = ((25 as u64) << 56) | ((1 as u64) << 32) | 0
     toks[1] = ((26 as u64) << 56) | ((2 as u64) << 32) | 2
     toks[2] = ((26 as u64) << 56) | ((2 as u64) << 32) | 5
-    var ast = Span<u32>(stack: 48)
+    toks[3] = ((25 as u64) << 56) | ((3 as u64) << 32) | 8
+    var ast = Span<u32>(stack: 64)
+    var extra = Span<u32>(stack: 8)
     var st = Span<u32>(stack: 8)
     st[1] = 1
     let vx: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident(), aux: 0, tok: 0, a: 0, b: 0)
@@ -481,9 +450,26 @@ test "SpecEval narrows variable bounds from requires x >= 10 && x < 20" {
     let ge: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: 51, tok: 0, a: vx, b: c10)
     let lt: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: 45, tok: 0, a: vx, b: c20)
     let conj: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: 66, tok: 0, a: ge, b: lt)
-    var env = Span<u64>(stack: 32)
-    SpecEval.applyRequires(src, toks, ast, exprN: conj, depth: 0, &env)
+    var baseEnv = Span<u64>(stack: 64)
+    SpecEval.applyRequires(src, toks, ast, exprN: conj, depth: 0, &baseEnv)
     let k: u32 = SpecEval.hashTok(src, toks, 0)
-    let idx: usize = SpecEval.findVar(env, k: k)
-    expect(idx != 0xFFFF_FFFF && (env[idx +% 1] as i64) == 10 && (env[idx +% 2] as i64) == 19)
+    let idx: usize = SpecEval.findVar(baseEnv, k: k)
+    expect(idx != 0xFFFF_FFFF && (baseEnv[idx +% 1] as i64) == 10 && (baseEnv[idx +% 2] as i64) == 19)
+    // Snapshot pre-state into postEnv, mutate x to [11, 20], and verify old(x) still evaluates to [10, 19]!
+    var postEnv = Span<u64>(stack: 64)
+    SpecEval.copyEnv(baseEnv, &postEnv)
+    SpecEval.bindVar(&postEnv, k: k, lo: 11, hi: 20, ub: 0)
+    SpecEval.snapshotOldVars(baseEnv, &postEnv)
+    let oldId: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident(), aux: 0, tok: 3, a: 0, b: 0)
+    extra[0] = vx
+    let oldCall: u32 = AstArena.alloc(&ast, &st, kind: AstKind.call(), aux: 1, tok: 3, a: oldId, b: 0)
+    var ov = Span<u64>(stack: 4)
+    expect(SpecEval.evalInterval(src, toks, ast, extra, postEnv, node: oldCall, depth: 0, &ov))
+    expect((ov[0] as i64) == 10 && (ov[1] as i64) == 19 && ov[2] == 0)
+    // Verify old(x) +% 1 == [11, 20] while post-state x is [11, 20] (exact match with body x = x +% 1)
+    let c1: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 1, a: 0, b: 0)
+    let addOld: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: 57, tok: 0, a: oldCall, b: c1)
+    var av = Span<u64>(stack: 4)
+    expect(SpecEval.evalInterval(src, toks, ast, extra, postEnv, node: addOld, depth: 0, &av))
+    expect((av[0] as i64) == 20 && (av[1] as i64) == 29)
 }

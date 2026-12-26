@@ -349,26 +349,30 @@ pub struct SelfHostLinter {
         mask
     }
 
-    /// Advisory `W0212` (`prefer_computed_property`, bit `2048`) scan for pure 0-arg `isFoo()`/`hasFoo()`/`getFoo()`/`count()`/`len()` getters.
+    /// Advisory `W0212` (`prefer_computed_property`, bit `2048`) scan for pure 0-arg getters.
     pub static fun scanPreferComputedProps(_ src: Span<u8>, _ tokens: Span<u64>) -> u64
-    spec { effects no_alloc, no_recursion } {
-        DiagCodes.scanPreferComputedProps(src, tokens)
-    }
+    spec { effects no_alloc, no_recursion } { DiagCodes.scanPreferComputedProps(src, tokens) }
+
+    /// `W0213` (`write_only_private_field`, bit `4096`) scan for dead write-only `private var` struct fields.
+    pub static fun scanWriteOnlyPrivateFields(_ src: Span<u8>, _ tokens: Span<u64>) -> u64
+    spec { effects no_alloc, no_recursion } { DiagCodes.scanWriteOnlyPrivateFields(src, tokens) }
+
+    /// Unread out-slot scan (`1` if a stack `Span` passed via `&out` is never read afterwards).
+    pub static fun scanUnreadOutSlot(_ src: Span<u8>, _ tokens: Span<u64>) -> u64
+    spec { effects no_alloc, no_recursion } { DiagCodes.scanUnreadOutSlot(src, tokens) }
+
+    /// Locates the first function exceeding `W0016` CC limit (`> 12`), storing its exact measured CC score in `outCc[0]`.
+    pub static fun measuredComplexSpanAndCc(_ src: Span<u8>, _ tokens: Span<u64>, outCc: inout Span<u32>) -> u64
+    spec { effects no_alloc, no_recursion; requires outCc.count >= 1 } { DiagCodes.locateComplexFunSpanAndCc(src, tokens, &outCc) }
+
+    /// Formats `W0016` diagnostic message `"[cyclomatic_complexity] measured <cc> > limit 12"` into `out[0..result)`.
+    pub static fun formatW0016Message(measuredCc: u32, out: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } { DiagCodes.formatComplexMsg(cc: measuredCc, &out) }
 
     /// Lints an entire `.al` module with default thresholds; returns `0` if clean or violation bitmask (`1|2|4|8|16|32`).
     pub static fun lintModule(_ src: Span<u8>, _ tokens: Span<u64>) -> u64
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000
-    } {
-        SelfHostLinter.lintModuleWith(
-            src,
-            tokens,
-            maximumFileLines: SelfHostLinter.maximumFileLines(),
-            maximumFunctionLines: SelfHostLinter.maxFunctionLines(),
-            maximumComplexity: SelfHostLinter.maxComplexity(),
-            checkTotal: true
-        )
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 } {
+        SelfHostLinter.lintModuleWith(src, tokens, maximumFileLines: SelfHostLinter.maximumFileLines(), maximumFunctionLines: SelfHostLinter.maxFunctionLines(), maximumComplexity: SelfHostLinter.maxComplexity(), checkTotal: true)
     }
 }
 
@@ -479,4 +483,6 @@ test "SelfHostLinter flags W0211 (bit 1024) on >80-line @inline(always) unless @
     eToks[11] = ((25 as u64) << 56) | ((7 as u64) << 32) | 38
     expect(!LintChecks.hasSnakeCaseDecl(eSrc, eToks, at: 5))
     expect(LintChecks.hasSnakeCaseDecl(eSrc, eToks, at: 10))
+    var ccMsg = Span<u8>(stack: 64)
+    expect(SelfHostLinter.formatW0016Message(measuredCc: 14, &ccMsg) > 30 && ccMsg[33] == '1' && ccMsg[34] == '4')
 }

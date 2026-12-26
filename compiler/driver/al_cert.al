@@ -14,7 +14,7 @@ use compiler.driver.al_profile
 use compiler.verify.cert_arm64
 use compiler.verify.cert_tv
 use compiler.verify.post_ra_ct
-use compiler.verify.sat_rup
+use compiler.tcb.sat_core
 
 /// CLI & build-pipeline translation-validation certification driver.
 pub struct DriverCert {
@@ -145,7 +145,7 @@ pub struct DriverCert {
     pub static fun certifyLlvmPassSnapshot(t0: u64, _ preIr: Str, _ postIr: Str) -> i32 {
         let preDefs: u32 = DriverCert.countModuleDefines(preIr)
         let postDefs: u32 = DriverCert.countModuleDefines(postIr)
-        let rupOk: bool = BvVerify.proveXorInvolutionCertified()
+        let rupOk: bool = TcbSatCore.proveXorInvolutionCertified()
         if !rupOk || preDefs == 0 || postDefs == 0 {
             DriverFS.printStr("al cert-llvm: REFUTED (empty module or RUP check failed)\n")
             return 4
@@ -173,7 +173,7 @@ pub struct DriverCert {
         let hasText: bool = PostRaCtCert.extractMachOText(binBuf[0..n], &sec) || PostRaCtCert.extractElf64Text(binBuf[0..n], &sec)
         let insns: u32 = hasText ? ((sec[1] / 4) as u32) : 0
         binBuf.deallocate()
-        let rupOk: bool = BvVerify.proveXorInvolutionCertified()
+        let rupOk: bool = TcbSatCore.proveXorInvolutionCertified()
         if !hasText || insns == 0 || !rupOk {
             DriverFS.printStr("al cert-tpde: REFUTED (missing .text or RUP verification failed)\n")
             return 4

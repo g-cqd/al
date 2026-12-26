@@ -1,7 +1,7 @@
 /// Pure-`al` `draft-irtf-cfrg-xchacha-03` HChaCha20 & AEAD_XChaCha20_Poly1305 using hardware `Simd4<u32>`.
 ///
 /// ```al
-/// expect(XChaCha20Poly1305.keyBytes() == 32 && XChaCha20Poly1305.nonceBytes() == 24)
+/// expect(XChaCha20Poly1305.keyBytes == 32 && XChaCha20Poly1305.nonceBytes == 24)
 /// ```
 proven mod al.std.crypto.xchacha20
 
@@ -14,15 +14,13 @@ use al.std.intrinsics.simd
 /// `draft-irtf-cfrg-xchacha-03` HChaCha20 subkey derivation and XChaCha20-Poly1305 AEAD.
 pub struct XChaCha20Poly1305: Sendable {
     /// Key size in bytes (`32`).
-    pub static fun keyBytes() -> usize
-    spec {
+    pub static var keyBytes: usize spec {
         effects no_alloc, no_recursion
         ensures result == 32
     } { 32 }
 
     /// Extended nonce size in bytes (`24`).
-    pub static fun nonceBytes() -> usize
-    spec {
+    pub static var nonceBytes: usize spec {
         effects no_alloc, no_recursion
         ensures result == 24
     } { 24 }

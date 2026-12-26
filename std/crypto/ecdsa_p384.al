@@ -16,8 +16,8 @@ use al.std.crypto.sha512
 
 /// FIPS 186-5 ECDSA P-384 (secp384r1 + SHA-384, DNSSEC Alg 14, `effects no_alloc, no_recursion`).
 pub struct ECDSAP384: Sendable {
-    pub static fun publicKeyByteCount() -> usize spec { effects no_alloc, no_recursion; ensures result == 96 } { 96 }
-    pub static fun signatureByteCount() -> usize spec { effects no_alloc, no_recursion; ensures result == 96 } { 96 }
+    pub static var publicKeyByteCount: usize spec { effects no_alloc, no_recursion; ensures result == 96 } { 96 }
+    pub static var signatureByteCount: usize spec { effects no_alloc, no_recursion; ensures result == 96 } { 96 }
 
     private static fun loadCurve(
         modP: inout Span<u64>, pR: inout Span<u64>, pR2: inout Span<u64>,

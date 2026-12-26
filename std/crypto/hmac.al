@@ -14,21 +14,20 @@ use al.std.crypto.sha256
 /// (`effects no_alloc, no_recursion`, constant-time tag verification, zero dynamic allocation).
 pub struct HMACSHA256: CryptographicDigest, Sendable {
     /// HMAC-SHA256 digest length (`32` bytes).
-    pub static fun digestByteCount() -> usize spec {
+    pub static var digestByteCount: usize spec {
         effects no_alloc, no_recursion
         ensures result == 32
     } { 32 }
 
     /// Underlying SHA-256 block length (`64` bytes).
-    pub static fun blockByteCount() -> usize spec {
+    pub static var blockByteCount: usize spec {
         effects no_alloc, no_recursion
         ensures result == 64
     } { 64 }
     /// HMAC-SHA256 authentication tag size (`32` bytes).
     ///
     /// @req(FIPS-198-1)
-    pub static fun tagBytes() -> usize
-    spec {
+    pub static var tagBytes: usize spec {
         effects no_alloc, no_recursion
         ensures result == 32
     } { 32 }
@@ -123,7 +122,7 @@ suite "RFC 4231 / FIPS 198-1 HMAC-SHA256 Official Test Vectors" {
         var tag = Span<u8>(capacity: 32)
         HMACSHA256.mac(key, keyLength: key.count, msg, messageLength: msg.count, &tag)
 
-        let matchesRFC: bool = HMACSHA256.tagBytes() == 32
+        let matchesRFC: bool = HMACSHA256.tagBytes == 32
             && tag[0] == 0x5b && tag[1] == 0xdc && tag[2] == 0xc1 && tag[3] == 0x46
             && tag[4] == 0xbf && tag[5] == 0x60 && tag[6] == 0x75 && tag[7] == 0x4e
             && tag[30] == 0x38 && tag[31] == 0x43

@@ -45,15 +45,13 @@ pub linear struct UtunDevice: Releasable {
     /// Big-endian 4-byte `utun` header for IPv6 (`AF_INET6 = 30` on Darwin).
     pub static let headerAfInet6: u32 = 30
 
-    /// Returns the raw file descriptor for this `utun` interface.
-    pub fun rawFileDescriptor() -> i32
-    spec { effects no_alloc, no_recursion; ensures result == self.fileDescriptor } {
+    /// Raw file descriptor for this `utun` interface.
+    pub var rawFileDescriptor: i32 spec { effects no_alloc, no_recursion; ensures result == self.fileDescriptor } {
         self.fileDescriptor
     }
 
-    /// Returns the assigned kernel unit number (`0` = auto-assigned).
-    pub fun unit() -> u32
-    spec { effects no_alloc, no_recursion; ensures result == self.unitNumber } {
+    /// Assigned kernel unit number (`0` = auto-assigned).
+    pub var unit: u32 spec { effects no_alloc, no_recursion; ensures result == self.unitNumber } {
         self.unitNumber
     }
 

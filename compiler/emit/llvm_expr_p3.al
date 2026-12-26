@@ -12,6 +12,7 @@ use compiler.abi.wire
 use compiler.ast.arena
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_computed
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
@@ -335,16 +336,12 @@ pub struct LlvmExprP3 {
         }
         var info = Span<u32>(stack: 4)
         if !LlvmExprP3.resolveNestedFieldChain(src, tokens, ast, syms, lvars, recvN: recvN, bst, &info) {
-            if bst.count >= 32 {
-                bst[31] +%= 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonPlaceInout(), tok: AstArena.nodeToken(ast, recvN))
             return
         }
         let bslot: LlvmVal = LlvmExprP1.lvarFind(src, tokens, info[0], lvars, bst)
         if bslot.ty.id != 6 && bslot.reg >= 0x10000 {
-            if bst.count >= 32 {
-                bst[31] +%= 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonPlaceInout(), tok: info[0])
             return
         }
         let bptr = LlvmVal(reg: bslot.reg & 0xFFFF, ty: LlvmTy.pointerType())

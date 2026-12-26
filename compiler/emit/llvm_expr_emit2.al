@@ -9,6 +9,7 @@ use compiler.ast.arena
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_cf_emit
 use compiler.emit.llvm_computed
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_expr_p1
 use compiler.emit.llvm_expr_p2
 use compiler.emit.llvm_expr_p3
@@ -44,9 +45,7 @@ pub struct LlvmExprEmit2 {
         if !isHeap && !isMapped {
             outMeta[0] = 0
             if AstArena.nodeKind(ast, argExpr) != AstKind.intLiteral() {
-                if bst.count >= 32 {
-                    bst[31] +%= 1
-                }
+                LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonConstStackSpan(), tok: AstArena.nodeToken(ast, argExpr))
                 return LlvmBuilder.stackSpan(&ir, &bst, spanType: ty, count: 0)
             }
             return LlvmBuilder.stackSpan(&ir, &bst, spanType: ty, count: LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, argExpr)))
@@ -403,9 +402,7 @@ pub struct LlvmExprEmit2 {
         }
         let ec: u32 = LlvmExprP4.rawBufElemCode(src, tokens, etok: AstArena.nodeToken(ast, node))
         if ec == 99 {
-            if bst.count >= 32 {
-                bst[31] +%= 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.unsupportedRawOrAtomic(), tok: AstArena.nodeToken(ast, node))
             outInfo[0] = 1
             return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
         }
@@ -432,9 +429,7 @@ pub struct LlvmExprEmit2 {
             return 0
         }
         if AstArena.nodeKind(ast, recvN) != AstKind.ident() {
-            if bst.count >= 32 {
-                bst[31] +%= 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.unsupportedRawOrAtomic(), tok: AstArena.nodeToken(ast, recvN))
             return 1
         }
         outInfo[0] = astTok

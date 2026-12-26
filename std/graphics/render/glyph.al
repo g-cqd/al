@@ -309,6 +309,6 @@ suite "al.std.graphics.render.glyph bitmap font and text emission" {
         expect(textWidth == 60.0)
         expect(intWidth == 24.0)
         expect(minWidth == 120.0)
-        expect(displayList.count() == 26)
+        expect(displayList.count == 26)
     }
 }

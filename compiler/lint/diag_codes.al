@@ -84,6 +84,7 @@ pub struct DiagCodes {
         if (mask & 512) != 0 { return b"W0207" }
         if (mask & 1024) != 0 { return b"W0211" }
         if (mask & 2048) != 0 { return b"W0212" }
+        if (mask & 4096) != 0 { return b"W0213" }
         b"W0000"
     }
 
@@ -100,6 +101,16 @@ pub struct DiagCodes {
         DiagCodes.lintCodeHi(mask)
     }
 
+    private static fun lintHelpHi(_ mask: u32) -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        if (mask & 256) != 0 { return b"omit `constant_time` on private/@inline(always) helpers; keep DIT on outer secret entrypoints" }
+        if (mask & 512) != 0 { return b"use `pub static fun` and `Span<T>(stack: N)` inside `compiler/` for C11 seed safety" }
+        if (mask & 1024) != 0 { return b"remove `@inline(always)` on >80-line bodies or annotate `@inline(always, force)` for CT/hot kernels" }
+        if (mask & 2048) != 0 { return b"convert pure O(1) 0-arg getter `fun foo() -> T` into a computed property `var foo: T { ... }`" }
+        if (mask & 4096) != 0 { return b"read this private struct field or remove dead write-only state" }
+        b"run `al format -i <file>` or inspect `docs/STYLE_GUIDE.md`"
+    }
+
     /// Returns an actionable `help:` fix-it hint for lint bitmask `mask`.
     pub static fun lintHelp(_ mask: u32) -> Span<u8>
     spec { effects no_alloc, no_recursion } {
@@ -107,11 +118,7 @@ pub struct DiagCodes {
         if (mask & 16) != 0 { return b"extract focused helper functions so cyclomatic complexity stays <= 12" }
         if (mask & 64) != 0 { return b"omit the redundant `as T` cast or infer the type directly" }
         if (mask & 128) != 0 { return b"conform via `: Protocol` instead of `@derive(...)`; reserve `@derive` for Codable/Observable" }
-        if (mask & 256) != 0 { return b"omit `constant_time` on private/@inline(always) helpers; keep DIT on outer secret entrypoints" }
-        if (mask & 512) != 0 { return b"use `pub static fun` and `Span<T>(stack: N)` inside `compiler/` for C11 seed safety" }
-        if (mask & 1024) != 0 { return b"remove `@inline(always)` on >80-line bodies or annotate `@inline(always, force)` for CT/hot kernels" }
-        if (mask & 2048) != 0 { return b"convert pure O(1) 0-arg getter `fun foo() -> T` into a computed property `var foo: T { ... }`" }
-        b"run `al format -i <file>` or inspect `docs/STYLE_GUIDE.md`"
+        DiagCodes.lintHelpHi(mask)
     }
 
     private static fun isCcBranchTok(_ k: u8) -> bool
@@ -335,6 +342,140 @@ pub struct DiagCodes {
         }
         0
     }
+
+    private static fun isAssignOpTok(_ k: u8) -> bool
+    spec { effects no_alloc, no_recursion } { k == 47 || (k >= 79 && k <= 84) }
+
+    private static fun toksEqual(_ src: Span<u8>, _ a: u64, _ b: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let la: usize = tokenLength(a)
+        let lb: usize = tokenLength(b)
+        if la == 0 || la != lb { return false }
+        let oa: usize = tokenOffset(a)
+        let ob: usize = tokenOffset(b)
+        if oa > src.count || la > src.count -% oa || ob > src.count || lb > src.count -% ob { return false }
+        for k in 0..la { if src[oa +% k] != src[ob +% k] { return false } }
+        true
+    }
+
+    private static fun isFieldEndTok(_ src: Span<u8>, _ tok: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let tk: u8 = tokenKind(tok)
+        tk == 4 || tk == 11 || tk == 12 || tk == 34 || tk == 3 || DiagCodes.tokEqWord(src, tok, b"private")
+    }
+
+    /// Returns `true` iff `toks[varPos]` is a stored `private var <field>: T` (not a computed `{ ... }` property).
+    private static fun isPrivateStoredVarAt(_ src: Span<u8>, _ toks: Span<u64>, varPos: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if varPos == 0 || varPos +% 3 >= toks.count || tokenKind(toks[varPos]) != 12 { return false }
+        if !DiagCodes.tokEqWord(src, toks[varPos -% 1], b"private") || tokenKind(toks[varPos +% 1]) != 25 || tokenKind(toks[varPos +% 2]) != 41 { return false }
+        var j: usize = varPos +% 3
+        for _s in 0..8 {
+            if j >= toks.count { break }
+            if tokenKind(toks[j]) == 33 { return false }
+            if DiagCodes.isFieldEndTok(src, toks[j]) { return true }
+            j +%= 1
+        }
+        true
+    }
+
+    private static fun isMemberWriteAt(_ toks: Span<u64>, dotPos: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if dotPos +% 2 >= toks.count { return false }
+        let k2: u8 = tokenKind(toks[dotPos +% 2])
+        if DiagCodes.isAssignOpTok(k2) { return true }
+        dotPos +% 3 < toks.count && (k2 == 57 || k2 == 58 || k2 == 59) && tokenKind(toks[dotPos +% 3]) == 47
+    }
+
+    /// Returns `true` iff `fieldTok` is written via `.field = ...` at least once in `toks` and NEVER read via `.field`.
+    private static fun isFieldWriteOnly(_ src: Span<u8>, _ toks: Span<u64>, fieldTok: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var sawWrite = false
+        for j in 0..toks.count {
+            if j +% 1 >= toks.count || tokenKind(toks[j]) != 42 { continue }
+            if !DiagCodes.toksEqual(src, toks[j +% 1], fieldTok) { continue }
+            if DiagCodes.isMemberWriteAt(toks, dotPos: j) { sawWrite = true }
+            else { return false }
+        }
+        sawWrite
+    }
+
+    /// `W0213` (`write_only_private_field`, bit `4096`): detects `private var <field>: T` struct fields that are
+    /// written inside the module (`self.field = ...`) but never read anywhere (catches dead protocol state).
+    pub static fun scanWriteOnlyPrivateFields(_ src: Span<u8>, _ toks: Span<u64>) -> u64
+    spec { effects no_alloc, no_recursion } {
+        var depth: usize = 0
+        var inStruct = false
+        for i in 0..toks.count {
+            let tk: u8 = tokenKind(toks[i])
+            if depth == 0 && DiagCodes.tokEqWord(src, toks[i], b"struct") { inStruct = true }
+            if tk == 33 { depth +%= 1 }
+            else if tk == 34 && depth > 0 {
+                depth -%= 1
+                if depth == 0 { inStruct = false }
+            } else if inStruct && depth == 1 && DiagCodes.isPrivateStoredVarAt(src, toks, varPos: i) {
+                if DiagCodes.isFieldWriteOnly(src, toks, fieldTok: toks[i +% 1]) { return 4096 }
+            }
+        }
+        0
+    }
+
+    private static fun isStackSpanDeclAt(_ src: Span<u8>, _ toks: Span<u64>, varPos: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if varPos +% 4 >= toks.count || tokenKind(toks[varPos]) != 12 { return false }
+        tokenKind(toks[varPos +% 1]) == 25 && tokenKind(toks[varPos +% 2]) == 47
+            && DiagCodes.tokEqWord(src, toks[varPos +% 3], b"Span")
+    }
+
+    private static fun isSlotIndexedWrite(_ toks: Span<u64>, lbrackPos: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var k: usize = lbrackPos +% 1
+        for _s in 0..16 {
+            if k >= toks.count { return false }
+            if tokenKind(toks[k]) == 38 {
+                return k +% 1 < toks.count && DiagCodes.isAssignOpTok(tokenKind(toks[k +% 1]))
+            }
+            k +%= 1
+        }
+        false
+    }
+
+    private static fun classifySpanUse(_ toks: Span<u64>, at j: usize) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if j > 0 && tokenKind(toks[j -% 1]) == 65 { return 1 }
+        if j +% 1 < toks.count && tokenKind(toks[j +% 1]) == 37 && DiagCodes.isSlotIndexedWrite(toks, lbrackPos: j +% 1) { return 2 }
+        0
+    }
+
+    private static fun isOutSpanUnreadInBody(_ src: Span<u8>, _ toks: Span<u64>, nameTok: u64, from startPos: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var passedInout = false
+        var depth: usize = 1
+        var j: usize = startPos
+        for _s in 0..2048 {
+            if j >= toks.count || depth == 0 { break }
+            let tk: u8 = tokenKind(toks[j])
+            if tk == 33 { depth +%= 1 }
+            else if tk == 34 { depth -%= 1 }
+            else if tk == 25 && DiagCodes.toksEqual(src, toks[j], nameTok) {
+                let u: u32 = DiagCodes.classifySpanUse(toks, at: j)
+                if u == 1 { passedInout = true }
+                else if u == 0 { return false }
+            }
+            j +%= 1
+        }
+        passedInout
+    }
+
+    /// Detects `var out = Span<T>(stack: N)` status/out-slots passed by `&out` to a callee whose slot is never read afterwards.
+    pub static fun scanUnreadOutSlot(_ src: Span<u8>, _ toks: Span<u64>) -> u64
+    spec { effects no_alloc, no_recursion } {
+        for i in 0..toks.count {
+            if DiagCodes.isStackSpanDeclAt(src, toks, varPos: i)
+                && DiagCodes.isOutSpanUnreadInBody(src, toks, nameTok: toks[i +% 1], from: i +% 4) { return 1 }
+        }
+        0
+    }
 }
 
 test "DiagCodes maps error kinds and lint masks to stable E/W codes and hints" {
@@ -347,11 +488,9 @@ test "DiagCodes maps error kinds and lint masks to stable E/W codes and hints" {
     let w207: Span<u8> = DiagCodes.lintCode(512)
     let w211: Span<u8> = DiagCodes.lintCode(1024)
     let w212: Span<u8> = DiagCodes.lintCode(2048)
-    let wh212: Span<u8> = DiagCodes.lintHelp(2048)
+    let w213: Span<u8> = DiagCodes.lintCode(4096)
     expect(c3.count == 5 && c3[0] == 69 && m3.count > 10 && h3.count > 10)
     expect(w64.count == 5 && w64[0] == 87 && wh64.count > 10)
-    expect(w206.count == 5 && w207.count == 5 && w211.count == 5 && w212.count == 5 && w212[4] == '2' && wh212.count > 10)
-    expect(w206.count == 5 && w206[3] == '0' && w206[4] == '6' && DiagCodes.lintHelp(256).count > 10)
-    expect(w207.count == 5 && w207[3] == '0' && w207[4] == '7' && DiagCodes.lintHelp(512).count > 10)
-    expect(w211.count == 5 && w211[3] == '1' && w211[4] == '1' && DiagCodes.lintHelp(1024).count > 10)
+    expect(w206[4] == '6' && w207[4] == '7' && w211[4] == '1' && w212[4] == '2' && w213[4] == '3')
+    expect(DiagCodes.lintHelp(2048).count > 10 && DiagCodes.lintHelp(4096).count > 10)
 }

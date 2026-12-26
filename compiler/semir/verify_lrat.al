@@ -12,7 +12,7 @@
 ///   and the final step derives the empty clause (`k == 0`, `⊥`).
 proven mod compiler.semir.verify_lrat
 
-use compiler.verify.rup_checker
+use compiler.tcb.rup_core
 
 /// O(|P|) linear-time LRAT proof certificate checker integrated with `proven` `RupChecker` (`proven`).
 pub struct SemLratChecker {
@@ -56,7 +56,7 @@ pub struct SemLratChecker {
                 break
             }
             let l: u32 = cnf[i]
-            let v: u8 = RupChecker.literalValue(assign, l)
+            let v: u8 = TcbRupCore.literalValue(assign, l)
             if v == 1 {
                 return 0
             }
@@ -140,7 +140,7 @@ pub struct SemLratChecker {
                 break
             }
             let nl: u32 = lit ^ 1
-            if RupChecker.literalValue(assign, nl) == 2 {
+            if TcbRupCore.literalValue(assign, nl) == 2 {
                 trivial = 1
             } else {
                 SemLratChecker.assignLit(&assign, &trail, &trailLength, nl)

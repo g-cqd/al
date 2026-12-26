@@ -7,7 +7,7 @@
 /// ```al
 /// let buf = TextBuffer(capacity: 32)
 /// let ok: bool = buf.handleMacKey(keyCode: 0, modifiers: 0)
-/// ok && buf.length() == 1
+/// ok && buf.length == 1
 /// ```
 proven mod al.std.ui.controls.text_field
 
@@ -72,19 +72,15 @@ pub linear struct TextBuffer {
     }
 
     /// Current text length in bytes.
-    pub fun length() -> u32 {
+    pub var length: u32 {
         self.meta == 0 ? 0 : unsafe { (self.meta as *u32)[0] }
     }
 
-    /// Canonical `std/` byte-count alias for `length()`.
-    pub fun count() -> u32 {
-        self.length()
-    }
+    /// Canonical `std/` byte-count alias for `length`.
+    pub var count: u32 { self.length }
 
-    /// Canonical `std/` emptiness predicate (`count() == 0`).
-    pub fun isEmpty() -> bool {
-        self.length() == 0
-    }
+    /// Canonical `std/` emptiness predicate (`count == 0`).
+    pub var isEmpty: bool { self.length == 0 }
 
     /// Current caret byte offset (`0..length()`).
     pub fun caret() -> u32 {
@@ -132,7 +128,7 @@ pub linear struct TextBuffer {
         if self.storage == 0 || self.meta == 0 {
             return false
         }
-        let len: u32 = self.length()
+        let len: u32 = self.length
         if len >= self.capacity || len >= 4096 {
             return false
         }
@@ -157,7 +153,7 @@ pub linear struct TextBuffer {
         if self.storage == 0 || self.meta == 0 {
             return false
         }
-        let len: u32 = self.length()
+        let len: u32 = self.length
         let pos: u32 = self.caret() <= len ? self.caret() : len
         if pos == 0 || len == 0 || len > 4096 {
             return false
@@ -182,7 +178,7 @@ pub linear struct TextBuffer {
         if self.meta == 0 {
             return
         }
-        let len: u32 = self.length()
+        let len: u32 = self.length
         let cur: u32 = self.caret() <= len ? self.caret() : len
         let next: u32 = delta < 0
         ? (cur > 0 ? cur - 1 : 0)
@@ -224,7 +220,7 @@ pub linear struct TextBuffer {
                 if self.meta != 0 {
                     unsafe {
                         var mp: *u32 = self.meta
-                        mp[1] = self.length()
+                        mp[1] = self.length
                     }
                 }
                 return true
@@ -243,7 +239,7 @@ pub linear struct TextBuffer {
         if self.storage == 0 || out.count == 0 {
             return 0
         }
-        let len: u32 = self.length()
+        let len: u32 = self.length
         let pos: u32 = self.caret() <= len ? self.caret() : len
         let src: *u8 = self.storage
         var dst: usize = 0
@@ -284,7 +280,7 @@ pub linear struct TextBuffer {
         if self.storage == 0 {
             return false
         }
-        let hayLen = self.length() as usize
+        let hayLen = self.length as usize
         let np = needle as *u8
         var nLen: usize = 0
         for i in 0..64 {
@@ -322,7 +318,7 @@ pub linear struct TextBuffer {
 
     /// Returns `true` if this buffer's current text matches `haystack` (case-insensitive substring).
     pub fun matchesText(_ haystack: Str) -> bool {
-        let qLen = self.length() as usize
+        let qLen = self.length as usize
         if qLen == 0 {
             return true
         }
@@ -371,7 +367,7 @@ pub fun TextField(
             )
         }
     }
-    let hasText: bool = buffer.length() > 0
+    let hasText: bool = buffer.length > 0
     var viewBuf = Span<u8>(capacity: 260)
     let count: usize = buffer.renderBytes(&viewBuf, showCaret: focused)
     let ring: u32 = focused ? theme.accent : theme.cardBorder
@@ -413,8 +409,8 @@ suite "al.std.ui.controls.text_field editable TextBuffer and declarative TextFie
         }
         let _l: u32 = UISceneEngine.layout(scene, size: Size(width: 240.0, height: 48.0))
         let _p: u32 = UISceneEngine.paint(scene, dl, size: Size(width: 240.0, height: 48.0))
-        expect(buf.length() == 3)
+        expect(buf.length == 3)
         expect(buf.containsInsensitive("h!i"))
-        expect(dl.count() >= 3)
+        expect(dl.count >= 3)
     }
 }

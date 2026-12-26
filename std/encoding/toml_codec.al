@@ -164,9 +164,8 @@ pub struct TOMLDecoder: Sendable {
     /// Target `[section]` name (`Substring.empty` = root table before any `[section]`).
     pub let targetSection: Substring
 
-    /// Creates a decoder scoped to the root TOML table.
-    pub static fun root() -> TOMLDecoder
-    spec { effects no_alloc, no_recursion } {
+    /// Decoder scoped to the root TOML table.
+    pub static var root: TOMLDecoder spec { effects no_alloc, no_recursion } {
         TOMLDecoder(targetSection: Substring.empty)
     }
 
@@ -418,7 +417,7 @@ suite "std.encoding.toml_codec — Zero-alloc TOMLEncoder & section-aware TOMLDe
         expect(!enc.overflowed && enc.written > 0)
 
         let doc: Span<u8> = out[0..enc.written]
-        expect((TOMLDecoder.root().decodeU64(doc, b"version") ?? 0) == 2)
+        expect((TOMLDecoder.root.decodeU64(doc, b"version") ?? 0) == 2)
         let srv: TOMLDecoder = TOMLDecoder.section(b"server")
         expect((srv.decodeU64(doc, b"port") ?? 0) == 8443)
         expect((srv.decodeI64(doc, b"offset") ?? 0) == -15)
@@ -432,7 +431,7 @@ suite "std.encoding.toml_codec — Zero-alloc TOMLEncoder & section-aware TOMLDe
 
         // Regression: float underscores (`1_000.5`), reject two-quote junk, leading-zero/uppercase/signed radix ints, and `..` keys!
         let extra: Span<u8> = "f = 1_000.5\njunk = \"a\" junk \"b\"\nlead = 01\nuphex = 0X10\nsignhex = -0x10\nokhex = 0x1_0\n"
-        let rootDec: TOMLDecoder = TOMLDecoder.root()
+        let rootDec: TOMLDecoder = TOMLDecoder.root
         let fVal: f64 = rootDec.decodeF64(extra, b"f") ?? 0.0
         expect(fVal > 1000.4 && fVal < 1000.6)
         expect(!rootDec.decodeStringSlice(extra, b"junk").ok)

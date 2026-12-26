@@ -7,6 +7,7 @@ proven mod compiler.emit.llvm_lvar
 use compiler.abi.wire
 use compiler.ast.arena
 use compiler.emit.llvm_builder
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_ir_ty
 use compiler.parser.cursor
 use compiler.sema.symbols
@@ -258,8 +259,8 @@ pub struct LlvmLvar {
             let aw: u32 = LlvmLvar.atomicWidthCode(src, tokens, ast, typeNode: AstArena.nodeA(ast, pn), initNode: 0)
             if aw == 1 {
                 LlvmLvar.markLastLvarAtomic32(&lvars, bst)
-            } else if aw == 2 && bst.count >= 32 {
-                bst[31] +%= 1
+            } else if aw == 2 {
+                LlvmEmitErr.record(&bst, code: LlvmEmitErr.unsupportedRawOrAtomic(), tok: pOtok)
             }
         }
     }

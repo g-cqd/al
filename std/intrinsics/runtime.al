@@ -59,24 +59,6 @@ pub struct Mutex<T> {
     pub native "intrinsic" mutating fun withLock(_ body: (T) -> void)
 }
 
-/// OS counting semaphore intrinsics backed by Darwin `dispatch_semaphore` or POSIX `sem_t`.
-pub struct Semaphore {
-    /// Creates an OS counting semaphore with `initialCount` permits.
-    pub native "intrinsic" static fun create(_ initialCount: i64) -> Semaphore
-
-    /// Decrements the semaphore count, blocking the calling thread until a permit is available.
-    pub native "intrinsic" mutating fun wait() -> i64
-
-    /// Attempts to decrement the semaphore count without blocking; returns `true` if a permit was acquired.
-    pub native "intrinsic" mutating fun tryWait() -> bool
-
-    /// Increments the semaphore count, waking a waiting thread if any.
-    pub native "intrinsic" mutating fun signal() -> i64
-
-    /// Releases the underlying OS semaphore handle.
-    pub native "intrinsic" mutating fun destroy()
-}
-
 /// Structured parallel POSIX thread pool intrinsic (`TaskGroup<T>`).
 pub struct TaskGroup<T> {
     /// Runs `workers` parallel POSIX threads (worker `0` inline on caller thread, `1..<workers` on `pthread`s)

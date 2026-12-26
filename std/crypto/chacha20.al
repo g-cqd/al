@@ -1,7 +1,7 @@
 /// RFC 8439 ChaCha20 stream cipher (`proven`, `constant_time`, zero heap, 9-block `2×4-SOA NEON + 1 Scalar` kernel).
 ///
 /// ```al
-/// expect(ChaCha20.keyBytes() == 32 && ChaCha20.nonceBytes() == 12)
+/// expect(ChaCha20.keyBytes == 32 && ChaCha20.nonceBytes == 12)
 /// expect(ChaCha20.rotl32(0x1234_5678, by: 8) == 0x3456_7812)
 /// ```
 proven mod al.std.crypto.chacha20
@@ -17,16 +17,13 @@ use al.std.intrinsics.simd
 /// automatic portable `target(scalar)` fallback verified against official RFC 8439 test vectors.
 pub struct ChaCha20: Sendable {
     /// Key size in bytes (`32` bytes = 256 bits). @req(RFC-8439)
-    pub static fun keyBytes() -> usize
-    spec { effects no_alloc, no_recursion; ensures result == 32 } { 32 }
+    pub static var keyBytes: usize spec { effects no_alloc, no_recursion; ensures result == 32 } { 32 }
 
     /// Nonce size in bytes (`12` bytes = 96 bits). @req(RFC-8439)
-    pub static fun nonceBytes() -> usize
-    spec { effects no_alloc, no_recursion; ensures result == 12 } { 12 }
+    pub static var nonceBytes: usize spec { effects no_alloc, no_recursion; ensures result == 12 } { 12 }
 
     /// Keystream block size in bytes (`64` bytes = 16 `u32` words). @req(RFC-8439)
-    pub static fun blockByteCount() -> usize
-    spec { effects no_alloc, no_recursion; ensures result == 64 } { 64 }
+    pub static var blockByteCount: usize spec { effects no_alloc, no_recursion; ensures result == 64 } { 64 }
 
     /// Constant-time 32-bit left rotation (`ROTL^n(x)`). @req(RFC-8439)
     @inline(always)
@@ -432,7 +429,7 @@ suite "RFC 8439 ChaCha20 Official Test Vector" {
         nonce[7] = 0x4a
         var out = Span<u8>(capacity: 64)
         ChaCha20.block(key, counter: 1, nonce, &out)
-        expect(ChaCha20.keyBytes() == 32 && ChaCha20.nonceBytes() == 12 && ChaCha20.blockByteCount() == 64)
+        expect(ChaCha20.keyBytes == 32 && ChaCha20.nonceBytes == 12 && ChaCha20.blockByteCount == 64)
         expect(out[0] == 0x10 && out[1] == 0xf1 && out[2] == 0xe7 && out[3] == 0xe4 && out[4] == 0xd1 && out[62] == 0x3c && out[63] == 0x4e)
     }
 

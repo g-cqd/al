@@ -27,11 +27,11 @@ pub linear struct OrderedDictionary<K, V>: Releasable {
         OrderedDictionary<K, V>(keys: Array<K>(), values: Array<V>(), indexByKey: Dictionary<K, usize>())
     }
 
-    /// Returns number of key-value pairs stored in insertion order.
-    pub fun count() -> usize { self.keys.count() }
+    /// Number of key-value pairs stored in insertion order.
+    pub var count: usize { self.keys.count }
 
-    /// Returns `true` when the dictionary contains zero entries.
-    pub fun isEmpty() -> bool { self.keys.isEmpty() }
+    /// `true` when the dictionary contains zero entries.
+    pub var isEmpty: bool { self.keys.isEmpty }
 
     /// Returns `true` iff `key` is present in `O(1)` expected time.
     pub fun containsKey(_ key: K) -> bool { self.indexByKey.contains(key) }
@@ -61,7 +61,7 @@ pub linear struct OrderedDictionary<K, V>: Releasable {
             self.values.set(existing, value)
             return
         }
-        let idx: usize = self.keys.count()
+        let idx: usize = self.keys.count
         self.keys.append(key)
         self.values.append(value)
         self.indexByKey.set(key, idx)
@@ -74,7 +74,7 @@ pub linear struct OrderedDictionary<K, V>: Releasable {
         if idx == 0xFFFF_FFFF_FFFF_FFFF {
             return false
         }
-        let lastIdx: usize = self.keys.count() -% 1
+        let lastIdx: usize = self.keys.count -% 1
         let _r: usize? = self.indexByKey.remove(key)
         let lastK: K = self.keys.get(lastIdx)
         let lastV: V = self.values.get(lastIdx)
@@ -98,15 +98,15 @@ pub linear struct OrderedDictionary<K, V>: Releasable {
 
 test "OrderedDictionary preserves insertion order on updates and supports O(1) lookup & swapRemove" {
     var od = OrderedDictionary<u64, u64>()
-    expect(od.isEmpty() && od.count() == 0)
+    expect(od.isEmpty && od.count == 0)
     od.set(100, 1)
     od.set(50, 2)
     od.set(200, 3)
     // In-place update must NOT disturb insertion order
     od.set(50, 22)
-    expect(od.count() == 3 && od.keyAt(0) == 100 && od.keyAt(1) == 50 && od.keyAt(2) == 200)
+    expect(od.count == 3 && od.keyAt(0) == 100 && od.keyAt(1) == 50 && od.keyAt(2) == 200)
     expect(od.valueAt(1) == 22 && od.getOr(50, fallback: 0) == 22 && od.getOr(999, fallback: 7) == 7)
-    expect(od.swapRemove(100) && !od.containsKey(100) && od.count() == 2)
+    expect(od.swapRemove(100) && !od.containsKey(100) && od.count == 2)
     expect(od.keyAt(0) == 200 && od.valueAt(0) == 3 && od.indexOfKey(200) == 0)
     od.release()
 }

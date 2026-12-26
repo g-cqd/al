@@ -60,7 +60,7 @@ pub struct HTMLExtractor: Sendable {
     }
 
     private static fun emitNewlineIfNeeded(needSpace: inout bool, hasContent: bool, into out: MarkupBuffer) {
-        let n: u64 = out.byteCount()
+        let n: u64 = out.byteCount
         if hasContent && n > 0 && out.byte(at: n -% 1) != 0x0A {
             out.pushByte(0x0A)
         }
@@ -119,7 +119,7 @@ pub struct HTMLExtractor: Sendable {
         let tree = MarkupTree.build(from: doc, isHTML: true)
         let cap: u64 = doc.sourceLength() +% (doc.scratchCount() as u64) +% 256
         let out = MarkupBuffer(capacity: cap)
-        if !tree.isValid() || !out.isValid() {
+        if !tree.isValid || !out.isValid {
             return out
         }
         var blockStack = Span<u32>(stack: 256)
@@ -140,7 +140,7 @@ pub struct HTMLExtractor: Sendable {
                 &needSpace, &hasContent, into: out
             )
         }
-        if out.didOverflow() {
+        if out.didOverflow {
             out.clear()
         }
         out
@@ -171,7 +171,7 @@ suite "al.std.text.markup.extract AemiHTML readable plain-text extractor" {
         let b1: MarkupBuffer = HTMLExtractor.extractText(html)
         let b2: MarkupBuffer = HTMLExtractor.extractText(body)
         let b3: MarkupBuffer = HTMLExtractor.extractText(frag)
-        expect(b1.byteCount() == 0)
+        expect(b1.byteCount == 0)
         expect(b2.containsLower("hi all\na & b\nend"))
         expect(!b2.containsLower("x()"))
         expect(!b2.containsLower("q"))

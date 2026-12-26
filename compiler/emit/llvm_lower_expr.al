@@ -96,8 +96,10 @@ pub struct LlvmExprLower {
     ) -> LlvmVal {
         var meta = Span<u32>(stack: 3)
         let rawL: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool)
+        if rawL.ty.id != 1 { LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonBoolLogicOp(), tok: AstArena.nodeToken(ast, node)) }
         LlvmExprEmit2.beginShortCircuit(rawL: rawL, isAnd: isAnd, &ir, &bst, &meta)
         let rawR: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeB(ast, node), &ir, &bst, &cpool)
+        if rawR.ty.id != 1 { LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonBoolLogicOp(), tok: AstArena.nodeToken(ast, node)) }
         LlvmExprEmit2.endShortCircuit(rawR: rawR, isAnd: isAnd, meta, &ir, &bst)
     }
 
@@ -353,12 +355,8 @@ pub struct LlvmExprLower {
             return LlvmExprLower.lowerNilCoalesce(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node: node, &ir, &bst, &cpool)
         }
         let tvTheory: LlvmVal = LlvmExprLower.tryLowerTheoryBinary(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, op: op, node: node, &ir, &bst, &cpool)
-        if tvTheory.ty.id != 0 {
-            return tvTheory
-        }
-        if op == 66 || op == 68 {
-            return LlvmExprLower.lowerShortCircuit(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, isAnd: op == 66, &ir, &bst, &cpool)
-        }
+        if tvTheory.ty.id != 0 { return tvTheory }
+        if op == 66 || op == 68 { return LlvmExprLower.lowerShortCircuit(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, isAnd: op == 66, &ir, &bst, &cpool) }
         let lhsN: u32 = AstArena.nodeA(ast, node)
         let rhsN: u32 = AstArena.nodeB(ast, node)
         var saved = Span<u32>(stack: 3)
@@ -368,9 +366,11 @@ pub struct LlvmExprLower {
         LlvmExprP5.pushBinaryPeerOwner(src, tokens, ast, extra, syms, lvars, op: op, peerNode: lhsN, &saved, &bst)
         let rRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, rhsN, &ir, &bst, &cpool)
         LlvmExprP5.restoreBinaryPeerOwner(saved, &bst)
-        let sv: LlvmVal = LlvmSimdOps.tryEmitBinop(op: op, l: lRaw, r: rRaw, &ir, &bst, &cpool)
+        let lEff: LlvmVal = LlvmExprEmit.narrowF32LitForBinary(ast, op: op, peerTyId: rRaw.ty.id, node: lhsN, val: lRaw, &ir, &bst, &cpool)
+        let rEff: LlvmVal = LlvmExprEmit.narrowF32LitForBinary(ast, op: op, peerTyId: lRaw.ty.id, node: rhsN, val: rRaw, &ir, &bst, &cpool)
+        let sv: LlvmVal = LlvmSimdOps.tryEmitBinop(op: op, l: lEff, r: rEff, &ir, &bst, &cpool)
         if sv.ty.id != 0 { return sv }
-        LlvmExprEmit2.finishBinaryOp(src, tokens, ast, extra, syms, lvars, node: node, lRaw: lRaw, rRaw: rRaw, &ir, &bst, &cpool)
+        LlvmExprEmit2.finishBinaryOp(src, tokens, ast, extra, syms, lvars, node: node, lRaw: lEff, rRaw: rEff, &ir, &bst, &cpool)
     }
 
     private static fun lowerStringOrCharAtom(
@@ -405,7 +405,7 @@ pub struct LlvmExprLower {
             case 31 { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), AstArena.nodeAux(ast, node) != 0 ? 1 : 0) }
             case 32, 33 { return LlvmExprLower.lowerStringOrCharAtom(src, tokens, ast, syms, lvars, node, isChar: k == 33, &ir, &bst, &cpool) }
             case 34 { return LlvmExprP2.lowerIdent(src, tokens, ast, syms, symbolCount: symbolCount, lvars, node, &ir, &bst, &cpool) }
-            case 35 { return LlvmExprEmit.emitUnaryOp(op: AstArena.nodeAux(ast, node), sub: LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool), &ir, &bst, &cpool) }
+            case 35 { return LlvmExprEmit.emitUnaryOp(op: AstArena.nodeAux(ast, node), tok: AstArena.nodeToken(ast, node), sub: LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool), &ir, &bst, &cpool) }
             case 36 { return LlvmExprLower.lowerBinary(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node: node, &ir, &bst, &cpool) }
             case 37 { return LlvmExprLower.lowerTernaryTypedSpan(src, tokens, ast, extra, syms, lvars, node: node, tyId: 0, &ir, &bst, &cpool) }
             default { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0) }

@@ -219,7 +219,7 @@ pub struct LlvmExprP4 {
     }
 
     pub static fun emitMissingArgFallback(_ syms: Span<u64>, symIdx: u32, pi: usize, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        if bst.count >= 32 { bst[31] +%= 1 }
+        LlvmEmitErr.record(&bst, code: LlvmEmitErr.arityMismatch(), tok: 0xFFFF_FFFF)
         let expTy = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, symIdx, pi))
         LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), to: expTy)
     }
@@ -240,9 +240,7 @@ pub struct LlvmExprP4 {
             return LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType())
         }
         if isMutArg && si.ty.id != 0 && !LlvmTy.isAnyPtr(si.ty) && (allowSpanPtr || !LlvmTy.isSpan(si.ty)) {
-            if bst.count >= 32 {
-                bst[31] +%= 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonPlaceInout(), tok: AstArena.nodeToken(ast, argNode))
             return LlvmVal(reg: 0, ty: LlvmTy.pointerType())
         }
         LlvmVal(reg: 0, ty: LlvmTy.voidType())
@@ -300,9 +298,7 @@ pub struct LlvmExprP4 {
         exp: LlvmTy, target: LlvmTy, rawV: LlvmVal, isMutArg: bool, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         if exp.id == 6 && isMutArg && !LlvmTy.isAnyPtr(rawV.ty) && !LlvmExprP1.isSpanType(rawV.ty.id) {
-            if bst.count >= 32 {
-                bst[31] +%= 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonPlaceInout(), tok: 0xFFFF_FFFF)
             return LlvmVal(reg: 0, ty: LlvmTy.pointerType())
         }
         if target.id == 13 && rawV.ty.id == 6 {
@@ -334,9 +330,7 @@ pub struct LlvmExprP4 {
         let pending: usize = callMeta.count >= 18 ? (callMeta[9] as usize) : 4
         let rootPtr: LlvmVal = LlvmExprP4.fieldPlaceRoot(src, tokens, ast, syms, lvars, place: argNode, bst, &info)
         if pending >= 4 || rootPtr.ty.id != 6 {
-            if bst.count >= 32 {
-                bst[31] +%= 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonPlaceInout(), tok: AstArena.nodeToken(ast, argNode))
             return LlvmVal(reg: 0, ty: LlvmTy.pointerType())
         }
         let fty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[3]))

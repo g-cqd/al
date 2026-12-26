@@ -250,9 +250,7 @@ pub struct LlvmObjOps {
         }
         let w: u32 = width > 0 ? width : 1
         if fieldIndex +% w > 64 {
-            if bst.count >= 32 {
-                bst[31] +%= 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.structOver64Words(), tok: 0xFFFF_FFFF)
             return LlvmObjOps.objectZero(&ir, &bst)
         }
         var curReg: u32 = LlvmObjOps.objectUndef(&ir, &bst).reg

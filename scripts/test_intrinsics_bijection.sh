@@ -62,7 +62,6 @@ catalog_map = {
     "atomicCatalog": "Atomic",
     "spanCatalog": "Span",
     "mutexCatalog": "Mutex",
-    "semaphoreCatalog": "Semaphore",
     "taskGroupCatalog": "TaskGroup",
     "objcCatalog": "ObjC",
 }
@@ -103,6 +102,8 @@ if '__al_tg_run' in capi_text:
     direct_lowered.add(("TaskGroup", "run"))
 if '0x656469727473' in open("compiler/emit/llvm_expr_p4.al", encoding="utf-8").read():
     direct_lowered.add(("UnsafeRawBuffer", "stride"))
+if 'rtk != 1 && rtk != 11' in open("compiler/emit/llvm_expr_emit2.al", encoding="utf-8").read():
+    direct_lowered.update({("ObjC", "load"), ("ObjC", "store")})
 
 def is_lowered(owner: str, name: str) -> bool:
     if (owner, name) in direct_lowered:
@@ -116,26 +117,8 @@ def is_lowered(owner: str, name: str) -> bool:
         return True
     return False
 
-# Pre-existing P1-pending declarations in std/intrinsics/*.al (ratchet: can ONLY shrink, never grow!)
-PENDING_P1_LOWERING = {
-    ("Atomic", "fence"),
-    ("ObjC", "load"),
-    ("ObjC", "store"),
-    ("Semaphore", "create"),
-    ("Semaphore", "destroy"),
-    ("Semaphore", "signal"),
-    ("Semaphore", "tryWait"),
-    ("Semaphore", "wait"),
-    ("Simd16", "aesd"),
-    ("Simd16", "aesimc"),
-    ("Simd16", "lane"),
-    ("Simd2", "all_zero"),
-    ("Simd2", "any_nonzero"),
-    ("Simd2", "reduce_or"),
-    ("Simd2", "sub"),
-    ("Simd4", "all_zero"),
-    ("Simd4", "any_nonzero"),
-}
+# Bijection ratchet reached ZERO pending stubs (t610: 17 -> 0 phantoms!)
+PENDING_P1_LOWERING = set()
 
 errors = []
 std_keys = set()

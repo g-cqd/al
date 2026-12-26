@@ -22,23 +22,17 @@ use compiler.parser.cursor
 /// Top-level declaration & module parser populating the flat SoA `AstArena`.
 pub struct AstModMembers {
     pub static fun isKnownUpperType(_ src: Span<u8>, _ tok: u64) -> bool {
-        if AstArena.tokenIsWord(src, tok, 0x6E617053, len: 4) {
-            return true
-        }
+        if AstArena.tokenIsWord(src, tok, 0x6E617053, len: 4) { return true }
         let off: usize = tokenOffset(tok)
         off < src.count && src[off] >= 65 && src[off] <= 90
     }
 
     pub static fun skipOperatorMember(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) {
         let _op: u32 = AstArena.bump(tokens, &st)
-        for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
-            let _sk: u32 = AstArena.bump(tokens, &st)
-        }
+        for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 { let _sk: u32 = AstArena.bump(tokens, &st) }
         let hadSpec: bool = st[0] > 0 && AstArena.tokenIsWord(src, tokens[(st[0] -% 1) as usize], 0x63657073, len: 4)
         AstModFn.skipBraces(tokens, &st)
-        if hadSpec && tokenKind(AstArena.cur(tokens, st)) == 33 {
-            AstModFn.skipBraces(tokens, &st)
-        }
+        if hadSpec && tokenKind(AstArena.cur(tokens, st)) == 33 { AstModFn.skipBraces(tokens, &st) }
     }
 
     pub static fun parseConstAsFun(
@@ -74,13 +68,9 @@ pub struct AstModMembers {
 
     pub static fun parseFieldMember(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, mflags: u32) -> u32 {
         let mk: u8 = tokenKind(AstArena.cur(tokens, st))
-        if mk == 11 || mk == 12 {
-            let _kv: u32 = AstArena.bump(tokens, &st)
-        }
+        if mk == 11 || mk == 12 { let _kv: u32 = AstArena.bump(tokens, &st) }
         let ftok: u32 = AstArena.bump(tokens, &st)
-        if tokenKind(AstArena.cur(tokens, st)) == 41 {
-            let _c: u32 = AstArena.bump(tokens, &st)
-        }
+        if tokenKind(AstArena.cur(tokens, st)) == 41 { let _c: u32 = AstArena.bump(tokens, &st) }
         let fty: u32 = AstExprParser.parseType(src, tokens, &ast, &st)
         var defExpr: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 47 {
@@ -93,9 +83,7 @@ pub struct AstModMembers {
 
     pub static fun parseInvariantBlock(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         let invTok: u32 = AstArena.bump(tokens, &st)
-        if tokenKind(AstArena.cur(tokens, st)) == 33 {
-            let _lb: u32 = AstArena.bump(tokens, &st)
-        }
+        if tokenKind(AstArena.cur(tokens, st)) == 33 { let _lb: u32 = AstArena.bump(tokens, &st) }
         var preds = Span<u32>(stack: 32)
         var n: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
@@ -109,16 +97,10 @@ pub struct AstModMembers {
                 preds[n] = pred
                 n +%= 1
             }
-            if tokenKind(AstArena.cur(tokens, st)) == 40 {
-                let _sc2: u32 = AstArena.bump(tokens, &st)
-            }
-            if st[0] == before {
-                let _adv: u32 = AstArena.bump(tokens, &st)
-            }
+            if tokenKind(AstArena.cur(tokens, st)) == 40 { let _sc2: u32 = AstArena.bump(tokens, &st) }
+            if st[0] == before { let _adv: u32 = AstArena.bump(tokens, &st) }
         }
-        if tokenKind(AstArena.cur(tokens, st)) == 34 {
-            let _rb: u32 = AstArena.bump(tokens, &st)
-        }
+        if tokenKind(AstArena.cur(tokens, st)) == 34 { let _rb: u32 = AstArena.bump(tokens, &st) }
         let off: u32 = AstArena.commitList(&extra, &st, preds, count: n)
         AstArena.alloc(&ast, &st, kind: AstKind.invariantDeclaration(), aux: 0, tok: invTok, a: off, b: n as u32)
     }
@@ -422,15 +404,27 @@ pub struct AstModMembers {
 
     private static fun enumHasPayloadCase(_ ast: Span<u32>, _ cases: Span<u32>, count: usize) -> u32 {
         for ci in 0..count {
-            if AstArena.nodeKind(ast, cases[ci]) == AstKind.enumCase() && (AstArena.nodeAux(ast, cases[ci]) & 1) != 0 {
-                return 2
-            }
+            if AstArena.nodeKind(ast, cases[ci]) == AstKind.enumCase() && (AstArena.nodeAux(ast, cases[ci]) & 1) != 0 { return 2 }
         }
         0
     }
 
-    pub static fun parseEnumCase(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
-        let _ck: u32 = AstArena.bump(tokens, &st)
+    private static fun enumRawTypeCode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeNode: u32) -> u32 {
+        if typeNode == 0 { return 0 }
+        let ti: u32 = AstArena.nodeToken(ast, typeNode)
+        if (ti as usize) >= tokens.count { return 0 }
+        let t: u64 = tokens[ti as usize]
+        if AstArena.tokenMatches(src, t, b"u8") { return 1 }
+        if AstArena.tokenMatches(src, t, b"u16") { return 2 }
+        if AstArena.tokenMatches(src, t, b"u32") { return 3 }
+        if AstArena.tokenMatches(src, t, b"u64") { return 4 }
+        if AstArena.tokenMatches(src, t, b"i8") { return 5 }
+        if AstArena.tokenMatches(src, t, b"i16") { return 6 }
+        if AstArena.tokenMatches(src, t, b"i32") { return 7 }
+        AstArena.tokenMatches(src, t, b"i64") ? 8 : 0
+    }
+
+    private static fun parseEnumCaseBody(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         let cname: u32 = AstArena.bump(tokens, &st)
         if tokenKind(AstArena.cur(tokens, st)) == 35 {
             let pTok: u32 = AstArena.peek(tokens, st, 1) != 0 ? (st[0] +% 1) : 0
@@ -445,42 +439,60 @@ pub struct AstModMembers {
         AstArena.alloc(&ast, &st, kind: AstKind.enumCase(), aux: 0, tok: cname, a: valueE, b: 0)
     }
 
+    pub static fun parseEnumCase(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
+        let _ck: u32 = AstArena.bump(tokens, &st)
+        AstModMembers.parseEnumCaseBody(src, tokens, &ast, &extra, &st)
+    }
+
+    private static fun appendEnumCases(
+        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>,
+        cases: inout Span<u32>, at nIn: usize
+    ) -> usize {
+        var n: usize = nIn
+        let cn: u32 = AstModMembers.parseEnumCase(src, tokens, &ast, &extra, &st)
+        if n < cases.count {
+            cases[n] = cn
+            n +%= 1
+        }
+        for tokenKind(AstArena.cur(tokens, st)) == 39 && tokenKind(AstArena.peek(tokens, st, 1)) == 25 limit 64 {
+            let _cm: u32 = AstArena.bump(tokens, &st)
+            let cn2: u32 = AstModMembers.parseEnumCaseBody(src, tokens, &ast, &extra, &st)
+            if n < cases.count {
+                cases[n] = cn2
+                n +%= 1
+            }
+        }
+        n
+    }
+
     pub static fun parseEnum(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, isPublic: u32) -> u32 {
         let _ek: u32 = AstArena.bump(tokens, &st)
         let nameToken: u32 = AstArena.bump(tokens, &st)
+        var rawCode: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 41 {
             let _c: u32 = AstArena.bump(tokens, &st)
-            let _bt: u32 = AstExprParser.parseType(src, tokens, &ast, &st)
+            rawCode = AstModMembers.enumRawTypeCode(src, tokens, ast, typeNode: AstExprParser.parseType(src, tokens, &ast, &st))
+            for tokenKind(AstArena.cur(tokens, st)) == 39 limit 8 {
+                let _cm: u32 = AstArena.bump(tokens, &st)
+                let _pt: u32 = AstExprParser.parseType(src, tokens, &ast, &st)
+            }
         }
-        if tokenKind(AstArena.cur(tokens, st)) == 33 {
-            let _lb: u32 = AstArena.bump(tokens, &st)
-        }
+        if tokenKind(AstArena.cur(tokens, st)) == 33 { let _lb: u32 = AstArena.bump(tokens, &st) }
         var cases = Span<u32>(stack: 128)
         var n: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
             let before: u32 = st[0]
             let curToken: u64 = AstArena.cur(tokens, st)
-            if tokenKind(curToken) == 8 {
-                let cn: u32 = AstModMembers.parseEnumCase(src, tokens, &ast, &extra, &st)
-                if n < cases.count {
-                    cases[n] = cn
-                    n +%= 1
-                }
-            } else if AstModMembers.isEnumFunctionStart(src, curToken) || AstFamily1.isComputedVarStart(src, tokens, st) {
+            if tokenKind(curToken) == 8 { n = AstModMembers.appendEnumCases(src, tokens, &ast, &extra, &st, &cases, at: n) }
+            else if AstModMembers.isEnumFunctionStart(src, curToken) || AstFamily1.isComputedVarStart(src, tokens, st) {
                 n = AstModMembers.appendStructMember(src, tokens, &ast, &extra, &st, &cases, at: n)
-            } else {
-                let _sk: u32 = AstArena.bump(tokens, &st)
-            }
-            if st[0] == before {
-                let _adv: u32 = AstArena.bump(tokens, &st)
-            }
+            } else { let _sk: u32 = AstArena.bump(tokens, &st) }
+            if st[0] == before { let _adv: u32 = AstArena.bump(tokens, &st) }
         }
-        if tokenKind(AstArena.cur(tokens, st)) == 34 {
-            let _rb: u32 = AstArena.bump(tokens, &st)
-        }
+        if tokenKind(AstArena.cur(tokens, st)) == 34 { let _rb: u32 = AstArena.bump(tokens, &st) }
         AstComputedParser.rejectAccessorClashes(src, tokens, ast, cases, count: n, &st)
         let off: u32 = AstArena.commitList(&extra, &st, cases, count: n)
         let payloadFlag: u32 = AstModMembers.enumHasPayloadCase(ast, cases, count: n)
-        AstArena.alloc(&ast, &st, kind: AstKind.enumDeclaration(), aux: isPublic | payloadFlag, tok: nameToken, a: off, b: n as u32)
+        AstArena.alloc(&ast, &st, kind: AstKind.enumDeclaration(), aux: isPublic | payloadFlag | ((rawCode & 0xF) << 2), tok: nameToken, a: off, b: n as u32)
     }
 }

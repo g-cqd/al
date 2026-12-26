@@ -175,7 +175,7 @@ serialized throws test "HTTP3Exchange runs full al RFC 9114 HTTP/3 + QPACK + QUI
     let reqLen: usize = HTTP3Exchange.encodeGetRequest(&h3Req, authority: "localhost")
     let sfLen: usize = QUICStreamFrame.encode(&quicFrame, at: 0, streamId: 0, streamOffset: 0, h3Req, dataLen: reqLen, fin: true)
     let pktLen: usize = QUICPacket.protectShortPacket(cKey, cIv, cHp, dcid, dcidLen: 8, packetNumber: 1, quicFrame, payloadLen: sfLen, &wirePkt)
-    let sent1: i64 = try clientSock.sendToLoopback(wirePkt, length: pktLen, port: serverSock.port())
+    let sent1: i64 = try clientSock.sendToLoopback(wirePkt, length: pktLen, port: serverSock.port)
 
     // 2. Server receives UDP datagram, unprotects QUIC packet, validates HTTP/3 QPACK request, replies 200 OK + DATA.
     var rxPkt = Span<u8>(stack: 1500)

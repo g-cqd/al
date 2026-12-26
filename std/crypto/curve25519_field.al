@@ -20,8 +20,7 @@ use al.std.intrinsics.simd
 /// Constant-time `GF(2^255 - 19)` arithmetic in 5 × 51-bit limbs with exact `u128` carry propagation.
 pub struct Field25519: Sendable {
     /// 51-bit limb mask (`2^51 - 1`).
-    @inline(always)
-    pub static fun mask51() -> u64 spec {
+    pub static var mask51: u64 spec {
         effects no_alloc, no_recursion
         ensures result == 0x7FFFF_FFFFFFFF
     } {
@@ -61,7 +60,7 @@ pub struct Field25519: Sendable {
         let w1: u64 = lo.lane(1)
         let w2: u64 = hi.lane(0)
         let w3: u64 = hi.lane(1) & 0x7FFF_FFFF_FFFF_FFFF
-        let m: u64 = Field25519.mask51()
+        let m: u64 = Field25519.mask51
         dst[0] = w0 & m
         dst[1] = ((w0 >> 51) | (w1 << 13)) & m
         dst[2] = ((w1 >> 38) | (w2 << 26)) & m
@@ -75,7 +74,7 @@ pub struct Field25519: Sendable {
         effects no_alloc, no_recursion
         requires src.count >= 5 && out.count >= 32
     } {
-        let m: u64 = Field25519.mask51()
+        let m: u64 = Field25519.mask51
         var h0: u64 = src[0]
         var h1: u64 = src[1]
         var h2: u64 = src[2]

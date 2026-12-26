@@ -23,7 +23,7 @@ pub struct Ed25519Curve: Sendable {
     @inline(always)
     pub static fun feCarry(a: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires a.count >= 5 } {
-        let m: u64 = Field25519.mask51()
+        let m: u64 = Field25519.mask51
         var c: u64 = a[0] >> 51
         a[0] = a[0] & m
         a[1] = a[1] +% c

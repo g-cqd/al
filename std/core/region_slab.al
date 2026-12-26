@@ -61,8 +61,7 @@ pub struct RegionSlab {
     }
 
     /// Current number of live allocated slots in this slab.
-    pub fun liveSlotCount() -> u32
-    spec {
+    pub var liveSlotCount: u32 spec {
         effects no_alloc, no_recursion
         ensures result == self.liveCount
     } {
@@ -144,8 +143,7 @@ pub struct RegionSlab {
 
     /// O(1) hardware `ctz` (`Bits.trailingZeros64`) scan for the lowest available (non-allocated, non-quarantined) slot,
     /// returning `self.slotCount` when the slab is full.
-    pub fun nextAvailableSlot() -> u32
-    spec {
+    pub var nextAvailableSlot: u32 spec {
         effects no_alloc, no_recursion
         ensures result <= self.slotCount
     } {
@@ -278,7 +276,7 @@ suite "RegionSlab StarMalloc+DisLog Hardening" {
         expect(slotBuf[7] == 0)
         expect(quarantinedAfterFree)
         expect(availableAfterFlush)
-        expect(slab.liveSlotCount() == 0)
+        expect(slab.liveSlotCount == 0 && slab.nextAvailableSlot == 0)
         expect(slab.generation == 2)
     }
 }

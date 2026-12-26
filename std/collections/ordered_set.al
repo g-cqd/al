@@ -6,7 +6,7 @@
 /// ```al
 /// var os = OrderedSet<u64>()
 /// expect(os.append(30) && os.append(10) && !os.append(30))
-/// expect(os.count() == 2 && os[0] == 30 && os[1] == 10)
+/// expect(os.count == 2 && os[0] == 30 && os[1] == 10)
 /// os.release()
 /// ```
 proven mod al.std.collections.ordered_set
@@ -25,11 +25,11 @@ pub linear struct OrderedSet<T>: Releasable {
         OrderedSet<T>(elements: Array<T>(), indexByKey: Dictionary<T, usize>())
     }
 
-    /// Returns number of unique elements stored in insertion order.
-    pub fun count() -> usize { self.elements.count() }
+    /// Number of unique elements stored in insertion order.
+    pub var count: usize { self.elements.count }
 
-    /// Returns `true` when the set contains zero elements.
-    pub fun isEmpty() -> bool { self.elements.isEmpty() }
+    /// `true` when the set contains zero elements.
+    pub var isEmpty: bool { self.elements.isEmpty }
 
     /// Returns `true` iff `value` is present in `O(1)` expected time.
     pub fun contains(_ value: T) -> bool { self.indexByKey.contains(value) }
@@ -50,7 +50,7 @@ pub linear struct OrderedSet<T>: Releasable {
         if self.indexByKey.contains(value) {
             return false
         }
-        let idx: usize = self.elements.count()
+        let idx: usize = self.elements.count
         self.elements.append(value)
         self.indexByKey.set(value, idx)
         true
@@ -63,7 +63,7 @@ pub linear struct OrderedSet<T>: Releasable {
         if idx == 0xFFFF_FFFF_FFFF_FFFF {
             return false
         }
-        let lastIdx: usize = self.elements.count() -% 1
+        let lastIdx: usize = self.elements.count -% 1
         let _r: usize? = self.indexByKey.remove(value)
         if idx != lastIdx {
             let moved: T = self.elements.get(lastIdx)
@@ -83,14 +83,14 @@ pub linear struct OrderedSet<T>: Releasable {
 
 test "OrderedSet preserves insertion order, deduplicates in O(1) and supports O(1) swapRemove" {
     var os = OrderedSet<u64>()
-    expect(os.isEmpty() && os.count() == 0)
+    expect(os.isEmpty && os.count == 0)
     expect(os.append(30))
     expect(os.append(10))
     expect(os.append(20))
     expect(!os.append(10))
-    expect(os.count() == 3 && os[0] == 30 && os[1] == 10 && os[2] == 20)
+    expect(os.count == 3 && os[0] == 30 && os[1] == 10 && os[2] == 20)
     expect(os.contains(10) && os.indexOf(20) == 2 && !os.contains(99))
-    expect(os.swapRemove(30) && !os.contains(30) && os.count() == 2)
+    expect(os.swapRemove(30) && !os.contains(30) && os.count == 2)
     expect(os[0] == 20 && os[1] == 10 && os.indexOf(20) == 0 && os.indexOf(10) == 1)
     os.release()
 }

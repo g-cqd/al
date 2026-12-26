@@ -46,6 +46,14 @@ pub struct LlvmEmitErr {
     pub static fun callComputedAccessor() -> u32 { 15 }
     /// `16`: unsupported expression or syntax construct in LLVM-IR lowering.
     pub static fun unsupportedExpr() -> u32 { 16 }
+    /// `17`: non-boolean operand passed to short-circuit `&&` or `||`.
+    pub static fun nonBoolLogicOp() -> u32 { 17 }
+    /// `18`: assignment to a read-only computed property (no `set` accessor) or non-place receiver.
+    pub static fun readOnlyPropertyAssign() -> u32 { 18 }
+    /// `19`: binary operator applied to a struct without a matching `operator fun` or POD equality.
+    pub static fun missingStructOp() -> u32 { 19 }
+    /// `20`: per-function call argument pool capacity exceeded during IR lowering.
+    pub static fun callPoolOverflow() -> u32 { 20 }
 
     /// Records the first emit rejection `(code, tok)` in `bst[241..242]` and increments `bst[31]`.
     @inline(always)
@@ -116,6 +124,10 @@ pub struct LlvmEmitErr {
             case 13 { b"E0313" }
             case 14 { b"E0314" }
             case 15 { b"E0315" }
+            case 17 { b"E0317" }
+            case 18 { b"E0318" }
+            case 19 { b"E0319" }
+            case 20 { b"E0320" }
             default { b"E0316" }
         }
     }
@@ -139,6 +151,10 @@ pub struct LlvmEmitErr {
             case 13 { b"unsupported UnsafeRawBuffer element type or non-identifier Atomic receiver" }
             case 14 { b"function exceeds 16-entry defer / RAII / async-let scope limit" }
             case 15 { b"computed property cannot be invoked with call syntax `(...)`" }
+            case 17 { b"logical `&&` / `||` requires `bool` operands" }
+            case 18 { b"cannot assign to read-only computed property or non-addressable receiver" }
+            case 19 { b"no matching struct operator or POD equality for binary expression" }
+            case 20 { b"function exceeded per-function call argument pool capacity" }
             default { b"unsupported construct rejected during LLVM-IR lowering" }
         }
     }
@@ -162,13 +178,17 @@ pub struct LlvmEmitErr {
             case 13 { b"pass a concrete scalar/struct type to UnsafeRawBuffer and an identifier to Atomic methods" }
             case 14 { b"extract a helper function to keep active `defer`/RAII/`async let` entries <= 16" }
             case 15 { b"access the computed property as `x.prop` without `()`" }
+            case 17 { b"convert numeric/optional values explicitly to `bool` (e.g. `x != 0`)" }
+            case 18 { b"add a `set` accessor on the computed property and assign through a mutable `var` local" }
+            case 19 { b"implement `operator fun` (or `@derive(Equatable)`) on the struct type" }
+            case 20 { b"split this function into smaller helpers with fewer call sites" }
             default { b"simplify this expression or inspect nearby types, casts, and Span constructors" }
         }
     }
 }
 
 suite "compiler.emit.llvm_emit_err — Typed Emit Error Recording & Catalog" {
-    test "records first error code & token without overwriting and maps E0301..E0316 cleanly" {
+    test "records first error code & token without overwriting and maps E0301..E0320 cleanly" {
         var bst = Span<u32>(stack: 256)
         LlvmEmitErr.reset(&bst)
         expect(bst[241] == 0 && bst[242] == 0xFFFF_FFFF)
@@ -179,6 +199,6 @@ suite "compiler.emit.llvm_emit_err — Typed Emit Error Recording & Catalog" {
         cur[11] = 5
         LlvmEmitErr.flushToCur(bst, &cur)
         expect(cur[32] == 1 && cur[33] == 42 && cur[34] == 6)
-        expect(LlvmEmitErr.errorCode(1)[4] == '1' && LlvmEmitErr.errorCode(16)[4] == '6')
+        expect(LlvmEmitErr.errorCode(1)[4] == '1' && LlvmEmitErr.errorCode(16)[4] == '6' && LlvmEmitErr.errorCode(20)[4] == '0')
     }
 }

@@ -31,8 +31,7 @@ pub struct ProtoWKT: Sendable {
     /// Maximum magnitude of `google.protobuf.Duration` seconds (`+-10,000` years).
     pub static let maxDurationSeconds: i64 = 315_576_000_000
 
-    private static fun failTime() -> ProtoTime
-    spec { effects no_alloc, no_recursion } {
+    private static var failTime: ProtoTime spec { effects no_alloc, no_recursion } {
         ProtoTime(ok: false, seconds: 0, nanos: 0)
     }
 
@@ -222,11 +221,11 @@ pub struct ProtoWKT: Sendable {
         var nextPos = Span<usize>(stack: 1)
         let nanos: i64 = ProtoWKT.parseFraction(buf, at: 19, end: n, &nextPos)
         if nanos < 0 || nanos > 999_999_999 || nextPos[0] >= n {
-            return ProtoWKT.failTime()
+            return ProtoWKT.failTime
         }
         let tzOffset: i64 = ProtoWKT.parseTimezone(buf, at: nextPos[0], end: n)
         if tzOffset < -86_400 || tzOffset > 86_400 {
-            return ProtoWKT.failTime()
+            return ProtoWKT.failTime
         }
         ProtoWKT.assembleTimestamp(parts, nanos: nanos as i32, tzOffset: tzOffset)
     }
@@ -240,11 +239,11 @@ pub struct ProtoWKT: Sendable {
     } {
         let days: i64 = CivilDate(year: parts[0], month: parts[1] as u32, day: parts[2] as u32).toDays()
         if days < -1_000_000 || days > 4_000_000 {
-            return ProtoWKT.failTime()
+            return ProtoWKT.failTime
         }
         let sec: i64 = days * 86_400 + (parts[3] * 3600 + parts[4] * 60 + parts[5]) - tzOffset
         if sec < ProtoWKT.minTimestampSeconds || sec > ProtoWKT.maxTimestampSeconds {
-            return ProtoWKT.failTime()
+            return ProtoWKT.failTime
         }
         ProtoTime(ok: true, seconds: sec, nanos: nanos)
     }
@@ -256,14 +255,14 @@ pub struct ProtoWKT: Sendable {
         requires n <= buf.count && buf.count <= 1_000_000_000
     } {
         if n < 20 {
-            return ProtoWKT.failTime()
+            return ProtoWKT.failTime
         }
         var parts = Span<i64>(stack: 6)
         if !ProtoWKT.parseDateParts(buf, &parts) {
-            return ProtoWKT.failTime()
+            return ProtoWKT.failTime
         }
         if !ProtoWKT.isValidCivil(parts) || !ProtoWKT.isValidClock(parts) {
-            return ProtoWKT.failTime()
+            return ProtoWKT.failTime
         }
         ProtoWKT.parseTimestampValid(buf, length: n, parts)
     }
@@ -293,18 +292,18 @@ pub struct ProtoWKT: Sendable {
         requires n <= buf.count && buf.count <= 1_000_000_000
     } {
         if n < 2 || buf[n - 1] != 's' {
-            return ProtoWKT.failTime()
+            return ProtoWKT.failTime
         }
         let end: usize = n - 1
         let neg: bool = buf[0] == '-'
         var nextPos = Span<usize>(stack: 1)
         let whole: i64 = ProtoWKT.parseWholeSeconds(buf, from: neg ? 1 : 0, end: end, &nextPos)
         if whole < 0 || whole > ProtoWKT.maxDurationSeconds || nextPos[0] > end {
-            return ProtoWKT.failTime()
+            return ProtoWKT.failTime
         }
         let nanos: i64 = ProtoWKT.parseFraction(buf, at: nextPos[0], end: end, &nextPos)
         if nanos < 0 || nanos > 999_999_999 || nextPos[0] != end {
-            return ProtoWKT.failTime()
+            return ProtoWKT.failTime
         }
         ProtoTime(ok: true, seconds: neg ? (0 - whole) : whole, nanos: (neg ? (0 - nanos) : nanos) as i32)
     }

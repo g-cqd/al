@@ -28,6 +28,7 @@ proven mod compiler.emit.llvm_raii
 use compiler.abi.wire
 use compiler.ast.arena
 use compiler.emit.llvm_builder
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_expr_p1
 use compiler.emit.llvm_ir_ty
 use compiler.parser.cursor
@@ -118,9 +119,7 @@ pub struct LlvmRaii {
         let r = bst[82] as usize
         let d = bst[32] as usize
         if r >= 16 || d >= 16 {
-            if bst.count >= 32 {
-                bst[31] +%= 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.scopeLimit16(), tok: meta.count > 1 ? meta[1] : 0xFFFF_FFFF)
             return
         }
         let kind: u32 = meta[0]

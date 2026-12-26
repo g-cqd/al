@@ -10,7 +10,7 @@
 /// var nums = Array<u64>()
 /// nums.append(10)
 /// nums.append(32)
-/// expect(nums.count() == 2 && nums[0] +% nums[1] == 42)
+/// expect(nums.count == 2 && nums[0] +% nums[1] == 42)
 /// nums.release()
 /// ```
 proven mod al.std.collections.array
@@ -79,25 +79,21 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
         Array<T>(dataPtr: ptr, elementCount: 0, elementCapacity: elemCap | Array<T>.inlineFlag())
     }
 
-    /// Returns the number of elements stored in this `Array<T>`.
+    /// Returns the number of elements stored in this `Array<T>` (accessible as both `a.count` and `a.count()` for `emitStringFromArray`/`emitAppendSpread`).
     pub fun count() -> usize
     spec { effects no_alloc, no_recursion; ensures result == self.elementCount } { self.elementCount }
 
-    /// Returns `true` when this `Array<T>` contains zero elements.
-    pub fun isEmpty() -> bool
-    spec { effects no_alloc, no_recursion; ensures result == (self.elementCount == 0) } { self.elementCount == 0 }
+    /// `true` when this `Array<T>` contains zero elements.
+    pub var isEmpty: bool { self.elementCount == 0 }
 
-    /// Returns the currently available element capacity (inline stack or heap).
-    pub fun capacity() -> usize
-    spec { effects no_alloc, no_recursion } { self.elementCapacity & Array<T>.capMask() }
+    /// Currently available element capacity (inline stack or heap).
+    pub var capacity: usize { self.elementCapacity & Array<T>.capMask() }
 
-    /// Returns `true` when currently backed by caller inline stack scratch (`0` heap allocations so far).
-    pub fun isInline() -> bool
-    spec { effects no_alloc, no_recursion } { (self.elementCapacity & Array<T>.inlineFlag()) != 0 }
+    /// `true` when currently backed by caller inline stack scratch (`0` heap allocations so far).
+    pub var isInline: bool { (self.elementCapacity & Array<T>.inlineFlag()) != 0 }
 
-    /// Returns `true` when backed by an owned heap buffer that `release()` will free.
-    pub fun isHeap() -> bool
-    spec { effects no_alloc, no_recursion } { self.dataPtr != 0 && !self.isInline() }
+    /// `true` when backed by an owned heap buffer that `release()` will free.
+    pub var isHeap: bool { self.dataPtr != 0 && !self.isInline }
 
     /// Random-access `Collection` subscript getter (`array[index]`); traps cleanly on out-of-bounds.
     pub subscript(self, _ index: usize) -> T {
@@ -238,7 +234,7 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
     spec { effects unsafe } {
         let stride: u64 = UnsafeRawBuffer.stride<T>()
         let byteLen: u64 = (self.elementCount as u64) *% stride
-        UnsafeRawBuffer.makeSpan<u8>(self.dataPtr as Str, byteLen)
+        Span(self.dataPtr as *u8, count: byteLen as usize)
     }
 
     /// Consumes this linear `Array<T>` and frees its backing heap buffer (no-op when backed by inline stack scratch).
@@ -257,7 +253,7 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
             if stride > 0 && (curCap as u64) <= (0x3FFF_FFFF_FFFF_FFFF / stride) {
                 let totalBytes: u64 = (curCap as u64) * stride
                 var raw: Span<u8> = unsafe {
-                    UnsafeRawBuffer.makeSpan<u8>(self.dataPtr as Str, totalBytes)
+                    Span(self.dataPtr as *u8, count: totalBytes as usize)
                 }
                 ConstantTime.wipe(&raw)
             }
@@ -296,7 +292,7 @@ suite "Array" {
             remainingSum = remainingSum +% r
         }
         expect(a[0] == 65 && b[0] == 66 && c[0] == 67 && d[0] == 68 && e[0] == 69 && f[0] == 70)
-        expect(g.capacity >= 16 && g[0] == 71 && g.isHeap() && !g.isInline())
+        expect(g.capacity >= 16 && g[0] == 71 && g.isHeap && !g.isInline)
         expect(numbers.count == 4 && !numbers.isEmpty && numbers[1] == 25)
         expect((numbers.first() ?? 0) == 10 && (numbers.last() ?? 0) == 40)
         expect(total == 105 && first == 100 && remaining.count == 3 && remainingSum == 900)
@@ -305,20 +301,20 @@ suite "Array" {
     test "Array(inline: stackBytes) stays 0-alloc inline up to N, spills transparently to heap, and scrubs on releaseZeroized" {
         var scratch = Span<u8>(stack: 64)
         var xs = Array<u64>(inline: scratch)
-        expect(xs.isInline() && !xs.isHeap() && xs.capacity == 8 && xs.isEmpty)
+        expect(xs.isInline && !xs.isHeap && xs.capacity == 8 && xs.isEmpty)
         for i in 0..8 {
             expect(xs.tryAppend((i as u64) *% 10 +% 1))
         }
         // Still 100% on stack (0 heap allocs!) with all 8 elements live
-        expect(xs.isInline() && !xs.isHeap() && xs.count == 8 && xs[0] == 1 && xs[7] == 71)
+        expect(xs.isInline && !xs.isHeap && xs.count == 8 && xs[0] == 1 && xs[7] == 71)
         // Element 9..20 spills cleanly to heap preserving all 8 stack elements!
         for i in 8..20 {
             xs.append((i as u64) *% 10 +% 1)
         }
-        expect(xs.isHeap() && !xs.isInline() && xs.count == 20 && xs.capacity >= 20)
+        expect(xs.isHeap && !xs.isInline && xs.count == 20 && xs.capacity >= 20)
         expect(xs[0] == 1 && xs[7] == 71 && xs[19] == 191)
         xs.clear()
-        expect(xs.isEmpty && xs.isHeap() && xs.reserveCapacity(64) && xs.capacity >= 64)
+        expect(xs.isEmpty && xs.isHeap && xs.reserveCapacity(64) && xs.capacity >= 64)
         xs.release()
 
         // Inline-only path with releaseZeroized scrubs stack scratch directly with 0 heap frees!
@@ -326,7 +322,7 @@ suite "Array" {
         var sec = Array<u8>(inline: secBuf)
         sec.append(0xDE)
         sec.append(0xAD)
-        expect(sec.isInline() && sec[0] == 0xDE && sec[1] == 0xAD && secBuf[0] == 0xDE)
+        expect(sec.isInline && sec[0] == 0xDE && sec[1] == 0xAD && secBuf[0] == 0xDE)
         sec.releaseZeroized()
         expect(secBuf[0] == 0 && secBuf[8] == 0)
     }

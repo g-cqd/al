@@ -24,21 +24,16 @@ pub struct ObjectHandle: Equatable, Hashable, Sendable {
     /// Canonical invalid/null handle (`generation == 0`) supporting dot-shorthand `.invalid`.
     pub static let invalid: ObjectHandle = ObjectHandle(index: 0, generation: 0)
 
-    /// Canonical invalid/null handle (`generation == 0`).
-    pub static fun null() -> ObjectHandle
-    spec { effects no_alloc, no_recursion } {
+    /// Canonical invalid/null handle (`generation == 0`) supporting dot-shorthand `.null`.
+    pub static var null: ObjectHandle spec { effects no_alloc, no_recursion } {
         ObjectHandle(index: 0, generation: 0)
     }
 
     /// `true` iff this handle is valid (non-zero generation).
-    pub var isValid: bool { self.generation != 0 }
+    pub var isValid: bool spec { effects no_alloc, no_recursion } { self.generation != 0 }
 
     /// `true` iff this handle is null (`generation == 0`).
-    pub var isNullValue: bool { self.generation == 0 }
-
-    /// Returns `true` iff this handle is null (`generation == 0`).
-    pub fun isNull() -> bool
-    spec { effects no_alloc, no_recursion } {
+    pub var isNull: bool spec { effects no_alloc, no_recursion } {
         self.generation == 0
     }
 
@@ -49,8 +44,7 @@ pub struct ObjectHandle: Equatable, Hashable, Sendable {
     }
 
     /// Packs `(generation << 32) | index` into a single 64-bit integer key.
-    pub fun packed() -> u64
-    spec { effects no_alloc, no_recursion } {
+    pub var packed: u64 spec { effects no_alloc, no_recursion } {
         ((self.generation as u64) << 32) | (self.index as u64)
     }
 }
@@ -96,16 +90,13 @@ pub linear struct ObjectPool<T>: Releasable {
     }
 
     /// Number of currently live objects in the pool.
-    pub fun count() -> usize
-    spec { effects no_alloc, no_recursion } { self.liveCount }
+    pub var count: usize spec { effects no_alloc, no_recursion } { self.liveCount }
 
     /// Maximum number of concurrent objects this pool can hold.
-    pub fun capacity() -> usize
-    spec { effects no_alloc, no_recursion } { self.capCount }
+    pub var capacity: usize spec { effects no_alloc, no_recursion } { self.capCount }
 
-    /// Returns `true` when zero objects are currently live.
-    pub fun isEmpty() -> bool
-    spec { effects no_alloc, no_recursion } { self.liveCount == 0 }
+    /// `true` when zero objects are currently live.
+    pub var isEmpty: bool spec { effects no_alloc, no_recursion } { self.liveCount == 0 }
 
     /// Returns `true` iff `handle` refers to a currently live object with matching generation.
     pub fun isLive(_ handle: ObjectHandle) -> bool {
@@ -118,10 +109,10 @@ pub linear struct ObjectPool<T>: Releasable {
         occupied != 0 && gen == handle.generation
     }
 
-    /// Inserts `value` into the first free slot and returns its generational `ObjectHandle` (or `.null()` if full).
+    /// Inserts `value` into the first free slot and returns its generational `ObjectHandle` (or `.null` if full).
     pub mutating fun insert(_ value: T) -> ObjectHandle {
         if self.liveCount >= self.capCount || self.statePtr == 0 {
-            return ObjectHandle.null()
+            return ObjectHandle.null
         }
         for i in 0..self.capCount {
             if unsafe { (self.statePtr as *u8)[i] } == 0 {
@@ -136,7 +127,7 @@ pub linear struct ObjectPool<T>: Releasable {
                 return ObjectHandle(index: i as u32, generation: gen)
             }
         }
-        ObjectHandle.null()
+        ObjectHandle.null
     }
 
     /// Returns the object stored at `handle`, or `fallback` when `handle` is stale or null.
@@ -194,10 +185,10 @@ pub linear struct ObjectPool<T>: Releasable {
 
 test "ObjectPool<T> provides ABA-safe generational object handles without class or GC" {
     var pool = ObjectPool<u64>(capacity: 4)
-    expect(pool.isEmpty() && pool.capacity() == 4)
+    expect(pool.isEmpty && pool.capacity == 4)
     let h1: ObjectHandle = pool.insert(10)
     let h2: ObjectHandle = pool.insert(20)
-    expect(!h1.isNull() && pool.count() == 2 && pool.getOr(h1, fallback: 0) == 10 && pool.getOr(h2, fallback: 0) == 20)
+    expect(!h1.isNull && pool.count == 2 && pool.getOr(h1, fallback: 0) == 10 && pool.getOr(h2, fallback: 0) == 20)
     expect(pool.set(h1, 15) && pool.getOr(h1, fallback: 0) == 15)
     expect(pool.remove(h1) && !pool.isLive(h1) && pool.getOr(h1, fallback: 999) == 999)
     // Re-inserting reuses slot 0 with generation 2 — stale h1 stays invalid!
@@ -207,7 +198,7 @@ test "ObjectPool<T> provides ABA-safe generational object handles without class 
     h3.hash(into: &hx1)
     h3.hash(into: &hx2)
     let inv: ObjectHandle = .invalid
-    expect(inv.isNullValue && !inv.isValid && h3.isValid)
+    expect(inv.isNull && !inv.isValid && h3.isValid && h3.packed != 0)
     expect(h3.index == h1.index && h3.generation != h1.generation && h1 != h3 && !h1.equals(h3))
     expect(hx1.finalize() == hx2.finalize())
     expect(!pool.isLive(h1) && pool.isLive(h3) && pool.getOr(h3, fallback: 0) == 30)

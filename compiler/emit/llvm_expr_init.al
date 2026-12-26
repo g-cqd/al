@@ -6,6 +6,7 @@ use compiler.ast.arena
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_collections
 use compiler.emit.llvm_computed
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_expr_emit
 use compiler.emit.llvm_expr_emit2
 use compiler.emit.llvm_expr_p1
@@ -38,9 +39,7 @@ pub struct LlvmExprInit {
         let setKey: u64 = LlvmComputedOps.setterKey(src, tokens, ownerPrefix: prefix, nameToken: mtok)
         let setSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], setKey)
         if setSym == 0xFFFF_FFFF {
-            if bst.count >= 32 {
-                bst[31] +%= 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.readOnlyPropertyAssign(), tok: mtok)
             return true
         }
         var callMeta = Span<u32>(stack: 9)

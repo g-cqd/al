@@ -29,7 +29,6 @@ use compiler.verify.invariant_verify
 use compiler.verify.ownership_linear
 use compiler.verify.ownership_stmts
 use compiler.verify.protocol_axioms
-use compiler.verify.sat_rup
 use compiler.verify.spec_verify
 use compiler.verify.target_facts
 

@@ -15,15 +15,13 @@ use al.std.crypto.constant_time
 /// RFC 7693 BLAKE2s (1–32 byte digests) with unrolled 1-cycle GPR `ROR` compression.
 pub struct Blake2s: Sendable {
     /// BLAKE2s-256 default digest length (`32` bytes).
-    pub static fun digestByteCount() -> usize
-    spec {
+    pub static var digestByteCount: usize spec {
         effects no_alloc, no_recursion
         ensures result == 32
     } { 32 }
 
     /// BLAKE2s compression block length (`64` bytes).
-    pub static fun blockByteCount() -> usize
-    spec {
+    pub static var blockByteCount: usize spec {
         effects no_alloc, no_recursion
         ensures result == 64
     } { 64 }

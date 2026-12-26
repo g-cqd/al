@@ -246,6 +246,8 @@ pub struct C11Buf {
                 C11Buf.putW(&out, &cur, 0x6E6170735F6C61, len: 7)
                 C11Buf.putW(&out, &cur, 0x3436755F, len: 4) // _u64
             }
+            case 19 { C11Buf.putW(&out, &cur, 0x74616F6C66, len: 5) } // float
+            case 20 { C11Buf.putW(&out, &cur, 0x656C62756F64, len: 6) } // double
             case 23 {
                 C11Buf.putW(&out, &cur, 0x6E6170735F6C61, len: 7)
                 C11Buf.putW(&out, &cur, 0x3436695F, len: 4) // _i64

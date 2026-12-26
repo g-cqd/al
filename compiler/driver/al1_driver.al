@@ -27,7 +27,6 @@ use compiler.lexer.token
 use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.verify.checker
-use compiler.verify.sat_rup
 
 /// Stage-1 `al` single-parse compiler driver (`al1`).
 pub struct Al1Driver {

@@ -62,8 +62,9 @@ Single-file workflows also work directly:
 ```sh
 ./build/al -e 'IO.println("6 * 7 = \(6 * 7)")'
 ./build/al verify --auto --message-format=human app.al   # Also supports short | json | xcode
-./build/al test --auto app.al                            # Run inline tests via ORC LLJIT
-./build/al build -O3 --auto app.al -o app                # --target arm64|arm64-ios|arm64-iossim|x86_64|wasm32|metal-air
+./build/al test --auto --sandbox=strict app.al           # Run inline tests via ORC LLJIT inside OS sandbox
+./build/al build -O3 --auto --emit-header app.h app.al -o app  # --target arm64|arm64-ios|arm64-iossim|x86_64|wasm32|metal-air
+./build/al import-c header.h -o bindings.al              # Generate extern "C" { ... } bindings from a C header
 ./build/al format -i app.al && ./build/al lint app.al    # Configured via [format]/[lint] in al.toml
 ```
 
@@ -73,9 +74,9 @@ Single-file workflows also work directly:
 
 | Domain | Modules & Capabilities |
 | --- | --- |
-| **Core & Collections** | `Span<T>`, `OutputRawSpan` / `OutputSpan<T>` (cursor-tracked stack buffers without upfront `bzero`), `Range` / `ClosedRange`, `BidirectionalCollection`, `SetAlgebra` / `OptionSet`, `BitSet256`, `Box<T>`, generational `ObjectPool<T>` / `ObjectHandle`, `Shared<T>`, `Array<T>`, `Deque<T>`, SwissTable `Dictionary` / `Set`, `BTreeMap`, `MinMaxHeap`, `VerifiedView`, `Mmap` |
+| **Core & Collections** | 3-primitive buffer model (`Span<T>` / `Span(ptr, count:)` / `unsafe { ptr[lo..hi] }`, `OutputRawSpan` / `OutputSpan<T>`, `Array<T>(inline: scratch)`), overloaded `init(...)` constructors (`Box<T>(v)`, generational `ObjectPool<T>(capacity:)`, `Shared<T>(v)`, `Range(lower:upper:)`), zero-import primitive bit/float properties (`leadingZeros`, `trailingZeros`, `popcount`, `byteSwapped`, `bitReversed`), `Deque<T>`, SwissTable `Dictionary` / `Set`, `BTreeMap`, `MinMaxHeap`, `VerifiedView`, `Mmap` |
 | **Cryptography (`constant_time`)** | `SHA-256` (ARMv8 SHA2), `SHA-512` / `SHA-384`, `SHA-3` / `Keccak` (ARMv8.2 EOR3/XAR), `BLAKE2b`, `BLAKE2s`, 4-way NEON `ChaCha20-Poly1305` (fused Block-0 OTK), `XChaCha20`, `AES-GCM`, `X25519`, `Ed25519`, `ECDSA` P-256 / P-384, FIPS 204 `ML-DSA-44/65/87`, `ML-KEM-768`, `Argon2`, `ReplayWindow`, `TAI64N`, `DNSSEC`, `ConstantTime` (inline ARMv8.4+ `PSTATE.DIT` + `csdb`) |
-| **Network, OS & Encodings** | POSIX TCP/UDP (loopback & arbitrary remote IPv4/IPv6 with `poll(2)` timeouts), Darwin `UtunDevice: Releasable` (`std/net/utun.al`), IPv4/IPv6 `LpmTable` (`std/net/lpm.al`), `ProcessArgs` (`std/process/args.al`), `kqueue` / `io_uring`, HTTP/1.1, HTTP/2 (zero-copy exchange), HTTP/3, QUIC v1, TLS 1.3 (zero-copy), WebSocket, Swift-style zero-alloc `Codable` / `Encodable` / `Decodable` across RFC 8259 JSON (scalar & NEON/PMULL SIMD), Protobuf, TOML, and YAML |
+| **Network, OS, Sandbox & Encodings** | POSIX TCP/UDP (loopback & arbitrary remote IPv4/IPv6 with `poll(2)` timeouts), Darwin `UtunDevice: Releasable` (`std/net/utun.al`), IPv4/IPv6 `LpmTable`, `ProcessArgs`, `kqueue` / `io_uring`, HTTP/1.1, HTTP/2 (zero-copy exchange), HTTP/3, QUIC v1, TLS 1.3 (zero-copy), WebSocket, `std/lisp/` (`SExpr`) & `std/sandbox/` (`SandboxPolicy` — macOS Seatbelt SBPL + Linux Landlock/seccomp-bpf), Swift-style zero-alloc `Codable` across RFC 8259 JSON, Protobuf, TOML, and YAML |
 | **Concurrency & Formal** | `actor`, `async`/`await`, `TaskGroup`, `Atomic<T>`, `Sendable` / `~Sendable` / `@unchecked Sendable`, `al-bench` (N-way `matrix`, `watch`, Apple Silicon hardware energy & PMU IPC), CDCL SAT, streaming LRAT+RAT, `DiffGraph`, `Octagon` (Farkas dual witness replay), `SmtWorkspace` (6-theory differential oracle), MLTT kernel, TLA+ liveness |
 | **ML (`std/ml/`)** | Transformer decoder, Safetensors & GGUF loaders, `Q4_0` / `Q4_K` / `IQ4_XS` / `MLX4` NEON `SDOT`+FP16 kernels, KIVI KV-cache, FlashAttention-2, Metal GPU |
 | **Graphics & UI** | `ColorRGB` / `OKLCH`, SDF, vector/font rasterizer, Metal/Window bridges, reactive `@derive(Observable)` |

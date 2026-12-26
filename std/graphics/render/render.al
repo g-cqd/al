@@ -7,7 +7,7 @@
 /// ```al
 /// let dl = DisplayList(capacity: 8)
 /// dl.reset(width: 320.0, height: 240.0)
-/// dl.squircle(Rect(x: 10.0, y: 10.0, width: 80.0, height: 40.0), color: 0x0A84_FFFF, radius: 8.0) && dl.count() == 1
+/// dl.squircle(Rect(x: 10.0, y: 10.0, width: 80.0, height: 40.0), color: 0x0A84_FFFF, radius: 8.0) && dl.count == 1
 /// ```
 proven mod al.std.graphics.render.render
 
@@ -96,10 +96,10 @@ pub linear struct DisplayList {
     pub fun rawBuffer() -> u64 { self.buffer }
 
     /// Maximum command capacity.
-    pub fun capacity() -> u32 { self.maxCapacity }
+    pub var capacity: u32 { self.maxCapacity }
 
     /// Number of recorded commands.
-    pub fun count() -> u32 {
+    pub var count: u32 {
         unsafe { (self.metadata as *u32)[0] }
     }
 
@@ -110,7 +110,7 @@ pub linear struct DisplayList {
 
     /// Fast 64-bit FNV-1a fingerprint over all recorded GPU commands (for identical-frame GPU skip).
     pub fun contentHash() -> u64 {
-        let n: u32 = self.count()
+        let n: u32 = self.count
         var h: u64 = 0xCBF2_9CE4_8422_2325 ^ (n as u64)
         let words: usize = (n as usize) * 8
         unsafe {
@@ -138,14 +138,14 @@ pub linear struct DisplayList {
 
     /// Reads 32-bit word `lane` (`0..15`) of command `index`.
     pub fun word(_ index: u32, _ lane: u64) -> u32 {
-        index < self.count() && lane < 16
+        index < self.count && lane < 16
             ? unsafe { (self.buffer as *u32)[(index as u64) *% 16 +% lane] }
             : 0
     }
 
     /// Reads `f32` word `lane` (`0..15`) of command `index`.
     pub fun float32Word(_ index: u32, _ lane: u64) -> f32 {
-        index < self.count() && lane < 16
+        index < self.count && lane < 16
             ? unsafe { (self.buffer as *f32)[(index as u64) *% 16 +% lane] }
             : 0.0
     }
@@ -197,7 +197,7 @@ pub linear struct DisplayList {
         radius: f32,
         parameter: f32
     ) -> bool {
-        let n: u32 = self.count()
+        let n: u32 = self.count
         let clip: Rect = self.currentClip()
         if n >= self.maxCapacity || clip.width <= 0.0 || clip.height <= 0.0 {
             return false
@@ -234,7 +234,7 @@ pub linear struct DisplayList {
 
     /// Sets `aux` (word 13) and `atlas` (word 14) on the most recently recorded command.
     pub fun setLastGlyphMetadata(aux: u32, atlas: u32) {
-        let n: u32 = self.count()
+        let n: u32 = self.count
         if n == 0 {
             return
         }
@@ -249,7 +249,7 @@ pub linear struct DisplayList {
     /// Sets corner curve `mode` (`0` = Apple continuous, `1` = circular, `2` = superellipse) and
     /// custom Lp `exponent` (`[1.0, 32.0]`) on the most recently recorded shape command.
     pub fun setLastCornerCurve(mode: u32, exponent: f32 = 4.0) {
-        let n: u32 = self.count()
+        let n: u32 = self.count
         if n == 0 {
             return
         }
@@ -377,7 +377,7 @@ suite "al.std.graphics.render.render linear DisplayList and clip stack" {
         displayList.popClip()
         expect(ok1)
         expect(ok2)
-        expect(displayList.count() == 2)
+        expect(displayList.count == 2)
         expect(displayList.word(0, 0) == DrawOp.squircle)
         expect(displayList.word(1, 0) == DrawOp.glyph)
         expect(displayList.word(1, 13) == ((5 << 16) | 7))

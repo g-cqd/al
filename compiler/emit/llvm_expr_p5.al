@@ -14,6 +14,7 @@ use compiler.abi.wire
 use compiler.ast.arena
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_computed
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
@@ -36,9 +37,7 @@ pub struct LlvmExprP5 {
             if sv.ty.id != 0 {
                 return sv
             }
-            if bst.count >= 32 {
-                bst[31] +%= 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.arityMismatch(), tok: 0xFFFF_FFFF)
             return LlvmBuilder.fnRef(&ir, &bst, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF40)
         }
         if !SemaTable.symbolDefaultIsValidWithCount(syms, symCount: bst[25], symIdx, defSlot) {
@@ -46,9 +45,7 @@ pub struct LlvmExprP5 {
             if fv.ty.id != 0 {
                 return fv
             }
-            if bst.count >= 32 {
-                bst[31] +%= 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.arityMismatch(), tok: 0xFFFF_FFFF)
             return LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), to: expTy)
         }
         let raw32: u32 = SemaTable.symbolDefaultValueWithCount(syms, symCount: bst[25], symIdx, defSlot)
@@ -397,9 +394,7 @@ pub struct LlvmExprP5 {
         let si: LlvmVal = LlvmExprP1.lvarFind(src, tokens, LlvmExprP5.memberRootToken(ast, lhs), lvars, bst)
         let isPlace: bool = si.ty.id == 6 || si.reg < 0x10000
         if !isPlace || !LlvmExprP3.resolveNestedFieldChain(src, tokens, ast, syms, lvars, recvN: lhs, bst, &info) {
-            if bst.count >= 32 {
-                bst[31] +%= 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonPlaceInout(), tok: AstArena.nodeToken(ast, lhs))
             return
         }
         let ptr = LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType())

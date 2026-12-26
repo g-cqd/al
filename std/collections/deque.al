@@ -8,7 +8,7 @@
 /// var dq = Deque<u64>()
 /// dq.pushBack(20)
 /// dq.pushFront(10)
-/// expect(dq.count() == 2 && dq.popFrontOr(0) == 10 && dq.popBackOr(0) == 20)
+/// expect(dq.count == 2 && dq.popFrontOr(0) == 10 && dq.popBackOr(0) == 20)
 /// dq.release()
 /// ```
 proven mod al.std.collections.deque
@@ -55,17 +55,14 @@ pub linear struct Deque<T>: RandomAccessCollection, MutableCollection, Releasabl
         Deque<T>(dataPtr: ptr, headIndex: 0, elementCount: 0, elementCapacity: ptr != 0 ? cap : 0)
     }
 
-    /// Returns the number of elements currently stored in the deque.
-    pub fun count() -> usize
-    spec { ensures result == self.elementCount } { self.elementCount }
+    /// Number of elements currently stored in the deque.
+    pub var count: usize { self.elementCount }
 
-    /// Returns `true` when the deque contains zero elements.
-    pub fun isEmpty() -> bool
-    spec { ensures result == (self.elementCount == 0) } { self.elementCount == 0 }
+    /// `true` when the deque contains zero elements.
+    pub var isEmpty: bool { self.elementCount == 0 }
 
-    /// Returns the current power-of-2 slot capacity.
-    pub fun capacity() -> usize
-    spec { ensures result == self.elementCapacity } { self.elementCapacity }
+    /// Current power-of-2 slot capacity.
+    pub var capacity: usize { self.elementCapacity }
 
     private fun physicalSlot(_ logicalIndex: usize) -> usize {
         (self.headIndex +% logicalIndex) & (self.elementCapacity -% 1)
@@ -214,12 +211,12 @@ pub linear struct Deque<T>: RandomAccessCollection, MutableCollection, Releasabl
 
 test "Deque pushFront/pushBack, wraparound growth, subscript & popFront/popBack work accurately" {
     var dq = Deque<u64>()
-    expect(dq.isEmpty() && dq.count() == 0)
+    expect(dq.isEmpty && dq.count == 0)
     dq.pushBack(10)
     dq.pushBack(20)
     dq.pushFront(5)
     dq.pushFront(1)
-    expect(dq.count() == 4 && dq.firstOr(0) == 1 && dq.lastOr(0) == 20)
+    expect(dq.count == 4 && dq.firstOr(0) == 1 && dq.lastOr(0) == 20)
     expect((dq.first() ?? 0) == 1 && (dq.last() ?? 0) == 20)
     expect(dq[0] == 1 && dq[1] == 5 && dq[2] == 10 && dq[3] == 20)
     // Trigger wraparound growth across power-of-2 boundary (4 -> 8 -> 16)
@@ -227,12 +224,12 @@ test "Deque pushFront/pushBack, wraparound growth, subscript & popFront/popBack 
         dq.pushFront(100 +% (k as u64))
         dq.pushBack(200 +% (k as u64))
     }
-    expect(dq.count() == 24 && RingMath.isPowerOfTwo(dq.capacity()))
+    expect(dq.count == 24 && RingMath.isPowerOfTwo(dq.capacity))
     expect(dq.popFrontOr(0) == 109)
     expect(dq.popBackOr(0) == 209)
     dq[0] = 777
     expect(dq[0] == 777 && dq.firstOr(0) == 777)
     dq.clear()
-    expect(dq.isEmpty() && dq.popFrontOr(99) == 99 && dq.popBackOr(88) == 88)
+    expect(dq.isEmpty && dq.popFrontOr(99) == 99 && dq.popBackOr(88) == 88)
     dq.release()
 }

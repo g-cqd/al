@@ -57,13 +57,13 @@ pub linear struct UDPSocket: Releasable {
     let fileDescriptor: i32
     let localPort: u16
 
-    /// Returns the underlying OS socket file descriptor.
-    pub fun rawFileDescriptor() -> i32 spec { ensures result == self.fileDescriptor } {
+    /// Underlying OS socket file descriptor.
+    pub var rawFileDescriptor: i32 spec { ensures result == self.fileDescriptor } {
         self.fileDescriptor
     }
 
-    /// Returns the local UDP port bound to this socket.
-    pub fun port() -> u16 spec { ensures result == self.localPort } { self.localPort }
+    /// Local UDP port bound to this socket.
+    pub var port: u16 spec { ensures result == self.localPort } { self.localPort }
 
     /// Binds a linear UDP socket on `127.0.0.1:port` (`port == 0` picks an ephemeral port).
     pub static fun bindLoopback(port: u16, reusePort: bool) throws(UDPError) -> UDPSocket
@@ -215,14 +215,14 @@ test "UDPSocket loopback datagram round-trip with SO_REUSEPORT" {
         let client: UDPSocket = try UDPSocket.bindLoopback(port: 0, reusePort: false)
 
         let payload: Span<u8> = "QUIC"
-        let sentCount: i64 = try client.sendToLoopback(payload, length: 4, port: server.port())
+        let sentCount: i64 = try client.sendToLoopback(payload, length: 4, port: server.port)
 
         var receiveBuffer = Span<u8>(stack: 16)
         var peerAddress = Span<u8>(stack: 16)
         let receivedCount: i64 = try server.receiveFrom(&receiveBuffer, length: 16, &peerAddress)
         let peerPort: u16 = UDP.decodePort(peerAddress)
 
-        succeeded = sentCount == 4 && receivedCount == 4 && peerPort == client.port()
+        succeeded = sentCount == 4 && receivedCount == 4 && peerPort == client.port
             && receiveBuffer[0] == 81 && receiveBuffer[1] == 85 && receiveBuffer[2] == 73 && receiveBuffer[3] == 67
     } catch _ {
         succeeded = false
@@ -234,7 +234,7 @@ test "UDPSocket connectIPv4, send, and receive with timeout round-trip over loop
     var ok = false
     do {
         let server: UDPSocket = try UDPSocket.bindLoopback(port: 0, reusePort: false)
-        let client: UDPSocket = try UDPSocket.connectIPv4(a: 127, b: 0, c: 0, d: 1, port: server.port())
+        let client: UDPSocket = try UDPSocket.connectIPv4(a: 127, b: 0, c: 0, d: 1, port: server.port)
         let sent: i64 = try client.send(b"WG01", length: 4)
         var rx = Span<u8>(stack: 16)
         var peer = Span<u8>(stack: 16)

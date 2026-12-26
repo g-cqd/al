@@ -201,8 +201,8 @@ pub struct LlvmStmtCf {
             return false
         }
         let chosen: u32 = TargetFactsEval.resolveTargetSwitch(src, tokens, ast, extra, fk: tfk, armOffset: AstArena.nodeB(ast, swNode) as usize, armN: AstArena.nodeAux(ast, swNode) as usize, targetCode: bst.count >= 80 ? bst[79] : 0)
-        if chosen == 0 && bst.count >= 32 {
-            bst[31] = bst[31] +% 1
+        if chosen == 0 {
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.runtimeTargetFact(), tok: AstArena.nodeToken(ast, swNode))
         }
         outChosen[0] = chosen
         true

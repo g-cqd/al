@@ -191,7 +191,7 @@ pub struct LlvmExprP2 {
             let podV: LlvmVal = LlvmComputedOps.tryEmitOpportunisticPodEq(syms, ownerPref: pref, opH: opH2, op: op, l: l, r: r, &ir, &bst)
             return podV.ty.id != 0 ? podV : LlvmComputedOps.emitHashedStructOp(&ir, &bst, &cpool, syms, opH: opH2, opCode: opCode, first: (op == 50 || op == 46) ? r : l, second: (op == 50 || op == 46) ? l : r, negate: LlvmExprP1.isNegatedStructOp(op))
         }
-        bst[31] +%= (bst.count >= 32 ? 1 : 0)
+        LlvmEmitErr.record(&bst, code: LlvmEmitErr.missingStructOp(), tok: AstArena.nodeToken(ast, node))
         LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0)
     }
 

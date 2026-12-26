@@ -7,7 +7,7 @@
 /// var s = BitSet256()
 /// s.insert(5)
 /// s.insert(130)
-/// expect(s.count() == 2 && s.contains(5) && s.nextSetBit(from: 6) == 130)
+/// expect(s.count == 2 && s.contains(5) && s.nextSetBit(from: 6) == 130)
 /// ```
 proven mod al.std.collections.bitset
 
@@ -100,20 +100,13 @@ pub struct BitSet256: SetAlgebra, Equatable, Hashable, Sendable {
         (self.wordAt(wi) & mask) != 0
     }
 
-    /// Returns exact number of set bits (`0..=256`) using 4 hardware `popcount64` instructions.
-    pub fun count() -> usize
-    spec {
-        effects no_alloc, no_recursion
-        ensures result <= 256
-    } {
+    /// Exact number of set bits (`0..=256`) using 4 hardware `popcount64` instructions.
+    pub var count: usize {
         (Bits.popcount64(self.w0) +% Bits.popcount64(self.w1) +% Bits.popcount64(self.w2) +% Bits.popcount64(self.w3)) as usize
     }
 
-    /// Returns `true` iff zero bits are set.
-    pub fun isEmpty() -> bool
-    spec { effects no_alloc, no_recursion } {
-        (self.w0 | self.w1 | self.w2 | self.w3) == 0
-    }
+    /// `true` iff zero bits are set.
+    pub var isEmpty: bool { (self.w0 | self.w1 | self.w2 | self.w3) == 0 }
 
     /// Returns the lowest set bit index `>= start`, or `256` if none exist.
     pub fun nextSetBit(from start: usize) -> usize
@@ -173,7 +166,7 @@ pub struct BitSet256: SetAlgebra, Equatable, Hashable, Sendable {
     }
 
     /// `true` iff exactly one bit is set across all 4 words.
-    pub var isSingleton: bool { self.count() == 1 }
+    pub var isSingleton: bool { self.count == 1 }
 
     /// Returns bitwise union `self | other` (`SetAlgebra`).
     pub fun union(_ other: BitSet256) -> BitSet256
@@ -400,7 +393,7 @@ pub struct BitSetOps {
 test "BitSet256 and BitSetOps perform hardware popcount, nextSetBit iteration and set algebra" {
     var a = BitSet256()
     var b = BitSet256()
-    expect(a.isEmpty() && a.count() == 0)
+    expect(a.isEmpty && a.count == 0)
     a.insert(0)
     a.insert(63)
     a.insert(64)
@@ -409,16 +402,16 @@ test "BitSet256 and BitSetOps perform hardware popcount, nextSetBit iteration an
     b.insert(64)
     b.insert(128)
     b.insert(255)
-    expect(a.count() == 5 && a.contains(0) && a.contains(199) && !a.contains(128))
+    expect(a.count == 5 && a.contains(0) && a.contains(199) && !a.contains(128))
     expect(a.nextSetBit(from: 0) == 0 && a.nextSetBit(from: 1) == 63 && a.nextSetBit(from: 65) == 199 && a.nextSetBit(from: 200) == 255)
     let inter: BitSet256 = a.intersectionWith(b)
     let uni: BitSet256 = a.unionWith(b)
     let diff: BitSet256 = a.differenceWith(b)
-    expect(inter.count() == 2 && inter.contains(64) && inter.contains(255))
-    expect(uni.count() == 6 && inter.isSubsetOf(a) && inter.isSubsetOf(b) && !a.isSubsetOf(b))
-    expect(diff.count() == 3 && diff.contains(0) && diff.contains(199))
+    expect(inter.count == 2 && inter.contains(64) && inter.contains(255))
+    expect(uni.count == 6 && inter.isSubsetOf(a) && inter.isSubsetOf(b) && !a.isSubsetOf(b))
+    expect(diff.count == 3 && diff.contains(0) && diff.contains(199))
     a.remove(63)
-    expect(a.count() == 4 && !a.contains(63))
+    expect(a.count == 4 && !a.contains(63))
 
     var w1 = Span<u64>(stack: 16)
     var w2 = Span<u64>(stack: 16)
@@ -476,7 +469,7 @@ test "BitSet256 SetAlgebra lattice laws, popFirst(), ctContains() & 0-call POD E
     // Hardware popFirst() & CT-6 ctContains()
     expect(a.ctContains(3) == 1 && a.ctContains(70) == 1 && a.ctContains(200) == 1 && a.ctContains(140) == 0 && a.ctContains(255) == 0)
     var p: BitSet256 = a
-    expect(p.popFirst() == 3 && p.popFirst() == 70 && p.popFirst() == 200 && p.popFirst() == 256 && p.isEmpty())
+    expect(p.popFirst() == 3 && p.popFirst() == 70 && p.popFirst() == 200 && p.popFirst() == 256 && p.isEmpty)
 
     // Synthesized Hashable consistency
     var h1 = Hasher(k0: 1, k1: 2)

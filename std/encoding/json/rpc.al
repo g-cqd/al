@@ -59,8 +59,7 @@ pub struct JSONRPCEnvelope: Sendable {
 pub struct JSONRPC: Sendable {
     private static let absent: usize = 0xFFFF_FFFF
 
-    private static fun invalidEnvelope() -> JSONRPCEnvelope
-    spec { effects no_alloc, no_recursion } {
+    private static var invalidEnvelope: JSONRPCEnvelope spec { effects no_alloc, no_recursion } {
         JSONRPCEnvelope(kind: JSONRPCKind.invalid, idNode: JSONRPC.absent, methodNode: JSONRPC.absent, payloadNode: JSONRPC.absent)
     }
 
@@ -111,20 +110,20 @@ pub struct JSONRPC: Sendable {
         requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000 && scratch.count <= 1_000_000_000
     } {
         if methodNode >= tape.count || TapeSlot.tag(tape[methodNode]) != 4 {
-            return JSONRPC.invalidEnvelope()
+            return JSONRPC.invalidEnvelope
         }
         let paramsNode: usize = JSONQuery.member(buf, tape, object: 0, "params", length: 6, &scratch)
         if paramsNode != JSONRPC.absent && paramsNode < tape.count {
             let ptag: u64 = TapeSlot.tag(tape[paramsNode])
             if ptag != 5 && ptag != 6 {
-                return JSONRPC.invalidEnvelope()
+                return JSONRPC.invalidEnvelope
             }
         }
         if idNode == JSONRPC.absent {
             return JSONRPCEnvelope(kind: JSONRPCKind.notification, idNode: JSONRPC.absent, methodNode: methodNode, payloadNode: paramsNode)
         }
         if !JSONRPC.isValidID(buf, tape, node: idNode) {
-            return JSONRPC.invalidEnvelope()
+            return JSONRPC.invalidEnvelope
         }
         JSONRPCEnvelope(kind: JSONRPCKind.request, idNode: idNode, methodNode: methodNode, payloadNode: paramsNode)
     }
@@ -140,16 +139,16 @@ pub struct JSONRPC: Sendable {
         requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000 && scratch.count <= 1_000_000_000
     } {
         if idNode == JSONRPC.absent {
-            return JSONRPC.invalidEnvelope()
+            return JSONRPC.invalidEnvelope
         }
         let idTag: u64 = idNode < tape.count ? TapeSlot.tag(tape[idNode]) : 15
         if idTag != 0 && !JSONRPC.isValidID(buf, tape, node: idNode) {
-            return JSONRPC.invalidEnvelope()
+            return JSONRPC.invalidEnvelope
         }
         let resNode: usize = JSONQuery.member(buf, tape, object: 0, "result", length: 6, &scratch)
         let errNode: usize = JSONQuery.member(buf, tape, object: 0, "error", length: 5, &scratch)
         if resNode != JSONRPC.absent && errNode != JSONRPC.absent {
-            return JSONRPC.invalidEnvelope()
+            return JSONRPC.invalidEnvelope
         }
         if resNode != JSONRPC.absent {
             return JSONRPCEnvelope(kind: JSONRPCKind.resultResponse, idNode: idNode, methodNode: JSONRPC.absent, payloadNode: resNode)
@@ -157,7 +156,7 @@ pub struct JSONRPC: Sendable {
         if errNode != JSONRPC.absent && errNode < tape.count && TapeSlot.tag(tape[errNode]) == 5 {
             return JSONRPCEnvelope(kind: JSONRPCKind.errorResponse, idNode: idNode, methodNode: JSONRPC.absent, payloadNode: errNode)
         }
-        JSONRPC.invalidEnvelope()
+        JSONRPC.invalidEnvelope
     }
 
     /// Validates and classifies a parsed JSON-RPC 2.0 message whose tape root is at index `0`.
@@ -167,11 +166,11 @@ pub struct JSONRPC: Sendable {
         requires count <= tape.count && tape.count <= 1_000_000 && buf.count <= 1_000_000_000 && scratch.count <= 1_000_000_000
     } {
         if count == 0 || TapeSlot.tag(tape[0]) != 5 {
-            return JSONRPC.invalidEnvelope()
+            return JSONRPC.invalidEnvelope
         }
         let ver: usize = JSONQuery.member(buf, tape, object: 0, "jsonrpc", length: 7, &scratch)
         if !JSONRPC.isValidVersion(buf, tape, node: ver, &scratch) {
-            return JSONRPC.invalidEnvelope()
+            return JSONRPC.invalidEnvelope
         }
         let idNode: usize = JSONQuery.member(buf, tape, object: 0, "id", length: 2, &scratch)
         let methodNode: usize = JSONQuery.member(buf, tape, object: 0, "method", length: 6, &scratch)

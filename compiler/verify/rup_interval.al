@@ -6,8 +6,8 @@
 /// certifies the RUP proof via `RupChecker.verifyRUPProof` — zero hardcoded tautologies.
 proven mod compiler.verify.rup_interval
 
-use compiler.verify.rup_checker
-use compiler.verify.sat_rup
+use compiler.tcb.rup_core
+use compiler.tcb.sat_core
 
 /// Real bit-blasted CNF + RUP-certified obligation prover (zero hardcoded tautologies).
 pub struct RupIntervalCert {
@@ -127,14 +127,14 @@ pub struct RupIntervalCert {
             return false
         }
         pLen[0] = 0
-        if MiniSat.solveWithRUP(cnf, cnfLength: origLen, numberVariables: 17, &proof, &pLen) != 0 {
+        if TcbSatCore.solveWithRUP(cnf, cnfLength: origLen, numberVariables: 17, &proof, &pLen) != 0 {
             return false
         }
         let pCnt = pLen[0] as usize
         if pCnt == 0 || pCnt > 192 {
             return false
         }
-        RupChecker.verifyRUPProof(&cnf, origLength: origLen, proof, proofLength: pCnt, numberVariables: 17)
+        TcbRupCore.verifyRUPProof(&cnf, origLength: origLen, proof, proofLength: pCnt, numberVariables: 17)
     }
 
     private static fun buildAndSolve(op: u32, rLo: u32, rHi: u32, rC: u32, cnf: inout Span<u32>, n: inout Span<u32>, proof: inout Span<u32>, pLen: inout Span<u32>) -> bool {

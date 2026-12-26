@@ -141,7 +141,7 @@ pub linear struct ConcentricField {
     }
 
     /// Number of currently published concentric surfaces across all layers.
-    pub fun count() -> u32 {
+    pub var count: u32 {
         self.meta == 0 ? 0 : unsafe { (self.meta as *u32)[0] }
     }
 
@@ -149,7 +149,7 @@ pub linear struct ConcentricField {
     pub fun publish(
         frame: Rect, radii: ConcentricRadii, layer: u32 = 0, parentSlot: u32 = 0xFFFF_FFFF
     ) -> u32 {
-        let n: u32 = self.count()
+        let n: u32 = self.count
         if self.data == 0 || n >= self.capacity || frame.width <= 0.0 || frame.height <= 0.0 {
             return 0xFFFF_FFFF
         }
@@ -181,7 +181,7 @@ pub linear struct ConcentricField {
     }
 
     private fun findEnclosingSlot(inner: Rect, layer: u32, parentSlot: u32) -> u32 {
-        let n: u32 = self.count()
+        let n: u32 = self.count
         if self.data == 0 || n == 0 {
             return 0xFFFF_FFFF
         }

@@ -111,7 +111,7 @@ SUITES=(
     compiler/verify/post_ra_ct_insn.al
     compiler/verify/proof_token.al
     compiler/verify/protocol_axioms.al
-    compiler/verify/rup_checker.al
+    compiler/tcb/rup_core.al
     compiler/verify/rup_interval.al
     compiler/verify/simd_dfa_synth.al
     compiler/verify/spec_safety.al
@@ -337,7 +337,7 @@ SUITES=(
     compiler/tests/t_verify_and_lint_suite.al
     compiler/verify/axiom_tests.al
     compiler/verify/invariant_tests.al
-    compiler/verify/sat_rup.al
+    compiler/tcb/sat_core.al
     compiler/verify/session_ic3.al
     std/bench/alloc_tracker.al
     std/bench/capi.al

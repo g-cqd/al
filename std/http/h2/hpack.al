@@ -26,7 +26,7 @@ pub struct HPACKIntegerResult: Sendable {
 /// RFC 7541 §5.1 prefix-integer codec & dynamic table accounting (`proven`, `no_alloc`, `no_recursion`).
 pub struct HPACK: Sendable {
     /// RFC 7541 §4.1 entry overhead constant (32 octets).
-    pub static fun entryOverhead() -> u32 spec { ensures result == 32 } { 32 }
+    pub static var entryOverhead: u32 spec { ensures result == 32 } { 32 }
 
     /// Decodes an RFC 7541 §5.1 prefix integer with `prefix_bits ∈ 1..8` starting at `buf[off..lim)`.
     /// Enforces a strict `<= 2^31 - 1` (`0x7FFF_FFFF`) bound; non-minimal encodings (trailing zero continuation groups) are accepted, as RFC 7541 §5.1 permits.

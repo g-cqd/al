@@ -253,6 +253,6 @@ suite "UISceneEngine Layout, Clip-Aware HitTest & DisplayList Painting" {
 
         let dl = DisplayList(capacity: 64)
         let drawn: u32 = UISceneEngine.paint(scene, dl, size: sz)
-        expect(drawn >= 1 && dl.count() >= 2)
+        expect(drawn >= 1 && dl.count >= 2)
     }
 }

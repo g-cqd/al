@@ -74,8 +74,8 @@ pub linear struct FontFace {
     pub consuming fun intoRaw() -> u64
     spec { effects unsafe } { self.buffer }
 
-    /// Returns `true` if this `FontFace` owns its underlying `mmap` mapping.
-    pub fun isOwned() -> bool { self.owned }
+    /// `true` if this `FontFace` owns its underlying `mmap` mapping.
+    pub var isOwned: bool { self.owned }
 
     private static fun validateHeader(_ buffer: u64, _ length: u64) throws(FontError)
     spec { effects unsafe } {

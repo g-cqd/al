@@ -51,20 +51,20 @@ pub linear struct MinHeap: Releasable {
     /// Creates an empty 4-ary `MinHeap` with zero heap allocation.
     pub init() { MinHeap(data: Array<u64>()) }
 
-    /// Returns the number of elements in the heap.
-    pub fun count() -> usize { self.data.count() }
+    /// Number of elements in the heap.
+    pub var count: usize { self.data.count }
 
-    /// Returns `true` when the heap is empty.
-    pub fun isEmpty() -> bool { self.data.isEmpty() }
+    /// `true` when the heap is empty.
+    pub var isEmpty: bool { self.data.isEmpty }
 
     /// Peeks the minimum element in `O(1)`, or returns `fallback` if empty.
     pub fun peekOr(_ fallback: u64) -> u64 {
-        self.data.isEmpty() ? fallback : self.data.get(0)
+        self.data.isEmpty ? fallback : self.data.get(0)
     }
 
     /// Inserts `value` into the 4-ary heap in `O(log_4 n)`.
     pub mutating fun insert(_ value: u64) {
-        var idx: usize = self.data.count()
+        var idx: usize = self.data.count
         self.data.append(value)
         for idx > 0 limit 64 {
             let p: usize = HeapMath.parent4(idx)
@@ -79,7 +79,7 @@ pub linear struct MinHeap: Releasable {
     }
 
     private mutating fun siftDown4(start: usize, value: u64) {
-        let n: usize = self.data.count()
+        let n: usize = self.data.count
         var idx: usize = start
         for idx < n limit 64 {
             let fc: usize = HeapMath.firstChild4(idx)
@@ -107,13 +107,13 @@ pub linear struct MinHeap: Releasable {
 
     /// Removes and returns the minimum element in `O(log_4 n)`, or `fallback` if empty.
     pub mutating fun popMinOr(_ fallback: u64) -> u64 {
-        let n: usize = self.data.count()
+        let n: usize = self.data.count
         if n == 0 {
             return fallback
         }
         let top: u64 = self.data.get(0)
         let last: u64 = self.data.popOr(top)
-        if !self.data.isEmpty() {
+        if !self.data.isEmpty {
             self.siftDown4(start: 0, value: last)
         }
         top
@@ -130,19 +130,19 @@ pub linear struct MinMaxHeap: Releasable {
     /// Creates an empty double-ended `MinMaxHeap`.
     pub init() { MinMaxHeap(data: Array<u64>()) }
 
-    /// Returns the number of elements in the heap.
-    pub fun count() -> usize { self.data.count() }
+    /// Number of elements in the heap.
+    pub var count: usize { self.data.count }
 
-    /// Returns `true` when the heap is empty.
-    pub fun isEmpty() -> bool { self.data.isEmpty() }
+    /// `true` when the heap is empty.
+    pub var isEmpty: bool { self.data.isEmpty }
 
     /// Peeks the minimum element in `O(1)`.
     pub fun minOr(_ fallback: u64) -> u64 {
-        self.data.isEmpty() ? fallback : self.data.get(0)
+        self.data.isEmpty ? fallback : self.data.get(0)
     }
 
     private fun maxIndex() -> usize {
-        let n: usize = self.data.count()
+        let n: usize = self.data.count
         if n <= 1 {
             return 0
         }
@@ -154,7 +154,7 @@ pub linear struct MinMaxHeap: Releasable {
 
     /// Peeks the maximum element in `O(1)`.
     pub fun maxOr(_ fallback: u64) -> u64 {
-        self.data.isEmpty() ? fallback : self.data.get(self.maxIndex())
+        self.data.isEmpty ? fallback : self.data.get(self.maxIndex())
     }
 
     private mutating fun swapAt(_ a: usize, _ b: usize) {
@@ -179,7 +179,7 @@ pub linear struct MinMaxHeap: Releasable {
 
     /// Inserts `value` in `O(log n)` preserving both min-level and max-level invariants.
     pub mutating fun insert(_ value: u64) {
-        let i: usize = self.data.count()
+        let i: usize = self.data.count
         self.data.append(value)
         if i == 0 {
             return
@@ -204,7 +204,7 @@ pub linear struct MinMaxHeap: Releasable {
     }
 
     private fun bestDescendant(_ i: usize, wantMin: bool) -> usize {
-        let n: usize = self.data.count()
+        let n: usize = self.data.count
         let c1: usize = i *% 2 +% 1
         if c1 >= n {
             return i
@@ -225,7 +225,7 @@ pub linear struct MinMaxHeap: Releasable {
     }
 
     private mutating fun trickleDown(_ start: usize, wantMin: bool) {
-        let n: usize = self.data.count()
+        let n: usize = self.data.count
         var i: usize = start
         for i < n limit 64 {
             let m: usize = self.bestDescendant(i, wantMin: wantMin)
@@ -252,12 +252,12 @@ pub linear struct MinMaxHeap: Releasable {
 
     /// Removes and returns the minimum element in `O(log n)`.
     pub mutating fun popMinOr(_ fallback: u64) -> u64 {
-        if self.data.isEmpty() {
+        if self.data.isEmpty {
             return fallback
         }
         let top: u64 = self.data.get(0)
         let last: u64 = self.data.popOr(top)
-        if !self.data.isEmpty() {
+        if !self.data.isEmpty {
             self.data.set(0, last)
             self.trickleDown(0, wantMin: true)
         }
@@ -266,14 +266,14 @@ pub linear struct MinMaxHeap: Releasable {
 
     /// Removes and returns the maximum element in `O(log n)`.
     pub mutating fun popMaxOr(_ fallback: u64) -> u64 {
-        let n: usize = self.data.count()
+        let n: usize = self.data.count
         if n == 0 {
             return fallback
         }
         let mi: usize = self.maxIndex()
         let top: u64 = self.data.get(mi)
         let last: u64 = self.data.popOr(top)
-        if mi < self.data.count() {
+        if mi < self.data.count {
             self.data.set(mi, last)
             self.trickleDown(mi, wantMin: false)
         }
@@ -290,7 +290,7 @@ test "4-ary MinHeap and double-ended MinMaxHeap maintain exact ordering across i
     for i in 0..vals.count {
         mh.insert(vals[i])
     }
-    expect(mh.count() == 10 && mh.peekOr(0) == 1)
+    expect(mh.count == 10 && mh.peekOr(0) == 1)
     expect(mh.popMinOr(0) == 1 && mh.popMinOr(0) == 3 && mh.popMinOr(0) == 5 && mh.popMinOr(0) == 7)
     mh.release()
 
@@ -298,10 +298,10 @@ test "4-ary MinHeap and double-ended MinMaxHeap maintain exact ordering across i
     for i in 0..vals.count {
         mm.insert(vals[i])
     }
-    expect(mm.count() == 10 && mm.minOr(0) == 1 && mm.maxOr(0) == 99)
+    expect(mm.count == 10 && mm.minOr(0) == 1 && mm.maxOr(0) == 99)
     expect(mm.popMaxOr(0) == 99 && mm.maxOr(0) == 77)
     expect(mm.popMinOr(0) == 1 && mm.minOr(0) == 3)
     expect(mm.popMaxOr(0) == 77 && mm.popMinOr(0) == 3)
-    expect(mm.count() == 6 && mm.minOr(0) == 5 && mm.maxOr(0) == 64)
+    expect(mm.count == 6 && mm.minOr(0) == 5 && mm.maxOr(0) == 64)
     mm.release()
 }

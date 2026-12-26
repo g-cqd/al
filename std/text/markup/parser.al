@@ -283,7 +283,7 @@ pub struct MarkupParser: Sendable {
 
     private static fun parseInto(_ doc: MarkupDocument, ptr: u64, len: u64, options: MarkupOptions) throws(MarkupError)
     spec { effects unsafe } {
-        if !doc.isValid() {
+        if !doc.isValid {
             throw .capacityExceeded(0)
         }
         let startPos: u64 = MarkupTagReader.bomSkip(ptr: ptr, len: len)

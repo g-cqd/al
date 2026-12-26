@@ -28,9 +28,8 @@ pub struct QUICStreamFrameResult: Sendable {
     /// Total wire bytes consumed by this `STREAM` frame.
     pub let consumed: usize
 
-    /// Returns a fail-closed invalid `QUICStreamFrameResult`.
-    pub static fun invalid() -> QUICStreamFrameResult
-    spec {
+    /// Fail-closed invalid `QUICStreamFrameResult`.
+    pub static var invalid: QUICStreamFrameResult spec {
         effects no_alloc, no_recursion
         ensures !result.ok && result.dataLength == 0 && result.consumed == 0
     } {
@@ -74,23 +73,23 @@ pub struct QUICStreamFrame: Sendable {
         requires offset <= limit && limit <= buf.count && limit <= 1_000_000
     } {
         if offset >= limit {
-            return QUICStreamFrameResult.invalid()
+            return QUICStreamFrameResult.invalid
         }
         let fType: u8 = buf[offset]
         if (fType & 0xF8) != 0x08 {
-            return QUICStreamFrameResult.invalid()
+            return QUICStreamFrameResult.invalid
         }
         var p: usize = offset +% 1
         let sid: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(buf, at: p, limit: limit)
         if !sid.ok || sid.consumed > limit -% p {
-            return QUICStreamFrameResult.invalid()
+            return QUICStreamFrameResult.invalid
         }
         p +%= sid.consumed
         var sOff: u64 = 0
         if (fType & 0x04) != 0 {
             let offR: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(buf, at: p, limit: limit)
             if !offR.ok || offR.consumed > limit -% p {
-                return QUICStreamFrameResult.invalid()
+                return QUICStreamFrameResult.invalid
             }
             sOff = offR.value
             p +%= offR.consumed
@@ -99,7 +98,7 @@ pub struct QUICStreamFrame: Sendable {
         if (fType & 0x02) != 0 {
             let lenR: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(buf, at: p, limit: limit)
             if !lenR.ok || lenR.consumed > limit -% p || lenR.value > ((limit -% (p +% lenR.consumed)) as u64) {
-                return QUICStreamFrameResult.invalid()
+                return QUICStreamFrameResult.invalid
             }
             dLen = lenR.value as usize
             p +%= lenR.consumed

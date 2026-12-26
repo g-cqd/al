@@ -1,15 +1,24 @@
-/// NIST FIPS 204 ML-DSA (Dilithium) constant-time Montgomery NTT & rounding arithmetic over `Z_8380417[X]/(X^256 + 1)`.
+/// NIST FIPS 204 ML-DSA (Dilithium) constant-time NEON `Simd4<u32>` Montgomery NTT & rounding arithmetic
+/// over `Z_8380417[X]/(X^256 + 1)`.
 ///
-/// Zero-heap, division-free Cooley-Tukey forward NTT, Gentleman-Sande inverse NTT, `Power2Round`,
-/// `Decompose`, `MakeHint`, `UseHint`, and infinity-norm checks for ML-DSA-44, ML-DSA-65, and ML-DSA-87.
+/// Zero-heap, division-free 4-lane `Simd4<u32>` Cooley-Tukey forward NTT, Gentleman-Sande inverse NTT,
+/// vectorized `pointwiseMul` / `pointwiseMac` / `polyReduce` / `polyCAddQ`, `Power2Round`, `Decompose`,
+/// `MakeHint`, `UseHint`, and infinity-norm checks for ML-DSA-44, ML-DSA-65, and ML-DSA-87.
+///
+/// ```al
+/// var z = Span<i32>(stack: 256)
+/// MLDSARing.initZetas(&z)
+/// expect(MLDSARing.modulusQ == 8380417 && MLDSARing.freeze(-1) == 8380416 && z[1] == 25847)
+/// ```
 proven mod al.std.crypto.ml_dsa_ntt
 
 use al.std.crypto.constant_time
+use al.std.intrinsics.simd
 
 /// FIPS 204 ML-DSA polynomial ring `R_q` (`q = 8380417`, `n = 256`, `d = 13`).
 pub struct MLDSARing: Sendable {
     /// FIPS 204 prime modulus `q = 8380417 = 2^23 - 2^13 + 1`.
-    pub static fun modulusQ() -> i32 spec { effects no_alloc, no_recursion; ensures result == 8380417 } { 8380417 }
+    pub static var modulusQ: i32 spec { effects no_alloc, no_recursion; ensures result == 8380417 } { 8380417 }
 
     /// Constant-time Montgomery reduction: `a * 2^(-32) mod q` in `(-q, q)` for `|a| < 2^31 * q`.
     @inline(always)
@@ -19,8 +28,56 @@ pub struct MLDSARing: Sendable {
         let qinv: i64 = 58728449
         let t: i64 = ((a *% qinv) << 32) >> 32
         let hi: i64 = (a -% (t *% q)) >> 32
-        let out = hi as i32
-        out
+        hi as i32
+    }
+
+    /// Constant-time 4-lane NEON signed Montgomery multiplication (`a * b * 2^(-32) mod q`) over `Simd4<u32>`.
+    /// Bit-for-bit identical to `MLDSARing.montgomeryReduce((a as i64) *% (b as i64))` for all `i32` lanes.
+    @inline(always)
+    private static fun montMul4(_ va: Simd4<u32>, _ vb: Simd4<u32>) -> Simd4<u32>
+    spec { effects no_alloc, no_recursion } {
+        let vZero = Simd4<u32>.splat(0)
+        let vQ = Simd4<u32>.splat(8380417)
+        let vQinv = Simd4<u32>.splat(58728449)
+        let pLo: Simd2<u64> = va.umull_lo(vb)
+        let pHi: Simd2<u64> = va.umull_hi(vb)
+        let uProdHi = Simd4<u32>.make(
+            (pLo.lane(0) >> 32) as u32, (pLo.lane(1) >> 32) as u32,
+            (pHi.lane(0) >> 32) as u32, (pHi.lane(1) >> 32) as u32
+        )
+        let corrA: Simd4<u32> = (vZero -% (va >> 31)) & vb
+        let corrB: Simd4<u32> = (vZero -% (vb >> 31)) & va
+        let sProdHi: Simd4<u32> = uProdHi -% corrA -% corrB
+
+        let vt: Simd4<u32> = (va *% vb) *% vQinv
+        let rLo: Simd2<u64> = vt.umull_lo(vQ)
+        let rHi: Simd2<u64> = vt.umull_hi(vQ)
+        let uTqHi = Simd4<u32>.make(
+            (rLo.lane(0) >> 32) as u32, (rLo.lane(1) >> 32) as u32,
+            (rHi.lane(0) >> 32) as u32, (rHi.lane(1) >> 32) as u32
+        )
+        let sTqHi: Simd4<u32> = uTqHi -% ((vZero -% (vt >> 31)) & vQ)
+        sProdHi -% sTqHi
+    }
+
+    /// Constant-time 4-lane NEON centered reduction modulo `q` (`(a + 2^22) >>_s 23`).
+    @inline(always)
+    private static fun reduce32Vec4(_ va: Simd4<u32>) -> Simd4<u32>
+    spec { effects no_alloc, no_recursion } {
+        let vHalf = Simd4<u32>.splat(4_194_304)
+        let v256 = Simd4<u32>.splat(256)
+        let vQ = Simd4<u32>.splat(8380417)
+        let t: Simd4<u32> = (((va +% vHalf) >> 23) ^ v256) -% v256
+        va -% (t *% vQ)
+    }
+
+    /// Constant-time 4-lane NEON branchless add `q` if negative.
+    @inline(always)
+    private static fun caddqVec4(_ va: Simd4<u32>) -> Simd4<u32>
+    spec { effects no_alloc, no_recursion } {
+        let vZero = Simd4<u32>.splat(0)
+        let vQ = Simd4<u32>.splat(8380417)
+        va +% ((vZero -% (va >> 31)) & vQ)
     }
 
     /// Constant-time centered reduction modulo `q` for `a <= 2^31 - 2^22 - 1`.
@@ -96,18 +153,44 @@ pub struct MLDSARing: Sendable {
         }
     }
 
-    /// In-place Cooley-Tukey forward NTT over `a[off..off+256)` (FIPS 204 Algorithm 41).
+    private static fun nttVecLayer(u: inout Span<u32>, off: usize, len: usize, start: usize, zetaU: u32)
+    spec { effects no_alloc, no_recursion; requires off <= 65_536 && off + 256 <= u.count && start + len * 2 <= 256 } {
+        let vz = Simd4<u32>.splat(zetaU)
+        var j: usize = start
+        let end: usize = start +% len
+        for j < end limit 64 {
+            let va: Simd4<u32> = Simd4<u32>.load(u, at: off +% j)
+            let vb: Simd4<u32> = Simd4<u32>.load(u, at: off +% j +% len)
+            let vt: Simd4<u32> = MLDSARing.montMul4(vz, vb)
+            (va -% vt).store(&u, at: off +% j +% len)
+            (va +% vt).store(&u, at: off +% j)
+            j +%= 4
+        }
+    }
+
+    /// In-place Cooley-Tukey forward NTT over `a[off..off+256)` (FIPS 204 Algorithm 41, 4-lane NEON on `len >= 4`).
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun ntt(a: inout Span<i32>, at off: usize, _ zetas: Span<i32>)
     spec {
         effects no_alloc, no_recursion
         requires off <= 65_536 && off + 256 <= a.count && zetas.count >= 256
     } {
+        var u: Span<u32> = unsafe { Span(a.ptr as *u32, count: a.count) }
         var k: usize = 0
         var len: usize = 128
-        for _ in 0..8 invariant len >= 1 && len <= 128 {
+        for _ in 0..6 invariant len >= 4 && len <= 128 {
             var start: usize = 0
-            for start < 256 limit 256 invariant start <= 256 {
+            for start < 256 limit 64 invariant start <= 256 {
+                k += 1
+                MLDSARing.nttVecLayer(&u, off: off, len: len, start: start, zetaU: zetas[k & 255] as u32)
+                start += len * 2
+            }
+            len = len >> 1
+        }
+        // Final two narrow stages (len = 2, 1)
+        for _ in 0..2 invariant len >= 1 && len <= 2 {
+            var start: usize = 0
+            for start < 256 limit 128 invariant start <= 256 {
                 k += 1
                 let zeta = zetas[k & 255] as i64
                 for j in start..(start + len) {
@@ -121,19 +204,33 @@ pub struct MLDSARing: Sendable {
         }
     }
 
-    /// In-place Gentleman-Sande inverse NTT over `a[off..off+256)` outputting `a * 2^32 mod q` (FIPS 204 Algorithm 42).
+    private static fun invNttVecLayer(u: inout Span<u32>, off: usize, len: usize, start: usize, negZetaU: u32)
+    spec { effects no_alloc, no_recursion; requires off <= 65_536 && off + 256 <= u.count && start + len * 2 <= 256 } {
+        let vz = Simd4<u32>.splat(negZetaU)
+        var j: usize = start
+        let end: usize = start +% len
+        for j < end limit 64 {
+            let va: Simd4<u32> = Simd4<u32>.load(u, at: off +% j)
+            let vb: Simd4<u32> = Simd4<u32>.load(u, at: off +% j +% len)
+            (va +% vb).store(&u, at: off +% j)
+            MLDSARing.montMul4(vz, va -% vb).store(&u, at: off +% j +% len)
+            j +%= 4
+        }
+    }
+
+    /// In-place Gentleman-Sande inverse NTT over `a[off..off+256)` outputting `a * 2^32 mod q` (FIPS 204 Algorithm 42, 4-lane NEON).
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun invNttToMont(a: inout Span<i32>, at off: usize, _ zetas: Span<i32>)
     spec {
         effects no_alloc, no_recursion
         requires off <= 65_536 && off + 256 <= a.count && zetas.count >= 256
     } {
-        let f: i64 = 41978
         var k: usize = 256
         var len: usize = 1
-        for _ in 0..8 invariant len >= 1 && len <= 128 {
+        // First two narrow stages (len = 1, 2)
+        for _ in 0..2 invariant len >= 1 && len <= 2 {
             var start: usize = 0
-            for start < 256 limit 256 invariant start <= 256 {
+            for start < 256 limit 128 invariant start <= 256 {
                 k -= 1
                 let zeta: i64 = 0 -% (zetas[k & 255] as i64)
                 for j in start..(start + len) {
@@ -145,12 +242,25 @@ pub struct MLDSARing: Sendable {
             }
             len = len << 1
         }
-        for j in 0..256 {
-            a[off + j] = MLDSARing.montgomeryReduce(f *% (a[off + j] as i64))
+        var u: Span<u32> = unsafe { Span(a.ptr as *u32, count: a.count) }
+        for _ in 0..6 invariant len >= 4 && len <= 128 {
+            var start: usize = 0
+            for start < 256 limit 64 invariant start <= 256 {
+                k -= 1
+                let negZ = (0 -% zetas[k & 255]) as u32
+                MLDSARing.invNttVecLayer(&u, off: off, len: len, start: start, negZetaU: negZ)
+                start += len * 2
+            }
+            len = len << 1
+        }
+        let vf = Simd4<u32>.splat(41978)
+        for idx in 0..64 {
+            let p: usize = off +% (idx *% 4)
+            MLDSARing.montMul4(vf, Simd4<u32>.load(u, at: p)).store(&u, at: p)
         }
     }
 
-    /// Pointwise Montgomery multiplication `c[cOff+i] = a[aOff+i] * b[bOff+i] * 2^(-32) mod q`.
+    /// 4-lane NEON pointwise Montgomery multiplication `c[cOff+i] = a[aOff+i] * b[bOff+i] * 2^(-32) mod q`.
     pub static fun pointwiseMul(
         c: inout Span<i32>, cOff: usize,
         _ a: Span<i32>, aOff: usize,
@@ -162,12 +272,16 @@ pub struct MLDSARing: Sendable {
         requires aOff <= 65_536 && aOff + 256 <= a.count
         requires bOff <= 65_536 && bOff + 256 <= b.count
     } {
-        for i in 0..256 {
-            c[cOff + i] = MLDSARing.montgomeryReduce((a[aOff + i] as i64) *% (b[bOff + i] as i64))
+        var uc: Span<u32> = unsafe { Span(c.ptr as *u32, count: c.count) }
+        let ua: Span<u32> = unsafe { Span(a.ptr as *u32, count: a.count) }
+        let ub: Span<u32> = unsafe { Span(b.ptr as *u32, count: b.count) }
+        for idx in 0..64 {
+            let s: usize = idx *% 4
+            MLDSARing.montMul4(Simd4<u32>.load(ua, at: aOff +% s), Simd4<u32>.load(ub, at: bOff +% s)).store(&uc, at: cOff +% s)
         }
     }
 
-    /// Pointwise Montgomery multiply-accumulate `c[cOff+i] += a[aOff+i] * b[bOff+i] * 2^(-32) mod q`.
+    /// 4-lane NEON pointwise Montgomery multiply-accumulate `c[cOff+i] += a[aOff+i] * b[bOff+i] * 2^(-32) mod q`.
     pub static fun pointwiseMac(
         c: inout Span<i32>, cOff: usize,
         _ a: Span<i32>, aOff: usize,
@@ -179,24 +293,37 @@ pub struct MLDSARing: Sendable {
         requires aOff <= 65_536 && aOff + 256 <= a.count
         requires bOff <= 65_536 && bOff + 256 <= b.count
     } {
-        for i in 0..256 {
-            c[cOff + i] = c[cOff + i] +% MLDSARing.montgomeryReduce((a[aOff + i] as i64) *% (b[bOff + i] as i64))
+        var uc: Span<u32> = unsafe { Span(c.ptr as *u32, count: c.count) }
+        let ua: Span<u32> = unsafe { Span(a.ptr as *u32, count: a.count) }
+        let ub: Span<u32> = unsafe { Span(b.ptr as *u32, count: b.count) }
+        for idx in 0..64 {
+            let s: usize = idx *% 4
+            let prod: Simd4<u32> = MLDSARing.montMul4(Simd4<u32>.load(ua, at: aOff +% s), Simd4<u32>.load(ub, at: bOff +% s))
+            (Simd4<u32>.load(uc, at: cOff +% s) +% prod).store(&uc, at: cOff +% s)
         }
     }
 
-    /// Reduces all 256 coefficients in-place via `reduce32`.
+    /// Reduces all 256 coefficients in-place via 4-lane NEON `reduce32`.
     pub static fun polyReduce(a: inout Span<i32>, at off: usize)
     spec { effects no_alloc, no_recursion; requires off <= 65_536 && off + 256 <= a.count } {
-        for i in 0..256 { a[off + i] = MLDSARing.reduce32(a[off + i]) }
+        var u: Span<u32> = unsafe { Span(a.ptr as *u32, count: a.count) }
+        for idx in 0..64 {
+            let p: usize = off +% (idx *% 4)
+            MLDSARing.reduce32Vec4(Simd4<u32>.load(u, at: p)).store(&u, at: p)
+        }
     }
 
-    /// Maps all 256 coefficients in-place into `[0, q)`.
+    /// Maps all 256 coefficients in-place into `[0, q)` via 4-lane NEON `caddq`.
     pub static fun polyCAddQ(a: inout Span<i32>, at off: usize)
     spec { effects no_alloc, no_recursion; requires off <= 65_536 && off + 256 <= a.count } {
-        for i in 0..256 { a[off + i] = MLDSARing.caddq(a[off + i]) }
+        var u: Span<u32> = unsafe { Span(a.ptr as *u32, count: a.count) }
+        for idx in 0..64 {
+            let p: usize = off +% (idx *% 4)
+            MLDSARing.caddqVec4(Simd4<u32>.load(u, at: p)).store(&u, at: p)
+        }
     }
 
-    /// FIPS 204 Algorithm 35 `Power2Round(r)` with `d = 13`: writes `r1` into `a1[0]` and `r0` into `a0[0]`.
+    /// FIPS 204 Algorithm 35 `Power2Round(r)` with `d = 13`: writes `r1` into `a1` and `r0` into `a0`.
     @inline(always)
     pub static fun power2Round(_ r: i32, a1: inout i32, a0: inout i32)
     spec { effects no_alloc, no_recursion } {
@@ -270,8 +397,8 @@ pub struct MLDSARing: Sendable {
     }
 }
 
-suite "FIPS 204 ML-DSA Montgomery NTT, Negacyclic Convolution, Power2Round & Decompose" {
-    test "NTT round-trip and negacyclic multiplication match schoolbook mod (X^256 + 1, 8380417)" {
+suite "FIPS 204 ML-DSA NEON Montgomery NTT, Negacyclic Convolution, Power2Round & Decompose" {
+    test "NEON NTT round-trip and negacyclic multiplication match schoolbook mod (X^256 + 1, 8380417)" {
         var zetas = Span<i32>(stack: 256)
         MLDSARing.initZetas(&zetas)
         var a = Span<i32>(stack: 256)
@@ -290,7 +417,6 @@ suite "FIPS 204 ML-DSA Montgomery NTT, Negacyclic Convolution, Power2Round & Dec
         MLDSARing.pointwiseMul(&cNtt, cOff: 0, aNtt, aOff: 0, bNtt, bOff: 0)
         MLDSARing.invNttToMont(&cNtt, at: 0, zetas)
 
-        // Compare first 8 coefficients against exact schoolbook negacyclic convolution mod (X^256 + 1, Q)
         for k in 0..8 {
             var acc: i64 = 0
             for i in 0..256 {
@@ -303,6 +429,9 @@ suite "FIPS 204 ML-DSA Montgomery NTT, Negacyclic Convolution, Power2Round & Dec
             let got: i32 = MLDSARing.freeze(cNtt[k])
             expect((got as i64) == expected)
         }
+        MLDSARing.polyReduce(&cNtt, at: 0)
+        MLDSARing.polyCAddQ(&cNtt, at: 0)
+        expect(cNtt[0] >= 0 && cNtt[0] < 8380417)
     }
 
     test "Power2Round & Decompose exact algebraic identities for ML-DSA-44 and ML-DSA-65/87" {
@@ -311,8 +440,7 @@ suite "FIPS 204 ML-DSA Montgomery NTT, Negacyclic Convolution, Power2Round & Dec
             var r1: i32 = 0
             var r0: i32 = 0
             MLDSARing.power2Round(r, &r1, &r0)
-            expect(r1 * 8192 + r0 == r)
-            expect(r0 > -4096 && r0 <= 4096)
+            expect(r1 * 8192 + r0 == r && r0 > -4096 && r0 <= 4096)
 
             var h1: i32 = 0
             var h0: i32 = 0

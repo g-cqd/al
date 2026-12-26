@@ -44,11 +44,15 @@ pub struct AstModParser {
                 flags |= tf
                 continue
             }
-            let f: u32 = AstParseExt.matchModifierFlag(src, cur)
+            let isExtern: bool = AstArena.tokenMatches(src, cur, b"extern")
+            let f: u32 = isExtern ? 2 : AstParseExt.matchModifierFlag(src, cur)
             if f == 0 {
                 break
             }
             let _m: u32 = AstArena.bump(tokens, &st)
+            if f == 2 && tokenKind(AstArena.cur(tokens, st)) == 29 {
+                let _abi: u32 = AstArena.bump(tokens, &st)
+            }
             flags |= f
         }
         flags
@@ -242,6 +246,10 @@ pub struct AstModParser {
         let mt: u32 = AstModParser.tryParseModifiedTest(src, tokens, &ast, &extra, &st, &decls, at: nIn)
         if mt != 0 {
             return mt == 2 ? (nIn +% 1) : nIn
+        }
+        var extFlags = Span<u32>(stack: 1)
+        if AstModFn.tryParseExternBlockHeader(src, tokens, &st, &extFlags) {
+            return AstModFn.parseExternBlockBody(src, tokens, &ast, &extra, &st, &decls, at: nIn, blockFlags: extFlags[0])
         }
         AstModParser.pushDeclBounded(AstModParser.parseTopDeclaration(src, tokens, &ast, &extra, &st), n: nIn, &decls, &st)
     }

@@ -264,8 +264,29 @@ pub struct DriverCapiDecl {
         (tid == 5 || tid == 6 || tid == 15 || (tid >= 30 && tid <= 39)) ? 8 : ((tid == 4 || tid == 14) ? 4 : ((tid == 3 || tid == 29) ? 2 : 1))
     }
 
+    /// Emits LLVM 23 `@llvm.lifetime.start.p0(ptr %allocaPtr)` at the current builder position (`StackColoring` + ASan `use-after-scope`).
+    pub static fun emitLifetimeStart(_ api: Span<u64>, _ ct: Span<u64>, allocaPtr: u64) {
+        if allocaPtr == 0 || ct.count < 56 || ct[53] == 0 || ct[54] == 0 {
+            return
+        }
+        var a = Span<u64>(stack: 1)
+        a[0] = allocaPtr
+        let _ls: u64 = DriverCapiNames.c6(api[57], ct[19], ct[53], ct[54], a.rawPtr as u64, 1, "" as u64)
+    }
+
+    /// Emits LLVM 23 `@llvm.lifetime.end.p0(ptr %allocaPtr)` at the current builder position.
+    pub static fun emitLifetimeEnd(_ api: Span<u64>, _ ct: Span<u64>, allocaPtr: u64) {
+        if allocaPtr == 0 || ct.count < 56 || ct[53] == 0 || ct[55] == 0 {
+            return
+        }
+        var a = Span<u64>(stack: 1)
+        a[0] = allocaPtr
+        let _le: u64 = DriverCapiNames.c6(api[57], ct[19], ct[53], ct[55], a.rawPtr as u64, 1, "" as u64)
+    }
+
     /// Hoists a static `alloca` (`count == 0`) or fixed-size `arrayAlloca` (`count > 0`) into the function's
-    /// `entry:` block so loop-local declarations never leak stack memory or defeat LLVM `mem2reg`/SROA.
+    /// `entry:` block so loop-local declarations never leak stack memory or defeat LLVM `mem2reg`/SROA,
+    /// and emits `@llvm.lifetime.start.p0(ptr)` at the lexical declaration site for `Span(stack: N)` buffers.
     pub static fun buildEntryAlloca(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, ty: u64, count: u64) -> u64 {
         let b: u64 = ct[19]
         let em: u64 = ""
@@ -286,6 +307,9 @@ pub struct DriverCapiDecl {
         : DriverCapiNames.c3(api[31], b, ty, em)
         if moved && curBb != 0 {
             let _pr: u64 = DriverCapiNames.c2(api[3], b, curBb)
+        }
+        if count > 0 {
+            DriverCapiDecl.emitLifetimeStart(api, ct, allocaPtr: al)
         }
         al
     }

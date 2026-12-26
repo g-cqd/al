@@ -1,106 +1,122 @@
-/// Linear UTF-8 markup sink & SIMD-accelerated `<script>`/`<style>` raw-text escaping
-/// (`al.std.text.markup.escape`) ported from `AemiKernel.ByteSink` & `AemiHTML.HTMLScriptEscape`.
+/// Linear UTF-8 markup sink (`MarkupBuffer` backed by single-allocation `CheckedByteWriter` + `Span<u8>`)
+/// & SIMD-accelerated `<script>`/`<style>` raw-text escaping (`al.std.text.markup.escape`, `t624`).
 proven mod al.std.text.markup.escape
 
+use al.std.core.byte_writer
 use al.std.text.markup.document
 use al.std.text.scan
 
-/// Linear owning UTF-8 byte sink with bounds-checked appends, strict HTML escaping, and comparisons.
+/// Single-allocation linear UTF-8 byte sink delegating bounds-checked writes and overflow latching
+/// to `al.std.core.byte_writer.CheckedByteWriter` over `[16 B header | cap B payload]`.
 pub linear struct MarkupBuffer {
-    let data: u64
-    let meta: u64
+    let base: u64
     let cap: u64
 
-    /// Allocates an empty linear UTF-8 byte sink (`capacity` clamped to `[64, 16_777_216]`).
+    /// Allocates an empty single-block linear UTF-8 byte sink (`capacity` clamped to `[64, 16_777_216]`).
     pub init(capacity: u64 = 1024) {
         let c: u64 = capacity < 64 ? 64 : (capacity > 16_777_216 ? 16_777_216 : capacity)
-        let data: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: c) }
-        let meta: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 16) }
-        if data == 0 || meta == 0 {
-            if data != 0 {
-                unsafe { UnsafeRawBuffer.free(data) }
-            }
-            if meta != 0 {
-                unsafe { UnsafeRawBuffer.free(meta) }
-            }
-            return MarkupBuffer(data: 0, meta: 0, cap: 0)
+        let base: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: c +% 16) }
+        if base == 0 {
+            return MarkupBuffer(base: 0, cap: 0)
         }
         unsafe {
-            var mp: *u64 = meta
-            mp[0] = 0
-            mp[1] = 0
+            var hdr: *u64 = base
+            hdr[0] = 0
+            hdr[1] = 0
         }
-        MarkupBuffer(data: data, meta: meta, cap: c)
+        MarkupBuffer(base: base, cap: c)
     }
 
-    /// Releases the underlying buffer cleanly.
+    /// Releases the single backing allocation cleanly.
     pub consuming fun release() {
-        if self.data != 0 {
-            unsafe { UnsafeRawBuffer.free(self.data) }
-        }
-        if self.meta != 0 {
-            unsafe { UnsafeRawBuffer.free(self.meta) }
+        if self.base != 0 {
+            unsafe { UnsafeRawBuffer.free(self.base) }
         }
     }
 
-    /// Returns `true` when the underlying allocation succeeded.
-    pub fun isValid() -> bool { self.data != 0 && self.meta != 0 }
-    /// Returns `true` when any write attempted to exceed buffer capacity (enables fail-closed callers).
-    pub fun didOverflow() -> bool {
-        self.meta == 0 || unsafe { (self.meta as *u64)[1] } != 0
+    /// `true` when the underlying allocation succeeded.
+    pub var isValid: bool { self.base != 0 }
+
+    /// `true` when any write attempted to exceed buffer capacity (fail-closed latch).
+    pub var didOverflow: bool {
+        self.base == 0 || unsafe { (self.base as *u64)[1] } != 0
     }
+
     /// Number of UTF-8 bytes currently written into this buffer.
-    pub fun byteCount() -> u64 {
-        self.meta == 0 ? 0 : unsafe { (self.meta as *u64)[0] }
+    pub var byteCount: u64 {
+        self.base == 0 ? 0 : unsafe { (self.base as *u64)[0] }
     }
+
+    /// Zero-copy `Span<u8>` view over the currently written `0..<byteCount` bytes.
+    pub fun asSpan() -> Span<u8> {
+        if self.base == 0 {
+            return unsafe { Span(0 as *u8, count: 0) }
+        }
+        unsafe { Span((self.base +% 16) as *u8, count: self.byteCount as usize) }
+    }
+
     /// Resets written length to `0` (used to fail closed on truncation).
     pub fun clear() {
-        if self.meta != 0 {
+        if self.base != 0 {
             unsafe {
-                var mp: *u64 = self.meta
-                mp[0] = 0
+                var hdr: *u64 = self.base
+                hdr[0] = 0
             }
         }
     }
+
     /// Raw backing byte address (`effects unsafe`).
-    pub fun rawBytes() -> u64 spec { effects unsafe } { self.data }
+    pub fun rawBytes() -> u64 spec { effects unsafe } {
+        self.base == 0 ? 0 : (self.base +% 16)
+    }
 
     /// Reads byte `index` (`0` if out of bounds).
     pub fun byte(at index: u64) -> u8 {
-        if self.data == 0 || index >= self.byteCount() {
+        if self.base == 0 || index >= self.byteCount {
             return 0
         }
-        unsafe { (self.data as *u8)[index] }
+        unsafe { ((self.base +% 16) as *u8)[index] }
     }
 
-    /// Appends a single byte if capacity permits; sets `didOverflow()` on capacity exhaustion.
+    private fun openWriter() -> CheckedByteWriter {
+        let len: usize = self.base == 0 ? 0 : (unsafe { (self.base as *u64)[0] } as usize)
+        let poisoned: bool = self.base == 0 || unsafe { (self.base as *u64)[1] } != 0
+        CheckedByteWriter.at(len, poisoned: poisoned)
+    }
+
+    private fun commitWriter(_ w: CheckedByteWriter) {
+        if self.base != 0 {
+            unsafe {
+                var hdr: *u64 = self.base
+                hdr[0] = w.len as u64
+                hdr[1] = w.poisoned ? 1 : 0
+            }
+        }
+    }
+
+    /// Appends a single byte via `CheckedByteWriter`; latches `didOverflow()` on exhaustion.
     pub fun pushByte(_ b: u8) {
-        if self.data == 0 || self.meta == 0 {
-            return
-        }
-        unsafe {
-            var mp: *u64 = self.meta
-            let n: u64 = mp[0]
-            if n >= self.cap {
-                mp[1] = 1
-                return
-            }
-            var dp: *u8 = self.data
-            dp[n] = b
-            mp[0] = n +% 1
-        }
+        if self.base == 0 { return }
+        var dst: Span<u8> = unsafe { Span((self.base +% 16) as *u8, count: self.cap as usize) }
+        var w: CheckedByteWriter = self.openWriter()
+        let _ok: bool = w.putByte(&dst, b)
+        self.commitWriter(w)
     }
 
-    /// Appends a static ASCII/UTF-8 string literal.
+    /// Appends a static ASCII/UTF-8 string literal via `CheckedByteWriter`.
     pub fun pushStr(_ lit: Str) {
+        if self.base == 0 { return }
         let lp = lit as *u8
+        var n: usize = 0
         for i in 0..256 {
-            let b: u8 = unsafe { lp[i] }
-            if b == 0 {
-                break
-            }
-            self.pushByte(b)
+            if unsafe { lp[i] } == 0 { break }
+            n +%= 1
         }
+        let src: Span<u8> = unsafe { Span(lp, count: n) }
+        var dst: Span<u8> = unsafe { Span((self.base +% 16) as *u8, count: self.cap as usize) }
+        var w: CheckedByteWriter = self.openWriter()
+        let _ok: bool = w.putSlice(&dst, src)
+        self.commitWriter(w)
     }
 
     /// Appends a `MarkupDocument` range lowercased (for canonical lowercase HTML tag/attribute names).
@@ -117,15 +133,10 @@ pub linear struct MarkupBuffer {
         let len: u32 = doc.rangeSafeLength(slot)
         for i in 0..(len as usize) {
             let b: u8 = doc.rangeByte(slot, at: i as u32)
-            if b == '&' {
-                self.pushStr("&amp;")
-            } else if b == '<' {
-                self.pushStr("&lt;")
-            } else if b == '>' {
-                self.pushStr("&gt;")
-            } else {
-                self.pushByte(b)
-            }
+            if b == '&' { self.pushStr("&amp;") }
+            else if b == '<' { self.pushStr("&lt;") }
+            else if b == '>' { self.pushStr("&gt;") }
+            else { self.pushByte(b) }
         }
     }
 
@@ -134,30 +145,21 @@ pub linear struct MarkupBuffer {
         let len: u32 = doc.rangeSafeLength(slot)
         for i in 0..(len as usize) {
             let b: u8 = doc.rangeByte(slot, at: i as u32)
-            if b == '&' {
-                self.pushStr("&amp;")
-            } else if b == '"' {
-                self.pushStr("&quot;")
-            } else if b == '<' {
-                self.pushStr("&lt;")
-            } else if b == '>' {
-                self.pushStr("&gt;")
-            } else {
-                self.pushByte(b)
-            }
+            if b == '&' { self.pushStr("&amp;") }
+            else if b == '"' { self.pushStr("&quot;") }
+            else if b == '<' { self.pushStr("&lt;") }
+            else if b == '>' { self.pushStr("&gt;") }
+            else { self.pushByte(b) }
         }
     }
 
     /// Returns `true` when this buffer's bytes equal `other`'s bytes exactly.
     pub fun equals(_ other: MarkupBuffer) -> bool {
-        let n: u64 = self.byteCount()
-        if n != other.byteCount() {
-            return false
-        }
-        for i in 0..(n as usize) {
-            if self.byte(at: i as u64) != other.byte(at: i as u64) {
-                return false
-            }
+        let a: Span<u8> = self.asSpan()
+        let b: Span<u8> = other.asSpan()
+        if a.count != b.count { return false }
+        for i in 0..a.count {
+            if a[i] != b[i] { return false }
         }
         true
     }
@@ -165,55 +167,43 @@ pub linear struct MarkupBuffer {
     /// Returns `true` when `needleLower` (ASCII lowercase) occurs anywhere in this buffer (case-insensitive).
     pub fun containsLower(_ needleLower: Str) -> bool {
         let np = needleLower as *u8
-        var nLen: u64 = 0
+        var nLen: usize = 0
         for i in 0..64 {
-            if unsafe { np[i] } == 0 {
-                break
-            }
+            if unsafe { np[i] } == 0 { break }
             nLen +%= 1
         }
-        let total: u64 = self.byteCount()
-        if nLen == 0 {
-            return true
-        }
-        if nLen > total {
-            return false
-        }
-        let limitPos: u64 = total -% nLen +% 1
-        for i in 0..(limitPos as usize) {
+        if nLen == 0 { return true }
+        let hay: Span<u8> = self.asSpan()
+        if nLen > hay.count { return false }
+        let limitPos: usize = hay.count -% nLen +% 1
+        for i in 0..limitPos {
             var ok = true
-            for k in 0..(nLen as usize) {
-                let b: u8 = self.byte(at: (i as u64) +% (k as u64))
+            for k in 0..nLen {
+                let b: u8 = hay[i +% k]
                 let low: u8 = (b >= 'A' && b <= 'Z') ? (b + 32) : b
                 if low != unsafe { np[k] } {
                     ok = false
                     break
                 }
             }
-            if ok {
-                return true
-            }
+            if ok { return true }
         }
         false
     }
 }
 
 /// WHATWG HTML5 §13.2.5.17–13.2.5.32 raw-text `<script>` / `<style>` escaping accelerated by
-/// hardware `Simd16<u8>` `ByteScan.findByte(..., needle: '<')` (ported from `AemiHTML.HTMLScriptEscape`).
+/// hardware `Simd16<u8>` `ByteScan.findByte(..., needle: '<')`.
 pub struct HTMLScriptEscape: Sendable {
     private static fun matchLowerAt(_ ptr: u64, at pos: u64, len: u64, _ lit: Str, litLen: u64) -> bool
     spec { effects unsafe } {
-        if pos > len || litLen > len -% pos {
-            return false
-        }
+        if pos > len || litLen > len -% pos { return false }
         let p: *u8 = ptr
         let lp = lit as *u8
         for k in 0..(litLen as usize) {
             let b: u8 = p[pos +% (k as u64)]
             let low: u8 = (b >= 'A' && b <= 'Z') ? (b + 32) : b
-            if low != lp[k] {
-                return false
-            }
+            if low != lp[k] { return false }
         }
         true
     }
@@ -233,22 +223,14 @@ pub struct HTMLScriptEscape: Sendable {
         let sp = source as *u8
         len = 0
         for i in 0..4_194_304 {
-            if sp[i] == 0 {
-                break
-            }
+            if sp[i] == 0 { break }
             len +%= 1
         }
-        if sp[len] != 0 {
-            return 0
-        }
+        if sp[len] != 0 { return 0 }
         let raw: u64 = UnsafeRawBuffer.alloc(bytes: len +% 1)
-        if raw == 0 {
-            return 0
-        }
+        if raw == 0 { return 0 }
         var dp: *u8 = raw
-        for i in 0..(len as usize) {
-            dp[i] = sp[i]
-        }
+        for i in 0..(len as usize) { dp[i] = sp[i] }
         raw
     }
 
@@ -261,12 +243,8 @@ pub struct HTMLScriptEscape: Sendable {
     pub static fun escapeScript(_ source: Str) -> MarkupBuffer {
         var len: u64 = 0
         let raw: u64 = unsafe { HTMLScriptEscape.copyStr(source, &len) }
-        if raw == 0 {
-            return MarkupBuffer(capacity: 64)
-        }
-        defer {
-            unsafe { UnsafeRawBuffer.free(raw) }
-        }
+        if raw == 0 { return MarkupBuffer(capacity: 64) }
+        defer { unsafe { UnsafeRawBuffer.free(raw) } }
         unsafe { HTMLScriptEscape.escapeScriptBytes(raw, length: len) }
     }
 
@@ -274,17 +252,13 @@ pub struct HTMLScriptEscape: Sendable {
     pub static fun escapeScriptBytes(_ ptr: u64, length: u64) -> MarkupBuffer
     spec { effects unsafe } {
         let out = MarkupBuffer(capacity: length *% 3 +% 64)
-        if ptr == 0 || !out.isValid() {
-            return out
-        }
+        if ptr == 0 || !out.isValid { return out }
         var pos: u64 = 0
         for pos < length limit 1_048_576 {
             let lt: u64 = ByteScan.findByte(ptr, from: pos, to: length, needle: '<')
             HTMLScriptEscape.copySpan(out, ptr, from: pos, to: lt)
             pos = lt
-            if lt >= length {
-                break
-            }
+            if lt >= length { break }
             if HTMLScriptEscape.matchLowerAt(ptr, at: lt, len: length, "</script", litLen: 8) {
                 out.pushStr(#"\u003C\/"#)
                 HTMLScriptEscape.copySpan(out, ptr, from: lt +% 2, to: lt +% 8)
@@ -301,9 +275,7 @@ pub struct HTMLScriptEscape: Sendable {
                 pos = lt +% 1
             }
         }
-        if pos < length || out.didOverflow() {
-            out.clear()
-        }
+        if pos < length || out.didOverflow { out.clear() }
         out
     }
 
@@ -316,12 +288,8 @@ pub struct HTMLScriptEscape: Sendable {
     pub static fun escapeStyle(_ css: Str) -> MarkupBuffer {
         var len: u64 = 0
         let raw: u64 = unsafe { HTMLScriptEscape.copyStr(css, &len) }
-        if raw == 0 {
-            return MarkupBuffer(capacity: 64)
-        }
-        defer {
-            unsafe { UnsafeRawBuffer.free(raw) }
-        }
+        if raw == 0 { return MarkupBuffer(capacity: 64) }
+        defer { unsafe { UnsafeRawBuffer.free(raw) } }
         unsafe { HTMLScriptEscape.escapeStyleBytes(raw, length: len) }
     }
 
@@ -329,17 +297,13 @@ pub struct HTMLScriptEscape: Sendable {
     pub static fun escapeStyleBytes(_ ptr: u64, length: u64) -> MarkupBuffer
     spec { effects unsafe } {
         let out = MarkupBuffer(capacity: length *% 2 +% 32)
-        if ptr == 0 || !out.isValid() {
-            return out
-        }
+        if ptr == 0 || !out.isValid { return out }
         var pos: u64 = 0
         for pos < length limit 1_048_576 {
             let lt: u64 = ByteScan.findByte(ptr, from: pos, to: length, needle: '<')
             HTMLScriptEscape.copySpan(out, ptr, from: pos, to: lt)
             pos = lt
-            if lt >= length {
-                break
-            }
+            if lt >= length { break }
             if HTMLScriptEscape.matchLowerAt(ptr, at: lt, len: length, "</style", litLen: 7) {
                 out.pushStr(#"<\/"#)
                 HTMLScriptEscape.copySpan(out, ptr, from: lt +% 2, to: lt +% 7)
@@ -349,9 +313,7 @@ pub struct HTMLScriptEscape: Sendable {
                 pos = lt +% 1
             }
         }
-        if pos < length || out.didOverflow() {
-            out.clear()
-        }
+        if pos < length || out.didOverflow { out.clear() }
         out
     }
 }
@@ -359,14 +321,14 @@ pub struct HTMLScriptEscape: Sendable {
 suite "HTMLScriptEscape Script & Style XSS Neutralization" {
     test "escapeStyle neutralizes case-insensitive </STYLE> closing tags" {
         let out: MarkupBuffer = HTMLScriptEscape.escapeStyle("body{content:'</STYLE>'}")
-        expect(out.isValid())
+        expect(out.isValid && out.asSpan().count == (out.byteCount as usize))
         expect(!out.containsLower("</style"))
         expect(out.containsLower(#"<\/style"#))
     }
 
     test "escapeScript neutralizes <!--, <SCRIPT>, and </ScRiPt> tokens" {
         let out: MarkupBuffer = HTMLScriptEscape.escapeScript(#"const s = "<!-- <SCRIPT>x</ScRiPt>";"#)
-        expect(out.isValid())
+        expect(out.isValid)
         expect(!out.containsLower("<!--") && !out.containsLower("<script") && !out.containsLower("</script"))
     }
 }

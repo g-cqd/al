@@ -58,18 +58,18 @@ pub struct DriverDiagEmit {
         DriverFS.printStr("\n")
     }
 
-    /// Emits a pinpointed `E0204` diagnostic for `TrustBoundary` / `UnsafeEffectAudit` (pointing at the exact `use` or `fun` token!).
-    /// Returns `true` iff a trust-boundary or `effects unsafe` violation was located and emitted.
+    /// Emits a pinpointed `E0204`/`E0205` diagnostic for `TrustBoundary` / `UnsafeEffectAudit`,
+    /// underlining the exact offending `use foo.bar`, `unsafe`/raw-ptr, or `effects unsafe` callee token!
     pub static fun emitTrustBoundaryIfAny(diagFlags: u32, _ ctx: Span<u64>) -> bool {
         let fileCount = ctx[0] as usize
         if fileCount == 0 { return false }
         let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[1] as Str, 4096) }
         let pathPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ctx[2] as Str, 524_288) }
         let pathOffs: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[3] as Str, 4096) }
-        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ctx[4] as Str, 48_000_000) }
+        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[9] as Str, 32_800) }
+        let srcPool: Span<u8> = DriverDiag.srcPoolOf(ctx, fileMeta)
         let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[5] as Str, 8192) }
         let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ctx[6] as Str, ctx[12] as usize) }
-        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[9] as Str, 32_800) }
         var vInfo = Span<u32>(stack: 4)
         if !TrustBoundary.findFirstViolation(fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, &vInfo) {
             return false
@@ -81,18 +81,26 @@ pub struct DriverDiagEmit {
         let tO = fileMeta[fIdx *% 8] as usize
         let toks: Span<u64> = tokPool[tO..(tO +% (fileMeta[fIdx *% 8 +% 1] as usize))]
         let tokIdx = vInfo[1] as usize
-        let off: u64 = tokIdx < toks.count ? (tokenOffset(toks[tokIdx]) as u64) : 0
-        let len: u64 = tokIdx < toks.count ? (tokenLength(toks[tokIdx]) as u64) : 1
-        let msg: Span<u8> = vInfo[2] == 2
-            ? b"unsafe block or raw pointer access requires `effects unsafe` in function spec"
-            : b"proven module imports non-proven module (trust boundary violation)"
-        let help: Span<u8> = vInfo[2] == 2
-            ? b"add `unsafe` to `spec { effects ... }` or remove the raw pointer/unsafe operation"
-            : b"promote the imported module to `proven mod` or remove this `use` from the proven module"
+        let subKind: u32 = vInfo[2]
+        let spInfo: u64 = subKind == 1
+            ? TrustBoundary.importSpanInfo(toks, useTokIdx: tokIdx)
+            : (((tokIdx < toks.count ? (tokenOffset(toks[tokIdx]) as u64) : 0) << 32)
+                | ((tokIdx < toks.count ? (tokenLength(toks[tokIdx]) as u64) : 1) & 0xFFFF_FFFF))
+        let errKind: u32 = subKind == 3 ? 14 : 13
+        let msg: Span<u8> = subKind == 3
+            ? b"calling an `effects unsafe` function requires `effects unsafe` in caller spec"
+            : (subKind == 2
+                ? b"unsafe block or raw pointer access requires `effects unsafe` in function spec"
+                : b"proven module imports non-proven module (trust boundary violation)")
+        let help: Span<u8> = subKind == 3
+            ? b"add `unsafe` to caller `spec { effects ... }` or invoke a safe verified wrapper"
+            : (subKind == 2
+                ? b"add `unsafe` to `spec { effects ... }` or remove the raw pointer/unsafe operation"
+                : b"promote the imported module to `proven mod` or remove this `use` from the proven module")
         DriverDiag.emitCoded(
             diagFlags: diagFlags, level: DiagFmt.sevError(),
-            DiagCodes.errorCode(13), msg, help,
-            DriverDiag.pathSliceAt(pathPool, pathOffs, fi: fi), src, spanInfo: (off << 32) | (len & 0xFFFF_FFFF)
+            DiagCodes.errorCode(errKind), msg, help,
+            DriverDiag.pathSliceAt(pathPool, pathOffs, fi: fi), src, spanInfo: spInfo
         )
         true
     }
@@ -143,7 +151,7 @@ pub struct DriverDiagEmit {
         let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[1] as Str, 4096) }
         let pathPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ctx[2] as Str, 524_288) }
         let pathOffs: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[3] as Str, 4096) }
-        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ctx[4] as Str, 48_000_000) }
+        let srcPool: Span<u8> = DriverDiag.srcPoolOf(ctx, fileMeta)
         let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[5] as Str, 8192) }
         let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ctx[6] as Str, ctx[12] as usize) }
         let fi = order[fIdx] as usize

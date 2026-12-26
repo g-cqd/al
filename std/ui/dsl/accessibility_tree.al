@@ -48,19 +48,19 @@ pub struct AccessibilityNode: Sendable {
         )
     }
 
-    /// Returns `true` when this node is visible to assistive technologies.
-    pub fun isAccessible() -> bool {
+    /// `true` when this node is visible to assistive technologies.
+    pub var isAccessible: bool {
         self.sceneIndex != 0xFFFF_FFFF && !self.traits.contains(AccessibilityTraits.hidden)
     }
 
-    /// Returns `true` when this node is disabled.
-    pub fun isDisabled() -> bool {
+    /// `true` when this node is disabled.
+    pub var isDisabled: bool {
         self.traits.contains(AccessibilityTraits.disabled)
     }
 
-    /// Returns `true` when this node can receive keyboard / VoiceOver focus.
-    pub fun isFocusable() -> bool {
-        if !self.isAccessible() || self.isDisabled() {
+    /// `true` when this node can receive keyboard / VoiceOver focus.
+    pub var isFocusable: bool {
+        if !self.isAccessible || self.isDisabled {
             return false
         }
         switch self.role {
@@ -270,7 +270,7 @@ pub linear struct AccessibilityTree {
     }
 
     private static fun isHitCandidate(_ node: AccessibilityNode) -> bool {
-        if !node.isAccessible() {
+        if !node.isAccessible {
             return false
         }
         switch node.role {
@@ -305,7 +305,7 @@ pub linear struct AccessibilityTree {
         let count: u32 = self.nodeCount()
         for rawIdx in 0..(count as usize) {
             let idx = rawIdx as u32
-            if self.nodeAt(idx).isFocusable() {
+            if self.nodeAt(idx).isFocusable {
                 return idx
             }
         }
@@ -321,7 +321,7 @@ pub linear struct AccessibilityTree {
         let last: u32 = count - 1
         var idx: u32 = currentIndex < last ? (currentIndex + 1) : 0
         for _ in 0..(count as usize) {
-            if self.nodeAt(idx).isFocusable() {
+            if self.nodeAt(idx).isFocusable {
                 return idx
             }
             idx = idx < last ? (idx + 1) : 0
@@ -338,7 +338,7 @@ pub linear struct AccessibilityTree {
         let last: u32 = count - 1
         var idx: u32 = (currentIndex > 0 && currentIndex < count) ? (currentIndex - 1) : last
         for _ in 0..(count as usize) {
-            if self.nodeAt(idx).isFocusable() {
+            if self.nodeAt(idx).isFocusable {
                 return idx
             }
             idx = idx > 0 ? (idx - 1) : last
@@ -356,7 +356,7 @@ pub linear struct AccessibilityTree {
         var total: u32 = 0
         for rawIdx in 0..(count as usize) {
             let node: AccessibilityNode = self.nodeAt(rawIdx as u32)
-            if node.isAccessible() && AccessibilityTree.roleToU32(node.role) == target && total < count {
+            if node.isAccessible && AccessibilityTree.roleToU32(node.role) == target && total < count {
                 total += 1
             }
         }

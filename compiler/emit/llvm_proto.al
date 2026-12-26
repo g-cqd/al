@@ -4,6 +4,7 @@ proven mod compiler.emit.llvm_proto
 use compiler.abi.wire
 use compiler.ast.arena
 use compiler.emit.llvm_builder
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_synth_tok
@@ -173,9 +174,7 @@ pub struct LlvmProto {
         let cnt = AstArena.nodeAux(ast, iterN) as usize
         let off = AstArena.nodeA(ast, iterN) as usize
         if cnt == 0 {
-            if bst.count >= 32 {
-                bst[31] = bst[31] +% 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.unsupportedExpr(), tok: AstArena.nodeToken(ast, iterN))
             return LlvmTy.spanU64()
         }
         (off < extra.count && LlvmProto.isFloatExprNode(ast, extra[off])) ? LlvmTy.spanF64() : LlvmTy.spanU64()

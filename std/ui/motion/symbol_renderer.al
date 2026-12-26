@@ -58,8 +58,8 @@ pub linear struct SymbolRenderer {
         }
     }
 
-    /// Returns `true` when the internal coverage tile allocated cleanly.
-    pub fun isValid() -> bool { self.tileBuf != 0 }
+    /// `true` when the internal coverage tile allocated cleanly.
+    pub var isValid: bool { self.tileBuf != 0 }
 
     private static fun resolveLayerColor(_ layer: VectorLayer, fallbackRGBA: u32, opacityScale: f32) -> u32 {
         let base: u32 = (layer.tintRole == VectorTintRole.customRGBA && (layer.colorRGBA & 255) > 0)
@@ -357,7 +357,7 @@ suite "al.std.ui.motion.symbol_renderer live VectorOutline + ShapeMorph Framebuf
         expect(ok1)
         expect(ok2)
         expect(ok3)
-        expect(renderer.isValid())
+        expect(renderer.isValid)
         expect(magicPx > 400)
         expect(lateDrawPx > earlyDrawPx)
         expect(earlyDrawPx > 0)

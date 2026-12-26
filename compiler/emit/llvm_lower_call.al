@@ -42,9 +42,7 @@ pub struct LlvmCallLower {
         let effOwner: u32 = (isSelf && bst.count >= 29) ? bst[28] : nameToken
         let ss: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: effOwner))
         if argc > 64 {
-            if bst.count >= 32 {
-                bst[31] +%= 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.structOver64Words(), tok: nameToken)
             return LlvmObjOps.objectZero(&ir, &bst)
         }
         let fullArity: bool = ss != 0xFFFF_FFFF && argc == (SemaTable.symbolParameterCount(syms, ss) as usize)

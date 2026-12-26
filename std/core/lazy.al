@@ -9,9 +9,9 @@
 /// - Initialization (`try_begin_init`, `commit_init`, `get_or_set`) makes mutation explicit (`mutating fun`).
 ///
 /// ```al
-/// expect(LazyState.isValidTransition(from: LazyState.uninit(), to: LazyState.initializing()))
-/// expect(LazyState.isValidTransition(from: LazyState.initializing(), to: LazyState.ready()))
-/// expect(!LazyState.isValidTransition(from: LazyState.ready(), to: LazyState.uninit()))
+/// expect(LazyState.isValidTransition(from: LazyState.uninit, to: LazyState.initializing))
+/// expect(LazyState.isValidTransition(from: LazyState.initializing, to: LazyState.ready))
+/// expect(!LazyState.isValidTransition(from: LazyState.ready, to: LazyState.uninit))
 /// ```
 proven mod al.std.core.lazy
 
@@ -29,34 +29,30 @@ pub enum LazyError {
 ///
 /// States: `0 = Uninit`, `1 = Initializing`, `2 = Ready`, `3 = Poisoned`.
 pub struct LazyState: Sendable {
-    /// Returns the numeric code for `Uninit` (`0`).
+    /// Numeric code for `Uninit` (`0`).
     /// @req(LAZY-001)
-    pub static fun uninit() -> u8
-    spec {
+    pub static var uninit: u8 spec {
         effects no_alloc, no_recursion
         ensures result == 0
     } { 0 }
 
-    /// Returns the numeric code for `Initializing` (`1`).
+    /// Numeric code for `Initializing` (`1`).
     /// @req(LAZY-001)
-    pub static fun initializing() -> u8
-    spec {
+    pub static var initializing: u8 spec {
         effects no_alloc, no_recursion
         ensures result == 1
     } { 1 }
 
-    /// Returns the numeric code for `Ready` (`2`).
+    /// Numeric code for `Ready` (`2`).
     /// @req(LAZY-001)
-    pub static fun ready() -> u8
-    spec {
+    pub static var ready: u8 spec {
         effects no_alloc, no_recursion
         ensures result == 2
     } { 2 }
 
-    /// Returns the numeric code for `Poisoned` (`3`).
+    /// Numeric code for `Poisoned` (`3`).
     /// @req(LAZY-001)
-    pub static fun poisoned() -> u8
-    spec {
+    pub static var poisoned: u8 spec {
         effects no_alloc, no_recursion
         ensures result == 3
     } { 3 }
@@ -112,10 +108,9 @@ pub struct LazyCell {
         LazyCell(state: 0, value: 0)
     }
 
-    /// Returns `true` iff this cell has been committed and holds a valid initialized value.
+    /// `true` iff this cell has been committed and holds a valid initialized value.
     /// @req(LAZY-002)
-    pub fun isReady() -> bool
-    spec {
+    pub var isReady: bool spec {
         effects no_alloc, no_recursion
         ensures result == (self.state == 2)
     } {
@@ -227,10 +222,9 @@ pub struct OnceLock {
         OnceLock(state: 0, value: 0)
     }
 
-    /// Protocol conformance: returns `true` iff the lock has been permanently initialized.
+    /// Protocol conformance: `true` iff the lock has been permanently initialized.
     /// @req(LAZY-003)
-    pub fun isReady() -> bool
-    spec {
+    pub var isReady: bool spec {
         effects no_alloc, no_recursion
         ensures result == (self.state == 2)
     } { self.state == 2 }
@@ -245,10 +239,9 @@ pub struct OnceLock {
         self.value
     }
 
-    /// Returns `true` iff the lock has been permanently initialized.
+    /// `true` iff the lock has been permanently initialized.
     /// @req(LAZY-003)
-    pub fun isInitialized() -> bool
-    spec {
+    pub var isInitialized: bool spec {
         effects no_alloc, no_recursion
         ensures result == (self.state == 2)
     } { self.state == 2 }
@@ -281,10 +274,10 @@ pub struct OnceLock {
 
 suite "FormalSAT-Verified LazyCell & OnceLock State Machines" {
     test "LazyState enforces strict monotonic transitions with absorbing Ready/Poisoned states" {
-        expect(LazyState.uninit() == 0)
-        expect(LazyState.initializing() == 1)
-        expect(LazyState.ready() == 2)
-        expect(LazyState.poisoned() == 3)
+        expect(LazyState.uninit == 0)
+        expect(LazyState.initializing == 1)
+        expect(LazyState.ready == 2)
+        expect(LazyState.poisoned == 3)
         expect(LazyState.isValidTransition(from: 0, to: 1))
         expect(LazyState.isValidTransition(from: 1, to: 2))
         expect(LazyState.isValidTransition(from: 1, to: 3))
@@ -315,7 +308,7 @@ suite "FormalSAT-Verified LazyCell & OnceLock State Machines" {
             try cell.commitInitialize(42)
             let v: u64 = try cell.tryGet()
             let same: u64 = try cell.getOrSet(999)
-            reentrantCaught && cell.isReady() && v == 42 && same == 42
+            reentrantCaught && cell.isReady && v == 42 && same == 42
         } catch _e {
             false
         }
@@ -331,7 +324,7 @@ suite "FormalSAT-Verified LazyCell & OnceLock State Machines" {
             } catch _e {
                 true
             }
-            rejected && !bad.isReady()
+            rejected && !bad.isReady
         } catch _e {
             false
         }
@@ -342,7 +335,7 @@ suite "FormalSAT-Verified LazyCell & OnceLock State Machines" {
 
     test "OnceLock enforces first-writer-wins immutability and non-mutating reads" {
         var lock: OnceLock = .()
-        let emptyValid: bool = !lock.isReady()
+        let emptyValid: bool = !lock.isReady
         let ok: bool = do {
             try lock.set(777)
             let v: u64 = try lock.get()
@@ -353,7 +346,7 @@ suite "FormalSAT-Verified LazyCell & OnceLock State Machines" {
                 true
             }
             let still777: u64 = try lock.get()
-            lock.isInitialized() && v == 777 && secondRejected && still777 == 777
+            lock.isInitialized && v == 777 && secondRejected && still777 == 777
         } catch _e {
             false
         }

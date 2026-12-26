@@ -11,6 +11,7 @@ use compiler.emit.c11_buf
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_collections
 use compiler.emit.llvm_computed
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_expr_init
 use compiler.emit.llvm_expr_p1
 use compiler.emit.llvm_ir_ty
@@ -154,8 +155,8 @@ pub struct LlvmAstHelpers {
     }
 
     pub static fun checkReservedTarget(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32, bst: inout Span<u32>) {
-        if (tok as usize) < tokens.count && TargetFactsEval.isTargetWord(src, tokens[tok as usize]) && bst.count >= 32 {
-            bst[31] +%= 1
+        if (tok as usize) < tokens.count && TargetFactsEval.isTargetWord(src, tokens[tok as usize]) {
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.runtimeTargetFact(), tok: tok)
         }
     }
 
@@ -165,7 +166,7 @@ pub struct LlvmAstHelpers {
         }
         let d = bst[32] as usize
         if d >= 16 {
-            bst[31] +%= 1
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.scopeLimit16(), tok: AstArena.nodeToken(ast, deferNode))
             return
         }
         bst[33 +% d] = (AstArena.nodeA(ast, deferNode) & 0x7FFF_FFFF) | ((AstArena.nodeAux(ast, deferNode) & 1) << 31)

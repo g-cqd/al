@@ -1,7 +1,7 @@
 /// NIST FIPS 203 ML-KEM constant-time modular ring arithmetic (`Z_3329`, `proven`, zero heap).
 ///
 /// ```al
-/// expect(MLKEM.modulusQ() == 3329 && MLKEM.ringDegree() == 256)
+/// expect(MLKEM.modulusQ == 3329 && MLKEM.ringDegree == 256)
 /// expect(MLKEM.addModuloQ(3320, 20) == 11)
 /// expect(MLKEM.multiplyModuloQ(100, 40) == 671)
 /// ```
@@ -13,8 +13,7 @@ pub struct MLKEM: Sendable {
     /// FIPS 203 prime modulus `q = 3329` (`13 * 2^8 + 1`).
     ///
     /// @req(FIPS-203)
-    pub static fun modulusQ() -> u32
-    spec {
+    pub static var modulusQ: u32 spec {
         effects no_alloc, no_recursion
         ensures result == 3329
     } { 3329 }
@@ -22,8 +21,7 @@ pub struct MLKEM: Sendable {
     /// FIPS 203 polynomial ring degree `n = 256`.
     ///
     /// @req(FIPS-203)
-    pub static fun ringDegree() -> usize
-    spec {
+    pub static var ringDegree: usize spec {
         effects no_alloc, no_recursion
         ensures result == 256
     } { 256 }
@@ -182,8 +180,8 @@ suite "NIST FIPS 203 ML-KEM Constant-Time Modular Ring Arithmetic" {
                 polyValid = false
             }
         }
-        expect(MLKEM.modulusQ() == 3329)
-        expect(MLKEM.ringDegree() == 256)
+        expect(MLKEM.modulusQ == 3329)
+        expect(MLKEM.ringDegree == 256)
         expect(a == 171)
         expect(s == 3129)
         expect(m == 3)

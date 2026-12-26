@@ -141,7 +141,7 @@ pub struct HTMLSanitizer: Sendable {
         let body: u32 = HTMLSanitizer.findTopLevelBody(doc, tree, maxSiblings: maxSiblings)
         let estCap: u64 = (doc.sourceLength() +% (doc.scratchCount() as u64)) *% 6 +% 256
         let out = MarkupBuffer(capacity: estCap)
-        if !tree.isValid() || !out.isValid() || body == HTMLSanitizer.siblingCapExceeded {
+        if !tree.isValid || !out.isValid || body == HTMLSanitizer.siblingCapExceeded {
             return out
         }
         let root: u32 = body != MarkupNodeID.none ? body : 0
@@ -159,7 +159,7 @@ pub struct HTMLSanitizer: Sendable {
             )
         }
         HTMLSanitizer.closeUnwound(doc, tree, closeStack, &closeTop, untilDepth: 0, into: out)
-        if cur != MarkupNodeID.none || out.didOverflow() {
+        if cur != MarkupNodeID.none || out.didOverflow {
             out.clear()
         }
         out
@@ -213,8 +213,8 @@ suite "al.std.text.markup.sanitize AemiHTML HTMLScriptEscape & mXSS-safe HTMLSan
         let c1: MarkupBuffer = HTMLSanitizer.sanitize(p1)
         let c2: MarkupBuffer = HTMLSanitizer.sanitize(p2)
         let c3: MarkupBuffer = HTMLSanitizer.sanitize(p3)
-        let idem1: MarkupBuffer = unsafe { HTMLSanitizer.sanitizeBytes(c1.rawBytes(), length: c1.byteCount()) }
-        let idem3: MarkupBuffer = unsafe { HTMLSanitizer.sanitizeBytes(c3.rawBytes(), length: c3.byteCount()) }
+        let idem1: MarkupBuffer = unsafe { HTMLSanitizer.sanitizeBytes(c1.rawBytes(), length: c1.byteCount) }
+        let idem3: MarkupBuffer = unsafe { HTMLSanitizer.sanitizeBytes(c3.rawBytes(), length: c3.byteCount) }
         expect(escOK)
         expect(!c1.containsLower("onclick"))
         expect(!c1.containsLower("javascript:"))
@@ -236,7 +236,7 @@ suite "al.std.text.markup.sanitize AemiHTML HTMLScriptEscape & mXSS-safe HTMLSan
         )
         let rejected: MarkupBuffer = HTMLSanitizer.sanitizeDocumentBounded(doc, allowDataImages: false, maxSiblings: 2)
         let accepted: MarkupBuffer = HTMLSanitizer.sanitizeDocumentBounded(doc, allowDataImages: false, maxSiblings: 16)
-        expect(rejected.byteCount() == 0)
+        expect(rejected.byteCount == 0)
         expect(accepted.containsLower("<p>safe</p>"))
     }
 

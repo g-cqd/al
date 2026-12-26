@@ -77,8 +77,8 @@ pub struct MenuEntry: Sendable {
         )
     }
 
-    /// Returns `true` when this entry is an actionable (enabled, non-separator) command.
-    pub fun isActionable() -> bool {
+    /// `true` when this entry is an actionable (enabled, non-separator) command.
+    pub var isActionable: bool {
         if !self.enabled || self.actionID == MenuAction.none {
             return false
         }
@@ -264,7 +264,7 @@ pub linear struct MenuBar {
         }
         for rawIdx in 0..(count as usize) {
             let entry: MenuEntry = self.entryAt(rawIdx as u32)
-            if entry.isActionable() && entry.shortcut.matches(keyCode: keyCode, modifiers: modifiers) {
+            if entry.isActionable && entry.shortcut.matches(keyCode: keyCode, modifiers: modifiers) {
                 return entry.actionID
             }
         }

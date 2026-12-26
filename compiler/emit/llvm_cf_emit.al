@@ -7,6 +7,7 @@ proven mod compiler.emit.llvm_cf_emit
 
 use compiler.ast.arena
 use compiler.emit.llvm_builder
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_expr_p4
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
@@ -107,8 +108,8 @@ pub struct LlvmCfEmit {
 
     /// Emits short-circuit (`&&` / `||`) left-hand branch, writing `[predL, lRight, lEnd]` into `outMeta`.
     pub static fun beginShortCircuit(rawL: LlvmVal, isAnd: bool, ir: inout Span<u64>, bst: inout Span<u32>, outMeta: inout Span<u32>) {
-        if rawL.ty.id != 1 && bst.count >= 32 {
-            bst[31] +%= 1
+        if rawL.ty.id != 1 {
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonBoolLogicOp(), tok: 0xFFFF_FFFF)
         }
         let lv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rawL, to: LlvmTy.i1())
         outMeta[0] = bst.count >= 30 ? bst[29] : 0xFFFF_FFFF
@@ -120,8 +121,8 @@ pub struct LlvmCfEmit {
 
     /// Finishes short-circuit (`&&` / `||`) right-hand coercion and closing `phi2`.
     pub static fun endShortCircuit(rawR: LlvmVal, isAnd: bool, _ meta: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        if rawR.ty.id != 1 && bst.count >= 32 {
-            bst[31] +%= 1
+        if rawR.ty.id != 1 {
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonBoolLogicOp(), tok: 0xFFFF_FFFF)
         }
         let rv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rawR, to: LlvmTy.i1())
         let predR: u32 = bst.count >= 30 ? bst[29] : meta[1]

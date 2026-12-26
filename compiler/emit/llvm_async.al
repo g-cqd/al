@@ -13,6 +13,7 @@ proven mod compiler.emit.llvm_async
 
 use compiler.ast.arena
 use compiler.emit.llvm_builder
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_raii
@@ -238,9 +239,7 @@ pub struct LlvmAsync {
         }
         let qIdx = bst[184] as usize
         if qIdx >= 16 {
-            if bst.count >= 32 {
-                bst[31] = bst[31] +% 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.scopeLimit16(), tok: AstArena.nodeToken(ast, node))
             return
         }
         let asyncId: u32 = bst[183]

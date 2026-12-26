@@ -8,6 +8,7 @@ use compiler.emit.llvm_ast_helpers
 use compiler.emit.llvm_async
 use compiler.emit.llvm_bin_pack
 use compiler.emit.llvm_builder
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_expr_init
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
@@ -27,14 +28,14 @@ pub struct LlvmBinEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, ownerToken: u32, functionNode: u32, bst: inout Span<u32>
     ) {
-        if !ConstCheck.isValidConstant(src, tokens, ast, extra, syms, symCount: bst[25], moduleRoot: bst[23], ownerToken: ownerToken, functionNode: functionNode) && bst.count >= 32 {
-            bst[31] +%= 1
+        if !ConstCheck.isValidConstant(src, tokens, ast, extra, syms, symCount: bst[25], moduleRoot: bst[23], ownerToken: ownerToken, functionNode: functionNode) {
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.invalidConstDecl(), tok: AstArena.nodeToken(ast, functionNode))
         }
     }
 
     private static fun checkTargetReserved(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32, bst: inout Span<u32>) {
-        if (tok as usize) < tokens.count && TargetFactsEval.isTargetWord(src, tokens[tok as usize]) && bst.count >= 32 {
-            bst[31] +%= 1
+        if (tok as usize) < tokens.count && TargetFactsEval.isTargetWord(src, tokens[tok as usize]) {
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.runtimeTargetFact(), tok: tok)
         }
     }
 

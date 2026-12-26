@@ -377,21 +377,15 @@ pub struct LlvmExprP1 {
         sym != 0xFFFF_FFFF ? LlvmComputedOps.emitGetter(&ir, &bst, &cpool, syms, sym: sym, key: callKey[0], recv: base) : none
     }
 
-    /// Resolves the `Self` type token to the enclosing type's name token (`bst[28]`); other tokens are returned as is.
+    /// Resolves `Target.*` facts and primitive static properties (`u32.maxValue`, `f32.infinity`, etc.).
     pub static fun lowerTargetMember(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
         let fk: u32 = TargetFactsEval.targetMemberKind(src, tokens, ast, node: node)
-        if fk == 0 {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
-        }
+        if fk == 0 { return LlvmPrimProps.tryEmitStaticProp(src, tokens, ast, node: node, &ir, &bst) }
         let tc: u32 = bst.count >= 80 ? bst[79] : 0
-        if fk == 4 {
-            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), TargetFactsEval.activeScalar(4, targetCode: tc))
-        }
-        if fk == 5 {
-            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), TargetFactsEval.activeScalar(5, targetCode: tc))
-        }
+        if fk == 4 { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), TargetFactsEval.activeScalar(4, targetCode: tc)) }
+        if fk == 5 { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), TargetFactsEval.activeScalar(5, targetCode: tc)) }
         // Target.os/arch/environment as a runtime value, or unknown/minimumOS fact -> fail loud rc=22.
         LlvmEmitErr.record(&bst, code: LlvmEmitErr.runtimeTargetFact(), tok: AstArena.nodeToken(ast, node))
         LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
@@ -470,9 +464,9 @@ pub struct LlvmExprP1 {
             return LlvmExprP1.lowerObjectField(src, tokens, ast, extra, syms, lvars, base, baseN: baseN, btok: btok, mtok: mtok, &ir, &bst)
         }
         let primV: LlvmVal = LlvmPrimProps.tryEmitMemberProp(src, tokens, base: base, mtok: mtok, &ir, &bst)
-        if primV.ty.id != 0 {
-            return primV
-        }
+        if primV.ty.id != 0 { return primV }
+        let rawV: LlvmVal = LlvmPrimProps.tryEmitEnumRawValue(src, tokens, ast, extra, syms, lvars, base, baseN: baseN, btok: btok, mtok: mtok, &ir, &bst)
+        if rawV.ty.id != 0 { return rawV }
         LlvmExprP1.lowerSpanMember(src, tokens, base, mtok: mtok, &ir, &bst)
     }
 

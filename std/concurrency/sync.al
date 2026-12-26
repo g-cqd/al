@@ -106,13 +106,8 @@ pub struct LockSpy: Lockable {
     pub mutating fun unlock()
     spec { requires self.releases < 0xFFFFFFFF } { self.releases += 1 }
 
-    /// Returns `true` when every recorded `lock()` has been matched by an `unlock()`.
-    ///
-    /// @returns `true` iff `acquisitions == releases`.
-    pub fun isBalanced() -> bool
-    spec { ensures result == (self.acquisitions == self.releases) } {
-        self.acquisitions == self.releases
-    }
+    /// `true` when every recorded `lock()` has been matched by an `unlock()` (`acquisitions == releases`).
+    pub var isBalanced: bool { self.acquisitions == self.releases }
 }
 
 /// Bounded counting semaphore (`Semaphore`) backed directly by Darwin `dispatch_semaphore`
@@ -213,12 +208,12 @@ suite "Lockable, Mutex, LockSpy, Semaphore & Barrier" {
     test "Mutex and LockSpy satisfy Lockable protocol and balanced acquisition tracking" {
         var spy = LockSpy()
         spy.lock()
-        let heldUnbalanced: bool = !spy.isBalanced()
+        let heldUnbalanced: bool = !spy.isBalanced
         spy.unlock()
         expect(Mutex<u32>.canAcquire(held: 1, next: 2))
         expect(!LockSpy.canAcquire(held: 2, next: 1))
         expect(heldUnbalanced)
-        expect(spy.isBalanced())
+        expect(spy.isBalanced)
         expect(spy.acquisitions == 1)
     }
 

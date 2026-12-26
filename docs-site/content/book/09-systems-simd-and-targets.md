@@ -64,9 +64,9 @@ test "VeriGate SIMD, constant-time tag, @export(C) & Target facts execute cleanl
 }
 ```
 
-## Controlled `unsafe` & Typed `*T` Pointers
+## Controlled `unsafe`, Typed `*T` Pointers, `extern "C"` & OS Sandboxing
 
-Low-level memory allocations and C FFI are confined strictly to `unsafe { ... }` blocks or functions declaring `effects unsafe`. Prefer typed `*T` pointers (`.rawPtr`, `*p`, `p[i]`) over raw `u64` addresses, and wrap allocations inside a `linear struct` (like `PacketLease` in Chapter 5) so callers remain 100% safe.
+Low-level memory allocations and C FFI are confined strictly to `unsafe { ... }` blocks or functions declaring `effects unsafe`. Prefer typed `*T` pointers (`.rawPtr`, `*p`, `p[i]`, `Span(ptr, count:)`, `unsafe { ptr[lo..hi] }`) over raw `u64` addresses, use `extern "C" { ... }` blocks or `al import-c <header.h>` for foreign C declarations, emit matching headers with `--emit-header <out.h>`, and wrap allocations inside a `linear struct` (like `PacketLease` in Chapter 5) so callers remain safe. Build and test invocations can be confined under OS-enforced sandboxing (`--sandbox=strict|auto|off|loopback`) backed by `std/sandbox/` (macOS Seatbelt SBPL via `std/lisp/` and Linux Landlock LSM + seccomp-bpf).
 
 ## Multi-Target & Shared Library Emission
 

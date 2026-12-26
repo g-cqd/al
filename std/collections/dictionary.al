@@ -6,7 +6,7 @@
 /// var d = Dictionary<u64, u64>()
 /// d.set(7, 70)
 /// d.set(9, 90)
-/// expect(d.count() == 2 && d.getOr(7, fallback: 0) == 70 && d.contains(9))
+/// expect(d.count == 2 && d.getOr(7, fallback: 0) == 70 && d.contains(9))
 /// d.release()
 /// ```
 proven mod al.std.collections.dictionary
@@ -125,16 +125,14 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
         Dictionary<K, V>.hashKey(key, seed0: self.seed0, seed1: self.seed1)
     }
 
-    /// Returns the number of entries currently stored in this `Dictionary<K, V>`.
-    pub fun count() -> usize spec { ensures result == self.entryCount } { self.entryCount }
+    /// Number of entries currently stored in this `Dictionary<K, V>`.
+    pub var count: usize { self.entryCount }
 
-    /// Returns `true` when this `Dictionary<K, V>` contains zero entries.
-    pub fun isEmpty() -> bool spec { ensures result == (self.entryCount == 0) } {
-        self.entryCount == 0
-    }
+    /// `true` when this `Dictionary<K, V>` contains zero entries.
+    pub var isEmpty: bool { self.entryCount == 0 }
 
-    /// Returns the current backing bucket count (`0` until first insertion on lazy `empty()`).
-    pub fun capacity() -> usize { self.ctrlPtr == 0 ? 0 : (self.bucketMask +% 1) }
+    /// Current backing bucket count (`0` until first insertion on lazy init).
+    pub var capacity: usize { self.ctrlPtr == 0 ? 0 : (self.bucketMask +% 1) }
 
     private static fun findSlot(_ kp: u64, _ cp: u64, mask: usize, seed0: u64, seed1: u64, key: K) -> usize {
         let bucketCount: usize = mask +% 1
@@ -396,7 +394,7 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
             let vBytes: u64 = (cap as u64) *% (vStride > 0 ? vStride : 1)
             let totalBytes: u64 = Dictionary<K, V>.valuesOffset(cap) +% vBytes
             var raw: Span<u8> = unsafe {
-                UnsafeRawBuffer.makeSpan<u8>(self.ctrlPtr as Str, totalBytes)
+                Span(self.ctrlPtr as *u8, count: totalBytes as usize)
             }
             ConstantTime.wipe(&raw)
             unsafe { UnsafeRawBuffer.free(self.ctrlPtr) }

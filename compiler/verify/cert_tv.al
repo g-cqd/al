@@ -6,7 +6,7 @@
 /// proof verification (`SatRup.proveXorInvolutionCertified`).
 proven mod compiler.verify.cert_tv
 
-use compiler.verify.sat_rup
+use compiler.tcb.sat_core
 
 /// Stateless LLVM IR SSA evaluator and translation validator.
 pub struct CertTv {
@@ -467,7 +467,7 @@ pub struct CertTv {
             if wRc != 0 { return wRc }
             if bits > 8 { chk[0] +%= 15 }
         }
-        let rupOk: bool = BvVerify.proveXorInvolutionCertified()
+        let rupOk: bool = TcbSatCore.proveXorInvolutionCertified()
         outStats[0] = chk[0]
         outStats[1] = rupOk ? 1 : 0
         rupOk ? 0 : 2

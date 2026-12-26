@@ -365,6 +365,7 @@ pub struct DriverCli {
         fileMeta[32_780] = (preMeta[0] & 0xFFFF_FFFF) as u32
         fileMeta[32_781] = (preMeta[0] >> 32) as u32
         fileMeta[32_784] = preMeta[2] as u32
+        fileMeta[32_791] = srcPool.count as u32
         var diagCtx = Span<u64>(stack: 16)
         diagCtx[0] = fileCount as u64
         diagCtx[1] = order.rawPtr as u64
@@ -436,7 +437,7 @@ pub struct DriverCli {
         DriverPar.beginLlvmPreload(modeCode: modeCode, &preThread, &preBuf)
         var pathPool = Span<u8>.allocate(count: 524_288)
         var pathOffs = Span<u32>.allocate(count: 4096)
-        var srcPool = Span<u8>.allocate(count: 48_000_000)
+        var srcPool = Span<u8>.allocate(count: DriverDiag.resolveSrcPoolCap(cArgc: cArgc, isAuto: parsed[0] != 0))
         var srcMeta = Span<u32>.allocate(count: 8192)
         var order = Span<u32>.allocate(count: 4096)
         let nFiles: usize = parsed[0] != 0

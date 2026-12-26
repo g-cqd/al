@@ -251,7 +251,7 @@ pub struct AstProtocolParser {
     }
 
     private static fun isDefaultFunStop(_ src: Span<u8>, _ cur: u64, k: u8) -> bool {
-        k == 4 || k == 3 || k == 34 || AstProtocolParser.isAxiomWord(src, cur)
+        k == 4 || k == 3 || k == 12 || k == 34 || AstProtocolParser.isAxiomWord(src, cur)
     }
 
     private static fun stepDefaultFunScan(_ src: Span<u8>, _ tokens: Span<u64>, pos: usize, paren: inout Span<u32>) -> u32 {
@@ -368,4 +368,28 @@ test "AstProtocolParser parses an empty protocol declaration with its name token
     st[1] = 1
     let p: u32 = AstProtocolParser.parseProtocol(src, toks, &ast, &extra, &st)
     expect(AstArena.nodeKind(ast, p) == AstKind.protocolDeclaration() && AstArena.nodeToken(ast, p) == 1 && st[0] == 4)
+
+    // Regression: bodyless `fun` requirement followed by `var prop: T { get }` must NOT be mistaken for a default method!
+    let src2: Span<u8> = "protocol P { fun f() -> u32 var x: u32 { get } }"
+    var t2 = Span<u64>(stack: 16)
+    t2[0] = ((25 as u64) << 56) | ((8 as u64) << 32) | 0
+    t2[1] = ((25 as u64) << 56) | ((1 as u64) << 32) | 9
+    t2[2] = ((33 as u64) << 56) | ((1 as u64) << 32) | 11
+    t2[3] = ((4 as u64) << 56) | ((3 as u64) << 32) | 13
+    t2[4] = ((25 as u64) << 56) | ((1 as u64) << 32) | 17
+    t2[5] = ((35 as u64) << 56) | ((1 as u64) << 32) | 18
+    t2[6] = ((36 as u64) << 56) | ((1 as u64) << 32) | 19
+    t2[7] = ((72 as u64) << 56) | ((2 as u64) << 32) | 21
+    t2[8] = ((25 as u64) << 56) | ((3 as u64) << 32) | 24
+    t2[9] = ((12 as u64) << 56) | ((3 as u64) << 32) | 28
+    t2[10] = ((25 as u64) << 56) | ((1 as u64) << 32) | 32
+    t2[11] = ((41 as u64) << 56) | ((1 as u64) << 32) | 33
+    t2[12] = ((25 as u64) << 56) | ((3 as u64) << 32) | 35
+    t2[13] = ((33 as u64) << 56) | ((1 as u64) << 32) | 39
+    t2[14] = ((25 as u64) << 56) | ((3 as u64) << 32) | 41
+    t2[15] = ((34 as u64) << 56) | ((1 as u64) << 32) | 45
+    var st2 = Span<u32>(stack: 8)
+    st2[1] = 1
+    let p2: u32 = AstProtocolParser.parseProtocol(src2, t2, &ast, &extra, &st2)
+    expect(AstArena.nodeKind(ast, p2) == AstKind.protocolDeclaration() && st2[3] == 0)
 }

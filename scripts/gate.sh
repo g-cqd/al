@@ -181,6 +181,7 @@ step_tests() {
 step_conformance() {
   ensure_al
   bash conformance/run-all.sh
+  AL_BIN="$AL" bash scripts/test_protocol_oracles.sh
 }
 
 step_cache() {
@@ -241,6 +242,7 @@ step_sanitizers() {
   ensure_al
   bash scripts/test_sanitizers.sh
   bash scripts/test_concurrency_san.sh
+  AL_BIN="$AL" bash scripts/test_c11_diff.sh
 }
 
 T_TOTAL_START=$SECONDS

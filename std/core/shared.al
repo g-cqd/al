@@ -35,9 +35,8 @@ pub linear struct Shared<T>: Releasable {
         Shared<T>(rawAddr: addr)
     }
 
-    /// Returns `true` when this handle points to a live shared cell.
-    pub fun isValid() -> bool
-    spec { effects no_alloc, no_recursion } {
+    /// `true` when this handle points to a live shared cell.
+    pub var isValid: bool spec { effects no_alloc, no_recursion } {
         self.rawAddr != 0
     }
 
@@ -47,7 +46,7 @@ pub linear struct Shared<T>: Releasable {
             return 0
         }
         unsafe {
-            let cell: Span<u64> = UnsafeRawBuffer.makeSpan<u64>(self.rawAddr as Str, 2)
+            let cell: Span<u64> = Span(self.rawAddr as *u64, count: 2)
             UnsafeRawBuffer.atomicLoad(cell, at: 0)
         }
     }
@@ -66,7 +65,7 @@ pub linear struct Shared<T>: Releasable {
             unsafe { UnsafeRawBuffer.trap() }
         }
         unsafe {
-            var cell: Span<u64> = UnsafeRawBuffer.makeSpan<u64>(self.rawAddr as Str, 2)
+            var cell: Span<u64> = Span(self.rawAddr as *u64, count: 2)
             let prev: u64 = UnsafeRawBuffer.atomicLoad(cell, at: 0)
             if prev == 0 || prev >= 0x7FFF_FFFF_FFFF_FFFF {
                 UnsafeRawBuffer.trap()
@@ -82,7 +81,7 @@ pub linear struct Shared<T>: Releasable {
             return
         }
         unsafe {
-            var cell: Span<u64> = UnsafeRawBuffer.makeSpan<u64>(self.rawAddr as Str, 2)
+            var cell: Span<u64> = Span(self.rawAddr as *u64, count: 2)
             let prev: u64 = UnsafeRawBuffer.atomicLoad(cell, at: 0)
             if prev <= 1 {
                 UnsafeRawBuffer.atomicStore(&cell, at: 0, 0)
@@ -99,7 +98,7 @@ pub linear struct Shared<T>: Releasable {
 
 test "Shared<T> provides cycle-free immutable reference-counted sharing with deterministic cleanup" {
     let s1: Shared<u64> = Shared<u64>(1337)
-    expect(s1.isValid() && s1.strongCount() == 1 && s1.get() == 1337)
+    expect(s1.isValid && s1.strongCount() == 1 && s1.get() == 1337)
     let s2: Shared<u64> = s1.clone()
     let s3: Shared<u64> = s2.clone()
     expect(s1.strongCount() == 3 && s2.get() == 1337 && s3.get() == 1337)

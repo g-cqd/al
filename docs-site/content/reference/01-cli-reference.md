@@ -42,6 +42,7 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 | `al doc` | `al doc [--auto] [--check\|--verify\|--sync\|--sync-check] <file_or_dir> [-o <out.md>]` | Extracts public API docs (`--check`), verifies fenced/HTML `al` code blocks (`--verify`), and syncs `<!-- al:snippet ... -->` blocks (`--sync`, `--sync-check`) |
 | `al audit` | `al audit [--auto] [--strict-ct] [--export-smt] [--boundaries [--json] [--binary <exe>]] [--caps al.toml] <file_or_dir>` | Runs security, constant-time, FFI/trust-boundary + post-link binary symbol (`--binary`), and `al.toml` `[capabilities]`/`ffi_symbols` audits |
 | `al bindgen` | `al bindgen [--c-header\|--python] <file.al> [-o <out>]` | Generates C header (`.h`) or Python `ctypes` bindings for `@export("C")` functions |
+| `al import-c` | `al import-c <header.h> [-o <out.al>]` | Parses a C header and generates typed `extern "C" { ... }` `al` bindings |
 | `al profile` | `al profile [--prove\|--static] [--asm] [--json] [--auto] <file\|bin>` | Reports DiffGraph/Octagon proof discharge (`--prove`), static cost (`--static`), and post-compile silicon `brk`/`udiv`/SIMD telemetry (`--asm --json`) |
 | `al map` | `al map [--sig] [--deps] [--auto] <file_or_dir>` | Emits compact module/signature outline and dependency graph for rapid codebase navigation |
 | `al show` | `al show [--callers] [--auto] <symbol> <file_or_dir>` | Inspects a symbol's declaration, signature, and call sites across the workspace |
@@ -75,6 +76,8 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 | `--cert-tpde` | `build` | Zero-LLVM TCB certified build through the single-pass TPDE backend |
 | `--split-secrets-dmp` | `build`, `build-obj` | Enables Apple Silicon M1–M4 DMP secret-store splitting |
 | `--shared` | `build` | Links a dynamic shared library (Mach-O `.dylib` on macOS, ELF `.so` on Linux) for C/FFI consumers |
+| `--emit-header <out.h>` | `build`, `build-obj` | Emits a C11 header declaring all `@export("C")` entry points alongside the compiled artifact |
+| `--sandbox=strict\|auto\|off\|loopback` | `build`, `run`, `test`, `verify`, `check` | Confines compilation and test execution under OS-enforced sandboxing (macOS Seatbelt SBPL / Linux Landlock LSM + seccomp-bpf) |
 | `--fp-mode=ieee\|ftz` | `build`, `build-obj` | Selects strict IEEE-754 floating point (`ieee`) or flush-to-zero (`ftz`) denormal mode |
 | `--check-ffi-preconditions` | `build`, `build-obj` | Emits runtime precondition guards at `@export("C")` FFI entry boundaries |
 | `--whole-program` | `build`, `build-obj` | Enables whole-program internalization and cross-module inlining |
@@ -121,7 +124,8 @@ For textual LLVM IR or portable ANSI C11, use the dedicated `al emit-llvm` and `
 | `seed/bootstrap.sh` | `bash seed/bootstrap.sh build/al` | Reproducible zero-Swift bootstrap from `seed/al_seed.c.gz` (`Stage-1 == Stage-2`) |
 | `seed/verify_ddc.sh` | `bash seed/verify_ddc.sh` | 3-Compiler Wheeler Diverse Double-Compiling (`Apple Clang == LLVM Clang == GCC == Stage-2`) |
 | `compiler/selfhost_verify.sh` | `bash compiler/selfhost_verify.sh` | Full `al` `compiler/` self-host, RUP proofs, cross-target & ORC LLJIT gate |
-| `conformance/run-all.sh` | `bash conformance/run-all.sh` | `al` conformance gate across 21 core wire/protocol modules (ZERO Swift) |
+| `conformance/run-all.sh` | `bash conformance/run-all.sh` | `al` conformance gate across 21 core wire/protocol modules (zero Swift) |
+| `scripts/test_protocol_oracles.sh` | `bash scripts/test_protocol_oracles.sh` | Differential oracle suite (`ScalarCodec` vs C11 `strtod`/`strtof`, RFC 9535 `JSONPath`, RFC 7541 `HPACK`, HTTP/1.1 & `ChunkedCodec` prefix monotonicity, `TOML`, `RFC3339`) |
 
 > **CLI Coverage:** All CLI subcommands, flags, targets (`arm64`, `arm64-ios`, `arm64-iossim`, `x86_64`, `wasm32`, `metal-air`), and translation-validation certification commands (`al cert-llvm`, `al build --cert-llvm`, `al cert-asm`, `al build --cert-tpde`) are implemented in `compiler/driver/`.
 

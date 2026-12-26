@@ -32,8 +32,8 @@ test "Deque, Set, OrderedSet, OrderedDictionary, MinHeap, MinMaxHeap, BTreeMap &
             bits.insert(k as usize)
         }
     }
-    expect(dq.count() == 512 && s.count() == 512 && os.count() == 512 && od.count() == 512)
-    expect(mh.count() == 512 && mm.count() == 512 && bt.count() == 512 && bits.count() == 256)
+    expect(dq.count == 512 && s.count == 512 && os.count == 512 && od.count == 512)
+    expect(mh.count == 512 && mm.count == 512 && bt.count == 512 && bits.count == 256)
     expect(mm.minOr(999) == 0 && mm.maxOr(0) == 511 && bt.minKeyOr(999) == 0 && bt.maxKeyOr(0) == 511)
 
     // Pop first 64 sorted minimums from 4-ary MinHeap & verify exact ascending sequence 0..64
@@ -49,11 +49,11 @@ test "Deque, Set, OrderedSet, OrderedDictionary, MinHeap, MinMaxHeap, BTreeMap &
     for k in 0..100 {
         expect(s.remove(k as u64))
     }
-    expect(s.count() == 412)
+    expect(s.count == 412)
     for k in 0..100 {
         expect(s.insert(k as u64))
     }
-    expect(s.count() == 512)
+    expect(s.count == 512)
 
     dq.release()
     s.release()

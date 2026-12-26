@@ -33,11 +33,12 @@ pub struct DriverPar {
         let rawTests = (argPtr as *u64)[6] as u32
         let hasCache: bool = (rawTests & 0x8000_0000) != 0
         let totalTests: u32 = rawTests & 0x7FFF_FFFF
+        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[11]) as Str, 32_800) }
+        let srcCap: usize = (fileMeta[32_791] != 0) ? (fileMeta[32_791] as usize) : 67_108_864
         let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[7]) as Str, 4096) }
-        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(((argPtr as *u64)[8]) as Str, 48_000_000) }
+        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(((argPtr as *u64)[8]) as Str, srcCap) }
         let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[9]) as Str, 8192) }
         let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[10]) as Str, 8_388_608) }
-        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[11]) as Str, 32_800) }
         let binPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[12]) as Str, 33_554_432) }
         let binMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[13]) as Str, 8192) }
         var unitMeta: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[14]) as Str, 16_384) }

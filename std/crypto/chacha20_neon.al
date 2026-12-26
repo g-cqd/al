@@ -5,7 +5,7 @@
 /// scratch buffers on `n >= 192` and `n == 64` fast paths.
 ///
 /// ```al
-/// expect(ChaCha20Neon.fusedLeadBytes() == 192)
+/// expect(ChaCha20Neon.fusedLeadBytes == 192)
 /// ```
 proven mod al.std.crypto.chacha20_neon
 
@@ -16,8 +16,7 @@ use al.std.intrinsics.simd
 /// Hardware 4-block SOA NEON fused OTK + 4-way interleaved stream kernel with `target(scalar)` fallback.
 pub struct ChaCha20Neon: Sendable {
     /// Bytes encrypted alongside the 32-byte Poly1305 OTK in the first 4-block SOA pass (`192`).
-    pub static fun fusedLeadBytes() -> usize
-    spec {
+    pub static var fusedLeadBytes: usize spec {
         effects no_alloc, no_recursion
         ensures result == 192
     } { 192 }

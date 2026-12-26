@@ -41,7 +41,7 @@ pub linear struct BTreeMap: Releasable {
     }
 
     private mutating fun allocNode(isLeaf: bool) -> usize {
-        let id: usize = self.nodeCounts.count()
+        let id: usize = self.nodeCounts.count
         self.nodeCounts.append(0)
         self.nodeLeaf.append(isLeaf ? 1 : 0)
         for _i in 0..16 {
@@ -52,13 +52,11 @@ pub linear struct BTreeMap: Releasable {
         id
     }
 
-    /// Returns number of key-value pairs stored in sorted key order.
-    pub fun count() -> usize
-    spec { ensures result == self.entryCount } { self.entryCount }
+    /// Number of key-value pairs stored in sorted key order.
+    pub var count: usize { self.entryCount }
 
-    /// Returns `true` when the map is empty.
-    pub fun isEmpty() -> bool
-    spec { ensures result == (self.entryCount == 0) } { self.entryCount == 0 }
+    /// `true` when the map is empty.
+    pub var isEmpty: bool { self.entryCount == 0 }
 
     private fun findKeyInNode(_ node: usize, key: u64) -> usize {
         let cnt = self.nodeCounts.get(node) as usize
@@ -269,11 +267,11 @@ pub linear struct BTreeSet: Releasable {
     /// Creates an empty `BTreeSet`.
     pub init() { BTreeSet(inner: BTreeMap()) }
 
-    /// Returns number of unique keys in the set.
-    pub fun count() -> usize { self.inner.count() }
+    /// Number of unique keys in the set.
+    pub var count: usize { self.inner.count }
 
-    /// Returns `true` when the set is empty.
-    pub fun isEmpty() -> bool { self.inner.isEmpty() }
+    /// `true` when the set is empty.
+    pub var isEmpty: bool { self.inner.isEmpty }
 
     /// Inserts `key` in `O(log_16 n)`.
     pub mutating fun insert(_ key: u64) { self.inner.set(key, 1) }
@@ -293,16 +291,16 @@ pub linear struct BTreeSet: Releasable {
 
 test "BTreeMap and BTreeSet maintain sorted keys across multi-level splits and updates" {
     var bt = BTreeMap()
-    expect(bt.isEmpty() && bt.count() == 0)
+    expect(bt.isEmpty && bt.count == 0)
     // Insert 200 keys in pseudo-random order forcing multiple 128 B node splits + depth 3
     for i in 0..200 {
         let k: u64 = ((i as u64) *% 73 +% 19) % 200
         bt.set(k, k *% 10 +% 3)
     }
-    expect(bt.count() == 200 && bt.minKeyOr(999) == 0 && bt.maxKeyOr(0) == 199)
+    expect(bt.count == 200 && bt.minKeyOr(999) == 0 && bt.maxKeyOr(0) == 199)
     // Update existing keys & verify all 200 lookups
     bt.set(42, 4242)
-    expect(bt.count() == 200 && bt.getOr(42, fallback: 0) == 4242)
+    expect(bt.count == 200 && bt.getOr(42, fallback: 0) == 4242)
     for k in 0..200 {
         let expected: u64 = (k as u64) == 42 ? 4242 : ((k as u64) *% 10 +% 3)
         expect(bt.containsKey(k as u64) && bt.getOr(k as u64, fallback: 0) == expected)
@@ -315,6 +313,6 @@ test "BTreeMap and BTreeSet maintain sorted keys across multi-level splits and u
     bs.insert(10)
     bs.insert(90)
     bs.insert(10)
-    expect(bs.count() == 3 && bs.contains(50) && bs.minOr(0) == 10 && bs.maxOr(0) == 90)
+    expect(bs.count == 3 && bs.contains(50) && bs.minOr(0) == 10 && bs.maxOr(0) == 90)
     bs.release()
 }

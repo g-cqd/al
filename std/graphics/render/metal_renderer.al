@@ -248,7 +248,7 @@ pub struct MetalUIRenderer: Sendable {
         if commandCapacity == 0 || commandCapacity > 65_536 {
             return
         }
-        let rawCount: u32 = displayList.count()
+        let rawCount: u32 = displayList.count
         let count: u32 = rawCount <= commandCapacity ? rawCount : commandCapacity
         if count == 0 {
             return

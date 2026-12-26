@@ -43,16 +43,13 @@ pub protocol SpanIterable<Element> {
 /// without requiring a separate stateful `Iterator` wrapper (borrowing `for x in coll` lowers directly to indexed loops).
 pub protocol Collection<Element>: Sequence {
     associatedtype Element
-    fun count() -> usize
+    var count: usize { get }
     subscript(self, _ index: usize) -> Element
 }
 
 extend Collection {
-    /// Returns `true` when the collection contains zero elements.
-    pub fun isEmpty() -> bool
-    spec { effects no_alloc, no_recursion } {
-        self.count() == 0
-    }
+    /// `true` when the collection contains zero elements.
+    pub var isEmpty: bool { self.count == 0 }
 }
 
 /// A `Collection` supporting in-place element mutation via `coll[index] = value`.

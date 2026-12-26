@@ -7,6 +7,7 @@ use compiler.emit.llvm_ast_helpers
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_collections
 use compiler.emit.llvm_computed
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_expr_init
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
@@ -79,9 +80,7 @@ pub struct LlvmAstAssign {
         let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, btok, lvars, bst)
         let isPlace: bool = si.ty.id == 6 || si.reg < 0x10000
         if setSym == 0xFFFF_FFFF || !isPlace || AstArena.nodeKind(ast, AstArena.nodeA(ast, lhs)) != AstKind.ident() {
-            if bst.count >= 32 {
-                bst[31] +%= 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.readOnlyPropertyAssign(), tok: mtok)
             return true
         }
         let ptr = LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType())
@@ -314,8 +313,8 @@ pub struct LlvmAstAssign {
         if aw == 1 {
             LlvmObjOps.markLastLvarAtomic32(&lvars, bst)
         }
-        else if aw == 2 && bst.count >= 32 {
-            bst[31] +%= 1
+        else if aw == 2 {
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.unsupportedRawOrAtomic(), tok: otok)
         }
     }
 

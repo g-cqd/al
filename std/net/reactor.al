@@ -239,8 +239,8 @@ pub struct Reactor: Sendable {
 pub linear struct KqueueReactor: Releasable {
     let kqueueDescriptor: i32
 
-    /// Returns the underlying OS `kqueue(2)` file descriptor.
-    pub fun rawFileDescriptor() -> i32 spec { ensures result == self.kqueueDescriptor } {
+    /// Underlying OS `kqueue(2)` file descriptor.
+    pub var rawFileDescriptor: i32 spec { ensures result == self.kqueueDescriptor } {
         self.kqueueDescriptor
     }
 

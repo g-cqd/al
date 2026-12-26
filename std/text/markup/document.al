@@ -130,8 +130,8 @@ pub linear struct MarkupDocument {
         }
     }
 
-    /// Returns `true` when tape, scratch, and metadata allocations succeeded.
-    pub fun isValid() -> bool { self.tape != 0 && self.scratch != 0 && self.meta != 0 }
+    /// `true` when tape, scratch, and metadata allocations succeeded.
+    pub var isValid: bool { self.tape != 0 && self.scratch != 0 && self.meta != 0 }
 
     /// Number of 64-bit slots recorded on the tape.
     pub fun slotCount() -> u32 {
@@ -329,7 +329,7 @@ suite "MarkupDocument Linear Tape & Bounds-Checked Attribute Queries" {
             let _i1: u32 = try doc.pushSlot(nameSlot)
             let _i2: u32 = try doc.pushSlot(attrKey)
             let _i3: u32 = try doc.pushSlot(attrVal)
-            expect(doc.isValid() && doc.slotCount() == 4)
+            expect(doc.isValid && doc.slotCount() == 4)
             expect(doc.rangeEquals(doc.elementNameSlot(0), "div"))
             expect(doc.rangeEquals(doc.findAttributeValue(tokenIdx: 0, "Id", caseInsensitive: false), "Val"))
             expect(doc.rangeEquals(doc.findAttributeValue(tokenIdx: 0, "id", caseInsensitive: true), "Val"))

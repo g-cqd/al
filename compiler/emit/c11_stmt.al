@@ -5,6 +5,7 @@ use compiler.ast.arena
 use compiler.emit.c11_buf
 use compiler.emit.c11_expr
 use compiler.emit.c11_expr_ops
+use compiler.emit.c11_prop
 use compiler.emit.c11_raii
 use compiler.parser.cursor
 use compiler.sema.symbols
@@ -52,9 +53,7 @@ pub struct C11StmtEmit {
         let armOffset = AstArena.nodeB(ast, node) as usize
         let armN = AstArena.nodeAux(ast, node) as usize
         for i in 0..armN {
-            if armOffset +% i >= extra.count {
-                break
-            }
+            if armOffset +% i >= extra.count { break }
             let arm: u32 = extra[armOffset +% i]
             let patternN = AstArena.nodeAux(ast, arm) as usize
             let patternOffset = AstArena.nodeA(ast, arm) as usize
@@ -66,17 +65,13 @@ pub struct C11StmtEmit {
                 for j in 0..patternN {
                     C11Buf.putIndent(&out, &cur)
                     C11Buf.putW(&out, &cur, 0x2065736163, len: 5)
-                    if patternOffset +% j < extra.count {
-                        C11ExprEmit.emitExpression(src, tokens, ast, extra, extra[patternOffset +% j], &out, &cur)
-                    }
+                    if patternOffset +% j < extra.count { C11ExprEmit.emitExpression(src, tokens, ast, extra, extra[patternOffset +% j], &out, &cur) }
                     C11Buf.putW(&out, &cur, 0x0A3A, len: 2)
                 }
                 C11Buf.putIndent(&out, &cur)
                 C11Buf.putW(&out, &cur, 0x0A7B, len: 2)
             }
-            C11StmtEmit.emitBlockBody(
-                src, tokens, ast, extra, AstArena.nodeB(ast, arm), tailReturn: tailReturn, &out, &cur
-            )
+            C11StmtEmit.emitBlockBody(src, tokens, ast, extra, AstArena.nodeB(ast, arm), tailReturn: tailReturn, &out, &cur)
             C11Buf.putIndent(&out, &cur)
             C11Buf.putW(&out, &cur, 0x61657262207D, len: 6)
             C11Buf.putW(&out, &cur, 0x0A3B6B, len: 3)
@@ -169,6 +164,12 @@ pub struct C11StmtEmit {
         }
         if ik == AstKind.castExpression() {
             return C11Buf.putTypeNode(src, tokens, ast, AstArena.nodeB(ast, eff), &out, &cur)
+        }
+        let mOwner: u32 = C11Prop.inferExprOwnerTok(src, tokens, ast, cur, node: eff)
+        if mOwner != 0xFFFF_FFFF {
+            C11Buf.putToken(src, tokens, mOwner, &out, &cur)
+            inferredOwner[0] = mOwner
+            return SemaTy.typeUser()
         }
         C11Buf.putCType(&out, &cur, SemaTy.typeU64())
         SemaTy.typeU64()

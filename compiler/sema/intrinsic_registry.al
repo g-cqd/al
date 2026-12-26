@@ -35,7 +35,7 @@ pub struct IntrinsicRegistry {
     pub static fun ownerAtomic() -> u8 spec { effects no_alloc, no_recursion } { 8 }
     pub static fun ownerSpan() -> u8 spec { effects no_alloc, no_recursion } { 9 }
     pub static fun ownerMutex() -> u8 spec { effects no_alloc, no_recursion } { 10 }
-    pub static fun ownerSemaphore() -> u8 spec { effects no_alloc, no_recursion } { 11 }
+    pub static fun ownerSimd8() -> u8 spec { effects no_alloc, no_recursion } { 11 }
     pub static fun ownerTaskGroup() -> u8 spec { effects no_alloc, no_recursion } { 12 }
     pub static fun ownerObjC() -> u8 spec { effects no_alloc, no_recursion } { 13 }
 
@@ -106,10 +106,10 @@ pub struct IntrinsicRegistry {
         h
     }
 
-    /// Returns `true` iff `ownerKind` is one of the 8 closed builtin intrinsic namespaces checked for `E0412`.
+    /// Returns `true` iff `ownerKind` is one of the 9 closed builtin intrinsic namespaces checked for `E0412`.
     pub static fun isClosedIntrinsicOwner(_ ownerKind: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        ownerKind >= 1 && ownerKind <= 8
+        (ownerKind >= 1 && ownerKind <= 8) || ownerKind == 11
     }
 
     private static fun bytesEqual(_ a: Span<u8>, aOff: usize, aLen: usize, _ b: Span<u8>) -> bool
@@ -139,7 +139,7 @@ pub struct IntrinsicRegistry {
     spec { effects no_alloc, no_recursion } {
         if IntrinsicRegistry.bytesEqual(src, aOff: off, aLen: len, b"Span") { return 9 }
         if IntrinsicRegistry.bytesEqual(src, aOff: off, aLen: len, b"Mutex") { return 10 }
-        if IntrinsicRegistry.bytesEqual(src, aOff: off, aLen: len, b"Semaphore") { return 11 }
+        if IntrinsicRegistry.bytesEqual(src, aOff: off, aLen: len, b"Simd8") { return 11 }
         if IntrinsicRegistry.bytesEqual(src, aOff: off, aLen: len, b"TaskGroup") { return 12 }
         IntrinsicRegistry.bytesEqual(src, aOff: off, aLen: len, b"ObjC") ? 13 : 0
     }
@@ -170,7 +170,7 @@ pub struct IntrinsicRegistry {
     spec { effects no_alloc, no_recursion } {
         if ownerHash == IntrinsicRegistry.hashBytes(b"Span", off: 0, len: 4) { return 9 }
         if ownerHash == IntrinsicRegistry.hashBytes(b"Mutex", off: 0, len: 5) { return 10 }
-        if ownerHash == IntrinsicRegistry.hashBytes(b"Semaphore", off: 0, len: 9) { return 11 }
+        if ownerHash == IntrinsicRegistry.hashBytes(b"Simd8", off: 0, len: 5) { return 11 }
         if ownerHash == IntrinsicRegistry.hashBytes(b"TaskGroup", off: 0, len: 9) { return 12 }
         ownerHash == IntrinsicRegistry.hashBytes(b"ObjC", off: 0, len: 4) ? 13 : 0
     }
@@ -197,7 +197,11 @@ pub struct IntrinsicRegistry {
     }
 
     private static fun simd2Catalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
-        b"zero:1:0:0:0:0\nsplat:1:1:1:0:0\nmake:1:2:2:0:0\nload:1:2:2:0:0\nstore:2:2:2:0:0\nlane:2:1:1:0:0\nadd:2:1:1:0:0\nsub:2:1:1:0:0\nxor:2:1:1:0:0\nand:2:1:1:0:0\nor:2:1:1:0:0\nshl:2:1:1:0:0\nshr:2:1:1:0:0\nbswap:2:0:0:0:0\nswap:2:0:0:0:0\nblend_hl:2:1:1:0:0\nzip_lo:2:1:1:0:0\nzip_hi:2:1:1:0:0\nas_simd4:2:0:0:0:0\numlal_lo:2:2:2:0:0\numlal_hi:2:2:2:0:0\nblamka:2:1:1:0:0\nxar:2:2:2:0:0\neor3:2:2:2:0:0\npmull:2:1:1:4:0\npmull_hi:2:1:1:4:0\nreduce_add:2:0:0:0:0\nreduce_or:2:0:0:0:0\nreduce_xor:2:0:0:0:0\nall_zero:2:0:0:0:0\nany_nonzero:2:0:0:0:0\n"
+        b"zero:1:0:0:0:0\nsplat:1:1:1:0:0\nmake:1:2:2:0:0\nload:1:2:2:0:0\nstore:2:2:2:0:0\nlane:2:1:1:0:0\nadd:2:1:1:0:0\nsub:2:1:1:0:0\nmul:2:1:1:0:0\ndiv:2:1:1:0:0\nxor:2:1:1:0:0\nand:2:1:1:0:0\nor:2:1:1:0:0\nshl:2:1:1:0:0\nshr:2:1:1:0:0\nbswap:2:0:0:0:0\nswap:2:0:0:0:0\nblend_hl:2:1:1:0:0\nzip_lo:2:1:1:0:0\nzip_hi:2:1:1:0:0\nas_simd4:2:0:0:0:0\numlal_lo:2:2:2:0:0\numlal_hi:2:2:2:0:0\nblamka:2:1:1:0:0\nxar:2:2:2:0:0\neor3:2:2:2:0:0\npmull:2:1:1:4:0\npmull_hi:2:1:1:4:0\nreduce_add:2:0:0:0:0\nreduce_or:2:0:0:0:0\nreduce_xor:2:0:0:0:0\nall_zero:2:0:0:0:0\nany_nonzero:2:0:0:0:0\n"
+    }
+
+    private static fun simd8Catalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
+        b"splat:1:1:1:0:0\nmake:1:8:8:0:0\nlane:2:1:1:0:0\nadd:2:1:1:0:0\nsub:2:1:1:0:0\nmul:2:1:1:0:0\nand:2:1:1:0:0\nor:2:1:1:0:0\nxor:2:1:1:0:0\n"
     }
 
     private static fun simd4Catalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
@@ -218,10 +222,6 @@ pub struct IntrinsicRegistry {
 
     private static fun mutexCatalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
         b"withLock:2:1:1:0:0\n"
-    }
-
-    private static fun semaphoreCatalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
-        b"create:1:1:1:0:0\nwait:2:0:0:0:0\ntryWait:2:0:0:0:0\nsignal:2:0:0:0:0\ndestroy:2:0:0:0:0\n"
     }
 
     private static fun taskGroupCatalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
@@ -245,7 +245,7 @@ pub struct IntrinsicRegistry {
             case 8 { IntrinsicRegistry.atomicCatalog() }
             case 9 { IntrinsicRegistry.spanCatalog() }
             case 10 { IntrinsicRegistry.mutexCatalog() }
-            case 11 { IntrinsicRegistry.semaphoreCatalog() }
+            case 11 { IntrinsicRegistry.simd8Catalog() }
             case 12 { IntrinsicRegistry.taskGroupCatalog() }
             case 13 { IntrinsicRegistry.objcCatalog() }
             default { b"" }

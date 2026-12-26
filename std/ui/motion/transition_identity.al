@@ -49,11 +49,11 @@ pub struct TransitionID: Sendable {
         TransitionID(raw: structuralId)
     }
 
-    /// `true` when this identity is valid and tracked (`raw != 0`, computed property).
+    /// `true` when this identity is valid and tracked (`raw != 0`).
     pub var valid: bool { self.raw != 0 }
 
-    /// Returns `true` when this identity is valid and tracked (`raw != 0`).
-    pub fun isValid() -> bool { self.raw != 0 }
+    /// `true` when this identity is valid and tracked (`raw != 0`).
+    pub var isValid: bool { self.raw != 0 }
 }
 
 /// Captured per-view geometry and shape metadata for one frame.
@@ -97,11 +97,11 @@ pub struct GeometrySnapshot: Sendable {
     /// Empty sentinel snapshot (`static var` enabling `let s: GeometrySnapshot = .emptySnapshot`).
     pub static var emptySnapshot: GeometrySnapshot { GeometrySnapshot.empty() }
 
-    /// `true` when this snapshot holds a valid recorded entry (`id != 0`, computed property).
+    /// `true` when this snapshot holds a valid recorded entry (`id != 0`).
     pub var valid: bool { self.id != 0 }
 
-    /// Returns `true` when this snapshot holds a valid recorded entry (`id != 0`).
-    pub fun isValid() -> bool { self.id != 0 }
+    /// `true` when this snapshot holds a valid recorded entry (`id != 0`).
+    pub var isValid: bool { self.id != 0 }
 }
 
 /// Zero-allocation double-buffered cross-frame geometry store (`O(1)` frame swap, bounded probing).
@@ -311,7 +311,7 @@ pub linear struct TransitionStore {
     pub fun matchedSource(namespaceId: u64, itemId: u64) -> GeometrySnapshot {
         let mid: u64 = TransitionID.explicit(namespaceId: namespaceId, itemId: itemId).raw
         let cur: GeometrySnapshot = self.current(id: mid)
-        if cur.isValid() {
+        if cur.isValid {
             return cur
         }
         self.previous(id: mid)
@@ -356,18 +356,18 @@ suite "al.std.ui.motion.transition_identity cross-frame store" {
         store.beginFrame()
         let expiredA: GeometrySnapshot = store.previous(id: sA.raw)
 
-        expect(sA.isValid())
-        expect(sB.isValid())
+        expect(sA.isValid)
+        expect(sB.isValid)
         expect(sA.raw != sB.raw)
         expect(resolved.raw == exp.raw)
         expect(ok1)
         expect(ok2)
-        expect(prevA.isValid())
-        expect(!currA.isValid())
-        expect(!expiredA.isValid())
+        expect(prevA.isValid)
+        expect(!currA.isValid)
+        expect(!expiredA.isValid)
         expect(FloatMath.isApproximatelyEqual(prevA.frame.x, 10.0, tolerance: 0.001))
         expect(prevA.symbolHash == 0xABCD)
-        expect(matched.isValid())
+        expect(matched.isValid)
         expect(FloatMath.isApproximatelyEqual(matched.radius, 30.0, tolerance: 0.001))
     }
 }

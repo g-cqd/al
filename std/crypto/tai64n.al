@@ -14,8 +14,7 @@ use al.std.core.endian
 /// TAI64N 12-byte big-endian timestamp encoder and constant-time comparator (`Donenfeld NDSS 2017 §5.1`).
 pub struct Tai64n: Sendable {
     /// TAI64 epoch offset (`2^62 + 10` seconds).
-    pub static fun epochOffset() -> u64
-    spec {
+    pub static var epochOffset: u64 spec {
         effects no_alloc, no_recursion
     } { 0x4000_0000_0000_000A }
 
@@ -26,7 +25,7 @@ pub struct Tai64n: Sendable {
         effects constant_time, no_alloc, no_recursion
         requires out12.count >= 12
     } {
-        let taiSec: u64 = unixSeconds +% Tai64n.epochOffset()
+        let taiSec: u64 = unixSeconds +% Tai64n.epochOffset
         let clampedNs: u32 = if nanos > 999_999_999 { 999_999_999 } else { nanos }
         let _w0: usize = Endian.storeBE64(&out12, at: 0, taiSec)
         let _w1: usize = Endian.storeBE32(&out12, at: 8, clampedNs)

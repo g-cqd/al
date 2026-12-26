@@ -128,9 +128,9 @@ pub local struct OutputRawSpan {
     pub fun filled() -> Span<u8>
     spec { effects no_alloc, no_recursion } {
         if self.dataPtr == 0 || self.writtenCount == 0 {
-            return unsafe { UnsafeRawBuffer.makeSpan<u8>(0 as Str, 0) }
+            return unsafe { Span(0 as *u8, count: 0) }
         }
-        unsafe { UnsafeRawBuffer.makeSpan<u8>(self.dataPtr as Str, self.writtenCount) }
+        unsafe { Span(self.dataPtr as *u8, count: self.writtenCount) }
     }
 
     /// Uniform view alias of `filled()` over the `0..<count` initialized bytes.
@@ -170,7 +170,7 @@ pub local struct OutputRawSpan {
     pub mutating fun wipeAndReset()
     spec { effects no_alloc, no_recursion } {
         if self.dataPtr != 0 && self.writtenCount > 0 {
-            var live: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(self.dataPtr as Str, self.writtenCount) }
+            var live: Span<u8> = unsafe { Span(self.dataPtr as *u8, count: self.writtenCount) }
             ConstantTime.wipe(&live)
         }
         self.writtenCount = 0
@@ -234,9 +234,9 @@ pub local struct OutputSpan<T> {
     pub fun filled() -> Span<u64>
     spec { effects no_alloc, no_recursion } {
         if self.dataPtr == 0 || self.writtenCount == 0 {
-            return unsafe { UnsafeRawBuffer.makeSpan<u64>(0 as Str, 0) }
+            return unsafe { Span(0 as *u64, count: 0) }
         }
-        unsafe { UnsafeRawBuffer.makeSpan<u64>(self.dataPtr as Str, self.writtenCount) }
+        unsafe { Span(self.dataPtr as *u64, count: self.writtenCount) }
     }
 
     /// Uniform view alias of `filled()`.
@@ -272,7 +272,7 @@ pub local struct OutputSpan<T> {
     spec { effects no_alloc, no_recursion } {
         if self.dataPtr != 0 && self.writtenCount > 0 {
             let stride: u64 = unsafe { UnsafeRawBuffer.stride<T>() }
-            var live: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(self.dataPtr as Str, self.writtenCount *% (stride as usize)) }
+            var live: Span<u8> = unsafe { Span(self.dataPtr as *u8, count: self.writtenCount *% (stride as usize)) }
             ConstantTime.wipe(&live)
         }
         self.writtenCount = 0

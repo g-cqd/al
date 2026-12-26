@@ -147,11 +147,11 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         self.isInline() ? self.inlineLen() : self.byteCount
     }
 
-    /// Returns `true` when this [[String]] contains zero UTF-8 bytes.
-    pub fun isEmpty() -> bool { self.count() == 0 }
+    /// `true` when this [[String]] contains zero UTF-8 bytes.
+    pub var isEmpty: bool { self.count() == 0 }
 
-    /// Returns the currently available byte capacity (`16` when inline SSO).
-    pub fun capacity() -> usize {
+    /// Currently available byte capacity (`16` when inline SSO).
+    pub var capacity: usize {
         self.isInline() ? 16 : self.byteCapacity
     }
 
@@ -181,8 +181,8 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     /// `Equatable` byte-for-byte equality (`a == b` and derived `a != b`).
     pub operator fun ==(self, _ other: String) -> bool
     spec { effects no_alloc, no_recursion } {
-        let n: usize = self.count()
-        if n != other.count() {
+        let n: usize = self.count
+        if n != other.count {
             return false
         }
         if self.isInline() && other.isInline() {
@@ -246,7 +246,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         if extra > 1_000_000_000 {
             throw .allocationFailed
         }
-        let cur: usize = self.count()
+        let cur: usize = self.count
         if cur > 1_000_000_000 - extra {
             throw .allocationFailed
         }
@@ -270,7 +270,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
 
     /// `ExpressibleByArrayLiteral` non-throwing byte append (`string.append(byte)`).
     pub mutating fun append(_ byte: u8) {
-        let cur: usize = self.count()
+        let cur: usize = self.count
         if cur >= 1_000_000_000 {
             return
         }
@@ -363,7 +363,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
 
     /// Returns the byte at `index`, throwing `StringError.indexOutOfBounds(index)` if out of range.
     pub fun byteAt(at index: usize) throws(StringError) -> u8 {
-        if index >= self.count() {
+        if index >= self.count {
             throw .indexOutOfBounds(index)
         }
         self[index]
@@ -371,7 +371,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
 
     /// Returns `true` when `needle` occurs at least once in this [[String]].
     pub fun containsByte(_ needle: u8) -> bool {
-        let n: usize = self.count()
+        let n: usize = self.count
         for i in 0..n {
             if self[i] == needle {
                 return true
@@ -383,7 +383,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     /// Counts how many segments are produced by splitting on `delimiter` (`1 + occurrences`).
     pub fun countSplits(by delimiter: u8) -> usize {
         var parts: usize = 1
-        let n: usize = self.count()
+        let n: usize = self.count
         for i in 0..n {
             if self[i] == delimiter {
                 parts +%= 1
@@ -394,7 +394,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
 
     /// Returns `true` when the contents match NUL-terminated `other` (bounded by `otherCount`) without reading past NUL.
     pub fun equalsString(_ other: Str, count otherCount: usize) -> bool {
-        if self.count() != otherCount {
+        if self.count != otherCount {
             return false
         }
         let raw = other as *u8
@@ -409,7 +409,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
 
     /// Feeds this string's UTF-8 bytes into `hasher` (`Hashable`).
     pub fun hash(into hasher: inout Hasher) {
-        let n: usize = self.count()
+        let n: usize = self.count
         hasher.combineU64(n as u64)
         for i in 0..n {
             hasher.combineU8(self[i])

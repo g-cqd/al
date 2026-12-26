@@ -297,7 +297,28 @@ spec {
     0
 }
 
-/// Scans an integer (`0x`, `0b`, decimal) or float literal; writes `26` or `27` to `kindOutput[0]`.
+/// Scans an optional scientific exponent `[eE][+-]?[0-9][0-9_]*`; returns `0` when absent/invalid.
+pub fun scanExponentEnd(_ src: Span<u8>, from i: usize) -> usize
+spec {
+    effects no_alloc, no_recursion
+    requires i <= src.count && src.count <= 1_000_000_000
+    ensures result == 0 || (result > i && result <= src.count)
+} {
+    let n: usize = src.count
+    if i >= n || (src[i] != 0x65 && src[i] != 0x45) {
+        return 0
+    }
+    var j: usize = i + 1
+    if j < n && (src[j] == 0x2B || src[j] == 0x2D) {
+        j += 1
+    }
+    if j >= n || !isDigit(src[j]) {
+        return 0
+    }
+    scanDecisionDigits(src, from: j + 1)
+}
+
+/// Scans an integer (`0x`, `0b`, decimal) or float literal (incl. `1e-8`, `1.5e+3`); writes `26` or `27` to `kindOutput[0]`.
 pub fun scanNumberEnd(_ src: Span<u8>, from start: usize, kindOutput: inout Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
@@ -310,10 +331,15 @@ spec {
     if radixEnd != 0 {
         return radixEnd
     }
-    let i: usize = scanDecisionDigits(src, from: start + 1)
+    var i: usize = scanDecisionDigits(src, from: start + 1)
     if i + 1 < n && src[i] == 0x2E && isDigit(src[i + 1]) {
         kindOutput[0] = 27
-        return scanDecisionDigits(src, from: i + 2)
+        i = scanDecisionDigits(src, from: i + 2)
+    }
+    let expEnd: usize = scanExponentEnd(src, from: i)
+    if expEnd != 0 {
+        kindOutput[0] = 27
+        return expEnd
     }
     i
 }
@@ -399,4 +425,10 @@ test "scanOpcodeEnd recognizes 4-char <=>, 3-char ==>, 2-char +%, and 1-char ope
     expect(scanOpcodeEnd(s3, from: 0, &k) == 2 && k[0] == 57)
     let s4: Span<u8> = "+ w"
     expect(scanOpcodeEnd(s4, from: 0, &k) == 1 && k[0] == 52)
+    let f1: Span<u8> = "1e-8"
+    expect(scanNumberEnd(f1, from: 0, &k) == 4 && k[0] == 27)
+    let f2: Span<u8> = "2.5E+10"
+    expect(scanNumberEnd(f2, from: 0, &k) == 7 && k[0] == 27)
+    let i1: Span<u8> = "1e_bad"
+    expect(scanNumberEnd(i1, from: 0, &k) == 1 && k[0] == 26)
 }

@@ -13,9 +13,9 @@ use al.std.crypto.sha512
 /// RFC 8032 Ed25519 signing and strict verification (`effects no_alloc, no_recursion`).
 pub struct Ed25519: Sendable {
     /// Public key size in bytes (`32`).
-    pub static fun publicKeyByteCount() -> usize spec { effects no_alloc, no_recursion; ensures result == 32 } { 32 }
+    pub static var publicKeyByteCount: usize spec { effects no_alloc, no_recursion; ensures result == 32 } { 32 }
     /// Signature size in bytes (`64`).
-    pub static fun signatureByteCount() -> usize spec { effects no_alloc, no_recursion; ensures result == 64 } { 64 }
+    pub static var signatureByteCount: usize spec { effects no_alloc, no_recursion; ensures result == 64 } { 64 }
 
     private static fun pointEncode(_ p: Span<u64>, out: inout Span<u8>)
     spec { effects no_alloc, no_recursion; requires p.count >= 20 && out.count >= 32 } {
@@ -240,7 +240,7 @@ suite "RFC 8032 §7.1 Ed25519 Official Test Vectors & Strict Malleability Reject
         var sig = Span<u8>(stack: 64)
         var msg = Span<u8>(stack: 1)
         Ed25519.publicKey(seed, &pk)
-        expect(Ed25519.publicKeyByteCount() == 32 && Ed25519.signatureByteCount() == 64)
+        expect(Ed25519.publicKeyByteCount == 32 && Ed25519.signatureByteCount == 64)
         expect(pk[0] == 0xd7 && pk[1] == 0x5a && pk[2] == 0x98 && pk[3] == 0x01 && pk[31] == 0x1a)
         Ed25519.sign(seed, msg, len: 0, &sig)
         expect(sig[0] == 0xe5 && sig[1] == 0x56 && sig[2] == 0x43 && sig[3] == 0x00 && sig[62] == 0x10 && sig[63] == 0x0b)

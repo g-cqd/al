@@ -1,7 +1,7 @@
 /// `al` POSIX BSD TCP sockets (`TCPListener`, `TCPStream`) with `poll(2)` readiness, typed `throws(NetError)`, and `FakeTransport`.
 ///
 /// ```al
-/// expect(FakeTransport.isFake() && FakeTransport.clampBacklog(0) == 1 && FakeTransport.clampBacklog(9999) == 4096)
+/// expect(FakeTransport.isFake && FakeTransport.clampBacklog(0) == 1 && FakeTransport.clampBacklog(9999) == 4096)
 /// ```
 proven mod al.std.net.tcp
 
@@ -26,7 +26,7 @@ pub enum NetError {
 /// Protocol seam separating real OS sockets ([[TCP]]) from deterministic in-memory
 /// fault-injectable network test doubles ([[FakeTransport]]).
 pub protocol SocketTransport {
-    static fun isFake() -> bool
+    static var isFake: bool { get }
     static fun clampBacklog(_ requested: i32) -> i32
     spec { ensures result >= 1 && result <= 4096 }
 }
@@ -36,13 +36,13 @@ pub linear struct TCPStream: Releasable, Sendable {
     let fileDescriptor: i32
     let peerPort: u16
 
-    /// Returns the underlying OS socket file descriptor.
-    pub fun rawFileDescriptor() -> i32 spec { ensures result == self.fileDescriptor } {
+    /// Underlying OS socket file descriptor.
+    pub var rawFileDescriptor: i32 spec { ensures result == self.fileDescriptor } {
         self.fileDescriptor
     }
 
-    /// Returns the remote peer TCP port associated with this stream.
-    pub fun port() -> u16 spec { ensures result == self.peerPort } { self.peerPort }
+    /// Remote peer TCP port associated with this stream.
+    pub var port: u16 spec { ensures result == self.peerPort } { self.peerPort }
 
     /// Connects a new linear [[TCPStream]] to `127.0.0.1:port`.
     pub static fun connectLoopback(port: u16) throws(NetError) -> TCPStream
@@ -113,8 +113,8 @@ pub linear struct TCPListener: Releasable, Sendable {
     let fileDescriptor: i32
     let localPort: u16
 
-    /// Returns the underlying listening OS socket file descriptor.
-    pub fun rawFileDescriptor() -> i32 spec { ensures result == self.fileDescriptor } {
+    /// Underlying listening OS socket file descriptor.
+    pub var rawFileDescriptor: i32 spec { ensures result == self.fileDescriptor } {
         self.fileDescriptor
     }
 
@@ -162,8 +162,8 @@ pub linear struct TCPListener: Releasable, Sendable {
 
 /// Live POSIX BSD TCP transport constants and helpers delegating to `POSIXNet`.
 pub struct TCP: SocketTransport, Sendable {
-    /// Returns `false` because [[TCP]] uses real OS sockets.
-    pub static fun isFake() -> bool spec { ensures result == false } { false }
+    /// `false` because [[TCP]] uses real OS sockets.
+    pub static var isFake: bool spec { ensures result == false } { false }
     /// IPv4 address family (`AF_INET = 2`).
     pub static let afInet: i32 = POSIXNet.afInet
     /// IPv6 address family (`AF_INET6 = 30`).
@@ -218,8 +218,8 @@ pub struct FakeTransport: SocketTransport {
     var bytesSent: usize
     var failNextSend: bool
 
-    /// Returns `true` because [[FakeTransport]] is an in-memory test double.
-    pub static fun isFake() -> bool spec { ensures result == true } { true }
+    /// `true` because [[FakeTransport]] is an in-memory test double.
+    pub static var isFake: bool spec { ensures result == true } { true }
 
     /// Clamps a listen backlog to safe POSIX bounds `[1, 4096]`.
     pub static fun clampBacklog(_ requested: i32) -> i32
@@ -278,8 +278,8 @@ suite "SocketTransport Protocol (Linear TCPListener/TCPStream + throws(NetError)
             }
         }
         try transport.recordSend(64)
-        expect(FakeTransport.isFake())
-        expect(!TCP.isFake())
+        expect(FakeTransport.isFake)
+        expect(!TCP.isFake)
         expect(TCP.afInet6 == 30 || TCP.afInet6 == 10)
         expect(TCP.sockDatagram == 2)
         expect(TCP.tcpNoDelay == 1)
@@ -300,8 +300,8 @@ suite "SocketTransport Protocol (Linear TCPListener/TCPStream + throws(NetError)
         let receivedCount: i64 = try server.receiveInto(&receiveBuffer, length: 10)
 
         expect(processIdentifier > 0)
-        expect(listener.rawFileDescriptor() >= 0)
-        expect(client.rawFileDescriptor() >= 0)
+        expect(listener.rawFileDescriptor >= 0)
+        expect(client.rawFileDescriptor >= 0)
         expect(listener.port() > 0)
         expect(sentCount == 10)
         expect(ready)

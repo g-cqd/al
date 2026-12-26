@@ -33,6 +33,9 @@ pub struct LlvmTy {
     pub static fun simd4() -> LlvmTy { LlvmTy(id: 21) }
     pub static fun simd2() -> LlvmTy { LlvmTy(id: 22) }
     pub static fun simd4F32() -> LlvmTy { LlvmTy(id: 40) }
+    /// Non-colliding 128-bit `Simd2<f64>` (`<2 x double>`) & `Simd8<u16>` (`<8 x i16>`, BSOTA-11 `IDX-C4`).
+    pub static fun simd2F64() -> LlvmTy { LlvmTy(id: 50) }
+    pub static fun simd8U16() -> LlvmTy { LlvmTy(id: 51) }
     /// Zero-global register `throws(E)` return aggregate `{ i64, i64, i1 }` (`val, err, isErr`).
     pub static fun regThrow() -> LlvmTy { LlvmTy(id: 44) }
     /// Compact exact-size register struct `[1 x i64]` (`8 B`, W7).
@@ -189,6 +192,8 @@ pub struct LlvmTy {
             case 43 { return LlvmTy.spanU16() }
             case 44 { return LlvmTy.spanI16() }
             case 45 { return LlvmTy.spanI8() }
+            case 50 { return LlvmTy.simd2F64() }
+            case 51 { return LlvmTy.simd8U16() }
             default { return LlvmTy.i64() }
         }
         LlvmTy.i64()

@@ -102,25 +102,11 @@ pub struct ByteRing {
     /// Free byte slots remaining before the ring is full.
     pub var freeBytes: usize { self.capacity -% (self.tail -% self.head) }
 
-    /// Returns the number of readable bytes currently buffered (`tail -% head`).
-    pub fun count() -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires self.capacity > 0 && (self.tail -% self.head) <= self.capacity
-        ensures result <= self.capacity
-    } {
-        self.tail -% self.head
-    }
+    /// Readable byte count currently buffered (`tail -% head`).
+    pub var count: usize { self.tail -% self.head }
 
-    /// Returns the number of free byte slots remaining before the ring is full.
-    pub fun available() -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires self.capacity > 0 && (self.tail -% self.head) <= self.capacity
-        ensures result <= self.capacity
-    } {
-        self.capacity -% (self.tail -% self.head)
-    }
+    /// Free byte slots remaining before the ring is full.
+    pub var available: usize { self.capacity -% (self.tail -% self.head) }
 
     /// Appends up to `length` bytes from `source[0..length)` into `buffer[0..capacity)`. Returns number of bytes written.
     ///
@@ -134,7 +120,7 @@ pub struct ByteRing {
     /// var dst: Span<u8> = Span<u8>(capacity: 3)
     /// let wrote: usize = ring.push(&storage, src, length: 3)
     /// let read: usize = ring.pop(storage, &dst, length: 3)
-    /// wrote == 3 && read == 3 && dst[0] == 65 && dst[2] == 67 && ring.count() == 0
+    /// wrote == 3 && read == 3 && dst[0] == 65 && dst[2] == 67 && ring.count == 0
     /// ```
     pub mutating fun push(buffer: inout Span<u8>, _ source: Span<u8>, length: usize) -> usize
     spec {

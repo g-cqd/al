@@ -1,7 +1,7 @@
 /// ```al
 /// let m: Meters = 1200
 /// let total: Meters = m + 300
-/// expect(total.toMillimeters().raw() == 1_500_000)
+/// expect(total.toMillimeters().raw == 1_500_000)
 /// ```
 proven mod al.std.core.units
 
@@ -56,11 +56,10 @@ pub struct Millimeters: Equatable, Comparable, Hashable, ExpressibleByIntegerLit
         Millimeters(value: mm)
     }
 
-    /// Returns raw millimeters.
+    /// Raw millimeters.
     ///
     /// @req(AVIONICS-001)
-    pub fun raw() -> u64
-    spec {
+    pub var raw: u64 spec {
         effects no_alloc, no_recursion
         ensures result == self.value
     } { self.value }
@@ -247,8 +246,7 @@ pub struct BasisPoints: Equatable, Comparable, Hashable, ExpressibleByIntegerLit
     /// Complement (`10_000 - self.value`) guaranteed never to underflow.
     ///
     /// @req(AVIONICS-003)
-    pub fun complement() -> u16
-    spec {
+    pub var complement: u16 spec {
         effects no_alloc, no_recursion
         requires self.value <= 10_000
         ensures result + self.value == 10_000
@@ -300,11 +298,10 @@ pub struct PortNumber: Equatable, Comparable, Hashable, ExpressibleByIntegerLite
         port >= 1
     }
 
-    /// Returns `true` for IANA privileged ports (`1..1023`).
+    /// `true` for IANA privileged ports (`1..1023`).
     ///
     /// @req(AVIONICS-004)
-    pub fun isPrivileged() -> bool
-    spec {
+    pub var isPrivileged: bool spec {
         effects no_alloc, no_recursion
         requires self.value >= 1
         ensures result == (self.value < 1024)
@@ -337,7 +334,7 @@ suite "Constrained Scalar Domains & Dimensional Physical Units" {
         let p8080: PortNumber = 8080
         expect(mm == 1_500_000)
         expect(us1 == us2)
-        expect(bps.complement() == 7500)
+        expect(bps.complement == 7500)
         expect(PortNumber.isValid(443))
         expect(!PortNumber.isValid(0))
         let httpsPort: PortNumber = .https
@@ -345,10 +342,10 @@ suite "Constrained Scalar Domains & Dimensional Physical Units" {
         let zeroM: Meters = .zero
         let zeroBps: BasisPoints = .zero
         let fullBps: BasisPoints = .full
-        expect(p443.isPrivileged())
-        expect(!p8080.isPrivileged())
+        expect(p443.isPrivileged)
+        expect(!p8080.isPrivileged)
         expect(p443 < p8080 && p443 == httpsPort && httpPort == 80)
-        expect(zeroM.isZero && zeroBps.isZero && fullBps.complement() == 0)
+        expect(zeroM.isZero && zeroBps.isZero && fullBps.complement == 0)
         var hu1 = Hasher(k0: 1, k1: 2)
         var hu2 = Hasher(k0: 1, k1: 2)
         p443.hash(into: &hu1)

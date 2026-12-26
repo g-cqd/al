@@ -6,6 +6,7 @@
 mod compiler.driver.al_capi_ops
 
 use compiler.driver.al_capi_decl
+use compiler.driver.al_capi_fnmap
 use compiler.driver.al_capi_names
 
 use compiler.abi.wire
@@ -27,12 +28,8 @@ pub struct DriverCapiOps {
     }
 
     private static fun isMmapOrMunmap(_ cname: Span<u8>) -> u32 {
-        if cname[0] != 109 {
-            return 0
-        }
-        if cname[1] == 109 && cname[2] == 97 && cname[3] == 112 && cname[4] == 0 {
-            return 1
-        }
+        if cname[0] != 109 { return 0 }
+        if cname[1] == 109 && cname[2] == 97 && cname[3] == 112 && cname[4] == 0 { return 1 }
         (cname[1] == 117 && cname[2] == 110 && cname[3] == 109 && cname[4] == 97 && cname[5] == 112 && cname[6] == 0) ? 2 : 0
     }
 
@@ -88,6 +85,7 @@ pub struct DriverCapiOps {
         let callee: u64 = DriverCapiOps.lookupOrDefineCallee(api, ct, ot: ot, nt: nt, cname)
         if callee == 0 {
             DriverDiagEmit.printUnresolvedCallee(ct, src, toks, cname, nt: nt)
+            DriverCapiFnMap.printDidYouMean(api, ct, cname)
             ct[22] +%= 1
             return 0
         }
@@ -370,6 +368,8 @@ pub struct DriverCapiOps {
         DriverCapiNames.buildFnName(src, toks, flags: 0, testId: 0, ownerTok: ot, nameTok: nt, renameMain: false, &cname)
         let callee: u64 = DriverCapiOps.lookupOrDefineCallee(api, ct, ot: ot, nt: nt, cname)
         if callee == 0 {
+            DriverDiagEmit.printUnresolvedCallee(ct, src, toks, cname, nt: nt)
+            DriverCapiFnMap.printDidYouMean(api, ct, cname)
             ct[22] +%= 1
         }
         callee

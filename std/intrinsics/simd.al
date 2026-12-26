@@ -33,6 +33,12 @@ pub struct Simd2<T> {
     /// Lane-wise wrapping subtraction.
     pub native "intrinsic" fun sub(_ other: Simd2<T>) -> Simd2<T>
 
+    /// Lane-wise multiplication (`Simd2<f64>`).
+    pub native "intrinsic" fun mul(_ other: Simd2<T>) -> Simd2<T>
+
+    /// Lane-wise IEEE-754 division (`Simd2<f64>`).
+    pub native "intrinsic" fun div(_ other: Simd2<T>) -> Simd2<T>
+
     /// Lane-wise bitwise XOR.
     pub native "intrinsic" fun xor(_ other: Simd2<T>) -> Simd2<T>
 
@@ -254,6 +260,13 @@ pub struct Simd16<T> {
 
     /// Packs MSB masks of 4 × 16-byte vectors (`self`, `b`, `c`, `d`) into a 64-bit bitmask (`u64`).
     pub native "intrinsic" fun movemask64(_ b: Simd16<u8>, _ c: Simd16<u8>, _ d: Simd16<u8>) -> u64
+}
+
+/// 128-bit hardware SIMD vector of eight `u16` lanes (`<8 x i16>`, BSOTA-11 `IDX-C4` / `t611`).
+/// Compiler lowers `Simd8<u16>` via `Simd8__{splat,make,lane,add,sub,mul,and,or,xor}` & `LlvmTy.simd8U16()` (`id=51`).
+pub struct Simd8<T> {
+    pub let lo: u64
+    pub let hi: u64
 }
 
 /// Hardware bit-manipulation intrinsics lowering to `@llvm.cttz`, `@llvm.ctlz`, `@llvm.ctpop`, `@llvm.bswap`, `@llvm.fshl`, `@llvm.fshr`, and ARM64 `PMULL`.

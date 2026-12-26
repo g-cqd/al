@@ -129,8 +129,8 @@ pub linear struct MarkupTree {
         }
     }
 
-    /// Returns `true` when the tree arena was allocated successfully.
-    pub fun isValid() -> bool { self.nodes != 0 && self.meta != 0 && self.cap > 0 }
+    /// `true` when the tree arena was allocated successfully.
+    pub var isValid: bool { self.nodes != 0 && self.meta != 0 && self.cap > 0 }
 
     /// Total number of nodes allocated in the arena (including root `0`).
     pub fun nodeCount() -> u32 {

@@ -14,20 +14,17 @@ pub struct SHA512: CryptographicDigest, Sendable {
     /// Digest size in bytes for SHA-512 (`64` bytes = 512 bits).
     ///
     /// @req(FIPS-180-4)
-    pub static fun digestByteCount() -> usize
-    spec { effects no_alloc, no_recursion; ensures result == 64 } { 64 }
+    pub static var digestByteCount: usize spec { effects no_alloc, no_recursion; ensures result == 64 } { 64 }
 
     /// Digest size in bytes for SHA-384 (`48` bytes = 384 bits).
     ///
     /// @req(FIPS-180-4)
-    pub static fun digestByteCount384() -> usize
-    spec { effects no_alloc, no_recursion; ensures result == 48 } { 48 }
+    pub static var digestByteCount384: usize spec { effects no_alloc, no_recursion; ensures result == 48 } { 48 }
 
     /// Block size in bytes (`128` bytes = 1024 bits).
     ///
     /// @req(FIPS-180-4)
-    pub static fun blockByteCount() -> usize
-    spec { effects no_alloc, no_recursion; ensures result == 128 } { 128 }
+    pub static var blockByteCount: usize spec { effects no_alloc, no_recursion; ensures result == 128 } { 128 }
 
     /// Constant-time 64-bit right rotation (`ROTR^n(x)`).
     @inline(always)
@@ -425,7 +422,7 @@ suite "FIPS 180-4 SHA-512 & SHA-384 Official NIST Test Vectors" {
         var msg = Span<u8>(stack: 1)
         var d = Span<u8>(stack: 64)
         SHA512.hash(msg, len: 0, &d)
-        expect(SHA512.digestByteCount() == 64 && SHA512.digestByteCount384() == 48 && SHA512.blockByteCount() == 128)
+        expect(SHA512.digestByteCount == 64 && SHA512.digestByteCount384 == 48 && SHA512.blockByteCount == 128)
         expect(d[0] == 0xcf && d[1] == 0x83 && d[2] == 0xe1 && d[3] == 0x35)
         expect(d[4] == 0x7e && d[5] == 0xef && d[6] == 0xb8 && d[7] == 0xbd)
         expect(d[60] == 0xf9 && d[61] == 0x27 && d[62] == 0xda && d[63] == 0x3e)

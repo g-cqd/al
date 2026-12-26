@@ -8,6 +8,8 @@ mod compiler.driver.al_capi_fnmap
 use compiler.abi.wire
 use compiler.driver.al_capi_names
 use compiler.driver.al_capi_rt
+use compiler.driver.al_capi_rt_core
+use compiler.driver.al_fs
 use compiler.emit.llvm_pco
 
 /// Function-declaration symbol map and Pass-A LLVM module registration helpers.
@@ -337,19 +339,121 @@ pub struct DriverCapiFnMap {
         var empty = Span<u64>(stack: 1)
         DriverCapiFnMap.declareFileFnsFiltered(api, ct, src, toks, bin, isShard: isShard, renameMain: renameMain, empty, useFilter: false)
     }
+
+    private static fun cstrLen(_ s: Span<u8>) -> usize {
+        var n: usize = 0
+        for n < s.count && s[n] != 0 limit 192 { n +%= 1 }
+        n
+    }
+
+    private static fun min3(_ a: u32, _ b: u32, _ c: u32) -> u32 {
+        let m: u32 = a <= b ? a : b
+        m <= c ? m : c
+    }
+
+    /// Computes Levenshtein edit distance bounded by 2 (`99` if `> 2` or lengths exceed 120).
+    pub static fun boundedEditDist(_ a: Span<u8>, aLen: usize, _ b: Span<u8>, bLen: usize) -> u32 {
+        let diff: usize = aLen >= bLen ? (aLen -% bLen) : (bLen -% aLen)
+        if diff > 2 || aLen > 120 || bLen > 120 { return 99 }
+        var prev = Span<u32>(stack: 128)
+        var cur = Span<u32>(stack: 128)
+        for j in 0..=bLen { prev[j] = j as u32 }
+        for i in 1..=aLen {
+            cur[0] = i as u32
+            var rowMin: u32 = cur[0]
+            for j in 1..=bLen {
+                let cost: u32 = a[i -% 1] == b[j -% 1] ? 0 : 1
+                let m1: u32 = DriverCapiFnMap.min3(prev[j] +% 1, cur[j -% 1] +% 1, prev[j -% 1] +% cost)
+                cur[j] = m1
+                if m1 < rowMin { rowMin = m1 }
+            }
+            if rowMin > 2 { return 99 }
+            for j in 0..=bLen { prev[j] = cur[j] }
+        }
+        prev[bLen]
+    }
+
+    /// Returns `true` iff `a` and `b` share an identical `Owner__` prefix before the first `__`.
+    pub static fun sharesOwnerPrefix(_ a: Span<u8>, aLen: usize, _ b: Span<u8>, bLen: usize) -> bool {
+        var sep: usize = 0
+        for i in 0..aLen {
+            if i +% 1 < aLen && a[i] == 95 && a[i +% 1] == 95 {
+                sep = i +% 2
+                break
+            }
+        }
+        if sep <= 2 || bLen < sep { return false }
+        for k in 0..sep {
+            if a[k] != b[k] { return false }
+        }
+        true
+    }
+
+    private static fun isInternalLlvmName(_ s: Span<u8>, len: usize) -> bool {
+        (len >= 5 && s[0] == 'l' && s[1] == 'l' && s[2] == 'v' && s[3] == 'm' && s[4] == '.')
+            || (len >= 5 && s[0] == '_' && s[1] == '_' && s[2] == 'a' && s[3] == 'l' && s[4] == '_')
+    }
+
+    private static fun scoreCandidate(_ target: Span<u8>, tLen: usize, _ cand: Span<u8>, cLen: usize) -> u32 {
+        if cLen == 0 || DriverCapiFnMap.isInternalLlvmName(cand, len: cLen) { return 99 }
+        let d: u32 = DriverCapiFnMap.boundedEditDist(target, aLen: tLen, cand, bLen: cLen)
+        if d > 0 && d <= 2 { return d }
+        DriverCapiFnMap.sharesOwnerPrefix(target, aLen: tLen, cand, bLen: cLen) ? 3 : 99
+    }
+
+    private static fun resolveGetValueName2() -> u64 {
+        let macDef: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0xFFFF_FFFF_FFFF_FFFE) }
+        let p1: u64 = DriverCapiRtCore.sym(macDef, "LLVMGetValueName2")
+        if p1 != 0 { return p1 }
+        DriverCapiRtCore.sym(unsafe { UnsafeRawBuffer.u64ToPointer(0) }, "LLVMGetValueName2")
+    }
+
+    /// Cold error-path helper: scans declared LLVM functions in `ct[18]` for edit distance `<= 2`
+    /// or matching `Owner__` prefix and prints `"  help: did you mean '...'?"` when found.
+    pub static fun printDidYouMean(_ api: Span<u64>, _ ct: Span<u64>, _ target: Span<u8>) {
+        let tLen: usize = DriverCapiFnMap.cstrLen(target)
+        if tLen == 0 || api.count < 103 || ct[18] == 0 { return }
+        let getName2: u64 = DriverCapiFnMap.resolveGetValueName2()
+        if getName2 == 0 { return }
+        var bestBuf = Span<u8>(stack: 192)
+        var bestScore: u32 = 99
+        var lenBox = Span<u64>(stack: 1)
+        var fnV: u64 = DriverCapiNames.c1(api[101], ct[18])
+        for fnV != 0 limit 16_384 {
+            let np: u64 = DriverCapiNames.c2(getName2, fnV, lenBox.rawPtr as u64)
+            let cLen = lenBox[0] as usize
+            if np != 0 && cLen > 0 && cLen < 190 {
+                let cand: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(np as Str, cLen) }
+                let sc: u32 = DriverCapiFnMap.scoreCandidate(target, tLen: tLen, cand, cLen: cLen)
+                if sc < bestScore {
+                    bestScore = sc
+                    for k in 0..cLen { bestBuf[k] = cand[k] }
+                    bestBuf[cLen] = 0
+                }
+            }
+            fnV = DriverCapiNames.c1(api[102], fnV)
+        }
+        if bestScore <= 3 {
+            DriverFS.printStr("  help: did you mean '")
+            DriverFS.printStr(bestBuf.ptr)
+            DriverFS.printStr("'?\n")
+        }
+    }
 }
 
-test "DriverCapiFnMap trap detection and qualified symbol hashing behave consistently" {
-    expect(DriverCapiFnMap.isTrapInst(8, aux: 0))
-    expect(DriverCapiFnMap.isTrapInst(24, aux: 1))
-    expect(!DriverCapiFnMap.isTrapInst(24, aux: 0))
-    expect(!DriverCapiFnMap.isTrapInst(5, aux: 0))
+test "DriverCapiFnMap trap detection, qualified hashing, and edit-distance suggestions work" {
+    expect(DriverCapiFnMap.isTrapInst(8, aux: 0) && DriverCapiFnMap.isTrapInst(24, aux: 1))
+    expect(!DriverCapiFnMap.isTrapInst(24, aux: 0) && !DriverCapiFnMap.isTrapInst(5, aux: 0))
     var n1 = Span<u8>(stack: 12)
     n1[0] = 65
     n1[1] = 95
     n1[2] = 95
     n1[3] = 102
     n1[4] = 0
-    let h1: u64 = DriverCapiFnMap.fnQualHash48(n1)
-    expect((h1 & 0x0001_0000_0000_0000) != 0)
+    expect((DriverCapiFnMap.fnQualHash48(n1) & 0x0001_0000_0000_0000) != 0)
+    expect(DriverCapiFnMap.boundedEditDist(b"Foo__bar", aLen: 8, b"Foo__baz", bLen: 8) == 1)
+    expect(DriverCapiFnMap.boundedEditDist(b"Foo__bar", aLen: 8, b"Foo__bars", bLen: 9) == 1)
+    expect(DriverCapiFnMap.boundedEditDist(b"Foo__bar", aLen: 8, b"CompletelyDiff", bLen: 14) == 99)
+    expect(DriverCapiFnMap.sharesOwnerPrefix(b"Foo__bar", aLen: 8, b"Foo__other", bLen: 10))
+    expect(!DriverCapiFnMap.sharesOwnerPrefix(b"Foo__bar", aLen: 8, b"Bar__other", bLen: 10))
 }

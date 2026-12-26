@@ -6,7 +6,7 @@
 /// ```al
 /// var s = Set<u64>()
 /// expect(s.insert(10) && s.insert(20) && !s.insert(10))
-/// expect(s.count() == 2 && s.contains(20))
+/// expect(s.count == 2 && s.contains(20))
 /// s.release()
 /// ```
 proven mod al.std.collections.set
@@ -127,13 +127,11 @@ pub linear struct Set<T>: Releasable {
         }
     }
 
-    /// Returns number of unique elements stored in the set.
-    pub fun count() -> usize
-    spec { ensures result == self.entryCount } { self.entryCount }
+    /// Number of unique elements stored in the set.
+    pub var count: usize { self.entryCount }
 
-    /// Returns `true` when the set contains zero elements.
-    pub fun isEmpty() -> bool
-    spec { ensures result == (self.entryCount == 0) } { self.entryCount == 0 }
+    /// `true` when the set contains zero elements.
+    pub var isEmpty: bool { self.entryCount == 0 }
 
     /// Returns `true` iff `value` is present in `O(1)` expected time.
     pub fun contains(_ value: T) -> bool {
@@ -441,14 +439,14 @@ pub linear struct Set<T>: Releasable {
 
 test "Set SwissTable insert, dedup, rehash, remove, tombstone reuse & set algebra work accurately" {
     var s = Set<u64>()
-    expect(s.isEmpty() && s.count() == 0)
+    expect(s.isEmpty && s.count == 0)
     for k in 0..64 {
         expect(s.insert(k as u64))
     }
-    expect(s.count() == 64 && !s.insert(17))
+    expect(s.count == 64 && !s.insert(17))
     expect(s.contains(0) && s.contains(63) && !s.contains(99))
-    expect(s.remove(17) && !s.remove(17) && s.count() == 63 && !s.contains(17))
-    expect(s.insert(17) && s.contains(17) && s.count() == 64)
+    expect(s.remove(17) && !s.remove(17) && s.count == 63 && !s.contains(17))
+    expect(s.insert(17) && s.contains(17) && s.count == 64)
 
     var sub = Set<u64>()
     let _a: bool = sub.insert(5)
@@ -475,14 +473,14 @@ test "Set SwissTable insert, dedup, rehash, remove, tombstone reuse & set algebr
     var inter: Set<u64> = b.intersection(&a)
     var diff: Set<u64> = a.subtracting(&b)
     var sym: Set<u64> = a.symmetricDifference(&b)
-    expect(uni.count() == 5 && uni.contains(1) && uni.contains(5))
-    expect(inter.count() == 2 && inter.contains(2) && inter.contains(3) && !inter.contains(1))
-    expect(diff.count() == 1 && diff.contains(1) && !diff.contains(2))
-    expect(sym.count() == 3 && sym.contains(1) && sym.contains(4) && sym.contains(5) && !sym.contains(2))
+    expect(uni.count == 5 && uni.contains(1) && uni.contains(5))
+    expect(inter.count == 2 && inter.contains(2) && inter.contains(3) && !inter.contains(1))
+    expect(diff.count == 1 && diff.contains(1) && !diff.contains(2))
+    expect(sym.count == 3 && sym.contains(1) && sym.contains(4) && sym.contains(5) && !sym.contains(2))
     a.formUnion(&b)
-    expect(a.count() == 5 && a.isSuperset(of: &b))
+    expect(a.count == 5 && a.isSuperset(of: &b))
     a.subtract(&b)
-    expect(a.count() == 1 && a.contains(1) && a.isDisjointWith(&b))
+    expect(a.count == 1 && a.contains(1) && a.isDisjointWith(&b))
     aCopy.release()
     uni.release()
     inter.release()
@@ -492,7 +490,7 @@ test "Set SwissTable insert, dedup, rehash, remove, tombstone reuse & set algebr
     b.release()
 
     s.clear()
-    expect(s.isEmpty() && !s.contains(5))
+    expect(s.isEmpty && !s.contains(5))
     sub.release()
     disj.release()
     s.release()

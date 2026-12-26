@@ -103,7 +103,7 @@ pub linear struct Framebuffer {
             return 0
         }
         let safeScale: f32 = FloatMath.max(FloatMath.sanitize(scale, fallback: 1.0), 0.25)
-        let commandCount = displayList.count() as usize
+        let commandCount = displayList.count as usize
         var shaded: u64 = 0
         for index in 0..commandCount {
             shaded +%= self.drawCommand(displayList, index as u32, damage: damage, scale: safeScale)

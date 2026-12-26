@@ -27,7 +27,7 @@ test "Stage 4 collections interoperate cleanly with Stage 7 for-await async stre
         mh.insert(v)
         bits.insert(v as usize)
     }
-    expect(dq.count() == 15 && seen.count() == 15 && bt.count() == 15 && mh.count() == 15 && bits.count() == 15)
+    expect(dq.count == 15 && seen.count == 15 && bt.count == 15 && mh.count == 15 && bits.count == 15)
     expect(mh.peekOr(0) == 10 && bt.minKeyOr(0) == 10 && bt.maxKeyOr(0) == 24 && bt.getOr(17, fallback: 0) == 34)
     expect(bits.nextSetBit(from: 0) == 10 && dq.popFrontOr(0) == 10 && dq.popBackOr(0) == 24)
 

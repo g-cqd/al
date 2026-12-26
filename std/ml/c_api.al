@@ -1,17 +1,22 @@
-/// Open-World Verified C-ABI Shared Library Bridge for Python / C / NumPy / PyTorch (`std/ml/c_api.al`).
+/// Zero-Copy Verified C-ABI Shared Library Bridge for Python / C / Swift / NumPy (`std/ml/c_api.al`, `t637`).
 ///
-/// Compiled via `al build --shared -O3 --check-ffi-preconditions --fp-mode=ftz --auto std/ml/c_api.al -o libal_ml.dylib`
-/// with auto-generated C header (`al bindgen --c-header std/ml/c_api.al -o al_ml.h`) and Python `ctypes` wrapper
-/// (`al bindgen --python std/ml/c_api.al -o al_ml.py`).
-///
-/// Uses `@export("C")` + `spec { requires ... }` so `--check-ffi-preconditions` enforces runtime FFI boundary
-/// preconditions automatically before entering `proven mod` `std/ml/*` kernels.
+/// Compiled via `al build --shared --emit-header=al_ml.h -O3 --auto std/ml/c_api.al -o libal_ml.dylib`.
+/// Uses Wave 17 zero-copy `@export("...")` `Span<T>` / `inout Span<T>` trampolines (automatic NULL, alignment,
+/// overflow/wraparound, and wraparound-proof pairwise subtraction disjointness guards + portable `AL_COUNTED_BY(n)`
+/// headers) so every exported ML kernel runs with **0 heap allocations, 0 copies, and 0 `unsafe` in its body**.
 ///
 /// ```al
-/// expect(alMlRmsNormF32(xPtr: 0, wPtr: 0, outPtr: 0, count: 4, eps: 0.00001) == 0)
-/// expect(alMlArgmaxCheckedF32(logitsPtr: 0, count: 4) == -1)
+/// var x = Span<f32>(stack: 4)
+/// var w = Span<f32>(stack: 4)
+/// var out = Span<f32>(stack: 4)
+/// x[0] = 3.0
+/// x[1] = 4.0
+/// w[0] = 1.0
+/// w[1] = 1.0
+/// expect(mlRmsNormF32(x, w, &out, eps: 0.00001) == 1)
+/// expect(mlArgmaxCheckedF32(x) == 1)
 /// ```
-mod al.std.ml.c_api
+proven mod al.std.ml.c_api
 
 use al.std.ml.dequant
 use al.std.ml.iquant
@@ -21,134 +26,100 @@ use al.std.ml.nn_ops
 use al.std.ml.sampling_spec
 use al.std.ml.sparse24
 
-/// C-ABI `RMSNorm`: normalizes `xPtr[0..count)` with `wPtr[0..count)` into `outPtr[0..count)`.
-/// Returns `1` on success, `0` on invalid pointer/count/eps.
-@export("C")
-pub fun alMlRmsNormF32(xPtr: u64, wPtr: u64, outPtr: u64, count: u64, eps: f32) -> i32
-spec { requires count <= 1_048_576 } {
-    if xPtr == 0 || wPtr == 0 || outPtr == 0 || count == 0 {
+/// Zero-copy C-ABI `RMSNorm`: normalizes `x[0..n)` with weights `w[0..n)` directly into `out[0..n)`.
+/// Returns `1` on success, `0` on invalid shapes or non-finite inputs (`0` heap allocs, `0` copies, `0` `unsafe`).
+@export("al_ml_rms_norm_f32")
+pub fun mlRmsNormF32(_ x: Span<f32>, _ w: Span<f32>, _ out: inout Span<f32>, eps: f32) -> i32
+spec { effects no_alloc, no_recursion } {
+    let n: usize = x.count
+    if n == 0 || n > 1_048_576 || w.count < n || out.count < n {
         return 0
     }
-    let n = count as usize
-    var x = Span<f32>(heap: n)
-    var w = Span<f32>(heap: n)
-    var out = Span<f32>(heap: n)
-    let xp = xPtr as *f32
-    let wp = wPtr as *f32
-    for i in 0..n {
-        x[i] = unsafe { xp[i] }
-        w[i] = unsafe { wp[i] }
-    }
-    let ok: bool = NnOps.rmsNorm(x, w, count: n, eps: eps, unitOffset: false, &out)
-    if !ok {
-        return 0
-    }
-    var op = outPtr as *f32
-    for i in 0..n {
-        unsafe { op[i] = out[i] }
-    }
-    1
+    NnOps.rmsNorm(x, w, count: n, eps: eps, unitOffset: false, &out) ? 1 : 0
 }
 
-/// C-ABI `Q4_0` dot product (`blocks` GGML 18-byte blocks against `f32` activations `xPtr`).
-@export("C")
-pub fun alMlDotQ4ZeroF32(wQ4Ptr: u64, xPtr: u64, blocks: u64) -> f32
-spec { requires blocks <= 262_144 } {
-    if wQ4Ptr == 0 || xPtr == 0 || blocks == 0 {
+/// Zero-copy C-ABI `Q4_0` dot product (`blocks` GGML 18-byte blocks against `f32` activations `x`).
+@export("al_ml_dot_q4_0_f32")
+pub fun mlDotQ4ZeroF32(_ w: Span<u8>, _ x: Span<f32>, blocks: usize) -> f32
+spec { effects no_alloc, no_recursion } {
+    if blocks == 0 || blocks > 262_144 || w.count < blocks *% 18 || x.count < blocks *% 32 {
         return 0.0
     }
-    let b = blocks as usize
-    var w = Span<u8>(heap: b *% 18)
-    var x = Span<f32>(heap: b *% 32)
-    let wp = wQ4Ptr as *u8
-    let xp = xPtr as *f32
-    for i in 0..(b *% 18) {
-        w[i] = unsafe { wp[i] }
-    }
-    for i in 0..(b *% 32) {
-        x[i] = unsafe { xp[i] }
-    }
-    BlockDequant.dotQ4ZeroF32(w, x, blocks: b)
+    BlockDequant.dotQ4ZeroF32(w, x, blocks: blocks)
 }
 
-/// C-ABI `IQ4_XS` dot product (`blocks` GGML 136-byte super-blocks = `256` non-linear weights each).
-@export("C")
-pub fun alMlDotIq4XsF32(wIq4Ptr: u64, xPtr: u64, blocks: u64) -> f32
-spec { requires blocks <= 65_536 } {
-    if wIq4Ptr == 0 || xPtr == 0 || blocks == 0 {
+/// Zero-copy C-ABI `IQ4_XS` dot product (`blocks` GGML 136-byte super-blocks = `256` weights each).
+@export("al_ml_dot_iq4_xs_f32")
+pub fun mlDotIq4XsF32(_ w: Span<u8>, _ x: Span<f32>, blocks: usize) -> f32
+spec { effects no_alloc, no_recursion } {
+    if blocks == 0 || blocks > 65_536 || w.count < blocks *% 136 || x.count < blocks *% 256 {
         return 0.0
     }
-    let b = blocks as usize
-    var w = Span<u8>(heap: b *% 136)
-    var x = Span<f32>(heap: b *% 256)
-    let wp = wIq4Ptr as *u8
-    let xp = xPtr as *f32
-    for i in 0..(b *% 136) {
-        w[i] = unsafe { wp[i] }
-    }
-    for i in 0..(b *% 256) {
-        x[i] = unsafe { xp[i] }
-    }
-    IQuant.dotIq4XsF32(w, x, blocks: b)
+    IQuant.dotIq4XsF32(w, x, blocks: blocks)
 }
 
-/// C-ABI fail-closed greedy `argmax` (`-1` if every logit is `-inf` or `NaN` — never silently emits `0`).
-@export("C")
-pub fun alMlArgmaxCheckedF32(logitsPtr: u64, count: u64) -> i64
-spec { requires count <= 1_048_576 } {
-    if logitsPtr == 0 || count == 0 {
+/// Zero-copy C-ABI fail-closed greedy `argmax` (`-1` on empty input or all-`-inf`/`NaN` logits).
+@export("al_ml_argmax_checked_f32")
+pub fun mlArgmaxCheckedF32(_ logits: Span<f32>) -> i64
+spec { effects no_alloc, no_recursion } {
+    if logits.count == 0 || logits.count > 1_048_576 {
         return -1
     }
-    let n = count as usize
-    var logits = Span<f32>(heap: n)
-    let lp = logitsPtr as *f32
-    for i in 0..n {
-        logits[i] = unsafe { lp[i] }
-    }
-    let pick: SampledToken = VerifiedSampler.argmaxChecked(logits, count: n)
+    let pick: SampledToken = VerifiedSampler.argmaxChecked(logits, count: logits.count)
     pick.hasToken ? (pick.tokenId as i64) : -1
 }
 
-/// C-ABI Qwen3.5/Mixtral MoE Top-K router: writes winning expert IDs to `outExpertsPtr` & normalized weights to `outWeightsPtr`.
+/// Zero-copy C-ABI Qwen3.5/Mixtral MoE Top-K router: writes winning expert IDs into `outExperts`
+/// and normalized weights into `outWeights` (`0` heap allocs for `<= 1024` experts, `0` copies, `0` `unsafe`).
 /// Returns `1` on success, `0` on `NaN`/`+inf`/all-`-inf`/invalid shape refusal.
-@export("C")
-pub fun alMlMoeRouteTopK(
-    logitsPtr: u64,
-    expertCount: u64,
-    topK: u64,
-    outExpertsPtr: u64,
-    outWeightsPtr: u64
+@export("al_ml_moe_route_topk")
+pub fun mlMoeRouteTopK(
+    _ logits: Span<f32>,
+    topK: usize,
+    _ outExperts: inout Span<u32>,
+    _ outWeights: inout Span<f32>
 ) -> i32
-spec { requires expertCount <= 4096 && topK <= 64 } {
-    if logitsPtr == 0 || outExpertsPtr == 0 || outWeightsPtr == 0 || expertCount == 0 || topK == 0 {
+spec { effects no_alloc, no_recursion } {
+    let eCnt: usize = logits.count
+    if eCnt == 0 || eCnt > 1024 || topK == 0 || topK > 64 || topK > eCnt
+        || outExperts.count < topK || outWeights.count < topK {
         return 0
     }
-    let eCnt = expertCount as usize
-    let k = topK as usize
-    var logits = Span<f32>(heap: eCnt)
-    var expBuf = Span<f32>(heap: eCnt)
-    var outE = Span<u32>(stack: 64)
-    var outW = Span<f32>(stack: 64)
-    let lp = logitsPtr as *f32
-    for i in 0..eCnt {
-        logits[i] = unsafe { lp[i] }
-    }
-    if !MoeRouter.routeTopK(logits, expertCount: eCnt, topK: k, normalizeTopK: true, &expBuf, &outE, &outW) {
-        return 0
-    }
-    var ep = outExpertsPtr as *u32
-    var wp = outWeightsPtr as *f32
-    for i in 0..k {
-        unsafe { ep[i] = outE[i] }
-        unsafe { wp[i] = outW[i] }
-    }
-    1
+    var expBuf = Span<f32>(stack: 1024)
+    MoeRouter.routeTopK(
+        logits, expertCount: eCnt, topK: topK, normalizeTopK: true, &expBuf, &outExperts, &outWeights
+    ) ? 1 : 0
 }
 
-test "C-ABI @export(\"C\") ML shared library exports compile cleanly and guard null/degenerate inputs" {
-    expect(alMlRmsNormF32(xPtr: 0, wPtr: 0, outPtr: 0, count: 4, eps: 0.00001) == 0)
-    expect(alMlArgmaxCheckedF32(logitsPtr: 0, count: 4) == -1)
-    expect(alMlMoeRouteTopK(logitsPtr: 0, expertCount: 8, topK: 2, outExpertsPtr: 0, outWeightsPtr: 0) == 0)
-    expect(alMlDotQ4ZeroF32(wQ4Ptr: 0, xPtr: 0, blocks: 1) == 0.0)
-    expect(alMlDotIq4XsF32(wIq4Ptr: 0, xPtr: 0, blocks: 1) == 0.0)
+suite "Zero-Copy @export(\"C\") ML Shared Library Bridge" {
+    test "mlRmsNormF32, mlArgmaxCheckedF32, mlMoeRouteTopK & quantized dot products run 0-alloc zero-copy" {
+        var x = Span<f32>(stack: 4)
+        var w = Span<f32>(stack: 4)
+        var out = Span<f32>(stack: 4)
+        x[0] = 1.0
+        x[1] = 2.0
+        x[2] = 5.0
+        x[3] = 3.0
+        w[0] = 1.0
+        w[1] = 1.0
+        w[2] = 1.0
+        w[3] = 1.0
+        expect(mlRmsNormF32(x, w, &out, eps: 0.00001) == 1 && out[2] > out[3] && out[3] > out[1])
+        expect(mlArgmaxCheckedF32(x) == 2)
+
+        // MoE Top-2 router: experts 2 (5.0) and 3 (3.0) win with normalized weights summing to ~1.0
+        var outE = Span<u32>(stack: 2)
+        var outW = Span<f32>(stack: 2)
+        expect(mlMoeRouteTopK(x, topK: 2, &outE, &outW) == 1)
+        expect(outE[0] == 2 && outE[1] == 3 && outW[0] > outW[1] && outW[0] + outW[1] > 0.99)
+
+        // Empty / mismatched shapes cleanly fail closed
+        var emptyF = Span<f32>(stack: 1)
+        var emptyU = Span<u8>(stack: 1)
+        expect(mlRmsNormF32(emptyF[0..0], w, &out, eps: 0.00001) == 0)
+        expect(mlArgmaxCheckedF32(emptyF[0..0]) == -1)
+        expect(mlDotQ4ZeroF32(emptyU, emptyF, blocks: 1) == 0.0)
+        expect(mlDotIq4XsF32(emptyU, emptyF, blocks: 1) == 0.0)
+        expect(mlMoeRouteTopK(x, topK: 0, &outE, &outW) == 0)
+    }
 }

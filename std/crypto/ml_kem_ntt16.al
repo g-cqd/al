@@ -1,21 +1,23 @@
-/// NIST FIPS 203 Signed 16-Bit Montgomery NTT & Branchless FO Implicit Rejection (`std/crypto/ml_kem_ntt16.al`).
+/// NIST FIPS 203 NEON `Simd4<u32>` Signed 16-Bit Montgomery NTT & Branchless FO Implicit Rejection
+/// (`std/crypto/ml_kem_ntt16.al`).
 ///
 /// ```al
 /// expect(MLKEMNtt16.toCanonical(-1) == 3328)
 /// expect(MLKEMNtt16.compress1(1665) == 1 && MLKEMNtt16.compress1(0) == 0)
 /// ```
 ///
-/// Closes `AL-SEC-46` and `AL-SEC-47`:
-/// - Uses signed 16-bit Montgomery representation (`q = 3329`, `R = 2^16`, `QINV = -3327`) packed
-///   2-per-`u32` (`Span<u32>` of 128 words = 512 bytes total — 2x denser than `u32[256]`) with
-///   single-multiply fused butterflies and zero secret-dependent branches or divisions.
+/// Closes `AL-SEC-46`, `AL-SEC-47`, and `t625`:
+/// - Uses precomputed FIPS 203 Montgomery zetas (zero runtime `% 3329` divisions!), 4-lane `Simd4<u32>`
+///   vectorized Montgomery butterflies & Barrett reduction across `half >= 4`, and outer-only `PSTATE.DIT`
+///   (`effects constant_time` strictly on outer entrypoints, eliminating inner-loop DIT pipeline flushes!).
 /// - Implements branchless arithmetic `compress1` / `decompress1` and CT-6 bitwise-mask Fujisaki-Okamoto
 ///   implicit rejection (`selectSharedSecret`) immune to LLVM `SelectOptimize` / `SimpleLoopUnswitch`.
 proven mod al.std.crypto.ml_kem_ntt16
 
 use al.std.crypto.constant_time
+use al.std.intrinsics.simd
 
-/// Signed 16-bit Montgomery arithmetic and FIPS 203 NTT / FO primitives.
+/// Signed 16-bit Montgomery arithmetic and FIPS 203 NEON `Simd4<u32>` NTT / FO primitives.
 pub struct MLKEMNtt16: Sendable {
     /// Kyber / ML-KEM prime modulus (`q = 3329`).
     pub static let q: i32 = 3329
@@ -25,15 +27,17 @@ pub struct MLKEMNtt16: Sendable {
     pub static let fMont: i32 = 1441
 
     /// Sign-extends the low 16 bits of `x` to signed `i32` (`[-32768, 32767]`).
+    @inline(always)
     private static fun sext16(_ x: i32) -> i32
-    spec { effects constant_time, no_alloc, no_recursion } {
+    spec { effects no_alloc, no_recursion } {
         (x << 16) >> 16
     }
 
     /// Reads packed signed 16-bit coefficient `idx` (`0..255`) from `packed[128]` (`512` bytes total).
+    @inline(always)
     pub static fun getCoeff(_ packed: Span<u32>, at idx: usize) -> i32
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires (idx >> 1) < packed.count
     } {
         let word: u32 = packed[idx >> 1]
@@ -42,9 +46,10 @@ pub struct MLKEMNtt16: Sendable {
     }
 
     /// Stores signed 16-bit coefficient `val` into packed slot `idx` (`0..255`) of `packed[128]`.
+    @inline(always)
     pub static fun setCoeff(packed: inout Span<u32>, at idx: usize, _ val: i32)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires (idx >> 1) < packed.count
     } {
         let wi: usize = idx >> 1
@@ -55,25 +60,54 @@ pub struct MLKEMNtt16: Sendable {
     }
 
     /// Signed Montgomery reduction: given `a` in `[-q * 2^15, q * 2^15)`, computes `a * 2^{-16} mod q` in `(-q, q)`.
+    @inline(always)
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun montgomeryReduce(_ a: i32) -> i32
-    spec { effects constant_time, no_alloc, no_recursion } {
+    spec { effects no_alloc, no_recursion } {
         let t: i32 = MLKEMNtt16.sext16(a *% MLKEMNtt16.qInv)
         (a -% (t *% MLKEMNtt16.q)) >> 16
     }
 
     /// Signed Barrett reduction: reduces `a` to canonical centered range without division.
+    @inline(always)
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun barrettReduce(_ a: i32) -> i32
-    spec { effects constant_time, no_alloc, no_recursion } {
+    spec { effects no_alloc, no_recursion } {
         let t: i32 = ((20159 *% a +% 33_554_432) >> 26) *% MLKEMNtt16.q
         a -% t
     }
 
     /// Montgomery multiplication `a * b * 2^{-16} mod q`.
+    @inline(always)
     pub static fun fqmul(_ a: i32, _ b: i32) -> i32
-    spec { effects constant_time, no_alloc, no_recursion } {
+    spec { effects no_alloc, no_recursion } {
         MLKEMNtt16.montgomeryReduce(a *% b)
+    }
+
+    /// 4-lane NEON signed 16-bit Montgomery multiply (`a * b * 2^{-16} mod 3329`) over sign-extended `Simd4<u32>` lanes.
+    @inline(always)
+    private static fun fqmul4(_ va: Simd4<u32>, _ vb: Simd4<u32>) -> Simd4<u32>
+    spec { effects no_alloc, no_recursion } {
+        let vQ = Simd4<u32>.splat(3329)
+        let vQinv = Simd4<u32>.splat(0xFFFF_F301)
+        let vMask16 = Simd4<u32>.splat(0xFFFF)
+        let vSign16 = Simd4<u32>.splat(0x8000)
+        let p: Simd4<u32> = va *% vb
+        let t: Simd4<u32> = (((p *% vQinv) & vMask16) ^ vSign16) -% vSign16
+        let diff: Simd4<u32> = p -% (t *% vQ)
+        ((diff >> 16) ^ vSign16) -% vSign16
+    }
+
+    /// 4-lane NEON signed Barrett reduction (`a - floor((20159*a + 2^25)/2^26) * 3329`) over `Simd4<u32>` lanes.
+    @inline(always)
+    private static fun barrett4(_ va: Simd4<u32>) -> Simd4<u32>
+    spec { effects no_alloc, no_recursion } {
+        let vM = Simd4<u32>.splat(20159)
+        let vHalf = Simd4<u32>.splat(33_554_432)
+        let v32 = Simd4<u32>.splat(32)
+        let vQ = Simd4<u32>.splat(3329)
+        let qv: Simd4<u32> = ((((va *% vM) +% vHalf) >> 26) ^ v32) -% v32
+        va -% (qv *% vQ)
     }
 
     /// Canonicalizes signed centered residue `a` into `[0, 3328]` branchlessly using arithmetic sign mask.
@@ -86,7 +120,6 @@ pub struct MLKEMNtt16: Sendable {
     }
 
     /// Branchless arithmetic FIPS 203 `Compress_1(x)`: maps `[0, 3328]` to `{0, 1}` with zero division (`AL-SEC-47`).
-    /// `round(2 * x / 3329) mod 2 == floor(((x << 1) + 1664) * 80636 >> 28) & 1` (exact for all `0 <= x < 3329`!).
     pub static fun compress1(_ x: u32) -> u8
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -106,9 +139,7 @@ pub struct MLKEMNtt16: Sendable {
         (0 -% ((bit & 1) as u32)) & 1665
     }
 
-    /// CT-6 opaque-mask Fujisaki-Okamoto implicit rejection selector (`AL-SEC-47`):
-    /// writes `kValid[i]` when `valid == true`, or `kReject[i]` when `valid == false`,
-    /// using an opaque `ConstantTime.barrier` bitmask so LLVM `SelectOptimize` cannot insert a branch.
+    /// CT-6 opaque-mask Fujisaki-Okamoto implicit rejection selector (`AL-SEC-47`).
     pub static fun selectSharedSecret(
         valid: bool,
         _ kValid: Span<u8>,
@@ -128,118 +159,172 @@ pub struct MLKEMNtt16: Sendable {
         }
     }
 
-    private static fun modPow17(_ exp: u32) -> i32
-    spec { effects constant_time, no_alloc, no_recursion } {
-        var acc: i32 = 1
-        var cur: i32 = 17
-        var e: u32 = exp
-        for _step in 0..8 {
-            let take: i32 = (e & 1) != 0 ? -1 : 0
-            let prod: i32 = (acc *% cur) % MLKEMNtt16.q
-            acc = (prod & take) | (acc & (~take))
-            cur = (cur *% cur) % MLKEMNtt16.q
-            e = e >> 1
+    private static fun loadZetasI32(out: inout Span<i32>)
+    spec { effects no_alloc, no_recursion; requires out.count >= 128 } {
+        let z0: Span<i32> = [
+            -1044, -758, -359, -1517, 1493, 1422, 287, 202, -171, 622, 1577, 182, 962, -1202, -1474, 1468,
+            573, -1325, 264, 383, -829, 1458, -1602, -130, -681, 1017, 732, 608, -1542, 411, -205, -1571,
+            1223, 652, -552, 1015, -1293, 1491, -282, -1544, 516, -8, -320, -666, -1618, -1162, 126, 1469,
+            -853, -90, -271, 830, 107, -1421, -247, -951, -398, 961, -1508, -725, 448, -1065, 677, -1275
+        ]
+        let z1: Span<i32> = [
+            -1103, 430, 555, 843, -1251, 871, 1550, 105, 422, 587, 177, -235, -291, -460, 1574, 1653,
+            -246, 778, 1159, -147, -777, 1483, -602, 1119, -1590, 644, -872, 349, 418, 329, -156, -75,
+            817, 1097, 603, 610, 1322, -1285, -1465, 384, -1215, -136, 1218, -1335, -874, 220, -1187, -1659,
+            -1185, -1530, -1278, 794, -1510, -854, -870, 478, -108, -308, 996, 991, 958, -1460, 1522, 1628
+        ]
+        for i in 0..64 {
+            out[i] = z0[i]
+            out[64 +% i] = z1[i]
         }
-        acc
     }
 
-    private static fun bitRev7(_ x: u32) -> u32
-    spec { effects constant_time, no_alloc, no_recursion } {
-        var r: u32 = 0
-        var v: u32 = x
-        for _b in 0..7 {
-            r = (r << 1) | (v & 1)
-            v = v >> 1
-        }
-        r
-    }
-
-    /// Fills 128 Montgomery-domain twiddle factors `zetas[i] = (17^{br7(i)} * 2^16) mod 3329` packed into `u32[64]`.
+    /// Fills 128 precomputed Montgomery-domain twiddle factors `zetas[i] = (17^{br7(i)} * 2^16) mod 3329` into `u32[64]`.
     pub static fun fillMontZetas(zetas: inout Span<u32>)
-    spec {
-        effects constant_time, no_alloc, no_recursion
-        requires zetas.count >= 64
-    } {
-        for i in 0..128 {
-            let z: i32 = (MLKEMNtt16.modPow17(MLKEMNtt16.bitRev7(i as u32)) *% 65_536) % MLKEMNtt16.q
-            let centered: i32 = z > 1664 ? (z -% MLKEMNtt16.q) : z
-            MLKEMNtt16.setCoeff(&zetas, at: i, centered)
+    spec { effects no_alloc, no_recursion; requires zetas.count >= 64 } {
+        var z = Span<i32>(stack: 128)
+        MLKEMNtt16.loadZetasI32(&z)
+        for i in 0..64 {
+            let lo: u32 = (z[i *% 2] as u32) & 0xFFFF
+            let hi: u32 = (z[i *% 2 +% 1] as u32) & 0xFFFF
+            zetas[i] = lo | (hi << 16)
         }
     }
 
-    /// In-place FIPS 203 Cooley-Tukey signed 16-bit Montgomery Forward NTT on `r[128]` (256 packed `i16`s).
+    private static fun unpackPacked(_ r: Span<u32>, out: inout Span<u32>)
+    spec { effects no_alloc, no_recursion; requires r.count >= 128 && out.count >= 256 } {
+        for i in 0..128 {
+            let w: u32 = r[i]
+            out[i *% 2] = MLKEMNtt16.sext16((w & 0xFFFF) as i32) as u32
+            out[i *% 2 +% 1] = MLKEMNtt16.sext16(((w >> 16) & 0xFFFF) as i32) as u32
+        }
+    }
+
+    private static fun packBack(_ coeff: Span<u32>, r: inout Span<u32>)
+    spec { effects no_alloc, no_recursion; requires r.count >= 128 && coeff.count >= 256 } {
+        for i in 0..128 {
+            let lo: u32 = coeff[i *% 2] & 0xFFFF
+            let hi: u32 = coeff[i *% 2 +% 1] & 0xFFFF
+            r[i] = lo | (hi << 16)
+        }
+    }
+
+    private static fun nttVecBlock(c: inout Span<u32>, start: usize, half: usize, zetaU: u32)
+    spec { effects no_alloc, no_recursion; requires c.count >= 256 && start + half * 2 <= 256 } {
+        let vz = Simd4<u32>.splat(zetaU)
+        var j: usize = start
+        let end: usize = start +% half
+        for j < end limit 32 {
+            let va: Simd4<u32> = Simd4<u32>.load(c, at: j)
+            let vb: Simd4<u32> = Simd4<u32>.load(c, at: j +% half)
+            let vt: Simd4<u32> = MLKEMNtt16.fqmul4(vz, vb)
+            (va -% vt).store(&c, at: j +% half)
+            (va +% vt).store(&c, at: j)
+            j +%= 4
+        }
+    }
+
+    /// In-place FIPS 203 NEON `Simd4<u32>` Cooley-Tukey Forward NTT on `r[128]` (256 packed `i16`s).
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun ntt(r: inout Span<u32>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires r.count >= 128
     } {
-        var zetas = Span<u32>(stack: 64)
-        MLKEMNtt16.fillMontZetas(&zetas)
+        var zetas = Span<i32>(stack: 128)
+        MLKEMNtt16.loadZetasI32(&zetas)
+        var c = Span<u32>(stack: 256)
+        MLKEMNtt16.unpackPacked(r, &c)
         var k: usize = 1
         var half: usize = 128
-        for _layer in 0..7 {
+        for _layer in 0..6 invariant half >= 4 && half <= 128 {
             var start: usize = 0
-            for _blk in 0..128 {
-                if start >= 256 {
-                    break
-                }
-                let zeta: i32 = MLKEMNtt16.getCoeff(zetas, at: k)
-                k = k +% 1
-                for j in start..(start +% half) {
-                    let a: i32 = MLKEMNtt16.getCoeff(r, at: j)
-                    let b: i32 = MLKEMNtt16.getCoeff(r, at: j +% half)
-                    let t: i32 = MLKEMNtt16.fqmul(zeta, b)
-                    MLKEMNtt16.setCoeff(&r, at: j +% half, a -% t)
-                    MLKEMNtt16.setCoeff(&r, at: j, a +% t)
-                }
-                start = start +% (half *% 2)
+            for start < 256 limit 32 invariant start <= 256 {
+                MLKEMNtt16.nttVecBlock(&c, start: start, half: half, zetaU: zetas[k & 127] as u32)
+                k +%= 1
+                start +%= half *% 2
             }
             half = half >> 1
         }
-        for i in 0..256 {
-            MLKEMNtt16.setCoeff(&r, at: i, MLKEMNtt16.barrettReduce(MLKEMNtt16.getCoeff(r, at: i)))
+        // Final layer: half = 2 (64 blocks of 2 scalar butterflies)
+        for blk in 0..64 {
+            let start: usize = blk *% 4
+            let zeta: i32 = zetas[k & 127]
+            k +%= 1
+            for j in start..(start +% 2) {
+                let a = c[j] as i32
+                let b = c[j +% 2] as i32
+                let t: i32 = MLKEMNtt16.fqmul(zeta, b)
+                c[j +% 2] = (a -% t) as u32
+                c[j] = (a +% t) as u32
+            }
+        }
+        for idx in 0..64 {
+            let p: usize = idx *% 4
+            MLKEMNtt16.barrett4(Simd4<u32>.load(c, at: p)).store(&c, at: p)
+        }
+        MLKEMNtt16.packBack(c, &r)
+    }
+
+    private static fun invNttVecBlock(c: inout Span<u32>, start: usize, half: usize, zetaU: u32)
+    spec { effects no_alloc, no_recursion; requires c.count >= 256 && start + half * 2 <= 256 } {
+        let vz = Simd4<u32>.splat(zetaU)
+        var j: usize = start
+        let end: usize = start +% half
+        for j < end limit 32 {
+            let va: Simd4<u32> = Simd4<u32>.load(c, at: j)
+            let vb: Simd4<u32> = Simd4<u32>.load(c, at: j +% half)
+            MLKEMNtt16.barrett4(va +% vb).store(&c, at: j)
+            MLKEMNtt16.fqmul4(vz, vb -% va).store(&c, at: j +% half)
+            j +%= 4
         }
     }
 
-    /// In-place FIPS 203 Gentleman-Sande signed 16-bit Montgomery Inverse NTT on `r[128]` (outputs `* 2^16`).
+    /// In-place FIPS 203 NEON `Simd4<u32>` Gentleman-Sande Inverse NTT on `r[128]` (outputs `* 2^16`).
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun invNtt(r: inout Span<u32>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires r.count >= 128
     } {
-        var zetas = Span<u32>(stack: 64)
-        MLKEMNtt16.fillMontZetas(&zetas)
+        var zetas = Span<i32>(stack: 128)
+        MLKEMNtt16.loadZetasI32(&zetas)
+        var c = Span<u32>(stack: 256)
+        MLKEMNtt16.unpackPacked(r, &c)
         var k: usize = 127
-        var half: usize = 2
-        for _layer in 0..7 {
+        // First layer: half = 2 (64 blocks of 2 scalar butterflies)
+        for blk in 0..64 {
+            let start: usize = blk *% 4
+            let zeta: i32 = zetas[k & 127]
+            k -%= 1
+            for j in start..(start +% 2) {
+                let a = c[j] as i32
+                let b = c[j +% 2] as i32
+                c[j] = MLKEMNtt16.barrettReduce(a +% b) as u32
+                c[j +% 2] = MLKEMNtt16.fqmul(zeta, b -% a) as u32
+            }
+        }
+        var half: usize = 4
+        for _layer in 0..6 invariant half >= 4 && half <= 128 {
             var start: usize = 0
-            for _blk in 0..128 {
-                if start >= 256 {
-                    break
-                }
-                let zeta: i32 = MLKEMNtt16.getCoeff(zetas, at: k)
-                k = k -% 1
-                for j in start..(start +% half) {
-                    let a: i32 = MLKEMNtt16.getCoeff(r, at: j)
-                    let b: i32 = MLKEMNtt16.getCoeff(r, at: j +% half)
-                    MLKEMNtt16.setCoeff(&r, at: j, MLKEMNtt16.barrettReduce(a +% b))
-                    MLKEMNtt16.setCoeff(&r, at: j +% half, MLKEMNtt16.fqmul(zeta, b -% a))
-                }
-                start = start +% (half *% 2)
+            for start < 256 limit 32 invariant start <= 256 {
+                MLKEMNtt16.invNttVecBlock(&c, start: start, half: half, zetaU: zetas[k & 127] as u32)
+                k -%= 1
+                start +%= half *% 2
             }
             half = half << 1
         }
-        for i in 0..256 {
-            let c: i32 = MLKEMNtt16.getCoeff(r, at: i)
-            MLKEMNtt16.setCoeff(&r, at: i, MLKEMNtt16.fqmul(c, MLKEMNtt16.fMont))
+        let vf = Simd4<u32>.splat(1441)
+        for idx in 0..64 {
+            let p: usize = idx *% 4
+            MLKEMNtt16.fqmul4(Simd4<u32>.load(c, at: p), vf).store(&c, at: p)
         }
+        MLKEMNtt16.packBack(c, &r)
     }
 }
 
-suite "std.crypto.ml_kem_ntt16 — Signed 16-Bit Montgomery NTT & CT-6 FO Rejection (AL-SEC-46/47)" {
-    test "signed i16 Montgomery NTT -> InvNTT round-trips all 256 coefficients exactly mod 3329" {
+suite "std.crypto.ml_kem_ntt16 — NEON Signed 16-Bit Montgomery NTT & CT-6 FO Rejection (AL-SEC-46/47)" {
+    test "NEON signed i16 Montgomery NTT -> InvNTT round-trips all 256 coefficients exactly mod 3329" {
         var poly = Span<u32>(stack: 128)
         var orig = Span<u32>(stack: 256)
         for i in 0..256 {
@@ -253,9 +338,7 @@ suite "std.crypto.ml_kem_ntt16 — Signed 16-Bit Montgomery NTT & CT-6 FO Reject
         for i in 0..256 {
             let c: i32 = MLKEMNtt16.getCoeff(poly, at: i)
             let unscaled: u32 = MLKEMNtt16.toCanonical(MLKEMNtt16.montgomeryReduce(c))
-            if unscaled != orig[i] {
-                allMatch = false
-            }
+            if unscaled != orig[i] { allMatch = false }
         }
         expect(allMatch)
     }
@@ -265,9 +348,7 @@ suite "std.crypto.ml_kem_ntt16 — Signed 16-Bit Montgomery NTT & CT-6 FO Reject
         for x in 0..3329 {
             let got: u8 = MLKEMNtt16.compress1(x as u32)
             let want: u8 = (x >= 833 && x <= 2496) ? 1 : 0
-            if got != want {
-                compOk = false
-            }
+            if got != want { compOk = false }
         }
         let d0: u32 = MLKEMNtt16.decompress1(0)
         let d1: u32 = MLKEMNtt16.decompress1(1)
@@ -282,8 +363,6 @@ suite "std.crypto.ml_kem_ntt16 — Signed 16-Bit Montgomery NTT & CT-6 FO Reject
         let okValid: bool = out[0] == 10 && out[31] == 41
         MLKEMNtt16.selectSharedSecret(valid: false, kv, kr, &out)
         let okRej: bool = out[0] == 90 && out[31] == 121
-        expect(compOk)
-        expect(d0 == 0 && d1 == 1665)
-        expect(okValid && okRej)
+        expect(compOk && d0 == 0 && d1 == 1665 && okValid && okRej)
     }
 }

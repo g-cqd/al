@@ -87,7 +87,7 @@ pub linear struct DecodedSecret {
         if self.buffer != 0 {
             let total: usize = self.byteLength +% 1
             var view: Span<u8> = unsafe {
-                UnsafeRawBuffer.makeSpan<u8>(self.buffer as Str, total as u64)
+                Span(self.buffer as *u8, count: total)
             }
             ConstantTime.wipe(&view)
             unsafe { UnsafeRawBuffer.free(self.buffer) }

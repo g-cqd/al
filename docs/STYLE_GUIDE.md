@@ -78,9 +78,10 @@ strict = false
 ### Naming & FFI Boundaries
 - **`lowerCamelCase`** for functions, methods, variables, parameters, and enum cases; prefer `.count` for collection/span lengths.
 - **`UpperCamelCase`** for `struct`, `enum`, `actor`, `trait`, and `protocol` types.
-- **Constants & computed properties:** prefer `pub static let name: T = <expr>` for compile-time constants and `pub var prop: T { ... }` / `pub static var preset: Self { ... }` for O(1) queries and presets.
+- **Constants, constructors & computed properties:** prefer `pub static let name: T = <expr>` for compile-time constants, `pub var prop: T spec { ... } { ... }` / `pub static var preset: Self { ... }` for O(1) pure queries and presets (`prefer_computed_property` / `W0212`), and overloaded `pub init(...)` constructors over `.create(...)` static factory methods.
+- **Buffer & slice primitives:** prefer the 3-primitive buffer model (`Span<T>` / `Span(ptr, count:)` / `unsafe { ptr[lo..hi] }`, `OutputRawSpan` / `OutputSpan<T>`, and `Array<T>(inline: scratch)`) rather than introducing ad-hoc allocator wrapper types.
 - **Leading-dot syntax & type inference:** avoid repeating type names on both sides of `=` (write `var buf = Span<u64>(stack: 128)`, `let p: Point2D = .zero`, `if mode == .active { ... }`).
-- **C-ABI / FFI:** `native fun` declarations mirror the foreign C/POSIX symbol verbatim and are grouped at the top of the module right after `use` imports with explicit `_` labels and fixed-width types (`i32`, `i64`, `u64`, `usize`, `Str`). Keep `@export("C")` wrappers thin, validating all pointer/length preconditions before calling idiomatic `al` implementations.
+- **C-ABI / FFI:** `native fun` and `extern "C" { ... }` declarations mirror foreign C/POSIX symbols verbatim with explicit `_` labels and fixed-width types (`i32`, `i64`, `u64`, `usize`, `Str`). `@export("C")` function names are exempted from `W0032` (`naming_convention`), while local variables inside exported functions remain `lowerCamelCase`. Keep `@export("C")` wrappers thin, validating all pointer/length preconditions before calling idiomatic `al` implementations.
 - **Tests (`suite` + `expect` / `require` / `expectTrap`):** use explicit `expect(...)`, `require(...)`, and `expectTrap { ... }` assertions rather than coalescing assertions into a single boolean return.
 
 ---
@@ -113,6 +114,6 @@ Formatting and linting share one directive syntax:
 
 - **Actions:** `ignore`, `disable`, `enable`.
 - **Scopes:** `:this` (current line), `:next` (next line), `:file` (rest of file), or omitted (region toggle for `disable`/`enable`, `:next` for standalone `ignore`).
-- **Targets:** omitted (`all`), `format`, or `lint` (optionally followed by specific rule names: `line_length`, `file_length`, `function_body_length`, `type_body_length`, `cyclomatic_complexity`, `nesting`, `trailing_whitespace`, `trailing_newline`, `vertical_whitespace`, `redundant_semicolon`, `redundant_void_return`, `unsorted_imports`, `indentation`, `trailing_comma`, `todo_comment`, `naming_convention`, `redundant_type_cast`, `redundant_protocol_derive`, `all`).
+- **Targets:** omitted (`all`), `format`, or `lint` (optionally followed by specific rule names: `line_length`, `file_length`, `function_body_length`, `type_body_length`, `cyclomatic_complexity`, `nesting`, `trailing_whitespace`, `trailing_newline`, `vertical_whitespace`, `redundant_semicolon`, `redundant_void_return`, `unsorted_imports`, `indentation`, `trailing_comma`, `todo_comment`, `naming_convention`, `redundant_type_cast`, `redundant_protocol_derive`, `redundant_inline_dit`, `compiler_seed_unsafe`, `inline_budget_explosion`, `prefer_computed_property`, `write_only_private_field`, `all`).
 - **Reason (`-- <reason>`):** required in `--strict` mode (`directive_missing_reason`).
 - **Fail-closed:** unrecognized scopes or rule names disable nothing.

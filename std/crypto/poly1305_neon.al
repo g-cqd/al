@@ -5,7 +5,7 @@
 /// processing 64 bytes per carry chain.
 ///
 /// ```al
-/// expect(Poly1305Neon.quadBlockBytes() == 64)
+/// expect(Poly1305Neon.quadBlockBytes == 64)
 /// ```
 proven mod al.std.crypto.poly1305_neon
 
@@ -15,8 +15,7 @@ use al.std.intrinsics.simd
 /// Hardware 4-way NEON Poly1305 block engine (64 bytes/iteration via `UMULL.2D` + `UMLAL.2D`).
 pub struct Poly1305Neon: Sendable {
     /// Bytes processed per 4-way parallel NEON iteration (`64`).
-    pub static fun quadBlockBytes() -> usize
-    spec {
+    pub static var quadBlockBytes: usize spec {
         effects no_alloc, no_recursion
         ensures result == 64
     } { 64 }

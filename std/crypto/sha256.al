@@ -20,8 +20,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
     /// Digest size in bytes (`32` bytes = 256 bits).
     ///
     /// @req(FIPS-180-4)
-    pub static fun digestByteCount() -> usize
-    spec {
+    pub static var digestByteCount: usize spec {
         effects no_alloc, no_recursion
         ensures result == 32
     } { 32 }
@@ -29,8 +28,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
     /// Block size in bytes (`64` bytes = 512 bits).
     ///
     /// @req(FIPS-180-4)
-    pub static fun blockByteCount() -> usize
-    spec {
+    pub static var blockByteCount: usize spec {
         effects no_alloc, no_recursion
         ensures result == 64
     } { 64 }
@@ -344,7 +342,7 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
         SHA256.storeBE32(&tmp, at: 0, 0x12345678)
         let rt: u32 = SHA256.loadBE32(tmp, at: 0)
         SHA256.hash(msg, len: 0, &digest)
-        expect(SHA256.digestByteCount() == 32 && SHA256.blockByteCount() == 64)
+        expect(SHA256.digestByteCount == 32 && SHA256.blockByteCount == 64)
         expect(SHA256.rotr(0x80000001, by: 1) == 0xc0000000)
         expect(SHA256.ch(0xFF00FF00, 0x12345678, 0x9ABCDEF0) == 0x12BC56F0)
         expect(SHA256.maj(0xF0F0F0F0, 0xCCCC0000, 0xAAAA5555) == 0xE8E85050)

@@ -1,42 +1,17 @@
-/// Pure Zero-Search Difference-Graph Witness Replay & Relational Bounds Elision (`proven mod`).
+/// Pure Bin-IR Relational Bounds Elision Pass (`proven mod`, C11-seed-safe).
 ///
-/// Mirrors the best of Blood's `compiler/prove/witness.blood` and extends `al`'s `LlvmPco.computeBoundsPlan`
-/// with:
-/// 1. **Zero-Search, Zero-Alloc Witness Replay (`replayDiffPath`, `replayNegCycle`):** independently verifies
-///    shortest-path certificates (`dst - src <= bound`) and negative-cycle infeasibility certificates
-///    (`sum(w_e) < 0` on a closed cycle) with checked 64-bit arithmetic and zero search/recursion/allocation.
-/// 2. **Sound Bin-IR Relational Bounds Elision (`refineBoundsPlan`):** discharges provable `idx < len` GEP
-///    bounds checks in binary-IR (`plan[k] = 1`):
-///    - Branch-dominated `icmp ult idx, len` (e.g., `for i in 0..n` & guarded `if idx < len`),
-///    - Ternary clamp `phi [idx, trueBB] [len - 1, falseBB]` guarded by `len != 0 && icmp ult idx, len`,
-///    - Binary-search midpoint `mid = lo + ((hi - lo) >> 1)` inside `while lo < hi` where `hi <= len`.
+/// Extends `al`'s `LlvmPco.computeBoundsPlan` with sound Bin-IR relational bounds elision (`refineBoundsPlan`),
+/// discharging provable `idx < len` GEP bounds checks (`plan[k] = 1`):
+/// - Branch-dominated `icmp ult idx, len` (e.g., `for i in 0..n` & guarded `if idx < len`),
+/// - Ternary clamp `phi [idx, trueBB] [len - 1, falseBB]` guarded by `len != 0 && icmp ult idx, len`,
+/// - Binary-search midpoint `mid = lo + ((hi - lo) >> 1)` inside `while lo < hi` where `hi <= len`.
+/// (Zero-search witness replay lives exclusively in the shared TCB kernel `compiler.tcb.diff_replay`.)
 proven mod compiler.verify.diff_graph
 
-use compiler.tcb.diff_replay
 use compiler.verify.octagon_pass
 
-/// Zero-search difference-constraint witness checker (`TcbDiffReplay` facade) & Bin-IR relational bounds eliminator.
+/// Bin-IR relational bounds eliminator (`DiffGraph.refineBoundsPlan`).
 pub struct DiffGraph {
-    /// Zero-search, zero-alloc difference-path witness replay (delegated to `compiler.tcb.diff_replay`).
-    pub static fun replayDiffPath(
-        _ edges: Span<i64>, edgeCount: usize, nodeLimit: i64,
-        src: i64, dst: i64, bound: i64,
-        _ witness: Span<u32>, wLen: usize
-    ) -> bool
-    spec { effects no_alloc, no_recursion } {
-        TcbDiffReplay.replayDiffPath(
-            edges, edgeCount: edgeCount, nodeLimit: nodeLimit, src: src, dst: dst, bound: bound, witness, wLen: wLen
-        )
-    }
-
-    /// Zero-search, zero-alloc negative-cycle witness replay (delegated to `compiler.tcb.diff_replay`).
-    pub static fun replayNegCycle(
-        _ edges: Span<i64>, edgeCount: usize, nodeLimit: i64,
-        _ witness: Span<u32>, wLen: usize
-    ) -> bool
-    spec { effects no_alloc, no_recursion } {
-        TcbDiffReplay.replayNegCycle(edges, edgeCount: edgeCount, nodeLimit: nodeLimit, witness, wLen: wLen)
-    }
 
     private static fun resolveSpanOrig(_ reg: u32, _ spanOrig: Span<u32>, _ lenOrig: Span<u32>) -> u32 {
         if (reg as usize) < lenOrig.count && lenOrig[reg as usize] != 0 {
@@ -379,42 +354,9 @@ pub struct DiffGraph {
     }
 }
 
-test "DiffGraph replays valid path and negative-cycle witnesses and rejects forged or overflowing witnesses" {
-    var edges = Span<i64>(stack: 15)
-    // e0: mid - hi <= -1 (u=3 hi, v=2 mid, w=-1)
-    edges[0] = 3
-    edges[1] = 2
-    edges[2] = -1
-    // e1: hi - n <= 0 (u=4 n, v=3 hi, w=0)
-    edges[3] = 4
-    edges[4] = 3
-    edges[5] = 0
-    // e2: n - mid <= 0 (u=2 mid, v=4 n, w=0) closes negative cycle of weight -1 proving mid >= n is UNSAT
-    edges[6] = 2
-    edges[7] = 4
-    edges[8] = 0
-    // e3 + e4: overflowing path edges
-    edges[9] = 0
-    edges[10] = 1
-    edges[11] = 0x7FFF_FFFF_FFFF_FFFF
-    edges[12] = 1
-    edges[13] = 2
-    edges[14] = 10
-
-    var pWit = Span<u32>(stack: 3)
-    pWit[0] = 1
-    pWit[1] = 0
-    expect(DiffGraph.replayDiffPath(edges, edgeCount: 5, nodeLimit: 5, src: 4, dst: 2, bound: -1, pWit, wLen: 2))
-    expect(!DiffGraph.replayDiffPath(edges, edgeCount: 5, nodeLimit: 5, src: 4, dst: 2, bound: -2, pWit, wLen: 2))
-    expect(DiffGraph.replayDiffPath(edges, edgeCount: 5, nodeLimit: 5, src: 2, dst: 2, bound: 0, pWit, wLen: 0))
-    expect(!DiffGraph.replayDiffPath(edges, edgeCount: 5, nodeLimit: 5, src: 2, dst: 2, bound: -1, pWit, wLen: 0))
-
-    pWit[2] = 2
-    expect(DiffGraph.replayNegCycle(edges, edgeCount: 5, nodeLimit: 5, pWit, wLen: 3))
-    expect(!DiffGraph.replayNegCycle(edges, edgeCount: 5, nodeLimit: 5, pWit, wLen: 0))
-
-    var ovWit = Span<u32>(stack: 2)
-    ovWit[0] = 3
-    ovWit[1] = 4
-    expect(!DiffGraph.replayDiffPath(edges, edgeCount: 5, nodeLimit: 5, src: 0, dst: 2, bound: 0, ovWit, wLen: 2))
+test "DiffGraph.refineBoundsPlan returns 0 cleanly on empty and minimal Bin-IR streams" {
+    var ir = Span<u64>(stack: 8)
+    var plan = Span<u32>(stack: 4)
+    expect(DiffGraph.refineBoundsPlan(ir, instCnt: 0, &plan) == 0)
+    expect(DiffGraph.refineBoundsPlan(ir, instCnt: 2, &plan) == 0)
 }

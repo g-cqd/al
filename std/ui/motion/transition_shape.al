@@ -241,8 +241,8 @@ pub struct ShapeMorph {
         FloatMath.isApproximatelyEqual(frame.width, frame.height, tolerance: 0.5)
     }
 
-    /// Returns `true` when `from` and `to` share an exact parametric SDF family & corner curve (no pop).
-    pub fun isSameFamily() -> bool {
+    /// `true` when `from` and `to` share an exact parametric SDF family & corner curve (no pop).
+    pub var isSameFamily: bool {
         if self.from.cornerCurve.mode != self.to.cornerCurve.mode {
             return false
         }
@@ -265,7 +265,7 @@ pub struct ShapeMorph {
             let k: f32 = MorphMath.liquidBridgeRadius(progress: t, maxRadius: self.liquidRadius)
             return MorphMath.smoothMin(dA, dB, k: k)
         }
-        if self.mode == 0 && self.isSameFamily() {
+        if self.mode == 0 && self.isSameFamily {
             return self.from.interpolated(to: self.to, progress: t).signedDistance(px: px, py: py)
         }
         let dA: f32 = self.from.signedDistance(px: px, py: py)
@@ -336,7 +336,7 @@ suite "al.std.ui.motion.transition_shape SDF morphs, overshoot safety & settle" 
         expect(dMid < 4.0)
         expect(FloatMath.isApproximatelyEqual(kEnd, 0.0, tolerance: 0.0001))
         expect(FloatMath.abs(d49 - d51) < 1.0)
-        expect(!appleToCirc.isSameFamily())
+        expect(!appleToCirc.isSameFamily)
         expect(FloatMath.abs(exactD0 - morphD0) < 0.001)
     }
 }

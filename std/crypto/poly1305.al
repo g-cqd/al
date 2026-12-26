@@ -4,7 +4,7 @@
 /// var key = Span<u8>(stack: 32)
 /// var tag = Span<u8>(stack: 16)
 /// Poly1305.mac(key, b"al", len: 2, &tag)
-/// expect(Poly1305.tagBytes() == 16 && Poly1305.keyBytes() == 32)
+/// expect(Poly1305.tagBytes == 16 && Poly1305.keyBytes == 32)
 /// ```
 ///
 /// Features a **4-way parallel ARM64 NEON Poly1305 kernel (`target(neon)`)** via `Poly1305Neon`
@@ -23,16 +23,14 @@ use al.std.intrinsics.simd
 pub struct Poly1305: Sendable {
     /// Returns the RFC 8439 Poly1305 authentication tag length in bytes (`16`).
     /// @req(RFC-8439)
-    pub static fun tagBytes() -> usize
-    spec {
+    pub static var tagBytes: usize spec {
         effects no_alloc, no_recursion
         ensures result == 16
     } { 16 }
 
-    /// Returns the RFC 8439 Poly1305 one-time key length in bytes (`32`).
+    /// RFC 8439 Poly1305 one-time key length in bytes (`32`).
     /// @req(RFC-8439)
-    pub static fun keyBytes() -> usize
-    spec {
+    pub static var keyBytes: usize spec {
         effects no_alloc, no_recursion
         ensures result == 32
     } { 32 }
@@ -349,7 +347,7 @@ suite "RFC 8439 Poly1305 & ChaCha20-Poly1305 AEAD Official Vectors" {
         let msg: Span<u8> = "Cryptographic Forum Research Group"
         var tag = Span<u8>(capacity: 16)
         Poly1305.mac(key, msg, len: msg.count, &tag)
-        expect(Poly1305.tagBytes() == 16 && Poly1305.keyBytes() == 32)
+        expect(Poly1305.tagBytes == 16 && Poly1305.keyBytes == 32)
         expect(tag[0] == 0xa8 && tag[1] == 0x06 && tag[2] == 0x1d && tag[3] == 0xc1)
         expect(tag[4] == 0x30 && tag[5] == 0x51 && tag[6] == 0x36 && tag[7] == 0xc6)
         expect(tag[8] == 0xc2 && tag[9] == 0x2b && tag[10] == 0x8b && tag[11] == 0xaf)

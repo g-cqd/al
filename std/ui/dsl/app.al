@@ -197,7 +197,7 @@ pub struct UIApp: Sendable {
             }
         }
         let _drawn: u32 = UISceneEngine.paint(scene, dl, size: size)
-        dl.count()
+        dl.count
     }
 }
 

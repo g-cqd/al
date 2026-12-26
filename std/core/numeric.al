@@ -23,13 +23,13 @@ pub protocol AdditiveArithmetic: Equatable {
 /// A type with values that support multiplication and integer-literal initialization.
 pub protocol Numeric: AdditiveArithmetic, ExpressibleByIntegerLiteral {
     associatedtype Magnitude: Comparable
+    var magnitude: Magnitude { get }
     operator fun *(self, _ other: Self) -> Self
-    fun magnitude() -> Magnitude
 }
 
 /// A numeric type that can represent both positive and negative values (`-x`, `abs()`).
 pub protocol SignedNumeric: Numeric {
-    fun negated() -> Self
+    var negated: Self { get }
 }
 
 /// A continuous, one-dimensional value that can be offset and measured (`distance(to:)`, `advanced(by:)`).
@@ -64,9 +64,9 @@ pub protocol UnsignedInteger: BinaryInteger {}
 /// An IEEE-754 floating-point number (`f32`, `f64`).
 /// Intentionally omits `Hashable` because IEEE-754 `NaN != NaN` breaks hash/equality invariants for `Dictionary` keys.
 pub protocol FloatingPoint: SignedNumeric, Strideable {
-    fun isNaN() -> bool
-    fun isFinite() -> bool
-    fun isZero() -> bool
+    var isNaN: bool { get }
+    var isFinite: bool { get }
+    var isZero: bool { get }
     fun squareRoot() -> Self
     fun rounded() -> Self
     fun floorValue() -> Self
@@ -119,8 +119,7 @@ extend u32: FixedWidthInteger, UnsignedInteger {
     pub static fun maxValue() -> u32
     spec { effects no_alloc, no_recursion } { 0xFFFF_FFFF }
     /// Unsigned magnitude (`self`).
-    pub fun magnitude() -> u32
-    spec { effects no_alloc, no_recursion } { self }
+    pub var magnitude: u32 spec { effects no_alloc, no_recursion } { self }
     /// `self` with its 4 bytes reversed (`Bits.byteSwap32`, hardware `REV`/`BSWAP`).
     pub var byteSwapped: u32 spec { effects no_alloc, no_recursion } { Bits.byteSwap32(self) }
     /// Number of leading zero bits (`0..32`, hardware `CLZ`/`LZCNT`).
@@ -168,8 +167,7 @@ extend u64: FixedWidthInteger, UnsignedInteger {
     pub static fun maxValue() -> u64
     spec { effects no_alloc, no_recursion } { 0xFFFF_FFFF_FFFF_FFFF }
     /// Unsigned magnitude (`self`).
-    pub fun magnitude() -> u64
-    spec { effects no_alloc, no_recursion } { self }
+    pub var magnitude: u64 spec { effects no_alloc, no_recursion } { self }
     /// `self` with its 8 bytes reversed (`Bits.byteSwap64`, hardware `REV`/`BSWAP`).
     pub var byteSwapped: u64 spec { effects no_alloc, no_recursion } { Bits.byteSwap64(self) }
     /// Number of leading zero bits (`0..64`, hardware `CLZ`/`LZCNT`).
@@ -205,11 +203,9 @@ extend i64: FixedWidthInteger, SignedInteger {
     pub static fun maxValue() -> i64
     spec { effects no_alloc, no_recursion } { 9_223_372_036_854_775_807 }
     /// Two's-complement wrapping negation (`0 -% self`).
-    pub fun negated() -> i64
-    spec { effects no_alloc, no_recursion } { 0 -% self }
+    pub var negated: i64 spec { effects no_alloc, no_recursion } { 0 -% self }
     /// Unsigned absolute magnitude (`|self|` as `u64`).
-    pub fun magnitude() -> u64
-    spec { effects no_alloc, no_recursion } { self < 0 ? (0 -% (self as u64)) : (self as u64) }
+    pub var magnitude: u64 spec { effects no_alloc, no_recursion } { self < 0 ? (0 -% (self as u64)) : (self as u64) }
     /// `self` with its 8 bytes reversed.
     pub var byteSwapped: i64 spec { effects no_alloc, no_recursion } { (self as u64).byteSwapped as i64 }
     /// Number of leading zero bits (`0..64`).
@@ -242,7 +238,7 @@ suite "Wave 3 Numeric Protocol Lattice (FixedWidthInteger, SignedInteger, Unsign
         expect(p.trailingZeroBitCount == 8 && p.trailingZeros == 8)
         expect(p.nonzeroBitCount == 1 && p.popcount == 1)
         expect((0 as u32).isAdditiveZero && !a.isAdditiveZero)
-        expect(neg.magnitude() == 42)
+        expect(neg.magnitude == 42 && neg.negated == 42)
         expect(neg.distance(to: 8) == 50)
         expect(neg.advanced(by: 50) == 8)
     }

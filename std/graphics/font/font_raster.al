@@ -286,7 +286,7 @@ pub linear struct FontAtlas {
     private static fun bindSlot(hdr: u64, _ face: consuming FontFace, bufSlot: u64, gposSlot: u64, ownedSlot: u64) {
         let buf: u64 = unsafe { face.rawBuffer() }
         let flen: u64 = face.length
-        let owned: u64 = face.isOwned() ? 1 : 0
+        let owned: u64 = face.isOwned ? 1 : 0
         let _moved: u64 = unsafe { face.intoRaw() }
         unsafe {
             var h: *u64 = hdr

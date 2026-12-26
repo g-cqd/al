@@ -195,6 +195,167 @@ pub struct BoundaryAudit {
         }
         isProven
     }
+
+    /// Deterministic 64-bit FNV-1a hash of a boundary symbol name or signature span (`no_alloc`).
+    pub static fun hashBoundaryBytes(_ s: Span<u8>, from lo: usize, to hi: usize) -> u64
+    spec { effects no_alloc, no_recursion } {
+        if lo >= hi || hi > s.count { return 0 }
+        var h: u64 = 0xCBF2_9CE4_8422_2325
+        for i in lo..hi {
+            h = (h ^ (s[i] as u64)) *% 0x0000_0100_0000_01B3
+        }
+        h != 0 ? h : 1
+    }
+
+    /// Locates the byte offset immediately after `[security.trusted_boundaries]` in `tomlSrc`, or `tomlSrc.count` if absent.
+    private static fun findTrustedSectionStart(_ tomlSrc: Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var pos: usize = 0
+        for pos < tomlSrc.count limit 65_536 {
+            let le: usize = BoundaryAudit.findLineEnd(tomlSrc, pos0: pos, hi: tomlSrc.count)
+            let p: usize = BoundaryAudit.skipHorizWs(tomlSrc, pos0: pos, hi: le)
+            if BoundaryAudit.matchAt(tomlSrc, at: p, hi: le, b"[security.trusted_boundaries]") {
+                return le < tomlSrc.count ? (le +% 1) : tomlSrc.count
+            }
+            pos = le < tomlSrc.count ? (le +% 1) : tomlSrc.count
+        }
+        tomlSrc.count
+    }
+
+    private static fun hexNibble(_ b: u8) -> u64
+    spec { effects no_alloc, no_recursion } {
+        if b >= '0' && b <= '9' { return (b -% '0') as u64 }
+        if b >= 'a' && b <= 'f' { return (10 +% (b -% 'a')) as u64 }
+        if b >= 'A' && b <= 'F' { return (10 +% (b -% 'A')) as u64 }
+        16
+    }
+
+    private static fun parseHexU64(_ s: Span<u8>, from lo: usize, to hi: usize) -> u64
+    spec { effects no_alloc, no_recursion } {
+        if lo >= hi || hi > s.count { return 0 }
+        var start: usize = lo
+        if start +% 2 <= hi && s[start] == '0' && (s[start +% 1] == 'x' || s[start +% 1] == 'X') { start +%= 2 }
+        var val: u64 = 0
+        var digits: usize = 0
+        for i in start..hi {
+            let d: u64 = BoundaryAudit.hexNibble(s[i])
+            if d >= 16 { return 0 }
+            val = (val << 4) | d
+            digits +%= 1
+        }
+        digits > 0 ? val : 0
+    }
+
+    private static fun checkAllowValue(_ tomlSrc: Span<u8>, lo: usize, hi: usize, expectedHash: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var p: usize = BoundaryAudit.skipHorizWs(tomlSrc, pos0: lo, hi: hi)
+        if p >= hi || tomlSrc[p] != '"' { return false }
+        p +%= 1
+        var e: usize = p
+        for e < hi && tomlSrc[e] != '"' limit 128 { e +%= 1 }
+        if e >= hi || tomlSrc[e] != '"' { return false }
+        if BoundaryAudit.matchAt(tomlSrc, at: p, hi: e, b"allow") && e -% p == 5 { return true }
+        let parsed: u64 = BoundaryAudit.parseHexU64(tomlSrc, from: p, to: e)
+        parsed != 0 && parsed == expectedHash
+    }
+
+    private static fun lineAllowsBoundary(
+        _ tomlSrc: Span<u8>, lo: usize, hi: usize, _ name: Span<u8>, expectedHash: u64
+    ) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if !BoundaryAudit.matchAt(tomlSrc, at: lo, hi: hi, name) { return false }
+        let after: usize = BoundaryAudit.skipHorizWs(tomlSrc, pos0: lo +% name.count, hi: hi)
+        if after >= hi || tomlSrc[after] != '=' { return false }
+        BoundaryAudit.checkAllowValue(tomlSrc, lo: after +% 1, hi: hi, expectedHash: expectedHash)
+    }
+
+    /// Returns `true` iff `name` is explicitly approved in `tomlSrc`'s `[security.trusted_boundaries]`
+    /// section with either `"allow"` or a hex FNV-1a digest matching `expectedHash`.
+    pub static fun isBoundaryAllowed(_ tomlSrc: Span<u8>, _ name: Span<u8>, expectedHash: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let secStart: usize = BoundaryAudit.findTrustedSectionStart(tomlSrc)
+        if secStart >= tomlSrc.count { return false }
+        var pos: usize = secStart
+        for pos < tomlSrc.count limit 1024 {
+            let le: usize = BoundaryAudit.findLineEnd(tomlSrc, pos0: pos, hi: tomlSrc.count)
+            let p: usize = BoundaryAudit.skipHorizWs(tomlSrc, pos0: pos, hi: le)
+            if p < le && tomlSrc[p] == '[' { break }
+            if p < le && tomlSrc[p] != '#' && BoundaryAudit.lineAllowsBoundary(tomlSrc, lo: p, hi: le, name, expectedHash: expectedHash) {
+                return true
+            }
+            pos = le < tomlSrc.count ? (le +% 1) : tomlSrc.count
+        }
+        false
+    }
+
+    private static fun findFunNameRange(_ src: Span<u8>, from pos0: usize, outRange: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires outRange.count >= 2 } {
+        var pos: usize = pos0
+        for _ln in 0..4 {
+            if pos >= src.count { return false }
+            let le: usize = BoundaryAudit.findLineEnd(src, pos0: pos, hi: src.count)
+            var p: usize = BoundaryAudit.skipHorizWs(src, pos0: pos, hi: le)
+            for p < le limit 256 {
+                if p +% 1 < le && src[p] == '/' && src[p +% 1] == '/' { break }
+                if BoundaryAudit.isWordAt(src, at: p, hi: le, b"fun") {
+                    let ns: usize = BoundaryAudit.skipHorizWs(src, pos0: p +% 3, hi: le)
+                    var ne: usize = ns
+                    for ne < le && BoundaryAudit.isIdentByte(src[ne]) limit 128 { ne +%= 1 }
+                    if ne > ns {
+                        outRange[0] = ns
+                        outRange[1] = ne
+                        return true
+                    }
+                }
+                p +%= 1
+            }
+            pos = le < src.count ? (le +% 1) : src.count
+        }
+        false
+    }
+
+    private static fun checkOneTrustedBoundary(
+        _ alSrc: Span<u8>, _ tomlSrc: Span<u8>, from pos: usize, outCounts: inout Span<u32>
+    )
+    spec { effects no_alloc, no_recursion; requires outCounts.count >= 3 } {
+        outCounts[0] +%= 1
+        var nr = Span<usize>(stack: 2)
+        if BoundaryAudit.findFunNameRange(alSrc, from: pos, &nr) {
+            let h: u64 = BoundaryAudit.hashBoundaryBytes(alSrc, from: nr[0], to: nr[1])
+            if BoundaryAudit.isBoundaryAllowed(tomlSrc, alSrc[nr[0]..nr[1]], expectedHash: h) {
+                outCounts[1] +%= 1
+                return
+            }
+        }
+        outCounts[2] +%= 1
+    }
+
+    /// Verifies every `@trusted_boundary` declaration in `alSrc` against `[security.trusted_boundaries]` in `tomlSrc`.
+    /// Records `outCounts[0] = total`, `outCounts[1] = approved`, `outCounts[2] = unapproved`.
+    /// Returns `true` iff all boundaries are approved (or `strict == false` and `[security.trusted_boundaries]` is absent).
+    pub static fun verifyTrustedBoundaries(
+        _ alSrc: Span<u8>, _ tomlSrc: Span<u8>, strict: bool, outCounts: inout Span<u32>
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires outCounts.count >= 3 } {
+        outCounts[0] = 0
+        outCounts[1] = 0
+        outCounts[2] = 0
+        let hasSection: bool = BoundaryAudit.findTrustedSectionStart(tomlSrc) < tomlSrc.count
+        var pos: usize = 0
+        var cDepth = Span<u32>(stack: 1)
+        for pos < alSrc.count limit 65_536 {
+            let le: usize = BoundaryAudit.findLineEnd(alSrc, pos0: pos, hi: alSrc.count)
+            var p: usize = BoundaryAudit.skipHorizWs(alSrc, pos0: pos, hi: le)
+            if cDepth[0] > 0 || (p +% 1 < le && alSrc[p] == '/' && alSrc[p +% 1] == '*') {
+                p = BoundaryAudit.skipBlockCommentLine(alSrc, pos0: p, hi: le, &cDepth)
+            }
+            if cDepth[0] == 0 && p < le && BoundaryAudit.matchAt(alSrc, at: p, hi: le, b"@trusted_boundary") {
+                BoundaryAudit.checkOneTrustedBoundary(alSrc, tomlSrc, from: pos, &outCounts)
+            }
+            pos = le < alSrc.count ? (le +% 1) : alSrc.count
+        }
+        (!strict && !hasSection) ? true : (outCounts[2] == 0)
+    }
 }
 
 test "BoundaryAudit classifies proven mod vs OS mmap/GPU/FFI boundary shell accurately" {
@@ -206,4 +367,21 @@ test "BoundaryAudit classifies proven mod vs OS mmap/GPU/FFI boundary shell accu
     expect(stats[0] == 2 && stats[1] == 1)
     expect(stats[2] == 2 && stats[3] == 1 && stats[4] == 2)
     expect(stats[5] == 1 && stats[6] == 1 && stats[7] == 1 && stats[11] == 1 && stats[12] == 1)
+
+    // @trusted_boundary al.toml allowlist verification (strict allowlist + fail-closed unlisted rejection)
+    let tbOk: Span<u8> = b"mod ffi.bridge\n// @trusted_boundary ignored in comment\n@trusted_boundary\npub fun openDevice() -> i32 { 0 }\n@trusted_boundary(\"posix\")\npub fun mmapRegion() -> u64 { 0 }\n"
+    let tomlOk: Span<u8> = b"[package]\nname = \"demo\"\n[security.trusted_boundaries]\nopenDevice = \"allow\"\nmmapRegion = \"allow\"\n"
+    var cnt = Span<u32>(stack: 3)
+    expect(BoundaryAudit.verifyTrustedBoundaries(tbOk, tomlOk, strict: true, &cnt))
+    expect(cnt[0] == 2 && cnt[1] == 2 && cnt[2] == 0)
+
+    // Unlisted @trusted_boundary MUST fail closed under strict mode!
+    let tomlMiss: Span<u8> = b"[security.trusted_boundaries]\nopenDevice = \"allow\"\n"
+    expect(!BoundaryAudit.verifyTrustedBoundaries(tbOk, tomlMiss, strict: true, &cnt))
+    expect(cnt[0] == 2 && cnt[1] == 1 && cnt[2] == 1)
+
+    // Bad hash digest MUST fail closed!
+    let tomlBadHash: Span<u8> = b"[security.trusted_boundaries]\nopenDevice = \"0xdeadbeef\"\nmmapRegion = \"allow\"\n"
+    expect(!BoundaryAudit.verifyTrustedBoundaries(tbOk, tomlBadHash, strict: true, &cnt))
+    expect(cnt[1] == 1 && cnt[2] == 1)
 }

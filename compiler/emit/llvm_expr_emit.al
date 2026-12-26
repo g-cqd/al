@@ -5,6 +5,7 @@ proven mod compiler.emit.llvm_expr_emit
 use compiler.ast.arena
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_computed
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_expr_p1
 use compiler.emit.llvm_expr_p2
 use compiler.emit.llvm_expr_p3
@@ -158,28 +159,16 @@ pub struct LlvmExprEmit {
     }
 
     private static fun simd4F32RetType(_ synthTok: u32) -> LlvmTy {
-        if synthTok == 0xFFFF_FF24 {
-            return LlvmTy.voidType()
-        }
+        if synthTok == 0xFFFF_FF24 { return LlvmTy.voidType() }
         (synthTok == 0xFFFF_FF25 || synthTok == 0xFFFF_FF26) ? LlvmTy.f32() : LlvmTy.simd4F32()
     }
 
     private static fun simdMethodRetType(svTyId: u32, synthTok: u32) -> LlvmTy {
-        if svTyId == 20 {
-            return LlvmExprP3.simd16ReturnType(synthTok)
-        }
-        if svTyId == 21 {
-            return LlvmExprEmit.simd4RetType(synthTok)
-        }
-        if svTyId == 40 {
-            return LlvmExprEmit.simd4F32RetType(synthTok)
-        }
-        if synthTok == 0xFFFF_FFAB {
-            return LlvmTy.simd4()
-        }
-        if synthTok == 0xFFFF_FFB0 || synthTok == 0xFFFF_FFA3 || synthTok == 0xFFFF_FFA8 {
-            return LlvmTy.i64()
-        }
+        if svTyId == 20 { return LlvmExprP3.simd16ReturnType(synthTok) }
+        if svTyId == 21 { return LlvmExprEmit.simd4RetType(synthTok) }
+        if svTyId == 40 { return LlvmExprEmit.simd4F32RetType(synthTok) }
+        if synthTok == 0xFFFF_FFAB { return LlvmTy.simd4() }
+        if synthTok == 0xFFFF_FFB0 || synthTok == 0xFFFF_FFA3 || synthTok == 0xFFFF_FFA8 { return LlvmTy.i64() }
         synthTok == 0xFFFF_FFB6 ? LlvmTy.voidType() : LlvmTy.simd2()
     }
 
@@ -207,12 +196,8 @@ pub struct LlvmExprEmit {
     }
 
     private static fun adjustSimdStoreSynth(svTyId: u32, synthTok: u32, rawTyId: u32) -> u32 {
-        if svTyId == 22 && synthTok == 0xFFFF_FFB6 && rawTyId == 9 {
-            return 0xFFFF_FFB7
-        }
-        if svTyId == 21 && synthTok == 0xFFFF_FFD9 && rawTyId == 8 {
-            return 0xFFFF_FFDA
-        }
+        if svTyId == 22 && synthTok == 0xFFFF_FFB6 && rawTyId == 9 { return 0xFFFF_FFB7 }
+        if svTyId == 21 && synthTok == 0xFFFF_FFD9 && rawTyId == 8 { return 0xFFFF_FFDA }
         synthTok
     }
 
@@ -325,7 +310,7 @@ pub struct LlvmExprEmit {
                 bst[58] = (cnt +% 1) as u32
                 LlvmBuilder.br(&ir, &bst, to: lErr)
             } else {
-                bst[31] = bst[31] +% 1
+                LlvmEmitErr.record(&bst, code: LlvmEmitErr.scopeLimit16(), tok: 0xFFFF_FFFF)
                 LlvmBuilder.br(&ir, &bst, to: lValid)
             }
         } else if catchTag != 0 {
@@ -342,7 +327,7 @@ pub struct LlvmExprEmit {
         let lValid: u32 = LlvmBuilder.nextLabel(&bst)
         let cnt = bst[58] as usize
         if cnt >= 16 {
-            bst[31] = bst[31] +% 1
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.scopeLimit16(), tok: 0xFFFF_FFFF)
             return v
         }
         LlvmBuilder.conditionBranch(&ir, &bst, err, thenL: lError, elseL: lValid)
@@ -393,16 +378,14 @@ pub struct LlvmExprEmit {
 
     /// Emits unary operator (`-`, `*` typed-pointer deref, `~`, `!`, and SIMD `-v`/`~v`) from pre-evaluated operand `sub`.
     pub static fun emitUnaryOp(
-        op: u32, sub: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+        op: u32, tok: u32, sub: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         if op == 99 { return sub }
         let sv: LlvmVal = LlvmSimdOps.tryEmitUnary(op: op, sub: sub, &ir, &bst, &cpool)
         if sv.ty.id != 0 { return sv }
         if op == 54 {
             if !LlvmTy.isAnyPtr(sub.ty) {
-                if bst.count >= 32 {
-                    bst[31] +%= 1
-                }
+                LlvmEmitErr.record(&bst, code: LlvmEmitErr.derefNonPointer(), tok: tok)
                 return LlvmVal(reg: 0, ty: LlvmTy.i64())
             }
             return LlvmBuilder.load(&ir, &bst, sub, LlvmTy.ptrElement(sub.ty))
@@ -467,6 +450,28 @@ pub struct LlvmExprEmit {
         LlvmObjOps.objectSetRange(&ir, &bst, LlvmVal(reg: curReg, ty: LlvmTy.userObject()), fieldIndex: fSlot, width: fWid, fv).reg
     }
 
+    private static fun isFloatBinOp(_ op: u32) -> bool {
+        (op >= 45 && op <= 56) && op != 47
+    }
+
+    /// Contextually narrows an unsuffixed float literal (`1.0` or `-1.0`) from default `f64` to `f32`
+    /// when paired with an `f32` operand in a float binary/comparison op (`+ - * / % < <= > >= == !=`).
+    pub static fun narrowF32LitForBinary(
+        _ ast: Span<u32>, op: u32, peerTyId: u32, node: u32, val: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        if peerTyId != 18 || val.ty.id != 19 || !LlvmExprEmit.isFloatBinOp(op) { return val }
+        if LlvmExprP1.isFloatLitNode(ast, node) {
+            return LlvmBuilder.fconst(&ir, &bst, LlvmTy.f32(), tok: AstArena.nodeToken(ast, node))
+        }
+        if AstArena.nodeKind(ast, node) == 35 && AstArena.nodeAux(ast, node) == 53
+            && LlvmExprP1.isFloatLitNode(ast, AstArena.nodeA(ast, node)) {
+            let c: LlvmVal = LlvmBuilder.fconst(&ir, &bst, LlvmTy.f32(), tok: AstArena.nodeToken(ast, AstArena.nodeA(ast, node)))
+            return LlvmExprEmit.emitUnaryOp(op: 53, tok: 0xFFFF_FFFF, sub: c, &ir, &bst, &cpool)
+        }
+        val
+    }
+
     /// Emits final slice length & `spanSlice` from pre-evaluated `(sp, lowV, rawHigh)`.
     pub static fun finishSlice(
         isInclusive: bool, sp: LlvmVal, lowV: LlvmVal, rawHigh: LlvmVal,
@@ -478,7 +483,7 @@ pub struct LlvmExprEmit {
     }
 }
 
-test "LlvmExprEmit wrapOptionalSome and finishSlice emit valid typed IR values" {
+test "LlvmExprEmit wrapOptionalSome, finishSlice, and narrowF32LitForBinary emit valid typed IR" {
     var ir = Span<u64>(stack: 128)
     var bst = Span<u32>(stack: 32)
     LlvmBuilder.initialize(&bst)
@@ -486,8 +491,6 @@ test "LlvmExprEmit wrapOptionalSome and finishSlice emit valid typed IR values" 
     let opt: LlvmVal = LlvmExprEmit.wrapOptionalSome(v, &ir, &bst)
     expect(opt.ty.id == LlvmTy.userObject().id && bst[0] >= 3)
     let sp = LlvmVal(reg: 0x8000, ty: LlvmTy.spanU8())
-    let lo: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1)
-    let hi: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 4)
-    let sl: LlvmVal = LlvmExprEmit.finishSlice(isInclusive: true, sp: sp, lowV: lo, rawHigh: hi, &ir, &bst)
+    let sl: LlvmVal = LlvmExprEmit.finishSlice(isInclusive: true, sp: sp, lowV: LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1), rawHigh: LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 4), &ir, &bst)
     expect(sl.ty.id == LlvmTy.spanU8().id)
 }

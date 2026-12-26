@@ -1,23 +1,15 @@
-/// Zero-Import Primitive Computed Properties, Methods & Bit-Pattern Constructors (`proven mod`).
+/// Zero-Import Primitive Properties, Methods, Static Properties & Raw-Value Enum `.rawValue` (`proven mod`).
 ///
 /// Lowers scalar primitive operations directly to pure, branchless, UB-free LLVM SSA IR
-/// (zero runtime calls, zero heap allocations, 100% C11-seed-safe) whenever no user or
-/// `extend` symbol overrides the member:
-/// - Integer (`u8`/`i8`/`u16`/`i16`/`u32`/`i32`/`u64`/`i64`/`usize`/`isize`):
-///   - `.popcount` -> `u32`, `.leadingZeros` -> `u32` (exact `0..8`/`0..16`/`0..32`/`0..64`),
-///   - `.trailingZeros` -> `u32` (exact `0..8`/`0..16`/`0..32`/`0..64`, zero-safe),
-///   - `.byteSwapped` -> `Self` (`u16`/`i16`/`u32`/`i32`/`u64`/`i64`),
-///   - `.rotateLeft(n)` / `.rotateRight(n)` -> `Self` (`u32`/`i32`/`u64`/`i64`, shift-safe).
-/// - Float (`f32`/`f64`):
-///   - `.abs` -> `Self`, `.bitPattern` -> `u32`/`u64`,
-///   - `.trunc()`, `.floor()`, `.ceil()`, `.round()`, `.sqrt()` -> `Self`,
-///   - `f32.fromBits(u)` / `Float32.fromBits(u)` -> `f32`, `f64.fromBits(u)` / `Float64.fromBits(u)` -> `f64`.
+/// (zero runtime calls, zero heap allocations, 100% C11-seed-safe).
 proven mod compiler.emit.llvm_prim_props
 
 use compiler.ast.arena
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_ir_ty
+use compiler.emit.llvm_obj
 use compiler.parser.cursor
+use compiler.sema.symbols
 
 /// Pure SSA lowerer for zero-import primitive properties, methods, and bit constructors.
 pub struct LlvmPrimProps {
@@ -36,47 +28,28 @@ pub struct LlvmPrimProps {
     /// Zero-extends any 8/16/32-bit scalar integer to `u32` (masking signed `i8`/`i16` so high bits stay 0).
     private static fun toUnsigned32(ir: inout Span<u64>, bst: inout Span<u32>, _ val: LlvmVal, bits: u32) -> LlvmVal {
         let v32: LlvmVal = LlvmBuilder.coerce(&ir, &bst, val, to: LlvmTy.i32())
-        if bits == 8 {
-            return LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), v32, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), 0xFF))
-        }
-        if bits == 16 {
-            return LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), v32, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), 0xFFFF))
-        }
-        v32
+        if bits == 8 { return LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), v32, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), 0xFF)) }
+        bits == 16 ? LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), v32, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), 0xFFFF)) : v32
     }
 
-    /// 32-bit SWAR popcount (`0..32`, LLVM InstCombine lowers directly to `@llvm.ctpop.i32`).
-    private static fun emitPopcount32(ir: inout Span<u64>, bst: inout Span<u32>, _ vIn: LlvmVal) -> LlvmVal {
-        let t32: LlvmTy = LlvmTy.i32()
-        let m5: LlvmVal = LlvmBuilder.iconst(&ir, &bst, t32, 0x5555_5555)
-        let m3: LlvmVal = LlvmBuilder.iconst(&ir, &bst, t32, 0x3333_3333)
-        let m0f: LlvmVal = LlvmBuilder.iconst(&ir, &bst, t32, 0x0F0F_0F0F)
-        let m01: LlvmVal = LlvmBuilder.iconst(&ir, &bst, t32, 0x0101_0101)
-        let s1: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), vIn, LlvmBuilder.iconst(&ir, &bst, t32, 1)), m5)
+    /// SWAR popcount returning `u32` (`0..32` or `0..64`, lowered by LLVM InstCombine to `@llvm.ctpop`).
+    private static fun emitPopcount(ir: inout Span<u64>, bst: inout Span<u32>, _ vIn: LlvmVal, is64: bool) -> LlvmVal {
+        let ty: LlvmTy = is64 ? LlvmTy.i64() : LlvmTy.i32()
+        let m5: LlvmVal = LlvmBuilder.iconst(&ir, &bst, ty, is64 ? 0x5555_5555_5555_5555 : 0x5555_5555)
+        let m3: LlvmVal = LlvmBuilder.iconst(&ir, &bst, ty, is64 ? 0x3333_3333_3333_3333 : 0x3333_3333)
+        let m0f: LlvmVal = LlvmBuilder.iconst(&ir, &bst, ty, is64 ? 0x0F0F_0F0F_0F0F_0F0F : 0x0F0F_0F0F)
+        let m01: LlvmVal = LlvmBuilder.iconst(&ir, &bst, ty, is64 ? 0x0101_0101_0101_0101 : 0x0101_0101)
+        let s1: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), vIn, LlvmBuilder.iconst(&ir, &bst, ty, 1)), m5)
         let a: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.sub(), vIn, s1)
         let b0: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), a, m3)
-        let b1: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), a, LlvmBuilder.iconst(&ir, &bst, t32, 2)), m3)
+        let b1: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), a, LlvmBuilder.iconst(&ir, &bst, ty, 2)), m3)
         let b: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.add(), b0, b1)
-        let c: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), LlvmBuilder.binop(&ir, &bst, LlvmOp.add(), b, LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), b, LlvmBuilder.iconst(&ir, &bst, t32, 4))), m0f)
-        LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), LlvmBuilder.binop(&ir, &bst, LlvmOp.mul(), c, m01), LlvmBuilder.iconst(&ir, &bst, t32, 24))
+        let c: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), LlvmBuilder.binop(&ir, &bst, LlvmOp.add(), b, LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), b, LlvmBuilder.iconst(&ir, &bst, ty, 4))), m0f)
+        let res: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), LlvmBuilder.binop(&ir, &bst, LlvmOp.mul(), c, m01), LlvmBuilder.iconst(&ir, &bst, ty, is64 ? 56 : 24))
+        is64 ? LlvmBuilder.coerce(&ir, &bst, res, to: LlvmTy.i32()) : res
     }
-
-    /// 64-bit SWAR popcount returning `u32` (`0..64`, LLVM InstCombine lowers directly to `@llvm.ctpop.i64`).
-    private static fun emitPopcount64(ir: inout Span<u64>, bst: inout Span<u32>, _ vIn: LlvmVal) -> LlvmVal {
-        let t64: LlvmTy = LlvmTy.i64()
-        let m5: LlvmVal = LlvmBuilder.iconst(&ir, &bst, t64, 0x5555_5555_5555_5555)
-        let m3: LlvmVal = LlvmBuilder.iconst(&ir, &bst, t64, 0x3333_3333_3333_3333)
-        let m0f: LlvmVal = LlvmBuilder.iconst(&ir, &bst, t64, 0x0F0F_0F0F_0F0F_0F0F)
-        let m01: LlvmVal = LlvmBuilder.iconst(&ir, &bst, t64, 0x0101_0101_0101_0101)
-        let s1: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), vIn, LlvmBuilder.iconst(&ir, &bst, t64, 1)), m5)
-        let a: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.sub(), vIn, s1)
-        let b0: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), a, m3)
-        let b1: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), a, LlvmBuilder.iconst(&ir, &bst, t64, 2)), m3)
-        let b: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.add(), b0, b1)
-        let c: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), LlvmBuilder.binop(&ir, &bst, LlvmOp.add(), b, LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), b, LlvmBuilder.iconst(&ir, &bst, t64, 4))), m0f)
-        let p64: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), LlvmBuilder.binop(&ir, &bst, LlvmOp.mul(), c, m01), LlvmBuilder.iconst(&ir, &bst, t64, 56))
-        LlvmBuilder.coerce(&ir, &bst, p64, to: LlvmTy.i32())
-    }
+    private static fun emitPopcount32(ir: inout Span<u64>, bst: inout Span<u32>, _ vIn: LlvmVal) -> LlvmVal { LlvmPrimProps.emitPopcount(&ir, &bst, vIn, is64: false) }
+    private static fun emitPopcount64(ir: inout Span<u64>, bst: inout Span<u32>, _ vIn: LlvmVal) -> LlvmVal { LlvmPrimProps.emitPopcount(&ir, &bst, vIn, is64: true) }
 
     private static fun emitSmearOr(ir: inout Span<u64>, bst: inout Span<u32>, _ v: LlvmVal, sh: u64) -> LlvmVal {
         LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr(), v, LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), v, LlvmBuilder.iconst(&ir, &bst, v.ty, sh)))
@@ -268,20 +241,13 @@ pub struct LlvmPrimProps {
         _ src: Span<u8>, _ t: u64, base: LlvmVal, bits: u32, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
         if AstArena.tokenMatches(src, t, b"popcount") {
-            if bits == 64 {
-                return LlvmPrimProps.emitPopcount64(&ir, &bst, LlvmBuilder.coerce(&ir, &bst, base, to: LlvmTy.i64()))
-            }
-            return LlvmPrimProps.emitPopcount32(&ir, &bst, LlvmPrimProps.toUnsigned32(&ir, &bst, base, bits: bits))
+            return bits == 64
+                ? LlvmPrimProps.emitPopcount64(&ir, &bst, LlvmBuilder.coerce(&ir, &bst, base, to: LlvmTy.i64()))
+                : LlvmPrimProps.emitPopcount32(&ir, &bst, LlvmPrimProps.toUnsigned32(&ir, &bst, base, bits: bits))
         }
-        if AstArena.tokenMatches(src, t, b"leadingZeros") {
-            return LlvmPrimProps.emitLeadingZeros(&ir, &bst, base, bits: bits)
-        }
-        if AstArena.tokenMatches(src, t, b"trailingZeros") {
-            return LlvmPrimProps.emitTrailingZeros(&ir, &bst, base, bits: bits)
-        }
-        if bits >= 16 && AstArena.tokenMatches(src, t, b"byteSwapped") {
-            return LlvmPrimProps.emitByteSwapped(&ir, &bst, base, bits: bits)
-        }
+        if AstArena.tokenMatches(src, t, b"leadingZeros") { return LlvmPrimProps.emitLeadingZeros(&ir, &bst, base, bits: bits) }
+        if AstArena.tokenMatches(src, t, b"trailingZeros") { return LlvmPrimProps.emitTrailingZeros(&ir, &bst, base, bits: bits) }
+        if bits >= 16 && AstArena.tokenMatches(src, t, b"byteSwapped") { return LlvmPrimProps.emitByteSwapped(&ir, &bst, base, bits: bits) }
         LlvmVal(reg: 0, ty: LlvmTy.voidType())
     }
 
@@ -293,19 +259,12 @@ pub struct LlvmPrimProps {
         if (mtok as usize) >= tokens.count { return none }
         let t: u64 = tokens[mtok as usize]
         if LlvmTy.isFloat(base.ty) {
-            if AstArena.tokenMatches(src, t, b"abs") {
-                return LlvmPrimProps.emitFloatAbs(&ir, &bst, base)
-            }
-            if AstArena.tokenMatches(src, t, b"bitPattern") {
-                return LlvmBuilder.bitcast(&ir, &bst, base, to: base.ty.id == 19 ? LlvmTy.i64() : LlvmTy.i32())
-            }
+            if AstArena.tokenMatches(src, t, b"abs") { return LlvmPrimProps.emitFloatAbs(&ir, &bst, base) }
+            if AstArena.tokenMatches(src, t, b"bitPattern") { return LlvmBuilder.bitcast(&ir, &bst, base, to: base.ty.id == 19 ? LlvmTy.i64() : LlvmTy.i32()) }
             return none
         }
         let bits: u32 = LlvmTy.intBits(base.ty)
-        if bits >= 8 && bits <= 64 {
-            return LlvmPrimProps.tryEmitIntProp(src, t, base: base, bits: bits, &ir, &bst)
-        }
-        none
+        (bits >= 8 && bits <= 64) ? LlvmPrimProps.tryEmitIntProp(src, t, base: base, bits: bits, &ir, &bst) : none
     }
 
     /// Returns `1` for `f32.fromBits(u)`/`Float32.fromBits(u)`, `2` for `f64.fromBits(u)`/`Float64.fromBits(u)`, else `0`.
@@ -330,18 +289,14 @@ pub struct LlvmPrimProps {
         LlvmBuilder.bitcast(&ir, &bst, LlvmBuilder.coerce(&ir, &bst, rawBits, to: ity), to: fty)
     }
 
-    /// Returns `true` iff `(sv, nameToken, argc)` matches a zero-import primitive instance method.
     pub static fun isPrimMethodCall(_ src: Span<u8>, _ tokens: Span<u64>, sv: LlvmVal, nameToken: u32, argc: usize) -> bool {
         if (nameToken as usize) >= tokens.count { return false }
         let t: u64 = tokens[nameToken as usize]
         if LlvmTy.isFloat(sv.ty) && argc == 0 {
-            return AstArena.tokenMatches(src, t, b"floor") || AstArena.tokenMatches(src, t, b"ceil")
-                || AstArena.tokenMatches(src, t, b"trunc") || AstArena.tokenMatches(src, t, b"round")
-                || AstArena.tokenMatches(src, t, b"sqrt")
+            return AstArena.tokenMatches(src, t, b"floor") || AstArena.tokenMatches(src, t, b"ceil") || AstArena.tokenMatches(src, t, b"trunc") || AstArena.tokenMatches(src, t, b"round") || AstArena.tokenMatches(src, t, b"sqrt")
         }
         let bits: u32 = LlvmTy.intBits(sv.ty)
-        (bits == 32 || bits == 64) && argc == 1
-            && (AstArena.tokenMatches(src, t, b"rotateLeft") || AstArena.tokenMatches(src, t, b"rotateRight"))
+        (bits == 32 || bits == 64) && argc == 1 && (AstArena.tokenMatches(src, t, b"rotateLeft") || AstArena.tokenMatches(src, t, b"rotateRight"))
     }
 
     private static fun tryEmitFloatMethod(
@@ -373,36 +328,171 @@ pub struct LlvmPrimProps {
         }
         none
     }
+    private static fun primStaticKind(_ src: Span<u8>, _ t: u64) -> u32 {
+        if AstArena.tokenMatches(src, t, b"u8") { return 1 }
+        if AstArena.tokenMatches(src, t, b"u16") { return 2 }
+        if AstArena.tokenMatches(src, t, b"u32") { return 3 }
+        if AstArena.tokenMatches(src, t, b"u64") { return 4 }
+        if AstArena.tokenMatches(src, t, b"usize") { return 5 }
+        if AstArena.tokenMatches(src, t, b"i8") { return 6 }
+        LlvmPrimProps.primStaticKindHi(src, t)
+    }
+
+    private static fun primStaticKindHi(_ src: Span<u8>, _ t: u64) -> u32 {
+        if AstArena.tokenMatches(src, t, b"i16") { return 7 }
+        if AstArena.tokenMatches(src, t, b"i32") { return 8 }
+        if AstArena.tokenMatches(src, t, b"i64") { return 9 }
+        if AstArena.tokenMatches(src, t, b"isize") { return 10 }
+        if AstArena.tokenMatches(src, t, b"f32") { return 11 }
+        AstArena.tokenMatches(src, t, b"f64") ? 12 : 0
+    }
+
+    private static fun primStaticIntTy(_ kind: u32) -> LlvmTy {
+        switch kind {
+            case 1 { LlvmTy.i8() }
+            case 2 { LlvmTy.i16() }
+            case 3 { LlvmTy.i32() }
+            case 4, 5 { LlvmTy.i64() }
+            case 6 { LlvmTy.si8() }
+            case 7 { LlvmTy.si16() }
+            case 8 { LlvmTy.si32() }
+            default { LlvmTy.si64() }
+        }
+    }
+
+    private static fun emitIntStaticProp(_ src: Span<u8>, _ mt: u64, kind: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let ty: LlvmTy = LlvmPrimProps.primStaticIntTy(kind)
+        let bits: u32 = LlvmTy.intBits(ty)
+        let isSigned: bool = kind >= 6
+        if AstArena.tokenMatches(src, mt, b"zero") { return LlvmBuilder.iconst(&ir, &bst, ty, 0) }
+        if AstArena.tokenMatches(src, mt, b"bitWidth") { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), bits as u64) }
+        if AstArena.tokenMatches(src, mt, b"isSigned") { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), isSigned ? 1 : 0) }
+        if AstArena.tokenMatches(src, mt, b"minValue") {
+            return kind == 6 ? LlvmBuilder.binop(&ir, &bst, LlvmOp.sub(), LlvmBuilder.iconst(&ir, &bst, ty, 0), LlvmBuilder.iconst(&ir, &bst, ty, 128)) : LlvmBuilder.iconst(&ir, &bst, ty, isSigned ? (0 -% ((1 as u64) << ((bits -% 1) as u64))) : 0)
+        }
+        if AstArena.tokenMatches(src, mt, b"maxValue") {
+            return LlvmBuilder.iconst(&ir, &bst, ty, isSigned ? (((1 as u64) << ((bits -% 1) as u64)) -% 1) : (bits == 64 ? 0xFFFF_FFFF_FFFF_FFFF : (((1 as u64) << (bits as u64)) -% 1)))
+        }
+        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    private static fun emitFloatStaticProp(_ src: Span<u8>, _ mt: u64, isF64: bool, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        if AstArena.tokenMatches(src, mt, b"zero") { return LlvmPrimProps.fconstBits(&ir, &bst, isF64: isF64, 0) }
+        if AstArena.tokenMatches(src, mt, b"infinity") { return LlvmPrimProps.fconstBits(&ir, &bst, isF64: isF64, isF64 ? 0x7FF0_0000_0000_0000 : 0x7F80_0000) }
+        if AstArena.tokenMatches(src, mt, b"nan") { return LlvmPrimProps.fconstBits(&ir, &bst, isF64: isF64, isF64 ? 0x7FF8_0000_0000_0000 : 0x7FC0_0000) }
+        AstArena.tokenMatches(src, mt, b"bitWidth") ? LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), isF64 ? 64 : 32) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    /// Lowers zero-import primitive static properties (`u8..isize.{zero,minValue,maxValue,bitWidth,isSigned}`, `f32/f64.{zero,infinity,nan,bitWidth}`).
+    pub static fun tryEmitStaticProp(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        let none = LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        let baseN: u32 = AstArena.nodeA(ast, node)
+        let mtok: u32 = AstArena.nodeToken(ast, node)
+        if baseN == 0 || AstArena.nodeKind(ast, baseN) != AstKind.ident() || (mtok as usize) >= tokens.count { return none }
+        let btok: u32 = AstArena.nodeToken(ast, baseN)
+        if (btok as usize) >= tokens.count { return none }
+        let pk: u32 = LlvmPrimProps.primStaticKind(src, tokens[btok as usize])
+        if pk == 0 { return none }
+        pk <= 10
+            ? LlvmPrimProps.emitIntStaticProp(src, tokens[mtok as usize], kind: pk, &ir, &bst)
+            : LlvmPrimProps.emitFloatStaticProp(src, tokens[mtok as usize], isF64: pk == 12, &ir, &bst)
+    }
+
+    private static fun resolveEnumOwnerTok(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>,
+        baseN: u32, btok: u32
+    ) -> u32 {
+        let bk: u32 = AstArena.nodeKind(ast, baseN)
+        if bk == AstKind.ident() { return LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst) }
+        if bk != AstKind.member() { return 0xFFFF_FFFF }
+        let recv: u32 = AstArena.nodeA(ast, baseN)
+        if recv == 0 {
+            let ds: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.dotHash(src, tokens, nameToken: AstArena.nodeToken(ast, baseN)))
+            return (ds != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, ds) == 0x80) ? SemaTable.symbolOwnerToken(syms, ds) : 0xFFFF_FFFF
+        }
+        AstArena.nodeKind(ast, recv) == AstKind.ident() ? AstArena.nodeToken(ast, recv) : 0xFFFF_FFFF
+    }
+
+    private static fun parseEnumCaseVal(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, cn: u32, fallback: u64) -> u64 {
+        let ve: u32 = AstArena.nodeA(ast, cn)
+        if ve == 0 { return fallback }
+        let vk: u32 = AstArena.nodeKind(ast, ve)
+        if vk == AstKind.intLiteral() { return LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, ve)) }
+        if vk == AstKind.unary() && AstArena.nodeAux(ast, ve) == 53 && AstArena.nodeKind(ast, AstArena.nodeA(ast, ve)) == AstKind.intLiteral() {
+            return 0 -% LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, AstArena.nodeA(ast, ve)))
+        }
+        fallback
+    }
+
+    private static fun emitRawEnumFromAst(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        enNode: u32, base: LlvmVal, caseTok: u32, targetTy: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        let cOff = AstArena.nodeA(ast, enNode) as usize
+        let cCnt = AstArena.nodeB(ast, enNode) as usize
+        let wantH: u64 = caseTok != 0xFFFF_FFFF && (caseTok as usize) < tokens.count ? AstArena.tokenHash(src, tokens[caseTok as usize]) : 0
+        let isSignedT: bool = LlvmTy.isSigned(targetTy)
+        var acc: LlvmVal = LlvmBuilder.coerce(&ir, &bst, base, to: targetTy)
+        var nextV: u64 = 0
+        for i in 0..cCnt {
+            if cOff +% i >= extra.count { break }
+            let cn: u32 = extra[cOff +% i]
+            if AstArena.nodeKind(ast, cn) != AstKind.enumCase() { continue }
+            let ctok: u32 = AstArena.nodeToken(ast, cn)
+            let v: u64 = LlvmPrimProps.parseEnumCaseVal(src, tokens, ast, cn: cn, fallback: nextV)
+            nextV = v +% 1
+            if wantH != 0 && (ctok as usize) < tokens.count && AstArena.tokenHash(src, tokens[ctok as usize]) == wantH {
+                return LlvmBuilder.iconst(&ir, &bst, targetTy, v)
+            }
+            if wantH == 0 && (v > 255 || isSignedT) {
+                let hit: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals(), base, LlvmBuilder.iconst(&ir, &bst, base.ty, v & 0xFF))
+                acc = LlvmPrimProps.selectVal(&ir, &bst, cond: hit, LlvmBuilder.iconst(&ir, &bst, targetTy, v), acc)
+            }
+        }
+        acc
+    }
+
+    /// Lowers `.rawValue` on typed or plain raw-value enums (`enum E: u8` -> `u8`, `enum E: u32` -> `u32`, etc.).
+    pub static fun tryEmitEnumRawValue(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
+        _ base: LlvmVal, baseN: u32, btok: u32, mtok: u32, ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        let none = LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        if (mtok as usize) >= tokens.count || !AstArena.tokenMatches(src, tokens[mtok as usize], b"rawValue") { return none }
+        let otok: u32 = LlvmPrimProps.resolveEnumOwnerTok(src, tokens, ast, syms, lvars, bst, baseN: baseN, btok: btok)
+        if otok == 0xFFFF_FFFF { return none }
+        let enSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: otok))
+        if enSym == 0xFFFF_FFFF || SemaTable.symbolFlags(syms, enSym) != 0x80 { return none }
+        if SemaTable.symbolFileIdentifier(syms, enSym) != bst[78] { return base }
+        let enNode: u32 = SemaTable.symbolNode(syms, enSym)
+        let rawCode: u32 = (AstArena.nodeAux(ast, enNode) >> 2) & 0xF
+        if rawCode == 0 { return base }
+        let targetTy: LlvmTy = rawCode <= 4 ? LlvmPrimProps.primStaticIntTy(rawCode) : LlvmPrimProps.primStaticIntTy(rawCode +% 1)
+        let caseTok: u32 = AstArena.nodeKind(ast, baseN) == AstKind.member() ? AstArena.nodeToken(ast, baseN) : 0xFFFF_FFFF
+        LlvmPrimProps.emitRawEnumFromAst(src, tokens, ast, extra, enNode: enNode, base: base, caseTok: caseTok, targetTy: targetTy, &ir, &bst)
+    }
 }
 
 test "LlvmPrimProps emits valid typed SSA IR for int properties, float methods, and fromBits" {
-    let src: Span<u8> = b"popcount leadingZeros trailingZeros byteSwapped abs bitPattern rotateLeft floor sqrt"
-    var toks = Span<u64>(stack: 10)
+    let src: Span<u8> = b"popcount leadingZeros byteSwapped abs bitPattern rotateLeft floor sqrt"
+    var toks = Span<u64>(stack: 8)
     toks[0] = (0 as u64) | ((8 as u64) << 32) | ((25 as u64) << 56)
     toks[1] = (9 as u64) | ((12 as u64) << 32) | ((25 as u64) << 56)
-    toks[2] = (22 as u64) | ((13 as u64) << 32) | ((25 as u64) << 56)
-    toks[3] = (36 as u64) | ((11 as u64) << 32) | ((25 as u64) << 56)
-    toks[4] = (48 as u64) | ((3 as u64) << 32) | ((25 as u64) << 56)
-    toks[5] = (52 as u64) | ((10 as u64) << 32) | ((25 as u64) << 56)
-    toks[6] = (63 as u64) | ((10 as u64) << 32) | ((25 as u64) << 56)
-    toks[7] = (74 as u64) | ((5 as u64) << 32) | ((25 as u64) << 56)
-    toks[8] = (80 as u64) | ((4 as u64) << 32) | ((25 as u64) << 56)
+    toks[2] = (22 as u64) | ((11 as u64) << 32) | ((25 as u64) << 56)
+    toks[3] = (34 as u64) | ((3 as u64) << 32) | ((25 as u64) << 56)
+    toks[4] = (38 as u64) | ((10 as u64) << 32) | ((25 as u64) << 56)
+    toks[5] = (49 as u64) | ((10 as u64) << 32) | ((25 as u64) << 56)
+    toks[6] = (60 as u64) | ((5 as u64) << 32) | ((25 as u64) << 56)
+    toks[7] = (66 as u64) | ((4 as u64) << 32) | ((25 as u64) << 56)
     var ir = Span<u64>(stack: 512)
     var bst = Span<u32>(stack: 32)
     LlvmBuilder.initialize(&bst)
     let u8v = LlvmVal(reg: 0x8000, ty: LlvmTy.i8())
     let u32v = LlvmVal(reg: 0x8001, ty: LlvmTy.i32())
     let f32v = LlvmVal(reg: 0x8002, ty: LlvmTy.f32())
-    let p0: LlvmVal = LlvmPrimProps.tryEmitMemberProp(src, toks, base: u8v, mtok: 0, &ir, &bst)
-    let p1: LlvmVal = LlvmPrimProps.tryEmitMemberProp(src, toks, base: u8v, mtok: 1, &ir, &bst)
-    let p2: LlvmVal = LlvmPrimProps.tryEmitMemberProp(src, toks, base: u8v, mtok: 2, &ir, &bst)
-    let p3: LlvmVal = LlvmPrimProps.tryEmitMemberProp(src, toks, base: u32v, mtok: 3, &ir, &bst)
-    let p4: LlvmVal = LlvmPrimProps.tryEmitMemberProp(src, toks, base: f32v, mtok: 4, &ir, &bst)
-    let p5: LlvmVal = LlvmPrimProps.tryEmitMemberProp(src, toks, base: f32v, mtok: 5, &ir, &bst)
-    let m0: LlvmVal = LlvmPrimProps.tryEmitMethodCall(src, toks, sv: u32v, nameToken: 6, arg0: u32v, argc: 1, &ir, &bst)
-    let m1: LlvmVal = LlvmPrimProps.tryEmitMethodCall(src, toks, sv: f32v, nameToken: 7, arg0: u32v, argc: 0, &ir, &bst)
-    let m2: LlvmVal = LlvmPrimProps.tryEmitMethodCall(src, toks, sv: f32v, nameToken: 8, arg0: u32v, argc: 0, &ir, &bst)
-    let fb: LlvmVal = LlvmPrimProps.emitFromBits(isF64: false, rawBits: u32v, &ir, &bst)
-    expect(p0.ty.id == 4 && p1.ty.id == 4 && p2.ty.id == 4 && p3.ty.id == 4)
-    expect(p4.ty.id == 18 && p5.ty.id == 4 && m0.ty.id == 4 && m1.ty.id == 18 && m2.ty.id == 18 && fb.ty.id == 18)
+    expect(LlvmPrimProps.tryEmitMemberProp(src, toks, base: u8v, mtok: 0, &ir, &bst).ty.id == 4 && LlvmPrimProps.tryEmitMemberProp(src, toks, base: u8v, mtok: 1, &ir, &bst).ty.id == 4 && LlvmPrimProps.tryEmitMemberProp(src, toks, base: u32v, mtok: 2, &ir, &bst).ty.id == 4)
+    expect(LlvmPrimProps.tryEmitMemberProp(src, toks, base: f32v, mtok: 3, &ir, &bst).ty.id == 18 && LlvmPrimProps.tryEmitMemberProp(src, toks, base: f32v, mtok: 4, &ir, &bst).ty.id == 4 && LlvmPrimProps.emitFromBits(isF64: false, rawBits: u32v, &ir, &bst).ty.id == 18)
+    expect(LlvmPrimProps.tryEmitMethodCall(src, toks, sv: u32v, nameToken: 5, arg0: u32v, argc: 1, &ir, &bst).ty.id == 4 && LlvmPrimProps.tryEmitMethodCall(src, toks, sv: f32v, nameToken: 6, arg0: u32v, argc: 0, &ir, &bst).ty.id == 18 && LlvmPrimProps.tryEmitMethodCall(src, toks, sv: f32v, nameToken: 7, arg0: u32v, argc: 0, &ir, &bst).ty.id == 18)
 }

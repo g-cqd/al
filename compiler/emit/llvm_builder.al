@@ -2,6 +2,7 @@
 proven mod compiler.emit.llvm_builder
 
 use compiler.emit.llvm_builder_core
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_ir_ty
 
 pub struct LlvmBuilder {
@@ -393,8 +394,8 @@ pub struct LlvmBuilder {
                 }
             }
             bst[6] = (off +% need) as u32
-        } else if bst.count >= 32 {
-            bst[31] +%= 1
+        } else {
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.callPoolOverflow(), tok: nameToken < 0xFFFF_0000 ? nameToken : 0xFFFF_FFFF)
         }
         let isVoid: bool = LlvmTy.isEquals(returnType, LlvmTy.voidType())
         let r: u32 = isVoid ? 0 : LlvmBuilderCore.nextVirtualRegister(&bst)

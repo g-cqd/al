@@ -119,12 +119,18 @@ pub struct OwnershipEnv {
         OwnershipEnv.setPendingOriginAndSlice(&flagTable, &state, mask: mask, sliceKind: 0, lo: 0, hi: 0)
     }
 
-    /// Returns `true` iff `tok` is a compiler builtin hint (`likely`/`unlikely`/`expect`/`require`/`reflect`/`assert`/`fail`).
+    private static fun isPrimIntTypeName(_ src: Span<u8>, _ tok: u64) -> bool {
+        AstArena.tokenMatches(src, tok, b"u8") || AstArena.tokenMatches(src, tok, b"u16") || AstArena.tokenMatches(src, tok, b"u32") || AstArena.tokenMatches(src, tok, b"u64") || AstArena.tokenMatches(src, tok, b"usize")
+            || AstArena.tokenMatches(src, tok, b"i8") || AstArena.tokenMatches(src, tok, b"i16") || AstArena.tokenMatches(src, tok, b"i32") || AstArena.tokenMatches(src, tok, b"i64") || AstArena.tokenMatches(src, tok, b"isize")
+    }
+
+    /// Returns `true` iff `tok` is a compiler builtin hint or primitive scalar type name (`u8..isize`/`f32`/`f64`).
     pub static fun isBuiltinHint(_ src: Span<u8>, _ tok: u64) -> bool {
         AstArena.tokenIsWord(src, tok, 0x796C656B696C, len: 6) || AstArena.tokenIsWord(src, tok, 0x796C656B696C6E75, len: 8)
             || AstArena.tokenIsWord(src, tok, 0x746365707865, len: 6) || AstArena.tokenIsWord(src, tok, 0x65726975716572, len: 7)
             || AstArena.tokenIsWord(src, tok, 0x7463656C666572, len: 7) || AstArena.tokenIsWord(src, tok, 0x747265737361, len: 6)
-            || AstArena.tokenIsWord(src, tok, 0x6C696166, len: 4) || AstArena.tokenMatches(src, tok, b"f32") || AstArena.tokenMatches(src, tok, b"f64")
+            || AstArena.tokenIsWord(src, tok, 0x6C696166, len: 4) || AstArena.tokenMatches(src, tok, b"f32")
+            || AstArena.tokenMatches(src, tok, b"f64") || OwnershipEnv.isPrimIntTypeName(src, tok)
     }
 
     /// Stores pending top-level expression origin + optional subslice interval (`kind`: `0`=none, `1`=const `[lo,hi)`, `2`=sym `[loH,hiH)`).
@@ -294,13 +300,10 @@ pub struct OwnershipEnv {
         fty == 10 || fty == 11 || fty == 12 || (fty >= 21 && fty <= 24) || fty == 28 || fty == 29 || (fty >= 43 && fty <= 45)
     }
 
-    /// Returns `true` iff `tok` is a non-aliasing `Span` metadata member (`.count`, `.ptr`, `.rawPtr`, `.utf8`, `.isEmpty`).
     pub static fun isSpanMetaMember(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32) -> bool {
         if (tok as usize) >= tokens.count { return false }
         let t: u64 = tokens[tok as usize]
-        AstArena.tokenMatches(src, t, b"count") || AstArena.tokenMatches(src, t, b"ptr")
-            || AstArena.tokenMatches(src, t, b"rawPtr") || AstArena.tokenMatches(src, t, b"utf8")
-            || AstArena.tokenMatches(src, t, b"isEmpty")
+        AstArena.tokenMatches(src, t, b"count") || AstArena.tokenMatches(src, t, b"ptr") || AstArena.tokenMatches(src, t, b"rawPtr") || AstArena.tokenMatches(src, t, b"utf8") || AstArena.tokenMatches(src, t, b"isEmpty")
     }
 
     /// Returns `true` iff `callee` creates a fresh disjoint `Span` (`Span(...)`, `OutputSpan(...)`, `.allocate`, `.splitAt`).
@@ -309,18 +312,13 @@ pub struct OwnershipEnv {
         let tok: u32 = AstArena.nodeToken(ast, callee)
         if (tok as usize) >= tokens.count { return false }
         let t: u64 = tokens[tok as usize]
-        if ck == AstKind.ident() {
-            return AstArena.tokenIsWord(src, t, 0x6E617053, len: 4)
-                || AstArena.tokenMatches(src, t, b"OutputSpan")
-                || AstArena.tokenMatches(src, t, b"OutputRawSpan")
-        }
+        if ck == AstKind.ident() { return AstArena.tokenIsWord(src, t, 0x6E617053, len: 4) || AstArena.tokenMatches(src, t, b"OutputSpan") || AstArena.tokenMatches(src, t, b"OutputRawSpan") }
         ck == AstKind.member() && (AstArena.tokenMatches(src, t, b"allocate") || AstArena.tokenMatches(src, t, b"splitAt"))
     }
 
     /// Returns the span flag when `typeToken` names `Span`, else `0`.
     pub static fun spanFlagFor(_ src: Span<u8>, _ tokens: Span<u64>, typeToken: u32) -> u32 {
-        let isSpan: bool = (typeToken as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[typeToken as usize], 0x6E617053, len: 4)
-        isSpan ? OwnershipEnv.spanFlag() : 0
+        ((typeToken as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[typeToken as usize], 0x6E617053, len: 4)) ? OwnershipEnv.spanFlag() : 0
     }
 
     pub static fun isWritable(_ f: u32) -> bool { (f & 3) == OwnershipEnv.mutableFlag() }

@@ -12,15 +12,13 @@ proven mod al.std.crypto.replay
 /// (`state[0..32)` = circular bitmap words, `state[32]` = `highest` counter).
 pub struct ReplayWindow: Sendable {
     /// Required word count (`33` `u64`s = 32 bitmap words + 1 highest-counter word).
-    pub static fun stateWordCount() -> usize
-    spec {
+    pub static var stateWordCount: usize spec {
         effects no_alloc, no_recursion
         ensures result == 33
     } { 33 }
 
     /// Maximum accepted transport counter (`2^64 - 2^4 - 2`).
-    pub static fun maxCounter() -> u64
-    spec {
+    pub static var maxCounter: u64 spec {
         effects no_alloc, no_recursion
     } { 0xFFFF_FFFF_FFFF_FFEE }
 
@@ -38,8 +36,7 @@ pub struct ReplayWindow: Sendable {
 
     /// Effective RFC 6479 sliding-window span (`2048 - 64 = 1984`): reserves one redundant 64-bit word
     /// in the 32-word ring so advancing into block `b + 32` never clears counters still within the window.
-    pub static fun windowSize() -> u64
-    spec {
+    pub static var windowSize: u64 spec {
         effects no_alloc, no_recursion
         ensures result == 1984
     } { 1984 }
@@ -51,11 +48,11 @@ pub struct ReplayWindow: Sendable {
         effects no_alloc, no_recursion
         requires state.count >= 33
     } {
-        if counter > ReplayWindow.maxCounter() { return false }
+        if counter > ReplayWindow.maxCounter { return false }
         let highest: u64 = state[32]
         if counter > highest { return true }
         let delta: u64 = highest - counter
-        if delta >= ReplayWindow.windowSize() { return false }
+        if delta >= ReplayWindow.windowSize { return false }
         let wordIdx = ((counter >> 6) & 31) as usize
         let bitMask: u64 = 1 << (counter & 63)
         (state[wordIdx] & bitMask) == 0
@@ -68,7 +65,7 @@ pub struct ReplayWindow: Sendable {
         effects no_alloc, no_recursion
         requires state.count >= 33
     } {
-        if counter > ReplayWindow.maxCounter() {
+        if counter > ReplayWindow.maxCounter {
             return false
         }
         let highest: u64 = state[32]
@@ -97,7 +94,7 @@ pub struct ReplayWindow: Sendable {
         }
 
         let delta: u64 = highest - counter
-        if delta >= ReplayWindow.windowSize() {
+        if delta >= ReplayWindow.windowSize {
             return false
         }
         if (state[wordIdx] & bitMask) != 0 {

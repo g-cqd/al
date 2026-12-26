@@ -359,8 +359,11 @@ pub struct AstModFn {
             specNode = st[6]
         }
         var body: u32 = 0
-        if tokenKind(AstArena.cur(tokens, st)) == 33 {
+        if (flags & 2) == 0 && tokenKind(AstArena.cur(tokens, st)) == 33 {
             body = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
+        }
+        if (flags & 2) != 0 && tokenKind(AstArena.cur(tokens, st)) == 40 {
+            let _sc: u32 = AstArena.bump(tokens, &st)
         }
         let metadataOffset: u32 = st[2]
         AstArena.pushExtra(&extra, &st, pOffset)
@@ -369,6 +372,98 @@ pub struct AstModFn {
         AstArena.pushExtra(&extra, &st, specNode)
         AstArena.pushExtra(&extra, &st, throwsTypeNode)
         AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: flags | tf | divFlag, tok: nameToken, a: metadataOffset, b: body)
+    }
+
+    /// Probes for `[pub|private] [@...] extern ["C"] {`; if matched, consumes header + `{`, stores base flags in `flagBox[0]`, and returns `true`.
+    pub static fun tryParseExternBlockHeader(
+        _ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>, flagBox: inout Span<u32>
+    ) -> bool {
+        let saved: u32 = st[0]
+        var flags: u32 = 2
+        for true limit 8 {
+            let cur: u64 = AstArena.cur(tokens, st)
+            if tokenKind(cur) == 32 {
+                flags |= AstParseExt.parseAttributeFlags(src, tokens, &st)
+                continue
+            }
+            if tokenKind(cur) == 3 {
+                let _p: u32 = AstArena.bump(tokens, &st)
+                flags |= 1
+                continue
+            }
+            if AstArena.tokenIsWord(src, cur, 0x65746176697270, len: 7) {
+                let _pr: u32 = AstArena.bump(tokens, &st)
+                flags |= 8
+                continue
+            }
+            break
+        }
+        if !AstArena.tokenMatches(src, AstArena.cur(tokens, st), b"extern") {
+            st[0] = saved
+            return false
+        }
+        let _ex: u32 = AstArena.bump(tokens, &st)
+        if tokenKind(AstArena.cur(tokens, st)) == 29 {
+            let _abi: u32 = AstArena.bump(tokens, &st)
+        }
+        if tokenKind(AstArena.cur(tokens, st)) != 33 {
+            st[0] = saved
+            return false
+        }
+        let _lb: u32 = AstArena.bump(tokens, &st)
+        flagBox[0] = flags
+        true
+    }
+
+    private static fun parseExternItemMods(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
+        var flags: u32 = 0
+        for true limit 8 {
+            let cur: u64 = AstArena.cur(tokens, st)
+            if tokenKind(cur) == 32 {
+                flags |= AstParseExt.parseAttributeFlags(src, tokens, &st)
+                continue
+            }
+            let f: u32 = AstParseExt.matchModifierFlag(src, cur)
+            if f == 0 { break }
+            let _m: u32 = AstArena.bump(tokens, &st)
+            if f == 2 && tokenKind(AstArena.cur(tokens, st)) == 29 {
+                let _abi: u32 = AstArena.bump(tokens, &st)
+            }
+            flags |= f
+        }
+        flags
+    }
+
+    /// Parses declarations inside `extern "C" { ... }`, emitting standard `native` `funDeclaration` AST nodes into `decls`.
+    pub static fun parseExternBlockBody(
+        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>,
+        st: inout Span<u32>, decls: inout Span<u32>, at nIn: usize, blockFlags: u32
+    ) -> usize {
+        var n: usize = nIn
+        for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
+            let before: u32 = st[0]
+            if tokenKind(AstArena.cur(tokens, st)) == 40 {
+                let _sc: u32 = AstArena.bump(tokens, &st)
+                continue
+            }
+            let itemFlags: u32 = AstModFn.parseExternItemMods(src, tokens, &st)
+            if tokenKind(AstArena.cur(tokens, st)) == 4 {
+                let fnNode: u32 = AstModFn.parseFun(src, tokens, &ast, &extra, &st, flags: blockFlags | itemFlags | 2, selfMode: 0, keywordToken: 0, isStatic: false)
+                if fnNode != 0 && n < decls.count {
+                    decls[n] = fnNode
+                    n +%= 1
+                } else if fnNode != 0 && st.count > 3 && st[3] == 0 {
+                    st[3] = st[0] +% 1
+                }
+            }
+            if st[0] == before {
+                let _adv: u32 = AstArena.bump(tokens, &st)
+            }
+        }
+        if tokenKind(AstArena.cur(tokens, st)) == 34 {
+            let _rb: u32 = AstArena.bump(tokens, &st)
+        }
+        n
     }
 
     pub static fun skipParens(_ tokens: Span<u64>, st: inout Span<u32>) {

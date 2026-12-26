@@ -32,7 +32,7 @@ use compiler.verify.invariant_verify
 use compiler.verify.ownership_linear
 use compiler.verify.ownership_stmts
 use compiler.verify.protocol_axioms
-use compiler.verify.sat_rup
+use compiler.tcb.sat_core
 use compiler.verify.sendable_check
 use compiler.verify.spec_verify
 use compiler.verify.switch_exhaust
@@ -365,7 +365,7 @@ pub struct SelfHostCheck {
             }
             return totalVerifyErrs
         }
-        let ok: bool = BvVerify.proveXorInvolutionCertified() && SemPipeline.verifyLratSelfCheck()
+        let ok: bool = TcbSatCore.proveXorInvolutionCertified() && SemPipeline.verifyLratSelfCheck()
         if ok {
             if rep.count >= 4 {
                 rep[3] +%= 1
