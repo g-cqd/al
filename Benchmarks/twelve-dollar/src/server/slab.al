@@ -1,7 +1,7 @@
 /// Zero-allocation O(1) non-blocking per-connection slab with batched `kevent` changelist,
 /// O(1) freelist, O(1) 50 ms `DeadlineWheel`, 87.5% hysteresis `AdmissionGate`, and `SHUT_WR` tear-down (`proven`).
 // style:disable:file parameter_count -- zero-alloc kqueue slab event handler passing arena slices explicitly
-safe mod src.server.slab
+proven mod src.server.slab
 
 use al.std.http.h1.serializer
 use al.std.http.server.deadline_wheel
@@ -19,11 +19,11 @@ use src.server.engine
 ///                  header_timeout_ns, idle_timeout_ns, max_reqs_per_conn, is_draining]`.
 pub struct ConnectionSlab: Sendable {
     /// Per-connection receive buffer slice stride (`8192` bytes).
-    pub static let receiveStride: usize = 8_192
+    pub static var receiveStride: usize spec { effects no_alloc, no_recursion; ensures result == 8_192 } { 8_192 }
     /// Per-connection transmit buffer slice stride (`16384` bytes).
-    pub static let transmitStride: usize = 16_384
+    pub static var transmitStride: usize spec { effects no_alloc, no_recursion; ensures result == 16_384 } { 16_384 }
     /// Sentinel value marking an unoccupied connection slab slot (`0xFFFF_FFFF_FFFF_FFFF`).
-    pub static let freeFileDescriptor: u64 = 0xFFFF_FFFF_FFFF_FFFF
+    pub static var freeFileDescriptor: u64 spec { effects no_alloc, no_recursion } { 0xFFFF_FFFF_FFFF_FFFF }
 
     /// Appends one 32-byte `struct kevent` to the batched changelist (`ctrl[5]` = queued count, cap 128).
     /// Returns `true` if enqueued, `false` if the 128-entry batch is full so callers do not drop state transitions.
@@ -34,7 +34,7 @@ pub struct ConnectionSlab: Sendable {
     } {
         let cnt: usize = control[5] <= 128 ? (control[5] as usize) : 128
         if cnt < 128 {
-            Reactor.encodeKevent(&changes, at: cnt *% 32, fileDescriptor: fileDescriptor, filter: filter, flags: flags, udata: udata)
+            Reactor.encodeKevent(&changes, at: cnt *% 32, fileDescriptor: fileDescriptor, filter: filter, flags: flags, userData: udata)
             control[5] = (cnt +% 1) as u64
             return true
         }
@@ -150,7 +150,7 @@ pub struct ConnectionSlab: Sendable {
     /// and re-enables ingress at the 87.5% hysteresis watermark, clearing saturation only when `EV_ENABLE` is queued.
     pub static fun closeSlot(metadata: inout Span<u64>, control: inout Span<u64>, wheel: inout Span<u32>, changes: inout Span<u8>, slot: usize)
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
         requires slot < 16_384 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 49_408 && changes.count >= 4_096
     } {
         let b: usize = slot *% 8
@@ -202,7 +202,7 @@ pub struct ConnectionSlab: Sendable {
         slot: usize, b: usize, fileDescriptor: i32
     )
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
         requires slot < 16_384 && b == slot *% 8 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 49_408 && changes.count >= 4_096 && fileDescriptor >= 0
     } {
         if metadata[b + 2] >= metadata[b + 3] {
@@ -229,7 +229,7 @@ pub struct ConnectionSlab: Sendable {
     /// Non-blocking TX flush (`MSG_DONTWAIT`); closes immediately on fatal `EPIPE`/`ECONNRESET`!
     pub static fun flushTransmit(metadata: inout Span<u64>, control: inout Span<u64>, wheel: inout Span<u32>, changes: inout Span<u8>, transmitArena: inout Span<u8>, slot: usize)
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
         requires slot < 16_384 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 49_408 && changes.count >= 4_096 && (slot *% 16_384) +% 16_384 <= transmitArena.count
     } {
         let b: usize = slot *% 8
@@ -276,7 +276,7 @@ pub struct ConnectionSlab: Sendable {
 
     private static fun receiveIntoSlot(receiveArena: inout Span<u8>, slot: usize, fileDescriptor: i32, receiveLength: usize, eventEOF: bool) -> usize
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
         requires slot < 16_384 && receiveLength <= 8_192 && (slot *% 8_192) +% 8_192 <= receiveArena.count
         ensures result <= 8_192 || result == 9_000 || result == 9_001
     } {
@@ -314,10 +314,11 @@ pub struct ConnectionSlab: Sendable {
         work: inout Span<u8>
     ) -> u64
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, io.clock, no_alloc, no_recursion
         requires slot < 16_384 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && dateHeader.count >= 29
         requires wheel.count >= 49_408 && changes.count >= 4_096
         requires (slot *% 8_192) +% 8_192 <= receiveArena.count && (slot *% 16_384) +% 16_384 <= transmitArena.count
+        requires appCtx.count >= 8 && work.count >= 38_144
     } {
         let b: usize = slot *% 8
         let fileDescriptorBits: u64 = metadata[b]
@@ -337,7 +338,7 @@ pub struct ConnectionSlab: Sendable {
         let transmitBase: usize = slot *% 16_384
         let slotReceiveBuffer: Span<u8> = receiveArena[receiveBase..(receiveBase + 8_192)]
         var slotTransmitBuffer: Span<u8> = transmitArena[transmitBase..(transmitBase + 16_384)]
-        var resultBox = Span<u64>(capacity: 4)
+        var resultBox = Span<u64>(stack: 4)
         Engine.processConnectionReceive(
             slotReceiveBuffer, receiveLength: receiveLength, limits: limits, dateHeader,
             maximumPipelined: 16, &slotTransmitBuffer, transmitStart: ConnectionSlab.clampUsize(metadata[b + 3], capacity: 16_384), &resultBox,
@@ -361,7 +362,7 @@ pub struct ConnectionSlab: Sendable {
     /// O(expired in elapsed 50 ms buckets) `DeadlineWheel` advance — evicts Slowloris with `408` + `SHUT_WR`.
     pub static fun advanceWheel(metadata: inout Span<u64>, control: inout Span<u64>, wheel: inout Span<u32>, changes: inout Span<u8>, slots: usize, _ dateHeader: Span<u8>, nowNanoseconds: u64) -> u32
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
         requires slots >= 1 && slots <= 16_384 && slots *% 8 <= metadata.count && control.count >= 12 && wheel.count >= 49_408 && changes.count >= 4_096 && dateHeader.count >= 29
     } {
         let currentTick: u64 = nowNanoseconds / 50_000_000
@@ -409,16 +410,17 @@ pub struct ConnectionSlab: Sendable {
 }
 
 test "ConnectionSlab O(1) freelist, 50ms DeadlineWheel Slowloris 408 & 87.5% hysteresis gate work zero-alloc" {
-    var metadata = Span<u64>(capacity: 32)
-    var control = Span<u64>(capacity: 12)
-    var wheel = Span<u32>(capacity: 49_408)
-    var changes = Span<u8>(capacity: 4_096)
+    var metadata = Span<u64>(stack: 32)
+    var control = Span<u64>(stack: 12)
+    var wheel = Span<u32>.allocate(count: 49_408)
+    defer { wheel.deallocate() }
+    var changes = Span<u8>(stack: 4_096)
     ConnectionSlab.initialize(&metadata, &control, &wheel, slots: 4, ingressFileDescriptor: 99, nowNanoseconds: 1_000_000_000, headerTimeoutNanoseconds: 200_000_000)
     let s0: usize = ConnectionSlab.allocateSlot(&metadata, &control, &wheel, &changes, slots: 4, fileDescriptor: 999, nowNanoseconds: 1_000_000_000)
     let s1: usize = ConnectionSlab.allocateSlot(&metadata, &control, &wheel, &changes, slots: 4, fileDescriptor: 998, nowNanoseconds: 1_000_000_000)
     metadata[12] = 3_000_000_000 // slot 1 deadline extended to 3.0s
     DeadlineWheel.arm(&wheel, slot: 1, deadlineNanoseconds: 3_000_000_000)
-    let dateHeader: Span<u8> = "Sun, 06 Nov 1994 08:49:37 GMT"
+    let dateHeader: Span<u8> = b"Sun, 06 Nov 1994 08:49:37 GMT"
     let swept: u32 = ConnectionSlab.advanceWheel(&metadata, &control, &wheel, &changes, slots: 4, dateHeader, nowNanoseconds: 1_300_000_000)
     expect(s0 == 0 && s1 == 1 && swept == 1)
     expect(metadata[0] == ConnectionSlab.freeFileDescriptor && metadata[8] == 998)

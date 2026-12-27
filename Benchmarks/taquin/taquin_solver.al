@@ -76,10 +76,10 @@ pub struct TaquinEngine<W: BoardWidth> {
         var checksum: u64 = 0
         for idx in 0..out.count {
             var board: u64 = start_goal
-            for true {
+            while true {
                 board = start_goal
                 var rem: usize = (W.width() * W.width()) - 1
-                for rem > 0 {
+                while rem > 0 {
                     st = SplitMix64__step(st)
                     let j = (SplitMix64__mix(st) % ((rem + 1) as u64)) as usize
                     board = TaquinEngine<W>.swap_cells(board, rem, j)
@@ -141,7 +141,7 @@ pub struct TaquinEngine<W: BoardWidth> {
         }
         let blank: usize = TaquinEngine<W>.find_blank(board)
         var bound: u32 = md +% lc
-        for true {
+        while true {
             let t: u32 = TaquinEngine<W>.ida_dfs(board, blank: blank, md: md, lc: lc, g: 0, bound: bound, last_dir: 4, &path_out, &stats)
             if t == 0 {
                 return stats[1] as u32

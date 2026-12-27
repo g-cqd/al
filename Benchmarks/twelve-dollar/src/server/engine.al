@@ -1,14 +1,36 @@
-safe mod src.server.engine
+/// Connection processor: std `HTTP1Parser` (RFC 9112 head parsing, smuggling defenses) feeding the challenge `Api` (`proven`).
+proven mod src.server.engine
 
 use al.std.http.h1.parser
 use al.std.http.h1.serializer
 use al.std.http.types
 use src.app.api
 
-/// Connection processor: std `HTTP1Parser` (RFC 9112 head parsing, smuggling defenses) feeding the challenge `Api`.
-/// Mirrors `al.std.http.server.server.HTTPServer.processConnectionReceive` (pipelining, Content-Length bodies)
-/// but dispatches to `Api.handle` instead of the parity responder.
+/// Zero-allocation pipelined HTTP/1.x request dispatcher (`proven`, `no_alloc`, `no_recursion`).
 pub struct Engine {
+    private static fun validateHeadAndBody(
+        request: HTTP1RequestHead, sliceCount: usize, remainingLength: usize, bodyOut: inout Span<usize>
+    ) -> u32
+    spec { effects no_alloc, no_recursion; requires bodyOut.count >= 1 } {
+        bodyOut[0] = 0
+        if request.status != HTTPError.ok { return request.status as u32 }
+        if request.pathOffset > sliceCount || request.pathLength > sliceCount - request.pathOffset {
+            return HTTPError.invalidTarget as u32
+        }
+        if request.framing == BodyFraming.chunked {
+            return HTTPError.unsupportedTransferEncoding as u32
+        }
+        if request.framing == BodyFraming.contentLength {
+            if request.contentLength > 4_096 { return HTTPError.bodyTooLarge as u32 }
+            let bl = request.contentLength as usize
+            if request.consumed > remainingLength || remainingLength - request.consumed < bl {
+                return HTTPError.incomplete as u32
+            }
+            bodyOut[0] = bl
+        }
+        HTTPError.ok as u32
+    }
+
     private static fun processSingle(
         _ receiveSlice: Span<u8>,
         remainingLength: usize,
@@ -21,53 +43,35 @@ pub struct Engine {
         _ appCtx: Span<u64>,
         _ secret: Span<u8>,
         work: inout Span<u8>
-    ) -> usize {
+    ) -> usize
+    spec {
+        effects io.clock, no_alloc, no_recursion
+        requires metadataOutput.count >= 3 && appCtx.count >= 8 && work.count >= 38_144 && dateHeader.count >= 29
+    } {
         metadataOutput[0] = 0
         metadataOutput[1] = 0
         metadataOutput[2] = 0
         let request: HTTP1RequestHead = HTTP1Parser.parseRequest(receiveSlice, length: remainingLength, limits: limits, &headers)
-        if request.status == HTTPError.incomplete {
+        var bodyBox = Span<usize>(stack: 1)
+        let err: u32 = Engine.validateHeadAndBody(request: request, sliceCount: receiveSlice.count, remainingLength: remainingLength, &bodyBox)
+        if err == (HTTPError.incomplete as u32) {
             metadataOutput[2] = HTTPError.incomplete as u64
             return transmitPosition
         }
-        if request.status != HTTPError.ok {
+        if err != (HTTPError.ok as u32) {
             metadataOutput[1] = 1
-            metadataOutput[2] = request.status as u64
-            return HTTP1Serializer.writeErrorAt(&transmitOutput, at: transmitPosition, errorCode: request.status, dateHeader)
+            metadataOutput[2] = err as u64
+            return HTTP1Serializer.writeErrorAt(&transmitOutput, at: transmitPosition, errorCode: err as u16, dateHeader)
         }
-        if request.pathOffset + request.pathLength > receiveSlice.count {
-            metadataOutput[1] = 1
-            metadataOutput[2] = HTTPError.invalidTarget as u64
-            return HTTP1Serializer.writeErrorAt(&transmitOutput, at: transmitPosition, errorCode: HTTPError.invalidTarget, dateHeader)
-        }
-        if request.framing == BodyFraming.chunked {
-            metadataOutput[1] = 1
-            metadataOutput[2] = HTTPError.unsupportedTransferEncoding as u64
-            return HTTP1Serializer.writeErrorAt(&transmitOutput, at: transmitPosition, errorCode: HTTPError.unsupportedTransferEncoding, dateHeader)
-        }
-        var bodyLength: usize = 0
-        if request.framing == BodyFraming.contentLength {
-            if request.contentLength > 4_096 {
-                metadataOutput[1] = 1
-                metadataOutput[2] = HTTPError.bodyTooLarge as u64
-                return HTTP1Serializer.writeErrorAt(&transmitOutput, at: transmitPosition, errorCode: HTTPError.bodyTooLarge, dateHeader)
-            }
-            bodyLength = request.contentLength as usize
-            if remainingLength - request.consumed < bodyLength {
-                metadataOutput[2] = HTTPError.incomplete as u64
-                return transmitPosition
-            }
-        }
-        let step: usize = request.consumed + bodyLength
+        let bodyLength: usize = bodyBox[0]
+        let step: usize = request.consumed +% bodyLength
         if step == 0 || step > remainingLength {
             metadataOutput[2] = HTTPError.incomplete as u64
             return transmitPosition
         }
         metadataOutput[0] = step as u64
-        if !request.keepAlive {
-            metadataOutput[1] = 1
-        }
-        var info = Span<u64>(capacity: 8)
+        if !request.keepAlive { metadataOutput[1] = 1 }
+        var info = Span<u64>(stack: 8)
         info[0] = request.method as u64
         info[1] = request.pathOffset as u64
         info[2] = request.pathLength as u64
@@ -93,47 +97,57 @@ pub struct Engine {
         _ appCtx: Span<u64>,
         _ secret: Span<u8>,
         work: inout Span<u8>
-    ) {
+    )
+    spec {
+        effects io.clock, no_alloc, no_recursion
+        requires resultOutput.count >= 4 && appCtx.count >= 8 && work.count >= 38_144 && dateHeader.count >= 29
+        requires receiveLength <= receiveBuffer.count && transmitStart <= transmitOutput.count
+    } {
         resultOutput[0] = 0
         resultOutput[1] = transmitStart as u64
         resultOutput[2] = 0
         resultOutput[3] = 0
-        var headers = Span<u64>(capacity: 128)
-        var metadata = Span<u64>(capacity: 3)
+        var headers = Span<u64>(stack: 128)
+        var metadata = Span<u64>(stack: 3)
         var receivePosition: usize = 0
         var transmitPosition: usize = transmitStart
         var served: u64 = 0
         let budget: u64 = maximumPipelined == 0 ? 1 : (maximumPipelined > 64 ? 64 : (maximumPipelined as u64))
         for _ in 0..64 {
-            if served >= budget || receivePosition >= receiveLength {
-                break
-            }
-            if transmitOutput.count - transmitPosition < 4_608 {
-                break
-            }
+            if served >= budget || receivePosition >= receiveLength { break }
+            if transmitPosition > transmitOutput.count || transmitOutput.count - transmitPosition < 4_608 { break }
             let remainingLength: usize = receiveLength - receivePosition
             let receiveSlice: Span<u8> = receiveBuffer[receivePosition..receiveLength]
             let nextTransmit: usize = Engine.processSingle(
                 receiveSlice, remainingLength: remainingLength, limits: limits, dateHeader, &headers, &transmitOutput, at: transmitPosition, &metadata,
                 appCtx, secret, &work
             )
-            if metadata[2] == (HTTPError.incomplete as u64) {
-                break
-            }
+            if metadata[2] == (HTTPError.incomplete as u64) { break }
             transmitPosition = nextTransmit
-            served = served + 1
+            served = served +% 1
             if metadata[1] != 0 {
                 resultOutput[3] = 1
                 break
             }
             let step = metadata[0] as usize
-            if step == 0 || step > receiveLength - receivePosition {
-                break
-            }
-            receivePosition = receivePosition + step
+            if step == 0 || step > receiveLength - receivePosition { break }
+            receivePosition = receivePosition +% step
         }
         resultOutput[0] = receivePosition as u64
         resultOutput[1] = transmitPosition as u64
         resultOutput[2] = served
     }
+}
+
+test "Engine processes pipelined HTTP/1.1 requests zero-alloc" {
+    let req: Span<u8> = b"GET /missing HTTP/1.1\r\nHost: localhost\r\n\r\nGET /other HTTP/1.1\r\nHost: localhost\r\n\r\n"
+    var tx = Span<u8>.allocate(count: 16_384)
+    defer { tx.deallocate() }
+    var work = Span<u8>.allocate(count: 40_960)
+    defer { work.deallocate() }
+    var ctx = Span<u64>(stack: 9)
+    var res = Span<u64>(stack: 4)
+    let date29: Span<u8> = b"Sun, 06 Nov 1994 08:49:37 GMT"
+    Engine.processConnectionReceive(req, receiveLength: req.count, limits: HTTPLimits.defaults, date29, maximumPipelined: 16, &tx, transmitStart: 0, &res, ctx, b"secret", &work)
+    expect(res[0] == (req.count as u64) && res[2] == 2 && res[3] == 0)
 }

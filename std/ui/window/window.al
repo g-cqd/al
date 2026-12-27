@@ -22,6 +22,12 @@ use al.std.platform.objc.objc_runtime
 use al.std.ui.core.input
 use al.std.ui.window.appkit_events
 
+@target(darwin)
+extern "C" {
+    fun CFRunLoopGetMain() -> u64
+    fun CFRunLoopWakeUp(_ rl: u64)
+}
+
 /// Internal custom atlas & handle helpers for `NativeWindow`.
 struct WindowEvents {
     static fun releaseCustomAtlas(_ scratch: u64)
@@ -282,6 +288,51 @@ pub linear struct NativeWindow {
     /// Waits up to `timeoutSeconds` inside macOS AppKit's Mach event loop (`0.0%` idle CPU when waiting).
     pub fun waitEvent(timeoutSeconds: f64) -> UIEvent {
         self.waitEventLive(timeoutSeconds: timeoutSeconds) {}
+    }
+
+    /// Posts a synthetic AppKit `NSEventTypeApplicationDefined` (`15`) event to `NSApp` and wakes
+    /// the main `CFRunLoop` so background worker threads wake `waitEvent` immediately with `0.0%` idle CPU.
+    pub static fun postWakeupEvent() -> bool {
+        switch Target.os {
+            case .macOS {
+                let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
+                let appCls: ObjCClass = ObjCRuntime.lookupClass("NSApplication", image: .appKit)
+                let evCls: ObjCClass = ObjCRuntime.lookupClass("NSEvent", image: .appKit)
+                let invCls: ObjCClass = ObjCRuntime.lookupClass("NSInvocation", image: .foundation)
+                if !appCls.isValid || !evCls.isValid || !invCls.isValid { return false }
+                let app: ObjCObject = unsafe { appCls.send0("sharedApplication") }
+                if app.isNull { return false }
+                let sel: u64 = unsafe { ObjCRuntime.selector("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:") }
+                let sig: ObjCObject = sel != 0 ? unsafe { evCls.send1UInt("methodSignatureForSelector:", sel) } : ObjCObject.null
+                let inv: ObjCObject = sig.isValid ? unsafe { invCls.send1Object("invocationWithMethodSignature:", sig) } : ObjCObject.null
+                if inv.isNull {
+                    let rl: u64 = CFRunLoopGetMain()
+                    if rl != 0 { CFRunLoopWakeUp(rl) }
+                    return false
+                }
+                var evType = Span<u64>(stack: 1)
+                var zero16 = Span<u64>(stack: 2)
+                var retEv = Span<u64>(stack: 1)
+                evType[0] = 15
+                unsafe {
+                    inv.callVoidObject("setTarget:", ObjCObject.fromRaw(evCls.rawAddress))
+                    inv.callVoidUInt("setSelector:", sel)
+                    inv.callVoid2UInt("setArgument:atIndex:", evType.rawPtr as u64, 2)
+                    for idx in 3..11 {
+                        inv.callVoid2UInt("setArgument:atIndex:", zero16.rawPtr as u64, idx as u64)
+                    }
+                    inv.callVoid("invoke")
+                    inv.callVoidUInt("getReturnValue:", retEv.rawPtr as u64)
+                    if retEv[0] != 0 {
+                        app.callVoid2UInt("postEvent:atStart:", retEv[0], 0)
+                    }
+                }
+                let rl: u64 = CFRunLoopGetMain()
+                if rl != 0 { CFRunLoopWakeUp(rl) }
+                retEv[0] != 0
+            }
+            default { false }
+        }
     }
 
     /// Renders `displayList` onto the next `CAMetalLayer` drawable using packed `clearRGBA`.

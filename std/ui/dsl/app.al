@@ -27,9 +27,15 @@ use al.std.ui.dsl.commands
 use al.std.ui.dsl.dsl
 use al.std.ui.window.platform
 use al.std.ui.window.render_backend
+use al.std.ui.window.window
 
 /// Declarative native application host (`UIApp`).
 pub struct UIApp: Sendable {
+    /// Wakes a sleeping AppKit main event loop from any background thread by posting a synthetic
+    /// `NSEventTypeApplicationDefined` event (zero polling timers, `0.0%` idle CPU; no-op on non-macOS).
+    pub static fun wakeMainLoop() -> bool {
+        NativeWindow.postWakeupEvent()
+    }
     /// Checks standard macOS quit shortcuts (`Cmd+Q`, `Cmd+W`, or `Esc` when `escapeQuits` is true).
     pub static fun isQuitKey(keyCode: u32, modifiers: u32, escapeQuits: bool = true) -> bool {
         if KeyboardShortcut.quit.matchesAppKit(keyCode: keyCode, flags: modifiers)

@@ -5,32 +5,34 @@ cd "$(dirname "$0")/../.."
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-AL="${HOME}/.local/bin/al"
+AL="${AL_BIN:-${HOME}/.local/bin/al}"
 if [ ! -x "$AL" ]; then
-    swift build -c release >/dev/null
-    AL=".build/release/al"
+    AL="build/al"
 fi
+if [ ! -x "$AL" ]; then
+    echo "error: al compiler binary not found (set AL_BIN or install ~/.local/bin/al)" >&2
+    exit 1
+fi
+export AL_STD_DIR="${AL_STD_DIR:-$PWD/std}"
 
-echo "=== 1. Lint, FormalSAT Verify & Inline Tests on al Taquin modules ==="
-"$AL" lint Benchmarks/taquin/taquin_board.al
-"$AL" lint Benchmarks/taquin/taquin_solver.al
-"$AL" verify Benchmarks/taquin/taquin_board.al
-"$AL" test Benchmarks/taquin/taquin_board.al
+echo "=== 1. Lint, FormalSAT Verify & Sanitized Inline Tests on al Taquin modules ==="
+"$AL" lint Benchmarks/taquin/taquin_board.al Benchmarks/taquin/taquin_solver.al
+"$AL" verify Benchmarks/taquin/taquin_board.al Benchmarks/taquin/taquin_solver.al
+"$AL" test --auto --sanitize=all Benchmarks/taquin/taquin_board.al
 
-echo "=== 2. Compiling al (Lane-2 LLVM -O3 -mcpu=native -flto), Rust (-O3 native LTO) & Swift 6.4 (-O -wmo) ==="
+echo "=== 2. Compiling al (LLVM -O3 -mcpu=native -flto), Rust (-O3 native LTO) & Swift (-O -wmo) ==="
 CLANG="clang"
 if [ -x "/opt/homebrew/opt/llvm@23/bin/clang" ]; then
     CLANG="/opt/homebrew/opt/llvm@23/bin/clang"
 elif [ -x "/opt/homebrew/opt/llvm/bin/clang" ]; then
     CLANG="/opt/homebrew/opt/llvm/bin/clang"
 fi
-echo "al LLVM backend: $("$CLANG" --version | head -n 1)"
-"$AL" build Benchmarks/taquin/taquin_board.al --target llvm -o "$TMP/taquin_board.ll" >/dev/null
-"$AL" build Benchmarks/taquin/taquin_solver.al --target llvm -o "$TMP/taquin_solver.ll" >/dev/null
+echo "al compiler   : $("$AL" --version)"
+echo "al LLVM clang : $("$CLANG" --version | head -n 1)"
+"$AL" build --emit=llvm -O3 Benchmarks/taquin/taquin_board.al Benchmarks/taquin/taquin_solver.al -o "$TMP/taquin_al.ll" >/dev/null
 "$CLANG" -O3 -mcpu=native -flto -Wno-override-module -c Benchmarks/taquin/bench_al.c -o "$TMP/bench_al.bc"
-"$CLANG" -O3 -mcpu=native -flto -Wno-override-module -c "$TMP/taquin_board.ll" -o "$TMP/taquin_board.bc"
-"$CLANG" -O3 -mcpu=native -flto -Wno-override-module -c "$TMP/taquin_solver.ll" -o "$TMP/taquin_solver.bc"
-"$CLANG" -O3 -mcpu=native -flto "$TMP/bench_al.bc" "$TMP/taquin_board.bc" "$TMP/taquin_solver.bc" -o "$TMP/bench_al"
+"$CLANG" -O3 -mcpu=native -flto -Wno-override-module -c "$TMP/taquin_al.ll" -o "$TMP/taquin_al.bc"
+"$CLANG" -O3 -mcpu=native -flto "$TMP/bench_al.bc" "$TMP/taquin_al.bc" -o "$TMP/bench_al"
 rustc -C opt-level=3 -C target-cpu=native -C lto=fat -C codegen-units=1 Benchmarks/taquin/taquin.rs -o "$TMP/bench_rust"
 swiftc -O -whole-module-optimization Benchmarks/taquin/taquin.swift -o "$TMP/bench_swift"
 

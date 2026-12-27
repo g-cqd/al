@@ -1,5 +1,7 @@
 [package]
 name = "twelve_al"
-version = "0.1.0"
-policy = "draft"
-description = "$12 server challenge on al std/http"
+version = "0.64.0"
+edition = "2026"
+policy = "proven"
+entry = "src/server/worker.al"
+description = "$12 server challenge reference server on al 0.64.0+w64 std/http"

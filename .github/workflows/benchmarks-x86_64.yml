@@ -2,8 +2,8 @@ name: Comprehensive Benchmarks (Linux x86-64 — Blood & Rattle)
 
 # Comprehensive 8-scenario cross-language & al-evolution benchmark workflow on Linux x86-64:
 #   - Compares `al` against C, C++20, Rust, Zig, Go, Blood (anomalyco/blood), and Rattle (anthropics/rattle)
-#   - Compares `al HEAD` against latest released `al v0.52.0` (093973af) across 8 systems scenarios,
-#     8 verified stdlib kernels, 5 compiler/toolchain scenarios, and post-v0.52.0 capabilities
+#   - Compares `al HEAD` against released baseline `al v0.63.0` (eddcdaa2) across 8 systems scenarios,
+#     8 verified stdlib kernels, 5 compiler/toolchain scenarios, and post-v0.63.0 capabilities
 #   - Rattle (`anthropics/rattle`) targets x86-64 Linux with AVX2 and has no prebuilt releases
 #     (4-6h AnTT + Bazel source bootstrap). Enable `build_rattle=true` via workflow_dispatch (ideally on
 #     a larger x86-64 runner) to bootstrap & cache `build/rattle` + `library/*/*.rti` for all future runs!
@@ -17,7 +17,11 @@ on:
       baseline_rev:
         description: "Baseline git ref/SHA for al evolution comparison"
         required: false
-        default: "3ce06ba4"
+        default: "eddcdaa2"
+      baseline_label:
+        description: "Display label for baseline git ref/SHA"
+        required: false
+        default: "al v0.63.0"
       build_rattle:
         description: "Bootstrap anthropics/rattle from source on cache miss (requires x86-64 AVX2, 32 GiB RAM, 4-6h first time)"
         type: boolean
@@ -55,11 +59,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Install Clang, LLVM 18, Rust, Go, Node.js & Zig toolchains
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq clang llvm-18 llvm-18-dev libllvm18 lld-18 golang-go curl tar xz-utils nodejs
+          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
           command -v rustc >/dev/null || sudo apt-get install -y -qq rustc
           if ! command -v zig >/dev/null; then
             sudo snap install zig --classic --beta || true
@@ -154,13 +160,17 @@ jobs:
           ./build/al verify --auto Benchmarks/comprehensive/new_features_bench.al
 
       - name: Run Comprehensive 8-Scenario Cross-Language & al-Evolution Benchmarks (al-bench 0.4.0)
+        env:
+          BASELINE_REV: ${{ inputs.baseline_rev || 'eddcdaa2' }}
+          BASELINE_LABEL: ${{ inputs.baseline_label || 'al v0.63.0' }}
+          ROUNDS: ${{ inputs.rounds || '7' }}
         run: |
           python3 Benchmarks/comprehensive/run_comprehensive.py \
             --al-bin build/al \
             --al-bench build/al-bench \
-            --baseline-rev "${{ inputs.baseline_rev || '3ce06ba4' }}" \
-            --baseline-label "al v0.56.0" \
-            --rounds "${{ inputs.rounds || '7' }}" \
+            --baseline-rev "$BASELINE_REV" \
+            --baseline-label "$BASELINE_LABEL" \
+            --rounds "$ROUNDS" \
             --warmup 2 \
             --out-md bench-comprehensive-x86_64.md \
             --out-json bench-comprehensive-x86_64.json
@@ -177,12 +187,14 @@ jobs:
           cat bench-cross-lang-x86_64.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run Cross-Target WASM32 SIMD128 & Native Linux x86_64 Suite (al vs C vs Rust vs Zig)
+        env:
+          ROUNDS: ${{ inputs.rounds || '7' }}
         run: |
           ./build/al lint Benchmarks/cross_target/suite_wasm.al Benchmarks/cross_target/suite_x64.al
           python3 Benchmarks/cross_target/run_cross_target.py \
             --al-bin build/al \
             --std-dir "$PWD/std" \
-            --rounds "${{ inputs.rounds || '7' }}" \
+            --rounds "$ROUNDS" \
             --out-md bench-cross-target-x86_64-wasm32.md \
             --out-json bench-cross-target-x86_64-wasm32.json
           cat bench-cross-target-x86_64-wasm32.md >> "$GITHUB_STEP_SUMMARY"

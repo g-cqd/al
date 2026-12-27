@@ -31,10 +31,12 @@ jobs:
   al-selfhost:
     name: al Bootstrap, Wheeler DDC, Self-Host & Tests (macOS ARM64)
     runs-on: macos-26
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Install LLVM 23 (libLLVM for direct LLVMBuild* & ORC LLJIT)
         run: |
           brew install llvm@23
@@ -47,11 +49,23 @@ jobs:
         run: bash seed/bootstrap.sh build/al
       - name: Run repo-wide single-command al lint (0 violations)
         run: ./build/al lint compiler std examples Benchmarks
-      - name: Smoke-check BSOTA-16 native matrix & declarative pipeline dry-run JSON
+      - name: Enforce 100.0% compiler direct-test coverage ratchet (--check-p0 --max-untested 0)
+        run: python3 scripts/check_compiler_test_coverage.py --check-p0 --max-untested 0
+      - name: Smoke-check BSOTA-16 native matrix, pipeline dry-run & ci-plan/v1 schema parity (g-cqd/ci@v0.2.0)
         run: |
           ./build/al ci --emit-matrix | python3 -m json.tool > /dev/null
           ./build/al pipeline quick --dry-run --json | python3 -m json.tool > /dev/null
           ./build/al pipeline gate --dry-run --json | python3 -m json.tool > /dev/null
+          ./build/al ci plan --format ci-plan-v1 | python3 -c '
+          import json, sys
+          d = json.load(sys.stdin)
+          assert d.get("schema") == "ci-plan/v1", d.get("schema")
+          req = {"id","wave","runner","needs","command","cache_key","affected","os","arch","cadence","strict","artifacts"}
+          jobs = d.get("jobs", [])
+          assert len(jobs) >= 6, len(jobs)
+          for j in jobs:
+              assert req.issubset(j.keys()), (j.get("id"), req - set(j.keys()))
+          '
       - name: Verify Wheeler Diverse Double-Compiling (DDC) & Stage-2 fixed point
         run: bash seed/verify_ddc.sh
       - name: Run full al selfhost verification (130+ modules, RUP proofs, x86_64/wasm32, ORC JIT)
@@ -64,8 +78,14 @@ jobs:
         run: AL_BIN="$PWD/build/al" bash scripts/test_inc_cache_soundness.sh --strict-workers
       - name: Run native executable examples smoke test (18/18)
         run: AL_BIN="$PWD/build/al" bash scripts/test_examples_build.sh
-      - name: Run DevTools, Post-RA CT, Scripting, Macros & Audit E2E suite (54/54)
+      - name: Run DevTools, Post-RA CT, Scripting, Macros & Audit E2E suite (63/63)
         run: AL_BIN="$PWD/build/al" bash scripts/test_devtools_e2e.sh
+      - name: Run Wave 61-64 differential & fuzz smoke gates (20/20 WASM diff, 100 al-smith+EMI, 1000 parser/HIR, 100 SemIR v2)
+        run: |
+          AL_BIN="$PWD/build/al" bash scripts/test_wasm_diff_parity.sh
+          AL_BIN="$PWD/build/al" bash scripts/test_al_smith_diff.sh --seeds 100 --emi
+          AL_BIN="$PWD/build/al" bash scripts/test_parser_hir_fuzz.sh --seeds 1000
+          AL_BIN="$PWD/build/al" bash scripts/test_semir_fuzzgen.sh --seeds 100
       - name: Run LLVM vs ISO C11 Differential Parity Oracle
         run: AL="$PWD/build/al" bash scripts/test_c11_diff.sh
       - name: Run Crypto Constant-Time & Wycheproof Adversarial Gate
@@ -108,20 +128,31 @@ jobs:
   al-linux-x86_64:
     name: al Bootstrap, Self-Host, Regression & Soundness (Linux x86-64)
     runs-on: ubuntu-24.04
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Install C11 compiler & LLVM 18 shared library
+          persist-credentials: false
+      - name: Install C11 compiler, LLVM 18 shared library & Node.js
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq clang llvm-18 llvm-18-dev libllvm18 lld-18
+          sudo apt-get install -y -qq clang llvm-18 llvm-18-dev libllvm18 lld-18 libclang-rt-18-dev nodejs
           ls -la /usr/lib/llvm-18/lib/libLLVM-18.so
           echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
       - name: Bootstrap al compiler from seed/al_seed.c.gz on Linux x86-64 (ZERO Swift!)
         run: CC=clang bash seed/bootstrap.sh build/al
-      - name: Run repo-wide al lint on Linux x86-64 (0 violations)
-        run: ./build/al lint compiler std examples Benchmarks
+      - name: Run repo-wide al lint & 100.0% compiler coverage ratchet on Linux x86-64
+        run: |
+          ./build/al lint compiler std examples Benchmarks
+          python3 scripts/check_compiler_test_coverage.py --check-p0 --max-untested 0
+          AL="$PWD/build/al" bash docs-site/playground/build_wasm.sh --check-fresh
+      - name: Run Wave 61-64 differential & fuzz smoke gates on Linux x86-64
+        run: |
+          AL_BIN="$PWD/build/al" bash scripts/test_wasm_diff_parity.sh
+          AL_BIN="$PWD/build/al" bash scripts/test_al_smith_diff.sh --seeds 100 --emi
+          AL_BIN="$PWD/build/al" bash scripts/test_parser_hir_fuzz.sh --seeds 1000
+          AL_BIN="$PWD/build/al" bash scripts/test_semir_fuzzgen.sh --seeds 100
       - name: Run all al regression & stdlib suites on Linux x86-64
         run: bash al_tests/run_all.sh build/al
       - name: Run al RFC conformance suite on Linux x86-64 (21/21)
@@ -165,10 +196,12 @@ jobs:
   al-linux-arm64:
     name: al Bootstrap, Self-Host, Regression & CT (Linux ARM64)
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Install C11 compiler & LLVM 18 shared library on Linux ARM64
         run: |
           sudo apt-get update -qq
@@ -193,6 +226,7 @@ jobs:
   al-multiarch-exec:
     name: al Cross-Target Live Execution (${{ matrix.target }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -201,6 +235,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Install cross-target toolchain (${{ matrix.target }}, QEMU, LLVM 18)
         run: |
           sudo apt-get update -qq
@@ -234,6 +269,7 @@ jobs:
   al-wasm-matrix:
     name: al WASM32 SIMD128 Live Execution Matrix (${{ matrix.runtime }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -242,6 +278,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Install LLVM 18 (libLLVM + wasm-ld) & requested JS/WASM runtime (${{ matrix.runtime }})
         run: |
           sudo apt-get update -qq

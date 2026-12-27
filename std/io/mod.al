@@ -3,6 +3,7 @@
 proven mod al.std.io
 
 use al.std.io.atomic_file
+use al.std.io.bulk_scan
 use al.std.io.dir
 use al.std.io.file
 use al.std.io.mmap

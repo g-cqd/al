@@ -26,6 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Ensure Python 3 & git safe.directory inside Linux container
         run: |
@@ -66,10 +67,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Install C11 compiler & LLVM 18 shared library
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq clang llvm-18 llvm-18-dev libllvm18 lld-18
+          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
       - name: Bootstrap al compiler from seed/al_seed.c.gz (ZERO Swift)
         run: CC=clang bash seed/bootstrap.sh build/al
       - name: Verify playground WASM freshness & Node.js V8 harness (< 2 s)
@@ -97,6 +100,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Deploy to GitHub Pages
         id: deployment

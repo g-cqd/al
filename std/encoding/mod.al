@@ -13,6 +13,7 @@ use al.std.encoding.front_matter
 use al.std.encoding.json
 use al.std.encoding.kdl
 use al.std.encoding.leb128
+use al.std.encoding.plist
 use al.std.encoding.pow10_table
 use al.std.encoding.protobuf
 use al.std.encoding.scalar_codec

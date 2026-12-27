@@ -10,12 +10,12 @@ proven mod al.std.io.dir
 
 use al.std.collections.array
 use al.std.core.protocols
+use al.std.io.bulk_scan
 use al.std.io.file
 use al.std.io.path
 use al.std.io.posix
 use al.std.text.glob
 use al.std.text.string
-
 @target(posix)
 extern "C" {
     fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
@@ -31,6 +31,7 @@ extern "C" {
     fun write(_ fd: i32, _ buf: Span<u8>, _ len: usize) -> i64
     fun close(_ fd: i32) -> i32
     fun fstat(_ fd: i32, buf: inout Span<u8>) -> i32
+    fun fstatat(_ dirfd: i32, _ path: Str, buf: inout Span<u8>, _ flags: i32) -> i32
     fun lstat(_ path: Str, buf: inout Span<u8>) -> i32
     fun fdopendir(_ fd: i32) -> u64
     fun readdir(_ dirp: u64) -> u64
@@ -42,14 +43,12 @@ extern "C" { fun clonefile(_ src: Str, _ dst: Str, _ flags: u32) -> i32 }
 extern "C" {
     fun copy_file_range(_ fdIn: i32, _ offIn: u64, _ fdOut: i32, _ offOut: u64, _ len: usize, _ flags: u32) -> i64
 }
-
 /// Capability-anchored linear POSIX directory handle — every relative operation is confined strictly
 /// beneath `self.fd` (rejects `..`, absolute paths, NUL bytes, and symlinks via `openat2`/`openat(O_NOFOLLOW)`).
 pub linear struct Dir: Releasable {
     let fd: i32
     /// Underlying open POSIX directory file descriptor (`>= 0`).
     pub var rawFileDescriptor: i32 spec { ensures result == self.fd } { self.fd }
-
     private static fun rawOpenat(_ dirfd: i32, _ path: Str, _ flags: i32, _ mode: u32) -> i32 spec { effects io.fs, no_alloc, no_recursion } {
         if Target.arch == .wasm32 { return -1 }
         switch Target.os { case .macOS, .iOS, .linux { openat(dirfd, path, flags, mode) } default { -1 } }
@@ -65,11 +64,8 @@ pub linear struct Dir: Releasable {
     private static fun copySegmentNul(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>) -> bool spec { effects no_alloc, no_recursion } {
         let n: usize = hi -% lo
         if n == 0 || n >= out.count { return false }
-        for i in 0..n {
-            let b: u8 = src[lo +% i]
-            if b == 0 { return false }
-            out[i] = b
-        }
+        for i in 0..n { if src[lo +% i] == 0 { return false }
+            out[i] = src[lo +% i] }
         out[n] = 0
         true
     }
@@ -128,13 +124,43 @@ pub linear struct Dir: Releasable {
         ownFdOut[0] = 1
         pfd
     }
-
     /// Opens `path` as a capability-anchored directory (`O_RDONLY | O_DIRECTORY | O_CLOEXEC`).
     /// Every subsequent relative operation beneath `self` strictly enforces `O_NOFOLLOW` / `openat2(RESOLVE_BENEATH)`.
     pub static fun open(path: Str) throws(IOError) -> Dir spec { effects io.fs } {
         let fd: i32 = FS.rawOpen(path, Posix.oRdonly() | Posix.oDirectory() | Posix.oCloexec(), 0)
         if fd < 0 { throw .openFailed }
         Dir(fd: fd)
+    }
+    /// Opens `path` strictly rejecting top-level symlinks (`O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC`).
+    pub static fun openNoFollow(path: Str) throws(IOError) -> Dir spec { effects io.fs } {
+        let fd: i32 = FS.rawOpen(path, Posix.oRdonly() | Posix.oDirectory() | Posix.oNoFollow() | Posix.oCloexec(), 0)
+        if fd < 0 { throw .openFailed }
+        Dir(fd: fd)
+    }
+    /// Runs `fstatat(self.fd, name, &out, AT_SYMLINK_NOFOLLOW)` on a confined relative path without following symlinks.
+    pub fun fstatAt(_ name: Span<u8>, out: inout Span<u8>) -> i32 spec { effects io.fs, no_alloc, no_recursion } {
+        var leaf = Span<u8>(stack: 256)
+        var own = Span<u8>(stack: 1)
+        let pfd: i32 = do { try self.resolveParentAndLeaf(name, &leaf, &own) } catch _ { return -1 }
+        defer { if own[0] != 0 { let _c: i32 = FS.rawClose(pfd) } }
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { fstatat(pfd, leaf.ptr, &out, Posix.atSymlinkNoFollow()) } default { -1 } }
+    }
+    /// Clears BSD `UF_IMMUTABLE` (`0x0002`) on an already-verified file descriptor via `fchflags(2)` (macOS; `-1` on Linux/WASM).
+    pub static fun clearUserImmutable(fd: i32) -> i32 spec { effects io.fs, no_alloc, no_recursion } {
+        if fd < 0 || Target.arch == .wasm32 || Target.os == .linux { return -1 }
+        var stBuf = Span<u8>(stack: 192)
+        if FS.rawFstat(fd, &stBuf) != 0 { return -1 }
+        let fl: u32 = Posix.statFlags(stBuf)
+        (fl & Posix.ufImmutable()) == 0 ? 0 : Posix.fchflags(fd: fd, flags: fl & (~Posix.ufImmutable()))
+    }
+    /// Iterative, stack-bounded descriptor-relative recursive deletion beneath `self` (CWE-59 safe: NEVER follows symlinks, skips SIP `SF_RESTRICTED`).
+    pub fun removeTree(_ rel: Span<u8>, maxDepth: u32 = 64) throws(IOError) -> CleanStats spec { effects io.fs } {
+        var leaf = Span<u8>(stack: 256)
+        var own = Span<u8>(stack: 1)
+        let pfd: i32 = try self.resolveParentAndLeaf(rel, &leaf, &own)
+        defer { if own[0] != 0 { let _c0: i32 = FS.rawClose(pfd) } }
+        try BulkScan.removeTreeBeneath(parentFd: pfd, leaf, maxDepth: maxDepth)
     }
     /// Consumes this linear `Dir` handle and closes its POSIX directory descriptor.
     pub consuming fun release() spec { effects io.fs } { let _c: i32 = FS.rawClose(self.fd) }
@@ -198,7 +224,6 @@ pub linear struct Dir: Releasable {
         if rc != 0 { throw .writeFailed }
     }
 }
-
 /// Ergonomic hardened filesystem helpers: `listDir`, cycle-safe `walk`, `mkdirAll`, `remove`, `rename`,
 /// and zero-copy `copyFile` (`clonefile(2)` on macOS APFS / `copy_file_range(2)` on Linux).
 pub struct FS: Sendable {
@@ -210,24 +235,20 @@ pub struct FS: Sendable {
     private static fun rawReaddir(_ dirp: u64) -> u64 spec { effects io.fs, no_alloc, no_recursion } { switch Target.os { case .macOS, .iOS, .linux { readdir(dirp) } default { 0 } } }
     private static fun rawClosedir(_ dirp: u64) -> i32 spec { effects io.fs, no_alloc, no_recursion } { switch Target.os { case .macOS, .iOS, .linux { closedir(dirp) } default { -1 } } }
     private static fun rawClonefile(_ src: Str, _ dst: Str) -> i32 spec { effects io.fs, no_alloc, no_recursion } { switch Target.os { case .macOS { clonefile(src, dst, 1) } default { -1 } } }
-
     private static fun readDirentName(_ entPtr: u64, out: inout Span<u8>) -> usize spec { effects no_alloc, no_recursion } {
         let nameOff: usize = Target.os == .linux ? 19 : 21
         let base = entPtr as *u8
         var n: usize = 0
-        while n +% 1 < out.count limit 512 {
-            let b: u8 = unsafe { base[nameOff +% n] }
+        while n +% 1 < out.count limit 512 { let b: u8 = unsafe { base[nameOff +% n] }
             if b == 0 { break }
             out[n] = b
-            n +%= 1
-        }
+            n +%= 1 }
         out[n] = 0
         n
     }
     private static fun isDotName(_ name: Span<u8>, len: usize) -> bool spec { effects no_alloc, no_recursion } {
         (len == 1 && name[0] == '.') || (len == 2 && name[0] == '.' && name[1] == '.')
     }
-
     /// Lists entry names in `path` (excluding `.` and `..`) into `\n`-delimited `outNames`, returning count.
     pub static fun listDir(path: Str, outNames: inout String, maxEntries: usize = 65_536) throws(IOError) -> usize spec { effects io.fs } {
         let fd: i32 = FS.rawOpen(path, Posix.oRdonly() | Posix.oDirectory() | Posix.oNoFollow() | Posix.oCloexec(), 0)
@@ -249,7 +270,6 @@ pub struct FS: Sendable {
         let _cd: i32 = FS.rawClosedir(dirp)
         count
     }
-
     private static fun markVisited(seen: inout Array<u64>, dev: u64, ino: u64) -> bool {
         let cnt: usize = seen.count / 2
         for i in 0..cnt { if seen.get(i *% 2) == dev && seen.get(i *% 2 +% 1) == ino { return false } }
@@ -332,7 +352,6 @@ pub struct FS: Sendable {
         if dirp == 0 { let _c1: i32 = FS.rawClose(fd) }
         dirp
     }
-
     /// Iterative, zero-recursion, symlink-cycle-safe directory walker with unbounded dynamic `Array` queue + `(dev, ino)`
     /// cycle guard, symlink-safe root resolution (supports macOS `/tmp`), and unified `GlobMatcher` filtering.
     pub static fun walk(root: Str, pattern: Span<u8>, outPaths: inout String, maxDepth: usize = 64, maxEntries: usize = 65_536) throws(IOError) -> usize spec { effects io.fs } {
@@ -445,16 +464,11 @@ pub struct FS: Sendable {
         let dstFd: i32 = FS.rawOpen(to, File.writeNoFollowFlags(), File.defaultMode())
         if dstFd < 0 { let _c1: i32 = FS.rawClose(srcFd)
             throw .openFailed }
-        defer {
-            let _c2: i32 = FS.rawClose(srcFd)
-            let _c3: i32 = FS.rawClose(dstFd)
-        }
-        if !FS.copyFdLinuxKernel(srcFd, dstFd) {
-            try FS.copyFdBuffered(srcFd, dstFd)
-        }
+        defer { let _c2: i32 = FS.rawClose(srcFd)
+            let _c3: i32 = FS.rawClose(dstFd) }
+        if !FS.copyFdLinuxKernel(srcFd, dstFd) { try FS.copyFdBuffered(srcFd, dstFd) }
     }
 }
-
 suite "std.io.dir — Capability Dir & Zero-Copy FS" {
     serialized throws test "Dir confines relative paths, FS.listDir/walk/copyFile work cleanly" {
         let base: Str = "/tmp/al-dir-self-test"

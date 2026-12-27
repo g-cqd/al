@@ -250,6 +250,10 @@ pub struct Taquin<W: BoardWidth> {
 }
 
 /// Pure generic instantiations (`Taquin<Width3>` and `Taquin<Width4>`), each verified by FormalSAT.
+pub fun splitmix64_step(_ state: u64) -> u64 { SplitMix64.step(state) }
+
+pub fun splitmix64_mix(_ state: u64) -> u64 { SplitMix64.mix(state) }
+
 pub fun taquin3_verify(_ start: u64, _ moves: Span<u8>, move_len: usize) -> bool
 spec { requires move_len <= moves.count } {
     Taquin<Width3>.verify_solution(start, moves, move_len: move_len)

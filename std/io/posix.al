@@ -12,6 +12,7 @@ use al.std.core.protocols
 @target(darwin)
 extern "C" {
     fun __error() -> u64
+    fun fchflags(_ fd: i32, _ flags: u32) -> i32
 }
 @target(linux)
 extern "C" {
@@ -169,6 +170,29 @@ pub struct Posix: Sendable {
         Target.os == .linux ? 0x0200 : 0x0080
     }
 
+    /// OS-accurate `AT_SYMLINK_NOFOLLOW` for `fstatat(2)` (`0x0100` on Linux, `0x0020` on Darwin).
+    pub static fun atSymlinkNoFollow() -> i32
+    spec { effects no_alloc, no_recursion; ensures result == 0x0100 || result == 0x0020 } {
+        Target.os == .linux ? 0x0100 : 0x0020
+    }
+
+    /// Darwin BSD `UF_IMMUTABLE` user-immutable flag (`0x0002`).
+    pub static fun ufImmutable() -> u32 spec { effects no_alloc, no_recursion; ensures result == 0x0002 } { 0x0002 }
+    /// Darwin BSD `SF_IMMUTABLE` system-immutable flag (`0x0002_0000`).
+    pub static fun sfImmutable() -> u32 spec { effects no_alloc, no_recursion; ensures result == 0x0002_0000 } { 0x0002_0000 }
+    /// Darwin macOS SIP `SF_RESTRICTED` flag (`0x0008_0000`).
+    pub static fun sfRestricted() -> u32 spec { effects no_alloc, no_recursion; ensures result == 0x0008_0000 } { 0x0008_0000 }
+
+    /// Cross-OS wrapper for BSD `fchflags(2)` (macOS/iOS only; returns `-1` on Linux and `wasm32`).
+    pub static fun fchflags(fd: i32, flags: u32) -> i32
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os {
+            case .macOS, .iOS { fchflags(fd, flags) }
+            default { -1 }
+        }
+    }
+
     /// Standard input file descriptor (`STDIN_FILENO = 0`).
     pub static fun standardInputDescriptor() -> i32 spec { effects no_alloc, no_recursion; ensures result == 0 } { 0 }
     /// Standard output file descriptor (`STDOUT_FILENO = 1`).
@@ -237,6 +261,47 @@ pub struct Posix: Sendable {
     spec { effects no_alloc, no_recursion } {
         if buf.count < 128 { return 0 }
         (Target.os == .linux ? Posix.readU64LE(buf, at: 48) : Posix.readU64LE(buf, at: 96)) as i64
+    }
+
+    /// Decodes `st_uid` from a raw `stat` buffer (`>= 128` bytes; offset `16` Darwin, `24` Linux arm64, `28` Linux x86_64).
+    pub static fun statUid(_ buf: Span<u8>) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if buf.count < 128 { return 0 }
+        if Target.os == .linux {
+            return Target.arch == .arm64 ? Posix.readU32LE(buf, at: 24) : Posix.readU32LE(buf, at: 28)
+        }
+        Posix.readU32LE(buf, at: 16)
+    }
+
+    /// Decodes `st_nlink` from a raw `stat` buffer (`>= 128` bytes; `u16@6` Darwin, `u32@20` Linux arm64, `u64@16` Linux x86_64).
+    pub static fun statNlink(_ buf: Span<u8>) -> u64
+    spec { effects no_alloc, no_recursion } {
+        if buf.count < 128 { return 0 }
+        if Target.os == .linux {
+            return Target.arch == .arm64 ? (Posix.readU32LE(buf, at: 20) as u64) : Posix.readU64LE(buf, at: 16)
+        }
+        Posix.readU16LE(buf, at: 6) as u64
+    }
+
+    /// Decodes macOS BSD `st_flags` (`UF_IMMUTABLE`/`SF_IMMUTABLE`/`SF_RESTRICTED`) from `buf` (`u32@116` on Darwin, `0` on Linux/WASM).
+    pub static fun statFlags(_ buf: Span<u8>) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if buf.count < 128 || Target.os == .linux { return 0 }
+        Posix.readU32LE(buf, at: 116)
+    }
+
+    /// Decodes `st_blocks` (512-byte disk blocks allocated) from `buf` (`i64@104` Darwin, `i64@64` Linux).
+    pub static fun statBlocks(_ buf: Span<u8>) -> i64
+    spec { effects no_alloc, no_recursion } {
+        if buf.count < 128 { return 0 }
+        (Target.os == .linux ? Posix.readU64LE(buf, at: 64) : Posix.readU64LE(buf, at: 104)) as i64
+    }
+
+    /// Decodes `st_mtime` whole seconds from `buf` (`i64@48` Darwin, `i64@88` Linux).
+    pub static fun statMtimeSec(_ buf: Span<u8>) -> i64
+    spec { effects no_alloc, no_recursion } {
+        if buf.count < 128 { return 0 }
+        (Target.os == .linux ? Posix.readU64LE(buf, at: 88) : Posix.readU64LE(buf, at: 48)) as i64
     }
 
     /// Computes a bounded POSIX read chunk size guaranteed `<= remaining` and `<= maximumChunk`.
