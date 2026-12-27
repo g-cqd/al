@@ -54,22 +54,22 @@ strict = false
 - **No trailing whitespace** (`trailing_whitespace`) and a **single trailing newline (`\n`)** (`trailing_newline`).
 - Single space before `{`, single space after `,`, no space inside `(...)` or `[...]`.
 
-### Size, Complexity & Default Lint Rules (`ruleMask = 8191`, 13 Active Rules)
-`al lint` enforces 13 active default rules (`W0001`–`W0213`, bitmask `8191`):
+### Size, Complexity & Default Lint Rules (`ruleMask = 16383`, 14 Active Rules)
+`al lint` enforces 14 active default rules (`W0001`–`W0214`, bitmask `16383`):
 - **File length (`W0001`, bit `1`):** `<= 500` lines (`file_length`).
-- **Line length (`W0002`, bit `2`):** `<= 120` columns (`line_length`).
-- **Parameter count (`W0004`, bit `4`):** `<= 6` parameters per function (`parameter_count`).
-- **Nesting depth (`W0008`, bit `8`):** `<= 4` nested control blocks (`nesting_depth`).
+- **Redundant total (`W0002`, bit `2`):** flags redundant `effects total` in `spec` blocks (`redundant_total`).
+- **Parameter count (`W0004`, bit `4`):** `<= 12` parameters per function (`parameter_count`).
+- **Function body length (`W0008`, bit `8`):** `<= 80` lines per function body (`function_body_length`).
 - **Cyclomatic complexity (`W0016`, bit `16`):** `<= 12` per function (`cyclomatic_complexity`).
-- **Naming convention (`W0032`, bit `32`):** strict `lowerCamelCase` for functions, methods, variables, parameters, enum cases, SIMD intrinsics, and `@attributes` (`naming_convention`; `@export("C")` symbols exempted).
+- **Naming convention (`W0032`, bit `32`):** strict `lowerCamelCase` for functions, methods, variables, parameters, enum cases, SIMD intrinsics, and `@attributes` (`naming_convention`; `@export("C")` and `extern "C"` symbols exempted).
 - **Redundant type cast (`W0064`, bit `64`):** flags unnecessary `as T` casts (`redundant_type_cast`).
 - **Redundant protocol `@derive` (`W0128`, bit `128`):** conform directly to `: Equatable`, `: Hashable`, `: Identifiable`, `: Sendable`, `: CaseIterable`, `: RawRepresentable`, `: OptionSet` (`redundant_protocol_derive`).
-- **Redundant inline DIT (`W0206`, bit `256`):** flags manual `ConstantTime.beginTimingSafe()` inside `effects constant_time` functions where hardware `PSTATE.DIT` is already managed (`redundant_inline_dit`).
-- **Compiler seed safety (`W0207`, bit `512`):** forbids `use al.std.*` inside `compiler/` to preserve C11 bootstrap independence (`compiler_seed_unsafe`).
-- **Inline budget explosion (`W0211`, bit `1024`):** flags `@inline(always)` on oversized functions (`inline_budget_explosion`).
+- **Redundant inline DIT (`W0206`, bit `256`):** flags `private` or `@inline(always)` helpers declaring `effects constant_time` where hardware `PSTATE.DIT` is already managed on outer entry points (`redundant_inline_dit`).
+- **Compiler seed safety (`W0207`, bit `512`):** forbids `pub static let` and `Span<T> = [...]` literals inside `compiler/` to preserve ANSI C11 bootstrap independence (`compiler_seed_unsafe`).
+- **Inline budget explosion (`W0211`, bit `1024`):** flags unforced `@inline(always)` on `> 80`-line bodies (`inline_budget_explosion`; `@inline(always, force)` exempt).
 - **Prefer computed property (`W0212`, bit `2048`):** flags pure O(1) zero-argument getters that should be `var` / `static var` computed properties (`prefer_computed_property`).
 - **Write-only private field (`W0213`, bit `4096`):** flags `private var` struct/actor fields that are written but never read (`write_only_private_field`).
-- **Function / type body length:** `<= 60` lines (`function_body_length`), `<= 250` lines (`type_body_length`).
+- **Insecure PRNG in crypto context (`W0214`, bit `8192`):** flags `FastRandom` or `SplitMix64` inside `effects constant_time` functions or `mod ...crypto...` modules (`insecure_prng_in_crypto_context`; use `CSPRNG` instead, CWE-338).
 
 ---
 
@@ -123,6 +123,6 @@ Formatting and linting share one directive syntax:
 
 - **Actions:** `ignore`, `disable`, `enable`.
 - **Scopes:** `:this` (current line), `:next` (next line), `:file` (rest of file), or omitted (region toggle for `disable`/`enable`, `:next` for standalone `ignore`).
-- **Targets:** omitted (`all`), `format`, or `lint` (optionally followed by specific rule names: `line_length`, `file_length`, `function_body_length`, `type_body_length`, `cyclomatic_complexity`, `nesting`, `trailing_whitespace`, `trailing_newline`, `vertical_whitespace`, `redundant_semicolon`, `redundant_void_return`, `unsorted_imports`, `indentation`, `trailing_comma`, `todo_comment`, `naming_convention`, `redundant_type_cast`, `redundant_protocol_derive`, `redundant_inline_dit`, `compiler_seed_unsafe`, `inline_budget_explosion`, `prefer_computed_property`, `write_only_private_field`, `all`).
+- **Targets:** omitted (`all`), `format`, or `lint` (optionally followed by specific rule names: `line_length`, `file_length`, `redundant_total`, `parameter_count`, `function_body_length`, `type_body_length`, `cyclomatic_complexity`, `nesting`, `trailing_whitespace`, `trailing_newline`, `vertical_whitespace`, `redundant_semicolon`, `redundant_void_return`, `unsorted_imports`, `indentation`, `trailing_comma`, `todo_comment`, `naming_convention`, `redundant_type_cast`, `redundant_protocol_derive`, `redundant_inline_dit`, `compiler_seed_unsafe`, `inline_budget_explosion`, `prefer_computed_property`, `write_only_private_field`, `insecure_prng_in_crypto_context`, `all`).
 - **Reason (`-- <reason>`):** required in `--strict` mode (`directive_missing_reason`).
 - **Fail-closed:** unrecognized scopes or rule names disable nothing.

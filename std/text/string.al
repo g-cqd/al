@@ -309,6 +309,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     }
 
     /// Zero-copy borrowed [[Substring]] for heap-backed strings (`String(capacity: >= 17)` or `> 16 B`).
+    /// For `<= 16 B` inline SSO strings, use `"\(s)"` interpolation, `s.utf8`, or `s.copyInto(&buf, at: 0)`!
     pub fun asSubstring() -> Substring spec { effects no_alloc, no_recursion } {
         !self.isInline && self.dataPtr != 0 ? Substring(address: self.dataPtr, count: self.byteCount) : Substring(address: 0, count: 0)
     }

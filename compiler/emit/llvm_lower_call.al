@@ -21,6 +21,7 @@ use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_prim_props
+use compiler.emit.llvm_proto
 use compiler.emit.llvm_raii
 use compiler.emit.llvm_rt_hdr
 use compiler.emit.llvm_simd_ops
@@ -386,9 +387,7 @@ pub struct LlvmCallLower {
     ) -> LlvmVal {
         let argc = AstArena.nodeAux(ast, node) as usize
         let tagVal: LlvmVal = LlvmExprP1.lowerImplicitEnum(src, tokens, syms, symbolCount: symbolCount, etok: nameToken, &ir, &bst, &cpool)
-        if argc == 0 || tagVal.ty.id != 13 {
-            return tagVal
-        }
+        if argc == 0 || tagVal.ty.id != 13 { return tagVal }
         var pk = Span<u32>(stack: 8)
         let rn: usize = LlvmExprLower.evalRawArgs(src, tokens, ast, extra, syms, lvars, node: node, maxN: 4, &pk, &ir, &bst, &cpool)
         LlvmExprP1.packEnumPayloads(tagVal: tagVal, pk[0..4], pk[4..8], argc: rn, &ir, &bst)
@@ -426,6 +425,7 @@ pub struct LlvmCallLower {
         if ck == 3 { return LlvmExprP1.lowerStackbuf(src, tokens, ast, extra, mtok: nameToken, argumentOffset: argOff, &ir, &bst) }
         var tgt = Span<u32>(stack: 4)
         LlvmExprP5.resolveCalleeTarget(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, bst, callee: callee, nameToken: nameToken, node: node, &tgt)
+        LlvmProto.applyGenericFunCallTarget(src, tokens, ast, extra, syms, bst, callee: callee, nameToken: nameToken, node: node, &tgt)
         let rtCand: u32 = LlvmRtHeader.builtinRtKind(src, tokens, ownerToken: tgt[0], mtok: nameToken)
         let rtk: u32 = (tgt[1] == 0xFFFF_FFFF || LlvmSimdOps.isSimdStaticOverride(rtCand)) ? rtCand : 0
         let tk: u32 = LlvmExprP3.testAssertKind(src, tokens, ast, tgt, rtk: rtk, callee: callee, bst)

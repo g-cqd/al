@@ -1803,6 +1803,65 @@ else
 fi
 }
 
+run_test_59() {
+    local TMP="$BASE_TMP/t_59"
+    local RES_FILE="$BASE_TMP/res_59.txt"
+    mkdir -p "$TMP"
+# 59. Wave 54–57 Permanent Gate: Ed25519 seam hot-reload, red-team verifier/codegen/CT/security,
+#     script runtime + uncapped args, Command/Pipeline/FS security, Simd2<f64>, Math64/FastRandom/W0214,
+#     Stats/CSV/TerminalSanitizer, PQC crypto wave 1, live `al -e`, strict sandbox block, and live W0214 lint!
+cat > "$TMP/w0214_bad.al" <<'EOF'
+mod tmp.auth_bad
+pub fun mintToken() -> u64 spec { effects constant_time } {
+    var r = FastRandom(seed: 1)
+    r.nextU64()
+}
+EOF
+local sbx_expr=""
+sbx_expr=$'use al.std.io.file\nuse al.std.text.string\nfun probe() -> i64 spec { effects io.fs } {\n    do {\n        let s: String = try File.readText(path: "/private/etc/hosts", maxBytes: 4096)\n        let n: usize = s.count\n        s.release()\n        n > 0 ? 1 : 0\n    } catch _ { 0 }\n}\nprobe()'
+local o_sm="" o_vr="" o_p0t="" o_ffi="" o_p0c="" o_p1="" o_dl="" o_sc="" o_pf="" o_f64="" o_m64="" o_st="" o_pq=""
+local o_ev="" o_sbx="" o_w214="" w214_rc=0
+if o_sm="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_seam_hot_reload.al 2>&1)" \
+    && printf '%s\n' "$o_sm" | grep -q '^al test: 2/2$' \
+    && o_vr="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_verifier_soundness_redteam.al 2>&1)" \
+    && printf '%s\n' "$o_vr" | grep -q '^al test: 3/3$' \
+    && o_p0t="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_p0_types_and_export_fixes.al 2>&1)" \
+    && printf '%s\n' "$o_p0t" | grep -q '^al test: 4/4$' \
+    && o_ffi="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_ffi_struct_and_wit_abi.al 2>&1)" \
+    && printf '%s\n' "$o_ffi" | grep -q '^al test: 2/2$' \
+    && o_p0c="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_p0_codegen_and_ct_hardening.al 2>&1)" \
+    && printf '%s\n' "$o_p0c" | grep -q '^al test: 3/3$' \
+    && o_p1="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_p1_security_hardening.al 2>&1)" \
+    && printf '%s\n' "$o_p1" | grep -q '^al test: 4/4$' \
+    && o_dl="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_derive_line_map_and_u64.al 2>&1)" \
+    && printf '%s\n' "$o_dl" | grep -q '^al test: 3/3$' \
+    && o_sc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_script_runtime_and_uncapped_args.al 2>&1)" \
+    && printf '%s\n' "$o_sc" | grep -q '^al test: 5/5$' \
+    && o_pf="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_process_fs_security.al 2>&1)" \
+    && printf '%s\n' "$o_pf" | grep -q '^al test: 4/4$' \
+    && o_f64="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_simd2_f64_complete.al 2>&1)" \
+    && printf '%s\n' "$o_f64" | grep -q '^al test: 1/1$' \
+    && o_m64="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_math64_random_w0214.al 2>&1)" \
+    && printf '%s\n' "$o_m64" | grep -q '^al test: 3/3$' \
+    && o_st="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_stats_csv_sanitize_security.al 2>&1)" \
+    && printf '%s\n' "$o_st" | grep -q '^al test: 5/5$' \
+    && o_pq="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_pqc_crypto_wave1.al 2>&1)" \
+    && printf '%s\n' "$o_pq" | grep -q '^al test: 4/4$' \
+    && o_ev="$(cd "$ROOT" && "$AL_BIN" -e '6 * 7' 2>&1)" \
+    && [[ "$o_ev" == "42" ]] \
+    && o_sbx="$(cd "$ROOT" && "$AL_BIN" --sandbox=strict -e "$sbx_expr" 2>&1)" \
+    && [[ "$o_sbx" == "0" ]]; then
+    o_w214="$(cd "$ROOT" && "$AL_BIN" lint "$TMP/w0214_bad.al" 2>&1)" || w214_rc=$?
+    if [[ "$w214_rc" -eq 4 ]] && printf '%s\n' "$o_w214" | grep -q 'W0214' && printf '%s\n' "$o_w214" | grep -q 'insecure_prng_in_crypto_context'; then
+        ok "59. Wave 54-57 gate (13 security/scripting/math/PQC suites 43/43, live al -e 42, --sandbox=strict blocks /private/etc/hosts, live W0214 [insecure_prng_in_crypto_context] rc=4) passes"
+    else
+        fail "59. Wave 54-57 W0214 lint probe failed: rc=$w214_rc out=$o_w214"
+    fi
+else
+    fail "59. Wave 54-57 gate failed: sm=$o_sm vr=$o_vr p0t=$o_p0t ffi=$o_ffi p0c=$o_p0c p1=$o_p1 dl=$o_dl sc=$o_sc pf=$o_pf f64=$o_f64 m64=$o_m64 st=$o_st pq=$o_pq ev=$o_ev sbx=$o_sbx"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -1887,7 +1946,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -1931,7 +1990,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 58); do
+for tid in $(seq 1 59); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -1949,4 +2008,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 58 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 59 ]]

@@ -74,10 +74,10 @@ pub struct DriverLintDir {
         if DriverLintDir.wordEq(src, from: lo, to: hi, "inline_budget_explosion") { return 1024 }
         if DriverLintDir.wordEq(src, from: lo, to: hi, "prefer_computed_property") { return 2048 }
         if DriverLintDir.wordEq(src, from: lo, to: hi, "write_only_private_field") { return 4096 }
-        0
+        DriverLintDir.wordEq(src, from: lo, to: hi, "insecure_prng_in_crypto_context") ? 8192 : 0
     }
     private static fun ruleMaskForWord(_ src: Span<u8>, from lo: usize, to hi: usize) -> u64 {
-        if DriverLintDir.wordEq(src, from: lo, to: hi, "all") || DriverLintDir.wordEq(src, from: lo, to: hi, "lint") { return 8191 }
+        if DriverLintDir.wordEq(src, from: lo, to: hi, "all") || DriverLintDir.wordEq(src, from: lo, to: hi, "lint") { return 16383 }
         if DriverLintDir.wordEq(src, from: lo, to: hi, "file_length") { return 1 }
         if DriverLintDir.wordEq(src, from: lo, to: hi, "redundant_total") { return 2 }
         if DriverLintDir.wordEq(src, from: lo, to: hi, "parameter_count") { return 4 }
@@ -106,7 +106,7 @@ pub struct DriverLintDir {
             let start: usize = i
             i = DriverLintDir.scanRuleWord(src, from: i, to: reasonAt)
             sawAnyToken = true
-            if DriverLintDir.wordEq(src, from: start, to: i, "lint") { if !sawSpecific { mask = 8191 } }
+            if DriverLintDir.wordEq(src, from: start, to: i, "lint") { if !sawSpecific { mask = 16383 } }
             else if !DriverLintDir.isStyleOnlyRule(src, from: start, to: i) {
                 let bit: u64 = DriverLintDir.ruleMaskForWord(src, from: start, to: i)
                 if bit == 0 { return 0 }
@@ -114,7 +114,7 @@ pub struct DriverLintDir {
                 sawSpecific = true
             }
         }
-        sawAnyToken ? mask : 8191
+        sawAnyToken ? mask : 16383
     }
     private static fun parseVerb(_ src: Span<u8>, at p: usize, to hi: usize) -> u64 {
         if DriverLintDir.startsWith(src, at: p, to: hi, "disable") { return 2 }
@@ -200,10 +200,10 @@ pub struct DriverLintDir {
         let prevNext: u64 = state[1]
         state[1] = 0
         if d != 0 {
-            let m: u64 = d & 8191
+            let m: u64 = d & 16383
             let v: u64 = (d >> 16) & 7
             let sc: u64 = (d >> 24) & 7
-            if v == 3 { state[0] &= (8191 ^ m) }
+            if v == 3 { state[0] &= (16383 ^ m) }
             else if sc == 2 { state[1] = m }
             else if sc == 1 || sc == 3 { state[0] |= m }
             return
@@ -237,8 +237,8 @@ pub struct DriverLintDir {
                 let cmtAt: usize = DriverLintDir.scanLineComment(src, from: lineStart, to: pos, &lex)
                 let d: u64 = cmtAt < pos ? DriverLintDir.parseLineDirective(src, from: cmtAt, to: pos) : 0
                 if d != 0 {
-                    let m: u64 = d & 8191
-                    if ((d >> 16) & 7) == 3 { sup &= (8191 ^ m) }
+                    let m: u64 = d & 16383
+                    if ((d >> 16) & 7) == 3 { sup &= (16383 ^ m) }
                     else if ((d >> 24) & 7) == 3 { sup |= m }
                 }
                 if pos == src.count { break }
@@ -276,9 +276,9 @@ pub struct DriverLintDir {
         let raw: u64 = SelfHostLinter.lintModuleWith(src, tokens, maximumFileLines: maxFileLines, maximumFunctionLines: maxFnLines, maximumComplexity: maxComplexity, checkTotal: checkTotal)
         if raw == 0 { return 0 }
         let fileSup: u64 = DriverLintDir.fileSuppressedMask(src)
-        var mask: u64 = raw & (8191 ^ fileSup)
-        if (mask & 2072) != 0 { mask = (mask & (8191 ^ 2072)) | (DriverLintDir.auditAllFunsWithDirectives(src, tokens, maxFnLines: maxFnLines, maxComplexity: maxComplexity, checkTotal: checkTotal) & (8191 ^ fileSup)) }
-        if (mask & 4096) != 0 { mask = (mask & (8191 ^ 4096)) | DriverLintDir.auditWriteOnlyWithDirectives(src, tokens) }
+        var mask: u64 = raw & (16383 ^ fileSup)
+        if (mask & 2072) != 0 { mask = (mask & (16383 ^ 2072)) | (DriverLintDir.auditAllFunsWithDirectives(src, tokens, maxFnLines: maxFnLines, maxComplexity: maxComplexity, checkTotal: checkTotal) & (16383 ^ fileSup)) }
+        if (mask & 4096) != 0 { mask = (mask & (16383 ^ 4096)) | DriverLintDir.auditWriteOnlyWithDirectives(src, tokens) }
         mask
     }
     private static fun pushRuleWord(_ name: Span<u8>, first: bool, out: inout Span<u8>, pos: usize) -> usize {
@@ -303,7 +303,8 @@ pub struct DriverLintDir {
             case 512 { b"compiler_seed_unsafe" }
             case 1024 { b"inline_budget_explosion" }
             case 2048 { b"prefer_computed_property" }
-            default { b"write_only_private_field" }
+            case 4096 { b"write_only_private_field" }
+            default { b"insecure_prng_in_crypto_context" }
         }
     }
 
@@ -314,7 +315,7 @@ pub struct DriverLintDir {
         out[1] = 91
         var p: usize = 2
         var first = true
-        for shift in 0..13 {
+        for shift in 0..14 {
             let bit: u32 = 1 << (shift as u32)
             if (mask & bit) != 0 { p = DriverLintDir.pushRuleWord(DriverLintDir.ruleNameBytes(bit), first: first, &out, pos: p)
                 first = false }

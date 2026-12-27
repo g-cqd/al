@@ -11,8 +11,10 @@
 /// ```
 proven mod al.std.crypto.x25519
 
+use al.std.core.endian
 use al.std.crypto.constant_time
 use al.std.crypto.curve25519_field
+use al.std.crypto.dmp_slot
 use al.std.intrinsics.simd
 
 /// RFC 7748 X25519 scalar multiplication & key agreement (`proven`, `constant_time`, `no_alloc`, `no_recursion`).
@@ -164,6 +166,29 @@ pub struct X25519: Sendable {
         let o1: Simd2<u64> = Simd2<u64>.load(out32, at: 16)
         let anyNz: u64 = o0.or(o1).lane(0) | o0.or(o1).lane(1)
         anyNz != 0
+    }
+
+    /// Stores a 32-byte X25519 secret scalar in M1/M2 GoFetch DMP-safe `0x5555` tagged-half slots (`backing8[0..8)`).
+    pub static fun storeSecretKeyDmp(_ scalar32: Span<u8>, backing8: inout Span<u64>)
+    spec { effects constant_time, no_alloc, no_recursion; requires scalar32.count >= 32 && backing8.count >= 8 } {
+        for i in 0..4 {
+            DmpSecretSlot.storeWord(Endian.loadLE64(scalar32, at: i * 8), into: &backing8, at: i)
+        }
+    }
+
+    /// Computes RFC 7748 X25519 scalar multiplication from DMP-safe `0x5555` tagged-half secret slots `skSlots8`.
+    pub static fun scalarMultDmp(_ skSlots8: Span<u64>, _ uCoord32: Span<u8>, out32: inout Span<u8>) -> bool
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires skSlots8.count >= 8 && uCoord32.count >= 32 && out32.count >= 32
+    } {
+        var sk = Span<u8>(stack: 32)
+        for i in 0..4 {
+            let _e: usize = Endian.storeLE64(&sk, at: i * 8, DmpSecretSlot.loadWord(from: skSlots8, at: i))
+        }
+        let ok: bool = X25519.scalarMult(sk, uCoord32, &out32)
+        ConstantTime.wipe(&sk)
+        ok
     }
 
     /// Computes the X25519 public key `pubOut32 = X25519(privateKey32, basepoint=9)`.

@@ -4,8 +4,10 @@
 /// and `al.std.crypto.sha512.SHA512` with strict canonical (`S < L`, `y < p`) verification.
 proven mod al.std.crypto.ed25519
 
+use al.std.core.endian
 use al.std.crypto.constant_time
 use al.std.crypto.curve25519_field
+use al.std.crypto.dmp_slot
 use al.std.crypto.ed25519_curve
 use al.std.crypto.ed25519_scalar
 use al.std.crypto.sha512
@@ -132,6 +134,28 @@ pub struct Ed25519: Sendable {
         Ed25519.pointEncode(pubPt, &out)
         ConstantTime.wipe(&h)
         ConstantTime.wipe(&pubPt)
+    }
+
+    /// Stores a 32-byte Ed25519 secret seed in M1/M2 GoFetch DMP-safe `0x5555` tagged-half slots (`backing8[0..8)`).
+    pub static fun storeSeedDmp(_ seed32: Span<u8>, backing8: inout Span<u64>)
+    spec { effects constant_time, no_alloc, no_recursion; requires seed32.count >= 32 && backing8.count >= 8 } {
+        for i in 0..4 {
+            DmpSecretSlot.storeWord(Endian.loadLE64(seed32, at: i * 8), into: &backing8, at: i)
+        }
+    }
+
+    /// Produces a deterministic 64-byte RFC 8032 Ed25519 signature directly from DMP-safe `seedSlots8`.
+    pub static fun signDmp(_ seedSlots8: Span<u64>, _ msg: Span<u8>, len msgLen: usize, sig: inout Span<u8>)
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires seedSlots8.count >= 8 && msgLen <= msg.count && msgLen <= 1_000_000_000 && sig.count >= 64
+    } {
+        var seed = Span<u8>(stack: 32)
+        for i in 0..4 {
+            let _e: usize = Endian.storeLE64(&seed, at: i * 8, DmpSecretSlot.loadWord(from: seedSlots8, at: i))
+        }
+        Ed25519.sign(seed, msg, len: msgLen, &sig)
+        ConstantTime.wipe(&seed)
     }
 
     /// Produces a deterministic 64-byte RFC 8032 Ed25519 signature over `msg[0..msgLen)`.

@@ -93,7 +93,7 @@ pub struct DriverDerive {
     }
     private static fun isWordBefore(_ src: Span<u8>, at i: usize, off: usize) -> bool { i == off || !SynthCore.isIdentByte(src[i -% 1]) }
     private static fun isPreScanTriggerByte(_ b: u8) -> bool {
-        let word: u64 = b < 64 ? 0x0400_9108_0000_0000 : 0x0810_2002_1000_0001
+        let word: u64 = b < 64 ? 0x2400_9108_0000_0000 : 0x0810_2002_1000_0001
         b < 128 && ((word >> ((b & 63) as u64)) & 1) != 0
     }
     private static fun isTrustedBoundaryAttrAt(_ src: Span<u8>, at i: usize, end: usize) -> bool {
@@ -121,10 +121,11 @@ pub struct DriverDerive {
         if c == 'H' { return SynthCore.matchAt(src, at: ts, hi: end, b"Hashable") }
         c == 'R' && SynthCore.matchAt(src, at: ts, hi: end, b"RawRepresentable")
     }
-    private static fun matchesExpandPunctAt(_ src: Span<u8>, at i: usize, end: usize) -> bool {
+    private static fun matchesExpandPunctAt(_ src: Span<u8>, at i: usize, off: usize, end: usize) -> bool {
         let b: u8 = src[i]
         if b == '#' { return SynthCore.matchAt(src, at: i, hi: end, b"#assert(") || SynthCore.matchAt(src, at: i, hi: end, b"#macro") }
-        if b == '{' { return SynthCore.matchAt(src, at: i, hi: end, b"{ [") || SynthCore.matchAt(src, at: i, hi: end, b"{[") }
+        if b == '{' { return ExprSugarSynth.matchesBraceSugarAt(src, at: i, off: off, end: end) }
+        if b == '=' { return SynthCore.matchAt(src, at: i, hi: end, b"= [") || SynthCore.matchAt(src, at: i, hi: end, b"=[") }
         b == '(' && (SynthCore.matchAt(src, at: i, hi: end, b"(switch ") || SynthCore.matchAt(src, at: i, hi: end, b"(do {"))
     }
     private static fun matchesExpandAny(_ src: Span<u8>, at i: usize, off: usize, end: usize) -> bool {
@@ -144,7 +145,7 @@ pub struct DriverDerive {
         if b == '@' { return DriverDerive.classifyAtSign(modeCode: modeCode, src, at: i, off: off, end: end) }
         if b == ':' || b == ',' { return modeCode == 10 ? 0 : (DriverDerive.matchesDeriveProtoAt(src, at: SynthCore.skipHorizWs(src, pos0: i +% 1, hi: end), end: end) ? 2 : 0) }
         if DriverDerive.matchesExpandAny(src, at: i, off: off, end: end) { return 5 }
-        (DriverDerive.matchesExpandPunctAt(src, at: i, end: end) || DriverDerive.matchesExpandKeywordAt(src, at: i, off: off, end: end)) ? 1 : 0
+        (DriverDerive.matchesExpandPunctAt(src, at: i, off: off, end: end) || DriverDerive.matchesExpandKeywordAt(src, at: i, off: off, end: end)) ? 1 : 0
     }
 
     /// Single-pass branchless-dispatch pre-scan returning file expansion bitmask:

@@ -21,7 +21,6 @@ use compiler.emit.llvm_synth_tok
 use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.verify.target_facts
-
 /// Typed AST-to-`LlvmBuilder` expression lowering helpers.
 pub struct LlvmExprP2 {
     /// Resolves the owner type token of a chained receiver call expression (`depth <= 8`).
@@ -52,7 +51,6 @@ pub struct LlvmExprP2 {
         }
         isym != 0xFFFF_FFFF ? LlvmExprP2.matchChainedRetOwner(src, tokens, syms, bst, isym: isym, innerO: innerO) : 0xFFFF_FFFF
     }
-
     /// Resolves the owner token of a member callee expression with bounded recursion depth.
     pub static fun resolveCallOwnerDepth(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, callee: u32, depth: u32) -> u32 {
         if AstArena.nodeKind(ast, callee) != AstKind.member {
@@ -80,10 +78,8 @@ pub struct LlvmExprP2 {
         let co2: u32 = LlvmExprP2.resolveConstRecvOwner(src, tokens, ast, syms, bst, recvN: recvN)
         co2 != 0xFFFF_FFFF ? co2 : LlvmExprP2.resolveFieldRecvOwner(src, tokens, ast, syms, lvars, bst, recvN: recvN)
     }
-
     /// Resolves `Enum.case.method()` or instance/static member call receivers to their owning type token.
     pub static fun resolveCallOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, callee: u32) -> u32 { LlvmExprP2.resolveCallOwnerDepth(src, tokens, ast, syms, lvars, bst, callee: callee, depth: 0) }
-
     /// Infers the owning struct token returned by call expression `exprNode`.
     pub static fun inferCallOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, exprNode: u32) -> u32 {
         let callee: u32 = AstArena.nodeA(ast, exprNode)
@@ -94,13 +90,11 @@ pub struct LlvmExprP2 {
         }
         ck == AstKind.member ? LlvmExprP2.resolveChainedCallOwner(src, tokens, ast, syms, lvars, bst, recvN: exprNode, depth: 0) : 0xFFFF_FFFF
     }
-
     private static fun inferMemberOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, exprNode: u32) -> u32 {
         let co: u32 = LlvmExprP2.resolveConstRecvOwner(src, tokens, ast, syms, bst, recvN: exprNode)
         let eo: u32 = co != 0xFFFF_FFFF ? co : LlvmExprP2.resolveEnumCaseRecvOwner(src, tokens, ast, syms, bst, recvN: exprNode)
         eo != 0xFFFF_FFFF ? eo : LlvmExprP2.resolveFieldRecvOwner(src, tokens, ast, syms, lvars, bst, recvN: exprNode)
     }
-
     private static fun unwrapTryOrParen(_ ast: Span<u32>, exprNode: u32) -> u32 {
         var cur: u32 = exprNode
         for _ in 0..8 {
@@ -333,13 +327,16 @@ pub struct LlvmExprP2 {
         LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0)
     }
 
-    /// Lowers numeric literals and empty no-op closure literals.
+    /// Lowers numeric literals, synthetic `nil` (`aux == 4`), and empty no-op closure literals (`aux == 2`).
     pub static fun lowerNumOrNoopLit(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
         let laux: u32 = AstArena.nodeAux(ast, node)
         if laux == Wire.unsupportedExpressionAux {
             LlvmEmitErr.record(&bst, code: LlvmEmitErr.unsupportedExpr(), tok: AstArena.nodeToken(ast, node))
+        }
+        if laux == 4 {
+            return LlvmObjOps.objectZero(&ir, &bst)
         }
         if laux == 2 {
             return LlvmBuilder.fnRef(&ir, &bst, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF40)

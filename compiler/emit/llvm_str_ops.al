@@ -333,23 +333,15 @@ pub struct LlvmStrOps {
     /// Merges outer `tokens` with `subToks[0..tn)` so interpolated expression parsing preserves ALL outer token indices.
     pub static fun mergeSubTokens(_ tokens: Span<u64>, _ subToks: Span<u64>, tn: usize) -> Span<u64> {
         var merged = Span<u64>.allocate(count: tokens.count +% tn)
-        for i in 0..tokens.count {
-            merged[i] = tokens[i]
-        }
-        for j in 0..tn {
-            merged[tokens.count +% j] = subToks[j]
-        }
+        for i in 0..tokens.count { merged[i] = tokens[i] }
+        for j in 0..tn { merged[tokens.count +% j] = subToks[j] }
         merged
     }
 
     /// Lowers `LlvmVal` / `LlvmTy` / `LlvmOp` built-in self-host struct literals (`lowerStructCtor` fast path).
     pub static fun isCompilerBuiltinStruct(_ src: Span<u8>, _ tok: u64) -> u32 {
-        if AstArena.tokenIsWord(src, tok, 0x6C61566D766C4C, len: 7) {
-            return 2
-        }
-        if AstArena.tokenIsWord(src, tok, 0x704F6D766C4C, len: 6) {
-            return 11
-        }
+        if AstArena.tokenIsWord(src, tok, 0x6C61566D766C4C, len: 7) { return 2 }
+        if AstArena.tokenIsWord(src, tok, 0x704F6D766C4C, len: 6) { return 11 }
         AstArena.tokenIsWord(src, tok, 0x79546D766C4C, len: 6) ? 10 : 0
     }
 
@@ -418,7 +410,39 @@ pub struct LlvmStrOps {
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF49, ar, at, argc: 3, returnType: LlvmTy.spanU8)
     }
 
-    /// Appends a lowered expression `v` (`bool`/`Str`/`Span<u8>`/`Substring`/`i32`/`i64`/`u64`/`f64`) onto `acc`.
+    /// Appends a `%al_obj` string-like value (`Substring` `{address, count}`, heap `String`, or `<= 16 B` SSO `String`) onto `acc`.
+    private static fun interpAppendObj(
+        acc: LlvmVal, v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let w0: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, v, fieldIndex: 0, fieldType: LlvmTy.i64)
+        let w1: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, v, fieldIndex: 1, fieldType: LlvmTy.i64)
+        let w2: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, v, fieldIndex: 2, fieldType: LlvmTy.i64)
+        let isInl: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals, LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr, w2, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 63)), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0))
+        let inlLen: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd, LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr, w2, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 56)), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 127))
+        let tmpP: LlvmVal = LlvmBuilder.spanPointer(&ir, &bst, LlvmBuilder.stackSpan(&ir, &bst, spanType: LlvmTy.spanU8, count: 16))
+        var sa = Span<u32>(stack: 3)
+        var st = Span<u32>(stack: 3)
+        sa[0] = tmpP.reg
+        st[0] = LlvmTy.pointerType.id
+        sa[1] = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0).reg
+        st[1] = LlvmTy.i64.id
+        sa[2] = w0.reg
+        st[2] = LlvmTy.i64.id
+        let _s0: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF66, sa, st, argc: 3, returnType: LlvmTy.voidType)
+        sa[1] = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 1).reg
+        sa[2] = w1.reg
+        let _s1: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF66, sa, st, argc: 3, returnType: LlvmTy.voidType)
+        sa[0] = w0.reg
+        st[0] = LlvmTy.i64.id
+        let heapP: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF99, sa, st, argc: 1, returnType: LlvmTy.pointerType)
+        let pReg: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.selectOpcode, LlvmTy.pointerType, dst: pReg, lhs: tmpP.reg, rhs: heapP.reg, aux: isInl.reg as u64)
+        let lReg: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.selectOpcode, LlvmTy.i64, dst: lReg, lhs: inlLen.reg, rhs: w1.reg, aux: isInl.reg as u64)
+        LlvmStrOps.interpCallBytes(acc: acc, ptrV: LlvmVal(reg: pReg, ty: LlvmTy.pointerType), lenV: LlvmVal(reg: lReg, ty: LlvmTy.i64), &ir, &bst, &cpool)
+    }
+
+    /// Appends a lowered expression `v` (`bool`/`Str`/`Span<u8>`/`Substring`/`String` SSO+heap/`i32`/`i64`/`u64`/`f64`) onto `acc`.
     pub static fun interpAppendVal(
         acc: LlvmVal, v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
@@ -426,14 +450,7 @@ pub struct LlvmStrOps {
             return LlvmStrOps.interpCallBytes(acc: acc, ptrV: LlvmBuilder.spanPointer(&ir, &bst, v), lenV: LlvmBuilder.spanLength(&ir, &bst, v), &ir, &bst, &cpool)
         }
         if v.ty.id == 13 {
-            let addr: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, v, fieldIndex: 0, fieldType: LlvmTy.i64)
-            let len: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, v, fieldIndex: 1, fieldType: LlvmTy.i64)
-            var pa = Span<u32>(stack: 1)
-            var pt = Span<u32>(stack: 1)
-            pa[0] = addr.reg
-            pt[0] = LlvmTy.i64.id
-            let p: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF99, pa, pt, argc: 1, returnType: LlvmTy.pointerType)
-            return LlvmStrOps.interpCallBytes(acc: acc, ptrV: p, lenV: len, &ir, &bst, &cpool)
+            return LlvmStrOps.interpAppendObj(acc: acc, v: v, &ir, &bst, &cpool)
         }
         var ar = Span<u32>(stack: 2)
         var at = Span<u32>(stack: 2)
@@ -471,9 +488,7 @@ pub struct LlvmStrOps {
     ) -> LlvmVal {
         if patN != 0 && AstArena.nodeKind(ast, patN) == AstKind.stringLiteral {
             let strEq: LlvmVal = LlvmStrOps.tryEmitStringEq(src, tokens, ast, lhsNode: 0, rhsNode: patN, l: scrut, r: pv, negate: false, &ir, &bst, &cpool)
-            if strEq.ty.id != 0 {
-                return strEq
-            }
+            if strEq.ty.id != 0 { return strEq }
         }
         let scrutTag: LlvmVal = scrut.ty.id == 13
         ? LlvmBuilder.coerce(&ir, &bst, LlvmObjOps.objectGet(&ir, &bst, scrut, fieldIndex: 0, fieldType: LlvmTy.i64), to: LlvmTy.i32)

@@ -205,6 +205,153 @@ pub struct SemaProto {
         false
     }
 
+    /// Extracts `<Param: Bound>` immediately after `functionNode`'s name token (`fnName < Param : Bound`), writing `[paramTok, boundTok]`.
+    pub static fun findFunGenericBound(_ tokens: Span<u64>, _ ast: Span<u32>, functionNode: u32, outPair: inout Span<u32>) -> bool {
+        let fnTok = AstArena.nodeToken(ast, functionNode) as usize
+        if fnTok +% 4 >= tokens.count {
+            return false
+        }
+        if ((tokens[fnTok +% 1] >> 56) as u8) != 45 || ((tokens[fnTok +% 2] >> 56) as u8) != 25
+            || ((tokens[fnTok +% 3] >> 56) as u8) != 41 || ((tokens[fnTok +% 4] >> 56) as u8) != 25 {
+            return false
+        }
+        outPair[0] = (fnTok +% 2) as u32
+        outPair[1] = (fnTok +% 4) as u32
+        true
+    }
+
+    private static fun appendUniqueTypeTok(
+        _ src: Span<u8>, _ tokens: Span<u64>, tok: u32, out: inout Span<u32>, count: usize
+    ) -> usize {
+        if count >= out.count {
+            return count
+        }
+        let th: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tok)
+        for i in 0..count {
+            if SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: out[i]) == th {
+                return count
+            }
+        }
+        out[count] = tok
+        count +% 1
+    }
+
+    private static fun isGenericCallAt(_ tokens: Span<u64>, at ti: usize) -> bool {
+        ti +% 4 < tokens.count && ((tokens[ti] >> 56) as u8) == 25 && ((tokens[ti +% 1] >> 56) as u8) == 45
+            && ((tokens[ti +% 2] >> 56) as u8) == 25 && ((tokens[ti +% 3] >> 56) as u8) == 46
+            && ((tokens[ti +% 4] >> 56) as u8) == 35
+    }
+
+    private static fun collectCallSiteArgsForName(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32,
+        fnTok: u32, out: inout Span<u32>, countIn: usize
+    ) -> usize {
+        let fnHash: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: fnTok)
+        var n: usize = countIn
+        for ti in 0..tokens.count {
+            if ti == (fnTok as usize) || n >= out.count || !SemaProto.isGenericCallAt(tokens, at: ti) {
+                continue
+            }
+            if SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ti as u32) != fnHash {
+                continue
+            }
+            let argTok = (ti +% 2) as u32
+            let aSym: u32 = SemaMeta.lookup(syms, symbolCount: symCount, SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: argTok))
+            if aSym != 0xFFFF_FFFF && SemaMeta.symbolFlags(syms, aSym) == 0x20 {
+                n = SemaProto.appendUniqueTypeTok(src, tokens, tok: argTok, &out, count: n)
+            }
+        }
+        n
+    }
+
+    /// Collects all concrete struct type arguments for a `<H: Bound>` generic function from local conformers
+    /// plus `<Arg>(` call sites in `moduleRoot` (including sibling generic callers sharing `boundToken`).
+    pub static fun collectGenericFunArgs(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symCount: u32, moduleRoot: u32, functionNode: u32, boundToken: u32, out: inout Span<u32>
+    ) -> usize {
+        var n: usize = SemaProto.collectConformers(src, tokens, ast, extra, moduleRoot: moduleRoot, protoToken: boundToken, &out)
+        n = SemaProto.collectCallSiteArgsForName(src, tokens, syms, symCount: symCount, fnTok: AstArena.nodeToken(ast, functionNode), &out, countIn: n)
+        if moduleRoot == 0 {
+            return n
+        }
+        let bHash: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: boundToken)
+        let dOff = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
+        var gp = Span<u32>(stack: 2)
+        for di in 0..dCnt {
+            if dOff +% di >= extra.count || n >= out.count {
+                break
+            }
+            let d: u32 = extra[dOff +% di]
+            if AstArena.nodeKind(ast, d) == AstKind.funDeclaration
+                && SemaProto.findFunGenericBound(tokens, ast, functionNode: d, &gp)
+                && SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: gp[1]) == bHash {
+                n = SemaProto.collectCallSiteArgsForName(src, tokens, syms, symCount: symCount, fnTok: AstArena.nodeToken(ast, d), &out, countIn: n)
+            }
+        }
+        n
+    }
+
+    private static fun structHasBoundedGenericMethod(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, stateNode: u32, nameHash: u64
+    ) -> bool {
+        let mOff = AstArena.nodeA(ast, stateNode) as usize
+        let mCnt = AstArena.nodeB(ast, stateNode) as usize
+        var gp = Span<u32>(stack: 2)
+        for j in 0..mCnt {
+            if mOff +% j >= extra.count {
+                break
+            }
+            let m: u32 = extra[mOff +% j]
+            if AstArena.nodeKind(ast, m) == AstKind.funDeclaration
+                && SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, m)) == nameHash
+                && SemaProto.findFunGenericBound(tokens, ast, functionNode: m, &gp) {
+                return true
+            }
+        }
+        false
+    }
+
+    private static fun declHasBoundedGenericFun(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        d: u32, ownerToken: u32, oHash: u64, nHash: u64
+    ) -> bool {
+        let dk: u32 = AstArena.nodeKind(ast, d)
+        var gp = Span<u32>(stack: 2)
+        if ownerToken == 0xFFFF_FFFF {
+            return dk == AstKind.funDeclaration
+                && SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, d)) == nHash
+                && SemaProto.findFunGenericBound(tokens, ast, functionNode: d, &gp)
+        }
+        (dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration)
+            && SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, d)) == oHash
+            && SemaProto.structHasBoundedGenericMethod(src, tokens, ast, extra, stateNode: d, nameHash: nHash)
+    }
+
+    /// Returns `true` iff `(ownerToken, nameToken)` in `moduleRoot` declares a bounded `<H: Protocol>` generic function.
+    pub static fun hasBoundedGenericFun(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        moduleRoot: u32, ownerToken: u32, nameToken: u32
+    ) -> bool {
+        if moduleRoot == 0 || nameToken == 0xFFFF_FFFF {
+            return false
+        }
+        let nHash: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: nameToken)
+        let oHash: u64 = ownerToken != 0xFFFF_FFFF ? SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerToken) : 0
+        let dOff = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
+        for di in 0..dCnt {
+            if dOff +% di >= extra.count {
+                break
+            }
+            if SemaProto.declHasBoundedGenericFun(src, tokens, ast, extra, d: extra[dOff +% di], ownerToken: ownerToken, oHash: oHash, nHash: nHash) {
+                return true
+            }
+        }
+        false
+    }
+
     /// Computes FNV-1a hash of `Owner__Arg.member` (matching `DriverCapiDecl.fnQualHash48` for `Owner__Arg__member`).
     pub static fun genericSpecQualHash(
         _ src: Span<u8>, _ tokens: Span<u64>, ownerTok: u32, argTok: u32, nameTok: u32

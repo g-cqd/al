@@ -1,0 +1,263 @@
+/// Vectorized SIMD CSV <-> Arrow-aligned `Table` loader & CWE-1236-safe exporter (`al.std.data.csv_table`, `proven mod`).
+///
+/// Reuses `Simd16<u8>` `CSV.nextFieldChecked`, `AsciiNum.parseI64Checked` / `parseF64Checked`, UTF-8 BOM
+/// stripping, automatic schema inference (`int64` -> `float64` -> `utf8` with Arrow validity-bit nulls on
+/// empty/`null`/`NA` cells), DoS caps (`maxRows`, `maxColumns`, `maxFieldBytes`, `rejectNul`), and
+/// OWASP CWE-1236 formula-neutralized CSV export (`CsvTable.toCsvSafe`).
+///
+/// ```al
+/// let raw: Span<u8> = b"region,qty,price\nus,2,10.5\neu,3,20.0\n"
+/// var t: Table = CsvTable.fromCsv(raw)
+/// expect(t.rowCount == 2 && t.columnCount == 3 && t.sumI64Checked(1).value == 5)
+/// t.release()
+/// ```
+proven mod al.std.data.csv_table
+
+use al.std.collections.array
+use al.std.data.column
+use al.std.data.table
+use al.std.encoding.csv
+use al.std.math.stats
+use al.std.text.ascii_num
+use al.std.text.string
+
+/// SIMD CSV loader and CWE-1236 formula-safe exporter for `Table` (`proven mod`, zero leaks).
+pub struct CsvTable: Sendable {
+    private static fun isNullLiteral(_ src: Span<u8>, start: usize, end: usize) -> bool
+    spec { effects no_alloc, no_recursion
+    requires start <= end && end <= src.count } {
+        let len: usize = end -% start
+        if len == 0 { return true }
+        if len == 2 && src[start] == 'N' && src[start +% 1] == 'A' { return true }
+        len == 4 && src[start] == 'n' && src[start +% 1] == 'u' && src[start +% 2] == 'l' && src[start +% 3] == 'l'
+    }
+
+    private static fun stripBom(_ src: Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        (src.count >= 3 && src[0] == 0xEF && src[1] == 0xBB && src[2] == 0xBF) ? 3 : 0
+    }
+
+    private static fun parseHeaderRow(
+        _ src: Span<u8>, at start: usize, options: CsvReadOptions,
+        hdrNames: inout StringColumn, okOut: inout Span<u8>
+    ) -> usize {
+        var cur: usize = start
+        var f = CsvField(start: 0, end: 0, quoted: false, endOfRow: false, valid: false)
+        var st = Span<u32>(stack: 1)
+        var unesc = Span<u8>(stack: 256)
+        while cur < src.count limit 4096 {
+            cur = CSV.nextFieldChecked(src, len: src.count, at: cur, options: options, &f, &st)
+            if !f.valid { okOut[0] = 0
+                return cur }
+            if hdrNames.count >= options.maxColumns { okOut[0] = 0
+                return cur }
+            if f.quoted {
+                let uLen: usize = CSV.unescape(src, start: f.start, end: f.end, &unesc)
+                hdrNames.appendBytes(unesc[0..uLen])
+            } else {
+                hdrNames.appendBytes(src[f.start..f.end])
+            }
+            if f.endOfRow { okOut[0] = 1
+                return cur }
+        }
+        okOut[0] = hdrNames.count > 0 ? 1 : 0
+        cur
+    }
+
+    private static fun updateInferredKind(_ src: Span<u8>, _ f: CsvField, curK: u64) -> u64 {
+        if f.quoted { return 2 }
+        if CsvTable.isNullLiteral(src, start: f.start, end: f.end) { return curK }
+        if curK == 0 {
+            if AsciiNum.parseI64Checked(src, start: f.start, end: f.end).valid { return 0 }
+            return AsciiNum.parseF64Checked(src, start: f.start, end: f.end).valid ? 1 : 2
+        }
+        if curK == 1 && !AsciiNum.parseF64Checked(src, start: f.start, end: f.end).valid { return 2 }
+        curK
+    }
+
+    private static fun inferColumnKinds(
+        _ src: Span<u8>, dataStart: usize, colCount: usize, options: CsvReadOptions, maxRows: usize,
+        kinds: inout Array<u64>, rowCountOut: inout Span<usize>
+    ) -> bool {
+        for _ in 0..colCount { kinds.append(0) }
+        var cur: usize = dataStart
+        var rows: usize = 0
+        var f = CsvField(start: 0, end: 0, quoted: false, endOfRow: false, valid: false)
+        var st = Span<u32>(stack: 1)
+        while cur < src.count limit 10_000_000 {
+            if rows >= maxRows { return false }
+            var c: usize = 0
+            while cur < src.count limit 4096 {
+                cur = CSV.nextFieldChecked(src, len: src.count, at: cur, options: options, &f, &st)
+                if !f.valid { return false }
+                if c < colCount {
+                    let curK: u64 = kinds.get(c)
+                    kinds.set(c, CsvTable.updateInferredKind(src, f, curK: curK))
+                }
+                c +%= 1
+                if f.endOfRow { break }
+            }
+            rows +%= 1
+        }
+        rowCountOut[0] = rows
+        true
+    }
+
+    private static fun parseI64Col(
+        _ src: Span<u8>, dataStart: usize, targetCol: usize, rowCount: usize,
+        options: CsvReadOptions, colName: Span<u8>, out: inout Table
+    ) {
+        var cur: usize = dataStart
+        var f = CsvField(start: 0, end: 0, quoted: false, endOfRow: false, valid: false)
+        var st = Span<u32>(stack: 1)
+        var ic = Int64Column(capacity: rowCount)
+        for _ in 0..rowCount {
+            var c: usize = 0
+            var saw = false
+            while cur < src.count limit 4096 {
+                cur = CSV.nextFieldChecked(src, len: src.count, at: cur, options: options, &f, &st)
+                if c == targetCol {
+                    saw = true
+                    let p: ParsedI64 = (f.valid && !CsvTable.isNullLiteral(src, start: f.start, end: f.end))
+                        ? AsciiNum.parseI64Checked(src, start: f.start, end: f.end)
+                        : ParsedI64(value: 0, valid: false, overflowed: false)
+                    if p.valid { ic.append(p.value) } else { ic.appendNull() }
+                }
+                c +%= 1
+                if f.endOfRow || !f.valid { break }
+            }
+            if !saw { ic.appendNull() }
+        }
+        let _ok: bool = out.addInt64Column(colName, ic)
+        ic.release()
+    }
+
+    private static fun parseF64Col(
+        _ src: Span<u8>, dataStart: usize, targetCol: usize, rowCount: usize,
+        options: CsvReadOptions, colName: Span<u8>, out: inout Table
+    ) {
+        var cur: usize = dataStart
+        var f = CsvField(start: 0, end: 0, quoted: false, endOfRow: false, valid: false)
+        var st = Span<u32>(stack: 1)
+        var fc = Float64Column(capacity: rowCount)
+        for _ in 0..rowCount {
+            var c: usize = 0
+            var saw = false
+            while cur < src.count limit 4096 {
+                cur = CSV.nextFieldChecked(src, len: src.count, at: cur, options: options, &f, &st)
+                if c == targetCol {
+                    saw = true
+                    let p: ParsedF64 = (f.valid && !CsvTable.isNullLiteral(src, start: f.start, end: f.end))
+                        ? AsciiNum.parseF64Checked(src, start: f.start, end: f.end)
+                        : ParsedF64(value: 0.0, valid: false, overflowed: false)
+                    if p.valid { fc.append(p.value) } else { fc.appendNull() }
+                }
+                c +%= 1
+                if f.endOfRow || !f.valid { break }
+            }
+            if !saw { fc.appendNull() }
+        }
+        let _ok: bool = out.addFloat64Column(colName, fc)
+        fc.release()
+    }
+
+    private static fun parseStrCol(
+        _ src: Span<u8>, dataStart: usize, targetCol: usize, rowCount: usize,
+        options: CsvReadOptions, colName: Span<u8>, out: inout Table
+    ) {
+        var cur: usize = dataStart
+        var f = CsvField(start: 0, end: 0, quoted: false, endOfRow: false, valid: false)
+        var st = Span<u32>(stack: 1)
+        var unesc = Span<u8>(stack: 4096)
+        var sc = StringColumn(capacity: rowCount)
+        for _ in 0..rowCount {
+            var c: usize = 0
+            var saw = false
+            while cur < src.count limit 4096 {
+                cur = CSV.nextFieldChecked(src, len: src.count, at: cur, options: options, &f, &st)
+                if c == targetCol {
+                    saw = true
+                    if f.valid && f.quoted {
+                        let uLen: usize = CSV.unescape(src, start: f.start, end: f.end, &unesc)
+                        sc.appendBytes(unesc[0..uLen])
+                    } else if f.valid && !CsvTable.isNullLiteral(src, start: f.start, end: f.end) {
+                        sc.appendBytes(src[f.start..f.end])
+                    } else { sc.appendNull() }
+                }
+                c +%= 1
+                if f.endOfRow || !f.valid { break }
+            }
+            if !saw { sc.appendNull() }
+        }
+        let _ok: bool = out.addStringColumn(colName, sc)
+        sc.release()
+    }
+
+    private static fun parseOneColumn(
+        _ src: Span<u8>, dataStart: usize, targetCol: usize, kind: u64, rowCount: usize,
+        options: CsvReadOptions, colName: Span<u8>, out: inout Table
+    ) {
+        if kind == 0 { CsvTable.parseI64Col(src, dataStart: dataStart, targetCol: targetCol, rowCount: rowCount, options: options, colName: colName, &out) }
+        else if kind == 1 { CsvTable.parseF64Col(src, dataStart: dataStart, targetCol: targetCol, rowCount: rowCount, options: options, colName: colName, &out) }
+        else { CsvTable.parseStrCol(src, dataStart: dataStart, targetCol: targetCol, rowCount: rowCount, options: options, colName: colName, &out) }
+    }
+
+    /// Parses RFC 4180 CSV bytes into an Arrow-aligned `Table` using `Simd16<u8>` scanning and DoS budgets.
+    /// Fails closed (returns empty `Table`) on unterminated quotes, embedded `NUL`, or `maxRows`/`maxColumns`/`maxFieldBytes` overflow.
+    pub static fun fromCsv(
+        _ src: Span<u8>, options: CsvReadOptions = CsvReadOptions.defaults(), maxRows: usize = 10_000_000
+    ) -> Table {
+        if src.count == 0 { return Table() }
+        let start: usize = CsvTable.stripBom(src)
+        var hdrNames = StringColumn()
+        var kinds = Array<u64>()
+        defer { hdrNames.release() }
+        defer { kinds.release() }
+        var okHdr = Span<u8>(stack: 1)
+        let dataStart: usize = CsvTable.parseHeaderRow(src, at: start, options: options, &hdrNames, &okHdr)
+        if okHdr[0] == 0 || hdrNames.count == 0 { return Table() }
+        var rowCnt = Span<usize>(stack: 1)
+        if !CsvTable.inferColumnKinds(src, dataStart: dataStart, colCount: hdrNames.count, options: options, maxRows: maxRows, &kinds, &rowCnt) {
+            return Table()
+        }
+        var out = Table()
+        for c in 0..hdrNames.count {
+            CsvTable.parseOneColumn(src, dataStart: dataStart, targetCol: c, kind: kinds.get(c), rowCount: rowCnt[0], options: options, colName: hdrNames.sliceAt(c), &out)
+        }
+        out
+    }
+
+    private static fun appendSafeField(sb: inout String, _ raw: Span<u8>, options: CsvWriteOptions) {
+        let cap: usize = raw.count *% 2 +% 8
+        var tmp = Span<u8>(heap: cap)
+        defer { tmp.deallocate() }
+        let n: usize = CSV.writeFieldSafe(&tmp, at: 0, raw, length: raw.count, options: options)
+        sb.appendBytes(tmp[0..n])
+    }
+
+    /// Exports `table` to RFC 4180 CSV with OWASP CWE-1236 spreadsheet formula neutralization on string columns
+    /// (preserving negative numbers like `-42.5` cleanly on numeric columns!).
+    pub static fun toCsvSafe(_ table: Table, options: CsvWriteOptions = CsvWriteOptions.safe()) -> String {
+        var sb = String(capacity: 256)
+        let cols: usize = table.columnCount
+        for c in 0..cols {
+            if c > 0 { sb.append(options.delimiter) }
+            CsvTable.appendSafeField(&sb, table.columnName(c), options: options)
+        }
+        sb.append('\n')
+        for r in 0..table.rowCount {
+            for c in 0..cols {
+                if c > 0 { sb.append(options.delimiter) }
+                if table.isNull(col: c, row: r) { continue }
+                let k: ColumnKind = table.columnKind(c)
+                if k == .int64 { sb.appendI64(table.getI64(col: c, row: r)) }
+                else if k == .float64 {
+                    let v: f64 = table.getF64(col: c, row: r)
+                    if Stats.isFinite(v) { sb.appendFixed(v, decimals: 6) }
+                } else { CsvTable.appendSafeField(&sb, table.getStr(col: c, row: r), options: options) }
+            }
+            sb.append('\n')
+        }
+        sb
+    }
+}

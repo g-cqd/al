@@ -82,6 +82,36 @@ pub struct LlvmBinEmit {
         }
     }
 
+    private static fun needsGenericFunSpecs(_ tokens: Span<u64>, _ ast: Span<u32>, _ bst: Span<u32>, functionNode: u32) -> bool {
+        var gp = Span<u32>(stack: 2)
+        (bst.count >= 255 && bst[254] == 0) && SemaProto.findFunGenericBound(tokens, ast, functionNode: functionNode, &gp)
+    }
+
+    private static fun packGenericFunSpecs(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
+        functionNode: u32, ir: inout Span<u64>, bst: inout Span<u32>, lvars: inout Span<u64>, cpool: inout Span<u32>,
+        binaryOutput: inout Span<u64>, cur: inout Span<u32>
+    ) {
+        var gp = Span<u32>(stack: 2)
+        if bst.count < 255 || !SemaProto.findFunGenericBound(tokens, ast, functionNode: functionNode, &gp) {
+            return
+        }
+        var confs = Span<u32>(stack: 16)
+        let cnt: usize = SemaProto.collectGenericFunArgs(src, tokens, ast, extra, syms, symCount: bst[25], moduleRoot: bst[23], functionNode: functionNode, boundToken: gp[1], &confs)
+        let savedParam: u32 = bst[250]
+        let savedArg: u32 = bst[251]
+        let savedTag: u32 = bst[254]
+        for ci in 0..cnt {
+            bst[250] = gp[0] +% 1
+            bst[251] = confs[ci] +% 1
+            bst[254] = SemaProto.opaqueSpecTag(SemaTable.ownerPrefixHash(src, tokens, ownerToken: confs[ci]))
+            LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: functionNode, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
+        }
+        bst[250] = savedParam
+        bst[251] = savedArg
+        bst[254] = savedTag
+    }
+
     private static fun needsOpaqueSpecs(_ ast: Span<u32>, _ extra: Span<u32>, _ bst: Span<u32>, pOffset: usize, pCount: usize) -> bool {
         (bst.count < 255 || bst[252] == 0) && SemaProto.findOpaqueParamIndex(ast, extra, pOffset: pOffset, pCount: pCount) != 0xFFFF_FFFF
     }
@@ -215,6 +245,10 @@ pub struct LlvmBinEmit {
         }
         if LlvmBinEmit.needsOpaqueSpecs(ast, extra, bst, pOffset: pOffset, pCount: pCount) {
             LlvmBinEmit.packOpaqueSpecs(src, tokens, ast, extra, syms, functionNode: functionNode, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
+            return
+        }
+        if LlvmBinEmit.needsGenericFunSpecs(tokens, ast, bst, functionNode: functionNode) {
+            LlvmBinEmit.packGenericFunSpecs(src, tokens, ast, extra, syms, functionNode: functionNode, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
             return
         }
         LlvmBuilder.initialize(&bst)

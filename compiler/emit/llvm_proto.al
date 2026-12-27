@@ -233,9 +233,10 @@ pub struct LlvmProto {
         SemaProto.genericSpecQualHash(src, tokens, ownerTok: ownerToken, argTok: effArg, nameTok: nameToken)
     }
 
-    /// Packs `(ownerToken & 0xFFFF) | (bst[251] << 16)` when emitting a monomorphized generic struct.
+    /// Packs `(ownerToken & 0xFFFF) | (bst[251] << 16)` when emitting a monomorphized generic struct (not generic fun `bst[254] != 0`).
     pub static fun packedOwnerToken(ownerToken: u32, _ bst: Span<u32>) -> u32 {
-        (ownerToken != 0xFFFF_FFFF && bst.count >= 252 && bst[251] != 0) ? ((ownerToken & 0xFFFF) | (bst[251] << 16)) : ownerToken
+        let isGenFun: bool = bst.count >= 255 && bst[254] != 0
+        (!isGenFun && ownerToken != 0xFFFF_FFFF && bst.count >= 252 && bst[251] != 0) ? ((ownerToken & 0xFFFF) | (bst[251] << 16)) : ownerToken
     }
 
     /// Substitutes generic type parameter `W` (`bst[250]`) -> concrete conformer (`bst[251]`) in static calls `W.method(...)`.
@@ -247,6 +248,34 @@ pub struct LlvmProto {
             return bst[251] -% 1
         }
         rawOwner
+    }
+
+    /// Rewrites `tgt[2..3]` to the monomorphized `_ov<hex3>` specialization hash for explicit `fn<Arg>(...)` / `Owner.fn<Arg>(...)`
+    /// calls targeting a bounded `<H: Protocol>` generic function (supporting chained `outer<H>` -> `inner<H>` substitution).
+    pub static fun applyGenericFunCallTarget(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ bst: Span<u32>, callee: u32, nameToken: u32, node: u32, tgt: inout Span<u32>
+    ) {
+        if tgt[1] == 0xFFFF_FFFF || (AstArena.nodeKind(ast, callee) == AstKind.member && AstArena.nodeB(ast, callee) != 0) {
+            return
+        }
+        let callTok: u32 = AstArena.nodeToken(ast, node)
+        if (callTok as usize) >= tokens.count || ((tokens[callTok as usize] >> 56) as u8) != 25 {
+            return
+        }
+        if !SemaProto.hasBoundedGenericFun(src, tokens, ast, extra, moduleRoot: bst[23], ownerToken: tgt[0], nameToken: nameToken) {
+            return
+        }
+        let effArg: u32 = LlvmProto.substGenericOwner(src, tokens, bst, rawOwner: callTok)
+        let aSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: effArg))
+        if aSym == 0xFFFF_FFFF || SemaTable.symbolFlags(syms, aSym) != 0x20 {
+            return
+        }
+        let argPref: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: effArg)
+        let ownerPref: u64 = tgt[0] != 0xFFFF_FFFF ? SemaTable.ownerPrefixHash(src, tokens, ownerToken: tgt[0]) : 0
+        let specH: u64 = SemaProto.taggedQualHash(src, tokens, ownerPrefix: ownerPref, nameToken: nameToken, tag: SemaProto.opaqueSpecTag(argPref))
+        tgt[2] = Wire.calleeTag | ((specH & Wire.calleeKeyMask) as u32)
+        tgt[3] = ((specH >> 16) & 0xFFFF_FFFF) as u32
     }
 }
 

@@ -10,6 +10,7 @@ use compiler.sema.intrinsic_registry
 use compiler.sema.symbols
 use compiler.sema.symbols_target
 use compiler.verify.ast_walk
+use compiler.verify.checker_soundness
 use compiler.verify.target_facts
 
 /// `al` semantic checker & RUP-certified verifier for zero-Swift `al3`.
@@ -76,7 +77,7 @@ pub struct SelfHostCheckWalk {
         }
         false
     }
-    private static fun checkNonIntrinsicCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symCount: u32, _ meta: Span<u32>, rep: inout Span<u32>) {
+    private static fun checkNonIntrinsicCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symCount: u32, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize, _ meta: Span<u32>, rep: inout Span<u32>) {
         if SelfHostCheckWalk.hasCallLabelMismatch(src, tokens, ast, extra, syms, symIdx: meta[0], callNode: meta[1], argc: meta[2], isInst: meta[3] != 0) && rep.count >= 3 {
             SelfHostCheckWalk.recordFirstErrTok(&rep, tok: meta[5], subKind: 214)
             rep[2] +%= 1
@@ -84,43 +85,39 @@ pub struct SelfHostCheckWalk {
         }
         let curFid: u32 = rep.count >= 8 ? rep[7] : 0
         SelfHostCheckWalk.checkResolvedSymbol(syms, symIdx: meta[0], argc: meta[4], curFileId: curFid, callTok: meta[5], &rep)
+        let ioTok: u32 = CheckerSoundness.checkCallMissingInout(src, tokens, ast, extra, syms, symCount: symCount, lkeys, lowners, lcnt: lcnt, meta, curFid: curFid)
+        if ioTok != 0xFFFF_FFFF && rep.count >= 3 { SelfHostCheckWalk.recordFirstErrTok(&rep, tok: ioTok, subKind: 107)
+            rep[2] +%= 1 }
         let tDiag: u32 = SymbolsTarget.checkCallTarget(src, tokens, syms, symCount: symCount, symIdx: meta[0], ownerTok: meta[6], callTok: meta[5], curFileId: curFid, rep10: rep.count >= 11 ? rep[10] : 0)
         if tDiag != 0 && rep.count >= 3 { SelfHostCheckWalk.recordFirstErrTok(&rep, tok: meta[5], subKind: tDiag)
             rep[2] +%= 1 }
     }
-    private static fun packCallMeta(symIdx: u32, callNode: u32, argc: u32, isInst: u32, effArgc: u32, callTok: u32, ownerTok: u32, out: inout Span<u32>) {
-        out[0] = symIdx
-        out[1] = callNode
-        out[2] = argc
-        out[3] = isInst
-        out[4] = effArgc
-        out[5] = callTok
-        out[6] = ownerTok
+    private static fun isUpperIdentTok(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32) -> bool {
+        let off: usize = (tok as usize) < tokens.count ? tokenOffset(tokens[tok as usize]) : src.count
+        off < src.count && src[off] >= 65 && src[off] <= 90
     }
-    pub static fun checkMemberCall(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symbolCount: u32, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize,
-        callNode: u32, curFileId: u32, rep: inout Span<u32>
-    ) {
+    pub static fun checkMemberCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize, callNode: u32, curFileId: u32, rep: inout Span<u32>) {
         let callee: u32 = AstArena.nodeA(ast, callNode)
         let argc: u32 = AstArena.nodeAux(ast, callNode)
         let recvN: u32 = AstArena.nodeA(ast, callee)
         let btok: u32 = AstArena.nodeToken(ast, recvN)
         if AstArena.nodeKind(ast, recvN) != AstKind.ident || (btok as usize) >= tokens.count { return }
-        let b0: u8 = tokenOffset(tokens[btok as usize]) < src.count ? src[tokenOffset(tokens[btok as usize])] : 0
-        let isType: bool = b0 >= 65 && b0 <= 90
+        let isType: bool = SelfHostCheckWalk.isUpperIdentTok(src, tokens, tok: btok)
         let otok: u32 = isType ? btok : SelfHostCheckWalk.lookupOwnerForLocal(src, tokens, lkeys, lowners, lcnt: lcnt, nameTok: btok)
         if otok == 0xFFFF_FFFF { return }
         let callTok: u32 = AstArena.nodeToken(ast, callee)
         let effArgc: u32 = isType ? argc : (argc +% 1)
-        let lblH: u32 = SemaTable.callArgLabelsHash16(src, tokens, ast, extra, argOffset: AstArena.nodeB(ast, callNode) as usize, argc: argc as usize)
-        let ovIdx: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.overloadQualHash(src, tokens, ownerPrefix: SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok), nameToken: callTok, pCount: effArgc, allLblHash: lblH))
-        let symIdx: u32 = ovIdx != 0xFFFF_FFFF ? ovIdx : SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: otok, nameToken: callTok))
+        let symIdx: u32 = CheckerSoundness.resolveMemberSym(src, tokens, ast, extra, syms, symCount: symbolCount, otok: otok, callTok: callTok, callNode: callNode, argc: argc, effArgc: effArgc)
         let intrOwner: u8 = IntrinsicRegistry.ownerKindFromToken(src, tokens, ownerTok: otok)
         if intrOwner != 0 && SelfHostCheckWalk.checkIntrinsicCall(src, tokens, ownerKind: intrOwner, callTok: callTok, argc: argc, symIdx: symIdx, &rep) { return }
+        if CheckerSoundness.isUnimportedMemberCall(src, tokens, syms, symCount: symbolCount, isType: isType, symIdx: symIdx, intrOwner: intrOwner, otok: otok) {
+            SelfHostCheckWalk.recordFirstErrTok(&rep, tok: otok, subKind: 301)
+            if rep.count >= 3 { rep[2] +%= 1 }
+            return
+        }
         var meta = Span<u32>(stack: 7)
-        SelfHostCheckWalk.packCallMeta(symIdx: symIdx, callNode: callNode, argc: argc, isInst: isType ? 0 : 1, effArgc: effArgc, callTok: callTok, ownerTok: otok, &meta)
-        SelfHostCheckWalk.checkNonIntrinsicCall(src, tokens, ast, extra, syms, symCount: symbolCount, meta, &rep)
+        CheckerSoundness.packCallMeta(symIdx: symIdx, callNode: callNode, argc: argc, isInst: isType ? 0 : 1, effArgc: effArgc, callTok: callTok, ownerTok: otok, &meta)
+        SelfHostCheckWalk.checkNonIntrinsicCall(src, tokens, ast, extra, syms, symCount: symbolCount, lkeys, lowners, lcnt: lcnt, meta, &rep)
     }
     private static fun isHeapSpanLabel(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, argc: u32) -> bool {
         let off = AstArena.nodeB(ast, node) as usize
@@ -159,31 +156,35 @@ pub struct SelfHostCheckWalk {
         let b0: u8 = tokenOffset(tokens[ctok as usize]) < src.count ? src[tokenOffset(tokens[ctok as usize])] : 0
         if b0 >= 97 && b0 <= 122 && !SelfHostCheckWalk.isBuiltinCallName(src, tokens[ctok as usize]) { SelfHostCheckWalk.recordFirstErrTok(&rep, tok: ctok, subKind: 301) }
     }
-    pub static fun checkCallNode(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symbolCount: u32, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize,
-        node: u32, rep: inout Span<u32>
-    ) {
+    private static fun checkDirectCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize, node: u32, rep: inout Span<u32>) {
+        let callee: u32 = AstArena.nodeA(ast, node)
+        let argc: u32 = AstArena.nodeAux(ast, node)
+        let ctok: u32 = AstArena.nodeToken(ast, callee)
+        if rep.count >= 7 && (rep[6] & 2) != 0 && SelfHostCheckWalk.isHeapAllocSpanCtor(src, tokens, ast, extra, node: node, callee: callee, argc: argc) {
+            SelfHostCheckWalk.recordFirstErrTok(&rep, tok: ctok, subKind: 1)
+            rep[2] +%= 1
+        }
+        let symIdx: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ctok))
+        if symIdx == 0xFFFF_FFFF && (ctok as usize) < tokens.count && CheckerSoundness.isKnownStdlibType(src, tokens[ctok as usize]) && rep.count >= 3 {
+            SelfHostCheckWalk.recordFirstErrTok(&rep, tok: ctok, subKind: 301)
+            rep[2] +%= 1
+            return
+        }
+        SelfHostCheckWalk.maybeRecordUnboundDirect(src, tokens, symIdx: symIdx, ctok: ctok, &rep)
+        var meta = Span<u32>(stack: 7)
+        CheckerSoundness.packCallMeta(symIdx: symIdx, callNode: node, argc: argc, isInst: 0, effArgc: argc, callTok: ctok, ownerTok: 0xFFFF_FFFF, &meta)
+        SelfHostCheckWalk.checkNonIntrinsicCall(src, tokens, ast, extra, syms, symCount: symbolCount, lkeys, lowners, lcnt: lcnt, meta, &rep)
+    }
+    pub static fun checkCallNode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize, node: u32, rep: inout Span<u32>) {
         if rep.count >= 2 { rep[1] +%= 1 }
         let callee: u32 = AstArena.nodeA(ast, node)
         let ck: u32 = AstArena.nodeKind(ast, callee)
-        let argc: u32 = AstArena.nodeAux(ast, node)
-        let noAlloc: bool = rep.count >= 7 && (rep[6] & 2) != 0
         if ck == AstKind.ident {
-            let ctok: u32 = AstArena.nodeToken(ast, callee)
-            if noAlloc && SelfHostCheckWalk.isHeapAllocSpanCtor(src, tokens, ast, extra, node: node, callee: callee, argc: argc) && rep.count >= 3 {
-                SelfHostCheckWalk.recordFirstErrTok(&rep, tok: ctok, subKind: 1)
-                rep[2] +%= 1
-            }
-            let symIdx: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ctok))
-            SelfHostCheckWalk.maybeRecordUnboundDirect(src, tokens, symIdx: symIdx, ctok: ctok, &rep)
-            var meta = Span<u32>(stack: 7)
-            SelfHostCheckWalk.packCallMeta(symIdx: symIdx, callNode: node, argc: argc, isInst: 0, effArgc: argc, callTok: ctok, ownerTok: 0xFFFF_FFFF, &meta)
-            SelfHostCheckWalk.checkNonIntrinsicCall(src, tokens, ast, extra, syms, symCount: symbolCount, meta, &rep)
+            SelfHostCheckWalk.checkDirectCall(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: node, &rep)
             return
         }
         if ck != AstKind.member { return }
-        if noAlloc && SelfHostCheckWalk.isHeapAllocMember(src, tokens, ast, callee: callee) && rep.count >= 3 {
+        if rep.count >= 7 && (rep[6] & 2) != 0 && SelfHostCheckWalk.isHeapAllocMember(src, tokens, ast, callee: callee) {
             SelfHostCheckWalk.recordFirstErrTok(&rep, tok: AstArena.nodeToken(ast, callee), subKind: 1)
             rep[2] +%= 1
         }
@@ -206,15 +207,10 @@ pub struct SelfHostCheckWalk {
         }
         0xFFFF_FFFF
     }
-    pub static fun recordLocalOwner(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
-        nameTok: u32, typeNode: u32, initNode: u32,
-        lkeys: inout Span<u32>, lowners: inout Span<u32>, lcnt: inout Span<u32>
-    ) {
-        let otok: u32 = SelfHostCheckWalk.resolveOwnerTok(src, tokens, ast, typeNode: typeNode, initNode: initNode)
-        if otok == 0xFFFF_FFFF || (otok as usize) >= tokens.count { return }
-        let off: usize = tokenOffset(tokens[otok as usize])
-        if off >= src.count || src[off] < 65 || src[off] > 90 { return }
+    pub static fun recordLocalOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, nameTok: u32, typeNode: u32, initNode: u32, lkeys: inout Span<u32>, lowners: inout Span<u32>, lcnt: inout Span<u32>) {
+        var otok: u32 = SelfHostCheckWalk.resolveOwnerTok(src, tokens, ast, typeNode: typeNode, initNode: initNode)
+        if otok == 0xFFFF_FFFF && typeNode == 0 && initNode != 0 && AstArena.nodeKind(ast, initNode) == AstKind.stringLiteral { otok = AstArena.nodeToken(ast, initNode) }
+        if !CheckerSoundness.isRecordableOwnerTok(src, tokens, otok: otok) { return }
         let idx = lcnt[0] as usize
         if idx < lkeys.count { lkeys[idx] = SelfHostCheckWalk.hashIdentTok(src, tokens, tokIdx: nameTok)
             lowners[idx] = otok
@@ -234,10 +230,7 @@ pub struct SelfHostCheckWalk {
         let rawLbl: u32 = AstArena.nodeToken(ast, extra[idx])
         rawLbl > 0 ? SemaTable.paramLabelHash16(src, tokens, lblTok: rawLbl -% 1) : 0
     }
-    private static fun checkCallLabelsLoop(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, sbase: usize, defCnt: u32, firstDef: u32, argOff: usize, argc: u32, isInst: bool
-    ) -> bool {
+    private static fun checkCallLabelsLoop(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, sbase: usize, defCnt: u32, firstDef: u32, argOff: usize, argc: u32, isInst: bool) -> bool {
         var prevSlot: i32 = -1
         for i in 0..(argc as usize) {
             let callH: u32 = SelfHostCheckWalk.argLabelHashAt(src, tokens, ast, extra, idx: argOff +% i)
@@ -249,10 +242,7 @@ pub struct SelfHostCheckWalk {
         }
         false
     }
-    private static fun hasCallLabelMismatch(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symIdx: u32, callNode: u32, argc: u32, isInst: bool
-    ) -> bool {
+    private static fun hasCallLabelMismatch(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symIdx: u32, callNode: u32, argc: u32, isInst: bool) -> bool {
         if symIdx == 0xFFFF_FFFF || argc < 2 || syms.count < 40_960 { return false }
         let sbase: usize = (symIdx as usize) *% 10
         let defCnt: u32 = sbase +% 9 < syms.count ? SemaTable.symbolDefaultParameterCount(syms, symIdx) : 0
@@ -260,10 +250,7 @@ pub struct SelfHostCheckWalk {
         let maxA: u32 = SemaTable.symbolParameterCount(syms, symIdx)
         SelfHostCheckWalk.checkCallLabelsLoop(src, tokens, ast, extra, syms, sbase: sbase, defCnt: defCnt, firstDef: maxA >= defCnt ? (maxA -% defCnt) : 0, argOff: AstArena.nodeB(ast, callNode) as usize, argc: argc, isInst: isInst)
     }
-    private static fun isIntSimdLocal(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
-        _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize, exprN: u32
-    ) -> bool {
+    private static fun isIntSimdLocal(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize, exprN: u32) -> bool {
         if exprN == 0 || AstArena.nodeKind(ast, exprN) != AstKind.ident { return false }
         let otok: u32 = SelfHostCheckWalk.lookupOwnerForLocal(src, tokens, lkeys, lowners, lcnt: lcnt, nameTok: AstArena.nodeToken(ast, exprN))
         let ok: u8 = otok != 0xFFFF_FFFF ? IntrinsicRegistry.ownerKindFromToken(src, tokens, ownerTok: otok) : 0
@@ -300,7 +287,7 @@ pub struct SelfHostCheckWalk {
         if ek == AstKind.stringLiteral { return true }
         if ek != AstKind.ident { return false }
         let otok: u32 = SelfHostCheckWalk.lookupOwnerForLocal(src, tokens, lkeys, lowners, lcnt: lcnt, nameTok: AstArena.nodeToken(ast, exprN))
-        otok != 0xFFFF_FFFF && (otok as usize) < tokens.count && AstArena.tokenMatches(src, tokens[otok as usize], b"Str")
+        otok != 0xFFFF_FFFF && (otok as usize) < tokens.count && (tokenKind(tokens[otok as usize]) == 29 || AstArena.tokenMatches(src, tokens[otok as usize], b"Str"))
     }
     private static fun isStrLikeLocal(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize, exprN: u32) -> bool {
         if exprN == 0 { return false }
@@ -346,24 +333,20 @@ pub struct SelfHostCheckWalk {
             rep[2] +%= 1
         }
     }
-    pub static fun checkExpressionWalk(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symbolCount: u32, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize,
-        node: u32, depth: u32, rep: inout Span<u32>
-    ) {
+    pub static fun checkExpressionWalk(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize, node: u32, depth: u32, rep: inout Span<u32>) {
         if node == 0 || depth > 24 { return }
         let k: u32 = AstArena.nodeKind(ast, node)
         if k == AstKind.call { SelfHostCheckWalk.checkCallNode(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: node, &rep) }
         else if k == AstKind.binary && rep.count >= 3 { SelfHostCheckWalk.checkBinaryTypeError(src, tokens, ast, lkeys, lowners, lcnt: lcnt, node: node, &rep) }
+        else if k == AstKind.stringLiteral && rep.count >= 3 && CheckerSoundness.hasNonInterpStruct(src, tokens, syms, symCount: symbolCount, lkeys, lowners, lcnt: lcnt, strTok: AstArena.nodeToken(ast, node)) {
+            SelfHostCheckWalk.recordFirstErrTok(&rep, tok: AstArena.nodeToken(ast, node), subKind: 106)
+            rep[2] +%= 1
+        }
         var kids = Span<u32>(stack: 16)
         let n: usize = AstExprWalk.directChildren(ast, extra, node: node, includeCallee: k != AstKind.call, &kids)
         for i in 0..n { SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: kids[i], depth: depth +% 1, &rep) }
     }
-    private static fun checkControlStmt(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symbolCount: u32, lkeys: inout Span<u32>, lowners: inout Span<u32>, lcnt: inout Span<u32>,
-        st: u32, depth: u32, rep: inout Span<u32>
-    ) {
+    private static fun checkControlStmt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, lkeys: inout Span<u32>, lowners: inout Span<u32>, lcnt: inout Span<u32>, st: u32, depth: u32, rep: inout Span<u32>) {
         let k: u32 = AstArena.nodeKind(ast, st)
         if k == AstKind.ifStatement {
             let condN: u32 = AstArena.nodeA(ast, st)
@@ -404,11 +387,7 @@ pub struct SelfHostCheckWalk {
             SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: k == AstKind.block ? st : AstArena.nodeA(ast, st), depth: depth +% 1, &rep)
         }
     }
-    pub static fun checkStatementWalk(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symbolCount: u32, lkeys: inout Span<u32>, lowners: inout Span<u32>, lcnt: inout Span<u32>,
-        st: u32, depth: u32, rep: inout Span<u32>
-    ) {
+    pub static fun checkStatementWalk(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, lkeys: inout Span<u32>, lowners: inout Span<u32>, lcnt: inout Span<u32>, st: u32, depth: u32, rep: inout Span<u32>) {
         switch AstArena.nodeKind(ast, st) {
             case 18 {
                 SelfHostCheckWalk.checkForCondBound(ast, extra, st: st, &rep)
@@ -426,19 +405,30 @@ pub struct SelfHostCheckWalk {
                 else { SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeB(ast, st), depth: 0, &rep) }
             }
             case 13 { SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeB(ast, st), depth: 0, &rep) }
-            case 19, 22, 24, 25 { SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeA(ast, st), depth: 0, &rep) }
+            case 19 {
+                let rExpr: u32 = AstArena.nodeA(ast, st)
+                SelfHostCheckWalk.checkScalarRetStr(src, tokens, ast, lkeys, lowners, lcnt: lcnt[0] as usize, exprN: rExpr, &rep)
+                SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: rExpr, depth: 0, &rep)
+            }
+            case 22, 24, 25 { SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeA(ast, st), depth: 0, &rep) }
             default { SelfHostCheckWalk.checkControlStmt(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, st: st, depth: depth, &rep) }
         }
     }
-    pub static fun checkBlockWalk(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symbolCount: u32, lkeys: inout Span<u32>, lowners: inout Span<u32>, lcnt: inout Span<u32>,
-        blk: u32, depth: u32, rep: inout Span<u32>
-    ) {
+    private static fun checkScalarRetStr(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize, exprN: u32, rep: inout Span<u32>) {
+        if rep.count >= 7 && (rep[6] & 4) != 0 && SelfHostCheckWalk.isStrExpr(src, tokens, ast, lkeys, lowners, lcnt: lcnt, exprN: exprN) {
+            SelfHostCheckWalk.recordFirstErrTok(&rep, tok: AstArena.nodeToken(ast, exprN), subKind: 101)
+            rep[2] +%= 1
+        }
+    }
+    private static fun checkTailStmtRet(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize, st: u32, isTail: bool, rep: inout Span<u32>) {
+        if isTail && AstArena.nodeKind(ast, st) == AstKind.expressionStatement { SelfHostCheckWalk.checkScalarRetStr(src, tokens, ast, lkeys, lowners, lcnt: lcnt, exprN: AstArena.nodeA(ast, st), &rep) }
+    }
+    pub static fun checkBlockWalk(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, lkeys: inout Span<u32>, lowners: inout Span<u32>, lcnt: inout Span<u32>, blk: u32, depth: u32, rep: inout Span<u32>) {
         if blk == 0 || depth > 16 { return }
         if AstArena.nodeKind(ast, blk) != AstKind.block { SelfHostCheckWalk.checkStatementWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, st: blk, depth: depth +% 1, &rep)
             return }
         let savedMask: u32 = rep.count >= 11 ? rep[10] : 0
+        let savedF6: u32 = CheckerSoundness.pushScalarRetFlag(src, tokens, bodyTok: AstArena.nodeToken(ast, blk), depth: depth, &rep)
         SymbolsTarget.narrowBodyEnclosingRep(src, tokens, ast, blk: blk, depth: depth, &rep)
         let off = AstArena.nodeA(ast, blk) as usize
         let cnt = AstArena.nodeB(ast, blk) as usize
@@ -446,8 +436,10 @@ pub struct SelfHostCheckWalk {
             if off +% i >= extra.count { break }
             let st: u32 = extra[off +% i]
             SelfHostCheckWalk.checkStatementWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, st: st, depth: depth, &rep)
+            SelfHostCheckWalk.checkTailStmtRet(src, tokens, ast, lkeys, lowners, lcnt: lcnt[0] as usize, st: st, isTail: depth == 0 && i +% 1 == cnt, &rep)
             SymbolsTarget.applyEarlyReturnCtxRep(src, tokens, ast, extra, st: st, &rep)
         }
+        if rep.count >= 7 { rep[6] = savedF6 }
         if rep.count >= 11 { rep[10] = savedMask }
     }
 }

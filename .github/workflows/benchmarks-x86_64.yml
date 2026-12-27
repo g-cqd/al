@@ -17,7 +17,7 @@ on:
       baseline_rev:
         description: "Baseline git ref/SHA for al evolution comparison"
         required: false
-        default: "093973af"
+        default: "3ce06ba4"
       build_rattle:
         description: "Bootstrap anthropics/rattle from source on cache miss (requires x86-64 AVX2, 32 GiB RAM, 4-6h first time)"
         type: boolean
@@ -158,7 +158,8 @@ jobs:
           python3 Benchmarks/comprehensive/run_comprehensive.py \
             --al-bin build/al \
             --al-bench build/al-bench \
-            --baseline-rev "${{ inputs.baseline_rev || '093973af' }}" \
+            --baseline-rev "${{ inputs.baseline_rev || '3ce06ba4' }}" \
+            --baseline-label "al v0.56.0" \
             --rounds "${{ inputs.rounds || '7' }}" \
             --warmup 2 \
             --out-md bench-comprehensive-x86_64.md \

@@ -17,13 +17,10 @@ pub struct AstStmtParser {
             while tokenKind(AstArena.cur(tokens, st)) == 40 limit 64 { let _s: u32 = AstArena.bump(tokens, &st) }
         }
     }
-
     private static fun isAssignKind(_ k: u8) -> bool { k == 47 || (k >= 79 && k <= 84) || (k >= 92 && k <= 96) }
-
     private static fun parseDecompCloseKind(_ tokens: Span<u64>, openTok: u32) -> u8 {
         ((openTok as usize) < tokens.count && tokenKind(tokens[openTok as usize]) == 35) ? 36 : 38
     }
-
     /// Parses `let (a, b, ..rest) = value` / `var [...] = value`; aux: name count, bit 8 rest, bit 9 `var`.
     private static fun parseDecompLet(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, varBit: u32
@@ -65,9 +62,7 @@ pub struct AstStmtParser {
         let off: u32 = AstArena.commitList(&extra, &st, names, count: hasRest != 0 ? (pcnt +% 1) : pcnt)
         AstArena.alloc(&ast, &st, kind: AstKind.decompStatement, aux: (pcnt as u32) | (hasRest << 8) | varBit, tok: lb, a: valueN, b: off)
     }
-
     private static fun isDecompOpen(_ tok: u64) -> bool { tokenKind(tok) == 37 || tokenKind(tok) == 35 }
-
     private static fun parseLetExprRhs(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, isVariable: bool, isAsync: bool, nameToken: u32, typeNode: u32) -> u32 {
         let curV: u64 = AstArena.cur(tokens, st)
         let kind: u32 = isVariable ? AstKind.variableStatement : AstKind.letStatement
@@ -78,7 +73,6 @@ pub struct AstStmtParser {
         if tokenKind(curV) == 33 && isAsync { return AstArena.alloc(&ast, &st, kind: AstKind.letStatement, aux: 3, tok: nameToken, a: typeNode, b: AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)) }
         AstArena.alloc(&ast, &st, kind: kind, aux: 0, tok: nameToken, a: typeNode, b: AstExprParser.parseExpression(src, tokens, &ast, &extra, &st))
     }
-
     private static fun parseLetOrVariable(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, isVariable: bool, isAsync: bool) -> u32 {
         let _kw: u32 = AstArena.bump(tokens, &st)
         if AstStmtParser.isDecompOpen(AstArena.cur(tokens, st)) { return AstStmtParser.parseDecompLet(src, tokens, &ast, &extra, &st, varBit: isVariable ? 0x200 : 0) }
@@ -88,10 +82,16 @@ pub struct AstStmtParser {
             let _cl: u32 = AstArena.bump(tokens, &st)
             typeNode = AstExprParser.parseType(src, tokens, &ast, &st)
         }
-        if tokenKind(AstArena.cur(tokens, st)) == 47 { let _eq: u32 = AstArena.bump(tokens, &st) }
+        if tokenKind(AstArena.cur(tokens, st)) == 47 {
+            let _eq: u32 = AstArena.bump(tokens, &st)
+            return AstStmtParser.parseLetExprRhs(src, tokens, &ast, &extra, &st, isVariable: isVariable, isAsync: isAsync, nameToken: nameToken, typeNode: typeNode)
+        }
+        if isVariable && typeNode != 0 && (AstArena.nodeAux(ast, typeNode) & 32) != 0 {
+            let nilN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral, aux: 4, tok: nameToken, a: 0, b: 0)
+            return AstArena.alloc(&ast, &st, kind: AstKind.variableStatement, aux: 0, tok: nameToken, a: typeNode, b: nilN)
+        }
         AstStmtParser.parseLetExprRhs(src, tokens, &ast, &extra, &st, isVariable: isVariable, isAsync: isAsync, nameToken: nameToken, typeNode: typeNode)
     }
-
     private static fun parseHeaderExpr(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         let saved: u32 = st[5]
         st[5] = 1
@@ -99,7 +99,6 @@ pub struct AstStmtParser {
         st[5] = saved
         e
     }
-
     private static fun parseIf(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         let ifToken: u32 = AstArena.bump(tokens, &st)
         var ifAux: u32 = 0

@@ -430,44 +430,29 @@ pub struct LlvmExprEmit {
         LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 
-    /// Emits `Optional.some(v)` wrap for `lowerTypedInitialize` when `ty` is userObject and `v` is scalar.
+    /// Emits `Optional.some(v)` wrap for `lowerTypedInitialize` when `ty` is userObject (preserving scalars, `Str` ptr, and `Span<T>`).
     pub static fun wrapOptionalSome(v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let z: LlvmVal = LlvmObjOps.objectUndef(&ir, &bst)
         let tagged: LlvmVal = LlvmObjOps.objectSet(&ir, &bst, z, fieldIndex: 0, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 1))
-        LlvmObjOps.objectSet(&ir, &bst, tagged, fieldIndex: 1, v)
+        LlvmTy.isSpan(v.ty) ? LlvmObjOps.objectSetRange(&ir, &bst, tagged, fieldIndex: 1, width: 2, v) : LlvmObjOps.objectSet(&ir, &bst, tagged, fieldIndex: 1, v)
     }
 
     /// Resolves `lowerMemberwiseObject` one field write from pre-evaluated `rawFv`.
-    pub static fun writeMemberwiseField(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
-        effOwner: u32, ss: u32, wrap: u32, idx: usize, curReg: u32, rawFv: LlvmVal,
-        ir: inout Span<u64>, bst: inout Span<u32>
-    ) -> u32 {
+    pub static fun writeMemberwiseField(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, effOwner: u32, ss: u32, wrap: u32, idx: usize, curReg: u32, rawFv: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> u32 {
         let expTy: LlvmTy = LlvmExprP5.memberwiseFieldType(src, tokens, ast, syms, symCount: bst[25], ownerToken: effOwner, structSym: ss, argWrap: wrap, idx: idx, rawTy: rawFv.ty)
-        let fv: LlvmVal = (expTy.id == 13 && rawFv.ty.id != 13)
-            ? LlvmExprEmit.wrapOptionalSome(v: rawFv, &ir, &bst)
-            : LlvmBuilder.coerce(&ir, &bst, rawFv, to: expTy)
+        let fv: LlvmVal = (expTy.id == 13 && rawFv.ty.id != 13) ? LlvmExprEmit.wrapOptionalSome(v: rawFv, &ir, &bst) : LlvmBuilder.coerce(&ir, &bst, rawFv, to: expTy)
         let fSlot: u32 = LlvmExprP5.memberwiseFieldSlot(src, tokens, ast, syms, symCount: bst[25], ownerToken: effOwner, structSym: ss, argWrap: wrap, idx: idx)
         let fWid: u32 = LlvmExprP5.memberwiseFieldWidth(src, tokens, ast, syms, symCount: bst[25], ownerToken: effOwner, structSym: ss, argWrap: wrap, idx: idx)
         LlvmObjOps.objectSetRange(&ir, &bst, LlvmVal(reg: curReg, ty: LlvmTy.userObject), fieldIndex: fSlot, width: fWid, fv).reg
     }
 
-    private static fun isFloatBinOp(_ op: u32) -> bool {
-        (op >= 45 && op <= 56) && op != 47
-    }
+    private static fun isFloatBinOp(_ op: u32) -> bool { (op >= 45 && op <= 56) && op != 47 }
 
-    /// Contextually narrows an unsuffixed float literal (`1.0` or `-1.0`) from default `f64` to `f32`
-    /// when paired with an `f32` operand in a float binary/comparison op (`+ - * / % < <= > >= == !=`).
-    pub static fun narrowF32LitForBinary(
-        _ ast: Span<u32>, op: u32, peerTyId: u32, node: u32, val: LlvmVal,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) -> LlvmVal {
+    /// Contextually narrows an unsuffixed float literal (`1.0` or `-1.0`) from `f64` to `f32` when paired with `f32`.
+    pub static fun narrowF32LitForBinary(_ ast: Span<u32>, op: u32, peerTyId: u32, node: u32, val: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         if peerTyId != 18 || val.ty.id != 19 || !LlvmExprEmit.isFloatBinOp(op) { return val }
-        if LlvmExprP1.isFloatLitNode(ast, node) {
-            return LlvmBuilder.fconst(&ir, &bst, LlvmTy.f32, tok: AstArena.nodeToken(ast, node))
-        }
-        if AstArena.nodeKind(ast, node) == 35 && AstArena.nodeAux(ast, node) == 53
-            && LlvmExprP1.isFloatLitNode(ast, AstArena.nodeA(ast, node)) {
+        if LlvmExprP1.isFloatLitNode(ast, node) { return LlvmBuilder.fconst(&ir, &bst, LlvmTy.f32, tok: AstArena.nodeToken(ast, node)) }
+        if AstArena.nodeKind(ast, node) == 35 && AstArena.nodeAux(ast, node) == 53 && LlvmExprP1.isFloatLitNode(ast, AstArena.nodeA(ast, node)) {
             let c: LlvmVal = LlvmBuilder.fconst(&ir, &bst, LlvmTy.f32, tok: AstArena.nodeToken(ast, AstArena.nodeA(ast, node)))
             return LlvmExprEmit.emitUnaryOp(op: 53, tok: 0xFFFF_FFFF, sub: c, &ir, &bst, &cpool)
         }
@@ -475,13 +460,9 @@ pub struct LlvmExprEmit {
     }
 
     /// Emits final slice length & `spanSlice` from pre-evaluated `(sp, lowV, rawHigh)`.
-    pub static fun finishSlice(
-        isInclusive: bool, sp: LlvmVal, lowV: LlvmVal, rawHigh: LlvmVal,
-        ir: inout Span<u64>, bst: inout Span<u32>
-    ) -> LlvmVal {
+    pub static fun finishSlice(isInclusive: bool, sp: LlvmVal, lowV: LlvmVal, rawHigh: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let highReg: u32 = isInclusive ? LlvmBuilder.binop(&ir, &bst, LlvmOp.add, rawHigh, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 1)).reg : rawHigh.reg
-        let newLen: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.sub, LlvmVal(reg: highReg, ty: rawHigh.ty), lowV)
-        LlvmObjOps.spanSlice(&ir, &bst, sp, lo: lowV, newLength: newLen)
+        LlvmObjOps.spanSlice(&ir, &bst, sp, lo: lowV, newLength: LlvmBuilder.binop(&ir, &bst, LlvmOp.sub, LlvmVal(reg: highReg, ty: rawHigh.ty), lowV))
     }
 }
 

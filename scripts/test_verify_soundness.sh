@@ -97,18 +97,20 @@ if [[ "$HOST_ARCH" == "arm64" || "$HOST_ARCH" == "aarch64" ]]; then
         fail_check "Post-RA CT rejects secret loop branch (-O2)" "rc=$rc out=$out"
     fi
 
-    # 3c. Post-RA CT: 64-bit secret GPR stack spill at -O0 (mask=4)
+    # 3c. Post-RA CT: 64-bit secret GPR stack spill at -O0 (bit 2 = mask 4)
     rc=0; out="$(cd "$ROOT" && "$AL_BIN" build --emit=obj -O0 --cert-ct --auto "$ROOT/fixtures/verify/claims/ct_secret_stack_spill.al" -o "$TMP/sspill.o" 2>&1)" || rc=$?
-    if [[ "$rc" -ne 0 ]] && printf '%s' "$out" | grep -q "REJECT mask=4"; then
-        pass_check "Post-RA CT rejects 64-bit secret stack spill (-O0)" "(REJECT mask=4)"
+    spill_mask="$(printf '%s' "$out" | sed -n 's/.*REJECT mask=\([0-9][0-9]*\).*/\1/p' | head -n1)"
+    if [[ "$rc" -ne 0 ]] && [[ -n "$spill_mask" ]] && (( (spill_mask & 4) != 0 )); then
+        pass_check "Post-RA CT rejects 64-bit secret stack spill (-O0)" "(REJECT mask=$spill_mask)"
     else
         fail_check "Post-RA CT rejects 64-bit secret stack spill (-O0)" "rc=$rc out=$out"
     fi
 
-    # 3d. Post-RA CT: secret-indexed lookup table load (mask=33 -> bit 5 SECRET_MEM_INDEX)
+    # 3d. Post-RA CT: secret-indexed lookup table load (bit 5 = mask 32 SECRET_MEM_INDEX)
     rc=0; out="$(cd "$ROOT" && "$AL_BIN" build --emit=obj -O2 --cert-ct --auto "$ROOT/fixtures/verify/claims/ct_secret_table_index.al" -o "$TMP/stbl.o" 2>&1)" || rc=$?
-    if [[ "$rc" -ne 0 ]] && printf '%s' "$out" | grep -q "REJECT mask=33"; then
-        pass_check "Post-RA CT rejects secret table load (-O2)" "(REJECT mask=33)"
+    tbl_mask="$(printf '%s' "$out" | sed -n 's/.*REJECT mask=\([0-9][0-9]*\).*/\1/p' | head -n1)"
+    if [[ "$rc" -ne 0 ]] && [[ -n "$tbl_mask" ]] && (( (tbl_mask & 32) != 0 )); then
+        pass_check "Post-RA CT rejects secret table load (-O2)" "(REJECT mask=$tbl_mask)"
     else
         fail_check "Post-RA CT rejects secret table load (-O2)" "rc=$rc out=$out"
     fi

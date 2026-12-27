@@ -227,8 +227,9 @@ pub struct LlvmAstHelpers {
     /// Emits a return value, combining with the per-test assertion failure slot when inside a `test` body.
     pub static fun emitTestReturn(_ v: LlvmVal, isVoidVal: bool, expected: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>) {
         if bst.count < 77 || bst[75] == 0 {
-            if isVoidVal && expected.id == 0 {
-                LlvmBuilder.returnVoid(&ir, &bst)
+            if isVoidVal {
+                if expected.id == 0 { LlvmBuilder.returnVoid(&ir, &bst) }
+                else { LlvmBuilder.returnDefault(&ir, &bst, expected: expected) }
                 return
             }
             LlvmBuilder.ret(&ir, &bst, v, expected: expected)

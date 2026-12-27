@@ -78,7 +78,8 @@ pub struct DiagCodes {
         if (mask & 512) != 0 { return b"W0207" }
         if (mask & 1024) != 0 { return b"W0211" }
         if (mask & 2048) != 0 { return b"W0212" }
-        (mask & 4096) != 0 ? b"W0213" : b"W0000"
+        if (mask & 4096) != 0 { return b"W0213" }
+        (mask & 8192) != 0 ? b"W0214" : b"W0000"
     }
 
     pub static fun lintCode(_ mask: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
@@ -97,7 +98,8 @@ pub struct DiagCodes {
         if (mask & 512) != 0 { return b"use `pub static fun` and `Span<T>(stack: N)` inside `compiler/` for C11 seed safety" }
         if (mask & 1024) != 0 { return b"remove `@inline(always)` on >80-line bodies or annotate `@inline(always, force)` for CT/hot kernels" }
         if (mask & 2048) != 0 { return b"convert pure O(1) 0-arg getter `fun foo() -> T` into a computed property `var foo: T { ... }`" }
-        (mask & 4096) != 0 ? b"read this private struct field or remove dead write-only state" : b"run `al format -i <file>` or inspect `docs/STYLE_GUIDE.md`"
+        if (mask & 4096) != 0 { return b"read this private struct field or remove dead write-only state" }
+        (mask & 8192) != 0 ? b"use CSPRNG instead of FastRandom/SplitMix64 in crypto or constant_time contexts (CWE-338)" : b"run `al format -i <file>` or inspect `docs/STYLE_GUIDE.md`"
     }
 
     pub static fun lintHelp(_ mask: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
@@ -485,6 +487,6 @@ pub struct DiagCodes {
 test "DiagCodes maps error kinds and lint masks to stable E/W codes and hints" {
     expect(DiagCodes.errorCode(3)[0] == 69 && DiagCodes.errorMessage(3).count > 10 && DiagCodes.errorHelp(3).count > 10)
     expect(DiagCodes.lintCode(64)[0] == 87 && DiagCodes.lintHelp(64).count > 10)
-    expect(DiagCodes.lintCode(256)[4] == '6' && DiagCodes.lintCode(512)[4] == '7' && DiagCodes.lintCode(1024)[4] == '1' && DiagCodes.lintCode(2048)[4] == '2' && DiagCodes.lintCode(4096)[4] == '3')
-    expect(DiagCodes.lintHelp(2048).count > 10 && DiagCodes.lintHelp(4096).count > 10)
+    expect(DiagCodes.lintCode(256)[4] == '6' && DiagCodes.lintCode(512)[4] == '7' && DiagCodes.lintCode(1024)[4] == '1' && DiagCodes.lintCode(2048)[4] == '2' && DiagCodes.lintCode(4096)[4] == '3' && DiagCodes.lintCode(8192)[4] == '4')
+    expect(DiagCodes.lintHelp(2048).count > 10 && DiagCodes.lintHelp(4096).count > 10 && DiagCodes.lintHelp(8192).count > 10)
 }

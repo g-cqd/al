@@ -2,7 +2,9 @@
 /// NIST FIPS 204 ML-DSA-44, ML-DSA-65, and ML-DSA-87 Digital Signatures (DNSSEC Algorithm 18, `proven`, zero heap).
 proven mod al.std.crypto.ml_dsa
 
+use al.std.core.endian
 use al.std.crypto.constant_time
+use al.std.crypto.dmp_slot
 use al.std.crypto.keccak
 use al.std.crypto.ml_dsa_core
 use al.std.crypto.ml_dsa_ntt
@@ -11,6 +13,30 @@ use al.std.crypto.ml_dsa_sample
 
 /// NIST FIPS 204 ML-DSA-44 (`level: 44`), ML-DSA-65 (`level: 65`), and ML-DSA-87 (`level: 87`).
 pub struct MLDSA: Sendable {
+    /// Stores a 32-byte FIPS 204 `ML-DSA` secret seed `xi` in M1/M2 GoFetch DMP-safe `0x5555` tagged-half slots.
+    pub static fun storeSeedDmp(_ xi32: Span<u8>, backing8: inout Span<u64>)
+    spec { effects constant_time, no_alloc, no_recursion; requires xi32.count >= 32 && backing8.count >= 8 } {
+        for i in 0..4 {
+            DmpSecretSlot.storeWord(Endian.loadLE64(xi32, at: i * 8), into: &backing8, at: i)
+        }
+    }
+
+    /// Generates an `ML-DSA` key pair directly from DMP-safe `0x5555` tagged-half seed slots `xiSlots8`.
+    pub static fun keyGenDmp(level: usize, _ xiSlots8: Span<u64>, pk: inout Span<u8>, sk: inout Span<u8>)
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires (level == 44 || level == 65 || level == 87) && xiSlots8.count >= 8
+        requires pk.count >= (level == 44 ? 1312 : (level == 65 ? 1952 : 2592))
+        requires sk.count >= (level == 44 ? 2560 : (level == 65 ? 4032 : 4896))
+    } {
+        var xi = Span<u8>(stack: 32)
+        for i in 0..4 {
+            let _e: usize = Endian.storeLE64(&xi, at: i * 8, DmpSecretSlot.loadWord(from: xiSlots8, at: i))
+        }
+        MLDSA.keyGen(level: level, xi, &pk, &sk)
+        ConstantTime.wipe(&xi)
+    }
+
     /// FIPS 204 Algorithm 6 `ML-DSA.KeyGen_internal(xi)` for level `44`, `65`, or `87`.
     ///
     /// @req(FIPS-204)

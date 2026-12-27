@@ -18,16 +18,14 @@ pub struct TpdeWasm32Agg {
     /// Returns `true` iff `op` allocates from the shadow stack (`global 0`).
     pub static fun isStackAllocOp(_ op: u32) -> bool
     spec { effects no_alloc, no_recursion } {
-        op == 2 || op == 27 || op == 36 || op == 37 || op == 41 || op == 45 || op == 46
+        op == 2 || op == 27 || op == 36 || op == 37 || op == 41 || op == 45 || op == 46 || op == 86
     }
-
     /// Returns element byte stride for `Span<T>` LLVM type IDs (`tyId == 9/24/26 -> 8`, `8/23/25 -> 4`, `41/42 -> 2`, else `1`).
     pub static fun spanElemBytes(_ tyId: u32) -> u32
     spec { effects no_alloc, no_recursion } {
         if tyId == 9 || tyId == 24 || tyId == 26 { return 8 }
         (tyId == 8 || tyId == 23 || tyId == 25) ? 4 : ((tyId == 41 || tyId == 42) ? 2 : 1)
     }
-
     /// Returns natural byte stride for `gep` (`op == 24`) element type IDs.
     pub static fun gepStride(_ tyId: u32, aux: u64) -> i64
     spec { effects no_alloc, no_recursion } {
@@ -39,7 +37,6 @@ pub struct TpdeWasm32Agg {
             default { 1 }
         }
     }
-
     /// Allocates `bytes` from the downward shadow stack (`global 0`), leaving `i64` address on stack (and setting `dst` if nonzero).
     pub static fun emitBumpAlloc(bytes: i64, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
@@ -49,7 +46,6 @@ pub struct TpdeWasm32Agg {
         TpdeWasm32Ext.put2(0, 0x23, &out, &pos)
         TpdeWasm32Ext.put2(0, 0xAC, &out, &pos)
     }
-
     /// Emits `objectZero` (`41`), `objectSet` (`42`), `objectGet` (`43`), `structNew1/2` (`36/37`), `fieldGet` (`38`), `extractValue` (`25`), `stackSpan` (`27`), `stringSpan` (`45`), `spanSlice` (`46`), and `structCopy` (`op == 4 && ty == 13`).
     pub static fun emitStructCopy(lhs: u32, rhs: u32, pCnt: u32, f64M: u32, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
@@ -64,7 +60,6 @@ pub struct TpdeWasm32Agg {
             TpdeWasm32Ext.putUleb((k *% 8) as u64, &out, &pos)
         }
     }
-
     pub static fun emitAggOp(op: u32, ty: u32, dst: u32, lhs: u32, rhs: u32, aux: u64, _ fnInfo: Span<u32>, out: inout Span<u8>, pos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires fnInfo.count >= 8 && pos.count >= 2 } {
         if op == 41 || op == 42 || op == 43 { return TpdeWasm32Agg.emitObjectOp(op: op, dst: dst, lhs: lhs, rhs: rhs, aux: aux, fnInfo, &out, &pos) }
@@ -72,7 +67,6 @@ pub struct TpdeWasm32Agg {
         if op == 27 || op == 45 || op == 46 { return TpdeWasm32Agg.emitSpanOp(op: op, ty: ty, dst: dst, lhs: lhs, rhs: rhs, aux: aux, fnInfo, &out, &pos) }
         false
     }
-
     private static fun emitObjectOp(op: u32, dst: u32, lhs: u32, rhs: u32, aux: u64, _ fnInfo: Span<u32>, out: inout Span<u8>, pos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires fnInfo.count >= 8 && pos.count >= 2 } {
         let pCnt: u32 = fnInfo[0]
@@ -108,7 +102,6 @@ pub struct TpdeWasm32Agg {
         TpdeWasm32Ext.setVreg(dst: dst, paramCount: pCnt, &out, &pos)
         true
     }
-
     private static fun emitPairOp(op: u32, dst: u32, lhs: u32, rhs: u32, aux: u64, _ fnInfo: Span<u32>, out: inout Span<u8>, pos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires fnInfo.count >= 8 && pos.count >= 2 } {
         let pCnt: u32 = fnInfo[0]
@@ -138,7 +131,6 @@ pub struct TpdeWasm32Agg {
         TpdeWasm32Ext.setVreg(dst: dst, paramCount: pCnt, &out, &pos)
         true
     }
-
     private static fun emitSpanOp(op: u32, ty: u32, dst: u32, lhs: u32, rhs: u32, aux: u64, _ fnInfo: Span<u32>, out: inout Span<u8>, pos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires fnInfo.count >= 8 && pos.count >= 2 } {
         let pCnt: u32 = fnInfo[0]
@@ -196,7 +188,6 @@ pub struct TpdeWasm32Agg {
         pos[0] -%= 1
         true
     }
-
     private static fun emitByteSwap64(dst: u32, lhs: u32, pCnt: u32, f64M: u32, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
         TpdeWasm32Ext.putOpSleb(0x42, 0, &out, &pos)
@@ -211,7 +202,6 @@ pub struct TpdeWasm32Agg {
         }
         TpdeWasm32Ext.setVreg(dst: dst, paramCount: pCnt, &out, &pos)
     }
-
     private static fun emitMathExtraOp(op: u32, dst: u32, lhs: u32, rhs: u32, aux: u64, pCnt: u32, f64M: u32, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
         if op == 77 {
@@ -230,7 +220,6 @@ pub struct TpdeWasm32Agg {
         }
         TpdeWasm32Ext.setVreg(dst: dst, paramCount: pCnt, &out, &pos)
     }
-
     private static fun emitBitsExtraOp(op: u32, dst: u32, lhs: u32, rhs: u32, pCnt: u32, f64M: u32, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
         if op == 83 { TpdeWasm32Agg.emitByteSwap64(dst: dst, lhs: lhs, pCnt: pCnt, f64M: f64M, &out, &pos)
@@ -244,8 +233,30 @@ pub struct TpdeWasm32Agg {
         }
         TpdeWasm32Ext.setVreg(dst: dst, paramCount: pCnt, &out, &pos)
     }
-
-    /// Emits extended unary/binary/ternary intrinsics (`73..83`: `Math.*`, `Bits.*`, and `call_indirect` `85`).
+    private static fun emitExtraPrintCstr(lhs: u32, aux: u64, _ fnInfo: Span<u32>, out: inout Span<u8>, pos: inout Span<usize>)
+    spec { effects no_alloc, no_recursion; requires fnInfo.count >= 8 && pos.count >= 2 } {
+        let impSlot: u32 = fnInfo[7] > 0 ? (fnInfo[7] -% 1) : 0
+        let lenLoc: u64 = fnInfo[3] +% 1
+        TpdeWasm32Ext.putOpSleb(0x41, 0, &out, &pos)
+        TpdeWasm32Ext.putOpUleb(0x21, lenLoc, &out, &pos)
+        TpdeWasm32Ext.putAll(0x02, 0x40, 0x03, 0x40, &out, &pos)
+        TpdeWasm32Ext.pushOperand(lhs, paramCount: fnInfo[0], f64ParamMask: fnInfo[6], &out, &pos)
+        TpdeWasm32Ext.putB(0xA7, &out, &pos)
+        TpdeWasm32Ext.putOpUleb(0x20, lenLoc, &out, &pos)
+        TpdeWasm32Ext.putAll(0x6A, 0x2D, 0, 0, &out, &pos)
+        TpdeWasm32Ext.putAll(0x45, 0x0D, 1, 0x20, &out, &pos)
+        TpdeWasm32Ext.putUleb(lenLoc, &out, &pos)
+        TpdeWasm32Ext.putAll(0x41, 1, 0x6A, 0x21, &out, &pos)
+        TpdeWasm32Ext.putUleb(lenLoc, &out, &pos)
+        TpdeWasm32Ext.putAll(0x0C, 0, 0x0B, 0x0B, &out, &pos)
+        TpdeWasm32Ext.pushOperand(lhs, paramCount: fnInfo[0], f64ParamMask: fnInfo[6], &out, &pos)
+        TpdeWasm32Ext.putB(0xA7, &out, &pos)
+        TpdeWasm32Ext.putOpUleb(0x20, lenLoc, &out, &pos)
+        TpdeWasm32Ext.putOpUleb(0x10, impSlot, &out, &pos)
+        if aux != 0 { TpdeWasm32Ext.putAll(0x41, 0, 0x41, 0, &out, &pos)
+            TpdeWasm32Ext.putOpUleb(0x10, impSlot, &out, &pos) }
+    }
+    /// Emits extended unary/binary/ternary intrinsics (`73..83`: `Math.*`, `Bits.*`, `call_indirect` `85`, `print_cstr` `86`).
     pub static fun emitExtraOp(op: u32, dst: u32, lhs: u32, rhs: u32, aux: u64, _ fnInfo: Span<u32>, out: inout Span<u8>, pos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires fnInfo.count >= 8 && pos.count >= 2 } {
         let pCnt: u32 = fnInfo[0]
@@ -263,9 +274,10 @@ pub struct TpdeWasm32Agg {
             TpdeWasm32Ext.setVreg(dst: dst, paramCount: pCnt, &out, &pos)
             return true
         }
+        if op == 86 { TpdeWasm32Agg.emitExtraPrintCstr(lhs: lhs, aux: aux, fnInfo, &out, &pos)
+            return true }
         false
     }
-
     private static fun mathUnaryOp(_ src: Span<u8>, _ toks: Span<u64>, nt: u32) -> u64
     spec { effects no_alloc, no_recursion } {
         if TpdeWasm32Ext.tokEq(src, toks, tok: nt, b"floor64") || TpdeWasm32Ext.tokEq(src, toks, tok: nt, b"floor") { return 73 }
@@ -273,7 +285,6 @@ pub struct TpdeWasm32Agg {
         if TpdeWasm32Ext.tokEq(src, toks, tok: nt, b"trunc64") || TpdeWasm32Ext.tokEq(src, toks, tok: nt, b"trunc") { return 75 }
         (TpdeWasm32Ext.tokEq(src, toks, tok: nt, b"round64") || TpdeWasm32Ext.tokEq(src, toks, tok: nt, b"round")) ? 76 : 0
     }
-
     private static fun bitsUnaryOp(_ src: Span<u8>, _ toks: Span<u64>, nt: u32) -> u64
     spec { effects no_alloc, no_recursion } {
         if TpdeWasm32Ext.tokEq(src, toks, tok: nt, b"popcount64") || TpdeWasm32Ext.tokEq(src, toks, tok: nt, b"popcount32") { return 78 }
@@ -281,7 +292,6 @@ pub struct TpdeWasm32Agg {
         if TpdeWasm32Ext.tokEq(src, toks, tok: nt, b"trailingZeros64") || TpdeWasm32Ext.tokEq(src, toks, tok: nt, b"trailingZeros32") { return 80 }
         TpdeWasm32Ext.tokEq(src, toks, tok: nt, b"byteSwap64") ? 83 : 0
     }
-
     private static fun tryRewriteMath(_ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>, _ cInfo: Span<u32>, w0: u64, outPair: inout Span<u64>) -> i32
     spec { effects no_alloc, no_recursion; requires cInfo.count >= 5 && outPair.count >= 2 } {
         if !TpdeWasm32Ext.tokEq(src, toks, tok: cInfo[2], b"Math") { return 0 }
@@ -304,7 +314,6 @@ pub struct TpdeWasm32Agg {
         }
         0
     }
-
     private static fun tryRewriteBits(_ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>, _ cInfo: Span<u32>, w0: u64, outPair: inout Span<u64>) -> i32
     spec { effects no_alloc, no_recursion; requires cInfo.count >= 5 && outPair.count >= 2 } {
         if !TpdeWasm32Ext.tokEq(src, toks, tok: cInfo[2], b"Bits") { return 0 }
@@ -326,13 +335,11 @@ pub struct TpdeWasm32Agg {
         }
         0
     }
-
     private static fun tryRewriteMathOrBits(_ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>, _ cInfo: Span<u32>, w0: u64, outPair: inout Span<u64>) -> i32
     spec { effects no_alloc, no_recursion; requires cInfo.count >= 5 && outPair.count >= 2 } {
         let m: i32 = TpdeWasm32Agg.tryRewriteMath(src, toks, bin, cInfo, w0: w0, &outPair)
         m != 0 ? m : TpdeWasm32Agg.tryRewriteBits(src, toks, bin, cInfo, w0: w0, &outPair)
     }
-
     private static fun tryRewriteInterpCall(_ bin: Span<u64>, _ cInfo: Span<u32>, w0: u64, impMask: inout Span<u32>, outPair: inout Span<u64>) -> i32
     spec { effects no_alloc, no_recursion; requires cInfo.count >= 5 && impMask.count >= 1 && outPair.count >= 2 } {
         if cInfo[2] != 0xFFFF_FFDF { return 0 }
@@ -366,7 +373,6 @@ pub struct TpdeWasm32Agg {
             return 1 }
         0
     }
-
     /// Rewrites `Math.*`, `Bits.*`, `__al_interp_*`, `u64ToPointer`, `IO.println(interpSpan)`, and `0xFFFF_FFDE` indirect calls.
     pub static fun tryRewriteExtendedCall(_ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>, _ cInfo: Span<u32>, w0: u64, impMask: inout Span<u32>, outPair: inout Span<u64>) -> i32
     spec { effects no_alloc, no_recursion; requires cInfo.count >= 5 && impMask.count >= 1 && outPair.count >= 2 } {
@@ -385,16 +391,19 @@ pub struct TpdeWasm32Agg {
         }
         if TpdeWasm32Ext.tokEq(src, toks, tok: cInfo[2], b"IO")
             && (TpdeWasm32Ext.tokEq(src, toks, tok: cInfo[3], b"println") || TpdeWasm32Ext.tokEq(src, toks, tok: cInfo[3], b"print"))
-            && cInfo[4] == 1 && TpdeWasm32Ext.readCp(bin, cpW: cpW, idx: off +% 4) == 7 {
-            // Segmented interpolation already printed each segment; emit final newline via al_print_str(0, 0)!
-            impMask[0] = impMask[0] | 4
-            outPair[0] = 34 | ((0xC000 as u64) << 32) | ((0xC000 as u64) << 48)
-            outPair[1] = 0x4300_0000_0002_0004
-            return 1
+            && cInfo[4] == 1 {
+            let a0Ty: u32 = TpdeWasm32Ext.readCp(bin, cpW: cpW, idx: off +% 4)
+            if a0Ty == 7 { impMask[0] = impMask[0] | 4
+                outPair[0] = 34 | ((0xC000 as u64) << 32) | ((0xC000 as u64) << 48)
+                outPair[1] = 0x4300_0000_0002_0004
+                return 1 }
+            if a0Ty == 6 { impMask[0] = impMask[0] | 4
+                outPair[0] = 86 | ((TpdeWasm32Ext.readCp(bin, cpW: cpW, idx: off +% 3) as u64) << 32)
+                outPair[1] = TpdeWasm32Ext.tokEq(src, toks, tok: cInfo[3], b"println") ? 1 : 0
+                return 1 }
         }
         0
     }
-
     /// Formats qualified function export name (`"Owner__name"` when `ownerTok != 0xFFFF_FFFF`, else `"name"`).
     pub static fun writeQualName(_ src: Span<u8>, _ toks: Span<u64>, ownerTok: u32, nameTok: u32, namePool: inout Span<u8>, at off: usize) -> usize
     spec { effects no_alloc, no_recursion } {
@@ -416,7 +425,6 @@ pub struct TpdeWasm32Agg {
         for k in 0..nl { namePool[p +% k] = src[no +% k] }
         p +% nl -% off
     }
-
     /// Matches `(ownerTok, nameTok)` against `namePool` (`"Owner__name"` or `"name"`), returning function index or `0xFFFF`.
     pub static fun findQualFnIdx(_ src: Span<u8>, _ toks: Span<u64>, ownerTok: u32, nameTok: u32, _ fnMeta: Span<u32>, fnCount: usize, _ namePool: Span<u8>) -> u32
     spec { effects no_alloc, no_recursion } {
@@ -434,10 +442,8 @@ pub struct TpdeWasm32Agg {
         }
         0xFFFF
     }
-
     /// Emits WebAssembly 1.0 `Table` (`id = 4`, `funcref`, size `fnCount`) section when `hasIndirect` is true.
-    pub static fun emitTableSection(fnCount: usize, out: inout Span<u8>, pos: inout Span<usize>)
-    spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
+    pub static fun emitTableSection(fnCount: usize, out: inout Span<u8>, pos: inout Span<usize>) spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
         var sec = Span<u8>(stack: 32)
         var sPos = Span<usize>(stack: 2)
         TpdeWasm32Ext.putAll(1, 0x70, 0x00, 0, &sec, &sPos)
@@ -445,10 +451,8 @@ pub struct TpdeWasm32Agg {
         TpdeWasm32Ext.putUleb(fnCount as u64, &sec, &sPos)
         TpdeWasm32Ext.emitSection(id: 4, sec, &sPos, &out, &pos)
     }
-
     /// Emits WebAssembly 1.0 `Element` (`id = 9`) populating table slots `0..fnCount` with `impCnt + f`.
-    pub static fun emitElemSection(impCnt: u32, fnCount: usize, out: inout Span<u8>, pos: inout Span<usize>)
-    spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
+    pub static fun emitElemSection(impCnt: u32, fnCount: usize, out: inout Span<u8>, pos: inout Span<usize>) spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
         var sec = Span<u8>(stack: 128)
         var sPos = Span<usize>(stack: 2)
         TpdeWasm32Ext.putAll(1, 0, 0x41, 0, &sec, &sPos)
@@ -457,22 +461,26 @@ pub struct TpdeWasm32Agg {
         for f in 0..fnCount { TpdeWasm32Ext.putUleb((impCnt as usize +% f) as u64, &sec, &sPos) }
         TpdeWasm32Ext.emitSection(id: 9, sec, &sPos, &out, &pos)
     }
-
-    /// Resolves string literal (`35`/`45`) or `fnRef` (`69`) into `pair[0..2]`; returns `1` handled, `0` other, `-1` err.
-    pub static fun resolveDataOrFnRef(_ src: Span<u8>, _ toks: Span<u64>, op: u32, w0: u64, aux: u64, _ fnMeta: Span<u32>, fnCount: usize, _ namePool: Span<u8>, dataBuf: inout Span<u8>, dataPos: inout Span<usize>, strInfo: inout Span<u32>, outPair: inout Span<u64>) -> i32
-    spec { effects no_alloc, no_recursion; requires dataPos.count >= 1 && outPair.count >= 2 } {
+    private static fun resolveStrDataOp(_ src: Span<u8>, _ toks: Span<u64>, op: u32, w0: u64, dataBuf: inout Span<u8>, dataPos: inout Span<usize>, strInfo: inout Span<u32>, outPair: inout Span<u64>) -> i32 spec { effects no_alloc, no_recursion; requires dataPos.count >= 1 && outPair.count >= 2 } {
+        var strSpan = Span<u32>(stack: 2)
+        let dst = ((w0 >> 16) & 0xFFFF) as usize
+        if !TpdeWasm32Ext.decodeStrToData(src, toks, tok: ((w0 >> 32) & 0xFFFF) as u32, &dataBuf, &dataPos, &strSpan) { return -1 }
+        if dataPos[0] < dataBuf.count { dataBuf[dataPos[0]] = 0
+            dataPos[0] +%= 1 }
+        if dst < strInfo.count { strInfo[dst] = (strSpan[0] << 14) | (strSpan[1] & 0x3FFF) }
+        outPair[0] = (op == 35 ? 1 : 45) | (w0 & 0xFFFF_FF00)
+        outPair[1] = op == 35 ? (strSpan[0] as u64) : ((strSpan[0] as u64) | ((strSpan[1] as u64) << 32))
+        1
+    }
+    /// Resolves string literal (`35`/`45`), `ptrtoint`/`inttoptr` (`67`), or `fnRef` (`69`) into `pair[0..2]`.
+    pub static fun resolveDataOrFnRef(_ src: Span<u8>, _ toks: Span<u64>, op: u32, w0: u64, aux: u64, _ fnMeta: Span<u32>, fnCount: usize, _ namePool: Span<u8>, dataBuf: inout Span<u8>, dataPos: inout Span<usize>, strInfo: inout Span<u32>, outPair: inout Span<u64>) -> i32 spec { effects no_alloc, no_recursion; requires dataPos.count >= 1 && outPair.count >= 2 } {
+        if op == 67 && ((aux >> 8) & 0xFF) >= 6 { outPair[0] = 68 | (5 << 8) | (w0 & 0xFFFF_FFFF_FFFF_0000)
+            outPair[1] = 0
+            return 1 }
         if op == 55 { outPair[0] = w0
             outPair[1] = TpdeWasm32Ext.parseF64Bits(src, toks, tokIdx: aux as u32)
             return 1 }
-        if op == 35 || op == 45 {
-            var strSpan = Span<u32>(stack: 2)
-            let dst = ((w0 >> 16) & 0xFFFF) as usize
-            if !TpdeWasm32Ext.decodeStrToData(src, toks, tok: ((w0 >> 32) & 0xFFFF) as u32, &dataBuf, &dataPos, &strSpan) { return -1 }
-            if dst < strInfo.count { strInfo[dst] = (strSpan[0] << 14) | (strSpan[1] & 0x3FFF) }
-            outPair[0] = (op == 35 ? 1 : 45) | (w0 & 0xFFFF_FF00)
-            outPair[1] = op == 35 ? (strSpan[0] as u64) : ((strSpan[0] as u64) | ((strSpan[1] as u64) << 32))
-            return 1
-        }
+        if op == 35 || op == 45 { return TpdeWasm32Agg.resolveStrDataOp(src, toks, op: op, w0: w0, &dataBuf, &dataPos, &strInfo, &outPair) }
         if op == 69 {
             let fIdx: u32 = TpdeWasm32Agg.findQualFnIdx(src, toks, ownerTok: ((aux >> 32) & 0xFFFF_FFFF) as u32, nameTok: (aux & 0xFFFF_FFFF) as u32, fnMeta, fnCount: fnCount, namePool)
             if fIdx == 0xFFFF { return -1 }
@@ -482,15 +490,9 @@ pub struct TpdeWasm32Agg {
         }
         0
     }
-
     /// Returns the first `Type` section index whose signature is `(i64) -> i64`, or `0xFFFF` if none.
-    pub static fun findI64ToI64TypeIdx(impCnt: u32, _ fnMeta: Span<u32>, fnCount: usize) -> u32
-    spec { effects no_alloc, no_recursion } {
-        for f in 0..fnCount {
-            if fnMeta[f *% 8 +% 2] == 1 && fnMeta[f *% 8 +% 3] == 1 && fnMeta[f *% 8 +% 6] == 0 {
-                return impCnt +% (f as u32)
-            }
-        }
+    pub static fun findI64ToI64TypeIdx(impCnt: u32, _ fnMeta: Span<u32>, fnCount: usize) -> u32 spec { effects no_alloc, no_recursion } {
+        for f in 0..fnCount { if fnMeta[f *% 8 +% 2] == 1 && fnMeta[f *% 8 +% 3] == 1 && fnMeta[f *% 8 +% 6] == 0 { return impCnt +% (f as u32) } }
         0xFFFF
     }
 }

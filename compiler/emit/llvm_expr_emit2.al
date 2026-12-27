@@ -25,6 +25,7 @@ use compiler.emit.llvm_simd_ops
 use compiler.emit.llvm_raii
 use compiler.emit.llvm_str_ops
 use compiler.emit.llvm_str_ops2
+use compiler.emit.llvm_text_opt
 use compiler.emit.llvm_wide128
 use compiler.emit.string_decode
 use compiler.sema.symbols
@@ -202,7 +203,7 @@ pub struct LlvmExprEmit2 {
         let fnReg: u32 = si.reg < 0x10000 ? LlvmBuilder.load(&ir, &bst, LlvmVal(reg: si.reg, ty: LlvmTy.pointerType), LlvmTy.pointerType).reg : (si.reg & 0xFFFF)
         let fMeta: u32 = LlvmObjOps.lvarOwner(src, tokens, nt, lvars, bst)
         outInfo[0] = fnReg
-        outInfo[1] = (fMeta & 0x8000_0000) != 0 ? (fMeta & 0xFFFF) : 0
+        outInfo[1] = (fMeta != 0xFFFF_FFFF && (fMeta & 0x8000_0000) != 0) ? (fMeta & 0xFFFF) : 5
         cm[0] = 0xFFFF_FFFF
         cm[1] = 0
         cm[2] = nt
@@ -287,9 +288,9 @@ pub struct LlvmExprEmit2 {
     pub static fun emitStringConstAtom(_ ast: Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.emitStringConstAtom(ast, node: node, &ir, &bst) }
     pub static fun emitCharConstAtom(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.emitCharConstAtom(src, tokens, ast, node: node, &ir, &bst) }
     pub static fun beginTernary(c: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, outLabels: inout Span<u32>) -> u32 { LlvmCfEmit.beginTernary(c, &ir, &bst, &outLabels) }
-    pub static fun endTernary(t: LlvmVal, predT: u32, eRaw: LlvmVal, _ labels: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.endTernary(t, predT: predT, eRaw, labels, &ir, &bst) }
-    pub static fun beginNilCoalesce(lhs: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, outMeta: inout Span<u32>) -> LlvmVal { LlvmCfEmit.beginNilCoalesce(lhs, &ir, &bst, &outMeta) }
-    pub static fun endNilCoalesce(someRaw: LlvmVal, rhsRaw: LlvmVal, _ meta: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.endNilCoalesce(someRaw, rhsRaw, meta, &ir, &bst) }
+    pub static fun endTernary(t: LlvmVal, predT: u32, eRaw: LlvmVal, _ labels: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmTextOpt.endTernaryTyped(t: t, predT: predT, eRaw: eRaw, labels, &ir, &bst) }
+    pub static fun beginNilCoalesce(lhs: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, outMeta: inout Span<u32>) -> LlvmVal { LlvmTextOpt.beginNilCoalesceTyped(lhs: lhs, &ir, &bst, &outMeta) }
+    pub static fun endNilCoalesce(someRaw: LlvmVal, rhsRaw: LlvmVal, _ meta: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmTextOpt.endNilCoalesceTyped(someRaw: someRaw, rhsRaw: rhsRaw, meta, &ir, &bst) }
     pub static fun beginShortCircuit(rawL: LlvmVal, isAnd: bool, ir: inout Span<u64>, bst: inout Span<u32>, outMeta: inout Span<u32>) { LlvmCfEmit.beginShortCircuit(rawL, isAnd: isAnd, &ir, &bst, &outMeta) }
     pub static fun endShortCircuit(rawR: LlvmVal, isAnd: bool, _ meta: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.endShortCircuit(rawR, isAnd: isAnd, meta, &ir, &bst) }
     pub static fun emitTupleObj(_ rawR: Span<u32>, _ rawT: Span<u32>, lim: usize, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.emitTupleObj(rawR, rawT, lim: lim, &ir, &bst) }
@@ -354,6 +355,11 @@ pub struct LlvmExprEmit2 {
         if spKind != 0 { outKind[0] = 2
             outKind[1] = spKind
             return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
+        if exp.id == 7 {
+            let tv: LlvmVal = LlvmTextOpt.tryLowerTextArgToSpan(src, tokens, ast, lvars, argNode: argNode, &ir, &bst)
+            if tv.ty.id == 7 { outKind[0] = 1
+                return tv }
+        }
         outKind[0] = 0
         outKind[1] = exp.id
         LlvmVal(reg: 0, ty: LlvmTy.voidType)

@@ -7,17 +7,29 @@ use al.std.core.protocols
 pub enum MathError: Error, Sendable {
     case divisionByZero
     case outOfBounds(usize)
+    case shapeMismatch
+    case dimensionOverflow
+    case aliasedOutput
+    case singularMatrix
+    case nonPositiveDefinite
+    case nonFiniteInput
 
-    /// Returns a compact numeric error tag (`1` = divide by zero, `2` = out of bounds).
+    /// Returns a compact numeric error tag (`1..8`).
     pub fun code() -> i32
     spec { effects no_alloc, no_recursion } {
         switch self {
             case .divisionByZero { 1 }
             case .outOfBounds(_) { 2 }
+            case .shapeMismatch { 3 }
+            case .dimensionOverflow { 4 }
+            case .aliasedOutput { 5 }
+            case .singularMatrix { 6 }
+            case .nonPositiveDefinite { 7 }
+            case .nonFiniteInput { 8 }
         }
     }
 
-    /// Returns the numeric `Error` code tag for this failure (`1` or `2`).
+    /// Returns the numeric `Error` code tag for this failure (`1..8`).
     pub fun errorCode() -> i32
     spec { effects no_alloc, no_recursion } { self.code() }
 
@@ -27,6 +39,12 @@ pub enum MathError: Error, Sendable {
         switch self {
             case .divisionByZero { "division by zero" }
             case .outOfBounds(_) { "index out of bounds" }
+            case .shapeMismatch { "shape mismatch" }
+            case .dimensionOverflow { "dimension overflow" }
+            case .aliasedOutput { "aliased output buffer" }
+            case .singularMatrix { "singular matrix" }
+            case .nonPositiveDefinite { "matrix is not positive definite" }
+            case .nonFiniteInput { "non-finite floating-point input" }
         }
     }
 }
@@ -122,6 +140,7 @@ suite "Zero-Cost Typed throws(E), throw, try, do/catch & defer(on_error)" {
             switch err {
                 case .divisionByZero { 0 }
                 case .outOfBounds(i) { i }
+                default { 0 }
             }
         }
         expect(divideErrorCode == 1)
