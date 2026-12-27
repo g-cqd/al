@@ -1,5 +1,5 @@
-/// Retina-snapped multi-slot TrueType text & glyph rendering helper (`al.std.graphics.font.font_draw`) —
-/// primary type `FontDraw`.
+/// Retina-snapped multi-slot TrueType text, ellipsis truncation & glyph rendering (`al.std.graphics.font.font_draw`) —
+/// primary type `FontDraw` (100% zero per-frame heap allocations).
 ///
 /// ```al
 /// var out = Span<u8>(stack: 12)
@@ -24,6 +24,21 @@ pub struct FontDraw: Sendable {
         FloatMath.clamp(FloatMath.floor(fontSize * scale + 0.5), lower: 8.0, upper: 256.0) as u32
     }
 
+    private static fun emitBakedQuad(
+        _ dl: DisplayList, _ g: BakedGlyph, penX: f32, base: f32, invS: f32, scale: f32, rgba: u32
+    ) {
+        if g.pixelWidth == 0 || g.pixelHeight == 0 {
+            return
+        }
+        let gx: f32 = FontDraw.snap(penX + g.bearingX * invS, scale: scale)
+        let gy: f32 = FontDraw.snap(base - g.bearingY * invS, scale: scale)
+        let _ok: bool = dl.glyph(
+            Rect(x: gx, y: gy, width: (g.pixelWidth as f32) * invS, height: (g.pixelHeight as f32) * invS),
+            color: rgba, atlasX: g.atlasX, atlasY: g.atlasY,
+            sourceWidth: g.pixelWidth, sourceHeight: g.pixelHeight
+        )
+    }
+
     /// Draws a single Unicode scalar `cp` centered inside `box` using `fontSlot` (`0` UI chrome, `1` preview font).
     pub static fun drawCodePointCentered(
         _ dl: DisplayList, _ atlas: FontAtlas, cp: u32, box: Rect, fontSize: f32,
@@ -45,7 +60,35 @@ pub struct FontDraw: Sendable {
         )
     }
 
-    /// Draws UTF-8 byte span `bytes[0..count]` starting at `(x, baselineY)` with GPOS kerning & Retina snapping.
+    /// Measures exact advance width of UTF-8 byte span `bytes[0..count]` in logical points (zero heap alloc).
+    pub static fun measureBytes(
+        _ atlas: FontAtlas, _ bytes: Span<u8>, count: usize,
+        fontSize: f32, scale: f32 = 2.0, fontSlot: u32 = 0
+    ) -> f32 {
+        let px: u32 = FontDraw.pxSize(fontSize, scale: scale)
+        let invS: f32 = 1.0 / FloatMath.max(scale, 1.0)
+        let hdr: u64 = unsafe { atlas.headerAddress() }
+        let lim: usize = count <= bytes.count ? count : bytes.count
+        var pos: usize = 0
+        var prevCP: u32 = 0
+        var width: f32 = 0.0
+        while pos < lim limit 512 {
+            let sc: UTF8Scalar = UTF8Decoder.nextSpan(bytes, at: pos)
+            if sc.byteLength == 0 {
+                break
+            }
+            if prevCP != 0 {
+                width += unsafe { FontAtlasStore.kerningPoints(hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize, fontSlot: fontSlot) }
+            }
+            let g: BakedGlyph = atlas.glyph(codePoint: sc.codePoint, pixelSize: px, fontSlot: fontSlot)
+            width += g.advance * invS
+            prevCP = sc.codePoint
+            pos += sc.byteLength as usize
+        }
+        width
+    }
+
+    /// Draws UTF-8 byte span `bytes[0..count]` starting at `(x, baselineY)` with O(1) kerning & Retina snapping.
     pub static fun drawBytes(
         _ dl: DisplayList, _ atlas: FontAtlas, _ bytes: Span<u8>, count: usize,
         x: f32, baselineY: f32, fontSize: f32, rgba: u32,
@@ -64,37 +107,85 @@ pub struct FontDraw: Sendable {
             if sc.byteLength == 0 {
                 break
             }
-            if prevCP != 0 {
-                penX += unsafe { FontAtlasStore.kerningPoints(hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize, fontSlot: fontSlot) }
-            }
+            let kern: f32 = prevCP != 0
+                ? unsafe { FontAtlasStore.kerningPoints(hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize, fontSlot: fontSlot) }
+                : 0.0
             let g: BakedGlyph = atlas.glyph(codePoint: sc.codePoint, pixelSize: px, fontSlot: fontSlot)
-            if (penX - x) + g.advance * invS > maxWidth {
+            if (penX - x) + kern + g.advance * invS > maxWidth {
                 break
             }
-            if g.pixelWidth > 0 && g.pixelHeight > 0 {
-                let gx: f32 = FontDraw.snap(penX + g.bearingX * invS, scale: scale)
-                let gy: f32 = FontDraw.snap(base - g.bearingY * invS, scale: scale)
-                let _ok: bool = dl.glyph(
-                    Rect(x: gx, y: gy, width: (g.pixelWidth as f32) * invS, height: (g.pixelHeight as f32) * invS),
-                    color: rgba, atlasX: g.atlasX, atlasY: g.atlasY,
-                    sourceWidth: g.pixelWidth, sourceHeight: g.pixelHeight
-                )
-            }
-            penX = penX + g.advance * invS
+            penX += kern
+            FontDraw.emitBakedQuad(dl, g, penX: penX, base: base, invS: invS, scale: scale, rgba: rgba)
+            penX += g.advance * invS
             prevCP = sc.codePoint
             pos += sc.byteLength as usize
         }
         penX - x
     }
 
-    /// Draws a UTF-8 `Str` literal starting at `(x, baselineY)` with GPOS kerning & 1:1 Retina snapping.
+    private static fun emitEllipsis(
+        _ dl: DisplayList, _ atlas: FontAtlas, px: u32, penX: f32, base: f32,
+        invS: f32, scale: f32, rgba: u32, fontSlot: u32
+    ) -> f32 {
+        let ell: BakedGlyph = atlas.glyph(codePoint: 0x2026, pixelSize: px, fontSlot: fontSlot)
+        if ell.advance > 0.0 && ell.pixelWidth > 0 {
+            FontDraw.emitBakedQuad(dl, ell, penX: penX, base: base, invS: invS, scale: scale, rgba: rgba)
+            return ell.advance * invS
+        }
+        let dot: BakedGlyph = atlas.glyph(codePoint: 46, pixelSize: px, fontSlot: fontSlot)
+        let dAdv: f32 = dot.advance * invS
+        var pxCur: f32 = penX
+        for _ in 0..3 {
+            FontDraw.emitBakedQuad(dl, dot, penX: pxCur, base: base, invS: invS, scale: scale, rgba: rgba)
+            pxCur += dAdv
+        }
+        pxCur - penX
+    }
+
+    /// Draws UTF-8 byte span `bytes[0..count]` with crisp tail ellipsis (`…`) if total width exceeds `maxWidth`.
+    /// Guaranteed `returnedWidth <= maxWidth` (unless `maxWidth <= 0.0`) with ZERO heap allocations!
+    pub static fun drawBytesTruncated(
+        _ dl: DisplayList, _ atlas: FontAtlas, _ bytes: Span<u8>, count: usize,
+        x: f32, baselineY: f32, fontSize: f32, rgba: u32,
+        scale: f32 = 2.0, fontSlot: u32 = 0, maxWidth: f32 = 100_000.0
+    ) -> f32 {
+        let safeMax: f32 = FloatMath.max(FloatMath.sanitize(maxWidth, fallback: 0.0), 0.0)
+        if safeMax <= 0.0 {
+            return 0.0
+        }
+        let totalW: f32 = FontDraw.measureBytes(atlas, bytes, count: count, fontSize: fontSize, scale: scale, fontSlot: fontSlot)
+        if totalW <= safeMax {
+            return FontDraw.drawBytes(
+                dl, atlas, bytes, count: count, x: x, baselineY: baselineY,
+                fontSize: fontSize, rgba: rgba, scale: scale, fontSlot: fontSlot, maxWidth: safeMax + 1.0
+            )
+        }
+        let px: u32 = FontDraw.pxSize(fontSize, scale: scale)
+        let invS: f32 = 1.0 / FloatMath.max(scale, 1.0)
+        let base: f32 = FontDraw.snap(baselineY, scale: scale)
+        let ellG: BakedGlyph = atlas.glyph(codePoint: 0x2026, pixelSize: px, fontSlot: fontSlot)
+        let dotG: BakedGlyph = atlas.glyph(codePoint: 46, pixelSize: px, fontSlot: fontSlot)
+        let ellW: f32 = (ellG.advance > 0.0 && ellG.pixelWidth > 0) ? (ellG.advance * invS) : (dotG.advance * invS * 3.0)
+        if ellW > safeMax {
+            return 0.0
+        }
+        let bodyBudget: f32 = safeMax - ellW
+        let bodyW: f32 = FontDraw.drawBytes(
+            dl, atlas, bytes, count: count, x: x, baselineY: baselineY,
+            fontSize: fontSize, rgba: rgba, scale: scale, fontSlot: fontSlot, maxWidth: bodyBudget
+        )
+        let drawnEll: f32 = FontDraw.emitEllipsis(dl, atlas, px: px, penX: x + bodyW, base: base, invS: invS, scale: scale, rgba: rgba, fontSlot: fontSlot)
+        bodyW + drawnEll
+    }
+
+    /// Draws a UTF-8 `Str` literal starting at `(x, baselineY)` with O(1) kerning & Retina snapping (zero heap alloc).
     pub static fun drawText(
         _ dl: DisplayList, _ atlas: FontAtlas, _ text: Str,
         x: f32, baselineY: f32, fontSize: f32, rgba: u32,
         scale: f32 = 2.0, fontSlot: u32 = 0, maxWidth: f32 = 100_000.0
     ) -> f32 {
         let src = text as *u8
-        var buf = Span<u8>(capacity: 256)
+        var buf = Span<u8>(stack: 256)
         var n: usize = 0
         for i in 0..256 {
             let b: u8 = unsafe { src[i] }
@@ -123,7 +214,7 @@ pub struct FontDraw: Sendable {
         2 + digits
     }
 
-    /// Formats an unsigned integer `value` into decimal ASCII inside `out`; returns byte count.
+    /// Formats an unsigned integer `value` into decimal ASCII inside `out`; returns byte count (zero heap alloc).
     pub static fun formatU32(_ value: u32, out: inout Span<u8>) -> usize {
         if out.count == 0 {
             return 0
@@ -132,7 +223,7 @@ pub struct FontDraw: Sendable {
             out[0] = 48
             return 1
         }
-        var rev = Span<u8>(capacity: 12)
+        var rev = Span<u8>(stack: 12)
         var n: usize = 0
         var v: u32 = value
         while v > 0 limit 12 {
@@ -148,8 +239,8 @@ pub struct FontDraw: Sendable {
     }
 }
 
-suite "FontDraw CodePoint & Unsigned Decimal Formatting" {
-    test "formatCodePoint formats BMP and SMP scalars and formatU32 formats decimal ASCII" {
+suite "FontDraw CodePoint, Unsigned Decimal Formatting & Truncation" {
+    test "formatCodePoint formats BMP/SMP scalars and formatU32 formats decimal ASCII zero-alloc" {
         var out = Span<u8>(stack: 12)
         let n1: usize = FontDraw.formatCodePoint(0x0041, &out)
         expect(n1 == 6 && out[0] == 'U' && out[1] == '+' && out[4] == '4' && out[5] == '1')

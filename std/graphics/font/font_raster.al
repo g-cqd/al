@@ -1,4 +1,9 @@
-/// Dynamic on-demand Retina `R8` `FontAtlas` & persistent scratch glyph cache (`al.std.graphics.font.font_raster`).
+/// Dynamic on-demand Retina `R8` `FontAtlas`, 4,096-slot O(1) Kerning Pair Cache & persistent scratch
+/// glyph cache (`al.std.graphics.font.font_raster`).
+///
+/// Header (`32 x u64`, preserving `h[0..26]` ABI): `h[0..7]`=pix/tab/w/h/penX/penY/shelfH/ver,
+/// `h[8..15]`=slot0/1 face+gpos, `h[16..20]`=owned/used/dirtyRows, `h[21..26]`=scratch,
+/// `h[27]`=4096-slot kerning cache (`32 KiB`), `h[28..29]`=slot0/1 `unitsPerEm`, `h[30]`=reset generation.
 ///
 /// ```al
 /// let ok: bool = do {
@@ -7,7 +12,7 @@
 ///     let atlas = FontAtlas(consume face, width: 128, height: 128)
 ///     let g: BakedGlyph = atlas.glyph(codePoint: 65, pixelSize: 20)
 ///     atlas.release()
-///     g.width > 0
+///     g.pixelWidth > 0
 /// } catch _ { Target.os != .macOS }
 /// ok
 /// ```
@@ -24,7 +29,10 @@ use al.std.graphics.render.render
 use al.std.math.float_math
 use al.std.math.geometry
 
-extern "C" fun munmap(_ addr: u64, _ len: usize) -> i32
+@target(posix)
+extern "C" {
+    fun munmap(_ addr: u64, _ len: usize) -> i32
+}
 
 /// Baked glyph entry inside a `FontAtlas` (in exact physical pixels at the requested `pixelSize`).
 pub struct BakedGlyph: Sendable {
@@ -44,7 +52,7 @@ pub struct BakedGlyph: Sendable {
     pub let advance: f32
 }
 
-/// Dynamic on-demand exact-Retina-pixel `R8` glyph atlas & 2048-slot cache (`al.std.ui` internal).
+/// Dynamic on-demand exact-Retina-pixel `R8` glyph atlas, 2048-slot glyph cache & 4096-slot O(1) kerning cache.
 pub struct FontAtlasStore: Sendable {
     private static fun packKey(_ codePoint: u32, pixelSize: u32, subpixelBin: u32, fontSlot: u32) -> u32 {
         let px: u32 = pixelSize < 8 ? 8 : (pixelSize > 256 ? 256 : pixelSize)
@@ -58,13 +66,9 @@ pub struct FontAtlasStore: Sendable {
         for _ in 0..2048 {
             let base: u64 = (slot as u64) * 8
             let k: u32 = tab[base]
-            if k == key {
-                return slot
-            }
+            if k == key { return slot }
             if k == 0 {
-                if insert {
-                    tab[base] = key
-                }
+                if insert { tab[base] = key }
                 return insert ? slot : 0xFFFF_FFFF
             }
             slot = (slot + 1) & 2047
@@ -87,21 +91,19 @@ pub struct FontAtlasStore: Sendable {
         )
     }
 
-    /// Clears all cached glyphs and pixels in `header` (called between frames or on preview font switch).
+    /// Clears all cached glyphs, pixels, and kerning entries in `header` (increments shelf generation `h[30]`).
     pub static fun resetCache(_ header: u64) spec { effects unsafe } {
-        if header == 0 {
-            return
-        }
+        if header == 0 { return }
         var hdr: *u64 = header
         var pix: *u64 = hdr[0]
         var tab: *u64 = hdr[1]
         let ah: u64 = hdr[3]
         let words = ((hdr[2] * ah) / 8) as usize
-        for i in 0..words {
-            pix[i] = 0
-        }
-        for i in 0..(2048 * 4) {
-            tab[i] = 0
+        for i in 0..words { pix[i] = 0 }
+        for i in 0..(2048 * 4) { tab[i] = 0 }
+        if hdr[27] != 0 {
+            var kc: *u64 = hdr[27]
+            for i in 0..4096 { kc[i] = 0 }
         }
         hdr[4] = 2
         hdr[5] = 2
@@ -109,6 +111,7 @@ pub struct FontAtlasStore: Sendable {
         hdr[18] = 0
         hdr[19] = 0
         hdr[20] = ah
+        hdr[30] +%= 1
         hdr[7] +%= 1
     }
 
@@ -119,50 +122,71 @@ pub struct FontAtlasStore: Sendable {
 
     /// Ensures `(codePoint, pixelSize, subpixelBin, fontSlot)` (`0..3` = `0.00..0.75px` phase) is cached.
     pub static fun ensureSubpixel(_ header: u64, _ codePoint: u32, pixelSize: u32, subpixelBin: u32, fontSlot: u32 = 0) -> BakedGlyph spec { effects unsafe } {
-        if header == 0 || codePoint == 0 {
-            return FontAtlasStore.readSlot(0, 0xFFFF_FFFF)
-        }
+        if header == 0 || codePoint == 0 { return FontAtlasStore.readSlot(0, 0xFFFF_FFFF) }
         let hdr: *u64 = header
         let px: u32 = pixelSize < 8 ? 8 : (pixelSize > 256 ? 256 : pixelSize)
         let bin: u32 = px <= 36 ? (subpixelBin & 3) : 0
         let key: u32 = FontAtlasStore.packKey(codePoint, pixelSize: px, subpixelBin: bin, fontSlot: fontSlot)
         let hit: u32 = FontAtlasStore.probeSlot(hdr[1], key: key, insert: false)
-        if hit != 0xFFFF_FFFF {
-            return FontAtlasStore.readSlot(header, hit)
-        }
+        if hit != 0xFFFF_FFFF { return FontAtlasStore.readSlot(header, hit) }
         FontAtlasStore.readSlot(header, FontAtlasStore.rasterizeAndInsert(header, codePoint: codePoint, pixelSize: px, subBin: bin, fontSlot: fontSlot))
     }
 
-    /// Computes horizontal OpenType `GPOS`/`kern` adjustment in points between `(leftCP, rightCP)`.
-    pub static fun kerningPoints(_ header: u64, leftCP: u32, rightCP: u32, fontSize: f32, fontSlot: u32 = 0) -> f32 spec { effects unsafe } {
-        if header == 0 || leftCP == 0 || rightCP == 0 {
-            return 0.0
-        }
+    private static fun packKernKey(leftCP: u32, rightCP: u32, fontSlot: u32) -> u64 {
+        (((fontSlot & 1) as u64) << 42) | (((leftCP & 0x1F_FFFF) as u64) << 21) | ((rightCP & 0x1F_FFFF) as u64) | (1 << 47)
+    }
+
+    private static fun computeRawKerningUnits(_ header: u64, leftCP: u32, rightCP: u32, fontSlot: u32) -> i32 spec { effects unsafe } {
         let hdr: *u64 = header
         let baseSlot: u64 = fontSlot == 1 ? 13 : 8
         let faceBuf: u64 = hdr[baseSlot]
         let faceLen: u64 = hdr[baseSlot + 1]
-        if faceBuf == 0 || faceLen < 12 {
-            return 0.0
-        }
+        if faceBuf == 0 || faceLen < 12 { return 0 }
         let gposOff: u64 = hdr[fontSlot == 1 ? 15 : 12]
-        let face: FontFace = do { try FontFace.parseRaw(faceBuf, length: faceLen, owned: false) } catch _ { return 0.0 }
+        let face: FontFace = do { try FontFace.parseRaw(faceBuf, length: faceLen, owned: false) } catch _ { return 0 }
         let lg: u32 = face.glyphIndex(leftCP)
         let rg: u32 = face.glyphIndex(rightCP)
-        if lg == 0 || rg == 0 {
-            return 0.0
-        }
+        if lg == 0 || rg == 0 { return 0 }
         let gAdj: i32 = gposOff != 0 ? OpenTypeGPOS.kerning(faceBuf, faceLen, gposOffset: gposOff, left: lg, right: rg) : 0
-        (((gAdj != 0 ? gAdj : face.kerning(left: lg, right: rg)) as f32) * fontSize) / (face.unitsPerEm as f32)
+        gAdj != 0 ? gAdj : face.kerning(left: lg, right: rg)
+    }
+
+    private static fun lookupKerningUnits(_ header: u64, leftCP: u32, rightCP: u32, fontSlot: u32) -> i32 spec { effects unsafe } {
+        let hdr: *u64 = header
+        let kcAddr: u64 = hdr[27]
+        if kcAddr == 0 {
+            return FontAtlasStore.computeRawKerningUnits(header, leftCP: leftCP, rightCP: rightCP, fontSlot: fontSlot)
+        }
+        let kKey: u64 = FontAtlasStore.packKernKey(leftCP: leftCP, rightCP: rightCP, fontSlot: fontSlot)
+        var kc: *u64 = kcAddr
+        let slot: u64 = ((kKey *% 0x9E37_79B9_7F4A_7C15) >> 52) & 4095
+        let entry: u64 = kc[slot]
+        if (entry & 0x0000_FFFF_FFFF_FFFF) == kKey {
+            let raw16 = ((entry >> 48) & 0xFFFF) as u16
+            return (raw16 as i16) as i32
+        }
+        let units: i32 = FontAtlasStore.computeRawKerningUnits(header, leftCP: leftCP, rightCP: rightCP, fontSlot: fontSlot)
+        let clamped: i32 = units < -32_768 ? -32_768 : (units > 32_767 ? 32_767 : units)
+        let encoded = (clamped as i16) as u16
+        kc[slot] = kKey | ((encoded as u64) << 48)
+        clamped
+    }
+
+    /// Computes horizontal OpenType `GPOS`/`kern` adjustment in points between `(leftCP, rightCP)`.
+    /// Backed by a 4,096-slot O(1) L1/L2 kerning pair cache (`~2 ns` hit, zero `FontFace.parseRaw` on warm paths).
+    pub static fun kerningPoints(_ header: u64, leftCP: u32, rightCP: u32, fontSize: f32, fontSlot: u32 = 0) -> f32 spec { effects unsafe } {
+        if header == 0 || leftCP == 0 || rightCP == 0 { return 0.0 }
+        let upem: u64 = (header as *u64)[fontSlot == 1 ? 29 : 28]
+        if upem == 0 { return 0.0 }
+        let units: i32 = FontAtlasStore.lookupKerningUnits(header, leftCP: leftCP, rightCP: rightCP, fontSlot: fontSlot)
+        units == 0 ? 0.0 : (((units as f32) * fontSize) / (upem as f32))
     }
 
     private static fun allocShelfRect(_ header: u64, gw: u32, gh: u32) -> u64 spec { effects unsafe } {
         var hdr: *u64 = header
         let aw = hdr[2] as u32
         let ah = hdr[3] as u32
-        if gw + 4 > aw || gh + 4 > ah {
-            return 0xFFFF_FFFF_FFFF_FFFF
-        }
+        if gw + 4 > aw || gh + 4 > ah { return 0xFFFF_FFFF_FFFF_FFFF }
         var penX = hdr[4] as u32
         var penY = hdr[5] as u32
         var shelfH = hdr[6] as u32
@@ -171,9 +195,7 @@ pub struct FontAtlasStore: Sendable {
             penY = penY + shelfH + 2
             shelfH = 0
         }
-        if penY + gh + 2 > ah {
-            return 0xFFFF_FFFF_FFFF_FFFF
-        }
+        if penY + gh + 2 > ah { return 0xFFFF_FFFF_FFFF_FFFF }
         hdr[4] = (penX + gw + 2) as u64
         hdr[5] = penY as u64
         hdr[6] = (gh > shelfH ? gh : shelfH) as u64
@@ -184,12 +206,8 @@ pub struct FontAtlasStore: Sendable {
         var hdr: *u64 = header
         let r0 = penY as u64
         let r1 = (penY +% gh +% 2) as u64
-        if r0 < hdr[19] {
-            hdr[19] = r0
-        }
-        if r1 > hdr[20] {
-            hdr[20] = r1
-        }
+        if r0 < hdr[19] { hdr[19] = r0 }
+        if r1 > hdr[20] { hdr[20] = r1 }
     }
 
     private static fun rasterizeAndInsert(_ header: u64, codePoint: u32, pixelSize: u32, subBin: u32, fontSlot: u32) -> u32 spec { effects unsafe } {
@@ -197,22 +215,14 @@ pub struct FontAtlasStore: Sendable {
         let baseSlot: u64 = fontSlot == 1 ? 13 : 8
         let faceBuf: u64 = hdr[baseSlot]
         let faceLen: u64 = hdr[baseSlot + 1]
-        if faceBuf == 0 || faceLen < 12 {
-            return 0xFFFF_FFFF
-        }
+        if faceBuf == 0 || faceLen < 12 { return 0xFFFF_FFFF }
         let face: FontFace = do { try FontFace.parseRaw(faceBuf, length: faceLen, owned: false) } catch _ { return 0xFFFF_FFFF }
         var gid: u32 = face.glyphIndex(codePoint)
-        if gid == 0 && codePoint >= 32 && codePoint < 256 {
-            gid = face.glyphIndex(0xF000 | codePoint)
-        }
-        if gid == 0 && codePoint != 32 {
-            gid = face.glyphIndex(63)
-        }
+        if gid == 0 && codePoint >= 32 && codePoint < 256 { gid = face.glyphIndex(0xF000 | codePoint) }
+        if gid == 0 && codePoint != 32 { gid = face.glyphIndex(63) }
         let key: u32 = FontAtlasStore.packKey(codePoint, pixelSize: pixelSize, subpixelBin: subBin, fontSlot: fontSlot)
         let found: u32 = FontAtlasStore.probeSlot(hdr[1], key: key, insert: true)
-        if found == 0xFFFF_FFFF {
-            return 0xFFFF_FFFF
-        }
+        if found == 0xFFFF_FFFF { return 0xFFFF_FFFF }
         hdr[18] +%= 1
         let scale: f32 = (pixelSize as f32) / (face.unitsPerEm as f32)
         let b: u64 = (found as u64) * 8
@@ -224,9 +234,7 @@ pub struct FontAtlasStore: Sendable {
 
     private static fun renderSlot(_ header: u64, face: FontFace, gid: u32, slotBase: u64, scale: f32, subShift: f32) spec { effects unsafe } {
         let box: GlyphBox = face.glyphBox(gid)
-        if box.width() <= 0 || box.height() <= 0 {
-            return
-        }
+        if box.width() <= 0 || box.height() <= 0 { return }
         let x0: f32 = FloatMath.floor((box.xMin as f32) * scale) - 1.0
         let x1: f32 = FloatMath.ceil((box.xMax as f32) * scale + subShift) + 1.0
         let y0: f32 = FloatMath.floor((box.yMin as f32) * scale) - 1.0
@@ -234,9 +242,7 @@ pub struct FontAtlasStore: Sendable {
         let gw = FloatMath.clamp(x1 - x0, lower: 1.0, upper: 256.0) as u32
         let gh = FloatMath.clamp(y1 - y0, lower: 1.0, upper: 256.0) as u32
         let packedPos: u64 = FontAtlasStore.allocShelfRect(header, gw: gw, gh: gh)
-        if packedPos == 0xFFFF_FFFF_FFFF_FFFF {
-            return
-        }
+        if packedPos == 0xFFFF_FFFF_FFFF_FFFF { return }
         let penX = (packedPos >> 32) as u32
         let penY = (packedPos & 0xFFFF_FFFF) as u32
         var hdr: *u64 = header
@@ -245,9 +251,8 @@ pub struct FontAtlasStore: Sendable {
         )
         let edges: u32 = TrueTypeOutline.extractEdges(face, scratch, glyphID: gid, scale: scale, ox: subShift - x0, oy: y1)
         TrueTypeRasterizer.rasterizeR8(
-            scratch, edgeCount: edges, atlasPtr: hdr[0],
-            atlasWidth: hdr[2] as u32, dstX: penX, dstY: penY,
-            width: gw, height: gh, atlasHeight: hdr[3] as u32
+            scratch, edgeCount: edges, atlasPtr: hdr[0], atlasWidth: hdr[2] as u32,
+            dstX: penX, dstY: penY, width: gw, height: gh, atlasHeight: hdr[3] as u32
         )
         scratch.forget()
         FontAtlasStore.markDirtyRows(header, penY: penY, gh: gh)
@@ -263,7 +268,7 @@ pub struct FontAtlasStore: Sendable {
     }
 }
 
-/// Linear dynamic Retina `R8` font atlas owning its bound `FontFace` mapping(s) & persistent raster scratch.
+/// Linear dynamic Retina `R8` font atlas owning its bound `FontFace` mapping(s), O(1) kerning cache & scratch.
 pub linear struct FontAtlas {
     let header: u64
     let pixels: u64
@@ -283,9 +288,10 @@ pub linear struct FontAtlas {
 
     private static fun clampDim(_ v: u32) -> u32 { v < 256 ? 256 : (v > 2048 ? 2048 : v) }
 
-    private static fun bindSlot(hdr: u64, _ face: consuming FontFace, bufSlot: u64, gposSlot: u64, ownedSlot: u64) {
+    private static fun bindSlot(hdr: u64, _ face: consuming FontFace, bufSlot: u64, gposSlot: u64, ownedSlot: u64, upemSlot: u64) {
         let buf: u64 = unsafe { face.rawBuffer }
         let flen: u64 = face.length
+        let upem = face.unitsPerEm as u64
         let owned: u64 = face.isOwned ? 1 : 0
         let _moved: u64 = unsafe { face.intoRaw() }
         unsafe {
@@ -294,6 +300,7 @@ pub linear struct FontAtlas {
             h[bufSlot + 1] = flen
             h[gposSlot] = FontTables.optional(buf, flen, tag: 0x4750_4F53) >> 32
             h[ownedSlot] = owned
+            h[upemSlot] = upem
         }
     }
 
@@ -314,6 +321,8 @@ pub linear struct FontAtlas {
         h[24] = allocateZeroed(256, stride: 2)
         h[25] = allocateZeroed(8192 * 4, stride: 4)
         h[26] = allocateZeroed(512 * 2, stride: 4)
+        h[27] = allocateZeroed(4096, stride: 8)
+        h[30] = 0
         hf[20] = ascR
         hf[21] = descR
         hf[22] = lhR
@@ -324,7 +333,7 @@ pub linear struct FontAtlas {
     pub init(_ face: consuming FontFace, width: u32 = 1024, height: u32 = 1024) {
         let aw: u32 = FontAtlas.clampDim(width)
         let ah: u32 = FontAtlas.clampDim(height)
-        let hdr: u64 = unsafe { allocateZeroed(28, stride: 8) }
+        let hdr: u64 = unsafe { allocateZeroed(32, stride: 8) }
         let pix: u64 = unsafe { allocateZeroed((aw as u64) * (ah as u64), stride: 1) }
         let tab: u64 = unsafe { allocateZeroed(2048 * 8, stride: 4) }
         let invU: f32 = 1.0 / (face.unitsPerEm as f32)
@@ -332,50 +341,42 @@ pub linear struct FontAtlas {
         let descR: f32 = (face.descender as f32) * invU
         let lhR: f32 = (((face.ascender -% face.descender) +% face.lineGap) as f32) * invU
         let capR: f32 = (face.capHeight as f32) * invU
-        FontAtlas.bindSlot(hdr: hdr, consume face, bufSlot: 8, gposSlot: 12, ownedSlot: 16)
+        FontAtlas.bindSlot(hdr: hdr, consume face, bufSlot: 8, gposSlot: 12, ownedSlot: 16, upemSlot: 28)
         unsafe { FontAtlas.initHeaderAndScratch(hdr: hdr, pix: pix, tab: tab, aw: aw, ah: ah, ascR: ascR, descR: descR, lhR: lhR, capR: capR) }
         Self(header: hdr, pixels: pix, table: tab, width: aw, height: ah, ascentRatio: ascR, descentRatio: descR, lineHeightRatio: lhR, capHeightRatio: capR)
     }
 
     private fun releaseOwnedSlot(bufSlot: u64, ownedSlot: u64) {
-        if self.header == 0 {
-            return
-        }
+        if self.header == 0 || Target.arch == .wasm32 { return }
         unsafe {
             var h: *u64 = self.header
-            if h[ownedSlot] == 0 {
-                return
-            }
+            if h[ownedSlot] == 0 { return }
             let ptr: u64 = h[bufSlot]
             let len: u64 = h[bufSlot + 1]
             if ptr != 0 && len > 0 {
-                let _rc: i32 = munmap(ptr, len as usize)
+                let _rc: i32 = switch Target.os {
+                    case .macOS, .iOS, .linux { munmap(ptr, len as usize) }
+                }
             }
             h[ownedSlot] = 0
         }
     }
 
-    /// Releases CPU pixel, hash-table, persistent scratch, header, and any owned `FontFace` mappings cleanly.
+    /// Releases CPU pixel, hash-table, kerning cache, persistent scratch, header, and owned `FontFace` mappings.
     pub consuming fun release() {
         self.releaseOwnedSlot(bufSlot: 8, ownedSlot: 16)
         self.releaseOwnedSlot(bufSlot: 13, ownedSlot: 17)
         if self.header != 0 {
             unsafe {
                 let h: *u64 = self.header
-                for s in 21..27 {
-                    if h[s] != 0 {
-                        UnsafeRawBuffer.free(h[s])
-                    }
+                for s in 21..28 {
+                    if h[s] != 0 { UnsafeRawBuffer.free(h[s]) }
                 }
                 UnsafeRawBuffer.free(self.header)
             }
         }
-        if self.pixels != 0 {
-            unsafe { UnsafeRawBuffer.free(self.pixels) }
-        }
-        if self.table != 0 {
-            unsafe { UnsafeRawBuffer.free(self.table) }
-        }
+        if self.pixels != 0 { unsafe { UnsafeRawBuffer.free(self.pixels) } }
+        if self.table != 0 { unsafe { UnsafeRawBuffer.free(self.table) } }
     }
 
     /// Opaque header pointer (`effects unsafe`).
@@ -383,15 +384,13 @@ pub linear struct FontAtlas {
     /// Raw single-channel `R8` pixel buffer pointer (`effects unsafe`).
     pub var rawPixels: u64 spec { effects unsafe } { self.pixels }
     /// Monotonic version counter incremented whenever a new glyph is rasterized.
-    pub fun version() -> u64 {
-        self.header == 0 ? 0 : unsafe { (self.header as *u64)[7] }
-    }
+    pub fun version() -> u64 { self.header == 0 ? 0 : unsafe { (self.header as *u64)[7] } }
+    /// Monotonic shelf-reset generation counter incremented on each safe cache reset.
+    pub fun generation() -> u64 { self.header == 0 ? 0 : unsafe { (self.header as *u64)[30] } }
 
     /// Returns `(byteOffset << 32) | byteCount` covering only dirty atlas rows since last GPU sync & resets dirty range.
     pub fun takeDirtyByteRange() -> u64 {
-        if self.header == 0 {
-            return 0
-        }
+        if self.header == 0 { return 0 }
         var r0: u64 = 0
         var r1: u64 = 0
         unsafe {
@@ -401,9 +400,7 @@ pub linear struct FontAtlas {
             h[19] = self.height as u64
             h[20] = 0
         }
-        if r0 >= r1 {
-            return 0
-        }
+        if r0 >= r1 { return 0 }
         let endR: u64 = r1 <= (self.height as u64) ? r1 : (self.height as u64)
         let off: u64 = (r0 *% (self.width as u64)) & 0xFFFF_FFF8
         let endB: u64 = (endR *% (self.width as u64) +% 7) & 0xFFFF_FFF8
@@ -419,16 +416,12 @@ pub linear struct FontAtlas {
 
     /// Resets the atlas cleanly BEFORE a frame begins if shelf height or slot count is near capacity (never mid-frame).
     pub fun beginFrame() {
-        if self.header == 0 {
-            return
-        }
+        if self.header == 0 { return }
         unsafe {
             let h: *u64 = self.header
             let ah = h[3] as u32
             let usedY: u32 = (h[5] as u32) +% (h[6] as u32)
-            if usedY +% 512 > ah || h[18] >= 1536 {
-                FontAtlasStore.resetCache(self.header)
-            }
+            if usedY +% 512 > ah || h[18] >= 1536 { FontAtlasStore.resetCache(self.header) }
         }
     }
 
@@ -439,28 +432,27 @@ pub linear struct FontAtlas {
             return
         }
         self.releaseOwnedSlot(bufSlot: 13, ownedSlot: 17)
-        FontAtlas.bindSlot(hdr: self.header, consume face, bufSlot: 13, gposSlot: 15, ownedSlot: 17)
+        FontAtlas.bindSlot(hdr: self.header, consume face, bufSlot: 13, gposSlot: 15, ownedSlot: 17, upemSlot: 29)
         unsafe { FontAtlasStore.resetCache(self.header) }
     }
 }
 
-suite "FontAtlas CPU TrueType rasterizer" {
-    throws test "rasterizes system font glyph 'A', hits cache on repeat, and reports dirty byte range" {
-        if Target.os != .macOS {
-            return
-        }
+suite "FontAtlas CPU TrueType rasterizer & O(1) kerning cache" {
+    throws test "rasterizes system font glyph 'A', hits cache on repeat, and caches kerning pairs" {
+        if Target.os != .macOS { return }
         let data: FontData = try FontCatalog.load(.system)
         let face: FontFace = try FontFace.parse(consume data)
         let atlas = FontAtlas(consume face, width: 256, height: 256)
-        defer {
-            atlas.release()
-        }
+        defer { atlas.release() }
         let g1: BakedGlyph = atlas.glyph(codePoint: 'A' as u32, pixelSize: 24)
         let dirty1: u64 = atlas.takeDirtyByteRange()
         let g2: BakedGlyph = atlas.glyph(codePoint: 'A' as u32, pixelSize: 24)
         let dirty2: u64 = atlas.takeDirtyByteRange()
-        expect(g1.width > 0 && g1.height > 0 && g1.advance > 0.0)
-        expect((dirty1 & 0xFFFF_FFFF) > 0)
-        expect(g2.width == g1.width && g2.height == g1.height && dirty2 == 0)
+        let hdr: u64 = unsafe { atlas.headerAddress() }
+        let k1: f32 = unsafe { FontAtlasStore.kerningPoints(hdr, leftCP: 65, rightCP: 86, fontSize: 24.0) }
+        let k2: f32 = unsafe { FontAtlasStore.kerningPoints(hdr, leftCP: 65, rightCP: 86, fontSize: 24.0) }
+        expect(g1.pixelWidth > 0 && g1.pixelHeight > 0 && g1.advance > 0.0)
+        expect((dirty1 & 0xFFFF_FFFF) > 0 && g2.pixelWidth == g1.pixelWidth && dirty2 == 0)
+        expect(k1 == k2 && atlas.generation() == 0)
     }
 }

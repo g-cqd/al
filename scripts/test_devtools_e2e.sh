@@ -2124,6 +2124,33 @@ else
 fi
 }
 
+run_test_66() {
+    local TMP="$BASE_TMP/t_66"
+    local RES_FILE="$BASE_TMP/res_66.txt"
+    mkdir -p "$TMP"
+# 66. Wave 67 Permanent Gate (`t989`): AAPCS64 HFA value-struct C11 ABI & `al ffi bindgen --c-header` `typedef struct`
+#     (`t_ffi_hfa_and_typedef_bindgen` 3/3), 42/42 BSOTA-48 closure (`t_pqc_real_cert_ct` 4/4 + live `-O3 --cert-ct`
+#     on BOTH ARM64 and x86-64 across all 6 PQC CT entrypoints incl. `AEGIS256.sealBlock32Reg`/`openBlock32Reg`),
+#     and `NativeWindow.setVisible` formal verification (`al verify --auto std/ui/window/window.al`)!
+local o_hfa="" o_pqc="" o_arm="" o_x64="" o_win=""
+if o_hfa="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_ffi_hfa_and_typedef_bindgen.al 2>&1)" \
+    && printf '%s\n' "$o_hfa" | grep -q '^al test: 3/3$' \
+    && o_pqc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_pqc_real_cert_ct.al 2>&1)" \
+    && printf '%s\n' "$o_pqc" | grep -q '^al test: 4/4$' \
+    && o_arm="$(cd "$ROOT" && "$AL_BIN" build --emit=obj -O3 --auto --cert-ct compiler/tests/t_pqc_real_cert_ct.al -o "$TMP/ct_arm64.o" 2>&1)" \
+    && printf '%s\n' "$o_arm" | grep -q 'CERTIFIED' \
+    && printf '%s\n' "$o_arm" | grep -q '0 violations' \
+    && o_x64="$(cd "$ROOT" && "$AL_BIN" build --emit=obj -O3 --auto --target x86_64 --cert-ct compiler/tests/t_pqc_real_cert_ct.al -o "$TMP/ct_x86_64.o" 2>&1)" \
+    && printf '%s\n' "$o_x64" | grep -q 'CERTIFIED' \
+    && printf '%s\n' "$o_x64" | grep -q '0 violations' \
+    && o_win="$(cd "$ROOT" && "$AL_BIN" verify --auto std/ui/window/window.al 2>&1)" \
+    && printf '%s\n' "$o_win" | grep -q '0 errors'; then
+    ok "66. Wave 67 gate (AAPCS64 HFA + bindgen typedef struct 3/3, 6/6 PQC CT entrypoints CERTIFIED on ARM64+x86_64 4/4, NativeWindow.setVisible verified) passes"
+else
+    fail "66. Wave 67 gate failed: hfa=$o_hfa pqc=$o_pqc arm=$o_arm x64=$o_x64 win=$o_win"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2208,7 +2235,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2252,7 +2279,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 65); do
+for tid in $(seq 1 66); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2270,4 +2297,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 65 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 66 ]]

@@ -13,6 +13,7 @@ proven mod al.std.ui.window.platform_kit
 use al.std.graphics.render.window_style
 use al.std.math.float_math
 use al.std.ui.window.render_backend
+use al.std.ui.window.window_backdrop
 
 /// Underlying native UI toolkit targeted by a scene or view.
 pub enum NativeToolkit {
@@ -125,6 +126,11 @@ pub enum WindowChromeStyle {
     case unifiedCompact
     case borderless
     case hudPanel
+    /// Modern chromeless full-bleed window (`FullSizeContentView | Titled | Closable | Miniaturizable | Resizable`,
+    /// transparent titlebar, hidden title, `NSTitlebarSeparatorStyleNone`, native traffic lights preserved).
+    case chromeless
+    /// Traditional opaque titlebar window (`Titled | Closable | Miniaturizable | Resizable`).
+    case standard
 }
 
 /// Safe-area or layout edge insets in logical points (NaN-sanitized, non-negative).
@@ -245,10 +251,8 @@ pub struct PlatformKit: Sendable {
     } {
         let resBit: u64 = resizable ? 8 : 0
         switch chrome {
-            case .automatic { 1 | 2 | 4 | resBit }
-            case .titleBar { 1 | 2 | 4 | resBit }
-            case .hiddenTitleBar { 1 | 2 | 4 | resBit | 32_768 }
-            case .unifiedCompact { 1 | 2 | 4 | resBit | 32_768 }
+            case .automatic, .titleBar, .standard { 1 | 2 | 4 | resBit }
+            case .hiddenTitleBar, .unifiedCompact, .chromeless { 1 | 2 | 4 | resBit | 32_768 }
             case .borderless { resBit }
             case .hudPanel { 1 | 2 | resBit | 8_192 | 32_768 }
         }
@@ -257,17 +261,37 @@ pub struct PlatformKit: Sendable {
     /// Returns `true` when `chrome` requests a transparent titlebar merged into the content view.
     pub static fun usesTransparentTitlebar(_ chrome: WindowChromeStyle) -> bool {
         switch chrome {
-            case .hiddenTitleBar { true }
-            case .unifiedCompact { true }
-            case .hudPanel { true }
+            case .chromeless, .hiddenTitleBar, .unifiedCompact, .hudPanel { true }
             default { false }
         }
+    }
+
+    /// Returns `true` when `chrome` hides the 1pt AppKit titlebar hairline (`NSTitlebarSeparatorStyleNone = 1`).
+    pub static fun usesNoTitlebarSeparator(_ chrome: WindowChromeStyle) -> bool {
+        PlatformKit.usesTransparentTitlebar(chrome)
+    }
+
+    /// Resolves `mode` against host capabilities (`hasLiquidGlass` on macOS 26+) and live `reduceTransparency`.
+    pub static fun resolveMaterialMode(_ mode: WindowMaterialMode, hasLiquidGlass: bool, reduceTransparency: bool) -> WindowMaterialMode
+    spec { effects no_alloc, no_recursion } {
+        mode.resolved(hasLiquidGlass: hasLiquidGlass, reduceTransparency: reduceTransparency)
+    }
+
+    /// Builds a `WindowStyle` for `mode` respecting macOS 26 Glass availability and live Reduce Transparency.
+    pub static fun windowStyleForMaterialMode(
+        _ mode: WindowMaterialMode, hasLiquidGlass: bool, reduceTransparency: bool,
+        clearGlass: bool = false, tintRGBA: u32 = 0, opaqueRGBA: u32 = 0x1013_1CFF
+    ) -> WindowStyle {
+        mode.toWindowStyle(
+            hasLiquidGlass: hasLiquidGlass, reduceTransparency: reduceTransparency,
+            clearGlass: clearGlass, tintRGBA: tintRGBA, opaqueRGBA: opaqueRGBA
+        )
     }
 
     /// Translates strongly-typed `MaterialStyle` into a hardware `WindowStyle` backdrop recipe.
     pub static fun windowStyleFromMaterial(_ style: MaterialStyle, tintRGBA: u32 = 0) -> WindowStyle {
         switch style {
-            case .none { WindowStyle.opaque(backgroundRGBA: tintRGBA == 0 ? 0x1013_1CFF : tintRGBA) }
+            case .none { WindowStyle.opaque(rgba: tintRGBA == 0 ? 0x1013_1CFF : tintRGBA) }
             default {
                 WindowStyle.material(PlatformKit.appKitVisualEffectMaterial(style), tintRGBA: tintRGBA)
             }
@@ -279,27 +303,23 @@ pub struct PlatformKit: Sendable {
         switch style {
             case .regular { WindowStyle.liquidGlass(clear: false, tintRGBA: tintRGBA) }
             case .clear { WindowStyle.liquidGlass(clear: true, tintRGBA: tintRGBA) }
-            case .identity { WindowStyle.opaque(backgroundRGBA: tintRGBA == 0 ? 0x1013_1CFF : tintRGBA) }
+            case .identity { WindowStyle.opaque(rgba: tintRGBA == 0 ? 0x1013_1CFF : tintRGBA) }
         }
     }
 }
 
 suite "al.std.ui.window.platform_kit typed AppKit/UIKit/NSKit vocabulary" {
-    test "chrome masks, material mappings, glass styles and dynamic type ratios match Apple SDK" {
-        let stdMask: u64 = PlatformKit.appKitStyleMask(.automatic, resizable: true)
-        let hidMask: u64 = PlatformKit.appKitStyleMask(.hiddenTitleBar, resizable: true)
+    test "chrome masks, material modes, glass styles and dynamic type ratios match Apple SDK" {
+        let stdMask: u64 = PlatformKit.appKitStyleMask(.standard, resizable: true)
+        let chrMask: u64 = PlatformKit.appKitStyleMask(.chromeless, resizable: true)
         let wsMat: WindowStyle = PlatformKit.windowStyleFromMaterial(.ultraThin)
         let wsGlass: WindowStyle = PlatformKit.windowStyleFromGlass(.clear)
-        let scaleLarge: f32 = PlatformKit.dynamicTypeScale(.large)
-        let scaleA3: f32 = PlatformKit.dynamicTypeScale(.accessibility3)
-        expect(stdMask == 15)
-        expect(hidMask == 32_783)
-        expect(PlatformKit.usesTransparentTitlebar(.hiddenTitleBar))
-        expect(!PlatformKit.usesTransparentTitlebar(.titleBar))
-        expect(wsMat.kind == WindowMaterialKind.systemMaterial)
-        expect(wsGlass.kind == WindowMaterialKind.liquidGlass)
-        expect(PlatformKit.uiKitBlurEffectStyle(.ultraThin) == 11)
-        expect(FloatMath.isApproximatelyEqual(scaleLarge, 1.0, tolerance: 0.001))
-        expect(scaleA3 > 2.0)
+        expect(stdMask == 15 && chrMask == 32_783 && PlatformKit.usesTransparentTitlebar(.chromeless) && PlatformKit.usesNoTitlebarSeparator(.chromeless) && !PlatformKit.usesTransparentTitlebar(.standard))
+        expect(PlatformKit.resolveMaterialMode(WindowMaterialMode.automatic, hasLiquidGlass: true, reduceTransparency: false) == WindowMaterialMode.liquidGlass)
+        expect(PlatformKit.resolveMaterialMode(WindowMaterialMode.automatic, hasLiquidGlass: false, reduceTransparency: false) == WindowMaterialMode.appleMaterial)
+        expect(PlatformKit.resolveMaterialMode(WindowMaterialMode.liquidGlass, hasLiquidGlass: true, reduceTransparency: true) == WindowMaterialMode.opaque)
+        expect(PlatformKit.resolveMaterialMode(WindowMaterialMode.appleMaterial, hasLiquidGlass: true, reduceTransparency: false) == WindowMaterialMode.appleMaterial)
+        expect(wsMat.kind == WindowMaterialKind.systemMaterial && wsGlass.kind == WindowMaterialKind.liquidGlass)
+        expect(PlatformKit.uiKitBlurEffectStyle(.ultraThin) == 11 && FloatMath.isApproximatelyEqual(PlatformKit.dynamicTypeScale(.large), 1.0, tolerance: 0.001) && PlatformKit.dynamicTypeScale(.accessibility3) > 2.0)
     }
 }

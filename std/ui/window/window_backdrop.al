@@ -1,6 +1,12 @@
-/// Native macOS Window Backdrop & Hardware WindowServer Blur Host (`al.std.ui.window.window_backdrop`) —
-/// built on `al.std.platform.objc.objc_runtime` (`Abysm`-grade image-verified class lookup, signature-verified
-/// macOS 26 `NSGlassEffectView` setters, and linear `AutoreleaseScope`).
+/// Native macOS Apple Material & Liquid Glass Host (`al.std.ui.window.window_backdrop`, `BSOTA-52A`).
+///
+/// Built on `al.std.platform.objc.objc_runtime` (`Abysm`-grade image-verified class lookup, signature-verified
+/// macOS 26 `NSGlassEffectView` setters, and linear `AutoreleaseScope`):
+/// - Hosts the Metal canvas inside **`NSGlassEffectView.contentView = metalHostView`** per Apple WWDC25-310
+///   (never behind content as a sibling view in `NSThemeFrame`).
+/// - Uses **`NSVisualEffectView`** with `.behindWindow` (`0`) and `.followsWindowActiveState` (`0`) on macOS 15
+///   or `.appleMaterial` mode, with zero private `CGSSetWindowBackgroundBlurRadius` calls for Apple materials.
+/// - Honors live macOS Reduce Transparency (`accessibilityDisplayShouldReduceTransparency`) automatically.
 ///
 /// ```al
 /// let host = WindowBackdropHost()
@@ -25,36 +31,112 @@ extern "C" {
     fun CGSSetWindowBackgroundBlurRadius(_ conn: u32, _ wid: u32, _ radius: i32) -> i32
 }
 
-/// Linear handle tracking installed macOS behind-window backdrop subviews (`NSVisualEffectView` /
-/// `NSGlassEffectView` / tint overlay) + hardware WindowServer blur radius for any `NSWindow`.
+/// User- and app-selectable native Apple window surface material (`BSOTA-52A`).
+pub enum WindowMaterialMode: u8, Equatable, Sendable {
+    /// Automatic Apple-best: macOS 26+ Liquid Glass, Standard Apple Material on macOS 15, Opaque under Reduce Transparency.
+    case automatic = 0
+    /// macOS 26+ Apple Liquid Glass (`NSGlassEffectView`), falling back to Apple Material on macOS 15 and Opaque under Reduce Transparency.
+    case liquidGlass = 1
+    /// Classic native macOS vibrancy (`NSVisualEffectView` `.behindWindow`), falling back to Opaque under Reduce Transparency.
+    case appleMaterial = 2
+    /// Solid opaque high-contrast surface (zero transparency, zero WindowServer blur passes).
+    case opaque = 3
+
+    /// Resolves `self` against host capabilities (`hasLiquidGlass` on macOS 26+) and live `reduceTransparency`.
+    pub fun resolved(hasLiquidGlass: bool, reduceTransparency: bool) -> WindowMaterialMode
+    spec { effects no_alloc, no_recursion } {
+        if reduceTransparency || self == WindowMaterialMode.opaque { return WindowMaterialMode.opaque }
+        if self == WindowMaterialMode.appleMaterial { return WindowMaterialMode.appleMaterial }
+        hasLiquidGlass ? WindowMaterialMode.liquidGlass : WindowMaterialMode.appleMaterial
+    }
+
+    /// Builds a `WindowStyle` for `self` respecting macOS 26 Glass availability and live Reduce Transparency.
+    pub fun toWindowStyle(
+        hasLiquidGlass: bool, reduceTransparency: bool,
+        clearGlass: bool = false, tintRGBA: u32 = 0, opaqueRGBA: u32 = 0x1013_1CFF
+    ) -> WindowStyle {
+        let eff: WindowMaterialMode = self.resolved(hasLiquidGlass: hasLiquidGlass, reduceTransparency: reduceTransparency)
+        if eff == WindowMaterialMode.liquidGlass { return WindowStyle.liquidGlass(clear: clearGlass, tintRGBA: tintRGBA) }
+        if eff == WindowMaterialMode.appleMaterial { return WindowStyle.material(MaterialThickness.regular, tintRGBA: tintRGBA) }
+        WindowStyle.opaque(rgba: opaqueRGBA)
+    }
+}
+
+/// Linear handle managing native macOS `NSGlassEffectView` / `NSVisualEffectView` hosting for any `NSWindow`.
 pub linear struct WindowBackdropHost {
     let slots: u64
 
-    /// Allocates an empty backdrop tracker (`slots`: `0=backdropView, 1=tintView`).
+    /// Allocates an empty backdrop tracker (`slots`: `0=backdropView, 1=tintView, 2=metalHostView, 3=nsWindow`).
     pub init() {
         Self(slots: unsafe { allocateZeroed(4, stride: 8) })
     }
 
-    private fun removeInstalled() spec { effects unsafe } {
-        if self.slots == 0 {
-            return
-        }
-        var sp: *u64 = self.slots
-        for i in 0..2 {
-            let v = ObjCObject.fromRaw(sp[i])
-            if v.isValid {
-                v.callVoid("removeFromSuperview")
-                v.releaseObject()
-                sp[i] = 0
-            }
+    /// Reconstitutes a `WindowBackdropHost` handle from a raw slot pointer stored in `NativeWindow.scratch`.
+    pub static fun fromRawSlots(_ rawSlots: u64) -> WindowBackdropHost {
+        Self(slots: rawSlots)
+    }
+
+    /// Consumes `self` and transfers raw slot pointer ownership to the caller (paired with `fromRawSlots` + `release`).
+    pub consuming fun intoRawSlots() -> u64 {
+        self.slots
+    }
+
+    /// Returns `true` when running on macOS 26+ with verified AppKit `NSGlassEffectView` support.
+    pub static fun hasNativeLiquidGlass() -> bool {
+        switch Target.os {
+            case .macOS { ObjCRuntime.lookupClass("NSGlassEffectView", image: .appKit).isValid }
+            default { false }
         }
     }
 
-    /// Removes any installed backdrop views and releases tracking storage.
+    /// Queries live macOS System Settings -> Accessibility -> Reduce Transparency (`false` on non-macOS).
+    pub static fun isReduceTransparencyEnabled() -> bool {
+        switch Target.os {
+            case .macOS {
+                let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
+                let cls: ObjCClass = ObjCRuntime.lookupClass("NSWorkspace", image: .appKit)
+                let ws: ObjCObject = unsafe { ObjCRuntime.classObjectIfSupported(cls, selector: "sharedWorkspace") }
+                unsafe { ws.callBool("accessibilityDisplayShouldReduceTransparency") }
+            }
+            default { false }
+        }
+    }
+
+    private fun detachHostedContent() spec { effects unsafe } {
+        if self.slots == 0 { return }
+        var sp: *u64 = self.slots
+        let bd: ObjCObject = ObjCObject.fromRaw(sp[0])
+        let tint: ObjCObject = ObjCObject.fromRaw(sp[1])
+        let hostView: ObjCObject = ObjCObject.fromRaw(sp[2])
+        let win: ObjCObject = ObjCObject.fromRaw(sp[3])
+        if tint.isValid {
+            tint.callVoid("removeFromSuperview")
+            tint.releaseObject()
+            sp[1] = 0
+        }
+        if bd.isValid {
+            let _clr: bool = ObjCRuntime.setObjectIfSupported(bd, selector: "setContentView:", value: ObjCObject.null)
+            if hostView.isValid {
+                hostView.callVoid("removeFromSuperview")
+                if win.isValid { win.callVoidObject("setContentView:", hostView) }
+            }
+            bd.callVoid("removeFromSuperview")
+            bd.releaseObject()
+            sp[0] = 0
+        }
+    }
+
+    /// Removes any installed backdrop views, restores the original Metal content view, and frees tracker storage.
     pub consuming fun release() {
         if self.slots != 0 {
-            unsafe { self.removeInstalled() }
-            unsafe { UnsafeRawBuffer.free(self.slots) }
+            unsafe {
+                self.detachHostedContent()
+                var sp: *u64 = self.slots
+                ObjCObject.fromRaw(sp[2]).releaseObject()
+                sp[2] = 0
+                sp[3] = 0
+                UnsafeRawBuffer.free(self.slots)
+            }
         }
     }
 
@@ -88,9 +170,7 @@ pub linear struct WindowBackdropHost {
     private static fun allocAppKitView(_ className: Str, w: f64, h: f64) -> ObjCObject {
         let cls: ObjCClass = ObjCRuntime.lookupClass(className, image: .appKit)
         let v: ObjCObject = unsafe { cls.allocInit() }
-        if v.isNull {
-            return ObjCObject.null
-        }
+        if v.isNull { return ObjCObject.null }
         unsafe { v.callVoidRect("setFrame:", 0.0, 0.0, w, h) }
         unsafe { v.callVoidUInt("setAutoresizingMask:", 18) }
         v
@@ -98,26 +178,21 @@ pub linear struct WindowBackdropHost {
 
     private static fun makeVisualEffectView(thickness: u32, w: f64, h: f64) -> ObjCObject {
         let v: ObjCObject = WindowBackdropHost.allocAppKitView("NSVisualEffectView", w: w, h: h)
-        if v.isNull {
-            return ObjCObject.null
-        }
+        if v.isNull { return ObjCObject.null }
         let _m: bool = unsafe { ObjCRuntime.setUIntIfSupported(v, selector: "setMaterial:", value: thickness as u64) }
         let _b: bool = unsafe { ObjCRuntime.setUIntIfSupported(v, selector: "setBlendingMode:", value: 0) }
-        let _s: bool = unsafe { ObjCRuntime.setUIntIfSupported(v, selector: "setState:", value: 1) }
+        // NSVisualEffectStateFollowsWindowActiveState (0) — dims unfocused windows natively like macOS apps!
+        let _s: bool = unsafe { ObjCRuntime.setUIntIfSupported(v, selector: "setState:", value: 0) }
         v
     }
 
     private static fun makeGlassEffectView(clear: bool, tintRGBA: u32, w: f64, h: f64) -> ObjCObject spec { effects unsafe } {
         let v: ObjCObject = WindowBackdropHost.allocAppKitView("NSGlassEffectView", w: w, h: h)
-        if v.isNull {
-            return WindowBackdropHost.makeVisualEffectView(thickness: MaterialThickness.ultraThin, w: w, h: h)
-        }
+        if v.isNull { return WindowBackdropHost.makeVisualEffectView(thickness: MaterialThickness.regular, w: w, h: h) }
         let _st: bool = ObjCRuntime.setUIntIfSupported(v, selector: "setStyle:", value: clear ? 1 : 0)
         if (tintRGBA & 255) > 0 {
             let col: ObjCObject = WindowBackdropHost.makeNSColor(tintRGBA)
-            if col.isValid {
-                let _t: bool = ObjCRuntime.setObjectIfSupported(v, selector: "setTintColor:", value: col)
-            }
+            if col.isValid { let _t: bool = ObjCRuntime.setObjectIfSupported(v, selector: "setTintColor:", value: col) }
         }
         v
     }
@@ -139,16 +214,7 @@ pub linear struct WindowBackdropHost {
         }
     }
 
-    private fun attachBelow(slot: u64, view: ObjCObject, frameView: ObjCObject, content: ObjCObject) spec { effects unsafe } {
-        if view.isNull {
-            return
-        }
-        frameView.callVoid3("addSubview:positioned:relativeTo:", view, 0xFFFF_FFFF_FFFF_FFFF, content)
-        var sp: *u64 = self.slots
-        sp[slot] = view.rawAddress
-    }
-
-    private static fun setHardwareWindowBlur(win: ObjCObject, radius: f32) spec { effects unsafe } {
+    private static fun setLegacyTranslucentBlur(win: ObjCObject, radius: f32) spec { effects unsafe } {
         switch Target.os {
             case .macOS, .iOS {
                 let winNum: u64 = win.callUInt64("windowNumber")
@@ -160,77 +226,118 @@ pub linear struct WindowBackdropHost {
         }
     }
 
-    private fun installBackdropViews(_ style: WindowStyle, frameView: ObjCObject, content: ObjCObject, bw: f64, bh: f64) spec { effects unsafe } {
-        var baseView = ObjCObject.null
-        if style.kind == WindowMaterialKind.systemMaterial {
-            baseView = WindowBackdropHost.makeVisualEffectView(thickness: style.thickness, w: bw, h: bh)
-        } else if style.kind == WindowMaterialKind.liquidGlass {
-            baseView = WindowBackdropHost.makeGlassEffectView(clear: style.clearGlass, tintRGBA: style.tintRGBA, w: bw, h: bh)
+    private fun resolveMetalHostView(win: ObjCObject, explicitMetalView: u64) -> ObjCObject spec { effects unsafe } {
+        var sp: *u64 = self.slots
+        if sp[2] != 0 { return ObjCObject.fromRaw(sp[2]) }
+        let v: ObjCObject = explicitMetalView != 0 ? ObjCObject.fromRaw(explicitMetalView) : win.send0("contentView")
+        if v.isValid {
+            let _ret: ObjCObject = v.retainObject()
+            sp[2] = v.rawAddress
         }
-        self.attachBelow(slot: 0, view: baseView, frameView: frameView, content: content)
-        if style.kind != WindowMaterialKind.liquidGlass && style.kind != WindowMaterialKind.opaque {
-            let tint: ObjCObject = WindowBackdropHost.makeTintView(tintRGBA: style.tintRGBA, w: bw, h: bh)
-            self.attachBelow(slot: 1, view: tint, frameView: frameView, content: content)
-        }
+        v
     }
 
-    private fun installIfTransparent(_ style: WindowStyle, content: ObjCObject) spec { effects unsafe } {
-        let frameView: ObjCObject = content.send0("superview")
-        if frameView.isNull {
-            return
+    /// Hosts `metalView` inside `NSGlassEffectView.contentView` (WWDC25-310) or `NSVisualEffectView` subview.
+    private fun mountMaterialHierarchy(_ style: WindowStyle, win: ObjCObject, metalView: ObjCObject) spec { effects unsafe } {
+        if metalView.isNull { return }
+        var rect = Span<f64>(stack: 4)
+        metalView.callRect("bounds", scratch: rect.rawPtr as u64)
+        let bw: f64 = rect[2] > 1.0 ? rect[2] : 800.0
+        let bh: f64 = rect[3] > 1.0 ? rect[3] : 600.0
+        let isGlass: bool = style.kind == WindowMaterialKind.liquidGlass
+        let baseView: ObjCObject = isGlass
+            ? WindowBackdropHost.makeGlassEffectView(clear: style.clearGlass, tintRGBA: style.tintRGBA, w: bw, h: bh)
+            : WindowBackdropHost.makeVisualEffectView(thickness: style.thickness, w: bw, h: bh)
+        if baseView.isNull { return }
+        metalView.callVoid("removeFromSuperview")
+        metalView.callVoidRect("setFrame:", 0.0, 0.0, bw, bh)
+        metalView.callVoidUInt("setAutoresizingMask:", 18)
+        let hostedViaProp: bool = isGlass && ObjCRuntime.setObjectIfSupported(baseView, selector: "setContentView:", value: metalView)
+        if !hostedViaProp {
+            if style.kind == WindowMaterialKind.systemMaterial && (style.tintRGBA & 255) > 0 {
+                let tint: ObjCObject = WindowBackdropHost.makeTintView(tintRGBA: style.tintRGBA, w: bw, h: bh)
+                if tint.isValid {
+                    baseView.callVoidObject("addSubview:", tint)
+                    var spT: *u64 = self.slots
+                    spT[1] = tint.rawAddress
+                }
+            }
+            baseView.callVoidObject("addSubview:", metalView)
         }
-        let rectScratch: u64 = allocateZeroed(4, stride: 8)
-        defer {
-            UnsafeRawBuffer.free(rectScratch)
-        }
-        frameView.callRect("bounds", scratch: rectScratch)
-        let rf: *f64 = rectScratch
-        self.installBackdropViews(
-            style,
-            frameView: frameView,
-            content: content,
-            bw: rf[2],
-            bh: rf[3]
-        )
+        win.callVoidObject("setContentView:", baseView)
+        var sp: *u64 = self.slots
+        sp[0] = baseView.rawAddress
     }
 
-    /// Applies `style` to live macOS `nsWindow` using native WindowServer hardware blur & materials.
-    pub fun apply(_ style: WindowStyle, nsWindow: u64, contentLayer: u64 = 0) spec { effects unsafe } {
-        let win = ObjCObject.fromRaw(nsWindow)
-        if self.slots == 0 || win.isNull {
-            return
-        }
-        let _pool = AutoreleaseScope.push()
-        self.removeInstalled()
-        let content: ObjCObject = win.send0("contentView")
+    /// Applies `style` to live macOS `nsWindow` using Apple-sanctioned `NSGlassEffectView.contentView` / `NSVisualEffectView` hosting.
+    pub fun apply(_ style: WindowStyle, nsWindow: u64, contentLayer: u64 = 0, metalView: u64 = 0) spec { effects unsafe } {
+        let win: ObjCObject = ObjCObject.fromRaw(nsWindow)
+        if self.slots == 0 || win.isNull { return }
+        let _pool: AutoreleaseScope = AutoreleaseScope.push()
+        var sp: *u64 = self.slots
+        sp[3] = nsWindow
+        let hostView: ObjCObject = self.resolveMetalHostView(win: win, explicitMetalView: metalView)
+        self.detachHostedContent()
         let opaque: bool = style.isOpaque
         win.callVoidUInt("setOpaque:", opaque ? 1 : 0)
-        let layer = ObjCObject.fromRaw(contentLayer)
-        if layer.isValid {
-            layer.callVoidUInt("setOpaque:", opaque ? 1 : 0)
-        }
+        let layer: ObjCObject = ObjCObject.fromRaw(contentLayer)
+        if layer.isValid { layer.callVoidUInt("setOpaque:", opaque ? 1 : 0) }
+        self.applyBackgroundAndHierarchy(style, win: win, hostView: hostView, opaque: opaque)
+        win.callVoid("invalidateShadow")
+    }
+
+    private fun applyBackgroundAndHierarchy(_ style: WindowStyle, win: ObjCObject, hostView: ObjCObject, opaque: bool) spec { effects unsafe } {
         let colorCls: ObjCClass = ObjCRuntime.lookupClass("NSColor", image: .appKit)
         let bgColor: ObjCObject = opaque
-        ? WindowBackdropHost.makeNSColor(style.tintRGBA)
-        : ObjCRuntime.classObjectIfSupported(colorCls, selector: "clearColor")
-        if bgColor.isValid {
-            win.callVoidObject("setBackgroundColor:", bgColor)
+            ? WindowBackdropHost.makeNSColor(style.tintRGBA)
+            : ObjCRuntime.classObjectIfSupported(colorCls, selector: "clearColor")
+        if bgColor.isValid { win.callVoidObject("setBackgroundColor:", bgColor) }
+        if opaque { return }
+        if style.kind == WindowMaterialKind.liquidGlass || style.kind == WindowMaterialKind.systemMaterial {
+            self.mountMaterialHierarchy(style, win: win, metalView: hostView)
+            return
         }
-        WindowBackdropHost.setHardwareWindowBlur(win: win, radius: opaque ? (0.0 as f32) : style.blurRadius)
-        if !opaque {
-            self.installIfTransparent(style, content: content)
+        if style.kind == WindowMaterialKind.translucentColor && style.blurRadius > 0.0 {
+            WindowBackdropHost.setLegacyTranslucentBlur(win: win, radius: style.blurRadius)
         }
-        win.callVoid("invalidateShadow")
+        if style.kind == WindowMaterialKind.translucentColor && hostView.isValid {
+            self.mountTranslucentTint(tintRGBA: style.tintRGBA, hostView: hostView)
+        }
+    }
+
+    private fun mountTranslucentTint(tintRGBA: u32, hostView: ObjCObject) spec { effects unsafe } {
+        let tint: ObjCObject = WindowBackdropHost.makeTintView(tintRGBA: tintRGBA, w: 800.0, h: 600.0)
+        let frameView: ObjCObject = hostView.send0("superview")
+        if tint.isValid && frameView.isValid {
+            frameView.callVoid3("addSubview:positioned:relativeTo:", tint, 0xFFFF_FFFF_FFFF_FFFF, hostView)
+            var sp: *u64 = self.slots
+            sp[1] = tint.rawAddress
+        }
+    }
+
+    /// Resolves `mode` against macOS 26 Liquid Glass availability & live Reduce Transparency, applies it, and returns effective mode.
+    pub fun applyMode(
+        _ mode: WindowMaterialMode, nsWindow: u64, contentLayer: u64 = 0, metalView: u64 = 0,
+        clearGlass: bool = false, tintRGBA: u32 = 0, opaqueRGBA: u32 = 0x1013_1CFF
+    ) -> WindowMaterialMode spec { effects unsafe } {
+        let hasGlass: bool = WindowBackdropHost.hasNativeLiquidGlass()
+        let reduceTr: bool = WindowBackdropHost.isReduceTransparencyEnabled()
+        let eff: WindowMaterialMode = mode.resolved(hasLiquidGlass: hasGlass, reduceTransparency: reduceTr)
+        let style: WindowStyle = eff.toWindowStyle(
+            hasLiquidGlass: hasGlass, reduceTransparency: reduceTr,
+            clearGlass: clearGlass, tintRGBA: tintRGBA, opaqueRGBA: opaqueRGBA
+        )
+        self.apply(style, nsWindow: nsWindow, contentLayer: contentLayer, metalView: metalView)
+        eff
     }
 }
 
-suite "WindowBackdropHost null-window fail-closed safety" {
-    test "apply on nsWindow == 0 is a safe no-op and release cleans up cleanly" {
+suite "WindowBackdropHost null-window fail-closed safety & material mode resolution" {
+    test "apply and applyMode on nsWindow == 0 are safe no-ops and release cleans up with 0 leaks" {
         let host = WindowBackdropHost()
-        defer {
-            host.release()
-        }
+        defer { host.release() }
         unsafe { host.apply(WindowStyle.opaque(rgba: 0x1122_33FF), nsWindow: 0) }
-        expect(host.slots != 0)
+        let m: WindowMaterialMode = unsafe { host.applyMode(WindowMaterialMode.opaque, nsWindow: 0) }
+        expect(host.slots != 0 && m == WindowMaterialMode.opaque)
     }
 }

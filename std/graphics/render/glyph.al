@@ -267,7 +267,7 @@ pub struct GlyphAtlas: Sendable {
             cursorX += advance
             magnitude = 0 -% (value as u64)
         }
-        var digits = Span<u8>(capacity: 24)
+        var digits = Span<u8>(stack: 24)
         var digitCount: usize = 0
         if magnitude == 0 {
             digits[0] = '0'

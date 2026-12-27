@@ -191,7 +191,12 @@ pub struct UISceneEngine: Sendable {
         drawn
     }
 
-    /// Emits the entire laid-out `UIScene` into `displayList` with exact scissor clipping (`O(N)`).
+    private static fun isNodeVisible(fx: f32, fy: f32, fw: f32, fh: f32, cx0: f32, cy0: f32, cx1: f32, cy1: f32) -> bool {
+        fw > 0.0 && fh > 0.0 && cx1 > cx0 && cy1 > cy0
+            && fx + fw > cx0 && fx < cx1 && fy + fh > cy0 && fy < cy1
+    }
+
+    /// Emits the entire laid-out `UIScene` into `displayList` with exact scissor & AABB viewport culling (`O(N)`).
     pub static fun paint(_ scene: UIScene, _ dl: DisplayList, size: Size) -> u32 {
         let header: u64 = unsafe { scene.headerAddress() }
         let count = scene.nodeCount() as usize
@@ -216,7 +221,7 @@ pub struct UISceneEngine: Sendable {
             let cy0: f32 = unsafe { UISceneStore.loadF32(header, i, UIColumn.clipY) }
             let cx1: f32 = unsafe { cHi[(i as u64) * 2] }
             let cy1: f32 = unsafe { cHi[(i as u64) * 2 + 1] }
-            if fw <= 0.0 || fh <= 0.0 || cx1 <= cx0 || cy1 <= cy0 {
+            if !UISceneEngine.isNodeVisible(fx: fx, fy: fy, fw: fw, fh: fh, cx0: cx0, cy0: cy0, cx1: cx1, cy1: cy1) {
                 continue
             }
             dl.pushClip(Rect(x: cx0, y: cy0, width: cx1 - cx0, height: cy1 - cy0))

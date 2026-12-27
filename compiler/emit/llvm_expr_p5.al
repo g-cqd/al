@@ -423,7 +423,11 @@ pub struct LlvmExprP5 {
         let ptr = LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType)
         let fty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[3]))
         let curObj: LlvmVal = LlvmBuilder.load(&ir, &bst, ptr, LlvmTy.userObject)
-        let nv: LlvmVal = ak == 47 ? LlvmBuilder.coerce(&ir, &bst, v, to: (info[2] > 1 && !LlvmTy.isSpan(fty)) ? LlvmTy.userObject : fty) : LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectGetRange(&ir, &bst, curObj, fieldIndex: info[1], width: info[2], fieldType: fty), v)
+        let dstTy: LlvmTy = (info[2] > 1 && !LlvmTy.isSpan(fty)) ? LlvmTy.userObject : fty
+        let rhsV: LlvmVal = (dstTy.id != 13 || v.ty.id == 13) ? LlvmBuilder.coerce(&ir, &bst, v, to: dstTy) : v
+        let nv: LlvmVal = ak == 47
+            ? rhsV
+            : LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectGetRange(&ir, &bst, curObj, fieldIndex: info[1], width: info[2], fieldType: fty), rhsV), to: dstTy)
         LlvmBuilder.store(&ir, &bst, LlvmObjOps.objectSetRange(&ir, &bst, curObj, fieldIndex: info[1], width: info[2], nv), into: ptr, ty: LlvmTy.userObject)
     }
 

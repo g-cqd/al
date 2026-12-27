@@ -4,6 +4,20 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.67.0] — Wave 67: AAPCS64 HFA Value-Struct C11 ABI & Bindgen `typedef struct`, 42/42 `BSOTA-48` Closure (`AEGIS256.sealBlock32Reg`/`openBlock32Reg`), `NativeWindow.setVisible`, Gate #65 & `BSOTA-50`/`BSOTA-52A` (`b725951a`)
+
+- **AAPCS64 HFA Value-Struct C11 ABI & `al ffi bindgen --c-header` Polish (`t_ffi_hfa_and_typedef_bindgen`):**
+  - Preserved bare `@export` markers in `FfiExportSynth` so `DriverCapiStruct` emits native AAPCS64 HFA value-struct C11 shims (`[2..4 x float]` in `s0..s3`, `[2 x double]` in `d0..d1`, zero-copy `Span<f32>` -> `PairF32`).
+  - Fixed `al ffi bindgen --c-header` (`bindgen_lex.al`, `bindgen_emit.al`): single-line `struct` last-field emission, `*T` pointer and `Span<T>` struct fields, `static let`/`var` exclusion, string-literal skipping, and 64-slot FNV-1a `typedef struct` deduplication (verified under live `cc -std=c11 -Wpedantic -Wall -Wextra -Werror` `#include` + link + run, `3/3` PASS).
+- **42/42 Final `BSOTA-48` Closure (`BSOTA-48A F-04` — `std/crypto/aegis256.al`, `t_pqc_real_cert_ct.al`):**
+  - Added register-resident `AEGIS256.sealBlock32Reg` and `AEGIS256.openBlock32Reg` (constant-time 256-bit tag verification + branchless `ConstantTime.select` zero-masking on mismatch, bit-exact algebraic fallback on `riscv64`/`wasm32`) and exported `ctAegis256Seal32` / `ctAegis256Open32` (`4/4` parity PASS).
+  - Verified ALL 6 exported PQC CT entrypoints **`CERTIFIED (0 violations)`** via `al build --emit=obj -O3 --auto --cert-ct` on BOTH ARM64 (`729` insns, `22` barriers, `6` DIT, `0` violations) and `x86_64` (`1184` insns, `22` barriers, `0` violations).
+- **Native Window Show/Hide, Gate #65 & `BSOTA-50` / `BSOTA-52A` Studies:**
+  - Added `NativeWindow.setVisible(_ visible: bool)` (`makeKeyAndOrderFront:` + `activateIgnoringOtherApps:` / `orderOut:`) in `std/ui/window/window.al` for `NSStatusBar` menu bar companions (`0` lint, `51` RUP proofs, `x86_64`/`wasm32` clean).
+  - Added permanent Wave 66 Gate #65 (`65/65` DevTools E2E) and completed 4p-bSOTA architecture studies `BSOTA-50` (`docs/research/bsota_encoding_markup_query_abstraction.md`) and `BSOTA-52A` (`docs/research/bsota_ui_chromeless_apple_materials_and_traffic_lights.md`).
+
+---
+
 ## [0.66.0] — Wave 66: Full `BSOTA-48` Hardening (All 41 Findings / 16 P0s Closed), Full Modular `BSOTA-49` Apple Plist (`std/encoding/plist/`) & Gate #64 (`6eeaec83`)
 
 - **`BSOTA-48A` Runtime, Sandbox, `W0214` & Numeric/Data Hardening (`t_bsota48a_fixes`):**

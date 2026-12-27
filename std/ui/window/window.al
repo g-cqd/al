@@ -21,6 +21,8 @@ use al.std.platform.objc.objc_object
 use al.std.platform.objc.objc_runtime
 use al.std.ui.core.input
 use al.std.ui.window.appkit_events
+use al.std.ui.window.titlebar_probe
+use al.std.ui.window.window_backdrop
 
 @target(darwin)
 extern "C" {
@@ -52,16 +54,31 @@ struct WindowEvents {
         }
     }
 
+    static fun configureChromeAndProMotion(nsWin: ObjCObject, layer: ObjCObject, transparentTitlebar: bool)
+    spec { effects unsafe } {
+        if transparentTitlebar {
+            let _sep: bool = ObjCRuntime.setUIntIfSupported(nsWin, selector: "setTitlebarSeparatorStyle:", value: 1)
+            layer.callVoidUInt("setOpaque:", 0)
+        }
+        let hz: f32 = MetalUIRenderer.refreshRateHz(nsWindow: nsWin.rawAddress)
+        let _dc: bool = ObjCRuntime.setUIntIfSupported(layer, selector: "setMaximumDrawableCount:", value: hz > 65.0 ? 3 : 2)
+    }
+
     static fun allocScratch(nsWindow: ObjCObject, width: f32, height: f32, scale: f64) -> u64
     spec { effects unsafe } {
-        let scratch: u64 = allocateZeroed(128, stride: 1)
+        // 160 B = 20 x u64: [0..15] existing slots, [16]=lastMouseDownNSEvent, [17]=titlebarWakeupObserver, [18]=backdropHostSlots
+        let scratch: u64 = allocateZeroed(160, stride: 1)
         let resizeDel: ObjCObject = ObjCRuntime.attachResizeDelegate(nsWindow)
+        let wakeupObs: u64 = TitlebarProbe.attachWakeupObserver(nsWindow: nsWindow.rawAddress)
+        let bdHost = WindowBackdropHost()
         var sf: *f64 = scratch
         var su: *u64 = scratch
         sf[7] = (width as f64) * scale
         sf[8] = (height as f64) * scale
         sf[9] = scale
         su[11] = resizeDel.rawAddress
+        su[17] = wakeupObs
+        su[18] = bdHost.intoRawSlots()
         scratch
     }
 
@@ -123,9 +140,7 @@ pub linear struct NativeWindow {
         let cap: u32 = ((maxCommands > 0 && maxCommands <= 65_532 ? maxCommands : 2048) + 3) & 0xFFFF_FFFC
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let device: ObjCObject = unsafe { ObjCRuntime.metalDevice() }
-        if device.isNull {
-            return NativeWindow.invalid()
-        }
+        if device.isNull { return NativeWindow.invalid() }
         let queue: ObjCObject = unsafe { device.send0("newCommandQueue") }
         let pipeline: u64 = unsafe { MetalUIRenderer.buildPipeline(device: unsafe { device.rawAddress }) }
         let atlasBuffer: u64 = unsafe { device.send2UInt("newBufferWithLength:options:", 32_768, 0).rawAddress }
@@ -134,31 +149,19 @@ pub linear struct NativeWindow {
         let app: ObjCObject = unsafe { ObjCRuntime.lookupClass("NSApplication", image: .appKit).send0("sharedApplication") }
         let coreOK: bool = WindowEvents.allNonZero(unsafe { queue.rawAddress }, pipeline, atlasTexture, cmdGpu, unsafe { app.rawAddress })
         let nsWin: ObjCObject = unsafe { ObjCObject.fromRaw(
-                coreOK
-                ? MetalUIRenderer.createNSWindow(
-                    app: unsafe { app.rawAddress }, width: clampedW, height: clampedH,
-                    styleMask: styleMask, transparentTitlebar: transparentTitlebar
-                )
-                : 0
+                coreOK ? MetalUIRenderer.createNSWindow(app: unsafe { app.rawAddress }, width: clampedW, height: clampedH, styleMask: styleMask, transparentTitlebar: transparentTitlebar) : 0
             ) }
         let view: ObjCObject = unsafe { nsWin.send0("contentView") }
         let layer: ObjCObject = nsWin.isValid ? unsafe { ObjCRuntime.lookupClass("CAMetalLayer", image: .quartzCore).send0("layer") } : ObjCObject.null
         if view.isNull || layer.isNull {
-            if nsWin.isValid {
-                unsafe { nsWin.callVoid("close") }
-                unsafe { nsWin.releaseObject() }
-            }
-            unsafe { MetalUIRenderer.releaseHandles(
-                    device: unsafe { device.rawAddress }, queue: unsafe { queue.rawAddress }, pipeline: pipeline,
-                    atlasBuffer: atlasBuffer, atlasTexture: atlasTexture, commandBuffer: cmdGpu
-                ) }
+            if nsWin.isValid { unsafe { nsWin.callVoid("close") }
+                unsafe { nsWin.releaseObject() } }
+            unsafe { MetalUIRenderer.releaseHandles(device: unsafe { device.rawAddress }, queue: unsafe { queue.rawAddress }, pipeline: pipeline, atlasBuffer: atlasBuffer, atlasTexture: atlasTexture, commandBuffer: cmdGpu) }
             return NativeWindow.invalid()
         }
         let _retainedLayer: ObjCObject = unsafe { layer.retainObject() }
-        let scale: f64 = unsafe { MetalUIRenderer.configureWindowAndLayer(
-                app: unsafe { app.rawAddress }, nsWindow: unsafe { nsWin.rawAddress }, contentView: unsafe { view.rawAddress },
-                metalLayer: unsafe { layer.rawAddress }, device: unsafe { device.rawAddress }, title: title, width: clampedW, height: clampedH
-            ) }
+        let scale: f64 = unsafe { MetalUIRenderer.configureWindowAndLayer(app: unsafe { app.rawAddress }, nsWindow: unsafe { nsWin.rawAddress }, contentView: unsafe { view.rawAddress }, metalLayer: unsafe { layer.rawAddress }, device: unsafe { device.rawAddress }, title: title, width: clampedW, height: clampedH) }
+        unsafe { WindowEvents.configureChromeAndProMotion(nsWin: nsWin, layer: layer, transparentTitlebar: transparentTitlebar) }
         let mode: ObjCObject = unsafe { ObjCRuntime.nsString("kCFRunLoopDefaultMode").retainObject() }
         let scratch: u64 = unsafe { WindowEvents.allocScratch(nsWindow: nsWin, width: clampedW, height: clampedH, scale: scale) }
         NativeWindow(
@@ -166,6 +169,18 @@ pub linear struct NativeWindow {
             pipeline: pipeline, atlasBuffer: atlasBuffer, atlasTexture: atlasTexture, commandGpuBuffer: cmdGpu,
             commandCapacity: cap, scratch: scratch, runLoopMode: mode
         )
+    }
+
+    /// Opens a modern chromeless full-bleed Apple Glass / Standard Material window (traffic lights preserved, zero titlebar chrome).
+    pub static fun openChromeless(
+        title: Str, width: f32, height: f32, material: WindowMaterialMode = WindowMaterialMode.automatic,
+        maxCommands: u32 = 2048, resizable: bool = true
+    ) -> NativeWindow {
+        // Chromeless styleMask: Titled (1) | Closable (2) | Miniaturizable (4) | Resizable (8) | FullSizeContentView (32768)
+        let mask: u64 = 1 | 2 | 4 | (resizable ? 8 : 0) | 32_768
+        let win: NativeWindow = NativeWindow.open(title: title, width: width, height: height, maxCommands: maxCommands, styleMask: mask, transparentTitlebar: true)
+        if win.isValid { let _eff: WindowMaterialMode = win.setMaterialMode(material) }
+        win
     }
 
     /// Inert sentinel window handle when headless or Metal/AppKit is unavailable.
@@ -291,13 +306,50 @@ pub linear struct NativeWindow {
         if event.isNull {
             return self.isOpen ? UIEvent.none() : UIEvent(kind: EventKind.windowClosed, x: 0.0, y: 0.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
         }
+        let nsType: u64 = unsafe { event.callUInt64("type") }
+        if self.scratch != 0 {
+            var su: *u64 = self.scratch
+            if nsType == 1 { unsafe { su[16] = event.rawAddress } }
+            else if nsType == 2 { unsafe { su[16] = 0 } }
+        }
         let translated: UIEvent = unsafe { AppKitEvents.translate(
                 event: unsafe { event.rawAddress }, nsWindow: unsafe { self.nsWindow.rawAddress },
-                nsType: event.callUInt64("type"), scratch: self.scratch, size: self.contentSize
+                nsType: nsType, scratch: self.scratch, size: self.contentSize
             ) }
         unsafe { ObjCRuntime.sendEventWithResize(self.app, event, onResize) }
         unsafe { self.app.callVoid("updateWindows") }
         translated
+    }
+
+    /// Measures live titlebar safe area (traffic lights, macOS "Being Shared" capsule, RTL, fullscreen).
+    pub fun titlebarSafeArea() -> TitlebarSafeArea {
+        self.isValid ? TitlebarProbe.measure(nsWindow: unsafe { self.nsWindow.rawAddress }, contentView: unsafe { self.contentView.rawAddress }) : TitlebarSafeArea.standard(isMacOS26: false)
+    }
+
+    /// Applies `mode` (`.automatic`, `.liquidGlass`, `.appleMaterial`, `.opaque`) respecting live Reduce Transparency.
+    pub fun setMaterialMode(_ mode: WindowMaterialMode, clearGlass: bool = false, tintRGBA: u32 = 0, opaqueRGBA: u32 = 0x1013_1CFF) -> WindowMaterialMode {
+        if !self.isValid || self.scratch == 0 { return WindowMaterialMode.opaque }
+        let rawSlots: u64 = unsafe { (self.scratch as *u64)[18] }
+        let host: WindowBackdropHost = WindowBackdropHost.fromRawSlots(rawSlots)
+        let eff: WindowMaterialMode = unsafe { host.applyMode(mode, nsWindow: self.nsWindow.rawAddress, contentLayer: self.metalLayer.rawAddress, metalView: self.contentView.rawAddress, clearGlass: clearGlass, tintRGBA: tintRGBA, opaqueRGBA: opaqueRGBA) }
+        let _keep: u64 = host.intoRawSlots()
+        eff
+    }
+
+    /// Initiates a native macOS WindowServer drag using `performWindowDragWithEvent:` for custom chromeless drag strips.
+    pub fun beginWindowDrag() -> bool {
+        if !self.isValid || Target.os != .macOS { return false }
+        let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
+        let lastDown: u64 = self.scratch != 0 ? unsafe { (self.scratch as *u64)[16] } : 0
+        let ev: ObjCObject = lastDown != 0 ? unsafe { ObjCObject.fromRaw(lastDown) } : unsafe { self.app.send0("currentEvent") }
+        if ev.isNull { return false }
+        unsafe { self.nsWindow.callVoidObject("performWindowDragWithEvent:", ev) }
+        true
+    }
+
+    /// Renders `displayList` onto a fully transparent Metal clear (`0x0000_0000`) so native Apple Glass / Vibrancy shines through.
+    pub fun presentTransparent(_ displayList: DisplayList, synchronous: bool = false) -> bool {
+        self.presentRGBA(displayList, clearRGBA: 0x0000_0000, synchronous: synchronous)
     }
 
     /// Waits up to `timeoutSeconds` inside macOS AppKit's Mach event loop (`0.0%` idle CPU when waiting).
@@ -408,9 +460,14 @@ pub linear struct NativeWindow {
         self.presentRGBA(displayList, clearRGBA: (r << 24) | (g << 16) | (b << 8) | 0xFF, synchronous: synchronous)
     }
 
-    /// Consumes and releases the native window, Metal pipeline, textures, and scratch memory.
+    /// Consumes and releases the native window, backdrop host, observers, Metal pipeline, textures, and scratch memory.
     pub consuming fun close() {
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
+        if self.scratch != 0 {
+            let bdRaw: u64 = unsafe { (self.scratch as *u64)[18] }
+            if bdRaw != 0 { WindowBackdropHost.fromRawSlots(bdRaw).release() }
+            unsafe { TitlebarProbe.detachWakeupObserver((self.scratch as *u64)[17]) }
+        }
         if self.nsWindow.isValid {
             unsafe { self.nsWindow.callVoidUInt("setDelegate:", 0) }
             unsafe { self.nsWindow.callVoid("close") }

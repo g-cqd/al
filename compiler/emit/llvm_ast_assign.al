@@ -22,6 +22,10 @@ use compiler.verify.target_facts
 
 /// Strongly-typed statement & module lowering engine (zero text generation during lowering).
 pub struct LlvmAstAssign {
+    private static fun coerceFieldAssignVal(v: LlvmVal, dstTy: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        (dstTy.id != 13 || v.ty.id == 13) ? LlvmBuilder.coerce(&ir, &bst, v, to: dstTy) : v
+    }
+
     pub static fun lowerFieldAssign(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, lhs: u32, ak: u32, v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) {
         let btok: u32 = AstArena.nodeToken(ast, AstArena.nodeA(ast, lhs))
         let mtok: u32 = AstArena.nodeToken(ast, lhs)
@@ -31,12 +35,19 @@ pub struct LlvmAstAssign {
         let fwid: u32 = fs != 0xFFFF_FFFF ? SemaTable.symbolFieldWordWidth(syms, fs) : 1
         let fty = LlvmTy.fromIdentifier(fs != 0xFFFF_FFFF ? LlvmTy.fromSema(SemaTable.symbolReturnType(syms, fs)).id : 5)
         if fidx < 64 && LlvmObjOps.isSingleWordScalar(fty.id) && LlvmObjOps.isSingleWordScalar(v.ty.id) {
-            let nv: LlvmVal = ak == 47 ? v : LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectPtrGetField(&ir, &bst, ptrV: ptrV, fieldIndex: fidx, fieldType: fty), v)
+            let cv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, v, to: fty)
+            let nv: LlvmVal = ak == 47
+                ? cv
+                : LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectPtrGetField(&ir, &bst, ptrV: ptrV, fieldIndex: fidx, fieldType: fty), cv), to: fty)
             LlvmObjOps.objectPtrSetField(&ir, &bst, ptrV: ptrV, fieldIndex: fidx, nv)
             return
         }
         let curObj: LlvmVal = LlvmBuilder.load(&ir, &bst, ptrV, LlvmTy.userObject)
-        let nv: LlvmVal = ak == 47 ? v : LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectGetRange(&ir, &bst, curObj, fieldIndex: fidx, width: fwid, fieldType: fty), v)
+        let dstTy: LlvmTy = (fwid > 1 && !LlvmTy.isSpan(fty)) ? LlvmTy.userObject : fty
+        let rhsV: LlvmVal = LlvmAstAssign.coerceFieldAssignVal(v: v, dstTy: dstTy, &ir, &bst)
+        let nv: LlvmVal = ak == 47
+            ? rhsV
+            : LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectGetRange(&ir, &bst, curObj, fieldIndex: fidx, width: fwid, fieldType: fty), rhsV), to: dstTy)
         LlvmBuilder.store(&ir, &bst, LlvmObjOps.objectSetRange(&ir, &bst, curObj, fieldIndex: fidx, width: fwid, nv), into: ptrV, ty: LlvmTy.userObject)
     }
 
@@ -114,9 +125,10 @@ pub struct LlvmAstAssign {
         let curObj: LlvmVal = LlvmBuilder.loadSpan(&ir, &bst, sp, ix)
         let fty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[2]))
         let dstTy: LlvmTy = (info[1] > 1 && !LlvmTy.isSpan(fty)) ? LlvmTy.userObject : fty
+        let rhsV: LlvmVal = LlvmAstAssign.coerceFieldAssignVal(v: v, dstTy: dstTy, &ir, &bst)
         let nv: LlvmVal = ak == 47
-            ? LlvmBuilder.coerce(&ir, &bst, v, to: dstTy)
-            : LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectGetRange(&ir, &bst, curObj, fieldIndex: info[0], width: info[1], fieldType: fty), v)
+            ? rhsV
+            : LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectGetRange(&ir, &bst, curObj, fieldIndex: info[0], width: info[1], fieldType: fty), rhsV), to: dstTy)
         let updated: LlvmVal = LlvmObjOps.objectSetRange(&ir, &bst, curObj, fieldIndex: info[0], width: info[1], nv)
         LlvmBuilder.storeSpan(&ir, &bst, sp, ix, updated)
         true

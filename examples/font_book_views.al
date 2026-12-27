@@ -95,13 +95,13 @@ pub struct FontBookViews {
             let cr: f32 = cf.resolveUniform(inner: pillR, layer: 2, minRadius: 6.0, fallback: 7.0, propagate: false)
             let _r: bool = dl.squircle(pillR, color: selected ? FontBookViews.rgba(10, 132, 255, 255) : FontBookViews.rgba(38, 40, 49, 255), radius: cr)
         }
-        var nameBuf = Span<u8>(capacity: 64)
+        var nameBuf = Span<u8>(stack: 64)
         let nLen: usize = idx.familyName(fi, &nameBuf)
         let txtCol: u32 = selected ? FontBookViews.rgba(255, 255, 255, 255) : FontBookViews.rgba(222, 226, 236, 255)
-        let _nt: f32 = FontDraw.drawBytes(dl, atlas, nameBuf, count: nLen, x: 16.0, baselineY: ry + 19.0, fontSize: 12.5, rgba: txtCol, scale: scale, fontSlot: 0, maxWidth: sw - 62.0)
+        let _nt: f32 = FontDraw.drawBytesTruncated(dl, atlas, nameBuf, count: nLen, x: 16.0, baselineY: ry + 19.0, fontSize: 12.5, rgba: txtCol, scale: scale, fontSlot: 0, maxWidth: sw - 62.0)
         let fc: u32 = idx.faceCount(familyIdx: fi)
         if fc > 1 {
-            var fcBuf = Span<u8>(capacity: 8)
+            var fcBuf = Span<u8>(stack: 8)
             let fl: usize = FontDraw.formatU32(fc, &fcBuf)
             let fCol: u32 = selected ? FontBookViews.rgba(218, 238, 255, 255) : FontBookViews.rgba(128, 134, 152, 255)
             let _ft: f32 = FontDraw.drawBytes(dl, atlas, fcBuf, count: fl, x: sw - 34.0, baselineY: ry + 18.5, fontSize: 10.5, rgba: fCol, scale: scale, fontSlot: 0)
@@ -119,7 +119,7 @@ pub struct FontBookViews {
         let _div: bool = dl.rect(Rect(x: sw - 1.0, y: 0.0, width: 1.0, height: h), color: FontBookViews.rgba(46, 46, 56, 255))
         let _hdiv: bool = dl.rect(Rect(x: 0.0, y: 42.0, width: sw - 1.0, height: 1.0), color: FontBookViews.rgba(38, 40, 48, 255))
         let _hdr: f32 = FontDraw.drawText(dl, atlas, "TYPEFACES", x: 14.0, baselineY: 26.0, fontSize: 11.5, rgba: FontBookViews.rgba(148, 152, 168, 255), scale: scale, fontSlot: 0)
-        var cntBuf = Span<u8>(capacity: 12)
+        var cntBuf = Span<u8>(stack: 12)
         let cntLen: usize = FontDraw.formatU32(idx.familyCount(), &cntBuf)
         let cntRect = Rect(x: sw - 54.0, y: 12.0, width: 40.0, height: 20.0)
         let _pill: bool = dl.squircle(cntRect, color: FontBookViews.rgba(38, 40, 50, 255), radius: cf.resolveUniform(inner: cntRect, layer: 2, minRadius: 8.0, fallback: 9.0, propagate: false))
@@ -153,7 +153,7 @@ pub struct FontBookViews {
     private static fun paintStylePills(_ dl: DisplayList, _ atlas: FontAtlas, _ idx: SystemFontIndex, _ st: FontBookState, sx: f32, w: f32, scale: f32) {
         let fc: u32 = idx.faceCount(familyIdx: st.familyIdx)
         var px: f32 = sx + 18.0
-        var styBuf = Span<u8>(capacity: 48)
+        var styBuf = Span<u8>(stack: 48)
         let _lbl: f32 = FontDraw.drawText(dl, atlas, "Font:", x: px, baselineY: 66.0, fontSize: 12.0, rgba: FontBookViews.rgba(142, 148, 166, 255), scale: scale, fontSlot: 0)
         px += 40.0
         for i in 0..(fc <= 10 ? (fc as usize) : 10) {
@@ -176,7 +176,7 @@ pub struct FontBookViews {
         let hh: f32 = FontBookLayout.headerH()
         let _bg: bool = dl.rect(Rect(x: sx, y: 0.0, width: w - sx, height: hh), color: FontBookViews.rgba(25, 25, 31, 255))
         let _ln: bool = dl.rect(Rect(x: sx, y: hh - 1.0, width: w - sx, height: 1.0), color: FontBookViews.rgba(46, 46, 56, 255))
-        var famBuf = Span<u8>(capacity: 64)
+        var famBuf = Span<u8>(stack: 64)
         let famLen: usize = idx.familyName(st.familyIdx, &famBuf)
         let _tt: f32 = FontDraw.drawBytes(dl, atlas, famBuf, count: famLen, x: sx + 18.0, baselineY: 32.0, fontSize: 18.0, rgba: FontBookViews.rgba(246, 248, 252, 255), scale: scale, fontSlot: 0, maxWidth: FloatMath.max(w - sx - 280.0, 120.0))
         let seg: Rect = FontBookLayout.segRect(w)
@@ -192,7 +192,7 @@ pub struct FontBookViews {
         let _t0: f32 = FontDraw.drawText(dl, atlas, "Sample Text", x: seg.x + 22.0, baselineY: seg.y + 19.5, fontSize: 12.5, rgba: c0, scale: scale, fontSlot: 0)
         let _t1: f32 = FontDraw.drawText(dl, atlas, "Characters", x: seg.x + halfW + 26.0, baselineY: seg.y + 19.5, fontSize: 12.5, rgba: c1, scale: scale, fontSlot: 0)
         FontBookViews.paintStylePills(dl, atlas, idx, st, sx: sx, w: w, scale: scale)
-        var chBuf = Span<u8>(capacity: 12)
+        var chBuf = Span<u8>(stack: 12)
         let chL: usize = FontDraw.formatU32(cov.count, &chBuf)
         let numX: f32 = w - 62.0 - (chL as f32) * 7.2
         let numW: f32 = FontDraw.drawBytes(dl, atlas, chBuf, count: chL, x: numX, baselineY: 66.0, fontSize: 11.5, rgba: FontBookViews.rgba(130, 198, 255, 255), scale: scale, fontSlot: 0)
@@ -234,7 +234,7 @@ pub struct FontBookViews {
         let _card: bool = dl.squircle(card, color: FontBookViews.rgba(26, 27, 34, 255), radius: 12.0)
         let _cbrd: bool = dl.border(card, color: FontBookViews.rgba(48, 50, 62, 255), radius: 12.0, width: 1.0)
         let _mt: f32 = FontDraw.drawText(dl, atlas, "CoreFont OpenType Metrics", x: x0 + 16.0, baselineY: y + 24.0, fontSize: 12.0, rgba: FontBookViews.rgba(148, 154, 174, 255), scale: scale, fontSlot: 0)
-        var nb = Span<u8>(capacity: 12)
+        var nb = Span<u8>(stack: 12)
         let _m1: f32 = FontDraw.drawText(dl, atlas, "UPEM:", x: x0 + 16.0, baselineY: y + 52.0, fontSize: 12.0, rgba: FontBookViews.rgba(130, 136, 154, 255), scale: scale, fontSlot: 0)
         let _v1: f32 = FontDraw.drawBytes(dl, atlas, nb, count: FontDraw.formatU32(st.faceUpem, &nb), x: x0 + 58.0, baselineY: y + 52.0, fontSize: 12.5, rgba: FontBookViews.rgba(240, 244, 252, 255), scale: scale, fontSlot: 0)
         let _m2: f32 = FontDraw.drawText(dl, atlas, "Glyphs:", x: x0 + 130.0, baselineY: y + 52.0, fontSize: 12.0, rgba: FontBookViews.rgba(130, 136, 154, 255), scale: scale, fontSlot: 0)
@@ -299,7 +299,7 @@ pub struct FontBookViews {
             let _br: bool = dl.border(cell, color: brCol, radius: 9.0, width: 1.2)
         }
         FontDraw.drawCodePointCentered(dl, atlas, cp: cp, box: Rect(x: cx, y: cy + 4.0, width: 64.0, height: 42.0), fontSize: 26.0, rgba: FontBookViews.rgba(244, 246, 252, 255), scale: scale, fontSlot: 1)
-        var hexBuf = Span<u8>(capacity: 12)
+        var hexBuf = Span<u8>(stack: 12)
         let hl: usize = FontDraw.formatCodePoint(cp, &hexBuf)
         let _hx: f32 = FontDraw.drawBytes(dl, atlas, hexBuf, count: hl, x: cx + (hl > 6 ? 10.0 : 14.0), baselineY: cy + 57.5, fontSize: 9.5, rgba: FontBookViews.rgba(146, 154, 174, 255), scale: scale, fontSlot: 0)
     }
@@ -336,7 +336,7 @@ pub struct FontBookViews {
         if n > 0 {
             let inspIdx: u32 = FontBookViews.hoveredOrSelectedIdx(grid: grid, st: st, cols: cols, n: n)
             let selCP: u32 = cov.codePointAt(inspIdx)
-            var hexBuf = Span<u8>(capacity: 12)
+            var hexBuf = Span<u8>(stack: 12)
             let hl: usize = FontDraw.formatCodePoint(selCP, &hexBuf)
             let _h1: f32 = FontDraw.drawBytes(dl, atlas, hexBuf, count: hl, x: sx + 18.0, baselineY: fy + 23.0, fontSize: 13.0, rgba: FontBookViews.rgba(56, 189, 248, 255), scale: scale, fontSlot: 0)
             let _b1: f32 = FontDraw.drawText(dl, atlas, UnicodeCoverage.blockName(selCP), x: sx + 94.0, baselineY: fy + 23.0, fontSize: 12.5, rgba: FontBookViews.rgba(226, 230, 240, 255), scale: scale, fontSlot: 0)

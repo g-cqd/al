@@ -54,19 +54,55 @@ private fun drawFrame(
     let _ok: bool = window.present(dl, clearRed: 0.06, clearGreen: 0.06, clearBlue: 0.08, synchronous: synchronous)
 }
 
+private fun gridHoverID(_ st: FontBookState, x: f32, y: f32, w: f32, h: f32) -> u32 {
+    let mm: Rect = FontBookLayout.minimapRect(w, h)
+    if mm.contains(x: x, y: y) { return 300 }
+    let gr: Rect = FontBookLayout.gridRect(w, h)
+    if !gr.contains(x: x, y: y) { return 0 }
+    let cols: u32 = FontBookLayout.gridCols(gr.width)
+    let gx: f32 = x - (gr.x + 16.0)
+    let gy: f32 = y - (gr.y + 12.0) + st.gridScroll
+    if gx < 0.0 || gy < 0.0 { return 0 }
+    let col = FloatMath.floor(gx / FontBookLayout.cellPitch()) as u32
+    let row = FloatMath.floor(gy / FontBookLayout.cellPitch()) as u32
+    col < cols ? (10_000 +% (row *% cols +% col)) : 0
+}
+
+/// Computes the discrete hovered target ID for `pointerMoved` idle-CPU gating (0 = empty canvas).
+private fun hoverTargetID(_ st: FontBookState, x: f32, y: f32, w: f32, h: f32) -> u32 {
+    let sw: f32 = FontBookLayout.sidebarW()
+    if x >= 6.0 && x < sw - 8.0 && y >= 46.0 && y < h {
+        let row = FloatMath.floor((y - 46.0 + st.sidebarScroll) / FontBookLayout.rowH()) as i32
+        return row >= 0 ? (1_000 +% (row as u32)) : 0
+    }
+    let seg: Rect = FontBookLayout.segRect(w)
+    if seg.contains(x: x, y: y) {
+        return x < seg.x + seg.width * 0.5 ? 201 : 202
+    }
+    st.activeTab == 1 ? gridHoverID(st, x: x, y: y, w: w, h: h) : 0
+}
+
 private fun processPointer(
     _ ev: UIEvent, _ tick: EventTick, _ idx: SystemFontIndex, _ atlas: FontAtlas, _ cov: UnicodeCoverage,
-    st: inout FontBookState, panes: inout ScrollPair, gridRig: inout GridTabRig
+    st: inout FontBookState, panes: inout ScrollPair, gridRig: inout GridTabRig, hoveredID: inout u32
 ) -> bool {
     if ev.kind == EventKind.pointerMoved {
         st.hoverX = ev.x
         st.hoverY = ev.y
         if st.draggingMinimap && st.activeTab == 1 {
             FontBookInput.scrubMinimap(cov, &st, &gridRig, y: ev.y, w: tick.w, h: tick.h)
-        } else if st.draggingContent != 0 {
-            FontBookInput.onDragMove(idx, cov, &st, &panes, &gridRig, y: ev.y, w: tick.w, h: tick.h, dt: tick.dt)
+            return true
         }
-        return true
+        if st.draggingContent != 0 {
+            FontBookInput.onDragMove(idx, cov, &st, &panes, &gridRig, y: ev.y, w: tick.w, h: tick.h, dt: tick.dt)
+            return true
+        }
+        let nextHover: u32 = hoverTargetID(st, x: ev.x, y: ev.y, w: tick.w, h: tick.h)
+        if nextHover != hoveredID {
+            hoveredID = nextHover
+            return true
+        }
+        return false
     }
     if ev.kind == EventKind.pointerUp {
         if FontBookInput.onPointerUp(idx, cov, &st, &panes, &gridRig, x: ev.x, y: ev.y, w: tick.w, h: tick.h) {
@@ -85,7 +121,7 @@ private fun processPointer(
 
 private fun processEvent(
     _ ev: UIEvent, _ tick: EventTick, _ idx: SystemFontIndex, _ atlas: FontAtlas, _ cov: UnicodeCoverage,
-    st: inout FontBookState, panes: inout ScrollPair, gridRig: inout GridTabRig, running: inout bool
+    st: inout FontBookState, panes: inout ScrollPair, gridRig: inout GridTabRig, hoveredID: inout u32, running: inout bool
 ) -> bool {
     if ev.kind == EventKind.windowClosed || (ev.kind == EventKind.keyDown && ev.keyCode == KeyCode.escape) {
         running = false
@@ -100,7 +136,7 @@ private fun processEvent(
         gridRig.animating = true
         return true
     }
-    processPointer(ev, tick, idx, atlas, cov, &st, &panes, &gridRig)
+    processPointer(ev, tick, idx, atlas, cov, &st, &panes, &gridRig, &hoveredID)
 }
 
 private fun isAnyAnimating(_ panes: ScrollPair, _ gridRig: GridTabRig) -> bool {
@@ -115,9 +151,10 @@ private fun runEventLoop(
 spec { effects io.clock } {
     var running = true
     var needsDraw = true
+    var hoveredID: u32 = 0
     var lastHash: u64 = 0
     var lastTick: f64 = MetalUIRenderer.uptimeSeconds()
-    for running && window.isOpen limit 3_600_000 {
+    while running && window.isOpen limit 3_600_000 {
         let ev: UIEvent = window.waitEventLive(timeoutSeconds: isAnyAnimating(panes, gridRig) ? window.frameInterval : 0.25) {
             drawFrame(window, dl, atlas, cf, idx, cov, st, &lastHash, synchronous: true)
         }
@@ -126,7 +163,7 @@ spec { effects io.clock } {
         lastTick = now
         let sz: Size = window.contentSize
         let tick = EventTick(w: sz.width, h: sz.height, now: now, dt: dt)
-        if processEvent(ev, tick, idx, atlas, cov, &st, &panes, &gridRig, &running) {
+        if processEvent(ev, tick, idx, atlas, cov, &st, &panes, &gridRig, &hoveredID, &running) {
             needsDraw = true
         }
         for _ in 0..32 {
@@ -134,7 +171,7 @@ spec { effects io.clock } {
             if queued.kind == EventKind.none {
                 break
             }
-            if processEvent(queued, tick, idx, atlas, cov, &st, &panes, &gridRig, &running) {
+            if processEvent(queued, tick, idx, atlas, cov, &st, &panes, &gridRig, &hoveredID, &running) {
                 needsDraw = true
             }
         }
