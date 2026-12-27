@@ -591,6 +591,51 @@ spec {
     }
   }
 
+  // 13. Wave 52 (`t846`): WASM-compiles-WASM native `f64` Newton sqrt, `IO.println` host imports, & `__al_test_N` JIT execution!
+  const wasmFullSrc = `proven mod wasm_f64_io
+pub fun newtonSqrt(_ x: f64) -> f64 {
+    if x <= 0.0 { return 0.0 }
+    var g: f64 = x > 1.0 ? x * 0.5 : 1.0
+    for _i in 0..16 {
+        g = 0.5 * (g + x / g)
+    }
+    g
+}
+pub fun truncSqrt(_ x: f64) -> i64 {
+    newtonSqrt(x) as i64
+}
+pub fun main() -> i32 {
+    IO.println("wasm jit ready")
+    IO.println(truncSqrt(9.0))
+    IO.println(newtonSqrt(4.0))
+    0
+}
+test "newtonSqrt & truncSqrt pass natively in compiled WASM" {
+    expect(truncSqrt(9.0) == 3)
+    expect(newtonSqrt(4.0) == 2.0)
+}
+`;
+  const fullWasm = callCompileWasm(wasmFullSrc);
+  if (fullWasm.length < 120 || !WebAssembly.validate(fullWasm)) {
+    throw new Error("Wave 52 pg_compile_wasm f64+IO+test emitted invalid .wasm: len=" + fullWasm.length);
+  }
+  const printed = [];
+  let fullMem = null;
+  const { instance: fullInst } = await WebAssembly.instantiate(fullWasm, {
+    env: {
+      al_print_i64(v) { printed.push(String(v)); },
+      al_print_f64(v) { printed.push(String(v)); },
+      al_print_str(ptr, len) { printed.push(dec.decode(new Uint8Array(fullMem.buffer, ptr, len))); }
+    }
+  });
+  fullMem = fullInst.exports.memory;
+  const ns2 = fullInst.exports.newtonSqrt(2.0);
+  const t0rc = fullInst.exports.__al_test_0();
+  const mainRc = fullInst.exports.main();
+  if (Math.abs(ns2 * ns2 - 2.0) > 1e-12 || t0rc !== 1 || mainRc !== 0 || printed.join("|") !== "wasm jit ready|3|2") {
+    throw new Error("Wave 52 WASM JIT f64+IO+test mismatch: " + JSON.stringify({ ns2, t0rc, mainRc, printed }));
+  }
+
   console.log("REAL_COMPILER_IN_WASM_NODE_V8_PASS:", JSON.stringify({
     wasmBytes: bytes.length,
     verifyLine: cv.text.split("\n")[0],
@@ -601,6 +646,7 @@ spec {
     intrinsicsSliceOut: isRun.text.trim().split("\n"),
     closuresOut: clsRun.text.trim().split("\n"),
     wasmInWasm: { freshWasmBytes: freshWasm.length, fact7: wFact(7n).toString(), fib30: wFib(30n).toString(), gcd: wGcd(1071n, 462n).toString(), fibPlusFact10: wBoth(10n).toString() },
+    wasmJitFull: { fullWasmBytes: fullWasm.length, sqrt2: ns2, test0: t0rc, printed },
     tokenizeSpans: spans.length
   }));
 })();

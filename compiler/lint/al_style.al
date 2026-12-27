@@ -17,13 +17,15 @@ use compiler.lint.formatter
 use compiler.lint.style_config
 use compiler.lint.style_linter
 
-native fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
-native fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
-native fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
-native fun close(_ fd: i32) -> i32
-native fun rename(_ from: Str, _ to: Str) -> i32
-native fun unlink(_ path: Str) -> i32
-native fun getpid() -> i32
+extern "C" {
+    fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
+    fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
+    fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
+    fun close(_ fd: i32) -> i32
+    fun rename(_ from: Str, _ to: Str) -> i32
+    fun unlink(_ path: Str) -> i32
+    fun getpid() -> i32
+}
 
 /// `al` CLI runner for `al-style` (unified formatter + linter).
 pub struct AlStyleCLI {

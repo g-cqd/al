@@ -14,7 +14,7 @@ proven mod compiler.verify.ownership_env
 use compiler.ast.arena
 use compiler.parser.cursor
 
-native fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
+extern "C" fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
 
 /// Flat, stack-allocated binding environment with scope truncation, branch merging, 64-bit origin masks, and slice intervals.
 pub struct OwnershipEnv {

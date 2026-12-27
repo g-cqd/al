@@ -11,7 +11,7 @@ use al.std.io.stdio
 use al.std.process.pipeline
 use al.std.process.process
 use al.std.process.types
-use al.std.text.string_builder
+use al.std.text.string
 use al.std.text.substring
 
 pub fun main() throws(ProcessError) -> i32 {

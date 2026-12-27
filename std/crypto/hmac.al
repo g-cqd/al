@@ -113,6 +113,17 @@ pub struct HMACSHA256: CryptographicDigest, Sendable {
         ConstantTime.wipe(&computed)
         ok
     }
+    /// Slice-first FIPS 198-1 HMAC-SHA256 over all bytes of `key` and `msg` into `out[0..32)`. @req(FIPS-198-1)
+    pub static fun macSpan(_ key: Span<u8>, _ msg: Span<u8>, out: inout Span<u8>)
+    spec { effects no_alloc, no_recursion; requires key.count <= 1_000_000_000 && msg.count <= 448 && out.count >= 32 } {
+        HMACSHA256.mac(key, keyLength: key.count, msg, messageLength: msg.count, &out)
+    }
+
+    /// Slice-first constant-time HMAC-SHA256 tag verification over all bytes of `key` and `msg`. @req(FIPS-198-1)
+    pub static fun verifySpan(_ key: Span<u8>, _ msg: Span<u8>, expectedTag: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion; requires key.count <= 1_000_000_000 && msg.count <= 448 && expectedTag.count == 32 } {
+        HMACSHA256.verify(key, keyLength: key.count, msg, messageLength: msg.count, expectedTag: expectedTag)
+    }
 }
 
 suite "RFC 4231 / FIPS 198-1 HMAC-SHA256 Official Test Vectors" {
@@ -120,15 +131,15 @@ suite "RFC 4231 / FIPS 198-1 HMAC-SHA256 Official Test Vectors" {
         let key: Span<u8> = "Jefe"
         let msg: Span<u8> = "what do ya want for nothing?"
         var tag = Span<u8>(capacity: 32)
-        HMACSHA256.mac(key, keyLength: key.count, msg, messageLength: msg.count, &tag)
+        HMACSHA256.macSpan(key, msg, &tag)
 
         let matchesRFC: bool = HMACSHA256.tagBytes == 32
             && tag[0] == 0x5b && tag[1] == 0xdc && tag[2] == 0xc1 && tag[3] == 0x46
             && tag[4] == 0xbf && tag[5] == 0x60 && tag[6] == 0x75 && tag[7] == 0x4e
             && tag[30] == 0x38 && tag[31] == 0x43
-        let verified: bool = HMACSHA256.verify(key, keyLength: 4, msg, messageLength: 28, expectedTag: tag)
+        let verified: bool = HMACSHA256.verifySpan(key, msg, expectedTag: tag)
         tag[0] = tag[0] ^ 1
-        let rejected: bool = !HMACSHA256.verify(key, keyLength: 4, msg, messageLength: 28, expectedTag: tag)
+        let rejected: bool = !HMACSHA256.verifySpan(key, msg, expectedTag: tag)
         expect(matchesRFC)
         expect(verified)
         expect(rejected)

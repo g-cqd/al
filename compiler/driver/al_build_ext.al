@@ -19,12 +19,69 @@ pub struct DriverBuildExt {
     pub static fun flagEmbedManifest() -> u32 spec { effects no_alloc, no_recursion } { 2 }
     pub static fun flagTimings() -> u32 spec { effects no_alloc, no_recursion } { 4 }
     pub static fun flagDeep() -> u32 spec { effects no_alloc, no_recursion } { 8 }
+    pub static fun flagFreeze() -> u32 spec { effects no_alloc, no_recursion } { 16 }
+    pub static fun flagKeepSeams() -> u32 spec { effects no_alloc, no_recursion } { 32 }
 
-    /// Returns `true` when `arg` is one of the Wave 51 inline flags (`--embed-manifest`, `--timings`, `--deep`).
+    /// Returns `true` when `arg` is a single-token `--emit=llvm|c|obj|bc` flag.
+    pub static fun isEmitEqFlag(_ arg: Str) -> bool {
+        DriverFS.strEquals(arg, "--emit=llvm") || DriverFS.strEquals(arg, "--emit=c") || DriverFS.strEquals(arg, "--emit=obj") || DriverFS.strEquals(arg, "--emit=bc")
+    }
+    /// Returns `true` when `arg` is a two-token extended CLI option (`--emit <val>` or `--cert <val>`).
+    pub static fun isExtValueFlag(_ arg: Str) -> bool { DriverFS.strEquals(arg, "--emit") || DriverFS.strEquals(arg, "--cert") }
+    /// Returns `true` when `arg` is an extended inline build/verify flag (`--embed-manifest`, `--timings`, `--deep`, `--freeze`, `--keep-seams`, `--emit=...`).
     pub static fun isExtFlag(_ arg: Str) -> bool {
-        DriverFS.strEquals(arg, "--embed-manifest")
-            || DriverFS.strEquals(arg, "--timings")
-            || DriverFS.strEquals(arg, "--deep")
+        DriverFS.strEquals(arg, "--embed-manifest") || DriverFS.strEquals(arg, "--timings") || DriverFS.strEquals(arg, "--deep")
+            || DriverFS.strEquals(arg, "--freeze") || DriverFS.strEquals(arg, "--keep-seams") || DriverBuildExt.isEmitEqFlag(arg)
+    }
+    private static fun hasPrefix7(_ arg: Str, _ pfx: Span<u8>) -> bool {
+        if DriverFS.strLength(arg) < 7 || pfx.count < 7 { return false }
+        let p = arg as *u8
+        for k in 0..7 { if p[k] != pfx[k] { return false } }
+        true
+    }
+    private static fun afterPrefix7(_ arg: Str) -> Str { ((arg as u64) +% 7) as Str }
+    /// Maps an `--emit` value (`llvm|c|obj|bc`) to internal mode (`4`, `5`, `6`, `106`), or `99` on unknown value.
+    pub static fun parseEmitValue(_ val: Str) -> u32 {
+        if DriverFS.strEquals(val, "llvm") { return 4 }
+        if DriverFS.strEquals(val, "c") { return 5 }
+        DriverFS.strEquals(val, "obj") ? 6 : (DriverFS.strEquals(val, "bc") ? 106 : 99)
+    }
+    /// Resolves `al build --emit=llvm|c|obj|bc` (or `--emit <val>`) into internal mode (`4`/`5`/`6`/`106`, `99` on invalid, or `baseMode`).
+    pub static fun resolveBuildEmitMode(argc: i32, _ argv: Str, baseMode: u32) -> u32 {
+        if baseMode != 7 { return baseMode }
+        let argvPtr = argv as *u64
+        let nArgs = argc as usize
+        for i in 2..nArgs {
+            let arg = argvPtr[i] as Str
+            if DriverBuildExt.hasPrefix7(arg, b"--emit=") { return DriverBuildExt.parseEmitValue(DriverBuildExt.afterPrefix7(arg)) }
+            if DriverFS.strEquals(arg, "--emit") { return i +% 1 < nArgs ? DriverBuildExt.parseEmitValue(argvPtr[i +% 1] as Str) : 99 }
+        }
+        baseMode
+    }
+    /// Maps a `--cert` value (`ct|llvm|asm`) to `1`/`2`/`3`, or `99` on unknown value.
+    pub static fun parseCertValue(_ val: Str) -> u32 {
+        DriverFS.strEquals(val, "ct") ? 1 : (DriverFS.strEquals(val, "llvm") ? 2 : (DriverFS.strEquals(val, "asm") ? 3 : 99))
+    }
+    /// Scans `al verify` argv for `--cert=ct|llvm|asm` (or `--cert <val>`), returning `0` if absent, `1..3`, or `99` on invalid.
+    pub static fun parseVerifyCertKind(argc: i32, _ argv: Str) -> u32 {
+        let argvPtr = argv as *u64
+        let nArgs = argc as usize
+        for i in 2..nArgs {
+            let arg = argvPtr[i] as Str
+            if DriverBuildExt.hasPrefix7(arg, b"--cert=") { return DriverBuildExt.parseCertValue(DriverBuildExt.afterPrefix7(arg)) }
+            if DriverFS.strEquals(arg, "--cert") { return i +% 1 < nArgs ? DriverBuildExt.parseCertValue(argvPtr[i +% 1] as Str) : 99 }
+        }
+        0
+    }
+    /// Returns `1` for `--cert=...` (skip 1 token), `2` for `--cert` (skip 2 tokens), else `0`.
+    pub static fun certArgSkip(_ arg: Str) -> usize { DriverBuildExt.hasPrefix7(arg, b"--cert=") ? 1 : (DriverFS.strEquals(arg, "--cert") ? 2 : 0) }
+    /// Maps `parseVerifyCertKind` (`1..3`) to the underlying certification subcommand (`cert-ct`, `cert-llvm`, `cert-asm`).
+    pub static fun certVerbForKind(_ kind: u32) -> Str { kind == 1 ? "cert-ct" : (kind == 2 ? "cert-llvm" : "cert-asm") }
+    /// Consumes a two-token `--emit <val>` pair, setting `--emit-bc` bit when `<val> == "bc"`.
+    pub static fun consumeEmitPair(_ arg: Str, _ val: Str, optBox: inout Span<u32>) -> bool {
+        if !DriverFS.strEquals(arg, "--emit") { return false }
+        if DriverFS.strEquals(val, "bc") { optBox[0] = optBox[0] | 0x0800_0000 }
+        true
     }
 
     /// Returns `true` when `--target` value selects WebAssembly Component Model output (`wasm32-component`).
@@ -70,11 +127,13 @@ pub struct DriverBuildExt {
         DriverTpde.tryFastSingleFile(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta)
     }
 
-    /// Encodes Wave 51 inline flags into `parsed[7]` (`extFlags`).
+    /// Encodes extended inline flags (`--embed-manifest`, `--timings`, `--deep`, `--freeze`, `--keep-seams`) into `parsed[7]` (`extFlags`).
     pub static fun parseExtFlag(_ arg: Str, curExt: u64) -> u64 {
         if DriverFS.strEquals(arg, "--embed-manifest") { return curExt | 2 }
         if DriverFS.strEquals(arg, "--timings") { return curExt | 4 }
-        DriverFS.strEquals(arg, "--deep") ? (curExt | 8) : curExt
+        if DriverFS.strEquals(arg, "--deep") { return curExt | 8 }
+        if DriverFS.strEquals(arg, "--freeze") { return (curExt & 0xFFFF_FFDF) | 16 }
+        DriverFS.strEquals(arg, "--keep-seams") ? ((curExt & 0xFFFF_FFEF) | 32) : curExt
     }
 
     /// Returns `true` when `optFlags` targets `wasm32` (not `riscv64` or `all`).

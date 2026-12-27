@@ -10,7 +10,7 @@ proven mod al.std.bench.charts
 use al.std.bench.hdr_histogram
 use al.std.bench.report
 use al.std.bench.runner
-use al.std.text.string_builder
+use al.std.text.string
 use al.std.text.substring
 
 /// Markdown tables and ASCII horizontal bar charts for benchmark reports.
@@ -58,7 +58,7 @@ pub struct BenchCharts: Sendable {
             return BenchReport.writeBytes(&out, pos: pos, "(empty histogram)\n")
         }
         let width: usize = barWidth > 0 && barWidth <= 64 ? barWidth : 32
-        var sb = StringBuilder(capacity: 1024)
+        var sb = String(capacity: 1024)
         var rows: usize = 0
         for i in 0..512 {
             let cnt: u64 = buckets[i]

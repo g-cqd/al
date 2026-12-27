@@ -412,6 +412,12 @@ pub struct ChaCha20: Sendable {
         if done < n { ChaCha20.xorTailCore(key, counter: counter +% ((done >> 6) as u32), nonce, input, startOff: done, len: n, &out) }
     }
 
+    /// Slice-first RFC 8439 ChaCha20 XOR stream over all bytes of `input` into `out`. @req(RFC-8439)
+    pub static fun xorStreamSpan(_ key: Span<u8>, counter: u32, _ nonce: Span<u8>, _ input: Span<u8>, out: inout Span<u8>)
+    spec { effects constant_time, no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 12 && input.count <= out.count && input.count <= 1_000_000_000 && (counter as u64) + (((input.count as u64) + 63) >> 6) <= 0x1_0000_0000 } {
+        ChaCha20.xorStreamCore(key, counter: counter, nonce, input, len: input.count, &out)
+    }
+
     /// High-throughput 9-block + 4-block `target(neon)` RFC 8439 ChaCha20 XOR stream (with `target(scalar)` fallback). @req(RFC-8439)
     pub static fun xorStreamSimd(
         _ key: Span<u8>, counter: u32, _ nonce: Span<u8>, _ input: Span<u8>, len n: usize, out: inout Span<u8>

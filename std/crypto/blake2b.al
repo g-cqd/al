@@ -113,6 +113,12 @@ pub struct Blake2b: CryptographicDigest, Sendable {
         }
     }
 
+    /// Slice-first RFC 7693 BLAKE2b digest over all bytes of `data` into `out` (`1 <= out.count <= 64`).
+    pub static fun hashSpan(_ data: Span<u8>, out: inout Span<u8>)
+    spec { requires out.count >= 1 && out.count <= 64 } {
+        Blake2b.hash(data, count: data.count, &out, digestLength: out.count)
+    }
+
     /// Computes unkeyed RFC 7693 BLAKE2b digest (`1 <= digestLength <= 64`) under hardware `PSTATE.DIT`.
     pub static fun hash(_ data: Span<u8>, count: usize, out: inout Span<u8>, digestLength: usize)
     spec {

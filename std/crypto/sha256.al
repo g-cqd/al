@@ -335,6 +335,13 @@ pub struct SHA256: CryptographicDigest, Sendable {
         SHA256.hashCore(msg, len: totalLength, &out)
     }
 
+    /// Slice-first FIPS 180-4 SHA-256 over all bytes of `msg` into `out[0..32)`. @req(FIPS-180-4)
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
+    pub static fun hashSpan(_ msg: Span<u8>, out: inout Span<u8>)
+    spec { effects constant_time, no_alloc, no_recursion; requires msg.count <= 1_000_000_000 && out.count >= 32 } {
+        SHA256.hashCore(msg, len: msg.count, &out)
+    }
+
     /// Hardware-accelerated SHA-256 alias (`SHA256.hash` now dispatches to ARMv8 SHA-256 automatically).
     ///
     /// @req(FIPS-180-4)

@@ -48,7 +48,7 @@ pub struct DriverCli {
         let nArgs = argc as usize
         while i < nArgs limit 4160 {
             let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
-            if DriverCli.isValueFlag(arg) { i +%= 2
+            if DriverCli.isValueFlag(arg) || DriverBuildExt.isExtValueFlag(arg) { i +%= 2
                 continue }
             if DriverCliAux.isFlag(arg) { i +%= 1
                 continue }
@@ -476,10 +476,13 @@ pub struct DriverCli {
         if standaloneRc >= 0 { return standaloneRc }
         if cArgc < 3 { DriverCliAux.printGroupedHelp()
             return 1 }
-        let modeCode: u32 = DriverCliAux.parseMode(unsafe { UnsafeRawBuffer.argvAt(cleanArgv.ptr, 1) })
-        if modeCode == 0 { DriverFS.printStr("al: unknown mode\n")
+        let rawMode: u32 = DriverCliAux.parseMode(unsafe { UnsafeRawBuffer.argvAt(cleanArgv.ptr, 1) })
+        if rawMode == 0 { DriverFS.printStr("al: unknown mode\n")
             return 1 }
-        DriverCli.runWithMode(t0: t0, cArgc: cArgc, cleanArgv.ptr, modeCode: modeCode, sbCfg)
+        let resMode: u32 = DriverBuildExt.resolveBuildEmitMode(argc: cArgc, cleanArgv.ptr, baseMode: rawMode)
+        if resMode == 99 { DriverFS.printStr("al build: invalid --emit value (expected llvm|c|obj|bc)\n")
+            return 2 }
+        DriverCli.runWithMode(t0: t0, cArgc: cArgc, cleanArgv.ptr, modeCode: resMode == 106 ? 6 : resMode, sbCfg)
     }
 }
 pub fun main(_ argc: i32, _ argv: Str) -> i32 { DriverCli.run(argc: argc, argv) }

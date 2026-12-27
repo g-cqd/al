@@ -17,7 +17,7 @@ use al.std.bench.cmd_runner
 use al.std.bench.stats_compare
 use al.std.cli.args
 use al.std.io.stdio
-use al.std.text.string_builder
+use al.std.text.string
 use al.std.text.substring
 
 /// Extended options for `al-bench matrix` / `al-bench cmd`.
@@ -88,7 +88,7 @@ pub struct AlBenchInterleaved: Sendable {
             labelLen[0] = sub.slice(from: 0, to: colonPos).copyInto(&labelOut, at: 0)
             return unsafe { (((raw as u64) +% (colonPos as u64) +% 1) as *u8) as Str }
         }
-        var sb = StringBuilder(capacity: 32)
+        var sb = String(capacity: 32)
         sb += "cmd_\(defaultIdx as u64)"
         labelLen[0] = sb.copyInto(&labelOut, at: 0)
         raw
@@ -153,26 +153,26 @@ pub struct AlBenchInterleaved: Sendable {
 
     private static fun appendFormattedRow(
         fmt: u64, rowIdx: usize, _ label: Span<u8>, _ res: CmdBenchResult, _ cmp: PairedComparison,
-        baseWallMs: f64, isBase: bool, extra: MatrixExtraOpts, sb: inout StringBuilder
+        baseWallMs: f64, isBase: bool, extra: MatrixExtraOpts, sb: inout String
     ) {
         var line = Span<u8>(stack: 1024)
         if fmt == 2 {
             let n: usize = AlBenchCliFormat.formatCmdMdRow(&line, label: label, res, baseWallMs: baseWallMs, ops: extra.ops, bytes: extra.bytes)
-            sb.append(line[0..n])
+            sb.appendBytes(line[0..n])
         } else if fmt == 3 {
             let n: usize = AlBenchCliFormat.formatCmdCsvRow(&line, label: label, res, baseWallMs: baseWallMs)
-            sb.append(line[0..n])
+            sb.appendBytes(line[0..n])
         } else if fmt == 1 {
-            if rowIdx > 0 { sb.append(",\n") }
+            if rowIdx > 0 { sb.appendBytes(",\n") }
             let n: usize = AlBenchCliFormat.formatCmdJson(&line, label: label, res, ops: extra.ops, bytes: extra.bytes)
-            sb.append(line[0..n])
+            sb.appendBytes(line[0..n])
         } else {
             let n: usize = AlBenchCliFormat.formatCmdLine(&line, label: label, res, ops: extra.ops, bytes: extra.bytes)
-            sb.append(line[0..n])
+            sb.appendBytes(line[0..n])
             if !isBase && cmp.rounds > 0 {
                 let tag: Span<u8> = AlBenchInterleaved.verdictTag(cmp.verdict)
                 let tail: Span<u8> = " | vs_base=\(cmp.speedup, fixed: 2)× [\(cmp.ci95Low, fixed: 2)..\(cmp.ci95High, fixed: 2)] (\(tag))"
-                sb.append(tail)
+                sb.appendBytes(tail)
             }
             sb.appendByte('\n')
         }
@@ -181,17 +181,17 @@ pub struct AlBenchInterleaved: Sendable {
     private static fun buildReport(
         fmt: u64, cur: ArgCursor, _ cmdIdxs: Span<u64>, _ order: Span<usize>, cnt: usize,
         _ results: Span<CmdBenchResult>, _ paired: Span<PairedComparison>, baseWallMs: f64, extra: MatrixExtraOpts,
-        outSb: inout StringBuilder
+        outSb: inout String
     ) {
         var hdr = Span<u8>(stack: 512)
         if fmt == 2 {
             let n: usize = AlBenchCliFormat.formatCmdMdHeader(&hdr, hasOps: extra.ops > 0, hasBytes: extra.bytes > 0)
-            outSb.append(hdr[0..n])
+            outSb.appendBytes(hdr[0..n])
         } else if fmt == 3 {
             let n: usize = AlBenchCliFormat.formatCmdCsvHeader(&hdr)
-            outSb.append(hdr[0..n])
+            outSb.appendBytes(hdr[0..n])
         } else if fmt == 1 {
-            outSb.append("[\n")
+            outSb.appendBytes("[\n")
         }
         var lblBuf = Span<u8>(stack: 128)
         var lblLen = Span<usize>(stack: 1)
@@ -203,7 +203,7 @@ pub struct AlBenchInterleaved: Sendable {
                 baseWallMs: baseWallMs, isBase: idx == 0, extra: extra, &outSb
             )
         }
-        if fmt == 1 { outSb.append("\n]\n") }
+        if fmt == 1 { outSb.appendBytes("\n]\n") }
     }
 
     private static fun emitChart(
@@ -235,7 +235,7 @@ pub struct AlBenchInterleaved: Sendable {
     )
     spec { effects io.fs, io.stdio } {
         if pathIdx == 0 { return }
-        var sb = StringBuilder(capacity: 4096)
+        var sb = String(capacity: 4096)
         AlBenchInterleaved.buildReport(fmt: fmt, cur, cmdIdxs, order, cnt: cnt, results, paired, baseWallMs: baseWallMs, extra: extra, &sb)
         var buf = Span<u8>(heap: sb.count +% 8)
         let n: usize = sb.copyInto(&buf, at: 0)
@@ -282,7 +282,7 @@ pub struct AlBenchInterleaved: Sendable {
         else { for i in 0..cnt { order[i] = i } }
 
         let baseWallMs: f64 = results[0].wallMedianMs
-        var outSb = StringBuilder(capacity: 4096)
+        var outSb = String(capacity: 4096)
         AlBenchInterleaved.buildReport(fmt: extra.fmtMode, cur, cmdIdxs, order, cnt: cnt, results, paired, baseWallMs: baseWallMs, extra: extra, &outSb)
         var outBuf = Span<u8>(heap: outSb.count +% 8)
         let outLen: usize = outSb.copyInto(&outBuf, at: 0)

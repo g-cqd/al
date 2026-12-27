@@ -339,10 +339,13 @@ pub struct AstModParser {
         var n: usize = 0
         while tokenKind(AstArena.cur(tokens, st)) != 0 limit tokens.count {
             let before: u32 = st[0]
+            let errBefore: u32 = AstArena.errorCount(st)
             if !AstModParser.tryParseModHeader(src, tokens, &st, &modTokBox, &modFlagBox) {
                 n = AstModParser.parseModuleItem(src, tokens, &ast, &extra, &st, &decls, at: n)
             }
-            if st[0] == before {
+            if AstArena.errorCount(st) > errBefore {
+                AstArena.syncToTopDecl(src, tokens, &st)
+            } else if st[0] == before {
                 let _adv: u32 = AstArena.bump(tokens, &st)
             }
         }

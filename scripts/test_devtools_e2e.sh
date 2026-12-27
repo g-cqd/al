@@ -1762,6 +1762,46 @@ else
 fi
 }
 
+run_test_58() {
+    local TMP="$BASE_TMP/t_58"
+    local RES_FILE="$BASE_TMP/res_58.txt"
+    mkdir -p "$TMP"
+# 58. Wave 51 Permanent Gate (`t847`): `t_verify_equiv_and_gpu_live` (2/2), `t_build_wasm_comp_manifest_timings` (2/2),
+#     `al build --fast --target wasm32 --timings`, `al build --fast --target wasm32-component`, `al build --embed-manifest`,
+#     `al verify --deep --timings`, and `@packed(be)` wire codecs `std/http/h2/h2.al` + `std/net/tls/tls13_record.al`!
+cat > "$TMP/w51_probe.al" <<'EOF'
+proven mod w51_probe
+@export("wit")
+pub fun addPair(_ a: i32, _ b: i32) -> i32 { a +% b }
+pub fun main() -> i32 { addPair(20, 22) }
+EOF
+local o_eq="" o_wc="" o_bw="" o_bc="" o_em="" o_vd="" o_h2="" o_tl=""
+if o_eq="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_verify_equiv_and_gpu_live.al 2>&1)" \
+    && printf '%s\n' "$o_eq" | grep -q '^al test: 2/2$' \
+    && o_wc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_build_wasm_comp_manifest_timings.al 2>&1)" \
+    && printf '%s\n' "$o_wc" | grep -q '^al test: 2/2$' \
+    && o_bw="$(cd "$ROOT" && "$AL_BIN" build --fast --target wasm32 --timings "$TMP/w51_probe.al" -o "$TMP/w51_probe.wasm" 2>&1)" \
+    && [[ -s "$TMP/w51_probe.wasm" ]] \
+    && printf '%s\n' "$o_bw" | grep -q '\[timings\]' \
+    && o_bc="$(cd "$ROOT" && "$AL_BIN" build --fast --target wasm32-component "$TMP/w51_probe.al" -o "$TMP/w51_comp.wasm" 2>&1)" \
+    && [[ -s "$TMP/w51_comp.wasm" ]] \
+    && printf '%s\n' "$o_bc" | grep -q 'wasm32-component' \
+    && o_em="$(cd "$ROOT" && "$AL_BIN" build --embed-manifest "$TMP/w51_probe.al" -o "$TMP/w51_bin" 2>&1)" \
+    && [[ -s "$TMP/w51_bin" && -s "$TMP/w51_bin.alcert" ]] \
+    && printf '%s\n' "$o_em" | grep -q '352 B ALSM SafetyManifest' \
+    && o_vd="$(cd "$ROOT" && "$AL_BIN" verify --deep --timings --auto "$TMP/w51_probe.al" 2>&1)" \
+    && printf '%s\n' "$o_vd" | grep -q '0 errors' \
+    && printf '%s\n' "$o_vd" | grep -q '\[timings\]' \
+    && o_h2="$(cd "$ROOT" && "$AL_BIN" test --auto std/http/h2/h2.al 2>&1)" \
+    && printf '%s\n' "$o_h2" | grep -q '^al test: 1/1$' \
+    && o_tl="$(cd "$ROOT" && "$AL_BIN" test --auto std/net/tls/tls13_record.al 2>&1)" \
+    && printf '%s\n' "$o_tl" | grep -q '^al test: 3/3$'; then
+    ok "58. Wave 51 gate (equiv+gpu_live 2/2, wasm_comp+manifest+timings 2/2, build --fast wasm32/wasm32-component, --embed-manifest 352B, verify --deep --timings, h2/tls13 @packed(be) wire codecs) passes"
+else
+    fail "58. Wave 51 gate failed: eq=$o_eq wc=$o_wc bw=$o_bw bc=$o_bc em=$o_em vd=$o_vd h2=$o_h2 tl=$o_tl"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -1846,7 +1886,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -1890,7 +1930,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 57); do
+for tid in $(seq 1 58); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -1908,4 +1948,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 57 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 58 ]]

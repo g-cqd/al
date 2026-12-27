@@ -3,7 +3,7 @@ proven mod al.std.io.file
 
 use al.std.core.ops
 use al.std.core.protocols
-use al.std.text.string_builder
+use al.std.text.string
 use al.std.text.substring
 
 /// Direct POSIX / Darwin `libSystem.B.dylib` file I/O syscalls (zero Swift runtime).
@@ -202,11 +202,11 @@ pub linear struct File: Releasable {
         }
     }
 
-    /// Python-style one-liner: reads an entire file up to `maxBytes` (default `16 MiB`) into a RAII `StringBuilder`.
-    pub static fun readText(path: Str, maxBytes: usize = 16_777_216) throws(IOError) -> StringBuilder
+    /// Python-style one-liner: reads an entire file up to `maxBytes` (default `16 MiB`) into a RAII `String`.
+    pub static fun readText(path: Str, maxBytes: usize = 16_777_216) throws(IOError) -> String
     spec { effects io.fs } {
         let rf: File = try File.openRead(path: path)
-        var out = StringBuilder(capacity: 256)
+        var out = String(capacity: 256)
         var scratch = Span<u8>(stack: 4096)
         for _ in 0..4096 {
             let n: i64 = File.rawRead(rf.fd, &scratch, scratch.count)
@@ -220,7 +220,7 @@ pub linear struct File: Releasable {
             if out.count +% got > maxBytes {
                 throw .readFailed
             }
-            out.append(scratch[0..got])
+            out.appendBytes(scratch[0..got])
         }
         out
     }
@@ -387,7 +387,7 @@ suite "FileSystem Protocol (Linear File + Typed throws(IOError) & InMemoryFileSy
         expect(!File.exists(path: path))
         try File.writeText(path: path, "hello scripting\nline 2\n")
         expect(File.exists(path: path))
-        let content: StringBuilder = try File.readText(path: path)
+        let content: String = try File.readText(path: path)
         expect(content.asSubstring() == "hello scripting\nline 2\n")
     }
 }

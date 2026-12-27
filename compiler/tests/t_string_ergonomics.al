@@ -2,10 +2,10 @@
 /// 1. Inline float precision `\(val, fixed: N)` inside `"\(...)"` & multiline `"""...\(...\)..."""`
 /// 2. Ternary `cond ? "A" : "B"` coercion to `Span<u8>` & `Substring` (in bindings & call args)
 /// 3. `+` string concatenation (`"a" + "/" + "b"`, `sub + "/tail"`, `sp1 + sp2`)
-/// 4. `+=` compound append on `StringBuilder` (`sb += "hello"`, `sb += "n=\(n)"`, `sb += sub`)
+/// 4. `+=` compound append on `String` (`sb += "hello"`, `sb += "n=\(n)"`, `sb += sub`)
 safe mod compiler.tests.t_string_ergonomics
 
-use al.std.text.string_builder
+use al.std.text.string
 use al.std.text.substring
 
 fun spanCount(_ s: Span<u8>) -> usize {
@@ -44,8 +44,8 @@ suite "compiler.tests.t_string_ergonomics — P2B-3 fixed:N, Ternary Strings, + 
         expect(p2 == "hello world")
     }
 
-    test "+= appends literals, interpolated strings, and Substring directly onto StringBuilder" {
-        var sb = StringBuilder(capacity: 64)
+    test "+= appends literals, interpolated strings, and Substring directly onto String" {
+        var sb = String(capacity: 64)
         let label: Substring = "p50"
         let val: f64 = 9.25
         sb += label

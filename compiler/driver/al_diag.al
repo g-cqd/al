@@ -182,6 +182,23 @@ pub struct DriverDiag {
         DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevError, SymbolsTarget.diagCodeText(code), SymbolsTarget.diagMessageText(code), SymbolsTarget.diagHelpText(code), path, src, spanInfo: DriverDiag.tokSpanInfo(toks, tokIdx: tokIdx))
     }
 
+    private static fun emitExactSubcode(diagFlags: u32, sub: u32, _ path: Span<u8>, _ src: Span<u8>, _ toks: Span<u64>, tokIdx: u32) -> bool {
+        if sub == SymbolsTarget.diagArchOsMismatch || sub == SymbolsTarget.diagPtrWidthMismatch {
+            DriverDiag.emitTargetMismatch(diagFlags: diagFlags, code: sub, path, src, toks, tokIdx: tokIdx)
+            return true
+        }
+        let sp: u64 = DriverDiag.tokSpanInfo(toks, tokIdx: tokIdx)
+        if sub == 101 { DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevError, b"E0101", b"type mismatch: incompatible operand or initializer type (expected numeric/matching type)", b"check operand types or convert explicitly before arithmetic/assignment", path, src, spanInfo: sp)
+            return true }
+        if sub == 1 { DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevError, b"E0103", b"effects no_alloc violation: heap allocation forbidden in 'effects no_alloc' function", b"use Span<T>(stack: N) or remove 'no_alloc' from spec { effects ... }", path, src, spanInfo: sp)
+            return true }
+        if sub == 2 || sub == 3 || sub == 4 { DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevError, b"E0104", sub == 2 ? b"effects no_recursion violation: recursion forbidden in 'effects no_recursion' function" : b"effects io.* / unsafe / @budget violation: undeclared effect capability or budget exceeded", b"declare required effects in spec { effects ... } or remove the forbidden call", path, src, spanInfo: sp)
+            return true }
+        if sub == 105 { DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevError, b"E0105", b"effects constant_time violation: secret-dependent branch, division, or forbidden op in constant_time scope", b"replace secret-dependent branches/divisions with branchless bitwise select/masks", path, src, spanInfo: sp)
+            return true }
+        false
+    }
+
     private static fun emitSpecErrorWithWitness(
         diagFlags: u32, _ path: Span<u8>, _ src: Span<u8>, _ toks: Span<u64>, _ ast: Span<u32>, _ ext: Span<u32>,
         fnNode: u32, tokIdx: u32
@@ -392,10 +409,7 @@ pub struct DriverDiag {
         let errs: u32 = isVerify ? driverVerifyModule(src, toks, ast, ext, syms, symCnt, modRoot, &rep) : driverCheckModule(src, toks, ast, ext, syms, symCnt, modRoot, &rep)
         if errs == 0 { return 0 }
         let path: Span<u8> = DriverDiag.pathSliceAt(pathPool, pathOffs, fi: fi)
-        if rep[9] == SymbolsTarget.diagArchOsMismatch || rep[9] == SymbolsTarget.diagPtrWidthMismatch {
-            DriverDiag.emitTargetMismatch(diagFlags: diagFlags, code: rep[9], path, src, toks, tokIdx: rep[8])
-            return 1
-        }
+        if DriverDiag.emitExactSubcode(diagFlags: diagFlags, sub: rep[9], path, src, toks, tokIdx: rep[8]) { return 1 }
         let cnt: u32 = DriverDiag.diagInvalidTokens(diagFlags: diagFlags, path, src, toks)
             +% DriverDiag.diagModuleDecls(diagFlags: diagFlags | (isVerify ? 16 : 0), path, src, toks, ast, ext, syms, symCnt: symCnt, fIdx: fIdx, modRoot: modRoot)
         if cnt > 0 { return cnt }

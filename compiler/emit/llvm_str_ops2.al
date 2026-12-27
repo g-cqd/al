@@ -1,7 +1,7 @@
 /// Extended `al` string operations (`compiler/emit/llvm_str_ops2.al`):
 /// - `\(val, fixed: N)` inline precision formatting (`@__al_interp_f64_fixed`)
 /// - `+` string concatenation (`"a" + "/" + "b"`, `sub + "/bar"`, `sp1 + sp2`)
-/// - `+=` on `StringBuilder` / appendable structs (`sb += "hello"`, `sb += "n=\(n)"`, `sb += sub`)
+/// - `+=` on `String` / appendable structs (`s += "hello"`, `s += "n=\(n)"`, `s += sub`)
 proven mod compiler.emit.llvm_str_ops2
 
 use compiler.abi.wire
@@ -84,8 +84,8 @@ pub struct LlvmStrOps2 {
         LlvmStrOps.interpAppendVal(acc: acc1, v: r, &ir, &bst, &cpool)
     }
 
-    /// Lowers `sb += rhs` on any mutable object local whose type defines `mutating fun append(_ bytes: Span<u8>)`
-    /// or `mutating fun appendSubstring(_ s: Substring)` (e.g., `StringBuilder`).
+    /// Lowers `s += rhs` on any mutable object local whose type defines `mutating fun appendBytes(_ bytes: Span<u8>)`,
+    /// `mutating fun append(_ bytes: Span<u8>)`, or `mutating fun appendSubstring(_ s: Substring)` (e.g., `String`).
     /// Returns `true` if handled.
     pub static fun tryEmitBuilderPlusEq(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
@@ -101,10 +101,14 @@ pub struct LlvmStrOps2 {
         }
         let pfx: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok)
         let useSub: bool = v.ty.id == 13
-        let mh: u64 = useSub
-        ? LlvmSynthTok.hashSuffixBytes(pfx, b"appendSubstring")
-        : LlvmSynthTok.hashSuffixBytes(pfx, b"append")
-        let symIdx: u32 = SemaTable.lookup(syms, symbolCount: bst[25], mh)
+        var mh: u64 = useSub
+            ? LlvmSynthTok.hashSuffixBytes(pfx, b"appendSubstring")
+            : LlvmSynthTok.hashSuffixBytes(pfx, b"appendBytes")
+        var symIdx: u32 = SemaTable.lookup(syms, symbolCount: bst[25], mh)
+        if !useSub && symIdx == 0xFFFF_FFFF {
+            mh = LlvmSynthTok.hashSuffixBytes(pfx, b"append")
+            symIdx = SemaTable.lookup(syms, symbolCount: bst[25], mh)
+        }
         if symIdx == 0xFFFF_FFFF {
             return false
         }

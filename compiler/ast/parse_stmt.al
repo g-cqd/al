@@ -467,19 +467,15 @@ pub struct AstStmtParser {
         var n: usize = 0
         while tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
             AstStmtParser.rejectSemis(tokens, &st)
-            if tokenKind(AstArena.cur(tokens, st)) == 34 || tokenKind(AstArena.cur(tokens, st)) == 0 {
-                break
-            }
+            if tokenKind(AstArena.cur(tokens, st)) == 34 || tokenKind(AstArena.cur(tokens, st)) == 0 { break }
             let before: u32 = st[0]
+            let errBefore: u32 = AstArena.errorCount(st)
             let s: u32 = AstStmtParser.parseStatement(src, tokens, &ast, &extra, &st)
-            if n < stmts.count && s != 0 {
-                stmts[n] = s
-                n +%= 1
-            }
+            if n < stmts.count && s != 0 { stmts[n] = s
+                n +%= 1 }
             AstStmtParser.rejectSemis(tokens, &st)
-            if st[0] == before {
-                let _adv: u32 = AstArena.bump(tokens, &st)
-            }
+            if AstArena.errorCount(st) > errBefore { AstArena.syncToStmtBoundary(tokens, &st) }
+            else if st[0] == before { let _adv: u32 = AstArena.bump(tokens, &st) }
         }
         if tokenKind(AstArena.cur(tokens, st)) == 34 {
             let _rb: u32 = AstArena.bump(tokens, &st)

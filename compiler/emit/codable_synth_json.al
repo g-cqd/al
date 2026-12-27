@@ -1,7 +1,7 @@
 /// Zero-reflection JSON codec emitter for `CodableSynth` (`proven`).
 ///
 /// Emits:
-/// - `encodeJson(enc: inout JSONEncoder)` (heap-growing `StringBuilder` facade, backward-compatible)
+/// - `encodeJson(enc: inout JSONEncoder)` (heap-growing `String` facade, backward-compatible)
 /// - `encodeJsonBytes(out: inout Span<u8>, at start: usize = 0) -> usize` (zero-alloc `JSONBuilder` fast path with
 ///   compile-time pre-quoted key prefixes when all fields are required, or `JSONKeyedEncoder` when optionals exist)
 /// - `decodeJsonAt(_ doc: Span<u8>, _ tape: Span<u64>, object: usize) throws(CodingError) -> T` (single-pass O(N))
@@ -123,7 +123,7 @@ pub struct CodableSynthJson {
         CodableSynthJson.emitWrappedFieldCall(src, fTok: fTok, fk: fk, keyed: false, &out, &pos)
     }
 
-    /// Emits `pub fun encodeJson(enc: inout JSONEncoder)` (backward-compatible `StringBuilder` facade).
+    /// Emits `pub fun encodeJson(enc: inout JSONEncoder)` (backward-compatible `String` facade).
     pub static fun emitLegacyEncode(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
         _ fNodes: Span<u32>, _ fKinds: Span<u32>, fCount: usize,

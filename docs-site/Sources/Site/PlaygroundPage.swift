@@ -401,24 +401,54 @@ struct PlaygroundPage: StyledPage {
             syncScroll();
           }
           ed.addEventListener("input", renderHighlight);
+          async function runWasmJit(src, t0) {
+            const wasmBytes = cli.compileWasm(src);
+            if (wasmBytes.length === 0 || !WebAssembly.validate(wasmBytes)) return null;
+            const lines = [];
+            let mem = null;
+            const { instance } = await WebAssembly.instantiate(wasmBytes, {
+              env: {
+                al_print_i64(v) { lines.push(String(v)); },
+                al_print_f64(v) { lines.push(String(v)); },
+                al_print_str(ptr, len) { if (mem) lines.push(utf8Dec.decode(new Uint8Array(mem.buffer, ptr, len))); }
+              }
+            });
+            mem = instance.exports.memory || null;
+            const exp = instance.exports;
+            const testNames = Object.keys(exp).filter(function(k) { return k.startsWith("__al_test_") && typeof exp[k] === "function"; }).sort();
+            let passed = 0, fails = 0;
+            for (const tn of testNames) {
+              try {
+                const ok = exp[tn]() === 1;
+                lines.push((ok ? "[PASS] " : "[FAIL] ") + tn);
+                if (ok) passed += 1; else fails += 1;
+              } catch (err) {
+                lines.push("[FAIL] " + tn + " (" + String(err) + ")");
+                fails += 1;
+              }
+            }
+            if (typeof exp.main === "function") lines.push("main() -> " + exp.main());
+            if (testNames.length > 0) lines.push("al test (WASM JIT): " + passed + "/" + testNames.length);
+            if (lines.length === 0) {
+              const fns = Object.keys(exp).filter(function(k) { return typeof exp[k] === "function"; });
+              lines.push("Compiled " + wasmBytes.length + " B valid WebAssembly 1.0 binary (ZERO LLVM). Exports: " + fns.join(", "));
+            }
+            return { fails: fails, wasmBytes: wasmBytes.length, dt: (performance.now() - t0).toFixed(1), text: lines.join("\\n") };
+          }
           async function runAction(kind) {
             if (!cli) return;
             const t0 = performance.now();
             if (kind === "wasm") {
-              const wasmBytes = cli.compileWasm(ed.value);
+              const jit = await runWasmJit(ed.value, t0);
               const dt = (performance.now() - t0).toFixed(1);
               ot.textContent = "Zero-LLVM TPDE-WASM Compile & Native JIT";
-              if (wasmBytes.length === 0 || !WebAssembly.validate(wasmBytes)) {
+              if (!jit) {
                 bg.textContent = "Fallback to AST eval · " + dt + " ms";
-                op.textContent = "Module uses features outside TPDE-WASM subset (e.g. IO.println/structs/floats/closures); use Run for full AST execution.";
+                op.textContent = "Module uses features outside TPDE-WASM subset (e.g. string interpolation, structs, or closures); use Run for full AST execution.";
                 return;
               }
-              const { instance } = await WebAssembly.instantiate(wasmBytes);
-              const fns = Object.keys(instance.exports).filter(function(k) { return typeof instance.exports[k] === "function"; });
-              const lines = ["Compiled " + wasmBytes.length + " B valid WebAssembly 1.0 binary in " + dt + " ms (ZERO LLVM)!", "Exports: " + fns.join(", ")];
-              if (typeof instance.exports.main === "function") lines.push("main() -> " + instance.exports.main());
-              bg.textContent = wasmBytes.length + " B .wasm · " + dt + " ms";
-              op.textContent = lines.join("\\n");
+              bg.textContent = "[WASM JIT] " + jit.wasmBytes + " B .wasm · " + jit.dt + " ms";
+              op.textContent = "Compiled " + jit.wasmBytes + " B valid WebAssembly 1.0 binary in " + jit.dt + " ms (ZERO LLVM)!\\n" + jit.text;
               return;
             }
             if (kind === "format") {
@@ -429,8 +459,20 @@ struct PlaygroundPage: StyledPage {
               op.textContent = "Formatted cleanly with al's real self-hosted formatter.";
               return;
             }
+            if (kind === "run") {
+              const ver = cli.verify(ed.value);
+              if (ver.fails === 0) {
+                const jit = await runWasmJit(ed.value, t0);
+                if (jit) {
+                  ot.textContent = "Run Output [WASM JIT]";
+                  bg.textContent = "[WASM JIT] " + (jit.fails === 0 ? "PASS" : jit.fails + " fail") + " · " + jit.wasmBytes + " B .wasm · " + jit.dt + " ms";
+                  op.textContent = jit.text;
+                  return;
+                }
+              }
+            }
             const r = kind === "run" ? cli.run(ed.value) : (kind === "verify" ? cli.verify(ed.value) : cli.lint(ed.value));
-            ot.textContent = kind === "run" ? "Run Output (Tests & main)" : (kind === "verify" ? "Check & Verify Output" : "Lint Output");
+            ot.textContent = kind === "run" ? "Run Output (AST Fallback)" : (kind === "verify" ? "Check & Verify Output" : "Lint Output");
             bg.textContent = (r.fails === 0 ? "PASS" : r.fails + " issue(s)") + " · " + (performance.now() - t0).toFixed(1) + " ms";
             op.textContent = r.text;
           }

@@ -24,7 +24,7 @@ use al.std.bench.clock
 use al.std.process.posix
 use al.std.process.process
 use al.std.process.types
-use al.std.text.string_builder
+use al.std.text.string
 use al.std.text.substring
 
 /// Linear RAII result of a two-stage pipeline (`stage1 | stage2`).
@@ -34,9 +34,9 @@ pub linear struct PipelineOutput {
     /// Exit status of stage 2 (`consumer`).
     pub let secondExit: ProcessExit
     /// Captured stdout of stage 2.
-    pub var stdoutBuf: StringBuilder
+    pub var stdoutBuf: String
     /// Captured stderr of stage 2.
-    pub var stderrBuf: StringBuilder
+    pub var stderrBuf: String
 
     /// Borrowed `Substring` view of final pipeline stdout.
     pub fun stdout() -> Substring { self.stdoutBuf.asSubstring() }
@@ -108,7 +108,7 @@ pub struct ProcessPipeline: Sendable {
         ProcessPosix.closeIfOpen(c[1])
     }
 
-    private static fun drainPipeFd(_ fd: i32, buf: inout StringBuilder, maxBytes: usize, truncated: inout bool, scratch: inout Span<u8>) -> bool {
+    private static fun drainPipeFd(_ fd: i32, buf: inout String, maxBytes: usize, truncated: inout bool, scratch: inout Span<u8>) -> bool {
         var eof = false
         for _ in 0..64 {
             let n: i64 = ProcessPipeline.rawRead(fd, scratch.ptr, scratch.count)
@@ -118,7 +118,7 @@ pub struct ProcessPipeline: Sendable {
                 if cur < maxBytes {
                     let room: usize = maxBytes -% cur
                     let take: usize = got <= room ? got : room
-                    buf.append(scratch[0..take])
+                    buf.appendBytes(scratch[0..take])
                     if got > room {
                         truncated = true
                     }
@@ -135,7 +135,7 @@ pub struct ProcessPipeline: Sendable {
         eof
     }
 
-    private static fun pollOne(fd: inout i32, revents: i16, buf: inout StringBuilder, maxBytes: usize, truncated: inout bool, scratch: inout Span<u8>)
+    private static fun pollOne(fd: inout i32, revents: i16, buf: inout String, maxBytes: usize, truncated: inout bool, scratch: inout Span<u8>)
     spec { effects io.process } {
         if fd < 0 {
             return
@@ -183,7 +183,7 @@ pub struct ProcessPipeline: Sendable {
 
     private static fun pollTwoStreams(
         outFd: inout i32, errFd: inout i32, now: u64, deadlineNs: u64, limits: ProcessLimits,
-        outBuf: inout StringBuilder, errBuf: inout StringBuilder, truncated: inout bool,
+        outBuf: inout String, errBuf: inout String, truncated: inout bool,
         scratch: inout Span<u8>, pfds: inout Span<u64>
     )
     spec { effects io.process } {
@@ -224,8 +224,8 @@ pub struct ProcessPipeline: Sendable {
         errFd0: i32,
         limits: ProcessLimits,
         startNs: u64,
-        outBuf: inout StringBuilder,
-        errBuf: inout StringBuilder,
+        outBuf: inout String,
+        errBuf: inout String,
         st1: inout Span<u32>,
         st2: inout Span<u32>
     ) -> u32
@@ -344,8 +344,8 @@ pub struct ProcessPipeline: Sendable {
             throw .spawnFailed
         }
 
-        var outBuf = StringBuilder(capacity: 256)
-        var errBuf = StringBuilder(capacity: 128)
+        var outBuf = String(capacity: 256)
+        var errBuf = String(capacity: 128)
         var st1 = Span<u32>(stack: 2)
         var st2 = Span<u32>(stack: 2)
         let flags: u32 = ProcessPipeline.collectTwo(

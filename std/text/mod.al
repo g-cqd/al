@@ -13,7 +13,7 @@ use al.std.text.keyword_mph
 use al.std.text.log_scan
 use al.std.text.scan
 use al.std.text.string
-use al.std.text.string_builder
+use al.std.text.string_fmt
 use al.std.text.substring
 use al.std.text.unicode_fold
 use al.std.text.utf8

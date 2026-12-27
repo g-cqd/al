@@ -1,8 +1,8 @@
 /// `al.std.encoding.json.codec` — High-level ergonomic JSON encoder & decoder facade (`proven`, zero `unsafe`)
-/// built on `al.std.encoding.json.{json,query,json_string}` and `al.std.text.string_builder`.
+/// built on `al.std.encoding.json.{json,query,json_string}` and `al.std.text.string`.
 ///
 /// Designed for clean scripting & `@derive(Codable)` usage:
-/// - `JSONEncoder` — streaming `StringBuilder`-backed RFC 8259 encoder (`beginObject`/`endObject`,
+/// - `JSONEncoder` — streaming `String`-backed RFC 8259 encoder (`beginObject`/`endObject`,
 ///   `beginArray`/`endArray`, `fieldString`, `fieldI64`, `fieldU64`, `fieldF64`, `fieldBool`, `fieldNull`)
 /// - `JSONDecoder` — ergonomic `JSONTape`-backed reader (`getI64`, `getBool`, `getString`, `pointerI64`, `pointerString`)
 ///
@@ -16,13 +16,13 @@ use al.std.core.tape
 use al.std.encoding.json.json
 use al.std.encoding.json.json_string
 use al.std.encoding.json.query
-use al.std.text.string_builder
+use al.std.text.string
 use al.std.text.substring
 
-/// Streaming RFC 8259 JSON encoder backed by a RAII `StringBuilder` (auto-comma tracking via depth bitset, fail-closed at depth `>= 64`).
+/// Streaming RFC 8259 JSON encoder backed by a RAII `String` (auto-comma tracking via depth bitset, fail-closed at depth `>= 64`).
 pub linear struct JSONEncoder {
     /// Underlying string builder accumulating UTF-8 JSON bytes.
-    pub var out: StringBuilder
+    pub var out: String
     /// `true` iff nesting exceeded 64 levels (fail-closed latch preventing corrupt commas).
     pub var overflowed: bool
     private var depth: u32
@@ -32,10 +32,10 @@ pub linear struct JSONEncoder {
 
     /// Creates a new JSON encoder with `capacity` initial bytes.
     pub init(capacity: usize = 256) {
-        JSONEncoder(out: StringBuilder(capacity: capacity), overflowed: false, depth: 0, hasItemMask: 0)
+        JSONEncoder(out: String(capacity: capacity), overflowed: false, depth: 0, hasItemMask: 0)
     }
 
-    /// Consumes and frees the underlying `StringBuilder`.
+    /// Consumes and frees the underlying `String`.
     pub consuming fun release() {
         self.out.release()
     }
@@ -92,7 +92,7 @@ pub linear struct JSONEncoder {
         self.beforeItem()
         self.out.appendByte('"')
         self.out.appendJsonEscaped(Substring.fromSpan(key))
-        self.out.append("\":")
+        self.out.appendBytes("\":")
     }
 
     /// Emits a named string field `"key":"escaped-value"`.
@@ -130,7 +130,7 @@ pub linear struct JSONEncoder {
     /// Emits a named `null` field `"key":null`.
     pub mutating fun fieldNull(_ key: Span<u8>) {
         self.writeKey(key)
-        self.out.append("null")
+        self.out.appendBytes("null")
     }
 
     /// Emits a named nested object header `"key":{` (pair with `endObject()`).

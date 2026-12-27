@@ -127,6 +127,12 @@ pub struct FDStream: Sendable {
         Target.pointerBits == 32 ? ((raw as i32) as i64) : raw
     }
 
+    /// Slice-first write of all bytes in `data` to `fd`, looping on partial writes and retrying `EINTR`.
+    pub static fun writeSpan(fd: i32, _ data: Span<u8>) -> bool
+    spec { effects io.stdio, no_alloc, no_recursion } {
+        FDStream.writeAll(fd: fd, data, len: data.count)
+    }
+
     /// Writes ALL `len` bytes of `data[0..len)` to `fd`, looping on partial writes and retrying `EINTR`.
     /// Returns `true` iff every requested byte was written cleanly.
     pub static fun writeAll(fd: i32, _ data: Span<u8>, len: usize) -> bool

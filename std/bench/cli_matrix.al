@@ -13,7 +13,7 @@ use al.std.bench.stats_compare
 use al.std.cli.args
 use al.std.cli.command
 use al.std.io.stdio
-use al.std.text.string_builder
+use al.std.text.string
 use al.std.text.substring
 
 /// Executes N-way subprocess matrices (`--cmd "Label:command"`, positional commands, `--md`/`--json`,
@@ -48,7 +48,7 @@ pub struct AlBenchCliMatrix: Sendable {
             labelLen[0] = lbl.copyInto(&labelOut, at: 0)
             return unsafe { (((raw as u64) +% (colonPos as u64) +% 1) as *u8) as Str }
         }
-        var sb = StringBuilder(capacity: 32)
+        var sb = String(capacity: 32)
         sb += "cmd_\(defaultIdx as u64)"
         labelLen[0] = sb.copyInto(&labelOut, at: 0)
         raw
@@ -196,11 +196,11 @@ pub struct AlBenchCliMatrix: Sendable {
         let eCfg = CmdBenchConfig(warmupRuns: opts[0] as usize, measureRuns: opts[1] as usize, bootstrapResamples: 1000, seed: 0xC3DB34C40001, cluster: .efficiency)
         var out = Span<u8>(capacity: 1024)
         var pBuf = Span<u8>(stack: 128)
-        var pLbl = StringBuilder(capacity: 96)
+        var pLbl = String(capacity: 96)
         pLbl += "\(label)[P-core]"
         let pLen: usize = pLbl.copyInto(&pBuf, at: 0)
         var eBuf = Span<u8>(stack: 128)
-        var eLbl = StringBuilder(capacity: 96)
+        var eLbl = String(capacity: 96)
         eLbl += "\(label)[E-core]"
         let eLen: usize = eLbl.copyInto(&eBuf, at: 0)
         if opts[2] == 2 {

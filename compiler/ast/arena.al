@@ -108,19 +108,12 @@ pub struct AstArena {
         base < ast.count ? ast[base] : 0
     }
 
-    /// Initializes parser state (`node_cnt = 1` so node ID `0` is reserved as `NONE`).
+    /// Initializes parser state (`node_cnt = 1` so node ID `0` is reserved as `NONE`; `st[8..13]` holds secondary error ring when `st.count >= 13`).
     pub static fun initializeState(st: inout Span<u32>) {
-        if st.count < 8 {
-            return
-        }
-        st[0] = 0
+        if st.count < 8 { return }
+        for k in 0..8 { st[k] = 0 }
         st[1] = 1
-        st[2] = 0
-        st[3] = 0
-        st[4] = 0
-        st[5] = 0
-        st[6] = 0
-        st[7] = 0
+        if st.count >= 13 { for k in 8..13 { st[k] = 0 } }
     }
 
     /// Allocates one AST node in `ast` and returns its 1-based node ID (`0` if full).
@@ -199,10 +192,73 @@ pub struct AstArena {
         pos
     }
 
-    /// Records the first parse error position (`tok_idx + 1`).
+    /// Records a parse error position (`tok_idx + 1`): primary in `st[3]`, up to 4 distinct secondary errors in `st[9..12]` (`st[8]` count) when `st.count >= 13`.
     pub static fun fail(st: inout Span<u32>) {
-        if st.count >= 4 && st[3] == 0 {
-            st[3] = st[0] +% 1
+        if st.count < 4 { return }
+        let tokPlus1: u32 = st[0] +% 1
+        if st[3] == 0 {
+            st[3] = tokPlus1
+            return
+        }
+        if st.count < 13 || tokPlus1 == st[3] { return }
+        let extraN = st[8] as usize
+        if extraN >= 4 { return }
+        if extraN > 0 && st[8 +% extraN] == tokPlus1 { return }
+        st[9 +% extraN] = tokPlus1
+        st[8] = (extraN +% 1) as u32
+    }
+
+    /// Returns total recorded parse errors (`0` if clean; `1..5` with multi-error recovery when `st.count >= 13`).
+    pub static fun errorCount(_ st: Span<u32>) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if st.count < 4 || st[3] == 0 { return 0 }
+        1 +% (st.count >= 13 ? (st[8] <= 4 ? st[8] : 4) : 0)
+    }
+
+    /// Returns the `index`-th (`0`-based) recorded parse error token (`tok_idx + 1`, or `0` if out of range).
+    pub static fun errorTokenAt(_ st: Span<u32>, index: usize) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if index == 0 { return st.count >= 4 ? st[3] : 0 }
+        (st.count >= 13 && index <= 4 && index <= (st[8] as usize)) ? st[8 +% index] : 0
+    }
+
+    private static fun isStmtSyncToken(_ tok: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let k: u8 = tokenKind(tok)
+        if k == 0 || k == 34 || k == 40 { return true }
+        tokenNewline(tok) && (k == 11 || k == 12 || k == 14 || k == 16 || k == 17 || k == 18 || k == 9)
+    }
+
+    /// Advances monotonically to the next statement boundary (`;`, `}`, EOF, or newline statement keyword) for multi-error recovery.
+    pub static fun syncToStmtBoundary(_ tokens: Span<u64>, st: inout Span<u32>) {
+        if st.count < 4 { return }
+        var steps: usize = 0
+        while steps < 128 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 128 {
+            let cur: u64 = AstArena.cur(tokens, st)
+            if steps > 0 && AstArena.isStmtSyncToken(cur) { break }
+            if tokenKind(cur) == 34 { break }
+            let _x: u32 = AstArena.bump(tokens, &st)
+            steps +%= 1
+        }
+    }
+
+    private static fun isTopDeclSyncToken(_ src: Span<u8>, _ tok: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let k: u8 = tokenKind(tok)
+        k == 0 || k == 2 || k == 3 || k == 4 || k == 5 || k == 6 || k == 7
+            || AstArena.tokenIsWord(src, tok, 0x74736574, len: 4)
+            || AstArena.tokenIsWord(src, tok, 0x6574697573, len: 5)
+    }
+
+    /// Advances monotonically to the next top-level declaration (`pub`/`fun`/`struct`/`enum`/`test`/`suite`/`use`/EOF) for multi-error recovery.
+    pub static fun syncToTopDecl(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) {
+        if st.count < 4 { return }
+        var steps: usize = 0
+        while steps < 256 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
+            let cur: u64 = AstArena.cur(tokens, st)
+            if steps > 0 && AstArena.isTopDeclSyncToken(src, cur) { break }
+            let _x: u32 = AstArena.bump(tokens, &st)
+            steps +%= 1
         }
     }
 

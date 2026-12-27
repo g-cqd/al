@@ -434,6 +434,7 @@ pub struct DriverTpde {
         var bin = Span<u64>(heap: 4096)
         defer { bin.deallocate() }
         var bcur = Span<u32>(stack: 16)
+        bcur[7] = 1
         let wCnt: usize = LlvmBinEmit.emitModuleBinary(src, toks[0..tn], ast, extra, syms, symbolCount: sc, moduleRoot: root, &bin, &bcur)
         wCnt > 0 ? TpdeWasm32Enc.emitBinStream(src, toks[0..tn], bin, wCnt: wCnt, &outWasm) : 0
     }

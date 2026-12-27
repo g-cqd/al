@@ -193,6 +193,12 @@ pub struct Poly1305: Sendable {
         Simd2<u64>.make(sumLo as u64, sumHi).store(&tag, at: 0)
     }
 
+    /// Slice-first RFC 8439 Poly1305 16-byte MAC over all bytes of `msg` using 32-byte `key`. @req(RFC-8439)
+    pub static fun macSpan(_ key: Span<u8>, _ msg: Span<u8>, tag: inout Span<u8>)
+    spec { effects no_alloc, no_recursion; requires key.count >= 32 && msg.count <= 1_000_000_000 && tag.count >= 16 } {
+        Poly1305.mac(key, msg, len: msg.count, &tag)
+    }
+
     /// Computes RFC 8439 Poly1305 16-byte MAC over `msg[0..count]` using 32-byte `key`.
     /// @req(RFC-8439)
     pub static fun mac(_ key: Span<u8>, _ msg: Span<u8>, len count: usize, tag: inout Span<u8>)

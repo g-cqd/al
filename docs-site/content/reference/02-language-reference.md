@@ -125,7 +125,7 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 
 | Intrinsic / Module | Purpose |
 | --- | --- |
-| `al.std.core.literals` (`ExpressibleByStringLiteral`, `ExpressibleByIntegerLiteral`, `ExpressibleByBooleanLiteral`) | Protocol-dispatched literal construction across `String`, `Substring`, `StringBuilder`, `Span<u8>`, and user types |
+| `al.std.core.literals` (`ExpressibleByStringLiteral`, `ExpressibleByIntegerLiteral`, `ExpressibleByBooleanLiteral`) | Protocol-dispatched literal construction across `String`, `Substring`, `Span<u8>`, and user types |
 | Typed `*T` pointers, `Box<T>`, `ObjectPool<T>`, `Shared<T>`, `SpanIter<T>` (`al.std.core.{box,object_pool,shared}`, `al.std.collections.iter`) | Safe single-owner heap boxes (`Box<T>`), generational 24-byte ABA-safe arenas (`ObjectPool<T>`/`ObjectHandle`), cycle-free atomic refcounted sharing (`Shared<T>`, `0` leaks), zero-alloc monomorphized pull+fused-`fold` iterators (`SpanIter<T>`, `RangeIter`, `.filter().map().take().skip().fold().collectInto(&out)`), and checked-effect `*T` raw memory ops (`0` legacy `u64ToPointer` in `compiler/`) |
 | `Simd2<f64>`, `Simd4<f32>`, `Simd4<u32>`, `Simd16<u8>` (`al.std.intrinsics.simd`) | Portable hardware SIMD lanes (NEON / SSE / AVX / WASM, including `fma`, `min`, `max`, `sdot`/`udot`, `zero`, `loadF16` `fcvtl`, `tbl`, `movemask64`, `Simd.clmul64`/`Bits.clmul64` `pmull.1q`) plus hardware `Math.fma32`/`fma64`, FP16 `Math.f16BitsToF32`/`f32ToF16Bits` (`fcvt`), and 1-cycle IEEE-754 bitcasts `Math.f32ToBits`/`bitsToF32`/`f64ToBits`/`bitsToF64` |
 | `Atomic<T>` (`al.std.concurrency.atomic`) | Hardware atomic load, store, fetch-add, compare-exchange |

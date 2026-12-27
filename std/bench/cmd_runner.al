@@ -15,7 +15,7 @@ use al.std.bench.baseline
 use al.std.bench.clock
 use al.std.bench.stats
 use al.std.bench.stats_compare
-use al.std.text.string_builder
+use al.std.text.string
 use al.std.text.substring
 
 @target(posix)
@@ -334,15 +334,15 @@ pub struct CmdBenchRunner: Sendable {
         switch Target.os {
             case .macOS, .iOS, .linux {
                 let pidU = getpid() as u64
-                var pathSb = StringBuilder(capacity: 96)
+                var pathSb = String(capacity: 96)
                 pathSb += "/tmp/al_bench_ext_alloc_\(pidU).json"
                 let tmpPath: Str = pathSb.asSubstring().address
                 let _rm0: i32 = unlink(tmpPath)
-                var outEnv = StringBuilder(capacity: 128)
+                var outEnv = String(capacity: 128)
                 outEnv += "AL_BENCH_ALLOC_OUT="
                 outEnv.appendSubstring(Substring.fromCString(tmpPath))
-                var libEnv = StringBuilder(capacity: 384)
-                libEnv.append(Target.os == .linux ? "LD_PRELOAD=" : "DYLD_INSERT_LIBRARIES=")
+                var libEnv = String(capacity: 384)
+                libEnv.appendBytes(Target.os == .linux ? "LD_PRELOAD=" : "DYLD_INSERT_LIBRARIES=")
                 libEnv.appendSubstring(Substring.fromCString(interposeLib))
                 var envp = Span<u64>(stack: 4)
                 envp[0] = outEnv.asSubstring().address as u64

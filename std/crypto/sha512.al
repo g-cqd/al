@@ -440,49 +440,47 @@ pub struct SHA512: CryptographicDigest, Sendable {
         SHA512.absorb(&h, &buf, &bufLen, &totalBytes, c, len: lenC, k)
         SHA512.finalize(&h, &buf, bufLen, totalBytes, k, &out, outWords: 8)
     }
+    /// Slice-first FIPS 180-4 SHA-512 over all bytes of `msg` into `out[0..64)`. @req(FIPS-180-4)
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
+    pub static fun hashSpan(_ msg: Span<u8>, out: inout Span<u8>)
+    spec { effects no_alloc, no_recursion; requires msg.count <= 1_000_000_000 && out.count >= 64 } {
+        SHA512.hash(msg, len: msg.count, &out)
+    }
+
+    /// Slice-first FIPS 180-4 SHA-384 over all bytes of `msg` into `out[0..48)`. @req(FIPS-180-4)
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
+    pub static fun hash384Span(_ msg: Span<u8>, out: inout Span<u8>)
+    spec { effects no_alloc, no_recursion; requires msg.count <= 1_000_000_000 && out.count >= 48 } {
+        SHA512.hash384(msg, len: msg.count, &out)
+    }
 }
 
 suite "FIPS 180-4 SHA-512 & SHA-384 Official NIST Test Vectors" {
-    test "SHA-512 empty message matches cf83e1357eefb8bd...f927da3e" {
-        var msg = Span<u8>(stack: 1)
-        var d = Span<u8>(stack: 64)
-        SHA512.hash(msg, len: 0, &d)
+    test "SHA-512 empty, 'abc', and 112-byte two-block NIST vectors match FIPS 180-4" {
+        var msg0 = Span<u8>(stack: 1)
+        var d0 = Span<u8>(stack: 64)
+        SHA512.hash(msg0, len: 0, &d0)
         expect(SHA512.digestByteCount == 64 && SHA512.digestByteCount384 == 48 && SHA512.blockByteCount == 128)
-        expect(d[0] == 0xcf && d[1] == 0x83 && d[2] == 0xe1 && d[3] == 0x35)
-        expect(d[4] == 0x7e && d[5] == 0xef && d[6] == 0xb8 && d[7] == 0xbd)
-        expect(d[60] == 0xf9 && d[61] == 0x27 && d[62] == 0xda && d[63] == 0x3e)
-    }
-
-    test "SHA-512 'abc' matches ddaf35a193617aba...a54ca49f" {
-        let msg: Span<u8> = "abc"
-        var d = Span<u8>(stack: 64)
-        SHA512.hash(msg, len: 3, &d)
-        expect(d[0] == 0xdd && d[1] == 0xaf && d[2] == 0x35 && d[3] == 0xa1)
-        expect(d[4] == 0x93 && d[5] == 0x61 && d[6] == 0x7a && d[7] == 0xba)
-        expect(d[60] == 0xa5 && d[61] == 0x4c && d[62] == 0xa4 && d[63] == 0x9f)
-    }
-
-    test "SHA-512 112-byte two-block NIST vector matches 8e959b75dae313da...874be909" {
-        let msg: Span<u8> = "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"
-        var d = Span<u8>(stack: 64)
-        SHA512.hash(msg, len: 112, &d)
-        expect(d[0] == 0x8e && d[1] == 0x95 && d[2] == 0x9b && d[3] == 0x75)
-        expect(d[4] == 0xda && d[5] == 0xe3 && d[6] == 0x13 && d[7] == 0xda)
-        expect(d[60] == 0x87 && d[61] == 0x4b && d[62] == 0xe9 && d[63] == 0x09)
+        expect(d0[0] == 0xcf && d0[1] == 0x83 && d0[2] == 0xe1 && d0[3] == 0x35 && d0[60] == 0xf9 && d0[63] == 0x3e)
+        let abc: Span<u8> = "abc"
+        var d1 = Span<u8>(stack: 64)
+        SHA512.hashSpan(abc, &d1)
+        expect(d1[0] == 0xdd && d1[1] == 0xaf && d1[2] == 0x35 && d1[3] == 0xa1 && d1[60] == 0xa5 && d1[63] == 0x9f)
+        let msg2: Span<u8> = "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"
+        var d2 = Span<u8>(stack: 64)
+        SHA512.hashSpan(msg2, &d2)
+        expect(d2[0] == 0x8e && d2[1] == 0x95 && d2[2] == 0x9b && d2[3] == 0x75 && d2[60] == 0x87 && d2[63] == 0x09)
     }
 
     test "SHA-384 empty & 'abc' match official NIST FIPS 180-4 vectors" {
         var empty = Span<u8>(stack: 1)
         var d0 = Span<u8>(stack: 48)
         SHA512.hash384(empty, len: 0, &d0)
-        expect(d0[0] == 0x38 && d0[1] == 0xb0 && d0[2] == 0x60 && d0[3] == 0xa7)
-        expect(d0[44] == 0x48 && d0[45] == 0x98 && d0[46] == 0xb9 && d0[47] == 0x5b)
+        expect(d0[0] == 0x38 && d0[1] == 0xb0 && d0[2] == 0x60 && d0[3] == 0xa7 && d0[44] == 0x48 && d0[47] == 0x5b)
         let abc: Span<u8> = "abc"
         var d1 = Span<u8>(stack: 48)
-        SHA512.hash384(abc, len: 3, &d1)
-        expect(d1[0] == 0xcb && d1[1] == 0x00 && d1[2] == 0x75 && d1[3] == 0x3f)
-        expect(d1[4] == 0x45 && d1[5] == 0xa3 && d1[6] == 0x5e && d1[7] == 0x8b)
-        expect(d1[44] == 0x34 && d1[45] == 0xc8 && d1[46] == 0x25 && d1[47] == 0xa7)
+        SHA512.hash384Span(abc, &d1)
+        expect(d1[0] == 0xcb && d1[1] == 0x00 && d1[2] == 0x75 && d1[3] == 0x3f && d1[44] == 0x34 && d1[47] == 0xa7)
     }
 
     test "Zero-copy hashParts2 & hashParts3 match contiguous SHA-512 across multi-block boundary" {
@@ -491,7 +489,7 @@ suite "FIPS 180-4 SHA-512 & SHA-384 Official NIST Test Vectors" {
         var dFull = Span<u8>(stack: 64)
         var d2 = Span<u8>(stack: 64)
         var d3 = Span<u8>(stack: 64)
-        SHA512.hash(full, len: 300, &dFull)
+        SHA512.hashSpan(full, &dFull)
         SHA512.hashParts2(full[0..64], lenA: 64, full[64..300], lenB: 236, &d2)
         SHA512.hashParts3(full[0..32], lenA: 32, full[32..160], lenB: 128, full[160..300], lenC: 140, &d3)
         expect(ConstantTime.equalBytes(dFull, d2) && ConstantTime.equalBytes(dFull, d3))

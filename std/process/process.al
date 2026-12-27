@@ -20,7 +20,7 @@ proven mod al.std.process.process
 use al.std.bench.clock
 use al.std.process.posix
 use al.std.process.types
-use al.std.text.string_builder
+use al.std.text.string
 use al.std.text.substring
 
 /// Linear RAII result of a completed subprocess invocation (auto-frees captured stdout/stderr on scope exit).
@@ -28,9 +28,9 @@ pub linear struct ProcessOutput {
     /// Decoded exit code, terminating signal, timeout flag, and truncation flag.
     pub let exit: ProcessExit
     /// Captured standard output buffer.
-    pub var stdoutBuf: StringBuilder
+    pub var stdoutBuf: String
     /// Captured standard error buffer.
-    pub var stderrBuf: StringBuilder
+    pub var stderrBuf: String
     /// Wall-clock duration in nanoseconds from spawn to final reap.
     pub let durationNs: u64
 
@@ -92,7 +92,7 @@ pub struct Process: Sendable {
 
     private static fun drainFd(
         _ fd: i32,
-        buf: inout StringBuilder,
+        buf: inout String,
         maxBytes: usize,
         truncated: inout bool,
         scratch: inout Span<u8>
@@ -106,7 +106,7 @@ pub struct Process: Sendable {
                 if cur < maxBytes {
                     let room: usize = maxBytes -% cur
                     let take: usize = got <= room ? got : room
-                    buf.append(scratch[0..take])
+                    buf.appendBytes(scratch[0..take])
                     if got > room {
                         truncated = true
                     }
@@ -144,7 +144,7 @@ pub struct Process: Sendable {
     private static fun handlePollFd(
         fd: inout i32,
         revents: i16,
-        buf: inout StringBuilder,
+        buf: inout String,
         maxBytes: usize,
         truncated: inout bool,
         scratch: inout Span<u8>
@@ -199,8 +199,8 @@ pub struct Process: Sendable {
         now: u64,
         deadlineNs: u64,
         limits: ProcessLimits,
-        outBuf: inout StringBuilder,
-        errBuf: inout StringBuilder,
+        outBuf: inout String,
+        errBuf: inout String,
         truncated: inout bool,
         scratch: inout Span<u8>,
         pfds: inout Span<u64>
@@ -242,8 +242,8 @@ pub struct Process: Sendable {
         errFd0: i32,
         limits: ProcessLimits,
         startNs: u64,
-        outBuf: inout StringBuilder,
-        errBuf: inout StringBuilder
+        outBuf: inout String,
+        errBuf: inout String
     ) -> ProcessExit
     spec { effects io.process } {
         var outFd: i32 = outFd0
@@ -349,8 +349,8 @@ pub struct Process: Sendable {
         if hasStdin {
             Process.feedStdin(inPipe[1], stdinData)
         }
-        var outBuf = StringBuilder(capacity: 256)
-        var errBuf = StringBuilder(capacity: 128)
+        var outBuf = String(capacity: 256)
+        var errBuf = String(capacity: 128)
         let exit: ProcessExit = Process.drainAndWait(
             pid: pidOut[0], outFd0: outPipe[0], errFd0: errPipe[0],
             limits: limits, startNs: t0, &outBuf, &errBuf
