@@ -361,7 +361,7 @@ pub struct SynthCore {
         p >= off +% 2 && src[p -% 2] == '*' && src[p -% 1] == '/'
     }
 
-    private static fun skipLeadingBlockComments(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
+    pub static fun skipLeadingBlockComments(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
         var p: usize = SynthCore.skipHorizWs(src, pos0: pos0, hi: hi)
         while p +% 1 < hi && src[p] == '/' && src[p +% 1] == '*' limit 16 {
             var q: usize = p +% 2

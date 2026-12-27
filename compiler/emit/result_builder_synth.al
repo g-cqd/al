@@ -188,7 +188,7 @@ pub struct ResultBuilderSynth {
     }
 
     private static fun isAttrLineAllowed(_ src: Span<u8>, pos: usize, le: usize, _ bNames: Span<u8>, _ bMeta: Span<u32>, extCount: usize, _ cOffs: Span<u32>, _ cLens: Span<u32>, nC: usize) -> bool {
-        let p: usize = SynthCore.skipHorizWs(src, pos0: pos, hi: le)
+        let p: usize = SynthCore.skipLeadingBlockComments(src, pos0: pos, hi: le)
         if p >= le || src[p] != '@' { return true }
         let ne: usize = SynthCore.scanIdentEnd(src, pos0: p +% 1, hi: le)
         if ne > p +% 1 && ResultBuilderSynth.matchBuilderInTable(src, nameLo: p +% 1, nameLen: ne -% (p +% 1), bNames, bMeta, nB: extCount) < extCount { return true }
