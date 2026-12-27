@@ -1953,7 +1953,7 @@ if o_oc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota45_opt_chai
     && o_ev="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota45_ergonomics_verifier_soundness.al 2>&1)" \
     && printf '%s\n' "$o_ev" | grep -q '^al test: 4/4$' \
     && o_pq="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_pqc_real_cert_ct.al 2>&1)" \
-    && printf '%s\n' "$o_pq" | grep -q '^al test: 3/3$' \
+    && printf '%s\n' "$o_pq" | grep -q '^al test: 4/4$' \
     && o_cs="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_stdlib_ergonomics_custom_string.al 2>&1)" \
     && printf '%s\n' "$o_cs" | grep -q '^al test: 3/3$' \
     && o_fs="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota46_frontend_ssot.al 2>&1)" \
@@ -2094,6 +2094,36 @@ else
 fi
 }
 
+run_test_65() {
+    local TMP="$BASE_TMP/t_65"
+    local RES_FILE="$BASE_TMP/res_65.txt"
+    mkdir -p "$TMP"
+# 65. Wave 66 Permanent Gate: BSOTA-48A/B/C all 41 security/sandbox/verifier/sugar/AegraphOpt/SemTpde/WASM/HIR
+#     hardening fixes, BSOTA-49 full modular Apple Plist (XML + bplist00 + OpenStep + /usr/bin/plutil parity),
+#     and live `al ci plan --format ci-plan-v1` Wave 61-65 gate parity check!
+local o_48a="" o_48bv="" o_48bs="" o_48ca="" o_48cw="" o_48ch="" o_49="" o_cip=""
+if o_48a="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota48a_fixes.al 2>&1)" \
+    && printf '%s\n' "$o_48a" | grep -q '^al test: 3/3$' \
+    && o_48bv="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota48b_verifier_fixes.al 2>&1)" \
+    && printf '%s\n' "$o_48bv" | grep -q '^al test: 4/4$' \
+    && o_48bs="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota48b_sugar_codegen_fixes.al 2>&1)" \
+    && printf '%s\n' "$o_48bs" | grep -q '^al test: 5/5$' \
+    && o_48ca="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota48c_aegraph_fixes.al 2>&1)" \
+    && printf '%s\n' "$o_48ca" | grep -q '^al test: 4/4$' \
+    && o_48cw="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota48c_tpde_wasm_fixes.al 2>&1)" \
+    && printf '%s\n' "$o_48cw" | grep -q '^al test: 3/3$' \
+    && o_48ch="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota48c_hir_fixes.al 2>&1)" \
+    && printf '%s\n' "$o_48ch" | grep -q '^al test: 4/4$' \
+    && o_49="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota49_plist_full.al 2>&1)" \
+    && printf '%s\n' "$o_49" | grep -q '^al test: 4/4$' \
+    && o_cip="$(cd "$ROOT" && "$AL_BIN" ci plan --format ci-plan-v1 2>&1)" \
+    && printf '%s\n' "$o_cip" | python3 -c 'import json,sys; d=json.load(sys.stdin); s=json.dumps(d); assert d.get("schema")=="ci-plan/v1" and all(g in s for g in ["check_compiler_test_coverage.py --check-p0 --max-untested 0","test_wasm_diff_parity.sh","test_al_smith_diff.sh --seeds 100 --emi","test_parser_hir_fuzz.sh --seeds 1000","test_semir_fuzzgen.sh --seeds 100","build_wasm.sh --check-fresh"])'; then
+    ok "65. Wave 66 gate (7 BSOTA-48/49 security/verifier/codegen/Aegraph/TPDE/HIR/Plist suites 27/27 + live ci-plan/v1 Wave 61-65 parity) passes"
+else
+    fail "65. Wave 66 gate failed: 48a=$o_48a 48bv=$o_48bv 48bs=$o_48bs 48ca=$o_48ca 48cw=$o_48cw 48ch=$o_48ch 49=$o_49 cip=$o_cip"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2178,7 +2208,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2222,7 +2252,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 64); do
+for tid in $(seq 1 65); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2240,4 +2270,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 64 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 65 ]]

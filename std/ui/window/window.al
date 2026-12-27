@@ -229,6 +229,21 @@ pub linear struct NativeWindow {
         unsafe { self.nsWindow.callVoidObject("setTitle:", unsafe { ObjCRuntime.nsString(title) }) }
     }
 
+    /// Shows (`makeKeyAndOrderFront:` + activate) or hides (`orderOut:`) the native window (`NSStatusBar` Show/Hide).
+    pub fun setVisible(_ visible: bool) {
+        if !self.isValid || Target.os != .macOS {
+            return
+        }
+        let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
+        if visible {
+            let app: ObjCObject = unsafe { ObjCRuntime.lookupClass("NSApplication", image: .appKit).send0("sharedApplication") }
+            unsafe { app.callVoidUInt("activateIgnoringOtherApps:", 1) }
+            unsafe { self.nsWindow.callVoidUInt("makeKeyAndOrderFront:", 0) }
+        } else {
+            unsafe { self.nsWindow.callVoidUInt("orderOut:", 0) }
+        }
+    }
+
     /// Current logical content size in points (tracks live window resize).
     pub var contentSize: Size {
         if !self.isValid || self.scratch == 0 {

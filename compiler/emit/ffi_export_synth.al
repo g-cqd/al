@@ -296,9 +296,9 @@ pub struct FfiExportSynth {
     }
     private static fun emitZeroCopyWrapper(
         _ src: Span<u8>, _ info: Span<usize>, ownerLo: usize, ownerHi: usize, isSameTop: bool,
-        _ pt: Span<usize>, pCount: usize, hasMutOut: bool, wrapOut: inout Span<u8>, wrapPos: inout Span<usize>
+        _ pt: Span<usize>, pCount: usize, hasMutOut: bool, isWit: bool, wrapOut: inout Span<u8>, wrapPos: inout Span<usize>
     ) {
-        FfiExportSynth.pushBytes(b"\npub fun ", &wrapOut, &wrapPos)
+        FfiExportSynth.pushBytes(isWit ? b"\npub fun " : b"\n@export\npub fun ", &wrapOut, &wrapPos)
         FfiExportSynth.pushSlice(src, lo: info[0], hi: info[1], &wrapOut, &wrapPos)
         FfiExportSynth.pushByte('(', &wrapOut, &wrapPos)
         FfiExportSynth.emitZeroCopySigParams(src, pt, pCount: pCount, &wrapOut, &wrapPos)
@@ -322,10 +322,10 @@ pub struct FfiExportSynth {
         FfiExportSynth.pushBytes(b"}\n", &wrapOut, &wrapPos)
     }
     private static fun emitScalarWrapper(
-        _ src: Span<u8>, _ info: Span<usize>, ownerLo: usize, ownerHi: usize, _ pt: Span<usize>, pCount: usize,
+        _ src: Span<u8>, _ info: Span<usize>, ownerLo: usize, ownerHi: usize, _ pt: Span<usize>, pCount: usize, isWit: bool,
         wrapOut: inout Span<u8>, wrapPos: inout Span<usize>
     ) {
-        FfiExportSynth.pushBytes(b"\npub fun ", &wrapOut, &wrapPos)
+        FfiExportSynth.pushBytes(isWit ? b"\npub fun " : b"\n@export\npub fun ", &wrapOut, &wrapPos)
         FfiExportSynth.pushSlice(src, lo: info[0], hi: info[1], &wrapOut, &wrapPos)
         FfiExportSynth.pushSlice(src, lo: info[4], hi: info[6], &wrapOut, &wrapPos)
         FfiExportSynth.pushBytes(b"{\n    ", &wrapOut, &wrapPos)
@@ -395,10 +395,9 @@ pub struct FfiExportSynth {
         if hasZeroCopy {
             let isSameTop: bool = ownerHi == ownerLo && sameName
             if isSameTop { outRename[0] = info[2] }
-            FfiExportSynth.emitZeroCopyWrapper(src, info, ownerLo: ownerLo, ownerHi: ownerHi, isSameTop: isSameTop, pt, pCount: pCount, hasMutOut: hasMutOut, &wrapOut, &wrapPos)
-        } else if ownerHi > ownerLo || !sameName {
-            FfiExportSynth.emitScalarWrapper(src, info, ownerLo: ownerLo, ownerHi: ownerHi, pt, pCount: pCount, &wrapOut, &wrapPos)
-        }
+            FfiExportSynth.emitZeroCopyWrapper(src, info, ownerLo: ownerLo, ownerHi: ownerHi, isSameTop: isSameTop, pt, pCount: pCount, hasMutOut: hasMutOut, isWit: isWit, &wrapOut, &wrapPos)
+        } else if ownerHi > ownerLo || !sameName { FfiExportSynth.emitScalarWrapper(src, info, ownerLo: ownerLo, ownerHi: ownerHi, pt, pCount: pCount, isWit: isWit, &wrapOut, &wrapPos) }
+        else if !isWit { FfiExportSynth.pushBytes(b"@export", &out, &pos) }
     }
 
     private static fun parseExportHeader(

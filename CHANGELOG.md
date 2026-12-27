@@ -4,6 +4,20 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.66.0] — Wave 66: Full `BSOTA-48` Hardening (All 41 Findings / 16 P0s Closed), Full Modular `BSOTA-49` Apple Plist (`std/encoding/plist/`) & Gate #64 (`6eeaec83`)
+
+- **`BSOTA-48A` Runtime, Sandbox, `W0214` & Numeric/Data Hardening (`t_bsota48a_fixes`):**
+  - Scoped macOS Seatbelt `/tmp` rules to exact `(literal ...)` paths with CSPRNG isolated tmpdir, expanded Linux seccomp-bpf (`io_uring_setup`, `userfaultfd`, `process_vm_*`, `open_by_handle_at`, `socketpair`, `sendto`), upgraded script metadata imports to transitive BFS with `O_NOFOLLOW`, hardened `parseTimeoutSecs` fail-closed on non-numeric input, extended `W0214` to flag `Stats.nextRandom`/`FastRandom` in crypto contexts (`1,163/1,163` files `0` false positives), and hardened `LinAlgSolve.qrFactor`, `Plot`, `TerminalSanitizer`, `CsvTable`, `Stats.welchTTest`, `Dir`, `AsciiNum`, `CSV`, and `Shamir.reconstruct3`.
+- **`BSOTA-48B` Verifier, Loop/CT/Linear Soundness & Sugar/Codegen (`t_bsota48b_verifier_fixes`, `t_bsota48b_sugar_codegen_fixes`):**
+  - Closed recursive loop `if`/`switch`/block havoc + `whileInvIsPreserved`, eliminated `> 64`-fn silent bypass via unbounded `fnNodes` + unified `CallGraph` Tarjan SCC, audited `some P` CT/`no_alloc` conformers and cross-module `inout &`, closed `try?`/`if case`/indirect-capture linear & CT bypasses (`556/556` `std/` check+verify PASS), and fixed single-eval multi-hop optional chaining (`c.next()?.val`, `r.mid()?.leaf()?.v`), `Span<Str>` literals/ternaries, throwing-overload default params, tail-return `.iter()` captures, and signedness on `b?.x ?? -2`.
+- **`BSOTA-48C` `AegraphOpt`, `SemTpde`, `TpdeWasm32`, HIR & Zero-Drift Playground (`t_bsota48c_{aegraph,tpde_wasm,hir}_fixes`):**
+  - Fixed full 64-bit `opConst` folding, `edgeArgs[]` use counts, `> 64`-block CHK `CfgDomGraph`, 64-bit carry/SplitMix64 TV, and `SemOwnCheck` `extraRoots[256]`; fixed x86-64 shift/`opUdiv`, non-aliasing `opSlotAlloc`, unsigned `u64` `opIcmp` across all 4 targets, IEEE `f64` ALU/`fmod`, `AstToHir` loop induction & unary/call/literal lowering, and Playground exports (`--export=pg_expand_hir`/`pg_vfs_lookup`, `AlVfs` wired, dynamic `> 6.5 KB` tokens, zero `env.write`).
+- **`BSOTA-49` Full Modular Apple Plist (`std/encoding/plist/`, `t_bsota49_plist_full`):**
+  - Shipped XML 1.0 + binary `bplist00` + OpenStep/ASCII read/mutate/write, `>= 22`-key extended counts, `u64::MAX` (`0x14`), first-class `UID`/`CF$UID`, strict RFC 2781 UTF-16BE + `allowLossyUtf16`, CVE-2017-5545 DAG-bomb/cycle defense, CWE-436 last-wins, CSPRNG SipHash binary dedup, and live `/usr/bin/plutil` bidirectional differential parity.
+- **Gate #64 & `al_ci_plan.al` Full Parity:** Added permanent Gate #64 (`64/64` DevTools E2E) and upgraded `al ci plan --format ci-plan-v1` to full Wave 61–65 `ci.yml` parity.
+
+---
+
 ## [0.65.0] — Wave 65: Keystone 2.0 Darwin Systems Platform (`Dir` Root-Safe Cleanup & `getattrlistbulk`, `PeerAuth`/`libxpc`/`SMAppService`, `DarwinSysInfo`, `StatusBarItem`, `[bundle.macos]`/`--sign`, `Plist`) & CI Hardening (`da5bad4d`)
 
 - **Capability-Anchored Root-Safe Filesystem & Bulk Scanning (`std/io/{dir,bulk_scan}.al`):**

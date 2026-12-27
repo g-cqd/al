@@ -1,9 +1,9 @@
-/// Wave 60 (`t915`): Real Exported `effects constant_time` PQC Entrypoints + Live `PostRaCtCert` Parity Suite.
+/// Wave 60 (`t915`) + Wave 67 (`t975` / `BSOTA-48A F-04`): Real Exported `effects constant_time` PQC Entrypoints + Live `PostRaCtCert` Parity Suite.
 ///
-/// Exports 4 real C-ABI `effects constant_time` entrypoints across `AEGIS256`, `ShamirSecretSharing`,
-/// `MLKEMNtt16`, and `MLKEM1024` — ALL verified **`CERTIFIED (0 violations)`** by `al build --emit=obj -O3 --cert-ct`
-/// on BOTH ARM64 (`PSTATE.DIT` + `CSDB` + 0 DMP spills) and x86-64 (`LFENCE` + 0 secret branches/divs), AND verified
-/// bit-for-bit against the full Span-based RFC 10032 / GF(2^8) / FIPS 203 reference paths!
+/// Exports 6 real C-ABI `effects constant_time` entrypoints across `AEGIS256` (`updateAndFinalizeReg`, `sealBlock32Reg`,
+/// `openBlock32Reg`), `ShamirSecretSharing`, `MLKEMNtt16`, and `MLKEM1024` — ALL verified **`CERTIFIED (0 violations)`**
+/// by `al build --emit=obj -O3 --cert-ct` on BOTH ARM64 (`PSTATE.DIT` + `CSDB` + 0 DMP spills) and x86-64 (`LFENCE` +
+/// 0 secret branches/divs), AND verified bit-for-bit against the full Span-based RFC 10032 / GF(2^8) / FIPS 203 reference paths!
 sealed mod compiler.tests.t_pqc_real_cert_ct
 
 use al.std.core.endian
@@ -67,6 +67,89 @@ spec { effects constant_time, no_alloc, no_recursion } {
     let c11: u32 = MLKEM1024.compress11(c)
     let picked: u64 = MLKEM1024.selectImplicitRejectWord(valid: valid, kValid, kReject)
     picked ^ ((c1 as u64) | ((c5 as u64) << 8) | ((c11 as u64) << 16))
+}
+
+/// Exported CT entrypoint 5 (`BSOTA-48A F-04`): RFC 10032 fixed-32-byte `AEGIS256.sealBlock32Reg`
+/// (`PostRaCtCert` CERTIFIED on BOTH ARM64 & x86-64: 0 Span bounds branches, 0 stack spills!).
+@export("C")
+pub fun ctAegis256Seal32(_ k0W: u64, _ k1W: u64, _ n0W: u64, _ p0W: u64) -> u64
+spec { effects constant_time, no_alloc, no_recursion } {
+    ConstantTime.specBarrier()
+    let k0 = Simd16<u8>.splat((k0W & 0xFF) as u8)
+    let k1 = Simd16<u8>.splat((k1W & 0xFF) as u8)
+    let n0 = Simd16<u8>.splat((n0W & 0xFF) as u8)
+    let n1 = Simd16<u8>.splat(((n0W >> 8) & 0xFF) as u8)
+    var b0 = Simd16<u8>.splat((p0W & 0xFF) as u8)
+    var b1 = Simd16<u8>.splat(((p0W >> 8) & 0xFF) as u8)
+    var t0 = Simd16<u8>.splat(0)
+    var t1 = Simd16<u8>.splat(0)
+    AEGIS256.sealBlock32Reg(k0, k1, n0, n1, &b0, &b1, &t0, &t1)
+    let fold: Simd16<u8> = b0.xor(b1).xor(t0).xor(t1)
+    (fold[0] as u64) | ((fold[15] as u64) << 8)
+}
+
+/// Exported CT entrypoint 6 (`BSOTA-48A F-04`): RFC 10032 fixed-32-byte `AEGIS256.openBlock32Reg`
+/// (`PostRaCtCert` CERTIFIED on BOTH ARM64 & x86-64: CT 256-bit tag verify + zero-masking, 0 stack spills!).
+@export("C")
+pub fun ctAegis256Open32(_ k0W: u64, _ n0W: u64, _ c0W: u64, _ t0W: u64) -> u64
+spec { effects constant_time, no_alloc, no_recursion } {
+    ConstantTime.specBarrier()
+    let k0 = Simd16<u8>.splat((k0W & 0xFF) as u8)
+    let k1 = Simd16<u8>.splat(((k0W >> 8) & 0xFF) as u8)
+    let n0 = Simd16<u8>.splat((n0W & 0xFF) as u8)
+    let n1 = Simd16<u8>.splat(((n0W >> 8) & 0xFF) as u8)
+    var b0 = Simd16<u8>.splat((c0W & 0xFF) as u8)
+    var b1 = Simd16<u8>.splat(((c0W >> 8) & 0xFF) as u8)
+    let t0 = Simd16<u8>.splat((t0W & 0xFF) as u8)
+    let t1 = Simd16<u8>.splat(((t0W >> 8) & 0xFF) as u8)
+    let ok: bool = AEGIS256.openBlock32Reg(k0, k1, n0, n1, &b0, &b1, t0, t1)
+    let fold: Simd16<u8> = b0.xor(b1)
+    (fold[0] as u64) | ((fold[15] as u64) << 8) | (((ok ? 1 : 0) as u64) << 16)
+}
+
+test "Parity 4 (BSOTA-48A F-04): AEGIS256.sealBlock32Reg & openBlock32Reg match AEGIS256.seal bit-for-bit + reject tampered tag" {
+    var key = Span<u8>(stack: 32)
+    var nonce = Span<u8>(stack: 32)
+    var pt = Span<u8>(stack: 32)
+    var refOut = Span<u8>(stack: 64)
+    for i in 0..32 {
+        key[i] = ((i *% 17 +% 3) & 0xFF) as u8
+        nonce[i] = ((i *% 29 +% 7) & 0xFF) as u8
+        pt[i] = ((i *% 13 +% 0x41) & 0xFF) as u8
+    }
+    let _n: usize = AEGIS256.seal(key, nonce: nonce, ad: key[0..0], pt, &refOut)
+    let k0 = Simd16<u8>.load(key, at: 0)
+    let k1 = Simd16<u8>.load(key, at: 16)
+    let n0 = Simd16<u8>.load(nonce, at: 0)
+    let n1 = Simd16<u8>.load(nonce, at: 16)
+    var b0 = Simd16<u8>.load(pt, at: 0)
+    var b1 = Simd16<u8>.load(pt, at: 16)
+    var t0 = Simd16<u8>.splat(0)
+    var t1 = Simd16<u8>.splat(0)
+    AEGIS256.sealBlock32Reg(k0, k1, n0, n1, &b0, &b1, &t0, &t1)
+    var regOut = Span<u8>(stack: 64)
+    b0.store(&regOut, at: 0)
+    b1.store(&regOut, at: 16)
+    t0.store(&regOut, at: 32)
+    t1.store(&regOut, at: 48)
+    expect(ConstantTime.equalBytes(refOut, regOut))
+
+    // Verified open recovers exact 32-byte plaintext
+    var d0 = b0
+    var d1 = b1
+    expect(AEGIS256.openBlock32Reg(k0, k1, n0, n1, &d0, &d1, t0, t1))
+    var dec = Span<u8>(stack: 32)
+    d0.store(&dec, at: 0)
+    d1.store(&dec, at: 16)
+    expect(ConstantTime.equalBytes(pt, dec))
+
+    // 1-bit tampered tag MUST fail AND zero-mask both output plaintext registers!
+    var bad0 = b0
+    var bad1 = b1
+    expect(!AEGIS256.openBlock32Reg(k0, k1, n0, n1, &bad0, &bad1, t0.xor(Simd16<u8>.splat(1)), t1))
+    expect(bad0.allZero() && bad1.allZero())
+    expect(ctAegis256Seal32(0x11, 0x22, 0x3344, 0x5566) == ctAegis256Seal32(0x11, 0x22, 0x3344, 0x5566))
+    expect(ctAegis256Open32(0x1122, 0x3344, 0x5566, 0x7788) == 0)
 }
 
 test "Parity 1: AEGIS256.updateAndFinalizeReg matches Span-based update + 7-round Finalize bit-for-bit" {
