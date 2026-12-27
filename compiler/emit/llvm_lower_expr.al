@@ -109,9 +109,8 @@ pub struct LlvmExprLower {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let bk: u32 = AstArena.nodeKind(ast, branchN)
-        if tyId != 0 && bk == 37 {
-            return LlvmExprLower.lowerTernaryTypedSpan(src, tokens, ast, extra, syms, lvars, node: branchN, tyId: tyId, &ir, &bst, &cpool)
-        }
+        if tyId != 0 && bk == 37 { return LlvmExprLower.lowerTernaryTypedSpan(src, tokens, ast, extra, syms, lvars, node: branchN, tyId: tyId, &ir, &bst, &cpool) }
+        if bk == AstKind.structLiteral { return LlvmExprInit.lowerTernaryStructLit(src, tokens, ast, extra, syms, lvars, branchN: branchN, tyId: tyId, &ir, &bst, &cpool) }
         if tyId != 0 && bk == AstKind.stringLiteral {
             let ti: u32 = AstArena.nodeToken(ast, branchN)
             if (ti as usize) < tokens.count && StringDecode.hasInterpolation(src, tokens[ti as usize]) {
@@ -133,11 +132,15 @@ pub struct LlvmExprLower {
         var labels = Span<u32>(stack: 2)
         let condV: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool)
         let thenL: u32 = LlvmExprEmit2.beginTernary(c: condV, &ir, &bst, &labels)
-        let t: LlvmVal = LlvmExprLower.lowerTernaryBranch(src, tokens, ast, extra, syms, lvars, branchN: pair < extra.count ? extra[pair] : 0, tyId: tyId, &ir, &bst, &cpool)
+        let thenN: u32 = pair < extra.count ? extra[pair] : 0
+        let elseN: u32 = pair +% 1 < extra.count ? extra[pair +% 1] : 0
+        let effTy: u32 = LlvmTextOpt.inferTernaryTyId(src, tokens, ast, lvars, bst, thenN: thenN, elseN: elseN, tyId: tyId)
+        let t: LlvmVal = LlvmExprLower.lowerTernaryBranch(src, tokens, ast, extra, syms, lvars, branchN: thenN, tyId: effTy, &ir, &bst, &cpool)
         let predT: u32 = bst.count >= 30 ? bst[29] : thenL
         LlvmBuilder.br(&ir, &bst, to: labels[1])
         LlvmBuilder.label(&ir, &bst, labels[0])
-        let eRaw: LlvmVal = LlvmExprLower.lowerTernaryBranch(src, tokens, ast, extra, syms, lvars, branchN: pair +% 1 < extra.count ? extra[pair +% 1] : 0, tyId: tyId, &ir, &bst, &cpool)
+        let eTy: u32 = effTy != 0 ? effTy : ((LlvmTy.isSpan(t.ty) || t.ty.id == 13) ? t.ty.id : 0)
+        let eRaw: LlvmVal = LlvmExprLower.lowerTernaryBranch(src, tokens, ast, extra, syms, lvars, branchN: elseN, tyId: eTy, &ir, &bst, &cpool)
         LlvmExprEmit2.endTernary(t: t, predT: predT, eRaw: eRaw, labels, &ir, &bst)
     }
 
@@ -184,9 +187,7 @@ pub struct LlvmExprLower {
         if ik == AstKind.stringLiteral && pty.id == 7 {
             return LlvmStrOps.tryEmitTypedStringLitOrDefault(src, tokens, ast, syms, litNode: argNode, tyId: 7, &ir, &bst, &cpool)
         }
-        if ik == 37 && pty.id == 7 {
-            return LlvmExprLower.lowerTernaryTypedSpan(src, tokens, ast, extra, syms, lvars, node: argNode, tyId: 7, &ir, &bst, &cpool)
-        }
+        if ik == 37 && (LlvmExprP1.isSpanType(pty.id) || pty.id == 13) { return LlvmExprLower.lowerTernaryTypedSpan(src, tokens, ast, extra, syms, lvars, node: argNode, tyId: pty.id, &ir, &bst, &cpool) }
         if ik == AstKind.structLiteral {
             return LlvmExprInit.evalSpanLiteralList(src, tokens, ast, extra, syms, lvars, initializeN: argNode, ty: pty, &ir, &bst, &cpool)
         }
@@ -487,6 +488,7 @@ pub struct LlvmExprLower {
             case 39 { return LlvmExprLower.lowerIndexExpr(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, &ir, &bst, &cpool) }
             case 40 { return LlvmExprLower.lowerMember(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, &ir, &bst, &cpool) }
             case 41 { return LlvmStrOps2.emitCast(val: LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool), target: LlvmTy.fromSema(SemaTable.resolveType(src, tokens, ast, AstArena.nodeB(ast, node))), &ir, &bst, &cpool) }
+            case 42 { return LlvmExprInit.lowerTernaryStructLit(src, tokens, ast, extra, syms, lvars, branchN: node, tyId: 0, &ir, &bst, &cpool) }
             case 44 { return LlvmExprEmit.emitTryDisarmed(src, tokens, ast, innerN: AstArena.nodeA(ast, node), v: LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool), &ir, &bst) }
             case 46 { return LlvmExprLower.lowerSliceExpr(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, &ir, &bst, &cpool) }
             case 53 { return LlvmExprLower.lowerTupleExpr(src, tokens, ast, extra, syms, lvars, node, &ir, &bst, &cpool) }

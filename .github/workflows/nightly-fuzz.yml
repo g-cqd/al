@@ -29,6 +29,10 @@ on:
         description: "Number of parser/HIR mutation fuzz seeds under ASan+UBSan"
         required: false
         default: "5000"
+      semir_fuzz_seeds:
+        description: "Number of 4-way SemIR v2 + AegraphOpt differential fuzz seeds"
+        required: false
+        default: "1000"
 
 permissions:
   contents: read
@@ -89,3 +93,26 @@ jobs:
             exit 1
           fi
           AL_BIN="$PWD/build/al" bash scripts/test_parser_hir_fuzz.sh --seeds "$FUZZ_SEEDS"
+
+  semir-fuzzgen-1k:
+    name: SemIR v2 1,000-Seed 4-Way + AegraphOpt Differential Oracle (Linux x86-64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install LLVM 23, clang-23 & Node.js
+        run: |
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-23 main" | sudo tee /etc/apt/sources.list.d/llvm-23.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libllvm23 clang-23 nodejs
+          sudo ln -sf /usr/bin/clang-23 /usr/local/bin/clang
+      - name: Bootstrap self-hosted al compiler from seed/al_seed.c.gz
+        run: bash seed/bootstrap.sh build/al
+      - name: Run 4-way SemIR v2 + AegraphOpt differential fuzzer
+        env:
+          SEMIR_SEEDS: ${{ github.event.inputs.semir_fuzz_seeds || '1000' }}
+        run: |
+          AL_BIN="$PWD/build/al" bash scripts/test_semir_fuzzgen.sh --seeds "$SEMIR_SEEDS"

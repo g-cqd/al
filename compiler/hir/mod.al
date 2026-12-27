@@ -7,6 +7,7 @@ proven mod compiler.hir.mod
 use compiler.ast.arena
 use compiler.ast.parse_mod
 use compiler.hir.hir_arena
+use compiler.hir.hir_batch_c
 use compiler.hir.hir_derive
 use compiler.hir.hir_lower
 use compiler.hir.hir_pretty
@@ -86,6 +87,14 @@ pub struct HirPipeline {
         HirPipeline.runOnArenas(
             src, &toks, &ast, &astExtra, &hirNodes, &hirExtra, &typeTable, &defs, &prettyOut, &statsOut, &diagOut
         )
+    }
+
+    /// Runs `AstToHir` + `HirVerifier` + `HirPretty` for `al inspect expand --hir <file.al>`.
+    /// Returns `0` on verified HIR (writing pretty HIR bytes into `prettyOut` and `[nodes, types, desugars, bytes]` into `statsOut`).
+    pub static fun lowerAndPrettySource(
+        _ src: Span<u8>, prettyOut: inout Span<u8>, statsOut: inout Span<u32>, diagOut: inout Span<u32>
+    ) -> u32 {
+        HirPipeline.lowerAndVerifySource(src, &prettyOut, &statsOut, &diagOut)
     }
 
     private static fun verifyModuleFnsToSemIr(

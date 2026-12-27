@@ -160,9 +160,27 @@ pub struct LlvmTextOpt {
             : LlvmObjOps.objectSet(&ir, &bst, tagged, fieldIndex: 1, v)
     }
 
-    /// Emits ternary else-branch coercion and closing `phi2`, lifting `cond ? val : nil` and `cond ? nil : val` to `Optional<T>`.
+    /// Returns `true` when `tyId` is a `Span<T>` or aggregate `%al_obj` type eligible for typed ternary lowering.
+    pub static fun isTernaryAggregateTy(_ tyId: u32) -> bool { LlvmExprP1.isSpanType(tyId) || tyId == 13 }
+
+    /// Infers contextual `Span<T>` / `%al_obj` type ID for a ternary whose `then` branch is `[...]` and `else` is a typed local.
+    pub static fun inferTernaryTyId(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>, _ bst: Span<u32>, thenN: u32, elseN: u32, tyId: u32) -> u32 {
+        if tyId != 0 { return tyId }
+        if AstArena.nodeKind(ast, thenN) == AstKind.structLiteral && AstArena.nodeKind(ast, elseN) == AstKind.ident {
+            let si: LlvmVal = LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, elseN), lvars, bst)
+            if LlvmTy.isSpan(si.ty) || si.ty.id == 13 { return si.ty.id }
+        }
+        0
+    }
+
+    /// Emits ternary else-branch coercion and closing `phi2`, preserving `%al_span` and lifting `cond ? val : nil` / `cond ? nil : val` to `Optional<T>`.
     pub static fun endTernaryTyped(t: LlvmVal, predT: u32, eRaw: LlvmVal, _ labels: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let predE: u32 = bst.count >= 30 ? bst[29] : labels[0]
+        if LlvmTy.isSpan(t.ty) && LlvmTy.isSpan(eRaw.ty) {
+            LlvmBuilder.br(&ir, &bst, to: labels[1])
+            LlvmBuilder.label(&ir, &bst, labels[1])
+            return LlvmBuilder.phi2(&ir, &bst, ty: t.ty, valueA: t, labelA: predT, valueB: eRaw, labelB: predE)
+        }
         if t.ty.id == 13 && eRaw.ty.id != 13 {
             let eWrap: LlvmVal = LlvmTextOpt.wrapOptVal(eRaw, &ir, &bst)
             let predEW: u32 = bst.count >= 30 ? bst[29] : predE

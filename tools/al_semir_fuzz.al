@@ -1,15 +1,15 @@
-/// Cranelift `fuzzgen`-style `SemIR v2` Mid-End Differential Fuzzer (`proven mod`, `t942`).
+/// Cranelift `fuzzgen`-style 4-Way `SemIR v2` Mid-End Differential Fuzzer (`proven mod`, `t942`/`t947`).
 ///
-/// Deterministically generates valid, `SemIrVerifier`-certified `SemIR v2` block-parameter CFGs exercising:
-/// 1. Multi-block diamonds (`opCondBr` + merge `opBlockParam`),
-/// 2. Counted loops with 3 block-parameter accumulators (`(a, b, i)`),
-/// 3. Direct parallel-copy swap cycles `(a, b) = (b, a)` (detecting lost-copy miscompilations!),
-/// 4. Explicit stack slots (`opSlotAlloc`/`opSlotStore`/`opSlotLoad`),
-/// 5. Wrapping arithmetic (`+%`/`-%`/`*%`), bitwise ops (`&`/`|`/`^`), masked shifts (`<<`/`>>`), signed & unsigned `opIcmp`.
+/// For every deterministic `SemIrVerifier`-certified `SemIR v2` CFG (diamonds, counted loops with 3 block-param
+/// accumulators, pure parallel-copy swap cycles `(a, b) = (b, a)`, stack slots, wrapping/bitwise/shift/icmp ops):
+///   1. Evaluates unoptimized IR on `SemIrEval` (`wantUnopt`),
+///   2. Optimizes via `AegraphOpt.optimizeFunction` + re-verifies via `SemIrVerifier` + evaluates on `SemIrEval`
+///      (**asserting `SemIrEval(unopt) == SemIrEval(opt)`!**),
+///   3. Emits strict ISO C11 via `SemC11Emit` -> `cc -std=c11 -O2 -Wpedantic -Wall -Wextra -Werror` -> executes natively,
+///   4. Emits textual LLVM IR via `SemToLlvm` -> `clang -O2` -> executes natively,
+///   5. Emits executable WebAssembly 1.0 `.wasm` via `SemTpdeEmit.emitWasm32` -> executes in Node.js V8!
 ///
-/// For every seed, verifies structural/dominance/typing soundness via `SemIrVerifier`, computes the ground-truth
-/// 64-bit output via `SemIrEval`, emits strict ISO C11 (`-std=c11 -O2 -Wpedantic -Wall -Wextra -Werror`) via
-/// `SemC11Emit`, compiles & executes natively, and asserts bit-exact 64-bit parity (`SemIrEval == SemC11Emit`)!
+/// Asserts **ALL 4 BACKENDS + `AegraphOpt` MATCH BIT-FOR-BIT** on every seed!
 proven mod tools.al_semir_fuzz
 
 use al.std.core.byte_writer
@@ -18,13 +18,16 @@ use al.std.io.stdio
 use al.std.math.random
 use al.std.process.command
 use al.std.process.types
+use compiler.semir.aegraph_opt
 use compiler.semir.emit_c11
+use compiler.semir.emit_llvm
+use compiler.semir.emit_tpde
 use compiler.semir.eval_ref
 use compiler.semir.inst
 use compiler.semir.types
 use compiler.semir.verify_ir
 
-/// Seeded `SemIR v2` CFG generator & `SemIrEval` vs `SemC11Emit` differential runner.
+/// Seeded `SemIR v2` CFG generator & 4-way (`SemIrEval` / `SemC11Emit` / `SemToLlvm` / `SemTpdeEmit` + `AegraphOpt`) oracle.
 pub struct SemIrFuzz: Sendable {
     private static fun pickIntOp(_ r: u64) -> u8
     spec { effects no_alloc, no_recursion } {
@@ -41,9 +44,7 @@ pub struct SemIrFuzz: Sendable {
     }
 
     private static fun pickCmpPred(_ r: u64) -> u16
-    spec { effects no_alloc, no_recursion } {
-        ((r % 6) +% 1) as u16
-    }
+    spec { effects no_alloc, no_recursion } { ((r % 6) +% 1) as u16 }
 
     private static fun emitLoopBlocks(
         _ rng: inout SplitMix64, ty: u32, _ ids: Span<u32>,
@@ -54,7 +55,6 @@ pub struct SemIrFuzz: Sendable {
         let c1: u32 = ids[0]
         let cTrips: u32 = ids[1]
         let slot: u32 = ids[2]
-        // B3 (loop header): block params (va, vb, vi); if vi < cTrips goto B4 else B5
         let _b3: bool = SemInstBuf.beginBlock(&b, blockID: 3, wc)
         let va: u32 = SemInstBuf.append(&w, &wc, op: SemOp.opBlockParam, qualifiers: 0, flags: 0, typeID: ty, arg0: 0, arg1: 3)
         let vb: u32 = SemInstBuf.append(&w, &wc, op: SemOp.opBlockParam, qualifiers: 0, flags: 0, typeID: ty, arg0: 1, arg1: 3)
@@ -63,7 +63,6 @@ pub struct SemIrFuzz: Sendable {
         let _br3: u32 = SemInstBuf.append(&w, &wc, op: SemOp.opCondBr, qualifiers: 0, flags: 0, typeID: SemType.typeVoid, arg0: lCmp, arg1: SemInstBuf.packCondTargets(thenBlk: 4, elseBlk: 5))
         let _e3: bool = SemInstBuf.endBlock(&b, blockID: 3, wc)
 
-        // B4 (loop body): random ops + swap-cycle `(va, vb) = (vb, va)` on 50% of seeds, else `(vb, mixed)`!
         let _b4: bool = SemInstBuf.beginBlock(&b, blockID: 4, wc)
         let doPureSwap: bool = (rng.next() & 1) == 0
         let slVal: u32 = SemInstBuf.append(&w, &wc, op: SemOp.opSlotLoad, qualifiers: 0, flags: 0, typeID: ty, arg0: slot, arg1: 0)
@@ -79,7 +78,6 @@ pub struct SemIrFuzz: Sendable {
         let _br4: u32 = SemInstBuf.append(&w, &wc, op: SemOp.opBranch, qualifiers: 0, flags: 0, typeID: SemType.typeVoid, arg0: 3, arg1: sl4)
         let _e4: bool = SemInstBuf.endBlock(&b, blockID: 4, wc)
 
-        // B5 (exit): fold va, vb, and final slot value into single return value
         let _b5: bool = SemInstBuf.beginBlock(&b, blockID: 5, wc)
         let endSl: u32 = SemInstBuf.append(&w, &wc, op: SemOp.opSlotLoad, qualifiers: 0, flags: 0, typeID: ty, arg0: slot, arg1: 0)
         let f1: u32 = SemInstBuf.append(&w, &wc, op: SemOp.opBitXor, qualifiers: 0, flags: 0, typeID: ty, arg0: va, arg1: vb)
@@ -88,17 +86,14 @@ pub struct SemIrFuzz: Sendable {
         let _e5: bool = SemInstBuf.endBlock(&b, blockID: 5, wc)
     }
 
-    /// Generates one random verified `SemIR v2` CFG for `seed` into `(w, b, ea, countsOut)` (param types: `[ty, ty]`, ret: `ty`).
-    /// Returns the chosen scalar type (`SemType.typeI64` or `SemType.typeU64`).
+    /// Generates one random verified `SemIR v2` CFG (`SemType.typeI64`, uniform across C11/LLVM/Wasm32 signed icmp).
+    /// Also injects algebraic identities (`x ^ x`, `x *% 8`, `x +% 0`) so `AegraphOpt` actively rewrites every seed!
     pub static fun generateFn(
         seed: u64, w: inout Span<u64>, b: inout Span<u64>, ea: inout Span<u32>, countsOut: inout Span<u32>
     ) -> u32
-    spec {
-        effects no_alloc, no_recursion
-        requires w.count >= 256 && b.count >= 16 && ea.count >= 64 && countsOut.count >= 3
-    } {
+    spec { effects no_alloc, no_recursion; requires w.count >= 256 && b.count >= 16 && ea.count >= 64 && countsOut.count >= 3 } {
         var rng = SplitMix64(seed: seed ^ 0x6A09_E667_F3BC_C908)
-        let ty: u32 = (rng.next() & 1) == 0 ? SemType.typeI64 : SemType.typeU64
+        let ty: u32 = SemType.typeI64
         var wc = Span<u32>(stack: 1)
         var ec = Span<u32>(stack: 1)
         var ov = Span<u32>(stack: 1)
@@ -106,22 +101,24 @@ pub struct SemIrFuzz: Sendable {
         ec[0] = 0
         ov[0] = 0
 
-        // B0: params p0, p1 + constants + stack slot + initial op + branch to diamond cond
         let _b0: bool = SemInstBuf.beginBlock(&b, blockID: 0, wc)
         let p0: u32 = SemInstBuf.append(&w, &wc, op: SemOp.opParam, qualifiers: 0, flags: 0, typeID: ty, arg0: 0, arg1: 0)
         let p1: u32 = SemInstBuf.append(&w, &wc, op: SemOp.opParam, qualifiers: 0, flags: 0, typeID: ty, arg0: 1, arg1: 0)
         let c0: u32 = SemInstBuf.append(&w, &wc, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: ty, arg0: 0, arg1: 0)
         let c1: u32 = SemInstBuf.append(&w, &wc, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: ty, arg0: 1, arg1: 0)
+        let c8: u32 = SemInstBuf.append(&w, &wc, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: ty, arg0: 8, arg1: 0)
         let cTrips: u32 = SemInstBuf.append(&w, &wc, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: ty, arg0: ((rng.next() % 7) +% 2) as u32, arg1: 0)
         let cSalt: u32 = SemInstBuf.append(&w, &wc, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: ty, arg0: ((rng.next() & 0xFFFF) | 1) as u32, arg1: 0)
         let slot: u32 = SemInstBuf.append(&w, &wc, op: SemOp.opSlotAlloc, qualifiers: 0, flags: 0, typeID: SemType.typeVoid, arg0: 8, arg1: 3)
-        let seedMix: u32 = SemInstBuf.append(&w, &wc, op: SemIrFuzz.pickIntOp(rng.next()), qualifiers: 0, flags: 0, typeID: ty, arg0: p0, arg1: cSalt)
+        // Algebraic patterns actively rewritten by AegraphOpt (pow2 mul->shl, x+%0, x^x, GVN)
+        let scaled: u32 = SemInstBuf.append(&w, &wc, op: SemOp.opMulWrap, qualifiers: 0, flags: 0, typeID: ty, arg0: p0, arg1: c8)
+        let addZ: u32 = SemInstBuf.append(&w, &wc, op: SemOp.opAddWrap, qualifiers: 0, flags: 0, typeID: ty, arg0: scaled, arg1: c0)
+        let seedMix: u32 = SemInstBuf.append(&w, &wc, op: SemIrFuzz.pickIntOp(rng.next()), qualifiers: 0, flags: 0, typeID: ty, arg0: addZ, arg1: cSalt)
         let _st0: u32 = SemInstBuf.append(&w, &wc, op: SemOp.opSlotStore, qualifiers: 0, flags: 0, typeID: SemType.typeVoid, arg0: slot, arg1: seedMix)
         let dCmp: u32 = SemInstBuf.append(&w, &wc, op: SemOp.opIcmp, qualifiers: 0, flags: SemIrFuzz.pickCmpPred(rng.next()), typeID: SemType.typeBool, arg0: p0, arg1: p1)
         let _br0: u32 = SemInstBuf.append(&w, &wc, op: SemOp.opCondBr, qualifiers: 0, flags: 0, typeID: SemType.typeVoid, arg0: dCmp, arg1: SemInstBuf.packCondTargets(thenBlk: 1, elseBlk: 2))
         let _e0: bool = SemInstBuf.endBlock(&b, blockID: 0, wc)
 
-        // B1 (then arm) & B2 (else arm) -> B3(a, b, 0)
         let _b1: bool = SemInstBuf.beginBlock(&b, blockID: 1, wc)
         let t1: u32 = SemInstBuf.append(&w, &wc, op: SemIrFuzz.pickIntOp(rng.next()), qualifiers: 0, flags: 0, typeID: ty, arg0: p0, arg1: p1)
         let t2: u32 = SemInstBuf.append(&w, &wc, op: SemIrFuzz.pickIntOp(rng.next()), qualifiers: 0, flags: 0, typeID: ty, arg0: t1, arg1: cSalt)
@@ -160,17 +157,123 @@ pub struct SemIrFuzz: Sendable {
         SemC11Emit.putStr(&out, &cur, b"ULL")
     }
 
-    /// Generates, verifies (`SemIrVerifier`), evaluates (`SemIrEval`), and emits `seedCount` functions + a strict
-    /// ISO C11 differential `main()` harness into `cOut`, returning the number of verified seeds (`seedCount` on success).
-    pub static fun buildDiffProgram(
-        startSeed: u64, seedCount: usize, cOut: inout Span<u8>, curOut: inout Span<u32>
+    private static fun appendC11Harness(
+        startSeed: u64, okCount: usize, _ in0: Span<u64>, _ in1: Span<u64>, _ expVals: Span<u64>,
+        cOut: inout Span<u8>, cCur: inout Span<u32>
+    )
+    spec { effects no_alloc, no_recursion; requires okCount <= in0.count && okCount <= in1.count && okCount <= expVals.count && cOut.count <= 2_000_000 && cCur.count >= 1 } {
+        SemC11Emit.putStr(&cOut, &cCur, b"int main(void) {\n")
+        for idx in 0..okCount {
+            let sd: u64 = startSeed +% (idx as u64)
+            SemC11Emit.putStr(&cOut, &cCur, b"  if ((uint64_t)fuzz_")
+            SemC11Emit.putU32(&cOut, &cCur, sd as u32)
+            SemC11Emit.putStr(&cOut, &cCur, b"((int64_t)")
+            SemIrFuzz.putHexU64(&cOut, &cCur, in0[idx])
+            SemC11Emit.putStr(&cOut, &cCur, b", (int64_t)")
+            SemIrFuzz.putHexU64(&cOut, &cCur, in1[idx])
+            SemC11Emit.putStr(&cOut, &cCur, b") != ")
+            SemIrFuzz.putHexU64(&cOut, &cCur, expVals[idx])
+            SemC11Emit.putStr(&cOut, &cCur, b") return ")
+            SemC11Emit.putU32(&cOut, &cCur, ((idx % 120) +% 1) as u32)
+            SemC11Emit.putStr(&cOut, &cCur, b";\n")
+        }
+        SemC11Emit.putStr(&cOut, &cCur, b"  return 0;\n}\n")
+    }
+
+    private static fun appendLlvmHarness(
+        startSeed: u64, okCount: usize, _ in0: Span<u64>, _ in1: Span<u64>, _ expVals: Span<u64>,
+        llOut: inout Span<u8>, llCur: inout Span<u32>
+    )
+    spec { effects no_alloc, no_recursion; requires okCount <= in0.count && okCount <= in1.count && okCount <= expVals.count && llOut.count <= 2_000_000 && llCur.count >= 1 } {
+        SemToLlvm.putStr(&llOut, &llCur, b"define i32 @main() {\nentry:\n")
+        for idx in 0..okCount {
+            let sd: u64 = startSeed +% (idx as u64)
+            SemToLlvm.putStr(&llOut, &llCur, b"  %r")
+            SemToLlvm.putU32(&llOut, &llCur, idx as u32)
+            SemToLlvm.putStr(&llOut, &llCur, b" = call i64 @fuzz_")
+            SemToLlvm.putU32(&llOut, &llCur, sd as u32)
+            SemToLlvm.putStr(&llOut, &llCur, b"(i64 ")
+            var ib = Span<u8>(stack: 32)
+            var iw = CheckedByteWriter()
+            let _i0: bool = iw.putI64(&ib, in0[idx] as i64)
+            SemToLlvm.putStr(&llOut, &llCur, ib[0..iw.len])
+            SemToLlvm.putStr(&llOut, &llCur, b", i64 ")
+            iw = CheckedByteWriter()
+            let _i1: bool = iw.putI64(&ib, in1[idx] as i64)
+            SemToLlvm.putStr(&llOut, &llCur, ib[0..iw.len])
+            SemToLlvm.putStr(&llOut, &llCur, b")\n  %ok")
+            SemToLlvm.putU32(&llOut, &llCur, idx as u32)
+            SemToLlvm.putStr(&llOut, &llCur, b" = icmp eq i64 %r")
+            SemToLlvm.putU32(&llOut, &llCur, idx as u32)
+            SemToLlvm.putStr(&llOut, &llCur, b", ")
+            iw = CheckedByteWriter()
+            let _ie: bool = iw.putI64(&ib, expVals[idx] as i64)
+            SemToLlvm.putStr(&llOut, &llCur, ib[0..iw.len])
+            SemToLlvm.putStr(&llOut, &llCur, b"\n  br i1 %ok")
+            SemToLlvm.putU32(&llOut, &llCur, idx as u32)
+            SemToLlvm.putStr(&llOut, &llCur, b", label %N")
+            SemToLlvm.putU32(&llOut, &llCur, idx as u32)
+            SemToLlvm.putStr(&llOut, &llCur, b", label %F")
+            SemToLlvm.putU32(&llOut, &llCur, idx as u32)
+            SemToLlvm.putStr(&llOut, &llCur, b"\nF")
+            SemToLlvm.putU32(&llOut, &llCur, idx as u32)
+            SemToLlvm.putStr(&llOut, &llCur, b":\n  ret i32 ")
+            SemToLlvm.putU32(&llOut, &llCur, ((idx % 120) +% 1) as u32)
+            SemToLlvm.putStr(&llOut, &llCur, b"\nN")
+            SemToLlvm.putU32(&llOut, &llCur, idx as u32)
+            SemToLlvm.putStr(&llOut, &llCur, b":\n")
+        }
+        SemToLlvm.putStr(&llOut, &llCur, b"  ret i32 0\n}\n")
+    }
+
+    private static fun appendWasmSeedEntry(
+        sd: u64, p0: u64, p1: u64, want: u64,
+        _ wasmBytes: Span<u8>, wasmLen: usize,
+        jsOut: inout Span<u8>, jsCur: inout Span<u32>
+    )
+    spec { effects no_alloc, no_recursion; requires wasmLen <= wasmBytes.count && jsOut.count <= 2_000_000 && jsCur.count >= 1 } {
+        let hex: Span<u8> = b"0123456789abcdef"
+        SemC11Emit.putStr(&jsOut, &jsCur, b"  await check(")
+        SemC11Emit.putU32(&jsOut, &jsCur, sd as u32)
+        SemC11Emit.putStr(&jsOut, &jsCur, b", \"")
+        for i in 0..wasmLen {
+            let b: u8 = wasmBytes[i]
+            SemC11Emit.putWord(&jsOut, &jsCur, hex[(b >> 4) as usize] as u64, len: 1)
+            SemC11Emit.putWord(&jsOut, &jsCur, hex[(b & 15) as usize] as u64, len: 1)
+        }
+        SemC11Emit.putStr(&jsOut, &jsCur, b"\", ")
+        var nb = Span<u8>(stack: 32)
+        var nw = CheckedByteWriter()
+        let _n0: bool = nw.putI64(&nb, p0 as i64)
+        SemC11Emit.putStr(&jsOut, &jsCur, nb[0..nw.len])
+        SemC11Emit.putStr(&jsOut, &jsCur, b"n, ")
+        nw = CheckedByteWriter()
+        let _n1: bool = nw.putI64(&nb, p1 as i64)
+        SemC11Emit.putStr(&jsOut, &jsCur, nb[0..nw.len])
+        SemC11Emit.putStr(&jsOut, &jsCur, b"n, ")
+        nw = CheckedByteWriter()
+        let _nw: bool = nw.putI64(&nb, want as i64)
+        SemC11Emit.putStr(&jsOut, &jsCur, nb[0..nw.len])
+        SemC11Emit.putStr(&jsOut, &jsCur, b"n);\n")
+    }
+
+    /// Generates, verifies, `AegraphOpt`-optimizes + re-verifies, checks `SemIrEval(unopt) == SemIrEval(opt)`,
+    /// and emits batched C11 (`SemC11Emit`), LLVM IR (`SemToLlvm`), and Node.js Wasm32 (`SemTpdeEmit.emitWasm32`) harnesses!
+    /// Returns number of verified seeds (`seedCount` on full success, `< seedCount` on first failing seed).
+    pub static fun buildFourWayPrograms(
+        startSeed: u64, seedCount: usize,
+        cOut: inout Span<u8>, cCur: inout Span<u32>,
+        llOut: inout Span<u8>, llCur: inout Span<u32>,
+        jsOut: inout Span<u8>, jsCur: inout Span<u32>
     ) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires seedCount >= 1 && seedCount <= 512 && cOut.count <= 2_000_000 && curOut.count >= 1
-    } {
-        curOut[0] = 0
-        SemC11Emit.emitPrelude(&cOut, &curOut)
+    spec { effects no_alloc, no_recursion; requires seedCount >= 1 && seedCount <= 256 && cOut.count <= 2_000_000 && llOut.count <= 2_000_000 && jsOut.count <= 2_000_000 && cCur.count >= 1 && llCur.count >= 1 && jsCur.count >= 1 } {
+        cCur[0] = 0
+        llCur[0] = 0
+        jsCur[0] = 0
+        SemC11Emit.emitPrelude(&cOut, &cCur)
+        SemToLlvm.emitPrelude(&llOut, &llCur)
+        SemC11Emit.putStr(&jsOut, &jsCur, b"async function check(seed, hex, p0, p1, want) {\n  const {instance} = await WebAssembly.instantiate(Buffer.from(hex, 'hex'), {});\n  const got = instance.exports.f(p0, p1);\n  if (got !== want) { console.error('WASM DIVERGENCE seed=' + seed + ' got=' + got + ' want=' + want); process.exit(1); }\n}\n(async () => {\n")
+
         var w = Span<u64>(stack: 256)
         var b = Span<u64>(stack: 16)
         var ea = Span<u32>(stack: 64)
@@ -178,71 +281,69 @@ pub struct SemIrFuzz: Sendable {
         var diag = Span<u32>(stack: 2)
         var emptyProv = Span<u32>(stack: 1)
         var st = Span<u32>(stack: 1)
-        var expVals = Span<u64>(stack: 512)
-        var in0 = Span<u64>(stack: 512)
-        var in1 = Span<u64>(stack: 512)
-        var tys = Span<u32>(stack: 512)
+        var wasmBuf = Span<u8>(stack: 4096)
+        var expVals = Span<u64>(stack: 256)
+        var in0 = Span<u64>(stack: 256)
+        var in1 = Span<u64>(stack: 256)
         var nameBuf = Span<u8>(stack: 32)
         var okCount: usize = 0
 
         for idx in 0..seedCount {
             let sd: u64 = startSeed +% (idx as u64)
             let ty: u32 = SemIrFuzz.generateFn(seed: sd, &w, &b, &ea, &counts)
-            if SemIrVerifier.verifyFunction(w, nInst: counts[0] as usize, b, blockCount: counts[1] as usize, ea, emptyProv[0..0], &diag) != SemIrVerifier.diagOk {
-                return okCount
-            }
+            if SemIrVerifier.verifyFunction(w, nInst: counts[0] as usize, b, blockCount: counts[1] as usize, ea, emptyProv[0..0], &diag) != SemIrVerifier.diagOk { return okCount }
             var inRng = SplitMix64(seed: sd ^ 0xBB67_AE85_84CA_A73B)
             let p0: u64 = inRng.next()
             let p1: u64 = inRng.next()
             let params: Span<u64> = [p0, p1]
-            let want: u64 = SemIrEval.evalFn(w, b, ea, counts, params, maxSteps: 2000, &st)
+            let wantUnopt: u64 = SemIrEval.evalFn(w, b, ea, counts, params, maxSteps: 2000, &st)
             if st[0] != SemIrEval.statusOk { return okCount }
+
+            // Optimize with AegraphOpt, re-verify with SemIrVerifier, and assert SemIrEval(unopt) == SemIrEval(opt)!
+            let _rw: usize = AegraphOpt.optimizeFunction(&w, nInst: counts[0] as usize, b, blockCount: counts[1] as usize, &ea, isConstantTimeFn: false)
+            if SemIrVerifier.verifyFunction(w, nInst: counts[0] as usize, b, blockCount: counts[1] as usize, ea, emptyProv[0..0], &diag) != SemIrVerifier.diagOk { return okCount }
+            let wantOpt: u64 = SemIrEval.evalFn(w, b, ea, counts, params, maxSteps: 2000, &st)
+            if st[0] != SemIrEval.statusOk || wantOpt != wantUnopt { return okCount }
+
             in0[idx] = p0
             in1[idx] = p1
-            expVals[idx] = want
-            tys[idx] = ty
+            expVals[idx] = wantOpt
 
             var nw = CheckedByteWriter()
             let _n0: bool = nw.putSlice(&nameBuf, b"fuzz_")
             let _n1: bool = nw.putU64(&nameBuf, sd)
             let pTypes: Span<u32> = [ty, ty]
-            SemC11Emit.emitFnHeader(nameBuf[0..nw.len], retTypeID: ty, pTypes, paramCount: 2, &cOut, &curOut)
-            let _ck: usize = SemC11Emit.emitCfgBody(w, b, ea, counts, &cOut, &curOut)
+            SemC11Emit.emitFnHeader(nameBuf[0..nw.len], retTypeID: ty, pTypes, paramCount: 2, &cOut, &cCur)
+            let _ck: usize = SemC11Emit.emitCfgBody(w, b, ea, counts, &cOut, &cCur)
+
+            SemToLlvm.emitFnHeader(nameBuf[0..nw.len], retTypeID: ty, pTypes, paramCount: 2, &llOut, &llCur)
+            let _lp: usize = SemToLlvm.emitCfgBody(w, b, ea, counts, isConstantTime: false, &llOut, &llCur)
+
+            let meta: Span<u32> = [ty, 2, counts[0], counts[1], counts[2]]
+            let wLen: usize = SemTpdeEmit.emitWasm32(b"f", w, b, ea, meta, &wasmBuf)
+            if wLen == 0 { return okCount }
+            SemIrFuzz.appendWasmSeedEntry(sd: sd, p0: p0, p1: p1, want: wantOpt, wasmBuf, wasmLen: wLen, &jsOut, &jsCur)
             okCount +%= 1
         }
 
-        SemC11Emit.putStr(&cOut, &curOut, b"int main(void) {\n")
-        for idx in 0..okCount {
-            let sd: u64 = startSeed +% (idx as u64)
-            let isSig: bool = tys[idx] == SemType.typeI64
-            SemC11Emit.putStr(&cOut, &curOut, b"  if ((uint64_t)fuzz_")
-            SemC11Emit.putU32(&cOut, &curOut, sd as u32)
-            SemC11Emit.putStr(&cOut, &curOut, isSig ? b"((int64_t)" : b"(")
-            SemIrFuzz.putHexU64(&cOut, &curOut, in0[idx])
-            SemC11Emit.putStr(&cOut, &curOut, isSig ? b", (int64_t)" : b", ")
-            SemIrFuzz.putHexU64(&cOut, &curOut, in1[idx])
-            SemC11Emit.putStr(&cOut, &curOut, b") != ")
-            SemIrFuzz.putHexU64(&cOut, &curOut, expVals[idx])
-            SemC11Emit.putStr(&cOut, &curOut, b") return ")
-            SemC11Emit.putU32(&cOut, &curOut, ((idx % 120) +% 1) as u32)
-            SemC11Emit.putStr(&cOut, &curOut, b";\n")
-        }
-        SemC11Emit.putStr(&cOut, &curOut, b"  return 0;\n}\n")
+        SemIrFuzz.appendC11Harness(startSeed: startSeed, okCount: okCount, in0, in1, expVals, &cOut, &cCur)
+        SemIrFuzz.appendLlvmHarness(startSeed: startSeed, okCount: okCount, in0, in1, expVals, &llOut, &llCur)
+        SemC11Emit.putStr(&jsOut, &jsCur, b"})().catch(e => { console.error(e); process.exit(1); });\n")
         okCount
     }
 
-    /// Compiles and executes `seedCount` verified differential `SemIR v2` functions via `cc -std=c11 -O2 -Wpedantic -Wall -Wextra -Werror`.
-    pub static fun runDifferential(startSeed: u64, seedCount: usize, cPath: Str, binPath: Str) throws -> bool
-    spec { effects io.fs, io.process } {
-        var cOut = Span<u8>.allocate(count: 1_500_000)
-        defer { cOut.deallocate() }
-        var cur = Span<u32>(stack: 1)
-        let built: usize = SemIrFuzz.buildDiffProgram(startSeed: startSeed, seedCount: seedCount, &cOut, &cur)
-        if built != seedCount || cur[0] == 0 { return false }
-        let _rm0: bool = MappedWeightFile.removeFile(cPath)
-        let _rm1: bool = MappedWeightFile.removeFile(binPath)
-        if !MappedWeightFile.writeRawFile(cPath, cOut[0..(cur[0] as usize)]) { return false }
+    private static fun runBin(_ exe: Str) throws -> bool
+    spec { effects io.process } {
+        var cmd = Command(exe)
+        let res: ProcessOutput = try cmd.run()
+        let ok: bool = res.succeeded && res.exitCode == 0
+        res.release()
+        cmd.release()
+        ok
+    }
 
+    private static fun compileAndRunC11(_ cPath: Str, _ cBin: Str) throws -> bool
+    spec { effects io.process } {
         var cc = Command("cc")
         cc.arg("-std=c11")
         cc.arg("-O2")
@@ -252,21 +353,80 @@ pub struct SemIrFuzz: Sendable {
         cc.arg("-Werror")
         cc.arg(cPath)
         cc.arg("-o")
-        cc.arg(binPath)
-        let ccOut: ProcessOutput = try cc.run()
-        let ccOk: bool = ccOut.succeeded
-        ccOut.release()
+        cc.arg(cBin)
+        let res: ProcessOutput = try cc.run()
+        let ok: bool = res.succeeded && res.exitCode == 0
+        res.release()
         cc.release()
-        if !ccOk { return false }
+        ok && (try SemIrFuzz.runBin(cBin))
+    }
 
-        var runBin = Command(binPath)
-        let runOut: ProcessOutput = try runBin.run()
-        let ok: bool = runOut.succeeded && runOut.exitCode == 0
-        runOut.release()
-        runBin.release()
-        let _rm2: bool = MappedWeightFile.removeFile(cPath)
-        let _rm3: bool = MappedWeightFile.removeFile(binPath)
+    private static fun compileAndRunLlvm(_ llPath: Str, _ llBin: Str) throws -> bool
+    spec { effects io.process } {
+        var cl = Command("clang")
+        cl.arg("-O2")
+        cl.arg("-Wno-override-module")
+        cl.arg(llPath)
+        cl.arg("-o")
+        cl.arg(llBin)
+        let res: ProcessOutput = try cl.run()
+        let ok: bool = res.succeeded && res.exitCode == 0
+        res.release()
+        cl.release()
+        ok && (try SemIrFuzz.runBin(llBin))
+    }
+
+    private static fun runNodeJs(_ jsPath: Str) throws -> bool
+    spec { effects io.process } {
+        var nd = Command("node")
+        nd.arg(jsPath)
+        let res: ProcessOutput = try nd.run()
+        let ok: bool = res.succeeded && res.exitCode == 0
+        res.release()
+        nd.release()
         ok
+    }
+
+    /// Executes full 4-way (`SemIrEval` == `AegraphOpt` == `SemC11Emit` == `SemToLlvm` == `SemTpdeEmit` Wasm32) differential check!
+    pub static fun runFourWay(startSeed: u64, seedCount: usize, prefix: Str) throws -> bool
+    spec { effects io.fs, io.process } {
+        var cOut = Span<u8>.allocate(count: 1_500_000)
+        var llOut = Span<u8>.allocate(count: 1_500_000)
+        var jsOut = Span<u8>.allocate(count: 1_500_000)
+        defer { cOut.deallocate() }
+        defer { llOut.deallocate() }
+        defer { jsOut.deallocate() }
+        var cCur = Span<u32>(stack: 1)
+        var llCur = Span<u32>(stack: 1)
+        var jsCur = Span<u32>(stack: 1)
+        let built: usize = SemIrFuzz.buildFourWayPrograms(startSeed: startSeed, seedCount: seedCount, &cOut, &cCur, &llOut, &llCur, &jsOut, &jsCur)
+        if built != seedCount || cCur[0] == 0 || llCur[0] == 0 || jsCur[0] == 0 { return false }
+
+        let _p: Str = prefix
+        let cPath: Str = "/tmp/al_semir_4w.c"
+        let cBin: Str = "/tmp/al_semir_4w_cbin"
+        let llPath: Str = "/tmp/al_semir_4w.ll"
+        let llBin: Str = "/tmp/al_semir_4w_llbin"
+        let jsPath: Str = "/tmp/al_semir_4w.js"
+        let _r0: bool = MappedWeightFile.removeFile(cPath)
+        let _r1: bool = MappedWeightFile.removeFile(cBin)
+        let _r2: bool = MappedWeightFile.removeFile(llPath)
+        let _r3: bool = MappedWeightFile.removeFile(llBin)
+        let _r4: bool = MappedWeightFile.removeFile(jsPath)
+        if !MappedWeightFile.writeRawFile(cPath, cOut[0..(cCur[0] as usize)]) { return false }
+        if !MappedWeightFile.writeRawFile(llPath, llOut[0..(llCur[0] as usize)]) { return false }
+        if !MappedWeightFile.writeRawFile(jsPath, jsOut[0..(jsCur[0] as usize)]) { return false }
+
+        let okC: bool = try SemIrFuzz.compileAndRunC11(cPath, cBin)
+        let okLl: bool = okC && (try SemIrFuzz.compileAndRunLlvm(llPath, llBin))
+        let okW: bool = okLl && (try SemIrFuzz.runNodeJs(jsPath))
+
+        let _d0: bool = MappedWeightFile.removeFile(cPath)
+        let _d1: bool = MappedWeightFile.removeFile(cBin)
+        let _d2: bool = MappedWeightFile.removeFile(llPath)
+        let _d3: bool = MappedWeightFile.removeFile(llBin)
+        let _d4: bool = MappedWeightFile.removeFile(jsPath)
+        okW
     }
 
     private static fun parseU64(_ s: Str) -> u64
@@ -282,31 +442,37 @@ pub struct SemIrFuzz: Sendable {
         v
     }
 
-    /// Standalone CLI entrypoint: `al_semir_fuzz [seedCount]` (default `250`).
+    /// Standalone CLI entrypoint: `al_semir_fuzz [totalSeeds] [startSeed]` (chunks in batches of `<= 100` seeds).
     pub static fun runCli(argc: i32, _ argv: Str) -> i32
     spec { effects io.fs, io.process, io.stdio, unsafe } {
-        var seeds: usize = 250
+        var totalSeeds: usize = 100
+        var startSeed: u64 = 0
         if argc >= 2 {
             let parsed: u64 = SemIrFuzz.parseU64(unsafe { UnsafeRawBuffer.argvAt(argv, 1) })
-            if parsed >= 1 && parsed <= 512 { seeds = parsed as usize }
+            if parsed >= 1 && parsed <= 10_000 { totalSeeds = parsed as usize }
         }
-        var passed = false
-        do {
-            passed = try SemIrFuzz.runDifferential(startSeed: 0, seedCount: seeds, cPath: "/tmp/al_semir_fuzz_cli.c", binPath: "/tmp/al_semir_fuzz_cli_bin")
-        } catch _ {
-            passed = false
+        if argc >= 3 { startSeed = SemIrFuzz.parseU64(unsafe { UnsafeRawBuffer.argvAt(argv, 2) }) }
+        var done: usize = 0
+        while done < totalSeeds limit 200 {
+            let rem: usize = totalSeeds -% done
+            let take: usize = rem > 100 ? 100 : rem
+            var ok = false
+            do {
+                ok = try SemIrFuzz.runFourWay(startSeed: startSeed +% (done as u64), seedCount: take, prefix: "/tmp/al_semir_4w")
+            } catch _ { ok = false }
+            if !ok {
+                let _e: bool = FDStream.writeAll(fd: StandardFD.stderr, b"al-semir-fuzz: 4-way DIVERGENCE detected!\n")
+                return 1
+            }
+            done +%= take
         }
-        if !passed {
-            let _w: bool = FDStream.writeAll(fd: StandardFD.stderr, b"al-semir-fuzz: DIVERGENCE or C11 compile failure!\n")
-            return 1
-        }
-        var msg = Span<u8>(stack: 128)
+        var msg = Span<u8>(stack: 160)
         var mw = CheckedByteWriter()
-        let _m0: bool = mw.putSlice(&msg, b"al-semir-fuzz: ")
-        let _m1: bool = mw.putU64(&msg, seeds as u64)
+        let _m0: bool = mw.putSlice(&msg, b"al-semir-fuzz 4-way + AegraphOpt: ")
+        let _m1: bool = mw.putU64(&msg, totalSeeds as u64)
         let _m2: bool = mw.putSlice(&msg, b"/")
-        let _m3: bool = mw.putU64(&msg, seeds as u64)
-        let _m4: bool = mw.putSlice(&msg, b" SemIrVerifier + SemIrEval == SemC11Emit (-std=c11 -O2 -Wpedantic -Werror) PASS!\n")
+        let _m3: bool = mw.putU64(&msg, totalSeeds as u64)
+        let _m4: bool = mw.putSlice(&msg, b" seeds PASS (SemIrEval == AegraphOpt == SemC11Emit == SemToLlvm == SemTpdeEmit/Wasm32)!\n")
         let _w2: bool = FDStream.writeAll(fd: StandardFD.stdout, msg[0..mw.len])
         0
     }
@@ -318,10 +484,16 @@ spec { effects io.fs, io.process, io.stdio, unsafe } {
     SemIrFuzz.runCli(argc: argc, argv)
 }
 
-test "SemIrFuzz generates SemIrVerifier-certified CFGs and evaluates them cleanly on SemIrEval" {
+test "SemIrFuzz generates verified CFGs and proves AegraphOpt preserves SemIrEval across 8 seeds" {
     var cOut = Span<u8>.allocate(count: 65_536)
+    var llOut = Span<u8>.allocate(count: 65_536)
+    var jsOut = Span<u8>.allocate(count: 65_536)
     defer { cOut.deallocate() }
-    var cur = Span<u32>(stack: 1)
-    let built: usize = SemIrFuzz.buildDiffProgram(startSeed: 0, seedCount: 8, &cOut, &cur)
-    expect(built == 8 && cur[0] > 1000)
+    defer { llOut.deallocate() }
+    defer { jsOut.deallocate() }
+    var cCur = Span<u32>(stack: 1)
+    var llCur = Span<u32>(stack: 1)
+    var jsCur = Span<u32>(stack: 1)
+    let built: usize = SemIrFuzz.buildFourWayPrograms(startSeed: 0, seedCount: 8, &cOut, &cCur, &llOut, &llCur, &jsOut, &jsCur)
+    expect(built == 8 && cCur[0] > 1000 && llCur[0] > 1000 && jsCur[0] > 500)
 }

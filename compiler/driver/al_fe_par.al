@@ -149,9 +149,9 @@ pub struct DriverFePar {
         let order: Span<u32> = unsafe { Span(((argPtr as *u64)[6]) as *u32, count: 4096) }
         let srcPool: Span<u8> = DriverFePar.srcPoolFromMeta((argPtr as *u64)[7], fileMeta)
         let srcMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[8]) as *u32, count: 8192) }
-        var tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[9]) as *u64, count: 8_388_608) }
-        var astPool: Span<u32> = unsafe { Span(((argPtr as *u64)[10]) as *u32, count: 33_554_432) }
-        var extPool: Span<u32> = unsafe { Span(((argPtr as *u64)[11]) as *u32, count: 16_777_216) }
+        var tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[9]) as *u64, count: 33_554_432) }
+        var astPool: Span<u32> = unsafe { Span(((argPtr as *u64)[10]) as *u32, count: 134_217_728) }
+        var extPool: Span<u32> = unsafe { Span(((argPtr as *u64)[11]) as *u32, count: 67_108_864) }
         var wStats: Span<u64> = unsafe { Span(((argPtr as *u64)[16]) as *u64, count: 64) }
         var scratch = Span<u8>(stack: 32)
         var st = Span<u32>(stack: 8)
@@ -196,9 +196,9 @@ pub struct DriverFePar {
         let order: Span<u32> = unsafe { Span(((argPtr as *u64)[6]) as *u32, count: 4096) }
         let srcPool: Span<u8> = DriverFePar.srcPoolFromMeta((argPtr as *u64)[7], fileMeta)
         let srcMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[8]) as *u32, count: 8192) }
-        let tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[9]) as *u64, count: 8_388_608) }
-        let astPool: Span<u32> = unsafe { Span(((argPtr as *u64)[10]) as *u32, count: 33_554_432) }
-        let extPool: Span<u32> = unsafe { Span(((argPtr as *u64)[11]) as *u32, count: 16_777_216) }
+        let tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[9]) as *u64, count: 33_554_432) }
+        let astPool: Span<u32> = unsafe { Span(((argPtr as *u64)[10]) as *u32, count: 134_217_728) }
+        let extPool: Span<u32> = unsafe { Span(((argPtr as *u64)[11]) as *u32, count: 67_108_864) }
         let syms: Span<u64> = unsafe { Span(((argPtr as *u64)[13]) as *u64, count: n > 200 ? 655_360 : (n > 64 ? 163_840 : 40_960)) }
         var outMasks: Span<u64> = unsafe { Span(((argPtr as *u64)[14]) as *u64, count: 4096) }
         var wStats: Span<u64> = unsafe { Span(((argPtr as *u64)[16]) as *u64, count: 64) }
@@ -240,9 +240,9 @@ pub struct DriverFePar {
         let order: Span<u32> = unsafe { Span(((argPtr as *u64)[6]) as *u32, count: 4096) }
         let srcPool: Span<u8> = DriverFePar.srcPoolFromMeta((argPtr as *u64)[7], fileMeta)
         let srcMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[8]) as *u32, count: 8192) }
-        let tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[9]) as *u64, count: 8_388_608) }
-        let astPool: Span<u32> = unsafe { Span(((argPtr as *u64)[10]) as *u32, count: 33_554_432) }
-        let extPool: Span<u32> = unsafe { Span(((argPtr as *u64)[11]) as *u32, count: 16_777_216) }
+        let tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[9]) as *u64, count: 33_554_432) }
+        let astPool: Span<u32> = unsafe { Span(((argPtr as *u64)[10]) as *u32, count: 134_217_728) }
+        let extPool: Span<u32> = unsafe { Span(((argPtr as *u64)[11]) as *u32, count: 67_108_864) }
         let syms: Span<u64> = unsafe { Span(((argPtr as *u64)[13]) as *u64, count: n > 200 ? 655_360 : (n > 64 ? 163_840 : 40_960)) }
         var binPool: Span<u64> = unsafe { Span(((argPtr as *u64)[14]) as *u64, count: 33_554_432) }
         var binMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[15]) as *u32, count: 8192) }
@@ -285,7 +285,7 @@ pub struct DriverFePar {
         let order: Span<u32> = unsafe { Span(((argPtr as *u64)[6]) as *u32, count: 4096) }
         let srcPool: Span<u8> = DriverFePar.srcPoolFromMeta((argPtr as *u64)[7], fileMeta)
         let srcMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[8]) as *u32, count: 8192) }
-        let tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[9]) as *u64, count: 8_388_608) }
+        let tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[9]) as *u64, count: 33_554_432) }
         var pathBuf: Span<u8> = unsafe { Span(((argPtr as *u64)[10]) as *u8, count: 1_048_576) }
         var unitMeta: Span<u64> = unsafe { Span(((argPtr as *u64)[11]) as *u64, count: 16_384) }
         let apiH: Span<u64> = unsafe { Span(((argPtr as *u64)[13]) as *u64, count: 4) }

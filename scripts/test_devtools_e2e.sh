@@ -1957,7 +1957,7 @@ if o_oc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota45_opt_chai
     && o_cs="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_stdlib_ergonomics_custom_string.al 2>&1)" \
     && printf '%s\n' "$o_cs" | grep -q '^al test: 3/3$' \
     && o_fs="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota46_frontend_ssot.al 2>&1)" \
-    && printf '%s\n' "$o_fs" | grep -q '^al test: 2/2$' \
+    && printf '%s\n' "$o_fs" | grep -q '^al test: 3/3$' \
     && o_w70="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota46_wasm32_70_of_70_parity.al 2>&1)" \
     && printf '%s\n' "$o_w70" | grep -q '^al test: 3/3$' \
     && o_lx="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_linux_syscall_abi_parity.al 2>&1)" \
@@ -2025,6 +2025,37 @@ if o_c11="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_c11_al_smith_fi
     ok "62. Wave 62 gate (9 HIR/graph/SemC11/C11/coverage suites 30/30, 100.0% compiler coverage --max-untested 0, 50/50 al-smith 4-way + EMI zero -fwrapv) passes"
 else
     fail "62. Wave 62 gate failed: c11=$o_c11 hir=$o_hir ug=$o_ug dl=$o_dl ez=$o_ez lw=$o_lw ca=$o_ca cr=$o_cr sc=$o_sc cv=$o_cv emi=$o_emi"
+fi
+}
+
+run_test_63() {
+    local TMP="$BASE_TMP/t_63"
+    local RES_FILE="$BASE_TMP/res_63.txt"
+    mkdir -p "$TMP"
+# 63. Wave 63 Permanent Gate: full canonical Source->AST->HIR->SemIR v2->4 thin backends (HirToSemIr + HirDerive,
+#     SemTpdeEmit, SemToLlvm, SemC11Emit, SemIrEval), TV-certified AegraphOpt (14/14 RUP+BV + CT firewall),
+#     unified SemOwnCheck + CallGraph SCC effects, SemIR fuzzgen oracle, and live 1,000-seed ASan+UBSan parser/HIR fuzzer!
+local o_h2s="" o_tpde="" o_llvm="" o_aeg="" o_ver="" o_pf="" o_sf="" o_fuzz=""
+if o_h2s="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota47_hir_to_semir.al 2>&1)" \
+    && printf '%s\n' "$o_h2s" | grep -q '^al test: 3/3$' \
+    && o_tpde="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota47_semir_to_tpde.al 2>&1)" \
+    && printf '%s\n' "$o_tpde" | grep -q '^al test: 1/1$' \
+    && o_llvm="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota47_semir_to_llvm.al 2>&1)" \
+    && printf '%s\n' "$o_llvm" | grep -q '^al test: 1/1$' \
+    && o_aeg="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota47_aegraph_opt_tv.al 2>&1)" \
+    && printf '%s\n' "$o_aeg" | grep -q '^al test: 4/4$' \
+    && o_ver="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota47_semir_verify_unified.al 2>&1)" \
+    && printf '%s\n' "$o_ver" | grep -q '^al test: 3/3$' \
+    && o_pf="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_parser_hir_fuzz.al 2>&1)" \
+    && printf '%s\n' "$o_pf" | grep -q '^al test: 3/3$' \
+    && o_sf="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota47_semir_fuzzgen.al 2>&1)" \
+    && printf '%s\n' "$o_sf" | grep -q '^al test: 2/2$' \
+    && o_fuzz="$(cd "$ROOT" && AL_BIN="$AL_BIN" bash "$ROOT/scripts/test_parser_hir_fuzz.sh" --seeds 1000 2>&1)" \
+    && printf '%s\n' "$o_fuzz" | grep -q 'al_parse_fuzz: 1000/1000 PASS' \
+    && printf '%s\n' "$o_fuzz" | grep -q 'PASS: parser/HIR fuzz gate (1000/1000 seeds'; then
+    ok "63. Wave 63 gate (7 HIR->SemIR v2/4-backend/AegraphOpt/unified-verify/fuzzgen suites 17/17 + live 1000/1000 ASan+UBSan parser/HIR fuzz gate) passes"
+else
+    fail "63. Wave 63 gate failed: h2s=$o_h2s tpde=$o_tpde llvm=$o_llvm aeg=$o_aeg ver=$o_ver pf=$o_pf sf=$o_sf fuzz=$o_fuzz"
 fi
 }
 
@@ -2112,7 +2143,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2156,7 +2187,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 62); do
+for tid in $(seq 1 63); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2174,4 +2205,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 62 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 63 ]]

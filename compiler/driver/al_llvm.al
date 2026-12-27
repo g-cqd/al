@@ -311,7 +311,7 @@ pub struct DriverLlvm {
         ret
     }
     private static fun invokeJitEntry(fnAddr: u64, statFnAddr: u64, optLevel: u32, checkLeaks: bool, isUserMain: bool, _ fileMeta: Span<u32>) -> i32 {
-        let timeoutSecs: u32 = (optLevel >> 24) & 15
+        let timeoutSecs: u32 = fileMeta.count > 32_795 ? ((fileMeta[32_795] >> 16) & 0xFFFF) : 0
         if isUserMain && timeoutSecs == 0 && !checkLeaks && fileMeta.count >= 32_800 && fileMeta[32_797] != 0 {
             let rArgv: u64 = (fileMeta[32_798] as u64) | ((fileMeta[32_799] as u64) << 32)
             return (unsafe { UnsafeRawBuffer.call2(fnAddr as Str, fileMeta[32_797] as u64, rArgv) } & 0xFFFF_FFFF) as i32

@@ -69,3 +69,45 @@ test "DriverFrontend enforces 14-rule W0214 lint (mask=16383) and emits structur
     let vSlice: Span<u8> = out[0..((vp & 0xFFFF) as usize)]
     expect((vp >> 16) >= 1 && FrontendSsotHelper.containsBytes(vSlice, b"E0101") && FrontendSsotHelper.containsBytes(vSlice, b"= help:"))
 }
+
+test "t949: DriverFrontend.expandHirPretty lowers & verifies Batch-A syntax (var T?, switch ranges, if let, closures) deterministically" {
+    var out1 = Span<u8>(stack: 8192)
+    var out2 = Span<u8>(stack: 8192)
+
+    let batchASrc: Span<u8> = b"proven mod hir_batch_a\npub fun classify(_ n: i64) -> i64 {\n    var maybe: i64?\n    if let v = maybe { return v }\n    let dbl = { x in x *% 2 }\n    switch n {\n        case 0..10 { return dbl(n) }\n        case 10...20 { return 20 }\n        default { return 99 }\n    }\n}\n"
+    let n1: usize = DriverFrontend.expandHirPretty(batchASrc, &out1)
+    let n2: usize = DriverFrontend.expandHirPretty(batchASrc, &out2)
+    expect(n1 > 120 && n1 == n2)
+    for i in 0..n1 { expect(out1[i] == out2[i]) }
+    let hSlice: Span<u8> = out1[0..n1]
+    expect(FrontendSsotHelper.containsBytes(hSlice, b" = module : "))
+    expect(FrontendSsotHelper.containsBytes(hSlice, b" = fn : "))
+    expect(FrontendSsotHelper.containsBytes(hSlice, b" = var : "))
+    expect(FrontendSsotHelper.containsBytes(hSlice, b" = switch : "))
+    expect(FrontendSsotHelper.containsBytes(hSlice, b" = range_pat : "))
+    expect(FrontendSsotHelper.containsBytes(hSlice, b" = opt_match : "))
+    expect(FrontendSsotHelper.containsBytes(hSlice, b" = closure : "))
+
+    // Dynamic-arena (> 2 KiB source) path executes cleanly with zero leaks & fails closed on parse errors
+    var bigSrc = Span<u8>.allocate(count: 2560)
+    defer { bigSrc.deallocate() }
+    var cur: usize = 0
+    let hdr: Span<u8> = b"proven mod hir_big\npub fun f(_ x: i64) -> i64 {\n"
+    for i in 0..hdr.count { bigSrc[cur] = hdr[i]
+        cur +%= 1 }
+    let pad: Span<u8> = b"    // padding line to exercise dynamic >2KiB arena path cleanly\n"
+    for _ in 0..34 {
+        for j in 0..pad.count { bigSrc[cur] = pad[j]
+            cur +%= 1 }
+    }
+    let tail: Span<u8> = b"    x +% 1\n}\n"
+    for i in 0..tail.count { bigSrc[cur] = tail[i]
+        cur +%= 1 }
+    let bigLen: usize = DriverFrontend.expandHirPretty(bigSrc[0..cur], &out1)
+    expect(bigLen > 40 && FrontendSsotHelper.containsBytes(out1[0..bigLen], b" = fn : "))
+
+    // Malformed syntax fails closed with 0 bytes (non-exiting `guard ... else { }` sets parse error!)
+    let badSyntax: Span<u8> = b"proven mod broken\npub fun f(_ x: i64) -> i64 {\n    guard x > 0 else { let y: i64 = 1 }\n    x\n}\n"
+    expect(DriverFrontend.expandHirPretty(badSyntax, &out1) == 0)
+    expect(DriverFrontend.expandHirPretty(b"", &out1) == 0)
+}

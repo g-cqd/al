@@ -18,6 +18,7 @@ use compiler.driver.al_profile
 use compiler.driver.al_project
 use compiler.emit.bindgen_emit
 use compiler.emit.c_import
+use compiler.hir.mod
 use compiler.lint.formatter
 use compiler.verify.post_ra_ct
 
@@ -38,10 +39,8 @@ pub struct DriverCliTools {
         }
         0
     }
-
     /// Dispatches standalone `al` ecosystem tools (`15..24`).
     pub static fun isToolMode(_ modeCode: u32) -> bool { modeCode >= 15 && modeCode <= 24 }
-
     /// Parses canonical top-level tool modes (`pkg`, `mutate`, `format`, `coverage`, `obligations`).
     /// Retired flat verbs (`sarif`, `style`, `expand`, `deadcode`, `clones`, `leaks`, `search`) return `0`.
     pub static fun parseToolMode(_ modeStr: Str) -> u32 {
@@ -51,7 +50,6 @@ pub struct DriverCliTools {
         if DriverFS.strEquals(modeStr, "coverage") { return 23 }
         DriverFS.strEquals(modeStr, "obligations") ? 24 : 0
     }
-
     /// Parses pipeline-backed `al inspect <subcmd>` modes (`expand`, `deadcode`, `clones`, `leaks`, `search`).
     pub static fun parseInspectPipelineMode(_ sub: Str) -> u32 {
         if DriverFS.strEquals(sub, "expand") { return 16 }
@@ -60,13 +58,11 @@ pub struct DriverCliTools {
         if DriverFS.strEquals(sub, "leaks") { return 21 }
         DriverFS.strEquals(sub, "search") ? 22 : 0
     }
-
     private static fun spansEqual(_ a: Span<u8>, lenA: usize, _ b: Span<u8>, lenB: usize) -> bool {
         if lenA != lenB { return false }
         for i in 0..lenA { if a[i] != b[i] { return false } }
         true
     }
-
     private static fun initDefaultFormatCfg(cfg: inout Span<u32>) {
         cfg[0] = 4
         cfg[1] = 120
@@ -81,7 +77,6 @@ pub struct DriverCliTools {
         cfg[10] = 0
         DriverProject.loadNearestStyleToml(&cfg)
     }
-
     /// Runs `al format [--check|-i|--in-place] <files...>` backed by the FormalSAT-proven `AlFormatter`.
     pub static fun runFormat(t0: u64, optFlags: u32, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>) -> i32 {
         let checkOnly: bool = (optFlags & 4096) != 0
@@ -116,7 +111,6 @@ pub struct DriverCliTools {
         DriverFS.printStr(")\n")
         (checkOnly && changed > 0) ? 1 : 0
     }
-
     private static fun dispatchAnalyzeOrCov(t0: u64, modeCode: u32, outPath: Str, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>) -> i32 {
         if modeCode == 23 { return DriverPkgCli.runCoverage(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
         if modeCode == 24 { return DriverPkgCli.runObligations(t0: t0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta) }
@@ -125,7 +119,6 @@ pub struct DriverCliTools {
         if modeCode == 21 { return DriverAnalyze.runLeaks(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
         DriverAnalyze.runSearch(t0: t0, outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
     }
-
     /// Dispatches `audit` (12), `doc` (13), and extended tool modes (`14..24`).
     pub static fun dispatchAuditDocOrTool(t0: u64, modeCode: u32, optFlags: u32, outPath: Str, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>) -> i32 {
         if modeCode >= 19 { return DriverCliTools.dispatchAnalyzeOrCov(t0: t0, modeCode: modeCode, outPath: outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
@@ -139,7 +132,53 @@ pub struct DriverCliTools {
         if modeCode == 17 { return DriverDevTools.runMutate(t0: t0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta) }
         DriverCliTools.runExpand(t0: t0, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
     }
-
+    /// Runs `al inspect expand --hir [-o out.hir] <file.al>` directly through `HirPipeline.lowerAndPrettySource`.
+    pub static fun runExpandHirFile(t0: u64, _ inPath: Str, _ outPath: Str) -> i32 {
+        var src = Span<u8>(heap: 524_288)
+        let nBytes: usize = DriverFS.readFileInto(inPath, &src, at: 0)
+        if nBytes == 0xFFFF_FFFF || nBytes == 0 { src.deallocate()
+            DriverFS.printStr("al inspect expand --hir: cannot read source\n")
+            return 2 }
+        var pretty = Span<u8>(heap: 524_288)
+        var stats = Span<u32>(stack: 4)
+        var diag = Span<u32>(stack: 2)
+        let err: u32 = HirPipeline.lowerAndPrettySource(src[0..nBytes], &pretty, &stats, &diag)
+        src.deallocate()
+        if err != 0 { pretty.deallocate()
+            DriverFS.printStr("al inspect expand --hir: HIR verification failed\n")
+            return 4 }
+        let pLen = stats[3] as usize
+        let hasOut: bool = DriverFS.strLength(outPath) > 0 && !DriverFS.strEquals(outPath, "a.out") && !DriverFS.strEquals(outPath, "out.ll")
+        if hasOut && pLen > 0 { let _ok: bool = DriverFS.writeFile(outPath, pretty, byteCount: pLen) }
+        else if pLen > 0 { let _w: bool = DriverFS.writeAll(1, pretty, byteCount: pLen) }
+        DriverFS.printStr("al expand --hir: ")
+        DriverFS.printU32(stats[0])
+        DriverFS.printStr(" hir nodes | ")
+        DriverFS.printU32(stats[3])
+        DriverFS.printStr(" bytes (")
+        DriverFS.printMs(DriverFS.nowNs() -% t0)
+        DriverFS.printStr(")\n")
+        pretty.deallocate()
+        0
+    }
+    private static fun tryExpandHirInspect(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
+        if !DriverFS.strEquals(cmd, "inspect") || argc < 5 || !DriverFS.strEquals(unsafe { UnsafeRawBuffer.argvAt(argv, 2) }, "expand") { return -1 }
+        var wantHir = false
+        var inPath: Str = ""
+        var outPath: Str = ""
+        var i: usize = 3
+        let nArgs = argc as usize
+        while i < nArgs limit nArgs +% 1 {
+            let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
+            if DriverFS.strEquals(a, "--hir") { wantHir = true }
+            else if DriverFS.strEquals(a, "-o") && i +% 1 < nArgs { outPath = unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }
+                i +%= 1 }
+            else if (a as *u8)[0] != 45 && DriverFS.strLength(inPath) == 0 { inPath = a }
+            i +%= 1
+        }
+        if !wantHir { return -1 }
+        DriverFS.strLength(inPath) > 0 ? DriverCliTools.runExpandHirFile(t0: t0, inPath, outPath) : 2
+    }
     /// Runs `al expand [--auto] [-o out.al] <files...>` — prints fully expanded source after macros, `@propertyWrapper`, `#assert`, `@threadLocal`, `@export`, and `@derive(6)`.
     pub static fun runExpand(t0: u64, outPath: Str, fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>) -> i32 {
         let _tp: usize = tokPool.count +% fileMeta.count
@@ -149,18 +188,12 @@ pub struct DriverCliTools {
             let fi = order[idx] as usize
             let sOff = srcMeta[fi *% 2] as usize
             let sLen = srcMeta[fi *% 2 +% 1] as usize
-            for k in 0..sLen {
-                if pos < out.count {
-                    out[pos] = srcPool[sOff +% k]
-                    pos +%= 1
-                }
-            }
-            if pos < out.count && (pos == 0 || out[pos -% 1] != '\n') {
-                out[pos] = '\n'
-                pos +%= 1
-            }
+            for k in 0..sLen { if pos < out.count { out[pos] = srcPool[sOff +% k]
+                pos +%= 1 } }
+            if pos < out.count && (pos == 0 || out[pos -% 1] != '\n') { out[pos] = '\n'
+                pos +%= 1 }
         }
-        let hasOut: bool = DriverFS.strLength(outPath) > 0 && !DriverFS.strEquals(outPath, "a.out")
+        let hasOut: bool = DriverFS.strLength(outPath) > 0 && !DriverFS.strEquals(outPath, "a.out") && !DriverFS.strEquals(outPath, "out.ll")
         if hasOut && pos > 0 { let _ok: bool = DriverFS.writeFile(outPath, out, byteCount: pos) }
         else if pos > 0 { let _w: bool = DriverFS.writeAll(1, out, byteCount: pos) }
         DriverFS.printStr("al expand: ")
@@ -173,7 +206,6 @@ pub struct DriverCliTools {
         out.deallocate()
         0
     }
-
     private static fun isConcurrencyToken(_ srcSlice: Span<u8>, tk: u64) -> bool {
         let kind = ((tk >> 56) & 0xFF) as u32
         if kind != 25 && kind != 26 && kind != 90 { return false }
@@ -184,7 +216,6 @@ pub struct DriverCliTools {
             || AstArena.tokenIsLongWord(srcSlice, tk, 0x5F64616572687470, 0x657461657263, len: 14)
             || AstArena.tokenIsLongWord(srcSlice, tk, 0x6863746170736964, 0x636E7973615F, len: 14)
     }
-
     /// Sound single-thread escape check for `--whole-program` atomic demotion (Breakthrough C).
     pub static fun hasConcurrentThreadSpawn(fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>) -> bool {
         for idx in 0..fileCount {
@@ -200,7 +231,6 @@ pub struct DriverCliTools {
         }
         false
     }
-
     /// Resolves sound `--whole-program` atomic demotion bits (`256` iff 0 thread spawns proven, else `0`) and emits opt-notes.
     pub static fun resolveSafeDemoteBits(optFlags: u32, fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>) -> u32 {
         let want: bool = (optFlags & 256) != 0
@@ -211,14 +241,12 @@ pub struct DriverCliTools {
         }
         (want && !blocked) ? 256 : 0
     }
-
     /// Runs post-RA CT or zero-LLVM TPDE certification automatically after `al build` / `al build-obj`.
     pub static fun maybeCertCt(t0: u64, modeCode: u32, optFlags: u32, _ outPath: Str) -> i32 {
         if modeCode != 6 && modeCode != 7 { return 0 }
         if (optFlags & 16_384) != 0 { return DriverCliTools.runCertCt(t0: t0, outPath) }
         ((optFlags & 262_144) != 0 && (optFlags & 4096) != 0) ? DriverCert.certifyTpdeOutput(t0: t0, outPath) : 0
     }
-
     private static fun hasEmitHeaderPrefix(_ arg: Str) -> bool {
         let len: usize = DriverFS.strLength(arg)
         if len <= 14 { return false }
@@ -228,14 +256,12 @@ pub struct DriverCliTools {
         }
         true
     }
-
     private static fun endsWithAlExt(_ s: Str) -> bool {
         let n: usize = DriverFS.strLength(s)
         n > 3 && unsafe { UnsafeRawBuffer.stringByte(s, (n -% 3) as u64) } == '.'
             && unsafe { UnsafeRawBuffer.stringByte(s, (n -% 2) as u64) } == 'a'
             && unsafe { UnsafeRawBuffer.stringByte(s, (n -% 1) as u64) } == 'l'
     }
-
     private static fun writeEmittedHeader(t0: u64, _ entryPath: Str, _ hdrPath: Str) -> i32 {
         var src = Span<u8>(heap: 524_288)
         let nBytes: usize = DriverFS.readFileInto(entryPath, &src, at: 0)
@@ -254,7 +280,6 @@ pub struct DriverCliTools {
         out.deallocate()
         rc
     }
-
     private static fun scanEmitHeaderArgs(
         argc: i32, _ argv: Str, childArgv: inout Span<u64>, outMeta: inout Span<u64>
     ) -> usize {
@@ -283,7 +308,6 @@ pub struct DriverCliTools {
         }
         cLen
     }
-
     private static fun tryEmitHeaderBuild(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
         if argc < 4 || !DriverFS.strEquals(cmd, "build") { return -1 }
         var childArgv = Span<u64>(stack: 64)
@@ -299,7 +323,6 @@ pub struct DriverCliTools {
         if rc != 0 { return rc }
         meta[1] == 0 ? 2 : DriverCliTools.writeEmittedHeader(t0: t0, meta[1] as Str, meta[0] as Str)
     }
-
     private static fun parseBindgenModeFlag(_ a: Str) -> u32 {
         if DriverFS.strEquals(a, "--cmake") || DriverFS.strEquals(a, "--cmake=shared") { return 1 }
         if DriverFS.strEquals(a, "--swift") { return 2 }
@@ -309,7 +332,6 @@ pub struct DriverCliTools {
         if DriverFS.strEquals(a, "--js") { return 6 }
         DriverFS.strEquals(a, "--python") ? 7 : 0
     }
-
     private static fun parseImportOrBindgenArgs(argc: i32, _ argv: Str, startIdx: i32, paths: inout Span<u64>, flags: inout Span<u32>) {
         var i: i32 = startIdx
         while i < argc limit 32 {
@@ -324,7 +346,6 @@ pub struct DriverCliTools {
             i +%= 1
         }
     }
-
     private static fun finishToolWrite(t0: u64, _ tag: Str, nFns: u32, _ outPath: Str, _ out: Span<u8>, len: usize) -> i32 {
         if DriverFS.strLength(outPath) == 0 { return DriverFS.writeAll(1, out, byteCount: len) ? 0 : 2 }
         if !DriverFS.writeFile(outPath, out, byteCount: len) { return 2 }
@@ -337,7 +358,6 @@ pub struct DriverCliTools {
         DriverFS.printStr(")\n")
         0
     }
-
     private static fun emitImportOrBindgen(
         isImportC: bool, flag: u32, modPtr: u64, _ src: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>
     ) -> u32 {
@@ -354,7 +374,6 @@ pub struct DriverCliTools {
         if flag == 6 { return BindgenEmit.emitJsGlue(src, &out, &pos) }
         flag == 7 ? BindgenEmit.emitPythonCtypes(src, &out, &pos) : BindgenEmit.emitSwiftBridge(src, &out, &pos)
     }
-
     /// Runs `al ffi <bindgen|import-c> ...` directly in-process (zero flat top-level aliases).
     pub static fun runFfiSubcmd(t0: u64, _ sub: Str, argc: i32, _ argv: Str) -> i32 {
         let isImportC: bool = DriverFS.strEquals(sub, "import-c")
@@ -377,7 +396,6 @@ pub struct DriverCliTools {
         out.deallocate()
         rc
     }
-
     /// Runs `al verify --cert=ct|llvm|asm ...` directly in-process (zero flat `cert-*` aliases).
     pub static fun runVerifyCert(t0: u64, kind: u32, argc: i32, _ argv: Str) -> i32 {
         var posArgs = Span<u64>(stack: 4)
@@ -396,7 +414,6 @@ pub struct DriverCliTools {
         if pn < 2 { return 2 }
         kind == 2 ? DriverCert.runCertLlvm(t0: t0, posArgs[0] as Str, posArgs[1] as Str) : DriverCert.runCertAsm(t0: t0, posArgs[0] as Str, posArgs[1] as Str)
     }
-
     /// Runs standalone `al inspect <map|show|context> ...` directly in-process via a shifted argv slice.
     pub static fun runInspectStandalone(t0: u64, _ sub: Str, argc: i32, _ argv: Str) -> i32 {
         var shifted = Span<u64>(stack: 128)
@@ -413,16 +430,16 @@ pub struct DriverCliTools {
         let prc: i32 = DriverProfileCli.tryProfileOrInspect(t0: t0, argc: outN, shifted.ptr, sub)
         prc >= 0 ? prc : 2
     }
-
     private static fun isRetiredFlatStandalone(_ cmd: Str) -> bool {
         DriverFS.strEquals(cmd, "cert-ct") || DriverFS.strEquals(cmd, "cert-llvm") || DriverFS.strEquals(cmd, "cert-asm")
             || DriverFS.strEquals(cmd, "map") || DriverFS.strEquals(cmd, "show") || DriverFS.strEquals(cmd, "context")
             || DriverFS.strEquals(cmd, "import-c") || DriverFS.strEquals(cmd, "bindgen")
     }
-
-    /// Dispatches standalone commands (`verify-targets`, `doc --symbols`, `--emit-header`, `bundle`, `profile`, `pkg`).
+    /// Dispatches standalone commands (`inspect expand --hir`, `verify-targets`, `doc --symbols`, `--emit-header`, `bundle`, `profile`, `pkg`).
     pub static fun tryCertOrPkg(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
         if DriverCliTools.isRetiredFlatStandalone(cmd) { return -1 }
+        let hirRc: i32 = DriverCliTools.tryExpandHirInspect(t0: t0, argc: argc, argv, cmd)
+        if hirRc >= 0 { return hirRc }
         let inRc: i32 = DriverIntrospect.tryIntrospect(t0: t0, argc: argc, argv, cmd)
         if inRc >= 0 { return inRc }
         let ehRc: i32 = DriverCliTools.tryEmitHeaderBuild(t0: t0, argc: argc, argv, cmd)
@@ -433,15 +450,12 @@ pub struct DriverCliTools {
         let crc: i32 = DriverCert.tryStandalone(t0: t0, argc: argc, argv, cmd)
         crc >= 0 ? crc : DriverPkgCli.tryDevOrPkg(t0: t0, argc: argc, argv, cmd)
     }
-
     /// Runs `al cert-ct <binary-or-obj.o>` — standalone O(N) Post-RA ARM64 Mach-O/ELF64 CT+Blade+DMP certifier.
     pub static fun runCertCt(t0: u64, _ path: Str) -> i32 {
         var buf = Span<u8>(heap: 8_388_608)
         let n: usize = DriverFS.readFileInto(path, &buf, at: 0)
         if n == 0xFFFF_FFFF || n == 0 {
-            DriverFS.printStr("al cert-ct: cannot read binary: ")
-            DriverFS.printStr(path)
-            DriverFS.printStr("\n")
+            DriverFS.printStr("al cert-ct: cannot read binary\n")
             return 2
         }
         var stats = Span<u32>(stack: 6)
@@ -449,10 +463,8 @@ pub struct DriverCliTools {
         DriverFS.printStr("al cert-ct: ")
         DriverFS.printStr(path)
         DriverFS.printStr(mask == 0 ? " | CERTIFIED (" : " | REJECT mask=")
-        if mask != 0 {
-            DriverFS.printU32(mask)
-            DriverFS.printStr(" (")
-        }
+        if mask != 0 { DriverFS.printU32(mask)
+            DriverFS.printStr(" (") }
         DriverFS.printU32(stats[0])
         DriverFS.printStr(" insns, ")
         DriverFS.printU32(stats[4])
@@ -465,7 +477,6 @@ pub struct DriverCliTools {
         DriverFS.printStr(")\n")
         mask == 0 ? 0 : 1
     }
-
     private static fun hasSubstr4(_ buf: Span<u8>, off: usize, len: usize, b0: u8, b1: u8, b2: u8, b3: u8) -> bool {
         if len < 4 || off +% len > buf.count { return false }
         for i in 0..(len -% 3) {
@@ -473,7 +484,6 @@ pub struct DriverCliTools {
         }
         false
     }
-
     /// Returns `1` iff the module graph imports macOS ObjC/AppKit/Metal/Window platform modules (`std/platform/{objc,gpu}` or `std/ui/window`).
     pub static fun detectMacUILinkFlags(fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>) -> u32 {
         for idx in 0..fileCount {

@@ -12,6 +12,10 @@ use compiler.ast.arena
 use compiler.ast.parse_mod
 use compiler.driver.al_derive
 use compiler.emit.llvm_bin
+use compiler.hir.hir_arena
+use compiler.hir.hir_lower
+use compiler.hir.hir_pretty
+use compiler.hir.hir_types
 use compiler.lexer.lexer
 use compiler.lexer.token
 use compiler.lint.diag_codes
@@ -254,5 +258,65 @@ pub struct DriverFrontend {
         bcur[7] = 1
         let wCnt: usize = LlvmBinEmit.emitModuleBinary(src, toks[0..tn], ast, extra, syms, symbolCount: sc, moduleRoot: root, &bin, &bcur)
         wCnt > 0 ? TpdeWasm32Enc.emitBinStream(src, toks[0..tn], bin, wCnt: wCnt, &outWasm) : 0
+    }
+
+    private static fun lowerVerifyPrintHir(
+        _ src: Span<u8>,
+        toks: inout Span<u64>, ast: inout Span<u32>, astExtra: inout Span<u32>,
+        hirNodes: inout Span<u32>, hirExtra: inout Span<u32>,
+        typeTable: inout Span<u64>, defs: inout Span<u32>,
+        out: inout Span<u8>
+    ) -> usize {
+        var scr = Span<u8>(stack: 8)
+        let tn: usize = lexTokenize(src, &toks, &scr)
+        var astSt = Span<u32>(stack: 12)
+        let modAst: u32 = AstModParser.parseModule(src, toks[0..tn], &ast, &astExtra, &astSt)
+        if astSt[3] != 0 { return 0 }
+        var hirSt = Span<u32>(stack: 4)
+        var typeCnt = Span<u32>(stack: 1)
+        var defCnt = Span<u32>(stack: 1)
+        let _rootHir: u32 = AstToHir.lowerModule(
+            src, toks[0..tn], ast, astExtra, modNode: modAst,
+            &hirNodes, &hirExtra, &hirSt, &typeTable, &typeCnt, &defs, &defCnt
+        )
+        var diag = Span<u32>(stack: 2)
+        let err: u32 = HirVerifier.verifyArena(hirNodes, hirExtra, hirSt, typeCount: typeCnt[0], srcLen: src.count, &diag)
+        err == HirVerifier.diagOk ? HirPretty.printArena(hirNodes, hirSt, src, &out) : 0
+    }
+
+    /// Lowers `rawSrc` (`lexTokenize` -> `AstModParser` -> `AstToHir.lowerModule` -> `HirVerifier.verifyArena` -> `HirPretty.printArena`)
+    /// into deterministic verified typed HIR text (`0` on parse/HIR verification error, zero POSIX, zero leaks!).
+    pub static fun expandHirPretty(_ rawSrc: Span<u8>, out: inout Span<u8>) -> usize {
+        if rawSrc.count == 0 || out.count == 0 { return 0 }
+        if rawSrc.count <= 2048 {
+            var toks = Span<u64>(stack: 1024)
+            var ast = Span<u32>(stack: 2048)
+            var astExtra = Span<u32>(stack: 1024)
+            var hirNodes = Span<u32>(stack: 4096)
+            var hirExtra = Span<u32>(stack: 1024)
+            var typeTable = Span<u64>(stack: 128)
+            var defs = Span<u32>(stack: 512)
+            return DriverFrontend.lowerVerifyPrintHir(
+                rawSrc, &toks, &ast, &astExtra, &hirNodes, &hirExtra, &typeTable, &defs, &out
+            )
+        }
+        let tokCap: usize = rawSrc.count +% 256
+        var toks = Span<u64>.allocate(count: tokCap)
+        defer { toks.deallocate() }
+        var ast = Span<u32>.allocate(count: tokCap *% 4)
+        defer { ast.deallocate() }
+        var astExtra = Span<u32>.allocate(count: tokCap)
+        defer { astExtra.deallocate() }
+        var hirNodes = Span<u32>.allocate(count: tokCap *% 8)
+        defer { hirNodes.deallocate() }
+        var hirExtra = Span<u32>.allocate(count: tokCap)
+        defer { hirExtra.deallocate() }
+        var typeTable = Span<u64>.allocate(count: 1024)
+        defer { typeTable.deallocate() }
+        var defs = Span<u32>.allocate(count: tokCap *% 4)
+        defer { defs.deallocate() }
+        DriverFrontend.lowerVerifyPrintHir(
+            rawSrc, &toks, &ast, &astExtra, &hirNodes, &hirExtra, &typeTable, &defs, &out
+        )
     }
 }

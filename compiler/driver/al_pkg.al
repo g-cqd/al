@@ -316,7 +316,8 @@ pub struct DriverPkgCli {
         DriverPkgCli.parseExtToolModeTail(modeStr)
     }
 
-    private static fun parseTimeoutSecs(_ val: Str) -> u32 {
+    /// Parses a decimal millisecond timeout string into clamped seconds (`1..65535`).
+    pub static fun parseTimeoutSecs(_ val: Str) -> u32 {
         let n: usize = DriverFS.strLength(val)
         var ms: u32 = 0
         for i in 0..(n < 9 ? n : 9) {
@@ -325,14 +326,14 @@ pub struct DriverPkgCli {
             ms = ms *% 10 +% ((b -% 48) as u32)
         }
         let sr: u32 = (ms +% 999) / 1000
-        sr == 0 ? 1 : (sr > 63 ? 63 : sr)
+        sr == 0 ? 1 : (sr > 65_535 ? 65_535 : sr)
     }
 
     private static fun isPassThroughValueFlag(_ arg: Str) -> bool {
         DriverFS.strEquals(arg, "--min-os") || DriverFS.strEquals(arg, "--message-format") || DriverFS.strEquals(arg, "--color")
     }
 
-    /// Parses `--timeout <ms>`, `--target <tgt>`, or `--sanitize <mode>` into `optFlags` (returns `true` if consumed).
+    /// Parses `--target <tgt>` or `--sanitize <mode>` into `optFlags` (`--timeout` is stored disjointly in `extFlags` bits `16..31`).
     pub static fun consumeOptValueFlag(_ arg: Str, _ val: Str, optFlags: inout Span<u32>) -> bool {
         if DriverFS.strEquals(arg, "--target") {
             let tBits: u32 = (DriverFS.strEquals(val, "x86_64") || DriverFS.strEquals(val, "x64")) ? 32 : ((DriverFS.strEquals(val, "wasm32") || DriverFS.strEquals(val, "wasm")) ? 64 : ((DriverFS.strEquals(val, "metal-air") || DriverFS.strEquals(val, "air64")) ? 96 : 0))
@@ -340,10 +341,7 @@ pub struct DriverPkgCli {
             optFlags[0] = (optFlags[0] & 0x3FFF_FF9F) | tBits | pBits
             return true
         }
-        if DriverFS.strEquals(arg, "--timeout") {
-            optFlags[0] = (optFlags[0] & 0xC0FF_FFFF) | (DriverPkgCli.parseTimeoutSecs(val) << 24)
-            return true
-        }
+        if DriverFS.strEquals(arg, "--timeout") { return true }
         if DriverFS.strEquals(arg, "--sanitize") {
             optFlags[0] = DriverLlvmOpt.parseSanitizeVal(val, curFlags: optFlags[0])
             return true

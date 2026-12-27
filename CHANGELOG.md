@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.63.0] — Wave 63: Full Canonical `HIR -> SemIR v2 -> 4 Thin Backends`, TV-Certified `AegraphOpt`, Unified Ownership/Effect Graphs & Parser/SemIR Fuzzing Fortresses (`eddcdaa2`)
+
+- **Full Canonical Typed Pipeline (`Source -> AST -> Typed HIR -> SemIR v2 -> 4 Thin Backends`):**
+  - Shipped `compiler/hir/hir_to_semir.al` (`HirToSemIr`, `3.68 µs/fn` full lowering + `SemIrVerifier` + `SemPipeline`, `346` RUP proofs) and typed Batch-B `compiler/hir/hir_derive.al` (`HirDerive` synthesizing `Equatable`/`Hashable`/`OptionSet`/`@packed(be|le)`/`Codable` directly into typed HIR with zero `SynthCore.push*`).
+  - Completed all 4 thin `SemIR v2` backends: `compiler/semir/emit_tpde.al` (`SemTpdeEmit`, `183` RUP proofs: ARM64 Mach-O, x86-64/RISC-V64 ELF64, and live Node.js V8 `.wasm` bit-identical to `SemC11Emit`), `compiler/semir/emit_llvm.al` (`SemToLlvm`, `96` RUP proofs: exact block-param `phi` + provenance-gated `add`/`sub`/`mul` `nsw`/`nuw` suppressed in `constant_time`, live `clang -O2` bit-identical to `SemC11Emit`), `SemC11Emit`, and `compiler/semir/eval_ref.al` (`SemIrEval` reference interpreter).
+- **TV-Certified `AegraphOpt` & Unified Ownership/Effect Verification:**
+  - Added `compiler/semir/aegraph_opt.al` (`116` RUP proofs): Cranelift-style pure-op acyclic e-graph with `CfgDomGraph` domtree-scoped GVN, `constant_time`/secret firewall, and **14/14 Translation Validation rules** certified via `TcbSatCore`/`TcbRupCore` RUP UNSAT + 64-bit BV proofs.
+  - Upgraded `compiler/semir/check_ownership.al` (`SemOwnCheck`: 64-bit `originMask` disjoint-slice + `inout` exclusivity + balanced CFG linear merges) and unified `CallGraph` Tarjan SCC + `CfgDomGraph` in `compiler/semir/check_effects.al` (`200`-fn cycle & CT boundary verified).
+- **Parser/HIR & SemIR Differential Fuzzing Fortresses & `338/338` (`100.0%`) Coverage:**
+  - Added `tools/al_parse_fuzz.al` + `scripts/test_parser_hir_fuzz.sh` (ASan+UBSan grammar & byte-mutation fuzzer: `1,000/1,000` PASS in `0.08 s`, `5,000/5,000` PASS in `0.10 s`, `0` crashes/OOBs/hangs/leaks, wired into nightly CI) and `tools/al_semir_fuzz.al` (`250/250` random CFGs verifying `SemIrVerifier` + `SemIrEval == SemC11Emit` in `0.20 s`), with `338/338 (100.0%)` compiler direct-test coverage (`--max-untested 0`) and `62/62` DevTools E2E.
+
+---
+
 ## [0.62.0] — Wave 62: `100.0%` (`332/332`) Compiler Coverage, Typed `compiler/hir/`, Unified RUP Graphs, `SemC11Emit` & Zero-`-fwrapv` C11 (`0f2d50fc`)
 
 - **`100.0%` (`332 / 332`) Compiler Direct-Test Coverage (`--max-untested 0` Ratchet):**

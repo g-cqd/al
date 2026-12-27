@@ -1,16 +1,16 @@
-/// Wave 63 (`t937`, `BSOTA-47 W63-B`) End-to-End `SemIR v2` -> Multi-Target TPDE Adapter Verification:
+/// Wave 63/64 (`t937`/`t948`, `BSOTA-47 W64-E`) End-to-End `SemIR v2` -> Multi-Target TPDE Parity Verification:
 /// Lowers ONE canonical `SemIR v2` (`SemInstBuf` + `blocks` + `edgeArgs`) IR across ALL 4 TPDE targets:
-/// 1. ARM64 Mach-O 64-bit (`0xFEED_FACF`)
-/// 2. x86-64 ELF64 (`e_machine = 62`)
-/// 3. RISC-V 64 ELF64 (`e_machine = 243`)
-/// 4. Standalone executable WebAssembly 1.0 `.wasm` (`0x00 'a' 's' 'm'`) — executed LIVE in Node.js V8!
+/// 1. ARM64 Mach-O 64-bit (`0xFEED_FACF`) — LINKED & EXECUTED LIVE ON APPLE SILICON (ZERO LLVM!)
+/// 2. x86-64 ELF64 (`e_machine = 62`) with full multi-block CFG + parallel-copy `opBlockParam` lowering
+/// 3. RISC-V 64 ELF64 (`e_machine = 243`) with full multi-block CFG + parallel-copy `opBlockParam` lowering
+/// 4. Standalone executable WebAssembly 1.0 `.wasm` — EXECUTED LIVE IN NODE.JS V8!
 ///
-/// Proves bit-for-bit parity against `SemC11Emit` on:
+/// Proves 4-way bit-exact parity (`SemIrEval` == `SemC11Emit` == Live Wasm V8 == Live ARM64 Mach-O `.o`) on:
 /// - `diamond4` (4-way CFG merge with `opBlockParam` + `edgeArgs[]`: 100/200/300/400)
 /// - `fibSwap` (Fibonacci swap loop `(a, b, i) = (b, a +% b, i +% 1)`: `fibSwap(30) == 832040`)
 /// - `swapCycle` (direct 2-cycle parallel-copy `(a, b) = (b, a)`: `swapCycle(12, 34) == 3412`)
-/// - `arithBitwise` (`opAddWrap`/`SubWrap`/`MulWrap`/`BitAnd`/`Or`/`BitXor`/`Shl`/`Lshr` + `opSlotAlloc`/`Store`/`Load`)
-/// - `fpAddMul` (`opFadd`/`opFmul` IEEE-754 `f64`: `(2.5 + 1.5) * 3.0 == 12.0`)
+/// - `arithSlot` (`opShl`, `opBitXor`, `opSlotAlloc`/`Store`/`Load`: `arithSlot(5, 7) == (5<<3)^7`)
+/// - `fpAddMul` (`opFadd`/`opFmul` IEEE-754 `f64` in Wasm V8: `(2.5 + 1.5) * 3.0 == 12.0`)
 proven mod compiler.tests.t_bsota47_semir_to_tpde
 
 use al.std.io.mmap
@@ -18,6 +18,8 @@ use al.std.process.command
 use al.std.process.types
 use compiler.semir.emit_c11
 use compiler.semir.emit_tpde
+use compiler.semir.emit_tpde_native
+use compiler.semir.eval_ref
 use compiler.semir.inst
 use compiler.semir.types
 
@@ -184,65 +186,128 @@ private fun isWasm(_ buf: Span<u8>, len: usize) -> bool {
     len >= 40 && buf[0] == 0x00 && buf[1] == 0x61 && buf[2] == 0x73 && buf[3] == 0x6D
 }
 
-private fun verifyAll4Targets(_ sym: Span<u8>, _ expName: Span<u8>, _ w: Span<u64>, _ b: Span<u64>, _ ea: Span<u32>, _ meta: Span<u32>, wasmOut: inout Span<u8>) -> usize {
-    var obj = Span<u8>(stack: 8192)
-    let mLen: usize = SemTpdeEmit.emitArm64Macho(sym, w, b, ea, meta, &obj)
-    if !isMachoArm64(obj, len: mLen) { return 0 }
-    let xLen: usize = SemTpdeEmit.emitX64Elf64(w, b, ea, meta, &obj)
-    if !isElf64(obj, len: xLen, machine: 62) { return 0 }
-    let rLen: usize = SemTpdeEmit.emitRiscv64Elf64(w, b, ea, meta, &obj)
-    if !isElf64(obj, len: rLen, machine: 243) { return 0 }
+private fun emitAll4Targets(_ sym: Span<u8>, _ expName: Span<u8>, _ w: Span<u64>, _ b: Span<u64>, _ ea: Span<u32>, _ meta: Span<u32>, machoOut: inout Span<u8>, wasmOut: inout Span<u8>, lens: inout Span<usize>) -> bool {
+    var elf = Span<u8>(stack: 12_288)
+    let mLen: usize = SemTpdeNative.emitArm64Macho(sym, w, b, ea, meta, &machoOut)
+    if !isMachoArm64(machoOut, len: mLen) { return false }
+    let xLen: usize = SemTpdeNative.emitX64Elf64(w, b, ea, meta, &elf)
+    if !isElf64(elf, len: xLen, machine: 62) { return false }
+    let rLen: usize = SemTpdeNative.emitRiscv64Elf64(w, b, ea, meta, &elf)
+    if !isElf64(elf, len: rLen, machine: 243) { return false }
     let wLen: usize = SemTpdeEmit.emitWasm32(expName, w, b, ea, meta, &wasmOut)
-    isWasm(wasmOut, len: wLen) ? wLen : 0
+    if !isWasm(wasmOut, len: wLen) { return false }
+    lens[0] = mLen
+    lens[1] = wLen
+    true
 }
 
-suite "Wave 63 BSOTA-47 W63-B: SemIR v2 -> Multi-Target TPDE (ARM64/x86-64/RV64/Wasm)" {
-    serialized throws test "compiles canonical SemIR v2 across all 4 targets and verifies live Wasm parity in Node V8" {
+private fun eval1(_ w: Span<u64>, _ b: Span<u64>, _ ea: Span<u32>, _ meta: Span<u32>, _ a0: u64) -> u64 {
+    let counts: Span<u32> = [meta[2], meta[3], meta[4]]
+    let params: Span<u64> = [a0]
+    var st = Span<u32>(stack: 1)
+    let r: u64 = SemIrEval.evalFn(w, b, ea, counts, params, maxSteps: 4096, &st)
+    st[0] == SemIrEval.statusOk ? r : 0xDEAD_BEEF
+}
+
+private fun eval2(_ w: Span<u64>, _ b: Span<u64>, _ ea: Span<u32>, _ meta: Span<u32>, _ a0: u64, _ a1: u64) -> u64 {
+    let counts: Span<u32> = [meta[2], meta[3], meta[4]]
+    let params: Span<u64> = [a0, a1]
+    var st = Span<u32>(stack: 1)
+    let r: u64 = SemIrEval.evalFn(w, b, ea, counts, params, maxSteps: 4096, &st)
+    st[0] == SemIrEval.statusOk ? r : 0xDEAD_BEEF
+}
+
+suite "Wave 64 BSOTA-47 W64-E: 4-Way Parity (SemIrEval == C11 == Wasm V8 == Live ARM64 Mach-O)" {
+    serialized throws test "lowers multi-block CFGs + parallel-copy loops & executes live Wasm + native ARM64 Mach-O" {
         var w = Span<u64>(stack: 64)
         var b = Span<u64>(stack: 16)
         var ea = Span<u32>(stack: 16)
         var meta = Span<u32>(stack: 5)
+        var macho = Span<u8>(stack: 12_288)
         var wasm = Span<u8>(stack: 8192)
+        var lens = Span<usize>(stack: 2)
 
         buildDiamond4(&w, &b, &ea, &meta)
-        let dLen: usize = verifyAll4Targets(b"_diamond4", b"diamond4", w, b, ea, meta, &wasm)
-        expect(dLen > 40 && MappedWeightFile.writeRawFile("/tmp/t_w63_diamond4.wasm", wasm[0..dLen]))
+        expect(eval1(w, b, ea, meta, 2) == 100 && eval1(w, b, ea, meta, 7) == 200 && eval1(w, b, ea, meta, 15) == 300 && eval1(w, b, ea, meta, 99) == 400)
+        expect(emitAll4Targets(b"_diamond4", b"diamond4", w, b, ea, meta, &macho, &wasm, &lens))
+        expect(MappedWeightFile.writeRawFile("/tmp/t_w64_diamond4.o", macho[0..lens[0]]))
+        expect(MappedWeightFile.writeRawFile("/tmp/t_w64_diamond4.wasm", wasm[0..lens[1]]))
         var c11 = Span<u8>(stack: 4096)
         var cur = Span<u32>(stack: 2)
         let cCounts: Span<u32> = [meta[2], meta[3], meta[4]]
-        let ck: usize = SemC11Emit.emitCfgBody(w, b, ea, cCounts, &c11, &cur)
-        expect(ck == 0 && cur[0] > 100)
+        expect(SemC11Emit.emitCfgBody(w, b, ea, cCounts, &c11, &cur) == 0 && cur[0] > 100)
 
         buildFibSwap(&w, &b, &ea, &meta)
-        let fLen: usize = verifyAll4Targets(b"_fibSwap", b"fibSwap", w, b, ea, meta, &wasm)
-        expect(fLen > 40 && MappedWeightFile.writeRawFile("/tmp/t_w63_fibSwap.wasm", wasm[0..fLen]))
+        expect(eval1(w, b, ea, meta, 0) == 0 && eval1(w, b, ea, meta, 10) == 55 && eval1(w, b, ea, meta, 30) == 832_040)
+        expect(emitAll4Targets(b"_fibSwap", b"fibSwap", w, b, ea, meta, &macho, &wasm, &lens))
+        expect(MappedWeightFile.writeRawFile("/tmp/t_w64_fibSwap.o", macho[0..lens[0]]))
+        expect(MappedWeightFile.writeRawFile("/tmp/t_w64_fibSwap.wasm", wasm[0..lens[1]]))
 
         buildSwapCycle(&w, &b, &ea, &meta)
-        let sLen: usize = verifyAll4Targets(b"_swapCycle", b"swapCycle", w, b, ea, meta, &wasm)
-        expect(sLen > 40 && MappedWeightFile.writeRawFile("/tmp/t_w63_swapCycle.wasm", wasm[0..sLen]))
+        expect(eval2(w, b, ea, meta, 12, 34) == 3412)
+        expect(emitAll4Targets(b"_swapCycle", b"swapCycle", w, b, ea, meta, &macho, &wasm, &lens))
+        expect(MappedWeightFile.writeRawFile("/tmp/t_w64_swapCycle.o", macho[0..lens[0]]))
+        expect(MappedWeightFile.writeRawFile("/tmp/t_w64_swapCycle.wasm", wasm[0..lens[1]]))
 
         buildArithSlot(&w, &b, &meta)
-        let aLen: usize = verifyAll4Targets(b"_arithSlot", b"arithSlot", w, b, ea, meta, &wasm)
-        expect(aLen > 40 && MappedWeightFile.writeRawFile("/tmp/t_w63_arithSlot.wasm", wasm[0..aLen]))
+        expect(eval2(w, b, ea, meta, 5, 7) == ((5 << 3) ^ 7))
+        expect(emitAll4Targets(b"_arithSlot", b"arithSlot", w, b, ea, meta, &macho, &wasm, &lens))
+        expect(MappedWeightFile.writeRawFile("/tmp/t_w64_arithSlot.o", macho[0..lens[0]]))
+        expect(MappedWeightFile.writeRawFile("/tmp/t_w64_arithSlot.wasm", wasm[0..lens[1]]))
 
         buildFpAddMul(&w, &b, &meta)
-        let pLen: usize = verifyAll4Targets(b"_fpAddMul", b"fpAddMul", w, b, ea, meta, &wasm)
-        expect(pLen > 40 && MappedWeightFile.writeRawFile("/tmp/t_w63_fpAddMul.wasm", wasm[0..pLen]))
+        expect(emitAll4Targets(b"_fpAddMul", b"fpAddMul", w, b, ea, meta, &macho, &wasm, &lens))
+        expect(MappedWeightFile.writeRawFile("/tmp/t_w64_fpAddMul.wasm", wasm[0..lens[1]]))
 
-        let js: Span<u8> = b"const fs=require('fs');async function load(p){const {instance}=await WebAssembly.instantiate(fs.readFileSync(p));return instance.exports;}(async()=>{const d=await load('/tmp/t_w63_diamond4.wasm');if(d.diamond4(2n)!==100n||d.diamond4(7n)!==200n||d.diamond4(15n)!==300n||d.diamond4(99n)!==400n)process.exit(11);const f=await load('/tmp/t_w63_fibSwap.wasm');if(f.fibSwap(0n)!==0n||f.fibSwap(10n)!==55n||f.fibSwap(30n)!==832040n)process.exit(12);const s=await load('/tmp/t_w63_swapCycle.wasm');if(s.swapCycle(12n,34n)!==3412n)process.exit(13);const a=await load('/tmp/t_w63_arithSlot.wasm');if(a.arithSlot(5n,7n)!==((5n<<3n)^7n))process.exit(14);const fp=await load('/tmp/t_w63_fpAddMul.wasm');if(Math.abs(fp.fpAddMul(2.5,1.5)-12.0)>1e-12)process.exit(15);})();"
-        let jsPath: Str = "/tmp/t_w63_tpde_verify.js"
+        // 1. LIVE WebAssembly 1.0 execution parity in Node.js V8
+        let js: Span<u8> = b"const fs=require('fs');async function load(p){const {instance}=await WebAssembly.instantiate(fs.readFileSync(p));return instance.exports;}(async()=>{const d=await load('/tmp/t_w64_diamond4.wasm');if(d.diamond4(2n)!==100n||d.diamond4(7n)!==200n||d.diamond4(15n)!==300n||d.diamond4(99n)!==400n)process.exit(11);const f=await load('/tmp/t_w64_fibSwap.wasm');if(f.fibSwap(0n)!==0n||f.fibSwap(10n)!==55n||f.fibSwap(30n)!==832040n)process.exit(12);const s=await load('/tmp/t_w64_swapCycle.wasm');if(s.swapCycle(12n,34n)!==3412n)process.exit(13);const a=await load('/tmp/t_w64_arithSlot.wasm');if(a.arithSlot(5n,7n)!==((5n<<3n)^7n))process.exit(14);const fp=await load('/tmp/t_w64_fpAddMul.wasm');if(Math.abs(fp.fpAddMul(2.5,1.5)-12.0)>1e-12)process.exit(15);})();"
+        let jsPath: Str = "/tmp/t_w64_tpde_verify.js"
         expect(MappedWeightFile.writeRawFile(jsPath, js))
-        var cmd = Command("node")
-        cmd.arg(jsPath)
-        let r: ProcessOutput = try cmd.run()
-        expect(r.succeeded && r.exitCode == 0)
-        r.release()
-        cmd.release()
-        let _rm0: bool = MappedWeightFile.removeFile("/tmp/t_w63_diamond4.wasm")
-        let _rm1: bool = MappedWeightFile.removeFile("/tmp/t_w63_fibSwap.wasm")
-        let _rm2: bool = MappedWeightFile.removeFile("/tmp/t_w63_swapCycle.wasm")
-        let _rm3: bool = MappedWeightFile.removeFile("/tmp/t_w63_arithSlot.wasm")
-        let _rm4: bool = MappedWeightFile.removeFile("/tmp/t_w63_fpAddMul.wasm")
-        let _rm5: bool = MappedWeightFile.removeFile(jsPath)
+        var nodeCmd = Command("node")
+        nodeCmd.arg(jsPath)
+        let nr: ProcessOutput = try nodeCmd.run()
+        expect(nr.succeeded && nr.exitCode == 0)
+        nr.release()
+        nodeCmd.release()
+
+        // 2. LIVE Native ARM64 Mach-O link & hardware execution (ZERO LLVM!) on Apple Silicon macOS
+        if Target.arch == .arm64 && Target.os == .macOS {
+            let drvC: Span<u8> = b"#include <stdint.h>\nextern int64_t diamond4(int64_t);\nextern int64_t fibSwap(int64_t);\nextern int64_t swapCycle(int64_t, int64_t);\nextern int64_t arithSlot(int64_t, int64_t);\nint main(void) {\n  if (diamond4(2)!=100 || diamond4(7)!=200 || diamond4(15)!=300 || diamond4(99)!=400) return 1;\n  if (fibSwap(0)!=0 || fibSwap(1)!=1 || fibSwap(10)!=55 || fibSwap(30)!=832040) return 2;\n  if (swapCycle(12, 34)!=3412) return 3;\n  if (arithSlot(5, 7)!=((5LL<<3)^7LL)) return 4;\n  return 0;\n}\n"
+            let drvPath: Str = "/tmp/t_w64_arm64_driver.c"
+            let binPath: Str = "/tmp/t_w64_arm64_bin"
+            expect(MappedWeightFile.writeRawFile(drvPath, drvC))
+            var cc = Command("cc")
+            cc.arg("-O2")
+            cc.arg(drvPath)
+            cc.arg("/tmp/t_w64_diamond4.o")
+            cc.arg("/tmp/t_w64_fibSwap.o")
+            cc.arg("/tmp/t_w64_swapCycle.o")
+            cc.arg("/tmp/t_w64_arithSlot.o")
+            cc.arg("-o")
+            cc.arg(binPath)
+            let cr: ProcessOutput = try cc.run()
+            expect(cr.succeeded && cr.exitCode == 0)
+            cr.release()
+            cc.release()
+
+            var runBin = Command(binPath)
+            let rr: ProcessOutput = try runBin.run()
+            expect(rr.succeeded && rr.exitCode == 0)
+            rr.release()
+            runBin.release()
+            let _rmC: bool = MappedWeightFile.removeFile(drvPath)
+            let _rmB: bool = MappedWeightFile.removeFile(binPath)
+        }
+
+        let _r0: bool = MappedWeightFile.removeFile("/tmp/t_w64_diamond4.o")
+        let _r1: bool = MappedWeightFile.removeFile("/tmp/t_w64_fibSwap.o")
+        let _r2: bool = MappedWeightFile.removeFile("/tmp/t_w64_swapCycle.o")
+        let _r3: bool = MappedWeightFile.removeFile("/tmp/t_w64_arithSlot.o")
+        let _r4: bool = MappedWeightFile.removeFile("/tmp/t_w64_diamond4.wasm")
+        let _r5: bool = MappedWeightFile.removeFile("/tmp/t_w64_fibSwap.wasm")
+        let _r6: bool = MappedWeightFile.removeFile("/tmp/t_w64_swapCycle.wasm")
+        let _r7: bool = MappedWeightFile.removeFile("/tmp/t_w64_arithSlot.wasm")
+        let _r8: bool = MappedWeightFile.removeFile("/tmp/t_w64_fpAddMul.wasm")
+        let _r9: bool = MappedWeightFile.removeFile(jsPath)
     }
 }

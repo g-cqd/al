@@ -141,10 +141,24 @@ pub struct LlvmExprInit {
         if ik == AstKind.stringLiteral && (ty.id == 7 || ty.id == 13) {
             return LlvmExprInit.lowerTypedStringInit(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: ty, &ir, &bst, &cpool)
         }
-        if ik == 37 && (ty.id == 7 || ty.id == 13) {
+        if ik == 37 && (LlvmExprP1.isSpanType(ty.id) || ty.id == 13) {
             return LlvmExprLower.lowerTernaryTypedSpan(src, tokens, ast, extra, syms, lvars, node: initializeN, tyId: ty.id, &ir, &bst, &cpool)
         }
         LlvmVal(reg: 0, ty: LlvmTy.voidType)
+    }
+
+    /// Lowers a ternary or untyped `[...]` literal with contextual `tyId` (`Span<T>` or `Array`/`Dictionary`).
+    pub static fun lowerTernaryStructLit(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, branchN: u32, tyId: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        if LlvmExprP1.isSpanType(tyId) {
+            return LlvmExprInit.evalSpanLiteralList(src, tokens, ast, extra, syms, lvars, initializeN: branchN, ty: LlvmTy.fromIdentifier(tyId), &ir, &bst, &cpool)
+        }
+        tyId == 13
+            ? LlvmExprInit.lowerCollectionLiteral(src, tokens, ast, extra, syms, lvars, litNode: branchN, &ir, &bst, &cpool)
+            : LlvmExprInit.evalSpanLiteralList(src, tokens, ast, extra, syms, lvars, initializeN: branchN, ty: LlvmTy.spanU64, &ir, &bst, &cpool)
     }
 
     /// Lowers `[a, ...b, c]` into an `Array<T>` (`%al_obj`) or `[k: v, ...]` into a `Dictionary<K, V>` (`%al_obj`).

@@ -112,11 +112,22 @@ pub struct HirPretty {
         }
     }
 
+    private static fun putFlagTag(out: inout Span<u8>, cur: inout Span<u32>, _ flg: u32)
+    spec { effects no_alloc, no_recursion; requires cur.count >= 1 } {
+        if (flg & 0x0010) != 0 { HirPretty.putBytes(&out, &cur, b" [tls]") }
+        if (flg & 0x0400) != 0 { HirPretty.putBytes(&out, &cur, b" [keypath]") }
+        if (flg & 0x0800) != 0 { HirPretty.putBytes(&out, &cur, b" [any-box]") }
+        if (flg & 0x1000) != 0 { HirPretty.putBytes(&out, &cur, b" [witness]") }
+        if (flg & 0x2000) != 0 { HirPretty.putBytes(&out, &cur, b" [ffi-c]") }
+        if (flg & 0x8000) != 0 { HirPretty.putBytes(&out, &cur, b" [macro]") }
+    }
+
     private static fun printNodeLine(
         _ nodes: Span<u32>, _ src: Span<u8>, id: u32, out: inout Span<u8>, cur: inout Span<u32>
     )
     spec { effects no_alloc, no_recursion; requires cur.count >= 1 } {
         let k: u32 = HirArena.kind(nodes, id)
+        let flg: u32 = HirArena.flags(nodes, id)
         let ty: u32 = HirArena.typeID(nodes, id)
         let sOff: u32 = HirArena.spanOff(nodes, id)
         let sLen: u32 = HirArena.spanLen(nodes, id)
@@ -129,6 +140,7 @@ pub struct HirPretty {
         HirPretty.putKindTag(&out, &cur, k)
         HirPretty.putBytes(&out, &cur, b" : ")
         HirPretty.putTypeName(&out, &cur, ty)
+        HirPretty.putFlagTag(&out, &cur, flg)
         HirPretty.putBytes(&out, &cur, b" (")
         HirPretty.putU32(&out, &cur, l)
         HirPretty.putBytes(&out, &cur, b", ")

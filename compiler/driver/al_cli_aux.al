@@ -44,12 +44,16 @@ pub struct DriverCliAux {
             || DriverFS.strEquals(arg, "--in-place") || DriverFS.strEquals(arg, "--cert-ct")
             || DriverFS.strEquals(arg, "--emit-bc") || DriverBuildExt.isExtFlag(arg) || DriverLlvmOpt.isSotaFlag(arg)
     }
+    private static fun isEqOpt(_ arg: Str) -> bool {
+        var k = Span<u32>(stack: 1)
+        let _v: Str = DriverLlvmOpt.eqOptValue(arg, &k)
+        k[0] != 0
+    }
     pub static fun isFlag(_ arg: Str) -> bool {
         DriverFS.strEquals(arg, "--auto") || DriverFS.strEquals(arg, "--single-thread") || DriverFS.strEquals(arg, "--list")
-            || DriverFS.strEquals(arg, "--json") || DriverRunner.isRunnerInlineFlag(arg)
-            || DriverCliAux.isOptLevelFlag(arg) || DriverCliAux.isFeatureFlag(arg) || DriverDiag.isDiagInlineFlag(arg)
+            || DriverFS.strEquals(arg, "--json") || DriverRunner.isRunnerInlineFlag(arg) || DriverCliAux.isOptLevelFlag(arg)
+            || DriverCliAux.isFeatureFlag(arg) || DriverDiag.isDiagInlineFlag(arg) || DriverCliAux.isEqOpt(arg)
     }
-
     pub static fun finishEmitText(
         t0: u64, outPath: Str, fileCount: usize, _ pout: Span<u8>, _ pcur: Span<u32>, _ bout: Span<u8>, _ bcur: Span<u32>
     ) -> i32 {
@@ -65,7 +69,6 @@ pub struct DriverCliAux {
         DriverFS.printStr(")\n")
         ok ? 0 : 4
     }
-
     pub static fun runEmitText(
         t0: u64, outPath: Str, fileCount: usize, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ astPool: Span<u32>,
@@ -99,7 +102,6 @@ pub struct DriverCliAux {
         bout.deallocate()
         rc
     }
-
     pub static fun parseExecMode(_ modeStr: Str) -> u32 {
         if DriverFS.strEquals(modeStr, "build") { return 7 }
         if DriverFS.strEquals(modeStr, "test") { return 8 }
@@ -110,7 +112,6 @@ pub struct DriverCliAux {
         if DriverFS.strEquals(modeStr, "doc") { return 13 }
         DriverCliTools.parseToolMode(modeStr)
     }
-
     pub static fun parseMode(_ modeStr: Str) -> u32 {
         if DriverFS.strEquals(modeStr, "resolve") { return 1 }
         if DriverFS.strEquals(modeStr, "check") { return 2 }
@@ -163,20 +164,19 @@ pub struct DriverCliAux {
     pub static fun resolveCheckTargetMask(optFlags: u32, cliCtxMask: u32) -> u32 { DriverProject.resolveCheckTargetMask(optFlags: optFlags, cliCtxMask: cliCtxMask) }
     pub static fun kindForMode(_ modeCode: u32) -> u32 { modeCode == 4 ? 4 : (modeCode == 6 ? 0 : (modeCode == 7 ? 1 : (modeCode == 8 ? 2 : 3))) }
     pub static fun isAutoDefault(_ modeCode: u32) -> u64 { modeCode >= 1 && modeCode <= 5 ? 1 : 0 }
-
     private static fun parseOptOrEqFlag(_ arg: Str, optBox: inout Span<u32>, parsed: inout Span<u64>) -> bool {
-        if DriverCliAux.isFlag(arg) { optBox[0] = DriverCliAux.parseOptFlag(arg, curFlags: optBox[0])
-            parsed[7] = DriverBuildExt.parseExtFlag(arg, curExt: parsed[7])
-            return true }
         var kind = Span<u32>(stack: 1)
         let val: Str = DriverLlvmOpt.eqOptValue(arg, &kind)
         if kind[0] == 1 { optBox[0] = DriverCliAux.parseTargetFlag(val, curFlags: optBox[0])
             parsed[7] = DriverBuildExt.applyTargetExtFlag(val, curExt: parsed[7])
             parsed[6] = DriverProject.parseTargetCsvStr(val) as u64
             return true }
-        kind[0] != 0 && DriverPkgCli.consumeOptValueFlag("--timeout", val, &optBox)
+        if kind[0] != 0 { return DriverBuildExt.consumeTimeoutPair("--timeout", secs: DriverPkgCli.parseTimeoutSecs(val), &parsed) }
+        if !DriverCliAux.isFlag(arg) { return false }
+        optBox[0] = DriverCliAux.parseOptFlag(arg, curFlags: optBox[0])
+        parsed[7] = DriverBuildExt.parseExtFlag(arg, curExt: parsed[7])
+        true
     }
-
     /// Dispatches `al test --list` (`t745`), `--strict-targets` (`t751`), `--concurrency=pct` (`t620`), `--batch` (`t622`), or parallel `al test <dir>` (`t751`).
     pub static fun trySpecialTestMode(_ selfBin: Str, argc: i32, _ argv: Str) -> i32 {
         let lrc: i32 = DriverDiscover.tryRunTestList(argc: argc, argv)
@@ -250,8 +250,8 @@ pub struct DriverCliAux {
         DriverAsmTargets.runBatchFallback(selfBin, nFlags: nFlags, files, nFiles: nFiles, &cArgv)
     }
 
-    private static fun isOptPair(_ arg: Str, _ val: Str, optBox: inout Span<u32>) -> bool {
-        DriverBuildExt.consumeEmitPair(arg, val, &optBox) || DriverRunner.isRunnerValueFlag(arg) || DriverPkgCli.consumeOptValueFlag(arg, val, &optBox)
+    private static fun isOptPair(_ arg: Str, _ val: Str, optBox: inout Span<u32>, parsed: inout Span<u64>) -> bool {
+        DriverBuildExt.consumeTimeoutPair(arg, secs: DriverPkgCli.parseTimeoutSecs(val), &parsed) || DriverBuildExt.consumeEmitPair(arg, val, &optBox) || DriverRunner.isRunnerValueFlag(arg) || DriverPkgCli.consumeOptValueFlag(arg, val, &optBox)
     }
 
     private static fun stepCliArg(
@@ -274,7 +274,7 @@ pub struct DriverCliAux {
                 parsed[7] = DriverBuildExt.applyTargetExtFlag(tVal, curExt: parsed[7])
                 parsed[6] = DriverProject.parseTargetCsvStr(tVal) as u64
                 return 2 }
-            if DriverCliAux.isOptPair(arg, argvPtr[i +% 1] as Str, &optBox) { return 2 }
+            if DriverCliAux.isOptPair(arg, argvPtr[i +% 1] as Str, &optBox, &parsed) { return 2 }
         }
         parsed[4] = arg as u64
         counts[0] +%= 1

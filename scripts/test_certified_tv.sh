@@ -70,6 +70,18 @@ for m in \
     fi
 done
 
+# Wave 64 (BSOTA-47 W64-G): Alive2-style SMT Bitvector Translation Validation Fortress (sanitized + leak-checked)
+TV_FORTRESS="compiler/tests/t_bsota47_tv_smt_refinement.al"
+if [[ -f "$ROOT/$TV_FORTRESS" ]]; then
+    if (cd "$ROOT" && "$AL_BIN" lint "$TV_FORTRESS" >/dev/null 2>&1) \
+        && (cd "$ROOT" && "$AL_BIN" verify --auto "$TV_FORTRESS" >/dev/null 2>&1) \
+        && (cd "$ROOT" && "$AL_BIN" test --auto --sanitize=all --check-leaks "$TV_FORTRESS" >/dev/null 2>&1); then
+        pass_gate "$TV_FORTRESS (SMT BV TV + mutants)" "(0 lint, ASan+TSan+LSan PASS)"
+    else
+        fail_gate "$TV_FORTRESS (SMT BV TV + mutants)" "lint/verify/sanitized test failed"
+    fi
+fi
+
 # Live end-to-end check on ARM64: confirm `al build-obj -O3` on W8 emits zero `udiv` & exact `mov #57` + `mul` + `lsr #9`
 HOST_ARCH="$(uname -m)"
 if [[ "$HOST_ARCH" == "arm64" || "$HOST_ARCH" == "aarch64" ]]; then

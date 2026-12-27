@@ -7,7 +7,7 @@ proven mod al_playground_wasm
 
 use compiler.driver.al_frontend
 
-/// Thin browser WASM export table (`pg_check_verify`, `pg_lint_source`, `pg_format_source`, `pg_compile_wasm`, `pg_tokenize`, `pg_vfs_lookup`).
+/// Thin browser WASM export table (`pg_check_verify`, `pg_lint_source`, `pg_format_source`, `pg_compile_wasm`, `pg_expand_hir`, `pg_tokenize`, `pg_vfs_lookup`).
 pub struct PlaygroundWasm {
     /// Expands, type-checks, formally verifies, and lints `rawSrc` via shared `DriverFrontend`.
     /// Returns `(errCount << 16) | outBytes`.
@@ -33,6 +33,12 @@ pub struct PlaygroundWasm {
     @export("pg_compile_wasm")
     pub static fun compileWasm(_ rawSrc: Span<u8>, out: inout Span<u8>, work: inout Span<u64>) -> usize {
         DriverFrontend.compileSingleToWasm(rawSrc, &out, &work)
+    }
+
+    /// Lowers & verifies `rawSrc` to canonical typed `HirPretty` text via shared `DriverFrontend` (`0` on error).
+    @export("pg_expand_hir")
+    pub static fun expandHir(_ rawSrc: Span<u8>, out: inout Span<u8>) -> usize {
+        DriverFrontend.expandHirPretty(rawSrc, &out)
     }
 
     /// Tokenizes `src` using `al`'s real `lexTokenize` into packed 8-byte syntax-highlight spans.
@@ -65,5 +71,6 @@ test "PlaygroundWasm thin shim delegates to DriverFrontend SSoT + AlVfs with ZER
     expect(wasmLen > 60 && out[0] == 0x00 && out[1] == 0x61 && out[2] == 0x73 && out[3] == 0x6D)
     let badSpec: Span<u8> = b"proven mod liar\npub fun f(_ x: i64, max: i64) -> i64 spec { requires max >= 0\n ensures result >= 0 && result <= max } { x }\n"
     expect((PlaygroundWasm.checkAndVerify(badSpec, &out, &work) >> 16) >= 1)
+    expect(PlaygroundWasm.expandHir(prog, &out) > 40)
     expect(PlaygroundWasm.vfsLookup(b"al.std.io.stdio", &out) > 20)
 }

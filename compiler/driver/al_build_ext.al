@@ -21,6 +21,16 @@ pub struct DriverBuildExt {
     pub static fun flagDeep() -> u32 spec { effects no_alloc, no_recursion } { 8 }
     pub static fun flagFreeze() -> u32 spec { effects no_alloc, no_recursion } { 16 }
     pub static fun flagKeepSeams() -> u32 spec { effects no_alloc, no_recursion } { 32 }
+    /// Encodes JIT timeout seconds (`0..65535`) into `extFlags` bits `16..31`, disjoint from `optFlags` (`--emit-bc` bit 27 / `subTgt` bits `24..26`).
+    pub static fun withTimeoutSecs(_ curExt: u64, secs: u32) -> u64 spec { effects no_alloc, no_recursion } { (curExt & 0x0000_FFFF) | (((secs & 0xFFFF) as u64) << 16) }
+    /// Decodes JIT timeout seconds (`0..65535`) from `fileMeta[32_795]` bits `16..31`.
+    pub static fun timeoutSecsFromMeta(_ fileMeta: Span<u32>) -> u32 spec { effects no_alloc, no_recursion } { fileMeta.count > 32_795 ? ((fileMeta[32_795] >> 16) & 0xFFFF) : 0 }
+    /// Consumes a `--timeout <ms>` pair into `parsed[7]` (`extFlags` bits `16..31`) without modifying `optFlags`.
+    pub static fun consumeTimeoutPair(_ arg: Str, secs: u32, parsed: inout Span<u64>) -> bool {
+        if !DriverFS.strEquals(arg, "--timeout") { return false }
+        parsed[7] = DriverBuildExt.withTimeoutSecs(parsed[7], secs: secs)
+        true
+    }
 
     /// Returns `true` when `arg` is a single-token `--emit=llvm|c|obj|bc` flag.
     pub static fun isEmitEqFlag(_ arg: Str) -> bool {

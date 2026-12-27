@@ -54,7 +54,7 @@ pub struct DriverPar {
         let order: Span<u32> = unsafe { Span(((argPtr as *u64)[7]) as *u32, count: 4096) }
         let srcPool: Span<u8> = unsafe { Span(((argPtr as *u64)[8]) as *u8, count: srcCap) }
         let srcMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[9]) as *u32, count: 8192) }
-        let tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[10]) as *u64, count: 8_388_608) }
+        let tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[10]) as *u64, count: 33_554_432) }
         let binPool: Span<u64> = unsafe { Span(((argPtr as *u64)[12]) as *u64, count: 33_554_432) }
         let binMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[13]) as *u32, count: 8192) }
         var unitMeta: Span<u64> = unsafe { Span(((argPtr as *u64)[14]) as *u64, count: 16_384) }

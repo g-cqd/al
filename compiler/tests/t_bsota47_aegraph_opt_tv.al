@@ -26,9 +26,9 @@ private fun verifySemIr(_ words: Span<u64>, nInst: usize, _ blocks: Span<u64>, b
 
 suite "BSOTA-47 W64-A: TV-Certified Cranelift-Style Acyclic E-Graph Optimizer (t939)" {
     test "Translation Validation self-certifier proves all 14 bitwise RUP + 64-bit arithmetic rewrite rules" {
-        expect(AegraphOpt.ruleCount() == 14)
+        expect(AegraphOpt.ruleCount() == 18)
         expect(AegraphOpt.certifyAllRules())
-        expect(!AegraphOpt.verifyRewriteRuleSmt(ruleId: 0) && !AegraphOpt.verifyRewriteRuleSmt(ruleId: 15))
+        expect(!AegraphOpt.verifyRewriteRuleSmt(ruleId: 0) && !AegraphOpt.verifyRewriteRuleSmt(ruleId: 19))
         expect(AegraphOpt.opCost(SemOp.opConst) == 1 && AegraphOpt.opCost(SemOp.opAddWrap) == 2 && AegraphOpt.opCost(SemOp.opMulWrap) == 4)
         expect(AegraphOpt.pow2Shift(0) == 0 && AegraphOpt.pow2Shift(1) == 0 && AegraphOpt.pow2Shift(3) == 0)
         expect(AegraphOpt.pow2Shift(2) == 1 && AegraphOpt.pow2Shift(8) == 3 && AegraphOpt.pow2Shift(1024) == 10)

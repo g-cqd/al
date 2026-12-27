@@ -324,9 +324,9 @@ pub struct DriverCli {
         _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ preMeta: Span<u64>
     ) -> i32 {
         let srcBytes: usize = DriverCli.totalSourceBytes(fileCount: fileCount, order, srcMeta)
-        let tokCap: usize = DriverCli.cappedPoolSize(need: (srcBytes / 2) +% (fileCount *% 1024) +% 8192, lo: 16_384, hi: 8_388_608)
-        let astCap: usize = DriverCli.cappedPoolSize(need: tokCap *% 4, lo: 65_536, hi: 33_554_432)
-        let extCap: usize = DriverCli.cappedPoolSize(need: tokCap *% 2, lo: 32_768, hi: 16_777_216)
+        let tokCap: usize = DriverCli.cappedPoolSize(need: (srcBytes / 2) +% (fileCount *% 1024) +% 8192, lo: 16_384, hi: 33_554_432)
+        let astCap: usize = DriverCli.cappedPoolSize(need: tokCap *% 4, lo: 65_536, hi: 134_217_728)
+        let extCap: usize = DriverCli.cappedPoolSize(need: tokCap *% 2, lo: 32_768, hi: 67_108_864)
         var tokPool = Span<u64>.allocate(count: tokCap)
         var astPool = Span<u32>.allocate(count: astCap)
         var extPool = Span<u32>.allocate(count: extCap)
