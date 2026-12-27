@@ -1,269 +1,482 @@
-/// Instant ORC LLJIT Scripting DX (`al -e`, `al script.al`, `#!/usr/bin/env al`, `al repl` — Stage 8A).
+/// Compiled Scripting Engine (`al -e`, `al script.al`, `al -`, `#!/usr/bin/env al`, stateful `al repl` — `BSOTA-39`, `t874`, `t879`).
 ///
-/// Wraps top-level statements & expressions into a minimal `mod _script` module with implicit `al.std.io.stdio`
-/// prelude when no explicit `mod ` / `fun main` is present, and executes directly via in-process LLVM 23 ORC LLJIT.
+/// Uses `DriverScriptCache` (`0700` content-SHA-256 cache + `execve` -> `~4.6 ms` warm), `proven mod` by default,
+/// brace-aware top-level declaration hoisting, dynamic OS-sized buffers (zero artificial caps, zero leaks),
+/// PEP-723 `// /// script` metadata, strict `--sandbox` enforcement, and a stateful side-effect-safe REPL.
 mod compiler.driver.al_script
 
 use compiler.driver.al_fs
-use compiler.driver.al_llvm_link
+use compiler.driver.al_script_cache
 
-extern "C" {
-    fun getpid() -> i32
-    fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
-    fun unlink(_ path: Str) -> i32
-}
-
+/// High-assurance compiled script & stateful REPL driver.
 pub struct DriverScript {
     private static fun putStr(_ s: Str, out: inout Span<u8>, pos: inout Span<usize>) {
         let next: usize = DriverFS.copyStr(s, &out, at: pos[0])
-        if next > 0 {
-            pos[0] = next -% 1
-        }
+        if next > 0 { pos[0] = next -% 1 }
     }
-
     private static fun putSlice(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = lo
-        while i < hi && i < src.count && pos[0] < out.count limit 65_536 {
+        while i < hi && i < src.count && pos[0] < out.count limit (hi > lo ? (hi -% lo +% 1) : 1) {
             out[pos[0]] = src[i]
             pos[0] +%= 1
             i +%= 1
         }
     }
-
-    private static fun putU32(_ val: u32, out: inout Span<u8>, pos: inout Span<usize>) {
-        var tmp = Span<u8>(stack: 12)
-        var n: usize = 0
-        var v: u32 = val
-        if v == 0 {
-            tmp[0] = '0'
-            n = 1
-        } else {
-            while v > 0 && n < 12 limit 12 {
-                tmp[n] = ('0' as u8) +% ((v % 10) as u8)
-                v = v / 10
-                n +%= 1
-            }
-        }
-        var k: usize = n
-        while k > 0 && pos[0] < out.count limit 12 {
-            k -%= 1
-            out[pos[0]] = tmp[k]
-            pos[0] +%= 1
-        }
-    }
-
     /// Returns `true` when `arg` is a `.al` file path (enabling `al script.al` & `#!/usr/bin/env al`).
     pub static fun isAlFilePath(_ arg: Str) -> bool {
         let n: usize = DriverFS.strLength(arg)
-        if n < 4 {
-            return false
-        }
-        let p: *u8 = arg
-        p[n -% 3] == '.' && p[n -% 2] == 'a' && p[n -% 1] == 'l'
+        n >= 4 && (arg as *u8)[n -% 3] == '.' && (arg as *u8)[n -% 2] == 'a' && (arg as *u8)[n -% 1] == 'l'
     }
-
     private static fun hasSubstr(_ buf: Span<u8>, len: usize, _ pat: Str, plen: usize) -> bool {
-        if plen == 0 || plen > len || len > buf.count {
-            return false
-        }
-        let lim: usize = len -% plen +% 1
-        for i in 0..lim {
+        if plen == 0 || plen > len || len > buf.count { return false }
+        for i in 0..(len -% plen +% 1) {
             var ok = true
-            for j in 0..plen {
-                if buf[i +% j] != (pat as *u8)[j] {
-                    ok = false
-                    break
-                }
-            }
-            if ok {
-                return true
-            }
+            for j in 0..plen { if buf[i +% j] != (pat as *u8)[j] { ok = false
+                break } }
+            if ok { return true }
         }
         false
     }
-
     /// Returns `true` when source already contains an explicit `fun main` declaration.
-    pub static fun hasExplicitMain(_ src: Span<u8>, len: usize) -> bool {
-        DriverScript.hasSubstr(src, len: len, "fun main", plen: 8)
+    pub static fun hasExplicitMain(_ src: Span<u8>, len: usize) -> bool { DriverScript.hasSubstr(src, len: len, "fun main", plen: 8) }
+    private static fun startsWithKw(_ src: Span<u8>, lo: usize, hi: usize, _ kw: Str, klen: usize) -> bool {
+        if lo +% klen > hi || lo +% klen > src.count { return false }
+        for i in 0..klen { if src[lo +% i] != (kw as *u8)[i] { return false } }
+        true
     }
-
-    private static fun isUseLine(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
-        hi -% lo >= 4 && src[lo] == 'u' && src[lo +% 1] == 's' && src[lo +% 2] == 'e' && src[lo +% 3] == ' '
+    private static fun skipWs(_ src: Span<u8>, lo: usize, hi: usize) -> usize {
+        var i: usize = lo
+        while i < hi && i < src.count && (src[i] == ' ' || src[i] == '\t' || src[i] == '\r') limit (hi > lo ? (hi -% lo +% 1) : 1) { i +%= 1 }
+        i
     }
-
-    private static fun readReplLine(line: inout Span<u8>, eofOut: inout Span<u8>) -> usize {
-        var n: usize = 0
-        eofOut[0] = 0
-        while n < 4095 limit 4096 {
-            var ch = Span<u8>(stack: 1)
-            if (read(0, ch.ptr, 1) as u64) != 1 {
-                eofOut[0] = 1
-                break
-            }
-            if ch[0] == '\n' {
-                break
-            }
-            if ch[0] != '\r' {
-                line[n] = ch[0]
-                n +%= 1
-            }
+    private static fun isDeclHeadA(_ src: Span<u8>, p: usize, hi: usize) -> bool {
+        src[p] == '@' || DriverScript.startsWithKw(src, lo: p, hi: hi, "fun ", klen: 4)
+            || DriverScript.startsWithKw(src, lo: p, hi: hi, "pub ", klen: 4)
+            || DriverScript.startsWithKw(src, lo: p, hi: hi, "private ", klen: 8)
+            || DriverScript.startsWithKw(src, lo: p, hi: hi, "struct ", klen: 7)
+            || DriverScript.startsWithKw(src, lo: p, hi: hi, "linear ", klen: 7)
+    }
+    private static fun isDeclHead(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
+        let p: usize = DriverScript.skipWs(src, lo: lo, hi: hi)
+        if p >= hi { return false }
+        DriverScript.isDeclHeadA(src, p: p, hi: hi)
+            || DriverScript.startsWithKw(src, lo: p, hi: hi, "local ", klen: 6)
+            || DriverScript.startsWithKw(src, lo: p, hi: hi, "enum ", klen: 5)
+            || DriverScript.startsWithKw(src, lo: p, hi: hi, "protocol ", klen: 9)
+            || DriverScript.startsWithKw(src, lo: p, hi: hi, "extend ", klen: 7)
+            || DriverScript.startsWithKw(src, lo: p, hi: hi, "type ", klen: 5)
+            || DriverScript.startsWithKw(src, lo: p, hi: hi, "extern ", klen: 7)
+    }
+    private static fun isUseLine(_ src: Span<u8>, lo: usize, hi: usize) -> bool { DriverScript.startsWithKw(src, lo: DriverScript.skipWs(src, lo: lo, hi: hi), hi: hi, "use ", klen: 4) }
+    private static fun isMetaOrEmptyLine(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
+        let p: usize = DriverScript.skipWs(src, lo: lo, hi: hi)
+        p >= hi || DriverScript.startsWithKw(src, lo: p, hi: hi, "//", klen: 2)
+    }
+    private static fun stepBraceByte(b: u8, nextB: u8, st: inout Span<u8>, delta: inout Span<i32>) -> bool {
+        if st[0] != 0 {
+            if st[1] != 0 { st[1] = 0 } else if b == 92 { st[1] = 1 } else if b == '"' { st[0] = 0 }
+            return true
         }
-        n
+        if b == '/' && nextB == '/' { return false }
+        if b == '"' { st[0] = 1 } else if b == '{' { delta[0] +%= 1 } else if b == '}' { delta[0] -%= 1 }
+        true
     }
-
-    private static fun isQuitLine(_ line: Span<u8>, n: usize) -> bool {
-        (n == 2 && line[0] == ':' && line[1] == 'q')
-            || (n == 4 && line[0] == 'e' && line[1] == 'x' && line[2] == 'i' && line[3] == 't')
+    private static fun lineBraceDelta(_ src: Span<u8>, lo: usize, hi: usize) -> i32 {
+        var delta = Span<i32>(stack: 1)
+        var st = Span<u8>(stack: 2)
+        var i: usize = lo
+        while i < hi && i < src.count limit (hi > lo ? (hi -% lo +% 1) : 1) {
+            let nextB: u8 = i +% 1 < hi ? src[i +% 1] : 0
+            if !DriverScript.stepBraceByte(b: src[i], nextB: nextB, &st, &delta) { break }
+            i +%= 1
+        }
+        delta[0]
     }
-
-    private static fun emitScriptLines(
-        _ src: Span<u8>, start: usize, len: usize, wantUse: bool, out: inout Span<u8>, pos: inout Span<usize>
-    ) {
+    private static fun isBareAssignAt(_ src: Span<u8>, i: usize, lo: usize, hi: usize) -> bool {
+        let prev: u8 = i > lo ? src[i -% 1] : 0
+        let next: u8 = i +% 1 < hi ? src[i +% 1] : 0
+        prev != '=' && prev != '!' && prev != '<' && prev != '>' && next != '='
+    }
+    private static fun isOpenDelim(_ b: u8) -> bool { b == '(' || b == '[' || b == '{' }
+    private static fun isCloseDelim(_ b: u8) -> bool { b == ')' || b == ']' || b == '}' }
+    private static fun stepQuoteByte(b: u8, st: inout Span<u8>) -> bool {
+        if st[0] != 0 {
+            if st[1] != 0 { st[1] = 0 } else if b == 92 { st[1] = 1 } else if b == '"' { st[0] = 0 }
+            return true
+        }
+        if b == '"' { st[0] = 1
+            return true }
+        false
+    }
+    private static fun hasTopLevelAssign(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
+        var st = Span<u8>(stack: 2)
+        var depth: i32 = 0
+        var i: usize = lo
+        while i < hi && i < src.count limit (hi > lo ? (hi -% lo +% 1) : 1) {
+            let b: u8 = src[i]
+            if !DriverScript.stepQuoteByte(b: b, &st) {
+                if DriverScript.isOpenDelim(b) { depth +%= 1 }
+                else if DriverScript.isCloseDelim(b) { depth -%= 1 }
+                else if depth == 0 && b == '=' && DriverScript.isBareAssignAt(src, i: i, lo: lo, hi: hi) { return true }
+            }
+            i +%= 1
+        }
+        false
+    }
+    private static fun isStmtKeywordPrefix(_ src: Span<u8>, p: usize, hi: usize) -> bool {
+        DriverScript.startsWithKw(src, lo: p, hi: hi, "let ", klen: 4)
+            || DriverScript.startsWithKw(src, lo: p, hi: hi, "var ", klen: 4)
+            || DriverScript.startsWithKw(src, lo: p, hi: hi, "if ", klen: 3)
+            || DriverScript.startsWithKw(src, lo: p, hi: hi, "while ", klen: 6)
+            || DriverScript.startsWithKw(src, lo: p, hi: hi, "for ", klen: 4)
+            || DriverScript.startsWithKw(src, lo: p, hi: hi, "switch ", klen: 7)
+    }
+    private static fun isPrintableBareExpr(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
+        let p: usize = DriverScript.skipWs(src, lo: lo, hi: hi)
+        if p >= hi || src[p] == '}' || DriverScript.isStmtKeywordPrefix(src, p: p, hi: hi) { return false }
+        if DriverScript.startsWithKw(src, lo: p, hi: hi, "return", klen: 6)
+            || DriverScript.startsWithKw(src, lo: p, hi: hi, "defer ", klen: 6)
+            || DriverScript.startsWithKw(src, lo: p, hi: hi, "expect(", klen: 7)
+            || DriverScript.startsWithKw(src, lo: p, hi: hi, "IO.print", klen: 8)
+            || DriverScript.startsWithKw(src, lo: p, hi: hi, "IO.eprint", klen: 9)
+            || DriverScript.startsWithKw(src, lo: p, hi: hi, "//", klen: 2) { return false }
+        !DriverScript.hasTopLevelAssign(src, lo: p, hi: hi)
+    }
+    private static fun normalizeEvalSemicolons(_ src: Span<u8>, len: usize, out: inout Span<u8>) -> usize {
+        var p: usize = 0
+        var st = Span<u8>(stack: 2)
+        var depth: i32 = 0
+        var i: usize = 0
+        while i < len && i < src.count && p < out.count limit len +% 1 {
+            let b: u8 = src[i]
+            var ch: u8 = b
+            if !DriverScript.stepQuoteByte(b: b, &st) {
+                if DriverScript.isOpenDelim(b) { depth +%= 1 }
+                else if DriverScript.isCloseDelim(b) { depth -%= 1 }
+                else if depth == 0 && b == ';' { ch = '\n' }
+            }
+            out[p] = ch
+            p +%= 1
+            i +%= 1
+        }
+        p
+    }
+    private static fun emitEffectsClause(_ capMask: u32, out: inout Span<u8>, pos: inout Span<usize>) {
+        if capMask == 0 {
+            DriverScript.putStr("spec { effects no_alloc }\n", &out, &pos)
+            return
+        }
+        DriverScript.putStr("spec { effects ", &out, &pos)
+        var first = true
+        if (capMask & 1) != 0 { DriverScript.putStr("io.stdio", &out, &pos)
+            first = false }
+        if (capMask & 2) != 0 { if !first { DriverScript.putStr(", ", &out, &pos) }
+            DriverScript.putStr("io.fs", &out, &pos)
+            first = false }
+        if (capMask & 4) != 0 { if !first { DriverScript.putStr(", ", &out, &pos) }
+            DriverScript.putStr("io.process", &out, &pos)
+            first = false }
+        if (capMask & 8) != 0 { if !first { DriverScript.putStr(", ", &out, &pos) }
+            DriverScript.putStr("io.net", &out, &pos)
+            first = false }
+        if (capMask & 16) != 0 { if !first { DriverScript.putStr(", ", &out, &pos) }
+            DriverScript.putStr("io.clock", &out, &pos) }
+        DriverScript.putStr(" }\n", &out, &pos)
+    }
+    private static fun findLastBodyLineStart(_ src: Span<u8>, start: usize, len: usize) -> usize {
+        var lastBody: usize = 0xFFFF_FFFF
+        var depth: i32 = 0
+        var inDecl = false
         var cur: usize = start
-        while cur < len limit 2048 {
+        while cur < len && cur < src.count limit len +% 1 {
             var eol: usize = cur
-            while eol < len && src[eol] != '\n' limit 4096 {
-                eol = eol +% 1
-            }
-            let isUse: bool = DriverScript.isUseLine(src, lo: cur, hi: eol)
-            if isUse == wantUse {
-                if !wantUse {
-                    DriverScript.putStr("    ", &out, &pos)
+            while eol < len && eol < src.count && src[eol] != '\n' limit len +% 1 { eol +%= 1 }
+            let d0: i32 = depth
+            if d0 == 0 {
+                inDecl = DriverScript.isDeclHead(src, lo: cur, hi: eol)
+                if !inDecl && !DriverScript.isUseLine(src, lo: cur, hi: eol) && !DriverScript.isMetaOrEmptyLine(src, lo: cur, hi: eol) {
+                    lastBody = cur
                 }
-                DriverScript.putSlice(src, lo: cur, hi: eol, &out, &pos)
-                DriverScript.putStr("\n", &out, &pos)
             }
+            depth +%= DriverScript.lineBraceDelta(src, lo: cur, hi: eol)
+            if depth < 0 { depth = 0 }
+            cur = eol < len ? (eol +% 1) : len
+        }
+        lastBody
+    }
+    private static fun emitOneBodyLine(_ src: Span<u8>, lo: usize, hi: usize, autoPrint: bool, out: inout Span<u8>, pos: inout Span<usize>) {
+        if autoPrint && DriverScript.isPrintableBareExpr(src, lo: lo, hi: hi) {
+            DriverScript.putStr("    let __al_eval_val = (", &out, &pos)
+            DriverScript.putSlice(src, lo: lo, hi: hi, &out, &pos)
+            DriverScript.putStr(")\n    IO.println(\"\\(__al_eval_val)\")\n", &out, &pos)
+            return
+        }
+        DriverScript.putStr("    ", &out, &pos)
+        DriverScript.putSlice(src, lo: lo, hi: hi, &out, &pos)
+        DriverScript.putStr("\n", &out, &pos)
+    }
+    private static fun emitPartitionPass(
+        _ src: Span<u8>, start: usize, len: usize, wantKind: u32, autoPrintAt: usize,
+        out: inout Span<u8>, pos: inout Span<usize>
+    ) {
+        var depth: i32 = 0
+        var inDecl = false
+        var cur: usize = start
+        while cur < len && cur < src.count limit len +% 1 {
+            var eol: usize = cur
+            while eol < len && eol < src.count && src[eol] != '\n' limit len +% 1 { eol +%= 1 }
+            var lineKind: u32 = inDecl ? 2 : 3
+            if depth == 0 {
+                if DriverScript.isUseLine(src, lo: cur, hi: eol) { inDecl = false
+                    lineKind = 1 }
+                else if DriverScript.isDeclHead(src, lo: cur, hi: eol) { inDecl = true
+                    lineKind = 2 }
+                else { inDecl = false
+                    lineKind = 3 }
+            }
+            if lineKind == wantKind {
+                if wantKind == 3 { DriverScript.emitOneBodyLine(src, lo: cur, hi: eol, autoPrint: cur == autoPrintAt, &out, &pos) }
+                else { DriverScript.putSlice(src, lo: cur, hi: eol, &out, &pos)
+                    DriverScript.putStr("\n", &out, &pos) }
+            }
+            depth +%= DriverScript.lineBraceDelta(src, lo: cur, hi: eol)
+            if depth < 0 { depth = 0 }
             cur = eol < len ? (eol +% 1) : len
         }
     }
-
-    /// Wraps a script body (skipping optional `#!` shebang, hoisting `use ` lines) into a runnable `mod _script` file.
-    pub static fun wrapScriptBody(_ src: Span<u8>, len: usize, out: inout Span<u8>) -> usize {
+    private static fun skipShebang(_ src: Span<u8>, len: usize) -> usize {
+        if len < 2 || src[0] != '#' || src[1] != '!' { return 0 }
+        var s: usize = 2
+        while s < len && s < src.count && src[s] != '\n' limit len +% 1 { s +%= 1 }
+        s < len ? (s +% 1) : len
+    }
+    /// Wraps script or `-e` source into a `proven mod _al_script` module with hoisted `use`/decls, `throws` guard & optional bare-expr print.
+    pub static fun wrapScriptSource(
+        _ src: Span<u8>, len: usize, isEval: bool, defaultOpt: u32, out: inout Span<u8>, metaOut: inout Span<u32>
+    ) -> usize {
+        DriverScriptCache.parseScriptMeta(src, len: len, defaultOpt: defaultOpt, &metaOut)
+        var norm = Span<u8>.allocate(count: isEval ? (len +% 16) : 16)
+        defer { norm.deallocate() }
+        let useNorm: bool = isEval && DriverScript.hasSubstr(src, len: len, ";", plen: 1)
+        let effLen: usize = useNorm ? DriverScript.normalizeEvalSemicolons(src, len: len, &norm) : len
+        let effSrc: Span<u8> = useNorm ? norm : src
+        let start: usize = DriverScript.skipShebang(effSrc, len: effLen)
+        let autoAt: usize = isEval ? DriverScript.findLastBodyLineStart(effSrc, start: start, len: effLen) : 0xFFFF_FFFF
+        let hasTry: bool = DriverScript.hasSubstr(effSrc, len: effLen, "try ", plen: 4)
         var pos = Span<usize>(stack: 1)
         pos[0] = 0
-        var start: usize = 0
-        if len >= 2 && src[0] == '#' && src[1] == '!' {
-            start = 2
-            while start < len && src[start] != '\n' limit 1024 {
-                start = start +% 1
-            }
-            if start < len {
-                start = start +% 1
-            }
+        DriverScript.putStr(metaOut[1] != 0 ? "proven mod _al_script\nuse al.std.io.stdio\n" : "mod _al_script\nuse al.std.io.stdio\n", &out, &pos)
+        DriverScript.emitPartitionPass(effSrc, start: start, len: effLen, wantKind: 1, autoPrintAt: 0xFFFF_FFFF, &out, &pos)
+        DriverScript.emitPartitionPass(effSrc, start: start, len: effLen, wantKind: 2, autoPrintAt: 0xFFFF_FFFF, &out, &pos)
+        if hasTry {
+            DriverScript.putStr("private fun __al_script_body(_ argc: i32, _ argv: Str) throws\n", &out, &pos)
+            DriverScript.emitEffectsClause(metaOut[2], &out, &pos)
+            DriverScript.putStr("{\n    let _scArgc = argc\n    let _scArgv = argv\n", &out, &pos)
+            DriverScript.emitPartitionPass(effSrc, start: start, len: effLen, wantKind: 3, autoPrintAt: autoAt, &out, &pos)
+            DriverScript.putStr("}\npub fun main(_ argc: i32, _ argv: Str) -> i32\n", &out, &pos)
+            DriverScript.emitEffectsClause(metaOut[2], &out, &pos)
+            DriverScript.putStr("{\n    do {\n        try __al_script_body(argc, argv)\n        0\n    } catch _ {\n        IO.println(\"al script: uncaught error\")\n        1\n    }\n}\n", &out, &pos)
+        } else {
+            DriverScript.putStr("pub fun main(_ argc: i32, _ argv: Str) -> i32\n", &out, &pos)
+            DriverScript.emitEffectsClause(metaOut[2], &out, &pos)
+            DriverScript.putStr("{\n    let _scArgc = argc\n    let _scArgv = argv\n", &out, &pos)
+            DriverScript.emitPartitionPass(effSrc, start: start, len: effLen, wantKind: 3, autoPrintAt: autoAt, &out, &pos)
+            DriverScript.putStr("    0\n}\n", &out, &pos)
         }
-        DriverScript.putStr("mod _al_script\nuse al.std.io.stdio\n", &out, &pos)
-        DriverScript.emitScriptLines(src, start: start, len: len, wantUse: true, &out, &pos)
-        DriverScript.putStr("pub fun main() -> i32 {\n", &out, &pos)
-        DriverScript.emitScriptLines(src, start: start, len: len, wantUse: false, &out, &pos)
-        DriverScript.putStr("    0\n}\n", &out, &pos)
         pos[0]
     }
-
-    private static fun makeTempScriptPath(seq: u32, pathOut: inout Span<u8>) {
+    /// Backwards-compatible wrapper entrypoint used by unit tests.
+    pub static fun wrapScriptBody(_ src: Span<u8>, len: usize, out: inout Span<u8>) -> usize {
+        var meta = Span<u32>(stack: 4)
+        DriverScript.wrapScriptSource(src, len: len, isEval: false, defaultOpt: 2, &out, &meta)
+    }
+    private static fun parseScriptCliFlags(argc: i32, _ argv: Str, firstPos: usize, flagsOut: inout Span<u32>) -> usize {
+        flagsOut[0] = 0
+        flagsOut[1] = 0
+        let argvPtr = argv as *u64
+        var i: usize = firstPos
+        let nArgs = argc as usize
+        while i < nArgs limit nArgs +% 1 {
+            let a = argvPtr[i] as Str
+            if DriverFS.strEquals(a, "--no-cache") { flagsOut[0] = 1
+                i +%= 1 }
+            else if DriverFS.strEquals(a, "--allow-deps") { flagsOut[1] = 1
+                i +%= 1 }
+            else { break }
+        }
+        i
+    }
+    private static fun execWrappedBytes(
+        _ selfBin: Str, _ raw: Span<u8>, rLen: usize, _ scriptPath: Str, isEval: bool, defaultOpt: u32,
+        _ sbCfg: Span<u32>, _ fwdArgv: Span<u64>, noCache: bool, allowDeps: bool, replaceProc: bool
+    ) -> i32 {
+        var meta = Span<u32>(stack: 4)
+        DriverScriptCache.parseScriptMeta(raw, len: rLen, defaultOpt: defaultOpt, &meta)
+        if meta[3] != 0 && !allowDeps {
+            DriverFS.printStr("al script: inline dependencies require explicit --allow-deps\n")
+            return 2
+        }
+        if !isEval && DriverScript.hasExplicitMain(raw, len: rLen) {
+            return DriverScriptCache.buildAndExec(selfBin, raw, wLen: rLen, meta, sbCfg, scriptPath, fwdArgv, noCache: noCache, replaceProc: replaceProc)
+        }
+        var wrapped = Span<u8>.allocate(count: (rLen *% 2) +% 4096)
+        defer { wrapped.deallocate() }
+        let wLen: usize = DriverScript.wrapScriptSource(raw, len: rLen, isEval: isEval, defaultOpt: defaultOpt, &wrapped, &meta)
+        DriverScriptCache.buildAndExec(selfBin, wrapped, wLen: wLen, meta, sbCfg, scriptPath, fwdArgv, noCache: noCache, replaceProc: replaceProc)
+    }
+    /// Runs `al -e [--no-cache] "<code/expr>" [args...]` with dynamic buffer sizing, auto-print, cache & `--sandbox`.
+    pub static fun runEval(_ selfBin: Str, argc: i32, _ argv: Str, _ sbCfg: Span<u32>) -> i32 {
+        var fl = Span<u32>(stack: 2)
+        let codeIdx: usize = DriverScript.parseScriptCliFlags(argc: argc, argv, firstPos: 2, &fl)
+        if codeIdx >= (argc as usize) {
+            DriverFS.printStr("usage: al -e [--no-cache] '<code>' [args...]\n")
+            return 2
+        }
+        let code: Str = unsafe { UnsafeRawBuffer.argvAt(argv, codeIdx as u64) }
+        let n: usize = DriverFS.strLength(code)
+        var raw = Span<u8>.allocate(count: n +% 16)
+        defer { raw.deallocate() }
+        for i in 0..n { raw[i] = (code as *u8)[i] }
+        let tailN: usize = (argc as usize) -% codeIdx
+        var fwd = Span<u64>.allocate(count: tailN +% 2)
+        defer { fwd.deallocate() }
+        fwd[0] = "<eval>" as u64
+        for j in 1..tailN { fwd[j] = unsafe { UnsafeRawBuffer.argvAt(argv, (codeIdx +% j) as u64) } as u64 }
+        fwd[tailN] = 0
+        DriverScript.execWrappedBytes(selfBin, raw, rLen: n, "<eval>", isEval: true, defaultOpt: 1, sbCfg, fwd, noCache: fl[0] != 0, allowDeps: fl[1] != 0, replaceProc: false)
+    }
+    /// Runs `al [--no-cache] script.al [args...]` (or `#!/usr/bin/env al`) via `0700` content-SHA-256 cache + `execve`.
+    pub static fun runDirectScript(_ selfBin: Str, argc: i32, _ argv: Str, scriptIdx: usize, _ sbCfg: Span<u32>, noCache: bool, allowDeps: bool) -> i32 {
+        let scriptPath: Str = unsafe { UnsafeRawBuffer.argvAt(argv, scriptIdx as u64) }
+        var lenBox = Span<usize>(stack: 1)
+        var raw: Span<u8> = DriverScriptCache.readFileDynamic(scriptPath, &lenBox)
+        defer { raw.deallocate() }
+        if lenBox[0] == 0xFFFF_FFFF {
+            DriverFS.printStr("al: cannot read script: ")
+            DriverFS.printStr(scriptPath)
+            DriverFS.printStr("\n")
+            return 1
+        }
+        let tailN: usize = (argc as usize) -% scriptIdx
+        var fwd = Span<u64>.allocate(count: tailN +% 2)
+        defer { fwd.deallocate() }
+        for j in 0..tailN { fwd[j] = unsafe { UnsafeRawBuffer.argvAt(argv, (scriptIdx +% j) as u64) } as u64 }
+        fwd[tailN] = 0
+        DriverScript.execWrappedBytes(selfBin, raw, rLen: lenBox[0], scriptPath, isEval: false, defaultOpt: 2, sbCfg, fwd, noCache: noCache, allowDeps: allowDeps, replaceProc: true)
+    }
+    /// Runs `al - [args...]` reading an entire script dynamically from `stdin`.
+    pub static fun runStdinScript(_ selfBin: Str, argc: i32, _ argv: Str, dashIdx: usize, _ sbCfg: Span<u32>, noCache: bool, allowDeps: bool) -> i32 {
+        var lenBox = Span<usize>(stack: 1)
+        var raw: Span<u8> = DriverScriptCache.readStdinDynamic(&lenBox)
+        defer { raw.deallocate() }
+        let tailN: usize = (argc as usize) -% dashIdx
+        var fwd = Span<u64>.allocate(count: tailN +% 2)
+        defer { fwd.deallocate() }
+        fwd[0] = "<stdin>" as u64
+        for j in 1..tailN { fwd[j] = unsafe { UnsafeRawBuffer.argvAt(argv, (dashIdx +% j) as u64) } as u64 }
+        fwd[tailN] = 0
+        DriverScript.execWrappedBytes(selfBin, raw, rLen: lenBox[0], "<stdin>", isEval: false, defaultOpt: 1, sbCfg, fwd, noCache: noCache, allowDeps: allowDeps, replaceProc: false)
+    }
+    private static fun readReplLine(line: inout Span<u8>, eofOut: inout Span<u8>) -> usize { DriverScriptCache.readStdinLine(&line, &eofOut) }
+    private static fun isReplCmd(_ line: Span<u8>, n: usize, _ cmd: Str, clen: usize) -> bool { n == clen && DriverScript.startsWithKw(line, lo: 0, hi: n, cmd, klen: clen) }
+    private static fun isBindingLine(_ line: Span<u8>, n: usize) -> bool {
+        let p: usize = DriverScript.skipWs(line, lo: 0, hi: n)
+        DriverScript.startsWithKw(line, lo: p, hi: n, "let ", klen: 4) || DriverScript.startsWithKw(line, lo: p, hi: n, "var ", klen: 4)
+    }
+    private static fun appendLineWithNl(_ line: Span<u8>, n: usize, dst: inout Span<u8>, used: inout Span<usize>) {
+        DriverScript.putSlice(line, lo: 0, hi: n, &dst, &used)
+        DriverScript.putStr("\n", &dst, &used)
+    }
+    private static fun evalReplComposite(
+        _ selfBin: Str, _ sbCfg: Span<u32>, _ imps: Span<u8>, iLen: usize, _ decls: Span<u8>, dLen: usize,
+        _ binds: Span<u8>, bLen: usize, _ extra: Span<u8>, eLen: usize, isEval: bool
+    ) -> i32 {
+        var combined = Span<u8>.allocate(count: iLen +% dLen +% bLen +% eLen +% 64)
+        defer { combined.deallocate() }
         var pos = Span<usize>(stack: 1)
         pos[0] = 0
-        let ns: u64 = DriverFS.nowNs()
-        DriverScript.putStr("/tmp/al_script_", &pathOut, &pos)
-        DriverScript.putU32(getpid() as u32, &pathOut, &pos)
-        DriverScript.putStr("_", &pathOut, &pos)
-        DriverScript.putU32((ns & 0xFFFF_FFFF) as u32, &pathOut, &pos)
-        DriverScript.putStr("_", &pathOut, &pos)
-        DriverScript.putU32(seq, &pathOut, &pos)
-        DriverScript.putStr(".al", &pathOut, &pos)
-        if pos[0] < pathOut.count {
-            pathOut[pos[0]] = 0
+        DriverScript.putSlice(imps, lo: 0, hi: iLen, &combined, &pos)
+        DriverScript.putSlice(decls, lo: 0, hi: dLen, &combined, &pos)
+        DriverScript.putSlice(binds, lo: 0, hi: bLen, &combined, &pos)
+        if eLen > 0 { DriverScript.appendLineWithNl(extra, n: eLen, &combined, &pos) }
+        var fwd = Span<u64>(stack: 2)
+        fwd[0] = "<repl>" as u64
+        fwd[1] = 0
+        DriverScript.execWrappedBytes(selfBin, combined, rLen: pos[0], "<repl>", isEval: isEval, defaultOpt: 0, sbCfg, fwd, noCache: false, allowDeps: false, replaceProc: false)
+    }
+    private static fun stepReplLine(
+        _ selfBin: Str, _ sbCfg: Span<u32>, _ line: Span<u8>, n: usize,
+        imps: inout Span<u8>, iLen: inout Span<usize>, decls: inout Span<u8>, dLen: inout Span<usize>,
+        binds: inout Span<u8>, bLen: inout Span<usize>
+    ) {
+        if DriverScript.isUseLine(line, lo: 0, hi: n) {
+            let prev: usize = iLen[0]
+            DriverScript.appendLineWithNl(line, n: n, &imps, &iLen)
+            if DriverScript.evalReplComposite(selfBin, sbCfg, imps, iLen: iLen[0], decls, dLen: dLen[0], binds, bLen: bLen[0], line, eLen: 0, isEval: false) != 0 { iLen[0] = prev }
+        } else if DriverScript.isDeclHead(line, lo: 0, hi: n) {
+            let prev: usize = dLen[0]
+            DriverScript.appendLineWithNl(line, n: n, &decls, &dLen)
+            if DriverScript.evalReplComposite(selfBin, sbCfg, imps, iLen: iLen[0], decls, dLen: dLen[0], binds, bLen: bLen[0], line, eLen: 0, isEval: false) != 0 { dLen[0] = prev }
+        } else if DriverScript.isBindingLine(line, n: n) {
+            let prev: usize = bLen[0]
+            DriverScript.appendLineWithNl(line, n: n, &binds, &bLen)
+            if DriverScript.evalReplComposite(selfBin, sbCfg, imps, iLen: iLen[0], decls, dLen: dLen[0], binds, bLen: bLen[0], line, eLen: 0, isEval: false) != 0 { bLen[0] = prev }
+        } else {
+            let _rc: i32 = DriverScript.evalReplComposite(selfBin, sbCfg, imps, iLen: iLen[0], decls, dLen: dLen[0], binds, bLen: bLen[0], line, eLen: n, isEval: true)
         }
     }
-
-    private static fun execViaSelfRun(_ selfBin: Str, _ path: Str) -> i32 {
-        var args = Span<u64>(stack: 6)
-        args[0] = selfBin as u64
-        args[1] = "run" as u64
-        args[2] = "--auto" as u64
-        args[3] = path as u64
-        args[4] = 0
-        DriverLlvmLink.spawnAndWait(selfBin, args)
-    }
-
-    /// Runs `al -e "<code/expr>"` via instant ORC LLJIT.
-    pub static fun runEval(_ selfBin: Str, _ code: Str) -> i32 {
-        let n: usize = DriverFS.strLength(code)
-        var raw = Span<u8>(stack: 8192)
-        let lim: usize = n <= raw.count ? n : raw.count
-        for i in 0..lim {
-            raw[i] = (code as *u8)[i]
-        }
-        var wrapped = Span<u8>(stack: 16_384)
-        let wLen: usize = DriverScript.wrapScriptBody(raw, len: lim, &wrapped)
-        var tmpPath = Span<u8>(stack: 96)
-        DriverScript.makeTempScriptPath(seq: 0, &tmpPath)
-        if !DriverFS.writeExclusivePrivate(tmpPath.ptr, wrapped, byteCount: wLen) {
-            return 1
-        }
-        let rc: i32 = DriverScript.execViaSelfRun(selfBin, tmpPath.ptr)
-        let _u: i32 = unlink(tmpPath.ptr)
-        rc < 0 ? 1 : rc
-    }
-
-    /// Runs `al script.al` (or `#!/usr/bin/env al` shebang script), auto-wrapping script mode if no `fun main`.
-    pub static fun runDirectScript(_ selfBin: Str, _ scriptPath: Str) -> i32 {
-        var raw = Span<u8>(heap: 131_072)
-        let rLen: usize = DriverFS.readFileInto(scriptPath, &raw, at: 0)
-        if rLen == 0xFFFF_FFFF {
-            DriverFS.printStr("al: cannot read script\n")
-            return 1
-        }
-        if DriverScript.hasExplicitMain(raw, len: rLen) {
-            let rc0: i32 = DriverScript.execViaSelfRun(selfBin, scriptPath)
-            return rc0 < 0 ? 1 : rc0
-        }
-        var wrapped = Span<u8>(heap: 163_840)
-        let wLen: usize = DriverScript.wrapScriptBody(raw, len: rLen, &wrapped)
-        var tmpPath = Span<u8>(stack: 96)
-        DriverScript.makeTempScriptPath(seq: 1, &tmpPath)
-        if !DriverFS.writeExclusivePrivate(tmpPath.ptr, wrapped, byteCount: wLen) {
-            return 1
-        }
-        let rc: i32 = DriverScript.execViaSelfRun(selfBin, tmpPath.ptr)
-        let _u: i32 = unlink(tmpPath.ptr)
-        rc < 0 ? 1 : rc
-    }
-
-    /// Interactive `al repl` reading lines from stdin and evaluating each via ORC LLJIT (`:q` / `exit` / EOF quits).
-    pub static fun runRepl(_ selfBin: Str) -> i32 {
-        DriverFS.printStr("al repl (ORC LLJIT — type :q or Ctrl-D to exit)\n")
-        var line = Span<u8>(stack: 4096)
-        var wrapped = Span<u8>(stack: 8192)
-        var tmpPath = Span<u8>(stack: 96)
+    /// Stateful `al repl` preserving `use`, `fun`/`struct`/`enum` decls, and `let`/`var` bindings without replaying prior side effects.
+    pub static fun runRepl(_ selfBin: Str, _ sbCfg: Span<u32>) -> i32 {
+        DriverFS.printStr("al repl (stateful cached native — :reset, :q to exit)\n")
+        var line = Span<u8>.allocate(count: 65_536)
+        var imps = Span<u8>.allocate(count: 65_536)
+        var decls = Span<u8>.allocate(count: 262_144)
+        var binds = Span<u8>.allocate(count: 262_144)
+        defer { line.deallocate() }
+        defer { imps.deallocate() }
+        defer { decls.deallocate() }
+        defer { binds.deallocate() }
+        var iLen = Span<usize>(stack: 1)
+        var dLen = Span<usize>(stack: 1)
+        var bLen = Span<usize>(stack: 1)
         var eofBuf = Span<u8>(stack: 1)
-        for seq in 0..10_000 {
+        var active = true
+        while active limit 1_000_000 {
             DriverFS.printStr("al> ")
             let n: usize = DriverScript.readReplLine(&line, &eofBuf)
-            if eofBuf[0] != 0 && n == 0 {
-                return 0
-            }
-            if n == 0 {
+            if eofBuf[0] != 0 && n == 0 { break }
+            if n == 0 { continue }
+            if DriverScript.isReplCmd(line, n: n, ":q", clen: 2) || DriverScript.isReplCmd(line, n: n, "exit", clen: 4) { break }
+            if DriverScript.isReplCmd(line, n: n, ":reset", clen: 6) {
+                iLen[0] = 0
+                dLen[0] = 0
+                bLen[0] = 0
                 continue
             }
-            if DriverScript.isQuitLine(line, n: n) {
-                return 0
-            }
-            let wLen: usize = DriverScript.wrapScriptBody(line, len: n, &wrapped)
-            DriverScript.makeTempScriptPath(seq: (seq +% 10) as u32, &tmpPath)
-            if DriverFS.writeExclusivePrivate(tmpPath.ptr, wrapped, byteCount: wLen) {
-                let _rc: i32 = DriverScript.execViaSelfRun(selfBin, tmpPath.ptr)
-                let _u: i32 = unlink(tmpPath.ptr)
-            }
+            DriverScript.stepReplLine(selfBin, sbCfg, line, n: n, &imps, &iLen, &decls, &dLen, &binds, &bLen)
         }
         0
     }
+
+    /// Dispatches `repl`, `-e`, `-` (stdin), or `[--no-cache|--allow-deps] <script.al> [args...]`, returning `-1` if not a script invocation.
+    pub static fun tryDispatchScript(_ selfBin: Str, argc: i32, _ argv: Str, _ sbCfg: Span<u32>) -> i32 {
+        let cmd: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 1) }
+        if DriverFS.strEquals(cmd, "repl") { return DriverScript.runRepl(selfBin, sbCfg) }
+        if DriverFS.strEquals(cmd, "-e") { return DriverScript.runEval(selfBin, argc: argc, argv, sbCfg) }
+        var fl = Span<u32>(stack: 2)
+        let idx: usize = DriverScript.parseScriptCliFlags(argc: argc, argv, firstPos: 1, &fl)
+        if idx >= (argc as usize) { return -1 }
+        let target: Str = unsafe { UnsafeRawBuffer.argvAt(argv, idx as u64) }
+        if DriverFS.strEquals(target, "-") { return DriverScript.runStdinScript(selfBin, argc: argc, argv, dashIdx: idx, sbCfg, noCache: fl[0] != 0, allowDeps: fl[1] != 0) }
+        DriverScript.isAlFilePath(target) ? DriverScript.runDirectScript(selfBin, argc: argc, argv, scriptIdx: idx, sbCfg, noCache: fl[0] != 0, allowDeps: fl[1] != 0) : -1
+    }
 }
 
-test "DriverScript detects .al paths and wraps shebang + use + body into runnable script module" {
+test "DriverScript wraps shebang, PEP-723, hoisted decls, bare expr & proven mod cleanly" {
     expect(DriverScript.isAlFilePath("hello.al") && !DriverScript.isAlFilePath("build"))
-    let src: Span<u8> = b"#!/usr/bin/env al\nuse al.std.io.path\nIO.println(\"hi\")\n"
+    let src: Span<u8> = b"#!/usr/bin/env al\nuse al.std.io.path\nfun sq(_ x: i64) -> i64 { x *% x }\nIO.println(\"hi\")\n"
     expect(!DriverScript.hasExplicitMain(src, len: src.count))
-    var out = Span<u8>(stack: 512)
+    var out = Span<u8>(stack: 1024)
     let n: usize = DriverScript.wrapScriptBody(src, len: src.count, &out)
-    expect(n > 60 && DriverScript.hasExplicitMain(out, len: n))
+    expect(n > 80 && DriverScript.hasExplicitMain(out, len: n))
 }

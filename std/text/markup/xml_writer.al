@@ -116,7 +116,15 @@ pub struct XMLWriter: Sendable {
         XMLWriter.putByte(&out, &state, '>')
     }
 
-    /// Emits XML-escaped character data (`&`, `<`, `>`, and quotes when `escapeQuotes == true`).
+    /// Returns `true` iff `b` is a legal XML 1.0 §2.2 character byte (`HT`, `LF`, `CR`, or `>= 0x20`).
+    /// Rejects illegal C0 control bytes (`0x00..0x08`, `0x0B`, `0x0C`, `0x0E..0x1F`).
+    pub static fun isValidXml10Byte(_ b: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        b >= 0x20 || b == 0x09 || b == 0x0A || b == 0x0D
+    }
+
+    /// Emits XML-escaped character data (`&`, `<`, `>`, quotes when `escapeQuotes == true`),
+    /// fail-closed stripping illegal XML 1.0 §2.2 C0 control bytes (`0x00..0x08`, `0x0B`, `0x0C`, `0x0E..0x1F`).
     pub static fun writeEscaped(
         out: inout Span<u8>,
         state: inout Span<usize>,
@@ -135,6 +143,9 @@ pub struct XMLWriter: Sendable {
         let eApos: Span<u8> = "&apos;"
         for i in 0..length {
             let b: u8 = text[i]
+            if !XMLWriter.isValidXml10Byte(b) {
+                continue
+            }
             if b == '&' {
                 XMLWriter.putRaw(&out, &state, eAmp, length: eAmp.count)
             } else if b == '<' {
@@ -152,7 +163,7 @@ pub struct XMLWriter: Sendable {
     }
 
     /// Emits a `<![CDATA[...]]>` section, safely splitting any embedded `]]>` sequence into
-    /// `]]]]><![CDATA[>` per XML 1.0 §2.7 to prevent CDATA injection.
+    /// `]]]]><![CDATA[>` per XML 1.0 §2.7 and stripping illegal XML 1.0 §2.2 C0 control bytes.
     pub static fun writeCDATA(out: inout Span<u8>, state: inout Span<usize>, _ text: Span<u8>, length: usize)
     spec {
         effects no_alloc, no_recursion
@@ -171,7 +182,9 @@ pub struct XMLWriter: Sendable {
                 XMLWriter.putRaw(&out, &state, splitSeq, length: splitSeq.count)
                 i +%= 3
             } else {
-                XMLWriter.putByte(&out, &state, text[i])
+                if XMLWriter.isValidXml10Byte(text[i]) {
+                    XMLWriter.putByte(&out, &state, text[i])
+                }
                 i +%= 1
             }
         }

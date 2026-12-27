@@ -1,12 +1,13 @@
-/// Cryptographically secure OS randomness via POSIX/Darwin `getentropy(2)` (`proven`).
+/// Cryptographically secure OS randomness via POSIX/Darwin `getentropy(2)` (`proven`, `t883`).
+///
+/// Supports arbitrary-length buffers via 256-byte chunked `getentropy(2)` syscalls, unbiased `nextBelow`,
+/// and constant-time lowercase hex token generation (`tokenHex`).
 ///
 /// ```al
-/// var buf = Span<u8>(stack: 16)
-/// try CSPRNG.fill(&buf, length: 16)
+/// var buf = Span<u8>(stack: 32)
+/// try CSPRNG.fill(&buf)
 /// var sum: u64 = 0
-/// for i in 0..16 {
-///     sum +%= buf[i] as u64
-/// }
+/// for i in 0..32 { sum +%= buf[i] as u64 }
 /// expect(sum > 0)
 /// ```
 proven mod al.std.crypto.csprng
@@ -19,7 +20,7 @@ extern "C" {
     fun getentropy(buffer: inout Span<u8>, _ length: usize) -> i32
 }
 
-/// Error returned when the OS CSPRNG fails.
+/// Error returned when the OS CSPRNG fails or output parameters are invalid.
 pub enum RandomError: Error, Sendable {
     case entropyFailed
 
@@ -30,57 +31,117 @@ pub enum RandomError: Error, Sendable {
     pub fun description() -> Str spec { effects no_alloc, no_recursion } { "CSPRNG entropy failed" }
 }
 
-/// Semantic alias for `CSPRNG` (Apple/Swift naming alongside backwards-compatible `CSPRNG`).
-pub type SecureRandom = CSPRNG
-
 /// Cryptographically secure random byte generator backed directly by `getentropy(2)`.
 pub struct CSPRNG: Sendable {
-    /// Fills `output[0..length)` with CSPRNG bytes (`length <= 256` per direct syscall).
-    pub static fun fill(output: inout Span<u8>, length: usize) throws(RandomError)
-    spec {
-        effects io.rng, no_alloc, no_recursion
-    } {
-        if length > output.count || length > 256 {
-            throw .entropyFailed
-        }
-        if length == 0 {
+    /// Fills all bytes of `out` with CSPRNG entropy (arbitrary length, chunked in `<= 256`-byte `getentropy(2)` calls).
+    pub static fun fill(out: inout Span<u8>) throws(RandomError)
+    spec { effects io.rng, no_alloc, no_recursion } {
+        if out.count == 0 { return }
+        if Target.arch == .wasm32 { throw .entropyFailed }
+        if out.count <= 256 {
+            var status: i32 = -1
+            switch Target.os {
+                case .macOS, .iOS, .linux { status = getentropy(&out, out.count) }
+                default { status = -1 }
+            }
+            if status != 0 { throw .entropyFailed }
             return
         }
-        if Target.arch == .wasm32 {
-            throw .entropyFailed
+        var scratch = Span<u8>(stack: 256)
+        var off: usize = 0
+        while off < out.count limit (out.count >> 8) +% 2 {
+            let rem: usize = out.count -% off
+            let take: usize = rem > 256 ? 256 : rem
+            var st: i32 = -1
+            switch Target.os {
+                case .macOS, .iOS, .linux { st = getentropy(&scratch, take) }
+                default { st = -1 }
+            }
+            if st != 0 {
+                for i in 0..256 { scratch[i] = 0 }
+                throw .entropyFailed
+            }
+            for i in 0..take { out[off +% i] = scratch[i] }
+            off +%= take
         }
-        let status: i32 = switch Target.os {
-            case .macOS, .iOS, .linux { getentropy(&output, length) }
-        }
-        if status != 0 {
-            throw .entropyFailed
-        }
+        for i in 0..256 { scratch[i] = 0 }
     }
 
     /// Generates a cryptographically secure random `u64`.
     pub static fun nextU64() throws(RandomError) -> u64
     spec { effects io.rng, no_alloc, no_recursion } {
         var bytes = Span<u8>(stack: 8)
-        try CSPRNG.fill(&bytes, length: 8)
+        try CSPRNG.fill(&bytes)
         (bytes[0] as u64) | ((bytes[1] as u64) << 8) | ((bytes[2] as u64) << 16) | ((bytes[3] as u64) << 24) |
         ((bytes[4] as u64) << 32) | ((bytes[5] as u64) << 40) | ((bytes[6] as u64) << 48) | ((bytes[7] as u64) << 56)
     }
+
+    /// Generates an unbiased cryptographically secure uniform integer in `[0, bound)` (rejection sampling, zero modulo bias).
+    pub static fun nextBelow(bound: u64) throws(RandomError) -> u64
+    spec { effects io.rng, no_alloc, no_recursion; requires bound > 0; ensures result < bound } {
+        if bound == 1 { return 0 }
+        let threshold: u64 = (0 -% bound) % bound
+        var draw: u64 = try CSPRNG.nextU64()
+        while draw < threshold limit 128 {
+            draw = try CSPRNG.nextU64()
+        }
+        draw % bound
+    }
+
+    @inline(always)
+    private static fun hexNibble(_ v: u8) -> u8
+    spec { effects no_alloc, no_recursion } {
+        let n: u8 = v & 0x0F
+        n < 10 ? ('0' +% n) : ('a' +% (n -% 10))
+    }
+
+    /// Fills `out` (must have even length) with lowercase hexadecimal CSPRNG token characters (`out.count / 2` bytes of entropy).
+    pub static fun tokenHex(out: inout Span<u8>) throws(RandomError)
+    spec { effects io.rng, no_alloc, no_recursion } {
+        if (out.count & 1) != 0 { throw .entropyFailed }
+        if out.count == 0 { return }
+        var raw = Span<u8>(stack: 128)
+        var pos: usize = 0
+        while pos < out.count limit (out.count >> 8) +% 2 {
+            let remBytes: usize = (out.count -% pos) >> 1
+            let take: usize = remBytes > 128 ? 128 : remBytes
+            var slice: Span<u8> = raw[0..take]
+            try CSPRNG.fill(&slice)
+            for i in 0..take {
+                let b: u8 = slice[i]
+                out[pos +% (i << 1)] = CSPRNG.hexNibble(b >> 4)
+                out[pos +% (i << 1) +% 1] = CSPRNG.hexNibble(b)
+            }
+            pos +%= take << 1
+        }
+        for i in 0..128 { raw[i] = 0 }
+    }
 }
 
-test "CSPRNG.fill generates non-zero entropy bytes" {
-    var buffer = Span<u8>(capacity: 32)
-    var succeeded = false
+test "CSPRNG.fill arbitrary length (1024B), nextU64, nextBelow & tokenHex" {
+    var big = Span<u8>(stack: 1024)
+    var hex = Span<u8>(stack: 64)
+    var ok = false
     do {
-        try CSPRNG.fill(&buffer, length: 32)
-        var accumulator: u8 = 0
-        for index in 0..32 {
-            accumulator = accumulator | buffer[index]
+        try CSPRNG.fill(&big)
+        var acc0: u8 = 0
+        var acc1: u8 = 0
+        for i in 0..512 {
+            acc0 |= big[i]
+            acc1 |= big[512 +% i]
         }
-        let firstRandom: u64 = try CSPRNG.nextU64()
-        let secondRandom: u64 = try CSPRNG.nextU64()
-        succeeded = accumulator != 0 && firstRandom != secondRandom
+        let r1: u64 = try CSPRNG.nextU64()
+        let r2: u64 = try CSPRNG.nextU64()
+        let b: u64 = try CSPRNG.nextBelow(bound: 97)
+        try CSPRNG.tokenHex(&hex)
+        var hexValid = true
+        for i in 0..64 {
+            let c: u8 = hex[i]
+            if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) { hexValid = false }
+        }
+        ok = acc0 != 0 && acc1 != 0 && r1 != r2 && b < 97 && hexValid
     } catch _ {
-        succeeded = false
+        ok = false
     }
-    expect(succeeded)
+    expect(ok)
 }

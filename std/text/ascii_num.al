@@ -32,7 +32,17 @@ pub struct ParsedI64: Equatable, Hashable, Sendable {
     pub let overflowed: bool
 }
 
-/// Canonical overflow-checked ASCII decimal and hex parsers (`proven`, `no_alloc`, `no_recursion`).
+/// Result of parsing a finite decimal IEEE-754 `f64` literal (supports `-0.0`, fractional & `e`/`E` exponents).
+pub struct ParsedF64: Equatable, Sendable {
+    /// Parsed value when `valid == true` (`0.0` otherwise).
+    pub let value: f64
+    /// `true` iff `[start, end)` was a valid finite decimal float literal without overflow or trailing garbage.
+    pub let valid: bool
+    /// `true` iff the literal syntax was valid but magnitude overflowed IEEE-754 `f64` (`> 1.7976931348623157e308`).
+    pub let overflowed: bool
+}
+
+/// Canonical overflow-checked ASCII decimal, hex, and `f64` parsers (`proven`, `no_alloc`, `no_recursion`).
 pub struct AsciiNum: Sendable {
     /// Parses an unsigned decimal integer across `src[start..end)`. Fails closed on empty slice, non-digit, or `> u64.max`.
     @budget(maxTraps: 0, maxHeapAllocs: 0)
@@ -145,6 +155,132 @@ pub struct AsciiNum: Sendable {
             return ParsedU64(value: 0, valid: false, overflowed: true)
         }
         ParsedU64(value: acc, valid: true, overflowed: false)
+    }
+
+    private static fun parseExpPart(_ src: Span<u8>, start: usize, end: usize, okOut: inout Span<u8>) -> i64
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= end && end <= src.count && okOut.count >= 1
+    } {
+        var p: usize = start
+        var neg = false
+        if p < end && (src[p] == '-' || src[p] == '+') {
+            neg = src[p] == '-'
+            p +%= 1
+        }
+        if p >= end {
+            okOut[0] = 0
+            return 0
+        }
+        var e: i64 = 0
+        for i in p..end {
+            let c: u8 = src[i]
+            if c < '0' || c > '9' {
+                okOut[0] = 0
+                return 0
+            }
+            if e < 10_000 { e = e *% 10 +% ((c -% '0') as i64) }
+        }
+        okOut[0] = 1
+        neg ? (0 -% e) : e
+    }
+
+    private static fun pow10Step(bit: u32) -> f64
+    spec { effects no_alloc, no_recursion } {
+        switch bit {
+            case 0 { 1.0e1 }
+            case 1 { 1.0e2 }
+            case 2 { 1.0e4 }
+            case 3 { 1.0e8 }
+            case 4 { 1.0e16 }
+            case 5 { 1.0e32 }
+            case 6 { 1.0e64 }
+            case 7 { 1.0e128 }
+            default { 1.0e256 }
+        }
+    }
+
+    private static fun scaleF64Pow10(_ val: f64, exp10: i64) -> f64
+    spec { effects no_alloc, no_recursion } {
+        if val == 0.0 || exp10 == 0 { return val }
+        if exp10 > 340 { return val * 1.0e308 * 1.0e308 }
+        if exp10 < -350 { return 0.0 }
+        var cur: f64 = val
+        var rem: i64 = exp10 > 0 ? exp10 : (0 -% exp10)
+        if rem > 300 {
+            cur = exp10 > 0 ? (cur * 1.0e256) : (cur / 1.0e256)
+            rem -%= 256
+        }
+        for b in 0..9 {
+            if ((rem >> (b as i64)) & 1) != 0 {
+                let f: f64 = AsciiNum.pow10Step(b as u32)
+                cur = exp10 > 0 ? (cur * f) : (cur / f)
+            }
+        }
+        cur
+    }
+
+    private static fun scanF64Mantissa(_ src: Span<u8>, start: usize, end: usize, st: inout Span<i64>) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= end && end <= src.count && st.count >= 4
+    } {
+        // st[0]=exp10, st[1]=digitsSeen, st[2]=badSyntax, st[3]=expPos (0 if none)
+        var mant: u64 = 0
+        var sigDigits: usize = 0
+        var seenDot = false
+        for i in start..end {
+            let c: u8 = src[i]
+            if c == 'e' || c == 'E' {
+                st[3] = (i +% 1) as i64
+                return mant
+            }
+            if c == '.' {
+                if seenDot { st[2] = 1
+                    return 0 }
+                seenDot = true
+            } else if c >= '0' && c <= '9' {
+                st[1] +%= 1
+                if sigDigits < 19 {
+                    mant = mant *% 10 +% ((c -% '0') as u64)
+                    if mant != 0 { sigDigits +%= 1 }
+                    if seenDot { st[0] -%= 1 }
+                } else if !seenDot { st[0] +%= 1 }
+            } else {
+                st[2] = 1
+                return 0
+            }
+        }
+        mant
+    }
+
+    /// Parses a finite decimal `f64` across `src[start..end)` (`[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?`).
+    /// Preserves `-0.0` sign bit; fails closed on `NaN`/`Inf` strings, overflow, empty slice, or trailing garbage.
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
+    pub static fun parseF64Checked(_ src: Span<u8>, start: usize, end: usize) -> ParsedF64
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= end && end <= src.count && end <= 1_000_000
+    } {
+        if start >= end { return ParsedF64(value: 0.0, valid: false, overflowed: false) }
+        var pos: usize = start
+        var neg = false
+        if src[pos] == '-' { neg = true
+            pos +%= 1 }
+        else if src[pos] == '+' { pos +%= 1 }
+        if pos >= end { return ParsedF64(value: 0.0, valid: false, overflowed: false) }
+        var st = Span<i64>(stack: 4)
+        let mant: u64 = AsciiNum.scanF64Mantissa(src, start: pos, end: end, &st)
+        if st[2] != 0 || st[1] == 0 { return ParsedF64(value: 0.0, valid: false, overflowed: false) }
+        if st[3] > 0 {
+            var okE = Span<u8>(stack: 1)
+            st[0] +%= AsciiNum.parseExpPart(src, start: st[3] as usize, end: end, &okE)
+            if okE[0] == 0 { return ParsedF64(value: 0.0, valid: false, overflowed: false) }
+        }
+        let mag: f64 = AsciiNum.scaleF64Pow10(mant as f64, exp10: st[0])
+        if (mag - mag) != 0.0 { return ParsedF64(value: 0.0, valid: false, overflowed: true) }
+        let signed: f64 = neg ? Math.bitsToF64(Math.f64ToBits(mag) | 0x8000_0000_0000_0000) : mag
+        ParsedF64(value: signed, valid: true, overflowed: false)
     }
 }
 

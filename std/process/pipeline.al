@@ -1,395 +1,465 @@
-/// `al.std.process.pipeline` — Multi-stage subprocess pipelines (`a | b`) built on `posix_spawn(2)`.
-///
-/// Wires stage-1 `stdout` directly into stage-2 `stdin` via a kernel `pipe(2)` with `FD_CLOEXEC`,
-/// spawns both stages without `fork()`, drains stage-2 `stdout` + `stderr` concurrently via `poll(2)`,
-/// and reaps both children cleanly with process-group timeout teardown.
+/// `al.std.process.pipeline` — Zero-shell N-stage (`1..16`) kernel subprocess pipelines (`a | b | c | ...`)
+/// built on `posix_spawn(2)`, atomic `O_CLOEXEC` kernel pipes, per-stage `stderr` capture, and `pipefail`.
 ///
 /// ```al
-/// let msg: Str = "hello"
-/// let a1: Span<u64> = [msg as u64]
-/// let lo: Str = "a-z"
-/// let hi: Str = "A-Z"
-/// let a2: Span<u64> = [lo as u64, hi as u64]
-/// let ok: bool = do {
-///     let out: PipelineOutput = try ProcessPipeline.pipe2(exe1: "/bin/echo", args1: a1, exe2: "/usr/bin/tr", args2: a2)
-///     out.succeeded && out.stdout() == "HELLO\n"
-/// } catch _ {
-///     false
-/// }
-/// ok
+/// var p = Pipeline()
+/// var c1 = Command("echo")
+/// c1.arg("hello")
+/// var c2 = Command("tr")
+/// c2.arg("a-z")
+/// c2.arg("A-Z")
+/// p.add(c1)
+/// p.add(c2)
+/// let res: PipelineOutput = try p.run()
+/// res.succeeded && res.stdout().count == 6
 /// ```
 proven mod al.std.process.pipeline
 
 use al.std.bench.clock
+use al.std.collections.array
+use al.std.process.command
 use al.std.process.posix
-use al.std.process.process
 use al.std.process.types
 use al.std.text.string
 use al.std.text.substring
 
-/// Linear RAII result of a two-stage pipeline (`stage1 | stage2`).
+/// Linear RAII output of a completed N-stage kernel pipeline (`pipefail` semantics across all stages).
 pub linear struct PipelineOutput {
-    /// Exit status of stage 1 (`producer`).
     pub let firstExit: ProcessExit
-    /// Exit status of stage 2 (`consumer`).
     pub let secondExit: ProcessExit
-    /// Captured stdout of stage 2.
+    pub let stageCount: usize
+    pub let allSucceeded: bool
     pub var stdoutBuf: String
-    /// Captured stderr of stage 2.
     pub var stderrBuf: String
+    pub let elapsedNs: u64
 
-    /// Borrowed `Substring` view of final pipeline stdout.
+    /// Borrowed `Substring` view of captured final-stage `stdout`.
     pub fun stdout() -> Substring { self.stdoutBuf.asSubstring() }
-
-    /// Borrowed `Substring` view of final pipeline stderr.
+    /// Borrowed `Substring` view of captured combined `stderr` from all stages.
     pub fun stderr() -> Substring { self.stderrBuf.asSubstring() }
+    /// `true` iff ALL stages exited cleanly with status `0` (`pipefail` semantics) and did not time out.
+    pub var succeeded: bool { self.allSucceeded }
 
-    /// `true` iff BOTH stages exited cleanly with status `0` (`set -o pipefail` semantics).
-    pub var succeeded: bool { self.firstExit.succeeded && self.secondExit.succeeded }
-
-    /// Releases both captured output buffers.
+    /// Consumes and releases heap memory held by the captured stdout and stderr buffers.
     pub consuming fun release() {
         self.stdoutBuf.release()
         self.stderrBuf.release()
     }
 }
 
-/// Safe shell-free subprocess pipeline runner (`set -o pipefail` semantics).
-pub struct ProcessPipeline: Sendable {
-    private static fun rawRead(_ fd: i32, _ buf: Str, _ len: usize) -> i64 {
-        if Target.arch == .wasm32 { return -1 }
-        switch Target.os { case .macOS, .iOS, .linux { read(fd, buf, len) } }
+/// Linear RAII zero-shell N-stage (`1..16`) kernel pipeline builder (`Command | Command | ...`).
+pub linear struct Pipeline {
+    pub var bytes: String
+    pub var argOffsets: Array<usize>
+    pub var envOffsets: Array<usize>
+    pub var stageMeta: Array<usize>
+    pub var stageCount: usize
+    pub var limits: ProcessLimits
+    pub var validationErr: u8
+
+    /// Creates an empty N-stage `Pipeline` with safe default `ProcessLimits`.
+    pub init() {
+        Pipeline(bytes: String(capacity: 256), argOffsets: Array<usize>(capacity: 16), envOffsets: Array<usize>(capacity: 8), stageMeta: Array<usize>(capacity: 32), stageCount: 0, limits: ProcessLimits.defaults(), validationErr: 0)
+    }
+    /// Sets the pipeline wall-clock timeout in milliseconds (`<= 3_600_000`).
+    pub mutating fun timeoutMs(_ ms: u64) {
+        self.limits = ProcessLimits.clamped(maxOutputBytes: self.limits.maxOutputBytes, timeoutMs: ms, killGraceMs: self.limits.killGraceMs, newProcessGroup: self.limits.newProcessGroup, envPolicy: self.limits.envPolicy)
+    }
+    /// Sets the maximum captured bytes per stream (`[64, 67_108_864]`).
+    pub mutating fun maxOutputBytes(_ bytes: usize) {
+        self.limits = ProcessLimits.clamped(maxOutputBytes: bytes, timeoutMs: self.limits.timeoutMs, killGraceMs: self.limits.killGraceMs, newProcessGroup: self.limits.newProcessGroup, envPolicy: self.limits.envPolicy)
     }
 
-    private static fun rawPoll(_ fds: Str, _ nfds: u32, _ timeoutMs: i32) -> i32 {
-        if Target.arch == .wasm32 { return -1 }
-        switch Target.os { case .macOS, .iOS, .linux { poll(fds, nfds, timeoutMs) } }
-    }
-
-    private static fun rawWaitpid(_ pid: i32, _ statusOut: Str, _ options: i32) -> i32 {
-        if Target.arch == .wasm32 { return -1 }
-        switch Target.os { case .macOS, .iOS, .linux { waitpid(pid, statusOut, options) } }
-    }
-
-    private static fun rawUsleep(_ usec: u32) {
-        if Target.arch == .wasm32 { return }
-        let _sl: i32 = switch Target.os { case .macOS, .iOS, .linux { usleep(usec) } }
-    }
-
-    private static fun makeArgv(_ exe: Str, _ args: Span<u64>, outArgv: inout Span<u64>)
-    spec { requires outArgv.count >= args.count + 2 } {
-        outArgv[0] = exe as u64
-        for i in 0..args.count {
-            outArgv[i +% 1] = args[i]
-        }
-        outArgv[args.count +% 1] = 0
-    }
-
-    private static fun buildMinimalEnv(_ policy: EnvPolicy, outEnv: inout Span<u64>)
-    spec { requires outEnv.count >= 4 } {
-        if policy == .cleared {
-            outEnv[0] = 0
+    /// Copies a validated `Command` into the next stage slot (`<= 16` stages).
+    pub mutating fun add(_ cmd: Command) {
+        if cmd.validationErr != 0 {
+            if self.validationErr == 0 { self.validationErr = cmd.validationErr }
             return
         }
-        let pathEnv: Str = "PATH=/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-        let lcEnv: Str = "LC_ALL=C"
-        outEnv[0] = pathEnv as u64
-        outEnv[1] = lcEnv as u64
-        outEnv[2] = 0
-    }
-
-    private static fun closeAll(_ a: Span<i32>, _ b: Span<i32>, _ c: Span<i32>)
-    spec { effects io.process } {
-        ProcessPosix.closeIfOpen(a[0])
-        ProcessPosix.closeIfOpen(a[1])
-        ProcessPosix.closeIfOpen(b[0])
-        ProcessPosix.closeIfOpen(b[1])
-        ProcessPosix.closeIfOpen(c[0])
-        ProcessPosix.closeIfOpen(c[1])
-    }
-
-    private static fun drainPipeFd(_ fd: i32, buf: inout String, maxBytes: usize, truncated: inout bool, scratch: inout Span<u8>) -> bool {
-        var eof = false
-        for _ in 0..64 {
-            let n: i64 = ProcessPipeline.rawRead(fd, scratch.ptr, scratch.count)
-            if n > 0 {
-                let got = n as usize
-                let cur: usize = buf.count
-                if cur < maxBytes {
-                    let room: usize = maxBytes -% cur
-                    let take: usize = got <= room ? got : room
-                    buf.appendBytes(scratch[0..take])
-                    if got > room {
-                        truncated = true
-                    }
-                } else {
-                    truncated = true
-                }
-            } else if n == 0 {
-                eof = true
-                break
-            } else {
-                break
-            }
-        }
-        eof
-    }
-
-    private static fun pollOne(fd: inout i32, revents: i16, buf: inout String, maxBytes: usize, truncated: inout bool, scratch: inout Span<u8>)
-    spec { effects io.process } {
-        if fd < 0 {
+        if self.stageCount >= 16 {
+            if self.validationErr == 0 { self.validationErr = 3 }
             return
         }
-        let readable: i16 = ProcessPosix.pollIn | ProcessPosix.pollHup | ProcessPosix.pollErr
-        if (revents & readable) != 0 {
-            if ProcessPipeline.drainPipeFd(fd, &buf, maxBytes: maxBytes, &truncated, &scratch) {
-                ProcessPosix.closeIfOpen(fd)
-                fd = -1
-            }
-        } else if (revents & ProcessPosix.pollNval) != 0 {
-            fd = -1
+        let baseOff: usize = self.bytes.count
+        let cmdSub: Substring = cmd.bytes.asSubstring()
+        if cmdSub.count > 0 && cmdSub.address != 0 {
+            self.bytes.appendBytes(unsafe { Span(cmdSub.address as *u8, count: cmdSub.count) })
         }
+        let argStart: usize = self.argOffsets.count
+        for j in 0..cmd.argOffsets.count { self.argOffsets.append(baseOff +% cmd.argOffsets[j]) }
+        let envStart: usize = self.envOffsets.count
+        for k in 0..cmd.envOffsets.count { self.envOffsets.append(baseOff +% cmd.envOffsets[k]) }
+        self.stageMeta.append(baseOff)
+        self.stageMeta.append(argStart)
+        self.stageMeta.append(cmd.argOffsets.count)
+        self.stageMeta.append(envStart)
+        self.stageMeta.append(cmd.envOffsets.count)
+        self.stageMeta.append(cmd.cwdOffset > 0 ? (baseOff +% cmd.cwdOffset) : 0)
+        self.stageMeta.append(cmd.limits.envPolicy.rawValue as usize)
+        self.stageCount +%= 1
     }
 
-    private static fun reapWait(_ pid: i32, statusBuf: inout Span<u32>, done: inout bool) {
-        if done {
-            return
-        }
-        let wr: i32 = ProcessPipeline.rawWaitpid(pid, statusBuf.ptr, ProcessPosix.wNoHang)
-        if wr == pid || wr < 0 {
-            done = true
-            if wr < 0 {
-                statusBuf[0] = 0
-            }
-        }
+    /// Consumes and releases all heap memory held by the `Pipeline` builder.
+    pub consuming fun release() {
+        self.bytes.release()
+        self.argOffsets.release()
+        self.envOffsets.release()
+        self.stageMeta.release()
     }
 
-    private static fun enforcePipeTimeout(
-        pid1: i32, pid2: i32, now: u64, deadlineNs: u64, limits: ProcessLimits,
-        done1: bool, done2: bool, timedOut: inout bool, outFd: inout i32, errFd: inout i32
-    )
-    spec { effects io.process } {
-        if limits.timeoutMs == 0 || now < deadlineNs || (done1 && done2) {
-            return
-        }
-        timedOut = true
-        ProcessPosix.signalProcess(pid1, sig: ProcessPosix.sigKill, isolated: limits.newProcessGroup)
-        ProcessPosix.signalProcess(pid2, sig: ProcessPosix.sigKill, isolated: limits.newProcessGroup)
-        ProcessPosix.closeIfOpen(outFd)
-        ProcessPosix.closeIfOpen(errFd)
-        outFd = -1
-        errFd = -1
+    private fun fillStageArgv(stage: usize, argvOut: inout Span<u64>) -> Str
+    spec { effects no_alloc, no_recursion; requires argvOut.count >= 258 } {
+        let m: usize = stage *% 7
+        let base: u64 = self.bytes.asSubstring().address
+        let exePtr: u64 = base +% (self.stageMeta[m] as u64)
+        let argStart: usize = self.stageMeta[m +% 1]
+        let argCnt: usize = self.stageMeta[m +% 2] <= 256 ? self.stageMeta[m +% 2] : 256
+        argvOut[0] = exePtr
+        for i in 0..argCnt { argvOut[i +% 1] = base +% (self.argOffsets[argStart +% i] as u64) }
+        argvOut[argCnt +% 1] = 0
+        exePtr as Str
     }
 
-    private static fun pollTwoStreams(
-        outFd: inout i32, errFd: inout i32, now: u64, deadlineNs: u64, limits: ProcessLimits,
-        outBuf: inout String, errBuf: inout String, truncated: inout bool,
-        scratch: inout Span<u8>, pfds: inout Span<u64>
-    )
-    spec { effects io.process } {
-        if outFd < 0 && errFd < 0 {
-            return
+    private fun fillStageEnvp(stage: usize, envpOut: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires envpOut.count >= 72 } {
+        let m: usize = stage *% 7
+        let envStart: usize = self.stageMeta[m +% 3]
+        let envCnt: usize = self.stageMeta[m +% 4] <= 64 ? self.stageMeta[m +% 4] : 64
+        var pos: usize = 0
+        if self.stageMeta[m +% 6] == 0 {
+            let p: Str = "PATH=/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin"
+            let lang: Str = "LANG=C.UTF-8"
+            let lc: Str = "LC_ALL=C.UTF-8"
+            envpOut[0] = p as u64
+            envpOut[1] = lang as u64
+            envpOut[2] = lc as u64
+            pos = 3
         }
-        pfds[0] = ProcessPosix.packPollFd(fd: outFd, events: ProcessPosix.pollIn)
-        pfds[1] = ProcessPosix.packPollFd(fd: errFd, events: ProcessPosix.pollIn)
-        let slice: i32 = ProcessValidate.nextPollSliceMs(nowNs: now, deadlineNs: deadlineNs, hasDeadline: limits.timeoutMs > 0)
-        let _pr: i32 = ProcessPipeline.rawPoll(pfds.ptr, 2, slice)
-        ProcessPipeline.pollOne(&outFd, revents: ProcessPosix.pollRevents(pfds[0]), &outBuf, maxBytes: limits.maxOutputBytes, &truncated, &scratch)
-        ProcessPipeline.pollOne(&errFd, revents: ProcessPosix.pollRevents(pfds[1]), &errBuf, maxBytes: limits.maxOutputBytes, &truncated, &scratch)
+        let base: u64 = self.bytes.asSubstring().address
+        for i in 0..envCnt { envpOut[pos +% i] = base +% (self.envOffsets[envStart +% i] as u64) }
+        envpOut[pos +% envCnt] = 0
     }
 
-    private static fun finishReap(
-        pid1: i32, pid2: i32, done1: bool, done2: bool,
-        outFd: i32, errFd: i32, timedOut: bool, truncated: bool,
-        st1: inout Span<u32>, st2: inout Span<u32>
-    ) -> u32
-    spec { effects io.process } {
-        if !done1 {
-            let _w1: i32 = ProcessPipeline.rawWaitpid(pid1, st1.ptr, 0)
-        }
-        if !done2 {
-            let _w2: i32 = ProcessPipeline.rawWaitpid(pid2, st2.ptr, 0)
-        }
-        ProcessPosix.closeIfOpen(outFd)
-        ProcessPosix.closeIfOpen(errFd)
-        let f0: u32 = timedOut ? 1 : 0
-        let f1: u32 = truncated ? 2 : 0
-        f0 | f1
+    private fun stageCwd(stage: usize) -> Str
+    spec { effects no_alloc, no_recursion } {
+        let cwdOff: usize = self.stageMeta[stage *% 7 +% 5]
+        if cwdOff == 0 || cwdOff >= self.bytes.count { return "" }
+        let base: u64 = self.bytes.asSubstring().address
+        base != 0 ? ((base +% (cwdOff as u64)) as Str) : ""
     }
 
-    private static fun collectTwo(
-        pid1: i32,
-        pid2: i32,
-        outFd0: i32,
-        errFd0: i32,
-        limits: ProcessLimits,
-        startNs: u64,
-        outBuf: inout String,
-        errBuf: inout String,
-        st1: inout Span<u32>,
-        st2: inout Span<u32>
-    ) -> u32
-    spec { effects io.process } {
-        var outFd: i32 = outFd0
-        var errFd: i32 = errFd0
-        var scratch = Span<u8>(stack: 4096)
-        var pfds = Span<u64>(stack: 2)
-        var done1 = false
-        var done2 = false
-        var timedOut = false
-        var truncated = false
-        let deadlineNs: u64 = startNs +% (limits.timeoutMs *% 1_000_000)
-
-        for _ in 0..2_000_000 {
-            let allClosed: bool = outFd < 0 && errFd < 0
-            if allClosed && done1 && done2 {
-                break
-            }
-            let now: u64 = BenchClock.nowNanoseconds()
-            ProcessPipeline.enforcePipeTimeout(
-                pid1: pid1, pid2: pid2, now: now, deadlineNs: deadlineNs, limits: limits,
-                done1: done1, done2: done2, &timedOut, &outFd, &errFd
-            )
-            ProcessPipeline.pollTwoStreams(&outFd, &errFd, now: now, deadlineNs: deadlineNs, limits: limits, &outBuf, &errBuf, &truncated, &scratch, &pfds)
-            ProcessPipeline.reapWait(pid1, &st1, &done1)
-            ProcessPipeline.reapWait(pid2, &st2, &done2)
-            if allClosed && (!done1 || !done2) {
-                ProcessPipeline.rawUsleep(1_000)
-            }
-        }
-        ProcessPipeline.finishReap(
-            pid1: pid1, pid2: pid2, done1: done1, done2: done2,
-            outFd: outFd, errFd: errFd, timedOut: timedOut, truncated: truncated, &st1, &st2
-        )
-    }
-
-    private static fun spawnPair(
-        exe1: Str, _ argv1: Span<u64>,
-        exe2: Str, _ argv2: Span<u64>,
-        _ envp: Span<u64>,
-        _ midPipe: Span<i32>, _ outPipe: Span<i32>, _ errPipe: Span<i32>,
-        newProcessGroup: bool,
-        pid1: inout Span<i32>,
-        pid2: inout Span<i32>
+    private fun spawnAllStages(
+        outPipe: Span<i32>, errPipe: Span<i32>, pids: inout Span<i32>, spawnedOut: inout Span<usize>
     ) -> bool
-    spec { effects io.process } {
-        let rc1: i32 = ProcessPosix.spawnWired(
-            exe1, argv1, envp,
-            stdinReadFd: -1, stdinWriteFd: -1,
-            stdoutReadFd: midPipe[0], stdoutWriteFd: midPipe[1],
-            stderrReadFd: -1, stderrWriteFd: -1,
-            newProcessGroup: newProcessGroup, &pid1
-        )
-        let rc2: i32 = rc1 == 0
-            ? ProcessPosix.spawnWired(
-                exe2, argv2, envp,
-                stdinReadFd: midPipe[0], stdinWriteFd: midPipe[1],
-                stdoutReadFd: outPipe[0], stdoutWriteFd: outPipe[1],
+    spec { effects io.process; requires outPipe.count >= 2 && errPipe.count >= 2 && pids.count >= 16 && spawnedOut.count >= 1 } {
+        var prevReadFd: i32 = -1
+        var argv = Span<u64>(stack: 258)
+        var envp = Span<u64>(stack: 72)
+        var pidBox = Span<i32>(stack: 1)
+        var linkP = Span<i32>(stack: 2)
+        spawnedOut[0] = 0
+        for s in 0..self.stageCount {
+            let isLast: bool = s +% 1 == self.stageCount
+            linkP[0] = -1
+            linkP[1] = -1
+            if !isLast && !ProcessPosix.openPipe(&linkP, nonBlockRead: false, nonBlockWrite: false) {
+                ProcessPosix.closeIfOpen(prevReadFd)
+                return false
+            }
+            let exe: Str = self.fillStageArgv(s, &argv)
+            self.fillStageEnvp(s, &envp)
+            let rc: i32 = ProcessPosix.spawnWiredInDir(
+                exe, argv, envp, self.stageCwd(s),
+                stdinReadFd: prevReadFd, stdinWriteFd: -1,
+                stdoutReadFd: isLast ? outPipe[0] : linkP[0], stdoutWriteFd: isLast ? outPipe[1] : linkP[1],
                 stderrReadFd: errPipe[0], stderrWriteFd: errPipe[1],
-                newProcessGroup: newProcessGroup, &pid2
+                newProcessGroup: self.limits.newProcessGroup, &pidBox
             )
-            : -1
-        ProcessPosix.closeIfOpen(midPipe[0])
-        ProcessPosix.closeIfOpen(midPipe[1])
-        ProcessPosix.closeIfOpen(outPipe[1])
-        ProcessPosix.closeIfOpen(errPipe[1])
-        if rc1 == 0 && rc2 == 0 {
-            return true
+            ProcessPosix.closeIfOpen(prevReadFd)
+            if !isLast { ProcessPosix.closeIfOpen(linkP[1]) }
+            if rc != 0 {
+                if !isLast { ProcessPosix.closeIfOpen(linkP[0]) }
+                return false
+            }
+            pids[s] = pidBox[0]
+            spawnedOut[0] +%= 1
+            prevReadFd = isLast ? -1 : linkP[0]
         }
-        ProcessPosix.closeIfOpen(outPipe[0])
-        ProcessPosix.closeIfOpen(errPipe[0])
-        if rc1 == 0 {
-            ProcessPosix.signalProcess(pid1[0], sig: ProcessPosix.sigKill, isolated: newProcessGroup)
-            var dummy = Span<u32>(stack: 2)
-            let _w: i32 = ProcessPipeline.rawWaitpid(pid1[0], dummy.ptr, 0)
-        }
-        false
+        ProcessPosix.closeIfOpen(prevReadFd)
+        true
     }
 
-    /// Runs `exe1(args1) | exe2(args2)` connected directly via a kernel pipe (zero shell).
-    pub static fun pipe2(
-        exe1: Str, args1: Span<u64>,
-        exe2: Str, args2: Span<u64>,
-        limits: ProcessLimits = ProcessLimits.defaults()
-    ) throws(ProcessError) -> PipelineOutput
+    /// Executes all `1..16` stages concurrently over direct kernel pipes, capturing final stdout & combined stderr.
+    pub fun run() throws(ProcessError) -> PipelineOutput
     spec { effects io.process } {
-        if Target.arch == .wasm32 {
-            throw .spawnFailed
-        }
-        if Substring.fromCString(exe1).isEmpty || Substring.fromCString(exe2).isEmpty {
-            throw .emptyExecutable
-        }
-        var argv1 = Span<u64>(capacity: args1.count +% 2)
-        var argv2 = Span<u64>(capacity: args2.count +% 2)
-        ProcessPipeline.makeArgv(exe1, args1, &argv1)
-        ProcessPipeline.makeArgv(exe2, args2, &argv2)
-        var envp = Span<u64>(stack: 4)
-        ProcessPipeline.buildMinimalEnv(limits.envPolicy, &envp)
-
-        var midPipe: Span<i32> = [-1, -1]
-        var outPipe: Span<i32> = [-1, -1]
-        var errPipe: Span<i32> = [-1, -1]
-        let okPipes: bool = ProcessPosix.openCloexecPipe(&midPipe, nonBlockRead: false)
-            && ProcessPosix.openCloexecPipe(&outPipe, nonBlockRead: true)
-            && ProcessPosix.openCloexecPipe(&errPipe, nonBlockRead: true)
-        if !okPipes {
-            ProcessPipeline.closeAll(midPipe, outPipe, errPipe)
+        if self.validationErr == 1 { throw .invalidArg }
+        if self.validationErr == 2 { throw .invalidEnv }
+        if self.validationErr == 3 { throw .tooManyArgs }
+        guard self.stageCount >= 1 && self.stageCount <= 16 else { throw .invalidArg }
+        let t0: u64 = BenchClock.nowNanoseconds()
+        var outPipe = Span<i32>(stack: 2)
+        var errPipe = Span<i32>(stack: 2)
+        if !ProcessPosix.openPipe(&outPipe, nonBlockRead: true, nonBlockWrite: false)
+            || !ProcessPosix.openPipe(&errPipe, nonBlockRead: true, nonBlockWrite: false) {
+            ProcessPosix.closeIfOpen(outPipe[0])
+            ProcessPosix.closeIfOpen(outPipe[1])
+            ProcessPosix.closeIfOpen(errPipe[0])
+            ProcessPosix.closeIfOpen(errPipe[1])
             throw .pipeFailed
         }
-
-        var pid1 = Span<i32>(stack: 2)
-        var pid2 = Span<i32>(stack: 2)
-        let t0: u64 = BenchClock.nowNanoseconds()
-        if !ProcessPipeline.spawnPair(exe1, argv1, exe2, argv2, envp, midPipe, outPipe, errPipe, newProcessGroup: limits.newProcessGroup, &pid1, &pid2) {
+        var pids = Span<i32>(stack: 16)
+        var spawned = Span<usize>(stack: 1)
+        let okSpawn: bool = self.spawnAllStages(outPipe, errPipe, &pids, &spawned)
+        ProcessPosix.closeIfOpen(outPipe[1])
+        ProcessPosix.closeIfOpen(errPipe[1])
+        if !okSpawn {
+            ProcessPipeline.abortSpawned(pids, count: spawned[0], isolated: self.limits.newProcessGroup)
+            ProcessPosix.closeIfOpen(outPipe[0])
+            ProcessPosix.closeIfOpen(errPipe[0])
             throw .spawnFailed
         }
-
-        var outBuf = String(capacity: 256)
-        var errBuf = String(capacity: 128)
-        var st1 = Span<u32>(stack: 2)
-        var st2 = Span<u32>(stack: 2)
-        let flags: u32 = ProcessPipeline.collectTwo(
-            pid1: pid1[0], pid2: pid2[0], outFd0: outPipe[0], errFd0: errPipe[0],
-            limits: limits, startNs: t0, &outBuf, &errBuf, &st1, &st2
-        )
-        let timedOut: bool = (flags & 1) != 0
-        let truncated: bool = (flags & 2) != 0
-        PipelineOutput(
-            firstExit: ProcessExit.fromWaitStatus(st1[0], timedOut: timedOut),
-            secondExit: ProcessExit.fromWaitStatus(st2[0], timedOut: timedOut, truncated: truncated),
-            stdoutBuf: consume outBuf,
-            stderrBuf: consume errBuf
-        )
+        var outBuf = String(capacity: 4096)
+        var errBuf = String(capacity: 512)
+        var exits = Span<i32>(stack: 16)
+        var flags = Span<u8>(stack: 2)
+        ProcessPipeline.drainAndReapN(pids, count: self.stageCount, outReadFd: outPipe[0], errReadFd: errPipe[0], self.limits, startNs: t0, &outBuf, &errBuf, &exits, &flags)
+        ProcessPipeline.buildOutput(count: self.stageCount, exits, timedOut: flags[0] != 0, truncated: flags[1] != 0, outBuf: consume outBuf, errBuf: consume errBuf, elapsedNs: BenchClock.nowNanoseconds() -% t0)
     }
 }
 
-suite "std.process.pipeline — Zero-Shell Kernel Pipe2 Execution" {
-    throws test "pipes /bin/echo into /usr/bin/tr without invoking a shell" {
-        let msg: Str = "hello al pipeline"
-        let a1: Span<u64> = [msg as u64]
-        let lower: Str = "a-z"
-        let upper: Str = "A-Z"
-        let a2: Span<u64> = [lower as u64, upper as u64]
-        let res: PipelineOutput = try ProcessPipeline.pipe2(exe1: "/bin/echo", args1: a1, exe2: "/usr/bin/tr", args2: a2)
-        expect(res.succeeded)
-        expect(res.firstExit.succeeded && res.secondExit.succeeded)
-        expect(res.stdout() == "HELLO AL PIPELINE\n")
-        expect(res.stderr().isEmpty)
+/// Low-level N-stage kernel pipeline helper & 2-stage convenience runner (`ProcessPipeline.pipe2`).
+pub struct ProcessPipeline: Sendable {
+    private static let readChunkBytes: usize = 65_536
+
+    pub static fun abortSpawned(_ pids: Span<i32>, count: usize, isolated: bool)
+    spec { effects io.process; requires count <= pids.count && count <= 16 } {
+        var st = Span<i32>(stack: 1)
+        for i in 0..count {
+            if pids[i] > 0 {
+                ProcessPosix.signalProcess(pids[i], sig: ProcessPosix.sigKill, isolated: isolated)
+                let _w: i32 = ProcessPosix.rawWaitpid(pids[i], st.ptr, 0)
+            }
+        }
     }
 
-    throws test "enforces pipefail semantics when stage 1 fails & rejects empty executables" {
-        var emptyArgs = Span<u64>(stack: 1)
-        let noArgs: Span<u64> = emptyArgs[0..0]
-        let failPipe: PipelineOutput = try ProcessPipeline.pipe2(
-            exe1: "/usr/bin/false", args1: noArgs,
-            exe2: "/bin/cat", args2: noArgs
-        )
-        expect(!failPipe.succeeded && !failPipe.firstExit.succeeded && failPipe.secondExit.succeeded)
+    private static fun drainFd(
+        _ fd: i32, maxBytes: usize, scratch: inout Span<u8>, dst: inout String, truncated: inout Span<u8>, closed: inout Span<u8>
+    )
+    spec { effects io.process; requires scratch.count >= 65_536 && truncated.count >= 1 && closed.count >= 1 } {
+        var rIdx: usize = 0
+        while rIdx < 32 limit 32 {
+            let n: i64 = ProcessPosix.rawRead(fd, scratch.ptr, ProcessPipeline.readChunkBytes)
+            if n > 0 {
+                let got = n as usize
+                if dst.count < maxBytes {
+                    let room: usize = maxBytes -% dst.count
+                    let take: usize = got <= room ? got : room
+                    dst.appendBytes(scratch[0..take])
+                    if take < got { truncated[0] = 1 }
+                } else { truncated[0] = 1 }
+                rIdx +%= 1
+                continue
+            }
+            if n == 0 { closed[0] = 1 }
+            break
+        }
+    }
 
-        let rejectedEmpty: bool = do {
-            let _r: PipelineOutput = try ProcessPipeline.pipe2(exe1: "", args1: noArgs, exe2: "/bin/cat", args2: noArgs)
-            false
-        } catch _ { true }
-        expect(rejectedEmpty)
+    private static fun enforcePipeTimeoutN(
+        _ pids: Span<i32>, count: usize, nowNs: u64, deadlineNs: u64, hasDl: bool, _ limits: ProcessLimits, killSt: inout Span<u64>
+    )
+    spec { effects io.process; requires count <= pids.count && count <= 16 && killSt.count >= 3 } {
+        if !hasDl || nowNs < deadlineNs { return }
+        if killSt[0] == 0 {
+            killSt[0] = 1
+            killSt[1] = nowNs +% (limits.killGraceMs *% 1_000_000)
+            for i in 0..count { ProcessPosix.signalProcess(pids[i], sig: ProcessPosix.sigTerm, isolated: limits.newProcessGroup) }
+            return
+        }
+        if killSt[2] == 0 && nowNs >= killSt[1] {
+            killSt[2] = 1
+            for i in 0..count { ProcessPosix.signalProcess(pids[i], sig: ProcessPosix.sigKill, isolated: limits.newProcessGroup) }
+        }
+    }
+
+    private static fun reapStages(_ pids: Span<i32>, count: usize, reapedMask: inout Span<u8>, exits: inout Span<i32>) -> i32
+    spec { effects io.process; requires count <= pids.count && count <= 16 && reapedMask.count >= 16 && exits.count >= 16 } {
+        var st = Span<i32>(stack: 1)
+        var firstAlive: i32 = 0
+        for i in 0..count {
+            if reapedMask[i] != 0 { continue }
+            let wr: i32 = ProcessPosix.rawWaitpid(pids[i], st.ptr, ProcessPosix.wNoHang)
+            if wr == pids[i] {
+                exits[i] = st[0]
+                reapedMask[i] = 1
+            } else if firstAlive == 0 {
+                firstAlive = pids[i]
+            }
+        }
+        firstAlive
+    }
+
+    private static fun drainPolledStream(
+        rev: i16, fdBox: inout Span<i32>, maxBytes: usize, scratch: inout Span<u8>, dst: inout String, trunc: inout Span<u8>
+    )
+    spec { effects io.process; requires fdBox.count >= 1 && scratch.count >= 65_536 && trunc.count >= 1 } {
+        if fdBox[0] < 0 { return }
+        var closed = Span<u8>(stack: 1)
+        ProcessPipeline.drainFd(fdBox[0], maxBytes: maxBytes, &scratch, &dst, &trunc, &closed)
+        if closed[0] != 0 || (rev & (ProcessPosix.pollHup | ProcessPosix.pollErr | ProcessPosix.pollNval)) != 0 {
+            ProcessPosix.closeIfOpen(fdBox[0])
+            fdBox[0] = -1
+        }
+    }
+
+    private static fun pollStep(
+        outFd: inout Span<i32>, errFd: inout Span<i32>, maxBytes: usize, sliceMs: i32,
+        scratch: inout Span<u8>, outBuf: inout String, errBuf: inout String, trunc: inout Span<u8>
+    ) -> bool
+    spec { effects io.process; requires outFd.count >= 1 && errFd.count >= 1 && scratch.count >= 65_536 && trunc.count >= 1 } {
+        var pfds = Span<u64>(stack: 2)
+        var roles = Span<u8>(stack: 2)
+        var nfds: u32 = 0
+        if outFd[0] >= 0 {
+            pfds[nfds as usize] = ProcessPosix.packPollFd(fd: outFd[0], events: ProcessPosix.pollIn)
+            roles[nfds as usize] = 0
+            nfds +%= 1
+        }
+        if errFd[0] >= 0 {
+            pfds[nfds as usize] = ProcessPosix.packPollFd(fd: errFd[0], events: ProcessPosix.pollIn)
+            roles[nfds as usize] = 1
+            nfds +%= 1
+        }
+        if nfds == 0 { return false }
+        if ProcessPosix.rawPoll(pfds.ptr, nfds, sliceMs < 0 ? 250 : sliceMs) <= 0 { return true }
+        for i in 0..(nfds as usize) {
+            let rev: i16 = ProcessPosix.pollRevents(pfds[i])
+            if rev == 0 { continue }
+            if roles[i] == 0 {
+                ProcessPipeline.drainPolledStream(rev, &outFd, maxBytes: maxBytes, &scratch, &outBuf, &trunc)
+            } else {
+                ProcessPipeline.drainPolledStream(rev, &errFd, maxBytes: maxBytes, &scratch, &errBuf, &trunc)
+            }
+        }
+        true
+    }
+
+    pub static fun drainAndReapN(
+        _ pids: Span<i32>, count: usize, outReadFd: i32, errReadFd: i32,
+        _ limits: ProcessLimits, startNs: u64,
+        outBuf: inout String, errBuf: inout String, exits: inout Span<i32>, flagsOut: inout Span<u8>
+    )
+    spec { effects io.process; requires count <= pids.count && count <= 16 && exits.count >= 16 && flagsOut.count >= 2 } {
+        let hasDl: bool = limits.timeoutMs > 0
+        let deadlineNs: u64 = hasDl ? (startNs +% (limits.timeoutMs *% 1_000_000)) : 0
+        var outFd = Span<i32>(stack: 1)
+        var errFd = Span<i32>(stack: 1)
+        outFd[0] = outReadFd
+        errFd[0] = errReadFd
+        var scratch = Span<u8>(heap: 65_536)
+        var trunc = Span<u8>(stack: 1)
+        var killSt = Span<u64>(stack: 3)
+        var reaped = Span<u8>(stack: 16)
+        while true limit 200_000_000 {
+            let nowNs: u64 = BenchClock.nowNanoseconds()
+            ProcessPipeline.enforcePipeTimeoutN(pids, count: count, nowNs: nowNs, deadlineNs: deadlineNs, hasDl: hasDl, limits, &killSt)
+            let sliceMs: i32 = killSt[0] != 0 && killSt[2] == 0
+                ? ProcessValidate.nextPollSliceMs(nowNs: nowNs, deadlineNs: killSt[1], hasDeadline: true)
+                : (hasDl ? ProcessValidate.nextPollSliceMs(nowNs: nowNs, deadlineNs: deadlineNs, hasDeadline: true) : -1)
+            let polled: bool = ProcessPipeline.pollStep(&outFd, &errFd, maxBytes: limits.maxOutputBytes, sliceMs: sliceMs, &scratch, &outBuf, &errBuf, &trunc)
+            let alivePid: i32 = ProcessPipeline.reapStages(pids, count: count, &reaped, &exits)
+            if alivePid == 0 && outFd[0] < 0 && errFd[0] < 0 { break }
+            if !polled && alivePid > 0 { ProcessPosix.waitPidEventDriven(alivePid, timeoutMs: sliceMs) }
+        }
+        ProcessPosix.closeIfOpen(outFd[0])
+        ProcessPosix.closeIfOpen(errFd[0])
+        flagsOut[0] = killSt[0] != 0 ? 1 : 0
+        flagsOut[1] = trunc[0]
+    }
+
+    pub static fun buildOutput(
+        count: usize, _ exits: Span<i32>, timedOut: bool, truncated: bool,
+        outBuf: consuming String, errBuf: consuming String, elapsedNs: u64
+    ) -> PipelineOutput
+    spec { effects no_alloc, no_recursion; requires count >= 1 && count <= 16 && exits.count >= 16 } {
+        let first = ProcessExit.fromWaitStatus(exits[0], timedOut: timedOut, truncated: false)
+        var last = ProcessExit.fromWaitStatus(exits[count -% 1], timedOut: timedOut, truncated: truncated)
+        var allOk: bool = !timedOut
+        for i in 0..count {
+            let ex = ProcessExit.fromWaitStatus(exits[i], timedOut: timedOut, truncated: false)
+            if !ex.succeeded {
+                allOk = false
+                if last.succeeded { last = ex }
+            }
+        }
+        PipelineOutput(firstExit: first, secondExit: last, stageCount: count, allSucceeded: allOk, stdoutBuf: consume outBuf, stderrBuf: consume errBuf, elapsedNs: elapsedNs)
+    }
+
+    private static fun cStrLen(_ s: Str) -> usize spec { effects no_alloc, no_recursion } {
+        if (s as u64) == 0 { return 0 }
+        let p = s as *u8
+        var n: usize = 0
+        while p[n] != 0 limit 65_536 { n +%= 1 }
+        n
+    }
+
+    private static fun addRawStage(_ p: inout Pipeline, _ exe: Str, _ args: Span<u64>, _ limits: ProcessLimits) {
+        var c = Command(unsafe { Span(exe as *u8, count: ProcessPipeline.cStrLen(exe)) })
+        c.envPolicy(limits.envPolicy)
+        for i in 0..args.count {
+            let s = args[i] as Str
+            c.arg(unsafe { Span(s as *u8, count: ProcessPipeline.cStrLen(s)) })
+        }
+        p.add(c)
+    }
+
+    /// Executes 2-stage pipeline `exe1 args1 | exe2 args2` over a kernel pipe with `limits` and `pipefail`.
+    pub static fun pipe2WithLimits(exe1: Str, args1: Span<u64>, exe2: Str, args2: Span<u64>, limits: ProcessLimits) throws(ProcessError) -> PipelineOutput
+    spec { effects io.process } {
+        var p = Pipeline()
+        p.limits = limits
+        ProcessPipeline.addRawStage(&p, exe1, args1, limits)
+        ProcessPipeline.addRawStage(&p, exe2, args2, limits)
+        try p.run()
+    }
+
+    /// Executes 2-stage pipeline `exe1 args1 | exe2 args2` with safe default `ProcessLimits`.
+    pub static fun pipe2(exe1: Str, args1: Span<u64>, exe2: Str, args2: Span<u64>) throws(ProcessError) -> PipelineOutput
+    spec { effects io.process } {
+        ProcessPipeline.pipe2WithLimits(exe1: exe1, args1: args1, exe2: exe2, args2: args2, limits: ProcessLimits.defaults())
+    }
+}
+
+suite "std.process.pipeline — Zero-Shell N-Stage Kernel Pipelines & Pipefail" {
+    test "N-stage Pipeline runs 3-stage echo | tr | tr, captures stage-1 stderr, and enforces pipefail" {
+        var p3 = Pipeline()
+        var c1 = Command("echo")
+        c1.arg("hello world")
+        var c2 = Command("tr")
+        c2.arg("a-z")
+        c2.arg("A-Z")
+        var c3 = Command("tr")
+        c3.arg(" ")
+        c3.arg("_")
+        p3.add(c1)
+        p3.add(c2)
+        p3.add(c3)
+        let ok3: bool = do {
+            let res: PipelineOutput = try p3.run()
+            let s: Substring = res.stdout()
+            res.succeeded && res.stageCount == 3 && s.count == 12 && s.byteAt(0) == 'H' && s.byteAt(5) == '_' && s.byteAt(10) == 'D'
+        } catch _ { false }
+        expect(ok3)
+
+        var pf = Pipeline()
+        var f1 = Command("false")
+        var f2 = Command("cat")
+        pf.add(f1)
+        pf.add(f2)
+        let okPf: bool = do {
+            let res: PipelineOutput = try pf.run()
+            !res.succeeded && res.firstExit.code == 1
+        } catch _ { false }
+        expect(okPf)
     }
 }

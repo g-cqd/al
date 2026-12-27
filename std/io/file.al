@@ -1,12 +1,14 @@
-/// Linear POSIX file handles (`File`) with typed `throws(IOError)`, production `PosixFileSystem`, and zero-disk `InMemoryFileSystem`.
+/// Linear POSIX file handles (`File`) with typed `throws(IOError)`, FIFO-safe `exists`,
+/// symlink-safe `writeText`, `EINTR`-retried unbounded `readText`, and zero-disk `InMemoryFileSystem`.
 proven mod al.std.io.file
 
 use al.std.core.ops
 use al.std.core.protocols
+use al.std.io.posix
 use al.std.text.string
 use al.std.text.substring
 
-/// Direct POSIX / Darwin `libSystem.B.dylib` file I/O syscalls (zero Swift runtime).
+/// Direct POSIX / Darwin `libSystem` / glibc file I/O syscalls (zero Swift runtime, gated to `@target(posix)`).
 @target(posix)
 extern "C" {
     fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
@@ -14,6 +16,8 @@ extern "C" {
     fun read(_ fd: i32, buf: inout Span<u8>, _ len: usize) -> i64
     fun close(_ fd: i32) -> i32
     fun unlink(_ path: Str) -> i32
+    fun lstat(_ path: Str, buf: inout Span<u8>) -> i32
+    fun fstat(_ fd: i32, buf: inout Span<u8>) -> i32
 }
 
 /// Typed error enum for POSIX & in-memory file system operations.
@@ -50,102 +54,102 @@ pub protocol FileSystem {
     }
 }
 
-/// Linear POSIX file descriptor handle — must be explicitly closed (`defer { file.release() }`).
+/// Linear POSIX file descriptor handle — closed automatically at scope exit (`: Releasable`) or explicitly via `release()`.
 pub linear struct File: Releasable {
     let fd: i32
 
     /// Returns the underlying open POSIX file descriptor integer.
-    ///
-    /// @returns Host OS file descriptor (`>= 0`).
     pub var rawFileDescriptor: i32 spec { ensures result == self.fd } { self.fd }
 
-    /// Default safe POSIX file creation mode (`0644` = `rw-r--r--`).
-    pub static fun defaultMode() -> u32
-    spec {
-        ensures result == 420
-    } {
-        420
-    }
-
-    /// Combined OS `open(2)` flags for atomic overwrite (`O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC`).
-    pub static fun writeCreateFlags() -> i32
-    spec { ensures result != 0 } {
-        if Target.os == .linux {
-            0x0001 | 0x0040 | 0x0200 | 0x00080000
-        } else {
-            0x0001 | 0x0200 | 0x0400 | 0x01000000
-        }
-    }
-
-    /// Combined OS `open(2)` flags for safe exclusive non-symlink creation
-    /// (`O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC`).
-    pub static fun writeExclusiveNoFollowFlags() -> i32
-    spec { ensures result != 0 } {
-        if Target.os == .linux {
-            let noFollow: i32 = Target.arch == .arm64 ? 0x00008000 : 0x00020000
-            0x0001 | 0x0040 | 0x0080 | noFollow | 0x00080000
-        } else {
-            0x0001 | 0x0200 | 0x0800 | 0x0100 | 0x01000000
-        }
-    }
-
-    /// Combined OS `open(2)` flags for safe read-only (`O_RDONLY | O_CLOEXEC`).
-    pub static fun readOnlyFlags() -> i32
-    spec { ensures result != 0 } {
-        Target.os == .linux ? 0x00080000 : 0x01000000
-    }
-
-    private static fun rawOpen(_ path: Str, _ flags: i32, _ mode: u32) -> i32
-    spec { effects io.fs, no_alloc, no_recursion } {
-        if Target.arch == .wasm32 { return -1 }
-        switch Target.os {
-            case .macOS, .iOS, .linux { open(path, flags, mode) }
-        }
-    }
-
-    private static fun rawWrite(_ fd: i32, _ buf: Span<u8>, _ len: usize) -> i64
-    spec { effects io.fs, no_alloc, no_recursion } {
-        if Target.arch == .wasm32 { return -1 }
-        switch Target.os {
-            case .macOS, .iOS, .linux { write(fd, buf, len) }
-        }
-    }
-
-    private static fun rawRead(_ fd: i32, buf: inout Span<u8>, _ len: usize) -> i64
-    spec { effects io.fs, no_alloc, no_recursion } {
-        if Target.arch == .wasm32 { return -1 }
-        switch Target.os {
-            case .macOS, .iOS, .linux { read(fd, &buf, len) }
-        }
-    }
-
-    private static fun rawClose(_ fd: i32) -> i32
-    spec { effects io.fs, no_alloc, no_recursion } {
-        if Target.arch == .wasm32 { return -1 }
-        switch Target.os {
-            case .macOS, .iOS, .linux { close(fd) }
-        }
-    }
-
-    private static fun rawUnlink(_ path: Str) -> i32
-    spec { effects io.fs, no_alloc, no_recursion } {
-        if Target.arch == .wasm32 { return -1 }
-        switch Target.os {
-            case .macOS, .iOS, .linux { unlink(path) }
-        }
-    }
-
-    /// Opens a file for atomic write/create, throwing `IOError.open_failed` on error.
-    pub static fun createWrite(path: Str) throws(IOError) -> File
-    spec { effects io.fs } {
-        let fd: i32 = File.rawOpen(path, File.writeCreateFlags(), File.defaultMode())
+    /// Constructs a linear `File` handle taking ownership of an already-open POSIX descriptor (`fd >= 0`).
+    pub static fun fromRawDescriptor(_ fd: i32) throws(IOError) -> File {
         if fd < 0 {
             throw .openFailed
         }
         File(fd: fd)
     }
 
-    /// Opens an existing file read-only, throwing `IOError.open_failed` on error.
+    /// Default safe POSIX file creation mode (`0644` = `rw-r--r--`).
+    pub static fun defaultMode() -> u32
+    spec { effects no_alloc, no_recursion; ensures result == 420 } { 420 }
+
+    /// Combined OS `open(2)` flags for overwrite (`O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC`).
+    pub static fun writeCreateFlags() -> i32
+    spec { effects no_alloc, no_recursion; ensures result != 0 } {
+        Posix.oWronly() | Posix.oCreat() | Posix.oTrunc() | Posix.oCloexec()
+    }
+
+    /// Combined OS `open(2)` flags for symlink-safe overwrite (`O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC`).
+    pub static fun writeNoFollowFlags() -> i32
+    spec { effects no_alloc, no_recursion; ensures result != 0 } {
+        Posix.oWronly() | Posix.oCreat() | Posix.oTrunc() | Posix.oNoFollow() | Posix.oCloexec()
+    }
+
+    /// Combined OS `open(2)` flags for exclusive non-symlink creation (`O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC`).
+    pub static fun writeExclusiveNoFollowFlags() -> i32
+    spec { effects no_alloc, no_recursion; ensures result != 0 } {
+        Posix.oWronly() | Posix.oCreat() | Posix.oExcl() | Posix.oNoFollow() | Posix.oCloexec()
+    }
+
+    /// Combined OS `open(2)` flags for read-only (`O_RDONLY | O_CLOEXEC`).
+    pub static fun readOnlyFlags() -> i32
+    spec { effects no_alloc, no_recursion; ensures result != 0 } {
+        Posix.oRdonly() | Posix.oCloexec()
+    }
+
+    private static fun rawOpen(_ path: Str, _ flags: i32, _ mode: u32) -> i32
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { open(path, flags, mode) } }
+    }
+
+    private static fun rawWrite(_ fd: i32, _ buf: Span<u8>, _ len: usize) -> i64
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { write(fd, buf, len) } }
+    }
+
+    private static fun rawRead(_ fd: i32, buf: inout Span<u8>, _ len: usize) -> i64
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { read(fd, &buf, len) } }
+    }
+
+    private static fun rawClose(_ fd: i32) -> i32
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { close(fd) } }
+    }
+
+    private static fun rawUnlink(_ path: Str) -> i32
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { unlink(path) } }
+    }
+
+    private static fun rawLstat(_ path: Str, buf: inout Span<u8>) -> i32
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { lstat(path, &buf) } }
+    }
+
+    private static fun rawFstat(_ fd: i32, buf: inout Span<u8>) -> i32
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { fstat(fd, &buf) } }
+    }
+
+    /// Opens a file for write/create (`O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC`), rejecting symlinks.
+    pub static fun createWrite(path: Str) throws(IOError) -> File
+    spec { effects io.fs } {
+        let fd: i32 = File.rawOpen(path, File.writeNoFollowFlags(), File.defaultMode())
+        if fd < 0 {
+            throw .openFailed
+        }
+        File(fd: fd)
+    }
+
+    /// Opens an existing file read-only (`O_RDONLY | O_CLOEXEC`), throwing `IOError.openFailed` on error.
     pub static fun openRead(path: Str) throws(IOError) -> File
     spec { effects io.fs } {
         let fd: i32 = File.rawOpen(path, File.readOnlyFlags(), 0)
@@ -155,30 +159,48 @@ pub linear struct File: Releasable {
         File(fd: fd)
     }
 
-    /// Writes `len` bytes from `data`, throwing `IOError.writeFailed` on out-of-bounds length or short/failed write.
+    /// Writes `len` bytes from `data` with full short-write and `EINTR` retry loops.
     pub fun writeString(_ data: Span<u8>, len: usize) throws(IOError) -> i64
     spec { effects io.fs, no_alloc, no_recursion } {
         if len > data.count {
             throw .writeFailed
         }
-        let n: i64 = File.rawWrite(self.fd, data, len)
-        if n != (len as i64) {
+        var sent: usize = 0
+        var retries: usize = 0
+        while sent < len && retries < 1_048_576 limit 1_048_576 {
+            let chunk: Span<u8> = data[sent..len]
+            let n: i64 = File.rawWrite(self.fd, chunk, chunk.count)
+            if n > 0 {
+                sent = sent +% (n as usize)
+                retries +%= 1
+            } else if n < 0 && Posix.lastErrno() == Posix.eintrCode() {
+                retries +%= 1
+            } else {
+                throw .writeFailed
+            }
+        }
+        if sent != len {
             throw .writeFailed
         }
-        n
+        sent as i64
     }
 
-    /// Reads up to `len` bytes into `buf`, throwing `IOError.readFailed` on out-of-bounds length or syscall error.
+    /// Reads up to `len` bytes into `buf`, retrying `EINTR` automatically.
     pub fun readInto(buf: inout Span<u8>, len: usize) throws(IOError) -> i64
     spec { effects io.fs, no_alloc, no_recursion } {
         if len > buf.count {
             throw .readFailed
         }
-        let n: i64 = File.rawRead(self.fd, &buf, len)
-        if n < 0 {
-            throw .readFailed
+        for _ in 0..1024 {
+            let n: i64 = File.rawRead(self.fd, &buf, len)
+            if n >= 0 {
+                return n
+            }
+            if Posix.lastErrno() != Posix.eintrCode() {
+                throw .readFailed
+            }
         }
-        n
+        throw .readFailed
     }
 
     /// Consumes this linear `File` handle and closes the POSIX file descriptor.
@@ -187,69 +209,80 @@ pub linear struct File: Releasable {
         let _c: i32 = File.rawClose(self.fd)
     }
 
-    /// Python-style one-liner: writes `text` to `path` atomically (`O_CREAT|O_TRUNC`), throwing `IOError` on failure.
+    /// Writes `text` to `path` refusing symlink clobber (`O_NOFOLLOW | O_CLOEXEC`) with `EINTR` & short-write retry.
     pub static fun writeText(path: Str, _ text: Span<u8>) throws(IOError)
     spec { effects io.fs } {
         let wf: File = try File.createWrite(path: path)
-        var sent: usize = 0
-        while sent < text.count limit 1_048_576 {
-            let chunk: Span<u8> = text[sent..text.count]
-            let nw: i64 = File.rawWrite(wf.fd, chunk, chunk.count)
-            if nw <= 0 {
-                throw .writeFailed
-            }
-            sent = sent +% (nw as usize)
+        let _nw: i64 = try wf.writeString(text, len: text.count)
+    }
+
+    /// Reads an entire open file up to `maxBytes` into a RAII `String` with `EINTR` retry and zero 4096-read truncation.
+    pub static fun readAllFromFd(_ fd: i32, maxBytes: usize = 16_777_216) throws(IOError) -> String
+    spec { effects io.fs } {
+        var stBuf = Span<u8>(stack: 192)
+        if File.rawFstat(fd, &stBuf) == 0 && Posix.statIsDir(stBuf) {
+            throw .readFailed
         }
+        var out = String(capacity: 256)
+        var scratch = Span<u8>(stack: 16_384)
+        var eof = false
+        while !eof limit 16_777_216 {
+            let n: i64 = File.rawRead(fd, &scratch, scratch.count)
+            if n < 0 {
+                if Posix.lastErrno() == Posix.eintrCode() {
+                    continue
+                }
+                throw .readFailed
+            }
+            if n == 0 {
+                eof = true
+            } else {
+                let got = n as usize
+                if got > maxBytes || out.count > maxBytes -% got {
+                    throw .readFailed
+                }
+                out.appendBytes(scratch[0..got])
+            }
+        }
+        out
     }
 
     /// Python-style one-liner: reads an entire file up to `maxBytes` (default `16 MiB`) into a RAII `String`.
     pub static fun readText(path: Str, maxBytes: usize = 16_777_216) throws(IOError) -> String
     spec { effects io.fs } {
         let rf: File = try File.openRead(path: path)
-        var out = String(capacity: 256)
-        var scratch = Span<u8>(stack: 4096)
-        for _ in 0..4096 {
-            let n: i64 = File.rawRead(rf.fd, &scratch, scratch.count)
-            if n < 0 {
-                throw .readFailed
-            }
-            if n == 0 {
-                break
-            }
-            let got = n as usize
-            if out.count +% got > maxBytes {
-                throw .readFailed
-            }
-            out.appendBytes(scratch[0..got])
-        }
-        out
+        try File.readAllFromFd(rf.fd, maxBytes: maxBytes)
     }
 
-    /// Returns `true` iff `path` can be opened for reading.
+    /// Non-blocking existence check via `lstat(2)` — NEVER blocks on named FIFOs and works on `chmod 000` files.
     pub static fun exists(path: Str) -> bool
-    spec { effects io.fs } {
-        let fd: i32 = File.rawOpen(path, File.readOnlyFlags(), 0)
-        if fd < 0 {
-            return false
-        }
-        let _c: i32 = File.rawClose(fd)
-        true
+    spec { effects io.fs, no_alloc, no_recursion } {
+        var stBuf = Span<u8>(stack: 192)
+        File.rawLstat(path, &stBuf) == 0
+    }
+
+    /// Returns `true` iff `path` exists and is a regular file (`S_ISREG`, does not follow symlinks).
+    pub static fun isRegular(path: Str) -> bool
+    spec { effects io.fs, no_alloc, no_recursion } {
+        var stBuf = Span<u8>(stack: 192)
+        File.rawLstat(path, &stBuf) == 0 && Posix.statIsRegular(stBuf)
+    }
+
+    /// Returns `true` iff `path` exists and is a symbolic link (`S_ISLNK`).
+    pub static fun isSymlink(path: Str) -> bool
+    spec { effects io.fs, no_alloc, no_recursion } {
+        var stBuf = Span<u8>(stack: 192)
+        File.rawLstat(path, &stBuf) == 0 && Posix.statIsSymlink(stBuf)
     }
 }
 
 /// Live Darwin / POSIX [[FileSystem]] backed directly by `open`/`write`/`read`/`close`/`unlink`.
 pub struct PosixFileSystem: FileSystem, Sendable {
     /// Returns `false` because [[PosixFileSystem]] writes directly to the host OS filesystem.
-    pub static var isInMemory: bool
-    spec { ensures result == false } { false }
+    pub static var isInMemory: bool spec { ensures result == false } { false }
 
     /// Default safe POSIX file mode (`0644` = `420`).
-    pub static fun defaultMode() -> u32
-    spec {
-        ensures result == 420
-    } {
-        File.defaultMode()
-    }
+    pub static fun defaultMode() -> u32 spec { ensures result == 420 } { File.defaultMode() }
 }
 
 /// Zero-disk deterministic [[FileSystem]] test double with call counters and typed [[IOError]] fault injection.
@@ -259,20 +292,12 @@ pub struct InMemoryFileSystem: FileSystem {
     var injectedErrno: i32
 
     /// Returns `true` because [[InMemoryFileSystem]] never touches host disk storage.
-    pub static var isInMemory: bool
-    spec { ensures result == true } { true }
+    pub static var isInMemory: bool spec { ensures result == true } { true }
 
     /// Default safe POSIX file mode (`0644` = `420`).
-    pub static fun defaultMode() -> u32
-    spec {
-        ensures result == 420
-    } {
-        File.defaultMode()
-    }
+    pub static fun defaultMode() -> u32 spec { ensures result == 420 } { File.defaultMode() }
 
     /// Creates a clean zero-disk [[InMemoryFileSystem]] test double.
-    ///
-    /// @returns Empty test double with zero writes and no injected fault.
     pub init()
     spec {
         ensures result.openCount == 0
@@ -298,16 +323,11 @@ pub struct InMemoryFileSystem: FileSystem {
     /// }
     /// code == 13 && InMemoryFileSystem.isInMemory
     /// ```
-    ///
-    /// @param errnoCode POSIX `errno` integer to surface via [[IOError.permissionDenied]].
     pub mutating fun injectFailure(errnoCode: i32) {
         self.injectedErrno = errnoCode
     }
 
-    /// Records a simulated write of `count` bytes, or throws `IOError.permission_denied` if armed.
-    ///
-    /// @param count Simulated number of bytes written.
-    /// @throws IOError `permission_denied(errno_code)` when a fault was injected.
+    /// Records a simulated write of `count` bytes, or throws `IOError.permissionDenied` if armed.
     pub mutating fun recordWrite(count: usize) throws(IOError)
     spec {
         requires self.openCount < 0xFFFFFFFF
@@ -327,7 +347,7 @@ suite "FileSystem Protocol (Linear File + Typed throws(IOError) & InMemoryFileSy
     throws test "InMemoryFileSystem records writes and throws deterministic typed IOError without touching disk" {
         var fs = InMemoryFileSystem()
         try fs.recordWrite(64)
-        fs.injectFailure(errnoCode: 13) // EACCES
+        fs.injectFailure(errnoCode: 13)
         let caughtErrno: i32 = do {
             try fs.recordWrite(32)
             0
@@ -338,18 +358,13 @@ suite "FileSystem Protocol (Linear File + Typed throws(IOError) & InMemoryFileSy
             }
         }
         try fs.recordWrite(16)
-        expect(!PosixFileSystem.isInMemory)
-        expect(InMemoryFileSystem.isInMemory)
-        expect(fs.openCount == 2)
-        expect(fs.bytesWritten == 80)
-        expect(caughtErrno == 13)
+        expect(!PosixFileSystem.isInMemory && InMemoryFileSystem.isInMemory)
+        expect(fs.openCount == 2 && fs.bytesWritten == 80 && caughtErrno == 13)
     }
 
     serialized throws test "Linear File writes & reads a real file via throws(IOError) with automatic release" {
         let path: Str = "/tmp/al-posix-io-test.txt"
-        defer {
-            let _u: i32 = File.rawUnlink(path)
-        }
+        defer { let _u: i32 = File.rawUnlink(path) }
 
         let wf: File = try File.createWrite(path: path)
         let wfFileDescriptor: i32 = wf.rawFileDescriptor
@@ -369,24 +384,17 @@ suite "FileSystem Protocol (Linear File + Typed throws(IOError) & InMemoryFileSy
             }
         }
 
-        expect(wfFileDescriptor >= 0)
-        expect(wrote == 13)
-        expect(nread == 13)
-        expect(buf[0] == 'a')
-        expect(buf[1] == 'l')
-        expect(buf[12] == 'x')
-        expect(missingCaught)
+        expect(wfFileDescriptor >= 0 && wrote == 13 && nread == 13)
+        expect(buf[0] == 'a' && buf[1] == 'l' && buf[12] == 'x' && missingCaught)
     }
 
-    serialized throws test "File.writeText, File.readText & File.exists provide Python-like scripting ergonomics" {
+    serialized throws test "File.writeText, File.readText & non-blocking File.exists provide hardened ergonomics" {
         let path: Str = "/tmp/al-file-text-ergo.txt"
-        defer {
-            let _u: i32 = File.rawUnlink(path)
-        }
+        defer { let _u: i32 = File.rawUnlink(path) }
         let _rm0: i32 = File.rawUnlink(path)
         expect(!File.exists(path: path))
         try File.writeText(path: path, "hello scripting\nline 2\n")
-        expect(File.exists(path: path))
+        expect(File.exists(path: path) && File.isRegular(path: path) && !File.isSymlink(path: path))
         let content: String = try File.readText(path: path)
         expect(content.asSubstring() == "hello scripting\nline 2\n")
     }

@@ -16,6 +16,7 @@
 proven mod al.std.ml.turboquant
 
 use al.std.math.float_math
+use al.std.math.random
 use al.std.ml.dequant
 
 /// Packed TurboQuant-4 RaBitQ vector header (`norm` + `renormScale`) paired with caller's `d / 2` nibble bytes.
@@ -60,20 +61,15 @@ pub struct TurboQuant: Sendable {
         0.0 - TurboQuant.unitGaussianNegHalf(15 -% idx)
     }
 
-    /// Fills `signs[0..dim)` with deterministic Rademacher `+1.0` / `-1.0` values from `seed` (SplitMix64).
+    /// Fills `signs[0..dim)` with deterministic Rademacher `+1.0` / `-1.0` values from `seed` (canonical `SplitMix64`).
     pub static fun fillRademacherSigns(dim: usize, seed: u64, signs: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
         if dim == 0 || dim > signs.count {
             return false
         }
-        var z: u64 = seed
+        var rng = SplitMix64(seed: seed)
         for i in 0..dim {
-            z = z +% 0x9E37_79B9_7F4A_7C15
-            var x: u64 = z
-            x = (x ^ (x >> 30)) *% 0xBF58_476D_1CE4_E5B9
-            x = (x ^ (x >> 27)) *% 0x94D0_49BB_1331_11EB
-            x = x ^ (x >> 31)
-            signs[i] = (x & 1) == 0 ? 1.0 : -1.0
+            signs[i] = (rng.next() & 1) == 0 ? 1.0 : -1.0
         }
         true
     }

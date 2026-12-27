@@ -71,7 +71,8 @@ pub struct SwissLayout: Sendable {
         requires seedOut.count >= 16
     } {
         do {
-            try CSPRNG.fill(&seedOut, length: 16)
+            var s16: Span<u8> = seedOut[0..16]
+            try CSPRNG.fill(&s16)
         } catch _ {
             unsafe { UnsafeRawBuffer.trap() }
         }
@@ -82,7 +83,8 @@ pub struct SwissLayout: Sendable {
     spec { effects io.rng } {
         var ok = false
         do {
-            try CSPRNG.fill(&seedOut, length: 16)
+            var s16: Span<u8> = seedOut[0..16]
+            try CSPRNG.fill(&s16)
             ok = true
         } catch _ {
             ok = false

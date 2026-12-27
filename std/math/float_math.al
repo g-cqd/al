@@ -74,19 +74,12 @@ pub struct FloatMath: Sendable {
         Math.sqrt32(value)
     }
 
-    /// Multiplies `value` by `2^exponent` (`|exponent| <= 127`) with exact power-of-two steps.
+    /// Multiplies `value` by `2^exponent` (`|exponent| <= 127`) in O(1) via IEEE-754 exponent construction.
     pub static fun scaleByPowerOfTwo(_ value: f32, exponent: i32) -> f32 {
-        var result: f32 = value
-        var steps: i32 = exponent > 127 ? 127 : (exponent < -127 ? -127 : exponent)
-        while steps > 0 limit 128 {
-            result *= 2.0
-            steps -%= 1
-        }
-        while steps < 0 limit 128 {
-            result *= 0.5
-            steps +%= 1
-        }
-        result
+        if value == 0.0 || !FloatMath.isFinite(value) { return value }
+        let k: i32 = exponent > 127 ? 127 : (exponent < -127 ? -127 : exponent)
+        if k == -127 { return value * 0.5 * Math.bitsToF32(0x0080_0000) }
+        value * Math.bitsToF32(((k +% 127) as u32) << 23)
     }
 
     /// `e^value` via range reduction `value = k * ln2 + remainder` + degree-7 polynomial.
@@ -151,20 +144,21 @@ pub struct FloatMath: Sendable {
         y < 0.0 ? (0.0 - q) : q
     }
 
-    /// Deterministic natural logarithm `ln(x)` for `x > 0` (range-reduced to `[sqrt(0.5), sqrt(2)]`, zero `libm`).
-    pub static fun ln(_ x: f32) -> f32 {
-        if !FloatMath.isFinite(x) || x <= 0.0 {
-            return 0.0
+    /// Deterministic natural logarithm `ln(x)` for `x > 0` via O(1) IEEE-754 bit extraction (`zero libm`).
+    pub static fun ln(_ x0: f32) -> f32 {
+        if !FloatMath.isFinite(x0) || x0 <= 0.0 { return 0.0 }
+        var x: f32 = x0
+        var bits: u32 = Math.f32ToBits(x)
+        var k: i32 = (((bits >> 23) & 0xFF) as i32) -% 127
+        if k == -127 {
+            x = x * Math.bitsToF32(0x4B80_0000)
+            bits = Math.f32ToBits(x)
+            k = (((bits >> 23) & 0xFF) as i32) -% 151
         }
-        var m: f32 = x
-        var k: i32 = 0
-        while m >= 1.41421356 limit 128 {
+        var m: f32 = Math.bitsToF32((bits & 0x007F_FFFF) | 0x3F80_0000)
+        if m >= 1.41421356 {
             m *= 0.5
             k +%= 1
-        }
-        while m < 0.70710678 limit 128 {
-            m *= 2.0
-            k -%= 1
         }
         let t: f32 = (m - 1.0) / (m + 1.0)
         let t2: f32 = t * t

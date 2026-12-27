@@ -11,4 +11,5 @@ pub use al.std.process.args
 pub use al.std.process.types
 pub use al.std.process.posix
 pub use al.std.process.process
+pub use al.std.process.command
 pub use al.std.process.pipeline

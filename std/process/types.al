@@ -246,6 +246,21 @@ pub struct ProcessValidate: Sendable {
         true
     }
 
+    /// Returns `true` iff `path` begins with `'-'` and therefore requires `"./"` prefixing or `"--"` separation (CWE-88).
+    pub static fun needsDashGuard(_ path: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        path.count > 0 && path[0] == '-'
+    }
+
+    /// Returns `true` iff `arg` is non-empty and contains zero embedded NUL bytes (`0x00`).
+    pub static fun isSafeNonEmptyArg(_ arg: Span<u8>) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires arg.count <= 1_048_576
+    } {
+        arg.count > 0 && ProcessValidate.hasNoEmbeddedNul(arg, len: arg.count)
+    }
+
     /// Computes remaining `poll(2)` timeout in milliseconds (`<= 50 ms` slice so parent detects child exit promptly).
     pub static fun nextPollSliceMs(nowNs: u64, deadlineNs: u64, hasDeadline: bool) -> i32
     spec { effects no_alloc, no_recursion } {

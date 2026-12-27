@@ -1,59 +1,65 @@
-/// Showcase Script 1 (`examples/scripts/repo_audit.al`) — Python-like scripting with native `-O2` speed & 100% safety.
+/// Real-world standalone `al` script replacing a bash/Python repository audit utility (`BSOTA-40`).
 ///
-/// Uses `std/process` (zero-shell `Process.run` + `ProcessPipeline.pipe2`), `std/io/{file,path,stdio}`,
-/// and `std/encoding/json/codec` (`JSONEncoder` + `JSONCodec`) to run a live repo check and emit a JSON summary.
+/// Demonstrates zero-shell `Command` + N-stage `Pipeline` (zero `as u64` casts, automatic linear RAII!),
+/// `JSONEncoder`, and `IO.println` — runs cleanly with `al run --auto examples/scripts/repo_audit.al`.
 proven mod examples.scripts.repo_audit
 
 use al.std.encoding.json.codec
-use al.std.io.file
-use al.std.io.path
 use al.std.io.stdio
+use al.std.process.command
 use al.std.process.pipeline
 use al.std.process.process
-use al.std.process.types
-use al.std.text.string
 use al.std.text.substring
 
-pub fun main() throws(ProcessError) -> i32 {
-    let revFlag: Str = "rev-parse"
-    let shortFlag: Str = "--short"
-    let headArg: Str = "HEAD"
-    let gitArgs: Span<u64> = [revFlag as u64, shortFlag as u64, headArg as u64]
-    let gitOut: ProcessOutput = try Process.run("/usr/bin/git", args: gitArgs)
+pub fun main() -> i32 {
+    // 1. Run `git rev-parse --short HEAD` via zero-shell Command (zero `as u64` casts!)
+    var git = Command("git")
+    git.arg("rev-parse")
+    git.arg("--short")
+    git.arg("HEAD")
+    let revOk: bool = do {
+        let gitOut: ProcessOutput = try git.run()
+        let rev: Substring = gitOut.stdout().trimmed()
+        gitOut.succeeded && rev.count >= 4
+    } catch _ { false }
 
-    let msg: Str = "al scripting"
-    let a1: Span<u64> = [msg as u64]
-    let lo: Str = "a-z"
-    let hi: Str = "A-Z"
-    let a2: Span<u64> = [lo as u64, hi as u64]
-    let piped: PipelineOutput = try ProcessPipeline.pipe2(exe1: "/bin/echo", args1: a1, exe2: "/usr/bin/tr", args2: a2)
+    // 2. Run a 2-stage zero-shell kernel pipeline (`echo | tr a-z A-Z`)
+    var pipe = Pipeline()
+    var c1 = Command("echo")
+    c1.arg("al-audit-ok")
+    var c2 = Command("tr")
+    c2.arg("a-z")
+    c2.arg("A-Z")
+    pipe.add(c1)
+    pipe.add(c2)
+    let pipeOk: bool = do {
+        let pipeOut: PipelineOutput = try pipe.run()
+        let got: Substring = pipeOut.stdout().trimmed()
+        pipeOut.succeeded && got == "AL-AUDIT-OK"
+    } catch _ { false }
 
-    let samplePath: Span<u8> = "std/process/process.al"
-    let globOk: bool = Glob.matches("std/**/*.al", patLen: 11, samplePath, textLen: samplePath.count)
-
-    var enc = JSONEncoder(capacity: 256)
+    // 3. Emit a structured JSON audit summary
+    var enc = JSONEncoder(capacity: 128)
     enc.beginObject()
-    enc.fieldBool("gitOk", gitOut.succeeded)
-    enc.fieldBool("pipeOk", piped.succeeded)
-    enc.fieldBool("globOk", globOk)
-    enc.fieldString("banner", "AL SCRIPTING")
+    enc.fieldBool("gitOk", revOk)
+    enc.fieldBool("pipeOk", pipeOk)
+    enc.fieldI64("stages", 2)
     enc.endObject()
     IO.println("repo_audit: \(enc.asSubstring())")
-    gitOut.succeeded && piped.succeeded && globOk ? 0 : 1
+    revOk && pipeOk ? 0 : 1
 }
 
-throws test "repo_audit scripting workflow exercises Process, ProcessPipeline, Path/Glob & JSONEncoder" {
-    let msg: Str = "al script ok"
-    let a1: Span<u64> = [msg as u64]
-    let lo: Str = "a-z"
-    let hi: Str = "A-Z"
-    let a2: Span<u64> = [lo as u64, hi as u64]
-    let piped: PipelineOutput = try ProcessPipeline.pipe2(exe1: "/bin/echo", args1: a1, exe2: "/usr/bin/tr", args2: a2)
+throws test "repo_audit scripting workflow exercises zero-shell Command, N-stage Pipeline & JSONEncoder" {
+    var p = Pipeline()
+    var c1 = Command("echo")
+    c1.arg("al script ok")
+    var c2 = Command("tr")
+    c2.arg("a-z")
+    c2.arg("A-Z")
+    p.add(c1)
+    p.add(c2)
+    let piped: PipelineOutput = try p.run()
     expect(piped.succeeded && piped.stdout() == "AL SCRIPT OK\n")
-
-    let sample: Span<u8> = "examples/scripts/repo_audit.al"
-    expect(Glob.matches("examples/**/*.al", patLen: 16, sample, textLen: sample.count))
-    expect(Path.extension(sample, len: sample.count).length == 2)
 
     var enc = JSONEncoder(capacity: 128)
     enc.beginObject()

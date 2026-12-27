@@ -13,13 +13,15 @@
 /// ```
 proven mod al.std.io.mmap
 
+use al.std.io.posix
+
 @target(posix)
 extern "C" {
     fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
     fun write(_ fd: i32, _ buf: Span<u8>, _ len: usize) -> i64
     fun close(_ fd: i32) -> i32
     fun unlink(_ path: Str) -> i32
-    fun lseek(_ fd: i32, _ offset: i64, _ whence: i32) -> i64
+    fun fstat(_ fd: i32, buf: inout Span<u8>) -> i32
     fun mmap(_ addr: u64, _ len: usize, _ prot: i32, _ flags: i32, _ fd: i32, _ offset: i64) -> u64
     fun munmap(_ addr: u64, _ len: usize) -> i32
     fun madvise(_ addr: u64, _ len: usize, _ advice: i32) -> i32
@@ -100,10 +102,10 @@ pub linear struct MappedWeightFile {
         switch Target.os { case .macOS, .iOS, .linux { unlink(path) } }
     }
 
-    private static fun rawLseek(_ fd: i32, _ offset: i64, _ whence: i32) -> i64
+    private static fun rawFstat(_ fd: i32, buf: inout Span<u8>) -> i32
     spec { effects io.fs, no_alloc, no_recursion } {
         if Target.arch == .wasm32 { return -1 }
-        switch Target.os { case .macOS, .iOS, .linux { lseek(fd, offset, whence) } }
+        switch Target.os { case .macOS, .iOS, .linux { fstat(fd, &buf) } }
     }
 
     private static fun rawMmap(_ len: usize, _ prot: i32, _ flags: i32, _ fd: i32) -> u64
@@ -136,15 +138,21 @@ pub linear struct MappedWeightFile {
         switch Target.os { case .macOS, .iOS, .linux { munlock(addr, len) } }
     }
 
-    /// Maps `path` read-only and shared (`PROT_READ | MAP_SHARED`), closing the descriptor immediately after `mmap`.
+    /// Maps `path` read-only and shared (`PROT_READ | MAP_SHARED`), verifying `S_ISREG` via `fstat(2)`
+    /// (rejecting directories, FIFOs, and special devices) before mapping and closing the descriptor immediately.
     @trustedBoundary("posix")
     pub static fun openReadOnlyShared(_ path: Str) -> MappedWeightFile
     spec { effects io.fs, io.mmap } {
-        let fd: i32 = MappedWeightFile.rawOpen(path, MmapFlags.openReadOnlyFlags, 0)
+        let fd: i32 = MappedWeightFile.rawOpen(path, MmapFlags.openReadOnlyFlags | Posix.oNoFollow(), 0)
         if fd < 0 {
             return MappedWeightFile(baseAddr: 0, byteLen: 0, valid: false)
         }
-        let sz: i64 = MappedWeightFile.rawLseek(fd, 0, 2)
+        var stBuf = Span<u8>(stack: 192)
+        if MappedWeightFile.rawFstat(fd, &stBuf) != 0 || !Posix.statIsRegular(stBuf) {
+            let _c: i32 = MappedWeightFile.rawClose(fd)
+            return MappedWeightFile(baseAddr: 0, byteLen: 0, valid: false)
+        }
+        let sz: i64 = Posix.statSize(stBuf)
         if sz <= 0 {
             let _c: i32 = MappedWeightFile.rawClose(fd)
             return MappedWeightFile(baseAddr: 0, byteLen: 0, valid: false)

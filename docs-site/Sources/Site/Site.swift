@@ -25,6 +25,7 @@ struct AlDocsSite: Site {
         ReferenceStore.self
         StyleGuideStore.self
         PlaygroundWasmStore.self
+        PlaygroundPresetsStore.self
     }
 
     @Routes

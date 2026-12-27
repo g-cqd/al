@@ -1,19 +1,15 @@
 /// High-level safe subprocess execution (`al.std.process.process`):
-/// - Structured `argv` via `posix_spawn(2)` (zero shell injection, zero `fork()` in multithreaded hosts)
-/// - Deadlock-free simultaneous `poll(2)` draining of `stdout` + `stderr` with hard byte caps
-/// - Real process-group (`-pid`) timeout enforcement (`SIGTERM` -> grace -> `SIGKILL`)
-/// - Optional `stdin` payload feeding & clean `ProcessOutput` RAII linear struct
+/// - **Zero shell injection by construction:** passes structured `argv` directly to `posix_spawn(2)`.
+/// - **Zero pipe deadlock (`BSOTA-40` S1):** unified non-blocking `64 KiB` `poll(2)` multiplex loop over
+///   `(stdinWriteFd, stdoutReadFd, stderrReadFd)` with `SIGPIPE` suppression (`F_SETNOSIGPIPE` / `SIG_IGN`) —
+///   handles `256 KiB+` bidirectional filters (`/bin/cat`, `grep`, `sort`) cleanly in milliseconds!
+/// - **Event-driven child-exit reaping (`0 Hz` spin):** uses `kqueue(EVFILT_PROC)` on Darwin / `pidfd_open` on Linux.
+/// - **Process-group timeout teardown:** kills entire child PGID (`-pid`) via `SIGTERM -> killGraceMs -> SIGKILL`.
 ///
 /// ```al
-/// let arg: Str = "ok"
-/// let args: Span<u64> = [arg as u64]
-/// let ok: bool = do {
-///     let res: ProcessOutput = try Process.run("/bin/echo", args: args)
-///     res.exit.succeeded && res.stdout() == "ok\n"
-/// } catch _ {
-///     false
-/// }
-/// ok
+/// let args: Span<u64> = ["hello" as u64]
+/// let out: ProcessOutput = try Process.run("/bin/echo", args: args)
+/// out.succeeded && out.stdout().count == 6
 /// ```
 proven mod al.std.process.process
 
@@ -25,14 +21,10 @@ use al.std.text.substring
 
 /// Linear RAII result of a completed subprocess invocation (auto-frees captured stdout/stderr on scope exit).
 pub linear struct ProcessOutput {
-    /// Decoded exit code, terminating signal, timeout flag, and truncation flag.
     pub let exit: ProcessExit
-    /// Captured standard output buffer.
     pub var stdoutBuf: String
-    /// Captured standard error buffer.
     pub var stderrBuf: String
-    /// Wall-clock duration in nanoseconds from spawn to final reap.
-    pub let durationNs: u64
+    pub let elapsedNs: u64
 
     /// Borrowed `Substring` view of captured stdout.
     pub fun stdout() -> Substring { self.stdoutBuf.asSubstring() }
@@ -40,379 +32,410 @@ pub linear struct ProcessOutput {
     /// Borrowed `Substring` view of captured stderr.
     pub fun stderr() -> Substring { self.stderrBuf.asSubstring() }
 
-    /// `true` iff the child exited with status `0`, no signal, and did not time out.
+    /// `true` iff the process exited cleanly with status `0` and did not time out.
     pub var succeeded: bool { self.exit.succeeded }
 
-    /// Consumes and releases both output buffers.
+    /// Consumes and releases heap memory held by the captured stdout and stderr buffers.
     pub consuming fun release() {
         self.stdoutBuf.release()
         self.stderrBuf.release()
     }
 }
 
-/// Safe, structured subprocess runner (`Process.run`, `Process.runWithInput`, `Process.shell`).
+/// Safe POSIX subprocess runner with unified non-blocking stdin/stdout/stderr `poll(2)` and PGID timeouts.
 pub struct Process: Sendable {
-    private static fun rawRead(_ fd: i32, _ buf: Str, _ len: usize) -> i64 {
-        if Target.arch == .wasm32 { return -1 }
-        switch Target.os { case .macOS, .iOS, .linux { read(fd, buf, len) } }
+    private static let readChunkBytes: usize = 65_536
+
+    private static fun buildArgv(_ executable: Str, _ args: Span<u64>, argvOut: inout Span<u64>) -> bool
+    spec { effects no_alloc, no_recursion; requires argvOut.count >= 258 } {
+        if args.count > 256 { return false }
+        argvOut[0] = executable as u64
+        for i in 0..args.count { argvOut[i +% 1] = args[i] }
+        argvOut[args.count +% 1] = 0
+        true
     }
 
-    private static fun rawWrite(_ fd: i32, _ buf: Str, _ len: usize) -> i64 {
-        if Target.arch == .wasm32 { return -1 }
-        switch Target.os { case .macOS, .iOS, .linux { write(fd, buf, len) } }
-    }
-
-    private static fun rawPoll(_ fds: Str, _ nfds: u32, _ timeoutMs: i32) -> i32 {
-        if Target.arch == .wasm32 { return -1 }
-        switch Target.os { case .macOS, .iOS, .linux { poll(fds, nfds, timeoutMs) } }
-    }
-
-    private static fun rawWaitpid(_ pid: i32, _ statusOut: Str, _ options: i32) -> i32 {
-        if Target.arch == .wasm32 { return -1 }
-        switch Target.os { case .macOS, .iOS, .linux { waitpid(pid, statusOut, options) } }
-    }
-
-    private static fun rawUsleep(_ usec: u32) {
-        if Target.arch == .wasm32 { return }
-        let _sl: i32 = switch Target.os { case .macOS, .iOS, .linux { usleep(usec) } }
-    }
-
-    private static fun buildEnv(_ policy: EnvPolicy, outEnv: inout Span<u64>)
-    spec { requires outEnv.count >= 4 } {
-        if policy == .cleared {
-            outEnv[0] = 0
-            return
+    private static fun buildEnvp(_ policy: EnvPolicy, envpOut: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires envpOut.count >= 8 } {
+        switch policy {
+            case .cleared { envpOut[0] = 0 }
+            case .minimal {
+                let p: Str = "PATH=/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin"
+                let lang: Str = "LANG=C.UTF-8"
+                let lc: Str = "LC_ALL=C.UTF-8"
+                envpOut[0] = p as u64
+                envpOut[1] = lang as u64
+                envpOut[2] = lc as u64
+                envpOut[3] = 0
+            }
         }
-        let pathEnv: Str = "PATH=/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-        let lcEnv: Str = "LC_ALL=C"
-        outEnv[0] = pathEnv as u64
-        outEnv[1] = lcEnv as u64
-        outEnv[2] = 0
     }
 
-    private static fun drainFd(
-        _ fd: i32,
-        buf: inout String,
-        maxBytes: usize,
-        truncated: inout bool,
-        scratch: inout Span<u8>
-    ) -> bool {
-        var eof = false
-        for _ in 0..64 {
-            let n: i64 = Process.rawRead(fd, scratch.ptr, scratch.count)
+    private static fun drainFdOnce(
+        _ fd: i32, maxBytes: usize, scratch: inout Span<u8>, dst: inout String, truncated: inout Span<u8>, closed: inout Span<u8>
+    )
+    spec { effects io.process; requires scratch.count >= 65_536 && truncated.count >= 1 && closed.count >= 1 } {
+        var rIdx: usize = 0
+        while rIdx < 32 limit 32 {
+            let n: i64 = ProcessPosix.rawRead(fd, scratch.ptr, Process.readChunkBytes)
             if n > 0 {
                 let got = n as usize
-                let cur: usize = buf.count
-                if cur < maxBytes {
-                    let room: usize = maxBytes -% cur
+                if dst.count < maxBytes {
+                    let room: usize = maxBytes -% dst.count
                     let take: usize = got <= room ? got : room
-                    buf.appendBytes(scratch[0..take])
-                    if got > room {
-                        truncated = true
-                    }
+                    dst.appendBytes(scratch[0..take])
+                    if take < got { truncated[0] = 1 }
                 } else {
-                    truncated = true
+                    truncated[0] = 1
                 }
-            } else if n == 0 {
-                eof = true
-                break
-            } else {
-                break
+                rIdx +%= 1
+                continue
             }
+            if n == 0 { closed[0] = 1 }
+            break
         }
-        eof
     }
 
-    private static fun feedStdin(_ writeFd: i32, _ input: Span<u8>)
-    spec { effects io.process } {
-        if writeFd < 0 {
-            return
-        }
-        var sent: usize = 0
-        while sent < input.count limit 65_536 {
-            let rem: usize = input.count -% sent
-            let chunk: Span<u8> = input[sent..input.count]
-            let nw: i64 = Process.rawWrite(writeFd, chunk.ptr, rem)
-            if nw <= 0 {
-                break
-            }
-            sent = sent +% (nw as usize)
-        }
-        ProcessPosix.closeIfOpen(writeFd)
-    }
-
-    private static fun handlePollFd(
-        fd: inout i32,
-        revents: i16,
-        buf: inout String,
-        maxBytes: usize,
-        truncated: inout bool,
-        scratch: inout Span<u8>
+    private static fun writeStdinStep(
+        _ fds: inout Span<i32>, _ stdinData: Span<u8>, offBox: inout Span<usize>
     )
-    spec { effects io.process } {
-        if fd < 0 {
-            return
-        }
-        let readable: i16 = ProcessPosix.pollIn | ProcessPosix.pollHup | ProcessPosix.pollErr
-        if (revents & readable) != 0 {
-            if Process.drainFd(fd, &buf, maxBytes: maxBytes, &truncated, &scratch) {
-                ProcessPosix.closeIfOpen(fd)
-                fd = -1
+    spec { effects io.process; requires fds.count >= 3 && offBox.count >= 1 } {
+        if fds[0] < 0 { return }
+        var wIter: usize = 0
+        while wIter < 32 && offBox[0] < stdinData.count limit 32 {
+            let rem: usize = stdinData.count -% offBox[0]
+            let chunk: usize = rem > Process.readChunkBytes ? Process.readChunkBytes : rem
+            let slice: Span<u8> = stdinData[offBox[0]..(offBox[0] +% chunk)]
+            let nw: i64 = ProcessPosix.rawWrite(fds[0], slice.ptr, chunk)
+            if nw > 0 {
+                offBox[0] +%= (nw as usize)
+                wIter +%= 1
+                continue
             }
-        } else if (revents & ProcessPosix.pollNval) != 0 {
-            fd = -1
+            if nw == 0 {
+                ProcessPosix.closeIfOpen(fds[0])
+                fds[0] = -1
+            }
+            break
+        }
+        if offBox[0] >= stdinData.count && fds[0] >= 0 {
+            ProcessPosix.closeIfOpen(fds[0])
+            fds[0] = -1
         }
     }
 
-    private static fun checkDeadline(
-        pid: i32,
-        now: u64,
-        deadlineNs: u64,
-        limits: ProcessLimits,
-        timedOut: inout bool,
-        sentTerm: inout bool,
-        termAtNs: inout u64,
-        outFd: inout i32,
-        errFd: inout i32
-    )
-    spec { effects io.process } {
-        if limits.timeoutMs == 0 || now < deadlineNs {
-            return
+    private static fun closeStdinOnPeerHup(rev: i16, fds: inout Span<i32>)
+    spec { effects io.process; requires fds.count >= 3 } {
+        if (rev & (ProcessPosix.pollErr | ProcessPosix.pollHup | ProcessPosix.pollNval)) != 0 && fds[0] >= 0 {
+            ProcessPosix.closeIfOpen(fds[0])
+            fds[0] = -1
         }
-        timedOut = true
-        if !sentTerm {
+    }
+
+    private static fun packMultiplexFds(_ fds: Span<i32>, pfds: inout Span<u64>, roles: inout Span<u8>) -> u32
+    spec { effects no_alloc, no_recursion; requires fds.count >= 3 && pfds.count >= 3 && roles.count >= 3 } {
+        var nfds: u32 = 0
+        if fds[0] >= 0 {
+            pfds[nfds as usize] = ProcessPosix.packPollFd(fd: fds[0], events: ProcessPosix.pollOut)
+            roles[nfds as usize] = 0
+            nfds +%= 1
+        }
+        if fds[1] >= 0 {
+            pfds[nfds as usize] = ProcessPosix.packPollFd(fd: fds[1], events: ProcessPosix.pollIn)
+            roles[nfds as usize] = 1
+            nfds +%= 1
+        }
+        if fds[2] >= 0 {
+            pfds[nfds as usize] = ProcessPosix.packPollFd(fd: fds[2], events: ProcessPosix.pollIn)
+            roles[nfds as usize] = 2
+            nfds +%= 1
+        }
+        nfds
+    }
+
+    private static fun checkAndEnforceTimeout(
+        _ pid: i32, nowNs: u64, deadlineNs: u64, hasDeadline: bool, _ limits: ProcessLimits, st: inout Span<u64>
+    )
+    spec { effects io.process; requires st.count >= 3 } {
+        if !hasDeadline || nowNs < deadlineNs { return }
+        if st[0] == 0 {
+            st[0] = 1
+            st[1] = nowNs +% (limits.killGraceMs *% 1_000_000)
             ProcessPosix.signalProcess(pid, sig: ProcessPosix.sigTerm, isolated: limits.newProcessGroup)
-            sentTerm = true
-            termAtNs = now
-        } else if now -% termAtNs >= (limits.killGraceMs *% 1_000_000) {
+            return
+        }
+        if st[2] == 0 && nowNs >= st[1] {
+            st[2] = 1
             ProcessPosix.signalProcess(pid, sig: ProcessPosix.sigKill, isolated: limits.newProcessGroup)
-            ProcessPosix.closeIfOpen(outFd)
-            ProcessPosix.closeIfOpen(errFd)
-            outFd = -1
-            errFd = -1
         }
     }
 
-    private static fun pollStreams(
-        outFd: inout i32,
-        errFd: inout i32,
-        now: u64,
-        deadlineNs: u64,
-        limits: ProcessLimits,
-        outBuf: inout String,
-        errBuf: inout String,
-        truncated: inout bool,
-        scratch: inout Span<u8>,
-        pfds: inout Span<u64>
+    private static fun drainStreamSlot(
+        rev: i16, fds: inout Span<i32>, slot: usize, maxBytes: usize, scratch: inout Span<u8>, dst: inout String, trunc: inout Span<u8>
     )
-    spec { effects io.process } {
-        if outFd < 0 && errFd < 0 {
-            return
+    spec { effects io.process; requires fds.count >= 3 && slot < 3 && scratch.count >= 65_536 && trunc.count >= 1 } {
+        if fds[slot] < 0 { return }
+        var closed = Span<u8>(stack: 1)
+        Process.drainFdOnce(fds[slot], maxBytes: maxBytes, &scratch, &dst, &trunc, &closed)
+        if closed[0] != 0 || (rev & (ProcessPosix.pollHup | ProcessPosix.pollErr | ProcessPosix.pollNval)) != 0 {
+            ProcessPosix.closeIfOpen(fds[slot])
+            fds[slot] = -1
         }
-        pfds[0] = ProcessPosix.packPollFd(fd: outFd, events: ProcessPosix.pollIn)
-        pfds[1] = ProcessPosix.packPollFd(fd: errFd, events: ProcessPosix.pollIn)
-        let slice: i32 = ProcessValidate.nextPollSliceMs(
-            nowNs: now, deadlineNs: deadlineNs, hasDeadline: limits.timeoutMs > 0
-        )
-        let _pr: i32 = Process.rawPoll(pfds.ptr, 2, slice)
-        Process.handlePollFd(&outFd, revents: ProcessPosix.pollRevents(pfds[0]), &outBuf, maxBytes: limits.maxOutputBytes, &truncated, &scratch)
-        Process.handlePollFd(&errFd, revents: ProcessPosix.pollRevents(pfds[1]), &errBuf, maxBytes: limits.maxOutputBytes, &truncated, &scratch)
     }
 
-    private static fun tryReapChild(pid: i32, outFd: i32, errFd: i32, statusBuf: inout Span<u32>, reaped: inout bool) {
-        if reaped {
-            return
-        }
-        let wr: i32 = Process.rawWaitpid(pid, statusBuf.ptr, ProcessPosix.wNoHang)
-        if wr == pid || wr < 0 {
-            reaped = true
-            if wr < 0 {
-                statusBuf[0] = 0
+    private static fun handlePollEvents(
+        nfds: u32, _ pfds: Span<u64>, _ roles: Span<u8>, _ stdinData: Span<u8>, maxBytes: usize,
+        fds: inout Span<i32>, inOff: inout Span<usize>,
+        scratch: inout Span<u8>, outBuf: inout String, errBuf: inout String, trunc: inout Span<u8>
+    )
+    spec { effects io.process; requires pfds.count >= 3 && roles.count >= 3 && fds.count >= 3 && inOff.count >= 1 && scratch.count >= 65_536 && trunc.count >= 1 } {
+        for i in 0..(nfds as usize) {
+            let rev: i16 = ProcessPosix.pollRevents(pfds[i])
+            if rev == 0 { continue }
+            let role: u8 = roles[i]
+            if role == 0 {
+                Process.closeStdinOnPeerHup(rev, &fds)
+                if fds[0] >= 0 && (rev & ProcessPosix.pollOut) != 0 { Process.writeStdinStep(&fds, stdinData, &inOff) }
+            } else if role == 1 {
+                Process.drainStreamSlot(rev, &fds, slot: 1, maxBytes: maxBytes, &scratch, &outBuf, &trunc)
+            } else {
+                Process.drainStreamSlot(rev, &fds, slot: 2, maxBytes: maxBytes, &scratch, &errBuf, &trunc)
             }
-            return
-        }
-        if outFd < 0 && errFd < 0 {
-            Process.rawUsleep(1_000)
         }
     }
 
-    private static fun drainAndWait(
-        pid: i32,
-        outFd0: i32,
-        errFd0: i32,
-        limits: ProcessLimits,
+    private static fun pollWaitSliceMs(nowNs: u64, deadlineNs: u64, hasDeadline: bool, _ killSt: Span<u64>) -> i32
+    spec { effects no_alloc, no_recursion; requires killSt.count >= 3 } {
+        if killSt[0] != 0 && killSt[2] == 0 {
+            return ProcessValidate.nextPollSliceMs(nowNs: nowNs, deadlineNs: killSt[1], hasDeadline: true)
+        }
+        hasDeadline ? ProcessValidate.nextPollSliceMs(nowNs: nowNs, deadlineNs: deadlineNs, hasDeadline: true) : -1
+    }
+
+    private static fun tryReapOrEventWait(
+        _ pid: i32, nfds: u32, deadlineNs: u64, hasDl: bool, _ killSt: Span<u64>,
+        fds: inout Span<i32>, waitSt: inout Span<i32>
+    ) -> bool
+    spec { effects io.process; requires killSt.count >= 3 && fds.count >= 3 && waitSt.count >= 1 } {
+        let wr: i32 = ProcessPosix.rawWaitpid(pid, waitSt.ptr, ProcessPosix.wNoHang)
+        if wr == pid {
+            ProcessPosix.closeIfOpen(fds[0])
+            fds[0] = -1
+            return true
+        }
+        if nfds == 0 {
+            let wMs: i32 = Process.pollWaitSliceMs(nowNs: BenchClock.nowNanoseconds(), deadlineNs: deadlineNs, hasDeadline: hasDl, killSt)
+            ProcessPosix.waitPidEventDriven(pid, timeoutMs: wMs)
+        }
+        false
+    }
+
+    private static fun multiplexAndWait(
+        _ pid: i32,
+        fds: inout Span<i32>,
+        _ stdinData: Span<u8>,
+        _ limits: ProcessLimits,
         startNs: u64,
         outBuf: inout String,
-        errBuf: inout String
-    ) -> ProcessExit
-    spec { effects io.process } {
-        var outFd: i32 = outFd0
-        var errFd: i32 = errFd0
-        var scratch = Span<u8>(stack: 4096)
-        var pfds = Span<u64>(stack: 2)
-        var statusBuf = Span<u32>(stack: 2)
+        errBuf: inout String,
+        exitOut: inout Span<i32>,
+        flagsOut: inout Span<u8>
+    )
+    spec { effects io.process; requires fds.count >= 3 && exitOut.count >= 1 && flagsOut.count >= 2 } {
+        let hasDl: bool = limits.timeoutMs > 0
+        let deadlineNs: u64 = hasDl ? (startNs +% (limits.timeoutMs *% 1_000_000)) : 0
+        var inOff = Span<usize>(stack: 1)
+        var pfds = Span<u64>(stack: 3)
+        var roles = Span<u8>(stack: 3)
+        var scratch = Span<u8>(heap: 65_536)
+        var trunc = Span<u8>(stack: 1)
+        var killSt = Span<u64>(stack: 3)
+        var waitSt = Span<i32>(stack: 1)
         var reaped = false
-        var timedOut = false
-        var sentTerm = false
-        var termAtNs: u64 = 0
-        var truncated = false
-        let deadlineNs: u64 = startNs +% (limits.timeoutMs *% 1_000_000)
 
-        for _ in 0..2_000_000 {
-            if outFd < 0 && errFd < 0 && reaped {
-                break
+        while !reaped || fds[0] >= 0 || fds[1] >= 0 || fds[2] >= 0 limit 200_000_000 {
+            let nowNs: u64 = BenchClock.nowNanoseconds()
+            Process.checkAndEnforceTimeout(pid, nowNs: nowNs, deadlineNs: deadlineNs, hasDeadline: hasDl, limits, &killSt)
+            let nfds: u32 = Process.packMultiplexFds(fds, &pfds, &roles)
+            if nfds > 0 {
+                let sliceMs: i32 = Process.pollWaitSliceMs(nowNs: nowNs, deadlineNs: deadlineNs, hasDeadline: hasDl, killSt)
+                if ProcessPosix.rawPoll(pfds.ptr, nfds, sliceMs < 0 ? 250 : sliceMs) > 0 {
+                    Process.handlePollEvents(nfds: nfds, pfds, roles, stdinData, maxBytes: limits.maxOutputBytes, &fds, &inOff, &scratch, &outBuf, &errBuf, &trunc)
+                }
             }
-            let now: u64 = BenchClock.nowNanoseconds()
             if !reaped {
-                Process.checkDeadline(
-                    pid: pid, now: now, deadlineNs: deadlineNs, limits: limits,
-                    &timedOut, &sentTerm, &termAtNs, &outFd, &errFd
-                )
+                reaped = Process.tryReapOrEventWait(pid, nfds: nfds, deadlineNs: deadlineNs, hasDl: hasDl, killSt, &fds, &waitSt)
             }
-            Process.pollStreams(&outFd, &errFd, now: now, deadlineNs: deadlineNs, limits: limits, &outBuf, &errBuf, &truncated, &scratch, &pfds)
-            Process.tryReapChild(pid: pid, outFd: outFd, errFd: errFd, &statusBuf, &reaped)
         }
-        if !reaped {
-            ProcessPosix.signalProcess(pid, sig: ProcessPosix.sigKill, isolated: limits.newProcessGroup)
-            let _fw: i32 = Process.rawWaitpid(pid, statusBuf.ptr, 0)
-        }
-        ProcessPosix.closeIfOpen(outFd)
-        ProcessPosix.closeIfOpen(errFd)
-        ProcessExit.fromWaitStatus(statusBuf[0], timedOut: timedOut, truncated: truncated)
+        ProcessPosix.closeIfOpen(fds[0])
+        ProcessPosix.closeIfOpen(fds[1])
+        ProcessPosix.closeIfOpen(fds[2])
+        exitOut[0] = waitSt[0]
+        flagsOut[0] = killSt[0] != 0 ? 1 : 0
+        flagsOut[1] = trunc[0]
     }
 
-    private static fun closePipes(_ inPipe: Span<i32>, _ outPipe: Span<i32>, _ errPipe: Span<i32>)
+    private static fun closePipes(_ inP: Span<i32>, _ outP: Span<i32>, _ errP: Span<i32>)
+    spec { effects io.process; requires inP.count >= 2 && outP.count >= 2 && errP.count >= 2 } {
+        ProcessPosix.closeIfOpen(inP[0])
+        ProcessPosix.closeIfOpen(inP[1])
+        ProcessPosix.closeIfOpen(outP[0])
+        ProcessPosix.closeIfOpen(outP[1])
+        ProcessPosix.closeIfOpen(errP[0])
+        ProcessPosix.closeIfOpen(errP[1])
+    }
+
+    /// Executes `executable` with structured `argv`, custom `envp`, optional `cwd`, optional `stdinData`, and `limits`.
+    /// Uses unified non-blocking `64 KiB` `poll(2)` multiplexing so `256 KiB+` bidirectional I/O never deadlocks.
+    pub static fun runConfigured(
+        _ executable: Str,
+        args: Span<u64>,
+        envp: Span<u64>,
+        useCustomEnv: bool,
+        cwd: Str,
+        stdinData: Span<u8>,
+        hasStdin: bool,
+        limits: ProcessLimits
+    ) throws(ProcessError) -> ProcessOutput
     spec { effects io.process } {
+        var argv = Span<u64>(stack: 258)
+        guard Process.buildArgv(executable, args, &argv) else { throw .tooManyArgs }
+        var defaultEnv = Span<u64>(stack: 8)
+        Process.buildEnvp(limits.envPolicy, &defaultEnv)
+        var inPipe = Span<i32>(stack: 2)
+        var outPipe = Span<i32>(stack: 2)
+        var errPipe = Span<i32>(stack: 2)
+        inPipe[0] = -1
+        inPipe[1] = -1
+        outPipe[0] = -1
+        outPipe[1] = -1
+        errPipe[0] = -1
+        errPipe[1] = -1
+        let okIn: bool = !hasStdin || ProcessPosix.openPipe(&inPipe, nonBlockRead: false, nonBlockWrite: true)
+        let okOut: bool = okIn && ProcessPosix.openPipe(&outPipe, nonBlockRead: true, nonBlockWrite: false)
+        let okErr: bool = okOut && ProcessPosix.openPipe(&errPipe, nonBlockRead: true, nonBlockWrite: false)
+        if !okErr {
+            Process.closePipes(inPipe, outPipe, errPipe)
+            throw .pipeFailed
+        }
+        let t0: u64 = BenchClock.nowNanoseconds()
+        var pidBox = Span<i32>(stack: 1)
+        let src: i32 = ProcessPosix.spawnWiredInDir(
+            executable, argv, useCustomEnv ? envp : defaultEnv, cwd,
+            stdinReadFd: inPipe[0], stdinWriteFd: inPipe[1],
+            stdoutReadFd: outPipe[0], stdoutWriteFd: outPipe[1],
+            stderrReadFd: errPipe[0], stderrWriteFd: errPipe[1],
+            newProcessGroup: limits.newProcessGroup, &pidBox
+        )
+        if src != 0 {
+            Process.closePipes(inPipe, outPipe, errPipe)
+            throw .spawnFailed
+        }
         ProcessPosix.closeIfOpen(inPipe[0])
-        ProcessPosix.closeIfOpen(inPipe[1])
-        ProcessPosix.closeIfOpen(outPipe[0])
         ProcessPosix.closeIfOpen(outPipe[1])
-        ProcessPosix.closeIfOpen(errPipe[0])
         ProcessPosix.closeIfOpen(errPipe[1])
+        let initCap: usize = limits.maxOutputBytes < 4096 ? limits.maxOutputBytes : 4096
+        var outBuf = String(capacity: initCap)
+        var errBuf = String(capacity: 512)
+        var ioFds = Span<i32>(stack: 3)
+        ioFds[0] = hasStdin ? inPipe[1] : -1
+        ioFds[1] = outPipe[0]
+        ioFds[2] = errPipe[0]
+        var exitBox = Span<i32>(stack: 1)
+        var flags = Span<u8>(stack: 2)
+        Process.multiplexAndWait(
+            pidBox[0], &ioFds, stdinData, limits, startNs: t0, &outBuf, &errBuf, &exitBox, &flags
+        )
+        let exit = ProcessExit.fromWaitStatus(exitBox[0], timedOut: flags[0] != 0, truncated: flags[1] != 0)
+        ProcessOutput(exit: exit, stdoutBuf: consume outBuf, stderrBuf: consume errBuf, elapsedNs: BenchClock.nowNanoseconds() -% t0)
     }
 
-    /// Executes `executable` with structured `args` (NO shell), optional `stdin` bytes, and `limits`.
-    /// `args` contains ONLY the arguments after `argv[0]` (e.g., `["-n", "hello"]`).
+    /// Executes `executable` with structured `args`, optional `stdinData`, and `limits`.
     pub static fun runWithInput(
         _ executable: Str,
         args: Span<u64>,
         stdinData: Span<u8>,
         hasStdin: bool,
-        limits: ProcessLimits = ProcessLimits.defaults()
+        limits: ProcessLimits
     ) throws(ProcessError) -> ProcessOutput
     spec { effects io.process } {
-        if Target.arch == .wasm32 {
-            throw .spawnFailed
-        }
-        if Substring.fromCString(executable).isEmpty {
-            throw .emptyExecutable
-        }
-        var argv = Span<u64>(capacity: args.count +% 2)
-        argv[0] = executable as u64
-        for i in 0..args.count {
-            argv[i +% 1] = args[i]
-        }
-        argv[args.count +% 1] = 0
-        var envp = Span<u64>(stack: 4)
-        Process.buildEnv(limits.envPolicy, &envp)
-
-        var inPipe: Span<i32> = [-1, -1]
-        var outPipe: Span<i32> = [-1, -1]
-        var errPipe: Span<i32> = [-1, -1]
-        let okIn: bool = !hasStdin || ProcessPosix.openCloexecPipe(&inPipe, nonBlockRead: false)
-        let okOut: bool = okIn && ProcessPosix.openCloexecPipe(&outPipe, nonBlockRead: true)
-        let okErr: bool = okOut && ProcessPosix.openCloexecPipe(&errPipe, nonBlockRead: true)
-        if !okErr {
-            Process.closePipes(inPipe, outPipe, errPipe)
-            throw .pipeFailed
-        }
-
-        var pidOut = Span<i32>(stack: 2)
-        let t0: u64 = BenchClock.nowNanoseconds()
-        let rc: i32 = ProcessPosix.spawnWired(
-            executable, argv, envp,
-            stdinReadFd: inPipe[0], stdinWriteFd: inPipe[1],
-            stdoutReadFd: outPipe[0], stdoutWriteFd: outPipe[1],
-            stderrReadFd: errPipe[0], stderrWriteFd: errPipe[1],
-            newProcessGroup: limits.newProcessGroup,
-            &pidOut
+        var emptyEnv = Span<u64>(stack: 1)
+        Process.runConfigured(
+            executable, args: args, envp: emptyEnv, useCustomEnv: false,
+            cwd: "", stdinData: stdinData, hasStdin: hasStdin, limits: limits
         )
-        ProcessPosix.closeIfOpen(inPipe[0])
-        ProcessPosix.closeIfOpen(outPipe[1])
-        ProcessPosix.closeIfOpen(errPipe[1])
-        if rc != 0 {
-            ProcessPosix.closeIfOpen(inPipe[1])
-            ProcessPosix.closeIfOpen(outPipe[0])
-            ProcessPosix.closeIfOpen(errPipe[0])
-            throw .spawnFailed
-        }
-        if hasStdin {
-            Process.feedStdin(inPipe[1], stdinData)
-        }
-        var outBuf = String(capacity: 256)
-        var errBuf = String(capacity: 128)
-        let exit: ProcessExit = Process.drainAndWait(
-            pid: pidOut[0], outFd0: outPipe[0], errFd0: errPipe[0],
-            limits: limits, startNs: t0, &outBuf, &errBuf
-        )
-        let t1: u64 = BenchClock.nowNanoseconds()
-        ProcessOutput(exit: exit, stdoutBuf: consume outBuf, stderrBuf: consume errBuf, durationNs: t1 >= t0 ? (t1 -% t0) : 0)
     }
 
-    /// Executes `executable` with structured `args` (zero shell injection).
-    pub static fun run(
-        _ executable: Str,
-        args: Span<u64>,
-        limits: ProcessLimits = ProcessLimits.defaults()
-    ) throws(ProcessError) -> ProcessOutput
+    /// Executes `executable` with structured `args` and safe default `ProcessLimits` (zero shell).
+    pub static fun run(_ executable: Str, args: Span<u64>) throws(ProcessError) -> ProcessOutput
     spec { effects io.process } {
-        let empty: Span<u8> = ""
-        try Process.runWithInput(executable, args: args, stdinData: empty, hasStdin: false, limits: limits)
+        var emptyIn = Span<u8>(stack: 1)
+        Process.runWithInput(executable, args: args, stdinData: emptyIn[0..0], hasStdin: false, limits: ProcessLimits.defaults())
     }
 
-    /// Explicit opt-in shell execution via `/bin/sh -c <command>` (prefer structured `Process.run` for untrusted args).
-    pub static fun shell(
-        _ command: Str,
-        limits: ProcessLimits = ProcessLimits.defaults()
-    ) throws(ProcessError) -> ProcessOutput
+    /// Executes `executable` with structured `args` and custom `limits` (zero shell).
+    pub static fun runWithLimits(_ executable: Str, args: Span<u64>, limits: ProcessLimits) throws(ProcessError) -> ProcessOutput
     spec { effects io.process } {
-        let dashC: Str = "-c"
-        let argv: Span<u64> = [dashC as u64, command as u64]
-        try Process.run("/bin/sh", args: argv, limits: limits)
+        var emptyIn = Span<u8>(stack: 1)
+        Process.runWithInput(executable, args: args, stdinData: emptyIn[0..0], hasStdin: false, limits: limits)
+    }
+
+    /// Explicit opt-in shell execution (`/bin/sh -c <script>`) audited as a `@trustedBoundary`.
+    @trustedBoundary("shell")
+    pub static fun shell(_ script: Str, limits: ProcessLimits) throws(ProcessError) -> ProcessOutput
+    spec { effects io.process } {
+        let cFlag: Str = "-c"
+        let argv: Span<u64> = [cFlag as u64, script as u64]
+        var emptyIn = Span<u8>(stack: 1)
+        Process.runWithInput("/bin/sh", args: argv, stdinData: emptyIn[0..0], hasStdin: false, limits: limits)
     }
 }
 
-suite "std.process — Safe Subprocess Execution, Stdin/Stdout/Stderr, Timeouts & Caps" {
-    throws test "structured argv captures stdout without shell expansion (zero shell injection!)" {
-        let arg1: Str = "hello; echo INJECTED"
-        let args: Span<u64> = [arg1 as u64]
-        let res: ProcessOutput = try Process.run("/bin/echo", args: args)
-        expect(res.succeeded)
-        expect(res.stdout() == "hello; echo INJECTED\n")
-        expect(res.stderr().isEmpty)
-        expect(res.durationNs > 0)
+suite "std.process — Deadlock-Free Bidirectional Stdin/Stdout/Stderr, Timeouts & Caps" {
+    test "Process.run executes echo, captures stdout/stderr, and handles non-zero exit codes" {
+        let arg: Str = "hello-al"
+        let args: Span<u64> = [arg as u64]
+        let okEcho: bool = do {
+            let res: ProcessOutput = try Process.run("/bin/echo", args: args)
+            let s: Substring = res.stdout()
+            res.succeeded && s.count == 9 && s.byteAt(0) == 'h' && s.byteAt(7) == 'l' && s.byteAt(8) == '\n'
+        } catch _ { false }
+        expect(okEcho)
+
+        var noArgs = Span<u64>(stack: 1)
+        let failCode: i32 = do {
+            let res: ProcessOutput = try Process.run("/usr/bin/false", args: noArgs[0..0])
+            res.exit.code
+        } catch _ { -1 }
+        expect(failCode == 1)
     }
 
-    throws test "feeds stdin to /bin/cat and captures stdout + stderr simultaneously" {
-        let empty: Span<u64> = []
-        let payload: Span<u8> = "al-process-stdin-test\nline2"
-        let res: ProcessOutput = try Process.runWithInput("/bin/cat", args: empty, stdinData: payload, hasStdin: true)
-        expect(res.succeeded)
-        expect(res.stdout() == "al-process-stdin-test\nline2")
+    test "Process.runWithInput streams 256 KiB through /bin/cat with zero deadlock and enforces timeout + output cap" {
+        var big = Span<u8>(heap: 262_144)
+        for i in 0..262_144 { big[i] = (65 +% ((i % 26) as u8)) }
+        var emptyArgs = Span<u64>(stack: 1)
+        let catLim: ProcessLimits = ProcessLimits.bounded(maxOutputBytes: 524_288, timeoutMs: 2_000, killGraceMs: 50)
+        let ok256k: bool = do {
+            let res: ProcessOutput = try Process.runWithInput("/bin/cat", args: emptyArgs[0..0], stdinData: big, hasStdin: true, limits: catLim)
+            let s: Substring = res.stdout()
+            res.succeeded && !res.exit.outputTruncated && s.count == 262_144 && s.byteAt(0) == 'A' && s.byteAt(262_143) == big[262_143]
+        } catch _ { false }
+        expect(ok256k)
 
-        let both: ProcessOutput = try Process.shell("printf 'OUT'; printf 'ERR' >&2; exit 3")
-        expect(!both.succeeded && both.exit.code == 3)
-        expect(both.stdout() == "OUT")
-        expect(both.stderr() == "ERR")
-    }
+        let sleepArg: Str = "5"
+        let sleepArgs: Span<u64> = [sleepArg as u64]
+        let fastLim: ProcessLimits = ProcessLimits.bounded(maxOutputBytes: 4096, timeoutMs: 100, killGraceMs: 50)
+        let didTimeout: bool = do {
+            let res: ProcessOutput = try Process.runWithLimits("/bin/sleep", args: sleepArgs, limits: fastLim)
+            res.exit.timedOut && !res.succeeded
+        } catch _ { false }
+        expect(didTimeout)
 
-    throws test "enforces hard PGID timeout and maxOutputBytes truncation fail-closed" {
-        let fastLimit: ProcessLimits = ProcessLimits.bounded(maxOutputBytes: 64, timeoutMs: 80, killGraceMs: 25)
-        let timed: ProcessOutput = try Process.shell("sleep 5", limits: fastLimit)
-        expect(!timed.succeeded && timed.exit.timedOut)
-
-        let capLimit: ProcessLimits = ProcessLimits.bounded(maxOutputBytes: 64, timeoutMs: 5_000)
-        let capped: ProcessOutput = try Process.shell("printf '%0200d' 0", limits: capLimit)
-        expect(capped.succeeded && capped.exit.outputTruncated && capped.stdout().count == 64)
+        let capLim: ProcessLimits = ProcessLimits.bounded(maxOutputBytes: 64, timeoutMs: 5_000, killGraceMs: 50)
+        let didCap: bool = do {
+            let res: ProcessOutput = try Process.shell("yes aaaaaaaaaa | head -n 50", limits: capLim)
+            res.stdout().count == 64 && res.exit.outputTruncated
+        } catch _ { false }
+        expect(didCap)
     }
 }

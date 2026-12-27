@@ -210,40 +210,72 @@ pub struct LlvmSimdOps {
         (rtCand >= 6 && rtCand <= 9) || rtCand == 12
     }
     pub static fun simd8WideStaticKind(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, rtk: u32, node: u32) -> u32 {
-        if rtk != 12 { return 0 }
         let etok = AstArena.nodeToken(ast, node) as usize
         if etok >= tokens.count { return 0 }
+        if rtk == 9 { return AstArena.tokenMatches(src, tokens[etok], b"f64") ? 3 : 0 }
+        if rtk != 12 { return 0 }
         if AstArena.tokenMatches(src, tokens[etok], b"f32") { return 1 }
         AstArena.tokenMatches(src, tokens[etok], b"u32") ? 2 : 0
     }
 
-    private static fun simd8WideStaticSynth(_ src: Span<u8>, _ tok: u64, isF32: bool, isU8Span: bool) -> u32 {
-        let base: u32 = isF32 ? 0xFFFF_FE80 : 0xFFFF_FE90
-        if AstArena.tokenIsWord(src, tok, 0x64616F6C, len: 4) { return (!isF32 && isU8Span) ? 0xFFFF_FE9D : (base +% 2) }
+    private static fun simd8WideStaticSynth(_ src: Span<u8>, _ tok: u64, kind: u32, isU8Span: bool) -> u32 {
+        if kind == 3 {
+            if AstArena.tokenIsWord(src, tok, 0x64616F6C, len: 4) { return 0xFFFF_FE70 }
+            return AstArena.tokenIsWord(src, tok, 0x74616C7073, len: 5) ? 0xFFFF_FF71 : 0xFFFF_FF70
+        }
+        let base: u32 = kind == 1 ? 0xFFFF_FE80 : 0xFFFF_FE90
+        if AstArena.tokenIsWord(src, tok, 0x64616F6C, len: 4) { return (kind == 2 && isU8Span) ? 0xFFFF_FE9D : (base +% 2) }
         AstArena.tokenIsWord(src, tok, 0x74616C7073, len: 5) ? (base +% 1) : base
     }
 
-    /// Emits `Simd8<f32>` (`kind == 1`) or `Simd8<u32>` (`kind == 2`) static `make / splat / load`.
+    private static fun simdWideStaticRetTy(_ kind: u32) -> LlvmTy {
+        kind == 3 ? LlvmTy.simd2F64 : (kind == 1 ? LlvmTy.simd8F32 : LlvmTy.simd8U32)
+    }
+
+    private static fun simdWideStaticElemTy(_ kind: u32) -> LlvmTy {
+        kind == 3 ? LlvmTy.f64 : (kind == 1 ? LlvmTy.f32 : LlvmTy.i32)
+    }
+
+    private static fun isSimdWideLoadSynth(_ synth: u32) -> bool {
+        synth == 0xFFFF_FE70 || synth == 0xFFFF_FE82 || synth == 0xFFFF_FE92 || synth == 0xFFFF_FE9D
+    }
+
+    /// Emits `Simd8<f32>` (`1`), `Simd8<u32>` (`2`), or `Simd2<f64>` (`3`) static `make / splat / load`.
     pub static fun emitSimd8WideStatic(
         _ src: Span<u8>, _ tokens: Span<u64>, kind: u32, nameToken: u32,
         _ rawR: Span<u32>, _ rawT: Span<u32>, argc: usize,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let tok: u64 = (nameToken as usize) < tokens.count ? tokens[nameToken as usize] : 0
-        let isF32: bool = kind == 1
-        let synth: u32 = LlvmSimdOps.simd8WideStaticSynth(src, tok, isF32: isF32, isU8Span: argc >= 1 && rawT[0] == 7)
-        let isLoad: bool = synth == 0xFFFF_FE82 || synth == 0xFFFF_FE92 || synth == 0xFFFF_FE9D
-        let elemTy: LlvmTy = isF32 ? LlvmTy.f32 : LlvmTy.i32
+        let synth: u32 = LlvmSimdOps.simd8WideStaticSynth(src, tok, kind: kind, isU8Span: argc >= 1 && rawT[0] == 7)
+        let isLoad: bool = LlvmSimdOps.isSimdWideLoadSynth(synth)
+        let elemTy: LlvmTy = LlvmSimdOps.simdWideStaticElemTy(kind)
         var ar = Span<u32>(stack: 8)
         var at = Span<u32>(stack: 8)
-        let lim: usize = argc <= 8 ? argc : 8
+        let maxC: usize = kind == 3 ? 2 : 8
+        let lim: usize = argc <= maxC ? argc : maxC
         for i in 0..lim {
             let rawA = LlvmVal(reg: rawR[i], ty: LlvmTy.fromIdentifier(rawT[i]))
             let cv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rawA, to: isLoad ? (i == 0 ? rawA.ty : LlvmTy.i64) : elemTy)
             ar[i] = cv.reg
             at[i] = cv.ty.id
         }
-        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synth, ar, at, argc: lim, returnType: isF32 ? LlvmTy.simd8F32 : LlvmTy.simd8U32)
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synth, ar, at, argc: lim, returnType: LlvmSimdOps.simdWideStaticRetTy(kind))
+    }
+
+    /// Maps `Simd2<f64>` instance method token (`store,lane,add,sub,mul,div,fma,sqrt,min,max,reduceAdd`) to synthetic ID.
+    pub static fun synthSimd2F64Method(_ src: Span<u8>, _ t: u64) -> u32 {
+        if AstArena.tokenIsWord(src, t, 0x65726F7473, len: 5) { return 0xFFFF_FE71 }
+        if AstArena.tokenIsWord(src, t, 0x656E616C, len: 4) { return 0xFFFF_FF72 }
+        if AstArena.tokenIsWord(src, t, 0x646461, len: 3) { return 0xFFFF_FF73 }
+        if AstArena.tokenIsWord(src, t, 0x627573, len: 3) { return 0xFFFF_FF74 }
+        if AstArena.tokenIsWord(src, t, 0x6C756D, len: 3) { return 0xFFFF_FF75 }
+        if AstArena.tokenIsWord(src, t, 0x766964, len: 3) { return 0xFFFF_FF76 }
+        if AstArena.tokenIsWord(src, t, 0x616D66, len: 3) { return 0xFFFF_FE72 }
+        if AstArena.tokenIsWord(src, t, 0x74727173, len: 4) { return 0xFFFF_FE73 }
+        if AstArena.tokenIsWord(src, t, 0x6E696D, len: 3) { return 0xFFFF_FE74 }
+        if AstArena.tokenIsWord(src, t, 0x78616D, len: 3) { return 0xFFFF_FE75 }
+        AstArena.tokenMatches(src, t, b"reduceAdd") ? 0xFFFF_FE76 : 0
     }
 
     /// Maps `Simd8<f32>` instance method token (`store,lane,add,sub,mul,div,fma,sqrt,min,max,reduceAdd`) to `0xFFFF_FE83..0xFFFF_FE8D`.
@@ -276,13 +308,14 @@ pub struct LlvmSimdOps {
     }
 
     private static fun simd8WideArgTy(svTy: LlvmTy, synthTok: u32, argIdx: usize, rawTy: LlvmTy) -> LlvmTy {
-        if synthTok == 0xFFFF_FE83 || synthTok == 0xFFFF_FE93 { return argIdx == 0 ? rawTy : LlvmTy.i64 }
-        if synthTok == 0xFFFF_FE84 || synthTok == 0xFFFF_FE94 || synthTok == 0xFFFF_FE9B || synthTok == 0xFFFF_FE9C { return LlvmTy.i32 }
+        if synthTok == 0xFFFF_FE71 || synthTok == 0xFFFF_FE83 || synthTok == 0xFFFF_FE93 { return argIdx == 0 ? rawTy : LlvmTy.i64 }
+        if synthTok == 0xFFFF_FF72 || synthTok == 0xFFFF_FE84 || synthTok == 0xFFFF_FE94 || synthTok == 0xFFFF_FE9B || synthTok == 0xFFFF_FE9C { return LlvmTy.i32 }
         svTy
     }
 
     private static fun simd8WideRetTy(svTy: LlvmTy, synthTok: u32) -> LlvmTy {
-        if synthTok == 0xFFFF_FE83 || synthTok == 0xFFFF_FE93 { return LlvmTy.voidType }
+        if synthTok == 0xFFFF_FE71 || synthTok == 0xFFFF_FE83 || synthTok == 0xFFFF_FE93 { return LlvmTy.voidType }
+        if synthTok == 0xFFFF_FF72 || synthTok == 0xFFFF_FE76 { return LlvmTy.f64 }
         if synthTok == 0xFFFF_FE84 || synthTok == 0xFFFF_FE8D { return LlvmTy.f32 }
         synthTok == 0xFFFF_FE94 ? LlvmTy.i32 : svTy
     }
@@ -293,22 +326,15 @@ pub struct LlvmSimdOps {
         let t: u64 = tokens[nameToken as usize]
         if tyId == 52 { return LlvmSimdOps.synthSimd8F32Method(src, t) }
         if tyId == 53 { return LlvmSimdOps.synthSimd8U32Method(src, t) }
-        if tyId == 50 {
-            if AstArena.tokenIsWord(src, t, 0x656E616C, len: 4) { return 0xFFFF_FF72 }
-            if AstArena.tokenIsWord(src, t, 0x646461, len: 3) { return 0xFFFF_FF73 }
-            if AstArena.tokenIsWord(src, t, 0x627573, len: 3) { return 0xFFFF_FF74 }
-            if AstArena.tokenIsWord(src, t, 0x6C756D, len: 3) { return 0xFFFF_FF75 }
-            return AstArena.tokenIsWord(src, t, 0x766964, len: 3) ? 0xFFFF_FF76 : 0
-        }
-        0
+        tyId == 50 ? LlvmSimdOps.synthSimd2F64Method(src, t) : 0
     }
 
-    /// Emits a `Simd8<u16>` (`51`), `Simd8<f32>` (`52`), or `Simd8<u32>` (`53`) instance method call.
+    /// Emits a `Simd2<f64>` (`50`), `Simd8<u16>` (`51`), `Simd8<f32>` (`52`), or `Simd8<u32>` (`53`) instance method call.
     pub static fun emitSimd8AnyMethod(
         sv: LlvmVal, synthTok: u32, _ rawR: Span<u32>, _ rawT: Span<u32>, argc: usize,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        if sv.ty.id == 52 || sv.ty.id == 53 {
+        if sv.ty.id == 50 || sv.ty.id == 52 || sv.ty.id == 53 {
             return LlvmSimdOps.emitSimd8WideMethod(sv: sv, synthTok: synthTok, rawR, rawT, argc: argc, &ir, &bst, &cpool)
         }
         let isLane: bool = synthTok == 0xFFFF_FF7A

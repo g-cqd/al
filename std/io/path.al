@@ -6,7 +6,8 @@
 /// - `Path.join` (handles trailing/leading slashes cleanly)
 /// - `Path.normalize` (collapses `//`, `/./`, resolves `..` safely without escaping root)
 /// - `Path.joinConfined` (security-hardened path join rejecting `..` traversal, NUL bytes, and absolute escape)
-/// - `Glob.matches` (iterative zero-recursion `*` / `?` wildcard matcher for scripting file filters)
+///
+/// For path globbing (`*`, `**`, `**/`, `?`, `[a-z]`, `{a,b}`), use the unified linear-time `al.std.text.glob` (`GlobMatcher`).
 ///
 /// ```al
 /// let p: Span<u8> = b"/Users/gc/al/main.al"
@@ -14,6 +15,8 @@
 /// expect(Path.isAbsolute(p, len: p.count) && b.start == 13 && b.length == 7)
 /// ```
 proven mod al.std.io.path
+
+use al.std.text.glob
 
 /// Path slice range `(start, length)` inside a caller-owned `Span<u8>`.
 pub struct PathSlice: Equatable, Sendable {
@@ -231,46 +234,7 @@ pub struct Path: Sendable {
     }
 }
 
-/// Iterative zero-recursion glob pattern matcher (`*` matches 0+ chars, `?` matches 1 char, `proven`).
-pub struct Glob: Sendable {
-    /// Returns `true` iff `pattern[0..patLen)` matches `text[0..textLen)` in `O(patLen * textLen)` worst-case.
-    pub static fun matches(_ pattern: Span<u8>, patLen: usize, _ text: Span<u8>, textLen: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires patLen <= pattern.count && textLen <= text.count
-        requires patLen <= 4096 && textLen <= 65_536
-    } {
-        var pi: usize = 0
-        var ti: usize = 0
-        var starPi: usize = 0xFFFF_FFFF
-        var starTi: usize = 0
-        for _ in 0..262_144 {
-            if ti >= textLen {
-                break
-            }
-            if pi < patLen && (pattern[pi] == '?' || pattern[pi] == text[ti]) {
-                pi +%= 1
-                ti +%= 1
-            } else if pi < patLen && pattern[pi] == '*' {
-                starPi = pi
-                starTi = ti
-                pi +%= 1
-            } else if starPi != 0xFFFF_FFFF {
-                pi = starPi +% 1
-                starTi +%= 1
-                ti = starTi
-            } else {
-                return false
-            }
-        }
-        while pi < patLen && pattern[pi] == '*' limit 4096 {
-            pi +%= 1
-        }
-        pi == patLen && ti == textLen
-    }
-}
-
-suite "std.io.path — Proven POSIX Path & Glob Matcher" {
+suite "std.io.path — Proven POSIX Path Confinement" {
     test "basename, dirname, extension, stem & join handle edge cases cleanly" {
         let p: Span<u8> = "/Users/gc/al/main.al"
         let b: PathSlice = Path.basename(p, len: p.count)
@@ -291,41 +255,25 @@ suite "std.io.path — Proven POSIX Path & Glob Matcher" {
         expect(jn == 14 && out[7] == '/' && out[8] == 'b' && out[13] == 'l')
     }
 
-    test "joinConfined blocks ../ traversal & absolute escapes while Glob matches wildcards" {
+    test "joinConfined blocks ../ traversal, NUL bytes & absolute escapes while unified GlobMatcher handles wildcards" {
         var out = Span<u8>(stack: 128)
         expect(Path.joinConfined("/srv/www", rootLen: 8, "assets/app.wasm", childLen: 15, &out) == 24)
         expect(Path.joinConfined("/srv/www", rootLen: 8, "../etc/passwd", childLen: 13, &out) == 0)
         expect(Path.joinConfined("/srv/www", rootLen: 8, "a/../../secret", childLen: 14, &out) == 0)
         expect(Path.joinConfined("/srv/www", rootLen: 8, "/etc/passwd", childLen: 11, &out) == 0)
 
-        let pat1: Span<u8> = "std/**/*.al"
-        let txt1: Span<u8> = "std/process/process.al"
-        let pat2: Span<u8> = "test_?.al"
-        let txt2: Span<u8> = "test_7.al"
-        let txt3: Span<u8> = "test_12.al"
-        expect(Glob.matches(pat1, patLen: pat1.count, txt1, textLen: txt1.count))
-        expect(Glob.matches(pat2, patLen: pat2.count, txt2, textLen: txt2.count))
-        expect(!Glob.matches(pat2, patLen: pat2.count, txt3, textLen: txt3.count))
-    }
-
-    test "Glob backtracking & joinConfined NUL / dot-segment edge cases" {
         var nulPath = Span<u8>(stack: 4)
         nulPath[0] = 'a'
         nulPath[1] = 0
         nulPath[2] = 'b'
         nulPath[3] = 'c'
-        var out = Span<u8>(stack: 64)
         expect(Path.joinConfined("/srv", rootLen: 4, nulPath, childLen: 4, &out) == 0)
         expect(Path.joinConfined("/srv", rootLen: 4, "sub/..", childLen: 6, &out) == 0)
 
-        let empty: Span<u8> = ""
-        let stars: Span<u8> = "***"
-        let multi: Span<u8> = "*alpha*beta*.al"
-        let hit: Span<u8> = "x_alpha_mid_beta_end.al"
-        let miss: Span<u8> = "x_alpha_mid_beta_end.rs"
-        expect(Glob.matches(empty, patLen: 0, empty, textLen: 0))
-        expect(Glob.matches(stars, patLen: 3, empty, textLen: 0))
-        expect(Glob.matches(multi, patLen: multi.count, hit, textLen: hit.count))
-        expect(!Glob.matches(multi, patLen: multi.count, miss, textLen: miss.count))
+        expect(GlobMatcher.matchesSlice("std/**/*.al", "std/process/process.al"))
+        expect(GlobMatcher.matchesSlice("std/**/*.al", "std/mod.al"))
+        expect(!GlobMatcher.matchesSlice("std/*.al", "std/a/b/c.al"))
+        expect(GlobMatcher.matchesSlice("test_?.al", "test_7.al"))
+        expect(!GlobMatcher.matchesSlice("test_?.al", "test_12.al"))
     }
 }

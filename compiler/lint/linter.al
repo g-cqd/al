@@ -248,16 +248,19 @@ pub struct SelfHostLinter {
         SelfHostLinter.countLinesIn(src, from: bStart, to: bEnd) > SelfHostLinter.maxInlineAlwaysLines() ? 1024 : 0
     }
 
+    private static fun checkCtPrngAt(_ src: Span<u8>, _ tokens: Span<u64>, specPos: usize, bodyPos: usize) -> u64
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 } {
+        let isCt: bool = specPos +% 1 < tokens.count && isWord(src, tokens[specPos], expected: 0x63657073, expectedLength: 4)
+            && LintChecks.specHasConstantTime(src, tokens, bracePos: specPos +% 1)
+        isCt && LintChecks.hasInsecurePrngInBody(src, tokens, at: bodyPos, allowSplitMix: false) ? 8192 : 0
+    }
+
     /// Audits one `fun` declaration with configurable thresholds; returns violation bitmask:
     /// `2` = redundant_total, `4` = parameter_count, `8` = function_length, `16` = cyclomatic_complexity,
-    /// `256` = W0206 redundant_inline_dit, `1024` = W0211 inline_budget_explosion.
+    /// `256` = W0206 redundant_inline_dit, `1024` = W0211 inline_budget_explosion, `2048` = W0212, `8192` = W0214.
     pub static fun auditFunctionWith(
-        _ src: Span<u8>,
-        _ tokens: Span<u64>,
-        at funPosition: usize,
-        maximumFunctionLines: usize,
-        maximumComplexity: usize,
-        checkTotal: bool
+        _ src: Span<u8>, _ tokens: Span<u64>, at funPosition: usize,
+        maximumFunctionLines: usize, maximumComplexity: usize, checkTotal: bool
     ) -> u64
     spec {
         effects no_alloc, no_recursion
@@ -265,30 +268,29 @@ pub struct SelfHostLinter {
     } {
         let n: usize = tokens.count
         var mask: u64 = 0
-        if funPosition + 2 > n {
-            return 0
-        }
+        if funPosition + 2 > n { return 0 }
         var j: usize = funPosition + 2
-        if j < n && tokenKind(tokens[j]) == 45 {
-            j = SelfHostLinter.skipBalanced(tokens, start: j, openK: 45, closeK: 46)
-        }
+        if j < n && tokenKind(tokens[j]) == 45 { j = SelfHostLinter.skipBalanced(tokens, start: j, openK: 45, closeK: 46) }
         if j < n && tokenKind(tokens[j]) == 35 {
-            if SelfHostLinter.countParameters(tokens, at: j) > SelfHostLinter.maximumParameters() {
-                mask |= 4
-            }
+            if SelfHostLinter.countParameters(tokens, at: j) > SelfHostLinter.maximumParameters() { mask |= 4 }
             j = SelfHostLinter.skipBalanced(tokens, start: j, openK: 35, closeK: 36)
         }
         j = SelfHostLinter.findFunSpecOrBody(src, tokens, from: j)
         mask |= SelfHostLinter.checkSpecRedundantTotal(src, tokens, at: j, checkTotal: checkTotal)
-        if LintChecks.hasRedundantInlineDit(src, tokens, funPos: funPosition, specPos: j) {
-            mask |= 256
-        }
-        if DiagCodes.isPreferComputedPropAt(src, tokens, funPos: funPosition) {
-            mask |= 2048
-        }
+        if LintChecks.hasRedundantInlineDit(src, tokens, funPos: funPosition, specPos: j) { mask |= 256 }
+        if DiagCodes.isPreferComputedPropAt(src, tokens, funPos: funPosition) { mask |= 2048 }
         let bodyPos: usize = SelfHostLinter.skipSpecBlock(src, tokens, at: j)
+        mask |= SelfHostLinter.checkCtPrngAt(src, tokens, specPos: j, bodyPos: bodyPos)
         mask |= SelfHostLinter.checkInlineBudget(src, tokens, funPos: funPosition, bodyPos: bodyPos)
         mask | SelfHostLinter.auditBodyWith(src, tokens, at: bodyPos, maximumFunctionLines: maximumFunctionLines, maximumComplexity: maximumComplexity)
+    }
+
+    private static fun checkCryptoPrngAt(_ src: Span<u8>, _ tokens: Span<u64>, at funPos: usize, cryptoKind: u32, inTests: bool) -> u64
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 && funPos < tokens.count } {
+        if inTests || cryptoKind == 0 || funPos +% 2 > tokens.count { return 0 }
+        let j: usize = SelfHostLinter.findFunSpecOrBody(src, tokens, from: funPos +% 2)
+        let bodyPos: usize = SelfHostLinter.skipSpecBlock(src, tokens, at: j)
+        LintChecks.hasInsecurePrngInBody(src, tokens, at: bodyPos, allowSplitMix: cryptoKind == 2) ? 8192 : 0
     }
 
     /// Returns `true` when identifier token `token` uses `snake_case` (internal `_`),
@@ -338,6 +340,7 @@ pub struct SelfHostLinter {
     } {
         var mask: u64 = SelfHostLinter.countLinesIn(src, from: 0, to: src.count) > maximumFileLines ? 1 : 0
         let isSeedMod: bool = LintChecks.isCompilerSeedModule(src, tokens)
+        let cryptoKind: u32 = LintChecks.cryptoModuleKind(src, tokens)
         var braceDepth: u32 = 0
         var inTests = false
         for i in 0..tokens.count {
@@ -348,9 +351,8 @@ pub struct SelfHostLinter {
             mask |= SelfHostLinter.lintTokenAt(src, tokens, at: i, checkSeed: isSeedMod && !inTests)
             let isNative: bool = i > 0 && isWord(src, tokens[i - 1], expected: 0x65766974616e, expectedLength: 6)
             if tk == 4 && !isNative {
-                mask |= SelfHostLinter.auditFunctionWith(
-                    src, tokens, at: i, maximumFunctionLines: maximumFunctionLines, maximumComplexity: maximumComplexity, checkTotal: checkTotal
-                )
+                mask |= SelfHostLinter.auditFunctionWith(src, tokens, at: i, maximumFunctionLines: maximumFunctionLines, maximumComplexity: maximumComplexity, checkTotal: checkTotal)
+                mask |= SelfHostLinter.checkCryptoPrngAt(src, tokens, at: i, cryptoKind: cryptoKind, inTests: inTests)
             }
         }
         mask | DiagCodes.scanWriteOnlyPrivateFields(src, tokens)

@@ -99,19 +99,19 @@ pub struct SIMDOperations: Sendable {
         va.xor(vb).allZero()
     }
 
-    /// 256-bit `Simd8<f32>` horizontal sum (`<8 x float>`, AVX2 `vaddps %ymm` / RVV `vfadd.vv` / 2x NEON) with scalar tail.
+    /// 256-bit `Simd8<f32>` horizontal sum (`<8 x float>`, AVX2 `vaddps %ymm` / RVV `vfadd.vv` / 2x NEON) with trap-free counted loop + scalar tail.
     pub static fun sum8(_ a: Span<f32>) -> f32
     spec {
         effects no_alloc, no_recursion
         requires a.count <= 1_000_000_000
     } {
         var acc: Simd8<f32> = Simd8<f32>.splat(0.0)
-        var i: usize = 0
-        while i +% 8 <= a.count limit a.count invariant i <= a.count {
-            acc = acc + Simd8<f32>.load(a, at: i)
-            i +%= 8
+        let groups: usize = a.count >> 3
+        for g in 0..groups {
+            acc = acc + Simd8<f32>.load(a, at: g << 3)
         }
         var total: f32 = acc.reduceAdd()
+        var i: usize = groups << 3
         while i < a.count limit 8 invariant i <= a.count {
             total = total + a[i]
             i +%= 1
@@ -119,21 +119,22 @@ pub struct SIMDOperations: Sendable {
         total
     }
 
-    /// 256-bit `Simd8<f32>` fused multiply-accumulate dot product (`fma` + `reduceAdd`) with scalar tail.
+    /// 256-bit `Simd8<f32>` fused multiply-accumulate dot product (`fma` + `reduceAdd`) with trap-free counted loop + scalar tail.
     pub static fun dot8(_ a: Span<f32>, _ b: Span<f32>) -> f32
     spec {
         effects no_alloc, no_recursion
         requires a.count <= b.count && a.count <= 1_000_000_000
     } {
         var acc: Simd8<f32> = Simd8<f32>.splat(0.0)
-        var i: usize = 0
-        while i +% 8 <= a.count limit a.count invariant i <= a.count {
-            let va: Simd8<f32> = Simd8<f32>.load(a, at: i)
-            let vb: Simd8<f32> = Simd8<f32>.load(b, at: i)
+        let groups: usize = a.count >> 3
+        for g in 0..groups {
+            let off: usize = g << 3
+            let va: Simd8<f32> = Simd8<f32>.load(a, at: off)
+            let vb: Simd8<f32> = Simd8<f32>.load(b, at: off)
             acc = va.fma(vb, acc)
-            i +%= 8
         }
         var total: f32 = acc.reduceAdd()
+        var i: usize = groups << 3
         while i < a.count limit 8 invariant i <= a.count {
             total = total + a[i] * b[i]
             i +%= 1
@@ -141,49 +142,93 @@ pub struct SIMDOperations: Sendable {
         total
     }
 
-    /// 256-bit `Simd8<f32>` in-place AXPY kernel (`y[i] = alpha * x[i] + y[i]`) using `Simd8<f32>.fma` with scalar tail.
+    /// 256-bit `Simd8<f32>` in-place AXPY kernel (`y[i] = alpha * x[i] + y[i]`) using `Simd8<f32>.fma` with trap-free counted loop + scalar tail.
     pub static fun axpy8(alpha: f32, _ x: Span<f32>, _ y: inout Span<f32>)
     spec {
         effects no_alloc, no_recursion
         requires x.count <= y.count && x.count <= 1_000_000_000
     } {
         let va: Simd8<f32> = Simd8<f32>.splat(alpha)
-        var i: usize = 0
-        while i +% 8 <= x.count limit x.count invariant i <= x.count {
-            let vx: Simd8<f32> = Simd8<f32>.load(x, at: i)
-            let vy: Simd8<f32> = Simd8<f32>.load(y, at: i)
-            va.fma(vx, vy).store(&y, at: i)
-            i +%= 8
+        let groups: usize = x.count >> 3
+        for g in 0..groups {
+            let off: usize = g << 3
+            let vx: Simd8<f32> = Simd8<f32>.load(x, at: off)
+            let vy: Simd8<f32> = Simd8<f32>.load(y, at: off)
+            va.fma(vx, vy).store(&y, at: off)
         }
+        var i: usize = groups << 3
         while i < x.count limit 8 invariant i <= x.count {
             y[i] = alpha * x[i] + y[i]
             i +%= 1
         }
     }
 
-    /// 256-bit `Simd8<u32>` vectorized XOR-mix fold (`(va +% vb) ^ vb`) across 8-lane `u32` chunks with scalar tail.
+    /// 256-bit `Simd8<u32>` vectorized XOR-mix fold (`(va +% vb) ^ vb`) across 8-lane `u32` chunks with trap-free counted loop + scalar tail.
     pub static fun xorMix8(_ a: Span<u32>, _ b: Span<u32>) -> u32
     spec {
         effects no_alloc, no_recursion
         requires a.count <= b.count && a.count <= 1_000_000_000
     } {
         var acc: Simd8<u32> = Simd8<u32>.splat(0)
-        var i: usize = 0
-        while i +% 8 <= a.count limit a.count invariant i <= a.count {
-            let va: Simd8<u32> = Simd8<u32>.load(a, at: i)
-            let vb: Simd8<u32> = Simd8<u32>.load(b, at: i)
+        let groups: usize = a.count >> 3
+        for g in 0..groups {
+            let off: usize = g << 3
+            let va: Simd8<u32> = Simd8<u32>.load(a, at: off)
+            let vb: Simd8<u32> = Simd8<u32>.load(b, at: off)
             acc = acc ^ ((va +% vb) ^ vb)
-            i +%= 8
         }
         var folded: u32 = 0
         for k in 0..8 {
             folded ^= acc[k]
         }
+        var i: usize = groups << 3
         while i < a.count limit 8 invariant i <= a.count {
             folded ^= (a[i] +% b[i]) ^ b[i]
             i +%= 1
         }
         folded
+    }
+
+    /// 128-bit `Simd2<f64>` double-precision FMA dot product (`FMLA.2D` / `VFMADD231PD`) with counted loop + scalar tail.
+    pub static fun dot2F64(_ a: Span<f64>, _ b: Span<f64>) -> f64
+    spec {
+        effects no_alloc, no_recursion
+        requires a.count <= b.count && a.count <= 1_000_000_000
+    } {
+        var acc: Simd2<f64> = Simd2<f64>.splat(0.0)
+        let pairs: usize = a.count >> 1
+        for g in 0..pairs {
+            let off: usize = g << 1
+            let va: Simd2<f64> = Simd2<f64>.load(a, at: off)
+            let vb: Simd2<f64> = Simd2<f64>.load(b, at: off)
+            acc = va.fma(vb, acc)
+        }
+        var total: f64 = acc.reduceAdd()
+        let tail: usize = pairs << 1
+        if tail < a.count {
+            total = total + a[tail] * b[tail]
+        }
+        total
+    }
+
+    /// 128-bit `Simd2<f64>` double-precision in-place AXPY (`y[i] = alpha * x[i] + y[i]`) using `Simd2<f64>.fma` + scalar tail.
+    pub static fun axpy2F64(alpha: f64, _ x: Span<f64>, _ y: inout Span<f64>)
+    spec {
+        effects no_alloc, no_recursion
+        requires x.count <= y.count && x.count <= 1_000_000_000
+    } {
+        let va: Simd2<f64> = Simd2<f64>.splat(alpha)
+        let pairs: usize = x.count >> 1
+        for g in 0..pairs {
+            let off: usize = g << 1
+            let vx: Simd2<f64> = Simd2<f64>.load(x, at: off)
+            let vy: Simd2<f64> = Simd2<f64>.load(y, at: off)
+            va.fma(vx, vy).store(&y, at: off)
+        }
+        let tail: usize = pairs << 1
+        if tail < x.count {
+            y[tail] = alpha * x[tail] + y[tail]
+        }
     }
 }
 
@@ -292,5 +337,20 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
             expMix ^= (av +% bv) ^ bv
         }
         expect(SIMDOperations.xorMix8(ua, ub) == expMix)
+
+        // Verify double-precision Simd2<f64> dot2F64 & axpy2F64 (odd length 7 exercises vector pairs + tail!)
+        var dx = Span<f64>(stack: 7)
+        var dy = Span<f64>(stack: 7)
+        var expDot64: f64 = 0.0
+        for i in 0..7 {
+            let vx = (i +% 1) as f64
+            let vy = ((i +% 2) as f64) * 0.5
+            dx[i] = vx
+            dy[i] = vy
+            expDot64 = expDot64 + vx * vy
+        }
+        expect(SIMDOperations.dot2F64(dx, dy) == expDot64)
+        SIMDOperations.axpy2F64(alpha: 3.0, dx, &dy)
+        expect(dy[0] == 4.0 && dy[4] == 18.0 && dy[6] == 25.0)
     }
 }

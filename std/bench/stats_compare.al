@@ -9,6 +9,7 @@
 proven mod al.std.bench.stats_compare
 
 use al.std.bench.stats
+use al.std.math.stats
 
 /// Statistical verdict for an A/B paired benchmark comparison (`lower is better` polarity).
 pub enum CompareVerdict: u32 {
@@ -74,22 +75,34 @@ pub struct BenchCompare: Sendable {
                 ci99Low: 1.0, ci99High: 1.0, verdict: .noChange
             )
         }
-        var ratios = Span<f64>(capacity: n)
+        var ratios = Span<f64>(heap: n)
+        var sorted = Span<f64>(heap: n)
+        defer { ratios.deallocate() }
+        defer { sorted.deallocate() }
+        var validN: usize = 0
         for i in 0..n {
             let b: f64 = baseline[i]
-            ratios[i] = b > 0.0 ? (candidate[i] / b) : 1.0
+            let c: f64 = candidate[i]
+            if Stats.isFinite(b) && Stats.isFinite(c) && b > 0.0 && c >= 0.0 {
+                let r: f64 = c / b
+                ratios[validN] = r
+                sorted[validN] = r
+                validN +%= 1
+            }
         }
-        var sorted = Span<f64>(capacity: n)
-        for i in 0..n {
-            sorted[i] = ratios[i]
+        if validN == 0 {
+            return PairedComparison(
+                rounds: 0, ratioMedian: 1.0, ci95Low: 1.0, ci95High: 1.0,
+                ci99Low: 1.0, ci99High: 1.0, verdict: .noChange
+            )
         }
-        BenchStats.sortF64(&sorted, count: n)
-        let med: f64 = BenchStats.quantileSorted(sorted, count: n, q: 0.5)
+        Stats.sortF64(&sorted, count: validN)
+        let med: f64 = Stats.quantileSorted(sorted, count: validN, q: 0.5)
         var ci = Span<f64>(stack: 4)
-        BenchStats.bootstrapMedianCI(ratios, count: n, resamples: bootstrapResamples, seed: seed, &ci)
+        Stats.bootstrapMedianCI(ratios, count: validN, resamples: bootstrapResamples, seed: seed, &ci)
         let verdict: CompareVerdict = ci[1] < 1.0 ? .faster : (ci[0] > 1.0 ? .slower : .noChange)
         PairedComparison(
-            rounds: n,
+            rounds: validN,
             ratioMedian: med,
             ci95Low: ci[0],
             ci95High: ci[1],

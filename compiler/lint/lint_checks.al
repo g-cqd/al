@@ -218,78 +218,31 @@ pub struct LintChecks {
         LintChecks.scanTrailingCast(src, tokens, tStart: tStart, tLen: tLen, rhsStart: tStart + tLen + 1)
     }
 
-    private static fun isAllowedMacroDerive(_ src: Span<u8>, _ tok: u64) -> bool
-    spec {
-        effects no_alloc, no_recursion
-    } {
-        if isWord(src, tok, expected: 0x656c6261646f43, expectedLength: 7) {
-            return true
-        }
-        let off: usize = tokenOffset(tok)
-        if tokenLength(tok) != 10 || off > src.count || 10 > src.count - off {
-            return false
-        }
-        let obs: Span<u8> = b"Observable"
-        for i in 0..10 {
-            if src[off + i] != obs[i] {
-                return false
-            }
-        }
-        true
+    private static fun isAllowedMacroDerive(_ src: Span<u8>, _ tok: u64) -> bool spec { effects no_alloc, no_recursion } {
+        isWord(src, tok, expected: 0x656c6261646f43, expectedLength: 7) || LintChecks.tokEqBytes(src, tok, b"Observable")
     }
 
-    private static fun isDeriveAttrHead(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-    } {
-        if index + 3 >= tokens.count || tokenKind(tokens[index]) != 32 || tokenKind(tokens[index + 1]) != 35 {
-            return false
-        }
-        let tok: u64 = tokens[index]
-        let off: usize = tokenOffset(tok)
-        if tokenLength(tok) != 7 || off > src.count || 7 > src.count - off {
-            return false
-        }
-        let pat: Span<u8> = b"@derive"
-        for i in 0..7 {
-            if src[off + i] != pat[i] {
-                return false
-            }
-        }
-        true
+    private static fun isDeriveAttrHead(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool spec { effects no_alloc, no_recursion } {
+        index + 3 < tokens.count && tokenKind(tokens[index]) == 32 && tokenKind(tokens[index + 1]) == 35 && LintChecks.tokEqBytes(src, tokens[index], b"@derive")
     }
 
     /// Detects legacy `@derive(...)` naming protocol traits (`Equatable`, `Hashable`, `CaseIterable`, `RawRepresentable`, `OptionSet`).
     /// Only true layout/wire-format/AST macros (`Codable`, `Observable`) are permitted in `@derive(...)` (lint bit `128`).
-    pub static fun hasRedundantProtocolDerive(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-    } {
-        if !LintChecks.isDeriveAttrHead(src, tokens, at: index) {
-            return false
-        }
+    pub static fun hasRedundantProtocolDerive(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool spec { effects no_alloc, no_recursion } {
+        if !LintChecks.isDeriveAttrHead(src, tokens, at: index) { return false }
         var j: usize = index + 2
         while j < tokens.count && tokenKind(tokens[j]) != 36 invariant j >= index + 2 && j <= tokens.count limit 32 {
-            if tokenKind(tokens[j]) == 25 && !LintChecks.isAllowedMacroDerive(src, tokens[j]) {
-                return true
-            }
+            if tokenKind(tokens[j]) == 25 && !LintChecks.isAllowedMacroDerive(src, tokens[j]) { return true }
             j += 1
         }
         false
     }
 
-    private static fun tokEqBytes(_ src: Span<u8>, _ tok: u64, _ pat: Span<u8>) -> bool
-    spec { effects no_alloc, no_recursion } {
+    private static fun tokEqBytes(_ src: Span<u8>, _ tok: u64, _ pat: Span<u8>) -> bool spec { effects no_alloc, no_recursion } {
         let len: usize = tokenLength(tok)
         let off: usize = tokenOffset(tok)
-        if len != pat.count || off > src.count || len > src.count -% off {
-            return false
-        }
-        for i in 0..pat.count {
-            if src[off +% i] != pat[i] {
-                return false
-            }
-        }
+        if len != pat.count || off > src.count || len > src.count -% off { return false }
+        for i in 0..pat.count { if src[off +% i] != pat[i] { return false } }
         true
     }
 
@@ -321,20 +274,17 @@ pub struct LintChecks {
         false
     }
 
-    private static fun specHasConstantTime(_ src: Span<u8>, _ tokens: Span<u64>, bracePos: usize) -> bool
+    /// Returns `true` when `spec { ... }` at `bracePos` declares `constant_time`.
+    pub static fun specHasConstantTime(_ src: Span<u8>, _ tokens: Span<u64>, bracePos: usize) -> bool
     spec { effects no_alloc, no_recursion } {
-        if bracePos >= tokens.count || tokenKind(tokens[bracePos]) != 33 {
-            return false
-        }
+        if bracePos >= tokens.count || tokenKind(tokens[bracePos]) != 33 { return false }
         var depth: u32 = 1
         var j: usize = bracePos +% 1
         while j < tokens.count && depth > 0 limit 256 {
             let tk: u8 = tokenKind(tokens[j])
             if tk == 33 { depth +%= 1 }
             else if tk == 34 { depth -%= 1 }
-            else if tk == 25 && LintChecks.tokEqBytes(src, tokens[j], b"constant_time") {
-                return true
-            }
+            else if tk == 25 && LintChecks.tokEqBytes(src, tokens[j], b"constant_time") { return true }
             j +%= 1
         }
         false
@@ -344,11 +294,53 @@ pub struct LintChecks {
     /// declaring `effects ... constant_time` (nested DIT barriers cause 4.76x–24.7x pipeline-flush regressions).
     pub static fun hasRedundantInlineDit(_ src: Span<u8>, _ tokens: Span<u64>, funPos: usize, specPos: usize) -> bool
     spec { effects no_alloc, no_recursion } {
-        if specPos +% 1 >= tokens.count || !LintChecks.tokEqBytes(src, tokens[specPos], b"spec") {
-            return false
+        if specPos +% 1 >= tokens.count || !LintChecks.tokEqBytes(src, tokens[specPos], b"spec") { return false }
+        LintChecks.isPrivateOrInlineAlwaysFun(src, tokens, funPos: funPos) && LintChecks.specHasConstantTime(src, tokens, bracePos: specPos +% 1)
+    }
+
+    /// Classifies a module header for `W0214` (`insecure_prng_in_crypto_context`):
+    /// returns `1` for `mod ...crypto...`, `2` for `mod ...crypto.obfuscation` (`FastRandom` still banned), else `0`.
+    pub static fun cryptoModuleKind(_ src: Span<u8>, _ tokens: Span<u64>) -> u32
+    spec { effects no_alloc, no_recursion } {
+        var i: usize = 0
+        while i < tokens.count limit 64 {
+            if tokenKind(tokens[i]) == 1 {
+                var p: usize = i +% 1
+                var hasCrypto = false
+                var isObfuscation = false
+                while p < tokens.count limit 16 {
+                    let tk: u8 = tokenKind(tokens[p])
+                    if tk == 25 {
+                        if LintChecks.tokEqBytes(src, tokens[p], b"crypto") { hasCrypto = true }
+                        if LintChecks.tokEqBytes(src, tokens[p], b"obfuscation") { isObfuscation = true }
+                    } else if tk != 42 { break }
+                    p +%= 1
+                }
+                return hasCrypto ? (isObfuscation ? 2 : 1) : 0
+            }
+            i +%= 1
         }
-        LintChecks.isPrivateOrInlineAlwaysFun(src, tokens, funPos: funPos)
-            && LintChecks.specHasConstantTime(src, tokens, bracePos: specPos +% 1)
+        0
+    }
+
+    /// `W0214` (`insecure_prng_in_crypto_context`, lint bit `8192`): returns `true` iff body at `bodyPos`
+    /// references `FastRandom` (or `SplitMix64` when `!allowSplitMix`) inside a crypto/constant-time context.
+    pub static fun hasInsecurePrngInBody(_ src: Span<u8>, _ tokens: Span<u64>, at bodyPos: usize, allowSplitMix: bool) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if bodyPos >= tokens.count || tokenKind(tokens[bodyPos]) != 33 { return false }
+        var depth: u32 = 1
+        var j: usize = bodyPos +% 1
+        while j < tokens.count && depth > 0 limit 2048 {
+            let tk: u8 = tokenKind(tokens[j])
+            if tk == 33 { depth +%= 1 }
+            else if tk == 34 { depth -%= 1 }
+            else if tk == 25 {
+                if LintChecks.tokEqBytes(src, tokens[j], b"FastRandom") { return true }
+                if !allowSplitMix && LintChecks.tokEqBytes(src, tokens[j], b"SplitMix64") { return true }
+            }
+            j +%= 1
+        }
+        false
     }
 
     /// Returns `true` when the module header declares `compiler.*` or `al.compiler.*` (excluding `compiler.tests.*`).

@@ -269,14 +269,15 @@ def main() -> int:
             )
             print(evo_suite_out)
 
-            # 3B: 8 verified stdlib kernels (stdlib_evo.al compiled against each version's own std/)
+            # 3B: 8 verified stdlib kernels (compile each revision's own stdlib_evo.al when present so historical baselines match their std/)
             st_base = tmp / "stdlib_v052"
             st_head = tmp / "stdlib_head"
-            for lbl, bpath, outp, cdir, env in [
-                (args.baseline_label, base_bin, st_base, wt_path, env_base),
-                ("al HEAD", al_bin, st_head, root, env_head),
+            base_std_evo = wt_path / "Benchmarks" / "comprehensive" / "stdlib_evo.al"
+            for lbl, bpath, outp, cdir, env, src_evo in [
+                (args.baseline_label, base_bin, st_base, wt_path, env_base, base_std_evo if base_std_evo.exists() else comp_dir / "stdlib_evo.al"),
+                ("al HEAD", al_bin, st_head, root, env_head, comp_dir / "stdlib_evo.al"),
             ]:
-                rc = run_cmd([str(bpath), "build", "-O3", "--auto", str(comp_dir / "stdlib_evo.al"), "-o", str(outp)], cwd=cdir, env=env)
+                rc = run_cmd([str(bpath), "build", "-O3", "--auto", str(src_evo), "-o", str(outp)], cwd=cdir, env=env)
                 if rc.returncode != 0:
                     raise RuntimeError(f"Failed building stdlib_evo.al with {lbl}:\n{rc.stdout}\n{rc.stderr}")
             evo_std_w, _ = run_per_workload_medians([(args.baseline_label, st_base), ("al HEAD", st_head)], "STDLIB=", STDLIB_WORKLOADS, reps=3)

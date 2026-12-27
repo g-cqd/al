@@ -38,6 +38,18 @@ pub struct Simd2<T> {
     /// Lane-wise IEEE-754 division (`Simd2<f64>`).
     pub native "intrinsic" fun div(_ other: Simd2<T>) -> Simd2<T>
 
+    /// Lane-wise fused multiply-add `self * b + c` with single IEEE-754 rounding (`FMLA.2D` / `VFMADD231PD`).
+    pub native "intrinsic" fun fma(_ b: Simd2<T>, _ c: Simd2<T>) -> Simd2<T>
+
+    /// Lane-wise IEEE-754 square root (`FSQRT.2D` / `VSQRTPD`).
+    pub native "intrinsic" fun sqrt() -> Simd2<T>
+
+    /// Lane-wise minimum (`FMINNM.2D` / `VMINPD`).
+    pub native "intrinsic" fun min(_ other: Simd2<T>) -> Simd2<T>
+
+    /// Lane-wise maximum (`FMAXNM.2D` / `VMAXPD`).
+    pub native "intrinsic" fun max(_ other: Simd2<T>) -> Simd2<T>
+
     /// Lane-wise bitwise XOR.
     pub native "intrinsic" fun xor(_ other: Simd2<T>) -> Simd2<T>
 

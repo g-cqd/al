@@ -15,6 +15,7 @@ use al.std.text.scan
 use al.std.text.string
 use al.std.text.string_fmt
 use al.std.text.substring
+use al.std.text.terminal_sanitize
 use al.std.text.unicode_fold
 use al.std.text.utf8
 use al.std.text.utf8_decoder

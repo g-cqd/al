@@ -20,10 +20,10 @@ extern "C" {
 
 /// `al` POSIX file I/O and transitive module graph loader.
 pub struct DriverFS {
-    /// Returns byte count of NUL-terminated `Str` (via typed `*u8` indexing).
+    /// Returns byte count of NUL-terminated `Str` (via typed `*u8` indexing; supports arbitrary OS arg/eval lengths).
     pub static fun strLength(_ text: Str) -> usize {
         var n: usize = 0
-        while (text as *u8)[n] != 0 limit 4096 {
+        while (text as *u8)[n] != 0 limit 16_777_216 {
             n +%= 1
         }
         n
@@ -32,7 +32,7 @@ pub struct DriverFS {
     /// Byte-for-byte equality on two NUL-terminated `Str` pointers.
     pub static fun strEquals(_ a: Str, _ b: Str) -> bool {
         var i: usize = 0
-        while i < 4096 limit 4096 {
+        while i < 16_777_216 limit 16_777_216 {
             let ba: u8 = (a as *u8)[i]
             let bb: u8 = (b as *u8)[i]
             if ba != bb {

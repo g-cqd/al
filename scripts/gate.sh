@@ -77,13 +77,13 @@ done
 selected() {
   [ "${#WANTED[@]}" -eq 0 ] && return 0
   local name
-  for name in "${WANTED[@]}"; do
+  for name in ${WANTED[@]+"${WANTED[@]}"}; do
     [ "${name//-/_}" = "$1" ] && return 0
   done
   return 1
 }
 
-for name in "${WANTED[@]}"; do
+for name in ${WANTED[@]+"${WANTED[@]}"}; do
   known=0
   for step in "${STEPS[@]}"; do
     [ "${name//-/_}" = "$step" ] && known=1

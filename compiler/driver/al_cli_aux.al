@@ -197,7 +197,7 @@ pub struct DriverCliAux {
     private static fun splitBatchArgs(argc: i32, _ argvPtr: *u64, flags: inout Span<u64>, files: inout Span<u64>, meta: inout Span<u32>) {
         var i: usize = 2
         let nArgs = argc as usize
-        while i < nArgs limit 4160 {
+        while i < nArgs limit nArgs +% 1 {
             let arg = argvPtr[i] as Str
             if DriverFS.strEquals(arg, "--batch") { i +%= 1 }
             else if (DriverLlvmOpt.isCliValueFlag(arg) || DriverDiag.isDiagValueFlag(arg)) && i +% 1 < nArgs {
@@ -281,6 +281,59 @@ pub struct DriverCliAux {
         1
     }
 
+    /// Computes cleanArgv buffer capacity for `argc` (dynamic up to `16_777_216`).
+    pub static fun cleanArgvCap(argc: i32) -> usize { (argc > 0 && (argc as usize) <= 16_777_216) ? ((argc as usize) +% 4) : 16 }
+
+    /// Computes `(fileCap, pathCap)` for CLI inputs without artificial 4096 positional file caps (`t874`).
+    pub static fun inputPoolCaps(cArgc: i32, outCaps: inout Span<usize>) {
+        let fCap: usize = cArgc > 4096 ? ((cArgc as usize) +% 16) : 4096
+        outCaps[0] = fCap
+        outCaps[1] = fCap > 4096 ? (fCap *% 256) : 1_048_576
+    }
+
+    /// Resolves derive/macro expansion mode for `modeCode` & parsed flags.
+    pub static fun deriveModeFor(modeCode: u32, optFlags: u32) -> u32 { (modeCode == 8 && (optFlags & 524_288) != 0) ? 108 : modeCode }
+
+    /// Packs `[preThread, preBuf, diagFlags, query, filter, extFlags, runArgc, runArgv]` into `preMeta[0..8]`.
+    pub static fun packPreMeta(
+        _ preThread: Span<u64>, _ preBuf: Span<u64>, diagFlags: u32, _ parsed: Span<u64>,
+        runArgc: u32, runArgvPtr: u64, preMeta: inout Span<u64>
+    ) {
+        preMeta[0] = preThread.rawPtr as u64
+        preMeta[1] = preBuf.rawPtr as u64
+        preMeta[2] = diagFlags as u64
+        preMeta[3] = parsed[5]
+        preMeta[4] = parsed[6]
+        preMeta[5] = parsed[7]
+        preMeta[6] = runArgc as u64
+        preMeta[7] = runArgvPtr
+    }
+
+    /// Extracts program args after `--` for `al run`, writing `[firstFile, arg1, ..., 0]` into `outArgv` and count into `outCount[0]`.
+    pub static fun buildRunArgv(argc: i32, _ argv: Str, _ firstFile: Str, outArgv: inout Span<u64>, outCount: inout Span<u32>) {
+        let nArgs = argc as usize
+        let argvPtr = argv as *u64
+        var dashPos: usize = nArgs
+        for i in 2..nArgs {
+            if DriverFS.strEquals(argvPtr[i] as Str, "--") {
+                dashPos = i
+                break
+            }
+        }
+        outArgv[0] = firstFile as u64
+        var k: usize = 1
+        if dashPos < nArgs {
+            var j: usize = dashPos +% 1
+            while j < nArgs && k +% 1 < outArgv.count limit nArgs +% 1 {
+                outArgv[k] = argvPtr[j]
+                k +%= 1
+                j +%= 1
+            }
+        }
+        outArgv[k] = 0
+        outCount[0] = k as u32
+    }
+
     pub static fun parseCliArgs(argc: i32, _ argv: Str, modeCode: u32, parsed: inout Span<u64>) {
         let argvPtr = argv as *u64
         var optBox = Span<u32>(stack: 1)
@@ -294,7 +347,11 @@ pub struct DriverCliAux {
         parsed[6] = 0
         parsed[7] = 0
         var i: usize = 2
-        while i < (argc as usize) limit 4160 { i +%= DriverCliAux.stepCliArg(argvPtr, i: i, nArgs: argc as usize, &optBox, &parsed, &counts) }
+        let nArgs = argc as usize
+        while i < nArgs limit nArgs +% 1 {
+            if modeCode == 9 && DriverFS.strEquals(argvPtr[i] as Str, "--") { break }
+            i +%= DriverCliAux.stepCliArg(argvPtr, i: i, nArgs: nArgs, &optBox, &parsed, &counts)
+        }
         if counts[0] > 1 && counts[1] == 0 { parsed[0] = 0 }
         parsed[1] = optBox[0] as u64
     }

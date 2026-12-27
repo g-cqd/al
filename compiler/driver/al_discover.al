@@ -270,7 +270,7 @@ pub struct DriverDiscover {
         let argvPtr = argv as *u64
         var i: usize = 2
         let nArgs = argc as usize
-        while i < nArgs limit 4160 {
+        while i < nArgs limit nArgs +% 1 {
             let arg = argvPtr[i] as Str
             if DriverFS.strEquals(arg, "--list") { cfg[0] = 1
                 i +%= 1 }
@@ -292,7 +292,7 @@ pub struct DriverDiscover {
         var hadPos = false
         var i: usize = 2
         let nArgs = argc as usize
-        while i < nArgs limit 4160 {
+        while i < nArgs limit nArgs +% 1 {
             let arg = argvPtr[i] as Str
             if DriverFS.strEquals(arg, "--partition") || DriverFS.strEquals(arg, "--since") || DriverLlvmOpt.isCliValueFlag(arg) { i +%= 2
                 continue }
@@ -346,9 +346,11 @@ pub struct DriverDiscover {
             DriverFS.printStr("al test --list: invalid --partition spec (expected slice:m/n or hash:m/n)\n")
             return 2
         }
-        var pathPool = Span<u8>.allocate(count: 1_048_576)
-        var allOffs = Span<u32>.allocate(count: 4096)
-        var testOffs = Span<u32>.allocate(count: 4096)
+        let listCap: usize = (argc > 4096 ? (argc as usize) : 4096) +% 16
+        let poolCap: usize = listCap > 4096 ? (listCap *% 128) : 1_048_576
+        var pathPool = Span<u8>.allocate(count: poolCap)
+        var allOffs = Span<u32>.allocate(count: listCap)
+        var testOffs = Span<u32>.allocate(count: listCap)
         defer { pathPool.deallocate() }
         defer { allOffs.deallocate() }
         defer { testOffs.deallocate() }
@@ -361,7 +363,7 @@ pub struct DriverDiscover {
         0
     }
 
-    /// Strips `--sandbox*` flags for up to `4158` CLI arguments (`4096+` positional files), failing closed (`sbCfg[2]=2`) on overflow.
+    /// Strips `--sandbox*` flags for dynamically-sized CLI argument arrays, failing closed (`sbCfg[2]=2`) if `argc >= cleanArgv.count`.
     pub static fun prepareCleanArgv(argc: i32, _ argv: Str, cleanArgv: inout Span<u64>, sbCfg: inout Span<u32>) -> i32 {
         sbCfg[0] = 0
         sbCfg[1] = 0
@@ -378,7 +380,7 @@ pub struct DriverDiscover {
         var outIdx: usize = 0
         var i: usize = 0
         let nArgs = argc as usize
-        while i < nArgs limit 4160 {
+        while i < nArgs limit nArgs +% 1 {
             let arg = argvPtr[i] as Str
             if DriverDiscover.hasPrefixStr(arg, "--sandbox") {
                 let take: usize = (DriverFS.strEquals(arg, "--sandbox") && i +% 1 < nArgs) ? 2 : 1
@@ -404,7 +406,7 @@ pub struct DriverDiscover {
         let argvPtr = argv as *u64
         var i: usize = firstArg
         let nArgs = argc as usize
-        while i < nArgs limit 4160 {
+        while i < nArgs limit nArgs +% 1 {
             let arg = argvPtr[i] as Str
             if DriverLlvmOpt.isCliValueFlag(arg) || DriverFS.strEquals(arg, "--partition") { i +%= 2
                 continue }
@@ -432,7 +434,7 @@ pub struct DriverDiscover {
         var meta = Span<u32>(stack: 3)
         var i: usize = firstArg
         let nArgs = argc as usize
-        while i < nArgs limit 4160 {
+        while i < nArgs limit nArgs +% 1 {
             let arg = argvPtr[i] as Str
             if DriverLlvmOpt.isCliValueFlag(arg) || DriverFS.strEquals(arg, "--partition") { i +%= 2
                 continue }
@@ -443,7 +445,7 @@ pub struct DriverDiscover {
             i +%= 1
         }
         if meta[2] != 0 {
-            DriverFS.printStr("al lint: too many input files (max 4096)\n")
+            DriverFS.printStr("al lint: input file pool exceeded\n")
             return 0
         }
         let nFiles = meta[0] as usize

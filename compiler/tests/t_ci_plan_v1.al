@@ -48,11 +48,11 @@ private fun runSh(_ cmd: Str) -> i32 {
 }
 
 suite "ci-plan/v1 Emitter & Git Pre-Commit Hook Installer (BSOTA-29 t820)" {
-    test "ci-plan/v1 JSON parses cleanly via python3 json.loads and enforces Decisions #10-#12" {
-        var out = Span<u8>.allocate(count: 16_384)
+    test "ci-plan/v1 JSON parses cleanly via python3 json.loads and enforces Decisions #10-#12 + 100% ATT-06 parity" {
+        var out = Span<u8>.allocate(count: 32_768)
         defer { out.deallocate() }
         let n: usize = DriverCiPlan.formatCiPlanV1(affectedOnly: false, hasChanges: true, &out)
-        expect(n > 400)
+        expect(n > 2000)
         expect(hasSub(out, n, b"\"schema\":\"ci-plan/v1\""))
         expect(hasSub(out, n, b"\"toolchain\":\"al\""))
         expect(hasSub(out, n, b"\"id\":\"wave0-linux-x64\""))
@@ -60,10 +60,11 @@ suite "ci-plan/v1 Emitter & Git Pre-Commit Hook Installer (BSOTA-29 t820)" {
         expect(hasSub(out, n, b"\"id\":\"wave1-macos-arm64-full\",\"wave\":1,\"runner\":\"macos-26\""))
         expect(hasSub(out, n, b"\"produces\":\"al-bin-linux-x86_64\""))
         expect(hasSub(out, n, b"\"consumes\":\"al-bin-linux-x86_64\""))
+        expect(hasSub(out, n, b"\"setup\":\""))
 
-        // Write JSON to /tmp and validate strict RFC-8259 structure + all 12 job fields via python3 json.loads!
+        // Write JSON to /tmp and validate strict RFC-8259 structure + all 12 job fields + 100% ATT-06 gate parity!
         expect(DriverFS.writeFile("/tmp/al_t820_plan.json", out, byteCount: n))
-        let pyRc: i32 = runSh("python3 -c 'import json; d=json.load(open(\"/tmp/al_t820_plan.json\")); assert d[\"schema\"]==\"ci-plan/v1\" and d[\"toolchain\"]==\"al\" and len(d[\"waves\"])==2 and len(d[\"jobs\"])==7; req={\"id\",\"wave\",\"runner\",\"needs\",\"command\",\"cache_key\",\"affected\",\"os\",\"arch\",\"cadence\",\"strict\",\"artifacts\"}; assert all(req.issubset(j.keys()) for j in d[\"jobs\"]); arm=[j for j in d[\"jobs\"] if j[\"runner\"]==\"ubuntu-24.04-arm\"][0]; assert arm[\"needs\"]==[\"wave0-linux-x64\"]; mac=[j for j in d[\"jobs\"] if j[\"runner\"]==\"macos-26\"][0]; assert \"verify_ddc.sh\" in mac[\"command\"] and \"selfhost_verify.sh\" in mac[\"command\"]'")
+        let pyRc: i32 = runSh("python3 -c 'import json; d=json.load(open(\"/tmp/al_t820_plan.json\")); assert d[\"schema\"]==\"ci-plan/v1\" and d[\"toolchain\"]==\"al\" and len(d[\"waves\"])==2 and len(d[\"jobs\"])==7; req={\"id\",\"wave\",\"runner\",\"needs\",\"setup\",\"command\",\"cache_key\",\"affected\",\"os\",\"arch\",\"cadence\",\"strict\",\"artifacts\"}; assert all(req.issubset(j.keys()) for j in d[\"jobs\"]); arm=[j for j in d[\"jobs\"] if j[\"runner\"]==\"ubuntu-24.04-arm\"][0]; assert arm[\"needs\"]==[\"wave0-linux-x64\"]; mac=[j for j in d[\"jobs\"] if j[\"runner\"]==\"macos-26\"][0]; lx=[j for j in d[\"jobs\"] if j[\"id\"]==\"wave1-linux-x64-tests\"][0]; x86=[j for j in d[\"jobs\"] if j[\"id\"]==\"wave1-cross-x86\"][0]; rv=[j for j in d[\"jobs\"] if j[\"id\"]==\"wave1-cross-riscv64\"][0]; wm=[j for j in d[\"jobs\"] if j[\"id\"]==\"wave1-wasm32-matrix\"][0]; assert \"gcc-i686-linux-gnu\" in x86[\"setup\"] and \"gcc-riscv64-linux-gnu\" in rv[\"setup\"] and \"deno\" in wm[\"setup\"] and \"bun\" in wm[\"setup\"]; gates=[\"test_pco.sh\",\"test_theory_opts.sh\",\"test_certified_tv.sh\",\"test_diffgraph_cli.sh\",\"test_octagon_simd_tools.sh\",\"test_c11_diff.sh\",\"test_examples_build.sh\",\"test_inc_cache_soundness.sh\",\"verify_docs_std.sh\"]; assert all(g in lx[\"command\"] and g in mac[\"command\"] for g in gates); assert \"test_devtools_e2e.sh\" in mac[\"command\"] and \"verify_ddc.sh\" in mac[\"command\"] and \"selfhost_verify.sh\" in mac[\"command\"] and \"test_intrinsics_bijection.sh\" in mac[\"command\"]'")
         let _rm: i32 = unlink("/tmp/al_t820_plan.json")
         expect(pyRc == 0)
     }

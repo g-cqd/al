@@ -271,20 +271,16 @@ pub struct DriverLlvm {
         rc
     }
 
-    private static fun runModOrcJit(_ lib: Str, ctx: u64, preTsc: u64, modVal: u64, optLevel: u32, _ entryName: Str) -> i32 {
+    private static fun runModOrcJit(_ lib: Str, ctx: u64, preTsc: u64, modVal: u64, optLevel: u32, _ entryName: Str, _ fileMeta: Span<u32>) -> i32 {
         var jitSlot = Span<u64>(stack: 2)
-        if unsafe { UnsafeRawBuffer.call2(dlsym(lib, "LLVMOrcCreateLLJIT"), jitSlot.rawPtr as u64, 0) } != 0 {
-            DriverFS.printStr("al jit: LLVMOrcCreateLLJIT failed\n")
-            return 25
-        }
+        if unsafe { UnsafeRawBuffer.call2(dlsym(lib, "LLVMOrcCreateLLJIT"), jitSlot.rawPtr as u64, 0) } != 0 { DriverFS.printStr("al jit: LLVMOrcCreateLLJIT failed\n")
+            return 25 }
         let jit: u64 = jitSlot[0]
         let getDlFn: Str = dlsym(lib, "LLVMOrcLLJITGetDataLayoutStr")
         let setDlFn: Str = dlsym(lib, "LLVMSetDataLayout")
         if getDlFn as u64 != 0 && setDlFn as u64 != 0 {
             let jitDl: u64 = unsafe { UnsafeRawBuffer.call1(getDlFn, jit) }
-            if jitDl != 0 {
-                let _sdl: u64 = unsafe { UnsafeRawBuffer.call2(setDlFn, modVal, jitDl) }
-            }
+            if jitDl != 0 { let _sdl: u64 = unsafe { UnsafeRawBuffer.call2(setDlFn, modVal, jitDl) } }
         }
         let jd: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcLLJITGetMainJITDylib"), jit) }
         let tsc: u64 = preTsc != 0 ? preTsc : unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcCreateNewThreadSafeContextFromLLVMContext"), ctx) }
@@ -309,12 +305,18 @@ pub struct DriverLlvm {
         }
         var statAddr = Span<u64>(stack: 2)
         let checkLeaks: bool = (optLevel & 2_097_152) != 0
-        if checkLeaks {
-            let _sl: u64 = unsafe { UnsafeRawBuffer.call3(dlsym(lib, "LLVMOrcLLJITLookup"), jit, statAddr.rawPtr as u64, "__al_bench_alloc_stat" as u64) }
-        }
-        let ret: i32 = DriverPkgCli.runJitEntryWithTimeout(fnAddr: mainAddr[0], statFnAddr: statAddr[0], timeoutSecs: (optLevel >> 24) & 15, checkLeaks: checkLeaks)
+        if checkLeaks { let _sl: u64 = unsafe { UnsafeRawBuffer.call3(dlsym(lib, "LLVMOrcLLJITLookup"), jit, statAddr.rawPtr as u64, "__al_bench_alloc_stat" as u64) } }
+        let ret: i32 = DriverLlvm.invokeJitEntry(fnAddr: mainAddr[0], statFnAddr: statAddr[0], optLevel: optLevel, checkLeaks: checkLeaks, isUserMain: DriverFS.strEquals(entryName, "__al_jit_user_main"), fileMeta)
         let _dj: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcDisposeLLJIT"), jit) }
         ret
+    }
+    private static fun invokeJitEntry(fnAddr: u64, statFnAddr: u64, optLevel: u32, checkLeaks: bool, isUserMain: bool, _ fileMeta: Span<u32>) -> i32 {
+        let timeoutSecs: u32 = (optLevel >> 24) & 15
+        if isUserMain && timeoutSecs == 0 && !checkLeaks && fileMeta.count >= 32_800 && fileMeta[32_797] != 0 {
+            let rArgv: u64 = (fileMeta[32_798] as u64) | ((fileMeta[32_799] as u64) << 32)
+            return (unsafe { UnsafeRawBuffer.call2(fnAddr as Str, fileMeta[32_797] as u64, rArgv) } & 0xFFFF_FFFF) as i32
+        }
+        DriverPkgCli.runJitEntryWithTimeout(fnAddr: fnAddr, statFnAddr: statFnAddr, timeoutSecs: timeoutSecs, checkLeaks: checkLeaks)
     }
 
     /// Links multiple Mach-O or ELF object files with platform link flags.
@@ -349,7 +351,7 @@ pub struct DriverLlvm {
     }
 
     private static fun runMonoJit(
-        _ lib: Str, ctx: u64, preTsc: u64, modVal: u64, optLevel: u32, kind: u32, totalTests: u32
+        _ lib: Str, ctx: u64, preTsc: u64, modVal: u64, optLevel: u32, kind: u32, totalTests: u32, _ fileMeta: Span<u32>
     ) -> i32 {
         if kind == 2 && totalTests == 0 {
             let _dmd: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeModule"), modVal) }
@@ -357,7 +359,7 @@ pub struct DriverLlvm {
             DriverFS.printStr("al test: 0/0\n")
             return 0
         }
-        DriverLlvm.runModOrcJit(lib, ctx: ctx, preTsc: preTsc, modVal: modVal, optLevel: optLevel, kind == 3 ? "__al_jit_user_main" : "__al_jit_entry")
+        DriverLlvm.runModOrcJit(lib, ctx: ctx, preTsc: preTsc, modVal: modVal, optLevel: optLevel, kind == 3 ? "__al_jit_user_main" : "__al_jit_entry", fileMeta)
     }
 
     private static fun hasExtArchBit(rawTgt: u32, subTgt: u32) -> bool { subTgt >= 5 || (rawTgt == 0 && subTgt == 1) }
@@ -414,7 +416,7 @@ pub struct DriverLlvm {
         if kind == 4 { DriverLlvm.disposeBackendIf(lib, hasBe: hasBe, wCtx)
             return DriverEmitLlvm.finishEmitAndDispose(lib, ctx: ctx, modVal: modVal, optLevel: optLevel, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta) }
         if isJit { DriverLlvm.disposeBackendIf(lib, hasBe: hasBe, wCtx)
-            return DriverLlvm.runMonoJit(lib, ctx: ctx, preTsc: tscSlot[0], modVal: modVal, optLevel: optLevel, kind: kind, totalTests: totalTests) }
+            return DriverLlvm.runMonoJit(lib, ctx: ctx, preTsc: tscSlot[0], modVal: modVal, optLevel: optLevel, kind: kind, totalTests: totalTests, fileMeta) }
         let rc: i32 = DriverLlvm.finishMonoAot(lib, wCtx, hasBe: hasBe, ctx: ctx, modVal: modVal, kind: kind, optLevel: optLevel, sanMode: sanMode, sanRun: sanRun, outPath, fileMeta)
         DriverLlvm.disposeBackendIf(lib, hasBe: hasBe, wCtx)
         rc

@@ -365,14 +365,15 @@ pub struct LlvmExprP5 {
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synthTok, ar, at, argc: 1 +% lim, returnType: isLane ? LlvmTy.i16 : LlvmTy.simd8U16)
     }
 
-    private static fun isSimd2F64BinTok(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> bool {
+    private static fun wasHandledBySimdHiDispatch(_ src: Span<u8>, _ tokens: Span<u64>, tyId: u32, nameToken: u32) -> bool {
         if (nameToken as usize) >= tokens.count { return false }
         let t: u64 = tokens[nameToken as usize]
-        AstArena.tokenIsWord(src, t, 0x646461, len: 3) || AstArena.tokenIsWord(src, t, 0x627573, len: 3)
-            || AstArena.tokenIsWord(src, t, 0x6C756D, len: 3) || AstArena.tokenIsWord(src, t, 0x766964, len: 3)
+        if tyId == 51 { return LlvmExprP5.synthSimd8Method(src, t) != 0 }
+        LlvmSimdOps.synthSimdHiMethod(src, tokens, tyId: tyId, nameToken: nameToken) != 0
     }
 
     pub static fun wasHandledBySimdDispatch(_ src: Span<u8>, _ tokens: Span<u64>, sv: LlvmVal, nameToken: u32) -> bool {
+        if sv.ty.id >= 50 && sv.ty.id <= 53 { return LlvmExprP5.wasHandledBySimdHiDispatch(src, tokens, tyId: sv.ty.id, nameToken: nameToken) }
         if sv.ty.id == 4 && LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) == 0xFFFF_FFC3 { return true }
         if sv.ty.id == 5 && LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) == 0xFFFF_FFC7 { return true }
         switch sv.ty.id {
@@ -380,10 +381,6 @@ pub struct LlvmExprP5 {
             case 21 { LlvmExprP2.synthSimd4Token(src, tokens, nameToken: nameToken) != 0 || LlvmExprP3.synthSimd2Token(src, tokens, nameToken: nameToken) == 0xFFFF_FFAB || LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) == 0xFFFF_FFC8 }
             case 40 { LlvmExprP2.synthSimd4F32Token(src, tokens, nameToken: nameToken) != 0 }
             case 22 { LlvmExprP3.synthSimd2Token(src, tokens, nameToken: nameToken) != 0 || LlvmExprP5.isSimd4ToSimd2Tok(LlvmExprP2.synthSimd4Token(src, tokens, nameToken: nameToken)) }
-            case 50 { LlvmExprP5.isSimd2F64BinTok(src, tokens, nameToken: nameToken) }
-            case 51 { (nameToken as usize) < tokens.count && LlvmExprP5.synthSimd8Method(src, tokens[nameToken as usize]) != 0 }
-            case 52 { (nameToken as usize) < tokens.count && LlvmSimdOps.synthSimd8F32Method(src, tokens[nameToken as usize]) != 0 }
-            case 53 { (nameToken as usize) < tokens.count && LlvmSimdOps.synthSimd8U32Method(src, tokens[nameToken as usize]) != 0 }
             default { false }
         }
     }

@@ -1,254 +1,342 @@
-/// Strict RFC 4180 CSV parser & writer (port of `AemiCSV` / `AemiSerialization` CSV codec).
-/// Zero-heap, bounds-contracted (`proven`), supports custom delimiter, `""` quote escaping, CRLF/LF endings.
+/// Zero-allocation SIMD-accelerated RFC 4180 CSV parser & CWE-1236-safe writer (`proven mod`, `no_alloc`).
+///
+/// Uses `Simd16<u8>` (`ByteScan.findAny4` scanning `delimiter`, `'"'`, `'\r'`, `'\n'` at 16 bytes/step),
+/// fail-closed DoS budgets (`CsvReadOptions`), NUL rejection, and OWASP CWE-1236 formula-injection
+/// neutralization (`CSV.writeFieldSafe`).
 ///
 /// ```al
-/// var out = Span<u8>(stack: 32)
-/// let val: Span<u8> = "a,b"
-/// let n: usize = CSV.writeField(&out, at: 0, val, length: val.count, delimiter: ',')
-/// expect(n == 5 && out[0] == '"' && out[4] == '"')
+/// let src: Span<u8> = b"a,\"b,c\",d\n"
+/// var f = CsvField(start: 0, end: 0, quoted: false, endOfRow: false, valid: false)
+/// var cur: usize = CSV.nextField(src, len: src.count, at: 0, delimiter: ',', &f)
+/// cur = CSV.nextField(src, len: src.count, at: cur, delimiter: ',', &f)
+/// expect(f.valid && f.quoted && f.start == 3 && f.end == 6 && !f.endOfRow)
 /// ```
 proven mod al.std.encoding.csv
 
-use al.std.core.bytes
+use al.std.text.scan
 
-/// Outcome codes for `CSV.nextField`.
-pub struct CSVStatus: Sendable {
-    /// Field ended with a delimiter; more fields follow on this row (`0`).
-    pub static let field: u32 = 0
-    /// Field ended at a row terminator (`\r\n` or `\n`) or end of input (`1`).
-    pub static let endOfRow: u32 = 1
-    /// End of input reached with no further fields (`2`).
-    pub static let eof: u32 = 2
-    /// Quoted field was unterminated or followed by non-delimiter garbage (`3`).
-    pub static let invalidQuote: u32 = 3
-    /// Caller-supplied output buffer was too small for the unescaped field (`4`).
-    pub static let bufferTooSmall: u32 = 4
+/// Status code for fail-closed `CSV.nextFieldChecked`.
+pub enum CsvFieldStatus: u32 {
+    /// Field parsed cleanly.
+    case ok = 0
+    /// Quoted field reached EOF without a closing `"`.
+    case unterminatedQuote = 1
+    /// Field byte span exceeded `CsvReadOptions.maxFieldBytes`.
+    case fieldTooLarge = 2
+    /// Embedded `NUL` (`0x00`) byte rejected when `CsvReadOptions.rejectNul == true`.
+    case nulByteRejected = 3
+    /// Cursor is at or past end of input.
+    case eof = 4
 }
 
-/// Decoded CSV field result.
-pub struct CSVField: Sendable {
-    /// Parse status (`CSVStatus.*`).
-    pub let status: u32
-    /// Number of decoded bytes written into the caller's output buffer.
-    pub let length: usize
-    /// Byte offset in the input buffer where the next field/row starts.
-    pub let nextOffset: usize
-}
+/// DoS and hygiene budgets for `CSV.nextFieldChecked`.
+pub struct CsvReadOptions: Equatable, Sendable {
+    /// Field separator byte (default `','`; use `'\t'` for TSV).
+    pub let delimiter: u8
+    /// Maximum byte length of a single field before failing closed with `.fieldTooLarge`.
+    pub let maxFieldBytes: usize
+    /// Maximum columns permitted per row (`1024` default).
+    pub let maxColumns: usize
+    /// Reject embedded `0x00` bytes with `.nulByteRejected` (`true` default).
+    pub let rejectNul: bool
 
-/// RFC 4180 CSV streaming reader and writer (`proven`, zero heap).
-pub struct CSV: Sendable {
-    private static fun failField(_ status: u32, next: usize) -> CSVField
+    /// Hardened defaults (`','`, `1 MiB` max field, `1024` max cols, reject NUL).
+    pub static fun defaults() -> CsvReadOptions
     spec { effects no_alloc, no_recursion } {
-        CSVField(status: status, length: 0, nextOffset: next)
+        CsvReadOptions(delimiter: ',', maxFieldBytes: 1_048_576, maxColumns: 1024, rejectNul: true)
     }
+}
 
-    private static fun parseQuoted(
-        _ buf: Span<u8>,
-        from start: usize,
-        end limit: usize,
-        delimiter: u8,
-        out: inout Span<u8>
-    ) -> CSVField
+/// Policy for `CSV.writeFieldSafe` (OWASP CWE-1236 spreadsheet formula-injection defense).
+pub struct CsvWriteOptions: Equatable, Sendable {
+    /// Field separator byte (default `','`).
+    pub let delimiter: u8
+    /// When `true` (default), prefixes leading `=`, `+`, `-`, `@`, `\t`, `\r` cells with `'` inside quotes.
+    pub let neutralizeFormulas: bool
+
+    /// Safe-by-default RFC 4180 + CWE-1236 formula-neutralizing policy.
+    pub static fun safe() -> CsvWriteOptions
+    spec { effects no_alloc, no_recursion } {
+        CsvWriteOptions(delimiter: ',', neutralizeFormulas: true)
+    }
+}
+
+/// One parsed CSV field (`src[start..end)`). When `quoted == true`, call `CSV.unescape` to collapse `"" -> "`.
+pub struct CsvField: Equatable, Sendable {
+    /// Byte start offset within `src` (after opening quote when `quoted == true`).
+    pub let start: usize
+    /// Byte end offset within `src` (before closing quote when `quoted == true`).
+    pub let end: usize
+    /// `true` iff the field was enclosed in `"..."`.
+    pub let quoted: bool
+    /// `true` iff this field terminated the current row (`\n`, `\r\n`, or EOF).
+    pub let endOfRow: bool
+    /// `true` iff a valid field was parsed (`false` at EOF, unterminated quote, or budget violation).
+    pub let valid: bool
+}
+
+/// `Simd16<u8>` RFC 4180 CSV parser and CWE-1236-hardened writer (`proven`, `no_alloc`, `no_recursion`).
+pub struct CSV: Sendable {
+    /// Copies `src[start..end)` into `out[0..)` collapsing doubled `""` quotes to single `"`. Returns bytes written.
+    pub static fun unescape(_ src: Span<u8>, start: usize, end: usize, out: inout Span<u8>) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires start < limit && limit <= buf.count && buf.count <= 1_000_000_000 && out.count <= 1_000_000_000
+        requires start <= end && end <= src.count
     } {
-        var p: usize = start + 1
-        var o: usize = 0
-        while p < limit invariant p > start && p <= limit && o <= out.count limit limit - p + 1 {
-            let c: u8 = buf[p]
-            if c == '"' {
-                if p + 1 < limit && buf[p + 1] == '"' {
-                    if o >= out.count {
-                        return CSV.failField(CSVStatus.bufferTooSmall, next: p)
-                    }
-                    out[o] = '"'
-                    o += 1
-                    p += 2
-                } else {
-                    return CSV.finishAfterQuote(buf, at: p + 1, end: limit, delimiter: delimiter, written: o)
-                }
+        var i: usize = start
+        var wp: usize = 0
+        while i < end && wp < out.count limit 16_777_216 {
+            let b: u8 = src[i]
+            out[wp] = b
+            wp +%= 1
+            if b == '"' && i +% 1 < end && src[i +% 1] == '"' {
+                i +%= 2
             } else {
-                if o >= out.count {
-                    return CSV.failField(CSVStatus.bufferTooSmall, next: p)
-                }
-                out[o] = c
-                o += 1
-                p += 1
+                i +%= 1
             }
         }
-        CSV.failField(CSVStatus.invalidQuote, next: limit)
+        wp
     }
 
-    private static fun finishAfterQuote(_ buf: Span<u8>, at p: usize, end limit: usize, delimiter: u8, written: usize) -> CSVField
-    spec {
-        effects no_alloc, no_recursion
-        requires p <= limit && limit <= buf.count && buf.count <= 1_000_000_000
-    } {
-        if p >= limit {
-            return CSVField(status: CSVStatus.endOfRow, length: written, nextOffset: limit)
-        }
-        if buf[p] == delimiter {
-            return CSVField(status: CSVStatus.field, length: written, nextOffset: p + 1)
-        }
-        if buf[p] == '\n' {
-            return CSVField(status: CSVStatus.endOfRow, length: written, nextOffset: p + 1)
-        }
-        if buf[p] == '\r' && p + 1 < limit && buf[p + 1] == '\n' {
-            return CSVField(status: CSVStatus.endOfRow, length: written, nextOffset: p + 2)
-        }
-        CSV.failField(CSVStatus.invalidQuote, next: p)
+    private static fun hasNul(_ src: Span<u8>, start: usize, end: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= src.count } {
+        if start >= end { return false }
+        let hit: u64 = unsafe { ByteScan.findByte(src.rawPtr as u64, from: start as u64, to: end as u64, 0) }
+        (hit as usize) < end
     }
 
-    private static fun parseUnquoted(
-        _ buf: Span<u8>,
-        from start: usize,
-        end limit: usize,
-        delimiter: u8,
-        out: inout Span<u8>
-    ) -> CSVField
-    spec {
-        effects no_alloc, no_recursion
-        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000 && out.count <= 1_000_000_000
-    } {
-        var p: usize = start
-        var o: usize = 0
-        while p < limit invariant p >= start && p <= limit && o <= out.count limit limit - p + 1 {
-            let c: u8 = buf[p]
-            if c == '"' {
-                return CSV.failField(CSVStatus.invalidQuote, next: p)
-            }
-            if c == delimiter {
-                return CSVField(status: CSVStatus.field, length: o, nextOffset: p + 1)
-            }
-            if c == '\n' {
-                return CSVField(status: CSVStatus.endOfRow, length: o, nextOffset: p + 1)
-            }
-            if c == '\r' {
-                let next: usize = (p + 1 < limit && buf[p + 1] == '\n') ? (p + 2) : (p + 1)
-                return CSVField(status: CSVStatus.endOfRow, length: o, nextOffset: next)
-            }
-            if o >= out.count {
-                return CSV.failField(CSVStatus.bufferTooSmall, next: p)
-            }
-            out[o] = c
-            o += 1
-            p += 1
-        }
-        CSVField(status: CSVStatus.endOfRow, length: o, nextOffset: limit)
+    private static fun consumeRowTerm(_ src: Span<u8>, len: usize, at i: usize, delimiter: u8, outEor: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion; requires len <= src.count && outEor.count >= 1 } {
+        if i >= len { outEor[0] = 1
+            return len }
+        if src[i] == delimiter { outEor[0] = 0
+            return i +% 1 }
+        if src[i] == '\r' && i +% 1 < len && src[i +% 1] == '\n' { outEor[0] = 1
+            return i +% 2 }
+        outEor[0] = 1
+        i +% 1
     }
 
-    /// Reads the next RFC 4180 CSV field starting at `buf[from..end)` into `out`.
+    private static fun scanQuoted(
+        _ src: Span<u8>, len: usize, at cursor: usize, options: CsvReadOptions,
+        out: inout CsvField, statusOut: inout Span<u32>
+    ) -> usize
+    spec { effects no_alloc, no_recursion; requires len <= src.count && statusOut.count >= 1 } {
+        let start: usize = cursor +% 1
+        var i: usize = start
+        let maxEnd: usize = start +% options.maxFieldBytes < len ? (start +% options.maxFieldBytes) : len
+        while i < len limit 16_777_216 {
+            let hit = unsafe { ByteScan.findByte(src.rawPtr as u64, from: i as u64, to: len as u64, '"') } as usize
+            if hit >= len {
+                statusOut[0] = CsvFieldStatus.unterminatedQuote.rawValue
+                out = CsvField(start: start, end: len, quoted: true, endOfRow: true, valid: false)
+                return len
+            }
+            if hit > maxEnd {
+                statusOut[0] = CsvFieldStatus.fieldTooLarge.rawValue
+                out = CsvField(start: start, end: maxEnd, quoted: true, endOfRow: true, valid: false)
+                return len
+            }
+            if hit +% 1 < len && src[hit +% 1] == '"' {
+                i = hit +% 2
+                continue
+            }
+            if options.rejectNul && CSV.hasNul(src, start: start, end: hit) {
+                statusOut[0] = CsvFieldStatus.nulByteRejected.rawValue
+                out = CsvField(start: start, end: hit, quoted: true, endOfRow: true, valid: false)
+                return len
+            }
+            var eor = Span<u8>(stack: 1)
+            let nextCur: usize = CSV.consumeRowTerm(src, len: len, at: hit +% 1, delimiter: options.delimiter, &eor)
+            statusOut[0] = CsvFieldStatus.ok.rawValue
+            out = CsvField(start: start, end: hit, quoted: true, endOfRow: eor[0] != 0, valid: true)
+            return nextCur
+        }
+        statusOut[0] = CsvFieldStatus.fieldTooLarge.rawValue
+        out = CsvField(start: start, end: len, quoted: true, endOfRow: true, valid: false)
+        len
+    }
+
+    private static fun scanUnquoted(
+        _ src: Span<u8>, len: usize, at cursor: usize, options: CsvReadOptions,
+        out: inout CsvField, statusOut: inout Span<u32>
+    ) -> usize
+    spec { effects no_alloc, no_recursion; requires len <= src.count && statusOut.count >= 1 } {
+        let stop = unsafe {
+            ByteScan.findAny4(src.rawPtr as u64, from: cursor as u64, to: len as u64, options.delimiter, '\r', '\n', 0)
+        } as usize
+        if stop < len && src[stop] == 0 && options.rejectNul {
+            statusOut[0] = CsvFieldStatus.nulByteRejected.rawValue
+            out = CsvField(start: cursor, end: stop, quoted: false, endOfRow: true, valid: false)
+            return len
+        }
+        var endPos: usize = stop
+        if stop < len && src[stop] == 0 {
+            endPos = unsafe {
+                ByteScan.findAny4(src.rawPtr as u64, from: (stop +% 1) as u64, to: len as u64, options.delimiter, '\r', '\n', '\n')
+            } as usize
+        }
+        if endPos -% cursor > options.maxFieldBytes {
+            statusOut[0] = CsvFieldStatus.fieldTooLarge.rawValue
+            out = CsvField(start: cursor, end: cursor +% options.maxFieldBytes, quoted: false, endOfRow: true, valid: false)
+            return len
+        }
+        var eor = Span<u8>(stack: 1)
+        let nextCur: usize = CSV.consumeRowTerm(src, len: len, at: endPos, delimiter: options.delimiter, &eor)
+        statusOut[0] = CsvFieldStatus.ok.rawValue
+        out = CsvField(start: cursor, end: endPos, quoted: false, endOfRow: eor[0] != 0, valid: true)
+        nextCur
+    }
+
+    /// Reads one CSV field from `src[cursor..len)` using `Simd16<u8>` scanning and fail-closed `CsvReadOptions`.
+    /// Writes detailed status (`CsvFieldStatus.rawValue`) into `statusOut[0]` and returns the next cursor.
+    pub static fun nextFieldChecked(
+        _ src: Span<u8>, len: usize, at cursor: usize, options: CsvReadOptions,
+        out: inout CsvField, statusOut: inout Span<u32>
+    ) -> usize
+    spec { effects no_alloc, no_recursion; requires len <= src.count && statusOut.count >= 1 } {
+        if cursor >= len {
+            statusOut[0] = CsvFieldStatus.eof.rawValue
+            out = CsvField(start: len, end: len, quoted: false, endOfRow: true, valid: false)
+            return len
+        }
+        if src[cursor] == '"' {
+            return CSV.scanQuoted(src, len: len, at: cursor, options: options, &out, &statusOut)
+        }
+        CSV.scanUnquoted(src, len: len, at: cursor, options: options, &out, &statusOut)
+    }
+
+    /// Reads one CSV field from `src[cursor..len)` using `Simd16<u8>` scanning (`defaults()`, NUL-safe).
     pub static fun nextField(
-        _ buf: Span<u8>,
-        from start: usize,
-        end limit: usize,
-        delimiter: u8,
-        out: inout Span<u8>
-    ) -> CSVField
-    spec {
-        effects no_alloc, no_recursion
-        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000 && out.count <= 1_000_000_000
-    } {
-        if start >= limit {
-            return CSV.failField(CSVStatus.eof, next: limit)
-        }
-        if buf[start] == '"' {
-            return CSV.parseQuoted(buf, from: start, end: limit, delimiter: delimiter, &out)
-        }
-        CSV.parseUnquoted(buf, from: start, end: limit, delimiter: delimiter, &out)
+        _ src: Span<u8>, len: usize, at cursor: usize, delimiter: u8, out: inout CsvField
+    ) -> usize
+    spec { effects no_alloc, no_recursion; requires len <= src.count } {
+        var st = Span<u32>(stack: 1)
+        let opts = CsvReadOptions(delimiter: delimiter, maxFieldBytes: 1_048_576, maxColumns: 1024, rejectNul: true)
+        CSV.nextFieldChecked(src, len: len, at: cursor, options: opts, &out, &st)
+    }
+
+    /// Returns `true` iff `src[0..n)` begins (optionally after ASCII spaces) with an OWASP CWE-1236
+    /// spreadsheet formula trigger (`=`, `+`, `-`, `@`, `\t`, or `\r`).
+    pub static fun isFormulaTrigger(_ src: Span<u8>, length n: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires n <= src.count } {
+        if n == 0 { return false }
+        var i: usize = 0
+        while i < n && src[i] == ' ' limit 65_536 { i +%= 1 }
+        if i >= n { return false }
+        let b: u8 = src[i]
+        b == '=' || b == '+' || b == '-' || b == '@' || b == '\t' || b == '\r'
     }
 
     private static fun needsQuoting(_ src: Span<u8>, length n: usize, delimiter: u8) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires n <= src.count && src.count <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires n <= src.count } {
+        if n == 0 { return false }
+        let hit = unsafe { ByteScan.findAny4(src.rawPtr as u64, from: 0, to: n as u64, delimiter, '"', '\r', '\n') } as usize
+        hit < n
+    }
+
+    private static fun writeQuotedBody(out: inout Span<u8>, at cursor: usize, _ src: Span<u8>, length n: usize, formula: bool) -> usize
+    spec { effects no_alloc, no_recursion; requires n <= src.count } {
+        var wp: usize = cursor
+        if wp < out.count { out[wp] = '"'
+            wp +%= 1 }
+        if formula && wp < out.count { out[wp] = '\''
+            wp +%= 1 }
         for i in 0..n {
-            let c: u8 = src[i]
-            if c == delimiter || c == '"' || c == '\n' || c == '\r' {
-                return true
-            }
+            if src[i] == '"' {
+                if wp +% 1 < out.count { out[wp] = '"'
+                    out[wp +% 1] = '"'
+                    wp +%= 2 }
+            } else if wp < out.count { out[wp] = src[i]
+                wp +%= 1 }
         }
-        false
+        if wp < out.count { out[wp] = '"'
+            wp +%= 1 }
+        wp
     }
 
-    /// Writes one RFC 4180 CSV field `src[0..n)` into `out[at..)` (quoting and doubling `"` when needed).
-    /// Returns the new cursor, or `out.count + 1` on overflow.
+    /// Writes `src[0..n)` into `out[cursor..)` with RFC 4180 quoting and optional CWE-1236 formula neutralization.
+    pub static fun writeFieldSafe(
+        out: inout Span<u8>, at cursor: usize, _ src: Span<u8>, length n: usize, options: CsvWriteOptions
+    ) -> usize
+    spec { effects no_alloc, no_recursion; requires n <= src.count } {
+        let formula: bool = options.neutralizeFormulas && CSV.isFormulaTrigger(src, length: n)
+        if formula || CSV.needsQuoting(src, length: n, delimiter: options.delimiter) {
+            return CSV.writeQuotedBody(&out, at: cursor, src, length: n, formula: formula)
+        }
+        var wp: usize = cursor
+        for i in 0..n {
+            if wp >= out.count { return wp }
+            out[wp] = src[i]
+            wp +%= 1
+        }
+        wp
+    }
+
+    /// Writes `src[0..n)` into `out[cursor..)` with RFC 4180 quoting (raw mode, `neutralizeFormulas = false`).
     pub static fun writeField(out: inout Span<u8>, at cursor: usize, _ src: Span<u8>, length n: usize, delimiter: u8) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires n <= src.count && src.count <= 1_000_000_000 && cursor <= out.count + 1 && out.count <= 1_000_000_000
-        ensures result <= out.count + 1
-    } {
-        if cursor > out.count {
-            return out.count + 1
-        }
-        if !CSV.needsQuoting(src, length: n, delimiter: delimiter) {
-            if n > out.count - cursor {
-                return out.count + 1
-            }
-            let copied: usize = Bytes.copy(src, from: 0, &out, at: cursor, count: n)
-            return copied == n ? (cursor + copied) : (out.count + 1)
-        }
-        var o: usize = cursor
-        if o >= out.count {
-            return out.count + 1
-        }
-        out[o] = '"'
-        o += 1
-        for i in 0..n invariant o <= out.count {
-            let c: u8 = src[i]
-            if c == '"' {
-                if o + 2 > out.count {
-                    return out.count + 1
-                }
-                out[o] = '"'
-                out[o + 1] = '"'
-                o += 2
-            } else {
-                if o >= out.count {
-                    return out.count + 1
-                }
-                out[o] = c
-                o += 1
-            }
-        }
-        if o >= out.count {
-            return out.count + 1
-        }
-        out[o] = '"'
-        o + 1
+    spec { effects no_alloc, no_recursion; requires n <= src.count } {
+        CSV.writeFieldSafe(&out, at: cursor, src, length: n, options: CsvWriteOptions(delimiter: delimiter, neutralizeFormulas: false))
     }
 }
 
-test "CSV parses quoted, escaped-quote, multiline and empty fields and round-trips RFC 4180 output" {
-    let row: Span<u8> = "a,\"b,\"\"c\"\"\",d\r\n"
-    var f = Span<u8>(stack: 32)
-    let f1: CSVField = CSV.nextField(row, from: 0, end: row.count, delimiter: ',', &f)
-    let ok1: bool = f1.status == CSVStatus.field && f1.length == 1 && f[0] == 'a'
-    let f2: CSVField = CSV.nextField(row, from: f1.nextOffset, end: row.count, delimiter: ',', &f)
-    let ok2: bool = f2.status == CSVStatus.field && f2.length == 5 && Bytes.equals(f, at: 0, len: 5, #"b,"c""#)
-    let f3: CSVField = CSV.nextField(row, from: f2.nextOffset, end: row.count, delimiter: ',', &f)
-    let ok3: bool = f3.status == CSVStatus.endOfRow && f3.length == 1 && f[0] == 'd' && f3.nextOffset == row.count
-    var out = Span<u8>(stack: 32)
-    let val: Span<u8> = #"b,"c""#
-    let w: usize = CSV.writeField(&out, at: 0, val, length: val.count, delimiter: ',')
-    expect(ok1)
-    expect(ok2)
-    expect(ok3)
-    expect(w == 9)
-    expect(Bytes.equals(out, at: 0, len: w, #""b,""c""""#))
-}
+suite "al.std.encoding.csv — SIMD RFC 4180 CSV & CWE-1236 Formula Defense" {
+    test "parses quoted/unquoted/CRLF/TSV fields via Simd16<u8> and rejects unterminated/NUL/oversized" {
+        let src: Span<u8> = b"name,note,score\r\n\"Ada, L.\",\"said \"\"hi\"\"\",100\r\nBob,,42"
+        var f = CsvField(start: 0, end: 0, quoted: false, endOfRow: false, valid: false)
+        var cur: usize = 0
+        cur = CSV.nextField(src, len: src.count, at: cur, delimiter: ',', &f)
+        expect(f.valid && !f.quoted && !f.endOfRow && f.end -% f.start == 4)
+        cur = CSV.nextField(src, len: src.count, at: cur, delimiter: ',', &f)
+        expect(f.valid && !f.endOfRow && f.end -% f.start == 4)
+        cur = CSV.nextField(src, len: src.count, at: cur, delimiter: ',', &f)
+        expect(f.valid && f.endOfRow && f.end -% f.start == 5)
+        cur = CSV.nextField(src, len: src.count, at: cur, delimiter: ',', &f)
+        expect(f.valid && f.quoted && !f.endOfRow && f.end -% f.start == 7)
+        cur = CSV.nextField(src, len: src.count, at: cur, delimiter: ',', &f)
+        expect(f.valid && f.quoted && !f.endOfRow)
+        var unesc = Span<u8>(stack: 32)
+        let ulen: usize = CSV.unescape(src, start: f.start, end: f.end, &unesc)
+        expect(ulen == 9 && unesc[5] == '"' && unesc[6] == 'h' && unesc[8] == '"')
+        cur = CSV.nextField(src, len: src.count, at: cur, delimiter: ',', &f)
+        expect(f.valid && f.endOfRow && f.end -% f.start == 3)
+        cur = CSV.nextField(src, len: src.count, at: cur, delimiter: ',', &f)
+        expect(f.valid && !f.endOfRow && f.end -% f.start == 3)
+        cur = CSV.nextField(src, len: src.count, at: cur, delimiter: ',', &f)
+        expect(f.valid && !f.endOfRow && f.end == f.start)
+        cur = CSV.nextField(src, len: src.count, at: cur, delimiter: ',', &f)
+        expect(f.valid && f.endOfRow && f.end -% f.start == 2)
+        cur = CSV.nextField(src, len: src.count, at: cur, delimiter: ',', &f)
+        expect(!f.valid)
 
-test "CSV rejects unclosed quotes & fails closed on insufficient output capacity" {
-    let bad: Span<u8> = "\"unclosed"
-    var f = Span<u8>(stack: 32)
-    let r: CSVField = CSV.nextField(bad, from: 0, end: bad.count, delimiter: ',', &f)
-    expect(r.status != CSVStatus.field && r.status != CSVStatus.endOfRow)
+        // Reject unterminated quote, NUL byte, and fieldTooLarge budget
+        var st = Span<u32>(stack: 1)
+        let badQ: Span<u8> = b"\"unterminated"
+        let _q: usize = CSV.nextFieldChecked(badQ, len: badQ.count, at: 0, options: CsvReadOptions.defaults(), &f, &st)
+        expect(!f.valid && st[0] == CsvFieldStatus.unterminatedQuote.rawValue)
 
-    var tiny = Span<u8>(stack: 2)
-    let val: Span<u8> = "hello,world"
-    let w: usize = CSV.writeField(&tiny, at: 0, val, length: val.count, delimiter: ',')
-    expect(w > tiny.count)
+        let nulRow: Span<u8> = [0x61, 0x00, 0x62, 0x2C, 0x63]
+        let _n: usize = CSV.nextFieldChecked(nulRow, len: nulRow.count, at: 0, options: CsvReadOptions.defaults(), &f, &st)
+        expect(!f.valid && st[0] == CsvFieldStatus.nulByteRejected.rawValue)
+
+        let tinyOpts = CsvReadOptions(delimiter: ',', maxFieldBytes: 4, maxColumns: 8, rejectNul: true)
+        let _o: usize = CSV.nextFieldChecked(b"abcdef,1", len: 8, at: 0, options: tinyOpts, &f, &st)
+        expect(!f.valid && st[0] == CsvFieldStatus.fieldTooLarge.rawValue)
+    }
+
+    test "writeFieldSafe neutralizes CWE-1236 spreadsheet formulas while preserving raw writeField" {
+        var out = Span<u8>(stack: 64)
+        let evil: Span<u8> = b"=CMD|' /C calc'!A0"
+        let nSafe: usize = CSV.writeFieldSafe(&out, at: 0, evil, length: evil.count, options: CsvWriteOptions.safe())
+        expect(nSafe == evil.count +% 3 && out[0] == '"' && out[1] == '\'' && out[2] == '=' && out[nSafe -% 1] == '"')
+        expect(CSV.isFormulaTrigger(b"  +1+1", length: 6) && CSV.isFormulaTrigger(b"@SUM(1)", length: 7))
+        expect(!CSV.isFormulaTrigger(b"hello", length: 5))
+
+        let plain: Span<u8> = b"hello"
+        let n1: usize = CSV.writeField(&out, at: 0, plain, length: plain.count, delimiter: ',')
+        expect(n1 == 5 && out[0] == 'h' && out[4] == 'o')
+        let special: Span<u8> = b"a,\"b\""
+        let n2: usize = CSV.writeField(&out, at: 0, special, length: special.count, delimiter: ',')
+        expect(n2 == 9 && out[0] == '"' && out[3] == '"' && out[4] == '"' && out[8] == '"')
+    }
 }

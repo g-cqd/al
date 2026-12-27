@@ -337,11 +337,28 @@ pub struct DriverCapiSynth {
         }
     }
 
-    /// Resolves synthetic runtime tokens in `0xFFFF_FE80..0xFFFF_FF9F`.
+    /// Returns the runtime symbol name for `Simd2<f64>` extended tokens (`0xFFFF_FE70..0xFFFF_FE76`).
+    private static fun synthSimd2F64ExtName(_ nameTok: u32) -> Str
+    spec { effects no_alloc, no_recursion } {
+        switch nameTok {
+            case 0xFFFF_FE70 { "Simd2__load_f64" }
+            case 0xFFFF_FE71 { "Simd2__store_f64" }
+            case 0xFFFF_FE72 { "Simd2__fma_f64" }
+            case 0xFFFF_FE73 { "Simd2__sqrt_f64" }
+            case 0xFFFF_FE74 { "Simd2__min_f64" }
+            case 0xFFFF_FE75 { "Simd2__max_f64" }
+            default { "Simd2__reduce_add_f64" }
+        }
+    }
+
+    /// Resolves synthetic runtime tokens in `0xFFFF_FE70..0xFFFF_FF9F`.
     pub static fun synthModernOrAtomicName(_ nameTok: u32) -> Str
     spec {
         effects no_alloc, no_recursion
     } {
+        if nameTok >= 0xFFFF_FE70 && nameTok <= 0xFFFF_FE7F {
+            return DriverCapiSynth.synthSimd2F64ExtName(nameTok)
+        }
         if nameTok >= 0xFFFF_FE80 && nameTok <= 0xFFFF_FE9F {
             return DriverCapiSynth.synthSimd8WideName(nameTok)
         }

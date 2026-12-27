@@ -1,11 +1,12 @@
-/// `ci-plan/v1` Language-Neutral CI Orchestration Emitter & Local Git Hooks Installer (`BSOTA-29`, `t820`).
+/// `ci-plan/v1` Language-Neutral CI Orchestration Emitter & Local Git Hooks Installer (`BSOTA-29`, `t820`, `t889`).
 ///
 /// 1. `al ci plan [--format ci-plan-v1] [--affected] [--since <ref>] [--manifest al.toml]`:
-///    Emits the deterministic 12-field `ci-plan/v1` JSON contract shared with `g-cqd/ci` (`dag-ci.yml`):
-///    - Wave 0 (`ubuntu-24.04`): fast Linux x86-64 bootstrap + static/formal proofs + `build/al` artifact upload
+///    Emits the deterministic `ci-plan/v1` JSON contract shared with `g-cqd/ci` (`dag-ci.yml@v0.2.0`),
+///    with 100% gate parity against `.github/workflows/ci.yml` (`ATT-06` closed) and per-job `setup` hooks:
+///    - Wave 0 (`ubuntu-24.04`): fast Linux x86-64 bootstrap + 500-line/lint/matrix/bijection/soundness + `build/al` upload
 ///    - Wave 1 (`needs: ["wave0-linux-x64"]`): full macOS ARM64 (`macos-26`, Decision #11), Linux ARM64
-///      (`ubuntu-24.04-arm`, gated behind Wave 0 per Decision #12), Linux x86-64 sharded tests, cross-arch
-///      (`x86` i686 + `riscv64`/`riscv64-rvv`), and `wasm32` (`node`/`deno`/`bun`) reusing Wave 0's `build/al`!
+///      (`ubuntu-24.04-arm`, gated behind Wave 0 per Decision #12), full Linux x86-64 tests/PCO/TV/DiffGraph/Octagon/Docs,
+///      cross-arch (`x86` i686 + `riscv64`/`riscv64-rvv`), and `wasm32` (`node`/`deno`/`bun`) reusing Wave 0's `build/al`!
 /// 2. `al hooks install [--dry-run] [--git-dir <path>]`:
 ///    Idempotently writes an executable `pre-commit` hook (`0755`) running `al lint` + `al test --affected`.
 mod compiler.driver.al_ci_plan
@@ -55,7 +56,8 @@ pub struct DriverCiPlan {
     }
 
     private static fun emitJobHead(
-        _ id: Str, wave: Str, _ runner: Str, _ need: Str, _ cmd: Str, first: bool, out: inout Span<u8>, pos: inout Span<usize>
+        _ id: Str, wave: Str, _ runner: Str, _ need: Str, _ setupCmd: Str, _ cmd: Str, first: bool,
+        out: inout Span<u8>, pos: inout Span<usize>
     ) {
         if !first { DriverCiPlan.putStr(",", &out, &pos) }
         DriverCiPlan.putStr("{", &out, &pos)
@@ -64,6 +66,7 @@ pub struct DriverCiPlan {
         DriverCiPlan.putStr(wave, &out, &pos)
         DriverCiPlan.putJsonField("runner", runner, comma: true, &out, &pos)
         DriverCiPlan.putArr1("needs", need, &out, &pos)
+        DriverCiPlan.putJsonField("setup", setupCmd, comma: true, &out, &pos)
         DriverCiPlan.putJsonField("command", cmd, comma: true, &out, &pos)
     }
 
@@ -87,7 +90,8 @@ pub struct DriverCiPlan {
     private static fun emitWave0Job(affected: bool, out: inout Span<u8>, pos: inout Span<usize>) {
         DriverCiPlan.emitJobHead(
             "wave0-linux-x64", wave: "0", "ubuntu-24.04", "",
-            "CC=clang bash seed/bootstrap.sh build/al && ./build/al lint compiler std examples Benchmarks && AL_BIN=$PWD/build/al bash scripts/test_verify_soundness.sh",
+            "sudo apt-get update -qq && sudo apt-get install -y -qq clang llvm-18 llvm-18-dev libllvm18 lld-18 && echo /usr/lib/llvm-18/bin >> $GITHUB_PATH",
+            "CC=clang bash seed/bootstrap.sh build/al && ./build/al lint compiler std examples Benchmarks && ./build/al ci --emit-matrix | python3 -m json.tool >/dev/null && ./build/al pipeline quick --dry-run --json | python3 -m json.tool >/dev/null && ./build/al pipeline gate --dry-run --json | python3 -m json.tool >/dev/null && bash scripts/test_intrinsics_bijection.sh && AL_BIN=$PWD/build/al bash scripts/test_verify_soundness.sh",
             first: true, &out, &pos
         )
         DriverCiPlan.emitJobTail(
@@ -99,7 +103,8 @@ pub struct DriverCiPlan {
     private static fun emitWave1LinuxJobs(affected: bool, out: inout Span<u8>, pos: inout Span<usize>) {
         DriverCiPlan.emitJobHead(
             "wave1-linux-x64-tests", wave: "1", "ubuntu-24.04", "wave0-linux-x64",
-            "bash al_tests/run_all.sh build/al && AL_BIN=$PWD/build/al bash conformance/run-all.sh && AL_BIN=$PWD/build/al bash scripts/test_crypto_ct.sh && AL_BIN=$PWD/build/al bash scripts/test_multiarch_codegen.sh && AL_BIN=$PWD/build/al bash scripts/test_sandbox.sh",
+            "sudo apt-get update -qq && sudo apt-get install -y -qq clang llvm-18 libllvm18 lld-18 && echo /usr/lib/llvm-18/bin >> $GITHUB_PATH",
+            "bash al_tests/run_all.sh build/al && AL_BIN=$PWD/build/al bash conformance/run-all.sh && AL_BIN=$PWD/build/al bash scripts/test_inc_cache_soundness.sh --strict-workers && AL_BIN=$PWD/build/al bash scripts/test_examples_build.sh && AL=$PWD/build/al bash scripts/test_c11_diff.sh && AL_BIN=$PWD/build/al bash scripts/test_crypto_ct.sh && AL_BIN=$PWD/build/al bash scripts/test_multiarch_codegen.sh && AL_BIN=$PWD/build/al bash scripts/test_sandbox.sh && bash scripts/test_pco.sh $PWD/build/al --strict && bash scripts/test_theory_opts.sh $PWD/build/al --strict && bash scripts/test_certified_tv.sh $PWD/build/al --strict && bash scripts/test_diffgraph_cli.sh $PWD/build/al --strict && bash scripts/test_octagon_simd_tools.sh $PWD/build/al --strict && ./build/al lint docs/snippets/*.al && ./build/al doc --sync-check docs-site/content/ && ./build/al doc --sync-check README.md && ./build/al doc --verify docs-site/content/ && ./build/al doc --verify README.md && ./build/al doc --verify docs/STYLE_GUIDE.md && bash scripts/verify_docs_std.sh ./build/al",
             first: false, &out, &pos
         )
         DriverCiPlan.emitJobTail(
@@ -108,7 +113,8 @@ pub struct DriverCiPlan {
         )
         DriverCiPlan.emitJobHead(
             "wave1-linux-arm64", wave: "1", "ubuntu-24.04-arm", "wave0-linux-x64",
-            "CC=clang bash seed/bootstrap.sh build/al && bash al_tests/run_all.sh build/al && AL_BIN=$PWD/build/al bash scripts/test_crypto_ct.sh && AL_BIN=$PWD/build/al bash scripts/test_sandbox.sh",
+            "sudo apt-get update -qq && sudo apt-get install -y -qq clang llvm-18 llvm-18-dev libllvm18 lld-18 && echo /usr/lib/llvm-18/bin >> $GITHUB_PATH",
+            "CC=clang bash seed/bootstrap.sh build/al && ./build/al lint compiler std examples Benchmarks && AL_BIN=$PWD/build/al bash conformance/run-all.sh && bash al_tests/run_all.sh build/al && AL_BIN=$PWD/build/al bash scripts/test_crypto_ct.sh && AL=$PWD/build/al bash scripts/test_c11_diff.sh && AL_BIN=$PWD/build/al bash scripts/test_sandbox.sh",
             first: false, &out, &pos
         )
         DriverCiPlan.emitJobTail(
@@ -120,6 +126,7 @@ pub struct DriverCiPlan {
     private static fun emitWave1CrossAndWasmJobs(affected: bool, out: inout Span<u8>, pos: inout Span<usize>) {
         DriverCiPlan.emitJobHead(
             "wave1-cross-x86", wave: "1", "ubuntu-24.04", "wave0-linux-x64",
+            "sudo apt-get update -qq && sudo apt-get install -y -qq clang libllvm18 lld-18 gcc-i686-linux-gnu libc6-dev-i386-cross qemu-user && echo /usr/lib/llvm-18/bin >> $GITHUB_PATH",
             "AL_BIN=$PWD/build/al bash scripts/test_multiarch_exec.sh --arch x86 --strict",
             first: false, &out, &pos
         )
@@ -129,6 +136,7 @@ pub struct DriverCiPlan {
         )
         DriverCiPlan.emitJobHead(
             "wave1-cross-riscv64", wave: "1", "ubuntu-24.04", "wave0-linux-x64",
+            "sudo apt-get update -qq && sudo apt-get install -y -qq clang libllvm18 lld-18 gcc-riscv64-linux-gnu libc6-dev-riscv64-cross qemu-user && echo /usr/lib/llvm-18/bin >> $GITHUB_PATH",
             "AL_BIN=$PWD/build/al bash scripts/test_multiarch_exec.sh --arch riscv64 --strict && AL_BIN=$PWD/build/al bash scripts/test_multiarch_exec.sh --arch riscv64-rvv --strict",
             first: false, &out, &pos
         )
@@ -138,6 +146,7 @@ pub struct DriverCiPlan {
         )
         DriverCiPlan.emitJobHead(
             "wave1-wasm32-matrix", wave: "1", "ubuntu-24.04", "wave0-linux-x64",
+            "sudo apt-get update -qq && sudo apt-get install -y -qq libllvm18 lld-18 unzip curl nodejs && echo /usr/lib/llvm-18/bin >> $GITHUB_PATH && curl -fsSL https://deno.land/install.sh | sh -s -- --yes && echo $HOME/.deno/bin >> $GITHUB_PATH && curl -fsSL https://bun.sh/install | bash && echo $HOME/.bun/bin >> $GITHUB_PATH",
             "AL_BIN=$PWD/build/al bash scripts/test_multiarch_exec.sh --arch wasm32 --wasm-runtime all --strict && AL_BIN=$PWD/build/al bash scripts/test_x64_wasm_opt.sh",
             first: false, &out, &pos
         )
@@ -150,7 +159,8 @@ pub struct DriverCiPlan {
     private static fun emitWave1MacosJob(affected: bool, out: inout Span<u8>, pos: inout Span<usize>) {
         DriverCiPlan.emitJobHead(
             "wave1-macos-arm64-full", wave: "1", "macos-26", "wave0-linux-x64",
-            "bash seed/bootstrap.sh build/al && bash seed/verify_ddc.sh && bash compiler/selfhost_verify.sh && bash al_tests/run_all.sh build/al && AL_BIN=$PWD/build/al bash scripts/test_crypto_ct.sh && AL_BIN=$PWD/build/al bash scripts/test_sandbox.sh",
+            "brew install llvm@23 && ls /opt/homebrew/opt/llvm@23/lib/libLLVM.dylib",
+            "bash seed/bootstrap.sh build/al && ./build/al lint compiler std examples Benchmarks && bash seed/verify_ddc.sh && bash compiler/selfhost_verify.sh && bash al_tests/run_all.sh build/al && AL_BIN=$PWD/build/al bash conformance/run-all.sh && AL_BIN=$PWD/build/al bash scripts/test_inc_cache_soundness.sh --strict-workers && AL_BIN=$PWD/build/al bash scripts/test_examples_build.sh && AL_BIN=$PWD/build/al bash scripts/test_devtools_e2e.sh && AL=$PWD/build/al bash scripts/test_c11_diff.sh && AL_BIN=$PWD/build/al bash scripts/test_crypto_ct.sh && AL_BIN=$PWD/build/al bash scripts/test_multiarch_codegen.sh && AL_BIN=$PWD/build/al bash scripts/test_multiarch_exec.sh --arch wasm32 --wasm-runtime all && bash scripts/test_intrinsics_bijection.sh && AL_BIN=$PWD/build/al bash scripts/test_sandbox.sh && AL_BIN=$PWD/build/al bash scripts/test_verify_soundness.sh && bash scripts/test_pco.sh $PWD/build/al --strict && bash scripts/test_theory_opts.sh $PWD/build/al --strict && bash scripts/test_certified_tv.sh $PWD/build/al --strict && bash scripts/test_diffgraph_cli.sh $PWD/build/al --strict && bash scripts/test_octagon_simd_tools.sh $PWD/build/al --strict && ./build/al lint docs/snippets/*.al && ./build/al doc --sync-check docs-site/content/ && ./build/al doc --sync-check README.md && ./build/al doc --verify docs-site/content/ && ./build/al doc --verify README.md && ./build/al doc --verify docs/STYLE_GUIDE.md && bash scripts/verify_docs_std.sh ./build/al && ./build/al verify --auto Benchmarks/cross_lang/bench.al && python3 Benchmarks/cross_lang/run_cross_lang.py --al-bin build/al --al-bench-rounds 0 --markdown-out bench-ci.md",
             first: false, &out, &pos
         )
         DriverCiPlan.emitJobTail(
@@ -215,7 +225,7 @@ pub struct DriverCiPlan {
             defer { chBuf.deallocate() }
             hasChanges = DriverAffected.readGitChangedFiles(strs[1] as Str, &chBuf) > 0
         }
-        var out = Span<u8>.allocate(count: 16_384)
+        var out = Span<u8>.allocate(count: 32_768)
         defer { out.deallocate() }
         let n: usize = DriverCiPlan.formatCiPlanV1(affectedOnly: (flags & 1) != 0, hasChanges: hasChanges, &out)
         let _w: bool = DriverFS.writeAll(1, out[0..n], byteCount: n)
@@ -291,9 +301,9 @@ pub struct DriverCiPlan {
     }
 }
 
-test "DriverCiPlan formats valid ci-plan/v1 JSON with Wave 0 gating macOS full + ARM64 + cross/WASM" {
-    var out = Span<u8>.allocate(count: 16_384)
+test "DriverCiPlan formats valid ci-plan/v1 JSON with full 100% gate parity & per-job setup hooks" {
+    var out = Span<u8>.allocate(count: 32_768)
     defer { out.deallocate() }
     let n: usize = DriverCiPlan.formatCiPlanV1(affectedOnly: false, hasChanges: true, &out)
-    expect(n > 400 && out[0] == '{' && out[n -% 2] == '}' && out[n -% 1] == '\n')
+    expect(n > 2000 && out[0] == '{' && out[n -% 2] == '}' && out[n -% 1] == '\n')
 }

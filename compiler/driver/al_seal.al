@@ -37,12 +37,11 @@ pub struct DriverSeal {
             return false
         }
         if Target.os == .linux {
-            // Linux x86-64: st_ino@8 (st[1]), st_size@48 (st[6]), st_mtim@88 (st[11], st[12]).
-            // Linux arm64:  st_ino@8 (st[1]), st_size@48 (st[6]), st_mtim@72 (st[9], st[10]).
+            // Linux x86-64 & aarch64 (asm-generic/stat.h): st_ino@8 (st[1]), st_size@48 (st[6]), st_mtim@88 (st[11], st[12]).
             out[0] = st[1]
             out[1] = st[6]
-            out[2] = Target.arch == .arm64 ? st[9] : st[11]
-            out[3] = Target.arch == .arm64 ? st[10] : st[12]
+            out[2] = st[11]
+            out[3] = st[12]
         } else {
             // Darwin arm64 struct stat: st_ino@8 (st[1]), st_mtimespec@48 (st[6], st[7]), st_size@96 (st[12])
             out[0] = st[1]

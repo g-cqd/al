@@ -289,47 +289,45 @@ pub struct DriverCapiSimd {
         let _rst: u64 = DriverCapiSimd.c1(api[56], ct[19])
     }
 
-    private static fun emitSimdF32Intrins(_ api: Span<u64>, _ ct: Span<u64>, vf: u64, binTy: u64, isV8: bool) {
+    private static fun emitOneSimdIntrin(_ api: Span<u64>, _ ct: Span<u64>, fty: u64, argc: usize, _ irNm: Str, _ fnNm: Str) {
         let em = "" as u64
-        var ps = Span<u64>(stack: 3)
         var ca = Span<u64>(stack: 3)
+        let intr: u64 = DriverCapiSimd.c3(api[10], ct[18], irNm as u64, fty)
+        let fnV: u64 = DriverCapiSimd.defFn(api, ct, fnNm, fty: fty)
+        for i in 0..argc { ca[i] = DriverCapiSimd.c2(api[5], fnV, i as u64) }
+        let _r: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c6(api[57], ct[19], fty, intr, ca.rawPtr as u64, argc as u64, em))
+    }
+
+    private static fun simdFloatName(kind: u32, _ s4: Str, _ s8: Str, _ d2: Str) -> Str {
+        kind == 2 ? d2 : (kind == 1 ? s8 : s4)
+    }
+
+    private static fun emitSimdFloatIntrins(_ api: Span<u64>, _ ct: Span<u64>, vf: u64, binTy: u64, kind: u32) {
+        var ps = Span<u64>(stack: 3)
         ps[0] = vf
         ps[1] = vf
         ps[2] = vf
         let fmaTy: u64 = DriverCapiSimd.c4(api[13], vf, ps.rawPtr as u64, 3, 0)
-        let fmaI: u64 = DriverCapiSimd.c3(api[10], ct[18], (isV8 ? "llvm.fma.v8f32" : "llvm.fma.v4f32") as u64, fmaTy)
-        let fmaF: u64 = DriverCapiSimd.defFn(api, ct, isV8 ? "Simd8F32__fma" : "Simd4F32__fma", fty: fmaTy)
-        for i in 0..3 { ca[i] = DriverCapiSimd.c2(api[5], fmaF, i as u64) }
-        let _rfm: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c6(api[57], ct[19], fmaTy, fmaI, ca.rawPtr as u64, 3, em))
         let unTy: u64 = DriverCapiSimd.c4(api[13], vf, ps.rawPtr as u64, 1, 0)
-        let sqI: u64 = DriverCapiSimd.c3(api[10], ct[18], (isV8 ? "llvm.sqrt.v8f32" : "llvm.sqrt.v4f32") as u64, unTy)
-        let sqF: u64 = DriverCapiSimd.defFn(api, ct, isV8 ? "Simd8F32__sqrt" : "Simd4F32__sqrt", fty: unTy)
-        ca[0] = DriverCapiSimd.c2(api[5], sqF, 0)
-        let _rsq: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c6(api[57], ct[19], unTy, sqI, ca.rawPtr as u64, 1, em))
-        let mnI: u64 = DriverCapiSimd.c3(api[10], ct[18], (isV8 ? "llvm.minnum.v8f32" : "llvm.minnum.v4f32") as u64, binTy)
-        let mnF: u64 = DriverCapiSimd.defFn(api, ct, isV8 ? "Simd8F32__min" : "Simd4F32__min", fty: binTy)
-        ca[0] = DriverCapiSimd.c2(api[5], mnF, 0)
-        ca[1] = DriverCapiSimd.c2(api[5], mnF, 1)
-        let _rmn: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c6(api[57], ct[19], binTy, mnI, ca.rawPtr as u64, 2, em))
-        let mxI: u64 = DriverCapiSimd.c3(api[10], ct[18], (isV8 ? "llvm.maxnum.v8f32" : "llvm.maxnum.v4f32") as u64, binTy)
-        let mxF: u64 = DriverCapiSimd.defFn(api, ct, isV8 ? "Simd8F32__max" : "Simd4F32__max", fty: binTy)
-        ca[0] = DriverCapiSimd.c2(api[5], mxF, 0)
-        ca[1] = DriverCapiSimd.c2(api[5], mxF, 1)
-        let _rmx: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c6(api[57], ct[19], binTy, mxI, ca.rawPtr as u64, 2, em))
+        DriverCapiSimd.emitOneSimdIntrin(api, ct, fty: fmaTy, argc: 3, DriverCapiSimd.simdFloatName(kind, "llvm.fma.v4f32", "llvm.fma.v8f32", "llvm.fma.v2f64"), DriverCapiSimd.simdFloatName(kind, "Simd4F32__fma", "Simd8F32__fma", "Simd2__fma_f64"))
+        DriverCapiSimd.emitOneSimdIntrin(api, ct, fty: unTy, argc: 1, DriverCapiSimd.simdFloatName(kind, "llvm.sqrt.v4f32", "llvm.sqrt.v8f32", "llvm.sqrt.v2f64"), DriverCapiSimd.simdFloatName(kind, "Simd4F32__sqrt", "Simd8F32__sqrt", "Simd2__sqrt_f64"))
+        DriverCapiSimd.emitOneSimdIntrin(api, ct, fty: binTy, argc: 2, DriverCapiSimd.simdFloatName(kind, "llvm.minnum.v4f32", "llvm.minnum.v8f32", "llvm.minnum.v2f64"), DriverCapiSimd.simdFloatName(kind, "Simd4F32__min", "Simd8F32__min", "Simd2__min_f64"))
+        DriverCapiSimd.emitOneSimdIntrin(api, ct, fty: binTy, argc: 2, DriverCapiSimd.simdFloatName(kind, "llvm.maxnum.v4f32", "llvm.maxnum.v8f32", "llvm.maxnum.v2f64"), DriverCapiSimd.simdFloatName(kind, "Simd4F32__max", "Simd8F32__max", "Simd2__max_f64"))
     }
 
-    private static fun emitSimdF32Family(_ api: Span<u64>, _ ct: Span<u64>, vf: u64, lanes: usize, isV8: bool) {
+    private static fun emitSimdFloatFamily(_ api: Span<u64>, _ ct: Span<u64>, vf: u64, elemTy: u64, lanes: usize, kind: u32) {
         let em = "" as u64
         var ps = Span<u64>(stack: 2)
         ps[0] = vf
         ps[1] = vf
         let binTy: u64 = DriverCapiSimd.c4(api[13], vf, ps.rawPtr as u64, 2, 0)
-        DriverCapiSimd.emitSimdBin(api, ct, bTy: binTy, opI: 78, isV8 ? "Simd8F32__add" : "Simd4F32__add")
-        DriverCapiSimd.emitSimdBin(api, ct, bTy: binTy, opI: 79, isV8 ? "Simd8F32__sub" : "Simd4F32__sub")
-        DriverCapiSimd.emitSimdBin(api, ct, bTy: binTy, opI: 80, isV8 ? "Simd8F32__mul" : "Simd4F32__mul")
-        DriverCapiSimd.emitSimdBin(api, ct, bTy: binTy, opI: 81, isV8 ? "Simd8F32__div" : "Simd4F32__div")
-        DriverCapiSimd.emitSimdF32Intrins(api, ct, vf: vf, binTy: binTy, isV8: isV8)
-        let raF: u64 = DriverCapiSimd.defFn(api, ct, isV8 ? "Simd8F32__reduce_add" : "Simd4F32__reduce_add", fty: DriverCapiSimd.c4(api[13], ct[24], ps.rawPtr as u64, 1, 0))
+        DriverCapiSimd.emitSimdBin(api, ct, bTy: binTy, opI: 78, kind == 2 ? "Simd2__add_f64" : (kind == 1 ? "Simd8F32__add" : "Simd4F32__add"))
+        DriverCapiSimd.emitSimdBin(api, ct, bTy: binTy, opI: 79, kind == 2 ? "Simd2__sub_f64" : (kind == 1 ? "Simd8F32__sub" : "Simd4F32__sub"))
+        DriverCapiSimd.emitSimdBin(api, ct, bTy: binTy, opI: 80, kind == 2 ? "Simd2__mul_f64" : (kind == 1 ? "Simd8F32__mul" : "Simd4F32__mul"))
+        DriverCapiSimd.emitSimdBin(api, ct, bTy: binTy, opI: 81, kind == 2 ? "Simd2__div_f64" : (kind == 1 ? "Simd8F32__div" : "Simd4F32__div"))
+        DriverCapiSimd.emitSimdFloatIntrins(api, ct, vf: vf, binTy: binTy, kind: kind)
+        let raNm: Str = kind == 2 ? "Simd2__reduce_add_f64" : (kind == 1 ? "Simd8F32__reduce_add" : "Simd4F32__reduce_add")
+        let raF: u64 = DriverCapiSimd.defFn(api, ct, raNm, fty: DriverCapiSimd.c4(api[13], elemTy, ps.rawPtr as u64, 1, 0))
         let raV: u64 = DriverCapiSimd.c2(api[5], raF, 0)
         var acc: u64 = DriverCapiSimd.c4(api[75], ct[19], raV, DriverCapiSimd.c3(api[24], ct[4], 0, 0), em)
         for i in 1..lanes { acc = DriverCapiSimd.c4(api[78], ct[19], acc, DriverCapiSimd.c4(api[75], ct[19], raV, DriverCapiSimd.c3(api[24], ct[4], i as u64, 0), em), em) }
@@ -340,7 +338,7 @@ pub struct DriverCapiSimd {
         if ct.count < 33 || ct[32] == 0 { return }
         DriverCapiSimd.emitSimdVecMakeSplatLane(api, ct, vecTy: ct[32], elemTy: ct[24], lanes: 4, "Simd4F32__make", "Simd4F32__splat", "Simd4F32__lane")
         DriverCapiSimd.emitSimdSpanMem(api, ct, vecTy: ct[32], elemTy: ct[24], minElems: 4, alignB: 4, "Simd4F32__load", "Simd4F32__store")
-        DriverCapiSimd.emitSimdF32Family(api, ct, vf: ct[32], lanes: 4, isV8: false)
+        DriverCapiSimd.emitSimdFloatFamily(api, ct, vf: ct[32], elemTy: ct[24], lanes: 4, kind: 0)
     }
 
     /// Emits `Atomic__fence`, `Simd16__lane`, `Simd4__{all_zero,any_nonzero}`, `Simd2__{sub,all_zero,any_nonzero}`.
@@ -413,20 +411,15 @@ pub struct DriverCapiSimd {
         let _rb: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c4(api[opI], ct[19], DriverCapiSimd.c2(api[5], bf, 0), DriverCapiSimd.c2(api[5], bf, 1), em))
     }
 
-    /// Emits `Simd2__*_f64` (`<2 x double>`) & `Simd8__*` (`<8 x i16>`, `IDX-C4` / `t611`).
+    /// Emits `Simd2__*_f64` (`<2 x double>`, full NUM-0 family) & `Simd8__*` (`<8 x i16>`, `IDX-C4` / `t611`).
     private static fun initSimd2F64AndSimd8(_ api: Span<u64>, _ ct: Span<u64>) {
         let v2d: u64 = DriverCapiSimd.c2(api[73], ct[25], 2)
         let v8h: u64 = DriverCapiSimd.c2(api[73], ct[3], 8)
         DriverCapiSimd.emitSimdVecMakeSplatLane(api, ct, vecTy: v2d, elemTy: ct[25], lanes: 2, "Simd2F64__make", "Simd2F64__splat", "Simd2F64__lane")
+        DriverCapiSimd.emitSimdSpanMem(api, ct, vecTy: v2d, elemTy: ct[25], minElems: 2, alignB: 8, "Simd2__load_f64", "Simd2__store_f64")
+        DriverCapiSimd.emitSimdFloatFamily(api, ct, vf: v2d, elemTy: ct[25], lanes: 2, kind: 2)
         DriverCapiSimd.emitSimdVecMakeSplatLane(api, ct, vecTy: v8h, elemTy: ct[3], lanes: 8, "Simd8__make", "Simd8__splat", "Simd8__lane")
         var ps = Span<u64>(stack: 2)
-        ps[0] = v2d
-        ps[1] = v2d
-        let b2d: u64 = DriverCapiSimd.c4(api[13], v2d, ps.rawPtr as u64, 2, 0)
-        DriverCapiSimd.emitSimdBin(api, ct, bTy: b2d, opI: 78, "Simd2__add_f64")
-        DriverCapiSimd.emitSimdBin(api, ct, bTy: b2d, opI: 79, "Simd2__sub_f64")
-        DriverCapiSimd.emitSimdBin(api, ct, bTy: b2d, opI: 80, "Simd2__mul_f64")
-        DriverCapiSimd.emitSimdBin(api, ct, bTy: b2d, opI: 81, "Simd2__div_f64")
         ps[0] = v8h
         ps[1] = v8h
         let b8h: u64 = DriverCapiSimd.c4(api[13], v8h, ps.rawPtr as u64, 2, 0)
@@ -445,7 +438,7 @@ pub struct DriverCapiSimd {
         let v8u: u64 = DriverCapiSimd.c2(api[73], ct[4], 8)
         DriverCapiSimd.emitSimdVecMakeSplatLane(api, ct, vecTy: v8f, elemTy: ct[24], lanes: 8, "Simd8F32__make", "Simd8F32__splat", "Simd8F32__lane")
         DriverCapiSimd.emitSimdSpanMem(api, ct, vecTy: v8f, elemTy: ct[24], minElems: 8, alignB: 4, "Simd8F32__load", "Simd8F32__store")
-        DriverCapiSimd.emitSimdF32Family(api, ct, vf: v8f, lanes: 8, isV8: true)
+        DriverCapiSimd.emitSimdFloatFamily(api, ct, vf: v8f, elemTy: ct[24], lanes: 8, kind: 1)
         DriverCapiSimd.emitSimdVecMakeSplatLane(api, ct, vecTy: v8u, elemTy: ct[4], lanes: 8, "Simd8U32__make", "Simd8U32__splat", "Simd8U32__lane")
         DriverCapiSimd.emitSimdSpanMem(api, ct, vecTy: v8u, elemTy: ct[4], minElems: 8, alignB: 4, "Simd8U32__load", "Simd8U32__store")
         DriverCapiSimd.emitSimdSpanMem(api, ct, vecTy: v8u, elemTy: ct[2], minElems: 32, alignB: 1, "Simd8U32__load_u8", "Simd8U32__store_u8")
