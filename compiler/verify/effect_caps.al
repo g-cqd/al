@@ -12,6 +12,7 @@ use compiler.emit.synth_core
 use compiler.lexer.token
 use compiler.semir.audit_ast
 use compiler.semir.check_effects
+use compiler.verify.checker_soundness
 
 /// Stateless `effects io.*` scanner and `@budget(...)` static enforcer.
 pub struct EffectCaps {
@@ -125,23 +126,7 @@ pub struct EffectCaps {
         false
     }
 
-    private static fun skipQuotedLit(_ src: Span<u8>, at i: usize, hi: usize, q: u8) -> usize {
-        var j: usize = i +% 1
-        while j < hi limit 4096 {
-            if src[j] == '\\' && j +% 1 < hi { j +%= 2 }
-            else if src[j] == q { return j +% 1 }
-            else { j +%= 1 }
-        }
-        hi
-    }
-    private static fun skipBodyTrivia(_ src: Span<u8>, at i: usize, hi: usize) -> usize {
-        if i +% 1 < hi && src[i] == '/' && src[i +% 1] == '/' {
-            let nl: usize = SynthCore.findByte(src, from: i, hi: hi, ch: '\n')
-            return nl < hi ? (nl +% 1) : hi
-        }
-        if i < hi && (src[i] == '"' || src[i] == '\'') { return EffectCaps.skipQuotedLit(src, at: i, hi: hi, q: src[i]) }
-        i
-    }
+    private static fun skipBodyTrivia(_ src: Span<u8>, at i: usize, hi: usize) -> usize { CheckerSoundness.skipTrivia(src, at: i, hi: hi) }
     private static fun findBodyCloseOff(_ src: Span<u8>, openOff: usize) -> usize {
         var depth: u32 = 1
         var i: usize = openOff +% 1
@@ -314,23 +299,16 @@ pub struct EffectCaps {
         false
     }
 
-    private static fun checkAnyCallAt(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
-        _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, _ ap: Span<usize>, apCnt: usize, idLo: usize, idEnd: usize, closeOff: usize
-    ) -> bool {
+    private static fun checkAnyCallAt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, _ ap: Span<usize>, apCnt: usize, idLo: usize, idEnd: usize, closeOff: usize) -> bool {
         if idEnd +% 1 >= closeOff || src[idEnd] != '.' { return false }
         let mLo: usize = idEnd +% 1
         let mHi: usize = SynthCore.scanIdentEnd(src, pos0: mLo, hi: closeOff)
         if mHi <= mLo || mHi >= closeOff || src[mHi] != '(' { return false }
         for k in 0..apCnt {
-            if SynthCore.sliceEq(src, aLo: idLo, aHi: idEnd, bLo: ap[k *% 4], bHi: ap[k *% 4 +% 1])
-                && !EffectCaps.witnessMethodIsNoAlloc(src, tokens, ast, fnNodes, fnOwnerToks, fnCount: fnCount, tLo: ap[k *% 4 +% 2], tHi: ap[k *% 4 +% 3], mLo: mLo, mHi: mHi) {
-                return true
-            }
+            if SynthCore.sliceEq(src, aLo: idLo, aHi: idEnd, bLo: ap[k *% 4], bHi: ap[k *% 4 +% 1]) && !EffectCaps.witnessMethodIsNoAlloc(src, tokens, ast, fnNodes, fnOwnerToks, fnCount: fnCount, tLo: ap[k *% 4 +% 2], tHi: ap[k *% 4 +% 3], mLo: mLo, mHi: mHi) { return true }
         }
         false
     }
-
     private static fun hasForbiddenAnyCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, fnNode: u32) -> bool {
         var hdr = Span<usize>(stack: 2)
         if !EffectCaps.fnHeaderByteRange(src, tokens, ast, fnNode: fnNode, &hdr) { return false }
@@ -353,22 +331,37 @@ pub struct EffectCaps {
         }
         false
     }
-
-    private static fun auditModuleNoAllocDiag(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
-        _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, diagOut: inout Span<u32>
-    ) -> u32 {
+    private static fun hasNoAllocViolation(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, fnNode: u32, bodyNode: u32) -> bool {
+        var costs = Span<u32>(stack: 2)
+        EffectCaps.countBodyBudgetCosts(src, tokens, ast, bodyNode: bodyNode, &costs)
+        if costs[1] > 0 || EffectCaps.hasForbiddenAnyCall(src, tokens, ast, fnNodes, fnOwnerToks, fnCount: fnCount, fnNode: fnNode) { return true }
+        var hdr = Span<usize>(stack: 2)
+        if !EffectCaps.fnHeaderByteRange(src, tokens, ast, fnNode: fnNode, &hdr) { return false }
+        let bTok = AstArena.nodeToken(ast, bodyNode) as usize
+        let openOff: usize = bTok < tokens.count ? tokenOffset(tokens[bTok]) : src.count
+        openOff < src.count && src[openOff] == '{' && CheckerSoundness.hasUnboundedFnParamCall(src, hdrLo: hdr[0], hdrHi: hdr[1], openOff: openOff, closeOff: EffectCaps.findBodyCloseOff(src, openOff: openOff))
+    }
+    private static fun hasCtBodyViolation(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, bodyNode: u32) -> bool {
+        let bTok = AstArena.nodeToken(ast, bodyNode) as usize
+        let openOff: usize = bTok < tokens.count ? tokenOffset(tokens[bTok]) : src.count
+        if openOff >= src.count || src[openOff] != '{' { return false }
+        let closeOff: usize = EffectCaps.findBodyCloseOff(src, openOff: openOff)
+        CheckerSoundness.hasBodyExistential(src, openOff: openOff, closeOff: closeOff) || CheckerSoundness.auditCtGenericInBody(src, tokens, ast, fnNodes, fnOwnerToks, fnCount: fnCount, openOff: openOff, closeOff: closeOff)
+    }
+    private static fun auditModuleNoAllocDiag(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, diagOut: inout Span<u32>) -> u32 {
         var viols: u32 = 0
         for i in 0..fnCount {
             if i >= fnNodes.count { break }
             let fnNode: u32 = fnNodes[i]
-            if (AstArena.nodeAux(ast, fnNode) & 256) == 0 { continue }
+            let aux: u32 = AstArena.nodeAux(ast, fnNode)
             let bodyNode: u32 = AstArena.nodeB(ast, fnNode)
             if bodyNode == 0 { continue }
-            var costs = Span<u32>(stack: 2)
-            EffectCaps.countBodyBudgetCosts(src, tokens, ast, bodyNode: bodyNode, &costs)
-            if costs[1] > 0 || EffectCaps.hasForbiddenAnyCall(src, tokens, ast, fnNodes, fnOwnerToks, fnCount: fnCount, fnNode: fnNode) {
+            if (aux & 256) != 0 && EffectCaps.hasNoAllocViolation(src, tokens, ast, fnNodes, fnOwnerToks, fnCount: fnCount, fnNode: fnNode, bodyNode: bodyNode) {
                 EffectCaps.recordCapDiag(subKind: 1, fnIdx: i as u32, &diagOut)
+                viols +%= 1
+            }
+            if (aux & 1024) != 0 && EffectCaps.hasCtBodyViolation(src, tokens, ast, fnNodes, fnOwnerToks, fnCount: fnCount, bodyNode: bodyNode) {
+                EffectCaps.recordCapDiag(subKind: 105, fnIdx: i as u32, &diagOut)
                 viols +%= 1
             }
         }

@@ -364,6 +364,7 @@ pub struct DriverDiscover {
     }
 
     /// Strips `--sandbox*` flags for dynamically-sized CLI argument arrays, failing closed (`sbCfg[2]=2`) if `argc >= cleanArgv.count`.
+    /// Delegates directly to `DriverSandbox.stripSandboxArgs` (which stops at `--`, `-`, or the first `.al` path and handles uncapped `argc`, `F-01`).
     pub static fun prepareCleanArgv(argc: i32, _ argv: Str, cleanArgv: inout Span<u64>, sbCfg: inout Span<u32>) -> i32 {
         sbCfg[0] = 0
         sbCfg[1] = 0
@@ -372,33 +373,7 @@ pub struct DriverDiscover {
             sbCfg[2] = 2
             return 0
         }
-        if argc <= 1000 { return DriverSandbox.stripSandboxArgs(argc: argc, argv, &cleanArgv, &sbCfg) }
-        let argvPtr = argv as *u64
-        var miniIn = Span<u64>(stack: 3)
-        var miniOut = Span<u64>(stack: 3)
-        var miniCfg = Span<u32>(stack: 4)
-        var outIdx: usize = 0
-        var i: usize = 0
-        let nArgs = argc as usize
-        while i < nArgs limit nArgs +% 1 {
-            let arg = argvPtr[i] as Str
-            if DriverDiscover.hasPrefixStr(arg, "--sandbox") {
-                let take: usize = (DriverFS.strEquals(arg, "--sandbox") && i +% 1 < nArgs) ? 2 : 1
-                miniIn[0] = argvPtr[i]
-                if take == 2 { miniIn[1] = argvPtr[i +% 1] }
-                let _mc: i32 = DriverSandbox.stripSandboxArgs(argc: take as i32, miniIn.ptr, &miniOut, &miniCfg)
-                if miniCfg[2] != 0 { sbCfg[2] = 1 }
-                else { sbCfg[0] = miniCfg[0]
-                    sbCfg[1] = miniCfg[1] }
-                i +%= take
-                continue
-            }
-            cleanArgv[outIdx] = argvPtr[i]
-            outIdx +%= 1
-            i +%= 1
-        }
-        cleanArgv[outIdx] = 0
-        outIdx as i32
+        DriverSandbox.stripSandboxArgs(argc: argc, argv, &cleanArgv, &sbCfg)
     }
 
     /// Returns `true` iff any positional CLI argument in `argv[firstArg..argc)` is a directory.

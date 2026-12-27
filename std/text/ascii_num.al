@@ -185,7 +185,7 @@ pub struct AsciiNum: Sendable {
         neg ? (0 -% e) : e
     }
 
-    private static fun pow10Step(bit: u32) -> f64
+    private static fun pow10Hi(bit: u32) -> f64
     spec { effects no_alloc, no_recursion } {
         switch bit {
             case 0 { 1.0e1 }
@@ -193,31 +193,90 @@ pub struct AsciiNum: Sendable {
             case 2 { 1.0e4 }
             case 3 { 1.0e8 }
             case 4 { 1.0e16 }
-            case 5 { 1.0e32 }
-            case 6 { 1.0e64 }
-            case 7 { 1.0e128 }
-            default { 1.0e256 }
+            case 5 { Math.bitsToF64(0x4693_B8B5_B505_6E17) }
+            case 6 { Math.bitsToF64(0x4D38_4F03_E93F_F9F5) }
+            case 7 { Math.bitsToF64(0x5A82_7748_F930_1D32) }
+            default { Math.bitsToF64(0x7515_4FDD_7F73_BF3C) }
         }
     }
 
-    private static fun scaleF64Pow10(_ val: f64, exp10: i64) -> f64
+    private static fun pow10Lo(bit: u32) -> f64
     spec { effects no_alloc, no_recursion } {
-        if val == 0.0 || exp10 == 0 { return val }
-        if exp10 > 340 { return val * 1.0e308 * 1.0e308 }
-        if exp10 < -350 { return 0.0 }
-        var cur: f64 = val
-        var rem: i64 = exp10 > 0 ? exp10 : (0 -% exp10)
-        if rem > 300 {
-            cur = exp10 > 0 ? (cur * 1.0e256) : (cur / 1.0e256)
-            rem -%= 256
+        switch bit {
+            case 5 { -5.36616220439347200e15 }
+            case 6 { -2.13204190094543956e47 }
+            case 7 { -7.51744869165182036e111 }
+            case 8 { -3.01276599001405422e239 }
+            default { 0.0 }
         }
+    }
+
+    private static fun ddMul(ah: f64, al: f64, bh: f64, bl: f64, out: inout Span<f64>)
+    spec { effects no_alloc, no_recursion; requires out.count >= 2 } {
+        let ph: f64 = ah * bh
+        let pl: f64 = Math.fma64(ah, bh, 0.0 - ph) + ah * bl + al * bh
+        let sh: f64 = ph + pl
+        out[0] = sh
+        out[1] = (ph - sh) + pl
+    }
+
+    private static fun ddDiv(ah: f64, al: f64, bh: f64, bl: f64, out: inout Span<f64>)
+    spec { effects no_alloc, no_recursion; requires out.count >= 2 } {
+        let qh: f64 = ah / bh
+        let rh: f64 = Math.fma64(0.0 - qh, bh, ah) + al - qh * bl
+        let ql: f64 = rh / bh
+        let sh: f64 = qh + ql
+        out[0] = sh
+        out[1] = (qh - sh) + ql
+    }
+
+    private static fun pow10Dd(k: i64, out: inout Span<f64>)
+    spec { effects no_alloc, no_recursion; requires out.count >= 2 } {
+        out[0] = 1.0
+        out[1] = 0.0
         for b in 0..9 {
-            if ((rem >> (b as i64)) & 1) != 0 {
-                let f: f64 = AsciiNum.pow10Step(b as u32)
-                cur = exp10 > 0 ? (cur * f) : (cur / f)
+            if ((k >> (b as i64)) & 1) != 0 {
+                AsciiNum.ddMul(ah: out[0], al: out[1], bh: AsciiNum.pow10Hi(b as u32), bl: AsciiNum.pow10Lo(b as u32), &out)
             }
         }
-        cur
+    }
+
+    /// 106-bit double-double power-of-10 scaling with `2^±512` domain shift so `DBL_MAX` (`1.7976931348623157e308`)
+    /// and subnormals (`5e-324`) round cleanly to exact IEEE-754 `f64` without premature `+Inf` overflow.
+    private static fun scaleF64Pow10(mant: u64, exp10: i64) -> f64
+    spec { effects no_alloc, no_recursion } {
+        let hiPart: f64 = ((mant >> 32) as f64) * 4_294_967_296.0
+        let loPart = (mant & 0xFFFF_FFFF) as f64
+        let mHi: f64 = hiPart + loPart
+        let mLo: f64 = (hiPart - mHi) + loPart
+        if mant == 0 || exp10 == 0 { return mHi + mLo }
+        if exp10 > 340 { return Math.bitsToF64(0x7FF0_0000_0000_0000) }
+        if exp10 < -350 { return 0.0 }
+        let rem: i64 = exp10 > 0 ? exp10 : (0 -% exp10)
+        var p = Span<f64>(stack: 2)
+        var x = Span<f64>(stack: 2)
+        let twoM512: f64 = Math.bitsToF64(0x1FF0_0000_0000_0000)
+        let twoP512: f64 = Math.bitsToF64(0x5FF0_0000_0000_0000)
+        if exp10 > 0 {
+            if rem > 256 {
+                AsciiNum.pow10Dd(k: rem -% 256, &p)
+                AsciiNum.ddMul(ah: mHi * twoM512, al: mLo * twoM512, bh: p[0], bl: p[1], &x)
+                AsciiNum.ddMul(ah: x[0], al: x[1], bh: AsciiNum.pow10Hi(8), bl: AsciiNum.pow10Lo(8), &x)
+                return (x[0] + x[1]) * twoP512
+            }
+            AsciiNum.pow10Dd(k: rem, &p)
+            AsciiNum.ddMul(ah: mHi, al: mLo, bh: p[0], bl: p[1], &x)
+            return x[0] + x[1]
+        }
+        if rem > 256 {
+            AsciiNum.pow10Dd(k: rem -% 256, &p)
+            AsciiNum.ddDiv(ah: mHi * twoP512, al: mLo * twoP512, bh: p[0], bl: p[1], &x)
+            AsciiNum.ddDiv(ah: x[0], al: x[1], bh: AsciiNum.pow10Hi(8), bl: AsciiNum.pow10Lo(8), &x)
+            return (x[0] + x[1]) * twoM512
+        }
+        AsciiNum.pow10Dd(k: rem, &p)
+        AsciiNum.ddDiv(ah: mHi, al: mLo, bh: p[0], bl: p[1], &x)
+        x[0] + x[1]
     }
 
     private static fun scanF64Mantissa(_ src: Span<u8>, start: usize, end: usize, st: inout Span<i64>) -> u64
@@ -277,7 +336,7 @@ pub struct AsciiNum: Sendable {
             st[0] +%= AsciiNum.parseExpPart(src, start: st[3] as usize, end: end, &okE)
             if okE[0] == 0 { return ParsedF64(value: 0.0, valid: false, overflowed: false) }
         }
-        let mag: f64 = AsciiNum.scaleF64Pow10(mant as f64, exp10: st[0])
+        let mag: f64 = AsciiNum.scaleF64Pow10(mant: mant, exp10: st[0])
         if (mag - mag) != 0.0 { return ParsedF64(value: 0.0, valid: false, overflowed: true) }
         let signed: f64 = neg ? Math.bitsToF64(Math.f64ToBits(mag) | 0x8000_0000_0000_0000) : mag
         ParsedF64(value: signed, valid: true, overflowed: false)

@@ -247,11 +247,18 @@ pub linear struct File: Releasable {
         out
     }
 
-    /// Python-style one-liner: reads an entire file up to `maxBytes` (default `16 MiB`) into a RAII `String`.
+    /// Python-style one-liner: reads an entire regular file up to `maxBytes` (default `16 MiB`) into a RAII `String`.
+    /// Opens with `O_NONBLOCK | O_CLOEXEC` and verifies `S_ISREG` so named FIFOs/devices fail closed instead of hanging!
     pub static fun readText(path: Str, maxBytes: usize = 16_777_216) throws(IOError) -> String
     spec { effects io.fs } {
-        let rf: File = try File.openRead(path: path)
-        try File.readAllFromFd(rf.fd, maxBytes: maxBytes)
+        let fd: i32 = File.rawOpen(path, Posix.oRdonly() | Posix.oNonblock() | Posix.oCloexec(), 0)
+        if fd < 0 { throw .openFailed }
+        defer { let _c: i32 = File.rawClose(fd) }
+        var stBuf = Span<u8>(stack: 192)
+        if File.rawFstat(fd, &stBuf) != 0 || !Posix.statIsRegular(stBuf) {
+            throw .readFailed
+        }
+        try File.readAllFromFd(fd, maxBytes: maxBytes)
     }
 
     /// Non-blocking existence check via `lstat(2)` — NEVER blocks on named FIFOs and works on `chmod 000` files.

@@ -192,28 +192,29 @@ pub linear struct StagedFile {
         sent as i64
     }
 
-    /// Publishes the staged content: `F_FULLFSYNC`/`fsync` file, close, atomic `rename`, then
-    /// `O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC` open & durable sync of `dir`.
+    /// Publishes the staged content: opens parent directory fd BEFORE renaming (supports symlinked `/tmp` on macOS
+    /// and fails BEFORE publish if `dir` is invalid), `F_FULLFSYNC`/`fsync` file, close, atomic `rename`, then syncs `dir`.
     pub consuming fun commit(staging: Str, target: Str, dir: Str) throws(IOError)
     spec { effects io.fs } {
+        let dirFlags: i32 = Posix.oRdonly() | Posix.oDirectory() | Posix.oCloexec()
+        let dfd: i32 = StagedFile.rawOpen(dir, dirFlags, 0)
+        if dfd < 0 {
+            let _c0: i32 = StagedFile.rawClose(self.fd)
+            let _u0: i32 = StagedFile.rawUnlink(staging)
+            throw .openFailed
+        }
+        defer { let _cd: i32 = StagedFile.rawClose(dfd) }
         let synced: i32 = StagedFile.durableSync(self.fd)
         let closed: i32 = StagedFile.rawClose(self.fd)
         if synced != 0 || closed != 0 {
-            let _u: i32 = StagedFile.rawUnlink(staging)
+            let _u1: i32 = StagedFile.rawUnlink(staging)
             throw .writeFailed
         }
         if StagedFile.rawRename(staging, target) != 0 {
-            let _u: i32 = StagedFile.rawUnlink(staging)
+            let _u2: i32 = StagedFile.rawUnlink(staging)
             throw .writeFailed
         }
-        let dirFlags: i32 = Posix.oRdonly() | Posix.oDirectory() | Posix.oNoFollow() | Posix.oCloexec()
-        let dfd: i32 = StagedFile.rawOpen(dir, dirFlags, 0)
-        if dfd < 0 {
-            throw .openFailed
-        }
-        let directorySynced: i32 = StagedFile.durableSync(dfd)
-        let _c: i32 = StagedFile.rawClose(dfd)
-        if directorySynced != 0 {
+        if StagedFile.durableSync(dfd) != 0 {
             throw .writeFailed
         }
     }
@@ -224,11 +225,15 @@ pub linear struct StagedFile {
         let _c: i32 = StagedFile.rawClose(self.fd)
         let _u: i32 = StagedFile.rawUnlink(staging)
     }
-    /// Convenience one-liner: atomically writes `data` to `target` inside `dir` using a CSPRNG staging file,
-    /// `F_FULLFSYNC`/`fsync`, atomic `rename`, and `O_DIRECTORY | O_NOFOLLOW` parent directory sync.
+
+    /// Convenience one-liner: atomically writes `data` to `target` inside `dir` using a CSPRNG staging file
+    /// (`4096 B` path buffer, supports symlinked parent dirs like macOS `/tmp`), `F_FULLFSYNC`, atomic `rename`, and dir sync.
     pub static fun writeAtomic(dir: Str, target: Str, _ data: Span<u8>) throws(IOError)
     spec { effects io.fs, io.rng } {
-        var sBuf = Span<u8>(stack: 256)
+        let probeDfd: i32 = StagedFile.rawOpen(dir, Posix.oRdonly() | Posix.oDirectory() | Posix.oCloexec(), 0)
+        if probeDfd < 0 { throw .openFailed }
+        let _cp: i32 = StagedFile.rawClose(probeDfd)
+        var sBuf = Span<u8>(stack: 4096)
         if StagedFile.makeTempPath(dir: dir, prefix: "al_atomic", &sBuf) == 0 {
             throw .openFailed
         }

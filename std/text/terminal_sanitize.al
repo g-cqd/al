@@ -58,12 +58,19 @@ pub struct TerminalSanitizer: Sendable {
         i +% 1 < src.count && src[i] == 0xC2 && src[i +% 1] >= 0x80 && src[i +% 1] <= 0x9F
     }
 
-    private static fun isUtf8Bidi(_ src: Span<u8>, at i: usize) -> bool
+    private static fun isE2BidiPair(b1: u8, b2: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        if i +% 2 >= src.count || src[i] != 0xE2 { return false }
-        let b1: u8 = src[i +% 1]
-        let b2: u8 = src[i +% 2]
-        (b1 == 0x80 && b2 >= 0xAA && b2 <= 0xAE) || (b1 == 0x81 && b2 >= 0xA6 && b2 <= 0xA9)
+        if b1 == 0x80 { return b2 == 0x8E || b2 == 0x8F || (b2 >= 0xAA && b2 <= 0xAE) }
+        b1 == 0x81 && b2 >= 0xA6 && b2 <= 0xA9
+    }
+
+    /// Returns length (`2` or `3`) of a Unicode BiDi control sequence at `src[i..]`, or `0` if none:
+    /// covers `U+061C` (`ALM`: `D8 9C`), `U+200E`/`U+200F` (`LRM`/`RLM`: `E2 80 8E..8F`),
+    /// `U+202A..U+202E` (`LRE`/`RLE`/`PDF`/`LRO`/`RLO`), and `U+2066..U+2069` (`LRI`/`RLI`/`FSI`/`PDI`).
+    private static fun bidiSeqLen(_ src: Span<u8>, at i: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        if i +% 1 < src.count && src[i] == 0xD8 && src[i +% 1] == 0x9C { return 2 }
+        (i +% 2 < src.count && src[i] == 0xE2 && TerminalSanitizer.isE2BidiPair(b1: src[i +% 1], b2: src[i +% 2])) ? 3 : 0
     }
 
     private static fun isAllowedC0(_ b: u8, allowNewlineTab: bool) -> bool
@@ -71,18 +78,66 @@ pub struct TerminalSanitizer: Sendable {
         allowNewlineTab && (b == 0x09 || b == 0x0A)
     }
 
+    private static fun skipRawC1(_ src: Span<u8>, at i: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires i < src.count } {
+        let c1: u8 = src[i]
+        if c1 == 0x9B { return TerminalSanitizer.skipCsiBody(src, from: i +% 1) }
+        if c1 == 0x9D || c1 == 0x90 || c1 == 0x9E || c1 == 0x9F || c1 == 0x98 {
+            return TerminalSanitizer.skipOscBody(src, from: i +% 1)
+        }
+        i +% 1
+    }
+
     private static fun skipUtf8C1(_ src: Span<u8>, at i: usize) -> usize
     spec { effects no_alloc, no_recursion; requires i +% 1 < src.count } {
         let c1: u8 = src[i +% 1]
         if c1 == 0x9B { return TerminalSanitizer.skipCsiBody(src, from: i +% 2) }
-        if c1 == 0x9D || c1 == 0x90 || c1 == 0x9E || c1 == 0x9F {
+        if c1 == 0x9D || c1 == 0x90 || c1 == 0x9E || c1 == 0x9F || c1 == 0x98 {
             return TerminalSanitizer.skipOscBody(src, from: i +% 2)
         }
         i +% 2
     }
 
-    /// Copies `src` into `out[pos..)` stripping all ANSI/VT escapes, C0/C1 controls, DEL, and BiDi overrides.
-    /// Returns the new write cursor in `out` (clamped safely to `out.count`).
+    private static fun isUtf8Cont(_ src: Span<u8>, at i: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        i < src.count && (src[i] & 0xC0) == 0x80
+    }
+
+    /// Returns UTF-8 sequence length (`2..4`) when `src[i..]` starts a valid multi-byte UTF-8 scalar, else `0`.
+    private static fun validUtf8MultiLen(_ src: Span<u8>, at i: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        if i >= src.count { return 0 }
+        let b0: u8 = src[i]
+        let need: usize = (b0 >= 0xC2 && b0 <= 0xDF) ? 2 : ((b0 >= 0xE0 && b0 <= 0xEF) ? 3 : ((b0 >= 0xF0 && b0 <= 0xF4) ? 4 : 0))
+        if need == 0 || i +% need > src.count { return 0 }
+        for k in 1..need {
+            if !TerminalSanitizer.isUtf8Cont(src, at: i +% k) { return 0 }
+        }
+        need
+    }
+
+    private static fun emitBytes(out: inout Span<u8>, wp: usize, _ src: Span<u8>, from i: usize, count n: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires i <= src.count && n <= src.count - i } {
+        var cur: usize = wp
+        for k in 0..n {
+            if cur < out.count { out[cur] = src[i +% k]
+                cur +%= 1 }
+        }
+        cur
+    }
+
+    private static fun skipControlOrBidi(_ src: Span<u8>, at i: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires i < src.count } {
+        let b: u8 = src[i]
+        if b == 0x1B { return TerminalSanitizer.skipEscSeq(src, at: i) }
+        if TerminalSanitizer.isUtf8C1(src, at: i) { return TerminalSanitizer.skipUtf8C1(src, at: i) }
+        let bidiN: usize = TerminalSanitizer.bidiSeqLen(src, at: i)
+        if bidiN > 0 { return i +% bidiN }
+        (b >= 0x80 && b <= 0x9F) ? TerminalSanitizer.skipRawC1(src, at: i) : i
+    }
+
+    /// Copies `src` into `out[pos..)` stripping all ANSI/VT escapes, C0/C1 controls (both UTF-8 & raw 8-bit `0x80..0x9F`),
+    /// DEL, and Unicode BiDi controls (`ALM`/`LRM`/`RLM`/overrides/isolates).
     pub static fun writeSafe(
         out: inout Span<u8>,
         at pos: usize,
@@ -93,33 +148,43 @@ pub struct TerminalSanitizer: Sendable {
         var wp: usize = pos < out.count ? pos : out.count
         var i: usize = 0
         while i < src.count limit 1_048_576 {
+            let skipped: usize = TerminalSanitizer.skipControlOrBidi(src, at: i)
+            if skipped > i { i = skipped
+                continue }
             let b: u8 = src[i]
-            if b == 0x1B { i = TerminalSanitizer.skipEscSeq(src, at: i)
-                continue }
-            if TerminalSanitizer.isUtf8C1(src, at: i) { i = TerminalSanitizer.skipUtf8C1(src, at: i)
-                continue }
-            if TerminalSanitizer.isUtf8Bidi(src, at: i) { i +%= 3
-                continue }
-            if (b < 0x20 && !TerminalSanitizer.isAllowedC0(b, allowNewlineTab: allowNewlineTab)) || b == 0x7F {
-                i +%= 1
+            if b >= 0xC0 {
+                let uLen: usize = TerminalSanitizer.validUtf8MultiLen(src, at: i)
+                if uLen > 0 { wp = TerminalSanitizer.emitBytes(&out, wp: wp, src, from: i, count: uLen)
+                    i +%= uLen }
+                else { i +%= 1 }
                 continue
             }
-            if wp < out.count { out[wp] = b
-                wp +%= 1 }
+            if (b >= 0x20 && b < 0x7F) || TerminalSanitizer.isAllowedC0(b, allowNewlineTab: allowNewlineTab) {
+                if wp < out.count { out[wp] = b
+                    wp +%= 1 }
+            }
             i +%= 1
         }
         wp
     }
 
-    /// Returns `true` iff `src` contains zero ANSI/VT escapes, disallowed C0/C1 controls, DEL, or BiDi overrides.
+    /// Returns `true` iff `src` contains zero ANSI/VT escapes, disallowed C0/C1 controls (UTF-8 or raw 8-bit),
+    /// DEL, or Unicode BiDi controls (`ALM`/`LRM`/`RLM`/overrides/isolates).
     pub static fun isClean(_ src: Span<u8>, allowNewlineTab: bool = false) -> bool
     spec { effects no_alloc, no_recursion } {
         var i: usize = 0
         while i < src.count limit 1_048_576 {
             let b: u8 = src[i]
-            if b == 0x1B || b == 0x7F { return false }
+            if b == 0x1B || b == 0x7F || (b >= 0x80 && b <= 0x9F) { return false }
             if b < 0x20 && !TerminalSanitizer.isAllowedC0(b, allowNewlineTab: allowNewlineTab) { return false }
-            if TerminalSanitizer.isUtf8C1(src, at: i) || TerminalSanitizer.isUtf8Bidi(src, at: i) { return false }
+            if TerminalSanitizer.isUtf8C1(src, at: i) || TerminalSanitizer.bidiSeqLen(src, at: i) > 0 { return false }
+            if b >= 0xC0 {
+                let uLen: usize = TerminalSanitizer.validUtf8MultiLen(src, at: i)
+                if uLen == 0 { return false }
+                i +%= uLen
+                continue
+            }
+            if b >= 0x80 { return false }
             i +%= 1
         }
         true

@@ -1,4 +1,8 @@
-/// Information-Theoretic Constant-Time `GF(2^8)` `ShamirSecretSharing` & Salted `KT256` `PQVSS` (`proven`, zero heap).
+/// Information-Theoretic Constant-Time `GF(2^8)` `ShamirSecretSharing` & Reed–Solomon-Checked `PQVSS` (`proven`, zero heap).
+///
+/// `PQVSS` combines unconditionally hiding salted `KT256` per-share commitments with Reed–Solomon
+/// degree-`< t` polynomial consistency verification (`sharesHaveDegreeBelow` + `verifyConsistentShares`),
+/// rejecting both tampered shares AND malicious-dealer equivocation across distinct reconstruction subsets.
 ///
 /// ```al
 /// var secret = Span<u8>(stack: 16)
@@ -101,7 +105,8 @@ pub struct ShamirSecretSharing: SecretSharing, Sendable {
         true
     }
 
-    private static fun lagrangeWeights(_ indices: Span<u8>, t: usize, lambda: inout Span<u8>) -> bool
+    /// Computes Lagrange basis weights `lambda[0..t]` evaluated at `targetX` (`0` for secret, `k` for Reed–Solomon check).
+    static fun lagrangeWeightsAt(_ indices: Span<u8>, t: usize, targetX: u8, lambda: inout Span<u8>) -> bool
     spec {
         effects no_alloc, no_recursion
         requires t >= 2 && t <= 255 && indices.count >= t && lambda.count >= t
@@ -109,17 +114,15 @@ pub struct ShamirSecretSharing: SecretSharing, Sendable {
         var valid: u8 = 1
         for i in 0..t {
             let xi: u8 = indices[i]
-            let nz: u8 = xi == 0 ? 0 : 1
-            valid = valid & nz
+            valid = valid & (xi == 0 ? 0 : 1)
             var num: u8 = 1
             var den: u8 = 1
             for j in 0..t {
                 if i != j {
                     let xj: u8 = indices[j]
                     let diff: u8 = xj ^ xi
-                    let dnz: u8 = diff == 0 ? 0 : 1
-                    valid = valid & dnz
-                    num = GF256.mul(num, xj)
+                    valid = valid & (diff == 0 ? 0 : 1)
+                    num = GF256.mul(num, targetX ^ xj)
                     den = GF256.mul(den, diff)
                 }
             }
@@ -128,9 +131,9 @@ pub struct ShamirSecretSharing: SecretSharing, Sendable {
         valid == 1
     }
 
-    /// `SecretSharing.combine`: reconstructs `out` from `threshold` shares at 1-based `indices`; wipes `out` if invalid.
-    pub static fun combine(
-        _ shares: Span<u8>, _ indices: Span<u8>, threshold: u8, out: inout Span<u8>
+    /// Evaluates the unique degree-`< threshold` polynomial passing through `(indices[i], shares[i*L..+L])` at `targetX`.
+    pub static fun evaluateAt(
+        _ shares: Span<u8>, _ indices: Span<u8>, threshold: u8, targetX: u8, out: inout Span<u8>
     ) -> bool
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -143,7 +146,7 @@ pub struct ShamirSecretSharing: SecretSharing, Sendable {
         let len: usize = out.count
         var lambda = Span<u8>(stack: 255)
         for i in 0..255 { lambda[i] = 0 }
-        let ok: bool = ShamirSecretSharing.lagrangeWeights(indices, t: t, &lambda)
+        let ok: bool = ShamirSecretSharing.lagrangeWeightsAt(indices, t: t, targetX: targetX, &lambda)
         for b in 0..len {
             var acc: u8 = 0
             for i in 0..t { acc = acc ^ GF256.mul(shares[i * len + b], lambda[i]) }
@@ -151,6 +154,19 @@ pub struct ShamirSecretSharing: SecretSharing, Sendable {
         }
         ConstantTime.wipe(&lambda)
         ok
+    }
+
+    /// `SecretSharing.combine`: reconstructs `out` (`f(0)`) from `threshold` shares at 1-based `indices`; wipes `out` if invalid.
+    pub static fun combine(
+        _ shares: Span<u8>, _ indices: Span<u8>, threshold: u8, out: inout Span<u8>
+    ) -> bool
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires threshold >= 2 && out.count >= 1 && out.count <= 65_536
+        requires indices.count >= (threshold as usize)
+        requires shares.count >= (threshold as usize) * out.count
+    } {
+        ShamirSecretSharing.evaluateAt(shares, indices, threshold: threshold, targetX: 0, &out)
     }
 
     /// Generates `total` proactive-refresh delta shares from a zero-constant polynomial (`g(0) == 0`).
@@ -186,8 +202,23 @@ pub struct ShamirSecretSharing: SecretSharing, Sendable {
     }
 }
 
-/// Post-Quantum Hash-Committed Verifiable Secret Sharing (`PQVSS`) using salted `KT256` hiding commitments.
+/// Post-Quantum Hash-Committed & Reed–Solomon Degree-Verified Secret Sharing (`PQVSS`).
+///
+/// Enforces Reed–Solomon degree-`< threshold` codeword consistency over `GF(2^8)`:
+/// - `commitShares` verifies `sharesHaveDegreeBelow` and poisons/rejects inconsistent non-polynomial share vectors;
+/// - `verifyConsistentShares` detects Byzantine-dealer raw-hash equivocation given any `threshold` shares + 1 witness share.
 pub struct PQVSS: Sendable {
+    private static fun shareLength(_ totalBytes: usize, n: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires n >= 2 && totalBytes <= 65_536 } {
+        var shareLen: usize = 0
+        var rem: usize = totalBytes
+        while rem >= n limit totalBytes invariant rem <= totalBytes {
+            rem -= n
+            shareLen += 1
+        }
+        shareLen
+    }
+
     private static fun leafCommit(
         _ share: Span<u8>, shareIndex: u8, _ salt32: Span<u8>, leafOut32: inout Span<u8>
     )
@@ -239,11 +270,41 @@ pub struct PQVSS: Sendable {
         ConstantTime.wipe(&a)
     }
 
-    /// Computes salted `KT256` PQ-VSS commitments (`leavesOut[0..total*32]`, `rootOut[0..32]`) for `total` shares.
-    pub static fun commitShares(
+    /// Constant-time Reed–Solomon parity check: returns `true` iff `shares[0..total*L]` lie on a single degree-`< threshold` polynomial.
+    pub static fun sharesHaveDegreeBelow(_ shares: Span<u8>, threshold: u8, total: u8) -> bool
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires threshold >= 2 && total >= threshold && shares.count >= (total as usize) && shares.count <= 65_536
+    } {
+        ConstantTime.specBarrier()
+        let n = total as usize
+        let t = threshold as usize
+        let shareLen: usize = PQVSS.shareLength(shares.count, n: n)
+        if shareLen == 0 || shareLen * n != shares.count { return false }
+        if n == t { return true }
+        var baseIdx = Span<u8>(stack: 255)
+        var lambda = Span<u8>(stack: 255)
+        for i in 0..t { baseIdx[i] = (i + 1) as u8 }
+        var diff: u8 = 0
+        for s in t..n {
+            let _ok: bool = ShamirSecretSharing.lagrangeWeightsAt(baseIdx, t: t, targetX: (s + 1) as u8, &lambda)
+            let sOff: usize = s * shareLen
+            for b in 0..shareLen {
+                var pred: u8 = 0
+                for i in 0..t { pred = pred ^ GF256.mul(shares[i * shareLen + b], lambda[i]) }
+                diff = diff | (pred ^ shares[sOff + b])
+            }
+        }
+        ConstantTime.wipe(&lambda)
+        diff == 0
+    }
+
+    /// Computes salted `KT256` PQ-VSS commitments after verifying Reed–Solomon degree-`< threshold` consistency.
+    /// Rejects non-polynomial share vectors by returning `false` and poisoning `leavesOut`/`rootOut`.
+    pub static fun commitSharesChecked(
         _ shares: Span<u8>, _ salts: Span<u8>, threshold: u8, total: u8,
         leavesOut: inout Span<u8>, rootOut: inout Span<u8>
-    )
+    ) -> bool
     spec {
         effects constant_time, no_alloc, no_recursion
         requires threshold >= 2 && total >= threshold
@@ -252,13 +313,14 @@ pub struct PQVSS: Sendable {
         requires leavesOut.count >= (total as usize) * 32 && rootOut.count >= 32
     } {
         ConstantTime.specBarrier()
-        let n = total as usize
-        var shareLen: usize = 0
-        var rem: usize = shares.count
-        while rem >= n limit shares.count invariant rem <= shares.count {
-            rem -= n
-            shareLen += 1
+        if !PQVSS.sharesHaveDegreeBelow(shares, threshold: threshold, total: total) {
+            ConstantTime.wipe(&leavesOut)
+            ConstantTime.wipe(&rootOut)
+            rootOut[0] = 0xFF
+            return false
         }
+        let n = total as usize
+        let shareLen: usize = PQVSS.shareLength(shares.count, n: n)
         var leaf = Span<u8>(stack: 32)
         var root = Span<u8>(stack: 32)
         for i in 0..n {
@@ -271,6 +333,22 @@ pub struct PQVSS: Sendable {
         for j in 0..32 { rootOut[j] = root[j] }
         ConstantTime.wipe(&leaf)
         ConstantTime.wipe(&root)
+        true
+    }
+
+    /// Computes salted `KT256` PQ-VSS commitments (enforces Reed–Solomon degree-`< threshold` consistency; rejects invalid shares).
+    pub static fun commitShares(
+        _ shares: Span<u8>, _ salts: Span<u8>, threshold: u8, total: u8,
+        leavesOut: inout Span<u8>, rootOut: inout Span<u8>
+    )
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires threshold >= 2 && total >= threshold
+        requires shares.count >= (total as usize) && shares.count <= 65_536
+        requires salts.count >= (total as usize) * 32
+        requires leavesOut.count >= (total as usize) * 32 && rootOut.count >= 32
+    } {
+        let _ok: bool = PQVSS.commitSharesChecked(shares, salts, threshold: threshold, total: total, &leavesOut, &rootOut)
     }
 
     /// Verifies a single share `(shareIndex, share, salt32)` against PQ-VSS `leaves` and `root32` in constant time.
@@ -292,26 +370,50 @@ pub struct PQVSS: Sendable {
         PQVSS.rootCommit(leaves, total: total, threshold: threshold, &root)
         let off: usize = ((shareIndex as usize) - 1) * 32
         var diff: u8 = 0
-        for i in 0..32 {
-            diff = diff | (leaf[i] ^ leaves[off + i]) | (root[i] ^ root32[i])
-        }
+        for i in 0..32 { diff = diff | (leaf[i] ^ leaves[off + i]) | (root[i] ^ root32[i]) }
         ConstantTime.wipe(&leaf)
         ConstantTime.wipe(&root)
         diff == 0
+    }
+
+    /// Byzantine-dealer equivocation check: verifies `auditShare` at `auditIndex` BOTH matches its PQ-VSS commitment
+    /// AND equals the unique degree-`< threshold` polynomial interpolated from `(shares, indices)` at `x = auditIndex`.
+    pub static fun verifyConsistentShares(
+        _ shares: Span<u8>, _ indices: Span<u8>, threshold: u8,
+        _ auditShare: Span<u8>, auditIndex: u8, _ auditSalt32: Span<u8>,
+        _ leaves: Span<u8>, _ root32: Span<u8>
+    ) -> bool
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires threshold >= 2 && auditShare.count >= 1 && auditShare.count <= 256
+        requires indices.count >= (threshold as usize) && shares.count >= (threshold as usize) * auditShare.count
+        requires auditSalt32.count >= 32 && root32.count >= 32
+        requires leaves.count >= (threshold as usize) * 32 && leaves.count <= 255 * 32
+        requires auditIndex >= 1 && ((auditIndex as usize) * 32) <= leaves.count
+    } {
+        ConstantTime.specBarrier()
+        let commitOk: bool = PQVSS.verifyShare(auditShare, shareIndex: auditIndex, auditSalt32, leaves, root32, threshold: threshold)
+        var expected = Span<u8>(stack: 256)
+        let shareLen: usize = auditShare.count
+        var expSlice: Span<u8> = expected[0..shareLen]
+        let evalOk: bool = ShamirSecretSharing.evaluateAt(shares, indices, threshold: threshold, targetX: auditIndex, &expSlice)
+        var diff: u8 = 0
+        for i in 0..shareLen { diff = diff | (expSlice[i] ^ auditShare[i]) }
+        ConstantTime.wipe(&expected)
+        commitOk && evalOk && diff == 0
     }
 }
 
 suite "Constant-Time GF(2^8) ShamirSecretSharing, PQVSS & Proactive Refresh (shamir)" {
     test "GF(2^8) algebraic multiplication and inversion identities" {
-        expect(GF256.mul(0x57, 0x83) == 0xC1)
-        expect(GF256.inv(0) == 0)
+        expect(GF256.mul(0x57, 0x83) == 0xC1 && GF256.inv(0) == 0)
         for v in 1..256 {
             let b = v as u8
             expect(GF256.mul(b, GF256.inv(b)) == 1)
         }
     }
 
-    test "(3, 5) Shamir split/combine, PQVSS tamper detection, and proactive refresh" {
+    test "(3, 5) Shamir split/combine, PQVSS tamper & equivocation detection, and proactive refresh" {
         var secret = Span<u8>(stack: 32)
         var ent = Span<u8>(stack: 64)
         var shares = Span<u8>(stack: 160)
@@ -322,11 +424,17 @@ suite "Constant-Time GF(2^8) ShamirSecretSharing, PQVSS & Proactive Refresh (sha
         for i in 0..64 { ent[i] = (i *% 37 +% 13) as u8 }
         for i in 0..160 { salts[i] = (i *% 17 +% 3) as u8 }
         expect(ShamirSecretSharing.split(secret, threshold: 3, total: 5, ent, &shares))
-        PQVSS.commitShares(shares, salts, threshold: 3, total: 5, &leaves, &root)
+        expect(PQVSS.commitSharesChecked(shares, salts, threshold: 3, total: 5, &leaves, &root))
         expect(PQVSS.verifyShare(shares[64..96], shareIndex: 3, salts[64..96], leaves, root, threshold: 3))
-        shares[64] = shares[64] ^ 1
-        expect(!PQVSS.verifyShare(shares[64..96], shareIndex: 3, salts[64..96], leaves, root, threshold: 3))
-        shares[64] = shares[64] ^ 1
+        let idx123: Span<u8> = [1, 2, 3]
+        expect(PQVSS.verifyConsistentShares(shares[0..96], idx123, threshold: 3, shares[96..128], auditIndex: 4, salts[96..128], leaves, root))
+
+        // Corrupt share 4 -> commitSharesChecked MUST reject inconsistent non-polynomial shares!
+        shares[96] = shares[96] ^ 0x01
+        expect(!PQVSS.sharesHaveDegreeBelow(shares, threshold: 3, total: 5))
+        expect(!PQVSS.commitSharesChecked(shares, salts, threshold: 3, total: 5, &leaves, &root))
+        expect(!PQVSS.verifyShare(shares[0..32], shareIndex: 1, salts[0..32], leaves, root, threshold: 3))
+        shares[96] = shares[96] ^ 0x01
 
         var deltas = Span<u8>(stack: 160)
         var ent2 = Span<u8>(stack: 64)

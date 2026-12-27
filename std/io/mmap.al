@@ -13,6 +13,7 @@
 /// ```
 proven mod al.std.io.mmap
 
+use al.std.core.protocols
 use al.std.io.posix
 
 @target(posix)
@@ -63,8 +64,8 @@ pub struct MmapFlags: Sendable {
     pub static var mapFailed: u64 { 0xFFFF_FFFF_FFFF_FFFF }
 }
 
-/// Linear zero-copy `PROT_READ | MAP_SHARED` file mapping (compiler-enforced non-leak: must call `unmap()`).
-pub linear struct MappedWeightFile {
+/// Linear zero-copy `PROT_READ | MAP_SHARED` file mapping (`Releasable`: auto-unmaps on scope exit / throw!).
+pub linear struct MappedWeightFile: Releasable {
     let baseAddr: u64
     let byteLen: usize
     let valid: bool
@@ -245,17 +246,38 @@ pub linear struct MappedWeightFile {
         }
         MappedWeightFile.rawMunmap(self.baseAddr, self.byteLen) == 0
     }
-    /// Helper writing raw bytes to `path` (`O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC`) for fixture/checkpoint creation.
+
+    /// `Releasable` hook automatically unmapping on scope exit or thrown error.
+    pub consuming fun release()
+    spec { effects io.mmap } {
+        let _u: bool = self.unmap()
+    }
+
+    /// Helper writing raw bytes to `path` (`O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC`)
+    /// with full `EINTR` + short-write retry loop (CWE-59 symlink-clobber-proof!).
     pub static fun writeRawFile(_ path: Str, _ data: Span<u8>) -> bool
     spec { effects io.fs } {
-        let flags: i32 = Target.os == .linux ? (1 | 0x40 | 0x200 | 0x80000) : (1 | 0x200 | 0x400 | 0x01000000)
+        let flags: i32 = Posix.oWronly() | Posix.oCreat() | Posix.oTrunc() | Posix.oNoFollow() | Posix.oCloexec()
         let fd: i32 = MappedWeightFile.rawOpen(path, flags, 420)
         if fd < 0 {
             return false
         }
-        let n: i64 = MappedWeightFile.rawWrite(fd, data, data.count)
-        let _c: i32 = MappedWeightFile.rawClose(fd)
-        n == (data.count as i64)
+        var sent: usize = 0
+        var ok = true
+        while sent < data.count limit 1_048_576 {
+            let chunk: Span<u8> = data[sent..data.count]
+            let n: i64 = MappedWeightFile.rawWrite(fd, chunk, chunk.count)
+            if n > 0 {
+                sent = sent +% (n as usize)
+            } else if n < 0 && Posix.lastErrno() == Posix.eintrCode() {
+                continue
+            } else {
+                ok = false
+                break
+            }
+        }
+        let closeRc: i32 = MappedWeightFile.rawClose(fd)
+        ok && sent == data.count && closeRc == 0
     }
 
     /// Removes `path` via `unlink(2)`.

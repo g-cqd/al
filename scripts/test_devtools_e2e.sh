@@ -1460,7 +1460,7 @@ use al.std.collections.output_span
 use al.std.crypto.chacha20
 use al.std.crypto.poly1305
 @export("C")
-pub fun p51_outspan(_ src: *u8, _ dst: *u8, _ n: usize) -> usize {
+pub fun p51_outspan(_ src: *u8, _ dst: *u8, _ n: usize) -> usize spec { effects unsafe } {
     let s: Span<u8> = unsafe { Span(src, count: n) }
     var d: Span<u8> = unsafe { Span(dst, count: n) }
     var out = OutputRawSpan(stack: 2048)
@@ -1470,7 +1470,7 @@ pub fun p51_outspan(_ src: *u8, _ dst: *u8, _ n: usize) -> usize {
     w
 }
 @export("C")
-pub fun p51_seal(_ key: *u8, _ nonce: *u8, _ pt: *u8, _ ct: *u8, _ tag: *u8, _ n: usize) {
+pub fun p51_seal(_ key: *u8, _ nonce: *u8, _ pt: *u8, _ ct: *u8, _ tag: *u8, _ n: usize) spec { effects unsafe } {
     let k: Span<u8> = unsafe { Span(key, count: 32) }
     let nc: Span<u8> = unsafe { Span(nonce, count: 12) }
     let aad: Span<u8> = unsafe { Span(key, count: 0) }

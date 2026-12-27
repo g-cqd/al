@@ -6,10 +6,13 @@ proven mod compiler.emit.llvm_text_opt
 
 use compiler.ast.arena
 use compiler.emit.llvm_builder
+use compiler.emit.llvm_collections
 use compiler.emit.llvm_expr_p1
 use compiler.emit.llvm_expr_p4
+use compiler.emit.llvm_expr_p5
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
+use compiler.sema.symbols
 
 /// Typed `??` and text-to-`Span<u8>` lowering helpers.
 pub struct LlvmTextOpt {
@@ -208,5 +211,139 @@ pub struct LlvmTextOpt {
             }
         }
         LlvmVal(reg: 0, ty: LlvmTy.voidType)
+    }
+
+    private static fun isGenericFloatValSlot(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32, argIdx: u32) -> bool {
+        if (mtok as usize) >= tokens.count { return false }
+        let t: u64 = tokens[mtok as usize]
+        if argIdx == 1 {
+            return AstArena.tokenMatches(src, t, b"append") || AstArena.tokenMatches(src, t, b"tryAppend") || AstArena.tokenMatches(src, t, b"popOr") || AstArena.tokenMatches(src, t, b"push")
+        }
+        argIdx == 2 && (AstArena.tokenMatches(src, t, b"set") || AstArena.tokenMatches(src, t, b"getOr") || AstArena.tokenMatches(src, t, b"insert"))
+    }
+
+    private static fun evalFloatIdent(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>, exprN: u32, fTy: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let si: LlvmVal = LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, exprN), lvars, bst)
+        if si.ty.id != 18 && si.ty.id != 19 { return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
+        let fv: LlvmVal = si.reg < 0x10000 ? LlvmBuilder.load(&ir, &bst, LlvmVal(reg: si.reg, ty: LlvmTy.pointerType), si.ty) : LlvmVal(reg: si.reg & 0xFFFF, ty: si.ty)
+        LlvmBuilder.coerce(&ir, &bst, fv, to: fTy)
+    }
+
+    /// Resolves `Self` -> enclosing struct owner token (`bst[28]`) for memberwise construction.
+    pub static fun resolveStructOwner(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32, _ bst: Span<u32>) -> u32 {
+        let isSelf: bool = (nameToken as usize) < tokens.count && AstArena.tokenMatches(src, tokens[nameToken as usize], b"Self")
+        (isSelf && bst.count >= 29) ? bst[28] : nameToken
+    }
+
+    private static fun evalFloatBin(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>, exprN: u32, fTy: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>, depth: u32) -> LlvmVal {
+        let op: u32 = AstArena.nodeAux(ast, exprN)
+        if op < 52 || op > 55 { return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
+        let lv: LlvmVal = LlvmTextOpt.evalSimpleFloatExpr(src, tokens, ast, lvars, exprN: AstArena.nodeA(ast, exprN), fTy: fTy, &ir, &bst, depth: depth +% 1)
+        let rv: LlvmVal = lv.ty.id != 0 ? LlvmTextOpt.evalSimpleFloatExpr(src, tokens, ast, lvars, exprN: AstArena.nodeB(ast, exprN), fTy: fTy, &ir, &bst, depth: depth +% 1) : lv
+        (lv.ty.id != 0 && rv.ty.id != 0) ? LlvmBuilder.binop(&ir, &bst, LlvmOp.fromTokenOpcode(op), lv, rv) : LlvmVal(reg: 0, ty: LlvmTy.voidType)
+    }
+
+    private static fun evalSimpleFloatExpr(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>, exprN: u32, fTy: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>, depth: u32) -> LlvmVal {
+        if depth > 6 { return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
+        let k: u32 = AstArena.nodeKind(ast, exprN)
+        if k == AstKind.intLiteral && AstArena.nodeAux(ast, exprN) == 1 { return LlvmBuilder.fconst(&ir, &bst, fTy, tok: AstArena.nodeToken(ast, exprN)) }
+        if k == AstKind.ident { return LlvmTextOpt.evalFloatIdent(src, tokens, ast, lvars, exprN: exprN, fTy: fTy, &ir, &bst) }
+        if k == AstKind.unary && AstArena.nodeAux(ast, exprN) == 53 {
+            let sub: LlvmVal = LlvmTextOpt.evalSimpleFloatExpr(src, tokens, ast, lvars, exprN: AstArena.nodeA(ast, exprN), fTy: fTy, &ir, &bst, depth: depth +% 1)
+            if sub.ty.id == 0 { return sub }
+            let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.fneg, fTy, dst: r, lhs: sub.reg, rhs: 0, aux: 0)
+            return LlvmVal(reg: r, ty: fTy)
+        }
+        k == AstKind.binary ? LlvmTextOpt.evalFloatBin(src, tokens, ast, lvars, exprN: exprN, fTy: fTy, &ir, &bst, depth: depth) : LlvmVal(reg: 0, ty: LlvmTy.voidType)
+    }
+
+    /// Lowers a float argument (`f64`/`f32`) passed to a generic collection slot (`Array<f64>.append`, `Dictionary<K, f64>.set`, ...) via IEEE-754 `bitcast` to `i64` (`t901`).
+    pub static fun tryLowerGenericFloatArg(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>, _ callMeta: Span<u32>, argNode: u32, expId: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        if (expId != 5 && expId != 15) || !LlvmTextOpt.isGenericFloatValSlot(src, tokens, mtok: callMeta[2], argIdx: callMeta[3]) { return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
+        let callee: u32 = AstArena.nodeA(ast, callMeta[5])
+        if AstArena.nodeKind(ast, callee) != AstKind.member { return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
+        let recvN: u32 = AstArena.nodeA(ast, callee)
+        if AstArena.nodeKind(ast, recvN) != AstKind.ident { return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
+        let ft: u32 = LlvmCollections.genericFloatElemTy(src, tokens, ownerTok: LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, recvN), lvars, bst))
+        if ft == 0 { return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
+        let fv: LlvmVal = LlvmTextOpt.evalSimpleFloatExpr(src, tokens, ast, lvars, exprN: argNode, fTy: LlvmTy.fromIdentifier(ft), &ir, &bst, depth: 0)
+        fv.ty.id != 0 ? LlvmCollections.bitcastToGenericI64(fv, &ir, &bst) : LlvmVal(reg: 0, ty: LlvmTy.voidType)
+    }
+
+    /// Unpacks an erased `i64` return from `Array<f64>.get`/`popOr` or `Dictionary<K, f64>.getOr` back to IEEE-754 `f64`/`f32` (`t901`).
+    pub static fun tryUnpackGenericFloatCallRet(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>, callee: u32, nameToken: u32, res: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        if (res.ty.id != 5 && res.ty.id != 15) || AstArena.nodeKind(ast, callee) != AstKind.member || (nameToken as usize) >= tokens.count { return res }
+        let nt: u64 = tokens[nameToken as usize]
+        if !AstArena.tokenMatches(src, nt, b"get") && !AstArena.tokenMatches(src, nt, b"popOr") && !AstArena.tokenMatches(src, nt, b"getOr") { return res }
+        let recvN: u32 = AstArena.nodeA(ast, callee)
+        if AstArena.nodeKind(ast, recvN) != AstKind.ident { return res }
+        let ft: u32 = LlvmCollections.genericFloatElemTy(src, tokens, ownerTok: LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, recvN), lvars, bst))
+        LlvmCollections.unpackGenericFloat(res, floatTyId: ft, &ir, &bst)
+    }
+
+    private static fun tryAppendDefaultField(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, effOwner: u32, member: u32, writtenMask: u64, symCount: u32, n: usize, outMeta: inout Span<u32>) -> usize {
+        if AstArena.nodeKind(ast, member) != AstKind.fieldDeclaration { return n }
+        let defExpr: u32 = AstArena.nodeB(ast, member)
+        if defExpr == 0 { return n }
+        let fs: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: effOwner, nameToken: AstArena.nodeToken(ast, member)))
+        if fs == 0xFFFF_FFFF { return n }
+        let fSlot: u32 = SemaTable.symbolParameterCount(syms, fs)
+        if fSlot < 64 && ((writtenMask >> (fSlot as u64)) & 1) != 0 { return n }
+        outMeta[n *% 4] = defExpr
+        outMeta[n *% 4 +% 1] = fSlot
+        outMeta[n *% 4 +% 2] = SemaTable.symbolFieldWordWidth(syms, fs)
+        outMeta[n *% 4 +% 3] = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, fs)).id
+        n +% 1
+    }
+
+    /// Collects omitted struct fields with default initializer expressions (`BSOTA-45 E5`) into `outMeta[4*k .. 4*k+4] = [defExpr, fSlot, fWid, expTyId]`.
+    pub static fun collectMissingDefaultFields(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, effOwner: u32, ss: u32, writtenMask: u64, _ bst: Span<u32>, outMeta: inout Span<u32>) -> usize {
+        if ss == 0xFFFF_FFFF || SemaTable.symbolFileIdentifier(syms, ss) != bst[78] { return 0 }
+        let sNode: u32 = SemaTable.symbolNode(syms, ss)
+        if sNode == 0 || AstArena.nodeKind(ast, sNode) != AstKind.structDeclaration { return 0 }
+        let mOff = AstArena.nodeA(ast, sNode) as usize
+        let mCnt = AstArena.nodeB(ast, sNode) as usize
+        var n: usize = 0
+        for j in 0..mCnt {
+            if mOff +% j >= extra.count || n >= 16 { break }
+            n = LlvmTextOpt.tryAppendDefaultField(src, tokens, ast, syms, effOwner: effOwner, member: extra[mOff +% j], writtenMask: writtenMask, symCount: bst[25], n: n, &outMeta)
+        }
+        n
+    }
+
+    /// Dispatches `CustomStringConvertible.description()` when interpolating a user struct `"\(p)"` (`BSOTA-45 C6`).
+    pub static fun tryDispatchCustomString(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, exprN: u32, ev: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
+        if ev.ty.id != 13 { return ev }
+        let pref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: exprN, depth: 0)
+        if pref == 0 || pref == LlvmCollections.stringPrefixHash() { return ev }
+        var key: u64 = LlvmCollections.hashSuffix(pref, b"description")
+        var sym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], key)
+        if sym == 0xFFFF_FFFF {
+            let gk: u64 = LlvmCollections.hashSuffix(pref, b"description_ov9b1")
+            let gs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], gk)
+            if gs != 0xFFFF_FFFF && SemaTable.symbolIsComputedGetter(syms, gs) { key = gk
+                sym = gs }
+        }
+        if sym == 0xFFFF_FFFF { return ev }
+        let p0Ty: LlvmTy = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, sym, 0))
+        let recv: LlvmVal = p0Ty.id == 6 ? LlvmObjOps.ensureObjPtr(ev, &ir, &bst) : ev
+        var ar = Span<u32>(stack: 1)
+        var at = Span<u32>(stack: 1)
+        ar[0] = recv.reg
+        at[0] = recv.ty.id
+        LlvmCollections.callHash(key, ar, at, argc: 1, retTy: LlvmTy.fromSema(SemaTable.symbolReturnType(syms, sym)), &ir, &bst, &cpool)
+    }
+
+    /// Emits a qualified payload enum constructor (`Result.ok(v)`, `Result.err(e)`) from pre-evaluated args `(ar, at)`.
+    pub static fun emitQualifiedEnumCtor(_ syms: Span<u64>, symIdx: u32, _ ar: Span<u32>, _ at: Span<u32>, argc: usize, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let tag: u32 = SemaTable.symbolParameterCount(syms, symIdx)
+        var obj: LlvmVal = LlvmObjOps.objectSet(&ir, &bst, LlvmObjOps.objectZero(&ir, &bst), fieldIndex: 0, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, tag as u64))
+        for i in 0..argc {
+            if i >= 4 { break }
+            let pv = LlvmVal(reg: ar[i], ty: LlvmTy.fromIdentifier(at[i]))
+            obj = LlvmObjOps.objectSet(&ir, &bst, obj, fieldIndex: (i +% 1) as u32, pv)
+        }
+        obj
     }
 }

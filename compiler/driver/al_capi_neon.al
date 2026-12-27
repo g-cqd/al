@@ -25,7 +25,6 @@ pub struct DriverCapiNeon {
         ca[2] = DriverCapiNeon.c3(api[24], ity, n, 0)
         DriverCapiNeon.c6(api[57], ct[19], fshrTy, fshrFn, ca.rawPtr as u64, 3, "" as u64)
     }
-
     private static fun buildUmullHalf(_ api: Span<u64>, _ ct: Span<u64>, aVal: u64, bVal: u64, hiHalf: bool) -> u64 {
         let em = "" as u64
         let v2i32: u64 = DriverCapiNeon.c2(api[73], ct[4], 2)
@@ -34,7 +33,6 @@ pub struct DriverCapiNeon {
         let hb: u64 = DriverCapiNeon.ins(api, ct, DriverCapiNeon.ins(api, ct, DriverCapiNeon.c1(api[26], v2i32), DriverCapiNeon.lane(api, ct, bVal, base), 0), DriverCapiNeon.lane(api, ct, bVal, base +% 1), 1)
         DriverCapiNeon.c4(api[37], ct[19], DriverCapiNeon.c4(api[46], ct[19], ha, ct[28], em), DriverCapiNeon.c4(api[46], ct[19], hb, ct[28], em), em)
     }
-
     private static fun initSimd4ZipAndWide(_ api: Span<u64>, _ ct: Span<u64>) {
         let em = "" as u64
         let v4: u64 = ct[27]
@@ -65,14 +63,12 @@ pub struct DriverCapiNeon {
             let _ra: u64 = DriverCapiNeon.c2(api[55], ct[19], DriverCapiNeon.c4(api[35], ct[19], DriverCapiNeon.c2(api[5], fnV, 0), prod, em))
         }
     }
-
     private static fun emitC(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fromTy: u64, toTy: u64) {
         var ps = Span<u64>(stack: 1)
         ps[0] = fromTy
         let f: u64 = DriverCapiNeon.defFn(api, ct, name, fty: DriverCapiNeon.c4(api[13], toTy, ps.rawPtr as u64, 1, 0))
         let _r: u64 = DriverCapiNeon.c2(api[55], ct[19], DriverCapiNeon.c4(api[76], ct[19], DriverCapiNeon.c2(api[5], f, 0), toTy, "" as u64))
     }
-
     private static fun initBitcastsAndShifts(_ api: Span<u64>, _ ct: Span<u64>) {
         let em = "" as u64
         let v4: u64 = ct[27]
@@ -119,8 +115,7 @@ pub struct DriverCapiNeon {
         ca[0] = DriverCapiNeon.c4(api[76], ct[19], DriverCapiNeon.c2(api[5], f, 0), ct[28], "" as u64)
         let _r: u64 = DriverCapiNeon.c2(api[55], ct[19], DriverCapiNeon.c4(api[76], ct[19], DriverCapiNeon.c6(api[57], ct[19], a1Ty, intr, ca.rawPtr as u64, 1, "" as u64), ct[26], "" as u64))
     }
-
-    /// Emits native x86_64 AES-NI (`+aes`) bit-exact equivalents of ARMv8 `aese`/`aesd`/`aesmc`/`aesimc`.
+    /// Emits native x86_64 AES-NI (`+aes`) bit-exact equivalents of ARMv8 `aese`/`aesd`/`aesmc`/`aesimc` + fused `aesenc`.
     pub static fun initX64Aes(_ api: Span<u64>, _ ct: Span<u64>) {
         let em = "" as u64
         let v16: u64 = ct[26]
@@ -139,12 +134,12 @@ pub struct DriverCapiNeon {
         ps[1] = v16
         let b16Ty: u64 = DriverCapiNeon.c4(api[13], v16, ps.rawPtr as u64, 2, 0)
         let u16Ty: u64 = DriverCapiNeon.c4(api[13], v16, ps.rawPtr as u64, 1, 0)
-        for k in 0..2 {
-            let fnV: u64 = DriverCapiCore.defFn(api, ct, k == 0 ? "Simd16__aese" : "Simd16__aesd", fty: b16Ty, alwaysInline: false)
+        for k in 0..3 {
+            let fnV: u64 = DriverCapiCore.defFn(api, ct, k == 0 ? "Simd16__aese" : (k == 1 ? "Simd16__aesd" : "Simd16__aesenc"), fty: b16Ty, alwaysInline: false)
             DriverCapiCore.addTargetFeatures(api, ct, fnVal: fnV, "+aes", featLen: 4)
             ca[0] = DriverCapiNeon.c4(api[76], ct[19], DriverCapiNeon.c4(api[42], ct[19], DriverCapiNeon.c2(api[5], fnV, 0), DriverCapiNeon.c2(api[5], fnV, 1), em), v2, em)
             ca[1] = z2
-            let _ret: u64 = DriverCapiNeon.c2(api[55], ct[19], DriverCapiNeon.c4(api[76], ct[19], DriverCapiNeon.c6(api[57], ct[19], a2Ty, k == 0 ? encLastI : decLastI, ca.rawPtr as u64, 2, em), v16, em))
+            let _ret: u64 = DriverCapiNeon.c2(api[55], ct[19], DriverCapiNeon.c4(api[76], ct[19], DriverCapiNeon.c6(api[57], ct[19], a2Ty, k == 0 ? encLastI : (k == 1 ? decLastI : encI), ca.rawPtr as u64, 2, em), v16, em))
         }
         let mcF: u64 = DriverCapiCore.defFn(api, ct, "Simd16__aesmc", fty: u16Ty, alwaysInline: false)
         DriverCapiCore.addTargetFeatures(api, ct, fnVal: mcF, "+aes", featLen: 4)
@@ -153,6 +148,30 @@ pub struct DriverCapiNeon {
         ca[0] = DriverCapiNeon.c6(api[57], ct[19], a2Ty, decLastI, ca.rawPtr as u64, 2, em)
         let _rmc: u64 = DriverCapiNeon.c2(api[55], ct[19], DriverCapiNeon.c4(api[76], ct[19], DriverCapiNeon.c6(api[57], ct[19], a2Ty, encI, ca.rawPtr as u64, 2, em), v16, em))
         DriverCapiNeon.emitX64Aes1(api, ct, "Simd16__aesimc", u16Ty: u16Ty, a1Ty: a1Ty, intr: DriverCapiNeon.getOrDecl(api, ct, "llvm.x86.aesni.aesimc", fty: a1Ty))
+    }
+
+    private static fun findFusableX64Aes(_ api: Span<u64>, _ ct: Span<u64>, _ bin: Span<u64>, k: usize, _ cpool: Span<u32>, cpCnt: usize, iw: u64) -> u64 {
+        if k == 0 || (iw & 0xFF) != 34 { return 0 }
+        let off = ((iw >> 32) & 0xFFFF) as usize
+        if off +% 4 >= cpCnt || cpool[off] != 0xFFFF_FFDF || cpool[off +% 1] != 0xFFFF_FFC1 { return 0 }
+        let piw: u64 = bin[(k -% 1) *% 2]
+        let poff = ((piw >> 32) & 0xFFFF) as usize
+        if (piw & 0xFF) != 34 || ((piw >> 16) & 0xFFFF) as u32 != cpool[off +% 3] { return 0 }
+        if poff +% 6 >= cpCnt || cpool[poff] != 0xFFFF_FFDF || cpool[poff +% 1] != 0xFFFF_FFC0 { return 0 }
+        DriverCapiNeon.c2(api[11], ct[18], "Simd16__aesenc" as u64)
+    }
+    /// Fuses adjacent x86_64 `Simd16__aese(a, k)` + `Simd16__aesmc(r)` into a single `Simd16__aesenc(a, k)` (`vaesenc`).
+    pub static fun tryFuseX64AesEnc(_ api: Span<u64>, _ ct: Span<u64>, _ bin: Span<u64>, k: usize, _ vregs: Span<u64>, _ cpool: Span<u32>, cpCnt: usize, iw: u64) -> u64 {
+        let encFn: u64 = DriverCapiNeon.findFusableX64Aes(api, ct, bin, k: k, cpool, cpCnt: cpCnt, iw: iw)
+        if encFn == 0 { return 0 }
+        let poff = ((bin[(k -% 1) *% 2] >> 32) & 0xFFFF) as usize
+        let r0 = cpool[poff +% 3] as usize
+        let r1 = cpool[poff +% 5] as usize
+        if r0 == 0 || r1 == 0 || r0 >= vregs.count || r1 >= vregs.count || vregs[r0] == 0 || vregs[r1] == 0 { return 0 }
+        var args = Span<u64>(stack: 2)
+        args[0] = vregs[r0]
+        args[1] = vregs[r1]
+        DriverCapiNeon.c6(api[57], ct[19], DriverCapiNeon.c1(api[12], encFn), encFn, args.rawPtr as u64, 2, "" as u64)
     }
 
     private static fun makeAesSboxGlobal(_ api: Span<u64>, _ ct: Span<u64>, isInv: bool) -> u64 {
@@ -190,7 +209,6 @@ pub struct DriverCapiNeon {
         let hiMask: u64 = DriverCapiNeon.c4(api[67], ct[19], DriverCapiNeon.c5(api[45], ct[19], 40, x, DriverCapiNeon.c1(api[25], v16), em), v16, em)
         DriverCapiNeon.c4(api[42], ct[19], DriverCapiNeon.c4(api[43], ct[19], x, v1, em), DriverCapiNeon.c4(api[40], ct[19], hiMask, v1b, em), em)
     }
-
     private static fun emitSimd16Aes(_ api: Span<u64>, _ ct: Span<u64>, tblG: u64, isInv: bool, b16Ty: u64) {
         let em = "" as u64
         var ca = Span<u64>(stack: 1)
@@ -205,7 +223,6 @@ pub struct DriverCapiNeon {
         }
         let _r: u64 = DriverCapiNeon.c2(api[55], ct[19], out)
     }
-
     /// Emits bit-exact portable FIPS 197 `Simd16__aese`/`aesd`/`aesmc`/`aesimc` for WASM32 & RISC-V.
     pub static fun initPortableAes(_ api: Span<u64>, _ ct: Span<u64>) {
         let em = "" as u64
@@ -238,7 +255,6 @@ pub struct DriverCapiNeon {
             cur = DriverCapiNeon.c6(api[57], ct[19], u16Ty, mcF, ca.rawPtr as u64, 1, em) }
         let _rim: u64 = DriverCapiNeon.c2(api[55], ct[19], cur)
     }
-
     private static fun emitRiscvZbcPmull(_ api: Span<u64>, _ ct: Span<u64>, b2Ty: u64) {
         var ps = Span<u64>(stack: 2)
         ps[0] = ct[5]
@@ -257,7 +273,6 @@ pub struct DriverCapiNeon {
             let _rp: u64 = DriverCapiNeon.c2(api[55], ct[19], DriverCapiNeon.ins(api, ct, DriverCapiNeon.ins(api, ct, DriverCapiNeon.c1(api[26], ct[28]), lo, 0), hi, 1))
         }
     }
-
     /// Emits portable (or native RISC-V `Zbc` `clmul`/`clmulh` when `ct[59] != 0`) `Simd2__pmull` / `Simd2__pmull_hi`.
     pub static fun initPortablePmull(_ api: Span<u64>, _ ct: Span<u64>) {
         let em = "" as u64
@@ -286,9 +301,7 @@ pub struct DriverCapiNeon {
         }
     }
 
-    private static fun packV4(_ api: Span<u64>, _ ct: Span<u64>, l0: u64, l1: u64, l2: u64, l3: u64) -> u64 {
-        DriverCapiNeon.ins(api, ct, DriverCapiNeon.ins(api, ct, DriverCapiNeon.ins(api, ct, DriverCapiNeon.ins(api, ct, DriverCapiNeon.c1(api[26], ct[27]), l0, 0), l1, 1), l2, 2), l3, 3)
-    }
+    private static fun packV4(_ api: Span<u64>, _ ct: Span<u64>, l0: u64, l1: u64, l2: u64, l3: u64) -> u64 { DriverCapiNeon.ins(api, ct, DriverCapiNeon.ins(api, ct, DriverCapiNeon.ins(api, ct, DriverCapiNeon.ins(api, ct, DriverCapiNeon.c1(api[26], ct[27]), l0, 0), l1, 1), l2, 2), l3, 3) }
 
     /// Emits native x86_64 Intel/AMD SHA-NI (`+sha`: `sha256msg1`/`sha256msg2`/`sha256rnds2`) bit-exact SHA-256 helpers.
     pub static fun initX64Sha256(_ api: Span<u64>, _ ct: Span<u64>) {
@@ -330,20 +343,12 @@ pub struct DriverCapiNeon {
             ca[1] = s1n
             ca[2] = DriverCapiNeon.packV4(api, ct, DriverCapiNeon.lane(api, ct, wk, 2), DriverCapiNeon.lane(api, ct, wk, 3), DriverCapiNeon.lane(api, ct, wk, 0), DriverCapiNeon.lane(api, ct, wk, 1))
             let s0n: u64 = DriverCapiNeon.c6(api[57], ct[19], ty3, rndsI, ca.rawPtr as u64, 3, em)
-            let hi: u64 = k == 0 ? 3 : 1
-            let lo: u64 = k == 0 ? 2 : 0
-            let _rh: u64 = DriverCapiNeon.c2(api[55], ct[19], DriverCapiNeon.packV4(api, ct, DriverCapiNeon.lane(api, ct, s0n, hi), DriverCapiNeon.lane(api, ct, s0n, lo), DriverCapiNeon.lane(api, ct, s1n, hi), DriverCapiNeon.lane(api, ct, s1n, lo)))
+            let _rh: u64 = DriverCapiNeon.c2(api[55], ct[19], DriverCapiNeon.packV4(api, ct, DriverCapiNeon.lane(api, ct, s0n, k == 0 ? 3 : 1), DriverCapiNeon.lane(api, ct, s0n, k == 0 ? 2 : 0), DriverCapiNeon.lane(api, ct, s1n, k == 0 ? 3 : 1), DriverCapiNeon.lane(api, ct, s1n, k == 0 ? 2 : 0)))
         }
     }
 
-    private static fun emitCh(_ api: Span<u64>, _ ct: Span<u64>, x: u64, y: u64, z: u64, mAll: u64) -> u64 {
-        DriverCapiNeon.c4(api[42], ct[19], DriverCapiNeon.c4(api[40], ct[19], x, y, "" as u64), DriverCapiNeon.c4(api[40], ct[19], DriverCapiNeon.c4(api[42], ct[19], x, mAll, "" as u64), z, "" as u64), "" as u64)
-    }
-
-    private static fun emitMaj(_ api: Span<u64>, _ ct: Span<u64>, x: u64, y: u64, z: u64) -> u64 {
-        DriverCapiNeon.c4(api[42], ct[19], DriverCapiNeon.c4(api[42], ct[19], DriverCapiNeon.c4(api[40], ct[19], x, y, "" as u64), DriverCapiNeon.c4(api[40], ct[19], x, z, "" as u64), "" as u64), DriverCapiNeon.c4(api[40], ct[19], y, z, "" as u64), "" as u64)
-    }
-
+    private static fun emitCh(_ api: Span<u64>, _ ct: Span<u64>, x: u64, y: u64, z: u64, mAll: u64) -> u64 { DriverCapiNeon.c4(api[42], ct[19], DriverCapiNeon.c4(api[40], ct[19], x, y, "" as u64), DriverCapiNeon.c4(api[40], ct[19], DriverCapiNeon.c4(api[42], ct[19], x, mAll, "" as u64), z, "" as u64), "" as u64) }
+    private static fun emitMaj(_ api: Span<u64>, _ ct: Span<u64>, x: u64, y: u64, z: u64) -> u64 { DriverCapiNeon.c4(api[42], ct[19], DriverCapiNeon.c4(api[42], ct[19], DriverCapiNeon.c4(api[40], ct[19], x, y, "" as u64), DriverCapiNeon.c4(api[40], ct[19], x, z, "" as u64), "" as u64), DriverCapiNeon.c4(api[40], ct[19], y, z, "" as u64), "" as u64) }
     private static fun emitShaSig(_ api: Span<u64>, _ ct: Span<u64>, fshrFn: u64, fshrTy: u64, ity: u64, x: u64, r0: u64, r1: u64, r2: u64, isShr: bool) -> u64 {
         let t0: u64 = DriverCapiNeon.rotrI(api, ct, fshrFn: fshrFn, fshrTy: fshrTy, ity: ity, x: x, n: r0)
         let t1: u64 = DriverCapiNeon.rotrI(api, ct, fshrFn: fshrFn, fshrTy: fshrTy, ity: ity, x: x, n: r1)
@@ -456,7 +461,6 @@ pub struct DriverCapiNeon {
         let w0v: u64 = DriverCapiNeon.c4(api[35], ct[19], DriverCapiNeon.c4(api[35], ct[19], DriverCapiNeon.lane(api, ct, q2, 0), DriverCapiNeon.emitShaSig(api, ct, fshrFn: fshrFn, fshrTy: fshrTy, ity: ct[5], x: w1v, r0: 28, r1: 34, r2: 39, isShr: false), em), DriverCapiNeon.emitMaj(api, ct, x: w1v, y: m20, z: m21), em)
         let _rh2: u64 = DriverCapiNeon.c2(api[55], ct[19], DriverCapiNeon.ins(api, ct, DriverCapiNeon.ins(api, ct, DriverCapiNeon.c1(api[26], v2), w0v, 0), w1v, 1))
     }
-
     /// Emits portable RISC-V/generic `Simd4__sdot`/`udot` (`<16 x i8>` -> widening `<16 x i32>` -> `<4 x i32>`).
     pub static fun emitPortableDot(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, isSigned: bool) {
         let em = "" as u64
@@ -466,13 +470,10 @@ pub struct DriverCapiNeon {
         var sum: u64 = DriverCapiNeon.c1(api[26], ct[27])
         for g in 0..4 {
             let b: u64 = (g as u64) *% 4
-            let s01: u64 = DriverCapiNeon.c4(api[35], ct[19], DriverCapiNeon.lane(api, ct, prod, b), DriverCapiNeon.lane(api, ct, prod, b +% 1), em)
-            let s23: u64 = DriverCapiNeon.c4(api[35], ct[19], DriverCapiNeon.lane(api, ct, prod, b +% 2), DriverCapiNeon.lane(api, ct, prod, b +% 3), em)
-            sum = DriverCapiNeon.ins(api, ct, sum, DriverCapiNeon.c4(api[35], ct[19], s01, s23, em), g as u64)
+            sum = DriverCapiNeon.ins(api, ct, sum, DriverCapiNeon.c4(api[35], ct[19], DriverCapiNeon.c4(api[35], ct[19], DriverCapiNeon.lane(api, ct, prod, b), DriverCapiNeon.lane(api, ct, prod, b +% 1), em), DriverCapiNeon.c4(api[35], ct[19], DriverCapiNeon.lane(api, ct, prod, b +% 2), DriverCapiNeon.lane(api, ct, prod, b +% 3), em), em), g as u64)
         }
         let _r: u64 = DriverCapiNeon.c2(api[55], ct[19], DriverCapiNeon.c4(api[35], ct[19], DriverCapiNeon.c2(api[5], fnVal, 0), sum, em))
     }
-
     /// Emits portable RISC-V/generic `Simd16__tbl` (`idx < 16 ? table[idx] : 0`, zero x86/ARM64/WASM intrinsics).
     pub static fun emitPortableTbl(_ api: Span<u64>, _ ct: Span<u64>, tblF: u64) {
         let em = "" as u64
@@ -484,13 +485,11 @@ pub struct DriverCapiNeon {
         var out: u64 = DriverCapiNeon.c1(api[26], ct[26])
         for i in 0..16 {
             let ix: u64 = DriverCapiNeon.lane(api, ct, idxV, i as u64)
-            let inB: u64 = DriverCapiNeon.c5(api[45], ct[19], 36, ix, c16, em)
             let el: u64 = DriverCapiNeon.c4(api[75], ct[19], tblV, DriverCapiNeon.c4(api[46], ct[19], DriverCapiNeon.c4(api[40], ct[19], ix, m15, em), ct[4], em), em)
-            out = DriverCapiNeon.ins(api, ct, out, DriverCapiNeon.c5(api[61], ct[19], inB, el, z8, em), i as u64)
+            out = DriverCapiNeon.ins(api, ct, out, DriverCapiNeon.c5(api[61], ct[19], DriverCapiNeon.c5(api[45], ct[19], 36, ix, c16, em), el, z8, em), i as u64)
         }
         let _r: u64 = DriverCapiNeon.c2(api[55], ct[19], out)
     }
-
     /// Initializes all NEON widening, transpose, bitcast, and lane-shift helpers into `ct[18]`.
     pub static fun initNeonKernels(_ api: Span<u64>, _ ct: Span<u64>) {
         DriverCapiNeon.initSimd4ZipAndWide(api, ct)

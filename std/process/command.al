@@ -241,24 +241,48 @@ pub linear struct Command {
         n
     }
 
-    /// Materializes `envp` pointers (merging minimal defaults unless `.cleared` + custom `.env(...)` entries) into `outEnv`.
+    private static fun hasEnvKey(base: u64, _ offsets: Array<usize>, key: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if base == 0 { return false }
+        let lim: usize = offsets.count <= 64 ? offsets.count : 64
+        for i in 0..lim {
+            let p = (base +% (offsets[i] as u64)) as *u8
+            var matched = true
+            for k in 0..key.count {
+                if unsafe { p[k] } != key[k] { matched = false
+                    break }
+            }
+            if matched && unsafe { p[key.count] } == '=' { return true }
+        }
+        false
+    }
+
+    /// Materializes `envp` pointers (merging minimal defaults unless `.cleared` or overridden by caller `.env(...)`) into `outEnv`.
     pub fun fillEnvPtrs(_ outEnv: inout Span<u64>) -> bool
     spec { effects no_alloc, no_recursion; requires outEnv.count >= 72 } {
         if self.envOffsets.count == 0 { return false }
+        let base: u64 = self.bytes.asSubstring().address
         var pos: usize = 0
         switch self.limits.envPolicy {
             case .cleared {}
             case .minimal {
-                let p: Str = "PATH=/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin"
-                let lang: Str = "LANG=C.UTF-8"
-                let lc: Str = "LC_ALL=C.UTF-8"
-                outEnv[0] = p as u64
-                outEnv[1] = lang as u64
-                outEnv[2] = lc as u64
-                pos = 3
+                if !Command.hasEnvKey(base: base, self.envOffsets, b"PATH") {
+                    let p: Str = "PATH=/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin"
+                    outEnv[pos] = p as u64
+                    pos +%= 1
+                }
+                if !Command.hasEnvKey(base: base, self.envOffsets, b"LANG") {
+                    let lang: Str = "LANG=C.UTF-8"
+                    outEnv[pos] = lang as u64
+                    pos +%= 1
+                }
+                if !Command.hasEnvKey(base: base, self.envOffsets, b"LC_ALL") {
+                    let lc: Str = "LC_ALL=C.UTF-8"
+                    outEnv[pos] = lc as u64
+                    pos +%= 1
+                }
             }
         }
-        let base: u64 = self.bytes.asSubstring().address
         let lim: usize = self.envOffsets.count <= 64 ? self.envOffsets.count : 64
         for i in 0..lim {
             outEnv[pos +% i] = base +% (self.envOffsets[i] as u64)

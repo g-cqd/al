@@ -1,0 +1,109 @@
+/// Minimal `Result<T, E>` value-storage bridge (`BSOTA-45 F1`).
+///
+/// `throws(E)` remains the sole canonical error-return mechanism for `al` functions.
+/// `Result<T, E>` exists strictly as a zero-allocation value container for storing fallible
+/// outcomes inside collections (`Array`, `Span`) or parallel task results, bridging cleanly
+/// back into `throws(E)` via `.get()`.
+proven mod al.std.core.result
+
+/// Inline tagged union storing either a success value `.ok(T)` or a typed failure `.err(E)`.
+pub enum Result<T, E> {
+    case ok(T)
+    case err(E)
+
+    /// Returns `true` when this result holds `.ok`.
+    pub var isOk: bool
+    spec { effects no_alloc, no_recursion }
+    {
+        switch self {
+            case .ok(_) { true }
+            case .err(_) { false }
+        }
+    }
+
+    /// Returns `true` when this result holds `.err`.
+    pub var isErr: bool
+    spec { effects no_alloc, no_recursion }
+    {
+        switch self {
+            case .ok(_) { false }
+            case .err(_) { true }
+        }
+    }
+
+    /// Unwraps `.ok(value)` or throws the stored `.err(error)` into the caller's `throws(E)` channel.
+    pub fun get() throws(E) -> T
+    spec { effects no_alloc, no_recursion }
+    {
+        switch self {
+            case .ok(v) { v }
+            case .err(e) { throw e }
+        }
+    }
+
+    /// Returns the stored `.ok` value, or `fallback` when `.err`.
+    pub fun getOr(_ fallback: T) -> T
+    spec { effects no_alloc, no_recursion }
+    {
+        switch self {
+            case .ok(v) { v }
+            case .err(_) { fallback }
+        }
+    }
+
+    /// Transforms an `.ok` value via `transform`, propagating `.err` unchanged.
+    pub fun map(_ transform: (T) -> T) -> Result<T, E>
+    spec { effects no_recursion }
+    {
+        switch self {
+            case .ok(v) { Result.ok(transform(v)) }
+            case .err(e) { Result.err(e) }
+        }
+    }
+}
+
+private enum SampleResultErr {
+    case invalid
+    case overflow
+}
+
+private fun doubleVal(_ x: i64) -> i64
+spec { effects no_alloc, no_recursion }
+{
+    x *% 2
+}
+
+private fun unwrapResult(_ r: Result<i64, SampleResultErr>) throws(SampleResultErr) -> i64
+spec { effects no_alloc, no_recursion }
+{
+    try r.get()
+}
+
+test "Result<T, E> supports ok/err, isOk/isErr, getOr, map, and throws(E) get() bridge" {
+    let good: Result<i64, SampleResultErr> = Result.ok(21)
+    let bad: Result<i64, SampleResultErr> = Result.err(SampleResultErr.overflow)
+    expect(good.isOk && !good.isErr)
+    expect(bad.isErr && !bad.isOk)
+    expect(good.getOr(0) == 21 && bad.getOr(99) == 99)
+
+    let doubled: Result<i64, SampleResultErr> = good.map(doubleVal)
+    let keptBad: Result<i64, SampleResultErr> = bad.map(doubleVal)
+    expect(doubled.isOk && doubled.getOr(0) == 42)
+    expect(keptBad.isErr && keptBad.getOr(77) == 77)
+
+    var okVal: i64 = 0
+    do {
+        okVal = try unwrapResult(doubled)
+    } catch _ {
+        okVal = -1
+    }
+    expect(okVal == 42)
+
+    var caught: u64 = 99
+    do {
+        let _v: i64 = try unwrapResult(bad)
+    } catch e {
+        caught = e
+    }
+    expect(caught == 1)
+}

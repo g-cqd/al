@@ -89,9 +89,21 @@ pub struct LinAlgSolve: Sendable {
         }
     }
 
-    private static fun copyIfDisjoint(_ src: NdSpan, into dst: NdSpan, n: usize)
+    private static fun isExactSameLayout(_ src: NdSpan, _ dst: NdSpan) -> bool
     spec { effects no_alloc, no_recursion } {
-        if LinAlg.rangesOverlap(aPtr: dst.dataPtr, aBytes: (dst.dataCount as u64) *% 8, bPtr: src.dataPtr, bBytes: (src.dataCount as u64) *% 8) { return }
+        dst.dataPtr == src.dataPtr && dst.offset == src.offset && dst.stride0 == src.stride0 && dst.stride1 == src.stride1
+    }
+
+    private static fun copyIfDisjoint(_ src: NdSpan, into dst: NdSpan, n: usize) throws(MathError)
+    spec { effects no_alloc, no_recursion } {
+        if LinAlgSolve.isExactSameLayout(src, dst) { return }
+        let sBase: u64 = src.dataPtr +% ((src.offset as u64) *% 8)
+        let dBase: u64 = dst.dataPtr +% ((dst.offset as u64) *% 8)
+        let sSpan: u64 = n > 0 ? (((((n -% 1) *% src.stride0 +% (n -% 1) *% src.stride1) +% 1) as u64) *% 8) : 0
+        let dSpan: u64 = n > 0 ? (((((n -% 1) *% dst.stride0 +% (n -% 1) *% dst.stride1) +% 1) as u64) *% 8) : 0
+        if LinAlg.rangesOverlap(aPtr: dBase, aBytes: dSpan, bPtr: sBase, bBytes: sSpan) {
+            throw .aliasedOutput
+        }
         for r in 0..n {
             for c in 0..n { dst.set(r, c, src.at(r, c)) }
         }
@@ -112,7 +124,7 @@ pub struct LinAlgSolve: Sendable {
         try LinAlgSolve.checkFiniteMatrix(matrix)
         let n: usize = matrix.rows
         if n == 0 { return }
-        LinAlgSolve.copyIfDisjoint(matrix, into: lu, n: n)
+        try LinAlgSolve.copyIfDisjoint(matrix, into: lu, n: n)
         for i in 0..n { pivots[i] = i }
         let tol: f64 = LinAlgSolve.maxAbsMatrix(lu) * 1e-14
         if tol == 0.0 { throw .singularMatrix }

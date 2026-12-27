@@ -14,6 +14,7 @@
 proven mod al.std.process.process
 
 use al.std.bench.clock
+use al.std.io.posix
 use al.std.process.posix
 use al.std.process.types
 use al.std.text.string
@@ -91,7 +92,11 @@ pub struct Process: Sendable {
                 rIdx +%= 1
                 continue
             }
-            if n == 0 { closed[0] = 1 }
+            if n == 0 { closed[0] = 1
+                break }
+            let err: i32 = Posix.lastErrno()
+            if err == Posix.eintrCode() { continue }
+            closed[0] = err == Posix.eagainCode() ? 2 : 1
             break
         }
     }
@@ -177,7 +182,8 @@ pub struct Process: Sendable {
         if fds[slot] < 0 { return }
         var closed = Span<u8>(stack: 1)
         Process.drainFdOnce(fds[slot], maxBytes: maxBytes, &scratch, &dst, &trunc, &closed)
-        if closed[0] != 0 || (rev & (ProcessPosix.pollHup | ProcessPosix.pollErr | ProcessPosix.pollNval)) != 0 {
+        let hupErr: bool = (rev & (ProcessPosix.pollHup | ProcessPosix.pollErr)) != 0
+        if closed[0] == 1 || (rev & ProcessPosix.pollNval) != 0 || (hupErr && closed[0] != 0) {
             ProcessPosix.closeIfOpen(fds[slot])
             fds[slot] = -1
         }
@@ -248,6 +254,7 @@ pub struct Process: Sendable {
         var pfds = Span<u64>(stack: 3)
         var roles = Span<u8>(stack: 3)
         var scratch = Span<u8>(heap: 65_536)
+        defer { scratch.deallocate() }
         var trunc = Span<u8>(stack: 1)
         var killSt = Span<u64>(stack: 3)
         var waitSt = Span<i32>(stack: 1)

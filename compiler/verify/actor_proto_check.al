@@ -331,8 +331,25 @@ pub struct ActorProtoCheck {
         let len: usize = tokenLength(tokens[tok as usize])
         (len >= 6 && ActorProtoCheck.hasPrefixAt(src, off: off, b"AlAny")) || (len >= 9 && ActorProtoCheck.hasPrefixAt(src, off: off, b"AlRefAny"))
     }
+    private static fun stmtHasExistential(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, st: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let sk: u32 = AstArena.nodeKind(ast, st)
+        (sk == AstKind.letStatement || sk == AstKind.variableStatement) && AstArena.nodeA(ast, st) != 0
+            && ActorProtoCheck.tokIsExistentialType(src, tokens, tok: AstArena.nodeToken(ast, AstArena.nodeA(ast, st)))
+    }
+    private static fun blockHasExistential(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, blk: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if blk == 0 || AstArena.nodeKind(ast, blk) != AstKind.block { return false }
+        let off = AstArena.nodeA(ast, blk) as usize
+        let cnt = AstArena.nodeB(ast, blk) as usize
+        for i in 0..cnt {
+            if off +% i >= extra.count { break }
+            if ActorProtoCheck.stmtHasExistential(src, tokens, ast, st: extra[off +% i]) { return true }
+        }
+        false
+    }
     /// CT-6 / BSOTA-21 hard compile-time ban: returns `1` iff a `constant_time` function (`funAux & 1024 != 0`)
-    /// accepts an existential (`any P`, `inout any P`, `AlRefAnyP`, `AlAnyP`), preventing indirect-branch BTB side channels!
+    /// accepts OR locally binds an existential (`any P`, `inout any P`, `AlRefAnyP`, `AlAnyP`), preventing indirect-branch BTB side channels!
     pub static fun checkConstantTimeExistentialBan(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32) -> u32
     spec { effects no_alloc, no_recursion } {
         if functionNode == 0 || AstArena.nodeKind(ast, functionNode) != AstKind.funDeclaration { return 0 }
@@ -346,7 +363,7 @@ pub struct ActorProtoCheck {
             let tyN: u32 = AstArena.nodeA(ast, extra[pOff +% i])
             if tyN != 0 && ActorProtoCheck.tokIsExistentialType(src, tokens, tok: AstArena.nodeToken(ast, tyN)) { return 1 }
         }
-        0
+        ActorProtoCheck.blockHasExistential(src, tokens, ast, extra, blk: AstArena.nodeB(ast, functionNode)) ? 1 : 0
     }
 
     /// H5: returns `true` iff `await actor.method()` is allowed (`TaskGroup`, `test`, or `async fun`).

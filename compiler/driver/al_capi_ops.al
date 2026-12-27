@@ -8,6 +8,7 @@ mod compiler.driver.al_capi_ops
 use compiler.driver.al_capi_decl
 use compiler.driver.al_capi_fnmap
 use compiler.driver.al_capi_names
+use compiler.driver.al_capi_neon
 use compiler.driver.al_capi_rt_core
 
 use compiler.abi.wire
@@ -451,7 +452,8 @@ pub struct DriverCapiOps {
                     phiCnt +%= 1
                 }
             } else {
-                res = DriverCapiOps.lowerInst(api, &ct, src, toks, fnVal, vregs, &bbs, cpool, cpCnt: cpCnt, iw: iw, aux: aux)
+                res = DriverCapiNeon.tryFuseX64AesEnc(api, ct, bin, k: k, vregs, cpool, cpCnt: cpCnt, iw: iw)
+                if res == 0 { res = DriverCapiOps.lowerInst(api, &ct, src, toks, fnVal, vregs, &bbs, cpool, cpCnt: cpCnt, iw: iw, aux: aux) }
                 if k < proofFlags.count && proofFlags[k] != 0 { DriverLlvmPco.applyProofFlags(pcoFns, instV: res, pf: proofFlags[k]) }
             }
             if (res != 0) && dst > 0 && (dst as usize) < vregs.count { vregs[dst as usize] = res }

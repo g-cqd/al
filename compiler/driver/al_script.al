@@ -50,22 +50,12 @@ pub struct DriverScript {
         i
     }
     private static fun isDeclHeadA(_ src: Span<u8>, p: usize, hi: usize) -> bool {
-        src[p] == '@' || DriverScript.startsWithKw(src, lo: p, hi: hi, "fun ", klen: 4)
-            || DriverScript.startsWithKw(src, lo: p, hi: hi, "pub ", klen: 4)
-            || DriverScript.startsWithKw(src, lo: p, hi: hi, "private ", klen: 8)
-            || DriverScript.startsWithKw(src, lo: p, hi: hi, "struct ", klen: 7)
-            || DriverScript.startsWithKw(src, lo: p, hi: hi, "linear ", klen: 7)
+        src[p] == '@' || DriverScript.startsWithKw(src, lo: p, hi: hi, "fun ", klen: 4) || DriverScript.startsWithKw(src, lo: p, hi: hi, "pub ", klen: 4) || DriverScript.startsWithKw(src, lo: p, hi: hi, "private ", klen: 8) || DriverScript.startsWithKw(src, lo: p, hi: hi, "struct ", klen: 7) || DriverScript.startsWithKw(src, lo: p, hi: hi, "linear ", klen: 7)
     }
     private static fun isDeclHead(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
         let p: usize = DriverScript.skipWs(src, lo: lo, hi: hi)
         if p >= hi { return false }
-        DriverScript.isDeclHeadA(src, p: p, hi: hi)
-            || DriverScript.startsWithKw(src, lo: p, hi: hi, "local ", klen: 6)
-            || DriverScript.startsWithKw(src, lo: p, hi: hi, "enum ", klen: 5)
-            || DriverScript.startsWithKw(src, lo: p, hi: hi, "protocol ", klen: 9)
-            || DriverScript.startsWithKw(src, lo: p, hi: hi, "extend ", klen: 7)
-            || DriverScript.startsWithKw(src, lo: p, hi: hi, "type ", klen: 5)
-            || DriverScript.startsWithKw(src, lo: p, hi: hi, "extern ", klen: 7)
+        DriverScript.isDeclHeadA(src, p: p, hi: hi) || DriverScript.startsWithKw(src, lo: p, hi: hi, "local ", klen: 6) || DriverScript.startsWithKw(src, lo: p, hi: hi, "enum ", klen: 5) || DriverScript.startsWithKw(src, lo: p, hi: hi, "protocol ", klen: 9) || DriverScript.startsWithKw(src, lo: p, hi: hi, "extend ", klen: 7) || DriverScript.startsWithKw(src, lo: p, hi: hi, "type ", klen: 5) || DriverScript.startsWithKw(src, lo: p, hi: hi, "extern ", klen: 7)
     }
     private static fun isUseLine(_ src: Span<u8>, lo: usize, hi: usize) -> bool { DriverScript.startsWithKw(src, lo: DriverScript.skipWs(src, lo: lo, hi: hi), hi: hi, "use ", klen: 4) }
     private static fun isMetaOrEmptyLine(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
@@ -124,22 +114,12 @@ pub struct DriverScript {
         false
     }
     private static fun isStmtKeywordPrefix(_ src: Span<u8>, p: usize, hi: usize) -> bool {
-        DriverScript.startsWithKw(src, lo: p, hi: hi, "let ", klen: 4)
-            || DriverScript.startsWithKw(src, lo: p, hi: hi, "var ", klen: 4)
-            || DriverScript.startsWithKw(src, lo: p, hi: hi, "if ", klen: 3)
-            || DriverScript.startsWithKw(src, lo: p, hi: hi, "while ", klen: 6)
-            || DriverScript.startsWithKw(src, lo: p, hi: hi, "for ", klen: 4)
-            || DriverScript.startsWithKw(src, lo: p, hi: hi, "switch ", klen: 7)
+        DriverScript.startsWithKw(src, lo: p, hi: hi, "let ", klen: 4) || DriverScript.startsWithKw(src, lo: p, hi: hi, "var ", klen: 4) || DriverScript.startsWithKw(src, lo: p, hi: hi, "if ", klen: 3) || DriverScript.startsWithKw(src, lo: p, hi: hi, "while ", klen: 6) || DriverScript.startsWithKw(src, lo: p, hi: hi, "for ", klen: 4) || DriverScript.startsWithKw(src, lo: p, hi: hi, "switch ", klen: 7)
     }
     private static fun isPrintableBareExpr(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
         let p: usize = DriverScript.skipWs(src, lo: lo, hi: hi)
         if p >= hi || src[p] == '}' || DriverScript.isStmtKeywordPrefix(src, p: p, hi: hi) { return false }
-        if DriverScript.startsWithKw(src, lo: p, hi: hi, "return", klen: 6)
-            || DriverScript.startsWithKw(src, lo: p, hi: hi, "defer ", klen: 6)
-            || DriverScript.startsWithKw(src, lo: p, hi: hi, "expect(", klen: 7)
-            || DriverScript.startsWithKw(src, lo: p, hi: hi, "IO.print", klen: 8)
-            || DriverScript.startsWithKw(src, lo: p, hi: hi, "IO.eprint", klen: 9)
-            || DriverScript.startsWithKw(src, lo: p, hi: hi, "//", klen: 2) { return false }
+        if DriverScript.startsWithKw(src, lo: p, hi: hi, "return", klen: 6) || DriverScript.startsWithKw(src, lo: p, hi: hi, "defer ", klen: 6) || DriverScript.startsWithKw(src, lo: p, hi: hi, "expect(", klen: 7) || DriverScript.startsWithKw(src, lo: p, hi: hi, "IO.print", klen: 8) || DriverScript.startsWithKw(src, lo: p, hi: hi, "IO.eprint", klen: 9) || DriverScript.startsWithKw(src, lo: p, hi: hi, "//", klen: 2) { return false }
         !DriverScript.hasTopLevelAssign(src, lo: p, hi: hi)
     }
     private static fun normalizeEvalSemicolons(_ src: Span<u8>, len: usize, out: inout Span<u8>) -> usize {
@@ -161,26 +141,23 @@ pub struct DriverScript {
         }
         p
     }
+    private static fun emitCap(_ bit: u32, _ capMask: u32, _ name: Str, first: inout Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) {
+        if (capMask & bit) == 0 { return }
+        if first[0] == 0 { DriverScript.putStr(", ", &out, &pos) }
+        DriverScript.putStr(name, &out, &pos)
+        first[0] = 0
+    }
     private static fun emitEffectsClause(_ capMask: u32, out: inout Span<u8>, pos: inout Span<usize>) {
-        if capMask == 0 {
-            DriverScript.putStr("spec { effects no_alloc }\n", &out, &pos)
-            return
-        }
+        if capMask == 0 { DriverScript.putStr("spec { effects no_alloc }\n", &out, &pos)
+            return }
         DriverScript.putStr("spec { effects ", &out, &pos)
-        var first = true
-        if (capMask & 1) != 0 { DriverScript.putStr("io.stdio", &out, &pos)
-            first = false }
-        if (capMask & 2) != 0 { if !first { DriverScript.putStr(", ", &out, &pos) }
-            DriverScript.putStr("io.fs", &out, &pos)
-            first = false }
-        if (capMask & 4) != 0 { if !first { DriverScript.putStr(", ", &out, &pos) }
-            DriverScript.putStr("io.process", &out, &pos)
-            first = false }
-        if (capMask & 8) != 0 { if !first { DriverScript.putStr(", ", &out, &pos) }
-            DriverScript.putStr("io.net", &out, &pos)
-            first = false }
-        if (capMask & 16) != 0 { if !first { DriverScript.putStr(", ", &out, &pos) }
-            DriverScript.putStr("io.clock", &out, &pos) }
+        var first = Span<u8>(stack: 1)
+        first[0] = 1
+        DriverScript.emitCap(1, capMask, "io.stdio", &first, &out, &pos)
+        DriverScript.emitCap(2, capMask, "io.fs", &first, &out, &pos)
+        DriverScript.emitCap(4, capMask, "io.process", &first, &out, &pos)
+        DriverScript.emitCap(8, capMask, "io.net", &first, &out, &pos)
+        DriverScript.emitCap(16, capMask, "io.clock", &first, &out, &pos)
         DriverScript.putStr(" }\n", &out, &pos)
     }
     private static fun findLastBodyLineStart(_ src: Span<u8>, start: usize, len: usize) -> usize {
@@ -306,22 +283,62 @@ pub struct DriverScript {
         }
         i
     }
+    private static fun hasExternCDecl(_ src: Span<u8>, len: usize) -> bool {
+        var cur: usize = 0
+        while cur < len && cur < src.count limit len +% 1 {
+            var eol: usize = cur
+            while eol < len && eol < src.count && src[eol] != '\n' limit len +% 1 { eol +%= 1 }
+            let p: usize = DriverScript.skipWs(src, lo: cur, hi: eol)
+            if DriverScript.startsWithKw(src, lo: p, hi: eol, "extern ", klen: 7) || DriverScript.startsWithKw(src, lo: p, hi: eol, "native ", klen: 7) { return true }
+            cur = eol < len ? (eol +% 1) : len
+        }
+        false
+    }
+    private static fun validateScriptPolicy(_ raw: Span<u8>, rLen: usize, _ meta: Span<u32>, allowDeps: bool) -> i32 {
+        if meta[3] != 0 && !allowDeps { DriverFS.printStr("al script: inline dependencies require explicit --allow-deps\n")
+            return 2 }
+        let hasMeta: bool = DriverScript.hasSubstr(raw, len: rLen, "// /// script", plen: 13)
+        if (!DriverScript.hasExplicitMain(raw, len: rLen) || hasMeta) && (meta[1] != 0 || meta[2] == 0) && DriverScript.hasExternCDecl(raw, len: rLen) {
+            DriverFS.printStr("al script: extern/native FFI forbidden under PEP-723 proven=true or capabilities=[] (set proven = false to opt out)\n")
+            return 2
+        }
+        0
+    }
+    private static fun hasExplicitMainPolicyOk(_ raw: Span<u8>, rLen: usize, _ meta: Span<u32>) -> bool {
+        if !DriverScript.hasSubstr(raw, len: rLen, "// /// script", plen: 13) { return true }
+        if meta[1] != 0 && !DriverScript.hasSubstr(raw, len: rLen, "proven mod ", plen: 11) {
+            DriverFS.printStr("al script: explicit-main script with PEP-723 proven=true must declare `proven mod ...`\n")
+            return false
+        }
+        if meta[2] == 0 && !DriverScript.hasSubstr(raw, len: rLen, "no_alloc", plen: 8) {
+            DriverFS.printStr("al script: explicit-main script with PEP-723 capabilities=[] must declare `spec { effects no_alloc }`\n")
+            return false
+        }
+        true
+    }
+    private static fun calcWrappedCap(_ raw: Span<u8>, rLen: usize) -> usize {
+        var lines: usize = 1
+        for i in 0..rLen { if i < raw.count && raw[i] == '\n' { lines +%= 1 } }
+        rLen +% (lines *% 6) +% 4096
+    }
     private static fun execWrappedBytes(
         _ selfBin: Str, _ raw: Span<u8>, rLen: usize, _ scriptPath: Str, isEval: bool, defaultOpt: u32,
         _ sbCfg: Span<u32>, _ fwdArgv: Span<u64>, noCache: bool, allowDeps: bool, replaceProc: bool
     ) -> i32 {
         var meta = Span<u32>(stack: 4)
         DriverScriptCache.parseScriptMeta(raw, len: rLen, defaultOpt: defaultOpt, &meta)
-        if meta[3] != 0 && !allowDeps {
-            DriverFS.printStr("al script: inline dependencies require explicit --allow-deps\n")
-            return 2
-        }
+        let polRc: i32 = DriverScript.validateScriptPolicy(raw, rLen: rLen, meta, allowDeps: allowDeps)
+        if polRc != 0 { return polRc }
         if !isEval && DriverScript.hasExplicitMain(raw, len: rLen) {
+            if !DriverScript.hasExplicitMainPolicyOk(raw, rLen: rLen, meta) { return 2 }
             return DriverScriptCache.buildAndExec(selfBin, raw, wLen: rLen, meta, sbCfg, scriptPath, fwdArgv, noCache: noCache, replaceProc: replaceProc)
         }
-        var wrapped = Span<u8>.allocate(count: (rLen *% 2) +% 4096)
+        let wrapCap: usize = DriverScript.calcWrappedCap(raw, rLen: rLen)
+        var wrapped = Span<u8>.allocate(count: wrapCap)
         defer { wrapped.deallocate() }
         let wLen: usize = DriverScript.wrapScriptSource(raw, len: rLen, isEval: isEval, defaultOpt: defaultOpt, &wrapped, &meta)
+        if wLen +% 1 >= wrapCap { DriverFS.printStr("al script: wrapped source buffer overflow\n")
+            return 1 }
         DriverScriptCache.buildAndExec(selfBin, wrapped, wLen: wLen, meta, sbCfg, scriptPath, fwdArgv, noCache: noCache, replaceProc: replaceProc)
     }
     /// Runs `al -e [--no-cache] "<code/expr>" [args...]` with dynamic buffer sizing, auto-print, cache & `--sandbox`.

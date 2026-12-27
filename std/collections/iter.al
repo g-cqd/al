@@ -83,43 +83,62 @@ pub struct SpanIter<T>: IteratorProtocol {
     }
     /// Attaches a zero-alloc map transform adapter.
     @inline(always) pub fun map(_ transform: (T) -> T) -> MapIter<T> spec { effects no_alloc, no_recursion } { MapIter<T>(inner: self, transform: transform) }
-    /// Attaches an `(index, value)` enumeration adapter.
-    @inline(always) pub fun enumerate() -> EnumerateIter<T> spec { effects no_alloc, no_recursion } { EnumerateIter<T>(inner: self, nextIndex: 0) }
+    /// Zero-allocation pull/push cursor over a borrowed `Span<T>`.
+    /// Also supports `.enumerated()` and `.sort(&span, by: <)`.
+    /// Attaches an `(index, value)` enumeration adapter (`xs.iter().enumerated()`).
+    @inline(always) pub fun enumerated() -> EnumerateIter<T> spec { effects no_alloc, no_recursion } { EnumerateIter<T>(inner: self, nextIndex: 0) }
     /// Pairs elements lock-step with `other` until either cursor ends.
     @inline(always) pub fun zip(_ other: SpanIter<T>) -> ZipIter<T> spec { effects no_alloc, no_recursion } { ZipIter<T>(left: self, right: other) }
+    /// Sorts elements of a contiguous `Span<T>` in place using comparator `by:` (`SpanIter<i64>.sort(&xs, by: <)`).
+    @inline(always) pub static fun sort(_ span: inout Span<T>, by areInIncreasingOrder: (T, T) -> bool) spec { effects no_recursion } {
+        if span.count <= 1 { return }
+        let ptr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(span.ptr) }
+        if ptr == 0 { return }
+        for i in 1..span.count {
+            let key: T = unsafe { UnsafeRawBuffer.load<T>(ptr, at: i as u64) }
+            var j: usize = i
+            while j > 0 limit 1_048_576 {
+                let prev: T = unsafe { UnsafeRawBuffer.load<T>(ptr, at: (j -% 1) as u64) }
+                if !areInIncreasingOrder(key, prev) { break }
+                unsafe { UnsafeRawBuffer.store<T>(ptr, at: j as u64, prev) }
+                j -%= 1
+            }
+            unsafe { UnsafeRawBuffer.store<T>(ptr, at: j as u64, key) }
+        }
+    }
     /// Fused internal-iteration fold over remaining elements.
-    @inline(always) pub fun fold(init: T, _ step: (T, T) -> T) -> T spec { effects no_alloc, no_recursion } {
+    @inline(always) pub fun fold(init: T, _ step: (T, T) -> T) -> T spec { effects no_recursion } {
         var acc: T = init
         if self.dataPtr == 0 { return acc }
         for i in self.pos..self.end { acc = step(acc, unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: i as u64) }) }
         acc
     }
     /// Reduces remaining elements using the first element as initial accumulator (`nil` if empty).
-    @inline(always) pub fun reduce(_ step: (T, T) -> T) -> T? spec { effects no_alloc, no_recursion } {
+    @inline(always) pub fun reduce(_ step: (T, T) -> T) -> T? spec { effects no_recursion } {
         if self.pos >= self.end || self.dataPtr == 0 { return nil }
         var acc: T = unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: self.pos as u64) }
         for i in (self.pos +% 1)..self.end { acc = step(acc, unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: i as u64) }) }
         acc
     }
     /// Invokes `body` on every remaining element in order.
-    @inline(always) pub fun forEach(_ body: (T) -> void) spec { effects no_alloc, no_recursion } {
+    @inline(always) pub fun forEach(_ body: (T) -> void) spec { effects no_recursion } {
         if self.dataPtr == 0 { return }
         for i in self.pos..self.end { body(unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: i as u64) }) }
     }
     /// Returns `true` iff any remaining element satisfies `pred` (short-circuiting).
-    @inline(always) pub fun any(_ pred: (T) -> bool) -> bool spec { effects no_alloc, no_recursion } {
+    @inline(always) pub fun any(_ pred: (T) -> bool) -> bool spec { effects no_recursion } {
         if self.dataPtr == 0 { return false }
         for i in self.pos..self.end { if pred(unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: i as u64) }) { return true } }
         false
     }
     /// Returns `true` iff every remaining element satisfies `pred` (short-circuiting).
-    @inline(always) pub fun all(_ pred: (T) -> bool) -> bool spec { effects no_alloc, no_recursion } {
+    @inline(always) pub fun all(_ pred: (T) -> bool) -> bool spec { effects no_recursion } {
         if self.dataPtr == 0 { return true }
         for i in self.pos..self.end { if !pred(unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: i as u64) }) { return false } }
         true
     }
     /// Returns the first remaining element satisfying `pred`, or `nil`.
-    @inline(always) pub fun find(_ pred: (T) -> bool) -> T? spec { effects no_alloc, no_recursion } {
+    @inline(always) pub fun find(_ pred: (T) -> bool) -> T? spec { effects no_recursion } {
         if self.dataPtr == 0 { return nil }
         for i in self.pos..self.end {
             let v: T = unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: i as u64) }
@@ -171,7 +190,7 @@ pub struct FilterIter<T>: IteratorProtocol {
     /// Chains a zero-alloc map transform after this filter.
     @inline(always) pub fun map(_ transform: (T) -> T) -> FilterMapIter<T> spec { effects no_alloc, no_recursion } { FilterMapIter<T>(inner: self, transform: transform) }
     /// Fused internal-iteration fold over matching elements (1-exit SIMD-vectorizable fast-path when unbounded).
-    @inline(always) pub fun fold(init: T, _ step: (T, T) -> T) -> T spec { effects no_alloc, no_recursion } {
+    @inline(always) pub fun fold(init: T, _ step: (T, T) -> T) -> T spec { effects no_recursion } {
         var acc: T = init
         if self.inner.dataPtr == 0 { return acc }
         let p: (T) -> bool = self.pred
@@ -254,7 +273,7 @@ pub struct MapIter<T>: IteratorProtocol {
     /// Limits to at most `n` elements in `O(1)`.
     @inline(always) pub fun take(_ n: usize) -> MapIter<T> spec { effects no_alloc, no_recursion } { MapIter<T>(inner: self.inner.take(n), transform: self.transform) }
     /// Fused internal-iteration fold over transformed elements.
-    @inline(always) pub fun fold(init: T, _ step: (T, T) -> T) -> T spec { effects no_alloc, no_recursion } {
+    @inline(always) pub fun fold(init: T, _ step: (T, T) -> T) -> T spec { effects no_recursion } {
         var acc: T = init
         if self.inner.dataPtr == 0 { return acc }
         let f: (T) -> T = self.transform
@@ -289,7 +308,7 @@ pub struct FilterMapIter<T>: IteratorProtocol {
     /// Limits output to at most `n` emitted elements.
     @inline(always) pub fun take(_ n: usize) -> FilterMapIter<T> spec { effects no_alloc, no_recursion } { FilterMapIter<T>(inner: self.inner.take(n), transform: self.transform) }
     /// Single flat register-loop fused `fold` over filtered + mapped elements (1-exit SIMD-vectorizable fast-path when unbounded).
-    @inline(always) pub fun fold(init: T, _ step: (T, T) -> T) -> T spec { effects no_alloc, no_recursion } {
+    @inline(always) pub fun fold(init: T, _ step: (T, T) -> T) -> T spec { effects no_recursion } {
         var acc: T = init
         if self.inner.inner.dataPtr == 0 { return acc }
         let p: (T) -> bool = self.inner.pred
@@ -361,7 +380,7 @@ pub struct ZipIter<T>: IteratorProtocol {
         nil
     }
     /// Fused dot-product / pairwise fold over matching pairs without allocating.
-    @inline(always) pub fun fold(init: T, _ step: (T, T, T) -> T) -> T spec { effects no_alloc, no_recursion } {
+    @inline(always) pub fun fold(init: T, _ step: (T, T, T) -> T) -> T spec { effects no_recursion } {
         var acc: T = init
         if self.left.dataPtr == 0 || self.right.dataPtr == 0 { return acc }
         let nL: usize = self.left.count()
@@ -403,7 +422,7 @@ pub struct RangeIter: IteratorProtocol {
         RangeIter(cur: self.cur, hi: self.cur +% (n < rem ? n : rem))
     }
     /// Fused internal-iteration fold over `[cur ..< hi)`.
-    @inline(always) pub fun fold(init: u64, _ step: (u64, u64) -> u64) -> u64 spec { effects no_alloc, no_recursion } {
+    @inline(always) pub fun fold(init: u64, _ step: (u64, u64) -> u64) -> u64 spec { effects no_recursion } {
         var acc: u64 = init
         let n = (self.hi -% self.cur) as usize
         for i in 0..n { acc = step(acc, self.cur +% (i as u64)) }
@@ -448,7 +467,7 @@ suite "std.collections.iter — Zero-Alloc Monomorphized Pull & Fused-Fold Adapt
         let a: Span<u64> = [2, 3, 4]
         let b: Span<u64> = [10, 20, 30, 40]
         expect(SpanIter<u64>.from(a).zip(SpanIter<u64>.from(b)).fold(init: 0, mulAddAcc) == 200)
-        var en = SpanIter<u64>.from(a).enumerate()
+        var en = SpanIter<u64>.from(a).enumerated()
         expect(en.next() != nil && en.next() != nil && en.next() != nil && en.next() == nil)
         var r = RangeIter.from(1, to: 11)
         expect(r.count() == 10 && r.sum() == 55 && r.skip(2).take(4).sum() == 18)

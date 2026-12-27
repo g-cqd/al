@@ -28,23 +28,15 @@ pub struct DriverSandbox {
     pub static fun exitStrictFail() -> i32 { 25 }
 
     private static fun parseModeWord(_ val: Str, sbCfg: inout Span<u32>) -> bool {
-        if DriverFS.strEquals(val, "off") {
-            sbCfg[0] = 0
-            return true
-        }
-        if DriverFS.strEquals(val, "auto") {
-            sbCfg[0] = 1
-            return true
-        }
-        if DriverFS.strEquals(val, "strict") {
-            sbCfg[0] = 2
-            return true
-        }
-        if DriverFS.strEquals(val, "loopback") {
-            sbCfg[0] = 2
+        if DriverFS.strEquals(val, "off") { sbCfg[0] = 0
+            return true }
+        if DriverFS.strEquals(val, "auto") { sbCfg[0] = 1
+            return true }
+        if DriverFS.strEquals(val, "strict") { sbCfg[0] = 2
+            return true }
+        if DriverFS.strEquals(val, "loopback") { sbCfg[0] = 2
             sbCfg[1] = 1
-            return true
-        }
+            return true }
         false
     }
 
@@ -55,18 +47,12 @@ pub struct DriverSandbox {
     }
 
     private static fun tryEqFlag(_ arg: Str, sbCfg: inout Span<u32>) -> u32 {
-        if DriverFS.strEquals(arg, "--sandbox=off") {
-            sbCfg[0] = 0
-            return 1
-        }
-        if DriverFS.strEquals(arg, "--sandbox=auto") {
-            sbCfg[0] = 1
-            return 1
-        }
-        if DriverFS.strEquals(arg, "--sandbox=strict") {
-            sbCfg[0] = 2
-            return 1
-        }
+        if DriverFS.strEquals(arg, "--sandbox=off") { sbCfg[0] = 0
+            return 1 }
+        if DriverFS.strEquals(arg, "--sandbox=auto") { sbCfg[0] = 1
+            return 1 }
+        if DriverFS.strEquals(arg, "--sandbox=strict") { sbCfg[0] = 2
+            return 1 }
         if DriverFS.strEquals(arg, "--sandbox=loopback") {
             sbCfg[0] = 2
             sbCfg[1] = 1
@@ -77,49 +63,63 @@ pub struct DriverSandbox {
             sbCfg[1] = 1
             return 1
         }
-        if DriverFS.strEquals(arg, "--sandbox-net=none") {
-            sbCfg[1] = 0
-            return 1
-        }
-        if DriverSandbox.hasSandboxEqPrefix(arg) {
-            sbCfg[2] = 1
-            return 1
-        }
+        if DriverFS.strEquals(arg, "--sandbox-net=none") { sbCfg[1] = 0
+            return 1 }
+        if DriverSandbox.hasSandboxEqPrefix(arg) { sbCfg[2] = 1
+            return 1 }
         0
     }
 
-    /// Strips `--sandbox*` flags from `argv[0..argc)` into `cleanArgv`, populating `sbCfg`:
-    /// `sbCfg[0]` = mode (`0=off, 1=auto, 2=strict`), `sbCfg[1]` = `allowLoopback`, `sbCfg[2]` = `parseErr`.
-    pub static fun stripSandboxArgs(
-        argc: i32, _ argv: Str, cleanArgv: inout Span<u64>, sbCfg: inout Span<u32>
-    ) -> i32 {
+    private static fun isSandboxStopArg(_ arg: Str) -> bool {
+        if DriverFS.strEquals(arg, "--") || DriverFS.strEquals(arg, "-") { return true }
+        let n: usize = DriverFS.strLength(arg)
+        n >= 4 && (arg as *u8)[n -% 3] == '.' && (arg as *u8)[n -% 2] == 'a' && (arg as *u8)[n -% 1] == 'l'
+    }
+
+    private static fun copyRemainingArgs(nArgs: usize, startIdx: usize, _ argv: Str, cleanArgv: inout Span<u64>, outStart: usize) -> usize {
+        var i: usize = startIdx
+        var outIdx: usize = outStart
+        while i < nArgs && outIdx < cleanArgv.count limit nArgs +% 1 {
+            cleanArgv[outIdx] = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) } as u64
+            outIdx +%= 1
+            i +%= 1
+        }
+        if outIdx < cleanArgv.count { cleanArgv[outIdx] = 0 }
+        outIdx
+    }
+
+    private static fun tryStepSandboxArg(i: usize, nArgs: usize, _ argv: Str, _ arg: Str, sbCfg: inout Span<u32>) -> usize {
+        if DriverSandbox.tryEqFlag(arg, &sbCfg) != 0 { return 1 }
+        if !DriverFS.strEquals(arg, "--sandbox") { return 0 }
+        if i +% 1 < nArgs {
+            if !DriverSandbox.parseModeWord(unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }, &sbCfg) { sbCfg[2] = 1 }
+            return 2
+        }
+        sbCfg[2] = 1
+        1
+    }
+
+    /// Strips `--sandbox*` flags from `argv[0..argc)` into `cleanArgv`, stopping at `--`, `-`, or the first
+    /// `.al` script path so trailing user/script arguments can NEVER override an earlier `--sandbox=strict` (`F-01`).
+    pub static fun stripSandboxArgs(argc: i32, _ argv: Str, cleanArgv: inout Span<u64>, sbCfg: inout Span<u32>) -> i32 {
         sbCfg[0] = 0
         sbCfg[1] = 0
         sbCfg[2] = 0
         let nArgs = argc as usize
         var outIdx: usize = 0
         var i: usize = 0
-        while i < nArgs limit 1024 {
+        var afterEval = false
+        while i < nArgs limit nArgs +% 1 {
             let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
-            if DriverSandbox.tryEqFlag(arg, &sbCfg) != 0 {
-                i +%= 1
-                continue
+            if i >= 1 && !afterEval {
+                if DriverSandbox.isSandboxStopArg(arg) { return DriverSandbox.copyRemainingArgs(nArgs: nArgs, startIdx: i, argv, &cleanArgv, outStart: outIdx) as i32 }
+                let step: usize = DriverSandbox.tryStepSandboxArg(i: i, nArgs: nArgs, argv, arg, &sbCfg)
+                if step != 0 { i +%= step
+                    continue }
+                if DriverFS.strEquals(arg, "-e") { afterEval = true }
             }
-            if DriverFS.strEquals(arg, "--sandbox") {
-                if i +% 1 < nArgs {
-                    let nxt: Str = unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }
-                    if !DriverSandbox.parseModeWord(nxt, &sbCfg) { sbCfg[2] = 1 }
-                    i +%= 2
-                    continue
-                }
-                sbCfg[2] = 1
-                i +%= 1
-                continue
-            }
-            if outIdx < cleanArgv.count {
-                cleanArgv[outIdx] = arg as u64
-                outIdx +%= 1
-            }
+            if outIdx < cleanArgv.count { cleanArgv[outIdx] = arg as u64
+                outIdx +%= 1 }
             i +%= 1
         }
         if outIdx < cleanArgv.count { cleanArgv[outIdx] = 0 }
@@ -132,47 +132,33 @@ pub struct DriverSandbox {
         for i in 0..n { out[pos +% i] = (text as *u8)[i] }
         pos +% n
     }
-
     private static fun putDec(out: inout Span<u8>, at pos: usize, _ val: usize) -> usize {
         var tmp = Span<u8>(stack: 12)
         var n: usize = 0
         var v: usize = val
-        if v == 0 {
-            tmp[0] = 48
-            n = 1
-        } else {
-            for _ in 0..12 {
-                if v == 0 { break }
-                tmp[n] = (48 +% (v % 10)) as u8
-                v = v / 10
-                n +%= 1
-            }
-        }
+        if v == 0 { tmp[0] = 48
+            n = 1 }
+        else { for _ in 0..12 { if v == 0 { break }
+            tmp[n] = (48 +% (v % 10)) as u8
+            v = v / 10
+            n +%= 1 } }
         if pos > out.count || n > out.count -% pos { return out.count +% 1 }
         for i in 0..n { out[pos +% i] = tmp[n -% 1 -% i] }
         pos +% n
     }
-
     private static fun isSafePath(_ buf: Span<u8>, len: usize) -> bool {
         if len == 0 || len > buf.count || buf[0] != 47 { return false }
-        for i in 0..len {
-            let b: u8 = buf[i]
-            if b < 32 || b == 127 { return false }
-        }
+        for i in 0..len { let b: u8 = buf[i]
+            if b < 32 || b == 127 { return false } }
         true
     }
-
     private static fun copyDirname(_ raw: Str, out: inout Span<u8>) -> usize {
         let n: usize = DriverFS.strLength(raw)
         var lastSlash: usize = 0xFFFF_FFFF
-        for i in 0..n {
-            if (raw as *u8)[i] == 47 { lastSlash = i }
-        }
-        if lastSlash == 0xFFFF_FFFF {
-            out[0] = 46
+        for i in 0..n { if (raw as *u8)[i] == 47 { lastSlash = i } }
+        if lastSlash == 0xFFFF_FFFF { out[0] = 46
             out[1] = 0
-            return 1
-        }
+            return 1 }
         let dLen: usize = lastSlash == 0 ? 1 : lastSlash
         if dLen +% 1 >= out.count { return 0 }
         for i in 0..dLen { out[i] = (raw as *u8)[i] }
@@ -221,7 +207,9 @@ pub struct DriverSandbox {
         p = DriverSandbox.putStr(&sbplOut, at: p, "(allow file-write* (literal \"/dev/null\" \"/dev/dtracehelper\"))\n")
         p = DriverSandbox.putStr(&sbplOut, at: p, "(allow file-read* file-map-executable process-exec (subpath \"/System\" \"/Library/Apple\" \"/Library/Developer\" \"/Applications/Xcode.app\" \"/opt/homebrew\" \"/usr/lib\" \"/usr/bin\" \"/usr/share\"))\n")
         p = DriverSandbox.putStr(&sbplOut, at: p, "(allow file-read* file-map-executable process-exec (regex #\"^/Applications/Xcode[^/]*\\.app(/|$)\"))\n")
-        p = DriverSandbox.putStr(&sbplOut, at: p, "(allow file-read* (subpath \"/private/var/db/timezone\" \"/private/var/select\" \"/private/var/folders\"))\n")
+        p = DriverSandbox.putStr(&sbplOut, at: p, "(allow file-read* (subpath \"/private/var/db/timezone\" \"/private/var/select\" \"/Library/Preferences\"))\n")
+        p = DriverSandbox.putStr(&sbplOut, at: p, "(allow file-read* (regex #\"^/private/var/folders/[^/]+/[^/]+/C/com\\.apple\\.DeveloperTools(/|$)\"))\n")
+        p = DriverSandbox.putStr(&sbplOut, at: p, "(allow file-read* file-write* (regex #\"^/private/var/folders/[^/]+/[^/]+/T/xcrun_db[^/]*$\"))\n")
         p = DriverSandbox.putStr(&sbplOut, at: p, "(deny mach-lookup (global-name \"com.apple.mDNSResponder\" \"com.apple.SecurityServer\" \"com.apple.securityd.xpc\" \"com.apple.pasteboard.1\" \"com.apple.nsurlsessiond\"))\n")
         p = DriverSandbox.putStr(&sbplOut, at: p, "(allow mach-lookup (global-name \"com.apple.system.logger\" \"com.apple.bsd.dirhelper\"))\n")
         if allowJit {
@@ -275,6 +263,58 @@ pub struct DriverSandbox {
         true
     }
 
+    private static fun putBpfInsn(buf: inout Span<u8>, at idx: usize, code: u16, jt: u8, jf: u8, k: u32) {
+        let b: usize = idx *% 8
+        buf[b] = (code & 0xFF) as u8
+        buf[b +% 1] = ((code >> 8) & 0xFF) as u8
+        buf[b +% 2] = jt
+        buf[b +% 3] = jf
+        buf[b +% 4] = (k & 0xFF) as u8
+        buf[b +% 5] = ((k >> 8) & 0xFF) as u8
+        buf[b +% 6] = ((k >> 16) & 0xFF) as u8
+        buf[b +% 7] = ((k >> 24) & 0xFF) as u8
+    }
+
+    private static fun fillSeccompFilter(isArm: bool, allowLoopback: bool, bpf: inout Span<u8>) -> usize {
+        let denyCnt: usize = allowLoopback ? 3 : 5
+        let archK: u32 = isArm ? 0xC000_00B7 : 0xC000_003E
+        let p0: u32 = isArm ? 117 : 101
+        let p1: u32 = isArm ? 40 : 165
+        let p2: u32 = isArm ? 280 : 321
+        DriverSandbox.putBpfInsn(&bpf, at: 0, code: 0x20, jt: 0, jf: 0, k: 4)
+        DriverSandbox.putBpfInsn(&bpf, at: 1, code: 0x15, jt: 1, jf: 0, k: archK)
+        DriverSandbox.putBpfInsn(&bpf, at: 2, code: 0x06, jt: 0, jf: 0, k: 0x8000_0000)
+        DriverSandbox.putBpfInsn(&bpf, at: 3, code: 0x20, jt: 0, jf: 0, k: 0)
+        DriverSandbox.putBpfInsn(&bpf, at: 4, code: 0x15, jt: denyCnt as u8, jf: 0, k: p0)
+        DriverSandbox.putBpfInsn(&bpf, at: 5, code: 0x15, jt: (denyCnt -% 1) as u8, jf: 0, k: p1)
+        DriverSandbox.putBpfInsn(&bpf, at: 6, code: 0x15, jt: (denyCnt -% 2) as u8, jf: 0, k: p2)
+        if !allowLoopback {
+            DriverSandbox.putBpfInsn(&bpf, at: 7, code: 0x15, jt: 2, jf: 0, k: isArm ? 198 : 41)
+            DriverSandbox.putBpfInsn(&bpf, at: 8, code: 0x15, jt: 1, jf: 0, k: isArm ? 203 : 42)
+        }
+        DriverSandbox.putBpfInsn(&bpf, at: 4 +% denyCnt, code: 0x06, jt: 0, jf: 0, k: 0x7FFF_0000)
+        DriverSandbox.putBpfInsn(&bpf, at: 5 +% denyCnt, code: 0x06, jt: 0, jf: 0, k: 0x0005_0001)
+        6 +% denyCnt
+    }
+
+    /// Installs classic Linux `seccomp-bpf` (`PR_SET_SECCOMP` `SECCOMP_MODE_FILTER`) blocking `ptrace`/`mount`/`bpf`
+    /// plus `socket`/`connect` when `!allowLoopback` (protecting Linux kernels `< 6.7` / Landlock ABI `< 4`, `F-02`).
+    private static fun installLinuxSeccomp(_ sysFn: Str, allowLoopback: bool) -> bool {
+        let isArm: bool = Target.arch == .arm64
+        var bpf = Span<u8>(stack: 128)
+        let nInsns: usize = DriverSandbox.fillSeccompFilter(isArm: isArm, allowLoopback: allowLoopback, &bpf)
+        var prog = Span<u64>(stack: 2)
+        prog[0] = nInsns as u64
+        prog[1] = bpf.rawPtr as u64
+        (unsafe { UnsafeRawBuffer.call6(sysFn, isArm ? 167 : 157, 22, 2, prog.rawPtr as u64, 0, 0) } as i64) == 0
+    }
+    /// Removes `path` if empty (`F-13`).
+    pub static fun cleanupIsolatedTmpDir(_ path: Str) {
+        if (path as u64) == 0 || (path as *u8)[0] == 0 { return }
+        let rmdirFn: Str = dlsym(DriverPaths.rtldDefault(), "rmdir")
+        if (rmdirFn as u64) != 0 { let _r: u64 = unsafe { UnsafeRawBuffer.call1(rmdirFn, path as u64) } }
+    }
+
     private static fun collectParams(
         outPath: Str, cacheDir: Str, firstFile: Str,
         pool: inout Span<u8>, pOffs: inout Span<u32>, pModes: inout Span<u32>
@@ -325,15 +365,12 @@ pub struct DriverSandbox {
         if nested >= 0 { return nested }
         let initFn: Str = dlsym(rtld, "sandbox_init_with_parameters")
         if (initFn as u64) == 0 { return sbMode == 2 ? DriverSandbox.exitStrictFail() : 0 }
-
         var pool = Span<u8>(stack: 16_384)
         var pOffs = Span<u32>(stack: 16)
         var pModes = Span<u32>(stack: 16)
         let pCount: usize = DriverSandbox.collectParams(outPath, cacheDir, firstFile, &pool, &pOffs, &pModes)
         var sbpl = Span<u8>(stack: 8_192)
-        if DriverSandbox.compileSbpl(allowJit: allowJit, allowLoopback: allowLoopback, pModes, pCount: pCount, &sbpl) == 0 {
-            return DriverSandbox.exitStrictFail()
-        }
+        if DriverSandbox.compileSbpl(allowJit: allowJit, allowLoopback: allowLoopback, pModes, pCount: pCount, &sbpl) == 0 { return DriverSandbox.exitStrictFail() }
         var keyPool = Span<u8>(stack: 128)
         var paramPtrs = Span<u64>(stack: 34)
         var kp: usize = 0
@@ -352,9 +389,7 @@ pub struct DriverSandbox {
         let rc: u64 = unsafe { UnsafeRawBuffer.call4(initFn, sbpl.ptr as u64, 0, paramPtrs.ptr as u64, errOut.ptr as u64) }
         if errOut[0] != 0 {
             let freeFn: Str = dlsym(rtld, "sandbox_free_error")
-            if (freeFn as u64) != 0 {
-                let _f: u64 = unsafe { UnsafeRawBuffer.call1(freeFn, errOut[0]) }
-            }
+            if (freeFn as u64) != 0 { let _f: u64 = unsafe { UnsafeRawBuffer.call1(freeFn, errOut[0]) } }
         }
         rc == 0 ? 0 : (sbMode == 2 ? DriverSandbox.exitStrictFail() : 0)
     }
@@ -404,9 +439,20 @@ pub struct DriverSandbox {
         fsMask
     }
 
+    private static fun enforceLinuxRuleset(_ sysFn: Str, rsFd: i64, sbMode: u32, allowLoopback: bool, abi: i64) -> i32 {
+        let sysPrctl: u64 = Target.arch == .arm64 ? 167 : 157
+        let nnp = unsafe { UnsafeRawBuffer.call6(sysFn, sysPrctl, 38, 1, 0, 0, 0) } as i64
+        if nnp != 0 { let _c1: i32 = close(rsFd as i32)
+            return sbMode == 2 ? DriverSandbox.exitStrictFail() : 0 }
+        let rr = unsafe { UnsafeRawBuffer.call6(sysFn, 446, rsFd as u64, 0, 0, 0, 0) } as i64
+        let _c2: i32 = close(rsFd as i32)
+        if rr != 0 { return sbMode == 2 ? DriverSandbox.exitStrictFail() : 0 }
+        let secOk: bool = DriverSandbox.installLinuxSeccomp(sysFn, allowLoopback: allowLoopback)
+        (!secOk && !allowLoopback && abi < 4 && sbMode == 2) ? DriverSandbox.exitStrictFail() : 0
+    }
+
     private static fun applyLinux(sbMode: u32, allowLoopback: bool, outPath: Str, cacheDir: Str, firstFile: Str) -> i32 {
-        let rtld: Str = DriverPaths.rtldDefault()
-        let sysFn: Str = dlsym(rtld, "syscall")
+        let sysFn: Str = dlsym(DriverPaths.rtldDefault(), "syscall")
         if (sysFn as u64) == 0 { return sbMode == 2 ? DriverSandbox.exitStrictFail() : 0 }
         let abi = unsafe { UnsafeRawBuffer.call6(sysFn, 444, 0, 0, 1, 0, 0) } as i64
         if abi <= 0 { return sbMode == 2 ? DriverSandbox.exitStrictFail() : 0 }
@@ -421,11 +467,7 @@ pub struct DriverSandbox {
         var pModes = Span<u32>(stack: 16)
         let pCount: usize = DriverSandbox.collectParams(outPath, cacheDir, firstFile, &pool, &pOffs, &pModes)
         DriverSandbox.addLinuxPathRules(sysFn, rsFd: rsFd, fsMask: fsMask, pool, pOffs, pModes, pCount: pCount)
-        let sysPrctl: u64 = Target.arch == .arm64 ? 167 : 157
-        let _nnp: u64 = unsafe { UnsafeRawBuffer.call6(sysFn, sysPrctl, 38, 1, 0, 0, 0) }
-        let rr = unsafe { UnsafeRawBuffer.call6(sysFn, 446, rsFd as u64, 0, 0, 0, 0) } as i64
-        let _c2: i32 = close(rsFd as i32)
-        rr == 0 ? 0 : (sbMode == 2 ? DriverSandbox.exitStrictFail() : 0)
+        DriverSandbox.enforceLinuxRuleset(sysFn, rsFd: rsFd, sbMode: sbMode, allowLoopback: allowLoopback, abi: abi)
     }
 
     /// Enforces OS sandbox policy for the active `al` CLI invocation (`0` = ok, `25` = strict failure).
@@ -439,13 +481,10 @@ pub struct DriverSandbox {
             : (Target.os == .linux
                 ? DriverSandbox.applyLinux(sbMode: sbMode, allowLoopback: allowLoopback, outPath, cacheDir, firstFile)
                 : (sbMode == 2 ? DriverSandbox.exitStrictFail() : 0))
-        if rc != 0 {
-            DriverFS.printStr("al sandbox: strict OS confinement failed\n")
-        }
+        if rc != 0 { DriverFS.printStr("al sandbox: strict OS confinement failed\n") }
         rc
     }
 }
-
 test "DriverSandbox parses --sandbox flags & compiles parameterized SBPL with zero inline paths" {
     var sbpl = Span<u8>(stack: 8_192)
     var pModes = Span<u32>(stack: 4)

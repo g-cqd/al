@@ -228,6 +228,40 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
         }
     }
 
+    /// Sorts elements in place using comparator `areInIncreasingOrder` (`a < b` ascending, `a > b` descending) with 0 heap allocations.
+    pub mutating fun sort(by areInIncreasingOrder: (T, T) -> bool)
+    spec { effects no_recursion } {
+        if self.elementCount <= 1 || self.dataPtr == 0 { return }
+        for i in 1..self.elementCount {
+            let key: T = unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: i as u64) }
+            var j: usize = i
+            while j > 0 limit 1_048_576 {
+                let prev: T = unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: (j -% 1) as u64) }
+                if !areInIncreasingOrder(key, prev) { break }
+                unsafe { UnsafeRawBuffer.store<T>(self.dataPtr, at: j as u64, prev) }
+                j -%= 1
+            }
+            unsafe { UnsafeRawBuffer.store<T>(self.dataPtr, at: j as u64, key) }
+        }
+    }
+
+    /// Returns a new sorted `Array<T>` ordered by `areInIncreasingOrder` (e.g. `xs.sorted(by: <)` or `xs.sorted(by: >)`).
+    pub fun sorted(by areInIncreasingOrder: (T, T) -> bool) -> Array<T> {
+        var out = Array<T>(capacity: self.elementCount)
+        for i in 0..self.elementCount {
+            out.append(unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: i as u64) })
+        }
+        out.sort(by: areInIncreasingOrder)
+        out
+    }
+
+    /// Returns a zero-allocation `EnumerateIter<T>` yielding `(index, value)` pairs (`for (i, x) in xs.enumerated()`).
+    @inline(always)
+    pub fun enumerated() -> EnumerateIter<T>
+    spec { effects no_alloc, no_recursion } {
+        EnumerateIter<T>(inner: self.iter(), nextIndex: 0)
+    }
+
     /// Zero-copy borrowed byte view of the live initialized elements `[0..self.count * stride<T>())`.
     /// Note: `Array<T>` stores elements in uniform 8-byte slots (`stride<T>() == 8`), so `asSpan().count == self.count * 8`.
     @inline(always)

@@ -1,18 +1,17 @@
 /// QROM-Proven `XWing` Hybrid Post-Quantum KEM (`ML-KEM-1024` + `X25519` + `SHA3-256`, `proven`, zero heap).
 ///
-/// Follows the IRTF `draft-connolly-cfrg-xwing-kem` / Barbosa et al. (`ePrint 2024/039`) combiner structure
-/// parameterized for NIST PQ Level 5 (`ML-KEM-1024` + `X25519`) with distinct domain label `"XWing-1024-v1"`.
-/// Classically IND-CCA under X25519 Strong-DH (ROM) AND post-quantum IND-CCA in the standard model under
-/// ML-KEM-1024 + SHA3-256 PRF — secure if EITHER ML-KEM-1024 OR X25519 holds.
+/// Implements the IRTF `draft-connolly-cfrg-xwing-kem` / Barbosa et al. (`ePrint 2024/039`) combiner order
+/// `SHA3-256(ss_M || ss_X || ct_X || pk_X || label)` at NIST PQ Level 5 (`ML-KEM-1024` + `X25519`) using
+/// domain label `"XWing-1024-v1"` (explicitly separated from the IRTF `ML-KEM-768` label `0x5c2e2f2f5e5c` `\./^/`).
+/// Enforces FIPS 203 §7.2/§7.3 key checks, RFC 7748 §6.1 all-zero X25519 low-order point rejection,
+/// direct-to-output keygen/encaps (eliminating 6.3 KB of stack copies), and DMP-safe decapsulation.
 ///
 /// ```al
 /// expect(XWing.publicKeyBytes == 1600 && XWing.secretKeyBytes == 3232 && XWing.ciphertextBytes == 1600)
 /// ```
 proven mod al.std.crypto.xwing
 
-use al.std.core.endian
 use al.std.crypto.constant_time
-use al.std.crypto.dmp_slot
 use al.std.crypto.keccak
 use al.std.crypto.ml_kem
 use al.std.crypto.protocols
@@ -29,7 +28,7 @@ pub struct XWing: KeyEncapsulation, Sendable {
     /// Combined shared secret size (`32` bytes).
     pub static var sharedSecretBytes: usize spec { effects no_alloc, no_recursion; ensures result == 32 } { 32 }
 
-    /// Exact X-Wing combiner: `SHA3-256(ss_M || ss_X || ct_X || pk_X || "XWing-1024-v1")`.
+    /// Exact X-Wing combiner order: `SHA3-256(ss_M || ss_X || ct_X || pk_X || "XWing-1024-v1")`.
     private static fun combine(
         _ ssM: Span<u8>, _ ssX: Span<u8>, _ ctX: Span<u8>, _ pkX: Span<u8>, out32: inout Span<u8>
     )
@@ -50,7 +49,7 @@ pub struct XWing: KeyEncapsulation, Sendable {
         ConstantTime.wipe(&buf)
     }
 
-    /// `KeyEncapsulation.keyGen`: expands `seed` (`>= 32` B) via `SHAKE256` into `ML-KEM-1024` + `X25519` key pair.
+    /// `KeyEncapsulation.keyGen`: expands `seed` (`>= 32` B) via `SHAKE256` directly into `pkOut`/`skOut` (zero 4.7 KB copy).
     pub static fun keyGen(_ seed: Span<u8>, pkOut: inout Span<u8>, skOut: inout Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -59,24 +58,20 @@ pub struct XWing: KeyEncapsulation, Sendable {
         ConstantTime.specBarrier()
         var expanded = Span<u8>(stack: 96)
         Keccak.shake256(seed, len: seed.count, &expanded, outputLength: 96)
-        var pkM = Span<u8>(stack: 1568)
-        var skM = Span<u8>(stack: 3168)
-        MLKEM1024.keyGen(expanded[0..64], &pkM, &skM)
+        MLKEM1024.keyGen(expanded[0..64], &pkOut, &skOut)
         var pkX = Span<u8>(stack: 32)
         let _ok: bool = X25519.publicKey(expanded[64..96], &pkX)
-        for i in 0..1568 { pkOut[i] = pkM[i] }
-        for i in 0..3168 { skOut[i] = skM[i] }
         for i in 0..32 {
             pkOut[1568 + i] = pkX[i]
             skOut[3168 + i] = expanded[64 + i]
             skOut[3200 + i] = pkX[i]
         }
         ConstantTime.wipe(&expanded)
-        ConstantTime.wipe(&skM)
     }
 
-    /// `KeyEncapsulation.encapsulate`: encapsulates a hybrid shared secret to `pk` (`1,600` B) using `rand` (`>= 32` B).
-    pub static fun encapsulate(_ pk: Span<u8>, _ rand: Span<u8>, ctOut: inout Span<u8>, ssOut: inout Span<u8>)
+    /// Checked hybrid encapsulation: enforces FIPS 203 §7.2 `ek` check AND RFC 7748 §6.1 non-zero X25519 check.
+    /// Returns `false` and wipes `ctOut`/`ssOut` if `pk` is malformed or has a low-order X25519 public key.
+    pub static fun encapsulateChecked(_ pk: Span<u8>, _ rand: Span<u8>, ctOut: inout Span<u8>, ssOut: inout Span<u8>) -> bool
     spec {
         effects constant_time, no_alloc, no_recursion
         requires pk.count >= 1600 && rand.count >= 32 && rand.count <= 1_000_000
@@ -89,50 +84,96 @@ pub struct XWing: KeyEncapsulation, Sendable {
         } else {
             Keccak.shake256(rand, len: rand.count, &coins, outputLength: 64)
         }
-        var ctM = Span<u8>(stack: 1568)
         var ssM = Span<u8>(stack: 32)
-        MLKEM1024.encapsulate(pk[0..1568], coins[0..32], &ctM, &ssM)
+        let okM: bool = MLKEM1024.encapsulateChecked(pk[0..1568], coins[0..32], &ctOut, &ssM)
         var ctX = Span<u8>(stack: 32)
         var ssX = Span<u8>(stack: 32)
-        let _ok1: bool = X25519.publicKey(coins[32..64], &ctX)
-        let _ok2: bool = X25519.scalarMult(coins[32..64], pk[1568..1600], &ssX)
-        for i in 0..1568 { ctOut[i] = ctM[i] }
-        for i in 0..32 { ctOut[1568 + i] = ctX[i] }
-        XWing.combine(ssM, ssX, ctX, pk[1568..1600], &ssOut)
+        let ok1: bool = X25519.publicKey(coins[32..64], &ctX)
+        let ok2: bool = X25519.scalarMult(coins[32..64], pk[1568..1600], &ssX)
+        let ok: bool = okM && ok1 && ok2
+        if !ok {
+            ConstantTime.wipe(&ctOut)
+            ConstantTime.wipe(&ssOut)
+        } else {
+            for i in 0..32 { ctOut[1568 + i] = ctX[i] }
+            XWing.combine(ssM, ssX, ctX, pk[1568..1600], &ssOut)
+        }
         ConstantTime.wipe(&coins)
         ConstantTime.wipe(&ssM)
         ConstantTime.wipe(&ssX)
+        ok
     }
 
-    /// `KeyEncapsulation.decapsulate`: decapsulates `ct` (`1,600` B) under `sk` (`3,232` B) with CT implicit rejection.
-    pub static fun decapsulate(_ sk: Span<u8>, _ ct: Span<u8>, ssOut: inout Span<u8>)
+    /// `KeyEncapsulation.encapsulate`: encapsulates a hybrid shared secret (wipes outputs on invalid `pk` or low-order X25519).
+    pub static fun encapsulate(_ pk: Span<u8>, _ rand: Span<u8>, ctOut: inout Span<u8>, ssOut: inout Span<u8>)
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires pk.count >= 1600 && rand.count >= 32 && rand.count <= 1_000_000
+        requires ctOut.count >= 1600 && ssOut.count >= 32
+    } {
+        let _ok: bool = XWing.encapsulateChecked(pk, rand, &ctOut, &ssOut)
+    }
+
+    /// Checked hybrid decapsulation: enforces FIPS 203 §7.3 `dk` check AND RFC 7748 §6.1 all-zero X25519 rejection.
+    /// Returns `false` and wipes `ssOut` if `sk` is malformed or `ct_X` is a low-order X25519 point.
+    pub static fun decapsulateChecked(_ sk: Span<u8>, _ ct: Span<u8>, ssOut: inout Span<u8>) -> bool
     spec {
         effects constant_time, no_alloc, no_recursion
         requires sk.count >= 3232 && ct.count >= 1600 && ssOut.count >= 32
     } {
         ConstantTime.specBarrier()
         var ssM = Span<u8>(stack: 32)
-        MLKEM1024.decapsulate(sk[0..3168], ct[0..1568], &ssM)
-        var xSlots = Span<u64>(stack: 8)
-        for i in 0..4 {
-            DmpSecretSlot.storeWord(Endian.loadLE64(sk, at: 3168 + i * 8), into: &xSlots, at: i)
-        }
-        var skX = Span<u8>(stack: 32)
-        for i in 0..4 {
-            let _e: usize = Endian.storeLE64(&skX, at: i * 8, DmpSecretSlot.loadWord(from: xSlots, at: i))
-        }
+        let okM: bool = MLKEM1024.decapsulateChecked(sk[0..3168], ct[0..1568], &ssM)
         var ssX = Span<u8>(stack: 32)
-        let _ok: bool = X25519.scalarMult(skX, ct[1568..1600], &ssX)
-        XWing.combine(ssM, ssX, ct[1568..1600], sk[3200..3232], &ssOut)
-        DmpSecretSlot.wipe(&xSlots)
-        ConstantTime.wipe(&skX)
+        let okX: bool = X25519.scalarMult(sk[3168..3200], ct[1568..1600], &ssX)
+        let ok: bool = okM && okX
+        if !ok {
+            ConstantTime.wipe(&ssOut)
+        } else {
+            XWing.combine(ssM, ssX, ct[1568..1600], sk[3200..3232], &ssOut)
+        }
         ConstantTime.wipe(&ssM)
         ConstantTime.wipe(&ssX)
+        ok
+    }
+
+    /// DMP-safe hybrid decapsulation taking `X25519` secret scalar directly in `DmpSecretSlot` tagged-half slots (`skXSlots8`).
+    pub static fun decapsulateDmp(
+        _ skMlKem: Span<u8>, _ skXSlots8: Span<u64>, _ pkX32: Span<u8>, _ ct: Span<u8>, ssOut: inout Span<u8>
+    ) -> bool
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires skMlKem.count >= 3168 && skXSlots8.count >= 8 && pkX32.count >= 32
+        requires ct.count >= 1600 && ssOut.count >= 32
+    } {
+        ConstantTime.specBarrier()
+        var ssM = Span<u8>(stack: 32)
+        let okM: bool = MLKEM1024.decapsulateChecked(skMlKem[0..3168], ct[0..1568], &ssM)
+        var ssX = Span<u8>(stack: 32)
+        let okX: bool = X25519.scalarMultDmp(skXSlots8, ct[1568..1600], &ssX)
+        let ok: bool = okM && okX
+        if !ok {
+            ConstantTime.wipe(&ssOut)
+        } else {
+            XWing.combine(ssM, ssX, ct[1568..1600], pkX32[0..32], &ssOut)
+        }
+        ConstantTime.wipe(&ssM)
+        ConstantTime.wipe(&ssX)
+        ok
+    }
+
+    /// `KeyEncapsulation.decapsulate`: decapsulates `ct` (`1,600` B) under `sk` (`3,232` B) with CT implicit rejection & low-order check.
+    pub static fun decapsulate(_ sk: Span<u8>, _ ct: Span<u8>, ssOut: inout Span<u8>)
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires sk.count >= 3232 && ct.count >= 1600 && ssOut.count >= 32
+    } {
+        let _ok: bool = XWing.decapsulateChecked(sk, ct, &ssOut)
     }
 }
 
 suite "QROM-Proven XWing Hybrid KEM (ML-KEM-1024 + X25519 + SHA3-256)" {
-    test "XWing keyGen/encapsulate/decapsulate roundtrip and tampered ML-KEM or X25519 ciphertext rejection" {
+    test "XWing roundtrip, tamper rejection, and RFC 7748 all-zero X25519 low-order rejection" {
         var seed = Span<u8>(stack: 32)
         var rand = Span<u8>(stack: 64)
         for i in 0..32 { seed[i] = (i *% 23 +% 5) as u8 }
@@ -145,17 +186,19 @@ suite "QROM-Proven XWing Hybrid KEM (ML-KEM-1024 + X25519 + SHA3-256)" {
         var ssTamperM = Span<u8>(stack: 32)
         var ssTamperX = Span<u8>(stack: 32)
         XWing.keyGen(seed, &pk, &sk)
-        XWing.encapsulate(pk, rand, &ct, &ssEnc)
-        XWing.decapsulate(sk, ct, &ssDec)
-        expect(ConstantTime.equalBytes(ssEnc, ssDec))
+        expect(XWing.encapsulateChecked(pk, rand, &ct, &ssEnc))
+        expect(XWing.decapsulateChecked(sk, ct, &ssDec) && ConstantTime.equalBytes(ssEnc, ssDec))
 
         ct[100] = ct[100] ^ 0x40
-        XWing.decapsulate(sk, ct, &ssTamperM)
-        expect(!ConstantTime.equalBytes(ssEnc, ssTamperM))
+        expect(XWing.decapsulateChecked(sk, ct, &ssTamperM) && !ConstantTime.equalBytes(ssEnc, ssTamperM))
         ct[100] = ct[100] ^ 0x40
 
         ct[1580] = ct[1580] ^ 0x04
-        XWing.decapsulate(sk, ct, &ssTamperX)
-        expect(!ConstantTime.equalBytes(ssEnc, ssTamperX))
+        expect(XWing.decapsulateChecked(sk, ct, &ssTamperX) && !ConstantTime.equalBytes(ssEnc, ssTamperX))
+        ct[1580] = ct[1580] ^ 0x04
+
+        // All-zero low-order X25519 ephemeral point MUST be rejected!
+        for i in 0..32 { ct[1568 + i] = 0 }
+        expect(!XWing.decapsulateChecked(sk, ct, &ssTamperX) && ssTamperX[0] == 0)
     }
 }

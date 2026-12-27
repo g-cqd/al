@@ -216,8 +216,16 @@ pub struct CSV: Sendable {
         CSV.nextFieldChecked(src, len: len, at: cursor, options: opts, &out, &st)
     }
 
+    private static fun isFullwidthTrigger(_ src: Span<u8>, at i: usize, length n: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires n <= src.count } {
+        if i +% 2 >= n || src[i] != 0xEF || src[i +% 1] != 0xBC { return false }
+        let b2: u8 = src[i +% 2]
+        // Fullwidth ＋ (U+FF0B=8B), － (U+FF0D=8D), ＝ (U+FF1D=9D), ＠ (U+FF20=A0)
+        b2 == 0x8B || b2 == 0x8D || b2 == 0x9D || b2 == 0xA0
+    }
+
     /// Returns `true` iff `src[0..n)` begins (optionally after ASCII spaces) with an OWASP CWE-1236
-    /// spreadsheet formula trigger (`=`, `+`, `-`, `@`, `\t`, or `\r`).
+    /// spreadsheet formula trigger (`=`, `+`, `-`, `@`, `\t`, `\r`, `\n`, or fullwidth `＝＋－＠`).
     pub static fun isFormulaTrigger(_ src: Span<u8>, length n: usize) -> bool
     spec { effects no_alloc, no_recursion; requires n <= src.count } {
         if n == 0 { return false }
@@ -225,7 +233,8 @@ pub struct CSV: Sendable {
         while i < n && src[i] == ' ' limit 65_536 { i +%= 1 }
         if i >= n { return false }
         let b: u8 = src[i]
-        b == '=' || b == '+' || b == '-' || b == '@' || b == '\t' || b == '\r'
+        if b == '=' || b == '+' || b == '-' || b == '@' || b == '\t' || b == '\r' || b == '\n' { return true }
+        CSV.isFullwidthTrigger(src, at: i, length: n)
     }
 
     private static fun needsQuoting(_ src: Span<u8>, length n: usize, delimiter: u8) -> bool
@@ -237,22 +246,26 @@ pub struct CSV: Sendable {
 
     private static fun writeQuotedBody(out: inout Span<u8>, at cursor: usize, _ src: Span<u8>, length n: usize, formula: bool) -> usize
     spec { effects no_alloc, no_recursion; requires n <= src.count } {
+        // Reserve at least 2 bytes for opening & closing `"` so a truncated write NEVER emits an unclosed quote!
+        if cursor +% 2 > out.count { return cursor }
+        let bodyLimit: usize = out.count -% 1
         var wp: usize = cursor
-        if wp < out.count { out[wp] = '"'
-            wp +%= 1 }
-        if formula && wp < out.count { out[wp] = '\''
+        out[wp] = '"'
+        wp +%= 1
+        if formula && wp < bodyLimit { out[wp] = '\''
             wp +%= 1 }
         for i in 0..n {
             if src[i] == '"' {
-                if wp +% 1 < out.count { out[wp] = '"'
+                if wp +% 2 <= bodyLimit { out[wp] = '"'
                     out[wp +% 1] = '"'
                     wp +%= 2 }
-            } else if wp < out.count { out[wp] = src[i]
+                else { break }
+            } else if wp < bodyLimit { out[wp] = src[i]
                 wp +%= 1 }
+            else { break }
         }
-        if wp < out.count { out[wp] = '"'
-            wp +%= 1 }
-        wp
+        out[wp] = '"'
+        wp +% 1
     }
 
     /// Writes `src[0..n)` into `out[cursor..)` with RFC 4180 quoting and optional CWE-1236 formula neutralization.

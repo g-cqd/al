@@ -26,10 +26,15 @@ pub struct LinAlg: Sendable {
     private static fun minUsize(_ a: usize, _ b: usize) -> usize
     spec { effects no_alloc, no_recursion } { a < b ? a : b }
 
-    /// O(1) byte-range overlap check between `[aPtr, aPtr + aBytes)` and `[bPtr, bPtr + bBytes)`.
+    /// Overflow-safe O(1) byte-range overlap check between `[aPtr, aPtr + aBytes)` and `[bPtr, bPtr + bBytes)`.
+    /// Uses saturating end-address computation so `aPtr + aBytes` wrapping past `u64.max` never produces a false negative.
     pub static fun rangesOverlap(aPtr: u64, aBytes: u64, bPtr: u64, bBytes: u64) -> bool
     spec { effects no_alloc, no_recursion } {
         if aPtr == 0 || bPtr == 0 || aBytes == 0 || bBytes == 0 { return false }
+        let uMax: u64 = 0xFFFF_FFFF_FFFF_FFFF
+        let aWraps: bool = aBytes > (uMax -% aPtr)
+        let bWraps: bool = bBytes > (uMax -% bPtr)
+        if aWraps || bWraps { return true }
         let aEnd: u64 = aPtr +% aBytes
         let bEnd: u64 = bPtr +% bBytes
         aPtr < bEnd && bPtr < aEnd

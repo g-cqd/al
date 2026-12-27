@@ -15,6 +15,7 @@ use compiler.emit.codable_synth
 use compiler.emit.doctest_extract
 use compiler.emit.dynamic_synth
 use compiler.emit.existential_synth
+use compiler.emit.expr_op_synth
 use compiler.emit.expr_sugar_synth
 use compiler.emit.ffi_export_synth
 use compiler.emit.keypath_tls_synth
@@ -93,19 +94,14 @@ pub struct DriverDerive {
     }
     private static fun isWordBefore(_ src: Span<u8>, at i: usize, off: usize) -> bool { i == off || !SynthCore.isIdentByte(src[i -% 1]) }
     private static fun isPreScanTriggerByte(_ b: u8) -> bool {
-        let word: u64 = b < 64 ? 0x2400_9108_0000_0000 : 0x0810_2002_1000_0001
+        let word: u64 = b < 64 ? 0x7400_FD6A_0000_0000 : 0x5810_2002_5000_0001
         b < 128 && ((word >> ((b & 63) as u64)) & 1) != 0
     }
-    private static fun isTrustedBoundaryAttrAt(_ src: Span<u8>, at i: usize, end: usize) -> bool {
-        i +% 16 <= end && (i +% 16 == end || !SynthCore.isIdentByte(src[i +% 16])) && SynthCore.matchAt(src, at: i, hi: end, b"@trustedBoundary")
-    }
+    private static fun isTrustedBoundaryAttrAt(_ src: Span<u8>, at i: usize, end: usize) -> bool { i +% 16 <= end && (i +% 16 == end || !SynthCore.isIdentByte(src[i +% 16])) && SynthCore.matchAt(src, at: i, hi: end, b"@trustedBoundary") }
     private static fun isCompilerOnlyAttrAt(_ src: Span<u8>, at i: usize, end: usize) -> bool {
         if DriverDerive.isTrustedBoundaryAttrAt(src, at: i, end: end) { return true }
-        if i +% 5 <= end && (i +% 5 == end || !SynthCore.isIdentByte(src[i +% 5]))
-            && (SynthCore.matchAt(src, at: i, hi: end, b"@repr") || SynthCore.matchAt(src, at: i, hi: end, b"@bits")) { return true }
-        if i +% 7 > end { return false }
-        (i +% 7 == end || !SynthCore.isIdentByte(src[i +% 7]))
-            && (SynthCore.matchAt(src, at: i, hi: end, b"@inline") || SynthCore.matchAt(src, at: i, hi: end, b"@budget") || SynthCore.matchAt(src, at: i, hi: end, b"@target"))
+        if i +% 5 <= end && (i +% 5 == end || !SynthCore.isIdentByte(src[i +% 5])) && (SynthCore.matchAt(src, at: i, hi: end, b"@repr") || SynthCore.matchAt(src, at: i, hi: end, b"@bits")) { return true }
+        i +% 7 <= end && (i +% 7 == end || !SynthCore.isIdentByte(src[i +% 7])) && (SynthCore.matchAt(src, at: i, hi: end, b"@inline") || SynthCore.matchAt(src, at: i, hi: end, b"@budget") || SynthCore.matchAt(src, at: i, hi: end, b"@target"))
     }
     private static fun matchesCodableOrObsAt(_ src: Span<u8>, at ts: usize, end: usize) -> bool {
         let c: u8 = src[ts]
@@ -124,9 +120,10 @@ pub struct DriverDerive {
     private static fun matchesExpandPunctAt(_ src: Span<u8>, at i: usize, off: usize, end: usize) -> bool {
         let b: u8 = src[i]
         if b == '#' { return SynthCore.matchAt(src, at: i, hi: end, b"#assert(") || SynthCore.matchAt(src, at: i, hi: end, b"#macro") }
-        if b == '{' { return ExprSugarSynth.matchesBraceSugarAt(src, at: i, off: off, end: end) }
-        if b == '=' { return SynthCore.matchAt(src, at: i, hi: end, b"= [") || SynthCore.matchAt(src, at: i, hi: end, b"=[") }
-        b == '(' && (SynthCore.matchAt(src, at: i, hi: end, b"(switch ") || SynthCore.matchAt(src, at: i, hi: end, b"(do {"))
+        if b == '{' { return ExprSugarSynth.matchesBraceSugarAt(src, at: i, off: off, end: end) || ExprOpSynth.matchesTriggerAt(src, at: i, off: off, end: end) }
+        if b == '=' { return SynthCore.matchAt(src, at: i, hi: end, b"= [") || SynthCore.matchAt(src, at: i, hi: end, b"=[") || ExprOpSynth.matchesTriggerAt(src, at: i, off: off, end: end) }
+        if b == '(' { return SynthCore.matchAt(src, at: i, hi: end, b"(switch ") || SynthCore.matchAt(src, at: i, hi: end, b"(do {") }
+        ExprOpSynth.matchesTriggerAt(src, at: i, off: off, end: end)
     }
     private static fun matchesExpandAny(_ src: Span<u8>, at i: usize, off: usize, end: usize) -> bool {
         src[i] == 'a' && DriverDerive.isWordBefore(src, at: i, off: off) && i +% 4 < end && src[i +% 4] >= 'A' && src[i +% 4] <= 'Z' && SynthCore.matchAt(src, at: i, hi: end, b"any ")
@@ -317,6 +314,8 @@ pub struct DriverDerive {
     }
 
     private static fun expandSingleExprSugar(fi: usize, tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, genBuf: inout Span<u8>) {
+        let o0 = srcMeta[fi *% 2] as usize
+        if ExprOpSynth.containsOpOrTrailingSugar(srcPool, off: o0, len: srcMeta[fi *% 2 +% 1] as usize) { DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: ExprOpSynth.expandSource(srcPool[o0..(o0 +% (srcMeta[fi *% 2 +% 1] as usize))], &genBuf), &tail, &srcPool, &srcMeta) }
         let o = srcMeta[fi *% 2] as usize
         if ExprSugarSynth.containsExprSugar(srcPool, off: o, len: srcMeta[fi *% 2 +% 1] as usize) { DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: ExprSugarSynth.expandSource(srcPool[o..(o +% (srcMeta[fi *% 2 +% 1] as usize))], &genBuf), &tail, &srcPool, &srcMeta) }
     }

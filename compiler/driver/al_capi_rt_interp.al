@@ -133,6 +133,16 @@ pub struct DriverCapiRtInterp {
         let _rb: u64 = DriverCapiRtCore.c2(api[55], b, DriverCapiRtCore.c6(api[57], b, byTy, byFn, ca.rawPtr as u64, 3, empty))
     }
 
+    private static fun clampSnprintfLen(_ api: Span<u64>, _ ct: Span<u64>, n32: u64, maxLen: u64) -> u64 {
+        let empty: u64 = ""
+        let b: u64 = ct[19]
+        let pos: u64 = DriverCapiRtCore.c5(api[45], b, 38, n32, DriverCapiRtCore.c3(api[24], ct[4], 0, 0), empty)
+        let n64: u64 = DriverCapiRtCore.c5(api[61], b, pos, DriverCapiRtCore.c4(api[46], b, n32, ct[5], empty), DriverCapiRtCore.c3(api[24], ct[5], 0, 0), empty)
+        let maxC: u64 = DriverCapiRtCore.c3(api[24], ct[5], maxLen, 0)
+        let fits: u64 = DriverCapiRtCore.c5(api[45], b, 36, n64, maxC, empty)
+        DriverCapiRtCore.c5(api[61], b, fits, n64, maxC, empty)
+    }
+
     private static fun emitOneSnprintf(
         _ api: Span<u64>, _ ct: Span<u64>, name: Str, valTy: u64, fmtG: u64,
         snTy: u64, snFn: u64, byTy: u64, byFn: u64, szTy: u64
@@ -150,8 +160,7 @@ pub struct DriverCapiRtInterp {
         ca[2] = fmtG
         ca[3] = DriverCapiRtCore.c2(api[5], f, 1)
         let n32: u64 = DriverCapiRtCore.c6(api[57], b, snTy, snFn, ca.rawPtr as u64, 4, empty)
-        let pos: u64 = DriverCapiRtCore.c5(api[45], b, 38, n32, DriverCapiRtCore.c3(api[24], ct[4], 0, 0), empty)
-        let safeN: u64 = DriverCapiRtCore.c5(api[61], b, pos, DriverCapiRtCore.c4(api[46], b, n32, ct[5], empty), DriverCapiRtCore.c3(api[24], ct[5], 0, 0), empty)
+        let safeN: u64 = DriverCapiRtInterp.clampSnprintfLen(api, ct, n32: n32, maxLen: 63)
         ca[0] = DriverCapiRtCore.c2(api[5], f, 0)
         ca[1] = buf
         ca[2] = safeN
@@ -170,15 +179,15 @@ pub struct DriverCapiRtInterp {
         ps[1] = ct[25]
         ps[2] = ct[4]
         let f: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "__al_interp_f64_fixed", fty: DriverCapiRtCore.c4(api[13], ct[7], ps.rawPtr as u64, 3, 0))
-        let buf: u64 = DriverCapiRtCore.c4(api[32], b, ct[2], DriverCapiRtCore.c3(api[24], ct[5], 64, 0), empty)
+        // 384 B covers full IEEE-754 `-DBL_MAX` (~323 chars with `fixed: 12`) + NUL without truncation or stack OOB (BSOTA-44C F-01).
+        let buf: u64 = DriverCapiRtCore.c4(api[32], b, ct[2], DriverCapiRtCore.c3(api[24], ct[5], 384, 0), empty)
         ca[0] = buf
-        ca[1] = DriverCapiRtCore.c3(api[24], szTy, 64, 0)
+        ca[1] = DriverCapiRtCore.c3(api[24], szTy, 384, 0)
         ca[2] = fmtG
         ca[3] = DriverCapiRtCore.c2(api[5], f, 2)
         ca[4] = DriverCapiRtCore.c2(api[5], f, 1)
         let n32: u64 = DriverCapiRtCore.c6(api[57], b, snTy, snFn, ca.rawPtr as u64, 5, empty)
-        let pos: u64 = DriverCapiRtCore.c5(api[45], b, 38, n32, DriverCapiRtCore.c3(api[24], ct[4], 0, 0), empty)
-        let safeN: u64 = DriverCapiRtCore.c5(api[61], b, pos, DriverCapiRtCore.c4(api[46], b, n32, ct[5], empty), DriverCapiRtCore.c3(api[24], ct[5], 0, 0), empty)
+        let safeN: u64 = DriverCapiRtInterp.clampSnprintfLen(api, ct, n32: n32, maxLen: 383)
         ca[0] = DriverCapiRtCore.c2(api[5], f, 0)
         ca[1] = buf
         ca[2] = safeN

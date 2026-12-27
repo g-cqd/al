@@ -17,6 +17,7 @@ proven mod al.std.process.pipeline
 
 use al.std.bench.clock
 use al.std.collections.array
+use al.std.io.posix
 use al.std.process.command
 use al.std.process.posix
 use al.std.process.types
@@ -120,22 +121,45 @@ pub linear struct Pipeline {
         exePtr as Str
     }
 
+    private static fun hasStageEnvKey(base: u64, _ offsets: Array<usize>, start: usize, count: usize, key: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if base == 0 { return false }
+        for i in 0..count {
+            let p = (base +% (offsets[start +% i] as u64)) as *u8
+            var matched = true
+            for k in 0..key.count {
+                if unsafe { p[k] } != key[k] { matched = false
+                    break }
+            }
+            if matched && unsafe { p[key.count] } == '=' { return true }
+        }
+        false
+    }
+
     private fun fillStageEnvp(stage: usize, envpOut: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires envpOut.count >= 72 } {
         let m: usize = stage *% 7
         let envStart: usize = self.stageMeta[m +% 3]
         let envCnt: usize = self.stageMeta[m +% 4] <= 64 ? self.stageMeta[m +% 4] : 64
+        let base: u64 = self.bytes.asSubstring().address
         var pos: usize = 0
         if self.stageMeta[m +% 6] == 0 {
-            let p: Str = "PATH=/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin"
-            let lang: Str = "LANG=C.UTF-8"
-            let lc: Str = "LC_ALL=C.UTF-8"
-            envpOut[0] = p as u64
-            envpOut[1] = lang as u64
-            envpOut[2] = lc as u64
-            pos = 3
+            if !Pipeline.hasStageEnvKey(base: base, self.envOffsets, start: envStart, count: envCnt, b"PATH") {
+                let p: Str = "PATH=/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin"
+                envpOut[pos] = p as u64
+                pos +%= 1
+            }
+            if !Pipeline.hasStageEnvKey(base: base, self.envOffsets, start: envStart, count: envCnt, b"LANG") {
+                let lang: Str = "LANG=C.UTF-8"
+                envpOut[pos] = lang as u64
+                pos +%= 1
+            }
+            if !Pipeline.hasStageEnvKey(base: base, self.envOffsets, start: envStart, count: envCnt, b"LC_ALL") {
+                let lc: Str = "LC_ALL=C.UTF-8"
+                envpOut[pos] = lc as u64
+                pos +%= 1
+            }
         }
-        let base: u64 = self.bytes.asSubstring().address
         for i in 0..envCnt { envpOut[pos +% i] = base +% (self.envOffsets[envStart +% i] as u64) }
         envpOut[pos +% envCnt] = 0
     }
@@ -260,7 +284,11 @@ pub struct ProcessPipeline: Sendable {
                 rIdx +%= 1
                 continue
             }
-            if n == 0 { closed[0] = 1 }
+            if n == 0 { closed[0] = 1
+                break }
+            let err: i32 = Posix.lastErrno()
+            if err == Posix.eintrCode() { continue }
+            closed[0] = err == Posix.eagainCode() ? 2 : 1
             break
         }
     }
@@ -306,7 +334,8 @@ pub struct ProcessPipeline: Sendable {
         if fdBox[0] < 0 { return }
         var closed = Span<u8>(stack: 1)
         ProcessPipeline.drainFd(fdBox[0], maxBytes: maxBytes, &scratch, &dst, &trunc, &closed)
-        if closed[0] != 0 || (rev & (ProcessPosix.pollHup | ProcessPosix.pollErr | ProcessPosix.pollNval)) != 0 {
+        let hupErr: bool = (rev & (ProcessPosix.pollHup | ProcessPosix.pollErr)) != 0
+        if closed[0] == 1 || (rev & ProcessPosix.pollNval) != 0 || (hupErr && closed[0] != 0) {
             ProcessPosix.closeIfOpen(fdBox[0])
             fdBox[0] = -1
         }
@@ -357,6 +386,7 @@ pub struct ProcessPipeline: Sendable {
         outFd[0] = outReadFd
         errFd[0] = errReadFd
         var scratch = Span<u8>(heap: 65_536)
+        defer { scratch.deallocate() }
         var trunc = Span<u8>(stack: 1)
         var killSt = Span<u64>(stack: 3)
         var reaped = Span<u8>(stack: 16)

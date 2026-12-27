@@ -8,6 +8,7 @@
 /// ```
 proven mod al.std.io.dir
 
+use al.std.collections.array
 use al.std.core.protocols
 use al.std.io.file
 use al.std.io.path
@@ -39,7 +40,7 @@ extern "C" {
 extern "C" { fun clonefile(_ src: Str, _ dst: Str, _ flags: u32) -> i32 }
 @target(linux)
 extern "C" {
-    fun syscall(_ num: i64, _ a1: i64, _ a2: u64, _ a3: u64, _ a4: u64) -> i64
+    fun syscall(_ num: i64, _ a1: i64, _ a2: u64 = 0, _ a3: u64 = 0, _ a4: u64 = 0) -> i64
     fun copy_file_range(_ fdIn: i32, _ offIn: u64, _ fdOut: i32, _ offOut: u64, _ len: usize, _ flags: u32) -> i64
 }
 
@@ -109,8 +110,24 @@ pub linear struct Dir: Releasable {
         }
         self.openBeneathWalk(rel, flags: flags, mode: mode)
     }
-    private static fun prepSafeName(_ name: Span<u8>, out: inout Span<u8>) throws(IOError) spec { effects no_alloc, no_recursion } {
-        if !Path.isSafeRelative(name, len: name.count) || !Dir.copySegmentNul(name, lo: 0, hi: name.count, &out) { throw .openFailed }
+    private fun resolveParentAndLeaf(_ rel: Span<u8>, leafOut: inout Span<u8>, ownFdOut: inout Span<u8>) throws(IOError) -> i32
+    spec { effects io.fs, no_alloc, no_recursion; requires ownFdOut.count >= 1 } {
+        var end: usize = rel.count
+        while end > 0 && rel[end -% 1] == '/' limit 4096 { end -%= 1 }
+        if end == 0 || end >= 4095 || !Path.isSafeRelative(rel, len: end) { throw .openFailed }
+        var lastSlash: usize = end
+        for i in 0..end { if rel[i] == '/' { lastSlash = i } }
+        if lastSlash == end {
+            if !Dir.copySegmentNul(rel, lo: 0, hi: end, &leafOut) { throw .openFailed }
+            ownFdOut[0] = 0
+            return self.fd
+        }
+        let leafLo: usize = lastSlash +% 1
+        if !Dir.copySegmentNul(rel, lo: leafLo, hi: end, &leafOut) { throw .openFailed }
+        let pfd: i32 = self.openBeneathFd(rel[0..lastSlash], flags: Posix.oRdonly() | Posix.oDirectory(), mode: 0)
+        if pfd < 0 { throw .openFailed }
+        ownFdOut[0] = 1
+        pfd
     }
 
     /// Opens `path` as a capability-anchored directory (`O_RDONLY | O_DIRECTORY | O_CLOEXEC`).
@@ -141,34 +158,44 @@ pub linear struct Dir: Releasable {
         let f: File = try self.openFile(rel)
         try File.readAllFromFd(f.rawFileDescriptor, maxBytes: maxBytes)
     }
-    /// Creates a direct child directory `name` beneath `self`.
+    /// Creates a confined directory `name` beneath `self` (walks parent components with `O_NOFOLLOW`/`RESOLVE_BENEATH`).
     pub fun mkdir(_ name: Span<u8>, mode: u32 = 493) throws(IOError) spec { effects io.fs } {
-        var buf = Span<u8>(stack: 256)
-        try Dir.prepSafeName(name, &buf)
-        let rc: i32 = switch Target.os { case .macOS, .iOS, .linux { mkdirat(self.fd, buf.ptr, mode) } default { -1 } }
+        var leaf = Span<u8>(stack: 256)
+        var own = Span<u8>(stack: 1)
+        let pfd: i32 = try self.resolveParentAndLeaf(name, &leaf, &own)
+        defer { if own[0] != 0 { let _c: i32 = FS.rawClose(pfd) } }
+        let rc: i32 = switch Target.os { case .macOS, .iOS, .linux { mkdirat(pfd, leaf.ptr, mode) } default { -1 } }
         if rc != 0 { throw .writeFailed }
     }
-    /// Removes a direct child file/symlink beneath `self` via `unlinkat(self.fd, name, 0)`.
+    /// Removes a confined file/symlink `name` beneath `self` (blocks intermediate symlink escapes CWE-59!).
     pub fun removeFile(_ name: Span<u8>) throws(IOError) spec { effects io.fs } {
-        var buf = Span<u8>(stack: 256)
-        try Dir.prepSafeName(name, &buf)
-        let rc: i32 = switch Target.os { case .macOS, .iOS, .linux { unlinkat(self.fd, buf.ptr, 0) } default { -1 } }
+        var leaf = Span<u8>(stack: 256)
+        var own = Span<u8>(stack: 1)
+        let pfd: i32 = try self.resolveParentAndLeaf(name, &leaf, &own)
+        defer { if own[0] != 0 { let _c: i32 = FS.rawClose(pfd) } }
+        let rc: i32 = switch Target.os { case .macOS, .iOS, .linux { unlinkat(pfd, leaf.ptr, 0) } default { -1 } }
         if rc != 0 { throw .writeFailed }
     }
-    /// Removes an empty direct child directory beneath `self` via `unlinkat(self.fd, name, AT_REMOVEDIR)`.
+    /// Removes a confined empty directory `name` beneath `self` (blocks intermediate symlink escapes CWE-59!).
     pub fun removeDir(_ name: Span<u8>) throws(IOError) spec { effects io.fs } {
-        var buf = Span<u8>(stack: 256)
-        try Dir.prepSafeName(name, &buf)
-        let rc: i32 = switch Target.os { case .macOS, .iOS, .linux { unlinkat(self.fd, buf.ptr, Posix.atRemoveDir()) } default { -1 } }
+        var leaf = Span<u8>(stack: 256)
+        var own = Span<u8>(stack: 1)
+        let pfd: i32 = try self.resolveParentAndLeaf(name, &leaf, &own)
+        defer { if own[0] != 0 { let _c: i32 = FS.rawClose(pfd) } }
+        let rc: i32 = switch Target.os { case .macOS, .iOS, .linux { unlinkat(pfd, leaf.ptr, Posix.atRemoveDir()) } default { -1 } }
         if rc != 0 { throw .writeFailed }
     }
-    /// Atomically renames `from` to `to` within `self` via `renameat(2)`.
+    /// Atomically renames confined `from` to confined `to` within `self` (walks both parent chains with `O_NOFOLLOW`).
     pub fun rename(from: Span<u8>, to: Span<u8>) throws(IOError) spec { effects io.fs } {
-        var aBuf = Span<u8>(stack: 256)
-        var bBuf = Span<u8>(stack: 256)
-        try Dir.prepSafeName(from, &aBuf)
-        try Dir.prepSafeName(to, &bBuf)
-        let rc: i32 = switch Target.os { case .macOS, .iOS, .linux { renameat(self.fd, aBuf.ptr, self.fd, bBuf.ptr) } default { -1 } }
+        var aLeaf = Span<u8>(stack: 256)
+        var bLeaf = Span<u8>(stack: 256)
+        var ownA = Span<u8>(stack: 1)
+        var ownB = Span<u8>(stack: 1)
+        let pfdA: i32 = try self.resolveParentAndLeaf(from, &aLeaf, &ownA)
+        defer { if ownA[0] != 0 { let _cA: i32 = FS.rawClose(pfdA) } }
+        let pfdB: i32 = try self.resolveParentAndLeaf(to, &bLeaf, &ownB)
+        defer { if ownB[0] != 0 { let _cB: i32 = FS.rawClose(pfdB) } }
+        let rc: i32 = switch Target.os { case .macOS, .iOS, .linux { renameat(pfdA, aLeaf.ptr, pfdB, bLeaf.ptr) } default { -1 } }
         if rc != 0 { throw .writeFailed }
     }
 }
@@ -224,12 +251,11 @@ pub struct FS: Sendable {
         count
     }
 
-    private static fun markVisited(_ seen: inout Span<u64>, st: inout Span<usize>, dev: u64, ino: u64) -> bool spec { effects no_alloc, no_recursion } {
-        let cnt: usize = st[2]
-        for i in 0..cnt { if seen[i *% 2] == dev && seen[i *% 2 +% 1] == ino { return false } }
-        if cnt < 256 { seen[cnt *% 2] = dev
-            seen[cnt *% 2 +% 1] = ino
-            st[2] = cnt +% 1 }
+    private static fun markVisited(seen: inout Array<u64>, dev: u64, ino: u64) -> bool {
+        let cnt: usize = seen.count / 2
+        for i in 0..cnt { if seen.get(i *% 2) == dev && seen.get(i *% 2 +% 1) == ino { return false } }
+        seen.append(dev)
+        seen.append(ino)
         true
     }
     private static fun joinWalkChild(_ root: Str, _ rel: Span<u8>, _ name: Span<u8>, nameLen: usize, fullOut: inout Span<u8>, relOut: inout Span<u8>) -> usize spec { effects no_alloc, no_recursion } {
@@ -263,7 +289,7 @@ pub struct FS: Sendable {
         var stBuf = Span<u8>(stack: 192)
         FS.rawLstat(fullPath, &stBuf) == 0 && Posix.statIsDir(stBuf) && !Posix.statIsSymlink(stBuf)
     }
-    private static fun walkScanDir(root: Str, _ relSlice: Span<u8>, dirp: u64, _ cfg: Span<usize>, _ pattern: Span<u8>, outPaths: inout String, qText: inout String, qMeta: inout Span<usize>, st: inout Span<usize>) spec { effects io.fs } {
+    private static fun walkScanDir(root: Str, _ relSlice: Span<u8>, dirp: u64, _ cfg: Span<usize>, _ pattern: Span<u8>, outPaths: inout String, qText: inout String, qMeta: inout Array<usize>, st: inout Span<usize>) spec { effects io.fs } {
         var nameBuf = Span<u8>(stack: 512)
         var fullChild = Span<u8>(stack: 4096)
         var relChild = Span<u8>(stack: 4096)
@@ -274,12 +300,12 @@ pub struct FS: Sendable {
             if nLen == 0 || FS.isDotName(nameBuf, len: nLen) { continue }
             let rLen: usize = FS.joinWalkChild(root, relSlice, nameBuf, nameLen: nLen, &fullChild, &relChild)
             if rLen == 0 { continue }
-            if FS.isEntryRealDir(ent, fullChild.ptr) && cfg[0] < cfg[1] && st[1] < 512 {
+            if FS.isEntryRealDir(ent, fullChild.ptr) && cfg[0] < cfg[1] {
                 let qStart: usize = qText.count
                 qText.appendBytes(relChild[0..rLen])
-                qMeta[st[1] *% 3] = qStart
-                qMeta[st[1] *% 3 +% 1] = rLen
-                qMeta[st[1] *% 3 +% 2] = cfg[0] +% 1
+                qMeta.append(qStart)
+                qMeta.append(rLen)
+                qMeta.append(cfg[0] +% 1)
                 st[1] +%= 1
             }
             if pattern.count == 0 || (pattern.count <= 256 && GlobMatcher.matches(pattern, patLen: pattern.count, relChild, textLen: rLen)) {
@@ -289,7 +315,7 @@ pub struct FS: Sendable {
             }
         }
     }
-    private static fun openWalkDirIfUnvisited(root: Str, _ relSlice: Span<u8>, seen: inout Span<u64>, st: inout Span<usize>) -> u64 spec { effects io.fs, no_alloc, no_recursion } {
+    private static fun openWalkDirIfUnvisited(root: Str, _ relSlice: Span<u8>, seen: inout Array<u64>) -> u64 spec { effects io.fs } {
         var dirPath = Span<u8>(stack: 4096)
         var tmpRel = Span<u8>(stack: 4096)
         let _ign: usize = relSlice.count > 0 ? FS.joinWalkChild(root, relSlice[0..0], relSlice, nameLen: relSlice.count, &dirPath, &tmpRel) : 0
@@ -299,7 +325,7 @@ pub struct FS: Sendable {
         let fd: i32 = FS.rawOpen(relSlice.count > 0 ? dirPath.ptr : root, flags, 0)
         if fd < 0 { return 0 }
         var stBuf = Span<u8>(stack: 192)
-        if FS.rawFstat(fd, &stBuf) != 0 || !FS.markVisited(&seen, &st, dev: Posix.statDev(stBuf), ino: Posix.statIno(stBuf)) {
+        if FS.rawFstat(fd, &stBuf) != 0 || !FS.markVisited(&seen, dev: Posix.statDev(stBuf), ino: Posix.statIno(stBuf)) {
             let _c0: i32 = FS.rawClose(fd)
             return 0
         }
@@ -308,28 +334,35 @@ pub struct FS: Sendable {
         dirp
     }
 
-    /// Iterative, zero-recursion, symlink-cycle-safe directory walker with `maxDepth`, `maxEntries`,
-    /// `(dev, ino)` cycle guard, and unified `GlobMatcher` pattern filtering (empty pattern matches all).
+    /// Iterative, zero-recursion, symlink-cycle-safe directory walker with unbounded dynamic `Array` queue + `(dev, ino)`
+    /// cycle guard, symlink-safe root resolution (supports macOS `/tmp`), and unified `GlobMatcher` filtering.
     pub static fun walk(root: Str, pattern: Span<u8>, outPaths: inout String, maxDepth: usize = 64, maxEntries: usize = 65_536) throws(IOError) -> usize spec { effects io.fs } {
-        var stBuf = Span<u8>(stack: 192)
-        if FS.rawLstat(root, &stBuf) != 0 || !Posix.statIsDir(stBuf) { throw .openFailed }
+        let rootProbe: i32 = FS.rawOpen(root, Posix.oRdonly() | Posix.oDirectory() | Posix.oCloexec(), 0)
+        if rootProbe < 0 { throw .openFailed }
+        let _rc0: i32 = FS.rawClose(rootProbe)
         var qText = String(capacity: 256)
-        var qMeta = Span<usize>(stack: 1536)
+        var qMeta = Array<usize>()
+        var seen = Array<u64>()
+        defer { qText.release() }
+        defer { qMeta.release() }
+        defer { seen.release() }
+        qMeta.append(0)
+        qMeta.append(0)
+        qMeta.append(0)
         var st = Span<usize>(stack: 4)
-        var seen = Span<u64>(stack: 512)
         var cfg = Span<usize>(stack: 3)
         cfg[1] = maxDepth
         cfg[2] = maxEntries
         st[1] = 1
-        while st[0] < st[1] && st[3] < maxEntries limit 512 {
+        while st[0] < st[1] && st[3] < maxEntries limit 1_048_576 {
             let idx: usize = st[0]
             st[0] +%= 1
-            let off: usize = qMeta[idx *% 3]
-            let len: usize = qMeta[idx *% 3 +% 1]
-            cfg[0] = qMeta[idx *% 3 +% 2]
+            let off: usize = qMeta.get(idx *% 3)
+            let len: usize = qMeta.get(idx *% 3 +% 1)
+            cfg[0] = qMeta.get(idx *% 3 +% 2)
             let allBytes: Span<u8> = qText.asSpan()
             let relSlice: Span<u8> = len > 0 ? allBytes[off..(off +% len)] : allBytes[0..0]
-            let dirp: u64 = FS.openWalkDirIfUnvisited(root: root, relSlice, &seen, &st)
+            let dirp: u64 = FS.openWalkDirIfUnvisited(root: root, relSlice, &seen)
             if dirp != 0 {
                 FS.walkScanDir(root: root, relSlice, dirp: dirp, cfg, pattern, &outPaths, &qText, &qMeta, &st)
                 let _cd: i32 = FS.rawClosedir(dirp)
@@ -436,8 +469,10 @@ suite "std.io.dir — Capability Dir & Zero-Copy FS" {
         try FS.copyFile(from: "/tmp/al-dir-self-test/sub/hello.txt", to: "/tmp/al-dir-self-test/copied.txt")
         expect((try root.readText("copied.txt")).asSubstring() == "world-copy")
         var names = String(capacity: 64)
+        defer { names.release() }
         expect(try FS.listDir(base, &names) >= 2)
         var walked = String(capacity: 128)
+        defer { walked.release() }
         expect(try FS.walk(base, pattern: "**/*.txt", &walked) == 2)
         try root.removeFile("copied.txt")
         try FS.remove("/tmp/al-dir-self-test/sub/hello.txt")

@@ -68,7 +68,7 @@ rm -rf -- "${OUT_DIR:?}/${STAGE_NAME:?}" "${OUT_DIR:?}/${STAGE_NAME:?}.tar.gz"
 mkdir -p -- "$OUT_DIR/$STAGE_NAME/bin" "$OUT_DIR/$STAGE_NAME/share/al"
 cp -- build/al "$OUT_DIR/$STAGE_NAME/bin/al"
 cp -- build/al-bench "$OUT_DIR/$STAGE_NAME/bin/al-bench"
-chmod 755 -- "$OUT_DIR/$STAGE_NAME/bin/al" "$OUT_DIR/$STAGE_NAME/bin/al-bench"
+chmod 755 "$OUT_DIR/$STAGE_NAME/bin/al" "$OUT_DIR/$STAGE_NAME/bin/al-bench"
 cp -R -- std "$OUT_DIR/$STAGE_NAME/share/al/std"
 cp -- LICENSE README.md CHANGELOG.md install.sh "$OUT_DIR/$STAGE_NAME/"
 

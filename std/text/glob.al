@@ -192,8 +192,7 @@ pub struct GlobMatcher: Sendable {
         st[4] = patEnd +% 1
         st[5] = 0
         st[6] = 0
-        let rawBound: usize = (patEnd -% patStart +% 2) *% (textLen +% 2) +% 16
-        let stepLimit: usize = rawBound < 262_144 ? rawBound : 262_144
+        let stepLimit: usize = (patEnd -% patStart +% 2) *% (textLen +% 2) +% 16
         for _ in 0..stepLimit invariant st[0] <= patEnd && st[1] <= textLen {
             if !GlobMatcher.stepMatch(pat, patStart: patStart, patEnd: patEnd, text, textLen: textLen, &st) {
                 break
@@ -202,16 +201,17 @@ pub struct GlobMatcher: Sendable {
         GlobMatcher.skipTrailingStars(pat, from: st[0], patEnd: patEnd) == patEnd && st[1] == textLen
     }
 
-    private static fun findBrace(_ pat: Span<u8>, patLen: usize, out: inout Span<usize>) -> bool
+    private static fun findBrace(_ pat: Span<u8>, patStart: usize, patLen: usize, out: inout Span<usize>) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires patLen <= pat.count && patLen <= 65_536 && out.count >= 2
+        requires patStart +% patLen <= pat.count && patLen <= 256 && out.count >= 2
     } {
         var open: usize = patLen
         for i in 0..patLen {
-            if pat[i] == '{' && open == patLen {
+            let ch: u8 = pat[patStart +% i]
+            if ch == '{' && open == patLen {
                 open = i
-            } else if pat[i] == '}' && open < patLen {
+            } else if ch == '}' && open < patLen {
                 out[0] = open
                 out[1] = i
                 return true
@@ -220,46 +220,99 @@ pub struct GlobMatcher: Sendable {
         false
     }
 
-    private static fun testBraceAlt(
-        _ pat: Span<u8>, patLen: usize, open: usize, close: usize, altStart: usize, altEnd: usize,
-        _ text: Span<u8>, textLen: usize
-    ) -> bool
+    private static fun pushExpandedAlt(
+        _ src: Span<u8>, srcBase: usize, srcLen: usize, open: usize, close: usize, altStart: usize, altEnd: usize,
+        dst: inout Span<u8>, dstLens: inout Span<usize>, dstCnt: inout Span<usize>
+    )
     spec {
         effects no_alloc, no_recursion
-        requires open < altStart && altStart <= altEnd && altEnd <= close && close < patLen && patLen <= pat.count && patLen <= 256
-        requires textLen <= text.count && textLen <= 65_536
+        requires srcBase +% srcLen <= src.count && open < altStart && altStart <= altEnd && altEnd <= close && close < srcLen
+        requires dst.count >= 16_384 && dstLens.count >= 64 && dstCnt.count >= 1
     } {
-        let tailLen: usize = patLen -% (close +% 1)
+        let slot: usize = dstCnt[0]
+        if slot >= 64 { return }
+        let tailLen: usize = srcLen -% (close +% 1)
         let altLen: usize = altEnd -% altStart
         let total: usize = open +% altLen +% tailLen
-        if total > 256 { return false }
-        var expanded = Span<u8>(stack: 256)
-        for k in 0..open { expanded[k] = pat[k] }
-        for k in 0..altLen { expanded[open +% k] = pat[altStart +% k] }
-        for k in 0..tailLen { expanded[open +% altLen +% k] = pat[close +% 1 +% k] }
-        GlobMatcher.matchCore(expanded, patStart: 0, patEnd: total, text, textLen: textLen)
+        if total > 256 { return }
+        let outBase: usize = slot *% 256
+        for k in 0..open { dst[outBase +% k] = src[srcBase +% k] }
+        for k in 0..altLen { dst[outBase +% open +% k] = src[srcBase +% altStart +% k] }
+        for k in 0..tailLen { dst[outBase +% open +% altLen +% k] = src[srcBase +% close +% 1 +% k] }
+        dstLens[slot] = total
+        dstCnt[0] = slot +% 1
+    }
+
+    private static fun expandOneRound(
+        _ cur: Span<u8>, _ curLens: Span<usize>, curCnt: usize,
+        nxt: inout Span<u8>, nxtLens: inout Span<usize>, nxtCnt: inout Span<usize>,
+        _ text: Span<u8>, textLen: usize
+    ) -> i32
+    spec {
+        effects no_alloc, no_recursion
+        requires cur.count >= 16_384 && curLens.count >= 64 && curCnt <= 64
+        requires nxt.count >= 16_384 && nxtLens.count >= 64 && nxtCnt.count >= 1
+        requires textLen <= text.count && textLen <= 65_536
+    } {
+        nxtCnt[0] = 0
+        var br = Span<usize>(stack: 2)
+        for p in 0..curCnt {
+            let base: usize = p *% 256
+            let plen: usize = curLens[p]
+            if !GlobMatcher.findBrace(cur, patStart: base, patLen: plen, &br) {
+                if GlobMatcher.matchCore(cur, patStart: base, patEnd: base +% plen, text, textLen: textLen) { return 1 }
+                continue
+            }
+            let open: usize = br[0]
+            let close: usize = br[1]
+            var altStart: usize = open +% 1
+            for i in (open +% 1)..(close +% 1) {
+                if i == close || cur[base +% i] == ',' {
+                    GlobMatcher.pushExpandedAlt(cur, srcBase: base, srcLen: plen, open: open, close: close, altStart: altStart, altEnd: i, &nxt, &nxtLens, &nxtCnt)
+                    altStart = i +% 1
+                }
+            }
+        }
+        0
     }
 
     /// Matches `text[0..textLen)` against glob pattern `pat[0..patLen)` supporting `*` (no `/`),
-    /// `**` / `**/` (zero or more segments), `?`, `[a-z]`/`[!a-z]`, and `{a,b,c}` brace alternation.
+    /// `**` / `**/` (zero or more segments), `?`, `[a-z]`/`[!a-z]`, and multi-brace `{a,b}_{c,d}` alternation
+    /// (bounded up to 4 brace groups / 64 combinations, zero recursion, `no_alloc`, ReDoS-proof).
     pub static fun matches(_ pat: Span<u8>, patLen: usize, _ text: Span<u8>, textLen: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires patLen <= pat.count && patLen <= 256 && textLen <= text.count && textLen <= 65_536
     } {
         var br = Span<usize>(stack: 2)
-        if !GlobMatcher.findBrace(pat, patLen: patLen, &br) {
+        if !GlobMatcher.findBrace(pat, patStart: 0, patLen: patLen, &br) {
             return GlobMatcher.matchCore(pat, patStart: 0, patEnd: patLen, text, textLen: textLen)
         }
-        let open: usize = br[0]
-        let close: usize = br[1]
-        var altStart: usize = open +% 1
-        for i in (open +% 1)..(close +% 1) {
-            if i == close || pat[i] == ',' {
-                if GlobMatcher.testBraceAlt(pat, patLen: patLen, open: open, close: close, altStart: altStart, altEnd: i, text, textLen: textLen) {
-                    return true
-                }
-                altStart = i +% 1
+        var cur = Span<u8>(stack: 16_384)
+        var nxt = Span<u8>(stack: 16_384)
+        var curLens = Span<usize>(stack: 64)
+        var nxtLens = Span<usize>(stack: 64)
+        var nxtCnt = Span<usize>(stack: 1)
+        for k in 0..patLen { cur[k] = pat[k] }
+        curLens[0] = patLen
+        var curCnt: usize = 1
+        for _ in 0..4 {
+            if curCnt == 0 { return false }
+            if GlobMatcher.expandOneRound(cur, curLens, curCnt: curCnt, &nxt, &nxtLens, &nxtCnt, text, textLen: textLen) != 0 {
+                return true
+            }
+            curCnt = nxtCnt[0]
+            for p in 0..curCnt {
+                let len: usize = nxtLens[p]
+                curLens[p] = len
+                let base: usize = p *% 256
+                for k in 0..len { cur[base +% k] = nxt[base +% k] }
+            }
+        }
+        for p in 0..curCnt {
+            let base: usize = p *% 256
+            if GlobMatcher.matchCore(cur, patStart: base, patEnd: base +% curLens[p], text, textLen: textLen) {
+                return true
             }
         }
         false

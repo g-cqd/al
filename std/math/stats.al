@@ -12,6 +12,8 @@
 /// ```
 proven mod al.std.math.stats
 
+use al.std.math.random
+
 /// Controls how statistical kernels handle `NaN` and `+-Inf` values.
 pub enum NanPolicy: u32 {
     /// Ignore non-finite values and compute over the finite subset (default).
@@ -34,41 +36,35 @@ pub struct WelfordState: Equatable, Sendable {
     pub let valid: bool
 
     /// Creates an empty valid accumulator (`count == 0`).
-    pub init()
-    spec { effects no_alloc, no_recursion } {
-        WelfordState(count: 0, mean: 0.0, m2: 0.0, scale: 1.0, valid: true)
-    }
+    pub init() spec { effects no_alloc, no_recursion } { WelfordState(count: 0, mean: 0.0, m2: 0.0, scale: 1.0, valid: true) }
 
     /// Bessel-corrected sample variance (`(m2 / (n - 1)) * scale^2`, or `0.0` when `n < 2`).
-    pub var variance: f64 {
-        self.count > 1 ? ((self.m2 / ((self.count -% 1) as f64)) * self.scale * self.scale) : 0.0
-    }
-
+    pub var variance: f64 { self.count > 1 ? ((self.m2 / ((self.count -% 1) as f64)) * self.scale * self.scale) : 0.0 }
     /// Population variance (`(m2 / n) * scale^2`, or `0.0` when `n == 0`).
-    pub var populationVariance: f64 {
-        self.count > 0 ? ((self.m2 / (self.count as f64)) * self.scale * self.scale) : 0.0
-    }
-
+    pub var populationVariance: f64 { self.count > 0 ? ((self.m2 / (self.count as f64)) * self.scale * self.scale) : 0.0 }
     /// Bessel-corrected sample standard deviation (`sqrt(m2 / (n - 1)) * scale`, overflow-safe up to `1e307`).
-    pub var stddev: f64 {
-        self.count > 1 && self.m2 > 0.0 ? (Math.sqrt64(self.m2 / ((self.count -% 1) as f64)) * self.scale) : 0.0
-    }
-
+    pub var stddev: f64 { self.count > 1 && self.m2 > 0.0 ? (Math.sqrt64(self.m2 / ((self.count -% 1) as f64)) * self.scale) : 0.0 }
     /// Population standard deviation (`sqrt(m2 / n) * scale`, overflow-safe up to `1e307`).
-    pub var populationStddev: f64 {
-        self.count > 0 && self.m2 > 0.0 ? (Math.sqrt64(self.m2 / (self.count as f64)) * self.scale) : 0.0
-    }
+    pub var populationStddev: f64 { self.count > 0 && self.m2 > 0.0 ? (Math.sqrt64(self.m2 / (self.count as f64)) * self.scale) : 0.0 }
 
-    /// Returns updated accumulator incorporating finite sample `x` (Welford 1962).
+    /// Returns updated accumulator incorporating finite sample `x` (Welford 1962, dynamic rescaling for `> 1e150` inputs).
     pub fun updated(_ x: f64) -> WelfordState
     spec { effects no_alloc, no_recursion } {
         if !self.valid || !Stats.isFinite(x) { return self }
+        let ax: f64 = Math.abs64(x)
+        var s: f64 = self.scale
+        var m2Cur: f64 = self.m2
+        if ax > 1.0e150 * s {
+            let ratio: f64 = s / ax
+            m2Cur = m2Cur * ratio * ratio
+            s = ax
+        }
         let n: usize = self.count +% 1
         let nf = n as f64
-        let d1: f64 = x - self.mean
-        let nextMean: f64 = self.mean + (d1 / nf)
-        let d2: f64 = x - nextMean
-        WelfordState(count: n, mean: nextMean, m2: self.m2 + (d1 / self.scale) * (d2 / self.scale), scale: self.scale, valid: true)
+        let d1S: f64 = (x / s) - (self.mean / s)
+        let nextMean: f64 = self.mean + (d1S / nf) * s
+        let d2S: f64 = (x / s) - (nextMean / s)
+        WelfordState(count: n, mean: nextMean, m2: m2Cur + d1S * d2S, scale: s, valid: true)
     }
 
     /// Merges two independent accumulators via Chan-Golub-LeVeque (1979/1983) pairwise formula.
@@ -92,29 +88,19 @@ pub struct WelfordState: Equatable, Sendable {
 
 /// Ordinary least-squares (OLS) simple linear regression (`y = intercept + slope * x`).
 pub struct LinearRegression: Equatable, Sendable {
-    /// Number of finite `(x, y)` pairs included.
     pub let count: usize
-    /// Fitted slope (`cov(x, y) / var(x)`).
     pub let slope: f64
-    /// Fitted intercept (`mean(y) - slope * mean(x)`).
     pub let intercept: f64
-    /// Coefficient of determination (`R^2` in `[0.0, 1.0]`).
     pub let rSquared: f64
-    /// `true` iff `count >= 2` and `x` had strictly positive variance.
     pub let valid: bool
 }
 
 /// Two-sample unequal-variance Welch's `t`-test result with Welch-Satterthwaite degrees of freedom.
 pub struct WelchTTest: Equatable, Sendable {
-    /// Welch `t` statistic (`(meanX - meanY) / standardError`).
     pub let tStatistic: f64
-    /// Welch-Satterthwaite approximate degrees of freedom.
     pub let degreesOfFreedom: f64
-    /// Difference in sample means (`meanX - meanY`).
     pub let meanDiff: f64
-    /// Standard error of the difference (`sqrt(varX / nX + varY / nY)`).
     pub let standardError: f64
-    /// `true` iff both samples had `n >= 2` and strictly positive combined standard error.
     pub let valid: bool
 }
 
@@ -145,13 +131,11 @@ pub struct Stats: Sendable {
     pub static fun isFinite(_ x: f64) -> bool
     spec { effects no_alloc, no_recursion } { (x - x) == 0.0 }
 
-    /// Deterministic SplitMix64 step advancing `state` and returning an avalanched `u64`.
+    /// Deterministic SplitMix64 step advancing `state` and returning an avalanched `u64` (delegates to `SplitMix64`).
     pub static fun nextRandom(state: inout u64) -> u64
     spec { effects no_alloc, no_recursion } {
-        state +%= 0x9E3779B97F4A7C15
-        let z1: u64 = (state ^ (state >> 30)) *% 0xBF58476D1CE4E5B9
-        let z2: u64 = (z1 ^ (z1 >> 27)) *% 0x94D049BB133111EB
-        z2 ^ (z2 >> 31)
+        state = SplitMix64.step(state)
+        SplitMix64.mix(state)
     }
 
     /// Strict weak total ordering on IEEE-754 `f64` placing all `NaN`s strictly after finite/`+Inf` values.
@@ -200,7 +184,8 @@ pub struct Stats: Sendable {
         }
     }
 
-    /// Computes Hyndman-Fan R-7 linear-interpolated quantile `q` (`0.0..=1.0`) from sorted finite `sorted[0..count)`.
+    /// Computes Hyndman-Fan R-7 linear-interpolated quantile `q` (`0.0..=1.0`) from sorted finite `sorted[0..count)`
+    /// using overflow-free convex combination `(1 - frac) * lo + frac * hi`.
     pub static fun quantileSorted(_ sorted: Span<f64>, count: usize, q: f64) -> f64
     spec { effects no_alloc, no_recursion; requires count <= sorted.count } {
         if count == 0 || !Stats.isFinite(q) { return 0.0 }
@@ -210,7 +195,7 @@ pub struct Stats: Sendable {
         let lo = pos as usize
         let hi: usize = (lo +% 1) < count ? (lo +% 1) : (count -% 1)
         let frac: f64 = pos - (lo as f64)
-        sorted[lo] + frac * (sorted[hi] - sorted[lo])
+        (1.0 - frac) * sorted[lo] + frac * sorted[hi]
     }
 
     /// Copies finite values from `samples[0..count)` into `out`, returning finite count or `-1` on `.failOnNonFinite`.
@@ -272,9 +257,20 @@ pub struct Stats: Sendable {
         total.merged(chunk)
     }
 
-    /// Accumulates 1-pass centered bivariate moments into `out[0..6)` = `[n, mx, my, m2x, m2y, cxy]`.
+    /// Accumulates scaled centered bivariate moments into `out[0..8)` = `[n, mx, my, m2xS, m2yS, cxyS, sx, sy]`.
     private static fun bivariateMoments(_ xs: Span<f64>, _ ys: Span<f64>, count: usize, out: inout Span<f64>)
-    spec { effects no_alloc, no_recursion; requires count <= xs.count && count <= ys.count && out.count >= 6 } {
+    spec { effects no_alloc, no_recursion; requires count <= xs.count && count <= ys.count && out.count >= 8 } {
+        var maxX: f64 = 0.0
+        var maxY: f64 = 0.0
+        for i in 0..count {
+            let x: f64 = xs[i]
+            let y: f64 = ys[i]
+            if !Stats.isFinite(x) || !Stats.isFinite(y) { continue }
+            if Math.abs64(x) > maxX { maxX = Math.abs64(x) }
+            if Math.abs64(y) > maxY { maxY = Math.abs64(y) }
+        }
+        let sx: f64 = maxX > 1.0e150 ? maxX : 1.0
+        let sy: f64 = maxY > 1.0e150 ? maxY : 1.0
         var n: usize = 0
         var mx: f64 = 0.0
         var my: f64 = 0.0
@@ -287,54 +283,59 @@ pub struct Stats: Sendable {
             if !Stats.isFinite(x) || !Stats.isFinite(y) { continue }
             n +%= 1
             let nf = n as f64
-            let dx: f64 = x - mx
-            let dy: f64 = y - my
+            let xS: f64 = x / sx
+            let yS: f64 = y / sy
+            let dx: f64 = xS - mx
+            let dy: f64 = yS - my
             mx += dx / nf
             my += dy / nf
-            m2x += dx * (x - mx)
-            m2y += dy * (y - my)
-            cxy += dx * (y - my)
+            m2x += dx * (xS - mx)
+            m2y += dy * (yS - my)
+            cxy += dx * (yS - my)
         }
         out[0] = n as f64
-        out[1] = mx
-        out[2] = my
+        out[1] = mx * sx
+        out[2] = my * sy
         out[3] = m2x
         out[4] = m2y
         out[5] = cxy
+        out[6] = sx
+        out[7] = sy
     }
 
-    /// Computes Bessel-corrected sample covariance over finite pairs `(xs[i], ys[i])` via 1-pass Welford co-moment.
+    /// Computes Bessel-corrected sample covariance over finite pairs `(xs[i], ys[i])` via scaled Welford co-moment.
     pub static fun covariance(_ xs: Span<f64>, _ ys: Span<f64>, count: usize) -> f64
     spec { effects no_alloc, no_recursion; requires count <= xs.count && count <= ys.count } {
-        var m = Span<f64>(stack: 6)
+        var m = Span<f64>(stack: 8)
         Stats.bivariateMoments(xs, ys, count: count, &m)
-        m[0] > 1.0 ? (m[5] / (m[0] - 1.0)) : 0.0
+        m[0] > 1.0 ? ((m[5] / (m[0] - 1.0)) * m[6] * m[7]) : 0.0
     }
 
-    /// Computes Pearson product-moment correlation `r` in `[-1.0, 1.0]` (`0.0` on `< 2` pairs or zero variance).
+    /// Computes Pearson product-moment correlation `r` in `[-1.0, 1.0]` (`0.0` on `< 2` pairs or zero variance, overflow-safe up to `1e307`).
     pub static fun pearson(_ xs: Span<f64>, _ ys: Span<f64>, count: usize) -> f64
     spec { effects no_alloc, no_recursion; requires count <= xs.count && count <= ys.count } {
-        var m = Span<f64>(stack: 6)
+        var m = Span<f64>(stack: 8)
         Stats.bivariateMoments(xs, ys, count: count, &m)
         if m[0] < 2.0 || m[3] <= 0.0 || m[4] <= 0.0 { return 0.0 }
-        let r: f64 = m[5] / Math.sqrt64(m[3] * m[4])
-        r < -1.0 ? -1.0 : (r > 1.0 ? 1.0 : r)
+        let r: f64 = m[5] / (Math.sqrt64(m[3]) * Math.sqrt64(m[4]))
+        !Stats.isFinite(r) ? 0.0 : (r < -1.0 ? -1.0 : (r > 1.0 ? 1.0 : r))
     }
 
-    /// Fits simple OLS linear regression `y = intercept + slope * x` over finite pairs using 1-pass centered moments.
+    /// Fits simple OLS linear regression `y = intercept + slope * x` over finite pairs using scaled centered moments.
     pub static fun linearRegression(_ xs: Span<f64>, _ ys: Span<f64>, count: usize) -> LinearRegression
     spec { effects no_alloc, no_recursion; requires count <= xs.count && count <= ys.count } {
-        var m = Span<f64>(stack: 6)
+        var m = Span<f64>(stack: 8)
         Stats.bivariateMoments(xs, ys, count: count, &m)
         let n = m[0] as usize
         if n < 2 || m[3] <= 0.0 {
             return LinearRegression(count: n, slope: 0.0, intercept: 0.0, rSquared: 0.0, valid: false)
         }
-        let slope: f64 = m[5] / m[3]
+        let slope: f64 = (m[5] / m[3]) * (m[7] / m[6])
         let intercept: f64 = m[2] - slope * m[1]
-        let r2Raw: f64 = m[4] > 0.0 ? ((m[5] * m[5]) / (m[3] * m[4])) : 1.0
-        let r2: f64 = r2Raw < 0.0 ? 0.0 : (r2Raw > 1.0 ? 1.0 : r2Raw)
-        LinearRegression(count: n, slope: slope, intercept: intercept, rSquared: r2, valid: true)
+        let r2Raw: f64 = m[4] > 0.0 ? ((m[5] / m[3]) * (m[5] / m[4])) : 1.0
+        let r2: f64 = !Stats.isFinite(r2Raw) ? 0.0 : (r2Raw < 0.0 ? 0.0 : (r2Raw > 1.0 ? 1.0 : r2Raw))
+        let ok: bool = Stats.isFinite(slope) && Stats.isFinite(intercept)
+        LinearRegression(count: n, slope: ok ? slope : 0.0, intercept: ok ? intercept : 0.0, rSquared: ok ? r2 : 0.0, valid: ok)
     }
 
     /// Computes two-sample unequal-variance Welch's `t`-test and Welch-Satterthwaite degrees of freedom.
@@ -406,10 +407,10 @@ pub struct Stats: Sendable {
         var bootMedians = Span<f64>(heap: b)
         defer { draw.deallocate() }
         defer { bootMedians.deallocate() }
-        var rng: u64 = seed == 0 ? 0xB00757A75EED0001 : seed
+        var rng = FastRandom(seed: seed == 0 ? 0xB00757A75EED0001 : seed)
         for r in 0..b {
             for i in 0..n {
-                let idx = (Stats.nextRandom(&rng) % (n as u64)) as usize
+                let idx = rng.nextBelow(bound: n as u64) as usize
                 draw[i] = clean[idx]
             }
             Stats.sortF64(&draw, count: n)

@@ -42,13 +42,14 @@ test "ARM64 PostRaCtCert v3 closes all 5 bypass vectors with zero false positive
     blCode[3] = 0xD65F_03C0
     expect((PostRaCtCert.certifyArm64WordsStrict(blCode, wordCount: 4, secretGprMask: 1, secretVecMask: 0, requireBarrier: true, requireDit: true, &stats) & PostRaCtCert.maskUncertifiedCall()) != 0)
 
-    // Bypass #2c: >2,048-word function fails closed (`maskCfgTooLarge`), never silent linear bypass!
-    var huge = Span<u32>(stack: 2_052)
+    // Bypass #2c: >16,384-word function fails closed (`maskCfgTooLarge`), never silent linear bypass!
+    var huge = Span<u32>(heap: 16_388)
+    defer { huge.deallocate() }
     huge[0] = 0xD503_415F
-    for i in 1..2_050 { huge[i] = 0xD503_201F }
-    huge[2_050] = 0xD503_30FF
-    huge[2_051] = 0xD65F_03C0
-    expect((PostRaCtCert.certifyArm64Words(huge, wordCount: 2_052, secretGprMask: 1, secretVecMask: 0, requireBarrier: true, requireDit: true, &stats) & PostRaCtCert.maskCfgTooLarge()) != 0)
+    for i in 1..16_386 { huge[i] = 0xD503_201F }
+    huge[16_386] = 0xD503_30FF
+    huge[16_387] = 0xD65F_03C0
+    expect((PostRaCtCert.certifyArm64Words(huge, wordCount: 16_388, secretGprMask: 1, secretVecMask: 0, requireBarrier: true, requireDit: true, &stats) & PostRaCtCert.maskCfgTooLarge()) != 0)
 
     // Bypass #3: Non-ADRP `LDR x0, [x8, #0]` MUST NOT clear secret taint on x0 -> subsequent `CBZ x0` caught!
     var ldrBypass = Span<u32>(stack: 5)

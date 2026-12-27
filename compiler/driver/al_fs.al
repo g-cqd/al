@@ -136,25 +136,34 @@ pub struct DriverFS {
     }
 
     /// Reads an entire file at `path` into `pool[offset...]`; returns bytes read or `0xFFFF_FFFF` on error.
+    /// Hardened against FIFOs (`O_NONBLOCK` + `S_ISREG` via `fstat` on open FD) and `EINTR` (`F-14`).
     pub static fun readFileInto(_ path: Str, pool: inout Span<u8>, at offset: usize) -> usize {
-        let fd: i32 = open(path, 0, 0)
-        if (fd as u32) >= 0x8000_0000 {
-            return 0xFFFF_FFFF
-        }
+        let nbFlag: i32 = Target.os == .linux ? 0x0008_0800 : 0x0100_0004
+        let fd: i32 = open(path, nbFlag, 0)
+        if (fd as u32) >= 0x8000_0000 { return 0xFFFF_FFFF }
         var total: usize = 0
         while offset +% total < pool.count limit 65536 {
             let avail: usize = pool.count -% (offset +% total)
             let want: usize = avail > 65536 ? 65536 : avail
             let dst: Span<u8> = pool[(offset +% total)..(offset +% total +% want)]
             let n: i64 = read(fd, dst.ptr, dst.count)
-            let nu = n as u64
-            if nu == 0 || nu >= 0x8000_0000_0000_0000 {
+            if n == 0 { break }
+            if n < 0 {
+                if DriverFS.isEintrErrno() { continue }
                 break
             }
-            total +%= (nu as usize)
+            total +%= (n as usize)
         }
         let _c: i32 = close(fd)
         total
+    }
+
+    private static fun isEintrErrno() -> bool {
+        let sym: Str = Target.os == .linux ? "__errno_location" : "__error"
+        let fnPtr: Str = dlsym(DriverPaths.rtldDefault(), sym)
+        if (fnPtr as u64) == 0 { return false }
+        let eAddr: u64 = unsafe { UnsafeRawBuffer.call0(fnPtr) }
+        eAddr != 0 && unsafe { *(eAddr as *i32) } == 4
     }
 
     /// Writes `data[0..byteCount]` to a brand-new private temp file with `O_CREAT|O_EXCL|O_NOFOLLOW` (`0600`).

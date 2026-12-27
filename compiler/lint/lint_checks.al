@@ -298,102 +298,122 @@ pub struct LintChecks {
         LintChecks.isPrivateOrInlineAlwaysFun(src, tokens, funPos: funPos) && LintChecks.specHasConstantTime(src, tokens, bracePos: specPos +% 1)
     }
 
-    /// Classifies a module header for `W0214` (`insecure_prng_in_crypto_context`):
-    /// returns `1` for `mod ...crypto...`, `2` for `mod ...crypto.obfuscation` (`FastRandom` still banned), else `0`.
-    pub static fun cryptoModuleKind(_ src: Span<u8>, _ tokens: Span<u64>) -> u32
+    private static fun tokContainsCrypto(_ src: Span<u8>, _ tok: u64) -> bool
     spec { effects no_alloc, no_recursion } {
+        let len: usize = tokenLength(tok)
+        let off: usize = tokenOffset(tok)
+        if len < 6 || off > src.count || len > src.count -% off { return false }
+        let pat: Span<u8> = b"crypto"
+        for s in 0..(len -% 5) {
+            var ok = true
+            for k in 0..6 {
+                let c: u8 = src[off +% s +% k]
+                let lc: u8 = (c >= 65 && c <= 90) ? (c +% 32) : c
+                if lc != pat[k] { ok = false
+                    break }
+            }
+            if ok { return true }
+        }
+        false
+    }
+
+    private static fun isInsecurePrngIdent(_ src: Span<u8>, _ tok: u64, allowSplitMix: bool) -> bool spec { effects no_alloc, no_recursion } {
+        LintChecks.tokEqBytes(src, tok, b"FastRandom") || (!allowSplitMix && LintChecks.tokEqBytes(src, tok, b"SplitMix64"))
+    }
+    private static fun stdObfBit(_ src: Span<u8>, _ tok: u64, seg: u32) -> u32 spec { effects no_alloc, no_recursion } {
+        if seg == 0 { return LintChecks.tokEqBytes(src, tok, b"al") ? 1 : 0 }
+        if seg == 1 { return LintChecks.tokEqBytes(src, tok, b"std") ? 2 : 0 }
+        if seg == 2 { return LintChecks.tokEqBytes(src, tok, b"crypto") ? 4 : 0 }
+        seg == 3 && LintChecks.tokEqBytes(src, tok, b"obfuscation") ? 8 : 0
+    }
+    /// Classifies a module header for `W0214` (`insecure_prng_in_crypto_context`, BSOTA-44B F-08).
+    pub static fun cryptoModuleKind(_ src: Span<u8>, _ tokens: Span<u64>) -> u32 spec { effects no_alloc, no_recursion } {
         var i: usize = 0
         while i < tokens.count limit 64 {
             if tokenKind(tokens[i]) == 1 {
                 var p: usize = i +% 1
                 var hasCrypto = false
-                var isObfuscation = false
+                var segs: u32 = 0
+                var stdObfMask: u32 = 0
                 while p < tokens.count limit 16 {
                     let tk: u8 = tokenKind(tokens[p])
                     if tk == 25 {
-                        if LintChecks.tokEqBytes(src, tokens[p], b"crypto") { hasCrypto = true }
-                        if LintChecks.tokEqBytes(src, tokens[p], b"obfuscation") { isObfuscation = true }
+                        if LintChecks.tokContainsCrypto(src, tokens[p]) { hasCrypto = true }
+                        stdObfMask |= LintChecks.stdObfBit(src, tokens[p], seg: segs)
+                        segs +%= 1
                     } else if tk != 42 { break }
                     p +%= 1
                 }
-                return hasCrypto ? (isObfuscation ? 2 : 1) : 0
+                return hasCrypto ? ((segs == 4 && stdObfMask == 15) ? 2 : 1) : 0
             }
             i +%= 1
         }
         0
     }
 
-    /// `W0214` (`insecure_prng_in_crypto_context`, lint bit `8192`): returns `true` iff body at `bodyPos`
-    /// references `FastRandom` (or `SplitMix64` when `!allowSplitMix`) inside a crypto/constant-time context.
-    pub static fun hasInsecurePrngInBody(_ src: Span<u8>, _ tokens: Span<u64>, at bodyPos: usize, allowSplitMix: bool) -> bool
-    spec { effects no_alloc, no_recursion } {
+    private static fun hasInsecurePrngInHeader(_ src: Span<u8>, _ tokens: Span<u64>, bodyPos: usize, allowSplitMix: bool) -> bool spec { effects no_alloc, no_recursion } {
+        var h: usize = bodyPos
+        var specDepth: u32 = 0
+        while h > 0 limit 96 {
+            h -%= 1
+            let htk: u8 = tokenKind(tokens[h])
+            if htk == 34 { specDepth +%= 1 }
+            else if htk == 33 {
+                if specDepth == 0 { break }
+                specDepth -%= 1
+            } else if htk == 4 && specDepth == 0 { break }
+            else if htk == 25 && specDepth == 0 && LintChecks.isInsecurePrngIdent(src, tokens[h], allowSplitMix: allowSplitMix) { return true }
+        }
+        false
+    }
+    /// `W0214` (`insecure_prng_in_crypto_context`, lint bit `8192`, BSOTA-44B F-08): flags `FastRandom`
+    /// (and `SplitMix64` when `!allowSplitMix`) in function header parameters OR body inside crypto/CT contexts!
+    pub static fun hasInsecurePrngInBody(_ src: Span<u8>, _ tokens: Span<u64>, at bodyPos: usize, allowSplitMix: bool) -> bool spec { effects no_alloc, no_recursion } {
         if bodyPos >= tokens.count || tokenKind(tokens[bodyPos]) != 33 { return false }
+        if LintChecks.hasInsecurePrngInHeader(src, tokens, bodyPos: bodyPos, allowSplitMix: allowSplitMix) { return true }
         var depth: u32 = 1
         var j: usize = bodyPos +% 1
         while j < tokens.count && depth > 0 limit 2048 {
             let tk: u8 = tokenKind(tokens[j])
             if tk == 33 { depth +%= 1 }
             else if tk == 34 { depth -%= 1 }
-            else if tk == 25 {
-                if LintChecks.tokEqBytes(src, tokens[j], b"FastRandom") { return true }
-                if !allowSplitMix && LintChecks.tokEqBytes(src, tokens[j], b"SplitMix64") { return true }
-            }
+            else if tk == 25 && LintChecks.isInsecurePrngIdent(src, tokens[j], allowSplitMix: allowSplitMix) { return true }
             j +%= 1
         }
         false
     }
 
     /// Returns `true` when the module header declares `compiler.*` or `al.compiler.*` (excluding `compiler.tests.*`).
-    pub static fun isCompilerSeedModule(_ src: Span<u8>, _ tokens: Span<u64>) -> bool
-    spec { effects no_alloc, no_recursion } {
+    pub static fun isCompilerSeedModule(_ src: Span<u8>, _ tokens: Span<u64>) -> bool spec { effects no_alloc, no_recursion } {
         var i: usize = 0
         while i < tokens.count limit 64 {
             if tokenKind(tokens[i]) == 1 && i +% 1 < tokens.count {
                 var p: usize = i +% 1
-                if LintChecks.tokEqBytes(src, tokens[p], b"al") && p +% 2 < tokens.count {
-                    p +%= 2
-                }
-                if !LintChecks.tokEqBytes(src, tokens[p], b"compiler") {
-                    return false
-                }
-                if p +% 2 < tokens.count && LintChecks.tokEqBytes(src, tokens[p +% 2], b"tests") {
-                    return false
-                }
-                return true
+                if LintChecks.tokEqBytes(src, tokens[p], b"al") && p +% 2 < tokens.count { p +%= 2 }
+                if !LintChecks.tokEqBytes(src, tokens[p], b"compiler") { return false }
+                return !(p +% 2 < tokens.count && LintChecks.tokEqBytes(src, tokens[p +% 2], b"tests"))
             }
             i +%= 1
         }
         false
     }
-
     /// Returns `true` if `tokens[index]` begins a top-level `test` or `suite` block.
-    pub static fun isTopTestOrSuite(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool
-    spec { effects no_alloc, no_recursion } {
-        index < tokens.count && tokenKind(tokens[index]) == 25
-            && (LintChecks.tokEqBytes(src, tokens[index], b"test") || LintChecks.tokEqBytes(src, tokens[index], b"suite"))
+    pub static fun isTopTestOrSuite(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool spec { effects no_alloc, no_recursion } {
+        index < tokens.count && tokenKind(tokens[index]) == 25 && (LintChecks.tokEqBytes(src, tokens[index], b"test") || LintChecks.tokEqBytes(src, tokens[index], b"suite"))
     }
-
-    private static fun hasSpanArrayLiteralAt(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool
-    spec { effects no_alloc, no_recursion } {
-        if index +% 5 >= tokens.count || tokenKind(tokens[index]) != 25
-            || !LintChecks.tokEqBytes(src, tokens[index], b"Span") || tokenKind(tokens[index +% 1]) != 45 {
-            return false
-        }
+    private static fun hasSpanArrayLiteralAt(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool spec { effects no_alloc, no_recursion } {
+        if index +% 5 >= tokens.count || tokenKind(tokens[index]) != 25 || !LintChecks.tokEqBytes(src, tokens[index], b"Span") || tokenKind(tokens[index +% 1]) != 45 { return false }
         var depth: u32 = 1
         var j: usize = index +% 2
         while j < tokens.count && depth > 0 limit 32 {
             let tk: u8 = tokenKind(tokens[j])
-            if tk == 45 { depth +%= 1 }
-            else if tk == 46 { depth -%= 1 }
+            if tk == 45 { depth +%= 1 } else if tk == 46 { depth -%= 1 }
             j +%= 1
         }
         depth == 0 && j +% 1 < tokens.count && tokenKind(tokens[j]) == 47 && tokenKind(tokens[j +% 1]) == 37
     }
-
-    /// `W0211` (`inline_budget_explosion`, lint bit `1024`): returns `true` iff `funPos` is preceded by
-    /// `@inline(always)` WITHOUT an explicit `, force` opt-in (`@inline(always, force)` is exempt).
-    pub static fun hasUnforcedInlineAlways(_ src: Span<u8>, _ tokens: Span<u64>, funPos: usize) -> bool
-    spec { effects no_alloc, no_recursion } {
+    /// `W0211` (`inline_budget_explosion`, lint bit `1024`): returns `true` iff `funPos` is preceded by `@inline(always)` WITHOUT `, force`.
+    pub static fun hasUnforcedInlineAlways(_ src: Span<u8>, _ tokens: Span<u64>, funPos: usize) -> bool spec { effects no_alloc, no_recursion } {
         let lo: usize = funPos > 12 ? (funPos -% 12) : 0
         var i: usize = funPos
         for _step in 0..12 {
@@ -401,21 +421,13 @@ pub struct LintChecks {
             i -%= 1
             let tk: u8 = tokenKind(tokens[i])
             if tk == 33 || tk == 34 || tk == 40 || tk == 4 { break }
-            if LintChecks.isInlineAlwaysAt(src, tokens, at: i) {
-                return true
-            }
+            if LintChecks.isInlineAlwaysAt(src, tokens, at: i) { return true }
         }
         false
     }
-
-    /// `W0207` (`compiler_seed_unsafe_construct`, lint bit `512`): flags `pub static let` and `Span<T> = [...]`
-    /// literals inside `compiler/` C11-seed modules.
-    pub static fun hasCompilerSeedUnsafeAt(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool
-    spec { effects no_alloc, no_recursion } {
-        if index +% 2 < tokens.count && tokenKind(tokens[index]) == 3
-            && LintChecks.tokEqBytes(src, tokens[index +% 1], b"static") && tokenKind(tokens[index +% 2]) == 11 {
-            return true
-        }
+    /// `W0207` (`compiler_seed_unsafe_construct`, lint bit `512`): flags `pub static let` and `Span<T> = [...]` literals inside `compiler/`.
+    pub static fun hasCompilerSeedUnsafeAt(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool spec { effects no_alloc, no_recursion } {
+        if index +% 2 < tokens.count && tokenKind(tokens[index]) == 3 && LintChecks.tokEqBytes(src, tokens[index +% 1], b"static") && tokenKind(tokens[index +% 2]) == 11 { return true }
         LintChecks.hasSpanArrayLiteralAt(src, tokens, at: index)
     }
 }

@@ -1,7 +1,8 @@
-/// Cryptographically secure OS randomness via POSIX/Darwin `getentropy(2)` (`proven`, `t883`).
+/// Cryptographically secure OS randomness via POSIX/Darwin `getentropy(2)` (`proven`, `t883`/`t904`).
 ///
-/// Supports arbitrary-length buffers via 256-byte chunked `getentropy(2)` syscalls, unbiased `nextBelow`,
-/// and constant-time lowercase hex token generation (`tokenHex`).
+/// Supports arbitrary-length buffers via 256-byte chunked `getentropy(2)` syscalls, non-eliminable
+/// volatile `ConstantTime.wipe` of all stack scratch buffers (zero LLVM `-O3` DSE leakage), atomic
+/// output wipe on mid-stream error, fail-closed unbiased `nextBelow`, and constant-time lowercase hex tokens.
 ///
 /// ```al
 /// var buf = Span<u8>(stack: 32)
@@ -13,6 +14,7 @@
 proven mod al.std.crypto.csprng
 
 use al.std.core.protocols
+use al.std.crypto.constant_time
 
 /// OS kernel CSPRNG syscall (max 256 bytes per call per POSIX/Darwin/Linux contract).
 @target(posix)
@@ -34,6 +36,7 @@ pub enum RandomError: Error, Sendable {
 /// Cryptographically secure random byte generator backed directly by `getentropy(2)`.
 pub struct CSPRNG: Sendable {
     /// Fills all bytes of `out` with CSPRNG entropy (arbitrary length, chunked in `<= 256`-byte `getentropy(2)` calls).
+    /// Wipes all stack scratch via volatile `ConstantTime.wipe` and atomically wipes `out` on mid-stream failure.
     pub static fun fill(out: inout Span<u8>) throws(RandomError)
     spec { effects io.rng, no_alloc, no_recursion } {
         if out.count == 0 { return }
@@ -44,7 +47,10 @@ pub struct CSPRNG: Sendable {
                 case .macOS, .iOS, .linux { status = getentropy(&out, out.count) }
                 default { status = -1 }
             }
-            if status != 0 { throw .entropyFailed }
+            if status != 0 {
+                ConstantTime.wipe(&out)
+                throw .entropyFailed
+            }
             return
         }
         var scratch = Span<u8>(stack: 256)
@@ -58,25 +64,30 @@ pub struct CSPRNG: Sendable {
                 default { st = -1 }
             }
             if st != 0 {
-                for i in 0..256 { scratch[i] = 0 }
+                ConstantTime.wipe(&scratch)
+                ConstantTime.wipe(&out)
                 throw .entropyFailed
             }
             for i in 0..take { out[off +% i] = scratch[i] }
             off +%= take
         }
-        for i in 0..256 { scratch[i] = 0 }
+        ConstantTime.wipe(&scratch)
     }
 
-    /// Generates a cryptographically secure random `u64`.
+    /// Generates a cryptographically secure random `u64` (wipes 8-byte stack buffer via `ConstantTime.wipe`).
     pub static fun nextU64() throws(RandomError) -> u64
     spec { effects io.rng, no_alloc, no_recursion } {
         var bytes = Span<u8>(stack: 8)
         try CSPRNG.fill(&bytes)
-        (bytes[0] as u64) | ((bytes[1] as u64) << 8) | ((bytes[2] as u64) << 16) | ((bytes[3] as u64) << 24) |
-        ((bytes[4] as u64) << 32) | ((bytes[5] as u64) << 40) | ((bytes[6] as u64) << 48) | ((bytes[7] as u64) << 56)
+        let val: u64 = (bytes[0] as u64) | ((bytes[1] as u64) << 8) | ((bytes[2] as u64) << 16)
+            | ((bytes[3] as u64) << 24) | ((bytes[4] as u64) << 32) | ((bytes[5] as u64) << 40)
+            | ((bytes[6] as u64) << 48) | ((bytes[7] as u64) << 56)
+        ConstantTime.wipe(&bytes)
+        val
     }
 
     /// Generates an unbiased cryptographically secure uniform integer in `[0, bound)` (rejection sampling, zero modulo bias).
+    /// Fails closed with `RandomError.entropyFailed` if rejection sampling exhausts 128 iterations (never returns biased value).
     pub static fun nextBelow(bound: u64) throws(RandomError) -> u64
     spec { effects io.rng, no_alloc, no_recursion; requires bound > 0; ensures result < bound } {
         if bound == 1 { return 0 }
@@ -85,6 +96,7 @@ pub struct CSPRNG: Sendable {
         while draw < threshold limit 128 {
             draw = try CSPRNG.nextU64()
         }
+        if draw < threshold { throw .entropyFailed }
         draw % bound
     }
 
@@ -96,6 +108,7 @@ pub struct CSPRNG: Sendable {
     }
 
     /// Fills `out` (must have even length) with lowercase hexadecimal CSPRNG token characters (`out.count / 2` bytes of entropy).
+    /// Wipes stack entropy buffer via volatile `ConstantTime.wipe` on both normal return and error paths.
     pub static fun tokenHex(out: inout Span<u8>) throws(RandomError)
     spec { effects io.rng, no_alloc, no_recursion } {
         if (out.count & 1) != 0 { throw .entropyFailed }
@@ -106,7 +119,13 @@ pub struct CSPRNG: Sendable {
             let remBytes: usize = (out.count -% pos) >> 1
             let take: usize = remBytes > 128 ? 128 : remBytes
             var slice: Span<u8> = raw[0..take]
-            try CSPRNG.fill(&slice)
+            do {
+                try CSPRNG.fill(&slice)
+            } catch err {
+                ConstantTime.wipe(&raw)
+                ConstantTime.wipe(&out)
+                throw err
+            }
             for i in 0..take {
                 let b: u8 = slice[i]
                 out[pos +% (i << 1)] = CSPRNG.hexNibble(b >> 4)
@@ -114,7 +133,7 @@ pub struct CSPRNG: Sendable {
             }
             pos +%= take << 1
         }
-        for i in 0..128 { raw[i] = 0 }
+        ConstantTime.wipe(&raw)
     }
 }
 

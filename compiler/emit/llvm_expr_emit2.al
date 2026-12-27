@@ -29,7 +29,6 @@ use compiler.emit.llvm_text_opt
 use compiler.emit.llvm_wide128
 use compiler.emit.string_decode
 use compiler.sema.symbols
-
 /// Call-argument, write-back, and constructor dispatch helpers for `LlvmExprLower`.
 pub struct LlvmExprEmit2 {
     /// Checks contextual `Span<T>` `.(stack:/heap:/capacity:/mapped:)` calls.
@@ -58,7 +57,6 @@ pub struct LlvmExprEmit2 {
         outMeta[2] = argExpr
         LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
-
     /// Emits heap or mapped `Span<T>` allocation call for a pre-lowered element count `cntRaw`.
     pub static fun finishDotSpanHeap(
         ty: LlvmTy, isMapped: bool, cntRaw: LlvmVal,
@@ -72,7 +70,6 @@ pub struct LlvmExprEmit2 {
         LlvmRaii.noteSpanAlloc(isMapped: isMapped, styId: ty.id, &bst)
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmExprP3.synthHeapToken(isMapped: isMapped, styId: ty.id), ar, at, argc: 1, returnType: ty)
     }
-
     /// Delegates call-argument expected-owner push to `LlvmComputedOps`.
     pub static fun pushCallArgOwner(_ syms: Span<u64>, symIdx: u32, argIdx: usize, saved: inout Span<u32>, bst: inout Span<u32>) { LlvmComputedOps.pushCallArgOwner(syms, symIdx: symIdx, argIdx: argIdx, &saved, &bst) }
     /// Pushes assignment LHS variable owner token into `bst[21]` for contextual leading-dot sugar.
@@ -108,7 +105,6 @@ pub struct LlvmExprEmit2 {
     pub static fun emitSpanFromPtr(_ src: Span<u8>, _ tokens: Span<u64>, etok: u32, ptrRaw: LlvmVal, cntRaw: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         LlvmExprP4.emitMakeSpan(&ir, &bst, ptrVal: LlvmExprP4.coerceRawBufPtr(ptrRaw, &ir, &bst, &cpool), countVal: cntRaw, spanTy: LlvmExprP4.resolveSpanPtrType(src, tokens, etok: etok, ptrTy: ptrRaw.ty))
     }
-
     /// Emits `unsafe { ptr[lo..hi] }` / `ptr[lo..=hi]` with range-order & overflow trap guard and typed inline `MK_SPAN`.
     pub static fun finishPtrSlice(
         isInclusive: bool, ptrV: LlvmVal, lowV: LlvmVal, rawHigh: LlvmVal,
@@ -136,7 +132,6 @@ pub struct LlvmExprEmit2 {
         let basePtr: LlvmVal = LlvmBuilder.ptrElementPointer(&ir, &bst, ptrV, lo)
         LlvmExprP4.emitMakeSpan(&ir, &bst, ptrVal: basePtr, countVal: newLen, spanTy: LlvmExprP4.ptrToSpanTy(ptrV.ty))
     }
-
     /// Initializes `callMeta` for `lowerCall` and stores `retId` in `cm[16]`.
     pub static fun initCallMeta(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>,
@@ -154,7 +149,6 @@ pub struct LlvmExprEmit2 {
         cm[16] = retId
         retId
     }
-
     private static fun noteThrownErrorType(_ syms: Span<u64>, symIdx: u32, bst: inout Span<u32>) {
         if symIdx == 0xFFFF_FFFF || bst.count < 184 || bst[30] == 0 {
             return
@@ -170,7 +164,6 @@ pub struct LlvmExprEmit2 {
         bst[181] = SemaTable.symbolReturnType(syms, thSym) == SemaTy.typeUser ? 1 : 0
         bst[182] = SemaTable.symbolFileIdentifier(syms, thSym) == bst[78] ? SemaTable.symbolOwnerToken(syms, thSym) : 0xFFFF_FFFF
     }
-
     /// Performs mut-field receiver and argument write-backs after `callDirect` and disarms RAII on consuming calls.
     pub static fun finishCallWriteBacks(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
@@ -184,7 +177,6 @@ pub struct LlvmExprEmit2 {
         LlvmExprP3.writeBackMutFieldReceiver(src, tokens, ast, syms, lvars, recvN: AstArena.nodeA(ast, callee), tmpReg: cm[8], &ir, &bst)
         LlvmExprP5.writeBackMutFieldArgs(src, tokens, ast, syms, lvars, cm, &ir, &bst)
     }
-
     /// Prepares an indirect function-pointer call; returns `true` when `callee` is a local function pointer (`outInfo = [fnReg, retId]`).
     pub static fun prepareIndirectCall(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>,
@@ -355,13 +347,21 @@ pub struct LlvmExprEmit2 {
         if spKind != 0 { outKind[0] = 2
             outKind[1] = spKind
             return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
-        if exp.id == 7 {
+        LlvmExprEmit2.tryPreLowerTextOrFloat(src, tokens, ast, lvars, callMeta, argNode: argNode, expId: exp.id, &outKind, &ir, &bst)
+    }
+    private static fun tryPreLowerTextOrFloat(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>, _ callMeta: Span<u32>, argNode: u32, expId: u32, outKind: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        if expId == 7 {
             let tv: LlvmVal = LlvmTextOpt.tryLowerTextArgToSpan(src, tokens, ast, lvars, argNode: argNode, &ir, &bst)
             if tv.ty.id == 7 { outKind[0] = 1
                 return tv }
         }
+        if expId == 5 || expId == 15 {
+            let fv: LlvmVal = LlvmTextOpt.tryLowerGenericFloatArg(src, tokens, ast, lvars, callMeta, argNode: argNode, expId: expId, &ir, &bst)
+            if fv.ty.id != 0 { outKind[0] = 1
+                return fv }
+        }
         outKind[0] = 0
-        outKind[1] = exp.id
+        outKind[1] = expId
         LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
     /// Resolves `RawBuf` generic call metadata (`outInfo = [gk, ec]`).

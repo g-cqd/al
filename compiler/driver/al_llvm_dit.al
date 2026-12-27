@@ -14,52 +14,31 @@ extern "C" fun dlsym(_ handle: Str, _ symbol: Str) -> Str
 
 /// Sound interprocedural nested-DIT elision pass executed before `default<O2/O3>`.
 pub struct DriverLlvmDit {
-    private static fun loadSym(_ lib: Str, _ name: Str) -> u64 {
-        (dlsym(lib, name)) as u64
-    }
+    private static fun loadSym(_ lib: Str, _ name: Str) -> u64 { (dlsym(lib, name)) as u64 }
 
     private static fun setAttr(_ ops: Span<u64>, ctx: u64, fnVal: u64, _ name: Str, len: u64, add: bool) {
         let kind: u64 = DriverCapiRtCore.c2(ops[5], name as u64, len) & 0xFFFF_FFFF
-        if kind == 0 {
-            return
-        }
-        if add {
-            let attr: u64 = DriverCapiRtCore.c3(ops[6], ctx, kind, 0)
-            let _a: u64 = DriverCapiRtCore.c3(ops[7], fnVal, 0xFFFF_FFFF, attr)
-        } else {
-            let _r: u64 = DriverCapiRtCore.c3(ops[8], fnVal, 0xFFFF_FFFF, kind)
-        }
+        if kind == 0 { return }
+        if add { let _a: u64 = DriverCapiRtCore.c3(ops[7], fnVal, 0xFFFF_FFFF, DriverCapiRtCore.c3(ops[6], ctx, kind, 0)) }
+        else { let _r: u64 = DriverCapiRtCore.c3(ops[8], fnVal, 0xFFFF_FFFF, kind) }
     }
-
-    private static fun isCallTo(_ ops: Span<u64>, inst: u64, targetFn: u64) -> bool {
-        DriverCapiRtCore.c1(ops[16], inst) != 0 && DriverCapiRtCore.c1(ops[18], inst) == targetFn
-    }
-
+    private static fun isCallTo(_ ops: Span<u64>, inst: u64, targetFn: u64) -> bool { DriverCapiRtCore.c1(ops[16], inst) != 0 && DriverCapiRtCore.c1(ops[18], inst) == targetFn }
     private static fun isScopedOuterGuard(_ ops: Span<u64>, tok: u64, endFn: u64) -> bool {
         var u: u64 = DriverCapiRtCore.c1(ops[2], tok)
-        if u == 0 {
-            return false
-        }
+        if u == 0 { return false }
         while u != 0 limit 64 {
             let usr: u64 = DriverCapiRtCore.c1(ops[4], u)
-            if !DriverLlvmDit.isCallTo(ops, inst: usr, targetFn: endFn) {
-                return false
-            }
+            if !DriverLlvmDit.isCallTo(ops, inst: usr, targetFn: endFn) { return false }
             let nxt: u64 = DriverCapiRtCore.c1(ops[15], usr)
-            if nxt == 0 || DriverCapiRtCore.c1(ops[17], nxt) == 0 {
-                return false
-            }
+            if nxt == 0 || DriverCapiRtCore.c1(ops[17], nxt) == 0 { return false }
             u = DriverCapiRtCore.c1(ops[3], u)
         }
         true
     }
-
     private static fun allUsesAreEnd(_ ops: Span<u64>, tok: u64, endFn: u64) -> bool {
         var u: u64 = DriverCapiRtCore.c1(ops[2], tok)
         while u != 0 limit 64 {
-            if !DriverLlvmDit.isCallTo(ops, inst: DriverCapiRtCore.c1(ops[4], u), targetFn: endFn) {
-                return false
-            }
+            if !DriverLlvmDit.isCallTo(ops, inst: DriverCapiRtCore.c1(ops[4], u), targetFn: endFn) { return false }
             u = DriverCapiRtCore.c1(ops[3], u)
         }
         true
@@ -427,6 +406,22 @@ pub struct DriverLlvmDit {
         fixOut[0]
     }
 
+    /// Restores parameter `p` on any entry-block instruction strictly BEFORE `outerTok` so RAUW never violates SSA dominance (BSOTA-44B F-05).
+    private static fun restorePreTokUses(_ ops: Span<u64>, _ fops: Span<u64>, fnVal: u64, outerTok: u64, nf: u64, p: u64) {
+        let entryBb: u64 = DriverCapiRtCore.c1(ops[12], fnVal)
+        if entryBb == 0 { return }
+        var cur: u64 = DriverCapiRtCore.c1(ops[14], entryBb)
+        while cur != 0 && cur != outerTok limit 256 {
+            let nOps: u64 = DriverCapiRtCore.c1(fops[13], cur) & 0xFFFF_FFFF
+            for k in 0..(nOps <= 16 ? nOps : 16) {
+                if DriverCapiRtCore.c2(ops[25], cur, k) == nf {
+                    let _ro: u64 = DriverCapiRtCore.c3(fops[14], cur, k, p)
+                }
+            }
+            cur = DriverCapiRtCore.c1(ops[15], cur)
+        }
+    }
+
     private static fun fenceCtFn(_ ops: Span<u64>, _ fops: Span<u64>, ctx: u64, bld: u64, fnVal: u64, outerTok: u64) {
         var fixOut = Span<u64>(stack: 1)
         let afterTok: u64 = DriverCapiRtCore.c1(ops[15], outerTok)
@@ -437,8 +432,11 @@ pub struct DriverLlvmDit {
                 if DriverCapiRtCore.c1(ops[2], p) == 0 { continue }
                 let _pb: u64 = DriverCapiRtCore.c2(fops[9], bld, afterTok)
                 let nf: u64 = DriverLlvmDit.buildValueFence(fops, ctx: ctx, bld: bld, val: p, &fixOut)
-                if nf != 0 && fixOut[0] != 0 { let _ra: u64 = DriverCapiRtCore.c2(ops[26], p, nf)
-                    let _so: u64 = DriverCapiRtCore.c3(fops[14], fixOut[0], 0, p) }
+                if nf != 0 && fixOut[0] != 0 {
+                    let _ra: u64 = DriverCapiRtCore.c2(ops[26], p, nf)
+                    let _so: u64 = DriverCapiRtCore.c3(fops[14], fixOut[0], 0, p)
+                    DriverLlvmDit.restorePreTokUses(ops, fops, fnVal: fnVal, outerTok: outerTok, nf: nf, p: p)
+                }
             }
         }
         var u: u64 = DriverCapiRtCore.c1(ops[2], outerTok)
