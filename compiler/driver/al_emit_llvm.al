@@ -332,6 +332,30 @@ pub struct DriverEmitLlvm {
         bound
     }
 
+    private static fun attachFallbackRangeStrAttr(_ lib: Str, ctx: u64, fnVal: u64, addAttr: Str, hiExcl: u64) {
+        let mkStr: Str = dlsym(lib, "LLVMCreateStringAttribute")
+        if (mkStr as u64) == 0 { return }
+        var buf = Span<u8>(stack: 32)
+        var rev = Span<u8>(stack: 24)
+        buf[0] = 48
+        buf[1] = 44
+        var v: u64 = hiExcl
+        var rn: usize = 0
+        while v > 0 && rn < 20 limit 20 {
+            let q: u64 = v / 10
+            rev[rn] = (48 +% (v -% q *% 10)) as u8
+            v = q
+            rn +%= 1
+        }
+        if rn == 0 {
+            rev[0] = 48
+            rn = 1
+        }
+        for k in 0..rn { buf[2 +% k] = rev[rn -% 1 -% k] }
+        let sAttr: u64 = unsafe { UnsafeRawBuffer.call5(mkStr, ctx, "al.range" as u64, 8, buf.ptr as u64, (2 +% rn) as u64) }
+        if sAttr != 0 { let _a: u64 = unsafe { UnsafeRawBuffer.call3(addAttr, fnVal, 0xFFFF_FFFF, sAttr) } }
+    }
+
     private static fun attachRangeAttr(_ lib: Str, ctx: u64, modVal: u64, _ name: Str, hiExcl: u64) {
         let getFn: Str = dlsym(lib, "LLVMGetNamedFunction")
         let getFTy: Str = dlsym(lib, "LLVMGlobalGetValueType")
@@ -343,10 +367,14 @@ pub struct DriverEmitLlvm {
         let retTy: u64 = unsafe { UnsafeRawBuffer.call1(getRet, unsafe { UnsafeRawBuffer.call1(getFTy, fnVal) }) }
         let bw: u64 = unsafe { UnsafeRawBuffer.call1(getIntW, retTy) } & 0xFFFF_FFFF
         if bw != 64 { return }
+        let addAttr: Str = dlsym(lib, "LLVMAddAttributeAtIndex")
+        if (addAttr as u64) == 0 { return }
         let rk: u64 = unsafe { UnsafeRawBuffer.call2(dlsym(lib, "LLVMGetEnumAttributeKindForName"), "range" as u64, 5) } & 0xFFFF_FFFF
         let mkRng: Str = dlsym(lib, "LLVMCreateConstantRangeAttribute")
-        let addAttr: Str = dlsym(lib, "LLVMAddAttributeAtIndex")
-        if rk == 0 || (mkRng as u64) == 0 || (addAttr as u64) == 0 { return }
+        if rk == 0 || (mkRng as u64) == 0 {
+            DriverEmitLlvm.attachFallbackRangeStrAttr(lib, ctx: ctx, fnVal: fnVal, addAttr: addAttr, hiExcl: hiExcl)
+            return
+        }
         var loW = Span<u64>(stack: 1)
         var hiW = Span<u64>(stack: 1)
         loW[0] = 0

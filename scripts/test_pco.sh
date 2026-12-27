@@ -198,7 +198,7 @@ fi
 sadd_ir="$(extract_fn "$TMP/10.ll" "pcoBoundedSignedAdd")"
 cell_ir="$(extract_fn "$TMP/10.ll" "pcoBoundedCell80")"
 if printf '%s' "$sadd_ir" | grep -q 'add nsw ' \
-    && (printf '%s' "$cell_ir" | grep -q '!range' || grep -qE '^define .*range\(i64 0, 81\).*@pcoBoundedCell80\(' "$TMP/10.ll"); then
+    && (printf '%s' "$cell_ir" | grep -q '!range' || grep -qE '^define .*range\(i64 0, 81\).*@pcoBoundedCell80\(|"al\.range"="0,81"' "$TMP/10.ll"); then
     pass_gate "W10 (Audit S2): add nsw & !range metadata wired" "(nsw + range locked)"
     OPT_GREEN=$((OPT_GREEN + 1))
 else

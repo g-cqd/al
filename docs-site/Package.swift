@@ -26,7 +26,8 @@ let package = Package(
         .executableTarget(
             name: "Site",
             dependencies: [
-                .product(name: "Esperluette", package: "Esperluette")
+                .product(name: "Esperluette", package: "Esperluette"),
+                .product(name: "Ampersand", package: "Esperluette")
             ],
             swiftSettings: [
                 .swiftLanguageMode(.v6),

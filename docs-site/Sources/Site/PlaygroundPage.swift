@@ -100,10 +100,10 @@ struct PlaygroundPage: Page {
                     span("Loading compiler WASM32…", id: "al-pg-status", classes: .class(DocsTheme.docsPgStatus))
                 }
 
-                div(id: "al-pg-stage", classes: .class(.preserved("al-pg-stage"))) {
+                div(id: "al-pg-stage", classes: .class(DocsTheme.docsPgStage)) {
                     pre(
                         id: "al-pg-hl",
-                        classes: .class(.preserved("al-pg-hl")),
+                        classes: .class(DocsTheme.docsPgHighlight),
                         .ariaHidden(true),
                         .hidden()
                     ) {
@@ -112,7 +112,7 @@ struct PlaygroundPage: Page {
                     textarea(
                         "",
                         id: "al-pg-editor",
-                        classes: ClassList([DocsTheme.docsPgEditor, .preserved("al-pg-input")]),
+                        classes: ClassList([DocsTheme.docsPgEditor, DocsTheme.docsPgInputOverlay]),
                         .custom("rows", "16"),
                         .custom("spellcheck", "false"),
                         .custom("autocorrect", "off"),
@@ -122,7 +122,7 @@ struct PlaygroundPage: Page {
                     )
                 }
 
-                div(classes: ClassList([DocsTheme.docsPgRow, .preserved("al-pg-head")])) {
+                div(classes: ClassList([DocsTheme.docsPgRow, DocsTheme.docsPgHead])) {
                     strong("Output", id: "al-pg-out-title")
                     span("Ready", id: "al-pg-badge", classes: .class(DocsTheme.docsPgStatus))
                 }
@@ -149,6 +149,7 @@ struct PlaygroundPage: Page {
             lint: "proven mod app.style_demo\\n\\npub fun bad_snake_name(_ x: i64) -> i64 {\\nx +% 1\\n}\\n\\ntest \\"runs but triggers W0032 lint\\" {\\n    expect(bad_snake_name(41) == 42)\\n}\\n"
           };
           const TOK_CLS = ["", "tok-kw", "tok-type", "tok-fn", "tok-prop", "tok-string", "tok-num", "tok-attr", "tok-comment"];
+          const stage = document.getElementById("al-pg-stage");
           const ed = document.getElementById("al-pg-editor");
           const hlPre = document.getElementById("al-pg-hl");
           const hlCode = document.getElementById("al-pg-hl-code");
@@ -156,44 +157,17 @@ struct PlaygroundPage: Page {
           const ot = document.getElementById("al-pg-out-title");
           const bg = document.getElementById("al-pg-badge");
           const op = document.getElementById("al-pg-out");
-          if (!ed || !hlPre || !hlCode || !st || !ot || !bg || !op) return;
+          if (!stage || !ed || !hlPre || !hlCode || !st || !ot || !bg || !op) return;
           const utf8Dec = new TextDecoder();
-          let hlEnabled = false;
-          if (typeof CSSStyleSheet === "function" && "adoptedStyleSheets" in document) {
-            try {
-              const sheet = new CSSStyleSheet();
-              sheet.replaceSync([
-                ".al-pg-head{justify-content:space-between}",
-                ".al-pg-stage{position:relative;height:24rem;min-height:15rem;resize:vertical;overflow:hidden;border-radius:8px;border:1px solid var(--rule);background:var(--surface)}",
-                ".al-pg-stage:focus-within{outline:2px solid var(--fg);outline-offset:1px}",
-                ".al-pg-hl,.al-pg-stage .al-pg-input{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0.75rem;border:0;border-radius:0;box-sizing:border-box;overflow:auto;font-family:var(--font-mono);font-size:0.88rem;line-height:1.5;letter-spacing:0;tab-size:4;white-space:pre;overflow-wrap:normal;word-break:normal;scrollbar-gutter:stable}",
-                ".al-pg-hl{pointer-events:none;background:transparent;color:var(--fg)}",
-                ".al-pg-hl code{font:inherit;background:transparent;border:0;padding:0;color:inherit}",
-                ".al-pg-stage .al-pg-input{resize:none;background:transparent;color:transparent;-webkit-text-fill-color:transparent;caret-color:var(--fg);outline:none}",
-                ".al-pg-stage .al-pg-input::selection{background:color-mix(in oklab,var(--fg) 22%,transparent)}",
-                ".al-pg-hl .tok-kw{color:light-dark(#9b2393,#fc5fa3);font-weight:400}",
-                ".al-pg-hl .tok-type{color:light-dark(#0f68a0,#5dd8ff)}",
-                ".al-pg-hl .tok-fn{color:light-dark(#2c666d,#72c7b4)}",
-                ".al-pg-hl .tok-prop{color:light-dark(#2e5082,#a5bef0)}",
-                ".al-pg-hl .tok-string{color:light-dark(#c41a16,#fc6a5d)}",
-                ".al-pg-hl .tok-num{color:light-dark(#1c00cf,#d9c878)}",
-                ".al-pg-hl .tok-attr{color:light-dark(#7a4018,#fd9c4f)}",
-                ".al-pg-hl .tok-comment{color:var(--muted);font-style:italic}"
-              ].join("\\n"));
-              document.adoptedStyleSheets = document.adoptedStyleSheets.concat([sheet]);
-              hlPre.hidden = false;
-              hlEnabled = true;
-            } catch (_e) {}
-          }
+          stage.classList.add("al-pg-hl-on");
+          hlPre.hidden = false;
           ed.value = PRESETS.contracts;
           let cli = null;
           function syncScroll() {
-            if (!hlEnabled) return;
             hlPre.scrollTop = ed.scrollTop;
             hlPre.scrollLeft = ed.scrollLeft;
           }
           function renderHighlight() {
-            if (!hlEnabled) return;
             const txt = ed.value;
             if (!cli) {
               hlCode.textContent = txt.endsWith("\\n") ? txt + " " : txt;
