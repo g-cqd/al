@@ -369,10 +369,10 @@ pub struct SHA512: CryptographicDigest, Sendable {
         ConstantTime.wipe(&h)
     }
 
-    /// Computes FIPS 180-4 SHA-512 of `msg[0..totalLength)` into `out[0..64)`. @req(FIPS-180-4)
+    /// Computes FIPS 180-4 SHA-512 of `msg` into `out[0..64)`. @req(FIPS-180-4)
     @budget(maxTraps: 0, maxHeapAllocs: 0)
-    pub static fun hash(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
-    spec { effects constant_time, no_alloc, no_recursion; requires totalLength <= msg.count && totalLength <= 1_000_000_000 && out.count >= 64 } {
+    pub static fun hash(_ msg: Span<u8>, out: inout Span<u8>)
+    spec { effects constant_time, no_alloc, no_recursion; requires msg.count <= 1_000_000_000 && out.count >= 64 } {
         var h = Span<u64>(stack: 8)
         var k = Span<u64>(stack: 80)
         var buf = Span<u8>(stack: 128)
@@ -380,14 +380,14 @@ pub struct SHA512: CryptographicDigest, Sendable {
         var totalBytes: u64 = 0
         SHA512.initState512(&h)
         SHA512.initConstants(&k)
-        SHA512.absorb(&h, &buf, &bufLen, &totalBytes, msg, len: totalLength, k)
+        SHA512.absorb(&h, &buf, &bufLen, &totalBytes, msg, len: msg.count, k)
         SHA512.finalize(&h, &buf, bufLen, totalBytes, k, &out, outWords: 8)
     }
 
-    /// Computes FIPS 180-4 SHA-384 of `msg[0..totalLength)` into `out[0..48)`. @req(FIPS-180-4)
+    /// Computes FIPS 180-4 SHA-384 of `msg` into `out[0..48)`. @req(FIPS-180-4)
     @budget(maxTraps: 0, maxHeapAllocs: 0)
-    pub static fun hash384(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
-    spec { effects constant_time, no_alloc, no_recursion; requires totalLength <= msg.count && totalLength <= 1_000_000_000 && out.count >= 48 } {
+    pub static fun hash384(_ msg: Span<u8>, out: inout Span<u8>)
+    spec { effects constant_time, no_alloc, no_recursion; requires msg.count <= 1_000_000_000 && out.count >= 48 } {
         var h = Span<u64>(stack: 8)
         var k = Span<u64>(stack: 80)
         var buf = Span<u8>(stack: 128)
@@ -395,7 +395,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
         var totalBytes: u64 = 0
         SHA512.initState384(&h)
         SHA512.initConstants(&k)
-        SHA512.absorb(&h, &buf, &bufLen, &totalBytes, msg, len: totalLength, k)
+        SHA512.absorb(&h, &buf, &bufLen, &totalBytes, msg, len: msg.count, k)
         SHA512.finalize(&h, &buf, bufLen, totalBytes, k, &out, outWords: 6)
     }
 
@@ -440,46 +440,33 @@ pub struct SHA512: CryptographicDigest, Sendable {
         SHA512.absorb(&h, &buf, &bufLen, &totalBytes, c, len: lenC, k)
         SHA512.finalize(&h, &buf, bufLen, totalBytes, k, &out, outWords: 8)
     }
-    /// Slice-first FIPS 180-4 SHA-512 over all bytes of `msg` into `out[0..64)`. @req(FIPS-180-4)
-    @budget(maxTraps: 0, maxHeapAllocs: 0)
-    pub static fun hashSpan(_ msg: Span<u8>, out: inout Span<u8>)
-    spec { effects no_alloc, no_recursion; requires msg.count <= 1_000_000_000 && out.count >= 64 } {
-        SHA512.hash(msg, len: msg.count, &out)
-    }
-
-    /// Slice-first FIPS 180-4 SHA-384 over all bytes of `msg` into `out[0..48)`. @req(FIPS-180-4)
-    @budget(maxTraps: 0, maxHeapAllocs: 0)
-    pub static fun hash384Span(_ msg: Span<u8>, out: inout Span<u8>)
-    spec { effects no_alloc, no_recursion; requires msg.count <= 1_000_000_000 && out.count >= 48 } {
-        SHA512.hash384(msg, len: msg.count, &out)
-    }
 }
 
 suite "FIPS 180-4 SHA-512 & SHA-384 Official NIST Test Vectors" {
     test "SHA-512 empty, 'abc', and 112-byte two-block NIST vectors match FIPS 180-4" {
         var msg0 = Span<u8>(stack: 1)
         var d0 = Span<u8>(stack: 64)
-        SHA512.hash(msg0, len: 0, &d0)
+        SHA512.hash(msg0[0..0], &d0)
         expect(SHA512.digestByteCount == 64 && SHA512.digestByteCount384 == 48 && SHA512.blockByteCount == 128)
         expect(d0[0] == 0xcf && d0[1] == 0x83 && d0[2] == 0xe1 && d0[3] == 0x35 && d0[60] == 0xf9 && d0[63] == 0x3e)
         let abc: Span<u8> = "abc"
         var d1 = Span<u8>(stack: 64)
-        SHA512.hashSpan(abc, &d1)
+        SHA512.hash(abc, &d1)
         expect(d1[0] == 0xdd && d1[1] == 0xaf && d1[2] == 0x35 && d1[3] == 0xa1 && d1[60] == 0xa5 && d1[63] == 0x9f)
         let msg2: Span<u8> = "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"
         var d2 = Span<u8>(stack: 64)
-        SHA512.hashSpan(msg2, &d2)
+        SHA512.hash(msg2, &d2)
         expect(d2[0] == 0x8e && d2[1] == 0x95 && d2[2] == 0x9b && d2[3] == 0x75 && d2[60] == 0x87 && d2[63] == 0x09)
     }
 
     test "SHA-384 empty & 'abc' match official NIST FIPS 180-4 vectors" {
         var empty = Span<u8>(stack: 1)
         var d0 = Span<u8>(stack: 48)
-        SHA512.hash384(empty, len: 0, &d0)
+        SHA512.hash384(empty[0..0], &d0)
         expect(d0[0] == 0x38 && d0[1] == 0xb0 && d0[2] == 0x60 && d0[3] == 0xa7 && d0[44] == 0x48 && d0[47] == 0x5b)
         let abc: Span<u8> = "abc"
         var d1 = Span<u8>(stack: 48)
-        SHA512.hash384Span(abc, &d1)
+        SHA512.hash384(abc, &d1)
         expect(d1[0] == 0xcb && d1[1] == 0x00 && d1[2] == 0x75 && d1[3] == 0x3f && d1[44] == 0x34 && d1[47] == 0xa7)
     }
 
@@ -489,7 +476,7 @@ suite "FIPS 180-4 SHA-512 & SHA-384 Official NIST Test Vectors" {
         var dFull = Span<u8>(stack: 64)
         var d2 = Span<u8>(stack: 64)
         var d3 = Span<u8>(stack: 64)
-        SHA512.hashSpan(full, &dFull)
+        SHA512.hash(full, &dFull)
         SHA512.hashParts2(full[0..64], lenA: 64, full[64..300], lenB: 236, &d2)
         SHA512.hashParts3(full[0..32], lenA: 32, full[32..160], lenB: 128, full[160..300], lenC: 140, &d3)
         expect(ConstantTime.equalBytes(dFull, d2) && ConstantTime.equalBytes(dFull, d3))

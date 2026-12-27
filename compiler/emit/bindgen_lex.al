@@ -18,7 +18,6 @@ pub struct BindgenLex {
         for i in (lo +% 1)..hi { if !BindgenLex.isIdentByte(s[i]) { return false } }
         true
     }
-
     /// Skips a `//` line comment or `/* ... */` block comment starting at `i`, returning end index.
     pub static fun skipComment(_ s: Span<u8>, at i: usize) -> usize
     spec { effects no_alloc, no_recursion } {
@@ -37,14 +36,39 @@ pub struct BindgenLex {
         }
         i
     }
-
     private static fun eqWord(_ s: Span<u8>, lo: usize, hi: usize, _ pat: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion } {
         guard hi > lo && hi <= s.count && (hi -% lo) == pat.count else { return false }
         for j in 0..pat.count { if s[lo +% j] != pat[j] { return false } }
         true
     }
-
+    /// Returns `true` iff `s[lo..hi)` is a default export ABI tag (`"C"` or `"wit"`), not a custom C symbol rename.
+    pub static fun isDefaultExportAbi(_ s: Span<u8>, lo: usize, hi: usize) -> bool
+    spec { effects no_alloc, no_recursion } { BindgenLex.eqWord(s, lo: lo, hi: hi, b"C") || BindgenLex.eqWord(s, lo: lo, hi: hi, b"wit") }
+    /// Skips a double-quoted string literal starting at `i` (handling `\"`/`\\`), returning closing quote index.
+    pub static fun skipString(_ s: Span<u8>, at i: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        if i >= s.count || s[i] != '"' { return i }
+        var k: usize = i +% 1
+        while k < s.count limit 65_536 {
+            if s[k] == '\\' && k +% 1 < s.count { k +%= 2
+                continue }
+            if s[k] == '"' { return k }
+            k +%= 1
+        }
+        s.count
+    }
+    /// Returns `true` iff a function signature after `)` at `rp` declares `throws` before `{` / `spec`.
+    pub static fun signatureHasThrows(_ s: Span<u8>, rp: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var i: usize = rp +% 1
+        while i < s.count && s[i] != '{' limit 512 {
+            if BindgenLex.isWordBoundary(s, at: i) && SynthCore.matchAt(s, at: i, hi: s.count, b"spec") && (i +% 4 >= s.count || !BindgenLex.isIdentByte(s[i +% 4])) { break }
+            if BindgenLex.isWordBoundary(s, at: i) && SynthCore.matchAt(s, at: i, hi: s.count, b"throws") && (i +% 6 >= s.count || !BindgenLex.isIdentByte(s[i +% 6])) { return true }
+            i +%= 1
+        }
+        false
+    }
     /// Returns `true` iff `s[lo..hi)` collides with a reserved C11 keyword.
     pub static fun isCKeyword(_ s: Span<u8>, lo: usize, hi: usize) -> bool
     spec { effects no_alloc, no_recursion } {
@@ -55,13 +79,10 @@ pub struct BindgenLex {
             || BindgenLex.eqWord(s, lo: lo, hi: hi, b"default") || BindgenLex.eqWord(s, lo: lo, hi: hi, b"return")
             || BindgenLex.eqWord(s, lo: lo, hi: hi, b"struct") || BindgenLex.eqWord(s, lo: lo, hi: hi, b"union")
     }
-
     private static fun unsignedCode(_ s: Span<u8>, lo: usize, hi: usize) -> u32
     spec { effects no_alloc, no_recursion } { BindgenLex.eqWord(s, lo: lo, hi: hi, b"u8") ? 1 : (BindgenLex.eqWord(s, lo: lo, hi: hi, b"u16") ? 3 : (BindgenLex.eqWord(s, lo: lo, hi: hi, b"u32") ? 5 : (BindgenLex.eqWord(s, lo: lo, hi: hi, b"u64") ? 7 : (BindgenLex.eqWord(s, lo: lo, hi: hi, b"usize") ? 9 : 0)))) }
-
     private static fun signedCode(_ s: Span<u8>, lo: usize, hi: usize) -> u32
     spec { effects no_alloc, no_recursion } { BindgenLex.eqWord(s, lo: lo, hi: hi, b"i8") ? 2 : (BindgenLex.eqWord(s, lo: lo, hi: hi, b"i16") ? 4 : (BindgenLex.eqWord(s, lo: lo, hi: hi, b"i32") ? 6 : (BindgenLex.eqWord(s, lo: lo, hi: hi, b"i64") ? 8 : (BindgenLex.eqWord(s, lo: lo, hi: hi, b"isize") ? 10 : 0)))) }
-
     /// Maps an `al` primitive scalar token (`u8`..`Str`) to code `1..14`, or `0` if non-scalar.
     pub static fun scalarCode(_ s: Span<u8>, lo: usize, hi: usize) -> u32
     spec { effects no_alloc, no_recursion } {
@@ -72,24 +93,20 @@ pub struct BindgenLex {
         if b0 == 'f' { return BindgenLex.eqWord(s, lo: lo, hi: hi, b"f32") ? 11 : (BindgenLex.eqWord(s, lo: lo, hi: hi, b"f64") ? 12 : 0) }
         BindgenLex.eqWord(s, lo: lo, hi: hi, b"bool") ? 13 : (BindgenLex.eqWord(s, lo: lo, hi: hi, b"Str") ? 14 : 0)
     }
-
     /// Returns `true` iff `needle` occurs inside `hay[0..len)`.
     pub static fun containsBytes(_ hay: Span<u8>, len: usize, _ needle: Span<u8>) -> bool {
         if needle.count == 0 || needle.count > len || len > hay.count { return false }
         for i in 0..(len -% needle.count +% 1) { if SynthCore.matchAt(hay, at: i, hi: len, needle) { return true } }
         false
     }
-
     /// Emits decimal `u64.max / stride` into `out` for zero-copy FFI byte-length overflow guards.
     pub static fun pushScalarMaxCount(_ code: u32, out: inout Span<u8>, pos: inout Span<usize>) {
         let s: u64 = BindgenLex.scalarStride(code)
         SynthCore.pushBytes(s == 2 ? b"9223372036854775807" : (s == 4 ? b"4611686018427387903" : (s == 8 ? b"2305843009213693951" : b"18446744073709551615")), &out, &pos)
     }
-
     /// Returns natural element byte stride / alignment (`1`, `2`, `4`, or `8`) for scalar code `1..13`.
     pub static fun scalarStride(_ code: u32) -> u64
     spec { effects no_alloc, no_recursion } { (code == 3 || code == 4) ? 2 : ((code == 5 || code == 6 || code == 11) ? 4 : ((code == 7 || code == 8 || code == 9 || code == 10 || code == 12) ? 8 : 1)) }
-
     /// Classifies a raw parameter type slice `s[lo0..hi0)` for zero-copy FFI flattening:
     /// `0` = normal, `1` = `Span<T>`, `2` = `inout Span<T>`, `3` = `inout OutputRawSpan`.
     pub static fun classifyZeroCopyParam(_ s: Span<u8>, lo0: usize, hi0: usize, outMeta: inout Span<usize>) -> u32 {
@@ -114,7 +131,6 @@ pub struct BindgenLex {
         }
         0
     }
-
     private static fun emitGuardFallbackHash(_ src: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) {
         var h: u32 = 2_166_136_261
         for i in 0..src.count { h = (h ^ (src[i] as u32)) *% 16_777_619 }
@@ -122,7 +138,6 @@ pub struct BindgenLex {
         let hex: Span<u8> = b"0123456789ABCDEF"
         for shift in 0..8 { SynthCore.pushByte(hex[((h >> ((7 -% shift) *% 4)) & 15) as usize], &out, &pos) }
     }
-
     private static fun skipWsAndComments(_ src: Span<u8>, pos0: usize) -> usize {
         var i: usize = pos0
         while i < src.count limit 65_536 {
@@ -136,15 +151,12 @@ pub struct BindgenLex {
         }
         i
     }
-
     private static fun skipModPrefix(_ src: Span<u8>, pos0: usize) -> usize {
         let i: usize = BindgenLex.skipWsAndComments(src, pos0: pos0)
         if SynthCore.matchAt(src, at: i, hi: src.count, b"proven ") || SynthCore.matchAt(src, at: i, hi: src.count, b"unsafe ") { return BindgenLex.skipWsAndComments(src, pos0: i +% 7) }
         SynthCore.matchAt(src, at: i, hi: src.count, b"safe ") ? BindgenLex.skipWsAndComments(src, pos0: i +% 5) : i
     }
-
     private static fun upperGuardByte(_ c: u8) -> u8 { (c >= 'a' && c <= 'z') ? (c -% 32) : (((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) ? c : '_') }
-
     /// Emits a unique uppercase C preprocessor guard suffix derived from `src`'s `mod <name>` declaration, or `MOD_<8HEX>`.
     pub static fun emitModuleGuardIdent(_ src: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) {
         let i: usize = BindgenLex.skipModPrefix(src, pos0: 0)
@@ -157,7 +169,6 @@ pub struct BindgenLex {
             return }
         for k in mLo..mHi { SynthCore.pushByte(BindgenLex.upperGuardByte(src[k]), &out, &pos) }
     }
-
     /// Parses a `--cmake` mode flag (`0` = shared, `1` = static, `2` = thinlto).
     pub static fun parseCMakeMode(_ flag: Span<u8>) -> u32
     spec { effects no_alloc, no_recursion } {
@@ -165,7 +176,6 @@ pub struct BindgenLex {
         if BindgenLex.eqWord(flag, lo: 0, hi: flag.count, b"--cmake=static") || BindgenLex.eqWord(flag, lo: 0, hi: flag.count, b"static") { return 1 }
         0
     }
-
     private static fun pushDecU64(_ vIn: u64, out: inout Span<u8>, pos: inout Span<usize>) {
         var v: u64 = vIn
         var tmp = Span<u8>(stack: 24)
@@ -211,7 +221,6 @@ pub struct BindgenLex {
     }
 
     private static fun isWordBoundary(_ s: Span<u8>, at i: usize) -> bool { i == 0 || !BindgenLex.isIdentByte(s[i -% 1]) }
-
     private static fun matchTypeDeclAt(_ src: Span<u8>, at i: usize, _ nameSrc: Span<u8>, lo: usize, hi: usize) -> u32 {
         let isLin: bool = SynthCore.matchAt(src, at: i, hi: src.count, b"linear struct ")
         let isSt: bool = !isLin && SynthCore.matchAt(src, at: i, hi: src.count, b"struct ")
@@ -257,7 +266,6 @@ pub struct BindgenLex {
         }
         ok[0] != 0 ? (neg ? (0 -% acc) : acc) : 0
     }
-
     private static fun emitOneEnumCase(_ s: Span<u8>, nameLo: usize, nameHi: usize, cLo: usize, cHi: usize, nextVal: inout Span<u64>, isFirst: bool, out: inout Span<u8>, pos: inout Span<usize>) -> usize {
         if !isFirst { SynthCore.pushBytes(b",\n", &out, &pos) }
         SynthCore.pushBytes(b"    ", &out, &pos)
@@ -284,7 +292,6 @@ pub struct BindgenLex {
         nextVal[0] +%= 1
         cHi
     }
-
     private static fun emitCEnumDecl(_ s: Span<u8>, nameLo: usize, nameHi: usize, rawCode: u32, lb: usize, rb: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         SynthCore.pushBytes(b"typedef ", &out, &pos)
         BindgenLex.pushCScalar(rawCode, &out, &pos)
@@ -312,20 +319,17 @@ pub struct BindgenLex {
             SynthCore.pushBytes(b"__empty = 0", &out, &pos) }
         SynthCore.pushBytes(b"\n};\n\n", &out, &pos)
     }
-
     private static fun findFieldEnd(_ s: Span<u8>, from: usize, rb: usize) -> usize {
         var p: usize = from
         while p < rb && s[p] != '\n' && s[p] != ';' && s[p] != '=' && s[p] != '{' && s[p] != '/' limit 128 { p +%= 1 }
         p
     }
-
     private static fun fieldScalarLayout(_ src: Span<u8>, tLo: usize, tHi: usize) -> u64 {
         let sc: u32 = BindgenLex.scalarCode(src, lo: tLo, hi: tHi)
         if (sc >= 1 && sc <= 8) || (sc >= 11 && sc <= 13) { return BindgenLex.scalarStride(sc) }
         let dk: u32 = BindgenLex.findDeclaredTypeKind(src, src, lo: tLo, hi: tHi)
         dk > 10 ? BindgenLex.scalarStride(dk -% 10) : 0
     }
-
     private static fun recordAndEmitField(_ src: Span<u8>, fLo: usize, fHi: usize, tLo: usize, tHi: usize, isPacked: bool, dryRun: bool, st: inout Span<u64>, out: inout Span<u8>, pos: inout Span<usize>) {
         let sc: u32 = BindgenLex.scalarCode(src, lo: tLo, hi: tHi)
         let dk: u32 = sc == 0 ? BindgenLex.findDeclaredTypeKind(src, src, lo: tLo, hi: tHi) : 0
@@ -360,7 +364,6 @@ pub struct BindgenLex {
         }
         i
     }
-
     private static fun emitStructFields(_ src: Span<u8>, lb: usize, rb: usize, isPacked: bool, dryRun: bool, st: inout Span<u64>, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = lb +% 1
         var depth: u32 = 0
@@ -374,7 +377,6 @@ pub struct BindgenLex {
             i +%= 1
         }
     }
-
     private static fun emitCStructDecl(_ src: Span<u8>, nameLo: usize, nameHi: usize, attrMask: u32, lb: usize, rb: usize, out: inout Span<u8>, pos: inout Span<usize>) -> bool {
         let isPacked: bool = (attrMask & 2) != 0
         var st = Span<u64>(stack: 4)
@@ -403,7 +405,6 @@ pub struct BindgenLex {
         SynthCore.pushByte('\n', &out, &pos)
         true
     }
-
     private static fun tryEmitTypeDeclAt(_ src: Span<u8>, at i: usize, attrMask: u32, out: inout Span<u8>, pos: inout Span<usize>, emitted: inout Span<u32>) -> usize {
         if !BindgenLex.isWordBoundary(src, at: i) || (!SynthCore.matchAt(src, at: i, hi: src.count, b"struct ") && !SynthCore.matchAt(src, at: i, hi: src.count, b"enum ")) { return i }
         let isEn: bool = src[i] == 'e'
@@ -419,7 +420,6 @@ pub struct BindgenLex {
         } else if BindgenLex.emitCStructDecl(src, nameLo: nLo, nameHi: nHi, attrMask: attrMask, lb: lb, rb: rb, &out, &pos) { emitted[0] +%= 1 }
         rb
     }
-
     /// Emits C11 `typedef struct` (with `_Static_assert` for `@repr(C)`/`@packed`) and raw-value `enum` decls from `src`.
     pub static fun emitCTypeDecls(_ src: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) -> u32 {
         var emitted = Span<u32>(stack: 1)
@@ -446,9 +446,23 @@ pub struct BindgenLex {
         }
         emitted[0]
     }
-
-    /// Emits Swift 6 `public struct <Name>: ~Copyable` ownership wrappers for every top-level `linear struct` in `src`.
-    pub static fun emitSwiftLinearWrappers(_ src: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) -> u32 {
+    private static fun pushLin(_ src: Span<u8>, nLo: usize, nHi: usize, _ pre: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) {
+        SynthCore.pushBytes(pre, &out, &pos)
+        SynthCore.pushSlice(src, lo: nLo, hi: nHi, &out, &pos)
+    }
+    private static fun pushOneLinearSwift(_ src: Span<u8>, nLo: usize, nHi: usize, aliasesOnly: bool, out: inout Span<u8>, pos: inout Span<usize>) {
+        if aliasesOnly { BindgenLex.pushLin(src, nLo: nLo, nHi: nHi, b"public typealias AlC_", &out, &pos)
+            BindgenLex.pushLin(src, nLo: nLo, nHi: nHi, b" = ", &out, &pos)
+            SynthCore.pushByte('\n', &out, &pos)
+            return }
+        BindgenLex.pushLin(src, nLo: nLo, nHi: nHi, b"    public struct ", &out, &pos)
+        BindgenLex.pushLin(src, nLo: nLo, nHi: nHi, b": ~Copyable {\n        public var raw: AlC_", &out, &pos)
+        BindgenLex.pushLin(src, nLo: nLo, nHi: nHi, b"\n        public init(raw: AlC_", &out, &pos)
+        BindgenLex.pushLin(src, nLo: nLo, nHi: nHi, b") { self.raw = raw }\n        public consuming func intoRaw() -> AlC_", &out, &pos)
+        SynthCore.pushBytes(b" { raw }\n    }\n", &out, &pos)
+    }
+    /// Emits top-level `public typealias AlC_<Name> = <Name>` (`aliasesOnly: true`) or nested `~Copyable` wrappers (`aliasesOnly: false`).
+    pub static fun emitSwiftLinearDecl(_ src: Span<u8>, aliasesOnly: bool, out: inout Span<u8>, pos: inout Span<usize>) -> u32 {
         var emitted: u32 = 0
         var depth: u32 = 0
         var i: usize = 0
@@ -461,19 +475,16 @@ pub struct BindgenLex {
             else if depth == 0 && BindgenLex.isWordBoundary(src, at: i) && SynthCore.matchAt(src, at: i, hi: src.count, b"linear struct ") {
                 let nLo: usize = SynthCore.skipWs(src, pos0: i +% 14, hi: src.count)
                 let nHi: usize = SynthCore.scanIdentEnd(src, pos0: nLo, hi: src.count)
-                if nHi > nLo {
-                    SynthCore.pushBytes(b"    /// Non-copyable Swift 6 ownership wrapper for `linear struct`.\n    public struct ", &out, &pos)
-                    SynthCore.pushSlice(src, lo: nLo, hi: nHi, &out, &pos)
-                    SynthCore.pushBytes(b": ~Copyable {\n        public var raw: UnsafeMutableRawPointer?\n        public init(raw: UnsafeMutableRawPointer?) { self.raw = raw }\n        public consuming func intoRaw() -> UnsafeMutableRawPointer? { raw }\n    }\n", &out, &pos)
-                    emitted +%= 1
-                }
+                if nHi > nLo { BindgenLex.pushOneLinearSwift(src, nLo: nLo, nHi: nHi, aliasesOnly: aliasesOnly, &out, &pos)
+                    emitted +%= 1 }
             }
             i +%= 1
         }
         emitted
     }
+    /// Emits Swift 6 `public struct <Name>: ~Copyable` ownership wrappers for every top-level `linear struct` in `src`.
+    pub static fun emitSwiftLinearWrappers(_ src: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) -> u32 { BindgenLex.emitSwiftLinearDecl(src, aliasesOnly: false, &out, &pos) }
 }
-
 test "BindgenLex validates C symbols, module guards, and zero-copy Span/OutputRawSpan classification" {
     expect(BindgenLex.isValidCSym(b"al_add_1", lo: 0, hi: 8) && !BindgenLex.isValidCSym(b"bad-name", lo: 0, hi: 8) && !BindgenLex.isValidCSym(b"123bad", lo: 0, hi: 6))
     expect(BindgenLex.isCKeyword(b"int", lo: 0, hi: 3) && !BindgenLex.isCKeyword(b"len", lo: 0, hi: 3))

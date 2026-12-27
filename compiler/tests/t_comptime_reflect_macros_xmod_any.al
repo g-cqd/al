@@ -51,7 +51,7 @@ pub fun applyTwo(_ a: any IntTransform, _ b: any IntTransform, _ x: i64) -> i64 
 pub fun spinUntil(_ target: u64) -> u64
 spec { effects div } {
     var acc: u64 = 0
-    for acc < target limit 64 {
+    while acc < target limit 64 {
         acc +%= 1
     }
     acc

@@ -162,7 +162,7 @@ pub struct YAMLDecoder: Sendable {
     /// (prevents cross-section leakage between sibling indented blocks like `a:\n  port: 1\nb:\n  port: 2`).
     pub static fun section(_ name: Span<u8>, indent: usize = 2) -> YAMLDecoder
     spec { effects no_alloc, no_recursion } {
-        YAMLDecoder(targetIndent: indent, targetSection: Substring.fromSpan(name))
+        YAMLDecoder(targetIndent: indent, targetSection: Substring(name))
     }
 
     /// Returns `true` iff `e`'s key equals `key` (stripping outer quotes if quoted).

@@ -4,6 +4,7 @@ proven mod compiler.verify.ownership_stmts
 use compiler.abi.wire
 use compiler.ast.arena
 use compiler.parser.cursor
+use compiler.sema.symbols
 use compiler.verify.ownership
 use compiler.verify.ownership_env
 use compiler.verify.ownership_linear
@@ -18,14 +19,10 @@ pub struct OwnershipStmts {
         names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>
     ) {
         let mOff = AstArena.nodeA(ast, functionNode) as usize
-        if mOff +% 1 >= extra.count {
-            return
-        }
+        if mOff +% 1 >= extra.count { return }
         let pOff = extra[mOff] as usize
         for i in 0..(extra[mOff +% 1] as usize) {
-            if pOff +% i >= extra.count {
-                return
-            }
+            if pOff +% i >= extra.count { return }
             let pn: u32 = extra[pOff +% i]
             let aux: u32 = AstArena.nodeAux(ast, pn)
             let mode: u32 = aux & 3
@@ -36,28 +33,16 @@ pub struct OwnershipStmts {
             OwnershipEnv.push(src, tokens, tok: AstArena.nodeToken(ast, pn), flags: f | OwnershipStmts.linearParamFlags(src, tokens, syms, aux: aux, owner: owner, state), owner: owner, &names, &flags, &owners, &state)
         }
     }
-
-    /// A linear parameter is owned when passed `consuming` / `move` (it must be consumed) and borrowed otherwise (it must
-    /// not be). A receiver's linear obligations are Stage-0's field rules, not tracked here.
     private static fun linearParamFlags(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, aux: u32, owner: u32, _ state: Span<u32>) -> u32 {
-        if (aux & 3) >= 2 {
-            return 0
-        }
+        if (aux & 3) >= 2 { return 0 }
         let lin: u32 = OwnershipLinear.linearFlagFor(src, tokens, syms, owner: owner, state)
-        if lin == 0 {
-            return 0
-        }
+        if lin == 0 { return 0 }
         (aux & Wire.paramOwnedFlag) != 0 ? lin : (lin | OwnershipLinear.borrowedFlag())
     }
-
-    /// The function body's final expression is its return value: a linear binding named there is moved out.
     private static fun moveTailValue(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ last: u32, _ names: Span<u64>, flags: inout Span<u32>, state: inout Span<u32>) {
-        if AstArena.nodeKind(ast, last) != AstKind.expressionStatement {
-            return
-        }
+        if AstArena.nodeKind(ast, last) != AstKind.expressionStatement { return }
         OwnershipLinear.moveIfLinear(src, tokens, ast, node: AstArena.nodeA(ast, last), names, &flags, &state)
     }
-
     private static fun runActiveDefersOnExit(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
         isError: bool, names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32
@@ -79,25 +64,19 @@ pub struct OwnershipStmts {
             }
         }
     }
-
     private static fun pushDefer(_ ast: Span<u32>, stmtNode: u32, state: inout Span<u32>) {
         let dCnt = state.count > 5 ? (state[5] as usize) : 99
-        if 6 +% dCnt >= state.count {
-            return
-        }
+        if 6 +% dCnt >= state.count { return }
         state[6 +% dCnt] = (AstArena.nodeA(ast, stmtNode) & 0x7FFF_FFFF) | (AstArena.nodeAux(ast, stmtNode) != 0 ? 0x8000_0000 : 0)
         state[22 +% dCnt < state.count ? (22 +% dCnt) : 21] = AstArena.nodeB(ast, stmtNode)
         state[5] = (dCnt +% 1) as u32
     }
-
     private static fun runDeferredRange(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
         fromDepth: usize,
         names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32
     ) {
-        if state.count <= 5 {
-            return
-        }
+        if state.count <= 5 { return }
         var cur = state[5] as usize
         while cur > fromDepth limit 16 {
             cur -%= 1
@@ -110,7 +89,6 @@ pub struct OwnershipStmts {
             }
         }
     }
-
     private static fun finalizeBlockScope(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         blk: u32, saved: u32, names: Span<u64>, flags: inout Span<u32>, state: inout Span<u32>, depth: u32
@@ -125,15 +103,12 @@ pub struct OwnershipStmts {
         if !OwnershipStmts.blockExits(ast, extra, blk) { OwnershipLinear.reportLeaks(src, tokens, from: saved as usize, to: state[0] as usize, flags, &state) }
         state[0] = saved
     }
-
     /// Walks a block in its own scope, running `defer` bodies in LIFO order at block exit (and on early return/throw).
     pub static fun walkBlock(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ blk: u32,
         names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32
     ) {
-        if blk == 0 || depth > 32 {
-            return
-        }
+        if blk == 0 || depth > 32 { return }
         if AstArena.nodeKind(ast, blk) != AstKind.block {
             OwnershipStmts.walkStmt(src, tokens, ast, extra, syms, blk, &names, &flags, &owners, &state, depth: depth, isTail: false)
             return
@@ -143,9 +118,7 @@ pub struct OwnershipStmts {
         let off = AstArena.nodeA(ast, blk) as usize
         let count = AstArena.nodeB(ast, blk) as usize
         for i in 0..count {
-            if off +% i >= extra.count {
-                break
-            }
+            if off +% i >= extra.count { break }
             let stmtNode: u32 = extra[off +% i]
             if AstArena.nodeKind(ast, stmtNode) == AstKind.deferStatement {
                 OwnershipLinear.rejectDeferReturn(src, tokens, ast, extra, blk: AstArena.nodeA(ast, stmtNode), depth: 0, &state)
@@ -156,25 +129,17 @@ pub struct OwnershipStmts {
         }
         if !OwnershipStmts.blockExits(ast, extra, blk) {
             OwnershipStmts.runDeferredRange(src, tokens, ast, extra, syms, fromDepth: savedDefers, &names, &flags, &owners, &state, depth: depth)
-        } else if state.count > 5 {
-            state[5] = savedDefers as u32
-        }
+        } else if state.count > 5 { state[5] = savedDefers as u32 }
         OwnershipStmts.finalizeBlockScope(src, tokens, ast, extra, blk: blk, saved: saved, names, &flags, &state, depth: depth)
     }
-
     private static fun walkBinding(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ s: u32,
         names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32
     ) {
         let initNode: u32 = AstArena.nodeB(ast, s)
-        if AstArena.nodeAux(ast, s) != 0 {
-            OwnershipStmts.walkStmt(src, tokens, ast, extra, syms, initNode, &names, &flags, &owners, &state, depth: depth +% 1, isTail: true)
-        } else {
-            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, initNode, names, &flags, owners, &state, depth: 0)
-        }
-        if AstArena.nodeAux(ast, s) == 0 {
-            OwnershipLinear.moveIfLinear(src, tokens, ast, node: initNode, names, &flags, &state)
-        }
+        if AstArena.nodeAux(ast, s) != 0 { OwnershipStmts.walkStmt(src, tokens, ast, extra, syms, initNode, &names, &flags, &owners, &state, depth: depth +% 1, isTail: true) }
+        else { OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, initNode, names, &flags, owners, &state, depth: 0)
+            OwnershipLinear.moveIfLinear(src, tokens, ast, node: initNode, names, &flags, &state) }
         OwnershipLinear.rejectShadowing(src, tokens, tok: AstArena.nodeToken(ast, s), names, flags, &state)
         let tyN: u32 = AstArena.nodeA(ast, s)
         let isVar: bool = AstArena.nodeKind(ast, s) == AstKind.variableStatement
@@ -187,7 +152,6 @@ pub struct OwnershipStmts {
         let f: u32 = (isVar ? OwnershipEnv.mutableFlag : 0) | (isStk ? OwnershipEnv.stackLocalFlag : 0) | spanF | OwnershipLinear.linearFlagFor(src, tokens, syms, owner: owner, state)
         OwnershipEnv.push(src, tokens, tok: AstArena.nodeToken(ast, s), flags: f, owner: owner, &names, &flags, &owners, &state)
     }
-
     private static fun walkDecomp(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ s: u32,
         names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>
@@ -203,7 +167,6 @@ pub struct OwnershipStmts {
             }
         }
     }
-
     private static fun blockExits(_ ast: Span<u32>, _ extra: Span<u32>, _ blk: u32) -> bool {
         if blk == 0 || AstArena.nodeKind(ast, blk) != AstKind.block { return false }
         let off = AstArena.nodeA(ast, blk) as usize
@@ -277,7 +240,6 @@ pub struct OwnershipStmts {
             }
         }
     }
-
     private static fun walkSwitch(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ s: u32,
         names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32
@@ -292,29 +254,20 @@ pub struct OwnershipStmts {
         var seen = false
         let off = AstArena.nodeB(ast, s) as usize
         for i in 0..(AstArena.nodeAux(ast, s) as usize) {
-            if off +% i >= extra.count {
-                break
-            }
+            if off +% i >= extra.count { break }
             let arm: u32 = extra[off +% i]
             let savedN: u32 = state[0]
             OwnershipStmts.pushArmPatternBindings(src, tokens, ast, extra, arm: arm, &names, &flags, &owners, &state)
             let exits: bool = OwnershipStmts.walkBranch(src, tokens, ast, extra, syms, AstArena.nodeB(ast, arm), base, &names, &flags, &owners, &state, depth: depth)
             state[0] = savedN
-            if exits {
-                continue
-            }
-            if seen {
-                OwnershipLinear.reportBranchMismatch(src, tokens, count: n, first, flags, &state)
-            }
-            else {
-                OwnershipEnv.snapshot(flags, count: n, &first)
-            }
+            if exits { continue }
+            if seen { OwnershipLinear.reportBranchMismatch(src, tokens, count: n, first, flags, &state) }
+            else { OwnershipEnv.snapshot(flags, count: n, &first) }
             seen = true
             OwnershipEnv.mergeConsumed(&merged, count: n, flags)
         }
         OwnershipEnv.restore(&flags, count: n, merged)
     }
-
     /// Walks a loop body (optionally binding the loop variable `ivar`): consuming an outer binding inside it is an error.
     private static fun walkLoop(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, body: u32, ivar: u32,
@@ -325,17 +278,12 @@ pub struct OwnershipStmts {
         state[4] = n as u32
         var before = Span<u32>(stack: 256)
         OwnershipEnv.snapshot(flags, count: n, &before)
-        if ivar != 0xFFFF_FFFF {
-            OwnershipEnv.push(src, tokens, tok: ivar, flags: 0, owner: 0xFFFF_FFFF, &names, &flags, &owners, &state)
-        }
+        if ivar != 0xFFFF_FFFF { OwnershipEnv.push(src, tokens, tok: ivar, flags: 0, owner: 0xFFFF_FFFF, &names, &flags, &owners, &state) }
         OwnershipStmts.walkBlock(src, tokens, ast, extra, syms, body, &names, &flags, &owners, &state, depth: depth +% 1)
         state[4] = prevLoopFloor
         state[0] = n as u32
-        if OwnershipEnv.consumedSince(flags, count: n, before) {
-            OwnershipEnv.failAt(src, tokens, tok: ivar != 0xFFFF_FFFF ? ivar : AstArena.nodeToken(ast, body), code: OwnershipEnv.codeLoopConsume, &state)
-        }
+        if OwnershipEnv.consumedSince(flags, count: n, before) { OwnershipEnv.failAt(src, tokens, tok: ivar != 0xFFFF_FFFF ? ivar : AstArena.nodeToken(ast, body), code: OwnershipEnv.codeLoopConsume, &state) }
     }
-
     private static fun walkRangeLoop(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ s: u32,
         names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32
@@ -343,18 +291,11 @@ pub struct OwnershipStmts {
         let k: u32 = AstArena.nodeKind(ast, s)
         if k == AstKind.forRange {
             let off = AstArena.nodeA(ast, s) as usize
-            for i in 0..2 {
-                if off +% i < extra.count {
-                    OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, extra[off +% i], names, &flags, owners, &state, depth: 0)
-                }
-            }
-        } else {
-            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, s), names, &flags, owners, &state, depth: 0)
-        }
+            for i in 0..2 { if off +% i < extra.count { OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, extra[off +% i], names, &flags, owners, &state, depth: 0) } }
+        } else { OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, s), names, &flags, owners, &state, depth: 0) }
         let ivar: u32 = k == AstKind.forCondition ? 0xFFFF_FFFF : AstArena.nodeToken(ast, s)
         OwnershipStmts.walkLoop(src, tokens, ast, extra, syms, body: AstArena.nodeB(ast, s), ivar: ivar, &names, &flags, &owners, &state, depth: depth)
     }
-
     private static fun walkDoCatch(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ s: u32,
         names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32
@@ -377,7 +318,6 @@ pub struct OwnershipStmts {
             OwnershipEnv.restore(&flags, count: saved as usize, afterDo)
         }
     }
-
     /// Walks one statement.
     pub static fun walkStmt(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ s: u32,
@@ -404,8 +344,7 @@ pub struct OwnershipStmts {
             OwnershipStmts.walkOtherStmt(src, tokens, ast, extra, syms, s, &names, &flags, &owners, &state, depth: depth, isTail: isTail)
         }
     }
-
-    /// Enforces addressor `yield` / `yield mut` rules: forbidden in loops, mutable place rooted in writable `self`, and zero overlapping `originMask` aliases.
+    /// Enforces addressor `yield` / `yield &` rules: forbidden in loops, mutable place rooted in writable `self`, and zero overlapping `originMask` aliases.
     private static fun checkYieldStmt(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ s: u32,
         _ names: Span<u64>, _ flags: Span<u32>, state: inout Span<u32>
@@ -437,7 +376,6 @@ pub struct OwnershipStmts {
             }
         }
     }
-
     private static fun walkReturnOrThrow(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ s: u32,
         names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32
@@ -468,13 +406,62 @@ pub struct OwnershipStmts {
             if !isTail { OwnershipLinear.rejectDiscardedLinearExpr(src, tokens, ast, syms, exprNode: exprNode, &state) }
         }
     }
-
-    /// Checks one function or `test "..."` declaration (`isTest = true` binds optional `for x in ...` param); returns error count.
-    pub static fun checkCallable(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, node: u32, ownerToken: u32, isTest: bool) -> u32 {
-        let body: u32 = AstArena.nodeB(ast, node)
-        if body == 0 {
-            return 0
+    private static fun findUnboundInCall(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
+        expr: u32, _ names: Span<u64>, _ state: Span<u32>, depth: u32
+    ) -> u32 {
+        let ct: u32 = OwnershipStmts.findUnboundInExpr(src, tokens, ast, extra, syms, expr: AstArena.nodeA(ast, expr), names, state, depth: depth +% 1)
+        if ct != 0xFFFF_FFFF { return ct }
+        let aOff = AstArena.nodeB(ast, expr) as usize
+        for i in 0..(AstArena.nodeAux(ast, expr) as usize) {
+            if aOff +% i >= extra.count { break }
+            let aw: u32 = extra[aOff +% i]
+            let ae: u32 = AstArena.nodeKind(ast, aw) == AstKind.callArgument ? AstArena.nodeA(ast, aw) : aw
+            let r: u32 = OwnershipStmts.findUnboundInExpr(src, tokens, ast, extra, syms, expr: ae, names, state, depth: depth +% 1)
+            if r != 0xFFFF_FFFF { return r }
         }
+        0xFFFF_FFFF
+    }
+    private static fun findUnboundInExpr(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
+        expr: u32, _ names: Span<u64>, _ state: Span<u32>, depth: u32
+    ) -> u32 {
+        if expr == 0 || depth > 24 { return 0xFFFF_FFFF }
+        let k: u32 = AstArena.nodeKind(ast, expr)
+        if k == AstKind.ident {
+            let tok: u32 = AstArena.nodeToken(ast, expr)
+            let isLoc: bool = OwnershipEnv.find(src, tokens, tok: tok, names, state) != OwnershipEnv.notFound
+            let isGlob: bool = SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tok)) != 0xFFFF_FFFF
+            let b0: u8 = (tok as usize) < tokens.count && tokenOffset(tokens[tok as usize]) < src.count ? src[tokenOffset(tokens[tok as usize])] : 0
+            return (!isLoc && !isGlob && b0 >= 97 && b0 <= 122) ? tok : 0xFFFF_FFFF
+        }
+        if k == AstKind.call { return OwnershipStmts.findUnboundInCall(src, tokens, ast, extra, syms, expr: expr, names, state, depth: depth) }
+        let ra: u32 = OwnershipStmts.findUnboundInExpr(src, tokens, ast, extra, syms, expr: AstArena.nodeA(ast, expr), names, state, depth: depth +% 1)
+        ra != 0xFFFF_FFFF ? ra : OwnershipStmts.findUnboundInExpr(src, tokens, ast, extra, syms, expr: AstArena.nodeB(ast, expr), names, state, depth: depth +% 1)
+    }
+    private static fun findUnboundInBlock(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
+        blk: u32, _ names: Span<u64>, _ state: Span<u32>
+    ) -> u32 {
+        if blk == 0 { return 0xFFFF_FFFF }
+        if AstArena.nodeKind(ast, blk) != AstKind.block { return OwnershipStmts.findUnboundInExpr(src, tokens, ast, extra, syms, expr: AstArena.nodeA(ast, blk), names, state, depth: 0) }
+        let off = AstArena.nodeA(ast, blk) as usize
+        for i in 0..(AstArena.nodeB(ast, blk) as usize) {
+            if off +% i >= extra.count { break }
+            let st: u32 = extra[off +% i]
+            let sk: u32 = AstArena.nodeKind(ast, st)
+            let exprN: u32 = (sk == AstKind.letStatement || sk == AstKind.variableStatement || sk == AstKind.assignStatement) ? AstArena.nodeB(ast, st) : AstArena.nodeA(ast, st)
+            let hit: u32 = OwnershipStmts.findUnboundInExpr(src, tokens, ast, extra, syms, expr: exprN, names, state, depth: 0)
+            if hit != 0xFFFF_FFFF { return hit }
+        }
+        0xFFFF_FFFF
+    }
+    private static fun checkCallableCore(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
+        symbolCount: u32, node: u32, ownerToken: u32, isTest: bool, rep: inout Span<u32>
+    ) -> u32 {
+        let body: u32 = AstArena.nodeB(ast, node)
+        if body == 0 { return 0 }
         var names = Span<u64>(stack: 256)
         var flags = Span<u32>(stack: 256)
         var owners = Span<u32>(stack: 256)
@@ -484,12 +471,24 @@ pub struct OwnershipStmts {
         if isTest {
             let paramFor: u32 = AstArena.nodeA(ast, node)
             if paramFor != 0 { OwnershipEnv.push(src, tokens, tok: AstArena.nodeToken(ast, paramFor), flags: 0, owner: 0xFFFF_FFFF, &names, &flags, &owners, &state) }
-        } else {
-            OwnershipStmts.bindParams(src, tokens, ast, extra, syms, functionNode: node, &names, &flags, &owners, &state)
-        }
+        } else { OwnershipStmts.bindParams(src, tokens, ast, extra, syms, functionNode: node, &names, &flags, &owners, &state) }
+        let savedN: u32 = state[0]
         OwnershipStmts.walkBlock(src, tokens, ast, extra, syms, body, &names, &flags, &owners, &state, depth: 0)
         if !OwnershipStmts.blockExits(ast, extra, body) { OwnershipLinear.reportLeaks(src, tokens, from: 0, to: state[0] as usize, flags, &state) }
+        if state[1] > 0 && rep.count >= 10 && rep[9] == 0 {
+            state[0] = savedN
+            let ubTok: u32 = OwnershipStmts.findUnboundInBlock(src, tokens, ast, extra, syms, blk: body, names, state)
+            rep[8] = ubTok != 0xFFFF_FFFF ? ubTok : AstArena.nodeToken(ast, node)
+            rep[9] = ubTok != 0xFFFF_FFFF ? 301 : 102
+        }
         state[1]
+    }
+    /// Checks one function and records `[subKind(301=E0301,102=E0102), errTok]` into `rep[8..10]` when errors occur.
+    pub static fun checkFunctionWithRep(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, functionNode: u32, ownerToken: u32, rep: inout Span<u32>) -> u32 { OwnershipStmts.checkCallableCore(src, tokens, ast, extra, syms, symbolCount: symbolCount, node: functionNode, ownerToken: ownerToken, isTest: false, &rep) }
+    /// Checks one function or `test "..."` declaration (`isTest = true` binds optional `for x in ...` param); returns error count.
+    pub static fun checkCallable(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, node: u32, ownerToken: u32, isTest: bool) -> u32 {
+        var dummy = Span<u32>(stack: 1)
+        OwnershipStmts.checkCallableCore(src, tokens, ast, extra, syms, symbolCount: symbolCount, node: node, ownerToken: ownerToken, isTest: isTest, &dummy)
     }
     pub static fun checkFunction(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, functionNode: u32, ownerToken: u32) -> u32 { OwnershipStmts.checkCallable(src, tokens, ast, extra, syms, symbolCount: symbolCount, node: functionNode, ownerToken: ownerToken, isTest: false) }
     pub static fun checkTest(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, testNode: u32) -> u32 { OwnershipStmts.checkCallable(src, tokens, ast, extra, syms, symbolCount: symbolCount, node: testNode, ownerToken: 0xFFFF_FFFF, isTest: true) }

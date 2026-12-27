@@ -88,7 +88,7 @@ pub fun incremented(_ x: consuming i64) -> i64 {
     x
 }
 
-pub fun peekCounter(_ c: borrowing Counter) -> i64 { c.steps }
+pub fun peekCounter(_ c: Counter) -> i64 { c.steps }
 
 suite "Family 1 Slice P2: static, mutating/consuming, implicit self, inout & consume" {
     test "static fun factories and implicit borrowing self methods" {

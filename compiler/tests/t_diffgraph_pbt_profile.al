@@ -15,7 +15,7 @@ spec {
     let n: usize = sorted.count
     var lo: usize = 0
     var hi: usize = n
-    for lo < hi limit 32 {
+    while lo < hi limit 32 {
         let mid: usize = lo +% ((hi -% lo) >> 1)
         if sorted[mid] < target {
             lo = mid +% 1

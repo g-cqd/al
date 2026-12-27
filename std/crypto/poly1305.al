@@ -3,7 +3,7 @@
 /// ```al
 /// var key = Span<u8>(stack: 32)
 /// var tag = Span<u8>(stack: 16)
-/// Poly1305.mac(key, b"al", len: 2, &tag)
+/// Poly1305.mac(key, b"al", &tag)
 /// expect(Poly1305.tagBytes == 16 && Poly1305.keyBytes == 32)
 /// ```
 ///
@@ -193,19 +193,13 @@ pub struct Poly1305: Sendable {
         Simd2<u64>.make(sumLo as u64, sumHi).store(&tag, at: 0)
     }
 
-    /// Slice-first RFC 8439 Poly1305 16-byte MAC over all bytes of `msg` using 32-byte `key`. @req(RFC-8439)
-    pub static fun macSpan(_ key: Span<u8>, _ msg: Span<u8>, tag: inout Span<u8>)
-    spec { effects no_alloc, no_recursion; requires key.count >= 32 && msg.count <= 1_000_000_000 && tag.count >= 16 } {
-        Poly1305.mac(key, msg, len: msg.count, &tag)
-    }
-
-    /// Computes RFC 8439 Poly1305 16-byte MAC over `msg[0..count]` using 32-byte `key`.
-    /// @req(RFC-8439)
-    pub static fun mac(_ key: Span<u8>, _ msg: Span<u8>, len count: usize, tag: inout Span<u8>)
+    /// Computes RFC 8439 Poly1305 16-byte MAC over `msg` using 32-byte `key`. @req(RFC-8439)
+    pub static fun mac(_ key: Span<u8>, _ msg: Span<u8>, tag: inout Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion
-        requires key.count >= 32 && count <= msg.count && count <= 1_000_000_000 && tag.count >= 16
+        requires key.count >= 32 && msg.count <= 1_000_000_000 && tag.count >= 16
     } {
+        let count: usize = msg.count
         var r = Span<u64>(stack: 5)
         var h = Span<u64>(stack: 3)
         h[0] = 0
@@ -325,7 +319,7 @@ pub struct ChaCha20Poly1305: Sendable {
         let tv: Simd2<u64> = Simd2<u64>.load(tag, at: 0)
         let diff: Simd2<u64> = ev.xor(tv)
         let ok: bool = (diff.lane(0) | diff.lane(1)) == 0
-        ChaCha20.xorStreamSimd(key, counter: 1, nonce: nonce, input: ct, len: constantTimeN, &pt)
+        ChaCha20.xorStreamSimd(key, counter: 1, nonce: nonce, input: ct[0..constantTimeN], &pt)
         let maskByte: u8 = ok ? 0xFF : 0
         let maskVec: Simd16<u8> = Simd16<u8>.splat(maskByte)
         var off: usize = 0
@@ -352,7 +346,7 @@ suite "RFC 8439 Poly1305 & ChaCha20-Poly1305 AEAD Official Vectors" {
         ]
         let msg: Span<u8> = "Cryptographic Forum Research Group"
         var tag = Span<u8>(capacity: 16)
-        Poly1305.mac(key, msg, len: msg.count, &tag)
+        Poly1305.mac(key, msg, &tag)
         expect(Poly1305.tagBytes == 16 && Poly1305.keyBytes == 32)
         expect(tag[0] == 0xa8 && tag[1] == 0x06 && tag[2] == 0x1d && tag[3] == 0xc1)
         expect(tag[4] == 0x30 && tag[5] == 0x51 && tag[6] == 0x36 && tag[7] == 0xc6)

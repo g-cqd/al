@@ -59,13 +59,13 @@ pub struct DNSSECCrypto: Sendable {
         if digestType == 2 {
             if digestLen != 32 { return false }
             var out = Span<u8>(stack: 32)
-            SHA256.hash(buf, len: totalLen, &out)
+            SHA256.hash(buf[0..totalLen], &out)
             return ConstantTime.equalBytes(out, expectedDigest[0..32])
         }
         if digestType == 4 {
             if digestLen != 48 { return false }
             var out = Span<u8>(stack: 48)
-            SHA512.hash384(buf, len: totalLen, &out)
+            SHA512.hash384(buf[0..totalLen], &out)
             return ConstantTime.equalBytes(out, expectedDigest[0..48])
         }
         false
@@ -159,7 +159,7 @@ suite "Pure-al DNSSEC Verifier (Alg 13 P-256, Alg 14 P-384, Alg 15 Ed25519, Alg 
         for i in 0..6 { concat[i] = owner[i] }
         for i in 0..8 { concat[6 + i] = rdata[i] }
         var dig = Span<u8>(stack: 32)
-        SHA256.hash(concat, len: 14, &dig)
+        SHA256.hash(concat[0..14], &dig)
         expect(DNSSECCrypto.verifyDSDigest(digestType: 2, owner, ownerLen: 6, rdata, rdataLen: 8, dig, digestLen: 32))
         dig[31] = dig[31] ^ 0x01
         expect(!DNSSECCrypto.verifyDSDigest(digestType: 2, owner, ownerLen: 6, rdata, rdataLen: 8, dig, digestLen: 32))

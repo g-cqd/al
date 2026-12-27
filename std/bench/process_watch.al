@@ -216,7 +216,7 @@ pub struct ProcessWatch: Sendable {
             let b: u8 = label[i]
             if b == 34 { sb.appendBytes("\\\"") }
             else if b == 92 { sb.appendBytes("\\\\") }
-            else if b >= 32 { sb.appendByte(b) }
+            else if b >= 32 { sb.append(b) }
         }
         sb += "\",\"pid\":\(p),\"valid\":\(s.valid ? 1 : 0),\"elapsed_ms\":\(s.elapsedMs, fixed: 2),\"power_mw\":\(s.powerMw, fixed: 2),\"energy_mj\":\(s.energyMj, fixed: 2),\"cpu_ms_per_sec\":\(s.cpuMsPerSec, fixed: 2),\"idle_wakeups_per_sec\":\(s.idleWakeupsPerSec, fixed: 2),\"intr_wakeups_per_sec\":\(s.intrWakeupsPerSec, fixed: 2),\"phys_mib\":\(s.physMiB, fixed: 2),\"max_phys_mib\":\(s.maxPhysMiB, fixed: 2),\"ipc\":\(s.ipc, fixed: 2)}"
         sb.copyInto(&out, at: 0)

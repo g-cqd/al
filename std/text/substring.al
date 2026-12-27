@@ -49,12 +49,6 @@ pub struct Substring: Sendable, ExpressibleByStringLiteral {
         Self(address: addr, count: bytes.count)
     }
 
-    /// Creates a `Substring` viewing `bytes[0..bytes.count)` (O(1), zero copy).
-    pub static fun fromSpan(_ bytes: Span<u8>) -> Substring
-    spec { effects no_alloc, no_recursion } {
-        Substring(bytes)
-    }
-
     /// Creates a `Substring` viewing `bytes[start..end)` clamped safely to `bytes.count`.
     pub static fun fromRange(_ bytes: Span<u8>, from start: usize, to end: usize) -> Substring
     spec { effects no_alloc, no_recursion } {
@@ -161,7 +155,7 @@ pub struct Substring: Sendable, ExpressibleByStringLiteral {
     /// Returns `true` iff `self` matches byte literal `lit` exactly (`s.equalsLiteral("--json")`).
     pub fun equalsLiteral(_ lit: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion } {
-        self.equals(Substring.fromSpan(lit))
+        self.equals(Substring(lit))
     }
 
     /// Returns `true` iff `self` begins with `prefix`.

@@ -231,7 +231,8 @@ fun initBenchData(
     }
 }
 
-fun runFirstThree(_ ts: Span<u64>, _ queries: Span<u64>, _ winBuf: Span<u8>) {
+fun runFirstThree(_ ts: Span<u64>, _ queries: Span<u64>, _ winBuf: Span<u8>)
+spec { effects io.clock, io.stdio } {
     var s = Span<u64>(stack: 7)
     var c1: u64 = benchBsearchClamp(ts, queries, salt: 99)
     for r in 0..7 {
@@ -258,7 +259,8 @@ fun runFirstThree(_ ts: Span<u64>, _ queries: Span<u64>, _ winBuf: Span<u8>) {
     IO.println("WIN4_NS=\(median7(&s)) WIN4_CHK=\(c3)")
 }
 
-fun runLastThree(_ blocks: Span<u8>, _ xs: Span<i32>, q4Blocks: usize) {
+fun runLastThree(_ blocks: Span<u8>, _ xs: Span<i32>, q4Blocks: usize)
+spec { effects io.clock, io.stdio } {
     var s = Span<u64>(stack: 7)
     var c4: u64 = benchLinearCap(iters: 10_000_000, salt: 99)
     for r in 0..7 {
@@ -285,7 +287,8 @@ fun runLastThree(_ blocks: Span<u8>, _ xs: Span<i32>, q4Blocks: usize) {
     IO.println("Q4DOT_NS=\(median7(&s)) Q4DOT_CHK=\(c6)")
 }
 
-pub fun main() -> i32 {
+pub fun main() -> i32
+spec { effects io.clock, io.stdio } {
     let q4Blocks: usize = 2048
     var ts = Span<u64>(heap: 262_144)
     var queries = Span<u64>(heap: 2_000_000)

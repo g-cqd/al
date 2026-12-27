@@ -113,8 +113,8 @@ if has_axis F; then
   run_step "Axis F: Bit-for-Bit Reproducible Object Check (clamp.al)" bash -c '
     tmp="$(mktemp -d /tmp/al-repro.XXXXXX)"
     trap "rm -rf \"$tmp\"" EXIT
-    "'"$AL_BIN"'" build-obj -O2 --auto examples/clamp.al -o "$tmp/a.o" >/dev/null
-    "'"$AL_BIN"'" build-obj -O2 --auto examples/clamp.al -o "$tmp/b.o" >/dev/null
+    "'"$AL_BIN"'" build --emit=obj -O2 --auto examples/clamp.al -o "$tmp/a.o" >/dev/null
+    "'"$AL_BIN"'" build --emit=obj -O2 --auto examples/clamp.al -o "$tmp/b.o" >/dev/null
     cmp -s "$tmp/a.o" "$tmp/b.o"
   '
 fi

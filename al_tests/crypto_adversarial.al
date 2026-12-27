@@ -295,7 +295,7 @@ suite "Wycheproof & Adversarial Cryptographic Security Suite (t662)" {
         for i in 0..lens.count {
             let n: usize = lens[i]
             let split: usize = n / 2
-            SHA512.hash(buf, len: n, &d1)
+            SHA512.hash(buf[0..n], &d1)
             SHA512.hashParts2(buf[0..split], lenA: split, buf[split..n], lenB: n - split, &d2)
             expect(ConstantTime.equalBytes(d1, d2))
         }

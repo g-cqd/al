@@ -6,7 +6,8 @@ proven mod al.compiler.tests.t_raw_strings_reflect_objects
 use al.std.core.box
 use al.std.core.object_pool
 
-pub packed struct PacketFrame {
+@packed(be)
+pub struct PacketFrame {
     pub let version: u8
     pub let flags: u8
     pub let streamId: u32

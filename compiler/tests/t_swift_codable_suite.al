@@ -77,7 +77,7 @@ suite "Swift-Style Codable / Encodable / Decodable Synthesis (JSON, Protobuf, TO
             drift: -123_456,
             tls: true,
             timeout: 2.5,
-            host: Substring.fromSpan(b"warp.example"),
+            host: Substring(b"warp.example"),
             maxConn: 4096,
             priority: -5
         )

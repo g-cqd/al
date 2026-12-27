@@ -15,7 +15,7 @@ part: "Language Fundamentals"
 
 <!-- al:snippet docs/snippets/verigate_03_types.al#wire_limits -->
 ```al
-pub packed struct WireHeader {
+@packed(be) pub struct WireHeader {
     pub let version: u8
     pub let flags: u8
     pub let streamId: u32

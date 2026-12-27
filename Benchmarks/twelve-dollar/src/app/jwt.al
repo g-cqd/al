@@ -32,7 +32,7 @@ pub struct Jwt {
         if hdrLen > hdrBuf.count || hdrLen == 0 {
             return false
         }
-        let hr: u64 = JSONTape.parse(hdrBuf, length: hdrLen, &tape, &stack, maxDepth: 4)
+        let hr: u64 = JSONTape.parse(hdrBuf[0..hdrLen], &tape, &stack, maxDepth: 4)
         if (hr >> 32) != JSONStatus.ok || TapeSlot.tag(tape[0]) != 5 {
             return false
         }
@@ -124,7 +124,7 @@ pub struct Jwt {
         if payLen > payBuf.count || payLen == 0 {
             return Jwt.fail(2)
         }
-        let pr: u64 = JSONTape.parse(payBuf, length: payLen, &tape, &stack, maxDepth: 4)
+        let pr: u64 = JSONTape.parse(payBuf[0..payLen], &tape, &stack, maxDepth: 4)
         if (pr >> 32) != JSONStatus.ok || TapeSlot.tag(tape[0]) != 5 {
             return Jwt.fail(2)
         }

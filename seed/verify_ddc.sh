@@ -256,7 +256,7 @@ IDX=0
 ACTIVE_PIDS=()
 for _ in "${COMPILERS[@]}"; do
   IDX=$((IDX + 1))
-  AL_JOBS="$AL_JOBS_DDC" run_confined "$TMP/ddc_$IDX/al_seed" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/ddc_$IDX/stage1.o" &
+  AL_JOBS="$AL_JOBS_DDC" run_confined "$TMP/ddc_$IDX/al_seed" build --emit=obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/ddc_$IDX/stage1.o" &
   ACTIVE_PIDS+=("$!")
   if [ "${#ACTIVE_PIDS[@]}" -ge "$STAGE_CONC" ]; then
     for pid in "${ACTIVE_PIDS[@]}"; do
@@ -296,7 +296,7 @@ if [ -z "$SKIPPED_CC" ]; then
   LAST_CC="${COMPILERS[$((LAST_IDX - 1))]}"
   mkdir -p "$TMP/ddc_stage2"
   link_stage_obj "$LAST_CC" "$TMP/ddc_$LAST_IDX/stage1.o" "$TMP/ddc_stage2/al_stage1"
-  run_confined "$TMP/ddc_stage2/al_stage1" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/ddc_stage2/stage2.o"
+  run_confined "$TMP/ddc_stage2/al_stage1" build --emit=obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/ddc_stage2/stage2.o"
   H2="$(sha256_file "$TMP/ddc_stage2/stage2.o")"
   echo "  [Stage-2] SHA-256(stage2.o) [via $LAST_CC Stage-1] = $H2"
   if [ "$H2" != "$BASE_H" ]; then

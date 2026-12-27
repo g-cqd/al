@@ -126,7 +126,6 @@ pub struct BindgenEmit {
         }
         BindgenEmit.emitSwiftScalarOrUser(s, lo: lo, hi: hi, &out, &pos)
     }
-
     private static fun emitSwiftGuard(_ s: Span<u8>, nameLo: usize, nameHi: usize, zKind: u32, isPost: bool, out: inout Span<u8>, pos: inout Span<usize>) {
         if isPost {
             if zKind < 2 { return }
@@ -146,7 +145,6 @@ pub struct BindgenEmit {
             BindgenEmit.pushSlice(s, lo: nameLo, hi: nameHi, &out, &pos)
             BindgenEmit.pushBytes(b"OutLen = 0\n", &out, &pos) }
     }
-
     private static fun emitSwiftParamOrArg(_ s: Span<u8>, nameLo: usize, nameHi: usize, zKind: u32, elemCode: u32, mode: u32, out: inout Span<u8>, pos: inout Span<usize>) {
         if mode >= 5 { BindgenEmit.emitSwiftGuard(s, nameLo: nameLo, nameHi: nameHi, zKind: zKind, isPost: mode == 6, &out, &pos)
             return }
@@ -168,7 +166,6 @@ pub struct BindgenEmit {
             BindgenEmit.pushSlice(s, lo: nameLo, hi: nameHi, &out, &pos)
             BindgenEmit.pushBytes(b"OutLen: inout Int", &out, &pos) }
     }
-
     private static fun emitZeroCopyParam(_ s: Span<u8>, nameLo: usize, nameHi: usize, zKind: u32, elemCode: u32, mode: u32, out: inout Span<u8>, pos: inout Span<usize>) {
         if mode >= 2 { BindgenEmit.emitSwiftParamOrArg(s, nameLo: nameLo, nameHi: nameHi, zKind: zKind, elemCode: elemCode, mode: mode, &out, &pos)
             return }
@@ -190,7 +187,20 @@ pub struct BindgenEmit {
         if zKind >= 2 { BindgenEmit.pushCParamName(s, lo: nameLo, hi: nameHi, &out, &pos)
             BindgenEmit.pushBytes(b"_out_len", &out, &pos) }
     }
-
+    private static fun emitScalarParam(_ s: Span<u8>, nameLo: usize, nameHi: usize, tyLo: usize, tyHi: usize, mode: u32, out: inout Span<u8>, pos: inout Span<usize>) {
+        if mode >= 5 { return }
+        let isLin: bool = (mode == 2 || mode == 3) && BindgenLex.findDeclaredTypeKind(s, s, lo: BindgenEmit.skipWs(s, pos0: tyLo, hi: tyHi), hi: BindgenEmit.trimEnd(s, lo: tyLo, hi0: tyHi)) == 2
+        if mode == 3 { BindgenEmit.pushSlice(s, lo: nameLo, hi: nameHi, &out, &pos)
+            if isLin { BindgenEmit.pushBytes(b".intoRaw()", &out, &pos) } }
+        else if mode == 2 { BindgenEmit.pushBytes(b"_ ", &out, &pos)
+            BindgenEmit.pushSlice(s, lo: nameLo, hi: nameHi, &out, &pos)
+            BindgenEmit.pushBytes(isLin ? b": consuming " : b": ", &out, &pos)
+            BindgenEmit.emitSwiftType(s, lo0: tyLo, hi0: tyHi, &out, &pos) }
+        else if mode == 1 { BindgenEmit.emitPyType(s, lo0: tyLo, hi0: tyHi, &out, &pos) }
+        else { BindgenEmit.emitCType(s, lo0: tyLo, hi0: tyHi, &out, &pos)
+            BindgenEmit.pushByte(' ', &out, &pos)
+            BindgenEmit.pushCParamName(s, lo: nameLo, hi: nameHi, &out, &pos) }
+    }
     private static fun emitOneParam(_ s: Span<u8>, lo: usize, hi: usize, mode: u32, isExported: bool, out: inout Span<u8>, pos: inout Span<usize>) {
         let p0: usize = BindgenEmit.skipWs(s, pos0: lo, hi: hi)
         let colon: usize = BindgenEmit.findByte(s, from: p0, hi: hi, ch: ':')
@@ -208,20 +218,9 @@ pub struct BindgenEmit {
             if zKind != 0 { BindgenEmit.emitZeroCopyParam(s, nameLo: nameLo, nameHi: nameHi, zKind: zKind, elemCode: meta[2] as u32, mode: mode, &out, &pos)
                 return }
         }
-        if mode >= 5 { return }
-        if mode == 3 { BindgenEmit.pushSlice(s, lo: nameLo, hi: nameHi, &out, &pos) }
-        else if mode == 2 { BindgenEmit.pushBytes(b"_ ", &out, &pos)
-            BindgenEmit.pushSlice(s, lo: nameLo, hi: nameHi, &out, &pos)
-            BindgenEmit.pushBytes(b": ", &out, &pos)
-            BindgenEmit.emitSwiftType(s, lo0: colon +% 1, hi0: typeHi, &out, &pos) }
-        else if mode == 1 { BindgenEmit.emitPyType(s, lo0: colon +% 1, hi0: typeHi, &out, &pos) }
-        else { BindgenEmit.emitCType(s, lo0: colon +% 1, hi0: typeHi, &out, &pos)
-            BindgenEmit.pushByte(' ', &out, &pos)
-            BindgenEmit.pushCParamName(s, lo: nameLo, hi: nameHi, &out, &pos) }
+        BindgenEmit.emitScalarParam(s, nameLo: nameLo, nameHi: nameHi, tyLo: colon +% 1, tyHi: typeHi, mode: mode, &out, &pos)
     }
-
     private static fun delimDelta(_ b: u8) -> i32 { (b == '<' || b == '(' || b == '[') ? 1 : ((b == '>' || b == ')' || b == ']') ? -1 : 0) }
-
     private static fun emitParamList(_ s: Span<u8>, lo: usize, hi: usize, mode: u32, isExported: bool, out: inout Span<u8>, pos: inout Span<usize>) {
         var cur: usize = lo
         var i: usize = lo
@@ -247,14 +246,15 @@ pub struct BindgenEmit {
             BindgenEmit.pushBytes(b"void", &out, &pos)
         }
     }
-
     private static fun findRetRange(_ s: Span<u8>, rp: usize, outR: inout Span<usize>) {
-        let p: usize = BindgenEmit.skipWs(s, pos0: rp +% 1, hi: s.count)
-        if !BindgenEmit.matchAt(s, at: p, hi: s.count, b"->") {
-            outR[0] = 0
-            outR[1] = 0
-            return
+        var p: usize = BindgenEmit.skipWs(s, pos0: rp +% 1, hi: s.count)
+        if BindgenEmit.matchAt(s, at: p, hi: s.count, b"throws") {
+            p = BindgenEmit.skipWs(s, pos0: p +% 6, hi: s.count)
+            if p < s.count && s[p] == '(' { p = BindgenEmit.skipWs(s, pos0: BindgenEmit.findMatchingParen(s, openIdx: p, hi: s.count) +% 1, hi: s.count) }
         }
+        if !BindgenEmit.matchAt(s, at: p, hi: s.count, b"->") { outR[0] = 0
+            outR[1] = 0
+            return }
         let rLo: usize = BindgenEmit.skipWs(s, pos0: p +% 2, hi: s.count)
         var rHi: usize = rLo
         while rHi < s.count && s[rHi] != '{' && s[rHi] != '\n' limit 256 {
@@ -264,7 +264,6 @@ pub struct BindgenEmit {
         outR[0] = rLo
         outR[1] = BindgenEmit.trimEnd(s, lo: rLo, hi0: rHi)
     }
-
     private static fun emitSwiftBinding(_ s: Span<u8>, symLo: usize, symHi: usize, lp: usize, rp: usize, _ rRng: Span<usize>, isExported: bool, out: inout Span<u8>, pos: inout Span<usize>) {
         let hasRet: bool = rRng[1] > rRng[0]
         BindgenEmit.pushBytes(b"    @inlinable public static func call_", &out, &pos)
@@ -284,6 +283,12 @@ pub struct BindgenEmit {
         BindgenEmit.emitParamList(s, lo: lp +% 1, hi: rp, mode: 3, isExported: isExported, &out, &pos)
         BindgenEmit.pushBytes(b")\n", &out, &pos)
         BindgenEmit.emitParamList(s, lo: lp +% 1, hi: rp, mode: 6, isExported: isExported, &out, &pos)
+        if hasRet && BindgenLex.findDeclaredTypeKind(s, s, lo: rRng[0], hi: rRng[1]) == 2 {
+            BindgenEmit.pushBytes(b"        return ", &out, &pos)
+            BindgenEmit.pushSlice(s, lo: rRng[0], hi: rRng[1], &out, &pos)
+            BindgenEmit.pushBytes(b"(raw: _alRes)\n    }\n", &out, &pos)
+            return
+        }
         BindgenEmit.pushBytes(hasRet ? b"        return _alRes\n    }\n" : b"    }\n", &out, &pos)
     }
 
@@ -291,10 +296,8 @@ pub struct BindgenEmit {
         if mode == 4 { return }
         var rRng = Span<usize>(stack: 2)
         BindgenEmit.findRetRange(s, rp: rp, &rRng)
-        if mode == 2 {
-            BindgenEmit.emitSwiftBinding(s, symLo: symLo, symHi: symHi, lp: lp, rp: rp, rRng, isExported: isExported, &out, &pos)
-            return
-        }
+        if mode == 2 { BindgenEmit.emitSwiftBinding(s, symLo: symLo, symHi: symHi, lp: lp, rp: rp, rRng, isExported: isExported, &out, &pos)
+            return }
         if mode == 1 {
             BindgenEmit.pushBytes(b"    lib.", &out, &pos)
             BindgenEmit.pushSlice(s, lo: symLo, hi: symHi, &out, &pos)
@@ -314,7 +317,6 @@ pub struct BindgenEmit {
             BindgenEmit.pushBytes(b");\n", &out, &pos)
         }
     }
-
     private static fun hasAnyExport(_ s: Span<u8>) -> bool {
         if s.count < 10 { return false }
         var i: usize = 0
@@ -327,7 +329,10 @@ pub struct BindgenEmit {
         }
         false
     }
-
+    private static fun emitThrowsNotice(mode: u32, out: inout Span<u8>, pos: inout Span<usize>) {
+        if mode == 0 || mode == 2 { BindgenEmit.pushBytes(b"/* ERROR(FFI-C8): @export function cannot declare throws(...) */\n", &out, &pos) }
+        else if mode == 1 { BindgenEmit.pushBytes(b"    # ERROR(FFI-C8): @export function cannot declare throws(...)\n", &out, &pos) }
+    }
     private static fun tryEmitExportAt(_ s: Span<u8>, atPos: usize, mode: u32, out: inout Span<u8>, pos: inout Span<usize>) -> usize {
         let q0: usize = BindgenEmit.findByte(s, from: atPos +% 8, hi: s.count, ch: '"')
         let q1: usize = q0 +% 1 < s.count ? BindgenEmit.findByte(s, from: q0 +% 1, hi: s.count, ch: '"') : s.count
@@ -340,10 +345,12 @@ pub struct BindgenEmit {
         let fnHi: usize = BindgenEmit.scanIdentEnd(s, pos0: fnLo, hi: s.count)
         let lp: usize = BindgenEmit.findByte(s, from: fnHi, hi: s.count, ch: '(')
         let rp: usize = lp < s.count ? BindgenEmit.findMatchingParen(s, openIdx: lp, hi: s.count) : s.count
-        let isC: bool = q1 -% (q0 +% 1) == 1 && s[q0 +% 1] == 'C'
-        let symLo: usize = isC ? fnLo : (q0 +% 1)
-        let symHi: usize = isC ? fnHi : q1
+        let isDef: bool = BindgenLex.isDefaultExportAbi(s, lo: q0 +% 1, hi: q1)
+        let symLo: usize = isDef ? fnLo : (q0 +% 1)
+        let symHi: usize = isDef ? fnHi : q1
         if rp >= s.count || !BindgenLex.isValidCSym(s, lo: symLo, hi: symHi) { return atPos }
+        if BindgenLex.signatureHasThrows(s, rp: rp) { BindgenEmit.emitThrowsNotice(mode: mode, &out, &pos)
+            return atPos }
         BindgenEmit.emitOneBinding(s, symLo: symLo, symHi: symHi, lp: lp, rp: rp, mode: mode, isExported: true, &out, &pos)
         rp
     }
@@ -357,7 +364,6 @@ pub struct BindgenEmit {
         BindgenEmit.emitOneBinding(s, symLo: fnLo, symHi: fnHi, lp: lp, rp: rp, mode: mode, isExported: false, &out, &pos)
         rp
     }
-
     private static fun stepDeclAt(_ s: Span<u8>, at i: usize, onlyExport: bool, braceDepth: u32, mode: u32, out: inout Span<u8>, pos: inout Span<usize>, emitted: inout Span<u32>) -> usize {
         if onlyExport && s[i] == '@' && BindgenEmit.matchAt(s, at: i, hi: s.count, b"@export(") {
             let nextI: usize = BindgenEmit.tryEmitExportAt(s, atPos: i, mode: mode, &out, &pos)
@@ -371,7 +377,6 @@ pub struct BindgenEmit {
         }
         i
     }
-
     private static fun scanAndEmitDecls(_ s: Span<u8>, mode: u32, out: inout Span<u8>, pos: inout Span<usize>) -> u32 {
         let onlyExport: bool = BindgenEmit.hasAnyExport(s)
         var emitted = Span<u32>(stack: 1)
@@ -414,7 +419,6 @@ pub struct BindgenEmit {
         BindgenEmit.pushBytes(b"    return lib\n", &out, &pos)
         n
     }
-
     /// Emits a CMake 3.20+ snippet (`mode`: `0` = `--cmake=shared`, `1` = `--cmake=static`, `2` = `--cmake=thinlto`).
     pub static fun emitCMakeMode(_ src: Span<u8>, mode: u32, out: inout Span<u8>, pos: inout Span<usize>) -> u32 {
         var modGuard = Span<u8>(stack: 160)
@@ -425,9 +429,9 @@ pub struct BindgenEmit {
         BindgenEmit.pushSlice(modGuard, lo: 0, hi: mgPos[0], &out, &pos)
         BindgenEmit.pushBytes(b"\")\nif(NOT DEFINED AL_SOURCE_FILE)\n    set(AL_SOURCE_FILE \"${CMAKE_CURRENT_LIST_DIR}/${AL_MOD_NAME}.al\")\nendif()\nset(AL_HEADER \"${CMAKE_CURRENT_BINARY_DIR}/${AL_MOD_NAME}.h\")\n", &out, &pos)
         if mode == 2 {
-            BindgenEmit.pushBytes(b"set(AL_BC_FILE \"${CMAKE_CURRENT_BINARY_DIR}/${AL_MOD_NAME}.bc\")\nadd_custom_command(\n    OUTPUT \"${AL_BC_FILE}\" \"${AL_HEADER}\"\n    COMMAND \"${AL_COMPILER}\" build-obj --auto --emit-bc -O3 \"${AL_SOURCE_FILE}\" -o \"${AL_BC_FILE}\"\n    COMMAND \"${AL_COMPILER}\" bindgen --c-header \"${AL_SOURCE_FILE}\" -o \"${AL_HEADER}\"\n    DEPENDS \"${AL_SOURCE_FILE}\"\n    COMMENT \"Building al ThinLTO bitcode ${AL_MOD_NAME}.bc + C11 header\"\n)\nadd_custom_target(al_${AL_MOD_NAME}_build DEPENDS \"${AL_BC_FILE}\" \"${AL_HEADER}\")\nadd_library(al::${AL_MOD_NAME} INTERFACE IMPORTED GLOBAL)\nadd_dependencies(al::${AL_MOD_NAME} al_${AL_MOD_NAME}_build)\nset_target_properties(al::${AL_MOD_NAME} PROPERTIES\n    INTERFACE_INCLUDE_DIRECTORIES \"${CMAKE_CURRENT_BINARY_DIR}\"\n    INTERFACE_COMPILE_OPTIONS \"-flto=thin\"\n    INTERFACE_LINK_OPTIONS \"-flto=thin\"\n    INTERFACE_LINK_LIBRARIES \"${AL_BC_FILE}\"\n)\n", &out, &pos)
+            BindgenEmit.pushBytes(b"set(AL_BC_FILE \"${CMAKE_CURRENT_BINARY_DIR}/${AL_MOD_NAME}.bc\")\nadd_custom_command(\n    OUTPUT \"${AL_BC_FILE}\" \"${AL_HEADER}\"\n    COMMAND \"${AL_COMPILER}\" build --emit=obj --emit-bc --auto -O3 \"${AL_SOURCE_FILE}\" -o \"${AL_BC_FILE}\"\n    COMMAND \"${AL_COMPILER}\" ffi bindgen --c-header \"${AL_SOURCE_FILE}\" -o \"${AL_HEADER}\"\n    DEPENDS \"${AL_SOURCE_FILE}\"\n    COMMENT \"Building al ThinLTO bitcode ${AL_MOD_NAME}.bc + C11 header\"\n)\nadd_custom_target(al_${AL_MOD_NAME}_build DEPENDS \"${AL_BC_FILE}\" \"${AL_HEADER}\")\nadd_library(al::${AL_MOD_NAME} INTERFACE IMPORTED GLOBAL)\nadd_dependencies(al::${AL_MOD_NAME} al_${AL_MOD_NAME}_build)\nset_target_properties(al::${AL_MOD_NAME} PROPERTIES\n    INTERFACE_INCLUDE_DIRECTORIES \"${CMAKE_CURRENT_BINARY_DIR}\"\n    INTERFACE_COMPILE_OPTIONS \"-flto=thin\"\n    INTERFACE_LINK_OPTIONS \"-flto=thin\"\n    INTERFACE_LINK_LIBRARIES \"${AL_BC_FILE}\"\n)\n", &out, &pos)
         } else if mode == 1 {
-            BindgenEmit.pushBytes(b"set(AL_OBJ_FILE \"${CMAKE_CURRENT_BINARY_DIR}/${AL_MOD_NAME}.o\")\nset(AL_STATIC_LIB \"${CMAKE_CURRENT_BINARY_DIR}/lib${AL_MOD_NAME}.a\")\nadd_custom_command(\n    OUTPUT \"${AL_STATIC_LIB}\" \"${AL_HEADER}\"\n    COMMAND \"${AL_COMPILER}\" build-obj --auto -O2 \"${AL_SOURCE_FILE}\" -o \"${AL_OBJ_FILE}\"\n    COMMAND \"${CMAKE_AR}\" rcs \"${AL_STATIC_LIB}\" \"${AL_OBJ_FILE}\"\n    COMMAND \"${AL_COMPILER}\" bindgen --c-header \"${AL_SOURCE_FILE}\" -o \"${AL_HEADER}\"\n    DEPENDS \"${AL_SOURCE_FILE}\"\n    COMMENT \"Building al static archive lib${AL_MOD_NAME}.a + C11 header\"\n)\nadd_custom_target(al_${AL_MOD_NAME}_build DEPENDS \"${AL_STATIC_LIB}\" \"${AL_HEADER}\")\nadd_library(al::${AL_MOD_NAME} STATIC IMPORTED GLOBAL)\nadd_dependencies(al::${AL_MOD_NAME} al_${AL_MOD_NAME}_build)\nset_target_properties(al::${AL_MOD_NAME} PROPERTIES\n    IMPORTED_LOCATION \"${AL_STATIC_LIB}\"\n    INTERFACE_INCLUDE_DIRECTORIES \"${CMAKE_CURRENT_BINARY_DIR}\"\n)\n", &out, &pos)
+            BindgenEmit.pushBytes(b"set(AL_OBJ_FILE \"${CMAKE_CURRENT_BINARY_DIR}/${AL_MOD_NAME}.o\")\nset(AL_STATIC_LIB \"${CMAKE_CURRENT_BINARY_DIR}/lib${AL_MOD_NAME}.a\")\nadd_custom_command(\n    OUTPUT \"${AL_STATIC_LIB}\" \"${AL_HEADER}\"\n    COMMAND \"${AL_COMPILER}\" build --emit=obj --auto -O2 \"${AL_SOURCE_FILE}\" -o \"${AL_OBJ_FILE}\"\n    COMMAND \"${CMAKE_AR}\" rcs \"${AL_STATIC_LIB}\" \"${AL_OBJ_FILE}\"\n    COMMAND \"${AL_COMPILER}\" ffi bindgen --c-header \"${AL_SOURCE_FILE}\" -o \"${AL_HEADER}\"\n    DEPENDS \"${AL_SOURCE_FILE}\"\n    COMMENT \"Building al static archive lib${AL_MOD_NAME}.a + C11 header\"\n)\nadd_custom_target(al_${AL_MOD_NAME}_build DEPENDS \"${AL_STATIC_LIB}\" \"${AL_HEADER}\")\nadd_library(al::${AL_MOD_NAME} STATIC IMPORTED GLOBAL)\nadd_dependencies(al::${AL_MOD_NAME} al_${AL_MOD_NAME}_build)\nset_target_properties(al::${AL_MOD_NAME} PROPERTIES\n    IMPORTED_LOCATION \"${AL_STATIC_LIB}\"\n    INTERFACE_INCLUDE_DIRECTORIES \"${CMAKE_CURRENT_BINARY_DIR}\"\n)\n", &out, &pos)
         } else {
             BindgenEmit.pushBytes(b"set(AL_SHARED_LIB \"${CMAKE_CURRENT_BINARY_DIR}/lib${AL_MOD_NAME}${CMAKE_SHARED_LIBRARY_SUFFIX}\")\nadd_custom_command(\n    OUTPUT \"${AL_SHARED_LIB}\" \"${AL_HEADER}\"\n    COMMAND \"${AL_COMPILER}\" build --auto --shared -O2 --emit-header \"${AL_HEADER}\" \"${AL_SOURCE_FILE}\" -o \"${AL_SHARED_LIB}\"\n    DEPENDS \"${AL_SOURCE_FILE}\"\n    COMMENT \"Building al module ${AL_MOD_NAME} + C11 header\"\n)\nadd_custom_target(al_${AL_MOD_NAME}_build DEPENDS \"${AL_SHARED_LIB}\" \"${AL_HEADER}\")\nadd_library(al::${AL_MOD_NAME} SHARED IMPORTED GLOBAL)\nadd_dependencies(al::${AL_MOD_NAME} al_${AL_MOD_NAME}_build)\nset_target_properties(al::${AL_MOD_NAME} PROPERTIES\n    IMPORTED_LOCATION \"${AL_SHARED_LIB}\"\n    INTERFACE_INCLUDE_DIRECTORIES \"${CMAKE_CURRENT_BINARY_DIR}\"\n)\n", &out, &pos)
         }
@@ -452,9 +456,8 @@ pub struct BindgenEmit {
             BindgenEmit.pushBytes(b"#if !AL_SHARED_RUNTIME\n", &out, &pos)
             BindgenEmit.emitSwiftRuntime(&out, &pos)
             BindgenEmit.pushBytes(b"#endif // !AL_SHARED_RUNTIME\n\n", &out, &pos)
-        } else {
-            BindgenEmit.pushBytes(b"// Shared `AlSecretBytes` provided by AlRuntime.swift.\n\n", &out, &pos)
-        }
+        } else { BindgenEmit.pushBytes(b"// Shared `AlSecretBytes` provided by AlRuntime.swift.\n\n", &out, &pos) }
+        let _na: u32 = BindgenLex.emitSwiftLinearDecl(src, aliasesOnly: true, &out, &pos)
         BindgenEmit.pushBytes(b"public enum AlBridge_", &out, &pos)
         BindgenEmit.pushSlice(modGuard, lo: 0, hi: mgPos[0], &out, &pos)
         BindgenEmit.pushBytes(b" {\n", &out, &pos)
@@ -463,7 +466,6 @@ pub struct BindgenEmit {
         BindgenEmit.pushBytes(b"}\n", &out, &pos)
         n
     }
-
     /// Emits a standalone Proof-Carrying Swift 6 bridge (with `#if !AL_SHARED_RUNTIME`-guarded `AlSecretBytes`); returns bound count.
     pub static fun emitSwiftBridge(_ src: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) -> u32 { BindgenEmit.emitSwiftBridgeWithOptions(src, includeRuntime: true, &out, &pos) }
     /// Emits a WebAssembly Component Model WIT package (`--wit`); returns exported function count.
@@ -471,7 +473,6 @@ pub struct BindgenEmit {
     /// Emits a zero-`BigInt` ES module wrapper (`--js`); returns exported function count.
     pub static fun emitJsGlue(_ src: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) -> u32 { WitComponentEmit.emitJsGlue(src, &out, &pos) }
 }
-
 test "BindgenEmit emits C11 headers, Python ctypes, CMake target, and AL-SEC-37 Swift 6 proof-carrying bridges" {
     let srcA: Span<u8> = b"proven mod generals.audio\n@export(\"al_dot_f32\")\npub fun dotF32(_ a: Span<f32>, _ b: Span<f32>) -> f32 { 0.0 }\n@export(\"al_scale_f32\")\npub fun scaleF32(_ src: Span<f32>, _ dst: inout Span<f32>, scale: f32) -> usize { 0 }\n"
     let srcB: Span<u8> = b"mod generals.physics\n@export(\"al_pack\")\npub fun pack(_ v: u32, _ out: inout OutputRawSpan) -> bool { true }\n"

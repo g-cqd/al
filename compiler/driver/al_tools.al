@@ -1,10 +1,11 @@
 /// `al` ecosystem subcommand handlers (`compiler/driver/al_tools.al`):
-/// `al sarif`, `al pkg`, `al expand`, `al mutate`, `al bindgen`, `al lsp`, `al harness`.
+/// `al pkg`, `al format`, `al mutate`, `al inspect`, `al ffi`, `al verify --cert=`, `al lsp`, `al harness`.
 mod compiler.driver.al_tools
 
 use compiler.ast.arena
 use compiler.driver.al_analyze
 use compiler.driver.al_asm_targets
+use compiler.driver.al_build_ext
 use compiler.driver.al_bundle
 use compiler.driver.al_cert
 use compiler.driver.al_dev_tools
@@ -13,6 +14,7 @@ use compiler.driver.al_introspect
 use compiler.driver.al_lint_dir
 use compiler.driver.al_llvm_link
 use compiler.driver.al_pkg
+use compiler.driver.al_profile
 use compiler.driver.al_project
 use compiler.emit.bindgen_emit
 use compiler.emit.c_import
@@ -21,78 +23,6 @@ use compiler.verify.post_ra_ct
 
 /// `al` CLI ecosystem subcommand dispatcher (Workstream 3).
 pub struct DriverCliTools {
-    private static fun pushSlice(_ s: Str, out: inout Span<u8>, pos: inout Span<usize>) {
-        let next: usize = DriverFS.copyStr(s, &out, at: pos[0])
-        if next > 0 { pos[0] = next -% 1 }
-    }
-
-    private static fun pushU32(_ n0: u32, out: inout Span<u8>, pos: inout Span<usize>) {
-        var digits = Span<u8>(stack: 12)
-        var dLen: usize = 0
-        var n: u32 = n0
-        if n == 0 {
-            digits[0] = 48
-            dLen = 1
-        } else {
-            for _step in 0..10 {
-                if n == 0 { break }
-                digits[dLen] = (48 +% (n % 10)) as u8
-                dLen +%= 1
-                n = n / 10
-            }
-        }
-        for i in 0..dLen {
-            if pos[0] < out.count { out[pos[0]] = digits[dLen -% 1 -% i]
-                pos[0] +%= 1 }
-        }
-    }
-
-    private static fun pushJsonEscapedCString(_ pool: Span<u8>, off: usize, out: inout Span<u8>, pos: inout Span<usize>) {
-        var i: usize = off
-        let hex: Span<u8> = b"0123456789abcdef"
-        while i < pool.count && pool[i] != 0 limit 4096 {
-            let b: u8 = pool[i]
-            if b == '"' { DriverCliTools.pushSlice("\\\"", &out, &pos) }
-            else if b == '\\' { DriverCliTools.pushSlice("\\\\", &out, &pos) }
-            else if b < 32 && pos[0] +% 6 < out.count {
-                DriverCliTools.pushSlice("\\u00", &out, &pos)
-                out[pos[0]] = hex[(b >> 4) as usize]
-                out[pos[0] +% 1] = hex[(b & 15) as usize]
-                pos[0] +%= 2
-            } else if b >= 32 && pos[0] +% 1 < out.count {
-                out[pos[0]] = b
-                pos[0] +%= 1
-            }
-            i +%= 1
-        }
-    }
-
-    pub static fun runSarif(fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>) -> i32 {
-        var out = Span<u8>(heap: 131_072)
-        var pos = Span<usize>(stack: 1)
-        DriverCliTools.pushSlice("{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"al\"}},\"results\":[", &out, &pos)
-        var emitted: u32 = 0
-        for idx in 0..fileCount {
-            let fi = order[idx] as usize
-            let sOff = srcMeta[fi *% 2] as usize
-            let tO = fileMeta[idx *% 8] as usize
-            let mask: u64 = DriverLintDir.lintModuleHonoringDirectives(srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))], tokPool[tO..(tO +% (fileMeta[idx *% 8 +% 7] as usize))], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false)
-            if mask != 0 {
-                if emitted > 0 { DriverCliTools.pushSlice(",", &out, &pos) }
-                DriverCliTools.pushSlice("{\"ruleId\":\"al-lint-mask-", &out, &pos)
-                DriverCliTools.pushU32(mask as u32, &out, &pos)
-                DriverCliTools.pushSlice("\",\"level\":\"error\",\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"", &out, &pos)
-                DriverCliTools.pushJsonEscapedCString(pathPool, off: pathOffs[fi] as usize, &out, &pos)
-                DriverCliTools.pushSlice("\"}}}]}", &out, &pos)
-                emitted +%= 1
-            }
-        }
-        DriverCliTools.pushSlice("]}]}\n", &out, &pos)
-        if pos[0] < out.count { out[pos[0]] = 0 }
-        DriverFS.printStr(out.ptr)
-        emitted == 0 ? 0 : 1
-    }
-
     /// Runs `al pkg` (prints dependency graph & verifies topological resolution across all discovered modules).
     pub static fun runPkg(t0: u64, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>) -> i32 {
         DriverFS.printStr("al pkg: resolved ")
@@ -109,10 +39,27 @@ pub struct DriverCliTools {
         0
     }
 
-    /// Dispatches standalone `al` ecosystem tools (`14..24`).
-    pub static fun isToolMode(_ modeCode: u32) -> bool { modeCode >= 14 && modeCode <= 24 }
-    /// Parses extended ecosystem tool mode strings (`14..24`).
-    pub static fun parseToolMode(_ modeStr: Str) -> u32 { DriverPkgCli.parseExtToolMode(modeStr) }
+    /// Dispatches standalone `al` ecosystem tools (`15..24`).
+    pub static fun isToolMode(_ modeCode: u32) -> bool { modeCode >= 15 && modeCode <= 24 }
+
+    /// Parses canonical top-level tool modes (`pkg`, `mutate`, `format`, `coverage`, `obligations`).
+    /// Retired flat verbs (`sarif`, `style`, `expand`, `deadcode`, `clones`, `leaks`, `search`) return `0`.
+    pub static fun parseToolMode(_ modeStr: Str) -> u32 {
+        if DriverFS.strEquals(modeStr, "pkg") { return 15 }
+        if DriverFS.strEquals(modeStr, "mutate") { return 17 }
+        if DriverFS.strEquals(modeStr, "format") { return 18 }
+        if DriverFS.strEquals(modeStr, "coverage") { return 23 }
+        DriverFS.strEquals(modeStr, "obligations") ? 24 : 0
+    }
+
+    /// Parses pipeline-backed `al inspect <subcmd>` modes (`expand`, `deadcode`, `clones`, `leaks`, `search`).
+    pub static fun parseInspectPipelineMode(_ sub: Str) -> u32 {
+        if DriverFS.strEquals(sub, "expand") { return 16 }
+        if DriverFS.strEquals(sub, "deadcode") { return 19 }
+        if DriverFS.strEquals(sub, "clones") { return 20 }
+        if DriverFS.strEquals(sub, "leaks") { return 21 }
+        DriverFS.strEquals(sub, "search") ? 22 : 0
+    }
 
     private static fun spansEqual(_ a: Span<u8>, lenA: usize, _ b: Span<u8>, lenB: usize) -> bool {
         if lenA != lenB { return false }
@@ -188,7 +135,6 @@ pub struct DriverCliTools {
             return DriverDevTools.runDoc(t0: t0, outPath: outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta)
         }
         if modeCode == 12 { return DriverPkgCli.runAuditExt(t0: t0, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
-        if modeCode == 14 { return DriverCliTools.runSarif(fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
         if modeCode == 15 { return DriverCliTools.runPkg(t0: t0, fileCount: fileCount, order, pathPool, pathOffs) }
         if modeCode == 17 { return DriverDevTools.runMutate(t0: t0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta) }
         DriverCliTools.runExpand(t0: t0, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
@@ -339,7 +285,7 @@ pub struct DriverCliTools {
     }
 
     private static fun tryEmitHeaderBuild(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
-        if argc < 4 || (!DriverFS.strEquals(cmd, "build") && !DriverFS.strEquals(cmd, "build-obj")) { return -1 }
+        if argc < 4 || !DriverFS.strEquals(cmd, "build") { return -1 }
         var childArgv = Span<u64>(stack: 64)
         var meta = Span<u64>(stack: 2)
         let cLen: usize = DriverCliTools.scanEmitHeaderArgs(argc: argc, argv, &childArgv, &meta)
@@ -360,11 +306,12 @@ pub struct DriverCliTools {
         if DriverFS.strEquals(a, "--cmake=static") { return 3 }
         if DriverFS.strEquals(a, "--cmake=thinlto") { return 4 }
         if DriverFS.strEquals(a, "--wit") { return 5 }
-        DriverFS.strEquals(a, "--js") ? 6 : 0
+        if DriverFS.strEquals(a, "--js") { return 6 }
+        DriverFS.strEquals(a, "--python") ? 7 : 0
     }
 
-    private static fun parseImportOrBindgenArgs(argc: i32, _ argv: Str, paths: inout Span<u64>, flags: inout Span<u32>) {
-        var i: i32 = 2
+    private static fun parseImportOrBindgenArgs(argc: i32, _ argv: Str, startIdx: i32, paths: inout Span<u64>, flags: inout Span<u32>) {
+        var i: i32 = startIdx
         while i < argc limit 32 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             let bf: u32 = DriverCliTools.parseBindgenModeFlag(a)
@@ -399,21 +346,25 @@ pub struct DriverCliTools {
             let mSpan: Span<u8> = unsafe { Span(mStr as *u8, count: DriverFS.strLength(mStr)) }
             return CImport.emitAlBindings(src, mSpan, &out, &pos)
         }
+        if flag == 0 { return BindgenEmit.emitCHeader(src, &out, &pos) }
         if flag == 1 { return BindgenEmit.emitCMakeMode(src, mode: 0, &out, &pos) }
         if flag == 3 { return BindgenEmit.emitCMakeMode(src, mode: 1, &out, &pos) }
         if flag == 4 { return BindgenEmit.emitCMakeMode(src, mode: 2, &out, &pos) }
         if flag == 5 { return BindgenEmit.emitWitPackage(src, &out, &pos) }
-        flag == 6 ? BindgenEmit.emitJsGlue(src, &out, &pos) : BindgenEmit.emitSwiftBridge(src, &out, &pos)
+        if flag == 6 { return BindgenEmit.emitJsGlue(src, &out, &pos) }
+        flag == 7 ? BindgenEmit.emitPythonCtypes(src, &out, &pos) : BindgenEmit.emitSwiftBridge(src, &out, &pos)
     }
-    private static fun tryImportCOrBindgenExt(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
-        let isImportC: bool = DriverFS.strEquals(cmd, "import-c")
-        if !isImportC && !DriverFS.strEquals(cmd, "bindgen") { return -1 }
+
+    /// Runs `al ffi <bindgen|import-c> ...` directly in-process (zero flat top-level aliases).
+    pub static fun runFfiSubcmd(t0: u64, _ sub: Str, argc: i32, _ argv: Str) -> i32 {
+        let isImportC: bool = DriverFS.strEquals(sub, "import-c")
         var paths = Span<u64>(stack: 3)
         var flags = Span<u32>(stack: 1)
-        DriverCliTools.parseImportOrBindgenArgs(argc: argc, argv, &paths, &flags)
-        if !isImportC && flags[0] == 0 { return -1 }
-        if paths[0] == 0 { DriverFS.printStr(isImportC ? "usage: al import-c <header.h> [-o out.al] [--mod name]\n" : "usage: al bindgen [--c-header|--python|--cmake[=thinlto|static|shared]|--swift|--wit|--js] <file.al> [-o out]\n")
-            return 2 }
+        DriverCliTools.parseImportOrBindgenArgs(argc: argc, argv, startIdx: 3, &paths, &flags)
+        if paths[0] == 0 {
+            DriverFS.printStr(isImportC ? "usage: al ffi import-c <header.h> [-o out.al] [--mod name]\n" : "usage: al ffi bindgen [--c-header|--python|--cmake[=thinlto|static|shared]|--swift|--wit|--js] <file.al> [-o out]\n")
+            return 2
+        }
         var src = Span<u8>(heap: 524_288)
         let nBytes: usize = DriverFS.readFileInto(paths[0] as Str, &src, at: 0)
         if nBytes == 0xFFFF_FFFF || nBytes == 0 { src.deallocate()
@@ -422,21 +373,61 @@ pub struct DriverCliTools {
         var pos = Span<usize>(stack: 1)
         let nFns: u32 = DriverCliTools.emitImportOrBindgen(isImportC: isImportC, flag: flags[0], modPtr: paths[2], src[0..nBytes], &out, &pos)
         src.deallocate()
-        let rc: i32 = DriverCliTools.finishToolWrite(t0: t0, isImportC ? "al import-c: " : "al bindgen: ", nFns: nFns, paths[1] != 0 ? (paths[1] as Str) : "", out, len: pos[0])
+        let rc: i32 = DriverCliTools.finishToolWrite(t0: t0, isImportC ? "al ffi import-c: " : "al ffi bindgen: ", nFns: nFns, paths[1] != 0 ? (paths[1] as Str) : "", out, len: pos[0])
         out.deallocate()
         rc
     }
 
-    /// Dispatches standalone certification commands (`cert-ct`, `verify-targets`, `cert-llvm`, `cert-asm`), `import-c`, `bindgen --cmake/--swift`, `--emit-header`, and agent introspection.
+    /// Runs `al verify --cert=ct|llvm|asm ...` directly in-process (zero flat `cert-*` aliases).
+    pub static fun runVerifyCert(t0: u64, kind: u32, argc: i32, _ argv: Str) -> i32 {
+        var posArgs = Span<u64>(stack: 4)
+        var pn: usize = 0
+        var i: usize = 2
+        while i < (argc as usize) && pn < 4 limit 64 {
+            let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
+            let sk: usize = DriverBuildExt.certArgSkip(a)
+            if sk != 0 { i +%= sk
+                continue }
+            posArgs[pn] = a as u64
+            pn +%= 1
+            i +%= 1
+        }
+        if kind == 1 { return pn >= 1 ? DriverCliTools.runCertCt(t0: t0, posArgs[0] as Str) : 2 }
+        if pn < 2 { return 2 }
+        kind == 2 ? DriverCert.runCertLlvm(t0: t0, posArgs[0] as Str, posArgs[1] as Str) : DriverCert.runCertAsm(t0: t0, posArgs[0] as Str, posArgs[1] as Str)
+    }
+
+    /// Runs standalone `al inspect <map|show|context> ...` directly in-process via a shifted argv slice.
+    pub static fun runInspectStandalone(t0: u64, _ sub: Str, argc: i32, _ argv: Str) -> i32 {
+        var shifted = Span<u64>(stack: 128)
+        shifted[0] = unsafe { UnsafeRawBuffer.argvAt(argv, 0) } as u64
+        var outN: i32 = 1
+        for i in 2..(argc > 2 ? (argc as usize) : 2) {
+            if outN >= 127 { break }
+            shifted[outN as usize] = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) } as u64
+            outN +%= 1
+        }
+        shifted[outN as usize] = 0
+        let inRc: i32 = DriverIntrospect.tryIntrospect(t0: t0, argc: outN, shifted.ptr, sub)
+        if inRc >= 0 { return inRc }
+        let prc: i32 = DriverProfileCli.tryProfileOrInspect(t0: t0, argc: outN, shifted.ptr, sub)
+        prc >= 0 ? prc : 2
+    }
+
+    private static fun isRetiredFlatStandalone(_ cmd: Str) -> bool {
+        DriverFS.strEquals(cmd, "cert-ct") || DriverFS.strEquals(cmd, "cert-llvm") || DriverFS.strEquals(cmd, "cert-asm")
+            || DriverFS.strEquals(cmd, "map") || DriverFS.strEquals(cmd, "show") || DriverFS.strEquals(cmd, "context")
+            || DriverFS.strEquals(cmd, "import-c") || DriverFS.strEquals(cmd, "bindgen")
+    }
+
+    /// Dispatches standalone commands (`verify-targets`, `doc --symbols`, `--emit-header`, `bundle`, `profile`, `pkg`).
     pub static fun tryCertOrPkg(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
+        if DriverCliTools.isRetiredFlatStandalone(cmd) { return -1 }
         let inRc: i32 = DriverIntrospect.tryIntrospect(t0: t0, argc: argc, argv, cmd)
         if inRc >= 0 { return inRc }
-        let ibRc: i32 = DriverCliTools.tryImportCOrBindgenExt(t0: t0, argc: argc, argv, cmd)
-        if ibRc >= 0 { return ibRc }
         let ehRc: i32 = DriverCliTools.tryEmitHeaderBuild(t0: t0, argc: argc, argv, cmd)
         if ehRc >= 0 { return ehRc }
         if DriverFS.strEquals(cmd, "verify-targets") || DriverFS.strEquals(cmd, "--verify-targets") { return DriverAsmTargets.runVerifyTargets(t0: t0, argc >= 3 ? unsafe { UnsafeRawBuffer.argvAt(argv, 2) } : "al.toml") }
-        if argc >= 3 && DriverFS.strEquals(cmd, "cert-ct") { return DriverCliTools.runCertCt(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 2) }) }
         let projRc: i32 = DriverBundle.tryStandalone(t0: t0, argc: argc, argv, cmd)
         if projRc >= 0 { return projRc }
         let crc: i32 = DriverCert.tryStandalone(t0: t0, argc: argc, argv, cmd)
@@ -495,4 +486,4 @@ pub struct DriverCliTools {
     }
 }
 
-test "DriverCliTools modes" { expect(DriverCliTools.isToolMode(DriverCliTools.parseToolMode("sarif")) && DriverCliTools.isToolMode(DriverCliTools.parseToolMode("pkg")) && DriverCliTools.isToolMode(DriverCliTools.parseToolMode("format")) && !DriverCliTools.isToolMode(DriverCliTools.parseToolMode("nonexistent"))) }
+test "DriverCliTools modes" { expect(!DriverCliTools.isToolMode(DriverCliTools.parseToolMode("sarif")) && !DriverCliTools.isToolMode(DriverCliTools.parseToolMode("style")) && DriverCliTools.isToolMode(DriverCliTools.parseToolMode("pkg")) && DriverCliTools.isToolMode(DriverCliTools.parseToolMode("format")) && DriverCliTools.parseInspectPipelineMode("deadcode") == 19 && !DriverCliTools.isToolMode(DriverCliTools.parseToolMode("nonexistent"))) }

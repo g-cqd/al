@@ -341,22 +341,22 @@ pub struct WitComponentEmit {
         var at = Span<usize>(stack: 1)
         at[0] = off
         let n = WitComponentEmit.readUleb(core, &at, lim: lim) as usize
-        let cnt: usize = n <= 32 ? n : 32
+        let cnt: usize = n <= 64 ? n : 64
         for t in 0..cnt {
             if at[0] >= lim || core[at[0]] != 0x60 { return }
             at[0] +%= 1
             let pc = WitComponentEmit.readUleb(core, &at, lim: lim) as usize
             tyParams[t] = pc as u32
-            for p in 0..pc {
-                if at[0] >= lim { return }
+            for p in 0..pc { if at[0] >= lim { return }
                 if p < 8 { tyPType[t *% 8 +% p] = core[at[0]] }
-                at[0] +%= 1
-            }
+                at[0] +%= 1 }
             let rc = WitComponentEmit.readUleb(core, &at, lim: lim) as usize
             tyRet[t] = (rc > 0 && at[0] < lim) ? (core[at[0]] as u32) : 0
             at[0] +%= rc
         }
     }
+    private static fun isSkipCoreExport(_ core: Span<u8>, nOff: usize, nl: usize) -> bool
+    spec { effects no_alloc, no_recursion } { (nl == 3 && core[nOff] == 'w' && core[nOff +% 1] == 'i' && core[nOff +% 2] == 't') || (nl >= 5 && core[nOff] == '_' && core[nOff +% 1] == '_' && core[nOff +% 2] == 'a' && core[nOff +% 3] == 'l' && core[nOff +% 4] == '_') }
     private static fun parseCoreExportSec(_ core: Span<u8>, off: usize, sEnd: usize, _ fnTyIdx: Span<u32>, fnCnt: usize, expMeta: inout Span<u32>) -> usize {
         var at = Span<usize>(stack: 1)
         at[0] = off
@@ -370,7 +370,7 @@ pub struct WitComponentEmit {
             let kind: u8 = core[at[0]]
             at[0] +%= 1
             let idx = WitComponentEmit.readUleb(core, &at, lim: sEnd) as usize
-            if kind == 0 && expCnt < 32 && idx < fnCnt {
+            if kind == 0 && expCnt < 32 && idx < fnCnt && !WitComponentEmit.isSkipCoreExport(core, nOff: nOff, nl: nl) {
                 expMeta[expCnt *% 3] = nOff as u32
                 expMeta[expCnt *% 3 +% 1] = nl as u32
                 expMeta[expCnt *% 3 +% 2] = fnTyIdx[idx]
@@ -393,16 +393,16 @@ pub struct WitComponentEmit {
         WitComponentEmit.pushUleb(expCnt as u64, &sec, &sp)
         for e in 0..expCnt {
             let ti = expMeta[e *% 3 +% 2] as usize
-            let pc = (ti < 32 ? tyParams[ti] : 0) as usize
+            let pc = (ti < 64 ? tyParams[ti] : 0) as usize
             WitComponentEmit.pushB(0x40, &sec, &sp)
             WitComponentEmit.pushUleb(pc as u64, &sec, &sp)
             for p in 0..pc {
                 WitComponentEmit.pushB(2, &sec, &sp)
                 WitComponentEmit.pushB('p', &sec, &sp)
                 WitComponentEmit.pushB('0' +% ((p & 7) as u8), &sec, &sp)
-                WitComponentEmit.pushB(WitComponentEmit.coreValToCompVal((p < 8 && ti < 32) ? tyPType[ti *% 8 +% p] : 0x7E), &sec, &sp)
+                WitComponentEmit.pushB(WitComponentEmit.coreValToCompVal((p < 8 && ti < 64) ? tyPType[ti *% 8 +% p] : 0x7E), &sec, &sp)
             }
-            let rt: u32 = ti < 32 ? tyRet[ti] : 0
+            let rt: u32 = ti < 64 ? tyRet[ti] : 0
             if rt != 0 { WitComponentEmit.pushB(0x00, &sec, &sp)
                 WitComponentEmit.pushB(WitComponentEmit.coreValToCompVal(rt as u8), &sec, &sp) }
             else { WitComponentEmit.pushB(0x01, &sec, &sp)
@@ -456,10 +456,10 @@ pub struct WitComponentEmit {
     /// WebAssembly Component Model binary (`\0asm\x0d\0\x01\0`, layer `0x01`) with ZERO external tools!
     pub static fun wrapCoreWasmAsComponent(_ coreWasm: Span<u8>, outComp: inout Span<u8>) -> usize {
         if !WitComponentEmit.isCoreWasmMagic(coreWasm) { return 0 }
-        var tyParams = Span<u32>(stack: 32)
-        var tyRet = Span<u32>(stack: 32)
-        var tyPType = Span<u8>(stack: 256)
-        var fnTyIdx = Span<u32>(stack: 32)
+        var tyParams = Span<u32>(stack: 64)
+        var tyRet = Span<u32>(stack: 64)
+        var tyPType = Span<u8>(stack: 512)
+        var fnTyIdx = Span<u32>(stack: 64)
         var expMeta = Span<u32>(stack: 96)
         var fnCnt: usize = 0
         var expCnt: usize = 0
@@ -474,7 +474,7 @@ pub struct WitComponentEmit {
             if sid == 1 { WitComponentEmit.parseCoreTypes(coreWasm, off: at[0], lim: sEnd, &tyParams, &tyRet, &tyPType) }
             else if sid == 3 {
                 let n = WitComponentEmit.readUleb(coreWasm, &at, lim: sEnd) as usize
-                fnCnt = n <= 32 ? n : 32
+                fnCnt = n <= 64 ? n : 64
                 for f in 0..fnCnt { fnTyIdx[f] = WitComponentEmit.readUleb(coreWasm, &at, lim: sEnd) as u32 }
             } else if sid == 7 { expCnt = WitComponentEmit.parseCoreExportSec(coreWasm, off: at[0], sEnd: sEnd, fnTyIdx, fnCnt: fnCnt, &expMeta) }
             at[0] = sEnd

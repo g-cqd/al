@@ -4,7 +4,7 @@ proven mod verigate.contracts
 
 use al.std.intrinsics.simd
 
-pub packed struct PacketTag {
+@packed(be) pub struct PacketTag {
     pub let version: u8
     pub let streamHash: u64
 }
@@ -32,7 +32,7 @@ pub fun pureTagMix(_ a: u64, _ b: u64) -> u64
 spec {
     effects no_alloc, no_recursion
 } {
-    Simd.clmul64(a, b)
+    Bits.clmul64(a, b)
 }
 
 #assert(reflect.policy(pureTagMix) >= .proven)

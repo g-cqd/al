@@ -120,7 +120,7 @@ pub struct XChaCha20Poly1305: Sendable {
         XChaCha20Poly1305.hchacha20Core(key32, nonce16: nonce24, &subkey)
         XChaCha20Poly1305.buildSubNonce(nonce24, &nonce12)
         ChaCha20.blockSimd(subkey, counter: 0, nonce12, &otk)
-        ChaCha20.xorStreamSimd(subkey, counter: 1, nonce12, pt, len: ptLen, &ctOut)
+        ChaCha20.xorStreamSimd(subkey, counter: 1, nonce12, pt[0..ptLen], &ctOut)
         Poly1305.macAEAD(
             otk, aad: aad, associatedDataLength: aadLen,
             ct: ctOut, ciphertextLength: ptLen, &tagOut16

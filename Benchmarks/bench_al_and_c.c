@@ -11,8 +11,10 @@ extern size_t midpoint(size_t lo, size_t hi);
 extern size_t find_byte(const uint8_t *ptr, size_t len, uint8_t needle);
 extern uint32_t ct_eq(const uint8_t *a, size_t alen, const uint8_t *b, size_t blen);
 
-// Self-hosted `al` lexer (`bootstrap/lexer/*.al`) compiled via Lane-2 LLVM -O3
-extern size_t al_lex_tokenize(const uint8_t *src, size_t len, uint64_t *out, size_t cap, uint8_t *scratch, size_t slen);
+// Self-hosted `al` lexer (`compiler/lexer/lexer.al`) compiled via Lane-2 LLVM -O3
+typedef struct { const uint8_t *ptr; size_t len; } al_span_u8_t;
+typedef struct { uint64_t *ptr; size_t len; } al_span_u64_t;
+extern size_t lexTokenize(al_span_u8_t src, al_span_u64_t *out, al_span_u8_t *scratch);
 
 // Reference C implementations (`clang -O3 -mcpu=native`)
 __attribute__((noinline))
@@ -201,11 +203,14 @@ int main(int argc, char **argv) {
                 }
                 uint64_t *toks = (uint64_t *)malloc((filled + 16) * sizeof(uint64_t));
                 uint8_t scratch[8] = {0};
-                sink += al_lex_tokenize(corpus, filled, toks, filled + 16, scratch, 8);
+                al_span_u8_t src_sp = { corpus, filled };
+                al_span_u64_t out_sp = { toks, filled + 16 };
+                al_span_u8_t scr_sp = { scratch, 8 };
+                sink += lexTokenize(src_sp, &out_sp, &scr_sp);
                 double t_lex[7];
                 for (int r = 0; r < 7; ++r) {
                     double t0 = now_cpu_sec();
-                    sink += al_lex_tokenize(corpus, filled, toks, filled + 16, scratch, 8);
+                    sink += lexTokenize(src_sp, &out_sp, &scr_sp);
                     t_lex[r] = now_cpu_sec() - t0;
                 }
                 printf("al_selfhosted_lex_mbs=%.1f\n", ((double)filled / 1e6) / median7(t_lex));

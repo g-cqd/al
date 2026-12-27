@@ -139,7 +139,7 @@ async test "Tour 5: meta, actors, TaskGroup, @threadLocal, SIMD, CT & @export(C)
     expect(parallelIngress() == 50)
 
     let avg: Simd4<f32> = blendTelemetry(Simd4<f32>.splat(2.0), Simd4<f32>.splat(6.0))
-    expect(avg.lane(0) == 4.0 && Simd.clmul64(3, 3) == 5)
+    expect(avg.lane(0) == 4.0 && Bits.clmul64(3, 3) == 5)
     expect(ctTagEqual(0xCAFE, 0xCAFE) && verigateApiVersion() == 1)
 }
 ```

@@ -90,13 +90,13 @@ pub struct ChaCha20: Sendable {
         ConstantTime.wipe(&work)
     }
 
-    /// Encrypts or decrypts `input[0..n)` into `out[0..n)` using RFC 8439 ChaCha20 XOR keystream. @req(RFC-8439)
+    /// Encrypts or decrypts `input` into `out` using RFC 8439 ChaCha20 XOR keystream. @req(RFC-8439)
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun xorStream(
-        _ key: Span<u8>, counter: u32, _ nonce: Span<u8>, _ input: Span<u8>, len n: usize, out: inout Span<u8>
+        _ key: Span<u8>, counter: u32, _ nonce: Span<u8>, _ input: Span<u8>, out: inout Span<u8>
     )
-    spec { effects constant_time, no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 12 && n <= input.count && n <= out.count && n <= 1_000_000_000 && (counter as u64) + (((n as u64) + 63) >> 6) <= 0x1_0000_0000 } {
-        ChaCha20.xorStreamCore(key, counter: counter, nonce, input, len: n, &out)
+    spec { effects constant_time, no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 12 && input.count <= out.count && input.count <= 1_000_000_000 && (counter as u64) + (((input.count as u64) + 63) >> 6) <= 0x1_0000_0000 } {
+        ChaCha20.xorStreamCore(key, counter: counter, nonce, input, len: input.count, &out)
     }
 
     @inline(always)
@@ -412,18 +412,12 @@ pub struct ChaCha20: Sendable {
         if done < n { ChaCha20.xorTailCore(key, counter: counter +% ((done >> 6) as u32), nonce, input, startOff: done, len: n, &out) }
     }
 
-    /// Slice-first RFC 8439 ChaCha20 XOR stream over all bytes of `input` into `out`. @req(RFC-8439)
-    pub static fun xorStreamSpan(_ key: Span<u8>, counter: u32, _ nonce: Span<u8>, _ input: Span<u8>, out: inout Span<u8>)
+    /// High-throughput 9-block + 4-block `target(neon)` / 8-block `Simd8<u32>` RFC 8439 ChaCha20 XOR stream. @req(RFC-8439)
+    pub static fun xorStreamSimd(
+        _ key: Span<u8>, counter: u32, _ nonce: Span<u8>, _ input: Span<u8>, out: inout Span<u8>
+    )
     spec { effects constant_time, no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 12 && input.count <= out.count && input.count <= 1_000_000_000 && (counter as u64) + (((input.count as u64) + 63) >> 6) <= 0x1_0000_0000 } {
         ChaCha20.xorStreamCore(key, counter: counter, nonce, input, len: input.count, &out)
-    }
-
-    /// High-throughput 9-block + 4-block `target(neon)` RFC 8439 ChaCha20 XOR stream (with `target(scalar)` fallback). @req(RFC-8439)
-    pub static fun xorStreamSimd(
-        _ key: Span<u8>, counter: u32, _ nonce: Span<u8>, _ input: Span<u8>, len n: usize, out: inout Span<u8>
-    )
-    spec { effects constant_time, no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 12 && n <= input.count && n <= out.count && n <= 1_000_000_000 && (counter as u64) + (((n as u64) + 63) >> 6) <= 0x1_0000_0000 } {
-        ChaCha20.xorStreamCore(key, counter: counter, nonce, input, len: n, &out)
     }
 }
 
@@ -451,8 +445,8 @@ suite "RFC 8439 ChaCha20 Official Test Vector" {
         var roundtrip = Span<u8>(capacity: 1500)
         var refBlk = Span<u8>(capacity: 64)
         for i in 0..1500 { plain[i] = ((i *% 3) +% 11) as u8 }
-        ChaCha20.xorStreamSimd(key, counter: 1, nonce, plain, len: 1500, &cipher)
-        ChaCha20.xorStreamSimd(key, counter: 1, nonce, cipher, len: 1500, &roundtrip)
+        ChaCha20.xorStreamSimd(key, counter: 1, nonce, plain, &cipher)
+        ChaCha20.xorStreamSimd(key, counter: 1, nonce, cipher, &roundtrip)
         var ok: bool = cipher[0] != plain[0]
         ChaCha20.block(key, counter: 4, nonce, &refBlk)
         if cipher[192] != (plain[192] ^ refBlk[0]) || cipher[255] != (plain[255] ^ refBlk[63]) { ok = false }

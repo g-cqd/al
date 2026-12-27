@@ -1,18 +1,20 @@
 safe mod src.app.sqlite
 
-native fun sqlite3_open_v2(_ path: Span<u8>, db: inout Span<u64>, _ flags: i32, _ vfs: u64) -> i32
-native fun sqlite3_busy_timeout(_ db: u64, _ ms: i32) -> i32
-native fun sqlite3_exec(_ db: u64, _ sql: Span<u8>, _ callback: u64, _ arg: u64, _ errmsg: u64) -> i32
-native fun sqlite3_prepare_v3(_ db: u64, _ sql: Span<u8>, _ n: i32, _ flags: u32, stmt: inout Span<u64>, _ tail: u64) -> i32
-native fun sqlite3_bind_int64(_ stmt: u64, _ index: i32, _ value: i64) -> i32
-native fun sqlite3_bind_text(_ stmt: u64, _ index: i32, _ text: Span<u8>, _ n: i32, _ destructor: i64) -> i32
-native fun sqlite3_step(_ stmt: u64) -> i32
-native fun sqlite3_reset(_ stmt: u64) -> i32
-native fun sqlite3_column_int64(_ stmt: u64, _ col: i32) -> i64
-native fun sqlite3_column_text(_ stmt: u64, _ col: i32) -> u64
-native fun sqlite3_column_bytes(_ stmt: u64, _ col: i32) -> i32
-native fun sqlite3_changes(_ db: u64) -> i32
-native fun memcpy(dst: inout Span<u8>, _ src: u64, _ n: usize) -> u64
+extern "C" {
+    fun sqlite3_open_v2(_ path: Span<u8>, db: inout Span<u64>, _ flags: i32, _ vfs: u64) -> i32
+    fun sqlite3_busy_timeout(_ db: u64, _ ms: i32) -> i32
+    fun sqlite3_exec(_ db: u64, _ sql: Span<u8>, _ callback: u64, _ arg: u64, _ errmsg: u64) -> i32
+    fun sqlite3_prepare_v3(_ db: u64, _ sql: Span<u8>, _ n: i32, _ flags: u32, stmt: inout Span<u64>, _ tail: u64) -> i32
+    fun sqlite3_bind_int64(_ stmt: u64, _ index: i32, _ value: i64) -> i32
+    fun sqlite3_bind_text(_ stmt: u64, _ index: i32, _ text: Span<u8>, _ n: i32, _ destructor: i64) -> i32
+    fun sqlite3_step(_ stmt: u64) -> i32
+    fun sqlite3_reset(_ stmt: u64) -> i32
+    fun sqlite3_column_int64(_ stmt: u64, _ col: i32) -> i64
+    fun sqlite3_column_text(_ stmt: u64, _ col: i32) -> u64
+    fun sqlite3_column_bytes(_ stmt: u64, _ col: i32) -> i32
+    fun sqlite3_changes(_ db: u64) -> i32
+    fun memcpy(dst: inout Span<u8>, _ src: u64, _ n: usize) -> u64
+}
 
 /// Thin SQLite3 wrapper over libsqlite3 (`native fun`, no bridge). Handles are raw pointers as `u64`.
 pub struct Sqlite {

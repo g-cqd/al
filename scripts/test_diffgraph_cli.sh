@@ -250,7 +250,7 @@ echo "--- 3. DiffGraph & CLI Tooling Gates (B1-B6) ---"
 # On macOS Mach-O, `objdump -d` labels offset 0x0 as `<ltmp0>` instead of `<_pcoBinarySearch>`, so use `otool -tv`
 # on Darwin (which prints exact Mach-O function symbols) and `objdump -d` on Linux ELF!
 b1_ok=0
-if (cd "$ROOT" && "$AL_BIN" build-obj -O2 --auto "$ROOT/fixtures/verify/pco/19_bsearch_diff_graph.al" -o "$TMP/b1.o" >/dev/null 2>&1); then
+if (cd "$ROOT" && "$AL_BIN" build --emit=obj -O2 --auto "$ROOT/fixtures/verify/pco/19_bsearch_diff_graph.al" -o "$TMP/b1.o" >/dev/null 2>&1); then
     if python3 - "$TMP/b1.o" "$(uname -s)" "$(uname -m)" <<'PY'
 import re, subprocess, sys
 obj, os_name, arch = sys.argv[1:4]
@@ -319,8 +319,8 @@ else
 fi
 
 # B5: al map --sig, al show --callers, al guide, --self-profile
-out_map="$(cd "$ROOT" && "$AL_BIN" map --sig "$ROOT/fixtures/verify/pco/19_bsearch_diff_graph.al" 2>&1 || true)"
-out_show="$(cd "$ROOT" && "$AL_BIN" show --callers pcoBinarySearch "$ROOT/fixtures/verify/pco/19_bsearch_diff_graph.al" 2>&1 || true)"
+out_map="$(cd "$ROOT" && "$AL_BIN" inspect map --sig "$ROOT/fixtures/verify/pco/19_bsearch_diff_graph.al" 2>&1 || true)"
+out_show="$(cd "$ROOT" && "$AL_BIN" inspect show --callers pcoBinarySearch "$ROOT/fixtures/verify/pco/19_bsearch_diff_graph.al" 2>&1 || true)"
 out_guide="$(cd "$ROOT" && "$AL_BIN" guide 2>&1 || true)"
 out_sp="$(cd "$ROOT" && "$AL_BIN" check --self-profile "$ROOT/fixtures/verify/pco/19_bsearch_diff_graph.al" 2>&1 || true)"
 if printf '%s' "$out_map" | grep -q 'pcoBinarySearch' \

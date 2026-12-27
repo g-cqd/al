@@ -6,7 +6,7 @@
 /// let doc: Span<u8> = "[ 1 , 2 ]"
 /// var tape = Span<u64>(stack: 16)
 /// var stk = Span<u32>(stack: 8)
-/// let r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stk, maxDepth: 4)
+/// let r: u64 = JSONTape.parse(doc, &tape, &stk, maxDepth: 4)
 /// var out = Span<u8>(stack: 32)
 /// var scratch = Span<u8>(stack: 16)
 /// var frames = Span<u32>(stack: 16)
@@ -258,7 +258,7 @@ test "JSONTapeWriter re-emits a document compactly with canonical escaping" {
     var tape = Span<u64>(stack: 64)
     var stack = Span<u32>(stack: 16)
     let doc: Span<u8> = " { \"a\" : [ 1 , 2.5e3 , \"x\\n\\u00e9\\u0001\" , true , null , { \"b\" : { } } ] , \"e\" : [ ] , \"f\" : false } "
-    let r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 8)
+    let r: u64 = JSONTape.parse(doc, &tape, &stack, maxDepth: 8)
     var out = Span<u8>(stack: 256)
     var scratch = Span<u8>(stack: 64)
     var frames = Span<u64>(stack: 16)
@@ -273,7 +273,7 @@ test "JSONTapeWriter reports overflow instead of writing past its buffers" {
     var tape = Span<u64>(stack: 16)
     var stack = Span<u32>(stack: 8)
     let doc: Span<u8> = "[\"abcdef\",[1,2]]"
-    let r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 4)
+    let r: u64 = JSONTape.parse(doc, &tape, &stack, maxDepth: 4)
     var small = Span<u8>(stack: 6)
     var scratch = Span<u8>(stack: 32)
     var frames = Span<u64>(stack: 4)

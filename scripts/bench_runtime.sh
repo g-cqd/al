@@ -42,16 +42,16 @@ private fun benchCodecs(_ raw: Span<u8>) -> u64 {
     let t0: u64 = BenchClock.nowNanoseconds()
     var sink: u64 = 0
     for _ in 0..encIters {
-        let n: usize = Base64.encode(raw, len: 4096, &enc, url: false)
+        let n: usize = Base64.encode(raw, &enc)
         sink = sink +% (n as u64) +% (enc[0] as u64)
     }
     let dtEnc: u64 = BenchClock.nowNanoseconds() -% t0
     let encMBs: f64 = ((4096.0 * (encIters as f64)) / 1_000_000.0) / ((dtEnc as f64) / 1_000_000_000.0)
 
-    let encLen: usize = Base64.encode(raw, len: 4096, &enc, url: false)
+    let encLen: usize = Base64.encode(raw, &enc)
     let t1: u64 = BenchClock.nowNanoseconds()
     for _ in 0..encIters {
-        let n: usize = do { try Base64.decode(enc, len: encLen, &dec, url: false) } catch _ { 0 }
+        let n: usize = do { try Base64.decode(enc[0..encLen], &dec, url: false) } catch _ { 0 }
         sink = sink +% (n as u64) +% (dec[0] as u64)
     }
     let dtDec: u64 = BenchClock.nowNanoseconds() -% t1
@@ -63,7 +63,7 @@ private fun benchCodecs(_ raw: Span<u8>) -> u64 {
     let jsonIters: usize = 300_000
     let t2: u64 = BenchClock.nowNanoseconds()
     for _ in 0..jsonIters {
-        let r: u64 = JSONTape.parse(jsonDoc, length: jsonDoc.count, &tape, &stack, maxDepth: 32)
+        let r: u64 = JSONTape.parse(jsonDoc, &tape, &stack, maxDepth: 32)
         sink = sink +% r
     }
     let dtJson: u64 = BenchClock.nowNanoseconds() -% t2
@@ -141,7 +141,7 @@ private fun benchComputeAndCrypto(_ raw: Span<u8>) -> u64 {
     let shaIters: usize = 20_000
     let t7: u64 = BenchClock.nowNanoseconds()
     for _ in 0..shaIters {
-        SHA256.hashSimd(raw, len: 4096, &shaDigest)
+        SHA256.hashSimd(raw, &shaDigest)
         sink = sink +% (shaDigest[0] as u64)
     }
     let dtSha: u64 = BenchClock.nowNanoseconds() -% t7
@@ -155,7 +155,7 @@ private fun benchComputeAndCrypto(_ raw: Span<u8>) -> u64 {
     let ccIters: usize = 20_000
     let t8: u64 = BenchClock.nowNanoseconds()
     for _ in 0..ccIters {
-        ChaCha20.xorStreamSimd(ccKey, counter: 1, ccNonce, raw, len: 4096, &ccOut)
+        ChaCha20.xorStreamSimd(ccKey, counter: 1, ccNonce, raw, &ccOut)
         sink = sink +% (ccOut[0] as u64)
     }
     let dtCc: u64 = BenchClock.nowNanoseconds() -% t8
@@ -195,7 +195,7 @@ private fun benchStage4And6() -> u64 {
     for i in 0..bsIters {
         let bit: usize = i & 255
         if (i & 1) == 0 { bs.insert(bit) } else { bs.remove(bit) }
-        sink = sink +% (bs.count() as u64) +% (bs.nextSetBit(from: (i & 191)) as u64)
+        sink = sink +% (bs.count as u64) +% (bs.nextSetBit(from: (i & 191)) as u64)
     }
     let dtBs: u64 = BenchClock.nowNanoseconds() -% t1
     let bsMops: f64 = ((2.0 * (bsIters as f64)) / 1_000_000.0) / ((dtBs as f64) / 1_000_000_000.0)

@@ -35,7 +35,7 @@ cert_ct_entrypoint() {
     local obj_file="$TMP/${name}.o"
     printf '%s\n' "$src" > "$al_file"
     local rc=0 out=""
-    out="$("$AL_BIN" build-obj -O3 --auto --cert-ct "$al_file" -o "$obj_file" 2>&1)" || rc=$?
+    out="$("$AL_BIN" build --emit=obj -O3 --auto --cert-ct "$al_file" -o "$obj_file" 2>&1)" || rc=$?
     if [[ "$rc" -eq 0 ]] && printf '%s' "$out" | grep -q "CERTIFIED"; then
         printf "  [PASS] %-28s %s\n" "$name" "$(printf '%s' "$out" | tail -n 1)"
         PASS=$((PASS + 1))
@@ -142,7 +142,7 @@ mod ct_leaky_div
 pub fun leaky(_ a: u64, _ b: u64) -> u64 { b == 0 ? 0 : (a / b) }
 AL
     rc=0
-    out="$("$AL_BIN" build-obj -O3 --cert-ct "$TMP/ct_leaky_div.al" -o "$TMP/ct_leaky_div.o" 2>&1)" || rc=$?
+    out="$("$AL_BIN" build --emit=obj -O3 --cert-ct "$TMP/ct_leaky_div.al" -o "$TMP/ct_leaky_div.o" 2>&1)" || rc=$?
     if [[ "$rc" -ne 0 ]] && printf '%s' "$out" | grep -q "REJECT"; then
         printf "  [PASS] %-28s fail-closed rejected leaky division (rc=%d)\n" "ct_leaky_div_control" "$rc"
         PASS=$((PASS + 1))
@@ -195,20 +195,20 @@ use al.std.crypto.poly1305
 pub fun x_sha256(_ msg: *u8, len: usize, out: *u8) {
     let m: Span<u8> = unsafe { Span(msg, count: len) }
     var d: Span<u8> = unsafe { Span(out, count: 32) }
-    SHA256.hash(m, len: len, &d)
+    SHA256.hash(m[0..len], &d)
 }
 @export("C")
 pub fun x_poly1305(_ key: *u8, _ msg: *u8, len: usize, tag: *u8) {
     let k: Span<u8> = unsafe { Span(key, count: 32) }
     let m: Span<u8> = unsafe { Span(msg, count: len) }
     var t: Span<u8> = unsafe { Span(tag, count: 16) }
-    Poly1305.mac(k, m, len: len, &t)
+    Poly1305.mac(k, m[0..len], &t)
 }
 AL
 OBJDUMP_BIN="$(command -v llvm-objdump || command -v objdump || true)"
-if "$AL_BIN" build-obj -O3 --target x86_64 --auto "$TMP/xarch_crypto.al" -o "$TMP/xarch_x64.o" >/dev/null 2>&1 \
-    && "$AL_BIN" build-obj -O3 --target wasm32 --auto "$TMP/xarch_crypto.al" -o "$TMP/xarch_wasm.o" >/dev/null 2>&1 \
-    && "$AL_BIN" build-obj -O3 --target riscv64 --auto "$TMP/xarch_crypto.al" -o "$TMP/xarch_rv64.o" >/dev/null 2>&1; then
+if "$AL_BIN" build --emit=obj -O3 --target x86_64 --auto "$TMP/xarch_crypto.al" -o "$TMP/xarch_x64.o" >/dev/null 2>&1 \
+    && "$AL_BIN" build --emit=obj -O3 --target wasm32 --auto "$TMP/xarch_crypto.al" -o "$TMP/xarch_wasm.o" >/dev/null 2>&1 \
+    && "$AL_BIN" build --emit=obj -O3 --target riscv64 --auto "$TMP/xarch_crypto.al" -o "$TMP/xarch_rv64.o" >/dev/null 2>&1; then
     if [[ -n "$OBJDUMP_BIN" ]]; then
         "$OBJDUMP_BIN" -d "$TMP/xarch_x64.o" > "$TMP/xarch_x64.s" 2>/dev/null || true
         if grep -q 'sha256rnds2' "$TMP/xarch_x64.s" \
@@ -241,8 +241,8 @@ for xname in siphash_rotl mlkem16_to_canonical mlkem_ring_add_sub mlkem_ring_mul
     fi
     xrc=0
     xout=""
-    if "$AL_BIN" build-obj -O3 --target x86_64 --auto "$xal" -o "$xobj" >/dev/null 2>&1; then
-        xout="$("$AL_BIN" cert-ct "$xobj" 2>&1)" || xrc=$?
+    if "$AL_BIN" build --emit=obj -O3 --target x86_64 --auto "$xal" -o "$xobj" >/dev/null 2>&1; then
+        xout="$("$AL_BIN" verify --cert=ct "$xobj" 2>&1)" || xrc=$?
     else
         xrc=1
         xout="build-obj --target x86_64 failed"

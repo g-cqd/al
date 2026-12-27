@@ -44,7 +44,7 @@ echo "=== [Stage-0 ASan+UBSan] Running lint / check / verify / emit-c across ful
 "$TMP/al_seed_san" lint --auto compiler/driver/al_cli.al
 "$TMP/al_seed_san" check --auto compiler/driver/al_cli.al
 "$TMP/al_seed_san" verify --auto compiler/driver/al_cli.al
-"$TMP/al_seed_san" emit-c --auto compiler/driver/al_cli.al -o "$TMP/out.c"
+"$TMP/al_seed_san" build --emit=c --auto compiler/driver/al_cli.al -o "$TMP/out.c"
 
 if [ ! -s "$TMP/out.c" ]; then
   echo "FAIL: Stage-0 ASan+UBSan emit-c produced empty output" >&2

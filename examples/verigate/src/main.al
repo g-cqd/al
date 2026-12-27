@@ -18,7 +18,7 @@ use al.std.io.stdio
 macro weightBoost(v) = (v *% 3) +% 1
 
 /// Packed 6-byte wire header verified at compile time (`sizeOf == 6`, `alignOf == 1`).
-pub packed struct PacketHeader {
+@packed(be) pub struct PacketHeader {
     pub let version: u8
     pub let flags: u8
     pub let streamId: u32

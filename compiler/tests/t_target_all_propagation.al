@@ -35,7 +35,7 @@ struct TargetPropHarness {
 suite "BSOTA-18 TypeChef TargetMask Presence-Condition Propagation (t744)" {
     test "positive: if/else, guard, early-return, switch Target.arch, Target.hasSha512 & target(neon) pass under --target all" {
         let allM: u32 = TargetProp.allMask()
-        let okSrc: Span<u8> = b"mod m\npub fun f1(_ a: Simd4<u32>, _ b: Simd4<u32>, _ c: Simd4<u32>) -> Simd4<u32> {\n    if Target.arch == .arm64 || Target.arch == .x86_64 {\n        return a.sha256h(b, c)\n    }\n    a\n}\npub fun f2(_ a: Simd2<u64>, _ b: Simd2<u64>, _ c: Simd2<u64>) -> Simd2<u64> {\n    guard Target.arch == .arm64 else { return a }\n    a.sha512h(b, c)\n}\npub fun f3(_ a: Simd2<u64>, _ b: Simd2<u64>, _ c: Simd2<u64>) -> Simd2<u64> {\n    if Target.arch != .arm64 { return a }\n    a.sha512h(b, c)\n}\npub fun f4(_ a: Simd2<u64>, _ b: Simd2<u64>, _ c: Simd2<u64>) -> Simd2<u64> {\n    if Target.hasSha512 {\n        return a.sha512h(b, c)\n    }\n    a\n}\npub fun f5(_ a: Simd4<u32>, _ b: Simd4<u32>, _ c: Simd4<u32>) -> Simd4<u32> {\n    switch Target.arch {\n        case .arm64, .x86_64 { a.sha256h(b, c) }\n        default { a }\n    }\n}\npub target(neon) fun f6(_ a: Simd2<u64>, _ b: Simd2<u64>, _ c: Simd2<u64>) -> Simd2<u64> {\n    a.sha512h(b, c)\n}\n"
+        let okSrc: Span<u8> = b"mod m\npub fun f1(_ a: Simd4<u32>, _ b: Simd4<u32>, _ c: Simd4<u32>) -> Simd4<u32> {\n    if Target.arch == .arm64 || Target.arch == .x86_64 {\n        return a.sha256h(b, c)\n    }\n    a\n}\npub fun f2(_ a: Simd2<u64>, _ b: Simd2<u64>, _ c: Simd2<u64>) -> Simd2<u64> {\n    guard Target.arch == .arm64 else { return a }\n    a.sha512h(b, c)\n}\npub fun f3(_ a: Simd2<u64>, _ b: Simd2<u64>, _ c: Simd2<u64>) -> Simd2<u64> {\n    if Target.arch != .arm64 { return a }\n    a.sha512h(b, c)\n}\npub fun f4(_ a: Simd2<u64>, _ b: Simd2<u64>, _ c: Simd2<u64>) -> Simd2<u64> {\n    if Target.hasSha512 {\n        return a.sha512h(b, c)\n    }\n    a\n}\npub fun f5(_ a: Simd4<u32>, _ b: Simd4<u32>, _ c: Simd4<u32>) -> Simd4<u32> {\n    switch Target.arch {\n        case .arm64, .x86_64 { a.sha256h(b, c) }\n        default { a }\n    }\n}\npub @target(neon) fun f6(_ a: Simd2<u64>, _ b: Simd2<u64>, _ c: Simd2<u64>) -> Simd2<u64> {\n    a.sha512h(b, c)\n}\n"
         expect(TargetPropHarness.checkUnderMask(okSrc, ctxMask: allM) == 0)
 
         // Dead branch under single-target arm64: `if Target.arch == .wasm32` is unreachable -> 0 false errors!
@@ -60,7 +60,7 @@ suite "BSOTA-18 TypeChef TargetMask Presence-Condition Propagation (t744)" {
         let badElse: Span<u8> = b"mod m\npub fun bad(_ a: Simd2<u64>, _ b: Simd2<u64>, _ c: Simd2<u64>) -> Simd2<u64> {\n    if Target.arch == .arm64 { return a } else { return a.sha512h(b, c) }\n}\n"
         expect(TargetPropHarness.checkUnderMask(badElse, ctxMask: allM) == 1)
 
-        let badScalar: Span<u8> = b"mod m\npub target(scalar) fun bad(_ a: Simd4<u32>, _ b: Simd4<u32>, _ c: Simd4<u32>) -> Simd4<u32> {\n    a.sha256h(b, c)\n}\n"
+        let badScalar: Span<u8> = b"mod m\npub @target(scalar) fun bad(_ a: Simd4<u32>, _ b: Simd4<u32>, _ c: Simd4<u32>) -> Simd4<u32> {\n    a.sha256h(b, c)\n}\n"
         expect(TargetPropHarness.checkUnderMask(badScalar, ctxMask: allM) == 1)
     }
 }

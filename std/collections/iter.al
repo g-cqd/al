@@ -170,11 +170,18 @@ pub struct FilterIter<T>: IteratorProtocol {
     }
     /// Chains a zero-alloc map transform after this filter.
     @inline(always) pub fun map(_ transform: (T) -> T) -> FilterMapIter<T> spec { effects no_alloc, no_recursion } { FilterMapIter<T>(inner: self, transform: transform) }
-    /// Fused internal-iteration fold over matching elements.
+    /// Fused internal-iteration fold over matching elements (1-exit SIMD-vectorizable fast-path when unbounded).
     @inline(always) pub fun fold(init: T, _ step: (T, T) -> T) -> T spec { effects no_alloc, no_recursion } {
         var acc: T = init
         if self.inner.dataPtr == 0 { return acc }
         let p: (T) -> bool = self.pred
+        if self.skipEmit == 0 && self.maxEmit >= self.inner.count() {
+            for i in self.inner.pos..self.inner.end {
+                let v: T = unsafe { UnsafeRawBuffer.load<T>(self.inner.dataPtr, at: i as u64) }
+                if p(v) { acc = step(acc, v) }
+            }
+            return acc
+        }
         var skipped: usize = self.skipEmit
         var left: usize = self.maxEmit
         for i in self.inner.pos..self.inner.end {
@@ -187,10 +194,17 @@ pub struct FilterIter<T>: IteratorProtocol {
         }
         acc
     }
-    /// Counts matching elements in a single fused loop.
+    /// Counts matching elements in a single fused loop (1-exit SIMD-vectorizable fast-path when unbounded).
     @inline(always) pub fun count() -> usize spec { effects no_alloc, no_recursion } {
         if self.inner.dataPtr == 0 { return 0 }
         let p: (T) -> bool = self.pred
+        if self.skipEmit == 0 && self.maxEmit >= self.inner.count() {
+            var n: usize = 0
+            for i in self.inner.pos..self.inner.end {
+                if p(unsafe { UnsafeRawBuffer.load<T>(self.inner.dataPtr, at: i as u64) }) { n +%= 1 }
+            }
+            return n
+        }
         var skipped: usize = self.skipEmit
         var left: usize = self.maxEmit
         var n: usize = 0
@@ -274,12 +288,19 @@ pub struct FilterMapIter<T>: IteratorProtocol {
     @inline(always) pub fun skip(_ n: usize) -> FilterMapIter<T> spec { effects no_alloc, no_recursion } { FilterMapIter<T>(inner: self.inner.skip(n), transform: self.transform) }
     /// Limits output to at most `n` emitted elements.
     @inline(always) pub fun take(_ n: usize) -> FilterMapIter<T> spec { effects no_alloc, no_recursion } { FilterMapIter<T>(inner: self.inner.take(n), transform: self.transform) }
-    /// Single flat register-loop fused `fold` over filtered + mapped elements.
+    /// Single flat register-loop fused `fold` over filtered + mapped elements (1-exit SIMD-vectorizable fast-path when unbounded).
     @inline(always) pub fun fold(init: T, _ step: (T, T) -> T) -> T spec { effects no_alloc, no_recursion } {
         var acc: T = init
         if self.inner.inner.dataPtr == 0 { return acc }
         let p: (T) -> bool = self.inner.pred
         let f: (T) -> T = self.transform
+        if self.inner.skipEmit == 0 && self.inner.maxEmit >= self.inner.inner.count() {
+            for i in self.inner.inner.pos..self.inner.inner.end {
+                let v: T = unsafe { UnsafeRawBuffer.load<T>(self.inner.inner.dataPtr, at: i as u64) }
+                if p(v) { acc = step(acc, f(v)) }
+            }
+            return acc
+        }
         var skipped: usize = self.inner.skipEmit
         var left: usize = self.inner.maxEmit
         for i in self.inner.inner.pos..self.inner.inner.end {

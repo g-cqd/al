@@ -80,8 +80,8 @@ check_target() {
     local obj="$TMP/out_${tgt}.o"
     local dis="$TMP/out_${tgt}.s"
 
-    if ! "$AL_BIN" build-obj -O3 --target "$tgt" "$TMP/kernels.al" -o "$obj" > "$TMP/build_${tgt}.log" 2>&1; then
-        echo "  [FAIL] $tgt: al build-obj failed"
+    if ! "$AL_BIN" build --emit=obj -O3 --target "$tgt" "$TMP/kernels.al" -o "$obj" > "$TMP/build_${tgt}.log" 2>&1; then
+        echo "  [FAIL] $tgt: al build --emit=obj failed"
         cat "$TMP/build_${tgt}.log"
         FAIL=$((FAIL + 1))
         return
@@ -138,8 +138,8 @@ check_tpde_fast() {
     local obj="$TMP/tpde_${tgt}.o"
     local log="$TMP/tpde_${tgt}.log"
     local dis="$TMP/tpde_${tgt}.s"
-    if ! "$AL_BIN" build-obj --fast --target "$tgt" "$TMP/tpde_fast.al" -o "$obj" > "$log" 2>&1; then
-        echo "  [FAIL] tpde --fast $tgt: al build-obj --fast failed"
+    if ! "$AL_BIN" build --emit=obj --fast --target "$tgt" "$TMP/tpde_fast.al" -o "$obj" > "$log" 2>&1; then
+        echo "  [FAIL] tpde --fast $tgt: al build --emit=obj --fast failed"
         cat "$log"
         FAIL=$((FAIL + 1))
         return
@@ -177,8 +177,8 @@ check_simd8_256() {
     local desc="$4"
     local obj="$TMP/simd8_${tgt}.o"
     local dis="$TMP/simd8_${tgt}.s"
-    if ! "$AL_BIN" build-obj -O3 --target "$tgt" "$ROOT/compiler/tests/t_simd8_256bit.al" -o "$obj" > "$TMP/simd8_${tgt}.log" 2>&1; then
-        echo "  [FAIL] simd8 $tgt: al build-obj failed"
+    if ! "$AL_BIN" build --emit=obj -O3 --target "$tgt" "$ROOT/compiler/tests/t_simd8_256bit.al" -o "$obj" > "$TMP/simd8_${tgt}.log" 2>&1; then
+        echo "  [FAIL] simd8 $tgt: al build --emit=obj failed"
         cat "$TMP/simd8_${tgt}.log"
         FAIL=$((FAIL + 1))
         return

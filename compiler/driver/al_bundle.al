@@ -92,16 +92,17 @@ pub struct DriverBundle {
         DriverLlvmLink.spawnAndWait(exe, args)
     }
     private static fun runBuildObj(_ selfBin: Str, _ target: Str, _ entry: Str, _ outObj: Str) -> i32 {
-        var args = Span<u64>(stack: 10)
+        var args = Span<u64>(stack: 12)
         args[0] = selfBin as u64
-        args[1] = "build-obj" as u64
-        args[2] = "-O3" as u64
-        args[3] = "--auto" as u64
-        args[4] = "--target" as u64
-        args[5] = target as u64
-        args[6] = "-o" as u64
-        args[7] = outObj as u64
-        args[8] = entry as u64
+        args[1] = "build" as u64
+        args[2] = "--emit=obj" as u64
+        args[3] = "-O3" as u64
+        args[4] = "--auto" as u64
+        args[5] = "--target" as u64
+        args[6] = target as u64
+        args[7] = "-o" as u64
+        args[8] = outObj as u64
+        args[9] = entry as u64
         DriverLlvmLink.spawnAndWait(selfBin, args)
     }
     private static fun putXcfLib(xArgs: inout Span<u64>, at: usize, _ lib: Str, _ inc: Str) {
@@ -131,7 +132,7 @@ pub struct DriverBundle {
         var mp = Span<usize>(stack: 1)
         let _h: usize = DriverBundle.writeJoined(incDir, "/", name, &hdrPath)
         let _hf: usize = DriverBundle.writeJoined(hdrPath.ptr, ".h", "", &hdrFull)
-        guard DriverBundle.runTool6(selfBin, "bindgen", "--c-header", entry, "-o", hdrFull.ptr, "") == 0 else { return 1 }
+        guard DriverBundle.runTool6(selfBin, "ffi", "bindgen", "--c-header", entry, "-o", hdrFull.ptr) == 0 else { return 1 }
         let _mp: usize = DriverBundle.writeJoined(incDir, "/module.modulemap", "", &mmPath)
         DriverBundle.appendCStr("module ", &mmBuf, &mp)
         DriverBundle.appendCIdent(name, &mmBuf, &mp)
@@ -152,7 +153,7 @@ pub struct DriverBundle {
         let _l: usize = DriverBundle.writeJoined(outDir, "/lib", name, &libPre)
         let _lf: usize = DriverBundle.writeJoined(libPre.ptr, ".a", "", &libFull)
         let _id: usize = DriverBundle.writeJoined(outDir, "/include", "", &incDir)
-        guard DriverBundle.runTool6(selfBin, "build-obj", "-O3", "--auto", "-o", objFull.ptr, entry) == 0 else { return 2 }
+        guard DriverBundle.runTool7(selfBin, "build", "--emit=obj", "-O3", "--auto", "-o", objFull.ptr, entry) == 0 else { return 2 }
         DriverBundle.rmRf(libFull.ptr)
         let arRc: i32 = DriverBundle.runTool3("/usr/bin/ar", "rcs", libFull.ptr, objFull.ptr)
         DriverBundle.rmRf(objFull.ptr)

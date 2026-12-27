@@ -13,6 +13,7 @@
 /// ```
 proven mod al.std.collections.deque
 
+use al.std.collections.iter
 use al.std.collections.ring
 use al.std.collections.sequence
 use al.std.core.ops
@@ -201,6 +202,38 @@ pub linear struct Deque<T>: RandomAccessCollection, MutableCollection, Releasabl
         self.elementCount = 0
     }
 
+    /// Returns a zero-allocation `SpanIter<T>` cursor over this deque's contiguous elements.
+    /// When the ring buffer wraps across its physical end boundary, rotates elements to `headIndex == 0`
+    /// in place via `makeContiguous()` before returning `SpanIter<T>`.
+    pub mutating fun iter() -> SpanIter<T> {
+        if self.elementCount == 0 || self.dataPtr == 0 {
+            return SpanIter<T>(dataPtr: 0, pos: 0, end: 0)
+        }
+        if self.headIndex +% self.elementCount > self.elementCapacity {
+            self.makeContiguous()
+        }
+        let stride: u64 = unsafe { UnsafeRawBuffer.stride<T>() }
+        let basePtr: u64 = self.dataPtr +% ((self.headIndex as u64) *% stride)
+        SpanIter<T>(dataPtr: basePtr, pos: 0, end: self.elementCount)
+    }
+
+    private mutating fun makeContiguous() {
+        if self.headIndex == 0 || self.elementCount == 0 || self.dataPtr == 0 { return }
+        let stride: u64 = unsafe { UnsafeRawBuffer.stride<T>() }
+        if stride == 0 || (self.elementCapacity as u64) > (0x3FFF_FFFF_FFFF_FFFF / stride) { return }
+        let newPtr: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: (self.elementCapacity as u64) * stride) }
+        if newPtr == 0 { return }
+        let mask: usize = self.elementCapacity -% 1
+        for i in 0..self.elementCount {
+            let srcSlot: usize = (self.headIndex +% i) & mask
+            let v: T = unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: srcSlot as u64) }
+            unsafe { UnsafeRawBuffer.store<T>(newPtr, at: i as u64, v) }
+        }
+        unsafe { UnsafeRawBuffer.free(self.dataPtr) }
+        self.dataPtr = newPtr
+        self.headIndex = 0
+    }
+
     /// Consumes this linear `Deque<T>` and frees its backing ring buffer (`Releasable`).
     pub consuming fun release() {
         if self.dataPtr != 0 {
@@ -229,6 +262,8 @@ test "Deque pushFront/pushBack, wraparound growth, subscript & popFront/popBack 
     expect(dq.popBackOr(0) == 209)
     dq[0] = 777
     expect(dq[0] == 777 && dq.firstOr(0) == 777)
+    let dqSum: u64 = dq.iter().take(3).fold(init: 0, IterFn.addU64)
+    expect(dqSum == 777 +% 107 +% 106)
     dq.clear()
     expect(dq.isEmpty && dq.popFrontOr(99) == 99 && dq.popBackOr(88) == 88)
     dq.release()

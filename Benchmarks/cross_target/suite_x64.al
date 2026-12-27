@@ -82,14 +82,14 @@ pub struct X64Bench: Sendable {
     /// Writes `name ns checksum\n` to stdout.
     pub static fun report(_ name: Span<u8>, ns: u64, csum: u64) {
         var num = Span<u8>(stack: 32)
-        let _a: bool = FDStream.writeAll(fd: 1, name, len: name.count)
-        let _b: bool = FDStream.writeAll(fd: 1, b" ", len: 1)
+        let _a: bool = FDStream.writeAll(fd: 1, name)
+        let _b: bool = FDStream.writeAll(fd: 1, b" ")
         let n1: usize = Bytes.putDecimal(&num, at: 0, ns)
-        let _c: bool = FDStream.writeAll(fd: 1, num, len: n1)
-        let _d: bool = FDStream.writeAll(fd: 1, b" ", len: 1)
+        let _c: bool = FDStream.writeAll(fd: 1, num[0..n1])
+        let _d: bool = FDStream.writeAll(fd: 1, b" ")
         let n2: usize = Bytes.putDecimal(&num, at: 0, csum)
-        let _e: bool = FDStream.writeAll(fd: 1, num, len: n2)
-        let _f: bool = FDStream.writeAll(fd: 1, b"\n", len: 1)
+        let _e: bool = FDStream.writeAll(fd: 1, num[0..n2])
+        let _f: bool = FDStream.writeAll(fd: 1, b"\n")
     }
 }
 
@@ -117,7 +117,7 @@ pub fun benchChaCha20(_ iters: i32) -> u64 {
     var acc: u64 = 0
     let n: usize = iters > 0 ? (iters as usize) : 1
     for i in 0..n {
-        ChaCha20.xorStreamSimd(key, counter: (i as u32) +% 1, nonce, pt, len: 16_384, &ct)
+        ChaCha20.xorStreamSimd(key, counter: (i as u32) +% 1, nonce, pt, &ct)
         acc +%= (ct[0] as u64) +% ((ct[8191] as u64) << 8) +% ((ct[16_383] as u64) << 16)
     }
     acc
@@ -133,7 +133,7 @@ pub fun benchSha512(_ iters: i32) -> u64 {
     let n: usize = iters > 0 ? (iters as usize) : 1
     for i in 0..n {
         msg[0] = (i & 0xFF) as u8
-        SHA512.hash(msg, len: 16_384, &dig)
+        SHA512.hash(msg, &dig)
         acc ^= (dig[0] as u64) | ((dig[1] as u64) << 8) | ((dig[2] as u64) << 16) | ((dig[63] as u64) << 24)
     }
     acc

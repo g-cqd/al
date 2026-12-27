@@ -9,8 +9,8 @@
 /// var dst = Span<u8>(stack: 16)
 /// var w = OutputSpanWriter(dst)
 /// var scratch = Span<u8>(stack: 4)
-/// var rRef: &any ByteReader = any ByteReader(&r)
-/// var wRef: &any ByteWriter = any ByteWriter(&w)
+/// var rRef: any ByteReader = any ByteReader(&r)
+/// var wRef: any ByteWriter = any ByteWriter(&w)
 /// let n: usize = StreamOps.copy(from: &rRef, to: &wRef, scratch: &scratch)
 /// expect(n == 5 && w.writtenCount == 5 && w.written[0] == 'h')
 /// ```
@@ -164,8 +164,8 @@ test "SpanReader -> OutputSpanWriter StreamOps.copy streams bytes via 2-word ino
     var outBuf = Span<u8>(stack: 64)
     var writer = OutputSpanWriter(outBuf)
     var scratch = Span<u8>(stack: 4)
-    var rRef: &any ByteReader = any ByteReader(&reader)
-    var wRef: &any ByteWriter = any ByteWriter(&writer)
+    var rRef: any ByteReader = any ByteReader(&reader)
+    var wRef: any ByteWriter = any ByteWriter(&writer)
     let copied: usize = StreamOps.copy(from: &rRef, to: &wRef, scratch: &scratch)
     expect(copied == payload.count && reader.isAtEnd && reader.remaining == 0)
     expect(writer.writtenCount == payload.count && writer.remainingCapacity == 64 -% payload.count)
@@ -183,6 +183,6 @@ test "SpanReader -> OutputSpanWriter StreamOps.copy streams bytes via 2-word ino
 
     var smallBuf2 = Span<u8>(stack: 6)
     var smallW2 = OutputSpanWriter(smallBuf2)
-    var sw2Ref: &any ByteWriter = any ByteWriter(&smallW2)
+    var sw2Ref: any ByteWriter = any ByteWriter(&smallW2)
     expect(!StreamOps.writeAll(to: &sw2Ref, payload) && smallW2.writtenCount == 6)
 }

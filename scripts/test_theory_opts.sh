@@ -67,10 +67,10 @@ done
 
 echo ""
 echo "--- 2. Algebraic & Logic Optimization Compiler Gates (W15-W18) ---"
-(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/15_pow2_invariant_mod.al" -o "$TMP/15.ll" >/dev/null 2>&1)
-(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/16_galois_bounded_mod.al" -o "$TMP/16.ll" >/dev/null 2>&1)
-(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/17_hensel_divisible.al" -o "$TMP/17.ll" >/dev/null 2>&1)
-(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/18_ascii_bitset_pred.al" -o "$TMP/18.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$ROOT/fixtures/verify/pco/15_pow2_invariant_mod.al" -o "$TMP/15.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$ROOT/fixtures/verify/pco/16_galois_bounded_mod.al" -o "$TMP/16.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$ROOT/fixtures/verify/pco/17_hensel_divisible.al" -o "$TMP/17.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$ROOT/fixtures/verify/pco/18_ascii_bitset_pred.al" -o "$TMP/18.ll" >/dev/null 2>&1)
 
 # W15 (T4c): Power-of-two runtime modulo emits 0 `urem` (shipped in fd98ca77 — LOCKED GREEN!)
 w15_ir="$(extract_fn "$TMP/15.ll" "pcoPow2RuntimeMod")"

@@ -17,7 +17,7 @@ pub struct Phase31Kernels {
     }
 
     pub static fun prefixXor64(_ quoteMask: u64) -> u64 {
-        Simd.clmul64(quoteMask, 0xFFFF_FFFF_FFFF_FFFF)
+        Bits.clmul64(quoteMask, 0xFFFF_FFFF_FFFF_FFFF)
     }
 
     pub static fun scanMask64(_ buf: Span<u8>, target: u8) -> u64 {

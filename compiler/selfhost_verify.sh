@@ -60,8 +60,8 @@ if [ -n "$PREBUILT_AL" ] && [ -x "$PREBUILT_AL" ]; then
   "$AL_2" verify --auto compiler/driver/al_cli.al
 
   mkdir -p "$TMP/ir"
-  "$AL_2" emit-llvm --auto -o "$TMP/al_1.ll" compiler/driver/al_cli.al
-  "$AL_2" emit-llvm --auto -o "$TMP/al_2.ll" compiler/driver/al_cli.al
+  "$AL_2" build --emit=llvm --auto -o "$TMP/al_1.ll" compiler/driver/al_cli.al
+  "$AL_2" build --emit=llvm --auto -o "$TMP/al_2.ll" compiler/driver/al_cli.al
   H_L1="$(sha256_file "$TMP/al_1.ll")"
   H_L2="$(sha256_file "$TMP/al_2.ll")"
   if [ "$H_L1" != "$H_L2" ]; then
@@ -71,7 +71,7 @@ if [ -n "$PREBUILT_AL" ] && [ -x "$PREBUILT_AL" ]; then
   clang -c -O0 -x ir -Wno-override-module "$TMP/al_1.ll" -o "$TMP/al_1_ll.o" || { echo "FAIL: emitted .ll failed clang parse/codegen!" >&2; exit 1; }
   H_O2="$REF_HASH"
   if [ -z "$H_O2" ]; then
-    "$AL_2" build-obj --auto -O3 -o "$TMP/al_2.o" compiler/driver/al_cli.al
+    "$AL_2" build --emit=obj --auto -O3 -o "$TMP/al_2.o" compiler/driver/al_cli.al
     H_O2="$(sha256_file "$TMP/al_2.o")"
   fi
 else
@@ -92,15 +92,15 @@ else
   echo "=== [Stage 0 -> 1 -> 2 | ZERO Swift, ZERO C, ZERO shared --cache (SH-C1 fixed!)] ==="
   mkdir -p "$TMP/s1" "$TMP/s1b" "$TMP/s2"
   "$TMP/al_0" build --auto -O0 -o "$TMP/al_o0" compiler/driver/al_cli.al
-  AL_JOBS=4 "$TMP/al_0" build-obj --auto -O3 -o "$TMP/s1/al_1.o" compiler/driver/al_cli.al &
+  AL_JOBS=4 "$TMP/al_0" build --emit=obj --auto -O3 -o "$TMP/s1/al_1.o" compiler/driver/al_cli.al &
   PID_1=$!
-  AL_JOBS=4 "$TMP/al_o0" build-obj --auto -O3 -o "$TMP/s1b/al_1b.o" compiler/driver/al_cli.al &
+  AL_JOBS=4 "$TMP/al_o0" build --emit=obj --auto -O3 -o "$TMP/s1b/al_1b.o" compiler/driver/al_cli.al &
   PID_1B=$!
   wait "$PID_1"
   wait "$PID_1B"
 
   link_stage_obj "$TMP/s1b/al_1b.o" "$TMP/al_1"
-  "$TMP/al_1" build-obj --auto -O3 -o "$TMP/s2/al_2.o" compiler/driver/al_cli.al
+  "$TMP/al_1" build --emit=obj --auto -O3 -o "$TMP/s2/al_2.o" compiler/driver/al_cli.al
   link_stage_obj "$TMP/s2/al_2.o" "$TMP/al_2"
 
   H_O1="$(sha256_file "$TMP/s1/al_1.o")"
@@ -114,8 +114,8 @@ else
     exit 1
   fi
 
-  "$TMP/al_1" emit-llvm --auto -o "$TMP/al_1.ll" compiler/driver/al_cli.al
-  "$TMP/al_2" emit-llvm --auto -o "$TMP/al_2.ll" compiler/driver/al_cli.al
+  "$TMP/al_1" build --emit=llvm --auto -o "$TMP/al_1.ll" compiler/driver/al_cli.al
+  "$TMP/al_2" build --emit=llvm --auto -o "$TMP/al_2.ll" compiler/driver/al_cli.al
   H_L1="$(sha256_file "$TMP/al_1.ll")"
   H_L2="$(sha256_file "$TMP/al_2.ll")"
   if [ "$H_L1" != "$H_L2" ]; then
@@ -130,9 +130,9 @@ fi
 
 echo ""
 echo "=== [SH-C3 Job-Invariant Shard Determinism] Verify AL_JOBS=1 == AL_JOBS=4 == AL_JOBS=8 ==="
-AL_JOBS=1 "$AL_2" build-obj --auto -O2 -o "$TMP/det_j1.o" std/crypto/ecdsa_p256.al
-AL_JOBS=4 "$AL_2" build-obj --auto -O2 -o "$TMP/det_j4.o" std/crypto/ecdsa_p256.al
-AL_JOBS=8 "$AL_2" build-obj --auto -O2 -o "$TMP/det_j8.o" std/crypto/ecdsa_p256.al
+AL_JOBS=1 "$AL_2" build --emit=obj --auto -O2 -o "$TMP/det_j1.o" std/crypto/ecdsa_p256.al
+AL_JOBS=4 "$AL_2" build --emit=obj --auto -O2 -o "$TMP/det_j4.o" std/crypto/ecdsa_p256.al
+AL_JOBS=8 "$AL_2" build --emit=obj --auto -O2 -o "$TMP/det_j8.o" std/crypto/ecdsa_p256.al
 HD1="$(sha256_file "$TMP/det_j1.o")"
 HD4="$(sha256_file "$TMP/det_j4.o")"
 HD8="$(sha256_file "$TMP/det_j8.o")"
@@ -144,11 +144,11 @@ echo "PASS: Job-invariant shard determinism verified (AL_JOBS=1 == 4 == 8 == $HD
 
 echo ""
 echo "=== [Wheeler DDC C11 Round-Trip | ZERO C shims!] LLVM-built Stage-2 vs C11-built al_c (-std=c11 -Wpedantic) ==="
-"$AL_1" emit-c --auto -o "$TMP/al_c.c" compiler/driver/al_cli.al
+"$AL_1" build --emit=c --auto -o "$TMP/al_c.c" compiler/driver/al_cli.al
 clang "$SEED_OPT" -std=c11 -Wpedantic -Wall -Wextra -Werror \
   -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits \
   "$TMP/al_c.c" "${SEED_LDFLAGS[@]}" -o "$TMP/al_c"
-"$TMP/al_c" build-obj --auto -O3 -o "$TMP/al_c.o" compiler/driver/al_cli.al
+"$TMP/al_c" build --emit=obj --auto -O3 -o "$TMP/al_c.o" compiler/driver/al_cli.al
 H_OC="$(sha256_file "$TMP/al_c.o")"
 echo "SHA-256(al_c.o) = $H_OC"
 if [ "$H_O2" != "$H_OC" ]; then
@@ -159,8 +159,8 @@ echo "PASS: Wheeler Diverse Double-Compiling (DDC) parity verified (Stage-2.o ==
 
 echo ""
 echo "=== [al Cross-Target Codegen via libLLVM.dylib (x86_64/AVX2 ELF + wasm32/SIMD128)] ==="
-"$AL_2" build-obj -O3 --target x86_64 -o "$TMP/blake_x64.o" std/crypto/blake2b.al
-"$AL_2" build-obj -O3 --target wasm32 -o "$TMP/blake_wasm.o" std/crypto/blake2b.al
+"$AL_2" build --emit=obj -O3 --target x86_64 -o "$TMP/blake_x64.o" std/crypto/blake2b.al
+"$AL_2" build --emit=obj -O3 --target wasm32 -o "$TMP/blake_wasm.o" std/crypto/blake2b.al
 file "$TMP/blake_x64.o" "$TMP/blake_wasm.o"
 
 JOBS="${AL_SELFHOST_JOBS:-6}"
@@ -350,7 +350,7 @@ pub linear struct W {
     pub var inner: L
 }
 pub fun eatL(_ l: consuming L) -> i64 { l.close() }
-pub fun f(_ p: i64, _ q: borrowing C) -> i64 {'
+pub fun f(_ p: i64, _ q: C) -> i64 {'
 
 mkdir -p "$TMP/own_bad" "$TMP/own_good"
 OB_IDX=0

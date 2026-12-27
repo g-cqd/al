@@ -61,7 +61,7 @@ pub struct TLS13KeySchedule: Sendable {
     } {
         var emptyHash = Span<u8>(stack: 32)
         var emptyIn = Span<u8>(stack: 1)
-        SHA256.hash(emptyIn, len: 0, &emptyHash)
+        SHA256.hash(emptyIn[0..0], &emptyHash)
         var derived = Span<u8>(stack: 32)
         TLS13KeySchedule.deriveSecret(earlySecret32, "derived", labelLength: 7, emptyHash, &derived)
         HKDFSHA256.extract(derived, saltLength: 32, sharedSecret, inputKeyMaterialLength: sharedLength, &handshakeSecret32)
@@ -76,7 +76,7 @@ pub struct TLS13KeySchedule: Sendable {
     } {
         var emptyHash = Span<u8>(stack: 32)
         var emptyIn = Span<u8>(stack: 1)
-        SHA256.hash(emptyIn, len: 0, &emptyHash)
+        SHA256.hash(emptyIn[0..0], &emptyHash)
         var derived = Span<u8>(stack: 32)
         var zeros = Span<u8>(stack: 32)
         for i in 0..32 {
@@ -134,7 +134,7 @@ pub struct TLS13KeySchedule: Sendable {
         var finKey = Span<u8>(stack: 32)
         var emptyCtx = Span<u8>(stack: 1)
         HKDFSHA256.expandLabel(baseSecret32, "finished", labelLength: 8, emptyCtx, contextLength: 0, &finKey, outputLength: 32)
-        HMACSHA256.mac(finKey, keyLength: 32, transcriptHash32, messageLength: 32, &mac32)
+        HMACSHA256.mac(finKey[0..32], transcriptHash32[0..32], &mac32)
         ConstantTime.wipe(&finKey)
     }
 
@@ -182,7 +182,7 @@ test "TLS13KeySchedule + TLS13RecordLayer run full X25519MLKEM768 key schedule, 
     var transcript = Span<u8>(stack: 32)
     var srvHsSec = Span<u8>(stack: 32)
     var appSec = Span<u8>(stack: 32)
-    SHA256.hash("TLS13-ClientHello-ServerHello", len: 29, &transcript)
+    SHA256.hash("TLS13-ClientHello-ServerHello", &transcript)
     TLS13KeySchedule.deriveEarlySecret(&early)
     TLS13KeySchedule.deriveHandshakeSecret(early, hybridSS, sharedLength: 64, &hs)
     TLS13KeySchedule.deriveSecret(hs, "s hs traffic", labelLength: 12, transcript, &srvHsSec)

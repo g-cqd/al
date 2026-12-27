@@ -261,22 +261,22 @@ pub struct Argon2: Sendable {
 
     private static fun variableHashPrefixed(_ prefixed: Span<u8>, totalLen: usize, out: inout Span<u8>, targetLength: usize) {
         if targetLength <= 64 {
-            Blake2b.hash(prefixed, count: totalLen, &out, digestLength: targetLength)
+            Blake2b.hash(prefixed[0..totalLen], &out, digestLength: targetLength)
             return
         }
         var cur = Span<u8>(stack: 64)
         var nxt = Span<u8>(stack: 64)
-        Blake2b.hash(prefixed, count: totalLen, &cur, digestLength: 64)
+        Blake2b.hash(prefixed[0..totalLen], &cur, digestLength: 64)
         for i in 0..32 { out[i] = cur[i] }
         var pos: usize = 32
         while (targetLength - pos) > 64 limit targetLength - pos {
-            Blake2b.hash(cur, count: 64, &nxt, digestLength: 64)
+            Blake2b.hash(cur, &nxt, digestLength: 64)
             for i in 0..32 { out[pos + i] = nxt[i] }
             for i in 0..64 { cur[i] = nxt[i] }
             pos += 32
         }
         let tail: usize = targetLength - pos
-        Blake2b.hash(cur, count: 64, &nxt, digestLength: tail)
+        Blake2b.hash(cur, &nxt, digestLength: tail)
         for i in 0..tail { out[pos + i] = nxt[i] }
         ConstantTime.wipe(&cur)
         ConstantTime.wipe(&nxt)
@@ -336,13 +336,13 @@ pub struct Argon2: Sendable {
         if total <= 512 {
             var stk = Span<u8>(stack: 512)
             Argon2.packInitialSeed(&stk, pwd, salt, secret, ad, memoryKib: memoryKib, passes: passes, lanes: lanes, tagLength: tagLength, variant: variant)
-            Blake2b.hash(stk, count: total, &seedOut, digestLength: 64)
+            Blake2b.hash(stk[0..total], &seedOut, digestLength: 64)
             ConstantTime.wipe(&stk)
             return
         }
         var buf = Span<u8>(heap: total)
         Argon2.packInitialSeed(&buf, pwd, salt, secret, ad, memoryKib: memoryKib, passes: passes, lanes: lanes, tagLength: tagLength, variant: variant)
-        Blake2b.hash(buf, count: total, &seedOut, digestLength: 64)
+        Blake2b.hash(buf[0..total], &seedOut, digestLength: 64)
         ConstantTime.wipe(&buf)
         buf.deallocate()
     }

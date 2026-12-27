@@ -212,23 +212,29 @@ pub struct DriverSeamHot {
     }
 
     private static fun closeHandle(hAddr: u64) { if hAddr != 0 { let _rc: i32 = unsafe { dlclose(hAddr as Str) } } }
-    private static fun verifyProductionSignature(mode: u32, _ certBundle: Span<u8>, certLen: usize, _ expectedPubKey: Span<u8>) -> bool {
-        if mode != DriverSeamHot.modeKeepSeams { return true }
-        if certLen == 0 || expectedPubKey.count < 32 { return false }
-        AlCertBundle.verifyBundle(
-            certBundle, bufLen: certLen, requiredFlags: AlCertBundle.flagSignedEd25519,
-            replayAlCert: false, requireSigned: true, expectedPubKey
-        ) == AlCertBundle.ok()
+
+    /// Computes SHA-256 of the file at `path` into `outSha32[0..32)`, returning `false` on read error.
+    pub static fun hashFileSha256(_ path: Str, outSha32: inout Span<u8>) -> bool {
+        if DriverFS.strLength(path) == 0 || outSha32.count < 32 { return false }
+        var fBuf = Span<u8>(heap: 4_194_304)
+        let fLen: usize = DriverFS.readFileInto(path, &fBuf, at: 0)
+        if fLen == 0 || fLen == 0xFFFF_FFFF || fLen >= 4_194_304 { return false }
+        sha256Bytes(fBuf, totalLen: fLen, &outSha32)
+        true
     }
 
-    private static fun validatePatchGate(
-        _ slot: Span<u64>, _ newContract: Span<u64>, _ certBundle: Span<u8>, certLen: usize, _ expectedPubKey: Span<u8>
-    ) -> u32 {
+    private static fun verifyProductionSignature(mode: u32, _ dylibPath: Str, _ certBundle: Span<u8>, certLen: usize, _ expectedPubKey: Span<u8>) -> bool {
+        if mode != DriverSeamHot.modeKeepSeams { return true }
+        if certLen == 0 || expectedPubKey.count < 32 { return false }
+        if AlCertBundle.verifyBundle(certBundle, bufLen: certLen, requiredFlags: AlCertBundle.flagSignedEd25519, replayAlCert: false, requireSigned: true, expectedPubKey) != AlCertBundle.ok() { return false }
+        var dylibSha = Span<u8>(stack: 32)
+        DriverSeamHot.hashFileSha256(dylibPath, &dylibSha) && AlCertBundle.matchesArtifactSha256(certBundle, dylibSha)
+    }
+
+    private static fun validatePatchGate(_ slot: Span<u64>, _ dylibPath: Str, _ newContract: Span<u64>, _ certBundle: Span<u8>, certLen: usize, _ expectedPubKey: Span<u8>) -> u32 {
         let mode = slot[10] as u32
         if mode == DriverSeamHot.modeFreeze { return DriverSeamHot.errFrozen }
-        if !DriverSeamHot.verifyProductionSignature(mode: mode, certBundle, certLen: certLen, expectedPubKey) {
-            return DriverSeamHot.errUnsignedPatch
-        }
+        if !DriverSeamHot.verifyProductionSignature(mode: mode, dylibPath, certBundle, certLen: certLen, expectedPubKey) { return DriverSeamHot.errUnsignedPatch }
         newContract.count < 6 ? TpdeSeam.errNullTarget : DriverSeamHot.errOk
     }
 
@@ -270,7 +276,7 @@ pub struct DriverSeamHot {
         _ certBundle: Span<u8>, certLen: usize, _ expectedPubKey: Span<u8>
     ) -> u32 {
         if slot.count < 16 || epochState.count < 4 || newSchemaHash.count < 32 { return TpdeSeam.errNullTarget }
-        let gErr: u32 = DriverSeamHot.validatePatchGate(slot, newContract, certBundle, certLen: certLen, expectedPubKey)
+        let gErr: u32 = DriverSeamHot.validatePatchGate(slot, dylibPath, newContract, certBundle, certLen: certLen, expectedPubKey)
         if gErr != 0 { return gErr }
         let handle: Str = unsafe { dlopen(dylibPath, Target.os == .macOS ? 6 : 2) }
         let hAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(handle) }
@@ -434,14 +440,14 @@ pub struct DriverSeamHot {
         flags
     }
 
-    private static fun verifyCtlSigFiles(_ sigPath: Str, _ keyPath: Str) -> bool {
+    private static fun verifyCtlSigFiles(_ dylibPath: Str, _ sigPath: Str, _ keyPath: Str) -> bool {
         if DriverFS.strLength(sigPath) == 0 || DriverFS.strLength(keyPath) == 0 { return false }
         var certBuf = Span<u8>(heap: 16_384)
         var keyBuf = Span<u8>(stack: 64)
         let cLen: usize = DriverFS.readFileInto(sigPath, &certBuf, at: 0)
         let kLen: usize = DriverFS.readFileInto(keyPath, &keyBuf, at: 0)
         if cLen == 0 || cLen == 0xFFFF_FFFF || kLen < 32 { return false }
-        DriverSeamHot.verifyProductionSignature(mode: DriverSeamHot.modeKeepSeams, certBuf, certLen: cLen, keyBuf)
+        DriverSeamHot.verifyProductionSignature(mode: DriverSeamHot.modeKeepSeams, dylibPath, certBuf, certLen: cLen, keyBuf)
     }
 
     /// Runs `al ctl swap <target> <patch.dylib> --sig <bundle.alcert> [--pubkey <key32>] [--entry <sym>]`.
@@ -457,7 +463,7 @@ pub struct DriverSeamHot {
         let flags: u32 = DriverSeamHot.parseCtlSwapArgs(argc: argc, argv, &paths)
         if DriverFS.strLength(paths[1] as Str) == 0 { DriverFS.printStr("al ctl swap: missing <patch.dylib>\n")
             return 2 }
-        if (flags & 1) == 0 && !DriverSeamHot.verifyCtlSigFiles(paths[2] as Str, paths[3] as Str) { DriverFS.printStr("al ctl swap: REJECTED (missing or invalid Ed25519 .alcert signature)\n")
+        if (flags & 1) == 0 && !DriverSeamHot.verifyCtlSigFiles(paths[1] as Str, paths[2] as Str, paths[3] as Str) { DriverFS.printStr("al ctl swap: REJECTED (missing/invalid Ed25519 .alcert signature or patch SHA-256 mismatch)\n")
             return 3 }
         var hBox = Span<u64>(stack: 1)
         if DriverSeamHot.openAndResolve(paths[1] as Str, paths[4] as Str, &hBox) == 0 { DriverFS.printStr("al ctl swap: REJECTED (failed to load patch or resolve entry symbol)\n")

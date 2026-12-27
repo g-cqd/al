@@ -2,7 +2,7 @@
 ///
 /// ```al
 /// var digest = Span<u8>(stack: 32)
-/// SHA256.hash(b"abc", len: 3, &digest)
+/// SHA256.hash(b"abc", &digest)
 /// expect(digest[0] == 0xba && digest[1] == 0x78 && digest[31] == 0xad)
 /// ```
 proven mod al.std.crypto.sha256
@@ -326,33 +326,24 @@ pub struct SHA256: CryptographicDigest, Sendable {
     ///
     /// @req(FIPS-180-4)
     @budget(maxTraps: 0, maxHeapAllocs: 0)
-    pub static fun hash(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
+    pub static fun hash(_ msg: Span<u8>, out: inout Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion
-        requires totalLength <= msg.count && totalLength <= 1_000_000_000
-        requires out.count >= 32
+        requires msg.count <= 1_000_000_000 && out.count >= 32
     } {
-        SHA256.hashCore(msg, len: totalLength, &out)
-    }
-
-    /// Slice-first FIPS 180-4 SHA-256 over all bytes of `msg` into `out[0..32)`. @req(FIPS-180-4)
-    @budget(maxTraps: 0, maxHeapAllocs: 0)
-    pub static fun hashSpan(_ msg: Span<u8>, out: inout Span<u8>)
-    spec { effects constant_time, no_alloc, no_recursion; requires msg.count <= 1_000_000_000 && out.count >= 32 } {
         SHA256.hashCore(msg, len: msg.count, &out)
     }
 
-    /// Hardware-accelerated SHA-256 alias (`SHA256.hash` now dispatches to ARMv8 SHA-256 automatically).
+    /// Hardware-accelerated SHA-256 entry point (`SHA256.hash` dispatches to ARMv8 SHA-256 / x86-64 SHA-NI automatically).
     ///
     /// @req(FIPS-180-4)
     @budget(maxTraps: 0, maxHeapAllocs: 0)
-    pub static fun hashSimd(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
+    pub static fun hashSimd(_ msg: Span<u8>, out: inout Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion
-        requires totalLength <= msg.count && totalLength <= 1_000_000_000
-        requires out.count >= 32
+        requires msg.count <= 1_000_000_000 && out.count >= 32
     } {
-        SHA256.hashCore(msg, len: totalLength, &out)
+        SHA256.hashCore(msg, len: msg.count, &out)
     }
 }
 
@@ -363,7 +354,7 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
         var tmp = Span<u8>(capacity: 4)
         SHA256.storeBE32(&tmp, at: 0, 0x12345678)
         let rt: u32 = SHA256.loadBE32(tmp, at: 0)
-        SHA256.hash(msg, len: 0, &digest)
+        SHA256.hash(msg[0..0], &digest)
         expect(SHA256.digestByteCount == 32 && SHA256.blockByteCount == 64)
         expect(SHA256.rotr(0x80000001, by: 1) == 0xc0000000)
         expect(SHA256.ch(0xFF00FF00, 0x12345678, 0x9ABCDEF0) == 0x12BC56F0)
@@ -376,7 +367,7 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
     test "SHA-256 \"abc\" matches ba7816bf8f01cfea...15ad" {
         let msg: Span<u8> = "abc"
         var digest = Span<u8>(capacity: 32)
-        SHA256.hash(msg, len: 3, &digest)
+        SHA256.hash(msg, &digest)
         expect(digest[0] == 0xba && digest[1] == 0x78 && digest[2] == 0x16 && digest[3] == 0xbf)
         expect(digest[4] == 0x8f && digest[5] == 0x01 && digest[6] == 0xcf && digest[7] == 0xea)
         expect(digest[30] == 0x15 && digest[31] == 0xad)
@@ -386,8 +377,8 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
         let msg: Span<u8> = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
         var digest = Span<u8>(stack: 32)
         var dSimd = Span<u8>(stack: 32)
-        SHA256.hash(msg, len: 56, &digest)
-        SHA256.hashSimd(msg, len: 56, &dSimd)
+        SHA256.hash(msg, &digest)
+        SHA256.hashSimd(msg, &dSimd)
         expect(digest[0] == 0x24 && digest[1] == 0x8d && digest[2] == 0x6a && digest[3] == 0x61)
         expect(digest[4] == 0xd2 && digest[5] == 0x06 && digest[6] == 0x38 && digest[7] == 0xb8)
         expect(digest[30] == 0x06 && digest[31] == 0xc1 && ConstantTime.equalBytes(digest, dSimd))
@@ -395,8 +386,8 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
         // Exercise 64B, 128B, and 200B multi-block paths against scalar reference
         var buf = Span<u8>(stack: 200)
         for i in 0..200 { buf[i] = ((i *% 29) +% 13) as u8 }
-        SHA256.hash(buf, len: 200, &digest)
-        SHA256.hashSimd(buf, len: 200, &dSimd)
+        SHA256.hash(buf, &digest)
+        SHA256.hashSimd(buf, &dSimd)
         expect(ConstantTime.equalBytes(digest, dSimd))
     }
 }

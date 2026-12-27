@@ -134,20 +134,23 @@ pub struct BitSet256: SetAlgebra, Equatable, Hashable, Sendable {
         256
     }
 
-    /// Returns bitwise union `self | other`.
-    pub fun unionWith(_ other: BitSet256) -> BitSet256
+    /// `true` iff exactly one bit is set across all 4 words.
+    pub var isSingleton: bool { self.count == 1 }
+
+    /// Returns bitwise union `self | other` (`SetAlgebra`).
+    pub fun union(_ other: BitSet256) -> BitSet256
     spec { effects no_alloc, no_recursion } {
         BitSet256(w0: self.w0 | other.w0, w1: self.w1 | other.w1, w2: self.w2 | other.w2, w3: self.w3 | other.w3)
     }
 
-    /// Returns bitwise intersection `self & other`.
-    pub fun intersectionWith(_ other: BitSet256) -> BitSet256
+    /// Returns bitwise intersection `self & other` (`SetAlgebra`).
+    pub fun intersection(_ other: BitSet256) -> BitSet256
     spec { effects no_alloc, no_recursion } {
         BitSet256(w0: self.w0 & other.w0, w1: self.w1 & other.w1, w2: self.w2 & other.w2, w3: self.w3 & other.w3)
     }
 
-    /// Returns bitwise difference `self & ~other`.
-    pub fun differenceWith(_ other: BitSet256) -> BitSet256
+    /// Returns bitwise difference `self & ~other` (`SetAlgebra`).
+    pub fun subtracting(_ other: BitSet256) -> BitSet256
     spec { effects no_alloc, no_recursion } {
         let all: u64 = 0xFFFF_FFFF_FFFF_FFFF
         BitSet256(
@@ -158,28 +161,6 @@ pub struct BitSet256: SetAlgebra, Equatable, Hashable, Sendable {
         )
     }
 
-    /// Returns `true` iff every bit in `self` is also set in `other`.
-    pub fun isSubsetOf(_ other: BitSet256) -> bool
-    spec { effects no_alloc, no_recursion } {
-        let all: u64 = 0xFFFF_FFFF_FFFF_FFFF
-        ((self.w0 & (all ^ other.w0)) | (self.w1 & (all ^ other.w1)) | (self.w2 & (all ^ other.w2)) | (self.w3 & (all ^ other.w3))) == 0
-    }
-
-    /// `true` iff exactly one bit is set across all 4 words.
-    pub var isSingleton: bool { self.count == 1 }
-
-    /// Returns bitwise union `self | other` (`SetAlgebra`).
-    pub fun union(_ other: BitSet256) -> BitSet256
-    spec { effects no_alloc, no_recursion } { self.unionWith(other) }
-
-    /// Returns bitwise intersection `self & other` (`SetAlgebra`).
-    pub fun intersection(_ other: BitSet256) -> BitSet256
-    spec { effects no_alloc, no_recursion } { self.intersectionWith(other) }
-
-    /// Returns bitwise difference `self & ~other` (`SetAlgebra`).
-    pub fun subtracting(_ other: BitSet256) -> BitSet256
-    spec { effects no_alloc, no_recursion } { self.differenceWith(other) }
-
     /// Returns bitwise symmetric difference `self ^ other` (`SetAlgebra`).
     pub fun symmetricDifference(_ other: BitSet256) -> BitSet256
     spec { effects no_alloc, no_recursion } {
@@ -188,19 +169,22 @@ pub struct BitSet256: SetAlgebra, Equatable, Hashable, Sendable {
 
     /// Returns `true` iff every bit in `self` is also set in `other` (`SetAlgebra`).
     pub fun isSubset(of other: BitSet256) -> bool
-    spec { effects no_alloc, no_recursion } { self.isSubsetOf(other) }
+    spec { effects no_alloc, no_recursion } {
+        let all: u64 = 0xFFFF_FFFF_FFFF_FFFF
+        ((self.w0 & (all ^ other.w0)) | (self.w1 & (all ^ other.w1)) | (self.w2 & (all ^ other.w2)) | (self.w3 & (all ^ other.w3))) == 0
+    }
 
     /// Returns `true` iff `self` is a proper subset of `other` (`self ⊂ other`).
     pub fun isStrictSubset(of other: BitSet256) -> bool
-    spec { effects no_alloc, no_recursion } { self.isSubsetOf(other) && self != other }
+    spec { effects no_alloc, no_recursion } { self.isSubset(of: other) && self != other }
 
     /// Returns `true` iff every bit in `other` is also set in `self` (`self ⊇ other`).
     pub fun isSuperset(of other: BitSet256) -> bool
-    spec { effects no_alloc, no_recursion } { other.isSubsetOf(self) }
+    spec { effects no_alloc, no_recursion } { other.isSubset(of: self) }
 
     /// Returns `true` iff `self` is a proper superset of `other` (`self ⊃ other`).
     pub fun isStrictSuperset(of other: BitSet256) -> bool
-    spec { effects no_alloc, no_recursion } { other.isSubsetOf(self) && self != other }
+    spec { effects no_alloc, no_recursion } { other.isSubset(of: self) && self != other }
 
     /// Returns `true` iff `self` and `other` share zero set bits (`(self & other) == 0`).
     pub fun isDisjointWith(_ other: BitSet256) -> bool
@@ -404,11 +388,11 @@ test "BitSet256 and BitSetOps perform hardware popcount, nextSetBit iteration an
     b.insert(255)
     expect(a.count == 5 && a.contains(0) && a.contains(199) && !a.contains(128))
     expect(a.nextSetBit(from: 0) == 0 && a.nextSetBit(from: 1) == 63 && a.nextSetBit(from: 65) == 199 && a.nextSetBit(from: 200) == 255)
-    let inter: BitSet256 = a.intersectionWith(b)
-    let uni: BitSet256 = a.unionWith(b)
-    let diff: BitSet256 = a.differenceWith(b)
+    let inter: BitSet256 = a.intersection(b)
+    let uni: BitSet256 = a.union(b)
+    let diff: BitSet256 = a.subtracting(b)
     expect(inter.count == 2 && inter.contains(64) && inter.contains(255))
-    expect(uni.count == 6 && inter.isSubsetOf(a) && inter.isSubsetOf(b) && !a.isSubsetOf(b))
+    expect(uni.count == 6 && inter.isSubset(of: a) && inter.isSubset(of: b) && !a.isSubset(of: b))
     expect(diff.count == 3 && diff.contains(0) && diff.contains(199))
     a.remove(63)
     expect(a.count == 4 && !a.contains(63))

@@ -117,7 +117,7 @@ pub struct AlBenchCliFormat: Sendable {
             } else if b == 9 {
                 sb.appendBytes("\\t")
             } else if b >= 32 {
-                sb.appendByte(b)
+                sb.append(b)
             }
         }
     }
@@ -149,7 +149,7 @@ pub struct AlBenchCliFormat: Sendable {
     /// Formats the CSV header for `al-bench matrix --csv`.
     pub static fun formatCmdCsvHeader(out: inout Span<u8>) -> usize {
         let hdr: Span<u8> = "name,rounds,wall_ms_median,wall_ms_moe95,wall_ms_p95,wall_ms_p99,vs_base,cpu_ms_median,energy_mj,power_mw,instructions,ipc,max_phys_kib,max_rss_kib,outliers\n"
-        Substring.fromSpan(hdr).copyInto(&out, at: 0)
+        Substring(hdr).copyInto(&out, at: 0)
     }
 
     /// Formats one CSV row for `al-bench matrix --csv`.
@@ -158,10 +158,10 @@ pub struct AlBenchCliFormat: Sendable {
         let r = res.rounds as u64
         let outl = res.outlierCount as u64
         let ratio: f64 = res.wallMedianMs > 0.0 ? (baseWallMs / res.wallMedianMs) : 0.0
-        sb.appendByte('"')
+        sb.append('"')
         for i in 0..label.count {
             let b: u8 = label[i]
-            if b == '"' { sb.appendBytes("\"\"") } else if b >= 32 { sb.appendByte(b) }
+            if b == '"' { sb.appendBytes("\"\"") } else if b >= 32 { sb.append(b) }
         }
         sb += "\",\(r),\(res.wallMedianMs, fixed: 3),\(res.wallMoE95Ms, fixed: 3),\(res.wallP95Ms, fixed: 3),\(res.wallP99Ms, fixed: 3),\(ratio, fixed: 3),\(res.cpuMedianMs, fixed: 3),\(res.energyMjMedian, fixed: 3),\(res.powerMwMedian, fixed: 1),\(res.instructionsMedian, fixed: 0),\(res.ipcMedian, fixed: 3),\(res.maxPhysKiBMedian, fixed: 1),\(res.maxRssKiBMedian, fixed: 1),\(outl)\n"
         sb.copyInto(&out, at: 0)
@@ -175,7 +175,7 @@ pub struct AlBenchCliFormat: Sendable {
         let w: usize = barWidth > 0 && barWidth <= 48 ? barWidth : 32
         sb.appendBytes("  ")
         let lblLim: usize = label.count <= 20 ? label.count : 20
-        for i in 0..lblLim { sb.appendByte(label[i]) }
+        for i in 0..lblLim { sb.append(label[i]) }
         if lblLim < 20 { sb.appendRepeated(' ', count: 20 -% lblLim) }
         sb.appendBytes(" |")
         let ratio: f64 = maxVal > 0.0 ? (value / maxVal) : 0.0
@@ -192,7 +192,7 @@ pub struct AlBenchCliFormat: Sendable {
         let s2 = res.status2xx as u64
         let errs = res.errorCount as u64
         let line: Span<u8> = "http: \(res.requestsPerSecond, fixed: 2) req/s | 2xx=\(s2) err=\(errs) | p50=\(res.hdrP50Us)us p95=\(res.hdrP95Us)us p99=\(res.hdrP99Us)us (med=\(res.latencyMedianUs, fixed: 2) +- \(res.latencyMoE95Us, fixed: 2) us)"
-        Substring.fromSpan(line).copyInto(&out, at: 0)
+        Substring(line).copyInto(&out, at: 0)
     }
 
     /// Formats one `al-bench http` JSON telemetry record.
@@ -201,7 +201,7 @@ pub struct AlBenchCliFormat: Sendable {
         let s2 = res.status2xx as u64
         let errs = res.errorCount as u64
         let json: Span<u8> = "{\"requests\":\(tot),\"rps\":\(res.requestsPerSecond, fixed: 2),\"status_2xx\":\(s2),\"errors\":\(errs),\"latency_us_median\":\(res.latencyMedianUs, fixed: 2),\"latency_us_moe95\":\(res.latencyMoE95Us, fixed: 2),\"hdr_p50_us\":\(res.hdrP50Us),\"hdr_p95_us\":\(res.hdrP95Us),\"hdr_p99_us\":\(res.hdrP99Us)}"
-        Substring.fromSpan(json).copyInto(&out, at: 0)
+        Substring(json).copyInto(&out, at: 0)
     }
 }
 

@@ -56,18 +56,18 @@ test "Blind Spots: duplicate-key policy (JSONQuery last-wins) + trailing garbage
     var stack = Span<u32>(capacity: 16)
     var scratch = Span<u8>(capacity: 64)
     let dup: Span<u8> = "{\\"role\\":\\"user\\",\\"role\\":\\"admin\\"}"
-    let r1: u64 = JSONTape.parse(dup, length: dup.count, inout tape, inout stack, maxDepth: 8)
+    let r1: u64 = JSONTape.parse(dup, inout tape, inout stack, maxDepth: 8)
     let node: usize = JSONQuery.member(dup, tape, object: 0, "role", length: 4, inout scratch)
     let s: usize = TapeSlot.low(tape[node]) as usize
     let n: usize = TapeSlot.length(tape[node]) as usize
     let lastWins: bool = Bytes.equals(dup, at: s, len: n, "admin")
 
     let trail: Span<u8> = "{\\"a\\":1} /* comment */"
-    let r2: u64 = JSONTape.parse(trail, length: trail.count, inout tape, inout stack, maxDepth: 8)
+    let r2: u64 = JSONTape.parse(trail, inout tape, inout stack, maxDepth: 8)
     let nulInStr: Span<u8> = [34, 97, 0, 98, 34]
-    let r3: u64 = JSONTape.parse(nulInStr, length: nulInStr.count, inout tape, inout stack, maxDepth: 8)
+    let r3: u64 = JSONTape.parse(nulInStr, inout tape, inout stack, maxDepth: 8)
     let overlongUTF8: Span<u8> = [34, 0xC0, 0xAF, 34]
-    let r4: u64 = JSONTape.parse(overlongUTF8, length: overlongUTF8.count, inout tape, inout stack, maxDepth: 8)
+    let r4: u64 = JSONTape.parse(overlongUTF8, inout tape, inout stack, maxDepth: 8)
     (r1 >> 32) == JSONStatus.ok && lastWins
         && (r2 >> 32) == JSONStatus.invalid
         && (r3 >> 32) == JSONStatus.invalid

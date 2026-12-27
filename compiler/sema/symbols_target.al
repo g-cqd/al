@@ -49,8 +49,7 @@ pub struct SymbolsTarget {
     }
     private static fun isDeclStopTok(_ tk: u8) -> bool spec { effects no_alloc, no_recursion } { tk == 33 || tk == 34 || tk == 40 || tk == 43 || tk == 47 }
     private static fun isTargetHeadAt(_ src: Span<u8>, _ tokens: Span<u64>, i: usize, hi: usize) -> bool spec { effects no_alloc, no_recursion } {
-        let tk: u8 = tokenKind(tokens[i])
-        i +% 2 < hi && tokenKind(tokens[i +% 1]) == 35 && ((tk == 25 && AstArena.tokenMatches(src, tokens[i], b"target")) || (tk == 32 && AstArena.tokenMatches(src, tokens[i], b"@target")))
+        i +% 2 < hi && tokenKind(tokens[i]) == 32 && AstArena.tokenMatches(src, tokens[i], b"@target") && tokenKind(tokens[i +% 1]) == 35
     }
     private static fun findTargetBeforeSimple(_ src: Span<u8>, _ tokens: Span<u64>, hi: usize, maxScan: usize) -> usize spec { effects no_alloc, no_recursion } {
         if hi == 0 || hi >= tokens.count { return 0xFFFF_FFFF }
@@ -403,7 +402,7 @@ pub struct SymbolsTarget {
 }
 
 test "SymbolsTarget parses composable target(...) modifiers, joins multi-version overloads, and enforces E0419/E0420" {
-    let src: Span<u8> = b"target(macos) extern \"C\" { fun macA() -> i32\n fun macB() -> i32 }\ntarget(arm64, macos) pub fun onlyMacArm() -> i32 { 1 }\ntarget(ptr64) native fun ptr64Op() -> u64\ntarget(neon) pub fun mv() -> i32 { 1 }\ntarget(scalar) pub fun mv() -> i32 { 2 }\n"
+    let src: Span<u8> = b"@target(macos) extern \"C\" { fun macA() -> i32\n fun macB() -> i32 }\n@target(arm64, macos) pub fun onlyMacArm() -> i32 { 1 }\n@target(ptr64) extern \"C\" fun ptr64Op() -> u64\n@target(neon) pub fun mv() -> i32 { 1 }\n@target(scalar) pub fun mv() -> i32 { 2 }\n"
     var toks = Span<u64>(stack: 96)
     var scr = Span<u8>(stack: 16)
     var tIdx = Span<u32>(stack: 4)

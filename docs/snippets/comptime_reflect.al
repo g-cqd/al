@@ -2,7 +2,7 @@
 // al:region reflect_asserts
 proven mod docs.snippets.comptime_reflect
 
-pub packed struct WireHeader {
+@packed(be) pub struct WireHeader {
     pub let tag: u8
     pub let payload: u64
 }

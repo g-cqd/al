@@ -109,7 +109,7 @@ pub fun main() -> i32 {
     v == 335 ? 0 : ((v & 0x7F) as i32)
 }
 AL
-if (cd "$C11_D" && "$AL_BIN" emit-c --auto a.al -o "$TMP/c11_d.c" >/dev/null 2>&1) \
+if (cd "$C11_D" && "$AL_BIN" build --emit=c --auto a.al -o "$TMP/c11_d.c" >/dev/null 2>&1) \
     && clang -std=c11 -Wall -Wextra -Werror "$TMP/c11_d.c" -o "$TMP/c11_d_bin" >/dev/null 2>&1 \
     && "$TMP/c11_d_bin"; then
     ok "1b. 4-module diamond emit-c clang -std=c11 -Wall -Wextra -Werror parity (335)"

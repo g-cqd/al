@@ -29,7 +29,7 @@ struct TargetCsvHarness {
 
 suite "BSOTA-18 Phase 2 Multi-Predicate target(a, b), CSV --target, and al.toml targets (t754)" {
     test "multi-predicate target(arm64, x86_64) unions archs and target(arm64, macos) intersects axes" {
-        let src: Span<u8> = b"pub target(arm64, x86_64) fun bothSha2() {}\npub target(arm64, macos) fun macArm() {}\npub target(posix, ptr64) fun posix64() {}\n"
+        let src: Span<u8> = b"pub @target(arm64, x86_64) fun bothSha2() {}\npub @target(arm64, macos) fun macArm() {}\npub @target(posix, ptr64) fun posix64() {}\n"
         var toks = Span<u64>(stack: 128)
         var sc = Span<u8>(stack: 64)
         let tn: usize = lexTokenize(src, &toks, &sc)
@@ -47,9 +47,9 @@ suite "BSOTA-18 Phase 2 Multi-Predicate target(a, b), CSV --target, and al.toml 
 
         // End-to-end: target(arm64, x86_64) allows sha256h (supported by both) under --target all,
         // but rejects arm64-only sha512h (missing on x86_64)!
-        let okMulti: Span<u8> = b"mod m\npub target(arm64, x86_64) fun f(_ a: Simd4<u32>, _ b: Simd4<u32>, _ c: Simd4<u32>) -> Simd4<u32> {\n    a.sha256h(b, c)\n}\n"
+        let okMulti: Span<u8> = b"mod m\npub @target(arm64, x86_64) fun f(_ a: Simd4<u32>, _ b: Simd4<u32>, _ c: Simd4<u32>) -> Simd4<u32> {\n    a.sha256h(b, c)\n}\n"
         expect(TargetCsvHarness.checkUnderMask(okMulti, ctxMask: TargetProp.allMask()) == 0)
-        let badMulti: Span<u8> = b"mod m\npub target(arm64, x86_64) fun f(_ a: Simd2<u64>, _ b: Simd2<u64>, _ c: Simd2<u64>) -> Simd2<u64> {\n    a.sha512h(b, c)\n}\n"
+        let badMulti: Span<u8> = b"mod m\npub @target(arm64, x86_64) fun f(_ a: Simd2<u64>, _ b: Simd2<u64>, _ c: Simd2<u64>) -> Simd2<u64> {\n    a.sha512h(b, c)\n}\n"
         expect(TargetCsvHarness.checkUnderMask(badMulti, ctxMask: TargetProp.allMask()) == 1)
     }
 

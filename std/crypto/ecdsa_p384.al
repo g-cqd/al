@@ -285,7 +285,7 @@ pub struct ECDSAP384: Sendable {
     pub static fun verify(_ pubKey96: Span<u8>, _ msg: Span<u8>, len msgLen: usize, _ sig96: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion; requires pubKey96.count >= 96 && msgLen <= msg.count && msgLen <= 1_000_000_000 && sig96.count >= 96 } {
         var digest = Span<u8>(stack: 48)
-        SHA512.hash384(msg, len: msgLen, &digest)
+        SHA512.hash384(msg[0..msgLen], &digest)
         ECDSAP384.verifyDigest(pubKey96, digest, sig96)
     }
 }
@@ -304,7 +304,7 @@ suite "FIPS 186-5 ECDSA P-384 (DNSSEC Alg 14) KeyGen, Sign, Verify & On-Curve Va
         var sig = Span<u8>(stack: 96)
         var digest = Span<u8>(stack: 48)
         let msg: Span<u8> = "DNSSEC-Alg14-ECDSAP384SHA384"
-        SHA512.hash384(msg, len: 28, &digest)
+        SHA512.hash384(msg[0..28], &digest)
         expect(ECDSAP384.publicKey(priv, &pk))
         expect(ECDSAP384.signDigest(priv, digest, k, &sig))
         expect(ECDSAP384.verify(pk, msg, len: 28, sig))

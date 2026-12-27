@@ -167,7 +167,7 @@ spec { effects io.stdio } {
 
     t0 = BenchClock.nowNanoseconds()
     for _ in 0..200 {
-        SHA512.hash(buf64k, len: 65_536, &h64)
+        SHA512.hash(buf64k, &h64)
         sink +%= h64[0] as u64
     }
     emitMetric(b"SHA512.64KiB", iters: 200, ns: BenchClock.nowNanoseconds() -% t0, unit: b"ns/64KiB")

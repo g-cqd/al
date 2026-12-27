@@ -9,7 +9,7 @@ use al.std.core.functional
 pub struct BitMask16 {
     pub var bits: u16
 
-    pub subscript(self, _ idx: u8) -> bool {
+    pub subscript(_ idx: u8) -> bool {
         ((self.bits >> (idx as u16)) & 1) != 0
     }
 
@@ -22,7 +22,7 @@ pub struct TableU16 {
     pub var a: u64
     pub var b: u64
 
-    pub subscript(self, _ slot: u16) -> u64 {
+    pub subscript(_ slot: u16) -> u64 {
         slot == 0 ? self.a : self.b
     }
 

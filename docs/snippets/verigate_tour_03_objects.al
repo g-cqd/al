@@ -8,7 +8,7 @@ use al.std.core.object_pool
 use al.std.core.shared
 
 /// Zero-padding wire header (6 bytes, 1-byte aligned).
-pub packed struct PacketFrame {
+@packed(be) pub struct PacketFrame {
     pub let version: u8
     pub let flags: u8
     pub let streamId: u32

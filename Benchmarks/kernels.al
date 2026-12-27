@@ -83,12 +83,9 @@ spec {
         acc3 = acc3.or(Simd16<u8>.load(a, at: off +% 48).xor(Simd16<u8>.load(b, at: off +% 48)))
     }
     let merged: secret Simd16<u8> = acc0.or(acc1).or(acc2).or(acc3)
-    var diff: secret u8 = 0
-    for lane in 0..16 {
-        diff |= merged.lane(lane)
-    }
+    var diff: secret u8 = merged.anyNonzero() ? 1 : 0
     var i: usize = chunks << 6
-    for i < n invariant i <= n limit n - i {
+    while i < n invariant i <= n limit n - i {
         diff |= a[i] ^ b[i]
         i = i +% 1
     }

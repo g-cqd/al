@@ -173,14 +173,14 @@ pub fun al_ma_clmul_bitops(a: u64, b: u64) -> u64 {
 @export("C")
 pub fun al_ma_sha256_abc() -> u32 {
     var digest = Span<u8>(stack: 32)
-    SHA256.hashSimd(b"abc", len: 3, &digest)
+    SHA256.hashSimd(b"abc", &digest)
     ((digest[0] as u32) << 24) | ((digest[1] as u32) << 16) | ((digest[2] as u32) << 8) | (digest[3] as u32)
 }
 
 @export("C")
 pub fun al_ma_sha512_abc() -> u32 {
     var digest = Span<u8>(stack: 64)
-    SHA512.hash(b"abc", len: 3, &digest)
+    SHA512.hash(b"abc", &digest)
     ((digest[0] as u32) << 24) | ((digest[1] as u32) << 16) | ((digest[2] as u32) << 8) | (digest[3] as u32)
 }
 
@@ -234,7 +234,7 @@ pub fun al_ma_poly1305_rfc() -> u32 {
     key[30] = 0xF5
     key[31] = 0x1B
     var tag = Span<u8>(stack: 16)
-    Poly1305.mac(key, b"Cryptographic Forum Research Group", len: 34, &tag)
+    Poly1305.mac(key, b"Cryptographic Forum Research Group", &tag)
     ((tag[0] as u32) << 24) | ((tag[1] as u32) << 16) | ((tag[2] as u32) << 8) | (tag[3] as u32)
 }
 
@@ -246,7 +246,7 @@ pub fun al_ma_utf8_json() -> u32 {
     bad[1] = 0xFE
     let okBad: bool = !UTF8.isValid(bad)
     var pos = Span<u32>(stack: 32)
-    let nTok: usize = JSONBitmaskCursor.indexStructurals(b"{\"k\":[1,2,3]}", length: 13, &pos)
+    let nTok: usize = JSONBitmaskCursor.indexStructurals(b"{\"k\":[1,2,3]}", &pos)
     (okValid && okBad) ? (nTok as u32) : 0
 }
 
@@ -399,9 +399,9 @@ run_x86() {
     local obj="$TMP/harness_x86.o"
     local hello_obj="$TMP/hello_x86.o"
     local std_obj="$TMP/std_x86.o"
-    "$AL_BIN" build-obj --auto -O2 --target x86 "$TMP/cross_harness.al" -o "$obj" >/dev/null
-    "$AL_BIN" build-obj --auto -O2 --target x86 "$ROOT/examples/hello-project/src/lib.al" -o "$hello_obj" >/dev/null
-    "$AL_BIN" build-obj --auto -O2 --target x86 "$ROOT/examples/stdlib_parity_demo.al" -o "$std_obj" >/dev/null
+    "$AL_BIN" build --emit=obj --auto -O2 --target x86 "$TMP/cross_harness.al" -o "$obj" >/dev/null
+    "$AL_BIN" build --emit=obj --auto -O2 --target x86 "$ROOT/examples/hello-project/src/lib.al" -o "$hello_obj" >/dev/null
+    "$AL_BIN" build --emit=obj --auto -O2 --target x86 "$ROOT/examples/stdlib_parity_demo.al" -o "$std_obj" >/dev/null
 
     local cc32=()
     local cross_sysroot=""
@@ -463,9 +463,9 @@ run_riscv() {
     local obj="$TMP/harness_${tgt}.o"
     local hello_obj="$TMP/hello_${tgt}.o"
     local std_obj="$TMP/std_${tgt}.o"
-    "$AL_BIN" build-obj --auto "$opt_flag" --target "$tgt" "$TMP/cross_harness.al" -o "$obj" >/dev/null
-    "$AL_BIN" build-obj --auto "$opt_flag" --target "$tgt" "$ROOT/examples/hello-project/src/lib.al" -o "$hello_obj" >/dev/null
-    "$AL_BIN" build-obj --auto "$opt_flag" --target "$tgt" "$ROOT/examples/stdlib_parity_demo.al" -o "$std_obj" >/dev/null
+    "$AL_BIN" build --emit=obj --auto "$opt_flag" --target "$tgt" "$TMP/cross_harness.al" -o "$obj" >/dev/null
+    "$AL_BIN" build --emit=obj --auto "$opt_flag" --target "$tgt" "$ROOT/examples/hello-project/src/lib.al" -o "$hello_obj" >/dev/null
+    "$AL_BIN" build --emit=obj --auto "$opt_flag" --target "$tgt" "$ROOT/examples/stdlib_parity_demo.al" -o "$std_obj" >/dev/null
 
     if ! command -v riscv64-linux-gnu-gcc >/dev/null 2>&1; then
         record_skip "$tgt" "riscv64-linux-gnu-gcc not found"
@@ -518,8 +518,8 @@ run_one_wasm_runtime() {
 run_wasm32() {
     local h_obj="$TMP/harness_wasm32.o"
     local s_obj="$TMP/simd8_wasm32.o"
-    "$AL_BIN" build-obj --auto -O3 --target wasm32 "$TMP/cross_harness.al" -o "$h_obj" >/dev/null
-    "$AL_BIN" build-obj --auto -O3 --target wasm32 "$ROOT/compiler/tests/t_simd8_256bit.al" -o "$s_obj" >/dev/null
+    "$AL_BIN" build --emit=obj --auto -O3 --target wasm32 "$TMP/cross_harness.al" -o "$h_obj" >/dev/null
+    "$AL_BIN" build --emit=obj --auto -O3 --target wasm32 "$ROOT/compiler/tests/t_simd8_256bit.al" -o "$s_obj" >/dev/null
 
     local wasm_ld=""
     for cand in /opt/homebrew/opt/llvm/bin/wasm-ld /opt/homebrew/opt/llvm@23/bin/wasm-ld /usr/bin/wasm-ld-18 "$(command -v wasm-ld || true)"; do

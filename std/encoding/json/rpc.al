@@ -220,13 +220,13 @@ test "JSONRPC classifies request, notification, result/error responses and rejec
     var stack = Span<u32>(stack: 16)
     var scratch = Span<u8>(stack: 64)
     let req: Span<u8> = "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\",\"params\":{}}"
-    let r1: u64 = JSONTape.parse(req, length: req.count, &tape, &stack, maxDepth: 8)
+    let r1: u64 = JSONTape.parse(req, &tape, &stack, maxDepth: 8)
     let e1: JSONRPCEnvelope = JSONRPC.classify(req, tape, count: (r1 & 0xFFFF_FFFF) as usize, &scratch)
     let notif: Span<u8> = "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\"}"
-    let r2: u64 = JSONTape.parse(notif, length: notif.count, &tape, &stack, maxDepth: 8)
+    let r2: u64 = JSONTape.parse(notif, &tape, &stack, maxDepth: 8)
     let e2: JSONRPCEnvelope = JSONRPC.classify(notif, tape, count: (r2 & 0xFFFF_FFFF) as usize, &scratch)
     let bad: Span<u8> = "{\"jsonrpc\":\"1.0\",\"id\":1,\"method\":\"x\"}"
-    let r3: u64 = JSONTape.parse(bad, length: bad.count, &tape, &stack, maxDepth: 8)
+    let r3: u64 = JSONTape.parse(bad, &tape, &stack, maxDepth: 8)
     let e3: JSONRPCEnvelope = JSONRPC.classify(bad, tape, count: (r3 & 0xFFFF_FFFF) as usize, &scratch)
     var errBuf = Span<u8>(stack: 128)
     let errLen: usize = JSONRPC.writeError(&errBuf, id: 7, hasID: true, code: JSONRPCErrorCode.methodNotFound, message: "nope")

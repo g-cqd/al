@@ -12,7 +12,7 @@ run_diff() {
   local name="$1"
   local file="$2"
   "$AL" build -O2 "$file" -o "$TMP/${name}_llvm" >/dev/null
-  "$AL" emit-c "$file" -o "$TMP/${name}.c" >/dev/null
+  "$AL" build --emit=c "$file" -o "$TMP/${name}.c" >/dev/null
   clang -std=c11 -Wall -Wextra -Werror -Wpedantic -ffp-contract=off \
     -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare \
     -fsanitize=address,undefined -fno-sanitize-recover=all -O1 \

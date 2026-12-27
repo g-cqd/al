@@ -49,7 +49,7 @@ private fun checkSrcUnderRep10(_ src: Span<u8>, rep10: u32, rep: inout Span<u32>
 }
 
 test "SymbolsTarget infers transitive target masks across multi-hop calls while preserving guarded callers" {
-    let src: Span<u8> = b"mod m\ntarget(macos) extern \"C\" { fun macRaw() -> i32 }\ntarget(arm64) pub fun armRaw() -> i32 { 7 }\ntarget(ptr64) native fun ptr64Raw() -> u64\npub fun hop1Mac() -> i32 { macRaw() }\npub fun hop2Mac() -> i32 { hop1Mac() }\npub fun guardedMac() -> i32 { if Target.os == .macOS { return macRaw() } 0 }\npub fun earlyRetMac() -> i32 { if Target.os != .macOS { return 0 } macRaw() }\npub fun callsPtr64() -> u64 { ptr64Raw() }\ntest \"armTest\" { let _x: i32 = armRaw() }\n"
+    let src: Span<u8> = b"mod m\n@target(macos) extern \"C\" { fun macRaw() -> i32 }\n@target(arm64) pub fun armRaw() -> i32 { 7 }\n@target(ptr64) extern \"C\" fun ptr64Raw() -> u64\npub fun hop1Mac() -> i32 { macRaw() }\npub fun hop2Mac() -> i32 { hop1Mac() }\npub fun guardedMac() -> i32 { if Target.os == .macOS { return macRaw() } 0 }\npub fun earlyRetMac() -> i32 { if Target.os != .macOS { return 0 } macRaw() }\npub fun callsPtr64() -> u64 { ptr64Raw() }\ntest \"armTest\" { let _x: i32 = armRaw() }\n"
     var toks = Span<u64>(stack: 256)
     var scr = Span<u8>(stack: 16)
     let tn: usize = lexTokenize(src, &toks, &scr)
@@ -83,21 +83,21 @@ test "SelfHostCheck enforces E0419 (arch/OS) and E0420 (ptr32/ptr64) unguarded v
     let wasmRep10: u32 = TargetProp.encodeCtxMask(TargetProp.wasm32 | TargetProp.osWasi)
     var rep = Span<u32>(stack: 12)
 
-    // 1. Unguarded call to target(macos) extern under --target all -> E0419
-    expect(checkSrcUnderRep10(b"mod m\ntarget(macos) extern \"C\" { fun macRaw() -> i32 }\npub fun bad() -> i32 { macRaw() }\n", rep10: allRep10, &rep) && rep[2] >= 1 && rep[9] == SymbolsTarget.diagArchOsMismatch)
+    // 1. Unguarded call to @target(macos) extern under --target all -> E0419
+    expect(checkSrcUnderRep10(b"mod m\n@target(macos) extern \"C\" { fun macRaw() -> i32 }\npub fun bad() -> i32 { macRaw() }\n", rep10: allRep10, &rep) && rep[2] >= 1 && rep[9] == SymbolsTarget.diagArchOsMismatch)
 
     // 2. Guarded if Target.os == .macOS -> PASS (0 errors)
-    expect(checkSrcUnderRep10(b"mod m\ntarget(macos) extern \"C\" { fun macRaw() -> i32 }\npub fun ok() -> i32 { if Target.os == .macOS { return macRaw() } 0 }\n", rep10: allRep10, &rep) && rep[2] == 0)
+    expect(checkSrcUnderRep10(b"mod m\n@target(macos) extern \"C\" { fun macRaw() -> i32 }\npub fun ok() -> i32 { if Target.os == .macOS { return macRaw() } 0 }\n", rep10: allRep10, &rep) && rep[2] == 0)
 
     // 3. Guarded early-return Target.arch != .arm64 -> PASS (0 errors)
-    expect(checkSrcUnderRep10(b"mod m\ntarget(arm64) pub fun armOnly() -> i32 { 1 }\npub fun ok() -> i32 { if Target.arch != .arm64 { return 0 } armOnly() }\n", rep10: allRep10, &rep) && rep[2] == 0)
+    expect(checkSrcUnderRep10(b"mod m\n@target(arm64) pub fun armOnly() -> i32 { 1 }\npub fun ok() -> i32 { if Target.arch != .arm64 { return 0 } armOnly() }\n", rep10: allRep10, &rep) && rep[2] == 0)
 
-    // 4. Matching composable target(arm64, macos) caller -> PASS (0 errors)
-    expect(checkSrcUnderRep10(b"mod m\ntarget(macos) extern \"C\" { fun macRaw() -> i32 }\ntarget(arm64, macos) pub fun ok() -> i32 { macRaw() }\n", rep10: allRep10, &rep) && rep[2] == 0)
+    // 4. Matching composable @target(arm64, macos) caller -> PASS (0 errors)
+    expect(checkSrcUnderRep10(b"mod m\n@target(macos) extern \"C\" { fun macRaw() -> i32 }\n@target(arm64, macos) pub fun ok() -> i32 { macRaw() }\n", rep10: allRep10, &rep) && rep[2] == 0)
 
-    // 5. Unguarded call to target(ptr64) native fun under wasm32 (ptr32) -> E0420
-    expect(checkSrcUnderRep10(b"mod m\ntarget(ptr64) native fun ptr64Raw() -> u64\npub fun bad() -> u64 { ptr64Raw() }\n", rep10: wasmRep10, &rep) && rep[2] >= 1 && rep[9] == SymbolsTarget.diagPtrWidthMismatch)
+    // 5. Unguarded call to @target(ptr64) extern "C" fun under wasm32 (ptr32) -> E0420
+    expect(checkSrcUnderRep10(b"mod m\n@target(ptr64) extern \"C\" fun ptr64Raw() -> u64\npub fun bad() -> u64 { ptr64Raw() }\n", rep10: wasmRep10, &rep) && rep[2] >= 1 && rep[9] == SymbolsTarget.diagPtrWidthMismatch)
 
     // 6. Guarded Target.pointerBits == 64 under --target all -> PASS (0 errors)
-    expect(checkSrcUnderRep10(b"mod m\ntarget(ptr64) native fun ptr64Raw() -> u64\npub fun ok() -> u64 { if Target.pointerBits == 64 { return ptr64Raw() } 0 }\n", rep10: allRep10, &rep) && rep[2] == 0)
+    expect(checkSrcUnderRep10(b"mod m\n@target(ptr64) extern \"C\" fun ptr64Raw() -> u64\npub fun ok() -> u64 { if Target.pointerBits == 64 { return ptr64Raw() } 0 }\n", rep10: allRep10, &rep) && rep[2] == 0)
 }

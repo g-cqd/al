@@ -379,6 +379,14 @@ pub struct AstStmtParser {
         nk != 0 && !tokenNewline(nx) && nk != 47 && nk != 35 && nk != 37 && nk != 41 && nk != 39 && nk != 36 && nk != 34 && nk != 40
     }
 
+    private static fun parseYieldStmt(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
+        let yt: u32 = AstArena.bump(tokens, &st)
+        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x74756D, len: 3) { AstArena.fail(&st) }
+        let isMut: bool = tokenKind(AstArena.cur(tokens, st)) == 65
+        if isMut { let _amp: u32 = AstArena.bump(tokens, &st) }
+        AstArena.alloc(&ast, &st, kind: AstKind.returnStatement, aux: isMut ? 3 : 2, tok: yt, a: AstExprParser.parseExpression(src, tokens, &ast, &extra, &st), b: 0)
+    }
+
     private static fun parseKeywordStatement(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, _ t: u64
     ) -> u32 {
@@ -390,12 +398,7 @@ pub struct AstStmtParser {
             let tt: u32 = AstArena.bump(tokens, &st)
             return AstArena.alloc(&ast, &st, kind: AstKind.throwStatement, aux: 0, tok: tt, a: AstExprParser.parseExpression(src, tokens, &ast, &extra, &st), b: 0)
         }
-        if AstStmtParser.isYieldStart(src, tokens, st, t) {
-            let yt: u32 = AstArena.bump(tokens, &st)
-            let isMut: bool = AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x74756D, len: 3)
-            if isMut { let _mk: u32 = AstArena.bump(tokens, &st) }
-            return AstArena.alloc(&ast, &st, kind: AstKind.returnStatement, aux: isMut ? 3 : 2, tok: yt, a: AstExprParser.parseExpression(src, tokens, &ast, &extra, &st), b: 0)
-        }
+        if AstStmtParser.isYieldStart(src, tokens, st, t) { return AstStmtParser.parseYieldStmt(src, tokens, &ast, &extra, &st) }
         let blkS: u32 = AstStmtParser.parseBlockKeywordStmt(src, tokens, &ast, &extra, &st, t)
         if blkS != 0 { return blkS }
         if AstArena.tokenIsWord(src, t, 0x636E797361, len: 5) && tokenKind(AstArena.peek(tokens, st, 1)) == 11 {

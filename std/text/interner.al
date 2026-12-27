@@ -5,7 +5,7 @@
 /// ```al
 /// let a: Span<u8> = "hello"
 /// let b: Span<u8> = "world"
-/// expect(StringInterner.hashBytes(a, length: a.count) != StringInterner.hashBytes(b, length: b.count))
+/// expect(StringInterner.hashBytes(a) != StringInterner.hashBytes(b))
 /// ```
 proven mod al.std.text.interner
 
@@ -29,37 +29,31 @@ pub struct StringInterner: Sendable {
     /// Sentinel returned when the pool, symbol table, or hash table is exhausted.
     pub static let invalidId: u32 = 0xFFFF_FFFF
 
-    /// Computes FNV-1a 64-bit hash of all bytes in `src` (slice-first convenience).
-    pub static fun hashSpan(_ src: Span<u8>) -> u64
-    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000 } {
-        StringInterner.hashBytes(src, length: src.count)
-    }
-
-    /// Computes FNV-1a 64-bit hash of `src[0..length)`.
-    pub static fun hashBytes(_ src: Span<u8>, length: usize) -> u64
+    /// Computes FNV-1a 64-bit hash of `src`.
+    pub static fun hashBytes(_ src: Span<u8>) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires length <= src.count && length <= 1_000_000
+        requires src.count <= 1_000_000
     } {
         var h: u64 = 14_695_981_039_346_656_037
-        for i in 0..length {
+        for i in 0..src.count {
             h = (h ^ (src[i] as u64)) *% 1_099_511_628_211
         }
         h
     }
 
-    /// Returns `true` iff `pool[entry.offset .. entry.offset + entry.length)` equals `src[0..length)`.
-    private static fun equalsEntry(_ pool: Span<u8>, _ entry: InternedSpan, _ src: Span<u8>, length: usize) -> bool
+    /// Returns `true` iff `pool[entry.offset .. entry.offset + entry.length)` equals `src`.
+    private static fun equalsEntry(_ pool: Span<u8>, _ entry: InternedSpan, _ src: Span<u8>) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires length <= src.count && length <= 1_000_000
+        requires src.count <= 1_000_000
     } {
         let eOff = entry.offset as usize
         let eLen = entry.length as usize
-        if eLen != length || eOff +% eLen > pool.count {
+        if eLen != src.count || eOff +% eLen > pool.count {
             return false
         }
-        for i in 0..length {
+        for i in 0..src.count {
             if pool[eOff +% i] != src[i] {
                 return false
             }
@@ -67,22 +61,21 @@ pub struct StringInterner: Sendable {
         true
     }
 
-    /// Looks up `src[0..length)` without mutating the interner, returning its `u32` `SymbolId` or `invalidId`.
+    /// Looks up `src` without mutating the interner, returning its `u32` `SymbolId` or `invalidId`.
     pub static fun lookup(
         _ pool: Span<u8>,
         _ entries: Span<InternedSpan>,
         _ buckets: Span<u32>,
-        _ src: Span<u8>,
-        length: usize
+        _ src: Span<u8>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires length <= src.count && length <= 1_000_000 && buckets.count <= 1_000_000
+        requires src.count <= 1_000_000 && buckets.count <= 1_000_000
     } {
         if buckets.count == 0 {
             return StringInterner.invalidId
         }
-        let h: u64 = StringInterner.hashBytes(src, length: length)
+        let h: u64 = StringInterner.hashBytes(src)
         let cap: usize = buckets.count
         var slot: usize = (h as usize) % cap
         for _ in 0..cap invariant slot < cap {
@@ -91,7 +84,7 @@ pub struct StringInterner: Sendable {
                 return StringInterner.invalidId
             }
             let id = (stored -% 1) as usize
-            if id < entries.count && entries[id].hash == h && StringInterner.equalsEntry(pool, entries[id], src, length: length) {
+            if id < entries.count && entries[id].hash == h && StringInterner.equalsEntry(pool, entries[id], src) {
                 return id as u32
             }
             slot = (slot +% 1) % cap
@@ -105,13 +98,13 @@ pub struct StringInterner: Sendable {
         entries: inout Span<InternedSpan>,
         meta: inout Span<usize>,
         _ src: Span<u8>,
-        length: usize,
         hash: u64
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires length <= src.count && length <= 1_000_000 && meta.count >= 2
+        requires src.count <= 1_000_000 && meta.count >= 2
     } {
+        let length: usize = src.count
         let poolUsed: usize = meta[0]
         let symCount: usize = meta[1]
         if symCount >= entries.count || poolUsed +% length > pool.count {
@@ -126,58 +119,41 @@ pub struct StringInterner: Sendable {
         symCount as u32
     }
 
-    /// Interns `src[0..length)`, returning its existing `SymbolId` if already present or inserting it
+    /// Interns `src`, returning its existing `SymbolId` if already present or inserting it
     /// into `pool`, `entries`, and `buckets`. Fails closed with `invalidId` on capacity exhaustion.
     pub static fun intern(
         pool: inout Span<u8>,
         entries: inout Span<InternedSpan>,
         buckets: inout Span<u32>,
         meta: inout Span<usize>,
-        _ src: Span<u8>,
-        length: usize
+        _ src: Span<u8>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires length <= src.count && length <= 1_000_000 && buckets.count <= 1_000_000 && meta.count >= 2
+        requires src.count <= 1_000_000 && buckets.count <= 1_000_000 && meta.count >= 2
     } {
         if buckets.count == 0 {
             return StringInterner.invalidId
         }
-        let h: u64 = StringInterner.hashBytes(src, length: length)
+        let h: u64 = StringInterner.hashBytes(src)
         let cap: usize = buckets.count
         var slot: usize = (h as usize) % cap
         for _ in 0..cap invariant slot < cap {
             let stored: u32 = buckets[slot]
             if stored == 0 {
-                let newId: u32 = StringInterner.insertAtSlot(&pool, &entries, &meta, src, length: length, hash: h)
+                let newId: u32 = StringInterner.insertAtSlot(&pool, &entries, &meta, src, hash: h)
                 if newId != StringInterner.invalidId {
                     buckets[slot] = newId +% 1
                 }
                 return newId
             }
             let id = (stored -% 1) as usize
-            if id < entries.count && entries[id].hash == h && StringInterner.equalsEntry(pool, entries[id], src, length: length) {
+            if id < entries.count && entries[id].hash == h && StringInterner.equalsEntry(pool, entries[id], src) {
                 return id as u32
             }
             slot = (slot +% 1) % cap
         }
         StringInterner.invalidId
-    }
-    /// Slice-first lookup for all bytes in `src`, returning its `u32` `SymbolId` or `invalidId`.
-    pub static fun lookupSpan(
-        _ pool: Span<u8>, _ entries: Span<InternedSpan>, _ buckets: Span<u32>, _ src: Span<u8>
-    ) -> u32
-    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000 && buckets.count <= 1_000_000 } {
-        StringInterner.lookup(pool, entries, buckets, src, length: src.count)
-    }
-
-    /// Slice-first intern for all bytes in `src`, deduplicating or inserting into `pool`/`entries`/`buckets`.
-    pub static fun internSpan(
-        pool: inout Span<u8>, entries: inout Span<InternedSpan>, buckets: inout Span<u32>,
-        meta: inout Span<usize>, _ src: Span<u8>
-    ) -> u32
-    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000 && buckets.count <= 1_000_000 && meta.count >= 2 } {
-        StringInterner.intern(&pool, &entries, &buckets, &meta, src, length: src.count)
     }
 }
 
@@ -196,13 +172,13 @@ suite "al.std.text.interner — Zero-Alloc Open-Addressed StringInterner" {
         let sA: Span<u8> = "alpha"
         let sB: Span<u8> = "beta"
         let sMissing: Span<u8> = "gamma"
-        let idA1: u32 = StringInterner.internSpan(&pool, &entries, &buckets, &meta, sA)
-        let idB: u32 = StringInterner.internSpan(&pool, &entries, &buckets, &meta, sB)
-        let idA2: u32 = StringInterner.internSpan(&pool, &entries, &buckets, &meta, sA)
+        let idA1: u32 = StringInterner.intern(&pool, &entries, &buckets, &meta, sA)
+        let idB: u32 = StringInterner.intern(&pool, &entries, &buckets, &meta, sB)
+        let idA2: u32 = StringInterner.intern(&pool, &entries, &buckets, &meta, sA)
         expect(idA1 == 0 && idB == 1 && idA2 == 0)
         expect(meta[1] == 2 && meta[0] == 9)
-        expect(StringInterner.lookupSpan(pool, entries, buckets, sB) == 1)
-        expect(StringInterner.lookupSpan(pool, entries, buckets, sMissing) == StringInterner.invalidId)
-        expect(StringInterner.hashSpan(sA) != StringInterner.hashSpan(sB))
+        expect(StringInterner.lookup(pool, entries, buckets, sB) == 1)
+        expect(StringInterner.lookup(pool, entries, buckets, sMissing) == StringInterner.invalidId)
+        expect(StringInterner.hashBytes(sA) != StringInterner.hashBytes(sB))
     }
 }

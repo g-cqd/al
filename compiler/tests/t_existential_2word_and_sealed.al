@@ -76,7 +76,7 @@ pub struct MulOp: SealedOp {
     pub fun eval(_ x: u64) -> u64 spec { effects no_alloc, no_recursion } { x *% self.m }
 }
 
-pub fun readMetric(_ m: &any Metric) -> u64
+pub fun readMetric(_ m: any Metric) -> u64
 spec { effects no_alloc, no_recursion } {
     m.total()
 }
@@ -117,11 +117,11 @@ private fun checkCtBanOnExpanded(_ rawSrc: Span<u8>) -> u32 {
     errs
 }
 
-test "2-word &any P / inout any P dispatches >4-field structs in place + explicit Box heap backing" {
+test "2-word any P / inout any P dispatches >4-field structs in place + explicit Box heap backing" {
     var c = SixFieldCounter(f0: 1, f1: 2, f2: 3, f3: 4, f4: 5, f5: 6)
     var g = FiveFieldGauge(a: 2, b: 3, c: 4, d: 1, scale: 10)
-    var refC: &any Metric = any Metric(&c)
-    var refG: &any Metric = any Metric(&g)
+    var refC: any Metric = any Metric(&c)
+    var refG: any Metric = any Metric(&g)
     expect(refC.dataPtr != 0 && refC.vtablePtr != 0 && refG.vtablePtr != refC.vtablePtr)
     expect(readMetric(refC) == 21 && readMetric(refG) == 100)
 
@@ -131,7 +131,7 @@ test "2-word &any P / inout any P dispatches >4-field structs in place + explici
     expect(afterC == 41 && c.f0 == 11 && c.f5 == 16)
     expect(afterG == 150 && g.a == 7)
 
-    // Explicit heap-owned `Box` backing + 2-word borrowed `&any Metric` projection (zero hidden spill, zero leaks!)
+    // Explicit heap-owned `Box` backing + 2-word borrowed `any Metric` projection (zero hidden spill, zero leaks!)
     var boxed = Box<u64>(bytes: 48)
     unsafe {
         var w: Span<u64> = Span(boxed.address as *u64, count: 6)
@@ -142,25 +142,35 @@ test "2-word &any P / inout any P dispatches >4-field structs in place + explici
         w[4] = 50
         w[5] = 60
     }
-    var boxRef: &any Metric = AlRefAnyMetric(boxAddress: boxed.address, vtablePtr: AlRefAnyMetric.vtableSixFieldCounter)
+    var boxRef: any Metric = AlRefAnyMetric(boxAddress: boxed.address, vtablePtr: AlRefAnyMetric.vtableSixFieldCounter)
     expect(readMetric(boxRef) == 210)
     expect(bumpMetric(&boxRef, by: 5) == 220)
     boxed.release()
 }
 
-test "sealed protocol value dispatch, CT-6 existential ban & std/io/stream zero-alloc copy" {
+test "sealed protocol value dispatch, CT-6 existential ban, retired &any rejection & std/io/stream zero-alloc copy" {
     // 1. Closed-world `sealed protocol` value dispatch (storable in Box<AlAnySealedOp> or flat values)
     let a: any SealedOp = any SealedOp(AddOp(k: 7))
     let m: any SealedOp = any SealedOp(MulOp(m: 3))
     expect(applySealed(a, 10) == 17 && applySealed(m, 10) == 30)
 
-    // 2. CT-6 hard ban: `constant_time` function taking `&any P` or `any P` is rejected!
-    let badCtRef: Span<u8> = b"mod m\npub protocol P { fun f() -> u64 }\npub struct S: P { pub let x: u64\n pub fun f() -> u64 { self.x } }\npub fun leak(_ p: &any P) -> u64 spec { effects constant_time, no_alloc } { p.f() }\n"
-    let badCtVal: Span<u8> = b"mod m\npub sealed protocol Q { fun f() -> u64 }\npub struct S: Q { pub let x: u64\n pub fun f() -> u64 { self.x } }\npub fun leak(_ q: any Q) -> u64 spec { effects constant_time, no_alloc } { q.f() }\n"
-    let okNoCt: Span<u8> = b"mod m\npub protocol P { fun f() -> u64 spec { effects no_alloc } }\npub struct S: P { pub let x: u64\n pub fun f() -> u64 spec { effects no_alloc } { self.x } }\npub fun ok(_ p: &any P) -> u64 spec { effects no_alloc } { p.f() }\n"
+    // 2. CT-6 hard ban: `constant_time` function taking `any P` or `inout any P` is rejected!
+    let badCtRef: Span<u8> = b"mod m\npub protocol P {\n fun f() -> u64\n}\npub struct S: P {\n pub let x: u64\n pub fun f() -> u64 { self.x }\n}\npub fun leak(_ p: inout any P) -> u64 spec { effects constant_time, no_alloc } { p.f() }\n"
+    let badCtVal: Span<u8> = b"mod m\npub sealed protocol Q {\n fun f() -> u64\n}\npub struct S: Q {\n pub let x: u64\n pub fun f() -> u64 { self.x }\n}\npub fun leak(_ q: any Q) -> u64 spec { effects constant_time, no_alloc } { q.f() }\n"
+    let okNoCt: Span<u8> = b"mod m\npub protocol P {\n fun f() -> u64 spec { effects no_alloc }\n}\npub struct S: P {\n pub let x: u64\n pub fun f() -> u64 spec { effects no_alloc } { self.x }\n}\npub fun ok(_ p: any P) -> u64 spec { effects no_alloc } { p.f() }\n"
     expect(checkCtBanOnExpanded(badCtRef) == 1)
     expect(checkCtBanOnExpanded(badCtVal) == 1)
     expect(checkCtBanOnExpanded(okNoCt) == 0)
+
+    // 2b. Retired `&any P` is NO LONGER rewritten (leaves illegal `&` in type position -> fail-closed!)
+    let badAmpAny: Span<u8> = b"mod m\npub protocol P {\n fun f() -> u64\n}\npub struct S: P {\n pub let x: u64\n pub fun f() -> u64 { self.x }\n}\npub fun old(_ p: &any P) -> u64 { p.f() }\n"
+    var expOut = Span<u8>(heap: 16_384)
+    let expN: usize = ExistentialSynth.expandSource(badAmpAny, &expOut)
+    var sawAmpPrefix = false
+    for k in 0..(expN > 2 ? (expN -% 2) : 0) {
+        if expOut[k] == ':' && expOut[k +% 1] == ' ' && expOut[k +% 2] == '&' { sawAmpPrefix = true }
+    }
+    expect(sawAmpPrefix)
 
     // 3. Unified `std/io/stream.al`: SpanReader -> OutputSpanWriter via 2-word `inout any ByteReader`/`ByteWriter` with 0 heap allocations!
     let msg: Span<u8> = b"bsota21-2word-stream"
@@ -168,8 +178,8 @@ test "sealed protocol value dispatch, CT-6 existential ban & std/io/stream zero-
     var outBuf = Span<u8>(stack: 32)
     var sw = OutputSpanWriter(outBuf)
     var scratch = Span<u8>(stack: 5)
-    var srRef: &any ByteReader = any ByteReader(&sr)
-    var swRef: &any ByteWriter = any ByteWriter(&sw)
+    var srRef: any ByteReader = any ByteReader(&sr)
+    var swRef: any ByteWriter = any ByteWriter(&sw)
     let n: usize = StreamOps.copy(from: &srRef, to: &swRef, scratch: &scratch)
     expect(n == msg.count && sw.writtenCount == msg.count && sr.isAtEnd)
     expect(sw.written[0] == 'b' && sw.written[msg.count -% 1] == 'm')

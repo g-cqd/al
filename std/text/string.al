@@ -232,8 +232,6 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         unsafe { p[self.byteCount] = 0 }
     }
 
-    /// Appends a single byte (`s.appendByte(b)`), identical to `s.append(b)`.
-    pub mutating fun appendByte(_ byte: u8) { self.append(byte) }
     /// Appends bytes from a `Span<u8>` slice (`s.appendBytes(b"hello")`), auto-promoting past 16B SSO.
     pub mutating fun appendBytes(_ bytes: Span<u8>) {
         let n: usize = bytes.count
@@ -280,13 +278,11 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         var tmp = Span<u8>(stack: 24)
         self.appendBytes(tmp[0..StringFmt.formatI64(value, &tmp)])
     }
-    /// Appends `value` formatted to `decimals` fixed decimal places (`0..6`, clamped).
-    pub mutating fun appendFixed(_ value: f64, decimals: u32) {
+    /// Appends `value` formatted to `decimals` fixed decimal places (`0..6`, clamped; defaults to `2`).
+    pub mutating fun appendFixed(_ value: f64, decimals: u32 = 2) {
         var tmp = Span<u8>(stack: 32)
         self.appendBytes(tmp[0..StringFmt.formatFixed(value, decimals: decimals, &tmp)])
     }
-    /// Appends `value` formatted to 2 fixed decimal places (e.g. `-12.34`).
-    pub mutating fun appendFixed2(_ value: f64) { self.appendFixed(value, decimals: 2) }
     /// Appends `"true"` or `"false"`.
     pub mutating fun appendBool(_ value: bool) { self.appendBytes(value ? b"true" : b"false") }
     /// Appends `text` with RFC 8259 JSON string escaping (`"`, `\`, `\n`, `\r`, `\t`).
@@ -333,7 +329,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         if !self.isInline && self.dataPtr != 0 { return FDStream.writeCString(fd: fd, self.dataPtr as Str) }
         var tmp = Span<u8>(stack: 24)
         let k: usize = self.copyInto(&tmp, at: 0)
-        FDStream.writeAll(fd: fd, tmp, len: k)
+        FDStream.writeAll(fd: fd, tmp[0..k])
     }
 
     /// Writes the UTF-8 bytes to `stdout` (`fd 1`).
@@ -346,27 +342,6 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         if n == 0 { return unsafe { Span(0 as *u8, count: 0) } }
         if self.isInline && !self.promoteToHeap(minCapacity: n) { return unsafe { Span(0 as *u8, count: 0) } }
         unsafe { Span(self.dataPtr as *u8, count: self.byteCount) }
-    }
-    /// Appends a single byte and keeps the buffer NUL-terminated.
-    pub mutating fun pushByte(_ byte: u8) throws(StringError) {
-        try self.ensureCapacity(extra: 1)
-        self.append(byte)
-    }
-    /// Appends up to `length` bytes from a NUL-terminated `Str` literal, stopping cleanly at NUL.
-    pub mutating fun pushString(_ text: Str, count length: usize) throws(StringError) {
-        let raw = text as *u8
-        var actual: usize = 0
-        while actual < length && actual < 1_000_000 limit 1_000_000 {
-            if unsafe { raw[actual] } == 0 { break }
-            actual +%= 1
-        }
-        try self.ensureCapacity(extra: actual)
-        for i in 0..actual { self.append(unsafe { raw[i] }) }
-    }
-    /// Formats an unsigned 64-bit integer in base-10 and appends it to this [[String]].
-    pub mutating fun pushU64(_ value: u64) throws(StringError) {
-        try self.ensureCapacity(extra: 20)
-        self.appendU64(value)
     }
 
     /// Returns the byte at `index`, throwing `StringError.indexOutOfBounds(index)` if out of range.
@@ -427,9 +402,9 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
 suite "First-Class 24-Byte SSO UTF-8 String" {
     throws test "24B inline SSO (zero-alloc <=16B), heap promotion (>16B), .utf8, Array(s) & [...s]" {
         var s: String = "port="
-        try s.pushU64(8080)
-        try s.pushString(",workers=", count: 9)
-        try s.pushU64(16)
+        s.appendU64(8080)
+        s.appendStr(",workers=")
+        s.appendU64(16)
         let firstByte: u8 = try s.byteAt(at: 0)
         var commas: usize = 0
         for ch in s {
@@ -474,7 +449,7 @@ suite "First-Class 24-Byte SSO UTF-8 String" {
         sb.appendBytes("{\"name\":\"")
         sb.appendJsonEscaped(Substring("a\"b\\c"))
         sb.appendBytes("\",\"val\":")
-        sb.appendFixed2(-12.345)
+        sb.appendFixed(-12.345, decimals: 2)
         sb.appendBytes(",\"n\":")
         sb.appendU64(42)
         sb.appendBytes(",\"ok\":")
@@ -484,7 +459,7 @@ suite "First-Class 24-Byte SSO UTF-8 String" {
         sb.clear()
         sb.appendRepeated('#', count: 4)
         sb.appendI64(-7)
-        sb.appendByte(' ')
+        sb.append(' ')
         sb.appendFixed(3.14159, decimals: 4)
         expect(sb.asSubstring() == "####-7 3.1416")
         var dst = Span<u8>(stack: 24)

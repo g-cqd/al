@@ -50,7 +50,7 @@ check_reject() {
     local asm_body="$3"
     local obj rc=0 out=""
     obj="$(assemble_gadget "$name" "$asm_body")"
-    out="$("$AL_BIN" cert-ct "$obj" 2>&1)" || rc=$?
+    out="$("$AL_BIN" verify --cert=ct "$obj" 2>&1)" || rc=$?
     if [[ "$rc" -ne 0 ]] && [[ "$out" != *"cannot read"* ]]; then
         printf "  [PASS] %-28s rejected (rc=%d, %s)\n" "$name" "$rc" "$expect_label"
         PASS=$((PASS + 1))
@@ -65,7 +65,7 @@ check_accept() {
     local asm_body="$2"
     local obj rc=0 out=""
     obj="$(assemble_gadget "$name" "$asm_body")"
-    out="$("$AL_BIN" cert-ct "$obj" 2>&1)" || rc=$?
+    out="$("$AL_BIN" verify --cert=ct "$obj" 2>&1)" || rc=$?
     if [[ "$rc" -eq 0 ]]; then
         printf "  [PASS] %-28s certified clean (rc=0)\n" "$name"
         PASS=$((PASS + 1))

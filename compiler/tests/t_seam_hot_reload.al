@@ -5,6 +5,7 @@ mod al.compiler.tests.t_seam_hot_reload
 use compiler.ast.arena
 use compiler.ast.parse_ext
 use compiler.ast.parse_mod
+use compiler.crypto.ed25519_fe
 use compiler.driver.al_fs
 use compiler.driver.al_llvm_link
 use compiler.driver.al_seam_hot
@@ -55,16 +56,27 @@ private fun compileTestDylib(_ cPath: Str, _ dylibPath: Str, _ cSrc: Span<u8>) -
     DriverLlvmLink.spawnAndWait("/usr/bin/clang", av) == 0
 }
 
-private fun buildSignedPatchCert(outCert: inout Span<u8>, outPubKey: inout Span<u8>) -> usize {
+private fun buildSignedPatchCert(_ dylibPath: Str, outCert: inout Span<u8>, outPubKey: inout Span<u8>) -> usize {
+    var dylibSha = Span<u8>(stack: 32)
+    if !DriverSeamHot.hashFileSha256(dylibPath, &dylibSha) { return 0 }
     var digests = Span<u64>(stack: 20)
-    for i in 0..20 { digests[i] = 0x1000 +% (i as u64) }
+    for i in 0..4 {
+        let o: usize = i * 8
+        digests[i] = ((dylibSha[o] as u64) << 56) | ((dylibSha[o + 1] as u64) << 48)
+            | ((dylibSha[o + 2] as u64) << 40) | ((dylibSha[o + 3] as u64) << 32)
+            | ((dylibSha[o + 4] as u64) << 24) | ((dylibSha[o + 5] as u64) << 16)
+            | ((dylibSha[o + 6] as u64) << 8) | (dylibSha[o + 7] as u64)
+    }
+    for i in 4..20 { digests[i] = 0x1000 +% (i as u64) }
+    var seed = Span<u8>(stack: 32)
+    Ed25519Fe.storeLe64(&seed, at: 0, 0x605afdef9db1619d)
+    Ed25519Fe.storeLe64(&seed, at: 8, 0xc42cec92f44a84ba)
+    Ed25519Fe.storeLe64(&seed, at: 16, 0x1969327b69c54944)
+    Ed25519Fe.storeLe64(&seed, at: 24, 0x607fae1c03ac3b70)
     var certStream = Span<u32>(stack: 4)
-    var sig64 = Span<u8>(stack: 64)
-    for i in 0..32 { outPubKey[i] = (0xA0 +% i) as u8 }
-    for i in 0..64 { sig64[i] = (0x50 +% i) as u8 }
-    AlCertBundle.emitBundle(
+    AlCertBundle.emitSignedBundle(
         flags: AlCertBundle.flagSignedEd25519, targetArch: 1, digests,
-        certStream, certWords: 0, outPubKey, sig64, &outCert
+        certStream, certWords: 0, seed, &outPubKey, &outCert
     )
 }
 
@@ -171,12 +183,22 @@ test "live .dylib hot-swap v1(10) -> v2(42) with @migrate, contract rollback & s
 
     var certBuf = Span<u8>(stack: 512)
     var pubKey = Span<u8>(stack: 32)
-    let certLen: usize = buildSignedPatchCert(&certBuf, &pubKey)
+    let certLen: usize = buildSignedPatchCert(lib2Path, &certBuf, &pubKey)
     expect(certLen > 0)
     // Tampered pubkey fails closed
     var wrongKey = Span<u8>(stack: 32)
     expect(DriverSeamHot.loadSeamPatch(&slot, &epochState, readers, lib2Path, "seam_eval", "seam_migrate", cV3, h2, certBuf, certLen: certLen, wrongKey) == DriverSeamHot.errUnsignedPatch)
-    // Valid signed AlCertBundle succeeds
+    // F-01: Forged 1-byte non-zero signature [0x01, 0..] with matching pubKey & dylib hash MUST BE REJECTED!
+    var fakeSig = Span<u8>(stack: 64)
+    fakeSig[0] = 1
+    var forgedDig = Span<u64>(stack: 20)
+    var emptyStream = Span<u32>(stack: 4)
+    var forgedCert = Span<u8>(stack: 512)
+    let fLen: usize = AlCertBundle.emitBundle(flags: AlCertBundle.flagSignedEd25519, targetArch: 1, forgedDig, emptyStream, certWords: 0, pubKey, fakeSig, &forgedCert)
+    expect(DriverSeamHot.loadSeamPatch(&slot, &epochState, readers, lib2Path, "seam_eval", "seam_migrate", cV3, h2, forgedCert, certLen: fLen, pubKey) == DriverSeamHot.errUnsignedPatch)
+    // F-06: Replaying a validly signed cert for lib2Path against a DIFFERENT dylib (lib1Path) MUST BE REJECTED!
+    expect(DriverSeamHot.loadSeamPatch(&slot, &epochState, readers, lib1Path, "seam_eval", "seam_migrate", cV3, h2, certBuf, certLen: certLen, pubKey) == DriverSeamHot.errUnsignedPatch)
+    // Valid RFC 8032 Ed25519 signed AlCertBundle bound to lib2Path's SHA-256 succeeds!
     expect(DriverSeamHot.loadSeamPatch(&slot, &epochState, readers, lib2Path, "seam_eval", "seam_migrate", cV3, h2, certBuf, certLen: certLen, pubKey) == DriverSeamHot.errOk)
     expect(DriverSeamHot.callSeamWithState(slot, epochState, &readers, threadSlot: 0) == 42)
     let h3Addr: u64 = slot[7]

@@ -50,10 +50,10 @@ pub struct PostRaCtInsn {
         PostRaCtInsn.isSpOrFp(rn) && ((w & 0x3A40_0000) == 0x2840_0000 || (w & 0xBFC0_0000) == 0xB940_0000 || (w & 0xBFE0_0000) == 0xB840_0000)
     }
 
-    /// Returns `true` when `w` is a pure function-epilogue instruction permitted between `MSR DIT, #0` and `RET`.
+    /// Returns `true` when `w` is a pure function-epilogue instruction permitted between `MSR DIT, #0` and `RET` (forbids tail-call `B`).
     pub static fun isEpilogueRestoreInsn(_ w: u32) -> bool spec { effects no_alloc, no_recursion } {
         if PostRaCtInsn.isReturnInsn(w) || PostRaCtInsn.isPacOrHintInsn(w) || w == 0xD503_30FF || w == 0xD503_229F { return true }
-        if (w & 0xFF00_03FF) == 0x9100_03FF || w == 0x9100_03BF || (w & 0xFC00_0000) == 0x1400_0000 { return true }
+        if (w & 0xFF00_03FF) == 0x9100_03FF || w == 0x9100_03BF { return true }
         (w & 0x7FE0_FFE0) == 0x2A00_03E0 || (w & 0x7F80_001F) == 0x5280_0000 || PostRaCtInsn.isEpilogueSpRestore(w)
     }
 
@@ -333,13 +333,12 @@ pub struct PostRaCtInsn {
         m == 1 ? (extra +% 1) : (m == 2 ? (extra +% 4) : extra)
     }
 
+    private static fun isX64ForbiddenTwoByte(_ op2: u8) -> bool spec { effects no_alloc, no_recursion } { op2 == 0x05 || op2 == 0x31 }
     private static fun stepX64TwoByte(_ code: Span<u8>, p: usize, len: usize, hasF3: bool, vio: inout Span<u32>, stats: inout Span<u32>) -> usize
     spec { effects no_alloc, no_recursion; requires p + 1 < len && len <= code.count && vio.count >= 1 && stats.count >= 6 } {
         let op2: u8 = code[p +% 1]
-        if op2 == 0x05 {
-            vio[0] |= PostRaCtInsn.maskForbiddenSyscall()
-            return 2
-        }
+        if PostRaCtInsn.isX64ForbiddenTwoByte(op2) { vio[0] |= PostRaCtInsn.maskForbiddenSyscall()
+            return 2 }
         if op2 == 0xAE && p +% 2 < len && code[p +% 2] == 0xE8 {
             stats[4] +%= 1
             return 3
@@ -408,15 +407,14 @@ pub struct PostRaCtInsn {
     private static fun stepX64OneByte(_ code: Span<u8>, p: usize, len: usize, hasRexW: bool, vio: inout Span<u32>, stats: inout Span<u32>) -> usize
     spec { effects no_alloc, no_recursion; requires p < len && len <= code.count && vio.count >= 1 && stats.count >= 6 } {
         let op: u8 = code[p]
-        if PostRaCtInsn.isX64ShortBranch(op) {
-            vio[0] |= PostRaCtInsn.maskSecretBranch()
+        if PostRaCtInsn.isX64ShortBranch(op) { vio[0] |= PostRaCtInsn.maskSecretBranch()
             stats[1] +%= 1
-            return 2
-        }
-        if op == 0xCD {
-            vio[0] |= PostRaCtInsn.maskForbiddenSyscall()
-            return 2
-        }
+            return 2 }
+        if op == 0xE8 || op == 0xE9 { vio[0] |= PostRaCtInsn.maskSecretBranch()
+            stats[1] +%= 1
+            return 5 }
+        if op == 0xCD { vio[0] |= PostRaCtInsn.maskForbiddenSyscall()
+            return 2 }
         if PostRaCtInsn.isX64OneByteNoOp(op) { return 1 }
         if op >= 0xB8 && op <= 0xBF { return hasRexW ? 9 : 5 }
         let accLen: usize = PostRaCtInsn.x64AccImmLen(op)

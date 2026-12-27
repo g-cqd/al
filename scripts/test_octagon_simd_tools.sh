@@ -273,7 +273,7 @@ else
 fi
 
 # P31-5 (Field 5): al context <sym> --budget-tokens N & --self-profile --trace
-out_ctx="$(cd "$ROOT" && "$AL_BIN" context pcoBinarySearch --budget-tokens 800 "$ROOT/fixtures/verify/pco/19_bsearch_diff_graph.al" 2>&1 || true)"
+out_ctx="$(cd "$ROOT" && "$AL_BIN" inspect context pcoBinarySearch --budget-tokens 800 "$ROOT/fixtures/verify/pco/19_bsearch_diff_graph.al" 2>&1 || true)"
 if printf '%s' "$out_ctx" | grep -q 'pcoBinarySearch' && printf '%s' "$out_ctx" | grep -qiE 'requires|spec|tokens'; then
     p_green "P31-5 (Field 5): al context <sym> --budget-tokens N" "(proof-aware slicer live)"
 else
@@ -299,7 +299,7 @@ mod p31_simd
 use al.std.intrinsics.simd
 pub fun testClmul() -> u64 {
     let m: u64 = 0x0000_0000_0000_0012
-    Simd.clmul64(m, 0xFFFF_FFFF_FFFF_FFFF)
+    Bits.clmul64(m, 0xFFFF_FFFF_FFFF_FFFF)
 }
 suite "p31_simd" {
     test "clmul64 prefix-xor" {

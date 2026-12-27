@@ -2,7 +2,7 @@
 ///
 /// ```al
 /// var digest = Span<u8>(stack: 64)
-/// Blake2b.hash(b"abc", count: 3, &digest, digestLength: 64)
+/// Blake2b.hash(b"abc", &digest, digestLength: 64)
 /// expect(digest[0] == 0xba && digest[1] == 0x80 && digest[63] == 0x23)
 /// ```
 proven mod al.std.crypto.blake2b
@@ -113,17 +113,12 @@ pub struct Blake2b: CryptographicDigest, Sendable {
         }
     }
 
-    /// Slice-first RFC 7693 BLAKE2b digest over all bytes of `data` into `out` (`1 <= out.count <= 64`).
-    pub static fun hashSpan(_ data: Span<u8>, out: inout Span<u8>)
-    spec { requires out.count >= 1 && out.count <= 64 } {
-        Blake2b.hash(data, count: data.count, &out, digestLength: out.count)
-    }
-
-    /// Computes unkeyed RFC 7693 BLAKE2b digest (`1 <= digestLength <= 64`) under hardware `PSTATE.DIT`.
-    pub static fun hash(_ data: Span<u8>, count: usize, out: inout Span<u8>, digestLength: usize)
+    /// Computes unkeyed RFC 7693 BLAKE2b digest (`1 <= digestLength <= 64`) of `data` under hardware `PSTATE.DIT`.
+    pub static fun hash(_ data: Span<u8>, out: inout Span<u8>, digestLength: usize = 64)
     spec {
-        requires count <= data.count && digestLength >= 1 && digestLength <= 64 && digestLength <= out.count
+        requires digestLength >= 1 && digestLength <= 64 && digestLength <= out.count
     } {
+        let count: usize = data.count
         let ditToken: u64 = ConstantTime.beginTimingSafe()
         var state = Span<u64>(stack: 8)
         for i in 0..8 {
@@ -161,7 +156,7 @@ suite "RFC 7693 BLAKE2b (al)" {
     test "BLAKE2b-512 matches official RFC 7693 test vector for empty input" {
         var empty = Span<u8>(capacity: 1)
         var digest = Span<u8>(capacity: 64)
-        Blake2b.hash(empty, count: 0, &digest, digestLength: 64)
+        Blake2b.hash(empty[0..0], &digest, digestLength: 64)
         // RFC 7693 BLAKE2b-512("") = 786a02f742015903...fe9be2ce
         expect(digest[0] == 0x78)
         expect(digest[1] == 0x6A)
@@ -176,7 +171,7 @@ suite "RFC 7693 BLAKE2b (al)" {
     test "BLAKE2b-512 matches official RFC 7693 test vector for 'abc'" {
         let msg: Span<u8> = "abc"
         var digest = Span<u8>(capacity: 64)
-        Blake2b.hash(msg, count: 3, &digest, digestLength: 64)
+        Blake2b.hash(msg, &digest, digestLength: 64)
         // RFC 7693 BLAKE2b-512("abc") = ba80a53f981c4d0d...d4009923
         var st = Span<u64>(capacity: 8)
         var blk = Span<u64>(capacity: 16)

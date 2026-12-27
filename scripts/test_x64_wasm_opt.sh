@@ -149,7 +149,7 @@ pub fun test_json_scan_and_parse() -> u64 {
     let mask: u64 = JsonBitmaskScanner.scanBitmask64(padded, salt: 0)
     var tape = Span<u64>(stack: 64)
     var st = Span<u32>(stack: 32)
-    let res: u64 = JSONTape.parse(doc, length: doc.count, &tape, &st, maxDepth: 16)
+    let res: u64 = JSONTape.parse(doc, &tape, &st, maxDepth: 16)
     let status: u64 = res >> 32
     let cnt: u64 = res & 0xFFFF_FFFF
     if status != 0 || mask == 0 { return 0 }
@@ -204,7 +204,7 @@ pub fun test_chacha20_sunscreen(_ part: u32) -> u64 {
     nonce[7] = 0x4A
     let pt: Span<u8> = "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it."
     var ct = Span<u8>(stack: 114)
-    ChaCha20.xorStreamSimd(key, counter: 1, nonce, pt, len: 114, &ct)
+    ChaCha20.xorStreamSimd(key, counter: 1, nonce, pt, &ct)
     let base: usize = part == 0 ? 0 : 106
     var word: u64 = 0
     for i in 0..8 {
@@ -217,7 +217,7 @@ pub fun test_chacha20_sunscreen(_ part: u32) -> u64 {
 pub fun test_sha512_abc(_ part: u32) -> u64 {
     let msg: Span<u8> = "abc"
     var d = Span<u8>(stack: 64)
-    SHA512.hash(msg, len: 3, &d)
+    SHA512.hash(msg, &d)
     let base: usize = part == 0 ? 0 : 56
     var word: u64 = 0
     for i in 0..8 {
@@ -228,8 +228,8 @@ pub fun test_sha512_abc(_ part: u32) -> u64 {
 EOF
 
 echo "[x64-wasm] 1/4: compiling harness to --target x86_64 -O3 & --target wasm32 -O3"
-"$AL" build-obj --auto --target x86_64 -O3 "$TMP/harness.al" -o "$TMP/harness_x64.o" >/dev/null
-"$AL" build-obj --auto --target wasm32 -O3 "$TMP/harness.al" -o "$TMP/harness_wasm.o" >/dev/null
+"$AL" build --emit=obj --auto --target x86_64 -O3 "$TMP/harness.al" -o "$TMP/harness_x64.o" >/dev/null
+"$AL" build --emit=obj --auto --target wasm32 -O3 "$TMP/harness.al" -o "$TMP/harness_wasm.o" >/dev/null
 echo "  ok: compiled x86_64 ($(wc -c < "$TMP/harness_x64.o" | tr -d ' ') B) & wasm32 ($(wc -c < "$TMP/harness_wasm.o" | tr -d ' ') B)"
 
 echo "[x64-wasm] 2/4: verifying x86_64 hardware SIMD instructions via llvm-objdump"

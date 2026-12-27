@@ -174,7 +174,7 @@ pub struct AlBenchInterleaved: Sendable {
                 let tail: Span<u8> = " | vs_base=\(cmp.speedup, fixed: 2)× [\(cmp.ci95Low, fixed: 2)..\(cmp.ci95High, fixed: 2)] (\(tag))"
                 sb.appendBytes(tail)
             }
-            sb.appendByte('\n')
+            sb.append('\n')
         }
     }
 

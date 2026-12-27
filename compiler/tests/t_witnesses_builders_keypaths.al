@@ -20,7 +20,7 @@ mod compiler.tests.t_witnesses_builders_keypaths
 pub fun cstrLen(_ s: Str) -> i64 {
     let sp: *u8 = s
     var n: usize = 0
-    for sp[n] != 0 limit 64 {
+    while sp[n] != 0 limit 64 {
         n +%= 1
     }
     n as i64

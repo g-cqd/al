@@ -40,8 +40,8 @@ suite "Wave 45: SARIF 2.1.0, al lsp 2.0 DiagBag & Idempotent al fix (t817)" {
         expect(sliceContains(sarif, hayLen: n1, b"counterexample { a = 0 }"))
         expect(sliceContains(sarif, hayLen: n1, b"\"startLine\":2"))
 
-        // 2. Ungated target(macos) call -> E0419 at line 4
-        let tgtSrc: Span<u8> = b"mod t\ntarget(macos)\nnative fun kqueue() -> i32\npub fun openQ() -> i32 { kqueue() }\n"
+        // 2. Ungated @target(macos) call -> E0419 at line 4
+        let tgtSrc: Span<u8> = b"mod t\n@target(macos)\nextern \"C\" fun kqueue() -> i32\npub fun openQ() -> i32 { kqueue() }\n"
         let n2: usize = DriverLsp.renderSourceSarif(b"src/tgt.al", tgtSrc, isVerify: false, &sarif)
         expect(sliceContains(sarif, hayLen: n2, b"\"ruleId\":\"E0419\""))
         expect(sliceContains(sarif, hayLen: n2, b"\"startLine\":4"))

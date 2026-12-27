@@ -344,7 +344,7 @@ suite "std.encoding.protobuf.codable — Zero-index ProtoStream & single-pass Pr
         expect(enc.putSInt64(&buf, field: 2, i64Min))
         expect(enc.putBool(&buf, field: 3, true))
         expect(ProtoStream.putF64(&enc, &buf, field: 4, -3.5))
-        expect(ProtoStream.putSubstring(&enc, &buf, field: 5, Substring.fromSpan(b"hello-pb")))
+        expect(ProtoStream.putSubstring(&enc, &buf, field: 5, Substring(b"hello-pb")))
         expect(!enc.overflowed)
 
         // 1. Zero-index streaming decode

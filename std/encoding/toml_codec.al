@@ -172,7 +172,7 @@ pub struct TOMLDecoder: Sendable {
     /// Creates a decoder scoped to `[name]`.
     pub static fun section(_ name: Span<u8>) -> TOMLDecoder
     spec { effects no_alloc, no_recursion } {
-        TOMLDecoder(targetSection: Substring.fromSpan(name))
+        TOMLDecoder(targetSection: Substring(name))
     }
 
     /// Returns `true` iff `e`'s key equals `key` (stripping outer quotes if quoted).

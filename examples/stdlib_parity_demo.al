@@ -77,8 +77,8 @@ pub struct StdlibParityChecks: Sendable {
         meta[0] = 0
         meta[1] = 0
         let k: Span<u8> = "token"
-        let id0: u32 = StringInterner.intern(&pool, &entries, &buckets, &meta, k, length: k.count)
-        let id1: u32 = StringInterner.intern(&pool, &entries, &buckets, &meta, k, length: k.count)
+        let id0: u32 = StringInterner.intern(&pool, &entries, &buckets, &meta, k)
+        let id1: u32 = StringInterner.intern(&pool, &entries, &buckets, &meta, k)
 
         let foldOk: bool = UnicodeCaseFold.foldScalar(0x212A) == UnicodeCaseFold.foldScalar('K' as u32)
 

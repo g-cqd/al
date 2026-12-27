@@ -13,15 +13,31 @@ use compiler.driver.al_fs
 use compiler.driver.al_llvm
 use compiler.parser.cursor
 
-extern "C" fun dlsym(_ handle: Str, _ symbol: Str) -> Str
-extern "C" fun getenv(_ name: Str) -> Str
-extern "C" fun sysconf(_ name: i32) -> i64
-extern "C" fun pthread_create(_ threadOut: Str, _ attr: Str, _ startRoutine: Str, _ arg: Str) -> i32
-extern "C" fun pthread_join(_ thread: u64, _ retvalOut: Str) -> i32
-extern "C" fun mkdir(_ path: Str, _ mode: i32) -> i32
+extern "C" {
+    fun dlsym(_ handle: Str, _ symbol: Str) -> Str
+    fun getenv(_ name: Str) -> Str
+    fun sysconf(_ name: i32) -> i64
+    fun pthread_attr_init(_ attr: Str) -> i32
+    fun pthread_attr_setstacksize(_ attr: Str, _ stackSize: usize) -> i32
+    fun pthread_attr_destroy(_ attr: Str) -> i32
+    fun pthread_create(_ threadOut: Str, _ attr: Str, _ startRoutine: Str, _ arg: Str) -> i32
+    fun pthread_join(_ thread: u64, _ retvalOut: Str) -> i32
+    fun mkdir(_ path: Str, _ mode: i32) -> i32
+}
 
 /// `al` multi-core parallel shard & per-module incremental compiler with SHA-256 verified `.o` cache.
 pub struct DriverPar {
+    /// Worker pthread stack size (`8 MiB`), preventing macOS's `512 KiB` default stack overflow inside `libLLVM` register allocation.
+    pub static fun workerStackBytes() -> usize spec { effects no_alloc, no_recursion } { 8_388_608 }
+
+    private static fun spawnWorkerPthread(_ threadOut: Str, _ startFn: Str, _ arg: Str) -> i32 {
+        var attr = Span<u8>(stack: 128)
+        let attrOk: bool = pthread_attr_init(attr.ptr) == 0
+        let setOk: bool = attrOk && pthread_attr_setstacksize(attr.ptr, DriverPar.workerStackBytes()) == 0
+        let rc: i32 = pthread_create(threadOut, setOk ? attr.ptr : (0 as Str), startFn, arg)
+        if attrOk { let _da: i32 = pthread_attr_destroy(attr.ptr) }
+        rc
+    }
     /// POSIX pthread worker compiling all missed units `m` where `m % numWorkers == workerId`,
     /// reusing ONE pre-loaded `api` table and ONE `LLVMContext` across all assigned units.
     pub static fun shardWorker(_ argPtr: Str) -> Str {
@@ -61,21 +77,17 @@ pub struct DriverPar {
             cfg[1] = unitMeta[ub] as u32
             cfg[2] = unitMeta[ub +% 1] as u32
             cfg[3] = u == 0 ? 1 : 2
-            let modVal: u64 = hasBe ? DriverLlvm.buildShardModuleWithApi(api, ctx: ctx, cfg, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta) : 0
+            let modVal: u64 = hasBe ? DriverLlvm.buildShardModuleWithApi(api, wCtx, ctx: ctx, cfg, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta) : 0
             var rc: i32 = 21
             if modVal != 0 {
                 let outObj: Str = unitMeta[ub +% 2]
                 rc = DriverLlvm.emitModToObjWithBackend(lib, wCtx, modVal: modVal, optLevel: optLevel, outObj)
                 let _dm: u64 = unsafe { UnsafeRawBuffer.call1(dispMod, modVal) }
-                if rc == 0 && hasCache {
-                    let _ws: bool = DriverCache.writeObjectSidecar(outObj)
-                }
+                if rc == 0 && hasCache { let _ws: bool = DriverCache.writeObjectSidecar(outObj) }
             }
             unitMeta[ub +% 3] = rc == 0 ? 2 : (((rc as u64) +% 100) << 1)
         }
-        if hasBe {
-            DriverLlvm.disposeWorkerBackend(lib, wCtx)
-        }
+        if hasBe { DriverLlvm.disposeWorkerBackend(lib, wCtx) }
         let _dc: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMContextDispose"), ctx) }
         0 as Str
     }
@@ -225,7 +237,6 @@ pub struct DriverPar {
         _ sharedPtrs: Span<u64>, unitMetaAddr: u64, apiAddr: u64, _ workerFn: Str,
         tasks: inout Span<u64>, threads: inout Span<u64>
     ) {
-        let nullPtr: Str = 0
         for w in 0..numWorkers {
             let b: usize = w *% 16
             tasks[b] = libAddr
@@ -235,16 +246,14 @@ pub struct DriverPar {
             tasks[b +% 4] = numUnits as u64
             tasks[b +% 5] = optLevel as u64
             tasks[b +% 6] = totalTests as u64
-            for j in 0..7 {
-                tasks[b +% 7 +% j] = sharedPtrs[j]
-            }
+            for j in 0..7 { tasks[b +% 7 +% j] = sharedPtrs[j] }
             tasks[b +% 14] = unitMetaAddr
             tasks[b +% 15] = apiAddr
             threads[w] = 0
             if w > 0 {
                 let tSlice: Span<u64> = tasks[b..(b +% 16)]
                 let thSlice: Span<u64> = threads[w..(w +% 1)]
-                if pthread_create(thSlice.ptr, nullPtr, workerFn, tSlice.ptr) != 0 {
+                if DriverPar.spawnWorkerPthread(thSlice.ptr, workerFn, tSlice.ptr) != 0 {
                     threads[w] = 0
                     let _fi: Str = DriverPar.shardWorker(tSlice.ptr)
                 }
@@ -307,10 +316,7 @@ pub struct DriverPar {
         if modeCode != 6 && modeCode != 7 && modeCode != 8 && modeCode != 9 { return }
         let rtldDefault: u64 = Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE
         let preFn: Str = dlsym(rtldDefault as Str, "alLlvmPreloadWorker")
-        if preFn as u64 != 0 {
-            let nullPtr: Str = 0
-            if pthread_create(preThread.ptr, nullPtr, preFn, preBuf.ptr) != 0 { preThread[0] = 0 }
-        }
+        if preFn as u64 != 0 && DriverPar.spawnWorkerPthread(preThread.ptr, preFn, preBuf.ptr) != 0 { preThread[0] = 0 }
     }
 
     /// Joins the background LLVM preload thread (idempotent).
@@ -362,12 +368,7 @@ pub struct DriverPar {
         DriverPar.initWorkerTasks(numWorkers: numWorkers, libAddr: lib as u64, fileCount: fileCount, numUnits: numUnits, optLevel: optLevel, totalTests: packedTests, sharedPtrs, unitMetaAddr: unitMeta.rawPtr as u64, apiAddr: api.rawPtr as u64, workerFn, &tasks, &threads)
         let t0: Span<u64> = tasks[0..16]
         let _w0: Str = DriverPar.shardWorker(t0.ptr)
-        let nullPtr: Str = 0
-        for w in 1..numWorkers {
-            if threads[w] != 0 {
-                let _pj: i32 = pthread_join(threads[w], nullPtr)
-            }
-        }
+        for w in 1..numWorkers { if threads[w] != 0 { let _pj: i32 = pthread_join(threads[w], 0 as Str) } }
         DriverPar.collectUnitResults(numUnits: numUnits, unitMeta)
     }
 
@@ -383,31 +384,19 @@ pub struct DriverPar {
         _ manifestH: Span<u64>, _ objPtrs: Span<u64>, _ outExe: Str
     ) -> i32 {
         var mHex = Span<u8>(stack: 64)
-        if hasCache {
-            DriverPar.formatManifestHex(manifestH, &mHex)
-        }
+        if hasCache { DriverPar.formatManifestHex(manifestH, &mHex) }
         let skipLink: bool = anyErr == 0 && hasCache && misses == 0 && DriverCache.verifyExeManifest(outExe, mHex)
         let lrc: i32 = anyErr != 0 ? anyErr : (skipLink ? 0 : DriverLlvm.linkMachOMultiWithFlags(objPtrs, objCount: numUnits, outExe, linkFlags: linkFlags))
-        if hasCache && lrc == 0 && !skipLink {
-            let _wm: bool = DriverCache.writeExeManifest(outExe, mHex)
-        }
-        if !hasCache {
-            for u in 0..numUnits {
-                let _u: i32 = unlink(objPtrs[u] as Str)
-            }
-        }
+        if hasCache && lrc == 0 && !skipLink { let _wm: bool = DriverCache.writeExeManifest(outExe, mHex) }
+        if !hasCache { for u in 0..numUnits { let _u: i32 = unlink(objPtrs[u] as Str) } }
         lrc
     }
 
     private static fun resolvePreloadedBuf(_ fileMeta: Span<u32>, misses: usize) -> u64 {
-        if misses == 0 || fileMeta.count < 32_782 {
-            return 0
-        }
+        if misses == 0 || fileMeta.count < 32_782 { return 0 }
         let preBufIn: u64 = (fileMeta[32_778] as u64) | ((fileMeta[32_779] as u64) << 32)
         let preThIn: u64 = (fileMeta[32_780] as u64) | ((fileMeta[32_781] as u64) << 32)
-        if preBufIn == 0 || preThIn == 0 {
-            return 0
-        }
+        if preBufIn == 0 || preThIn == 0 { return 0 }
         var ptSp: Span<u64> = unsafe { Span(preThIn as *u64, count: 1) }
         let pbSp: Span<u64> = unsafe { Span(preBufIn as *u64, count: 124) }
         let _jp: u64 = DriverPar.finishLlvmPreload(&ptSp, pbSp)

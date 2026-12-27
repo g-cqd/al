@@ -124,7 +124,7 @@ pub struct Ed25519: Sendable {
     pub static fun publicKey(_ seed: Span<u8>, out: inout Span<u8>)
     spec { effects constant_time, no_alloc, no_recursion; requires seed.count >= 32 && out.count >= 32 } {
         var h = Span<u8>(stack: 64)
-        SHA512.hash(seed, len: 32, &h)
+        SHA512.hash(seed[0..32], &h)
         h[0] = h[0] & 248
         h[31] = (h[31] & 127) | 64
         var pubPt = Span<u64>(stack: 20)
@@ -141,7 +141,7 @@ pub struct Ed25519: Sendable {
     pub static fun sign(_ seed: Span<u8>, _ msg: Span<u8>, len msgLen: usize, sig: inout Span<u8>)
     spec { effects constant_time, no_alloc, no_recursion; requires seed.count >= 32 && msgLen <= msg.count && msgLen <= 1_000_000_000 && sig.count >= 64 } {
         var az = Span<u8>(stack: 64)
-        SHA512.hash(seed, len: 32, &az)
+        SHA512.hash(seed[0..32], &az)
         az[0] = az[0] & 248
         az[31] = (az[31] & 127) | 64
         var aPt = Span<u64>(stack: 20)

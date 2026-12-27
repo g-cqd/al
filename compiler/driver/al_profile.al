@@ -136,11 +136,12 @@ pub struct DriverProfileCli {
     private static fun collectAsmTelemetry(_ selfBin: Str, _ entryPath: Str, isAuto: bool, asmSt: inout Span<u32>) {
         var tmpBuf = Span<u8>(stack: 1024)
         let _tn: usize = DriverPaths.makeUniqueTmpPath("al_profile_", ".o", &tmpBuf)
-        var args = Span<u64>(stack: 10)
+        var args = Span<u64>(stack: 12)
         args[0] = selfBin as u64
-        args[1] = "build-obj" as u64
-        args[2] = "-O2" as u64
-        var idx: usize = 3
+        args[1] = "build" as u64
+        args[2] = "--emit=obj" as u64
+        args[3] = "-O2" as u64
+        var idx: usize = 4
         if isAuto {
             args[idx] = "--auto" as u64
             idx +%= 1

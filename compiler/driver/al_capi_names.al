@@ -8,14 +8,10 @@ use compiler.abi.wire
 use compiler.driver.al_capi_core
 use compiler.driver.al_capi_objc
 use compiler.driver.al_capi_rt
+use compiler.driver.al_capi_struct
 use compiler.driver.al_capi_synth
 use compiler.driver.al_fs
 use compiler.parser.cursor
-
-extern "C" {
-    fun dlopen(_ path: Str, _ mode: i32) -> Str
-    fun dlsym(_ handle: Str, _ symbol: Str) -> Str
-}
 
 /// `al` C-API type resolver, indirect call trampolines, and LLVM function name builder.
 pub struct DriverCapiNames {
@@ -291,16 +287,6 @@ pub struct DriverCapiNames {
         }
     }
 
-    private static fun llvmSym(_ name: Str) -> u64 {
-        let rtldDef: u64 = Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE
-        var p: Str = dlsym(rtldDef as Str, name)
-        if (p as u64) == 0 && Target.os == .linux {
-            let h: Str = dlopen("libLLVM.so", 5)
-            if (h as u64) != 0 { p = dlsym(h, name) }
-        }
-        p as u64
-    }
-
     private static fun tokMatchesBytes(_ src: Span<u8>, _ tok: u64, _ pat: Span<u8>) -> bool {
         let len: usize = tokenLength(tok)
         if len != pat.count { return false }
@@ -424,7 +410,7 @@ pub struct DriverCapiNames {
     private static fun isWasmExportCandidate(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ fname: Span<u8>, flags: u32, ownerTok: u32, nameTok: u32, pCnt: usize) -> bool {
         if !DriverCapiNames.hasValidWasmMeta(ct, flags: flags, ownerTok: ownerTok, nameTok: nameTok, pCnt: pCnt) { return false }
         if api.count < 106 || api[105] == 0 || (DriverCapiNames.c1(api[105], fnVal) & 0xFFFF_FFFF) == 8 { return false }
-        let getUse: u64 = DriverCapiNames.llvmSym("LLVMGetFirstUse")
+        let getUse: u64 = DriverCapiStruct.llvmSym("LLVMGetFirstUse")
         if getUse != 0 && DriverCapiNames.c1(getUse, fnVal) != 0 { return false }
         !DriverCapiNames.isMainName(fname, len: DriverFS.strLength(fname.ptr)) && !DriverFS.strEquals(fname.ptr, "__al_jit_user_main")
     }
@@ -437,8 +423,8 @@ pub struct DriverCapiNames {
     }
 
     private static fun emitWasm32ShimFn(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ fname: Span<u8>, _ pKinds: Span<u32>, pCnt: usize, retKind: u32, retTyId: u32) {
-        let setNm: u64 = DriverCapiNames.llvmSym("LLVMSetValueName2")
-        let getPT: u64 = DriverCapiNames.llvmSym("LLVMGetParamTypes")
+        let setNm: u64 = DriverCapiStruct.llvmSym("LLVMSetValueName2")
+        let getPT: u64 = DriverCapiStruct.llvmSym("LLVMGetParamTypes")
         if setNm == 0 || getPT == 0 { return }
         let innerTy: u64 = DriverCapiNames.c1(api[12], fnVal)
         let retIsI64: bool = retKind != 0 && DriverCapiNames.tyOf(ct, retTyId) == ct[5]
@@ -463,8 +449,10 @@ pub struct DriverCapiNames {
         DriverCapiNames.emitWasm32ShimFn(api, ct, fnVal: fnVal, fname, pKinds, pCnt: pCnt, retKind: retKind[0], retTyId: retTyId)
     }
 
-    /// Resolves `__al_w32_<cname>` when `wasm32` (`ct[43] != 0`) already shimmed an earlier file's top-level function.
+    /// Resolves `__al_cabi_<cname>` or `__al_w32_<cname>` when an earlier file shimmed an exported function.
     pub static fun lookupWasmInnerCallee(_ api: Span<u64>, _ ct: Span<u64>, _ cname: Span<u8>) -> u64 {
+        let cex: u64 = DriverCapiStruct.lookupCAbiInnerCallee(api, ct, cname)
+        if cex != 0 { return cex }
         if ct.count < 44 || ct[43] == 0 { return 0 }
         var wname = Span<u8>(stack: 224)
         let p0: usize = DriverFS.copyStr("__al_w32_", &wname, at: 0)
@@ -472,10 +460,9 @@ pub struct DriverCapiNames {
         DriverCapiNames.c2(api[11], ct[18], wname.rawPtr as u64)
     }
 
-    /// Emits deferred `wasm32` `i32`-ABI export shims for externally-visible `@export` `usize`/`isize` functions
-    /// AFTER all function bodies in the file have already resolved direct calls to internal 64-bit definitions.
+    /// Emits deferred C-ABI POD value-struct shims (`@export("C")`) and `wasm32` `i32`-ABI export shims.
     pub static fun emitFileWasm32Shims(_ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>, renameMain: bool) {
-        if ct.count < 44 || ct[43] == 0 { return }
+        let doWasm: bool = ct.count >= 44 && ct[43] != 0
         var pos: usize = 0
         var fname = Span<u8>(stack: 192)
         while pos +% 5 <= bin.count limit 4096 {
@@ -485,13 +472,18 @@ pub struct DriverCapiNames {
             if (w0 & 0xFFFF) != 0xA1F0 { break }
             let flags = ((w0 >> 16) & 0xFFFF) as u32
             let pCnt = ((w0 >> 40) & 0xFF) as usize
-            let hdrW: usize = pCnt > 16 ? 6 : 5
             if (flags & 4) == 0 {
-                DriverCapiNames.buildFnName(src, toks, flags: flags, testId: ((w0 >> 48) & 0xFFFF) as u32, ownerTok: (w1 & 0xFFFF_FFFF) as u32, nameTok: (w1 >> 32) as u32, renameMain: renameMain, &fname)
+                let ot = (w1 & 0xFFFF_FFFF) as u32
+                let nt = (w1 >> 32) as u32
+                let rId = ((w0 >> 32) & 0xFF) as u32
+                DriverCapiNames.buildFnName(src, toks, flags: flags, testId: ((w0 >> 48) & 0xFFFF) as u32, ownerTok: ot, nameTok: nt, renameMain: renameMain, &fname)
                 let fnVal: u64 = DriverCapiNames.c2(api[11], ct[18], fname.rawPtr as u64)
-                if fnVal != 0 { DriverCapiNames.maybeEmitWasm32ExportShim(api, ct, src, toks, fnVal: fnVal, fname, flags: flags, ownerTok: (w1 & 0xFFFF_FFFF) as u32, nameTok: (w1 >> 32) as u32, retTyId: ((w0 >> 32) & 0xFF) as u32, pCnt: pCnt) }
+                if fnVal != 0 {
+                    DriverCapiStruct.maybeEmitCAbiStructShim(api, ct, src, toks, fnVal: fnVal, fname, flags: flags, ownerTok: ot, nameTok: nt, retTyId: rId, retTy: DriverCapiNames.tyOf(ct, rId), pCnt: pCnt)
+                    if doWasm { DriverCapiNames.maybeEmitWasm32ExportShim(api, ct, src, toks, fnVal: fnVal, fname, flags: flags, ownerTok: ot, nameTok: nt, retTyId: rId, pCnt: pCnt) }
+                }
             }
-            pos = pos +% hdrW +% ((w2 & 0xFFFF_FFFF) as usize) *% 2 +% ((((w2 >> 32) as usize) +% 1) / 2)
+            pos = pos +% (pCnt > 16 ? 6 : 5) +% ((w2 & 0xFFFF_FFFF) as usize) *% 2 +% ((((w2 >> 32) as usize) +% 1) / 2)
         }
     }
 }

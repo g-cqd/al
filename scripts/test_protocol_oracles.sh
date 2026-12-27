@@ -63,10 +63,12 @@ use al.std.core.bytes
 use al.std.encoding.scalar_codec
 use al.std.intrinsics.simd
 
-native fun al_oracle_strtod_ok(_ s: Str) -> i32
-native fun al_oracle_strtod_bits(_ s: Str) -> u64
-native fun al_oracle_strtof_ok(_ s: Str) -> i32
-native fun al_oracle_strtof_bits(_ s: Str) -> u32
+extern "C" {
+    fun al_oracle_strtod_ok(_ s: Str) -> i32
+    fun al_oracle_strtod_bits(_ s: Str) -> u64
+    fun al_oracle_strtof_ok(_ s: Str) -> i32
+    fun al_oracle_strtof_bits(_ s: Str) -> u32
+}
 
 fun checkF64(_ lit: Span<u8>, _ cstr: Str) -> bool {
     let okC: i32 = al_oracle_strtod_ok(cstr)
@@ -167,7 +169,7 @@ fun main() -> i32 {
     0
 }
 EOF
-"$AL" build-obj --auto "$TMP/scalar_oracle.al" -o "$TMP/scalar_oracle.o"
+"$AL" build --emit=obj --auto "$TMP/scalar_oracle.al" -o "$TMP/scalar_oracle.o"
 cc "$TMP/scalar_oracle.o" "$TMP/c_oracle.o" -lm -o "$TMP/scalar_oracle"
 "$TMP/scalar_oracle"
 echo "  PASS: ScalarCodec 0-ULP vs C11 strtod/strtof (16 edge vectors + 3 non-finite + 64 seeded cases)"
@@ -184,7 +186,7 @@ test "RFC 9535 JSONPath core vectors & DoS step-bound rejection" {
     let doc: Span<u8> = #"{"store":{"book":[{"title":"A","price":5},{"title":"B","price":15}]}}"#
     var tape = Span<u64>(stack: 64)
     var stack = Span<u32>(stack: 16)
-    let pRes: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 8)
+    let pRes: u64 = JSONTape.parse(doc, &tape, &stack, maxDepth: 8)
     expect((pRes >> 32) == JSONStatus.ok)
     var scratch = Span<u8>(stack: 128)
     var matches = Span<u32>(stack: 32)

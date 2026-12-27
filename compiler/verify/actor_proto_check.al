@@ -332,7 +332,7 @@ pub struct ActorProtoCheck {
         (len >= 6 && ActorProtoCheck.hasPrefixAt(src, off: off, b"AlAny")) || (len >= 9 && ActorProtoCheck.hasPrefixAt(src, off: off, b"AlRefAny"))
     }
     /// CT-6 / BSOTA-21 hard compile-time ban: returns `1` iff a `constant_time` function (`funAux & 1024 != 0`)
-    /// accepts an existential (`&any P`, `inout any P`, `AlRefAnyP`, `AlAnyP`), preventing indirect-branch BTB side channels!
+    /// accepts an existential (`any P`, `inout any P`, `AlRefAnyP`, `AlAnyP`), preventing indirect-branch BTB side channels!
     pub static fun checkConstantTimeExistentialBan(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32) -> u32
     spec { effects no_alloc, no_recursion } {
         if functionNode == 0 || AstArena.nodeKind(ast, functionNode) != AstKind.funDeclaration { return 0 }

@@ -1,13 +1,12 @@
-/// E2E Regression Suite — BSOTA-17 Phase 1 Composable `target(<predicates>)` Syntax (`t746`).
+/// E2E Regression Suite — Canonical Pillar-2 `@target(<predicates>)` Syntax & Legacy Rejection (`t746`, `t863`).
 ///
 /// Exercises:
-/// 1. `target(posix)` / `target(macos)` on `extern "C" { ... }` blocks,
-/// 2. `target(linux)` / `target(darwin)` on `native fun` declarations,
-/// 3. Composable multi-predicate `target(arm64, macos)`, `target(riscv64, rvv)`, `target(x86_64, linux)`,
-///    and legacy `target(scalar|neon|avx2|avx512|simd)` multi-versioning on free `fun` and struct methods,
-/// 4. `target(arm64)`, `target(macos, ptr64)`, and `target(riscv64, rvv)` on `test "..."` blocks,
-/// 5. Direct parser & `LlvmBinPack` verification of predicate matching, unknown-predicate fail-closing,
-///    and `0xA1F0` binary IR ABI preservation.
+/// 1. `@target(posix)` / `@target(macos)` on `extern "C" { ... }` blocks and `@target(linux) extern "C" fun`,
+/// 2. Composable multi-predicate `@target(arm64, macos)`, `@target(riscv64, rvv)`, `@target(x86_64, linux)`,
+///    and `@target(scalar|neon|avx2|avx512|simd)` multi-versioning on free `fun` and struct methods,
+/// 3. `@target(arm64)`, `@target(macos, ptr64)`, and `@target(riscv64, rvv)` on `test "..."` blocks,
+/// 4. Direct parser & `LlvmBinPack` verification + fail-closed rejection of retired legacy
+///    `native fun`, bare `target(...)`, and bare `packed struct` syntax (`BSOTA-35` `t863`).
 proven mod compiler.tests.t_target_attr_syntax
 
 use compiler.ast.arena
@@ -15,74 +14,74 @@ use compiler.ast.parse_mod
 use compiler.emit.llvm_bin_pack
 use compiler.lexer.lexer
 
-target(posix)
+@target(posix)
 extern "C" {
     pub fun getpid() -> i32
 }
 
-target(macos)
+@target(macos)
 extern "C" {
     pub fun getppid() -> i32
 }
 
-target(linux)
-native fun al_linux_only_probe(_ flags: u32) -> i64
+@target(linux)
+extern "C" fun al_linux_only_probe(_ flags: u32) -> i64
 
-target(scalar)
+@target(scalar)
 pub fun mixMulti(_ a: u64, _ b: u64) -> u64
 spec { effects no_alloc, no_recursion } {
     (a ^ b) +% 1
 }
 
-target(neon)
+@target(neon)
 pub fun mixMulti(_ a: u64, _ b: u64) -> u64
 spec { effects no_alloc, no_recursion } {
     (a ^ b) +% 1
 }
 
-target(avx2)
+@target(avx2)
 pub fun mixMulti(_ a: u64, _ b: u64) -> u64
 spec { effects no_alloc, no_recursion } {
     (a ^ b) +% 1
 }
 
-target(arm64, macos)
+@target(arm64, macos)
 pub fun arm64MacHelper(_ x: u64) -> u64
 spec { effects no_alloc, no_recursion } {
     x *% 3 +% 7
 }
 
-target(riscv64, rvv)
+@target(riscv64, rvv)
 pub fun riscvRvvOnlyHelper(_ x: u64) -> u64
 spec { effects no_alloc, no_recursion } {
     x *% 5 +% 1
 }
 
 pub struct MultiArchOps {
-    pub target(scalar) static fun tag(_ x: u64) -> u64
+    pub @target(scalar) static fun tag(_ x: u64) -> u64
     spec { effects no_alloc, no_recursion } {
         x ^ 0xA5A5
     }
 
-    pub target(neon) static fun tag(_ x: u64) -> u64
+    pub @target(neon) static fun tag(_ x: u64) -> u64
     spec { effects no_alloc, no_recursion } {
         x ^ 0xA5A5
     }
 
-    pub target(arm64, ptr64) static fun macTag(_ x: u64) -> u64
+    pub @target(arm64, ptr64) static fun macTag(_ x: u64) -> u64
     spec { effects no_alloc, no_recursion } {
         x +% 42
     }
 }
 
-target(arm64)
-test "t746: target(arm64) test executes on ARM64 host" {
+@target(arm64)
+test "t746: @target(arm64) test executes on ARM64 host" {
     expect(mixMulti(10, 3) == 10)
     expect(MultiArchOps.tag(0xFF) == (0xFF ^ 0xA5A5))
 }
 
-target(macos, ptr64)
-test "t746: composable target(macos, ptr64) test executes with extern and multi-pred fun" {
+@target(macos, ptr64)
+test "t746: composable @target(macos, ptr64) test executes with extern and multi-pred fun" {
     let pid: i32 = getpid()
     let ppid: i32 = getppid()
     expect(pid > 0 && ppid > 0)
@@ -90,32 +89,47 @@ test "t746: composable target(macos, ptr64) test executes with extern and multi-
     expect(MultiArchOps.macTag(8) == 50)
 }
 
-target(riscv64, rvv)
-test "t746: target(riscv64, rvv) test is skipped cleanly on non-RVV host" {
+@target(riscv64, rvv)
+test "t746: @target(riscv64, rvv) test is skipped cleanly on non-RVV host" {
     expect(false)
 }
 
-test "t746: parser & LlvmBinPack validate composable target(...) syntax and fail closed on unknown predicates" {
-    let okSrc: Span<u8> = b"mod m\ntarget(posix) extern \"C\" { fun f() -> i32 }\ntarget(linux) native fun g() -> i64\ntarget(arm64, macos) pub fun h() -> i32 { 1 }\ntarget(riscv64, rvv) test \"rvv\" { expect(true) }\n"
+test "t746/t863: parser & LlvmBinPack validate @target(...) and reject retired native fun, bare target(...), and bare packed struct" {
+    let okSrc: Span<u8> = b"mod m\n@target(posix) extern \"C\" { fun f() -> i32 }\n@target(linux) extern \"C\" fun g() -> i64\n@target(arm64, macos) pub fun h() -> i32 { 1 }\n@target(riscv64, rvv) test \"rvv\" { expect(true) }\n"
     var toks = Span<u64>(stack: 128)
     var scr = Span<u8>(stack: 16)
     let tn: usize = lexTokenize(okSrc, &toks, &scr)
     var ast = Span<u32>(stack: 512)
     var extra = Span<u32>(stack: 256)
-    var st = Span<u32>(stack: 8)
+    var st = Span<u32>(stack: 16)
     let root: u32 = AstModParser.parseModule(okSrc, toks[0..tn], &ast, &extra, &st)
     expect(st[3] == 0 && AstArena.nodeB(ast, root) == 4)
 
-    // Unknown predicate inside target(...) MUST fail closed (st[3] != 0)
-    let badSrc: Span<u8> = b"mod m\ntarget(bogus_isa) pub fun bad() -> i32 { 0 }\n"
+    // Unknown predicate inside @target(...) MUST fail closed (st[3] != 0)
+    let badSrc: Span<u8> = b"mod m\n@target(bogus_isa) pub fun bad() -> i32 { 0 }\n"
     let tn2: usize = lexTokenize(badSrc, &toks, &scr)
     let _r2: u32 = AstModParser.parseModule(badSrc, toks[0..tn2], &ast, &extra, &st)
     expect(st[3] != 0)
 
+    // Retired legacy grammar MUST fail closed (`BSOTA-35` G1-G3, `t863`)!
+    let legNative: Span<u8> = b"mod m\nnative fun old_c() -> i32\n"
+    let tnN: usize = lexTokenize(legNative, &toks, &scr)
+    let _rN: u32 = AstModParser.parseModule(legNative, toks[0..tnN], &ast, &extra, &st)
+    expect(st[3] != 0)
+
+    let legTarget: Span<u8> = b"mod m\ntarget(macos) pub fun old_t() -> i32 { 1 }\n"
+    let tnT: usize = lexTokenize(legTarget, &toks, &scr)
+    let _rT: u32 = AstModParser.parseModule(legTarget, toks[0..tnT], &ast, &extra, &st)
+    expect(st[3] != 0)
+
+    let legPacked: Span<u8> = b"mod m\npub packed struct OldP { pub var x: u8 }\n"
+    let tnP: usize = lexTokenize(legPacked, &toks, &scr)
+    let _rP: u32 = AstModParser.parseModule(legPacked, toks[0..tnP], &ast, &extra, &st)
+    expect(st[3] != 0)
+
     // Predicate matching across host arm64-macos (0), x86_64-linux (1), wasm32 (2), riscv64-rvv (6 << 12)
-    let pSrc: Span<u8> = b"target(arm64, macos) fun a()\ntarget(riscv64, rvv) fun b()\ntarget(wasm32, ptr32) fun c()\n"
+    let pSrc: Span<u8> = b"@target(arm64, macos) fun a()\n@target(riscv64, rvv) fun b()\n@target(wasm32, ptr32) fun c()\n"
     let tn3: usize = lexTokenize(pSrc, &toks, &scr)
-    // Locate `a`, `b`, `c` name tokens directly
     var tokA: u32 = 0
     var tokB: u32 = 0
     var tokC: u32 = 0

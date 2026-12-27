@@ -78,17 +78,17 @@ done
 
 echo ""
 echo "--- 2. Mandatory CT-6 Secret Firewall & Soundness Invariants ---"
-(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/01_bounds_nuw_ct6.al" -o "$TMP/01.ll" >/dev/null 2>&1)
-(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/02_span_effects_attrs.al" -o "$TMP/02.ll" >/dev/null 2>&1)
-(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/03_highwater_bounds.al" -o "$TMP/03.ll" >/dev/null 2>&1)
-(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/04_compact_struct_abi.al" -o "$TMP/04.ll" >/dev/null 2>&1)
-(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/05_register_throws_abi.al" -o "$TMP/05.ll" >/dev/null 2>&1)
-(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/06_cold_preserve_most.al" -o "$TMP/06.ll" >/dev/null 2>&1)
-(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/07_invariant_niche_pack.al" -o "$TMP/07.ll" >/dev/null 2>&1)
-(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/08_narrow_barrett_div.al" -o "$TMP/08.ll" >/dev/null 2>&1)
-(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/09_assoc_monoid_4way.al" -o "$TMP/09.ll" >/dev/null 2>&1)
-(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/10_range_nsw_exact_freeze.al" -o "$TMP/10.ll" >/dev/null 2>&1)
-(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/13_egraph_peephole.al" -o "$TMP/13.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$ROOT/fixtures/verify/pco/01_bounds_nuw_ct6.al" -o "$TMP/01.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$ROOT/fixtures/verify/pco/02_span_effects_attrs.al" -o "$TMP/02.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$ROOT/fixtures/verify/pco/03_highwater_bounds.al" -o "$TMP/03.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$ROOT/fixtures/verify/pco/04_compact_struct_abi.al" -o "$TMP/04.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$ROOT/fixtures/verify/pco/05_register_throws_abi.al" -o "$TMP/05.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$ROOT/fixtures/verify/pco/06_cold_preserve_most.al" -o "$TMP/06.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$ROOT/fixtures/verify/pco/07_invariant_niche_pack.al" -o "$TMP/07.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$ROOT/fixtures/verify/pco/08_narrow_barrett_div.al" -o "$TMP/08.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$ROOT/fixtures/verify/pco/09_assoc_monoid_4way.al" -o "$TMP/09.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$ROOT/fixtures/verify/pco/10_range_nsw_exact_freeze.al" -o "$TMP/10.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$ROOT/fixtures/verify/pco/13_egraph_peephole.al" -o "$TMP/13.ll" >/dev/null 2>&1)
 
 sec_ir="$(extract_fn "$TMP/01.ll" "pcoSecretCtAdd")"
 if [[ -n "$sec_ir" ]] && ! printf '%s' "$sec_ir" | grep -qE 'add (nuw|nsw)|!range'; then
@@ -127,7 +127,7 @@ else
 fi
 
 # W3: high-water intra-block bounds coalescing (5 loads -> <= 1 trap branch in -O2 object)
-(cd "$ROOT" && "$AL_BIN" build-obj -O2 --auto "$ROOT/fixtures/verify/pco/03_highwater_bounds.al" -o "$TMP/03.o" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" build --emit=obj -O2 --auto "$ROOT/fixtures/verify/pco/03_highwater_bounds.al" -o "$TMP/03.o" >/dev/null 2>&1)
 OBJDUMP_BIN="$(command -v objdump || command -v llvm-objdump-18 || command -v llvm-objdump || true)"
 hw_branches=99
 if [[ -n "$OBJDUMP_BIN" ]]; then

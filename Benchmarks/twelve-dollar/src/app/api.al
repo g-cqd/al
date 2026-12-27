@@ -303,7 +303,7 @@ pub struct Api {
     ) -> u32 {
         var tape = Span<u64>(stack: 64)
         var stack = Span<u32>(stack: 16)
-        let pr: u64 = bodyLen > 0 ? JSONTape.parse(rx[bodyOff..(bodyOff + bodyLen)], length: bodyLen, &tape, &stack, maxDepth: 8) : ((JSONStatus.invalid as u64) << 32)
+        let pr: u64 = bodyLen > 0 ? JSONTape.parse(rx[bodyOff..(bodyOff + bodyLen)], &tape, &stack, maxDepth: 8) : ((JSONStatus.invalid as u64) << 32)
         if (pr >> 32) != JSONStatus.ok {
             return 1
         }

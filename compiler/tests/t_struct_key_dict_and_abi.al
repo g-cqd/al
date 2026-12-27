@@ -22,7 +22,8 @@ pub struct Vec4 {
     pub var d: i64
 }
 
-packed struct PackedHeader {
+@packed(le)
+struct PackedHeader {
     pub var magic: u32
     pub var flags: u16
     pub var kind: u8

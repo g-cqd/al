@@ -27,7 +27,7 @@ pub struct NetService {
     spec {
         effects no_alloc, no_recursion
     } {
-        Simd.clmul64(a, b)
+        Bits.clmul64(a, b)
     }
 }
 

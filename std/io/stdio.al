@@ -127,17 +127,11 @@ pub struct FDStream: Sendable {
         Target.pointerBits == 32 ? ((raw as i32) as i64) : raw
     }
 
-    /// Slice-first write of all bytes in `data` to `fd`, looping on partial writes and retrying `EINTR`.
-    pub static fun writeSpan(fd: i32, _ data: Span<u8>) -> bool
-    spec { effects io.stdio, no_alloc, no_recursion } {
-        FDStream.writeAll(fd: fd, data, len: data.count)
-    }
-
-    /// Writes ALL `len` bytes of `data[0..len)` to `fd`, looping on partial writes and retrying `EINTR`.
+    /// Writes ALL bytes of `data` to `fd`, looping on partial writes and retrying `EINTR`.
     /// Returns `true` iff every requested byte was written cleanly.
-    pub static fun writeAll(fd: i32, _ data: Span<u8>, len: usize) -> bool
+    pub static fun writeAll(fd: i32, _ data: Span<u8>) -> bool
     spec { effects io.stdio, no_alloc, no_recursion } {
-        let total: usize = len <= data.count ? len : data.count
+        let total: usize = data.count
         var written: usize = 0
         var retries: usize = 0
         while written < total && retries < 1_000_000 limit 1_000_000 {
@@ -243,7 +237,7 @@ pub struct BufWriter: Sendable {
             return true
         }
         cursor[0] = 0
-        FDStream.writeAll(fd: fd, buf, len: n)
+        FDStream.writeAll(fd: fd, buf[0..n])
     }
 
     /// Appends `data[0..len)` into `buf`, flushing to `fd` automatically whenever the buffer fills.
@@ -263,14 +257,14 @@ pub struct BufWriter: Sendable {
             return true
         }
         if buf.count == 0 {
-            return FDStream.writeAll(fd: fd, data, len: want)
+            return FDStream.writeAll(fd: fd, data[0..want])
         }
         if cursor[0] +% want > buf.count {
             if !BufWriter.flush(fd: fd, buf, &cursor) {
                 return false
             }
             if want >= buf.count {
-                return FDStream.writeAll(fd: fd, data, len: want)
+                return FDStream.writeAll(fd: fd, data[0..want])
             }
         }
         let pos: usize = cursor[0]
@@ -347,41 +341,43 @@ pub struct IO: Sendable {
     /// Writes `data[0..len)` to `stdout` (`fd 1`) safely with `EINTR` & short-write handling.
     pub static fun writeStdout(_ data: Span<u8>, len: usize) -> bool
     spec { effects io.stdio } {
-        FDStream.writeAll(fd: StandardFD.stdout, data, len: len)
+        let n: usize = len <= data.count ? len : data.count
+        FDStream.writeAll(fd: StandardFD.stdout, data[0..n])
     }
 
     /// Writes `data[0..len)` to `stderr` (`fd 2`) safely with `EINTR` & short-write handling.
     pub static fun writeStderr(_ data: Span<u8>, len: usize) -> bool
     spec { effects io.stdio } {
-        FDStream.writeAll(fd: StandardFD.stderr, data, len: len)
+        let n: usize = len <= data.count ? len : data.count
+        FDStream.writeAll(fd: StandardFD.stderr, data[0..n])
     }
 
     /// Prints `text` to `stdout` (`fd 1`) without a trailing newline.
     pub static fun print(_ text: Span<u8>)
     spec { effects io.stdio } {
-        let _ok: bool = FDStream.writeAll(fd: StandardFD.stdout, text, len: text.count)
+        let _ok: bool = FDStream.writeAll(fd: StandardFD.stdout, text)
     }
 
     /// Prints `text` followed by `'\n'` to `stdout` (`fd 1`).
     pub static fun println(_ text: Span<u8>)
     spec { effects io.stdio } {
-        let _a: bool = FDStream.writeAll(fd: StandardFD.stdout, text, len: text.count)
+        let _a: bool = FDStream.writeAll(fd: StandardFD.stdout, text)
         let nl: Span<u8> = "\n"
-        let _b: bool = FDStream.writeAll(fd: StandardFD.stdout, nl, len: 1)
+        let _b: bool = FDStream.writeAll(fd: StandardFD.stdout, nl)
     }
 
     /// Prints `text` to `stderr` (`fd 2`) without a trailing newline.
     pub static fun eprint(_ text: Span<u8>)
     spec { effects io.stdio } {
-        let _ok: bool = FDStream.writeAll(fd: StandardFD.stderr, text, len: text.count)
+        let _ok: bool = FDStream.writeAll(fd: StandardFD.stderr, text)
     }
 
     /// Prints `text` followed by `'\n'` to `stderr` (`fd 2`).
     pub static fun eprintln(_ text: Span<u8>)
     spec { effects io.stdio } {
-        let _a: bool = FDStream.writeAll(fd: StandardFD.stderr, text, len: text.count)
+        let _a: bool = FDStream.writeAll(fd: StandardFD.stderr, text)
         let nl: Span<u8> = "\n"
-        let _b: bool = FDStream.writeAll(fd: StandardFD.stderr, nl, len: 1)
+        let _b: bool = FDStream.writeAll(fd: StandardFD.stderr, nl)
     }
 
     /// Prints unsigned integer `value` in base-10 to `stdout` (`fd 1`) without a trailing newline.

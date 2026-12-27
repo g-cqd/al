@@ -86,7 +86,7 @@ pub struct DriverBuildExt {
 
     /// Returns `true` when `--target` value selects WebAssembly Component Model output (`wasm32-component`).
     pub static fun isWasmComponentTarget(_ val: Str) -> bool {
-        DriverFS.strEquals(val, "wasm32-component") || DriverFS.strEquals(val, "wasm-component")
+        DriverFS.strEquals(val, "wasm32-component")
     }
 
     /// Sets `flagWasmComponent` (`1`) on `curExt` when `val` targets `wasm32-component`.
@@ -94,9 +94,9 @@ pub struct DriverBuildExt {
         DriverBuildExt.isWasmComponentTarget(val) ? (curExt | 1) : curExt
     }
 
-    /// Returns `true` when `--target` value selects WebAssembly (`wasm32`, `wasm`, `wasm32-component`, `wasm-component`).
+    /// Returns `true` when `--target` value selects WebAssembly (`wasm32` or `wasm32-component`).
     pub static fun isAnyWasmTarget(_ val: Str) -> bool {
-        DriverFS.strEquals(val, "wasm32") || DriverFS.strEquals(val, "wasm") || DriverBuildExt.isWasmComponentTarget(val)
+        DriverFS.strEquals(val, "wasm32") || DriverBuildExt.isWasmComponentTarget(val)
     }
 
     /// Computes packed `bcur[10]` target metadata word from CLI `optFlags`.
@@ -460,7 +460,8 @@ pub struct DriverBuildExt {
 test "DriverBuildExt flag parsing, export filtering, and TPDE wasm32 -> component round-trip" {
     expect(DriverBuildExt.isExtFlag("--embed-manifest") && DriverBuildExt.isExtFlag("--timings") && DriverBuildExt.isExtFlag("--deep"))
     expect(!DriverBuildExt.isExtFlag("--unknown"))
-    expect(DriverBuildExt.isWasmComponentTarget("wasm32-component") && DriverBuildExt.isWasmComponentTarget("wasm-component"))
+    expect(DriverBuildExt.isWasmComponentTarget("wasm32-component") && !DriverBuildExt.isWasmComponentTarget("wasm-component"))
+    expect(DriverBuildExt.isAnyWasmTarget("wasm32") && !DriverBuildExt.isAnyWasmTarget("wasm"))
     expect(DriverBuildExt.parseExtFlag("--embed-manifest", curExt: 0) == 2)
     expect(DriverBuildExt.parseExtFlag("--timings", curExt: 2) == 6)
     expect(DriverBuildExt.parseExtFlag("--deep", curExt: 6) == 14)

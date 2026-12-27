@@ -9,7 +9,7 @@
 /// let doc: Span<u8> = "[10,20]"
 /// var tape = Span<u64>(stack: 16)
 /// var stk = Span<u32>(stack: 16)
-/// let _r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stk, maxDepth: 8)
+/// let _r: u64 = JSONTape.parse(doc, &tape, &stk, maxDepth: 8)
 /// var scratch = Span<u8>(stack: 32)
 /// var out = Span<u32>(stack: 8)
 /// let path: Span<u8> = "$[1]"
@@ -431,7 +431,7 @@ suite "al.std.encoding.json.jsonpath — RFC 9535 JSONPath Evaluator" {
         var stack = Span<u32>(stack: 16)
         var scratch = Span<u8>(stack: 64)
         var out = Span<u32>(stack: 32)
-        let _p: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 8)
+        let _p: u64 = JSONTape.parse(doc, &tape, &stack, maxDepth: 8)
         let q1: Span<u8> = "$.store.books[*].price"
         let r1: JSONPathResult = JSONPath.select(doc, tape, q1, pathLen: q1.count, &scratch, &out)
         expect(r1.isOk && r1.count == 3 && JSONQuery.integerValue(doc, tape, index: out[0] as usize) == 10 && JSONQuery.integerValue(doc, tape, index: out[2] as usize) == 30)
@@ -452,7 +452,7 @@ suite "al.std.encoding.json.jsonpath — RFC 9535 JSONPath Evaluator" {
         var stack = Span<u32>(stack: 8)
         var scratch = Span<u8>(stack: 32)
         var out = Span<u32>(stack: 2)
-        let _p: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 4)
+        let _p: u64 = JSONTape.parse(doc, &tape, &stack, maxDepth: 4)
         let noRoot: Span<u8> = "a.b"
         let unclosed: Span<u8> = "$[0"
         let allItems: Span<u8> = "$[*]"
@@ -473,7 +473,7 @@ suite "al.std.encoding.json.jsonpath — RFC 9535 JSONPath Evaluator" {
 
         let escDoc: Span<u8> = #"{"a'b":42,"x":1}"#
         var t2 = Span<u64>(stack: 16)
-        let _p2: u64 = JSONTape.parse(escDoc, length: escDoc.count, &t2, &stack, maxDepth: 4)
+        let _p2: u64 = JSONTape.parse(escDoc, &t2, &stack, maxDepth: 4)
         let escQ: Span<u8> = #"$['a\'b']"#
         let re: JSONPathResult = JSONPath.select(escDoc, t2, escQ, pathLen: escQ.count, &scratch, &out3)
         expect(re.isOk && re.count == 1 && JSONQuery.integerValue(escDoc, t2, index: out3[0] as usize) == 42)

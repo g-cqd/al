@@ -90,7 +90,6 @@ pub struct TpdeWasm32Ext {
     spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
         TpdeWasm32Ext.putOpUleb(0x21, (paramCount +% dst) as u64, &out, &pos)
     }
-
     private static fun parseExp10(_ src: Span<u8>, from: usize, hi: usize) -> i64
     spec { effects no_alloc, no_recursion } {
         var i: usize = from
@@ -117,7 +116,6 @@ pub struct TpdeWasm32Ext {
             rem -%= 1 }
         exp10 > 0 ? (cur * p) : (cur / p)
     }
-
     private static fun parseMantissa(_ src: Span<u8>, off: usize, hi: usize, outExp: inout Span<u64>) -> u64
     spec { effects no_alloc, no_recursion; requires outExp.count >= 1 } {
         var i: usize = off
@@ -141,7 +139,6 @@ pub struct TpdeWasm32Ext {
         outExp[0] = exp10 as u64
         mant
     }
-
     /// Parses decimal float literal token `tokIdx` into exact IEEE-754 `f64` bit pattern.
     pub static fun parseF64Bits(_ src: Span<u8>, _ toks: Span<u64>, tokIdx: u32) -> u64
     spec { effects no_alloc, no_recursion } {
@@ -153,7 +150,6 @@ pub struct TpdeWasm32Ext {
         let mant: u64 = TpdeWasm32Ext.parseMantissa(src, off: off, hi: off +% len, &expBox)
         Math.f64ToBits(TpdeWasm32Ext.scalePow10(mant as f64, exp10: expBox[0] as i64))
     }
-
     private static fun pushAsF32(vreg: u32, paramCount: u32, f64Mask: u32, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
         TpdeWasm32Ext.pushOperand(vreg, paramCount: paramCount, f64ParamMask: f64Mask, &out, &pos)
@@ -215,7 +211,6 @@ pub struct TpdeWasm32Ext {
         }
         TpdeWasm32Ext.setVreg(dst: dst, paramCount: paramCount, &out, &pos)
     }
-
     private static fun emitFpUnary(op: u32, isF32: bool, dst: u32, lhs: u32, paramCount: u32, f64Mask: u32, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
         if isF32 {
@@ -313,9 +308,9 @@ pub struct TpdeWasm32Ext {
         TpdeWasm32Ext.emitSection(id: 1, sec, &sPos, &out, &pos)
     }
 
-    /// Emits Type (`1`), optional Import (`2`), Function (`3`), Memory (`5`), Global (`6`), and Export (`7`) sections.
+    /// Emits Type (`1`), optional Import (`2`), Function (`3`), optional Table (`4`), Memory (`5`), Global (`6`), and Export (`7`) sections.
     /// `fnMeta` has stride 8: `[irOff, instCnt, pCnt, retKind(0=void,1=i64,2=i32,3=f64), nameOff, nameLen, f64ParamMask, _]`.
-    pub static fun emitTypedHeaderSections(importMask: u32, _ fnMeta: Span<u32>, fnCount: usize, _ namePool: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>)
+    pub static fun emitTypedHeaderSections(importMask: u32, _ fnMeta: Span<u32>, fnCount: usize, _ namePool: Span<u8>, hasTable: bool, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
         var sec = Span<u8>(stack: 1536)
         var sPos = Span<usize>(stack: 2)
@@ -325,6 +320,10 @@ pub struct TpdeWasm32Ext {
         TpdeWasm32Ext.putUleb(fnCount as u64, &sec, &sPos)
         for f in 0..fnCount { TpdeWasm32Ext.putUleb((impCnt as usize +% f) as u64, &sec, &sPos) }
         TpdeWasm32Ext.emitSection(id: 3, sec, &sPos, &out, &pos)
+        if hasTable { TpdeWasm32Ext.putAll(1, 0x70, 0x00, 0, &sec, &sPos)
+            sPos[0] -%= 1
+            TpdeWasm32Ext.putUleb(fnCount as u64, &sec, &sPos)
+            TpdeWasm32Ext.emitSection(id: 4, sec, &sPos, &out, &pos) }
         TpdeWasm32Ext.put2(1, 0, &sec, &sPos)
         TpdeWasm32Ext.putB(2, &sec, &sPos)
         TpdeWasm32Ext.emitSection(id: 5, sec, &sPos, &out, &pos)

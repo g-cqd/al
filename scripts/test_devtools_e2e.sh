@@ -44,7 +44,7 @@ spec { effects constant_time, no_alloc, no_recursion } {
     ConstantTime.select<u64>(cond, a, b)
 }
 AL
-if out="$("$AL_BIN" build-obj -O3 --cert-ct "$TMP/ct_clean.al" -o "$TMP/ct_clean.o" 2>&1)" \
+if out="$("$AL_BIN" build --emit=obj -O3 --cert-ct "$TMP/ct_clean.al" -o "$TMP/ct_clean.o" 2>&1)" \
     && printf '%s' "$out" | grep -q "CERTIFIED"; then
     ok "1. al build-obj --cert-ct certifies clean CT-6 + Blade sb + DIT ARM64 object"
 else
@@ -62,7 +62,7 @@ mod ct_div
 pub fun leakyDiv(_ a: u64, _ b: u64) -> u64 { b == 0 ? 0 : (a / b) }
 AL
 rc=0
-out="$("$AL_BIN" build-obj -O3 --cert-ct "$TMP/ct_div.al" -o "$TMP/ct_div.o" 2>&1)" || rc=$?
+out="$("$AL_BIN" build --emit=obj -O3 --cert-ct "$TMP/ct_div.al" -o "$TMP/ct_div.o" 2>&1)" || rc=$?
 if [[ "$rc" -ne 0 ]] && printf '%s' "$out" | grep -q "REJECT mask=27"; then
     ok "2. al build-obj --cert-ct rejects leaky udiv + missing barrier/DIT (mask=27)"
 else
@@ -83,9 +83,9 @@ spec { effects constant_time, unsafe, no_alloc, no_recursion } {
     unsafe { tbl[secret & 255] }
 }
 AL
-"$AL_BIN" build-obj -O3 "$TMP/ct_sbox.al" -o "$TMP/ct_sbox.o" >/dev/null
+"$AL_BIN" build --emit=obj -O3 "$TMP/ct_sbox.al" -o "$TMP/ct_sbox.o" >/dev/null
 rc=0
-out="$("$AL_BIN" cert-ct "$TMP/ct_sbox.o" 2>&1)" || rc=$?
+out="$("$AL_BIN" verify --cert=ct "$TMP/ct_sbox.o" 2>&1)" || rc=$?
 if [[ "$rc" -ne 0 ]] && printf '%s' "$out" | grep -q "REJECT mask=32"; then
     ok "3. al cert-ct rejects secret-indexed memory load (mask=32 SECRET_MEM_INDEX)"
 else
@@ -305,8 +305,8 @@ pub struct BadEvent {
 }
 AL
 rc_dup=0
-out_dup="$(cd "$ROOT" && "$AL_BIN" expand "$TMP/codable_dup.al" 2>&1)" || rc_dup=$?
-if out_ok="$(cd "$ROOT" && "$AL_BIN" expand "$TMP/codable_ok.al" -o "$TMP/codable_ok.gen.al" 2>&1)" \
+out_dup="$(cd "$ROOT" && "$AL_BIN" inspect expand "$TMP/codable_dup.al" 2>&1)" || rc_dup=$?
+if out_ok="$(cd "$ROOT" && "$AL_BIN" inspect expand "$TMP/codable_ok.al" -o "$TMP/codable_ok.gen.al" 2>&1)" \
     && printf '%s' "$out_ok" | grep -q "bytes expanded" \
     && grep -q "encodeJson" "$TMP/codable_ok.gen.al" \
     && grep -q "encodeProto" "$TMP/codable_ok.gen.al" \
@@ -335,7 +335,7 @@ pub struct CounterModel {
     @ignored pub var cachedHash: u64
 }
 AL
-if out_obs="$(cd "$ROOT" && "$AL_BIN" expand "$TMP/obs_model.al" -o "$TMP/obs_ext.al" 2>&1)" \
+if out_obs="$(cd "$ROOT" && "$AL_BIN" inspect expand "$TMP/obs_model.al" -o "$TMP/obs_ext.al" 2>&1)" \
     && grep -q "keyPathCount" "$TMP/obs_ext.al" \
     && grep -q "setCount" "$TMP/obs_ext.al" \
     && ! grep -q "keyPathCachedHash" "$TMP/obs_ext.al" \
@@ -619,18 +619,18 @@ proven mod analyze_probe
 private fun deadHelper() -> u64 { 42 }
 pub fun liveEntry() -> u64 { 1 }
 AL
-if out_dc="$(cd "$ROOT" && "$AL_BIN" deadcode "$TMP/analyze_probe.al" 2>&1)" \
+if out_dc="$(cd "$ROOT" && "$AL_BIN" inspect deadcode "$TMP/analyze_probe.al" 2>&1)" \
     && printf '%s' "$out_dc" | grep -q "deadHelper" \
     && printf '%s' "$out_dc" | grep -q "1 unreferenced private decls" \
-    && out_cl="$(cd "$ROOT" && "$AL_BIN" clones "$ROOT/std/tools/pkg.al" 2>&1)" \
+    && out_cl="$(cd "$ROOT" && "$AL_BIN" inspect clones "$ROOT/std/tools/pkg.al" 2>&1)" \
     && printf '%s' "$out_cl" | grep -q "al clones:" \
-    && out_lk="$(cd "$ROOT" && "$AL_BIN" leaks "$ROOT/std/tools/pkg.al" 2>&1)" \
+    && out_lk="$(cd "$ROOT" && "$AL_BIN" inspect leaks "$ROOT/std/tools/pkg.al" 2>&1)" \
     && printf '%s' "$out_lk" | grep -q "al leaks:" \
-    && out_sr="$(cd "$ROOT" && "$AL_BIN" search -o SemVer "$ROOT/std/tools/pkg.al" 2>&1)" \
+    && out_sr="$(cd "$ROOT" && "$AL_BIN" inspect search -o SemVer "$ROOT/std/tools/pkg.al" 2>&1)" \
     && printf '%s' "$out_sr" | grep -q "SemVer" \
-    && out_st="$(cd "$ROOT" && "$AL_BIN" style "$ROOT/std/tools/pkg.al" 2>&1)" \
+    && out_st="$(cd "$ROOT" && "$AL_BIN" format --check "$ROOT/std/tools/pkg.al" 2>&1)" \
     && printf '%s' "$out_st" | grep -q "al format:"; then
-    ok "17. Native analyzer CLI (deadcode, clones, leaks, search, style) passes"
+    ok "17. Native analyzer CLI (inspect deadcode, clones, leaks, search, format) passes"
 else
     fail "17. Native analyzer CLI failed: dc=$out_dc cl=$out_cl lk=$out_lk sr=$out_sr st=$out_st"
 fi
@@ -767,7 +767,7 @@ run_test_23() {
 # 23. procedural macro fun, --target metal-air (AIR 2.6), 600-element Span literal, Certified TV CLI
 if out_p25="$(cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/tests/t_proc_macros_metal_air.al" 2>&1)" \
     && printf '%s' "$out_p25" | grep -q "al test: 2/2" \
-    && (cd "$ROOT" && "$AL_BIN" emit-llvm --target metal-air "$ROOT/compiler/tests/t_proc_macros_metal_air.al" -o "$TMP/air.ll" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" build --emit=llvm --target metal-air "$ROOT/compiler/tests/t_proc_macros_metal_air.al" -o "$TMP/air.ll" >/dev/null 2>&1) \
     && grep -q 'air64-apple-macosx14.0.0' "$TMP/air.ll" \
     && grep -q '!air.version' "$TMP/air.ll"; then
     ok "23. (proc macro fun, --target metal-air AIR 2.6, 600-elem Span literal) passes"
@@ -794,7 +794,7 @@ if out_p26="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$ROOT/compiler/
     && [[ -f "$TMP/libp26.$SH_EXT" ]] \
     && out_cdll="$(python3 -c "import ctypes; lib=ctypes.CDLL('$TMP/libp26.$SH_EXT'); lib.addMul.argtypes=[ctypes.c_uint64,ctypes.c_uint64]; lib.addMul.restype=ctypes.c_uint64; print(lib.addMul(11,9))" 2>&1)" \
     && [[ "$out_cdll" == "42" ]] \
-    && (cd "$ROOT" && "$AL_BIN" emit-llvm -O2 --auto "$TMP/p26_shared.al" -o "$TMP/p26_fma.ll" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" build --emit=llvm -O2 --auto "$TMP/p26_shared.al" -o "$TMP/p26_fma.ll" >/dev/null 2>&1) \
     && grep -q '@llvm.fma.f64' "$TMP/p26_fma.ll"; then
     ok "24. (by-ref inout Span --check-leaks, al build --shared CDLL=42, @llvm.fma.f64) passes"
 else
@@ -829,7 +829,7 @@ suite "p27_ptr" {
 AL
 if out_p27="$(cd "$ROOT" && "$AL_BIN" test --auto "$TMP/p27_ptr.al" 2>&1)" \
     && printf '%s' "$out_p27" | grep -q "al test: 1/1" \
-    && (cd "$ROOT" && "$AL_BIN" emit-c "$TMP/p27_ptr.al" -o "$TMP/p27_ptr.c" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" build --emit=c "$TMP/p27_ptr.al" -o "$TMP/p27_ptr.c" >/dev/null 2>&1) \
     && cc -std=c11 -Wall -Wextra -Werror -c "$TMP/p27_ptr.c" -o "$TMP/p27_ptr.o" >/dev/null 2>&1; then
     ok "25. (*T typed-pointer sugar + emit-c -std=c11 -Wall -Wextra -Werror) passes"
 else
@@ -915,8 +915,8 @@ SH40="$ROOT/compiler/tests/t_export_c_bindgen_ftz.al"
 if out_p28b="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH40" 2>&1)" \
     && printf '%s' "$out_p28b" | grep -q "al test: 2/2" \
     && (cd "$ROOT" && "$AL_BIN" build --shared --check-ffi-preconditions -O2 --fp-mode=ftz --auto "$SH40" -o "$TMP/libsh40.$SH_EXT" >/dev/null 2>&1) \
-    && (cd "$ROOT" && "$AL_BIN" bindgen --c-header "$SH40" -o "$TMP/sh40.h" >/dev/null 2>&1) \
-    && (cd "$ROOT" && "$AL_BIN" bindgen --python "$SH40" -o "$TMP/sh40_bind.py" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" ffi bindgen --c-header "$SH40" -o "$TMP/sh40.h" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" ffi bindgen --python "$SH40" -o "$TMP/sh40_bind.py" >/dev/null 2>&1) \
     && cc -std=c11 -Wall -Wextra -Werror -I"$TMP" "$TMP/p28b_client.c" "$TMP/libsh40.$SH_EXT" -Wl,-rpath,"$TMP" -o "$TMP/p28b_client" >/dev/null 2>&1 \
     && "$TMP/p28b_client" \
     && out_py="$(PYTHONPATH="$TMP" python3 -c "import sh40_bind; lib=sh40_bind.load('$TMP/libsh40.$SH_EXT'); assert lib.al_p28_add_scaled(10,4,3)==42 and lib.al_p28_clamp_f32(25.0,0.0,10.0)==10.0; print('OK')" 2>&1)" \
@@ -953,7 +953,7 @@ pub fun pubUdot(_ a: Span<u8>, _ b: Span<u8>) -> u32 {
 AL
 p29_arm_ok=1
 if [[ "$(uname -m)" == "arm64" || "$(uname -m)" == "aarch64" ]]; then
-    if (cd "$ROOT" && "$AL_BIN" build-obj -O2 --auto "$TMP/p29_sdot.al" -o "$TMP/p29_sdot.o" >/dev/null 2>&1) \
+    if (cd "$ROOT" && "$AL_BIN" build --emit=obj -O2 --auto "$TMP/p29_sdot.al" -o "$TMP/p29_sdot.o" >/dev/null 2>&1) \
         && dis41="$(objdump -d "$TMP/p29_sdot.o" 2>/dev/null || true)" \
         && printf '%s' "$dis41" | grep -q 'sdot' \
         && printf '%s' "$dis41" | grep -q 'udot'; then
@@ -1055,7 +1055,7 @@ rc_callow=0
 (cd "$TMP/p32_caps_allow" && "$AL_BIN" pkg check >/dev/null 2>&1) || rc_callow=$?
 if out_p32="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH44" 2>&1)" \
     && printf '%s' "$out_p32" | grep -q "al test: 1/1" \
-    && out_exp32="$(cd "$ROOT" && "$AL_BIN" expand "$SH44" 2>&1)" \
+    && out_exp32="$(cd "$ROOT" && "$AL_BIN" inspect expand "$SH44" 2>&1)" \
     && printf '%s' "$out_exp32" | grep -q "al expand:" \
     && [[ "$rc_attr" -ne 0 && "$rc_asrt" -ne 0 && "$rc_cdeny" -ne 0 && "$rc_callow" -eq 0 ]]; then
     ok "31. (unified @derive/@propertyWrapper/#macro/#assert, al expand, @dervie & io.net cap deny/allow) passes"
@@ -1230,7 +1230,7 @@ AL
 if out_p42="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH52" 2>&1)" \
     && printf '%s' "$out_p42" | grep -q "al test: 1/1" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH52" >/dev/null 2>&1) \
-    && (cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$SH52" -o "$TMP/sh52.ll" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$SH52" -o "$TMP/sh52.ll" >/dev/null 2>&1) \
     && ir_eq="$(awk '/define.*gridPosEqBranchless/,/^}/' "$TMP/sh52.ll")" \
     && printf '%s' "$ir_eq" | grep -q "xor i64" \
     && printf '%s' "$ir_eq" | grep -q "or i64" \
@@ -1279,7 +1279,7 @@ SH54="$ROOT/compiler/tests/t_nested_pod_branchless_eq_hash.al"
 if out_p44="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH54" 2>&1)" \
     && printf '%s' "$out_p44" | grep -q "al test: 2/2" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH54" >/dev/null 2>&1) \
-    && (cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$SH54" -o "$TMP/sh54.ll" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$SH54" -o "$TMP/sh54.ll" >/dev/null 2>&1) \
     && ir_nested="$(awk '/define.*nestedBoxEqBranchless/,/^}/' "$TMP/sh54.ll")" \
     && ir_explicit="$(awk '/define.*explicitPodEqBranchless/,/^}/' "$TMP/sh54.ll")" \
     && printf '%s' "$ir_nested" | grep -q "xor i64" \
@@ -1388,6 +1388,7 @@ pub fun bad_snake(_ x: u32) -> u64 {
     y
 }
 AL
+out_lint=""
 if out_ext="$(cd "$TMP" && AL_STD_DIR="$ROOT/std" "$AL_BIN" test --auto "$TMP/ext_app.al" 2>&1)" \
     && printf '%s' "$out_ext" | grep -q "al test: 1/1" \
     && out_lint="$(cd "$TMP" && "$AL_BIN" lint "$TMP/bad_cast.al" 2>&1 || true)" \
@@ -1430,9 +1431,9 @@ AL
 if out_p50="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH59" 2>&1)" \
     && printf '%s' "$out_p50" | grep -q "al test: 2/2" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH59" >/dev/null 2>&1) \
-    && (cd "$ROOT" && "$AL_BIN" build-obj -O3 --auto "$TMP/neon_export.al" -o "$TMP/neon_export.o" >/dev/null 2>&1) \
-    && (cd "$ROOT" && "$AL_BIN" build-obj -O3 --target arm64-ios --auto "$TMP/neon_export.al" -o "$TMP/neon_ios.o" >/dev/null 2>&1) \
-    && (cd "$ROOT" && "$AL_BIN" build-obj -O3 --target arm64-iossim --auto "$TMP/neon_export.al" -o "$TMP/neon_iossim.o" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" build --emit=obj -O3 --auto "$TMP/neon_export.al" -o "$TMP/neon_export.o" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" build --emit=obj -O3 --target arm64-ios --auto "$TMP/neon_export.al" -o "$TMP/neon_ios.o" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" build --emit=obj -O3 --target arm64-iossim --auto "$TMP/neon_export.al" -o "$TMP/neon_iossim.o" >/dev/null 2>&1) \
     && otool -l "$TMP/neon_ios.o" | grep -q "platform 2" \
     && otool -l "$TMP/neon_iossim.o" | grep -q "platform 7" \
     && ts_cnt="$(objdump -dr "$TMP/neon_export.o" 2>/dev/null | grep -c timingsafe || true)" \
@@ -1483,7 +1484,7 @@ if out_p51="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH60" 2>&1)" \
     && printf '%s' "$out_p51" | grep -q "al test: 2/2" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH60" >/dev/null 2>&1) \
     && (cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/std/collections/output_span.al" >/dev/null 2>&1) \
-    && (cd "$ROOT" && "$AL_BIN" build-obj -O3 --auto "$TMP/p51_asm.al" -o "$TMP/p51_asm.o" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" build --emit=obj -O3 --auto "$TMP/p51_asm.al" -o "$TMP/p51_asm.o" >/dev/null 2>&1) \
     && objdump -dr --disassemble-symbols=_p51_outspan "$TMP/p51_asm.o" > "$TMP/outspan.s" 2>/dev/null \
     && objdump -dr --disassemble-symbols=_p51_seal "$TMP/p51_asm.o" > "$TMP/seal.s" 2>/dev/null \
     && [[ "$(grep -cE 'bzero|memset' "$TMP/outspan.s" || true)" -eq 0 ]] \
@@ -1520,16 +1521,16 @@ AL
 if out_sh61="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH61" 2>&1)" \
     && printf '%s' "$out_sh61" | grep -q "al test: 3/3" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH61" >/dev/null 2>&1) \
-    && (cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_text_ir.ll" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_text_ir.ll" >/dev/null 2>&1) \
     && clang -O2 "$TMP/neon_text_ir.ll" -o "$TMP/neon_text_ir_bin" 2>/dev/null \
     && "$TMP/neon_text_ir_bin" \
     && (cd "$ROOT" && "$AL_BIN" build --timeout 2000 --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_to_bin" >/dev/null 2>&1) \
     && "$TMP/neon_to_bin" \
-    && (cd "$ROOT" && "$AL_BIN" build-obj -O3 --target=arm64-ios --timeout=5000 --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_ios.o" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" build --emit=obj -O3 --target=arm64-ios --timeout=5000 --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_ios.o" >/dev/null 2>&1) \
     && otool -l "$TMP/neon_ios.o" | grep -q "platform 2" \
-    && (cd "$ROOT" && "$AL_BIN" build-obj -O3 --target=x86_64 --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_x64.o" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" build --emit=obj -O3 --target=x86_64 --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_x64.o" >/dev/null 2>&1) \
     && file "$TMP/neon_x64.o" | grep -q "x86-64" \
-    && (cd "$ROOT" && "$AL_BIN" build-obj -O3 --target=wasm32 --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_wasm.o" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" build --emit=obj -O3 --target=wasm32 --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_wasm.o" >/dev/null 2>&1) \
     && file "$TMP/neon_wasm.o" | grep -q "WebAssembly" \
     && (cd "$ROOT" && "$AL_BIN" build -O3 --auto "$ROOT/std/bench/cli.al" -o "$TMP/al_bench_t50" >/dev/null 2>&1) \
     && { "$TMP/al_bench_t50" cmd -w 0 -r 1 --alloc-interpose "/dev/null;touch $TMP/pwned;#" --cmd "ok:true" >/dev/null 2>&1 || true; } \
@@ -1621,10 +1622,10 @@ run_test_54() {
 local o_fn="" o_ct=""
 if o_fn="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_ieee754_fneg.al 2>&1)" \
     && printf '%s\n' "$o_fn" | grep -q '^al test: 3/3$' \
-    && (cd "$ROOT" && "$AL_BIN" emit-llvm compiler/tests/t_ieee754_fneg.al -o "$TMP/fneg.ll" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" build --emit=llvm compiler/tests/t_ieee754_fneg.al -o "$TMP/fneg.ll" >/dev/null 2>&1) \
     && grep -q 'fneg float' "$TMP/fneg.ll" \
     && grep -q 'fneg double' "$TMP/fneg.ll" \
-    && o_ct="$(cd "$ROOT" && "$AL_BIN" build-obj -O3 --auto --cert-ct compiler/tests/t_ct_dit_generic_cpu.al -o "$TMP/ct_dit.o" 2>&1)" \
+    && o_ct="$(cd "$ROOT" && "$AL_BIN" build --emit=obj -O3 --auto --cert-ct compiler/tests/t_ct_dit_generic_cpu.al -o "$TMP/ct_dit.o" 2>&1)" \
     && printf '%s\n' "$o_ct" | grep -q 'CERTIFIED'; then
     ok "54. IEEE-754 fneg (3/3 + fneg float/double IR) & CT-DIT generic-CPU --cert-ct CERTIFIED pass"
 else
@@ -1711,7 +1712,7 @@ if o_sh="$(cd "$ROOT" && "$AL_BIN" test --auto --sanitize=all std/core/shared.al
     && printf '%s\n' "$o_it" | grep -q '^al test: 2/2$' \
     && o_tw="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_tpde_wasm32_e2e.al 2>&1)" \
     && printf '%s\n' "$o_tw" | grep -q '^al test: 2/2$' \
-    && o_ll="$(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$TMP/emit_probe.al" -o "$TMP/emit_probe.ll" 2>&1)" \
+    && o_ll="$(cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$TMP/emit_probe.al" -o "$TMP/emit_probe.ll" 2>&1)" \
     && grep -q '0x400921FB54442D18' "$TMP/emit_probe.ll" \
     && ! grep -qw 'freeze' "$TMP/emit_probe.ll"; then
     if [[ "$(uname -s)" == "Darwin" && "$(uname -m)" == "arm64" ]]; then

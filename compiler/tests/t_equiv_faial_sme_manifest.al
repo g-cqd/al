@@ -9,6 +9,7 @@ mod compiler.tests.t_equiv_faial_sme_manifest
 
 use compiler.ast.arena
 use compiler.ast.parse_mod
+use compiler.crypto.ed25519_fe
 use compiler.crypto.sha256
 use compiler.lexer.lexer
 use compiler.pkg.alcert_bundle
@@ -104,23 +105,42 @@ suite "BSOTA-23: Hybrid 3-Tier equiv(scalar), Faial/WarpDRF, @target(sme) & 352B
         expect(fLen == 3 && fmtBuf[0] == 's' && fmtBuf[1] == 'm' && fmtBuf[2] == 'e')
     }
 
-    test "352-byte embedded SafetyManifest encodes, verifies, and fails closed on any 1-bit tamper or wrong key" {
+    test "352-byte embedded SafetyManifest verifies real RFC 8032 Ed25519 and rejects forged sig, trailing bytes & tamper (F-01/F-02)" {
         var binSha = Span<u8>(stack: 32)
         sha256Bytes(b"al-verified-binary-payload", totalLen: 26, &binSha)
+        var seed = Span<u8>(stack: 32)
+        Ed25519Fe.storeLe64(&seed, at: 0, 0x605afdef9db1619d)
+        Ed25519Fe.storeLe64(&seed, at: 8, 0xc42cec92f44a84ba)
+        Ed25519Fe.storeLe64(&seed, at: 16, 0x1969327b69c54944)
+        Ed25519Fe.storeLe64(&seed, at: 24, 0x607fae1c03ac3b70)
         var pk = Span<u8>(stack: 32)
-        var sig = Span<u8>(stack: 64)
-        for i in 0..32 { pk[i] = (i +% 5) as u8 }
-        for i in 0..64 { sig[i] = (i +% 9) as u8 }
         let pFlags: u32 = AlCertBundle.flagZeroUnsafe | AlCertBundle.flagPostRaCt | AlCertBundle.flagSignedEd25519
         var hdr = Span<u8>(stack: 352)
-        let n: usize = AlCertBundle.encodeEmbeddedManifest(
+        let n: usize = AlCertBundle.encodeSignedEmbeddedManifest(
             policyFlags: pFlags, targetMask: TargetMask.fromName(b"sme", off: 0, len: 3),
-            effectMask: 0x0007, proofCount: 456, binSha, pk, sig, &hdr
+            effectMask: 0x0007, proofCount: 456, binSha, seed, &pk, &hdr
         )
         expect(n == 352 && AlCertBundle.embeddedManifestBytes() == 352)
         expect(AlCertBundle.verifyEmbeddedManifest(hdr, requiredPolicyFlags: pFlags, requireSigned: true, pk) == AlCertBundle.ok())
 
-        // 1-bit tamper in policyFlags, binarySha256, signature, or trailing manifestSha256 -> errIntegrity!
+        // F-01: Forged 1-byte non-zero signature [0x01, 0..] MUST BE REJECTED!
+        var fakeSig = Span<u8>(stack: 64)
+        fakeSig[0] = 1
+        var forgedHdr = Span<u8>(stack: 352)
+        let nf: usize = AlCertBundle.encodeEmbeddedManifest(
+            policyFlags: pFlags, targetMask: TargetMask.fromName(b"sme", off: 0, len: 3),
+            effectMask: 0x0007, proofCount: 456, binSha, pk, fakeSig, &forgedHdr
+        )
+        expect(nf == 352 && AlCertBundle.verifyEmbeddedManifest(forgedHdr, requiredPolicyFlags: pFlags, requireSigned: true, pk) == AlCertBundle.errMissingSig)
+
+        // F-02: Trailing junk bytes appended past byte 352 MUST BE REJECTED by verifyEmbeddedManifest!
+        var oversized = Span<u8>(stack: 384)
+        for i in 0..352 { oversized[i] = hdr[i] }
+        oversized[352] = 0xDE
+        expect(AlCertBundle.verifyEmbeddedManifest(oversized, requiredPolicyFlags: pFlags, requireSigned: true, pk) == AlCertBundle.errFormat)
+        expect(AlCertBundle.verifyEmbeddedManifestAt(oversized, offset: 0, requiredPolicyFlags: pFlags, requireSigned: true, pk) == AlCertBundle.ok())
+
+        // 1-bit tamper in policyFlags or trailing manifestSha256 -> errIntegrity!
         hdr[10] = hdr[10] ^ 1
         expect(AlCertBundle.verifyEmbeddedManifest(hdr, requiredPolicyFlags: pFlags, requireSigned: true, pk) == AlCertBundle.errIntegrity)
         hdr[10] = hdr[10] ^ 1

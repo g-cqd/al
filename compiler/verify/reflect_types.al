@@ -67,24 +67,36 @@ pub struct ReflectTypes {
         sz == 16 ? 8 : sz
     }
 
+    private static fun skipTypeDeclPrefixes(_ hay: Span<u8>, p: usize, le: usize, kindOut: inout Span<u32>) -> usize {
+        var q: usize = p
+        kindOut[0] = 1
+        for _ in 0..4 {
+            if SynthCore.matchAt(hay, at: q, hi: le, b"@packed(") {
+                kindOut[0] = 4
+                let rp: usize = SynthCore.findByte(hay, from: q +% 8, hi: le, ch: ')')
+                q = rp < le ? SynthCore.skipHorizWs(hay, pos0: rp +% 1, hi: le) : le
+            } else if SynthCore.matchAt(hay, at: q, hi: le, b"@") {
+                let sp: usize = SynthCore.findByte(hay, from: q, hi: le, ch: ' ')
+                q = sp < le ? SynthCore.skipHorizWs(hay, pos0: sp +% 1, hi: le) : le
+            } else if SynthCore.matchAt(hay, at: q, hi: le, b"pub ") {
+                q = SynthCore.skipHorizWs(hay, pos0: q +% 4, hi: le)
+            } else if SynthCore.matchAt(hay, at: q, hi: le, b"linear ") {
+                kindOut[0] = 2
+                q = SynthCore.skipHorizWs(hay, pos0: q +% 7, hi: le)
+            } else if SynthCore.matchAt(hay, at: q, hi: le, b"local ") {
+                kindOut[0] = 3
+                q = SynthCore.skipHorizWs(hay, pos0: q +% 6, hi: le)
+            } else { break }
+        }
+        q
+    }
+
     private static fun parseTypeDeclKind(
         _ hay: Span<u8>, p: usize, le: usize, _ needle: Span<u8>, nameLo: usize, nameHi: usize
     ) -> u32 {
-        var q: usize = p
-        if SynthCore.matchAt(hay, at: q, hi: le, b"pub ") {
-            q = SynthCore.skipHorizWs(hay, pos0: q +% 4, hi: le)
-        }
-        var kind: u32 = 1
-        if SynthCore.matchAt(hay, at: q, hi: le, b"linear ") {
-            kind = 2
-            q = SynthCore.skipHorizWs(hay, pos0: q +% 7, hi: le)
-        } else if SynthCore.matchAt(hay, at: q, hi: le, b"local ") {
-            kind = 3
-            q = SynthCore.skipHorizWs(hay, pos0: q +% 6, hi: le)
-        } else if SynthCore.matchAt(hay, at: q, hi: le, b"packed ") {
-            kind = 4
-            q = SynthCore.skipHorizWs(hay, pos0: q +% 7, hi: le)
-        }
+        var kBox = Span<u32>(stack: 1)
+        let q: usize = ReflectTypes.skipTypeDeclPrefixes(hay, p: p, le: le, &kBox)
+        let kind: u32 = kBox[0]
         if SynthCore.matchAt(hay, at: q, hi: le, b"struct ") {
             let ns: usize = SynthCore.skipHorizWs(hay, pos0: q +% 7, hi: le)
             let ne: usize = SynthCore.scanIdentEnd(hay, pos0: ns, hi: le)

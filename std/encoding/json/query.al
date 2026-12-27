@@ -6,7 +6,7 @@
 /// let doc: Span<u8> = "[42]"
 /// var tape = Span<u64>(stack: 16)
 /// var stk = Span<u32>(stack: 8)
-/// let _r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stk, maxDepth: 4)
+/// let _r: u64 = JSONTape.parse(doc, &tape, &stk, maxDepth: 4)
 /// expect(JSONQuery.integerStatus(doc, tape, index: 1) == 0 && JSONQuery.integerValue(doc, tape, index: 1) == 42)
 /// ```
 proven mod al.std.encoding.json.query
@@ -390,7 +390,7 @@ test "JSONQuery resolves RFC 6901 pointers, streaming escaped duplicate keys, an
     var stack = Span<u32>(stack: 16)
     var scratch = Span<u8>(stack: 128)
     let doc: Span<u8> = #"{"a/b":1,"m~n":2,"k\u0065y":3,"dup":10,"dup":20,"arr":[5,6,7],"":9}"#
-    expect((JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 8) >> 32) == 0)
+    expect((JSONTape.parse(doc, &tape, &stack, maxDepth: 8) >> 32) == 0)
     let qSlash: u64 = JSONQuery.pointer(doc, tape, b"/a~1b", length: 5, &scratch)
     let qTilde: u64 = JSONQuery.pointer(doc, tape, b"/m~0n", length: 5, &scratch)
     let qEsc: u64 = JSONQuery.pointer(doc, tape, b"/key", length: 4, &scratch)
@@ -405,7 +405,7 @@ test "JSONQuery resolves RFC 6901 pointers, streaming escaped duplicate keys, an
     expect((qEmpty >> 32) == 0 && JSONQuery.integerValue(doc, tape, index: (qEmpty & 0xFFFF_FFFF) as usize) == 9)
     expect(JSONQuery.pointer(doc, tape, b"", length: 0, &scratch) == 0)
     let dupEsc: Span<u8> = #"{"a":1,"\u0061":2}"#
-    let _r2: u64 = JSONTape.parse(dupEsc, length: dupEsc.count, &tape, &stack, maxDepth: 4)
+    let _r2: u64 = JSONTape.parse(dupEsc, &tape, &stack, maxDepth: 4)
     var zeroScratch = Span<u8>(stack: 0)
     let mIdx: usize = JSONQuery.member(dupEsc, tape, object: 0, b"a", length: 1, &zeroScratch)
     expect(mIdx != JSONQuery.none && JSONQuery.integerValue(dupEsc, tape, index: mIdx) == 2)
@@ -425,7 +425,7 @@ test "JSONQuery resolves RFC 6901 pointers, streaming escaped duplicate keys, an
     longDoc[146] = '}'
     var longKey = Span<u8>(stack: 136)
     for i in 0..136 { longKey[i] = 'a' }
-    let _r3: u64 = JSONTape.parse(longDoc[0..147], length: 147, &tape, &stack, maxDepth: 4)
+    let _r3: u64 = JSONTape.parse(longDoc[0..147], &tape, &stack, maxDepth: 4)
     let lm: usize = JSONQuery.member(longDoc[0..147], tape, object: 0, longKey, length: 136, &zeroScratch)
     expect(lm != JSONQuery.none && JSONQuery.integerValue(longDoc[0..147], tape, index: lm) == 7)
 }
@@ -435,7 +435,7 @@ test "JSONQuery rejects invalid RFC 6901 array indices, missing keys & syntax er
     var stack = Span<u32>(stack: 16)
     var scratch = Span<u8>(stack: 128)
     let doc: Span<u8> = #"{"arr":[5,6,7]}"#
-    let _r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 8)
+    let _r: u64 = JSONTape.parse(doc, &tape, &stack, maxDepth: 8)
     expect((JSONQuery.pointer(doc, tape, b"/arr/01", length: 7, &scratch) >> 32) == JSONQueryStatus.notFound as u64)
     expect((JSONQuery.pointer(doc, tape, b"/arr/+1", length: 7, &scratch) >> 32) == JSONQueryStatus.notFound as u64)
     expect((JSONQuery.pointer(doc, tape, b"/arr/-", length: 6, &scratch) >> 32) == JSONQueryStatus.notFound as u64)
@@ -448,7 +448,7 @@ test "JSONQuery reads integers exactly at Int64 boundaries and refuses fractions
     var tape = Span<u64>(stack: 32)
     var stack = Span<u32>(stack: 8)
     let doc: Span<u8> = "[9223372036854775807,-9223372036854775808,9223372036854775808,-9223372036854775809,1.5,1e3,-0,0,12]"
-    expect((JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 4) >> 32) == 0)
+    expect((JSONTape.parse(doc, &tape, &stack, maxDepth: 4) >> 32) == 0)
     expect(JSONQuery.integerStatus(doc, tape, index: 1) == 0 && JSONQuery.integerValue(doc, tape, index: 1) == 9_223_372_036_854_775_807)
     expect(JSONQuery.integerStatus(doc, tape, index: 2) == 0 && JSONQuery.integerValue(doc, tape, index: 2) == -9_223_372_036_854_775_807 - 1)
     expect(JSONQuery.integerStatus(doc, tape, index: 3) == 3 && JSONQuery.integerStatus(doc, tape, index: 4) == 3)

@@ -82,7 +82,7 @@ echo "--- 3. Toolchain, Post-RA CT, Proof-TCB, MutDafny, @derive, Cross-Mod & Li
 HOST_ARCH="$(uname -m)"
 if [[ "$HOST_ARCH" == "arm64" || "$HOST_ARCH" == "aarch64" ]]; then
     # 3a. Post-RA CT: variable-latency udiv inside effects constant_time (mask=2)
-    rc=0; out="$(cd "$ROOT" && "$AL_BIN" build-obj -O2 --cert-ct --auto "$ROOT/fixtures/verify/claims/ct_secret_udiv.al" -o "$TMP/sdiv.o" 2>&1)" || rc=$?
+    rc=0; out="$(cd "$ROOT" && "$AL_BIN" build --emit=obj -O2 --cert-ct --auto "$ROOT/fixtures/verify/claims/ct_secret_udiv.al" -o "$TMP/sdiv.o" 2>&1)" || rc=$?
     if [[ "$rc" -ne 0 ]] && printf '%s' "$out" | grep -q "REJECT mask=2"; then
         pass_check "Post-RA CT rejects udiv in constant_time (-O2)" "(REJECT mask=2)"
     else
@@ -90,7 +90,7 @@ if [[ "$HOST_ARCH" == "arm64" || "$HOST_ARCH" == "aarch64" ]]; then
     fi
 
     # 3b. Post-RA CT: secret-dependent LCG loop branch (mask=1)
-    rc=0; out="$(cd "$ROOT" && "$AL_BIN" build-obj -O2 --cert-ct --auto "$ROOT/fixtures/verify/claims/ct_secret_branch_loop.al" -o "$TMP/sloop.o" 2>&1)" || rc=$?
+    rc=0; out="$(cd "$ROOT" && "$AL_BIN" build --emit=obj -O2 --cert-ct --auto "$ROOT/fixtures/verify/claims/ct_secret_branch_loop.al" -o "$TMP/sloop.o" 2>&1)" || rc=$?
     if [[ "$rc" -ne 0 ]] && printf '%s' "$out" | grep -q "REJECT mask=1"; then
         pass_check "Post-RA CT rejects secret loop branch (-O2)" "(REJECT mask=1)"
     else
@@ -98,7 +98,7 @@ if [[ "$HOST_ARCH" == "arm64" || "$HOST_ARCH" == "aarch64" ]]; then
     fi
 
     # 3c. Post-RA CT: 64-bit secret GPR stack spill at -O0 (mask=4)
-    rc=0; out="$(cd "$ROOT" && "$AL_BIN" build-obj -O0 --cert-ct --auto "$ROOT/fixtures/verify/claims/ct_secret_stack_spill.al" -o "$TMP/sspill.o" 2>&1)" || rc=$?
+    rc=0; out="$(cd "$ROOT" && "$AL_BIN" build --emit=obj -O0 --cert-ct --auto "$ROOT/fixtures/verify/claims/ct_secret_stack_spill.al" -o "$TMP/sspill.o" 2>&1)" || rc=$?
     if [[ "$rc" -ne 0 ]] && printf '%s' "$out" | grep -q "REJECT mask=4"; then
         pass_check "Post-RA CT rejects 64-bit secret stack spill (-O0)" "(REJECT mask=4)"
     else
@@ -106,7 +106,7 @@ if [[ "$HOST_ARCH" == "arm64" || "$HOST_ARCH" == "aarch64" ]]; then
     fi
 
     # 3d. Post-RA CT: secret-indexed lookup table load (mask=33 -> bit 5 SECRET_MEM_INDEX)
-    rc=0; out="$(cd "$ROOT" && "$AL_BIN" build-obj -O2 --cert-ct --auto "$ROOT/fixtures/verify/claims/ct_secret_table_index.al" -o "$TMP/stbl.o" 2>&1)" || rc=$?
+    rc=0; out="$(cd "$ROOT" && "$AL_BIN" build --emit=obj -O2 --cert-ct --auto "$ROOT/fixtures/verify/claims/ct_secret_table_index.al" -o "$TMP/stbl.o" 2>&1)" || rc=$?
     if [[ "$rc" -ne 0 ]] && printf '%s' "$out" | grep -q "REJECT mask=33"; then
         pass_check "Post-RA CT rejects secret table load (-O2)" "(REJECT mask=33)"
     else
@@ -140,7 +140,7 @@ fi
 
 # 3g. @derive(Codable) duplicate @field(1) AND out-of-range @field(256) fail closed
 rc1=0; (cd "$ROOT" && "$AL_BIN" expand "$ROOT/fixtures/verify/claims/derive_codable_dup_field.al" >/dev/null 2>&1) || rc1=$?
-rc2=0; (cd "$ROOT" && "$AL_BIN" build-obj -O0 --auto "$ROOT/fixtures/verify/claims/derive_codable_dup_field.al" -o "$TMP/dup.o" >/dev/null 2>&1) || rc2=$?
+rc2=0; (cd "$ROOT" && "$AL_BIN" build --emit=obj -O0 --auto "$ROOT/fixtures/verify/claims/derive_codable_dup_field.al" -o "$TMP/dup.o" >/dev/null 2>&1) || rc2=$?
 rc3=0; (cd "$ROOT" && "$AL_BIN" expand "$ROOT/fixtures/verify/claims/derive_codable_tag_256.al" >/dev/null 2>&1) || rc3=$?
 if [[ "$rc1" -ne 0 && "$rc2" -ne 0 && "$rc3" -ne 0 ]]; then
     pass_check "@derive(Codable) rejects dup @field(1) & @field(256)" "(dup rc=$rc1/$rc2, tag256 rc=$rc3)"

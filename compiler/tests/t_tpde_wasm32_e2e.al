@@ -10,7 +10,7 @@ use compiler.tpde.driver
 /// Shared `al` source fixture compiled end-to-end into `.wasm` both natively and inside `al_playground.wasm`.
 pub struct TpdeWasm32E2eFixture {
     pub static fun emitDemoWasm(out: inout Span<u8>) -> usize {
-        let src: Span<u8> = b"proven mod tpde_demo\npub fun fact(_ n: i64) -> i64 {\n    if n <= 1 { 1 } else { n *% fact(n -% 1) }\n}\npub fun fib(_ n: i64) -> i64 {\n    var a: i64 = 0\n    var b: i64 = 1\n    var i: i64 = 0\n    for i < n limit 1000 {\n        let next: i64 = a +% b\n        a = b\n        b = next\n        i +%= 1\n    }\n    a\n}\npub fun gcd(_ a0: i64, _ b0: i64) -> i64 {\n    var a: i64 = a0\n    var b: i64 = b0\n    for b != 0 limit 1000 {\n        let t: i64 = a % b\n        a = b\n        b = t\n    }\n    a\n}\npub fun fibPlusFact(_ n: i64) -> i64 {\n    fib(n) +% fact(n)\n}\n"
+        let src: Span<u8> = b"proven mod tpde_demo\npub fun fact(_ n: i64) -> i64 {\n    if n <= 1 { 1 } else { n *% fact(n -% 1) }\n}\npub fun fib(_ n: i64) -> i64 {\n    var a: i64 = 0\n    var b: i64 = 1\n    var i: i64 = 0\n    while i < n limit 1000 {\n        let next: i64 = a +% b\n        a = b\n        b = next\n        i +%= 1\n    }\n    a\n}\npub fun gcd(_ a0: i64, _ b0: i64) -> i64 {\n    var a: i64 = a0\n    var b: i64 = b0\n    while b != 0 limit 1000 {\n        let t: i64 = a % b\n        a = b\n        b = t\n    }\n    a\n}\npub fun fibPlusFact(_ n: i64) -> i64 {\n    fib(n) +% fact(n)\n}\n"
         DriverTpde.compileModuleToWasm(src, &out)
     }
 }

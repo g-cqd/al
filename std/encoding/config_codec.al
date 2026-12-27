@@ -198,7 +198,7 @@ suite "al.std.encoding.config_codec — Shared Zero-Alloc Config Scalar Emitters
         let n3: usize = ConfigScalarEmit.appendStringLine(&out, at: n2, b"a\nb")
         expect(n1 == 5 && n2 == 9 && n3 == 16 && out[n3 -% 1] == '\n')
         var subOut = Span<u8>(stack: 32)
-        let ns: usize = ConfigScalarEmit.appendSubstringLine(&subOut, at: 0, Substring.fromSpan(b"hi\"x"))
+        let ns: usize = ConfigScalarEmit.appendSubstringLine(&subOut, at: 0, Substring(b"hi\"x"))
         expect(ns == 8 && subOut[0] == '"' && subOut[7] == '\n')
     }
 }

@@ -29,7 +29,7 @@ extern "C" {
 }
 
 @target(linux)
-native fun al_linux_only_at_probe(_ flags: u32) -> i64
+extern "C" fun al_linux_only_at_probe(_ flags: u32) -> i64
 
 @target(scalar)
 pub fun atMixMulti(_ a: u64, _ b: u64) -> u64
@@ -172,6 +172,11 @@ test "Transitive E0419 and E0420 enforcement works identically on @target(...) d
     let okArch: Span<u8> = b"mod m\n@target(macos) extern \"C\" { fun mac_only() -> i32 }\n@target(arm64, macos) pub fun caller() -> i32 { mac_only() }\n"
     expect(checkSrcWithRep10(okArch, rep10: allRep10, &rep) && rep[2] == 0)
 
-    let badPtr: Span<u8> = b"mod m\n@target(ptr64) native fun ptr64_only() -> u64\npub fun caller() -> u64 { ptr64_only() }\n"
+    let badPtr: Span<u8> = b"mod m\n@target(ptr64) extern \"C\" fun ptr64_only() -> u64\npub fun caller() -> u64 { ptr64_only() }\n"
     expect(checkSrcWithRep10(badPtr, rep10: wasmRep10, &rep) && rep[2] >= 1 && rep[9] == SymbolsTarget.diagPtrWidthMismatch)
+
+    // Retired legacy forms MUST be rejected fail-closed (`t863`)
+    expect(parseFailCheck(b"mod m\nnative fun legacy_c() -> i32\n"))
+    expect(parseFailCheck(b"mod m\ntarget(macos) extern \"C\" fun legacy_t() -> i32\n"))
+    expect(parseFailCheck(b"mod m\npacked struct LegacyP { pub var x: u8 }\n"))
 }

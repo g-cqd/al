@@ -280,7 +280,7 @@ pub struct HTTPAuth: Sendable {
             sig32[i] = sigBytes[i]
         }
         let signingInput: Span<u8> = token[start..dot2]
-        if !HMACSHA256.verify(secret, keyLength: secret.count, signingInput, messageLength: signingLen, expectedTag: sig32) {
+        if !HMACSHA256.verify(secret, signingInput[0..signingLen], expectedTag: sig32) {
             return JWTVerifyResult(status: JWTVerifyStatus.signatureMismatch, payloadStart: 0, payloadEnd: 0)
         }
         JWTVerifyResult(status: JWTVerifyStatus.ok, payloadStart: dot1 + 1, payloadEnd: dot2)
@@ -303,7 +303,7 @@ test "HTTPAuth extracts Bearer token, round-trips Base64URL, and verifies HS256 
     let signingLen: usize = prefix.count + encLen
     let secret: Span<u8> = "twelve-dollar-secret"
     var mac = Span<u8>(stack: 32)
-    HMACSHA256.mac(secret, keyLength: secret.count, tok[0..signingLen], messageLength: signingLen, &mac)
+    HMACSHA256.mac(secret, tok[0..signingLen], &mac)
     tok[signingLen] = '.'
     var sigEnc = Span<u8>(stack: 64)
     let sigEncLen: usize = HTTPAuth.base64URLEncode(mac, length: 32, &sigEnc)

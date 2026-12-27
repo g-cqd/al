@@ -57,7 +57,7 @@ if "$AL" build --sanitize=all "$TMP/uaf.al" -o "$TMP/bad_bin" >"$TMP/e0012.out" 
 fi
 grep -q "E0012" "$TMP/e0012.out"
 echo "  ok: E0012 rejected al build --sanitize=all"
-if "$AL" build-obj --cert-ct --sanitize=asan "$TMP/uaf.al" -o "$TMP/bad_ct.o" >"$TMP/e0013.out" 2>&1; then
+if "$AL" build --emit=obj --cert-ct --sanitize=asan "$TMP/uaf.al" -o "$TMP/bad_ct.o" >"$TMP/e0013.out" 2>&1; then
   echo "FAIL: al build-obj --cert-ct --sanitize=asan should fail with E0013!" >&2
   exit 1
 fi
@@ -121,7 +121,7 @@ fun main() -> i32 {
     (v == 77 && r1 == 14 && r2 == 14) ? 0 : 1
 }
 EOF
-"$AL" emit-c "$TMP/c11_raii.al" -o "$TMP/c11_raii.c" >/dev/null
+"$AL" build --emit=c "$TMP/c11_raii.al" -o "$TMP/c11_raii.c" >/dev/null
 clang -std=c11 -Wpedantic -Wall -Wextra -Werror -fsanitize=address,undefined "$TMP/c11_raii.c" -o "$TMP/c11_raii_asan"
 "$TMP/c11_raii_asan"
 echo "  ok: C11 -std=c11 -Wpedantic -Werror -fsanitize=address,undefined"

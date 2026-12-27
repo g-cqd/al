@@ -163,7 +163,7 @@ pub local struct OutputRawSpan {
     }
 
     /// Resets the write cursor to `0` so the buffer can be reused with zero allocation.
-    pub mutating fun removeAll()
+    pub mutating fun clear()
     spec { effects no_alloc, no_recursion } { self.writtenCount = 0 }
 
     /// Volatile-zeroizes **only the `0..<count` initialized bytes** (CT-6 secret hygiene) and resets `count = 0`.
@@ -265,7 +265,8 @@ pub local struct OutputSpan<T> {
         unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: self.writtenCount as u64) }
     }
 
-    pub mutating fun removeAll()
+    /// Resets the write cursor to `0` in `O(1)` for reuse without reallocation.
+    pub mutating fun clear()
     spec { effects no_alloc, no_recursion } { self.writtenCount = 0 }
 
     pub mutating fun wipeAndReset()

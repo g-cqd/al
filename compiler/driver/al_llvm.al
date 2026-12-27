@@ -12,13 +12,15 @@ use compiler.driver.al_llvm_opt
 use compiler.driver.al_paths
 use compiler.driver.al_pkg
 
-extern "C" fun dlopen(_ path: Str, _ mode: i32) -> Str
-extern "C" fun dlsym(_ handle: Str, _ symbol: Str) -> Str
-extern "C" fun dlclose(_ handle: Str) -> i32
-extern "C" fun getenv(_ name: Str) -> Str
-extern "C" fun posix_spawn(_ pidOut: Str, _ path: Str, _ fileActs: Str, _ attrp: Str, _ argv: Str, _ envp: Str) -> i32
-extern "C" fun waitpid(_ pid: i32, _ statusOut: Str, _ options: i32) -> i32
-extern "C" fun unlink(_ path: Str) -> i32
+extern "C" {
+    fun dlopen(_ path: Str, _ mode: i32) -> Str
+    fun dlsym(_ handle: Str, _ symbol: Str) -> Str
+    fun dlclose(_ handle: Str) -> i32
+    fun getenv(_ name: Str) -> Str
+    fun posix_spawn(_ pidOut: Str, _ path: Str, _ fileActs: Str, _ attrp: Str, _ argv: Str, _ envp: Str) -> i32
+    fun waitpid(_ pid: i32, _ statusOut: Str, _ options: i32) -> i32
+    fun unlink(_ path: Str) -> i32
+}
 
 /// `al` zero-text LLVM 23 backend: direct `LLVMBuild*`, ORC LLJIT, `.o` codegen & `ld_prime`.
 pub struct DriverLlvm {
@@ -90,43 +92,27 @@ pub struct DriverLlvm {
 
     /// Initializes target backend (`0` = host arch, `1` = x86_64/x86, `2` = wasm32, `subTgt` `4` = i686, `5..6` = riscv64/RVV).
     pub static fun initTargetSpec(_ lib: Str, targetCode: u32, subTgt: u32) {
-        if subTgt == 5 || subTgt == 6 {
-            DriverLlvmLink.initRiscv(lib)
-            return
-        }
-        if targetCode == 1 || subTgt == 4 || (targetCode == 0 && subTgt == 0 && Target.arch == .x86_64) {
-            DriverLlvmLink.initX86OrWasm(lib, isX86: true)
-            return
-        }
-        if targetCode == 2 {
-            DriverLlvmLink.initX86OrWasm(lib, isX86: false)
-            return
-        }
+        if subTgt == 5 || subTgt == 6 { DriverLlvmLink.initRiscv(lib)
+            return }
+        if targetCode == 1 || subTgt == 4 || (targetCode == 0 && subTgt == 0 && Target.arch == .x86_64) { DriverLlvmLink.initX86OrWasm(lib, isX86: true)
+            return }
+        if targetCode == 2 { DriverLlvmLink.initX86OrWasm(lib, isX86: false)
+            return }
         DriverLlvm.initAArch64(lib)
     }
 
     /// Initializes target backend (`0` = host arch, `1` = x86_64/AVX2, `2` = wasm32/SIMD128).
-    pub static fun initTarget(_ lib: Str, targetCode: u32) {
-        DriverLlvm.initTargetSpec(lib, targetCode: targetCode, subTgt: 0)
-    }
-
+    pub static fun initTarget(_ lib: Str, targetCode: u32) { DriverLlvm.initTargetSpec(lib, targetCode: targetCode, subTgt: 0) }
     /// Maps optimization level (`0..3`) to the LLVM New Pass Manager pipeline string.
-    pub static fun optPassForLevel(_ optLevel: u32) -> Str {
-        DriverLlvmOpt.optPassForLevel(optLevel)
-    }
+    pub static fun optPassForLevel(_ optLevel: u32) -> Str { DriverLlvmOpt.optPassForLevel(optLevel) }
 
     private static fun verifyModule(_ api: Span<u64>, modVal: u64) -> bool {
         var vMsg = Span<u64>(stack: 2)
-        let vrc: u64 = unsafe { UnsafeRawBuffer.call3(api[62] as Str, modVal, 2, vMsg.rawPtr as u64) }
-        if (vrc & 0xFFFF_FFFF) == 0 {
-            return true
-        }
+        if (unsafe { UnsafeRawBuffer.call3(api[62] as Str, modVal, 2, vMsg.rawPtr as u64) } & 0xFFFF_FFFF) == 0 { return true }
         DriverFS.printStr("al llvm: LLVMVerifyModule failed:\n")
-        if vMsg[0] != 0 {
-            DriverFS.printStr(vMsg[0] as Str)
+        if vMsg[0] != 0 { DriverFS.printStr(vMsg[0] as Str)
             DriverFS.printStr("\n")
-            let _dm: u64 = unsafe { UnsafeRawBuffer.call1(api[63] as Str, vMsg[0]) }
-        }
+            let _dm: u64 = unsafe { UnsafeRawBuffer.call1(api[63] as Str, vMsg[0]) } }
         false
     }
     private static fun resolveSubTgt(optLevel: u32) -> u32 { ((optLevel >> 5) & 3) != 0 ? ((optLevel >> 24) & 7) : (((optLevel >> 30) & 3) == 3 ? 1 : 0) }
@@ -160,11 +146,20 @@ pub struct DriverLlvm {
         if wCtx[0] != 0 { let _d0: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeTargetMachine"), wCtx[0]) } }
     }
 
+    private static fun disposeBackendIf(_ lib: Str, hasBe: bool, _ wCtx: Span<u64>) { if hasBe { DriverLlvm.disposeWorkerBackend(lib, wCtx) } }
+
+    /// Stamps target triple and `DataLayout` onto `modVal` before IR construction so LLVM emits ABI-aligned (`align 8`) loads/stores.
+    pub static fun applyModuleTargetData(_ wCtx: Span<u64>, modVal: u64) {
+        if wCtx.count >= 5 {
+            if wCtx[1] != 0 && wCtx[3] != 0 { let _st: u64 = unsafe { UnsafeRawBuffer.call2(wCtx[3] as Str, modVal, wCtx[1]) } }
+            if wCtx[2] != 0 && wCtx[4] != 0 { let _sd: u64 = unsafe { UnsafeRawBuffer.call2(wCtx[4] as Str, modVal, wCtx[2]) } }
+        }
+    }
+
     /// Optimizes and emits `modVal` reusing an existing worker `(tm, triple, dl)`; writes `.bc` when bit 27 (`--emit-bc`) is set.
     pub static fun emitModToObjWithBackend(_ lib: Str, _ wCtx: Span<u64>, modVal: u64, optLevel: u32, _ outObj: Str) -> i32 {
         var errSlot = Span<u64>(stack: 2)
-        let _st: u64 = unsafe { UnsafeRawBuffer.call2(wCtx[3] as Str, modVal, wCtx[1]) }
-        let _sd: u64 = unsafe { UnsafeRawBuffer.call2(wCtx[4] as Str, modVal, wCtx[2]) }
+        DriverLlvm.applyModuleTargetData(wCtx, modVal: modVal)
         if !DriverLlvmOpt.runOptPasses(lib, modVal: modVal, tmVal: wCtx[0], optLevel: optLevel, DriverLlvmOpt.optPassForSpec(optLevel)) {
             return 23
         }
@@ -173,13 +168,14 @@ pub struct DriverLlvm {
         (erc & 0xFFFF_FFFF) != 0 ? 24 : 0
     }
 
-    /// Builds a verified in-memory `LLVMModuleRef` for files `[fStart..fEnd)` reusing a pre-loaded `api` table (zero redundant `dlsym`!).
+    /// Builds a verified in-memory `LLVMModuleRef` for files `[fStart..fEnd)` reusing a pre-loaded `api` table & `wCtx` DataLayout.
     pub static fun buildShardModuleWithApi(
-        _ api: Span<u64>, ctx: u64, _ cfg: Span<u32>, _ order: Span<u32>,
+        _ api: Span<u64>, _ wCtx: Span<u64>, ctx: u64, _ cfg: Span<u32>, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>,
         _ binPool: Span<u64>, _ binMeta: Span<u32>
     ) -> u64 {
         let modVal: u64 = unsafe { UnsafeRawBuffer.call2(api[0] as Str, "al_bin" as u64, ctx) }
+        DriverLlvm.applyModuleTargetData(wCtx, modVal: modVal)
         var ct = Span<u64>(stack: 60)
         DriverCapiRt.initModule(api, ctx: ctx, modVal: modVal, shardMode: cfg[3] | ((cfg[5] & 252) << 2), &ct)
         var fnMap = Span<u64>.allocate(count: 32_768)
@@ -215,9 +211,9 @@ pub struct DriverLlvm {
         DriverLlvm.verifyModule(api, modVal: modVal) ? modVal : 0
     }
 
-    /// Builds a verified in-memory `LLVMModuleRef` for files `[fStart..fEnd)` (declaring cross-shard `pub` fns).
+    /// Builds a verified in-memory `LLVMModuleRef` for files `[fStart..fEnd)` with target `DataLayout` stamped pre-IR.
     pub static fun buildShardModule(
-        _ lib: Str, ctx: u64, _ cfg: Span<u32>, _ order: Span<u32>,
+        _ lib: Str, _ wCtx: Span<u64>, ctx: u64, _ cfg: Span<u32>, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>,
         _ binPool: Span<u64>, _ binMeta: Span<u32>
     ) -> u64 {
@@ -226,7 +222,7 @@ pub struct DriverLlvm {
             DriverFS.printStr("al llvm: C-API symbol load failed\n")
             return 0
         }
-        DriverLlvm.buildShardModuleWithApi(api, ctx: ctx, cfg, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta)
+        DriverLlvm.buildShardModuleWithApi(api, wCtx, ctx: ctx, cfg, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta)
     }
 
     private static fun resolveHostCpuPtr(hostCpu: u64) -> u64 {
@@ -322,29 +318,18 @@ pub struct DriverLlvm {
     }
 
     /// Links multiple Mach-O or ELF object files with platform link flags.
-    pub static fun linkMachOMultiWithFlags(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str, linkFlags: u32) -> i32 {
-        DriverLlvmLink.linkMachOMultiWithFlags(objPtrs, objCount: objCount, outExe, linkFlags: linkFlags)
-    }
-
+    pub static fun linkMachOMultiWithFlags(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str, linkFlags: u32) -> i32 { DriverLlvmLink.linkMachOMultiWithFlags(objPtrs, objCount: objCount, outExe, linkFlags: linkFlags) }
     /// Links multiple Mach-O or ELF object files using default flags.
-    pub static fun linkMachOMulti(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str) -> i32 {
-        DriverLlvmLink.linkMachOMulti(objPtrs, objCount: objCount, outExe)
-    }
+    pub static fun linkMachOMulti(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str) -> i32 { DriverLlvmLink.linkMachOMulti(objPtrs, objCount: objCount, outExe) }
 
     private static fun writeTempObjPath(_ outPath: Str, objBuf: inout Span<u8>) {
         let n: usize = DriverFS.strLength(outPath)
         var p: usize = 0
-        for i in 0..n {
-            if p +% 4 < objBuf.count {
-                objBuf[p] = (outPath as *u8)[i]
-                p +%= 1
-            }
-        }
-        if p +% 3 <= objBuf.count {
-            objBuf[p] = 46
+        for i in 0..n { if p +% 4 < objBuf.count { objBuf[p] = (outPath as *u8)[i]
+            p +%= 1 } }
+        if p +% 3 <= objBuf.count { objBuf[p] = 46
             objBuf[p +% 1] = 111
-            objBuf[p +% 2] = 0
-        }
+            objBuf[p +% 2] = 0 }
     }
 
     private static fun allocMonolithicCtx(_ lib: Str, isJit: bool, outPreTsc: inout Span<u64>) -> u64 {
@@ -359,11 +344,8 @@ pub struct DriverLlvm {
     }
 
     private static fun disposeMonolithicCtx(_ lib: Str, ctx: u64, preTsc: u64) {
-        if preTsc != 0 {
-            let _dts: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcDisposeThreadSafeContext"), preTsc) }
-        } else {
-            let _dc0: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMContextDispose"), ctx) }
-        }
+        if preTsc != 0 { let _dts: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcDisposeThreadSafeContext"), preTsc) } }
+        else { let _dc0: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMContextDispose"), ctx) } }
     }
 
     private static fun runMonoJit(
@@ -389,38 +371,53 @@ pub struct DriverLlvm {
         jitBits | tgtBits | optBits
     }
 
+    private static fun initMonoCfg(kind: u32, optLevel: u32, fileCount: usize, totalTests: u32, isJit: bool, sanRun: bool, cfg: inout Span<u32>) {
+        cfg[0] = fileCount as u32
+        cfg[2] = fileCount as u32
+        cfg[4] = totalTests
+        cfg[5] = DriverLlvm.packMonoFlags(kind: kind, optLevel: optLevel, isJit: isJit, sanRun: sanRun)
+        cfg[6] = kind == 4 ? 1 : 0
+    }
+    private static fun openMonoLibAndTarget(optLevel: u32, wCtx: inout Span<u64>, outHasBe: inout Span<u32>) -> Str {
+        let lib: Str = DriverLlvm.openLibLlvm()
+        if lib as u64 == 0 { DriverFS.printStr("al llvm: cannot dlopen libLLVM\n")
+            return lib }
+        let tgtCode: u32 = (optLevel >> 5) & 3
+        if tgtCode != 3 {
+            DriverLlvm.initTargetSpec(lib, targetCode: tgtCode, subTgt: DriverLlvm.resolveSubTgt(optLevel: optLevel))
+            if DriverLlvm.createWorkerBackend(lib, optLevel: optLevel, &wCtx) { outHasBe[0] = 1 }
+        }
+        lib
+    }
     /// Monolithic zero-text backend (`kind`: `0` = `.o`, `1` = `.o` + link, `2` = ORC JIT tests, `3` = ORC JIT `run main`, `4` = `emit-llvm`).
     pub static fun executeMonolithic(
         kind: u32, optLevel: u32, _ outPath: Str, fileCount: usize, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>,
         _ binPool: Span<u64>, _ binMeta: Span<u32>, totalTests: u32
     ) -> i32 {
-        let lib: Str = DriverLlvm.openLibLlvm()
-        if lib as u64 == 0 { DriverFS.printStr("al llvm: cannot dlopen libLLVM\n")
-            return 20 }
-        let tgtCode: u32 = (optLevel >> 5) & 3
-        let subTgt: u32 = DriverLlvm.resolveSubTgt(optLevel: optLevel)
-        if tgtCode != 3 { DriverLlvm.initTargetSpec(lib, targetCode: tgtCode, subTgt: subTgt) }
+        var wCtx = Span<u64>(stack: 6)
+        var hasBeBox = Span<u32>(stack: 1)
+        let lib: Str = DriverLlvm.openMonoLibAndTarget(optLevel: optLevel, &wCtx, &hasBeBox)
+        if lib as u64 == 0 { return 20 }
+        let hasBe: bool = hasBeBox[0] != 0
         let sanMode: u32 = DriverLlvmOpt.sanitizerMode(optLevel)
         let sanRun: bool = (kind == 2 || kind == 3) && (sanMode == 1 || sanMode == 2)
         let isJit: bool = (kind == 2 || kind == 3) && !sanRun
         var tscSlot = Span<u64>(stack: 2)
         let ctx: u64 = DriverLlvm.allocMonolithicCtx(lib, isJit: isJit, &tscSlot)
-        let preTsc: u64 = tscSlot[0]
         var cfg = Span<u32>(stack: 8)
-        cfg[0] = fileCount as u32
-        cfg[1] = 0
-        cfg[2] = fileCount as u32
-        cfg[3] = 0
-        cfg[4] = totalTests
-        cfg[5] = DriverLlvm.packMonoFlags(kind: kind, optLevel: optLevel, isJit: isJit, sanRun: sanRun)
-        cfg[6] = kind == 4 ? 1 : 0
-        let modVal: u64 = DriverLlvm.buildShardModule(lib, ctx: ctx, cfg, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta)
-        if modVal == 0 { DriverLlvm.disposeMonolithicCtx(lib, ctx: ctx, preTsc: preTsc)
+        DriverLlvm.initMonoCfg(kind: kind, optLevel: optLevel, fileCount: fileCount, totalTests: totalTests, isJit: isJit, sanRun: sanRun, &cfg)
+        let modVal: u64 = DriverLlvm.buildShardModule(lib, wCtx, ctx: ctx, cfg, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta)
+        if modVal == 0 { DriverLlvm.disposeBackendIf(lib, hasBe: hasBe, wCtx)
+            DriverLlvm.disposeMonolithicCtx(lib, ctx: ctx, preTsc: tscSlot[0])
             return 21 }
-        if kind == 4 { return DriverEmitLlvm.finishEmitAndDispose(lib, ctx: ctx, modVal: modVal, optLevel: optLevel, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta) }
-        if isJit { return DriverLlvm.runMonoJit(lib, ctx: ctx, preTsc: preTsc, modVal: modVal, optLevel: optLevel, kind: kind, totalTests: totalTests) }
-        DriverLlvm.finishMonoAot(lib, ctx: ctx, modVal: modVal, kind: kind, optLevel: optLevel, sanMode: sanMode, sanRun: sanRun, outPath, fileMeta)
+        if kind == 4 { DriverLlvm.disposeBackendIf(lib, hasBe: hasBe, wCtx)
+            return DriverEmitLlvm.finishEmitAndDispose(lib, ctx: ctx, modVal: modVal, optLevel: optLevel, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta) }
+        if isJit { DriverLlvm.disposeBackendIf(lib, hasBe: hasBe, wCtx)
+            return DriverLlvm.runMonoJit(lib, ctx: ctx, preTsc: tscSlot[0], modVal: modVal, optLevel: optLevel, kind: kind, totalTests: totalTests) }
+        let rc: i32 = DriverLlvm.finishMonoAot(lib, wCtx, hasBe: hasBe, ctx: ctx, modVal: modVal, kind: kind, optLevel: optLevel, sanMode: sanMode, sanRun: sanRun, outPath, fileMeta)
+        DriverLlvm.disposeBackendIf(lib, hasBe: hasBe, wCtx)
+        rc
     }
 
     private static fun applyPgoIfSet(_ lib: Str, modVal: u64, optLevel: u32, _ fileMeta: Span<u32>) {
@@ -436,7 +433,7 @@ pub struct DriverLlvm {
     }
 
     private static fun finishMonoAot(
-        _ lib: Str, ctx: u64, modVal: u64, kind: u32, optLevel: u32, sanMode: u32, sanRun: bool, _ outPath: Str, _ fileMeta: Span<u32>
+        _ lib: Str, _ wCtx: Span<u64>, hasBe: bool, ctx: u64, modVal: u64, kind: u32, optLevel: u32, sanMode: u32, sanRun: bool, _ outPath: Str, _ fileMeta: Span<u32>
     ) -> i32 {
         var objBuf = Span<u8>(stack: 512)
         var exeBuf = Span<u8>(stack: 512)
@@ -447,7 +444,7 @@ pub struct DriverLlvm {
             targetObj = objBuf.ptr
         }
         DriverLlvm.applyPgoIfSet(lib, modVal: modVal, optLevel: optLevel, fileMeta)
-        let orc: i32 = DriverLlvm.emitModToObj(lib, modVal: modVal, optLevel: optLevel, targetObj)
+        let orc: i32 = hasBe ? DriverLlvm.emitModToObjWithBackend(lib, wCtx, modVal: modVal, optLevel: optLevel, targetObj) : 22
         let _dmd: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeModule"), modVal) }
         let _dctx: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMContextDispose"), ctx) }
         if orc != 0 || kind == 0 { return orc }

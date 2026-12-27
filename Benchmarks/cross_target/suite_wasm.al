@@ -30,7 +30,7 @@ pub struct WasmBench: Sendable {
             p +%= row.count
         }
         buf[p -% 1] = ']'
-        for p < 4096 limit 4096 {
+        while p < 4096 limit 4096 {
             buf[p] = ' '
             p +%= 1
         }
@@ -90,7 +90,7 @@ pub fun benchChaCha20(_ iters: i32) -> u64 {
     var acc: u64 = 0
     let n: usize = iters > 0 ? (iters as usize) : 1
     for i in 0..n {
-        ChaCha20.xorStreamSimd(key, counter: (i as u32) +% 1, nonce, pt, len: 16_384, &ct)
+        ChaCha20.xorStreamSimd(key, counter: (i as u32) +% 1, nonce, pt, &ct)
         acc +%= (ct[0] as u64) +% ((ct[8191] as u64) << 8) +% ((ct[16_383] as u64) << 16)
     }
     acc
@@ -106,7 +106,7 @@ pub fun benchSha512(_ iters: i32) -> u64 {
     let n: usize = iters > 0 ? (iters as usize) : 1
     for i in 0..n {
         msg[0] = (i & 0xFF) as u8
-        SHA512.hash(msg, len: 16_384, &dig)
+        SHA512.hash(msg, &dig)
         acc ^= (dig[0] as u64) | ((dig[1] as u64) << 8) | ((dig[2] as u64) << 16) | ((dig[63] as u64) << 24)
     }
     acc

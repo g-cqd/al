@@ -391,7 +391,7 @@ pub struct DriverCli {
 
     private static fun resolveSelfBin(_ argv: Str, buf: inout Span<u8>) -> Str { DriverPaths.resolveExePath(&buf) > 0 ? buf.ptr : unsafe { UnsafeRawBuffer.argvAt(argv, 0) } }
 
-    /// Handles standalone subcommands (`bench-suite`, `lsp`, `repl`, `-e`, direct `.al`, `cert-ct`) that do not run the source pipeline.
+    /// Handles standalone subcommands (`lsp`, `pipeline`, `ci`, `hooks`, `dev`, `ctl`, `repl`, `-e`, direct `.al`, grouped `ffi`/`inspect`/`verify --cert=`).
     pub static fun tryStandaloneMode(t0: u64, argc: i32, _ argv: Str) -> i32 {
         if argc < 2 { return -1 }
         var selfBuf = Span<u8>(stack: 4096)
@@ -401,7 +401,6 @@ pub struct DriverCli {
             return 0 }
         let grpRc: i32 = DriverCliAux.tryGroupedOrAgentCmd(t0: t0, selfBin, argc: argc, argv, cmd)
         if grpRc >= 0 { return grpRc }
-        if DriverFS.strEquals(cmd, "bench-suite") { return DriverCliAux.dispatchBenchSuite(argc: argc, argv) }
         let devRc: i32 = DriverDevTools.tryRunDevCmd(t0: t0, argc: argc, argv, cmd)
         if devRc >= 0 { return devRc }
         if DriverFS.strEquals(cmd, "repl") { return DriverScript.runRepl(selfBin) }
@@ -476,7 +475,16 @@ pub struct DriverCli {
         if standaloneRc >= 0 { return standaloneRc }
         if cArgc < 3 { DriverCliAux.printGroupedHelp()
             return 1 }
-        let rawMode: u32 = DriverCliAux.parseMode(unsafe { UnsafeRawBuffer.argvAt(cleanArgv.ptr, 1) })
+        let cmd1: Str = unsafe { UnsafeRawBuffer.argvAt(cleanArgv.ptr, 1) }
+        if DriverFS.strEquals(cmd1, "inspect") && cArgc >= 4 {
+            let inspMode: u32 = DriverCliTools.parseInspectPipelineMode(unsafe { UnsafeRawBuffer.argvAt(cleanArgv.ptr, 2) })
+            if inspMode != 0 {
+                for j in 2..(cArgc as usize) { cleanArgv[j -% 1] = cleanArgv[j] }
+                cleanArgv[(cArgc -% 1) as usize] = 0
+                return DriverCli.runWithMode(t0: t0, cArgc: cArgc -% 1, cleanArgv.ptr, modeCode: inspMode, sbCfg)
+            }
+        }
+        let rawMode: u32 = DriverCliAux.parseMode(cmd1)
         if rawMode == 0 { DriverFS.printStr("al: unknown mode\n")
             return 1 }
         let resMode: u32 = DriverBuildExt.resolveBuildEmitMode(argc: cArgc, cleanArgv.ptr, baseMode: rawMode)

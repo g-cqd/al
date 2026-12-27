@@ -27,7 +27,8 @@ pub struct Caps: OptionSet {
     pub let rawValue: u64
 }
 
-pub packed struct WireHeader {
+@packed(be)
+pub struct WireHeader {
     pub let tag: u8
     pub let payload: u64
 }

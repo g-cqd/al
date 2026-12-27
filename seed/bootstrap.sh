@@ -185,15 +185,15 @@ if [ "$NCPU" -ge 4 ] && [ "$MEM_GIB" -ge 4 ]; then
   JOBS_PAIR=$(( NCPU / 2 ))
   [ "$JOBS_PAIR" -gt 4 ] && JOBS_PAIR=4
   [ "$JOBS_PAIR" -lt 2 ] && JOBS_PAIR=2
-  AL_JOBS="$JOBS_PAIR" run_confined "$TMP/al_seed" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s1/stage1.o" &
+  AL_JOBS="$JOBS_PAIR" run_confined "$TMP/al_seed" build --emit=obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s1/stage1.o" &
   PID_S1=$!
-  AL_JOBS="$JOBS_PAIR" run_confined "$TMP/al_stage1" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s1b/stage1b.o" &
+  AL_JOBS="$JOBS_PAIR" run_confined "$TMP/al_stage1" build --emit=obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s1b/stage1b.o" &
   PID_S1B=$!
   wait "$PID_S1"
   wait "$PID_S1B"
 else
-  run_confined "$TMP/al_seed" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s1/stage1.o"
-  run_confined "$TMP/al_stage1" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s1b/stage1b.o"
+  run_confined "$TMP/al_seed" build --emit=obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s1/stage1.o"
+  run_confined "$TMP/al_stage1" build --emit=obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s1b/stage1b.o"
 fi
 
 if [ "${AL_BOOTSTRAP_LTO:-0}" = "1" ]; then
@@ -203,7 +203,7 @@ else
 fi
 
 echo "=== [4/4] Verifying 3-way native fixed point (stage1.o == stage1b.o == stage2.o) ==="
-run_confined "$OUT" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s2/stage2.o"
+run_confined "$OUT" build --emit=obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/s2/stage2.o"
 H1="$(sha256_file "$TMP/s1/stage1.o")"
 H1B="$(sha256_file "$TMP/s1b/stage1b.o")"
 H2="$(sha256_file "$TMP/s2/stage2.o")"
@@ -213,8 +213,8 @@ echo "  SHA-256(stage1b.o) [-O0 Stage-1]  = $H1B"
 echo "  SHA-256(stage2.o)  [-O3 Stage-2]  = $H2"
 if [ "$H1" != "$H1B" ] || [ "$H1B" != "$H2" ]; then
   echo "FAIL: Stage-0 -> Stage-1 -> Stage-2 fixed point diverged!" >&2
-  "$TMP/al_seed" emit-llvm --auto compiler/driver/al_cli.al -o "$TMP/s0.ll" || true
-  "$OUT" emit-llvm --auto compiler/driver/al_cli.al -o "$TMP/s2.ll" || true
+  "$TMP/al_seed" build --emit=llvm --auto compiler/driver/al_cli.al -o "$TMP/s0.ll" || true
+  "$OUT" build --emit=llvm --auto compiler/driver/al_cli.al -o "$TMP/s2.ll" || true
   diff -u "$TMP/s0.ll" "$TMP/s2.ll" | head -n 60 || true
   exit 1
 fi
@@ -240,10 +240,10 @@ if [ "${AL_BOOTSTRAP_PGO:-0}" = "1" ]; then
   fi
   mkdir -p "$TMP/pgo"
   AL_JOBS=1 run_confined "$TMP/al_stage1" build -O3 --single-thread --pgo-gen="$TMP/pgo/al_pgo.profraw" --auto compiler/driver/al_cli.al -o "$TMP/pgo/al_pgo_gen"
-  AL_JOBS=1 run_confined "$TMP/pgo/al_pgo_gen" build-obj -O2 --single-thread --auto compiler/driver/al_cli.al -o "$TMP/pgo/train.o"
+  AL_JOBS=1 run_confined "$TMP/pgo/al_pgo_gen" build --emit=obj -O2 --single-thread --auto compiler/driver/al_cli.al -o "$TMP/pgo/train.o"
   "$LLVM_PROFDATA" merge -o "$TMP/pgo/al_pgo.profdata" "$TMP/pgo/al_pgo.profraw"
   AL_JOBS=1 run_confined "$TMP/al_stage1" build -O3 --single-thread --pgo-use="$TMP/pgo/al_pgo.profdata" --auto compiler/driver/al_cli.al -o "$OUT"
-  run_confined "$OUT" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/pgo/stage2_pgo.o"
+  run_confined "$OUT" build --emit=obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/pgo/stage2_pgo.o"
   H2_PGO="$(sha256_file "$TMP/pgo/stage2_pgo.o")"
   H_BIN="$(sha256_file "$OUT")"
   echo "  SHA-256(stage2_pgo.o) [-O3 PGO]   = $H2_PGO"

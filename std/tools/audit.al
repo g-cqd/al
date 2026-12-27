@@ -6,7 +6,7 @@
 /// ```al
 /// let payload: Span<u8> = "al-bundle".utf8
 /// var digest = Span<u8>(stack: 32)
-/// SHA256.hash(payload, len: payload.count, &digest)
+/// SHA256.hash(payload, &digest)
 /// AuditBundle.verifyPayloadDigest(payload, digest)
 /// ```
 proven mod al.std.tools.audit
@@ -22,7 +22,7 @@ pub struct AuditBundle: Sendable {
             return false
         }
         var actual = Span<u8>(stack: 32)
-        SHA256.hash(payload, len: payload.count, &actual)
+        SHA256.hash(payload, &actual)
         var diff: u8 = 0
         for i in 0..32 {
             diff = diff | (actual[i] ^ expectedDigest[i])
@@ -67,7 +67,7 @@ suite "std.tools.audit — al Proof-Bundle SHA-256 & LRAT Verifier" {
     test "accepts valid SHA-256 + LRAT proof bundle and rejects tampered digest" {
         let payload: Span<u8> = "al-proof-bundle-v1".utf8
         var digest = Span<u8>(stack: 32)
-        SHA256.hash(payload, len: payload.count, &digest)
+        SHA256.hash(payload, &digest)
         // UNSAT CNF over 1 var (lit 2 = +v1, lit 3 = -v1):
         // Clause 1: [2, 0], Clause 2: [3, 0]; LRAT add clause 3 = empty (0) with hints [1, 2, 0]
         var cnf = Span<u32>(stack: 16)

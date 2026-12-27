@@ -335,7 +335,7 @@ pub struct ChaCha20Neon: Sendable {
         ChaCha20.blockSimd(key, counter: 0, nonce: nonce, &fullOtk)
         for i in 0..32 { otk[i] = fullOtk[i] }
         ConstantTime.wipe(&fullOtk)
-        ChaCha20.xorStreamSimd(key, counter: 1, nonce: nonce, input: input, len: n, &out)
+        ChaCha20.xorStreamSimd(key, counter: 1, nonce: nonce, input: input[0..n], &out)
     }
 }
 
@@ -355,7 +355,7 @@ suite "al.std.crypto.chacha20_neon — Fused OTK + 4-Block SOA NEON vs Scalar Eq
         var fullRef = Span<u8>(stack: 64)
         var ctRef = Span<u8>(stack: 256)
         ChaCha20.blockSimd(key, counter: 0, nonce: nonce, &fullRef)
-        ChaCha20.xorStreamSimd(key, counter: 1, nonce: nonce, input: pt, len: 256, &ctRef)
+        ChaCha20.xorStreamSimd(key, counter: 1, nonce: nonce, input: pt[0..256], &ctRef)
 
         expect(ConstantTime.equalBytes(otkNeon, fullRef[0..32]))
         expect(ConstantTime.equalBytes(ctNeon, ctRef))

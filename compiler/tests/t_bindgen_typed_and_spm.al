@@ -45,7 +45,7 @@ suite "t_bindgen_typed_and_spm — Typed C11/CMake ThinLTO/Swift 6 ~Copyable/SPM
         var sPos = Span<usize>(stack: 1)
         expect(BindgenEmit.emitCMakeMode(src, mode: BindgenLex.parseCMakeMode(b"--cmake=static"), &stat, &sPos) == 1)
         expect(BindgenLex.containsBytes(stat, len: sPos[0], b"STATIC IMPORTED GLOBAL"))
-        expect(BindgenLex.containsBytes(stat, len: sPos[0], b"build-obj"))
+        expect(BindgenLex.containsBytes(stat, len: sPos[0], b"build --emit=obj"))
 
         var sh = Span<u8>(stack: 4096)
         var hPos = Span<usize>(stack: 1)

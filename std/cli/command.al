@@ -93,7 +93,7 @@ pub struct CommandHelp: Sendable {
             }
             compdef _\(commandName) \(commandName)
             """
-        let n: usize = Substring.fromSpan(script).copyInto(&out, at: 0)
+        let n: usize = Substring(script).copyInto(&out, at: 0)
         if n < out.count {
             out[n] = '\n'
             return n +% 1
@@ -113,7 +113,7 @@ pub struct CommandHelp: Sendable {
             }
             complete -F _\(commandName)_complete \(commandName)
             """
-        let n: usize = Substring.fromSpan(script).copyInto(&out, at: 0)
+        let n: usize = Substring(script).copyInto(&out, at: 0)
         if n < out.count {
             out[n] = '\n'
             return n +% 1

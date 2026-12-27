@@ -49,7 +49,7 @@ pub linear struct JSONEncoder {
         }
         let bit: u64 = (1 as u64) << ((self.depth -% 1) as u64)
         if (self.hasItemMask & bit) != 0 {
-            self.out.appendByte(',')
+            self.out.append(',')
         } else {
             self.hasItemMask |= bit
         }
@@ -58,7 +58,7 @@ pub linear struct JSONEncoder {
     private mutating fun pushContainer(_ openByte: u8) {
         if !self.overflowed && self.depth < 64 {
             self.beforeItem()
-            self.out.appendByte(openByte)
+            self.out.append(openByte)
             let bit: u64 = (1 as u64) << (self.depth as u64)
             self.hasItemMask &= ~bit
             self.depth +%= 1
@@ -70,7 +70,7 @@ pub linear struct JSONEncoder {
     private mutating fun popContainer(_ closeByte: u8) {
         if !self.overflowed && self.depth > 0 {
             self.depth -%= 1
-            self.out.appendByte(closeByte)
+            self.out.append(closeByte)
         } else {
             self.overflowed = true
         }
@@ -90,17 +90,17 @@ pub linear struct JSONEncoder {
 
     private mutating fun writeKey(_ key: Span<u8>) {
         self.beforeItem()
-        self.out.appendByte('"')
-        self.out.appendJsonEscaped(Substring.fromSpan(key))
+        self.out.append('"')
+        self.out.appendJsonEscaped(Substring(key))
         self.out.appendBytes("\":")
     }
 
     /// Emits a named string field `"key":"escaped-value"`.
     pub mutating fun fieldString(_ key: Span<u8>, _ value: Span<u8>) {
         self.writeKey(key)
-        self.out.appendByte('"')
-        self.out.appendJsonEscaped(Substring.fromSpan(value))
-        self.out.appendByte('"')
+        self.out.append('"')
+        self.out.appendJsonEscaped(Substring(value))
+        self.out.append('"')
     }
 
     /// Emits a named signed integer field `"key":123`.
@@ -137,7 +137,7 @@ pub linear struct JSONEncoder {
     pub mutating fun beginFieldObject(_ key: Span<u8>) {
         if !self.overflowed && self.depth < 64 {
             self.writeKey(key)
-            self.out.appendByte('{')
+            self.out.append('{')
             let bit: u64 = (1 as u64) << (self.depth as u64)
             self.hasItemMask &= ~bit
             self.depth +%= 1
@@ -150,7 +150,7 @@ pub linear struct JSONEncoder {
     pub mutating fun beginFieldArray(_ key: Span<u8>) {
         if !self.overflowed && self.depth < 64 {
             self.writeKey(key)
-            self.out.appendByte('[')
+            self.out.append('[')
             let bit: u64 = (1 as u64) << (self.depth as u64)
             self.hasItemMask &= ~bit
             self.depth +%= 1
@@ -168,9 +168,9 @@ pub linear struct JSONEncoder {
     /// Appends a string element to the current JSON array.
     pub mutating fun pushString(_ value: Span<u8>) {
         self.beforeItem()
-        self.out.appendByte('"')
-        self.out.appendJsonEscaped(Substring.fromSpan(value))
-        self.out.appendByte('"')
+        self.out.append('"')
+        self.out.appendJsonEscaped(Substring(value))
+        self.out.append('"')
     }
 }
 
@@ -185,7 +185,7 @@ pub struct JSONCodec: Sendable {
         var tape = Span<u64>(stack: 512)
         var stack = Span<u32>(stack: 64)
         var scratch = Span<u8>(stack: 512)
-        let parsed: u64 = JSONTape.parseSpan(doc, &tape, &stack)
+        let parsed: u64 = JSONTape.parse(doc, &tape, &stack)
         if (parsed >> 32) != 0 {
             return fallback
         }
@@ -209,7 +209,7 @@ pub struct JSONCodec: Sendable {
         var tape = Span<u64>(stack: 512)
         var stack = Span<u32>(stack: 64)
         var scratch = Span<u8>(stack: 512)
-        let parsed: u64 = JSONTape.parseSpan(doc, &tape, &stack)
+        let parsed: u64 = JSONTape.parse(doc, &tape, &stack)
         if (parsed >> 32) != 0 {
             return fallback
         }
@@ -240,7 +240,7 @@ pub struct JSONCodec: Sendable {
         var tape = Span<u64>(stack: 512)
         var stack = Span<u32>(stack: 64)
         var scratch = Span<u8>(stack: 512)
-        let parsed: u64 = JSONTape.parseSpan(doc, &tape, &stack)
+        let parsed: u64 = JSONTape.parse(doc, &tape, &stack)
         if (parsed >> 32) != 0 {
             return 0
         }

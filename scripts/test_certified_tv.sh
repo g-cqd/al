@@ -73,7 +73,7 @@ done
 # Live end-to-end check on ARM64: confirm `al build-obj -O3` on W8 emits zero `udiv` & exact `mov #57` + `mul` + `lsr #9`
 HOST_ARCH="$(uname -m)"
 if [[ "$HOST_ARCH" == "arm64" || "$HOST_ARCH" == "aarch64" ]]; then
-    (cd "$ROOT" && "$AL_BIN" build-obj -O3 --auto "$ROOT/fixtures/verify/pco/08_narrow_barrett_div.al" -o "$TMP/w8.o" >/dev/null 2>&1)
+    (cd "$ROOT" && "$AL_BIN" build --emit=obj -O3 --auto "$ROOT/fixtures/verify/pco/08_narrow_barrett_div.al" -o "$TMP/w8.o" >/dev/null 2>&1)
     dis="$(objdump -d "$TMP/w8.o" 2>/dev/null || true)"
     if printf '%s' "$dis" | grep -q '0x39' && printf '%s' "$dis" | grep -q 'lsr' && ! printf '%s' "$dis" | grep -q 'udiv'; then
         pass_gate "Live ARM64 -O3 W8 binary matches Arm64Lift Barrett" "(mov #57 + mul + lsr #9, 0 udiv)"
@@ -97,7 +97,7 @@ LL
 
 # C3a: standalone `al cert-llvm <pre.ll> <post.ll>`
 out_c3a=""
-if out_c3a="$(cd "$ROOT" && "$AL_BIN" cert-llvm "$TMP/pre.ll" "$TMP/post.ll" 2>&1)" \
+if out_c3a="$(cd "$ROOT" && "$AL_BIN" verify --cert=llvm "$TMP/pre.ll" "$TMP/post.ll" 2>&1)" \
     && printf '%s' "$out_c3a" | grep -qi 'cert-llvm.*CERTIFIED'; then
     cli_green "C3a: al cert-llvm <pre.ll> <post.ll> standalone CLI" "(RUP certified)"
 else
@@ -117,7 +117,7 @@ fi
 # C4b: standalone `al cert-asm <post.ll> <w8.o>` Post-RA ARM64 binary TV CLI
 if [[ "$HOST_ARCH" == "arm64" || "$HOST_ARCH" == "aarch64" ]]; then
     out_c4b=""
-    if out_c4b="$(cd "$ROOT" && "$AL_BIN" cert-asm "$TMP/post.ll" "$TMP/w8.o" 2>&1)" \
+    if out_c4b="$(cd "$ROOT" && "$AL_BIN" verify --cert=asm "$TMP/post.ll" "$TMP/w8.o" 2>&1)" \
         && printf '%s' "$out_c4b" | grep -qi 'cert-asm.*CERTIFIED'; then
         cli_green "C4b: al cert-asm <opt.ll> <obj.o> Post-RA binary TV" "(ARM64 RUP certified)"
     else

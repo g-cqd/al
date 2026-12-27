@@ -266,7 +266,7 @@ def build_and_run_x64(tmp: Path, al_bin: str, std_dir: str, rounds: int):
 
     # 1. al --target x86_64 -O3 (static ELF .o + runnable x86_64 binary!)
     al_obj = tmp / "al_x64.o"
-    run([al_bin, "build-obj", "--auto", "--target", "x86_64", "-O3", str(DIR / "suite_x64.al"), "-o", str(al_obj)], env=env)
+    run([al_bin, "build", "--emit=obj", "--auto", "--target", "x86_64", "-O3", str(DIR / "suite_x64.al"), "-o", str(al_obj)], env=env)
     res["static"]["al"] = analyze_x64_static(al_obj, objdump, mca)
     al_exe = tmp / "al_x64"
     if not is_macos and is_native_x64:

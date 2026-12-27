@@ -90,15 +90,6 @@ pub struct ByteRing {
         self.tail = 0
     }
 
-    /// Resets `head` and `tail` to empty in `O(1)` (`Resettable`).
-    pub mutating fun reset()
-    spec {
-        effects no_alloc, no_recursion
-        ensures self.head == 0 && self.tail == 0
-    } {
-        self.clear()
-    }
-
     /// `true` iff no unread bytes are currently buffered (`head == tail`).
     pub var isEmpty: bool { self.head == self.tail }
 
@@ -117,7 +108,7 @@ pub struct ByteRing {
     /// Free byte slots remaining before the ring is full.
     pub var available: usize { self.capacity -% (self.tail -% self.head) }
 
-    /// Appends up to `length` bytes from `source[0..length)` into `buffer[0..capacity)`. Returns number of bytes written.
+    /// Appends up to `source.count` bytes from `source` into `buffer[0..capacity)`. Returns number of bytes written.
     ///
     /// ```al
     /// var ring: ByteRing = ByteRing(capacity: 8)
@@ -127,20 +118,19 @@ pub struct ByteRing {
     /// src[1] = 66
     /// src[2] = 67
     /// var dst: Span<u8> = Span<u8>(capacity: 3)
-    /// let wrote: usize = ring.push(&storage, src, length: 3)
+    /// let wrote: usize = ring.append(&storage, src)
     /// let read: usize = ring.pop(storage, &dst, length: 3)
     /// wrote == 3 && read == 3 && dst[0] == 65 && dst[2] == 67 && ring.count == 0
     /// ```
-    pub mutating fun push(buffer: inout Span<u8>, _ source: Span<u8>, length: usize) -> usize
+    pub mutating fun append(buffer: inout Span<u8>, _ source: Span<u8>) -> usize
     spec {
         effects no_alloc, no_recursion
         requires self.capacity > 0 && (self.capacity & (self.capacity -% 1)) == 0 && self.capacity <= buffer.count
-        requires (self.tail -% self.head) <= self.capacity
-        requires length <= source.count && length <= 1_000_000
-        ensures result <= length && result <= self.capacity
+        requires (self.tail -% self.head) <= self.capacity && source.count <= 1_000_000
+        ensures result <= source.count && result <= self.capacity
     } {
         let free: usize = self.capacity -% (self.tail -% self.head)
-        let take: usize = length <= free ? length : free
+        let take: usize = source.count <= free ? source.count : free
         let mask: usize = self.capacity -% 1
         for index in 0..take {
             let slotIndex: usize = (self.tail +% index) & mask
@@ -150,17 +140,6 @@ pub struct ByteRing {
         }
         self.tail = self.tail +% take
         take
-    }
-
-    /// Appends up to `source.count` bytes into `buffer[0..capacity)` (`Collection` parity with `Array.append`).
-    pub mutating fun append(buffer: inout Span<u8>, _ source: Span<u8>) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires self.capacity > 0 && (self.capacity & (self.capacity -% 1)) == 0 && self.capacity <= buffer.count
-        requires (self.tail -% self.head) <= self.capacity && source.count <= 1_000_000
-        ensures result <= source.count && result <= self.capacity
-    } {
-        self.push(&buffer, source, length: source.count)
     }
 
     /// Drains up to `length` bytes from `buffer[0..capacity)` into `destination[0..length)`. Returns number of bytes read.
@@ -190,7 +169,7 @@ test "ByteRing wraps across power-of-2 boundary without loss" {
     var backing = Span<u8>(capacity: 8)
     var ring = ByteRing(capacity: 8)
     let firstSource: Span<u8> = "ABCDEF"
-    let firstWritten: usize = ring.push(&backing, firstSource, length: firstSource.count)
+    let firstWritten: usize = ring.append(&backing, firstSource)
 
     var firstOutput = Span<u8>(capacity: 4)
     let firstRead: usize = ring.pop(backing, &firstOutput, length: 4)

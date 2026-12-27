@@ -12,11 +12,11 @@ if [[ ! -x "$AL_BIN" ]]; then
 fi
 echo "=== Using AL_BIN=$AL_BIN ==="
 
-echo "=== 1. Compiling al kernels via al emit-llvm (-O3 arm64+NEON) ==="
-"$AL_BIN" emit-llvm --auto "$ROOT/Benchmarks/kernels.al" -o "$TMP/al_kernels.ll" >/dev/null
+echo "=== 1. Compiling al kernels via al build --emit=llvm (-O3 arm64+NEON) ==="
+"$AL_BIN" build --emit=llvm --auto "$ROOT/Benchmarks/kernels.al" -o "$TMP/al_kernels.ll" >/dev/null
 
 echo "=== 2. Compiling self-hosted al lexer (compiler/lexer/lexer.al) ==="
-"$AL_BIN" emit-llvm --auto "$ROOT/compiler/lexer/lexer.al" -o "$TMP/al_lex.ll" >/dev/null
+"$AL_BIN" build --emit=llvm --auto "$ROOT/compiler/lexer/lexer.al" -o "$TMP/al_lex.ll" >/dev/null
 
 echo "=== 3. Linking al + C ABAB CPU-time benchmark harness (-O3 -mcpu=native) ==="
 clang -O3 -mcpu=native -Wno-override-module "$ROOT/Benchmarks/bench_al_and_c.c" "$TMP/al_kernels.ll" "$TMP/al_lex.ll" -o "$TMP/bench_al_c"

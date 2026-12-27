@@ -100,7 +100,7 @@ suite "Swift CaseIterable/RawRepresentable & OptionSet/SetAlgebra" {
 
         var bitsSeen: u64 = 0
         var iters: usize = 0
-        for !cur.isEmpty limit 64 {
+        while !cur.isEmpty limit 64 {
             let bit: WireCaps = cur.popLowestBit()
             expect(bit.isSingleton)
             bitsSeen |= bit.rawValue

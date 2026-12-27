@@ -26,7 +26,7 @@ use al.std.core.shared
 use al.std.intrinsics.simd
 use al.std.io.stdio
 
-pub packed struct WireTag {
+@packed(be) pub struct WireTag {
     pub let version: u8
     pub let flags: u8
     pub let streamId: u32
@@ -66,7 +66,7 @@ pub fun pureMix(_ a: u64, _ b: u64) -> u64
 spec {
     effects no_alloc, no_recursion
 } {
-    Simd.clmul64(a, b)
+    Bits.clmul64(a, b)
 }
 
 /// Transitive `effects io.*` enforcement: callers of `sendNet` must also declare `io.net`.

@@ -168,7 +168,7 @@ pub struct WebSocket: Sendable {
         }
         var sha = Span<u8>(stack: 20)
         WebSocket.sha1Short(combined, length: 60, &sha)
-        Base64.encode(sha, len: 20, &acceptOut28, url: false)
+        Base64.encode(sha[0..20], &acceptOut28)
     }
 
     private static var failFrame: WebSocketFrame spec { effects no_alloc, no_recursion } {

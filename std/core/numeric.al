@@ -50,9 +50,9 @@ pub protocol FixedWidthInteger: BinaryInteger {
     static fun minValue() -> Self
     static fun maxValue() -> Self
     var byteSwapped: Self { get }
-    var leadingZeroBitCount: u32 { get }
-    var trailingZeroBitCount: u32 { get }
-    var nonzeroBitCount: u32 { get }
+    var leadingZeros: u32 { get }
+    var trailingZeros: u32 { get }
+    var popcount: u32 { get }
 }
 
 /// A signed integer type (`i32`, `i64`, `i128`).
@@ -94,9 +94,9 @@ extend FixedWidthInteger {
         self
     }
 
-    /// `true` when `self` is a non-zero power of two (`nonzeroBitCount == 1`).
+    /// `true` when `self` is a non-zero power of two (`popcount == 1`).
     pub var isPowerOfTwo: bool spec { effects no_alloc, no_recursion } {
-        self.nonzeroBitCount == 1
+        self.popcount == 1
     }
 }
 
@@ -122,29 +122,23 @@ extend u32: FixedWidthInteger, UnsignedInteger {
     pub var magnitude: u32 spec { effects no_alloc, no_recursion } { self }
     /// `self` with its 4 bytes reversed (`Bits.byteSwap32`, hardware `REV`/`BSWAP`).
     pub var byteSwapped: u32 spec { effects no_alloc, no_recursion } { Bits.byteSwap32(self) }
-    /// Number of leading zero bits (`0..32`, hardware `CLZ`/`LZCNT`).
-    pub var leadingZeroBitCount: u32 spec {
+    /// Number of leading zero bits (`0..32`, hardware `CLZ`/`LZCNT`, matches compiler primitive `.leadingZeros`).
+    pub var leadingZeros: u32 spec {
         effects no_alloc, no_recursion
         ensures result <= 32
     } {
         let c: u32 = Bits.leadingZeros32(self)
         c <= 32 ? c : 32
     }
-    /// Number of trailing zero bits (`0..32`, hardware `CTZ`/`TZCNT`).
-    pub var trailingZeroBitCount: u32 spec {
+    /// Number of trailing zero bits (`0..32`, hardware `CTZ`/`TZCNT`, matches compiler primitive `.trailingZeros`).
+    pub var trailingZeros: u32 spec {
         effects no_alloc, no_recursion
         ensures result <= 32
     } {
         let c: u32 = Bits.trailingZeros32(self)
         c <= 32 ? c : 32
     }
-    /// Hamming weight (number of set `1` bits, `0..32`, hardware `CNT`/`POPCNT`).
-    pub var nonzeroBitCount: u32 spec { effects no_alloc, no_recursion } { Bits.popcount32(self) }
-    /// Canonical BSOTA-11 hardware bit property (`Bits.leadingZeros32`).
-    pub var leadingZeros: u32 spec { effects no_alloc, no_recursion } { Bits.leadingZeros32(self) }
-    /// Canonical BSOTA-11 hardware bit property (`Bits.trailingZeros32`).
-    pub var trailingZeros: u32 spec { effects no_alloc, no_recursion } { Bits.trailingZeros32(self) }
-    /// Canonical BSOTA-11 hardware bit property (`Bits.popcount32`).
+    /// Number of set `1` bits (`0..32`, hardware `CNT`/`POPCNT`, matches compiler primitive `.popcount`).
     pub var popcount: u32 spec { effects no_alloc, no_recursion } { Bits.popcount32(self) }
 }
 
@@ -170,17 +164,11 @@ extend u64: FixedWidthInteger, UnsignedInteger {
     pub var magnitude: u64 spec { effects no_alloc, no_recursion } { self }
     /// `self` with its 8 bytes reversed (`Bits.byteSwap64`, hardware `REV`/`BSWAP`).
     pub var byteSwapped: u64 spec { effects no_alloc, no_recursion } { Bits.byteSwap64(self) }
-    /// Number of leading zero bits (`0..64`, hardware `CLZ`/`LZCNT`).
-    pub var leadingZeroBitCount: u32 spec { effects no_alloc, no_recursion } { Bits.leadingZeros64(self) as u32 }
-    /// Number of trailing zero bits (`0..64`, hardware `CTZ`/`TZCNT`).
-    pub var trailingZeroBitCount: u32 spec { effects no_alloc, no_recursion } { Bits.trailingZeros64(self) as u32 }
-    /// Hamming weight (number of set `1` bits, `0..64`, hardware `CNT`/`POPCNT`).
-    pub var nonzeroBitCount: u32 spec { effects no_alloc, no_recursion } { Bits.popcount64(self) as u32 }
-    /// Canonical BSOTA-11 hardware bit property (`Bits.leadingZeros64`).
+    /// Number of leading zero bits (`0..64`, hardware `CLZ`/`LZCNT`, matches compiler primitive `.leadingZeros`).
     pub var leadingZeros: u32 spec { effects no_alloc, no_recursion } { Bits.leadingZeros64(self) as u32 }
-    /// Canonical BSOTA-11 hardware bit property (`Bits.trailingZeros64`).
+    /// Number of trailing zero bits (`0..64`, hardware `CTZ`/`TZCNT`, matches compiler primitive `.trailingZeros`).
     pub var trailingZeros: u32 spec { effects no_alloc, no_recursion } { Bits.trailingZeros64(self) as u32 }
-    /// Canonical BSOTA-11 hardware bit property (`Bits.popcount64`).
+    /// Number of set `1` bits (`0..64`, hardware `CNT`/`POPCNT`, matches compiler primitive `.popcount`).
     pub var popcount: u32 spec { effects no_alloc, no_recursion } { Bits.popcount64(self) as u32 }
 }
 
@@ -208,12 +196,12 @@ extend i64: FixedWidthInteger, SignedInteger {
     pub var magnitude: u64 spec { effects no_alloc, no_recursion } { self < 0 ? (0 -% (self as u64)) : (self as u64) }
     /// `self` with its 8 bytes reversed.
     pub var byteSwapped: i64 spec { effects no_alloc, no_recursion } { (self as u64).byteSwapped as i64 }
-    /// Number of leading zero bits (`0..64`).
-    pub var leadingZeroBitCount: u32 spec { effects no_alloc, no_recursion } { (self as u64).leadingZeroBitCount }
-    /// Number of trailing zero bits (`0..64`).
-    pub var trailingZeroBitCount: u32 spec { effects no_alloc, no_recursion } { (self as u64).trailingZeroBitCount }
-    /// Hamming weight (number of set `1` bits, `0..64`).
-    pub var nonzeroBitCount: u32 spec { effects no_alloc, no_recursion } { (self as u64).nonzeroBitCount }
+    /// Number of leading zero bits (`0..64`, matches compiler primitive `.leadingZeros`).
+    pub var leadingZeros: u32 spec { effects no_alloc, no_recursion } { (self as u64).leadingZeros }
+    /// Number of trailing zero bits (`0..64`, matches compiler primitive `.trailingZeros`).
+    pub var trailingZeros: u32 spec { effects no_alloc, no_recursion } { (self as u64).trailingZeros }
+    /// Number of set `1` bits (`0..64`, matches compiler primitive `.popcount`).
+    pub var popcount: u32 spec { effects no_alloc, no_recursion } { (self as u64).popcount }
     /// Wrapping signed distance from `self` to `other` (`other -% self`).
     pub fun distance(to other: i64) -> i64
     spec { effects no_alloc, no_recursion } { other -% self }
@@ -234,9 +222,7 @@ suite "Wave 3 Numeric Protocol Lattice (FixedWidthInteger, SignedInteger, Unsign
         expect(a.littleEndian == a)
         expect(p.isPowerOfTwo)
         expect(!(255 as u64).isPowerOfTwo)
-        expect(p.leadingZeroBitCount == 55 && p.leadingZeros == 55)
-        expect(p.trailingZeroBitCount == 8 && p.trailingZeros == 8)
-        expect(p.nonzeroBitCount == 1 && p.popcount == 1)
+        expect(p.leadingZeros == 55 && p.trailingZeros == 8 && p.popcount == 1)
         expect((0 as u32).isAdditiveZero && !a.isAdditiveZero)
         expect(neg.magnitude == 42 && neg.negated == 42)
         expect(neg.distance(to: 8) == 50)

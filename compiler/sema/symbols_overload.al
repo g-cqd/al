@@ -88,8 +88,7 @@ pub struct SemaOverload {
     private static fun isDeclStop(_ tk: u8) -> bool { tk == 33 || tk == 34 || tk == 40 || tk == 6 || tk == 7 || tk == 8 }
 
     private static fun isTargetToken(_ src: Span<u8>, _ tok: u64) -> bool {
-        let tk: u8 = tokenKind(tok)
-        (tk == 25 && AstArena.tokenMatches(src, tok, b"target")) || (tk == 32 && AstArena.tokenMatches(src, tok, b"@target"))
+        tokenKind(tok) == 32 && AstArena.tokenMatches(src, tok, b"@target")
     }
 
     private static fun hasTargetVariantPrefix(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> bool {

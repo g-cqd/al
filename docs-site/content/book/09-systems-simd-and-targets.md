@@ -19,7 +19,7 @@ use al.std.intrinsics.simd
 
 /// Hardware PMULL polynomial tag fold + NEON FMA EWMA latency blend.
 pub fun foldHeaderTag(_ a: u64, _ b: u64) -> u64 {
-    Simd.clmul64(a, b)
+    Bits.clmul64(a, b)
 }
 
 pub fun blendMetrics(_ prev: Simd4<f32>, _ sample: Simd4<f32>, alpha: f32) -> Simd4<f32> {

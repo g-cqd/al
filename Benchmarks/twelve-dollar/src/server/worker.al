@@ -7,15 +7,17 @@ use al.std.time.clock
 use src.app.sqlite
 use src.server.slab
 
-native fun kqueue() -> i32
-native fun kevent(
+extern "C" {
+    fun kqueue() -> i32
+    fun kevent(
     _ kq: i32,
     _ changelist: Span<u8>,
     _ nchanges: i32,
     eventlist: inout Span<u8>,
     _ nevents: i32,
     _ timeout: Span<u8>
-) -> i32
+    ) -> i32
+}
 
 /// One kqueue reactor worker (std `ConnectionSlab` + `DeadlineWheel`) serving the challenge `Api` on fds handed over by the C acceptor.
 pub struct Worker {

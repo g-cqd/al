@@ -178,17 +178,16 @@ pub struct NnOps: Sendable {
         let inv: f32 = 1.0 / denom
         let vInv8: Simd8<f32> = Simd8<f32>.splat(inv)
         let vOne8: Simd8<f32> = Simd8<f32>.splat(unitOffset ? 1.0 : 0.0)
-        var i: usize = 0
-        while i +% 8 <= count limit 131_072 {
+        let chunks: usize = count >> 3
+        for g in 0..chunks {
+            let i: usize = g << 3
             let vx: Simd8<f32> = Simd8<f32>.load(x, i)
             let vw: Simd8<f32> = Simd8<f32>.load(weight, i) + vOne8
             (vx * vw * vInv8).store(&out, i)
-            i +%= 8
         }
         let addOff: f32 = unitOffset ? 1.0 : 0.0
-        while i < count limit 8 {
+        for i in (chunks << 3)..count {
             out[i] = x[i] * inv * (weight[i] + addOff)
-            i +%= 1
         }
         true
     }
@@ -301,14 +300,13 @@ pub struct NnOps: Sendable {
     pub static fun addResidual(dst: inout Span<f32>, _ addend: Span<f32>, count: usize) -> bool
     spec { effects no_alloc, no_recursion } {
         if count > dst.count || count > addend.count { return false }
-        var i: usize = 0
-        while i +% 8 <= count limit 131_072 {
+        let chunks: usize = count >> 3
+        for g in 0..chunks {
+            let i: usize = g << 3
             (Simd8<f32>.load(dst, i) + Simd8<f32>.load(addend, i)).store(&dst, i)
-            i +%= 8
         }
-        while i < count limit 8 {
+        for i in (chunks << 3)..count {
             dst[i] = dst[i] + addend[i]
-            i +%= 1
         }
         true
     }

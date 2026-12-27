@@ -263,12 +263,40 @@ pub struct GpuFaialWarp {
         k == 54 || k == 59 || k == 62
     }
 
+    private static fun isWriteAssignTok(_ k: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        k == 47 || (k >= 79 && k <= 84) || (k >= 92 && k <= 96)
+    }
+
+    private static fun isAffineOpKind(_ k: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        switch k {
+            case 26, 35, 36, 52, 54, 57, 59, 60, 62 { true }
+            default { false }
+        }
+    }
+
+    private static fun isAffineSafeSubscriptTok(_ src: Span<u8>, _ tok: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let k: u8 = tokenKind(tok)
+        if GpuFaialWarp.isAffineOpKind(k) { return true }
+        if k == 13 || k == 25 {
+            return GpuFaialWarp.isTidIdent(src, tok)
+                || AstArena.tokenMatches(src, tok, b"usize")
+                || AstArena.tokenMatches(src, tok, b"u32")
+                || AstArena.tokenMatches(src, tok, b"u64")
+        }
+        false
+    }
+
     private static fun scanSubscriptAffine(_ src: Span<u8>, _ tokens: Span<u64>, lb: usize, rb: usize, outSO: inout Span<u32>)
     spec { effects no_alloc, no_recursion; requires outSO.count >= 2 } {
         var stride: u32 = 0
         var off: u32 = 0
         var sawTid = false
+        var nonAffine = false
         for i in (lb +% 1)..rb {
+            if !GpuFaialWarp.isAffineSafeSubscriptTok(src, tokens[i]) { nonAffine = true }
             if GpuFaialWarp.isTidIdent(src, tokens[i]) {
                 sawTid = true
                 if stride == 0 { stride = 1 }
@@ -280,8 +308,9 @@ pub struct GpuFaialWarp {
                 else { off = v }
             }
         }
-        outSO[0] = sawTid ? stride : 0
-        outSO[1] = off
+        // Fail-closed: any non-affine index (e.g. `tid / 2`, `tid & 7`, `idx[tid]`) collapses to `stride = 0` (aliasing)!
+        outSO[0] = (sawTid && !nonAffine) ? stride : 0
+        outSO[1] = nonAffine ? 0 : off
     }
 
     private static fun parseSubscriptAccess(
@@ -290,14 +319,21 @@ pub struct GpuFaialWarp {
     ) -> usize
     spec { effects no_alloc, no_recursion; requires acnt.count >= 1 } {
         var rb: usize = lb +% 1
+        var bDepth: u32 = 1
         for _s in 0..32 {
-            if rb >= endTok || tokenKind(tokens[rb]) == 38 { break }
+            if rb >= endTok { break }
+            let bk: u8 = tokenKind(tokens[rb])
+            if bk == 37 { bDepth +%= 1 }
+            else if bk == 38 {
+                bDepth -%= 1
+                if bDepth == 0 { break }
+            }
             rb +%= 1
         }
-        if rb >= endTok { return lb +% 1 }
+        if rb >= endTok || bDepth != 0 { return lb +% 1 }
         var so = Span<u32>(stack: 2)
         GpuFaialWarp.scanSubscriptAffine(src, tokens, lb: lb, rb: rb, &so)
-        let isW: u32 = (rb +% 1 < endTok && tokenKind(tokens[rb +% 1]) == 47) ? 1 : 0
+        let isW: u32 = (rb +% 1 < endTok && GpuFaialWarp.isWriteAssignTok(tokenKind(tokens[rb +% 1]))) ? 1 : 0
         let bufId: u32 = lb > 0 ? GpuFaialWarp.hashTok32(src, tokens[lb -% 1]) : 0
         GpuFaialWarp.pushAccess(bufId: bufId, isWrite: isW, stride: so[0], offset: so[1], loTid: 0, hiTid: 64, &accesses, &acnt)
         rb +% 1
@@ -314,12 +350,18 @@ pub struct GpuFaialWarp {
         false
     }
 
+    private static fun isCtrlFlowHead(_ src: Span<u8>, _ tok: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let k: u8 = tokenKind(tok)
+        k == 14 || k == 16 || (k == 25 && AstArena.tokenMatches(src, tok, b"while"))
+    }
+
     private static fun stepBraceAndIf(
         _ src: Span<u8>, _ tokens: Span<u64>, ti: usize, endTok: usize, state: inout Span<u32>
     ) -> bool
     spec { effects no_alloc, no_recursion; requires state.count >= 3 } {
         let k: u8 = tokenKind(tokens[ti])
-        if k == 14 && GpuFaialWarp.condMentionsTid(src, tokens, from: ti +% 1, endTok: endTok) {
+        if GpuFaialWarp.isCtrlFlowHead(src, tokens[ti]) && GpuFaialWarp.condMentionsTid(src, tokens, from: ti +% 1, endTok: endTok) {
             state[2] = 1
             return true
         }

@@ -246,7 +246,7 @@ pub struct BenchBaseline: Sendable {
         if fd < 0 {
             return false
         }
-        let ok: bool = FDStream.writeAll(fd: fd, data, len: len)
+        let ok: bool = FDStream.writeAll(fd: fd, data[0..len])
         BenchBaseline.rawClose(fd)
         ok
     }
@@ -255,7 +255,7 @@ pub struct BenchBaseline: Sendable {
     pub static fun formatDiffLine(out: inout Span<u8>, pos: usize, _ diff: BaselineDiff) -> usize {
         let tag: Span<u8> = diff.passed ? "GATE PASS" : "GATE FAIL"
         let line: Span<u8> = "\(tag) | time=\(diff.timeDeltaPct, fixed: 2)% | instr=\(diff.instrDeltaPct, fixed: 2)% | allocs=\(diff.allocDeltaPct, fixed: 2)% | energy=\(diff.energyDeltaPct, fixed: 2)%"
-        Substring.fromSpan(line).copyInto(&out, at: pos)
+        Substring(line).copyInto(&out, at: pos)
     }
 }
 

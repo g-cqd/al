@@ -275,7 +275,7 @@ pub struct JSONDecoder: Sendable {
     } {
         let half: usize = stack.count >> 1
         let md: usize = maxDepth <= half ? maxDepth : half
-        let r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: md)
+        let r: u64 = JSONTape.parse(doc, &tape, &stack, maxDepth: md)
         let cnt = (r & 0xFFFF_FFFF) as usize
         let ok: bool = (r >> 32) == 0 && cnt > 0 && cnt <= tape.count && TapeSlot.tag(tape[0]) == 5
         JSONDecoder(isValid: ok, root: 0, slotCount: cnt)
@@ -468,7 +468,7 @@ suite "std.encoding.json.codable — Zero-alloc JSONKeyedEncoder & single-pass J
         enc.fieldI64(&out, b"delta", -42)
         enc.fieldBool(&out, b"active", true)
         enc.fieldF64(&out, b"rate", 3.25)
-        enc.fieldSubstring(&out, b"tag", Substring.fromSpan(b"alpha"))
+        enc.fieldSubstring(&out, b"tag", Substring(b"alpha"))
         enc.beginFieldObject(&out, b"nested")
         enc.fieldI64(&out, b"x", 7)
         enc.endObject(&out)

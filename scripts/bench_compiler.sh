@@ -64,21 +64,25 @@ echo ""
 
 (
     cd "$TMP/repo"
+    CHECK_SUMMARY="$("$AL_BIN" check --auto compiler/driver/al_cli.al 2>&1 || true)"
+    COMP_FILES="$(printf '%s\n' "$CHECK_SUMMARY" | python3 -c 'import re,sys; m=re.search(r"(\d+)\s+files", sys.stdin.read()); print(m.group(1) if m else "?")')"
+    VERIFY_SUMMARY="$("$AL_BIN" verify --auto compiler/driver/al_cli.al 2>&1 || true)"
+    RUP_PROOFS="$(printf '%s\n' "$VERIFY_SUMMARY" | python3 -c 'import re,sys; m=re.search(r"(\d+)\s+RUP-certified", sys.stdin.read()); print(m.group(1) if m else "?")')"
 
-    echo "[1/4] Front-End, Sema & Formal Verification (compiler graph, ~35k LOC)"
+    echo "[1/4] Front-End, Sema & Formal Verification ($COMP_FILES compiler files)"
     run_case "al lint (compiler graph)" "$AL_BIN" lint --auto compiler/driver/al_cli.al
-    run_case "al check (lex+parse+sema+ownership)" "$AL_BIN" check --auto compiler/driver/al_cli.al
-    run_case "al verify (274 RUP-certified formal proofs)" "$AL_BIN" verify --auto compiler/driver/al_cli.al
+    run_case "al check ($COMP_FILES files, default --target all)" "$AL_BIN" check --auto compiler/driver/al_cli.al
+    run_case "al verify ($RUP_PROOFS RUP-certified formal proofs)" "$AL_BIN" verify --auto compiler/driver/al_cli.al
 
     echo ""
-    echo "[2/4] Cold Builds (124 compiler files + 53-file UI app)"
-    run_case "Cold -O0 (124 files, self-compile)" "$AL_BIN" build -O0 --auto compiler/driver/al_cli.al -o "$TMP/al_o0"
-    run_case "Cold -O2 (124 files, self-compile)" "$AL_BIN" build -O2 --auto compiler/driver/al_cli.al -o "$TMP/al_o2"
-    run_case "Cold -O3 (124 files, self-compile)" "$AL_BIN" build -O3 --auto compiler/driver/al_cli.al -o "$TMP/al_o3"
-    run_case "Cold -O0 (53 files, examples/ui_mini_counter)" "$AL_BIN" build -O0 --auto examples/ui_mini_counter.al -o "$TMP/ui_mc"
+    echo "[2/4] Cold Builds ($COMP_FILES compiler files + UI app)"
+    run_case "Cold -O0 ($COMP_FILES files, self-compile)" "$AL_BIN" build -O0 --auto compiler/driver/al_cli.al -o "$TMP/al_o0"
+    run_case "Cold -O2 ($COMP_FILES files, self-compile)" "$AL_BIN" build -O2 --auto compiler/driver/al_cli.al -o "$TMP/al_o2"
+    run_case "Cold -O3 ($COMP_FILES files, self-compile)" "$AL_BIN" build -O3 --auto compiler/driver/al_cli.al -o "$TMP/al_o3"
+    run_case "Cold -O0 (examples/ui_mini_counter)" "$AL_BIN" build -O0 --auto examples/ui_mini_counter.al -o "$TMP/ui_mc"
 
     echo ""
-    echo "[3/4] Incremental Builds (--cache on isolated 124-file compiler copy)"
+    echo "[3/4] Incremental Builds (--cache on isolated $COMP_FILES-file compiler copy)"
     run_case "Warmup -O0 (--cache)" "$AL_BIN" build -O0 --cache "$TMP/c0" --auto compiler/driver/al_cli.al -o "$TMP/inc0"
     run_case "No-op rebuild -O0 (--cache)" "$AL_BIN" build -O0 --cache "$TMP/c0" --auto compiler/driver/al_cli.al -o "$TMP/inc0"
 

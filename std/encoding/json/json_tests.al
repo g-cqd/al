@@ -4,7 +4,7 @@
 /// let doc: Span<u8> = "[1,2,3]"
 /// var tape = Span<u64>(stack: 16)
 /// var stk = Span<u32>(stack: 16)
-/// expect((JSONTape.parse(doc, length: doc.count, &tape, &stk, maxDepth: 8) >> 32) == JSONStatus.ok)
+/// expect((JSONTape.parse(doc, &tape, &stk, maxDepth: 8) >> 32) == JSONStatus.ok)
 /// ```
 proven mod al.std.encoding.json.json_tests
 
@@ -16,7 +16,7 @@ test "JSONTape accepts valid RFC 8259 documents and indexes members in one pass"
     var tape = Span<u64>(stack: 64)
     var stack = Span<u32>(stack: 16)
     let doc: Span<u8> = #"{"a":1,"body":"hi\n","n":[1,2.5,{"x":null}],"t":true,"f":false,"e":-0.5e+3}"#
-    let r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 8)
+    let r: u64 = JSONTape.parse(doc, &tape, &stack, maxDepth: 8)
     let count = (r & 0xFFFF_FFFF) as usize
     let okStatus: bool = (r >> 32) == JSONStatus.ok && count == 18
     let body: usize = JSONTape.member(doc, tape, object: 0, key: "body")
@@ -62,35 +62,35 @@ test "JSONTape rejects malformed JSON, bad escapes, invalid UTF-8 and over-deep 
     let bad12: Span<u8> = #"{"a" 1}"#
     let bad13: Span<u8> = "-"
     let bad14: Span<u8> = "[1 2]"
-    all = all && (JSONTape.parse(bad0, length: bad0.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    all = all && (JSONTape.parse(bad1, length: bad1.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    all = all && (JSONTape.parse(bad2, length: bad2.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    all = all && (JSONTape.parse(bad3, length: bad3.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    all = all && (JSONTape.parse(bad4, length: bad4.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    all = all && (JSONTape.parse(bad5, length: bad5.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    all = all && (JSONTape.parse(bad6, length: bad6.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    all = all && (JSONTape.parse(bad7, length: bad7.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    all = all && (JSONTape.parse(bad8, length: bad8.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    all = all && (JSONTape.parse(bad9, length: bad9.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    all = all && (JSONTape.parse(bad10, length: bad10.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    all = all && (JSONTape.parse(bad11, length: bad11.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    all = all && (JSONTape.parse(bad12, length: bad12.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    all = all && (JSONTape.parse(bad13, length: bad13.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    all = all && (JSONTape.parse(bad14, length: bad14.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    all = all && (JSONTape.parse(bad0, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    all = all && (JSONTape.parse(bad1, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    all = all && (JSONTape.parse(bad2, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    all = all && (JSONTape.parse(bad3, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    all = all && (JSONTape.parse(bad4, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    all = all && (JSONTape.parse(bad5, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    all = all && (JSONTape.parse(bad6, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    all = all && (JSONTape.parse(bad7, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    all = all && (JSONTape.parse(bad8, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    all = all && (JSONTape.parse(bad9, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    all = all && (JSONTape.parse(bad10, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    all = all && (JSONTape.parse(bad11, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    all = all && (JSONTape.parse(bad12, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    all = all && (JSONTape.parse(bad13, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    all = all && (JSONTape.parse(bad14, &tape, &stack, maxDepth: 8) >> 32) == invalid
     // overlong UTF-8 (C0 80) inside a string is rejected by the RFC 3629 validator
     var utf = Span<u8>(stack: 8)
     utf[0] = '"'
     utf[1] = 0xC0
     utf[2] = 0x80
     utf[3] = '"'
-    all = all && (JSONTape.parse(utf, length: 4, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    all = all && (JSONTape.parse(utf[0..4], &tape, &stack, maxDepth: 8) >> 32) == invalid
     // depth: 5 nested arrays exceed maxDepth 4 but pass at 5
     let deep: Span<u8> = "[[[[[]]]]]"
-    all = all && (JSONTape.parse(deep, length: deep.count, &tape, &stack, maxDepth: 4) >> 32) == JSONStatus.tooDeep
-    all = all && (JSONTape.parse(deep, length: deep.count, &tape, &stack, maxDepth: 5) >> 32) == JSONStatus.ok
+    all = all && (JSONTape.parse(deep, &tape, &stack, maxDepth: 4) >> 32) == JSONStatus.tooDeep
+    all = all && (JSONTape.parse(deep, &tape, &stack, maxDepth: 5) >> 32) == JSONStatus.ok
     // valid UTF-8 (2-, 3-, 4-byte) accepted
     let good: Span<u8> = #"["café ✓ 😀"]"#
-    all = all && (JSONTape.parse(good, length: good.count, &tape, &stack, maxDepth: 8) >> 32) == JSONStatus.ok
+    all = all && (JSONTape.parse(good, &tape, &stack, maxDepth: 8) >> 32) == JSONStatus.ok
     expect(all)
     expect(docs.count == 1)
 }
@@ -125,28 +125,28 @@ test "regression: lone and mis-ordered surrogate escapes are rejected, valid pai
     let highThenNonLow: Span<u8> = #"["\uD800\u0041"]"#
     let loneInKey: Span<u8> = #"{"\uDFAA":0}"#
     let pair: Span<u8> = #"["\uD834\uDD1E"]"#
-    var ok: bool = (JSONTape.parse(loneHigh, length: loneHigh.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    ok = ok && (JSONTape.parse(loneLow, length: loneLow.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    ok = ok && (JSONTape.parse(invertedPair, length: invertedPair.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    ok = ok && (JSONTape.parse(highThenText, length: highThenText.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    ok = ok && (JSONTape.parse(highThenOtherEscape, length: highThenOtherEscape.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    ok = ok && (JSONTape.parse(highThenNonLow, length: highThenNonLow.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    ok = ok && (JSONTape.parse(loneInKey, length: loneInKey.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
-    ok = ok && (JSONTape.parse(pair, length: pair.count, &tape, &stack, maxDepth: 8) >> 32) == JSONStatus.ok
+    var ok: bool = (JSONTape.parse(loneHigh, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    ok = ok && (JSONTape.parse(loneLow, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    ok = ok && (JSONTape.parse(invertedPair, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    ok = ok && (JSONTape.parse(highThenText, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    ok = ok && (JSONTape.parse(highThenOtherEscape, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    ok = ok && (JSONTape.parse(highThenNonLow, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    ok = ok && (JSONTape.parse(loneInKey, &tape, &stack, maxDepth: 8) >> 32) == invalid
+    ok = ok && (JSONTape.parse(pair, &tape, &stack, maxDepth: 8) >> 32) == JSONStatus.ok
     var bom = Span<u8>(stack: 8)
     bom[0] = 0xEF
     bom[1] = 0xBB
     bom[2] = 0xBF
     bom[3] = '{'
     bom[4] = '}'
-    ok = ok && (JSONTape.parse(bom, length: 5, &tape, &stack, maxDepth: 8) >> 32) == JSONStatus.ok
+    ok = ok && (JSONTape.parse(bom[0..5], &tape, &stack, maxDepth: 8) >> 32) == JSONStatus.ok
     // a BOM alone, or two BOMs, is still not a document
     bom[3] = 0xEF
     bom[4] = 0xBB
     bom[5] = 0xBF
     expect(ok)
-    expect((JSONTape.parse(bom, length: 3, &tape, &stack, maxDepth: 8) >> 32) == invalid)
-    expect((JSONTape.parse(bom, length: 6, &tape, &stack, maxDepth: 8) >> 32) == invalid)
+    expect((JSONTape.parse(bom[0..3], &tape, &stack, maxDepth: 8) >> 32) == invalid)
+    expect((JSONTape.parse(bom[0..6], &tape, &stack, maxDepth: 8) >> 32) == invalid)
 }
 
 test "regression: control characters escape as AemiJSON does - b and f short forms, other controls as u00xx, DEL and non-ASCII verbatim" {

@@ -1,6 +1,6 @@
 /// 100% `al` Self-Hosted Compiler Executable.
 /// ZERO Swift, ZERO C, ZERO `.ll` text, ZERO `clang`!
-/// Modes: resolve|lint|check|verify|audit|doc|test|jit|run|build|build-obj|emit-llvm|emit-c|bench
+/// Canonical Modes: resolve|lint|check|verify|audit|doc|test|run|build|bench|pkg|mutate|format|coverage|obligations
 mod compiler.driver.al_cli_aux
 
 use compiler.driver.al1_driver
@@ -24,40 +24,8 @@ use compiler.driver.al_tools
 use compiler.lint.linter
 use compiler.semir.pipeline
 
-/// `al` CLI orchestrator driving the 35-module self-hosted compiler without any C shim.
+/// `al` CLI orchestrator driving the self-hosted compiler without any C shim.
 pub struct DriverCliAux {
-    private static fun buildLocalBench(_ alBin: Str) -> bool {
-        var bArgv = Span<u64>(stack: 8)
-        bArgv[0] = alBin as u64
-        bArgv[1] = "build" as u64
-        bArgv[2] = "--auto" as u64
-        bArgv[3] = "-O3" as u64
-        bArgv[4] = "-o" as u64
-        bArgv[5] = "build/al-bench" as u64
-        bArgv[6] = "std/bench/cli.al" as u64
-        DriverLlvmLink.spawnAndWait(alBin, bArgv) == 0
-    }
-
-    /// Dispatches `al bench-suite <self|cmd|http> ...` using sibling `<exe_dir>/al-bench` or building `build/al-bench`.
-    pub static fun dispatchBenchSuite(argc: i32, _ argv: Str) -> i32 {
-        let argvPtr = argv as *u64
-        var sibBuf = Span<u8>(stack: 1024)
-        let sibLen: usize = DriverPaths.resolveSiblingBin("al-bench", &sibBuf)
-        let benchPath: Str = sibLen > 0 ? sibBuf.ptr : "build/al-bench"
-        var selfBuf = Span<u8>(stack: 4096)
-        let selfBin: Str = DriverPaths.resolveExePath(&selfBuf) > 0 ? selfBuf.ptr : (argvPtr[0] as Str)
-        if sibLen == 0 && !DriverCliAux.buildLocalBench(selfBin) { return 2 }
-        var rArgv = Span<u64>(stack: 64)
-        rArgv[0] = benchPath as u64
-        var o: usize = 1
-        for i in 2..argc {
-            if o < 62 { rArgv[o] = argvPtr[i as usize] }
-            if o < 62 { o +%= 1 }
-        }
-        rArgv[o] = 0
-        DriverLlvmLink.spawnAndWait(benchPath, rArgv)
-    }
-
     pub static fun emitOptNotes(_ optFlags: u32) {
         if (optFlags & 8_388_608) == 0 { return }
         if (optFlags & 256) != 0 { DriverFS.printStr("opt-note: --whole-program single-thread atomic demotion enabled (Atomic/Atomic32 lowered to non-atomic scalar IR)\n") }
@@ -133,9 +101,8 @@ pub struct DriverCliAux {
     }
 
     pub static fun parseExecMode(_ modeStr: Str) -> u32 {
-        if DriverFS.strEquals(modeStr, "build-obj") { return 6 }
         if DriverFS.strEquals(modeStr, "build") { return 7 }
-        if DriverFS.strEquals(modeStr, "test") || DriverFS.strEquals(modeStr, "jit") { return 8 }
+        if DriverFS.strEquals(modeStr, "test") { return 8 }
         if DriverFS.strEquals(modeStr, "run") { return 9 }
         if DriverFS.strEquals(modeStr, "lint") { return 10 }
         if DriverFS.strEquals(modeStr, "bench") { return 11 }
@@ -148,8 +115,6 @@ pub struct DriverCliAux {
         if DriverFS.strEquals(modeStr, "resolve") { return 1 }
         if DriverFS.strEquals(modeStr, "check") { return 2 }
         if DriverFS.strEquals(modeStr, "verify") { return 3 }
-        if DriverFS.strEquals(modeStr, "emit-llvm") { return 4 }
-        if DriverFS.strEquals(modeStr, "emit-c") { return 5 }
         DriverCliAux.parseExecMode(modeStr)
     }
 
@@ -174,17 +139,22 @@ pub struct DriverCliAux {
         if DriverFS.strEquals(arg, "-O3") { return (curFlags & 0xFFFF_FFF8) | 3 }
         DriverCliAux.parseFeatureFlag(arg, curFlags: curFlags)
     }
-    private static fun isArm64TargetName(_ val: Str) -> bool { DriverFS.strEquals(val, "arm64") || DriverFS.strEquals(val, "aarch64") || DriverFS.strEquals(val, "arm64-linux") }
-    /// Encodes `--target <val>` into `optFlags` (bits 5..6 = base family, bits 24..26 = subtarget, bits 30..31 = Apple platform).
+    private static fun isArm64TargetName(_ val: Str) -> bool { DriverFS.strEquals(val, "arm64") || DriverFS.strEquals(val, "arm64-linux") }
+    private static fun isRetiredTargetAlias(_ val: Str) -> bool {
+        DriverFS.strEquals(val, "x64") || DriverFS.strEquals(val, "x64-avx512") || DriverFS.strEquals(val, "aarch64")
+            || DriverFS.strEquals(val, "air64") || DriverFS.strEquals(val, "wasm") || DriverFS.strEquals(val, "wasm-component")
+    }
+    /// Encodes `--target <val>` into `optFlags` using canonical target names only (zero short aliases).
     pub static fun parseTargetFlag(_ val: Str, curFlags: u32) -> u32 {
         let base: u32 = curFlags & 0x38FF_FF9F
+        if DriverCliAux.isRetiredTargetAlias(val) { return base }
         let x86Bits: u32 = DriverLlvmLink.parseX86TargetBits(val)
         if x86Bits != 0 { return base | x86Bits }
         if DriverFS.strEquals(val, "riscv64") { return base | 64 | (5 << 24) }
         if DriverFS.strEquals(val, "riscv64-rvv") { return base | 64 | (6 << 24) }
         if DriverFS.strEquals(val, "all") { return base | 64 | (7 << 24) }
         if DriverBuildExt.isAnyWasmTarget(val) { return base | 64 }
-        if DriverFS.strEquals(val, "metal-air") || DriverFS.strEquals(val, "air64") { return base | 96 }
+        if DriverFS.strEquals(val, "metal-air") { return base | 96 }
         if DriverCliAux.isArm64TargetName(val) { return base | 0xC000_0000 }
         DriverFS.strEquals(val, "arm64-ios") ? (base | 0x4000_0000) : (DriverFS.strEquals(val, "arm64-iossim") ? (base | 0x8000_0000) : base)
     }
@@ -336,60 +306,37 @@ pub struct DriverCliAux {
         DriverFS.printStr("al — Self-Hosted, Formally Verified Systems Language\n\nBuild & Run:\n  new [--ffi|--wasm|--swift|--lib|--bin] <name>  Create a new project or FFI/WASM/Swift starter\n  build [--auto] [-O0..-O3] [--emit=llvm|c|obj|bc] [--freeze|--keep-seams] [--target <t>]  Build native/IR/obj/bitcode\n  bundle <--static-lib|--shared-lib|--xcframework|--wasm>  Package C/Swift/WASM Component artifacts\n  run [--auto] <file.al>                         Run a program (-e 'expr' or repl for interactive)\n  dev --hot [--once] <file.al> | ctl swap <lib>  Live seam hot-reload & signed schema-migrating swap\n  test [--auto] [-j N] [--sanitize=all]          Run tests (--filter pat, --list, --strict-targets)\n\nVerify & Quality:\n  check [--auto] [--target all] <files...>       Type, ownership, effect & target check\n  verify [--auto] [--cert=ct|llvm|asm] <files>   Formal RUP proof verification & CT/IR/ASM certification\n  lint <dirs|files...>                           Static style & complexity linter (0 violations)\n  format [--check] <files...>                    Canonical source formatter\n  fix [--migrate-props|--suggest-specs|--dry-run] Apply safe MachineApplicable fixes\n\nWorkflow, FFI & Tooling:\n  doc [--verify|--check|--symbols] <files...>    Generate or verify documentation & doctests\n  pipeline <name> [--dry-run --json|--affected]  Run declarative al.toml DAG pipelines\n  ffi <bindgen|import-c> [--c-header|--cmake=thinlto|--swift|--wit|--js|--python]  FFI & WIT bindings\n  inspect <map|show|context|search|expand|deadcode|clones|leaks>  Codebase & symbol analysis\n  lsp                                            LSP 3.17 language server (v2.0)\n  guide <agent|ffi|overview|prove|caps|list>     Built-in quick-reference guides\n\nCommon Flags:\n  --message-format=human|short|json|sarif|xcode  --color=auto|always|never  --sandbox=strict|auto|off\n")
     }
 
-    private static fun isInspectSubcmd(_ s: Str) -> bool {
+    private static fun isInspectStandalone(_ s: Str) -> bool {
         DriverFS.strEquals(s, "map") || DriverFS.strEquals(s, "show") || DriverFS.strEquals(s, "context")
-            || DriverFS.strEquals(s, "search") || DriverFS.strEquals(s, "expand")
-            || DriverFS.strEquals(s, "deadcode") || DriverFS.strEquals(s, "clones") || DriverFS.strEquals(s, "leaks")
     }
 
-    private static fun spawnShiftedSubcmd(_ selfBin: Str, argc: i32, _ argv: Str) -> i32 {
-        var child = Span<u64>(stack: 128)
-        child[0] = selfBin as u64
-        var outI: usize = 1
-        for i in 2..(argc > 2 ? (argc as usize) : 2) {
-            if outI >= 127 { break }
-            child[outI] = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) } as u64
-            outI +%= 1
-        }
-        child[outI] = 0
-        DriverLlvmLink.spawnAndWait(selfBin, child)
-    }
-
-    private static fun tryVerifyCertDispatch(_ selfBin: Str, argc: i32, _ argv: Str) -> i32 {
+    private static fun tryVerifyCertDispatch(t0: u64, argc: i32, _ argv: Str) -> i32 {
         let ck: u32 = DriverBuildExt.parseVerifyCertKind(argc: argc, argv)
         if ck == 0 { return -1 }
         if ck == 99 { DriverFS.printStr("al verify: invalid --cert value (expected ct|llvm|asm)\n")
             return 2 }
-        var child = Span<u64>(stack: 128)
-        child[0] = selfBin as u64
-        child[1] = DriverBuildExt.certVerbForKind(ck) as u64
-        var outI: usize = 2
-        var i: usize = 2
-        while i < (argc as usize) && outI < 127 limit 128 {
-            let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
-            let sk: usize = DriverBuildExt.certArgSkip(a)
-            if sk != 0 { i +%= sk
-                continue }
-            child[outI] = a as u64
-            outI +%= 1
-            i +%= 1
-        }
-        child[outI] = 0
-        DriverLlvmLink.spawnAndWait(selfBin, child)
+        DriverCliTools.runVerifyCert(t0: t0, kind: ck, argc: argc, argv)
     }
 
     private static fun isHelpArg(argc: i32, _ argv: Str) -> bool { argc >= 3 && (DriverFS.strEquals(unsafe { UnsafeRawBuffer.argvAt(argv, 2) }, "--help") || DriverFS.strEquals(unsafe { UnsafeRawBuffer.argvAt(argv, 2) }, "-h")) }
 
-    private static fun dispatchInspectOrFfi(_ selfBin: Str, argc: i32, _ argv: Str, isInspect: bool) -> i32 {
+    private static fun dispatchInspectOrFfi(t0: u64, argc: i32, _ argv: Str, isInspect: bool) -> i32 {
         if argc < 3 || DriverCliAux.isHelpArg(argc: argc, argv) {
             DriverFS.printStr(isInspect ? "usage: al inspect <map|show|context|search|expand|deadcode|clones|leaks> [args...]\n" : "usage: al ffi <bindgen|import-c> [flags...] <file>\n")
             return argc < 3 ? 2 : 0
         }
         let sub: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 2) }
-        let valid: bool = isInspect ? DriverCliAux.isInspectSubcmd(sub) : (DriverFS.strEquals(sub, "bindgen") || DriverFS.strEquals(sub, "import-c"))
-        if !valid { DriverFS.printStr(isInspect ? "al inspect: unknown subcommand\n" : "al ffi: unknown subcommand (expected bindgen|import-c)\n")
-            return 2 }
-        DriverCliAux.spawnShiftedSubcmd(selfBin, argc: argc, argv)
+        if !isInspect {
+            if !DriverFS.strEquals(sub, "bindgen") && !DriverFS.strEquals(sub, "import-c") {
+                DriverFS.printStr("al ffi: unknown subcommand (expected bindgen|import-c)\n")
+                return 2
+            }
+            return DriverCliTools.runFfiSubcmd(t0: t0, sub, argc: argc, argv)
+        }
+        if DriverCliAux.isInspectStandalone(sub) { return DriverCliTools.runInspectStandalone(t0: t0, sub, argc: argc, argv) }
+        if DriverCliTools.parseInspectPipelineMode(sub) != 0 { return -1 }
+        DriverFS.printStr("al inspect: unknown subcommand\n")
+        2
     }
 
     private static fun joinPathBuf(_ dir: Str, _ leaf: Str, out: inout Span<u8>) -> Str {
@@ -414,7 +361,7 @@ pub struct DriverCliAux {
         let extraBody: Span<u8> = kind == 1
             ? b"cmake_minimum_required(VERSION 3.20)\nproject(al_ffi_demo C)\n# Generate ThinLTO target + C11 header:\n#   al ffi bindgen --cmake=thinlto src/lib.al -o al_lib.cmake\n#   al ffi bindgen --c-header src/lib.al -o al_lib.h\n"
             : (kind == 2
-                ? b"// Run in Node.js, Deno, or Bun after: al build-obj --auto --target wasm32 -O2 src/lib.al -o lib.o && wasm-ld --no-entry --export-all --allow-undefined lib.o -o lib.wasm\nimport { readFileSync } from \"node:fs\";\nconst { instance } = await WebAssembly.instantiate(readFileSync(\"lib.wasm\"));\nconsole.log(\"al_add(20, 22) =\", instance.exports.al_add(20, 22));\n"
+                ? b"// Run in Node.js, Deno, or Bun after: al build --emit=obj --auto --target wasm32 -O2 src/lib.al -o lib.o && wasm-ld --no-entry --export-all --allow-undefined lib.o -o lib.wasm\nimport { readFileSync } from \"node:fs\";\nconst { instance } = await WebAssembly.instantiate(readFileSync(\"lib.wasm\"));\nconsole.log(\"al_add(20, 22) =\", instance.exports.al_add(20, 22));\n"
                 : b"// swift-tools-version: 6.0\n// Generate Swift 6 bridge: al ffi bindgen --swift src/lib.al -o Sources/AlBridge.swift\nimport PackageDescription\nlet package = Package(name: \"AlSwiftStarter\", products: [.library(name: \"AlSwiftStarter\", targets: [\"AlSwiftStarter\"])], targets: [.target(name: \"AlSwiftStarter\")])\n")
         ok1 && ok2 && DriverFS.writeFile(extraPath, extraBody, byteCount: extraBody.count)
     }
@@ -443,12 +390,13 @@ pub struct DriverCliAux {
 
     /// Dispatches `al fix`, `al guide agent|ffi`, `al new --ffi|--wasm|--swift`, `al inspect`, `al ffi`, and `al verify --cert=...`.
     pub static fun tryGroupedOrAgentCmd(t0: u64, _ selfBin: Str, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
-        if DriverFS.strEquals(cmd, "verify") { return DriverCliAux.tryVerifyCertDispatch(selfBin, argc: argc, argv) }
+        let _sb = selfBin as u64
+        if DriverFS.strEquals(cmd, "verify") { return DriverCliAux.tryVerifyCertDispatch(t0: t0, argc: argc, argv) }
         if DriverFS.strEquals(cmd, "fix") { return DriverLintDir.runFix(argc: argc, argv) }
         if DriverFS.strEquals(cmd, "guide") { return DriverIntrospect.tryGuideAgentOrFfi(argc: argc, argv) }
         if DriverFS.strEquals(cmd, "new") { return DriverCliAux.tryNewTemplate(t0: t0, argc: argc, argv) }
-        if DriverFS.strEquals(cmd, "inspect") { return DriverCliAux.dispatchInspectOrFfi(selfBin, argc: argc, argv, isInspect: true) }
-        DriverFS.strEquals(cmd, "ffi") ? DriverCliAux.dispatchInspectOrFfi(selfBin, argc: argc, argv, isInspect: false) : -1
+        if DriverFS.strEquals(cmd, "inspect") { return DriverCliAux.dispatchInspectOrFfi(t0: t0, argc: argc, argv, isInspect: true) }
+        DriverFS.strEquals(cmd, "ffi") ? DriverCliAux.dispatchInspectOrFfi(t0: t0, argc: argc, argv, isInspect: false) : -1
     }
 
     pub static fun runBench(

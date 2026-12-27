@@ -53,7 +53,7 @@ mod test.sandbox_escape_probe
 
 use al.std.net.posix
 
-native fun open(_ path: Span<u8>, _ flags: i32, _ mode: u32) -> i32
+extern "C" fun open(_ path: Span<u8>, _ flags: i32, _ mode: u32) -> i32
 
 test "strict sandbox denies /private/etc/hosts and outbound TCP 1.1.1.1:443 while allowing /dev/null" {
     if Target.os == .macOS {
@@ -92,7 +92,7 @@ mod test.sandbox_loopback_probe
 
 use al.std.net.posix
 
-native fun open(_ path: Span<u8>, _ flags: i32, _ mode: u32) -> i32
+extern "C" fun open(_ path: Span<u8>, _ flags: i32, _ mode: u32) -> i32
 
 test "loopback sandbox allows 127.0.0.1 bind while denying /private/etc/hosts" {
     if Target.os == .macOS {

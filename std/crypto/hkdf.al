@@ -32,9 +32,9 @@ pub struct HKDFSHA256: Sendable {
             for index in 0..32 {
                 zeroSalt[index] = 0
             }
-            HMACSHA256.mac(zeroSalt, keyLength: 32, inputKeyMaterial, messageLength: inputKeyMaterialLength, &pseudorandomKey)
+            HMACSHA256.mac(zeroSalt, inputKeyMaterial[0..inputKeyMaterialLength], &pseudorandomKey)
         } else {
-            HMACSHA256.mac(salt, keyLength: saltLength, inputKeyMaterial, messageLength: inputKeyMaterialLength, &pseudorandomKey)
+            HMACSHA256.mac(salt[0..saltLength], inputKeyMaterial[0..inputKeyMaterialLength], &pseudorandomKey)
         }
     }
 
@@ -69,7 +69,7 @@ pub struct HKDFSHA256: Sendable {
             messageLength = messageLength +% 1
         }
         if messageLength <= 448 {
-            HMACSHA256.mac(pseudorandomKey, keyLength: pseudorandomKeyLength, message, messageLength: messageLength, &outputBlock)
+            HMACSHA256.mac(pseudorandomKey[0..pseudorandomKeyLength], message[0..messageLength], &outputBlock)
         }
         ConstantTime.wipe(&message)
     }

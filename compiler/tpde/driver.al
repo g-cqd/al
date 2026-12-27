@@ -10,6 +10,7 @@ mod compiler.tpde.driver
 
 use compiler.ast.parse_mod
 use compiler.driver.al_fs
+use compiler.emit.expr_sugar_synth
 use compiler.emit.llvm_bin
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_builder_core
@@ -416,8 +417,12 @@ pub struct DriverTpde {
     }
 
     /// Compiles raw `al` source text directly into a real WebAssembly 1.0 `.wasm` binary with ZERO LLVM!
-    /// Uses `lexTokenize` -> `AstModParser` -> `SemaTable` -> `LlvmBinEmit` -> `TpdeWasm32Enc.emitBinStream`.
-    pub static fun compileModuleToWasm(_ src: Span<u8>, outWasm: inout Span<u8>) -> usize {
+    /// Uses `ExprSugarSynth` -> `lexTokenize` -> `AstModParser` -> `SemaTable` -> `LlvmBinEmit` -> `TpdeWasm32Enc.emitBinStream`.
+    pub static fun compileModuleToWasm(_ rawSrc: Span<u8>, outWasm: inout Span<u8>) -> usize {
+        var expBuf = Span<u8>(heap: 65_536)
+        defer { expBuf.deallocate() }
+        let eLen: usize = ExprSugarSynth.expandSource(rawSrc, &expBuf)
+        let src: Span<u8> = eLen > 0 ? expBuf[0..eLen] : rawSrc
         var toks = Span<u64>(stack: 2048)
         var scr = Span<u8>(stack: 32)
         let tn: usize = lexTokenize(src, &toks, &scr)
@@ -431,7 +436,7 @@ pub struct DriverTpde {
         var symSt = Span<u32>(stack: 4)
         SemaTable.preRegisterModuleTypes(src, toks[0..tn], ast, extra, moduleRoot: root, fileIdentifier: 0, &syms, &symSt)
         let sc: u32 = SemaTable.indexModule(src, toks[0..tn], ast, extra, moduleRoot: root, fileIdentifier: 0, &syms, &symSt)
-        var bin = Span<u64>(heap: 4096)
+        var bin = Span<u64>(heap: 8192)
         defer { bin.deallocate() }
         var bcur = Span<u32>(stack: 16)
         bcur[7] = 1

@@ -200,7 +200,7 @@ pub struct HfTokenizerJson: Sendable {
         }
         var tape = Span<u64>(stack: 1024)
         var stack = Span<u32>(stack: 64)
-        let pr: u64 = JSONTape.parse(jsonBytes, length: jsonBytes.count, &tape, &stack, maxDepth: 32)
+        let pr: u64 = JSONTape.parse(jsonBytes, &tape, &stack, maxDepth: 32)
         if (pr >> 32) != JSONStatus.ok || JSONTape.kind(tape, index: 0) != JSONKind.object {
             return HfTokenizerJson.failMeta()
         }

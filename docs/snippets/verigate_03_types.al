@@ -2,7 +2,7 @@
 proven mod verigate.types
 
 // al:region wire_limits
-pub packed struct WireHeader {
+@packed(be) pub struct WireHeader {
     pub let version: u8
     pub let flags: u8
     pub let streamId: u32

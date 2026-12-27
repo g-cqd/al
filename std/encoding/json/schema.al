@@ -6,7 +6,7 @@
 /// let doc: Span<u8> = "5"
 /// var tape = Span<u64>(stack: 8)
 /// var stk = Span<u32>(stack: 4)
-/// let _r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stk, maxDepth: 4)
+/// let _r: u64 = JSONTape.parse(doc, &tape, &stk, maxDepth: 4)
 /// expect(JSONSchema.checkNumberRange(doc, tape, index: 0, "0", hasMin: true, exclusiveMin: false, "10", hasMax: true, exclusiveMax: false))
 /// ```
 proven mod al.std.encoding.json.schema
@@ -221,9 +221,9 @@ test "JSONSchema validates type, string code-point length, exact number range, b
     var stack = Span<u32>(stack: 16)
     var scratch = Span<u8>(stack: 128)
     let doc: Span<u8> = "{\"role\":\"admin\",\"score\":9.5,\"name\":\"caf\\u00e9\",\"tags\":[1,2]}"
-    let _r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 8)
+    let _r: u64 = JSONTape.parse(doc, &tape, &stack, maxDepth: 8)
     let enumDoc: Span<u8> = "[\"user\",\"admin\"]"
-    let _re: u64 = JSONTape.parse(enumDoc, length: enumDoc.count, &enumTape, &stack, maxDepth: 4)
+    let _re: u64 = JSONTape.parse(enumDoc, &enumTape, &stack, maxDepth: 4)
     let roleNode: usize = JSONQuery.member(doc, tape, object: 0, "role", length: 4, &scratch)
     let scoreNode: usize = JSONQuery.member(doc, tape, object: 0, "score", length: 5, &scratch)
     let nameNode: usize = JSONQuery.member(doc, tape, object: 0, "name", length: 4, &scratch)
@@ -252,9 +252,9 @@ test "JSONSchema rejects out-of-range numbers, string lengths, container bounds 
     var stack = Span<u32>(stack: 16)
     var scratch = Span<u8>(stack: 128)
     let doc: Span<u8> = #"{"role":"guest","score":10,"name":"hi","tags":[1,2,3]}"#
-    let _r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 8)
+    let _r: u64 = JSONTape.parse(doc, &tape, &stack, maxDepth: 8)
     let enumDoc: Span<u8> = #"["user","admin"]"#
-    let _re: u64 = JSONTape.parse(enumDoc, length: enumDoc.count, &enumTape, &stack, maxDepth: 4)
+    let _re: u64 = JSONTape.parse(enumDoc, &enumTape, &stack, maxDepth: 4)
     let roleNode: usize = JSONQuery.member(doc, tape, object: 0, "role", length: 4, &scratch)
     let scoreNode: usize = JSONQuery.member(doc, tape, object: 0, "score", length: 5, &scratch)
     let nameNode: usize = JSONQuery.member(doc, tape, object: 0, "name", length: 4, &scratch)
@@ -270,10 +270,10 @@ test "JSONSchema blocks >18-digit and huge-exponent range bypasses (1.0000000000
     var tape = Span<u64>(stack: 16)
     var stack = Span<u32>(stack: 8)
     let eps: Span<u8> = "1.0000000000000000001"
-    let _r1: u64 = JSONTape.parse(eps, length: eps.count, &tape, &stack, maxDepth: 4)
+    let _r1: u64 = JSONTape.parse(eps, &tape, &stack, maxDepth: 4)
     expect(!JSONSchema.checkNumberRange(eps, tape, index: 0, b"", hasMin: false, exclusiveMin: false, b"1", hasMax: true, exclusiveMax: false))
     expect(JSONSchema.checkNumberRange(eps, tape, index: 0, b"1", hasMin: true, exclusiveMin: true, b"", hasMax: false, exclusiveMax: false))
     let big: Span<u8> = "1e2000000"
-    let _r2: u64 = JSONTape.parse(big, length: big.count, &tape, &stack, maxDepth: 4)
+    let _r2: u64 = JSONTape.parse(big, &tape, &stack, maxDepth: 4)
     expect(!JSONSchema.checkNumberRange(big, tape, index: 0, b"", hasMin: false, exclusiveMin: false, b"1e1000000", hasMax: true, exclusiveMax: false))
 }

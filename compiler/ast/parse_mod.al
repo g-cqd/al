@@ -31,11 +31,21 @@ pub struct AstModParser {
         startToken
     }
 
+    private static fun parseAtTargetOnly(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
+        let cur: u64 = AstArena.cur(tokens, st)
+        if tokenKind(cur) == 25 && AstArena.tokenMatches(src, cur, b"target") && tokenKind(AstArena.peek(tokens, st, 1)) == 35 {
+            AstArena.fail(&st)
+            let _bt: u32 = AstArena.bump(tokens, &st)
+            return 0
+        }
+        tokenKind(cur) == 32 && AstArena.tokenMatches(src, cur, b"@target") ? AstModMembers.parseTargetModifier(src, tokens, &st) : 0
+    }
+
     private static fun parseDeclModifiers(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
         var flags: u32 = 0
         while true limit 16 {
             let prevPos: u32 = st[0]
-            let tf: u32 = AstModMembers.parseTargetModifier(src, tokens, &st)
+            let tf: u32 = AstModParser.parseAtTargetOnly(src, tokens, &st)
             if st[0] != prevPos {
                 flags |= tf
                 continue
@@ -46,7 +56,18 @@ pub struct AstModParser {
                 continue
             }
             let isExtern: bool = AstArena.tokenMatches(src, cur, b"extern")
-            let f: u32 = isExtern ? 2 : AstParseExt.matchModifierFlag(src, cur)
+            let isNativeIntrinsic: bool = AstArena.tokenIsWord(src, cur, 0x65766974616E, len: 6) && tokenKind(AstArena.peek(tokens, st, 1)) == 29
+            if AstArena.tokenIsWord(src, cur, 0x65766974616E, len: 6) && !isNativeIntrinsic {
+                AstArena.fail(&st)
+                let _bn: u32 = AstArena.bump(tokens, &st)
+                break
+            }
+            if AstArena.tokenIsWord(src, cur, 0x64656B636170, len: 6) {
+                AstArena.fail(&st)
+                let _bp: u32 = AstArena.bump(tokens, &st)
+                break
+            }
+            let f: u32 = (isExtern || isNativeIntrinsic) ? 2 : AstParseExt.matchModifierFlag(src, cur)
             if f == 0 {
                 break
             }
@@ -162,7 +183,7 @@ pub struct AstModParser {
     private static fun skipSuiteTestModifiers(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) {
         for _ in 0..8 {
             let before: u32 = st[0]
-            let _tf: u32 = AstModMembers.parseTargetModifier(src, tokens, &st)
+            let _tf: u32 = AstModParser.parseAtTargetOnly(src, tokens, &st)
             if st[0] != before { continue }
             let m0: u64 = AstArena.cur(tokens, st)
             if tokenKind(m0) == 25 && tokenLength(m0) == 10 && tokenOffset(m0) < src.count && src[tokenOffset(m0)] == 115 {
@@ -239,9 +260,9 @@ pub struct AstModParser {
             outN[0] = AstModFn.parseExternBlockBody(src, tokens, &ast, &extra, &st, &decls, at: nIn, blockFlags: extFlags[0])
             return true
         }
-        // Support `target(...) [pub|private] extern "C" { ... }` and `[pub|private] target(...) extern "C" { ... }`
-        let _tf: u32 = AstModMembers.parseTargetModifier(src, tokens, &st)
-        if st[0] != saved && AstModFn.tryParseExternBlockHeader(src, tokens, &st, &extFlags) {
+        // Support `@target(...) [pub|private] extern "C" { ... }` (canonical Pillar-2 attribute only)
+        let _tf: u32 = AstModParser.parseAtTargetOnly(src, tokens, &st)
+        if st[0] != saved && st[3] == 0 && AstModFn.tryParseExternBlockHeader(src, tokens, &st, &extFlags) {
             outN[0] = AstModFn.parseExternBlockBody(src, tokens, &ast, &extra, &st, &decls, at: nIn, blockFlags: extFlags[0])
             return true
         }

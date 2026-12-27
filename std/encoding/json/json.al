@@ -5,7 +5,7 @@
 /// let doc: Span<u8> = #"{"ok":true}"#
 /// var tape = Span<u64>(stack: 16)
 /// var stk = Span<u32>(stack: 16)
-/// expect((JSONTape.parse(doc, length: doc.count, &tape, &stk, maxDepth: 8) >> 32) == JSONStatus.ok)
+/// expect((JSONTape.parse(doc, &tape, &stk, maxDepth: 8) >> 32) == JSONStatus.ok)
 /// ```
 proven mod al.std.encoding.json.json
 
@@ -375,17 +375,18 @@ pub struct JSONTape: Sendable {
         JSONTape.result(JSONStatus.ok, st.slots)
     }
 
-    /// Builds the tape for `buf[0..n)`. `stack` needs `2 * maxDepth` entries. Returns `(status << 32) | slotCount`.
+    /// Builds the tape for `buf`. `stack` needs `2 * maxDepth` entries. Returns `(status << 32) | slotCount`.
     /// Fuses Stage-1 64-byte NEON `JSONBitmaskCursor` (`vqtbl1q` + `PMULL` + guard-page-safe tail staging)
     /// directly with register-resident Stage-2 tape emission (zero heap allocation, zero intermediate index array).
-    pub static fun parse(_ buf: Span<u8>, length n: usize, tape: inout Span<u64>, stack: inout Span<u32>, maxDepth: usize) -> u64
+    pub static fun parse(_ buf: Span<u8>, tape: inout Span<u64>, stack: inout Span<u32>, maxDepth: usize = 32) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires n <= buf.count && buf.count <= 1_000_000_000 && tape.count <= 1_000_000_000
+        requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000_000
         requires maxDepth >= 1 && maxDepth <= 1_000_000 && stack.count <= 2_000_000_000
         ensures (result >> 32) <= 4
     } {
-        if n == 0 || n > buf.count { return JSONTape.result(JSONStatus.invalid, 0) }
+        let n: usize = buf.count
+        if n == 0 { return JSONTape.result(JSONStatus.invalid, 0) }
         if n > 4_294_967_295 { return JSONTape.result(JSONStatus.tooLarge, 0) }
         if stack.count < maxDepth * 2 { return JSONTape.result(JSONStatus.tooDeep, 0) }
         let startPos: usize = (n >= 3 && buf[0] == 0xEF && buf[1] == 0xBB && buf[2] == 0xBF) ? 3 : 0
@@ -393,17 +394,6 @@ pub struct JSONTape: Sendable {
             return JSONTape.parseSmall(buf, length: n, startPos: startPos, maxDepth: maxDepth, &tape, &stack)
         }
         JSONTape.parseSimdBlocks(buf, length: n, startPos: startPos, maxDepth: maxDepth, &tape, &stack)
-    }
-
-    /// Slice-first overload parsing all of `buf` into `tape` (`maxDepth` defaults to `32`).
-    pub static fun parseSpan(_ buf: Span<u8>, tape: inout Span<u64>, stack: inout Span<u32>, maxDepth: usize = 32) -> u64
-    spec {
-        effects no_alloc, no_recursion
-        requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000_000
-        requires maxDepth >= 1 && maxDepth <= 1_000_000 && stack.count <= 2_000_000_000
-        ensures (result >> 32) <= 4
-    } {
-        JSONTape.parse(buf, length: buf.count, &tape, &stack, maxDepth: maxDepth)
     }
 
     private static fun rawKeyMatches(_ buf: Span<u8>, _ k: u64, key: Span<u8>) -> bool
@@ -448,7 +438,7 @@ suite "JSONTape Zero-Alloc RFC 8259 Tape Parser & Member Lookup" {
         let src: Span<u8> = #"{"ok":true,"n":42,"arr":[1,2]}"#
         var tape = Span<u64>(stack: 32)
         var stack = Span<u32>(stack: 32)
-        let rc: u64 = JSONTape.parseSpan(src, &tape, &stack, maxDepth: 16)
+        let rc: u64 = JSONTape.parse(src, &tape, &stack, maxDepth: 16)
         expect((rc >> 32) == JSONStatus.ok && JSONTape.kind(tape, index: 0) == JSONKind.object)
         let okIdx: usize = JSONTape.member(src, tape, object: 0, key: "ok")
         let nIdx: usize = JSONTape.member(src, tape, object: 0, key: "n")
@@ -458,16 +448,16 @@ suite "JSONTape Zero-Alloc RFC 8259 Tape Parser & Member Lookup" {
         expect(arrIdx != 0xFFFF_FFFF && JSONTape.kind(tape, index: arrIdx) == JSONKind.array)
         expect(JSONTape.member(src, tape, object: 0, key: "missing") == 0xFFFF_FFFF)
         let bad: Span<u8> = #"{"a":1} trailing"#
-        expect((JSONTape.parse(bad, length: bad.count, &tape, &stack, maxDepth: 16) >> 32) != JSONStatus.ok)
+        expect((JSONTape.parse(bad, &tape, &stack, maxDepth: 16) >> 32) != JSONStatus.ok)
     }
 
     test "rejects nesting above maxDepth, unterminated strings & invalid escapes while accepting empty containers" {
         var tape = Span<u64>(stack: 32)
         var stack = Span<u32>(stack: 32)
-        expect((JSONTape.parse(b"{}", length: 2, &tape, &stack, maxDepth: 4) >> 32) == JSONStatus.ok)
-        expect((JSONTape.parse(b"[]", length: 2, &tape, &stack, maxDepth: 4) >> 32) == JSONStatus.ok)
-        expect((JSONTape.parse(b"[[[[1]]]]", length: 9, &tape, &stack, maxDepth: 3) >> 32) != JSONStatus.ok)
-        expect((JSONTape.parse(b"{\"k\":\"abc", length: 9, &tape, &stack, maxDepth: 8) >> 32) != JSONStatus.ok)
-        expect((JSONTape.parse(b"{\"k\":\"\\q\"}", length: 10, &tape, &stack, maxDepth: 8) >> 32) != JSONStatus.ok)
+        expect((JSONTape.parse(b"{}", &tape, &stack, maxDepth: 4) >> 32) == JSONStatus.ok)
+        expect((JSONTape.parse(b"[]", &tape, &stack, maxDepth: 4) >> 32) == JSONStatus.ok)
+        expect((JSONTape.parse(b"[[[[1]]]]", &tape, &stack, maxDepth: 3) >> 32) != JSONStatus.ok)
+        expect((JSONTape.parse(b"{\"k\":\"abc", &tape, &stack, maxDepth: 8) >> 32) != JSONStatus.ok)
+        expect((JSONTape.parse(b"{\"k\":\"\\q\"}", &tape, &stack, maxDepth: 8) >> 32) != JSONStatus.ok)
     }
 }

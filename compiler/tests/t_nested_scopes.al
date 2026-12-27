@@ -30,7 +30,7 @@ suite "Nested scopes keep outer bindings" {
             default { }
         }
         var n: i64 = 0
-        for n < 1 limit 4 {
+        while n < 1 limit 4 {
             let v: i64 = 8
             n +%= v
         }

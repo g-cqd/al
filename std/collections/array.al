@@ -15,6 +15,7 @@
 /// ```
 proven mod al.std.collections.array
 
+use al.std.collections.iter
 use al.std.collections.sequence
 use al.std.core.literals
 use al.std.core.ops
@@ -249,6 +250,14 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
         Span(self.dataPtr as *u8, count: byteLen as usize)
     }
 
+    /// Returns a zero-allocation `SpanIter<T>` cursor over this array's live elements
+    /// supporting fused `.filter(...).map(...).take(...).skip(...).fold(...)`.
+    @inline(always)
+    pub fun iter() -> SpanIter<T>
+    spec { effects no_alloc, no_recursion } {
+        SpanIter<T>(dataPtr: self.dataPtr, pos: 0, end: self.elementCount)
+    }
+
     /// Consumes this linear `Array<T>` and frees its backing heap buffer (no-op when backed by inline stack scratch).
     pub consuming fun release() {
         if self.dataPtr != 0 && (self.elementCapacity & Array<T>.inlineFlag()) == 0 {
@@ -327,6 +336,9 @@ suite "Array" {
         }
         expect(xs.isHeap && !xs.isInline && xs.count == 20 && xs.capacity >= 20)
         expect(xs[0] == 1 && xs[7] == 71 && xs[19] == 191)
+        // Verify fused zero-alloc `.iter().filter().map().take().fold()` directly on Array<u64>!
+        let fusedOdd: u64 = xs.iter().filter(IterPred.isOddU64).map(IterFn.doubleU64).take(3).fold(init: 0, IterFn.addU64)
+        expect(fusedOdd == 66)
         xs.clear()
         expect(xs.isEmpty && xs.isHeap && xs.reserveCapacity(64) && xs.capacity >= 64)
         xs.release()

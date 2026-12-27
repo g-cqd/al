@@ -315,7 +315,7 @@ def run_one(item):
     if r_b3.returncode != 0:
         return ("BUILD_O3_FAIL", i, fam_name, r_b3.stdout + r_b3.stderr)
 
-    r_ec = subprocess.run([AL_BIN, "emit-c", path, "-o", c_src], capture_output=True, text=True)
+    r_ec = subprocess.run([AL_BIN, "build", "--emit=c", path, "-o", c_src], capture_output=True, text=True)
     if r_ec.returncode != 0:
         return ("EMIT_C_FAIL", i, fam_name, r_ec.stdout + r_ec.stderr)
 

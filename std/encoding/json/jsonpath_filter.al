@@ -6,7 +6,7 @@
 /// let doc: Span<u8> = #"[{"a":1},{"b":2}]"#
 /// var tape = Span<u64>(stack: 32)
 /// var stk = Span<u32>(stack: 16)
-/// let _r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stk, maxDepth: 8)
+/// let _r: u64 = JSONTape.parse(doc, &tape, &stk, maxDepth: 8)
 /// var scratch = Span<u8>(stack: 32)
 /// var out = Span<u32>(stack: 8)
 /// let key: Span<u8> = "a"
@@ -150,7 +150,7 @@ suite "al.std.encoding.json.jsonpath_filter — RFC 9535 Filter Predicates" {
         var stack = Span<u32>(stack: 16)
         var scratch = Span<u8>(stack: 64)
         var out = Span<u32>(stack: 16)
-        let _r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 8)
+        let _r: u64 = JSONTape.parse(doc, &tape, &stack, maxDepth: 8)
         let keyP: Span<u8> = "price"
         let keyI: Span<u8> = "isbn"
         let nCheap: usize = JSONPathFilter.filterInt(doc, tape, arrayNode: 0, keyP, fieldLen: keyP.count, op: FilterOp.le, rhs: 20, &scratch, &out)

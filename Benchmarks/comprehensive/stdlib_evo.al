@@ -61,7 +61,7 @@ fun benchJsonTape() -> u64 {
     var stk = Span<u32>(stack: 64)
     var acc: u64 = 0
     for _ in 0..400 {
-        acc +%= JSONTape.parse(doc, length: p, &tape, &stk, maxDepth: 32)
+        acc +%= JSONTape.parse(doc[0..p], &tape, &stk, maxDepth: 32)
     }
     acc
 }
@@ -97,7 +97,7 @@ fun benchSha256() -> u64 {
     var out = Span<u8>(stack: 32)
     var acc: u64 = 0
     for _ in 0..120 {
-        SHA256.hash(msg, len: 65_536, &out)
+        SHA256.hash(msg, &out)
         acc +%= out[0] as u64
     }
     acc

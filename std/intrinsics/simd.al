@@ -350,15 +350,6 @@ pub struct Math {
     pub native "intrinsic" static fun bitsToF64(_ bits: u64) -> f64
 }
 
-/// Convenience namespace exposing `Simd.clmul64` for branchless SIMD prefix-XOR JSON/CRC scanning.
-pub struct Simd {
-    /// Low 64 bits of carry-less polynomial multiplication `a ⊗ b` over `GF(2)[x]` (`PMULL` / `PCLMULQDQ`).
-    pub static fun clmul64(_ a: u64, _ b: u64) -> u64
-    spec { effects no_alloc, no_recursion } {
-        Bits.clmul64(a, b)
-    }
-}
-
 suite "al.std.intrinsics.simd — Hardware Bit, Float, FP16, Carry-Less Mul & Vector Intrinsics" {
     test "Bits ctz/clz/popcnt/clmul64, Math fma/sqrt/f16/bitcasts, and Simd4/Simd2/Simd4F32 obey algebraic laws" {
         expect(Bits.trailingZeros32(0x0010_0000) == 20 && Bits.leadingZeros32(0x0010_0000) == 11 && Bits.popcount32(0xA5A5_5A5A) == 16)
@@ -371,8 +362,8 @@ suite "al.std.intrinsics.simd — Hardware Bit, Float, FP16, Carry-Less Mul & Ve
         let a: u64 = 0x1357_9BDF_2468_ACE0
         let b: u64 = 0x0F0F_3333_5555_1111
         let c: u64 = 0xDEAD_BEEF_CAFE_BABE
-        expect(Simd.clmul64(a, b ^ c) == (Simd.clmul64(a, b) ^ Simd.clmul64(a, c)))
-        expect(Simd.clmul64(0x0000_0000_0000_0005, 0xFFFF_FFFF_FFFF_FFFF) == 0x0000_0000_0000_0003)
+        expect(Bits.clmul64(a, b ^ c) == (Bits.clmul64(a, b) ^ Bits.clmul64(a, c)))
+        expect(Bits.clmul64(0x0000_0000_0000_0005, 0xFFFF_FFFF_FFFF_FFFF) == 0x0000_0000_0000_0003)
 
         // IEEE-754 FMA, sqrt, FP16 round-trip, and exact bit-pattern casts
         let fv = Simd4<f32>.make(4.0, 9.0, 16.0, 25.0)
