@@ -229,7 +229,7 @@ pub struct IQuant: Sendable {
                 let d: f32 = Math.f16BitsToF32(IQuant.readU16LE(weights, at: base))
                 let hiScales = IQuant.readU16LE(weights, at: base +% 2) as u32
                 var g: usize = 0
-                for g < 8 limit 4 {
+                while g < 8 limit 4 {
                     let packedSc: u8 = weights[base +% 4 +% (g >> 1)]
                     let sc0: i32 = (((packedSc & 0x0F) as u32 | (((hiScales >> (g *% 2)) & 3) << 4)) as i32) - 32
                     let sc1: i32 = ((((packedSc >> 4) as u32) | (((hiScales >> ((g +% 1) *% 2)) & 3) << 4)) as i32) - 32

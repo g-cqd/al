@@ -28,7 +28,7 @@ spec {
 } {
     var acc: f32 = 0.0
     var i: usize = 0
-    for i < count limit 1_048_576 {
+    while i < count limit 1_048_576 {
         acc = Math.fma32(a[i], b[i], acc)
         i +%= 1
     }
@@ -45,18 +45,18 @@ spec {
     var v0 = Simd4<f32>.splat(0.0)
     var v1 = Simd4<f32>.splat(0.0)
     var i: usize = 0
-    for i +% 8 <= count limit 131_072 {
+    while i +% 8 <= count limit 131_072 {
         v0 = v0.add(Simd4<f32>.load(a, at: i).mul(Simd4<f32>.load(b, at: i)))
         v1 = v1.add(Simd4<f32>.load(a, at: i +% 4).mul(Simd4<f32>.load(b, at: i +% 4)))
         i +%= 8
     }
     var vAcc: Simd4<f32> = v0.add(v1)
-    for i +% 4 <= count limit 2 {
+    while i +% 4 <= count limit 2 {
         vAcc = vAcc.add(Simd4<f32>.load(a, at: i).mul(Simd4<f32>.load(b, at: i)))
         i +%= 4
     }
     var acc: f32 = vAcc.reduceAdd()
-    for i < count limit 4 {
+    while i < count limit 4 {
         acc += a[i] * b[i]
         i +%= 1
     }
@@ -72,14 +72,14 @@ spec {
 } {
     var vAcc = Simd4<f32>.splat(0.0)
     var i: usize = 0
-    for i +% 4 <= count limit 262_144 {
+    while i +% 4 <= count limit 262_144 {
         let va = Simd4<f32>.load(a, at: i)
         let vb = Simd4<f32>.load(b, at: i)
         vAcc = va.fma(vb, vAcc)
         i +%= 4
     }
     var acc: f32 = vAcc.reduceAdd()
-    for i < count limit 4 {
+    while i < count limit 4 {
         acc = Math.fma32(a[i], b[i], acc)
         i +%= 1
     }
@@ -95,14 +95,14 @@ spec {
 } {
     var vAcc = Simd4<f32>.splat(0.0)
     var i: usize = 0
-    for i +% 4 <= count limit 262_144 {
+    while i +% 4 <= count limit 262_144 {
         let va = Simd4<f32>.load(a, at: i)
         let vb = Simd4<f32>.load(b, at: i)
         vAcc = va.fma(vb, vAcc)
         i +%= 4
     }
     var acc: f32 = vAcc.reduceAdd()
-    for i < count limit 4 {
+    while i < count limit 4 {
         acc = Math.fma32(a[i], b[i], acc)
         i +%= 1
     }
@@ -118,14 +118,14 @@ spec {
 } {
     var vAcc = Simd4<f32>.splat(0.0)
     var i: usize = 0
-    for i +% 4 <= count limit 262_144 {
+    while i +% 4 <= count limit 262_144 {
         let va = Simd4<f32>.load(a, at: i)
         let vb = Simd4<f32>.load(b, at: i)
         vAcc = va.fma(vb, vAcc)
         i +%= 4
     }
     var acc: f32 = vAcc.reduceAdd()
-    for i < count limit 4 {
+    while i < count limit 4 {
         acc = Math.fma32(a[i], b[i], acc)
         i +%= 1
     }
@@ -226,11 +226,11 @@ pub struct BlockDequant: Sendable {
             return false
         }
         var i: usize = 0
-        for i +% 4 <= count limit 1_048_576 {
+        while i +% 4 <= count limit 1_048_576 {
             Simd4<f32>.loadF16(src, at: i *% 2).store(&out, at: i)
             i +%= 4
         }
-        for i < count limit 4 {
+        while i < count limit 4 {
             out[i] = Math.f16BitsToF32(BlockDequant.readU16LE(src, at: i *% 2))
             i +%= 1
         }

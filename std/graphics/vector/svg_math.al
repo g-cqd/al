@@ -116,7 +116,7 @@ pub struct SVGAttrParser: Sendable {
     spec { effects unsafe } {
         let p: *u8 = ptr
         var e: u64 = end
-        for e > start limit 256 {
+        while e > start limit 256 {
             if !SVGScanner.isSep(p[e -% 1]) {
                 break
             }
@@ -231,7 +231,7 @@ pub struct SVGAttrParser: Sendable {
         let p: *u8 = ptr
         let nameStart: u64 = pos
         var nameEnd: u64 = pos
-        for pos < end limit 32 {
+        while pos < end limit 32 {
             if p[pos] == '(' {
                 nameEnd = pos
                 pos +%= 1
@@ -257,7 +257,7 @@ pub struct SVGAttrParser: Sendable {
         if ok {
             mask |= 32
         }
-        for pos < end limit 32 {
+        while pos < end limit 32 {
             let b: u8 = p[pos]
             pos +%= 1
             if b == ')' {
@@ -298,7 +298,7 @@ pub struct SVGScanner: Sendable {
     pub static fun skipSep(_ ptr: u64, pos: inout u64, end: u64)
     spec { effects unsafe } {
         let p: *u8 = ptr
-        for pos < end limit 8192 {
+        while pos < end limit 8192 {
             if !SVGScanner.isSep(p[pos]) {
                 break
             }
@@ -309,7 +309,7 @@ pub struct SVGScanner: Sendable {
     private static fun drainDigits(_ ptr: u64, pos: inout u64, end: u64)
     spec { effects unsafe } {
         let p: *u8 = ptr
-        for pos < end limit 1024 {
+        while pos < end limit 1024 {
             if !SVGScanner.isDigit(p[pos]) {
                 break
             }
@@ -339,7 +339,7 @@ pub struct SVGScanner: Sendable {
             }
         }
         var expVal: i32 = 0
-        for pos < end limit 8 {
+        while pos < end limit 8 {
             let db: u8 = p[pos]
             if !SVGScanner.isDigit(db) {
                 break
@@ -360,7 +360,7 @@ pub struct SVGScanner: Sendable {
         pos +%= 1
         var frac: f32 = 0.0
         var scale: f32 = 0.1
-        for pos < end limit 16 {
+        while pos < end limit 16 {
             let b: u8 = p[pos]
             if !SVGScanner.isDigit(b) {
                 break
@@ -392,7 +392,7 @@ pub struct SVGScanner: Sendable {
             pos +%= 1
         }
         var val: f32 = 0.0
-        for pos < end limit 32 {
+        while pos < end limit 32 {
             let b: u8 = p[pos]
             if !SVGScanner.isDigit(b) {
                 break

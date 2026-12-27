@@ -54,7 +54,7 @@ pub struct TextLayout: Sendable {
         var pos: usize = 0
         var prevCP: u32 = 0
         var width: f32 = 0.0
-        for pos < bytes.count limit 4096 {
+        while pos < bytes.count limit 4096 {
             let sc: UTF8Scalar = UTF8Decoder.nextSpan(bytes, at: pos)
             if sc.byteLength == 0 {
                 break
@@ -89,7 +89,7 @@ pub struct TextLayout: Sendable {
         var pos: usize = 0
         var prevCP: u32 = 0
         var penX: f32 = 0.0
-        for pos < bytes.count limit 4096 {
+        while pos < bytes.count limit 4096 {
             let sc: UTF8Scalar = UTF8Decoder.nextSpan(bytes, at: pos)
             if sc.byteLength == 0 {
                 break
@@ -123,7 +123,7 @@ pub struct TextLayout: Sendable {
         var pos: usize = 0
         var prevCP: u32 = 0
         var penX: f32 = 0.0
-        for pos < target limit 4096 {
+        while pos < target limit 4096 {
             let sc: UTF8Scalar = UTF8Decoder.nextSpan(bytes, at: pos)
             if sc.byteLength == 0 {
                 break
@@ -177,7 +177,7 @@ pub struct TextLayout: Sendable {
         var spNext: usize = start
         var spW: f32 = 0.0
         var spGlyphs: u32 = 0
-        for pos < bytes.count limit 4096 {
+        while pos < bytes.count limit 4096 {
             let sc: UTF8Scalar = UTF8Decoder.nextSpan(bytes, at: pos)
             if sc.byteLength == 0 {
                 break

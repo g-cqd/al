@@ -4,6 +4,7 @@
 /// neither server handler duplicates low-level scanning, escaping, or modifier skipping.
 mod compiler.driver.al_lsp_util
 
+use compiler.ast.tok_hash
 use compiler.driver.al_fs
 
 /// Shared stateless LSP JSON-RPC and document-scanning utilities.
@@ -390,26 +391,16 @@ pub struct DriverLspUtil {
     /// Computes a 64-bit FNV-1a digest over `src[lo..hi)`.
     pub static fun fnvHashRange(_ src: Span<u8>, lo: usize, hi: usize) -> u64
     spec { effects no_alloc, no_recursion } {
-        var h: u64 = 0xCBF2_9CE4_8422_2325
-        var i: usize = lo
         let lim: usize = hi <= src.count ? hi : src.count
-        while i < lim limit 65_536 {
-            h = (h ^ (src[i] as u64)) *% 0x0100_0000_01B3
-            i +%= 1
-        }
-        h
+        lo < lim ? TokHash.fnv64Slice(src, off: lo, len: lim -% lo) : TokHash.basis64
     }
 
     /// Mixes token bytes `src[lo..hi)` plus a `0xFF` token separator into FNV-1a state `h0`.
     pub static fun mixTokenHash(h0: u64, _ src: Span<u8>, lo: usize, hi: usize) -> u64
     spec { effects no_alloc, no_recursion } {
-        var h: u64 = h0
-        var i: usize = lo
-        while i < hi && i < src.count limit 4096 {
-            h = (h ^ (src[i] as u64)) *% 0x0100_0000_01B3
-            i +%= 1
-        }
-        (h ^ 0xFF) *% 0x0100_0000_01B3
+        let lim: usize = hi <= src.count ? hi : src.count
+        let h: u64 = lo < lim ? TokHash.fnv64Continue(h0, src, off: lo, len: lim -% lo) : h0
+        TokHash.fnv64Mix(h, 0xFF)
     }
 
     /// Scans the end offset of a string/char literal, identifier, or single punctuator starting at `i`.

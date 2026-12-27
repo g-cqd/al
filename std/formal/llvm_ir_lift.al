@@ -39,7 +39,7 @@ pub struct LlvmIrLift: Sendable {
         ensures result >= pos && result <= end
     } {
         var p: usize = pos
-        for p < end && (LlvmIrLift.isWS(src[p]) || src[p] == ',') invariant p >= pos && p <= end limit (end -% p) +% 1 {
+        while p < end && (LlvmIrLift.isWS(src[p]) || src[p] == ',') invariant p >= pos && p <= end limit (end -% p) +% 1 {
             p +%= 1
         }
         p
@@ -53,7 +53,7 @@ pub struct LlvmIrLift: Sendable {
         ensures result >= pos && result <= end
     } {
         var p: usize = pos
-        for p < end && !LlvmIrLift.isWS(src[p]) && src[p] != ',' && src[p] != '\n' invariant p >= pos && p <= end limit (end -% p) +% 1 {
+        while p < end && !LlvmIrLift.isWS(src[p]) && src[p] != ',' && src[p] != '\n' invariant p >= pos && p <= end limit (end -% p) +% 1 {
             p +%= 1
         }
         p
@@ -404,7 +404,7 @@ pub struct LlvmIrLift: Sendable {
                 return false
             }
             var nl: usize = pos
-            for nl < irLen && ir[nl] != '\n' invariant nl >= pos && nl <= irLen limit (irLen -% nl) +% 1 {
+            while nl < irLen && ir[nl] != '\n' invariant nl >= pos && nl <= irLen limit (irLen -% nl) +% 1 {
                 nl +%= 1
             }
             let s: usize = LlvmIrLift.skipSep(ir, from: pos, end: nl)

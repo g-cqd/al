@@ -39,7 +39,7 @@ pub struct GlyfDecoder: Sendable {
     spec { effects unsafe } {
         var dst: *u8 = flags
         var i: u32 = 0
-        for i < nPts && pos < len limit 4096 {
+        while i < nPts && pos < len limit 4096 {
             let flg = BigEndian.readU8(buf, len, pos) as u8
             pos +%= 1
             dst[i as u64] = flg
@@ -106,7 +106,7 @@ pub struct GvarKernel: Sendable {
         var pts: *u32 = outPts
         var read: u32 = 0
         var prevPt: u32 = 0
-        for read < total && pos < endOff limit 4096 {
+        while read < total && pos < endOff limit 4096 {
             let ctrl: u32 = BigEndian.readU8(buf, len, pos)
             pos +%= 1
             let is16: bool = (ctrl & 0x80) != 0
@@ -147,7 +147,7 @@ pub struct GvarKernel: Sendable {
     spec { effects unsafe } {
         var del: *i32 = outDeltas
         var idx: u32 = 0
-        for idx < count && pos < endOff limit 4096 {
+        while idx < count && pos < endOff limit 4096 {
             let ctrl: u32 = BigEndian.readU8(buf, len, pos)
             pos +%= 1
             let runLen: u32 = (ctrl & 0x3F) +% 1
@@ -179,7 +179,7 @@ pub struct GvarKernel: Sendable {
         let loD: f32 = cA <= cB ? dA : dB
         let hiD: f32 = cA <= cB ? dB : dA
         var mid: u32 = pA == end ? start : (pA +% 1)
-        for mid != pB limit 4096 {
+        while mid != pB limit 4096 {
             let cM: f32 = origP[mid as u64]
             var interp: f32 = loD
             if cM <= loC {
@@ -198,7 +198,7 @@ pub struct GvarKernel: Sendable {
     spec { effects unsafe } {
         let tP: *u8 = touched
         var pB: u32 = after == end ? start : (after +% 1)
-        for pB != after limit 4096 {
+        while pB != after limit 4096 {
             if tP[pB as u64] != 0 {
                 return pB
             }

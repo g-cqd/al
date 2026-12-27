@@ -185,7 +185,7 @@ pub struct ReactiveEngine: Sendable {
         requires count <= states.count && changedIdentifier < count && count <= 1024
     } {
         var j: usize = changedIdentifier + 1
-        for j < count
+        while j < count
         invariant j <= count
         limit count - j {
             if ops[j] != 0 && (dependencyA[j] == changedIdentifier || dependencyB[j] == changedIdentifier) {
@@ -222,7 +222,7 @@ pub struct ReactiveEngine: Sendable {
         vals[sourceIdentifier] = newValue
         states[sourceIdentifier] = 0
         var i: usize = sourceIdentifier + 1
-        for i < count
+        while i < count
         invariant i <= count
         limit count - i {
             if ops[i] != 0 {
@@ -259,7 +259,7 @@ pub struct ReactiveEngine: Sendable {
     } {
         var evals: usize = 0
         var i: usize = 0
-        for i < count
+        while i < count
         invariant i <= count && evals <= i
         limit count - i {
             let st: u8 = states[i]

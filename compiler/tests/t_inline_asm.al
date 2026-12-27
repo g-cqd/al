@@ -3,9 +3,11 @@ proven mod t_inline_asm
 
 use compiler.emit.llvm_asm
 
-native fun __al_asm_nop()
-native fun __al_asm_mrs_cntvct() -> u64
-native fun __al_asm_add_u64(_ a: u64, _ b: u64) -> u64
+extern "C" {
+    fun __al_asm_nop()
+    fun __al_asm_mrs_cntvct() -> u64
+    fun __al_asm_add_u64(_ a: u64, _ b: u64) -> u64
+}
 
 test "Live native inline assembly executes nop, mrs cntvct_el0, and add $0,$1,$2 cleanly under --sanitize=all" {
     unsafe {

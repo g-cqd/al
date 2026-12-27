@@ -333,7 +333,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
         var i: usize = 0
         if pos == 0 {
             let words: usize = rate >> 3
-            for i + rate <= count limit count - i invariant i <= count && pos < rate {
+            while i + rate <= count limit count - i invariant i <= count && pos < rate {
                 for w in 0..words {
                     a[w] = a[w] ^ Keccak.loadLE64(msg, at: i + w * 8)
                 }
@@ -341,7 +341,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
                 i += rate
             }
         }
-        for i < count limit count - i invariant i <= count && pos < rate {
+        while i < count limit count - i invariant i <= count && pos < rate {
             Keccak.xorByte(&a, at: pos, msg[i])
             pos += 1
             if pos >= rate {
@@ -369,7 +369,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
         ensures spos <= rate
     } {
         var o: usize = 0
-        for o < outputLength invariant o <= outputLength && spos <= rate limit outputLength - o {
+        while o < outputLength invariant o <= outputLength && spos <= rate limit outputLength - o {
             if spos >= rate {
                 Keccak.permute(&a)
                 spos = 0

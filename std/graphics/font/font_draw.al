@@ -59,7 +59,7 @@ pub struct FontDraw: Sendable {
         var pos: usize = 0
         var prevCP: u32 = 0
         var penX: f32 = x
-        for pos < lim limit 512 {
+        while pos < lim limit 512 {
             let sc: UTF8Scalar = UTF8Decoder.nextSpan(bytes, at: pos)
             if sc.byteLength == 0 {
                 break
@@ -135,7 +135,7 @@ pub struct FontDraw: Sendable {
         var rev = Span<u8>(capacity: 12)
         var n: usize = 0
         var v: u32 = value
-        for v > 0 limit 12 {
+        while v > 0 limit 12 {
             rev[n] = (48 + (v % 10)) as u8
             v = v / 10
             n += 1

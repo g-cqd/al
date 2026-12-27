@@ -6,6 +6,7 @@
 mod compiler.driver.al_capi_fnmap
 
 use compiler.abi.wire
+use compiler.ast.tok_hash
 use compiler.driver.al_capi_names
 use compiler.driver.al_capi_rt
 use compiler.driver.al_capi_rt_core
@@ -57,21 +58,18 @@ pub struct DriverCapiFnMap {
 
     /// Computes a 48-bit FNV-1a qualified hash (mapping the first `__` to `.`) with bit 48 set.
     pub static fun fnQualHash48(_ fname: Span<u8>) -> u64 {
-        var h: u64 = 14_695_981_039_346_656_037
+        var h: u64 = TokHash.basis64
         var i: usize = 0
         var seenSep = false
         while i < fname.count limit 192 {
             let b: u8 = fname[i]
-            if b == 0 {
-                break
-            }
+            if b == 0 { break }
             if !seenSep && b == 95 && i +% 1 < fname.count && fname[i +% 1] == 95 {
-                h = (h ^ 0x2E) *% 1_099_511_628_211
+                h = TokHash.fnv64Mix(h, 0x2E)
                 seenSep = true
                 i +%= 2
-            }
-            else {
-                h = (h ^ (b as u64)) *% 1_099_511_628_211
+            } else {
+                h = TokHash.fnv64Mix(h, b)
                 i +%= 1
             }
         }

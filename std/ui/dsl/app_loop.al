@@ -220,7 +220,7 @@ pub struct UIAppLoop: Sendable {
         var running = true
         var animating = false
         var needsDraw = true
-        for running && surface.isOpen limit 3_600_000 {
+        while running && surface.isOpen limit 3_600_000 {
             let waitSec: f64 = pacer.waitSeconds(now: MetalUIRenderer.uptimeSeconds(), animating: animating)
             let first: UIEvent = surface.waitEventLive(timeoutSeconds: waitSec) {
                 UIAppLoop.renderFrameWithAtlas(
@@ -268,7 +268,7 @@ pub struct UIAppLoop: Sendable {
         var running = true
         var animating = false
         var needsDraw = true
-        for running && surface.isOpen limit 3_600_000 {
+        while running && surface.isOpen limit 3_600_000 {
             let waitSec: f64 = pacer.waitSeconds(now: MetalUIRenderer.uptimeSeconds(), animating: animating)
             let first: UIEvent = surface.waitEventLive(timeoutSeconds: waitSec) {
                 UIAppLoop.renderFrameBitmap(

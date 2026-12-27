@@ -8,6 +8,7 @@ proven mod compiler.emit.llvm_str_ops
 
 use compiler.abi.wire
 use compiler.ast.arena
+use compiler.ast.tok_hash
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
@@ -47,7 +48,7 @@ pub struct LlvmStrOps {
     /// When `ownerToken != 0xFFFF_FFFF` (same file), emits direct `(ownerToken, 0xFFFF_E000 | tag)`;
     /// when `ownerToken == 0xFFFF_FFFF` (cross-module struct field), emits hashed `fnMap` callee.
     pub static fun stringLiteralInitSynthTok() -> u32 {
-        let h: u64 = LlvmSynthTok.hashSuffixBytes(14_695_981_039_346_656_037 ^ 1, b"stringLiteral")
+        let h: u64 = LlvmSynthTok.hashSuffixBytes(TokHash.basis64 ^ 1, b"stringLiteral")
         0xFFFF_E000 | ((((h ^ (h >> 32)) ^ (h >> 16)) & 0x0FFF) as u32)
     }
 
@@ -56,8 +57,7 @@ pub struct LlvmStrOps {
         var h: u64 = LlvmSynthTok.hashSuffixBytes(ownerPrefix, b"init_h")
         for i in 0..3 {
             let nib: u32 = (tag >> ((8 -% (i *% 4)) as u32)) & 0xF
-            let ch = (nib < 10 ? (48 +% nib) : (87 +% nib)) as u64
-            h = (h ^ ch) *% 1_099_511_628_211
+            h = TokHash.fnv64Mix(h, (nib < 10 ? (48 +% nib) : (87 +% nib)) as u8)
         }
         h
     }

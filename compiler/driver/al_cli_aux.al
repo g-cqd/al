@@ -5,6 +5,7 @@ mod compiler.driver.al_cli_aux
 
 use compiler.driver.al1_driver
 use compiler.driver.al_asm_targets
+use compiler.driver.al_build_ext
 use compiler.driver.al_diag
 use compiler.driver.al_diag_emit
 use compiler.driver.al_discover
@@ -73,7 +74,7 @@ pub struct DriverCliAux {
             || DriverFS.strEquals(arg, "--split-secrets-dmp") || DriverFS.strEquals(arg, "--certify-rup")
             || DriverFS.strEquals(arg, "--check") || DriverFS.strEquals(arg, "-i")
             || DriverFS.strEquals(arg, "--in-place") || DriverFS.strEquals(arg, "--cert-ct")
-            || DriverFS.strEquals(arg, "--emit-bc") || DriverLlvmOpt.isSotaFlag(arg)
+            || DriverFS.strEquals(arg, "--emit-bc") || DriverBuildExt.isExtFlag(arg) || DriverLlvmOpt.isSotaFlag(arg)
     }
     pub static fun isFlag(_ arg: Str) -> bool {
         DriverFS.strEquals(arg, "--auto") || DriverFS.strEquals(arg, "--single-thread") || DriverFS.strEquals(arg, "--list")
@@ -182,7 +183,7 @@ pub struct DriverCliAux {
         if DriverFS.strEquals(val, "riscv64") { return base | 64 | (5 << 24) }
         if DriverFS.strEquals(val, "riscv64-rvv") { return base | 64 | (6 << 24) }
         if DriverFS.strEquals(val, "all") { return base | 64 | (7 << 24) }
-        if DriverFS.strEquals(val, "wasm32") || DriverFS.strEquals(val, "wasm") { return base | 64 }
+        if DriverBuildExt.isAnyWasmTarget(val) { return base | 64 }
         if DriverFS.strEquals(val, "metal-air") || DriverFS.strEquals(val, "air64") { return base | 96 }
         if DriverCliAux.isArm64TargetName(val) { return base | 0xC000_0000 }
         DriverFS.strEquals(val, "arm64-ios") ? (base | 0x4000_0000) : (DriverFS.strEquals(val, "arm64-iossim") ? (base | 0x8000_0000) : base)
@@ -195,10 +196,12 @@ pub struct DriverCliAux {
 
     private static fun parseOptOrEqFlag(_ arg: Str, optBox: inout Span<u32>, parsed: inout Span<u64>) -> bool {
         if DriverCliAux.isFlag(arg) { optBox[0] = DriverCliAux.parseOptFlag(arg, curFlags: optBox[0])
+            parsed[7] = DriverBuildExt.parseExtFlag(arg, curExt: parsed[7])
             return true }
         var kind = Span<u32>(stack: 1)
         let val: Str = DriverLlvmOpt.eqOptValue(arg, &kind)
         if kind[0] == 1 { optBox[0] = DriverCliAux.parseTargetFlag(val, curFlags: optBox[0])
+            parsed[7] = DriverBuildExt.applyTargetExtFlag(val, curExt: parsed[7])
             parsed[6] = DriverProject.parseTargetCsvStr(val) as u64
             return true }
         kind[0] != 0 && DriverPkgCli.consumeOptValueFlag("--timeout", val, &optBox)
@@ -292,8 +295,10 @@ pub struct DriverCliAux {
                 return 2 }
             if DriverFS.strEquals(arg, "--cache") { parsed[3] = argvPtr[i +% 1]
                 return 2 }
-            if DriverFS.strEquals(arg, "--target") { optBox[0] = DriverCliAux.parseTargetFlag(argvPtr[i +% 1] as Str, curFlags: optBox[0])
-                parsed[6] = DriverProject.parseTargetCsvStr(argvPtr[i +% 1] as Str) as u64
+            if DriverFS.strEquals(arg, "--target") { let tVal = argvPtr[i +% 1] as Str
+                optBox[0] = DriverCliAux.parseTargetFlag(tVal, curFlags: optBox[0])
+                parsed[7] = DriverBuildExt.applyTargetExtFlag(tVal, curExt: parsed[7])
+                parsed[6] = DriverProject.parseTargetCsvStr(tVal) as u64
                 return 2 }
             if DriverRunner.isRunnerValueFlag(arg) || DriverPkgCli.consumeOptValueFlag(arg, argvPtr[i +% 1] as Str, &optBox) { return 2 }
         }
@@ -313,6 +318,7 @@ pub struct DriverCliAux {
         parsed[4] = argc > 2 ? argvPtr[2] : 0
         parsed[5] = 0
         parsed[6] = 0
+        parsed[7] = 0
         var i: usize = 2
         while i < (argc as usize) limit 4160 { i +%= DriverCliAux.stepCliArg(argvPtr, i: i, nArgs: argc as usize, &optBox, &parsed, &counts) }
         if counts[0] > 1 && counts[1] == 0 { parsed[0] = 0 }

@@ -195,7 +195,7 @@ pub struct BoundsOpt: Sendable {
         ensures result >= hint && result <= len
     } {
         var p: usize = hint
-        for p < len && src[p] != '\n' invariant p >= hint && p <= len limit (len -% p) +% 1 {
+        while p < len && src[p] != '\n' invariant p >= hint && p <= len limit (len -% p) +% 1 {
             p +%= 1
         }
         p < len ? (p +% 1) : len

@@ -93,7 +93,7 @@ pub struct MoeRouter: Sendable {
             return filled
         }
         var pos: usize = filled
-        for pos > 0 limit 64 {
+        while pos > 0 limit 64 {
             if outWeights[pos -% 1] >= prob {
                 break
             }
@@ -216,12 +216,12 @@ pub struct MoeRouter: Sendable {
         }
         let vw8: Simd8<f32> = Simd8<f32>.splat(weight)
         var i: usize = 0
-        for i +% 8 <= count limit 131_072 {
+        while i +% 8 <= count limit 131_072 {
             let vd: Simd8<f32> = Simd8<f32>.load(dst, i)
             Simd8<f32>.load(expertOut, i).fma(vw8, vd).store(&dst, i)
             i +%= 8
         }
-        for i < count limit 8 {
+        while i < count limit 8 {
             dst[i] = Math.fma32(weight, expertOut[i], dst[i])
             i +%= 1
         }

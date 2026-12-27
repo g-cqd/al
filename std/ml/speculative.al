@@ -105,13 +105,13 @@ pub struct SpeculativeEngine: Sendable {
         let vZero = Simd4<f32>.splat(0.0)
         var vTot = Simd4<f32>.splat(0.0)
         var i: usize = 0
-        for i +% 4 <= vocabSize limit 262_144 {
+        while i +% 4 <= vocabSize limit 262_144 {
             let diff = Simd4<f32>.load(targetProbs, at: i).sub(Simd4<f32>.load(draftProbs, at: i))
             vTot = vTot.add(diff.max(vZero))
             i +%= 4
         }
         var total: f32 = vTot.reduceAdd()
-        for i < vocabSize limit 4 {
+        while i < vocabSize limit 4 {
             let e: f32 = targetProbs[i] - draftProbs[i]
             total += e > 0.0 ? e : 0.0
             i +%= 1

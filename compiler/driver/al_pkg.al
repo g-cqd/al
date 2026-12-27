@@ -2,6 +2,7 @@
 mod compiler.driver.al_pkg
 
 use compiler.ast.arena
+use compiler.ast.tok_hash
 use compiler.driver.al_fs
 use compiler.driver.al_llvm_link
 use compiler.driver.al_llvm_opt
@@ -354,7 +355,7 @@ pub struct DriverPkgCli {
         for k in 0..toks.count {
             let tk: u8 = tokenKind(toks[k])
             if (tk == 4 || tk == 6 || tk == 7 || tk == 8) && k +% 1 < toks.count && tokenKind(toks[k +% 1]) == 25 && dCntBox[0] < 1024 {
-                declared[dCntBox[0]] = DriverPkgCli.hashSlice(src, lo: tokenOffset(toks[k +% 1]), len: tokenLength(toks[k +% 1]))
+                declared[dCntBox[0]] = TokHash.fnv64Token(src, toks[k +% 1])
                 dCntBox[0] +%= 1
             }
         }
@@ -380,16 +381,6 @@ pub struct DriverPkgCli {
             broken +%= DriverPkgCli.scanDocLinksInFile(srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))], declared, dCnt: dCntBox[0], &stats)
         }
         broken
-    }
-
-    private static fun hashSlice(_ src: Span<u8>, lo: usize, len: usize) -> u64 {
-        var h: u64 = 14_695_981_039_346_656_037
-        for i in 0..len {
-            if lo +% i < src.count {
-                h = (h ^ (src[lo +% i] as u64)) *% 1_099_511_628_211
-            }
-        }
-        h
     }
 
     private static fun hasDeclHash(_ declared: Span<u64>, dCnt: usize, h: u64) -> bool {
@@ -421,7 +412,7 @@ pub struct DriverPkgCli {
                 let le: usize = DriverPkgCli.findLinkClose(src, ls: ls)
                 if le > ls {
                     stats[0] +%= 1
-                    broken +%= (DriverPkgCli.hasDeclHash(declared, dCnt: dCnt, h: DriverPkgCli.hashSlice(src, lo: ls, len: le -% ls)) ? 0 : 1)
+                    broken +%= (DriverPkgCli.hasDeclHash(declared, dCnt: dCnt, h: TokHash.fnv64Slice(src, off: ls, len: le -% ls)) ? 0 : 1)
                     i = le +% 2
                     continue
                 }

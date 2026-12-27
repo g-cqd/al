@@ -50,7 +50,7 @@ pub struct VerifiedSampler: Sendable {
         var bestIdx: usize = 0
         var bestVal: f32 = negInf
         var i: usize = 0
-        for i < count limit 1_048_576 {
+        while i < count limit 1_048_576 {
             let v: f32 = logits[i]
             if v == v && v > negInf {
                 if !found || v > bestVal {

@@ -82,7 +82,7 @@ pub struct HTTPAuth: Sendable {
     } {
         var i: usize = 0
         var o: usize = 0
-        for i + 3 <= n invariant i <= n && o <= out.count limit n - i + 1 {
+        while i + 3 <= n invariant i <= n && o <= out.count limit n - i + 1 {
             if o + 4 > out.count {
                 return out.count + 1
             }
@@ -179,12 +179,12 @@ pub struct HTTPAuth: Sendable {
         ensures result <= out.count + 1
     } {
         var e: usize = limit
-        for e > start && src[e - 1] == '=' invariant e >= start && e <= limit limit e - start + 1 {
+        while e > start && src[e - 1] == '=' invariant e >= start && e <= limit limit e - start + 1 {
             e -= 1
         }
         var i: usize = start
         var o: usize = 0
-        for i + 4 <= e invariant i >= start && i <= e && o <= out.count limit e - i + 1 {
+        while i + 4 <= e invariant i >= start && i <= e && o <= out.count limit e - i + 1 {
             if o + 3 > out.count {
                 return out.count + 1
             }
@@ -241,7 +241,7 @@ pub struct HTTPAuth: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        for p < limit && buf[p] != '.' invariant p >= start && p <= limit limit limit - p + 1 {
+        while p < limit && buf[p] != '.' invariant p >= start && p <= limit limit limit - p + 1 {
             p += 1
         }
         p

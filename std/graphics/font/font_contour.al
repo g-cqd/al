@@ -85,7 +85,7 @@ pub struct ContourFlattener: Sendable {
         var ctrlY: f32 = 0.0
         var count: u32 = edgeCount
         var step: u32 = (f0 & 1) != 0 ? 1 : 0
-        for step < n limit 4096 {
+        while step < n limit 4096 {
             let i = (first + step) as u64
             let onCurve: bool = ((flBuf[i] as u32) & 1) != 0
             let x: f32 = pxBuf[i] * scale + ox

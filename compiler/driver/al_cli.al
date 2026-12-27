@@ -2,6 +2,7 @@
 mod compiler.driver.al_cli
 
 use compiler.driver.al1_driver
+use compiler.driver.al_build_ext
 use compiler.driver.al_cli_aux
 use compiler.driver.al_derive
 use compiler.driver.al_dev_tools
@@ -213,11 +214,12 @@ pub struct DriverCli {
 
     private static fun checkErrorCount(
         fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>,
-        _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>, _ syms: Span<u64>, symCnt: u32
+        _ astPool: Span<u32>, _ extPool: Span<u32>, fileMeta: inout Span<u32>, _ syms: Span<u64>, symCnt: u32
     ) -> u32 {
         var rep = Span<u32>(stack: 12)
         rep[10] = DriverCliAux.resolveCheckTargetMask(optFlags: fileMeta[32_776], cliCtxMask: fileMeta[32_794])
-        DriverCli.dispatchCheckOrVerify(subMode: 0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symCnt, &rep)
+        DriverCli.dispatchCheckOrVerify(subMode: (fileMeta[32_795] & 2) != 0 ? 1 : 0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symCnt, &rep)
+        fileMeta[32_796] = rep[3]
         if rep[2] != 0 {
             let diagCtx: Span<u64> = unsafe { Span(((fileMeta[32_786] as u64) | ((fileMeta[32_787] as u64) << 32)) as *u64, count: 16) }
             DriverDiag.emitCheckVerifyErrors(diagFlags: fileMeta[32_784], isVerify: false, diagCtx)
@@ -299,7 +301,7 @@ pub struct DriverCli {
         defer { binPool.deallocate() }
         defer { binMeta.deallocate() }
         var bcur = Span<u32>(stack: 40)
-        let targetMeta: u32 = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0) | ((optFlags & 256) != 0 ? 512 : 0) | ((optFlags & 1024) != 0 ? 1024 : 0) | ((optFlags & 96) != 0 ? (((optFlags >> 24) & 7) << 12) : (((optFlags >> 30) & 3) == 3 ? 4096 : 0))
+        let targetMeta: u32 = DriverBuildExt.packTargetMeta(optFlags)
         bcur[10] = targetMeta
         let syms: Span<u64> = unsafe { Span(((fileMeta[32_772] as u64) | ((fileMeta[32_773] as u64) << 32)) as *u64, count: SemaMeta.symTableCap(fileCount: fileCount)) }
         let cacheDir: Str = (fileMeta[32_770] as u64) | ((fileMeta[32_771] as u64) << 32)
@@ -312,20 +314,18 @@ pub struct DriverCli {
             : DriverCli.emitBinSequential(seqCfg, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, &binPool, &binMeta, &bcur)
         if rejCnt != 0 { DriverDiagEmit.emitRejection(fileMeta, bcur)
             return 22 }
-        let tpdeRc: i32 = DriverTpde.tryFastSingleFile(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta)
-        if tpdeRc >= 0 { return tpdeRc }
+        let fastRc: i32 = DriverBuildExt.tryAnyFastPath(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta)
+        if fastRc >= 0 { return fastRc }
         let optLevel: u32 = optFlags & 7
-        let demoteBits: u32 = DriverCliTools.resolveSafeDemoteBits(optFlags: optFlags, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
         var cacheStats = Span<u32>(stack: 4)
         cacheStats[2] = bcur[3]
-        let passSpec: u32 = optLevel | (optFlags & 96) | demoteBits | (optFlags & 1024) | (optFlags & 0xFF3F_F280)
+        let passSpec: u32 = optLevel | (optFlags & 96) | DriverCliTools.resolveSafeDemoteBits(optFlags: optFlags, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta) | (optFlags & 1024) | (optFlags & 0xFF3F_F280)
         var rc: i32 = DriverCliAux.useParallelShards(modeCode: modeCode, fileCount: fileCount, optFlags: optFlags)
             ? DriverPar.buildParallel(optLevel: passSpec, outPath, cacheDir, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, &cacheStats)
-            : DriverLlvm.executeMonolithicOrDualSan(kind: DriverCliAux.kindForMode(modeCode), optLevel: passSpec, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: bcur[3])
-        if rc == 0 {
-            DriverSeal.printBuildBanner(t0, modeCode: modeCode, fileCount: fileCount, outPath, optLevel: optLevel, optFlags: optFlags, cacheStats)
-            rc = DriverCliTools.maybeCertCt(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath)
-        }
+            : DriverLlvm.executeMonolithicOrDualSan(kind: DriverBuildExt.effectiveLlvmKind(modeCode: modeCode, defaultKind: DriverCliAux.kindForMode(modeCode), fileMeta), optLevel: passSpec, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: bcur[3])
+        if rc == 0 { rc = DriverBuildExt.finishBuildExt(modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileMeta) }
+        if rc == 0 { DriverSeal.printBuildBanner(t0, modeCode: modeCode, fileCount: fileCount, outPath, optLevel: optLevel, optFlags: optFlags, cacheStats)
+            rc = DriverCliTools.maybeCertCt(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath) }
         rc
     }
 
@@ -344,24 +344,8 @@ pub struct DriverCli {
         var syms = Span<u64>.allocate(count: SemaMeta.symTableCap(fileCount: fileCount))
         var symSt = Span<u32>(stack: 4)
         let ok: bool = DriverCli.parseAllFiles(fileCount: fileCount, order, srcPool, srcMeta, &tokPool, &astPool, &extPool, &fileMeta, &syms, &symSt)
-        let cAddr: u64 = cacheDir
-        let symsAddr: u64 = syms.rawPtr
-        fileMeta[32_770] = (cAddr & 0xFFFF_FFFF) as u32
-        fileMeta[32_771] = (cAddr >> 32) as u32
-        fileMeta[32_772] = (symsAddr & 0xFFFF_FFFF) as u32
-        fileMeta[32_773] = (symsAddr >> 32) as u32
-        fileMeta[32_775] = symSt[0]
-        fileMeta[32_776] = optFlags
-        fileMeta[32_777] = DriverCliTools.detectMacUILinkFlags(fileCount: fileCount, order, pathPool, pathOffs) | ((optFlags >> 2) & 4) | (((modeCode == 6) as u32) << 3)
-        fileMeta[32_778] = (preMeta[1] & 0xFFFF_FFFF) as u32
-        fileMeta[32_779] = (preMeta[1] >> 32) as u32
-        fileMeta[32_780] = (preMeta[0] & 0xFFFF_FFFF) as u32
-        fileMeta[32_781] = (preMeta[0] >> 32) as u32
-        fileMeta[32_784] = preMeta[2] as u32
-        fileMeta[32_791] = srcPool.count as u32
-        fileMeta[32_792] = (preMeta[3] & 0xFFFF_FFFF) as u32
-        fileMeta[32_793] = (preMeta[3] >> 32) as u32
-        fileMeta[32_794] = preMeta[4] as u32
+        let tParse: u64 = DriverFS.nowNs()
+        DriverBuildExt.stampPipelineMeta(cacheDir: cacheDir, symsPtr: syms.rawPtr as u64, symCnt: symSt[0], optFlags: optFlags, linkFlags: DriverCliTools.detectMacUILinkFlags(fileCount: fileCount, order, pathPool, pathOffs) | ((optFlags >> 2) & 4) | (((modeCode == 6) as u32) << 3), srcCap: srcPool.count as u32, preMeta, &fileMeta)
         var diagCtx = Span<u64>(stack: 16)
         diagCtx[0] = fileCount as u64
         diagCtx[1] = order.rawPtr as u64
@@ -383,14 +367,20 @@ pub struct DriverCli {
         fileMeta[32_786] = (dcAddr & 0xFFFF_FFFF) as u32
         fileMeta[32_787] = (dcAddr >> 32) as u32
         var rc: i32 = 3
+        var tVerify: u64 = tParse
         if !ok { DriverDiag.emitParseError(diagFlags: fileMeta[32_784], diagCtx) }
         else if modeCode == 10 { rc = DriverCli.runLint(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
-        else if modeCode == 2 || modeCode == 3 { rc = DriverCli.runCheckOrVerify(t0: t0, isVerify: modeCode == 3, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symSt[0]) }
-        else if DriverCli.isCodegenMode(modeCode) && DriverCli.checkErrorCount(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symSt[0]) != 0 { rc = 4 }
-        else if modeCode == 5 { rc = DriverCliAux.runEmitText(t0: t0, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta) }
+        else if modeCode == 2 || modeCode == 3 { rc = DriverCli.runCheckOrVerify(t0: t0, isVerify: modeCode == 3, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symSt[0])
+            tVerify = DriverFS.nowNs() }
+        else if DriverCli.isCodegenMode(modeCode) && DriverCli.checkErrorCount(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, &fileMeta, syms, symCnt: symSt[0]) != 0 { rc = 4
+            tVerify = DriverFS.nowNs() }
+        else if modeCode == 5 { tVerify = DriverFS.nowNs()
+            rc = DriverCliAux.runEmitText(t0: t0, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta) }
         else if modeCode == 11 { rc = DriverCliAux.runBench(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms) }
         else if modeCode >= 12 { rc = DriverCliTools.dispatchAuditDocOrTool(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
-        else { rc = DriverCli.runZeroTextBackend(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, &fileMeta) }
+        else { tVerify = DriverFS.nowNs()
+            rc = DriverCli.runZeroTextBackend(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, &fileMeta) }
+        DriverBuildExt.printTimings(t0: t0, tParse: tParse, tVerify: tVerify, tEnd: DriverFS.nowNs(), extFlags: fileMeta[32_795])
         tokPool.deallocate()
         astPool.deallocate()
         extPool.deallocate()
@@ -433,10 +423,10 @@ pub struct DriverCli {
         let selfBin: Str = DriverCli.resolveSelfBin(cArgv, &selfBuf)
         let mrc: i32 = modeCode == 8 ? DriverCliAux.trySpecialTestMode(selfBin, argc: cArgc, cArgv) : -1
         if mrc >= 0 { return mrc }
-        if DriverSeal.tryFastHit(t0: t0, modeCode: modeCode, selfBin, parsed[2] as Str, parsed[3] as Str, optFlags: optFlagsAll) { return 0 }
+        if (parsed[7] & 6) == 0 && DriverSeal.tryFastHit(t0: t0, modeCode: modeCode, selfBin, parsed[2] as Str, parsed[3] as Str, optFlags: optFlagsAll) { return 0 }
         var preThread = Span<u64>(stack: 1)
         var preBuf = Span<u64>(stack: 128)
-        DriverPar.beginLlvmPreload(modeCode: DriverTpde.preloadModeFor(modeCode: modeCode, optFlags: optFlagsAll), &preThread, &preBuf)
+        DriverPar.beginLlvmPreload(modeCode: DriverBuildExt.preloadModeFor(modeCode: modeCode, optFlags: optFlagsAll), &preThread, &preBuf)
         var pathPool = Span<u8>.allocate(count: 1_048_576)
         var pathOffs = Span<u32>.allocate(count: 4096)
         var srcPool = Span<u8>.allocate(count: DriverDiscover.resolveSrcCap(modeCode: modeCode, cArgc: cArgc, cArgv, isAuto: parsed[0] != 0))
@@ -455,12 +445,13 @@ pub struct DriverCli {
             DriverDiag.emitPrePipelineError(diagFlags: diagFlags, b"E0106", b"derive, Codable, or macro expansion failed", parsed[4] as Str)
             rc = 4
         } else {
-            var preMeta = Span<u64>(stack: 5)
+            var preMeta = Span<u64>(stack: 6)
             preMeta[0] = preThread.rawPtr as u64
             preMeta[1] = preBuf.rawPtr as u64
             preMeta[2] = diagFlags as u64
             preMeta[3] = parsed[5]
             preMeta[4] = parsed[6]
+            preMeta[5] = parsed[7]
             rc = DriverCli.runPipeline(t0: t0, modeCode: modeCode, optFlags: optFlagsAll, outPath: parsed[2] as Str, cacheDir: parsed[3] as Str, fileCount: nFiles, order, pathPool, pathOffs, srcPool, srcMeta, preMeta)
             let _jp1: u64 = DriverPar.finishLlvmPreload(&preThread, preBuf)
             DriverSeal.maybeWriteSeal(rc: rc, modeCode: modeCode, selfBin, parsed[2] as Str, parsed[3] as Str, optFlags: optFlagsAll, fileCount: nFiles, order, pathPool, pathOffs)

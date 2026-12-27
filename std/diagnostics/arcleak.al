@@ -108,7 +108,7 @@ pub struct LeakAnalyzer: Sendable {
             return true
         }
         var qHead: usize = 0
-        for qHead < qTailBuf[0] invariant qHead <= 256 limit 256 -% qHead {
+        while qHead < qTailBuf[0] invariant qHead <= 256 limit 256 -% qHead {
             let cur: u16 = queue[qHead]
             qHead +%= 1
             if LeakAnalyzer.expandStrongNeighbors(cur, target: target, nodeCount: nodeCount, edges, edgeCount: edgeCount, &visited, &queue, &qTailBuf) {

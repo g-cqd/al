@@ -18,7 +18,7 @@ use compiler.driver.al_fs
 use compiler.driver.al_pipeline
 use compiler.driver.al_pipeline_cache
 
-native fun unlink(_ path: Str) -> i32
+extern "C" fun unlink(_ path: Str) -> i32
 
 suite "Compiler-Exact --affected Module-Graph Pruning & Target/OS Classification (BSOTA-29 t819)" {
     test "reverse-closure pruning selects leaf -> mid -> app and skips unrelated.al" {

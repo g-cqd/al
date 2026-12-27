@@ -80,7 +80,7 @@ pub struct SamplersExt: Sendable {
     private static fun computeRepeatLimit(_ history: Span<u32>, start: usize, count: usize, _ breakers: Span<u32>, breakerCount: usize) -> usize
     spec { effects no_alloc, no_recursion } {
         var lim: usize = 0
-        for lim < count limit 65_536 {
+        while lim < count limit 65_536 {
             let tok: u32 = history[start +% count -% 1 -% lim]
             if SamplersExt.isBreakerToken(tok, breakers, breakerCount: breakerCount) {
                 return lim
@@ -96,7 +96,7 @@ pub struct SamplersExt: Sendable {
         var r: f32 = 1.0
         var b: f32 = base
         var e: usize = exp
-        for e > 0 limit 32 {
+        while e > 0 limit 32 {
             if (e & 1) != 0 {
                 r *= b
             }
@@ -167,7 +167,7 @@ pub struct SamplersExt: Sendable {
                 z = mirror < rem ? mirror : rem
             }
             if z > 0 || (repLim > 0 && history[last -% k] == lastTok) {
-                for z < repLim && k +% z < count limit 65_536 {
+                while z < repLim && k +% z < count limit 65_536 {
                     if history[last -% z] != history[last -% k -% z] {
                         break
                     }

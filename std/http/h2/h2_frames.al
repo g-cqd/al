@@ -95,6 +95,19 @@ pub struct HTTP2StreamState: Sendable {
     pub static let closed: u8 = 6
 }
 
+/// RFC 9113 §6.5.1 6-byte big-endian SETTINGS entry (`@packed(be)` zero-UB RUP-verified codec).
+@packed(be)
+pub struct HTTP2SettingEntry: Sendable {
+    /// 16-bit SETTINGS parameter identifier (see [[HTTP2SettingID]]).
+    pub let identifier: u16
+    /// 32-bit SETTINGS parameter value.
+    pub let value: u32
+}
+
+#assert(reflect.sizeOf(HTTP2SettingEntry) == 6)
+#assert(reflect.alignOf(HTTP2SettingEntry) == 1)
+#assert(reflect.layout(HTTP2SettingEntry).bits == 48)
+
 /// RFC 9113 wire frame encoders for preface, SETTINGS, PING, WINDOW_UPDATE, RST_STREAM & GOAWAY (`proven`).
 pub struct HTTP2FrameEncoder: Sendable {
     /// Big-endian 31-bit integer reader (clears reserved MSB per RFC 9113), backed by [[Endian.loadBE31]].
@@ -161,16 +174,10 @@ pub struct HTTP2FrameEncoder: Sendable {
             return 9
         }
         HTTP2Codec.encodeHeader(&out, at: offset, hdr: HTTP2FrameHeader(length: 18, frameType: HTTP2FrameType.settings, flags: 0, streamIdentifier: 0))
-        let p: usize = offset +% 9
-        out[p] = 0
-        out[p + 1] = 3
-        HTTP2FrameEncoder.writeBe32(&out, at: p + 2, value: maxConcurrentStreams)
-        out[p + 6] = 0
-        out[p + 7] = 4
-        HTTP2FrameEncoder.writeBe32(&out, at: p + 8, value: initialWindowSize)
-        out[p + 12] = 0
-        out[p + 13] = 5
-        HTTP2FrameEncoder.writeBe32(&out, at: p + 14, value: maxFrameSize)
+        var p0: Span<u8> = out[(offset +% 9)..(offset +% 27)]
+        HTTP2SettingEntry(identifier: HTTP2SettingID.maxConcurrentStreams, value: maxConcurrentStreams).encode(&p0, at: 0)
+        HTTP2SettingEntry(identifier: HTTP2SettingID.initialWindowSize, value: initialWindowSize).encode(&p0, at: 6)
+        HTTP2SettingEntry(identifier: HTTP2SettingID.maxFrameSize, value: maxFrameSize).encode(&p0, at: 12)
         27
     }
 

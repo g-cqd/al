@@ -30,7 +30,7 @@ pub struct TrueTypeRasterizer: Sendable {
         }
         let invSpan: f32 = signedDy / (xRight - xLeft)
         var col: i32 = ix0
-        for col <= ix1 limit 512 {
+        while col <= ix1 limit 512 {
             let cf = col as f32
             let pL: f32 = FloatMath.max(xLeft, cf)
             let pR: f32 = FloatMath.min(xRight, cf + 1.0)

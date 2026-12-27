@@ -31,12 +31,14 @@ use compiler.semir.verify_tnum
 use compiler.verify.actor_proto_check
 use compiler.verify.const_check
 use compiler.verify.effect_caps
+use compiler.verify.gpu_faial_warp
 use compiler.verify.invariant_verify
 use compiler.verify.ownership_linear
 use compiler.verify.ownership_stmts
 use compiler.verify.protocol_axioms
 use compiler.tcb.sat_core
 use compiler.verify.sendable_check
+use compiler.verify.simd_equiv
 use compiler.verify.spec_verify
 use compiler.verify.switch_exhaust
 
@@ -367,7 +369,11 @@ pub struct SelfHostCheck {
         }
         let specErrs: u32 = SpecVerifier.verifyModuleSpecs(src, tokens, ast, extra, moduleRoot: moduleRoot, &rep)
         let axErrs: u32 = ProtocolAxiomVerifier.verifyModuleAxioms(src, tokens, ast, extra, moduleRoot: moduleRoot, &rep)
-        let totalVerifyErrs: u32 = specErrs +% axErrs
+        let r10: u32 = rep.count >= 11 ? rep[10] : 0
+        let eqErrs: u32 = SimdEquiv.verifyModuleEquiv(src, tokens, ast, extra, moduleRoot: moduleRoot, deepMode: (r10 & SimdEquiv.deepFlagBit) != 0, &rep)
+        let isMetal: bool = (r10 & GpuFaialWarp.metalAirFlagBit) != 0 || ((r10 & TargetProp.maskFlag) != 0 && (r10 & 64) != 0)
+        let gpuErrs: u32 = GpuFaialWarp.verifyModuleGpu(src, tokens, ast, extra, moduleRoot: moduleRoot, forceMetalAir: isMetal, &rep)
+        let totalVerifyErrs: u32 = specErrs +% axErrs +% eqErrs +% gpuErrs
         if totalVerifyErrs != 0 {
             if rep.count >= 3 {
                 rep[2] +%= totalVerifyErrs

@@ -238,7 +238,7 @@ pub struct MLKEMNtt16: Sendable {
             let vz8 = Simd8<u32>.splat(zetaU)
             var j: usize = start
             let end: usize = start +% half
-            for j < end limit 16 {
+            while j < end limit 16 {
                 let va = Simd8<u32>.load(c, j)
                 let vb = Simd8<u32>.load(c, j +% half)
                 let vt: Simd8<u32> = MLKEMNtt16.fqmul8(vz8, vb)
@@ -251,7 +251,7 @@ pub struct MLKEMNtt16: Sendable {
         let vz = Simd4<u32>.splat(zetaU)
         var j: usize = start
         let end: usize = start +% half
-        for j < end limit 32 {
+        while j < end limit 32 {
             let va: Simd4<u32> = Simd4<u32>.load(c, at: j)
             let vb: Simd4<u32> = Simd4<u32>.load(c, at: j +% half)
             let vt: Simd4<u32> = MLKEMNtt16.fqmul4(vz, vb)
@@ -276,7 +276,7 @@ pub struct MLKEMNtt16: Sendable {
         var half: usize = 128
         for _layer in 0..6 invariant half >= 4 && half <= 128 {
             var start: usize = 0
-            for start < 256 limit 32 invariant start <= 256 {
+            while start < 256 limit 32 invariant start <= 256 {
                 MLKEMNtt16.nttVecBlock(&c, start: start, half: half, zetaU: zetas[k & 127] as u32)
                 k +%= 1
                 start +%= half *% 2
@@ -316,7 +316,7 @@ pub struct MLKEMNtt16: Sendable {
             let vz8 = Simd8<u32>.splat(zetaU)
             var j: usize = start
             let end: usize = start +% half
-            for j < end limit 16 {
+            while j < end limit 16 {
                 let va = Simd8<u32>.load(c, j)
                 let vb = Simd8<u32>.load(c, j +% half)
                 MLKEMNtt16.barrett8(va +% vb).store(&c, j)
@@ -328,7 +328,7 @@ pub struct MLKEMNtt16: Sendable {
         let vz = Simd4<u32>.splat(zetaU)
         var j: usize = start
         let end: usize = start +% half
-        for j < end limit 32 {
+        while j < end limit 32 {
             let va: Simd4<u32> = Simd4<u32>.load(c, at: j)
             let vb: Simd4<u32> = Simd4<u32>.load(c, at: j +% half)
             MLKEMNtt16.barrett4(va +% vb).store(&c, at: j)
@@ -364,7 +364,7 @@ pub struct MLKEMNtt16: Sendable {
         var half: usize = 4
         for _layer in 0..6 invariant half >= 4 && half <= 128 {
             var start: usize = 0
-            for start < 256 limit 32 invariant start <= 256 {
+            while start < 256 limit 32 invariant start <= 256 {
                 MLKEMNtt16.invNttVecBlock(&c, start: start, half: half, zetaU: zetas[k & 127] as u32)
                 k -%= 1
                 start +%= half *% 2

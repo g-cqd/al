@@ -192,7 +192,7 @@ pub linear struct TransitionStore {
         }
         var bu: *u32 = buf
         var i: u32 = 0
-        for i < cap limit 4096 {
+        while i < cap limit 4096 {
             bu[((i as u64) * 16) + 4] = 0
             i += 1
         }
@@ -262,7 +262,7 @@ pub linear struct TransitionStore {
         }
         let start: u32 = ((snapshot.id ^ (snapshot.id >> 17)) as u32) & self.mask
         var probe: u32 = 0
-        for probe < 16 limit 16 {
+        while probe < 16 limit 16 {
             let slot: u32 = (start + probe) & self.mask
             let gen: u32 = unsafe { (buf as *u32)[((slot as u64) * 16) + 4] }
             if gen != self.generation || unsafe { TransitionStore.readId(buf, slot: slot) } == snapshot.id {
@@ -281,7 +281,7 @@ pub linear struct TransitionStore {
         let bu: *u32 = buf
         let start: u32 = ((id ^ (id >> 17)) as u32) & mask
         var probe: u32 = 0
-        for probe < 16 limit 16 {
+        while probe < 16 limit 16 {
             let slot: u32 = (start + probe) & mask
             if bu[((slot as u64) * 16) + 4] != targetGen {
                 return GeometrySnapshot.empty

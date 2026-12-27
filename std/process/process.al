@@ -129,7 +129,7 @@ pub struct Process: Sendable {
             return
         }
         var sent: usize = 0
-        for sent < input.count limit 65_536 {
+        while sent < input.count limit 65_536 {
             let rem: usize = input.count -% sent
             let chunk: Span<u8> = input[sent..input.count]
             let nw: i64 = Process.rawWrite(writeFd, chunk.ptr, rem)

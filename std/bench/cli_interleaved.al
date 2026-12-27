@@ -57,7 +57,7 @@ pub struct AlBenchInterleaved: Sendable {
             let key: usize = order[i]
             let kv: f64 = walls[key]
             var j: usize = i
-            for j > 0 && walls[order[j -% 1]] > kv limit 64 {
+            while j > 0 && walls[order[j -% 1]] > kv limit 64 {
                 order[j] = order[j -% 1]
                 j -%= 1
             }

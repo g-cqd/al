@@ -32,9 +32,13 @@ pub struct DriverAffected {
         false
     }
 
-    private static fun hasDarwinMarkers(_ src: Span<u8>) -> bool {
+    private static fun hasDarwinTargetMarker(_ src: Span<u8>) -> bool {
         DriverAffected.hasSub(src, b"target(darwin)") || DriverAffected.hasSub(src, b"target(macos)")
-            || DriverAffected.hasSub(src, b"@target(darwin)") || DriverAffected.hasSub(src, b"std.platform.objc")
+            || DriverAffected.hasSub(src, b"@target(darwin)") || DriverAffected.hasSub(src, b"@target(macos)")
+    }
+
+    private static fun hasDarwinMarkers(_ src: Span<u8>) -> bool {
+        DriverAffected.hasDarwinTargetMarker(src) || DriverAffected.hasSub(src, b"std.platform.objc")
             || DriverAffected.hasSub(src, b"std.platform.gpu") || DriverAffected.hasSub(src, b"MetalDevice")
             || DriverAffected.hasSub(src, b"ObjC.") || DriverAffected.hasSub(src, b"CGColor")
             || DriverAffected.hasSub(src, b"dispatch_semaphore") || DriverAffected.hasSub(src, b"proc_pid_rusage")
@@ -49,8 +53,8 @@ pub struct DriverAffected {
 
     private static fun hasOsSensitiveMarkers(_ src: Span<u8>) -> bool {
         DriverAffected.hasSub(src, b"Target.os") || DriverAffected.hasSub(src, b"target(posix)")
-            || DriverAffected.hasSub(src, b"kqueue(") || DriverAffected.hasSub(src, b"epoll_create")
-            || DriverAffected.hasSub(src, b"seatbelt")
+            || DriverAffected.hasSub(src, b"@target(posix)") || DriverAffected.hasSub(src, b"kqueue(")
+            || DriverAffected.hasSub(src, b"epoll_create") || DriverAffected.hasSub(src, b"seatbelt")
     }
 
     /// Classifies one `.al` source file into `0` (`portable`), `1` (`darwin`), `2` (`linux`), or `3` (`os-sensitive`).
@@ -425,7 +429,9 @@ pub struct DriverAffected {
 test "DriverAffected classifies portable, darwin, linux, and os-sensitive sources accurately" {
     expect(DriverAffected.classifySuiteTargetMask(b"mod m\npub fun add(_ a: u32, _ b: u32) -> u32 { a +% b }\n") == 0)
     expect(DriverAffected.classifySuiteTargetMask(b"mod m\nuse al.std.platform.gpu.metal\npub struct S { let d: MetalDevice }\n") == 1)
-    expect(DriverAffected.classifySuiteTargetMask(b"mod m\ntarget(linux)\nnative fun syscall() -> i64\n") == 2)
+    expect(DriverAffected.classifySuiteTargetMask(b"mod m\n@target(macos)\nextern \"C\" fun kqueue() -> i32\n") == 1)
+    expect(DriverAffected.classifySuiteTargetMask(b"mod m\n@target(linux)\nextern \"C\" fun syscall() -> i64\n") == 2)
+    expect(DriverAffected.classifySuiteTargetMask(b"mod m\n@target(posix)\nextern \"C\" fun getpid() -> i32\n") == 3)
     expect(DriverAffected.classifySuiteTargetMask(b"mod m\npub fun f() -> bool { Target.os == .linux }\n") == 3)
     expect(DriverFS.strEquals(DriverAffected.className(0), "portable") && DriverFS.strEquals(DriverAffected.className(1), "darwin"))
     expect(DriverFS.strEquals(DriverAffected.className(2), "linux") && DriverFS.strEquals(DriverAffected.className(3), "os-sensitive"))

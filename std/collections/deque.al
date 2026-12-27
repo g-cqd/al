@@ -37,7 +37,7 @@ pub linear struct Deque<T>: RandomAccessCollection, MutableCollection, Releasabl
 
     private static fun nextPow2(_ n: usize) -> usize {
         var cap: usize = 4
-        for cap < n && cap < 0x1000_0000_0000_0000 limit 60 {
+        while cap < n && cap < 0x1000_0000_0000_0000 limit 60 {
             cap = cap *% 2
         }
         cap

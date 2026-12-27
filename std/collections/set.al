@@ -82,7 +82,7 @@ pub linear struct Set<T>: Releasable {
         for _step in 0..(mask +% 1) {
             let ctrl: Simd16<u8> = unsafe { UnsafeRawBuffer.loadSIMD16(self.ctrlPtr, at: group as u64) }
             var matchMask: u32 = ctrl.eqMask(needle).movemask()
-            for matchMask != 0 limit 16 {
+            while matchMask != 0 limit 16 {
                 let bit = Bits.trailingZeros32(matchMask) as usize
                 let slot: usize = (group +% bit) & mask
                 let stored: T = unsafe { UnsafeRawBuffer.load<T>(self.keysPtr, at: slot as u64) }
@@ -159,7 +159,7 @@ pub linear struct Set<T>: Releasable {
 
     private fun groupContains(_ group: usize, mask: usize, ctrl: Simd16<u8>, needle: Simd16<u8>, _ value: T) -> bool {
         var mm: u32 = ctrl.eqMask(needle).movemask()
-        for mm != 0 limit 16 {
+        while mm != 0 limit 16 {
             let bit = Bits.trailingZeros32(mm) as usize
             let slot: usize = (group +% bit) & mask
             if unsafe { UnsafeRawBuffer.load<T>(self.keysPtr, at: slot as u64) } == value {

@@ -75,7 +75,7 @@ pub struct LowPrecFp: Sendable {
     spec { effects no_alloc, no_recursion } {
         var m: u32 = frac
         var e: u32 = baseExp
-        for (m & topBit) == 0 limit 12 {
+        while (m & topBit) == 0 limit 12 {
             m = m << 1
             e -%= 1
         }

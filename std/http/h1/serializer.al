@@ -59,7 +59,7 @@ pub struct HTTP1Serializer: Sendable {
         tmp[0] = '0' +% ((x % 10) as u8)
         x = x / 10
         var cnt: usize = 1
-        for x > 0 && cnt < 20
+        while x > 0 && cnt < 20
         invariant cnt >= 1 && cnt <= 20
         limit 20 - cnt {
             tmp[cnt] = '0' +% ((x % 10) as u8)

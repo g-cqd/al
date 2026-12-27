@@ -48,6 +48,26 @@ pub struct HTTP2FrameType: Sendable {
     pub static let continuation: u8 = 9
 }
 
+/// RFC 9113 §4.1 9-byte big-endian HTTP/2 wire frame header (`@packed(be)` zero-UB RUP-verified codec).
+@packed(be)
+pub struct HTTP2WireHeader: Sendable {
+    /// 24-bit frame payload length in bytes.
+    @bits(24) pub let length: u32
+    /// 8-bit frame type identifier (see [[HTTP2FrameType]]).
+    pub let frameType: u8
+    /// 8-bit frame flags bitmask (see [[HTTP2Flags]]).
+    pub let flags: u8
+    /// 1-bit reserved field (`R`, must be `0` on send and ignored on receive per RFC 9113 §4.1).
+    @bits(1) pub let reserved: u8
+    /// 31-bit stream identifier (`0` for connection-level frames).
+    @bits(31) pub let streamIdentifier: u32
+}
+
+#assert(reflect.sizeOf(HTTP2WireHeader) == 9)
+#assert(reflect.alignOf(HTTP2WireHeader) == 1)
+#assert(reflect.layout(HTTP2WireHeader).bits == 72)
+#assert(reflect.layout(HTTP2WireHeader).isPacked)
+
 /// Decoded 9-byte HTTP/2 frame header (RFC 9113 §4.1).
 pub struct HTTP2FrameHeader: Sendable {
     /// 24-bit frame payload length in bytes.
@@ -71,7 +91,7 @@ pub struct HTTP2Codec: Sendable {
     /// Maximum legal HTTP/2 flow-control window (`2^31 - 1`, RFC 9113 §6.9.1).
     pub static let maximumWindow: u32 = 2_147_483_647
 
-    /// Encodes a 9-byte RFC 9113 §4.1 frame header into `out[off..off+9)`.
+    /// Encodes a 9-byte RFC 9113 §4.1 frame header into `out[off..off+9)` via [[HTTP2WireHeader]].
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun encodeHeader(out: inout Span<u8>, at offset: usize, hdr: HTTP2FrameHeader)
     spec {
@@ -79,31 +99,25 @@ pub struct HTTP2Codec: Sendable {
         requires offset <= 1_000_000 && offset + 9 <= out.count
         requires hdr.length <= 16_777_215 && hdr.streamIdentifier <= 2_147_483_647
     } {
-        out[offset] = ((hdr.length >> 16) & 0xFF) as u8
-        out[offset + 1] = ((hdr.length >> 8) & 0xFF) as u8
-        out[offset + 2] = (hdr.length & 0xFF) as u8
-        out[offset + 3] = hdr.frameType
-        out[offset + 4] = hdr.flags
-        let sid: u32 = hdr.streamIdentifier & 0x7FFF_FFFF
-        out[offset + 5] = ((sid >> 24) & 0xFF) as u8
-        out[offset + 6] = ((sid >> 16) & 0xFF) as u8
-        out[offset + 7] = ((sid >> 8) & 0xFF) as u8
-        out[offset + 8] = (sid & 0xFF) as u8
+        var slice: Span<u8> = out[offset..(offset +% 9)]
+        HTTP2WireHeader(
+            length: hdr.length,
+            frameType: hdr.frameType,
+            flags: hdr.flags,
+            reserved: 0,
+            streamIdentifier: hdr.streamIdentifier
+        ).encode(&slice)
     }
 
-    /// Decodes a 9-byte RFC 9113 §4.1 frame header from `buf[off..off+9)` (clears reserved R bit per spec).
+    /// Decodes a 9-byte RFC 9113 §4.1 frame header from `buf[off..off+9)` via [[HTTP2WireHeader]] (ignores reserved R bit).
     pub static fun decodeHeader(_ buffer: Span<u8>, at offset: usize) -> HTTP2FrameHeader
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 9 <= buffer.count
         ensures result.length <= 16_777_215 && result.streamIdentifier <= 2_147_483_647
     } {
-        let length: u32 = ((buffer[offset] as u32) << 16) | ((buffer[offset + 1] as u32) << 8) | (buffer[offset + 2] as u32)
-        let sid: u32 = (((buffer[offset + 5] & 0x7F) as u32) << 24) |
-        ((buffer[offset + 6] as u32) << 16) |
-        ((buffer[offset + 7] as u32) << 8) |
-        (buffer[offset + 8] as u32)
-        HTTP2FrameHeader(length: length, frameType: buffer[offset + 3], flags: buffer[offset + 4], streamIdentifier: sid)
+        let w: HTTP2WireHeader = HTTP2WireHeader.decode(buffer[offset..(offset +% 9)])
+        HTTP2FrameHeader(length: w.length, frameType: w.frameType, flags: w.flags, streamIdentifier: w.streamIdentifier)
     }
 
     /// RFC 9113 §6.9.1 overflow-proof window increment check (`window + increment <= 2^31 - 1`).
@@ -144,6 +158,7 @@ test "H2Codec frame header round-trips, enforces 2^31-1 flow-control cap & RFC 9
     let flowControlValid: bool = HTTP2Codec.canIncreaseWindow(current: 65_535, increment: 1_000)
         && !HTTP2Codec.canIncreaseWindow(current: 2_147_483_640, increment: 10)
     let priorityValid: bool = HTTP2Codec.pickHighestUrgency(0b0010_1000) == 3
+    expect(HTTP2WireHeader.wireSize == 9)
     expect(headerValid)
     expect(flowControlValid)
     expect(priorityValid)

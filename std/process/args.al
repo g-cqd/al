@@ -29,7 +29,7 @@ pub struct ProcessArgs: Sendable {
         guard (s as u64) != 0 else { return 0 }
         let p = s as *u8
         var n: usize = 0
-        for p[n] != 0 limit 65_536 {
+        while p[n] != 0 limit 65_536 {
             n +%= 1
         }
         n

@@ -34,7 +34,7 @@ pub struct OpenTypeGPOS: Sendable {
         if fmt == 1 {
             var lo: u64 = 0
             var hi: u64 = cnt
-            for lo < hi limit 20 {
+            while lo < hi limit 20 {
                 let mid: u64 = (lo +% hi) / 2
                 if BigEndian.readU16(buf, len, cov +% 4 +% mid *% 2) < gid {
                     lo = mid +% 1
@@ -50,7 +50,7 @@ pub struct OpenTypeGPOS: Sendable {
         if fmt == 2 {
             var lo: u64 = 0
             var hi: u64 = cnt
-            for lo < hi limit 20 {
+            while lo < hi limit 20 {
                 let mid: u64 = (lo +% hi) / 2
                 if BigEndian.readU16(buf, len, cov +% 4 +% mid *% 6 +% 2) < gid {
                     lo = mid +% 1
@@ -86,7 +86,7 @@ pub struct OpenTypeGPOS: Sendable {
             let cnt = BigEndian.readU16(buf, len, cd +% 2) as u64
             var lo: u64 = 0
             var hi: u64 = cnt
-            for lo < hi limit 20 {
+            while lo < hi limit 20 {
                 let mid: u64 = (lo +% hi) / 2
                 if BigEndian.readU16(buf, len, cd +% 4 +% mid *% 6 +% 2) < gid {
                     lo = mid +% 1
@@ -118,7 +118,7 @@ pub struct OpenTypeGPOS: Sendable {
         let xAdvOff: u64 = OpenTypeGPOS.popcount8(vf1 & 3) *% 2
         var lo: u64 = 0
         var hi: u64 = pvCnt
-        for lo < hi limit 20 {
+        while lo < hi limit 20 {
             let mid: u64 = (lo +% hi) / 2
             if BigEndian.readU16(buf, len, ps +% 2 +% mid *% recSz) < right {
                 lo = mid +% 1

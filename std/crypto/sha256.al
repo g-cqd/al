@@ -180,7 +180,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
         var h0: Simd4<u32> = Simd4<u32>.make(0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a)
         var h1: Simd4<u32> = Simd4<u32>.make(0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19)
         var off: usize = 0
-        for off + 64 <= totalLength limit totalLength - off invariant off <= totalLength {
+        while off + 64 <= totalLength limit totalLength - off invariant off <= totalLength {
             SHA256.compressSimdRegs(&h0, &h1, msg, at: off, k)
             off += 64
         }
@@ -283,7 +283,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
             0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
         ]
         var off: usize = 0
-        for off + 64 <= totalLength limit totalLength - off invariant off <= totalLength {
+        while off + 64 <= totalLength limit totalLength - off invariant off <= totalLength {
             SHA256.compressBlockScalar(&h, msg, at: off, k)
             off += 64
         }

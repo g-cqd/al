@@ -247,7 +247,7 @@ pub struct MLDSAPoly: Sendable {
             let limitVal = src[srcOff + omega + i] as usize
             if limitVal < idx || limitVal > omega { return false }
             let first: usize = idx
-            for idx < limitVal limit 80 invariant idx <= omega {
+            while idx < limitVal limit 80 invariant idx <= omega {
                 let pos = src[srcOff + idx] as usize
                 if idx > first && pos <= (src[srcOff + idx - 1] as usize) { return false }
                 out[i * 256 + pos] = 1

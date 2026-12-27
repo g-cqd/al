@@ -59,7 +59,7 @@ pub struct SatSolver {
         var unassignedCount: u32 = 0
         var unitLit: u32 = 0
         var i: usize = cStart
-        for i < cnfLen invariant i >= cStart && i <= cnfLen limit cnfLen - i {
+        while i < cnfLen invariant i >= cStart && i <= cnfLen limit cnfLen - i {
             let lit: u32 = cnf[i]
             i += 1
             if lit == 0 {

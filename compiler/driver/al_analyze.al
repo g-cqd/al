@@ -9,6 +9,7 @@ mod compiler.driver.al_analyze
 
 use compiler.ast.arena
 use compiler.ast.parse_mod
+use compiler.ast.tok_hash
 use compiler.driver.al_fs
 use compiler.parser.cursor
 
@@ -35,22 +36,10 @@ pub struct DriverAnalyze {
         DriverFS.printStr(buf.ptr)
     }
 
-    private static fun hashTokBytes(_ src: Span<u8>, tok: u64) -> u64 {
-        let off: usize = tokenOffset(tok)
-        let len: usize = tokenLength(tok)
-        var h: u64 = 14_695_981_039_346_656_037
-        for i in 0..len {
-            if off +% i < src.count {
-                h = (h ^ (src[off +% i] as u64)) *% 1_099_511_628_211
-            }
-        }
-        h
-    }
-
     private static fun countIdentUses(_ src: Span<u8>, _ toks: Span<u64>, targetHash: u64) -> u32 {
         var hits: u32 = 0
         for i in 0..toks.count {
-            if tokenKind(toks[i]) == 25 && DriverAnalyze.hashTokBytes(src, toks[i]) == targetHash {
+            if tokenKind(toks[i]) == 25 && TokHash.fnv64Token(src, toks[i]) == targetHash {
                 hits +%= 1
             }
         }
@@ -71,7 +60,7 @@ pub struct DriverAnalyze {
             let m: u32 = extra[mOff +% j]
             if AstArena.nodeKind(ast, m) == AstKind.funDeclaration && (AstArena.nodeAux(ast, m) & 8) != 0 {
                 let ti = AstArena.nodeToken(ast, m) as usize
-                if ti < fToks.count && DriverAnalyze.countIdentUses(fSrc, fToks, targetHash: DriverAnalyze.hashTokBytes(fSrc, fToks[ti])) <= 1 {
+                if ti < fToks.count && DriverAnalyze.countIdentUses(fSrc, fToks, targetHash: TokHash.fnv64Token(fSrc, fToks[ti])) <= 1 {
                     DriverFS.printStr("  dead private method: ")
                     DriverAnalyze.printPathAt(pathPool, pathOffs, fi: fi)
                     DriverFS.printStr(" :: ")
@@ -99,7 +88,7 @@ pub struct DriverAnalyze {
             let dk: u32 = AstArena.nodeKind(ast, d)
             if dk == AstKind.funDeclaration && (AstArena.nodeAux(ast, d) & 8) != 0 {
                 let ti = AstArena.nodeToken(ast, d) as usize
-                if ti < fToks.count && DriverAnalyze.countIdentUses(fSrc, fToks, targetHash: DriverAnalyze.hashTokBytes(fSrc, fToks[ti])) <= 1 {
+                if ti < fToks.count && DriverAnalyze.countIdentUses(fSrc, fToks, targetHash: TokHash.fnv64Token(fSrc, fToks[ti])) <= 1 {
                     DriverFS.printStr("  dead private fun: ")
                     DriverAnalyze.printPathAt(pathPool, pathOffs, fi: fi)
                     DriverFS.printStr(" :: ")
@@ -149,10 +138,9 @@ pub struct DriverAnalyze {
     }
 
     private static fun hashTokenKindWindow(_ toks: Span<u64>, start: usize, win: usize) -> u64 {
-        var h: u64 = 14_695_981_039_346_656_037
+        var h: u64 = TokHash.basis64
         for i in 0..win {
-            let k = tokenKind(toks[start +% i]) as u64
-            h = (h ^ k) *% 1_099_511_628_211
+            h = TokHash.fnv64Mix(h, tokenKind(toks[start +% i]))
         }
         h | 1
     }

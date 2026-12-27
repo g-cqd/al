@@ -257,7 +257,7 @@ pub struct HeaderCodec: Sendable {
         ensures result >= start && result <= end
     } {
         var s: usize = start
-        for s < end && (buffer[offset + s] == ' ' || buffer[offset + s] == '\t') invariant s >= start && s <= end limit end - s {
+        while s < end && (buffer[offset + s] == ' ' || buffer[offset + s] == '\t') invariant s >= start && s <= end limit end - s {
             s += 1
         }
         s
@@ -271,7 +271,7 @@ pub struct HeaderCodec: Sendable {
         ensures result >= start && result <= end
     } {
         var e: usize = end
-        for e > start && (buffer[offset + e - 1] == ' ' || buffer[offset + e - 1] == '\t') invariant e >= start && e <= end limit e - start {
+        while e > start && (buffer[offset + e - 1] == ' ' || buffer[offset + e - 1] == '\t') invariant e >= start && e <= end limit e - start {
             e -= 1
         }
         e

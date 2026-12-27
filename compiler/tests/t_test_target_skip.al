@@ -3,7 +3,7 @@
 /// `AL_TEST_STRICT_TARGETS=1` fail-closed mode in both JIT and AOT (`--sanitize=all`).
 mod compiler.tests.t_test_target_skip
 
-native fun alTestSkip(_ reason: Str) -> void
+extern "C" fun alTestSkip(_ reason: Str) -> void
 
 suite "Honest Target-Skip Accounting (BSOTA-17)" {
     test "portable arithmetic test passes unconditionally" {

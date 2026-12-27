@@ -228,7 +228,7 @@ pub struct KeyedReconciler: Sendable {
         var moved: u64 = 0
         var trunc: u64 = 0
         var j: usize = newMid
-        for j > 0 invariant j <= newMid limit j {
+        while j > 0 invariant j <= newMid limit j {
             j -%= 1
             if keep[j] == 0 {
                 let absNew: usize = prefix +% j
@@ -264,7 +264,7 @@ pub struct KeyedReconciler: Sendable {
     } {
         let minCount: usize = oldCount < newCount ? oldCount : newCount
         var p: usize = 0
-        for p < minCount && oldKeys[p] == newKeys[p] invariant p <= minCount limit minCount -% p {
+        while p < minCount && oldKeys[p] == newKeys[p] invariant p <= minCount limit minCount -% p {
             p +%= 1
         }
         p
@@ -288,7 +288,7 @@ pub struct KeyedReconciler: Sendable {
         let newRem: usize = newCount -% prefix
         let maxSuf: usize = oldRem < newRem ? oldRem : newRem
         var s: usize = 0
-        for s < maxSuf && oldKeys[oldCount -% 1 -% s] == newKeys[newCount -% 1 -% s] invariant s <= maxSuf limit maxSuf -% s {
+        while s < maxSuf && oldKeys[oldCount -% 1 -% s] == newKeys[newCount -% 1 -% s] invariant s <= maxSuf limit maxSuf -% s {
             s +%= 1
         }
         s
@@ -368,7 +368,7 @@ private fun simInsertBefore(list: inout Span<u64>, len: usize, key: u64, anchorK
         }
     }
     var s: usize = len
-    for s > insAt limit len {
+    while s > insAt limit len {
         list[s] = list[s -% 1]
         s -%= 1
     }

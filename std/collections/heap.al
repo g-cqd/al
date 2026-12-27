@@ -66,7 +66,7 @@ pub linear struct MinHeap: Releasable {
     pub mutating fun insert(_ value: u64) {
         var idx: usize = self.data.count
         self.data.append(value)
-        for idx > 0 limit 64 {
+        while idx > 0 limit 64 {
             let p: usize = HeapMath.parent4(idx)
             let pv: u64 = self.data.get(p)
             if value >= pv {
@@ -81,7 +81,7 @@ pub linear struct MinHeap: Releasable {
     private mutating fun siftDown4(start: usize, value: u64) {
         let n: usize = self.data.count
         var idx: usize = start
-        for idx < n limit 64 {
+        while idx < n limit 64 {
             let fc: usize = HeapMath.firstChild4(idx)
             if fc >= n {
                 break
@@ -166,7 +166,7 @@ pub linear struct MinMaxHeap: Releasable {
 
     private mutating fun bubbleUpGrand(_ start: usize, wantMin: bool) {
         var i: usize = start
-        for i >= 3 limit 64 {
+        while i >= 3 limit 64 {
             let gp: usize = (((i -% 1) >> 1) -% 1) >> 1
             let shouldSwap: bool = wantMin ? (self.data.get(i) < self.data.get(gp)) : (self.data.get(i) > self.data.get(gp))
             if !shouldSwap {
@@ -227,7 +227,7 @@ pub linear struct MinMaxHeap: Releasable {
     private mutating fun trickleDown(_ start: usize, wantMin: bool) {
         let n: usize = self.data.count
         var i: usize = start
-        for i < n limit 64 {
+        while i < n limit 64 {
             let m: usize = self.bestDescendant(i, wantMin: wantMin)
             if m == i {
                 break

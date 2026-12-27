@@ -93,7 +93,7 @@ pub struct TurboQuant: Sendable {
         }
         // Stage h=1 and h=2 (small-stride scalar butterflies)
         var i: usize = 0
-        for i < dim limit 65_536 {
+        while i < dim limit 65_536 {
             let a0: f32 = buf[i]
             let a1: f32 = buf[i +% 1]
             let a2: f32 = buf[i +% 2]
@@ -110,7 +110,7 @@ pub struct TurboQuant: Sendable {
         }
         // Stage h = 4 via 4-wide Simd4<f32>
         var base4: usize = 0
-        for base4 < dim limit 65_536 {
+        while base4 < dim limit 65_536 {
             let lo4 = Simd4<f32>.load(buf, at: base4)
             let hi4 = Simd4<f32>.load(buf, at: base4 +% 4)
             (lo4 + hi4).store(&buf, at: base4)
@@ -119,12 +119,12 @@ pub struct TurboQuant: Sendable {
         }
         // Stages h = 8, 16, ..., dim/2 via 256-bit Simd8<f32> (AVX2 %ymm / RVV / 2xNEON)
         var h: usize = 8
-        for h < dim limit 20 {
+        while h < dim limit 20 {
             let step: usize = h << 1
             var base: usize = 0
-            for base < dim limit 65_536 {
+            while base < dim limit 65_536 {
                 var j: usize = 0
-                for j < h limit 32_768 {
+                while j < h limit 32_768 {
                     let lo: Simd8<f32> = Simd8<f32>.load(buf, base +% j)
                     let hi: Simd8<f32> = Simd8<f32>.load(buf, base +% j +% h)
                     (lo + hi).store(&buf, base +% j)
@@ -137,7 +137,7 @@ pub struct TurboQuant: Sendable {
         }
         let invSqrt8: Simd8<f32> = Simd8<f32>.splat(1.0 / FloatMath.sqrt(dim as f32))
         var k: usize = 0
-        for k < dim limit 32_768 {
+        while k < dim limit 32_768 {
             (Simd8<f32>.load(buf, k) * invSqrt8).store(&buf, k)
             k +%= 8
         }
@@ -151,7 +151,7 @@ pub struct TurboQuant: Sendable {
             return false
         }
         var k: usize = 0
-        for k < dim limit 32_768 {
+        while k < dim limit 32_768 {
             (Simd8<f32>.load(src, k) * Simd8<f32>.load(signs, k)).store(&out, k)
             k +%= 8
         }
@@ -212,7 +212,7 @@ pub struct TurboQuant: Sendable {
         let invNorm: f32 = 1.0 / norm
         var k: usize = 0
         let vInv8: Simd8<f32> = Simd8<f32>.splat(invNorm)
-        for k < dim limit 32_768 {
+        while k < dim limit 32_768 {
             (Simd8<f32>.load(vec, k) * vInv8 * Simd8<f32>.load(signs, k)).store(&rotScratch, k)
             k +%= 8
         }
@@ -251,7 +251,7 @@ pub struct TurboQuant: Sendable {
         var acc3: f32 = 0.0
         let pairs: usize = dim / 2
         var j: usize = 0
-        for j +% 2 <= pairs limit 32_768 {
+        while j +% 2 <= pairs limit 32_768 {
             let b0: u8 = codes[j]
             let b1: u8 = codes[j +% 1]
             let qOff: usize = j *% 2
@@ -261,7 +261,7 @@ pub struct TurboQuant: Sendable {
             acc3 = Math.fma32(rotQ[qOff +% 3], cents[(b1 >> 4) as usize], acc3)
             j +%= 2
         }
-        for j < pairs limit 2 {
+        while j < pairs limit 2 {
             let b: u8 = codes[j]
             acc0 = Math.fma32(rotQ[j *% 2], cents[(b & 0x0F) as usize], acc0)
             acc1 = Math.fma32(rotQ[j *% 2 +% 1], cents[(b >> 4) as usize], acc1)

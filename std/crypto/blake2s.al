@@ -200,7 +200,7 @@ pub struct Blake2s: Sendable {
         // Direct 64-byte slice compression for all non-final full blocks (keeps final 1..64 bytes for `isLast: true`).
         if count > 0 || keyLength == 0 {
             var pos: usize = 0
-            for pos +% 64 < count limit 16_777_216 {
+            while pos +% 64 < count limit 16_777_216 {
                 Blake2s.addCounter(64, &t0, &t1)
                 Blake2s.compressAt(&h, input, at: pos, t0: t0, t1: t1, isLast: false)
                 pos +%= 64

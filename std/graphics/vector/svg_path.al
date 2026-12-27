@@ -302,7 +302,7 @@ pub struct SVGPathParser: Sendable {
             startX: 0.0, startY: 0.0, curX: 0.0, curY: 0.0, ctrlX: 0.0, ctrlY: 0.0,
             prevCmd: 0, contourStart: out.pointCount(), hasOpen: false
         )
-        for pos < end limit 8192 {
+        while pos < end limit 8192 {
             SVGScanner.skipSep(ptr, &pos, end: end)
             if pos >= end {
                 break

@@ -187,7 +187,7 @@ pub struct ConstrainedDecode: Sendable {
         var cur: u64 = initPacked
         let endOff: usize = off +% len
         var p: usize = off
-        for p < endOff limit 1024 {
+        while p < endOff limit 1024 {
             let s: u64 = cur & 7
             let b: u8 = vocabBytes[p]
             if s == 1 && b >= 32 && b != 34 && b != 92 {
@@ -311,7 +311,7 @@ pub struct ConstrainedDecode: Sendable {
         }
         let lim: usize = buf.count -% tag.count +% 1
         var i: usize = from
-        for i < lim limit 65_536 {
+        while i < lim limit 65_536 {
             var matched = true
             for k in 0..tag.count {
                 if buf[i +% k] != tag[k] {
@@ -330,7 +330,7 @@ pub struct ConstrainedDecode: Sendable {
     private static fun skipLeadingNewlines(_ buf: Span<u8>, from: usize, hi: usize) -> usize
     spec { effects no_alloc, no_recursion } {
         var i: usize = from
-        for i < hi && buf[i] == 10 limit 64 {
+        while i < hi && buf[i] == 10 limit 64 {
             i +%= 1
         }
         i
@@ -339,7 +339,7 @@ pub struct ConstrainedDecode: Sendable {
     private static fun trimTrailingNewlines(_ buf: Span<u8>, lo: usize, hi: usize) -> usize
     spec { effects no_alloc, no_recursion } {
         var j: usize = hi
-        for j > lo && buf[j -% 1] == 10 limit 64 {
+        while j > lo && buf[j -% 1] == 10 limit 64 {
             j -%= 1
         }
         j
@@ -351,7 +351,7 @@ pub struct ConstrainedDecode: Sendable {
     spec { effects no_alloc, no_recursion } {
         let n: usize = text.count
         var start: usize = 0
-        for start < n && ConstrainedDecode.isWs(text[start]) limit 4096 {
+        while start < n && ConstrainedDecode.isWs(text[start]) limit 4096 {
             start +%= 1
         }
         let openTag: Span<u8> = b"<think>"

@@ -144,7 +144,7 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
         for _step in 0..(bucketCount / 16 +% 1) {
             let ctrl: Simd16<u8> = unsafe { UnsafeRawBuffer.loadSIMD16(cp, at: group as u64) }
             var matchMask: u32 = ctrl.eqMask(tagVec).movemask()
-            for matchMask != 0 limit 16 {
+            while matchMask != 0 limit 16 {
                 let slot: usize = (group +% SwissLayout.lowestBitIndex(matchMask)) & mask
                 let storedKey: K = unsafe { UnsafeRawBuffer.load<K>(kp, at: slot as u64) }
                 if storedKey == key {
@@ -187,7 +187,7 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
         for _step in 0..(bucketCount / 16 +% 1) {
             let ctrl: Simd16<u8> = unsafe { UnsafeRawBuffer.loadSIMD16(cp, at: group as u64) }
             var matchMask: u32 = ctrl.eqMask(tagVec).movemask()
-            for matchMask != 0 limit 16 {
+            while matchMask != 0 limit 16 {
                 let slot: usize = (group +% SwissLayout.lowestBitIndex(matchMask)) & mask
                 let storedKey: K = unsafe { UnsafeRawBuffer.load<K>(kp, at: slot as u64) }
                 if storedKey == key {

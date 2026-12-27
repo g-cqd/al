@@ -113,7 +113,7 @@ pub struct HfTokenizerJson: Sendable {
     spec { effects no_alloc, no_recursion } {
         var i: usize = 0
         var pos: usize = 0
-        for i < src.count limit 65_536 {
+        while i < src.count limit 65_536 {
             let b0: u8 = src[i]
             var cp: u32 = 0
             if (b0 & 0x80) == 0 {

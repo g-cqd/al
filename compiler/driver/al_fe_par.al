@@ -204,7 +204,7 @@ pub struct DriverFePar {
         var wStats: Span<u64> = unsafe { Span(((argPtr as *u64)[16]) as *u64, count: 64) }
         let ruleMask: u64 = (argPtr as *u64)[17]
         var rep = Span<u32>(stack: 12)
-        if subMode != 2 { rep[10] = ruleMask as u32 }
+        if subMode != 2 { rep[10] = (ruleMask as u32) | (((fileMeta[32_776] >> 5) & 3) == 3 ? 0x0008_0000 : 0) | ((fileMeta.count > 32_795 && (fileMeta[32_795] & 8) != 0) ? 0x0004_0000 : 0) }
         for idx in 0..n {
             if (idx % k) != w { continue }
             let fi = order[idx] as usize

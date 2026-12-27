@@ -4,10 +4,12 @@
 /// and compiles directly via `al3 build -O3` (`LLVMBuild*` + raw `/usr/bin/ld` `ld_prime`).
 mod compiler.tests.t_native_cli_smoke
 
-native fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
-native fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
-native fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
-native fun close(_ fd: i32) -> i32
+extern "C" {
+    fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
+    fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
+    fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
+    fun close(_ fd: i32) -> i32
+}
 
 /// `al` standalone `main()` exercising direct POSIX `write` + `open`/`read`/`close` + `.count`!
 pub fun main() -> i32 {

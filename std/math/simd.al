@@ -44,7 +44,7 @@ spec { effects no_alloc, no_recursion } {
 pub fun xorFoldBytes(_ data: Span<u8>) -> u8 {
     var acc: u8 = 0
     var i: usize = 0
-    for i < data.count limit data.count {
+    while i < data.count limit data.count {
         acc ^= data[i]
         i +%= 1
     }
@@ -56,7 +56,7 @@ pub fun xorFoldBytes(_ data: Span<u8>) -> u8 {
 pub fun xorFoldBytes(_ data: Span<u8>) -> u8 {
     var vec = Simd16<u8>.splat(0)
     var i: usize = 0
-    for i +% 16 <= data.count limit data.count {
+    while i +% 16 <= data.count limit data.count {
         vec = vec.xor(Simd16<u8>.load(data, at: i))
         i +%= 16
     }
@@ -66,7 +66,7 @@ pub fun xorFoldBytes(_ data: Span<u8>) -> u8 {
     for k in 0..16 {
         acc ^= lane[k]
     }
-    for i < data.count limit 16 {
+    while i < data.count limit 16 {
         acc ^= data[i]
         i +%= 1
     }
@@ -83,7 +83,7 @@ pub struct SIMDOperations: Sendable {
     } {
         var acc = Simd2<u64>.zero()
         var i: usize = 0
-        for i + 2 <= a.count limit a.count - i invariant i <= a.count {
+        while i + 2 <= a.count limit a.count - i invariant i <= a.count {
             let va = Simd2<u64>.load(a, at: i)
             let vb = Simd2<u64>.load(b, at: i)
             acc = acc.eor3(va, vb)
@@ -107,12 +107,12 @@ pub struct SIMDOperations: Sendable {
     } {
         var acc: Simd8<f32> = Simd8<f32>.splat(0.0)
         var i: usize = 0
-        for i +% 8 <= a.count limit a.count invariant i <= a.count {
+        while i +% 8 <= a.count limit a.count invariant i <= a.count {
             acc = acc + Simd8<f32>.load(a, at: i)
             i +%= 8
         }
         var total: f32 = acc.reduceAdd()
-        for i < a.count limit 8 invariant i <= a.count {
+        while i < a.count limit 8 invariant i <= a.count {
             total = total + a[i]
             i +%= 1
         }
@@ -127,14 +127,14 @@ pub struct SIMDOperations: Sendable {
     } {
         var acc: Simd8<f32> = Simd8<f32>.splat(0.0)
         var i: usize = 0
-        for i +% 8 <= a.count limit a.count invariant i <= a.count {
+        while i +% 8 <= a.count limit a.count invariant i <= a.count {
             let va: Simd8<f32> = Simd8<f32>.load(a, at: i)
             let vb: Simd8<f32> = Simd8<f32>.load(b, at: i)
             acc = va.fma(vb, acc)
             i +%= 8
         }
         var total: f32 = acc.reduceAdd()
-        for i < a.count limit 8 invariant i <= a.count {
+        while i < a.count limit 8 invariant i <= a.count {
             total = total + a[i] * b[i]
             i +%= 1
         }
@@ -149,13 +149,13 @@ pub struct SIMDOperations: Sendable {
     } {
         let va: Simd8<f32> = Simd8<f32>.splat(alpha)
         var i: usize = 0
-        for i +% 8 <= x.count limit x.count invariant i <= x.count {
+        while i +% 8 <= x.count limit x.count invariant i <= x.count {
             let vx: Simd8<f32> = Simd8<f32>.load(x, at: i)
             let vy: Simd8<f32> = Simd8<f32>.load(y, at: i)
             va.fma(vx, vy).store(&y, at: i)
             i +%= 8
         }
-        for i < x.count limit 8 invariant i <= x.count {
+        while i < x.count limit 8 invariant i <= x.count {
             y[i] = alpha * x[i] + y[i]
             i +%= 1
         }
@@ -169,7 +169,7 @@ pub struct SIMDOperations: Sendable {
     } {
         var acc: Simd8<u32> = Simd8<u32>.splat(0)
         var i: usize = 0
-        for i +% 8 <= a.count limit a.count invariant i <= a.count {
+        while i +% 8 <= a.count limit a.count invariant i <= a.count {
             let va: Simd8<u32> = Simd8<u32>.load(a, at: i)
             let vb: Simd8<u32> = Simd8<u32>.load(b, at: i)
             acc = acc ^ ((va +% vb) ^ vb)
@@ -179,7 +179,7 @@ pub struct SIMDOperations: Sendable {
         for k in 0..8 {
             folded ^= acc[k]
         }
-        for i < a.count limit 8 invariant i <= a.count {
+        while i < a.count limit 8 invariant i <= a.count {
             folded ^= (a[i] +% b[i]) ^ b[i]
             i +%= 1
         }

@@ -162,7 +162,7 @@ pub struct ChaCha20Avx2: Sendable {
         for i in 0..3 { initW[13 +% i] = Endian.loadLE32(nonce, at: i *% 4) }
         var off: usize = startOff
         var ctr: u32 = counter
-        for off + 512 <= n limit n - off invariant off <= n {
+        while off + 512 <= n limit n - off invariant off <= n {
             ChaCha20Avx2.pass8Block(initW, ctr: ctr, input, at: off, &out)
             off += 512
             ctr +%= 8

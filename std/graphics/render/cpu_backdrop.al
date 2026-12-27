@@ -309,7 +309,7 @@ pub struct CPUMaterialRenderer: Sendable {
         var pos: usize = 0
         var prevCP: u32 = 0
         var penX: f32 = x
-        for pos < n limit 256 {
+        while pos < n limit 256 {
             let sc: UTF8Scalar = UTF8Decoder.nextSpan(buf, at: pos)
             if sc.byteLength == 0 {
                 break

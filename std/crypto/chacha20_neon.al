@@ -145,7 +145,7 @@ pub struct ChaCha20Neon: Sendable {
         Simd4<u32>.load(ks256, at: 0).store(&otk, at: 0)
         Simd4<u32>.load(ks256, at: 16).store(&otk, at: 16)
         var off: usize = 0
-        for off + 16 <= n limit 12 invariant off <= n {
+        while off + 16 <= n limit 12 invariant off <= n {
             Simd4<u32>.load(input, at: off).xor(Simd4<u32>.load(ks256, at: off +% 64)).store(&out, at: off)
             off += 16
         }
@@ -261,7 +261,7 @@ pub struct ChaCha20Neon: Sendable {
         let rot8Tbl: Simd16<u8> = Simd4<u32>.make(0x0201_0003, 0x0605_0407, 0x0A09_080B, 0x0E0D_0C0F).asSimd16()
         var off: usize = startOff
         var ctr: u32 = startCtr
-        for off + 256 <= n limit n - off invariant off <= n {
+        while off + 256 <= n limit n - off invariant off <= n {
             let s12: Simd4<u32> = Simd4<u32>.splat(ctr).add(step)
             var x0: Simd4<u32> = s0
             var x1: Simd4<u32> = s1

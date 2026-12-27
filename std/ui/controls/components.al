@@ -45,7 +45,7 @@ pub struct ComponentFormat: Sendable {
             rev[0] = '0'
             n = 1
         } else {
-            for mag > 0 && n < 20 limit 22 {
+            while mag > 0 && n < 20 limit 22 {
                 rev[n] = '0' + ((mag % 10) as u8)
                 mag = mag / 10
                 n += 1

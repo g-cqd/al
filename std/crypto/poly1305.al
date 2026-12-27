@@ -323,7 +323,7 @@ pub struct ChaCha20Poly1305: Sendable {
         let maskByte: u8 = ok ? 0xFF : 0
         let maskVec: Simd16<u8> = Simd16<u8>.splat(maskByte)
         var off: usize = 0
-        for off + 16 <= constantTimeN limit constantTimeN - off invariant off <= constantTimeN {
+        while off + 16 <= constantTimeN limit constantTimeN - off invariant off <= constantTimeN {
             Simd16<u8>.load(pt, at: off).and(maskVec).store(&pt, at: off)
             off += 16
         }

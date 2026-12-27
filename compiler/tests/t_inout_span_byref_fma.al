@@ -3,7 +3,7 @@
 /// `inout Span<Struct>` Owner Resolution, and `native fun` Raw-Pointer Interop.
 mod al.compiler.tests.t_inout_span_byref_fma
 
-native fun getentropy(buffer: inout Span<u8>, _ length: usize) -> i32
+extern "C" fun getentropy(buffer: inout Span<u8>, _ length: usize) -> i32
 
 pub struct PairItem {
     pub let key: u32

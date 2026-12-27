@@ -55,7 +55,7 @@ pub struct LlvmTv: Sendable {
         var i: usize = pos
         var val: u32 = 0
         var digits: u32 = 0
-        for i < s.count && digits < 4 limit 4 {
+        while i < s.count && digits < 4 limit 4 {
             let b: u8 = s[i]
             if b < '0' || b > '9' { break }
             val = val *% 10 +% ((b -% '0') as u32)

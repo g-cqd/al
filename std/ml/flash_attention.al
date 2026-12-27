@@ -52,13 +52,13 @@ pub struct FlashAttention: Sendable {
         let vAlpha = Simd4<f32>.splat(alpha)
         let vBeta = Simd4<f32>.splat(beta)
         var d: usize = 0
-        for d +% 4 <= hd limit 1024 {
+        while d +% 4 <= hd limit 1024 {
             let cur = Simd4<f32>.load(attnOut, at: qOff +% d).mul(vAlpha)
             let vv = Simd4<f32>.load(vCache, at: vOff +% d)
             vv.fma(vBeta, cur).store(&attnOut, at: qOff +% d)
             d +%= 4
         }
-        for d < hd limit 4 {
+        while d < hd limit 4 {
             attnOut[qOff +% d] = Math.fma32(beta, vCache[vOff +% d], attnOut[qOff +% d] * alpha)
             d +%= 1
         }
@@ -69,11 +69,11 @@ pub struct FlashAttention: Sendable {
     spec { effects no_alloc, no_recursion } {
         let vInv = Simd4<f32>.splat(invL)
         var d: usize = 0
-        for d +% 4 <= hd limit 1024 {
+        while d +% 4 <= hd limit 1024 {
             Simd4<f32>.load(attnOut, at: qOff +% d).mul(vInv).store(&attnOut, at: qOff +% d)
             d +%= 4
         }
-        for d < hd limit 4 {
+        while d < hd limit 4 {
             attnOut[qOff +% d] = attnOut[qOff +% d] * invL
             d +%= 1
         }

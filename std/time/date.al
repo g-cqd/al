@@ -165,7 +165,7 @@ suite "Civil calendar" {
         let end: i64 = CivilDate(year: 2400, month: 12, day: 31).toDays()
         var valid = true
         var dayNumber: i64 = start
-        for dayNumber <= end limit end - dayNumber + 1 {
+        while dayNumber <= end limit end - dayNumber + 1 {
             let civilDate = CivilDate(days: dayNumber)
             if !civilDate.isValid || civilDate.toDays() != dayNumber {
                 valid = false

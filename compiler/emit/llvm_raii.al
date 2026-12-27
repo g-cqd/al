@@ -27,6 +27,7 @@ proven mod compiler.emit.llvm_raii
 
 use compiler.abi.wire
 use compiler.ast.arena
+use compiler.ast.tok_hash
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_expr_p1
@@ -98,11 +99,7 @@ pub struct LlvmRaii {
         if ownerPrefix == 0 {
             return 0
         }
-        var h: u64 = ownerPrefix
-        let word: u64 = 0x6573_6165_6C65_72
-        for i in 0..7 {
-            h = (h ^ ((word >> ((i as u64) *% 8)) & 0xFF)) *% 1_099_511_628_211
-        }
+        let h: u64 = TokHash.fnv64Continue(ownerPrefix, b"release", off: 0, len: 7)
         let r: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, h)
         if r == 0xFFFF_FFFF {
             return 0

@@ -41,7 +41,7 @@ pub struct MLDSASample: Sendable {
         var buf1 = Span<u8>(stack: 168)
         var ctr0: usize = 0
         var ctr1: usize = 0
-        for (ctr0 < 256 || ctr1 < 256) limit 16 invariant ctr0 <= 256 && ctr1 <= 256 {
+        while (ctr0 < 256 || ctr1 < 256) limit 16 invariant ctr0 <= 256 && ctr1 <= 256 {
             Keccak.permute2x(&st)
             for w in 0..21 {
                 let v0: u64 = st[w * 2]
@@ -54,7 +54,7 @@ pub struct MLDSASample: Sendable {
                 }
             }
             var b: usize = 0
-            for b + 3 <= 168 limit 56 invariant b <= 168 && ctr0 <= 256 && ctr1 <= 256 {
+            while b + 3 <= 168 limit 56 invariant b <= 168 && ctr0 <= 256 && ctr1 <= 256 {
                 if ctr0 < 256 {
                     let t0: i32 = (buf0[b] as i32) | ((buf0[b + 1] as i32) << 8) | (((buf0[b + 2] & 0x7F) as i32) << 16)
                     if t0 < 8380417 {
@@ -90,10 +90,10 @@ pub struct MLDSASample: Sendable {
         var spos: usize = 0
         var buf = Span<u8>(stack: 168)
         var ctr: usize = 0
-        for ctr < 256 limit 64 invariant ctr <= 256 && spos <= 168 {
+        while ctr < 256 limit 64 invariant ctr <= 256 && spos <= 168 {
             Keccak.squeeze(&st, &spos, rate: 168, &buf, outputLength: 168)
             var b: usize = 0
-            for b + 3 <= 168 && ctr < 256 limit 56 invariant b <= 168 && ctr <= 256 {
+            while b + 3 <= 168 && ctr < 256 limit 56 invariant b <= 168 && ctr <= 256 {
                 let b0 = buf[b] as i32
                 let b1 = buf[b + 1] as i32
                 let b2 = (buf[b + 2] & 0x7F) as i32
@@ -139,7 +139,7 @@ pub struct MLDSASample: Sendable {
         var spos: usize = 0
         var buf = Span<u8>(stack: 136)
         var ctr: usize = 0
-        for ctr < 256 limit 32 invariant ctr <= 256 && spos <= 136 {
+        while ctr < 256 limit 32 invariant ctr <= 256 && spos <= 136 {
             Keccak.squeeze(&st, &spos, rate: 136, &buf, outputLength: 136)
             for b in 0..136 {
                 let byteVal: u8 = buf[b]
@@ -173,7 +173,7 @@ pub struct MLDSASample: Sendable {
         let startIdx: usize = 256 - tau
         for i in startIdx..256 {
             var j: usize = 256
-            for j > i limit 256 invariant spos <= 136 {
+            while j > i limit 256 invariant spos <= 136 {
                 Keccak.squeeze(&st, &spos, rate: 136, &oneByte, outputLength: 1)
                 j = oneByte[0] as usize
             }

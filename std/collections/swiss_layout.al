@@ -32,7 +32,7 @@ pub struct SwissLayout: Sendable {
         ensures result >= 16 && result <= 33_554_432
     } {
         var bucketCount: usize = 16
-        for bucketCount < capacity
+        while bucketCount < capacity
         invariant bucketCount >= 16 && bucketCount <= 33_554_432
         limit 24 {
             bucketCount = bucketCount *% 2

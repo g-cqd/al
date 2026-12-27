@@ -98,7 +98,7 @@ pub struct DeadwoodAnalyzer: Sendable {
             qTail = DeadwoodAnalyzer.enqueueNode(dst: roots[r] as usize, declCount: declCount, &visited, &queue, qTail: qTail)
         }
         var qHead: usize = 0
-        for qHead < qTail invariant qHead <= qTail && qTail <= 512 limit 512 -% qHead {
+        while qHead < qTail invariant qHead <= qTail && qTail <= 512 limit 512 -% qHead {
             let cur: u32 = queue[qHead]
             qHead +%= 1
             for e in 0..edgeCount {

@@ -221,7 +221,7 @@ pub struct ChaCha20: Sendable {
         var off: usize = startOff
         var ctr: u32 = counter
         var ks = Span<u8>(stack: 64)
-        for off + 64 <= n limit n - off invariant off <= n {
+        while off + 64 <= n limit n - off invariant off <= n {
             ChaCha20.blockSimdCore(key, counter: ctr, nonce, &ks)
             ChaCha20.xorBlockOutSimd(input, inOff: off, Simd4<u32>.load(ks, at: 0), Simd4<u32>.load(ks, at: 16), Simd4<u32>.load(ks, at: 32), Simd4<u32>.load(ks, at: 48), &out, at: off)
             off += 64
@@ -365,7 +365,7 @@ pub struct ChaCha20: Sendable {
         let rot8Tbl: Simd16<u8> = Simd4<u32>.make(0x0201_0003, 0x0605_0407, 0x0A09_080B, 0x0E0D_0C0F).asSimd16()
         var off: usize = 0
         var ctr: u32 = counter
-        for off + 256 <= n limit n - off invariant off <= n {
+        while off + 256 <= n limit n - off invariant off <= n {
             ChaCha20.pass4Block(initW, ctr: ctr, rot8Tbl, input, at: off, &out)
             off += 256
             ctr +%= 4
@@ -383,12 +383,12 @@ pub struct ChaCha20: Sendable {
         let rot8Tbl: Simd16<u8> = Simd4<u32>.make(0x0201_0003, 0x0605_0407, 0x0A09_080B, 0x0E0D_0C0F).asSimd16()
         var off: usize = 0
         var ctr: u32 = counter
-        for off + 576 <= n limit n - off invariant off <= n {
+        while off + 576 <= n limit n - off invariant off <= n {
             ChaCha20.pass9Block(initW, ctr: ctr, rot8Tbl, input, at: off, &out)
             off += 576
             ctr +%= 9
         }
-        for off + 256 <= n limit n - off invariant off <= n {
+        while off + 256 <= n limit n - off invariant off <= n {
             ChaCha20.pass4Block(initW, ctr: ctr, rot8Tbl, input, at: off, &out)
             off += 256
             ctr +%= 4

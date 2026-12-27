@@ -46,7 +46,7 @@ pub struct MLKEMNTT: Sendable {
         var cur: u32 = base
         var e: u32 = exp
         var step: u32 = 0
-        for step < 8
+        while step < 8
         invariant acc < 3329 && cur < 3329 && step <= 8
         limit 8 - step {
             let take: bool = (e & 1) == 1
@@ -68,7 +68,7 @@ pub struct MLKEMNTT: Sendable {
     } {
         var k: usize = kStart
         var start: usize = 0
-        for start < 256
+        while start < 256
         invariant start <= 256 && k <= 128
         limit 256 - start {
             let zv: u32 = k < 128 ? zetas[k] : 1
@@ -103,7 +103,7 @@ pub struct MLKEMNTT: Sendable {
     } {
         var k: usize = kStart
         var start: usize = 0
-        for start < 256
+        while start < 256
         invariant start <= 256 && k <= 128
         limit 256 - start {
             k = k > 0 ? k - 1 : 0

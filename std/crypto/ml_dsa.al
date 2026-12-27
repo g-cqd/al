@@ -112,7 +112,7 @@ pub struct MLDSA: Sendable {
 
         var y = Span<i32>(stack: 1792)
         var jMask: usize = 0
-        for jMask + 2 <= l limit 4 invariant jMask <= l {
+        while jMask + 2 <= l limit 4 invariant jMask <= l {
             MLDSASample.expandMaskPoly2x(
                 rhoPP,
                 nonce0: kappa +% (jMask as u16), off0: jMask * 256,

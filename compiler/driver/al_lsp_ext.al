@@ -1,6 +1,7 @@
 /// LSP 3.17 Extended Handlers (`al lsp 1.3`): cross-file `use` definition/hover, `completion`, `rename`, `codeLens`, `formatting`.
 mod compiler.driver.al_lsp_ext
 
+use compiler.ast.tok_hash
 use compiler.driver.al_fs
 use compiler.driver.al_lsp_util
 use compiler.driver.al_project
@@ -413,8 +414,8 @@ pub struct DriverLspExt {
     /// are excluded from `H_iface` (while `spec { ... }` contracts remain part of `H_iface`).
     pub static fun hashModuleIfaceAndBody(_ src: Span<u8>, outHashes: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires outHashes.count >= 2 } {
-        var hIface: u64 = 0xCBF2_9CE4_8422_2325
-        var hBody: u64 = 0xCBF2_9CE4_8422_2325
+        var hIface: u64 = TokHash.basis64
+        var hBody: u64 = TokHash.basis64
         // st: [0]=depth, [1]=pendingFun, [2]=nextBraceSpec, [3]=inFunBody, [4]=funDepth
         var st = Span<u32>(stack: 5)
         let n: usize = src.count

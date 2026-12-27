@@ -214,7 +214,7 @@ pub struct Argon2: Sendable {
         }
         let laneBase: usize = (lane as usize) * (laneLength as usize)
         var idx: u32 = (pass == 0 && slice == 0) ? 2 : 0
-        for idx < seg limit seg - idx {
+        while idx < seg limit seg - idx {
             let col: u32 = slice *% seg +% idx
             let prev: u32 = col == 0 ? (laneLength -% 1) : (col -% 1)
             let pseudo: u64 = Argon2.nextPseudo(mem, laneBase: laneBase, prev: prev, idx: idx, independent: indep, &address, &input, &scratch)
@@ -269,7 +269,7 @@ pub struct Argon2: Sendable {
         Blake2b.hash(prefixed, count: totalLen, &cur, digestLength: 64)
         for i in 0..32 { out[i] = cur[i] }
         var pos: usize = 32
-        for (targetLength - pos) > 64 limit targetLength - pos {
+        while (targetLength - pos) > 64 limit targetLength - pos {
             Blake2b.hash(cur, count: 64, &nxt, digestLength: 64)
             for i in 0..32 { out[pos + i] = nxt[i] }
             for i in 0..64 { cur[i] = nxt[i] }

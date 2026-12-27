@@ -158,7 +158,7 @@ pub struct AsyncChannelState: Sendable {
         self.closed = true
         self.cancelled = true
         var n: usize = 0
-        for self.head != self.tail && n < drainedOut.count limit self.capacity {
+        while self.head != self.tail && n < drainedOut.count limit self.capacity {
             drainedOut[n] = ring[RingMath.slot(self.head, capacity: self.capacity)]
             self.head +%= 1
             n +%= 1

@@ -152,13 +152,13 @@ pub struct VisionPatch: Sendable {
     spec { effects no_alloc, no_recursion } {
         let vw = Simd4<f32>.splat(weight)
         var d: usize = 0
-        for d +% 4 <= headDim limit 1024 {
+        while d +% 4 <= headDim limit 1024 {
             let cur = Simd4<f32>.load(out, at: qOff +% d)
             let vv = Simd4<f32>.load(v, at: vOff +% d)
             vv.fma(vw, cur).store(&out, at: qOff +% d)
             d +%= 4
         }
-        for d < headDim limit 4 {
+        while d < headDim limit 4 {
             out[qOff +% d] = Math.fma32(weight, v[vOff +% d], out[qOff +% d])
             d +%= 1
         }

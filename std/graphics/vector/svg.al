@@ -269,7 +269,7 @@ pub struct SVGImporter: Sendable {
         var trueDepth: usize = 0
         let totalSlots: u32 = doc.slotCount()
         var tok: u32 = 0
-        for tok < totalSlots limit 65_536 {
+        while tok < totalSlots limit 65_536 {
             let tag: u8 = MarkupTapeSlot.tag(doc.slot(tok))
             let curIdx: usize = trueDepth < 128 ? trueDepth : 127
             if tag == MarkupTag.startElement() {

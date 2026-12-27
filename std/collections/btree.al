@@ -63,7 +63,7 @@ pub linear struct BTreeMap: Releasable {
         let base: usize = node << 4
         var lo: usize = 0
         var hi: usize = cnt
-        for lo < hi limit 8 {
+        while lo < hi limit 8 {
             let mid: usize = lo +% ((hi -% lo) >> 1)
             if self.keys.get(base +% mid) < key {
                 lo = mid +% 1
@@ -170,7 +170,7 @@ pub linear struct BTreeMap: Releasable {
         self.nodeCounts.set(full, 7)
         let pCnt = self.nodeCounts.get(parent) as usize
         var j: usize = pCnt
-        for j > childIdx limit 16 {
+        while j > childIdx limit 16 {
             let pc: u64 = self.children.get(pBase +% j)
             let pk: u64 = self.keys.get(pBase +% j -% 1)
             let pv: u64 = self.vals.get(pBase +% j -% 1)
@@ -191,7 +191,7 @@ pub linear struct BTreeMap: Releasable {
         let base: usize = node << 4
         let cnt = self.nodeCounts.get(node) as usize
         var j: usize = cnt
-        for j > pos limit 16 {
+        while j > pos limit 16 {
             let lk: u64 = self.keys.get(base +% j -% 1)
             let lv: u64 = self.vals.get(base +% j -% 1)
             self.keys.set(base +% j, lk)

@@ -64,7 +64,7 @@ pub struct RadixPrefixCache: Sendable {
     ) -> u32
     spec { effects no_alloc, no_recursion } {
         var cur: u32 = nodeFirstChild[parent as usize]
-        for cur != 0 limit 4096 {
+        while cur != 0 limit 4096 {
             let idx = cur as usize
             if idx >= nodeTok.count {
                 return 0
@@ -197,7 +197,7 @@ pub struct RadixPrefixCache: Sendable {
             return false
         }
         var ch: u32 = nodeFirstChild[n]
-        for ch != 0 limit 4096 {
+        while ch != 0 limit 4096 {
             let idx = ch as usize
             if idx < nodeActive.count && nodeActive[idx] != 0 {
                 return false

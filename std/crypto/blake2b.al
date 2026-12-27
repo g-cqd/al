@@ -128,7 +128,7 @@ pub struct Blake2b: CryptographicDigest, Sendable {
         var m = Span<u64>(stack: 16)
         var offset: usize = 0
         var total: u64 = 0
-        for (count - offset) > 128
+        while (count - offset) > 128
         invariant offset <= count
         limit count - offset {
             Blake2b.loadBlock(data, offset: offset, count: 128, &m)

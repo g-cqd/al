@@ -50,7 +50,7 @@ pub struct CPUBlur: Sendable {
             var sG: u32 = 0
             var sB: u32 = 0
             var k: i32 = 0 - rad
-            for k <= rad limit 64 {
+            while k <= rad limit 64 {
                 let p: u32 = src[rowOff +% CPUBlur.clampIndex(k, maxVal: maxX)]
                 sR = sR +% ((p >> 24) & 255)
                 sG = sG +% ((p >> 16) & 255)
@@ -80,7 +80,7 @@ pub struct CPUBlur: Sendable {
         let w64 = w as u64
         var acc = Span<u32>(capacity: wu *% 3)
         var k: i32 = 0 - rad
-        for k <= rad limit 64 {
+        while k <= rad limit 64 {
             let rowOff: u64 = CPUBlur.clampIndex(k, maxVal: maxY) *% w64
             for x in 0..wu {
                 let p: u32 = src[rowOff +% (x as u64)]

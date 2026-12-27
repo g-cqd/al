@@ -21,7 +21,7 @@ pub struct HTTP1Scanner: Sendable {
     } {
         var i: usize = start
         let lineFeedVector = Simd16<u8>.splat('\n')
-        for i + 16 <= limit
+        while i + 16 <= limit
         invariant i >= start && i <= limit
         limit (limit - i) + 1 {
             let chunk = Simd16<u8>.load(buffer, at: i)
@@ -48,7 +48,7 @@ pub struct HTTP1Scanner: Sendable {
         ensures result >= start && result <= limit
     } {
         var i: usize = start
-        for i < limit
+        while i < limit
         invariant i >= start && i <= limit
         limit (limit -% i) +% 1 {
             if buffer[i] == needle {
@@ -91,7 +91,7 @@ pub struct HTTP1Scanner: Sendable {
         ensures result >= start && result <= end
     } {
         var p: usize = start
-        for p < end
+        while p < end
         invariant p >= start && p <= end
         limit (end -% p) +% 1 {
             let b: u8 = buffer[p]
@@ -110,7 +110,7 @@ pub struct HTTP1Scanner: Sendable {
         ensures result >= start && result <= end
     } {
         var e: usize = end
-        for e > start
+        while e > start
         invariant e >= start && e <= end
         limit (e -% start) +% 1 {
             let b: u8 = buffer[e - 1]
@@ -233,7 +233,7 @@ pub struct HTTP1Scanner: Sendable {
     } {
         var position: usize = start
         var headerCount: u32 = 0
-        for position < limit
+        while position < limit
         invariant position >= start && position <= limit
         limit (limit -% position) +% 1 {
             let lineFeed: usize = HTTP1Scanner.simdFindLineFeed(buffer, from: position, limit: limit)

@@ -165,7 +165,7 @@ pub struct ProcessWatch: Sendable {
         switch Target.os {
             case .macOS, .iOS, .linux {
                 var rem: u64 = durationMs
-                for rem > 0 limit 36_000 {
+                while rem > 0 limit 36_000 {
                     let chunk: u64 = rem > 100 ? 100 : rem
                     let _s: i32 = usleep((chunk *% 1_000) as u32)
                     rem -%= chunk

@@ -2,7 +2,7 @@
 /// and `t685` (`AL-BUG-17` guarding `willreturn` against unbounded backward-edge loops).
 mod compiler.tests.t_freeze_and_willreturn
 
-native fun strlen(_ s: Str) -> usize
+extern "C" fun strlen(_ s: Str) -> usize
 
 /// Raw-pointer dereference whose loaded value feeds signed arithmetic & branching (protected by `freeze`).
 pub fun rawLoadAndBranch(_ ptr: *u32, idx: usize) -> u32 {

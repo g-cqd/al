@@ -40,11 +40,11 @@ pub struct Embeddings: Sendable {
         let inv: f32 = 1.0 / norm
         let vInv8: Simd8<f32> = Simd8<f32>.splat(inv)
         var i: usize = 0
-        for i +% 8 <= dim limit 131_072 {
+        while i +% 8 <= dim limit 131_072 {
             (Simd8<f32>.load(vec, i) * vInv8).store(&vec, i)
             i +%= 8
         }
-        for i < dim limit 8 {
+        while i < dim limit 8 {
             vec[i] = vec[i] * inv
             i +%= 1
         }
@@ -66,23 +66,23 @@ pub struct Embeddings: Sendable {
             let rowOff: usize = t *% hiddenDim
             let vw8: Simd8<f32> = Simd8<f32>.splat(w)
             var d: usize = 0
-            for d +% 8 <= outDim limit 32_768 {
+            while d +% 8 <= outDim limit 32_768 {
                 let cur: Simd8<f32> = Simd8<f32>.load(out, d)
                 Simd8<f32>.load(hidden, rowOff +% d).fma(vw8, cur).store(&out, d)
                 d +%= 8
             }
-            for d < outDim limit 8 {
+            while d < outDim limit 8 {
                 out[d] = Math.fma32(w, hidden[rowOff +% d], out[d])
                 d +%= 1
             }
         }
         let invW8: Simd8<f32> = Simd8<f32>.splat(1.0 / totalWeight)
         var d: usize = 0
-        for d +% 8 <= outDim limit 32_768 {
+        while d +% 8 <= outDim limit 32_768 {
             (Simd8<f32>.load(out, d) * invW8).store(&out, d)
             d +%= 8
         }
-        for d < outDim limit 8 {
+        while d < outDim limit 8 {
             out[d] = out[d] / totalWeight
             d +%= 1
         }
@@ -139,7 +139,7 @@ pub struct Embeddings: Sendable {
             return filled
         }
         var pos: usize = filled
-        for pos > 0 limit 64 {
+        while pos > 0 limit 64 {
             if outScores[pos -% 1] >= score {
                 break
             }

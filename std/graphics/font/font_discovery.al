@@ -99,7 +99,7 @@ pub linear struct SystemFontIndex {
         let fnts: *u32 = self.fonts
         var cur: u32 = unsafe { fams[(familyIdx as u64) * 4 + 2] }
         var k: u32 = 0
-        for cur != 0xFFFF_FFFF && k < faceIdx limit 64 {
+        while cur != 0xFFFF_FFFF && k < faceIdx limit 64 {
             cur = unsafe { fnts[(cur as u64) * 8 + 6] }
             k += 1
         }
@@ -417,14 +417,14 @@ pub linear struct SystemFontIndex {
         }
         var fams: *u32 = self.families
         var i: u32 = 1
-        for i < n limit 512 {
+        while i < n limit 512 {
             let b: u64 = (i as u64) * 4
             let k0: u32 = unsafe { fams[b] }
             let k1: u32 = unsafe { fams[b + 1] }
             let k2: u32 = unsafe { fams[b + 2] }
             let k3: u32 = unsafe { fams[b + 3] }
             var j: u32 = i
-            for j > 0 limit 512 {
+            while j > 0 limit 512 {
                 let pb: u64 = ((j - 1) as u64) * 4
                 if self.cmpStr(aOff: unsafe { fams[pb] }, aLen: unsafe { fams[pb + 1] }, bOff: k0, bLen: k1) <= 0 {
                     break

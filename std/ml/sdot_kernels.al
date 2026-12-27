@@ -102,7 +102,7 @@ pub struct SdotKernels: Sendable {
             var acc2: f32 = 0.0
             var acc3: f32 = 0.0
             var blk: usize = 0
-            for blk +% 4 <= blocksPerRow limit 64 {
+            while blk +% 4 <= blocksPerRow limit 64 {
                 let w0: usize = rBase +% blk *% 34
                 let w1: usize = w0 +% 34
                 let w2: usize = w0 +% 68
@@ -138,7 +138,7 @@ pub struct SdotKernels: Sendable {
                 blk +%= 4
             }
             var acc: f32 = (acc0 + acc1) + (acc2 + acc3)
-            for blk < blocksPerRow limit 4 {
+            while blk < blocksPerRow limit 4 {
                 let wOff: usize = rBase +% blk *% 34
                 let xOff: usize = blk *% 34
                 let da: f32 = Math.f16BitsToF32(SdotKernels.readU16LE(weightsQ8, at: wOff))
@@ -186,7 +186,7 @@ pub struct SdotKernels: Sendable {
             var acc2: f32 = 0.0
             var acc3: f32 = 0.0
             var blk: usize = 0
-            for blk +% 4 <= blocksPerRow limit 64 {
+            while blk +% 4 <= blocksPerRow limit 64 {
                 let w0: usize = rBase +% blk *% 18
                 let w1: usize = w0 +% 18
                 let w2: usize = w0 +% 36
@@ -226,7 +226,7 @@ pub struct SdotKernels: Sendable {
                 blk +%= 4
             }
             var acc: f32 = (acc0 + acc1) + (acc2 + acc3)
-            for blk < blocksPerRow limit 4 {
+            while blk < blocksPerRow limit 4 {
                 let wOff: usize = rBase +% blk *% 18
                 let xOff: usize = blk *% 34
                 let dw: f32 = Math.f16BitsToF32(SdotKernels.readU16LE(weightsQ4, at: wOff))

@@ -4,6 +4,7 @@
 /// `al lint <dir|files...>` recursive expansion, zero-alloc `hasTestBlock`, and FNV-1a/slice sharding.
 mod compiler.driver.al_discover
 
+use compiler.ast.tok_hash
 use compiler.driver.al_affected
 use compiler.driver.al_diag
 use compiler.driver.al_fs
@@ -212,9 +213,7 @@ pub struct DriverDiscover {
 
     /// Computes deterministic 64-bit FNV-1a hash over `bytes`.
     pub static fun fnv1a64(_ bytes: Span<u8>) -> u64 {
-        var h: u64 = 0xCBF2_9CE4_8422_2325
-        for i in 0..bytes.count { h = (h ^ (bytes[i] as u64)) *% 0x0000_0100_0000_01B3 }
-        h
+        TokHash.fnv64Slice(bytes, off: 0, len: bytes.count)
     }
 
     private static fun parseUintSpan(_ p: *u8, from lo: usize, to hi: usize) -> u32 {

@@ -78,7 +78,7 @@ pub struct VectorFlattener: Sendable {
         var cy: f32 = sy
         var count: u32 = edgeCount
         var i: u32 = 1
-        for i < n limit 16_384 {
+        while i < n limit 16_384 {
             let pIdx: u32 = first +% i
             let tag: u8 = outline.pointTag(pIdx)
             let x1: f32 = VectorFlattener.mapX(outline.pointX(pIdx), scale: scale, ox: ox)

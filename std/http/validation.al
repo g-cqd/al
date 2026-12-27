@@ -81,7 +81,7 @@ pub struct FieldValidation: Sendable {
         let firstZero: bool = buffer[pos] == '0'
         var val: u32 = 0
         var p: usize = pos
-        for p < end && FieldValidation.isDigit(buffer[p]) invariant p >= pos && p <= end limit (end -% p) +% 1 {
+        while p < end && FieldValidation.isDigit(buffer[p]) invariant p >= pos && p <= end limit (end -% p) +% 1 {
             if p -% pos >= 3 { return pos }
             val = (val *% 10) +% ((buffer[p] -% '0') as u32)
             p +%= 1
@@ -109,7 +109,7 @@ pub struct FieldValidation: Sendable {
     private static fun scanIPv6Hextet(_ buffer: Span<u8>, from pos: usize, to end: usize) -> usize
     spec { effects no_alloc, no_recursion; requires pos <= end && end <= buffer.count && end <= 1_000_255; ensures result >= pos && result <= end } {
         var p: usize = pos
-        for p < end && FieldValidation.isHexDigit(buffer[p]) invariant p >= pos && p <= end limit (end -% p) +% 1 {
+        while p < end && FieldValidation.isHexDigit(buffer[p]) invariant p >= pos && p <= end limit (end -% p) +% 1 {
             if p -% pos >= 4 { return pos }
             p +%= 1
         }
@@ -135,7 +135,7 @@ pub struct FieldValidation: Sendable {
     spec { effects no_alloc, no_recursion; requires start <= end && end <= buffer.count && end <= 1_000_255 && hasDC.count >= 1 } {
         var pos: usize = start
         var groups: usize = 0
-        for pos < end invariant pos >= start && pos <= end limit (end -% pos) +% 1 {
+        while pos < end invariant pos >= start && pos <= end limit (end -% pos) +% 1 {
             if groups >= 8 { return false }
             let hexEnd: usize = FieldValidation.scanIPv6Hextet(buffer, from: pos, to: end)
             if hexEnd < end && buffer[hexEnd] == '.' {

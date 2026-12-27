@@ -175,7 +175,7 @@ pub linear struct FontFace {
         let base: u64 = self.cmap12Offset +% 16
         var lo: u64 = 0
         var hi: u64 = nGroups
-        for lo < hi limit 24 {
+        while lo < hi limit 24 {
             let mid: u64 = (lo +% hi) / 2
             let endChar: u32 = unsafe { BigEndian.readU32(self.buffer, self.length, base +% mid *% 12 +% 4) }
             if endChar < cp {
@@ -209,7 +209,7 @@ pub linear struct FontFace {
         let ranges: u64 = deltas +% segX2
         var lo: u64 = 0
         var hi: u64 = segCount
-        for lo < hi limit 20 {
+        while lo < hi limit 20 {
             let mid: u64 = (lo +% hi) / 2
             let e: u32 = unsafe { BigEndian.readU16(self.buffer, self.length, ends +% mid *% 2) }
             if e < codePoint {
@@ -251,7 +251,7 @@ pub linear struct FontFace {
         let base: u64 = self.kern0Offset +% 8
         var lo: u64 = 0
         var hi: u64 = nPairs
-        for lo < hi limit 20 {
+        while lo < hi limit 20 {
             let mid: u64 = (lo +% hi) / 2
             let pair: u32 = unsafe { BigEndian.readU32(self.buffer, self.length, base +% mid *% 6) }
             if pair < target {

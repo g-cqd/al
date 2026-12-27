@@ -246,7 +246,7 @@ pub struct NistField: Sendable {
                 if v[i] != 0 { vIsOne = false }
             }
             if uIsOne || vIsOne { break }
-            for (u[0] & 1) == 0 limit 384 {
+            while (u[0] & 1) == 0 limit 384 {
                 for i in 0..(n - 1) { u[i] = (u[i] >> 1) | (u[i + 1] << 63) }
                 u[n - 1] = u[n - 1] >> 1
                 if (x1[0] & 1) != 0 {
@@ -263,7 +263,7 @@ pub struct NistField: Sendable {
                     x1[n - 1] = x1[n - 1] >> 1
                 }
             }
-            for (v[0] & 1) == 0 limit 384 {
+            while (v[0] & 1) == 0 limit 384 {
                 for i in 0..(n - 1) { v[i] = (v[i] >> 1) | (v[i + 1] << 63) }
                 v[n - 1] = v[n - 1] >> 1
                 if (x2[0] & 1) != 0 {

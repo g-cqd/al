@@ -88,7 +88,7 @@ pub linear struct UnicodeCoverage {
             var total: u32 = stPtr[0]
             var maxD: u32 = stPtr[1]
             var c: u32 = startCP
-            for c < endCP limit 65_536 {
+            while c < endCP limit 65_536 {
                 if (c < 0xD800 || c > 0xDFFF) && face.glyphIndex(c) != 0 && total < 65_536 {
                     cpPtr[total as u64] = c
                     let b = UnicodeCoverage.bucketForCodePoint(c) as u64

@@ -89,7 +89,7 @@ pub struct HfBpeTokenizer: Sendable {
         tokens[pos] = mergedId
         var j: usize = pos +% 1
         let newCount: usize = tokCount -% 1
-        for j < newCount limit 65_536 {
+        while j < newCount limit 65_536 {
             tokens[j] = tokens[j +% 1]
             j +%= 1
         }

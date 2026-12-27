@@ -4,6 +4,7 @@
 /// via `extern "C"` and invokes `driverExtractImports` + `driverTopoSort` in `al`.
 mod compiler.driver.al_fs
 
+use compiler.ast.tok_hash
 use compiler.driver.al1_driver
 use compiler.driver.al_paths
 
@@ -189,18 +190,8 @@ pub struct DriverFS {
         okB
     }
 
-    private static fun hashPathStr(_ s: Str) -> u64 {
-        var h: u64 = 14_695_981_039_346_656_037
-        for i in 0..4096 {
-            let b: u8 = (s as *u8)[i]
-            if b == 0 { break }
-            h = (h ^ (b as u64)) *% 1_099_511_628_211
-        }
-        h
-    }
-
     private static fun findExistingPath(_ candidate: Str, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ pathHash: Span<u32>) -> usize {
-        var slot = (DriverFS.hashPathStr(candidate) & 8191) as usize
+        var slot = (unsafe { TokHash.fnv64Cstr(candidate) } & 8191) as usize
         for _ in 0..8192 {
             let v: u32 = pathHash[slot]
             if v == 0 { return 0xFFFF_FFFF }
@@ -214,7 +205,7 @@ pub struct DriverFS {
     }
 
     private static fun insertPathHash(_ candidate: Str, idx: usize, pathHash: inout Span<u32>) {
-        var slot = (DriverFS.hashPathStr(candidate) & 8191) as usize
+        var slot = (unsafe { TokHash.fnv64Cstr(candidate) } & 8191) as usize
         for _ in 0..8192 {
             if pathHash[slot] == 0 {
                 pathHash[slot] = (idx +% 1) as u32

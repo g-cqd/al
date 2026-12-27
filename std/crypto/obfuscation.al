@@ -107,7 +107,7 @@ pub struct ObfuscatedString: Sendable {
         }
         var gen = SplitMix64(seed: key ^ 0xA5A5_A5A5_A5A5_A5A5)
         var i: usize = count - 1
-        for i >= 1 limit 65_536 {
+        while i >= 1 limit 65_536 {
             let modulus: u64 = ((i as u64) & 0xFFFF) + 1
             let j = (gen.next() % modulus) as usize
             if i < perm.count && j < perm.count {

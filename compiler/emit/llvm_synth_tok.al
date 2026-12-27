@@ -6,6 +6,7 @@
 proven mod compiler.emit.llvm_synth_tok
 
 use compiler.ast.arena
+use compiler.ast.tok_hash
 use compiler.parser.cursor
 use compiler.sema.symbols
 
@@ -13,30 +14,15 @@ use compiler.sema.symbols
 pub struct LlvmSynthTok {
     /// Folds every byte of `bytes` into FNV-1a hash `h` (using the FNV-1a offset basis when `h == 0`).
     pub static fun hashSuffixBytes(_ h: u64, _ bytes: Span<u8>) -> u64
-    spec {
-        effects no_alloc, no_recursion
-    } {
-        var acc: u64 = h != 0 ? h : 14_695_981_039_346_656_037
-        for i in 0..bytes.count {
-            acc = (acc ^ (bytes[i] as u64)) *% 1_099_511_628_211
-        }
-        acc
+    spec { effects no_alloc, no_recursion } {
+        TokHash.fnv64Continue(h != 0 ? h : TokHash.basis64, bytes, off: 0, len: bytes.count)
     }
 
     private static fun hashOwnerPrefix(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32) -> u64 {
-        var h: u64 = 14_695_981_039_346_656_037
         if ownerToken != 0xFFFF_FFFF && (ownerToken as usize) < tokens.count {
-            let ot: u64 = tokens[ownerToken as usize]
-            let oo: usize = tokenOffset(ot)
-            let ol: usize = tokenLength(ot)
-            for i in 0..ol {
-                if oo +% i < src.count {
-                    h = (h ^ (src[oo +% i] as u64)) *% 1_099_511_628_211
-                }
-            }
-            h = (h ^ 0x2E) *% 1_099_511_628_211
+            return TokHash.fnv64Mix(TokHash.fnv64TokenAt(src, tokens, ownerToken), 0x2E)
         }
-        h
+        TokHash.basis64
     }
 
     /// Computes the qualified hash for `Owner.fromArrayLiteral` or `Owner.fromIntegerLiteral`.
@@ -51,7 +37,7 @@ pub struct LlvmSynthTok {
     /// Returns the synthetic initializer token for `litKind` (`0=integerLiteral`, `1=arrayLiteral`, `2=booleanLiteral`).
     pub static fun initLiteralSynthTokByKind(litKind: u32) -> u32 {
         let label: Span<u8> = litKind == 1 ? b"arrayLiteral" : (litKind == 2 ? b"booleanLiteral" : b"integerLiteral")
-        let h: u64 = LlvmSynthTok.hashSuffixBytes(14_695_981_039_346_656_037 ^ 1, label)
+        let h: u64 = LlvmSynthTok.hashSuffixBytes(TokHash.basis64 ^ 1, label)
         0xFFFF_E000 | ((((h ^ (h >> 32)) ^ (h >> 16)) & 0x0FFF) as u32)
     }
 

@@ -158,7 +158,7 @@ pub struct MLDSARing: Sendable {
             let vz8 = Simd8<u32>.splat(zetaU)
             var j: usize = start
             let end: usize = start +% len
-            for j < end limit 32 {
+            while j < end limit 32 {
                 let va = Simd8<u32>.load(u, off +% j)
                 let vb = Simd8<u32>.load(u, off +% j +% len)
                 let vt: Simd8<u32> = MLDSARing.montMul8(vz8, vb)
@@ -171,7 +171,7 @@ pub struct MLDSARing: Sendable {
         let vz = Simd4<u32>.splat(zetaU)
         var j: usize = start
         let end: usize = start +% len
-        for j < end limit 64 {
+        while j < end limit 64 {
             let va: Simd4<u32> = Simd4<u32>.load(u, at: off +% j)
             let vb: Simd4<u32> = Simd4<u32>.load(u, at: off +% j +% len)
             let vt: Simd4<u32> = MLDSARing.montMul4(vz, vb)
@@ -193,7 +193,7 @@ pub struct MLDSARing: Sendable {
         var len: usize = 128
         for _ in 0..6 invariant len >= 4 && len <= 128 {
             var start: usize = 0
-            for start < 256 limit 64 invariant start <= 256 {
+            while start < 256 limit 64 invariant start <= 256 {
                 k += 1
                 MLDSARing.nttVecLayer(&u, off: off, len: len, start: start, zetaU: zetas[k & 255] as u32)
                 start += len * 2
@@ -203,7 +203,7 @@ pub struct MLDSARing: Sendable {
         // Final two narrow stages (len = 2, 1)
         for _ in 0..2 invariant len >= 1 && len <= 2 {
             var start: usize = 0
-            for start < 256 limit 128 invariant start <= 256 {
+            while start < 256 limit 128 invariant start <= 256 {
                 k += 1
                 let zeta = zetas[k & 255] as i64
                 for j in start..(start + len) {
@@ -223,7 +223,7 @@ pub struct MLDSARing: Sendable {
             let vz8 = Simd8<u32>.splat(negZetaU)
             var j: usize = start
             let end: usize = start +% len
-            for j < end limit 32 {
+            while j < end limit 32 {
                 let va = Simd8<u32>.load(u, off +% j)
                 let vb = Simd8<u32>.load(u, off +% j +% len)
                 (va +% vb).store(&u, off +% j)
@@ -235,7 +235,7 @@ pub struct MLDSARing: Sendable {
         let vz = Simd4<u32>.splat(negZetaU)
         var j: usize = start
         let end: usize = start +% len
-        for j < end limit 64 {
+        while j < end limit 64 {
             let va: Simd4<u32> = Simd4<u32>.load(u, at: off +% j)
             let vb: Simd4<u32> = Simd4<u32>.load(u, at: off +% j +% len)
             (va +% vb).store(&u, at: off +% j)
@@ -256,7 +256,7 @@ pub struct MLDSARing: Sendable {
         // First two narrow stages (len = 1, 2)
         for _ in 0..2 invariant len >= 1 && len <= 2 {
             var start: usize = 0
-            for start < 256 limit 128 invariant start <= 256 {
+            while start < 256 limit 128 invariant start <= 256 {
                 k -= 1
                 let zeta: i64 = 0 -% (zetas[k & 255] as i64)
                 for j in start..(start + len) {
@@ -271,7 +271,7 @@ pub struct MLDSARing: Sendable {
         var u: Span<u32> = unsafe { Span(a.ptr as *u32, count: a.count) }
         for _ in 0..6 invariant len >= 4 && len <= 128 {
             var start: usize = 0
-            for start < 256 limit 64 invariant start <= 256 {
+            while start < 256 limit 64 invariant start <= 256 {
                 k -= 1
                 let negZ = (0 -% zetas[k & 255]) as u32
                 MLDSARing.invNttVecLayer(&u, off: off, len: len, start: start, negZetaU: negZ)

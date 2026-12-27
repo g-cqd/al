@@ -334,7 +334,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
             pos = need
             bufLen = 0
         }
-        for pos + 128 <= count limit count - pos invariant pos <= count && bufLen < 128 {
+        while pos + 128 <= count limit count - pos invariant pos <= count && bufLen < 128 {
             SHA512.compressBlock(&h, data, at: pos, k)
             pos += 128
         }

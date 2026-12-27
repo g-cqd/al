@@ -12,9 +12,11 @@ use compiler.driver.al_fs
 use compiler.driver.al_pipeline
 use compiler.driver.al_pipeline_cache
 
-native fun unlink(_ path: Str) -> i32
-native fun rename(_ oldPath: Str, _ newPath: Str) -> i32
-native fun utimes(_ path: Str, _ times: Str) -> i32
+extern "C" {
+    fun unlink(_ path: Str) -> i32
+    fun rename(_ oldPath: Str, _ newPath: Str) -> i32
+    fun utimes(_ path: Str, _ times: Str) -> i32
+}
 
 fun spanContains(_ hay: Span<u8>, hayLen: usize, _ needle: Span<u8>) -> bool {
     if needle.count == 0 || needle.count > hayLen || hayLen > hay.count { return false }

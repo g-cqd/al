@@ -199,7 +199,7 @@ pub struct RFC3339: Sendable {
         if source[position] == '.' {
             position += 1
             let fractionStart: usize = position
-            for position < length && source[position] >= '0' && source[position] <= '9' invariant position >= 20 && position <= length limit length - position {
+            while position < length && source[position] >= '0' && source[position] <= '9' invariant position >= 20 && position <= length limit length - position {
                 position += 1
             }
             if position == fractionStart {

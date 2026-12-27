@@ -91,7 +91,7 @@ pub struct HKDFSHA256: Sendable {
         var produced: usize = 0
         var counter: u8 = 1
 
-        for produced < outputLength && counter <= 8 limit 8 {
+        while produced < outputLength && counter <= 8 limit 8 {
             HKDFSHA256.expandBlock(
                 pseudorandomKey, pseudorandomKeyLength: pseudorandomKeyLength, previousBlock, hasPrevious: counter > 1,
                 info, infoLength: infoLength, counter: counter, &currentBlock

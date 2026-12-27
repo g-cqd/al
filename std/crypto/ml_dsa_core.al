@@ -69,7 +69,7 @@ pub struct MLDSACore: Sendable {
     spec { effects no_alloc, no_recursion; requires rho.count >= 32 && k <= 8 && l <= 7 && matA.count >= k * l * 256 } {
         var idx: usize = 0
         let total: usize = k * l
-        for idx + 2 <= total limit 56 invariant idx <= total {
+        while idx + 2 <= total limit 56 invariant idx <= total {
             let i0: usize = idx / l
             let j0: usize = idx % l
             let i1: usize = (idx + 1) / l
@@ -121,7 +121,7 @@ pub struct MLDSACore: Sendable {
             let rowOff: usize = i * 256
             for n in 0..256 { outVec[rowOff + n] = 0 }
             var j: usize = 0
-            for j + 2 <= l limit 4 invariant j <= l {
+            while j + 2 <= l limit 4 invariant j <= l {
                 MLDSASample.rejNTTPoly2x(
                     rho,
                     colJ0: j as u8, rowI0: i as u8, off0: 0,
@@ -330,7 +330,7 @@ pub struct MLDSACore: Sendable {
         for i in 0..k {
             for n in 0..256 { rowAcc[n] = 0 }
             var j: usize = 0
-            for j + 2 <= l limit 4 invariant j <= l {
+            while j + 2 <= l limit 4 invariant j <= l {
                 MLDSASample.rejNTTPoly2x(
                     pk[0..32],
                     colJ0: j as u8, rowI0: i as u8, off0: 0,

@@ -193,7 +193,7 @@ pub struct SymbolSearch: Sendable {
         tails[0] = 1
         tails[1] = 0
         var qHead: usize = 0
-        for qHead < tails[0] invariant qHead <= 512 limit 512 -% qHead {
+        while qHead < tails[0] invariant qHead <= 512 limit 512 -% qHead {
             let cur: u32 = qNode[qHead]
             let depth: u32 = qDepth[qHead]
             qHead +%= 1

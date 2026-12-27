@@ -329,7 +329,7 @@ pub struct AsyncWindowOps {
     } {
         var pos: usize = 0
         var outN: usize = 0
-        for pos < src.count && outN < outSums.count limit src.count {
+        while pos < src.count && outN < outSums.count limit src.count {
             let end: usize = pos +% chunkSize < src.count ? (pos +% chunkSize) : src.count
             var acc: u64 = 0
             for k in pos..end {

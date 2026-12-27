@@ -13,7 +13,7 @@ use al.std.intrinsics.simd
 pub struct NeonKernelDispatch {
     /// ARM64 NEON kernel path (selected automatically on `arm64`).
     @inline(always)
-    pub target(neon) static fun dot4Widening(_ a: Simd4<u32>, _ b: Simd4<u32>) -> u64
+    pub @target(neon) static fun dot4Widening(_ a: Simd4<u32>, _ b: Simd4<u32>) -> u64
     spec {
         effects no_alloc, no_recursion
     } {
@@ -22,7 +22,7 @@ pub struct NeonKernelDispatch {
 
     /// Portable scalar fallback for non-NEON targets.
     @inline(always)
-    pub target(scalar) static fun dot4Widening(_ a: Simd4<u32>, _ b: Simd4<u32>) -> u64
+    pub @target(scalar) static fun dot4Widening(_ a: Simd4<u32>, _ b: Simd4<u32>) -> u64
     spec {
         effects no_alloc, no_recursion
     } {

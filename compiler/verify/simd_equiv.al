@@ -22,6 +22,8 @@ pub struct SimdEquiv {
     pub static var verdictProven: u32 spec { effects no_alloc, no_recursion } { 0 }
     pub static var verdictRefuted: u32 spec { effects no_alloc, no_recursion } { 1 }
     pub static var verdictDifferential: u32 spec { effects no_alloc, no_recursion } { 2 }
+    /// `rep[10]` flag bit enabling Tier-2 RUP `QF_BV` `--deep` equivalence certification.
+    pub static var deepFlagBit: u32 spec { effects no_alloc, no_recursion } { 0x0004_0000 }
 
     // Canonical operation tags packed in `opEntry = (opCode << 24) | (dst << 16) | (lhs << 8) | rhs`
     pub static var opAdd: u32 spec { effects no_alloc, no_recursion } { 1 }
@@ -228,6 +230,179 @@ pub struct SimdEquiv {
             }
         }
         false
+    }
+
+    private static fun tokMatchesSlice(_ src: Span<u8>, _ tok: u64, off: usize, len: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let tl: usize = tokenLength(tok)
+        let to: usize = tokenOffset(tok)
+        if tl != len || to +% tl > src.count || off +% len > src.count { return false }
+        for i in 0..len { if src[to +% i] != src[off +% i] { return false } }
+        true
+    }
+
+    private static fun findParamSlot(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, fnNode: u32, _ tok: u64) -> u32
+    spec { effects no_alloc, no_recursion } {
+        let mOff = AstArena.nodeA(ast, fnNode) as usize
+        if mOff +% 1 >= extra.count { return 0xFF }
+        let pOff = extra[mOff] as usize
+        let pCnt = extra[mOff +% 1] as usize
+        let to: usize = tokenOffset(tok)
+        let tl: usize = tokenLength(tok)
+        for pi in 0..(pCnt <= 16 ? pCnt : 16) {
+            if pOff +% pi >= extra.count { break }
+            let pt = AstArena.nodeToken(ast, extra[pOff +% pi]) as usize
+            if pt < tokens.count && SimdEquiv.tokMatchesSlice(src, tokens[pt], off: to, len: tl) { return pi as u32 }
+        }
+        0xFE
+    }
+
+    private static fun identOpCode(_ src: Span<u8>, _ tok: u64) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if AstArena.tokenMatches(src, tok, b"fma") { return SimdEquiv.opFma }
+        if AstArena.tokenMatches(src, tok, b"splat") || AstArena.tokenMatches(src, tok, b"broadcast") { return SimdEquiv.opBroadcast }
+        if AstArena.tokenMatches(src, tok, b"fpReduce") || AstArena.tokenMatches(src, tok, b"hsum") { return SimdEquiv.opFpReduce }
+        (AstArena.tokenMatches(src, tok, b"chachaRound") || AstArena.tokenMatches(src, tok, b"aesRound")) ? SimdEquiv.opCryptoRound : 0
+    }
+
+    private static fun opCodeForTok(_ src: Span<u8>, _ tok: u64) -> u32
+    spec { effects no_alloc, no_recursion } {
+        switch tokenKind(tok) {
+            case 52, 57, 60 { SimdEquiv.opAdd }
+            case 53, 58, 61 { SimdEquiv.opSub }
+            case 54, 59, 62 { SimdEquiv.opMul }
+            case 69 { SimdEquiv.opXor }
+            case 65 { SimdEquiv.opAnd }
+            case 67 { SimdEquiv.opOr }
+            case 25 { SimdEquiv.identOpCode(src, tok) }
+            default { 0 }
+        }
+    }
+
+    private static fun bodyTokenEnd(_ tokens: Span<u64>, openTok: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        if openTok >= tokens.count || tokenKind(tokens[openTok]) != 33 { return openTok }
+        var depth: u32 = 1
+        var i: usize = openTok +% 1
+        for _step in 0..1024 {
+            if i >= tokens.count || depth == 0 { break }
+            let k: u8 = tokenKind(tokens[i])
+            if k == 33 { depth +%= 1 }
+            else if k == 34 { depth -%= 1 }
+            i +%= 1
+        }
+        i
+    }
+
+    /// Extracts canonical operation words from `fnNode`'s body for Tier-1 / Tier-2 equivalence checks.
+    pub static fun extractOpsFromFn(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        fnNode: u32, opsOut: inout Span<u32>
+    ) -> usize
+    spec { effects no_alloc, no_recursion } {
+        let bodyNode: u32 = AstArena.nodeB(ast, fnNode)
+        if bodyNode == 0 { return 0 }
+        let bTok = AstArena.nodeToken(ast, bodyNode) as usize
+        let endTok: usize = SimdEquiv.bodyTokenEnd(tokens, openTok: bTok)
+        var cnt: usize = 0
+        var ti: usize = bTok +% 1
+        for _step in 0..1024 {
+            if ti >= endTok || cnt >= opsOut.count { break }
+            let op: u32 = SimdEquiv.opCodeForTok(src, tokens[ti])
+            if op != 0 {
+                let lhs: u32 = (op <= SimdEquiv.opOr && ti > bTok +% 1) ? SimdEquiv.findParamSlot(src, tokens, ast, extra, fnNode: fnNode, tokens[ti -% 1]) : 0
+                let rhs: u32 = (op <= SimdEquiv.opOr && ti +% 1 < endTok) ? SimdEquiv.findParamSlot(src, tokens, ast, extra, fnNode: fnNode, tokens[ti +% 1]) : 1
+                opsOut[cnt] = SimdEquiv.packOp(opCode: op, dst: (cnt +% 16) as u32, lhs: lhs, rhs: rhs)
+                cnt +%= 1
+            }
+            ti +%= 1
+        }
+        cnt
+    }
+
+    private static fun findSiblingFn(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        moduleRoot: u32, nameOff: usize, nameLen: usize
+    ) -> u32
+    spec { effects no_alloc, no_recursion } {
+        let dOff = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
+        for i in 0..(dCnt <= 256 ? dCnt : 256) {
+            if dOff +% i >= extra.count { break }
+            let d: u32 = extra[dOff +% i]
+            let dk: u32 = AstArena.nodeKind(ast, d)
+            if dk == AstKind.funDeclaration {
+                let nt = AstArena.nodeToken(ast, d) as usize
+                if nt < tokens.count && SimdEquiv.tokMatchesSlice(src, tokens[nt], off: nameOff, len: nameLen) { return d }
+            }
+        }
+        0
+    }
+
+    private static fun verifyDeepBitwiseOps(_ scOps: Span<u32>, _ smOps: Span<u32>, count: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        for k in 0..count {
+            let sop: u32 = (scOps[k] >> 24) & 0xFF
+            let vop: u32 = (smOps[k] >> 24) & 0xFF
+            if SimdEquiv.isBitwiseOp(sop) && SimdEquiv.verifyTier2BitBlastRup(scalarOp: sop, simdOp: vop, bitWidth: 64) != SimdEquiv.verdictProven {
+                return false
+            }
+        }
+        true
+    }
+
+    private static fun recordEquivErr(fnTok: u32, rep: inout Span<u32>) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if rep.count >= 10 && rep[9] == 0 {
+            rep[8] = fnTok
+            rep[9] = 201
+        }
+        1
+    }
+
+    private static fun verifyOneEquivFn(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        moduleRoot: u32, fnNode: u32, deepMode: bool, rep: inout Span<u32>
+    ) -> u32
+    spec { effects no_alloc, no_recursion } {
+        var eqSpan = Span<usize>(stack: 2)
+        if !SimdEquiv.parseEquivTarget(src, tokens, ast, fnNode: fnNode, &eqSpan) { return 0 }
+        let fnTok: u32 = AstArena.nodeToken(ast, fnNode)
+        let sibling: u32 = SimdEquiv.findSiblingFn(src, tokens, ast, extra, moduleRoot: moduleRoot, nameOff: eqSpan[0], nameLen: eqSpan[1])
+        if sibling == 0 { return SimdEquiv.recordEquivErr(fnTok: fnTok, &rep) }
+        var scOps = Span<u32>(stack: 32)
+        var smOps = Span<u32>(stack: 32)
+        let scN: usize = SimdEquiv.extractOpsFromFn(src, tokens, ast, extra, fnNode: sibling, &scOps)
+        let smN: usize = SimdEquiv.extractOpsFromFn(src, tokens, ast, extra, fnNode: fnNode, &smOps)
+        var verdict: u32 = SimdEquiv.verifyTier1LaneWise(scOps, scalarCount: scN, smOps, simdCount: smN, lanes: 4)
+        if verdict == SimdEquiv.verdictProven && deepMode && !SimdEquiv.verifyDeepBitwiseOps(scOps, smOps, count: scN) {
+            verdict = SimdEquiv.verdictRefuted
+        }
+        if verdict == SimdEquiv.verdictProven {
+            if rep.count >= 4 { rep[3] +%= 1 }
+            return 0
+        }
+        verdict == SimdEquiv.verdictDifferential ? 0 : SimdEquiv.recordEquivErr(fnTok: fnTok, &rep)
+    }
+
+    /// Verifies every function carrying `spec { equiv(scalarName) }` in `moduleRoot`.
+    /// Fails closed (`> 0` errors + `rep[9] = 201`) when Tier-1 / Tier-2 (`deepMode`) refutes equivalence!
+    pub static fun verifyModuleEquiv(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        moduleRoot: u32, deepMode: bool, rep: inout Span<u32>
+    ) -> u32
+    spec { effects no_alloc, no_recursion } {
+        var errs: u32 = 0
+        let dOff = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
+        for i in 0..(dCnt <= 256 ? dCnt : 256) {
+            if dOff +% i >= extra.count { break }
+            let d: u32 = extra[dOff +% i]
+            if AstArena.nodeKind(ast, d) == AstKind.funDeclaration {
+                errs +%= SimdEquiv.verifyOneEquivFn(src, tokens, ast, extra, moduleRoot: moduleRoot, fnNode: d, deepMode: deepMode, &rep)
+            }
+        }
+        errs
     }
 }
 

@@ -47,7 +47,7 @@ pub struct HPACK: Sendable {
         var accumulator: u64 = first
         var shift: u32 = 0
         var position: usize = offset +% 1
-        for position < limit && shift <= 28
+        while position < limit && shift <= 28
         invariant position >= offset && position <= limit
         limit (limit -% position) +% 1 {
             let b: u8 = buffer[position]
@@ -90,7 +90,7 @@ pub struct HPACK: Sendable {
         out[offset] = highFlags | mask
         var remaining: u64 = value -% (mask as u64)
         var written: usize = 1
-        for remaining >= 128 && written < 5
+        while remaining >= 128 && written < 5
         invariant written >= 1 && written <= 5
         limit 5 - written {
             out[offset + written] = ((remaining & 0x7F) as u8) | 0x80

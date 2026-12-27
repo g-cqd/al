@@ -165,11 +165,11 @@ pub struct CloneDetector: Sendable {
         let limit: usize = tokenCount -% windowLen +% 1
         var found: usize = 0
         var i: usize = 0
-        for i < limit invariant i <= limit && found <= outFindings.count limit (limit -% i) +% 1 {
+        while i < limit invariant i <= limit && found <= outFindings.count limit (limit -% i) +% 1 {
             let hExactA: u64 = CloneDetector.hashWindow(hashes, start: i, windowLen: windowLen)
             let hKindA: u64 = CloneDetector.hashKindsWindow(kinds, start: i, windowLen: windowLen)
             var j: usize = i +% windowLen
-            for j < limit invariant j <= limit && found <= outFindings.count limit (limit -% j) +% 1 {
+            while j < limit invariant j <= limit && found <= outFindings.count limit (limit -% j) +% 1 {
                 if found >= outFindings.count {
                     return found
                 }

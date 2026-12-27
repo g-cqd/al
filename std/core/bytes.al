@@ -60,7 +60,7 @@ pub struct Bytes: Sendable {
         ensures result >= position && result <= position + count
     } {
         var i: usize = position
-        for i < position + count invariant i >= position && i <= position + count limit position + count - i {
+        while i < position + count invariant i >= position && i <= position + count limit position + count - i {
             if buf[i] == needle {
                 return i
             }
@@ -84,7 +84,7 @@ pub struct Bytes: Sendable {
         ensures result <= n
     } {
         var i: usize = 0
-        for i + 32 <= n invariant i <= n limit n - i + 1 {
+        while i + 32 <= n invariant i <= n limit n - i + 1 {
             let w0: u64 = Endian.loadLE64(source, at: start + i)
             let w1: u64 = Endian.loadLE64(source, at: start + i + 8)
             let w2: u64 = Endian.loadLE64(source, at: start + i + 16)
@@ -95,7 +95,7 @@ pub struct Bytes: Sendable {
             let _d: usize = Endian.storeLE64(&destination, at: position + i + 24, w3)
             i += 32
         }
-        for i + 8 <= n invariant i <= n limit n - i + 1 {
+        while i + 8 <= n invariant i <= n limit n - i + 1 {
             let word: u64 = Endian.loadLE64(source, at: start + i)
             let _next: usize = Endian.storeLE64(&destination, at: position + i, word)
             i += 8
@@ -124,7 +124,7 @@ pub struct Bytes: Sendable {
             n = destination.count - position
         }
         var i: usize = Bytes.copyWords(source, from: start, &destination, at: position, count: n)
-        for i < n invariant i <= n && start + n <= source.count && position + n <= destination.count limit n - i + 1 {
+        while i < n invariant i <= n && start + n <= source.count && position + n <= destination.count limit n - i + 1 {
             destination[position + i] = source[start + i]
             i += 1
         }

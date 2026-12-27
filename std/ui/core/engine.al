@@ -64,7 +64,7 @@ pub struct UISceneLayout: Sendable {
         var cur: u32 = off
         var prevCP: u32 = 0
         var advSum: f32 = 0.0
-        for cur < lim limit 256 {
+        while cur < lim limit 256 {
             let dec: UTF8Scalar = UTF8Decoder.nextRaw(tBuf, cur, lim)
             if dec.byteLength == 0 {
                 break
@@ -125,7 +125,7 @@ pub struct UISceneLayout: Sendable {
         var maxH: f32 = 0.0
         var visible: u32 = 0
         var child: u32 = UISceneStore.loadU32(header, idx, UIColumn.firstChild)
-        for child != 0xFFFF_FFFF limit 65_536 {
+        while child != 0xFFFF_FFFF limit 65_536 {
             if !UISceneLayout.isHidden(header, child) {
                 let cw: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, child, UIColumn.measuredWidth))
                 let ch: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, child, UIColumn.measuredHeight))
@@ -154,7 +154,7 @@ pub struct UISceneLayout: Sendable {
         var totalFlex: f32 = 0.0
         var vis: u32 = 0
         var c: u32 = UISceneStore.loadU32(header, idx, UIColumn.firstChild)
-        for c != 0xFFFF_FFFF limit 65_536 {
+        while c != 0xFFFF_FFFF limit 65_536 {
             if !UISceneLayout.isHidden(header, c) {
                 let fw: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, c, UIColumn.flexWeight))
                 let mainCol: u64 = horizontal ? UIColumn.measuredWidth : UIColumn.measuredHeight
@@ -212,7 +212,7 @@ pub struct UISceneLayout: Sendable {
         let params = Rect(x: room, y: crossRoom, width: slack, height: totals.height)
         var cursor: f32 = 0.0
         var c: u32 = UISceneStore.loadU32(header, idx, UIColumn.firstChild)
-        for c != 0xFFFF_FFFF limit 65_536 {
+        while c != 0xFFFF_FFFF limit 65_536 {
             if !UISceneLayout.isHidden(header, c) {
                 let mainExt: f32 = UISceneLayout.placeChild(
                     header, c, inner: inner, cursor: cursor, params: params, align: align, horizontal: horizontal
@@ -230,7 +230,7 @@ pub struct UISceneLayout: Sendable {
     spec { effects unsafe } {
         let align: u32 = UISceneStore.loadU32(header, idx, UIColumn.alignment)
         var c: u32 = UISceneStore.loadU32(header, idx, UIColumn.firstChild)
-        for c != 0xFFFF_FFFF limit 65_536 {
+        while c != 0xFFFF_FFFF limit 65_536 {
             if !UISceneLayout.isHidden(header, c) {
                 let mw: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, c, UIColumn.measuredWidth))
                 let mh: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, c, UIColumn.measuredHeight))
@@ -340,7 +340,7 @@ pub struct UISceneLayout: Sendable {
     private static fun markChildrenDirty(_ header: u64, _ idx: u32, dirtyBits: inout Span<u64>)
     spec { effects unsafe } {
         var c: u32 = UISceneStore.loadU32(header, idx, UIColumn.firstChild)
-        for c != 0xFFFF_FFFF limit 65_536 {
+        while c != 0xFFFF_FFFF limit 65_536 {
             UISceneLayout.markDirty(&dirtyBits, at: c)
             let next: u32 = UISceneStore.loadU32(header, c, UIColumn.nextSibling)
             if next <= c && next != 0xFFFF_FFFF { break }
@@ -413,7 +413,7 @@ pub struct UIScenePlacer: Sendable {
         let off: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, idx, UIColumn.scrollOffset))
         var cursor: f32 = 0.0 - off
         var c: u32 = UISceneStore.loadU32(header, idx, UIColumn.firstChild)
-        for c != 0xFFFF_FFFF limit 65_536 {
+        while c != 0xFFFF_FFFF limit 65_536 {
             if !UISceneLayout.isHidden(header, c) {
                 let ch: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, c, UIColumn.measuredHeight))
                 UISceneStore.storeF32(header, c, UIColumn.frameX, inner.x)

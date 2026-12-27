@@ -48,7 +48,7 @@ pub struct ChunkedCodec: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        for p < limit && (source[p] == ' ' || source[p] == '\t') invariant p >= start && p <= limit limit (limit -% p) +% 1 {
+        while p < limit && (source[p] == ' ' || source[p] == '\t') invariant p >= start && p <= limit limit (limit -% p) +% 1 {
             p +%= 1
         }
         p
@@ -61,7 +61,7 @@ pub struct ChunkedCodec: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        for p < limit && ChunkedCodec.isTokenByte(source[p]) invariant p >= start && p <= limit limit (limit -% p) +% 1 {
+        while p < limit && ChunkedCodec.isTokenByte(source[p]) invariant p >= start && p <= limit limit (limit -% p) +% 1 {
             p +%= 1
         }
         p
@@ -88,7 +88,7 @@ pub struct ChunkedCodec: Sendable {
         ensures result > start && result <= limit +% 1
     } {
         var p: usize = start +% 1
-        for p < limit invariant p > start && p <= limit limit (limit -% p) +% 1 {
+        while p < limit invariant p > start && p <= limit limit (limit -% p) +% 1 {
             let c: u8 = source[p]
             if c == '"' {
                 return p +% 1
@@ -139,7 +139,7 @@ pub struct ChunkedCodec: Sendable {
         ensures result >= start && result <= limit +% 1
     } {
         var position: usize = start
-        for position < limit invariant position >= start && position <= limit limit (limit -% position) +% 1 {
+        while position < limit invariant position >= start && position <= limit limit (limit -% position) +% 1 {
             if source[position] == '\r' {
                 return position
             }
@@ -188,7 +188,7 @@ pub struct ChunkedCodec: Sendable {
             return false
         }
         var p: usize = nameEnd +% 1
-        for p < end invariant p > nameEnd && p <= end limit (end -% p) +% 1 {
+        while p < end invariant p > nameEnd && p <= end limit (end -% p) +% 1 {
             let c: u8 = source[p]
             if !(c == '\t' || (c >= ' ' && c <= '~') || c >= 0x80) {
                 return false
@@ -205,7 +205,7 @@ pub struct ChunkedCodec: Sendable {
         requires start < limit && limit <= source.count && limit <= 1_000_000
     } {
         var e: usize = start
-        for e < limit && source[e] != '\r' invariant e >= start && e <= limit limit (limit -% e) +% 1 {
+        while e < limit && source[e] != '\r' invariant e >= start && e <= limit limit (limit -% e) +% 1 {
             if source[e] == '\n' {
                 return ((HTTPError.invalidChunk as u64) << 32) | (start as u64)
             }
@@ -297,7 +297,7 @@ pub struct ChunkedCodec: Sendable {
         var position: usize = start
         var accumulator: u64 = 0
         var digits: u32 = 0
-        for position < limit
+        while position < limit
         invariant position >= start && position <= limit
         limit (limit -% position) +% 1 {
             let b: u8 = source[position]
@@ -390,7 +390,7 @@ pub struct ChunkedCodec: Sendable {
         var sizeBox = Span<u64>(stack: 1)
         var nextOffsetBox = Span<u64>(stack: 1)
 
-        for position < n
+        while position < n
         invariant position <= n && lengthOutput <= 1_000_000
         limit (n -% position) +% 1 {
             let resultCode: u32 = ChunkedCodec.parseChunkSize(source, from: position, limit: n, &sizeBox, &nextOffsetBox)

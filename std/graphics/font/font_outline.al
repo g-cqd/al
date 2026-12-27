@@ -58,7 +58,7 @@ pub struct TrueTypeOutline: Sendable {
         var flags: *u8 = flBuf
         var off: u64 = startOffset
         var pIdx: u32 = 0
-        for pIdx < nPts limit 16_384 {
+        while pIdx < nPts limit 16_384 {
             let flag: u32 = BigEndian.readU8(buf, len, off)
             off +%= 1
             flags[pIdx as u64] = flag as u8
@@ -67,7 +67,7 @@ pub struct TrueTypeOutline: Sendable {
                 let rep: u32 = BigEndian.readU8(buf, len, off)
                 off +%= 1
                 var r: u32 = 0
-                for r < rep && pIdx < nPts limit 256 {
+                while r < rep && pIdx < nPts limit 256 {
                     flags[pIdx as u64] = flag as u8
                     pIdx += 1
                     r += 1

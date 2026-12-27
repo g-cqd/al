@@ -82,7 +82,7 @@ pub struct ReplayWindow: Sendable {
                 }
             } else {
                 var step: u64 = 1
-                for step <= diff limit 32 invariant step >= 1 {
+                while step <= diff limit 32 invariant step >= 1 {
                     let clrIdx = ((prevBlock +% step) & 31) as usize
                     state[clrIdx] = 0
                     step += 1

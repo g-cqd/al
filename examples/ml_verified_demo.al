@@ -16,7 +16,7 @@ use al.std.ml.low_prec_fp
 use al.std.ml.quant_types
 use al.std.ml.sampling_spec
 
-native fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
+extern "C" fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
 
 fun printLine(_ s: Str, len: usize) {
     let _w: i64 = write(1, s, len)

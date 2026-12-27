@@ -91,10 +91,10 @@ pub enum Big66: CaseIterable {
 
 /// Exercises distinct-arity overloaded `target(neon|scalar)` struct methods.
 pub struct OverloadedTargetKernel {
-    pub target(neon) static fun combine(_ a: u64) -> u64 { a *% 2 }
-    pub target(scalar) static fun combine(_ a: u64) -> u64 { a *% 2 }
-    pub target(neon) static fun combine(_ a: u64, _ b: u64) -> u64 { a +% b }
-    pub target(scalar) static fun combine(_ a: u64, _ b: u64) -> u64 { a +% b }
+    pub @target(neon) static fun combine(_ a: u64) -> u64 { a *% 2 }
+    pub @target(scalar) static fun combine(_ a: u64) -> u64 { a *% 2 }
+    pub @target(neon) static fun combine(_ a: u64, _ b: u64) -> u64 { a +% b }
+    pub @target(scalar) static fun combine(_ a: u64, _ b: u64) -> u64 { a +% b }
 }
 
 /// Exercises `@unroll` safety with `else { break }`, `else { continue }`, and `switch { case ... { break } }`.

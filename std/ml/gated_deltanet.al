@@ -133,14 +133,14 @@ pub struct GatedDeltaNet: Sendable {
         let vRet8: Simd8<f32> = Simd8<f32>.splat(retention)
         var vProj8: Simd8<f32> = Simd8<f32>.splat(0.0)
         var c: usize = 0
-        for c +% 8 <= kd limit 512 {
+        while c +% 8 <= kd limit 512 {
             let vs: Simd8<f32> = Simd8<f32>.load(state, start +% c) * vRet8
             vs.store(&state, start +% c)
             vProj8 = vs.fma(Simd8<f32>.load(kSlice, c), vProj8)
             c +%= 8
         }
         var projected: f32 = vProj8.reduceAdd()
-        for c < kd limit 8 {
+        while c < kd limit 8 {
             let sv: f32 = state[start +% c] * retention
             state[start +% c] = sv
             projected = Math.fma32(sv, kSlice[c], projected)
@@ -150,7 +150,7 @@ pub struct GatedDeltaNet: Sendable {
         let vCorr8: Simd8<f32> = Simd8<f32>.splat(corr)
         var vRead8: Simd8<f32> = Simd8<f32>.splat(0.0)
         c = 0
-        for c +% 8 <= kd limit 512 {
+        while c +% 8 <= kd limit 512 {
             let vk: Simd8<f32> = Simd8<f32>.load(kSlice, c)
             let vq: Simd8<f32> = Simd8<f32>.load(qSlice, c)
             let vsNew: Simd8<f32> = vk.fma(vCorr8, Simd8<f32>.load(state, start +% c))
@@ -159,7 +159,7 @@ pub struct GatedDeltaNet: Sendable {
             c +%= 8
         }
         var readOut: f32 = vRead8.reduceAdd()
-        for c < kd limit 8 {
+        while c < kd limit 8 {
             let svNew: f32 = Math.fma32(kSlice[c], corr, state[start +% c])
             state[start +% c] = svNew
             readOut = Math.fma32(svNew, qSlice[c], readOut)

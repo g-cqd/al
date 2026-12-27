@@ -13,6 +13,51 @@ use al.std.net.quic.quic
 use al.std.net.quic.quic_stream
 use al.std.net.tls.tls13
 
+/// RFC 9000 §17.3 1-byte QUIC v1 Short-Header (`1-RTT`) flags (`@packed(be)` zero-UB RUP-verified codec).
+@packed(be)
+pub struct QUICShortHeaderFlags: Sendable {
+    /// Header Form bit (`0` = Short Header `1-RTT`).
+    @bits(1) pub let headerForm: u8
+    /// Fixed Bit (must be `1` per RFC 9000 §17.3).
+    @bits(1) pub let fixedBit: u8
+    /// Latency Spin Bit.
+    @bits(1) pub let spinBit: u8
+    /// Reserved Bits (must be `0` after header-protection removal).
+    @bits(2) pub let reservedBits: u8
+    /// Key Phase Bit (`0` or `1`).
+    @bits(1) pub let keyPhase: u8
+    /// Packet Number Length minus 1 (`0..3` -> `1..4` bytes).
+    @bits(2) pub let pnLengthMinus1: u8
+}
+
+/// RFC 9000 §17.2 5-byte QUIC v1 Long-Header fixed prefix (`@packed(be)` zero-UB RUP-verified codec).
+@packed(be)
+pub struct QUICLongHeaderPrefix: Sendable {
+    /// Header Form bit (`1` = Long Header).
+    @bits(1) pub let headerForm: u8
+    /// Fixed Bit (must be `1`).
+    @bits(1) pub let fixedBit: u8
+    /// Long Packet Type (`0`=Initial, `1`=0-RTT, `2`=Handshake, `3`=Retry).
+    @bits(2) pub let packetType: u8
+    /// Type-specific bits (reserved + packet number length).
+    @bits(4) pub let typeSpecific: u8
+    /// 32-bit big-endian QUIC version (`0x0000_0001` for RFC 9000 v1).
+    pub let version: u32
+}
+
+/// RFC 9000 §17.1 4-byte big-endian wire packet number (`@packed(be)` zero-UB RUP-verified codec).
+@packed(be)
+pub struct QUICPacketNumber32: Sendable {
+    /// 32-bit big-endian truncated packet number.
+    pub let value: u32
+}
+
+#assert(reflect.sizeOf(QUICShortHeaderFlags) == 1)
+#assert(reflect.layout(QUICShortHeaderFlags).bits == 8)
+#assert(reflect.sizeOf(QUICLongHeaderPrefix) == 5)
+#assert(reflect.layout(QUICLongHeaderPrefix).bits == 40)
+#assert(reflect.sizeOf(QUICPacketNumber32) == 4)
+
 /// Outcome of unprotecting & authenticating a QUIC v1 Short-Header (`1-RTT`) or Initial packet.
 pub struct QUICPacketOpenResult: Sendable {
     /// `true` when header protection removal and AEAD opening succeeded.
@@ -131,15 +176,15 @@ pub struct QUICPacket: Sendable {
         }
         // First byte: Short Header (0), Fixed Bit (1), Spin (0), Reserved (00), Key Phase (0), PN Len = 4 bytes (11) -> 0x43
         let hdrLen: usize = 1 +% dcidLen +% 4
-        outPacket[0] = 0x43
+        var firstBuf = Span<u8>(stack: 1)
+        QUICShortHeaderFlags(headerForm: 0, fixedBit: 1, spinBit: 0, reservedBits: 0, keyPhase: 0, pnLengthMinus1: 3).encode(&firstBuf)
+        outPacket[0] = firstBuf[0]
         for i in 0..dcidLen {
             outPacket[1 +% i] = dcid[i]
         }
         let pnOff: usize = 1 +% dcidLen
-        outPacket[pnOff] = ((packetNumber >> 24) & 0xFF) as u8
-        outPacket[pnOff + 1] = ((packetNumber >> 16) & 0xFF) as u8
-        outPacket[pnOff + 2] = ((packetNumber >> 8) & 0xFF) as u8
-        outPacket[pnOff + 3] = (packetNumber & 0xFF) as u8
+        var pnSlice: Span<u8> = outPacket[pnOff..(pnOff +% 4)]
+        QUICPacketNumber32(value: packetNumber as u32).encode(&pnSlice)
 
         var aad = Span<u8>(stack: 25)
         var nonce = Span<u8>(stack: 12)
@@ -266,10 +311,12 @@ pub struct QUICPacket: Sendable {
         QUICPacket.headerProtectionMask(hpKey16, sample, &mask)
 
         let clearFirst: u8 = packet[0] ^ (mask[0] & 0x1F)
-        let pnLen: usize = ((clearFirst & 0x03) as usize) +% 1
-        let keyPhase: u8 = (clearFirst >> 2) & 1
+        var clearBuf = Span<u8>(stack: 1)
+        clearBuf[0] = clearFirst
+        let flags: QUICShortHeaderFlags = QUICShortHeaderFlags.decode(clearBuf)
+        let pnLen: usize = (flags.pnLengthMinus1 as usize) +% 1
         let hdrLen: usize = pnOff +% pnLen
-        if (clearFirst & 0x18) != 0 || keyPhase != (expectedKeyPhase & 1) || packetLen < hdrLen +% 16 {
+        if flags.reservedBits != 0 || flags.keyPhase != (expectedKeyPhase & 1) || packetLen < hdrLen +% 16 {
             return QUICPacketOpenResult(ok: false, packetNumber: 0, payloadLength: 0)
         }
 
@@ -371,6 +418,12 @@ test "QUICPacket matches official RFC 9001 Appendix A.1 Initial keys & protects/
     pkt[pLen - 1] ^= 1
     let badOpen: QUICPacketOpenResult = QUICPacket.unprotectShortPacket(cKey, cIv, cHp, dcidLen: 8, pkt, packetLen: pLen, &decPayload)
 
+    // Verify @packed(be) QUICLongHeaderPrefix & QUICShortHeaderFlags wire codecs directly
+    var longBuf = Span<u8>(stack: 8)
+    QUICLongHeaderPrefix(headerForm: 1, fixedBit: 1, packetType: 0, typeSpecific: 3, version: 1).encode(&longBuf)
+    let longDec: QUICLongHeaderPrefix = QUICLongHeaderPrefix.decode(longBuf)
+    expect(QUICShortHeaderFlags.wireSize == 1 && QUICLongHeaderPrefix.wireSize == 5 && QUICPacketNumber32.wireSize == 4)
+    expect(longBuf[0] == 0xC3 && longBuf[4] == 1 && longDec.headerForm == 1 && longDec.fixedBit == 1 && longDec.version == 1)
     expect(keyOk && ivOk && hpOk)
     expect(opened.ok && opened.packetNumber == 42 && firstByteOk)
     expect(!badOpen.ok && decPayload[0] == 0 && atLimit == 0)

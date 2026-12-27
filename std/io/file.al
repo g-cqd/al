@@ -192,7 +192,7 @@ pub linear struct File: Releasable {
     spec { effects io.fs } {
         let wf: File = try File.createWrite(path: path)
         var sent: usize = 0
-        for sent < text.count limit 1_048_576 {
+        while sent < text.count limit 1_048_576 {
             let chunk: Span<u8> = text[sent..text.count]
             let nw: i64 = File.rawWrite(wf.fd, chunk, chunk.count)
             if nw <= 0 {

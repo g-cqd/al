@@ -14,7 +14,7 @@ use compiler.driver.al_fs
 use compiler.driver.al_llvm_link
 use compiler.driver.al_paths
 
-native fun access(_ path: Str, _ mode: i32) -> i32
+extern "C" fun access(_ path: Str, _ mode: i32) -> i32
 
 private fun hasSub(_ hay: Span<u8>, hayLen: usize, _ needle: Span<u8>) -> bool {
     if needle.count == 0 || needle.count > hayLen || hayLen > hay.count { return false }

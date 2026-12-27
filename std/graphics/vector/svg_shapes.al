@@ -61,7 +61,7 @@ pub struct SVGShapes: Sendable {
     spec { effects unsafe } {
         let c0: u32 = out.pointCount()
         var pos: u64 = start
-        for pos < end limit 2048 {
+        while pos < end limit 2048 {
             var okX = false
             var okY = false
             let x: f32 = SVGScanner.parseFloat(ptr, &pos, end: end, &okX)

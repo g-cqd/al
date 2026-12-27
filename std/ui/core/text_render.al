@@ -41,7 +41,7 @@ pub struct UITextWrap: Sendable {
         var cur: u32 = off
         var prevCP: u32 = 0
         var textW: f32 = 0.0
-        for cur < endLim limit 256 {
+        while cur < endLim limit 256 {
             let dec: UTF8Scalar = UTF8Decoder.nextRaw(style.tBuf, cur, endLim)
             if dec.byteLength == 0 {
                 break
@@ -69,7 +69,7 @@ pub struct UITextWrap: Sendable {
         var penW: f32 = 0.0
         var lastSpaceEnd: u32 = 0xFFFF_FFFF
         var lastSpaceNext: u32 = 0xFFFF_FFFF
-        for cur < endLim limit 256 {
+        while cur < endLim limit 256 {
             let dec: UTF8Scalar = UTF8Decoder.nextRaw(style.tBuf, cur, endLim)
             if dec.byteLength == 0 {
                 break
@@ -154,7 +154,7 @@ pub struct UITextRenderer: Sendable {
         let style: TextRunStyle = UITextRenderer.buildStyle(header, idx, atlasHdr: atlasHdr, opacity: 1.0)
         var pos: u32 = off
         var lines: u32 = 0
-        for pos < endLim && lines < 32 limit 32 {
+        while pos < endLim && lines < 32 limit 32 {
             let packed: u64 = UITextWrap.nextWrapBreak(style, start: pos, endLim: endLim, maxW: maxW)
             let nxt = (packed & 0xFFFF_FFFF) as u32
             lines += 1
@@ -178,7 +178,7 @@ pub struct UITextRenderer: Sendable {
         var penX: f32 = startX
         var cur: u32 = lineStart
         var prevCP: u32 = 0
-        for cur < lineEnd limit 256 {
+        while cur < lineEnd limit 256 {
             let dec: UTF8Scalar = UTF8Decoder.nextRaw(style.tBuf, cur, lineEnd)
             if dec.byteLength == 0 {
                 break
@@ -261,7 +261,7 @@ pub struct UITextRenderer: Sendable {
         }
         var pos: u32 = off
         var lineIdx: u32 = 0
-        for pos < endLim && lineIdx < 32 limit 32 {
+        while pos < endLim && lineIdx < 32 limit 32 {
             let packed: u64 = UITextWrap.nextWrapBreak(style, start: pos, endLim: endLim, maxW: innerW)
             let lEnd = (packed >> 32) as u32
             let nxt = (packed & 0xFFFF_FFFF) as u32

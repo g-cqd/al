@@ -78,11 +78,11 @@ pub struct FloatMath: Sendable {
     pub static fun scaleByPowerOfTwo(_ value: f32, exponent: i32) -> f32 {
         var result: f32 = value
         var steps: i32 = exponent > 127 ? 127 : (exponent < -127 ? -127 : exponent)
-        for steps > 0 limit 128 {
+        while steps > 0 limit 128 {
             result *= 2.0
             steps -%= 1
         }
-        for steps < 0 limit 128 {
+        while steps < 0 limit 128 {
             result *= 0.5
             steps +%= 1
         }
@@ -158,11 +158,11 @@ pub struct FloatMath: Sendable {
         }
         var m: f32 = x
         var k: i32 = 0
-        for m >= 1.41421356 limit 128 {
+        while m >= 1.41421356 limit 128 {
             m *= 0.5
             k +%= 1
         }
-        for m < 0.70710678 limit 128 {
+        while m < 0.70710678 limit 128 {
             m *= 2.0
             k -%= 1
         }

@@ -181,7 +181,7 @@ pub struct Hasher: Sendable {
     } {
         var off: usize = 0
         if (self.pendingBytes & 7) == 0 {
-            for off + 8 <= bytes.count
+            while off + 8 <= bytes.count
             invariant off <= bytes.count
             limit bytes.count - off {
                 self.absorbWord(SipHash.loadLE64(bytes, at: off))

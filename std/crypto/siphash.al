@@ -109,7 +109,7 @@ pub struct SipHash: Sendable {
     } {
         var st = SipState(k0: k0, k1: k1)
         var off: usize = 0
-        for off + 8 <= count
+        while off + 8 <= count
         invariant off <= count
         limit count - off {
             st.absorb(SipHash.loadLE64(msg, at: off), rounds: cRounds)

@@ -16,7 +16,7 @@ use al.std.ml.rope
 use al.std.ml.sampling_spec
 use al.std.ml.transformer
 
-native fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
+extern "C" fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
 
 fun printLine(_ s: Str, len: usize) {
     let _w: i64 = write(1, s, len)

@@ -43,7 +43,7 @@ pub struct Path: Sendable {
         ensures result <= len
     } {
         var n: usize = len
-        for n > 1 && path[n -% 1] == '/' limit 1_048_576 {
+        while n > 1 && path[n -% 1] == '/' limit 1_048_576 {
             n -%= 1
         }
         n
@@ -263,7 +263,7 @@ pub struct Glob: Sendable {
                 return false
             }
         }
-        for pi < patLen && pattern[pi] == '*' limit 4096 {
+        while pi < patLen && pattern[pi] == '*' limit 4096 {
             pi +%= 1
         }
         pi == patLen && ti == textLen

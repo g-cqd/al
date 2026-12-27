@@ -55,7 +55,7 @@ pub struct ObjCRuntime: Sendable {
         }
         let enc: *u8 = encodingPtr
         var i: u64 = 0
-        for i < 16 limit 16 {
+        while i < 16 limit 16 {
             let b: u8 = enc[i]
             if b == 0 {
                 return 0
@@ -75,7 +75,7 @@ pub struct ObjCRuntime: Sendable {
         let path: *u8 = pathPtr
         let pre: *u8 = prefix
         var i: u64 = 0
-        for i < prefixLen limit 128 {
+        while i < prefixLen limit 128 {
             if path[i] != pre[i] {
                 return false
             }
@@ -99,7 +99,7 @@ pub struct ObjCRuntime: Sendable {
         let path: *u8 = pathPtr
         var len: u64 = 0
         var hitNul = false
-        for len < 512 limit 512 {
+        while len < 512 limit 512 {
             if path[len] == 0 {
                 hitNul = true
                 break

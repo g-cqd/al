@@ -58,7 +58,7 @@ pub struct SExprParser: Sendable {
     spec { effects no_alloc, no_recursion; requires start + 2 <= src.count && src.count <= 1_000_000 } {
         var p: usize = start + 2
         var depth: u32 = 1
-        for p + 1 < src.count && depth > 0 invariant p <= src.count limit src.count - p + 1 {
+        while p + 1 < src.count && depth > 0 invariant p <= src.count limit src.count - p + 1 {
             if src[p] == '#' && src[p + 1] == '|' {
                 depth += 1
                 p += 2
@@ -75,12 +75,12 @@ pub struct SExprParser: Sendable {
     private static fun skipTrivia(_ src: Span<u8>, at start: usize) -> usize
     spec { effects no_alloc, no_recursion; requires start <= src.count && src.count <= 1_000_000 } {
         var p: usize = start
-        for p < src.count invariant p <= src.count limit src.count - p + 1 {
+        while p < src.count invariant p <= src.count limit src.count - p + 1 {
             let b: u8 = src[p]
             if SExprParser.isSpace(b) {
                 p += 1
             } else if b == ';' {
-                for p < src.count && src[p] != '\n' invariant p <= src.count limit src.count - p + 1 { p += 1 }
+                while p < src.count && src[p] != '\n' invariant p <= src.count limit src.count - p + 1 { p += 1 }
             } else if b == '#' && p + 1 < src.count && src[p + 1] == '|' {
                 let np: usize = SExprParser.skipBlockComment(src, at: p)
                 if np > src.count { return src.count + 1 }
@@ -96,7 +96,7 @@ pub struct SExprParser: Sendable {
     spec { effects no_alloc, no_recursion; requires start < src.count && src.count <= 1_000_000 && flagsOut.count >= 1 } {
         var p: usize = start + 1
         flagsOut[0] = 0
-        for p < src.count invariant p <= src.count limit src.count - p + 1 {
+        while p < src.count invariant p <= src.count limit src.count - p + 1 {
             let b: u8 = src[p]
             if b == '\\' {
                 flagsOut[0] = SExprFlag.hasEscapes
@@ -201,7 +201,7 @@ pub struct SExprParser: Sendable {
             var p: usize = start + 2
             guard p < src.count else { return SExprParser.errMalformed }
             p += 1
-            for p < src.count && !SExprParser.isDelimiter(src[p]) invariant p <= src.count limit src.count - p + 1 { p += 1 }
+            while p < src.count && !SExprParser.isDelimiter(src[p]) invariant p <= src.count limit src.count - p + 1 { p += 1 }
             let id: u32 = SExprArena.alloc(&nodes, &count, kind: SExprKind.character, flags: 0, start: start as u32, end: p as u32)
             guard id != 0 else { return SExprParser.errOverflow }
             outPos[0] = p
@@ -243,7 +243,7 @@ pub struct SExprParser: Sendable {
             return SExprParser.parseHashAtom(src, at: start, &nodes, &count, &outPos, &outId)
         }
         var p: usize = start
-        for p < src.count && !SExprParser.isDelimiter(src[p]) invariant p <= src.count limit src.count - p + 1 { p += 1 }
+        while p < src.count && !SExprParser.isDelimiter(src[p]) invariant p <= src.count limit src.count - p + 1 { p += 1 }
         guard p > start else { return SExprParser.errMalformed }
         let kind: u32 = SExprParser.classifyAtom(src, start: start, end: p)
         let id: u32 = SExprArena.alloc(&nodes, &count, kind: kind, flags: 0, start: start as u32, end: p as u32)

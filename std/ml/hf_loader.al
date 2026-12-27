@@ -97,19 +97,19 @@ pub struct HfWeightLoader: Sendable {
     private static fun scalePow2Loop(_ v: f32, exp: i32) -> f32 {
         var mag: f32 = v
         var e: i32 = exp
-        for e >= 16 limit 16 {
+        while e >= 16 limit 16 {
             mag *= 65536.0
             e -= 16
         }
-        for e <= -16 limit 16 {
+        while e <= -16 limit 16 {
             mag *= 0.0000152587890625
             e += 16
         }
-        for e > 0 limit 16 {
+        while e > 0 limit 16 {
             mag *= 2.0
             e -= 1
         }
-        for e < 0 limit 16 {
+        while e < 0 limit 16 {
             mag *= 0.5
             e += 1
         }
@@ -147,11 +147,11 @@ pub struct HfWeightLoader: Sendable {
         }
         if dtype == 1 {
             var i: usize = 0
-            for i +% 4 <= count limit 16_777_216 {
+            while i +% 4 <= count limit 16_777_216 {
                 Simd4<f32>.loadF16(raw, at: i *% 2).store(&dst, at: dstOff +% i)
                 i +%= 4
             }
-            for i < count limit 4 {
+            while i < count limit 4 {
                 dst[dstOff +% i] = Math.f16BitsToF32(HfWeightLoader.readU16LE(raw, at: i *% 2))
                 i +%= 1
             }

@@ -30,7 +30,7 @@ pub struct SharSearch: Sendable {
         }
         var base: usize = 0
         var len: usize = n
-        for len > 1 limit 64 {
+        while len > 1 limit 64 {
             let half: usize = len >> 1
             let probe: usize = base +% half
             if probe < n {
@@ -68,7 +68,7 @@ pub struct SharSearch: Sendable {
         }
         var base: usize = 0
         var len: usize = n
-        for len > 1 limit 64 {
+        while len > 1 limit 64 {
             let half: usize = len >> 1
             let probe: usize = base +% half
             if probe < n {

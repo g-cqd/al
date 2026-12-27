@@ -176,10 +176,10 @@ pub linear struct Framebuffer {
         let y1: i32 = bounds.y + bounds.height
         var count: u64 = 0
         var py: i32 = bounds.y
-        for py < y1 limit 16_384 {
+        while py < y1 limit 16_384 {
             let dy: f32 = (py as f32) + 0.5 - cy
             var px: i32 = bounds.x
-            for px < x1 limit 16_384 {
+            while px < x1 limit 16_384 {
                 let dx: f32 = (px as f32) + 0.5 - cx
                 let dist: f32 = FloatMath.abs(FloatMath.sqrt(dx * dx + dy * dy) - rad) - th * 0.5
                 let cov: f32 = FloatMath.clamp(0.5 - dist, lower: 0.0, upper: 1.0)
@@ -213,14 +213,14 @@ pub linear struct Framebuffer {
         let fbW = self.width as u64
         var count: u64 = 0
         var py: i32 = bounds.y
-        for py < y1 limit 16_384 {
+        while py < y1 limit 16_384 {
             let dy: f32 = FloatMath.max(FloatMath.abs((py as f32) + 0.5 - (s.y + s.halfH)) - capY, 0.0)
             let dy2: f32 = dy * dy
             let rowCol: u32 = s.op == 5 ? SignedDistance.mixColor(s.c0, s.c1, FloatMath.clamp(((py as f32) + 0.5 - s.y) / FloatMath.max(s.h, 1.0), lower: 0.0, upper: 1.0)) : s.c0
             let rowOpaque: bool = (rowCol & 255) == 255
             let rowBase: u64 = (py as u64) *% fbW
             var px: i32 = bounds.x
-            for px < x1 limit 16_384 {
+            while px < x1 limit 16_384 {
                 let dx: f32 = FloatMath.max(FloatMath.abs((px as f32) + 0.5 - (s.x + s.halfW)) - capX, 0.0)
                 let d2: f32 = dx * dx + dy2
                 if d2 <= rIn2 {
@@ -245,7 +245,7 @@ pub linear struct Framebuffer {
         let edgeH: f32 = FloatMath.max(s.halfH - 1.0, 0.0)
         var count: u64 = 0
         var px: i32 = x0
-        for px < x1 limit 16_384 {
+        while px < x1 limit 16_384 {
             let fx: f32 = (px as f32) + 0.5 - (s.x + s.halfW)
             let afx: f32 = FloatMath.abs(fx)
             let off: u64 = rowBase +% (px as u64)
@@ -285,7 +285,7 @@ pub linear struct Framebuffer {
         var pix: *u32 = self.pixels
         var count: u64 = 0
         var py: i32 = bounds.y
-        for py < y1 limit 16_384 {
+        while py < y1 limit 16_384 {
             let fy: f32 = (py as f32) + 0.5 - (s.y + s.halfH)
             let rowCol: u32 = op == 5 ? SignedDistance.mixColor(s.c0, s.c1, FloatMath.clamp(((py as f32) + 0.5 - s.y) / FloatMath.max(h, 1.0), lower: 0.0, upper: 1.0)) : s.c0
             count +%= unsafe { Framebuffer.shadeRowPixels(&pix, rowBase: (py as u64) *% (self.width as u64), s, x0: bounds.x, x1: x1, fy: fy, rowCol: rowCol) }
@@ -327,10 +327,10 @@ pub linear struct Framebuffer {
         let y1: i32 = bounds.y + bounds.height
         var count: u64 = 0
         var py: i32 = bounds.y
-        for py < y1 limit 16_384 {
+        while py < y1 limit 16_384 {
             let v: f32 = ((py as f32) - y) / h
             var px: i32 = bounds.x
-            for px < x1 limit 16_384 {
+            while px < x1 limit 16_384 {
                 let u: f32 = ((px as f32) - x) / w
                 if Framebuffer.sampleGlyphBit(bits: bits, u: u, v: v, sourceW: sourceW, sourceH: sourceH) {
                     self.set(px as u32, py as u32, SignedDistance.blend(color, 1.0, self.get(px as u32, py as u32)))

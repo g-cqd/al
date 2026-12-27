@@ -33,6 +33,22 @@ pub struct TLS13Constants: Sendable {
     pub static let contentApplicationData: u8 = 23
 }
 
+/// RFC 8446 §5.2 5-byte big-endian `TLSCiphertext` record header (`@packed(be)` zero-UB RUP-verified codec).
+@packed(be)
+pub struct TLSRecordHeader: Sendable {
+    /// Outer opaque record type (`23` = `application_data` for TLS 1.3 encrypted records).
+    pub let contentType: u8
+    /// Legacy TLS 1.2 record version (`0x0303`).
+    pub let legacyRecordVersion: u16
+    /// Encrypted record payload length including inner content type, padding, and 16-byte AEAD tag.
+    pub let length: u16
+}
+
+#assert(reflect.sizeOf(TLSRecordHeader) == 5)
+#assert(reflect.alignOf(TLSRecordHeader) == 1)
+#assert(reflect.layout(TLSRecordHeader).bits == 40)
+#assert(reflect.layout(TLSRecordHeader).isPacked)
+
 /// Outcome of opening one RFC 8446 §5.2 `TLSCiphertext` record.
 pub struct TLS13RecordOpenResult: Sendable {
     /// `true` when AEAD tag authentication and inner content-type unpadding succeeded.
@@ -76,11 +92,11 @@ pub struct TLS13RecordLayer: Sendable {
         }
         // Backward 16-byte SIMD / scalar copy into `outRecord[5 .. 5 + ptLen)` so aliased `plaintext == outRecord` never corrupts!
         var rem: usize = ptLen
-        for rem >= 16 limit 1024 {
+        while rem >= 16 limit 1024 {
             rem -%= 16
             Simd16<u8>.load(plaintext, at: rem).store(&outRecord, at: 5 +% rem)
         }
-        for rem > 0 limit 16 {
+        while rem > 0 limit 16 {
             rem -%= 1
             outRecord[5 +% rem] = plaintext[rem]
         }
@@ -88,18 +104,18 @@ pub struct TLS13RecordLayer: Sendable {
         for p in 0..padLen {
             outRecord[5 +% ptLen +% 1 +% p] = 0
         }
-        outRecord[0] = TLS13Constants.contentApplicationData
-        outRecord[1] = 0x03
-        outRecord[2] = 0x03
-        outRecord[3] = ((cipherLen >> 8) & 0xFF) as u8
-        outRecord[4] = (cipherLen & 0xFF) as u8
+        var aad = Span<u8>(stack: 5)
+        TLSRecordHeader(
+            contentType: TLS13Constants.contentApplicationData,
+            legacyRecordVersion: 0x0303,
+            length: cipherLen as u16
+        ).encode(&aad)
+        for i in 0..5 {
+            outRecord[i] = aad[i]
+        }
 
         var tag = Span<u8>(stack: 16)
         var nonce = Span<u8>(stack: 12)
-        var aad = Span<u8>(stack: 5)
-        for i in 0..5 {
-            aad[i] = outRecord[i]
-        }
         TLS13Schedule.buildRecordNonce(iv12, seq: seq, &nonce)
 
         var ctView: Span<u8> = outRecord[5..(5 +% innerLen)]
@@ -172,8 +188,9 @@ pub struct TLS13RecordLayer: Sendable {
         if recordLen < 22 || TLS13Schedule.needsKeyUpdate(seq: seq, isAESGCM: isAES) {
             return 0
         }
-        let okHead: bool = record[0] == TLS13Constants.contentApplicationData && record[1] == 0x03 && record[2] == 0x03
-        let wireLen: usize = (((record[3] as usize) << 8) | (record[4] as usize))
+        let hdr: TLSRecordHeader = TLSRecordHeader.decode(record[0..5])
+        let wireLen = hdr.length as usize
+        let okHead: bool = hdr.contentType == TLS13Constants.contentApplicationData && hdr.legacyRecordVersion == 0x0303
         if !okHead || wireLen < 17 || wireLen > 16_640 || 5 +% wireLen != recordLen {
             return 0
         }

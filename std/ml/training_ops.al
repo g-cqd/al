@@ -79,11 +79,11 @@ pub struct TrainingOps: Sendable {
             let scale: f32 = maxNorm / norm
             let vScale = Simd4<f32>.splat(scale)
             var i: usize = 0
-            for i +% 4 <= count limit 262_144 {
+            while i +% 4 <= count limit 262_144 {
                 Simd4<f32>.load(grads, at: i).mul(vScale).store(&grads, at: i)
                 i +%= 4
             }
-            for i < count limit 4 {
+            while i < count limit 4 {
                 grads[i] = grads[i] * scale
                 i +%= 1
             }
@@ -115,7 +115,7 @@ pub struct TrainingOps: Sendable {
         let vb2 = Simd4<f32>.splat(cfg.beta2)
         let v1mb2 = Simd4<f32>.splat(oneMinusB2)
         var i: usize = 0
-        for i +% 4 <= count limit 262_144 {
+        while i +% 4 <= count limit 262_144 {
             let vg = Simd4<f32>.load(grads, at: i)
             let vm = Simd4<f32>.load(mState, at: i).mul(vb1).add(vg.mul(v1mb1))
             let vv = Simd4<f32>.load(vState, at: i).mul(vb2).add(vg.mul(vg).mul(v1mb2))
@@ -135,7 +135,7 @@ pub struct TrainingOps: Sendable {
             params[i +% 3] = params[i +% 3] * decayMult - cfg.lr * (m3 / (Math.sqrt32(v3) + cfg.eps))
             i +%= 4
         }
-        for i < count limit 4 {
+        while i < count limit 4 {
             let g: f32 = grads[i]
             let m: f32 = cfg.beta1 * mState[i] + oneMinusB1 * g
             let v: f32 = cfg.beta2 * vState[i] + oneMinusB2 * g * g
@@ -193,13 +193,13 @@ pub struct TrainingOps: Sendable {
             let aOff: usize = r *% dIn
             let vDh = Simd4<f32>.splat(dH[r])
             var i: usize = 0
-            for i +% 4 <= dIn limit 65_536 {
+            while i +% 4 <= dIn limit 65_536 {
                 let cur = Simd4<f32>.load(dA, at: aOff +% i)
                 let vx = Simd4<f32>.load(x, at: i)
                 vx.fma(vDh, cur).store(&dA, at: aOff +% i)
                 i +%= 4
             }
-            for i < dIn limit 4 {
+            while i < dIn limit 4 {
                 dA[aOff +% i] = Math.fma32(dH[r], x[i], dA[aOff +% i])
                 i +%= 1
             }
@@ -233,14 +233,14 @@ pub struct TrainingOps: Sendable {
             let bOff: usize = o *% rank
             let vSdy = Simd4<f32>.splat(sDy)
             var r: usize = 0
-            for r +% 4 <= rank limit 1024 {
+            while r +% 4 <= rank limit 1024 {
                 let vh = Simd4<f32>.load(h, at: r)
                 let vb = Simd4<f32>.load(matB, at: bOff +% r)
                 vh.fma(vSdy, Simd4<f32>.load(dB, at: bOff +% r)).store(&dB, at: bOff +% r)
                 vb.fma(vSdy, Simd4<f32>.load(dHScratch, at: r)).store(&dHScratch, at: r)
                 r +%= 4
             }
-            for r < rank limit 4 {
+            while r < rank limit 4 {
                 dB[bOff +% r] = Math.fma32(sDy, h[r], dB[bOff +% r])
                 dHScratch[r] = Math.fma32(sDy, matB[bOff +% r], dHScratch[r])
                 r +%= 1

@@ -28,7 +28,7 @@ pub struct LongestIncreasingSubsequence: Sendable {
     } {
         var lo: usize = 0
         var hi: usize = len
-        for lo < hi invariant lo <= hi && hi <= len limit (hi -% lo) +% 1 {
+        while lo < hi invariant lo <= hi && hi <= len limit (hi -% lo) +% 1 {
             let mid: usize = lo +% ((hi -% lo) >> 1)
             let ti = tails[mid] as usize
             if ti < oldPos.count && oldPos[ti] < target {
@@ -58,7 +58,7 @@ pub struct LongestIncreasingSubsequence: Sendable {
         }
         var cur: u32 = tails[lisLen -% 1]
         var steps: usize = 0
-        for cur != LongestIncreasingSubsequence.noneIndex && steps < lisLen invariant steps <= lisLen limit lisLen -% steps {
+        while cur != LongestIncreasingSubsequence.noneIndex && steps < lisLen invariant steps <= lisLen limit lisLen -% steps {
             let ci = cur as usize
             if ci < n {
                 keep[ci] = 1
