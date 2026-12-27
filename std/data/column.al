@@ -14,6 +14,7 @@ proven mod al.std.data.column
 
 use al.std.collections.array
 use al.std.core.ops
+use al.std.core.protocols
 use al.std.crypto.siphash
 use al.std.math.stats
 use al.std.text.string
@@ -79,7 +80,7 @@ pub struct ValidityOps: Sendable {
 }
 
 /// Arrow-aligned contiguous `i64` column with elidable LSB validity bitmap (`0 B` when `nullCount == 0`).
-pub linear struct Int64Column: Releasable {
+pub linear struct Int64Column: Releasable, CustomStringConvertible {
     var values: Array<i64>
     var validity: Array<u64>
     var nullTotal: usize
@@ -149,6 +150,24 @@ pub linear struct Int64Column: Releasable {
         CheckedSumI64(value: acc[0], validCount: validCnt, overflowed: false)
     }
 
+    /// Legible `CustomStringConvertible` summary (`Int64Column(count=N, nulls=M, [a, b, ...])`), zero leaks.
+    pub fun description() -> String {
+        var sb = String(capacity: 64)
+        sb.appendBytes(b"Int64Column(count=")
+        sb.appendI64(self.values.count as i64)
+        sb.appendBytes(b", nulls=")
+        sb.appendI64(self.nullTotal as i64)
+        sb.appendBytes(b", [")
+        let preview: usize = self.values.count < 4 ? self.values.count : 4
+        for i in 0..preview {
+            if i > 0 { sb.appendBytes(b", ") }
+            if self.isNull(at: i) { sb.appendBytes(b"nil") } else { sb.appendI64(self.values.get(i)) }
+        }
+        if self.values.count > 4 { sb.appendBytes(b", ...") }
+        sb.appendBytes(b"])")
+        sb
+    }
+
     /// Releases backing `Array<i64>` and optional validity bitmap cleanly.
     pub consuming fun release() {
         self.values.release()
@@ -157,7 +176,7 @@ pub linear struct Int64Column: Releasable {
 }
 
 /// Arrow-aligned contiguous IEEE-754 `f64` column (`Array<u64>` bit-exact IEEE-754 storage, zero-copy `Span<f64>`, elidable validity).
-pub linear struct Float64Column: Releasable {
+pub linear struct Float64Column: Releasable, CustomStringConvertible {
     var bits: Array<u64>
     var validity: Array<u64>
     var nullTotal: usize
@@ -257,6 +276,24 @@ pub linear struct Float64Column: Releasable {
         Stats.summarize(dense, count: k, policy: policy)
     }
 
+    /// Legible `CustomStringConvertible` summary (`Float64Column(count=N, nulls=M, [a, b, ...])`), zero leaks.
+    pub fun description() -> String {
+        var sb = String(capacity: 64)
+        sb.appendBytes(b"Float64Column(count=")
+        sb.appendI64(self.bits.count as i64)
+        sb.appendBytes(b", nulls=")
+        sb.appendI64(self.nullTotal as i64)
+        sb.appendBytes(b", [")
+        let preview: usize = self.bits.count < 4 ? self.bits.count : 4
+        for i in 0..preview {
+            if i > 0 { sb.appendBytes(b", ") }
+            if self.isNull(at: i) { sb.appendBytes(b"nil") } else { sb.appendFixed(Math.bitsToF64(self.bits.get(i)), decimals: 2) }
+        }
+        if self.bits.count > 4 { sb.appendBytes(b", ...") }
+        sb.appendBytes(b"])")
+        sb
+    }
+
     /// Releases backing `Array<u64>` and optional validity bitmap cleanly.
     pub consuming fun release() {
         self.bits.release()
@@ -265,7 +302,7 @@ pub linear struct Float64Column: Releasable {
 }
 
 /// Arrow-style flat UTF-8 string column (`offsets: Array<u64>` + packed `bytes: String` + elidable validity bitmap).
-pub linear struct StringColumn: Releasable {
+pub linear struct StringColumn: Releasable, CustomStringConvertible {
     var offsets: Array<u64>
     var bytes: String
     var validity: Array<u64>
@@ -343,6 +380,17 @@ pub linear struct StringColumn: Releasable {
     pub fun hashRow(k0: u64, k1: u64, row: usize) -> u64 {
         let s: Span<u8> = self.sliceAt(row)
         SipHash.hash13(k0: k0, k1: k1, s, len: s.count)
+    }
+
+    /// Legible `CustomStringConvertible` summary (`StringColumn(count=N, nulls=M)`), zero leaks.
+    pub fun description() -> String {
+        var sb = String(capacity: 48)
+        sb.appendBytes(b"StringColumn(count=")
+        sb.appendI64(self.count as i64)
+        sb.appendBytes(b", nulls=")
+        sb.appendI64(self.nullTotal as i64)
+        sb.append(')')
+        sb
     }
 
     /// Releases offsets, packed UTF-8 byte arena, and optional validity bitmap cleanly.

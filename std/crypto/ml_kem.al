@@ -236,6 +236,23 @@ pub struct MLKEM1024: KeyEncapsulation, Sendable {
     /// Shared secret size (`32` bytes).
     pub static var sharedSecretBytes: usize spec { effects no_alloc, no_recursion; ensures result == 32 } { 32 }
 
+    /// Constant-time FIPS 203 `Compress_5(x)` (`x < 3329`, zero `udiv`, zero branch). @req(FIPS-203)
+    pub static fun compress5(_ x: u32) -> u32 spec { effects constant_time, no_alloc, no_recursion; requires x < 3329; ensures result < 32 } {
+        ConstantTime.specBarrier()
+        (((((x as u64) << 5) +% 1664) *% 10_321_340 >> 35) & 31) as u32
+    }
+    /// Constant-time FIPS 203 `Compress_11(x)` (`x < 3329`, zero `udiv`, zero branch). @req(FIPS-203)
+    pub static fun compress11(_ x: u32) -> u32 spec { effects constant_time, no_alloc, no_recursion; requires x < 3329; ensures result < 2048 } {
+        ConstantTime.specBarrier()
+        (((((x as u64) << 11) +% 1664) *% 10_321_340 >> 35) & 2047) as u32
+    }
+    /// CT-6 opaque-mask 64-bit Fujisaki–Okamoto implicit rejection word selector (zero branches, zero spills). @req(FIPS-203)
+    pub static fun selectImplicitRejectWord(valid: bool, _ kValid: u64, _ kReject: u64) -> u64 spec { effects constant_time, no_alloc, no_recursion } {
+        ConstantTime.specBarrier()
+        let mask: u64 = ConstantTime.barrier(0 -% ((valid ? 1 : 0) as u64))
+        (kValid & mask) | (kReject & (~mask))
+    }
+
     /// FIPS 203 §7.2 Encapsulation Key Check: returns `true` iff `pk.count >= 1568` and all `1,024` coeffs `< 3329`. @req(FIPS-203)
     pub static fun validatePublicKey(_ pk: Span<u8>) -> bool
     spec { effects constant_time, no_alloc, no_recursion } {
@@ -397,10 +414,7 @@ pub struct MLKEM1024: KeyEncapsulation, Sendable {
 
     /// `KeyEncapsulation.encapsulate`: FIPS 203 Algorithm 20 (wipes `ctOut`/`ssOut` if `ek` fails §7.2 modulus check). @req(FIPS-203)
     pub static fun encapsulate(_ pk: Span<u8>, _ rand: Span<u8>, ctOut: inout Span<u8>, ssOut: inout Span<u8>)
-    spec { effects constant_time, no_alloc, no_recursion; requires pk.count >= 1568 && rand.count >= 32 && ctOut.count >= 1568 && ssOut.count >= 32 } {
-        let _ok: bool = MLKEM1024.encapsulateChecked(pk, rand, &ctOut, &ssOut)
-    }
-
+    spec { effects constant_time, no_alloc, no_recursion; requires pk.count >= 1568 && rand.count >= 32 && ctOut.count >= 1568 && ssOut.count >= 32 } { let _ok: bool = MLKEM1024.encapsulateChecked(pk, rand, &ctOut, &ssOut) }
     /// FIPS 203 §7.3 checked decapsulation: returns `false` and wipes `ssOut` if `dk` fails `H(ek)` or modulus check. @req(FIPS-203)
     pub static fun decapsulateChecked(_ sk: Span<u8>, _ ct: Span<u8>, ssOut: inout Span<u8>) -> bool
     spec { effects constant_time, no_alloc, no_recursion; requires sk.count >= 3168 && ct.count >= 1568 && ssOut.count >= 32 } {
@@ -439,9 +453,7 @@ pub struct MLKEM1024: KeyEncapsulation, Sendable {
 
     /// `KeyEncapsulation.decapsulate`: FIPS 203 Algorithm 21 (enforces §7.3 `H(ek)` check + CT implicit rejection). @req(FIPS-203)
     pub static fun decapsulate(_ sk: Span<u8>, _ ct: Span<u8>, ssOut: inout Span<u8>)
-    spec { effects constant_time, no_alloc, no_recursion; requires sk.count >= 3168 && ct.count >= 1568 && ssOut.count >= 32 } {
-        let _ok: bool = MLKEM1024.decapsulateChecked(sk, ct, &ssOut)
-    }
+    spec { effects constant_time, no_alloc, no_recursion; requires sk.count >= 3168 && ct.count >= 1568 && ssOut.count >= 32 } { let _ok: bool = MLKEM1024.decapsulateChecked(sk, ct, &ssOut) }
 }
 
 suite "NIST FIPS 203 ML-KEM Ring Arithmetic & Complete ML-KEM-1024" {

@@ -20,7 +20,7 @@ test "SemaTable indexes structs, mutating/const methods, defaults & overloads ac
     var symSt = Span<u32>(stack: 4)
     SemaTable.preRegisterModuleTypes(src, toks[0..tn], ast, extra, moduleRoot: root, fileIdentifier: 0, &syms, &symSt)
     let sc: u32 = SemaTable.indexModule(src, toks[0..tn], ast, extra, moduleRoot: root, fileIdentifier: 0, &syms, &symSt)
-    expect(sc == 5)
+    expect(sc == 6)
 
     // Verify `Box.bump` mutating receiver (`symbolMutatesReceiver`) AND default param (`symbolDefaultParameterCount`).
     var occupied: u64 = 0
@@ -37,5 +37,5 @@ test "SemaTable indexes structs, mutating/const methods, defaults & overloads ac
             }
         }
     }
-    expect(occupied == 5 && mutCnt == 1 && defCnt == 1)
+    expect(occupied == 6 && mutCnt == 1 && defCnt == 1)
 }

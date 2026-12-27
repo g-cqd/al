@@ -58,6 +58,70 @@ pub struct AEGIS256: AEADCipher, Sendable {
         ConstantTime.wipe(&s)
     }
 
+    /// Register-resident RFC 10032 `AEGIS-256` fixed-block update + 7-round `Finalize` returning folded 256-bit tag XOR.
+    /// Keeps all 6 `Simd16<u8>` lanes strictly in SIMD registers (`PostRaCtCert` certified on ARM64 & x86_64).
+    pub static fun updateAndFinalizeReg(
+        _ s0In: Simd16<u8>, _ s1In: Simd16<u8>, _ s2In: Simd16<u8>,
+        _ s3In: Simd16<u8>, _ s4In: Simd16<u8>, _ s5In: Simd16<u8>,
+        _ msg16: Simd16<u8>, _ lenBlk16: Simd16<u8>
+    ) -> Simd16<u8>
+    spec { effects constant_time, no_alloc, no_recursion } {
+        ConstantTime.specBarrier()
+        let z = Simd16<u8>.splat(0)
+        var s0: Simd16<u8> = s0In
+        var s1: Simd16<u8> = s1In
+        var s2: Simd16<u8> = s2In
+        var s3: Simd16<u8> = s3In
+        var s4: Simd16<u8> = s4In
+        var s5: Simd16<u8> = s5In
+        if Target.arch == .arm64 || Target.arch == .x86_64 {
+            let m0: Simd16<u8> = s5.aese(z).aesmc().xor(s0.xor(msg16))
+            s5 = s4.aese(z).aesmc().xor(s5)
+            s4 = s3.aese(z).aesmc().xor(s4)
+            s3 = s2.aese(z).aesmc().xor(s3)
+            s2 = s1.aese(z).aesmc().xor(s2)
+            s1 = s0.aese(z).aesmc().xor(s1)
+            s0 = m0
+            let t: Simd16<u8> = lenBlk16.xor(s3)
+            for _ in 0..7 {
+                let f0: Simd16<u8> = s5.aese(z).aesmc().xor(s0.xor(t))
+                let f1: Simd16<u8> = s0.aese(z).aesmc().xor(s1)
+                let f2: Simd16<u8> = s1.aese(z).aesmc().xor(s2)
+                let f3: Simd16<u8> = s2.aese(z).aesmc().xor(s3)
+                let f4: Simd16<u8> = s3.aese(z).aesmc().xor(s4)
+                let f5: Simd16<u8> = s4.aese(z).aesmc().xor(s5)
+                s0 = f0
+                s1 = f1
+                s2 = f2
+                s3 = f3
+                s4 = f4
+                s5 = f5
+            }
+            return s0.xor(s1).xor(s2).xor(s3.xor(s4).xor(s5))
+        }
+        var st = Span<u8>(stack: 96)
+        var m = Span<u8>(stack: 16)
+        var tBlk = Span<u8>(stack: 16)
+        s0.store(&st, at: 0)
+        s1.store(&st, at: 16)
+        s2.store(&st, at: 32)
+        s3.store(&st, at: 48)
+        s4.store(&st, at: 64)
+        s5.store(&st, at: 80)
+        msg16.store(&m, at: 0)
+        lenBlk16.store(&tBlk, at: 0)
+        AEGIS256.update(&st, m)
+        for i in 0..16 { tBlk[i] = tBlk[i] ^ st[48 + i] }
+        for _ in 0..7 { AEGIS256.update(&st, tBlk) }
+        var out = Span<u8>(stack: 16)
+        for i in 0..16 { out[i] = st[i] ^ st[16 + i] ^ st[32 + i] ^ st[48 + i] ^ st[64 + i] ^ st[80 + i] }
+        let res = Simd16<u8>.load(out, at: 0)
+        ConstantTime.wipe(&st)
+        ConstantTime.wipe(&m)
+        ConstantTime.wipe(&tBlk)
+        res
+    }
+
     /// RFC 10032 §4.3 `Update(M)`: updates 768-bit state `st[0..96]` with 16-byte block `m16`.
     pub static fun update(st: inout Span<u8>, _ m16: Span<u8>)
     spec { effects no_alloc, no_recursion; requires st.count >= 96 && m16.count >= 16 } {
@@ -190,52 +254,35 @@ pub struct AEGIS256: AEADCipher, Sendable {
         ConstantTime.wipe(&blk)
     }
 
-    /// Low-level `AEGIS-256` encryption writing ciphertext into `ctOut` and raw 32-byte tag into `tagOut`.
-    pub static fun encryptToTag(
-        _ key32: Span<u8>, _ nonce32: Span<u8>, ad: Span<u8>, _ pt: Span<u8>,
-        ctOut: inout Span<u8>, tagOut: inout Span<u8>
+    /// Low-level `AEGIS-256` encrypt (`isDecrypt: false`) or decrypt (`isDecrypt: true`) to `out` + raw `tagOut`.
+    private static fun cryptToTag(
+        _ key32: Span<u8>, _ nonce32: Span<u8>, ad: Span<u8>, _ src: Span<u8>, isDecrypt: bool,
+        out: inout Span<u8>, tagOut: inout Span<u8>
     )
-    spec {
-        effects no_alloc, no_recursion
-        requires key32.count >= 32 && nonce32.count >= 32 && ad.count <= 1_000_000_000
-        requires pt.count <= 1_000_000_000 && ctOut.count >= pt.count && tagOut.count >= 32
-    } {
+    spec { effects no_alloc, no_recursion; requires key32.count >= 32 && nonce32.count >= 32 && ad.count <= 1_000_000_000 && src.count <= 1_000_000_000 && out.count >= src.count && tagOut.count >= 32 } {
         var st = Span<u8>(stack: 96)
         AEGIS256.init(&st, key32, nonce32)
         AEGIS256.absorbAd(&st, ad)
-        AEGIS256.processBlocks(&st, pt, isDecrypt: false, &ctOut)
-        AEGIS256.finalize256(&st, adLen: ad.count, msgLen: pt.count, &tagOut)
+        AEGIS256.processBlocks(&st, src, isDecrypt: isDecrypt, &out)
+        AEGIS256.finalize256(&st, adLen: ad.count, msgLen: src.count, &tagOut)
         ConstantTime.wipe(&st)
+    }
+
+    /// Low-level `AEGIS-256` encryption writing ciphertext into `ctOut` and raw 32-byte tag into `tagOut`.
+    pub static fun encryptToTag(_ key32: Span<u8>, _ nonce32: Span<u8>, ad: Span<u8>, _ pt: Span<u8>, ctOut: inout Span<u8>, tagOut: inout Span<u8>)
+    spec { effects no_alloc, no_recursion; requires key32.count >= 32 && nonce32.count >= 32 && ad.count <= 1_000_000_000 && pt.count <= 1_000_000_000 && ctOut.count >= pt.count && tagOut.count >= 32 } {
+        AEGIS256.cryptToTag(key32, nonce32, ad: ad, pt, isDecrypt: false, &ctOut, &tagOut)
     }
 
     /// Low-level `AEGIS-256` decryption writing unverified plaintext into `ptOut` and computed 32-byte tag into `tagOut`.
-    pub static fun decryptToTag(
-        _ key32: Span<u8>, _ nonce32: Span<u8>, ad: Span<u8>, _ ct: Span<u8>,
-        ptOut: inout Span<u8>, tagOut: inout Span<u8>
-    )
-    spec {
-        effects no_alloc, no_recursion
-        requires key32.count >= 32 && nonce32.count >= 32 && ad.count <= 1_000_000_000
-        requires ct.count <= 1_000_000_000 && ptOut.count >= ct.count && tagOut.count >= 32
-    } {
-        var st = Span<u8>(stack: 96)
-        AEGIS256.init(&st, key32, nonce32)
-        AEGIS256.absorbAd(&st, ad)
-        AEGIS256.processBlocks(&st, ct, isDecrypt: true, &ptOut)
-        AEGIS256.finalize256(&st, adLen: ad.count, msgLen: ct.count, &tagOut)
-        ConstantTime.wipe(&st)
+    pub static fun decryptToTag(_ key32: Span<u8>, _ nonce32: Span<u8>, ad: Span<u8>, _ ct: Span<u8>, ptOut: inout Span<u8>, tagOut: inout Span<u8>)
+    spec { effects no_alloc, no_recursion; requires key32.count >= 32 && nonce32.count >= 32 && ad.count <= 1_000_000_000 && ct.count <= 1_000_000_000 && ptOut.count >= ct.count && tagOut.count >= 32 } {
+        AEGIS256.cryptToTag(key32, nonce32, ad: ad, ct, isDecrypt: true, &ptOut, &tagOut)
     }
 
     /// `AEADCipher.seal`: RFC 10032 `AEGIS-256` (`256`-bit tag) writing `ct || tag32` (`plaintext.count + 32` B).
-    pub static fun seal(
-        _ key: Span<u8>, nonce: Span<u8>, ad: Span<u8>, _ plaintext: Span<u8>, out: inout Span<u8>
-    ) -> usize
-    spec {
-        effects constant_time, no_alloc, no_recursion
-        requires key.count >= 32 && nonce.count >= 32
-        requires ad.count <= 1_000_000_000 && plaintext.count <= 1_000_000_000 && out.count >= plaintext.count + 32
-        ensures result == plaintext.count + 32
-    } {
+    pub static fun seal(_ key: Span<u8>, nonce: Span<u8>, ad: Span<u8>, _ plaintext: Span<u8>, out: inout Span<u8>) -> usize
+    spec { effects constant_time, no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 32 && ad.count <= 1_000_000_000 && plaintext.count <= 1_000_000_000 && out.count >= plaintext.count + 32; ensures result == plaintext.count + 32 } {
         ConstantTime.specBarrier()
         var tag = Span<u8>(stack: 32)
         AEGIS256.encryptToTag(key, nonce, ad: ad, plaintext, &out, &tag)
@@ -246,14 +293,8 @@ pub struct AEGIS256: AEADCipher, Sendable {
     }
 
     /// `AEADCipher.open`: RFC 10032 `AEGIS-256` (`256`-bit tag); wipes `out` and returns `false` on tag mismatch.
-    pub static fun open(
-        _ key: Span<u8>, nonce: Span<u8>, ad: Span<u8>, _ sealed: Span<u8>, out: inout Span<u8>
-    ) -> bool
-    spec {
-        effects constant_time, no_alloc, no_recursion
-        requires key.count >= 32 && nonce.count >= 32 && ad.count <= 1_000_000_000
-        requires sealed.count >= 32 && sealed.count <= 1_000_000_032 && out.count >= sealed.count - 32
-    } {
+    pub static fun open(_ key: Span<u8>, nonce: Span<u8>, ad: Span<u8>, _ sealed: Span<u8>, out: inout Span<u8>) -> bool
+    spec { effects constant_time, no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 32 && ad.count <= 1_000_000_000 && sealed.count >= 32 && sealed.count <= 1_000_000_032 && out.count >= sealed.count - 32 } {
         ConstantTime.specBarrier()
         let ctLen: usize = sealed.count - 32
         var expected = Span<u8>(stack: 32)
@@ -327,15 +368,8 @@ pub struct AEGIS256CMT4: AEADCipher, Sendable {
         ConstantTime.wipe(&tagIn)
     }
 
-    private static fun sealCore(
-        _ key32: Span<u8>, _ nonce32: Span<u8>, _ ad: Span<u8>, _ pt: Span<u8>, out: inout Span<u8>
-    ) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires key32.count >= 32 && nonce32.count >= 32
-        requires ad.count <= 1_000_000_000 && pt.count <= 1_000_000_000 && out.count >= pt.count + 32
-        ensures result == pt.count + 32
-    } {
+    private static fun sealCore(_ key32: Span<u8>, _ nonce32: Span<u8>, _ ad: Span<u8>, _ pt: Span<u8>, out: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion; requires key32.count >= 32 && nonce32.count >= 32 && ad.count <= 1_000_000_000 && pt.count <= 1_000_000_000 && out.count >= pt.count + 32; ensures result == pt.count + 32 } {
         var ctx = Span<u8>(stack: 96)
         var aegisTag = Span<u8>(stack: 32)
         var cmtTag = Span<u8>(stack: 32)
@@ -349,15 +383,8 @@ pub struct AEGIS256CMT4: AEADCipher, Sendable {
         ConstantTime.wipe(&cmtTag)
         ptLen + 32
     }
-
-    private static fun openCore(
-        _ key32: Span<u8>, _ nonce32: Span<u8>, _ ad: Span<u8>, _ sealed: Span<u8>, out: inout Span<u8>
-    ) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires key32.count >= 32 && nonce32.count >= 32 && ad.count <= 1_000_000_000
-        requires sealed.count >= 32 && sealed.count <= 1_000_000_032 && out.count >= sealed.count - 32
-    } {
+    private static fun openCore(_ key32: Span<u8>, _ nonce32: Span<u8>, _ ad: Span<u8>, _ sealed: Span<u8>, out: inout Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion; requires key32.count >= 32 && nonce32.count >= 32 && ad.count <= 1_000_000_000 && sealed.count >= 32 && sealed.count <= 1_000_000_032 && out.count >= sealed.count - 32 } {
         let ctLen: usize = sealed.count - 32
         var ctx = Span<u8>(stack: 96)
         var aegisTag = Span<u8>(stack: 32)
@@ -376,42 +403,20 @@ pub struct AEGIS256CMT4: AEADCipher, Sendable {
     }
 
     /// `AEADCipher.seal`: Full-CMT-4 committing `AEGIS-256` (`ct || tag32`, `plaintext.count + 32` B).
-    pub static fun seal(
-        _ key: Span<u8>, nonce: Span<u8>, ad: Span<u8>, _ plaintext: Span<u8>, out: inout Span<u8>
-    ) -> usize
-    spec {
-        effects constant_time, no_alloc, no_recursion
-        requires key.count >= 32 && nonce.count >= 32
-        requires ad.count <= 1_000_000_000 && plaintext.count <= 1_000_000_000 && out.count >= plaintext.count + 32
-        ensures result == plaintext.count + 32
-    } {
+    pub static fun seal(_ key: Span<u8>, nonce: Span<u8>, ad: Span<u8>, _ plaintext: Span<u8>, out: inout Span<u8>) -> usize
+    spec { effects constant_time, no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 32 && ad.count <= 1_000_000_000 && plaintext.count <= 1_000_000_000 && out.count >= plaintext.count + 32; ensures result == plaintext.count + 32 } {
         ConstantTime.specBarrier()
         AEGIS256CMT4.sealCore(key, nonce, ad, plaintext, &out)
     }
-
     /// `AEADCipher.open`: Full-CMT-4 committing `AEGIS-256` decryption; wipes `out` on any key/nonce/AD/tag mismatch.
-    pub static fun open(
-        _ key: Span<u8>, nonce: Span<u8>, ad: Span<u8>, _ sealed: Span<u8>, out: inout Span<u8>
-    ) -> bool
-    spec {
-        effects constant_time, no_alloc, no_recursion
-        requires key.count >= 32 && nonce.count >= 32 && ad.count <= 1_000_000_000
-        requires sealed.count >= 32 && sealed.count <= 1_000_000_032 && out.count >= sealed.count - 32
-    } {
+    pub static fun open(_ key: Span<u8>, nonce: Span<u8>, ad: Span<u8>, _ sealed: Span<u8>, out: inout Span<u8>) -> bool
+    spec { effects constant_time, no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 32 && ad.count <= 1_000_000_000 && sealed.count >= 32 && sealed.count <= 1_000_000_032 && out.count >= sealed.count - 32 } {
         ConstantTime.specBarrier()
         AEGIS256CMT4.openCore(key, nonce, ad, sealed, &out)
     }
-
     /// Nonce-misuse-resistant SIV + CMT-4 encryption (`siv32 || ct || tag32`, `plaintext.count + 64` B).
-    pub static fun sealMisuseResistant(
-        _ key: Span<u8>, nonce: Span<u8>, ad: Span<u8>, _ plaintext: Span<u8>, out: inout Span<u8>
-    ) -> usize
-    spec {
-        effects constant_time, no_alloc, no_recursion
-        requires key.count >= 32 && nonce.count >= 32
-        requires ad.count <= 1_000_000_000 && plaintext.count <= 1_000_000_000 && out.count >= plaintext.count + 64
-        ensures result == plaintext.count + 64
-    } {
+    pub static fun sealMisuseResistant(_ key: Span<u8>, nonce: Span<u8>, ad: Span<u8>, _ plaintext: Span<u8>, out: inout Span<u8>) -> usize
+    spec { effects constant_time, no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 32 && ad.count <= 1_000_000_000 && plaintext.count <= 1_000_000_000 && out.count >= plaintext.count + 64; ensures result == plaintext.count + 64 } {
         ConstantTime.specBarrier()
         var siv = Span<u8>(stack: 32)
         AEGIS256CMT4.deriveSiv(key, nonce, ad, plaintext, &siv)
@@ -425,16 +430,9 @@ pub struct AEGIS256CMT4: AEADCipher, Sendable {
         ConstantTime.wipe(&siv)
         32 + innerLen
     }
-
     /// Nonce-misuse-resistant SIV + CMT-4 decryption (verifies both CMT-4 tag and synthetic IV; wipes `out` on failure).
-    pub static fun openMisuseResistant(
-        _ key: Span<u8>, nonce: Span<u8>, ad: Span<u8>, _ sealed: Span<u8>, out: inout Span<u8>
-    ) -> bool
-    spec {
-        effects constant_time, no_alloc, no_recursion
-        requires key.count >= 32 && nonce.count >= 32 && ad.count <= 1_000_000_000
-        requires sealed.count >= 64 && sealed.count <= 1_000_000_064 && out.count >= sealed.count - 64
-    } {
+    pub static fun openMisuseResistant(_ key: Span<u8>, nonce: Span<u8>, ad: Span<u8>, _ sealed: Span<u8>, out: inout Span<u8>) -> bool
+    spec { effects constant_time, no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 32 && ad.count <= 1_000_000_000 && sealed.count >= 64 && sealed.count <= 1_000_000_064 && out.count >= sealed.count - 64 } {
         ConstantTime.specBarrier()
         let ptLen: usize = sealed.count - 64
         let okTag: bool = AEGIS256CMT4.openCore(key, sealed[0..32], ad, sealed[32..sealed.count], &out)

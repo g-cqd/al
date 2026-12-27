@@ -156,6 +156,29 @@ pub struct ShamirSecretSharing: SecretSharing, Sendable {
         ok
     }
 
+    /// Register-resident constant-time degree-2 (`t = 3`) Shamir polynomial evaluation `f(x) = s ^ c1*x ^ c2*x^2` (0 stack spills).
+    pub static fun evalDegree2(_ secretByte: u8, _ c1: u8, _ c2: u8, atX x: u8) -> u8
+    spec { effects constant_time, no_alloc, no_recursion } {
+        ConstantTime.specBarrier()
+        GF256.mul(GF256.mul(c2, x) ^ c1, x) ^ secretByte
+    }
+
+    /// Register-resident constant-time 3-of-N (`t = 3`) Lagrange reconstruction at `x = 0` over `GF(2^8)` (0 stack spills, 0 LUTs).
+    /// Returns `0` branchlessly if any coordinate `x_i == 0` or any pair `x_i == x_j`.
+    pub static fun reconstruct3(_ y0: u8, _ y1: u8, _ y2: u8, _ x0: u8, _ x1: u8, _ x2: u8) -> u8
+    spec { effects constant_time, no_alloc, no_recursion } {
+        ConstantTime.specBarrier()
+        let d01: u8 = x0 ^ x1
+        let d02: u8 = x0 ^ x2
+        let d12: u8 = x1 ^ x2
+        let valid: bool = (x0 != 0) && (x1 != 0) && (x2 != 0) && (d01 != 0) && (d02 != 0) && (d12 != 0)
+        let l0: u8 = GF256.mul(GF256.mul(x1, x2), GF256.inv(GF256.mul(d01, d02)))
+        let l1: u8 = GF256.mul(GF256.mul(x0, x2), GF256.inv(GF256.mul(d01, d12)))
+        let l2: u8 = GF256.mul(GF256.mul(x0, x1), GF256.inv(GF256.mul(d02, d12)))
+        let acc: u8 = GF256.mul(y0, l0) ^ GF256.mul(y1, l1) ^ GF256.mul(y2, l2)
+        ConstantTime.select(valid, acc as u32, 0 as u32) as u8
+    }
+
     /// `SecretSharing.combine`: reconstructs `out` (`f(0)`) from `threshold` shares at 1-based `indices`; wipes `out` if invalid.
     pub static fun combine(
         _ shares: Span<u8>, _ indices: Span<u8>, threshold: u8, out: inout Span<u8>

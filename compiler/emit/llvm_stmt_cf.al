@@ -30,16 +30,79 @@ pub struct LlvmStmtCf {
             bst[182] = saved[3]
         }
         let etok: u32 = AstArena.nodeToken(ast, dcNode)
-        let eIdx = (etok -% 1) as usize
+        let eTok0: u32 = etok -% 1
+        let eIdx = eTok0 as usize
         if etok != 0 && !(eIdx < tokens.count && AstArena.tokenIsWord(src, tokens[eIdx], 0x5F, len: 1)) {
-            LlvmAstHelpers.checkReservedTarget(src, tokens, tok: etok -% 1, &bst)
+            if AstArena.nodeAux(ast, dcNode) == 0 {
+                LlvmAstHelpers.checkReservedTarget(src, tokens, tok: etok -% 1, &bst)
+            }
             if isObjErr {
                 LlvmObjOps.lvarBindSSAOwner(src, tokens, etok -% 1, LlvmObjOps.loadErrorObj(&ir, &bst), ownerToken: errOwner, &lvars, &bst)
+            }
+            else if errOwner != 0xFFFF_FFFF {
+                LlvmObjOps.lvarBindSSAOwner(src, tokens, etok -% 1, LlvmObjOps.loadError(&ir, &bst), ownerToken: errOwner, &lvars, &bst)
             }
             else {
                 LlvmExprLower.lvarBindSSA(src, tokens, etok -% 1, LlvmObjOps.loadError(&ir, &bst), &lvars, &bst)
             }
         }
+    }
+
+    /// Binds `catch e { ... }` fallback arm variable (`arm.tok` is a user identifier, not `default`/`catch`/`if`).
+    pub static fun bindCatchDefaultArm(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, arm: u32, scrut: LlvmVal, scrutOwner: u32,
+        lvars: inout Span<u64>, bst: inout Span<u32>
+    ) {
+        let bt: u32 = AstArena.nodeToken(ast, arm)
+        if (bt as usize) >= tokens.count || tokenKind(tokens[bt as usize]) != 25 { return }
+        let t: u64 = tokens[bt as usize]
+        if AstArena.tokenIsWord(src, t, 0x6863746163, len: 5) || AstArena.tokenIsWord(src, t, 0x5F, len: 1) { return }
+        LlvmObjOps.lvarBindSSAOwner(src, tokens, bt, scrut, ownerToken: scrutOwner, &lvars, &bst)
+    }
+
+    /// Loop-label binding table stored in `bst[49]` (`slot 0`), `bst[185..187]` (`slots 1..3`), `bst[247..249]` (`slots 4..6`):
+    /// maps loop stack depth `d` (`0..6`) to its 1-based label token (`0` = unlabeled).
+    private static fun labelSlotIndex(depth: usize) -> usize {
+        if depth == 0 { return 49 }
+        depth <= 3 ? (184 +% depth) : (243 +% depth)
+    }
+
+    /// Sets or clears the 1-based label token for the active loop at stack depth `d = bst[7] - 1`.
+    pub static fun setActiveLoopLabel(lblTokPlus1: u32, bst: inout Span<u32>) {
+        if bst.count < 250 || bst[7] == 0 { return }
+        let d = (bst[7] -% 1) as usize
+        if d < 7 { bst[LlvmStmtCf.labelSlotIndex(depth: d)] = lblTokPlus1 }
+    }
+
+    /// Resolves loop stack index (`0..6`) for `break`/`continue` (`lblTokPlus1 == 0` -> innermost; else matching label hash).
+    pub static fun resolveBreakLoopIndex(_ src: Span<u8>, _ tokens: Span<u64>, lblTokPlus1: u32, _ bst: Span<u32>) -> usize {
+        if bst.count < 24 || bst[7] == 0 { return 0xFFFF_FFFF }
+        let depth = bst[7] as usize
+        if lblTokPlus1 == 0 || bst.count < 250 { return depth -% 1 }
+        let wantIdx = (lblTokPlus1 -% 1) as usize
+        if wantIdx >= tokens.count { return depth -% 1 }
+        let wantH: u64 = AstArena.tokenHash(src, tokens[wantIdx])
+        var i: usize = depth
+        while i > 0 limit 7 {
+            i -%= 1
+            let enc: u32 = bst[LlvmStmtCf.labelSlotIndex(depth: i)]
+            if enc != 0 && ((enc -% 1) as usize) < tokens.count && AstArena.tokenHash(src, tokens[(enc -% 1) as usize]) == wantH {
+                return i
+            }
+        }
+        depth -% 1
+    }
+
+    /// Returns the saved defer/RAII depth (`bst[50 + loopIdx]`) for target loop stack index `loopIdx`.
+    pub static fun loopDeferDepthAt(loopIdx: usize, _ bst: Span<u32>) -> u32 {
+        (bst.count >= 64 && loopIdx < 7) ? bst[50 +% loopIdx] : 0
+    }
+
+    /// Emits a branch to the `endL` (`isBreak == true`) or `contL` (`isBreak == false`) of target loop `loopIdx`.
+    pub static fun emitBranchToLoop(loopIdx: usize, isBreak: bool, ir: inout Span<u64>, bst: inout Span<u32>) {
+        if bst.count < 24 || loopIdx >= 7 { return }
+        let targetL: u32 = bst[8 +% (loopIdx *% 2) +% (isBreak ? 1 : 0)]
+        LlvmBuilder.br(&ir, &bst, to: targetL)
     }
 
     /// Saves outer `catch` state and activates `lCatch` for a `do { ... } catch` region.
@@ -222,13 +285,17 @@ pub struct LlvmStmtCf {
         let cond: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool), to: LlvmTy.i1)
         LlvmBuilder.conditionBranch(&ir, &bst, cond, thenL: lb, elseL: le)
         LlvmBuilder.pushLoop(&bst, contL: lc, endL: le)
+        let lblTok: u32 = bst.count >= 256 ? bst[255] : 0
+        if bst.count >= 256 { bst[255] = 0 }
+        LlvmStmtCf.setActiveLoopLabel(lblTokPlus1: lblTok, &bst)
         LlvmBuilder.label(&ir, &bst, lb)
         outLabels[0] = lc
         outLabels[1] = le
     }
 
-    /// Pops loop labels, emits the back-edge branch, and binds the exit label for `for cond`.
+    /// Pops loop labels, clears active loop label slot, emits the back-edge branch, and binds exit label for `for cond`.
     pub static fun endForCond(_ labels: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) {
+        LlvmStmtCf.setActiveLoopLabel(lblTokPlus1: 0, &bst)
         LlvmBuilder.popLoop(&bst)
         LlvmBuilder.br(&ir, &bst, to: labels[0])
         LlvmBuilder.label(&ir, &bst, labels[1])

@@ -65,6 +65,7 @@ pub struct LlvmBinEmit {
             packed[2] = packed[2] | (enc << (((idx -% 16) *% 8) as u64))
         }
         LlvmObjOps.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: idx as u32, pty: pty, ownerToken: ownerToken, bodyNode: bodyNode, &lvars, &ir, &bst)
+        LlvmProto.fixOpaqueParamStructWords(src, tokens, syms, paramIdx: idx as u32, &bst)
     }
 
     private static fun setThrowsType(
@@ -128,17 +129,26 @@ pub struct LlvmBinEmit {
             return
         }
         let pTok: u32 = AstArena.nodeToken(ast, AstArena.nodeA(ast, extra[pOff +% (opqIdx as usize)]))
+        let hasSelfParam: bool = pOff < extra.count && (AstArena.nodeAux(ast, extra[pOff]) & 3) >= 2
+        let callArgIdx: usize = hasSelfParam && opqIdx > 0 ? ((opqIdx -% 1) as usize) : (opqIdx as usize)
         var confs = Span<u32>(stack: 16)
-        let cnt: usize = SemaProto.collectConformers(src, tokens, ast, extra, moduleRoot: bst[23], protoToken: pTok, &confs)
+        var cnt: usize = SemaProto.collectConformers(src, tokens, ast, extra, moduleRoot: bst[23], protoToken: pTok, &confs)
+        cnt = LlvmProto.collectOpaqueCallSiteConformers(src, tokens, ast, extra, syms, symCount: bst[25], fnTok: AstArena.nodeToken(ast, functionNode), argIdx: callArgIdx, &confs, countIn: cnt)
+        let savedOpq: u32 = bst[252]
+        let savedConf: u32 = bst[253]
+        let savedTag: u32 = bst[254]
         for ci in 0..cnt {
+            if LlvmProto.isProtocolOwner(src, tokens, syms, symCount: bst[25], ownerToken: confs[ci]) {
+                continue
+            }
             bst[252] = opqIdx | 0x10000
             bst[253] = confs[ci]
             bst[254] = SemaProto.opaqueSpecTag(SemaTable.ownerPrefixHash(src, tokens, ownerToken: confs[ci]))
             LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: functionNode, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
         }
-        bst[252] = 0
-        bst[253] = 0
-        bst[254] = 0
+        bst[252] = savedOpq
+        bst[253] = savedConf
+        bst[254] = savedTag
     }
 
     private static fun packOneClosureThunk(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ parentLvars: Span<u64>, _ meta: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {

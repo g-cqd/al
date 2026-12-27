@@ -82,12 +82,28 @@ pub struct PlaygroundWasm {
         c
     }
 
+    private static fun preIndexBuiltinIo(work: inout Span<u64>, symSt: inout Span<u32>) {
+        let ioStub: Span<u8> = b"mod _pg_io\npub struct IO { pub static fun println(_ s: Str) {} pub static fun print(_ s: Str) {} }\n"
+        var toks = Span<u64>(stack: 64)
+        var scr = Span<u8>(stack: 32)
+        let tn: usize = lexTokenize(ioStub, &toks, &scr)
+        var ast = Span<u32>(stack: 128)
+        var extra = Span<u32>(stack: 64)
+        var st = Span<u32>(stack: 12)
+        let root: u32 = AstModParser.parseModule(ioStub, toks[0..tn], &ast, &extra, &st)
+        if st[3] == 0 {
+            SemaTable.preRegisterModuleTypes(ioStub, toks[0..tn], ast, extra, moduleRoot: root, fileIdentifier: 1, &work, &symSt)
+            let _sc: u32 = SemaTable.indexModule(ioStub, toks[0..tn], ast, extra, moduleRoot: root, fileIdentifier: 1, &work, &symSt)
+        }
+    }
+
     private static fun runVerifyPipeline(
         _ src: Span<u8>, _ toks: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         root: u32, work: inout Span<u64>, rep: inout Span<u32>
     ) -> u32 {
         for i in 0..work.count { work[i] = 0 }
         var symSt = Span<u32>(stack: 4)
+        PlaygroundWasm.preIndexBuiltinIo(&work, &symSt)
         SemaTable.preRegisterModuleTypes(src, toks, ast, extra, moduleRoot: root, fileIdentifier: 0, &work, &symSt)
         let sc: u32 = SemaTable.indexModule(src, toks, ast, extra, moduleRoot: root, fileIdentifier: 0, &work, &symSt)
         SelfHostCheck.verifyModule2(src, toks, ast, extra, work, symbolCount: sc, moduleRoot: root, &rep)

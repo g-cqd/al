@@ -1862,6 +1862,73 @@ else
 fi
 }
 
+run_test_60() {
+    local TMP="$BASE_TMP/t_60"
+    local RES_FILE="$BASE_TMP/res_60.txt"
+    mkdir -p "$TMP"
+# 60. Wave 58–59 Permanent Gate: Generic <T: Protocol>, beginner ergonomics & 25-snippet smoke,
+#     NdSpan + BLIS LinAlg, Arrow Table/Plot, PQC Wave 2 (MLKEM1024/XWing/SLHDSA128s), all 6 BSOTA-44
+#     hardening suites, BSOTA-45 Slices 1 & 2 (operators-as-fn-args, trailing closures, .enumerated(),
+#     SE-0345 if let x, struct defaults, CustomStringConvertible, Result<T,E>, Array<f64>), live
+#     `--sandbox=strict <script> -- --sandbox=off` block, and `-O3` stdlib_evo.al parallel-shard build!
+cat > "$TMP/read_hosts.al" <<'EOF'
+mod read_hosts
+use al.std.io.file
+use al.std.io.stdio
+use al.std.text.string
+pub fun main() -> i32 spec { effects io.fs, io.stdio } {
+    let ok: i32 = do {
+        let s: String = try File.readText(path: "/private/etc/hosts", maxBytes: 4096)
+        let n: usize = s.count
+        s.release()
+        n > 0 ? 1 : 0
+    } catch _ { 0 }
+    IO.println("\(ok)")
+    0
+}
+EOF
+local o_gp="" o_bp="" o_bd="" o_b25="" o_nd="" o_dt="" o_pq2=""
+local o_s1="" o_s2="" o_c1="" o_iw="" o_vs="" o_nt="" o_sw1="" o_op="" o_sbx="" o_evo=""
+if o_gp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_generic_static_protocol.al 2>&1)" \
+    && printf '%s\n' "$o_gp" | grep -q '^al test: 2/2$' \
+    && o_bp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_beginner_p0_runtime_fixes.al 2>&1)" \
+    && printf '%s\n' "$o_bp" | grep -q '^al test: 3/3$' \
+    && o_bd="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_beginner_diagnostics_soundness.al 2>&1)" \
+    && printf '%s\n' "$o_bd" | grep -q '^al test: 4/4$' \
+    && o_b25="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_beginner_25_smoke.al 2>&1)" \
+    && printf '%s\n' "$o_b25" | grep -q '^al test: 4/4$' \
+    && o_nd="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_ndspan_and_linalg.al 2>&1)" \
+    && printf '%s\n' "$o_nd" | grep -q '^al test: 3/3$' \
+    && o_dt="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_data_table_and_plot.al 2>&1)" \
+    && printf '%s\n' "$o_dt" | grep -q '^al test: 4/4$' \
+    && o_pq2="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_pqc_crypto_wave2.al 2>&1)" \
+    && printf '%s\n' "$o_pq2" | grep -q '^al test: 4/4$' \
+    && o_s1="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota44a_sandbox_script_hardening.al 2>&1)" \
+    && printf '%s\n' "$o_s1" | grep -q '^al test: 3/3$' \
+    && o_s2="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota44a_process_fs_hardening.al 2>&1)" \
+    && printf '%s\n' "$o_s2" | grep -q '^al test: 4/4$' \
+    && o_c1="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota44b_crypto_hardening.al 2>&1)" \
+    && printf '%s\n' "$o_c1" | grep -q '^al test: 5/5$' \
+    && o_iw="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota44_interp_wasm_ct_hardening.al 2>&1)" \
+    && printf '%s\n' "$o_iw" | grep -q '^al test: 4/4$' \
+    && o_vs="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota44c_verifier_soundness.al 2>&1)" \
+    && printf '%s\n' "$o_vs" | grep -q '^al test: 7/7$' \
+    && o_nt="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota44c_numeric_text_hardening.al 2>&1)" \
+    && printf '%s\n' "$o_nt" | grep -q '^al test: 5/5$' \
+    && o_sw1="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota45_sugar_wave1_and_f64_array.al 2>&1)" \
+    && printf '%s\n' "$o_sw1" | grep -q '^al test: 5/5$' \
+    && o_op="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota45_operators_trailing_closures.al 2>&1)" \
+    && printf '%s\n' "$o_op" | grep -q '^al test: 3/3$' \
+    && o_sbx="$(cd "$ROOT" && "$AL_BIN" --sandbox=strict "$TMP/read_hosts.al" -- --sandbox=off 2>&1)" \
+    && [[ "$o_sbx" == "0" ]] \
+    && o_evo="$(cd "$ROOT" && "$AL_BIN" build -O3 --auto Benchmarks/comprehensive/stdlib_evo.al -o "$TMP/stdlib_evo" 2>&1)" \
+    && [[ -x "$TMP/stdlib_evo" ]]; then
+    ok "60. Wave 58-59 gate (15 generics/beginner/linalg/data/PQC/BSOTA-44/BSOTA-45 suites 60/60, --sandbox=strict blocks trailing --sandbox=off, -O3 stdlib_evo parallel build) passes"
+else
+    fail "60. Wave 58-59 gate failed: gp=$o_gp bp=$o_bp bd=$o_bd b25=$o_b25 nd=$o_nd dt=$o_dt pq2=$o_pq2 s1=$o_s1 s2=$o_s2 c1=$o_c1 iw=$o_iw vs=$o_vs nt=$o_nt sw1=$o_sw1 op=$o_op sbx=$o_sbx evo=$o_evo"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -1946,7 +2013,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -1990,7 +2057,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 59); do
+for tid in $(seq 1 60); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2008,4 +2075,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 59 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 60 ]]

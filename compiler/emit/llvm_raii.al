@@ -50,13 +50,21 @@ pub struct LlvmRaii {
         }
     }
 
-    /// Resets RAII state slots in `bst[82..184]`.
+    /// Resets RAII & loop-label state slots in `bst`.
     pub static fun reset(bst: inout Span<u32>) {
-        if bst.count < 184 {
-            return
-        }
+        if bst.count < 184 { return }
         bst[82] = 0
         bst[180] = 0
+        if bst.count >= 256 {
+            bst[49] = 0
+            bst[185] = 0
+            bst[186] = 0
+            bst[187] = 0
+            bst[247] = 0
+            bst[248] = 0
+            bst[249] = 0
+            bst[255] = 0
+        }
     }
 
     /// Records the heap/mapped allocation tag of the just-lowered `Span` constructor in `bst[180]`.

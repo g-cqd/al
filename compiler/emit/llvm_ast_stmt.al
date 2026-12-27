@@ -95,7 +95,10 @@ pub struct LlvmAstStmt {
             if (meta[0] as usize) +% i >= extra.count { break }
             let arm: u32 = extra[(meta[0] as usize) +% i]
             if (AstArena.nodeAux(ast, arm) & 0xFF) == 0 {
+                let savedDefArm: u32 = bst[5]
+                LlvmStmtCf.bindCatchDefaultArm(src, tokens, ast, arm: arm, scrut: scrut, scrutOwner: meta[2], &lvars, &bst)
                 LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, arm), tailReturn: tailReturn, &ir, &bst, &cpool)
+                bst[5] = savedDefArm
                 LlvmBuilder.br(&ir, &bst, to: meta[3])
                 break
             }
@@ -149,19 +152,23 @@ pub struct LlvmAstStmt {
     }
 
     private static fun lowerForRange(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
+        let pendLbl: u32 = bst.count >= 256 ? bst[255] : 0
         var uBounds = Span<u64>(stack: 2)
-        if LlvmStmtCf.checkUnrollForRange(src, tokens, ast, extra, node: node, &uBounds) {
+        if pendLbl == 0 && LlvmStmtCf.checkUnrollForRange(src, tokens, ast, extra, node: node, &uBounds) {
             for k in 0..((uBounds[1] -% uBounds[0]) as usize) {
                 LlvmExprLower.lvarBindSSA(src, tokens, AstArena.nodeToken(ast, node), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, uBounds[0] +% (k as u64)), &lvars, &bst)
                 LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, node), tailReturn: false, &ir, &bst, &cpool)
             }
             return
         }
-        if LlvmAstStmt.tryLowerForRange4Way(src, tokens, ast, extra, syms, &lvars, node: node, &ir, &bst, &cpool) { return }
+        if pendLbl == 0 && LlvmAstStmt.tryLowerForRange4Way(src, tokens, ast, extra, syms, &lvars, node: node, &ir, &bst, &cpool) { return }
+        if bst.count >= 256 { bst[255] = 0 }
         var labels = Span<u32>(stack: 3)
         var regs = Span<u32>(stack: 3)
         LlvmAstHelpers.lowerForRangeInit(src, tokens, ast, extra, syms, &lvars, node, &ir, &bst, &cpool, &labels, &regs)
+        LlvmStmtCf.setActiveLoopLabel(lblTokPlus1: pendLbl, &bst)
         LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, node), tailReturn: false, &ir, &bst, &cpool)
+        LlvmStmtCf.setActiveLoopLabel(lblTokPlus1: 0, &bst)
         LlvmAstHelpers.lowerForRangeEnd(labels, regs, &ir, &bst)
     }
     private static fun lowerForCondition(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
@@ -218,10 +225,14 @@ pub struct LlvmAstStmt {
         LlvmBuilder.label(&ir, &bst, lDone)
     }
     private static fun lowerForIn(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
+        let pendLbl: u32 = bst.count >= 256 ? bst[255] : 0
+        if bst.count >= 256 { bst[255] = 0 }
         var labels = Span<u32>(stack: 3)
         var regs = Span<u32>(stack: 3)
         let _ok: bool = LlvmAstHelpers.lowerForInInit(src, tokens, ast, extra, syms, &lvars, node, &ir, &bst, &cpool, &labels, &regs)
+        LlvmStmtCf.setActiveLoopLabel(lblTokPlus1: pendLbl, &bst)
         LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, node), tailReturn: false, &ir, &bst, &cpool)
+        LlvmStmtCf.setActiveLoopLabel(lblTokPlus1: 0, &bst)
         LlvmAstHelpers.lowerForRangeEnd(labels, regs, &ir, &bst)
     }
     private static fun runDefers(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, fromDepth: u32, isError: bool, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
@@ -293,11 +304,18 @@ pub struct LlvmAstStmt {
                 let sp: LlvmVal = (sk == AstKind.structLiteral || sk == AstKind.stringLiteral) ? LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: sn, ty: sk == AstKind.stringLiteral ? LlvmTy.spanU8 : LlvmTy.spanU64, &ir, &bst, &cpool) : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, sn, &ir, &bst, &cpool)
                 LlvmObjRender.lowerDecompStatement(src, tokens, ast, extra, sp, node, &lvars, &ir, &bst)
             }
-            case 20 { LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: LlvmBuilder.currentLoopDeferDepth(bst), isError: false, &ir, &bst, &cpool)
-                LlvmBuilder.emitBreak(&ir, &bst) }
-            case 21 { LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: LlvmBuilder.currentLoopDeferDepth(bst), isError: false, &ir, &bst, &cpool)
-                LlvmBuilder.emitContinue(&ir, &bst) }
-            case 10 { LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, node, tailReturn: tailReturn, &ir, &bst, &cpool) }
+            case 20, 21 {
+                let isBrk: bool = AstArena.nodeKind(ast, node) == AstKind.breakStatement
+                let targetIdx: usize = LlvmStmtCf.resolveBreakLoopIndex(src, tokens, lblTokPlus1: AstArena.nodeAux(ast, node), bst)
+                LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: LlvmStmtCf.loopDeferDepthAt(loopIdx: targetIdx, bst), isError: false, &ir, &bst, &cpool)
+                LlvmStmtCf.emitBranchToLoop(loopIdx: targetIdx, isBreak: isBrk, &ir, &bst)
+            }
+            case 10 {
+                let isLabeled: bool = AstArena.nodeAux(ast, node) == 4 && AstArena.nodeB(ast, node) == 1
+                if isLabeled && bst.count >= 256 { bst[255] = AstArena.nodeToken(ast, node) +% 1 }
+                LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, node, tailReturn: tailReturn, &ir, &bst, &cpool)
+                if isLabeled && bst.count >= 256 { bst[255] = 0 }
+            }
             case 24 { LlvmAstStmt.lowerThrowStmt(src, tokens, ast, extra, syms, &lvars, node, &ir, &bst, &cpool) }
             case 25 { LlvmAstStmt.lowerDoCatch(src, tokens, ast, extra, syms, &lvars, node, tailReturn: tailReturn, &ir, &bst, &cpool) }
             default {}

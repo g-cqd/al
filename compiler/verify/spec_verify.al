@@ -6,6 +6,7 @@ use compiler.ast.arena
 use compiler.emit.llvm_obj
 use compiler.lexer.token
 use compiler.verify.checker_soundness
+use compiler.verify.ergo_soundness
 use compiler.verify.lemma_dag
 use compiler.verify.rup_interval
 use compiler.verify.spec_safety
@@ -188,11 +189,13 @@ pub struct SpecVerifier {
         var tmp = Span<u64>(stack: 4)
         var joinedEnv = Span<u64>(stack: 132)
         var hasJoined = false
+        let scrut: u32 = AstArena.nodeA(ast, st)
         for i in 0..aCnt {
             let arm: u32 = extra[aOff +% i]
             let armBlk: u32 = AstArena.nodeB(ast, arm)
             var armEnv = Span<u64>(stack: 132)
             SpecEval.copyEnv(env, &armEnv)
+            ErgoSoundness.refineSwitchArmEnv(src, tokens, ast, extra, scrut: scrut, arm: arm, &armEnv)
             let rc: u32 = SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: armBlk, depth: depth +% 1, &armEnv, &tmp)
             if rc == 2 { return 2 }
             if rc == 1 { hasR = SpecEval.mergeRet(&out, hasIn: hasR, tmp)

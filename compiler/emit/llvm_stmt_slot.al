@@ -81,9 +81,12 @@ pub struct LlvmStmtSlot {
                 break
             }
             let arm: u32 = extra[(meta[0] as usize) +% i]
-            let pn = AstArena.nodeAux(ast, arm) as usize
+            let pn = (AstArena.nodeAux(ast, arm) & 0xFF) as usize
             if pn == 0 {
+                let savedDefArm: u32 = bst[5]
+                LlvmStmtCf.bindCatchDefaultArm(src, tokens, ast, arm: arm, scrut: scrut, scrutOwner: meta[2], &lvars, &bst)
                 LlvmAstStmt.lowerBlockIntoSlot(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, arm), slot: slot, targetTy: ty, &ir, &bst, &cpool)
+                bst[5] = savedDefArm
                 LlvmBuilder.br(&ir, &bst, to: meta[3])
                 break
             }

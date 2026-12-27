@@ -50,24 +50,31 @@ pub struct LlvmAstHelpers {
         }
     }
 
+    /// Returns `true` iff `patN` is a `.variant` or `.variant(args)` enum pattern.
+    private static fun isDotVariantPat(_ ast: Span<u32>, patN: u32) -> bool {
+        let pk: u32 = AstArena.nodeKind(ast, patN)
+        let targetNode: u32 = pk == AstKind.call ? AstArena.nodeA(ast, patN) : patN
+        let tk: u32 = AstArena.nodeKind(ast, targetNode)
+        (tk == AstKind.ident && AstArena.nodeAux(ast, targetNode) == 1)
+            || (tk == AstKind.member && AstArena.nodeA(ast, targetNode) == 0)
+    }
+
+    /// Lowers a single `case` pattern expression (supporting `.variant`, `.variant(let x)`, and `Enum.variant(let x)`!).
     pub static fun lowerSwitchPattern(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, patN: u32, scrutOwner: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let pk: u32 = AstArena.nodeKind(ast, patN)
-        // Enum payload pattern `case .ok(val)` parses as `.call(callee: .ident(aux: 1, tok: ok), args: [val])`!
         let targetNode: u32 = pk == AstKind.call ? AstArena.nodeA(ast, patN) : patN
-        let tk: u32 = AstArena.nodeKind(ast, targetNode)
-        let isDot: bool = (tk == AstKind.ident && AstArena.nodeAux(ast, targetNode) == 1)
-            || (tk == AstKind.member && AstArena.nodeA(ast, targetNode) == 0)
+        let isDot: bool = LlvmAstHelpers.isDotVariantPat(ast, patN: patN)
         if isDot && scrutOwner != 0xFFFF_FFFF {
             let es: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: scrutOwner, nameToken: AstArena.nodeToken(ast, targetNode)))
             if es != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, es) == 0x80 {
                 return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32, SemaTable.symbolParameterCount(syms, es) as u64)
             }
         }
-        if pk == AstKind.call && isDot {
+        if pk == AstKind.call && (isDot || AstArena.nodeKind(ast, targetNode) == AstKind.member) {
             return LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, targetNode, &ir, &bst, &cpool)
         }
         LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, patN, &ir, &bst, &cpool)
@@ -324,6 +331,26 @@ pub struct LlvmAstHelpers {
         LlvmBuilder.label(&ir, &bst, labels[2])
     }
 
+    private static fun emitRangeCaseMatch(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, scrut: LlvmVal, patN: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let roff = AstArena.nodeB(ast, patN) as usize
+        if roff +% 1 >= extra.count { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 0) }
+        let isIncl: bool = AstArena.nodeAux(ast, patN) != 0
+        let loRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, extra[roff], &ir, &bst, &cpool)
+        let hiRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, extra[roff +% 1], &ir, &bst, &cpool)
+        let loV: LlvmVal = LlvmBuilder.coerce(&ir, &bst, loRaw, to: scrut.ty)
+        let hiV: LlvmVal = LlvmBuilder.coerce(&ir, &bst, hiRaw, to: scrut.ty)
+        let isSigned: bool = LlvmTy.isSigned(scrut.ty)
+        let geOp: LlvmOp = isSigned ? LlvmOp.icmpSge : LlvmOp.icmpUge
+        let hiOp: LlvmOp = isSigned ? (isIncl ? LlvmOp.icmpSle : LlvmOp.icmpSlt) : (isIncl ? LlvmOp.icmpUle : LlvmOp.icmpUlt)
+        let geC: LlvmVal = LlvmBuilder.icmp(&ir, &bst, geOp, scrut, loV)
+        let hiC: LlvmVal = LlvmBuilder.icmp(&ir, &bst, hiOp, scrut, hiV)
+        LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd, geC, hiC)
+    }
+
     pub static fun matchAndEnterSwitchArm(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, lvars: inout Span<u64>, scrut: LlvmVal, scrutOwner: u32,
@@ -340,8 +367,9 @@ pub struct LlvmAstHelpers {
         for j in 0..pn {
             if poff +% j < extra.count {
                 let patN: u32 = extra[poff +% j]
-                let pv: LlvmVal = LlvmAstHelpers.lowerSwitchPattern(src, tokens, ast, extra, syms, lvars, patN: patN, scrutOwner: scrutOwner, &ir, &bst, &cpool)
-                let eq: LlvmVal = LlvmStrOps.emitSwitchArmEq(src, tokens, ast, scrut: scrut, patN: patN, pv: pv, &ir, &bst, &cpool)
+                let eq: LlvmVal = (AstArena.nodeKind(ast, patN) == AstKind.sliceExpression && AstArena.nodeA(ast, patN) == 0)
+                    ? LlvmAstHelpers.emitRangeCaseMatch(src, tokens, ast, extra, syms, lvars, scrut: scrut, patN: patN, &ir, &bst, &cpool)
+                    : LlvmStrOps.emitSwitchArmEq(src, tokens, ast, scrut: scrut, patN: patN, pv: LlvmAstHelpers.lowerSwitchPattern(src, tokens, ast, extra, syms, lvars, patN: patN, scrutOwner: scrutOwner, &ir, &bst, &cpool), &ir, &bst, &cpool)
                 let previousM: LlvmVal = LlvmBuilder.load(&ir, &bst, mSlot, LlvmTy.i1)
                 LlvmBuilder.store(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr, previousM, eq), into: mSlot, ty: LlvmTy.i1)
             }

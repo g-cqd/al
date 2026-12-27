@@ -7,6 +7,7 @@ proven mod compiler.sema.symbols_proto
 
 use compiler.ast.arena
 use compiler.ast.tok_hash
+use compiler.parser.cursor
 use compiler.sema.symbols_defaults
 use compiler.sema.symbols_meta
 use compiler.sema.symbols_traits
@@ -147,39 +148,34 @@ pub struct SemaProto {
         0xFFFF_FFFF
     }
 
-    /// Collects the owner tokens of all concrete `struct` declarations in `moduleRoot` conforming to `protoToken`.
+    private static fun isStructConformerDecl(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, d: u32) -> bool {
+        if AstArena.nodeKind(ast, d) != AstKind.structDeclaration { return false }
+        let dTok: u32 = AstArena.nodeToken(ast, d)
+        (AstArena.nodeAux(ast, d) & 32) == 0 || ((dTok as usize) < tokens.count && tokenOffset(tokens[dTok as usize]) < src.count && src[tokenOffset(tokens[dTok as usize])] >= 65 && src[tokenOffset(tokens[dTok as usize])] <= 90)
+    }
+
+    /// Collects the owner tokens of all concrete `struct` declarations (and `extend Struct: Proto`) in `moduleRoot` conforming to `protoToken`.
     pub static fun collectConformers(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, protoToken: u32, out: inout Span<u32>
     ) -> usize {
-        if moduleRoot == 0 {
-            return 0
-        }
+        if moduleRoot == 0 { return 0 }
         let pHash: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: protoToken)
         let dOff = AstArena.nodeA(ast, moduleRoot) as usize
         let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         var n: usize = 0
         for di in 0..dCnt {
-            if dOff +% di >= extra.count || n >= out.count {
-                break
-            }
+            if dOff +% di >= extra.count || n >= out.count { break }
             let d: u32 = extra[dOff +% di]
-            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration || (AstArena.nodeAux(ast, d) & 32) != 0 {
-                continue
-            }
+            if !SemaProto.isStructConformerDecl(src, tokens, ast, d: d) { continue }
             let mOff = AstArena.nodeA(ast, d) as usize
             let mCnt = AstArena.nodeB(ast, d) as usize
             for j in 0..mCnt {
-                if mOff +% j >= extra.count {
-                    break
-                }
+                if mOff +% j >= extra.count { break }
                 let cm: u32 = extra[mOff +% j]
-                if AstArena.nodeKind(ast, cm) == AstKind.conformanceDeclaration
-                    && AstArena.nodeAux(ast, cm) == 0
-                    && SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, cm)) == pHash
-                {
-                    out[n] = AstArena.nodeToken(ast, d)
-                    n +%= 1
+                if AstArena.nodeKind(ast, cm) == AstKind.conformanceDeclaration && AstArena.nodeAux(ast, cm) == 0
+                    && SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, cm)) == pHash {
+                    n = SemaProto.appendUniqueTypeTok(src, tokens, tok: AstArena.nodeToken(ast, d), &out, count: n)
                     break
                 }
             }

@@ -24,20 +24,34 @@ pub struct SemaOverload {
         SemaProto.taggedQualHash(src, tokens, ownerPrefix: ownerPrefix, nameToken: nameToken, tag: SemaDefaults.overloadTag(pCount: pCount, allLblHash: allLblHash))
     }
 
-    /// Returns a 12-bit overload tag (`1..4095`) if `functionNode` was registered as a secondary method overload, or `0`.
+    /// Computes a deterministic 12-bit tag (`1..4095`, always distinct from `overloadTag`) for a throwing overload.
+    pub static fun throwsOverloadTag(pCount: u32, allLblHash: u32) -> u32 {
+        let baseTag: u32 = SemaDefaults.overloadTag(pCount: pCount, allLblHash: allLblHash)
+        let mixed: u32 = (baseTag ^ 0x05A5) & 0x0FFF
+        mixed != 0 && mixed != baseTag ? mixed : ((baseTag +% 1) & 0x0FFF)
+    }
+
+    /// Computes the FNV-1a key of a secondary throwing overload (`[Owner.]name_ov<throwsTag>`).
+    pub static fun throwsOverloadQualHash(
+        _ src: Span<u8>, _ tokens: Span<u64>, ownerPrefix: u64, nameToken: u32, pCount: u32, allLblHash: u32
+    ) -> u64 {
+        SemaProto.taggedQualHash(src, tokens, ownerPrefix: ownerPrefix, nameToken: nameToken, tag: SemaOverload.throwsOverloadTag(pCount: pCount, allLblHash: allLblHash))
+    }
+
+    /// Returns a 12-bit overload tag (`1..4095`) if `functionNode` was registered as a secondary overload (method or free throwing/non-throwing), or `0`.
     pub static fun methodOverloadTagForDecl(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symCount: u32, ownerToken: u32, functionNode: u32, pOffset: usize, pCount: usize
     ) -> u32 {
-        if ownerToken == 0xFFFF_FFFF {
-            return 0
-        }
         let nameTok: u32 = AstArena.nodeToken(ast, functionNode)
-        let pref: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: ownerToken)
+        let pref: u64 = ownerToken != 0xFFFF_FFFF ? SemaMeta.ownerPrefixHash(src, tokens, ownerToken: ownerToken) : 0
         let allLblH: u32 = SemaDefaults.paramLabelsHash16(src, tokens, ast, extra, pOffset: pOffset, pCount: pCount)
+        if (AstArena.nodeAux(ast, functionNode) & 4) != 0 {
+            let thH: u64 = SemaOverload.throwsOverloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameTok, pCount: pCount as u32, allLblHash: allLblH)
+            return SemaMeta.lookup(syms, symbolCount: symCount, thH) != 0xFFFF_FFFF ? SemaOverload.throwsOverloadTag(pCount: pCount as u32, allLblHash: allLblH) : 0
+        }
         let ovH: u64 = SemaOverload.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameTok, pCount: pCount as u32, allLblHash: allLblH)
-        let ovSym: u32 = SemaMeta.lookup(syms, symbolCount: symCount, ovH)
-        ovSym != 0xFFFF_FFFF ? SemaDefaults.overloadTag(pCount: pCount as u32, allLblHash: allLblH) : 0
+        SemaMeta.lookup(syms, symbolCount: symCount, ovH) != 0xFFFF_FFFF ? SemaDefaults.overloadTag(pCount: pCount as u32, allLblHash: allLblH) : 0
     }
 
     /// Computes a compact 12-bit label signature token `0xFFFF_E000 | (hash & 0x0FFF)` for labeled `init(...)` overloads,
@@ -103,6 +117,23 @@ pub struct SemaOverload {
         false
     }
 
+    private static fun shouldRegisterSecondaryOverload(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, ex: u32,
+        ownerToken: u32, nameToken: u32, fAux: u32, pCount: u32
+    ) -> bool {
+        if ex == 0xFFFF_FFFF {
+            return false
+        }
+        let exFlags: u32 = SemaMeta.symbolFlags(syms, ex)
+        if ownerToken == 0xFFFF_FFFF && ((exFlags & 0xB2) != 0 || (fAux & 2) != 0) {
+            return false
+        }
+        if (exFlags & 0x80) != 0 {
+            return false
+        }
+        !(SemaOverload.hasTargetVariantPrefix(src, tokens, nameToken: nameToken) && SemaDefaults.symbolParameterCount(syms, ex) == pCount)
+    }
+
     pub static fun funRegHash(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32,
         ownerToken: u32, nameToken: u32, fAux: u32, pCount: u32, firstLabelTok: u32, allLblHash: u32
@@ -116,19 +147,16 @@ pub struct SemaOverload {
             return SemaOverload.initMethodHash(src, tokens, ownerToken: ownerToken, pCount: pCount, firstLabelTok: firstLabelTok)
         }
         let baseH: u64 = SemaMeta.qualHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken)
+        let pref: u64 = ownerToken != 0xFFFF_FFFF ? SemaMeta.ownerPrefixHash(src, tokens, ownerToken: ownerToken) : 0
         if ownerToken != 0xFFFF_FFFF && (fAux & Wire.funAccessorMask) != 0 {
             // Computed-property accessors always take their overload key, leaving `Owner.name` to a same-named method.
-            let accPref: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: ownerToken)
-            return SemaOverload.overloadQualHash(src, tokens, ownerPrefix: accPref, nameToken: nameToken, pCount: pCount, allLblHash: allLblHash)
+            return SemaOverload.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, pCount: pCount, allLblHash: allLblHash)
         }
-        if ownerToken != 0xFFFF_FFFF {
-            let ex: u32 = SemaMeta.lookup(syms, symbolCount: symCount, baseH)
-            if ex != 0xFFFF_FFFF && (SemaMeta.symbolFlags(syms, ex) & 0x80) == 0
-                && !(SemaOverload.hasTargetVariantPrefix(src, tokens, nameToken: nameToken) && SemaDefaults.symbolParameterCount(syms, ex) == pCount)
-            {
-                let pref: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: ownerToken)
-                return SemaOverload.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, pCount: pCount, allLblHash: allLblHash)
-            }
+        let ex: u32 = SemaMeta.lookup(syms, symbolCount: symCount, baseH)
+        if SemaOverload.shouldRegisterSecondaryOverload(src, tokens, syms, ex: ex, ownerToken: ownerToken, nameToken: nameToken, fAux: fAux, pCount: pCount) {
+            return (fAux & 4) != 0
+                ? SemaOverload.throwsOverloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, pCount: pCount, allLblHash: allLblHash)
+                : SemaOverload.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, pCount: pCount, allLblHash: allLblHash)
         }
         baseH
     }
@@ -341,7 +369,7 @@ pub struct SemaOverload {
         syms: inout Span<u64>, symbolState: inout Span<u32>
     ) {
         let defCnt: u32 = meta[9]
-        if meta[1] == 0xFFFF_FFFF || defCnt == 0 || (meta[4] & 0x30) != 0 {
+        if defCnt == 0 || (meta[4] & 0x30) != 0 {
             return
         }
         let nameTok: u32 = AstArena.nodeToken(ast, functionNode)
@@ -350,14 +378,17 @@ pub struct SemaOverload {
             return
         }
         let pCount: u32 = meta[7]
-        let pref: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: meta[1])
+        let pref: u64 = meta[1] != 0xFFFF_FFFF ? SemaMeta.ownerPrefixHash(src, tokens, ownerToken: meta[1]) : 0
+        let isThrows: bool = (meta[4] & 4) != 0
         let lim: u32 = defCnt <= 6 ? defCnt : 6
         var k: u32 = 1
         while k <= lim limit 6 {
             if k < pCount {
                 let subP: u32 = pCount -% k
                 let subLblH: u32 = SemaDefaults.paramLabelsHash16(src, tokens, ast, extra, pOffset: meta[6] as usize, pCount: subP as usize)
-                let ah: u64 = SemaOverload.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameTok, pCount: subP, allLblHash: subLblH)
+                let ah: u64 = isThrows
+                    ? SemaOverload.throwsOverloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameTok, pCount: subP, allLblHash: subLblH)
+                    : SemaOverload.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameTok, pCount: subP, allLblHash: subLblH)
                 SemaOverload.insertSymAlias(aKey: ah != 0 ? ah : 1, sbase: sbase, stride: stride, &syms, &symbolState)
             }
             k +%= 1
@@ -394,25 +425,35 @@ pub struct SemaOverload {
     /// `syms[sbase+9]` bit 44, so callers can end the receiver's lifetime.
     /// Registers the declared `throws(E)` error type of `functionNode` at synthetic slot `15` and marks
     /// `Wire.symRegThrowsBit` when eligible for zero-global register `throws(E)` ABI (`%al_throw`).
+    private static fun registerBaseThrowsFallback(
+        _ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, nameToken: u32, epKey: u64,
+        errTy: u32, fileIdentifier: u32, errTok: u32, prefH: u64, syms: inout Span<u64>, symbolState: inout Span<u32>
+    ) {
+        let baseH: u64 = SemaMeta.qualHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken)
+        let baseEp: u64 = SemaOverload.paramEnumPrefixKey(baseH != 0 ? baseH : 1, 15)
+        if baseEp != epKey && SemaMeta.lookup(syms, symbolCount: symbolState[0], baseEp) == 0xFFFF_FFFF {
+            SemaDefaults.registerEntry(baseEp, returnType: errTy, parameterCount: 0, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: errTok, node: 0, nameToken: 0, packed: prefH, &syms, &symbolState)
+        }
+    }
+
     private static fun registerThrowsErrorOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        functionNode: u32, retSemaTy: u32, fnKey: u64, fileIdentifier: u32, sbase: usize,
+        functionNode: u32, retSemaTy: u32, ownerToken: u32, fnKey: u64, fileIdentifier: u32, sbase: usize,
         syms: inout Span<u64>, symbolState: inout Span<u32>
     ) {
         let metaOff = AstArena.nodeA(ast, functionNode) as usize
         let throwsN: u32 = metaOff +% 4 < extra.count ? extra[metaOff +% 4] : 0
-        if throwsN == 0 {
-            return
-        }
+        if throwsN == 0 { return }
         let errTok: u32 = AstArena.nodeToken(ast, throwsN)
         let errTy: u32 = SemaMeta.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolState[0], throwsN)
-        let isScalarRet: bool = retSemaTy == SemaTy.typeVoid || (retSemaTy >= 1 && retSemaTy <= 10) || retSemaTy == 40 || retSemaTy == 41
+        let isScalarRet: bool = retSemaTy == SemaTy.typeVoid || (retSemaTy >= 1 && retSemaTy <= 8) || retSemaTy == 40 || retSemaTy == 41
         if isScalarRet && errTy != SemaTy.typeUser && sbase +% 9 < syms.count {
             syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symRegThrowsBit)
         }
         let epKey: u64 = SemaOverload.paramEnumPrefixKey(fnKey, 15)
         let prefH: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: errTok)
         SemaDefaults.registerEntry(epKey, returnType: errTy, parameterCount: 0, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: errTok, node: 0, nameToken: 0, packed: prefH, &syms, &symbolState)
+        SemaOverload.registerBaseThrowsFallback(src, tokens, ownerToken: ownerToken, nameToken: AstArena.nodeToken(ast, functionNode), epKey: epKey, errTy: errTy, fileIdentifier: fileIdentifier, errTok: errTok, prefH: prefH, &syms, &symbolState)
     }
 
     private static fun markOpaqueParam(_ ast: Span<u32>, _ extra: Span<u32>, _ meta: Span<u32>, sbase: usize, syms: inout Span<u64>) {
@@ -450,7 +491,7 @@ pub struct SemaOverload {
         SemaProto.markSynthValueMethod(src, tokens, ast, extra, meta, functionNode: functionNode, sbase: sbase, stride: stride, symCount: symbolState[0], &syms)
         SemaOverload.stampRetOwnerTok(src, tokens, ast, extra, meta, functionNode: functionNode, sbase: sbase, stride: stride, &syms)
         SemaOverload.registerParamEnumOwners(meta[6] as usize, meta[7], fnKey: syms[sbase], src, tokens, ast, extra, fileIdentifier: meta[2], &syms, &symbolState)
-        SemaOverload.registerThrowsErrorOwner(src, tokens, ast, extra, functionNode: functionNode, retSemaTy: meta[0], fnKey: syms[sbase], fileIdentifier: meta[2], sbase: sbase, &syms, &symbolState)
+        SemaOverload.registerThrowsErrorOwner(src, tokens, ast, extra, functionNode: functionNode, retSemaTy: meta[0], ownerToken: meta[1], fnKey: syms[sbase], fileIdentifier: meta[2], sbase: sbase, &syms, &symbolState)
         SemaOverload.registerOverloadDefaultAliases(src, tokens, ast, extra, meta, functionNode: functionNode, sbase: sbase, stride: stride, &syms, &symbolState)
         SemaOverload.registerInitAliases(src, tokens, ast, extra, meta, sbase: sbase, stride: stride, &syms, &symbolState)
     }

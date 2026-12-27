@@ -11,11 +11,12 @@
 proven mod al.std.math.nd_span
 
 use al.std.core.error
+use al.std.core.protocols
 use al.std.math.simd
-
+use al.std.text.string
 /// Non-owning strided `1D..4D` view over a backing `Span<f64>` or `Span<f32>` (`64 B` = 8 words, 0 heap allocs).
 /// Packs 32-bit shape/stride pairs into `dims01/dims23/strides01/strides23` so the entire descriptor fits in one L1 cache line.
-pub struct NdSpan: Sendable {
+pub struct NdSpan: Sendable, CustomStringConvertible {
     pub let dataPtr: u64
     pub let dataCount: usize
     pub let offset: usize
@@ -24,7 +25,6 @@ pub struct NdSpan: Sendable {
     pub let dims23: u64
     pub let strides01: u64
     pub let strides23: u64
-
     private static fun packPair(_ lo: usize, _ hi: usize) -> u64 spec { effects no_alloc, no_recursion } {
         ((lo as u64) & 0xFFFF_FFFF) | (((hi as u64) & 0xFFFF_FFFF) << 32)
     }
@@ -45,7 +45,6 @@ pub struct NdSpan: Sendable {
         try NdSpan.validateDim(stride)
         dim <= 1 ? 0 : (try NdSpan.mulChecked(dim -% 1, stride))
     }
-
     /// Computes exact minimum backing `Span` length needed for `(offset, shape[0..rank), stride[0..rank))`.
     /// Follows C++23 `std::mdspan` P0009R18 zero-extent semantics: if any active extent is `0`, `0` elements are accessed.
     pub static fun requiredSpanSize(
@@ -74,7 +73,6 @@ pub struct NdSpan: Sendable {
         if rank >= 4 { maxIdx = try NdSpan.addChecked(maxIdx, try NdSpan.requiredExtentTerm(dim: e3, stride: s3)) }
         try NdSpan.addChecked(maxIdx, 1)
     }
-
     /// Constructs a `1D` contiguous view over `Span<f64>`.
     pub static fun vector(_ data: Span<f64>) -> NdSpan
     spec { effects no_alloc, no_recursion } {
@@ -84,7 +82,6 @@ pub struct NdSpan: Sendable {
             strides01: NdSpan.packPair(1, 1), strides23: NdSpan.packPair(1, 1)
         )
     }
-
     /// Constructs a `1D` contiguous view over `Span<f32>`.
     pub static fun vectorF32(_ data: Span<f32>) -> NdSpan
     spec { effects no_alloc, no_recursion } {
@@ -94,7 +91,6 @@ pub struct NdSpan: Sendable {
             strides01: NdSpan.packPair(1, 1), strides23: NdSpan.packPair(1, 1)
         )
     }
-
     /// Constructs a `2D` row-major `f64` view `(rows × cols)` over `data`, throwing `MathError` on overflow or truncation.
     pub static fun matrix(_ data: Span<f64>, rows: usize, cols: usize) throws(MathError) -> NdSpan
     spec { effects no_alloc, no_recursion } {
@@ -106,7 +102,6 @@ pub struct NdSpan: Sendable {
             strides01: NdSpan.packPair(cols, 1), strides23: NdSpan.packPair(1, 1)
         )
     }
-
     /// Constructs a `2D` row-major `f32` view `(rows × cols)` over `data`, throwing `MathError` on overflow or truncation.
     pub static fun matrixF32(_ data: Span<f32>, rows: usize, cols: usize) throws(MathError) -> NdSpan
     spec { effects no_alloc, no_recursion } {
@@ -118,7 +113,6 @@ pub struct NdSpan: Sendable {
             strides01: NdSpan.packPair(cols, 1), strides23: NdSpan.packPair(1, 1)
         )
     }
-
     /// Constructs a `3D` row-major `f64` view `(d0 × d1 × d2)` over `data`.
     pub static fun tensor3(_ data: Span<f64>, d0: usize, d1: usize, d2: usize) throws(MathError) -> NdSpan
     spec { effects no_alloc, no_recursion } {
@@ -131,7 +125,6 @@ pub struct NdSpan: Sendable {
             strides01: NdSpan.packPair(s0, d2), strides23: NdSpan.packPair(1, 1)
         )
     }
-
     /// Constructs a `4D` row-major `f64` view `(d0 × d1 × d2 × d3)` over `data`.
     pub static fun tensor4(_ data: Span<f64>, d0: usize, d1: usize, d2: usize, d3: usize) throws(MathError) -> NdSpan
     spec { effects no_alloc, no_recursion } {
@@ -145,7 +138,6 @@ pub struct NdSpan: Sendable {
             strides01: NdSpan.packPair(s0, s1), strides23: NdSpan.packPair(d3, 1)
         )
     }
-
     /// Constructs an arbitrary strided `2D` `f64` view with explicit `offset`, `rowStride`, and `colStride`.
     pub static fun stridedMatrix(
         _ data: Span<f64>, offset: usize, rows: usize, cols: usize, rowStride: usize, colStride: usize
@@ -159,7 +151,6 @@ pub struct NdSpan: Sendable {
             strides01: NdSpan.packPair(rowStride, colStride), strides23: NdSpan.packPair(1, 1)
         )
     }
-
     /// Shape extents along axes `0..3` (`rows == shape0`, `cols == shape1`).
     pub var shape0: usize spec { effects no_alloc, no_recursion } { (self.dims01 & 0xFFFF_FFFF) as usize }
     pub var shape1: usize spec { effects no_alloc, no_recursion } { ((self.dims01 >> 32) & 0xFFFF_FFFF) as usize }
@@ -167,20 +158,17 @@ pub struct NdSpan: Sendable {
     pub var shape3: usize spec { effects no_alloc, no_recursion } { ((self.dims23 >> 32) & 0xFFFF_FFFF) as usize }
     pub var rows: usize spec { effects no_alloc, no_recursion } { (self.dims01 & 0xFFFF_FFFF) as usize }
     pub var cols: usize spec { effects no_alloc, no_recursion } { ((self.dims01 >> 32) & 0xFFFF_FFFF) as usize }
-
     /// Element strides along axes `0..3`.
     pub var stride0: usize spec { effects no_alloc, no_recursion } { (self.strides01 & 0xFFFF_FFFF) as usize }
     pub var stride1: usize spec { effects no_alloc, no_recursion } { ((self.strides01 >> 32) & 0xFFFF_FFFF) as usize }
     pub var stride2: usize spec { effects no_alloc, no_recursion } { (self.strides23 & 0xFFFF_FFFF) as usize }
     pub var stride3: usize spec { effects no_alloc, no_recursion } { ((self.strides23 >> 32) & 0xFFFF_FFFF) as usize }
-
     /// Total number of logical elements across active axes (`0` when any active extent is `0`).
     pub var elementCount: usize spec { effects no_alloc, no_recursion } {
         let p01: usize = self.shape0 *% (self.rank >= 2 ? self.shape1 : 1)
         let p23: usize = (self.rank >= 3 ? self.shape2 : 1) *% (self.rank >= 4 ? self.shape3 : 1)
         p01 *% p23
     }
-
     /// `true` iff elements are densely packed in C/row-major order with unit innermost stride.
     pub var isContiguous: bool spec { effects no_alloc, no_recursion } {
         if self.elementCount == 0 { return true }
@@ -189,12 +177,10 @@ pub struct NdSpan: Sendable {
         if self.rank == 3 { return self.stride2 == 1 && self.stride1 == self.shape2 && self.stride0 == self.shape1 *% self.shape2 }
         self.stride3 == 1 && self.stride2 == self.shape3 && self.stride1 == self.shape2 *% self.shape3 && self.stride0 == self.shape1 *% self.shape2 *% self.shape3
     }
-
     /// Linear backing index for `1D`, `2D`, and `3D` coordinates.
     pub fun index1(_ i: usize) -> usize spec { effects no_alloc, no_recursion } { self.offset +% i *% self.stride0 }
     pub fun index2(_ row: usize, _ col: usize) -> usize spec { effects no_alloc, no_recursion } { self.offset +% row *% self.stride0 +% col *% self.stride1 }
     pub fun index3(_ i: usize, _ j: usize, _ k: usize) -> usize spec { effects no_alloc, no_recursion } { self.offset +% i *% self.stride0 +% j *% self.stride1 +% k *% self.stride2 }
-
     /// Reads `f64` element at `1D` coordinate `i` (traps on OOB).
     pub fun at1(_ i: usize) -> f64
     spec { effects no_alloc, no_recursion } {
@@ -202,7 +188,6 @@ pub struct NdSpan: Sendable {
         if i >= self.shape0 || idx >= self.dataCount || self.dataPtr == 0 { unsafe { UnsafeRawBuffer.trap() } }
         unsafe { UnsafeRawBuffer.load<f64>(self.dataPtr, at: idx as u64) }
     }
-
     /// Reads `f64` element at `2D` coordinate `(row, col)` (traps on OOB).
     pub fun at(_ row: usize, _ col: usize) -> f64
     spec { effects no_alloc, no_recursion } {
@@ -313,6 +298,23 @@ pub struct NdSpan: Sendable {
         if !self.isContiguous { throw .shapeMismatch }
         let addr: u64 = self.dataPtr +% (self.offset as u64) *% 8
         unsafe { Span(addr as *f64, count: self.elementCount) }
+    }
+
+    /// Legible `CustomStringConvertible` description (`NdSpan(shape=[r, c], count=N)`), zero leaks.
+    pub fun description() -> String {
+        var sb = String(capacity: 48)
+        sb.appendBytes(b"NdSpan(shape=[")
+        sb.appendI64(self.shape0 as i64)
+        if self.rank >= 2 { sb.appendBytes(b", ")
+            sb.appendI64(self.shape1 as i64) }
+        if self.rank >= 3 { sb.appendBytes(b", ")
+            sb.appendI64(self.shape2 as i64) }
+        if self.rank >= 4 { sb.appendBytes(b", ")
+            sb.appendI64(self.shape3 as i64) }
+        sb.appendBytes(b"], count=")
+        sb.appendI64(self.elementCount as i64)
+        sb.append(')')
+        sb
     }
 }
 

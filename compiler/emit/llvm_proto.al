@@ -9,6 +9,7 @@ use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_synth_tok
 use compiler.sema.symbols
+use compiler.sema.symbols_overload
 use compiler.sema.symbols_proto
 
 pub struct LlvmProto {
@@ -81,7 +82,7 @@ pub struct LlvmProto {
         (w & ((1 as u64) << Wire.symOpaqueParamBit)) != 0 ? (((w >> 48) & 0x0F) as u32) : 0xFFFF_FFFF
     }
 
-    /// Computes a hashed `Owner.method_ov<tag>` key for a `some Proto` call when argument `argIdx` has concrete prefix `argPref`.
+    /// Computes a hashed `[Owner.]method_ov<tag>` key for a `some Proto` call when argument `argIdx` has concrete prefix `argPref`.
     pub static fun opaqueCallHash(
         _ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, ownerPref: u64, nameToken: u32, argPref: u64
     ) -> u64 {
@@ -89,10 +90,97 @@ pub struct LlvmProto {
             return 0
         }
         let pref: u64 = ownerPref != 0 ? ownerPref : (ownerToken != 0xFFFF_FFFF ? SemaTable.ownerPrefixHash(src, tokens, ownerToken: ownerToken) : 0)
-        if pref == 0 {
-            return 0
-        }
         SemaProto.taggedQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, tag: SemaProto.opaqueSpecTag(argPref))
+    }
+
+    /// Stamps the concrete conformer's struct word width into `bst[243..246]` for an active `some Proto` parameter.
+    pub static fun fixOpaqueParamStructWords(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, paramIdx: u32, bst: inout Span<u32>) {
+        if bst.count < 254 || paramIdx >= 16 || bst[252] != (paramIdx | 0x10000) { return }
+        let ss: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: bst[253]))
+        if ss == 0xFFFF_FFFF { return }
+        let rawW: u32 = SemaTable.symbolFieldWordWidth(syms, ss)
+        let w: u32 = rawW > 64 ? 64 : (rawW == 0 ? 1 : rawW)
+        let slot: usize = 243 +% ((paramIdx >> 2) as usize)
+        let sh: u32 = (paramIdx & 3) *% 8
+        bst[slot] = (bst[slot] & ~(0xFF << sh)) | ((w & 0xFF) << sh)
+    }
+
+    private static fun isConcreteStructTok(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, tok: u32) -> bool {
+        if tok == 0xFFFF_FFFF || (tok as usize) >= tokens.count { return false }
+        let s: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tok))
+        s != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, s) == 0x20
+    }
+
+    private static fun callCtorStructTok(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, callN: u32) -> u32 {
+        let c: u32 = AstArena.nodeA(ast, callN)
+        if c == 0 || AstArena.nodeKind(ast, c) != AstKind.ident { return 0xFFFF_FFFF }
+        let ct: u32 = AstArena.nodeToken(ast, c)
+        LlvmProto.isConcreteStructTok(src, tokens, syms, symCount: symCount, tok: ct) ? ct : 0xFFFF_FFFF
+    }
+
+    private static fun inferBindingStructTok(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, declN: u32) -> u32 {
+        let dk: u32 = AstArena.nodeKind(ast, declN)
+        let tyN: u32 = AstArena.nodeA(ast, declN)
+        if tyN != 0 && AstArena.nodeKind(ast, tyN) == AstKind.typeReference && LlvmProto.isConcreteStructTok(src, tokens, syms, symCount: symCount, tok: AstArena.nodeToken(ast, tyN)) {
+            return AstArena.nodeToken(ast, tyN)
+        }
+        let initN: u32 = (dk == AstKind.letStatement || dk == AstKind.variableStatement) ? AstArena.nodeB(ast, declN) : 0
+        (initN != 0 && AstArena.nodeKind(ast, initN) == AstKind.call) ? LlvmProto.callCtorStructTok(src, tokens, ast, syms, symCount: symCount, callN: initN) : 0xFFFF_FFFF
+    }
+
+    private static fun resolveOpaqueArgStructTok(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, argExpr: u32, beforeNode: u32
+    ) -> u32 {
+        let ak: u32 = AstArena.nodeKind(ast, argExpr)
+        if ak == AstKind.call { return LlvmProto.callCtorStructTok(src, tokens, ast, syms, symCount: symCount, callN: argExpr) }
+        if ak != AstKind.ident { return 0xFFFF_FFFF }
+        let targetH: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, argExpr))
+        var cur: u32 = beforeNode
+        var steps: u32 = 0
+        while cur > 1 && steps < 512 limit 512 {
+            cur -%= 1
+            steps +%= 1
+            let dk: u32 = AstArena.nodeKind(ast, cur)
+            if (dk == AstKind.letStatement || dk == AstKind.variableStatement || dk == AstKind.parameterDeclaration)
+                && SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, cur)) == targetH {
+                let st: u32 = LlvmProto.inferBindingStructTok(src, tokens, ast, syms, symCount: symCount, declN: cur)
+                if st != 0xFFFF_FFFF { return st }
+            }
+        }
+        0xFFFF_FFFF
+    }
+
+    private static fun appendUniqueConformer(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32, out: inout Span<u32>, count: usize) -> usize {
+        if count >= out.count { return count }
+        let th: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tok)
+        for i in 0..count {
+            if SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: out[i]) == th { return count }
+        }
+        out[count] = tok
+        count +% 1
+    }
+
+    /// Scans call sites of `fnTok` in `ast` to also collect imported concrete struct arguments for `some Proto` monomorphization.
+    pub static fun collectOpaqueCallSiteConformers(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symCount: u32, fnTok: u32, argIdx: usize, out: inout Span<u32>, countIn: usize
+    ) -> usize {
+        let fnH: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: fnTok)
+        let maxN: usize = ast.count / 4
+        var n: usize = countIn
+        for id in 1..maxN {
+            let k: u32 = AstArena.nodeKind(ast, id as u32)
+            if k == 0 || n >= out.count { break }
+            if k != AstKind.call { continue }
+            let callee: u32 = AstArena.nodeA(ast, id as u32)
+            let argc = AstArena.nodeAux(ast, id as u32) as usize
+            let argOff = AstArena.nodeB(ast, id as u32) as usize
+            if callee == 0 || argIdx >= argc || argOff +% argIdx >= extra.count { continue }
+            if SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, callee)) != fnH { continue }
+            let st: u32 = LlvmProto.resolveOpaqueArgStructTok(src, tokens, ast, syms, symCount: symCount, argExpr: AstArena.nodeA(ast, extra[argOff +% argIdx]), beforeNode: id as u32)
+            if st != 0xFFFF_FFFF { n = LlvmProto.appendUniqueConformer(src, tokens, tok: st, &out, count: n) }
+        }
+        n
     }
 
     /// Lowers `for v in seq` over any `Sequence`/`IteratorProtocol` struct (`makeIterator()` -> `mutating fun next() -> Element?`).
@@ -276,6 +364,103 @@ pub struct LlvmProto {
         let specH: u64 = SemaProto.taggedQualHash(src, tokens, ownerPrefix: ownerPref, nameToken: nameToken, tag: SemaProto.opaqueSpecTag(argPref))
         tgt[2] = Wire.calleeTag | ((specH & Wire.calleeKeyMask) as u32)
         tgt[3] = ((specH >> 16) & 0xFFFF_FFFF) as u32
+    }
+
+    /// Returns `true` iff `callNode` is directly wrapped by a `try` expression (allowing intermediate `await` or `unsafe { ... }`).
+    pub static fun isDirectTryCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callNode: u32) -> bool {
+        var cur: u32 = callNode
+        for _step in 0..4 {
+            let next: u32 = cur +% 1
+            if ((next as usize) *% 4) +% 2 >= ast.count || AstArena.nodeA(ast, next) != cur { return false }
+            let nk: u32 = AstArena.nodeKind(ast, next)
+            if nk == AstKind.tryExpression {
+                let tt = AstArena.nodeToken(ast, next) as usize
+                if tt < tokens.count && AstArena.tokenIsWord(src, tokens[tt], 0x797274, len: 3) { return true }
+                cur = next
+                continue
+            }
+            if nk == AstKind.unary && AstArena.nodeAux(ast, next) == 98 { return true }
+            if nk == AstKind.unary && AstArena.nodeAux(ast, next) == 99 {
+                cur = next
+                continue
+            }
+            return false
+        }
+        false
+    }
+
+    private static fun lookupOverloadOrAlias(_ syms: Span<u64>, symCount: u32, rawH: u64, outKey: inout Span<u64>) -> u32 {
+        outKey[0] = 0
+        let s: u32 = SemaTable.lookup(syms, symbolCount: symCount, rawH)
+        if s == 0xFFFF_FFFF || SemaTable.symbolIsComputedAccessor(syms, s) { return 0xFFFF_FFFF }
+        let ts: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.overloadAliasTargetKey(rawH))
+        let effH: u64 = ts != 0xFFFF_FFFF ? SemaTable.symbolPackedWord(syms, ts) : rawH
+        outKey[0] = effH
+        ts != 0xFFFF_FFFF ? SemaTable.lookup(syms, symbolCount: symCount, effH) : s
+    }
+
+    private static fun writeHashedTarget(symIdx: u32, key: u64, tgt: inout Span<u32>) {
+        tgt[1] = symIdx
+        tgt[2] = Wire.calleeTag | ((key & Wire.calleeKeyMask) as u32)
+        tgt[3] = ((key >> 16) & 0xFFFF_FFFF) as u32
+    }
+
+    private static fun writeBaseTarget(baseSym: u32, baseH: u64, ownerTok: u32, nameToken: u32, pref: u64, _ bst: Span<u32>, tgt: inout Span<u32>) {
+        let useH: bool = (ownerTok == 0xFFFF_FFFF && pref != 0) || (bst.count >= 84 && bst[83] != 0)
+        tgt[1] = baseSym
+        tgt[2] = useH ? (Wire.calleeTag | ((baseH & Wire.calleeKeyMask) as u32)) : ownerTok
+        tgt[3] = useH ? (((baseH >> 16) & 0xFFFF_FFFF) as u32) : nameToken
+    }
+
+    private static fun pickThrowsTarget(
+        _ syms: Span<u64>, _ bst: Span<u32>, thH: u64, baseSym: u32, baseH: u64, ownerTok: u32, nameToken: u32, pref: u64, tgt: inout Span<u32>
+    ) {
+        var keyBox = Span<u64>(stack: 1)
+        let thSym: u32 = LlvmProto.lookupOverloadOrAlias(syms, symCount: bst[25], rawH: thH, &keyBox)
+        if thSym != 0xFFFF_FFFF {
+            LlvmProto.writeHashedTarget(symIdx: thSym, key: keyBox[0], &tgt)
+        } else if baseSym != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, baseSym) & 4) != 0 && tgt[1] != baseSym {
+            LlvmProto.writeBaseTarget(baseSym: baseSym, baseH: baseH, ownerTok: ownerTok, nameToken: nameToken, pref: pref, bst, &tgt)
+        }
+    }
+
+    private static fun pickNonThrowsTarget(
+        _ syms: Span<u64>, _ bst: Span<u32>, ovH: u64, baseSym: u32, baseH: u64, ownerTok: u32, nameToken: u32, pref: u64, tgt: inout Span<u32>
+    ) {
+        var keyBox = Span<u64>(stack: 1)
+        let ovSym: u32 = LlvmProto.lookupOverloadOrAlias(syms, symCount: bst[25], rawH: ovH, &keyBox)
+        if ovSym != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, ovSym) & 4) == 0 {
+            if tgt[1] != ovSym { LlvmProto.writeHashedTarget(symIdx: ovSym, key: keyBox[0], &tgt) }
+            return
+        }
+        let curThrows: bool = tgt[1] != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, tgt[1]) & 4) != 0
+        if baseSym != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, baseSym) & 4) == 0 && tgt[1] != baseSym && curThrows {
+            LlvmProto.writeBaseTarget(baseSym: baseSym, baseH: baseH, ownerTok: ownerTok, nameToken: nameToken, pref: pref, bst, &tgt)
+        }
+    }
+
+    /// Disambiguates throwing vs non-throwing overloads (`try parse(s)` -> throwing; `parse(s)` -> non-throwing)
+    /// and rewrites `<H: Protocol>` generic-function calls on resolved target `tgt`.
+    pub static fun applyCallDisambiguation(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ bst: Span<u32>, callee: u32, nameToken: u32, node: u32, isInst: bool, recvPref: u64,
+        tgt: inout Span<u32>
+    ) {
+        let ownerTok: u32 = tgt[0]
+        let pref: u64 = ownerTok != 0xFFFF_FFFF ? SemaTable.ownerPrefixHash(src, tokens, ownerToken: ownerTok) : recvPref
+        let argc = AstArena.nodeAux(ast, node) as usize
+        let totArgs: u32 = (argc as u32) +% (isInst ? 1 : 0)
+        let allLblH: u32 = SemaTable.callArgLabelsHash16(src, tokens, ast, extra, argOffset: AstArena.nodeB(ast, node) as usize, argc: argc)
+        let baseH: u64 = pref != 0 ? SemaTable.qualHashFromPrefix(pref, src, tokens, nameToken: nameToken) : SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: nameToken)
+        let baseSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], baseH)
+        if LlvmProto.isDirectTryCall(src, tokens, ast, callNode: node) {
+            let thH: u64 = SemaOverload.throwsOverloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, pCount: totArgs, allLblHash: allLblH)
+            LlvmProto.pickThrowsTarget(syms, bst, thH: thH, baseSym: baseSym, baseH: baseH, ownerTok: ownerTok, nameToken: nameToken, pref: pref, &tgt)
+        } else {
+            let ovH: u64 = SemaOverload.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, pCount: totArgs, allLblHash: allLblH)
+            LlvmProto.pickNonThrowsTarget(syms, bst, ovH: ovH, baseSym: baseSym, baseH: baseH, ownerTok: ownerTok, nameToken: nameToken, pref: pref, &tgt)
+        }
+        LlvmProto.applyGenericFunCallTarget(src, tokens, ast, extra, syms, bst, callee: callee, nameToken: nameToken, node: node, &tgt)
     }
 }
 

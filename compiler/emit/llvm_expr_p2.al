@@ -100,7 +100,7 @@ pub struct LlvmExprP2 {
         for _ in 0..8 {
             if cur == 0 { break }
             let k: u32 = AstArena.nodeKind(ast, cur)
-            if k == AstKind.tryExpression || (k == AstKind.unary && AstArena.nodeAux(ast, cur) == 99) { cur = AstArena.nodeA(ast, cur) }
+            if k == AstKind.tryExpression || (k == AstKind.unary && (AstArena.nodeAux(ast, cur) == 99 || AstArena.nodeAux(ast, cur) == 98)) { cur = AstArena.nodeA(ast, cur) }
             else { break }
         }
         cur
@@ -230,9 +230,12 @@ pub struct LlvmExprP2 {
         LlvmBuilder.binop(&ir, &bst, LlvmOp.bitXor, LlvmBuilder.coerce(&ir, &bst, res, to: LlvmTy.i1), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 1))
     }
 
-    /// Returns `true` when `node` is the identifier `nil`.
+    /// Returns `true` when `node` is the identifier `nil` or synthetic `nil` (`intLiteral`, `aux == 4`).
     pub static fun isNilIdentNode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> bool {
-        let ti = (node != 0 && AstArena.nodeKind(ast, node) == AstKind.ident) ? (AstArena.nodeToken(ast, node) as usize) : tokens.count
+        if node == 0 { return false }
+        let k: u32 = AstArena.nodeKind(ast, node)
+        if k == AstKind.intLiteral && AstArena.nodeAux(ast, node) == 4 { return true }
+        let ti = k == AstKind.ident ? (AstArena.nodeToken(ast, node) as usize) : tokens.count
         ti < tokens.count && AstArena.tokenMatches(src, tokens[ti], b"nil")
     }
 

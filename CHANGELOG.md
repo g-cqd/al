@@ -4,6 +4,33 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.59.0] — Wave 59: `BSOTA-44` Security & Soundness Closure + `BSOTA-45` Ergonomics Slices 1 & 2 (`f1e599e5`)
+
+- **Closed all 17 `BSOTA-44A/B/C` P0/P1 security, soundness, numerical & codegen findings:**
+  - **Runtime & TPDE-WASM32:** Clamped `snprintf` return lengths and widened `__al_interp_f64_fixed` stack buffer (`64 -> 384 B`, eliminating stack-buffer-overflow read on `-1e100`/`-DBL_MAX`); added WASM `spanSlice` bounds traps, `$sp` stack-underflow traps, and fail-closed `>= 8`-field / `> 240`-elem limits in `TpdeWasm32Agg`.
+  - **Verifier & CT:** Fixed untyped `let h2 = h` / `let _ = h` linear-handle escapes, `effects no_alloc` function-parameter bypass, CT-6 local `any P` bypass, `yield` `secret`-taint stripping, `while` loop `SpecVerifier` soundness, `PostRaCtCert` `16,384`-word CFG cap + nested `MRS/MSR DIT` restore acceptance, `al_llvm_dit.al` SSA dominance fix (eliminating `>= 16`-file parallel-shard `-O3` `SIGSEGV`), and `W0214` header/module-name bypasses.
+  - **Scripting, Process, Crypto & Numerics:** Hardened `--sandbox=strict` against trailing `-- --sandbox=off`, hardened `Command`/`Pipeline`/`Dir`/`FS` against symlink/FD/env races, hardened `Math64` (Payne-Hanek large-arg trig, IEEE-754 `pow`/`atan2`), `AsciiNum.parseF64Checked` (`DBL_MAX`), `Stats` (`1e200` scaling, `quantileSorted` midpoint, unbiased `FastRandom` bootstrap), `LinAlg` overlap checks, `TerminalSanitizer` (raw 8-bit C1 + BiDi `ALM`/`LRM`/`RLM`), `CSV` (OWASP CWE-1236 fullwidth/LF/truncation), and `XMLWriter` (XML 1.0 §2.2 surrogates/non-characters).
+- **`BSOTA-45` Language Ergonomics (Slices 1 & 2) & Bit-Exact `Array<f64>`:**
+  - Added bit-exact `Array<f64>`/`Array<f32>` storage, SE-0345 `if let x` / `guard let x else` / `while let x` optional binding shorthand, struct field defaults, `CustomStringConvertible` (`"\(x)"` interpolation), `Result<T, E>` (`std/core/result.al`), bare operators as unannotated function arguments (`xs.iter().fold(0, +)`, `arr.sorted(by: <)`, `flags.iter().map(!)`), single trailing closures (`xs.iter().filter { $0 > 0 }.map { $0 * 2 }`), and `for (i, x) in xs.enumerated()`.
+
+---
+
+## [0.58.0] — Wave 58: `<T: Protocol>` Static Monomorphization, BLIS `LinAlg`, Arrow `Table`/`Plot`, PQC Wave 2 & Global `W0214` (`88e08812`)
+
+- **Compiler & Language:** Added zero-vtable `<T: Protocol>` static generic monomorphization, beginner ergonomics (`pub fun main()`, `var x: T?`, typed `??`, P0 runtime & diagnostic fixes, 25-snippet smoke suite), and globally activated linter rule `W0214` (`insecure_prng_in_crypto_context`, `ruleMask = 16383`, 14 active default rules, `0` violations across `1,066` files).
+- **Numerical & Data Stdlib:** Added zero-alloc strided `NdSpan` (`std/math/nd_span.al`), BLIS cache-blocked `LinAlg` (`46 GFLOP/s` `f32` / `26 GFLOP/s` `f64`) + `LinAlgSolve` (LU, Cholesky, QR, OLS), and Arrow-aligned columnar `Table` (`std/data/csv_table.al`) + terminal/SVG `Plot` (`std/data/plot.al`).
+- **Post-Quantum Cryptography Wave 2:** Added FIPS 203 `ML-KEM-1024`, hybrid `X-Wing` (`std/crypto/xwing.al`), and FIPS 205 `SLH-DSA-SHAKE-128s` (`std/crypto/slh_dsa.al`).
+
+---
+
+## [0.57.0] — Wave 57: `5 ms` Script Cache, `Simd2<f64>`, `Math64`, `FastRandom`, `Stats`, `TerminalSanitizer` & PQC Wave 1 (`b22b1671`)
+
+- **Scripting, Process & FS:** Added content-SHA-256 `0700` script cache (`~5 ms` warm hit), PEP-723 `// /// script` metadata, stateful `al repl`, uncapped CLI arguments, injection-safe `Command` + N-stage `Pipeline` (`std/process/`), and symlink-safe `Dir` + `FS.copyFile` (`std/io/dir.al`).
+- **SIMD, Numerics & Data Hygiene:** Completed `Simd2<f64>` (`load`/`store`/`fma`/`sqrt`/`min`/`max`/`reduceAdd`), added deterministic `<= 1 ULP` `Math64` (`std/math/float64_math.al`), unified non-cryptographic `FastRandom` (`Xoshiro256PlusPlus`) + `SplitMix64` (`std/math/random.al`), hardened arbitrary-length chunked `CSPRNG` (`fill`/`nextBelow`/`tokenHex`), added `Stats` (`std/math/stats.al`), RFC 4180 `CSV`, and ANSI/C1/BiDi `TerminalSanitizer` (`std/text/terminal_sanitize.al`).
+- **Canonical PQC Wave 1 & CI:** Added `std/crypto/{protocols,turboshake,aegis256,shamir}.al` and full-parity `al ci plan --format ci-plan-v1`.
+
+---
+
 ## [Unreleased] — Swift-Style `Codable`, Verified Cryptography Suite & Deep Soundness Waves (`e8678c31`..`0d578ef9`)
 
 - **Swift-style `Codable` / `Encodable` / `Decodable` synthesis & zero-alloc codecs (`e8678c31`, `2a129061`, `69723cfb`):**

@@ -335,6 +335,28 @@ pub struct LlvmTextOpt {
         LlvmCollections.callHash(key, ar, at, argc: 1, retTy: LlvmTy.fromSema(SemaTable.symbolReturnType(syms, sym)), &ir, &bst, &cpool)
     }
 
+    /// Emits `try? expr` (`throws(E) -> T?`, zero heap allocs): catches any error and yields `nil`, or wraps `v` as `Optional.some(v)`.
+    pub static fun emitTryOptional(v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let useRegErr: bool = bst.count >= 214 && bst[211] != 0
+        let err: LlvmVal = useRegErr ? LlvmVal(reg: bst[213], ty: LlvmTy.i1) : LlvmObjOps.checkError(&ir, &bst)
+        if bst.count >= 214 { bst[211] = 0 }
+        let lErr: u32 = LlvmBuilder.nextLabel(&bst)
+        let lOk: u32 = LlvmBuilder.nextLabel(&bst)
+        let lEnd: u32 = LlvmBuilder.nextLabel(&bst)
+        LlvmBuilder.conditionBranch(&ir, &bst, err, thenL: lErr, elseL: lOk)
+        LlvmBuilder.label(&ir, &bst, lErr)
+        if !useRegErr { LlvmObjOps.clearError(&ir, &bst) }
+        let noneV: LlvmVal = LlvmObjOps.objectZero(&ir, &bst)
+        let predErr: u32 = bst.count >= 30 ? bst[29] : lErr
+        LlvmBuilder.br(&ir, &bst, to: lEnd)
+        LlvmBuilder.label(&ir, &bst, lOk)
+        let someV: LlvmVal = v.ty.id == 13 ? v : LlvmTextOpt.wrapOptVal(v, &ir, &bst)
+        let predOk: u32 = bst.count >= 30 ? bst[29] : lOk
+        LlvmBuilder.br(&ir, &bst, to: lEnd)
+        LlvmBuilder.label(&ir, &bst, lEnd)
+        LlvmBuilder.phi2(&ir, &bst, ty: LlvmTy.userObject, valueA: noneV, labelA: predErr, valueB: someV, labelB: predOk)
+    }
+
     /// Emits a qualified payload enum constructor (`Result.ok(v)`, `Result.err(e)`) from pre-evaluated args `(ar, at)`.
     pub static fun emitQualifiedEnumCtor(_ syms: Span<u64>, symIdx: u32, _ ar: Span<u32>, _ at: Span<u32>, argc: usize, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let tag: u32 = SemaTable.symbolParameterCount(syms, symIdx)

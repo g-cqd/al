@@ -410,12 +410,13 @@ pub struct LlvmCallLower {
         let _a: LlvmVal = LlvmExprEmit.emitTestAssertBranch(kind: kind, condRaw: condRaw, failLine: LlvmEmitErr.tokenLineNumber(src, tokens, tokIdx: AstArena.nodeToken(ast, AstArena.nodeA(ast, node))), &ir, &bst, &cpool)
         LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
+    private static fun disambiguateCallTarget(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, callee: u32, nameToken: u32, node: u32, tgt: inout Span<u32>) {
+        let isInstCall: bool = AstArena.nodeA(ast, callee) != 0 && LlvmExprP5.isInstanceMemberCall(src, tokens, ast, callee: callee)
+        let recvPref: u64 = (tgt[0] == 0xFFFF_FFFF && isInstCall) ? LlvmExprP1.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: AstArena.nodeA(ast, callee), depth: 0) : 0
+        LlvmProto.applyCallDisambiguation(src, tokens, ast, extra, syms, bst, callee: callee, nameToken: nameToken, node: node, isInst: isInstCall, recvPref: recvPref, &tgt)
+    }
     /// Lowers any call AST node (implicit enum/ctor, `Span`, test asserts, indirect fn-ptr, special builtins, or regular call).
-    pub static fun lowerCall(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, _ node: u32,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) -> LlvmVal {
+    pub static fun lowerCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, _ node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         let callee: u32 = AstArena.nodeA(ast, node)
         if callee == 0 && bst.count >= 22 && bst[21] != 0xFFFF_FFFF { return LlvmCallLower.lowerStructCtor(src, tokens, ast, extra, syms, lvars, node, &ir, &bst, &cpool) }
         let nameToken: u32 = AstArena.nodeToken(ast, callee)
@@ -428,7 +429,7 @@ pub struct LlvmCallLower {
         if ck == 3 { return LlvmExprP1.lowerStackbuf(src, tokens, ast, extra, mtok: nameToken, argumentOffset: argOff, &ir, &bst) }
         var tgt = Span<u32>(stack: 4)
         LlvmExprP5.resolveCalleeTarget(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, bst, callee: callee, nameToken: nameToken, node: node, &tgt)
-        LlvmProto.applyGenericFunCallTarget(src, tokens, ast, extra, syms, bst, callee: callee, nameToken: nameToken, node: node, &tgt)
+        LlvmCallLower.disambiguateCallTarget(src, tokens, ast, extra, syms, lvars, bst, callee: callee, nameToken: nameToken, node: node, &tgt)
         let rtCand: u32 = LlvmRtHeader.builtinRtKind(src, tokens, ownerToken: tgt[0], mtok: nameToken)
         let rtk: u32 = (tgt[1] == 0xFFFF_FFFF || LlvmSimdOps.isSimdStaticOverride(rtCand)) ? rtCand : 0
         let tk: u32 = LlvmExprP3.testAssertKind(src, tokens, ast, tgt, rtk: rtk, callee: callee, bst)

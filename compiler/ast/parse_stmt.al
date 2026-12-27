@@ -1,8 +1,8 @@
 /// `al` statement & block AST builder (SH1).
 ///
-/// Parses `let`, `var`, assignments (`=`, `+=`, `-=`, `*=`, `|=`, `&=`, `^=`), `if`/`else`,
-/// `switch`/`case`/`default`, `for i in a..b`, `for cond [invariant ...] [limit ...]`,
-/// `return`, `break`, `continue`, and expression statements into the flat SoA `AstArena`.
+/// Parses `let`, `var`, assignments, `if`/`if let`/`if case`, `switch`/`case` (incl. `lo..hi`/`lo..=hi`),
+/// `for`/`while` (incl. labeled `outer: for`/`while` + `break outer`/`continue outer`), `do`/`catch`
+/// (incl. typed `catch .variant`), `guard`, `defer`, `return`, `yield`, and expressions into `AstArena`.
 proven mod compiler.ast.parse_stmt
 
 use compiler.ast.arena
@@ -22,9 +22,7 @@ pub struct AstStmtParser {
         ((openTok as usize) < tokens.count && tokenKind(tokens[openTok as usize]) == 35) ? 36 : 38
     }
     /// Parses `let (a, b, ..rest) = value` / `var [...] = value`; aux: name count, bit 8 rest, bit 9 `var`.
-    private static fun parseDecompLet(
-        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, varBit: u32
-    ) -> u32 {
+    private static fun parseDecompLet(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, varBit: u32) -> u32 {
         let lb: u32 = AstArena.bump(tokens, &st)
         let closeKind: u8 = AstStmtParser.parseDecompCloseKind(tokens, openTok: lb)
         var names = Span<u32>(stack: 16)
@@ -39,26 +37,16 @@ pub struct AstStmtParser {
                 hasRest = 1
             } else {
                 let nt: u32 = AstArena.bump(tokens, &st)
-                if pcnt < names.count {
-                    names[pcnt] = nt
-                    pcnt +%= 1
-                }
+                if pcnt < names.count { names[pcnt] = nt
+                    pcnt +%= 1 }
             }
-            if tokenKind(AstArena.cur(tokens, st)) != 39 {
-                break
-            }
+            if tokenKind(AstArena.cur(tokens, st)) != 39 { break }
             let _c: u32 = AstArena.bump(tokens, &st)
         }
-        if tokenKind(AstArena.cur(tokens, st)) == closeKind {
-            let _rb: u32 = AstArena.bump(tokens, &st)
-        }
-        if tokenKind(AstArena.cur(tokens, st)) == 47 {
-            let _eq: u32 = AstArena.bump(tokens, &st)
-        }
+        if tokenKind(AstArena.cur(tokens, st)) == closeKind { let _rb: u32 = AstArena.bump(tokens, &st) }
+        if tokenKind(AstArena.cur(tokens, st)) == 47 { let _eq: u32 = AstArena.bump(tokens, &st) }
         let valueN: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
-        if hasRest != 0 && pcnt < names.count {
-            names[pcnt] = restToken
-        }
+        if hasRest != 0 && pcnt < names.count { names[pcnt] = restToken }
         let off: u32 = AstArena.commitList(&extra, &st, names, count: hasRest != 0 ? (pcnt +% 1) : pcnt)
         AstArena.alloc(&ast, &st, kind: AstKind.decompStatement, aux: (pcnt as u32) | (hasRest << 8) | varBit, tok: lb, a: valueN, b: off)
     }
@@ -78,14 +66,10 @@ pub struct AstStmtParser {
         if AstStmtParser.isDecompOpen(AstArena.cur(tokens, st)) { return AstStmtParser.parseDecompLet(src, tokens, &ast, &extra, &st, varBit: isVariable ? 0x200 : 0) }
         let nameToken: u32 = AstArena.bump(tokens, &st)
         var typeNode: u32 = 0
-        if tokenKind(AstArena.cur(tokens, st)) == 41 {
-            let _cl: u32 = AstArena.bump(tokens, &st)
-            typeNode = AstExprParser.parseType(src, tokens, &ast, &st)
-        }
-        if tokenKind(AstArena.cur(tokens, st)) == 47 {
-            let _eq: u32 = AstArena.bump(tokens, &st)
-            return AstStmtParser.parseLetExprRhs(src, tokens, &ast, &extra, &st, isVariable: isVariable, isAsync: isAsync, nameToken: nameToken, typeNode: typeNode)
-        }
+        if tokenKind(AstArena.cur(tokens, st)) == 41 { let _cl: u32 = AstArena.bump(tokens, &st)
+            typeNode = AstExprParser.parseType(src, tokens, &ast, &st) }
+        if tokenKind(AstArena.cur(tokens, st)) == 47 { let _eq: u32 = AstArena.bump(tokens, &st)
+            return AstStmtParser.parseLetExprRhs(src, tokens, &ast, &extra, &st, isVariable: isVariable, isAsync: isAsync, nameToken: nameToken, typeNode: typeNode) }
         if isVariable && typeNode != 0 && (AstArena.nodeAux(ast, typeNode) & 32) != 0 {
             let nilN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral, aux: 4, tok: nameToken, a: 0, b: 0)
             return AstArena.alloc(&ast, &st, kind: AstKind.variableStatement, aux: 0, tok: nameToken, a: typeNode, b: nilN)
@@ -103,27 +87,46 @@ pub struct AstStmtParser {
         let _eq: u32 = AstArena.bump(tokens, &st)
         AstStmtParser.parseHeaderExpr(src, tokens, &ast, &extra, &st)
     }
+    private static fun parseOptElseBlock(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, ifToken: u32, wrapIf: bool) -> u32 {
+        if tokenKind(AstArena.cur(tokens, st)) != 15 { return 0 }
+        let _el: u32 = AstArena.bump(tokens, &st)
+        if tokenKind(AstArena.cur(tokens, st)) != 14 { return AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st) }
+        let ei: u32 = AstStmtParser.parseIf(src, tokens, &ast, &extra, &st)
+        if !wrapIf { return ei }
+        let eOff: u32 = st[2]
+        AstArena.pushExtra(&extra, &st, ei)
+        AstArena.alloc(&ast, &st, kind: AstKind.block, aux: 1, tok: ifToken, a: eOff, b: 1)
+    }
+    private static fun parseIfCase(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, ifToken: u32) -> u32 {
+        let cTok: u32 = AstArena.bump(tokens, &st)
+        let pat: u32 = AstStmtParser.parseHeaderExpr(src, tokens, &ast, &extra, &st)
+        let scrut: u32 = tokenKind(AstArena.cur(tokens, st)) == 47
+            ? AstStmtParser.parseEqHeaderExpr(src, tokens, &ast, &extra, &st)
+            : AstArena.alloc(&ast, &st, kind: AstKind.ident, aux: 0, tok: cTok, a: 0, b: 0)
+        let thenBlock: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
+        let elseBlock: u32 = AstStmtParser.parseOptElseBlock(src, tokens, &ast, &extra, &st, ifToken: ifToken, wrapIf: true)
+        let pOff: u32 = st[2]
+        AstArena.pushExtra(&extra, &st, pat)
+        let arm0: u32 = AstArena.alloc(&ast, &st, kind: AstKind.caseArm, aux: 1, tok: cTok, a: pOff, b: thenBlock)
+        let aOff: u32 = st[2]
+        AstArena.pushExtra(&extra, &st, arm0)
+        if elseBlock != 0 { AstArena.pushExtra(&extra, &st, AstArena.alloc(&ast, &st, kind: AstKind.caseArm, aux: 0, tok: ifToken, a: 0, b: elseBlock)) }
+        AstArena.alloc(&ast, &st, kind: AstKind.switchStatement, aux: elseBlock != 0 ? 2 : 1, tok: ifToken, a: scrut, b: aOff)
+    }
     private static fun parseIf(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         let ifToken: u32 = AstArena.bump(tokens, &st)
+        if tokenKind(AstArena.cur(tokens, st)) == 8 { return AstStmtParser.parseIfCase(src, tokens, &ast, &extra, &st, ifToken: ifToken) }
         var ifAux: u32 = 0
         var bindTok: u32 = ifToken
         var cond: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 11 {
             let _lk: u32 = AstArena.bump(tokens, &st)
             bindTok = AstArena.bump(tokens, &st)
-            cond = tokenKind(AstArena.cur(tokens, st)) == 47
-                ? AstStmtParser.parseEqHeaderExpr(src, tokens, &ast, &extra, &st)
-                : AstArena.alloc(&ast, &st, kind: AstKind.ident, aux: 0, tok: bindTok, a: 0, b: 0)
+            cond = tokenKind(AstArena.cur(tokens, st)) == 47 ? AstStmtParser.parseEqHeaderExpr(src, tokens, &ast, &extra, &st) : AstArena.alloc(&ast, &st, kind: AstKind.ident, aux: 0, tok: bindTok, a: 0, b: 0)
             ifAux = 1
         } else { cond = AstStmtParser.parseHeaderExpr(src, tokens, &ast, &extra, &st) }
         let thenBlock: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
-        var elseNode: u32 = 0
-        if tokenKind(AstArena.cur(tokens, st)) == 15 {
-            let _el: u32 = AstArena.bump(tokens, &st)
-            elseNode = tokenKind(AstArena.cur(tokens, st)) == 14
-                ? AstStmtParser.parseIf(src, tokens, &ast, &extra, &st)
-                : AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
-        }
+        let elseNode: u32 = AstStmtParser.parseOptElseBlock(src, tokens, &ast, &extra, &st, ifToken: ifToken, wrapIf: false)
         let pairOffset: u32 = st[2]
         AstArena.pushExtra(&extra, &st, thenBlock)
         AstArena.pushExtra(&extra, &st, elseNode)
@@ -133,13 +136,9 @@ pub struct AstStmtParser {
         let _gk: u32 = AstArena.bump(tokens, &st)
         let _lk: u32 = AstArena.bump(tokens, &st)
         let bindTok: u32 = AstArena.bump(tokens, &st)
-        if tokenKind(AstArena.cur(tokens, st)) == 41 {
-            let _cl: u32 = AstArena.bump(tokens, &st)
-            let _ty: u32 = AstExprParser.parseType(src, tokens, &ast, &st)
-        }
-        let optExpr: u32 = tokenKind(AstArena.cur(tokens, st)) == 47
-            ? AstStmtParser.parseEqHeaderExpr(src, tokens, &ast, &extra, &st)
-            : AstArena.alloc(&ast, &st, kind: AstKind.ident, aux: 0, tok: bindTok, a: 0, b: 0)
+        if tokenKind(AstArena.cur(tokens, st)) == 41 { let _cl: u32 = AstArena.bump(tokens, &st)
+            let _ty: u32 = AstExprParser.parseType(src, tokens, &ast, &st) }
+        let optExpr: u32 = tokenKind(AstArena.cur(tokens, st)) == 47 ? AstStmtParser.parseEqHeaderExpr(src, tokens, &ast, &extra, &st) : AstArena.alloc(&ast, &st, kind: AstKind.ident, aux: 0, tok: bindTok, a: 0, b: 0)
         if tokenKind(AstArena.cur(tokens, st)) == 15 { let _el: u32 = AstArena.bump(tokens, &st) }
         let elseBlock: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
         if !AstTypeParser.blockExitsScope(ast, extra, elseBlock) && st.count > 3 { st[3] +%= 1 }
@@ -148,63 +147,55 @@ pub struct AstStmtParser {
         AstArena.pushExtra(&extra, &st, elseBlock)
         AstArena.alloc(&ast, &st, kind: AstKind.ifStatement, aux: 2, tok: bindTok, a: optExpr, b: pairOffset)
     }
+    private static fun parseCasePattern(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
+        let lo: u32 = AstStmtParser.parseHeaderExpr(src, tokens, &ast, &extra, &st)
+        let dk: u8 = tokenKind(AstArena.cur(tokens, st))
+        if dk != 76 && dk != 77 { return lo }
+        let dt: u32 = AstArena.bump(tokens, &st)
+        let hi: u32 = AstStmtParser.parseHeaderExpr(src, tokens, &ast, &extra, &st)
+        let off: u32 = st[2]
+        AstArena.pushExtra(&extra, &st, lo)
+        AstArena.pushExtra(&extra, &st, hi)
+        AstArena.alloc(&ast, &st, kind: AstKind.sliceExpression, aux: dk == 77 ? 1 : 0, tok: dt, a: 0, b: off)
+    }
     private static fun parseCaseArm(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         let cToken: u32 = AstArena.bump(tokens, &st)
         var pats = Span<u32>(stack: 32)
         var patternN: usize = 0
         while tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 14 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 32 {
-            let p: u32 = AstStmtParser.parseHeaderExpr(src, tokens, &ast, &extra, &st)
-            if patternN < pats.count {
-                pats[patternN] = p
-                patternN +%= 1
-            }
-            if tokenKind(AstArena.cur(tokens, st)) == 39 {
-                let _cm: u32 = AstArena.bump(tokens, &st)
-            }
+            let p: u32 = AstStmtParser.parseCasePattern(src, tokens, &ast, &extra, &st)
+            if patternN < pats.count { pats[patternN] = p
+                patternN +%= 1 }
+            if tokenKind(AstArena.cur(tokens, st)) == 39 { let _cm: u32 = AstArena.bump(tokens, &st) }
         }
         var guardExpr: u32 = 0
-        if tokenKind(AstArena.cur(tokens, st)) == 14 {
-            let _ik: u32 = AstArena.bump(tokens, &st)
-            guardExpr = AstStmtParser.parseHeaderExpr(src, tokens, &ast, &extra, &st)
-        }
+        if tokenKind(AstArena.cur(tokens, st)) == 14 { let _ik: u32 = AstArena.bump(tokens, &st)
+            guardExpr = AstStmtParser.parseHeaderExpr(src, tokens, &ast, &extra, &st) }
         let patternOffset: u32 = AstArena.commitList(&extra, &st, pats, count: patternN)
-        if guardExpr != 0 {
-            AstArena.pushExtra(&extra, &st, guardExpr)
-        }
+        if guardExpr != 0 { AstArena.pushExtra(&extra, &st, guardExpr) }
         let body: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
         AstArena.alloc(&ast, &st, kind: AstKind.caseArm, aux: (patternN as u32) | (guardExpr != 0 ? 0x100 : 0), tok: cToken, a: patternOffset, b: body)
     }
     private static fun parseSwitch(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         let swToken: u32 = AstArena.bump(tokens, &st)
         let scrut: u32 = AstStmtParser.parseHeaderExpr(src, tokens, &ast, &extra, &st)
-        if tokenKind(AstArena.cur(tokens, st)) == 33 {
-            let _lb: u32 = AstArena.bump(tokens, &st)
-        }
+        if tokenKind(AstArena.cur(tokens, st)) == 33 { let _lb: u32 = AstArena.bump(tokens, &st) }
         var arms = Span<u32>(stack: 256)
         var armN: usize = 0
         while tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
             if k == 8 {
                 let arm: u32 = AstStmtParser.parseCaseArm(src, tokens, &ast, &extra, &st)
-                if armN < arms.count {
-                    arms[armN] = arm
-                    armN +%= 1
-                }
+                if armN < arms.count { arms[armN] = arm
+                    armN +%= 1 }
             } else if k == 10 {
                 let dToken: u32 = AstArena.bump(tokens, &st)
                 let body: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
-                let arm: u32 = AstArena.alloc(&ast, &st, kind: AstKind.caseArm, aux: 0, tok: dToken, a: 0, b: body)
-                if armN < arms.count {
-                    arms[armN] = arm
-                    armN +%= 1
-                }
-            } else {
-                let _sk: u32 = AstArena.bump(tokens, &st)
-            }
+                if armN < arms.count { arms[armN] = AstArena.alloc(&ast, &st, kind: AstKind.caseArm, aux: 0, tok: dToken, a: 0, b: body)
+                    armN +%= 1 }
+            } else { let _sk: u32 = AstArena.bump(tokens, &st) }
         }
-        if tokenKind(AstArena.cur(tokens, st)) == 34 {
-            let _rb: u32 = AstArena.bump(tokens, &st)
-        }
+        if tokenKind(AstArena.cur(tokens, st)) == 34 { let _rb: u32 = AstArena.bump(tokens, &st) }
         let off: u32 = AstArena.commitList(&extra, &st, arms, count: armN)
         AstArena.alloc(&ast, &st, kind: AstKind.switchStatement, aux: armN as u32, tok: swToken, a: scrut, b: off)
     }
@@ -221,14 +212,11 @@ pub struct AstStmtParser {
         }
         invExpr
     }
-
     private static fun parseFor(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         let fk: u32 = AstArena.bump(tokens, &st)
         var isAwait: u32 = 0
-        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x7469617761, len: 5) {
-            let _aw: u32 = AstArena.bump(tokens, &st)
-            isAwait = 1
-        }
+        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x7469617761, len: 5) { let _aw: u32 = AstArena.bump(tokens, &st)
+            isAwait = 1 }
         if tokenKind(AstArena.cur(tokens, st)) == 25 && tokenKind(AstArena.peek(tokens, st, 1)) == 20 {
             let ivarToken: u32 = AstArena.bump(tokens, &st)
             let _in: u32 = AstArena.bump(tokens, &st)
@@ -236,8 +224,7 @@ pub struct AstStmtParser {
             let dk: u8 = tokenKind(AstArena.cur(tokens, st))
             if dk != 76 && dk != 77 {
                 AstStmtParser.skipUntilLbrace(tokens, &st)
-                let body: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
-                return AstArena.alloc(&ast, &st, kind: AstKind.forIn, aux: isAwait, tok: ivarToken, a: lo, b: body)
+                return AstArena.alloc(&ast, &st, kind: AstKind.forIn, aux: isAwait, tok: ivarToken, a: lo, b: AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st))
             }
             let isIncl: u32 = dk == 77 ? 1 : 0
             let _dots: u32 = AstArena.bump(tokens, &st)
@@ -252,10 +239,8 @@ pub struct AstStmtParser {
         }
         let cond: u32 = AstStmtParser.parseHeaderExpr(src, tokens, &ast, &extra, &st)
         let hasLimit: u32 = AstTypeParser.skipLoopClausesHasLimit(src, tokens, &st)
-        let body: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
-        AstArena.alloc(&ast, &st, kind: AstKind.forCondition, aux: hasLimit, tok: fk, a: cond, b: body)
+        AstArena.alloc(&ast, &st, kind: AstKind.forCondition, aux: hasLimit, tok: fk, a: cond, b: AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st))
     }
-
     private static fun parseReturn(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         let rt: u32 = AstArena.bump(tokens, &st)
         let next: u64 = AstArena.cur(tokens, st)
@@ -263,56 +248,87 @@ pub struct AstStmtParser {
         let val: u32 = (nk != 34 && nk != 40 && nk != 0 && !tokenNewline(next)) ? AstExprParser.parseExpression(src, tokens, &ast, &extra, &st) : 0
         AstArena.alloc(&ast, &st, kind: AstKind.returnStatement, aux: 0, tok: rt, a: val, b: 0)
     }
-
+    private static fun parseOneCatchArm(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, ck: u32) -> u32 {
+        let curK: u8 = tokenKind(AstArena.cur(tokens, st))
+        if curK == 33 || (curK == 25 && tokenKind(AstArena.peek(tokens, st, 1)) == 33) {
+            let bt: u32 = curK == 25 ? AstArena.bump(tokens, &st) : ck
+            return AstArena.alloc(&ast, &st, kind: AstKind.caseArm, aux: 0, tok: bt, a: 0, b: AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st))
+        }
+        var pats = Span<u32>(stack: 8)
+        var pn: usize = 0
+        while tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 8 {
+            let p: u32 = AstStmtParser.parseHeaderExpr(src, tokens, &ast, &extra, &st)
+            if pn < 8 { pats[pn] = p
+                pn +%= 1 }
+            if tokenKind(AstArena.cur(tokens, st)) == 39 { let _cm: u32 = AstArena.bump(tokens, &st) }
+        }
+        let pOff: u32 = AstArena.commitList(&extra, &st, pats, count: pn)
+        AstArena.alloc(&ast, &st, kind: AstKind.caseArm, aux: pn as u32, tok: ck, a: pOff, b: AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st))
+    }
+    private static fun parsePatternCatchArms(
+        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>,
+        firstCk: u32, outBindTok: inout Span<u32>
+    ) -> u32 {
+        var arms = Span<u32>(stack: 32)
+        var armN: usize = 0
+        var ck: u32 = firstCk
+        outBindTok[0] = firstCk +% 1
+        while armN < 32 limit 32 {
+            let arm: u32 = AstStmtParser.parseOneCatchArm(src, tokens, &ast, &extra, &st, ck: ck)
+            arms[armN] = arm
+            if AstArena.nodeAux(ast, arm) == 0 && AstArena.nodeToken(ast, arm) != ck {
+                outBindTok[0] = AstArena.nodeToken(ast, arm) +% 1
+            }
+            armN +%= 1
+            if !AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x6863746163, len: 5) { break }
+            ck = AstArena.bump(tokens, &st)
+        }
+        let swOff: u32 = AstArena.commitList(&extra, &st, arms, count: armN)
+        let scrut: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident, aux: 0, tok: outBindTok[0] -% 1, a: 0, b: 0)
+        let swN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.switchStatement, aux: armN as u32, tok: firstCk, a: scrut, b: swOff)
+        let bOff: u32 = st[2]
+        AstArena.pushExtra(&extra, &st, swN)
+        AstArena.alloc(&ast, &st, kind: AstKind.block, aux: 1, tok: firstCk, a: bOff, b: 1)
+    }
     private static fun parseDoCatch(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         let _dk: u32 = AstArena.bump(tokens, &st)
         let tryBlock: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
         var errorToken: u32 = 0
         var catchBlock: u32 = 0
+        var dcAux: u32 = 0
         if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x6863746163, len: 5) {
-            let _ck: u32 = AstArena.bump(tokens, &st)
-            if tokenKind(AstArena.cur(tokens, st)) == 25 {
-                errorToken = AstArena.bump(tokens, &st) +% 1
+            let ck: u32 = AstArena.bump(tokens, &st)
+            let nk: u8 = tokenKind(AstArena.cur(tokens, st))
+            if nk == 42 || (nk == 25 && tokenKind(AstArena.peek(tokens, st, 1)) != 33) {
+                dcAux = 1
+                var btBox = Span<u32>(stack: 1)
+                catchBlock = AstStmtParser.parsePatternCatchArms(src, tokens, &ast, &extra, &st, firstCk: ck, &btBox)
+                errorToken = btBox[0]
+            } else {
+                if nk == 25 { errorToken = AstArena.bump(tokens, &st) +% 1 }
+                catchBlock = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
             }
-            catchBlock = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
         }
-        AstArena.alloc(&ast, &st, kind: AstKind.doCatchStatement, aux: 0, tok: errorToken, a: tryBlock, b: catchBlock)
+        AstArena.alloc(&ast, &st, kind: AstKind.doCatchStatement, aux: dcAux, tok: errorToken, a: tryBlock, b: catchBlock)
     }
-
-    private static fun parseGuardStatement(
-        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>
-    ) -> u32 {
-        if tokenKind(AstArena.peek(tokens, st, 1)) == 11 {
-            return AstStmtParser.parseGuardLet(src, tokens, &ast, &extra, &st)
-        }
+    private static fun parseGuardStatement(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
+        if tokenKind(AstArena.peek(tokens, st, 1)) == 11 { return AstStmtParser.parseGuardLet(src, tokens, &ast, &extra, &st) }
         let gTok: u32 = AstArena.bump(tokens, &st)
-        let cond: u32 = AstStmtParser.parseHeaderExpr(src, tokens, &ast, &extra, &st)
-        let negCond: u32 = AstArena.alloc(&ast, &st, kind: AstKind.unary, aux: 71, tok: gTok, a: cond, b: 0)
-        if tokenKind(AstArena.cur(tokens, st)) == 15 {
-            let _el: u32 = AstArena.bump(tokens, &st)
-        }
+        let negCond: u32 = AstArena.alloc(&ast, &st, kind: AstKind.unary, aux: 71, tok: gTok, a: AstStmtParser.parseHeaderExpr(src, tokens, &ast, &extra, &st), b: 0)
+        if tokenKind(AstArena.cur(tokens, st)) == 15 { let _el: u32 = AstArena.bump(tokens, &st) }
         let elseBlock: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
-        if !AstTypeParser.blockExitsScope(ast, extra, elseBlock) && st.count > 3 {
-            st[3] +%= 1
-        }
+        if !AstTypeParser.blockExitsScope(ast, extra, elseBlock) && st.count > 3 { st[3] +%= 1 }
         let pairOffset: u32 = st[2]
         AstArena.pushExtra(&extra, &st, elseBlock)
         AstArena.pushExtra(&extra, &st, 0)
         AstArena.alloc(&ast, &st, kind: AstKind.ifStatement, aux: 0, tok: gTok, a: negCond, b: pairOffset)
     }
-
-    private static fun parseWhileLet(
-        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, wk: u32
-    ) -> u32 {
+    private static fun parseWhileLet(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, wk: u32) -> u32 {
         let _lk: u32 = AstArena.bump(tokens, &st)
         let bindTok: u32 = AstArena.bump(tokens, &st)
-        if tokenKind(AstArena.cur(tokens, st)) == 41 {
-            let _cl: u32 = AstArena.bump(tokens, &st)
-            let _ty: u32 = AstExprParser.parseType(src, tokens, &ast, &st)
-        }
-        let optExpr: u32 = tokenKind(AstArena.cur(tokens, st)) == 47
-            ? AstStmtParser.parseEqHeaderExpr(src, tokens, &ast, &extra, &st)
-            : AstArena.alloc(&ast, &st, kind: AstKind.ident, aux: 0, tok: bindTok, a: 0, b: 0)
+        if tokenKind(AstArena.cur(tokens, st)) == 41 { let _cl: u32 = AstArena.bump(tokens, &st)
+            let _ty: u32 = AstExprParser.parseType(src, tokens, &ast, &st) }
+        let optExpr: u32 = tokenKind(AstArena.cur(tokens, st)) == 47 ? AstStmtParser.parseEqHeaderExpr(src, tokens, &ast, &extra, &st) : AstArena.alloc(&ast, &st, kind: AstKind.ident, aux: 0, tok: bindTok, a: 0, b: 0)
         let hasLimit: u32 = AstTypeParser.skipLoopClausesHasLimit(src, tokens, &st)
         let body: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
         let brkN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.breakStatement, aux: 0, tok: wk, a: 0, b: 0)
@@ -325,40 +341,26 @@ pub struct AstStmtParser {
         let guardN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ifStatement, aux: 2, tok: bindTok, a: optExpr, b: pairOff)
         let bOff = AstArena.nodeA(ast, body) as usize
         let bCnt = AstArena.nodeB(ast, body) as usize
-        var stmts = Span<u32>(stack: 129)
+        var stmts = Span<u32>(stack: 128)
         stmts[0] = guardN
         var n: usize = 1
-        for i in 0..bCnt {
-            if bOff +% i < extra.count && n < stmts.count {
-                stmts[n] = extra[bOff +% i]
-                n +%= 1
-            }
-        }
+        for i in 0..bCnt { if bOff +% i < extra.count && n < stmts.count { stmts[n] = extra[bOff +% i]
+            n +%= 1 } }
         let wrapOff: u32 = AstArena.commitList(&extra, &st, stmts, count: n)
         let wrapBlk: u32 = AstArena.alloc(&ast, &st, kind: AstKind.block, aux: n as u32, tok: wk, a: wrapOff, b: n as u32)
-        let trueN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.boolLiteral, aux: 1, tok: wk, a: 0, b: 0)
-        AstArena.alloc(&ast, &st, kind: AstKind.forCondition, aux: hasLimit, tok: wk, a: trueN, b: wrapBlk)
+        AstArena.alloc(&ast, &st, kind: AstKind.forCondition, aux: hasLimit, tok: wk, a: AstArena.alloc(&ast, &st, kind: AstKind.boolLiteral, aux: 1, tok: wk, a: 0, b: 0), b: wrapBlk)
     }
-
-    private static fun parseWhileStatement(
-        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>
-    ) -> u32 {
+    private static fun parseWhileStatement(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         let wk: u32 = AstArena.bump(tokens, &st)
-        if tokenKind(AstArena.cur(tokens, st)) == 11 {
-            return AstStmtParser.parseWhileLet(src, tokens, &ast, &extra, &st, wk: wk)
-        }
+        if tokenKind(AstArena.cur(tokens, st)) == 11 { return AstStmtParser.parseWhileLet(src, tokens, &ast, &extra, &st, wk: wk) }
         let cond: u32 = AstStmtParser.parseHeaderExpr(src, tokens, &ast, &extra, &st)
         let hasLimit: u32 = AstTypeParser.skipLoopClausesHasLimit(src, tokens, &st)
-        let body: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
-        AstArena.alloc(&ast, &st, kind: AstKind.forCondition, aux: hasLimit, tok: wk, a: cond, b: body)
+        AstArena.alloc(&ast, &st, kind: AstKind.forCondition, aux: hasLimit, tok: wk, a: cond, b: AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st))
     }
-
-    private static fun parseBlockKeywordStmt(
-        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, t: u64
-    ) -> u32 {
+    private static fun parseBlockKeywordStmt(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, t: u64) -> u32 {
         if tokenKind(AstArena.peek(tokens, st, 1)) != 33 { return 0 }
         if AstArena.tokenIsWord(src, t, 0x6F64, len: 2) { return AstStmtParser.parseDoCatch(src, tokens, &ast, &extra, &st) }
-        if AstArena.tokenIsWord(src, t, 0x6566_6173_6E75, len: 6) {
+        if AstArena.tokenIsWord(src, t, 0x656661736E75, len: 6) {
             let _uk: u32 = AstArena.bump(tokens, &st)
             let blk: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
             if blk != 0 && ((blk as usize) *% 4) < ast.count { ast[(blk as usize) *% 4] = AstArena.packHeader(AstKind.block, aux: 2) }
@@ -370,14 +372,11 @@ pub struct AstStmtParser {
         }
         0
     }
-
     private static fun isYieldStart(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>, _ t: u64) -> bool {
         if !AstArena.tokenIsWord(src, t, 0x646C656979, len: 5) { return false }
-        let nx: u64 = AstArena.peek(tokens, st, 1)
-        let nk: u8 = tokenKind(nx)
-        nk != 0 && !tokenNewline(nx) && nk != 47 && nk != 35 && nk != 37 && nk != 41 && nk != 39 && nk != 36 && nk != 34 && nk != 40
+        let nk: u8 = tokenKind(AstArena.peek(tokens, st, 1))
+        nk != 47 && nk != 36 && nk != 34 && nk != 39 && nk != 40 && nk != 0 && nk != 42 && (nk < 79 || nk > 84) && (nk < 92 || nk > 96)
     }
-
     private static fun parseYieldStmt(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         let yt: u32 = AstArena.bump(tokens, &st)
         if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x74756D, len: 3) { AstArena.fail(&st) }
@@ -385,39 +384,50 @@ pub struct AstStmtParser {
         if isMut { let _amp: u32 = AstArena.bump(tokens, &st) }
         AstArena.alloc(&ast, &st, kind: AstKind.returnStatement, aux: isMut ? 3 : 2, tok: yt, a: AstExprParser.parseExpression(src, tokens, &ast, &extra, &st), b: 0)
     }
-
-    private static fun parseKeywordStatement(
-        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, _ t: u64
-    ) -> u32 {
+    private static fun parseBreakOrContinue(_ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>, isBreak: bool) -> u32 {
+        let kw: u32 = AstArena.bump(tokens, &st)
+        let nx: u64 = AstArena.cur(tokens, st)
+        let lblTok: u32 = (tokenKind(nx) == 25 && !tokenNewline(nx)) ? (AstArena.bump(tokens, &st) +% 1) : 0
+        AstArena.alloc(&ast, &st, kind: isBreak ? AstKind.breakStatement : AstKind.continueStatement, aux: lblTok, tok: kw, a: 0, b: 0)
+    }
+    private static fun parseLabeledLoop(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
+        let lblTok: u32 = AstArena.bump(tokens, &st)
+        let _col: u32 = AstArena.bump(tokens, &st)
+        let loopN: u32 = tokenKind(AstArena.cur(tokens, st)) == 16 ? AstStmtParser.parseFor(src, tokens, &ast, &extra, &st) : AstStmtParser.parseWhileStatement(src, tokens, &ast, &extra, &st)
+        let off: u32 = st[2]
+        AstArena.pushExtra(&extra, &st, loopN)
+        AstArena.alloc(&ast, &st, kind: AstKind.block, aux: 4, tok: lblTok, a: off, b: 1)
+    }
+    private static fun isLabeledLoopStart(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>, _ t: u64) -> bool {
+        if tokenKind(t) != 25 || tokenKind(AstArena.peek(tokens, st, 1)) != 41 { return false }
+        let p2: u64 = AstArena.peek(tokens, st, 2)
+        tokenKind(p2) == 16 || AstArena.tokenIsWord(src, p2, 0x656C696877, len: 5)
+    }
+    private static fun parseKeywordStatement(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, _ t: u64) -> u32 {
+        if AstStmtParser.isLabeledLoopStart(src, tokens, st, t) { return AstStmtParser.parseLabeledLoop(src, tokens, &ast, &extra, &st) }
         if AstArena.tokenIsWord(src, t, 0x6472617567, len: 5) { return AstStmtParser.parseGuardStatement(src, tokens, &ast, &extra, &st) }
         if AstArena.tokenIsWord(src, t, 0x656C696877, len: 5) { return AstStmtParser.parseWhileStatement(src, tokens, &ast, &extra, &st) }
-        if AstArena.tokenIsWord(src, t, 0x6B61657262, len: 5) { return AstArena.alloc(&ast, &st, kind: AstKind.breakStatement, aux: 0, tok: AstArena.bump(tokens, &st), a: 0, b: 0) }
-        if AstArena.tokenIsWord(src, t, 0x65756E69746E6F63, len: 8) { return AstArena.alloc(&ast, &st, kind: AstKind.continueStatement, aux: 0, tok: AstArena.bump(tokens, &st), a: 0, b: 0) }
+        if AstArena.tokenIsWord(src, t, 0x6B61657262, len: 5) { return AstStmtParser.parseBreakOrContinue(tokens, &ast, &st, isBreak: true) }
+        if AstArena.tokenIsWord(src, t, 0x65756E69746E6F63, len: 8) { return AstStmtParser.parseBreakOrContinue(tokens, &ast, &st, isBreak: false) }
         if AstArena.tokenIsWord(src, t, 0x776F726874, len: 5) {
             let tt: u32 = AstArena.bump(tokens, &st)
             return AstArena.alloc(&ast, &st, kind: AstKind.throwStatement, aux: 0, tok: tt, a: AstExprParser.parseExpression(src, tokens, &ast, &extra, &st), b: 0)
         }
         if AstStmtParser.isYieldStart(src, tokens, st, t) { return AstStmtParser.parseYieldStmt(src, tokens, &ast, &extra, &st) }
-        let blkS: u32 = AstStmtParser.parseBlockKeywordStmt(src, tokens, &ast, &extra, &st, t)
-        if blkS != 0 { return blkS }
         if AstArena.tokenIsWord(src, t, 0x636E797361, len: 5) && tokenKind(AstArena.peek(tokens, st, 1)) == 11 {
             let _ak: u32 = AstArena.bump(tokens, &st)
             return AstStmtParser.parseLetOrVariable(src, tokens, &ast, &extra, &st, isVariable: false, isAsync: true)
         }
-        0
+        AstStmtParser.parseBlockKeywordStmt(src, tokens, &ast, &extra, &st, t)
     }
-
     private static fun parseDeferHeader(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>, outErrTok: inout Span<u32>) -> u32 {
+        outErrTok[0] = 0
         var onErr: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 35 {
             let _lp: u32 = AstArena.bump(tokens, &st)
             onErr = 1
-            while tokenKind(AstArena.cur(tokens, st)) != 36 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 8 {
-                let _x: u32 = AstArena.bump(tokens, &st)
-            }
-            if tokenKind(AstArena.cur(tokens, st)) == 36 {
-                let _rp: u32 = AstArena.bump(tokens, &st)
-            }
+            while tokenKind(AstArena.cur(tokens, st)) != 36 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 8 { let _x: u32 = AstArena.bump(tokens, &st) }
+            if tokenKind(AstArena.cur(tokens, st)) == 36 { let _rp: u32 = AstArena.bump(tokens, &st) }
         } else if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x726F7272655F6E6F, len: 8) {
             let _oe: u32 = AstArena.bump(tokens, &st)
             onErr = 1
@@ -430,11 +440,8 @@ pub struct AstStmtParser {
         }
         onErr
     }
-
     private static fun parseStatement(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
-        while tokenKind(AstArena.cur(tokens, st)) == 32 limit 8 {
-            let _af: u32 = AstParseExt.parseAttributeFlags(src, tokens, &st)
-        }
+        while tokenKind(AstArena.cur(tokens, st)) == 32 limit 8 { let _af: u32 = AstParseExt.parseAttributeFlags(src, tokens, &st) }
         let t: u64 = AstArena.cur(tokens, st)
         switch tokenKind(t) {
             case 11, 12 { return AstStmtParser.parseLetOrVariable(src, tokens, &ast, &extra, &st, isVariable: tokenKind(t) == 12, isAsync: false) }
@@ -452,9 +459,7 @@ pub struct AstStmtParser {
             default {}
         }
         let keywordS: u32 = AstStmtParser.parseKeywordStatement(src, tokens, &ast, &extra, &st, t)
-        if keywordS != 0 {
-            return keywordS
-        }
+        if keywordS != 0 { return keywordS }
         let lhs: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
         let ak: u8 = tokenKind(AstArena.cur(tokens, st))
         if AstStmtParser.isAssignKind(ak) {
@@ -463,7 +468,6 @@ pub struct AstStmtParser {
         }
         AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement, aux: 0, tok: 0, a: lhs, b: 0)
     }
-
     private static fun parseBlockBody(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, lbToken: u32) -> u32 {
         var stmts = Span<u32>(stack: 128)
         var n: usize = 0
@@ -479,15 +483,11 @@ pub struct AstStmtParser {
             if AstArena.errorCount(st) > errBefore { AstArena.syncToStmtBoundary(tokens, &st) }
             else if st[0] == before { let _adv: u32 = AstArena.bump(tokens, &st) }
         }
-        if tokenKind(AstArena.cur(tokens, st)) == 34 {
-            let _rb: u32 = AstArena.bump(tokens, &st)
-        } else if st.count > 3 && st[3] == 0 {
-            st[3] = st[0] +% 1
-        }
+        if tokenKind(AstArena.cur(tokens, st)) == 34 { let _rb: u32 = AstArena.bump(tokens, &st) }
+        else if st.count > 3 && st[3] == 0 { st[3] = st[0] +% 1 }
         let off: u32 = AstArena.commitList(&extra, &st, stmts, count: n)
         AstArena.alloc(&ast, &st, kind: AstKind.block, aux: n as u32, tok: lbToken, a: off, b: n as u32)
     }
-
     /// Parses a `{ stmt* }` block into an `AstKind.block` node.
     pub static fun parseBlock(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         AstStmtParser.parseBlockBody(src, tokens, &ast, &extra, &st, lbToken: AstArena.bump(tokens, &st))

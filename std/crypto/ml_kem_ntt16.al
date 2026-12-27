@@ -182,6 +182,27 @@ pub struct MLKEMNtt16: Sendable {
         }
     }
 
+    /// Register-resident constant-time 4-lane Cooley-Tukey Forward NTT butterfly upper output `va + fqmul(vz, vb)`.
+    @inline(always)
+    pub static fun nttButterflyHi4(_ va: Simd4<u32>, _ vb: Simd4<u32>, _ vz: Simd4<u32>) -> Simd4<u32>
+    spec { effects no_alloc, no_recursion } { va +% MLKEMNtt16.fqmul4(vz, vb) }
+
+    /// Register-resident constant-time 4-lane Cooley-Tukey Forward NTT butterfly lower output `va - fqmul(vz, vb)`.
+    @inline(always)
+    pub static fun nttButterflyLo4(_ va: Simd4<u32>, _ vb: Simd4<u32>, _ vz: Simd4<u32>) -> Simd4<u32>
+    spec { effects no_alloc, no_recursion } { va -% MLKEMNtt16.fqmul4(vz, vb) }
+
+    /// Register-resident constant-time 4-lane Gentleman-Sande Inverse NTT butterfly upper output `barrett(va + vb)`.
+    @inline(always)
+    pub static fun invNttButterflyHi4(_ va: Simd4<u32>, _ vb: Simd4<u32>) -> Simd4<u32>
+    spec { effects no_alloc, no_recursion } { MLKEMNtt16.barrett4(va +% vb) }
+
+    /// Register-resident constant-time 4-lane Gentleman-Sande Inverse NTT butterfly lower output `fqmul(vz, vb - va)`.
+    @inline(always)
+    pub static fun invNttButterflyLo4(_ va: Simd4<u32>, _ vb: Simd4<u32>, _ vz: Simd4<u32>) -> Simd4<u32>
+    spec { effects no_alloc, no_recursion } { MLKEMNtt16.fqmul4(vz, vb -% va) }
+
+    @inline(always)
     private static fun loadZetasI32(out: inout Span<i32>)
     spec { effects no_alloc, no_recursion; requires out.count >= 128 } {
         let z0: Span<i32> = [
@@ -254,9 +275,8 @@ pub struct MLKEMNtt16: Sendable {
         while j < end limit 32 {
             let va: Simd4<u32> = Simd4<u32>.load(c, at: j)
             let vb: Simd4<u32> = Simd4<u32>.load(c, at: j +% half)
-            let vt: Simd4<u32> = MLKEMNtt16.fqmul4(vz, vb)
-            (va -% vt).store(&c, at: j +% half)
-            (va +% vt).store(&c, at: j)
+            MLKEMNtt16.nttButterflyLo4(va, vb, vz).store(&c, at: j +% half)
+            MLKEMNtt16.nttButterflyHi4(va, vb, vz).store(&c, at: j)
             j +%= 4
         }
     }
@@ -331,8 +351,8 @@ pub struct MLKEMNtt16: Sendable {
         while j < end limit 32 {
             let va: Simd4<u32> = Simd4<u32>.load(c, at: j)
             let vb: Simd4<u32> = Simd4<u32>.load(c, at: j +% half)
-            MLKEMNtt16.barrett4(va +% vb).store(&c, at: j)
-            MLKEMNtt16.fqmul4(vz, vb -% va).store(&c, at: j +% half)
+            MLKEMNtt16.invNttButterflyHi4(va, vb).store(&c, at: j)
+            MLKEMNtt16.invNttButterflyLo4(va, vb, vz).store(&c, at: j +% half)
             j +%= 4
         }
     }
