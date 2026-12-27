@@ -1,23 +1,6 @@
 internal import Esperluette
 internal import Foundation
 
-enum AlCodeHighlight {
-    static func codeHTML(for source: String) -> String {
-        var writer = HTMLWriter(capacity: max(64, source.utf8.count * 2 + 32))
-        writer.appendRaw("<code class=\"language-al\">")
-        CodeHighlighter.highlight(source, infoString: "al", into: &writer)
-        writer.appendRaw("</code>")
-        return writer.string
-    }
-
-    static func preHTML(for source: String, className: String? = nil) -> String {
-        if let className, !className.isEmpty {
-            return "<pre class=\"\(className)\">\(codeHTML(for: source))</pre>"
-        }
-        return "<pre>\(codeHTML(for: source))</pre>"
-    }
-}
-
 struct ApiDocParam: Sendable, Decodable {
     let name: String
     let description: String

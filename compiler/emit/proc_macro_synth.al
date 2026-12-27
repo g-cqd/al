@@ -24,19 +24,42 @@ pub struct ProcMacroSynth {
     private static fun scanIdentEnd(_ src: Span<u8>, pos0: usize, hi: usize) -> usize { SynthCore.scanIdentEnd(src, pos0: pos0, hi: hi) }
     private static fun findByte(_ src: Span<u8>, from pos0: usize, hi: usize, ch: u8) -> usize { SynthCore.findByte(src, from: pos0, hi: hi, ch: ch) }
 
+    private static fun skipBlockComment(_ src: Span<u8>, at start: usize, hi: usize) -> usize {
+        var i: usize = start +% 2
+        while i +% 1 < hi limit 65_536 {
+            if src[i] == '*' && src[i +% 1] == '/' { return i +% 2 }
+            i +%= 1
+        }
+        hi
+    }
+
+    private static fun skipCommentOrStrEnd(_ src: Span<u8>, at i: usize, hi: usize) -> usize {
+        if src[i] == '/' && i +% 1 < hi {
+            if src[i +% 1] == '/' { return ProcMacroSynth.findByte(src, from: i +% 2, hi: hi, ch: '\n') }
+            if src[i +% 1] == '*' { return ProcMacroSynth.skipBlockComment(src, at: i, hi: hi) }
+        }
+        if src[i] == '"' {
+            var j: usize = i +% 1
+            while j < hi limit 65_536 {
+                if src[j] == '\\' && j +% 1 < hi { j +%= 2
+                    continue }
+                if src[j] == '"' { return j +% 1 }
+                j +%= 1
+            }
+            return hi
+        }
+        0
+    }
+
     private static fun findMatchingDelim(_ src: Span<u8>, openIdx: usize, hi: usize, openCh: u8, closeCh: u8) -> usize {
         var depth: u32 = 1
         var i: usize = openIdx +% 1
-        var inStr = false
         while i < hi && depth > 0 limit 65_536 {
-            let b: u8 = src[i]
-            if b == '"' && (i == 0 || src[i -% 1] != '\\') {
-                inStr = !inStr
-            } else if !inStr && b == openCh {
-                depth +%= 1
-            } else if !inStr && b == closeCh {
-                depth -%= 1
-            }
+            let skipEnd: usize = ProcMacroSynth.skipCommentOrStrEnd(src, at: i, hi: hi)
+            if skipEnd > 0 { i = skipEnd
+                continue }
+            if src[i] == openCh { depth +%= 1 }
+            else if src[i] == closeCh { depth -%= 1 }
             i +%= 1
         }
         depth == 0 ? (i -% 1) : hi
@@ -128,16 +151,15 @@ pub struct ProcMacroSynth {
         var n: usize = 0
         var i: usize = 0
         while i < src.count && n < 16 limit 65_536 {
+            let skipEnd: usize = ProcMacroSynth.skipCommentOrStrEnd(src, at: i, hi: src.count)
+            if skipEnd > 0 { i = skipEnd
+                continue }
             if src[i] == 'm' && ProcMacroSynth.isAtLineStart(src, idx: i, off: 0)
                 && ProcMacroSynth.isProcMacroDeclAt(src, at: i, hi: src.count) {
                 let nextI: usize = ProcMacroSynth.parseOneProcMacro(src, at: i, slot: n, &mDescs, &pOffs, &pLens)
-                if mDescs[n *% 7 +% 1] > 0 {
-                    n +%= 1
-                }
+                if mDescs[n *% 7 +% 1] > 0 { n +%= 1 }
                 i = nextI
-            } else {
-                i +%= 1
-            }
+            } else { i +%= 1 }
         }
         n
     }
@@ -342,32 +364,42 @@ pub struct ProcMacroSynth {
         ne
     }
 
-    /// Expands all `#name(...)` procedural `macro` invocations (with cross-module `reflect.{fields,cases}` lookup in `universe`).
-    pub static fun expandSourceInUniverse(_ src: Span<u8>, universe: Span<u8>, out: inout Span<u8>) -> usize {
-        if !ProcMacroSynth.containsProcMacro(src, off: 0, len: src.count) {
-            return 0
+    private static fun copyNewlinesOnly(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
+        for k in lo..hi { if src[k] == '\n' { ProcMacroSynth.pushByte('\n', &out, &pos) } }
+    }
+
+    private static fun expandStep(
+        _ src: Span<u8>, _ universe: Span<u8>, i: usize, nM: usize, _ mDescs: Span<u32>,
+        _ pOffs: Span<u32>, _ pLens: Span<u32>, aOffs: inout Span<u32>, aLens: inout Span<u32>,
+        out: inout Span<u8>, pos: inout Span<usize>
+    ) -> usize {
+        let skipTo: usize = ProcMacroSynth.skipDeclIfInside(pos: i, nM: nM, mDescs)
+        if skipTo > 0 { ProcMacroSynth.copyNewlinesOnly(src, lo: i, hi: skipTo, &out, &pos)
+            return skipTo }
+        let skipCs: usize = ProcMacroSynth.skipCommentOrStrEnd(src, at: i, hi: src.count)
+        if skipCs > 0 { ProcMacroSynth.pushSlice(src, lo: i, hi: skipCs, &out, &pos)
+            return skipCs }
+        if src[i] == '#' && i +% 1 < src.count && ProcMacroSynth.isIdentByte(src[i +% 1]) {
+            return ProcMacroSynth.expandCallAt(src, universe, i: i, nM: nM, mDescs, pOffs, pLens, &aOffs, &aLens, &out, &pos)
         }
+        ProcMacroSynth.pushByte(src[i], &out, &pos)
+        i +% 1
+    }
+
+    /// Expands all `#name(...)` procedural `macro` invocations (skipping `//`, `/* */`, and `"..."`, preserving original lines).
+    pub static fun expandSourceInUniverse(_ src: Span<u8>, universe: Span<u8>, out: inout Span<u8>) -> usize {
+        if !ProcMacroSynth.containsProcMacro(src, off: 0, len: src.count) { return 0 }
         var mDescs = Span<u32>(stack: 112)
         var pOffs = Span<u32>(stack: 128)
         var pLens = Span<u32>(stack: 128)
         let nM: usize = ProcMacroSynth.collectProcMacros(src, &mDescs, &pOffs, &pLens)
-        if nM == 0 {
-            return 0
-        }
+        if nM == 0 { return 0 }
         var aOffs = Span<u32>(stack: 8)
         var aLens = Span<u32>(stack: 8)
         var pos = Span<usize>(stack: 1)
         var i: usize = 0
         while i < src.count limit 262_144 {
-            let skipTo: usize = ProcMacroSynth.skipDeclIfInside(pos: i, nM: nM, mDescs)
-            if skipTo > 0 {
-                i = skipTo
-            } else if src[i] == '#' && i +% 1 < src.count && ProcMacroSynth.isIdentByte(src[i +% 1]) {
-                i = ProcMacroSynth.expandCallAt(src, universe, i: i, nM: nM, mDescs, pOffs, pLens, &aOffs, &aLens, &out, &pos)
-            } else {
-                ProcMacroSynth.pushByte(src[i], &out, &pos)
-                i +%= 1
-            }
+            i = ProcMacroSynth.expandStep(src, universe, i: i, nM: nM, mDescs, pOffs, pLens, &aOffs, &aLens, &out, &pos)
         }
         pos[0]
     }

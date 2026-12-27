@@ -65,9 +65,14 @@ pub struct DriverDoctor {
         fails
     }
 
+    /// Canonical SemVer + deterministic build tag (`+w56`, updated each wave alongside `al.toml` & annotated git tag `v0.56.0`).
+    pub static var versionString: Str { "0.56.0+w56" }
+
     /// Runs `al doctor` and returns `0` if all mandatory toolchain components are healthy, else `1`.
     pub static fun runDoctor() -> i32 {
-        DriverFS.printStr("al doctor (al 0.52.0)\n")
+        DriverFS.printStr("al doctor (al ")
+        DriverFS.printStr(DriverDoctor.versionString)
+        DriverFS.printStr(")\n")
         var fails: u32 = 0
         var exeDir = Span<u8>(stack: 1024)
         let exeLen: usize = DriverPaths.resolveExeDir(&exeDir)
@@ -115,7 +120,9 @@ pub struct DriverDoctor {
             return DriverDoctor.runDoctor()
         }
         if DriverFS.strEquals(cmd, "--version") || DriverFS.strEquals(cmd, "-V") || DriverFS.strEquals(cmd, "version") {
-            DriverFS.printStr("al 0.52.0\n")
+            DriverFS.printStr("al ")
+            DriverFS.printStr(DriverDoctor.versionString)
+            DriverFS.printStr("\n")
             return 0
         }
         -1

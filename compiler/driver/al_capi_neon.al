@@ -27,7 +27,7 @@ pub struct DriverCapiNeon {
     }
 
     private static fun buildUmullHalf(_ api: Span<u64>, _ ct: Span<u64>, aVal: u64, bVal: u64, hiHalf: bool) -> u64 {
-        let em: u64 = ""
+        let em = "" as u64
         let v2i32: u64 = DriverCapiNeon.c2(api[73], ct[4], 2)
         let base: u64 = hiHalf ? 2 : 0
         let ha: u64 = DriverCapiNeon.ins(api, ct, DriverCapiNeon.ins(api, ct, DriverCapiNeon.c1(api[26], v2i32), DriverCapiNeon.lane(api, ct, aVal, base), 0), DriverCapiNeon.lane(api, ct, aVal, base +% 1), 1)
@@ -36,7 +36,7 @@ pub struct DriverCapiNeon {
     }
 
     private static fun initSimd4ZipAndWide(_ api: Span<u64>, _ ct: Span<u64>) {
-        let em: u64 = ""
+        let em = "" as u64
         let v4: u64 = ct[27]
         let v2: u64 = ct[28]
         var ps = Span<u64>(stack: 3)
@@ -74,7 +74,7 @@ pub struct DriverCapiNeon {
     }
 
     private static fun initBitcastsAndShifts(_ api: Span<u64>, _ ct: Span<u64>) {
-        let em: u64 = ""
+        let em = "" as u64
         let v4: u64 = ct[27]
         let v2: u64 = ct[28]
         DriverCapiNeon.emitC(api, ct, "Simd4__as_simd2", fromTy: v4, toTy: v2)
@@ -122,7 +122,7 @@ pub struct DriverCapiNeon {
 
     /// Emits native x86_64 AES-NI (`+aes`) bit-exact equivalents of ARMv8 `aese`/`aesd`/`aesmc`/`aesimc`.
     pub static fun initX64Aes(_ api: Span<u64>, _ ct: Span<u64>) {
-        let em: u64 = ""
+        let em = "" as u64
         let v16: u64 = ct[26]
         let v2: u64 = ct[28]
         var ps = Span<u64>(stack: 2)
@@ -180,7 +180,7 @@ pub struct DriverCapiNeon {
     }
 
     private static fun emitGfXtimeVec(_ api: Span<u64>, _ ct: Span<u64>, v16: u64, x: u64) -> u64 {
-        let em: u64 = ""
+        let em = "" as u64
         var v1: u64 = DriverCapiNeon.c1(api[26], v16)
         var v1b: u64 = DriverCapiNeon.c1(api[26], v16)
         for i in 0..16 {
@@ -192,7 +192,7 @@ pub struct DriverCapiNeon {
     }
 
     private static fun emitSimd16Aes(_ api: Span<u64>, _ ct: Span<u64>, tblG: u64, isInv: bool, b16Ty: u64) {
-        let em: u64 = ""
+        let em = "" as u64
         var ca = Span<u64>(stack: 1)
         let fnV: u64 = DriverCapiCore.defFn(api, ct, isInv ? "Simd16__aesd" : "Simd16__aese", fty: b16Ty, alwaysInline: false)
         let xk: u64 = DriverCapiNeon.c4(api[42], ct[19], DriverCapiNeon.c2(api[5], fnV, 0), DriverCapiNeon.c2(api[5], fnV, 1), em)
@@ -208,7 +208,7 @@ pub struct DriverCapiNeon {
 
     /// Emits bit-exact portable FIPS 197 `Simd16__aese`/`aesd`/`aesmc`/`aesimc` for WASM32 & RISC-V.
     pub static fun initPortableAes(_ api: Span<u64>, _ ct: Span<u64>) {
-        let em: u64 = ""
+        let em = "" as u64
         let v16: u64 = ct[26]
         var ps = Span<u64>(stack: 2)
         var ca = Span<u64>(stack: 1)
@@ -260,7 +260,7 @@ pub struct DriverCapiNeon {
 
     /// Emits portable (or native RISC-V `Zbc` `clmul`/`clmulh` when `ct[59] != 0`) `Simd2__pmull` / `Simd2__pmull_hi`.
     pub static fun initPortablePmull(_ api: Span<u64>, _ ct: Span<u64>) {
-        let em: u64 = ""
+        let em = "" as u64
         let v2: u64 = ct[28]
         var ps = Span<u64>(stack: 2)
         ps[0] = v2
@@ -292,7 +292,7 @@ pub struct DriverCapiNeon {
 
     /// Emits native x86_64 Intel/AMD SHA-NI (`+sha`: `sha256msg1`/`sha256msg2`/`sha256rnds2`) bit-exact SHA-256 helpers.
     pub static fun initX64Sha256(_ api: Span<u64>, _ ct: Span<u64>) {
-        let em: u64 = ""
+        let em = "" as u64
         let v4: u64 = ct[27]
         var ps = Span<u64>(stack: 3)
         var ca = Span<u64>(stack: 3)
@@ -352,7 +352,7 @@ pub struct DriverCapiNeon {
     }
 
     private static fun emitPortableSha256H(_ api: Span<u64>, _ ct: Span<u64>, fshrFn: u64, fshrTy: u64, ty3: u64, isH2: bool) {
-        let em: u64 = ""
+        let em = "" as u64
         let mAll: u64 = DriverCapiNeon.c3(api[24], ct[4], 0xFFFF_FFFF, 0)
         let hF: u64 = DriverCapiCore.defFn(api, ct, isH2 ? "Simd4__sha256h2" : "Simd4__sha256h", fty: ty3, alwaysInline: false)
         let ab: u64 = DriverCapiNeon.c2(api[5], hF, isH2 ? 1 : 0)
@@ -376,7 +376,7 @@ pub struct DriverCapiNeon {
     }
 
     private static fun emitSha256Su(_ api: Span<u64>, _ ct: Span<u64>, fshrFn: u64, fshrTy: u64, ty2: u64, ty3: u64) {
-        let em: u64 = ""
+        let em = "" as u64
         let v4: u64 = ct[27]
         let su0F: u64 = DriverCapiCore.defFn(api, ct, "Simd4__sha256su0", fty: ty2, alwaysInline: false)
         let w0: u64 = DriverCapiNeon.c2(api[5], su0F, 0)
@@ -415,7 +415,7 @@ pub struct DriverCapiNeon {
 
     /// Emits portable bit-exact FIPS 180-4 `Simd2__sha512{su0,su1,h,h2}` for x86_64, WASM32 & RISC-V (`rorq`/`ror`/`i64.rotr`).
     pub static fun initPortableSha512(_ api: Span<u64>, _ ct: Span<u64>) {
-        let em: u64 = ""
+        let em = "" as u64
         let v2: u64 = ct[28]
         var ps = Span<u64>(stack: 3)
         for i in 0..3 { ps[i] = ct[5] }
@@ -459,7 +459,7 @@ pub struct DriverCapiNeon {
 
     /// Emits portable RISC-V/generic `Simd4__sdot`/`udot` (`<16 x i8>` -> widening `<16 x i32>` -> `<4 x i32>`).
     pub static fun emitPortableDot(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, isSigned: bool) {
-        let em: u64 = ""
+        let em = "" as u64
         let v16i32: u64 = DriverCapiNeon.c2(api[73], ct[4], 16)
         let extOp: usize = isSigned ? 67 : 46
         let prod: u64 = DriverCapiNeon.c4(api[37], ct[19], DriverCapiNeon.c4(api[extOp], ct[19], DriverCapiNeon.c2(api[5], fnVal, 1), v16i32, em), DriverCapiNeon.c4(api[extOp], ct[19], DriverCapiNeon.c2(api[5], fnVal, 2), v16i32, em), em)
@@ -475,7 +475,7 @@ pub struct DriverCapiNeon {
 
     /// Emits portable RISC-V/generic `Simd16__tbl` (`idx < 16 ? table[idx] : 0`, zero x86/ARM64/WASM intrinsics).
     pub static fun emitPortableTbl(_ api: Span<u64>, _ ct: Span<u64>, tblF: u64) {
-        let em: u64 = ""
+        let em = "" as u64
         let tblV: u64 = DriverCapiNeon.c2(api[5], tblF, 0)
         let idxV: u64 = DriverCapiNeon.c2(api[5], tblF, 1)
         let z8: u64 = DriverCapiNeon.c3(api[24], ct[2], 0, 0)

@@ -151,6 +151,7 @@ spec { effects io.clock } {
 /// Runs the native macOS System Font Book & Interactive Unicode Minimap Explorer at native display refresh rate.
 pub fun main() -> i32
 spec { effects io.window, io.clock } {
+    if Target.os != .macOS { return 0 }
     let idx = SystemFontIndex.scanMacOS()
     defer {
         idx.release()

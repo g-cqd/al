@@ -75,9 +75,12 @@ extension ApiModulePage {
             assetsRoot: assetsRoot
         )
         return HTMLFlow {
-            div(classes: .class(DocsTheme.docsProse)) {
-                rawHTML(rendered.html, markdownFallback: resolved)
-            }
+            MarkdownView(
+                rendered: rendered,
+                markdownFallback: resolved,
+                tag: .div,
+                classes: [DocsTheme.docsProse]
+            )
         }
     }
 
@@ -113,9 +116,12 @@ extension ApiModulePage {
         return HTMLFlow {
             aside(classes: boxClasses) {
                 span(label, classes: .class(DocsTheme.docsCalloutLabel))
-                div(classes: .class(DocsTheme.docsProse)) {
-                    rawHTML(rendered.html, markdownFallback: resolved)
-                }
+                MarkdownView(
+                    rendered: rendered,
+                    markdownFallback: resolved,
+                    tag: .div,
+                    classes: [DocsTheme.docsProse]
+                )
             }
         }
     }
@@ -138,15 +144,10 @@ extension ApiModulePage {
                     ul {
                         for param in sym.doc.params {
                             let resolved = resolveWikiLinks(param.description)
-                            let descHTML = MarkdownHTMLRenderer.render(
-                                resolved,
-                                siteHost: routeContext.siteHost,
-                                assetsRoot: assetsRoot
-                            )
                             li {
                                 code(param.name)
                                 " — "
-                                rawHTML(Self.stripOuterParagraph(descHTML.html), markdownFallback: resolved)
+                                InlineMarkdownView(resolved)
                             }
                         }
                     }
@@ -161,11 +162,6 @@ extension ApiModulePage {
                     ul {
                         for thr in sym.doc.throwsEntries {
                             let resolved = resolveWikiLinks(thr.description)
-                            let thrHTML = MarkdownHTMLRenderer.render(
-                                resolved,
-                                siteHost: routeContext.siteHost,
-                                assetsRoot: assetsRoot
-                            )
                             li {
                                 if let target = api.symbolLookup[thr.typeName] {
                                     a(href: href(for: target)) { code(thr.typeName) }
@@ -174,7 +170,7 @@ extension ApiModulePage {
                                 }
                                 if !thr.description.isEmpty {
                                     " — "
-                                    rawHTML(Self.stripOuterParagraph(thrHTML.html), markdownFallback: resolved)
+                                    InlineMarkdownView(resolved)
                                 }
                             }
                         }
@@ -182,16 +178,6 @@ extension ApiModulePage {
                 }
             }
         }
-    }
-
-    private static func stripOuterParagraph(_ html: String) -> String {
-        let trimmed = html.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.hasPrefix("<p>"), trimmed.hasSuffix("</p>"),
-            trimmed.dropFirst(3).range(of: "<p>") == nil
-        {
-            return String(trimmed.dropFirst(3).dropLast(4))
-        }
-        return trimmed
     }
 
     func symbolMembersAndLinks(_ sym: ApiSymbol, subHeadingLevel: Int = 4) -> HTMLFlow {
@@ -210,20 +196,11 @@ extension ApiModulePage {
                         TableRow {
                             TableCell(m.kind, wrapping: .nowrap, classes: .class(DocsTheme.docsTableKindCol))
                             TableCell(wrapping: .nowrap) {
-                                rawHTML(
-                                    AlCodeHighlight.codeHTML(for: m.signature),
-                                    markdownFallback: m.signature
-                                )
+                                HighlightedCodeView(m.signature, language: "al")
                             }
                             TableCell(classes: .class(DocsTheme.docsTableWideCol)) {
                                 if let sum = m.summary, !sum.isEmpty {
-                                    let resolved = resolveWikiLinks(sum)
-                                    let html = MarkdownHTMLRenderer.render(
-                                        resolved,
-                                        siteHost: routeContext.siteHost,
-                                        assetsRoot: assetsRoot
-                                    )
-                                    rawHTML(Self.stripOuterParagraph(html.html), markdownFallback: resolved)
+                                    InlineMarkdownView(resolveWikiLinks(sum))
                                 } else {
                                     "—"
                                 }

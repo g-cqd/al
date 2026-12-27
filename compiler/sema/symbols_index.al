@@ -9,6 +9,7 @@ use compiler.sema.symbols_defaults
 use compiler.sema.symbols_meta
 use compiler.sema.symbols_overload
 use compiler.sema.symbols_proto
+use compiler.sema.symbols_target
 use compiler.sema.symbols_ty
 
 use compiler.abi.wire
@@ -451,7 +452,8 @@ pub struct SemaIndex {
         let sc: u32 = symbolState.count > 0 ? symbolState[0] : 0
         for _ in 0..5 { SemaIndex.refreshStructLayouts(src, tokens, ast, extra, moduleRoot: moduleRoot, symCount: sc, markCycles: false, &syms) }
         SemaIndex.refreshStructLayouts(src, tokens, ast, extra, moduleRoot: moduleRoot, symCount: sc, markCycles: true, &syms)
-        sc
+        SymbolsTarget.registerModuleTargetMasks(src, tokens, ast, extra, moduleRoot: moduleRoot, &syms, &symbolState)
+        symbolState.count > 0 ? symbolState[0] : sc
     }
 
     /// Returns the full 16-bit `fileIdentifier` (`0..65535`) of `symbolIndex` (low 8 bits in word 1, high 8 bits in word 9 bits 24..31).

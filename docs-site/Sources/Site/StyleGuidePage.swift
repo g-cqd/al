@@ -37,9 +37,12 @@ struct StyleGuidePage: Page {
                 )
                 .class(DocsTheme.docsLede)
             }
-            article(classes: .class(DocsTheme.docsProse)) {
-                rawHTML(rendered.html, markdownFallback: stripped)
-            }
+            MarkdownView(
+                rendered: rendered,
+                markdownFallback: stripped,
+                tag: .article,
+                classes: [DocsTheme.docsProse]
+            )
         }
     }
 

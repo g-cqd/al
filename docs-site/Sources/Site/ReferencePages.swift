@@ -88,9 +88,12 @@ struct ReferenceDetailPage: DynamicPage {
                 p(document.frontMatter.summary).class(DocsTheme.docsLede)
             }
 
-            article(classes: .class(DocsTheme.docsProse)) {
-                rawHTML(rendered.html, markdownFallback: cleanMarkdown)
-            }
+            MarkdownView(
+                rendered: rendered,
+                markdownFallback: cleanMarkdown,
+                tag: .article,
+                classes: [DocsTheme.docsProse]
+            )
 
             if prevDoc != nil || nextDoc != nil {
                 nav(classes: .class(DocsTheme.docsPager)) {

@@ -13,7 +13,11 @@ let CHACHA_BYTES = 16_777_216
 @inline(__always)
 func nowNs() -> UInt64 {
     var ts = timespec()
+    #if os(Linux)
+    clock_gettime(CLOCK_MONOTONIC, &ts)
+    #else
     clock_gettime(CLOCK_UPTIME_RAW, &ts)
+    #endif
     return UInt64(ts.tv_sec) &* 1_000_000_000 &+ UInt64(ts.tv_nsec)
 }
 

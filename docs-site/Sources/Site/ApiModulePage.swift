@@ -51,10 +51,10 @@ struct ApiModulePage: DynamicPage {
             div(classes: .class(DocsTheme.docsPageHead)) {
                 span("\(areaTitle) · std/\(module.relativeFile)", classes: .class(DocsTheme.docsEyebrow))
                 h1(module.leafName(inArea: module.areaKey))
-                let importDecl = "use \(module.name)"
-                rawHTML(
-                    AlCodeHighlight.preHTML(for: importDecl, className: "docs-import-strip"),
-                    markdownFallback: "```al\n\(importDecl)\n```"
+                HighlightedPreView(
+                    "use \(module.name)",
+                    language: "al",
+                    preClasses: [DocsTheme.docsImportStrip]
                 )
                 if !module.summary.isEmpty {
                     let resolved = resolveWikiLinks(module.summary)
@@ -63,9 +63,12 @@ struct ApiModulePage: DynamicPage {
                         siteHost: routeContext.siteHost,
                         assetsRoot: assetsRoot
                     )
-                    div(classes: [DocsTheme.docsLede, DocsTheme.docsProse]) {
-                        rawHTML(ledeHTML.html, markdownFallback: resolved)
-                    }
+                    MarkdownView(
+                        rendered: ledeHTML,
+                        markdownFallback: resolved,
+                        tag: .div,
+                        classes: [DocsTheme.docsLede, DocsTheme.docsProse]
+                    )
                 }
                 p("policy: \(module.policy) · \(publicSyms.count) public APIs\(exSuffix)")
                     .class(DocsTheme.docsQuietMeta)
@@ -80,9 +83,12 @@ struct ApiModulePage: DynamicPage {
                 )
                 section(id: "sec-overview", classes: .class(DocsTheme.docsSection)) {
                     h2("Overview & Examples")
-                    div(classes: .class(DocsTheme.docsProse)) {
-                        rawHTML(discHTML.html, markdownFallback: resolvedDisc)
-                    }
+                    MarkdownView(
+                        rendered: discHTML,
+                        markdownFallback: resolvedDisc,
+                        tag: .div,
+                        classes: [DocsTheme.docsProse]
+                    )
                 }
             }
 
@@ -302,9 +308,10 @@ struct ApiModulePage: DynamicPage {
                         renderSpecTags(specTags, isNative: sym.isNative)
                     }
                 }
-                rawHTML(
-                    AlCodeHighlight.preHTML(for: sym.signature, className: "docs-symbol-sig"),
-                    markdownFallback: "```al\n\(sym.signature)\n```"
+                HighlightedPreView(
+                    sym.signature,
+                    language: "al",
+                    preClasses: [DocsTheme.docsSymbolSig]
                 )
                 let subLevel = headingLevel == 3 ? 4 : 3
                 symbolDocBody(sym, subHeadingLevel: subLevel)

@@ -170,14 +170,15 @@ pub struct PostRaCtCert {
         mask
     }
 
-    /// Returns `true` iff `words[fnStart..fnStart+fnLen)` is pure `NOP` padding or a constant-zero stub (`mov x0, #0; ret`).
+    private static fun isZeroMovX0(_ w: u32) -> bool spec { effects no_alloc, no_recursion } { w == 0xD280_0000 || w == 0x5280_0000 || w == 0xAA1F_03E0 || w == 0x2A1F_03E0 }
+    /// Returns `true` iff `words[fnStart..fnStart+fnLen)` is pure `NOP` padding or a constant-zero stub (`mov x0, #0`/`mov x0, xzr; ret`).
     private static fun isTrivialConstStub(_ words: Span<u32>, fnStart: usize, fnLen: usize) -> bool
     spec { effects no_alloc, no_recursion; requires fnStart <= words.count && fnLen <= words.count - fnStart && fnLen <= 2_048 } {
         var sawZero: bool = false
         for i in 0..fnLen {
             let w: u32 = words[fnStart +% i]
             if w == 0xD503_201F || w == 0 || w == 0xD503_30FF || w == 0xD503_229F || PostRaCtInsn.isReturnInsn(w) { continue }
-            if w == 0xD280_0000 && !sawZero { sawZero = true
+            if PostRaCtCert.isZeroMovX0(w) && !sawZero { sawZero = true
                 continue }
             return false
         }

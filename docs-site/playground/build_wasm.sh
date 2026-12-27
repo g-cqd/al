@@ -49,13 +49,10 @@ base64 < "$DIR/al_playground.wasm" | tr -d '\n' > "$DIR/al_playground.wasm.b64"
 ls -lh "$DIR/al_playground.wasm"
 
 # Live Node.js V8 end-to-end verification of the REAL compiler-in-WASM binary (`8/8` presets + dynamic tests via `[WASM JIT]`!):
-node - "$DIR/al_playground.wasm" "$DIR/index.html" <<'EOF'
+node - "$DIR/al_playground.wasm" "$DIR/presets.json" <<'EOF'
 const fs = require("fs");
 const bytes = fs.readFileSync(process.argv[2]);
-const html = fs.readFileSync(process.argv[3], "utf8");
-const mPresets = html.match(/const PRESETS = \{([\s\S]*?)\n    \};/);
-if (!mPresets) throw new Error("Failed to extract PRESETS from index.html");
-const PRESETS = eval("({" + mPresets[1] + "})");
+const PRESETS = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 

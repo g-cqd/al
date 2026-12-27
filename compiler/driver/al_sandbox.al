@@ -234,7 +234,7 @@ pub struct DriverSandbox {
         }
         for i in 0..pCount {
             let opStr: Str = pModes[i] != 0
-                ? "(allow file-read* file-write* file-map-executable process-exec (subpath (param \"P"
+                ? "(allow file-read* file-write* (subpath (param \"P"
                 : "(allow file-read* file-map-executable (subpath (param \"P"
             p = DriverSandbox.putStr(&sbplOut, at: p, opStr)
             p = DriverSandbox.putDec(&sbplOut, at: p, i)
@@ -244,6 +244,35 @@ pub struct DriverSandbox {
         if p >= sbplOut.count { return 0 }
         sbplOut[p] = 0
         p
+    }
+
+    /// Creates a unique owner-only (`0700`) per-invocation temp directory and pins `TMPDIR` to it
+    /// so strict sandboxes NEVER grant blanket write access to `/tmp` or shared `$TMPDIR`.
+    private static fun prepareIsolatedTmpDir(outBuf: inout Span<u8>) -> bool {
+        let rtld: Str = DriverPaths.rtldDefault()
+        let mkdirFn: Str = dlsym(rtld, "mkdir")
+        let setenvFn: Str = dlsym(rtld, "setenv")
+        if (mkdirFn as u64) == 0 || (setenvFn as u64) == 0 { return false }
+        let envTmp: Str = getenv("TMPDIR")
+        let base: Str = ((envTmp as u64) != 0 && (envTmp as *u8)[0] == 47) ? envTmp : "/tmp"
+        var bLen: usize = DriverFS.strLength(base)
+        while bLen > 1 && (base as *u8)[bLen -% 1] == 47 limit 64 { bLen -%= 1 }
+        if bLen +% 48 >= outBuf.count { return false }
+        for i in 0..bLen { outBuf[i] = (base as *u8)[i] }
+        var pos: usize = DriverSandbox.putStr(&outBuf, at: bLen, "/al_sb_")
+        let pidFn: Str = dlsym(rtld, "getpid")
+        let pid: u64 = (pidFn as u64) != 0 ? unsafe { UnsafeRawBuffer.call0(pidFn) } : 0
+        pos = DriverSandbox.putDec(&outBuf, at: pos, (pid & 0xFFFF_FFFF) as usize)
+        pos = DriverSandbox.putStr(&outBuf, at: pos, "_")
+        let clkFn: Str = dlsym(rtld, "clock_gettime")
+        var ts = Span<u64>(stack: 2)
+        if (clkFn as u64) != 0 { let _c: u64 = unsafe { UnsafeRawBuffer.call2(clkFn, 6, ts.rawPtr as u64) } }
+        pos = DriverSandbox.putDec(&outBuf, at: pos, ((ts[1] ^ (ts[0] << 7)) & 0x0FFF_FFFF) as usize)
+        if pos >= outBuf.count { return false }
+        outBuf[pos] = 0
+        let _mk: u64 = unsafe { UnsafeRawBuffer.call2(mkdirFn, outBuf.ptr as u64, 448) }
+        let _se: u64 = unsafe { UnsafeRawBuffer.call3(setenvFn, "TMPDIR" as u64, outBuf.ptr as u64, 1) }
+        true
     }
 
     private static fun collectParams(
@@ -263,9 +292,10 @@ pub struct DriverSandbox {
         if (stdEnv as u64) != 0 {
             DriverSandbox.internPath(stdEnv, wantDir: false, rwFlag: 0, &pool, &poolPos, &pOffs, &pModes, &pCnt)
         }
-        let tmpEnv: Str = getenv("TMPDIR")
-        DriverSandbox.internPath((tmpEnv as u64) != 0 ? tmpEnv : "/tmp", wantDir: false, rwFlag: 1, &pool, &poolPos, &pOffs, &pModes, &pCnt)
-        DriverSandbox.internPath("/tmp", wantDir: false, rwFlag: 1, &pool, &poolPos, &pOffs, &pModes, &pCnt)
+        var sbTmp = Span<u8>(stack: 4096)
+        if DriverSandbox.prepareIsolatedTmpDir(&sbTmp) {
+            DriverSandbox.internPath(sbTmp.ptr, wantDir: false, rwFlag: 1, &pool, &poolPos, &pOffs, &pModes, &pCnt)
+        }
         DriverSandbox.internPath(outPath, wantDir: true, rwFlag: 1, &pool, &poolPos, &pOffs, &pModes, &pCnt)
         DriverSandbox.internPath(cacheDir, wantDir: false, rwFlag: 1, &pool, &poolPos, &pOffs, &pModes, &pCnt)
         DriverSandbox.internPath(firstFile, wantDir: true, rwFlag: 0, &pool, &poolPos, &pOffs, &pModes, &pCnt)
@@ -362,7 +392,7 @@ pub struct DriverSandbox {
         DriverSandbox.addLinuxSystemPaths(sysFn, rsFd: rsFd, fsMask: fsMask)
         for i in 0..pCount {
             let pStr = ((pool.ptr as u64) +% (pOffs[i] as u64)) as Str
-            DriverSandbox.addLinuxOnePath(sysFn, rsFd: rsFd, fsMask: fsMask, pStr, access: pModes[i] != 0 ? 0x7FFF : 13, isDir: true)
+            DriverSandbox.addLinuxOnePath(sysFn, rsFd: rsFd, fsMask: fsMask, pStr, access: pModes[i] != 0 ? 0x7FFE : 13, isDir: true)
         }
     }
 

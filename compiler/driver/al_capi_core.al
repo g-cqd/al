@@ -42,8 +42,8 @@ pub struct DriverCapiCore {
         if api[116] == 0 {
             return
         }
-        let kPtr: u64 = "target-features"
-        let vPtr: u64 = feats
+        let kPtr = "target-features" as u64
+        let vPtr = feats as u64
         let attr: u64 = DriverCapiCore.c5(api[116], ct[17], kPtr, 15, vPtr, featLen)
         let _add: u64 = DriverCapiCore.c3(api[9], fnVal, 0xFFFF_FFFF, attr)
     }
@@ -64,7 +64,7 @@ pub struct DriverCapiCore {
 
     /// Emits an overflow-safe `Span` range check (`idx < count && count - idx >= minElems`) trapping via `llvm.trap`.
     pub static fun emitBoundsTrap(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, spArg: u64, idxArg: u64, minElems: u64) {
-        let em: u64 = ""
+        let em = "" as u64
         let trapTy: u64 = DriverCapiCore.c4(api[13], ct[0], 0, 0, 0)
         let trapFn: u64 = DriverCapiCore.c2(api[11], ct[18], "llvm.trap" as u64)
         let cntVal: u64 = DriverCapiCore.c4(api[51], ct[19], spArg, 1, em)

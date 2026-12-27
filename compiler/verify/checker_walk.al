@@ -76,10 +76,7 @@ pub struct SelfHostCheckWalk {
         }
         false
     }
-    private static fun checkNonIntrinsicCall(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ meta: Span<u32>, rep: inout Span<u32>
-    ) {
+    private static fun checkNonIntrinsicCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symCount: u32, _ meta: Span<u32>, rep: inout Span<u32>) {
         if SelfHostCheckWalk.hasCallLabelMismatch(src, tokens, ast, extra, syms, symIdx: meta[0], callNode: meta[1], argc: meta[2], isInst: meta[3] != 0) && rep.count >= 3 {
             SelfHostCheckWalk.recordFirstErrTok(&rep, tok: meta[5], subKind: 214)
             rep[2] +%= 1
@@ -87,17 +84,18 @@ pub struct SelfHostCheckWalk {
         }
         let curFid: u32 = rep.count >= 8 ? rep[7] : 0
         SelfHostCheckWalk.checkResolvedSymbol(syms, symIdx: meta[0], argc: meta[4], curFileId: curFid, callTok: meta[5], &rep)
-        let tDiag: u32 = SymbolsTarget.checkSameFileCallTarget(src, tokens, syms, symIdx: meta[0], callTok: meta[5], curFileId: curFid, rep10: rep.count >= 11 ? rep[10] : 0)
+        let tDiag: u32 = SymbolsTarget.checkCallTarget(src, tokens, syms, symCount: symCount, symIdx: meta[0], ownerTok: meta[6], callTok: meta[5], curFileId: curFid, rep10: rep.count >= 11 ? rep[10] : 0)
         if tDiag != 0 && rep.count >= 3 { SelfHostCheckWalk.recordFirstErrTok(&rep, tok: meta[5], subKind: tDiag)
             rep[2] +%= 1 }
     }
-    private static fun packCallMeta(symIdx: u32, callNode: u32, argc: u32, isInst: u32, effArgc: u32, callTok: u32, out: inout Span<u32>) {
+    private static fun packCallMeta(symIdx: u32, callNode: u32, argc: u32, isInst: u32, effArgc: u32, callTok: u32, ownerTok: u32, out: inout Span<u32>) {
         out[0] = symIdx
         out[1] = callNode
         out[2] = argc
         out[3] = isInst
         out[4] = effArgc
         out[5] = callTok
+        out[6] = ownerTok
     }
     pub static fun checkMemberCall(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -120,9 +118,9 @@ pub struct SelfHostCheckWalk {
         let symIdx: u32 = ovIdx != 0xFFFF_FFFF ? ovIdx : SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: otok, nameToken: callTok))
         let intrOwner: u8 = IntrinsicRegistry.ownerKindFromToken(src, tokens, ownerTok: otok)
         if intrOwner != 0 && SelfHostCheckWalk.checkIntrinsicCall(src, tokens, ownerKind: intrOwner, callTok: callTok, argc: argc, symIdx: symIdx, &rep) { return }
-        var meta = Span<u32>(stack: 6)
-        SelfHostCheckWalk.packCallMeta(symIdx: symIdx, callNode: callNode, argc: argc, isInst: isType ? 0 : 1, effArgc: effArgc, callTok: callTok, &meta)
-        SelfHostCheckWalk.checkNonIntrinsicCall(src, tokens, ast, extra, syms, meta, &rep)
+        var meta = Span<u32>(stack: 7)
+        SelfHostCheckWalk.packCallMeta(symIdx: symIdx, callNode: callNode, argc: argc, isInst: isType ? 0 : 1, effArgc: effArgc, callTok: callTok, ownerTok: otok, &meta)
+        SelfHostCheckWalk.checkNonIntrinsicCall(src, tokens, ast, extra, syms, symCount: symbolCount, meta, &rep)
     }
     private static fun isHeapSpanLabel(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, argc: u32) -> bool {
         let off = AstArena.nodeB(ast, node) as usize
@@ -179,9 +177,9 @@ pub struct SelfHostCheckWalk {
             }
             let symIdx: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ctok))
             SelfHostCheckWalk.maybeRecordUnboundDirect(src, tokens, symIdx: symIdx, ctok: ctok, &rep)
-            var meta = Span<u32>(stack: 6)
-            SelfHostCheckWalk.packCallMeta(symIdx: symIdx, callNode: node, argc: argc, isInst: 0, effArgc: argc, callTok: ctok, &meta)
-            SelfHostCheckWalk.checkNonIntrinsicCall(src, tokens, ast, extra, syms, meta, &rep)
+            var meta = Span<u32>(stack: 7)
+            SelfHostCheckWalk.packCallMeta(symIdx: symIdx, callNode: node, argc: argc, isInst: 0, effArgc: argc, callTok: ctok, ownerTok: 0xFFFF_FFFF, &meta)
+            SelfHostCheckWalk.checkNonIntrinsicCall(src, tokens, ast, extra, syms, symCount: symbolCount, meta, &rep)
             return
         }
         if ck != AstKind.member { return }

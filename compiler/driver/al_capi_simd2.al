@@ -22,7 +22,7 @@ pub struct DriverCapiSimd2 {
     private static fun emitBoundsTrap(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, spArg: u64, idxArg: u64, minElems: u64) { DriverCapiCore.emitBoundsTrap(api, ct, fnVal: fnVal, spArg: spArg, idxArg: idxArg, minElems: minElems) }
 
     private static fun initSimd2Constructors(_ api: Span<u64>, _ ct: Span<u64>) {
-        let em: u64 = ""
+        let em = "" as u64
         let v2: u64 = ct[28]
         var ps = Span<u64>(stack: 2)
         let _zf: u64 = DriverCapiSimd2.defFn(api, ct, "Simd2__zero", fty: DriverCapiSimd2.c4(api[13], v2, 0, 0, 0))
@@ -37,7 +37,7 @@ pub struct DriverCapiSimd2 {
     }
 
     private static fun initSimd2Mem(_ api: Span<u64>, _ ct: Span<u64>) {
-        let em: u64 = ""
+        let em = "" as u64
         let v2: u64 = ct[28]
         var ps = Span<u64>(stack: 4)
         var ca = Span<u64>(stack: 2)
@@ -77,7 +77,7 @@ pub struct DriverCapiSimd2 {
     }
 
     private static fun emitX64PclmulVec(_ api: Span<u64>, _ ct: Span<u64>, v2: u64, va: u64, vb: u64, imm: u64) -> u64 {
-        let em: u64 = ""
+        let em = "" as u64
         var ps = Span<u64>(stack: 3)
         var ca = Span<u64>(stack: 3)
         ps[0] = v2
@@ -93,7 +93,7 @@ pub struct DriverCapiSimd2 {
     }
 
     private static fun initSimd2OpsAndCrypto(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
-        let em: u64 = ""
+        let em = "" as u64
         let v2: u64 = ct[28]
         let v16: u64 = ct[26]
         var ps = Span<u64>(stack: 4)
@@ -148,7 +148,7 @@ pub struct DriverCapiSimd2 {
     private static fun initSimd2Sha512(_ api: Span<u64>, _ ct: Span<u64>, isArm64: bool) {
         if !isArm64 { DriverCapiNeon.initPortableSha512(api, ct)
             return }
-        let em: u64 = ""
+        let em = "" as u64
         let v2: u64 = ct[28]
         var ps = Span<u64>(stack: 3)
         var ca = Span<u64>(stack: 3)
@@ -177,7 +177,7 @@ pub struct DriverCapiSimd2 {
     }
 
     private static fun emitSimd16BitOps(_ api: Span<u64>, _ ct: Span<u64>, b16Ty: u64) {
-        let em: u64 = ""
+        let em = "" as u64
         let xrF: u64 = DriverCapiSimd2.defFn(api, ct, "Simd16__xor", fty: b16Ty)
         let _rx: u64 = DriverCapiSimd2.c2(api[55], ct[19], DriverCapiSimd2.c4(api[42], ct[19], DriverCapiSimd2.c2(api[5], xrF, 0), DriverCapiSimd2.c2(api[5], xrF, 1), em))
         let anF: u64 = DriverCapiSimd2.defFn(api, ct, "Simd16__and", fty: b16Ty)
@@ -187,7 +187,7 @@ pub struct DriverCapiSimd2 {
     }
 
     private static fun initSimd16Aes(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
-        let em: u64 = ""
+        let em = "" as u64
         let v16: u64 = ct[26]
         var ps = Span<u64>(stack: 2)
         var ca = Span<u64>(stack: 2)
@@ -218,7 +218,7 @@ pub struct DriverCapiSimd2 {
     }
 
     private static fun initSimd2ArgonAndShuffles(_ api: Span<u64>, _ ct: Span<u64>) {
-        let em: u64 = ""
+        let em = "" as u64
         let v2: u64 = ct[28]
         var ps = Span<u64>(stack: 4)
         var ca = Span<u64>(stack: 4)
@@ -271,7 +271,7 @@ pub struct DriverCapiSimd2 {
     }
 
     private static fun emitX64OrWasmDot(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, targetCode: u32, isSigned: bool) {
-        let em: u64 = ""
+        let em = "" as u64
         let v4: u64 = ct[27]
         let v2: u64 = ct[28]
         let v8i8: u64 = DriverCapiSimd2.c2(api[73], ct[2], 8)
@@ -322,7 +322,7 @@ pub struct DriverCapiSimd2 {
     }
 
     private static fun initSimd4Dot(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
-        let em: u64 = ""
+        let em = "" as u64
         let v4: u64 = ct[27]
         var ps = Span<u64>(stack: 3)
         var ca = Span<u64>(stack: 3)
@@ -346,7 +346,7 @@ pub struct DriverCapiSimd2 {
     }
 
     private static fun emitClmul64Body(_ api: Span<u64>, _ ct: Span<u64>, clFn: u64, targetCode: u32) {
-        let em: u64 = ""
+        let em = "" as u64
         let aV: u64 = DriverCapiSimd2.c2(api[5], clFn, 0)
         let bV: u64 = DriverCapiSimd2.c2(api[5], clFn, 1)
         if targetCode == 0 {
@@ -426,7 +426,7 @@ pub struct DriverCapiSimd2 {
     }
 
     private static fun emitFp16AndClmul(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
-        let em: u64 = ""
+        let em = "" as u64
         var ps = Span<u64>(stack: 2)
         var ca = Span<u64>(stack: 2)
         ps[0] = ct[5]
@@ -458,7 +458,7 @@ pub struct DriverCapiSimd2 {
     }
 
     private static fun emitSimd16Movemask64(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
-        let em: u64 = ""
+        let em = "" as u64
         let v16: u64 = ct[26]
         var ps = Span<u64>(stack: 4)
         var ca = Span<u64>(stack: 1)

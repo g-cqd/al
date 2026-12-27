@@ -6,9 +6,11 @@ use compiler.ast.arena
 use compiler.checker.target_prop
 use compiler.lexer.lexer
 use compiler.parser.cursor
-use compiler.sema.symbols
+use compiler.sema.symbols_defaults
+use compiler.sema.symbols_meta
 use compiler.sema.target_mask
 use compiler.verify.ast_walk
+use compiler.verify.target_facts
 
 /// Pure static namespace for declaration target extraction, transitive inference, and call-site gating.
 pub struct SymbolsTarget {
@@ -192,12 +194,47 @@ pub struct SymbolsTarget {
         let cPtr: u32 = calleeMask & SymbolsTarget.allPtrMask
         (cPtr != SymbolsTarget.allPtrMask && ((ctxMask & SymbolsTarget.allPtrMask) & (~cPtr)) != 0) ? SymbolsTarget.diagPtrWidthMismatch : 0
     }
-    /// Checks a resolved same-file call against active `rep[10]`; returns `0`, `419` (`E0419`), or `420` (`E0420`).
-    pub static fun checkSameFileCallTarget(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symIdx: u32, callTok: u32, curFileId: u32, rep10: u32) -> u32 spec { effects no_alloc, no_recursion } {
-        if symIdx == 0xFFFF_FFFF || SemaTable.symbolFileIdentifier(syms, symIdx) != curFileId { return 0 }
-        let cm: u32 = SymbolsTarget.effectiveCalleeTargetMask(src, tokens, nameToken: callTok)
+    private static fun symFileId(_ syms: Span<u64>, _ symIdx: u32) -> u32 spec { effects no_alloc, no_recursion } {
+        let b: usize = (symIdx as usize) *% 10
+        if b +% 1 >= syms.count { return 0 }
+        SemaMeta.metadataFileIdentifier(syms[b +% 1]) | (b +% 9 < syms.count ? ((((syms[b +% 9] >> 24) & 0xFF) as u32) << 8) : 0)
+    }
+    /// Side-table key in `SemaTable` storing a declaration's resolved 32-bit `TargetMask` across modules.
+    pub static fun targetMaskKey(_ fnKey: u64) -> u64 spec { effects no_alloc, no_recursion } {
+        let h: u64 = ((14_695_981_039_346_656_037 ^ 0x5447_544D_4153_4B31) ^ fnKey) *% 1_099_511_628_211
+        h != 0 ? h : 1
+    }
+    /// Looks up a cross-module function's stored `TargetMask` from `syms` (`TargetMask.portable` if unannotated).
+    pub static fun lookupStoredTargetMask(_ syms: Span<u64>, symCount: u32, fnKey: u64) -> u32 spec { effects no_alloc, no_recursion } {
+        let idx: u32 = SemaMeta.lookup(syms, symbolCount: symCount, SymbolsTarget.targetMaskKey(fnKey))
+        if idx == 0xFFFF_FFFF { return TargetMask.portable }
+        let b: usize = (idx as usize) *% 10
+        b +% 3 < syms.count && syms[b +% 3] != 0 ? ((syms[b +% 3] & 0xFFFF_FFFF) as u32) : TargetMask.portable
+    }
+    /// Records or joins a declaration's `TargetMask` into `syms` under `targetMaskKey(fnKey)` for cross-module `E0419`/`E0420`.
+    pub static fun recordStoredTargetMask(fnKey: u64, mask: u32, syms: inout Span<u64>, symbolState: inout Span<u32>) {
+        let tk: u64 = SymbolsTarget.targetMaskKey(fnKey)
+        let idx: u32 = SemaMeta.lookup(syms, symbolCount: symbolState[0], tk)
+        if idx != 0xFFFF_FFFF {
+            let b: usize = (idx as usize) *% 10
+            if b +% 3 < syms.count { syms[b +% 3] = SymbolsTarget.joinMasks((syms[b +% 3] & 0xFFFF_FFFF) as u32, mask) as u64 }
+        } else if mask != TargetMask.portable { SemaDefaults.registerEntry(tk, returnType: 0, parameterCount: 0, flags: 0x80, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: mask as u64, &syms, &symbolState) }
+    }
+    /// Checks a resolved call (same-file OR cross-module via `SemaTable`) against active `rep[10]`; returns `0`, `419`, or `420`.
+    pub static fun checkCallTarget(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, symIdx: u32, ownerTok: u32, callTok: u32, curFileId: u32, rep10: u32) -> u32 spec { effects no_alloc, no_recursion } {
+        if symIdx == 0xFFFF_FFFF { return 0 }
+        var cm: u32 = TargetMask.portable
+        if SymbolsTarget.symFileId(syms, symIdx) == curFileId { cm = SymbolsTarget.effectiveCalleeTargetMask(src, tokens, nameToken: callTok) }
+        else {
+            let fnKey: u64 = SemaMeta.qualHash(src, tokens, ownerToken: ownerTok, nameToken: callTok)
+            cm = SymbolsTarget.lookupStoredTargetMask(syms, symCount: symCount, fnKey: fnKey)
+            let sb: usize = (symIdx as usize) *% 10
+            if cm == TargetMask.portable && sb < syms.count && syms[sb] != 0 && syms[sb] != fnKey { cm = SymbolsTarget.lookupStoredTargetMask(syms, symCount: symCount, fnKey: syms[sb]) }
+        }
         cm == TargetMask.portable ? 0 : SymbolsTarget.checkCalleeTarget(ctxMask: SymbolsTarget.ctxMaskFromRep10(rep10), calleeMask: cm)
     }
+    /// Legacy same-file wrapper retained for existing callers.
+    pub static fun checkSameFileCallTarget(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symIdx: u32, callTok: u32, curFileId: u32, rep10: u32) -> u32 spec { effects no_alloc, no_recursion } { SymbolsTarget.symFileId(syms, symIdx) == curFileId ? SymbolsTarget.checkCallTarget(src, tokens, syms, symCount: 0, symIdx: symIdx, ownerTok: 0xFFFF_FFFF, callTok: callTok, curFileId: curFileId, rep10: rep10) : 0 }
     /// Narrows `rep[10]` by `predMask` in BOTH lifted `TargetMask` and legacy feature-mask modes, returning previous `rep[10]`.
     pub static fun pushNarrowedCtxRep(rep: inout Span<u32>, predMask: u32) -> u32 spec { effects no_alloc, no_recursion } {
         if rep.count < 11 { return 0 }
@@ -245,13 +282,14 @@ pub struct SymbolsTarget {
         let em: u32 = SymbolsTarget.enclosingFunTargetMask(src, tokens, bodyLBraceTok: AstArena.nodeToken(ast, blk))
         if em != TargetMask.portable { let _s: u32 = SymbolsTarget.pushEnclosingTargetRep(&rep, enclMask: em) }
     }
-    private static fun collectDeclNode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, declNodes: inout Span<u32>, declMasks: inout Span<u32>, count: usize) -> usize spec { effects no_alloc, no_recursion } {
+    private static fun collectDeclNode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, ownerTok: u32, declNodes: inout Span<u32>, declMasks: inout Span<u32>, declOwners: inout Span<u32>, count: usize) -> usize spec { effects no_alloc, no_recursion } {
         if count >= declNodes.count || count >= declMasks.count { return count }
         declNodes[count] = node
         declMasks[count] = SymbolsTarget.declTargetMask(src, tokens, nameToken: AstArena.nodeToken(ast, node))
+        if count < declOwners.count { declOwners[count] = ownerTok }
         count +% 1
     }
-    private static fun collectModuleDecls(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, declNodes: inout Span<u32>, declMasks: inout Span<u32>) -> usize spec { effects no_alloc, no_recursion } {
+    private static fun collectModuleDecls(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, declNodes: inout Span<u32>, declMasks: inout Span<u32>, declOwners: inout Span<u32>) -> usize spec { effects no_alloc, no_recursion } {
         let dOff = AstArena.nodeA(ast, moduleRoot) as usize
         let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         var n: usize = 0
@@ -259,12 +297,12 @@ pub struct SymbolsTarget {
             if dOff +% i >= extra.count { break }
             let d: u32 = extra[dOff +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
-            if dk == AstKind.funDeclaration || dk == AstKind.testDeclaration { n = SymbolsTarget.collectDeclNode(src, tokens, ast, node: d, &declNodes, &declMasks, count: n) }
+            if dk == AstKind.funDeclaration || dk == AstKind.testDeclaration { n = SymbolsTarget.collectDeclNode(src, tokens, ast, node: d, ownerTok: 0xFFFF_FFFF, &declNodes, &declMasks, &declOwners, count: n) }
             else if dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration {
+                let ot: u32 = AstArena.nodeToken(ast, d)
                 let mOff = AstArena.nodeA(ast, d) as usize
-                let mCnt = AstArena.nodeB(ast, d) as usize
-                for j in 0..mCnt {
-                    if mOff +% j < extra.count && AstArena.nodeKind(ast, extra[mOff +% j]) == AstKind.funDeclaration { n = SymbolsTarget.collectDeclNode(src, tokens, ast, node: extra[mOff +% j], &declNodes, &declMasks, count: n) }
+                for j in 0..(AstArena.nodeB(ast, d) as usize) {
+                    if mOff +% j < extra.count && AstArena.nodeKind(ast, extra[mOff +% j]) == AstKind.funDeclaration { n = SymbolsTarget.collectDeclNode(src, tokens, ast, node: extra[mOff +% j], ownerTok: ot, &declNodes, &declMasks, &declOwners, count: n) }
                 }
             }
         }
@@ -334,6 +372,36 @@ pub struct SymbolsTarget {
             }
         }
     }
+    private static fun pushSwitchArms(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, sw: u32, g: u32, wNodes: inout Span<u32>, wGuards: inout Span<u32>, sp: inout Span<usize>) spec { effects no_alloc, no_recursion } {
+        let fk: u32 = TargetFactsEval.targetMemberKind(src, tokens, ast, node: AstArena.nodeA(ast, sw))
+        let off = AstArena.nodeB(ast, sw) as usize
+        let cnt = AstArena.nodeAux(ast, sw) as usize
+        var cov: u32 = 0
+        for i in 0..cnt {
+            if off +% i >= extra.count { break }
+            let arm: u32 = extra[off +% i]
+            var ag: u32 = g
+            if fk == 1 || fk == 2 {
+                let am: u32 = TargetProp.switchArmMask(src, tokens, ast, extra, fk: fk, armNode: arm)
+                if am != 0 { cov |= (fk == 2 ? (am & TargetProp.allCpu) : (am & TargetProp.allOs))
+                    ag = TargetProp.narrowMask(g, am) }
+                else { ag = TargetProp.narrowMask(g, fk == 2 ? ((TargetProp.allCpu & (~cov)) | TargetProp.allOs) : (TargetProp.allCpu | (TargetProp.allOs & (~cov)))) }
+            }
+            SymbolsTarget.pushWork(&wNodes, &wGuards, &sp, node: AstArena.nodeB(ast, arm), g: ag)
+        }
+    }
+    private static fun isCtrlStmt(_ ast: Span<u32>, n: u32) -> bool spec { effects no_alloc, no_recursion } {
+        let k: u32 = AstArena.nodeKind(ast, n)
+        k == AstKind.switchStatement || k == AstKind.ifStatement
+    }
+    private static fun pushIfArms(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, st: u32, g: u32, wNodes: inout Span<u32>, wGuards: inout Span<u32>, sp: inout Span<usize>) spec { effects no_alloc, no_recursion } {
+        let pair = AstArena.nodeB(ast, st) as usize
+        if pair +% 1 >= extra.count { return }
+        var pm = Span<u32>(stack: 2)
+        TargetProp.evalPredicateMask(src, tokens, ast, condNode: AstArena.nodeA(ast, st), depth: 0, &pm)
+        SymbolsTarget.pushWork(&wNodes, &wGuards, &sp, node: extra[pair], g: TargetProp.narrowMask(g, pm[0]))
+        SymbolsTarget.pushWork(&wNodes, &wGuards, &sp, node: extra[pair +% 1], g: TargetProp.narrowMask(g, pm[1]))
+    }
     private static fun inferBodyIter(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ declNodes: Span<u32>, _ declMasks: Span<u32>, count: usize, body: u32, curMask: u32) -> u32 spec { effects no_alloc, no_recursion } {
         var wNodes = Span<u32>(stack: 128)
         var wGuards = Span<u32>(stack: 128)
@@ -347,26 +415,21 @@ pub struct SymbolsTarget {
             let k: u32 = AstArena.nodeKind(ast, st)
             if k == AstKind.block { SymbolsTarget.pushBlockStmts(src, tokens, ast, extra, blk: st, gIn: g, &wNodes, &wGuards, &sp) }
             else if k == AstKind.ifStatement {
-                let condN: u32 = AstArena.nodeA(ast, st)
-                acc = SymbolsTarget.inferExprIter(src, tokens, ast, extra, declNodes, declMasks, count: count, guardMask: g, rootExpr: condN, curMask: acc)
-                let pair = AstArena.nodeB(ast, st) as usize
-                if pair +% 1 < extra.count {
-                    var pm = Span<u32>(stack: 2)
-                    TargetProp.evalPredicateMask(src, tokens, ast, condNode: condN, depth: 0, &pm)
-                    SymbolsTarget.pushWork(&wNodes, &wGuards, &sp, node: extra[pair], g: TargetProp.narrowMask(g, pm[0]))
-                    SymbolsTarget.pushWork(&wNodes, &wGuards, &sp, node: extra[pair +% 1], g: TargetProp.narrowMask(g, pm[1]))
-                }
-            } else {
                 acc = SymbolsTarget.inferExprIter(src, tokens, ast, extra, declNodes, declMasks, count: count, guardMask: g, rootExpr: AstArena.nodeA(ast, st), curMask: acc)
-                if k == 17 || k == 18 { SymbolsTarget.pushWork(&wNodes, &wGuards, &sp, node: AstArena.nodeB(ast, st), g: g) }
-                else if k == 11 || k == 12 || k == 13 { acc = SymbolsTarget.inferExprIter(src, tokens, ast, extra, declNodes, declMasks, count: count, guardMask: g, rootExpr: AstArena.nodeB(ast, st), curMask: acc) }
+                SymbolsTarget.pushIfArms(src, tokens, ast, extra, st: st, g: g, &wNodes, &wGuards, &sp)
+            } else if k == AstKind.switchStatement { SymbolsTarget.pushSwitchArms(src, tokens, ast, extra, sw: st, g: g, &wNodes, &wGuards, &sp) }
+            else {
+                let na: u32 = AstArena.nodeA(ast, st)
+                if SymbolsTarget.isCtrlStmt(ast, n: na) { SymbolsTarget.pushWork(&wNodes, &wGuards, &sp, node: na, g: g) }
+                else { acc = SymbolsTarget.inferExprIter(src, tokens, ast, extra, declNodes, declMasks, count: count, guardMask: g, rootExpr: na, curMask: acc) }
+                let nb: u32 = AstArena.nodeB(ast, st)
+                if k == 17 || k == 18 || SymbolsTarget.isCtrlStmt(ast, n: nb) { SymbolsTarget.pushWork(&wNodes, &wGuards, &sp, node: nb, g: g) }
+                else if k == 11 || k == 12 || k == 13 { acc = SymbolsTarget.inferExprIter(src, tokens, ast, extra, declNodes, declMasks, count: count, guardMask: g, rootExpr: nb, curMask: acc) }
             }
         }
         acc
     }
-    /// Bounded 8-iteration fixed-point transitive target-mask inference over a module's call graph (zero heap, zero recursion).
-    pub static fun computeTransitiveTargetMasks(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, declNodes: inout Span<u32>, declMasks: inout Span<u32>) -> usize spec { effects no_alloc, no_recursion } {
-        let count: usize = SymbolsTarget.collectModuleDecls(src, tokens, ast, extra, moduleRoot: moduleRoot, &declNodes, &declMasks)
+    private static fun runFixedPoint(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ declNodes: Span<u32>, declMasks: inout Span<u32>, count: usize) spec { effects no_alloc, no_recursion } {
         for _iter in 0..8 {
             var changed = false
             for i in 0..count {
@@ -378,27 +441,37 @@ pub struct SymbolsTarget {
             }
             if !changed { break }
         }
+    }
+    /// Bounded 8-iteration fixed-point transitive target-mask inference over a module's call graph (zero heap, zero recursion).
+    pub static fun computeTransitiveTargetMasks(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, declNodes: inout Span<u32>, declMasks: inout Span<u32>) -> usize spec { effects no_alloc, no_recursion } {
+        var dummyOwners = Span<u32>(stack: 1)
+        let count: usize = SymbolsTarget.collectModuleDecls(src, tokens, ast, extra, moduleRoot: moduleRoot, &declNodes, &declMasks, &dummyOwners)
+        SymbolsTarget.runFixedPoint(src, tokens, ast, extra, declNodes, &declMasks, count: count)
         count
+    }
+    /// Registers every non-portable declaration's transitive `TargetMask` into `syms` for cross-module `E0419`/`E0420` gating.
+    pub static fun registerModuleTargetMasks(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, syms: inout Span<u64>, symbolState: inout Span<u32>) {
+        var dNodes = Span<u32>(stack: 256)
+        var dMasks = Span<u32>(stack: 256)
+        var dOwners = Span<u32>(stack: 256)
+        let cnt: usize = SymbolsTarget.collectModuleDecls(src, tokens, ast, extra, moduleRoot: moduleRoot, &dNodes, &dMasks, &dOwners)
+        SymbolsTarget.runFixedPoint(src, tokens, ast, extra, dNodes, &dMasks, count: cnt)
+        var keys = Span<u64>(stack: 256)
+        for i in 0..cnt { keys[i] = SemaMeta.qualHash(src, tokens, ownerToken: dOwners[i], nameToken: AstArena.nodeToken(ast, dNodes[i])) }
+        for i in 0..cnt {
+            if dMasks[i] == TargetMask.portable { continue }
+            var joined: u32 = dMasks[i]
+            for j in 0..cnt { if keys[j] == keys[i] { joined = SymbolsTarget.joinMasks(joined, dMasks[j]) } }
+            if joined != TargetMask.portable { SymbolsTarget.recordStoredTargetMask(fnKey: keys[i], mask: joined, &syms, &symbolState) }
+        }
     }
 
     /// Maps a `rep[9]` target-gating diagnostic code (`419`/`420`) to its code label (`b"E0419"` / `b"E0420"`).
-    pub static fun diagCodeText(_ code: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
-        code == SymbolsTarget.diagPtrWidthMismatch ? b"E0420" : b"E0419"
-    }
-
+    pub static fun diagCodeText(_ code: u32) -> Span<u8> spec { effects no_alloc, no_recursion } { code == SymbolsTarget.diagPtrWidthMismatch ? b"E0420" : b"E0419" }
     /// Maps a `rep[9]` target-gating diagnostic code (`419`/`420`) to its concise human/JSON diagnostic message.
-    pub static fun diagMessageText(_ code: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
-        code == SymbolsTarget.diagPtrWidthMismatch
-            ? b"target pointer-width mismatch: calling ptr32/ptr64-gated declaration without a matching target(...) or Target.pointerBits guard"
-            : b"target arch/OS mismatch: calling target-gated declaration without a matching target(...) or switch Target.os/arch guard"
-    }
-
+    pub static fun diagMessageText(_ code: u32) -> Span<u8> spec { effects no_alloc, no_recursion } { code == SymbolsTarget.diagPtrWidthMismatch ? b"target pointer-width mismatch: calling ptr32/ptr64-gated declaration without a matching target(...) or Target.pointerBits guard" : b"target arch/OS mismatch: calling target-gated declaration without a matching target(...) or switch Target.os/arch guard" }
     /// Maps a `rep[9]` target-gating diagnostic code (`419`/`420`) to its actionable `help:` hint.
-    pub static fun diagHelpText(_ code: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
-        code == SymbolsTarget.diagPtrWidthMismatch
-            ? b"annotate the caller with `target(ptr64)` / `target(ptr32)` or guard with `if Target.pointerBits == ...`"
-            : b"annotate the caller with a matching `target(...)` modifier or guard with `switch Target.os` / `if Target.arch == ...`"
-    }
+    pub static fun diagHelpText(_ code: u32) -> Span<u8> spec { effects no_alloc, no_recursion } { code == SymbolsTarget.diagPtrWidthMismatch ? b"annotate the caller with `target(ptr64)` / `target(ptr32)` or guard with `if Target.pointerBits == ...`" : b"annotate the caller with a matching `target(...)` modifier or guard with `switch Target.os` / `if Target.arch == ...`" }
 }
 
 test "SymbolsTarget parses composable target(...) modifiers, joins multi-version overloads, and enforces E0419/E0420" {
