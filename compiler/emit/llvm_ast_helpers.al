@@ -14,16 +14,19 @@ use compiler.emit.llvm_computed
 use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_expr_init
 use compiler.emit.llvm_expr_p1
+use compiler.emit.llvm_expr_p2
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_proto
+use compiler.emit.llvm_raii
 use compiler.emit.llvm_str_ops
+use compiler.emit.llvm_str_ops2
 use compiler.parser.cursor
 use compiler.sema.symbols
+use compiler.sema.symbols_meta
 use compiler.verify.target_facts
-
 /// Strongly-typed statement & module lowering engine (zero text generation during lowering).
 pub struct LlvmAstHelpers {
     pub static fun bindSwitchArmPayload(
@@ -49,7 +52,6 @@ pub struct LlvmAstHelpers {
             }
         }
     }
-
     /// Returns `true` iff `patN` is a `.variant` or `.variant(args)` enum pattern.
     private static fun isDotVariantPat(_ ast: Span<u32>, patN: u32) -> bool {
         let pk: u32 = AstArena.nodeKind(ast, patN)
@@ -58,7 +60,6 @@ pub struct LlvmAstHelpers {
         (tk == AstKind.ident && AstArena.nodeAux(ast, targetNode) == 1)
             || (tk == AstKind.member && AstArena.nodeA(ast, targetNode) == 0)
     }
-
     /// Lowers a single `case` pattern expression (supporting `.variant`, `.variant(let x)`, and `Enum.variant(let x)`!).
     pub static fun lowerSwitchPattern(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -79,7 +80,6 @@ pub struct LlvmAstHelpers {
         }
         LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, patN, &ir, &bst, &cpool)
     }
-
     pub static fun resolveMemberFieldOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, scrutN: u32, _ bst: Span<u32>
     ) -> u32 {
@@ -99,7 +99,6 @@ pub struct LlvmAstHelpers {
         let ftn: u32 = fNode != 0 ? AstArena.nodeA(ast, fNode) : 0
         ftn != 0 ? AstArena.nodeToken(ast, ftn) : 0xFFFF_FFFF
     }
-
     /// Scans the current module (`bst[23]`) for its single local `enum` declaration (e.g. `NetError` in `std/net/tcp.al`),
     /// returning its name token if unique — used as fallback enum owner for untyped `catch error` / `.sendFailed` switches.
     pub static fun findSingleLocalEnumTok(_ ast: Span<u32>, _ extra: Span<u32>, _ bst: Span<u32>) -> u32 {
@@ -124,7 +123,6 @@ pub struct LlvmAstHelpers {
         }
         found
     }
-
     pub static fun resolveScrutOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, scrutN: u32, _ bst: Span<u32>
     ) -> u32 {
@@ -138,7 +136,6 @@ pub struct LlvmAstHelpers {
         }
         0xFFFF_FFFF
     }
-
     pub static fun matchSwitchArmPatterns(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, scrut: LlvmVal, arm: u32,
@@ -159,13 +156,11 @@ pub struct LlvmAstHelpers {
         }
         cond
     }
-
     pub static fun checkReservedTarget(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32, bst: inout Span<u32>) {
         if (tok as usize) < tokens.count && TargetFactsEval.isTargetWord(src, tokens[tok as usize]) {
             LlvmEmitErr.record(&bst, code: LlvmEmitErr.runtimeTargetFact(), tok: tok)
         }
     }
-
     pub static fun pushDefer(_ ast: Span<u32>, deferNode: u32, bst: inout Span<u32>) {
         if bst.count < 64 {
             return
@@ -181,7 +176,6 @@ pub struct LlvmAstHelpers {
         }
         bst[32] = (d +% 1) as u32
     }
-
     /// Auto-DIT prologue for `effects constant_time` functions (`nodeAux & 1024`): saves `PSTATE.DIT` token in `bst[81]`.
     pub static fun emitCtPrologue(_ ast: Span<u32>, functionNode: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
         if bst.count < 82 {
@@ -196,7 +190,6 @@ pub struct LlvmAstHelpers {
         let tok: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF41, ar, at, argc: 0, returnType: LlvmTy.i64)
         bst[81] = tok.reg +% 1
     }
-
     /// Auto-DIT epilogue for `effects constant_time` functions: restores `PSTATE.DIT` + `csdb` before every return.
     pub static fun emitCtEpilogue(ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
         if bst.count < 82 || bst[81] == 0 {
@@ -208,19 +201,20 @@ pub struct LlvmAstHelpers {
         at[0] = LlvmTy.i64.id
         let _r: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF42, ar, at, argc: 1, returnType: LlvmTy.voidType)
     }
-
     pub static fun emitCtEpilogueIfOpen(ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
         if bst[3] == 0 {
             LlvmAstHelpers.emitCtEpilogue(&ir, &bst, &cpool)
         }
     }
-
-    /// Emits CT epilogue + return value (keeps `llvm_ast_stmt.al` <= 500 lines).
+    /// Emits CT epilogue + return value (converting `%al_span` interp results to owned `String` when returning into `-> String`/`String?`).
     pub static fun emitCtAndReturn(_ v: LlvmVal, isVoidVal: bool, expected: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
+        var retV: LlvmVal = v
+        if !isVoidVal && expected.id == 13 && v.ty.id == 7 {
+            retV = LlvmStrOps2.spanToOwnedString(sp: v, &ir, &bst, &cpool)
+        }
         LlvmAstHelpers.emitCtEpilogue(&ir, &bst, &cpool)
-        LlvmAstHelpers.emitTestReturn(v, isVoidVal: isVoidVal, expected: expected, &ir, &bst)
+        LlvmAstHelpers.emitTestReturn(retV, isVoidVal: isVoidVal, expected: expected, &ir, &bst)
     }
-
     pub static fun initTestFailSlot(ir: inout Span<u64>, bst: inout Span<u32>) {
         if bst.count < 77 {
             return
@@ -230,7 +224,6 @@ pub struct LlvmAstHelpers {
         bst[75] = slot.reg
         bst[76] = 0
     }
-
     /// Emits a return value, combining with the per-test assertion failure slot when inside a `test` body.
     pub static fun emitTestReturn(_ v: LlvmVal, isVoidVal: bool, expected: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>) {
         if bst.count < 77 || bst[75] == 0 {
@@ -262,7 +255,6 @@ pub struct LlvmAstHelpers {
         let comb: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd, tv, noFail)
         LlvmBuilder.ret(&ir, &bst, comb, expected: LlvmTy.i1)
     }
-
     pub static fun isRequireAssertionCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, exprN: u32, _ bst: Span<u32>) -> bool {
         if bst.count < 78 || bst[75] == 0 || AstArena.nodeKind(ast, exprN) != AstKind.call {
             return false
@@ -277,7 +269,6 @@ pub struct LlvmAstHelpers {
         }
         SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tokIdx)) == 0xFFFF_FFFF
     }
-
     pub static fun lowerForRangeInit(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32,
@@ -313,7 +304,6 @@ pub struct LlvmAstHelpers {
             outRegs[2] = (!isIncl && (bst.count < 82 || bst[81] == 0)) ? 1 : 0
         }
     }
-
     pub static fun lowerForRangeEnd(
         _ labels: Span<u32>, _ regs: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>
     ) {
@@ -330,7 +320,6 @@ pub struct LlvmAstHelpers {
         LlvmBuilder.br(&ir, &bst, to: labels[0])
         LlvmBuilder.label(&ir, &bst, labels[2])
     }
-
     private static fun emitRangeCaseMatch(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, scrut: LlvmVal, patN: u32,
@@ -350,7 +339,6 @@ pub struct LlvmAstHelpers {
         let hiC: LlvmVal = LlvmBuilder.icmp(&ir, &bst, hiOp, scrut, hiV)
         LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd, geC, hiC)
     }
-
     pub static fun matchAndEnterSwitchArm(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, lvars: inout Span<u64>, scrut: LlvmVal, scrutOwner: u32,
@@ -390,33 +378,71 @@ pub struct LlvmAstHelpers {
         }
         lNext
     }
-
-    pub static fun evalIfOptCond(
+    private static fun isStructObjOptOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, otok: u32, pref: u64) -> bool {
+        if otok != 0xFFFF_FFFF {
+            let ss: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: otok))
+            if ss != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, ss) == 0x20 { return true }
+        }
+        pref != 0 && SemaMeta.lookupStructByPrefix(syms, symCount: symCount, ownerPrefHash: pref) != 0xFFFF_FFFF
+    }
+    private static fun preRegisterOptObjRaii(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ lvars: Span<u64>, _ node: u32,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>,
-        outOptReg: inout Span<u32>, outOptTy: inout Span<u32>
-    ) -> LlvmVal {
-        let optV: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool)
+        _ syms: Span<u64>, _ lvars: Span<u64>, _ meta: Span<u32>, optV: LlvmVal, isSome: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> u32 {
+        let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject)
+        LlvmBuilder.store(&ir, &bst, optV, into: slot, ty: LlvmTy.userObject)
+        var rInfo = Span<u32>(stack: 7)
+        rInfo[0] = AstArena.nodeToken(ast, meta[0])
+        rInfo[1] = slot.reg
+        rInfo[2] = LlvmTy.userObject.id
+        rInfo[3] = 1
+        rInfo[4] = meta[2]
+        rInfo[5] = meta[1]
+        rInfo[6] = 0
+        let prevR: u32 = bst.count >= 184 ? bst[82] : 0
+        LlvmRaii.registerBinding(src, tokens, ast, extra, syms, lvars, rInfo, &ir, &bst)
+        if bst.count >= 184 && bst[82] > prevR {
+            let liveReg: u32 = bst[84 +% ((bst[82] -% 1) as usize) *% 4 +% 2]
+            LlvmBuilder.store(&ir, &bst, isSome, into: LlvmVal(reg: liveReg, ty: LlvmTy.pointerType), ty: LlvmTy.i1)
+        }
+        slot.reg | 0x2000_0000
+    }
+    pub static fun evalIfOptCond(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, outOptReg: inout Span<u32>, outOptTy: inout Span<u32>) -> LlvmVal {
+        let optExpr: u32 = AstArena.nodeA(ast, node)
+        let optV: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, optExpr, &ir, &bst, &cpool)
         outOptReg[0] = optV.reg
         outOptTy[0] = optV.ty.id
-        let tag: LlvmVal = optV.ty.id == 13
-        ? LlvmObjOps.objectGet(&ir, &bst, optV, fieldIndex: 0, fieldType: LlvmTy.i64)
-        : LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0)
-        LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals, tag, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0))
+        let z64: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0)
+        if optV.ty.id != 13 { return LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals, z64, z64) }
+        let otok: u32 = LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: optExpr, depth: 0)
+        let pref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: optExpr, depth: 0)
+        let w0: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optV, fieldIndex: 0, fieldType: LlvmTy.i64)
+        if LlvmAstHelpers.isStructObjOptOwner(src, tokens, syms, symCount: bst[25], otok: otok, pref: pref) {
+            let w1: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optV, fieldIndex: 1, fieldType: LlvmTy.i64)
+            let w2: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optV, fieldIndex: 2, fieldType: LlvmTy.i64)
+            let isSome: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals, LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr, LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr, w0, w1), w2), z64)
+            var m = Span<u32>(stack: 3)
+            m[0] = node
+            m[1] = optExpr
+            m[2] = otok
+            outOptReg[0] = LlvmAstHelpers.preRegisterOptObjRaii(src, tokens, ast, extra, syms, lvars, m, optV: optV, isSome: isSome, &ir, &bst)
+            return isSome
+        }
+        LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals, w0, z64)
     }
-
-    pub static fun bindOptPayload(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ node: u32,
-        optReg: u32, optTy: u32, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
-    ) {
+    pub static fun bindOptPayload(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ node: u32, optReg: u32, optTy: u32, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>) {
+        let optExpr: u32 = AstArena.nodeA(ast, node)
+        let otok: u32 = LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: optExpr, depth: 0)
+        if optTy == 13 && (optReg & 0x2000_0000) != 0 {
+            LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, node), LlvmVal(reg: optReg & 0xFFFF, ty: LlvmTy.pointerType), valueType: LlvmTy.userObject, ownerToken: otok, &lvars, &bst)
+            return
+        }
         let rawPayload: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, LlvmVal(reg: optReg, ty: LlvmTy.fromIdentifier(optTy)), fieldIndex: 1, fieldType: LlvmTy.i64)
-        let otok: u32 = LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeA(ast, node), depth: 0)
         let isEnum: bool = otok != 0xFFFF_FFFF && SemaTable.isEnumOwner(src, tokens, syms, symCount: bst[25], ownerToken: otok)
         let payload: LlvmVal = isEnum ? LlvmBuilder.coerce(&ir, &bst, rawPayload, to: LlvmTy.i32) : rawPayload
         LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, node), payload, ownerToken: isEnum ? otok : 0xFFFF_FFFF, &lvars, &bst)
     }
-
     pub static fun lowerForInInit(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32,
@@ -457,7 +483,6 @@ pub struct LlvmAstHelpers {
         true
     }
 }
-
 test "LlvmAstHelpers initTestFailSlot and checkReservedTarget behave accurately" {
     var ir = Span<u64>(stack: 64)
     var bst = Span<u32>(stack: 80)

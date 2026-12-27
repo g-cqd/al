@@ -4,6 +4,22 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.70.0] — Wave 70: Synchronous Live Window Resize, TrueType `F2Dot14` Composite Glyphs & Word-Wrap, Cross-File `@resultBuilder`, Multicolor `RGBA8` SF Symbols, `BSOTA-50` Unified `std/encoding/` Query Layer & Gate #68 (`04e896f2`)
+
+- **Synchronous Live Window Resize, TrueType `F2Dot14` Composite Glyphs & Word-Wrapping (`std/graphics/font/`, `std/ui/window/`, `al_capi_objc.al`):**
+  - Fixed synchronous live window resize during drag: wired `ObjC__sendEventWithResize` + `ObjC__invokeLiveResize` trampoline (`compiler/driver/al_capi_objc.al`), observed `NSWindowDidResizeNotification` & `NSWindowDidEndLiveResizeNotification` (`std/ui/window/titlebar_probe.al`), and queried active `nsWindow.contentView` in `NativeWindow.contentSize` so nested Metal subviews under `NSGlassEffectView`/`NSVisualEffectView` resize on every drag pixel.
+  - Fixed all 10 blank ASCII glyphs in `SFNSMono.ttf` (`d`, `q`, `u`, `)`, `]`, `}`, `>`, `\`, `` ` ``, `,`) by implementing full TrueType `F2Dot14` 2×2 composite transform matrices (flags `8`/`64`/`128`) and recursive nested composites in `std/graphics/font/font_outline.al` (`0/94` blank ASCII glyphs across both `SFNS` & `SFNSMono`), and added zero-alloc word-wrapping `FontDraw.drawBytesWrapped` in `std/graphics/font/font_draw.al`.
+- **Cross-File `@resultBuilder` Recognition (`t_cross_file_result_builder` `2/2`):**
+  - Upgraded `ResultBuilderSynth` & `DriverDerive` (`compiler/emit/result_builder_synth.al`, `compiler/driver/al_derive.al`) to collect `@resultBuilder` declarations across multi-file module pools and recognize canonical `@UIBuilder` across modules (with full `al lint` support).
+- **Multicolor, Palette & Hierarchical `RGBA8` SF Symbols (`BSOTA-52C` — `t_bsota52_sf_symbols_multicolor` `2/2`):**
+  - Added `SFSymbolRenderMode` (`.monochrome` / `.hierarchical` / `.palette` / `.multicolor`), `SFSymbols.rasterizeRgba`, and `SFSymbolDraw.drawHierarchical`/`drawBadgeIcon` (`0` Darwin externs even at `-O0` on Linux/WASM).
+- **Unified `BSOTA-50` `std/encoding/` Query & Manipulation Layer (`t_bsota50_unified_encoding_query` `4/4`):**
+  - Added `std/encoding/{view,pointer,query,span_patch}.al`: zero-wrapper `StructuredView`/`StructuredMut` (`JsonTapeView`, `PlistView`, `MarkupView` `@attr`), strict RFC 6901 `DataPointer`, linear-time visited-dedup RFC 9535 `DataQuery` (`O(steps * visitedNodes)`), and comment-preserving `SpanPatch`.
+- **Linux `-O0` A11y Fix & Gate #68 (`68/68`):**
+  - Guarded `objc_getAssociatedObject`/`objc_setAssociatedObject` in `std/ui/a11y/{darwin_bridge,sys_prefs}.al` under `switch Target.os { case .macOS ... }` (`0` Darwin calls at `-O0` on Linux `x86_64`), added permanent Wave 69 Gate #68 (`68/68`), and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.69.0] — Wave 69: `BSOTA-53` Declarative UI (`AutoScroll`, `ResponsiveGrid`, `@UIBuilder`, `UIContext`, Dual-Slot `SF Pro` + `SF Mono`, Chromeless `WindowGroup`, `ui_glass_showcase`), Linux x86-64 SysV HFA Fix & Gate #67 (`049d82c5`)
 
 - **Automatic `AutoScroll` & 2-Pass `O(N)` Live-Resize `ResponsiveGrid` (`BSOTA-53 W69-A` — `t_bsota53_autoscroll_responsive_grid` `2/2`):**

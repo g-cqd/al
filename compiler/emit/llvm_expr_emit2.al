@@ -204,7 +204,6 @@ pub struct LlvmExprEmit2 {
         cm[5] = node
         true
     }
-
     /// Resolves `init` constructor token (`storedTok` or synthetic) for `lowerStructCtor`.
     pub static fun resolveInitTok(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -217,7 +216,6 @@ pub struct LlvmExprEmit2 {
         let firstLbl: u32 = rawLbl > 0 ? (rawLbl -% 1) : 0xFFFF_FFFF
         storedTok != 0 ? storedTok : SemaTable.initSynthToken(src, tokens, pCount: nArgs as u32, firstLabelTok: firstLbl)
     }
-
     /// Emits a non-short-circuit binary operator from pre-evaluated `(lRaw, rRaw)`.
     private static fun tryEmitNoWrapAdd(l: LlvmVal, r: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         if l.ty.id >= 2 && l.ty.id <= 5 && r.ty.id >= 2 && r.ty.id <= 5 {
@@ -225,7 +223,6 @@ pub struct LlvmExprEmit2 {
         }
         (LlvmTy.isSigned(l.ty) && LlvmTy.isSigned(r.ty) && l.ty.id != 17 && r.ty.id != 17) ? LlvmBuilder.binopNsw(&ir, &bst, l, r) : LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
-
     private static fun tryEmitPtrArith(op: u32, l: LlvmVal, r: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         if !LlvmTy.isAnyPtr(l.ty) || LlvmTy.intBits(r.ty) == 0 || (op != 52 && op != 53 && op != 57 && op != 58) {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType)
@@ -260,8 +257,8 @@ pub struct LlvmExprEmit2 {
         let l: LlvmVal = LlvmExprP1.promoteF64Lit(src, tokens, ast, peerTyId: rWid.ty.id, node: lhsN, val: lRaw, &ir, &bst)
         let r: LlvmVal = LlvmExprP1.promoteF64Lit(src, tokens, ast, peerTyId: l.ty.id, node: rhsN, val: rWid, &ir, &bst)
         if op == 48 || op == 49 {
-            let seq: LlvmVal = LlvmStrOps.tryEmitStringEq(src, tokens, ast, lhsNode: lhsN, rhsNode: rhsN, l: l, r: r, negate: op == 49, &ir, &bst, &cpool)
-            if seq.ty.id != 0 { return seq }
+            let teq: LlvmVal = LlvmStrOps2.tryEmitTextEq(src, tokens, ast, extra, syms, lvars, node: node, l: l, r: r, &ir, &bst, &cpool)
+            if teq.ty.id != 0 { return teq }
         }
         if op == 52 {
             let cat: LlvmVal = LlvmStrOps2.tryEmitStringConcat(ast, lhsNode: lhsN, rhsNode: rhsN, l: l, r: r, &ir, &bst, &cpool)

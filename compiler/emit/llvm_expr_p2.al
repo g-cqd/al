@@ -81,13 +81,17 @@ pub struct LlvmExprP2 {
     }
     /// Resolves `Enum.case.method()` or instance/static member call receivers to their owning type token.
     pub static fun resolveCallOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, callee: u32) -> u32 { LlvmExprP2.resolveCallOwnerDepth(src, tokens, ast, syms, lvars, bst, callee: callee, depth: 0) }
-    /// Infers the owning struct token returned by call expression `exprNode`.
+    /// Infers the owning struct token returned by call expression `exprNode` (both `T(...)`, `obj.m()`, and free functions `makePath()`).
     pub static fun inferCallOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, exprNode: u32) -> u32 {
         let callee: u32 = AstArena.nodeA(ast, exprNode)
         let ck: u32 = AstArena.nodeKind(ast, callee)
         let ctok: u32 = AstArena.nodeToken(ast, callee)
-        if ck == AstKind.ident && LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: callee, nameToken: ctok) {
-            return LlvmExprP1.resolveSelfType(src, tokens, bst, tok: ctok)
+        if ck == AstKind.ident {
+            if LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: callee, nameToken: ctok) {
+                return LlvmExprP1.resolveSelfType(src, tokens, bst, tok: ctok)
+            }
+            let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ctok))
+            return (fs != 0xFFFF_FFFF && SemaTable.symbolFileIdentifier(syms, fs) == bst[78]) ? SemaTable.symbolConstReturnOwnerToken(syms, fs) : 0xFFFF_FFFF
         }
         ck == AstKind.member ? LlvmExprP2.resolveChainedCallOwner(src, tokens, ast, syms, lvars, bst, recvN: exprNode, depth: 0) : 0xFFFF_FFFF
     }
@@ -255,9 +259,9 @@ pub struct LlvmExprP2 {
             bst[227] = optSide.ty.id
             bst[228] = 1
         }
-        let tag: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optSide, fieldIndex: 0, fieldType: LlvmTy.i64)
+        let w0: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optSide, fieldIndex: 0, fieldType: LlvmTy.i64)
         let cmpOp: LlvmOp = op == 48 ? LlvmOp.icmpEquals : LlvmOp.icmpNotEquals
-        LlvmBuilder.icmp(&ir, &bst, cmpOp, tag, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0))
+        LlvmBuilder.icmp(&ir, &bst, cmpOp, w0, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0))
     }
     /// Lowers aggregate binary expressions, checking optional `nil` comparisons before struct operators.
     pub static fun lowerAggregateBinary(
@@ -361,12 +365,10 @@ pub struct LlvmExprP2 {
     pub static fun synthSimd4F32Token(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
         LlvmSynthTok.synthSimd4F32Token(src, tokens, nameToken: nameToken)
     }
-
     /// Delegates `Simd4<u32>` synthetic token mapping to `LlvmSynthTok`.
     pub static fun synthSimd4Token(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
         LlvmSynthTok.synthSimd4Token(src, tokens, nameToken: nameToken)
     }
-
     /// Direct 8-byte GEP+load for scalar fields on stack-allocated `%al_obj` locals (avoids 512 B aggregate load).
     pub static fun tryLowerLocalObjScalarField(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32,
@@ -394,7 +396,6 @@ pub struct LlvmExprP2 {
         }
         LlvmObjOps.objectPtrGetField(&ir, &bst, ptrV: LlvmVal(reg: lval.reg & 0xFFFF, ty: LlvmTy.pointerType), fieldIndex: fidx, fieldType: fty)
     }
-
     /// Resolves the owner token of a field access expression `base.field` for receiver dispatch.
     pub static fun resolveFieldRecvOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, recvN: u32
@@ -418,7 +419,6 @@ pub struct LlvmExprP2 {
         let ftn: u32 = fNode != 0 ? AstArena.nodeA(ast, fNode) : 0
         ftn != 0 ? AstArena.nodeToken(ast, ftn) : 0xFFFF_FFFF
     }
-
     /// Resolves the enum owner token of an explicit enum case receiver `Enum.case`.
     pub static fun resolveEnumCaseRecvOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ bst: Span<u32>, recvN: u32
@@ -435,7 +435,6 @@ pub struct LlvmExprP2 {
         let cs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: etok, nameToken: AstArena.nodeToken(ast, recvN)))
         (cs != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, cs) == 0x80) ? etok : 0xFFFF_FFFF
     }
-
     /// Resolves the owner token of an identifier constant in the current type or module scope.
     pub static fun resolveIdentConstOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ bst: Span<u32>, btok: u32
@@ -450,7 +449,6 @@ pub struct LlvmExprP2 {
         let ms: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: btok))
         (ms != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, ms) && SemaTable.symbolFileIdentifier(syms, ms) == bst[78]) ? SemaTable.symbolConstReturnOwnerToken(syms, ms) : 0xFFFF_FFFF
     }
-
     /// Resolves the owner token of a constant receiver (`Type.CONST` or `CONST`).
     pub static fun resolveConstRecvOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ bst: Span<u32>, recvN: u32
@@ -471,7 +469,6 @@ pub struct LlvmExprP2 {
         }
         rk == AstKind.ident ? LlvmExprP2.resolveIdentConstOwner(src, tokens, syms, bst, btok: AstArena.nodeToken(ast, recvN)) : 0xFFFF_FFFF
     }
-
     /// Resolves the chained return-owner token of an inner call expression.
     pub static fun matchChainedRetOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ bst: Span<u32>, isym: u32, innerO: u32

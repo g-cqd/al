@@ -154,7 +154,7 @@ pub struct LlvmTextOpt {
     }
 
     private static fun wrapOptVal(v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        let z: LlvmVal = LlvmObjOps.objectUndef(&ir, &bst)
+        let z: LlvmVal = LlvmObjOps.objectZero(&ir, &bst)
         let tagged: LlvmVal = LlvmObjOps.objectSet(&ir, &bst, z, fieldIndex: 0, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 1))
         LlvmTy.isSpan(v.ty)
             ? LlvmObjOps.objectSetRange(&ir, &bst, tagged, fieldIndex: 1, width: 2, v)

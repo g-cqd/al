@@ -437,7 +437,7 @@ pub struct LlvmExprEmit {
 
     /// Emits `Optional.some(v)` wrap for `lowerTypedInitialize` when `ty` is userObject (preserving scalars, `Str` ptr, and `Span<T>`).
     pub static fun wrapOptionalSome(v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        let z: LlvmVal = LlvmObjOps.objectUndef(&ir, &bst)
+        let z: LlvmVal = LlvmObjOps.objectZero(&ir, &bst)
         let tagged: LlvmVal = LlvmObjOps.objectSet(&ir, &bst, z, fieldIndex: 0, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 1))
         LlvmTy.isSpan(v.ty) ? LlvmObjOps.objectSetRange(&ir, &bst, tagged, fieldIndex: 1, width: 2, v) : LlvmObjOps.objectSet(&ir, &bst, tagged, fieldIndex: 1, v)
     }

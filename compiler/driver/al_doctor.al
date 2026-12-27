@@ -65,8 +65,8 @@ pub struct DriverDoctor {
         fails
     }
 
-    /// Canonical SemVer + deterministic build tag (`+w70`, updated each wave alongside `al.toml` & annotated git tag `v0.70.0`).
-    pub static var versionString: Str { "0.70.0+w70" }
+    /// Canonical SemVer + deterministic build tag (`+w71`, updated each wave alongside `al.toml` & annotated git tag `v0.71.0`).
+    pub static var versionString: Str { "0.71.0+w71" }
 
     /// Runs `al doctor` and returns `0` if all mandatory toolchain components are healthy, else `1`.
     pub static fun runDoctor() -> i32 {

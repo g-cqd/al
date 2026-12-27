@@ -2201,6 +2201,33 @@ else
 fi
 }
 
+run_test_69() {
+    local TMP="$BASE_TMP/t_69"
+    local RES_FILE="$BASE_TMP/res_69.txt"
+    mkdir -p "$TMP"
+# 69. Wave 70 Permanent Gate (`t1003`): Cross-file `@resultBuilder` (`@UIBuilder` 2/2), multicolor/hierarchical
+#     RGBA8 SF Symbols (2/2), BSOTA-50 unified `std/encoding/{view,pointer,query,span_patch}` (4/4), TrueType
+#     `F2Dot14` 2x2 composite glyph matrices & `FontDraw.drawBytesWrapped` (1/1 + 1/1), plus live Linux x86_64
+#     `-O0` LLVM check asserting 0 `objc_.*AssociatedObject` calls in `std/ui/a11y/mod.al`!
+local o_rb="" o_mc="" o_eq="" o_fo="" o_fd="" o_ll=""
+if o_rb="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_cross_file_result_builder.al 2>&1)" \
+    && printf '%s\n' "$o_rb" | grep -q '^al test: 2/2$' \
+    && o_mc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota52_sf_symbols_multicolor.al 2>&1)" \
+    && printf '%s\n' "$o_mc" | grep -q '^al test: 2/2$' \
+    && o_eq="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota50_unified_encoding_query.al 2>&1)" \
+    && printf '%s\n' "$o_eq" | grep -q '^al test: 4/4$' \
+    && o_fo="$(cd "$ROOT" && "$AL_BIN" test --auto std/graphics/font/font_outline.al 2>&1)" \
+    && printf '%s\n' "$o_fo" | grep -q '^al test: 1/1$' \
+    && o_fd="$(cd "$ROOT" && "$AL_BIN" test --auto std/graphics/font/font_draw.al 2>&1)" \
+    && printf '%s\n' "$o_fd" | grep -q '^al test: 1/1$' \
+    && o_ll="$(cd "$ROOT" && "$AL_BIN" build --emit=llvm -O0 --auto --target x86_64 std/ui/a11y/mod.al -o "$TMP/a11y_x64.ll" 2>&1)" \
+    && ! grep -qE 'call .*@objc_.*AssociatedObject' "$TMP/a11y_x64.ll"; then
+    ok "69. Wave 70 gate (cross-file @resultBuilder 2/2, multicolor SF Symbols 2/2, BSOTA-50 encoding query 4/4, TrueType composite/wrap 2/2, 0 x86_64 -O0 objc AssociatedObject calls) passes"
+else
+    fail "69. Wave 70 gate failed: rb=$o_rb mc=$o_mc eq=$o_eq fo=$o_fo fd=$o_fd ll=$o_ll"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2285,7 +2312,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2329,7 +2356,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 68); do
+for tid in $(seq 1 69); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2347,4 +2374,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 68 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 69 ]]
