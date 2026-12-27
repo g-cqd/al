@@ -42,7 +42,8 @@ pub struct ExtHash {
 }
 
 extend ExtHash: MyHash {
-    pub fun finish(_ v: u64) -> u64 {
+    pub fun finish(_ v: u64) -> u64
+    spec { effects constant_time, no_alloc, no_recursion } {
         (v +% self.bias) *% 5
     }
 }

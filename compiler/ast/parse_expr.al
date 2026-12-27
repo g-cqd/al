@@ -355,6 +355,11 @@ pub struct AstExprParser {
         res
     }
 
+    private static fun isSimpleOptChainBase(_ ast: Span<u32>, base: u32) -> bool {
+        let k: u32 = AstArena.nodeKind(ast, base)
+        k == AstKind.ident || (k == AstKind.intLiteral && AstArena.nodeAux(ast, base) == 5)
+    }
+
     private static fun parseOptionalChain(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, expr: u32, qTok: u32) -> u32 {
         let _q: u32 = AstArena.bump(tokens, &st)
         let _dot: u32 = AstArena.bump(tokens, &st)
@@ -363,7 +368,10 @@ pub struct AstExprParser {
         while AstArena.nodeKind(ast, innerBase) == AstKind.ternary && AstArena.nodeAux(ast, innerBase) == 1 limit 8 {
             innerBase = extra[AstArena.nodeB(ast, innerBase) as usize]
         }
-        var access: u32 = AstArena.alloc(&ast, &st, kind: AstKind.member, aux: 0, tok: mtok, a: innerBase, b: 0)
+        let memberRecv: u32 = AstExprParser.isSimpleOptChainBase(ast, base: innerBase)
+            ? innerBase
+            : AstArena.alloc(&ast, &st, kind: AstKind.intLiteral, aux: 5, tok: qTok, a: innerBase, b: 0)
+        var access: u32 = AstArena.alloc(&ast, &st, kind: AstKind.member, aux: 0, tok: mtok, a: memberRecv, b: 0)
         if tokenKind(AstArena.cur(tokens, st)) == 35 && !tokenNewline(AstArena.cur(tokens, st)) {
             let lpToken: u32 = AstArena.bump(tokens, &st)
             let argStart: u32 = AstExprParser.parseCallArguments(src, tokens, &ast, &extra, &st)

@@ -23,8 +23,8 @@ pub struct SemTpdeEmit {
         }
         mask
     }
-    private static fun wasmIcmpOp(_ pred: u16) -> u8
-    spec { effects no_alloc, no_recursion } { switch pred & 7 { case 1 { 0x51 } case 2 { 0x52 } case 3 { 0x53 } case 4 { 0x57 } case 5 { 0x55 } default { 0x59 } } }
+    private static fun wasmIcmpOp(_ pred: u16, isU: bool) -> u8
+    spec { effects no_alloc, no_recursion } { switch pred & 7 { case 1 { 0x51 } case 2 { 0x52 } case 3 { isU ? 0x54 : 0x53 } case 4 { isU ? 0x58 : 0x57 } case 5 { isU ? 0x56 : 0x55 } default { isU ? 0x5A : 0x59 } } }
     private static fun wasmFcmpOp(_ pred: u16) -> u8
     spec { effects no_alloc, no_recursion } { switch pred & 7 { case 1 { 0x61 } case 2 { 0x62 } case 3 { 0x63 } case 4 { 0x65 } case 5 { 0x64 } default { 0x66 } } }
     private static fun wasmIntBinOp(_ op: u8) -> u8
@@ -154,7 +154,7 @@ pub struct SemTpdeEmit {
         if op == SemOp.opIcmp {
             TpdeWasm32Ext.putOpUleb(0x20, (pCnt +% a) as u64, &out, &pos)
             TpdeWasm32Ext.putOpUleb(0x20, (pCnt +% b) as u64, &out, &pos)
-            TpdeWasm32Ext.put2(SemTpdeEmit.wasmIcmpOp(SemInstBuf.unpackFlags(w0)), 0xAC, &out, &pos)
+            TpdeWasm32Ext.put2(SemTpdeEmit.wasmIcmpOp(SemInstBuf.unpackFlags(w0), isU: SemTpdeNative.isUnsignedOp(words, id: a)), 0xAC, &out, &pos)
             TpdeWasm32Ext.putOpUleb(0x21, (pCnt +% id) as u64, &out, &pos)
             return
         }

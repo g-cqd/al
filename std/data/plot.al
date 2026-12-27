@@ -160,6 +160,12 @@ pub struct Plot: Sendable {
     private static fun clampDim(_ v: u32, lo: u32, fallback: u32) -> u32
     spec { effects no_alloc, no_recursion } { (v >= lo && v <= 4096) ? v : fallback }
 
+    private static fun barSvgCapacity(titleLen: usize, _ labels: StringColumn, n: usize) -> usize {
+        var cap: usize = 2048 +% titleLen *% 12 +% n *% 320
+        for i in 0..n { cap +%= labels.sliceAt(i).count *% 6 }
+        cap > 16_777_216 ? 16_777_216 : cap
+    }
+
     /// Renders an XSS-proof standalone SVG bar chart (`XMLWriter` + typed `PlotColor`, `0` `<script>`/`on*`/`<style>`).
     pub static fun barChartSvg(
         title: Span<u8>, labels: StringColumn, values: Span<f64>,
@@ -169,7 +175,7 @@ pub struct Plot: Sendable {
         let h: u32 = Plot.clampDim(height, lo: 120, fallback: 360)
         let n: usize = labels.count < values.count ? labels.count : values.count
         let maxV: f64 = Plot.maxPositiveFinite(values, count: n)
-        var buf = Span<u8>(heap: 2048 +% n *% 320)
+        var buf = Span<u8>(heap: Plot.barSvgCapacity(titleLen: title.count, labels, n: n))
         defer { buf.deallocate() }
         var st = Span<usize>(stack: 2)
         Plot.writeSvgHeader(&buf, &st, width: w, height: h, title: title)
@@ -227,7 +233,8 @@ pub struct Plot: Sendable {
         let n: usize = xs.count < ys.count ? xs.count : ys.count
         var bnd = Span<f64>(stack: 4)
         let hasPts: bool = Plot.scanBounds(xs, ys, n: n, &bnd)
-        var buf = Span<u8>(heap: 2048 +% n *% 32)
+        let cap: usize = 2048 +% title.count *% 12 +% n *% 32
+        var buf = Span<u8>(heap: cap > 16_777_216 ? 16_777_216 : cap)
         defer { buf.deallocate() }
         var st = Span<usize>(stack: 2)
         Plot.writeSvgHeader(&buf, &st, width: w, height: h, title: title)
@@ -271,7 +278,8 @@ pub struct Plot: Sendable {
         let n: usize = xs.count < ys.count ? xs.count : ys.count
         var bnd = Span<f64>(stack: 4)
         let hasPts: bool = Plot.scanBounds(xs, ys, n: n, &bnd)
-        var buf = Span<u8>(heap: 2048 +% n *% 96)
+        let cap: usize = 2048 +% title.count *% 12 +% n *% 96
+        var buf = Span<u8>(heap: cap > 16_777_216 ? 16_777_216 : cap)
         defer { buf.deallocate() }
         var st = Span<usize>(stack: 2)
         Plot.writeSvgHeader(&buf, &st, width: w, height: h, title: title)
@@ -326,27 +334,36 @@ pub struct Plot: Sendable {
         sb
     }
 
-    /// Renders a 1-line 8-level UTF-8 block sparkline (`▁▂▃▄▅▆▇█`), safely skipping/marking non-finite values.
-    pub static fun sparklineTty(values: Span<f64>) -> String {
-        var sb = String(capacity: values.count *% 3 +% 8)
-        var lo: f64 = 0.0
-        var hi: f64 = 0.0
+    private static fun sparkBounds(_ values: Span<f64>, outLoHi: inout Span<f64>) -> bool
+    spec { effects no_alloc, no_recursion; requires outLoHi.count >= 2 } {
         var saw = false
         for i in 0..values.count {
-            if !Stats.isFinite(values[i]) { continue }
-            if !saw { lo = values[i]
-                hi = values[i]
+            let v: f64 = values[i]
+            if !Stats.isFinite(v) { continue }
+            if !saw { outLoHi[0] = v
+                outLoHi[1] = v
                 saw = true }
             else {
-                if values[i] < lo { lo = values[i] }
-                if values[i] > hi { hi = values[i] }
+                if v < outLoHi[0] { outLoHi[0] = v }
+                if v > outLoHi[1] { outLoHi[1] = v }
             }
         }
-        let span: f64 = hi > lo ? (hi - lo) : 1.0
+        saw
+    }
+
+    /// Renders a 1-line 8-level UTF-8 block sparkline (`▁▂▃▄▅▆▇█`), safely skipping non-finite values & half-scaling `[-1e308, +1e308]` (`F-11`).
+    pub static fun sparklineTty(values: Span<f64>) -> String {
+        var sb = String(capacity: values.count *% 3 +% 8)
+        var lh = Span<f64>(stack: 2)
+        let _saw: bool = Plot.sparkBounds(values, &lh)
+        let lo: f64 = lh[0]
+        let hi: f64 = lh[1]
+        let halfSpan: f64 = hi > lo ? (hi * 0.5 - lo * 0.5) : 1.0
         for i in 0..values.count {
             if !Stats.isFinite(values[i]) { sb.append('?')
                 continue }
-            let norm: f64 = hi > lo ? ((values[i] - lo) / span) : 0.5
+            let rawNorm: f64 = hi > lo ? ((values[i] * 0.5 - lo * 0.5) / halfSpan) : 0.5
+            let norm: f64 = rawNorm < 0.0 ? 0.0 : (rawNorm > 1.0 ? 1.0 : rawNorm)
             let lvl: usize = ((norm * 7.0) as usize) <= 7 ? ((norm * 7.0) as usize) : 7
             sb.append(0xE2)
             sb.append(0x96)

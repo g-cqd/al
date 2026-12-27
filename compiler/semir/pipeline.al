@@ -263,45 +263,69 @@ pub struct SemPipeline {
         SemPipeline.runOnWords(&words, nInst: nInst, retQual: retQual, nameHash: nameHash, &statsOut)
     }
 
-    /// Builds a CSR call graph across `fnNodes[0..fnCount]` and runs transitive Kahn-SCC `SemEffectCheck`.
-    /// When `diagOut.count >= 2`, writes `(errCode, offendingFnIndex)` into `diagOut[0..2]`.
-    pub static fun auditModuleCallGraphEffectsDiag(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
-        _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, diagOut: inout Span<u32>
-    ) -> u32 {
-        if fnCount == 0 || fnCount > 64 {
-            return 0
-        }
-        var fnHashes = Span<u32>(stack: 64)
-        var fnOwners = Span<u32>(stack: 64)
-        var declEff = Span<u64>(stack: 64)
-        var dirEff = Span<u64>(stack: 64)
+    private static fun seedModuleCallGraphEffects(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize,
+        fnHashes: inout Span<u32>, fnOwners: inout Span<u32>, declEff: inout Span<u64>, dirEff: inout Span<u64>, ctFlags: inout Span<u8>
+    ) {
         for i in 0..fnCount {
             let fnNode: u32 = fnNodes[i]
             let fAux: u32 = AstArena.nodeAux(ast, fnNode)
             fnHashes[i] = SemAstAudit.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, fnNode))
             let ot: u32 = i < fnOwnerToks.count ? fnOwnerToks[i] : 0xFFFF_FFFF
             fnOwners[i] = ot != 0xFFFF_FFFF ? SemAstAudit.hashIdentTok(src, tokens, tokIdx: ot) : 0
-            declEff[i] = ((fAux & 256) != 0 ? SemEffectCheck.effNoAlloc() : 0)
-            | ((fAux & Wire.funNoRecursionFlag) != 0 ? SemEffectCheck.effNoRecursion() : 0)
+            declEff[i] = ((fAux & 256) != 0 ? SemEffectCheck.effNoAlloc() : 0) | ((fAux & Wire.funNoRecursionFlag) != 0 ? SemEffectCheck.effNoRecursion() : 0)
+            ctFlags[i] = (fAux & 1024) != 0 ? 1 : 0
             dirEff[i] = SemAstAudit.bodyDirectEffectMask(src, tokens, ast, bodyNode: AstArena.nodeB(ast, fnNode))
+                | ((fAux & 4) != 0 ? SemEffectCheck.effCtForbidden() : 0)
         }
-        var rowPtr = Span<u32>(stack: 65)
-        var colIdx = Span<u32>(stack: 256)
+    }
+
+    private static fun checkCtScopeForbidden(fnCount: usize, _ ctFlags: Span<u8>, _ actual: Span<u64>, diagOut: inout Span<u32>) -> u32 {
+        let ctBadMask: u64 = SemEffectCheck.effCtForbidden() | SemEffectCheck.effNonDet()
+        for i in 0..fnCount {
+            if ctFlags[i] != 0 && (actual[i] & ctBadMask) != 0 {
+                if diagOut.count >= 2 { diagOut[0] = SemEffectCheck.diagCtForbiddenInScope
+                    diagOut[1] = i as u32 }
+                return SemEffectCheck.diagCtForbiddenInScope
+            }
+        }
+        0
+    }
+
+    /// Builds a CSR call graph across `fnNodes[0..fnCount]` (zero 64-function cap!) and runs unified O(V + E)
+    /// Tarjan SCC `SemEffectCheck.checkModuleEffectsUnified` (`no_alloc`, `no_recursion`, dual-lattice `constant_time`).
+    pub static fun auditModuleCallGraphEffectsDiag(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
+        _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, diagOut: inout Span<u32>
+    ) -> u32 {
+        if fnCount == 0 || fnCount > 4096 || fnCount > fnNodes.count { return 0 }
+        var fnHashes = Span<u32>.allocate(count: fnCount)
+        var fnOwners = Span<u32>.allocate(count: fnCount)
+        var declEff = Span<u64>.allocate(count: fnCount)
+        var dirEff = Span<u64>.allocate(count: fnCount)
+        var rowPtr = Span<u32>.allocate(count: fnCount +% 1)
+        var colIdx = Span<u32>.allocate(count: fnCount *% 8 +% 64)
+        var actual = Span<u64>.allocate(count: fnCount)
+        var sccIds = Span<u32>.allocate(count: fnCount)
+        var ctFlags = Span<u8>.allocate(count: fnCount)
+        defer { fnHashes.deallocate()
+            fnOwners.deallocate()
+            declEff.deallocate()
+            dirEff.deallocate()
+            rowPtr.deallocate()
+            colIdx.deallocate()
+            actual.deallocate()
+            sccIds.deallocate()
+            ctFlags.deallocate() }
+        SemPipeline.seedModuleCallGraphEffects(src, tokens, ast, fnNodes, fnOwnerToks, fnCount: fnCount, &fnHashes, &fnOwners, &declEff, &dirEff, &ctFlags)
         var cur: usize = 0
         rowPtr[0] = 0
         for i in 0..fnCount {
             cur = SemAstAudit.scanBodyCalls(src, tokens, ast, bodyNode: AstArena.nodeB(ast, fnNodes[i]), fnHashes, fnOwners, fnCount: fnCount, callerIdx: i, &colIdx, edgeCursor: cur)
             rowPtr[i +% 1] = cur as u32
         }
-        var actual = Span<u64>(stack: 64)
-        var indeg = Span<u32>(stack: 64)
-        var visited = Span<u8>(stack: 64)
-        var topoOrder = Span<u32>(stack: 64)
-        SemEffectCheck.checkModuleEffects(
-            fnCount: fnCount, rowPtr, colIdx, declEff, dirEff,
-            &actual, &indeg, &visited, &topoOrder, &diagOut
-        )
+        let covErr: u32 = SemEffectCheck.checkModuleEffectsUnified(fnCount: fnCount, rowPtr, colIdx, declEff, dirEff, &actual, &sccIds, &diagOut)
+        covErr != 0 ? covErr : SemPipeline.checkCtScopeForbidden(fnCount: fnCount, ctFlags, actual, &diagOut)
     }
 
     pub static fun auditModuleCallGraphEffects(
@@ -313,23 +337,18 @@ pub struct SemPipeline {
     }
 
     pub static fun auditModuleEffects(
-        fnCount: usize,
-        _ rowPtr: Span<u32>,
-        _ colIdx: Span<u32>,
-        _ declared: Span<u64>,
-        _ direct: Span<u64>
+        fnCount: usize, _ rowPtr: Span<u32>, _ colIdx: Span<u32>, _ declared: Span<u64>, _ direct: Span<u64>
     ) -> u32 {
-        if fnCount == 0 || fnCount > 64 {
-            return 0
-        }
-        var actual = Span<u64>(stack: 64)
-        var indeg = Span<u32>(stack: 64)
-        var visited = Span<u8>(stack: 64)
-        var topoOrder = Span<u32>(stack: 64)
+        if fnCount == 0 || fnCount > 4096 { return 0 }
+        var actual = Span<u64>.allocate(count: fnCount)
+        var sccIds = Span<u32>.allocate(count: fnCount)
         var diag = Span<u32>(stack: 4)
-        SemEffectCheck.checkModuleEffects(
-            fnCount: fnCount, rowPtr, colIdx, declared, direct,
-            &actual, &indeg, &visited, &topoOrder, &diag
+        defer {
+            actual.deallocate()
+            sccIds.deallocate()
+        }
+        SemEffectCheck.checkModuleEffectsUnified(
+            fnCount: fnCount, rowPtr, colIdx, declared, direct, &actual, &sccIds, &diag
         )
     }
 

@@ -274,6 +274,14 @@ pub struct LinAlgSolve: Sendable {
     pub static fun qrFactor(matrix: NdSpan, into q: NdSpan, into r: NdSpan) throws(MathError)
     spec { effects no_alloc, no_recursion } {
         try LinAlgSolve.validateQrShape(matrix, q, r)
+        let qB: u64 = (q.dataCount as u64) *% 8
+        let rB: u64 = (r.dataCount as u64) *% 8
+        let mB: u64 = (matrix.dataCount as u64) *% 8
+        if LinAlg.rangesOverlap(aPtr: q.dataPtr, aBytes: qB, bPtr: r.dataPtr, bBytes: rB)
+            || LinAlg.rangesOverlap(aPtr: q.dataPtr, aBytes: qB, bPtr: matrix.dataPtr, bBytes: mB)
+            || (!LinAlgSolve.isExactSameLayout(matrix, r) && LinAlg.rangesOverlap(aPtr: r.dataPtr, aBytes: rB, bPtr: matrix.dataPtr, bBytes: mB)) {
+            throw .aliasedOutput
+        }
         try LinAlgSolve.checkFiniteMatrix(matrix)
         let m: usize = matrix.rows
         let n: usize = matrix.cols

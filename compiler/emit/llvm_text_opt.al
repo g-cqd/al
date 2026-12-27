@@ -36,7 +36,8 @@ pub struct LlvmTextOpt {
         }
         if targetTy.id == 19 { return LlvmBuilder.bitcast(&ir, &bst, merged, to: LlvmTy.f64) }
         if targetTy.id == 18 { return LlvmBuilder.bitcast(&ir, &bst, LlvmBuilder.coerce(&ir, &bst, merged, to: LlvmTy.i32), to: LlvmTy.f32) }
-        targetTy.id == 1 ? LlvmBuilder.coerce(&ir, &bst, merged, to: LlvmTy.i1) : merged
+        if targetTy.id == 1 { return LlvmBuilder.coerce(&ir, &bst, merged, to: LlvmTy.i1) }
+        LlvmTy.isSigned(targetTy) ? LlvmBuilder.coerce(&ir, &bst, merged, to: targetTy) : merged
     }
 
     /// Emits `??` `some` branch extracting words 1 and 2 into `(someRaw, meta[2] hi16)` and packing `lhs.reg` in `meta[0] hi16`.

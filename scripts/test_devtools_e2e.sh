@@ -2059,6 +2059,41 @@ else
 fi
 }
 
+run_test_64() {
+    local TMP="$BASE_TMP/t_64"
+    local RES_FILE="$BASE_TMP/res_64.txt"
+    mkdir -p "$TMP"
+# 64. Wave 64–65 Permanent Gate: --timeout/ternary-span fixes, Batch-C HIR + `al inspect expand --hir`,
+#     18/18 TV AegraphOpt + 4-way/8-way SemIR parity + ARM64 Mach-O SemTpdeEmit, Alive2 SMT TV fortress,
+#     Keystone 2.0 Darwin Prereqs (Dir root-safe cleanup & getattrlistbulk, PeerAuth/libxpc/SMAppService,
+#     StatusBarItem/[bundle.macos]/--sign/DarwinSysInfo/plist), live 100-seed SemIR fuzzgen & certified TV!
+local o_w64="" o_bc="" o_4w="" o_tv="" o_dir="" o_xpc="" o_ui="" o_sfz="" o_ctv="" o_hir=""
+if o_w64="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w64_timeout_and_ternary_span_fixes.al 2>&1)" \
+    && printf '%s\n' "$o_w64" | grep -q '^al test: 4/4$' \
+    && o_bc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota47_hir_batch_c_and_expand.al 2>&1)" \
+    && printf '%s\n' "$o_bc" | grep -q '^al test: 2/2$' \
+    && o_4w="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota47_4way_semir_parity.al 2>&1)" \
+    && printf '%s\n' "$o_4w" | grep -q '^al test: 2/2$' \
+    && o_tv="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota47_tv_smt_refinement.al 2>&1)" \
+    && printf '%s\n' "$o_tv" | grep -q '^al test: 4/4$' \
+    && o_dir="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_keystone_dir_bulk_scan.al 2>&1)" \
+    && printf '%s\n' "$o_dir" | grep -q '^al test: 3/3$' \
+    && o_xpc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_darwin_peer_auth_xpc_sm.al 2>&1)" \
+    && printf '%s\n' "$o_xpc" | grep -q '^al test: 5/5$' \
+    && o_ui="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_keystone_ui_bundle_sysinfo_plist.al 2>&1)" \
+    && printf '%s\n' "$o_ui" | grep -q '^al test: 3/3$' \
+    && o_sfz="$(cd "$ROOT" && AL_BIN="$AL_BIN" bash "$ROOT/scripts/test_semir_fuzzgen.sh" --seeds 100 2>&1)" \
+    && printf '%s\n' "$o_sfz" | grep -q 'scripts/test_semir_fuzzgen.sh: 100/100 seeds 4-way + AegraphOpt PASS' \
+    && o_ctv="$(cd "$ROOT" && bash "$ROOT/scripts/test_certified_tv.sh" "$AL_BIN" --strict 2>&1)" \
+    && printf '%s\n' "$o_ctv" | grep -q 'Summary: 6 mandatory passed, 0 mandatory failed | Cert CLI gates: 4 GREEN-DONE / 0 RED-TODO' \
+    && o_hir="$(cd "$ROOT" && "$AL_BIN" inspect expand --hir compiler/tests/t_bsota47_hir_batch_c_and_expand.al 2>&1)" \
+    && printf '%s\n' "$o_hir" | grep -q '%1 = '; then
+    ok "64. Wave 64-65 gate (7 HIR/SemIR/TV/Keystone-Darwin suites 23/23, 100/100 SemIR fuzzgen, 6/6+4/4 certified TV, live inspect expand --hir) passes"
+else
+    fail "64. Wave 64-65 gate failed: w64=$o_w64 bc=$o_bc 4w=$o_4w tv=$o_tv dir=$o_dir xpc=$o_xpc ui=$o_ui sfz=$o_sfz ctv=$o_ctv hir=$o_hir"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2143,7 +2178,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2187,7 +2222,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 63); do
+for tid in $(seq 1 64); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2205,4 +2240,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 63 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 64 ]]

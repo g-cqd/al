@@ -316,17 +316,22 @@ pub struct DriverPkgCli {
         DriverPkgCli.parseExtToolModeTail(modeStr)
     }
 
-    /// Parses a decimal millisecond timeout string into clamped seconds (`1..65535`).
+    /// Parses a decimal millisecond timeout string into clamped seconds (`1..65535`), returning `0` on non-numeric/invalid input (`F-15`).
     pub static fun parseTimeoutSecs(_ val: Str) -> u32 {
         let n: usize = DriverFS.strLength(val)
+        if n == 0 { return 0 }
         var ms: u32 = 0
-        for i in 0..(n < 9 ? n : 9) {
+        var digits: usize = 0
+        for i in 0..n {
             let b: u8 = (val as *u8)[i]
-            if b < 48 || b > 57 { break }
-            ms = ms *% 10 +% ((b -% 48) as u32)
+            if b < 48 || b > 57 { return 0 }
+            if digits < 9 { ms = ms *% 10 +% ((b -% 48) as u32) }
+            else { ms = 999_999_999 }
+            digits +%= 1
         }
+        if ms == 0 { return 0 }
         let sr: u32 = (ms +% 999) / 1000
-        sr == 0 ? 1 : (sr > 65_535 ? 65_535 : sr)
+        sr > 65_535 ? 65_535 : sr
     }
 
     private static fun isPassThroughValueFlag(_ arg: Str) -> bool {

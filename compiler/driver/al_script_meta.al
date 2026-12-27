@@ -1,4 +1,4 @@
-/// PEP-723 `// /// script` Metadata Parser, Comment-Safe Dependency Gate & Local-Import Cache Keying (`BSOTA-44A`, `t902`).
+/// PEP-723 `// /// script` Metadata Parser, Comment-Safe Dependency Gate & Transitive Local-Import Cache Keying (`BSOTA-44A`, `BSOTA-48A F-02`).
 mod compiler.driver.al_script_meta
 
 use compiler.driver.al_cache
@@ -12,7 +12,7 @@ extern "C" {
     fun getenv(_ name: Str) -> Str
 }
 
-/// Comment-safe PEP-723 metadata parser & transitive local-import digest folder for `DriverScriptCache`.
+/// Comment-safe PEP-723 metadata parser & transitive (`O_NOFOLLOW`) local-import digest folder for `DriverScriptCache`.
 pub struct DriverScriptMeta {
     private static fun hasBytesAt(_ src: Span<u8>, at off: usize, lim: usize, _ pat: Str, plen: usize) -> bool {
         if off +% plen > lim || off +% plen > src.count { return false }
@@ -44,17 +44,24 @@ pub struct DriverScriptMeta {
         hi
     }
 
+    private static fun isSpaceOrTab(_ b: u8) -> bool { b == ' ' || b == '\t' || b == '\r' }
+
+    /// Returns `true` ONLY if `src[lo..hi)` contains `[` followed solely by optional spaces/tabs, `]`,
+    /// and ONLY whitespace (`' '`, `'\t'`, `'\r'`) until `hi` (blocks `dependencies = [] , "evil"`, `F-02`).
     private static fun isEmptyBracketValue(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
         var open: usize = hi
         for i in lo..hi { if src[i] == '[' { open = i
             break } }
         if open >= hi { return false }
+        var close: usize = hi
         for i in (open +% 1)..hi {
-            let b: u8 = src[i]
-            if b == ']' { return true }
-            if b != ' ' && b != '\t' && b != '\r' { return false }
+            if src[i] == ']' { close = i
+                break }
+            if !DriverScriptMeta.isSpaceOrTab(src[i]) { return false }
         }
-        false
+        if close >= hi { return false }
+        for j in (close +% 1)..hi { if !DriverScriptMeta.isSpaceOrTab(src[j]) { return false } }
+        true
     }
 
     private static fun parseOptFastOrBal(_ src: Span<u8>, lo: usize, hi: usize, meta: inout Span<u32>) -> bool {
@@ -123,9 +130,15 @@ pub struct DriverScriptMeta {
         }
     }
 
+    /// Opens local import file with `O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW` (CWE-59 symlink defense, `F-02`).
+    private static fun openDepNoFollowFlags() -> i32 {
+        if Target.os == .linux { return Target.arch == .arm64 ? 0x0008_8800 : 0x000A_0800 }
+        0x0100_0104
+    }
+
     private static fun readDepBytes(_ relPath: Str, outLen: inout Span<usize>) -> Span<u8> {
         outLen[0] = 0xFFFF_FFFF
-        let fd: i32 = open(relPath, Target.os == .linux ? 0x0008_0800 : 0x0100_0004, 0)
+        let fd: i32 = open(relPath, DriverScriptMeta.openDepNoFollowFlags(), 0)
         if fd < 0 { return Span<u8>.allocate(count: 16) }
         var st = Span<u64>(stack: 24)
         if fstat(fd, st.ptr) != 0 { let _c0: i32 = close(fd)
@@ -167,39 +180,101 @@ pub struct DriverScriptMeta {
         rel[n +% 1] = 'a'
         rel[n +% 2] = 'l'
         rel[n +% 3] = 0
-        n
+        n +% 3
     }
 
-    private static fun foldLocalUseFile(_ src: Span<u8>, lo: usize, hi: usize, hdr: inout Span<u8>, pos: inout Span<usize>) {
+    private static fun hashPath64(_ rel: Span<u8>, len: usize) -> u64 {
+        var h: u64 = 14_695_981_039_346_656_037
+        for i in 0..len { h = (h ^ (rel[i] as u64)) *% 1_099_511_628_211 }
+        h == 0 ? 1 : h
+    }
+
+    private static fun enqueueIfUnseen(
+        _ rel: Span<u8>, rLen: usize, depth: u32,
+        seen: inout Span<u64>, qPool: inout Span<u8>, qOffs: inout Span<u32>, qDepths: inout Span<u32>, qSt: inout Span<usize>
+    ) {
+        if rLen == 0 || depth > 8 || qSt[1] >= 64 || qSt[2] +% rLen +% 1 >= qPool.count { return }
+        let h: u64 = DriverScriptMeta.hashPath64(rel, len: rLen)
+        for i in 0..qSt[1] { if seen[i] == h { return } }
+        let idx: usize = qSt[1]
+        let off: usize = qSt[2]
+        seen[idx] = h
+        qOffs[idx] = off as u32
+        qDepths[idx] = depth
+        for i in 0..rLen { qPool[off +% i] = rel[i] }
+        qPool[off +% rLen] = 0
+        qSt[1] = idx +% 1
+        qSt[2] = off +% rLen +% 1
+    }
+
+    private static fun scanSourceUseLines(
+        _ src: Span<u8>, sLen: usize, nextDepth: u32,
+        seen: inout Span<u64>, qPool: inout Span<u8>, qOffs: inout Span<u32>, qDepths: inout Span<u32>, qSt: inout Span<usize>
+    ) {
         var rel = Span<u8>(stack: 256)
-        if DriverScriptMeta.buildLocalModPath(src, lo: lo, hi: hi, &rel) == 0 { return }
+        var cur: usize = 0
+        while cur < sLen && cur < src.count limit sLen +% 1 {
+            var eol: usize = cur
+            while eol < sLen && eol < src.count && src[eol] != '\n' limit sLen +% 1 { eol +%= 1 }
+            var p: usize = cur
+            while p < eol && (src[p] == ' ' || src[p] == '\t') limit 64 { p +%= 1 }
+            if DriverScriptMeta.hasBytesAt(src, at: p, lim: eol, "use ", plen: 4) {
+                let rLen: usize = DriverScriptMeta.buildLocalModPath(src, lo: p +% 4, hi: eol, &rel)
+                if rLen > 0 { DriverScriptMeta.enqueueIfUnseen(rel, rLen: rLen, depth: nextDepth, &seen, &qPool, &qOffs, &qDepths, &qSt) }
+            }
+            cur = eol < sLen ? (eol +% 1) : sLen
+        }
+    }
+
+    private static fun foldOneQueuedDep(
+        _ depPath: Str, nextDepth: u32, hdr: inout Span<u8>, pos: inout Span<usize>,
+        seen: inout Span<u64>, qPool: inout Span<u8>, qOffs: inout Span<u32>, qDepths: inout Span<u32>, qSt: inout Span<usize>
+    ) {
         var fLen = Span<usize>(stack: 1)
-        var depBytes: Span<u8> = DriverScriptMeta.readDepBytes(rel.ptr, &fLen)
+        var depBytes: Span<u8> = DriverScriptMeta.readDepBytes(depPath, &fLen)
         defer { depBytes.deallocate() }
         if fLen[0] == 0xFFFF_FFFF { return }
         var depHex = Span<u8>(stack: 65)
         DriverCache.sha256HexBytes(depBytes, dataLen: fLen[0], &depHex)
         for k in 0..16 { if pos[0] < hdr.count { hdr[pos[0]] = depHex[k]
             pos[0] +%= 1 } }
+        if nextDepth <= 8 {
+            DriverScriptMeta.scanSourceUseLines(depBytes, sLen: fLen[0], nextDepth: nextDepth, &seen, &qPool, &qOffs, &qDepths, &qSt)
+        }
     }
 
-    /// Folds `AL_STD_DIR` and SHA-256 digests of all local relative `use <mod>` files into `hdr[pos[0]..]` (`F-05`).
+    /// Folds `AL_STD_DIR` and SHA-256 digests of all direct & transitive local `use <mod>` files (BFS `depth <= 8`, `O_NOFOLLOW`, `F-02`).
     pub static fun foldLocalImports(_ wrapped: Span<u8>, wLen: usize, hdr: inout Span<u8>, pos: inout Span<usize>) {
         let stdEnv: Str = getenv("AL_STD_DIR")
         if (stdEnv as u64) != 0 {
             let next: usize = DriverFS.copyStr(stdEnv, &hdr, at: pos[0])
             if next > 0 { pos[0] = next -% 1 }
         }
-        var cur: usize = 0
-        while cur < wLen && cur < wrapped.count && pos[0] +% 32 < hdr.count limit wLen +% 1 {
-            var eol: usize = cur
-            while eol < wLen && eol < wrapped.count && wrapped[eol] != '\n' limit wLen +% 1 { eol +%= 1 }
-            var p: usize = cur
-            while p < eol && (wrapped[p] == ' ' || wrapped[p] == '\t') limit 64 { p +%= 1 }
-            if DriverScriptMeta.hasBytesAt(wrapped, at: p, lim: eol, "use ", plen: 4) {
-                DriverScriptMeta.foldLocalUseFile(wrapped, lo: p +% 4, hi: eol, &hdr, &pos)
-            }
-            cur = eol < wLen ? (eol +% 1) : wLen
+        var seen = Span<u64>(stack: 64)
+        var qPool = Span<u8>(stack: 8_192)
+        var qOffs = Span<u32>(stack: 64)
+        var qDepths = Span<u32>(stack: 64)
+        var qSt = Span<usize>(stack: 3)
+        // qSt[0]=head, qSt[1]=tail, qSt[2]=poolUsed
+        qSt[0] = 0
+        qSt[1] = 0
+        qSt[2] = 0
+        DriverScriptMeta.scanSourceUseLines(wrapped, sLen: wLen, nextDepth: 1, &seen, &qPool, &qOffs, &qDepths, &qSt)
+        while qSt[0] < qSt[1] && pos[0] +% 16 < hdr.count limit 64 {
+            let idx: usize = qSt[0]
+            qSt[0] = idx +% 1
+            let depPath = ((qPool.ptr as u64) +% (qOffs[idx] as u64)) as Str
+            DriverScriptMeta.foldOneQueuedDep(depPath, nextDepth: qDepths[idx] +% 1, &hdr, &pos, &seen, &qPool, &qOffs, &qDepths, &qSt)
         }
     }
+}
+
+test "DriverScriptMeta rejects trailing garbage after dependencies = [] & parses clean PEP-723 headers" {
+    var meta = Span<u32>(stack: 4)
+    let trailEvil: Span<u8> = b"// /// script\n// dependencies = [] , \"evil\"\n// ///\n"
+    DriverScriptMeta.parseScriptMeta(trailEvil, len: trailEvil.count, defaultOpt: 0, &meta)
+    expect(meta[3] == 1)
+    let cleanEmpty: Span<u8> = b"// /// script\n// dependencies = [  ]  # ok\n// ///\n"
+    DriverScriptMeta.parseScriptMeta(cleanEmpty, len: cleanEmpty.count, defaultOpt: 0, &meta)
+    expect(meta[3] == 0)
 }

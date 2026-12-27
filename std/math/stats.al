@@ -54,7 +54,7 @@ pub struct WelfordState: Equatable, Sendable {
         let ax: f64 = Math.abs64(x)
         var s: f64 = self.scale
         var m2Cur: f64 = self.m2
-        if ax > 1.0e150 * s {
+        if ax > 1.0e150 && ax > s {
             let ratio: f64 = s / ax
             m2Cur = m2Cur * ratio * ratio
             s = ax
@@ -338,7 +338,7 @@ pub struct Stats: Sendable {
         LinearRegression(count: n, slope: ok ? slope : 0.0, intercept: ok ? intercept : 0.0, rSquared: ok ? r2 : 0.0, valid: ok)
     }
 
-    /// Computes two-sample unequal-variance Welch's `t`-test and Welch-Satterthwaite degrees of freedom.
+    /// Computes two-sample unequal-variance Welch's `t`-test and Welch-Satterthwaite degrees of freedom (overflow-safe up to `1e307`, `F-10`).
     pub static fun welchTTest(_ xs: Span<f64>, countX: usize, _ ys: Span<f64>, countY: usize) -> WelchTTest
     spec { effects no_alloc, no_recursion; requires countX <= xs.count && countY <= ys.count } {
         let wx: WelfordState = Stats.welford(xs, count: countX)
@@ -346,16 +346,17 @@ pub struct Stats: Sendable {
         if wx.count < 2 || wy.count < 2 {
             return WelchTTest(tStatistic: 0.0, degreesOfFreedom: 0.0, meanDiff: 0.0, standardError: 0.0, valid: false)
         }
-        let vx: f64 = wx.variance / (wx.count as f64)
-        let vy: f64 = wy.variance / (wy.count as f64)
-        let se2: f64 = vx + vy
-        if se2 <= 0.0 || !Stats.isFinite(se2) {
-            return WelchTTest(tStatistic: 0.0, degreesOfFreedom: 0.0, meanDiff: wx.mean - wy.mean, standardError: 0.0, valid: false)
-        }
-        let se: f64 = Math.sqrt64(se2)
+        let sx: f64 = wx.stddev / Math.sqrt64(wx.count as f64)
+        let sy: f64 = wy.stddev / Math.sqrt64(wy.count as f64)
+        let hi: f64 = sx >= sy ? sx : sy
+        if hi <= 0.0 || !Stats.isFinite(hi) { return WelchTTest(tStatistic: 0.0, degreesOfFreedom: 0.0, meanDiff: wx.mean - wy.mean, standardError: 0.0, valid: false) }
+        let rx: f64 = sx / hi
+        let ry: f64 = sy / hi
+        let r2Sum: f64 = rx * rx + ry * ry
+        let se: f64 = Math.sqrt64(r2Sum) * hi
         let diff: f64 = wx.mean - wy.mean
-        let denom: f64 = (vx * vx) / ((wx.count -% 1) as f64) + (vy * vy) / ((wy.count -% 1) as f64)
-        let df: f64 = denom > 0.0 ? ((se2 * se2) / denom) : 0.0
+        let denom: f64 = (rx * rx * rx * rx) / ((wx.count -% 1) as f64) + (ry * ry * ry * ry) / ((wy.count -% 1) as f64)
+        let df: f64 = denom > 0.0 ? ((r2Sum * r2Sum) / denom) : 0.0
         WelchTTest(tStatistic: diff / se, degreesOfFreedom: df, meanDiff: diff, standardError: se, valid: true)
     }
 

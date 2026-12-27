@@ -298,35 +298,44 @@ pub struct LintChecks {
         LintChecks.isPrivateOrInlineAlwaysFun(src, tokens, funPos: funPos) && LintChecks.specHasConstantTime(src, tokens, bracePos: specPos +% 1)
     }
 
-    private static fun tokContainsCrypto(_ src: Span<u8>, _ tok: u64) -> bool
-    spec { effects no_alloc, no_recursion } {
+    private static fun isInsecurePrngIdent(_ src: Span<u8>, _ tok: u64, allowSplitMix: bool) -> bool spec { effects no_alloc, no_recursion } {
+        LintChecks.tokEqBytes(src, tok, b"FastRandom") || (!allowSplitMix && (LintChecks.tokEqBytes(src, tok, b"SplitMix64") || LintChecks.tokEqBytes(src, tok, b"nextRandom")))
+    }
+    private static fun hasCryptoSubstr(_ src: Span<u8>, _ tok: u64, _ pat: Span<u8>) -> bool spec { effects no_alloc, no_recursion } {
         let len: usize = tokenLength(tok)
         let off: usize = tokenOffset(tok)
-        if len < 6 || off > src.count || len > src.count -% off { return false }
-        let pat: Span<u8> = b"crypto"
-        for s in 0..(len -% 5) {
+        if len < pat.count || off > src.count || len > src.count -% off { return false }
+        for s in 0..(len -% pat.count +% 1) {
             var ok = true
-            for k in 0..6 {
-                let c: u8 = src[off +% s +% k]
-                let lc: u8 = (c >= 65 && c <= 90) ? (c +% 32) : c
-                if lc != pat[k] { ok = false
-                    break }
-            }
+            for k in 0..pat.count { let c: u8 = src[off +% s +% k]
+                if ((c >= 65 && c <= 90) ? (c +% 32) : c) != pat[k] { ok = false
+                    break } }
             if ok { return true }
         }
         false
     }
-
-    private static fun isInsecurePrngIdent(_ src: Span<u8>, _ tok: u64, allowSplitMix: bool) -> bool spec { effects no_alloc, no_recursion } {
-        LintChecks.tokEqBytes(src, tok, b"FastRandom") || (!allowSplitMix && LintChecks.tokEqBytes(src, tok, b"SplitMix64"))
+    private static fun isCryptoFunName(_ src: Span<u8>, _ tok: u64) -> bool spec { effects no_alloc, no_recursion } {
+        LintChecks.hasCryptoSubstr(src, tok, b"crypto") || LintChecks.hasCryptoSubstr(src, tok, b"keygen") || LintChecks.hasCryptoSubstr(src, tok, b"nonce") || LintChecks.hasCryptoSubstr(src, tok, b"token") || LintChecks.hasCryptoSubstr(src, tok, b"sign")
+    }
+    private static fun isCryptoFunAt(_ src: Span<u8>, _ tokens: Span<u64>, at i: usize) -> bool spec { effects no_alloc, no_recursion } {
+        if i +% 2 >= tokens.count || tokenKind(tokens[i]) != 4 || tokenKind(tokens[i +% 1]) != 25 || !LintChecks.isCryptoFunName(src, tokens[i +% 1]) { return false }
+        var j: usize = i +% 2
+        while j < tokens.count && tokenKind(tokens[j]) != 33 && tokenKind(tokens[j]) != 4 limit 64 { j +%= 1 }
+        j < tokens.count && tokenKind(tokens[j]) == 33 && LintChecks.hasInsecurePrngInBody(src, tokens, at: j, allowSplitMix: true)
+    }
+    private static fun hasCryptoFunUsingFastRandom(_ src: Span<u8>, _ tokens: Span<u64>) -> bool spec { effects no_alloc, no_recursion } {
+        var depth: u32 = 0
+        for i in 0..tokens.count {
+            let tk: u8 = tokenKind(tokens[i])
+            if depth == 0 && LintChecks.isTopTestOrSuite(src, tokens, at: i) { return false }
+            if tk == 33 { depth +%= 1 } else if tk == 34 && depth > 0 { depth -%= 1 } else if LintChecks.isCryptoFunAt(src, tokens, at: i) { return true }
+        }
+        false
     }
     private static fun stdObfBit(_ src: Span<u8>, _ tok: u64, seg: u32) -> u32 spec { effects no_alloc, no_recursion } {
-        if seg == 0 { return LintChecks.tokEqBytes(src, tok, b"al") ? 1 : 0 }
-        if seg == 1 { return LintChecks.tokEqBytes(src, tok, b"std") ? 2 : 0 }
-        if seg == 2 { return LintChecks.tokEqBytes(src, tok, b"crypto") ? 4 : 0 }
-        seg == 3 && LintChecks.tokEqBytes(src, tok, b"obfuscation") ? 8 : 0
+        seg == 0 ? (LintChecks.tokEqBytes(src, tok, b"al") ? 1 : 0) : (seg == 1 ? (LintChecks.tokEqBytes(src, tok, b"std") ? 2 : 0) : (seg == 2 ? (LintChecks.tokEqBytes(src, tok, b"crypto") ? 4 : 0) : ((seg == 3 && LintChecks.tokEqBytes(src, tok, b"obfuscation")) ? 8 : 0)))
     }
-    /// Classifies a module header for `W0214` (`insecure_prng_in_crypto_context`, BSOTA-44B F-08).
+    /// Classifies a module header for `W0214` (`insecure_prng_in_crypto_context`, BSOTA-44B F-08 & BSOTA-48A F-05).
     pub static fun cryptoModuleKind(_ src: Span<u8>, _ tokens: Span<u64>) -> u32 spec { effects no_alloc, no_recursion } {
         var i: usize = 0
         while i < tokens.count limit 64 {
@@ -338,13 +347,14 @@ pub struct LintChecks {
                 while p < tokens.count limit 16 {
                     let tk: u8 = tokenKind(tokens[p])
                     if tk == 25 {
-                        if LintChecks.tokContainsCrypto(src, tokens[p]) { hasCrypto = true }
+                        if LintChecks.hasCryptoSubstr(src, tokens[p], b"crypto") { hasCrypto = true }
                         stdObfMask |= LintChecks.stdObfBit(src, tokens[p], seg: segs)
                         segs +%= 1
                     } else if tk != 42 { break }
                     p +%= 1
                 }
-                return hasCrypto ? ((segs == 4 && stdObfMask == 15) ? 2 : 1) : 0
+                if hasCrypto { return (segs == 4 && stdObfMask == 15) ? 2 : 1 }
+                return LintChecks.hasCryptoFunUsingFastRandom(src, tokens) ? 2 : 0
             }
             i +%= 1
         }
@@ -439,11 +449,7 @@ test "LintChecks flags snake_case, W0206 DIT, W0207 seed-unsafe, and W0211 unfor
     let tAbi: u64 = ((25 as u64) << 56) | ((6 as u64) << 32) | 13
     let tOp: u64 = ((25 as u64) << 56) | ((6 as u64) << 32) | 20
     let tGood: u64 = ((25 as u64) << 56) | ((8 as u64) << 32) | 27
-    expect(LintChecks.isSnakeCaseIdentifier(src, tBad))
-    expect(!LintChecks.isSnakeCaseIdentifier(src, tDisc))
-    expect(LintChecks.isSnakeCaseIdentifier(src, tAbi))
-    expect(!LintChecks.isSnakeCaseIdentifier(src, tOp))
-    expect(!LintChecks.isSnakeCaseIdentifier(src, tGood))
+    expect(LintChecks.isSnakeCaseIdentifier(src, tBad) && !LintChecks.isSnakeCaseIdentifier(src, tDisc) && LintChecks.isSnakeCaseIdentifier(src, tAbi) && !LintChecks.isSnakeCaseIdentifier(src, tOp) && !LintChecks.isSnakeCaseIdentifier(src, tGood))
 
     // W0207: pub static let in compiler.demo flagged; test module exempt
     let cSrc: Span<u8> = "mod compiler.demo pub static let x"
@@ -456,11 +462,7 @@ test "LintChecks flags snake_case, W0206 DIT, W0207 seed-unsafe, and W0211 unfor
     cToks[5] = ((25 as u64) << 56) | ((6 as u64) << 32) | 22
     cToks[6] = ((11 as u64) << 56) | ((3 as u64) << 32) | 29
     cToks[7] = ((25 as u64) << 56) | ((1 as u64) << 32) | 33
-    expect(LintChecks.isCompilerSeedModule(cSrc, cToks))
-    expect(LintChecks.hasCompilerSeedUnsafeAt(cSrc, cToks, at: 4))
-    expect(!LintChecks.hasCompilerSeedUnsafeAt(cSrc, cToks, at: 0))
-
-    // W0206: private fun ... spec { effects constant_time } flagged; pub fun exempt
+    expect(LintChecks.isCompilerSeedModule(cSrc, cToks) && LintChecks.hasCompilerSeedUnsafeAt(cSrc, cToks, at: 4) && !LintChecks.hasCompilerSeedUnsafeAt(cSrc, cToks, at: 0))
     let ctSrc: Span<u8> = "private fun f() spec { effects constant_time } {}"
     var ctToks = Span<u64>(stack: 12)
     ctToks[0] = ((25 as u64) << 56) | ((7 as u64) << 32) | 0
@@ -478,8 +480,6 @@ test "LintChecks flags snake_case, W0206 DIT, W0207 seed-unsafe, and W0211 unfor
     expect(LintChecks.hasRedundantInlineDit(ctSrc, ctToks, funPos: 1, specPos: 5))
     ctToks[0] = ((3 as u64) << 56) | ((3 as u64) << 32) | 0
     expect(!LintChecks.hasRedundantInlineDit(ctSrc, ctToks, funPos: 1, specPos: 5))
-
-    // W0211: @inline(always) flagged as unforced; @inline(always, force) exempt!
     let inlSrc: Span<u8> = "@inline(always) fun f() {} @inline(always, force) fun g() {}"
     var inlToks = Span<u64>(stack: 12)
     inlToks[0] = ((32 as u64) << 56) | ((7 as u64) << 32) | 0
@@ -494,6 +494,5 @@ test "LintChecks flags snake_case, W0206 DIT, W0207 seed-unsafe, and W0211 unfor
     inlToks[9] = ((25 as u64) << 56) | ((5 as u64) << 32) | 43
     inlToks[10] = ((36 as u64) << 56) | ((1 as u64) << 32) | 48
     inlToks[11] = ((4 as u64) << 56) | ((3 as u64) << 32) | 50
-    expect(LintChecks.hasUnforcedInlineAlways(inlSrc, inlToks, funPos: 4))
-    expect(!LintChecks.hasUnforcedInlineAlways(inlSrc, inlToks, funPos: 11))
+    expect(LintChecks.hasUnforcedInlineAlways(inlSrc, inlToks, funPos: 4) && !LintChecks.hasUnforcedInlineAlways(inlSrc, inlToks, funPos: 11))
 }

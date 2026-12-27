@@ -26,7 +26,6 @@ pub struct ExprCaptureSynth {
     private static fun isIdentChar(_ b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' }
     private static fun pushCustomOpName(_ id: usize, out: inout Span<u8>, pos: inout Span<usize>) { SynthCore.pushBytes(b"__al_cop_", &out, &pos)
         SynthCore.pushUsize(id, &out, &pos) }
-
     /// Parses a custom operator header line:
     /// `[pub|private] (infix|prefix) operator <glyphs>(...) ...`
     /// Writes `[kwStart, isPrefix(0|1), symLo, symHi, lpPos]` into `out5`.
@@ -53,7 +52,6 @@ pub struct ExprCaptureSynth {
         out5[4] = lp
         true
     }
-
     private static fun collectCustomOps(
         _ src: Span<u8>, symLo: inout Span<usize>, symHi: inout Span<usize>, symKind: inout Span<usize>
     ) -> usize {
@@ -72,7 +70,6 @@ pub struct ExprCaptureSynth {
         }
         cnt
     }
-
     private static fun matchCustomOpAt(
         _ src: Span<u8>, at i: usize, hi: usize, _ symLo: Span<usize>, _ symHi: Span<usize>, opCnt: usize
     ) -> usize {
@@ -85,7 +82,6 @@ pub struct ExprCaptureSynth {
         }
         0xFFFF_FFFF
     }
-
     private static fun isBareArgPos(_ src: Span<u8>, opLo: usize, opHi: usize, lineLo: usize, lineHi: usize) -> bool {
         var p: usize = opLo
         while p > lineLo && (src[p -% 1] == ' ' || src[p -% 1] == '\t') limit 32 { p -%= 1 }
@@ -95,7 +91,6 @@ pub struct ExprCaptureSynth {
         let q: usize = SynthCore.skipHorizWs(src, pos0: opHi, hi: lineHi)
         q < lineHi && (src[q] == ',' || src[q] == ')')
     }
-
     private static fun scanOperandLeft(_ src: Span<u8>, before endPos: usize, lineLo: usize) -> usize {
         var p: usize = endPos
         while p > lineLo && (src[p -% 1] == ' ' || src[p -% 1] == '\t') limit 32 { p -%= 1 }
@@ -114,13 +109,11 @@ pub struct ExprCaptureSynth {
         while cur > lineLo && (ExprCaptureSynth.isIdentChar(src[cur -% 1]) || src[cur -% 1] == '.') limit 128 { cur -%= 1 }
         cur
     }
-
     private static fun skipTrailingDelim(_ src: Span<u8>, p: usize, lineHi: usize) -> usize {
         if p >= lineHi || (src[p] != '(' && src[p] != '[') { return p }
         let endD: usize = SynthCore.findMatchingDelim(src, openIdx: p, hi: lineHi, openCh: src[p], closeCh: src[p] == '(' ? ')' : ']')
         endD < lineHi ? (endD +% 1) : p
     }
-
     private static fun scanOperandRight(_ src: Span<u8>, from startPos: usize, lineHi: usize) -> usize {
         var p: usize = SynthCore.skipHorizWs(src, pos0: startPos, hi: lineHi)
         if p >= lineHi { return startPos }
@@ -129,7 +122,6 @@ pub struct ExprCaptureSynth {
         while p < lineHi && (ExprCaptureSynth.isIdentChar(src[p]) || src[p] == '.') limit 128 { p +%= 1 }
         ExprCaptureSynth.skipTrailingDelim(src, p: p, lineHi: lineHi)
     }
-
     private static fun emitInfixCall(_ src: Span<u8>, id: usize, cur: usize, opLo: usize, opEnd: usize, lineHi: usize, out: inout Span<u8>, pos: inout Span<usize>) -> usize {
         let lStart: usize = ExprCaptureSynth.scanOperandLeft(src, before: opLo, lineLo: cur)
         let lEnd: usize = SynthCore.trimEnd(src, lo: lStart, hi0: opLo)
@@ -155,7 +147,6 @@ pub struct ExprCaptureSynth {
         SynthCore.pushByte(')', &out, &pos)
         rEnd
     }
-
     private static fun rewriteCustomOpsInLine(
         _ src: Span<u8>, lineLo: usize, lineHi: usize,
         _ symLo: Span<usize>, _ symHi: Span<usize>, _ symKind: Span<usize>, opCnt: usize,
@@ -187,11 +178,9 @@ pub struct ExprCaptureSynth {
         }
         SynthCore.pushSlice(src, lo: cur, hi: lineHi, &out, &pos)
     }
-
     // -------------------------------------------------------------------------
     // Implicit Stack-Only Non-Escaping Capture Lowering for `.iter()` Pipelines
     // -------------------------------------------------------------------------
-
     private static fun isBuiltinWord(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
         SynthCore.eqWord(src, lo: lo, hi: hi, b"true") || SynthCore.eqWord(src, lo: lo, hi: hi, b"false")
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"nil") || SynthCore.eqWord(src, lo: lo, hi: hi, b"as")
@@ -199,7 +188,6 @@ pub struct ExprCaptureSynth {
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"u64") || SynthCore.eqWord(src, lo: lo, hi: hi, b"usize")
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"bool") || SynthCore.eqWord(src, lo: lo, hi: hi, b"f64")
     }
-
     private static fun bodyUsesOuterIdent(_ src: Span<u8>, bodyLo: usize, bodyHi: usize, pLo: usize, pHi: usize) -> bool {
         var i: usize = bodyLo
         while i < bodyHi limit 512 {
@@ -219,7 +207,6 @@ pub struct ExprCaptureSynth {
         }
         false
     }
-
     private static fun parseClosureBodyParts(_ src: Span<u8>, lb: usize, rb: usize, out4: inout Span<usize>) -> bool {
         var inPos: usize = rb
         var i: usize = lb +% 1
@@ -249,7 +236,6 @@ pub struct ExprCaptureSynth {
         out4[3] = bHi
         true
     }
-
     private static fun pushSubstElem(_ src: Span<u8>, bLo: usize, bHi: usize, pLo: usize, pHi: usize, elemName: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = bLo
         while i < bHi limit 1024 {
@@ -270,7 +256,6 @@ pub struct ExprCaptureSynth {
             i +%= 1
         }
     }
-
     private static fun parsePipelineStage(
         _ src: Span<u8>, cur: usize, le: usize, _ tag: Span<u8>, outBody: inout Span<usize>
     ) -> usize {
@@ -286,7 +271,6 @@ pub struct ExprCaptureSynth {
         let rp: usize = SynthCore.skipHorizWs(src, pos0: rb +% 1, hi: le)
         (rp < le && src[rp] == ')') ? (rp +% 1) : 0
     }
-
     private static fun parseFoldCall(_ src: Span<u8>, cur: usize, le: usize, outFold: inout Span<usize>) -> usize {
         if !SynthCore.matchAt(src, at: cur, hi: le, b".fold(") { return 0 }
         let rp: usize = SynthCore.findMatchingDelim(src, openIdx: cur +% 5, hi: le, openCh: '(', closeCh: ')')
@@ -305,7 +289,6 @@ pub struct ExprCaptureSynth {
         outFold[3] = fnHi
         rp +% 1
     }
-
     private static fun pushScopedVar(_ base: Span<u8>, id: usize, out: inout Span<u8>, pos: inout Span<usize>) { SynthCore.pushBytes(base, &out, &pos)
         SynthCore.pushUsize(id, &out, &pos) }
 
@@ -341,13 +324,21 @@ pub struct ExprCaptureSynth {
 
     private static fun parseIterAssignPrefix(_ src: Span<u8>, lineLo: usize, le: usize, hdr6: inout Span<usize>) -> bool {
         let p0: usize = SynthCore.skipHorizWs(src, pos0: lineLo, hi: le)
-        if !SynthCore.matchAt(src, at: p0, hi: le, b"let ") && !SynthCore.matchAt(src, at: p0, hi: le, b"var ") { return false }
-        let eq: usize = SynthCore.findByte(src, from: p0 +% 4, hi: le, ch: '=')
-        let rhsLo: usize = eq < le ? SynthCore.skipHorizWs(src, pos0: eq +% 1, hi: le) : le
+        var rhsLo: usize = p0
+        var eqPos: usize = 0xFFFF_FFFF
+        if SynthCore.matchAt(src, at: p0, hi: le, b"let ") || SynthCore.matchAt(src, at: p0, hi: le, b"var ") {
+            let eq: usize = SynthCore.findByte(src, from: p0 +% 4, hi: le, ch: '=')
+            if eq >= le { return false }
+            eqPos = eq
+            rhsLo = SynthCore.skipHorizWs(src, pos0: eq +% 1, hi: le)
+        } else if SynthCore.matchAt(src, at: p0, hi: le, b"return ") {
+            eqPos = 0xFFFF_FFFE
+            rhsLo = SynthCore.skipHorizWs(src, pos0: p0 +% 7, hi: le)
+        }
         let recvHi: usize = SynthCore.scanIdentEnd(src, pos0: rhsLo, hi: le)
         if recvHi <= rhsLo || !SynthCore.matchAt(src, at: recvHi, hi: le, b".iter()") { return false }
         hdr6[0] = p0
-        hdr6[1] = eq
+        hdr6[1] = eqPos
         hdr6[2] = rhsLo
         hdr6[3] = recvHi
         true
@@ -421,8 +412,15 @@ pub struct ExprCaptureSynth {
         SynthCore.pushByte('\n', &out, &pos)
         ExprCaptureSynth.emitFoldStep(src, fnLo: foldP[2], fnHi: foldP[3], id: id, symLo, symHi, opCnt: opCnt, &out, &pos)
         SynthCore.pushBytes(b"}\n", &out, &pos)
-        SynthCore.pushSlice(src, lo: lineLo, hi: hdr[1] +% 1, &out, &pos)
-        SynthCore.pushByte(' ', &out, &pos)
+        if hdr[1] == 0xFFFF_FFFF {
+            SynthCore.pushSlice(src, lo: lineLo, hi: hdr[0], &out, &pos)
+        } else if hdr[1] == 0xFFFF_FFFE {
+            SynthCore.pushSlice(src, lo: lineLo, hi: hdr[0], &out, &pos)
+            SynthCore.pushBytes(b"return ", &out, &pos)
+        } else {
+            SynthCore.pushSlice(src, lo: lineLo, hi: hdr[1] +% 1, &out, &pos)
+            SynthCore.pushByte(' ', &out, &pos)
+        }
         ExprCaptureSynth.pushScopedVar(b"__al_acc", id: id, &out, &pos)
         true
     }

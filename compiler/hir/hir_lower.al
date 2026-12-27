@@ -294,26 +294,31 @@ pub struct AstToHir {
         let tok: u32 = AstArena.nodeToken(ast, sid)
         let sOff: u32 = AstToHir.tokSpanOff(tokens, tokIdx: tok)
         let sLen: u32 = AstToHir.tokSpanLen(tokens, tokIdx: tok)
-        let bodyH: u32 = AstToHir.lowerBlock(src, tokens, ast, astExtra, blkNode: AstArena.nodeB(ast, sid), &hirNodes, &hirExtra, &ctx, &typeTable, &defs)
         var mode: u32 = HirKind.loopCond
         var hdrH: u32 = 0
+        var loopDef: u32 = 0
         if k == AstKind.forRange {
             let isIncl: u32 = AstArena.nodeAux(ast, sid) & 1
             mode = isIncl != 0 ? HirKind.loopRangeIncl : HirKind.loopRangeExcl
             let rOff = AstArena.nodeA(ast, sid) as usize
             let loH: u32 = rOff < astExtra.count ? AstToHir.lowerExpr(src, tokens, ast, astExtra, node: astExtra[rOff], &hirNodes, &hirExtra, &ctx, &typeTable, &defs) : 0
             let hiH: u32 = rOff +% 1 < astExtra.count ? AstToHir.lowerExpr(src, tokens, ast, astExtra, node: astExtra[rOff +% 1], &hirNodes, &hirExtra, &ctx, &typeTable, &defs) : 0
+            let loTy: u32 = loH != 0 && HirArena.typeID(hirNodes, loH) != 0 ? HirArena.typeID(hirNodes, loH) : HirTypePool.tyU64
             hdrH = HirArena.alloc(&hirNodes, &ctx, kind: HirKind.rangePat, flags: isIncl, typeID: HirTypePool.tyBool, spanOff: sOff, spanLen: sLen, lhs: loH, rhs: hiH, aux: isIncl, defID: 0)
+            loopDef = AstToHir.addCtxDef(&defs, &ctx, kind: HirDefTable.defLocal, flags: 0, nameHash: AstToHir.tokHash(src, tokens, tokIdx: tok), typeID: loTy, spanOff: sOff)
         } else if k == AstKind.forIn {
             let iterAst: u32 = AstArena.nodeA(ast, sid)
             mode = AstToHir.isEnumeratedCall(src, tokens, ast, iterAst: iterAst) ? HirKind.loopEnumerated : HirKind.loopForIn
             if mode == HirKind.loopEnumerated { ctx[3] +%= 1 }
             hdrH = AstToHir.lowerExpr(src, tokens, ast, astExtra, node: iterAst, &hirNodes, &hirExtra, &ctx, &typeTable, &defs)
+            let iterInner: u32 = HirTypePool.unwrapInnerType(typeTable, ctx[4], HirArena.typeID(hirNodes, hdrH))
+            loopDef = AstToHir.addCtxDef(&defs, &ctx, kind: HirDefTable.defLocal, flags: 0, nameHash: AstToHir.tokHash(src, tokens, tokIdx: tok), typeID: iterInner != 0 ? iterInner : HirTypePool.tyU64, spanOff: sOff)
         } else {
             hdrH = AstToHir.lowerExpr(src, tokens, ast, astExtra, node: AstArena.nodeA(ast, sid), &hirNodes, &hirExtra, &ctx, &typeTable, &defs)
+            loopDef = AstToHir.addCtxDef(&defs, &ctx, kind: HirDefTable.defLabel, flags: mode, nameHash: AstToHir.tokHash(src, tokens, tokIdx: tok), typeID: HirTypePool.tyVoid, spanOff: sOff)
         }
-        let lblDef: u32 = AstToHir.addCtxDef(&defs, &ctx, kind: HirDefTable.defLabel, flags: mode, nameHash: AstToHir.tokHash(src, tokens, tokIdx: tok), typeID: HirTypePool.tyVoid, spanOff: sOff)
-        HirArena.alloc(&hirNodes, &ctx, kind: HirKind.loopStmt, flags: mode, typeID: HirTypePool.tyVoid, spanOff: sOff, spanLen: sLen, lhs: hdrH, rhs: bodyH, aux: mode, defID: lblDef)
+        let bodyH: u32 = AstToHir.lowerBlock(src, tokens, ast, astExtra, blkNode: AstArena.nodeB(ast, sid), &hirNodes, &hirExtra, &ctx, &typeTable, &defs)
+        HirArena.alloc(&hirNodes, &ctx, kind: HirKind.loopStmt, flags: mode, typeID: HirTypePool.tyVoid, spanOff: sOff, spanLen: sLen, lhs: hdrH, rhs: bodyH, aux: mode, defID: loopDef)
     }
     private static fun lowerBindOrAssign(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ astExtra: Span<u32>, sid: u32, hirNodes: inout Span<u32>, hirExtra: inout Span<u32>, ctx: inout Span<u32>, typeTable: inout Span<u64>, defs: inout Span<u32>) -> u32
     spec { effects no_alloc; requires ctx.count >= 7 && hirNodes.count <= 4_000_000 && typeTable.count <= 1_000_000 && defs.count <= 2_000_000 } {

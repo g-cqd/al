@@ -37,6 +37,20 @@ pub struct CsvTable: Sendable {
         (src.count >= 3 && src[0] == 0xEF && src[1] == 0xBB && src[2] == 0xBF) ? 3 : 0
     }
 
+    private static fun appendUnescaped(_ src: Span<u8>, start: usize, end: usize, dst: inout StringColumn) {
+        let need: usize = end -% start
+        if need <= 256 {
+            var tmp = Span<u8>(stack: 256)
+            let uLen: usize = CSV.unescape(src, start: start, end: end, &tmp)
+            dst.appendBytes(tmp[0..uLen])
+            return
+        }
+        var dyn = Span<u8>(heap: need)
+        defer { dyn.deallocate() }
+        let uLen: usize = CSV.unescape(src, start: start, end: end, &dyn)
+        dst.appendBytes(dyn[0..uLen])
+    }
+
     private static fun parseHeaderRow(
         _ src: Span<u8>, at start: usize, options: CsvReadOptions,
         hdrNames: inout StringColumn, okOut: inout Span<u8>
@@ -44,19 +58,14 @@ pub struct CsvTable: Sendable {
         var cur: usize = start
         var f = CsvField(start: 0, end: 0, quoted: false, endOfRow: false, valid: false)
         var st = Span<u32>(stack: 1)
-        var unesc = Span<u8>(stack: 256)
         while cur < src.count limit 4096 {
             cur = CSV.nextFieldChecked(src, len: src.count, at: cur, options: options, &f, &st)
             if !f.valid { okOut[0] = 0
                 return cur }
             if hdrNames.count >= options.maxColumns { okOut[0] = 0
                 return cur }
-            if f.quoted {
-                let uLen: usize = CSV.unescape(src, start: f.start, end: f.end, &unesc)
-                hdrNames.appendBytes(unesc[0..uLen])
-            } else {
-                hdrNames.appendBytes(src[f.start..f.end])
-            }
+            if f.quoted { CsvTable.appendUnescaped(src, start: f.start, end: f.end, &hdrNames) }
+            else { hdrNames.appendBytes(src[f.start..f.end]) }
             if f.endOfRow { okOut[0] = 1
                 return cur }
         }
@@ -168,7 +177,6 @@ pub struct CsvTable: Sendable {
         var cur: usize = dataStart
         var f = CsvField(start: 0, end: 0, quoted: false, endOfRow: false, valid: false)
         var st = Span<u32>(stack: 1)
-        var unesc = Span<u8>(stack: 4096)
         var sc = StringColumn(capacity: rowCount)
         for _ in 0..rowCount {
             var c: usize = 0
@@ -177,12 +185,9 @@ pub struct CsvTable: Sendable {
                 cur = CSV.nextFieldChecked(src, len: src.count, at: cur, options: options, &f, &st)
                 if c == targetCol {
                     saw = true
-                    if f.valid && f.quoted {
-                        let uLen: usize = CSV.unescape(src, start: f.start, end: f.end, &unesc)
-                        sc.appendBytes(unesc[0..uLen])
-                    } else if f.valid && !CsvTable.isNullLiteral(src, start: f.start, end: f.end) {
-                        sc.appendBytes(src[f.start..f.end])
-                    } else { sc.appendNull() }
+                    if f.valid && f.quoted { CsvTable.appendUnescaped(src, start: f.start, end: f.end, &sc) }
+                    else if f.valid && !CsvTable.isNullLiteral(src, start: f.start, end: f.end) { sc.appendBytes(src[f.start..f.end]) }
+                    else { sc.appendNull() }
                 }
                 c +%= 1
                 if f.endOfRow || !f.valid { break }

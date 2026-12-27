@@ -79,16 +79,12 @@ const dec = new TextDecoder();
   let bumpPtr = 0;
   let witnessLog = "";
   const mod = await WebAssembly.compile(bytes);
+  const modImports = WebAssembly.Module.imports(mod).map(i => `${i.module}.${i.name}`);
+  if (modImports.includes("env.write")) {
+    throw new Error("F-10 regression: al_playground.wasm must NOT import POSIX env.write! got: " + JSON.stringify(modImports));
+  }
   const instance = await WebAssembly.instantiate(mod, {
     env: {
-      write(_fd, ptr, len) {
-        if (memRef) {
-          const n = Number(len);
-          witnessLog += dec.decode(new Uint8Array(memRef.buffer, ptr, n));
-          return BigInt(n);
-        }
-        return 0n;
-      },
       calloc(nmemb, size) {
         if (!memRef) return 0;
         const need = Number(nmemb) * Number(size);
@@ -104,7 +100,10 @@ const dec = new TextDecoder();
       free(_ptr) {}
     }
   });
-  const { memory, __heap_base, pg_check_verify, pg_lint_source, pg_format_source, pg_compile_wasm, pg_tokenize } = instance.exports;
+  const { memory, __heap_base, pg_check_verify, pg_lint_source, pg_format_source, pg_compile_wasm, pg_expand_hir, pg_vfs_lookup, pg_tokenize } = instance.exports;
+  if (typeof pg_expand_hir !== "function" || typeof pg_vfs_lookup !== "function") {
+    throw new Error("F-09 regression: missing pg_expand_hir or pg_vfs_lookup export!");
+  }
   memRef = memory;
   const base = typeof __heap_base === "number" ? __heap_base : __heap_base.value;
   const srcOff = (base + 15) & ~15;
@@ -306,6 +305,41 @@ spec {
     if (!hasSpan(cls, text)) throw new Error(`Missing pg_tokenize span cls=${cls} text=${JSON.stringify(text)}`);
   }
 
+  // 6. BSOTA-48C F-09 / F-10 / F-11: pg_expand_hir, pg_vfs_lookup, AlVfs stats/result, trailing closure `$0`, >6KB source!
+  {
+    const sHir = enc.encode("proven mod h\npub fun add(_ a: i64, _ b: i64) -> i64 { a +% b }\n");
+    new Uint8Array(memory.buffer).set(sHir, srcOff);
+    const hLen = pg_expand_hir(srcOff, sHir.length, outOff, 32768, outLenOff) >>> 0;
+    if (hLen < 20) throw new Error("F-09 regression: pg_expand_hir returned len=" + hLen);
+    const sVfs = enc.encode("al.std.math.stats");
+    new Uint8Array(memory.buffer).set(sVfs, srcOff);
+    const vLen = pg_vfs_lookup(srcOff, sVfs.length, outOff, 32768, outLenOff) >>> 0;
+    if (vLen < 40 || !dec.decode(new Uint8Array(memory.buffer, outOff, vLen)).includes("struct Stats")) {
+      throw new Error("F-09 regression: pg_vfs_lookup failed len=" + vLen);
+    }
+    const vfsCode = "proven mod vfs_live\nuse al.std.math.stats\nuse al.std.core.result\npub fun main() -> i64 {\n  let o: OutcomeI64 = OutcomeI64.ok(42)\n  Stats.isFinite(3.14) ? o.unwrapOr(0) : 0\n}\n";
+    const vVer = callVerify(vfsCode);
+    if (vVer.fails !== 0) throw new Error("F-09 regression: AlVfs stats/result failed verify: " + JSON.stringify(vVer));
+    const vJit = await runCompiledWasm(vfsCode);
+    if (vJit.mainRc !== 42n) throw new Error("F-09 regression: AlVfs WASM JIT mainRc=" + vJit.mainRc);
+
+    const trCode = "proven mod tr_live\npub fun apply(_ x: i64, _ f: (i64) -> i64) -> i64 { f(x) }\npub fun main() -> i64 { apply(5) { $0 *% 2 } }\n";
+    const trVer = callVerify(trCode);
+    if (trVer.fails !== 0) throw new Error("F-11 regression: trailing closure failed verify: " + JSON.stringify(trVer));
+    const trJit = await runCompiledWasm(trCode);
+    if (trJit.mainRc !== 10n) throw new Error("F-11 regression: trailing closure WASM JIT mainRc=" + trJit.mainRc);
+
+    let bigLines = ["proven mod big_live"];
+    for (let k = 0; k < 220; k++) bigLines.push(`pub fun f${k}(_ x: i64) -> i64 { x +% ${k} }`);
+    bigLines.push("pub fun main() -> i64 { f219(1) }");
+    const bigCode = bigLines.join("\n") + "\n";
+    if (bigCode.length < 6500) throw new Error("Expected >6.5KB source");
+    const bigVer = callVerify(bigCode);
+    if (bigVer.fails !== 0) throw new Error("F-10 regression: >6.5KB source failed verify: " + JSON.stringify(bigVer));
+    const bigJit = await runCompiledWasm(bigCode);
+    if (bigJit.mainRc !== 220n) throw new Error("F-10 regression: >6.5KB WASM JIT mainRc=" + bigJit.mainRc);
+  }
+
   console.log("ALL_8_OF_8_WASM_JIT_NODE_V8_PASS:", JSON.stringify({
     compilerWasmBytes: bytes.length,
     presets: presetReport,
@@ -364,9 +398,13 @@ fi
 "$AL" verify "${DEPS[@]}"
 "$AL" test --sanitize=all "${DEPS[@]}"
 
-# Prefer canonical `al build --emit=obj` (`t864`), falling back cleanly if an older host binary is used.
+# Pure-al wasm32 no-op `@write` stub eliminates stray POSIX `env.write` import (`BSOTA-48C F-10`).
+printf 'proven mod wasm_write_stub\npub fun write(_ fd: i32, _ buf: Str, _ count: u64) -> i64 { count as i64 }\n' > "$DIR/.al_write_stub.al"
 if ! "$AL" build --emit=obj -O2 --target wasm32 "${DEPS[@]}" -o "$DIR/al_playground.o" 2>/dev/null; then
   "$AL" build-obj -O2 --target wasm32 "${DEPS[@]}" -o "$DIR/al_playground.o"
+fi
+if ! "$AL" build --emit=obj -O2 --target wasm32 "$DIR/.al_write_stub.al" -o "$DIR/al_write_stub.o" 2>/dev/null; then
+  "$AL" build-obj -O2 --target wasm32 "$DIR/.al_write_stub.al" -o "$DIR/al_write_stub.o"
 fi
 "$WASM_LD" --no-entry --initial-memory=8388608 --max-memory=33554432 \
   -z stack-size=2097152 --allow-undefined \
@@ -375,9 +413,11 @@ fi
   --export=pg_lint_source \
   --export=pg_format_source \
   --export=pg_compile_wasm \
+  --export=pg_expand_hir \
+  --export=pg_vfs_lookup \
   --export=pg_tokenize \
-  -o "$DIR/al_playground.wasm" "$DIR/al_playground.o"
-rm -f "$DIR/al_playground.o"
+  -o "$DIR/al_playground.wasm" "$DIR/al_playground.o" "$DIR/al_write_stub.o"
+rm -f "$DIR/al_playground.o" "$DIR/al_write_stub.o" "$DIR/.al_write_stub.al"
 base64 < "$DIR/al_playground.wasm" | tr -d '\n' > "$DIR/al_playground.wasm.b64"
 ls -lh "$DIR/al_playground.wasm"
 

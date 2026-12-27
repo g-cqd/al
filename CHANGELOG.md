@@ -4,6 +4,30 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.65.0] — Wave 65: Keystone 2.0 Darwin Systems Platform (`Dir` Root-Safe Cleanup & `getattrlistbulk`, `PeerAuth`/`libxpc`/`SMAppService`, `DarwinSysInfo`, `StatusBarItem`, `[bundle.macos]`/`--sign`, `Plist`) & CI Hardening (`da5bad4d`)
+
+- **Capability-Anchored Root-Safe Filesystem & Bulk Scanning (`std/io/{dir,bulk_scan}.al`):**
+  - Added `Dir.openNoFollow`, component-wise `openBeneathWalk` (eliminating root symlink TOCTOU `CWE-367`/`CWE-59`), `fchflags`, safe `removeTree`, and Darwin `getattrlistbulk(2)` fast directory scanning (`t_keystone_dir_bulk_scan`).
+- **Kernel-Authenticated Darwin IPC, `SMAppService` & Telemetry (`std/platform/darwin/`):**
+  - Added `PeerAuth` (`AuditToken` 32-byte `TASK_AUDIT_TOKEN`, `SecCodeCopyGuestWithAttributes`/`SecCodeCheckValidity`/`SecCodeCopySigningInformation` enforcing `CS_VALID | CS_HARD | CS_KILL | CS_REQUIRE_LV | CS_RUNTIME` + dangerous-entitlement rejection), native `libxpc` (`DarwinGlobalBlock` / `_NSConcreteGlobalBlock` / `_NSConcreteStackBlock` + `linear struct XpcDict`/`XpcConnection: Releasable` with macOS 12+ `xpc_connection_set_peer_code_signing_requirement`), `SMAppService` (`SMService` with `ServiceManagement.framework` provenance checks), and `DarwinSysInfo` (Mach `host_statistics64`, `sysctl`, `libproc` PIDs) (`t_darwin_peer_auth_xpc_sm`).
+- **macOS Desktop UI, Bundle Signing & Plist (`std/ui/`, `std/encoding/plist.al`):**
+  - Added native `StatusBarItem`, `UIApp.wakeMainLoop()`, `[bundle.macos]` helper/LaunchDaemon packaging + `--sign` hardened runtime `codesign` in `al bundle --app`, and Apple XML `Plist` codec (`t_keystone_ui_bundle_sysinfo_plist`).
+- **GitHub Actions CI & Release Matrix Modernization:**
+  - Hardened all 7 workflows (100% 40-char SHA pins, `persist-credentials: false`, explicit `timeout-minutes`, `actionlint` 0 warnings), added `release-linux-arm64`, wired all 5 fast Wave 61–64 gates + `ci-plan/v1` schema parity into `ci.yml`, and updated benchmark baselines to `v0.63.0`.
+
+---
+
+## [0.64.0] — Wave 64: Batch-C HIR + `al inspect expand --hir` / `pg_expand_hir`, `18/18` TV `AegraphOpt` + 8-Way Parity, Live ARM64 Mach-O `SemTpdeEmit`, Alive2 SMT TV Fortress & Compiler Bug Fixes (`72a28111`)
+
+- **Typed HIR Batch-C & Inspection:**
+  - Completed Batch-C typed HIR lowering (`HirDesugar`) with CLI `al inspect expand --hir` and browser playground `pg_expand_hir` (`t_bsota47_hir_batch_c_and_expand`).
+- **8-Way `SemIR v2` Parity, `18/18` TV `AegraphOpt`, Live ARM64 Mach-O `SemTpdeEmit` & Alive2 SMT TV Fortress:**
+  - Expanded `AegraphOpt` to **18/18 TV-certified rules**, shipped live ARM64 Mach-O execution in `SemTpdeEmit` (`t_bsota47_4way_semir_parity`), added Alive2-style SMT refinement translation validation (`t_bsota47_tv_smt_refinement`, `6/6` mandatory + `4/4` CLI `GREEN-DONE`), and added `scripts/test_semir_fuzzgen.sh` (4-way + `AegraphOpt` fuzzing gate, wired into `nightly-fuzz.yml`).
+- **Compiler Fixes (`t_w64_timeout_and_ternary_span_fixes`):**
+  - Moved JIT `--timeout` seconds (`0..65535`) into disjoint `extFlags` bits `16..31` (eliminating `--timeout >= 8000` clobbering bit 27 `--emit-bc` and `subTgt` bits `24..26`), and fixed ternary array-literal lowering (`cond ? [a, b, c] : [d, e, f]`) across `Span<T>`, call args, mixed/nested arms, and `Array<T>` (`340/340` `100.0%` coverage).
+
+---
+
 ## [0.63.0] — Wave 63: Full Canonical `HIR -> SemIR v2 -> 4 Thin Backends`, TV-Certified `AegraphOpt`, Unified Ownership/Effect Graphs & Parser/SemIR Fuzzing Fortresses (`eddcdaa2`)
 
 - **Full Canonical Typed Pipeline (`Source -> AST -> Typed HIR -> SemIR v2 -> 4 Thin Backends`):**

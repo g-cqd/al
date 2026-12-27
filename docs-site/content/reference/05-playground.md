@@ -1,6 +1,6 @@
 ---
 title: "WASM Playground"
-summary: "Run al's real self-hosted compiler, SAT/RUP verifier, linter, formatter, and zero-LLVM TPDE-WASM JIT directly in the browser via Esperluette 0.12.3 & Ampersand."
+summary: "Run al's real self-hosted compiler, typed HIR inspector, SAT/RUP verifier, linter, formatter, and zero-LLVM TPDE-WASM JIT directly in the browser via Esperluette 0.12.4 & Ampersand."
 order: 5
 part: "Interactive"
 ---
@@ -18,6 +18,7 @@ The interactive **al Browser Compiler & Verifier Playground** (`/playground/`) i
   - Segmented `IO.println("... \(x) ...")` interpolation streaming to `env.al_print_{str,i64,f64,f64_fixed}`, `main()`, and inline `test "..."` blocks (`__al_test_N`).
 - **Real-Lexer Syntax Highlighting (`pg_tokenize` + Ampersand `LiveCodeEditor`):** Zero-CDN, CSP-clean live highlighting built natively on Esperluette 0.12.4 (`SiteAsset.wasm` streaming via `WebAssembly.instantiateStreaming`, `StyledPage` typed `AemiCSS`, and Ampersand's `LiveCodeEditor`). Highlighting upgrades seamlessly to `al`'s own `lexTokenize`, `skipLineComment`, and `skipBlockComment` via packed 8-byte UTF-8 spans rendered with zero-`innerHTML` `DocumentFragment` nodes.
 - **Check & Verify (`pg_check_verify`):** Runs `DriverFrontend.checkVerifyReport` (`SemaTable`, `SelfHostCheck`, and `SpecVerifier` SAT/RUP proof engine) with structured `DiagCodes` + `DiagFmt` snippets and `= help:` fix-its.
+- **Typed HIR Inspection (`pg_expand_hir`):** Runs Batch-C typed HIR lowering + `HirPretty` directly in the browser (matching CLI `al inspect expand --hir`).
 - **Lint (`pg_lint_source`):** Runs `DriverFrontend.lintAndFormatSummary` across all **14 active default lint rules (`ruleMask = 16383`, `W0001`–`W0214`)** including `W0214` (`insecure_prng_in_crypto_context`).
 - **Format (`pg_format_source`):** Formats source via `DriverFrontend.formatCanonical` (`AlFormatter`).
 

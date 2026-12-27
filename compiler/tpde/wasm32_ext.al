@@ -239,25 +239,31 @@ pub struct TpdeWasm32Ext {
         TpdeWasm32Ext.setVreg(dst: dst, paramCount: paramCount, &out, &pos)
     }
 
+    private static fun putHexBytes(_ hex: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>)
+    spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
+        var i: usize = 0
+        while i +% 1 < hex.count limit 2048 {
+            let hi: u8 = hex[i] >= 'A' ? (hex[i] -% 'A' +% 10) : (hex[i] -% '0')
+            let lo: u8 = hex[i +% 1] >= 'A' ? (hex[i +% 1] -% 'A' +% 10) : (hex[i +% 1] -% '0')
+            TpdeWasm32Ext.putB((hi << 4) | lo, &out, &pos)
+            i +%= 2
+        }
+    }
+    private static fun pushAsF64From(_ isF32: bool, vreg: u32, paramCount: u32, f64Mask: u32, out: inout Span<u8>, pos: inout Span<usize>)
+    spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
+        if isF32 { TpdeWasm32Ext.pushAsF32(vreg, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
+            TpdeWasm32Ext.putB(0xBB, &out, &pos) }
+        else { TpdeWasm32Ext.pushAsF64(vreg, paramCount: paramCount, f64Mask: f64Mask, &out, &pos) }
+    }
     private static fun emitFrem(isF32: bool, dst: u32, lhs: u32, rhs: u32, paramCount: u32, f64Mask: u32, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
-        // IEEE-754 frem: a - trunc(a / b) * b (f64: 0xA3 div, 0x9D trunc, 0xA2 mul, 0xA1 sub; f32: 0x95, 0x8F, 0x94, 0x93)
-        if isF32 {
-            TpdeWasm32Ext.pushAsF32(lhs, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
-            TpdeWasm32Ext.pushAsF32(lhs, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
-            TpdeWasm32Ext.pushAsF32(rhs, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
-            TpdeWasm32Ext.put2(0x95, 0x8F, &out, &pos)
-            TpdeWasm32Ext.pushAsF32(rhs, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
-            TpdeWasm32Ext.putAll(0x94, 0x93, 0xBC, 0xAD, &out, &pos)
-        } else {
-            TpdeWasm32Ext.pushAsF64(lhs, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
-            TpdeWasm32Ext.pushAsF64(lhs, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
-            TpdeWasm32Ext.pushAsF64(rhs, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
-            TpdeWasm32Ext.put2(0xA3, 0x9D, &out, &pos)
-            TpdeWasm32Ext.pushAsF64(rhs, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
-            TpdeWasm32Ext.putAll(0xA2, 0xA1, 0xBD, 0x01, &out, &pos)
-            pos[0] -%= 1
-        }
+        TpdeWasm32Ext.put2(0x41, 0x00, &out, &pos)
+        TpdeWasm32Ext.pushAsF64From(isF32, vreg: lhs, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
+        TpdeWasm32Ext.putHexBytes(b"3903304100", &out, &pos)
+        TpdeWasm32Ext.pushAsF64From(isF32, vreg: rhs, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
+        TpdeWasm32Ext.putHexBytes(b"39033841004100290330428080808080808080807F833703284100410029033042FFFFFFFFFFFFFFFFFF00833703084100410029033842FFFFFFFFFFFFFFFFFF00833703104100410029030842348837031841004100290310423488370320027C410029031050410029031842FF0F517241002903104280808080808080F8FF005672044041002B033041002B0338A241002B033041002B0338A2A30C010B41002903084100290310580440410029030841002903105104404100290328BF0C020B41002B03300C010B41002903185004404100410029030879420B7D370318410041002903084100290318863703084100420141002903187D370318054100410029030842FFFFFFFFFFFFFF0783428080808080808008843703080B41002903205004404100410029031079420B7D37032041004100290310410029032086370310", &out, &pos)
+        TpdeWasm32Ext.putHexBytes(b"4100420141002903207D370320054100410029031042FFFFFFFFFFFFFF0783428080808080808008843703100B0240034041002903184100290320570D01410029030841002903105A04404100410029030841002903107D37030841002903085004404100290328BF0C040B0B410041002903084201863703084100410029031842017D3703180C000B0B410029030841002903105A04404100410029030841002903107D37030841002903085004404100290328BF0C020B0B4100410029030879420B7D370320410041002903084100290320863703084100410029031841002903207D3703184100290318420055047C4100290328410029031842348684410029030842FFFFFFFFFFFFFF078384BF0541002903284100290308420141002903187D8884BF0B0B", &out, &pos)
+        TpdeWasm32Ext.putHexBytes(isF32 ? b"B6BCAD" : b"BD", &out, &pos)
         TpdeWasm32Ext.setVreg(dst: dst, paramCount: paramCount, &out, &pos)
     }
 

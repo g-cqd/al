@@ -87,7 +87,7 @@ pub struct SemaMeta {
             case 41 { SemaTy.typeSpanI16 }
             case 4 { SemaTy.typeSpanU32 }
             case 6 { SemaTy.typeSpanI32 }
-            case 5 { SemaTy.typeSpanU64 }
+            case 5, 9 { SemaTy.typeSpanU64 }
             case 7 { SemaTy.typeSpanI64 }
             case 8 { SemaTy.typeSpanUsize }
             case 19 { SemaTy.typeSpanF32 }

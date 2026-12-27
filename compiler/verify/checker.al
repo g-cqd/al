@@ -224,7 +224,7 @@ pub struct SelfHostCheck {
     private static fun checkStructMethods(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, structNode: u32, rep: inout Span<u32>,
-        fnNodes: inout Span<u32>, fnIdx: usize
+        fnNodes: inout Span<u32>, fnCap: usize, fnIdx: usize
     ) -> usize {
         let mOffset = AstArena.nodeA(ast, structNode) as usize
         let mCount = AstArena.nodeB(ast, structNode) as usize
@@ -233,9 +233,7 @@ pub struct SelfHostCheck {
         var idx: usize = fnIdx
         let isActor: bool = SelfHostCheck.isActorContainer(src, tokens, ast, syms, symbolCount: symbolCount, structNode: structNode)
         for j in 0..mCount {
-            if mOffset +% j >= extra.count {
-                break
-            }
+            if mOffset +% j >= extra.count { break }
             let m: u32 = extra[mOffset +% j]
             let mk: u32 = AstArena.nodeKind(ast, m)
             if isActor && mk == AstKind.fieldDeclaration && rep.count >= 3 {
@@ -246,9 +244,9 @@ pub struct SelfHostCheck {
                 }
                 SelfHostCheck.checkConstIfNeeded(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, ownerToken: ownerTok, functionNode: m, &rep)
                 SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: m, ownerToken: ownerTok, &rep)
-                if idx < 64 && 64 +% idx < fnNodes.count {
+                if idx < fnCap && fnCap +% idx < fnNodes.count {
                     fnNodes[idx] = m
-                    fnNodes[64 +% idx] = ownerTok
+                    fnNodes[fnCap +% idx] = ownerTok
                     idx +%= 1
                 }
             }
@@ -264,12 +262,8 @@ pub struct SelfHostCheck {
         var inv: u32 = 0
         for ti in 0..tokens.count {
             let tk: u8 = tokenKind(tokens[ti])
-            if tk == 0 {
-                break
-            }
-            if tk == 86 {
-                inv +%= 1
-            }
+            if tk == 0 { break }
+            if tk == 86 { inv +%= 1 }
         }
         inv
     }
@@ -277,49 +271,66 @@ pub struct SelfHostCheck {
     private static fun checkModuleDecl(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, decl: u32, rep: inout Span<u32>,
-        fnNodes: inout Span<u32>, fnIdx: usize
+        fnNodes: inout Span<u32>, fnCap: usize, fnIdx: usize
     ) -> usize {
         let dk: u32 = AstArena.nodeKind(ast, decl)
         if dk == AstKind.funDeclaration {
             SelfHostCheck.checkConstIfNeeded(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, ownerToken: 0xFFFF_FFFF, functionNode: decl, &rep)
             SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: decl, ownerToken: 0xFFFF_FFFF, &rep)
-            if fnIdx < 64 && 64 +% fnIdx < fnNodes.count {
+            if fnIdx < fnCap && fnCap +% fnIdx < fnNodes.count {
                 fnNodes[fnIdx] = decl
-                fnNodes[64 +% fnIdx] = 0xFFFF_FFFF
+                fnNodes[fnCap +% fnIdx] = 0xFFFF_FFFF
                 return fnIdx +% 1
             }
             return fnIdx
         }
         if dk == AstKind.testDeclaration {
             let testErrs: u32 = OwnershipStmts.checkTest(src, tokens, ast, extra, syms, symbolCount: symbolCount, testNode: decl)
-            +% SendableCheck.checkTest(src, tokens, ast, extra, syms, symbolCount: symbolCount, testNode: decl)
-            if testErrs > 0 && rep.count >= 3 {
-                rep[2] = rep[2] +% testErrs
-            }
+                +% SendableCheck.checkTest(src, tokens, ast, extra, syms, symbolCount: symbolCount, testNode: decl)
+            if testErrs > 0 && rep.count >= 3 { rep[2] = rep[2] +% testErrs }
             return fnIdx
         }
         SelfHostCheck.isContainerDecl(dk)
-        ? SelfHostCheck.checkStructMethods(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, structNode: decl, &rep, &fnNodes, fnIdx: fnIdx)
-        : fnIdx
+            ? SelfHostCheck.checkStructMethods(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, structNode: decl, &rep, &fnNodes, fnCap: fnCap, fnIdx: fnIdx)
+            : fnIdx
+    }
+
+    private static fun mapEffSubKind(_ code: u32) -> u32 {
+        if code == 2 { return 2 }
+        (code == 5 || code == 6) ? 105 : 1
     }
 
     private static fun auditModuleEffectsAndCaps(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
-        _ fnNodes: Span<u32>, fnIdx: usize, rep: inout Span<u32>
+        _ fnNodes: Span<u32>, fnCap: usize, fnIdx: usize, rep: inout Span<u32>
     ) {
         var effDiag = Span<u32>(stack: 4)
-        let effErrs: u32 = SemPipeline.auditModuleCallGraphEffectsDiag(src, tokens, ast, fnNodes[0..64], fnNodes[64..128], fnCount: fnIdx, &effDiag)
+        let effErrs: u32 = SemPipeline.auditModuleCallGraphEffectsDiag(src, tokens, ast, fnNodes[0..fnCap], fnNodes[fnCap..(fnCap *% 2)], fnCount: fnIdx, &effDiag)
         if effErrs != 0 && rep.count >= 10 && rep[9] == 0 && (effDiag[1] as usize) < fnIdx {
             rep[8] = AstArena.nodeToken(ast, fnNodes[effDiag[1] as usize])
-            rep[9] = effDiag[0] == 2 ? 2 : 1
+            rep[9] = SelfHostCheck.mapEffSubKind(effDiag[0])
         }
         var capDiag = Span<u32>(stack: 4)
-        let capErrs: u32 = EffectCaps.auditModuleIoCapsAndBudgetsDiag(src, tokens, ast, fnNodes[0..64], fnNodes[64..128], fnCount: fnIdx, &capDiag)
+        let capErrs: u32 = EffectCaps.auditModuleIoCapsAndBudgetsDiag(src, tokens, ast, fnNodes[0..fnCap], fnNodes[fnCap..(fnCap *% 2)], fnCount: fnIdx, &capDiag)
         if capErrs != 0 && rep.count >= 10 && rep[9] == 0 && (capDiag[1] as usize) < fnIdx {
             rep[8] = AstArena.nodeToken(ast, fnNodes[capDiag[1] as usize])
             rep[9] = capDiag[0]
         }
         rep[2] +%= (effErrs != 0 ? 1 : 0) +% capErrs
+    }
+
+    private static fun countModuleFunctions(_ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32) -> usize {
+        var total: usize = 0
+        let dOff = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
+        for i in 0..dCnt {
+            if dOff +% i >= extra.count { break }
+            let dd: u32 = extra[dOff +% i]
+            let ddk: u32 = AstArena.nodeKind(ast, dd)
+            if ddk == AstKind.funDeclaration { total +%= 1 }
+            else if SelfHostCheck.isContainerDecl(ddk) { total +%= AstArena.nodeB(ast, dd) as usize }
+        }
+        total > 512 ? (total +% 16) : 512
     }
 
     /// Semantically checks all declarations in `mod_root`, updating `rep`:
@@ -330,24 +341,20 @@ pub struct SelfHostCheck {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, rep: inout Span<u32>
     ) -> u32 {
-        if rep.count >= 6 {
-            rep[5] = SelfHostCheck.detectPolicy(src, tokens)
-        }
-        if rep.count >= 3 {
-            rep[2] = rep[2] +% SelfHostCheck.countInvalidTokens(tokens)
-        }
-        var fnNodes = Span<u32>(stack: 128)
+        if rep.count >= 6 { rep[5] = SelfHostCheck.detectPolicy(src, tokens) }
+        if rep.count >= 3 { rep[2] = rep[2] +% SelfHostCheck.countInvalidTokens(tokens) }
+        let fnCap: usize = SelfHostCheck.countModuleFunctions(ast, extra, moduleRoot: moduleRoot)
+        var fnNodes = Span<u32>.allocate(count: fnCap *% 2)
+        defer { fnNodes.deallocate() }
         var fnIdx: usize = 0
-        let dOffset = AstArena.nodeA(ast, moduleRoot) as usize
-        let dCount = AstArena.nodeB(ast, moduleRoot) as usize
-        for i in 0..dCount {
-            if dOffset +% i >= extra.count {
-                break
-            }
-            fnIdx = SelfHostCheck.checkModuleDecl(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, decl: extra[dOffset +% i], &rep, &fnNodes, fnIdx: fnIdx)
+        let dOff0 = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt0 = AstArena.nodeB(ast, moduleRoot) as usize
+        for i in 0..dCnt0 {
+            if dOff0 +% i >= extra.count { break }
+            fnIdx = SelfHostCheck.checkModuleDecl(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, decl: extra[dOff0 +% i], &rep, &fnNodes, fnCap: fnCap, fnIdx: fnIdx)
         }
         if fnIdx > 0 && rep.count >= 3 {
-            SelfHostCheck.auditModuleEffectsAndCaps(src, tokens, ast, fnNodes, fnIdx: fnIdx, &rep)
+            SelfHostCheck.auditModuleEffectsAndCaps(src, tokens, ast, fnNodes, fnCap: fnCap, fnIdx: fnIdx, &rep)
         }
         let invErrs: u32 = InvariantVerifier.verifyModuleInvariants(src, tokens, ast, extra, moduleRoot: moduleRoot, &rep)
         let swErrs: u32 = SwitchExhaust.checkModule(src, tokens, ast, extra, syms, symCount: symbolCount, moduleRoot: moduleRoot)

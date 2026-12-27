@@ -69,23 +69,29 @@ pub linear struct Dir: Releasable {
         out[n] = 0
         true
     }
+    private static fun trimTrailingSlashes(_ rel: Span<u8>, lim: usize) -> usize spec { effects no_alloc, no_recursion } {
+        var end: usize = lim <= rel.count ? lim : rel.count
+        while end > 0 && rel[end -% 1] == '/' limit 4096 { end -%= 1 }
+        end
+    }
+    private static fun openStepFd(curFd: i32, _ rel: Span<u8>, lo: usize, hi: usize, isLast: bool, dirF: i32, leafF: i32, mode: u32) -> i32 spec { effects io.fs, no_alloc, no_recursion } {
+        var segBuf = Span<u8>(stack: 256)
+        Dir.copySegmentNul(rel, lo: lo, hi: hi, &segBuf) ? Dir.rawOpenat(curFd, segBuf.ptr, isLast ? leafF : dirF, isLast ? mode : 0) : -1
+    }
     private fun openBeneathWalk(_ rel: Span<u8>, flags: i32, mode: u32) -> i32 spec { effects io.fs, no_alloc, no_recursion } {
+        let end: usize = Dir.trimTrailingSlashes(rel, lim: rel.count)
+        if end == 0 { return -1 }
         var curFd: i32 = self.fd
         var ownCur = false
         var segLo: usize = 0
-        var segBuf = Span<u8>(stack: 256)
-        let dirFlags: i32 = Posix.oRdonly() | Posix.oDirectory() | Posix.oNoFollow() | Posix.oCloexec()
-        let leafFlags: i32 = flags | Posix.oNoFollow() | Posix.oCloexec()
-        for i in 0..(rel.count +% 1) {
-            if i < rel.count && rel[i] != '/' { continue }
+        let dirF: i32 = Posix.oRdonly() | Posix.oDirectory() | Posix.oNoFollow() | Posix.oCloexec()
+        let leafF: i32 = flags | Posix.oNoFollow() | Posix.oCloexec()
+        for i in 0..(end +% 1) {
+            if i < end && rel[i] != '/' { continue }
             if i == segLo { segLo = i +% 1
                 continue }
-            let isLast: bool = i == rel.count
-            if !Dir.copySegmentNul(rel, lo: segLo, hi: i, &segBuf) {
-                if ownCur { let _c: i32 = FS.rawClose(curFd) }
-                return -1
-            }
-            let nextFd: i32 = isLast ? Dir.rawOpenat(curFd, segBuf.ptr, leafFlags, mode) : Dir.rawOpenat(curFd, segBuf.ptr, dirFlags, 0)
+            let isLast: bool = i == end
+            let nextFd: i32 = Dir.openStepFd(curFd: curFd, rel, lo: segLo, hi: i, isLast: isLast, dirF: dirF, leafF: leafF, mode: mode)
             if ownCur { let _c: i32 = FS.rawClose(curFd) }
             if nextFd < 0 || isLast { return nextFd }
             curFd = nextFd
@@ -96,30 +102,25 @@ pub linear struct Dir: Releasable {
         -1
     }
     private fun openBeneathFd(_ rel: Span<u8>, flags: i32, mode: u32) -> i32 spec { effects io.fs, no_alloc, no_recursion } {
-        if rel.count == 0 || rel.count >= 4095 || !Path.isSafeRelative(rel, len: rel.count) { return -1 }
+        let end: usize = Dir.trimTrailingSlashes(rel, lim: rel.count)
+        if end == 0 || end >= 4095 || !Path.isSafeRelative(rel, len: end) { return -1 }
         if Target.os == .linux {
             var fullBuf = Span<u8>(stack: 4096)
-            if !Dir.copySegmentNul(rel, lo: 0, hi: rel.count, &fullBuf) { return -1 }
+            if !Dir.copySegmentNul(rel, lo: 0, hi: end, &fullBuf) { return -1 }
             let r2: i32 = Dir.rawOpenat2Linux(self.fd, fullBuf.ptr, flags: flags, mode: mode)
             if r2 >= 0 || Posix.lastErrno() != 38 { return r2 }
         }
-        self.openBeneathWalk(rel, flags: flags, mode: mode)
+        self.openBeneathWalk(rel[0..end], flags: flags, mode: mode)
     }
-    private fun resolveParentAndLeaf(_ rel: Span<u8>, leafOut: inout Span<u8>, ownFdOut: inout Span<u8>) throws(IOError) -> i32
-    spec { effects io.fs, no_alloc, no_recursion; requires ownFdOut.count >= 1 } {
-        var end: usize = rel.count
-        while end > 0 && rel[end -% 1] == '/' limit 4096 { end -%= 1 }
+    private fun resolveParentAndLeaf(_ rel: Span<u8>, leafOut: inout Span<u8>, ownFdOut: inout Span<u8>) throws(IOError) -> i32 spec { effects io.fs, no_alloc, no_recursion; requires ownFdOut.count >= 1 } {
+        let end: usize = Dir.trimTrailingSlashes(rel, lim: rel.count)
         if end == 0 || end >= 4095 || !Path.isSafeRelative(rel, len: end) { throw .openFailed }
         var lastSlash: usize = end
         for i in 0..end { if rel[i] == '/' { lastSlash = i } }
-        if lastSlash == end {
-            if !Dir.copySegmentNul(rel, lo: 0, hi: end, &leafOut) { throw .openFailed }
+        if lastSlash == end { if !Dir.copySegmentNul(rel, lo: 0, hi: end, &leafOut) { throw .openFailed }
             ownFdOut[0] = 0
-            return self.fd
-        }
-        let leafLo: usize = lastSlash +% 1
-        if !Dir.copySegmentNul(rel, lo: leafLo, hi: end, &leafOut) { throw .openFailed }
-        let pfd: i32 = self.openBeneathFd(rel[0..lastSlash], flags: Posix.oRdonly() | Posix.oDirectory(), mode: 0)
+            return self.fd }
+        let pfd: i32 = Dir.copySegmentNul(rel, lo: lastSlash +% 1, hi: end, &leafOut) ? self.openBeneathFd(rel[0..Dir.trimTrailingSlashes(rel, lim: lastSlash)], flags: Posix.oRdonly() | Posix.oDirectory(), mode: 0) : -1
         if pfd < 0 { throw .openFailed }
         ownFdOut[0] = 1
         pfd

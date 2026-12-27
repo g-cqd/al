@@ -203,11 +203,11 @@ pub struct TpdeX64Enc {
         TpdeX64Enc.emitMovReg(rd: rd, rn: isRem ? 2 : 0, &code, &pos)
     }
 
-    /// Emits variable 64-bit shift (`kind`: `0`=SHL, `1`=SHR, `2`=SAR) via `%cl`, clobbering `rcx`/`r11`.
+    /// Emits variable 64-bit shift (`kind`: `0`=SHL, `1`=SHR, `2`=SAR) via `%cl`, preserving `rm` even when `rm == r11` or `rd == rn`.
     pub static fun emitShift64(kind: u32, rd: u32, rn: u32, rm: u32, code: inout Span<u8>, pos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        let valR: u32 = (rn == 1 || rn == rd) ? 11 : rn
-        if valR == 11 { if !TpdeX64Enc.emitMovReg(rd: 11, rn: rn, &code, &pos) { return false } }
+        let valR: u32 = rn == 1 ? (rm == 11 ? 0 : 11) : rn
+        if rn == 1 && !TpdeX64Enc.emitMovReg(rd: valR, rn: rn, &code, &pos) { return false }
         if !TpdeX64Enc.emitMovReg(rd: 1, rn: rm, &code, &pos) { return false }
         if !TpdeX64Enc.emitMovReg(rd: rd, rn: valR, &code, &pos) { return false }
         let subOp: u32 = kind == 0 ? 4 : (kind == 1 ? 5 : 7)

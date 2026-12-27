@@ -1,9 +1,9 @@
-/// Pure Zero-POSIX Unified Frontend Single-Source-of-Truth (`DriverFrontend`, `BSOTA-46 W61-1`, `t920`).
+/// Pure Zero-POSIX Unified Frontend Single-Source-of-Truth (`DriverFrontend`, `BSOTA-46 W61-1`, `t920`/`t971`).
 ///
 /// Shared identically by CLI `al` (`DriverDerive`), `DriverTpde.compileModuleToWasm`, and the in-browser
 /// WebAssembly compiler (`al_playground_wasm.al`) — ZERO POSIX imports, 100% `wasm32`-clean, C11-seed-safe:
-/// 1. Complete 15-synthesizer pre-AST expansion (`expandEligibleInPool` / `expandAll`).
-/// 2. Canonical 14-rule `al lint` (`ruleMask = 16383`, `W0001`–`W0214`) via `DiagCodes`.
+/// 1. Complete 15-synthesizer pre-AST expansion (`expandEligibleInPool` / `expandAll`) + trailing `$0` closure sugar.
+/// 2. Canonical 14-rule `al lint` (`ruleMask = 16383`, `W0001`–`W0214`) with dynamic >2 KiB token sizing.
 /// 3. Single-module `checkVerifyReport` with exact `E0101`/`E0102`/`E0301`/`E0201` codes & `DiagFmt` snippets.
 /// 4. Zero-LLVM `compileSingleToWasm` (`expandAll` -> `lex` -> `parse` -> `sema` -> `LlvmBinEmit` -> `TpdeWasm32Enc`).
 proven mod compiler.driver.al_frontend
@@ -51,25 +51,120 @@ pub struct DriverFrontend {
             DriverFrontend.putB(buf[n], &pos, &out) }
     }
 
+    private static fun isIdentByte(_ b: u8) -> bool spec { effects no_alloc, no_recursion } {
+        (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
+    }
+    private static fun blockHasDollarArg(_ src: Span<u8>, from bracePos: usize, outEnd: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires outEnd.count >= 1 } {
+        var depth: u32 = 0
+        var hasDollar = false
+        var i: usize = bracePos
+        while i < src.count limit 65_536 {
+            let b: u8 = src[i]
+            if b == '{' { depth +%= 1 }
+            else if b == '}' {
+                if depth <= 1 { outEnd[0] = i
+                    return hasDollar }
+                depth -%= 1
+            } else if b == '$' && i +% 1 < src.count && src[i +% 1] >= '0' && src[i +% 1] <= '9' { hasDollar = true }
+            i +%= 1
+        }
+        false
+    }
+    private static fun prevNonWsIsEmptyParen(_ out: Span<u8>, len: usize) -> bool spec { effects no_alloc, no_recursion } {
+        var k: usize = len
+        while k > 0 limit 64 {
+            k -%= 1
+            let c: u8 = out[k]
+            if c != ' ' && c != '\t' { return c == '(' }
+        }
+        false
+    }
+    private static fun skipWsHoriz(_ src: Span<u8>, from i0: usize) -> usize spec { effects no_alloc, no_recursion } {
+        var j: usize = i0
+        while j < src.count && (src[j] == ' ' || src[j] == '\t') limit 256 { j +%= 1 }
+        j
+    }
+
+    private static fun copyQuotedLit(_ src: Span<u8>, from i0: usize, pos: inout Span<usize>, out: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        var i: usize = i0
+        DriverFrontend.putB(src[i], &pos, &out)
+        i +%= 1
+        while i < src.count limit 65_536 {
+            let c: u8 = src[i]
+            DriverFrontend.putB(c, &pos, &out)
+            i +%= 1
+            if c == '\\' && i < src.count { DriverFrontend.putB(src[i], &pos, &out)
+                i +%= 1 }
+            else if c == '"' { break }
+        }
+        i
+    }
+
+    /// Rewrites trailing shorthand closures `callee(args) { ... $0 ... }` into `callee(args, { ... $0 ... })`
+    /// so `ExprSugarSynth` expands them identically to inline closures (`F-11`).
+    private static fun rewriteTrailingClosures(_ src: Span<u8>, out: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var hasDollar = false
+        for i in 0..src.count { if src[i] == '$' { hasDollar = true
+            break } }
+        if !hasDollar { return 0 }
+        var pos = Span<usize>(stack: 1)
+        var bEnd = Span<usize>(stack: 1)
+        var changed = false
+        var i: usize = 0
+        while i < src.count limit 262_144 {
+            let b: u8 = src[i]
+            if b == '"' { i = DriverFrontend.copyQuotedLit(src, from: i, &pos, &out)
+                continue }
+            if b == ')' {
+                let nb: usize = DriverFrontend.skipWsHoriz(src, from: i +% 1)
+                if nb < src.count && src[nb] == '{' && DriverFrontend.blockHasDollarArg(src, from: nb, &bEnd) {
+                    if !DriverFrontend.prevNonWsIsEmptyParen(out, len: pos[0]) { DriverFrontend.putS(b", ", &pos, &out) }
+                    for k in nb..(bEnd[0] +% 1) { DriverFrontend.putB(src[k], &pos, &out) }
+                    DriverFrontend.putB(')', &pos, &out)
+                    changed = true
+                    i = bEnd[0] +% 1
+                    continue
+                }
+            }
+            DriverFrontend.putB(b, &pos, &out)
+            i +%= 1
+        }
+        changed ? pos[0] : 0
+    }
+
+    private static fun copyOut(_ src: Span<u8>, off: usize, len: usize, out: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        if len == 0 || off +% len > src.count || len > out.count { return 0 }
+        for i in 0..len { out[i] = src[off +% i] }
+        len
+    }
+
     /// Runs the COMPLETE 15-synthesizer pre-AST expansion chain (`DriverDerive.expandEligibleInPool`) on a single module `rawSrc` into `out` (`0` = unchanged or error).
     pub static fun expandAll(_ rawSrc: Span<u8>, out: inout Span<u8>) -> usize {
-        if rawSrc.count == 0 || DriverDerive.scanFileFlags(modeCode: 6, rawSrc, off: 0, len: rawSrc.count) == 0 { return 0 }
-        var pool = Span<u8>.allocate(count: rawSrc.count *% 8 +% 131_072)
-        for i in 0..rawSrc.count { pool[i] = rawSrc[i] }
+        if rawSrc.count == 0 { return 0 }
+        var trBuf = Span<u8>.allocate(count: rawSrc.count +% 256)
+        defer { trBuf.deallocate() }
+        let trLen: usize = DriverFrontend.rewriteTrailingClosures(rawSrc, &trBuf)
+        let effSrc: Span<u8> = trLen > 0 ? trBuf[0..trLen] : rawSrc
+        if DriverDerive.scanFileFlags(modeCode: 6, effSrc, off: 0, len: effSrc.count) == 0 {
+            return DriverFrontend.copyOut(effSrc, off: 0, len: trLen, &out)
+        }
+        var pool = Span<u8>.allocate(count: effSrc.count *% 8 +% 131_072)
+        defer { pool.deallocate() }
+        for i in 0..effSrc.count { pool[i] = effSrc[i] }
         var meta = Span<u32>(stack: 4)
-        meta[1] = rawSrc.count as u32
+        meta[1] = effSrc.count as u32
         var order = Span<u32>(stack: 2)
         var errOut = Span<u32>(stack: 4)
         let ok: bool = DriverDerive.expandEligibleInPool(modeCode: 6, fileCount: 1, order, &pool, &meta, &errOut)
-        let sOff = meta[0] as usize
-        let sLen = meta[1] as usize
-        var written: usize = 0
-        if ok && sOff != 0 && sLen > 0 && sLen <= out.count {
-            for i in 0..sLen { out[i] = pool[sOff +% i] }
-            written = sLen
+        if ok && meta[0] != 0 {
+            let n: usize = DriverFrontend.copyOut(pool, off: meta[0] as usize, len: meta[1] as usize, &out)
+            if n > 0 { return n }
         }
-        pool.deallocate()
-        written
+        DriverFrontend.copyOut(effSrc, off: 0, len: trLen, &out)
     }
 
     private static fun lintRuleName(_ bit: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
@@ -82,12 +177,7 @@ pub struct DriverFrontend {
         }
     }
 
-    /// Formats canonical 14-rule (`ruleMask = 16383`, `W0001`–`W0214`) lint summary into `out` and returns `(violationCount << 16) | outBytes`.
-    pub static fun lintAndFormatSummary(_ src: Span<u8>, out: inout Span<u8>) -> u32 {
-        var toks = Span<u64>(stack: 2048)
-        var scr = Span<u8>(stack: 32)
-        let tn: usize = lexTokenize(src, &toks, &scr)
-        let mask: u64 = SelfHostLinter.lintModule(src, toks[0..tn]) & DriverFrontend.defaultLintMask
+    private static fun formatLintMask(_ mask: u64, out: inout Span<u8>) -> u32 {
         var pos = Span<usize>(stack: 1)
         if mask == 0 {
             DriverFrontend.putS(b"al lint: 0 violations (all 14 rules pass)\n", &pos, &out)
@@ -110,6 +200,20 @@ pub struct DriverFrontend {
         DriverFrontend.putS(DiagCodes.lintHelp(mask as u32), &pos, &out)
         DriverFrontend.putB('\n', &pos, &out)
         ((cnt & 0xFFFF) << 16) | ((pos[0] as u32) & 0xFFFF)
+    }
+
+    /// Formats canonical 14-rule (`ruleMask = 16383`, `W0001`–`W0214`) lint summary into `out` and returns `(violationCount << 16) | outBytes`.
+    pub static fun lintAndFormatSummary(_ src: Span<u8>, out: inout Span<u8>) -> u32 {
+        var scr = Span<u8>(stack: 32)
+        if src.count <= 2048 {
+            var toks = Span<u64>(stack: 2048)
+            let tn: usize = lexTokenize(src, &toks, &scr)
+            return DriverFrontend.formatLintMask(SelfHostLinter.lintModule(src, toks[0..tn]) & DriverFrontend.defaultLintMask, &out)
+        }
+        var hToks = Span<u64>.allocate(count: src.count +% 256)
+        defer { hToks.deallocate() }
+        let tn: usize = lexTokenize(src, &hToks, &scr)
+        DriverFrontend.formatLintMask(SelfHostLinter.lintModule(src, hToks[0..tn]) & DriverFrontend.defaultLintMask, &out)
     }
 
     private static fun subcodeKind(_ sub: u32) -> u32 spec { effects no_alloc, no_recursion } {
@@ -179,19 +283,10 @@ pub struct DriverFrontend {
         }
     }
 
-    /// Runs the full canonical frontend (`expandAll` -> `lex` -> `parse` -> `sema` -> `verifyModule2` + 14-rule `lint`)
-    /// with structured `DiagCodes`/`DiagFmt` diagnostics. Returns `(errCount << 16) | outBytes`.
-    pub static fun checkVerifyReport(_ rawSrc: Span<u8>, out: inout Span<u8>, work: inout Span<u64>) -> u32 {
+    private static fun checkVerifyWithBufs(_ rawSrc: Span<u8>, _ src: Span<u8>, toks: inout Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, out: inout Span<u8>, work: inout Span<u64>) -> u32 {
         var pos = Span<usize>(stack: 1)
-        var expBuf = Span<u8>.allocate(count: 65_536)
-        defer { expBuf.deallocate() }
-        let eLen: usize = DriverFrontend.expandAll(rawSrc, &expBuf)
-        let src: Span<u8> = eLen > 0 ? expBuf[0..eLen] : rawSrc
-        var toks = Span<u64>(stack: 2048)
         var scr = Span<u8>(stack: 32)
         let tn: usize = lexTokenize(src, &toks, &scr)
-        var ast = Span<u32>(stack: 4096)
-        var extra = Span<u32>(stack: 2048)
         var st = Span<u32>(stack: 12)
         let root: u32 = AstModParser.parseModule(src, toks[0..tn], &ast, &extra, &st)
         if st[3] != 0 {
@@ -217,6 +312,29 @@ pub struct DriverFrontend {
         ((errs & 0xFFFF) << 16) | ((pos[0] as u32) & 0xFFFF)
     }
 
+    /// Runs the full canonical frontend (`expandAll` -> `lex` -> `parse` -> `sema` -> `verifyModule2` + 14-rule `lint`)
+    /// with dynamic >2 KiB token/AST allocation and structured `DiagCodes`/`DiagFmt` diagnostics.
+    pub static fun checkVerifyReport(_ rawSrc: Span<u8>, out: inout Span<u8>, work: inout Span<u64>) -> u32 {
+        var expBuf = Span<u8>.allocate(count: rawSrc.count *% 4 +% 65_536)
+        defer { expBuf.deallocate() }
+        let eLen: usize = DriverFrontend.expandAll(rawSrc, &expBuf)
+        let src: Span<u8> = eLen > 0 ? expBuf[0..eLen] : rawSrc
+        if src.count <= 2048 {
+            var toks = Span<u64>(stack: 2048)
+            var ast = Span<u32>(stack: 4096)
+            var extra = Span<u32>(stack: 2048)
+            return DriverFrontend.checkVerifyWithBufs(rawSrc, src, &toks, &ast, &extra, &out, &work)
+        }
+        let tokCap: usize = src.count +% 256
+        var toks = Span<u64>.allocate(count: tokCap)
+        defer { toks.deallocate() }
+        var ast = Span<u32>.allocate(count: tokCap *% 4)
+        defer { ast.deallocate() }
+        var extra = Span<u32>.allocate(count: tokCap *% 2)
+        defer { extra.deallocate() }
+        DriverFrontend.checkVerifyWithBufs(rawSrc, src, &toks, &ast, &extra, &out, &work)
+    }
+
     /// Formats `src` via canonical `AlFormatter` using `defaultLintMask` (`16383`).
     pub static fun formatCanonical(_ src: Span<u8>, out: inout Span<u8>) -> u32 {
         var cfg = Span<u32>(stack: 16)
@@ -233,23 +351,14 @@ pub struct DriverFrontend {
         AlFormatter.formatSource(src, &out, cfg) as u32
     }
 
-    /// Compiles a single `al` module directly to a standalone WebAssembly 1.0 `.wasm` binary with ZERO LLVM & ZERO POSIX!
-    pub static fun compileSingleToWasm(_ rawSrc: Span<u8>, outWasm: inout Span<u8>, work: inout Span<u64>) -> usize {
-        if work.count < 12_288 { return 0 }
-        var expBuf = Span<u8>.allocate(count: 65_536)
-        defer { expBuf.deallocate() }
-        let eLen: usize = DriverFrontend.expandAll(rawSrc, &expBuf)
-        let src: Span<u8> = eLen > 0 ? expBuf[0..eLen] : rawSrc
-        var toks = Span<u64>(stack: 2048)
+    private static fun compileWasmWithBufs(_ src: Span<u8>, toks: inout Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, outWasm: inout Span<u8>, work: inout Span<u64>) -> usize {
         var scr = Span<u8>(stack: 32)
         let tn: usize = lexTokenize(src, &toks, &scr)
-        var ast = Span<u32>(stack: 4096)
-        var extra = Span<u32>(stack: 2048)
         var st = Span<u32>(stack: 12)
         let root: u32 = AstModParser.parseModule(src, toks[0..tn], &ast, &extra, &st)
         if st[3] != 0 { return 0 }
         var syms: Span<u64> = work[0..4096]
-        var bin: Span<u64> = work[4096..12_288]
+        var bin: Span<u64> = work[4096..work.count]
         for i in 0..4096 { syms[i] = 0 }
         var symSt = Span<u32>(stack: 4)
         SemaTable.preRegisterModuleTypes(src, toks[0..tn], ast, extra, moduleRoot: root, fileIdentifier: 0, &syms, &symSt)
@@ -258,6 +367,29 @@ pub struct DriverFrontend {
         bcur[7] = 1
         let wCnt: usize = LlvmBinEmit.emitModuleBinary(src, toks[0..tn], ast, extra, syms, symbolCount: sc, moduleRoot: root, &bin, &bcur)
         wCnt > 0 ? TpdeWasm32Enc.emitBinStream(src, toks[0..tn], bin, wCnt: wCnt, &outWasm) : 0
+    }
+
+    /// Compiles a single `al` module directly to a standalone WebAssembly 1.0 `.wasm` binary with ZERO LLVM & ZERO POSIX!
+    pub static fun compileSingleToWasm(_ rawSrc: Span<u8>, outWasm: inout Span<u8>, work: inout Span<u64>) -> usize {
+        if work.count < 12_288 { return 0 }
+        var expBuf = Span<u8>.allocate(count: rawSrc.count *% 4 +% 65_536)
+        defer { expBuf.deallocate() }
+        let eLen: usize = DriverFrontend.expandAll(rawSrc, &expBuf)
+        let src: Span<u8> = eLen > 0 ? expBuf[0..eLen] : rawSrc
+        if src.count <= 2048 {
+            var toks = Span<u64>(stack: 2048)
+            var ast = Span<u32>(stack: 4096)
+            var extra = Span<u32>(stack: 2048)
+            return DriverFrontend.compileWasmWithBufs(src, &toks, &ast, &extra, &outWasm, &work)
+        }
+        let tokCap: usize = src.count +% 256
+        var toks = Span<u64>.allocate(count: tokCap)
+        defer { toks.deallocate() }
+        var ast = Span<u32>.allocate(count: tokCap *% 4)
+        defer { ast.deallocate() }
+        var extra = Span<u32>.allocate(count: tokCap *% 2)
+        defer { extra.deallocate() }
+        DriverFrontend.compileWasmWithBufs(src, &toks, &ast, &extra, &outWasm, &work)
     }
 
     private static fun lowerVerifyPrintHir(
@@ -275,10 +407,7 @@ pub struct DriverFrontend {
         var hirSt = Span<u32>(stack: 4)
         var typeCnt = Span<u32>(stack: 1)
         var defCnt = Span<u32>(stack: 1)
-        let _rootHir: u32 = AstToHir.lowerModule(
-            src, toks[0..tn], ast, astExtra, modNode: modAst,
-            &hirNodes, &hirExtra, &hirSt, &typeTable, &typeCnt, &defs, &defCnt
-        )
+        let _rootHir: u32 = AstToHir.lowerModule(src, toks[0..tn], ast, astExtra, modNode: modAst, &hirNodes, &hirExtra, &hirSt, &typeTable, &typeCnt, &defs, &defCnt)
         var diag = Span<u32>(stack: 2)
         let err: u32 = HirVerifier.verifyArena(hirNodes, hirExtra, hirSt, typeCount: typeCnt[0], srcLen: src.count, &diag)
         err == HirVerifier.diagOk ? HirPretty.printArena(hirNodes, hirSt, src, &out) : 0
@@ -296,9 +425,7 @@ pub struct DriverFrontend {
             var hirExtra = Span<u32>(stack: 1024)
             var typeTable = Span<u64>(stack: 128)
             var defs = Span<u32>(stack: 512)
-            return DriverFrontend.lowerVerifyPrintHir(
-                rawSrc, &toks, &ast, &astExtra, &hirNodes, &hirExtra, &typeTable, &defs, &out
-            )
+            return DriverFrontend.lowerVerifyPrintHir(rawSrc, &toks, &ast, &astExtra, &hirNodes, &hirExtra, &typeTable, &defs, &out)
         }
         let tokCap: usize = rawSrc.count +% 256
         var toks = Span<u64>.allocate(count: tokCap)
@@ -315,8 +442,6 @@ pub struct DriverFrontend {
         defer { typeTable.deallocate() }
         var defs = Span<u32>.allocate(count: tokCap *% 4)
         defer { defs.deallocate() }
-        DriverFrontend.lowerVerifyPrintHir(
-            rawSrc, &toks, &ast, &astExtra, &hirNodes, &hirExtra, &typeTable, &defs, &out
-        )
+        DriverFrontend.lowerVerifyPrintHir(rawSrc, &toks, &ast, &astExtra, &hirNodes, &hirExtra, &typeTable, &defs, &out)
     }
 }

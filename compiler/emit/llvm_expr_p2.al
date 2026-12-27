@@ -57,26 +57,27 @@ pub struct LlvmExprP2 {
             return 0xFFFF_FFFF
         }
         let recvN: u32 = AstArena.nodeA(ast, callee)
-        if AstArena.nodeKind(ast, recvN) == AstKind.call {
-            let co: u32 = LlvmExprP2.resolveChainedCallOwner(src, tokens, ast, syms, lvars, bst, recvN: recvN, depth: depth)
+        let effRecvN: u32 = (AstArena.nodeKind(ast, recvN) == AstKind.intLiteral && AstArena.nodeAux(ast, recvN) == 5) ? AstArena.nodeA(ast, recvN) : recvN
+        if AstArena.nodeKind(ast, effRecvN) == AstKind.call {
+            let co: u32 = LlvmExprP2.resolveChainedCallOwner(src, tokens, ast, syms, lvars, bst, recvN: effRecvN, depth: depth)
             if co != 0xFFFF_FFFF {
                 return co
             }
         }
-        let btok: u32 = AstArena.nodeToken(ast, recvN)
-        if LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: recvN, nameToken: btok) {
+        let btok: u32 = AstArena.nodeToken(ast, effRecvN)
+        if LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: effRecvN, nameToken: btok) {
             return LlvmExprP1.resolveSelfType(src, tokens, bst, tok: btok)
         }
-        let eo: u32 = LlvmExprP2.resolveEnumCaseRecvOwner(src, tokens, ast, syms, bst, recvN: recvN)
+        let eo: u32 = LlvmExprP2.resolveEnumCaseRecvOwner(src, tokens, ast, syms, bst, recvN: effRecvN)
         if eo != 0xFFFF_FFFF {
             return eo
         }
-        let lo: u32 = AstArena.nodeKind(ast, recvN) == AstKind.ident ? LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst) : 0xFFFF_FFFF
+        let lo: u32 = AstArena.nodeKind(ast, effRecvN) == AstKind.ident ? LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst) : 0xFFFF_FFFF
         if lo != 0xFFFF_FFFF {
             return lo
         }
-        let co2: u32 = LlvmExprP2.resolveConstRecvOwner(src, tokens, ast, syms, bst, recvN: recvN)
-        co2 != 0xFFFF_FFFF ? co2 : LlvmExprP2.resolveFieldRecvOwner(src, tokens, ast, syms, lvars, bst, recvN: recvN)
+        let co2: u32 = LlvmExprP2.resolveConstRecvOwner(src, tokens, ast, syms, bst, recvN: effRecvN)
+        co2 != 0xFFFF_FFFF ? co2 : LlvmExprP2.resolveFieldRecvOwner(src, tokens, ast, syms, lvars, bst, recvN: effRecvN)
     }
     /// Resolves `Enum.case.method()` or instance/static member call receivers to their owning type token.
     pub static fun resolveCallOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, callee: u32) -> u32 { LlvmExprP2.resolveCallOwnerDepth(src, tokens, ast, syms, lvars, bst, callee: callee, depth: 0) }
@@ -100,12 +101,12 @@ pub struct LlvmExprP2 {
         for _ in 0..8 {
             if cur == 0 { break }
             let k: u32 = AstArena.nodeKind(ast, cur)
-            if k == AstKind.tryExpression || (k == AstKind.unary && (AstArena.nodeAux(ast, cur) == 99 || AstArena.nodeAux(ast, cur) == 98)) { cur = AstArena.nodeA(ast, cur) }
+            let a: u32 = AstArena.nodeAux(ast, cur)
+            if k == AstKind.tryExpression || (k == AstKind.unary && (a == 99 || a == 98)) || (k == AstKind.intLiteral && a == 5) { cur = AstArena.nodeA(ast, cur) }
             else { break }
         }
         cur
     }
-
     /// Infers the owning struct token of an arbitrary expression (`ident`, `member`, `call`, `binary`, or `ternary`).
     pub static fun inferStructOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, exprNode: u32, depth: u32) -> u32 {
         let cur: u32 = LlvmExprP2.unwrapTryOrParen(ast, exprNode: exprNode)
@@ -123,7 +124,6 @@ pub struct LlvmExprP2 {
         }
         0xFFFF_FFFF
     }
-
     /// Resolves the LLVM return type for a struct binary operator symbol `h` (compact `%al_obj1..4` when eligible).
     pub static fun structOpReturnType(_ syms: Span<u64>, symCount: u32, h: u64, opCode: u32) -> LlvmTy {
         let symIdx: u32 = SemaTable.lookup(syms, symbolCount: symCount, h)
@@ -133,7 +133,6 @@ pub struct LlvmExprP2 {
         }
         opCode <= 2 ? LlvmTy.i1 : LlvmTy.userObject
     }
-
     /// Coerces a scalar operand to `ownerToken` via its `ExpressibleBy*Literal` constructor when available.
     pub static fun coerceStructOperand(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>,
@@ -166,12 +165,10 @@ pub struct LlvmExprP2 {
         let cRetId: u32 = SemaTable.compactObjTyByPrefix(syms, symCount: bst[25], ownerPrefHash: SemaTable.ownerPrefixHash(src, tokens, ownerToken: ownerToken))
         LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ownerToken, nameToken: tokOut[0], ar, at, argc: 1, returnType: LlvmTy.fromIdentifier(cRetId)))
     }
-
     private static fun coerceOpRecv(_ syms: Span<u64>, opH: u64, _ val: LlvmVal, ir: inout Span<u64>, bstMut: inout Span<u32>) -> LlvmVal {
         let s: u32 = SemaTable.lookup(syms, symbolCount: bstMut[25], opH)
         (s != 0xFFFF_FFFF && LlvmTy.fromSema(SemaTable.symbolParameterType(syms, s, 0)).id == 6) ? LlvmObjOps.ensureObjPtr(val, &ir, &bstMut) : val
     }
-
     private static fun tryLowerStructBinaryByPrefix(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
         node: u32, l: LlvmVal, r: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
@@ -188,7 +185,6 @@ pub struct LlvmExprP2 {
         LlvmEmitErr.record(&bst, code: LlvmEmitErr.missingStructOp(), tok: AstArena.nodeToken(ast, node))
         LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 0)
     }
-
     /// Lowers a struct operator binary expression (`==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`, `*`, `/`).
     pub static fun lowerStructBinary(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
@@ -229,7 +225,6 @@ pub struct LlvmExprP2 {
         }
         LlvmBuilder.binop(&ir, &bst, LlvmOp.bitXor, LlvmBuilder.coerce(&ir, &bst, res, to: LlvmTy.i1), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 1))
     }
-
     /// Returns `true` when `node` is the identifier `nil` or synthetic `nil` (`intLiteral`, `aux == 4`).
     pub static fun isNilIdentNode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> bool {
         if node == 0 { return false }
@@ -238,7 +233,6 @@ pub struct LlvmExprP2 {
         let ti = k == AstKind.ident ? (AstArena.nodeToken(ast, node) as usize) : tokens.count
         ti < tokens.count && AstArena.tokenMatches(src, tokens[ti], b"nil")
     }
-
     /// Lowers `opt == nil` and `opt != nil` comparisons via word-0 tag inspection.
     pub static fun lowerOptionalNilCmp(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
@@ -254,11 +248,17 @@ pub struct LlvmExprP2 {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType)
         }
         let optSide: LlvmVal = lNil ? r : l
+        let optNode: u32 = lNil ? rhsNode : lhsNode
+        if op == 49 && bst.count >= 229 {
+            bst[225] = optNode
+            bst[226] = optSide.reg
+            bst[227] = optSide.ty.id
+            bst[228] = 1
+        }
         let tag: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optSide, fieldIndex: 0, fieldType: LlvmTy.i64)
         let cmpOp: LlvmOp = op == 48 ? LlvmOp.icmpEquals : LlvmOp.icmpNotEquals
         LlvmBuilder.icmp(&ir, &bst, cmpOp, tag, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0))
     }
-
     /// Lowers aggregate binary expressions, checking optional `nil` comparisons before struct operators.
     pub static fun lowerAggregateBinary(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
@@ -273,7 +273,6 @@ pub struct LlvmExprP2 {
         }
         LlvmExprP2.lowerStructBinary(src, tokens, ast, extra, syms, lvars, node: node, l: l, r: r, &ir, &bst, &cpool)
     }
-
     /// Resolves a scoped constant or function reference for `(ownerToken, nameToken)`.
     pub static fun lowerScopedConstOrFn(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symbolCount: u32,
@@ -291,7 +290,6 @@ pub struct LlvmExprP2 {
         }
         LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
-
     /// Lowers an identifier atom (implicit enum, `nil`, local variable, `async let` join, constant, or function ref).
     pub static fun lowerIdent(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>,
@@ -329,7 +327,6 @@ pub struct LlvmExprP2 {
         LlvmEmitErr.record(&bst, code: LlvmEmitErr.unboundIdent(), tok: tok)
         LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0)
     }
-
     /// Lowers numeric literals, synthetic `nil` (`aux == 4`), and empty no-op closure literals (`aux == 2`).
     pub static fun lowerNumOrNoopLit(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>
@@ -337,6 +334,9 @@ pub struct LlvmExprP2 {
         let laux: u32 = AstArena.nodeAux(ast, node)
         if laux == Wire.unsupportedExpressionAux {
             LlvmEmitErr.record(&bst, code: LlvmEmitErr.unsupportedExpr(), tok: AstArena.nodeToken(ast, node))
+        }
+        if laux == 5 && bst.count >= 229 && bst[228] != 0 && bst[225] == AstArena.nodeA(ast, node) {
+            return LlvmVal(reg: bst[226], ty: LlvmTy.fromIdentifier(bst[227]))
         }
         if laux == 4 {
             return LlvmObjOps.objectZero(&ir, &bst)
@@ -349,17 +349,14 @@ pub struct LlvmExprP2 {
         }
         LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, LlvmExprP1.parseInt(src, tokens, AstArena.nodeToken(ast, node)))
     }
-
     /// Returns `true` when `symbolIndex`'s receiver parameter (slot 0) is passed by pointer.
     pub static fun isMemberReceiverPtr(_ syms: Span<u64>, symbolIndex: u32) -> bool {
         symbolIndex != 0xFFFF_FFFF && LlvmTy.fromSema(SemaTable.symbolParameterType(syms, symbolIndex, 0)).id == 6
     }
-
     /// Delegates `Atomic<T>` synthetic token mapping to `LlvmSynthTok`.
     pub static fun synthAtomicMethodToken(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
         LlvmSynthTok.synthAtomicMethodToken(src, tokens, nameToken: nameToken)
     }
-
     /// Delegates `Simd4<f32>` synthetic token mapping to `LlvmSynthTok`.
     pub static fun synthSimd4F32Token(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
         LlvmSynthTok.synthSimd4F32Token(src, tokens, nameToken: nameToken)

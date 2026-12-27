@@ -86,9 +86,15 @@ pub struct SemaQuery {
     }
 
     /// Returns the 16-bit non-trailing default-parameter bitmask (`0` when all defaults are trailing).
+    /// Masks out unrelated high-word function flags (`symMutatingSelfBit`..`symPodEqHashBit` in bits 52..63;
+    /// non-trailing defaults only set bits for parameters `0..paramCount-1`, and `symRegThrowsBit == 57` must NEVER pollute it!).
     pub static fun symbolNonTrailingDefaultMask(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
         let wordIdx: usize = ((symbolIndex as usize) *% 10) +% 9
-        wordIdx < syms.count ? (((syms[wordIdx] >> 48) & 0xFFFF) as u32) : 0
+        if wordIdx >= syms.count { return 0 }
+        let pCnt: u32 = SemaDefaults.symbolParameterCount(syms, symbolIndex)
+        let raw: u64 = (syms[wordIdx] >> 48) & 0xFFFF
+        let safeBits: u64 = pCnt < 16 ? (((1 as u64) << pCnt) -% 1) : 0xFFFF
+        (raw & safeBits) as u32
     }
 
     /// Returns the flattened word width of a struct field (`1` default).

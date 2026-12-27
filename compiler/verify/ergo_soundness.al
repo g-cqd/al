@@ -1,20 +1,6 @@
-/// Wave 60 (`BSOTA-45`, `t914`) Verifier & Ownership Soundness Helpers (`proven mod`, C11-seed-safe).
-///
-/// Covers all 4 ergonomic soundness pillars without bloating `ownership_stmts.al` / `checker_walk.al` / `spec_verify.al`:
-/// 1. **Labeled Loops (`label: for ...` / `break label` / `continue label`):** Tracks nested loop label hashes,
-///    binding floors, and defer depths in `state[42..64]` so `break outer` / `continue outer` runs inner defers and
-///    rejects unconsumed non-`Releasable` `linear` handles (`E0102`) across ALL exited nested loop scopes.
-/// 2. **`if case` / `catch .variant` / `try?` / `a?.b`:** Extracts pattern bindings cleanly (`let e` inside
-///    `if case .err(let e) = r` and `catch .err(let e)`), detects `try?` (`try` followed by `?`) so live
-///    non-`Releasable` linear handles cannot silently leak on the error->`nil` path, and skips spurious diagnostics
-///    on `?.` optional chaining.
-/// 3. **Non-Escaping Implicit Stack-Capture Soundness (`BSOTA-45` Decision #6):** Rejects returning an
-///    escaping capturing closure (`return { ... outerVar ... }` or tail capturing closure) and rejects mutating a
-///    captured `var` inside a capturing closure in `proven mod` / `effects no_alloc` while allowing read-only
-///    non-escaping stack captures cleanly.
-/// 4. **`switch` Range Patterns (`case 0..10` / `case 0..=10`):** Narrows the scrutinee interval inside `SpecVerifier`
-///    for range arms (`lo <= x < hi` / `lo <= x <= hi`) and constant arms (`x == c`) so range-based `switch` proofs
-///    verify soundly.
+/// Wave 60+66 (`BSOTA-45`/`BSOTA-48B`) Verifier & Ownership Soundness Helpers (`proven mod`, C11-seed-safe).
+/// Covers labeled loops, `try?` linear guard, `if case`/`catch` payload tracking, non-escaping stack captures,
+/// `switch` range interval narrowing, and guarded-increment loop narrowing.
 proven mod compiler.verify.ergo_soundness
 
 use compiler.ast.arena
@@ -38,7 +24,6 @@ pub struct ErgoSoundness {
         }
         0
     }
-
     private static fun pushLoopLabelHash(lblH: u32, bindFloor: u32, state: inout Span<u32>) {
         if state.count < 61 { return }
         let d = state[42] as usize
@@ -49,13 +34,11 @@ pub struct ErgoSoundness {
         state[b +% 2] = state.count > 5 ? state[5] : 0
         state[42] = (d +% 1) as u32
     }
-
     /// Pushes a labeled-loop wrapper `AstKind.block(aux=4, tok=lblTok)` onto `state[42..61]`.
     pub static fun pushLabeledWrapper(_ src: Span<u8>, _ tokens: Span<u64>, lblTok: u32, bindFloor: u32, state: inout Span<u32>) {
         let h: u32 = (lblTok as usize) < tokens.count ? TokHash.fnv32Token(src, tokens[lblTok as usize]) : 0
         ErgoSoundness.pushLoopLabelHash(lblH: h, bindFloor: bindFloor, &state)
     }
-
     /// Resolves the loop's optional `label:` prefix (`nodeToken` or preceding `for`/`while` token) and pushes
     /// `(labelHash, bindFloor, deferDepth)` onto `state[42..61]`.
     pub static fun pushLoopScope(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, loopNode: u32, bindFloor: u32, state: inout Span<u32>) {
@@ -76,12 +59,10 @@ pub struct ErgoSoundness {
         }
         ErgoSoundness.pushLoopLabelHash(lblH: lblH, bindFloor: bindFloor, &state)
     }
-
     /// Pops the innermost loop scope entry from `state[42..61]`.
     pub static fun popLoopScope(state: inout Span<u32>) {
         if state.count >= 43 && state[42] > 0 { state[42] -%= 1 }
     }
-
     private static fun breakTargetLabelTok(_ tokens: Span<u64>, _ ast: Span<u32>, stmtNode: u32) -> u32 {
         let aux: u32 = AstArena.nodeAux(ast, stmtNode)
         if aux > 0 { return aux -% 1 }
@@ -90,7 +71,6 @@ pub struct ErgoSoundness {
         let bt = AstArena.nodeToken(ast, stmtNode) as usize
         (bt +% 1 < tokens.count && tokenKind(tokens[bt +% 1]) == 25 && !tokenNewline(tokens[bt +% 1])) ? ((bt +% 1) as u32) : 0xFFFF_FFFF
     }
-
     /// Resolves the target `(bindFloor, deferDepth)` for `break` / `continue` (supporting labeled `break outer`
     /// whether the label is stored in `nodeA` OR sits as the next identifier token on the same line).
     pub static fun resolveBreakFloors(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, stmtNode: u32, _ state: Span<u32>, outFloors: inout Span<u32>) {
@@ -112,20 +92,17 @@ pub struct ErgoSoundness {
             }
         }
     }
-
     private static fun hasReleaseByPrefix(_ syms: Span<u64>, prefixHash: u64, symCount: u32) -> bool {
         var h: u64 = prefixHash
         let name: Span<u8> = b"release"
         for i in 0..name.count { h = (h ^ (name[i] as u64)) *% 1_099_511_628_211 }
         SemaTable.lookup(syms, symbolCount: symCount, h != 0 ? h : 1) != 0xFFFF_FFFF
     }
-
     private static fun isExplicitLinearPrefix(_ syms: Span<u64>, prefixHash: u64, symCount: u32) -> bool {
         if prefixHash == 0 || ErgoSoundness.hasReleaseByPrefix(syms, prefixHash: prefixHash, symCount: symCount) { return false }
         let s: u32 = SemaTable.lookup(syms, symbolCount: symCount, (prefixHash *% 0xCE96_5057_AFF6_957B) ^ 0x2E)
         s != 0xFFFF_FFFF && SemaTable.symbolIsLinearType(syms, s)
     }
-
     private static fun lookupCalleeSym(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, callNode: u32) -> u32 {
         let callee: u32 = AstArena.nodeA(ast, callNode)
         let ck: u32 = AstArena.nodeKind(ast, callee)
@@ -135,11 +112,7 @@ pub struct ErgoSoundness {
         }
         0xFFFF_FFFF
     }
-
-    /// Rejects `try? expr` when `expr` produces a non-`Releasable` `linear struct` (would be trapped inside `T?`
-    /// and silently dropped on `nil` or without explicit consumption!).
-    pub static fun rejectLinearInTryOpt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, expr: u32, linF: u32, state: inout Span<u32>) {
-        if expr == 0 || AstArena.nodeKind(ast, expr) != AstKind.unary || AstArena.nodeAux(ast, expr) != 98 { return }
+    private static fun checkTryOptCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, expr: u32, linF: u32, state: inout Span<u32>) {
         if (linF & OwnershipLinear.linearFlag()) != 0 && (linF & OwnershipLinear.autoReleaseFlag()) == 0 {
             OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, expr), code: OwnershipEnv.codeLinearLeak, &state)
             return
@@ -147,12 +120,60 @@ pub struct ErgoSoundness {
         let sub: u32 = AstArena.nodeA(ast, expr)
         if sub == 0 || AstArena.nodeKind(ast, sub) != AstKind.call { return }
         let s: u32 = ErgoSoundness.lookupCalleeSym(src, tokens, ast, syms, symCount: state[2], callNode: sub)
-        if s == 0xFFFF_FFFF { return }
-        if ErgoSoundness.isExplicitLinearPrefix(syms, prefixHash: SemaTable.symbolReturnOwnerHash(syms, s), symCount: state[2]) {
+        if s != 0xFFFF_FFFF && ErgoSoundness.isExplicitLinearPrefix(syms, prefixHash: SemaTable.symbolReturnOwnerHash(syms, s), symCount: state[2]) {
             OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, expr), code: OwnershipEnv.codeLinearLeak, &state)
         }
     }
-
+    /// Recursively walks `expr` and rejects ANY `try? call()` producing a non-`Releasable` `linear struct`
+    /// (covering `let x = try? ...`, `if let h = try? ...`, call arguments `takeOpt(try? ...)`, and ternary arms).
+    pub static fun rejectLinearInTryOpt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, expr: u32, linF: u32, state: inout Span<u32>, depth: u32) {
+        if expr == 0 || depth > 12 { return }
+        let k: u32 = AstArena.nodeKind(ast, expr)
+        if k == AstKind.unary && AstArena.nodeAux(ast, expr) == 98 {
+            ErgoSoundness.checkTryOptCall(src, tokens, ast, syms, expr: expr, linF: linF, &state)
+            return
+        }
+        if k == AstKind.call {
+            ErgoSoundness.rejectLinearInTryOpt(src, tokens, ast, extra, syms, expr: AstArena.nodeA(ast, expr), linF: 0, &state, depth: depth +% 1)
+            let aOff = AstArena.nodeB(ast, expr) as usize
+            for i in 0..(AstArena.nodeAux(ast, expr) as usize) {
+                if aOff +% i >= extra.count { break }
+                let aw: u32 = extra[aOff +% i]
+                let ae: u32 = AstArena.nodeKind(ast, aw) == AstKind.callArgument ? AstArena.nodeA(ast, aw) : aw
+                ErgoSoundness.rejectLinearInTryOpt(src, tokens, ast, extra, syms, expr: ae, linF: 0, &state, depth: depth +% 1)
+            }
+            return
+        }
+        if k == AstKind.ternary {
+            ErgoSoundness.rejectLinearInTryOpt(src, tokens, ast, extra, syms, expr: AstArena.nodeA(ast, expr), linF: 0, &state, depth: depth +% 1)
+            let p = AstArena.nodeB(ast, expr) as usize
+            if p +% 1 < extra.count {
+                ErgoSoundness.rejectLinearInTryOpt(src, tokens, ast, extra, syms, expr: extra[p], linF: 0, &state, depth: depth +% 1)
+                ErgoSoundness.rejectLinearInTryOpt(src, tokens, ast, extra, syms, expr: extra[p +% 1], linF: 0, &state, depth: depth +% 1)
+            }
+            return
+        }
+        ErgoSoundness.rejectLinearInTryOpt(src, tokens, ast, extra, syms, expr: AstArena.nodeA(ast, expr), linF: 0, &state, depth: depth +% 1)
+        ErgoSoundness.rejectLinearInTryOpt(src, tokens, ast, extra, syms, expr: AstArena.nodeB(ast, expr), linF: 0, &state, depth: depth +% 1)
+    }
+    private static fun isCaseLinearPayload(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, k: usize, vh: u32, vl: usize) -> bool {
+        if k +% 3 >= tokens.count || !AstArena.tokenMatches(src, tokens[k -% 1], b"case") || tokenLength(tokens[k]) != vl || TokHash.fnv32Token(src, tokens[k]) != vh { return false }
+        if tokenKind(tokens[k +% 1]) != 35 || tokenKind(tokens[k +% 2]) != 25 { return false }
+        let pt = (k +% 2) as u32
+        let ps: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: pt))
+        ps != 0xFFFF_FFFF && SemaTable.symbolIsLinearType(syms, ps) && !ErgoSoundness.hasReleaseByPrefix(syms, prefixHash: SemaTable.ownerPrefixHash(src, tokens, ownerToken: pt), symCount: symCount)
+    }
+    /// Detects whether a pattern call `.variant(let h)` inside `if case` / `switch` extracts a non-`Releasable` `linear struct` payload.
+    pub static fun casePatLinearFlag(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, patCall: u32) -> u32 {
+        let callee: u32 = AstArena.nodeA(ast, patCall)
+        if callee == 0 { return 0 }
+        let vTok = AstArena.nodeToken(ast, callee) as usize
+        if vTok >= tokens.count { return 0 }
+        let vh: u32 = TokHash.fnv32Token(src, tokens[vTok])
+        let vl: usize = tokenLength(tokens[vTok])
+        for k in 1..tokens.count { if ErgoSoundness.isCaseLinearPayload(src, tokens, syms, symCount: symCount, k: k, vh: vh, vl: vl) { return OwnershipLinear.linearFlag() } }
+        0
+    }
     /// Extracts optional `if case .variant(let e) = expr` or `catch .variant(let e)` pattern binding token,
     /// returning `0xFFFF_FFFF` when absent.
     pub static fun patternBindTokInRange(_ src: Span<u8>, _ tokens: Span<u64>, lo: usize, hi: usize) -> u32 {
@@ -166,7 +187,6 @@ pub struct ErgoSoundness {
         }
         0xFFFF_FFFF
     }
-
     /// Finds an `if case .v(let e) = rhs` binding token preceding `thenBlk` (if `ifStmt` is an `if case`).
     pub static fun ifCaseBindTok(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, ifStmt: u32, thenBlk: u32) -> u32 {
         let ifAux: u32 = AstArena.nodeAux(ast, ifStmt)
@@ -177,7 +197,6 @@ pub struct ErgoSoundness {
         if !AstArena.tokenMatches(src, tokens[lo], b"if") && !AstArena.tokenMatches(src, tokens[lo], b"case") { return 0xFFFF_FFFF }
         ErgoSoundness.patternBindTokInRange(src, tokens, lo: lo, hi: hi)
     }
-
     /// Finds a `catch .variant(let e)` pattern binding token before `catchBlk`.
     pub static fun catchPatternBindTok(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, catchBlk: u32) -> u32 {
         if catchBlk == 0 { return 0xFFFF_FFFF }
@@ -191,7 +210,6 @@ pub struct ErgoSoundness {
         }
         0xFFFF_FFFF
     }
-
     private static fun collectClosureParams(_ src: Span<u8>, openOff: usize, bodyLo: usize, outH: inout Span<u64>) -> usize {
         var cnt: usize = 0
         var i: usize = openOff +% 1
@@ -207,25 +225,21 @@ pub struct ErgoSoundness {
         }
         cnt
     }
-
     private static fun hashSlice64(_ src: Span<u8>, lo: usize, hi: usize) -> u64 {
         var h: u64 = 14_695_981_039_346_656_037
         for i in lo..hi { h = (h ^ (src[i] as u64)) *% 1_099_511_628_211 }
         h != 0 ? h : 1
     }
-
     private static fun stepClosureHeaderDepth(_ c: u8, dep: u32) -> u32 {
         if c == '(' || c == '[' || c == '{' { return dep +% 1 }
         if (c == ')' || c == ']' || c == '}') && dep > 0 { return dep -% 1 }
         dep
     }
-
     private static fun isInKeywordAt(_ src: Span<u8>, openOff: usize, closeOff: usize, i: usize) -> bool {
         i +% 2 <= closeOff && src[i] == 'i' && src[i +% 1] == 'n'
             && (i == openOff +% 1 || !SynthCore.isIdentByte(src[i -% 1]))
             && (i +% 2 >= closeOff || !SynthCore.isIdentByte(src[i +% 2]))
     }
-
     private static fun findClosureBodyStart(_ src: Span<u8>, openOff: usize, closeOff: usize) -> usize {
         var dep: u32 = 0
         var i: usize = openOff +% 1
@@ -239,22 +253,18 @@ pub struct ErgoSoundness {
         }
         openOff +% 1
     }
-
     private static fun isClosureParam(_ pHashes: Span<u64>, pCnt: usize, h: u64) -> bool {
         for k in 0..pCnt { if pHashes[k] == h { return true } }
         false
     }
-
     private static fun isCompoundAssignChar(_ c: u8) -> bool {
         c == '+' || c == '-' || c == '*' || c == '/' || c == '%' || c == '|' || c == '&' || c == '^'
     }
-
     private static fun isAssignOpAfter(_ src: Span<u8>, at ws: usize, closeOff: usize) -> bool {
         if ws >= closeOff { return false }
         if src[ws] == '=' { return ws +% 1 >= closeOff || src[ws +% 1] != '=' }
         ws +% 1 < closeOff && src[ws +% 1] == '=' && ErgoSoundness.isCompoundAssignChar(src[ws])
     }
-
     private static fun isCapturedIdentAt(_ src: Span<u8>, _ span: Span<usize>, _ names: Span<u64>, _ flags: Span<u32>, nCnt: usize, _ pHashes: Span<u64>, pCnt: usize, onlyMutWrite: bool) -> bool {
         let i: usize = span[2]
         let e: usize = span[3]
@@ -272,7 +282,6 @@ pub struct ErgoSoundness {
         }
         false
     }
-
     private static fun skipClosureTrivia(_ src: Span<u8>, at i0: usize, closeOff: usize) -> usize {
         if i0 +% 1 < closeOff && src[i0] == '/' && src[i0 +% 1] == '/' {
             let nl: usize = SynthCore.findByte(src, from: i0, hi: closeOff, ch: '\n')
@@ -285,7 +294,6 @@ pub struct ErgoSoundness {
         }
         i0
     }
-
     private static fun scanClosureBodyCaptures(_ src: Span<u8>, bodyLo: usize, _ spIn: Span<usize>, _ names: Span<u64>, _ flags: Span<u32>, nCnt: usize, _ pHashes: Span<u64>, pCnt: usize, onlyMutWrite: bool) -> bool {
         var sp = Span<usize>(stack: 4)
         sp[0] = spIn[0]
@@ -303,7 +311,6 @@ pub struct ErgoSoundness {
         }
         false
     }
-
     /// Scans a closure expression `{ ... }` starting at `clsTok`; returns `true` iff it captures any outer local
     /// variable from `names[0..nCnt]` (or, when `onlyMutWrite == true`, mutates a captured outer `var`).
     pub static fun closureCapturesOuter(_ src: Span<u8>, _ tokens: Span<u64>, clsTok: u32, _ names: Span<u64>, _ flags: Span<u32>, nCnt: usize, onlyMutWrite: bool) -> bool {
@@ -321,17 +328,31 @@ pub struct ErgoSoundness {
         sp[1] = closeOff
         ErgoSoundness.scanClosureBodyCaptures(src, bodyLo: bodyLo, sp, names, flags, nCnt: nCnt, pHashes, pCnt: pCnt, onlyMutWrite: onlyMutWrite)
     }
-
-    /// Rejects returning an escaping capturing closure (`return { ... }` or tail `{ ... }` referencing outer locals)
+    /// Returns `OwnershipEnv.stackLocalFlag` iff `initNode` is a capturing closure expression (so `let cls = { ... localK }; return cls`
+    /// is automatically caught by `OwnershipLinear.rejectStackEscape`!).
+    pub static fun capturingClosureFlag(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, initNode: u32, _ names: Span<u64>, _ flags: Span<u32>, nCnt: usize) -> u32 {
+        if initNode == 0 || AstArena.nodeKind(ast, initNode) != AstKind.closureExpression { return 0 }
+        ErgoSoundness.closureCapturesOuter(src, tokens, clsTok: AstArena.nodeToken(ast, initNode), names, flags, nCnt: nCnt, onlyMutWrite: false) ? OwnershipEnv.stackLocalFlag : 0
+    }
+    /// Rejects returning an escaping capturing closure (`return { ... }`, tail `{ ... }`, or `return c ? { ... } : { ... }`)
     /// — enforces `BSOTA-45` Decision #6 (implicit stack-only captures are strictly non-escaping!).
-    pub static fun rejectEscapingCapture(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, expr: u32, _ names: Span<u64>, _ flags: Span<u32>, state: inout Span<u32>) {
-        if expr == 0 || AstArena.nodeKind(ast, expr) != AstKind.closureExpression { return }
+    pub static fun rejectEscapingCapture(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, expr: u32, _ names: Span<u64>, _ flags: Span<u32>, state: inout Span<u32>) {
+        if expr == 0 { return }
+        let k: u32 = AstArena.nodeKind(ast, expr)
+        if k == AstKind.ternary {
+            let p = AstArena.nodeB(ast, expr) as usize
+            if p +% 1 < extra.count {
+                ErgoSoundness.rejectEscapingCapture(src, tokens, ast, extra, expr: extra[p], names, flags, &state)
+                ErgoSoundness.rejectEscapingCapture(src, tokens, ast, extra, expr: extra[p +% 1], names, flags, &state)
+            }
+            return
+        }
+        if k != AstKind.closureExpression { return }
         let cTok: u32 = AstArena.nodeToken(ast, expr)
         if ErgoSoundness.closureCapturesOuter(src, tokens, clsTok: cTok, names, flags, nCnt: state[0] as usize, onlyMutWrite: false) {
             OwnershipEnv.failAt(src, tokens, tok: cTok, code: OwnershipEnv.codeExclusive, &state)
         }
     }
-
     /// Walks an expression searching for `AstKind.closureExpression` arguments that mutate an outer `var`
     /// (`BSOTA-45` Decision #6: implicit captures are read-only by-value stack snapshots; mutating captured `var` is banned).
     pub static fun rejectMutatingCaptureExpr(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, expr: u32, _ names: Span<u64>, _ flags: Span<u32>, state: inout Span<u32>, depth: u32) {
@@ -358,7 +379,6 @@ pub struct ErgoSoundness {
         ErgoSoundness.rejectMutatingCaptureExpr(src, tokens, ast, extra, expr: AstArena.nodeA(ast, expr), names, flags, &state, depth: depth +% 1)
         ErgoSoundness.rejectMutatingCaptureExpr(src, tokens, ast, extra, expr: AstArena.nodeB(ast, expr), names, flags, &state, depth: depth +% 1)
     }
-
     private static fun evalConstBound(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, node: u32, out: inout Span<u64>) -> bool {
         var v = Span<u64>(stack: 4)
         if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: node, depth: 0, &v) || (v[2] & 3) != 0 { return false }
@@ -366,7 +386,6 @@ pub struct ErgoSoundness {
         out[1] = v[1]
         true
     }
-
     private static fun evalRangePat(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, loN: u32, hiN: u32, isIncl: bool, out: inout Span<u64>) -> bool {
         var lv = Span<u64>(stack: 2)
         var rv = Span<u64>(stack: 2)
@@ -379,7 +398,6 @@ pub struct ErgoSoundness {
         out[1] = hiI as u64
         true
     }
-
     private static fun parseArmPatInterval(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, pat: u32, out: inout Span<u64>) -> bool {
         let pk: u32 = AstArena.nodeKind(ast, pat)
         if pk == AstKind.intLiteral { return ErgoSoundness.evalConstBound(src, tokens, ast, extra, env, node: pat, &out) }
@@ -390,7 +408,6 @@ pub struct ErgoSoundness {
         let op: u32 = AstArena.nodeAux(ast, pat)
         pk == AstKind.binary && (op == 73 || op == 74) && ErgoSoundness.evalRangePat(src, tokens, ast, extra, env, loN: AstArena.nodeA(ast, pat), hiN: AstArena.nodeB(ast, pat), isIncl: op == 74, &out)
     }
-
     /// Narrows the `switch` scrutinee identifier in `armEnv` for constant or range patterns (`case 0..10`, `case 0..=10`).
     pub static fun refineSwitchArmEnv(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, scrut: u32, arm: u32, armEnv: inout Span<u64>) {
         if scrut == 0 || AstArena.nodeKind(ast, scrut) != AstKind.ident { return }
@@ -414,5 +431,69 @@ pub struct ErgoSoundness {
             }
         }
         if has { SpecEval.bindVar(&armEnv, k: SpecEval.hashTok(src, tokens, AstArena.nodeToken(ast, scrut)), lo: lo, hi: hi, ub: 0) }
+    }
+    private static fun isUnitIncrStmt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, s: u32, varK: u32) -> bool {
+        if AstArena.nodeKind(ast, s) != AstKind.assignStatement || AstArena.nodeKind(ast, AstArena.nodeA(ast, s)) != AstKind.ident { return false }
+        if SpecEval.hashTok(src, tokens, AstArena.nodeToken(ast, AstArena.nodeA(ast, s))) != varK { return false }
+        let aop: u32 = AstArena.nodeAux(ast, s)
+        var rv = Span<u64>(stack: 4)
+        (aop == 79 || aop == 92) && SpecEval.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeB(ast, s), depth: 0, &rv) && (rv[2] & 3) == 0 && (rv[0] as i64) == 1 && (rv[1] as i64) == 1
+    }
+    private static fun blockIsOnlyUnitIncr(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, thenBlk: u32, varK: u32) -> bool {
+        let off = AstArena.nodeA(ast, thenBlk) as usize
+        var hasIncr = false
+        for i in 0..(AstArena.nodeB(ast, thenBlk) as usize) {
+            if off +% i >= extra.count { return false }
+            let s: u32 = extra[off +% i]
+            if AstArena.nodeKind(ast, s) == AstKind.assignStatement && AstArena.nodeKind(ast, AstArena.nodeA(ast, s)) == AstKind.ident {
+                if !ErgoSoundness.isUnitIncrStmt(src, tokens, ast, extra, env, s: s, varK: varK) { return false }
+                hasIncr = true
+            }
+        }
+        hasIncr
+    }
+    private static fun applyGuardedIncrBound(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, rhs: u32, varK: u32, env: inout Span<u64>) -> bool {
+        var limV = Span<u64>(stack: 4)
+        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: rhs, depth: 0, &limV) || (limV[2] & 2) != 0 {
+            if AstArena.nodeKind(ast, rhs) == AstKind.member && AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, rhs) as usize], b"count") { SpecEval.bindVar(&env, k: varK, lo: 0, hi: 0, ub: 7)
+                return true }
+            return false
+        }
+        let oldSlot: usize = SpecEval.findVar(env, k: varK)
+        let oldLo: i64 = oldSlot != 0xFFFF_FFFF && (env[oldSlot +% 3] & 1) == 0 ? (env[oldSlot +% 1] as i64) : 0
+        if oldLo > (limV[1] as i64) { return false }
+        SpecEval.bindVar(&env, k: varK, lo: oldLo, hi: limV[1] as i64, ub: 0)
+        true
+    }
+    /// Soundly narrows `if v < lim { v += 1 }` inside an unmodeled loop to `[oldLo, limHi]` (or `ub=7` when `lim == *.count`).
+    pub static fun checkGuardedUnitIncr(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, ifNode: u32, env: inout Span<u64>) -> bool {
+        let pair = AstArena.nodeB(ast, ifNode) as usize
+        let condN: u32 = AstArena.nodeA(ast, ifNode)
+        if pair +% 1 >= extra.count || extra[pair +% 1] != 0 || condN == 0 || AstArena.nodeKind(ast, condN) != AstKind.binary || AstArena.nodeAux(ast, condN) != 45 { return false }
+        let lhs: u32 = AstArena.nodeA(ast, condN)
+        let thenBlk: u32 = extra[pair]
+        if AstArena.nodeKind(ast, lhs) != AstKind.ident || thenBlk == 0 || AstArena.nodeKind(ast, thenBlk) != AstKind.block { return false }
+        let varK: u32 = SpecEval.hashTok(src, tokens, AstArena.nodeToken(ast, lhs))
+        ErgoSoundness.blockIsOnlyUnitIncr(src, tokens, ast, extra, env, thenBlk: thenBlk, varK: varK) && ErgoSoundness.applyGuardedIncrBound(src, tokens, ast, extra, rhs: AstArena.nodeB(ast, condN), varK: varK, &env)
+    }
+    private static fun evalLoopAssignRhs(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, st: u32, rv: inout Span<u64>) -> bool {
+        let rhs: u32 = AstArena.nodeB(ast, st)
+        AstArena.nodeAux(ast, st) == 47 && AstArena.nodeKind(ast, rhs) != AstKind.ternary && SpecEval.evalInterval(src, tokens, ast, extra, env, node: rhs, depth: 0, &rv) && (rv[2] & 1) == 0
+    }
+    /// Soundly narrows a direct assignment `x = rhs` inside an unmodeled loop body by joining pre-loop and RHS intervals when lower-bounded.
+    pub static fun joinLoopAssign(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, st: u32, ubFlag: u32, env: inout Span<u64>) {
+        let lhs: u32 = AstArena.nodeA(ast, st)
+        if AstArena.nodeKind(ast, lhs) != AstKind.ident { return }
+        let k: u32 = SpecEval.hashTok(src, tokens, AstArena.nodeToken(ast, lhs))
+        let slot: usize = SpecEval.findVar(env, k: k)
+        var rv = Span<u64>(stack: 4)
+        if slot != 0xFFFF_FFFF && (env[slot +% 3] & 1) == 0 && ErgoSoundness.evalLoopAssignRhs(src, tokens, ast, extra, env, st: st, &rv) {
+            let loM: i64 = (env[slot +% 1] as i64) < (rv[0] as i64) ? (env[slot +% 1] as i64) : (rv[0] as i64)
+            let bothHi: bool = (rv[2] & 2) == 0 && (env[slot +% 3] & 2) == 0
+            let hiM: i64 = (env[slot +% 2] as i64) > (rv[1] as i64) ? (env[slot +% 2] as i64) : (rv[1] as i64)
+            SpecEval.bindVar(&env, k: k, lo: loM, hi: bothHi ? hiM : 0, ub: bothHi ? 0 : 2)
+            return
+        }
+        SpecEval.bindVar(&env, k: k, lo: 0, hi: 0, ub: ubFlag)
     }
 }

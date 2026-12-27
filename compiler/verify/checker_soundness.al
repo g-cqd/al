@@ -29,13 +29,11 @@ pub struct CheckerSoundness {
     pub static fun isUnimportedMemberCall(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, isType: bool, symIdx: u32, intrOwner: u8, otok: u32) -> bool { isType && symIdx == 0xFFFF_FFFF && intrOwner == 0 && CheckerSoundness.isUnimportedStdMember(src, tokens, syms, symCount: symCount, otok: otok) }
     private static fun isSignedOrFloatRet(_ src: Span<u8>, _ rt: u64) -> bool { AstArena.tokenMatches(src, rt, b"i8") || AstArena.tokenMatches(src, rt, b"i16") || AstArena.tokenMatches(src, rt, b"i32") || AstArena.tokenMatches(src, rt, b"i64") || AstArena.tokenMatches(src, rt, b"isize") || AstArena.tokenMatches(src, rt, b"f32") || AstArena.tokenMatches(src, rt, b"f64") }
     private static fun isScalarRetTok(_ src: Span<u8>, _ rt: u64) -> bool { CheckerSoundness.isSignedOrFloatRet(src, rt) || AstArena.tokenMatches(src, rt, b"u8") || AstArena.tokenMatches(src, rt, b"u16") || AstArena.tokenMatches(src, rt, b"u32") || AstArena.tokenMatches(src, rt, b"u64") || AstArena.tokenMatches(src, rt, b"usize") || AstArena.tokenMatches(src, rt, b"bool") }
-
     private static fun stepBraceDepth(_ tk: u8, dep: u32) -> i32 {
         if tk == 34 || tk == 36 { return (dep +% 1) as i32 }
         if tk == 33 || tk == 35 { return dep == 0 ? -1 : ((dep -% 1) as i32) }
         dep as i32
     }
-
     private static fun retTokBeforeBrace(_ tokens: Span<u64>, bodyTok: u32) -> u32 {
         let hi = bodyTok as usize
         if hi == 0 || hi >= tokens.count || tokenKind(tokens[hi]) != 33 { return 0xFFFF_FFFF }
@@ -53,7 +51,6 @@ pub struct CheckerSoundness {
         }
         0xFFFF_FFFF
     }
-
     /// Sets scalar-return bit `rep[6] |= 4` and proven-unsafe guard `rep[6] |= 8` at `depth == 0`; returns saved `rep[6]`.
     pub static fun pushScalarRetFlag(_ src: Span<u8>, _ tokens: Span<u64>, bodyTok: u32, depth: u32, rep: inout Span<u32>) -> u32 {
         let saved: u32 = rep.count >= 7 ? rep[6] : 0
@@ -63,13 +60,11 @@ pub struct CheckerSoundness {
         }
         saved
     }
-
     /// Scans a function's header tokens before `{` (`bodyTok`) for a scalar return type (`-> i8..f64|bool`).
     pub static fun enclosingRetIsScalar(_ src: Span<u8>, _ tokens: Span<u64>, bodyTok: u32) -> bool {
         let rti: u32 = CheckerSoundness.retTokBeforeBrace(tokens, bodyTok: bodyTok)
         rti != 0xFFFF_FFFF && (rti as usize) < tokens.count && CheckerSoundness.isScalarRetTok(src, tokens[rti as usize])
     }
-
     private static fun skipGenericHead(_ tokens: Span<u64>, from i0: usize) -> usize {
         var i: usize = i0
         if i >= tokens.count || tokenKind(tokens[i]) != 45 { return i }
@@ -82,13 +77,11 @@ pub struct CheckerSoundness {
         }
         i
     }
-
     private static fun stepParamDepth(_ k: u8, dep: u32) -> u32 {
         if k == 35 || k == 45 { return dep +% 1 }
         if k == 36 || k == 46 { return dep > 0 ? (dep -% 1) : 0 }
         dep
     }
-
     private static fun parseDeclInoutMask(_ src: Span<u8>, _ tokens: Span<u64>, from i0: usize) -> u32 {
         var i: usize = CheckerSoundness.skipGenericHead(tokens, from: i0)
         if i >= tokens.count || tokenKind(tokens[i]) != 35 { return 0 }
@@ -109,7 +102,6 @@ pub struct CheckerSoundness {
         }
         mask
     }
-
     private static fun sameFileInoutMask(_ src: Span<u8>, _ tokens: Span<u64>, callTok: u32) -> u32 {
         if (callTok as usize) >= tokens.count { return 0 }
         let ct: u64 = tokens[callTok as usize]
@@ -126,7 +118,6 @@ pub struct CheckerSoundness {
         }
         found ? acc : 0
     }
-
     private static fun hasDescriptionMethod(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, otok: u32) -> bool {
         var h: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok)
         if h == 0 { return false }
@@ -134,7 +125,6 @@ pub struct CheckerSoundness {
         for i in 0..name.count { h = (h ^ (name[i] as u64)) *% 1_099_511_628_211 }
         SemaTable.lookup(syms, symbolCount: symCount, h != 0 ? h : 1) != 0xFFFF_FFFF
     }
-
     private static fun isNonStrStructOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, otok: u32) -> bool {
         if otok == 0xFFFF_FFFF || (otok as usize) >= tokens.count { return false }
         let t: u64 = tokens[otok as usize]
@@ -143,7 +133,6 @@ pub struct CheckerSoundness {
         let s: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: otok))
         s != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, s) == 0x20 && !CheckerSoundness.hasDescriptionMethod(src, tokens, syms, symCount: symCount, otok: otok)
     }
-
     private static fun isPointerLocal(_ src: Span<u8>, _ tokens: Span<u64>, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize, nameTok: u32) -> bool {
         if (nameTok as usize) >= tokens.count { return false }
         let h: u32 = TokHash.fnv32Token(src, tokens[nameTok as usize])
@@ -158,7 +147,6 @@ pub struct CheckerSoundness {
         }
         false
     }
-
     private static fun checkOneArgInout(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize, mask: u32, arg: u32, idx: usize) -> u32 {
         if AstArena.nodeKind(ast, arg) == AstKind.callArgument && (AstArena.nodeAux(ast, arg) & 1) != 0 { return 0xFFFF_FFFF }
         let v: u32 = AstArena.nodeKind(ast, arg) == AstKind.callArgument ? AstArena.nodeA(ast, arg) : arg
@@ -166,7 +154,6 @@ pub struct CheckerSoundness {
         if AstArena.nodeKind(ast, v) == AstKind.ident && CheckerSoundness.isPointerLocal(src, tokens, lkeys, lowners, lcnt: lcnt, nameTok: AstArena.nodeToken(ast, v)) { return 0xFFFF_FFFF }
         AstArena.nodeToken(ast, v)
     }
-
     /// Returns `true` iff `otok` is a recordable local owner token (uppercase type, string literal, `*T` pointer, or `(...) -> ...` fn type).
     pub static fun isRecordableOwnerTok(_ src: Span<u8>, _ tokens: Span<u64>, otok: u32) -> bool {
         if otok == 0xFFFF_FFFF || (otok as usize) >= tokens.count { return false }
@@ -175,7 +162,6 @@ pub struct CheckerSoundness {
         let off: usize = tokenOffset(tokens[otok as usize])
         off < src.count && src[off] >= 65 && src[off] <= 90
     }
-
     /// Packs a 7-word call metadata slice `[symIdx, callNode, argc, isInst, effArgc, callTok, ownerTok]`.
     pub static fun packCallMeta(symIdx: u32, callNode: u32, argc: u32, isInst: u32, effArgc: u32, callTok: u32, ownerTok: u32, out: inout Span<u32>) {
         out[0] = symIdx
@@ -186,12 +172,22 @@ pub struct CheckerSoundness {
         out[5] = callTok
         out[6] = ownerTok
     }
-
-    /// Checks a resolved same-file call (`meta = [symIdx, callNode, argc, isInst, effArgc, callTok, ownerTok]`) for missing `&` on an `inout` parameter.
+    private static fun lookupCrossFileInoutMask(_ syms: Span<u64>, symCount: u32, symIdx: u32) -> u32 {
+        let sb: usize = (symIdx as usize) *% 10
+        if sb >= syms.count || syms[sb] == 0 { return 0 }
+        let ik: u64 = ((14_695_981_039_346_656_037 ^ 0x494E_4F55_544D_534B) ^ syms[sb]) *% 1_099_511_628_211
+        let idx: u32 = SemaTable.lookup(syms, symbolCount: symCount, ik != 0 ? ik : 1)
+        if idx == 0xFFFF_FFFF { return 0 }
+        let b: usize = (idx as usize) *% 10
+        b +% 3 < syms.count ? ((syms[b +% 3] & 0xFFFF) as u32) : 0
+    }
+    /// Checks a resolved call (same-file OR cross-module via `SemaTable` `inoutMask` side-table) for missing `&` on an `inout` parameter.
     pub static fun checkCallMissingInout(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symCount: u32, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize, _ meta: Span<u32>, curFid: u32) -> u32 {
         let symIdx: u32 = meta[0]
-        if symIdx == 0xFFFF_FFFF || SemaTable.symbolFileIdentifier(syms, symIdx) != curFid || (SemaTable.symbolFlags(syms, symIdx) & 0xE2) != 0 { return 0xFFFF_FFFF }
-        let mask: u32 = CheckerSoundness.sameFileInoutMask(src, tokens, callTok: meta[5])
+        if symIdx == 0xFFFF_FFFF || (SemaTable.symbolFlags(syms, symIdx) & 0xE2) != 0 { return 0xFFFF_FFFF }
+        let mask: u32 = SemaTable.symbolFileIdentifier(syms, symIdx) == curFid
+            ? CheckerSoundness.sameFileInoutMask(src, tokens, callTok: meta[5])
+            : CheckerSoundness.lookupCrossFileInoutMask(syms, symCount: symCount, symIdx: symIdx)
         if mask == 0 { return 0xFFFF_FFFF }
         let aOff = AstArena.nodeB(ast, meta[1]) as usize
         for i in 0..(meta[2] as usize) {
@@ -201,9 +197,7 @@ pub struct CheckerSoundness {
         }
         0xFFFF_FFFF
     }
-
     private static fun isWordChar(_ c: u8) -> bool { (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 95 }
-
     private static fun checkInterpIdent(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize, e0: usize, e1: usize) -> bool {
         if e1 <= e0 { return false }
         for k in e0..e1 { if !CheckerSoundness.isWordChar(src[k]) { return false } }
@@ -215,7 +209,6 @@ pub struct CheckerSoundness {
         }
         false
     }
-
     private static fun scanInterpBounds(_ src: Span<u8>, from p0: usize, end: usize, out: inout Span<usize>) -> usize {
         var e0: usize = p0
         while e0 < end && (src[e0] == 32 || src[e0] == 9) limit 64 { e0 +%= 1 }
@@ -227,7 +220,6 @@ pub struct CheckerSoundness {
         out[1] = t1
         e1 +% 1
     }
-
     private static fun hasSecretFieldDecl(_ src: Span<u8>, _ tokens: Span<u64>, fHash: u32, fLen: usize) -> bool {
         for i in 1..tokens.count {
             if i +% 2 < tokens.count && tokenLength(tokens[i]) == fLen && TokHash.fnv32Token(src, tokens[i]) == fHash && tokenKind(tokens[i +% 1]) == 41 && (AstArena.tokenMatches(src, tokens[i -% 1], b"var") || AstArena.tokenMatches(src, tokens[i -% 1], b"let")) && AstArena.tokenMatches(src, tokens[i +% 2], b"secret") { return true }
@@ -260,7 +252,6 @@ pub struct CheckerSoundness {
         if fTok >= tokens.count || yTok >= tokens.count { return false }
         CheckerSoundness.hasSecretFieldDecl(src, tokens, fHash: TokHash.fnv32Token(src, tokens[fTok]), fLen: tokenLength(tokens[fTok])) && CheckerSoundness.yieldEnclosingIsNonSecret(src, tokens, yTok: yTok)
     }
-
     private static fun paramsHaveRawPtr(_ tokens: Span<u64>, from fnIdx: usize, hi: usize) -> bool {
         var i: usize = fnIdx +% 1
         while i < hi && tokenKind(tokens[i]) != 35 limit 32 { i +%= 1 }
@@ -300,7 +291,6 @@ pub struct CheckerSoundness {
         let bits: u32 = CheckerSoundness.headerUnsafeFlags(src, tokens, attrLo: fnIdx > 12 ? (fnIdx -% 12) : 0, fnIdx: fnIdx, hi: hi)
         (bits & 3) == 3 && (bits & 4) == 0
     }
-
     pub static fun skipTrivia(_ src: Span<u8>, at i: usize, hi: usize) -> usize {
         if i +% 1 < hi && src[i] == '/' && src[i +% 1] == '/' {
             let nl: usize = SynthCore.findByte(src, from: i, hi: hi, ch: '\n')
@@ -316,7 +306,6 @@ pub struct CheckerSoundness {
         }
         i
     }
-
     private static fun hasFnParamType(_ src: Span<u8>, from p0: usize, lim: usize) -> bool {
         let t0: usize = SynthCore.skipHorizWs(src, pos0: p0, hi: lim)
         if t0 >= lim || src[t0] != '(' { return false }
@@ -325,7 +314,6 @@ pub struct CheckerSoundness {
         let a0: usize = SynthCore.skipHorizWs(src, pos0: rp +% 1, hi: lim)
         a0 +% 2 <= lim && src[a0] == '-' && src[a0 +% 1] == '>'
     }
-
     private static fun findTopComma(_ src: Span<u8>, from p0: usize, hi: usize) -> usize {
         var dep: u32 = 0
         var i: usize = p0
@@ -336,7 +324,6 @@ pub struct CheckerSoundness {
         }
         hi
     }
-
     private static fun bodyCallsIdent(_ src: Span<u8>, openOff: usize, closeOff: usize, nLo: usize, nHi: usize) -> bool {
         let nLen: usize = nHi -% nLo
         if nLen == 0 { return false }
@@ -349,7 +336,6 @@ pub struct CheckerSoundness {
         }
         false
     }
-
     private static fun paramHasForwardedEffect(_ src: Span<u8>, hdrLo: usize, hdrHi: usize, nLo: usize, nHi: usize) -> bool {
         var i: usize = hdrLo
         while i +% 9 <= hdrHi limit 2048 {
@@ -362,7 +348,6 @@ pub struct CheckerSoundness {
         }
         false
     }
-
     private static fun isUnboundedFnParamSlice(_ src: Span<u8>, hdrLo: usize, hdrHi: usize, openOff: usize, closeOff: usize, p: usize, cm: usize) -> bool {
         let col: usize = SynthCore.findByte(src, from: p, hi: cm, ch: ':')
         if col >= cm || !CheckerSoundness.hasFnParamType(src, from: col +% 1, lim: cm) { return false }
@@ -372,7 +357,6 @@ pub struct CheckerSoundness {
         nHi > nLo && !CheckerSoundness.paramHasForwardedEffect(src, hdrLo: hdrLo, hdrHi: hdrHi, nLo: nLo, nHi: nHi)
             && CheckerSoundness.bodyCallsIdent(src, openOff: openOff, closeOff: closeOff, nLo: nLo, nHi: nHi)
     }
-
     /// Returns `true` iff a `while` loop header between `whileTok` and `bodyTok` declares an explicit `invariant` clause.
     pub static fun whileHeaderHasInvariant(_ src: Span<u8>, _ tokens: Span<u64>, whileTok: u32, bodyTok: u32) -> bool {
         let lo = whileTok as usize
@@ -382,7 +366,6 @@ pub struct CheckerSoundness {
         for i in lo..cap { if AstArena.tokenMatches(src, tokens[i], b"invariant") { return true } }
         false
     }
-
     /// Rejects calling an unbounded function-typed parameter `(_ f: (...) -> ...)` inside an `effects no_alloc` body (BSOTA-44C F-04).
     pub static fun hasUnboundedFnParamCall(_ src: Span<u8>, hdrLo: usize, hdrHi: usize, openOff: usize, closeOff: usize) -> bool {
         let lp: usize = SynthCore.findByte(src, from: hdrLo, hi: hdrHi, ch: '(')
@@ -396,9 +379,27 @@ pub struct CheckerSoundness {
         }
         false
     }
-
-    /// Returns `true` iff a `constant_time` function body locally instantiates an existential (`any P`/`AlAny`/`AlRefAny`) (BSOTA-44C F-05).
+    private static fun hasCtInterpOrDiv(_ src: Span<u8>, openOff: usize, closeOff: usize) -> bool {
+        var i: usize = openOff +% 1
+        while i +% 2 < closeOff limit 16_384 {
+            if src[i] == '"' {
+                var j: usize = i +% 1
+                while j +% 1 < closeOff && src[j] != '"' limit 4096 {
+                    if src[j] == '\\' && src[j +% 1] == '(' { return true }
+                    j +%= (src[j] == '\\' ? 2 : 1)
+                }
+                i = j < closeOff ? (j +% 1) : closeOff
+                continue
+            }
+            if (src[i] == '/' || src[i] == '%') && i > openOff +% 1 && src[i -% 1] == ' ' && src[i +% 1] == ')' { return true }
+            i +%= 1
+        }
+        false
+    }
+    /// Returns `true` iff a `constant_time` function body locally instantiates an existential (`any P`/`AlAny`/`AlRefAny`),
+    /// uses string interpolation (`"\(...)"`), or passes bare `/` / `%` operators (`BSOTA-44C F-05`, `BSOTA-48B F-13`).
     pub static fun hasBodyExistential(_ src: Span<u8>, openOff: usize, closeOff: usize) -> bool {
+        if CheckerSoundness.hasCtInterpOrDiv(src, openOff: openOff, closeOff: closeOff) { return true }
         var i: usize = openOff +% 1
         while i +% 5 < closeOff limit 16_384 {
             let nxt: usize = CheckerSoundness.skipTrivia(src, at: i, hi: closeOff)
@@ -411,7 +412,6 @@ pub struct CheckerSoundness {
         }
         false
     }
-
     private static fun conformerLacksCt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, tLo: usize, tHi: usize, mLo: usize, mHi: usize) -> bool {
         for j in 0..fnCount {
             if j >= fnNodes.count || j >= fnOwnerToks.count { break }
@@ -427,7 +427,6 @@ pub struct CheckerSoundness {
         }
         false
     }
-
     private static fun ctGenericCalleeBad(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, calleeIdx: usize, tLo: usize, tHi: usize) -> bool {
         let bTok = AstArena.nodeToken(ast, AstArena.nodeB(ast, fnNodes[calleeIdx])) as usize
         let openOff: usize = bTok < tokens.count ? tokenOffset(tokens[bTok]) : src.count
@@ -445,7 +444,6 @@ pub struct CheckerSoundness {
         }
         false
     }
-
     private static fun matchCtGenericCallAt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, idLo: usize, idEnd: usize, closeOff: usize) -> bool {
         if idEnd +% 3 >= closeOff || src[idEnd] != '<' { return false }
         let tLo: usize = SynthCore.skipHorizWs(src, pos0: idEnd +% 1, hi: closeOff)
@@ -460,7 +458,6 @@ pub struct CheckerSoundness {
         }
         false
     }
-
     /// Rejects `<T: Protocol>` generic instantiations inside `effects constant_time` when the concrete conformer lacks `effects constant_time` (BSOTA-44B F-05).
     pub static fun auditCtGenericInBody(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, openOff: usize, closeOff: usize) -> bool {
         var i: usize = openOff +% 1
@@ -475,7 +472,6 @@ pub struct CheckerSoundness {
         }
         false
     }
-
     /// Scans `strTok` for `\(p)` interpolating a non-string/non-numeric user `struct`.
     pub static fun hasNonInterpStruct(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize, strTok: u32) -> bool {
         if (strTok as usize) >= tokens.count { return false }

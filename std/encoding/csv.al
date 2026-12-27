@@ -224,17 +224,24 @@ pub struct CSV: Sendable {
         b2 == 0x8B || b2 == 0x8D || b2 == 0x9D || b2 == 0xA0
     }
 
-    /// Returns `true` iff `src[0..n)` begins (optionally after ASCII spaces) with an OWASP CWE-1236
-    /// spreadsheet formula trigger (`=`, `+`, `-`, `@`, `\t`, `\r`, `\n`, or fullwidth `＝＋－＠`).
+    private static fun isAsciiFormulaByte(_ b: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        b == '=' || b == '+' || b == '-' || b == '@' || b == '\t' || b == '\r' || b == '\n' || b == 0x0B || b == 0x0C
+    }
+
+    /// Returns `true` iff `src[0..n)` begins (optionally after ASCII spaces or UTF-8 NBSP `0xC2 0xA0`) with an OWASP CWE-1236
+    /// spreadsheet formula trigger (`=`, `+`, `-`, `@`, `\t`, `\r`, `\n`, `\v` `0x0B`, `\f` `0x0C`, or fullwidth `＝＋－＠`, `F-14`).
     pub static fun isFormulaTrigger(_ src: Span<u8>, length n: usize) -> bool
     spec { effects no_alloc, no_recursion; requires n <= src.count } {
         if n == 0 { return false }
         var i: usize = 0
-        while i < n && src[i] == ' ' limit 65_536 { i +%= 1 }
+        while i < n limit 65_536 {
+            if src[i] == ' ' { i +%= 1 }
+            else if i +% 1 < n && src[i] == 0xC2 && src[i +% 1] == 0xA0 { i +%= 2 }
+            else { break }
+        }
         if i >= n { return false }
-        let b: u8 = src[i]
-        if b == '=' || b == '+' || b == '-' || b == '@' || b == '\t' || b == '\r' || b == '\n' { return true }
-        CSV.isFullwidthTrigger(src, at: i, length: n)
+        CSV.isAsciiFormulaByte(src[i]) || CSV.isFullwidthTrigger(src, at: i, length: n)
     }
 
     private static fun needsQuoting(_ src: Span<u8>, length n: usize, delimiter: u8) -> bool

@@ -358,24 +358,21 @@ pub struct TableOps: Sendable {
 
     private static fun accumGroupMean(
         _ table: Table, valCol: usize, vk: ColumnKind, row: usize, gid: usize,
-        counts: inout Array<i64>, means: inout Array<u64>, m2s: inout Array<u64>
+        counts: inout Array<i64>, means: inout Array<u64>, m2s: inout Array<u64>, scales: inout Array<u64>
     ) {
         if table.isNull(col: valCol, row: row) { return }
         let x: f64 = vk == .int64 ? (table.getI64(col: valCol, row: row) as f64) : table.getF64(col: valCol, row: row)
         if !Stats.isFinite(x) { return }
-        let nc: i64 = counts.get(gid) +% 1
-        let oldMean: f64 = Math.bitsToF64(means.get(gid))
-        let oldM2: f64 = Math.bitsToF64(m2s.get(gid))
-        let d1: f64 = x - oldMean
-        let nextMean: f64 = oldMean + d1 / (nc as f64)
-        counts.set(gid, nc)
-        means.set(gid, Math.f64ToBits(nextMean))
-        m2s.set(gid, Math.f64ToBits(oldM2 + d1 * (x - nextMean)))
+        let w = WelfordState(count: counts.get(gid) as usize, mean: Math.bitsToF64(means.get(gid)), m2: Math.bitsToF64(m2s.get(gid)), scale: Math.bitsToF64(scales.get(gid)), valid: true).updated(x)
+        counts.set(gid, w.count as i64)
+        means.set(gid, Math.f64ToBits(w.mean))
+        m2s.set(gid, Math.f64ToBits(w.m2))
+        scales.set(gid, Math.f64ToBits(w.scale))
     }
 
     private static fun buildGroupMeanTable(
         _ table: Table, keyCol: usize, _ groupRepRow: Array<usize>,
-        _ counts: Array<i64>, _ means: Array<u64>, _ m2s: Array<u64>
+        _ counts: Array<i64>, _ means: Array<u64>, _ m2s: Array<u64>, _ scales: Array<u64>
     ) -> Table {
         let gCnt: usize = groupRepRow.count
         var repSpan = Span<usize>(heap: gCnt > 0 ? gCnt : 1)
@@ -391,7 +388,8 @@ pub struct TableOps: Sendable {
             cntCol.append(c)
             meanCol.append(Math.bitsToF64(means.get(g)))
             let m2: f64 = Math.bitsToF64(m2s.get(g))
-            sdCol.append((c > 1 && m2 > 0.0) ? Math.sqrt64(m2 / ((c -% 1) as f64)) : 0.0)
+            let sc: f64 = Math.bitsToF64(scales.get(g))
+            sdCol.append((c > 1 && m2 > 0.0) ? (Math.sqrt64(m2 / ((c -% 1) as f64)) * sc) : 0.0)
         }
         let _cOk: bool = out.addInt64Column(b"count", cntCol)
         let _mOk: bool = out.addFloat64Column(b"mean", meanCol)
@@ -402,16 +400,15 @@ pub struct TableOps: Sendable {
         out
     }
 
-    /// Groups `table` by `keyCol` (CSPRNG `SipHash-1-3` SwissTable + `maxGroups` DoS cap) and computes 1-pass Welford
-    /// `count`, `mean`, and `stddev` over `valCol` (`int64` or `float64`).
+    /// Groups `table` by `keyCol` (CSPRNG `SipHash-1-3` SwissTable + `maxGroups` DoS cap) and computes overflow-safe scaled 1-pass Welford
+    /// `count`, `mean`, and `stddev` over `valCol` (`int64` or `float64`, `F-10`).
     pub static fun groupByMean(
         _ table: Table, keyCol: usize, valCol: usize, options: GroupByOptions = GroupByOptions.defaults()
     ) -> Table
     spec { effects io.rng } {
         let n: usize = table.rowCount
-        if n == 0 || keyCol >= table.columnCount || valCol >= table.columnCount { return Table() }
+        if n == 0 || keyCol >= table.columnCount || valCol >= table.columnCount || table.columnKind(valCol) == .utf8 { return Table() }
         let vk: ColumnKind = table.columnKind(valCol)
-        if vk == .utf8 { return Table() }
         var keys = Span<u64>(stack: 2)
         TableOps.makeSipKeys(&keys)
         var headByHash = Dictionary<u64, usize>()
@@ -420,25 +417,26 @@ pub struct TableOps: Sendable {
         var counts = Array<i64>()
         var means = Array<u64>()
         var m2s = Array<u64>()
+        var scales = Array<u64>()
         defer { headByHash.release() }
         defer { groupNext.release() }
         defer { groupRepRow.release() }
         defer { counts.release() }
         defer { means.release() }
         defer { m2s.release() }
+        defer { scales.release() }
         for r in 0..n {
             let h: u64 = table.hashCell(k0: keys[0], k1: keys[1], col: keyCol, row: r)
             let gidS: i64 = TableOps.lookupOrInsertGroup(table, keyCol: keyCol, row: r, hash: h, maxGroups: options.maxGroups, &headByHash, &groupNext, &groupRepRow)
             if gidS < 0 { return Table() }
             let gid = gidS as usize
-            if gid >= counts.count {
-                counts.append(0)
+            if gid >= counts.count { counts.append(0)
                 means.append(0)
                 m2s.append(0)
-            }
-            TableOps.accumGroupMean(table, valCol: valCol, vk: vk, row: r, gid: gid, &counts, &means, &m2s)
+                scales.append(Math.f64ToBits(1.0)) }
+            TableOps.accumGroupMean(table, valCol: valCol, vk: vk, row: r, gid: gid, &counts, &means, &m2s, &scales)
         }
-        TableOps.buildGroupMeanTable(table, keyCol: keyCol, groupRepRow, counts, means, m2s)
+        TableOps.buildGroupMeanTable(table, keyCol: keyCol, groupRepRow, counts, means, m2s, scales)
     }
 
     private static fun buildRightIndex(_ right: Table, rightKeyCol: usize, k0: u64, k1: u64, headByHash: inout Dictionary<u64, usize>, rightNext: inout Array<usize>)

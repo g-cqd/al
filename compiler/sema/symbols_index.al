@@ -44,7 +44,6 @@ pub struct SemaIndex {
         let stride: usize = SemaMeta.symStride(syms)
         var packed = Span<u64>(stack: 2)
         SemaDefaults.packParams(pOffset, pCount, src, tokens, ast, extra, syms, symCount: symbolState[0], ownerToken: ownerToken, stride: stride, isNative: (fAux & 2) != 0, &packed)
-
         let nameToken: u32 = AstArena.nodeToken(ast, functionNode)
         let firstLbl: u32 = (pCount > 0 && pOffset < extra.count) ? AstArena.nodeB(ast, extra[pOffset]) : 0xFFFF_FFFF
         let allLblH: u32 = SemaDefaults.paramLabelsHash16(src, tokens, ast, extra, pOffset: pOffset, pCount: pCount as usize)
@@ -86,13 +85,37 @@ pub struct SemaIndex {
         fm[8] = firstLbl
         fm[9] = defCnt
         SemaOverload.finishFunExtra(src, tokens, ast, extra, packed, fm, functionNode: functionNode, sbase: sbase, stride: 10, &syms, &symbolState)
+        SemaIndex.stampInoutMask(ast, extra, fAux: fAux, pOffset: pOffset, pCount: pCount, fnKey: key, &syms, &symbolState)
     }
-
+    private static fun calcInoutMask(_ ast: Span<u32>, _ extra: Span<u32>, pOffset: usize, pCount: u32) -> u32 {
+        var mask: u32 = 0
+        var argIdx: u32 = 0
+        let n: usize = (pCount as usize) <= 16 ? (pCount as usize) : 16
+        for i in 0..n {
+            if pOffset +% i >= extra.count { break }
+            let mode: u32 = AstArena.nodeAux(ast, extra[pOffset +% i]) & 3
+            if mode == 2 || mode == 3 { continue }
+            if mode == 1 && argIdx < 16 { mask |= ((1 as u32) << argIdx) }
+            argIdx +%= 1
+        }
+        mask
+    }
+    private static fun stampInoutMask(_ ast: Span<u32>, _ extra: Span<u32>, fAux: u32, pOffset: usize, pCount: u32, fnKey: u64, syms: inout Span<u64>, symbolState: inout Span<u32>) {
+        if (fAux & 18) != 0 { return }
+        let mask: u32 = SemaIndex.calcInoutMask(ast, extra, pOffset: pOffset, pCount: pCount)
+        if mask == 0 { return }
+        let ik: u64 = ((14_695_981_039_346_656_037 ^ 0x494E_4F55_544D_534B) ^ fnKey) *% 1_099_511_628_211
+        let key: u64 = ik != 0 ? ik : 1
+        let prev: u32 = SemaMeta.lookup(syms, symbolCount: symbolState[0], key)
+        if prev != 0xFFFF_FFFF {
+            let b: usize = (prev as usize) *% 10
+            if b +% 3 < syms.count { syms[b +% 3] = syms[b +% 3] & (mask as u64) }
+        } else { SemaDefaults.registerEntry(key, returnType: 0, parameterCount: 0, flags: 0x80, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: mask as u64, &syms, &symbolState) }
+    }
     pub static fun symbolStructWordWidth(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
         let idx: usize = ((symbolIndex as usize) *% 10) +% 5
         idx < syms.count ? ((syms[idx] & 0xFFFF_FFFF) as u32) : 0
     }
-
     /// Returns the flattened `i64` word width (`1` for scalar, `2` for `u128`/`i128`/`Span`/`T?`, `N` for nested struct) of a field symbol.
     pub static fun fieldWordWidth(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, typeNode: u32, fty: u32) -> u32 {
         if fty == SemaTy.typeU128 || fty == SemaTy.typeI128 || SemaMeta.isSpanSemaTy(fty) {
@@ -111,7 +134,6 @@ pub struct SemaIndex {
         }
         1
     }
-
     pub static fun storeFieldWidth(_ key: u64, symCount: u32, width: u32, syms: inout Span<u64>) {
         let fi: u32 = SemaMeta.lookup(syms, symbolCount: symCount, key)
         if fi != 0xFFFF_FFFF {
@@ -121,7 +143,6 @@ pub struct SemaIndex {
             }
         }
     }
-
     pub static fun fieldTypeOwnerPrefix(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32,
         ftn: u32, fty: u32, stateToken: u32
@@ -135,7 +156,6 @@ pub struct SemaIndex {
         ? SemaMeta.ownerPrefixHash(src, tokens, ownerToken: tn)
         : 0
     }
-
     private static fun markLinearRelease(
         _ src: Span<u8>, _ tokens: Span<u64>, stateToken: u32,
         symCount: u32, stride: usize, syms: inout Span<u64>
@@ -153,7 +173,6 @@ pub struct SemaIndex {
             }
         }
     }
-
     private static fun finalizeStructEntry(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, stateNode: u32, stateToken: u32, wordOff: u32, packedOffs: u64, packedWids: u64, metaBits: u32, sh: u64, syms: inout Span<u64>, symCount: u32) {
         let sidx: u32 = SemaMeta.lookup(syms, symbolCount: symCount, sh)
         if sidx == 0xFFFF_FFFF {
@@ -178,7 +197,6 @@ pub struct SemaIndex {
             syms[sb +% 9] = SemaProto.stampStructTraitBits(sAux: sAux, wordOff: wordOff, metaBits: metaBits, w9: w9)
         }
     }
-
     private static fun registerProtoDefaults(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, stateNode: u32, stateToken: u32, fileIdentifier: u32,
@@ -190,7 +208,6 @@ pub struct SemaIndex {
             SemaIndex.registerFun(src, tokens, ast, extra, functionNode: protoDefs[pi], ownerToken: stateToken, fileIdentifier: fileIdentifier, &syms, &symbolState)
         }
     }
-
     pub static fun indexStruct(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, stateNode: u32, fileIdentifier: u32, syms: inout Span<u64>, symbolState: inout Span<u32>
@@ -249,7 +266,6 @@ pub struct SemaIndex {
             SemaIndex.finalizeStructEntry(src, tokens, ast, stateNode: stateNode, stateToken: stateToken, wordOff: wordOff, packedOffs: packedOffs, packedWids: packedWids, metaBits: metaBits, sh: sh, &syms, symCount: symbolState[0])
         }
     }
-
     pub static fun enumCaseRawVal(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, cn: u32, fallback: u64) -> u64 {
         let ve: u32 = AstArena.nodeA(ast, cn)
         if ve == 0 { return fallback }
@@ -262,14 +278,12 @@ pub struct SemaIndex {
         }
         fallback
     }
-
     private static fun enumRawReturnType(_ aux: u32) -> u32 {
         if (aux & 2) != 0 { return SemaTy.typeUser }
         let rc: u32 = (aux >> 2) & 0xF
         if rc == 4 { return SemaTy.typeU64 }
         rc == 8 ? SemaTy.typeI64 : SemaTy.typeU32
     }
-
     pub static fun indexEnum(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         enNode: u32, fileIdentifier: u32, syms: inout Span<u64>, symbolState: inout Span<u32>
@@ -310,7 +324,6 @@ pub struct SemaIndex {
             cidx = cval +% 1
         }
     }
-
     pub static fun updateFieldSlotMeta(
         _ src: Span<u8>, _ tokens: Span<u64>, stateToken: u32, ftok: u32,
         wordOff: u32, fw: u32, symCount: u32, stride: usize, syms: inout Span<u64>
@@ -325,7 +338,6 @@ pub struct SemaIndex {
             syms[fb +% 5] = fw as u64
         }
     }
-
     pub static fun refreshOneStruct(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         stateNode: u32, symCount: u32, markCycles: bool, syms: inout Span<u64>
@@ -370,7 +382,6 @@ pub struct SemaIndex {
             }
         }
     }
-
     /// Recomputes flattened word offsets & widths for all structs in `moduleRoot` so forward-referenced
     /// and cross-file nested structs get exact non-overlapping layouts (RT-42 HIGH-1).
     pub static fun refreshStructLayouts(
@@ -389,7 +400,6 @@ pub struct SemaIndex {
             }
         }
     }
-
     private static fun preRegisterOneType(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, d: u32, dk: u32, fileIdentifier: u32,
         syms: inout Span<u64>, symbolState: inout Span<u32>
@@ -405,7 +415,6 @@ pub struct SemaIndex {
         : (dk == AstKind.enumDeclaration ? ((AstArena.nodeAux(ast, d) & 2) != 0 ? SemaTy.typeUser : SemaTy.typeU32) : SemaTy.typeUser)
         SemaDefaults.registerEntry(h, returnType: rt, parameterCount: 0, flags: fl, fileIdentifier: fileIdentifier, ownerToken: tok, node: d, nameToken: tok, packed: 0, &syms, &symbolState)
     }
-
     /// Pre-registers all top-level `struct`, `enum`, `protocol`, and `type` alias names in `moduleRoot`.
     pub static fun preRegisterTypes(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -422,7 +431,6 @@ pub struct SemaIndex {
             }
         }
     }
-
     /// Indexes all top-level functions, struct methods/fields, and enum cases in `mod_root` into `syms`.
     /// Returns total registered symbol count (`sym_st[0]`).
     pub static fun preRegisterModuleTypes(
@@ -433,7 +441,6 @@ pub struct SemaIndex {
         let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         SemaIndex.preRegisterTypes(src, tokens, ast, extra, dOff: dOff, dCnt: dCnt, fileIdentifier: fileIdentifier, &syms, &symbolState)
     }
-
     pub static fun indexModule(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, fileIdentifier: u32, syms: inout Span<u64>, symbolState: inout Span<u32>
@@ -455,7 +462,6 @@ pub struct SemaIndex {
         SymbolsTarget.registerModuleTargetMasks(src, tokens, ast, extra, moduleRoot: moduleRoot, &syms, &symbolState)
         symbolState.count > 0 ? symbolState[0] : sc
     }
-
     /// Returns the full 16-bit `fileIdentifier` (`0..65535`) of `symbolIndex` (low 8 bits in word 1, high 8 bits in word 9 bits 24..31).
     pub static fun symbolFileIdentifier(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
         let base: usize = (symbolIndex as usize) *% 10
@@ -464,7 +470,6 @@ pub struct SemaIndex {
         let hi: u32 = base +% 9 < syms.count ? (((syms[base +% 9] >> 24) & 0xFF) as u32) : 0
         lo | (hi << 8)
     }
-
     pub static fun symbolDefaultParameterCount(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
         let base: usize = ((symbolIndex as usize) *% 10) +% 1
         if base >= syms.count {

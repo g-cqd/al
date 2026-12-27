@@ -101,11 +101,17 @@ pub struct SemOwnCheck {
         SemOwnCheck.hasUnconsumedLinear(linearState, lim: lim) ? SemOwnCheck.diagLinearLeak : 0
     }
 
-    private static fun allocFreshOriginBit(at i: usize, origins: inout Span<u64>, nextBit: inout Span<u32>)
+    private static fun allocFreshOriginBit(at i: usize, origins: inout Span<u64>, extraRoots: inout Span<u32>, nextBit: inout Span<u32>)
     spec { effects no_alloc, no_recursion; requires i < origins.count && nextBit.count >= 1 } {
         let b: u32 = nextBit[0]
-        origins[i] = b < 63 ? ((1 as u64) << (b as u64)) : ((1 as u64) << 63)
-        if b < 63 { nextBit[0] = b +% 1 }
+        if b < 64 {
+            origins[i] = (1 as u64) << (b as u64)
+            if i < extraRoots.count { extraRoots[i] = 0 }
+        } else {
+            origins[i] = 0
+            if i < extraRoots.count { extraRoots[i] = b +% 1 }
+        }
+        nextBit[0] = b +% 1
     }
 
     private static fun isUnaryOriginForward(_ op: u8) -> bool
@@ -118,16 +124,31 @@ pub struct SemOwnCheck {
         op == SemOp.opParam || op == SemOp.opSlotAlloc || (op == SemOp.opSlice && (flags & SemOp.flagDisjoint) != 0)
     }
 
-    /// Assigns a fresh 64-bit origin bit (bits `0..62`; bit 63 = overflow summary) for root allocations/params,
-    /// or propagates origin bits across `opSlice`, `opLoadField`, `opSelect`, `opMove`, and `opSlotLoad`.
-    /// Disjoint sub-slices (`flags & SemOp.flagDisjoint != 0`) allocate a fresh disjoint origin bit!
+    private static fun readExtra(_ extraRoots: Span<u32>, _ id: u32) -> u32
+    spec { effects no_alloc, no_recursion } { (id as usize) < extraRoots.count ? extraRoots[id as usize] : 0 }
+
+    private static fun propagateExtraRoot(at i: usize, op: u8, arg0: u32, arg1: u32, extraRoots: inout Span<u32>)
+    spec { effects no_alloc, no_recursion } {
+        let e0: u32 = SemOwnCheck.readExtra(extraRoots, arg0)
+        let e1: u32 = SemOwnCheck.readExtra(extraRoots, arg1)
+        if op == SemOp.opSlotStore {
+            if (arg0 as usize) < extraRoots.count && extraRoots[arg0 as usize] == 0 { extraRoots[arg0 as usize] = e1 }
+            return
+        }
+        if i >= extraRoots.count { return }
+        if op == SemOp.opSelect { extraRoots[i] = e0 != 0 ? e0 : e1 }
+        else if e0 != 0 && (SemOwnCheck.isUnaryOriginForward(op) || op == SemOp.opCall || op == SemOp.opCallIndirect) { extraRoots[i] = e0 }
+    }
+
+    /// Assigns a fresh 64-bit origin bit (bits `0..63`) or an exact overflow root ID (`extraRoots[i] = b + 1` for
+    /// roots `>= 64` — zero sticky-bit false-positive overlap!, `BSOTA-48C F-14`), propagating across projections.
     private static fun updateOriginMask(
         lim: usize, at i: usize, op: u8, flags: u16, arg0: u32, arg1: u32,
-        origins: inout Span<u64>, nextBit: inout Span<u32>
+        origins: inout Span<u64>, extraRoots: inout Span<u32>, nextBit: inout Span<u32>
     )
     spec { effects no_alloc, no_recursion; requires i < lim && lim <= origins.count && nextBit.count >= 1 } {
         if SemOwnCheck.isFreshOriginRoot(op, flags: flags) {
-            SemOwnCheck.allocFreshOriginBit(at: i, &origins, &nextBit)
+            SemOwnCheck.allocFreshOriginBit(at: i, &origins, &extraRoots, &nextBit)
             return
         }
         let m0: u64 = (arg0 as usize) < lim ? origins[arg0 as usize] : 0
@@ -136,12 +157,24 @@ pub struct SemOwnCheck {
         else if op == SemOp.opSelect { origins[i] = m0 | m1 }
         else if op == SemOp.opSlotStore && (arg0 as usize) < lim { origins[arg0 as usize] = origins[arg0 as usize] | m1 }
         else if (op == SemOp.opCall || op == SemOp.opCallIndirect) && m0 != 0 { origins[i] = m0 }
+        SemOwnCheck.propagateExtraRoot(at: i, op: op, arg0: arg0, arg1: arg1, &extraRoots)
     }
 
-    /// Checks a call's packed `edgeArgs` slice for overlapping `inout` (exclusive) origin masks
-    /// (both `inout`/`inout` and `inout`/shared-read overlap on the same origin bit -> `diagExclusiveOverlap`).
+    private static fun hasExtraOverlap(_ edgeArgs: Span<u32>, off: usize, j: usize, er: u32, isInout: bool, _ extraRoots: Span<u32>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if er == 0 { return false }
+        for p in 0..j {
+            let praw: u32 = edgeArgs[off +% p]
+            let pInout: bool = (praw & SemOwnCheck.argInoutBit) != 0
+            let pvid = (praw & 0x7FFF_FFFF) as usize
+            if (isInout || pInout) && pvid < extraRoots.count && extraRoots[pvid] == er { return true }
+        }
+        false
+    }
+
+    /// Checks a call's packed `edgeArgs` slice for overlapping `inout` (exclusive) origin masks AND exact overflow roots `>= 64`.
     private static fun checkCallExclusivity(
-        _ edgeArgs: Span<u32>, argSlice: u32, _ origins: Span<u64>, lim: usize
+        _ edgeArgs: Span<u32>, argSlice: u32, _ origins: Span<u64>, _ extraRoots: Span<u32>, lim: usize
     ) -> u32
     spec { effects no_alloc, no_recursion; requires lim <= origins.count; ensures result == 0 || result == 6 } {
         let off = SemInstBuf.unpackEdgeOffset(argSlice) as usize
@@ -154,6 +187,8 @@ pub struct SemOwnCheck {
             let isInout: bool = (raw & SemOwnCheck.argInoutBit) != 0
             let vid = (raw & 0x7FFF_FFFF) as usize
             let om: u64 = vid < lim ? origins[vid] : 0
+            let er: u32 = vid < extraRoots.count ? extraRoots[vid] : 0
+            if SemOwnCheck.hasExtraOverlap(edgeArgs, off: off, j: j, er: er, isInout: isInout, extraRoots) { return SemOwnCheck.diagExclusiveOverlap }
             if om == 0 { continue }
             if isInout {
                 if (exclMask & om) != 0 || (allReadMask & om) != 0 { return SemOwnCheck.diagExclusiveOverlap }
@@ -179,17 +214,17 @@ pub struct SemOwnCheck {
     }
 
     /// Checks a direct `opCall`/`opCallIndirect` instruction against both `linearState` (use-after-move)
-    /// and 64-bit `originMask` exclusivity (`&a, &b` overlap rejection, disjoint sub-slices accepted).
+    /// and 64-bit `originMask` + `extraRoots` exclusivity (`&a, &b` overlap rejection, disjoint sub-slices accepted).
     private static fun checkCallStep(
         op: u8, arg0: u32, arg1: u32, _ edgeArgs: Span<u32>,
-        _ linearState: Span<u8>, _ origins: Span<u64>, lim: usize, useExcl: bool
+        _ linearState: Span<u8>, _ origins: Span<u64>, _ extraRoots: Span<u32>, lim: usize, useExcl: bool
     ) -> u32
     spec { effects no_alloc, no_recursion; requires lim <= linearState.count; ensures result <= 6 } {
         if op != SemOp.opCall && op != SemOp.opCallIndirect { return 0 }
         if !useExcl { return SemOwnCheck.isConsumed(linearState, lim: lim, id: arg1) ? SemOwnCheck.diagUseAfterMove : 0 }
         let uam: u32 = SemOwnCheck.checkCallArgsConsumed(edgeArgs, argSlice: arg1, linearState, lim: lim)
         if uam != 0 { return uam }
-        let ex: u32 = lim <= origins.count ? SemOwnCheck.checkCallExclusivity(edgeArgs, argSlice: arg1, origins, lim: lim) : 0
+        let ex: u32 = lim <= origins.count ? SemOwnCheck.checkCallExclusivity(edgeArgs, argSlice: arg1, origins, extraRoots, lim: lim) : 0
         if ex != 0 { return ex }
         let _unused: u32 = arg0
         0
@@ -197,7 +232,7 @@ pub struct SemOwnCheck {
 
     private static fun checkInstStep(
         _ words: Span<u64>, lim: usize, at i: usize, _ edgeArgs: Span<u32>,
-        linearState: inout Span<u8>, origins: inout Span<u64>, nextBit: inout Span<u32>, useExcl: bool
+        linearState: inout Span<u8>, origins: inout Span<u64>, extraRoots: inout Span<u32>, nextBit: inout Span<u32>, useExcl: bool
     ) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -215,10 +250,10 @@ pub struct SemOwnCheck {
         let arg1: u32 = SemInstBuf.unpackArg1(w1)
 
         if (instQual & SemType.qualLinear) != 0 && op != SemOp.opMove && op != SemOp.opRelease { linearState[i] = 1 }
-        if useExcl && lim <= origins.count { SemOwnCheck.updateOriginMask(lim: lim, at: i, op: op, flags: flags, arg0: arg0, arg1: arg1, &origins, &nextBit) }
+        if useExcl && lim <= origins.count { SemOwnCheck.updateOriginMask(lim: lim, at: i, op: op, flags: flags, arg0: arg0, arg1: arg1, &origins, &extraRoots, &nextBit) }
         let uam: u32 = SemOwnCheck.checkConsumedOperands(linearState, lim: lim, op: op, arg0: arg0, arg1: arg1)
         if uam != 0 { return uam }
-        let ce: u32 = SemOwnCheck.checkCallStep(op: op, arg0: arg0, arg1: arg1, edgeArgs, linearState, origins, lim: lim, useExcl: useExcl)
+        let ce: u32 = SemOwnCheck.checkCallStep(op: op, arg0: arg0, arg1: arg1, edgeArgs, linearState, origins, extraRoots, lim: lim, useExcl: useExcl)
         if ce != 0 { return ce }
         let esc: u32 = SemOwnCheck.checkLocalAndAsyncRules(words, lim: lim, op: op, instQual: instQual, arg0: arg0, arg1: arg1)
         if esc != 0 { return esc }
@@ -302,13 +337,13 @@ pub struct SemOwnCheck {
 
     private static fun checkBlockBody(
         _ words: Span<u64>, lim: usize, startI: usize, lenI: usize, _ edgeArgs: Span<u32>,
-        curSt: inout Span<u8>, origins: inout Span<u64>, nextBit: inout Span<u32>, diagOut: inout Span<u32>
+        curSt: inout Span<u8>, origins: inout Span<u64>, extraRoots: inout Span<u32>, nextBit: inout Span<u32>, diagOut: inout Span<u32>
     ) -> u32
     spec { effects no_alloc, no_recursion; requires words.count <= 2_000_000 && lim <= (words.count >> 1) && lim <= curSt.count && lim <= origins.count && nextBit.count >= 1 && diagOut.count >= 2 && lim <= 1_000_000; ensures result <= 7 } {
         for s in 0..lenI {
             let idx: usize = startI +% s
             if idx >= lim { break }
-            let err: u32 = SemOwnCheck.checkInstStep(words, lim: lim, at: idx, edgeArgs, &curSt, &origins, &nextBit, useExcl: true)
+            let err: u32 = SemOwnCheck.checkInstStep(words, lim: lim, at: idx, edgeArgs, &curSt, &origins, &extraRoots, &nextBit, useExcl: true)
             if err != 0 { diagOut[0] = err
                 diagOut[1] = idx as u32
                 return err }
@@ -316,7 +351,7 @@ pub struct SemOwnCheck {
         0
     }
 
-    /// Full `SemIR v2` CFG + 64-bit `originMask` + `inout` exclusivity + block-parameter linear merge verifier.
+    /// Full `SemIR v2` CFG + 64-bit `originMask` + exact overflow root exclusivity + block-parameter linear merge verifier.
     pub static fun checkFunctionCfg(
         _ words: Span<u64>, instCount: usize, _ blocks: Span<u64>, blockCount: usize,
         _ edgeArgs: Span<u32>, origins: inout Span<u64>, diagOut: inout Span<u32>
@@ -332,6 +367,7 @@ pub struct SemOwnCheck {
         let cap: usize = words.count >> 1
         let lim: usize = instCount <= cap ? instCount : cap
         for k in 0..lim { origins[k] = 0 }
+        var extraRoots = Span<u32>(stack: 256)
         var nextBit = Span<u32>(stack: 1)
         var blkIn = Span<u8>(stack: 16_384)
         var blkOut = Span<u8>(stack: 16_384)
@@ -344,7 +380,7 @@ pub struct SemOwnCheck {
             let startI = SemInstBuf.unpackArg0(blocks[b]) as usize
             let lenI = SemInstBuf.unpackArg1(blocks[b]) as usize
             SemOwnCheck.copyStateSlice(blkIn, srcOff: b *% lim, &curSt, dstOff: 0, n: lim)
-            let bErr: u32 = SemOwnCheck.checkBlockBody(words, lim: lim, startI: startI, lenI: lenI, edgeArgs, &curSt, &origins, &nextBit, &diagOut)
+            let bErr: u32 = SemOwnCheck.checkBlockBody(words, lim: lim, startI: startI, lenI: lenI, edgeArgs, &curSt, &origins, &extraRoots, &nextBit, &diagOut)
             if bErr != 0 { return bErr }
             SemOwnCheck.copyStateSlice(curSt, srcOff: 0, &blkOut, dstOff: b *% lim, n: lim)
             if lenI > 0 && startI +% lenI -% 1 < lim {
@@ -374,10 +410,11 @@ pub struct SemOwnCheck {
         let lim: usize = lim0 <= linearState.count ? lim0 : linearState.count
         for k in 0..lim { linearState[k] = 0 }
         var dummyOrig = Span<u64>(stack: 1)
+        var dummyExtra = Span<u32>(stack: 1)
         var dummyEdges = Span<u32>(stack: 1)
         var nextBit = Span<u32>(stack: 1)
         for i in 0..lim {
-            let err: u32 = SemOwnCheck.checkInstStep(words, lim: lim, at: i, dummyEdges, &linearState, &dummyOrig, &nextBit, useExcl: false)
+            let err: u32 = SemOwnCheck.checkInstStep(words, lim: lim, at: i, dummyEdges, &linearState, &dummyOrig, &dummyExtra, &nextBit, useExcl: false)
             if err != 0 { diagOut[0] = err
                 diagOut[1] = i as u32
                 return err }

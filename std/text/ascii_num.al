@@ -241,14 +241,14 @@ pub struct AsciiNum: Sendable {
         }
     }
 
-    /// 106-bit double-double power-of-10 scaling with `2^±512` domain shift so `DBL_MAX` (`1.7976931348623157e308`)
-    /// and subnormals (`5e-324`) round cleanly to exact IEEE-754 `f64` without premature `+Inf` overflow.
-    private static fun scaleF64Pow10(mant: u64, exp10: i64) -> f64
+    /// 106-bit double-double power-of-10 scaling with `2^±512` domain shift & sticky-bit tie-breaking (`F-13`) so `DBL_MAX`,
+    /// subnormals (`5e-324`), and >19-digit halfway ties (`9007199254740993.0001`) round accurately to IEEE-754 `f64`.
+    private static fun scaleF64Pow10(mant: u64, exp10: i64, sticky: bool) -> f64
     spec { effects no_alloc, no_recursion } {
         let hiPart: f64 = ((mant >> 32) as f64) * 4_294_967_296.0
         let loPart = (mant & 0xFFFF_FFFF) as f64
         let mHi: f64 = hiPart + loPart
-        let mLo: f64 = (hiPart - mHi) + loPart
+        let mLo: f64 = ((hiPart - mHi) + loPart) + (sticky ? 0.25 : 0.0)
         if mant == 0 || exp10 == 0 { return mHi + mLo }
         if exp10 > 340 { return Math.bitsToF64(0x7FF0_0000_0000_0000) }
         if exp10 < -350 { return 0.0 }
@@ -279,36 +279,39 @@ pub struct AsciiNum: Sendable {
         x[0] + x[1]
     }
 
+    private static fun pushMantDigit(c: u8, seenDot: bool, mantIn: u64, sigIn: inout Span<usize>, st: inout Span<i64>) -> u64
+    spec { effects no_alloc, no_recursion; requires sigIn.count >= 1 && st.count >= 5 } {
+        st[1] +%= 1
+        if sigIn[0] < 19 {
+            let next: u64 = mantIn *% 10 +% ((c -% '0') as u64)
+            if next != 0 { sigIn[0] +%= 1 }
+            if seenDot { st[0] -%= 1 }
+            return next
+        }
+        if c != '0' { st[4] = 1 }
+        if !seenDot { st[0] +%= 1 }
+        mantIn
+    }
+
     private static fun scanF64Mantissa(_ src: Span<u8>, start: usize, end: usize, st: inout Span<i64>) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires start <= end && end <= src.count && st.count >= 4
+        requires start <= end && end <= src.count && st.count >= 5
     } {
-        // st[0]=exp10, st[1]=digitsSeen, st[2]=badSyntax, st[3]=expPos (0 if none)
+        // st[0]=exp10, st[1]=digitsSeen, st[2]=badSyntax, st[3]=expPos (0 if none), st[4]=stickyNonZero
         var mant: u64 = 0
-        var sigDigits: usize = 0
+        var sig = Span<usize>(stack: 1)
         var seenDot = false
         for i in start..end {
             let c: u8 = src[i]
-            if c == 'e' || c == 'E' {
-                st[3] = (i +% 1) as i64
-                return mant
-            }
-            if c == '.' {
-                if seenDot { st[2] = 1
-                    return 0 }
-                seenDot = true
-            } else if c >= '0' && c <= '9' {
-                st[1] +%= 1
-                if sigDigits < 19 {
-                    mant = mant *% 10 +% ((c -% '0') as u64)
-                    if mant != 0 { sigDigits +%= 1 }
-                    if seenDot { st[0] -%= 1 }
-                } else if !seenDot { st[0] +%= 1 }
-            } else {
-                st[2] = 1
-                return 0
-            }
+            if c == 'e' || c == 'E' { st[3] = (i +% 1) as i64
+                return mant }
+            if c == '.' { if seenDot { st[2] = 1
+                return 0 }
+                seenDot = true }
+            else if c >= '0' && c <= '9' { mant = AsciiNum.pushMantDigit(c: c, seenDot: seenDot, mantIn: mant, &sig, &st) }
+            else { st[2] = 1
+                return 0 }
         }
         mant
     }
@@ -328,7 +331,7 @@ pub struct AsciiNum: Sendable {
             pos +%= 1 }
         else if src[pos] == '+' { pos +%= 1 }
         if pos >= end { return ParsedF64(value: 0.0, valid: false, overflowed: false) }
-        var st = Span<i64>(stack: 4)
+        var st = Span<i64>(stack: 5)
         let mant: u64 = AsciiNum.scanF64Mantissa(src, start: pos, end: end, &st)
         if st[2] != 0 || st[1] == 0 { return ParsedF64(value: 0.0, valid: false, overflowed: false) }
         if st[3] > 0 {
@@ -336,7 +339,7 @@ pub struct AsciiNum: Sendable {
             st[0] +%= AsciiNum.parseExpPart(src, start: st[3] as usize, end: end, &okE)
             if okE[0] == 0 { return ParsedF64(value: 0.0, valid: false, overflowed: false) }
         }
-        let mag: f64 = AsciiNum.scaleF64Pow10(mant: mant, exp10: st[0])
+        let mag: f64 = AsciiNum.scaleF64Pow10(mant: mant, exp10: st[0], sticky: st[4] != 0)
         if (mag - mag) != 0.0 { return ParsedF64(value: 0.0, valid: false, overflowed: true) }
         let signed: f64 = neg ? Math.bitsToF64(Math.f64ToBits(mag) | 0x8000_0000_0000_0000) : mag
         ParsedF64(value: signed, valid: true, overflowed: false)

@@ -314,6 +314,9 @@ pub struct LlvmExprP1 {
         let cur: u32 = LlvmExprP1.unwrapOwnerExpr(ast, exprNode: exprNode)
         if cur == 0 || depth > 8 { return 0 }
         let k: u32 = AstArena.nodeKind(ast, cur)
+        if k == AstKind.intLiteral && AstArena.nodeAux(ast, cur) == 5 {
+            return LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeA(ast, cur), depth: depth +% 1)
+        }
         if k == AstKind.castExpression { return SemaTable.ownerPrefixHash(src, tokens, ownerToken: AstArena.nodeToken(ast, AstArena.nodeB(ast, cur))) }
         if k == AstKind.ident { return LlvmExprP1.inferIdentOwnerPrefix(src, tokens, syms, lvars, bst, nameTok: AstArena.nodeToken(ast, cur)) }
         if k == AstKind.call { return LlvmExprP1.inferCallOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: cur, depth: depth) }

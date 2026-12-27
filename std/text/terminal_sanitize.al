@@ -33,13 +33,13 @@ pub struct TerminalSanitizer: Sendable {
     private static fun skipCsiBody(_ src: Span<u8>, from start: usize) -> usize
     spec { effects no_alloc, no_recursion } {
         var i: usize = start
-        while i < src.count limit 256 {
+        while i < src.count limit 65_536 {
             let b: u8 = src[i]
             i +%= 1
             if b >= 0x40 && b <= 0x7E { return i }
             if b < 0x20 || b > 0x7E { return i }
         }
-        i
+        src.count
     }
 
     private static fun skipEscSeq(_ src: Span<u8>, at idx: usize) -> usize
