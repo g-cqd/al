@@ -82,13 +82,14 @@ pub struct TitlebarSafeArea: Equatable, Sendable {
     }
 }
 
-/// Top-level Objective-C callback waking `CFRunLoopGetMain` on titlebar frame / Reduce Transparency notifications (`0.0%` idle CPU).
+/// Top-level Objective-C callback firing synchronous live-resize repaint AND waking `CFRunLoopGetMain` (`0.0%` idle CPU).
 private fun alTitlebarWakeupDispatch(_ selfObj: u64, _ cmd: u64, _ notif: u64) {
     let _u0: u64 = selfObj
     let _u1: u64 = cmd
     let _u2: u64 = notif
     switch Target.os {
         case .macOS {
+            unsafe { ObjCRuntime.invokeLiveResize() }
             let rl: u64 = unsafe { CFRunLoopGetMain() }
             if rl != 0 { unsafe { CFRunLoopWakeUp(rl) } }
         }
@@ -279,6 +280,8 @@ pub struct TitlebarProbe: Sendable {
                 let _r0: ObjCObject = wsNc.send4UInt("addObserver:selector:name:object:", obs.rawAddress, sel, ObjCRuntime.nsString("NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification").rawAddress, 0)
                 let _r1: ObjCObject = nc.send4UInt("addObserver:selector:name:object:", obs.rawAddress, sel, ObjCRuntime.nsString("NSWindowDidEnterFullScreenNotification").rawAddress, win.rawAddress)
                 let _r2: ObjCObject = nc.send4UInt("addObserver:selector:name:object:", obs.rawAddress, sel, ObjCRuntime.nsString("NSWindowDidExitFullScreenNotification").rawAddress, win.rawAddress)
+                let _r4: ObjCObject = nc.send4UInt("addObserver:selector:name:object:", obs.rawAddress, sel, ObjCRuntime.nsString("NSWindowDidResizeNotification").rawAddress, win.rawAddress)
+                let _r5: ObjCObject = nc.send4UInt("addObserver:selector:name:object:", obs.rawAddress, sel, ObjCRuntime.nsString("NSWindowDidEndLiveResizeNotification").rawAddress, win.rawAddress)
                 let closeBtn: ObjCObject = win.send1UInt("standardWindowButton:", 0)
                 let tb: ObjCObject = closeBtn.send0("superview")
                 if tb.isValid {

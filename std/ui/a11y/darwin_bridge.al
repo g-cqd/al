@@ -104,9 +104,12 @@ struct DarwinA11yImpl {
     }
 
     static fun metaPtr(_ selfObj: u64) -> u64 spec { effects unsafe } {
-        if Target.os != .macOS || selfObj == 0 { return 0 }
-        let metaNum: ObjCObject = ObjCObject.fromRaw(objc_getAssociatedObject(selfObj, DarwinA11yImpl.keyMeta()))
-        metaNum.isNull ? 0 : metaNum.callUInt64("unsignedLongLongValue")
+        if selfObj == 0 { return 0 }
+        switch Target.os {
+            case .macOS { let n: ObjCObject = ObjCObject.fromRaw(objc_getAssociatedObject(selfObj, DarwinA11yImpl.keyMeta()))
+                n.isNull ? 0 : n.callUInt64("unsignedLongLongValue") }
+            default { 0 }
+        }
     }
 
     static fun enqueueFromObj(_ selfObj: u64, kind: A11yActionKind) -> bool spec { effects unsafe } {
@@ -256,7 +259,7 @@ pub linear struct DarwinA11yBridge: Releasable {
         meta[mBase + 2] = self.stateBuf
         let numCls: ObjCClass = ObjCRuntime.lookupClass("NSNumber", image: .foundation)
         let metaNum: ObjCObject = numCls.isValid ? numCls.send1UInt("numberWithUnsignedLongLong:", self.nodeMeta + mBase * 8) : ObjCObject.null
-        if metaNum.isValid { objc_setAssociatedObject(el.rawAddress, DarwinA11yImpl.keyMeta(), metaNum.rawAddress, 1) }
+        if metaNum.isValid { switch Target.os { case .macOS { objc_setAssociatedObject(el.rawAddress, DarwinA11yImpl.keyMeta(), metaNum.rawAddress, 1) } default {} } }
         st[3] = (count + 1) as u64
         el
     }

@@ -264,9 +264,16 @@ pub linear struct NativeWindow {
         if !self.isValid || self.scratch == 0 {
             return Size(width: 0.0, height: 0.0)
         }
-        unsafe { self.contentView.callRect("bounds", scratch: self.scratch) }
+        let activeView: ObjCObject = unsafe { self.nsWindow.send0("contentView") }
+        let targetView: ObjCObject = activeView.isValid ? activeView : self.contentView
+        unsafe { targetView.callRect("bounds", scratch: self.scratch) }
         let sf: *f64 = self.scratch
-        Size(width: unsafe { sf[2] } as f32, height: unsafe { sf[3] } as f32)
+        let bw: f64 = unsafe { sf[2] }
+        let bh: f64 = unsafe { sf[3] }
+        if targetView.rawAddress != self.contentView.rawAddress && bw > 0.0 && bh > 0.0 {
+            unsafe { self.contentView.callVoidRect("setFrame:", 0.0, 0.0, bw, bh) }
+        }
+        Size(width: bw as f32, height: bh as f32)
     }
 
     /// Current HiDPI backing scale factor clamped into `[1.0, 4.0]`.

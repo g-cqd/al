@@ -94,9 +94,57 @@ pub struct TrueTypeOutline: Sendable {
         lastPt +% 1
     }
 
-    private static fun extractSimple(
+    private static fun readF2Dot14(_ buf: u64, _ len: u64, _ off: u64) -> f32
+    spec { effects unsafe } {
+        (BigEndian.readI16(buf, len, off) as f32) / 16384.0
+    }
+
+    private static fun applyMatrix(
+        _ scratch: GlyphRasterScratch, nPts: u32,
+        m00: f32, m01: f32, m10: f32, m11: f32
+    ) spec { effects unsafe } {
+        if m00 == 1.0 && m01 == 0.0 && m10 == 0.0 && m11 == 1.0 { return }
+        var px: *f32 = scratch.rawPtX
+        var py: *f32 = scratch.rawPtY
+        for i in 0..(nPts as usize) {
+            let x: f32 = px[i]
+            let y: f32 = py[i]
+            px[i] = m00 * x + m10 * y
+            py[i] = m01 * x + m11 * y
+        }
+    }
+
+    private static fun readCompMatrix(
+        _ buf: u64, _ flen: u64, off: u64, flags: u32, outMat: inout Span<f32>
+    ) -> u64 spec { effects unsafe } {
+        outMat[0] = 1.0
+        outMat[1] = 0.0
+        outMat[2] = 0.0
+        outMat[3] = 1.0
+        if (flags & 8) != 0 {
+            let s: f32 = TrueTypeOutline.readF2Dot14(buf, flen, off)
+            outMat[0] = s
+            outMat[3] = s
+            return off +% 2
+        }
+        if (flags & 64) != 0 {
+            outMat[0] = TrueTypeOutline.readF2Dot14(buf, flen, off)
+            outMat[3] = TrueTypeOutline.readF2Dot14(buf, flen, off +% 2)
+            return off +% 4
+        }
+        if (flags & 128) != 0 {
+            outMat[0] = TrueTypeOutline.readF2Dot14(buf, flen, off)
+            outMat[1] = TrueTypeOutline.readF2Dot14(buf, flen, off +% 2)
+            outMat[2] = TrueTypeOutline.readF2Dot14(buf, flen, off +% 4)
+            outMat[3] = TrueTypeOutline.readF2Dot14(buf, flen, off +% 6)
+            return off +% 8
+        }
+        off
+    }
+
+    private static fun extractSimpleMatrix(
         _ face: FontFace, _ scratch: GlyphRasterScratch, glyphID: u32, edgeCount: u32,
-        scale: f32, ox: f32, oy: f32
+        scale: f32, ox: f32, oy: f32, _ mat: Span<f32>
     ) -> u32
     spec { effects unsafe } {
         let range: u64 = face.glyphByteRange(glyphID)
@@ -127,6 +175,7 @@ pub struct TrueTypeOutline: Sendable {
             buf: buf, len: flen, startOffset: off, flagsBuf: flBuf,
             outCoords: scratch.rawPtY, nPts: nPts, shortMask: 4, sameMask: 32
         )
+        TrueTypeOutline.applyMatrix(scratch, nPts: nPts, m00: mat[0], m01: mat[1], m10: mat[2], m11: mat[3])
         let eps: *u16 = epBuf
         var count: u32 = edgeCount
         var first: u32 = 0
@@ -136,6 +185,18 @@ pub struct TrueTypeOutline: Sendable {
             first = last +% 1
         }
         count
+    }
+
+    private static fun extractSimple(
+        _ face: FontFace, _ scratch: GlyphRasterScratch, glyphID: u32, edgeCount: u32,
+        scale: f32, ox: f32, oy: f32
+    ) -> u32 spec { effects unsafe } {
+        var ident = Span<f32>(stack: 4)
+        ident[0] = 1.0
+        ident[1] = 0.0
+        ident[2] = 0.0
+        ident[3] = 1.0
+        TrueTypeOutline.extractSimpleMatrix(face, scratch, glyphID: glyphID, edgeCount: edgeCount, scale: scale, ox: ox, oy: oy, ident)
     }
 
     private static fun readSignedByte(_ buf: u64, _ len: u64, _ off: u64) -> f32
@@ -150,13 +211,16 @@ pub struct TrueTypeOutline: Sendable {
         startOffset: u64,
         scale: f32,
         ox: f32,
-        oy: f32
+        oy: f32,
+        depth: u32 = 0
     ) -> u32
     spec { effects unsafe } {
+        if depth >= 8 { return 0 }
         let buf: u64 = face.rawBuffer
         let flen: u64 = face.length
         var off: u64 = startOffset
         var count: u32 = 0
+        var mat = Span<f32>(stack: 4)
         for _ in 0..32 {
             if !BigEndian.fits(off, 4, flen) {
                 break
@@ -172,21 +236,53 @@ pub struct TrueTypeOutline: Sendable {
             ? (BigEndian.readI16(buf, flen, off +% 2) as f32)
             : TrueTypeOutline.readSignedByte(buf, flen, off +% 1)
             off = off +% (words ? 4 : 2)
-            let extra: u64 = (flags & 8) != 0 ? 2 : ((flags & 64) != 0 ? 4 : ((flags & 128) != 0 ? 8 : 0))
-            off +%= extra
+            off = TrueTypeOutline.readCompMatrix(buf, flen, off: off, flags: flags, &mat)
             let useXY: bool = (flags & 2) != 0
-            count = TrueTypeOutline.extractSimple(
-                face,
-                scratch,
-                glyphID: compGlyph,
-                edgeCount: count,
-                scale: scale,
-                ox: useXY ? (ox + dx * scale) : ox,
-                oy: useXY ? (oy - dy * scale) : oy
-            )
+            let cox: f32 = useXY ? (ox + dx * scale) : ox
+            let coy: f32 = useXY ? (oy - dy * scale) : oy
+            let cRange: u64 = face.glyphByteRange(compGlyph)
+            if (cRange & 0xFFFF_FFFF) >= 10 && BigEndian.readI16(buf, flen, cRange >> 32) < 0 {
+                count = TrueTypeOutline.extractCompositeInto(face, scratch, startOffset: (cRange >> 32) +% 10, edgeCount: count, scale: scale, ox: cox, oy: coy, parentMat: mat, depth: depth +% 1)
+            } else {
+                count = TrueTypeOutline.extractSimpleMatrix(face, scratch, glyphID: compGlyph, edgeCount: count, scale: scale, ox: cox, oy: coy, mat)
+            }
             if (flags & 32) == 0 {
                 break
             }
+        }
+        count
+    }
+
+    private static fun extractCompositeInto(
+        _ face: FontFace, _ scratch: GlyphRasterScratch, startOffset: u64, edgeCount: u32,
+        scale: f32, ox: f32, oy: f32, parentMat: Span<f32>, depth: u32
+    ) -> u32 spec { effects unsafe } {
+        if depth >= 8 { return edgeCount }
+        let buf: u64 = face.rawBuffer
+        let flen: u64 = face.length
+        var off: u64 = startOffset
+        var count: u32 = edgeCount
+        var cMat = Span<f32>(stack: 4)
+        var comb = Span<f32>(stack: 4)
+        for _ in 0..32 {
+            if !BigEndian.fits(off, 4, flen) { break }
+            let flags: u32 = BigEndian.readU16(buf, flen, off)
+            let compGlyph: u32 = BigEndian.readU16(buf, flen, off +% 2)
+            off +%= 4
+            let words: bool = (flags & 1) != 0
+            let dx: f32 = words ? (BigEndian.readI16(buf, flen, off) as f32) : TrueTypeOutline.readSignedByte(buf, flen, off)
+            let dy: f32 = words ? (BigEndian.readI16(buf, flen, off +% 2) as f32) : TrueTypeOutline.readSignedByte(buf, flen, off +% 1)
+            off = off +% (words ? 4 : 2)
+            off = TrueTypeOutline.readCompMatrix(buf, flen, off: off, flags: flags, &cMat)
+            comb[0] = parentMat[0] * cMat[0] + parentMat[2] * cMat[1]
+            comb[1] = parentMat[1] * cMat[0] + parentMat[3] * cMat[1]
+            comb[2] = parentMat[0] * cMat[2] + parentMat[2] * cMat[3]
+            comb[3] = parentMat[1] * cMat[2] + parentMat[3] * cMat[3]
+            let useXY: bool = (flags & 2) != 0
+            let tdx: f32 = useXY ? (parentMat[0] * dx + parentMat[2] * dy) : 0.0
+            let tdy: f32 = useXY ? (parentMat[1] * dx + parentMat[3] * dy) : 0.0
+            count = TrueTypeOutline.extractSimpleMatrix(face, scratch, glyphID: compGlyph, edgeCount: count, scale: scale, ox: ox + tdx * scale, oy: oy - tdy * scale, comb)
+            if (flags & 32) == 0 { break }
         }
         count
     }

@@ -4,6 +4,21 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.69.0] — Wave 69: `BSOTA-53` Declarative UI (`AutoScroll`, `ResponsiveGrid`, `@UIBuilder`, `UIContext`, Dual-Slot `SF Pro` + `SF Mono`, Chromeless `WindowGroup`, `ui_glass_showcase`), Linux x86-64 SysV HFA Fix & Gate #67 (`049d82c5`)
+
+- **Automatic `AutoScroll` & 2-Pass `O(N)` Live-Resize `ResponsiveGrid` (`BSOTA-53 W69-A` — `t_bsota53_autoscroll_responsive_grid` `2/2`):**
+  - Added a zero-allocation 64-slot `ScrollStateTable` in `UIScene` (`std/ui/core/{arena,engine,paint}.al`): `AutoScroll` automatically activates `SmoothScrollAxis`, a slim `4pt` translucent scrollbar, `dl.pushClip`, and viewport-gated `hitTest` whenever `contentH > viewportH`, and clamps cleanly back to `0.0` when resized taller.
+  - Added `UINodeKind.grid` (`ResponsiveGrid`) with bounded 2-pass `O(N)` live-resize reflow (`3-col -> 2-col -> 1-col`) updating enclosing `AutoScroll` content height on the exact same 120 Hz frame.
+- **`@UIBuilder`, Zero-Prop-Drilling `UIContext`, Dual-Slot `SF Pro` + `SF Mono` & Chromeless `WindowGroup` DSL (`BSOTA-53 W69-B` — `t_bsota53_declarative_uibuilder` `3/3`):**
+  - Added `std/ui/dsl/ui_builder.al` (`@resultBuilder UIBuilder`, zero-prop-drilling `UIContext`, automatic `A11yTree` flushing, and declarative `ContentPane`, `MetricCard`, `ActionRow`, `LedPill`, `SymbolView`, and `StatusLogStrip` views).
+  - Extended `UIEnvironment` and `WindowGroup` (`.windowChrome(.chromeless)`, `.windowMaterial(...)`, live `TitlebarSafeArea` + Reduce Transparency), auto-loaded dual-slot `SF Pro` + `SF Mono` in `FontAtlas(2048, 2048)`, and added a `dirtyLayout` vs `dirtyPaint` split in `UIAppLoop`.
+- **Chromeless Rams × Apple × Teenage Engineering Glass Showcase (`BSOTA-53 W69-C` — `examples/ui_glass_showcase.al`, `t_bsota53_glass_showcase` `2/2`):**
+  - Shipped `examples/ui_glass_showcase.al` (`349L`): chromeless Liquid Glass / Material / Solid switcher, Sharing Capsule `TitlebarSafeArea`, Retina Metal SF Symbols, `CraftKit` `1px` `glassRim`, VoiceOver `A11yTree` + `FocusEngine`, passing live `--headless-smoke` (`PASS 6/6 modes (a11y=0 violations, totalCmds=1468)`).
+- **Linux x86-64 SysV HFA Float-Struct C-ABI Coercion & Gate #67:**
+  - Added exact x86-64 SysV ABI float-struct coercion (`<2 x float>`, `{ <2 x float>, float }`, `{ <2 x float>, <2 x float> }`, `{ double, double }`) in `compiler/driver/al_capi_struct.al` alongside ARM64 AAPCS64 HFA, fixed non-macOS `t_bsota49_plist_full.al` epilogue, added permanent Wave 68 Gate #67 (`67/67`), and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.68.0] — Wave 68: Chromeless Apple Liquid Glass/Material Windows & Screen-Sharing Capsule `TitlebarProbe`, Native Metal Retina SF Symbols, `9.92×` Faster TrueType Shaping, Pure-`al` `std/ui/a11y/`, 6-Mode WCAG+APCA `UITheme` & `CraftKit`, P0 `f32` Struct-Field Fix & Gate #66 (`9c2d9142`)
 
 - **Chromeless Apple Materials & macOS Screen-Sharing "Being Shared Content" Capsule (`BSOTA-52A` — `t_bsota52_chromeless_materials_capsule` `3/3`):**

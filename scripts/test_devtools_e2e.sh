@@ -2178,6 +2178,29 @@ else
 fi
 }
 
+run_test_68() {
+    local TMP="$BASE_TMP/t_68"
+    local RES_FILE="$BASE_TMP/res_68.txt"
+    mkdir -p "$TMP"
+# 68. Wave 69 Permanent Gate (`t1000`): BSOTA-53 automatic AutoScroll (`ScrollStateTable`) & 2-pass live-resize
+#     ResponsiveGrid (2/2), `@UIBuilder` + `UIContext` + dual-slot SF Pro/SF Mono + chromeless `WindowGroup` DSL (3/3),
+#     `t_bsota53_glass_showcase` (2/2), and live build + run of `examples/ui_glass_showcase.al --headless-smoke`!
+local o_as="" o_ub="" o_gs="" o_bld="" o_smk=""
+if o_as="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota53_autoscroll_responsive_grid.al 2>&1)" \
+    && printf '%s\n' "$o_as" | grep -q '^al test: 2/2$' \
+    && o_ub="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota53_declarative_uibuilder.al 2>&1)" \
+    && printf '%s\n' "$o_ub" | grep -q '^al test: 3/3$' \
+    && o_gs="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota53_glass_showcase.al 2>&1)" \
+    && printf '%s\n' "$o_gs" | grep -q '^al test: 2/2$' \
+    && o_bld="$(cd "$ROOT" && "$AL_BIN" build --auto examples/ui_glass_showcase.al -o "$TMP/ui_glass_showcase" 2>&1)" \
+    && o_smk="$("$TMP/ui_glass_showcase" --headless-smoke 2>&1)" \
+    && printf '%s\n' "$o_smk" | grep -qF 'PASS 6/6 modes (a11y=0 violations'; then
+    ok "68. Wave 69 gate (3 BSOTA-53 AutoScroll/ResponsiveGrid/@UIBuilder/GlassShowcase suites 7/7 + live ui_glass_showcase --headless-smoke PASS 6/6 modes a11y=0) passes"
+else
+    fail "68. Wave 69 gate failed: as=$o_as ub=$o_ub gs=$o_gs bld=$o_bld smk=$o_smk"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2262,7 +2285,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2306,7 +2329,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 67); do
+for tid in $(seq 1 68); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2324,4 +2347,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 67 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 68 ]]

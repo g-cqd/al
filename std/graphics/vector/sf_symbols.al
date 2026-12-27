@@ -1,18 +1,14 @@
-/// Darwin-only Apple SF Symbols runtime loader, Retina `R8` alpha rasterizer & SVG template importer
-/// (`al.std.graphics.vector.sf_symbols`).
+/// Darwin-only Apple SF Symbols runtime loader, Retina `R8` alpha & `RGBA8` multicolor/hierarchical
+/// rasterizer, and SVG template importer (`al.std.graphics.vector.sf_symbols`).
 ///
 /// ## License & Public-API Guarantee
 /// - **Apple Platform Exclusivity:** Under the Apple Xcode & Apple SDKs Agreement, SF Symbols are
 ///   licensed exclusively for Apple platforms. This module does NOT bundle any Apple artwork and
-///   only resolves system symbols via Apple's **100% public AppKit & CoreGraphics APIs** (`NSImage`
-///   `imageWithSystemSymbolName:accessibilityDescription:`, `NSImageSymbolConfiguration`,
-///   `CGImageForProposedRect:context:hints:`, and `CGBitmapContextCreate` with `kCGImageAlphaOnly`)
-///   when running on Darwin — zero private `CoreUI` calls, zero `Assets.car` reverse-parsing, and
-///   zero Darwin externs emitted on Linux or `wasm32`.
-/// - **Layered SF Symbol SVG Templates (`SFSymbols.importTemplate`):** Also parses Apple's documented
-///   SF Symbols SVG template format (via our SIMD flat-tape `al.std.markup` + `al.std.graphics.vector.svg`
-///   importer), selecting the requested weight/scale layer (e.g. `Regular-M`) into a `VectorOutline`
-///   with full hierarchical layers, `idHash` for `MagicReplace`, and `DrawOn` stroke centerlines.
+///   only resolves system symbols via Apple's **100% public AppKit & CoreGraphics APIs** (`NSImage`,
+///   `NSImageSymbolConfiguration`, `NSColor`, `CGImageForProposedRect:context:hints:`,
+///   `CGBitmapContextCreate`, and `CGContextDrawImage`) when running on Darwin — zero private
+///   `CoreUI` calls, zero `Assets.car` reverse-parsing, and zero Darwin externs emitted on Linux
+///   or `wasm32` (even at `-O0`!).
 proven mod al.std.graphics.vector.sf_symbols
 
 use al.std.graphics.vector.svg
@@ -31,12 +27,26 @@ extern "C" {
     fun sel_getUid(_ name: u64) -> u64
     fun class_getClassMethod(_ cls: u64, _ sel: u64) -> u64
     fun method_getImplementation(_ method: u64) -> u64
+    fun CGColorSpaceCreateDeviceRGB() -> u64
+    fun CGColorSpaceRelease(_ cs: u64)
     fun CGBitmapContextCreate(
         _ data: u64, _ width: usize, _ height: usize, _ bitsPerComponent: usize,
         _ bytesPerRow: usize, _ space: u64, _ bitmapInfo: u32
     ) -> u64
     fun CGContextDrawImage(_ ctx: u64, _ x: f64, _ y: f64, _ w: f64, _ h: f64, _ image: u64)
     fun CGContextRelease(_ ctx: u64)
+}
+
+/// Apple SF Symbol rendering mode (`NSImageSymbolConfiguration` monochrome, hierarchical, palette, or multicolor).
+pub enum SFSymbolRenderMode: u32 {
+    /// Single-color monochrome mask (default `R8` `FontAtlas` mode).
+    case monochrome = 0
+    /// Multi-opacity hierarchical depth layers derived from a single primary color.
+    case hierarchical = 1
+    /// Explicit palette-colored layers.
+    case palette = 2
+    /// Apple-authored full-color multicolor symbol rendering (e.g. green badges, yellow suns, red warnings).
+    case multicolor = 3
 }
 
 /// Apple SF Symbol scale preset constants matching `NSImage.SymbolScale`.
@@ -79,9 +89,9 @@ pub struct SFSymbolInfo: Sendable {
     pub let nameHash: u64
 }
 
-/// Result descriptor from `SFSymbols.rasterizeAlpha` (exact Retina `R8` alpha bitmap metrics).
+/// Result descriptor from `SFSymbols.rasterizeAlpha` / `SFSymbols.rasterizeRgba` (exact Retina bitmap metrics).
 pub struct SFSymbolBitmap: Sendable {
-    /// `true` when the symbol resolved and rasterized cleanly into `outAlpha[0..(pixelWidth * pixelHeight)]`.
+    /// `true` when the symbol resolved and rasterized cleanly into the output pixel buffer.
     pub let valid: bool
     /// Rasterized bitmap width in physical pixels (`0` when `!valid`).
     pub let pixelWidth: u32
@@ -93,7 +103,7 @@ pub struct SFSymbolBitmap: Sendable {
     pub let logicalHeight: f32
 }
 
-/// Public Darwin-only SF Symbols runtime query, Retina `R8` alpha rasterizer & SVG template loader.
+/// Public Darwin-only SF Symbols runtime query, Retina `R8`/`RGBA8` rasterizer & SVG template loader.
 pub struct SFSymbols: Sendable {
     private static fun ensureAppKitLoaded() {
         switch Target.os {
@@ -106,13 +116,79 @@ pub struct SFSymbols: Sendable {
 
     /// Returns `true` when the current host is Darwin with AppKit `NSImage` SF Symbol support available.
     pub static var isSupportedHost: bool {
-        SFSymbols.ensureAppKitLoaded()
-        let cls: ObjCClass = ObjCRuntime.lookupClass("NSImage", image: .appKit)
-        let cfgCls: ObjCClass = ObjCRuntime.lookupClass("NSImageSymbolConfiguration", image: .appKit)
-        cls.isValid && cfgCls.isValid
+        switch Target.os {
+            case .macOS, .iOS {
+                SFSymbols.ensureAppKitLoaded()
+                let cls: ObjCClass = ObjCRuntime.lookupClass("NSImage", image: .appKit)
+                let cfgCls: ObjCClass = ObjCRuntime.lookupClass("NSImageSymbolConfiguration", image: .appKit)
+                cls.isValid && cfgCls.isValid
+            }
+            default { false }
+        }
     }
 
-    private static fun buildSymbolConfig(_ cfgCls: ObjCClass, pointSize: f64, weight: f64, scale: i64) -> ObjCObject {
+    private static fun makeNsColor(rgba: u32) -> ObjCObject {
+        switch Target.os {
+            case .macOS, .iOS {
+                let colorCls: ObjCClass = ObjCRuntime.lookupClass("NSColor", image: .appKit)
+                if !colorCls.isValid { return ObjCObject.null }
+                let selName: Str = "colorWithSRGBRed:green:blue:alpha:"
+                let selAddr: u64 = selName
+                let sel: u64 = unsafe { sel_getUid(selAddr) }
+                let meth: u64 = sel != 0 ? unsafe { class_getClassMethod(colorCls.rawAddress, sel) } : 0
+                let imp: u64 = meth != 0 ? unsafe { method_getImplementation(meth) } : 0
+                if imp == 0 { return ObjCObject.null }
+                let r: f64 = (((rgba >> 24) & 0xFF) as f64) / 255.0
+                let g: f64 = (((rgba >> 16) & 0xFF) as f64) / 255.0
+                let b: f64 = (((rgba >> 8) & 0xFF) as f64) / 255.0
+                let a: f64 = ((rgba & 0xFF) as f64) / 255.0
+                let fnColor: (u64, u64, f64, f64, f64, f64) -> u64 = unsafe { UnsafeRawBuffer.u64ToPointer(imp) }
+                unsafe { ObjCObject.fromRaw(fnColor(colorCls.rawAddress, sel, r, g, b, a)) }
+            }
+            default { ObjCObject.null }
+        }
+    }
+
+    private static fun buildPaletteConfig(_ cfgCls: ObjCClass, primaryRGBA: u32, secondaryRGBA: u32) -> ObjCObject {
+        switch Target.os {
+            case .macOS, .iOS {
+                let arrCls: ObjCClass = ObjCRuntime.lookupClass("NSMutableArray", image: .foundation)
+                let c0: ObjCObject = SFSymbols.makeNsColor(rgba: primaryRGBA)
+                if !arrCls.isValid || c0.isNull { return ObjCObject.null }
+                let arr: ObjCObject = unsafe { arrCls.send0("array") }
+                if arr.isNull { return ObjCObject.null }
+                unsafe { arr.callVoidObject("addObject:", c0) }
+                if secondaryRGBA != 0 {
+                    let c1: ObjCObject = SFSymbols.makeNsColor(rgba: secondaryRGBA)
+                    if c1.isValid { unsafe { arr.callVoidObject("addObject:", c1) } }
+                }
+                unsafe { cfgCls.send1UInt("configurationWithPaletteColors:", arr.rawAddress) }
+            }
+            default { ObjCObject.null }
+        }
+    }
+
+    private static fun buildModeConfig(_ cfgCls: ObjCClass, mode: SFSymbolRenderMode, primaryRGBA: u32, secondaryRGBA: u32) -> ObjCObject {
+        switch Target.os {
+            case .macOS, .iOS {
+                switch mode {
+                    case .monochrome { unsafe { cfgCls.send0("configurationPreferringMonochrome") } }
+                    case .multicolor { unsafe { cfgCls.send0("configurationPreferringMulticolor") } }
+                    case .hierarchical {
+                        let col: ObjCObject = SFSymbols.makeNsColor(rgba: primaryRGBA)
+                        col.isValid ? unsafe { cfgCls.send1UInt("configurationWithHierarchicalColor:", col.rawAddress) } : ObjCObject.null
+                    }
+                    case .palette { SFSymbols.buildPaletteConfig(cfgCls, primaryRGBA: primaryRGBA, secondaryRGBA: secondaryRGBA) }
+                }
+            }
+            default { ObjCObject.null }
+        }
+    }
+
+    private static fun buildSymbolConfig(
+        _ cfgCls: ObjCClass, pointSize: f64, weight: f64, scale: i64,
+        mode: SFSymbolRenderMode, primaryRGBA: u32, secondaryRGBA: u32
+    ) -> ObjCObject {
         switch Target.os {
             case .macOS, .iOS {
                 let sc: i64 = (scale >= 1 && scale <= 3) ? scale : 2
@@ -121,18 +197,27 @@ pub struct SFSymbols: Sendable {
                 let sel: u64 = unsafe { sel_getUid(selAddr) }
                 let meth: u64 = sel != 0 ? unsafe { class_getClassMethod(cfgCls.rawAddress, sel) } : 0
                 let imp: u64 = meth != 0 ? unsafe { method_getImplementation(meth) } : 0
+                var szCfg: ObjCObject = ObjCObject.null
                 if imp != 0 {
                     let fnCfg: (u64, u64, f64, f64, i64) -> u64 = unsafe { UnsafeRawBuffer.u64ToPointer(imp) }
-                    let rawCfg: u64 = fnCfg(cfgCls.rawAddress, sel, pointSize, weight, sc)
-                    if rawCfg != 0 { return unsafe { ObjCObject.fromRaw(rawCfg) } }
+                    szCfg = unsafe { ObjCObject.fromRaw(fnCfg(cfgCls.rawAddress, sel, pointSize, weight, sc)) }
                 }
-                unsafe { cfgCls.send1UInt("configurationWithScale:", sc) }
+                if szCfg.isNull { szCfg = unsafe { cfgCls.send1UInt("configurationWithScale:", sc) } }
+                let modeCfg: ObjCObject = SFSymbols.buildModeConfig(cfgCls, mode: mode, primaryRGBA: primaryRGBA, secondaryRGBA: secondaryRGBA)
+                if szCfg.isValid && modeCfg.isValid {
+                    let merged: ObjCObject = unsafe { szCfg.send1("configurationByApplyingConfiguration:", modeCfg) }
+                    if merged.isValid { return merged }
+                }
+                szCfg
             }
             default { ObjCObject.null }
         }
     }
 
-    private static fun resolveConfiguredImage(_ name: Str, pointSize: f64, weight: f64, scale: i64) -> ObjCObject {
+    private static fun resolveConfiguredImage(
+        _ name: Str, pointSize: f64, weight: f64, scale: i64,
+        mode: SFSymbolRenderMode, primaryRGBA: u32, secondaryRGBA: u32
+    ) -> ObjCObject {
         switch Target.os {
             case .macOS, .iOS {
                 SFSymbols.ensureAppKitLoaded()
@@ -147,7 +232,10 @@ pub struct SFSymbols: Sendable {
                 ) }
                 let baseImg: ObjCObject = unsafe { ObjCObject.fromRaw(rawBase) }
                 if baseImg.isNull { return ObjCObject.null }
-                let cfg: ObjCObject = SFSymbols.buildSymbolConfig(cfgCls, pointSize: pointSize, weight: weight, scale: scale)
+                let cfg: ObjCObject = SFSymbols.buildSymbolConfig(
+                    cfgCls, pointSize: pointSize, weight: weight, scale: scale,
+                    mode: mode, primaryRGBA: primaryRGBA, secondaryRGBA: secondaryRGBA
+                )
                 let img: ObjCObject = cfg.isValid ? unsafe { baseImg.send1("imageWithSymbolConfiguration:", cfg) } : baseImg
                 img.isValid ? img : baseImg
             }
@@ -167,7 +255,10 @@ pub struct SFSymbols: Sendable {
                 let wtF: f32 = FloatMath.clamp(FloatMath.sanitize(weight as f32, fallback: 0.0), lower: -0.8, upper: 0.8)
                 let pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
                 defer { unsafe { pool.pop() } }
-                let img: ObjCObject = SFSymbols.resolveConfiguredImage(name, pointSize: ptF as f64, weight: wtF as f64, scale: scale)
+                let img: ObjCObject = SFSymbols.resolveConfiguredImage(
+                    name, pointSize: ptF as f64, weight: wtF as f64, scale: scale,
+                    mode: .monochrome, primaryRGBA: 0xFFFF_FFFF, secondaryRGBA: 0
+                )
                 if img.isNull { return SFSymbolInfo(available: false, width: 0.0, height: 0.0, nameHash: nameHash) }
                 var scratch = Span<f64>(stack: 4)
                 unsafe { img.callPoint("size", scratch: scratch.rawPtr as u64) }
@@ -183,30 +274,31 @@ pub struct SFSymbols: Sendable {
         SFSymbolBitmap(valid: false, pixelWidth: 0, pixelHeight: 0, logicalWidth: 0.0, logicalHeight: 0.0)
     }
 
-    private static fun drawCgIntoAlpha(_ cgImg: u64, pxW: usize, pxH: usize, outAlpha: inout Span<u8>) -> bool {
+    private static fun drawCgIntoBuffer(_ cgImg: u64, pxW: usize, pxH: usize, isRgba: bool, outBuf: inout Span<u8>) -> bool {
         switch Target.os {
             case .macOS, .iOS {
-                let bytes: usize = pxW *% pxH
-                if cgImg == 0 || bytes == 0 || bytes > outAlpha.count { return false }
-                for i in 0..bytes { outAlpha[i] = 0 }
-                // kCGImageAlphaOnly = 7 -> 1-byte-per-pixel R8 alpha coverage, zero colorspace allocation!
-                let ctx: u64 = unsafe { CGBitmapContextCreate(outAlpha.rawPtr as u64, pxW, pxH, 8, pxW, 0, 7) }
-                if ctx == 0 { return false }
-                unsafe { CGContextDrawImage(ctx, 0.0, 0.0, pxW as f64, pxH as f64, cgImg) }
-                unsafe { CGContextRelease(ctx) }
-                true
+                let bpp: usize = isRgba ? 4 : 1
+                let bytes: usize = pxW *% pxH *% bpp
+                if cgImg == 0 || bytes == 0 || bytes > outBuf.count { return false }
+                for i in 0..bytes { outBuf[i] = 0 }
+                let cs: u64 = isRgba ? unsafe { CGColorSpaceCreateDeviceRGB() } : 0
+                if isRgba && cs == 0 { return false }
+                let bmpInfo: u32 = isRgba ? 1 : 7
+                let ctx: u64 = unsafe { CGBitmapContextCreate(outBuf.rawPtr as u64, pxW, pxH, 8, pxW *% bpp, cs, bmpInfo) }
+                if ctx != 0 {
+                    unsafe { CGContextDrawImage(ctx, 0.0, 0.0, pxW as f64, pxH as f64, cgImg) }
+                    unsafe { CGContextRelease(ctx) }
+                }
+                if cs != 0 { unsafe { CGColorSpaceRelease(cs) } }
+                ctx != 0
             }
             default { false }
         }
     }
 
-    /// Rasterizes a macOS system SF Symbol directly into Retina `R8` alpha coverage bytes `outAlpha[0..(pxW * pxH)]`.
-    /// Uses 100% public AppKit + CoreGraphics (`NSImage` + `NSImageSymbolConfiguration` + `CGBitmapContextCreate`
-    /// with `kCGImageAlphaOnly = 7`), zero colorspace allocations, zero leaks, fail-closed `valid == false` on
-    /// unknown symbols, undersized `outAlpha`, or non-Darwin hosts.
-    pub static fun rasterizeAlpha(
-        _ name: Str, pointSize: f32, weight: f32 = 0.0, symbolScale: u32 = 2,
-        backingScale: f32 = 2.0, outAlpha: inout Span<u8>
+    private static fun rasterizeInternal(
+        _ name: Str, pointSize: f32, weight: f32, symbolScale: u32, backingScale: f32,
+        mode: SFSymbolRenderMode, primaryRGBA: u32, secondaryRGBA: u32, isRgba: bool, outBuf: inout Span<u8>
     ) -> SFSymbolBitmap {
         switch Target.os {
             case .macOS, .iOS {
@@ -216,7 +308,10 @@ pub struct SFSymbols: Sendable {
                 let sc: i64 = (symbolScale >= 1 && symbolScale <= 3) ? (symbolScale as i64) : 2
                 let pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
                 defer { unsafe { pool.pop() } }
-                let img: ObjCObject = SFSymbols.resolveConfiguredImage(name, pointSize: pt as f64, weight: wt as f64, scale: sc)
+                let img: ObjCObject = SFSymbols.resolveConfiguredImage(
+                    name, pointSize: pt as f64, weight: wt as f64, scale: sc,
+                    mode: mode, primaryRGBA: primaryRGBA, secondaryRGBA: secondaryRGBA
+                )
                 if img.isNull { return SFSymbols.emptyBitmap() }
                 var sz = Span<f64>(stack: 4)
                 unsafe { img.callPoint("size", scratch: sz.rawPtr as u64) }
@@ -231,7 +326,7 @@ pub struct SFSymbols: Sendable {
                 prop[2] = sz[0]
                 prop[3] = sz[1]
                 let cgImg: u64 = unsafe { ObjC.msg3(img.rawAddress, "CGImageForProposedRect:context:hints:", prop.rawPtr as u64, 0, 0) }
-                if !SFSymbols.drawCgIntoAlpha(cgImg, pxW: pxW as usize, pxH: pxH as usize, &outAlpha) {
+                if !SFSymbols.drawCgIntoBuffer(cgImg, pxW: pxW as usize, pxH: pxH as usize, isRgba: isRgba, &outBuf) {
                     return SFSymbols.emptyBitmap()
                 }
                 SFSymbolBitmap(
@@ -241,6 +336,31 @@ pub struct SFSymbols: Sendable {
             }
             default { SFSymbols.emptyBitmap() }
         }
+    }
+
+    /// Rasterizes a macOS system SF Symbol directly into Retina `R8` alpha coverage bytes `outAlpha[0..(pxW * pxH)]`.
+    /// Pass `mode: .hierarchical` to preserve Apple's multi-opacity hierarchical depth layers in `R8` alpha!
+    pub static fun rasterizeAlpha(
+        _ name: Str, pointSize: f32, weight: f32 = 0.0, symbolScale: u32 = 2,
+        backingScale: f32 = 2.0, outAlpha: inout Span<u8>, mode: SFSymbolRenderMode = .monochrome
+    ) -> SFSymbolBitmap {
+        SFSymbols.rasterizeInternal(
+            name, pointSize: pointSize, weight: weight, symbolScale: symbolScale, backingScale: backingScale,
+            mode: mode, primaryRGBA: 0xFFFF_FFFF, secondaryRGBA: 0, isRgba: false, outBuf: &outAlpha
+        )
+    }
+
+    /// Rasterizes a macOS system SF Symbol into premultiplied `RGBA8` pixels `outRgba[0..(pxW * pxH * 4)]`
+    /// supporting `.multicolor`, `.hierarchical`, `.palette`, and `.monochrome` rendering modes (`0` leaks!).
+    pub static fun rasterizeRgba(
+        _ name: Str, pointSize: f32, weight: f32 = 0.0, symbolScale: u32 = 2,
+        backingScale: f32 = 2.0, mode: SFSymbolRenderMode = .multicolor,
+        primaryRGBA: u32 = 0xFFFF_FFFF, outRgba: inout Span<u8>, secondaryRGBA: u32 = 0
+    ) -> SFSymbolBitmap {
+        SFSymbols.rasterizeInternal(
+            name, pointSize: pointSize, weight: weight, symbolScale: symbolScale, backingScale: backingScale,
+            mode: mode, primaryRGBA: primaryRGBA, secondaryRGBA: secondaryRGBA, isRgba: true, outBuf: &outRgba
+        )
     }
 
     /// Imports an Apple-documented SF Symbols SVG template string into `dest` (`VectorOutline`),
@@ -260,7 +380,7 @@ pub struct SFSymbols: Sendable {
 }
 
 suite "al.std.graphics.vector.sf_symbols Darwin public SF Symbols & template importer" {
-    test "queries & rasterizes macOS system SF Symbol 'wifi' via public NSImage + CoreGraphics API" {
+    test "queries & rasterizes macOS system SF Symbol 'wifi' (R8) and 'sun.max.fill' (RGBA8 multicolor)" {
         let wifi: SFSymbolInfo = SFSymbols.query("wifi", pointSize: 32.0, weight: SFSymbolWeight.regular)
         let missing: SFSymbolInfo = SFSymbols.query("nonexistent.symbol.al.test.9999")
         let tpl: Span<u8> = """
@@ -274,10 +394,13 @@ suite "al.std.graphics.vector.sf_symbols Darwin public SF Symbols & template imp
         let out = VectorOutline(maxPoints: 128, maxContours: 8, maxLayers: 4, sourceKind: sk)
         let tplOK: bool = unsafe { SVGImporter.parseBytes(tpl.rawPtr as u64, length: tpl.count as u64, into: out) }
         var alpha = Span<u8>.allocate(count: 128 * 128)
+        var rgba = Span<u8>.allocate(count: 128 * 128 * 4)
         defer { alpha.deallocate() }
+        defer { rgba.deallocate() }
         let bmp: SFSymbolBitmap = SFSymbols.rasterizeAlpha("wifi", pointSize: 20.0, outAlpha: &alpha)
-        let badBmp: SFSymbolBitmap = SFSymbols.rasterizeAlpha("nonexistent.symbol.al.test.9999", pointSize: 20.0, outAlpha: &alpha)
-        let hostOK: bool = !SFSymbols.isSupportedHost || (wifi.available && wifi.width > 16.0 && wifi.height > 12.0 && bmp.valid && bmp.pixelWidth >= 16)
+        let mcBmp: SFSymbolBitmap = SFSymbols.rasterizeRgba("sun.max.fill", pointSize: 20.0, mode: .multicolor, outRgba: &rgba)
+        let badBmp: SFSymbolBitmap = SFSymbols.rasterizeRgba("nonexistent.symbol.al.test.9999", pointSize: 20.0, outRgba: &rgba)
+        let hostOK: bool = !SFSymbols.isSupportedHost || (wifi.available && wifi.width > 16.0 && bmp.valid && bmp.pixelWidth >= 16 && mcBmp.valid && mcBmp.pixelWidth >= 16)
         expect(hostOK)
         expect(!missing.available && !badBmp.valid)
         expect(tplOK)

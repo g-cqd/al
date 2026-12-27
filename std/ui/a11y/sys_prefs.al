@@ -216,7 +216,10 @@ pub linear struct A11yPrefsObserver: Releasable {
                 let numCls: ObjCClass = ObjCRuntime.lookupClass("NSNumber", image: .foundation)
                 let boxed: ObjCObject = numCls.isValid ? unsafe { numCls.send1UInt("numberWithUnsignedLongLong:", slot) } : ObjCObject.null
                 if obs.isValid && boxed.isValid {
-                    unsafe { objc_setAssociatedObject(obs.rawAddress, PrefsObserverImpl.keyDirty(), boxed.rawAddress, 1) }
+                    switch Target.os {
+                        case .macOS { unsafe { objc_setAssociatedObject(obs.rawAddress, PrefsObserverImpl.keyDirty(), boxed.rawAddress, 1) } }
+                        default {}
+                    }
                     let sel: u64 = unsafe { ObjCRuntime.selector("alPrefsDidChange:") }
                     let wsCls: ObjCClass = ObjCRuntime.lookupClass("NSWorkspace", image: .appKit)
                     let ws: ObjCObject = unsafe { ObjCRuntime.classObjectIfSupported(wsCls, selector: "sharedWorkspace") }
@@ -259,9 +262,14 @@ pub linear struct A11yPrefsObserver: Releasable {
             let ncCls: ObjCClass = ObjCRuntime.lookupClass("NSNotificationCenter", image: .foundation)
             let defNc: ObjCObject = unsafe { ObjCRuntime.classObjectIfSupported(ncCls, selector: "defaultCenter") }
             if defNc.isValid { unsafe { defNc.callVoidObject("removeObserver:", self.observerObj) } }
-            unsafe {
-                objc_setAssociatedObject(self.observerObj.rawAddress, PrefsObserverImpl.keyDirty(), 0, 1)
-                self.observerObj.releaseObject()
+            switch Target.os {
+                case .macOS {
+                    unsafe {
+                        objc_setAssociatedObject(self.observerObj.rawAddress, PrefsObserverImpl.keyDirty(), 0, 1)
+                        self.observerObj.releaseObject()
+                    }
+                }
+                default {}
             }
         }
         if self.dirtySlot != 0 { unsafe { UnsafeRawBuffer.free(self.dirtySlot) } }
@@ -272,17 +280,22 @@ pub linear struct A11yPrefsObserver: Releasable {
 @export("C")
 pub fun alA11yPrefsNotify(_ selfObj: u64, _ sel: u64, _ notif: u64) {
     let _u: u64 = sel ^ notif
-    if Target.os != .macOS || selfObj == 0 { return }
-    let boxed: ObjCObject = unsafe { ObjCObject.fromRaw(objc_getAssociatedObject(selfObj, PrefsObserverImpl.keyDirty())) }
-    if boxed.isNull { return }
-    let slot: u64 = unsafe { boxed.callUInt64("unsignedLongLongValue") }
-    if slot != 0 {
-        unsafe {
-            var sp: *u64 = slot
-            sp[0] = 1
+    if selfObj == 0 { return }
+    switch Target.os {
+        case .macOS {
+            let boxed: ObjCObject = unsafe { ObjCObject.fromRaw(objc_getAssociatedObject(selfObj, PrefsObserverImpl.keyDirty())) }
+            if boxed.isNull { return }
+            let slot: u64 = unsafe { boxed.callUInt64("unsignedLongLongValue") }
+            if slot != 0 {
+                unsafe {
+                    var sp: *u64 = slot
+                    sp[0] = 1
+                }
+            }
+            let _w: bool = NativeWindow.postWakeupEvent()
         }
+        default {}
     }
-    let _w: bool = NativeWindow.postWakeupEvent()
 }
 
 suite "SystemA11yPrefs live read & observer lifecycle" {

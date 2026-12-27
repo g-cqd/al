@@ -223,7 +223,7 @@ pub struct IntrinsicRegistry {
     }
 
     private static fun objcCatalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
-        b"metalDevice:1:0:0:0:0\ncls:1:1:1:0:0\nnsstring:1:1:1:0:0\nmsg0:1:2:2:0:0\nmsg1:1:3:3:0:0\nmsg2:1:4:4:0:0\nmsg3:1:5:5:0:0\nmsg4:1:6:6:0:0\nmsgFloat0:1:2:2:0:0\nmsgWithFloat1:1:3:3:0:0\nmsgPoint0:1:3:3:0:0\nmsgRect0:1:3:3:0:0\nmsgRect3:1:9:9:0:0\nvoid0:1:2:2:0:0\nvoid1:1:3:3:0:0\nvoid2:1:4:4:0:0\nvoid3:1:5:5:0:0\nvoidFloat1:1:3:3:0:0\nvoidFloat2:1:4:4:0:0\nvoidFloat4:1:6:6:0:0\ncompileLibrary:1:2:2:0:0\nsetBytes:1:3:3:0:0\ndispatch1D:1:3:3:0:0\ndispatch2D:1:5:5:0:0\nload:1:2:2:0:0\nstore:1:3:3:0:0\nautoreleasePush:1:0:0:0:0\nautoreleasePop:1:1:1:0:0\nattachResizeDelegate:1:1:2:0:0\nsendEventWithResize:1:2:3:0:0\n"
+        b"metalDevice:1:0:0:0:0\ncls:1:1:1:0:0\nnsstring:1:1:1:0:0\nmsg0:1:2:2:0:0\nmsg1:1:3:3:0:0\nmsg2:1:4:4:0:0\nmsg3:1:5:5:0:0\nmsg4:1:6:6:0:0\nmsgFloat0:1:2:2:0:0\nmsgWithFloat1:1:3:3:0:0\nmsgPoint0:1:3:3:0:0\nmsgRect0:1:3:3:0:0\nmsgRect3:1:9:9:0:0\nvoid0:1:2:2:0:0\nvoid1:1:3:3:0:0\nvoid2:1:4:4:0:0\nvoid3:1:5:5:0:0\nvoidFloat1:1:3:3:0:0\nvoidFloat2:1:4:4:0:0\nvoidFloat4:1:6:6:0:0\ncompileLibrary:1:2:2:0:0\nsetBytes:1:3:3:0:0\ndispatch1D:1:3:3:0:0\ndispatch2D:1:5:5:0:0\nload:1:2:2:0:0\nstore:1:3:3:0:0\nautoreleasePush:1:0:0:0:0\nautoreleasePop:1:1:1:0:0\nattachResizeDelegate:1:1:2:0:0\nsendEventWithResize:1:2:3:0:0\ninvokeLiveResize:1:0:0:0:0\n"
     }
 
     private static fun catalogForOwner(_ ownerKind: u8) -> Span<u8>

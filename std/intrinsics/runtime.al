@@ -129,5 +129,6 @@ pub struct ObjC {
     /// Attaches an AppKit live-resize delegate to `window` invoking `callback` on resize.
     pub native "intrinsic" static fun attachResizeDelegate(_ window: u64, _ callback: u64) -> u64
     /// Dispatches an AppKit `NSEvent` while coalescing live-resize callbacks.
-    pub native "intrinsic" static fun sendEventWithResize(_ app: u64, _ event: u64)
+    pub native "intrinsic" static fun sendEventWithResize(_ app: u64, _ event: u64, _ onResize: u64)
+    pub native "intrinsic" static fun invokeLiveResize()
 }

@@ -308,19 +308,10 @@ pub struct DriverCapiObjC {
             return f
         }
         if DriverFS.strEquals(name, "ObjC__sendEventWithResize") {
-            ps[0] = ct[5]
-            ps[1] = ct[5]
-            ps[2] = ct[13]
-            let f: u64 = DriverCapiObjC.startFn(api, ct, ob: ob, name, fty: DriverCapiObjC.c4(api[13], ct[0], ps.rawPtr as u64, 3, 0))
-            cp[0] = ct[6]
-            cp[1] = ct[6]
-            cp[2] = ct[6]
-            ca[0] = DriverCapiObjC.c4(api[49], ob, DriverCapiObjC.c2(api[5], f, 0), ct[6], em)
-            ca[1] = DriverCapiObjC.buildSel(api, ct, ob: ob, selStrPtr: DriverCapiObjC.strConst(api, ct, "__al_oc_se", "sendEvent:", len: 10))
-            ca[2] = DriverCapiObjC.c4(api[49], ob, DriverCapiObjC.c2(api[5], f, 1), ct[6], em)
-            let _c: u64 = DriverCapiObjC.c6(api[57], ob, DriverCapiObjC.c4(api[13], ct[0], cp.rawPtr as u64, 3, 0), DriverCapiObjC.ensureMsgSend(api, ct), ca.rawPtr as u64, 3, em)
-            let _r: u64 = DriverCapiObjC.c1(api[56], ob)
-            return f
+            return DriverCapiObjC.defSendEventWithResize(api, ct, ob: ob, name)
+        }
+        if DriverFS.strEquals(name, "ObjC__invokeLiveResize") {
+            return DriverCapiObjC.ensureResizeTrampoline(api, ct)
         }
         0
     }
@@ -388,6 +379,65 @@ pub struct DriverCapiObjC {
             return DriverCapiObjC.defMetalDispatch(api, ct, ob: ob, name, is2D: true)
         }
         DriverCapiObjC.defMetalMisc(api, ct, ob: ob, name)
+    }
+
+    private static fun ensureResizeGlobal(_ api: Span<u64>, _ ct: Span<u64>) -> u64 {
+        let ex: u64 = (api.count >= 122 && api[121] != 0) ? DriverCapiObjC.c2(api[121], ct[18], "__al_resize_cb_fn" as u64) : 0
+        if ex != 0 { return ex }
+        let gFn: u64 = DriverCapiObjC.c3(api[27], ct[18], ct[6], "__al_resize_cb_fn" as u64)
+        let _i0: u64 = DriverCapiObjC.c2(api[28], gFn, DriverCapiObjC.c1(api[25], ct[6]))
+        let _l0: u64 = DriverCapiObjC.c2(api[6], gFn, 5)
+        gFn
+    }
+
+    private static fun ensureResizeTrampoline(_ api: Span<u64>, _ ct: Span<u64>) -> u64 {
+        let ex: u64 = DriverCapiObjC.c2(api[11], ct[18], "ObjC__invokeLiveResize" as u64)
+        if ex != 0 { return ex }
+        let gFn: u64 = DriverCapiObjC.ensureResizeGlobal(api, ct)
+        let tb: u64 = DriverCapiObjC.c1(api[1], ct[17])
+        let em: u64 = ""
+        var ps = Span<u64>(stack: 1)
+        let f: u64 = DriverCapiObjC.c3(api[10], ct[18], "ObjC__invokeLiveResize" as u64, DriverCapiObjC.c4(api[13], ct[0], ps.rawPtr as u64, 0, 0))
+        let _l: u64 = DriverCapiObjC.c2(api[6], f, 5)
+        let _a: u64 = DriverCapiObjC.c3(api[9], f, 0xFFFF_FFFF, ct[16])
+        let _p0: u64 = DriverCapiObjC.c2(api[3], tb, DriverCapiObjC.c3(api[4], ct[17], f, "entry" as u64))
+        let fnV: u64 = DriverCapiObjC.c4(api[33], tb, ct[6], gFn, em)
+        let isNull: u64 = DriverCapiObjC.c5(api[45], tb, 32, fnV, DriverCapiObjC.c1(api[25], ct[6]), em)
+        let callBb: u64 = DriverCapiObjC.c3(api[4], ct[17], f, "call" as u64)
+        let doneBb: u64 = DriverCapiObjC.c3(api[4], ct[17], f, "done" as u64)
+        let _br: u64 = DriverCapiObjC.c4(api[54], tb, isNull, doneBb, callBb)
+        let _p1: u64 = DriverCapiObjC.c2(api[3], tb, callBb)
+        let _cc: u64 = DriverCapiObjC.c6(api[57], tb, DriverCapiObjC.c4(api[13], ct[0], ps.rawPtr as u64, 0, 0), fnV, ps.rawPtr as u64, 0, em)
+        let _j: u64 = DriverCapiObjC.c2(api[53], tb, doneBb)
+        let _p2: u64 = DriverCapiObjC.c2(api[3], tb, doneBb)
+        let _r: u64 = DriverCapiObjC.c1(api[56], tb)
+        let _d: u64 = DriverCapiObjC.c1(api[2], tb)
+        f
+    }
+
+    private static fun defSendEventWithResize(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str) -> u64 {
+        let em: u64 = ""
+        let gFn: u64 = DriverCapiObjC.ensureResizeGlobal(api, ct)
+        let _tr: u64 = DriverCapiObjC.ensureResizeTrampoline(api, ct)
+        var ps = Span<u64>(stack: 3)
+        ps[0] = ct[5]
+        ps[1] = ct[5]
+        ps[2] = ct[5]
+        let f: u64 = DriverCapiObjC.startFn(api, ct, ob: ob, name, fty: DriverCapiObjC.c4(api[13], ct[0], ps.rawPtr as u64, 3, 0))
+        let oldFn: u64 = DriverCapiObjC.c4(api[33], ob, ct[6], gFn, em)
+        let _s0: u64 = DriverCapiObjC.c3(api[34], ob, DriverCapiObjC.c4(api[49], ob, DriverCapiObjC.c2(api[5], f, 2), ct[6], em), gFn)
+        var cp = Span<u64>(stack: 3)
+        var ca = Span<u64>(stack: 3)
+        cp[0] = ct[6]
+        cp[1] = ct[6]
+        cp[2] = ct[6]
+        ca[0] = DriverCapiObjC.c4(api[49], ob, DriverCapiObjC.c2(api[5], f, 0), ct[6], em)
+        ca[1] = DriverCapiObjC.buildSel(api, ct, ob: ob, selStrPtr: DriverCapiObjC.strConst(api, ct, "__al_oc_se", "sendEvent:", len: 10))
+        ca[2] = DriverCapiObjC.c4(api[49], ob, DriverCapiObjC.c2(api[5], f, 1), ct[6], em)
+        let _c: u64 = DriverCapiObjC.c6(api[57], ob, DriverCapiObjC.c4(api[13], ct[0], cp.rawPtr as u64, 3, 0), DriverCapiObjC.ensureMsgSend(api, ct), ca.rawPtr as u64, 3, em)
+        let _r0: u64 = DriverCapiObjC.c3(api[34], ob, oldFn, gFn)
+        let _r: u64 = DriverCapiObjC.c1(api[56], ob)
+        f
     }
 
     /// Defines an `ObjC__*` runtime helper on demand in `ct[18]` using an isolated builder, returning its `LLVMValueRef` (or `0`).

@@ -215,8 +215,16 @@ pub struct ObjCRuntime: Sendable {
         switch Target.os {
             case .macOS, .iOS {
                 if app.isNull || event.isNull { return }
-                ObjC.sendEventWithResize(app.rawAddress, event.rawAddress, onResize)
+                ObjC.sendEventWithResize(app.rawAddress, event.rawAddress, onResize as u64)
             }
+            default {}
+        }
+    }
+
+    /// Invokes any active synchronous live-resize callback registered by `sendEventWithResize` (`effects unsafe`).
+    pub static fun invokeLiveResize() spec { effects unsafe } {
+        switch Target.os {
+            case .macOS, .iOS { ObjC.invokeLiveResize() }
             default {}
         }
     }

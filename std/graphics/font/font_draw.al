@@ -198,6 +198,66 @@ pub struct FontDraw: Sendable {
         FontDraw.drawBytes(dl, atlas, buf, count: n, x: x, baselineY: baselineY, fontSize: fontSize, rgba: rgba, scale: scale, fontSlot: fontSlot, maxWidth: maxWidth)
     }
 
+    /// Draws `bytes[0..count]` with word-wrapping into `box` (`lineHeight` spacing, `<= maxLines`, zero heap alloc).
+    /// Returns total logical height consumed in points (`lineCount * lineHeight`).
+    pub static fun drawBytesWrapped(
+        _ dl: DisplayList, _ atlas: FontAtlas, _ bytes: Span<u8>, count: usize,
+        box: Rect, lineHeight: f32, fontSize: f32, rgba: u32,
+        scale: f32 = 2.0, fontSlot: u32 = 0, maxLines: u32 = 16
+    ) -> f32 {
+        let lim: usize = count <= bytes.count ? count : bytes.count
+        if lim == 0 || box.width <= 8.0 || maxLines == 0 { return 0.0 }
+        let px: u32 = FontDraw.pxSize(fontSize, scale: scale)
+        let invS: f32 = 1.0 / FloatMath.max(scale, 1.0)
+        var start: usize = 0
+        var line: u32 = 0
+        while start < lim && line < maxLines limit 64 {
+            start = FontDraw.skipSpaces(bytes, at: start, lim: lim)
+            if start >= lim { break }
+            let drawEnd: usize = FontDraw.wrapLineEnd(atlas, bytes, start: start, lim: lim, maxWidth: box.width, px: px, invS: invS, fontSlot: fontSlot)
+            let by: f32 = box.y + (line as f32) * lineHeight
+            let isLast: bool = (line +% 1) >= maxLines && drawEnd < lim
+            let _w: f32 = isLast
+                ? FontDraw.drawBytesTruncated(dl, atlas, bytes[start..lim], count: lim -% start, x: box.x, baselineY: by, fontSize: fontSize, rgba: rgba, scale: scale, fontSlot: fontSlot, maxWidth: box.width)
+                : FontDraw.drawBytes(dl, atlas, bytes[start..drawEnd], count: drawEnd -% start, x: box.x, baselineY: by, fontSize: fontSize, rgba: rgba, scale: scale, fontSlot: fontSlot, maxWidth: box.width + 4.0)
+            line +%= 1
+            start = drawEnd
+            if start < lim && (bytes[start] == 10 || bytes[start] == 32) { start +%= 1 }
+        }
+        (line as f32) * lineHeight
+    }
+
+    private static fun skipSpaces(_ bytes: Span<u8>, at: usize, lim: usize) -> usize {
+        var i: usize = at
+        while i < lim && bytes[i] == 32 limit 64 { i +%= 1 }
+        i
+    }
+
+    private static fun wrapLineEnd(
+        _ atlas: FontAtlas, _ bytes: Span<u8>, start: usize, lim: usize,
+        maxWidth: f32, px: u32, invS: f32, fontSlot: u32
+    ) -> usize {
+        var end: usize = start
+        var lastSpace: usize = 0
+        var pen: f32 = 0.0
+        while end < lim limit 512 {
+            if bytes[end] == 10 { break }
+            let sc: UTF8Scalar = UTF8Decoder.nextSpan(bytes, at: end)
+            if sc.byteLength == 0 { break }
+            let adv: f32 = atlas.glyph(codePoint: sc.codePoint, pixelSize: px, fontSlot: fontSlot).advance * invS
+            if pen > 0.0 && pen + adv > maxWidth { break }
+            if sc.codePoint == 32 { lastSpace = end }
+            pen += adv
+            end +%= sc.byteLength
+        }
+        var drawEnd: usize = (end < lim && bytes[end] != 10 && lastSpace > start) ? lastSpace : end
+        if drawEnd == start {
+            let sc0: UTF8Scalar = UTF8Decoder.nextSpan(bytes, at: start)
+            drawEnd = start +% (sc0.byteLength > 0 ? sc0.byteLength : 1)
+        }
+        drawEnd
+    }
+
     /// Formats a Unicode scalar value as `"U+XXXX"` (or `"U+XXXXX"`) into `out`; returns byte count.
     pub static fun formatCodePoint(_ cp: u32, out: inout Span<u8>) -> usize {
         if out.count < 8 {
