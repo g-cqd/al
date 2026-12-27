@@ -21,9 +21,11 @@ use al.std.ui.dsl.dsl
 use al.std.ui.dsl.environment
 use al.std.ui.dsl.kit_bridge
 use al.std.ui.dsl.menu_dsl
+use al.std.ui.dsl.ui_builder
 use al.std.ui.dsl.view
 use al.std.ui.window.platform
 use al.std.ui.window.platform_kit
+use al.std.ui.window.window_backdrop
 
 /// Strongly-typed kind of native platform view hosted via `RepresentableView`.
 pub enum NativeViewKind {
@@ -84,12 +86,16 @@ pub struct WindowGroup: Sendable {
     pub let width: f32
     /// Initial content height in logical points.
     pub let height: f32
-    /// Strongly-typed window chrome preset (`.automatic`, `.hiddenTitleBar`, `.unifiedCompact`, etc.).
+    /// Strongly-typed window chrome preset (`.chromeless`, `.standard`, `.automatic`, `.hiddenTitleBar`, etc.).
     pub let chrome: WindowChromeStyle
     /// Strongly-typed renderer backend mode (`.metalGPU`, `.cpuSoftware`, `.hybridAdaptive`).
     pub let renderer: RendererMode
     /// Resolved hardware `WindowStyle` (Opaque, System Vibrancy Material, or macOS 26 Liquid Glass).
     pub let windowStyle: WindowStyle
+    /// User-selectable Apple window material mode (`.automatic`, `.liquidGlass`, `.appleMaterial`, `.opaque`).
+    pub let materialMode: WindowMaterialMode
+    /// Whether `.windowMaterial(...)` was explicitly chosen (resolving live against Glass availability & Reduce Transparency).
+    pub let usesMaterialMode: bool
     /// Preferred system font family.
     pub let font: FontFamily
     /// Initial light or dark appearance.
@@ -107,6 +113,8 @@ pub struct WindowGroup: Sendable {
             chrome: .automatic,
             renderer: .metalGPU,
             windowStyle: WindowStyle.opaque(),
+            materialMode: WindowMaterialMode.automatic,
+            usesMaterialMode: false,
             font: .system,
             colorScheme: .dark,
             escapeQuits: true,
@@ -120,17 +128,33 @@ pub struct WindowGroup: Sendable {
         let h: f32 = FloatMath.clamp(FloatMath.sanitize(height, fallback: 540.0), lower: 160.0, upper: 8192.0)
         WindowGroup(
             width: w, height: h, chrome: self.chrome, renderer: self.renderer,
-            windowStyle: self.windowStyle, font: self.font, colorScheme: self.colorScheme,
-            escapeQuits: self.escapeQuits, resizable: self.resizable
+            windowStyle: self.windowStyle, materialMode: self.materialMode, usesMaterialMode: self.usesMaterialMode,
+            font: self.font, colorScheme: self.colorScheme, escapeQuits: self.escapeQuits, resizable: self.resizable
         )
     }
 
-    /// Sets the strongly-typed `WindowChromeStyle` (`.automatic`, `.titleBar`, `.hiddenTitleBar`, `.hudPanel`).
+    /// Sets the strongly-typed `WindowChromeStyle` (`.chromeless`, `.standard`, `.automatic`, `.hiddenTitleBar`, `.hudPanel`).
     pub fun windowStyle(_ chrome: WindowChromeStyle) -> WindowGroup {
         WindowGroup(
             width: self.width, height: self.height, chrome: chrome,
-            renderer: self.renderer, windowStyle: self.windowStyle, font: self.font,
-            colorScheme: self.colorScheme, escapeQuits: self.escapeQuits, resizable: self.resizable
+            renderer: self.renderer, windowStyle: self.windowStyle, materialMode: self.materialMode, usesMaterialMode: self.usesMaterialMode,
+            font: self.font, colorScheme: self.colorScheme, escapeQuits: self.escapeQuits, resizable: self.resizable
+        )
+    }
+
+    /// Fluent BSOTA-53 alias for setting chromeless/standard window chrome (`.windowChrome(.chromeless)`).
+    pub fun windowChrome(_ chrome: WindowChromeStyle) -> WindowGroup {
+        self.windowStyle(chrome)
+    }
+
+    /// Fluent BSOTA-53 native Apple surface material selector (`.automatic`, `.liquidGlass`, `.appleMaterial`, `.opaque`).
+    pub fun windowMaterial(_ mode: WindowMaterialMode, clearGlass: bool = false, tintRGBA: u32 = 0) -> WindowGroup {
+        let hasGlass: bool = WindowBackdropHost.hasNativeLiquidGlass()
+        let style: WindowStyle = mode.toWindowStyle(hasLiquidGlass: hasGlass, reduceTransparency: false, clearGlass: clearGlass, tintRGBA: tintRGBA)
+        WindowGroup(
+            width: self.width, height: self.height, chrome: self.chrome,
+            renderer: self.renderer, windowStyle: style, materialMode: mode, usesMaterialMode: true,
+            font: self.font, colorScheme: self.colorScheme, escapeQuits: self.escapeQuits, resizable: self.resizable
         )
     }
 
@@ -139,6 +163,7 @@ pub struct WindowGroup: Sendable {
         WindowGroup(
             width: self.width, height: self.height, chrome: self.chrome,
             renderer: self.renderer, windowStyle: PlatformKit.windowStyleFromMaterial(style, tintRGBA: tintRGBA),
+            materialMode: WindowMaterialMode.appleMaterial, usesMaterialMode: false,
             font: self.font, colorScheme: self.colorScheme, escapeQuits: self.escapeQuits, resizable: self.resizable
         )
     }
@@ -148,6 +173,7 @@ pub struct WindowGroup: Sendable {
         WindowGroup(
             width: self.width, height: self.height, chrome: self.chrome,
             renderer: self.renderer, windowStyle: PlatformKit.windowStyleFromGlass(style, tintRGBA: tintRGBA),
+            materialMode: WindowMaterialMode.liquidGlass, usesMaterialMode: false,
             font: self.font, colorScheme: self.colorScheme, escapeQuits: self.escapeQuits, resizable: self.resizable
         )
     }
@@ -156,8 +182,8 @@ pub struct WindowGroup: Sendable {
     pub fun renderer(_ mode: RendererMode) -> WindowGroup {
         WindowGroup(
             width: self.width, height: self.height, chrome: self.chrome,
-            renderer: mode, windowStyle: self.windowStyle, font: self.font,
-            colorScheme: self.colorScheme, escapeQuits: self.escapeQuits, resizable: self.resizable
+            renderer: mode, windowStyle: self.windowStyle, materialMode: self.materialMode, usesMaterialMode: self.usesMaterialMode,
+            font: self.font, colorScheme: self.colorScheme, escapeQuits: self.escapeQuits, resizable: self.resizable
         )
     }
 
@@ -165,17 +191,24 @@ pub struct WindowGroup: Sendable {
     pub fun colorScheme(_ scheme: ColorScheme) -> WindowGroup {
         WindowGroup(
             width: self.width, height: self.height, chrome: self.chrome,
-            renderer: self.renderer, windowStyle: self.windowStyle, font: self.font,
-            colorScheme: scheme, escapeQuits: self.escapeQuits, resizable: self.resizable
+            renderer: self.renderer, windowStyle: self.windowStyle, materialMode: self.materialMode, usesMaterialMode: self.usesMaterialMode,
+            font: self.font, colorScheme: scheme, escapeQuits: self.escapeQuits, resizable: self.resizable
         )
     }
 
     /// Compiles this strongly-typed `WindowGroup` into a concrete `WindowSpec` for `UIApp`,
-    /// forwarding `chrome` + `resizable` into exact platform masks and honoring `reduceTransparency`.
+    /// forwarding `chrome` + `resizable` into exact platform masks and honoring `reduceTransparency` & `materialMode`.
     pub fun toWindowSpec(environment: UIEnvironment = UIEnvironment.desktopDark()) -> WindowSpec {
-        let effectiveStyle: WindowStyle = environment.reduceTransparency
-        ? WindowStyle.opaque(backgroundRGBA: self.windowStyle.tintRGBA == 0 ? 0x1013_1CFF : self.windowStyle.tintRGBA)
-        : self.windowStyle
+        let opaqueFallback: u32 = self.windowStyle.tintRGBA == 0 ? 0x1013_1CFF : self.windowStyle.tintRGBA
+        let effectiveStyle: WindowStyle = self.usesMaterialMode
+            ? self.materialMode.toWindowStyle(
+                hasLiquidGlass: WindowBackdropHost.hasNativeLiquidGlass(),
+                reduceTransparency: environment.reduceTransparency,
+                clearGlass: self.windowStyle.clearGlass,
+                tintRGBA: self.windowStyle.tintRGBA,
+                opaqueRGBA: opaqueFallback
+            )
+            : (environment.reduceTransparency ? WindowStyle.opaque(rgba: opaqueFallback) : self.windowStyle)
         WindowSpec(
             width: self.width,
             height: self.height,
@@ -191,15 +224,20 @@ pub struct WindowGroup: Sendable {
         )
     }
 
-    /// Launches the declarative native window (installing the native macOS menu bar & querying live display/accessibility).
+    /// Launches the declarative native window (installing the native macOS menu bar & seeding live `UIContext`).
     pub fun run(title: Str, _ body: () -> void) -> i32
     spec { effects io.window, io.clock } {
         let _menu: bool = MenuBar.installAppKitMainMenu(appName: title)
-        let env: UIEnvironment = NativeKit.readLiveEnvironment(colorScheme: self.colorScheme)
-        UIApp.runSpec(title: title, self.toWindowSpec(environment: env), body)
+        let env: UIEnvironment = NativeKit.readLiveEnvironment(colorScheme: self.colorScheme).withMaterialMode(self.materialMode)
+        let ctx = UIContext.fromEnvironment(env, windowSize: Size(width: self.width, height: self.height), hasLiquidGlass: WindowBackdropHost.hasNativeLiquidGlass())
+        var rc: i32 = 0
+        UIContext.withContext(ctx) {
+            rc = UIApp.runSpec(title: title, self.toWindowSpec(environment: env), body)
+        }
+        rc
     }
 
-    /// Launches the declarative native window with custom keyboard & animation tick callbacks.
+    /// Launches the declarative native window with custom keyboard & animation tick callbacks + live `UIContext`.
     pub fun runInteractive(
         title: Str,
         onKey: (u32, u32) -> bool,
@@ -208,8 +246,13 @@ pub struct WindowGroup: Sendable {
     ) -> i32
     spec { effects io.window, io.clock } {
         let _menu: bool = MenuBar.installAppKitMainMenu(appName: title)
-        let env: UIEnvironment = NativeKit.readLiveEnvironment(colorScheme: self.colorScheme)
-        UIApp.runSpecInteractive(title: title, self.toWindowSpec(environment: env), onKey: onKey, onTick: onTick, body)
+        let env: UIEnvironment = NativeKit.readLiveEnvironment(colorScheme: self.colorScheme).withMaterialMode(self.materialMode)
+        let ctx = UIContext.fromEnvironment(env, windowSize: Size(width: self.width, height: self.height), hasLiquidGlass: WindowBackdropHost.hasNativeLiquidGlass())
+        var rc: i32 = 0
+        UIContext.withContext(ctx) {
+            rc = UIApp.runSpecInteractive(title: title, self.toWindowSpec(environment: env), onKey: onKey, onTick: onTick, body)
+        }
+        rc
     }
 }
 

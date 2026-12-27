@@ -4,6 +4,22 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.68.0] — Wave 68: Chromeless Apple Liquid Glass/Material Windows & Screen-Sharing Capsule `TitlebarProbe`, Native Metal Retina SF Symbols, `9.92×` Faster TrueType Shaping, Pure-`al` `std/ui/a11y/`, 6-Mode WCAG+APCA `UITheme` & `CraftKit`, P0 `f32` Struct-Field Fix & Gate #66 (`9c2d9142`)
+
+- **Chromeless Apple Materials & macOS Screen-Sharing "Being Shared Content" Capsule (`BSOTA-52A` — `t_bsota52_chromeless_materials_capsule` `3/3`):**
+  - Fixed WWDC25-310 `NSGlassEffectView.contentView = metalHostView` hosting (`window_backdrop.al`), added `WindowMaterialMode` (`.automatic` / `.liquidGlass` / `.appleMaterial` / `.opaque`) & `WindowChromeStyle.chromeless` (`platform_kit.al`), `setTitlebarSeparatorStyle: 1` (None), `CAMetalLayer.opaque = NO`, 120 Hz ProMotion triple-buffering (`maximumDrawableCount = 3`), `NativeWindow.openChromeless`, `setMaterialMode`, `beginWindowDrag` (`performWindowDragWithEvent:`), and `presentTransparent` (`clearRGBA = 0x0000_0000`).
+  - Added zero-private-API `std/ui/window/titlebar_probe.al` (`TitlebarSafeArea` dynamically tracking traffic lights & the macOS Screen-Sharing "Being Shared Content" capsule + live `NSWorkspace` Reduce Transparency wakeup at `0.0%` idle CPU).
+- **Native Metal Retina `R8` SF Symbols & `9.92×` Faster 120 Hz TrueType/Metal Pipeline (`BSOTA-52C` — `t_bsota52_sf_symbols_metal` `2/2`, `t_bsota52_120hz_font_perf` `4/4`):**
+  - Added `SFSymbols.rasterizeAlpha` (100% public AppKit `CGImageForProposedRect` + `CGBitmapContext` `kCGImageAlphaOnly = 7`) and `std/graphics/vector/sf_symbol_draw.al` (`SFSymbolDraw`: `R8` alpha masks cached directly in `FontAtlas`, `1 B/px`, `0` extra GPU pipelines, `< 50 ns` hit, arbitrary tint).
+  - Added a 4,096-slot `O(1)` kerning pair cache in `FontAtlasStore` cutting warm 43-node TrueType shaping `9.92×` (`203.44 µs -> 20.51 µs`/frame = `0.25%` of an `8.33 ms` 120 Hz budget), `FontDraw.drawBytesTruncated` (`...` ellipsis) with `0` per-frame heap allocs, AABB viewport culling in `UISceneEngine.paint`, and discrete `hoverTargetID` idle gating in `examples/ui_font_book.al`.
+- **Pure-`al` `std/ui/a11y/` Accessibility Fortress & 6-Mode WCAG+APCA `UITheme` + `CraftKit` (`BSOTA-52B` — `t_bsota52_a11y_fortress` `4/4`, `t_bsota52_theme_wcag_apca` `3/3`):**
+  - Added `std/ui/a11y/{a11y_tree,darwin_bridge,focus_engine,sys_prefs,audit,mod}.al`: 64 B/node SoA `A11yTree` (25 roles), runtime `ALA11yNode : NSAccessibilityElement` VoiceOver bridge + lock-free action queue, WAI-ARIA APG keyboard focus engine + focus rings, live `NSWorkspace` accessibility prefs/accent observer, and an 8-rule `A11yAuditor` CI gate (`0` Darwin externs on Linux/WASM).
+  - Evolved `UITheme` to 6 modes (`#0070F3` passing WCAG `4.55:1` & APCA `-76.16`; `60/60` pairs pass AA/AAA `>= 8.09:1` & APCA `>= 60`), added a `1px` Retina physical specular glass rim shader in `UIShader` (`xcrun metal` `0` warnings), and added Dieter Rams × Apple × Teenage Engineering `std/ui/controls/craft_kit.al` (`CraftKit`).
+- **P0 Compiler `f32` Struct-Field Codegen Fix, Gate #66 & `BSOTA-53` Study (`t_struct_f32_field_assign` `3/3`):**
+  - Fixed mutating `f32` struct fields (`s.y = 120.0`, `+=`/`-=`/`*=`, `self.y`, nested `s.inner.z`, indexed `items[1].z`) storing un-truncated `f64` bits in `llvm_ast_assign.al` & `llvm_expr_p5.al`, added permanent Wave 67 Gate #66 (`66/66`), synced `docs-site/content/reference/` & `CHANGELOG.md`, and completed `BSOTA-53` (`docs/research/bsota_ui_declarative_ergonomics_and_rams_te_craft.md`).
+
+---
+
 ## [0.67.0] — Wave 67: AAPCS64 HFA Value-Struct C11 ABI & Bindgen `typedef struct`, 42/42 `BSOTA-48` Closure (`AEGIS256.sealBlock32Reg`/`openBlock32Reg`), `NativeWindow.setVisible`, Gate #65 & `BSOTA-50`/`BSOTA-52A` (`b725951a`)
 
 - **AAPCS64 HFA Value-Struct C11 ABI & `al ffi bindgen --c-header` Polish (`t_ffi_hfa_and_typedef_bindgen`):**

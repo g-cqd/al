@@ -140,9 +140,29 @@ pub struct DriverCapiStruct {
         false
     }
 
-    private static fun buildCoercedAbiTy(_ api: Span<u64>, _ ct: Span<u64>, cLayoutTy: u64, _ tags: Span<u32>, nFields: usize, isWasm32: bool) -> u64 {
+    private static fun buildX64SysVFloatAbiTy(_ ct: Span<u64>, structFn: u64, cLayoutTy: u64, hfa: u32, nFields: usize) -> u64 {
+        if hfa == 19 { return nFields <= 2 ? cLayoutTy : 0 }
+        let vecFn: u64 = DriverCapiStruct.llvmSym("LLVMVectorType")
+        if vecFn == 0 || structFn == 0 || nFields < 2 || nFields > 4 { return cLayoutTy }
+        let v2f: u64 = DriverCapiCore.c2(vecFn, ct[24], 2)
+        if nFields == 2 { return v2f }
+        var pair = Span<u64>(stack: 2)
+        pair[0] = v2f
+        pair[1] = nFields == 3 ? ct[24] : v2f
+        DriverCapiCore.c4(structFn, ct[17], pair.rawPtr as u64, 2, 0)
+    }
+
+    private static fun buildFloatHfaAbiTy(_ api: Span<u64>, _ ct: Span<u64>, structFn: u64, cLayoutTy: u64, hfa: u32, nFields: usize, isWasm32: bool) -> u64 {
+        if Target.arch == .x86_64 && !isWasm32 {
+            let xTy: u64 = DriverCapiStruct.buildX64SysVFloatAbiTy(ct, structFn: structFn, cLayoutTy: cLayoutTy, hfa: hfa, nFields: nFields)
+            if xTy != 0 { return xTy }
+        }
+        DriverCapiCore.c2(api[23], DriverCapiStruct.llvmTyForTag(ct, hfa), nFields as u64)
+    }
+
+    private static fun buildCoercedAbiTy(_ api: Span<u64>, _ ct: Span<u64>, structFn: u64, cLayoutTy: u64, _ tags: Span<u32>, nFields: usize, isWasm32: bool) -> u64 {
         let hfa: u32 = DriverCapiStruct.isHomogeneousFloat(tags, nFields: nFields)
-        if hfa != 0 { return DriverCapiCore.c2(api[23], DriverCapiStruct.llvmTyForTag(ct, hfa), nFields as u64) }
+        if hfa != 0 { return DriverCapiStruct.buildFloatHfaAbiTy(api, ct, structFn: structFn, cLayoutTy: cLayoutTy, hfa: hfa, nFields: nFields, isWasm32: isWasm32) }
         let sz: usize = DriverCapiStruct.computeStructSize(tags, nFields: nFields, isWasm32: isWasm32)
         if sz <= 1 { return ct[2] }
         if sz <= 2 { return ct[3] }
@@ -374,7 +394,7 @@ pub struct DriverCapiStruct {
             let nf: usize = DriverCapiStruct.resolvePodStructFields(src, toks, tyTok: toks[pToks[i] as usize], isWasm32: isWasm32, &tmpTags)
             let cLayoutTy: u64 = DriverCapiStruct.buildCStructType(ct, structFn: structFn, tmpTags, nFields: nf)
             if cLayoutTy != 0 {
-                shimPT[i] = DriverCapiStruct.buildCoercedAbiTy(api, ct, cLayoutTy: cLayoutTy, tmpTags, nFields: nf, isWasm32: isWasm32)
+                shimPT[i] = DriverCapiStruct.buildCoercedAbiTy(api, ct, structFn: structFn, cLayoutTy: cLayoutTy, tmpTags, nFields: nf, isWasm32: isWasm32)
                 paramLayout[i] = cLayoutTy
                 paramNFCnt[i] = nf as u32
                 for k in 0..nf { paramTags[i *% 16 +% k] = tmpTags[k] }
@@ -397,7 +417,7 @@ pub struct DriverCapiStruct {
         if cLayoutTy == 0 { return retTy }
         outRetNF[0] = rnf
         outLayoutTy[0] = cLayoutTy
-        DriverCapiStruct.buildCoercedAbiTy(api, ct, cLayoutTy: cLayoutTy, retTags, nFields: rnf, isWasm32: isWasm32)
+        DriverCapiStruct.buildCoercedAbiTy(api, ct, structFn: structFn, cLayoutTy: cLayoutTy, retTags, nFields: rnf, isWasm32: isWasm32)
     }
 
     /// Wraps one externally-visible top-level function whose LLVM signature uses `[64 x i64]` / `[N x i64]` POD structs.

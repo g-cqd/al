@@ -406,30 +406,31 @@ spec { effects io.process } {
 }
 
 test "Live macOS /usr/bin/plutil differential parity: al bplist00 -> plutil xml1 & plutil binary1 -> al" {
-    if Target.os != .macOS { return }
-    var doc: PlistDocument = PlistDocument.emptyDict()
-    defer { doc.release() }
-    let r: u32 = doc.root
-    var uni = Span<u8>(stack: 12)
-    let uniN: usize = makeCafeEmoji(&uni)
-    var raw = Span<u8>(stack: 6)
-    let _rn: usize = makeDeadBeef(&raw)
-    expect(doc.setString(r, key: b"Label", value: b"dev.keystone.plutil"))
-    expect(doc.setString(r, key: b"Unicode", value: uni[0..uniN]))
-    expect(doc.setInt(r, key: b"Count", value: -42))
-    expect(doc.setUInt(r, key: b"MaxU64", value: 0xFFFF_FFFF_FFFF_FFFF))
-    expect(doc.setBool(r, key: b"Enabled", value: true))
-    expect(doc.setData(r, key: b"Bytes", value: raw[0..4]))
-    var bin: String = Plist.toBinary(doc)
-    defer { bin.release() }
-    var binIn = Span<u8>.allocate(count: bin.count +% 1)
-    defer { binIn.deallocate() }
-    let binInLen: usize = bin.copyInto(&binIn, at: 0)
-    expect(verifyPlutilXmlRoundtrip(binIn[0..binInLen], uni[0..uniN], raw[0..4]))
-    var alXml: String = Plist.toXml(doc, pretty: true)
-    defer { alXml.release() }
-    var xmlIn = Span<u8>.allocate(count: alXml.count +% 1)
-    defer { xmlIn.deallocate() }
-    let xmlInLen: usize = alXml.copyInto(&xmlIn, at: 0)
-    expect(verifyPlutilBinRoundtrip(xmlIn[0..xmlInLen], uni[0..uniN], raw[0..4]))
+    if Target.os == .macOS {
+        var doc: PlistDocument = PlistDocument.emptyDict()
+        defer { doc.release() }
+        let r: u32 = doc.root
+        var uni = Span<u8>(stack: 12)
+        let uniN: usize = makeCafeEmoji(&uni)
+        var raw = Span<u8>(stack: 6)
+        let _rn: usize = makeDeadBeef(&raw)
+        expect(doc.setString(r, key: b"Label", value: b"dev.keystone.plutil"))
+        expect(doc.setString(r, key: b"Unicode", value: uni[0..uniN]))
+        expect(doc.setInt(r, key: b"Count", value: -42))
+        expect(doc.setUInt(r, key: b"MaxU64", value: 0xFFFF_FFFF_FFFF_FFFF))
+        expect(doc.setBool(r, key: b"Enabled", value: true))
+        expect(doc.setData(r, key: b"Bytes", value: raw[0..4]))
+        var bin: String = Plist.toBinary(doc)
+        defer { bin.release() }
+        var binIn = Span<u8>.allocate(count: bin.count +% 1)
+        defer { binIn.deallocate() }
+        let binInLen: usize = bin.copyInto(&binIn, at: 0)
+        expect(verifyPlutilXmlRoundtrip(binIn[0..binInLen], uni[0..uniN], raw[0..4]))
+        var alXml: String = Plist.toXml(doc, pretty: true)
+        defer { alXml.release() }
+        var xmlIn = Span<u8>.allocate(count: alXml.count +% 1)
+        defer { xmlIn.deallocate() }
+        let xmlInLen: usize = alXml.copyInto(&xmlIn, at: 0)
+        expect(verifyPlutilBinRoundtrip(xmlIn[0..xmlInLen], uni[0..uniN], raw[0..4]))
+    }
 }

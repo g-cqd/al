@@ -2151,6 +2151,33 @@ else
 fi
 }
 
+run_test_67() {
+    local TMP="$BASE_TMP/t_67"
+    local RES_FILE="$BASE_TMP/res_67.txt"
+    mkdir -p "$TMP"
+# 67. Wave 68 Permanent Gate (`t995`): BSOTA-52A/B/C chromeless Apple Liquid Glass/Material windows &
+#     "Being Shared Content" capsule TitlebarProbe, native Metal Retina R8 SF Symbols, 9.92x faster 120 Hz
+#     TrueType shaping & AABB culling, pure-al std/ui/a11y/ (VoiceOver + WAI-ARIA APG + 8-rule auditor),
+#     6-mode WCAG+APCA UITheme + 1px specular glass rim + CraftKit, and P0 f32 struct-field assign fix (19/19)!
+local o_fp="" o_sf="" o_cm="" o_a11y="" o_th="" o_f32=""
+if o_fp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota52_120hz_font_perf.al 2>&1)" \
+    && printf '%s\n' "$o_fp" | grep -q '^al test: 4/4$' \
+    && o_sf="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota52_sf_symbols_metal.al 2>&1)" \
+    && printf '%s\n' "$o_sf" | grep -q '^al test: 2/2$' \
+    && o_cm="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota52_chromeless_materials_capsule.al 2>&1)" \
+    && printf '%s\n' "$o_cm" | grep -q '^al test: 3/3$' \
+    && o_a11y="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota52_a11y_fortress.al 2>&1)" \
+    && printf '%s\n' "$o_a11y" | grep -q '^al test: 4/4$' \
+    && o_th="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota52_theme_wcag_apca.al 2>&1)" \
+    && printf '%s\n' "$o_th" | grep -q '^al test: 3/3$' \
+    && o_f32="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_struct_f32_field_assign.al 2>&1)" \
+    && printf '%s\n' "$o_f32" | grep -q '^al test: 3/3$'; then
+    ok "67. Wave 68 gate (6 BSOTA-52 UI/Metal/Glass/SF-Symbols/A11y/Theme + P0 f32 struct-field suites 19/19) passes"
+else
+    fail "67. Wave 68 gate failed: fp=$o_fp sf=$o_sf cm=$o_cm a11y=$o_a11y th=$o_th f32=$o_f32"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2235,7 +2262,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2279,7 +2306,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 66); do
+for tid in $(seq 1 67); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2297,4 +2324,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 66 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 67 ]]

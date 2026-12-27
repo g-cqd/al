@@ -1,9 +1,9 @@
 /// Strongly-typed SwiftUI-like `UIEnvironment` (`al.std.ui.dsl.environment`) —
 /// primary type `UIEnvironment`.
 ///
-/// Unifies AppKit (`NSAppearance`, `NSWorkspace` accessibility, `NSScreen`), UIKit (`UITraitCollection`,
-/// safe area insets, Dynamic Type), and NSKit display traits into one immutable value propagated
-/// cleanly through declarative scenes and transitions.
+/// Unifies AppKit (`NSAppearance`, `NSWorkspace` accessibility, `NSScreen`, `TitlebarSafeArea`,
+/// `WindowMaterialMode`), UIKit (`UITraitCollection`, safe area insets, Dynamic Type), and NSKit
+/// display traits into one immutable value propagated cleanly through declarative scenes and `UIContext`.
 ///
 /// ```al
 /// let env = UIEnvironment.desktopDark().withDynamicType(.xxLarge)
@@ -14,6 +14,8 @@ proven mod al.std.ui.dsl.environment
 use al.std.math.float_math
 use al.std.ui.core.theme
 use al.std.ui.window.platform_kit
+use al.std.ui.window.titlebar_probe
+use al.std.ui.window.window_backdrop
 
 /// Immutable environment snapshot mirroring SwiftUI `EnvironmentValues`.
 pub struct UIEnvironment: Sendable {
@@ -45,6 +47,10 @@ pub struct UIEnvironment: Sendable {
     pub let accentColor: u32
     /// Inherited background material underneath the current view hierarchy.
     pub let backgroundMaterial: MaterialStyle
+    /// Live macOS titlebar safe area (traffic lights + expanded "Being Shared" capsule + RTL + fullscreen).
+    pub let titlebarSafeArea: TitlebarSafeArea
+    /// Active Apple window material mode (`.automatic`, `.liquidGlass`, `.appleMaterial`, `.opaque`).
+    pub let materialMode: WindowMaterialMode
 
     /// Default macOS dark desktop environment (`2x` Retina, `60 Hz`, Display P3, `.large` Dynamic Type).
     pub static fun desktopDark() -> UIEnvironment {
@@ -62,7 +68,9 @@ pub struct UIEnvironment: Sendable {
             differentiateWithoutColor: false,
             safeAreaInsets: EdgeInsets.zero,
             accentColor: 0x0A84_FFFF,
-            backgroundMaterial: .none
+            backgroundMaterial: .none,
+            titlebarSafeArea: TitlebarSafeArea.standard(isMacOS26: false),
+            materialMode: WindowMaterialMode.automatic
         )
     }
 
@@ -87,7 +95,9 @@ pub struct UIEnvironment: Sendable {
             differentiateWithoutColor: false,
             safeAreaInsets: EdgeInsets(top: 59.0, leading: 0.0, bottom: 34.0, trailing: 0.0),
             accentColor: 0x0A84_FFFF,
-            backgroundMaterial: .none
+            backgroundMaterial: .none,
+            titlebarSafeArea: TitlebarSafeArea.standard(isMacOS26: false),
+            materialMode: WindowMaterialMode.automatic
         )
     }
 
@@ -105,7 +115,8 @@ pub struct UIEnvironment: Sendable {
             increaseContrast: self.increaseContrast,
             differentiateWithoutColor: self.differentiateWithoutColor,
             safeAreaInsets: self.safeAreaInsets, accentColor: accent,
-            backgroundMaterial: self.backgroundMaterial
+            backgroundMaterial: self.backgroundMaterial,
+            titlebarSafeArea: self.titlebarSafeArea, materialMode: self.materialMode
         )
     }
 
@@ -124,7 +135,8 @@ pub struct UIEnvironment: Sendable {
             increaseContrast: increaseContrast,
             differentiateWithoutColor: differentiateWithoutColor,
             safeAreaInsets: self.safeAreaInsets, accentColor: self.accentColor,
-            backgroundMaterial: self.backgroundMaterial
+            backgroundMaterial: self.backgroundMaterial,
+            titlebarSafeArea: self.titlebarSafeArea, materialMode: self.materialMode
         )
     }
 
@@ -139,7 +151,8 @@ pub struct UIEnvironment: Sendable {
             reduceTransparency: self.reduceTransparency, increaseContrast: self.increaseContrast,
             differentiateWithoutColor: self.differentiateWithoutColor,
             safeAreaInsets: self.safeAreaInsets, accentColor: self.accentColor,
-            backgroundMaterial: self.backgroundMaterial
+            backgroundMaterial: self.backgroundMaterial,
+            titlebarSafeArea: self.titlebarSafeArea, materialMode: self.materialMode
         )
     }
 
@@ -153,7 +166,8 @@ pub struct UIEnvironment: Sendable {
             increaseContrast: self.increaseContrast,
             differentiateWithoutColor: self.differentiateWithoutColor,
             safeAreaInsets: self.safeAreaInsets, accentColor: self.accentColor,
-            backgroundMaterial: self.backgroundMaterial
+            backgroundMaterial: self.backgroundMaterial,
+            titlebarSafeArea: self.titlebarSafeArea, materialMode: self.materialMode
         )
     }
 
@@ -167,7 +181,38 @@ pub struct UIEnvironment: Sendable {
             increaseContrast: self.increaseContrast,
             differentiateWithoutColor: self.differentiateWithoutColor,
             safeAreaInsets: insets, accentColor: self.accentColor,
-            backgroundMaterial: self.backgroundMaterial
+            backgroundMaterial: self.backgroundMaterial,
+            titlebarSafeArea: self.titlebarSafeArea, materialMode: self.materialMode
+        )
+    }
+
+    /// Returns a copy with updated `titlebarSafeArea` (traffic lights + "Being Shared" capsule).
+    pub fun withTitlebarSafeArea(_ area: TitlebarSafeArea) -> UIEnvironment {
+        UIEnvironment(
+            toolkit: self.toolkit, colorScheme: self.colorScheme, scenePhase: self.scenePhase,
+            displayScale: self.displayScale, refreshRateHz: self.refreshRateHz,
+            colorGamut: self.colorGamut, dynamicTypeSize: self.dynamicTypeSize,
+            reducedMotion: self.reducedMotion, reduceTransparency: self.reduceTransparency,
+            increaseContrast: self.increaseContrast,
+            differentiateWithoutColor: self.differentiateWithoutColor,
+            safeAreaInsets: self.safeAreaInsets, accentColor: self.accentColor,
+            backgroundMaterial: self.backgroundMaterial,
+            titlebarSafeArea: area, materialMode: self.materialMode
+        )
+    }
+
+    /// Returns a copy with updated `materialMode`.
+    pub fun withMaterialMode(_ mode: WindowMaterialMode) -> UIEnvironment {
+        UIEnvironment(
+            toolkit: self.toolkit, colorScheme: self.colorScheme, scenePhase: self.scenePhase,
+            displayScale: self.displayScale, refreshRateHz: self.refreshRateHz,
+            colorGamut: self.colorGamut, dynamicTypeSize: self.dynamicTypeSize,
+            reducedMotion: self.reducedMotion, reduceTransparency: self.reduceTransparency,
+            increaseContrast: self.increaseContrast,
+            differentiateWithoutColor: self.differentiateWithoutColor,
+            safeAreaInsets: self.safeAreaInsets, accentColor: self.accentColor,
+            backgroundMaterial: self.backgroundMaterial,
+            titlebarSafeArea: self.titlebarSafeArea, materialMode: mode
         )
     }
 
@@ -177,6 +222,22 @@ pub struct UIEnvironment: Sendable {
             case .light { .light }
             case .dark { .dark }
         }
+    }
+
+    /// Resolves `self.materialMode` against `hasLiquidGlass` and live `self.reduceTransparency`.
+    pub fun effectiveMaterialMode(hasLiquidGlass: bool) -> WindowMaterialMode {
+        self.materialMode.resolved(hasLiquidGlass: hasLiquidGlass, reduceTransparency: self.reduceTransparency)
+    }
+
+    /// Resolves the canonical 6-mode `UITheme` (`glassDark`/`glassLight`/`material*`/`highContrast*`) from environment traits.
+    pub fun resolvedTheme(hasLiquidGlass: bool = true) -> UITheme {
+        let isDark: bool = switch self.colorScheme {
+            case .light { false }
+            case .dark { true }
+        }
+        let eff: WindowMaterialMode = self.effectiveMaterialMode(hasLiquidGlass: hasLiquidGlass)
+        let matKind: u32 = eff == WindowMaterialMode.liquidGlass ? 2 : (eff == WindowMaterialMode.appleMaterial ? 1 : 0)
+        UITheme.resolve(isDark: isDark, materialKind: matKind, highContrast: self.increaseContrast || self.reduceTransparency)
     }
 
     /// Scales a base point font size by the active `dynamicTypeSize` ratio.
@@ -201,11 +262,14 @@ pub struct UIEnvironment: Sendable {
     }
 }
 
-suite "al.std.ui.dsl.environment accessibility, Dynamic Type & traits" {
-    test "reduceTransparency collapses materials/glass and Dynamic Type scales points" {
+suite "al.std.ui.dsl.environment accessibility, Dynamic Type, TitlebarSafeArea & MaterialMode" {
+    test "reduceTransparency collapses materials/glass, Dynamic Type scales points & TitlebarSafeArea propagates" {
+        let shared = TitlebarSafeArea(topHeight: 38.0, leadingInset: 180.0, trailingInset: 0.0, cornerRadius: 20.0, isRightToLeft: false, isFullScreen: false, isBeingShared: true)
         let base = UIEnvironment.desktopDark()
             .withDisplay(scale: 2.0, refreshRateHz: 120.0, gamut: .displayP3)
             .withDynamicType(.xxLarge)
+            .withTitlebarSafeArea(shared)
+            .withMaterialMode(WindowMaterialMode.liquidGlass)
             .withAccessibility(reducedMotion: true, reduceTransparency: true, increaseContrast: true)
         let scaled: f32 = base.scaledFontSize(14.0)
         let effMat: MaterialStyle = base.effectiveMaterial(.ultraThin)
@@ -218,10 +282,10 @@ suite "al.std.ui.dsl.environment accessibility, Dynamic Type & traits" {
             case .identity { true }
             default { false }
         }
-        expect(base.reducedMotion)
-        expect(matOpaque)
-        expect(glassId)
-        expect(scaled > 17.0)
+        expect(base.reducedMotion && matOpaque && glassId && scaled > 17.0)
+        expect(base.titlebarSafeArea.isBeingShared && base.titlebarSafeArea.leadingInset == 180.0)
+        expect(base.effectiveMaterialMode(hasLiquidGlass: true) == WindowMaterialMode.opaque)
+        expect(base.resolvedTheme(hasLiquidGlass: true).isHighContrast)
         expect(FloatMath.isApproximatelyEqual(base.frameInterval(), 1.0 / 120.0, tolerance: 0.0005))
     }
 }

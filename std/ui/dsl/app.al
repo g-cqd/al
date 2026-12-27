@@ -61,7 +61,16 @@ pub struct UIApp: Sendable {
         )
     }
 
-    /// Runs a declarative window app configured via `WindowSpec` with custom `onKey` and `onTick` hooks.
+    private static fun bindMonoSlot(_ atlas: FontAtlas) {
+        do {
+            let monoData: FontData = try FontCatalog.load(.monospaced)
+            let monoFace: FontFace = try FontFace.parse(consume monoData)
+            atlas.setPreviewFace(consume monoFace)
+        } catch _ {}
+    }
+
+    /// Runs a declarative window app configured via `WindowSpec` with dual-slot `SF Pro` (slot 0) + `SF Mono` (slot 1)
+    /// `FontAtlas(2048, 2048)`, transparent-clear support for Apple Glass/Materials, and `onKey`/`onTick` hooks.
     pub static fun runSpecInteractive(
         title: Str,
         _ spec: WindowSpec,
@@ -87,26 +96,17 @@ pub struct UIApp: Sendable {
             scene.release()
             surface.close()
         }
-        if !surface.isValid {
-            return 1
-        }
+        if !surface.isValid { return 1 }
         let clearRGBA: u32 = spec.windowStyle.isOpaque ? spec.windowStyle.tintRGBA : 0x0000_0000
         if spec.backend == RenderBackend.cpuSoftware {
             return UIAppLoop.runBitmap(surface, scene, dl, clearRGBA: clearRGBA, onKey: onKey, onTick: onTick, body)
         }
         do {
             let fontData: FontData = try FontCatalog.load(spec.font)
-            defer {
-                fontData.release()
-            }
-            let fontFace: FontFace = try FontFace.parse(fontData)
-            defer {
-                fontFace.release()
-            }
-            let fontAtlas = FontAtlas(fontFace, width: 1024, height: 1024)
-            defer {
-                fontAtlas.release()
-            }
+            let fontFace: FontFace = try FontFace.parse(consume fontData)
+            let fontAtlas = FontAtlas(consume fontFace, width: 2048, height: 2048)
+            defer { fontAtlas.release() }
+            UIApp.bindMonoSlot(fontAtlas)
             let _bound: bool = surface.setFontAtlas(fontAtlas)
             scene.setFontAtlas(fontAtlas, backingScale: surface.backingScale)
             return UIAppLoop.runWithAtlas(

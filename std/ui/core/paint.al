@@ -32,7 +32,8 @@ pub struct UISceneEngine: Sendable {
         if hid == 0 || (UISceneStore.loadU32(header, idx, UIColumn.flags) & 18) != 0 {
             return 0
         }
-        let isScroll: bool = UISceneStore.loadU32(header, idx, UIColumn.kind) == UINodeKind.scrollView
+        let kind: u32 = UISceneStore.loadU32(header, idx, UIColumn.kind)
+        let isScroll: bool = kind == UINodeKind.scrollView || kind == UINodeKind.autoScroll || UISceneLayout.isAutoScroll(header, idx)
         if scrollOnly != isScroll {
             return 0
         }
@@ -196,6 +197,45 @@ pub struct UISceneEngine: Sendable {
             && fx + fw > cx0 && fx < cx1 && fy + fh > cy0 && fy < cy1
     }
 
+    private static fun paintAutoScrollbar(_ header: u64, _ i: u32, _ dl: DisplayList, rect: Rect) -> u32
+    spec { effects unsafe } {
+        if !UISceneLayout.isAutoScroll(header, i) || rect.width < 12.0 || rect.height < 16.0 {
+            return 0
+        }
+        let rawHid: u32 = UISceneStore.loadU32(header, i, UIColumn.hitID)
+        let key: u32 = rawHid != 0 ? rawHid : (i +% 1)
+        let st: ScrollSlotState = ScrollStateTable.read(header, key: key)
+        if !st.isScrollable || st.measuredContentH <= 1.0 {
+            return 0
+        }
+        let trackH: f32 = FloatMath.max(rect.height - 8.0, 12.0)
+        let ratio: f32 = FloatMath.clamp(st.viewportH / st.measuredContentH, lower: 0.08, upper: 1.0)
+        let thumbH: f32 = FloatMath.clamp(trackH * ratio, lower: 24.0, upper: trackH)
+        let maxS: f32 = st.maxScroll
+        let frac: f32 = maxS > 0.0 ? FloatMath.clamp(st.offset / maxS, lower: 0.0, upper: 1.0) : 0.0
+        let thumbY: f32 = rect.y + 4.0 + (trackH - thumbH) * frac
+        let thumbRect = Rect(x: rect.x + rect.width - 7.0, y: thumbY, width: 4.0, height: thumbH)
+        dl.squircle(thumbRect, color: 0xFFFF_FF48, radius: 2.0) ? 1 : 0
+    }
+
+    private static fun paintNodeClipped(_ header: u64, _ i: u32, _ dl: DisplayList) -> u32 spec { effects unsafe } {
+        if UISceneLayout.isHidden(header, i) { return 0 }
+        let cHi: *f32 = (header as *u64)[1]
+        let fx: f32 = UISceneStore.loadF32(header, i, UIColumn.frameX)
+        let fy: f32 = UISceneStore.loadF32(header, i, UIColumn.frameY)
+        let fw: f32 = UISceneStore.loadF32(header, i, UIColumn.frameWidth)
+        let fh: f32 = UISceneStore.loadF32(header, i, UIColumn.frameHeight)
+        let cx0: f32 = UISceneStore.loadF32(header, i, UIColumn.clipX)
+        let cy0: f32 = UISceneStore.loadF32(header, i, UIColumn.clipY)
+        let cx1: f32 = cHi[(i as u64) * 2]
+        let cy1: f32 = cHi[(i as u64) * 2 + 1]
+        if !UISceneEngine.isNodeVisible(fx: fx, fy: fy, fw: fw, fh: fh, cx0: cx0, cy0: cy0, cx1: cx1, cy1: cy1) { return 0 }
+        dl.pushClip(Rect(x: cx0, y: cy0, width: cx1 - cx0, height: cy1 - cy0))
+        let n: u32 = UISceneEngine.paintNode(header, i, dl, rect: Rect(x: fx, y: fy, width: fw, height: fh))
+        dl.popClip()
+        n
+    }
+
     /// Emits the entire laid-out `UIScene` into `displayList` with exact scissor & AABB viewport culling (`O(N)`).
     pub static fun paint(_ scene: UIScene, _ dl: DisplayList, size: Size) -> u32 {
         let header: u64 = unsafe { scene.headerAddress() }
@@ -206,27 +246,21 @@ pub struct UISceneEngine: Sendable {
         if header == 0 || count == 0 {
             return 0
         }
-        let cHi: *f32 = unsafe { (header as *u64)[1] }
         var drawn: u32 = 0
         for idx in 0..count {
+            drawn +%= unsafe { UISceneEngine.paintNodeClipped(header, idx as u32, dl) }
+        }
+        for idx in 0..count {
             let i = idx as u32
-            if unsafe { UISceneLayout.isHidden(header, i) } {
-                continue
+            if !unsafe { UISceneLayout.isHidden(header, i) } && unsafe { UISceneLayout.isAutoScroll(header, i) } {
+                let fx: f32 = unsafe { UISceneStore.loadF32(header, i, UIColumn.frameX) }
+                let fy: f32 = unsafe { UISceneStore.loadF32(header, i, UIColumn.frameY) }
+                let fw: f32 = unsafe { UISceneStore.loadF32(header, i, UIColumn.frameWidth) }
+                let fh: f32 = unsafe { UISceneStore.loadF32(header, i, UIColumn.frameHeight) }
+                dl.pushClip(Rect(x: fx, y: fy, width: fw, height: fh))
+                drawn +%= unsafe { UISceneEngine.paintAutoScrollbar(header, i, dl, rect: Rect(x: fx, y: fy, width: fw, height: fh)) }
+                dl.popClip()
             }
-            let fx: f32 = unsafe { UISceneStore.loadF32(header, i, UIColumn.frameX) }
-            let fy: f32 = unsafe { UISceneStore.loadF32(header, i, UIColumn.frameY) }
-            let fw: f32 = unsafe { UISceneStore.loadF32(header, i, UIColumn.frameWidth) }
-            let fh: f32 = unsafe { UISceneStore.loadF32(header, i, UIColumn.frameHeight) }
-            let cx0: f32 = unsafe { UISceneStore.loadF32(header, i, UIColumn.clipX) }
-            let cy0: f32 = unsafe { UISceneStore.loadF32(header, i, UIColumn.clipY) }
-            let cx1: f32 = unsafe { cHi[(i as u64) * 2] }
-            let cy1: f32 = unsafe { cHi[(i as u64) * 2 + 1] }
-            if !UISceneEngine.isNodeVisible(fx: fx, fy: fy, fw: fw, fh: fh, cx0: cx0, cy0: cy0, cx1: cx1, cy1: cy1) {
-                continue
-            }
-            dl.pushClip(Rect(x: cx0, y: cy0, width: cx1 - cx0, height: cy1 - cy0))
-            drawn +%= unsafe { UISceneEngine.paintNode(header, i, dl, rect: Rect(x: fx, y: fy, width: fw, height: fh)) }
-            dl.popClip()
         }
         drawn
     }
