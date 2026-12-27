@@ -298,9 +298,12 @@ pub struct AstToHir {
         var mode: u32 = HirKind.loopCond
         var hdrH: u32 = 0
         if k == AstKind.forRange {
-            mode = (AstArena.nodeAux(ast, sid) & 1) != 0 ? HirKind.loopRangeIncl : HirKind.loopRangeExcl
+            let isIncl: u32 = AstArena.nodeAux(ast, sid) & 1
+            mode = isIncl != 0 ? HirKind.loopRangeIncl : HirKind.loopRangeExcl
             let rOff = AstArena.nodeA(ast, sid) as usize
-            hdrH = rOff < astExtra.count ? AstToHir.lowerExpr(src, tokens, ast, astExtra, node: astExtra[rOff], &hirNodes, &hirExtra, &ctx, &typeTable, &defs) : 0
+            let loH: u32 = rOff < astExtra.count ? AstToHir.lowerExpr(src, tokens, ast, astExtra, node: astExtra[rOff], &hirNodes, &hirExtra, &ctx, &typeTable, &defs) : 0
+            let hiH: u32 = rOff +% 1 < astExtra.count ? AstToHir.lowerExpr(src, tokens, ast, astExtra, node: astExtra[rOff +% 1], &hirNodes, &hirExtra, &ctx, &typeTable, &defs) : 0
+            hdrH = HirArena.alloc(&hirNodes, &ctx, kind: HirKind.rangePat, flags: isIncl, typeID: HirTypePool.tyBool, spanOff: sOff, spanLen: sLen, lhs: loH, rhs: hiH, aux: isIncl, defID: 0)
         } else if k == AstKind.forIn {
             let iterAst: u32 = AstArena.nodeA(ast, sid)
             mode = AstToHir.isEnumeratedCall(src, tokens, ast, iterAst: iterAst) ? HirKind.loopEnumerated : HirKind.loopForIn

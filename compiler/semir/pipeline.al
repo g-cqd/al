@@ -18,6 +18,7 @@ proven mod compiler.semir.pipeline
 use compiler.abi.wire
 use compiler.ast.arena
 use compiler.lexer.token
+use compiler.semir.aegraph_opt
 use compiler.semir.audit_ast
 use compiler.semir.check_effects
 use compiler.semir.check_ifc
@@ -101,6 +102,7 @@ pub struct SemPipeline {
         let promoted: u32 = SemVerifyPass.runPassWithSecBits(
             &words, instCount: nInst, isConstantTimeFn: false, &secBits, &absBuf, penLt, penLe
         )
+        let aeRewrites: usize = AegraphOpt.optimizeFlat(&words, nInst: nInst, isConstantTimeFn: false)
 
         var dCodes = Span<u32>(stack: 16)
         var dInsts = Span<u32>(stack: 16)
@@ -123,6 +125,9 @@ pub struct SemPipeline {
             statsOut[2] +%= (c11Checks as u32)
             statsOut[3] +%= c11Cur[0]
             statsOut[4] = statsOut[4] ^ ((bodyDig[0] & 0xFFFF_FFFF) as u32)
+            if statsOut.count >= 6 {
+                statsOut[5] +%= (aeRewrites as u32)
+            }
         }
         totalErrs
     }
@@ -225,6 +230,33 @@ pub struct SemPipeline {
             words, nInst: nInst, blocks, blockCount: blockCount, edgeArgs, &irDiagOut
         )
         if irErr != 0 {
+            if statsOut.count >= 1 { statsOut[0] +%= 1 }
+            return 1
+        }
+        SemPipeline.runOnWords(&words, nInst: nInst, retQual: retQual, nameHash: nameHash, &statsOut)
+    }
+
+    /// Runs `SemIrVerifier` -> domtree-scoped `AegraphOpt` -> post-opt `SemIrVerifier` -> `runOnWords`.
+    /// Records `AegraphOpt` rewrites into `statsOut[5]` when `statsOut.count >= 6` and preserves CT isolation.
+    pub static fun runOnWordsV2Optimized(
+        words: inout Span<u64>, nInst: usize,
+        _ blocks: Span<u64>, blockCount: usize, edgeArgs: inout Span<u32>,
+        retQual: u8, nameHash: u64, isConstantTimeFn: bool, statsOut: inout Span<u32>, irDiagOut: inout Span<u32>
+    ) -> usize {
+        if !SemPipeline.isValidV2Bounds(
+            wordsCount: words.count, nInst: nInst, blocksCount: blocks.count, blockCount: blockCount, diagCount: irDiagOut.count
+        ) {
+            return 1
+        }
+        let preErr: u32 = SemPipeline.verifyIrDynamic(words, nInst: nInst, blocks, blockCount: blockCount, edgeArgs, &irDiagOut)
+        if preErr != 0 {
+            if statsOut.count >= 1 { statsOut[0] +%= 1 }
+            return 1
+        }
+        let rw: usize = AegraphOpt.optimizeFunction(&words, nInst: nInst, blocks, blockCount: blockCount, &edgeArgs, isConstantTimeFn: isConstantTimeFn)
+        if statsOut.count >= 6 { statsOut[5] +%= (rw as u32) }
+        let postErr: u32 = SemPipeline.verifyIrDynamic(words, nInst: nInst, blocks, blockCount: blockCount, edgeArgs, &irDiagOut)
+        if postErr != 0 {
             if statsOut.count >= 1 { statsOut[0] +%= 1 }
             return 1
         }

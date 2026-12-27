@@ -121,7 +121,7 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 | `arm64` + `@target(sme)` | ARMv9 SME streaming matrix target | Official ARM Scalable Matrix Extension (`@target(sme)` / `arm64-sme` capability predicate) checked across `--target all` partitions |
 | `metal-air` / `air64` | Metal AIR 2.6 IR | Apple GPU compute shader emission via `std/compiler/metal_emit.al` |
 
-For textual LLVM IR (with `"target-cpu"` and lossless IEEE-754 hex floats), LLVM ThinLTO bitcode (`--emit=bc`), object files (`--emit=obj`), or portable ANSI C11 (`7/7` differential parity with LLVM `-O2` including `while`/`while let`, nested lvalues, hygienic macros, and `_Generic` primitive properties), use `al build --emit=llvm`, `al build --emit=bc`, `al build --emit=obj`, and `al build --emit=c`.
+For textual LLVM IR (with `"target-cpu"` and lossless IEEE-754 hex floats), LLVM ThinLTO bitcode (`--emit=bc`), object files (`--emit=obj`), or portable strict ISO C11 (zero `-fwrapv`, `SemIR v2` `SemC11Emit`, `al-smith` 4-way + EMI parity with LLVM `-O0`/`-O3` and TPDE-Wasm32, including `while`/`while let`, nested lvalues, hygienic macros, and `_Generic` primitive properties), use `al build --emit=llvm`, `al build --emit=bc`, `al build --emit=obj`, and `al build --emit=c`.
 
 ## Declarative Pipelines & Multi-Arch CI Matrix (`al.toml`)
 
@@ -166,6 +166,8 @@ The live multi-arch CI matrix executes tests across **macOS ARM64**, **Linux x86
 | `compiler/selfhost_verify.sh` | `bash compiler/selfhost_verify.sh` | Full `al` `compiler/` self-host, RUP proofs, cross-target & ORC LLJIT gate |
 | `conformance/run-all.sh` | `bash conformance/run-all.sh` | `al` conformance gate across 21 core wire/protocol modules (zero Swift) |
 | `scripts/test_protocol_oracles.sh` | `bash scripts/test_protocol_oracles.sh` | Differential oracle suite (`ScalarCodec` vs C11 `strtod`/`strtof`, RFC 9535 `JSONPath`, RFC 7541 `HPACK`, HTTP/1.1 & `ChunkedCodec` prefix monotonicity, `TOML`, `RFC3339`) |
+| `scripts/test_al_smith_diff.sh` | `bash scripts/test_al_smith_diff.sh --seeds 50 --emi` | 4-way + EMI differential oracle (`LLVM-O0 == LLVM-O3 == ISO-C11 (zero -fwrapv) == TPDE-Wasm32`) |
+| `scripts/check_compiler_test_coverage.py` | `python3 scripts/check_compiler_test_coverage.py --check-p0 --max-untested 0` | Enforces permanent **`100.0%` (`332/332`)** direct-test coverage across all compiler modules (`0` untested files, `12/12` P0 structural files directly tested) |
 
 > **CLI Coverage:** All CLI subcommands (`al build --emit=*`, `al verify --cert=*`, `al inspect *`, `al ffi *`, `al lint` with `ruleMask = 16383` / `W0001`–`W0214`, `al run` / `al -e` / `al repl` with `0700` script cache & PEP-723 metadata, `al pipeline`, `al ci --emit-matrix`, default `--target all` checking with `--target host` opt-in, multi-arch targets including `wasm32-component` and `metal-air`, and zero-LLVM TPDE `--fast`) are implemented in `compiler/driver/`.
 

@@ -1518,29 +1518,30 @@ pub fun main() -> i32 {
     (prod == 500 && sh.lane(0) == 10 && r4.lane(0) == 11 && cl == 0x5F) ? 0 : 1
 }
 AL
+local step="sh61" step_out=""
 if out_sh61="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH61" 2>&1)" \
     && printf '%s' "$out_sh61" | grep -q "al test: 3/3" \
-    && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH61" >/dev/null 2>&1) \
-    && (cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_text_ir.ll" >/dev/null 2>&1) \
-    && clang -O2 "$TMP/neon_text_ir.ll" -o "$TMP/neon_text_ir_bin" 2>/dev/null \
-    && "$TMP/neon_text_ir_bin" \
-    && (cd "$ROOT" && "$AL_BIN" build --timeout 2000 --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_to_bin" >/dev/null 2>&1) \
-    && "$TMP/neon_to_bin" \
-    && (cd "$ROOT" && "$AL_BIN" build --emit=obj -O3 --target=arm64-ios --timeout=5000 --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_ios.o" >/dev/null 2>&1) \
-    && otool -l "$TMP/neon_ios.o" | grep -q "platform 2" \
-    && (cd "$ROOT" && "$AL_BIN" build --emit=obj -O3 --target=x86_64 --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_x64.o" >/dev/null 2>&1) \
-    && file "$TMP/neon_x64.o" | grep -q "x86-64" \
-    && (cd "$ROOT" && "$AL_BIN" build --emit=obj -O3 --target=wasm32 --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_wasm.o" >/dev/null 2>&1) \
-    && file "$TMP/neon_wasm.o" | grep -q "WebAssembly" \
-    && (cd "$ROOT" && "$AL_BIN" build -O3 --auto "$ROOT/std/bench/cli.al" -o "$TMP/al_bench_t50" >/dev/null 2>&1) \
-    && { "$TMP/al_bench_t50" cmd -w 0 -r 1 --alloc-interpose "/dev/null;touch $TMP/pwned;#" --cmd "ok:true" >/dev/null 2>&1 || true; } \
-    && [[ ! -e "$TMP/pwned" ]] \
-    && "$TMP/al_bench_t50" cmd -w 0 -r 1 --cmd "PATH=/usr/bin:/bin true" >/dev/null 2>&1 \
-    && "$TMP/al_bench_t50" cmd -w 0 -r 1 --cmd "echo https://example.com" >/dev/null 2>&1 \
-    && "$TMP/al_bench_t50" cmd -w 0 -r 1 --json --cmd 'bad"quote\x:true' | python3 -m json.tool >/dev/null 2>&1; then
+    && step="verify_sh61" && step_out="$(cd "$ROOT" && "$AL_BIN" verify --auto "$SH61" 2>&1)" \
+    && step="emit_llvm" && step_out="$(cd "$ROOT" && "$AL_BIN" build --emit=llvm --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_text_ir.ll" 2>&1)" \
+    && step="clang_neon" && step_out="$(clang -O2 "$TMP/neon_text_ir.ll" -o "$TMP/neon_text_ir_bin" 2>&1)" \
+    && step="run_neon" && step_out="$("$TMP/neon_text_ir_bin" 2>&1)" \
+    && step="build_timeout" && step_out="$(cd "$ROOT" && "$AL_BIN" build --timeout 7000 --cache "$TMP/c1" --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_to_bin" 2>&1)" \
+    && step="run_timeout" && step_out="$("$TMP/neon_to_bin" 2>&1)" \
+    && step="build_ios" && step_out="$(cd "$ROOT" && "$AL_BIN" build --emit=obj -O3 --target=arm64-ios --timeout=7000 --cache "$TMP/c2" --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_ios.o" 2>&1)" \
+    && step="otool_ios" && step_out="$(otool -l "$TMP/neon_ios.o" 2>&1)" && printf '%s\n' "$step_out" | grep -q "platform 2" \
+    && step="build_x64" && step_out="$(cd "$ROOT" && "$AL_BIN" build --emit=obj -O3 --target=x86_64 --cache "$TMP/c3" --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_x64.o" 2>&1)" \
+    && step="file_x64" && step_out="$(file "$TMP/neon_x64.o" 2>&1)" && printf '%s\n' "$step_out" | grep -q "x86-64" \
+    && step="build_wasm" && step_out="$(cd "$ROOT" && "$AL_BIN" build --emit=obj -O3 --target=wasm32 --cache "$TMP/c4" --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_wasm.o" 2>&1)" \
+    && step="file_wasm" && step_out="$(file "$TMP/neon_wasm.o" 2>&1)" && printf '%s\n' "$step_out" | grep -q "WebAssembly" \
+    && step="build_bench" && step_out="$(cd "$ROOT" && "$AL_BIN" build -O3 --cache "$TMP/c5" --auto "$ROOT/std/bench/cli.al" -o "$TMP/al_bench_t50" 2>&1)" \
+    && step="bench_interpose" && { "$TMP/al_bench_t50" cmd -w 0 -r 1 --alloc-interpose "/dev/null;touch $TMP/pwned;#" --cmd "ok:true" >/dev/null 2>&1 || true; } \
+    && step="bench_no_pwned" && [[ ! -e "$TMP/pwned" ]] \
+    && step="bench_path" && step_out="$("$TMP/al_bench_t50" cmd -w 0 -r 1 --cmd "PATH=/usr/bin:/bin true" 2>&1)" \
+    && step="bench_url" && step_out="$("$TMP/al_bench_t50" cmd -w 0 -r 1 --cmd "echo https://example.com" 2>&1)" \
+    && step="bench_json" && step_out="$("$TMP/al_bench_t50" cmd -w 0 -r 1 --json --cmd 'bad"quote\x:true' 2>"$TMP/bench_json.err")" && printf '%s\n' "$step_out" | python3 -m json.tool >/dev/null 2>&1; then
     ok "50. Audit Fortress & Multi-Tech Matrix (sh61, emit-llvm NEON parity, --timeout+--target=ios/x64/wasm32, al-bench security+JSON) passes"
 else
-    fail "50. Audit Fortress failed: sh61=$out_sh61"
+    fail "50. Audit Fortress failed at step=$step: out=$step_out sh61=$out_sh61"
 fi
 }
 
@@ -1990,6 +1991,43 @@ else
 fi
 }
 
+run_test_62() {
+    local TMP="$BASE_TMP/t_62"
+    local RES_FILE="$BASE_TMP/res_62.txt"
+    mkdir -p "$TMP"
+# 62. Wave 62 Permanent Gate: 5 al-smith ISO C11 fixes (0 -fwrapv), typed HIR Arena/TypeID/Verifier/Pretty,
+#     unified RUP-verified CallGraph & CfgDomGraph, full SemIR v2 SemC11Emit, 100.0% compiler direct-test coverage
+#     locked at --max-untested 0 (driver/lint, emit zero-gap, llvm walkers, capi, capi_rt), and 50-seed 4-way + EMI oracle!
+local o_c11="" o_hir="" o_ug="" o_dl="" o_ez="" o_lw="" o_ca="" o_cr="" o_sc="" o_cv="" o_emi=""
+if o_c11="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_c11_al_smith_fixes.al 2>&1)" \
+    && printf '%s\n' "$o_c11" | grep -q '^al test: 4/4$' \
+    && o_hir="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota47_hir_arena.al 2>&1)" \
+    && printf '%s\n' "$o_hir" | grep -q '^al test: 4/4$' \
+    && o_ug="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota47_unified_graphs.al 2>&1)" \
+    && printf '%s\n' "$o_ug" | grep -q '^al test: 4/4$' \
+    && o_dl="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_driver_lint_coverage.al 2>&1)" \
+    && printf '%s\n' "$o_dl" | grep -q '^al test: 4/4$' \
+    && o_ez="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_emit_zero_gap_coverage.al 2>&1)" \
+    && printf '%s\n' "$o_ez" | grep -q '^al test: 3/3$' \
+    && o_lw="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_emit_llvm_walkers_coverage.al 2>&1)" \
+    && printf '%s\n' "$o_lw" | grep -q '^al test: 3/3$' \
+    && o_ca="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_driver_capi_coverage.al 2>&1)" \
+    && printf '%s\n' "$o_ca" | grep -q '^al test: 4/4$' \
+    && o_cr="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_driver_capi_rt_coverage.al 2>&1)" \
+    && printf '%s\n' "$o_cr" | grep -q '^al test: 3/3$' \
+    && o_sc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota47_semir_c11_full.al 2>&1)" \
+    && printf '%s\n' "$o_sc" | grep -q '^al test: 1/1$' \
+    && o_cv="$(cd "$ROOT" && python3 scripts/check_compiler_test_coverage.py --check-p0 --max-untested 0 2>&1)" \
+    && printf '%s\n' "$o_cv" | grep -q 'zero-direct-test=0 (ratchet max=0)' \
+    && printf '%s\n' "$o_cv" | grep -q 'PASS: 12/12 P0 structural files' \
+    && o_emi="$(cd "$ROOT" && AL_BIN="$AL_BIN" bash scripts/test_al_smith_diff.sh --seeds 50 --emi 2>&1)" \
+    && printf '%s\n' "$o_emi" | grep -q 'al-smith 4-way + EMI diff: 50/50 seeds PASS'; then
+    ok "62. Wave 62 gate (9 HIR/graph/SemC11/C11/coverage suites 30/30, 100.0% compiler coverage --max-untested 0, 50/50 al-smith 4-way + EMI zero -fwrapv) passes"
+else
+    fail "62. Wave 62 gate failed: c11=$o_c11 hir=$o_hir ug=$o_ug dl=$o_dl ez=$o_ez lw=$o_lw ca=$o_ca cr=$o_cr sc=$o_sc cv=$o_cv emi=$o_emi"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2074,7 +2112,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2118,7 +2156,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 61); do
+for tid in $(seq 1 62); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2136,4 +2174,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 61 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 62 ]]

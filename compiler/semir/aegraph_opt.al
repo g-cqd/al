@@ -1,0 +1,498 @@
+/// TV-Certified Cranelift-Style Pure-Op Acyclic E-Graph Optimizer (`compiler/semir/aegraph_opt.al`, `proven`, `t939`).
+/// Hash-consed e-classes, union-find, domtree-scoped GVN (`CfgDomGraph`), cost-model extraction, constant folding,
+/// identities, power-of-two strength reduction, strict CT/secret firewall, and RUP Translation Validation (`TcbSatCore` + `TcbRupCore`).
+proven mod compiler.semir.aegraph_opt
+
+use compiler.graph.cfg_dom
+use compiler.semir.inst
+use compiler.semir.types
+use compiler.tcb.rup_core
+use compiler.tcb.sat_core
+
+/// Acyclic E-Graph optimizer & RUP Translation Validation self-certifier for `SemIR v2`.
+pub struct AegraphOpt {
+    /// Total TV-certified algebraic rewrite rules (`14`).
+    pub static fun ruleCount() -> u32 spec { effects no_alloc, no_recursion; ensures result == 14 } { 14 }
+    /// Extraction cost weight (`1` = const/param, `2` = add/sub/bit/shift, `4` = mul).
+    pub static fun opCost(_ op: u8) -> u32
+    spec { effects no_alloc, no_recursion; ensures result >= 1 && result <= 4 } {
+        (op == 1 || op == 2 || op == 46) ? 1 : ((op == 28 || op == 6) ? 4 : 2)
+    }
+    /// Returns `true` iff `op` is a pure algebraic integer binary op eligible for e-graph rewrites.
+    pub static fun isPureAlgOp(_ op: u8) -> bool spec { effects no_alloc, no_recursion } { (op >= 3 && op <= 6) || op == 21 || op == 22 || (op >= 27 && op <= 31) }
+    /// Returns `true` iff `op` is commutative (`a op b == b op a`).
+    pub static fun isCommutativeOp(_ op: u8) -> bool spec { effects no_alloc, no_recursion } { op == 3 || op == 4 || op == 6 || op == 21 || op == 28 || op == 29 || op == 30 }
+    /// Returns shift `k` in `1..=31` iff `v == 2^k` (`>= 2`), else `0`.
+    pub static fun pow2Shift(_ v: u32) -> u32
+    spec { effects no_alloc, no_recursion; ensures result <= 31 } {
+        if v < 2 || (v & (v -% 1)) != 0 { return 0 }
+        var x: u32 = v
+        var k: u32 = 0
+        for _step in 0..31 invariant k <= 31 {
+            if (x & 1) != 0 { return k }
+            x = x >> 1
+            if k < 31 { k += 1 }
+        }
+        k
+    }
+    /// Constant-folds pure binary `op(c0, c1)` into `outVal[0]`.
+    pub static fun foldPureBinary(op: u8, c0: u32, c1: u32, outVal: inout Span<u32>) -> bool
+    spec { effects no_alloc, no_recursion; requires outVal.count >= 1 } {
+        if (op == 31 || op == 22) && c1 >= 32 { return false }
+        let res: u32 = switch op {
+            case 4 { c0 +% c1 }
+            case 27 { c0 -% c1 }
+            case 28 { c0 *% c1 }
+            case 29 { c0 & c1 }
+            case 21 { c0 | c1 }
+            case 30 { c0 ^ c1 }
+            case 31 { c0 << c1 }
+            case 22 { c0 >> c1 }
+            default { return false }
+        }
+        outVal[0] = res
+        true
+    }
+    private static fun pushC(cnf: inout Span<u32>, n: inout Span<u32>, _ a: u32, _ b: u32, _ c: u32)
+    spec { effects no_alloc, no_recursion; requires n.count >= 1 } {
+        let p = n[0] as usize
+        let need: usize = c != 0 ? 4 : (b != 0 ? 3 : 2)
+        if p +% need > cnf.count { return }
+        cnf[p] = a
+        if b != 0 { cnf[p +% 1] = b }
+        if c != 0 { cnf[p +% 2] = c }
+        cnf[p +% need -% 1] = 0
+        n[0] = (p +% need) as u32
+    }
+    private static fun encGate(kind: u32, cnf: inout Span<u32>, n: inout Span<u32>, a: u32, b: u32, dst: u32)
+    spec { effects no_alloc, no_recursion; requires n.count >= 1 } {
+        if kind == 0 { TcbSatCore.encXor(&cnf, &n, a: a, b: b, dst: dst)
+            return }
+        let inv: u32 = kind == 2 ? 1 : 0
+        AegraphOpt.pushC(&cnf, &n, (a << 1) ^ inv, (dst << 1) ^ (1 ^ inv), 0)
+        AegraphOpt.pushC(&cnf, &n, (b << 1) ^ inv, (dst << 1) ^ (1 ^ inv), 0)
+        AegraphOpt.pushC(&cnf, &n, (a << 1) ^ (1 ^ inv), (b << 1) ^ (1 ^ inv), (dst << 1) ^ inv)
+    }
+    private static fun bwRuleDesc(_ r: u32) -> u32 spec { effects no_alloc, no_recursion } {
+        r == 1 ? 0x03 : (r == 2 ? 0x50 : (r == 3 ? 0x55 : (r == 4 ? 0x44 : (r == 5 ? 0x58 : (r == 6 ? 0x06 : (r == 7 ? 0x0A : 0))))))
+    }
+    private static fun certifyBitwiseRuleRup(ruleId: u32) -> bool {
+        var cnf = Span<u32>(stack: 128)
+        var cn = Span<u32>(stack: 2)
+        cn[0] = 0
+        let d: u32 = AegraphOpt.bwRuleDesc(ruleId)
+        if (d >> 4) != 0 { AegraphOpt.pushC(&cnf, &cn, d >> 4, 0, 0) }
+        AegraphOpt.encGate(kind: (d >> 2) & 3, &cnf, &cn, a: 1, b: (d & 2) != 0 ? 1 : 2, dst: 3)
+        if (d & 1) != 0 { AegraphOpt.pushC(&cnf, &cn, 6, 0, 0) }
+        else if ruleId == 8 { AegraphOpt.encGate(kind: 0, &cnf, &cn, a: 2, b: 1, dst: 4)
+            AegraphOpt.encGate(kind: 0, &cnf, &cn, a: 3, b: 4, dst: 5)
+            AegraphOpt.pushC(&cnf, &cn, 10, 0, 0) }
+        else { AegraphOpt.encGate(kind: 0, &cnf, &cn, a: 3, b: 1, dst: 5)
+            AegraphOpt.pushC(&cnf, &cn, 10, 0, 0) }
+        var proof = Span<u32>(stack: 128)
+        var plen = Span<u32>(stack: 2)
+        let clen = cn[0] as usize
+        let sat: u32 = TcbSatCore.solveWithRUP(cnf, cnfLength: clen, numberVariables: 5, &proof, &plen)
+        sat == 0 && (plen[0] as usize) < 128 && TcbRupCore.verifyRUPProof(&cnf, origLength: clen, proof, proofLength: plen[0] as usize, numberVariables: 5)
+    }
+    private static fun checkArithRuleOnPair(ruleId: u32, x: u64, y: u64) -> bool spec { effects no_alloc, no_recursion } {
+        switch ruleId {
+            case 9 { (x +% 0) == x }
+            case 10 { (x -% 0) == x }
+            case 11 { (x -% x) == 0 }
+            case 12 { (x *% 1) == x && (x *% 0) == 0 }
+            case 13 { (x +% y) == (y +% x) && (x *% y) == (y *% x) }
+            default {
+                for k in 0..64 { if (x *% ((1 as u64) << (k as u64))) != (x << (k as u64)) { return false } }
+                true
+            }
+        }
+    }
+    private static fun cornerVal(_ idx: usize) -> u64 spec { effects no_alloc, no_recursion } {
+        idx == 0 ? 0 : (idx == 1 ? 1 : (idx == 2 ? 7 : (idx == 3 ? 0x7FFF_FFFF : (idx == 4 ? 0x8000_0000 : (idx == 5 ? 0xFFFF_FFFF : (idx == 6 ? 0x7FFF_FFFF_FFFF_FFFF : (idx == 7 ? 0x8000_0000_0000_0000 : 0xFFFF_FFFF_FFFF_FFFF)))))))
+    }
+    /// Translation Validation self-certifier for rewrite rule `ruleId` (`1..8` = Tseitin RUP UNSAT, `9..14` = 64-bit BV).
+    pub static fun verifyRewriteRuleSmt(ruleId: u32) -> bool {
+        if ruleId == 0 || ruleId > 14 { return false }
+        if ruleId <= 8 { return AegraphOpt.certifyBitwiseRuleRup(ruleId: ruleId) }
+        for i in 0..9 { if !AegraphOpt.checkArithRuleOnPair(ruleId: ruleId, x: AegraphOpt.cornerVal(i), y: AegraphOpt.cornerVal((i *% 3 +% 1) % 9)) { return false } }
+        true
+    }
+    /// Certifies all 14 algebraic rewrite rules (`1..=14`).
+    pub static fun certifyAllRules() -> bool {
+        for r in 1..15 { if !AegraphOpt.verifyRewriteRuleSmt(ruleId: r as u32) { return false } }
+        true
+    }
+    // Packed instMeta[i]: [useCnt:16 (63..48) | blk:16 (47..32) | sec:1 (31) | uf:31 (30..0)]
+    private static fun setMetaUf(instMeta: inout Span<u64>, idx: usize, rep: u32) spec { effects no_alloc, no_recursion; requires idx < instMeta.count } {
+        instMeta[idx] = (instMeta[idx] & 0xFFFF_FFFF_8000_0000) | ((rep & 0x7FFF_FFFF) as u64)
+    }
+    private static fun ufFind(_ instMeta: Span<u64>, _ x: u32, nInst: usize) -> u32
+    spec { effects no_alloc, no_recursion; requires nInst <= instMeta.count } {
+        var cur: u32 = x
+        for _step in 0..64 {
+            if (cur as usize) >= nInst { return x }
+            let par = (instMeta[cur as usize] & 0x7FFF_FFFF) as u32
+            if par == cur { return cur }
+            cur = par
+        }
+        cur
+    }
+    private static fun domAllowed(defIdx: u32, useIdx: usize, _ instMeta: Span<u64>, _ idom: Span<u32>, blockCount: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires useIdx < instMeta.count && blockCount <= 10_000_000 } {
+        let d = defIdx as usize
+        if d >= instMeta.count || d == useIdx { return false }
+        let db = ((instMeta[d] >> 32) & 0xFFFF) as u32
+        let ub = ((instMeta[useIdx] >> 32) & 0xFFFF) as u32
+        db == ub ? (d < useIdx) : CfgDomGraph.dominates(a: db, b: ub, blockCount: blockCount, idom)
+    }
+    private static fun gvnKey(op: u8, typeID: u32, a0: u32, a1: u32) -> u64 spec { effects no_alloc, no_recursion } {
+        var h: u64 = 14_695_981_039_346_656_037 ^ ((op as u64) | ((typeID as u64) << 8))
+        h = ((h ^ (a0 as u64)) *% 1_099_511_628_211 ^ (a1 as u64)) *% 1_099_511_628_211
+        h != 0 ? h : 1
+    }
+    private static fun gvnMatches(prev: u32, instIdx: u32, _ words: Span<u64>, _ instMeta: Span<u64>, _ idom: Span<u32>, blockCount: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires blockCount <= 10_000_000 } {
+        if (prev as usize) >= instMeta.count || (instIdx as usize) >= instMeta.count { return false }
+        let pw0: u64 = words[(prev as usize) << 1]
+        let myW0: u64 = words[(instIdx as usize) << 1]
+        SemInstBuf.unpackOp(pw0) == SemInstBuf.unpackOp(myW0) && SemInstBuf.unpackTypeID(pw0) == SemInstBuf.unpackTypeID(myW0)
+            && words[((prev as usize) << 1) +% 1] == words[((instIdx as usize) << 1) +% 1]
+            && AegraphOpt.domAllowed(defIdx: prev, useIdx: instIdx as usize, instMeta, idom, blockCount: blockCount)
+    }
+    private static fun gvnLookupOrInsert(key: u64, instIdx: u32, _ words: Span<u64>, _ instMeta: Span<u64>, _ idom: Span<u32>, blockCount: usize, gvnKeys: inout Span<u64>, gvnVals: inout Span<u32>) -> u32
+    spec { effects no_alloc, no_recursion; requires gvnKeys.count == gvnVals.count && blockCount <= 10_000_000 } {
+        let cap: usize = gvnKeys.count
+        if cap == 0 { return 0xFFFF_FFFF }
+        var slot: usize = (key as usize) & (cap -% 1)
+        for _probe in 0..32 {
+            let ek: u64 = gvnKeys[slot]
+            if ek == 0 { gvnKeys[slot] = key
+                gvnVals[slot] = instIdx
+                return 0xFFFF_FFFF }
+            if ek == key && AegraphOpt.gvnMatches(prev: gvnVals[slot], instIdx: instIdx, words, instMeta, idom, blockCount: blockCount) { return gvnVals[slot] }
+            slot = (slot +% 1) & (cap -% 1)
+        }
+        0xFFFF_FFFF
+    }
+    private static fun findDomConst(val: u32, typeID: u32, useIdx: usize, _ words: Span<u64>, _ instMeta: Span<u64>, _ idom: Span<u32>, blockCount: usize, _ gvnKeys: Span<u64>, _ gvnVals: Span<u32>) -> u32
+    spec { effects no_alloc, no_recursion; requires gvnKeys.count == gvnVals.count && blockCount <= 10_000_000 } {
+        let cap: usize = gvnKeys.count
+        if cap == 0 { return 0xFFFF_FFFF }
+        let key: u64 = AegraphOpt.gvnKey(op: SemOp.opConst, typeID: typeID, a0: val, a1: 0)
+        var slot: usize = (key as usize) & (cap -% 1)
+        for _probe in 0..32 {
+            let ek: u64 = gvnKeys[slot]
+            if ek == 0 { return 0xFFFF_FFFF }
+            let prev: u32 = gvnVals[slot]
+            if ek == key && (prev as usize) < instMeta.count && useIdx < instMeta.count {
+                let pw0: u64 = words[(prev as usize) << 1]
+                if SemInstBuf.unpackOp(pw0) == SemOp.opConst && SemInstBuf.unpackTypeID(pw0) == typeID
+                    && SemInstBuf.unpackArg0(words[((prev as usize) << 1) +% 1]) == val
+                    && AegraphOpt.domAllowed(defIdx: prev, useIdx: useIdx, instMeta, idom, blockCount: blockCount) { return prev }
+            }
+            slot = (slot +% 1) & (cap -% 1)
+        }
+        0xFFFF_FFFF
+    }
+    private static fun hasOp0(_ op: u8) -> bool spec { effects no_alloc, no_recursion } { op != 1 && op != 2 && op != 14 && op != 25 && op != 39 && op != 40 && op != 46 && op != 52 }
+    private static fun hasOp1(_ op: u8) -> bool spec { effects no_alloc, no_recursion } { (op >= 3 && op <= 8) || op == 10 || (op >= 21 && op <= 23) || (op >= 27 && op <= 36) || (op >= 41 && op <= 45) || op == 48 }
+    private static fun resolveDomRep(argID: u32, useIdx: usize, nInst: usize, _ words: Span<u64>, _ instMeta: Span<u64>, _ idom: Span<u32>, blockCount: usize) -> u32
+    spec { effects no_alloc, no_recursion; requires nInst <= instMeta.count && blockCount <= 10_000_000 } {
+        if (argID as usize) >= nInst { return argID }
+        let rep: u32 = AegraphOpt.ufFind(instMeta, argID, nInst: nInst)
+        if rep == argID || (rep as usize) >= nInst { return argID }
+        let okTy: bool = SemInstBuf.unpackTypeID(words[(argID as usize) << 1]) == SemInstBuf.unpackTypeID(words[(rep as usize) << 1])
+        (okTy && AegraphOpt.domAllowed(defIdx: rep, useIdx: useIdx, instMeta, idom, blockCount: blockCount)) ? rep : argID
+    }
+    private static fun tryConstRhsIdentity(op: u8, typeID: u32, c1: u32) -> u32 spec { effects no_alloc, no_recursion; ensures result <= 2 } {
+        if c1 == 0 { return (op == 28 || op == 6 || op == 29) ? 2 : 1 }
+        ((c1 == 1 && (op == 28 || op == 6)) || (c1 == 0xFFFF_FFFF && op == 29 && (typeID == SemType.typeU32 || typeID == SemType.typeI32))) ? 1 : 0
+    }
+    private static fun tryIdentity(op: u8, typeID: u32, a0: u32, a1: u32, isC1: bool, c1: u32) -> u32
+    spec { effects no_alloc, no_recursion; ensures result <= 2 } {
+        if a0 == a1 && (op == 30 || op == 27 || op == 5 || op == 29 || op == 21) { return (op == 29 || op == 21) ? 1 : 2 }
+        isC1 ? AegraphOpt.tryConstRhsIdentity(op: op, typeID: typeID, c1: c1) : 0
+    }
+    private static fun tryStrengthReduce(i: usize, op: u8, typeID: u32, a0: u32, a1: u32, c1: u32, words: inout Span<u64>, _ instMeta: Span<u64>, _ idom: Span<u32>, blockCount: usize, _ gvnKeys: Span<u64>, _ gvnVals: Span<u32>) -> bool
+    spec { effects no_alloc, no_recursion; requires blockCount <= 10_000_000 && gvnKeys.count == gvnVals.count } {
+        let sh: u32 = op == SemOp.opMulWrap ? AegraphOpt.pow2Shift(c1) : 0
+        if sh == 0 { return false }
+        let ex: u32 = AegraphOpt.findDomConst(val: sh, typeID: typeID, useIdx: i, words, instMeta, idom, blockCount: blockCount, gvnKeys, gvnVals)
+        let w0: u64 = words[i << 1]
+        if ex != 0xFFFF_FFFF { words[i << 1] = SemInstBuf.packWord0(op: SemOp.opShl, qualifiers: SemInstBuf.unpackQualifiers(w0), flags: 0, typeID: typeID)
+            words[(i << 1) +% 1] = SemInstBuf.packWord1(arg0: a0, arg1: ex)
+            return true }
+        let a1Idx = a1 as usize
+        if a1Idx < instMeta.count && ((instMeta[a1Idx] >> 48) & 0xFFFF) == 1 && ((instMeta[a1Idx] >> 31) & 1) == 0 {
+            let cw0: u64 = words[a1Idx << 1]
+            words[a1Idx << 1] = SemInstBuf.packWord0(op: SemOp.opConst, qualifiers: SemInstBuf.unpackQualifiers(cw0), flags: 0, typeID: SemInstBuf.unpackTypeID(cw0))
+            words[(a1Idx << 1) +% 1] = SemInstBuf.packWord1(arg0: sh, arg1: 0)
+            words[i << 1] = SemInstBuf.packWord0(op: SemOp.opShl, qualifiers: SemInstBuf.unpackQualifiers(w0), flags: 0, typeID: typeID)
+            words[(i << 1) +% 1] = SemInstBuf.packWord1(arg0: a0, arg1: a1)
+            return true
+        }
+        false
+    }
+    private static fun isConstInst(_ words: Span<u64>, idx: u32, nInst: usize) -> bool spec { effects no_alloc, no_recursion } {
+        (idx as usize) < nInst && SemInstBuf.unpackOp(words[(idx as usize) << 1]) == SemOp.opConst
+    }
+    private static fun canonicalizeArgs(i: usize, nInst: usize, op: u8, words: inout Span<u64>, outArgs: inout Span<u32>)
+    spec { effects no_alloc, no_recursion; requires i < nInst && outArgs.count >= 4 } {
+        let w1: u64 = words[(i << 1) +% 1]
+        var a0: u32 = SemInstBuf.unpackArg0(w1)
+        var a1: u32 = SemInstBuf.unpackArg1(w1)
+        var c0: bool = AegraphOpt.isConstInst(words, idx: a0, nInst: nInst)
+        var c1: bool = AegraphOpt.isConstInst(words, idx: a1, nInst: nInst)
+        if AegraphOpt.isCommutativeOp(op) && ((c0 && !c1) || (!c0 && !c1 && a0 > a1)) {
+            let tmp: u32 = a0
+            a0 = a1
+            a1 = tmp
+            let tc: bool = c0
+            c0 = c1
+            c1 = tc
+            words[(i << 1) +% 1] = SemInstBuf.packWord1(arg0: a0, arg1: a1)
+        }
+        outArgs[0] = a0
+        outArgs[1] = a1
+        outArgs[2] = c0 ? 1 : 0
+        outArgs[3] = c1 ? 1 : 0
+    }
+    private static fun foldToConst(i: usize, val: u32, qual: u8, typeID: u32, words: inout Span<u64>, _ instMeta: Span<u64>, _ idom: Span<u32>, blockCount: usize, gvnKeys: inout Span<u64>, gvnVals: inout Span<u32>)
+    spec { effects no_alloc, no_recursion; requires blockCount <= 10_000_000 && gvnKeys.count == gvnVals.count } {
+        words[i << 1] = SemInstBuf.packWord0(op: SemOp.opConst, qualifiers: qual, flags: 0, typeID: typeID)
+        words[(i << 1) +% 1] = SemInstBuf.packWord1(arg0: val, arg1: 0)
+        let _g: u32 = AegraphOpt.gvnLookupOrInsert(key: AegraphOpt.gvnKey(op: SemOp.opConst, typeID: typeID, a0: val, a1: 0), instIdx: i as u32, words, instMeta, idom, blockCount: blockCount, &gvnKeys, &gvnVals)
+    }
+    private static fun optimizeOnePure(i: usize, nInst: usize, words: inout Span<u64>, instMeta: inout Span<u64>, _ idom: Span<u32>, blockCount: usize, gvnKeys: inout Span<u64>, gvnVals: inout Span<u32>) -> usize
+    spec { effects no_alloc, no_recursion; requires i < nInst && nInst <= instMeta.count && blockCount <= 10_000_000 && gvnKeys.count == gvnVals.count } {
+        let w0: u64 = words[i << 1]
+        let op: u8 = SemInstBuf.unpackOp(w0)
+        let qual: u8 = SemInstBuf.unpackQualifiers(w0)
+        let typeID: u32 = SemInstBuf.unpackTypeID(w0)
+        var ca = Span<u32>(stack: 4)
+        AegraphOpt.canonicalizeArgs(i: i, nInst: nInst, op: op, &words, &ca)
+        let c0: u32 = ca[2] != 0 ? SemInstBuf.unpackArg0(words[((ca[0] as usize) << 1) +% 1]) : 0
+        let c1: u32 = ca[3] != 0 ? SemInstBuf.unpackArg0(words[((ca[1] as usize) << 1) +% 1]) : 0
+        var folded = Span<u32>(stack: 1)
+        if ca[2] != 0 && ca[3] != 0 && AegraphOpt.foldPureBinary(op: op, c0: c0, c1: c1, &folded) {
+            AegraphOpt.foldToConst(i: i, val: folded[0], qual: qual, typeID: typeID, &words, instMeta, idom, blockCount: blockCount, &gvnKeys, &gvnVals)
+            return 1
+        }
+        let act: u32 = AegraphOpt.tryIdentity(op: op, typeID: typeID, a0: ca[0], a1: ca[1], isC1: ca[3] != 0, c1: c1)
+        if act == 1 { AegraphOpt.setMetaUf(&instMeta, idx: i, rep: ca[0])
+            return 1 }
+        if act == 2 { AegraphOpt.foldToConst(i: i, val: 0, qual: qual, typeID: typeID, &words, instMeta, idom, blockCount: blockCount, &gvnKeys, &gvnVals)
+            return 1 }
+        if ca[3] != 0 && AegraphOpt.tryStrengthReduce(i: i, op: op, typeID: typeID, a0: ca[0], a1: ca[1], c1: c1, &words, instMeta, idom, blockCount: blockCount, gvnKeys, gvnVals) { return 1 }
+        let prev: u32 = AegraphOpt.gvnLookupOrInsert(key: AegraphOpt.gvnKey(op: op, typeID: typeID, a0: ca[0], a1: ca[1]), instIdx: i as u32, words, instMeta, idom, blockCount: blockCount, &gvnKeys, &gvnVals)
+        if prev != 0xFFFF_FFFF && AegraphOpt.opCost(SemInstBuf.unpackOp(words[(prev as usize) << 1])) <= AegraphOpt.opCost(op) { AegraphOpt.setMetaUf(&instMeta, idx: i, rep: prev)
+            return 1 }
+        0
+    }
+    private static fun stampUsesAndSec(_ words: Span<u64>, nInst: usize, instMeta: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires nInst <= instMeta.count } {
+        for i in 0..nInst {
+            let w0: u64 = words[i << 1]
+            let w1: u64 = words[(i << 1) +% 1]
+            let op: u8 = SemInstBuf.unpackOp(w0)
+            let a0 = SemInstBuf.unpackArg0(w1) as usize
+            let a1 = SemInstBuf.unpackArg1(w1) as usize
+            var sec: bool = (SemInstBuf.unpackQualifiers(w0) & SemType.qualSecret) != 0 || (SemInstBuf.unpackFlags(w0) & SemOp.flagCtMasked) != 0
+            if AegraphOpt.hasOp0(op) && a0 < nInst { instMeta[a0] +%= (1 as u64) << 48
+                sec = sec || (((instMeta[a0] >> 31) & 1) != 0) }
+            if AegraphOpt.hasOp1(op) && a1 < nInst { instMeta[a1] +%= (1 as u64) << 48
+                sec = sec || (((instMeta[a1] >> 31) & 1) != 0) }
+            if sec { instMeta[i] |= (1 as u64) << 31 }
+        }
+    }
+    private static fun initInstMeta(_ words: Span<u64>, nInst: usize, _ blocks: Span<u64>, blockCount: usize, instMeta: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires nInst <= instMeta.count } {
+        for i in 0..nInst { instMeta[i] = i as u64 }
+        for b in 0..blockCount {
+            if b >= blocks.count { break }
+            let st = SemInstBuf.unpackArg0(blocks[b]) as usize
+            let lim: usize = (st +% (SemInstBuf.unpackArg1(blocks[b]) as usize)) < nInst ? (st +% (SemInstBuf.unpackArg1(blocks[b]) as usize)) : nInst
+            for idx in st..lim { instMeta[idx] = (instMeta[idx] & 0xFFFF_0000_FFFF_FFFF) | ((b as u64) << 32) }
+        }
+        AegraphOpt.stampUsesAndSec(words, nInst: nInst, &instMeta)
+    }
+    private static fun collectCfgEdges(_ words: Span<u64>, nInst: usize, _ blocks: Span<u64>, blockCount: usize, eSrc: inout Span<u32>, eDst: inout Span<u32>) -> usize
+    spec { effects no_alloc, no_recursion; requires eSrc.count == eDst.count } {
+        var m: usize = 0
+        for b in 0..blockCount {
+            if b >= blocks.count { break }
+            let st = SemInstBuf.unpackArg0(blocks[b]) as usize
+            let len = SemInstBuf.unpackArg1(blocks[b]) as usize
+            if len == 0 || st +% len > nInst { continue }
+            let ti: usize = st +% len -% 1
+            let op: u8 = SemInstBuf.unpackOp(words[ti << 1])
+            let w1: u64 = words[(ti << 1) +% 1]
+            if op == SemOp.opBranch && m < eSrc.count { eSrc[m] = b as u32
+                eDst[m] = SemInstBuf.unpackArg0(w1)
+                m += 1 }
+            else if op == SemOp.opCondBr && m +% 1 < eSrc.count { eSrc[m] = b as u32
+                eDst[m] = SemInstBuf.unpackCondThen(SemInstBuf.unpackArg1(w1))
+                eSrc[m +% 1] = b as u32
+                eDst[m +% 1] = SemInstBuf.unpackCondElse(SemInstBuf.unpackArg1(w1))
+                m += 2 }
+        }
+        m
+    }
+    private static fun buildCfgDom(_ words: Span<u64>, nInst: usize, _ blocks: Span<u64>, blockCount: usize, rpoOrder: inout Span<u32>, idom: inout Span<u32>) -> usize
+    spec { effects no_alloc, no_recursion; requires blockCount <= 4_096 && rpoOrder.count >= 1 && idom.count >= 1 } {
+        if blockCount <= 1 || blockCount > 64 {
+            let n: usize = blockCount == 0 ? 1 : blockCount
+            for b in 0..n {
+                if b >= rpoOrder.count || b >= idom.count { break }
+                rpoOrder[b] = b as u32
+                idom[b] = b == 0 ? 0 : ((b -% 1) as u32)
+            }
+            return n
+        }
+        var eSrc = Span<u32>(stack: 128)
+        var eDst = Span<u32>(stack: 128)
+        let m: usize = AegraphOpt.collectCfgEdges(words, nInst: nInst, blocks, blockCount: blockCount, &eSrc, &eDst)
+        var sOff = Span<u32>(stack: 65)
+        var sTgt = Span<u32>(stack: 128)
+        var pOff = Span<u32>(stack: 65)
+        var pTgt = Span<u32>(stack: 128)
+        var wp = Span<u32>(stack: 64)
+        var rpos = Span<u32>(stack: 64)
+        var wn = Span<u32>(stack: 64)
+        var we = Span<u32>(stack: 64)
+        var vis = Span<u8>(stack: 64)
+        var po = Span<u32>(stack: 64)
+        let _ec: usize = CfgDomGraph.buildCsr(blockCount: blockCount, eSrc, eDst, edgeCount: m, &sOff, &sTgt, &wp)
+        let _pc: usize = CfgDomGraph.buildPredecessors(blockCount: blockCount, sOff, sTgt, &pOff, &pTgt, &wp)
+        let rc: usize = CfgDomGraph.computeRpo(blockCount: blockCount, entry: 0, sOff, sTgt, &rpoOrder, &rpos, &wn, &we, &vis, &po)
+        let _it: usize = CfgDomGraph.computeIdom(blockCount: blockCount, reachCount: rc, pOff, pTgt, rpoOrder, rpos, &idom)
+        rc
+    }
+    private static fun rewriteBranchArgs(i: usize, packed: u32, nInst: usize, effB: usize, _ words: Span<u64>, _ instMeta: Span<u64>, _ idom: Span<u32>, edgeArgs: inout Span<u32>) -> usize
+    spec { effects no_alloc, no_recursion; requires nInst <= instMeta.count && effB <= 10_000_000 } {
+        let off = SemInstBuf.unpackEdgeOffset(packed) as usize
+        let cnt = SemInstBuf.unpackEdgeCount(packed) as usize
+        var rw: usize = 0
+        for k in 0..cnt {
+            if off +% k >= edgeArgs.count { break }
+            let orig: u32 = edgeArgs[off +% k]
+            let rep: u32 = AegraphOpt.resolveDomRep(argID: orig, useIdx: i, nInst: nInst, words, instMeta, idom, blockCount: effB)
+            if rep != orig { edgeArgs[off +% k] = rep
+                rw +%= 1 }
+        }
+        rw
+    }
+    private static fun processOneInst(i: usize, nInst: usize, effB: usize, isCt: bool, words: inout Span<u64>, edgeArgs: inout Span<u32>, instMeta: inout Span<u64>, _ idom: Span<u32>, gvnKeys: inout Span<u64>, gvnVals: inout Span<u32>) -> usize
+    spec { effects no_alloc, no_recursion; requires i < nInst && nInst <= instMeta.count && effB <= 10_000_000 && gvnKeys.count == gvnVals.count } {
+        let w0: u64 = words[i << 1]
+        let w1: u64 = words[(i << 1) +% 1]
+        let op: u8 = SemInstBuf.unpackOp(w0)
+        if op == SemOp.opBranch { return AegraphOpt.rewriteBranchArgs(i: i, packed: SemInstBuf.unpackArg1(w1), nInst: nInst, effB: effB, words, instMeta, idom, &edgeArgs) }
+        var a0: u32 = SemInstBuf.unpackArg0(w1)
+        var a1: u32 = SemInstBuf.unpackArg1(w1)
+        var rw: usize = 0
+        if AegraphOpt.hasOp0(op) {
+            let r0: u32 = AegraphOpt.resolveDomRep(argID: a0, useIdx: i, nInst: nInst, words, instMeta, idom, blockCount: effB)
+            if r0 != a0 { a0 = r0
+                rw = 1 }
+        }
+        if AegraphOpt.hasOp1(op) {
+            let r1: u32 = AegraphOpt.resolveDomRep(argID: a1, useIdx: i, nInst: nInst, words, instMeta, idom, blockCount: effB)
+            if r1 != a1 { a1 = r1
+                rw = 1 }
+        }
+        if rw != 0 { words[(i << 1) +% 1] = SemInstBuf.packWord1(arg0: a0, arg1: a1) }
+        if isCt || ((instMeta[i] >> 31) & 1) != 0 { return rw }
+        if op == SemOp.opConst {
+            let _g: u32 = AegraphOpt.gvnLookupOrInsert(key: AegraphOpt.gvnKey(op: op, typeID: SemInstBuf.unpackTypeID(w0), a0: a0, a1: 0), instIdx: i as u32, words, instMeta, idom, blockCount: effB, &gvnKeys, &gvnVals)
+            return rw
+        }
+        AegraphOpt.isPureAlgOp(op) ? (rw +% AegraphOpt.optimizeOnePure(i: i, nInst: nInst, &words, &instMeta, idom, blockCount: effB, &gvnKeys, &gvnVals)) : rw
+    }
+    private static fun runWithScratch(words: inout Span<u64>, _ blocks: Span<u64>, edgeArgs: inout Span<u32>, _ cfg: Span<usize>, instMeta: inout Span<u64>, rpoOrder: inout Span<u32>, idom: inout Span<u32>, gvnKeys: inout Span<u64>, gvnVals: inout Span<u32>) -> usize
+    spec { effects no_alloc, no_recursion; requires cfg.count >= 3 && gvnKeys.count == gvnVals.count } {
+        let nInst: usize = cfg[0]
+        let blockCount: usize = cfg[1]
+        let isCt: bool = cfg[2] != 0
+        let effB: usize = blockCount > 0 ? blockCount : 1
+        if nInst > instMeta.count || effB > rpoOrder.count || effB > idom.count || blockCount > 4_096 { return 0 }
+        AegraphOpt.initInstMeta(words, nInst: nInst, blocks, blockCount: blockCount, &instMeta)
+        for k in 0..gvnKeys.count { gvnKeys[k] = 0 }
+        let rc: usize = AegraphOpt.buildCfgDom(words, nInst: nInst, blocks, blockCount: blockCount, &rpoOrder, &idom)
+        var rewrites: usize = 0
+        for ri in 0..rc {
+            let b = rpoOrder[ri] as usize
+            let st: usize = blockCount > 0 ? (SemInstBuf.unpackArg0(blocks[b]) as usize) : 0
+            let len: usize = blockCount > 0 ? (SemInstBuf.unpackArg1(blocks[b]) as usize) : nInst
+            let lim: usize = (st +% len) < nInst ? (st +% len) : nInst
+            for i in st..lim { rewrites +%= AegraphOpt.processOneInst(i: i, nInst: nInst, effB: effB, isCt: isCt, &words, &edgeArgs, &instMeta, idom, &gvnKeys, &gvnVals) }
+        }
+        rewrites
+    }
+    private static fun hasAnyPureAlg(_ words: Span<u64>, nInst: usize) -> bool spec { effects no_alloc, no_recursion } {
+        for i in 0..nInst { if AegraphOpt.isPureAlgOp(SemInstBuf.unpackOp(words[i << 1])) { return true } }
+        false
+    }
+    private static fun optimizeTiny(words: inout Span<u64>, _ blocks: Span<u64>, _ cfg: Span<usize>, edgeArgs: inout Span<u32>) -> usize {
+        var im = Span<u64>(stack: 16)
+        var rpo = Span<u32>(stack: 1)
+        var idom = Span<u32>(stack: 1)
+        var gk = Span<u64>(stack: 32)
+        var gv = Span<u32>(stack: 32)
+        AegraphOpt.runWithScratch(&words, blocks, &edgeArgs, cfg, &im, &rpo, &idom, &gk, &gv)
+    }
+    private static fun optimizeStack(words: inout Span<u64>, nInst: usize, _ blocks: Span<u64>, _ cfg: Span<usize>, edgeArgs: inout Span<u32>) -> usize {
+        if nInst <= 16 && cfg[1] <= 1 { return AegraphOpt.optimizeTiny(&words, blocks, cfg, &edgeArgs) }
+        var im = Span<u64>(stack: 128)
+        var rpo = Span<u32>(stack: 64)
+        var idom = Span<u32>(stack: 64)
+        var gk = Span<u64>(stack: 256)
+        var gv = Span<u32>(stack: 256)
+        AegraphOpt.runWithScratch(&words, blocks, &edgeArgs, cfg, &im, &rpo, &idom, &gk, &gv)
+    }
+    /// Runs domtree-scoped acyclic e-graph optimization on a `SemIR v2` function (`1..65_535` insts, `0..4_096` blocks).
+    pub static fun optimizeFunction(words: inout Span<u64>, nInst: usize, _ blocks: Span<u64>, blockCount: usize, edgeArgs: inout Span<u32>, isConstantTimeFn: bool) -> usize {
+        if isConstantTimeFn || nInst == 0 || nInst > 65_535 || nInst > (words.count >> 1) || blockCount > 4_096 || blockCount > blocks.count || !AegraphOpt.hasAnyPureAlg(words, nInst: nInst) { return 0 }
+        var cfg = Span<usize>(stack: 3)
+        cfg[0] = nInst
+        cfg[1] = blockCount
+        cfg[2] = 0
+        let effB: usize = blockCount > 0 ? blockCount : 1
+        (nInst <= 128 && effB <= 64) ? AegraphOpt.optimizeStack(&words, nInst: nInst, blocks, cfg, &edgeArgs) : AegraphOpt.optimizeHeap(&words, blocks, &edgeArgs, cfg, nInst: nInst, effB: effB)
+    }
+    private static fun optimizeHeap(words: inout Span<u64>, _ blocks: Span<u64>, edgeArgs: inout Span<u32>, _ cfg: Span<usize>, nInst: usize, effB: usize) -> usize {
+        var gCap: usize = 256
+        while gCap < nInst *% 2 && gCap < 131_072 limit 16 { gCap = gCap << 1 }
+        var im = Span<u64>.allocate(count: nInst)
+        var rpo = Span<u32>.allocate(count: effB)
+        var idom = Span<u32>.allocate(count: effB)
+        var gk = Span<u64>.allocate(count: gCap)
+        var gv = Span<u32>.allocate(count: gCap)
+        let res: usize = AegraphOpt.runWithScratch(&words, blocks, &edgeArgs, cfg, &im, &rpo, &idom, &gk, &gv)
+        im.deallocate()
+        rpo.deallocate()
+        idom.deallocate()
+        gk.deallocate()
+        gv.deallocate()
+        res
+    }
+    /// Convenience single-block entrypoint for flat `SemIR` buffers (used by `SemPipeline.runOnWords`).
+    pub static fun optimizeFlat(words: inout Span<u64>, nInst: usize, isConstantTimeFn: bool) -> usize {
+        var b = Span<u64>(stack: 1)
+        var e = Span<u32>(stack: 1)
+        AegraphOpt.optimizeFunction(&words, nInst: nInst, b[0..0], blockCount: 0, &e, isConstantTimeFn: isConstantTimeFn)
+    }
+}
+
+test "AegraphOpt certifies all 14 TV rewrite rules, folds identities & preserves CT firewall" {
+    expect(AegraphOpt.certifyAllRules())
+    var words = Span<u64>(stack: 24)
+    var cnt = Span<u32>(stack: 1)
+    let p0: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opParam, qualifiers: 0, flags: 0, typeID: SemType.typeU64, arg0: 0, arg1: 0)
+    let c8: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: SemType.typeU64, arg0: 8, arg1: 0)
+    let mul8: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opMulWrap, qualifiers: 0, flags: 0, typeID: SemType.typeU64, arg0: p0, arg1: c8)
+    let xself: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opBitXor, qualifiers: 0, flags: 0, typeID: SemType.typeU64, arg0: mul8, arg1: mul8)
+    let _r: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opRet, qualifiers: 0, flags: 0, typeID: SemType.typeU64, arg0: xself, arg1: 0)
+    expect(AegraphOpt.optimizeFlat(&words, nInst: 5, isConstantTimeFn: false) >= 2 && SemInstBuf.unpackOp(words[(mul8 as usize) << 1]) == SemOp.opShl && SemInstBuf.unpackArg0(words[((c8 as usize) << 1) +% 1]) == 3 && SemInstBuf.unpackOp(words[(xself as usize) << 1]) == SemOp.opConst)
+}

@@ -4,6 +4,17 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.62.0] — Wave 62: `100.0%` (`332/332`) Compiler Coverage, Typed `compiler/hir/`, Unified RUP Graphs, `SemC11Emit` & Zero-`-fwrapv` C11 (`0f2d50fc`)
+
+- **`100.0%` (`332 / 332`) Compiler Direct-Test Coverage (`--max-untested 0` Ratchet):**
+  - Closed every remaining untested compiler module across `driver/lint`, `emit` zero-gap, `emit` LLVM walkers, `driver/capi`, and `driver/capi_rt` (`t_driver_lint_coverage`, `t_emit_zero_gap_coverage`, `t_emit_llvm_walkers_coverage`, `t_driver_capi_coverage`, `t_driver_capi_rt_coverage`) and locked `scripts/check_compiler_test_coverage.py --check-p0 --max-untested 0` permanently in CI (`0` zero-direct-test files, `12/12` P0 structural files tested).
+- **Typed HIR, Unified Compiler Graphs & Full `SemIR v2` C11 (`BSOTA-47`):**
+  - Shipped typed `compiler/hir/` (`HirArena`, `TypeID`, `HirVerifier`, `HirPretty`, `t_bsota47_hir_arena`), unified RUP-verified `CallGraph` & `CfgDomGraph` (`t_bsota47_unified_graphs`), and full `SemIR v2` `SemC11Emit` (`t_bsota47_semir_c11_full`).
+- **Strict ISO C11 Backend (Zero `-fwrapv`) & EMI Differential Oracle:**
+  - Landed all 5 `al-smith` ISO C11 codegen fixes (`t_c11_al_smith_fixes`), passing `al-smith` 4-way + EMI differential verification (`LLVM-O0 == LLVM-O3 == ISO-C11 == TPDE-Wasm32`) cleanly under strict `-std=c11` with zero `-fwrapv`.
+
+---
+
 ## [0.61.0] — Wave 61: Zero-Drift `DriverFrontend` SSoT + `70/70` `TpdeWasm32`, `SemIR v2`, `+82` TPDE RUP Proofs & `al-smith` 4-Way Oracle (`ac0c2901`)
 
 - **Zero-Drift Compiler & Browser Playground (`BSOTA-46`):**
