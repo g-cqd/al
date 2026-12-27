@@ -77,9 +77,9 @@ run_four_way_batch() {
     local rc_o3=0
     "$TMP/b_${tag}_o3" || rc_o3=$?
 
-    # 3. ISO C11 (compile with -fwrapv so signed wrapping ops match two's-complement LLVM/Wasm32)
+    # 3. ISO C11 (strict -std=c11 -O2 with ZERO -fwrapv! Bug #5 proves UB-free wrapping arithmetic)
     "$AL_BIN" build --emit=c "$src" -o "$TMP/b_${tag}.c" >/dev/null
-    "$CC_BIN" -std=c11 -O2 -fwrapv -Wno-unused-function -Wno-unused-parameter "$TMP/b_${tag}.c" -o "$TMP/b_${tag}_c11"
+    "$CC_BIN" -std=c11 -O2 -Wno-unused-function -Wno-unused-parameter "$TMP/b_${tag}.c" -o "$TMP/b_${tag}_c11"
     local rc_c11=0
     "$TMP/b_${tag}_c11" || rc_c11=$?
 

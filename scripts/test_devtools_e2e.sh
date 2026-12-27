@@ -1929,6 +1929,67 @@ else
 fi
 }
 
+run_test_61() {
+    local TMP="$BASE_TMP/t_61"
+    local RES_FILE="$BASE_TMP/res_61.txt"
+    mkdir -p "$TMP"
+# 61. Wave 60–61 Permanent Gate: BSOTA-45 Slices 3–7 (opt chain/try?, custom ops/implicit captures,
+#     some P/throwing overloads, switch ranges/if case/typed catch/labeled loops, verifier soundness),
+#     real exported PQC --cert-ct, stdlib CustomStringConvertible, BSOTA-46 zero-drift DriverFrontend
+#     SSoT + 70/70 TpdeWasm32 parity + Playground freshness + 20/20 LLVM-vs-WASM diff parity,
+#     Linux syscall ABI parity, BSOTA-47 SemIR v2 + P0 compiler coverage + TPDE encoder RUP proofs + al-smith 4-way oracle!
+local o_oc="" o_co="" o_sp="" o_pm="" o_ev="" o_pq="" o_cs=""
+local o_fs="" o_w70="" o_lx="" o_s2="" o_pv="" o_ps="" o_pa="" o_tp="" o_sm=""
+local o_fr="" o_wd="" o_sd="" o_cv="" o_ct=""
+if o_oc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota45_opt_chain_and_try_opt.al 2>&1)" \
+    && printf '%s\n' "$o_oc" | grep -q '^al test: 3/3$' \
+    && o_co="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota45_custom_ops_and_implicit_captures.al 2>&1)" \
+    && printf '%s\n' "$o_co" | grep -q '^al test: 2/2$' \
+    && o_sp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota45_some_p_and_throwing_overloads.al 2>&1)" \
+    && printf '%s\n' "$o_sp" | grep -q '^al test: 3/3$' \
+    && o_pm="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota45_pattern_matching_and_labeled_loops.al 2>&1)" \
+    && printf '%s\n' "$o_pm" | grep -q '^al test: 4/4$' \
+    && o_ev="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota45_ergonomics_verifier_soundness.al 2>&1)" \
+    && printf '%s\n' "$o_ev" | grep -q '^al test: 4/4$' \
+    && o_pq="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_pqc_real_cert_ct.al 2>&1)" \
+    && printf '%s\n' "$o_pq" | grep -q '^al test: 3/3$' \
+    && o_cs="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_stdlib_ergonomics_custom_string.al 2>&1)" \
+    && printf '%s\n' "$o_cs" | grep -q '^al test: 3/3$' \
+    && o_fs="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota46_frontend_ssot.al 2>&1)" \
+    && printf '%s\n' "$o_fs" | grep -q '^al test: 2/2$' \
+    && o_w70="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota46_wasm32_70_of_70_parity.al 2>&1)" \
+    && printf '%s\n' "$o_w70" | grep -q '^al test: 3/3$' \
+    && o_lx="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_linux_syscall_abi_parity.al 2>&1)" \
+    && printf '%s\n' "$o_lx" | grep -q '^al test: 1/1$' \
+    && o_s2="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota47_semir_v2_block_params.al 2>&1)" \
+    && printf '%s\n' "$o_s2" | grep -q '^al test: 5/5$' \
+    && o_pv="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_p0_verify_coverage.al 2>&1)" \
+    && printf '%s\n' "$o_pv" | grep -q '^al test: 4/4$' \
+    && o_ps="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_p0_sema_coverage.al 2>&1)" \
+    && printf '%s\n' "$o_ps" | grep -q '^al test: 4/4$' \
+    && o_pa="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_p0_ast_coverage.al 2>&1)" \
+    && printf '%s\n' "$o_pa" | grep -q '^al test: 5/5$' \
+    && o_tp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota47_tpde_encoder_proofs.al 2>&1)" \
+    && printf '%s\n' "$o_tp" | grep -q '^al test: 4/4$' \
+    && o_sm="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_al_smith_oracle.al 2>&1)" \
+    && printf '%s\n' "$o_sm" | grep -q '^al test: 2/2$' \
+    && o_fr="$(cd "$ROOT" && AL="$AL_BIN" bash docs-site/playground/build_wasm.sh --check-fresh 2>&1)" \
+    && printf '%s\n' "$o_fr" | grep -q 'PLAYGROUND_WASM_FRESH_PASS' \
+    && o_wd="$(cd "$ROOT" && AL_BIN="$AL_BIN" bash scripts/test_wasm_diff_parity.sh 2>&1)" \
+    && printf '%s\n' "$o_wd" | grep -q 'PASS: 20/20 LLVM vs TpdeWasm32' \
+    && o_sd="$(cd "$ROOT" && AL_BIN="$AL_BIN" bash scripts/test_al_smith_diff.sh --seeds 50 2>&1)" \
+    && printf '%s\n' "$o_sd" | grep -q 'al-smith 4-way diff: 50/50 seeds PASS' \
+    && o_cv="$(cd "$ROOT" && python3 scripts/check_compiler_test_coverage.py --check-p0 2>&1)" \
+    && printf '%s\n' "$o_cv" | grep -q 'PASS: 12/12 P0 structural files' \
+    && o_ct="$(cd "$ROOT" && "$AL_BIN" build --emit=obj -O3 --auto --cert-ct compiler/tests/t_pqc_real_cert_ct.al -o "$TMP/pqc_ct.o" 2>&1)" \
+    && printf '%s\n' "$o_ct" | grep -q 'CERTIFIED' \
+    && printf '%s\n' "$o_ct" | grep -q '0 violations'; then
+    ok "61. Wave 60-61 gate (16 BSOTA-45/46/47 suites 52/52, playground --check-fresh, 20/20 WASM diff parity, 50/50 al-smith 4-way, 12/12 P0 coverage, PQC --cert-ct CERTIFIED) passes"
+else
+    fail "61. Wave 60-61 gate failed: oc=$o_oc co=$o_co sp=$o_sp pm=$o_pm ev=$o_ev pq=$o_pq cs=$o_cs fs=$o_fs w70=$o_w70 lx=$o_lx s2=$o_s2 pv=$o_pv ps=$o_ps pa=$o_pa tp=$o_tp sm=$o_sm fr=$o_fr wd=$o_wd sd=$o_sd cv=$o_cv ct=$o_ct"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2013,7 +2074,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2057,7 +2118,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 60); do
+for tid in $(seq 1 61); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2075,4 +2136,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 60 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 61 ]]

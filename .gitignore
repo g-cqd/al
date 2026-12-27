@@ -7,3 +7,5 @@ dist/
 examples/*/al.lock
 .build-release/
 out.ll
+__pycache__/
+*.pyc

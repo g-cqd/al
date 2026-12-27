@@ -99,8 +99,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--max-untested",
         type=int,
-        default=36,
-        help="Maximum allowed zero-direct-test compiler files (default: 36 post-Wave-61, monotonically shrinking to 0).",
+        default=0,
+        help="Maximum allowed zero-direct-test compiler files (default: 0 post-Wave-62 — 100.0%% compiler coverage).",
     )
     parser.add_argument(
         "--check-p0",

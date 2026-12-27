@@ -152,8 +152,8 @@ pub struct C11ExprOps {
     pub static fun c11SpanElemKind(_ src: Span<u8>, _ tokens: Span<u64>, etok: u32) -> u32 {
         if (etok as usize) >= tokens.count { return 0 }
         let t: u64 = tokens[etok as usize]
-        if AstArena.tokenIsWord(src, t, 0x343675, len: 3) || AstArena.tokenIsWord(src, t, 0x343669, len: 3)
-            || AstArena.tokenIsWord(src, t, 0x657A697375, len: 5) { return 2 }
+        if AstArena.tokenIsWord(src, t, 0x343669, len: 3) { return 3 }
+        if AstArena.tokenIsWord(src, t, 0x343675, len: 3) || AstArena.tokenIsWord(src, t, 0x657A697375, len: 5) { return 2 }
         (AstArena.tokenIsWord(src, t, 0x323375, len: 3) || AstArena.tokenIsWord(src, t, 0x323369, len: 3)) ? 1 : 0
     }
 

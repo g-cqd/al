@@ -6,6 +6,7 @@
 proven mod compiler.emit.c11_expr
 
 use compiler.emit.c11_expr_ops
+use compiler.emit.c11_opt_wrap
 
 use compiler.ast.arena
 use compiler.emit.c11_buf
@@ -41,10 +42,7 @@ pub struct C11ExprEmit {
         C11ExprOps.putBytes(b") }", &out, &cur)
     }
 
-    private static fun emitStructCtor(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        typeToken: u32, argumentOffset: u32, argc: usize, out: inout Span<u8>, cur: inout Span<u32>
-    ) {
+    private static fun emitStructCtor(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, typeToken: u32, argumentOffset: u32, argc: usize, out: inout Span<u8>, cur: inout Span<u32>) {
         C11Buf.putB(&out, &cur, 40)
         C11Buf.putToken(src, tokens, typeToken, &out, &cur)
         C11ExprOps.putBytes(b"){ ", &out, &cur)
@@ -63,27 +61,14 @@ pub struct C11ExprEmit {
         }
         C11ExprOps.putBytes(b" }", &out, &cur)
     }
-
-    private static fun emitCallArgumentsTail(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        argumentOffset: u32, argc: usize, hasFirst: bool, out: inout Span<u8>, cur: inout Span<u32>
-    ) {
+    private static fun emitCallArgumentsTail(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, argumentOffset: u32, argc: usize, hasFirst: bool, out: inout Span<u8>, cur: inout Span<u32>) {
         for i in 0..argc {
-            if hasFirst || i > 0 {
-                C11Buf.putW(&out, &cur, 0x202C, len: 2)
-            }
-            if (argumentOffset as usize) +% i < extra.count {
-                let argumentNode: u32 = extra[(argumentOffset as usize) +% i]
-                C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeA(ast, argumentNode), &out, &cur)
-            }
+            if hasFirst || i > 0 { C11Buf.putW(&out, &cur, 0x202C, len: 2) }
+            if (argumentOffset as usize) +% i < extra.count { C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeA(ast, extra[(argumentOffset as usize) +% i]), &out, &cur) }
         }
         C11Buf.putB(&out, &cur, 41)
     }
-
-    private static fun emitHeapOrMappedCall(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        countExpr: u32, ek: u32, isMapped: bool, out: inout Span<u8>, cur: inout Span<u32>
-    ) {
+    private static fun emitHeapOrMappedCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, countExpr: u32, ek: u32, isMapped: bool, out: inout Span<u8>, cur: inout Span<u32>) {
         C11ExprOps.putBytes(isMapped ? (ek == 2 ? b"HeapBuf__mmap_u64(" : b"HeapBuf__mmap(") : (ek == 2 ? b"HeapBuf__alloc_u64(" : (ek == 1 ? b"HeapBuf__alloc_u32(" : b"HeapBuf__alloc(")), &out, &cur)
         C11ExprEmit.emitExpression(src, tokens, ast, extra, countExpr, &out, &cur)
         C11Buf.putB(&out, &cur, 41)
@@ -117,10 +102,7 @@ pub struct C11ExprEmit {
         C11ExprOps.putBytes(b") })", &out, &cur)
     }
 
-    private static fun emitSpanCtorCall(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        node: u32, forceHeap: bool, out: inout Span<u8>, cur: inout Span<u32>
-    ) {
+    private static fun emitSpanCtorCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, forceHeap: bool, out: inout Span<u8>, cur: inout Span<u32>) {
         let argOff = AstArena.nodeB(ast, node) as usize
         let argWrap: u32 = argOff < extra.count ? extra[argOff] : 0
         let countExpr: u32 = AstArena.nodeA(ast, argWrap)
@@ -136,34 +118,26 @@ pub struct C11ExprEmit {
         }
         let ek: u32 = C11ExprOps.c11SpanElemKind(src, tokens, etok: etok)
         if mode != 0 {
-            C11ExprEmit.emitHeapOrMappedCall(src, tokens, ast, extra, countExpr: countExpr, ek: ek, isMapped: mode == 2, &out, &cur)
+            C11ExprEmit.emitHeapOrMappedCall(src, tokens, ast, extra, countExpr: countExpr, ek: ek == 3 ? 2 : ek, isMapped: mode == 2, &out, &cur)
             return
         }
         C11Buf.putB(&out, &cur, 40)
-        C11Buf.putCType(&out, &cur, ek == 2 ? SemaTy.typeSpanU64 : (ek == 1 ? SemaTy.typeSpanU32 : SemaTy.typeSpanU8))
+        C11Buf.putCType(&out, &cur, C11OptWrap.spanSemaTy(ek))
         C11ExprOps.putBytes(b"){ (", &out, &cur)
-        C11Buf.putCType(&out, &cur, ek == 2 ? SemaTy.typeU64 : (ek == 1 ? SemaTy.typeU32 : SemaTy.typeU8))
+        C11Buf.putCType(&out, &cur, C11OptWrap.spanElemSemaTy(ek))
         C11Buf.putB(&out, &cur, 91)
         C11ExprEmit.emitExpression(src, tokens, ast, extra, countExpr, &out, &cur)
         C11ExprOps.putBytes(b"]){0}, (size_t)(", &out, &cur)
         C11ExprEmit.emitExpression(src, tokens, ast, extra, countExpr, &out, &cur)
         C11ExprOps.putBytes(b") }", &out, &cur)
     }
-
-    private static fun tryEmitRawBufGeneric(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        node: u32, base: u32, mtok: u32, argumentOffset: u32, argc: usize, out: inout Span<u8>, cur: inout Span<u32>
-    ) -> bool {
+    private static fun tryEmitRawBufGeneric(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, base: u32, mtok: u32, argumentOffset: u32, argc: usize, out: inout Span<u8>, cur: inout Span<u32>) -> bool {
         let etok: u32 = AstArena.nodeToken(ast, node)
         let btok: u32 = AstArena.nodeToken(ast, base)
-        if etok == 0 || (btok as usize) >= tokens.count || !AstArena.tokenIsLongWord(src, tokens[btok as usize], 0x6152656661736E55, 0x72656666754277, len: 15) {
-            return false
-        }
+        if etok == 0 || (btok as usize) >= tokens.count || !AstArena.tokenIsLongWord(src, tokens[btok as usize], 0x6152656661736E55, 0x72656666754277, len: 15) { return false }
         let mt: u64 = tokens[mtok as usize]
         let isMk: bool = AstArena.tokenIsWord(src, mt, 0x6E617053656B616D, len: 8)
-        if !isMk && !AstArena.tokenIsWord(src, mt, 0x64616F6C, len: 4) && !AstArena.tokenIsWord(src, mt, 0x65726F7473, len: 5) {
-            return false
-        }
+        if !isMk && !AstArena.tokenIsWord(src, mt, 0x64616F6C, len: 4) && !AstArena.tokenIsWord(src, mt, 0x65726F7473, len: 5) { return false }
         C11ExprEmit.emitExpression(src, tokens, ast, extra, base, &out, &cur)
         C11Buf.putW(&out, &cur, 0x5F5F, len: 2)
         C11Buf.putToken(src, tokens, mtok, &out, &cur)
@@ -172,14 +146,8 @@ pub struct C11ExprEmit {
         C11ExprEmit.emitCallArgumentsTail(src, tokens, ast, extra, argumentOffset: argumentOffset, argc: argc, hasFirst: false, &out, &cur)
         true
     }
-
-    private static fun tryEmitModernMemberCall(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        node: u32, base: u32, mtok: u32, argumentOffset: u32, argc: usize, out: inout Span<u8>, cur: inout Span<u32>
-    ) -> bool {
-        if (mtok as usize) >= tokens.count {
-            return false
-        }
+    private static fun tryEmitModernMemberCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, base: u32, mtok: u32, argumentOffset: u32, argc: usize, out: inout Span<u8>, cur: inout Span<u32>) -> bool {
+        if (mtok as usize) >= tokens.count { return false }
         let mt: u64 = tokens[mtok as usize]
         if argc == 0 && AstArena.tokenIsLongWord(src, mt, 0x61636F6C6C616564, 0x6574, len: 10) {
             C11Raii.emitDeallocPrefix(isIdent: AstArena.nodeKind(ast, base) == AstKind.ident, &out, &cur)
@@ -187,13 +155,9 @@ pub struct C11ExprEmit {
             C11Buf.putB(&out, &cur, 41)
             return true
         }
-        if AstArena.nodeKind(ast, base) != AstKind.ident {
-            return false
-        }
+        if AstArena.nodeKind(ast, base) != AstKind.ident { return false }
         let btok: u32 = AstArena.nodeToken(ast, base)
-        if (btok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[btok as usize], 0x6E617053, len: 4)
-            && AstArena.tokenIsWord(src, mt, 0x657461636F6C6C61, len: 8)
-        {
+        if (btok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[btok as usize], 0x6E617053, len: 4) && AstArena.tokenIsWord(src, mt, 0x657461636F6C6C61, len: 8) {
             C11ExprEmit.emitSpanCtorCall(src, tokens, ast, extra, node: node, forceHeap: true, &out, &cur)
             return true
         }
@@ -210,27 +174,22 @@ pub struct C11ExprEmit {
                 C11ExprEmit.emitSpanCtorCall(src, tokens, ast, extra, node: node, forceHeap: false, &out, &cur)
                 return
             }
-            C11ExprEmit.emitStructCtor(
-                src, tokens, ast, extra, typeToken: ct, argumentOffset: argumentOffset, argc: argc, &out, &cur
-            )
+            C11ExprEmit.emitStructCtor(src, tokens, ast, extra, typeToken: ct, argumentOffset: argumentOffset, argc: argc, &out, &cur)
             return
         }
         if AstArena.nodeKind(ast, callee) == AstKind.member {
             let base: u32 = AstArena.nodeA(ast, callee)
             let mtok: u32 = AstArena.nodeToken(ast, callee)
-            if C11ExprEmit.tryEmitModernMemberCall(src, tokens, ast, extra, node: node, base: base, mtok: mtok, argumentOffset: argumentOffset, argc: argc, &out, &cur) {
-                return
-            }
+            if C11ExprEmit.tryEmitModernMemberCall(src, tokens, ast, extra, node: node, base: base, mtok: mtok, argumentOffset: argumentOffset, argc: argc, &out, &cur) { return }
             if C11ExprOps.isStackbufIdentifier(src, tokens, ast, base) {
                 C11ExprEmit.emitStackbufCall(src, tokens, ast, extra, methodToken: mtok, argumentOffset: argumentOffset, &out, &cur)
                 return
             }
             if C11ExprOps.isSelfIdentifier(src, tokens, ast, base) && cur.count >= 6 && cur[4] != 0xFFFF_FFFF {
-                // `self.method(args)` -> `Owner__method(self, args)`
                 C11Buf.putToken(src, tokens, cur[4], &out, &cur)
                 C11Buf.putW(&out, &cur, 0x5F5F, len: 2)
                 C11Buf.putToken(src, tokens, mtok, &out, &cur)
-                C11Buf.putW(&out, &cur, 0x666C657328, len: 5) // "(self"
+                C11Buf.putW(&out, &cur, 0x666C657328, len: 5)
                 C11ExprEmit.emitCallArgumentsTail(src, tokens, ast, extra, argumentOffset: argumentOffset, argc: argc, hasFirst: true, &out, &cur)
                 return
             }
@@ -238,47 +197,71 @@ pub struct C11ExprEmit {
                 let vtok: u32 = AstArena.nodeToken(ast, base)
                 let stateType: u32 = C11ExprOps.lookupLocalStruct(src, tokens, cur, vtok)
                 if stateType != 0xFFFF_FFFF {
-                    // `st.method(args)` -> `StructType__method(&st, args)`
                     C11Buf.putToken(src, tokens, stateType, &out, &cur)
                     C11Buf.putW(&out, &cur, 0x5F5F, len: 2)
                     C11Buf.putToken(src, tokens, mtok, &out, &cur)
-                    C11Buf.putW(&out, &cur, 0x2628, len: 2) // "(&"
+                    C11Buf.putW(&out, &cur, 0x2628, len: 2)
                     C11Buf.putToken(src, tokens, vtok, &out, &cur)
                     C11ExprEmit.emitCallArgumentsTail(src, tokens, ast, extra, argumentOffset: argumentOffset, argc: argc, hasFirst: true, &out, &cur)
                     return
                 }
             }
-            // Static `Struct.method(...)` -> `Struct__method(...)`
             C11ExprEmit.emitExpression(src, tokens, ast, extra, base, &out, &cur)
             C11Buf.putW(&out, &cur, 0x5F5F, len: 2)
             C11Buf.putToken(src, tokens, mtok, &out, &cur)
-        } else {
-            C11ExprEmit.emitExpression(src, tokens, ast, extra, callee, &out, &cur)
-        }
+        } else { C11ExprEmit.emitExpression(src, tokens, ast, extra, callee, &out, &cur) }
         C11Buf.putB(&out, &cur, 40)
         C11ExprEmit.emitCallArgumentsTail(src, tokens, ast, extra, argumentOffset: argumentOffset, argc: argc, hasFirst: false, &out, &cur)
     }
 
     private static fun emitUnary(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ node: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         let op: u32 = AstArena.nodeAux(ast, node)
-        if op == 99 {
-            C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeA(ast, node), &out, &cur)
-            return
-        }
+        if op == 99 { C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeA(ast, node), &out, &cur)
+            return }
         C11Buf.putB(&out, &cur, 40)
         C11Buf.putB(&out, &cur, op == 54 ? 42 : (op == 53 ? 45 : (op == 70 ? 126 : 33)))
         C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeA(ast, node), &out, &cur)
         C11Buf.putB(&out, &cur, 41)
     }
 
-    private static fun emitBinary(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ node: u32, out: inout Span<u8>, cur: inout Span<u32>
-    ) {
+    private static fun emitCoalesce(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, lhs: u32, rhs: u32, out: inout Span<u8>, cur: inout Span<u32>) {
+        let isOpt: bool = C11OptWrap.isOptI64Node(src, tokens, ast, cur, node: lhs)
+        C11ExprOps.putBytes(isOpt ? b"((" : b"(((", &out, &cur)
+        C11ExprEmit.emitExpression(src, tokens, ast, extra, lhs, &out, &cur)
+        C11ExprOps.putBytes(isOpt ? b").has ? (" : b") != 0) ? (", &out, &cur)
+        C11ExprEmit.emitExpression(src, tokens, ast, extra, lhs, &out, &cur)
+        C11ExprOps.putBytes(isOpt ? b").val : (" : b") : (", &out, &cur)
+        C11ExprEmit.emitExpression(src, tokens, ast, extra, rhs, &out, &cur)
+        C11ExprOps.putBytes(b"))", &out, &cur)
+    }
+    private static fun tryEmitSpecialBinary(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, op: u32, lhs: u32, rhs: u32, out: inout Span<u8>, cur: inout Span<u32>) -> bool {
+        if op == 78 {
+            C11ExprEmit.emitCoalesce(src, tokens, ast, extra, lhs: lhs, rhs: rhs, &out, &cur)
+            return true
+        }
+        if op >= 57 && op <= 59 {
+            C11OptWrap.emitWrapPrefix(op, &out, &cur)
+            C11ExprEmit.emitExpression(src, tokens, ast, extra, lhs, &out, &cur)
+            C11ExprOps.putBytes(b", ", &out, &cur)
+            C11ExprEmit.emitExpression(src, tokens, ast, extra, rhs, &out, &cur)
+            C11Buf.putB(&out, &cur, ')')
+            return true
+        }
+        if (op == 48 || op == 49) && C11OptWrap.isOptNilCmp(src, tokens, ast, cur, lhs: lhs, rhs: rhs) {
+            C11ExprOps.putBytes(op == 48 ? b"(!(" : b"(!!(", &out, &cur)
+            C11ExprEmit.emitExpression(src, tokens, ast, extra, C11OptWrap.isOptI64Node(src, tokens, ast, cur, node: lhs) ? lhs : rhs, &out, &cur)
+            C11ExprOps.putBytes(b").has)", &out, &cur)
+            return true
+        }
+        false
+    }
+
+    private static fun emitBinary(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ node: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         if C11ExprOps.emitTargetCompare(src, tokens, ast, node: node, &out, &cur) { return }
         let op: u32 = AstArena.nodeAux(ast, node)
         let lhs: u32 = AstArena.nodeA(ast, node)
         let rhs: u32 = AstArena.nodeB(ast, node)
+        if C11ExprEmit.tryEmitSpecialBinary(src, tokens, ast, extra, op: op, lhs: lhs, rhs: rhs, &out, &cur) { return }
         if (op == 48 || op == 49) && (C11ExprOps.isLocalStructIdent(src, tokens, ast, cur, node: lhs) || C11ExprOps.isLocalStructIdent(src, tokens, ast, cur, node: rhs)) {
             C11ExprOps.emitMemcmpOpen(&out, &cur)
             C11ExprEmit.emitExpression(src, tokens, ast, extra, lhs, &out, &cur)
@@ -295,35 +278,27 @@ pub struct C11ExprEmit {
         C11ExprEmit.emitExpression(src, tokens, ast, extra, rhs, &out, &cur)
         C11Buf.putB(&out, &cur, 41)
     }
-
-    private static fun emitTernary(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ node: u32, out: inout Span<u8>, cur: inout Span<u32>
-    ) {
+    private static fun emitTernary(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ node: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         let pair = AstArena.nodeB(ast, node) as usize
-        let te: u32 = pair < extra.count ? extra[pair] : 0
-        let ee: u32 = pair +% 1 < extra.count ? extra[pair +% 1] : 0
         C11Buf.putB(&out, &cur, 40)
         C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeA(ast, node), &out, &cur)
         C11Buf.putW(&out, &cur, 0x203F20, len: 3)
-        C11ExprEmit.emitExpression(src, tokens, ast, extra, te, &out, &cur)
+        C11ExprEmit.emitExpression(src, tokens, ast, extra, pair < extra.count ? extra[pair] : 0, &out, &cur)
         C11Buf.putW(&out, &cur, 0x203A20, len: 3)
-        C11ExprEmit.emitExpression(src, tokens, ast, extra, ee, &out, &cur)
+        C11ExprEmit.emitExpression(src, tokens, ast, extra, pair +% 1 < extra.count ? extra[pair +% 1] : 0, &out, &cur)
         C11Buf.putB(&out, &cur, 41)
     }
-
     /// Emits an expression without outer parentheses when it is a binary node (avoids `-Wparentheses-equality`).
-    pub static fun emitUnparen(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ node: u32, out: inout Span<u8>, cur: inout Span<u32>
-    ) {
+    pub static fun emitUnparen(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ node: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         if node != 0 && AstArena.nodeKind(ast, node) == 36 {
-            if C11ExprOps.emitTargetCompare(src, tokens, ast, node: node, &out, &cur) {
-                return
-            }
-            C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeA(ast, node), &out, &cur)
-            C11ExprOps.emitBinaryOpcode(AstArena.nodeAux(ast, node), &out, &cur)
-            C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeB(ast, node), &out, &cur)
+            let op: u32 = AstArena.nodeAux(ast, node)
+            let lhs: u32 = AstArena.nodeA(ast, node)
+            let rhs: u32 = AstArena.nodeB(ast, node)
+            if C11ExprOps.emitTargetCompare(src, tokens, ast, node: node, &out, &cur) { return }
+            if C11ExprEmit.tryEmitSpecialBinary(src, tokens, ast, extra, op: op, lhs: lhs, rhs: rhs, &out, &cur) { return }
+            C11ExprEmit.emitExpression(src, tokens, ast, extra, lhs, &out, &cur)
+            C11ExprOps.emitBinaryOpcode(op, &out, &cur)
+            C11ExprEmit.emitExpression(src, tokens, ast, extra, rhs, &out, &cur)
             return
         }
         C11ExprEmit.emitExpression(src, tokens, ast, extra, node, &out, &cur)
@@ -355,16 +330,15 @@ pub struct C11ExprEmit {
         C11ExprOps.putBytes(b")}", &out, &cur)
     }
 
-    private static fun emitMember(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ node: u32, out: inout Span<u8>, cur: inout Span<u32>
-    ) {
+    private static fun emitMember(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ node: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         let baseN: u32 = AstArena.nodeA(ast, node)
         let mtok: u32 = AstArena.nodeToken(ast, node)
         let propRes: u32 = C11Prop.tryEmitComputedMemberPrefix(src, tokens, ast, baseN: baseN, mtok: mtok, &out, &cur)
         if propRes != 0 {
-            if propRes == 2 { C11ExprEmit.emitExpression(src, tokens, ast, extra, baseN, &out, &cur) }
-            if propRes == 2 { C11Buf.putB(&out, &cur, 41) }
+            if propRes == 2 {
+                C11ExprEmit.emitExpression(src, tokens, ast, extra, baseN, &out, &cur)
+                C11Buf.putB(&out, &cur, 41)
+            }
             return
         }
         let pk: u32 = C11ExprOps.isUpperIdentifier(src, tokens, ast, baseN) ? 0 : C11Prop.primPropKind(src, tokens, mtok: mtok)
@@ -388,11 +362,7 @@ pub struct C11ExprEmit {
         C11Buf.putToken(src, tokens, mtok, &out, &cur)
         if isPtr { C11Buf.putW(&out, &cur, 0x2929, len: 2) }
     }
-
-    private static fun emitArrayLiteral(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ node: u32, out: inout Span<u8>, cur: inout Span<u32>
-    ) {
+    private static fun emitArrayLiteral(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ node: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         if (AstArena.nodeAux(ast, node) & 0x8000) != 0 { C11Buf.putB(&out, &cur, 48)
             return }
         let ent: u32 = C11ExprOps.lookupSpanLit(cur, node: node)
@@ -446,17 +416,47 @@ pub struct C11ExprEmit {
         C11Buf.putB(&out, &cur, 93)
     }
 
+    /// Emits `expr` wrapped as an `al_opt_i64` tagged value (`AL_OPT_NONE` / `AL_OPT_SOME(v)`).
+    pub static fun emitOptI64Expr(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ node: u32, out: inout Span<u8>, cur: inout Span<u32>) {
+        let k: u32 = AstArena.nodeKind(ast, node)
+        if k == AstKind.ident && C11OptWrap.isNilTok(src, tokens, tok: AstArena.nodeToken(ast, node)) {
+            C11ExprOps.putBytes(b"AL_OPT_NONE", &out, &cur)
+            return
+        }
+        if C11OptWrap.isOptI64Node(src, tokens, ast, cur, node: node) {
+            C11Buf.putToken(src, tokens, AstArena.nodeToken(ast, node), &out, &cur)
+            return
+        }
+        if k == AstKind.ternary {
+            let p = AstArena.nodeB(ast, node) as usize
+            C11Buf.putB(&out, &cur, '(')
+            C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeA(ast, node), &out, &cur)
+            C11Buf.putW(&out, &cur, 0x203F20, len: 3)
+            C11ExprEmit.emitOptI64Expr(src, tokens, ast, extra, p < extra.count ? extra[p] : 0, &out, &cur)
+            C11Buf.putW(&out, &cur, 0x203A20, len: 3)
+            C11ExprEmit.emitOptI64Expr(src, tokens, ast, extra, p +% 1 < extra.count ? extra[p +% 1] : 0, &out, &cur)
+            C11Buf.putB(&out, &cur, ')')
+            return
+        }
+        C11ExprOps.putBytes(b"AL_OPT_SOME(", &out, &cur)
+        C11ExprEmit.emitExpression(src, tokens, ast, extra, node, &out, &cur)
+        C11Buf.putB(&out, &cur, ')')
+    }
+
     /// Emits any expression AST node into `out`.
     pub static fun emitExpression(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ node: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         if node == 0 { C11Buf.putB(&out, &cur, 48)
             return }
         switch AstArena.nodeKind(ast, node) {
-            case 30 { C11Buf.putIntToken(src, tokens, AstArena.nodeToken(ast, node), &out, &cur) }
+            case 30 { C11OptWrap.emitIntLit(src, tokens, ti: AstArena.nodeToken(ast, node), &out, &cur) }
             case 31 { C11ExprOps.putBytes(AstArena.nodeAux(ast, node) != 0 ? b"true" : b"false", &out, &cur) }
             case 32 { C11Buf.putStringLit(src, tokens, AstArena.nodeToken(ast, node), &out, &cur) }
             case 33, 34 {
                 let tok: u32 = AstArena.nodeToken(ast, node)
-                if (tok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[tok as usize], 0x6C696E, len: 3) { C11Buf.putB(&out, &cur, '0') }
+                if AstArena.nodeAux(ast, node) == 1 {
+                    C11ExprOps.putBytes(b"_al_dot_", &out, &cur)
+                    C11Buf.putToken(src, tokens, tok, &out, &cur)
+                } else if C11OptWrap.isNilTok(src, tokens, tok: tok) { C11Buf.putB(&out, &cur, '0') }
                 else { C11Buf.putToken(src, tokens, tok, &out, &cur) }
             }
             case 35 { C11ExprEmit.emitUnary(src, tokens, ast, extra, node, &out, &cur) }
@@ -494,5 +494,5 @@ test "C11ExprEmit lowers integer literal and binary addition cleanly to C11" {
     var out = Span<u8>(stack: 64)
     var cur = Span<u32>(stack: 4)
     C11ExprEmit.emitExpression(src, toks, ast, extra, addN, &out, &cur)
-    expect(cur[0] >= 7 && out[0] == 40)
+    expect(cur[0] >= 12 && out[0] == 65)
 }

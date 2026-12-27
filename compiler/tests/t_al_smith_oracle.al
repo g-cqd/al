@@ -43,7 +43,7 @@ test "al-smith determinism across seeds, distinct seed divergence, and all requi
     // Generated code exercises structs, enums, Optionals (`??`), Span<i64> stack, smithMix, batchChecksum, main
     expect(containsBytes(s0a, len: n0a, b"struct SmithPair"))
     expect(containsBytes(s0a, len: n0a, b"enum SmithTag: u8"))
-    expect(containsBytes(s0a, len: n0a, b"opt != nil ? (opt ?? 0) : pair.b"))
+    expect(containsBytes(s0a, len: n0a, b"opt ?? pair.b"))
     expect(containsBytes(s0a, len: n0a, b"Span<i64>(stack: 4)"))
     expect(containsBytes(s0a, len: n0a, b"pub fun seed_0() -> i64"))
     expect(containsBytes(s0a, len: n0a, b"pub fun seed_4() -> i64"))

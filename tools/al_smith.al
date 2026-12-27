@@ -137,11 +137,11 @@ pub struct AlSmith: Sendable {
         }
         let _a: bool = w.putSlice(&out, b"    switch (")
         AlSmith.putVar(&w, &out, rng.next() & 3)
-        let _b: bool = w.putSlice(&out, b" & 7) {\n        case 0, 1, 2 { ")
+        let _b: bool = w.putSlice(&out, b" & 7) {\n        case 0..=2 { ")
         AlSmith.putVar(&w, &out, dst)
         let _c: bool = w.putSlice(&out, b" = ")
         AlSmith.putExpr(&rng, &w, &out)
-        let _d: bool = w.putSlice(&out, b" }\n        case 3, 4, 5 { ")
+        let _d: bool = w.putSlice(&out, b" }\n        case 3..6 { ")
         AlSmith.putVar(&w, &out, dst)
         let _e: bool = w.putSlice(&out, b" = ")
         AlSmith.putExpr(&rng, &w, &out)
@@ -197,13 +197,13 @@ pub struct AlSmith: Sendable {
         let _p3: bool = w.putSlice(&out, b"fun smithMix(_ h: i64, _ v: i64) -> i64 {\n    ((h ^ v) *% 0x100_0000_01B3) +% (v >> 7)\n}\n\n")
         let _p4: bool = w.putSlice(&out, b"fun smithHelper(_ x: i64, _ y: i64, _ z: i64) -> i64 {\n")
         let _p5: bool = w.putSlice(&out, b"    let pair = SmithPair(a: x +% y, b: y ^ z)\n")
-        let _p6: bool = w.putSlice(&out, b"    let opt: i64? = (pair.a & 1) == 0 ? (pair.a | 2) : nil\n")
-        let _p7: bool = w.putSlice(&out, b"    let chosen: i64 = opt != nil ? (opt ?? 0) : pair.b\n")
-        let _p8: bool = w.putSlice(&out, b"    let tag: SmithTag = (chosen & 3) == 0 ? SmithTag.low : ((chosen & 3) == 1 ? SmithTag.mid : SmithTag.high)\n")
+        let _p6: bool = w.putSlice(&out, b"    let opt: i64? = (pair.a & 1) == 0 ? pair.a : nil\n")
+        let _p7: bool = w.putSlice(&out, b"    let chosen: i64 = opt ?? pair.b\n")
+        let _p8: bool = w.putSlice(&out, b"    let tag: SmithTag = (chosen & 3) == 0 ? .low : ((chosen & 3) == 1 ? .mid : .high)\n")
         let _p9: bool = w.putSlice(&out, b"    switch tag {\n")
-        let _pa: bool = w.putSlice(&out, b"        case SmithTag.low { return chosen +% (z & 0xFF) }\n")
-        let _pb: bool = w.putSlice(&out, b"        case SmithTag.mid { return chosen -% (x & 0xFF) }\n")
-        let _pc: bool = w.putSlice(&out, b"        case SmithTag.high { return chosen ^ (y +% 19) }\n    }\n    chosen\n}\n\n")
+        let _pa: bool = w.putSlice(&out, b"        case .low { return chosen +% (z & 0xFF) }\n")
+        let _pb: bool = w.putSlice(&out, b"        case .mid { return chosen -% (x & 0xFF) }\n")
+        let _pc: bool = w.putSlice(&out, b"        case .high { return chosen ^ (y +% 19) }\n    }\n    chosen\n}\n\n")
     }
 
     private static fun emitSeedFn(_ w: inout CheckedByteWriter, out: inout Span<u8>, seed: u64, emi: bool)
@@ -213,7 +213,7 @@ pub struct AlSmith: Sendable {
         let _h1: bool = w.putU64(&out, seed)
         let _h2: bool = w.putSlice(&out, b"() -> i64 {\n    var h: i64 = 0x517C_C1B7_2722_0A95\n    var wk: i64 = 0\n")
         for i in 0..4 {
-            let initVal: i64 = ((rng.next() & 0x3FFF_FFFF) as i64) -% 0x1FFF_FFFF
+            let initVal: i64 = ((rng.next() & 0xFFFF_FFFF) as i64) -% 0x7FFF_FFFF
             let _v0: bool = w.putSlice(&out, b"    var v")
             let _v1: bool = w.putU64(&out, i as u64)
             let _v2: bool = w.putSlice(&out, b": i64 = ")

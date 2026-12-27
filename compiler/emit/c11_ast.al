@@ -5,6 +5,7 @@ use compiler.ast.arena
 use compiler.emit.c11_buf
 use compiler.emit.c11_expr
 use compiler.emit.c11_expr_ops
+use compiler.emit.c11_opt_wrap
 use compiler.emit.c11_prop
 use compiler.emit.c11_raii
 use compiler.emit.c11_rt
@@ -296,6 +297,7 @@ pub struct C11AstEmit {
                 C11AstEmit.putTokWrap(src, tokens, b"", tok: prevTok, b" + 1", &out, &cur)
             }
             C11ExprOps.putBytes(b"))\n", &out, &cur)
+            C11OptWrap.emitDotMacro(src, tokens, enTok: enToken, caseTok: ctok, &out, &cur)
             prevTok = ctok
         }
     }
@@ -325,7 +327,10 @@ pub struct C11AstEmit {
             }
             emitted +%= 1
         }
-        C11AstEmit.putTokWrap(src, tokens, b" } ", tok: enToken, b";\n", &out, &cur)
+        C11ExprOps.putBytes(b" } ", &out, &cur)
+        C11Buf.putToken(src, tokens, enToken, &out, &cur)
+        C11ExprOps.putBytes(b";\n", &out, &cur)
+        for i in 0..cCount { if cOffset +% i < extra.count && AstArena.nodeKind(ast, extra[cOffset +% i]) == AstKind.enumCase { C11OptWrap.emitDotMacro(src, tokens, enTok: enToken, caseTok: AstArena.nodeToken(ast, extra[cOffset +% i]), &out, &cur) } }
     }
 
     private static fun seenExtern(_ src: Span<u8>, _ tokens: Span<u64>, functionToken: u32, cur: inout Span<u32>) -> bool {
@@ -368,10 +373,7 @@ pub struct C11AstEmit {
         C11AstEmit.endTuGuard(&out, &cur)
     }
 
-    private static fun isMainToken(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, fnTok: u32) -> bool {
-        ownerToken == 0xFFFF_FFFF && (fnTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[fnTok as usize], 0x6E69616D, len: 4)
-    }
-
+    private static fun isMainToken(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, fnTok: u32) -> bool { ownerToken == 0xFFFF_FFFF && (fnTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[fnTok as usize], 0x6E69616D, len: 4) }
     private static fun retTypeNodeOf(_ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32) -> u32 {
         let metaOff = AstArena.nodeA(ast, functionNode) as usize
         metaOff +% 2 < extra.count ? extra[metaOff +% 2] : 0
@@ -474,6 +476,7 @@ pub struct C11AstEmit {
 pub fun emitC11Prelude(out: inout Span<u8>, cur: inout Span<u32>) {
     C11Buf.putPrelude(&out, &cur)
     C11RtEmit.emitRuntimeHelpers(&out, &cur)
+    C11OptWrap.emitPreludeHelpers(&out, &cur)
     C11ExprOps.putBytes(b"#if defined(AL_SEED_TU)\n#undef AL_FN\n#define AL_FN\nextern _Thread_local int64_t _al_tu_err_flag;\nextern _Thread_local int64_t _al_tu_err_code;\n#if AL_SEED_TU == 0\n_Thread_local int64_t _al_tu_err_flag = 0;\n_Thread_local int64_t _al_tu_err_code = 0;\n#endif\n#define _al_err_flag _al_tu_err_flag\n#define _al_err_code _al_tu_err_code\n#endif\n", &out, &cur)
 }
 

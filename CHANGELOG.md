@@ -4,6 +4,25 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.61.0] — Wave 61: Zero-Drift `DriverFrontend` SSoT + `70/70` `TpdeWasm32`, `SemIR v2`, `+82` TPDE RUP Proofs & `al-smith` 4-Way Oracle (`ac0c2901`)
+
+- **Zero-Drift Compiler & Browser Playground (`BSOTA-46`):**
+  - Extracted pure zero-POSIX `compiler/driver/al_frontend.al` (`DriverFrontend`, `0` POSIX externs in `--target wasm32`) shared identically by CLI `al`, `DriverTpde.compileModuleToWasm`, and the shrunk **64-line `al_playground_wasm.al`** shim + read-only virtual stdlib (`AlVfs`).
+  - Completed **`70 / 70` (`100%`) `LlvmOp` opcode parity** in `TpdeWasm32` (`frem`, `Math.{f64ToBits,bitsToF64,f32ToBits,bitsToF32}`, uncapped object fields, `env.al_print_f64_fixed`, opt-in `env.al_alloc`) + **`20 / 20` bit-identical LLVM-vs-WASM differential parity suite** (`scripts/test_wasm_diff_parity.sh`) and **`build_wasm.sh --check-fresh`** CI freshness gate.
+- **Compiler Architecture, Coverage & Differential Verification (`BSOTA-47`):**
+  - Added **`SemIR v2` block-param SSA** + `SemIrVerifier` (`t_bsota47_semir_v2_block_params.al`), **`+82` TPDE encoder RUP proofs** (raising compiler self-host proofs to **`600` RUP-certified proofs**), **`12 / 12` P0 compiler test coverage** (`scripts/check_compiler_test_coverage.py --check-p0`, `0` P0 blind spots across `verify`/`sema`/`ast`), Linux syscall ABI parity (`t_linux_syscall_abi_parity.al`), and the **`al-smith` 4-way differential oracle** (`LLVM-O0 == LLVM-O3 == ISO-C11 == TPDE-Wasm32`, `scripts/test_al_smith_diff.sh`).
+
+---
+
+## [0.60.0] — Wave 60: `BSOTA-45` Full Ergonomics (Slices 3–7), Real Exported PQC `--cert-ct` & Stdlib `CustomStringConvertible` (`d5757dc7`)
+
+- **`BSOTA-45` Language Ergonomics (Slices 3–7):**
+  - Added optional chaining (`a?.b?.c`) and `try?` error-to-optional lifting, user-defined `infix`/`prefix` operators (`**`), implicit stack-only closures, `some P` zero-vtable parameter/return monomorphization, throwing vs non-throwing function overloads (`f()` vs `try f()`), `switch` ranges (`0...9`), `if case` pattern matching, typed `catch .variant`, labeled loops (`outer: for ...` / `break outer` / `continue outer`), and verifier soundness coverage (`t_bsota45_ergonomics_verifier_soundness.al`).
+- **Real Exported PQC `--cert-ct` & Stdlib Ergonomics:**
+  - Certified real exported PQC entrypoints cleanly with `al build --emit=obj -O3 --auto --cert-ct` (`0` violations, `t_pqc_real_cert_ct.al`), added `CustomStringConvertible` across core stdlib value types (`t_stdlib_ergonomics_custom_string.al`), and wired Gate #60 (`60/60` DevTools E2E).
+
+---
+
 ## [0.59.0] — Wave 59: `BSOTA-44` Security & Soundness Closure + `BSOTA-45` Ergonomics Slices 1 & 2 (`f1e599e5`)
 
 - **Closed all 17 `BSOTA-44A/B/C` P0/P1 security, soundness, numerical & codegen findings:**
