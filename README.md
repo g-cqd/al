@@ -77,9 +77,9 @@ al import-c header.h -o bindings.al
 
 ## Benchmarks
 
-`al` matches or beats C, C++, Rust, Zig, and Swift on systems workloads while keeping `spec` proofs active — including 3.9 GB/s SIMD JSON scanning, 2.2 GiB/s hardware SHA-256, and constant-time cryptography faster than C11 NEON and Apple CryptoKit.
+`al` matches or beats C, C++, Rust, Zig, Swift, and Blood on systems workloads while keeping `spec` proofs active (Apple M2 Pro, `al 0.52.0` @ `4345beae`): **3.05 GiB/s** hardware AES-128-GCM, **2.36 GiB/s** ChaCha20, **2.14 GiB/s** SHA-256, **3.57 GB/s** SIMD JSON scanning, **330 ns** ML-KEM-16 NTT, **95 ms** full 281-file compiler `al verify` (`466` RUP proofs), and **0.22 ms** zero-LLVM `--fast --target wasm32` builds.
 
-See full methodology, cross-language tables, and reproduction scripts in [**`docs/BENCHMARKS.md`**](docs/BENCHMARKS.md) and [`Benchmarks/`](Benchmarks/).
+See full live tables, hardware energy telemetry, and reproduction commands in [**`docs/BENCHMARKS.md`**](docs/BENCHMARKS.md) and [`Benchmarks/`](Benchmarks/).
 
 ---
 
