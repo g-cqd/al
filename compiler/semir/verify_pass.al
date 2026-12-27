@@ -30,7 +30,7 @@ pub struct SemVerifyPass {
         requires words.count <= 2_000_000 && i < 250_000
         ensures result == 1
     } {
-        let flags: u16 = SemOp.flagOverflowProven | (allowOpt ? optFlags : 0)
+        let flags: u16 = SemOp.flagOverflowProven | SemOp.flagProofProvenance | (allowOpt ? optFlags : 0)
         let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: flags)
         1
     }
@@ -119,7 +119,7 @@ pub struct SemVerifyPass {
             SemTnum.tnumOr(&slots, dst: i, a: arg0, b: arg1)
             SemProofFacts.maskSlotToWidth(&slots, at: i, bw: bw)
             if allowOpt && SemProofFacts.mustBeDisjoint(slots, a: arg0, b: arg1) {
-                let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagDisjoint)
+                let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagDisjoint | SemOp.flagProofProvenance)
                 return 1
             }
             return 0
@@ -130,7 +130,7 @@ pub struct SemVerifyPass {
                 SemTnum.tnumLshr(&slots, dst: i, a: arg0, shift: sLo)
                 SemProofFacts.maskSlotToWidth(&slots, at: i, bw: bw)
                 if allowOpt && SemProofFacts.mustBeShiftExact(slots, a: arg0, shiftBits: sLo, bw: bw) {
-                    let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagExact)
+                    let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagExact | SemOp.flagProofProvenance)
                     return 1
                 }
             }
@@ -148,14 +148,14 @@ pub struct SemVerifyPass {
         ensures result <= 1
     } {
         if op == SemOp.opUdiv && allowOpt && SemProofFacts.mustBeNonZero(slots, a: arg1) {
-            let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagNonZero)
+            let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagNonZero | SemOp.flagProofProvenance)
             return 1
         }
         if op == SemOp.opZext {
             let b0: usize = arg0 * 4
             SemTnum.store(&slots, at: i, lo: slots[b0], hi: slots[b0 + 1], value: slots[b0 + 2], mask: slots[b0 + 3])
             if allowOpt && SemProofFacts.mustBeNonNeg(slots, a: arg0, bw: srcBW) {
-                let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagNneg)
+                let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagNneg | SemOp.flagProofProvenance)
                 return 1
             }
         }
@@ -165,7 +165,7 @@ pub struct SemVerifyPass {
     private static fun updateSecretTaint(secBits: inout Span<u64>, at i: usize, op: u8, qual: u8, a0: usize, a1: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires secBits.count >= 16 && i < 1024 && qual <= 15
+        requires i < 65_536 && (i >> 6) < secBits.count && qual <= 15
     } {
         let s0: bool = SemProofFacts.arg0IsSsa(op) && a0 < i && SemProofFacts.bitTest(secBits, at: a0)
         let s1: bool = SemProofFacts.arg1IsSsa(op) && a1 < i && SemProofFacts.bitTest(secBits, at: a1)
@@ -247,7 +247,7 @@ pub struct SemVerifyPass {
     } {
         if op == SemOp.opLoadSpan {
             if SemTnum.mustBeUnsignedLt(slots, a: arg1, b: arg0) || SemPentagon.provesLt(ltRows, leRows, a: arg1, b: arg0) {
-                let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagBoundsProven)
+                let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagBoundsProven | SemOp.flagProofProvenance)
                 return 1
             }
             return 0
@@ -258,13 +258,18 @@ pub struct SemVerifyPass {
         0
     }
 
+    private static fun isNonArithBypassOp(_ op: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        op == SemOp.opParam || op == SemOp.opBlockParam || op == SemOp.opSlotAlloc
+    }
+
     private static fun stepInst(
         words: inout Span<u64>, at i: usize, instCount: usize, isConstantTimeFn: bool,
         secBits: inout Span<u64>, slots: inout Span<u64>, _ ltRows: Span<u64>, _ leRows: Span<u64>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires words.count <= 2_000_000 && instCount <= 1024 && i < instCount && secBits.count >= 16
+        requires words.count <= 2_000_000 && instCount <= 65_535 && i < instCount && (i >> 6) < secBits.count
         requires instCount <= (words.count >> 1) && (instCount * 4) <= slots.count
         requires ltRows.count >= 64 && leRows.count >= 64
     } {
@@ -288,7 +293,7 @@ pub struct SemVerifyPass {
         if op == SemOp.opStoreField {
             return a1 < instCount ? SemVerifyPass.checkDmpStore(&words, at: i, isSecretStore: tainted, valIdx: a1, slots) : 0
         }
-        if op == SemOp.opParam || a0 >= instCount || (a1 >= instCount && op != SemOp.opZext) {
+        if SemVerifyPass.isNonArithBypassOp(op) || a0 >= instCount || (a1 >= instCount && op != SemOp.opZext) {
             return 0
         }
         if op == SemOp.opAddWrap {
@@ -310,6 +315,33 @@ pub struct SemVerifyPass {
         p0 +% p1 +% p2 +% p3
     }
 
+    /// Runs Tier-0 (`AbstractBV`) + Tier-1 (`Pentagon`) + AX-1 proof-flag promotion across `words[0..instCount)`
+    /// using caller-provided `secBits` (`(instCount + 63) >> 6 <= secBits.count`), supporting up to `65_535` insts.
+    pub static fun runPassWithSecBits(
+        words: inout Span<u64>, instCount: usize, isConstantTimeFn: bool,
+        secBits: inout Span<u64>, slots: inout Span<u64>, _ ltRows: Span<u64>, _ leRows: Span<u64>
+    ) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires words.count <= 2_000_000 && instCount <= 65_535
+        requires instCount <= (words.count >> 1) && (instCount * 4) <= slots.count
+        requires ((instCount + 63) >> 6) <= secBits.count
+        requires ltRows.count >= 64 && leRows.count >= 64
+    } {
+        let bitWords: usize = (instCount + 63) >> 6
+        for k in 0..bitWords {
+            secBits[k] = 0
+        }
+        var promoted: u32 = 0
+        for i in 0..instCount {
+            promoted = promoted +% SemVerifyPass.stepInst(
+                &words, at: i, instCount: instCount, isConstantTimeFn: isConstantTimeFn,
+                &secBits, &slots, ltRows, leRows
+            )
+        }
+        promoted
+    }
+
     /// Runs Tier-0 (`AbstractBV`) + Tier-1 (`Pentagon`) + AX-1 proof-flag promotion across `words[0..instCount)`.
     pub static fun runPassWithCt(
         words: inout Span<u64>, instCount: usize, isConstantTimeFn: bool,
@@ -322,17 +354,10 @@ pub struct SemVerifyPass {
         requires ltRows.count >= 64 && leRows.count >= 64
     } {
         var secBits = Span<u64>(stack: 16)
-        for k in 0..16 {
-            secBits[k] = 0
-        }
-        var promoted: u32 = 0
-        for i in 0..instCount {
-            promoted = promoted +% SemVerifyPass.stepInst(
-                &words, at: i, instCount: instCount, isConstantTimeFn: isConstantTimeFn,
-                &secBits, &slots, ltRows, leRows
-            )
-        }
-        promoted
+        SemVerifyPass.runPassWithSecBits(
+            &words, instCount: instCount, isConstantTimeFn: isConstantTimeFn,
+            &secBits, &slots, ltRows, leRows
+        )
     }
 
     /// Runs the Tier-0 (`AbstractBV`) + Tier-1 (`Pentagon`) verification pass for a non-`constant_time` function.

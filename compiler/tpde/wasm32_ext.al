@@ -239,10 +239,34 @@ pub struct TpdeWasm32Ext {
         TpdeWasm32Ext.setVreg(dst: dst, paramCount: paramCount, &out, &pos)
     }
 
-    /// Lowers IEEE-754 floating-point ops (`55..59`, `61..68`, `70..72`) into WebAssembly 1.0 bytecode.
+    private static fun emitFrem(isF32: bool, dst: u32, lhs: u32, rhs: u32, paramCount: u32, f64Mask: u32, out: inout Span<u8>, pos: inout Span<usize>)
+    spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
+        // IEEE-754 frem: a - trunc(a / b) * b (f64: 0xA3 div, 0x9D trunc, 0xA2 mul, 0xA1 sub; f32: 0x95, 0x8F, 0x94, 0x93)
+        if isF32 {
+            TpdeWasm32Ext.pushAsF32(lhs, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
+            TpdeWasm32Ext.pushAsF32(lhs, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
+            TpdeWasm32Ext.pushAsF32(rhs, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
+            TpdeWasm32Ext.put2(0x95, 0x8F, &out, &pos)
+            TpdeWasm32Ext.pushAsF32(rhs, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
+            TpdeWasm32Ext.putAll(0x94, 0x93, 0xBC, 0xAD, &out, &pos)
+        } else {
+            TpdeWasm32Ext.pushAsF64(lhs, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
+            TpdeWasm32Ext.pushAsF64(lhs, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
+            TpdeWasm32Ext.pushAsF64(rhs, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
+            TpdeWasm32Ext.put2(0xA3, 0x9D, &out, &pos)
+            TpdeWasm32Ext.pushAsF64(rhs, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
+            TpdeWasm32Ext.putAll(0xA2, 0xA1, 0xBD, 0x01, &out, &pos)
+            pos[0] -%= 1
+        }
+        TpdeWasm32Ext.setVreg(dst: dst, paramCount: paramCount, &out, &pos)
+    }
+
+    /// Lowers IEEE-754 floating-point ops (`55..68`, `70..72`, 100% `LlvmOp` parity!) into WebAssembly 1.0 bytecode.
     pub static fun emitFloatOp(op: u32, ty: u32, dst: u32, lhs: u32, rhs: u32, aux: u64, paramCount: u32, f64Mask: u32, out: inout Span<u8>, pos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
         if op == 55 || op == 68 { TpdeWasm32Ext.emitFconstOrBitcast(op: op, ty: ty, dst: dst, lhs: lhs, aux: aux, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
+            return true }
+        if op == 60 { TpdeWasm32Ext.emitFrem(isF32: ty == 18, dst: dst, lhs: lhs, rhs: rhs, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
             return true }
         if op == 67 { TpdeWasm32Ext.emitFpCast(ty: ty, dst: dst, lhs: lhs, aux: aux, paramCount: paramCount, f64Mask: f64Mask, &out, &pos)
             return true }
@@ -256,46 +280,22 @@ pub struct TpdeWasm32Ext {
     }
 
     pub static fun importCount(_ mask: u32) -> u32
-    spec { effects no_alloc, no_recursion } { (mask & 1) +% ((mask >> 1) & 1) +% ((mask >> 2) & 1) }
+    spec { effects no_alloc, no_recursion } { (mask & 1) +% ((mask >> 1) & 1) +% ((mask >> 2) & 1) +% ((mask >> 3) & 1) +% ((mask >> 4) & 1) +% ((mask >> 5) & 1) }
 
     pub static fun importSlot(mask: u32, bit: u32) -> u32
     spec { effects no_alloc, no_recursion } {
-        if bit == 1 { return 0 }
-        if bit == 2 { return mask & 1 }
-        (mask & 1) +% ((mask >> 1) & 1)
+        var slot: u32 = 0
+        var b: u32 = 1
+        for _ in 0..6 {
+            if b == bit { return slot }
+            if (mask & b) != 0 { slot +%= 1 }
+            b = b << 1
+        }
+        slot
     }
 
-    private static fun emitOneImport(_ name: Span<u8>, tyIdx: u64, sec: inout Span<u8>, sPos: inout Span<usize>)
+    pub static fun emitFnTypeEntries(_ fnMeta: Span<u32>, fnCount: usize, sec: inout Span<u8>, sPos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires sPos.count >= 2 } {
-        TpdeWasm32Ext.putUleb(3, &sec, &sPos)
-        TpdeWasm32Ext.putBytes(b"env", lo: 0, len: 3, &sec, &sPos)
-        TpdeWasm32Ext.putUleb(name.count as u64, &sec, &sPos)
-        TpdeWasm32Ext.putBytes(name, lo: 0, len: name.count, &sec, &sPos)
-        TpdeWasm32Ext.putOpUleb(0x00, tyIdx, &sec, &sPos)
-    }
-
-    private static fun emitImportTypesAndSec(importMask: u32, sec: inout Span<u8>, sPos: inout Span<usize>, out: inout Span<u8>, pos: inout Span<usize>)
-    spec { effects no_alloc, no_recursion; requires sPos.count >= 2 && pos.count >= 2 } {
-        if importMask == 0 { return }
-        let impCnt: u32 = TpdeWasm32Ext.importCount(importMask)
-        TpdeWasm32Ext.putUleb(impCnt as u64, &sec, &sPos)
-        var tIdx: u64 = 0
-        if (importMask & 1) != 0 { TpdeWasm32Ext.emitOneImport(b"al_print_i64", tyIdx: tIdx, &sec, &sPos)
-            tIdx +%= 1 }
-        if (importMask & 2) != 0 { TpdeWasm32Ext.emitOneImport(b"al_print_f64", tyIdx: tIdx, &sec, &sPos)
-            tIdx +%= 1 }
-        if (importMask & 4) != 0 { TpdeWasm32Ext.emitOneImport(b"al_print_str", tyIdx: tIdx, &sec, &sPos) }
-        TpdeWasm32Ext.emitSection(id: 2, sec, &sPos, &out, &pos)
-    }
-
-    private static fun emitTypeSec(importMask: u32, _ fnMeta: Span<u32>, fnCount: usize, sec: inout Span<u8>, sPos: inout Span<usize>, out: inout Span<u8>, pos: inout Span<usize>)
-    spec { effects no_alloc, no_recursion; requires sPos.count >= 2 && pos.count >= 2 } {
-        let impCnt: u32 = TpdeWasm32Ext.importCount(importMask)
-        TpdeWasm32Ext.putUleb((impCnt as usize +% fnCount) as u64, &sec, &sPos)
-        if (importMask & 1) != 0 { TpdeWasm32Ext.putAll(0x60, 1, 0x7E, 0, &sec, &sPos) }
-        if (importMask & 2) != 0 { TpdeWasm32Ext.putAll(0x60, 1, 0x7C, 0, &sec, &sPos) }
-        if (importMask & 4) != 0 { TpdeWasm32Ext.putAll(0x60, 2, 0x7F, 0x7F, &sec, &sPos)
-            TpdeWasm32Ext.putB(0, &sec, &sPos) }
         for f in 0..fnCount {
             let pCnt: u32 = fnMeta[f *% 8 +% 2]
             let f64M: u32 = fnMeta[f *% 8 +% 6]
@@ -305,18 +305,11 @@ pub struct TpdeWasm32Ext {
             if rk == 0 { TpdeWasm32Ext.putB(0, &sec, &sPos) }
             else { TpdeWasm32Ext.put2(1, rk == 3 ? 0x7C : (rk == 2 ? 0x7F : 0x7E), &sec, &sPos) }
         }
-        TpdeWasm32Ext.emitSection(id: 1, sec, &sPos, &out, &pos)
     }
 
-    /// Emits Type (`1`), optional Import (`2`), Function (`3`), optional Table (`4`), Memory (`5`), Global (`6`), and Export (`7`) sections.
-    /// `fnMeta` has stride 8: `[irOff, instCnt, pCnt, retKind(0=void,1=i64,2=i32,3=f64), nameOff, nameLen, f64ParamMask, _]`.
-    pub static fun emitTypedHeaderSections(importMask: u32, _ fnMeta: Span<u32>, fnCount: usize, _ namePool: Span<u8>, hasTable: bool, out: inout Span<u8>, pos: inout Span<usize>)
-    spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
-        var sec = Span<u8>(stack: 1536)
-        var sPos = Span<usize>(stack: 2)
-        let impCnt: u32 = TpdeWasm32Ext.importCount(importMask)
-        TpdeWasm32Ext.emitTypeSec(importMask: importMask, fnMeta, fnCount: fnCount, &sec, &sPos, &out, &pos)
-        TpdeWasm32Ext.emitImportTypesAndSec(importMask: importMask, &sec, &sPos, &out, &pos)
+    /// Emits Function (`3`), optional Table (`4`), Memory (`5`), Global (`6`), and Export (`7`) sections.
+    pub static fun emitPostImportHeaders(impCnt: u32, _ fnMeta: Span<u32>, fnCount: usize, _ namePool: Span<u8>, hasTable: bool, sec: inout Span<u8>, sPos: inout Span<usize>, out: inout Span<u8>, pos: inout Span<usize>)
+    spec { effects no_alloc, no_recursion; requires sPos.count >= 2 && pos.count >= 2 } {
         TpdeWasm32Ext.putUleb(fnCount as u64, &sec, &sPos)
         for f in 0..fnCount { TpdeWasm32Ext.putUleb((impCnt as usize +% f) as u64, &sec, &sPos) }
         TpdeWasm32Ext.emitSection(id: 3, sec, &sPos, &out, &pos)
@@ -348,7 +341,7 @@ pub struct TpdeWasm32Ext {
     pub static fun emitDataSection(_ dataBuf: Span<u8>, dataLen: usize, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
         if dataLen == 0 { return }
-        var sec = Span<u8>(stack: 2080)
+        var sec = Span<u8>(stack: 4160)
         var sPos = Span<usize>(stack: 2)
         TpdeWasm32Ext.put2(1, 0, &sec, &sPos)
         TpdeWasm32Ext.putOpSleb(0x41, 65_536, &sec, &sPos)

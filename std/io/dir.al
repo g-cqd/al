@@ -40,7 +40,6 @@ extern "C" {
 extern "C" { fun clonefile(_ src: Str, _ dst: Str, _ flags: u32) -> i32 }
 @target(linux)
 extern "C" {
-    fun syscall(_ num: i64, _ a1: i64, _ a2: u64 = 0, _ a3: u64 = 0, _ a4: u64 = 0) -> i64
     fun copy_file_range(_ fdIn: i32, _ offIn: u64, _ fdOut: i32, _ offOut: u64, _ len: usize, _ flags: u32) -> i64
 }
 
@@ -61,7 +60,7 @@ pub linear struct Dir: Releasable {
         how[0] = (flags | Posix.oCloexec()) as u64
         how[1] = mode as u64
         how[2] = 0x0E
-        switch Target.os { case .linux { syscall(437, dirfd as i64, rel as u64, how.rawPtr as u64, 24) as i32 } default { -2 } }
+        Posix.linuxSyscall(437, a1: dirfd as i64, a2: (rel as u64) as i64, a3: (how.rawPtr as u64) as i64, a4: 24) as i32
     }
     private static fun copySegmentNul(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>) -> bool spec { effects no_alloc, no_recursion } {
         let n: usize = hi -% lo

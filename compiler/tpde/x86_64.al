@@ -27,19 +27,109 @@ pub struct TpdeX64Enc {
         true
     }
 
-    private static fun rex(w: bool, r: u32, b: u32) -> u8 spec { effects no_alloc, no_recursion } { (0x40 | (w ? 8 : 0) | (((r >> 3) & 1) << 2) | ((b >> 3) & 1)) as u8 }
-    private static fun modrm(reg: u32, rm: u32) -> u8 spec { effects no_alloc, no_recursion } { (0xC0 | ((reg & 7) << 3) | (rm & 7)) as u8 }
+    /// Encodes a SysV AMD64 REX prefix byte (`0x40..0x4F`: fixed high nibble `0x40`, `W`/`R`/`B` bits).
+    pub static fun rex(w: bool, r: u32, b: u32) -> u8
+    spec {
+        effects no_alloc, no_recursion
+        ensures result >= 0x40 && result <= 0x4F
+        ensures (result & 0xF0) == 0x40
+    } {
+        let wb: u32 = w ? 8 : 0
+        let rb: u32 = ((r & 8) != 0) ? 4 : 0
+        let bb: u32 = ((b & 8) != 0) ? 1 : 0
+        (0x40 +% wb +% rb +% bb) as u8
+    }
+
+    /// Encodes an x86-64 ModRM byte (`mode<<6 | reg<<3 | rm`, `(result >> 6) == (mode & 3)`).
+    pub static fun modrmEx(mode: u32, reg: u32, rm: u32) -> u8
+    spec {
+        effects no_alloc, no_recursion
+        ensures result <= 255
+        ensures (result >> 6) == ((mode & 3) as u8)
+    } {
+        (((mode & 3) << 6) +% ((reg & 7) << 3) +% (rm & 7)) as u8
+    }
+
+    /// Encodes a register-direct (`mode = 3`) x86-64 ModRM byte (`0xC0..0xFF`, `(result >> 6) == 3`).
+    pub static fun modrm(reg: u32, rm: u32) -> u8
+    spec {
+        effects no_alloc, no_recursion
+        ensures result >= 0xC0 && result <= 0xFF
+        ensures (result >> 6) == 3
+    } {
+        (0xC0 +% ((reg & 7) << 3) +% (rm & 7)) as u8
+    }
+
+    /// Encodes `movabs r64, imm64` primary opcode (`0xB8..0xBF`).
+    pub static fun movImmOpcode(rd: u32) -> u8
+    spec { effects no_alloc, no_recursion; ensures result >= 0xB8 && result <= 0xBF } {
+        (0xB8 +% (rd & 7)) as u8
+    }
+
+    /// Encodes `SETcc` secondary opcode (`0x90..0x9F`).
+    pub static fun setccOpcode(cc: u32) -> u8
+    spec { effects no_alloc, no_recursion; ensures result >= 0x90 && result <= 0x9F } {
+        (0x90 +% (cc & 0xF)) as u8
+    }
+
+    /// Encodes `CMOVcc` secondary opcode (`0x40..0x4F`).
+    pub static fun cmovccOpcode(cc: u32) -> u8
+    spec { effects no_alloc, no_recursion; ensures result >= 0x40 && result <= 0x4F } {
+        (0x40 +% (cc & 0xF)) as u8
+    }
+
+    /// Encodes `BSWAP r64` secondary opcode (`0xC8..0xCF`).
+    pub static fun bswapOpcode(rd: u32) -> u8
+    spec { effects no_alloc, no_recursion; ensures result >= 0xC8 && result <= 0xCF } {
+        (0xC8 +% (rd & 7)) as u8
+    }
+
+    /// Encodes 2-operand REX.W ALU primary opcode (`0`=ADD `0x01`, `1`=SUB `0x29`, `2`=AND `0x21`, `3`=OR `0x09`, `4`=XOR `0x31`).
+    pub static fun aluOpcode(op: u32) -> u8
+    spec {
+        effects no_alloc, no_recursion
+        ensures result >= 0x01 && result <= 0x31
+    } {
+        switch op {
+            case 0 { 0x01 }
+            case 1 { 0x29 }
+            case 2 { 0x21 }
+            case 3 { 0x09 }
+            default { 0x31 }
+        }
+    }
+
+    /// Exact encoded byte length for `movabs r64, imm64` (`10` B) and `movq rn, rd` (`0` or `3` B).
+    pub static fun movImm64Bytes() -> usize
+    spec { effects no_alloc, no_recursion; ensures result == 10 } { 10 }
+
+    pub static fun movRegBytes(rd: u32, rn: u32) -> usize
+    spec { effects no_alloc, no_recursion; ensures result <= 3 } {
+        (rd & 15) == (rn & 15) ? 0 : 3
+    }
 
     /// Maps SysV AMD64 parameter index `0..5` to GPR encoding (`rdi=7, rsi=6, rdx=2, rcx=1, r8=8, r9=9`).
-    pub static fun argReg(_ idx: u32) -> u32 spec { effects no_alloc, no_recursion } {
-        idx == 0 ? 7 : (idx == 1 ? 6 : (idx == 2 ? 2 : (idx == 3 ? 1 : (idx == 4 ? 8 : (idx == 5 ? 9 : 0xFF)))))
+    pub static fun argReg(_ idx: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result >= 1 && result <= 0xFF
+    } {
+        switch idx {
+            case 0 { 7 }
+            case 1 { 6 }
+            case 2 { 2 }
+            case 3 { 1 }
+            case 4 { 8 }
+            case 5 { 9 }
+            default { 0xFF }
+        }
     }
 
     /// Emits `movabs r64, imm64` loading a full 64-bit immediate into `rd`.
     pub static fun emitMovImm64(rd: u32, _ val: u64, code: inout Span<u8>, pos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
         if !TpdeX64Enc.pushB(TpdeX64Enc.rex(w: true, r: 0, b: rd), &code, &pos) { return false }
-        if !TpdeX64Enc.pushB((0xB8 | (rd & 7)) as u8, &code, &pos) { return false }
+        if !TpdeX64Enc.pushB(TpdeX64Enc.movImmOpcode(rd: rd), &code, &pos) { return false }
         TpdeX64Enc.pushU32((val & 0xFFFF_FFFF) as u32, &code, &pos)
             && TpdeX64Enc.pushU32(((val >> 32) & 0xFFFF_FFFF) as u32, &code, &pos)
     }
@@ -62,9 +152,8 @@ pub struct TpdeX64Enc {
                 && TpdeX64Enc.pushB(0xAF, &code, &pos)
                 && TpdeX64Enc.pushB(TpdeX64Enc.modrm(reg: rd, rm: rm), &code, &pos)
         }
-        let opc: u8 = op == 0 ? 0x01 : (op == 1 ? 0x29 : (op == 2 ? 0x21 : (op == 3 ? 0x09 : 0x31)))
         TpdeX64Enc.pushB(TpdeX64Enc.rex(w: true, r: rm, b: rd), &code, &pos)
-            && TpdeX64Enc.pushB(opc, &code, &pos)
+            && TpdeX64Enc.pushB(TpdeX64Enc.aluOpcode(op: op), &code, &pos)
             && TpdeX64Enc.pushB(TpdeX64Enc.modrm(reg: rm, rm: rd), &code, &pos)
     }
 
@@ -134,14 +223,14 @@ pub struct TpdeX64Enc {
     /// Emits `set<cc> rd_low8; movzbq rd_low8, rd` (`cc`: `4`=E, `5`=NE, `2`=B, `6`=BE, `7`=A, `3`=AE, `0xC`=L, `0xE`=LE, `0xF`=G, `0xD`=GE).
     pub static fun emitSetcc64(rd: u32, cc: u32, code: inout Span<u8>, pos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        TpdeX64Enc.pushQuad(TpdeX64Enc.rex(w: false, r: 0, b: rd), 0x0F, (0x90 | (cc & 0xF)) as u8, TpdeX64Enc.modrm(reg: 0, rm: rd), &code, &pos)
+        TpdeX64Enc.pushQuad(TpdeX64Enc.rex(w: false, r: 0, b: rd), 0x0F, TpdeX64Enc.setccOpcode(cc: cc), TpdeX64Enc.modrm(reg: 0, rm: rd), &code, &pos)
             && TpdeX64Enc.pushQuad(TpdeX64Enc.rex(w: true, r: rd, b: rd), 0x0F, 0xB6, TpdeX64Enc.modrm(reg: rd, rm: rd), &code, &pos)
     }
 
     /// Emits `cmov<cc>q rn, rd` (conditionally copies `rn -> rd` when flags satisfy `cc`).
     pub static fun emitCmovcc64(rd: u32, rn: u32, cc: u32, code: inout Span<u8>, pos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        TpdeX64Enc.pushQuad(TpdeX64Enc.rex(w: true, r: rd, b: rn), 0x0F, (0x40 | (cc & 0xF)) as u8, TpdeX64Enc.modrm(reg: rd, rm: rn), &code, &pos)
+        TpdeX64Enc.pushQuad(TpdeX64Enc.rex(w: true, r: rd, b: rn), 0x0F, TpdeX64Enc.cmovccOpcode(cc: cc), TpdeX64Enc.modrm(reg: rd, rm: rn), &code, &pos)
     }
 
     /// Emits 64-bit bit-manipulation op (`op`: `0`=BSWAP, `1`=POPCNT, `2`=TZCNT, `3`=LZCNT).
@@ -149,7 +238,7 @@ pub struct TpdeX64Enc {
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
         if op == 0 {
             return TpdeX64Enc.emitMovReg(rd: rd, rn: rn, &code, &pos)
-                && TpdeX64Enc.pushTriple(TpdeX64Enc.rex(w: true, r: 0, b: rd), 0x0F, (0xC8 | (rd & 7)) as u8, &code, &pos)
+                && TpdeX64Enc.pushTriple(TpdeX64Enc.rex(w: true, r: 0, b: rd), 0x0F, TpdeX64Enc.bswapOpcode(rd: rd), &code, &pos)
         }
         let opc: u8 = op == 1 ? 0xB8 : (op == 2 ? 0xBC : 0xBD)
         TpdeX64Enc.pushB(0xF3, &code, &pos)
@@ -227,7 +316,7 @@ pub struct TpdeX64Enc {
     }
 
     private static fun icmpCc(_ opCode: u32) -> u32
-    spec { effects no_alloc, no_recursion } {
+    spec { effects no_alloc, no_recursion; ensures result >= 2 && result <= 15 } {
         switch opCode {
             case 15 { 4 }
             case 16 { 5 }
@@ -244,7 +333,7 @@ pub struct TpdeX64Enc {
 
     private static fun isDivOp(_ op: u32) -> bool spec { effects no_alloc, no_recursion } { op == 8 || op == 9 || op == 47 || op == 48 }
     private static fun isShiftOp(_ op: u32) -> bool spec { effects no_alloc, no_recursion } { op == 13 || op == 14 || op == 49 }
-    private static fun aluCodeFor(_ op: u32) -> u32 spec { effects no_alloc, no_recursion } { op == 5 ? 0 : (op == 6 ? 1 : (op == 7 ? 5 : (op == 10 ? 2 : (op == 11 ? 3 : 4)))) }
+    private static fun aluCodeFor(_ op: u32) -> u32 spec { effects no_alloc, no_recursion; ensures result <= 5 } { op == 5 ? 0 : (op == 6 ? 1 : (op == 7 ? 5 : (op == 10 ? 2 : (op == 11 ? 3 : 4)))) }
 
     private static fun lowerArith(opCode: u32, rd: u32, rn: u32, rm: u32, code: inout Span<u8>, pos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {

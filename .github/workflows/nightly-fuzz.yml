@@ -1,0 +1,60 @@
+name: Nightly 4-Way al-smith & EMI Differential Fuzzing
+
+# Wave 61 (t927 — BSOTA-47 W61-E):
+# Runs 10,000 deterministic seeds + Equivalence Modulo Inputs (EMI) across ALL 4 independent backends:
+#   1. LLVM -O0
+#   2. LLVM -O3
+#   3. ISO C11 (`--emit=c` + `cc -std=c11 -O2`)
+#   4. TPDE Wasm32 (`--fast --target wasm32` executed in Node.js V8)
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: "Number of deterministic al-smith seeds to test"
+        required: false
+        default: "10000"
+      batch:
+        description: "Seeds per generated batch module (1..6, strictly below TPDE Wasm32 2048-inst cap even with --emi)"
+        required: false
+        default: "6"
+      emi:
+        description: "Enable Equivalence Modulo Inputs (EMI) dead-branch checking"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-fuzz-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  al-smith-10k-diff:
+    name: al-smith 10,000-Seed 4-Way + EMI Differential Oracle (Linux x86-64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install LLVM 23 & Node.js 22
+        run: |
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-23 main" | sudo tee /etc/apt/sources.list.d/llvm-23.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libllvm23 clang-23 nodejs
+      - name: Bootstrap self-hosted al compiler from seed/al_seed.c.gz
+        run: bash seed/bootstrap.sh build/al
+      - name: Run 4-way al-smith + EMI differential oracle
+        env:
+          SEEDS: ${{ github.event.inputs.seeds || '10000' }}
+          BATCH: ${{ github.event.inputs.batch || '6' }}
+          USE_EMI: ${{ github.event.inputs.emi != 'false' && '1' || '0' }}
+        run: |
+          EMI_ARG=""
+          if [ "$USE_EMI" = "1" ]; then EMI_ARG="--emi"; fi
+          AL_BIN="$PWD/build/al" bash scripts/test_al_smith_diff.sh --seeds "$SEEDS" --batch "$BATCH" $EMI_ARG

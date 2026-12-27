@@ -8,6 +8,8 @@
 /// ```
 proven mod al.std.process.posix
 
+use al.std.io.posix
+
 @target(posix)
 extern "C" {
     fun pipe(_ fdsOut: Str) -> i32
@@ -51,7 +53,6 @@ extern "C" {
 @target(linux)
 extern "C" {
     fun pipe2(_ fdsOut: Str, _ flags: i32) -> i32
-    fun syscall(_ number: i64, _ a0: i64, _ a1: i64) -> i64
 }
 
 /// Portable POSIX constants & target-safe wrappers for subprocess pipe/spawn/poll/reap operations.
@@ -216,7 +217,7 @@ pub struct ProcessPosix: Sendable {
                 let _ck: i32 = close(kq)
             }
             case .linux {
-                let pfd = syscall(434, pid as i64, 0) as i32
+                let pfd = Posix.linuxSyscall(434, a1: pid as i64, a2: 0) as i32
                 if pfd >= 0 {
                     var p = Span<u64>(stack: 1)
                     p[0] = ProcessPosix.packPollFd(fd: pfd, events: ProcessPosix.pollIn)

@@ -361,28 +361,59 @@ pub struct SemOctagonPass {
             let op: u8 = SemInstBuf.unpackOp(w0)
             if (op == SemOp.opLoadSpan || op == SemOp.opStoreSpan)
                 && (SemInstBuf.unpackArg0(w1) == phiID || SemInstBuf.unpackArg1(w1) == phiID) {
-                if SemInstBuf.markFlags(&words, id: idx as u32, addFlags: SemOp.flagBoundsProven) { stamped +%= 1 }
+                if SemInstBuf.markFlags(&words, id: idx as u32, addFlags: SemOp.flagBoundsProven | SemOp.flagProofProvenance) { stamped +%= 1 }
             }
             if (idx as u32) == stepID {
-                if SemInstBuf.markFlags(&words, id: stepID, addFlags: SemOp.flagOverflowProven) { stamped +%= 1 }
+                if SemInstBuf.markFlags(&words, id: stepID, addFlags: SemOp.flagOverflowProven | SemOp.flagProofProvenance) { stamped +%= 1 }
             }
         }
         stamped
     }
 
-    /// Scans lowered `AL-MIR` `words[0..nInst)` for counted loops (`opPhi` + `opIcmp(lt)` + `opAddChecked`/`opAddWrap`),
-    /// infers `0 <= i && i < n` via `inferCountedLoop`, and stamps `flagBoundsProven` / `flagOverflowProven`!
-    pub static fun promoteLoopBounds(words: inout Span<u64>, nInst: usize, maxN: u64) -> u32
+    private static fun findBlockParamEdges(
+        _ words: Span<u64>, nInst: usize, _ edgeArgs: Span<u32>,
+        targetBlk: u32, paramIdx: u32, outPair: inout Span<u32>
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires words.count <= 2_000_000 && outPair.count >= 2 } {
+        var found: usize = 0
+        for j in 0..nInst {
+            let bw0: u64 = SemInstBuf.readWord0(words, id: j as u32)
+            if SemInstBuf.unpackOp(bw0) != SemOp.opBranch { continue }
+            let bw1: u64 = SemInstBuf.readWord1(words, id: j as u32)
+            if SemInstBuf.unpackArg0(bw1) != targetBlk { continue }
+            let slice: u32 = SemInstBuf.unpackArg1(bw1)
+            let off = SemInstBuf.unpackEdgeOffset(slice) as usize
+            let cnt = SemInstBuf.unpackEdgeCount(slice) as usize
+            let pIdx = paramIdx as usize
+            if pIdx < cnt && off +% pIdx < edgeArgs.count && found < 2 {
+                outPair[found] = edgeArgs[off +% pIdx]
+                found +%= 1
+            }
+        }
+        found == 2
+    }
+
+    /// Scans lowered `SemIR v2` `words[0..nInst)` + `edgeArgs` for counted loops (`opBlockParam` + `opBranch`
+    /// init/backedge + `opAddChecked`/`opAddWrap`), infers `0 <= i && i < n`, and stamps proven flags + provenance!
+    pub static fun promoteLoopBoundsWithEdges(
+        words: inout Span<u64>, nInst: usize, _ edgeArgs: Span<u32>, maxN: u64
+    ) -> u32
     spec { effects no_alloc, no_recursion; requires words.count <= 2_000_000 } {
         var hdrDbm = Span<u64>(stack: 16)
         var bodyDbm = Span<u64>(stack: 16)
+        var pair = Span<u32>(stack: 2)
         var totalStamped: u32 = 0
         for i in 0..nInst {
             let w0: u64 = SemInstBuf.readWord0(words, id: i as u32)
-            if SemInstBuf.unpackOp(w0) != SemOp.opPhi { continue }
+            if SemInstBuf.unpackOp(w0) != SemOp.opBlockParam { continue }
             let w1: u64 = SemInstBuf.readWord1(words, id: i as u32)
-            let initID: u32 = SemInstBuf.unpackArg0(w1)
-            let stepID: u32 = SemInstBuf.unpackArg1(w1)
+            let pIdx: u32 = SemInstBuf.unpackArg0(w1)
+            let blkID: u32 = SemInstBuf.unpackArg1(w1)
+            if !SemOctagonPass.findBlockParamEdges(words, nInst: nInst, edgeArgs, targetBlk: blkID, paramIdx: pIdx, &pair) {
+                continue
+            }
+            let initID: u32 = pair[0]
+            let stepID: u32 = pair[1]
             let initOp: u8 = SemInstBuf.unpackOp(SemInstBuf.readWord0(words, id: initID))
             let stepOp: u8 = SemInstBuf.unpackOp(SemInstBuf.readWord0(words, id: stepID))
             if initOp != SemOp.opConst || (stepOp != SemOp.opAddChecked && stepOp != SemOp.opAddWrap) { continue }
@@ -398,10 +429,17 @@ pub struct SemOctagonPass {
         }
         totalStamped
     }
+
+    /// Convenience wrapper when caller passes empty `edgeArgs` (returns `0` when no block-param edges exist).
+    pub static fun promoteLoopBounds(words: inout Span<u64>, nInst: usize, maxN: u64) -> u32
+    spec { effects no_alloc, no_recursion; requires words.count <= 2_000_000 } {
+        var emptyEdges = Span<u32>(stack: 1)
+        SemOctagonPass.promoteLoopBoundsWithEdges(&words, nInst: nInst, emptyEdges, maxN: maxN)
+    }
 }
 
 suite "compiler.semir.verify_octagon — ELINA Octagon Widening & Tnum Reduced Product" {
-    test "infers 0 <= i <= n and i < n on lowered AL-MIR loops without manual invariant clauses" {
+    test "infers 0 <= i <= n and i < n on lowered SemIR v2 block-param loops without manual invariant clauses" {
         var hdrDbm = Span<u64>(stack: 16)
         var bodyDbm = Span<u64>(stack: 16)
         expect(SemOctagonPass.inferCountedLoop(initVal: 0, stepVal: 1, maxN: 1024, isWrapping: false, &hdrDbm, &bodyDbm))
@@ -413,16 +451,25 @@ suite "compiler.semir.verify_octagon — ELINA Octagon Widening & Tnum Reduced P
         var words = Span<u64>(stack: 32)
         var cnt = Span<u32>(stack: 1)
         cnt[0] = 0
+        var edgeArgs = Span<u32>(stack: 8)
+        var ec = Span<u32>(stack: 1)
+        ec[0] = 0
+        var ov = Span<u32>(stack: 1)
+        ov[0] = 0
         let c0: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 0)
         let nParam: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opParam, qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 0)
-        let phi: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opPhi, qualifiers: 0, flags: 0, typeID: 1, arg0: c0, arg1: c0)
-        let _cmp: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opIcmp, qualifiers: 0, flags: SemOp.icmpLt, typeID: 2, arg0: phi, arg1: nParam)
-        let loadIdx: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opLoadSpan, qualifiers: 0, flags: 0, typeID: 1, arg0: nParam, arg1: phi)
+        let initSl: u32 = SemInstBuf.appendEdgeArg1(&edgeArgs, &ec, val0: c0, &ov)
+        let _toHdr: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opBranch, qualifiers: 0, flags: 0, typeID: 0, arg0: 1, arg1: initSl)
+        let bpI: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opBlockParam, qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 1)
+        let _cmp: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opIcmp, qualifiers: 0, flags: SemOp.icmpLt, typeID: 2, arg0: bpI, arg1: nParam)
+        let loadIdx: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opLoadSpan, qualifiers: 0, flags: 0, typeID: 1, arg0: nParam, arg1: bpI)
         let c1: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: 1, arg0: 1, arg1: 0)
-        let nextI: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opAddChecked, qualifiers: 0, flags: 0, typeID: 1, arg0: phi, arg1: c1)
-        let _p: bool = SemInstBuf.patchArgs(&words, id: phi, arg0: c0, arg1: nextI)
-        expect(SemOctagonPass.promoteLoopBounds(&words, nInst: cnt[0] as usize, maxN: 4096) == 2)
+        let nextI: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opAddChecked, qualifiers: 0, flags: 0, typeID: 1, arg0: bpI, arg1: c1)
+        let backSl: u32 = SemInstBuf.appendEdgeArg1(&edgeArgs, &ec, val0: nextI, &ov)
+        let _back: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opBranch, qualifiers: 0, flags: 0, typeID: 0, arg0: 1, arg1: backSl)
+        expect(SemOctagonPass.promoteLoopBoundsWithEdges(&words, nInst: cnt[0] as usize, edgeArgs, maxN: 4096) == 2)
         expect((SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: loadIdx)) & SemOp.flagBoundsProven) != 0)
+        expect((SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: loadIdx)) & SemOp.flagProofProvenance) != 0)
         expect((SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: nextI)) & SemOp.flagOverflowProven) != 0)
     }
 

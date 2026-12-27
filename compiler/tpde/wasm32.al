@@ -25,20 +25,21 @@ pub struct TpdeWasm32Enc {
     spec { effects no_alloc, no_recursion } { ty == 1 ? 1 : ((ty == 2 || ty == 28) ? 0xFF : ((ty == 3 || ty == 29) ? 0xFFFF : ((ty == 4 || ty == 14) ? 0xFFFF_FFFF : 0xFFFF_FFFF_FFFF_FFFF))) }
     private static fun sextShiftForSrcTy(_ srcTy: u32) -> i64
     spec { effects no_alloc, no_recursion } { (srcTy == 2 || srcTy == 28) ? 56 : ((srcTy == 3 || srcTy == 29) ? 48 : ((srcTy == 4 || srcTy == 14) ? 32 : 0)) }
-    private static fun emitAlloca(dst: u32, ty: u32, aux: u64, paramCount: u32, out: inout Span<u8>, pos: inout Span<usize>)
-    spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
-        let sz: i64 = (aux >= 8 && aux <= 4096) ? (aux as i64) : (ty == 13 ? 64 : 8)
+    private static fun emitAlloca(dst: u32, ty: u32, aux: u64, _ fnInfo: Span<u32>, out: inout Span<u8>, pos: inout Span<usize>)
+    spec { effects no_alloc, no_recursion; requires fnInfo.count >= 8 && pos.count >= 2 } {
+        let objW: i64 = (fnInfo.count >= 10 && fnInfo[9] > 0) ? (fnInfo[9] as i64) : 8
+        let sz: i64 = (aux >= 8 && aux <= 4096) ? (aux as i64) : (ty == 13 ? (objW *% 8) : 8)
         TpdeWasm32Agg.emitBumpAlloc(bytes: sz, &out, &pos)
-        TpdeWasm32Ext.setVreg(dst: dst, paramCount: paramCount, &out, &pos)
+        TpdeWasm32Ext.setVreg(dst: dst, paramCount: fnInfo[0], &out, &pos)
     }
     private static fun emitMemOp(op: u32, ty: u32, dst: u32, lhs: u32, rhs: u32, aux: u64, _ fnInfo: Span<u32>, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires fnInfo.count >= 8 && pos.count >= 2 } {
         let pCnt: u32 = fnInfo[0]
         let f64M: u32 = fnInfo[6]
-        if op == 2 { TpdeWasm32Enc.emitAlloca(dst: dst, ty: ty, aux: aux, paramCount: pCnt, &out, &pos)
+        if op == 2 { TpdeWasm32Enc.emitAlloca(dst: dst, ty: ty, aux: aux, fnInfo, &out, &pos)
             return }
         if op == 4 {
-            if ty == 13 { TpdeWasm32Agg.emitStructCopy(lhs: lhs, rhs: rhs, pCnt: pCnt, f64M: f64M, &out, &pos)
+            if ty == 13 { TpdeWasm32Agg.emitStructCopy(lhs: lhs, rhs: rhs, pCnt: pCnt, f64M: f64M, words: fnInfo.count >= 10 ? fnInfo[9] : 8, &out, &pos)
                 return }
             TpdeWasm32Ext.pushOperand(rhs, paramCount: pCnt, f64ParamMask: f64M, &out, &pos)
             TpdeWasm32Ext.putB(0xA7, &out, &pos)
@@ -203,7 +204,7 @@ pub struct TpdeWasm32Enc {
         true
     }
     private static fun scanFnLayout(_ ir: Span<u64>, irOff: usize, instCount: usize, blkStart: inout Span<u32>, blkEnd: inout Span<u32>, lblToBlk: inout Span<u32>, stats: inout Span<u32>) -> bool
-    spec { effects no_alloc, no_recursion; requires blkStart.count >= 64 && blkEnd.count >= 64 && lblToBlk.count >= 64 && stats.count >= 4 } {
+    spec { effects no_alloc, no_recursion; requires blkStart.count >= 64 && blkEnd.count >= 64 && lblToBlk.count >= 64 && stats.count >= 5 } {
         for k in 0..64 { lblToBlk[k] = 0xFFFF }
         var maxVreg: u32 = 0
         var blkCnt = Span<u32>(stack: 1)
@@ -255,7 +256,7 @@ pub struct TpdeWasm32Enc {
         }
         TpdeWasm32Ext.put2(0x0B, 0x00, &out, &pos)
     }
-    private static fun emitOneFnBody(_ ir: Span<u64>, _ fnMeta: Span<u32>, f: usize, impCnt: u32, body: inout Span<u8>, bPos: inout Span<usize>)
+    private static fun emitOneFnBody(_ ir: Span<u64>, _ fnMeta: Span<u32>, f: usize, impCnt: u32, strImpSlot: u32, objWords: u32, body: inout Span<u8>, bPos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires bPos.count >= 2 } {
         let irOff = fnMeta[f *% 8] as usize
         let instCount = fnMeta[f *% 8 +% 1] as usize
@@ -264,14 +265,16 @@ pub struct TpdeWasm32Enc {
         var blkStart = Span<u32>(stack: 64)
         var blkEnd = Span<u32>(stack: 64)
         var lblToBlk = Span<u32>(stack: 64)
-        var stats = Span<u32>(stack: 4)
+        var stats = Span<u32>(stack: 5)
         if !TpdeWasm32Enc.scanFnLayout(ir, irOff: irOff, instCount: instCount, &blkStart, &blkEnd, &lblToBlk, &stats) { bPos[1] = 1
             return }
         let paramCount: u32 = fnMeta[f *% 8 +% 2]
         let i64LocCnt: u32 = stats[0] +% 1
         let hasExtraI32: bool = stats[2] != 0 || stats[3] != 0
-        var fnInfo = Span<u32>(stack: 8)
+        var fnInfo = Span<u32>(stack: 10)
         TpdeWasm32Ext.fillFnInfo(paramCount: paramCount, retKind: fnMeta[f *% 8 +% 3], i64LocCnt: i64LocCnt, hasAlloca: stats[2], f64Mask: fnMeta[f *% 8 +% 6], impCnt: impCnt, &fnInfo)
+        fnInfo[8] = strImpSlot
+        fnInfo[9] = objWords
         TpdeWasm32Ext.putUleb(hasExtraI32 ? 2 : 1, &body, &bPos)
         TpdeWasm32Ext.putUleb(i64LocCnt as u64, &body, &bPos)
         TpdeWasm32Ext.putB(0x7E, &body, &bPos)
@@ -282,34 +285,28 @@ pub struct TpdeWasm32Enc {
         else { for i in 0..instCount { TpdeWasm32Enc.emitOneInst(w0: ir[irOff +% i *% 2], aux: ir[irOff +% i *% 2 +% 1], brDepth: 0, fnInfo, lblToBlk, &body, &bPos) } }
         TpdeWasm32Ext.putB(0x0B, &body, &bPos)
     }
-    private static fun hasIndirectCalls(_ irPool: Span<u64>, _ fnMeta: Span<u32>, fnCount: usize) -> bool
-    spec { effects no_alloc, no_recursion } {
-        for f in 0..fnCount {
-            let off = fnMeta[f *% 8] as usize
-            let cnt = fnMeta[f *% 8 +% 1] as usize
-            for i in 0..cnt { if off +% i *% 2 < irPool.count && (irPool[off +% i *% 2] & 0xFF) == 85 { return true } }
-        }
-        false
-    }
-    /// Emits a typed WebAssembly 1.0 module with optional `env.al_print_*` imports, `Table`/`Element`, `i32`/`f64`/`i64` signatures, and Data Section.
+    /// Emits a typed WebAssembly 1.0 module with optional `env.al_*` imports, `Table`/`Element`, `i32`/`f64`/`i64` signatures, and Data Section.
     pub static fun emitTypedModule(_ irPool: Span<u64>, _ fnMeta: Span<u32>, fnCount: usize, _ namePool: Span<u8>, importMask: u32, _ dataBuf: Span<u8>, dataLen: usize, out: inout Span<u8>) -> usize
     spec { effects no_alloc, no_recursion } {
-        if fnCount == 0 || fnCount > 32 || fnCount *% 8 > fnMeta.count || out.count < 64 { return 0 }
+        if fnCount == 0 || fnCount > 256 || fnCount *% 8 > fnMeta.count || out.count < 64 { return 0 }
         var pos = Span<usize>(stack: 2)
         TpdeWasm32Ext.putAll(0x00, 0x61, 0x73, 0x6D, &out, &pos)
         TpdeWasm32Ext.putAll(0x01, 0x00, 0x00, 0x00, &out, &pos)
-        let hasInd: bool = TpdeWasm32Enc.hasIndirectCalls(irPool, fnMeta, fnCount: fnCount)
+        var modFlags = Span<u32>(stack: 2)
+        TpdeWasm32Wrap.scanModuleFlags(irPool, fnMeta, fnCount: fnCount, &modFlags)
+        let hasInd: bool = modFlags[0] != 0
         let wrapCnt: usize = TpdeWasm32Wrap.emitHeadersWithWraps(importMask: importMask, fnMeta, fnCount: fnCount, namePool, hasTable: hasInd, &out, &pos)
         let impCnt: u32 = TpdeWasm32Ext.importCount(importMask)
-        if hasInd { TpdeWasm32Agg.emitElemSection(impCnt: impCnt, fnCount: fnCount, &out, &pos) }
-        var codeSec = Span<u8>(stack: 32_768)
+        let strSlot: u32 = TpdeWasm32Ext.importSlot(mask: importMask, bit: 4)
+        if hasInd { TpdeWasm32Wrap.emitElemSection(impCnt: impCnt, fnCount: fnCount, &out, &pos) }
+        var codeSec = Span<u8>(stack: 65_536)
         var cPos = Span<usize>(stack: 2)
-        var fnBody = Span<u8>(stack: 12_288)
+        var fnBody = Span<u8>(stack: 16_384)
         var bPos = Span<usize>(stack: 2)
         TpdeWasm32Ext.putUleb((fnCount +% wrapCnt) as u64, &codeSec, &cPos)
         for f in 0..fnCount { bPos[0] = 0
             bPos[1] = 0
-            TpdeWasm32Enc.emitOneFnBody(irPool, fnMeta, f: f, impCnt: impCnt, &fnBody, &bPos)
+            TpdeWasm32Enc.emitOneFnBody(irPool, fnMeta, f: f, impCnt: impCnt, strImpSlot: strSlot, objWords: modFlags[1], &fnBody, &bPos)
             if bPos[1] != 0 { return 0 }
             TpdeWasm32Ext.putUleb(bPos[0] as u64, &codeSec, &cPos)
             TpdeWasm32Ext.putBytes(fnBody, lo: 0, len: bPos[0], &codeSec, &cPos) }
@@ -386,12 +383,15 @@ pub struct TpdeWasm32Enc {
         let flags = ((w0 >> 16) & 0xFFFF) as u32
         let instCnt = (w2 & 0xFFFF_FFFF) as usize
         let isTest: bool = (flags & 2) != 0
-        if (flags & 20) != 0 || instCnt == 0 || st[0] >= 32 || st[2] +% instCnt *% 2 > 4096 { return }
+        if (flags & 20) != 0 || instCnt == 0 { return }
+        if st[0] >= 256 || st[2] +% instCnt *% 2 > 32_768 { st[3] = 1
+            return }
         let i32Info: u32 = TpdeWasm32Wrap.packI32ParamInfo(w0: w0, w3: bin[pos +% 3])
         if (i32Info & 0x1_0000) != 0 { st[3] = 1
             return }
         let l: usize = TpdeWasm32Enc.copyRecName(src, toks, w0: w0, w1: w1, isTest: isTest, &namePool, at: st[1])
-        if l == 0 { return }
+        if l == 0 { st[3] = 1
+            return }
         let rf: u32 = TpdeWasm32Wrap.packRetAndF64Mask(w0: w0, w3: bin[pos +% 3], isTest: isTest)
         let f: usize = st[0]
         fnMeta[f *% 8] = st[2] as u32
@@ -442,7 +442,7 @@ pub struct TpdeWasm32Enc {
         let impCnt: u32 = TpdeWasm32Ext.importCount(impMask)
         let indTy: u32 = TpdeWasm32Agg.findI64ToI64TypeIdx(impCnt: impCnt, fnMeta, fnCount: fnCount)
         var i: usize = 0
-        for i +% 2 <= totalWords limit 4096 {
+        for i +% 2 <= totalWords limit 32_768 {
             let w0: u64 = flatIr[i]
             let aux: u64 = flatIr[i +% 1]
             let op = (w0 & 0xFF) as u32
@@ -460,12 +460,12 @@ pub struct TpdeWasm32Enc {
     pub static fun emitBinStream(_ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>, wCnt: usize, out: inout Span<u8>) -> usize
     spec { effects no_alloc, no_recursion } {
         if wCnt < 7 || wCnt > bin.count { return 0 }
-        var fnMeta = Span<u32>(stack: 256)
-        var recInfo = Span<u32>(stack: 96)
-        var namePool = Span<u8>(stack: 768)
+        var fnMeta = Span<u32>(stack: 2048)
+        var recInfo = Span<u32>(stack: 768)
+        var namePool = Span<u8>(stack: 4096)
         var st = Span<usize>(stack: 4)
         var pos: usize = 0
-        for pos +% 5 <= wCnt limit 256 {
+        for pos +% 5 <= wCnt limit 512 {
             let w0: u64 = bin[pos]
             if (w0 & 0xFFFF) != 0xA1F0 { break }
             let hdrW: usize = ((w0 >> 40) & 0xFF) > 16 ? 6 : 5
@@ -475,8 +475,8 @@ pub struct TpdeWasm32Enc {
             pos = pos +% hdrW +% ((w2 & 0xFFFF_FFFF) as usize) *% 2 +% (((w2 >> 32) as usize +% 1) >> 1)
         }
         if st[0] == 0 { return 0 }
-        var flatIr = Span<u64>(stack: 4096)
-        var dataBuf = Span<u8>(stack: 2048)
+        var flatIr = Span<u64>(stack: 32_768)
+        var dataBuf = Span<u8>(stack: 4096)
         var dataPos = Span<usize>(stack: 1)
         var impMask = Span<u32>(stack: 1)
         for f in 0..st[0] {

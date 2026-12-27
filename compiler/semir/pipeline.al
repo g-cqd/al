@@ -1,14 +1,18 @@
-/// `al` Unified `SemIR` Driver Pipeline.
+/// `al` Unified `SemIR v2` Driver Pipeline (`proven`).
 ///
-/// Orchestrates EVERY formally proven `bootstrap/semir/` pass in one `al` entrypoint
-/// invoked directly by `al_pure` (`check`, `verify`, `audit`, `doc`):
-///   1. `SemAstLower` + `SemAstAudit` (AST `secret`/`untrusted` IFC + CSR call-graph builder)
-///   2. `SemIfcCheck` (4-bit safety qualifier lattice) + `SemOwnCheck` (linear/local/async ownership)
-///   3. `SemEffectCheck` (Kahn-SCC transitive `no_alloc`/`no_recursion`/`unsafe`/`io<Cap>`/`constant_time`)
-///   4. `SemVerifyPass` (sound `storeUnknown`-initialized Tier-0 `AbstractBV` + Tier-1 `Pentagon` + DMP flags)
-///   5. `SemCtDmpAudit` (Apple Silicon M1/M2 DMP `< (1 << 52)` + Blade CT secret load/store audit)
-///   6. `SemLratChecker` (O(|P|) linear-time LRAT UNSAT proof verification)
-///   7. `SemHash` (128-bit declaration signature + body digest) + `SemC11Emit`
+/// Orchestrates EVERY formally proven `compiler/semir/` pass in one `al` entrypoint:
+///   1. `SemAstLower` + `SemAstAudit` (block-parameter SSA lowering + CSR call-graph builder)
+///   2. `SemIrVerifier` (O(N + B + E) structural, dominance, block-param typing & provenance check)
+///   3. `SemIfcCheck` (4-bit safety qualifier lattice) + `SemOwnCheck` (linear/local/async ownership)
+///   4. `SemEffectCheck` (Kahn-SCC transitive `no_alloc`/`no_recursion`/`unsafe`/`io<Cap>`/`constant_time`)
+///   5. `SemVerifyPass` (sound `storeUnknown`-initialized Tier-0 `AbstractBV` + Tier-1 `Pentagon` + DMP flags)
+///   6. `SemCtDmpAudit` (Apple Silicon M1/M2 DMP `< (1 << 52)` + Blade CT secret load/store audit)
+///   7. `SemLratChecker` (O(|P|) linear-time LRAT UNSAT proof verification)
+///   8. `SemHash` (128-bit declaration signature + body digest) + `SemC11Emit`
+///
+/// Performance-critical stack-first arena strategy:
+/// - `nInst <= 128`: zero heap allocations (stack-resident scratch buffers, identical/faster than v1).
+/// - `129..65_535`: dynamic heap-promoted flat SoA arenas with deterministic `defer { deallocate() }` (`0` leaks).
 proven mod compiler.semir.pipeline
 
 use compiler.abi.wire
@@ -23,12 +27,13 @@ use compiler.semir.emit_ct_audit
 use compiler.semir.hash
 use compiler.semir.inst
 use compiler.semir.types
+use compiler.semir.verify_ir
 use compiler.semir.verify_lrat
 use compiler.semir.verify_pass
 use compiler.semir.verify_pentagon
 use compiler.semir.verify_tnum
 
-/// `al` unified `SemIR` checking, verification, incremental hashing, capability audit, and emission pipeline.
+/// `al` unified `SemIR v2` checking, verification, incremental hashing, capability audit, and emission pipeline.
 pub struct SemPipeline {
     /// Verifies a built-in UNSAT tautology through `SemLratChecker` (O(|P|) linear-time LRAT TCB self-check).
     pub static fun verifyLratSelfCheck() -> bool {
@@ -69,33 +74,33 @@ pub struct SemPipeline {
         SemAstAudit.auditBlockIfc(src, tokens, ast, extra, &tbl, retQual: retQual, blk: blk, depth: depth)
     }
 
-    /// Runs `SemIfcCheck`, `SemOwnCheck`, `SemVerifyPass` (sound `storeUnknown` init), `SemCtDmpAudit`,
-    /// 128-bit `SemHash` digest, and proof-guided `SemC11Emit` on lowered `SemIR` `words`.
-    pub static fun runOnWords(
-        words: inout Span<u64>,
-        nInst: usize,
-        retQual: u8,
-        nameHash: u64,
-        statsOut: inout Span<u32>
-    ) -> usize {
-        if nInst == 0 || nInst > 128 {
-            return 0
-        }
+    /// Core scratch-parameterized pipeline runner (`no_alloc`, `no_recursion`, supports `1..65_535` insts).
+    private static fun runOnWordsWithScratch(
+        words: inout Span<u64>, nInst: usize, retQual: u8, nameHash: u64,
+        ownState: inout Span<u8>, absBuf: inout Span<u64>, secBits: inout Span<u64>,
+        c11Out: inout Span<u8>, statsOut: inout Span<u32>
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires words.count <= 2_000_000 && nInst >= 1 && nInst <= 65_535 && nInst <= (words.count >> 1)
+        requires retQual <= 15 && nInst <= ownState.count && (nInst * 4) <= absBuf.count
+        requires ((nInst + 63) >> 6) <= secBits.count && c11Out.count <= 2_000_000
+    } {
         var ifcDiag = Span<u32>(stack: 4)
         let ifcErr: u32 = SemIfcCheck.checkFunction(words, instCount: nInst, retQual: retQual, &ifcDiag)
 
-        var ownState = Span<u8>(stack: 128)
         var ownDiag = Span<u32>(stack: 4)
         let ownErr: u32 = SemOwnCheck.checkFunction(words, instCount: nInst, &ownState, &ownDiag)
 
-        var absBuf = Span<u64>(stack: 512)
         var penLt = Span<u64>(stack: 64)
         var penLe = Span<u64>(stack: 64)
         for s in 0..nInst {
             SemTnum.storeUnknown(&absBuf, at: s)
         }
         SemPentagon.clear(&penLt, &penLe)
-        let promoted: u32 = SemVerifyPass.runPass(&words, instCount: nInst, &absBuf, penLt, penLe)
+        let promoted: u32 = SemVerifyPass.runPassWithSecBits(
+            &words, instCount: nInst, isConstantTimeFn: false, &secBits, &absBuf, penLt, penLe
+        )
 
         var dCodes = Span<u32>(stack: 16)
         var dInsts = Span<u32>(stack: 16)
@@ -107,7 +112,6 @@ pub struct SemPipeline {
         SemHash.hashSignature(nameHash: nameHash, returnType: SemType.typeU64, paramTys, paramCount: 0, effectMask: 0, &sigDig)
         SemHash.hashBody(sigDig, words, startInst: 0, instCount: nInst, &bodyDig)
 
-        var c11Out = Span<u8>(stack: 1024)
         var c11Cur = Span<u32>(stack: 1)
         c11Cur[0] = 0
         let c11Checks: usize = SemC11Emit.emitFunction(words, instCount: nInst, &c11Out, &c11Cur)
@@ -121,6 +125,110 @@ pub struct SemPipeline {
             statsOut[4] = statsOut[4] ^ ((bodyDig[0] & 0xFFFF_FFFF) as u32)
         }
         totalErrs
+    }
+
+    /// Runs `SemIfcCheck`, `SemOwnCheck`, `SemVerifyPass` (sound `storeUnknown` init), `SemCtDmpAudit`,
+    /// 128-bit `SemHash` digest, and proof-guided `SemC11Emit` on lowered `SemIR v2` `words` (`1..65_535` insts).
+    /// Zero heap allocations on small functions (`<= 32` tiny stack slab, `<= 128` medium stack slab);
+    /// clean `defer`-freed dynamic arenas for `129..65_535` insts.
+    pub static fun runOnWords(
+        words: inout Span<u64>,
+        nInst: usize,
+        retQual: u8,
+        nameHash: u64,
+        statsOut: inout Span<u32>
+    ) -> usize {
+        if nInst == 0 || nInst > 65_535 || nInst > (words.count >> 1) || words.count > 2_000_000 || retQual > 15 {
+            return 0
+        }
+        if nInst <= 32 {
+            var ownState = Span<u8>(stack: 32)
+            var absBuf = Span<u64>(stack: 128)
+            var secBits = Span<u64>(stack: 1)
+            var c11Out = Span<u8>(stack: 512)
+            return SemPipeline.runOnWordsWithScratch(
+                &words, nInst: nInst, retQual: retQual, nameHash: nameHash,
+                &ownState, &absBuf, &secBits, &c11Out, &statsOut
+            )
+        }
+        if nInst <= 128 {
+            var ownState = Span<u8>(stack: 128)
+            var absBuf = Span<u64>(stack: 512)
+            var secBits = Span<u64>(stack: 2)
+            var c11Out = Span<u8>(stack: 1024)
+            return SemPipeline.runOnWordsWithScratch(
+                &words, nInst: nInst, retQual: retQual, nameHash: nameHash,
+                &ownState, &absBuf, &secBits, &c11Out, &statsOut
+            )
+        }
+        let bitWords: usize = (nInst + 63) >> 6
+        let rawC11Cap: usize = nInst * 32
+        let c11Cap: usize = rawC11Cap <= 1_048_576 ? rawC11Cap : 1_048_576
+        var ownState = Span<u8>.allocate(count: nInst)
+        defer { ownState.deallocate() }
+        var absBuf = Span<u64>.allocate(count: nInst * 4)
+        defer { absBuf.deallocate() }
+        var secBits = Span<u64>.allocate(count: bitWords)
+        defer { secBits.deallocate() }
+        var c11Out = Span<u8>.allocate(count: c11Cap)
+        defer { c11Out.deallocate() }
+        SemPipeline.runOnWordsWithScratch(
+            &words, nInst: nInst, retQual: retQual, nameHash: nameHash,
+            &ownState, &absBuf, &secBits, &c11Out, &statsOut
+        )
+    }
+
+    private static fun verifyIrDynamic(
+        _ words: Span<u64>, nInst: usize, _ blocks: Span<u64>, blockCount: usize,
+        _ edgeArgs: Span<u32>, irDiagOut: inout Span<u32>
+    ) -> u32 {
+        var emptyProvBuf = Span<u32>(stack: 1)
+        let emptyProv: Span<u32> = emptyProvBuf[0..0]
+        if nInst <= 1024 && blockCount <= 128 {
+            return SemIrVerifier.verifyFunction(
+                words, nInst: nInst, blocks, blockCount: blockCount, edgeArgs, emptyProv, &irDiagOut
+            )
+        }
+        var instBlock = Span<u32>.allocate(count: nInst)
+        defer { instBlock.deallocate() }
+        var paramCounts = Span<u32>.allocate(count: blockCount)
+        defer { paramCounts.deallocate() }
+        var idom = Span<u32>.allocate(count: blockCount)
+        defer { idom.deallocate() }
+        SemIrVerifier.verifyWithScratch(
+            words, nInst: nInst, blocks, blockCount: blockCount, edgeArgs, emptyProv,
+            &instBlock, &paramCounts, &idom, &irDiagOut
+        )
+    }
+
+    private static fun isValidV2Bounds(
+        wordsCount: usize, nInst: usize, blocksCount: usize, blockCount: usize, diagCount: usize
+    ) -> bool
+    spec { effects no_alloc, no_recursion } {
+        nInst > 0 && nInst <= 65_535 && wordsCount <= 2_000_000 && nInst <= (wordsCount >> 1)
+            && blockCount > 0 && blockCount <= 4_096 && blockCount <= blocksCount && diagCount >= 2
+    }
+
+    /// Runs O(N + B + E) `SemIrVerifier` (with stack-first / dynamic-arena promotion) followed by `runOnWords`.
+    /// Returns total error count (`irErr != 0` adds `1` and short-circuits before optimization/emission).
+    pub static fun runOnWordsV2(
+        words: inout Span<u64>, nInst: usize,
+        _ blocks: Span<u64>, blockCount: usize, _ edgeArgs: Span<u32>,
+        retQual: u8, nameHash: u64, statsOut: inout Span<u32>, irDiagOut: inout Span<u32>
+    ) -> usize {
+        if !SemPipeline.isValidV2Bounds(
+            wordsCount: words.count, nInst: nInst, blocksCount: blocks.count, blockCount: blockCount, diagCount: irDiagOut.count
+        ) {
+            return 1
+        }
+        let irErr: u32 = SemPipeline.verifyIrDynamic(
+            words, nInst: nInst, blocks, blockCount: blockCount, edgeArgs, &irDiagOut
+        )
+        if irErr != 0 {
+            if statsOut.count >= 1 { statsOut[0] +%= 1 }
+            return 1
+        }
+        SemPipeline.runOnWords(&words, nInst: nInst, retQual: retQual, nameHash: nameHash, &statsOut)
     }
 
     /// Builds a CSR call graph across `fnNodes[0..fnCount]` and runs transitive Kahn-SCC `SemEffectCheck`.
@@ -164,7 +272,6 @@ pub struct SemPipeline {
         )
     }
 
-    /// Builds a CSR call graph across `fnNodes[0..fnCount]` and runs transitive Kahn-SCC `SemEffectCheck`.
     pub static fun auditModuleCallGraphEffects(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
         _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize
@@ -173,7 +280,6 @@ pub struct SemPipeline {
         SemPipeline.auditModuleCallGraphEffectsDiag(src, tokens, ast, fnNodes, fnOwnerToks, fnCount: fnCount, &diag)
     }
 
-    /// Audits module-level transitive effects (`no_alloc`, `no_recursion`, `unsafe`, `io<Cap>`, `constant_time`).
     pub static fun auditModuleEffects(
         fnCount: usize,
         _ rowPtr: Span<u32>,
@@ -195,7 +301,6 @@ pub struct SemPipeline {
         )
     }
 
-    /// Scans `src` for capability-sensitive tokens (`native`, `UnsafeRawBuffer`, `HeapBuf`, `pub` decls) for `al_pure audit`/`doc`.
     static fun isRawBufferToken(_ src: Span<u8>, _ t: u64) -> bool {
         AstArena.tokenIsLongWord(src, t, 0x6152656661736E55, 0x72656666754277, len: 15)
     }

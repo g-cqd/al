@@ -249,6 +249,7 @@ pub struct AstModMembers {
             || AstArena.tokenMatches(src, tok, b"wasm_simd") || AstArena.tokenMatches(src, tok, b"simd")
             || AstArena.tokenMatches(src, tok, b"arm64") || AstArena.tokenMatches(src, tok, b"x86_64")
             || AstArena.tokenMatches(src, tok, b"x86") || AstArena.tokenMatches(src, tok, b"riscv64")
+            || AstArena.tokenMatches(src, tok, b"sme")
     }
 
     /// Validates a predicate inside `target(...)`: ISA/arch (`scalar|neon|avx2|avx512|wasm_simd|simd|arm64|x86_64|x86|riscv64|rvv|wasm32`),

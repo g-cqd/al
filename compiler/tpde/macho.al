@@ -3,7 +3,8 @@
 ///
 /// Emits deterministic, linkable ARM64 Mach-O `.o` and ELF64 `.o` files directly from `TpdeArm64Enc`
 /// machine code without touching `libLLVM`. Zero `al.std.*` imports (`W0207`-clean), zero heap allocations
-/// (`proven mod`, `no_alloc`, `no_recursion`).
+/// (`proven mod`, `no_alloc`, `no_recursion`). Header magic, CPU type/subtype, 8-byte alignment, and
+/// section-size invariants are RUP-certified (`t926`).
 proven mod compiler.tpde.macho
 
 /// Zero-allocation relocatable Mach-O 64-bit & ELF64 object emitter for `compiler/tpde/`.
@@ -11,6 +12,92 @@ pub struct TpdeObj {
     pub static var archArm64: u8 spec { effects no_alloc, no_recursion } { 0 }
     pub static var archX64: u8 spec { effects no_alloc, no_recursion } { 1 }
     pub static var archRiscv64: u8 spec { effects no_alloc, no_recursion } { 2 }
+
+    /// Canonical Mach-O 64-bit little-endian magic (`MH_MAGIC_64 = 0xFEED_FACF`).
+    pub static fun machoMagic64() -> u32
+    spec { effects no_alloc, no_recursion; ensures result == 0xFEED_FACF } { 0xFEED_FACF }
+
+    /// Canonical Mach-O ARM64 CPU type (`CPU_TYPE_ARM64 = 0x0100_000C`).
+    pub static fun machoCpuTypeArm64() -> u32
+    spec { effects no_alloc, no_recursion; ensures result == 0x0100_000C } { 0x0100_000C }
+
+    /// Canonical Mach-O ARM64 CPU subtype (`CPU_SUBTYPE_ARM64_ALL = 0`).
+    pub static fun machoCpuSubtypeArm64() -> u32
+    spec { effects no_alloc, no_recursion; ensures result == 0 } { 0 }
+
+    /// Exact Mach-O 64-bit header size (`32` B, 8-byte aligned).
+    pub static fun machoHeaderSize() -> usize
+    spec { effects no_alloc, no_recursion; ensures result == 32 && (result & 7) == 0 } { 32 }
+
+    /// Exact Mach-O load-commands payload size (`LC_SEGMENT_64` 152 B + `LC_SYMTAB` 24 B = `176` B, 8-byte aligned).
+    pub static fun machoLoadCmdsSize() -> usize
+    spec { effects no_alloc, no_recursion; ensures result == 176 && (result & 7) == 0 } { 176 }
+
+    /// Exact Mach-O `__TEXT,__text` file offset (`32 + 176 = 208` B, 8-byte aligned).
+    pub static fun machoCodeOffset() -> usize
+    spec { effects no_alloc, no_recursion; ensures result == 208 && (result & 7) == 0 } { 208 }
+
+    /// Rounds `n` up to an 8-byte boundary (`(result & 7) == 0`, `n <= result <= n + 7`).
+    pub static fun align8(_ n: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires n <= 100_000_000
+        ensures result <= 100_000_000
+    } {
+        ((n +% 7) / 8) *% 8
+    }
+
+    /// Computes the 8-byte aligned symbol table file offset for an ARM64 Mach-O object of `wordCount` words.
+    pub static fun machoSymOffset(wordCount: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires wordCount <= 1_000_000
+        ensures result >= 208 && result <= 4_000_216
+    } {
+        let endCode: usize = 208 +% (wordCount *% 4)
+        ((endCode +% 7) / 8) *% 8
+    }
+
+    /// Computes total 8-byte aligned byte length of an ARM64 Mach-O `MH_OBJECT` (`>= 240` B).
+    pub static fun machoTotalSize(wordCount: usize, symNameLen: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires wordCount >= 1 && wordCount <= 1_000_000 && symNameLen >= 1 && symNameLen <= 120
+        ensures result >= 240 && result <= 4_000_360
+    } {
+        let symOff: usize = ((208 +% (wordCount *% 4) +% 7) / 8) *% 8
+        let strEnd: usize = symOff +% 18 +% symNameLen
+        ((strEnd +% 7) / 8) *% 8
+    }
+
+    /// Exact ELF64 header size (`64` B, 8-byte aligned).
+    pub static fun elfHeaderSize() -> usize
+    spec { effects no_alloc, no_recursion; ensures result == 64 && (result & 7) == 0 } { 64 }
+
+    /// Maps `TpdeObj.arch*` to ELF64 `e_machine` (`EM_AARCH64=183`, `EM_X86_64=62`, `EM_RISCV=243`).
+    pub static fun elfMachineFor(arch: u8) -> u16
+    spec {
+        effects no_alloc, no_recursion
+        ensures result >= 62 && result <= 243
+    } {
+        switch arch {
+            case 1 { 62 }
+            case 2 { 243 }
+            default { 183 }
+        }
+    }
+
+    /// Computes total 8-byte aligned byte length of an ELF64 `ET_REL` object (`>= 288` B).
+    pub static fun elfTotalSize(byteCount: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires byteCount >= 1 && byteCount <= 4_000_000
+        ensures result >= 288 && result <= 4_000_304
+    } {
+        let shStrOff: usize = ((64 +% byteCount +% 7) / 8) *% 8
+        let shOff: usize = ((shStrOff +% 24 +% 7) / 8) *% 8
+        shOff +% 192
+    }
 
     private static fun putU16(out: inout Span<u8>, at pos: usize, _ v: u16)
     spec { effects no_alloc, no_recursion; requires pos +% 2 <= out.count } {
@@ -47,18 +134,18 @@ pub struct TpdeObj {
     private static fun putMachoHeaderAndSeg(out: inout Span<u8>, codeLen: usize, symOff: usize, strOff: usize, strSize: usize)
     spec { effects no_alloc, no_recursion; requires out.count >= 240 } {
         // mach_header_64 (32 B): MH_MAGIC_64, CPU_TYPE_ARM64, MH_OBJECT, 2 load cmds (152 + 24 = 176 B)
-        TpdeObj.putU32(&out, at: 0, 0xFEED_FACF)
-        TpdeObj.putU32(&out, at: 4, 0x0100_000C)
-        TpdeObj.putU32(&out, at: 8, 0)
+        TpdeObj.putU32(&out, at: 0, TpdeObj.machoMagic64())
+        TpdeObj.putU32(&out, at: 4, TpdeObj.machoCpuTypeArm64())
+        TpdeObj.putU32(&out, at: 8, TpdeObj.machoCpuSubtypeArm64())
         TpdeObj.putU32(&out, at: 12, 1)
         TpdeObj.putU32(&out, at: 16, 2)
-        TpdeObj.putU32(&out, at: 20, 176)
+        TpdeObj.putU32(&out, at: 20, TpdeObj.machoLoadCmdsSize() as u32)
         TpdeObj.putU32(&out, at: 24, 0x0000_2000) // MH_SUBSECTIONS_VIA_SYMBOLS
         // LC_SEGMENT_64 (72 B) + 1 section_64 (80 B) = 152 B at offset 32
         TpdeObj.putU32(&out, at: 32, 0x19)
         TpdeObj.putU32(&out, at: 36, 152)
         TpdeObj.putU64(&out, at: 64, codeLen as u64) // vmsize
-        TpdeObj.putU64(&out, at: 72, 208)            // fileoff = 32 + 176
+        TpdeObj.putU64(&out, at: 72, TpdeObj.machoCodeOffset() as u64)
         TpdeObj.putU64(&out, at: 80, codeLen as u64) // filesize
         TpdeObj.putU32(&out, at: 88, 7)
         TpdeObj.putU32(&out, at: 92, 7)
@@ -67,7 +154,7 @@ pub struct TpdeObj {
         TpdeObj.copyBytes(&out, at: 104, b"__text")
         TpdeObj.copyBytes(&out, at: 120, b"__TEXT")
         TpdeObj.putU64(&out, at: 144, codeLen as u64)
-        TpdeObj.putU32(&out, at: 152, 208)
+        TpdeObj.putU32(&out, at: 152, TpdeObj.machoCodeOffset() as u32)
         TpdeObj.putU32(&out, at: 156, 2)             // align = 2^2 = 4
         TpdeObj.putU32(&out, at: 168, 0x8000_0400)   // S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS
         // LC_SYMTAB (24 B) at offset 184
@@ -84,8 +171,12 @@ pub struct TpdeObj {
     pub static fun writeMachoArm64Object(
         _ symName: Span<u8>, _ words: Span<u32>, wordCount: usize, out: inout Span<u8>
     ) -> usize
-    spec { effects no_alloc, no_recursion; requires wordCount <= words.count } {
-        if wordCount == 0 || symName.count == 0 || symName.count > 120 { return 0 }
+    spec {
+        effects no_alloc, no_recursion
+        requires wordCount <= words.count
+        ensures result == 0 || (result <= out.count && result >= 240 && (result & 7) == 0)
+    } {
+        if wordCount == 0 || wordCount > 1_000_000 || symName.count == 0 || symName.count > 120 { return 0 }
         let codeLen: usize = wordCount *% 4
         let symOff: usize = (208 +% codeLen +% 7) & (~(7 as usize))
         let strOff: usize = symOff +% 16
@@ -114,11 +205,6 @@ pub struct TpdeObj {
         TpdeObj.putU64(&out, at: off +% 48, shAlign)
     }
 
-    private static fun elfMachineFor(arch: u8) -> u16
-    spec { effects no_alloc, no_recursion } {
-        arch == TpdeObj.archX64 ? 62 : (arch == TpdeObj.archRiscv64 ? 243 : 183)
-    }
-
     private static fun putElfHeaderAndShdrs(arch: u8, codeLen: usize, shStrOff: usize, shOff: usize, out: inout Span<u8>)
     spec { effects no_alloc, no_recursion; requires shOff +% 192 <= out.count } {
         out[0] = 0x7F
@@ -133,7 +219,7 @@ pub struct TpdeObj {
         TpdeObj.putU32(&out, at: 20, 1)
         TpdeObj.putU64(&out, at: 40, shOff as u64)
         TpdeObj.putU32(&out, at: 48, arch == TpdeObj.archRiscv64 ? 4 : 0) // EF_RISCV_FLOAT_ABI_DOUBLE
-        TpdeObj.putU16(&out, at: 52, 64)
+        TpdeObj.putU16(&out, at: 52, TpdeObj.elfHeaderSize() as u16)
         TpdeObj.putU16(&out, at: 58, 64)
         TpdeObj.putU16(&out, at: 60, 3)
         TpdeObj.putU16(&out, at: 62, 2)
@@ -146,8 +232,12 @@ pub struct TpdeObj {
 
     /// Writes a minimal valid ELF64 `ET_REL` object from variable-length `codeBytes[0..byteCount)` (`EM_X86_64=62`, `EM_AARCH64=183`, `EM_RISCV=243`).
     pub static fun writeElf64Bytes(arch: u8, _ codeBytes: Span<u8>, byteCount: usize, out: inout Span<u8>) -> usize
-    spec { effects no_alloc, no_recursion; requires byteCount <= codeBytes.count } {
-        if byteCount == 0 { return 0 }
+    spec {
+        effects no_alloc, no_recursion
+        requires byteCount <= codeBytes.count
+        ensures result == 0 || (result <= out.count && (result & 7) == 0)
+    } {
+        if byteCount == 0 || byteCount > 4_000_000 { return 0 }
         let shStrOff: usize = (64 +% byteCount +% 7) & (~(7 as usize))
         let shOff: usize = (shStrOff +% 24 +% 7) & (~(7 as usize))
         let total: usize = shOff +% 192
@@ -160,8 +250,12 @@ pub struct TpdeObj {
 
     /// Writes a minimal valid ELF64 `ET_REL` object for ARM64 (`183`), x86-64 (`62`), or RISC-V 64 (`243`) from 32-bit words.
     pub static fun writeElf64Object(arch: u8, _ words: Span<u32>, wordCount: usize, out: inout Span<u8>) -> usize
-    spec { effects no_alloc, no_recursion; requires wordCount <= words.count } {
-        if wordCount == 0 { return 0 }
+    spec {
+        effects no_alloc, no_recursion
+        requires wordCount <= words.count
+        ensures result == 0 || (result <= out.count && (result & 7) == 0)
+    } {
+        if wordCount == 0 || wordCount > 1_000_000 { return 0 }
         let codeLen: usize = wordCount *% 4
         let shStrOff: usize = (64 +% codeLen +% 7) & (~(7 as usize))
         let shOff: usize = (shStrOff +% 24 +% 7) & (~(7 as usize))

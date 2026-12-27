@@ -293,12 +293,14 @@ pub struct SemProofFacts {
         slots[base + 3] = nMask
     }
 
-    /// Returns `true` iff `arg0` of opcode `op` is an SSA instruction ID (false for `opConst`, `opParam`, `opStoreField`, `opBranch`).
+    /// Returns `true` iff `arg0` of opcode `op` is an SSA instruction ID.
+    /// False for constants, params, block params, field-key stores, branches, stack-slot sizes, traps, and DIT markers.
     pub static fun arg0IsSsa(_ op: u8) -> bool
     spec {
         effects no_alloc, no_recursion
     } {
-        op != 1 && op != 2 && op != 10 && op != 14
+        op != 1 && op != 2 && op != 10 && op != 14 && op != 18
+            && op != 25 && op != 39 && op != 40 && op != 46 && op != 52
     }
 
     /// Returns `true` iff `arg1` of opcode `op` is an SSA instruction ID.
@@ -306,24 +308,25 @@ pub struct SemProofFacts {
     spec {
         effects no_alloc, no_recursion
     } {
-        op == 3 || op == 4 || op == 5 || op == 6 || op == 7 || op == 8
-            || op == 10 || op == 21 || op == 22 || op == 23
+        (op >= 3 && op <= 8) || op == 10 || (op >= 21 && op <= 23)
+            || (op >= 27 && op <= 37) || (op >= 41 && op <= 45)
+            || op == 48 || op == 50 || op == 51
     }
 
-    /// Reads bit `idx` (`0..<1024`) from a 16-word stack bitset.
+    /// Reads bit `idx` (`0..<65_536`) from a flat `u64` bitset span (`(idx >> 6) < bits.count`).
     pub static fun bitTest(_ bits: Span<u64>, at idx: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires bits.count >= 16 && idx < 1024
+        requires idx < 65_536 && (idx >> 6) < bits.count
     } {
         ((bits[idx >> 6] >> ((idx & 63) as u64)) & 1) != 0
     }
 
-    /// Sets bit `idx` (`0..<1024`) in a 16-word stack bitset.
+    /// Sets bit `idx` (`0..<65_536`) in a flat `u64` bitset span (`(idx >> 6) < bits.count`).
     pub static fun bitSet(bits: inout Span<u64>, at idx: usize)
     spec {
         effects no_alloc, no_recursion
-        requires bits.count >= 16 && idx < 1024
+        requires idx < 65_536 && (idx >> 6) < bits.count
     } {
         let w: usize = idx >> 6
         bits[w] = bits[w] | ((1 as u64) << ((idx & 63) as u64))

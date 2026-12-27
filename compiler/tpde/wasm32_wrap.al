@@ -151,7 +151,7 @@ pub struct TpdeWasm32Wrap {
         }
         var wCnt: usize = 0
         for f in 0..fnCount {
-            if (fnMeta[f *% 8 +% 7] & 0xFF) == 0 || fnCount +% wCnt >= 32 || npEnd +% 7 > npAll.count { continue }
+            if (fnMeta[f *% 8 +% 7] & 0xFF) == 0 || fnCount +% wCnt >= 256 || npEnd +% 7 > npAll.count { continue }
             let w: usize = fnCount +% wCnt
             for k in 0..8 { metaAll[w *% 8 +% k] = fnMeta[f *% 8 +% k] }
             metaAll[f *% 8 +% 4] = npEnd as u32
@@ -163,22 +163,165 @@ pub struct TpdeWasm32Wrap {
         wCnt
     }
 
+    /// Computes the number of WebAssembly function imports active in `mask` (bits `0..5`).
+    pub static fun importCount(_ mask: u32) -> u32 spec { effects no_alloc, no_recursion } { (mask & 1) +% ((mask >> 1) & 1) +% ((mask >> 2) & 1) +% ((mask >> 3) & 1) +% ((mask >> 4) & 1) +% ((mask >> 5) & 1) }
+
+    /// Returns the 0-based import index for `bit` (`1, 2, 4, 8, 16, 32`) inside `mask`.
+    pub static fun importSlot(mask: u32, bit: u32) -> u32 spec { effects no_alloc, no_recursion } {
+        var slot: u32 = 0
+        var b: u32 = 1
+        for _ in 0..6 {
+            if b == bit { return slot }
+            if (mask & b) != 0 { slot +%= 1 }
+            b = b << 1
+        }
+        slot
+    }
+
+    /// Emits Type section entries for all active `env.al_*` imports (`al_print_{i64,f64,str,f64_fixed}`, `al_{alloc,free}`).
+    pub static fun emitImportTypeEntries(importMask: u32, sec: inout Span<u8>, sPos: inout Span<usize>) spec { effects no_alloc, no_recursion; requires sPos.count >= 2 } {
+        if (importMask & 1) != 0 { TpdeWasm32Ext.putAll(0x60, 1, 0x7E, 0, &sec, &sPos) }
+        if (importMask & 2) != 0 { TpdeWasm32Ext.putAll(0x60, 1, 0x7C, 0, &sec, &sPos) }
+        if (importMask & 4) != 0 { TpdeWasm32Ext.putAll(0x60, 2, 0x7F, 0x7F, &sec, &sPos)
+            TpdeWasm32Ext.putB(0, &sec, &sPos) }
+        if (importMask & 8) != 0 { TpdeWasm32Ext.putAll(0x60, 2, 0x7C, 0x7F, &sec, &sPos)
+            TpdeWasm32Ext.putB(0, &sec, &sPos) }
+        if (importMask & 16) != 0 { TpdeWasm32Ext.putAll(0x60, 1, 0x7E, 1, &sec, &sPos)
+            TpdeWasm32Ext.putB(0x7E, &sec, &sPos) }
+        if (importMask & 32) != 0 { TpdeWasm32Ext.putAll(0x60, 1, 0x7E, 0, &sec, &sPos) }
+    }
+
+    private static fun emitOneImport(_ name: Span<u8>, tyIdx: u64, sec: inout Span<u8>, sPos: inout Span<usize>) spec { effects no_alloc, no_recursion; requires sPos.count >= 2 } {
+        TpdeWasm32Ext.putUleb(3, &sec, &sPos)
+        TpdeWasm32Ext.putBytes(b"env", lo: 0, len: 3, &sec, &sPos)
+        TpdeWasm32Ext.putUleb(name.count as u64, &sec, &sPos)
+        TpdeWasm32Ext.putBytes(name, lo: 0, len: name.count, &sec, &sPos)
+        TpdeWasm32Ext.putOpUleb(0x00, tyIdx, &sec, &sPos)
+    }
+
+    /// Emits Import Section (`id = 2`) for active `env.al_*` imports (zero imports emitted when `importMask == 0`).
+    pub static fun emitImportSec(importMask: u32, sec: inout Span<u8>, sPos: inout Span<usize>, out: inout Span<u8>, pos: inout Span<usize>) spec { effects no_alloc, no_recursion; requires sPos.count >= 2 && pos.count >= 2 } {
+        if importMask == 0 { return }
+        TpdeWasm32Ext.putUleb(TpdeWasm32Wrap.importCount(importMask) as u64, &sec, &sPos)
+        var tIdx: u64 = 0
+        if (importMask & 1) != 0 { TpdeWasm32Wrap.emitOneImport(b"al_print_i64", tyIdx: tIdx, &sec, &sPos)
+            tIdx +%= 1 }
+        if (importMask & 2) != 0 { TpdeWasm32Wrap.emitOneImport(b"al_print_f64", tyIdx: tIdx, &sec, &sPos)
+            tIdx +%= 1 }
+        if (importMask & 4) != 0 { TpdeWasm32Wrap.emitOneImport(b"al_print_str", tyIdx: tIdx, &sec, &sPos)
+            tIdx +%= 1 }
+        if (importMask & 8) != 0 { TpdeWasm32Wrap.emitOneImport(b"al_print_f64_fixed", tyIdx: tIdx, &sec, &sPos)
+            tIdx +%= 1 }
+        if (importMask & 16) != 0 { TpdeWasm32Wrap.emitOneImport(b"al_alloc", tyIdx: tIdx, &sec, &sPos)
+            tIdx +%= 1 }
+        if (importMask & 32) != 0 { TpdeWasm32Wrap.emitOneImport(b"al_free", tyIdx: tIdx, &sec, &sPos) }
+        TpdeWasm32Ext.emitSection(id: 2, sec, &sPos, &out, &pos)
+    }
+
+    /// Scans `irPool` for indirect calls (`op == 85`) and maximum object word count across `objectSet`/`objectGet` (uncapped!).
+    pub static fun scanModuleFlags(_ irPool: Span<u64>, _ fnMeta: Span<u32>, fnCount: usize, outFlags: inout Span<u32>) spec { effects no_alloc, no_recursion; requires outFlags.count >= 2 } {
+        outFlags[0] = 0
+        outFlags[1] = 8
+        for f in 0..fnCount {
+            let off = fnMeta[f *% 8] as usize
+            let cnt = fnMeta[f *% 8 +% 1] as usize
+            for i in 0..cnt {
+                if off +% i *% 2 +% 1 >= irPool.count { break }
+                let w0: u64 = irPool[off +% i *% 2]
+                let op = (w0 & 0xFF) as u32
+                if op == 85 { outFlags[0] = 1 }
+                else if op == 42 {
+                    let w: u64 = irPool[off +% i *% 2 +% 1] +% 1
+                    if w > (outFlags[1] as u64) { outFlags[1] = w as u32 }
+                } else if op == 43 {
+                    let w2: u32 = (((w0 >> 48) & 0xFFFF) as u32) +% 1
+                    if w2 > outFlags[1] { outFlags[1] = w2 }
+                }
+            }
+        }
+    }
+
+    /// Emits `Element` (`id = 9`) section populating table slots `0..fnCount` with `impCnt + f` (uncapped, exact LEB128 sizing).
+    pub static fun emitElemSection(impCnt: u32, fnCount: usize, out: inout Span<u8>, pos: inout Span<usize>) spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
+        var hdr = Span<u8>(stack: 16)
+        var hPos = Span<usize>(stack: 2)
+        TpdeWasm32Ext.putAll(1, 0, 0x41, 0, &hdr, &hPos)
+        TpdeWasm32Ext.putB(0x0B, &hdr, &hPos)
+        TpdeWasm32Ext.putUleb(fnCount as u64, &hdr, &hPos)
+        var bodyBytes: usize = hPos[0]
+        var scratch = Span<u8>(stack: 10)
+        var sPos = Span<usize>(stack: 2)
+        for f in 0..fnCount {
+            sPos[0] = 0
+            sPos[1] = 0
+            TpdeWasm32Ext.putUleb((impCnt as usize +% f) as u64, &scratch, &sPos)
+            bodyBytes +%= sPos[0]
+        }
+        TpdeWasm32Ext.putOpUleb(9, bodyBytes as u64, &out, &pos)
+        TpdeWasm32Ext.putBytes(hdr, lo: 0, len: hPos[0], &out, &pos)
+        for f in 0..fnCount { TpdeWasm32Ext.putUleb((impCnt as usize +% f) as u64, &out, &pos) }
+    }
+
+    private static fun tryRewriteMathBits(_ src: Span<u8>, _ toks: Span<u64>, a0: u32, nt: u32, w0: u64, outPair: inout Span<u64>) -> i32
+    spec { effects no_alloc, no_recursion; requires outPair.count >= 2 } {
+        if TpdeWasm32Ext.tokEq(src, toks, tok: nt, b"f64ToBits") || TpdeWasm32Ext.tokEq(src, toks, tok: nt, b"bitsToF64") {
+            outPair[0] = 68 | (5 << 8) | (w0 & 0xFFFF_0000) | ((a0 as u64) << 32)
+            outPair[1] = 0
+            return 1
+        }
+        if TpdeWasm32Ext.tokEq(src, toks, tok: nt, b"f32ToBits") || TpdeWasm32Ext.tokEq(src, toks, tok: nt, b"bitsToF32") {
+            outPair[0] = 68 | (4 << 8) | (w0 & 0xFFFF_0000) | ((a0 as u64) << 32)
+            outPair[1] = 0
+            return 1
+        }
+        0
+    }
+
+    /// Rewrites `UnsafeRawBuffer.{alloc,free}` / `HeapBuf.{allocate,deallocate}` and `Math.{f64ToBits,bitsToF64,f32ToBits,bitsToF32}`.
+    pub static fun tryRewriteAllocOrBits(_ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>, _ cInfo: Span<u32>, w0: u64, impMask: inout Span<u32>, outPair: inout Span<u64>) -> i32
+    spec { effects no_alloc, no_recursion; requires cInfo.count >= 5 && impMask.count >= 1 && outPair.count >= 2 } {
+        if cInfo[4] != 1 { return 0 }
+        let a0: u32 = TpdeWasm32Ext.readCp(bin, cpW: cInfo[0] as usize, idx: (cInfo[1] as usize) +% 3)
+        let nt: u32 = cInfo[3]
+        if TpdeWasm32Ext.tokEq(src, toks, tok: cInfo[2], b"Math") { return TpdeWasm32Wrap.tryRewriteMathBits(src, toks, a0: a0, nt: nt, w0: w0, &outPair) }
+        if !TpdeWasm32Ext.tokEq(src, toks, tok: cInfo[2], b"UnsafeRawBuffer") && !TpdeWasm32Ext.tokEq(src, toks, tok: cInfo[2], b"HeapBuf") { return 0 }
+        if TpdeWasm32Ext.tokEq(src, toks, tok: nt, b"alloc") || TpdeWasm32Ext.tokEq(src, toks, tok: nt, b"allocate") {
+            impMask[0] = impMask[0] | 16
+            outPair[0] = 34 | (w0 & 0xFFFF_FF00) | ((a0 as u64) << 32)
+            outPair[1] = 0x5000_0000_0001_0010
+            return 1
+        }
+        if TpdeWasm32Ext.tokEq(src, toks, tok: nt, b"free") || TpdeWasm32Ext.tokEq(src, toks, tok: nt, b"deallocate") {
+            impMask[0] = impMask[0] | 32
+            outPair[0] = 34 | ((a0 as u64) << 32)
+            outPair[1] = 0x4000_0000_0001_0020
+            return 1
+        }
+        0
+    }
+
     /// Emits headers (`emitTypedHeaderSections` + optional `Table` + optional `i32` wrapper patching), returning wrapper count.
     pub static fun emitHeadersWithWraps(
         importMask: u32, _ fnMeta: Span<u32>, fnCount: usize, _ namePool: Span<u8>, hasTable: bool,
         out: inout Span<u8>, pos: inout Span<usize>
     ) -> usize
     spec { effects no_alloc, no_recursion; requires pos.count >= 2 } {
-        var metaAll = Span<u32>(stack: 256)
-        var npAll = Span<u8>(stack: 768)
+        var metaAll = Span<u32>(stack: 2048)
+        var npAll = Span<u8>(stack: 4096)
         let wrapCnt: usize = TpdeWasm32Wrap.buildWrappedMeta(fnMeta, fnCount: fnCount, namePool, &metaAll, &npAll)
-        let impCnt: u32 = TpdeWasm32Ext.importCount(importMask)
-        if wrapCnt == 0 {
-            TpdeWasm32Ext.emitTypedHeaderSections(importMask: importMask, fnMeta, fnCount: fnCount, namePool, hasTable: hasTable, &out, &pos)
-        } else {
-            TpdeWasm32Ext.emitTypedHeaderSections(importMask: importMask, metaAll, fnCount: fnCount +% wrapCnt, npAll, hasTable: hasTable, &out, &pos)
-            TpdeWasm32Wrap.patchWrapperTypeParams(&out, impCnt: impCnt, fnMeta, fnCount: fnCount)
-        }
+        let impCnt: u32 = TpdeWasm32Wrap.importCount(importMask)
+        var sec = Span<u8>(stack: 8192)
+        var sPos = Span<usize>(stack: 2)
+        let totFn: usize = fnCount +% wrapCnt
+        let metaRef: Span<u32> = wrapCnt == 0 ? fnMeta : metaAll
+        let npRef: Span<u8> = wrapCnt == 0 ? namePool : npAll
+        TpdeWasm32Ext.putUleb((impCnt as usize +% totFn) as u64, &sec, &sPos)
+        TpdeWasm32Wrap.emitImportTypeEntries(importMask: importMask, &sec, &sPos)
+        TpdeWasm32Ext.emitFnTypeEntries(metaRef, fnCount: totFn, &sec, &sPos)
+        TpdeWasm32Ext.emitSection(id: 1, sec, &sPos, &out, &pos)
+        TpdeWasm32Wrap.emitImportSec(importMask: importMask, &sec, &sPos, &out, &pos)
+        TpdeWasm32Ext.emitPostImportHeaders(impCnt: impCnt, metaRef, fnCount: totFn, npRef, hasTable: hasTable, &sec, &sPos, &out, &pos)
+        if wrapCnt > 0 { TpdeWasm32Wrap.patchWrapperTypeParams(&out, impCnt: impCnt, fnMeta, fnCount: fnCount) }
         wrapCnt
     }
 

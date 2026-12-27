@@ -125,10 +125,10 @@ pub struct SemaOverload {
             return false
         }
         let exFlags: u32 = SemaMeta.symbolFlags(syms, ex)
-        if ownerToken == 0xFFFF_FFFF && ((exFlags & 0xB2) != 0 || (fAux & 2) != 0) {
+        if ownerToken == 0xFFFF_FFFF && ((exFlags & 0xB2) != 0 || (fAux & 0x802) != 0) {
             return false
         }
-        if (exFlags & 0x80) != 0 {
+        if (fAux & 0x800) != 0 || (exFlags & 0x80) != 0 {
             return false
         }
         !(SemaOverload.hasTargetVariantPrefix(src, tokens, nameToken: nameToken) && SemaDefaults.symbolParameterCount(syms, ex) == pCount)

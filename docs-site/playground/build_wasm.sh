@@ -4,52 +4,70 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DIR="$ROOT/docs-site/playground"
 AL="${AL:-$HOME/.local/bin/al}"
 WASM_LD="${WASM_LD:-$(command -v wasm-ld || echo /opt/homebrew/opt/lld/bin/wasm-ld)}"
+STAMP_FILE="$DIR/al_playground.sha256"
 export AL_STD_DIR="$ROOT/std"
+
+MODE="build"
+if [ "${1:-}" = "--check-fresh" ]; then
+  MODE="check-fresh"
+elif [ "${1:-}" = "--write-stamp" ]; then
+  MODE="write-stamp"
+elif [ -n "${1:-}" ]; then
+  echo "usage: $0 [--check-fresh | --write-stamp]" >&2
+  exit 2
+fi
 
 if [ ! -x "$AL" ]; then
   echo "error: al compiler not found at $AL" >&2
   exit 1
 fi
-if [ ! -x "$WASM_LD" ]; then
-  echo "error: wasm-ld not found (brew install lld)" >&2
-  exit 1
-fi
 
-"$AL" lint "$DIR/al_playground_hl.al" "$DIR/al_playground_wasm.al"
-
-# Resolve transitive compiler modules for al_playground_wasm.al (lexer, parser, sema, checker/verifier, linter, formatter, TPDE-WASM)
-# and append al_playground_hl.al + al_playground_wasm.al (ZERO parallel AST interpreter!).
-DEPS=()
-while IFS= read -r f; do
-  if [ "$f" != "docs-site/playground/al_playground_wasm.al" ] && [ "$f" != "$DIR/al_playground_wasm.al" ]; then
-    DEPS+=("$f")
+sha256_stdin() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum | awk '{print $1}'
+  else
+    shasum -a 256 | awk '{print $1}'
   fi
-done < <("$AL" resolve --auto "$DIR/al_playground_wasm.al")
-DEPS+=("$DIR/al_playground_hl.al" "$DIR/al_playground_wasm.al")
+}
 
-"$AL" check "${DEPS[@]}"
-"$AL" verify "${DEPS[@]}"
-"$AL" test --sanitize=all "${DEPS[@]}"
+sha256_file() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
 
-# Prefer canonical `al build --emit=obj` (`t864`), falling back cleanly if an older host binary is used.
-if ! "$AL" build --emit=obj -O2 --target wasm32 "${DEPS[@]}" -o "$DIR/al_playground.o" 2>/dev/null; then
-  "$AL" build-obj -O2 --target wasm32 "${DEPS[@]}" -o "$DIR/al_playground.o"
-fi
-"$WASM_LD" --no-entry --initial-memory=8388608 --max-memory=33554432 \
-  -z stack-size=2097152 --allow-undefined \
-  --export=__heap_base \
-  --export=pg_check_verify \
-  --export=pg_lint_source \
-  --export=pg_format_source \
-  --export=pg_compile_wasm \
-  --export=pg_tokenize \
-  -o "$DIR/al_playground.wasm" "$DIR/al_playground.o"
-rm -f "$DIR/al_playground.o"
-base64 < "$DIR/al_playground.wasm" | tr -d '\n' > "$DIR/al_playground.wasm.b64"
-ls -lh "$DIR/al_playground.wasm"
+resolve_closure() {
+  DEPS=()
+  while IFS= read -r f; do
+    if [ "$f" != "docs-site/playground/al_playground_wasm.al" ] && [ "$f" != "$DIR/al_playground_wasm.al" ]; then
+      DEPS+=("$f")
+    fi
+  done < <("$AL" resolve --auto "$DIR/al_playground_wasm.al")
+  DEPS+=("$DIR/al_playground_hl.al" "$DIR/al_vfs.al" "$DIR/al_playground_wasm.al")
+}
 
-# Live Node.js V8 end-to-end verification of the REAL compiler-in-WASM binary (`8/8` presets + dynamic tests via `[WASM JIT]`!):
-node - "$DIR/al_playground.wasm" "$DIR/presets.json" <<'EOF'
+compute_sources_sha() {
+  local inputs=()
+  local f rel
+  for f in "${DEPS[@]}"; do
+    rel="${f#"$ROOT"/}"
+    inputs+=("$rel")
+  done
+  inputs+=("docs-site/playground/al_vfs.al" "docs-site/playground/presets.json")
+  {
+    printf '%s\n' "${inputs[@]}" | LC_ALL=C sort -u | while IFS= read -r rel; do
+      printf 'FILE %s\n' "$rel"
+      cat "$ROOT/$rel"
+      printf '\n'
+    done
+  } | sha256_stdin
+}
+
+run_node_v8_checks() {
+  # Live Node.js V8 end-to-end verification of the REAL compiler-in-WASM binary (`8/8` presets + dynamic tests via `[WASM JIT]`!):
+  node - "$DIR/al_playground.wasm" "$DIR/presets.json" <<'EOF'
 const fs = require("fs");
 const bytes = fs.readFileSync(process.argv[2]);
 const PRESETS = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
@@ -296,3 +314,72 @@ spec {
   }));
 })();
 EOF
+}
+
+write_stamp() {
+  local src_sha wasm_sha
+  src_sha="$(compute_sources_sha)"
+  wasm_sha="$(sha256_file "$DIR/al_playground.wasm")"
+  printf 'sources=%s\nwasm=%s\n' "$src_sha" "$wasm_sha" > "$STAMP_FILE"
+  echo "Wrote freshness stamp -> $STAMP_FILE (sources=${src_sha:0:12} wasm=${wasm_sha:0:12})"
+}
+
+resolve_closure
+
+if [ "$MODE" = "check-fresh" ]; then
+  if [ ! -f "$DIR/al_playground.wasm" ] || [ ! -f "$STAMP_FILE" ]; then
+    echo "error: missing al_playground.wasm or al_playground.sha256 — run: bash docs-site/playground/build_wasm.sh" >&2
+    exit 1
+  fi
+  cur_src_sha="$(compute_sources_sha)"
+  cur_wasm_sha="$(sha256_file "$DIR/al_playground.wasm")"
+  want_src_sha="$(awk -F= '$1=="sources"{print $2}' "$STAMP_FILE")"
+  want_wasm_sha="$(awk -F= '$1=="wasm"{print $2}' "$STAMP_FILE")"
+  if [ "$cur_src_sha" != "$want_src_sha" ] || [ "$cur_wasm_sha" != "$want_wasm_sha" ]; then
+    echo "error: docs-site/playground/al_playground.wasm is STALE!" >&2
+    echo "  sources: current=$cur_src_sha expected=$want_src_sha" >&2
+    echo "  wasm:    current=$cur_wasm_sha expected=$want_wasm_sha" >&2
+    echo "  fix:     bash docs-site/playground/build_wasm.sh" >&2
+    exit 1
+  fi
+  run_node_v8_checks
+  echo "PLAYGROUND_WASM_FRESH_PASS: sources=${cur_src_sha:0:12} wasm=${cur_wasm_sha:0:12}"
+  exit 0
+fi
+
+if [ "$MODE" = "write-stamp" ]; then
+  run_node_v8_checks
+  write_stamp
+  exit 0
+fi
+
+if [ ! -x "$WASM_LD" ]; then
+  echo "error: wasm-ld not found (brew install lld)" >&2
+  exit 1
+fi
+
+"$AL" lint "$DIR/al_playground_hl.al" "$DIR/al_vfs.al" "$DIR/al_playground_wasm.al"
+
+"$AL" check "${DEPS[@]}"
+"$AL" verify "${DEPS[@]}"
+"$AL" test --sanitize=all "${DEPS[@]}"
+
+# Prefer canonical `al build --emit=obj` (`t864`), falling back cleanly if an older host binary is used.
+if ! "$AL" build --emit=obj -O2 --target wasm32 "${DEPS[@]}" -o "$DIR/al_playground.o" 2>/dev/null; then
+  "$AL" build-obj -O2 --target wasm32 "${DEPS[@]}" -o "$DIR/al_playground.o"
+fi
+"$WASM_LD" --no-entry --initial-memory=8388608 --max-memory=33554432 \
+  -z stack-size=2097152 --allow-undefined \
+  --export=__heap_base \
+  --export=pg_check_verify \
+  --export=pg_lint_source \
+  --export=pg_format_source \
+  --export=pg_compile_wasm \
+  --export=pg_tokenize \
+  -o "$DIR/al_playground.wasm" "$DIR/al_playground.o"
+rm -f "$DIR/al_playground.o"
+base64 < "$DIR/al_playground.wasm" | tr -d '\n' > "$DIR/al_playground.wasm.b64"
+ls -lh "$DIR/al_playground.wasm"
+
+run_node_v8_checks
+write_stamp

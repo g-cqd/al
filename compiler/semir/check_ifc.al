@@ -1,8 +1,9 @@
 /// Formally verified SSA Information-Flow Control & Constant-Time Verifier (`W0208`/`W0209`, `proven`).
 ///
 /// Supports both single-pass checks (`checkFunction`, `0..5`, 100% backwards-compatible with `SemPipeline`)
-/// and monotone fixed-point SSA secret-taint propagation (`checkFunctionSsa`) across full CFG+SSA `AL-MIR`
-/// (`opPhi`, `opSelect`, `opIcmp`, `opCondBranch`, `opSwitch`, `opAddWrap..opShl`, `opRet`, `opThrow`):
+/// and monotone fixed-point SSA secret-taint propagation (`checkFunctionSsa` / `checkFunctionSsaWithEdges`)
+/// across full `SemIR v2` (`opBlockParam` + `edgeArgs`, `opSelect`, `opIcmp`, `opCondBr`, `opSwitch`,
+/// `opAddWrap..opShl`, `opRet`, `opThrow`):
 /// - `0`: clean
 /// - `1`: illegal secret branch (`opCondBr` / `opSwitch`)
 /// - `2`: illegal secret memory index (`opLoadSpan` / `opStoreSpan`)
@@ -135,12 +136,14 @@ pub struct SemIfcCheck {
 
     private static fun isBinaryFlowOp(_ op: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        (op >= 3 && op <= 6) || (op >= 21 && op <= 23) || op == 25 || (op >= 27 && op <= 37)
+        (op >= 3 && op <= 6) || (op >= 21 && op <= 23) || (op >= 27 && op <= 37)
+            || (op >= 41 && op <= 45) || op == 50 || op == 51
     }
 
     private static fun isUnaryFlowOp(_ op: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        op == SemOp.opMove || op == SemOp.opZext || op == SemOp.opLoadField || op == SemOp.opAtomic
+        op == SemOp.opMove || op == SemOp.opZext || op == SemOp.opLoadField
+            || op == SemOp.opAtomic || op == SemOp.opSlotLoad
     }
 
     private static fun readTaint(_ taint: Span<u8>, _ id: u32, lim: usize) -> u8
@@ -149,13 +152,41 @@ pub struct SemIfcCheck {
         (idx < lim && idx < taint.count) ? (taint[idx] & 15) : 0
     }
 
-    private static fun stepTaintInst(_ words: Span<u64>, i: usize, lim: usize, taint: inout Span<u8>) -> bool
+    private static fun stepEdgeTaint(
+        _ words: Span<u64>, _ edgeArgs: Span<u32>, lim: usize, targetBlk: u32, edgeSlice: u32, taint: inout Span<u8>
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires words.count <= 2_000_000 } {
+        let off = SemInstBuf.unpackEdgeOffset(edgeSlice) as usize
+        let cnt = SemInstBuf.unpackEdgeCount(edgeSlice) as usize
+        if cnt == 0 || off > edgeArgs.count || cnt > edgeArgs.count - off { return false }
+        var changed = false
+        for i in 0..lim {
+            let w0: u64 = words[i << 1]
+            if SemInstBuf.unpackOp(w0) != SemOp.opBlockParam { continue }
+            let w1: u64 = words[(i << 1) +% 1]
+            let pIdx = SemInstBuf.unpackArg0(w1) as usize
+            if SemInstBuf.unpackArg1(w1) == targetBlk && pIdx < cnt {
+                let srcQ: u8 = SemIfcCheck.readTaint(taint, edgeArgs[off +% pIdx], lim: lim)
+                let merged: u8 = ((taint[i] & 15) | srcQ) & 15
+                if merged != (taint[i] & 15) {
+                    taint[i] = merged
+                    changed = true
+                }
+            }
+        }
+        changed
+    }
+
+    private static fun stepTaintInst(_ words: Span<u64>, _ edgeArgs: Span<u32>, i: usize, lim: usize, taint: inout Span<u8>) -> bool
     spec { effects no_alloc, no_recursion; requires words.count <= 2_000_000 } {
         let w0: u64 = words[i << 1]
         let w1: u64 = words[(i << 1) +% 1]
         let op: u8 = SemInstBuf.unpackOp(w0)
         let arg0: u32 = SemInstBuf.unpackArg0(w1)
         let arg1: u32 = SemInstBuf.unpackArg1(w1)
+        if op == SemOp.opBranch && arg1 != 0 {
+            return SemIfcCheck.stepEdgeTaint(words, edgeArgs, lim: lim, targetBlk: arg0, edgeSlice: arg1, &taint)
+        }
         var q: u8 = taint[i] & 15
         if SemIfcCheck.isBinaryFlowOp(op) || op == SemOp.opLoadSpan {
             q = (q | SemIfcCheck.readTaint(taint, arg0, lim: lim) | SemIfcCheck.readTaint(taint, arg1, lim: lim)) & 15
@@ -169,8 +200,8 @@ pub struct SemIfcCheck {
         false
     }
 
-    /// Monotone fixed-point SSA taint propagation across `AL-MIR` (handles `opPhi` loop backedges, `<= 8` passes).
-    pub static fun propagateSsaTaint(_ words: Span<u64>, lim: usize, taint: inout Span<u8>)
+    /// Monotone fixed-point SSA taint propagation across `SemIR v2` (propagates through `opBlockParam` edges, `<= 8` passes).
+    pub static fun propagateSsaTaintWithEdges(_ words: Span<u64>, _ edgeArgs: Span<u32>, lim: usize, taint: inout Span<u8>)
     spec { effects no_alloc, no_recursion; requires words.count <= 2_000_000 } {
         let n: usize = lim <= taint.count ? lim : taint.count
         for i in 0..n {
@@ -179,15 +210,22 @@ pub struct SemIfcCheck {
         for _iter in 0..8 {
             var changed = false
             for i in 0..n {
-                if SemIfcCheck.stepTaintInst(words, i: i, lim: n, &taint) { changed = true }
+                if SemIfcCheck.stepTaintInst(words, edgeArgs, i: i, lim: n, &taint) { changed = true }
             }
             if !changed { break }
         }
     }
 
+    /// Backwards-compatible SSA taint propagation without branch edge args.
+    pub static fun propagateSsaTaint(_ words: Span<u64>, lim: usize, taint: inout Span<u8>)
+    spec { effects no_alloc, no_recursion; requires words.count <= 2_000_000 } {
+        var emptyEdges = Span<u32>(stack: 1)
+        SemIfcCheck.propagateSsaTaintWithEdges(words, emptyEdges, lim: lim, &taint)
+    }
+
     private static fun checkSsaControlOrIndex(_ taint: Span<u8>, lim: usize, op: u8, arg0: u32, arg1: u32) -> u32
     spec { effects no_alloc, no_recursion } {
-        if op == SemOp.opCondBranch || op == SemOp.opSwitch {
+        if op == SemOp.opCondBr || op == SemOp.opSwitch {
             let condQ: u8 = SemIfcCheck.readTaint(taint, arg0, lim: lim)
             return SemType.canBranchOrIndex(condQ) ? 0 : SemIfcCheck.diagW0209SecretLoopOrBranch
         }
@@ -234,11 +272,11 @@ pub struct SemIfcCheck {
         code
     }
 
-    /// Runs monotone fixed-point SSA secret-taint IFC (`W0208`/`W0209`) over `AL-MIR` `words[0..instCount)`.
-    /// - Flags `W0209` (`7`) on any secret-dependent `opCondBranch`/`opSwitch` (including via `opPhi`/`opIcmp`).
-    /// - Flags `W0208` (`6` unwiped secret at exit when `requireSecretWipe`, or `5` secret escape on non-secret `opRet`).
-    pub static fun checkFunctionSsa(
-        _ words: Span<u64>, instCount: usize, retQual: u8, requireSecretWipe: bool, diagOut: inout Span<u32>
+    /// Runs monotone fixed-point SSA secret-taint IFC (`W0208`/`W0209`) over `SemIR v2` with `edgeArgs`
+    /// and caller-provided `taint` scratch buffer (supports arbitrary `instCount <= 65_535`).
+    pub static fun checkFunctionSsaWithEdges(
+        _ words: Span<u64>, _ edgeArgs: Span<u32>, instCount: usize, retQual: u8,
+        requireSecretWipe: bool, taint: inout Span<u8>, diagOut: inout Span<u32>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -248,9 +286,8 @@ pub struct SemIfcCheck {
         diagOut[1] = 0
         let cap: usize = words.count >> 1
         let rawLim: usize = instCount <= cap ? instCount : cap
-        let lim: usize = rawLim <= 256 ? rawLim : 256
-        var taint = Span<u8>(stack: 256)
-        SemIfcCheck.propagateSsaTaint(words, lim: lim, &taint)
+        let lim: usize = rawLim <= taint.count ? rawLim : taint.count
+        SemIfcCheck.propagateSsaTaintWithEdges(words, edgeArgs, lim: lim, &taint)
 
         var sawSecret = false
         var sawWipe = false
@@ -275,6 +312,24 @@ pub struct SemIfcCheck {
         }
         0
     }
+
+    /// Runs monotone fixed-point SSA secret-taint IFC (`W0208`/`W0209`) over `SemIR v2` `words[0..instCount)`.
+    /// - Flags `W0209` (`7`) on any secret-dependent `opCondBr`/`opSwitch` (including via `opBlockParam`/`opIcmp`).
+    /// - Flags `W0208` (`6` unwiped secret at exit when `requireSecretWipe`, or `5` secret escape on non-secret `opRet`).
+    pub static fun checkFunctionSsa(
+        _ words: Span<u64>, instCount: usize, retQual: u8, requireSecretWipe: bool, diagOut: inout Span<u32>
+    ) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires words.count <= 2_000_000 && instCount <= 1_000_000 && retQual <= 15 && diagOut.count >= 2
+    } {
+        var taint = Span<u8>(stack: 256)
+        var emptyEdges = Span<u32>(stack: 1)
+        SemIfcCheck.checkFunctionSsaWithEdges(
+            words, emptyEdges, instCount: instCount, retQual: retQual,
+            requireSecretWipe: requireSecretWipe, &taint, &diagOut
+        )
+    }
 }
 
 suite "compiler.semir.check_ifc — SSA Information-Flow Control (W0208 & W0209)" {
@@ -293,35 +348,44 @@ suite "compiler.semir.check_ifc — SSA Information-Flow Control (W0208 & W0209)
         expect(SemIfcCheck.checkFunction(words, instCount: 2, retQual: 0, &diag) == SemIfcCheck.diagOk)
     }
 
-    test "W0209 catches secret-tainted loop bound, direct branch, switch, and phi-propagated secret; passes public loop" {
+    test "W0209 catches secret-tainted loop bound, direct branch, switch, and block-param backedge secret" {
         var diag = Span<u32>(stack: 2)
-        // 1. Clean public loop: i = phi(0, i+1); cmp = icmp(i < pubN); condBr(cmp); ret(0) -> PASS
+        // 1. Clean public loop: bp0 = blockParam(0, blk1); cmp = icmp(bp0 < pubN); condBr(cmp); ret(0) -> PASS
         var pubW = Span<u64>(stack: 24)
         var pc = Span<u32>(stack: 1)
         pc[0] = 0
         let p0: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 0)
         let pubN: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opParam, qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 0)
-        let pPhi: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opPhi, qualifiers: 0, flags: 0, typeID: 1, arg0: p0, arg1: p0)
-        let pCmp: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opIcmp, qualifiers: 0, flags: SemOp.icmpLt, typeID: 2, arg0: pPhi, arg1: pubN)
-        let _pBr: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opCondBranch, qualifiers: 0, flags: 0, typeID: 0, arg0: pCmp, arg1: 1)
+        let pBp: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opBlockParam, qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 1)
+        let pCmp: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opIcmp, qualifiers: 0, flags: SemOp.icmpLt, typeID: 2, arg0: pBp, arg1: pubN)
+        let _pBr: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opCondBr, qualifiers: 0, flags: 0, typeID: 0, arg0: pCmp, arg1: 1)
         let _pRet: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opRet, qualifiers: 0, flags: 0, typeID: 1, arg0: p0, arg1: 0)
         expect(SemIfcCheck.checkFunctionSsa(pubW, instCount: pc[0] as usize, retQual: 0, requireSecretWipe: true, &diag) == SemIfcCheck.diagOk)
 
-        // 2. Secret-tainted loop bound: icmp(phi < secretN) -> condBranch(cmp) => W0209!
+        // 2. Secret-tainted loop bound: icmp(bp0 < secretN) -> condBr(cmp) => W0209!
         pubW[2] = SemInstBuf.packWord0(op: SemOp.opParam, qualifiers: SemType.qualSecret, flags: 0, typeID: 1)
         expect(SemIfcCheck.checkFunctionSsa(pubW, instCount: pc[0] as usize, retQual: 0, requireSecretWipe: false, &diag) == SemIfcCheck.diagW0209SecretLoopOrBranch)
 
-        // 3. Secret propagated through opPhi backedge into opSwitch => W0209!
-        var phiW = Span<u64>(stack: 24)
+        // 3. Secret propagated through opBlockParam backedge into opSwitch => W0209!
+        var bpW = Span<u64>(stack: 24)
         var fc = Span<u32>(stack: 1)
         fc[0] = 0
-        let c0: u32 = SemInstBuf.append(&phiW, &fc, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 0)
-        let sec: u32 = SemInstBuf.append(&phiW, &fc, op: SemOp.opParam, qualifiers: SemType.qualSecret, flags: 0, typeID: 1, arg0: 0, arg1: 0)
-        let phi: u32 = SemInstBuf.append(&phiW, &fc, op: SemOp.opPhi, qualifiers: 0, flags: 0, typeID: 1, arg0: c0, arg1: c0)
-        let mix: u32 = SemInstBuf.append(&phiW, &fc, op: SemOp.opBitXor, qualifiers: 0, flags: 0, typeID: 1, arg0: phi, arg1: sec)
-        let _patch: bool = SemInstBuf.patchArgs(&phiW, id: phi, arg0: c0, arg1: mix)
-        let _sw: u32 = SemInstBuf.append(&phiW, &fc, op: SemOp.opSwitch, qualifiers: 0, flags: 0, typeID: 0, arg0: phi, arg1: 2)
-        expect(SemIfcCheck.checkFunctionSsa(phiW, instCount: fc[0] as usize, retQual: 0, requireSecretWipe: false, &diag) == SemIfcCheck.diagW0209SecretLoopOrBranch)
+        var edgeArgs = Span<u32>(stack: 8)
+        var ec = Span<u32>(stack: 1)
+        ec[0] = 0
+        var ov = Span<u32>(stack: 1)
+        ov[0] = 0
+        let c0: u32 = SemInstBuf.append(&bpW, &fc, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 0)
+        let sec: u32 = SemInstBuf.append(&bpW, &fc, op: SemOp.opParam, qualifiers: SemType.qualSecret, flags: 0, typeID: 1, arg0: 0, arg1: 0)
+        let initSl: u32 = SemInstBuf.appendEdgeArg1(&edgeArgs, &ec, val0: c0, &ov)
+        let _toHdr: u32 = SemInstBuf.append(&bpW, &fc, op: SemOp.opBranch, qualifiers: 0, flags: 0, typeID: 0, arg0: 1, arg1: initSl)
+        let bp: u32 = SemInstBuf.append(&bpW, &fc, op: SemOp.opBlockParam, qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 1)
+        let mix: u32 = SemInstBuf.append(&bpW, &fc, op: SemOp.opBitXor, qualifiers: 0, flags: 0, typeID: 1, arg0: bp, arg1: sec)
+        let backSl: u32 = SemInstBuf.appendEdgeArg1(&edgeArgs, &ec, val0: mix, &ov)
+        let _back: u32 = SemInstBuf.append(&bpW, &fc, op: SemOp.opBranch, qualifiers: 0, flags: 0, typeID: 0, arg0: 1, arg1: backSl)
+        let _sw: u32 = SemInstBuf.append(&bpW, &fc, op: SemOp.opSwitch, qualifiers: 0, flags: 0, typeID: 0, arg0: bp, arg1: 2)
+        var taint = Span<u8>(stack: 32)
+        expect(SemIfcCheck.checkFunctionSsaWithEdges(bpW, edgeArgs, instCount: fc[0] as usize, retQual: 0, requireSecretWipe: false, &taint, &diag) == SemIfcCheck.diagW0209SecretLoopOrBranch)
     }
 
     test "W0208 rejects unwiped secret exit and secret escape to public return; accepts wiped secret exit" {

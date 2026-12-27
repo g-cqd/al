@@ -15,39 +15,142 @@ pub struct TpdeRiscv64Enc {
         true
     }
 
-    private static fun encR(funct7: u32, rs2: u32, rs1: u32, funct3: u32, rd: u32, opcode: u32) -> u32
-    spec { effects no_alloc, no_recursion } {
-        ((funct7 & 0x7F) << 25) | ((rs2 & 31) << 20) | ((rs1 & 31) << 15) | ((funct3 & 7) << 12) | ((rd & 31) << 7) | (opcode & 0x7F)
+    /// Encodes a 32-bit RV64 R-type instruction (`funct7<<25 | rs2<<20 | rs1<<15 | funct3<<12 | rd<<7 | opcode`).
+    pub static fun encR(funct7: u32, rs2: u32, rs1: u32, funct3: u32, rd: u32, opcode: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures (result & 0x7F) == (opcode & 0x7F) && ((result >> 7) & 31) == (rd & 31)
+        ensures ((result >> 12) & 7) == (funct3 & 7) && ((result >> 15) & 31) == (rs1 & 31)
+        ensures ((result >> 20) & 31) == (rs2 & 31) && ((result >> 25) & 0x7F) == (funct7 & 0x7F)
+    } {
+        ((funct7 & 0x7F) << 25) +% ((rs2 & 31) << 20) +% ((rs1 & 31) << 15) +% ((funct3 & 7) << 12) +% ((rd & 31) << 7) +% (opcode & 0x7F)
     }
 
-    private static fun encI(imm12: u32, rs1: u32, funct3: u32, rd: u32, opcode: u32) -> u32
-    spec { effects no_alloc, no_recursion } {
-        ((imm12 & 0xFFF) << 20) | ((rs1 & 31) << 15) | ((funct3 & 7) << 12) | ((rd & 31) << 7) | (opcode & 0x7F)
+    /// Encodes a 32-bit RV64 I-type instruction (`imm12<<20 | rs1<<15 | funct3<<12 | rd<<7 | opcode`).
+    pub static fun encI(imm12: u32, rs1: u32, funct3: u32, rd: u32, opcode: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures (result & 0x7F) == (opcode & 0x7F) && ((result >> 7) & 31) == (rd & 31)
+        ensures ((result >> 12) & 7) == (funct3 & 7) && ((result >> 15) & 31) == (rs1 & 31)
+    } {
+        ((imm12 & 0xFFF) << 20) +% ((rs1 & 31) << 15) +% ((funct3 & 7) << 12) +% ((rd & 31) << 7) +% (opcode & 0x7F)
     }
 
-    private static fun encU(imm20: u32, rd: u32, opcode: u32) -> u32
-    spec { effects no_alloc, no_recursion } {
-        ((imm20 & 0xF_FFFF) << 12) | ((rd & 31) << 7) | (opcode & 0x7F)
+    /// Encodes a 32-bit RV64 S-type store instruction (`imm[11:5]<<25 | rs2<<20 | rs1<<15 | funct3<<12 | imm[4:0]<<7 | opcode`).
+    pub static fun encS(imm12: u32, rs2: u32, rs1: u32, funct3: u32, opcode: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures (result & 0x7F) == (opcode & 0x7F) && ((result >> 12) & 7) == (funct3 & 7)
+        ensures ((result >> 15) & 31) == (rs1 & 31) && ((result >> 20) & 31) == (rs2 & 31)
+    } {
+        (((imm12 >> 5) & 0x7F) << 25) +% ((rs2 & 31) << 20) +% ((rs1 & 31) << 15) +% ((funct3 & 7) << 12) +% ((imm12 & 31) << 7) +% (opcode & 0x7F)
     }
 
-    private static fun encB(offBytes: i64, rs2: u32, rs1: u32, funct3: u32) -> u32
-    spec { effects no_alloc, no_recursion } {
+    /// Encodes a 32-bit RV64 U-type instruction (`imm20<<12 | rd<<7 | opcode`).
+    pub static fun encU(imm20: u32, rd: u32, opcode: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures (result & 0x7F) == (opcode & 0x7F) && ((result >> 7) & 31) == (rd & 31)
+    } {
+        ((imm20 & 0xF_FFFF) << 12) +% ((rd & 31) << 7) +% (opcode & 0x7F)
+    }
+
+    /// Encodes a 32-bit RV64 B-type branch instruction (`opcode = 0x63`).
+    pub static fun encB(offBytes: i64, rs2: u32, rs1: u32, funct3: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result >= 0x63 && (result & 0x7F) == 0x63
+        ensures ((result >> 12) & 7) == (funct3 & 7) && ((result >> 15) & 31) == (rs1 & 31) && ((result >> 20) & 31) == (rs2 & 31)
+    } {
         let u = offBytes as u32
-        let b12: u32 = (u >> 12) & 1
-        let b11: u32 = (u >> 11) & 1
-        let b10to5: u32 = (u >> 5) & 0x3F
-        let b4to1: u32 = (u >> 1) & 0xF
-        (b12 << 31) | (b10to5 << 25) | ((rs2 & 31) << 20) | ((rs1 & 31) << 15) | ((funct3 & 7) << 12) | (b4to1 << 8) | (b11 << 7) | 0x63
+        (((u >> 12) & 1) << 31) +% (((u >> 5) & 0x3F) << 25) +% ((rs2 & 31) << 20) +% ((rs1 & 31) << 15) +% ((funct3 & 7) << 12) +% (((u >> 1) & 0xF) << 8) +% (((u >> 11) & 1) << 7) +% 0x63
     }
 
-    private static fun encJ(offBytes: i64, rd: u32) -> u32
-    spec { effects no_alloc, no_recursion } {
+    /// Encodes a 32-bit RV64 J-type jump instruction (`JAL`, `opcode = 0x6F`).
+    pub static fun encJ(offBytes: i64, rd: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result >= 0x6F && (result & 0x7F) == 0x6F && ((result >> 7) & 31) == (rd & 31)
+    } {
         let u = offBytes as u32
-        let b20: u32 = (u >> 20) & 1
-        let b19to12: u32 = (u >> 12) & 0xFF
-        let b11: u32 = (u >> 11) & 1
-        let b10to1: u32 = (u >> 1) & 0x3FF
-        (b20 << 31) | (b10to1 << 21) | (b11 << 20) | (b19to12 << 12) | ((rd & 31) << 7) | 0x6F
+        (((u >> 20) & 1) << 31) +% (((u >> 1) & 0x3FF) << 21) +% (((u >> 11) & 1) << 20) +% (((u >> 12) & 0xFF) << 12) +% ((rd & 31) << 7) +% 0x6F
+    }
+
+    /// Encodes RV64I `LD rd, imm12(rs1)` (`opcode = 0x03`, `funct3 = 3`) and `SD rs2, imm12(rs1)` (`opcode = 0x23`, `funct3 = 3`).
+    pub static fun encodeLoad64(rd: u32, rs1: u32, imm12: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result >= 0x3003 && result <= 0xFFFF_BF83
+        ensures (result & 0x7F) == 0x03 && ((result >> 12) & 7) == 3
+    } {
+        ((imm12 & 0xFFF) << 20) +% ((rs1 & 31) << 15) +% 0x3000 +% ((rd & 31) << 7) +% 0x03
+    }
+
+    pub static fun encodeStore64(rs2: u32, rs1: u32, imm12: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result >= 0x3023 && result <= 0xFFFF_BFA3
+        ensures (result & 0x7F) == 0x23 && ((result >> 12) & 7) == 3
+    } {
+        (((imm12 >> 5) & 0x7F) << 25) +% ((rs2 & 31) << 20) +% ((rs1 & 31) << 15) +% 0x3000 +% ((imm12 & 31) << 7) +% 0x23
+    }
+
+    /// Encodes RV64I `ADDI rd, rs1, imm12` (`opcode = 0x13`, `funct3 = 0`).
+    pub static fun encodeAddi(rd: u32, rs1: u32, imm12: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result >= 0x13 && result <= 0xFFFF_8F93
+        ensures (result & 0x7F) == 0x13 && ((result >> 12) & 7) == 0
+    } {
+        ((imm12 & 0xFFF) << 20) +% ((rs1 & 31) << 15) +% ((rd & 31) << 7) +% 0x13
+    }
+
+    /// Encodes RV64 Zbc `CLMUL`/`CLMULH` (`funct7 = 0x05`) and Zicond `CZERO.EQZ`/`CZERO.NEZ` (`funct7 = 0x07`) with `opcode = 0x33`.
+    pub static fun encodeClmul(rd: u32, rs1: u32, rs2: u32) -> u32
+    spec { effects no_alloc, no_recursion; ensures result >= 0x0A00_1033 && result <= 0x0BFF_9FB3 && (result & 0x7F) == 0x33 } {
+        0x0A00_1033 +% ((rs2 & 31) << 20) +% ((rs1 & 31) << 15) +% ((rd & 31) << 7)
+    }
+
+    pub static fun encodeClmulh(rd: u32, rs1: u32, rs2: u32) -> u32
+    spec { effects no_alloc, no_recursion; ensures result >= 0x0A00_3033 && result <= 0x0BFF_BFB3 && (result & 0x7F) == 0x33 } {
+        0x0A00_3033 +% ((rs2 & 31) << 20) +% ((rs1 & 31) << 15) +% ((rd & 31) << 7)
+    }
+
+    pub static fun encodeCzeroEqz(rd: u32, rs1: u32, rs2: u32) -> u32
+    spec { effects no_alloc, no_recursion; ensures result >= 0x0E00_5033 && result <= 0x0FFF_DFB3 && (result & 0x7F) == 0x33 } {
+        0x0E00_5033 +% ((rs2 & 31) << 20) +% ((rs1 & 31) << 15) +% ((rd & 31) << 7)
+    }
+
+    pub static fun encodeCzeroNez(rd: u32, rs1: u32, rs2: u32) -> u32
+    spec { effects no_alloc, no_recursion; ensures result >= 0x0E00_7033 && result <= 0x0FFF_FFB3 && (result & 0x7F) == 0x33 } {
+        0x0E00_7033 +% ((rs2 & 31) << 20) +% ((rs1 & 31) << 15) +% ((rd & 31) << 7)
+    }
+
+    /// Encodes RV64I `RET` (`JALR x0, 0(x1)` = `0x0000_8067`, `opcode = 0x67`).
+    pub static fun encodeRet() -> u32
+    spec { effects no_alloc, no_recursion; ensures result == 0x0000_8067 && (result & 0x7F) == 0x67 } {
+        0x0000_8067
+    }
+
+    /// Encodes RV64IM R-type ALU word (`opcode = 0x33`, exact `funct7`/`funct3` band per `op`).
+    pub static fun encodeAlu64(op: u32, rd: u32, rs1: u32, rs2: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result >= 0x33 && result <= 0x41FF_FFB3 && (result & 0x7F) == 0x33
+        ensures ((result >> 7) & 31) == (rd & 31) && ((result >> 15) & 31) == (rs1 & 31) && ((result >> 20) & 31) == (rs2 & 31)
+    } {
+        let f7: u32 = (op == 1 || op == 12) ? 0x20 : ((op >= 2 && op <= 6) ? 0x01 : 0x00)
+        let f3: u32 = switch op {
+            case 0, 1, 2 { 0 }
+            case 3, 9 { 4 }
+            case 4, 11, 12 { 5 }
+            case 5, 8 { 6 }
+            case 6, 7 { 7 }
+            case 10 { 1 }
+            case 13 { 2 }
+            default { 3 }
+        }
+        (f7 << 25) +% ((rs2 & 31) << 20) +% ((rs1 & 31) << 15) +% (f3 << 12) +% ((rd & 31) << 7) +% 0x33
     }
 
     /// Emits `LUI rd, imm20` (`rd = sext(imm20 << 12)`).
@@ -59,7 +162,7 @@ pub struct TpdeRiscv64Enc {
     /// Emits `ADDI rd, rs1, imm12`.
     pub static fun emitAddi(rd: u32, rs1: u32, imm12: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        TpdeRiscv64Enc.push(TpdeRiscv64Enc.encI(imm12: imm12, rs1: rs1, funct3: 0, rd: rd, opcode: 0x13), &code, &pos)
+        TpdeRiscv64Enc.push(TpdeRiscv64Enc.encodeAddi(rd: rd, rs1: rs1, imm12: imm12), &code, &pos)
     }
 
     /// Emits `ORI rd, rs1, imm12` or `SLLI rd, rs1, shamt`.
@@ -108,25 +211,7 @@ pub struct TpdeRiscv64Enc {
     /// Emits RV64IM ALU op (`0`=ADD, `1`=SUB, `2`=MUL, `3`=DIV, `4`=DIVU, `5`=REM, `6`=REMU, `7`=AND, `8`=OR, `9`=XOR, `10`=SLL, `11`=SRL, `12`=SRA, `13`=SLT, `14`=SLTU).
     pub static fun emitAlu64(op: u32, rd: u32, rs1: u32, rs2: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        let f7: u32 = (op == 1 || op == 12) ? 0x20 : ((op >= 2 && op <= 6) ? 0x01 : 0x00)
-        let f3: u32 = switch op {
-            case 0 { 0 }
-            case 1 { 0 }
-            case 2 { 0 }
-            case 3 { 4 }
-            case 4 { 5 }
-            case 5 { 6 }
-            case 6 { 7 }
-            case 7 { 7 }
-            case 8 { 6 }
-            case 9 { 4 }
-            case 10 { 1 }
-            case 11 { 5 }
-            case 12 { 5 }
-            case 13 { 2 }
-            default { 3 }
-        }
-        TpdeRiscv64Enc.push(TpdeRiscv64Enc.encR(funct7: f7, rs2: rs2, rs1: rs1, funct3: f3, rd: rd, opcode: 0x33), &code, &pos)
+        TpdeRiscv64Enc.push(TpdeRiscv64Enc.encodeAlu64(op: op, rd: rd, rs1: rs1, rs2: rs2), &code, &pos)
     }
 
     /// Emits RV64 Zbb bit-manipulation op (`0`=ROL, `1`=ROR, `2`=REV8, `3`=CPOP, `4`=CLZ, `5`=CTZ).
@@ -140,29 +225,18 @@ pub struct TpdeRiscv64Enc {
         TpdeRiscv64Enc.push(TpdeRiscv64Enc.encI(imm12: imm12, rs1: rs1, funct3: f3, rd: rd, opcode: 0x13), &code, &pos)
     }
 
-    /// Emits RV64 Zbc carryless multiply low (`CLMUL rd, rs1, rs2`, `funct7=0x05, f3=1`) (`t716`).
+    /// Emits RV64 Zbc carryless multiply (`CLMUL`/`CLMULH`) and Zicond (`CZERO.EQZ`/`CZERO.NEZ`) (`t716`).
     pub static fun emitClmul(rd: u32, rs1: u32, rs2: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
-    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        TpdeRiscv64Enc.push(TpdeRiscv64Enc.encR(funct7: 0x05, rs2: rs2, rs1: rs1, funct3: 1, rd: rd, opcode: 0x33), &code, &pos)
-    }
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } { TpdeRiscv64Enc.push(TpdeRiscv64Enc.encodeClmul(rd: rd, rs1: rs1, rs2: rs2), &code, &pos) }
 
-    /// Emits RV64 Zbc carryless multiply high (`CLMULH rd, rs1, rs2`, `funct7=0x05, f3=3`) (`t716`).
     pub static fun emitClmulh(rd: u32, rs1: u32, rs2: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
-    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        TpdeRiscv64Enc.push(TpdeRiscv64Enc.encR(funct7: 0x05, rs2: rs2, rs1: rs1, funct3: 3, rd: rd, opcode: 0x33), &code, &pos)
-    }
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } { TpdeRiscv64Enc.push(TpdeRiscv64Enc.encodeClmulh(rd: rd, rs1: rs1, rs2: rs2), &code, &pos) }
 
-    /// Emits RV64 Zicond conditional zero if equal to zero (`CZERO.EQZ rd, rs1, rs2`, `funct7=0x07, f3=5`) (`t716`).
     pub static fun emitCzeroEqz(rd: u32, rs1: u32, rs2: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
-    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        TpdeRiscv64Enc.push(TpdeRiscv64Enc.encR(funct7: 0x07, rs2: rs2, rs1: rs1, funct3: 5, rd: rd, opcode: 0x33), &code, &pos)
-    }
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } { TpdeRiscv64Enc.push(TpdeRiscv64Enc.encodeCzeroEqz(rd: rd, rs1: rs1, rs2: rs2), &code, &pos) }
 
-    /// Emits RV64 Zicond conditional zero if non-zero (`CZERO.NEZ rd, rs1, rs2`, `funct7=0x07, f3=7`) (`t716`).
     pub static fun emitCzeroNez(rd: u32, rs1: u32, rs2: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
-    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        TpdeRiscv64Enc.push(TpdeRiscv64Enc.encR(funct7: 0x07, rs2: rs2, rs1: rs1, funct3: 7, rd: rd, opcode: 0x33), &code, &pos)
-    }
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } { TpdeRiscv64Enc.push(TpdeRiscv64Enc.encodeCzeroNez(rd: rd, rs1: rs1, rs2: rs2), &code, &pos) }
 
     /// Emits `JAL x0, 0` placeholder and records its word index in `patchIdx[0]`.
     pub static fun emitJalPlaceholder(code: inout Span<u32>, pos: inout Span<usize>, patchIdx: inout Span<usize>) -> bool
@@ -202,7 +276,7 @@ pub struct TpdeRiscv64Enc {
     /// Emits `RET` (`JALR x0, 0(x1)` = `0x0000_8067`).
     pub static fun emitRet(code: inout Span<u32>, pos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        TpdeRiscv64Enc.push(0x0000_8067, &code, &pos)
+        TpdeRiscv64Enc.push(TpdeRiscv64Enc.encodeRet(), &code, &pos)
     }
 
     private static fun allocReg(freeMask: inout Span<u32>) -> u32
@@ -283,7 +357,7 @@ pub struct TpdeRiscv64Enc {
     }
 
     private static fun mapArithOp(_ op: u32) -> u32
-    spec { effects no_alloc, no_recursion } {
+    spec { effects no_alloc, no_recursion; ensures result <= 12 } {
         switch op {
             case 5 { 0 }
             case 6 { 1 }

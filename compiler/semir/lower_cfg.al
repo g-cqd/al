@@ -1,8 +1,8 @@
-/// Real CFG+SSA `AL-MIR` Control-Flow Lowerer (`proven mod`, `no_alloc`, `no_recursion`, C11-seed-safe).
+/// Real Typed Block-Parameter SSA `SemIR v2` Control-Flow Lowerer (`proven mod`, `no_alloc`, `no_recursion`).
 ///
-/// Lowers `if`/`else`, `guard`, `forRange`, `forCondition` (`while`), `break`, `continue`, and `opPhi`
-/// SSA merge nodes into 16-byte `SemInstBuf` basic blocks with parallel `originToks[]` tracking and
-/// dynamic slab capacity (`> 128`, fail-closed `overflow[0] = 1` on any buffer saturation).
+/// Lowers `if`/`else`, `guard`, `forRange`, `forCondition` (`while`), `break`, `continue`, and
+/// `opBlockParam` + flat `edgeArgs[]` merges into 16-byte `SemInstBuf` basic blocks with single-terminator
+/// `opCondBr(cond, packCondTargets(thenBlk, elseBlk))`, parallel `originToks[]`, and fail-closed overflow.
 proven mod compiler.semir.lower_cfg
 
 use compiler.semir.inst
@@ -19,13 +19,14 @@ pub struct SemCfgKind {
     pub static fun continueStmt() -> u32 spec { effects no_alloc, no_recursion } { 21 }
 }
 
-/// Non-recursive CFG+SSA `AL-MIR` lowerer with parallel `originToks[]` and fail-closed overflow.
+/// Non-recursive block-parameter SSA `SemIR v2` lowerer with parallel `originToks[]` & `edgeArgs[]`.
 ///
-/// `cfgState` layout (`Span<u32>` of length `>= 4`):
+/// `cfgState` layout (`Span<u32>` of length `>= 5`):
 /// - `cfgState[0]` = `blockCount` (number of allocated CFG blocks)
 /// - `cfgState[1]` = `curBlock` (currently open basic block ID)
 /// - `cfgState[2]` = `loopHdrBlk` (`0xFFFF_FFFF` if outside loop; target of `continue`)
 /// - `cfgState[3]` = `loopExitBlk` (`0xFFFF_FFFF` if outside loop; target of `break`)
+/// - `cfgState[4]` = `edgeCount` (cursor into `edgeArgs[]`)
 pub struct SemCfgLower {
     private static fun markOv(overflow: inout Span<u32>)
     spec { effects no_alloc, no_recursion } {
@@ -38,14 +39,34 @@ pub struct SemCfgLower {
     spec { effects no_alloc, no_recursion } {
         let lo = fromIdx as usize
         let hi = toIdx as usize
-        if hi > originToks.count {
-            SemCfgLower.markOv(&overflow)
-        }
+        if hi > originToks.count { SemCfgLower.markOv(&overflow) }
         var i: usize = lo
         while i < hi && i < originToks.count limit 4096 {
             originToks[i] = tok
             i +%= 1
         }
+    }
+
+    private static fun pushEdgeArg1(
+        edgeArgs: inout Span<u32>, cfgState: inout Span<u32>, val0: u32, overflow: inout Span<u32>
+    ) -> u32
+    spec { effects no_alloc, no_recursion; requires cfgState.count >= 5 } {
+        var ec = Span<u32>(stack: 1)
+        ec[0] = cfgState[4]
+        let sl: u32 = SemInstBuf.appendEdgeArg1(&edgeArgs, &ec, val0: val0, &overflow)
+        cfgState[4] = ec[0]
+        sl
+    }
+
+    private static fun pushEdgeArgs(
+        edgeArgs: inout Span<u32>, cfgState: inout Span<u32>, _ vals: Span<u32>, count: usize, overflow: inout Span<u32>
+    ) -> u32
+    spec { effects no_alloc, no_recursion; requires cfgState.count >= 5 && count < 4_096 && vals.count <= 2_000_000 } {
+        var ec = Span<u32>(stack: 1)
+        ec[0] = cfgState[4]
+        let sl: u32 = SemInstBuf.appendEdgeArgs(&edgeArgs, &ec, vals, count: count, &overflow)
+        cfgState[4] = ec[0]
+        sl
     }
 
     /// Allocates a new basic block ID in `cfgState[0]`, failing closed if `blocks` is full.
@@ -225,32 +246,55 @@ pub struct SemCfgLower {
         lastVal
     }
 
-    private static fun emitPhiMerges(
-        _ preVals: Span<u32>, _ thenVals: Span<u32>, _ elseVals: Span<u32>, nTrack: usize,
-        locals: inout Span<u32>, words: inout Span<u64>, instCount: inout Span<u32>,
-        originToks: inout Span<u32>, overflow: inout Span<u32>, tok: u32
+    /// Emits `opBlockParam` definitions at `mergeBlk` and patches both incoming `opBranch` edge-arg slices.
+    private static fun emitBlockParamMerges(
+        _ valsBuf: Span<u32>, nTrack: usize, _ mergeInfo: Span<u32>,
+        locals: inout Span<u32>, cfgState: inout Span<u32>,
+        words: inout Span<u64>, instCount: inout Span<u32>,
+        edgeArgs: inout Span<u32>, originToks: inout Span<u32>, overflow: inout Span<u32>
     )
-    spec { effects no_alloc, no_recursion; requires words.count <= 2_000_000 && instCount.count >= 1 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires valsBuf.count >= 96 && mergeInfo.count >= 4 && cfgState.count >= 5
+        requires words.count <= 2_000_000 && instCount.count >= 1 && nTrack <= 32
+    } {
+        let mergeBlk: u32 = mergeInfo[0]
+        let thenBrID: u32 = mergeInfo[1]
+        let elseBrID: u32 = mergeInfo[2]
+        let tok: u32 = mergeInfo[3]
+        var tArgs = Span<u32>(stack: 32)
+        var eArgs = Span<u32>(stack: 32)
+        var pCnt: usize = 0
         for i in 0..nTrack {
-            let tv: u32 = thenVals[i]
-            let ev: u32 = elseVals[i]
-            if tv != ev || (tv != preVals[i] && ev != preVals[i]) {
+            let pv: u32 = valsBuf[i]
+            let tv: u32 = valsBuf[32 +% i]
+            let ev: u32 = valsBuf[64 +% i]
+            if tv != ev || (tv != pv && ev != pv) {
                 let w0: u64 = SemInstBuf.readWord0(words, id: tv)
-                let phi: u32 = SemInstBuf.appendWithOrigin(
-                    &words, &instCount, &originToks, &overflow, op: SemOp.opPhi,
+                let bp: u32 = SemInstBuf.appendWithOrigin(
+                    &words, &instCount, &originToks, &overflow, op: SemOp.opBlockParam,
                     qualifiers: SemInstBuf.unpackQualifiers(w0), flags: 0,
-                    typeID: SemInstBuf.unpackTypeID(w0), arg0: tv, arg1: ev, originTok: tok
+                    typeID: SemInstBuf.unpackTypeID(w0), arg0: pCnt as u32, arg1: mergeBlk, originTok: tok
                 )
-                if (i << 1) +% 1 < locals.count { locals[(i << 1) +% 1] = phi }
+                tArgs[pCnt] = tv
+                eArgs[pCnt] = ev
+                pCnt +%= 1
+                if (i << 1) +% 1 < locals.count { locals[(i << 1) +% 1] = bp }
             }
+        }
+        if pCnt > 0 {
+            let tSl: u32 = SemCfgLower.pushEdgeArgs(&edgeArgs, &cfgState, tArgs, count: pCnt, &overflow)
+            let eSl: u32 = SemCfgLower.pushEdgeArgs(&edgeArgs, &cfgState, eArgs, count: pCnt, &overflow)
+            let _pt: bool = SemInstBuf.patchArgs(&words, id: thenBrID, arg0: mergeBlk, arg1: tSl)
+            let _pe: bool = SemInstBuf.patchArgs(&words, id: elseBrID, arg0: mergeBlk, arg1: eSl)
         }
     }
 
-    private static fun snapshotLocals(_ locals: Span<u32>, nTrack: usize, outVals: inout Span<u32>)
+    private static fun snapshotLocalsAt(_ locals: Span<u32>, nTrack: usize, outVals: inout Span<u32>, dstOff: usize)
     spec { effects no_alloc, no_recursion } {
         for i in 0..nTrack {
             let off: usize = (i << 1) +% 1
-            if i < outVals.count && off < locals.count { outVals[i] = locals[off] }
+            if dstOff +% i < outVals.count && off < locals.count { outVals[dstOff +% i] = locals[off] }
         }
     }
 
@@ -262,27 +306,25 @@ pub struct SemCfgLower {
         }
     }
 
-    /// Lowers `if cond { thenBlk } else { elseBlk }` (including `guard` early-exit) with `opCondBranch` + `opPhi`.
+    /// Lowers `if cond { thenBlk } else { elseBlk }` with single-terminator `opCondBr` + `opBlockParam` merges.
     pub static fun lowerIfStmt(
         _ ast: Span<u32>, _ extra: Span<u32>, sid: u32,
         locals: inout Span<u32>, localCountOut: inout Span<u32>,
         blocks: inout Span<u64>, cfgState: inout Span<u32>,
         words: inout Span<u64>, instCount: inout Span<u32>,
-        originToks: inout Span<u32>, overflow: inout Span<u32>
+        edgeArgs: inout Span<u32>, originToks: inout Span<u32>, overflow: inout Span<u32>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
         requires ast.count <= 2_000_000 && extra.count <= 2_000_000
         requires locals.count <= 2_000_000 && localCountOut.count >= 1
-        requires cfgState.count >= 4 && words.count <= 2_000_000 && instCount.count >= 1
+        requires cfgState.count >= 5 && words.count <= 2_000_000 && instCount.count >= 1
     } {
         let tok: u32 = SemExprLower.readTok(ast, sid)
         let curLoc: usize = (localCountOut[0] as usize) <= 256 ? (localCountOut[0] as usize) : 256
         let nTrack: usize = curLoc <= 32 ? curLoc : 32
-        var preVals = Span<u32>(stack: 32)
-        var thenVals = Span<u32>(stack: 32)
-        var elseVals = Span<u32>(stack: 32)
-        SemCfgLower.snapshotLocals(locals, nTrack: nTrack, &preVals)
+        var valsBuf = Span<u32>(stack: 96)
+        SemCfgLower.snapshotLocalsAt(locals, nTrack: nTrack, &valsBuf, dstOff: 0)
 
         let condV: u32 = SemCfgLower.lowerExprWithOrigin(
             ast, exprNode: SemExprLower.readA(ast, sid), locals, localCount: curLoc,
@@ -295,86 +337,62 @@ pub struct SemCfgLower {
         let thenBlk: u32 = SemCfgLower.allocBlock(blocks, &cfgState, &overflow)
         let elseBlk: u32 = SemCfgLower.allocBlock(blocks, &cfgState, &overflow)
         let mergeBlk: u32 = SemCfgLower.allocBlock(blocks, &cfgState, &overflow)
-        let _cb: u32 = SemInstBuf.appendWithOrigin(
-            &words, &instCount, &originToks, &overflow, op: SemOp.opCondBranch, qualifiers: 0, flags: 0,
-            typeID: SemType.typeVoid, arg0: condV, arg1: thenBlk, originTok: tok
-        )
-        let _fb: u32 = SemInstBuf.appendWithOrigin(
-            &words, &instCount, &originToks, &overflow, op: SemOp.opBranch, qualifiers: 0, flags: 0,
-            typeID: SemType.typeVoid, arg0: elseBlk, arg1: 0, originTok: tok
-        )
+        let condTgts: u32 = (thenBlk < 65_536 && elseBlk < 65_536) ? SemInstBuf.packCondTargets(thenBlk: thenBlk, elseBlk: elseBlk) : 0
+        let _cb: u32 = SemInstBuf.appendWithOrigin(&words, &instCount, &originToks, &overflow, op: SemOp.opCondBr, qualifiers: 0, flags: 0, typeID: SemType.typeVoid, arg0: condV, arg1: condTgts, originTok: tok)
 
         SemCfgLower.switchToBlock(&blocks, &cfgState, nextBlk: thenBlk, instCount, &overflow)
         let _tv: u32 = SemCfgLower.lowerSimpleBlock(ast, extra, blkNode: thenBlkNode, &locals, &localCountOut, &cfgState, &words, &instCount, &originToks, &overflow)
-        SemCfgLower.snapshotLocals(locals, nTrack: nTrack, &thenVals)
-        let _tb: u32 = SemInstBuf.appendWithOrigin(
-            &words, &instCount, &originToks, &overflow, op: SemOp.opBranch, qualifiers: 0, flags: 0,
-            typeID: SemType.typeVoid, arg0: mergeBlk, arg1: 0, originTok: tok
-        )
+        SemCfgLower.snapshotLocalsAt(locals, nTrack: nTrack, &valsBuf, dstOff: 32)
+        let thenBrID: u32 = SemInstBuf.appendWithOrigin(&words, &instCount, &originToks, &overflow, op: SemOp.opBranch, qualifiers: 0, flags: 0, typeID: SemType.typeVoid, arg0: mergeBlk, arg1: 0, originTok: tok)
 
-        SemCfgLower.restoreLocals(&locals, nTrack: nTrack, preVals)
+        SemCfgLower.restoreLocals(&locals, nTrack: nTrack, valsBuf)
         SemCfgLower.switchToBlock(&blocks, &cfgState, nextBlk: elseBlk, instCount, &overflow)
         let _ev: u32 = SemCfgLower.lowerSimpleBlock(ast, extra, blkNode: elseBlkNode, &locals, &localCountOut, &cfgState, &words, &instCount, &originToks, &overflow)
-        SemCfgLower.snapshotLocals(locals, nTrack: nTrack, &elseVals)
-        let _eb: u32 = SemInstBuf.appendWithOrigin(
-            &words, &instCount, &originToks, &overflow, op: SemOp.opBranch, qualifiers: 0, flags: 0,
-            typeID: SemType.typeVoid, arg0: mergeBlk, arg1: 0, originTok: tok
-        )
+        SemCfgLower.snapshotLocalsAt(locals, nTrack: nTrack, &valsBuf, dstOff: 64)
+        let elseBrID: u32 = SemInstBuf.appendWithOrigin(&words, &instCount, &originToks, &overflow, op: SemOp.opBranch, qualifiers: 0, flags: 0, typeID: SemType.typeVoid, arg0: mergeBlk, arg1: 0, originTok: tok)
 
         SemCfgLower.switchToBlock(&blocks, &cfgState, nextBlk: mergeBlk, instCount, &overflow)
-        SemCfgLower.emitPhiMerges(preVals, thenVals, elseVals, nTrack: nTrack, &locals, &words, &instCount, &originToks, &overflow, tok: tok)
+        var mergeInfo = Span<u32>(stack: 4)
+        mergeInfo[0] = mergeBlk
+        mergeInfo[1] = thenBrID
+        mergeInfo[2] = elseBrID
+        mergeInfo[3] = tok
+        SemCfgLower.emitBlockParamMerges(valsBuf, nTrack: nTrack, mergeInfo, &locals, &cfgState, &words, &instCount, &edgeArgs, &originToks, &overflow)
         mergeBlk
     }
 
-    /// Lowers `for i in start..end { body }` into header `opPhi` + `opIcmp(lt)` + `opCondBranch` + body + backedge.
+    /// Lowers `for i in start..end { body }` into header `opBlockParam` + `opIcmp(lt)` + `opCondBr` + backedge.
     pub static fun lowerForRange(
         _ ast: Span<u32>, _ extra: Span<u32>, sid: u32,
         locals: inout Span<u32>, localCountOut: inout Span<u32>,
         blocks: inout Span<u64>, cfgState: inout Span<u32>,
         words: inout Span<u64>, instCount: inout Span<u32>,
-        originToks: inout Span<u32>, overflow: inout Span<u32>
+        edgeArgs: inout Span<u32>, originToks: inout Span<u32>, overflow: inout Span<u32>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires ast.count <= 2_000_000 && extra.count <= 2_000_000
-        requires locals.count <= 2_000_000 && localCountOut.count >= 1
-        requires cfgState.count >= 4 && words.count <= 2_000_000 && instCount.count >= 1
+        requires ast.count <= 2_000_000 && extra.count <= 2_000_000 && locals.count <= 2_000_000
+        requires localCountOut.count >= 1 && cfgState.count >= 5 && words.count <= 2_000_000 && instCount.count >= 1
     } {
         let tok: u32 = SemExprLower.readTok(ast, sid)
         let hdrOff = SemExprLower.readA(ast, sid) as usize
         let bodyBlkNode: u32 = SemExprLower.readB(ast, sid)
         let curLoc: usize = (localCountOut[0] as usize) <= 256 ? (localCountOut[0] as usize) : 256
-        let startExpr: u32 = hdrOff < extra.count ? extra[hdrOff] : 0
-        let endExpr: u32 = hdrOff +% 1 < extra.count ? extra[hdrOff +% 1] : 0
-        let initV: u32 = SemCfgLower.lowerExprWithOrigin(ast, exprNode: startExpr, locals, localCount: curLoc, &words, &instCount, &originToks, &overflow, tok: tok)
-        let endV: u32 = SemCfgLower.lowerExprWithOrigin(ast, exprNode: endExpr, locals, localCount: curLoc, &words, &instCount, &originToks, &overflow, tok: tok)
+        let initV: u32 = SemCfgLower.lowerExprWithOrigin(ast, exprNode: hdrOff < extra.count ? extra[hdrOff] : 0, locals, localCount: curLoc, &words, &instCount, &originToks, &overflow, tok: tok)
+        let endV: u32 = SemCfgLower.lowerExprWithOrigin(ast, exprNode: hdrOff +% 1 < extra.count ? extra[hdrOff +% 1] : 0, locals, localCount: curLoc, &words, &instCount, &originToks, &overflow, tok: tok)
 
         let hdrBlk: u32 = SemCfgLower.allocBlock(blocks, &cfgState, &overflow)
         let bodyBlk: u32 = SemCfgLower.allocBlock(blocks, &cfgState, &overflow)
         let exitBlk: u32 = SemCfgLower.allocBlock(blocks, &cfgState, &overflow)
-        let _toHdr: u32 = SemInstBuf.appendWithOrigin(
-            &words, &instCount, &originToks, &overflow, op: SemOp.opBranch, qualifiers: 0, flags: 0,
-            typeID: SemType.typeVoid, arg0: hdrBlk, arg1: 0, originTok: tok
-        )
+        let initSlice: u32 = SemCfgLower.pushEdgeArg1(&edgeArgs, &cfgState, val0: initV, &overflow)
+        let _toHdr: u32 = SemInstBuf.appendWithOrigin(&words, &instCount, &originToks, &overflow, op: SemOp.opBranch, qualifiers: 0, flags: 0, typeID: SemType.typeVoid, arg0: hdrBlk, arg1: initSlice, originTok: tok)
 
         SemCfgLower.switchToBlock(&blocks, &cfgState, nextBlk: hdrBlk, instCount, &overflow)
-        let phiI: u32 = SemInstBuf.appendWithOrigin(
-            &words, &instCount, &originToks, &overflow, op: SemOp.opPhi, qualifiers: 0, flags: 0,
-            typeID: SemType.typeU64, arg0: initV, arg1: initV, originTok: tok
-        )
-        SemCfgLower.updateOrBindLocal(&locals, &localCountOut, key: tok, ssaID: phiI)
-        let cmpID: u32 = SemInstBuf.appendWithOrigin(
-            &words, &instCount, &originToks, &overflow, op: SemOp.opIcmp, qualifiers: 0, flags: SemOp.icmpLt,
-            typeID: SemType.typeBool, arg0: phiI, arg1: endV, originTok: tok
-        )
-        let _cbr: u32 = SemInstBuf.appendWithOrigin(
-            &words, &instCount, &originToks, &overflow, op: SemOp.opCondBranch, qualifiers: 0, flags: 0,
-            typeID: SemType.typeVoid, arg0: cmpID, arg1: bodyBlk, originTok: tok
-        )
-        let _ebr: u32 = SemInstBuf.appendWithOrigin(
-            &words, &instCount, &originToks, &overflow, op: SemOp.opBranch, qualifiers: 0, flags: 0,
-            typeID: SemType.typeVoid, arg0: exitBlk, arg1: 0, originTok: tok
-        )
+        let bpI: u32 = SemInstBuf.appendWithOrigin(&words, &instCount, &originToks, &overflow, op: SemOp.opBlockParam, qualifiers: 0, flags: 0, typeID: SemType.typeU64, arg0: 0, arg1: hdrBlk, originTok: tok)
+        SemCfgLower.updateOrBindLocal(&locals, &localCountOut, key: tok, ssaID: bpI)
+        let cmpID: u32 = SemInstBuf.appendWithOrigin(&words, &instCount, &originToks, &overflow, op: SemOp.opIcmp, qualifiers: 0, flags: SemOp.icmpLt, typeID: SemType.typeBool, arg0: bpI, arg1: endV, originTok: tok)
+        let loopTgts: u32 = (bodyBlk < 65_536 && exitBlk < 65_536) ? SemInstBuf.packCondTargets(thenBlk: bodyBlk, elseBlk: exitBlk) : 0
+        let _cbr: u32 = SemInstBuf.appendWithOrigin(&words, &instCount, &originToks, &overflow, op: SemOp.opCondBr, qualifiers: 0, flags: 0, typeID: SemType.typeVoid, arg0: cmpID, arg1: loopTgts, originTok: tok)
 
         let savedHdr: u32 = cfgState[2]
         let savedExit: u32 = cfgState[3]
@@ -382,27 +400,18 @@ pub struct SemCfgLower {
         cfgState[3] = exitBlk
         SemCfgLower.switchToBlock(&blocks, &cfgState, nextBlk: bodyBlk, instCount, &overflow)
         let _bv: u32 = SemCfgLower.lowerSimpleBlock(ast, extra, blkNode: bodyBlkNode, &locals, &localCountOut, &cfgState, &words, &instCount, &originToks, &overflow)
-        let oneC: u32 = SemInstBuf.appendWithOrigin(
-            &words, &instCount, &originToks, &overflow, op: SemOp.opConst, qualifiers: 0, flags: 0,
-            typeID: SemType.typeU64, arg0: 1, arg1: 0, originTok: tok
-        )
-        let nextI: u32 = SemInstBuf.appendWithOrigin(
-            &words, &instCount, &originToks, &overflow, op: SemOp.opAddChecked, qualifiers: 0, flags: 0,
-            typeID: SemType.typeU64, arg0: phiI, arg1: oneC, originTok: tok
-        )
-        let _patched: bool = SemInstBuf.patchArgs(&words, id: phiI, arg0: initV, arg1: nextI)
-        let _back: u32 = SemInstBuf.appendWithOrigin(
-            &words, &instCount, &originToks, &overflow, op: SemOp.opBranch, qualifiers: 0, flags: 0,
-            typeID: SemType.typeVoid, arg0: hdrBlk, arg1: 0, originTok: tok
-        )
+        let oneC: u32 = SemInstBuf.appendWithOrigin(&words, &instCount, &originToks, &overflow, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: SemType.typeU64, arg0: 1, arg1: 0, originTok: tok)
+        let nextI: u32 = SemInstBuf.appendWithOrigin(&words, &instCount, &originToks, &overflow, op: SemOp.opAddChecked, qualifiers: 0, flags: 0, typeID: SemType.typeU64, arg0: bpI, arg1: oneC, originTok: tok)
+        let backSlice: u32 = SemCfgLower.pushEdgeArg1(&edgeArgs, &cfgState, val0: nextI, &overflow)
+        let _back: u32 = SemInstBuf.appendWithOrigin(&words, &instCount, &originToks, &overflow, op: SemOp.opBranch, qualifiers: 0, flags: 0, typeID: SemType.typeVoid, arg0: hdrBlk, arg1: backSlice, originTok: tok)
 
         cfgState[2] = savedHdr
         cfgState[3] = savedExit
         SemCfgLower.switchToBlock(&blocks, &cfgState, nextBlk: exitBlk, instCount, &overflow)
-        phiI
+        bpI
     }
 
-    /// Lowers `for cond { body }` (`while`) into header + condition branch + body (`break`/`continue`) + backedge.
+    /// Lowers `for cond { body }` (`while`) into header + single-terminator `opCondBr` + body + backedge.
     pub static fun lowerForCond(
         _ ast: Span<u32>, _ extra: Span<u32>, sid: u32,
         locals: inout Span<u32>, localCountOut: inout Span<u32>,
@@ -412,45 +421,28 @@ pub struct SemCfgLower {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires ast.count <= 2_000_000 && extra.count <= 2_000_000
-        requires locals.count <= 2_000_000 && localCountOut.count >= 1
-        requires cfgState.count >= 4 && words.count <= 2_000_000 && instCount.count >= 1
+        requires ast.count <= 2_000_000 && extra.count <= 2_000_000 && locals.count <= 2_000_000
+        requires localCountOut.count >= 1 && cfgState.count >= 4 && words.count <= 2_000_000 && instCount.count >= 1
     } {
         let tok: u32 = SemExprLower.readTok(ast, sid)
-        let condExpr: u32 = SemExprLower.readA(ast, sid)
-        let bodyBlkNode: u32 = SemExprLower.readB(ast, sid)
         let curLoc: usize = (localCountOut[0] as usize) <= 256 ? (localCountOut[0] as usize) : 256
         let hdrBlk: u32 = SemCfgLower.allocBlock(blocks, &cfgState, &overflow)
         let bodyBlk: u32 = SemCfgLower.allocBlock(blocks, &cfgState, &overflow)
         let exitBlk: u32 = SemCfgLower.allocBlock(blocks, &cfgState, &overflow)
-        let _toHdr: u32 = SemInstBuf.appendWithOrigin(
-            &words, &instCount, &originToks, &overflow, op: SemOp.opBranch, qualifiers: 0, flags: 0,
-            typeID: SemType.typeVoid, arg0: hdrBlk, arg1: 0, originTok: tok
-        )
+        let _toHdr: u32 = SemInstBuf.appendWithOrigin(&words, &instCount, &originToks, &overflow, op: SemOp.opBranch, qualifiers: 0, flags: 0, typeID: SemType.typeVoid, arg0: hdrBlk, arg1: 0, originTok: tok)
 
         SemCfgLower.switchToBlock(&blocks, &cfgState, nextBlk: hdrBlk, instCount, &overflow)
-        let condV: u32 = SemCfgLower.lowerExprWithOrigin(
-            ast, exprNode: condExpr, locals, localCount: curLoc, &words, &instCount, &originToks, &overflow, tok: tok
-        )
-        let _cbr: u32 = SemInstBuf.appendWithOrigin(
-            &words, &instCount, &originToks, &overflow, op: SemOp.opCondBranch, qualifiers: 0, flags: 0,
-            typeID: SemType.typeVoid, arg0: condV, arg1: bodyBlk, originTok: tok
-        )
-        let _ebr: u32 = SemInstBuf.appendWithOrigin(
-            &words, &instCount, &originToks, &overflow, op: SemOp.opBranch, qualifiers: 0, flags: 0,
-            typeID: SemType.typeVoid, arg0: exitBlk, arg1: 0, originTok: tok
-        )
+        let condV: u32 = SemCfgLower.lowerExprWithOrigin(ast, exprNode: SemExprLower.readA(ast, sid), locals, localCount: curLoc, &words, &instCount, &originToks, &overflow, tok: tok)
+        let whileTgts: u32 = (bodyBlk < 65_536 && exitBlk < 65_536) ? SemInstBuf.packCondTargets(thenBlk: bodyBlk, elseBlk: exitBlk) : 0
+        let _cbr: u32 = SemInstBuf.appendWithOrigin(&words, &instCount, &originToks, &overflow, op: SemOp.opCondBr, qualifiers: 0, flags: 0, typeID: SemType.typeVoid, arg0: condV, arg1: whileTgts, originTok: tok)
 
         let savedHdr: u32 = cfgState[2]
         let savedExit: u32 = cfgState[3]
         cfgState[2] = hdrBlk
         cfgState[3] = exitBlk
         SemCfgLower.switchToBlock(&blocks, &cfgState, nextBlk: bodyBlk, instCount, &overflow)
-        let _bv: u32 = SemCfgLower.lowerSimpleBlock(ast, extra, blkNode: bodyBlkNode, &locals, &localCountOut, &cfgState, &words, &instCount, &originToks, &overflow)
-        let _back: u32 = SemInstBuf.appendWithOrigin(
-            &words, &instCount, &originToks, &overflow, op: SemOp.opBranch, qualifiers: 0, flags: 0,
-            typeID: SemType.typeVoid, arg0: hdrBlk, arg1: 0, originTok: tok
-        )
+        let _bv: u32 = SemCfgLower.lowerSimpleBlock(ast, extra, blkNode: SemExprLower.readB(ast, sid), &locals, &localCountOut, &cfgState, &words, &instCount, &originToks, &overflow)
+        let _back: u32 = SemInstBuf.appendWithOrigin(&words, &instCount, &originToks, &overflow, op: SemOp.opBranch, qualifiers: 0, flags: 0, typeID: SemType.typeVoid, arg0: hdrBlk, arg1: 0, originTok: tok)
 
         cfgState[2] = savedHdr
         cfgState[3] = savedExit
@@ -458,27 +450,26 @@ pub struct SemCfgLower {
         hdrBlk
     }
 
-    /// Dispatches one top-level or nested statement into CFG+SSA `AL-MIR` (`if`/`else`, `guard`, `forRange`,
-    /// `forCondition`/`while`, `break`, `continue`, `let`/`var`/`assign`/`return`/`throw`/`expr`).
+    /// Dispatches one top-level or nested statement into block-parameter SSA `SemIR v2`.
     pub static fun lowerCfgStmt(
         _ ast: Span<u32>, _ extra: Span<u32>, sid: u32,
         locals: inout Span<u32>, localCountOut: inout Span<u32>,
         blocks: inout Span<u64>, cfgState: inout Span<u32>,
         words: inout Span<u64>, instCount: inout Span<u32>,
-        originToks: inout Span<u32>, overflow: inout Span<u32>
+        edgeArgs: inout Span<u32>, originToks: inout Span<u32>, overflow: inout Span<u32>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
         requires ast.count <= 2_000_000 && extra.count <= 2_000_000
         requires locals.count <= 2_000_000 && localCountOut.count >= 1
-        requires cfgState.count >= 4 && words.count <= 2_000_000 && instCount.count >= 1
+        requires cfgState.count >= 5 && words.count <= 2_000_000 && instCount.count >= 1
     } {
         let sk: u32 = SemExprLower.readKind(ast, sid)
         if sk == SemCfgKind.ifStmt() {
-            return SemCfgLower.lowerIfStmt(ast, extra, sid: sid, &locals, &localCountOut, &blocks, &cfgState, &words, &instCount, &originToks, &overflow)
+            return SemCfgLower.lowerIfStmt(ast, extra, sid: sid, &locals, &localCountOut, &blocks, &cfgState, &words, &instCount, &edgeArgs, &originToks, &overflow)
         }
         if sk == SemCfgKind.forRange() {
-            return SemCfgLower.lowerForRange(ast, extra, sid: sid, &locals, &localCountOut, &blocks, &cfgState, &words, &instCount, &originToks, &overflow)
+            return SemCfgLower.lowerForRange(ast, extra, sid: sid, &locals, &localCountOut, &blocks, &cfgState, &words, &instCount, &edgeArgs, &originToks, &overflow)
         }
         if sk == SemCfgKind.forCond() {
             return SemCfgLower.lowerForCond(ast, extra, sid: sid, &locals, &localCountOut, &blocks, &cfgState, &words, &instCount, &originToks, &overflow)

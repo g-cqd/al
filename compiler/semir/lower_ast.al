@@ -1,8 +1,8 @@
-/// `al` AST -> Canonical 16-Byte Typed SSA `SemIR` / `AL-MIR` Block & CFG Lowerer (`proven`).
+/// `al` AST -> Canonical 16-Byte Typed Block-Parameter SSA `SemIR v2` Block & CFG Lowerer (`proven`).
 ///
 /// Supports both single-block straight-line lowering (`lowerBlock`, backwards-compatible with `SemPipeline`)
-/// and full CFG+SSA lowering (`lowerBlockCfg`: `if`/`else`, `guard`, `forRange`, `while`/`forCondition`,
-/// `break`, `continue`, `opPhi` merges, parallel `originToks[]`, dynamic slab capacity `> 128`, fail-closed overflow).
+/// and full block-parameter SSA lowering (`lowerBlockCfgV2`: `if`/`else`, `guard`, `forRange`, `while`,
+/// `break`, `continue`, `opBlockParam` + `edgeArgs[]`, parallel `originToks[]`, dynamic capacity `> 128`).
 proven mod compiler.semir.lower_ast
 
 use compiler.semir.inst
@@ -160,9 +160,57 @@ pub struct SemAstLower {
         lastVal
     }
 
-    /// Full CFG+SSA `AL-MIR` block lowerer supporting `if`/`else`, `guard`, `forRange`, `while`/`forCondition`,
-    /// `break`, `continue`, `opPhi` merges, parallel `originToks[]`, and dynamic capacity (`> 128`, fail-closed).
-    /// Returns the total number of CFG blocks produced (or `0` if `overflow[0] == 1`).
+    /// Full block-parameter SSA `SemIR v2` block lowerer supporting `if`/`else`, `guard`, `forRange`,
+    /// `while`/`forCondition`, `break`, `continue`, `opBlockParam` + `edgeArgs[]`, parallel `originToks[]`,
+    /// and dynamic capacity (`> 128`, fail-closed). Returns total CFG blocks produced (`0` if `overflow[0] == 1`).
+    pub static fun lowerBlockCfgV2(
+        _ ast: Span<u32>, _ extra: Span<u32>, blockNode: u32,
+        locals: inout Span<u32>, localCountOut: inout Span<u32>,
+        blocks: inout Span<u64>,
+        words: inout Span<u64>, instCount: inout Span<u32>,
+        edgeArgs: inout Span<u32>, edgeCount: inout Span<u32>,
+        originToks: inout Span<u32>, overflow: inout Span<u32>
+    ) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires ast.count <= 2_000_000 && extra.count <= 2_000_000
+        requires locals.count <= 2_000_000 && localCountOut.count >= 1
+        requires words.count <= 2_000_000 && instCount.count >= 1 && edgeCount.count >= 1 && overflow.count >= 1
+    } {
+        if blocks.count == 0 {
+            overflow[0] = 1
+            return 0
+        }
+        var cfgState = Span<u32>(stack: 5)
+        cfgState[0] = 1
+        cfgState[1] = 0
+        cfgState[2] = 0xFFFF_FFFF
+        cfgState[3] = 0xFFFF_FFFF
+        cfgState[4] = edgeCount[0]
+        let _b0: bool = SemInstBuf.beginBlock(&blocks, blockID: 0, instCount)
+
+        let stmtOff = SemExprLower.readA(ast, blockNode) as usize
+        let stmtCnt = SemExprLower.readB(ast, blockNode) as usize
+        if stmtCnt > 0 && (stmtOff > extra.count || stmtCnt > extra.count -% stmtOff) {
+            overflow[0] = 1
+            return 0
+        }
+        for i in 0..stmtCnt {
+            if overflow[0] != 0 { break }
+            let _v: u32 = SemCfgLower.lowerCfgStmt(
+                ast, extra, sid: extra[stmtOff +% i], &locals, &localCountOut,
+                &blocks, &cfgState, &words, &instCount, &edgeArgs, &originToks, &overflow
+            )
+        }
+        edgeCount[0] = cfgState[4]
+        let curBlk = cfgState[1] as usize
+        if curBlk < blocks.count {
+            let _e: bool = SemInstBuf.endBlock(&blocks, blockID: curBlk, instCount)
+        }
+        overflow[0] == 0 ? cfgState[0] : 0
+    }
+
+    /// Backwards-compatible CFG+SSA wrapper supplying a stack-allocated `edgeArgs` pool.
     pub static fun lowerBlockCfg(
         _ ast: Span<u32>, _ extra: Span<u32>, blockNode: u32,
         locals: inout Span<u32>, localCountOut: inout Span<u32>,
@@ -176,39 +224,17 @@ pub struct SemAstLower {
         requires locals.count <= 2_000_000 && localCountOut.count >= 1
         requires words.count <= 2_000_000 && instCount.count >= 1 && overflow.count >= 1
     } {
-        if blocks.count == 0 {
-            overflow[0] = 1
-            return 0
-        }
-        var cfgState = Span<u32>(stack: 4)
-        cfgState[0] = 1
-        cfgState[1] = 0
-        cfgState[2] = 0xFFFF_FFFF
-        cfgState[3] = 0xFFFF_FFFF
-        let _b0: bool = SemInstBuf.beginBlock(&blocks, blockID: 0, instCount)
-
-        let stmtOff = SemExprLower.readA(ast, blockNode) as usize
-        let stmtCnt = SemExprLower.readB(ast, blockNode) as usize
-        if stmtCnt > 0 && (stmtOff > extra.count || stmtCnt > extra.count -% stmtOff) {
-            overflow[0] = 1
-            return 0
-        }
-        for i in 0..stmtCnt {
-            if overflow[0] != 0 { break }
-            let _v: u32 = SemCfgLower.lowerCfgStmt(
-                ast, extra, sid: extra[stmtOff +% i], &locals, &localCountOut,
-                &blocks, &cfgState, &words, &instCount, &originToks, &overflow
-            )
-        }
-        let curBlk = cfgState[1] as usize
-        if curBlk < blocks.count {
-            let _e: bool = SemInstBuf.endBlock(&blocks, blockID: curBlk, instCount)
-        }
-        overflow[0] == 0 ? cfgState[0] : 0
+        var edgeArgs = Span<u32>(stack: 128)
+        var edgeCount = Span<u32>(stack: 1)
+        edgeCount[0] = 0
+        SemAstLower.lowerBlockCfgV2(
+            ast, extra, blockNode: blockNode, &locals, &localCountOut, &blocks,
+            &words, &instCount, &edgeArgs, &edgeCount, &originToks, &overflow
+        )
     }
 }
 
-test "SemAstLower lowers CFG+SSA if/else opPhi, forRange loops, >128 insts, and detects overflow fail-closed" {
+test "SemAstLower lowers SemIR v2 block-param if/else, forRange loops, >128 insts, and overflow fail-closed" {
     var ast = Span<u32>(stack: 128)
     var extra = Span<u32>(stack: 64)
     // Node 1: intLit(0), Node 2: intLit(10), Node 3: intLit(1), Node 4: ident(tok=77)
@@ -245,21 +271,26 @@ test "SemAstLower lowers CFG+SSA if/else opPhi, forRange loops, >128 insts, and 
     var words = Span<u64>(stack: 512)
     var icnt = Span<u32>(stack: 1)
     icnt[0] = 0
+    var edgeArgs = Span<u32>(stack: 32)
+    var ecnt = Span<u32>(stack: 1)
+    ecnt[0] = 0
     var origins = Span<u32>(stack: 256)
     var ov = Span<u32>(stack: 1)
     ov[0] = 0
-    let nBlks: u32 = SemAstLower.lowerBlockCfg(ast, extra, blockNode: 7, &locals, &lcnt, &blocks, &words, &icnt, &origins, &ov)
-    expect(ov[0] == 0 && nBlks == 4 && icnt[0] >= 8)
-    // Verify header block contains opPhi -> opIcmp(icmpLt) -> opCondBranch and originTok == 77!
-    var sawPhi = false
+    let nBlks: u32 = SemAstLower.lowerBlockCfgV2(ast, extra, blockNode: 7, &locals, &lcnt, &blocks, &words, &icnt, &edgeArgs, &ecnt, &origins, &ov)
+    expect(ov[0] == 0 && nBlks == 4 && icnt[0] >= 8 && ecnt[0] == 2)
+    // Verify header block contains opBlockParam -> opIcmp(icmpLt) -> opCondBr and originTok == 77!
+    var sawBp = false
     var sawIcmp = false
+    var sawCond = false
     for idx in 0..(icnt[0] as usize) {
         let op: u8 = SemInstBuf.unpackOp(SemInstBuf.readWord0(words, id: idx as u32))
-        if op == SemOp.opPhi { sawPhi = true }
+        if op == SemOp.opBlockParam { sawBp = true }
         if op == SemOp.opIcmp { sawIcmp = true }
+        if op == SemOp.opCondBr { sawCond = true }
         expect(origins[idx] == 77)
     }
-    expect(sawPhi && sawIcmp)
+    expect(sawBp && sawIcmp && sawCond)
 
     // Fail-closed overflow test: tiny 4-word (2-inst) slab MUST set overflow[0] = 1 and return 0!
     var tinyWords = Span<u64>(stack: 4)

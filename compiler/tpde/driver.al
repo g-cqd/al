@@ -8,21 +8,16 @@
 /// Strictly C11-seed-safe (`W0207`-clean, zero `al.std.*` imports, zero `pub static let`, zero `Span=[...]`).
 mod compiler.tpde.driver
 
-use compiler.ast.parse_mod
+use compiler.driver.al_frontend
 use compiler.driver.al_fs
-use compiler.emit.expr_sugar_synth
-use compiler.emit.llvm_bin
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_builder_core
 use compiler.emit.llvm_ir_ty
-use compiler.lexer.lexer
 use compiler.lexer.token
-use compiler.sema.symbols
 use compiler.tpde.arm64
 use compiler.tpde.jit
 use compiler.tpde.macho
 use compiler.tpde.riscv64
-use compiler.tpde.wasm32
 use compiler.tpde.x86_64
 
 /// Zero-LLVM single-pass ARM64 TPDE lowering & `MAP_JIT` execution driver.
@@ -417,31 +412,12 @@ pub struct DriverTpde {
     }
 
     /// Compiles raw `al` source text directly into a real WebAssembly 1.0 `.wasm` binary with ZERO LLVM!
-    /// Uses `ExprSugarSynth` -> `lexTokenize` -> `AstModParser` -> `SemaTable` -> `LlvmBinEmit` -> `TpdeWasm32Enc.emitBinStream`.
+    /// Delegates directly to the shared zero-POSIX `DriverFrontend.compileSingleToWasm` SSoT (`BSOTA-46 W61-1`).
     pub static fun compileModuleToWasm(_ rawSrc: Span<u8>, outWasm: inout Span<u8>) -> usize {
-        var expBuf = Span<u8>(heap: 65_536)
-        defer { expBuf.deallocate() }
-        let eLen: usize = ExprSugarSynth.expandSource(rawSrc, &expBuf)
-        let src: Span<u8> = eLen > 0 ? expBuf[0..eLen] : rawSrc
-        var toks = Span<u64>(stack: 2048)
-        var scr = Span<u8>(stack: 32)
-        let tn: usize = lexTokenize(src, &toks, &scr)
-        var ast = Span<u32>(stack: 4096)
-        var extra = Span<u32>(stack: 2048)
-        var st = Span<u32>(stack: 12)
-        let root: u32 = AstModParser.parseModule(src, toks[0..tn], &ast, &extra, &st)
-        if st[3] != 0 { return 0 }
-        var syms = Span<u64>(heap: 4096)
-        defer { syms.deallocate() }
-        var symSt = Span<u32>(stack: 4)
-        SemaTable.preRegisterModuleTypes(src, toks[0..tn], ast, extra, moduleRoot: root, fileIdentifier: 0, &syms, &symSt)
-        let sc: u32 = SemaTable.indexModule(src, toks[0..tn], ast, extra, moduleRoot: root, fileIdentifier: 0, &syms, &symSt)
-        var bin = Span<u64>(heap: 8192)
-        defer { bin.deallocate() }
-        var bcur = Span<u32>(stack: 16)
-        bcur[7] = 1
-        let wCnt: usize = LlvmBinEmit.emitModuleBinary(src, toks[0..tn], ast, extra, syms, symbolCount: sc, moduleRoot: root, &bin, &bcur)
-        wCnt > 0 ? TpdeWasm32Enc.emitBinStream(src, toks[0..tn], bin, wCnt: wCnt, &outWasm) : 0
+        var work = Span<u64>.allocate(count: 16_384)
+        let n: usize = DriverFrontend.compileSingleToWasm(rawSrc, &outWasm, &work)
+        work.deallocate()
+        n
     }
 }
 

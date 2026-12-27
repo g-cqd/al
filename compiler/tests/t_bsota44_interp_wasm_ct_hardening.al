@@ -8,6 +8,7 @@ mod compiler.tests.t_bsota44_interp_wasm_ct_hardening
 use compiler.lexer.lexer
 use compiler.lint.linter
 use compiler.tpde.wasm32_agg
+use compiler.tpde.wasm32_wrap
 use compiler.verify.post_ra_ct
 use compiler.verify.post_ra_ct_insn
 
@@ -40,18 +41,21 @@ test "BSOTA-44C F-03: TpdeWasm32Agg emits stack-underflow trap, spanSlice trap, 
     }
     expect(sawGuard && pos[1] == 0)
 
-    // Field slot >= 8 fails closed (`pos[1] == 1`) instead of silently aliasing via `aux & 7`
+    // Wave 61 (BSOTA-46): struct field slots & element tables are uncapped (dynamic object word count & LEB128 table)
     pos[0] = 0
     pos[1] = 0
-    var fnInfo = Span<u32>(stack: 8)
+    var fnInfo = Span<u32>(stack: 10)
+    fnInfo[9] = 16
     let _ok: bool = TpdeWasm32Agg.emitAggOp(op: 42, ty: 5, dst: 1, lhs: 0, rhs: 0, aux: 8, fnInfo, &out, &pos)
-    expect(pos[1] == 1)
+    expect(pos[1] == 0 && pos[0] > 0)
 
-    // Element table > 240 functions fails closed (`pos[1] == 1`)
+    // Element table > 240 functions succeeds uncapped
+    var elemOut = Span<u8>(heap: 1024)
+    defer { elemOut.deallocate() }
     pos[0] = 0
     pos[1] = 0
-    TpdeWasm32Agg.emitElemSection(impCnt: 0, fnCount: 241, &out, &pos)
-    expect(pos[1] == 1)
+    TpdeWasm32Wrap.emitElemSection(impCnt: 0, fnCount: 241, &elemOut, &pos)
+    expect(pos[1] == 0 && pos[0] > 241)
 }
 
 test "BSOTA-44B F-02: PostRaCtCert supports >2048-word PQC CFGs & nested MRS/MSR DIT restore while blocking mid-fn MSR DIT #0" {

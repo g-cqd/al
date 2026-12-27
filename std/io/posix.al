@@ -16,6 +16,7 @@ extern "C" {
 @target(linux)
 extern "C" {
     fun __errno_location() -> u64
+    fun syscall(_ nr: i64, _ a1: i64 = 0, _ a2: i64 = 0, _ a3: i64 = 0, _ a4: i64 = 0, _ a5: i64 = 0) -> i64
 }
 
 /// Typed POSIX I/O error mapped from `errno`.
@@ -69,6 +70,19 @@ pub enum POSIXError: i32, Error, Sendable {
 
 /// Cross-OS POSIX file descriptor constants, `struct stat` decoders & verified slice/chunk bounds.
 pub struct Posix: Sendable {
+    /// Canonical Linux `syscall(2)` dispatcher (unified 6-arg `i64` ABI matching `landlock`, `openat2`, and `pidfd_open`).
+    /// Returns `-1` on non-Linux targets (Darwin / freestanding `wasm32`) without emitting any `@syscall` import.
+    pub static fun linuxSyscall(
+        _ nr: i64, a1: i64 = 0, a2: i64 = 0, a3: i64 = 0, a4: i64 = 0, a5: i64 = 0
+    ) -> i64
+    spec { effects no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os {
+            case .linux { syscall(nr, a1, a2, a3, a4, a5) }
+            default { -1 }
+        }
+    }
+
     /// Reads the calling thread's current POSIX `errno` (`__error()` on Darwin, `__errno_location()` on Linux, `0` on WASM32).
     pub static fun lastErrno() -> i32
     spec { effects no_alloc, no_recursion } {
