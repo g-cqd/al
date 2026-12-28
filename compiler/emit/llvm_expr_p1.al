@@ -7,6 +7,7 @@ proven mod compiler.emit.llvm_expr_p1
 
 use compiler.abi.wire
 use compiler.ast.arena
+use compiler.ast.tok_hash
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_collections
 use compiler.emit.llvm_computed
@@ -20,13 +21,11 @@ use compiler.emit.llvm_rt_hdr
 use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.verify.target_facts
-
 /// Typed AST-to-`LlvmBuilder` expression lowering engine (zero strings).
 pub struct LlvmExprP1 {
     pub static fun parseInt(_ src: Span<u8>, _ tokens: Span<u64>, _ ti: u32) -> u64 {
         LlvmObjOps.parseInt(src, tokens, ti)
     }
-
     pub static fun lvarBind(_ src: Span<u8>, _ tokens: Span<u64>, _ nameToken: u32, slot: LlvmVal, valueType: LlvmTy, lvars: inout Span<u64>, bst: inout Span<u32>) {
         LlvmObjOps.lvarBindOwner(src, tokens, nameToken, slot, valueType, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
     }
@@ -36,7 +35,6 @@ pub struct LlvmExprP1 {
     pub static fun lvarFind(_ src: Span<u8>, _ tokens: Span<u64>, _ nameToken: u32, _ lvars: Span<u64>, _ bst: Span<u32>) -> LlvmVal {
         LlvmObjOps.lvarFind(src, tokens, nameToken, lvars, bst)
     }
-
     pub static fun lowerStackbuf(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         mtok: u32, argumentOffset: usize, ir: inout Span<u64>, bst: inout Span<u32>
@@ -45,7 +43,6 @@ pub struct LlvmExprP1 {
         let cnt: u64 = AstArena.nodeKind(ast, argumentE) == AstKind.intLiteral ? LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, argumentE)) : 64
         LlvmBuilder.stackSpan(&ir, &bst, spanType: LlvmRtHeader.spanTypeFromName(src, tokens, mtok), count: cnt)
     }
-
     /// Builds a tagged enum value (`i32` for plain enum, `%al_obj` `{ tag, payload... }` for payload enum).
     pub static fun buildEnumTagVal(_ syms: Span<u64>, symIdx: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let tagV = SemaTable.symbolParameterCount(syms, symIdx) as u64
@@ -55,7 +52,6 @@ pub struct LlvmExprP1 {
         }
         LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32, tagV)
     }
-
     pub static fun packEnumPayloads(
         tagVal: LlvmVal, _ rawR: Span<u32>, _ rawT: Span<u32>, argc: usize,
         ir: inout Span<u64>, bst: inout Span<u32>
@@ -71,7 +67,6 @@ pub struct LlvmExprP1 {
         }
         obj
     }
-
     private static fun tryLowerExpectedByPrefix(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symbolCount: u32, etok: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
@@ -191,6 +186,11 @@ pub struct LlvmExprP1 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, nameTok: u32
     ) -> u64 {
         let otok: u32 = LlvmObjOps.lvarOwner(src, tokens, nameTok, lvars, bst)
+        if (otok & 0xF000_0000) == 0x7000_0000 {
+            let b: usize = ((otok & 0x0FFF_FFFF) as usize) *% 10
+            if b +% 8 < syms.count { return syms[b +% 8] != 0 ? syms[b +% 8] : TokHash.fnv64Mix(syms[b], 0x2E) }
+            return 0
+        }
         if otok != 0xFFFF_FFFF {
             return SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok)
         }
@@ -366,7 +366,7 @@ pub struct LlvmExprP1 {
         let otok: u32 = nomPref == 0 && AstArena.nodeKind(ast, baseN) == AstKind.ident ? LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, baseN), lvars, bst) : 0xFFFF_FFFF
         let prefix: u64 = nomPref != 0
         ? nomPref
-        : (otok != 0xFFFF_FFFF
+        : ((otok != 0xFFFF_FFFF && (otok as usize) < tokens.count)
             ? SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok)
             : LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: baseN, depth: 0))
         if prefix == 0 {

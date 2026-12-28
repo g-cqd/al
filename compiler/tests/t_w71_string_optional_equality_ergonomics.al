@@ -7,6 +7,7 @@
 proven mod compiler.tests.t_w71_string_optional_equality_ergonomics
 
 use al.std.text.string
+use compiler.tests.t_w71_opt_str_helper
 
 private fun makePath(_ ok: bool) -> String? {
     if !ok { return nil }
@@ -157,4 +158,68 @@ test "t1002 #4: cross-type equality String == Span<u8>, String == Str, Span<u8> 
     expect(spShort == "hello" && "hello" == spShort)
     expect(spShort == cShort && cShort == spShort)
     expect(spShort != cLong && cLong != spShort)
+}
+
+private fun checkCrossGuardSso() -> bool {
+    guard let s = CrossOptFactory.makeOpt() else { return false }
+    s.count == 11 && s.asSpan() == b"hello_world" && s == "hello_world"
+}
+
+private fun checkCrossGuardHeap() -> bool {
+    guard let s = CrossOptFactory.makeHeapOpt() else { return false }
+    s.count == 36 && s.asSpan() == b"hello_cross_module_heap_string_12345" && s == "hello_cross_module_heap_string_12345"
+}
+
+private fun checkCrossGuardEmpty() -> bool {
+    guard let s = CrossOptFactory.makeEmptyOpt() else { return false }
+    s.count == 0 && s.isEmpty
+}
+
+private fun checkCrossGuardNil() -> bool {
+    guard let s = CrossOptFactory.makeNilOpt() else { return true }
+    let _u: usize = s.count
+    false
+}
+
+private fun checkCrossGuardPoint(_ ok: bool) -> i64 {
+    guard let pt = CrossOptFactory.makePointOpt(ok) else { return -1 }
+    pt.x == 7 && pt.y == 35 ? pt.sum() : -2
+}
+
+test "t1005: cross-module -> String? and -> Struct? guard let, if let, and let opt: String? (0 E0306, 0 double-free, 0 leaks)" {
+    expect(checkCrossGuardSso())
+    expect(checkCrossGuardHeap())
+    expect(checkCrossGuardEmpty())
+    expect(checkCrossGuardNil())
+    expect(checkCrossGuardPoint(true) == 42)
+    expect(checkCrossGuardPoint(false) == -1)
+
+    // Exact double-free reproducer: `let opt: String? = M1.makeHeapOpt()` + `if let s = opt`!
+    let optSso: String? = CrossOptFactory.makeOpt()
+    var gotSso = false
+    if let s = optSso { gotSso = s.count == 11 && s == "hello_world" }
+    expect(gotSso)
+
+    let optHeap: String? = CrossOptFactory.makeHeapOpt()
+    var gotHeap = false
+    if let s = optHeap { gotHeap = s.count == 36 && s == "hello_cross_module_heap_string_12345" }
+    expect(gotHeap)
+
+    let optEmpty: String? = CrossOptFactory.makeEmptyOpt()
+    var gotEmpty = false
+    if let s = optEmpty { gotEmpty = s.count == 0 && s.isEmpty }
+    expect(gotEmpty)
+
+    let optNil: String? = CrossOptFactory.makeNilOpt()
+    var gotNil = false
+    if let s = optNil { let _u: usize = s.count
+        gotNil = true }
+    expect(!gotNil)
+
+    // Direct `if let` on cross-module call (heap String? owned by `s`, freed cleanly on block exit!)
+    var directHeap = false
+    if let s = CrossOptFactory.makeHeapOpt() {
+        directHeap = s.count == 36 && s == b"hello_cross_module_heap_string_12345"
+    }
+    expect(directHeap)
 }

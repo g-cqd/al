@@ -23,9 +23,9 @@ use compiler.emit.llvm_proto
 use compiler.emit.llvm_raii
 use compiler.emit.llvm_str_ops
 use compiler.emit.llvm_str_ops2
+use compiler.emit.llvm_text_opt
 use compiler.parser.cursor
 use compiler.sema.symbols
-use compiler.sema.symbols_meta
 use compiler.verify.target_facts
 /// Strongly-typed statement & module lowering engine (zero text generation during lowering).
 pub struct LlvmAstHelpers {
@@ -379,32 +379,24 @@ pub struct LlvmAstHelpers {
         lNext
     }
     private static fun isStructObjOptOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, otok: u32, pref: u64) -> bool {
-        if otok != 0xFFFF_FFFF {
-            let ss: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: otok))
-            if ss != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, ss) == 0x20 { return true }
-        }
-        pref != 0 && SemaMeta.lookupStructByPrefix(syms, symCount: symCount, ownerPrefHash: pref) != 0xFFFF_FFFF
+        let ss: u32 = otok != 0xFFFF_FFFF ? SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: otok)) : 0xFFFF_FFFF
+        (ss != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, ss) == 0x20) || LlvmTextOpt.lookupStructSymByPrefix(syms, symCount: symCount, pref: pref) != 0xFFFF_FFFF
     }
-    private static fun preRegisterOptObjRaii(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ lvars: Span<u64>, _ meta: Span<u32>, optV: LlvmVal, isSome: LlvmVal,
-        ir: inout Span<u64>, bst: inout Span<u32>
-    ) -> u32 {
+    private static fun preRegisterOptObjRaii(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ meta: Span<u32>, optV: LlvmVal, isSome: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> u32 {
         let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject)
         LlvmBuilder.store(&ir, &bst, optV, into: slot, ty: LlvmTy.userObject)
-        var rInfo = Span<u32>(stack: 7)
-        rInfo[0] = AstArena.nodeToken(ast, meta[0])
-        rInfo[1] = slot.reg
-        rInfo[2] = LlvmTy.userObject.id
-        rInfo[3] = 1
-        rInfo[4] = meta[2]
-        rInfo[5] = meta[1]
-        rInfo[6] = 0
-        let prevR: u32 = bst.count >= 184 ? bst[82] : 0
-        LlvmRaii.registerBinding(src, tokens, ast, extra, syms, lvars, rInfo, &ir, &bst)
-        if bst.count >= 184 && bst[82] > prevR {
-            let liveReg: u32 = bst[84 +% ((bst[82] -% 1) as usize) *% 4 +% 2]
-            LlvmBuilder.store(&ir, &bst, isSome, into: LlvmVal(reg: liveReg, ty: LlvmTy.pointerType), ty: LlvmTy.i1)
+        if AstArena.nodeKind(ast, meta[1]) != AstKind.ident {
+            var rInfo = Span<u32>(stack: 7)
+            rInfo[0] = AstArena.nodeToken(ast, meta[0])
+            rInfo[1] = slot.reg
+            rInfo[2] = LlvmTy.userObject.id
+            rInfo[3] = 1
+            rInfo[4] = meta[2]
+            rInfo[5] = meta[1]
+            rInfo[6] = 0
+            let prevR: u32 = bst.count >= 184 ? bst[82] : 0
+            LlvmRaii.registerBinding(src, tokens, ast, extra, syms, lvars, rInfo, &ir, &bst)
+            if bst.count >= 184 && bst[82] > prevR { LlvmBuilder.store(&ir, &bst, isSome, into: LlvmVal(reg: bst[84 +% ((bst[82] -% 1) as usize) *% 4 +% 2], ty: LlvmTy.pointerType), ty: LlvmTy.i1) }
         }
         slot.reg | 0x2000_0000
     }
@@ -417,11 +409,8 @@ pub struct LlvmAstHelpers {
         if optV.ty.id != 13 { return LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals, z64, z64) }
         let otok: u32 = LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: optExpr, depth: 0)
         let pref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: optExpr, depth: 0)
-        let w0: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optV, fieldIndex: 0, fieldType: LlvmTy.i64)
         if LlvmAstHelpers.isStructObjOptOwner(src, tokens, syms, symCount: bst[25], otok: otok, pref: pref) {
-            let w1: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optV, fieldIndex: 1, fieldType: LlvmTy.i64)
-            let w2: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optV, fieldIndex: 2, fieldType: LlvmTy.i64)
-            let isSome: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals, LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr, LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr, w0, w1), w2), z64)
+            let isSome: LlvmVal = LlvmTextOpt.emitStructOptIsSome(syms, symCount: bst[25], pref: pref, optV: optV, &ir, &bst)
             var m = Span<u32>(stack: 3)
             m[0] = node
             m[1] = optExpr
@@ -429,13 +418,15 @@ pub struct LlvmAstHelpers {
             outOptReg[0] = LlvmAstHelpers.preRegisterOptObjRaii(src, tokens, ast, extra, syms, lvars, m, optV: optV, isSome: isSome, &ir, &bst)
             return isSome
         }
-        LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals, w0, z64)
+        LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals, LlvmObjOps.objectGet(&ir, &bst, optV, fieldIndex: 0, fieldType: LlvmTy.i64), z64)
     }
     pub static fun bindOptPayload(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ node: u32, optReg: u32, optTy: u32, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>) {
         let optExpr: u32 = AstArena.nodeA(ast, node)
         let otok: u32 = LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: optExpr, depth: 0)
         if optTy == 13 && (optReg & 0x2000_0000) != 0 {
-            LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, node), LlvmVal(reg: optReg & 0xFFFF, ty: LlvmTy.pointerType), valueType: LlvmTy.userObject, ownerToken: otok, &lvars, &bst)
+            let ss: u32 = otok == 0xFFFF_FFFF ? LlvmTextOpt.lookupStructSymByPrefix(syms, symCount: bst[25], pref: LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: optExpr, depth: 0)) : 0xFFFF_FFFF
+            let effOtok: u32 = otok != 0xFFFF_FFFF ? otok : (ss != 0xFFFF_FFFF ? (0x7000_0000 | ss) : 0xFFFF_FFFF)
+            LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, node), LlvmVal(reg: optReg & 0xFFFF, ty: LlvmTy.pointerType), valueType: LlvmTy.userObject, ownerToken: effOtok, &lvars, &bst)
             return
         }
         let rawPayload: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, LlvmVal(reg: optReg, ty: LlvmTy.fromIdentifier(optTy)), fieldIndex: 1, fieldType: LlvmTy.i64)

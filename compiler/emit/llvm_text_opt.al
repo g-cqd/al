@@ -208,7 +208,7 @@ pub struct LlvmTextOpt {
 
     /// Lowers `Str`/`String`/`Substring` local variable or `Str? ?? "..."` expression directly to `Span<u8>` when a callee expects `Span<u8>`.
     pub static fun tryLowerTextArgToSpan(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>,
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
         argNode: u32, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
         let ak: u32 = AstArena.nodeKind(ast, argNode)
@@ -223,8 +223,8 @@ pub struct LlvmTextOpt {
             return LlvmTextOpt.emitCStrToSpan(ptrV: pv, &ir, &bst)
         }
         if si.ty.id == 13 {
-            let ot: u32 = LlvmObjOps.lvarOwner(src, tokens, tok, lvars, bst)
-            if ot != 0xFFFF_FFFF && (ot as usize) < tokens.count && (AstArena.tokenMatches(src, tokens[ot as usize], b"String") || AstArena.tokenMatches(src, tokens[ot as usize], b"Substring")) {
+            let pref: u64 = LlvmExprP1.inferIdentOwnerPrefix(src, tokens, syms, lvars, bst, nameTok: tok)
+            if pref == LlvmCollections.stringPrefixHash() || pref == 0xB828_5C0F_98B6_ED32 {
                 let ov: LlvmVal = si.reg < 0x10000 ? LlvmBuilder.load(&ir, &bst, LlvmVal(reg: si.reg, ty: LlvmTy.pointerType), LlvmTy.userObject) : LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.userObject)
                 return LlvmTextOpt.emitStringObjToSpan(objV: ov, &ir, &bst)
             }
@@ -374,6 +374,25 @@ pub struct LlvmTextOpt {
         LlvmBuilder.br(&ir, &bst, to: lEnd)
         LlvmBuilder.label(&ir, &bst, lEnd)
         LlvmBuilder.phi2(&ir, &bst, ty: LlvmTy.userObject, valueA: noneV, labelA: predErr, valueB: someV, labelB: predOk)
+    }
+
+    /// Resolves a struct symbol index (`flags == 0x20`) from its `"Owner."` prefix hash using the FNV-1a prime inverse.
+    pub static fun lookupStructSymByPrefix(_ syms: Span<u64>, symCount: u32, pref: u64) -> u32 {
+        let s: u32 = (pref != 0 && symCount != 0) ? SemaTable.lookup(syms, symbolCount: symCount, (pref *% 0xCE96_5057_AFF6_957B) ^ 0x2E) : 0xFFFF_FFFF
+        (s != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, s) == 0x20) ? s : 0xFFFF_FFFF
+    }
+
+    /// Emits `isSome` for a struct-object optional (`String?` / `Struct?`), ORing only the struct's real word count (`1..3`, avoiding undef words on compact returns).
+    pub static fun emitStructOptIsSome(_ syms: Span<u64>, symCount: u32, pref: u64, optV: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let z64: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0)
+        let ss: u32 = LlvmTextOpt.lookupStructSymByPrefix(syms, symCount: symCount, pref: pref)
+        let wc: u64 = (ss != 0xFFFF_FFFF && ((ss as usize) *% 10 +% 5) < syms.count) ? syms[(ss as usize) *% 10 +% 5] : 3
+        let wLim: usize = (wc > 0 && wc < 3) ? (wc as usize) : 3
+        var acc: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optV, fieldIndex: 0, fieldType: LlvmTy.i64)
+        for k in 1..wLim {
+            acc = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr, acc, LlvmObjOps.objectGet(&ir, &bst, optV, fieldIndex: k as u32, fieldType: LlvmTy.i64))
+        }
+        LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals, acc, z64)
     }
 
     /// Emits a qualified payload enum constructor (`Result.ok(v)`, `Result.err(e)`) from pre-evaluated args `(ar, at)`.

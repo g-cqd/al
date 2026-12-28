@@ -344,11 +344,11 @@ pub struct LlvmExprEmit2 {
         if spKind != 0 { outKind[0] = 2
             outKind[1] = spKind
             return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
-        LlvmExprEmit2.tryPreLowerTextOrFloat(src, tokens, ast, lvars, callMeta, argNode: argNode, expId: exp.id, &outKind, &ir, &bst)
+        LlvmExprEmit2.tryPreLowerTextOrFloat(src, tokens, ast, syms, lvars, callMeta, argNode: argNode, expId: exp.id, &outKind, &ir, &bst)
     }
-    private static fun tryPreLowerTextOrFloat(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>, _ callMeta: Span<u32>, argNode: u32, expId: u32, outKind: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+    private static fun tryPreLowerTextOrFloat(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ callMeta: Span<u32>, argNode: u32, expId: u32, outKind: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         if expId == 7 {
-            let tv: LlvmVal = LlvmTextOpt.tryLowerTextArgToSpan(src, tokens, ast, lvars, argNode: argNode, &ir, &bst)
+            let tv: LlvmVal = LlvmTextOpt.tryLowerTextArgToSpan(src, tokens, ast, syms, lvars, argNode: argNode, &ir, &bst)
             if tv.ty.id == 7 { outKind[0] = 1
                 return tv }
         }

@@ -72,7 +72,8 @@ pub struct LlvmExprP2 {
         if eo != 0xFFFF_FFFF {
             return eo
         }
-        let lo: u32 = AstArena.nodeKind(ast, effRecvN) == AstKind.ident ? LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst) : 0xFFFF_FFFF
+        let rawLo: u32 = AstArena.nodeKind(ast, effRecvN) == AstKind.ident ? LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst) : 0xFFFF_FFFF
+        let lo: u32 = (rawLo & 0xF000_0000) == 0x7000_0000 ? 0xFFFF_FFFF : rawLo
         if lo != 0xFFFF_FFFF {
             return lo
         }
@@ -111,12 +112,16 @@ pub struct LlvmExprP2 {
         }
         cur
     }
+    private static fun localIdentOwnerTok(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32, _ lvars: Span<u64>, _ bst: Span<u32>) -> u32 {
+        let lo: u32 = LlvmObjOps.lvarOwner(src, tokens, tok, lvars, bst)
+        (lo & 0xF000_0000) == 0x7000_0000 ? 0xFFFF_FFFF : lo
+    }
     /// Infers the owning struct token of an arbitrary expression (`ident`, `member`, `call`, `binary`, or `ternary`).
     pub static fun inferStructOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, exprNode: u32, depth: u32) -> u32 {
         let cur: u32 = LlvmExprP2.unwrapTryOrParen(ast, exprNode: exprNode)
         if cur == 0 || depth > 16 { return 0xFFFF_FFFF }
         let k: u32 = AstArena.nodeKind(ast, cur)
-        if k == AstKind.ident { return LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, cur), lvars, bst) }
+        if k == AstKind.ident { return LlvmExprP2.localIdentOwnerTok(src, tokens, tok: AstArena.nodeToken(ast, cur), lvars, bst) }
         if k == AstKind.member { return LlvmExprP2.inferMemberOwner(src, tokens, ast, syms, lvars, bst, exprNode: cur) }
         if k == AstKind.call { return LlvmExprP2.inferCallOwner(src, tokens, ast, syms, lvars, bst, exprNode: cur) }
         let lo: u32 = LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeA(ast, cur), depth: depth +% 1)
