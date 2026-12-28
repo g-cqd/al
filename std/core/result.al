@@ -60,6 +60,56 @@ pub enum Result<T, E> {
             case .err(e) { Result.err(e) }
         }
     }
+
+    /// Chains a fallible transform returning `Result<T, E>` on `.ok`, propagating `.err` unchanged.
+    pub fun flatMap(_ transform: (T) -> Result<T, E>) -> Result<T, E>
+    spec { effects no_recursion }
+    {
+        switch self {
+            case .ok(v) { transform(v) }
+            case .err(e) { Result.err(e) }
+        }
+    }
+
+    /// Transforms an `.err` value via `transform`, propagating `.ok` unchanged.
+    pub fun mapError(_ transform: (E) -> E) -> Result<T, E>
+    spec { effects no_recursion }
+    {
+        switch self {
+            case .ok(v) { Result.ok(v) }
+            case .err(e) { Result.err(transform(e)) }
+        }
+    }
+
+    /// Recovers from `.err` via `fallback`, propagating `.ok` unchanged.
+    pub fun orElse(_ fallback: (E) -> Result<T, E>) -> Result<T, E>
+    spec { effects no_recursion }
+    {
+        switch self {
+            case .ok(v) { Result.ok(v) }
+            case .err(e) { fallback(e) }
+        }
+    }
+
+    /// Converts `.ok(v)` to `v` and `.err(_)` to `nil` (also accessible via `.ok()` sugar).
+    pub fun okValue() -> T?
+    spec { effects no_alloc, no_recursion }
+    {
+        switch self {
+            case .ok(v) { v }
+            case .err(_) { nil }
+        }
+    }
+
+    /// Converts `.err(e)` to `e` and `.ok(_)` to `nil` (also accessible via `.err()` sugar).
+    pub fun errValue() -> E?
+    spec { effects no_alloc, no_recursion }
+    {
+        switch self {
+            case .ok(_) { nil }
+            case .err(e) { e }
+        }
+    }
 }
 
 private enum SampleResultErr {
@@ -73,13 +123,31 @@ spec { effects no_alloc, no_recursion }
     x *% 2
 }
 
+private fun checkPositiveRes(_ x: i64) -> Result<i64, SampleResultErr>
+spec { effects no_alloc, no_recursion }
+{
+    x > 0 ? Result.ok(x +% 1) : Result.err(SampleResultErr.invalid)
+}
+
+private fun promoteErr(_ _e: SampleResultErr) -> SampleResultErr
+spec { effects no_alloc, no_recursion }
+{
+    SampleResultErr.overflow
+}
+
+private fun recoverRes(_ _e: SampleResultErr) -> Result<i64, SampleResultErr>
+spec { effects no_alloc, no_recursion }
+{
+    Result.ok(777)
+}
+
 private fun unwrapResult(_ r: Result<i64, SampleResultErr>) throws(SampleResultErr) -> i64
 spec { effects no_alloc, no_recursion }
 {
     try r.get()
 }
 
-test "Result<T, E> supports ok/err, isOk/isErr, getOr, map, and throws(E) get() bridge" {
+test "Result<T, E> supports ok/err, isOk/isErr, getOr, map, flatMap, mapError, orElse, ok(), err(), and throws(E) get()" {
     let good: Result<i64, SampleResultErr> = Result.ok(21)
     let bad: Result<i64, SampleResultErr> = Result.err(SampleResultErr.overflow)
     expect(good.isOk && !good.isErr)
@@ -90,6 +158,29 @@ test "Result<T, E> supports ok/err, isOk/isErr, getOr, map, and throws(E) get() 
     let keptBad: Result<i64, SampleResultErr> = bad.map(doubleVal)
     expect(doubled.isOk && doubled.getOr(0) == 42)
     expect(keptBad.isErr && keptBad.getOr(77) == 77)
+
+    let fmGood: Result<i64, SampleResultErr> = good.flatMap(checkPositiveRes)
+    let fmBad: Result<i64, SampleResultErr> = bad.flatMap(checkPositiveRes)
+    let zeroRes: Result<i64, SampleResultErr> = Result.ok(0)
+    let fmZero: Result<i64, SampleResultErr> = zeroRes.flatMap(checkPositiveRes)
+    expect(fmGood.isOk && fmGood.getOr(0) == 22)
+    expect(fmBad.isErr && fmZero.isErr)
+
+    let mappedErr: Result<i64, SampleResultErr> = fmZero.mapError(promoteErr)
+    expect(mappedErr.isErr)
+    if let errVal = mappedErr.errValue() {
+        expect(errVal == SampleResultErr.overflow)
+    } else {
+        expect(false)
+    }
+    expect(good.errValue() == nil)
+    expect((good.okValue() ?? -1) == 21)
+    expect(bad.okValue() == nil)
+
+    let recovered: Result<i64, SampleResultErr> = bad.orElse(recoverRes)
+    let keptGood: Result<i64, SampleResultErr> = good.orElse(recoverRes)
+    expect(recovered.isOk && recovered.getOr(0) == 777)
+    expect(keptGood.isOk && keptGood.getOr(0) == 21)
 
     var okVal: i64 = 0
     do {

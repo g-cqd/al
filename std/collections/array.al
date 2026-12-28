@@ -16,6 +16,7 @@
 proven mod al.std.collections.array
 
 use al.std.collections.iter
+use al.std.collections.output_span
 use al.std.collections.sequence
 use al.std.core.literals
 use al.std.core.ops
@@ -284,12 +285,36 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
         Span(self.dataPtr as *u8, count: byteLen as usize)
     }
 
-    /// Returns a zero-allocation `SpanIter<T>` cursor over this array's live elements
-    /// supporting fused `.filter(...).map(...).take(...).skip(...).fold(...)`.
-    @inline(always)
-    pub fun iter() -> SpanIter<T>
-    spec { effects no_alloc, no_recursion } {
-        SpanIter<T>(dataPtr: self.dataPtr, pos: 0, end: self.elementCount)
+    /// Returns a zero-allocation `SpanIter<T>` cursor over this array's live elements.
+    @inline(always) pub fun iter() -> SpanIter<T> spec { effects no_alloc, no_recursion } { SpanIter<T>(dataPtr: self.dataPtr, pos: 0, end: self.elementCount) }
+    @inline(always) pub fun filter(_ pred: (T) -> bool) -> FilterIter<T> spec { effects no_alloc, no_recursion } { self.iter().filter(pred) }
+    @inline(always) pub fun map(_ transform: (T) -> T) -> MapIter<T> spec { effects no_alloc, no_recursion } { self.iter().map(transform) }
+    @inline(always) pub fun mapTo<U>(_ transform: (T) -> U) -> MapToIter<T, U> spec { effects no_alloc, no_recursion } { MapToIter<T, U>(dataPtr: self.dataPtr, pos: 0, end: self.elementCount, transform: transform) }
+    @inline(always) pub fun compactMap<U>(_ transform: (T) -> U?) -> CompactMapIter<T, U> spec { effects no_alloc, no_recursion } { CompactMapIter<T, U>(dataPtr: self.dataPtr, pos: 0, end: self.elementCount, transform: transform) }
+    @inline(always) pub fun skip(_ n: usize) -> SpanIter<T> spec { effects no_alloc, no_recursion } { self.iter().skip(n) }
+    @inline(always) pub fun take(_ n: usize) -> SpanIter<T> spec { effects no_alloc, no_recursion } { self.iter().take(n) }
+    @inline(always) pub fun takeWhile(_ pred: (T) -> bool) -> TakeWhileIter<T> spec { effects no_alloc, no_recursion } { self.iter().takeWhile(pred) }
+    @inline(always) pub fun reversed() -> ReverseIter<T> spec { effects no_alloc, no_recursion } { self.iter().reversed() }
+    @inline(always) pub fun zip(_ other: SpanIter<T>) -> ZipIter<T> spec { effects no_alloc, no_recursion } { self.iter().zip(other) }
+    @inline(always) pub fun chain(_ other: SpanIter<T>) -> ChainIter<T> spec { effects no_alloc, no_recursion } { self.iter().chain(other) }
+    @inline(always) pub fun chunks(size: usize) -> ChunksIter<T> spec { effects no_alloc, no_recursion } { self.iter().chunks(size: size) }
+    @inline(always) pub fun windows(size: usize) -> WindowsIter<T> spec { effects no_alloc, no_recursion } { self.iter().windows(size: size) }
+    @inline(always) pub fun fold(init: T, _ step: (T, T) -> T) -> T spec { effects no_recursion } { self.iter().fold(init: init, step) }
+    @inline(always) pub fun reduce(_ step: (T, T) -> T) -> T? spec { effects no_recursion } { self.iter().reduce(step) }
+    @inline(always) pub fun sum() -> T spec { effects no_alloc, no_recursion } { self.iter().sum() }
+    @inline(always) pub fun min() -> T? spec { effects no_alloc, no_recursion } { self.iter().min() }
+    @inline(always) pub fun max() -> T? spec { effects no_alloc, no_recursion } { self.iter().max() }
+    @inline(always) pub fun any(_ pred: (T) -> bool) -> bool spec { effects no_recursion } { self.iter().any(pred) }
+    @inline(always) pub fun all(_ pred: (T) -> bool) -> bool spec { effects no_recursion } { self.iter().all(pred) }
+    @inline(always) pub fun find(_ pred: (T) -> bool) -> T? spec { effects no_recursion } { self.iter().find(pred) }
+    @inline(always) pub fun firstIndex(where pred: (T) -> bool) -> usize? spec { effects no_recursion } { self.iter().firstIndex(where: pred) }
+    @inline(always) pub fun contains(_ value: T) -> bool spec { effects no_alloc, no_recursion } { self.iter().contains(value) }
+    @inline(always) pub fun forEach(_ body: (T) -> void) spec { effects no_recursion } { self.iter().forEach(body) }
+    @inline(always) pub fun collectInto(_ out: inout OutputSpan<T>) -> usize spec { effects no_alloc, no_recursion } { self.iter().collectInto(&out) }
+
+    /// Drains any `IteratorProtocol` conformer into this `Array<T>` without intermediate allocations.
+    @inline(always) pub mutating fun appendAll<I: IteratorProtocol>(_ it: inout I) {
+        while true limit 1_048_576 { if let v = it.next() { self.append(v) } else { break } }
     }
 
     /// Consumes this linear `Array<T>` and frees its backing heap buffer (no-op when backed by inline stack scratch).
@@ -307,17 +332,78 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
             let stride: u64 = unsafe { UnsafeRawBuffer.stride<T>() }
             if stride > 0 && (curCap as u64) <= (0x3FFF_FFFF_FFFF_FFFF / stride) {
                 let totalBytes: u64 = (curCap as u64) * stride
-                var raw: Span<u8> = unsafe {
-                    Span(self.dataPtr as *u8, count: totalBytes as usize)
-                }
+                var raw: Span<u8> = unsafe { Span(self.dataPtr as *u8, count: totalBytes as usize) }
                 ConstantTime.wipe(&raw)
             }
-            if (self.elementCapacity & Array<T>.inlineFlag()) == 0 {
-                unsafe { UnsafeRawBuffer.free(self.dataPtr) }
-            }
+            if (self.elementCapacity & Array<T>.inlineFlag()) == 0 { unsafe { UnsafeRawBuffer.free(self.dataPtr) } }
         }
     }
 }
+
+extend SpanIter<T> {
+    pub fun collect() -> Array<T> { var out = Array<T>(capacity: self.count())
+        var it: SpanIter<T> = self
+        while true limit 1_048_576 { if let v = it.next() { out.append(v) } else { break } }
+        out }
+}
+extend FilterIter<T> {
+    pub fun collect() -> Array<T> { var out = Array<T>()
+        var it: FilterIter<T> = self
+        while true limit 1_048_576 { if let v = it.next() { out.append(v) } else { break } }
+        out }
+}
+extend MapIter<T> {
+    pub fun collect() -> Array<T> { var out = Array<T>(capacity: self.count())
+        var it: MapIter<T> = self
+        while true limit 1_048_576 { if let v = it.next() { out.append(v) } else { break } }
+        out }
+}
+extend FilterMapIter<T> {
+    pub fun collect() -> Array<T> { var out = Array<T>()
+        var it: FilterMapIter<T> = self
+        while true limit 1_048_576 { if let v = it.next() { out.append(v) } else { break } }
+        out }
+}
+extend ReverseIter<T> {
+    pub fun collect() -> Array<T> { var out = Array<T>(capacity: self.count())
+        var it: ReverseIter<T> = self
+        while true limit 1_048_576 { if let v = it.next() { out.append(v) } else { break } }
+        out }
+}
+extend TakeWhileIter<T> {
+    pub fun collect() -> Array<T> { var out = Array<T>()
+        var it: TakeWhileIter<T> = self
+        while true limit 1_048_576 { if let v = it.next() { out.append(v) } else { break } }
+        out }
+}
+extend ChainIter<T> {
+    pub fun collect() -> Array<T> { var out = Array<T>(capacity: self.count())
+        var it: ChainIter<T> = self
+        while true limit 1_048_576 { if let v = it.next() { out.append(v) } else { break } }
+        out }
+}
+extend CompactMapIter<T, U> {
+    pub fun collect() -> Array<U> { var out = Array<U>()
+        var it: CompactMapIter<T, U> = self
+        while true limit 1_048_576 { if let v = it.next() { out.append(v) } else { break } }
+        out }
+}
+extend MapToIter<T, U> {
+    pub fun collect() -> Array<U> { var out = Array<U>(capacity: self.count())
+        var it: MapToIter<T, U> = self
+        while true limit 1_048_576 { if let v = it.next() { out.append(v) } else { break } }
+        out }
+}
+extend RangeIter {
+    pub fun collect() -> Array<u64> { var out = Array<u64>(capacity: self.count())
+        var it: RangeIter = self
+        while true limit 1_048_576 { if let v = it.next() { out.append(v) } else { break } }
+        out }
+}
+
+private fun isOddArr64(_ x: u64) -> bool spec { effects no_alloc, no_recursion } { (x & 1) == 1 }
+private fun dblArr64(_ x: u64) -> u64 spec { effects no_alloc, no_recursion } { x *% 2 }
+private fun addArr64(_ a: u64, _ b: u64) -> u64 spec { effects no_alloc, no_recursion } { a +% b }
 
 suite "Array" {
     test "All 6 empty construction forms, capacity init, typed literals, subscript, for-in & partial decomposition" {
@@ -370,9 +456,9 @@ suite "Array" {
         }
         expect(xs.isHeap && !xs.isInline && xs.count == 20 && xs.capacity >= 20)
         expect(xs[0] == 1 && xs[7] == 71 && xs[19] == 191)
-        // Verify fused zero-alloc `.iter().filter().map().take().fold()` directly on Array<u64>!
-        let fusedOdd: u64 = xs.iter().filter(IterPred.isOddU64).map(IterFn.doubleU64).take(3).fold(init: 0, IterFn.addU64)
-        expect(fusedOdd == 66)
+        // Verify direct zero-alloc `.filter().map().take().fold()` directly on Array<u64> (no .iter() needed)!
+        let fusedOdd: u64 = xs.filter(isOddArr64).map(dblArr64).take(3).fold(init: 0, addArr64)
+        expect(fusedOdd == 66 && xs.filter(isOddArr64).take(3).sum() == 33)
         xs.clear()
         expect(xs.isEmpty && xs.isHeap && xs.reserveCapacity(64) && xs.capacity >= 64)
         xs.release()

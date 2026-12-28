@@ -430,7 +430,7 @@ pub struct SelfHostCheckWalk {
             rep[2] +%= 1 }
     }
     private static fun checkTailStmtRet(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize, st: u32, isTail: bool, rep: inout Span<u32>) {
-        if isTail && AstArena.nodeKind(ast, st) == AstKind.expressionStatement { SelfHostCheckWalk.checkScalarRetStr(src, tokens, ast, lkeys, lowners, lcnt: lcnt, exprN: AstArena.nodeA(ast, st), &rep) }
+        if isTail && AstArena.nodeKind(ast, st) == AstKind.expressionStatement && AstArena.nodeAux(ast, st) == 0 { SelfHostCheckWalk.checkScalarRetStr(src, tokens, ast, lkeys, lowners, lcnt: lcnt, exprN: AstArena.nodeA(ast, st), &rep) }
     }
     pub static fun checkBlockWalk(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, lkeys: inout Span<u32>, lowners: inout Span<u32>, lcnt: inout Span<u32>, blk: u32, depth: u32, rep: inout Span<u32>) {
         if blk == 0 || depth > 16 { return }

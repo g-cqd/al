@@ -262,7 +262,7 @@ test "Deque pushFront/pushBack, wraparound growth, subscript & popFront/popBack 
     expect(dq.popBackOr(0) == 209)
     dq[0] = 777
     expect(dq[0] == 777 && dq.firstOr(0) == 777)
-    let dqSum: u64 = dq.iter().take(3).fold(init: 0, IterFn.addU64)
+    let dqSum: u64 = dq.iter().take(3).fold(init: 0, +%)
     expect(dqSum == 777 +% 107 +% 106)
     dq.clear()
     expect(dq.isEmpty && dq.popFrontOr(99) == 99 && dq.popBackOr(88) == 88)

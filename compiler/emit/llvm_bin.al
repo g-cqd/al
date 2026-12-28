@@ -48,6 +48,20 @@ pub struct LlvmBinEmit {
         pty.id & 0x7F
     }
 
+    private static fun activateMultiOpaqueParam(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, pn: u32, idx: usize, bst: inout Span<u32>) {
+        if bst.count < 273 || bst[256] == 0 { return }
+        let n = bst[256] as usize
+        for m in 0..4 {
+            if m < n && (bst[257 +% m] as usize) == idx {
+                bst[252] = (idx as u32) | 0x10000
+                bst[253] = bst[261 +% m]
+                let pt: u32 = AstArena.nodeToken(ast, pn)
+                bst[269 +% m] = (pt as usize) < tokens.count ? ((AstArena.tokenHash(src, tokens[pt as usize]) & 0xFFFF_FFFF) as u32) : 0
+                return
+            }
+        }
+    }
+
     private static fun bindOnePackedParam(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
         pn: u32, idx: usize, ownerToken: u32, bodyNode: u32, packed: inout Span<u64>, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
@@ -64,6 +78,7 @@ pub struct LlvmBinEmit {
         let savedConf: u32 = bst.count >= 254 ? bst[253] : 0
         if isGenP { bst[252] = (idx as u32) | 0x10000
             bst[253] = bst[251] -% 1 }
+        else { LlvmBinEmit.activateMultiOpaqueParam(src, tokens, ast, pn: pn, idx: idx, &bst) }
         if isGenP && paux == 1 {
             LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, pn), LlvmBuilder.parameterSSA(parameterIndex: idx as u32, pty), ownerToken: bst[253], &lvars, &bst)
         } else {
@@ -127,38 +142,57 @@ pub struct LlvmBinEmit {
         (bst.count < 255 || bst[252] == 0) && SemaProto.findOpaqueParamIndex(ast, extra, pOffset: pOffset, pCount: pCount) != 0xFFFF_FFFF
     }
 
-    private static fun packOpaqueSpecs(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
-        functionNode: u32, ir: inout Span<u64>, bst: inout Span<u32>, lvars: inout Span<u64>, cpool: inout Span<u32>,
-        binaryOutput: inout Span<u64>, cur: inout Span<u32>
-    ) {
+    private static fun seedSingleOpaqueTuples(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, pTok: u32, _ bst: Span<u32>, tuples: inout Span<u32>) -> usize {
+        var confs = Span<u32>(stack: 16)
+        let cCnt: usize = SemaProto.collectConformers(src, tokens, ast, extra, moduleRoot: bst[23], protoToken: pTok, &confs)
+        var tCnt: usize = 0
+        for ci in 0..cCnt {
+            if SemaProto.isBoundedGenericStruct(src, tokens, ast, extra, syms, symCount: bst[25], ownerTok: confs[ci]) { continue }
+            tuples[tCnt *% 8] = confs[ci]
+            tuples[tCnt *% 8 +% 4] = 0xFFFF_FFFF
+            tCnt +%= 1
+        }
+        tCnt
+    }
+    private static fun setupOpaqueTupleBst(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ opqs: Span<u32>, _ tup: Span<u32>, nOpq: usize, bst: inout Span<u32>) -> bool {
+        var prefs = Span<u64>(stack: 4)
+        for m in 0..nOpq {
+            if LlvmProto.isProtocolOwner(src, tokens, syms, symCount: bst[25], ownerToken: tup[m]) { return false }
+            prefs[m] = SemaProto.genericStructSpecPrefix(src, tokens, ownerTok: tup[m], argTok: tup[4 +% m])
+            bst[257 +% m] = opqs[m]
+            bst[261 +% m] = tup[m]
+            bst[265 +% m] = tup[4 +% m] != 0xFFFF_FFFF ? (tup[4 +% m] +% 1) : 0
+            bst[269 +% m] = 0
+        }
+        bst[256] = nOpq as u32
+        bst[252] = opqs[0] | 0x10000
+        bst[253] = tup[0]
+        bst[254] = SemaProto.multiOpaqueSpecTag(prefs, count: nOpq)
+        true
+    }
+    private static fun collectOpaqueTuples(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, functionNode: u32, pOff: usize, _ opqs: Span<u32>, nOpq: usize, _ bst: Span<u32>, tuples: inout Span<u32>) -> usize {
+        let hasSelf: bool = pOff < extra.count && (AstArena.nodeAux(ast, extra[pOff]) & 3) >= 2
+        var opqArgs = Span<u32>(stack: 4)
+        for m in 0..nOpq { opqArgs[m] = hasSelf && opqs[m] > 0 ? (opqs[m] -% 1) : opqs[m] }
+        let seed: usize = nOpq == 1 ? LlvmBinEmit.seedSingleOpaqueTuples(src, tokens, ast, extra, syms, pTok: AstArena.nodeToken(ast, AstArena.nodeA(ast, extra[pOff +% (opqs[0] as usize)])), bst, &tuples) : 0
+        LlvmProto.collectMultiOpaqueCallSites(src, tokens, ast, extra, syms, fnTok: AstArena.nodeToken(ast, functionNode), opqArgs, nOpq: nOpq, bst, &tuples, countIn: seed)
+    }
+    private static fun packOpaqueSpecs(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, functionNode: u32, ir: inout Span<u64>, bst: inout Span<u32>, lvars: inout Span<u64>, cpool: inout Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {
         let metaOff = AstArena.nodeA(ast, functionNode) as usize
         let pOff = extra[metaOff] as usize
-        let opqIdx: u32 = SemaProto.findOpaqueParamIndex(ast, extra, pOffset: pOff, pCount: extra[metaOff +% 1] as usize)
-        if bst.count < 255 || opqIdx == 0xFFFF_FFFF || pOff +% (opqIdx as usize) >= extra.count {
-            return
-        }
-        let pTok: u32 = AstArena.nodeToken(ast, AstArena.nodeA(ast, extra[pOff +% (opqIdx as usize)]))
-        let hasSelfParam: bool = pOff < extra.count && (AstArena.nodeAux(ast, extra[pOff]) & 3) >= 2
-        let callArgIdx: usize = hasSelfParam && opqIdx > 0 ? ((opqIdx -% 1) as usize) : (opqIdx as usize)
-        var confs = Span<u32>(stack: 16)
-        var cnt: usize = SemaProto.collectConformers(src, tokens, ast, extra, moduleRoot: bst[23], protoToken: pTok, &confs)
-        cnt = LlvmProto.collectOpaqueCallSiteConformers(src, tokens, ast, extra, syms, symCount: bst[25], fnTok: AstArena.nodeToken(ast, functionNode), argIdx: callArgIdx, &confs, countIn: cnt)
-        let savedOpq: u32 = bst[252]
-        let savedConf: u32 = bst[253]
-        let savedTag: u32 = bst[254]
-        for ci in 0..cnt {
-            if LlvmProto.isProtocolOwner(src, tokens, syms, symCount: bst[25], ownerToken: confs[ci]) {
-                continue
+        var opqs = Span<u32>(stack: 4)
+        let nOpq: usize = SemaProto.collectOpaqueParamIndices(ast, extra, pOffset: pOff, pCount: extra[metaOff +% 1] as usize, &opqs)
+        if bst.count < 273 || nOpq == 0 || pOff +% (opqs[0] as usize) >= extra.count { return }
+        var tuples = Span<u32>(stack: 128)
+        let tCnt: usize = LlvmBinEmit.collectOpaqueTuples(src, tokens, ast, extra, syms, functionNode: functionNode, pOff: pOff, opqs, nOpq: nOpq, bst, &tuples)
+        var saved = Span<u32>(stack: 22)
+        for k in 0..22 { saved[k] = bst[252 +% k] }
+        for ti in 0..tCnt {
+            if LlvmBinEmit.setupOpaqueTupleBst(src, tokens, syms, opqs, tuples[(ti *% 8)..(ti *% 8 +% 8)], nOpq: nOpq, &bst) {
+                LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: functionNode, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
             }
-            bst[252] = opqIdx | 0x10000
-            bst[253] = confs[ci]
-            bst[254] = SemaProto.opaqueSpecTag(SemaTable.ownerPrefixHash(src, tokens, ownerToken: confs[ci]))
-            LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: functionNode, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
         }
-        bst[252] = savedOpq
-        bst[253] = savedConf
-        bst[254] = savedTag
+        for k in 0..22 { bst[252 +% k] = saved[k] }
     }
 
     private static fun packOneClosureThunk(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ parentLvars: Span<u64>, _ meta: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {
@@ -355,35 +389,19 @@ pub struct LlvmBinEmit {
         LlvmBuilder.ret(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 1), expected: LlvmTy.i1)
     }
 
-    private static fun packTestFunction(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, testNode: u32,
-        ir: inout Span<u64>, bst: inout Span<u32>, lvars: inout Span<u64>, cpool: inout Span<u32>,
-        binaryOutput: inout Span<u64>, cur: inout Span<u32>
-    ) {
-        if cur.count < 4 {
-            return
-        }
+    private static fun packTestFunction(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, testNode: u32, ir: inout Span<u64>, bst: inout Span<u32>, lvars: inout Span<u64>, cpool: inout Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {
+        if cur.count < 4 { return }
         let tid: u32 = cur[3]
         cur[3] = tid +% 1
         LlvmBuilder.initialize(&bst)
         bst[24] = LlvmTy.i1.id
         bst[26] = cur.count >= 10 ? cur[9] : 0
         LlvmAstLower.initTestFailSlot(&ir, &bst)
-        if AstArena.nodeAux(ast, testNode) == 1 {
-            LlvmBinEmit.lowerParamTest(src, tokens, ast, extra, syms, &lvars, fnode: AstArena.nodeA(ast, testNode), &ir, &bst, &cpool)
-        } else {
-            LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, testNode), tailReturn: true, &ir, &bst, &cpool)
-        }
-        if bst[3] == 0 {
-            LlvmAstLower.emitTestReturn(LlvmVal(reg: 0, ty: LlvmTy.voidType), isVoidVal: true, expected: LlvmTy.i1, &ir, &bst)
-        }
+        if AstArena.nodeAux(ast, testNode) == 1 { LlvmBinEmit.lowerParamTest(src, tokens, ast, extra, syms, &lvars, fnode: AstArena.nodeA(ast, testNode), &ir, &bst, &cpool) }
+        else { LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, testNode), tailReturn: true, &ir, &bst, &cpool) }
+        if bst[3] == 0 { LlvmAstLower.emitTestReturn(LlvmVal(reg: 0, ty: LlvmTy.voidType), isVoidVal: true, expected: LlvmTy.i1, &ir, &bst) }
         LlvmBinPack.flushMeta(bst, &cur)
-        let w0: u64 = LlvmBinPack.packHeader(flags: 2, returnIdentifier: LlvmTy.i1.id, pCount: 0, testIdentifier: tid)
-        let titleTok: u32 = AstArena.nodeToken(ast, testNode)
-        let w1: u64 = 0xFFFF_FFFF | ((titleTok as u64) << 32)
-        let w2: u64 = (bst[0] as u64) | ((bst[6] as u64) << 32)
-        LlvmBinPack.writeRecord(w0, w1, w2, 0, 0, ir, cpool, &binaryOutput, &cur)
+        LlvmBinPack.writeRecord(LlvmBinPack.packHeader(flags: 2, returnIdentifier: LlvmTy.i1.id, pCount: 0, testIdentifier: tid), 0xFFFF_FFFF | ((AstArena.nodeToken(ast, testNode) as u64) << 32), (bst[0] as u64) | ((bst[6] as u64) << 32), 0, 0, ir, cpool, &binaryOutput, &cur)
         LlvmBinEmit.packPendingAsyncThunks(src, tokens, ast, extra, syms, lvars, &ir, &bst, &cpool, &binaryOutput, &cur)
     }
 
@@ -418,76 +436,53 @@ pub struct LlvmBinEmit {
         if bst.count >= 252 && SemaProto.findGenericBound(ast, extra, stateNode: stateNode, &gp) {
             var confs = Span<u32>(stack: 16)
             let cnt: usize = SemaProto.collectConformers(src, tokens, ast, extra, moduleRoot: bst[23], protoToken: gp[1], &confs)
+            let stHash: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: stTok)
             for ci in 0..cnt {
+                if SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: confs[ci]) == stHash || LlvmProto.isProtocolOwner(src, tokens, syms, symCount: bst[25], ownerToken: confs[ci]) || SemaProto.isBoundedGenericStruct(src, tokens, ast, extra, syms, symCount: bst[25], ownerTok: confs[ci]) { continue }
                 bst[250] = gp[0] +% 1
                 bst[251] = confs[ci] +% 1
                 LlvmBinEmit.packStructBodyOnce(src, tokens, ast, extra, syms, stateNode: stateNode, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
             }
             bst[250] = 0
             bst[251] = 0
-            if cnt > 0 {
-                return
-            }
+            if cnt > 0 { return }
         }
         LlvmBinEmit.packStructBodyOnce(src, tokens, ast, extra, syms, stateNode: stateNode, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
     }
 
-    private static fun packTopDecl(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, d: u32,
-        ir: inout Span<u64>, bst: inout Span<u32>, lvars: inout Span<u64>, cpool: inout Span<u32>,
-        binaryOutput: inout Span<u64>, cur: inout Span<u32>
-    ) {
+    private static fun packTopDecl(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, d: u32, ir: inout Span<u64>, bst: inout Span<u32>, lvars: inout Span<u64>, cpool: inout Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {
         let dk: u32 = AstArena.nodeKind(ast, d)
         let moduleRoot: u32 = bst[23]
-        let dOffset = AstArena.nodeA(ast, moduleRoot) as usize
-        let dCount = AstArena.nodeB(ast, moduleRoot) as usize
         if dk == AstKind.funDeclaration {
-            if LlvmBinPack.shouldEmitTargetVariant(src, tokens, ast, extra, dOffset: dOffset, dCount: dCount, fnNode: d, targetCode: bst[79]) {
+            if LlvmBinPack.shouldEmitTargetVariant(src, tokens, ast, extra, dOffset: AstArena.nodeA(ast, moduleRoot) as usize, dCount: AstArena.nodeB(ast, moduleRoot) as usize, fnNode: d, targetCode: bst[79]) {
                 bst[28] = 0xFFFF_FFFF
                 LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: d, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
             }
-        }
-        else if dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration {
+        } else if dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration {
             LlvmBinEmit.packStructFunctions(src, tokens, ast, extra, syms, stateNode: d, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
-        }
-        else if dk == AstKind.testDeclaration && cur.count >= 8 && cur[7] != 0 {
-            if LlvmBinPack.testMatchesFilter(src, tokens, testTok: AstArena.nodeToken(ast, d), cur) {
-                LlvmBinEmit.packTestFunction(src, tokens, ast, extra, syms, testNode: d, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
-            }
+        } else if dk == AstKind.testDeclaration && cur.count >= 8 && cur[7] != 0 && LlvmBinPack.testMatchesFilter(src, tokens, testTok: AstArena.nodeToken(ast, d), cur) {
+            LlvmBinEmit.packTestFunction(src, tokens, ast, extra, syms, testNode: d, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
         }
     }
-
     /// Lowers & packs an entire parsed module into zero-text binary `bin_out: Span<u64>`.
-    pub static fun emitModuleBinary(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, binaryOutput: inout Span<u64>, cur: inout Span<u32>
-    ) -> usize {
+    pub static fun emitModuleBinary(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, binaryOutput: inout Span<u64>, cur: inout Span<u32>) -> usize {
         var ir = Span<u64>(heap: 16_384)
-        var bst = Span<u32>(stack: 256)
+        var bst = Span<u32>(stack: 276)
         var lvars = Span<u64>(stack: 256)
         var cpool = Span<u32>(heap: 16_384)
         bst[25] = symbolCount
         bst[23] = moduleRoot
-        if cur.count >= 11 {
-            bst[79] = cur[10]
-        }
-        if cur.count >= 12 {
-            bst[78] = cur[11]
-        }
+        if cur.count >= 11 { bst[79] = cur[10] }
+        if cur.count >= 12 { bst[78] = cur[11] }
         bst[183] = cur.count >= 13 ? cur[12] : 0
         let dOffset = AstArena.nodeA(ast, moduleRoot) as usize
         let dCount = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCount {
-            if dOffset +% i >= extra.count {
-                break
-            }
+            if dOffset +% i >= extra.count { break }
             LlvmBinEmit.packTopDecl(src, tokens, ast, extra, syms, d: extra[dOffset +% i], &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
         }
         ir.deallocate()
-        if cur.count >= 13 {
-            cur[12] = bst[183]
-        }
+        if cur.count >= 13 { cur[12] = bst[183] }
         cur.count > 0 ? (cur[0] as usize) : 0
     }
 }

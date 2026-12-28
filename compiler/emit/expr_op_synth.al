@@ -13,6 +13,8 @@
 ///    - Lowers `for (i, x) in expr.enumerated() { ... }` into counted `for i in 0..expr.count { let x = expr[i] ... }` (0 heap alloc, `SpecVerifier` knows `0 <= i < count`!).
 proven mod compiler.emit.expr_op_synth
 
+use compiler.emit.expr_monad_synth
+use compiler.emit.expr_pipe_fuse
 use compiler.emit.synth_core
 
 /// Stateless zero-cost lowering for bare operator fn args, single trailing closures & `for (i, x) in xs.enumerated()`.
@@ -244,6 +246,7 @@ pub struct ExprOpSynth {
             if b == '"' { i = SynthCore.findByte(src, from: i +% 1, hi: lineHi, ch: '"') +% 1
                 continue }
             if ExprOpSynth.isBareOpArgAt(src, at: i, lineLo: lineLo, lineHi: lineHi, &opS) != 0 { return true }
+            if b == '.' && ExprMonadSynth.matchesDotTriggerAt(src, at: i, end: lineHi) { return true }
             if b == '{' && ExprOpSynth.checkTrailingClosureAt(src, lb: i, lineLo: lineLo, lineHi: lineHi, &tMeta) { return true }
             i +%= 1
         }
@@ -266,7 +269,7 @@ pub struct ExprOpSynth {
     /// Fast trigger helper for `DriverDerive.scanFileFlags` at a single byte.
     pub static fun matchesTriggerAt(_ src: Span<u8>, at i: usize, off: usize, end: usize) -> bool {
         let b: u8 = src[i]
-        if b == '.' { return SynthCore.matchAt(src, at: i, hi: end, b".enumerated()") }
+        if b == '.' { return SynthCore.matchAt(src, at: i, hi: end, b".enumerated()") || ExprMonadSynth.matchesDotTriggerAt(src, at: i, end: end) }
         if b == '{' {
             let lineLo: usize = i > off +% 256 ? (i -% 256) : off
             let le: usize = SynthCore.findByte(src, from: i, hi: end, ch: '\n')
@@ -404,27 +407,48 @@ pub struct ExprOpSynth {
         SynthCore.pushSlice(src, lo: cur, hi: lineHi, &out, &pos)
     }
 
-    /// Expands bare operator arguments, single trailing closures, and `for (i, x) in xs.enumerated()` in `src`.
+    private static fun expandOneStmt(
+        _ src: Span<u8>, lineLo: usize, firstLe: usize, le: usize, hasResult: bool,
+        opMask: inout Span<u64>, monadId: inout Span<usize>, tmpBuf: inout Span<u8>,
+        out: inout Span<u8>, pos: inout Span<usize>, sBuf: inout Span<u8>, sPos: inout Span<usize>
+    ) -> usize {
+        var parts = Span<usize>(stack: 8)
+        if ExprOpSynth.isEnumeratedForLine(src, lineLo: lineLo, lineHi: firstLe, &parts) {
+            SynthCore.pushSlice(src, lo: lineLo, hi: parts[0], &out, &pos)
+            ExprOpSynth.emitEnumeratedFor(src, parts, le: firstLe, &out, &pos)
+            return firstLe
+        }
+        var tmpPos = Span<usize>(stack: 1)
+        let didInl: bool = (le -% lineLo < 3072) && ExprMonadSynth.rewriteBoolAndResultOkErr(src, lo: lineLo, hi: le, hasResult: hasResult, &tmpBuf, &tmpPos)
+        let stmtSlice: Span<u8> = didInl ? tmpBuf[0..tmpPos[0]] : src[lineLo..le]
+        if ExprMonadSynth.tryExpandMonadStmt(src, declPos: lineLo, stmtSlice, stmtLen: stmtSlice.count, &monadId, &out, &pos) { return le }
+        tmpPos[0] = 0
+        let didLine: bool = (firstLe -% lineLo < 3072) && ExprMonadSynth.rewriteBoolAndResultOkErr(src, lo: lineLo, hi: firstLe, hasResult: hasResult, &tmpBuf, &tmpPos)
+        if didLine { ExprOpSynth.expandLineOpsAndTrailing(tmpBuf, lineLo: 0, lineHi: tmpPos[0], &opMask, &out, &pos, &sBuf, &sPos) }
+        else { ExprOpSynth.expandLineOpsAndTrailing(src, lineLo: lineLo, lineHi: firstLe, &opMask, &out, &pos, &sBuf, &sPos) }
+        firstLe
+    }
+
+    /// Expands bare operator arguments, single trailing closures, `for (i, x) in xs.enumerated()`, and `bool`/`Optional`/`Result` monads.
     pub static fun expandSource(_ src: Span<u8>, out: inout Span<u8>) -> usize {
         if !ExprOpSynth.containsOpOrTrailingSugar(src, off: 0, len: src.count) { return 0 }
+        let hasResult: bool = ExprMonadSynth.fileMentionsResult(src)
         var pos = Span<usize>(stack: 1)
         var sBuf = Span<u8>.allocate(count: 8192)
         var sPos = Span<usize>(stack: 1)
         var opMask = Span<u64>(stack: 1)
-        var parts = Span<usize>(stack: 8)
+        var monadId = Span<usize>(stack: 1)
+        var tmpBuf = Span<u8>.allocate(count: 4096)
         var lineLo: usize = 0
         while lineLo < src.count limit 65_536 {
-            let le: usize = SynthCore.findByte(src, from: lineLo, hi: src.count, ch: '\n')
-            if ExprOpSynth.isEnumeratedForLine(src, lineLo: lineLo, lineHi: le, &parts) {
-                SynthCore.pushSlice(src, lo: lineLo, hi: parts[0], &out, &pos)
-                ExprOpSynth.emitEnumeratedFor(src, parts, le: le, &out, &pos)
-            } else {
-                ExprOpSynth.expandLineOpsAndTrailing(src, lineLo: lineLo, lineHi: le, &opMask, &out, &pos, &sBuf, &sPos)
-            }
-            if le < src.count { SynthCore.pushByte('\n', &out, &pos) }
-            lineLo = le < src.count ? (le +% 1) : src.count
+            let firstLe: usize = SynthCore.findByte(src, from: lineLo, hi: src.count, ch: '\n')
+            let le: usize = ExprPipeFuse.extendMultiLineStmt(src, firstLe: firstLe, maxEnd: src.count)
+            let doneLe: usize = ExprOpSynth.expandOneStmt(src, lineLo: lineLo, firstLe: firstLe, le: le, hasResult: hasResult, &opMask, &monadId, &tmpBuf, &out, &pos, &sBuf, &sPos)
+            if doneLe < src.count { SynthCore.pushByte('\n', &out, &pos) }
+            lineLo = doneLe < src.count ? (doneLe +% 1) : src.count
         }
         if sPos[0] > 0 { SynthCore.pushSlice(sBuf, lo: 0, hi: sPos[0], &out, &pos) }
+        tmpBuf.deallocate()
         sBuf.deallocate()
         pos[0]
     }

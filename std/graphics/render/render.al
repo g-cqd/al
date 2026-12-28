@@ -189,6 +189,7 @@ pub linear struct DisplayList {
     }
 
     /// Appends a raw 16-word draw command; sanitizes all floats and returns `false` if full or clipped.
+    @discardableResult
     pub fun pushRaw(
         op: u32,
         rect: Rect,
@@ -264,6 +265,7 @@ pub linear struct DisplayList {
     }
 
     /// Records a solid or circular-rounded rectangle fill command.
+    @discardableResult
     pub fun rect(_ rect: Rect, color: u32, radius: f32 = 0.0) -> bool {
         if !self.pushRaw(op: 1, rect: rect, color0: color, color1: 0, radius: radius, parameter: 0.0) {
             return false
@@ -273,6 +275,7 @@ pub linear struct DisplayList {
     }
 
     /// Records an Apple continuous-corner squircle fill command.
+    @discardableResult
     pub fun squircle(_ rect: Rect, color: u32, radius: f32) -> bool {
         if !self.pushRaw(op: 2, rect: rect, color0: color, color1: 0, radius: radius, parameter: 0.0) {
             return false
@@ -282,6 +285,7 @@ pub linear struct DisplayList {
     }
 
     /// Records a stroked continuous-corner border command of `width` logical points.
+    @discardableResult
     pub fun border(_ rect: Rect, color: u32, radius: f32, width: f32) -> bool {
         if !self.pushRaw(op: 3, rect: rect, color0: color, color1: 0, radius: radius, parameter: width) {
             return false
@@ -292,6 +296,7 @@ pub linear struct DisplayList {
 
     /// Records a physical `1px` Retina top-lit glass specular rim border (`topColor -> bottomColor`),
     /// snapped cleanly to `1.0 / backingScale` logical points (zero muddy 2px dark hairlines).
+    @discardableResult
     pub fun glassRim(_ rect: Rect, topColor: u32, bottomColor: u32, radius: f32, backingScale: f32 = 2.0) -> bool {
         let safeScale: f32 = FloatMath.clamp(FloatMath.sanitize(backingScale, fallback: 2.0), lower: 1.0, upper: 4.0)
         let physWidth: f32 = 1.0 / safeScale
@@ -304,6 +309,7 @@ pub linear struct DisplayList {
     }
 
     /// Records an analytical rounded drop-shadow command with blur radius `blur`.
+    @discardableResult
     pub fun shadow(_ rect: Rect, color: u32, radius: f32, blur: f32) -> bool {
         if !self.pushRaw(op: 4, rect: rect, color0: color, color1: 0, radius: radius, parameter: blur) {
             return false
@@ -313,6 +319,7 @@ pub linear struct DisplayList {
     }
 
     /// Records a vertical linear gradient fill from `top` to `bottom`.
+    @discardableResult
     pub fun gradient(_ rect: Rect, top: u32, bottom: u32, radius: f32 = 0.0) -> bool {
         if !self.pushRaw(op: 5, rect: rect, color0: top, color1: bottom, radius: radius, parameter: 0.0) {
             return false
@@ -322,6 +329,7 @@ pub linear struct DisplayList {
     }
 
     /// Records a textured glyph quad sampling `(atlasX, atlasY, sourceWidth, sourceHeight)` tinted by `color`.
+    @discardableResult
     pub fun glyph(_ rect: Rect, color: u32, atlasX: u32, atlasY: u32, sourceWidth: u32, sourceHeight: u32) -> bool {
         if !self.pushRaw(op: 6, rect: rect, color0: color, color1: 0, radius: 0.0, parameter: 0.0) {
             return false
@@ -331,6 +339,7 @@ pub linear struct DisplayList {
     }
 
     /// Anti-aliased SDF circular gauge arc (`fraction` in `[0.0, 1.0]`, clockwise from 12 o'clock).
+    @discardableResult
     pub fun arc(_ rect: Rect, fraction: f32, thickness: f32, activeColor: u32, trackColor: u32) -> bool {
         let clampedF: f32 = FloatMath.clamp(FloatMath.sanitize(fraction, fallback: 0.0), lower: 0.0, upper: 1.0)
         let safeT: f32 = FloatMath.clamp(FloatMath.sanitize(thickness, fallback: 6.0), lower: 1.0, upper: 64.0)
@@ -338,6 +347,7 @@ pub linear struct DisplayList {
     }
 
     /// Records a protocol-oriented [[FilledShape]] directly into the display list.
+    @discardableResult
     pub fun fillShape(_ rect: Rect, _ filled: FilledShape) -> bool {
         if filled.paint.kind == 5 {
             return self.gradient(rect, top: filled.paint.color0, bottom: filled.paint.color1, radius: filled.radius)

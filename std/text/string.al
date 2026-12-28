@@ -39,18 +39,15 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     var dataPtr: u64
     var byteCount: usize
     var byteCapacity: usize
-
     private static fun ssoHeader(_ len: usize) -> usize {
         ((1 as u64) << 63) | (((len & 0x7F) as u64) << 56)
     }
     private var isInline: bool { ((self.byteCapacity as u64) >> 63) != 0 }
     private fun inlineLen() -> usize { (((self.byteCapacity as u64) >> 56) & 0x7F) as usize }
-
     private fun inlineByte(at index: usize) -> u8 {
         if index < 8 { return ((self.dataPtr >> ((index *% 8) as u64)) & 0xFF) as u8 }
         index < 16 ? (((self.byteCount as u64) >> (((index -% 8) *% 8) as u64)) & 0xFF) as u8 : 0
     }
-
     private mutating fun setInlineByte(at index: usize, _ value: u8) {
         if index < 8 {
             let sh = (index *% 8) as u64
@@ -62,10 +59,8 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             self.byteCount = (((self.byteCount as u64) & ~(0xFF << sh)) | ((value as u64) << sh)) as usize
         }
     }
-
     /// Creates an empty inline-SSO [[String]] with zero heap allocation (`String.empty`, `String()`, `.()`).
     pub init() { String(dataPtr: 0, byteCount: 0, byteCapacity: String.ssoHeader(0)) }
-
     /// Creates an empty [[String]] pre-allocated for at least `capacity` bytes (stays inline SSO if `<= 16`).
     pub init(capacity: usize) {
         if capacity <= 16 || capacity > 1_000_000_000 { return String() }
@@ -75,7 +70,6 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         unsafe { p[0] = 0 }
         String(dataPtr: ptr, byteCount: 0, byteCapacity: capacity)
     }
-
     /// Initializes a linear [[String]] from a bounded `Span<u8>` (O(1) known length, zero-alloc `<= 16`B).
     pub init(bytes: Span<u8>) {
         let n: usize = bytes.count
@@ -93,7 +87,6 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         unsafe { p[n] = 0 }
         String(dataPtr: ptr, byteCount: n, byteCapacity: initialCapacity)
     }
-
     /// Initializes a linear [[String]] from a NUL-terminated `Str` (`<= 16` bytes: ZERO heap allocation).
     pub init(stringLiteral text: Str) {
         let raw = text as *u8
@@ -112,7 +105,6 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         unsafe { p[n] = 0 }
         String(dataPtr: ptr, byteCount: n, byteCapacity: initialCapacity)
     }
-
     /// Allocates an empty linear [[String]] with initial capacity `initialCapacity` bytes.
     pub init(initialCapacity: usize) throws(StringError) {
         if initialCapacity > 1_000_000_000 { throw .allocationFailed }
@@ -123,26 +115,20 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         unsafe { p[0] = 0 }
         String(dataPtr: ptr, byteCount: 0, byteCapacity: initialCapacity)
     }
-
     /// UTF-8 byte count (excluding trailing NUL terminator).
     pub var count: usize { self.isInline ? self.inlineLen() : self.byteCount }
-
     /// `true` when this [[String]] contains zero UTF-8 bytes.
     pub var isEmpty: bool { self.count == 0 }
-
     /// Currently available byte capacity (`16` when inline SSO).
     pub var capacity: usize { self.isInline ? 16 : self.byteCapacity }
-
     /// `true` iff a heap allocation/growth failed on this [[String]].
     pub var didOverflow: bool { !self.isInline && self.dataPtr == 0 }
-
     /// `Collection` byte subscript getter (`string[index]`).
     pub subscript(self, _ index: usize) -> u8 {
         if self.isInline { return index < self.inlineLen() ? self.inlineByte(at: index) : 0 }
         let p: *u8 = self.dataPtr
         index < self.byteCount && self.dataPtr != 0 ? unsafe { p[index] } : 0
     }
-
     /// `MutableCollection` byte subscript setter (`string[index] = byte`).
     pub mutating subscript(_ index: usize, _ value: u8) {
         if self.isInline {
@@ -154,7 +140,6 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             unsafe { p[index] = value }
         }
     }
-
     /// `Equatable` byte-for-byte equality (`a == b` and derived `a != b`).
     pub operator fun ==(self, _ other: String) -> bool
     spec { effects no_alloc, no_recursion } {
@@ -164,7 +149,6 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         for i in 0..n { if self[i] != other[i] { return false } }
         true
     }
-
     private mutating fun promoteToHeap(minCapacity: usize) -> bool {
         if minCapacity > 1_000_000_000 { return false }
         var nextCapacity: usize = 32
@@ -182,7 +166,6 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         self.byteCapacity = nextCapacity
         true
     }
-
     private mutating fun growHeap(minCapacity: usize) -> bool {
         if minCapacity > 1_000_000_000 { return false }
         var nextCapacity: usize = self.byteCapacity < 32 ? 32 : (self.byteCapacity > 1_000_000_000 ? 1_000_000_000 : self.byteCapacity)
@@ -196,7 +179,6 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         self.byteCapacity = nextCapacity
         true
     }
-
     private mutating fun ensureCapacity(extra: usize) throws(StringError) {
         if extra > 1_000_000_000 { throw .allocationFailed }
         let cur: usize = self.count
@@ -210,7 +192,6 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         if needed <= self.byteCapacity && self.dataPtr != 0 { return }
         if !self.growHeap(minCapacity: needed) { throw .allocationFailed }
     }
-
     /// `ExpressibleByArrayLiteral` non-throwing byte append (`string.append(byte)`).
     pub mutating fun append(_ byte: u8) {
         let cur: usize = self.count
@@ -231,7 +212,6 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         self.byteCount = needed
         unsafe { p[self.byteCount] = 0 }
     }
-
     /// Appends bytes from a `Span<u8>` slice (`s.appendBytes(b"hello")`), auto-promoting past 16B SSO.
     pub mutating fun appendBytes(_ bytes: Span<u8>) {
         let n: usize = bytes.count
@@ -292,7 +272,6 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     }
     /// Appends `count` copies of `byte` (indentation or ASCII bars).
     pub mutating fun appendRepeated(_ byte: u8, count: usize) { for _ in 0..count { self.append(byte) } }
-
     /// Resets length to `0` in O(1) while preserving heap capacity (or resetting inline SSO to empty).
     pub mutating fun clear() spec { effects no_alloc, no_recursion } {
         if self.isInline {
@@ -307,13 +286,11 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             unsafe { p[0] = 0 }
         }
     }
-
     /// Zero-copy borrowed [[Substring]] for heap-backed strings (`String(capacity: >= 17)` or `> 16 B`).
     /// For `<= 16 B` inline SSO strings, use `"\(s)"` interpolation, `s.utf8`, or `s.copyInto(&buf, at: 0)`!
     pub fun asSubstring() -> Substring spec { effects no_alloc, no_recursion } {
         !self.isInline && self.dataPtr != 0 ? Substring(address: self.dataPtr, count: self.byteCount) : Substring(address: 0, count: 0)
     }
-
     /// Copies the accumulated UTF-8 bytes into `out[pos..]` (works for both inline SSO and heap); returns new cursor.
     pub fun copyInto(out: inout Span<u8>, at pos: usize) -> usize spec { effects no_alloc, no_recursion } {
         let n: usize = self.count
@@ -323,7 +300,6 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         for i in 0..take { out[pos +% i] = self[i] }
         pos +% take
     }
-
     /// Writes the UTF-8 bytes to `fd` (`StandardFD.stdout` / `StandardFD.stderr`).
     pub fun writeTo(fd: i32) -> bool spec { effects io.stdio } {
         if self.count == 0 { return true }
@@ -332,7 +308,6 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         let k: usize = self.copyInto(&tmp, at: 0)
         FDStream.writeAll(fd: fd, tmp[0..k])
     }
-
     /// Writes the UTF-8 bytes to `stdout` (`fd 1`).
     pub fun writeStdout() -> bool spec { effects io.stdio } { self.writeTo(fd: StandardFD.stdout) }
     /// Writes the UTF-8 bytes to `stderr` (`fd 2`).
@@ -344,20 +319,17 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         if self.isInline && !self.promoteToHeap(minCapacity: n) { return unsafe { Span(0 as *u8, count: 0) } }
         unsafe { Span(self.dataPtr as *u8, count: self.byteCount) }
     }
-
     /// Returns the byte at `index`, throwing `StringError.indexOutOfBounds(index)` if out of range.
     pub fun byteAt(at index: usize) throws(StringError) -> u8 {
-        if index >= self.count { throw .indexOutOfBounds(index) }
+        if index >= self.count { throw StringError.indexOutOfBounds(index) }
         self[index]
     }
-
     /// Returns `true` when `needle` occurs at least once in this [[String]].
     pub fun containsByte(_ needle: u8) -> bool {
         let n: usize = self.count
         for i in 0..n { if self[i] == needle { return true } }
         false
     }
-
     /// Counts how many segments are produced by splitting on `delimiter` (`1 + occurrences`).
     pub fun countSplits(by delimiter: u8) -> usize {
         var parts: usize = 1
@@ -365,7 +337,6 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         for i in 0..n { if self[i] == delimiter { parts +%= 1 } }
         parts
     }
-
     /// Returns `true` when the contents match NUL-terminated `other` (bounded by `otherCount`) without reading past NUL.
     pub fun equalsString(_ other: Str, count otherCount: usize) -> bool {
         if self.count != otherCount { return false }
@@ -376,17 +347,18 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         }
         true
     }
-
     /// Feeds this string's UTF-8 bytes into `hasher` (`Hashable`).
     pub fun hash(into hasher: inout Hasher) {
         let n: usize = self.count
         hasher.combineU64(n as u64)
         for i in 0..n { hasher.combineU8(self[i]) }
     }
-
+    /// Zero-allocation lazy UTF-8 line iterator (`\n` and `\r\n` aware, SSO & heap safe).
+    @inline(always) pub fun lines() -> LinesIter spec { effects no_alloc, no_recursion } { LinesIter(dataPtr: self.dataPtr, inlineW1: self.byteCount, pos: 0, end: self.count, isInline: self.isInline) }
+    /// Zero-allocation lazy delimiter-splitting iterator yielding `Substring` slices separated by `byte`.
+    @inline(always) pub fun split(byte: u8) -> SplitBytesIter spec { effects no_alloc, no_recursion } { SplitBytesIter(dataPtr: self.dataPtr, inlineW1: self.byteCount, pos: 0, end: self.count, delim: byte, done: false, isInline: self.isInline) }
     /// Consumes this linear [[String]] and frees its heap buffer only when promoted past 16-byte SSO.
     pub consuming fun release() { if !self.isInline && self.dataPtr != 0 { unsafe { UnsafeRawBuffer.free(self.dataPtr) } } }
-
     /// Scrubs all heap bytes with `ConstantTime.barrier` before freeing (for passwords/tokens/keys).
     pub consuming fun releaseZeroized() {
         if self.isInline || self.dataPtr == 0 { return }
@@ -400,6 +372,62 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     }
 }
 
+/// Zero-allocation lazy UTF-8 line iterator (`String.lines()`, handles `\n` and `\r\n` for both SSO and heap strings).
+pub struct LinesIter: IteratorProtocol {
+    type Element = Substring
+    pub var dataPtr: u64
+    pub var inlineW1: u64
+    pub var pos: usize
+    pub let end: usize
+    pub let isInline: bool
+    @inline(always) pub static fun from(_ bytes: Span<u8>) -> LinesIter spec { effects no_alloc, no_recursion } { LinesIter(dataPtr: unsafe { UnsafeRawBuffer.pointerToU64(bytes.ptr) }, inlineW1: 0, pos: 0, end: bytes.count, isInline: false) }
+    @inline(always) pub mutating fun next() -> Substring? spec { effects no_alloc, no_recursion } { let base: u64 = self.isInline ? unsafe { UnsafeRawBuffer.pointerToU64(&self) } : self.dataPtr
+        if self.pos >= self.end || base == 0 { return nil }
+        let start: usize = self.pos
+        var cur: usize = start
+        while cur < self.end limit 1_048_576 { if unsafe { UnsafeRawBuffer.load<u8>(base, at: cur as u64) } == 10 { break }
+            cur +%= 1 }
+        let lineEnd: usize = (cur > start && unsafe { UnsafeRawBuffer.load<u8>(base, at: (cur -% 1) as u64) } == 13) ? (cur -% 1) : cur
+        self.pos = cur < self.end ? (cur +% 1) : self.end
+        Substring(address: base +% (start as u64), count: lineEnd -% start) }
+    @inline(always) pub fun count() -> usize spec { effects no_alloc, no_recursion } { var n: usize = 0
+        var it: LinesIter = self
+        while true limit 1_048_576 { if let _v = it.next() { n +%= 1 } else { break } }
+        n }
+    @inline(always) pub fun forEach(_ body: (Substring) -> void) spec { effects no_recursion } { var it: LinesIter = self
+        while true limit 1_048_576 { if let v = it.next() { body(v) } else { break } } }
+}
+
+/// Zero-allocation lazy byte-delimiter split iterator (`String.split(byte:)`, SSO & heap safe).
+pub struct SplitBytesIter: IteratorProtocol {
+    type Element = Substring
+    pub var dataPtr: u64
+    pub var inlineW1: u64
+    pub var pos: usize
+    pub let end: usize
+    pub let delim: u8
+    pub var done: bool
+    pub let isInline: bool
+    @inline(always) pub static fun from(_ bytes: Span<u8>, byte: u8) -> SplitBytesIter spec { effects no_alloc, no_recursion } { SplitBytesIter(dataPtr: unsafe { UnsafeRawBuffer.pointerToU64(bytes.ptr) }, inlineW1: 0, pos: 0, end: bytes.count, delim: byte, done: false, isInline: false) }
+    @inline(always) pub mutating fun next() -> Substring? spec { effects no_alloc, no_recursion } { let base: u64 = self.isInline ? unsafe { UnsafeRawBuffer.pointerToU64(&self) } : self.dataPtr
+        if self.done { return nil }
+        if base == 0 || self.end == 0 { self.done = true
+            return nil }
+        let start: usize = self.pos
+        var cur: usize = start
+        while cur < self.end limit 1_048_576 { if unsafe { UnsafeRawBuffer.load<u8>(base, at: cur as u64) } == self.delim { break }
+            cur +%= 1 }
+        if cur < self.end { self.pos = cur +% 1 } else { self.pos = self.end
+            self.done = true }
+        Substring(address: base +% (start as u64), count: cur -% start) }
+    @inline(always) pub fun count() -> usize spec { effects no_alloc, no_recursion } { var n: usize = 0
+        var it: SplitBytesIter = self
+        while true limit 1_048_576 { if let _v = it.next() { n +%= 1 } else { break } }
+        n }
+    @inline(always) pub fun forEach(_ body: (Substring) -> void) spec { effects no_recursion } { var it: SplitBytesIter = self
+        while true limit 1_048_576 { if let v = it.next() { body(v) } else { break } } }
+}
+
 suite "First-Class 24-Byte SSO UTF-8 String" {
     throws test "24B inline SSO (zero-alloc <=16B), heap promotion (>16B), .utf8, Array(s) & [...s]" {
         var s: String = "port="
@@ -408,11 +436,7 @@ suite "First-Class 24-Byte SSO UTF-8 String" {
         s.appendU64(16)
         let firstByte: u8 = try s.byteAt(at: 0)
         var commas: usize = 0
-        for ch in s {
-            if ch == ',' {
-                commas +%= 1
-            }
-        }
+        for ch in s { if ch == ',' { commas +%= 1 } }
         var reserved = String(capacity: 64)
         reserved.append('A')
         reserved.appendBytes(b"BC")

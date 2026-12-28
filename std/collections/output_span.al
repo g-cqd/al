@@ -16,6 +16,7 @@
 /// ```
 proven mod al.std.collections.output_span
 
+use al.std.collections.sequence
 use al.std.crypto.constant_time
 
 /// Safe write-only initialization view over packed byte storage (`[N x u8]`, Swift 6.2 `OutputRawSpan`).
@@ -94,6 +95,20 @@ pub local struct OutputRawSpan {
         }
         self.writtenCount = base +% take
         take
+    }
+
+    /// Drains any byte `IteratorProtocol` conformer into this buffer without allocating, returning bytes written.
+    @inline(always)
+    pub mutating fun appendAll<I: IteratorProtocol>(_ it: inout I) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var written: usize = 0
+        while self.writtenCount < self.totalCapacity limit 1_048_576 {
+            if let b = it.next() {
+                if !self.append(b) { break }
+                written +%= 1
+            } else { break }
+        }
+        written
     }
 
     /// Appends a little-endian `u32` (4 bytes). Returns `false` if fewer than 4 free bytes remain.
@@ -229,6 +244,20 @@ pub local struct OutputSpan<T> {
         take
     }
 
+    /// Drains any `IteratorProtocol` conformer into this `OutputSpan<T>` without allocating, returning elements written.
+    @inline(always)
+    pub mutating fun appendAll<I: IteratorProtocol>(_ it: inout I) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var written: usize = 0
+        while self.writtenCount < self.totalCapacity limit 1_048_576 {
+            if let v = it.next() {
+                if !self.append(v) { break }
+                written +%= 1
+            } else { break }
+        }
+        written
+    }
+
     /// Returns a zero-copy `Span<u64>` viewing **strictly the `0..<count` initialized 64-bit scalar slots**.
     @inline(always)
     pub fun filled() -> Span<u64>
@@ -278,6 +307,103 @@ pub local struct OutputSpan<T> {
         }
         self.writtenCount = 0
     }
+}
+
+extend ReverseIter<T> {
+    @inline(always) pub fun collectInto(_ out: inout OutputSpan<T>) -> usize spec { effects no_alloc, no_recursion } { var it: ReverseIter<T> = self
+        var written: usize = 0
+        while true limit 1_048_576 { if let v = it.next() { if !out.append(v) { break }
+                written +%= 1 } else { break } }
+        written }
+}
+extend TakeWhileIter<T> {
+    @inline(always) pub fun collectInto(_ out: inout OutputSpan<T>) -> usize spec { effects no_alloc, no_recursion } { var it: TakeWhileIter<T> = self
+        var written: usize = 0
+        while true limit 1_048_576 { if let v = it.next() { if !out.append(v) { break }
+                written +%= 1 } else { break } }
+        written }
+}
+extend ChainIter<T> {
+    @inline(always) pub fun collectInto(_ out: inout OutputSpan<T>) -> usize spec { effects no_alloc, no_recursion } { var it: ChainIter<T> = self
+        var written: usize = 0
+        while true limit 1_048_576 { if let v = it.next() { if !out.append(v) { break }
+                written +%= 1 } else { break } }
+        written }
+}
+extend CompactMapIter<T, U> {
+    @inline(always) pub fun collectInto(_ out: inout OutputSpan<U>) -> usize spec { effects no_alloc, no_recursion } { var it: CompactMapIter<T, U> = self
+        var written: usize = 0
+        while true limit 1_048_576 { if let v = it.next() { if !out.append(v) { break }
+                written +%= 1 } else { break } }
+        written }
+}
+extend MapToIter<T, U> {
+    @inline(always) pub fun collectInto(_ out: inout OutputSpan<U>) -> usize spec { effects no_alloc, no_recursion } { var it: MapToIter<T, U> = self
+        var written: usize = 0
+        while true limit 1_048_576 { if let v = it.next() { if !out.append(v) { break }
+                written +%= 1 } else { break } }
+        written }
+}
+
+/// Zero-allocation half-open integer range cursor `[lo ..< hi)`.
+pub struct RangeIter: IteratorProtocol {
+    type Element = u64
+    pub var cur: u64
+    pub var hi: u64
+    @inline(always) pub static fun from(_ lo: u64, to hi: u64) -> RangeIter spec { effects no_alloc, no_recursion } { RangeIter(cur: lo, hi: hi > lo ? hi : lo) }
+    @inline(always) pub mutating fun next() -> u64? spec { effects no_alloc, no_recursion } {
+        if self.cur >= self.hi { return nil }
+        let v: u64 = self.cur
+        self.cur = v +% 1
+        v }
+    @inline(always) pub fun count() -> usize spec { effects no_alloc, no_recursion } { (self.hi -% self.cur) as usize }
+    @inline(always) pub fun count(where p: (u64) -> bool) -> usize spec { effects no_recursion } { var it: RangeIter = self
+        var n: usize = 0
+        while true limit 1_048_576 { if let v = it.next() { if p(v) { n +%= 1 } } else { break } }
+        n }
+    @inline(always) pub fun skip(_ n: u64) -> RangeIter spec { effects no_alloc, no_recursion } { let rem: u64 = self.hi -% self.cur
+        RangeIter(cur: self.cur +% (n < rem ? n : rem), hi: self.hi) }
+    @inline(always) pub fun take(_ n: u64) -> RangeIter spec { effects no_alloc, no_recursion } { let rem: u64 = self.hi -% self.cur
+        RangeIter(cur: self.cur, hi: self.cur +% (n < rem ? n : rem)) }
+    @inline(always) pub fun fold(init: u64, _ step: (u64, u64) -> u64) -> u64 spec { effects no_recursion } { var acc: u64 = init
+        let n = (self.hi -% self.cur) as usize
+        for i in 0..n { acc = step(acc, self.cur +% (i as u64)) }
+        acc }
+    @inline(always) pub fun reduce(_ step: (u64, u64) -> u64) -> u64? spec { effects no_recursion } { var it: RangeIter = self
+        if let f = it.next() { var acc = f
+            while true limit 1_048_576 { if let v = it.next() { acc = step(acc, v) } else { break } }
+            return acc }
+        nil }
+    @inline(always) pub fun sum() -> u64 spec { effects no_alloc, no_recursion } { var acc: u64 = 0
+        let n = (self.hi -% self.cur) as usize
+        for i in 0..n { acc +%= self.cur +% (i as u64) }
+        acc }
+    @inline(always) pub fun min() -> u64? spec { effects no_alloc, no_recursion } { self.cur < self.hi ? self.cur : nil }
+    @inline(always) pub fun max() -> u64? spec { effects no_alloc, no_recursion } { self.cur < self.hi ? (self.hi -% 1) : nil }
+    @inline(always) pub fun any(_ p: (u64) -> bool) -> bool spec { effects no_recursion } { var it: RangeIter = self
+        while true limit 1_048_576 { if let v = it.next() { if p(v) { return true } } else { break } }
+        false }
+    @inline(always) pub fun all(_ p: (u64) -> bool) -> bool spec { effects no_recursion } { var it: RangeIter = self
+        while true limit 1_048_576 { if let v = it.next() { if !p(v) { return false } } else { break } }
+        true }
+    @inline(always) pub fun find(_ p: (u64) -> bool) -> u64? spec { effects no_recursion } { var it: RangeIter = self
+        while true limit 1_048_576 { if let v = it.next() { if p(v) { return v } } else { break } }
+        nil }
+    @inline(always) pub fun firstIndex(where p: (u64) -> bool) -> usize? spec { effects no_recursion } { var it: RangeIter = self
+        var idx: usize = 0
+        while true limit 1_048_576 { if let v = it.next() { if p(v) { return idx }
+                idx +%= 1 } else { break } }
+        nil }
+    @inline(always) pub fun contains(_ value: u64) -> bool spec { effects no_alloc, no_recursion } { value >= self.cur && value < self.hi }
+    @inline(always) pub fun first() -> u64? spec { effects no_alloc, no_recursion } { self.cur < self.hi ? self.cur : nil }
+    @inline(always) pub fun last() -> u64? spec { effects no_alloc, no_recursion } { self.cur < self.hi ? (self.hi -% 1) : nil }
+    @inline(always) pub fun forEach(_ body: (u64) -> void) spec { effects no_recursion } { var it: RangeIter = self
+        while true limit 1_048_576 { if let v = it.next() { body(v) } else { break } } }
+    @inline(always) pub fun collectInto(_ out: inout OutputSpan<u64>) -> usize spec { effects no_alloc, no_recursion } { var it: RangeIter = self
+        var written: usize = 0
+        while true limit 1_048_576 { if let v = it.next() { if !out.append(v) { break }
+                written +%= 1 } else { break } }
+        written }
 }
 
 suite "OutputRawSpan & OutputSpan<T> Safe Zero-bzero Initialization Buffers" {

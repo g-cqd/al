@@ -236,9 +236,10 @@ pub struct SynthCore {
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"unchecked")
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"bits")
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"migrate")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"discardableResult")
     }
 
-    /// Returns `true` iff `src[lo..hi]` names one of the 20 canonical `lowerCamelCase` compiler attributes.
+    /// Returns `true` iff `src[lo..hi]` names one of the 21 canonical `lowerCamelCase` compiler attributes.
     pub static fun isKnownBuiltinAttr(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
         SynthCore.isBuiltinAttrLo(src, lo: lo, hi: hi) || SynthCore.isBuiltinAttrHi(src, lo: lo, hi: hi)
     }
@@ -384,6 +385,9 @@ pub struct SynthCore {
         if SynthCore.eqWord(src, lo: nameLo, hi: ne, b"trustedBoundary") {
             return ne >= le || src[ne] != '(' || SynthCore.findByte(src, from: ne +% 1, hi: le, ch: ')') < le
         }
+        if SynthCore.eqWord(src, lo: nameLo, hi: ne, b"discardableResult") {
+            return ne >= le || src[ne] != '('
+        }
         true
     }
 
@@ -414,8 +418,8 @@ pub struct SynthCore {
 }
 
 test "SynthCore enforces canonical lowerCamelCase attributes and macro-only @derive(Codable, Observable)" {
-    let okSrc: Span<u8> = b"mod m\n@derive(Codable, Observable)\npub struct M: Equatable {\n    pub var a: i64\n}\n@propertyWrapper\npub struct Clamped { pub var wrappedValue: i64 }\n@Clamped\npub var x: i64 = 1\n@threadLocal var tls: i64 = 0\n@budget(maxTraps: 0)\n@trustedBoundary(\"posix\")\npub fun f() {}\n"
-    expect(SynthCore.validateAttributes(okSrc) == 0)
+    let okSrc: Span<u8> = b"mod m\n@derive(Codable, Observable)\npub struct M: Equatable {\n    pub var a: i64\n}\n@propertyWrapper\npub struct Clamped { pub var wrappedValue: i64 }\n@Clamped\npub var x: i64 = 1\n@threadLocal var tls: i64 = 0\n@budget(maxTraps: 0)\n@trustedBoundary(\"posix\")\n@discardableResult\npub fun f() -> bool { true }\n"
+    expect(SynthCore.validateAttributes(okSrc) == 0 && SynthCore.validateAttributes(b"mod m\n@discardableResult(x)\npub fun f() {}\n") == 2)
 
     let badAttr: Span<u8> = b"mod m\n@dervie(Codable)\npub struct S { pub let a: i64 }\n"
     expect(SynthCore.validateAttributes(badAttr) == 2)

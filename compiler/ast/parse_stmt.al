@@ -440,6 +440,9 @@ pub struct AstStmtParser {
         }
         onErr
     }
+    private static fun isDiscardLhs(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, lhs: u32, ak: u8) -> bool {
+        ak == 47 && AstArena.nodeKind(ast, lhs) == AstKind.ident && (AstArena.nodeToken(ast, lhs) as usize) < tokens.count && AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, lhs) as usize], b"_")
+    }
     private static fun parseStatement(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         while tokenKind(AstArena.cur(tokens, st)) == 32 limit 8 { let _af: u32 = AstParseExt.parseAttributeFlags(src, tokens, &st) }
         let t: u64 = AstArena.cur(tokens, st)
@@ -464,7 +467,9 @@ pub struct AstStmtParser {
         let ak: u8 = tokenKind(AstArena.cur(tokens, st))
         if AstStmtParser.isAssignKind(ak) {
             let op_tok: u32 = AstArena.bump(tokens, &st)
-            return AstArena.alloc(&ast, &st, kind: AstKind.assignStatement, aux: ak as u32, tok: op_tok, a: lhs, b: AstExprParser.parseExpression(src, tokens, &ast, &extra, &st))
+            let rhs: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
+            if AstStmtParser.isDiscardLhs(src, tokens, ast, lhs: lhs, ak: ak) { return AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement, aux: 1, tok: AstArena.nodeToken(ast, lhs), a: rhs, b: 0) }
+            return AstArena.alloc(&ast, &st, kind: AstKind.assignStatement, aux: ak as u32, tok: op_tok, a: lhs, b: rhs)
         }
         AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement, aux: 0, tok: 0, a: lhs, b: 0)
     }
@@ -489,7 +494,5 @@ pub struct AstStmtParser {
         AstArena.alloc(&ast, &st, kind: AstKind.block, aux: n as u32, tok: lbToken, a: off, b: n as u32)
     }
     /// Parses a `{ stmt* }` block into an `AstKind.block` node.
-    pub static fun parseBlock(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
-        AstStmtParser.parseBlockBody(src, tokens, &ast, &extra, &st, lbToken: AstArena.bump(tokens, &st))
-    }
+    pub static fun parseBlock(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 { AstStmtParser.parseBlockBody(src, tokens, &ast, &extra, &st, lbToken: AstArena.bump(tokens, &st)) }
 }

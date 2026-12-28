@@ -2266,6 +2266,52 @@ else
 fi
 }
 
+run_test_71() {
+    local TMP="$BASE_TMP/t_71"
+    local RES_FILE="$BASE_TMP/res_71.txt"
+    mkdir -p "$TMP"
+# 71. Wave 73 Permanent Gate (`t1016`): Zero-vtable generic `<V: Protocol>` instance method monomorphization
+#     (`t_generic_instance_protocol_dispatch` 2/2 + live `al build --emit=obj -O2 --cert-ct --auto` CERTIFIED 0 violations),
+#     native `1..64`-word `Array<Struct>` (`t_array_multiword_struct` 4/4 `--check-leaks` & `llvm_array_mw` 1/1)!
+cat > "$TMP/gen_ct_probe.al" <<'EOF'
+proven mod gen_ct_probe
+use al.std.crypto.constant_time
+pub protocol CtView {
+    fun at(_ i: u32) -> u64 spec { effects constant_time, no_alloc, no_recursion }
+}
+pub struct PairV: CtView {
+    pub var a: u64
+    pub var b: u64
+    pub fun at(_ i: u32) -> u64 spec { effects constant_time, no_alloc, no_recursion } {
+        ConstantTime.selectU64((i & 1) == 0, self.a, self.b)
+    }
+}
+fun ctPick<V: CtView>(_ v: V, _ i: u32) -> u64 spec { effects constant_time, no_alloc, no_recursion } {
+    ConstantTime.specBarrier()
+    v.at(i)
+}
+@export("C")
+pub fun ctGenericPick(_ a: u64, _ b: u64, _ i: u32) -> u64 spec { effects constant_time, no_alloc, no_recursion } {
+    ConstantTime.specBarrier()
+    ctPick(PairV(a: a, b: b), i)
+}
+EOF
+local o_gp="" o_ct="" o_arr="" o_mw=""
+if o_gp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_generic_instance_protocol_dispatch.al 2>&1)" \
+    && printf '%s\n' "$o_gp" | grep -q '^al test: 2/2$' \
+    && o_ct="$(cd "$ROOT" && "$AL_BIN" build --emit=obj -O2 --cert-ct --auto "$TMP/gen_ct_probe.al" -o "$TMP/gen_ct_probe.o" 2>&1)" \
+    && printf '%s\n' "$o_ct" | grep -q 'CERTIFIED' \
+    && printf '%s\n' "$o_ct" | grep -q '0 violations' \
+    && o_arr="$(cd "$ROOT" && "$AL_BIN" test --auto --check-leaks compiler/tests/t_array_multiword_struct.al 2>&1)" \
+    && printf '%s\n' "$o_arr" | grep -q '^al test: 4/4$' \
+    && o_mw="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/emit/llvm_array_mw.al 2>&1)" \
+    && printf '%s\n' "$o_mw" | grep -q '^al test: 1/1$'; then
+    ok "71. Wave 73 gate (generic <V: Protocol> instance dispatch 2/2 + --cert-ct CERTIFIED 0 violations, multi-word Array<Struct> 4/4 0 leaks + llvm_array_mw 1/1) passes"
+else
+    fail "71. Wave 73 gate failed: gp=$o_gp ct=$o_ct arr=$o_arr mw=$o_mw"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2350,7 +2396,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2394,7 +2440,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 70); do
+for tid in $(seq 1 71); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2412,4 +2458,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 70 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 71 ]]

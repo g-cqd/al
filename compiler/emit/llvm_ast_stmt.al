@@ -180,7 +180,7 @@ pub struct LlvmAstStmt {
 
     private static fun lowerTailSlotStmt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, stN: u32, slot: LlvmVal, targetTy: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
         let k: u32 = AstArena.nodeKind(ast, stN)
-        if k == AstKind.expressionStatement {
+        if k == AstKind.expressionStatement && AstArena.nodeAux(ast, stN) == 0 {
             let v: LlvmVal = LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: AstArena.nodeA(ast, stN), ty: targetTy, &ir, &bst, &cpool)
             LlvmBuilder.store(&ir, &bst, v, into: slot, ty: targetTy)
             LlvmAstStmt.flushTryDefers(src, tokens, ast, extra, syms, &lvars, &ir, &bst, &cpool)
@@ -393,39 +393,22 @@ pub struct LlvmAstStmt {
         let _r: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFFF, nameToken: nt, ar, at, argc: argc, returnType: LlvmTy.fromSema(SemaTable.symbolReturnType(syms, sym)))
         true
     }
-
-    /// Initializes the per-test assertion failure slot (`bst[75]`) and seen-assertion flag (`bst[76]`).
     private static fun lowerReturn(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, rv: u32, retAux: u32, returnType: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
-        if rv == 0 {
-            LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: 0, isError: false, &ir, &bst, &cpool)
+        if rv == 0 { LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: 0, isError: false, &ir, &bst, &cpool)
             LlvmAstHelpers.emitCtAndReturn(LlvmVal(reg: 0, ty: LlvmTy.voidType), isVoidVal: true, expected: returnType, &ir, &bst, &cpool)
-            return
-        }
+            return }
         LlvmRaii.disarmExpr(src, tokens, ast, exprNode: rv, &ir, &bst)
-        let isAddrYield: bool = retAux == 3 || (retAux == 2 && LlvmTy.isAnyPtr(returnType))
-        let v: LlvmVal = isAddrYield
-            ? LlvmAstStmt.lowerYieldPlacePtr(src, tokens, ast, extra, syms, lvars, placeN: rv, returnType: returnType, &ir, &bst, &cpool)
-            : LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: rv, ty: returnType, &ir, &bst, &cpool)
+        let v: LlvmVal = (retAux == 3 || (retAux == 2 && LlvmTy.isAnyPtr(returnType))) ? LlvmAstStmt.lowerYieldPlacePtr(src, tokens, ast, extra, syms, lvars, placeN: rv, returnType: returnType, &ir, &bst, &cpool) : LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: rv, ty: returnType, &ir, &bst, &cpool)
         LlvmAstStmt.flushTryDefers(src, tokens, ast, extra, syms, &lvars, &ir, &bst, &cpool)
         LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: 0, isError: false, &ir, &bst, &cpool)
         LlvmAstHelpers.emitCtAndReturn(v, isVoidVal: false, expected: returnType, &ir, &bst, &cpool)
     }
-
-    private static fun lowerRequireStatement(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, lvars: inout Span<u64>, exprN: u32, tailReturn: bool,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) {
+    private static fun lowerRequireStatement(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, exprN: u32, tailReturn: bool, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
         let lOk: u32 = LlvmStmtCf.beginRequireBranch(src, tokens, ast, extra, syms, lvars, exprN: exprN, &ir, &bst, &cpool)
-        if lOk == 0xFFFF_FFFF {
-            return
-        }
-        if bst[77] != 0 {
-            LlvmBuilder.br(&ir, &bst, to: bst[77] -% 1)
-        } else {
-            LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: 0, isError: false, &ir, &bst, &cpool)
-            LlvmBuilder.ret(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 0), expected: LlvmTy.i1)
-        }
+        if lOk == 0xFFFF_FFFF { return }
+        if bst[77] != 0 { LlvmBuilder.br(&ir, &bst, to: bst[77] -% 1) }
+        else { LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: 0, isError: false, &ir, &bst, &cpool)
+            LlvmBuilder.ret(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 0), expected: LlvmTy.i1) }
         LlvmBuilder.label(&ir, &bst, lOk)
         if tailReturn && bst[3] == 0 {
             LlvmAstStmt.flushTryDefers(src, tokens, ast, extra, syms, &lvars, &ir, &bst, &cpool)
@@ -433,7 +416,6 @@ pub struct LlvmAstStmt {
             LlvmAstHelpers.emitTestReturn(LlvmVal(reg: 0, ty: LlvmTy.voidType), isVoidVal: true, expected: LlvmTy.i1, &ir, &bst)
         }
     }
-
     private static fun lowerLetStmt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
         let preDefers: u32 = bst.count >= 33 ? bst[32] : 0
         LlvmStmtSlot.lowerLet(src, tokens, ast, extra, syms, &lvars, node, &ir, &bst, &cpool)
@@ -444,18 +426,34 @@ pub struct LlvmAstStmt {
             bst[32] = postDefers
         }
     }
-
-    private static fun lowerExprStmt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, exprN: u32, tailReturn: bool, returnType: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
-        if LlvmAstHelpers.isRequireAssertionCall(src, tokens, ast, syms, exprN: exprN, bst) {
-            LlvmAstStmt.lowerRequireStatement(src, tokens, ast, extra, syms, &lvars, exprN: exprN, tailReturn: tailReturn, &ir, &bst, &cpool)
-            return
+    private static fun registerDiscardRaii(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, tok: u32, exprN: u32, v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) {
+        let spanTag: u32 = LlvmRaii.takeSpanAlloc(&bst)
+        if spanTag == 0 && v.ty.id != 13 { return }
+        if v.ty.id == 13 && AstArena.nodeKind(ast, exprN) == AstKind.ident {
+            let otok: u32 = LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, exprN), lvars, bst)
+            let pfx: u64 = otok != 0xFFFF_FFFF && (otok as usize) < tokens.count ? SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok) : 0
+            if LlvmRaii.releasableLinearKey(syms, symbolCount: bst[25], ownerPrefix: pfx) != 0 { LlvmRaii.disarmExpr(src, tokens, ast, exprNode: exprN, &ir, &bst) }
         }
-        if !tailReturn && LlvmAstStmt.tryLowerYieldInoutCall(src, tokens, ast, extra, syms, lvars, exprN: exprN, &ir, &bst, &cpool) { return }
-        if tailReturn { LlvmRaii.disarmExpr(src, tokens, ast, exprNode: exprN, &ir, &bst) }
-        let v: LlvmVal = tailReturn
-        ? LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: exprN, ty: returnType, &ir, &bst, &cpool)
-        : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, exprN, &ir, &bst, &cpool)
-        if tailReturn && bst[3] == 0 {
+        var rInfo = Span<u32>(stack: 7)
+        rInfo[0] = tok
+        rInfo[1] = v.reg
+        rInfo[2] = v.ty.id
+        rInfo[4] = 0xFFFF_FFFF
+        rInfo[5] = exprN
+        rInfo[6] = spanTag
+        LlvmRaii.registerBinding(src, tokens, ast, extra, syms, lvars, rInfo, &ir, &bst)
+    }
+    private static fun lowerExprStmt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, stmtN: u32, tailReturn: bool, returnType: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
+        let exprN: u32 = AstArena.nodeA(ast, stmtN)
+        let isDiscard: bool = AstArena.nodeAux(ast, stmtN) != 0
+        let effTail: bool = tailReturn && !isDiscard
+        if !isDiscard && LlvmAstHelpers.isRequireAssertionCall(src, tokens, ast, syms, exprN: exprN, bst) { LlvmAstStmt.lowerRequireStatement(src, tokens, ast, extra, syms, &lvars, exprN: exprN, tailReturn: effTail, &ir, &bst, &cpool)
+            return }
+        if !effTail && LlvmAstStmt.tryLowerYieldInoutCall(src, tokens, ast, extra, syms, lvars, exprN: exprN, &ir, &bst, &cpool) { return }
+        if effTail { LlvmRaii.disarmExpr(src, tokens, ast, exprNode: exprN, &ir, &bst) }
+        let v: LlvmVal = effTail ? LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: exprN, ty: returnType, &ir, &bst, &cpool) : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, exprN, &ir, &bst, &cpool)
+        if isDiscard { LlvmAstStmt.registerDiscardRaii(src, tokens, ast, extra, syms, lvars, tok: AstArena.nodeToken(ast, stmtN), exprN: exprN, v: v, &ir, &bst) }
+        else if effTail && bst[3] == 0 {
             LlvmAstStmt.flushTryDefers(src, tokens, ast, extra, syms, &lvars, &ir, &bst, &cpool)
             LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: 0, isError: false, &ir, &bst, &cpool)
             LlvmAstHelpers.emitCtAndReturn(v, isVoidVal: v.ty.id == 0, expected: returnType, &ir, &bst, &cpool)
@@ -469,7 +467,7 @@ pub struct LlvmAstStmt {
             case 11, 12 { LlvmAstStmt.lowerLetStmt(src, tokens, ast, extra, syms, &lvars, node, &ir, &bst, &cpool) }
             case 13 { if !LlvmAstStmt.tryLowerYieldAssign(src, tokens, ast, extra, syms, lvars, node, &ir, &bst, &cpool) { LlvmAstAssign.lowerAssign(src, tokens, ast, extra, syms, lvars, node, &ir, &bst, &cpool) } }
             case 19 { LlvmAstStmt.lowerReturn(src, tokens, ast, extra, syms, &lvars, rv: AstArena.nodeA(ast, node), retAux: AstArena.nodeAux(ast, node), returnType: returnType, &ir, &bst, &cpool) }
-            case 22 { LlvmAstStmt.lowerExprStmt(src, tokens, ast, extra, syms, &lvars, exprN: AstArena.nodeA(ast, node), tailReturn: tailReturn, returnType: returnType, &ir, &bst, &cpool) }
+            case 22 { LlvmAstStmt.lowerExprStmt(src, tokens, ast, extra, syms, &lvars, stmtN: node, tailReturn: tailReturn, returnType: returnType, &ir, &bst, &cpool) }
             default {
                 let scope: u32 = bst[5]
                 LlvmAstStmt.lowerCtrlStatement(src, tokens, ast, extra, syms, &lvars, node, tailReturn: tailReturn, &ir, &bst, &cpool)

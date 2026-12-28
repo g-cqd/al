@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.73.0] — Wave 73: `2.44×` Faster Verifier (`150 ms` Check / `159 ms` Verify), Zero-Vtable Generic `<V: Protocol>` Instance Method Monomorphization, Native `1..64`-Word `Array<Struct>` & Gate #70 (`9ef022db`)
+
+- **`2.44×` Faster `al check` / `al verify` Hot-Path (`checker.al`, `checker_walk.al`, `checker_soundness.al`, `spec_verify.al`, `al_fe_par.al`):**
+  - Replaced the `O(calls * tokens)` `checkCallMissingInout` scan with an `O(1)` `SemaTable` `inoutMask` side-table, added single-pass `scanModuleTokens` bitflags skipping provably no-op module passes, zero-alloc expression walking, per-worker cached TCB self-check, and a POSIX mutex work-stealing queue in `al_fe_par.al`.
+  - Cut `al verify` verify-phase **`2.44×`** (`69.76 ms -> 28.55 ms`; total `~150 ms` check / `~159 ms` verify across 309 compiler files with **`727` RUP-certified proofs** and `293/293` soundness PASS).
+- **Zero-Vtable Generic `<V: Protocol>` Instance Method Monomorphization (`t_generic_instance_protocol_dispatch` `2/2`):**
+  - Specialized named `<V: Protocol>(_ v: V)` and `inout M` parameters across free, chained, multi-param, static/instance methods, computed properties, protocol defaults, `extend` methods, and real `std/encoding/view` `StructuredView`/`StructuredMut` (`JsonTapeView` & `PlistView`), certified by `PostRaCtCert` (`--cert-ct` `0` violations).
+- **Native `1..64`-Word Value Structs in `Array<Struct>` (`compiler/emit/llvm_array_mw.al`, `t_array_multiword_struct` `4/4`):**
+  - Added contiguous `1..64`-word value struct storage in `Array<T>` (`Array()`, `(capacity: N)`, `(inline: scratch)`, `[p1, p2]`, `.append`, `.get`, `.set`, `.popOr`, `arr[i]`, `arr[i].field`, `arr[i] = val`, `for x in arr`, exponential growth & inline->heap spill, `0` leaks).
+- **Permanent Gate #70 (`70/70`), CI Speed Budget & Docs Sync:** Widened `CI=true` shared-runner budgets (`1000/1200/40 ms`, strict `250/350/15 ms` locally), added Wave 71–72 Gate #70 (`70/70`), and synced `docs-site/content/reference/` & `CHANGELOG.md` (`341/341 = 100.0%` coverage).
+
+---
+
 ## [0.72.0] — Wave 72: Cross-Module `-> String?` & `-> Struct?` Return Owner Resolution, Zero Double-Free `if let` RAII & Exact Compact Struct `isSome` (`d1dbbf80`)
 
 - **Cross-Module `-> String?` & `-> Struct?` Ergonomics (`t_w71_string_optional_equality_ergonomics` `5/5`, `t_w71_opt_str_helper`):**
