@@ -4,6 +4,20 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.75.0] — Wave 75: `BSOTA-55` Protocol-Oriented Stdlib Rollout (`TextOutputStream`, `ByteReader`/`ByteWriter`, `LimitedReader`, `Stream.copyAll`, SE-0206 `StreamingHasher`, `DataPointer`/`DataQuery` `6 -> 2`, 16-Protocol Spine) & `std/core/functional.al` Retirement (`21863df9`)
+
+- **Zero-Alloc Text & Byte Streams + SE-0206 `StreamingHasher` (`BSOTA-55 W75-A` — `t_bsota55_streams_and_hasher` `4/4`):**
+  - Added `std/text/text_stream.al` (`TextOutputStream`, `TextOutputStreamable`, `TextStreamFmt.{writeU64,writeI64,writeHex,writeLine}` with `0` temporary `String` allocations) and conformed `OutputRawSpan`, `String`, and `File`.
+  - Added static-dispatch `LimitedReader<R: ByteReader>: ByteReader` and `Stream.copyAll(from: inout some ByteReader, to: inout some ByteWriter)` (`std/io/stream.al`), conforming `File`, `TCPStream`, `OutputRawSpan`, and `String` to `ByteReader`/`ByteWriter`.
+  - Added Swift SE-0206 `StreamingHasher` (`SipHasher`, `FnvHasher`, `Hasher`) and `StreamHashable` (`std/core/ops.al`, `0` heap allocs, `0` leaks).
+- **`DataPointer`/`DataQuery` `6 -> 2` Collapse & 16-Protocol Spine (`BSOTA-55 W75-B` — `t_bsota55_protocol_spine` `3/3`, `t_bsota50_unified_encoding_query` `4/4`):**
+  - Collapsed all 6 concrete format wrappers (`resolveJson`/`Plist`/`Markup` & `selectJson`/`Plist`/`Markup`, `-180L`) into ONE `DataPointer.resolve(_ view: some StructuredView)` and ONE `DataQuery.select(_ view: some StructuredView)`.
+  - Added `RandomNumberGenerator` (`FastRandom` & `CSPRNG` + unbiased `RandomOps.nextInRange`), conformed `SHA256` & `Blake2b` to `CryptographicHash` alongside `TurboSHAKE256` & `KT256` (`17/17` CT tests + `--cert-ct` `0` violations), and promoted canonical `pub protocol Clock` (`ContinuousClock`, `WallClock`, `MockClock`, `ClockOps`).
+- **Dogfood Refactor, `std/core/functional.al` Retirement & Gate #72 (`72/72`):**
+  - Retired obsolete `std/core/functional.al` (`-112L`, `0` legacy refs), annotated all 7 `CraftKit` helpers `@discardableResult` (`-14.7%` LOC), eliminated `82+` dummy `let _x:` discards across `CraftKit` & UI examples (`-166L` net), added Wave 74 Gate #72 (`72/72`), and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.74.0] — Wave 74: `BSOTA-54` Functional/Declarative Ergonomics (`@discardableResult`, `_ = expr`, Direct No-`.iter()` Pipelines, SSO-Safe `String.lines`/`split`, Capture Fusion & Monads) + `BSOTA-55` Multi-`some P` & Generic Field Protocol Dispatch (`e4003307`)
 
 - **`@discardableResult` & Bare `_ = expr` (`BSOTA-54 W74-A` — `t_bsota54_discard_and_result` `3/3`):**

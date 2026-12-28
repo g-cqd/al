@@ -126,14 +126,13 @@ pub struct LlvmAstHelpers {
     pub static fun resolveScrutOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, scrutN: u32, _ bst: Span<u32>
     ) -> u32 {
+        if LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: scrutN, depth: 0) == LlvmCollections.stringPrefixHash() {
+            return LlvmStrOps2.synthStringOwner()
+        }
         let sk: u32 = AstArena.nodeKind(ast, scrutN)
-        if sk == AstKind.ident {
-            let lo: u32 = LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, scrutN), lvars, bst)
-            return lo != 0xFFFF_FFFF ? lo : LlvmAstHelpers.findSingleLocalEnumTok(ast, extra, bst)
-        }
-        if sk == AstKind.member {
-            return LlvmAstHelpers.resolveMemberFieldOwner(src, tokens, ast, syms, lvars, scrutN: scrutN, bst)
-        }
+        if sk == AstKind.ident { let lo: u32 = LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, scrutN), lvars, bst)
+            return lo != 0xFFFF_FFFF ? lo : LlvmAstHelpers.findSingleLocalEnumTok(ast, extra, bst) }
+        if sk == AstKind.member { return LlvmAstHelpers.resolveMemberFieldOwner(src, tokens, ast, syms, lvars, scrutN: scrutN, bst) }
         0xFFFF_FFFF
     }
     pub static fun matchSwitchArmPatterns(
@@ -151,7 +150,10 @@ pub struct LlvmAstHelpers {
             }
             let patN: u32 = extra[poff +% j]
             let pv: LlvmVal = LlvmAstHelpers.lowerSwitchPattern(src, tokens, ast, extra, syms, lvars, patN: patN, scrutOwner: scrutOwner, &ir, &bst, &cpool)
-            let eq: LlvmVal = LlvmStrOps.emitSwitchArmEq(src, tokens, ast, scrut: scrut, patN: patN, pv: pv, &ir, &bst, &cpool)
+            var swI = Span<u32>(stack: 2)
+            swI[0] = scrutOwner
+            swI[1] = patN
+            let eq: LlvmVal = LlvmStrOps2.emitSwitchTextEq(src, tokens, ast, extra, syms, lvars, scrut: scrut, pv: pv, swI, &ir, &bst, &cpool)
             cond = j == 0 ? eq : LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr, cond, eq)
         }
         cond
@@ -355,9 +357,12 @@ pub struct LlvmAstHelpers {
         for j in 0..pn {
             if poff +% j < extra.count {
                 let patN: u32 = extra[poff +% j]
+                var swI = Span<u32>(stack: 2)
+                swI[0] = scrutOwner
+                swI[1] = patN
                 let eq: LlvmVal = (AstArena.nodeKind(ast, patN) == AstKind.sliceExpression && AstArena.nodeA(ast, patN) == 0)
                     ? LlvmAstHelpers.emitRangeCaseMatch(src, tokens, ast, extra, syms, lvars, scrut: scrut, patN: patN, &ir, &bst, &cpool)
-                    : LlvmStrOps.emitSwitchArmEq(src, tokens, ast, scrut: scrut, patN: patN, pv: LlvmAstHelpers.lowerSwitchPattern(src, tokens, ast, extra, syms, lvars, patN: patN, scrutOwner: scrutOwner, &ir, &bst, &cpool), &ir, &bst, &cpool)
+                    : LlvmStrOps2.emitSwitchTextEq(src, tokens, ast, extra, syms, lvars, scrut: scrut, pv: LlvmAstHelpers.lowerSwitchPattern(src, tokens, ast, extra, syms, lvars, patN: patN, scrutOwner: scrutOwner, &ir, &bst, &cpool), swI, &ir, &bst, &cpool)
                 let previousM: LlvmVal = LlvmBuilder.load(&ir, &bst, mSlot, LlvmTy.i1)
                 LlvmBuilder.store(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr, previousM, eq), into: mSlot, ty: LlvmTy.i1)
             }
@@ -429,7 +434,9 @@ pub struct LlvmAstHelpers {
             LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, node), LlvmVal(reg: optReg & 0xFFFF, ty: LlvmTy.pointerType), valueType: LlvmTy.userObject, ownerToken: effOtok, &lvars, &bst)
             return
         }
-        let rawPayload: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, LlvmVal(reg: optReg, ty: LlvmTy.fromIdentifier(optTy)), fieldIndex: 1, fieldType: LlvmTy.i64)
+        let optVal = LlvmVal(reg: optReg, ty: LlvmTy.fromIdentifier(optTy))
+        if LlvmStrOps2.tryBindSpanOrStrOpt(src, tokens, ast, node: node, otok: otok, optVal: optVal, &lvars, &ir, &bst) { return }
+        let rawPayload: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optVal, fieldIndex: 1, fieldType: LlvmStrOps2.optScalarFieldTy(src, tokens, otok: otok))
         let isEnum: bool = otok != 0xFFFF_FFFF && SemaTable.isEnumOwner(src, tokens, syms, symCount: bst[25], ownerToken: otok)
         let payload: LlvmVal = isEnum ? LlvmBuilder.coerce(&ir, &bst, rawPayload, to: LlvmTy.i32) : rawPayload
         LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, node), payload, ownerToken: isEnum ? otok : 0xFFFF_FFFF, &lvars, &bst)

@@ -30,8 +30,7 @@ use al.std.text.markup.tree
 use al.std.text.string
 
 suite "BSOTA-50/55 — Unified DataPointer.resolve & DataQuery.select over some StructuredView" {
-    throws test "ONE DataPointer.resolve & ONE DataQuery.select query JSON, XML+bplist00 Plist (+StructuredMut), and XML Markup (@attr)" {
-        var sc = Span<u8>(stack: 128)
+    throws test "ONE DataPointer.resolve, DataPointer.lookup & ONE DataQuery.select query JSON, XML+bplist00 Plist (+StructuredMut), and XML Markup (@attr)" {
         var st = Span<u32>(stack: 1)
         var out = Span<u8>(stack: 64)
         var matches = Span<u32>(stack: 32)
@@ -42,9 +41,9 @@ suite "BSOTA-50/55 — Unified DataPointer.resolve & DataQuery.select over some 
         var jStk = Span<u32>(stack: 16)
         let _jr: u64 = JSONTape.parse(jSrc, &jTape, &jStk, maxDepth: 8)
         let jv = JsonTapeView(jSrc, jTape)
-        let jName: u32 = DataPointer.resolve(jv, pointer: b"/service/name", scratch: &sc, statusOut: &st)
-        expect(st[0] == PointerStatus.ok && jv.copyScalar(jName, &out) == 8 && Bytes.equals(out, at: 0, len: 8, b"keystone"))
-        let jPort: u32 = DataPointer.resolve(jv, pointer: b"/service/ports/1", scratch: &sc, statusOut: &st)
+        let jName: u32 = DataPointer.resolve(jv, pointer: b"/service/name", statusOut: &st)
+        expect(st[0] == PointerStatus.ok && DataPointer.lookup(jv, b"/service/name") == jName && jv.copyScalar(jName, &out) == 8 && Bytes.equals(out, at: 0, len: 8, b"keystone"))
+        let jPort: u32 = DataPointer.resolve(jv, pointer: b"/service/ports/1", statusOut: &st)
         expect(st[0] == PointerStatus.ok && jv.copyScalar(jPort, &out) == 4 && Bytes.equals(out, at: 0, len: 4, b"8443"))
         let jq: QueryResult = DataQuery.select(jv, expr: b"$.service.ports[-1]", outMatches: &matches)
         expect(jq.status == QueryStatus.ok && jq.count == 1 && jv.copyScalar(matches[0], &out) == 4 && Bytes.equals(out, at: 0, len: 4, b"9000"))
@@ -58,18 +57,18 @@ suite "BSOTA-50/55 — Unified DataPointer.resolve & DataQuery.select over some 
         let pBin: PlistDocument = try PlistBinaryParser.parse(bpBuf.asSpan())
         var pv = PlistView(consume pBin)
         defer { pv.release() }
-        let pLbl: u32 = DataPointer.resolve(pv, pointer: b"/Label", scratch: &sc, statusOut: &st)
-        expect(st[0] == PointerStatus.ok && pv.copyScalar(pLbl, &out) == 12 && Bytes.equals(out, at: 0, len: 12, b"dev.al.agent"))
-        let pArg0: u32 = DataPointer.resolve(pv, pointer: b"/ProgramArguments/0", scratch: &sc, statusOut: &st)
+        let pLbl: u32 = DataPointer.resolve(pv, pointer: b"/Label", statusOut: &st)
+        expect(st[0] == PointerStatus.ok && DataPointer.lookup(pv, b"/Label") == pLbl && pv.copyScalar(pLbl, &out) == 12 && Bytes.equals(out, at: 0, len: 12, b"dev.al.agent"))
+        let pArg0: u32 = DataPointer.resolve(pv, pointer: b"/ProgramArguments/0", statusOut: &st)
         expect(st[0] == PointerStatus.ok && pv.copyScalar(pArg0, &out) == 11 && Bytes.equals(out, at: 0, len: 11, b"/usr/bin/al"))
         let pq: QueryResult = DataQuery.select(pv, expr: b"$..ProgramArguments[-1]", outMatches: &matches)
         expect(pq.status == QueryStatus.ok && pq.count == 1 && pv.copyScalar(matches[0], &out) == 5 && Bytes.equals(out, at: 0, len: 5, b"serve"))
         // StructuredMut mutation through PlistView!
         let pRoot: u32 = pv.rootNode()
         expect(pv.setInt(pRoot, key: b"Port", value: 9090))
-        let pPort: u32 = DataPointer.resolve(pv, pointer: b"/Port", scratch: &sc, statusOut: &st)
+        let pPort: u32 = DataPointer.resolve(pv, pointer: b"/Port", statusOut: &st)
         expect(st[0] == PointerStatus.ok && pv.copyScalar(pPort, &out) == 4 && Bytes.equals(out, at: 0, len: 4, b"9090"))
-        expect(pv.removeKey(pRoot, key: b"Port") && DataPointer.resolve(pv, pointer: b"/Port", scratch: &sc, statusOut: &st) == DataNode.none)
+        expect(pv.removeKey(pRoot, key: b"Port") && DataPointer.lookup(pv, b"/Port") == DataNode.none)
 
         // 3. MarkupTree (XML with @attr attributes & nested elements via MarkupView!)
         let mDoc: MarkupDocument = try MarkupParser.parseString(
@@ -79,9 +78,9 @@ suite "BSOTA-50/55 — Unified DataPointer.resolve & DataQuery.select over some 
         let mTree: MarkupTree = MarkupTree.build(from: mDoc, isHTML: false)
         let mv = MarkupView(consume mDoc, consume mTree)
         defer { mv.release() }
-        let mHref0: u32 = DataPointer.resolve(mv, pointer: b"/app/nav/link/@href", scratch: &sc, statusOut: &st)
-        expect(st[0] == PointerStatus.ok && mv.copyScalar(mHref0, &out) == 5 && Bytes.equals(out, at: 0, len: 5, b"/home"))
-        let mHref1: u32 = DataPointer.resolve(mv, pointer: b"/app/nav/1/@href", scratch: &sc, statusOut: &st)
+        let mHref0: u32 = DataPointer.resolve(mv, pointer: b"/app/nav/link/@href", statusOut: &st)
+        expect(st[0] == PointerStatus.ok && DataPointer.lookup(mv, b"/app/nav/link/@href") == mHref0 && mv.copyScalar(mHref0, &out) == 5 && Bytes.equals(out, at: 0, len: 5, b"/home"))
+        let mHref1: u32 = DataPointer.resolve(mv, pointer: b"/app/nav/1/@href", statusOut: &st)
         expect(st[0] == PointerStatus.ok && mv.copyScalar(mHref1, &out) == 5 && Bytes.equals(out, at: 0, len: 5, b"/docs"))
         let mq: QueryResult = DataQuery.select(mv, expr: b"$..link.@href", outMatches: &matches)
         expect(mq.status == QueryStatus.ok && mq.count == 2)
@@ -95,21 +94,20 @@ suite "BSOTA-50/55 — Unified DataPointer.resolve & DataQuery.select over some 
         var stk = Span<u32>(stack: 8)
         let _r: u64 = JSONTape.parse(src, &tape, &stk, maxDepth: 4)
         let view = JsonTapeView(src, tape)
-        var sc = Span<u8>(stack: 64)
         var st = Span<u32>(stack: 1)
         var out = Span<u8>(stack: 32)
 
-        let nT1: u32 = DataPointer.resolve(view, pointer: b"/~01", scratch: &sc, statusOut: &st)
-        expect(st[0] == PointerStatus.ok && view.copyScalar(nT1, &out) == 6 && Bytes.equals(out, at: 0, len: 6, b"tilde1"))
-        let nBad: u32 = DataPointer.resolve(view, pointer: b"/arr/01", scratch: &sc, statusOut: &st)
-        expect(nBad == DataNode.none && st[0] == PointerStatus.invalidSyntax)
-        let nStray: u32 = DataPointer.resolve(view, pointer: b"/a~", scratch: &sc, statusOut: &st)
+        let nT1: u32 = DataPointer.resolve(view, pointer: b"/~01", statusOut: &st)
+        expect(st[0] == PointerStatus.ok && DataPointer.lookup(view, b"/~01") == nT1 && view.copyScalar(nT1, &out) == 6 && Bytes.equals(out, at: 0, len: 6, b"tilde1"))
+        let nBad: u32 = DataPointer.resolve(view, pointer: b"/arr/01", statusOut: &st)
+        expect(nBad == DataNode.none && st[0] == PointerStatus.invalidSyntax && DataPointer.lookup(view, b"/arr/01") == DataNode.none)
+        let nStray: u32 = DataPointer.resolve(view, pointer: b"/a~", statusOut: &st)
         expect(nStray == DataNode.none && st[0] == PointerStatus.invalidSyntax)
         var ptrBuf = Span<u8>(stack: 32)
         ptrBuf[0] = '/'
         var tail: Span<u8> = ptrBuf[1..32]
         let escLen: usize = DataPointer.escapeToken(b"a/b", &tail)
-        let nEsc: u32 = DataPointer.resolve(view, pointer: ptrBuf[0..(1 +% escLen)], scratch: &sc, statusOut: &st)
+        let nEsc: u32 = DataPointer.resolve(view, pointer: ptrBuf[0..(1 +% escLen)], statusOut: &st)
         expect(st[0] == PointerStatus.ok && view.copyScalar(nEsc, &out) == 5 && Bytes.equals(out, at: 0, len: 5, b"slash"))
         expect(DataPointer.resolveKey(view, from: view.rootNode(), key: b"k~0") != DataNode.none)
     }

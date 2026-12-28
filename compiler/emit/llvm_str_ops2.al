@@ -312,6 +312,87 @@ pub struct LlvmStrOps2 {
         LlvmStrOps.tryEmitStringEq(src, tokens, ast, lhsNode: lhsNode, rhsNode: rhsNode, l: l, r: r, negate: negate, &ir, &bst, &cpool)
     }
 
+    /// Resolves scalar optional payload type from owner token (`u*`/`usize` -> unsigned `i64`, else signed `si64`).
+    pub static fun optScalarFieldTy(_ src: Span<u8>, _ tokens: Span<u64>, otok: u32) -> LlvmTy {
+        if otok != 0xFFFF_FFFF && (otok as usize) < tokens.count {
+            let t: u64 = tokens[otok as usize]
+            if AstArena.tokenMatches(src, t, b"u64") || AstArena.tokenMatches(src, t, b"usize") || AstArena.tokenMatches(src, t, b"u32") || AstArena.tokenMatches(src, t, b"u16") || AstArena.tokenMatches(src, t, b"u8") { return LlvmTy.i64 }
+        }
+        LlvmTy.si64
+    }
+
+    /// Unpacks `Span<T>?` (`field 1..2`) or `Str?` (`field 1` as `ptr`) in `if let` / `guard let` bindings.
+    /// Returns `true` if handled (preventing `Span<u8>?` from being misbound as scalar `i64`).
+    pub static fun tryBindSpanOrStrOpt(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32,
+        otok: u32, optVal: LlvmVal, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> bool {
+        if otok == 0xFFFF_FFFF || (otok as usize) >= tokens.count { return false }
+        let ot: u64 = tokens[otok as usize]
+        if AstArena.tokenIsWord(src, ot, 0x6E617053, len: 4) {
+            var spTy: LlvmTy = LlvmTy.spanU8
+            let ei: usize = (otok as usize) +% 2
+            if ei < tokens.count && tokenKind(tokens[(otok as usize) +% 1]) == 45 {
+                let et: u64 = tokens[ei]
+                if AstArena.tokenMatches(src, et, b"i64") || AstArena.tokenMatches(src, et, b"u64") || AstArena.tokenMatches(src, et, b"usize") { spTy = LlvmTy.spanU64 }
+                else if AstArena.tokenMatches(src, et, b"u32") || AstArena.tokenMatches(src, et, b"i32") { spTy = LlvmTy.spanU32 }
+            }
+            let spV: LlvmVal = LlvmObjOps.objectGetRange(&ir, &bst, optVal, fieldIndex: 1, width: 2, fieldType: spTy)
+            LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, node), spV, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
+            return true
+        }
+        if AstArena.tokenMatches(src, ot, b"Str") {
+            let pV: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optVal, fieldIndex: 1, fieldType: LlvmTy.pointerType)
+            LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, node), pV, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
+            return true
+        }
+        false
+    }
+
+    /// Synthetic owner sentinel indicating a `String` scrutinee in `switch` (handles cross-module `String` values).
+    pub static fun synthStringOwner() -> u32 { 0xFFFF_FF65 }
+
+    private static fun isStringScrutOwner(_ src: Span<u8>, _ tokens: Span<u64>, scrutOwner: u32) -> bool {
+        scrutOwner == LlvmStrOps2.synthStringOwner()
+            || (scrutOwner != 0xFFFF_FFFF && SemaTable.ownerPrefixHash(src, tokens, ownerToken: scrutOwner) == LlvmCollections.stringPrefixHash())
+    }
+
+    private static fun patIsTextNode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, patN: u32, pv: LlvmVal) -> bool {
+        (patN != 0 && AstArena.nodeKind(ast, patN) == AstKind.stringLiteral) || pv.ty.id == 7
+            || (pv.ty.id == 13 && LlvmStrOps2.isStringObjNode(src, tokens, ast, extra, syms, lvars, bst, node: patN))
+    }
+
+    private static fun scrutToTextSpan(scrut: LlvmVal, isStrObj: bool, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        if isStrObj { return LlvmStrOps2.emitStringObjToSpan(scrut, &ir, &bst) }
+        scrut.ty.id == 7 ? scrut : LlvmStrOps2.emitCStrToSpan(scrut, &ir, &bst)
+    }
+
+    private static fun isSpanSwitchPair(scrutTyId: u32, pvTyId: u32, scrutStrObj: bool, patText: bool) -> bool {
+        (scrutTyId == 7 || scrutStrObj || (scrutTyId == 6 && patText)) && (pvTyId == 6 || pvTyId == 7 || pvTyId == 13)
+    }
+
+    /// Unified `switch` arm equality (`swInfo = [scrutOwner, patN]`) supporting `Str`, `Span<u8>`, `String`
+    /// (SSO & heap), and `Substring` scrutinees against string/slice patterns (0 heap allocs), falling back to
+    /// `LlvmStrOps.emitSwitchArmEq` for integers/enums.
+    pub static fun emitSwitchTextEq(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, scrut: LlvmVal, pv: LlvmVal, _ swInfo: Span<u32>,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let patN: u32 = swInfo[1]
+        let patText: bool = LlvmStrOps2.patIsTextNode(src, tokens, ast, extra, syms, lvars, bst, patN: patN, pv: pv)
+        let scrutStrObj: bool = scrut.ty.id == 13 && LlvmStrOps2.isStringScrutOwner(src, tokens, scrutOwner: swInfo[0])
+        if scrut.ty.id == 6 && pv.ty.id == 6 && (patText || LlvmStrOps2.isStrOperand(src, tokens, ast, syms, lvars, bst, node: patN, v: pv)) {
+            return LlvmStrOps2.emitNullSafeCStrEq(l: scrut, r: pv, negate: false, &ir, &bst, &cpool)
+        }
+        if LlvmStrOps2.isSpanSwitchPair(scrutTyId: scrut.ty.id, pvTyId: pv.ty.id, scrutStrObj: scrutStrObj, patText: patText) {
+            let spL: LlvmVal = LlvmStrOps2.scrutToTextSpan(scrut: scrut, isStrObj: scrutStrObj, &ir, &bst)
+            let spR: LlvmVal = LlvmStrOps2.lowerSideToTextSpan(src, tokens, ast, extra, syms, lvars, node: patN, val: pv, &ir, &bst, &cpool)
+            if spL.ty.id == 7 && spR.ty.id == 7 { return LlvmStrOps2.emitSpanBytesEq(spL: spL, spR: spR, negate: false, &ir, &bst, &cpool) }
+        }
+        LlvmStrOps.emitSwitchArmEq(src, tokens, ast, scrut: scrut, patN: patN, pv: pv, &ir, &bst, &cpool)
+    }
+
     /// Converts an interpolated `%al_span` (`Span<u8>`) into an owned `String` (constructing via `String()` + `String.appendBytes`
     /// and freeing the temporary interp heap buffer immediately when `LlvmRaii.takeSpanAlloc(&bst) == 1` -> `0` leaks!).
     pub static fun spanToOwnedString(sp: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {

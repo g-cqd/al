@@ -9,8 +9,7 @@
 /// var r = SpanReader(b"hello")
 /// var dst = Span<u8>(stack: 16)
 /// var w = OutputSpanWriter(dst)
-/// var scratch = Span<u8>(stack: 4)
-/// let n: usize = Stream.copyAll(from: &r, to: &w, scratch: &scratch)
+/// let n: usize = Stream.copyAll(from: &r, to: &w)
 /// expect(n == 5 && w.writtenCount == 5 && w.written[0] == 'h')
 /// ```
 proven mod al.std.io.stream
@@ -121,10 +120,10 @@ pub local struct LimitedReader<R: ByteReader>: ByteReader
 
 /// Static-monomorphized zero-alloc streaming byte algorithms (`some ByteReader` / `some ByteWriter`, 0 vtables).
 pub struct Stream {
-    /// Streams all bytes from `reader` into `writer` using caller-supplied `scratch`, returning total bytes copied.
-    pub static fun copyAll(from reader: inout some ByteReader, to writer: inout some ByteWriter, scratch: inout Span<u8>) -> usize
+    /// Streams all bytes from `reader` into `writer` using an internal 4 KiB stack buffer, returning total bytes copied.
+    pub static fun copyAll(from reader: inout some ByteReader, to writer: inout some ByteWriter) -> usize
     spec { effects no_alloc, no_recursion } {
-        if scratch.count == 0 { return 0 }
+        var scratch = Span<u8>(stack: 4096)
         var total: usize = 0
         for _ in 0..1_048_576 {
             let nRead: usize = reader.read(into: &scratch)
@@ -140,11 +139,12 @@ pub struct Stream {
         total
     }
 
-    /// Streams at most `limitBytes` bytes from `reader` into `writer` using `scratch`, returning total bytes copied.
-    pub static fun copyLimited(from reader: inout some ByteReader, limitBytes: usize, to writer: inout some ByteWriter, scratch: inout Span<u8>) -> usize
+    /// Streams at most `maxBytes` bytes from `reader` into `writer` using an internal 4 KiB stack buffer, returning total bytes copied.
+    pub static fun copyLimited(from reader: inout some ByteReader, to writer: inout some ByteWriter, maxBytes: usize) -> usize
     spec { effects no_alloc, no_recursion } {
-        if scratch.count == 0 || limitBytes == 0 { return 0 }
-        var left: usize = limitBytes
+        if maxBytes == 0 { return 0 }
+        var scratch = Span<u8>(stack: 4096)
+        var left: usize = maxBytes
         var total: usize = 0
         for _ in 0..1_048_576 {
             if left == 0 { break }
@@ -229,13 +229,12 @@ pub struct StreamOps {
 }
 
 suite "std.io.stream — Static some ByteReader/ByteWriter, LimitedReader<R> & StreamOps" {
-    test "Stream.copyAll + LimitedReader<SpanReader> + readExact + writeAll stream with 0 heap allocs & 0 vtables" {
+    test "Stream.copyAll + LimitedReader<SpanReader> + copyLimited + readExact + writeAll stream with 0 heap allocs & 0 vtables" {
         let payload: Span<u8> = b"al-stream-zero-alloc-2026"
         var reader = SpanReader(payload)
         var outBuf = Span<u8>(stack: 64)
         var writer = OutputSpanWriter(outBuf)
-        var scratch = Span<u8>(stack: 4)
-        let copied: usize = Stream.copyAll(from: &reader, to: &writer, scratch: &scratch)
+        let copied: usize = Stream.copyAll(from: &reader, to: &writer)
         expect(copied == payload.count && reader.isAtEnd && reader.remaining == 0)
         expect(writer.writtenCount == payload.count && writer.remainingCapacity == 64 -% payload.count)
         let got: Span<u8> = writer.written
@@ -244,13 +243,13 @@ suite "std.io.stream — Static some ByteReader/ByteWriter, LimitedReader<R> & S
         var lim = LimitedReader<SpanReader>(remaining: 9, inner: SpanReader(payload))
         var limBuf = Span<u8>(stack: 16)
         var limW = OutputSpanWriter(limBuf)
-        let nLim: usize = Stream.copyAll(from: &lim, to: &limW, scratch: &scratch)
+        let nLim: usize = Stream.copyAll(from: &lim, to: &limW)
         expect(nLim == 9 && lim.isExhausted() && limW.writtenCount == 9 && limW.written[0] == 'a' && limW.written[8] == 'm')
 
         var rLim2 = SpanReader(payload)
         var limBuf2 = Span<u8>(stack: 16)
         var limW2 = OutputSpanWriter(limBuf2)
-        expect(Stream.copyLimited(from: &rLim2, limitBytes: 6, to: &limW2, scratch: &scratch) == 6 && limW2.written[0] == 'a' && limW2.written[5] == 'r')
+        expect(Stream.copyLimited(from: &rLim2, to: &limW2, maxBytes: 6) == 6 && limW2.written[0] == 'a' && limW2.written[5] == 'r')
 
         var rExact = SpanReader(payload)
         var exactBuf = Span<u8>(stack: 5)

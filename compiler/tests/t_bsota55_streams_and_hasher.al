@@ -54,9 +54,9 @@ private fun formatRecord(to sink: inout some TextOutputStream, _ ep: Endpoint, c
         && sink.write(text: b"!\n")
 }
 
-/// ONE static multi-`some` stream copier accepting ANY `ByteReader` -> ANY `ByteWriter` (0 vtables, 0 heap allocs).
-private fun copyStream(from reader: inout some ByteReader, to writer: inout some ByteWriter, scratch: inout Span<u8>) -> usize {
-    if scratch.count == 0 { return 0 }
+/// ONE static multi-`some` stream copier accepting ANY `ByteReader` -> ANY `ByteWriter` (0 caller scratch, 0 vtables, 0 heap allocs).
+private fun copyStream(from reader: inout some ByteReader, to writer: inout some ByteWriter) -> usize {
+    var scratch = Span<u8>(stack: 256)
     var total: usize = 0
     for _ in 0..1_048_576 {
         let nRead: usize = reader.read(into: &scratch)
@@ -113,41 +113,39 @@ suite "BSOTA-55 W75-A: TextOutputStream, ByteReader/ByteWriter + LimitedReader &
         strOut.release()
     }
 
-    test "Stream.copyAll + LimitedReader<SpanReader> -> OutputSpanWriter, SpanReader -> OutputRawSpan & String (0 vtables, 0 leaks)" {
+    test "Stream.copyAll + Stream.copyLimited -> OutputSpanWriter, SpanReader -> OutputRawSpan & String (0 scratch, 0 vtables, 0 leaks)" {
         let msg: Span<u8> = b"protocol-oriented-zero-alloc-streaming-2026"
-        var scratch = Span<u8>(stack: 8)
 
-        // 1. std.io.stream.Stream.copyAll & Stream.copyLimited directly on SpanReader -> OutputSpanWriter (0 heap allocs!)
+        // 1. std.io.stream.Stream.copyAll & Stream.copyLimited directly on SpanReader -> OutputSpanWriter (0 caller scratch, 0 heap allocs!)
         var sr0 = SpanReader(msg)
         var limBuf = Span<u8>(stack: 32)
         var limW = OutputSpanWriter(limBuf)
-        let nLim: usize = Stream.copyLimited(from: &sr0, limitBytes: 17, to: &limW, scratch: &scratch)
+        let nLim: usize = Stream.copyLimited(from: &sr0, to: &limW, maxBytes: 17)
         expect(nLim == 17 && sr0.cursor == 17 && limW.writtenCount == 17 && limW.written[0] == 'p' && limW.written[16] == 'd')
 
         var srFull = SpanReader(msg)
         var fullBuf = Span<u8>(stack: 64)
         var fullW = OutputSpanWriter(fullBuf)
-        expect(Stream.copyAll(from: &srFull, to: &fullW, scratch: &scratch) == msg.count && fullW.writtenCount == msg.count)
+        expect(Stream.copyAll(from: &srFull, to: &fullW) == msg.count && fullW.writtenCount == msg.count)
 
-        // 2. SpanReader -> OutputRawSpan via static copyStream (0 heap allocs!)
+        // 2. SpanReader -> OutputRawSpan via static copyStream (0 caller scratch, 0 heap allocs!)
         var sr1 = SpanReader(msg)
         var outBuf = Span<u8>(stack: 64)
         var rawOut = OutputRawSpan(buffer: outBuf)
-        let n1: usize = copyStream(from: &sr1, to: &rawOut, scratch: &scratch)
+        let n1: usize = copyStream(from: &sr1, to: &rawOut)
         let got1: Span<u8> = rawOut.filled()
         expect(n1 == msg.count && sr1.isAtEnd && got1.count == msg.count && got1[0] == 'p' && got1[42] == '6')
 
-        // 3. SpanReader -> String via static copyStream (promotes >16B cleanly, 0 intermediate buffers, 0 leaks!)
+        // 3. SpanReader -> String via static copyStream (promotes >16B cleanly, 0 caller scratch, 0 leaks!)
         var sr2 = SpanReader(msg)
         var dstStr = String()
-        let n2: usize = copyStream(from: &sr2, to: &dstStr, scratch: &scratch)
+        let n2: usize = copyStream(from: &sr2, to: &dstStr)
         expect(n2 == msg.count && sr2.isAtEnd && dstStr.count == msg.count && dstStr.asSubstring() == "protocol-oriented-zero-alloc-streaming-2026")
         dstStr.release()
     }
 
     serialized throws test "File & TCPStream conform to ByteReader/ByteWriter/TextOutputStream with static copyStream" {
         let path: Str = "/tmp/al-w75-stream-proto.txt"
-        var scratch = Span<u8>(stack: 16)
         let ep = Endpoint(host: b"127.0.0.1", port: 9000)
 
         var wf: File = try File.createWrite(path: path)
@@ -157,7 +155,7 @@ suite "BSOTA-55 W75-A: TextOutputStream, ByteReader/ByteWriter + LimitedReader &
         var rf: File = try File.openRead(path: path)
         var fBuf = Span<u8>(stack: 64)
         var fOut = OutputRawSpan(buffer: fBuf)
-        let fnRead: usize = copyStream(from: &rf, to: &fOut, scratch: &scratch)
+        let fnRead: usize = copyStream(from: &rf, to: &fOut)
         rf.release()
         let fGot: Span<u8> = fOut.filled()
         expect(fnRead == 34 && fGot[0] == '[' && fGot[15] == ']' && fGot[33] == 10)
@@ -166,12 +164,12 @@ suite "BSOTA-55 W75-A: TextOutputStream, ByteReader/ByteWriter + LimitedReader &
         var client: TCPStream = try TCPStream.connectLoopback(port: listener.port())
         var server: TCPStream = try listener.acceptStream()
         var txSrc = SpanReader(b"bsota55-tcp")
-        expect(copyStream(from: &txSrc, to: &client, scratch: &scratch) == 11)
+        expect(copyStream(from: &txSrc, to: &client) == 11)
         client.release()
         expect(try server.waitReadable())
         var rxBuf = Span<u8>(stack: 16)
         var rxW = OutputRawSpan(buffer: rxBuf)
-        expect(copyStream(from: &server, to: &rxW, scratch: &scratch) == 11 && rxW.count == 11 && rxBuf[0] == 'b' && rxBuf[10] == 'p')
+        expect(copyStream(from: &server, to: &rxW) == 11 && rxW.count == 11 && rxBuf[0] == 'b' && rxBuf[10] == 'p')
         server.release()
         listener.release()
     }

@@ -2369,6 +2369,29 @@ else
 fi
 }
 
+run_test_73() {
+    local TMP="$BASE_TMP/t_73"
+    local RES_FILE="$BASE_TMP/res_73.txt"
+    mkdir -p "$TMP"
+# 73. Wave 75 Permanent Gate (`t1027`): BSOTA-55 protocol-oriented stdlib rollout — `TextOutputStream`/
+#     `ByteReader`/`ByteWriter`/`LimitedReader`/`Stream.copyAll`/SE-0206 `StreamingHasher` (4/4),
+#     16-protocol spine (`RandomNumberGenerator`, `CryptographicHash` SHA256/Blake2b/TurboSHAKE256/KT256,
+#     canonical `Clock` 3/3), `DataPointer`/`DataQuery` 6->2 collapse on `some StructuredView` (4/4),
+#     and zero-regression guard confirming obsolete `std/core/functional.al` stays retired!
+local o_sh="" o_ps="" o_eq=""
+if o_sh="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota55_streams_and_hasher.al 2>&1)" \
+    && grep -q '^al test: 4/4$' <<< "$o_sh" \
+    && o_ps="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota55_protocol_spine.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_ps" \
+    && o_eq="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota50_unified_encoding_query.al 2>&1)" \
+    && grep -q '^al test: 4/4$' <<< "$o_eq" \
+    && [[ ! -f "$ROOT/std/core/functional.al" ]]; then
+    ok "73. Wave 75 gate (BSOTA-55 Text/Byte streams+SE-0206 Hasher 4/4, RandomNumberGenerator/CryptographicHash/Clock spine 3/3, DataPointer/DataQuery 6->2 4/4, std/core/functional.al retired) passes"
+else
+    fail "73. Wave 75 gate failed: sh=$o_sh ps=$o_ps eq=$o_eq"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2453,7 +2476,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2497,7 +2520,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 72); do
+for tid in $(seq 1 73); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2515,4 +2538,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 72 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 73 ]]
