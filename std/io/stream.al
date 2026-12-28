@@ -1,17 +1,16 @@
-/// Unified Zero-Alloc Streaming Byte I/O (`ByteReader` / `ByteWriter`) — Go / Zig-0.15 Style (`proven mod`, `no_alloc`).
+/// Unified Zero-Alloc Streaming Byte I/O (`ByteReader` / `ByteWriter`) — Swift `some P` × Go × Zig 0.15 (`proven mod`, `no_alloc`).
 ///
-/// Defines the canonical byte-stream protocols (`ByteReader`, `ByteWriter`), zero-allocation concrete conformers
-/// (`SpanReader`, `OutputSpanWriter`), and `StreamOps.copy` (accepting 2-word borrowed `inout any ByteReader` /
-/// `inout any ByteWriter` at stream boundaries while keeping inner CT crypto 100% concrete and vtable-free!).
+/// Defines the canonical byte-stream protocols (`ByteReader`, `ByteWriter`), zero-allocation conformers
+/// (`SpanReader`, `OutputSpanWriter`, `LimitedReader<R>`), static-monomorphized `Stream` algorithms
+/// (`Stream.copyAll`, `Stream.writeAll`, `Stream.readExact` — zero vtables, zero heap allocs!),
+/// and `StreamOps` for dynamic `inout any` stream boundaries.
 ///
 /// ```al
 /// var r = SpanReader(b"hello")
 /// var dst = Span<u8>(stack: 16)
 /// var w = OutputSpanWriter(dst)
 /// var scratch = Span<u8>(stack: 4)
-/// var rRef: any ByteReader = any ByteReader(&r)
-/// var wRef: any ByteWriter = any ByteWriter(&w)
-/// let n: usize = StreamOps.copy(from: &rRef, to: &wRef, scratch: &scratch)
+/// let n: usize = Stream.copyAll(from: &r, to: &w, scratch: &scratch)
 /// expect(n == 5 && w.writtenCount == 5 && w.written[0] == 'h')
 /// ```
 proven mod al.std.io.stream
@@ -97,7 +96,101 @@ pub local struct OutputSpanWriter: ByteWriter {
     }
 }
 
-/// Zero-allocation streaming byte copy helpers (`no_alloc`, `no_recursion`, 2-word borrowed `inout any` + concrete fast path).
+/// Zero-allocation bounded `ByteReader` adapter capping reads from `inner` to at most `remaining` bytes.
+pub local struct LimitedReader<R: ByteReader>: ByteReader
+{
+    pub var remaining: usize
+    pub var inner: R
+
+    /// `true` iff the byte cap has been exhausted.
+    pub fun isExhausted() -> bool spec { effects no_alloc, no_recursion } {
+        self.remaining == 0
+    }
+
+    /// Reads up to `min(dst.count, remaining)` bytes from `inner`, decrementing `remaining`.
+    pub mutating fun read(into dst: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        if self.remaining == 0 || dst.count == 0 { return 0 }
+        let cap: usize = dst.count < self.remaining ? dst.count : self.remaining
+        var sub: Span<u8> = dst[0..cap]
+        let got: usize = self.inner.read(into: &sub)
+        self.remaining = got <= self.remaining ? (self.remaining -% got) : 0
+        got
+    }
+}
+
+/// Static-monomorphized zero-alloc streaming byte algorithms (`some ByteReader` / `some ByteWriter`, 0 vtables).
+pub struct Stream {
+    /// Streams all bytes from `reader` into `writer` using caller-supplied `scratch`, returning total bytes copied.
+    pub static fun copyAll(from reader: inout some ByteReader, to writer: inout some ByteWriter, scratch: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        if scratch.count == 0 { return 0 }
+        var total: usize = 0
+        for _ in 0..1_048_576 {
+            let nRead: usize = reader.read(into: &scratch)
+            if nRead == 0 { break }
+            var off: usize = 0
+            while off < nRead limit 1_048_576 {
+                let nWrote: usize = writer.write(scratch[off..nRead])
+                if nWrote == 0 { return total }
+                off +%= nWrote
+                total +%= nWrote
+            }
+        }
+        total
+    }
+
+    /// Streams at most `limitBytes` bytes from `reader` into `writer` using `scratch`, returning total bytes copied.
+    pub static fun copyLimited(from reader: inout some ByteReader, limitBytes: usize, to writer: inout some ByteWriter, scratch: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        if scratch.count == 0 || limitBytes == 0 { return 0 }
+        var left: usize = limitBytes
+        var total: usize = 0
+        for _ in 0..1_048_576 {
+            if left == 0 { break }
+            let cap: usize = scratch.count < left ? scratch.count : left
+            var sub: Span<u8> = scratch[0..cap]
+            let nRead: usize = reader.read(into: &sub)
+            if nRead == 0 { break }
+            left = nRead <= left ? (left -% nRead) : 0
+            var off: usize = 0
+            while off < nRead limit 1_048_576 {
+                let nWrote: usize = writer.write(sub[off..nRead])
+                if nWrote == 0 { return total }
+                off +%= nWrote
+                total +%= nWrote
+            }
+        }
+        total
+    }
+
+    /// Writes `data` completely into `writer`, returning `true` iff every byte was accepted.
+    pub static fun writeAll(to writer: inout some ByteWriter, _ data: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var off: usize = 0
+        while off < data.count limit 1_048_576 {
+            let n: usize = writer.write(data[off..data.count])
+            if n == 0 { return false }
+            off +%= n
+        }
+        true
+    }
+
+    /// Reads exactly `dst.count` bytes from `reader` into `dst`, returning `false` on premature EOF.
+    pub static fun readExact(from reader: inout some ByteReader, into dst: inout Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var off: usize = 0
+        while off < dst.count limit 1_048_576 {
+            var tail: Span<u8> = dst[off..dst.count]
+            let n: usize = reader.read(into: &tail)
+            if n == 0 { return false }
+            off +%= n
+        }
+        true
+    }
+}
+
+/// Dynamic existential stream boundary helpers (`inout any ByteReader` / `inout any ByteWriter`).
 pub struct StreamOps {
     /// Streams all bytes from any `ByteReader` into any `ByteWriter` via caller-supplied `scratch`, returning total bytes copied.
     pub static fun copy(
@@ -133,56 +226,52 @@ pub struct StreamOps {
         }
         true
     }
-
-    /// Concrete vtable-free `SpanReader` -> `OutputSpanWriter` fast path (100% static, CT-safe boundary!).
-    pub static fun copySpan(
-        from reader: inout SpanReader,
-        to writer: inout OutputSpanWriter,
-        scratch: inout Span<u8>
-    ) -> usize
-    spec { effects no_alloc, no_recursion } {
-        if scratch.count == 0 { return 0 }
-        var total: usize = 0
-        for _ in 0..1_048_576 {
-            let nRead: usize = reader.read(into: &scratch)
-            if nRead == 0 { break }
-            var off: usize = 0
-            while off < nRead limit 1_048_576 {
-                let nWrote: usize = writer.write(scratch[off..nRead])
-                if nWrote == 0 { return total }
-                off +%= nWrote
-                total +%= nWrote
-            }
-        }
-        total
-    }
 }
 
-test "SpanReader -> OutputSpanWriter StreamOps.copy streams bytes via 2-word inout any with 0 heap allocations" {
-    let payload: Span<u8> = b"al-stream-zero-alloc-2026"
-    var reader = SpanReader(payload)
-    var outBuf = Span<u8>(stack: 64)
-    var writer = OutputSpanWriter(outBuf)
-    var scratch = Span<u8>(stack: 4)
-    var rRef: any ByteReader = any ByteReader(&reader)
-    var wRef: any ByteWriter = any ByteWriter(&writer)
-    let copied: usize = StreamOps.copy(from: &rRef, to: &wRef, scratch: &scratch)
-    expect(copied == payload.count && reader.isAtEnd && reader.remaining == 0)
-    expect(writer.writtenCount == payload.count && writer.remainingCapacity == 64 -% payload.count)
-    let got: Span<u8> = writer.written
-    for i in 0..payload.count {
-        expect(got[i] == payload[i])
+suite "std.io.stream — Static some ByteReader/ByteWriter, LimitedReader<R> & StreamOps" {
+    test "Stream.copyAll + LimitedReader<SpanReader> + readExact + writeAll stream with 0 heap allocs & 0 vtables" {
+        let payload: Span<u8> = b"al-stream-zero-alloc-2026"
+        var reader = SpanReader(payload)
+        var outBuf = Span<u8>(stack: 64)
+        var writer = OutputSpanWriter(outBuf)
+        var scratch = Span<u8>(stack: 4)
+        let copied: usize = Stream.copyAll(from: &reader, to: &writer, scratch: &scratch)
+        expect(copied == payload.count && reader.isAtEnd && reader.remaining == 0)
+        expect(writer.writtenCount == payload.count && writer.remainingCapacity == 64 -% payload.count)
+        let got: Span<u8> = writer.written
+        for i in 0..payload.count { expect(got[i] == payload[i]) }
+
+        var lim = LimitedReader<SpanReader>(remaining: 9, inner: SpanReader(payload))
+        var limBuf = Span<u8>(stack: 16)
+        var limW = OutputSpanWriter(limBuf)
+        let nLim: usize = Stream.copyAll(from: &lim, to: &limW, scratch: &scratch)
+        expect(nLim == 9 && lim.isExhausted() && limW.writtenCount == 9 && limW.written[0] == 'a' && limW.written[8] == 'm')
+
+        var rLim2 = SpanReader(payload)
+        var limBuf2 = Span<u8>(stack: 16)
+        var limW2 = OutputSpanWriter(limBuf2)
+        expect(Stream.copyLimited(from: &rLim2, limitBytes: 6, to: &limW2, scratch: &scratch) == 6 && limW2.written[0] == 'a' && limW2.written[5] == 'r')
+
+        var rExact = SpanReader(payload)
+        var exactBuf = Span<u8>(stack: 5)
+        expect(Stream.readExact(from: &rExact, into: &exactBuf) && exactBuf[0] == 'a' && exactBuf[4] == 't')
+        var smallBuf2 = Span<u8>(stack: 6)
+        var smallW2 = OutputSpanWriter(smallBuf2)
+        expect(!Stream.writeAll(to: &smallW2, payload) && smallW2.writtenCount == 6)
     }
 
-    // Verify concrete fast path + short-write truncation safety when destination buffer is smaller than source
-    var r2 = SpanReader(payload)
-    var smallBuf = Span<u8>(stack: 6)
-    var smallW = OutputSpanWriter(smallBuf)
-    let c2: usize = StreamOps.copySpan(from: &r2, to: &smallW, scratch: &scratch)
-    expect(c2 == 6 && smallW.writtenCount == 6 && smallW.written[0] == 'a' && smallW.written[5] == 'r')
-
-    var smallBuf2 = Span<u8>(stack: 6)
-    var smallW2 = OutputSpanWriter(smallBuf2)
-    var sw2Ref: any ByteWriter = any ByteWriter(&smallW2)
-    expect(!StreamOps.writeAll(to: &sw2Ref, payload) && smallW2.writtenCount == 6)
+    test "StreamOps.copy & StreamOps.writeAll work via 2-word borrowed inout any ByteReader/ByteWriter" {
+        let payload: Span<u8> = b"al-stream-zero-alloc-2026"
+        var scratch = Span<u8>(stack: 4)
+        var rDyn = SpanReader(payload)
+        var dynBuf = Span<u8>(stack: 6)
+        var dynW = OutputSpanWriter(dynBuf)
+        var rRef: any ByteReader = any ByteReader(&rDyn)
+        var wRef: any ByteWriter = any ByteWriter(&dynW)
+        expect(StreamOps.copy(from: &rRef, to: &wRef, scratch: &scratch) == 6 && dynW.writtenCount == 6)
+        var smallBuf3 = Span<u8>(stack: 6)
+        var smallW3 = OutputSpanWriter(smallBuf3)
+        var sw3Ref: any ByteWriter = any ByteWriter(&smallW3)
+        expect(!StreamOps.writeAll(to: &sw3Ref, payload) && smallW3.writtenCount == 6)
+    }
 }

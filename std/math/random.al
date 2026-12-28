@@ -13,6 +13,7 @@
 /// ```
 proven mod al.std.math.random
 
+use al.std.core.protocols
 use al.std.crypto.csprng
 use al.std.math.float64_math
 
@@ -67,11 +68,14 @@ pub struct SplitMix64: Sendable {
 /// High-speed non-cryptographic 256-bit `xoshiro256++` PRNG (Blackman & Vigna, ACM TOMS 2021).
 /// Period `2^256 - 1`, passes BigCrush & PractRand 32 TB, supports `2^128`-step `jump()` for parallel streams.
 /// **NON-CRYPTOGRAPHIC — NEVER USE FOR SECURITY TOKENS OR KEYS (use `CSPRNG`).**
-pub struct FastRandom: Sendable {
+pub struct FastRandom: RandomNumberGenerator, Sendable {
     var s0: u64
     var s1: u64
     var s2: u64
     var s3: u64
+
+    /// Always `false` because `FastRandom` is a non-cryptographic simulation/testing PRNG (`CWE-338`).
+    pub static var isCryptographic: bool spec { effects no_alloc, no_recursion; ensures result == false } { false }
 
     @inline(always)
     private static fun rotl(_ x: u64, by k: u64) -> u64
@@ -208,7 +212,23 @@ pub struct FastRandom: Sendable {
     }
 }
 
-test "FastRandom repeatability, 53-bit [0,1), unbiased nextBelow, Box-Muller Normal & 2^128 jump" {
+/// Zero-vtable generic random helpers over `inout some RandomNumberGenerator` (`FastRandom`, `CSPRNG`, etc.).
+pub struct RandomOps: Sendable {
+    /// Generates an unbiased uniform integer in `[0, upperBound)` via rejection sampling over any `RandomNumberGenerator`.
+    /// Returns `0` when `upperBound <= 1`.
+    pub static fun nextInRange(_ rng: inout some RandomNumberGenerator, upperBound: u64) -> u64
+    spec { effects no_alloc, no_recursion } {
+        if upperBound <= 1 { return 0 }
+        let threshold: u64 = (0 -% upperBound) % upperBound
+        var draw: u64 = rng.nextU64()
+        while draw < threshold limit 128 {
+            draw = rng.nextU64()
+        }
+        draw % upperBound
+    }
+}
+
+test "FastRandom repeatability, 53-bit [0,1), unbiased nextBelow, Box-Muller Normal, 2^128 jump & RandomOps" {
     var a = FastRandom(seed: 1337)
     var b = FastRandom(seed: 1337)
     expect(a.nextU64() == b.nextU64() && a.nextU64() == b.nextU64())
@@ -226,4 +246,7 @@ test "FastRandom repeatability, 53-bit [0,1), unbiased nextBelow, Box-Muller Nor
     for i in 0..10 { expect(bins[i] >= 120 && bins[i] <= 280) }
     let z: f64 = a.nextNormal(mean: 5.0, standardDeviation: 2.0)
     expect(Math64.isFinite(z))
+    var cs = CSPRNG()
+    expect(!FastRandom.isCryptographic && CSPRNG.isCryptographic)
+    expect(RandomOps.nextInRange(&a, upperBound: 97) < 97 && RandomOps.nextInRange(&cs, upperBound: 97) < 97)
 }

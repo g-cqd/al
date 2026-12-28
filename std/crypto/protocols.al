@@ -14,7 +14,7 @@ proven mod al.std.crypto.protocols
 
 use al.std.crypto.constant_time
 
-/// Fixed-or-default-length cryptographic hash (`SHA256`, `SHA512`, `Blake2b`, `TurboSHAKE256`, `KT256`).
+/// Fixed-or-default-length cryptographic hash (`SHA256`, `Blake2b`, `TurboSHAKE256`, `KT256`).
 pub protocol CryptographicHash: CryptographicDigest {
     /// Computes a cryptographic digest of `message` into `out`.
     static fun digest(_ message: Span<u8>, out: inout Span<u8>)

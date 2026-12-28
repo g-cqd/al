@@ -34,7 +34,10 @@ pub enum RandomError: Error, Sendable {
 }
 
 /// Cryptographically secure random byte generator backed directly by `getentropy(2)`.
-pub struct CSPRNG: Sendable {
+pub struct CSPRNG: RandomNumberGenerator, Sendable {
+    /// Always `true` because `CSPRNG` draws directly from the OS kernel CSPRNG (`getentropy(2)`).
+    pub static var isCryptographic: bool { true }
+
     /// Fills all bytes of `out` with CSPRNG entropy (arbitrary length, chunked in `<= 256`-byte `getentropy(2)` calls).
     /// Wipes all stack scratch via volatile `ConstantTime.wipe` and atomically wipes `out` on mid-stream failure.
     pub static fun fill(out: inout Span<u8>) throws(RandomError)
@@ -84,6 +87,16 @@ pub struct CSPRNG: Sendable {
             | ((bytes[6] as u64) << 48) | ((bytes[7] as u64) << 56)
         ConstantTime.wipe(&bytes)
         val
+    }
+
+    /// `RandomNumberGenerator.nextU64`: draws one cryptographically secure `u64` (returns `0` on OS failure).
+    pub mutating fun nextU64() -> u64
+    spec { effects io.rng, no_alloc, no_recursion } {
+        do {
+            return try CSPRNG.nextU64()
+        } catch _ {
+            return 0
+        }
     }
 
     /// Generates an unbiased cryptographically secure uniform integer in `[0, bound)` (rejection sampling, zero modulo bias).

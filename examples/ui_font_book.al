@@ -35,9 +35,9 @@ private fun drawFrame(
     let scale: f32 = window.backingScale
     atlas.beginFrame()
     cf.reset()
-    let _winSurf: u32 = cf.publishUniform(frame: Rect(x: 0.0, y: 0.0, width: size.width, height: size.height), radius: 14.0, layer: 0)
+    _ = cf.publishUniform(frame: Rect(x: 0.0, y: 0.0, width: size.width, height: size.height), radius: 14.0, layer: 0)
     dl.reset(width: size.width, height: size.height)
-    let _bg: bool = dl.rect(Rect(x: 0.0, y: 0.0, width: size.width, height: size.height), color: FontBookViews.rgba(16, 16, 21, 255))
+    dl.rect(Rect(x: 0.0, y: 0.0, width: size.width, height: size.height), color: FontBookViews.rgba(16, 16, 21, 255))
     FontBookViews.paintSidebar(dl, atlas, cf, idx, st, h: size.height, scale: scale)
     FontBookViews.paintHeader(dl, atlas, cf, idx, cov, st, w: size.width, scale: scale)
     if st.activeTab == 0 {
@@ -46,17 +46,14 @@ private fun drawFrame(
         FontBookViews.paintCharactersTab(dl, atlas, cf, cov, st, w: size.width, h: size.height, scale: scale)
     }
     let hsh: u64 = dl.contentHash()
-    if !synchronous && hsh == lastHash {
-        return
-    }
+    if !synchronous && hsh == lastHash { return }
     lastHash = hsh
     window.syncFontAtlas(atlas)
-    let _ok: bool = window.present(dl, clearRed: 0.06, clearGreen: 0.06, clearBlue: 0.08, synchronous: synchronous)
+    _ = window.present(dl, clearRed: 0.06, clearGreen: 0.06, clearBlue: 0.08, synchronous: synchronous)
 }
 
 private fun gridHoverID(_ st: FontBookState, x: f32, y: f32, w: f32, h: f32) -> u32 {
-    let mm: Rect = FontBookLayout.minimapRect(w, h)
-    if mm.contains(x: x, y: y) { return 300 }
+    if FontBookLayout.minimapRect(w, h).contains(x: x, y: y) { return 300 }
     let gr: Rect = FontBookLayout.gridRect(w, h)
     if !gr.contains(x: x, y: y) { return 0 }
     let cols: u32 = FontBookLayout.gridCols(gr.width)
@@ -65,7 +62,7 @@ private fun gridHoverID(_ st: FontBookState, x: f32, y: f32, w: f32, h: f32) -> 
     if gx < 0.0 || gy < 0.0 { return 0 }
     let col = FloatMath.floor(gx / FontBookLayout.cellPitch()) as u32
     let row = FloatMath.floor(gy / FontBookLayout.cellPitch()) as u32
-    col < cols ? (10_000 +% (row *% cols +% col)) : 0
+    (col < cols).then { 10_000 +% (row *% cols +% col) } ?? 0
 }
 
 /// Computes the discrete hovered target ID for `pointerMoved` idle-CPU gating (0 = empty canvas).
@@ -73,13 +70,11 @@ private fun hoverTargetID(_ st: FontBookState, x: f32, y: f32, w: f32, h: f32) -
     let sw: f32 = FontBookLayout.sidebarW()
     if x >= 6.0 && x < sw - 8.0 && y >= 46.0 && y < h {
         let row = FloatMath.floor((y - 46.0 + st.sidebarScroll) / FontBookLayout.rowH()) as i32
-        return row >= 0 ? (1_000 +% (row as u32)) : 0
+        return (row >= 0).then { 1_000 +% (row as u32) } ?? 0
     }
     let seg: Rect = FontBookLayout.segRect(w)
-    if seg.contains(x: x, y: y) {
-        return x < seg.x + seg.width * 0.5 ? 201 : 202
-    }
-    st.activeTab == 1 ? gridHoverID(st, x: x, y: y, w: w, h: h) : 0
+    if seg.contains(x: x, y: y) { return x < seg.x + seg.width * 0.5 ? 201 : 202 }
+    (st.activeTab == 1).then { gridHoverID(st, x: x, y: y, w: w, h: h) } ?? 0
 }
 
 private fun processPointer(
@@ -163,21 +158,13 @@ spec { effects io.clock } {
         lastTick = now
         let sz: Size = window.contentSize
         let tick = EventTick(w: sz.width, h: sz.height, now: now, dt: dt)
-        if processEvent(ev, tick, idx, atlas, cov, &st, &panes, &gridRig, &hoveredID, &running) {
-            needsDraw = true
-        }
+        if processEvent(ev, tick, idx, atlas, cov, &st, &panes, &gridRig, &hoveredID, &running) { needsDraw = true }
         for _ in 0..32 {
             let queued: UIEvent = window.pollEvent()
-            if queued.kind == EventKind.none {
-                break
-            }
-            if processEvent(queued, tick, idx, atlas, cov, &st, &panes, &gridRig, &hoveredID, &running) {
-                needsDraw = true
-            }
+            if queued.kind == EventKind.none { break }
+            if processEvent(queued, tick, idx, atlas, cov, &st, &panes, &gridRig, &hoveredID, &running) { needsDraw = true }
         }
-        if FontBookInput.stepAnimations(idx, cov, &st, &panes, &gridRig, w: sz.width, h: sz.height, dt: dt) {
-            needsDraw = true
-        }
+        if FontBookInput.stepAnimations(idx, cov, &st, &panes, &gridRig, w: sz.width, h: sz.height, dt: dt) { needsDraw = true }
         if needsDraw {
             drawFrame(window, dl, atlas, cf, idx, cov, st, &lastHash)
             needsDraw = false
@@ -190,34 +177,24 @@ pub fun main() -> i32
 spec { effects io.window, io.clock } {
     if Target.os != .macOS { return 0 }
     let idx = SystemFontIndex.scanMacOS()
-    defer {
-        idx.release()
-    }
-    if idx.familyCount() == 0 {
-        return 1
-    }
+    defer { idx.release() }
+    if idx.familyCount() == 0 { return 1 }
 
     let uiData: FontData = do { try FontCatalog.load(.system) } catch _ { return 1 }
     let uiFace: FontFace = do { try FontFace.parse(consume uiData) } catch _ { return 1 }
     let atlas = FontAtlas(consume uiFace, width: 2048, height: 2048)
-    defer {
-        atlas.release()
-    }
+    defer { atlas.release() }
 
     let window = NativeWindow.open(title: "al Font Book — Typefaces & Unicode Minimap", width: 1120.0, height: 740.0, maxCommands: 8192)
     let dl = DisplayList(capacity: 8192)
     let cf = ConcentricField(capacity: 64)
     let cov = UnicodeCoverage()
-    defer {
-        cov.release()
+    defer { cov.release()
         cf.release()
         dl.release()
-        window.close()
-    }
-    if !window.isValid {
-        return 1
-    }
-    let _ready: bool = window.setFontAtlas(atlas)
+        window.close() }
+    if !window.isValid { return 1 }
+    _ = window.setFontAtlas(atlas)
 
     let defFam: u32 = FontBookInput.pickDefaultFamily(idx)
     var st = FontBookState(

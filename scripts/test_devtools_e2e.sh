@@ -1749,7 +1749,7 @@ if o_ex="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_existential_2wor
     && o_eq="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_equiv_faial_sme_manifest.al 2>&1)" \
     && printf '%s\n' "$o_eq" | grep -q '^al test: 4/4$' \
     && o_st="$(cd "$ROOT" && "$AL_BIN" test --auto std/io/stream.al 2>&1)" \
-    && printf '%s\n' "$o_st" | grep -q '^al test: 1/1$' \
+    && printf '%s\n' "$o_st" | grep -q '^al test: 2/2$' \
     && o_bw="$(cd "$ROOT" && "$AL_BIN" ffi bindgen --wit "$TMP/wit_probe.al" 2>&1)" \
     && printf '%s\n' "$o_bw" | grep -q 'package al:' \
     && o_bj="$(cd "$ROOT" && "$AL_BIN" ffi bindgen --js "$TMP/wit_probe.al" 2>&1)" \
@@ -2312,6 +2312,63 @@ else
 fi
 }
 
+run_test_72() {
+    local TMP="$BASE_TMP/t_72"
+    local RES_FILE="$BASE_TMP/res_72.txt"
+    mkdir -p "$TMP"
+# 72. Wave 74 Permanent Gate (`t1022`): BSOTA-54 `@discardableResult` & bare `_ = expr` (3/3), direct no-`.iter()`
+#     functional pipelines & SSO-safe `String.lines()`/`split(byte:)` (4/4 ORC JIT + `--sanitize=all --check-leaks`),
+#     universal multi-line capture fusion & `Optional`/`Result`/`bool.then` combinators (4/4), and BSOTA-55 C1+C2
+#     multi-`some P` & generic struct field protocol dispatch (2/2 + live `-O2 --cert-ct` CERTIFIED 0 violations)!
+cat > "$TMP/bsota55_ct_probe.al" <<'EOF'
+proven mod bsota55_ct_probe
+use al.std.crypto.constant_time
+pub protocol CtSrc {
+    fun readWord(_ sel: u64) -> u64 spec { effects constant_time, no_alloc, no_recursion }
+}
+pub protocol CtMix {
+    fun mixWord(_ x: u64) -> u64 spec { effects constant_time, no_alloc, no_recursion }
+}
+pub struct SrcVal: CtSrc {
+    pub var v: u64
+    pub fun readWord(_ sel: u64) -> u64 spec { effects constant_time, no_alloc, no_recursion } {
+        ConstantTime.selectU64((sel & 1) == 0, self.v, ~self.v)
+    }
+}
+pub struct XorMix: CtMix {
+    pub var mask: u64
+    pub fun mixWord(_ x: u64) -> u64 spec { effects constant_time, no_alloc, no_recursion } { x ^ self.mask }
+}
+fun combineSome(_ s: some CtSrc, _ m: some CtMix, _ sel: u64) -> u64 spec { effects constant_time, no_alloc, no_recursion } {
+    ConstantTime.specBarrier()
+    m.mixWord(s.readWord(sel))
+}
+@export("C")
+pub fun ctMultiSome(_ v: u64, _ mask: u64, _ sel: u64) -> u64 spec { effects constant_time, no_alloc, no_recursion } {
+    ConstantTime.specBarrier()
+    combineSome(SrcVal(v: v), XorMix(mask: mask), sel)
+}
+EOF
+local o_dr="" o_fp="" o_fps="" o_cf="" o_ms="" o_ct=""
+if o_dr="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota54_discard_and_result.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_dr" \
+    && o_fp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota54_functional_pipelines_protocol.al 2>&1)" \
+    && grep -q '^al test: 4/4$' <<< "$o_fp" \
+    && o_fps="$(cd "$ROOT" && "$AL_BIN" test --auto --sanitize=all --check-leaks compiler/tests/t_bsota54_functional_pipelines_protocol.al 2>&1)" \
+    && grep -q '^al test: 4/4$' <<< "$o_fps" \
+    && o_cf="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota54_capture_fusion_and_monads.al 2>&1)" \
+    && grep -q '^al test: 4/4$' <<< "$o_cf" \
+    && o_ms="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota55_multi_some_and_generic_field_proto.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_ms" \
+    && o_ct="$(cd "$ROOT" && "$AL_BIN" build --emit=obj -O2 --cert-ct --auto "$TMP/bsota55_ct_probe.al" -o "$TMP/bsota55_ct_probe.o" 2>&1)" \
+    && grep -q 'CERTIFIED' <<< "$o_ct" \
+    && grep -q '0 violations' <<< "$o_ct"; then
+    ok "72. Wave 74 gate (4 BSOTA-54/55 @discardableResult/pipelines[JIT+san]/fusion+monads/multi-some+generic-field suites 13/13 + multi-some --cert-ct CERTIFIED 0 violations) passes"
+else
+    fail "72. Wave 74 gate failed: dr=$o_dr fp=$o_fp fps=$o_fps cf=$o_cf ms=$o_ms ct=$o_ct"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2396,7 +2453,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2440,7 +2497,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 71); do
+for tid in $(seq 1 72); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2458,4 +2515,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 71 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 72 ]]

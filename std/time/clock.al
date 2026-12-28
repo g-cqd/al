@@ -1,8 +1,9 @@
-/// Monotonic nanosecond clock, POSIX epoch seconds, and RFC 9110 IMF-fixdate formatter (`proven`).
+/// Canonical `Clock` Protocol, `ContinuousClock` (monotonic ns), `WallClock` (epoch + RFC 9110 IMF-fixdate),
+/// deterministic zero-flake `MockClock`, and `ClockOps` generic helpers (`al.std.time.clock`, `proven`).
 ///
 /// ```al
 /// var out = Span<u8>(stack: 32)
-/// let n: usize = Clock.formatIMFFixdate(0, &out)
+/// let n: usize = WallClock.formatIMFFixdate(0, &out)
 /// expect(n == 29 && out[0] == 'T' && out[1] == 'h' && out[2] == 'u')
 /// ```
 proven mod al.std.time.clock
@@ -14,8 +15,22 @@ extern "C" {
     fun time(_ timeLocation: i64) -> i64
 }
 
-/// Monotonic nanosecond clock and zero-allocation RFC 9110 HTTP-date formatter.
-pub struct Clock: Sendable {
+/// Canonical clock protocol separating monotonic/wall OS time from deterministic virtual test time.
+///
+/// Conforming types (`ContinuousClock`, `WallClock`, `MockClock`) monomorphize statically via
+/// `some Clock` with zero vtables and zero heap allocations.
+pub protocol Clock {
+    /// Returns `true` iff this clock is deterministic / manually controlled (`MockClock`).
+    static var isDeterministic: bool { get }
+    /// Returns the current timestamp in nanoseconds.
+    fun nowNanos() -> u64
+}
+
+/// Monotonic high-resolution OS clock (`CLOCK_UPTIME_RAW` on Darwin, `CLOCK_MONOTONIC` on Linux).
+pub struct ContinuousClock: Clock, Sendable {
+    /// Always `false` because `ContinuousClock` reads real monotonic OS uptime.
+    pub static var isDeterministic: bool spec { effects no_alloc, no_recursion; ensures result == false } { false }
+
     /// Monotonic nanosecond timer (`CLOCK_UPTIME_RAW` = 8 on Darwin, `CLOCK_MONOTONIC` = 1 on Linux).
     pub static fun nowNanoseconds() -> u64
     spec { effects io.clock, no_alloc, no_recursion } {
@@ -33,6 +48,18 @@ pub struct Clock: Sendable {
         (ts[0] *% 1_000_000_000) +% ts[1]
     }
 
+    /// `Clock.nowNanos`: returns the current monotonic nanosecond timestamp.
+    pub fun nowNanos() -> u64
+    spec { effects io.clock, no_alloc, no_recursion } {
+        ContinuousClock.nowNanoseconds()
+    }
+}
+
+/// Wall-clock Unix epoch time and zero-allocation RFC 9110 HTTP IMF-fixdate formatter.
+pub struct WallClock: Clock, Sendable {
+    /// Always `false` because `WallClock` reads real POSIX epoch wall time.
+    pub static var isDeterministic: bool spec { effects no_alloc, no_recursion; ensures result == false } { false }
+
     /// Current Unix epoch time in whole seconds (`>= 0` on valid systems).
     pub static fun unixSeconds() -> i64
     spec { effects io.clock, no_alloc, no_recursion } {
@@ -44,7 +71,13 @@ pub struct Clock: Sendable {
         }
     }
 
-    /// Formats a 2-digit decimal number (`00..99`) into `output[offset..offset+2)`.
+    /// `Clock.nowNanos`: current Unix epoch time scaled to nanoseconds (`0` if unavailable).
+    pub fun nowNanos() -> u64
+    spec { effects io.clock, no_alloc, no_recursion } {
+        let secs: i64 = WallClock.unixSeconds()
+        secs > 0 ? ((secs as u64) *% 1_000_000_000) : 0
+    }
+
     private static fun writeTwoDigits(output: inout Span<u8>, at offset: usize, _ value: u32)
     spec {
         effects no_alloc, no_recursion
@@ -55,7 +88,6 @@ pub struct Clock: Sendable {
         output[offset + 1] = (48 +% (clamped % 10)) as u8
     }
 
-    /// Formats a 4-digit decimal year (`0000..9999`) into `output[offset..offset+4)`.
     private static fun writeFourDigits(output: inout Span<u8>, at offset: usize, _ value: u32)
     spec {
         effects no_alloc, no_recursion
@@ -68,7 +100,6 @@ pub struct Clock: Sendable {
         output[offset + 3] = (48 +% (clamped % 10)) as u8
     }
 
-    /// Writes 3-letter ASCII weekday (`Thu` for Unix day 0 = 1970-01-01) at `output[offset..offset+3)`.
     private static fun writeWeekday(output: inout Span<u8>, at offset: usize, _ weekday: u32)
     spec {
         effects no_alloc, no_recursion
@@ -81,7 +112,6 @@ pub struct Clock: Sendable {
         output[offset + 2] = table[base + 2]
     }
 
-    /// Writes 3-letter ASCII month (`1..12`) at `output[offset..offset+3)`.
     private static fun writeMonth(output: inout Span<u8>, at offset: usize, _ month: u32)
     spec {
         effects no_alloc, no_recursion
@@ -123,20 +153,20 @@ pub struct Clock: Sendable {
         let year64: u64 = month <= 2 ? (baseYear +% 1) : baseYear
         let year = year64 as u32
 
-        Clock.writeWeekday(&output, at: 0, weekday)
+        WallClock.writeWeekday(&output, at: 0, weekday)
         output[3] = 44
         output[4] = 32
-        Clock.writeTwoDigits(&output, at: 5, day)
+        WallClock.writeTwoDigits(&output, at: 5, day)
         output[7] = 32
-        Clock.writeMonth(&output, at: 8, month)
+        WallClock.writeMonth(&output, at: 8, month)
         output[11] = 32
-        Clock.writeFourDigits(&output, at: 12, year)
+        WallClock.writeFourDigits(&output, at: 12, year)
         output[16] = 32
-        Clock.writeTwoDigits(&output, at: 17, hour)
+        WallClock.writeTwoDigits(&output, at: 17, hour)
         output[19] = 58
-        Clock.writeTwoDigits(&output, at: 20, minute)
+        WallClock.writeTwoDigits(&output, at: 20, minute)
         output[22] = 58
-        Clock.writeTwoDigits(&output, at: 23, second)
+        WallClock.writeTwoDigits(&output, at: 23, second)
         let suffix: Span<u8> = " GMT"
         for index in 0..4 {
             output[25 + index] = suffix[index]
@@ -145,30 +175,78 @@ pub struct Clock: Sendable {
     }
 }
 
-test "Clock.formatIMFFixdate formats Unix epoch and RFC 9110 example date exactly" {
+/// Deterministic zero-flake virtual clock conforming to `Clock` for timeout/retry/scheduler testing.
+pub struct MockClock: Clock, Sendable {
+    /// Current virtual timestamp in nanoseconds (monotonically non-decreasing).
+    pub var currentNanos: u64
+
+    /// Always `true` because `MockClock` advances strictly when `advance(nanos:)` is called.
+    pub static var isDeterministic: bool spec { effects no_alloc, no_recursion; ensures result == true } { true }
+
+    /// Creates a `MockClock` starting at `startNanos` (default `0`).
+    pub init(startNanos: u64 = 0) spec { effects no_alloc, no_recursion; ensures result.currentNanos == startNanos } {
+        MockClock(currentNanos: startNanos)
+    }
+
+    /// `Clock.nowNanos`: returns the current virtual timestamp in nanoseconds.
+    pub fun nowNanos() -> u64 spec { effects no_alloc, no_recursion } {
+        let cur: u64 = self.currentNanos
+        cur
+    }
+
+    /// Advances virtual time by `nanos` with saturating overflow protection.
+    pub mutating fun advance(nanos: u64) spec { effects no_alloc, no_recursion } {
+        self.currentNanos = self.currentNanos +| nanos
+    }
+
+    /// Advances virtual time to `targetNanos` if later than `currentNanos`; never rewinds time.
+    pub mutating fun advanceTo(nanos targetNanos: u64) spec { effects no_alloc, no_recursion } {
+        if targetNanos > self.currentNanos { self.currentNanos = targetNanos }
+    }
+}
+
+/// Zero-vtable generic elapsed-time & deadline helpers over `some Clock` (`ContinuousClock`, `WallClock`, `MockClock`).
+pub struct ClockOps: Sendable {
+    /// Computes saturating elapsed nanoseconds since `startNanos` using any `some Clock`.
+    pub static fun elapsedNanos(_ clock: some Clock, since startNanos: u64) -> u64
+    spec { effects no_alloc, no_recursion } {
+        let now: u64 = clock.nowNanos()
+        now >= startNanos ? (now -% startNanos) : 0
+    }
+
+    /// Returns `true` iff `clock.nowNanos()` has reached or passed `deadlineNanos`.
+    pub static fun isExpired(_ clock: some Clock, deadlineNanos: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        clock.nowNanos() >= deadlineNanos
+    }
+}
+
+test "WallClock.formatIMFFixdate, ContinuousClock, MockClock & ClockOps work uniformly over some Clock" {
     var epochBuffer = Span<u8>(stack: 32)
-    let epochLength: usize = Clock.formatIMFFixdate(0, &epochBuffer)
+    let epochLength: usize = WallClock.formatIMFFixdate(0, &epochBuffer)
     let expectedEpoch: Span<u8> = "Thu, 01 Jan 1970 00:00:00 GMT"
     var epochMatches: bool = epochLength == 29
     for index in 0..29 {
-        if epochBuffer[index] != expectedEpoch[index] {
-            epochMatches = false
-        }
+        if epochBuffer[index] != expectedEpoch[index] { epochMatches = false }
     }
 
     var sampleBuffer = Span<u8>(stack: 32)
-    let sampleLength: usize = Clock.formatIMFFixdate(784_111_777, &sampleBuffer)
+    let sampleLength: usize = WallClock.formatIMFFixdate(784_111_777, &sampleBuffer)
     let expectedSample: Span<u8> = "Sun, 06 Nov 1994 08:49:37 GMT"
     var sampleMatches: bool = sampleLength == 29
     for index in 0..29 {
-        if sampleBuffer[index] != expectedSample[index] {
-            sampleMatches = false
-        }
+        if sampleBuffer[index] != expectedSample[index] { sampleMatches = false }
     }
 
-    let firstTimestamp: u64 = Clock.nowNanoseconds()
-    let secondTimestamp: u64 = Clock.nowNanoseconds()
-    expect(epochMatches)
-    expect(sampleMatches)
-    expect(secondTimestamp >= firstTimestamp)
+    let cc = ContinuousClock()
+    let wc = WallClock()
+    let t0: u64 = cc.nowNanos()
+    let t1: u64 = cc.nowNanos()
+    var mc = MockClock(startNanos: 1_000)
+    expect(!ClockOps.isExpired(mc, deadlineNanos: 1_500))
+    mc.advance(nanos: 600)
+    expect(ClockOps.elapsedNanos(mc, since: 1_000) == 600 && ClockOps.isExpired(mc, deadlineNanos: 1_500))
+    expect(ClockOps.elapsedNanos(cc, since: t0) <= (cc.nowNanos() -% t0))
+    expect(ClockOps.elapsedNanos(wc, since: 0) >= 0 && !ClockOps.isExpired(cc, deadlineNanos: 0xFFFF_FFFF_FFFF_FFFF))
+    expect(epochMatches && sampleMatches && t1 >= t0 && MockClock.isDeterministic && !ContinuousClock.isDeterministic)
 }

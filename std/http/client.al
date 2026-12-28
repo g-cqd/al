@@ -111,7 +111,7 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
         let port = boundPortOutput[0] as u16
 
         var dateHeader = Span<u8>(stack: 32)
-        let _dn: usize = Clock.formatIMFFixdate(784_111_777, &dateHeader)
+        let _dn: usize = WallClock.formatIMFFixdate(784_111_777, &dateHeader)
 
         // 1. Live HTTP/1.1 GET /plaintext round-trip.
         let cfd1: i32 = try Reactor.connectLoopback(port: port)

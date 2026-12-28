@@ -104,6 +104,17 @@ pub protocol Decodable {
 /// A type that can convert itself both into and out of an external representation.
 pub protocol Codable: Encodable, Decodable {}
 
+/// Canonical 64-bit random number generator protocol (`FastRandom`, `CSPRNG`).
+///
+/// Conforming types expose `static var isCryptographic: bool` so callers can enforce
+/// cryptographic vs deterministic simulation generators at zero runtime cost.
+pub protocol RandomNumberGenerator {
+    /// Returns `true` iff this generator is cryptographically secure (`CSPRNG`).
+    static var isCryptographic: bool { get }
+    /// Advances generator state and returns the next uniform 64-bit unsigned integer.
+    mutating fun nextU64() -> u64
+}
+
 /// Hardware-accelerated & CT-6 constant-time bit-set primitives for `u64` `OptionSet`s.
 pub struct OptionSetBits: Sendable {
     /// Hardware single-instruction cardinality (`Bits.popcount64` -> ARM64 `cnt` / x86 `popcnt`).

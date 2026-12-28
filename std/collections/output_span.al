@@ -18,10 +18,13 @@ proven mod al.std.collections.output_span
 
 use al.std.collections.sequence
 use al.std.crypto.constant_time
+use al.std.io.stream
+use al.std.text.text_stream
 
 /// Safe write-only initialization view over packed byte storage (`[N x u8]`, Swift 6.2 `OutputRawSpan`).
 /// Declared `local struct` so stack-backed instances cannot escape their defining frame.
-pub local struct OutputRawSpan {
+pub local struct OutputRawSpan: ByteWriter, TextOutputStream
+{
     private let dataPtr: u64
     private let totalCapacity: usize
     private var writtenCount: usize
@@ -109,6 +112,21 @@ pub local struct OutputRawSpan {
             } else { break }
         }
         written
+    }
+
+    /// `ByteWriter` conformance: appends up to `freeCapacity` bytes from `src`, returning exact bytes written.
+    @inline(always)
+    pub mutating fun write(_ src: Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        self.appendBytes(src, count: src.count)
+    }
+
+    /// `TextOutputStream` conformance: atomically appends all UTF-8 bytes of `bytes` iff they fit, else writes nothing and returns `false`.
+    @inline(always)
+    pub mutating fun write(text bytes: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if bytes.count > self.freeCapacity { return false }
+        self.appendBytes(bytes, count: bytes.count) == bytes.count
     }
 
     /// Appends a little-endian `u32` (4 bytes). Returns `false` if fewer than 4 free bytes remain.

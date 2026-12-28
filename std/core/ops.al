@@ -21,7 +21,7 @@ use al.std.crypto.siphash
 ///
 /// Buffers partial bytes into 64-bit little-endian words and absorbs them with 1 compression round
 /// per word and 3 finalization rounds, matching `SipHash.hash13` bit-for-bit with zero heap allocation.
-pub struct Hasher: Sendable {
+pub struct Hasher: Sendable, StreamingHasher {
     var v0: u64
     var v1: u64
     var v2: u64
@@ -207,6 +207,99 @@ pub struct Hasher: Sendable {
         self.sipRound()
         self.v0 ^ self.v1 ^ self.v2 ^ self.v3
     }
+
+    /// `StreamingHasher` conformance: finalizes this SipHash-1-3 stream and returns the 64-bit digest.
+    @inline(always)
+    pub mutating fun finish() -> u64 spec { effects no_alloc, no_recursion } { self.finalize() }
+}
+
+/// Swift SE-0206 pluggable streaming hasher protocol (`SipHasher`, `FnvHasher`, `Hasher` — zero heap allocs).
+pub protocol StreamingHasher {
+    mutating fun combineU8(_ value: u8) spec { effects no_alloc, no_recursion }
+    mutating fun combineU64(_ value: u64) spec { effects no_alloc, no_recursion }
+    mutating fun combineBytes(_ bytes: Span<u8>) spec { effects no_alloc, no_recursion }
+    mutating fun finish() -> u64 spec { effects no_alloc, no_recursion }
+}
+
+/// Swift SE-0206 protocol-oriented hashable value (`hashInto(_ hasher: inout some StreamingHasher)`).
+pub protocol StreamHashable: Equatable {
+    fun hashInto(_ hasher: inout some StreamingHasher)
+}
+
+/// Keyed DoS-resistant SipHash-1-3 conformer to `StreamingHasher` (Swift SE-0206 default).
+pub struct SipHasher: Sendable, StreamingHasher {
+    var inner: Hasher
+
+    /// Creates a keyed `SipHasher` from 128-bit key `(k0, k1)`.
+    pub init(k0: u64, k1: u64) spec { effects no_alloc, no_recursion } {
+        SipHasher(inner: Hasher(k0: k0, k1: k1))
+    }
+
+    @inline(always) pub mutating fun combineU8(_ value: u8) spec { effects no_alloc, no_recursion } { self.inner.combineU8(value) }
+    @inline(always) pub mutating fun combineU64(_ value: u64) spec { effects no_alloc, no_recursion } { self.inner.combineU64(value) }
+    @inline(always) pub mutating fun combineBytes(_ bytes: Span<u8>) spec { effects no_alloc, no_recursion } { self.inner.combineBytes(bytes) }
+    @inline(always) pub mutating fun finish() -> u64 spec { effects no_alloc, no_recursion } { self.inner.finalize() }
+}
+
+/// Fast non-cryptographic 64-bit FNV-1a conformer to `StreamingHasher` (for trusted internal tables, 0 heap allocs).
+pub struct FnvHasher: Sendable, StreamingHasher {
+    var state: u64
+
+    /// Creates a 64-bit FNV-1a hasher using the standard RFC offset basis (`0xcbf29ce484222325`).
+    pub init() spec { effects no_alloc, no_recursion } {
+        FnvHasher(state: 0xcbf2_9ce4_8422_2325)
+    }
+
+    /// Creates a 64-bit FNV-1a hasher with an explicit custom `seed`.
+    pub init(seed: u64) spec { effects no_alloc, no_recursion } {
+        FnvHasher(state: seed)
+    }
+
+    @inline(always) pub mutating fun combineU8(_ value: u8) spec { effects no_alloc, no_recursion } {
+        self.state = (self.state ^ (value as u64)) *% 0x0000_0100_0000_01B3
+    }
+
+    @inline(always) pub mutating fun combineU64(_ value: u64) spec { effects no_alloc, no_recursion } {
+        for i in 0..8 {
+            let b: u64 = (value >> ((i *% 8) as u64)) & 0xFF
+            self.state = (self.state ^ b) *% 0x0000_0100_0000_01B3
+        }
+    }
+
+    @inline(always) pub mutating fun combineBytes(_ bytes: Span<u8>) spec { effects no_alloc, no_recursion } {
+        self.combineU64(bytes.count as u64)
+        for i in 0..bytes.count {
+            self.combineU8(bytes[i])
+        }
+    }
+
+    @inline(always) pub mutating fun finish() -> u64 spec { effects no_alloc, no_recursion } { self.state }
+}
+
+/// Static-dispatch protocol-oriented hashing algorithms (`some StreamHashable` × `some StreamingHasher`, 0 heap allocs).
+pub struct Hashing {
+    /// Hashes any `StreamHashable` value into any `StreamingHasher` and returns the finalized 64-bit digest.
+    @inline(always)
+    pub static fun hashValue(_ value: some StreamHashable, using hasher: inout some StreamingHasher) -> u64 {
+        value.hashInto(&hasher)
+        hasher.finish()
+    }
+
+    /// Hashes a byte slice with length prefix into any `StreamingHasher` and returns the finalized 64-bit digest.
+    @inline(always)
+    pub static fun hashBytes(_ bytes: Span<u8>, using hasher: inout some StreamingHasher) -> u64
+    spec { effects no_alloc, no_recursion } {
+        hasher.combineBytes(bytes)
+        hasher.finish()
+    }
+
+    /// Hashes a single `u64` word into any `StreamingHasher` and returns the finalized 64-bit digest.
+    @inline(always)
+    pub static fun hashU64(_ value: u64, using hasher: inout some StreamingHasher) -> u64
+    spec { effects no_alloc, no_recursion } {
+        hasher.combineU64(value)
+        hasher.finish()
+    }
 }
 
 /// Value equality protocol (`==`, with automatic derived `!=`) and machine-checked equivalence axioms.
@@ -283,5 +376,16 @@ suite "Hasher streaming SipHash-1-3" {
         expect(d15 == 0xd320d86d2a519956)
         expect(dSplit == 0xd320d86d2a519956)
         expect(ha.finalize() != hb.finalize())
+
+        // SE-0206 StreamingHasher conformers (Hasher, SipHasher, FnvHasher) via static Hashing.* dispatch
+        var hRef = Hasher(k0: k0, k1: k1)
+        var sRef = SipHasher(k0: k0, k1: k1)
+        var fRef = FnvHasher()
+        var sBytes = SipHasher(k0: k0, k1: k1)
+        var fBytes = FnvHasher()
+        expect(Hashing.hashU64(k0, using: &hRef) == dWord)
+        expect(Hashing.hashU64(k0, using: &sRef) == dWord)
+        expect(Hashing.hashU64(k0, using: &fRef) != 0)
+        expect(Hashing.hashBytes(b"hello", using: &sBytes) != Hashing.hashBytes(b"hello", using: &fBytes))
     }
 }

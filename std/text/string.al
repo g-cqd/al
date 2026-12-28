@@ -13,8 +13,10 @@ use al.std.core.ops
 use al.std.core.protocols
 use al.std.crypto.constant_time
 use al.std.io.stdio
+use al.std.io.stream
 use al.std.text.string_fmt
 use al.std.text.substring
+use al.std.text.text_stream
 
 /// Typed error domain for linear heap-growing [[String]] operations.
 pub enum StringError: Error, Sendable {
@@ -22,26 +24,19 @@ pub enum StringError: Error, Sendable {
     case indexOutOfBounds(usize)
 
     /// Numeric `Error` code (`1..2`).
-    pub fun errorCode() -> i32 spec { effects no_alloc, no_recursion } {
-        switch self { case .allocationFailed { 1 } case .indexOutOfBounds(_) { 2 } }
-    }
-
+    pub fun errorCode() -> i32 spec { effects no_alloc, no_recursion } { switch self { case .allocationFailed { 1 } case .indexOutOfBounds(_) { 2 } } }
     /// Human-readable diagnostic description.
-    pub fun description() -> Str spec { effects no_alloc, no_recursion } {
-        switch self { case .allocationFailed { "string allocation failed" } case .indexOutOfBounds(_) { "string index out of bounds" } }
-    }
+    pub fun description() -> Str spec { effects no_alloc, no_recursion } { switch self { case .allocationFailed { "string allocation failed" } case .indexOutOfBounds(_) { "string index out of bounds" } } }
 }
 
 /// 24-byte inline-SSO / auto-growing NUL-terminated UTF-8 string (`String`).
-pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, Hashable, Releasable, ExpressibleByStringLiteral, ExpressibleByArrayLiteral {
+pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, Hashable, Releasable, ByteWriter, TextOutputStream, ExpressibleByStringLiteral, ExpressibleByArrayLiteral {
     type Element = u8
     type ArrayLiteralElement = u8
     var dataPtr: u64
     var byteCount: usize
     var byteCapacity: usize
-    private static fun ssoHeader(_ len: usize) -> usize {
-        ((1 as u64) << 63) | (((len & 0x7F) as u64) << 56)
-    }
+    private static fun ssoHeader(_ len: usize) -> usize { ((1 as u64) << 63) | (((len & 0x7F) as u64) << 56) }
     private var isInline: bool { ((self.byteCapacity as u64) >> 63) != 0 }
     private fun inlineLen() -> usize { (((self.byteCapacity as u64) >> 56) & 0x7F) as usize }
     private fun inlineByte(at index: usize) -> u8 {
@@ -357,6 +352,14 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     @inline(always) pub fun lines() -> LinesIter spec { effects no_alloc, no_recursion } { LinesIter(dataPtr: self.dataPtr, inlineW1: self.byteCount, pos: 0, end: self.count, isInline: self.isInline) }
     /// Zero-allocation lazy delimiter-splitting iterator yielding `Substring` slices separated by `byte`.
     @inline(always) pub fun split(byte: u8) -> SplitBytesIter spec { effects no_alloc, no_recursion } { SplitBytesIter(dataPtr: self.dataPtr, inlineW1: self.byteCount, pos: 0, end: self.count, delim: byte, done: false, isInline: self.isInline) }
+    /// `ByteWriter` conformance: appends UTF-8/raw bytes from `src`, returning exact bytes appended.
+    @inline(always) pub mutating fun write(_ src: Span<u8>) -> usize { let before: usize = self.count
+        self.appendBytes(src)
+        self.count -% before }
+    /// `TextOutputStream` conformance: appends all UTF-8 bytes of `bytes`, returning `true` iff every byte was accepted.
+    @inline(always) pub mutating fun write(text bytes: Span<u8>) -> bool { let before: usize = self.count
+        self.appendBytes(bytes)
+        self.count == before +% bytes.count }
     /// Consumes this linear [[String]] and frees its heap buffer only when promoted past 16-byte SSO.
     pub consuming fun release() { if !self.isInline && self.dataPtr != 0 { unsafe { UnsafeRawBuffer.free(self.dataPtr) } } }
     /// Scrubs all heap bytes with `ConstantTime.barrier` before freeing (for passwords/tokens/keys).
@@ -364,10 +367,8 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         if self.isInline || self.dataPtr == 0 { return }
         let cap: usize = self.byteCapacity <= 1_000_000_000 ? self.byteCapacity : 0
         var p: *u8 = self.dataPtr
-        for i in 0..(cap +% 1) {
-            let z: u32 = ConstantTime.barrier(0 as u32)
-            unsafe { p[i] = (z & 255) as u8 }
-        }
+        for i in 0..(cap +% 1) { let z: u32 = ConstantTime.barrier(0 as u32)
+            unsafe { p[i] = (z & 255) as u8 } }
         unsafe { UnsafeRawBuffer.free(self.dataPtr) }
     }
 }

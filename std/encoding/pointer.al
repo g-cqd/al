@@ -1,11 +1,12 @@
 /// Strict RFC 6901 Pointer Resolver & CWE-643 Injection-Immune Escaper (`al.std.encoding.pointer`).
 ///
 /// One shared RFC 6901 §4 tokenizer/unescaper/index-validator serving `JsonTapeView`, `PlistView`,
-/// `MarkupView` (`@attr` + child elements), and any `inout any StructuredView` with zero heap allocations:
+/// `MarkupView` (`@attr` + child elements), and any `some StructuredView` via zero-vtable static
+/// monomorphization with zero heap allocations:
 /// - Strict RFC 6901 §4 escape ordering (`~1` -> `/` BEFORE `~0` -> `~`, so `~01` decodes to `~1`).
 /// - Strict RFC 6901 §4 array index ABNF (`"0"` or `[1-9][0-9]*`; rejects leading zeros like `"01"` or `"-"`).
 /// - Length-prefixed NUL-safe `Span<u8>` tokens (RFC 6901 §8).
-/// - `DataPointer.escapeToken` + `resolveKey` structurally eliminate `CWE-643` path injection!
+/// - `DataPointer.escapeToken` + `DataPointer.resolveKey` structurally eliminate `CWE-643` path injection!
 ///
 /// ```al
 /// var esc = Span<u8>(stack: 16)
@@ -39,7 +40,7 @@ pub struct QueryLimits: Sendable {
     }
 }
 
-/// Result status codes returned by `DataPointer.resolve*`.
+/// Result status codes returned by `DataPointer.resolve`.
 pub struct PointerStatus: Sendable {
     /// Pointer resolved cleanly (`0`).
     pub static var ok: u32 spec { effects no_alloc, no_recursion; ensures result == 0 } { 0 }
@@ -51,7 +52,7 @@ pub struct PointerStatus: Sendable {
     pub static var limitExceeded: u32 spec { effects no_alloc, no_recursion; ensures result == 3 } { 3 }
 }
 
-/// Strict RFC 6901 pointer resolver, escaper, and `CWE-643`-safe key navigator over `StructuredView`.
+/// Strict RFC 6901 pointer resolver, escaper, and `CWE-643`-safe key navigator over `some StructuredView`.
 pub struct DataPointer: Sendable {
     /// Escapes a single raw UTF-8 reference token (`~` -> `~0`, `/` -> `~1`) into `out`.
     /// Returns the total escaped byte length (`> out.count` indicates caller buffer too small; fail-closed).
@@ -162,23 +163,23 @@ pub struct DataPointer: Sendable {
         root
     }
 
-    /// `CWE-643` injection-immune direct key lookups (zero delimiter/escape parsing on untrusted `key`).
-    pub static fun resolveKeyJson(_ view: JsonTapeView, from: u32, key: Span<u8>) -> u32 {
-        from == DataNode.none ? DataNode.none : view.childByKey(from, key: key)
-    }
-    pub static fun resolveKeyPlist(_ view: PlistView, from: u32, key: Span<u8>) -> u32 {
-        from == DataNode.none ? DataNode.none : view.childByKey(from, key: key)
-    }
-    pub static fun resolveKeyMarkup(_ view: MarkupView, from: u32, key: Span<u8>) -> u32 {
+    /// `CWE-643` injection-immune direct key lookup over any `some StructuredView` (zero delimiter/escape parsing).
+    pub static fun resolveKey(_ view: some StructuredView, from: u32, key: Span<u8>) -> u32 {
         from == DataNode.none ? DataNode.none : view.childByKey(from, key: key)
     }
 
-    /// Strict RFC 6901 resolution over `JsonTapeView` (`no_alloc`, zero wrapper).
-    pub static fun resolveJson(
-        _ view: JsonTapeView, pointer: Span<u8>, limits: QueryLimits = QueryLimits.defaults(),
-        scratch: inout Span<u8>, statusOut: inout Span<u32>
+    private static fun parseElementIndex(_ scratch: Span<u8>, decLen: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires decLen <= scratch.count } {
+        (decLen > 0 && scratch[0] == '@') ? 0xFFFF_FFFF : DataPointer.parseArrayIndex(scratch, length: decLen)
+    }
+
+    /// Strict RFC 6901 resolution over any `some StructuredView` (`JsonTapeView`, `PlistView`, `MarkupView`, zero vtable)
+    /// using hardened `QueryLimits.defaults()`.
+    pub static fun resolve(
+        _ view: some StructuredView, pointer: Span<u8>, scratch: inout Span<u8>, statusOut: inout Span<u32>
     ) -> u32 {
         if statusOut.count < 1 { return DataNode.none }
+        let limits: QueryLimits = QueryLimits.defaults()
         var cur: u32 = DataPointer.initResolve(pointer, root: view.rootNode(), &statusOut)
         if cur == DataNode.none || pointer.count == 0 { return cur }
         var pos: usize = 0
@@ -194,62 +195,10 @@ pub struct DataPointer: Sendable {
                 cur = view.childAt(cur, index: idx)
             } else if k == .objectVal {
                 cur = view.childByKey(cur, key: scratch[0..decLen])
-            } else { cur = DataNode.none }
-            if cur == DataNode.none { statusOut[0] = PointerStatus.notFound
-                return DataNode.none }
-        }
-        cur
-    }
-
-    /// Strict RFC 6901 resolution over `PlistView` (XML / `bplist00` / OpenStep, zero wrapper).
-    pub static fun resolvePlist(
-        _ view: PlistView, pointer: Span<u8>, limits: QueryLimits = QueryLimits.defaults(),
-        scratch: inout Span<u8>, statusOut: inout Span<u32>
-    ) -> u32 {
-        if statusOut.count < 1 { return DataNode.none }
-        var cur: u32 = DataPointer.initResolve(pointer, root: view.rootNode(), &statusOut)
-        if cur == DataNode.none || pointer.count == 0 { return cur }
-        var pos: usize = 0
-        var steps: u32 = 0
-        while pos < pointer.count limit pointer.count +% 1 {
-            let decLen: usize = DataPointer.nextDecodedToken(pointer, &pos, &steps, limits: limits, &scratch, &statusOut)
-            if statusOut[0] != PointerStatus.ok { return DataNode.none }
-            let k: DataKind = view.nodeKind(cur)
-            if k == .arrayVal {
-                let idx: usize = DataPointer.parseArrayIndex(scratch, length: decLen)
-                if idx == 0xFFFF_FFFF { statusOut[0] = PointerStatus.invalidSyntax
-                    return DataNode.none }
-                cur = view.childAt(cur, index: idx)
-            } else if k == .objectVal {
-                cur = view.childByKey(cur, key: scratch[0..decLen])
-            } else { cur = DataNode.none }
-            if cur == DataNode.none { statusOut[0] = PointerStatus.notFound
-                return DataNode.none }
-        }
-        cur
-    }
-
-    /// Strict RFC 6901 resolution over `MarkupView` (XML/HTML/SVG with `@attr`, child indices, and tag names).
-    pub static fun resolveMarkup(
-        _ view: MarkupView, pointer: Span<u8>, limits: QueryLimits = QueryLimits.defaults(),
-        scratch: inout Span<u8>, statusOut: inout Span<u32>
-    ) -> u32 {
-        if statusOut.count < 1 { return DataNode.none }
-        var cur: u32 = DataPointer.initResolve(pointer, root: view.rootNode(), &statusOut)
-        if cur == DataNode.none || pointer.count == 0 { return cur }
-        var pos: usize = 0
-        var steps: u32 = 0
-        while pos < pointer.count limit pointer.count +% 1 {
-            let decLen: usize = DataPointer.nextDecodedToken(pointer, &pos, &steps, limits: limits, &scratch, &statusOut)
-            if statusOut[0] != PointerStatus.ok { return DataNode.none }
-            if view.nodeKind(cur) != .elementVal { statusOut[0] = PointerStatus.notFound
-                return DataNode.none }
-            if decLen > 0 && scratch[0] == '@' {
-                cur = view.childByKey(cur, key: scratch[0..decLen])
-            } else {
-                let idx: usize = DataPointer.parseArrayIndex(scratch, length: decLen)
+            } else if k == .elementVal {
+                let idx: usize = DataPointer.parseElementIndex(scratch, decLen: decLen)
                 cur = idx != 0xFFFF_FFFF ? view.childAt(cur, index: idx) : view.childByKey(cur, key: scratch[0..decLen])
-            }
+            } else { cur = DataNode.none }
             if cur == DataNode.none { statusOut[0] = PointerStatus.notFound
                 return DataNode.none }
         }
@@ -258,7 +207,7 @@ pub struct DataPointer: Sendable {
 }
 
 suite "al.std.encoding.pointer — Strict RFC 6901 Resolution, ~1/~0 Order & CWE-643 Escape" {
-    test "decodes ~1 before ~0, rejects leading-zero 01 array index, and escapes untrusted keys safely" {
+    throws test "resolves ~1/~0, rejects 01, escapes keys & works uniformly across JSON, Plist & Markup" {
         let src: Span<u8> = b"{\"a/b\":1,\"m~n\":2,\"~1\":3,\"arr\":[10,20]}"
         var tape = Span<u64>(stack: 32)
         var stk = Span<u32>(stack: 8)
@@ -268,18 +217,33 @@ suite "al.std.encoding.pointer — Strict RFC 6901 Resolution, ~1/~0 Order & CWE
         var st = Span<u32>(stack: 1)
         var out = Span<u8>(stack: 16)
 
-        let n1: u32 = DataPointer.resolveJson(view, pointer: b"/a~1b", scratch: &sc, statusOut: &st)
+        let n1: u32 = DataPointer.resolve(view, pointer: b"/a~1b", scratch: &sc, statusOut: &st)
         expect(st[0] == PointerStatus.ok && view.copyScalar(n1, &out) == 1 && out[0] == '1')
-        let n2: u32 = DataPointer.resolveJson(view, pointer: b"/m~0n", scratch: &sc, statusOut: &st)
+        let n2: u32 = DataPointer.resolve(view, pointer: b"/m~0n", scratch: &sc, statusOut: &st)
         expect(st[0] == PointerStatus.ok && view.copyScalar(n2, &out) == 1 && out[0] == '2')
-        let n3: u32 = DataPointer.resolveJson(view, pointer: b"/~01", scratch: &sc, statusOut: &st)
+        let n3: u32 = DataPointer.resolve(view, pointer: b"/~01", scratch: &sc, statusOut: &st)
         expect(st[0] == PointerStatus.ok && view.copyScalar(n3, &out) == 1 && out[0] == '3')
-        let n4: u32 = DataPointer.resolveJson(view, pointer: b"/arr/1", scratch: &sc, statusOut: &st)
+        let n4: u32 = DataPointer.resolve(view, pointer: b"/arr/1", scratch: &sc, statusOut: &st)
         expect(st[0] == PointerStatus.ok && view.copyScalar(n4, &out) == 2 && Bytes.equals(out, at: 0, len: 2, b"20"))
-        let bad: u32 = DataPointer.resolveJson(view, pointer: b"/arr/01", scratch: &sc, statusOut: &st)
+        let bad: u32 = DataPointer.resolve(view, pointer: b"/arr/01", scratch: &sc, statusOut: &st)
         expect(bad == DataNode.none && st[0] == PointerStatus.invalidSyntax)
         let nEsc: usize = DataPointer.escapeToken(b"a/b~c", &sc)
         expect(nEsc == 7 && Bytes.equals(sc, at: 0, len: 7, b"a~1b~0c"))
-        expect(DataPointer.resolveKeyJson(view, from: view.rootNode(), key: b"a/b") == n1)
+        expect(DataPointer.resolveKey(view, from: view.rootNode(), key: b"a/b") == n1)
+
+        var pv = PlistView(PlistDocument.emptyDict())
+        defer { pv.release() }
+        let pRoot: u32 = pv.rootNode()
+        expect(pv.setInt(pRoot, key: b"v", value: 7))
+        let pn: u32 = DataPointer.resolve(pv, pointer: b"/v", scratch: &sc, statusOut: &st)
+        expect(st[0] == PointerStatus.ok && DataPointer.resolveKey(pv, from: pRoot, key: b"v") == pn)
+
+        let mDoc: MarkupDocument = try MarkupParser.parseString("<cfg><item id=\"9\">ok</item></cfg>", options: MarkupOptions.xmlStrict())
+        let mTree: MarkupTree = MarkupTree.build(from: mDoc, isHTML: false)
+        let mv = MarkupView(consume mDoc, consume mTree)
+        defer { mv.release() }
+        let mn: u32 = DataPointer.resolve(mv, pointer: b"/cfg/item/@id", scratch: &sc, statusOut: &st)
+        expect(st[0] == PointerStatus.ok && mv.copyScalar(mn, &out) == 1 && out[0] == '9')
+        expect(DataPointer.resolveKey(mv, from: mv.rootNode(), key: b"cfg") != DataNode.none)
     }
 }

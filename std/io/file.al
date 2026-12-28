@@ -5,8 +5,10 @@ proven mod al.std.io.file
 use al.std.core.ops
 use al.std.core.protocols
 use al.std.io.posix
+use al.std.io.stream
 use al.std.text.string
 use al.std.text.substring
+use al.std.text.text_stream
 
 /// Direct POSIX / Darwin `libSystem` / glibc file I/O syscalls (zero Swift runtime, gated to `@target(posix)`).
 @target(posix)
@@ -55,7 +57,7 @@ pub protocol FileSystem {
 }
 
 /// Linear POSIX file descriptor handle — closed automatically at scope exit (`: Releasable`) or explicitly via `release()`.
-pub linear struct File: Releasable {
+pub linear struct File: Releasable, ByteReader, ByteWriter, TextOutputStream {
     let fd: i32
 
     /// Returns the underlying open POSIX file descriptor integer.
@@ -201,6 +203,40 @@ pub linear struct File: Releasable {
             }
         }
         throw .readFailed
+    }
+
+    /// `ByteReader` conformance: reads up to `dst.count` bytes into `dst` with `EINTR` retry (`0` on EOF/error, `wasm32`-safe).
+    pub mutating fun read(into dst: inout Span<u8>) -> usize
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if dst.count == 0 { return 0 }
+        for _ in 0..1024 {
+            let n: i64 = File.rawRead(self.fd, &dst, dst.count)
+            if n >= 0 { return n as usize }
+            if Posix.lastErrno() != Posix.eintrCode() { return 0 }
+        }
+        0
+    }
+
+    /// `ByteWriter` conformance: writes `src` with `EINTR` and short-write retry, returning exact bytes written (`wasm32`-safe).
+    pub mutating fun write(_ src: Span<u8>) -> usize
+    spec { effects io.fs, no_alloc, no_recursion } {
+        var sent: usize = 0
+        var retries: usize = 0
+        while sent < src.count && retries < 1_048_576 limit 1_048_576 {
+            let chunk: Span<u8> = src[sent..src.count]
+            let n: i64 = File.rawWrite(self.fd, chunk, chunk.count)
+            if n > 0 { sent +%= (n as usize)
+                retries +%= 1 }
+            else if n < 0 && Posix.lastErrno() == Posix.eintrCode() { retries +%= 1 }
+            else { return sent }
+        }
+        sent
+    }
+
+    /// `TextOutputStream` conformance: writes all UTF-8 bytes of `bytes`, returning `true` iff every byte was written.
+    pub mutating fun write(text bytes: Span<u8>) -> bool
+    spec { effects io.fs, no_alloc, no_recursion } {
+        self.write(bytes) == bytes.count
     }
 
     /// Consumes this linear `File` handle and closes the POSIX file descriptor.

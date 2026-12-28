@@ -7,6 +7,7 @@ proven mod al.std.net.tcp
 
 use al.std.core.ops
 use al.std.core.protocols
+use al.std.io.stream
 use al.std.net.posix
 
 @target(posix)
@@ -54,7 +55,7 @@ pub protocol SocketTransport {
 }
 
 /// Linear POSIX TCP connection stream — automatically released on every exit path via `Releasable`.
-pub linear struct TCPStream: Releasable, Sendable {
+pub linear struct TCPStream: Releasable, Sendable, ByteReader, ByteWriter {
     let fileDescriptor: i32
     let peerPort: u16
 
@@ -123,6 +124,22 @@ pub linear struct TCPStream: Releasable, Sendable {
             throw .receiveFailed
         }
         received
+    }
+
+    /// `ByteReader` conformance: receives up to `dst.count` bytes into `dst` (`0` on EOF/error, `wasm32`-safe).
+    pub mutating fun read(into dst: inout Span<u8>) -> usize
+    spec { effects io.net, no_alloc, no_recursion } {
+        if dst.count == 0 { return 0 }
+        let got: i64 = POSIXNet.receiveSpan(self.fileDescriptor, &dst, length: dst.count)
+        got > 0 ? (got as usize) : 0
+    }
+
+    /// `ByteWriter` conformance: sends up to `src.count` bytes over this TCP stream (`0` on error, `wasm32`-safe).
+    pub mutating fun write(_ src: Span<u8>) -> usize
+    spec { effects io.net, no_alloc, no_recursion } {
+        if src.count == 0 { return 0 }
+        let sent: i64 = POSIXNet.sendSpan(self.fileDescriptor, src, length: src.count)
+        sent > 0 ? (sent as usize) : 0
     }
 
     /// Consumes this linear [[TCPStream]] and closes the underlying POSIX socket file descriptor.

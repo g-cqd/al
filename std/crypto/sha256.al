@@ -9,6 +9,7 @@ proven mod al.std.crypto.sha256
 
 use al.std.core.endian
 use al.std.crypto.constant_time
+use al.std.crypto.protocols
 use al.std.intrinsics.simd
 
 /// FIPS 180-4 SHA-256 cryptographic hash in `al` (`effects constant_time, no_alloc, no_recursion`).
@@ -16,7 +17,7 @@ use al.std.intrinsics.simd
 /// Uses hardware ARMv8 `SHA256H`/`SHA256H2`/`SHA256SU0`/`SHA256SU1` + `REV32.16B` (`target(neon)`)
 /// with register-resident state across all blocks (including final padding) and an automatic
 /// direct-slice portable `target(scalar)` fallback verified against official NIST FIPS 180-4 vectors.
-pub struct SHA256: CryptographicDigest, Sendable {
+pub struct SHA256: CryptographicHash, Sendable {
     /// Digest size in bytes (`32` bytes = 256 bits).
     ///
     /// @req(FIPS-180-4)
@@ -332,6 +333,18 @@ pub struct SHA256: CryptographicDigest, Sendable {
         requires msg.count <= 1_000_000_000 && out.count >= 32
     } {
         SHA256.hashCore(msg, len: msg.count, &out)
+    }
+
+    /// `CryptographicHash.digest`: FIPS 180-4 SHA-256 32-byte digest (`effects constant_time, no_alloc, no_recursion`).
+    ///
+    /// @req(FIPS-180-4)
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
+    pub static fun digest(_ message: Span<u8>, out: inout Span<u8>)
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires message.count <= 1_000_000_000 && out.count >= 32
+    } {
+        SHA256.hashCore(message, len: message.count, &out)
     }
 
     /// Hardware-accelerated SHA-256 entry point (`SHA256.hash` dispatches to ARMv8 SHA-256 / x86-64 SHA-NI automatically).

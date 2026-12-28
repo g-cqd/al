@@ -4,6 +4,22 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.74.0] — Wave 74: `BSOTA-54` Functional/Declarative Ergonomics (`@discardableResult`, `_ = expr`, Direct No-`.iter()` Pipelines, SSO-Safe `String.lines`/`split`, Capture Fusion & Monads) + `BSOTA-55` Multi-`some P` & Generic Field Protocol Dispatch (`e4003307`)
+
+- **`@discardableResult` & Bare `_ = expr` (`BSOTA-54 W74-A` — `t_bsota54_discard_and_result` `3/3`):**
+  - Added bare `_ = expr` statement (zero dummy slot, full RAII cleanup on heap `Span`/`String`) while keeping `_ = rawLinearHandle` and `_ += 1` fail-closed rejected (`E0102`, `BSOTA-44C F-02`, `293/293` soundness PASS).
+  - Added built-in `@discardableResult` attribute and annotated fluent `DisplayList` drawing methods (`rect`, `squircle`, `border`, `glassRim`, `shadow`, `gradient`, `glyph`, `arc`, `fillShape`).
+- **Direct Zero-Alloc No-`.iter()` Functional Pipelines & Lazy SSO-Safe `String.lines()`/`split(byte:)` (`BSOTA-54 W74-B` — `t_bsota54_functional_pipelines_protocol` `4/4`):**
+  - Exposed Swift-aligned `.filter`, `.map`, `.mapTo`, `.compactMap`, `.skip`, `.take`, `.takeWhile`, `.reversed`, `.zip`, `.chain`, `.chunks`, `.windows`, `.fold`, `.reduce`, `.sum`, `.min`, `.max`, `.any`, `.all`, `.find`, `.firstIndex`, `.contains`, `.forEach`, `.collectInto`, and `.collect()` directly on `Array<T>` and uniformly across all adapters.
+  - Added protocol-first `IterOps`, `OutputRawSpan.appendAll<I: IteratorProtocol>`, `OutputSpan<T>.appendAll`, `Array<T>.appendAll`, and zero-alloc SSO- & heap-safe `String.lines()` / `String.split(byte:)`, removing obsolete `IterPred` & `IterFn`.
+- **Universal Multi-Line Capture Fusion & `Optional`/`Result`/`bool.then` Combinators (`BSOTA-54 W74-C` — `t_bsota54_capture_fusion_and_monads` `4/4`):**
+  - Added `compiler/emit/{expr_pipe_fuse,expr_monad_synth}.al` fusing single- & multi-line direct pipelines across all 9 terminals (`.fold`, `.sum`, `.count`, `.any`, `.all`, `.find`, `.firstIndex`, `.forEach`, `.collectInto`) with implicit outer-local captures (`effects no_alloc, no_recursion`), plus lazy `bool.then { ... } -> T?` / `bool.thenSome(val)`, `Optional<T>.{map,flatMap,filter}`, and `Result<T, E>.{flatMap,mapError,orElse,ok,err}`.
+- **Multi-`some P` & Generic Struct Field Protocol Dispatch (`BSOTA-55 C1 + C2` — `t_bsota55_multi_some_and_generic_field_proto` `2/2`):**
+  - Added `2..4` independent `some P` parameters in one function (`copyAll(from: inout some ByteIn, to: inout some ByteOut)`) and generic struct field protocol dispatch (`LimitedReader<R: ByteIn>` calling `self.inner.nextByte()`) with zero vtables and `PostRaCtCert` `--cert-ct` `0` violations.
+- **Gate #71 (`71/71`), Docs Sync & `BSOTA-54`/`BSOTA-55` Studies:** Added Wave 73 Gate #71 (`71/71`, `343/343 = 100.0%` coverage) and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.73.0] — Wave 73: `2.44×` Faster Verifier (`150 ms` Check / `159 ms` Verify), Zero-Vtable Generic `<V: Protocol>` Instance Method Monomorphization, Native `1..64`-Word `Array<Struct>` & Gate #70 (`9ef022db`)
 
 - **`2.44×` Faster `al check` / `al verify` Hot-Path (`checker.al`, `checker_walk.al`, `checker_soundness.al`, `spec_verify.al`, `al_fe_par.al`):**

@@ -289,7 +289,7 @@ test "HttpServer.process_conn_rx handles 16 pipelined reqs, HEAD 0-body & RFC 91
         p = HTTP1Serializer.writeBytes(&receiveBuffer, at: p, oneGet, length: oneGet.count)
     }
     var dateHeader = Span<u8>(stack: 32)
-    let _dn: usize = Clock.formatIMFFixdate(784_111_777, &dateHeader)
+    let _dn: usize = WallClock.formatIMFFixdate(784_111_777, &dateHeader)
     var transmitBuffer = Span<u8>(capacity: 8_192)
     var resultBox = Span<u64>(stack: 4)
     HTTPServer.processConnectionReceive(

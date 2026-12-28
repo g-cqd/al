@@ -1,5 +1,5 @@
 /// `al` multi-threaded HTTP/1.1 loopback server powered by `al.std.http.*` (`proven`),
-/// linear [[TCPListener]]/[[TCPStream]], RFC 9110 `Clock.formatIMFFixdate`, and `async let`.
+/// linear [[TCPListener]]/[[TCPStream]], RFC 9110 `WallClock.formatIMFFixdate`, and `async let`.
 proven mod http_server
 
 use al.std.concurrency.atomic
@@ -18,9 +18,9 @@ pub struct ExampleHTTPServer {
         var transmitBuffer = Span<u8>(capacity: 8_192)
         var closeFlag = Span<u32>(capacity: 1)
         var dateHeader = Span<u8>(capacity: 32)
-        let nowSeconds: i64 = Clock.unixSeconds()
+        let nowSeconds: i64 = WallClock.unixSeconds()
         let safeSeconds: u64 = (nowSeconds >= 0 && nowSeconds <= 253_402_300_799) ? (nowSeconds as u64) : 784_111_777
-        let _dateLength: usize = Clock.formatIMFFixdate(safeSeconds, &dateHeader)
+        let _dateLength: usize = WallClock.formatIMFFixdate(safeSeconds, &dateHeader)
         let limits = HTTPLimits.defaults
 
         let count = expected as usize
