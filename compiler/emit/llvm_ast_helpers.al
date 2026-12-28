@@ -237,7 +237,7 @@ pub struct LlvmAstHelpers {
         }
         if isVoidVal {
             if bst[76] == 0 {
-                LlvmBuilder.ret(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 0), expected: LlvmTy.i1)
+                LlvmBuilder.ret(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 1), expected: LlvmTy.i1)
                 return
             }
             let failed: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: bst[75], ty: LlvmTy.pointerType), LlvmTy.i1)

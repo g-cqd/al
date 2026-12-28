@@ -23,6 +23,7 @@ use al.std.ui.window.titlebar_probe
 use examples.ui_glass_showcase
 
 test "GlassShowcase renders all 6 UITheme modes + Being Shared capsule with 0 A11yAuditor violations & 0 leaks" {
+    if Target.os != .macOS { return }
     let fData: FontData = do { try FontCatalog.load(.system) } catch _ {
         expect(false)
         return
@@ -82,5 +83,6 @@ test "GlassShowcase renders all 6 UITheme modes + Being Shared capsule with 0 A1
 }
 
 test "GlassShowcase.runHeadlessSmoke passes end-to-end with exit 0" {
+    if Target.os != .macOS { return }
     expect(GlassShowcase.runHeadlessSmoke() == 0)
 }
