@@ -53,19 +53,25 @@ pub struct LlvmBinEmit {
         pn: u32, idx: usize, ownerToken: u32, bodyNode: u32, packed: inout Span<u64>, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
     ) {
         LlvmBinEmit.checkTargetReserved(src, tokens, tok: AstArena.nodeToken(ast, pn), &bst)
-        let pty: LlvmTy = LlvmObjOps.parameterLLVMTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], ownerToken: ownerToken, pn)
+        let isGenP: bool = LlvmProto.isActiveGenericParam(src, tokens, ast, pn: pn, bst)
+        let paux: u32 = AstArena.nodeAux(ast, pn) & 3
+        let pty: LlvmTy = isGenP ? (paux == 1 ? LlvmTy.pointerType : LlvmTy.userObject) : LlvmObjOps.parameterLLVMTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], ownerToken: ownerToken, pn)
         let enc = LlvmBinEmit.packParamTid(ast, pn: pn, pty: pty) as u64
-        if idx < 8 {
-            packed[0] = packed[0] | (enc << ((idx *% 8) as u64))
+        if idx < 8 { packed[0] = packed[0] | (enc << ((idx *% 8) as u64)) }
+        else if idx < 16 { packed[1] = packed[1] | (enc << (((idx -% 8) *% 8) as u64)) }
+        else if idx < 24 { packed[2] = packed[2] | (enc << (((idx -% 16) *% 8) as u64)) }
+        let savedOpq: u32 = bst.count >= 254 ? bst[252] : 0
+        let savedConf: u32 = bst.count >= 254 ? bst[253] : 0
+        if isGenP { bst[252] = (idx as u32) | 0x10000
+            bst[253] = bst[251] -% 1 }
+        if isGenP && paux == 1 {
+            LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, pn), LlvmBuilder.parameterSSA(parameterIndex: idx as u32, pty), ownerToken: bst[253], &lvars, &bst)
+        } else {
+            LlvmObjOps.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: idx as u32, pty: pty, ownerToken: ownerToken, bodyNode: bodyNode, &lvars, &ir, &bst)
         }
-        else if idx < 16 {
-            packed[1] = packed[1] | (enc << (((idx -% 8) *% 8) as u64))
-        }
-        else if idx < 24 {
-            packed[2] = packed[2] | (enc << (((idx -% 16) *% 8) as u64))
-        }
-        LlvmObjOps.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: idx as u32, pty: pty, ownerToken: ownerToken, bodyNode: bodyNode, &lvars, &ir, &bst)
         LlvmProto.fixOpaqueParamStructWords(src, tokens, syms, paramIdx: idx as u32, &bst)
+        if bst.count >= 254 { bst[252] = savedOpq
+            bst[253] = savedConf }
     }
 
     private static fun setThrowsType(
@@ -98,11 +104,15 @@ pub struct LlvmBinEmit {
             return
         }
         var confs = Span<u32>(stack: 16)
-        let cnt: usize = SemaProto.collectGenericFunArgs(src, tokens, ast, extra, syms, symCount: bst[25], moduleRoot: bst[23], functionNode: functionNode, boundToken: gp[1], &confs)
+        var cnt: usize = SemaProto.collectGenericFunArgs(src, tokens, ast, extra, syms, symCount: bst[25], moduleRoot: bst[23], functionNode: functionNode, boundToken: gp[1], &confs)
+        cnt = LlvmProto.collectGenericInferredConformers(src, tokens, ast, extra, syms, symCount: bst[25], moduleRoot: bst[23], functionNode: functionNode, gp, &confs, countIn: cnt)
         let savedParam: u32 = bst[250]
         let savedArg: u32 = bst[251]
         let savedTag: u32 = bst[254]
         for ci in 0..cnt {
+            if LlvmProto.isProtocolOwner(src, tokens, syms, symCount: bst[25], ownerToken: confs[ci]) {
+                continue
+            }
             bst[250] = gp[0] +% 1
             bst[251] = confs[ci] +% 1
             bst[254] = SemaProto.opaqueSpecTag(SemaTable.ownerPrefixHash(src, tokens, ownerToken: confs[ci]))

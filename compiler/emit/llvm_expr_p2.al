@@ -7,6 +7,7 @@ proven mod compiler.emit.llvm_expr_p2
 
 use compiler.abi.wire
 use compiler.ast.arena
+use compiler.emit.llvm_array_mw
 use compiler.emit.llvm_async
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_computed
@@ -94,6 +95,8 @@ pub struct LlvmExprP2 {
             let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ctok))
             return (fs != 0xFFFF_FFFF && SemaTable.symbolFileIdentifier(syms, fs) == bst[78]) ? SemaTable.symbolConstReturnOwnerToken(syms, fs) : 0xFFFF_FFFF
         }
+        let mwTok: u32 = LlvmArrayMw.arrayElemTokForCall(src, tokens, ast, syms, lvars, bst, callee: callee)
+        if mwTok != 0xFFFF_FFFF { return mwTok }
         ck == AstKind.member ? LlvmExprP2.resolveChainedCallOwner(src, tokens, ast, syms, lvars, bst, recvN: exprNode, depth: 0) : 0xFFFF_FFFF
     }
     private static fun inferMemberOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, exprNode: u32) -> u32 {
@@ -116,14 +119,20 @@ pub struct LlvmExprP2 {
         let lo: u32 = LlvmObjOps.lvarOwner(src, tokens, tok, lvars, bst)
         (lo & 0xF000_0000) == 0x7000_0000 ? 0xFFFF_FFFF : lo
     }
-    /// Infers the owning struct token of an arbitrary expression (`ident`, `member`, `call`, `binary`, or `ternary`).
+    private static fun isLeafOwnerKind(_ k: u32) -> bool { k == AstKind.ident || k == AstKind.member || k == AstKind.call }
+    private static fun inferLeafOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, cur: u32, k: u32) -> u32 {
+        if k == AstKind.ident { return LlvmExprP2.localIdentOwnerTok(src, tokens, tok: AstArena.nodeToken(ast, cur), lvars, bst) }
+        if k == AstKind.member { return LlvmExprP2.inferMemberOwner(src, tokens, ast, syms, lvars, bst, exprNode: cur) }
+        if k == AstKind.call { return LlvmExprP2.inferCallOwner(src, tokens, ast, syms, lvars, bst, exprNode: cur) }
+        LlvmArrayMw.arrayElemTokForIndex(src, tokens, ast, syms, lvars, bst, idxNode: cur)
+    }
+    /// Infers the owning struct token of an arbitrary expression (`ident`, `member`, `call`, `index`, `binary`, or `ternary`).
     pub static fun inferStructOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, exprNode: u32, depth: u32) -> u32 {
         let cur: u32 = LlvmExprP2.unwrapTryOrParen(ast, exprNode: exprNode)
         if cur == 0 || depth > 16 { return 0xFFFF_FFFF }
         let k: u32 = AstArena.nodeKind(ast, cur)
-        if k == AstKind.ident { return LlvmExprP2.localIdentOwnerTok(src, tokens, tok: AstArena.nodeToken(ast, cur), lvars, bst) }
-        if k == AstKind.member { return LlvmExprP2.inferMemberOwner(src, tokens, ast, syms, lvars, bst, exprNode: cur) }
-        if k == AstKind.call { return LlvmExprP2.inferCallOwner(src, tokens, ast, syms, lvars, bst, exprNode: cur) }
+        let lf: u32 = LlvmExprP2.inferLeafOwner(src, tokens, ast, syms, lvars, bst, cur: cur, k: k)
+        if lf != 0xFFFF_FFFF || LlvmExprP2.isLeafOwnerKind(k) { return lf }
         let lo: u32 = LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeA(ast, cur), depth: depth +% 1)
         if k == AstKind.binary { return lo != 0xFFFF_FFFF ? lo : LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeB(ast, cur), depth: depth +% 1) }
         if k == AstKind.ternary {
@@ -315,11 +324,10 @@ pub struct LlvmExprP2 {
         if (si.reg & 0x20000) != 0 {
             return LlvmAsync.emitJoin(ctxReg: si.reg & 0xFFFF, targetTy: si.ty, &ir, &bst, &cpool)
         }
-        if si.reg >= 0x10000 {
-            return LlvmVal(reg: si.reg & 0xFFFF, ty: si.ty)
-        }
-        if si.ty.id != 0 {
-            return LlvmBuilder.load(&ir, &bst, LlvmVal(reg: si.reg, ty: LlvmTy.pointerType), si.ty)
+        if si.reg >= 0x10000 || si.ty.id != 0 {
+            let res: LlvmVal = si.reg >= 0x10000 ? LlvmVal(reg: si.reg & 0xFFFF, ty: si.ty) : LlvmBuilder.load(&ir, &bst, LlvmVal(reg: si.reg, ty: LlvmTy.pointerType), si.ty)
+            LlvmArrayMw.noteIdentLoad(src, tokens, syms, symCount: symbolCount, lvars, tok: tok, res: res, &bst)
+            return res
         }
         let curO: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF
         if curO != 0xFFFF_FFFF {
@@ -359,21 +367,11 @@ pub struct LlvmExprP2 {
         LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, LlvmExprP1.parseInt(src, tokens, AstArena.nodeToken(ast, node)))
     }
     /// Returns `true` when `symbolIndex`'s receiver parameter (slot 0) is passed by pointer.
-    pub static fun isMemberReceiverPtr(_ syms: Span<u64>, symbolIndex: u32) -> bool {
-        symbolIndex != 0xFFFF_FFFF && LlvmTy.fromSema(SemaTable.symbolParameterType(syms, symbolIndex, 0)).id == 6
-    }
-    /// Delegates `Atomic<T>` synthetic token mapping to `LlvmSynthTok`.
-    pub static fun synthAtomicMethodToken(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
-        LlvmSynthTok.synthAtomicMethodToken(src, tokens, nameToken: nameToken)
-    }
-    /// Delegates `Simd4<f32>` synthetic token mapping to `LlvmSynthTok`.
-    pub static fun synthSimd4F32Token(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
-        LlvmSynthTok.synthSimd4F32Token(src, tokens, nameToken: nameToken)
-    }
-    /// Delegates `Simd4<u32>` synthetic token mapping to `LlvmSynthTok`.
-    pub static fun synthSimd4Token(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
-        LlvmSynthTok.synthSimd4Token(src, tokens, nameToken: nameToken)
-    }
+    pub static fun isMemberReceiverPtr(_ syms: Span<u64>, symbolIndex: u32) -> bool { symbolIndex != 0xFFFF_FFFF && LlvmTy.fromSema(SemaTable.symbolParameterType(syms, symbolIndex, 0)).id == 6 }
+    /// Delegates `Atomic<T>` & `Simd4` synthetic token mapping to `LlvmSynthTok`.
+    pub static fun synthAtomicMethodToken(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 { LlvmSynthTok.synthAtomicMethodToken(src, tokens, nameToken: nameToken) }
+    pub static fun synthSimd4F32Token(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 { LlvmSynthTok.synthSimd4F32Token(src, tokens, nameToken: nameToken) }
+    pub static fun synthSimd4Token(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 { LlvmSynthTok.synthSimd4Token(src, tokens, nameToken: nameToken) }
     /// Direct 8-byte GEP+load for scalar fields on stack-allocated `%al_obj` locals (avoids 512 B aggregate load).
     pub static fun tryLowerLocalObjScalarField(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32,

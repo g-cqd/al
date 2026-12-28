@@ -4,6 +4,7 @@ proven mod compiler.emit.llvm_collections
 
 use compiler.abi.wire
 use compiler.ast.arena
+use compiler.emit.llvm_array_mw
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
@@ -19,24 +20,14 @@ pub struct LlvmCollections {
     pub static fun arrayPrefixHash() -> u64 { 0x4F26_D9DC_02B1_8F78 }
     pub static fun dictPrefixHash() -> u64 { 0xD482_C29F_3369_5161 }
     pub static fun stringPrefixHash() -> u64 { 0xA66F_D16D_CBF7_AB62 }
-    /// Computes FNV-1a hash of `prefix` + byte slice `name`.
-    pub static fun hashSuffix(_ prefix: u64, _ name: Span<u8>) -> u64 {
-        LlvmSynthTok.hashSuffixBytes(prefix, name)
-    }
+    pub static fun hashSuffix(_ prefix: u64, _ name: Span<u8>) -> u64 { LlvmSynthTok.hashSuffixBytes(prefix, name) }
     /// Calls a compiled function directly via its 48-bit `Wire.calleeTag` hash key.
-    pub static fun callHash(
-        key: u64, _ ar: Span<u32>, _ at: Span<u32>, argc: usize, retTy: LlvmTy,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) -> LlvmVal {
-        let ot: u32 = Wire.calleeTag | ((key & Wire.calleeKeyMask) as u32)
-        let nt = ((key >> 16) & 0xFFFF_FFFF) as u32
-        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ot, nameToken: nt, ar, at, argc: argc, returnType: retTy)
+    pub static fun callHash(key: u64, _ ar: Span<u32>, _ at: Span<u32>, argc: usize, retTy: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: Wire.calleeTag | ((key & Wire.calleeKeyMask) as u32), nameToken: ((key >> 16) & 0xFFFF_FFFF) as u32, ar, at, argc: argc, returnType: retTy)
     }
-    /// Calls `Array.init_0()` -> `%al_obj`.
     pub static fun emitArrayEmpty(ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         var ar = Span<u32>(stack: 1)
-        var at = Span<u32>(stack: 1)
-        LlvmCollections.callHash(0xB74D_8114_8CA8_FC0D, ar, at, argc: 0, retTy: LlvmTy.userObject, &ir, &bst, &cpool)
+        LlvmCollections.callHash(0xB74D_8114_8CA8_FC0D, ar, ar, argc: 0, retTy: LlvmTy.userObject, &ir, &bst, &cpool)
     }
     /// Packs an `f64`/`f32` value bit-exactly into `i64` (IEEE-754 `bitcast`), or coerces integers into `i64`.
     pub static fun bitcastToGenericI64(v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
@@ -54,7 +45,7 @@ pub struct LlvmCollections {
         for d in 2..12 { if ot +% d +% 1 < tokens.count && tokenKind(tokens[ot +% d]) == 39 { return ot +% d +% 1 } }
         tokens.count
     }
-    /// Inspects a generic collection owner token (`Array<f64>`, `Array<f32>`, `Dictionary<K, f64>`, `[f64]`) for a float element type (`19` = `f64`, `18` = `f32`, `0` = other).
+    /// Delegates `LlvmCollections` multi-word `Array<Struct>` checks when `genericFloatElemTy` is called.
     pub static fun genericFloatElemTy(_ src: Span<u8>, _ tokens: Span<u64>, ownerTok: u32) -> u32 {
         let ot = ownerTok as usize
         if ownerTok == 0xFFFF_FFFF || ot +% 2 >= tokens.count { return 0 }
@@ -64,11 +55,16 @@ pub struct LlvmCollections {
             if AstArena.tokenIsWord(src, t0, 0x7961727241, len: 5) { eIdx = ot +% 2 }
             else if AstArena.tokenMatches(src, t0, b"Dictionary") { eIdx = LlvmCollections.dictValTokIdx(tokens, ot: ot) }
         }
-        if eIdx >= tokens.count { return 0 }
-        AstArena.tokenMatches(src, tokens[eIdx], b"f64") ? 19 : (AstArena.tokenMatches(src, tokens[eIdx], b"f32") ? 18 : 0)
+        eIdx >= tokens.count ? 0 : (AstArena.tokenMatches(src, tokens[eIdx], b"f64") ? 19 : (AstArena.tokenMatches(src, tokens[eIdx], b"f32") ? 18 : 0))
     }
-    /// Calls `Array.append(&slot, elem)` (bit-casting `f64`/`f32` losslessly to `i64`).
+    /// Calls `Array.append(&slot, elem)` (storing full multi-word POD structs when `elem` is `%al_obj`, or bit-casting `f64`/`f32`).
     pub static fun emitArrayAppend(slotPtr: LlvmVal, elem: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
+        if elem.ty.id == 13 || (elem.ty.id >= 45 && elem.ty.id <= 48) {
+            let cw: u32 = LlvmArrayMw.cachedCallWords(bst, reg: elem.reg)
+            let w: usize = cw > 0 ? (cw as usize) : ((elem.ty.id >= 45 && elem.ty.id <= 48) ? ((elem.ty.id -% 44) as usize) : LlvmCollections.structWordCount(ir, instCnt: bst[0] as usize, reg: elem.reg, bst, depth: 0))
+            if w >= 1 && w <= 64 { LlvmArrayMw.emitAppend(arrPtr: slotPtr, val: elem, words: w as u32, &ir, &bst, &cpool)
+                return }
+        }
         let ev: LlvmVal = LlvmCollections.bitcastToGenericI64(elem, &ir, &bst)
         var ar = Span<u32>(stack: 2)
         var at = Span<u32>(stack: 2)
@@ -78,11 +74,9 @@ pub struct LlvmCollections {
         at[1] = LlvmTy.i64.id
         let _r: LlvmVal = LlvmCollections.callHash(0xF66E_5482_911B_F280, ar, at, argc: 2, retTy: LlvmTy.voidType, &ir, &bst, &cpool)
     }
-    /// Calls `Dictionary.init_0()` -> `%al_obj`.
     pub static fun emitDictEmpty(ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         var ar = Span<u32>(stack: 1)
-        var at = Span<u32>(stack: 1)
-        LlvmCollections.callHash(0x5EA9_7BF4_1DE8_E290, ar, at, argc: 0, retTy: LlvmTy.userObject, &ir, &bst, &cpool)
+        LlvmCollections.callHash(0x5EA9_7BF4_1DE8_E290, ar, ar, argc: 0, retTy: LlvmTy.userObject, &ir, &bst, &cpool)
     }
     private static fun structSlotWords(_ ir: Span<u64>, instCnt: usize, slotReg: u32, _ bst: Span<u32>, depth: u32) -> usize {
         var best: usize = 0
@@ -125,17 +119,11 @@ pub struct LlvmCollections {
     /// Determines the exact initialized field word count (`1..64`) of an `%al_obj` SSA register without reading `undef` padding.
     pub static fun structWordCount(_ ir: Span<u64>, instCnt: usize, reg: u32, _ bst: Span<u32>, depth: u32) -> usize {
         if depth > 12 { return 1 }
-        if reg >= 0x8000 && reg < 0xC000 {
-            let pw: u32 = LlvmObjOps.paramStructWords(bst, paramIdx: reg -% 0x8000)
-            return pw > 0 ? (pw as usize) : 1
-        }
+        if reg >= 0x8000 && reg < 0xC000 { let pw: u32 = LlvmObjOps.paramStructWords(bst, paramIdx: reg -% 0x8000)
+            return pw > 0 ? (pw as usize) : 1 }
         var k: usize = instCnt
-        while k > 0 limit 4096 {
-            k -%= 1
-            if LlvmCollections.definesVreg(ir[k *% 2], reg: reg) {
-                return LlvmCollections.stepWordCount(ir, k: k, instCnt: instCnt, bst, depth: depth)
-            }
-        }
+        while k > 0 limit 4096 { k -%= 1
+            if LlvmCollections.definesVreg(ir[k *% 2], reg: reg) { return LlvmCollections.stepWordCount(ir, k: k, instCnt: instCnt, bst, depth: depth) } }
         1
     }
     /// Inline FNV-1a byte hash over `ptr[0..len)` (zero `cpool`, matches `emitPtrKeyHash` byte-for-byte!).
@@ -257,7 +245,6 @@ pub struct LlvmCollections {
         at[2] = LlvmTy.i64.id
         let _r: LlvmVal = LlvmCollections.callHash(0x7AF8_66A6_4613_07C7, ar, at, argc: 3, retTy: LlvmTy.voidType, &ir, &bst, &cpool)
     }
-    /// Calls `Hasher.combineU64(&hasher, val as u64)` for generic primitive `key.hash(into: &hasher)`.
     pub static fun emitPrimitiveHash(hasherPtr: LlvmVal, val: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         let v64: LlvmVal = LlvmBuilder.coerce(&ir, &bst, val, to: LlvmTy.i64)
         var ar = Span<u32>(stack: 2)
@@ -285,8 +272,14 @@ pub struct LlvmCollections {
         at[1] = iv.ty.id
         LlvmCollections.callHash(key, ar, at, argc: 2, retTy: retTy, &ir, &bst, &cpool)
     }
-    /// Emits `Owner.subscript_set(&base, idx, val)` for a struct receiver with `ownerPref`.
+    /// Emits `Owner.subscript_set(&base, idx, val)` (or multi-word `Array<Struct>` store when `val` is a POD struct).
     pub static fun emitSubscriptSet(_ syms: Span<u64>, ownerPref: u64, basePtrReg: u32, idx: LlvmVal, val: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
+        if ownerPref == LlvmCollections.arrayPrefixHash() && (val.ty.id == 13 || (val.ty.id >= 45 && val.ty.id <= 48)) {
+            let cw: u32 = LlvmArrayMw.cachedCallWords(bst, reg: val.reg)
+            let w: u32 = cw > 0 ? cw : ((val.ty.id >= 45 && val.ty.id <= 48) ? (val.ty.id -% 44) : (LlvmCollections.structWordCount(ir, instCnt: bst[0] as usize, reg: val.reg, bst, depth: 0) as u32))
+            if w >= 1 && w <= 64 { LlvmArrayMw.emitSet(arrPtr: LlvmVal(reg: basePtrReg, ty: LlvmTy.pointerType), idx: idx, val: val, words: w, &ir, &bst, &cpool)
+                return }
+        }
         let key: u64 = LlvmCollections.hashSuffix(ownerPref, b"subscript_set")
         let sym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], key)
         if sym == 0xFFFF_FFFF { return }
@@ -404,12 +397,7 @@ pub struct LlvmCollections {
         LlvmBuilder.load(&ir, &bst, sSlot, LlvmTy.userObject)
     }
     /// Lowers `for x in col` for indexed collections (`Array`, `String`, `EAllCases`) having `count()` + `subscript_get(i)`.
-    pub static fun lowerIndexedForIn(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>,
-        colVal: LlvmVal, colPref: u64, varTok: u32, lvars: inout Span<u64>,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>,
-        outLabels: inout Span<u32>, outRegs: inout Span<u32>
-    ) -> bool {
+    pub static fun lowerIndexedForIn(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, colVal: LlvmVal, colPref: u64, varTok: u32, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, outLabels: inout Span<u32>, outRegs: inout Span<u32>) -> bool {
         if colPref == 0 { return false }
         var cntKey: u64 = LlvmCollections.hashSuffix(colPref, b"count")
         var cntSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], cntKey)
@@ -436,9 +424,15 @@ pub struct LlvmCollections {
         LlvmBuilder.conditionBranch(&ir, &bst, LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpUlt, iv, lenV), thenL: lb, elseL: le)
         LlvmBuilder.pushLoop(&bst, contL: ls, endL: le)
         LlvmBuilder.label(&ir, &bst, lb)
-        let elemV: LlvmVal = LlvmCollections.emitSubscriptGet(syms, ownerPref: colPref, base: colVal, idx: iv, &ir, &bst, &cpool)
-        let elemOwner: u32 = (SemaTable.symbolFileIdentifier(syms, subSym) == bst[78]) ? SemaTable.symbolConstReturnOwnerToken(syms, subSym) : 0xFFFF_FFFF
-        LlvmObjOps.lvarBindSSAOwner(src, tokens, varTok, elemV, ownerToken: elemOwner, &lvars, &bst)
+        if colPref == LlvmCollections.arrayPrefixHash() && bst.count >= 219 && bst[216] == colVal.reg && bst[218] >= 1 && bst[218] <= 64 {
+            let eSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject)
+            LlvmBuilder.store(&ir, &bst, LlvmArrayMw.emitGet(arrPtr: cntRecv, idx: iv, words: bst[218], &ir, &bst, &cpool), into: eSlot, ty: LlvmTy.userObject)
+            LlvmObjOps.lvarBindOwner(src, tokens, varTok, eSlot, valueType: LlvmTy.userObject, ownerToken: bst[217], &lvars, &bst)
+        } else {
+            let elemV: LlvmVal = LlvmCollections.emitSubscriptGet(syms, ownerPref: colPref, base: colVal, idx: iv, &ir, &bst, &cpool)
+            let elemOwner: u32 = (SemaTable.symbolFileIdentifier(syms, subSym) == bst[78]) ? SemaTable.symbolConstReturnOwnerToken(syms, subSym) : 0xFFFF_FFFF
+            LlvmObjOps.lvarBindSSAOwner(src, tokens, varTok, elemV, ownerToken: elemOwner, &lvars, &bst)
+        }
         outLabels[0] = lc
         outLabels[1] = ls
         outLabels[2] = le
@@ -477,20 +471,18 @@ pub struct LlvmCollections {
             && AstArena.tokenIsWord(src, tokens[nameToken as usize], 0x68736168, len: 4)
     }
     /// Evaluates `bn[idx]` using direct local slot pointer when `bn` is a struct ident (zero 512B copy).
-    pub static fun lowerSubscriptExpr(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ lvars: Span<u64>, bn: u32, iv: LlvmVal,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) -> LlvmVal {
+    pub static fun lowerSubscriptExpr(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, bn: u32, iv: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         if AstArena.nodeKind(ast, bn) == AstKind.ident {
             let btok: u32 = AstArena.nodeToken(ast, bn)
             let lv: LlvmVal = LlvmExprP1.lvarFind(src, tokens, btok, lvars, bst)
-            if (lv.ty.id == 13 && (lv.reg & 0xFFFF_0000) == 0) || lv.ty.id == 6 {
-                let pref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: bn, depth: 0)
-                if pref != 0 {
-                    let raw: LlvmVal = LlvmCollections.emitSubscriptGet(syms, ownerPref: pref, base: LlvmVal(reg: lv.reg & 0xFFFF, ty: LlvmTy.pointerType), idx: iv, &ir, &bst, &cpool)
-                    let ft: u32 = LlvmCollections.genericFloatElemTy(src, tokens, ownerTok: LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst))
-                    return LlvmCollections.unpackGenericFloat(raw, floatTyId: ft, &ir, &bst)
+            if lv.ty.id == 13 || lv.ty.id == 6 {
+                let ot: u32 = LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst)
+                let basePtr: LlvmVal = (lv.ty.id == 6 || (lv.reg & 0xFFFF_0000) == 0) ? LlvmVal(reg: lv.reg & 0xFFFF, ty: LlvmTy.pointerType) : LlvmObjOps.ensureObjPtr(LlvmVal(reg: lv.reg & 0xFFFF, ty: LlvmTy.userObject), &ir, &bst)
+                var mw = Span<u32>(stack: 3)
+                if LlvmArrayMw.arrayStructElemInfo(src, tokens, syms, symCount: bst[25], ownerTok: ot, &mw) { return LlvmArrayMw.emitGet(arrPtr: basePtr, idx: iv, words: mw[1], &ir, &bst, &cpool) }
+                if (lv.ty.id == 13 && (lv.reg & 0xFFFF_0000) == 0) || lv.ty.id == 6 {
+                    let pref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: bn, depth: 0)
+                    if pref != 0 { return LlvmCollections.unpackGenericFloat(LlvmCollections.emitSubscriptGet(syms, ownerPref: pref, base: basePtr, idx: iv, &ir, &bst, &cpool), floatTyId: LlvmCollections.genericFloatElemTy(src, tokens, ownerTok: ot), &ir, &bst) }
                 }
             }
         }

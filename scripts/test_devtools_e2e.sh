@@ -2228,6 +2228,44 @@ else
 fi
 }
 
+run_test_70() {
+    local TMP="$BASE_TMP/t_70"
+    local RES_FILE="$BASE_TMP/res_70.txt"
+    mkdir -p "$TMP"
+# 70. Wave 71-72 Permanent Gate (`t1007`): Same- & cross-module `String?`/`Struct?` `guard/if let` + `Str == Str`
+#     UTF-8 equality + direct `return "\(...)" -> String` + cross-type text `==` (5/5), block-comment attribute
+#     bypass rejection (`168_legacy_derive_after_block_comment.al`), and early `return` in `test` blocks (`v0.71.2`)!
+cat > "$TMP/early_ret_ok.al" <<'EOF'
+proven mod early_ret_ok
+test "early return before expect passes cleanly" {
+    if true { return }
+    expect(false)
+}
+test "early return after passing expect passes cleanly" {
+    expect(1 + 1 == 2)
+    return
+}
+EOF
+cat > "$TMP/early_ret_fail.al" <<'EOF'
+proven mod early_ret_fail
+test "failed expect before early return still fails" {
+    expect(1 == 2)
+    return
+}
+EOF
+local o_w71="" o_er=""
+if o_w71="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w71_string_optional_equality_ergonomics.al 2>&1)" \
+    && printf '%s\n' "$o_w71" | grep -q '^al test: 5/5$' \
+    && ! (cd "$ROOT" && "$AL_BIN" verify --auto fixtures/verify/reject/168_legacy_derive_after_block_comment.al >/dev/null 2>&1) \
+    && o_er="$(cd "$ROOT" && "$AL_BIN" test "$TMP/early_ret_ok.al" 2>&1)" \
+    && printf '%s\n' "$o_er" | grep -q '^al test: 2/2$' \
+    && ! (cd "$ROOT" && "$AL_BIN" test "$TMP/early_ret_fail.al" >/dev/null 2>&1); then
+    ok "70. Wave 71-72 gate (String?/Struct? cross-module guard/if let + Str/String/Span == + return interp 5/5, 168_legacy_derive rejected, early-return test pass/fail) passes"
+else
+    fail "70. Wave 71-72 gate failed: w71=$o_w71 er=$o_er"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2312,7 +2350,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2356,7 +2394,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 69); do
+for tid in $(seq 1 70); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2374,4 +2412,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 69 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 70 ]]

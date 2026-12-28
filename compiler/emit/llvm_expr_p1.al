@@ -8,6 +8,7 @@ proven mod compiler.emit.llvm_expr_p1
 use compiler.abi.wire
 use compiler.ast.arena
 use compiler.ast.tok_hash
+use compiler.emit.llvm_array_mw
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_collections
 use compiler.emit.llvm_computed
@@ -90,7 +91,6 @@ pub struct LlvmExprP1 {
         }
         LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
-
     pub static fun tryLowerExpectedEnum(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symbolCount: u32, etok: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
@@ -113,7 +113,6 @@ pub struct LlvmExprP1 {
         }
         LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
-
     pub static fun lowerConstCall(
         _ syms: Span<u64>, ownerToken: u32, nameToken: u32, symIdx: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
@@ -124,7 +123,6 @@ pub struct LlvmExprP1 {
         let effTy: LlvmTy = rty.id == 13 ? LlvmTy.fromIdentifier(SemaTable.symbolCompactReturnTyId(syms, symCount: bst[25], symIdx)) : rty
         LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ownerToken, nameToken: nameToken, ar, at, argc: 0, returnType: effTy))
     }
-
     pub static fun lowerImplicitEnum(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symbolCount: u32, etok: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
@@ -151,14 +149,12 @@ pub struct LlvmExprP1 {
         let tag: u64 = es != 0xFFFF_FFFF ? (SemaTable.symbolParameterCount(syms, es) as u64) : h
         LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32, tag)
     }
-
     pub static fun isZeroArgTypeValue(_ syms: Span<u64>, _ es: u32) -> bool {
         if es == 0xFFFF_FFFF {
             return false
         }
         SemaTable.symbolIsConstant(syms, es)
     }
-
     /// Bases whose members are built in (`LlvmTy`/`LlvmOp`/`LlvmVal` values and spans), never computed properties.
     pub static fun isUpperIdentifier(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32, nameToken: u32) -> bool {
         if AstArena.nodeKind(ast, callee) != AstKind.ident || (nameToken as usize) >= tokens.count {
@@ -167,12 +163,10 @@ pub struct LlvmExprP1 {
         let off: usize = tokenOffset(tokens[nameToken as usize])
         off < src.count && src[off] >= 65 && src[off] <= 90
     }
-
     pub static fun resolveSelfType(_ src: Span<u8>, _ tokens: Span<u64>, _ bst: Span<u32>, tok: u32) -> u32 {
         let isSelf: bool = (tok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[tok as usize], 0x666C6553, len: 4)
         (isSelf && bst.count >= 29 && bst[28] != 0xFFFF_FFFF) ? bst[28] : tok
     }
-
     pub static fun isSpanType(_ id: u32) -> bool {
         (id >= 7 && id <= 9) || (id >= 23 && id <= 27) || (id >= 41 && id <= 43)
     }
@@ -241,6 +235,8 @@ pub struct LlvmExprP1 {
             }
             return SemaTable.ownerPrefixHash(src, tokens, ownerToken: effTok)
         }
+        let mwTok: u32 = LlvmArrayMw.arrayElemTokForCall(src, tokens, ast, syms, lvars, bst, callee: callee)
+        if mwTok != 0xFFFF_FFFF { return SemaTable.ownerPrefixHash(src, tokens, ownerToken: mwTok) }
         let rPfx: u64 = ck == AstKind.member
         ? LlvmExprP1.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: AstArena.nodeA(ast, callee), depth: depth +% 1)
         : 0
@@ -311,6 +307,8 @@ pub struct LlvmExprP1 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>,
         exprNode: u32, depth: u32
     ) -> u64 {
+        let mwIdx: u32 = LlvmArrayMw.arrayElemTokForIndex(src, tokens, ast, syms, lvars, bst, idxNode: exprNode)
+        if mwIdx != 0xFFFF_FFFF { return SemaTable.ownerPrefixHash(src, tokens, ownerToken: mwIdx) }
         let cur: u32 = LlvmExprP1.unwrapOwnerExpr(ast, exprNode: exprNode)
         if cur == 0 || depth > 8 { return 0 }
         let k: u32 = AstArena.nodeKind(ast, cur)

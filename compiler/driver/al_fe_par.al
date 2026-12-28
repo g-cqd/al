@@ -17,49 +17,58 @@ extern "C" fun dlsym(_ handle: Str, _ symbol: Str) -> Str
 extern "C" fun sysconf(_ name: i32) -> i64
 extern "C" fun pthread_create(_ threadOut: Str, _ attr: Str, _ startRoutine: Str, _ arg: Str) -> i32
 extern "C" fun pthread_join(_ thread: u64, _ retvalOut: Str) -> i32
+extern "C" fun pthread_mutex_init(_ mtx: Str, _ attr: Str) -> i32
+extern "C" fun pthread_mutex_destroy(_ mtx: Str) -> i32
+extern "C" fun pthread_mutex_lock(_ mtx: Str) -> i32
+extern "C" fun pthread_mutex_unlock(_ mtx: Str) -> i32
 
 /// Multi-core parallel front-end & cache verification dispatcher.
 pub struct DriverFePar {
     pub static fun chooseWorkers(itemCount: usize) -> usize {
-        if itemCount < 8 {
-            return 1
-        }
-        let scOnln: i32 = Target.os == .linux ? 84 : 58
-        let coresRaw: i64 = sysconf(scOnln)
+        if itemCount < 8 { return 1 }
+        let coresRaw: i64 = sysconf(Target.os == .linux ? 84 : 58)
         var k: usize = coresRaw > 1 ? (coresRaw <= 8 ? (coresRaw as usize) : 8) : 4
-        if k > 8 {
-            k = 8
-        }
-        if k > itemCount {
-            k = itemCount
-        }
+        if k > itemCount { k = itemCount }
         k < 1 ? 1 : k
+    }
+
+    private static fun claimNextChunk(_ argPtr: Str, n: usize, chunk: usize, out: inout Span<usize>) -> bool {
+        let mtxRaw: u64 = (argPtr as *u64)[18]
+        if mtxRaw == 0 {
+            if out[1] != 0 { return false }
+            out[0] = 0
+            out[1] = n
+            return n > 0
+        }
+        let mtxPtr = mtxRaw as Str
+        let _lk: i32 = pthread_mutex_lock(mtxPtr)
+        var cur: Span<u64> = unsafe { Span(((argPtr as *u64)[19]) as *u64, count: 1) }
+        let lo = cur[0] as usize
+        let hi: usize = (lo +% chunk) < n ? (lo +% chunk) : n
+        cur[0] = hi as u64
+        let _ul: i32 = pthread_mutex_unlock(mtxPtr)
+        out[0] = lo
+        out[1] = hi
+        lo < n
     }
 
     /// SplitMix64 mixing step A (shared with `DriverPar` incremental cache hashing).
     @inline(always)
-    pub static fun mixA(_ h: u64, _ x: u64) -> u64 {
-        let z: u64 = (h ^ x) *% 0x9E37_79B9_7F4A_7C15
-        z ^ (z >> 30)
-    }
+    pub static fun mixA(_ h: u64, _ x: u64) -> u64 { let z: u64 = (h ^ x) *% 0x9E37_79B9_7F4A_7C15
+        z ^ (z >> 30) }
 
     /// SplitMix64 mixing step B (shared with `DriverPar` incremental cache hashing).
     @inline(always)
-    pub static fun mixB(_ h: u64, _ x: u64) -> u64 {
-        let z: u64 = (h ^ x) *% 0xBF58_476D_1CE4_E5B9
-        z ^ (z >> 27)
-    }
+    pub static fun mixB(_ h: u64, _ x: u64) -> u64 { let z: u64 = (h ^ x) *% 0xBF58_476D_1CE4_E5B9
+        z ^ (z >> 27) }
 
     /// Writes 16 lowercase hex digits of `v` into `buf[off..off+16)` (shared with `DriverPar`).
     pub static fun putHex64(_ v: u64, buf: inout Span<u8>, at off: usize) -> usize {
         var p: usize = off
         for nib in 0..16 {
-            let shift = ((15 -% nib) *% 4) as u64
-            let d = ((v >> shift) & 0xF) as u8
-            if p < buf.count {
-                buf[p] = d < 10 ? (48 +% d) : (87 +% d)
-                p +%= 1
-            }
+            let d = ((v >> (((15 -% nib) *% 4) as u64)) & 0xF) as u8
+            if p < buf.count { buf[p] = d < 10 ? (48 +% d) : (87 +% d)
+                p +%= 1 }
         }
         p
     }
@@ -72,17 +81,13 @@ pub struct DriverFePar {
         for j in 0..len {
             acc = acc | ((srcPool[base +% j] as u64) << sh)
             sh +%= 8
-            if sh == 64 {
-                h0 = DriverFePar.mixA(h0, acc)
+            if sh == 64 { h0 = DriverFePar.mixA(h0, acc)
                 h1 = DriverFePar.mixB(h1, acc)
                 acc = 0
-                sh = 0
-            }
+                sh = 0 }
         }
-        if sh > 0 {
-            h0 = DriverFePar.mixA(h0, acc)
-            h1 = DriverFePar.mixB(h1, acc)
-        }
+        if sh > 0 { h0 = DriverFePar.mixA(h0, acc)
+            h1 = DriverFePar.mixB(h1, acc) }
         hOut[0] = h0
         hOut[1] = h1
     }
@@ -91,16 +96,12 @@ pub struct DriverFePar {
         for k in 0..tC {
             let tok: u64 = tokPool[tO +% k]
             let kind = tokenKind(tok) as u64
-            if kind == 0 {
-                break
-            }
+            if kind == 0 { break }
             let len: usize = tokenLength(tok)
             let off: usize = tokenOffset(tok)
             hOut[0] = DriverFePar.mixA(hOut[0], (kind << 32) | (len as u64))
             hOut[1] = DriverFePar.mixB(hOut[1], (len as u64) ^ (kind << 16))
-            if off +% len <= sLen {
-                DriverFePar.hashTokenBytes(srcPool, base: sOff +% off, len: len, &hOut)
-            }
+            if off +% len <= sLen { DriverFePar.hashTokenBytes(srcPool, base: sOff +% off, len: len, &hOut) }
         }
     }
 
@@ -157,33 +158,32 @@ pub struct DriverFePar {
         var st = Span<u32>(stack: 8)
         var errFile: u64 = 0
         var errTok: u64 = 0
-        for idx in 0..n {
-            if (idx % k) != w { continue }
-            let fi = order[idx] as usize
-            let sOff = srcMeta[fi *% 2] as usize
-            let sLen = srcMeta[fi *% 2 +% 1] as usize
-            let mBase: usize = idx *% 8
-            let tO = fileMeta[mBase] as usize
-            let tC = fileMeta[mBase +% 1] as usize
-            let aO = fileMeta[mBase +% 2] as usize
-            let aC = fileMeta[mBase +% 3] as usize
-            let eO = fileMeta[mBase +% 4] as usize
-            let eC = fileMeta[mBase +% 5] as usize
-            var tokS: Span<u64> = tokPool[tO..(tO +% tC)]
-            var astS: Span<u32> = astPool[aO..(aO +% aC)]
-            var extS: Span<u32> = extPool[eO..(eO +% eC)]
-            let root: u32 = Al1Driver.lexAndParseOnly(srcPool[sOff..(sOff +% sLen)], &tokS, &scratch, &astS, &extS, &st)
-            fileMeta[mBase +% 6] = root
-            fileMeta[mBase +% 7] = st[0]
-            let actT: usize = ((st[0] as usize) +% 2) < tC ? ((st[0] as usize) +% 2) : tC
-            let actA: usize = (((st[1] as usize) +% 2) *% 4) < aC ? (((st[1] as usize) +% 2) *% 4) : aC
-            let actE: usize = ((st[2] as usize) +% 2) < eC ? ((st[2] as usize) +% 2) : eC
-            fileMeta[mBase +% 1] = actT as u32
-            fileMeta[mBase +% 3] = actA as u32
-            fileMeta[mBase +% 5] = actE as u32
-            if st[3] != 0 && errFile == 0 {
-                errFile = (idx as u64) +% 1
-                errTok = st[3] as u64
+        var rng = Span<usize>(stack: 2)
+        while DriverFePar.claimNextChunk(argPtr, n: n, chunk: 4, &rng) limit 65_536 {
+            for idx in rng[0]..rng[1] {
+                let fi = order[idx] as usize
+                let sOff = srcMeta[fi *% 2] as usize
+                let sLen = srcMeta[fi *% 2 +% 1] as usize
+                let mBase: usize = idx *% 8
+                let tO = fileMeta[mBase] as usize
+                let tC = fileMeta[mBase +% 1] as usize
+                let aO = fileMeta[mBase +% 2] as usize
+                let aC = fileMeta[mBase +% 3] as usize
+                let eO = fileMeta[mBase +% 4] as usize
+                let eC = fileMeta[mBase +% 5] as usize
+                var tokS: Span<u64> = tokPool[tO..(tO +% tC)]
+                var astS: Span<u32> = astPool[aO..(aO +% aC)]
+                var extS: Span<u32> = extPool[eO..(eO +% eC)]
+                let root: u32 = Al1Driver.lexAndParseOnly(srcPool[sOff..(sOff +% sLen)], &tokS, &scratch, &astS, &extS, &st)
+                fileMeta[mBase +% 6] = root
+                fileMeta[mBase +% 7] = st[0]
+                fileMeta[mBase +% 1] = (((st[0] as usize) +% 2) < tC ? ((st[0] as usize) +% 2) : tC) as u32
+                fileMeta[mBase +% 3] = ((((st[1] as usize) +% 2) *% 4) < aC ? (((st[1] as usize) +% 2) *% 4) : aC) as u32
+                fileMeta[mBase +% 5] = (((st[2] as usize) +% 2) < eC ? ((st[2] as usize) +% 2) : eC) as u32
+                if st[3] != 0 && errFile == 0 {
+                    errFile = (idx as u64) +% 1
+                    errTok = st[3] as u64
+                }
             }
         }
         wStats[w *% 8] = errFile
@@ -205,33 +205,33 @@ pub struct DriverFePar {
         let ruleMask: u64 = (argPtr as *u64)[17]
         var rep = Span<u32>(stack: 12)
         if subMode != 2 { rep[10] = (ruleMask as u32) | (((fileMeta[32_776] >> 5) & 3) == 3 ? 0x0008_0000 : 0) | ((fileMeta.count > 32_795 && (fileMeta[32_795] & 8) != 0) ? 0x0004_0000 : 0) }
-        for idx in 0..n {
-            if (idx % k) != w { continue }
-            let fi = order[idx] as usize
-            let sOff = srcMeta[fi *% 2] as usize
-            let sLen = srcMeta[fi *% 2 +% 1] as usize
-            let mBase: usize = idx *% 8
-            let tO = fileMeta[mBase] as usize
-            if subMode == 2 {
-                outMasks[idx] = DriverLintDir.lintModuleHonoringDirectives(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% (fileMeta[mBase +% 7] as usize))], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) & ruleMask
-                continue
-            }
-            let tC = fileMeta[mBase +% 1] as usize
-            let aO = fileMeta[mBase +% 2] as usize
-            let aC = fileMeta[mBase +% 3] as usize
-            let eO = fileMeta[mBase +% 4] as usize
-            let eC = fileMeta[mBase +% 5] as usize
-            rep[7] = idx as u32
-            if subMode == 1 {
-                let _v: u32 = driverVerifyModule(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &rep)
-            } else {
-                let _c: u32 = driverCheckModule(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &rep)
+        var rng = Span<usize>(stack: 2)
+        while DriverFePar.claimNextChunk(argPtr, n: n, chunk: 1, &rng) limit 65_536 {
+            for idx in rng[0]..rng[1] {
+                let fi = order[idx] as usize
+                let sOff = srcMeta[fi *% 2] as usize
+                let sLen = srcMeta[fi *% 2 +% 1] as usize
+                let mBase: usize = idx *% 8
+                let tO = fileMeta[mBase] as usize
+                if subMode == 2 {
+                    outMasks[idx] = DriverLintDir.lintModuleHonoringDirectives(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% (fileMeta[mBase +% 7] as usize))], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) & ruleMask
+                    continue
+                }
+                let tC = fileMeta[mBase +% 1] as usize
+                let aO = fileMeta[mBase +% 2] as usize
+                let aC = fileMeta[mBase +% 3] as usize
+                let eO = fileMeta[mBase +% 4] as usize
+                let eC = fileMeta[mBase +% 5] as usize
+                rep[7] = idx as u32
+                if subMode == 1 {
+                    let _v: u32 = driverVerifyModule(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &rep)
+                } else {
+                    let _c: u32 = driverCheckModule(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &rep)
+                }
             }
         }
         let wb: usize = w *% 8
-        for j in 0..5 {
-            wStats[wb +% j] = rep[j] as u64
-        }
+        for j in 0..5 { wStats[wb +% j] = rep[j] as u64 }
     }
 
     private static fun runEmitBinJob(_ argPtr: Str, w: usize, k: usize, n: usize, targetMeta: u32) {
@@ -250,25 +250,27 @@ pub struct DriverFePar {
         var bcur = Span<u32>(stack: 40)
         bcur[10] = targetMeta
         var rejCnt: u64 = 0
-        for idx in 0..n {
-            if (idx % k) != w { continue }
-            let fi = order[idx] as usize
-            let mBase: usize = idx *% 8
-            let sOff = srcMeta[fi *% 2] as usize
-            let tO = fileMeta[mBase] as usize
-            let aO = fileMeta[mBase +% 2] as usize
-            let eO = fileMeta[mBase +% 4] as usize
-            let bO = binMeta[idx *% 2] as usize
-            bcur[0] = 0
-            bcur[7] = 0
-            bcur[8] = 0
-            bcur[9] = (idx as u32) *% 1024
-            bcur[11] = idx as u32
-            bcur[12] = (idx as u32) *% 64
-            var bSlice: Span<u64> = binPool[bO..(bO +% (binMeta[idx *% 2 +% 1] as usize))]
-            let wCnt: usize = driverEmitLlvmBin(srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))], astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))], syms, symCnt, fileMeta[mBase +% 6], &bSlice, &bcur)
-            binMeta[idx *% 2 +% 1] = wCnt as u32
-            rejCnt +%= (bcur[8] as u64)
+        var rng = Span<usize>(stack: 2)
+        while DriverFePar.claimNextChunk(argPtr, n: n, chunk: 4, &rng) limit 65_536 {
+            for idx in rng[0]..rng[1] {
+                let fi = order[idx] as usize
+                let mBase: usize = idx *% 8
+                let sOff = srcMeta[fi *% 2] as usize
+                let tO = fileMeta[mBase] as usize
+                let aO = fileMeta[mBase +% 2] as usize
+                let eO = fileMeta[mBase +% 4] as usize
+                let bO = binMeta[idx *% 2] as usize
+                bcur[0] = 0
+                bcur[7] = 0
+                bcur[8] = 0
+                bcur[9] = (idx as u32) *% 1024
+                bcur[11] = idx as u32
+                bcur[12] = (idx as u32) *% 64
+                var bSlice: Span<u64> = binPool[bO..(bO +% (binMeta[idx *% 2 +% 1] as usize))]
+                let wCnt: usize = driverEmitLlvmBin(srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))], astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))], syms, symCnt, fileMeta[mBase +% 6], &bSlice, &bcur)
+                binMeta[idx *% 2 +% 1] = wCnt as u32
+                rejCnt +%= (bcur[8] as u64)
+            }
         }
         wStats[w *% 8] = rejCnt
         wStats[w *% 8 +% 1] = bcur[32] as u64
@@ -296,42 +298,44 @@ pub struct DriverFePar {
         let cacheDir: Str = strPair[0]
         let outExe: Str = strPair[1]
         var h = Span<u64>(stack: 2)
-        for u in 0..numUnits {
-            if (u % k) != w { continue }
-            let ub: usize = u *% 4
-            let fStart = unitMeta[ub] as usize
-            let fEnd = unitMeta[ub +% 1] as usize
-            let pOff: usize = u *% 256
-            h[0] = 0
-            h[1] = 0
-            if hasCache {
-                let sMode: u64 = u == 0 ? 1 : 2
-                let tTests: u64 = sMode == 1 ? totalTests : 0
-                h[0] = DriverFePar.mixA(apiH[0] ^ 0xA126_0002_5448_BEEF, (optLevel << 32) | (sMode << 16) | tTests)
-                h[1] = DriverFePar.mixB(apiH[1] ^ 0xCAFE_BABE_1337_D00D, (sMode << 32) | ((fEnd -% fStart) as u64))
-                for idx in fStart..fEnd {
-                    let fi = order[idx] as usize
-                    let sOff = srcMeta[fi *% 2] as usize
-                    let sLen = srcMeta[fi *% 2 +% 1] as usize
-                    let mBase: usize = idx *% 8
-                    let bO = binMeta[idx *% 2] as usize
-                    let bW = binMeta[idx *% 2 +% 1] as usize
-                    h[0] = DriverFePar.mixA(h[0], bW as u64)
-                    h[1] = DriverFePar.mixB(h[1], (bW as u64) ^ 0x9E37_79B9)
-                    for bi in 0..bW {
-                        let wv: u64 = binPool[bO +% bi]
-                        h[0] = DriverFePar.mixA(h[0], wv)
-                        h[1] = DriverFePar.mixB(h[1], wv ^ (bi as u64))
+        var rng = Span<usize>(stack: 2)
+        while DriverFePar.claimNextChunk(argPtr, n: numUnits, chunk: 1, &rng) limit 65_536 {
+            for u in rng[0]..rng[1] {
+                let ub: usize = u *% 4
+                let fStart = unitMeta[ub] as usize
+                let fEnd = unitMeta[ub +% 1] as usize
+                let pOff: usize = u *% 256
+                h[0] = 0
+                h[1] = 0
+                if hasCache {
+                    let sMode: u64 = u == 0 ? 1 : 2
+                    let tTests: u64 = sMode == 1 ? totalTests : 0
+                    h[0] = DriverFePar.mixA(apiH[0] ^ 0xA126_0002_5448_BEEF, (optLevel << 32) | (sMode << 16) | tTests)
+                    h[1] = DriverFePar.mixB(apiH[1] ^ 0xCAFE_BABE_1337_D00D, (sMode << 32) | ((fEnd -% fStart) as u64))
+                    for idx in fStart..fEnd {
+                        let fi = order[idx] as usize
+                        let sOff = srcMeta[fi *% 2] as usize
+                        let sLen = srcMeta[fi *% 2 +% 1] as usize
+                        let mBase: usize = idx *% 8
+                        let bO = binMeta[idx *% 2] as usize
+                        let bW = binMeta[idx *% 2 +% 1] as usize
+                        h[0] = DriverFePar.mixA(h[0], bW as u64)
+                        h[1] = DriverFePar.mixB(h[1], (bW as u64) ^ 0x9E37_79B9)
+                        for bi in 0..bW {
+                            let wv: u64 = binPool[bO +% bi]
+                            h[0] = DriverFePar.mixA(h[0], wv)
+                            h[1] = DriverFePar.mixB(h[1], wv ^ (bi as u64))
+                        }
+                        DriverFePar.hashFileTokens(srcPool, sOff: sOff, sLen: sLen, tokPool, tO: fileMeta[mBase] as usize, tC: fileMeta[mBase +% 1] as usize, &h)
                     }
-                    DriverFePar.hashFileTokens(srcPool, sOff: sOff, sLen: sLen, tokPool, tO: fileMeta[mBase] as usize, tC: fileMeta[mBase +% 1] as usize, &h)
+                    unitHashes[u *% 2] = h[0]
+                    unitHashes[u *% 2 +% 1] = h[1]
                 }
-                unitHashes[u *% 2] = h[0]
-                unitHashes[u *% 2 +% 1] = h[1]
+                var objSlice: Span<u8> = pathBuf[pOff..(pOff +% 256)]
+                DriverFePar.writeUnitPath(hasCache: hasCache, cacheDir, outExe, u: u, h0: h[0], h1: h[1], &objSlice, at: 0)
+                unitMeta[ub +% 2] = objSlice.rawPtr as u64
+                unitMeta[ub +% 3] = (hasCache && DriverCache.verifyCachedObject(objSlice.ptr)) ? 1 : 0
             }
-            var objSlice: Span<u8> = pathBuf[pOff..(pOff +% 256)]
-            DriverFePar.writeUnitPath(hasCache: hasCache, cacheDir, outExe, u: u, h0: h[0], h1: h[1], &objSlice, at: 0)
-            unitMeta[ub +% 2] = objSlice.rawPtr as u64
-            unitMeta[ub +% 3] = (hasCache && DriverCache.verifyCachedObject(objSlice.ptr)) ? 1 : 0
         }
     }
 
@@ -342,36 +346,35 @@ pub struct DriverFePar {
         let k = (argPtr as *u64)[2] as usize
         let n = (argPtr as *u64)[3] as usize
         let aux = (argPtr as *u64)[4] as u32
-        if job == 0 {
-            DriverFePar.runParseJob(argPtr, w: w, k: k, n: n)
-        } else if job == 1 {
-            DriverFePar.runCheckVerifyLintJob(argPtr, w: w, k: k, n: n, subMode: aux)
-        } else if job == 2 {
-            DriverFePar.runEmitBinJob(argPtr, w: w, k: k, n: n, targetMeta: aux)
-        } else {
-            DriverFePar.runPrepareUnitsJob(argPtr, w: w, k: k, numUnits: n)
-        }
+        if job == 0 { DriverFePar.runParseJob(argPtr, w: w, k: k, n: n) }
+        else if job == 1 { DriverFePar.runCheckVerifyLintJob(argPtr, w: w, k: k, n: n, subMode: aux) }
+        else if job == 2 { DriverFePar.runEmitBinJob(argPtr, w: w, k: k, n: n, targetMeta: aux) }
+        else { DriverFePar.runPrepareUnitsJob(argPtr, w: w, k: k, numUnits: n) }
         0 as Str
     }
 
-    /// Dispatches `template[0..18]` across `K = chooseWorkers(count)` pthreads (falls back inline if `dlsym` unavailable or `K == 1`).
+    /// Dispatches `template[0..18]` across `K = chooseWorkers(count)` pthreads with dynamic chunk work-stealing.
     pub static fun dispatch(_ template: Span<u64>, itemCount: usize) {
         let rtldDefault: u64 = Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE
         let workerFn: Str = dlsym(rtldDefault as Str, "alFeWorker")
-        var k: usize = workerFn as u64 != 0 ? DriverFePar.chooseWorkers(itemCount: itemCount) : 1
-        var tasks = Span<u64>(stack: 144)
+        let k: usize = workerFn as u64 != 0 ? DriverFePar.chooseWorkers(itemCount: itemCount) : 1
+        var tasks = Span<u64>(stack: 160)
         var threads = Span<u64>(stack: 16)
+        var mtx = Span<u64>(stack: 12)
+        var cursor = Span<u64>(stack: 2)
         let nullPtr: Str = 0
+        if k > 1 { let _mi: i32 = pthread_mutex_init(mtx.ptr, nullPtr) }
+        let mtxVal: u64 = k > 1 ? (mtx.rawPtr as u64) : 0
         for w in 0..k {
-            let b: usize = w *% 18
-            for j in 0..18 {
-                tasks[b +% j] = template[j]
-            }
+            let b: usize = w *% 20
+            for j in 0..18 { tasks[b +% j] = template[j] }
             tasks[b +% 1] = w as u64
             tasks[b +% 2] = k as u64
+            tasks[b +% 18] = mtxVal
+            tasks[b +% 19] = cursor.rawPtr as u64
             threads[w] = 0
             if w > 0 {
-                let tSlice: Span<u64> = tasks[b..(b +% 18)]
+                let tSlice: Span<u64> = tasks[b..(b +% 20)]
                 let thSlice: Span<u64> = threads[w..(w +% 1)]
                 if pthread_create(thSlice.ptr, nullPtr, workerFn, tSlice.ptr) != 0 {
                     threads[w] = 0
@@ -379,13 +382,10 @@ pub struct DriverFePar {
                 }
             }
         }
-        let t0: Span<u64> = tasks[0..18]
+        let t0: Span<u64> = tasks[0..20]
         let _w0: Str = DriverFePar.feWorker(t0.ptr)
-        for w in 1..k {
-            if threads[w] != 0 {
-                let _pj: i32 = pthread_join(threads[w], nullPtr)
-            }
-        }
+        for w in 1..k { if threads[w] != 0 { let _pj: i32 = pthread_join(threads[w], nullPtr) } }
+        if k > 1 { let _md: i32 = pthread_mutex_destroy(mtx.ptr) }
     }
 
     /// Parallel lex + parse across `K` pthreads into disjoint `(tokPool, astPool, extPool)` slices; returns `true` if all files parsed cleanly.

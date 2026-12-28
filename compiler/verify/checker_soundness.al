@@ -21,9 +21,10 @@ pub struct CheckerSoundness {
     private static fun isUnimportedStdMember(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, otok: u32) -> bool { (otok as usize) < tokens.count && CheckerSoundness.isKnownStdlibType(src, tokens[otok as usize]) && SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: otok)) == 0xFFFF_FFFF }
     /// Resolves `ovIdx != 0xFFFF_FFFF ? ovIdx : baseIdx` for a member call on owner `otok`.
     pub static fun resolveMemberSym(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symCount: u32, otok: u32, callTok: u32, callNode: u32, argc: u32, effArgc: u32) -> u32 {
-        let lblH: u32 = SemaTable.callArgLabelsHash16(src, tokens, ast, extra, argOffset: AstArena.nodeB(ast, callNode) as usize, argc: argc as usize)
-        let ovIdx: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.overloadQualHash(src, tokens, ownerPrefix: SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok), nameToken: callTok, pCount: effArgc, allLblHash: lblH))
-        ovIdx != 0xFFFF_FFFF ? ovIdx : SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: otok, nameToken: callTok))
+        let pref: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok)
+        let lblH: u32 = argc != 0 ? SemaTable.callArgLabelsHash16(src, tokens, ast, extra, argOffset: AstArena.nodeB(ast, callNode) as usize, argc: argc as usize) : 0
+        let ovIdx: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: callTok, pCount: effArgc, allLblHash: lblH))
+        ovIdx != 0xFFFF_FFFF ? ovIdx : SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHashFromPrefix(pref, src, tokens, nameToken: callTok))
     }
     /// Returns `true` iff a type-qualified member call (`IO.println`, `File.readText`, ...) targets an unimported `al.std.*` type.
     pub static fun isUnimportedMemberCall(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, isType: bool, symIdx: u32, intrOwner: u8, otok: u32) -> bool { isType && symIdx == 0xFFFF_FFFF && intrOwner == 0 && CheckerSoundness.isUnimportedStdMember(src, tokens, syms, symCount: symCount, otok: otok) }
@@ -185,9 +186,10 @@ pub struct CheckerSoundness {
     pub static fun checkCallMissingInout(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symCount: u32, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize, _ meta: Span<u32>, curFid: u32) -> u32 {
         let symIdx: u32 = meta[0]
         if symIdx == 0xFFFF_FFFF || (SemaTable.symbolFlags(syms, symIdx) & 0xE2) != 0 { return 0xFFFF_FFFF }
-        let mask: u32 = SemaTable.symbolFileIdentifier(syms, symIdx) == curFid
-            ? CheckerSoundness.sameFileInoutMask(src, tokens, callTok: meta[5])
-            : CheckerSoundness.lookupCrossFileInoutMask(syms, symCount: symCount, symIdx: symIdx)
+        var mask: u32 = CheckerSoundness.lookupCrossFileInoutMask(syms, symCount: symCount, symIdx: symIdx)
+        if mask == 0 && SemaTable.symbolFileIdentifier(syms, symIdx) == curFid && SemaTable.symbolDefaultParameterCount(syms, symIdx) > 0 {
+            mask = CheckerSoundness.sameFileInoutMask(src, tokens, callTok: meta[5])
+        }
         if mask == 0 { return 0xFFFF_FFFF }
         let aOff = AstArena.nodeB(ast, meta[1]) as usize
         for i in 0..(meta[2] as usize) {
@@ -292,19 +294,21 @@ pub struct CheckerSoundness {
         (bits & 3) == 3 && (bits & 4) == 0
     }
     pub static fun skipTrivia(_ src: Span<u8>, at i: usize, hi: usize) -> usize {
-        if i +% 1 < hi && src[i] == '/' && src[i +% 1] == '/' {
-            let nl: usize = SynthCore.findByte(src, from: i, hi: hi, ch: '\n')
-            return nl < hi ? (nl +% 1) : hi
-        }
-        if i < hi && (src[i] == '"' || src[i] == '\'') {
-            let q: u8 = src[i]
-            var j: usize = i +% 1
-            while j < hi limit 4096 {
-                if src[j] == '\\' && j +% 1 < hi { j +%= 2 } else if src[j] == q { return j +% 1 } else { j +%= 1 }
+        if i >= hi { return i }
+        let c: u8 = src[i]
+        if c != '/' && c != '"' && c != '\'' { return i }
+        if c == '/' {
+            if i +% 1 < hi && src[i +% 1] == '/' {
+                let nl: usize = SynthCore.findByte(src, from: i, hi: hi, ch: '\n')
+                return nl < hi ? (nl +% 1) : hi
             }
-            return hi
+            return i
         }
-        i
+        var j: usize = i +% 1
+        while j < hi limit 4096 {
+            if src[j] == '\\' && j +% 1 < hi { j +%= 2 } else if src[j] == c { return j +% 1 } else { j +%= 1 }
+        }
+        hi
     }
     private static fun hasFnParamType(_ src: Span<u8>, from p0: usize, lim: usize) -> bool {
         let t0: usize = SynthCore.skipHorizWs(src, pos0: p0, hi: lim)

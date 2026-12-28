@@ -5,6 +5,7 @@
 /// type `struct S: P` or `extend T: P` (skipping methods already overridden on `S`/`T`).
 proven mod compiler.sema.symbols_proto
 
+use compiler.abi.wire
 use compiler.ast.arena
 use compiler.ast.tok_hash
 use compiler.parser.cursor
@@ -204,53 +205,32 @@ pub struct SemaProto {
     /// Extracts `<Param: Bound>` immediately after `functionNode`'s name token (`fnName < Param : Bound`), writing `[paramTok, boundTok]`.
     pub static fun findFunGenericBound(_ tokens: Span<u64>, _ ast: Span<u32>, functionNode: u32, outPair: inout Span<u32>) -> bool {
         let fnTok = AstArena.nodeToken(ast, functionNode) as usize
-        if fnTok +% 4 >= tokens.count {
-            return false
-        }
-        if ((tokens[fnTok +% 1] >> 56) as u8) != 45 || ((tokens[fnTok +% 2] >> 56) as u8) != 25
-            || ((tokens[fnTok +% 3] >> 56) as u8) != 41 || ((tokens[fnTok +% 4] >> 56) as u8) != 25 {
-            return false
-        }
+        if fnTok +% 4 >= tokens.count || ((tokens[fnTok +% 1] >> 56) as u8) != 45 || ((tokens[fnTok +% 2] >> 56) as u8) != 25
+            || ((tokens[fnTok +% 3] >> 56) as u8) != 41 || ((tokens[fnTok +% 4] >> 56) as u8) != 25 { return false }
         outPair[0] = (fnTok +% 2) as u32
         outPair[1] = (fnTok +% 4) as u32
         true
     }
 
-    private static fun appendUniqueTypeTok(
-        _ src: Span<u8>, _ tokens: Span<u64>, tok: u32, out: inout Span<u32>, count: usize
-    ) -> usize {
-        if count >= out.count {
-            return count
-        }
+    private static fun appendUniqueTypeTok(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32, out: inout Span<u32>, count: usize) -> usize {
+        if count >= out.count { return count }
         let th: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tok)
-        for i in 0..count {
-            if SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: out[i]) == th {
-                return count
-            }
-        }
+        for i in 0..count { if SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: out[i]) == th { return count } }
         out[count] = tok
         count +% 1
     }
 
     private static fun isGenericCallAt(_ tokens: Span<u64>, at ti: usize) -> bool {
         ti +% 4 < tokens.count && ((tokens[ti] >> 56) as u8) == 25 && ((tokens[ti +% 1] >> 56) as u8) == 45
-            && ((tokens[ti +% 2] >> 56) as u8) == 25 && ((tokens[ti +% 3] >> 56) as u8) == 46
-            && ((tokens[ti +% 4] >> 56) as u8) == 35
+            && ((tokens[ti +% 2] >> 56) as u8) == 25 && ((tokens[ti +% 3] >> 56) as u8) == 46 && ((tokens[ti +% 4] >> 56) as u8) == 35
     }
 
-    private static fun collectCallSiteArgsForName(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32,
-        fnTok: u32, out: inout Span<u32>, countIn: usize
-    ) -> usize {
+    private static fun collectCallSiteArgsForName(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, fnTok: u32, out: inout Span<u32>, countIn: usize) -> usize {
         let fnHash: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: fnTok)
         var n: usize = countIn
         for ti in 0..tokens.count {
-            if ti == (fnTok as usize) || n >= out.count || !SemaProto.isGenericCallAt(tokens, at: ti) {
-                continue
-            }
-            if SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ti as u32) != fnHash {
-                continue
-            }
+            if ti == (fnTok as usize) || n >= out.count || !SemaProto.isGenericCallAt(tokens, at: ti) { continue }
+            if SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ti as u32) != fnHash { continue }
             let argTok = (ti +% 2) as u32
             let aSym: u32 = SemaMeta.lookup(syms, symbolCount: symCount, SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: argTok))
             if aSym != 0xFFFF_FFFF && SemaMeta.symbolFlags(syms, aSym) == 0x20 {
@@ -368,9 +348,51 @@ pub struct SemaProto {
         SemaTraits.updateFieldTraitFlags(src, tokens, ast, syms, symCount: symCount, ftok: ftok, fty: fty, ftn: ftn, &tFlags)
     }
 
-    /// Delegates synthesized-method bit stamping & transitive manual `==`/`hash` POD invalidation to `SemaTraits`.
+    /// Returns the parameter index (`0..15`) of the first parameter whose type matches `paramTok`, or `0xFFFF_FFFF`.
+    pub static fun findGenericParamIndex(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        pOffset: usize, pCount: usize, paramTok: u32
+    ) -> u32 {
+        let pHash: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: paramTok)
+        for i in 0..pCount {
+            if pOffset +% i >= extra.count { break }
+            let tn: u32 = AstArena.nodeA(ast, extra[pOffset +% i])
+            if tn != 0 && SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, tn)) == pHash {
+                return i as u32
+            }
+        }
+        0xFFFF_FFFF
+    }
+
+    private static fun setPackedParamUser(sbase: usize, idx: usize, syms: inout Span<u64>) {
+        let wi: usize = sbase +% 3 +% (idx >> 3)
+        let sh = ((idx & 7) *% 8) as u64
+        if wi < syms.count { syms[wi] = (syms[wi] & ~((0xFF as u64) << sh)) | ((SemaTy.typeUser as u64) << sh) }
+    }
+
+    private static fun patchGenericParamTypes(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, pOffset: usize, pCount: usize, paramTok: u32, sbase: usize, syms: inout Span<u64>) {
+        let pHash: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: paramTok)
+        var firstGi: u32 = 0xFFFF_FFFF
+        let lim: usize = pCount <= 16 ? pCount : 16
+        for i in 0..lim {
+            if pOffset +% i >= extra.count { break }
+            let pn: u32 = extra[pOffset +% i]
+            let tn: u32 = AstArena.nodeA(ast, pn)
+            if tn == 0 || SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, tn)) != pHash { continue }
+            if firstGi == 0xFFFF_FFFF { firstGi = i as u32 }
+            if (AstArena.nodeAux(ast, pn) & 3) != 1 { SemaProto.setPackedParamUser(sbase: sbase, idx: i, &syms) }
+        }
+        if firstGi < 16 && sbase +% 9 < syms.count { syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symOpaqueParamBit) | (((firstGi & 0x0F) as u64) << 48) }
+    }
+
+    /// Delegates synthesized-method bit stamping & transitive manual `==`/`hash` POD invalidation to `SemaTraits`,
+    /// and marks `<V: Proto>(_ v: V)` generic-protocol value parameters (`typeUser` + `Wire.symOpaqueParamBit`, `t1009`).
     pub static fun markSynthValueMethod(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ meta: Span<u32>, functionNode: u32, sbase: usize, stride: usize, symCount: u32, syms: inout Span<u64>) {
         SemaTraits.markSynthValueMethod(src, tokens, ast, extra, meta, functionNode: functionNode, sbase: sbase, stride: stride, symCount: symCount, &syms)
+        var gp = Span<u32>(stack: 2)
+        if SemaProto.findFunGenericBound(tokens, ast, functionNode: functionNode, &gp) {
+            SemaProto.patchGenericParamTypes(src, tokens, ast, extra, pOffset: meta[6] as usize, pCount: meta[7] as usize, paramTok: gp[0], sbase: sbase, &syms)
+        }
     }
 
     /// Records explicit `: Sendable` / `@unchecked Sendable` (`|= 1`) or `~Sendable` (`|= 2`) conformance override (`~Sendable` always dominates).
@@ -434,36 +456,22 @@ pub struct SemaProto {
 
     /// Infers the concrete struct token returned by an opaque `-> some Protocol` function body (`0xFFFF_FFFF` if unknown).
     pub static fun inferOpaqueReturnToken(_ ast: Span<u32>, _ extra: Span<u32>, bodyNode: u32) -> u32 {
-        if bodyNode == 0 || AstArena.nodeKind(ast, bodyNode) != AstKind.block {
-            return 0xFFFF_FFFF
-        }
+        if bodyNode == 0 || AstArena.nodeKind(ast, bodyNode) != AstKind.block { return 0xFFFF_FFFF }
         let off = AstArena.nodeA(ast, bodyNode) as usize
         let cnt = AstArena.nodeB(ast, bodyNode) as usize
-        if cnt == 0 || off +% cnt > extra.count {
-            return 0xFFFF_FFFF
-        }
+        if cnt == 0 || off +% cnt > extra.count { return 0xFFFF_FFFF }
         let lastS: u32 = extra[off +% cnt -% 1]
         let sk: u32 = AstArena.nodeKind(ast, lastS)
         let exprN: u32 = (sk == AstKind.expressionStatement || sk == AstKind.returnStatement) ? AstArena.nodeA(ast, lastS) : lastS
-        if AstArena.nodeKind(ast, exprN) == AstKind.call && AstArena.nodeKind(ast, AstArena.nodeA(ast, exprN)) == AstKind.ident {
-            return AstArena.nodeToken(ast, AstArena.nodeA(ast, exprN))
-        }
-        0xFFFF_FFFF
+        (AstArena.nodeKind(ast, exprN) == AstKind.call && AstArena.nodeKind(ast, AstArena.nodeA(ast, exprN)) == AstKind.ident) ? AstArena.nodeToken(ast, AstArena.nodeA(ast, exprN)) : 0xFFFF_FFFF
     }
 
     /// Stores the struct's `ownerPrefixHash` in word 8 of its existing struct symbol (zero extra symbol slots!)
     /// when it is eligible for compact register struct ABI (`1..4` words, non-builtin).
-    pub static fun stampStructPrefixHash(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, stateNode: u32, stateToken: u32,
-        sidx: u32, stride: usize, syms: inout Span<u64>
-    ) {
-        if sidx == 0xFFFF_FFFF || (AstArena.nodeAux(ast, stateNode) & 32) != 0 {
-            return
-        }
+    pub static fun stampStructPrefixHash(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, stateNode: u32, stateToken: u32, sidx: u32, stride: usize, syms: inout Span<u64>) {
+        if sidx == 0xFFFF_FFFF || (AstArena.nodeAux(ast, stateNode) & 32) != 0 { return }
         let sb: usize = (sidx as usize) *% stride
-        if sb +% 8 >= syms.count || (stateToken as usize) >= tokens.count || SemaProto.isBuiltinFullObjStruct(src, tokens[stateToken as usize]) {
-            return
-        }
+        if sb +% 8 >= syms.count || (stateToken as usize) >= tokens.count || SemaProto.isBuiltinFullObjStruct(src, tokens[stateToken as usize]) { return }
         syms[sb +% 8] = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: stateToken)
     }
 }

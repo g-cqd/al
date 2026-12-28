@@ -4,6 +4,38 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.72.0] — Wave 72: Cross-Module `-> String?` & `-> Struct?` Return Owner Resolution, Zero Double-Free `if let` RAII & Exact Compact Struct `isSome` (`d1dbbf80`)
+
+- **Cross-Module `-> String?` & `-> Struct?` Ergonomics (`t_w71_string_optional_equality_ergonomics` `5/5`, `t_w71_opt_str_helper`):**
+  - Resolved cross-module struct prefix hashes via FNV-1a prime inverse (`LlvmTextOpt.lookupStructSymByPrefix`) and tagged cross-module symbol indices (`0x7000_0000 | symIdx`) in `bindOptPayload` / `inferIdentOwnerPrefix` so `guard let s = M1.makeOpt(); s.count` works even when the caller never imports `String` (`0` `E0306`).
+  - Eliminated double-free on `let opt: String? = M1.makeHeapOpt(); if let s = opt` by only registering RAII ownership on freshly returned rvalues (`optExpr != AstKind.ident`), preserving sole ownership on `opt` (`0` leaks, `0` double-frees under ASan+UBSan+LSan & TSan).
+  - Fixed compact 2-word struct `Optional` `isSome` (`LlvmTextOpt.emitStructOptIsSome`) to OR only the struct's live words (`1..3` from `SemaTable`) while still preserving empty SSO `String()` (`w2 == 0x8000_...`).
+
+---
+
+## [0.71.2] — Hotfix: Early `return` in `test` Blocks, macOS Font Guard on Linux & Shared-CI Speed Budget (`071c4ecc`)
+
+- Fixed `LlvmAstHelpers.emitTestReturn` so an early `return` inside a `test "..."` block before any `expect(...)` (e.g. `if Target.os != .macOS { return }`) returns pass (`true`) while a failed `expect(...)` before `return` still fails (`false`), unblocking macOS-guarded UI/font suites on Linux CI (`t_bsota53_glass_showcase` guarded too) and widening shared-CI speed budgets in `scripts/test_compiler_speed_gate.sh`.
+
+---
+
+## [0.71.1] — Hotfix: Block-Comment Attribute Bypass (`168_legacy_derive_after_block_comment.al`) (`b0d468c5`)
+
+- Fixed `ResultBuilderSynth.isAttrLineAllowed` to call `SynthCore.skipLeadingBlockComments`, closing the block-comment attribute bypass (`fixtures/verify/reject/168_legacy_derive_after_block_comment.al`, `293/293` soundness PASS).
+
+---
+
+## [0.71.0] — Wave 71: Consumer `String?` / Optional / Equality Ergonomics Fortress & Gate #69 (`e22f3148`)
+
+- **Same-Module `String?` `guard/if let`, UTF-8 `Str == Str`, Direct `return "\(...)" -> String` & Cross-Type Text Equality (`t_w71_string_optional_equality_ergonomics`):**
+  - Fixed `String?` (`Optional<String>`) returns and `guard let` / `if let` member access & RAII (`p.count`, `p.asSpan()`, empty SSO `String()`, zeroed unused Optional words, `0` leaks).
+  - Fixed `Str == Str` and `Str != Str` to compare UTF-8 byte contents (`@__al_str_eq` with null-safe fast path) rather than pointer addresses.
+  - Fixed direct `return "\(a)\(b)"` and tail `"\(a)\(b)"` from `-> String` and `-> String?` functions via `spanToOwnedString` with immediate temporary interpolation buffer cleanup (`0` leaks).
+  - Added zero-alloc cross-type equality across `String == Span<u8>`, `String == Str`, and `Span<u8> == Str` (plus reversed operand orders and `!=`, handling both inline SSO and heap `String`).
+- **Permanent Gate #69 (`69/69`) & Docs Sync:** Added Wave 70 Gate #69 and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.70.0] — Wave 70: Synchronous Live Window Resize, TrueType `F2Dot14` Composite Glyphs & Word-Wrap, Cross-File `@resultBuilder`, Multicolor `RGBA8` SF Symbols, `BSOTA-50` Unified `std/encoding/` Query Layer & Gate #68 (`04e896f2`)
 
 - **Synchronous Live Window Resize, TrueType `F2Dot14` Composite Glyphs & Word-Wrapping (`std/graphics/font/`, `std/ui/window/`, `al_capi_objc.al`):**

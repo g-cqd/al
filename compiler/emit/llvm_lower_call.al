@@ -6,6 +6,7 @@ proven mod compiler.emit.llvm_lower_call
 
 use compiler.ast.arena
 use compiler.ast.parse_expr
+use compiler.emit.llvm_array_mw
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_collections
 use compiler.emit.llvm_computed
@@ -208,6 +209,14 @@ pub struct LlvmCallLower {
             let rn: usize = LlvmExprLower.evalRawArgs(src, tokens, ast, extra, syms, lvars, node: node, maxN: 2, &pk, &ir, &bst, &cpool)
             return LlvmExprEmit.emitAtomicMethod(ptrReg: aInfo[1], isA32: aInfo[2] != 0, synthTok: aInfo[0], pk[0..4], pk[4..8], argc: rn, &ir, &bst, &cpool)
         }
+        var mwInfo = Span<u32>(stack: 3)
+        let mwKind: u32 = LlvmArrayMw.checkCall(src, tokens, ast, syms, lvars, nameToken: nameToken, recvN: recvN, argc: argc, &mwInfo, &ir, &bst)
+        if mwKind != 0 {
+            var pk = Span<u32>(stack: 8)
+            let rn: usize = LlvmExprLower.evalRawArgs(src, tokens, ast, extra, syms, lvars, node: node, maxN: 2, &pk, &ir, &bst, &cpool)
+            callMeta[17] = 1
+            return LlvmArrayMw.emitMethod(kind: mwKind, ptrReg: mwInfo[0], words: mwInfo[1], pk[0..4], pk[4..8], argc: rn, &ir, &bst, &cpool)
+        }
         let sv: LlvmVal = LlvmExprLower.lowerReceiverVal(src, tokens, ast, extra, syms, lvars, symbolIndex: callMeta[0], recvN: recvN, &callMeta, &ir, &bst, &cpool)
         LlvmCallLower.lowerInstancePostRecv(src, tokens, ast, extra, syms, lvars, &callMeta, sv: sv, node: node, &ir, &bst, &cpool)
     }
@@ -385,11 +394,7 @@ pub struct LlvmCallLower {
         if osV.ty.id != 0 { return osV }
         LlvmCallLower.lowerStructCtor(src, tokens, ast, extra, syms, lvars, node, &ir, &bst, &cpool)
     }
-    private static fun lowerImplicitEnumCall(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, nameToken: u32, node: u32,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) -> LlvmVal {
+    private static fun lowerImplicitEnumCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, nameToken: u32, node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         let argc = AstArena.nodeAux(ast, node) as usize
         let tagVal: LlvmVal = LlvmExprP1.lowerImplicitEnum(src, tokens, syms, symbolCount: symbolCount, etok: nameToken, &ir, &bst, &cpool)
         if argc == 0 || tagVal.ty.id != 13 { return tagVal }
@@ -397,11 +402,7 @@ pub struct LlvmCallLower {
         let rn: usize = LlvmExprLower.evalRawArgs(src, tokens, ast, extra, syms, lvars, node: node, maxN: 4, &pk, &ir, &bst, &cpool)
         LlvmExprP1.packEnumPayloads(tagVal: tagVal, pk[0..4], pk[4..8], argc: rn, &ir, &bst)
     }
-    private static fun lowerTestAssertCall(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ lvars: Span<u64>, kind: u32, node: u32,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) -> LlvmVal {
+    private static fun lowerTestAssertCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, kind: u32, node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         let argOff = AstArena.nodeB(ast, node) as usize
         let argc = AstArena.nodeAux(ast, node) as usize
         if argc == 0 || argOff >= extra.count { return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
@@ -434,13 +435,11 @@ pub struct LlvmCallLower {
         let rtk: u32 = (tgt[1] == 0xFFFF_FFFF || LlvmSimdOps.isSimdStaticOverride(rtCand)) ? rtCand : 0
         let tk: u32 = LlvmExprP3.testAssertKind(src, tokens, ast, tgt, rtk: rtk, callee: callee, bst)
         if tk != 0 { return LlvmCallLower.lowerTestAssertCall(src, tokens, ast, extra, syms, lvars, kind: tk, node: node, &ir, &bst, &cpool) }
-        LlvmCallLower.lowerCallResolved(src, tokens, ast, extra, syms, lvars, tgt, rtk: rtk, node: node, &ir, &bst, &cpool)
+        let res: LlvmVal = LlvmCallLower.lowerCallResolved(src, tokens, ast, extra, syms, lvars, tgt, rtk: rtk, node: node, &ir, &bst, &cpool)
+        LlvmArrayMw.noteCallReturn(syms, symIndex: tgt[1], res: res, &bst)
+        res
     }
-    private static fun lowerInterpToken(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ lvars: Span<u64>,
-        _ seg: Span<usize>, decOut: inout Span<u32>,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) -> LlvmVal {
+    private static fun lowerInterpToken(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ lvars: Span<u64>, _ seg: Span<usize>, decOut: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         var trimEnd = Span<usize>(stack: 1)
         let dec: i32 = StringDecode.splitInterpFixed(src, exprStart: seg[2], exprEnd: seg[3], &trimEnd)
         decOut[0] = dec >= 0 ? (dec as u32) : 0xFFFF_FFFF

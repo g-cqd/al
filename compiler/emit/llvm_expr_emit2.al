@@ -6,6 +6,7 @@
 proven mod compiler.emit.llvm_expr_emit2
 
 use compiler.ast.arena
+use compiler.emit.llvm_array_mw
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_cf_emit
 use compiler.emit.llvm_collections
@@ -72,12 +73,16 @@ pub struct LlvmExprEmit2 {
     }
     /// Delegates call-argument expected-owner push to `LlvmComputedOps`.
     pub static fun pushCallArgOwner(_ syms: Span<u64>, symIdx: u32, argIdx: usize, saved: inout Span<u32>, bst: inout Span<u32>) { LlvmComputedOps.pushCallArgOwner(syms, symIdx: symIdx, argIdx: argIdx, &saved, &bst) }
-    /// Pushes assignment LHS variable owner token into `bst[21]` for contextual leading-dot sugar.
+    /// Pushes assignment LHS variable owner token into `bst[21]` for contextual leading-dot sugar (including `arr[i] = val` on `Array<Struct>`).
     pub static fun pushAssignOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>, lhs: u32, bst: inout Span<u32>) -> u32 {
         let prev: u32 = bst.count >= 22 ? bst[21] : 0xFFFF_FFFF
-        if bst.count < 22 || AstArena.nodeKind(ast, lhs) != AstKind.ident { return prev }
-        let ot: u32 = LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, lhs), lvars, bst)
-        if ot != 0xFFFF_FFFF { bst[21] = ot }
+        if bst.count < 22 { return prev }
+        if AstArena.nodeKind(ast, lhs) == AstKind.ident {
+            let ot: u32 = LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, lhs), lvars, bst)
+            if ot != 0xFFFF_FFFF { bst[21] = ot }
+            return prev
+        }
+        LlvmArrayMw.pushIndexAssignOwner(src, tokens, ast, lvars, lhs: lhs, &bst)
         prev
     }
     /// Checks `Span(...)` constructor; sets `outMeta` to `[0]` (stack), `[1, isMapped, cntExpr]` (heap/mapped), or `[2, ptrExpr, cntExpr]`.
@@ -231,7 +236,6 @@ pub struct LlvmExprEmit2 {
         let off: LlvmVal = (op == 53 || op == 58) ? LlvmBuilder.binop(&ir, &bst, LlvmOp.sub, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0), idx) : idx
         LlvmBuilder.ptrElementPointer(&ir, &bst, l, off)
     }
-
     private static fun tryEmitPcoBinOp(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, op: u32, node: u32, l: LlvmVal, r: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let ptrV: LlvmVal = LlvmExprEmit2.tryEmitPtrArith(op: op, l: l, r: r, &ir, &bst)
         if ptrV.ty.id != 0 { return ptrV }
@@ -244,7 +248,6 @@ pub struct LlvmExprEmit2 {
         if op == 55 { return LlvmPco.tryEmitNarrowBarrett(src, tokens, ast, node: node, l: l, &ir, &bst) }
         op == 56 ? LlvmPcoMonoid.tryEmitTheoryMod(src, tokens, ast, node: node, l: l, r: r, isCtFn: isCt, &ir, &bst) : LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
-
     pub static fun finishBinaryOp(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, node: u32, lRaw: LlvmVal, rRaw: LlvmVal,
@@ -271,7 +274,6 @@ pub struct LlvmExprEmit2 {
         let lop = LlvmOp.fromTokenOpcode(op)
         LlvmOp.isCmp(lop) ? LlvmBuilder.icmp(&ir, &bst, lop, l, r) : LlvmBuilder.binop(&ir, &bst, lop, l, r)
     }
-
     /// Delegates `LlvmCfEmit` literal, control-flow diamond, and tuple packing emitters.
     pub static fun emitStringSpanLit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, initializeN: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.emitStringSpanLit(src, tokens, ast, initializeN: initializeN, &ir, &bst) }
     pub static fun emitStringConstAtom(_ ast: Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.emitStringConstAtom(ast, node: node, &ir, &bst) }
@@ -283,7 +285,6 @@ pub struct LlvmExprEmit2 {
     pub static fun beginShortCircuit(rawL: LlvmVal, isAnd: bool, ir: inout Span<u64>, bst: inout Span<u32>, outMeta: inout Span<u32>) { LlvmCfEmit.beginShortCircuit(rawL, isAnd: isAnd, &ir, &bst, &outMeta) }
     pub static fun endShortCircuit(rawR: LlvmVal, isAnd: bool, _ meta: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.endShortCircuit(rawR, isAnd: isAnd, meta, &ir, &bst) }
     pub static fun emitTupleObj(_ rawR: Span<u32>, _ rawT: Span<u32>, lim: usize, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.emitTupleObj(rawR, rawT, lim: lim, &ir, &bst) }
-
     private static fun checkSpecialCallArgKind(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, argNode: u32, expId: u32
     ) -> u32 {
@@ -296,7 +297,6 @@ pub struct LlvmExprEmit2 {
         if ak == AstKind.structLiteral && LlvmExprP1.isSpanType(expId) { return expId }
         (ak == AstKind.call && AstArena.nodeA(ast, argNode) == 0 && LlvmExprP1.isSpanType(expId)) ? expId : 0
     }
-
     private static fun tryLowerSpanIdxMutArg(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>,
         argNode: u32, ir: inout Span<u64>, bst: inout Span<u32>
