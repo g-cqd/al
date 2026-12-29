@@ -4,6 +4,21 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.79.0] — Wave 79: Chained Struct-Return Calls, `Struct? == nil` Multi-Word Fix, 48 Accent × Theme `A11y` Guarantee, Buffer-Free `Base64`/`Hex`/`SSE`/Config Codecs & Apple `TextField`/`Popover` (`86865b0b`)
+
+- **Chained Struct-Return Method Calls, `Struct? == nil` Multi-Word Fix & `UITheme.withAccent` `A11Y-002` + `A11Y-003` (`t_w79_chained_call_and_accent_a11y` `2/2`, `std/collections/iter.al` `2/2`):**
+  - Fixed chained method calls on overloaded struct-returning calls & type-inferred bindings (`SHA256.hash(b"abc").toHexString()`, `let hex = SHA256.hash(...).toHexString()`) with full RAII cleanup and `0` leaks.
+  - Fixed `lowerOptionalNilCmp` (`Struct? == nil` / `!= nil`) to OR all real `1..3` struct words (matching `if let`/`guard let`), resolving false `nil` on multi-word structs whose word `0` is legitimately `0` (such as `EnumerateIter.next()`).
+  - Upgraded `UITheme.withAccent` (`std/ui/core/theme.al`) to guarantee both `A11Y-002` (`accentText` vs `accent` WCAG AA/AAA + APCA `>= 60`) and `A11Y-003` (`accent` vs composited `effSurface >= 3.05:1`) across all 48 accent × theme combinations (`A11yAuditor.auditTheme == 0`).
+- **Buffer-Free Encoding & Hardened HTTP (`BSOTA-56` — `t_bsota56_encoding_http_ergonomics` `4/4`):**
+  - Added `Base64.encodeString`/`decodeBytes` and `Hex.encodeString`/`decodeBytes` (preserving `no_alloc` SIMD `encode`/`decode`), modernized `std/http/sse.al` to `SSECodec.writeEvent(to: inout some TextOutputStream, ...)` with CR/LF/NUL injection defense, and hardened `std/http/auth.al` with RFC 4648 §3.5 canonical pad-bit checks, `ConstantTime.equalBytes`, and zero-copy `HTTPAuth.extractBearer`.
+- **Apple macOS 26 `TextField` (`isSecure`) & Overlays (`BSOTA-57` — `t_bsota57_apple_text_overlays` `3/3`):**
+  - Aligned `TextField` (`std/ui/controls/text_field.al`, `-49L`) to `28pt` `ControlSize.regular` with focus ring and `isSecure: bool = false` zero-plaintext masking; added Apple elevated `Popover` and polished `Toast`, `CommandPalette`, and `DisclosureGroup` in `std/ui/controls/widgets.al` (`0` leaks).
+- **Modernized Scratch-Free Config Codecs (`BSOTA-56` — `t_bsota56_config_codecs` `3/3`):**
+  - Modernized `std/encoding/{config_codec,yaml,toml_codec,yaml_codec,kdl}.al` (`-209` LOC, `6` stack scratch buffers removed, zero-copy `Substring?` & escaped SSO `String?` via `TOML.unquoteSlice`/`unquoteString`), added permanent Wave 78 Gate #76 (`76/76` incl. zero-alias UI ratchet), and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.78.0] — Wave 78: Zero-Alias Apple UI Finalization, Upgraded `ui_glass_showcase` & `kit_bridge`, `TextOutputStream` `std/bench/` Formatters & Wave 77 Gate #75 (`88ec21c2`)
 
 - **Zero-Alias Apple UI Finalization (`BSOTA-57` — `std/ui/controls/{components,controls,widgets}.al`):**

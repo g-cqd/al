@@ -11,6 +11,7 @@ proven mod al.std.crypto.blake2s
 
 use al.std.core.endian
 use al.std.crypto.constant_time
+use al.std.crypto.sha256
 
 /// RFC 7693 BLAKE2s (1–32 byte digests) with unrolled 1-cycle GPR `ROR` compression.
 pub struct Blake2s: Sendable {
@@ -237,6 +238,20 @@ pub struct Blake2s: Sendable {
     } {
         var emptyKey = Span<u8>(stack: 1)
         Blake2s.keyedHash(input, count: count, key: emptyKey, keyLength: 0, &out, digestLength: digestLength)
+    }
+
+    /// Buffer-free unkeyed RFC 7693 BLAKE2s-256 returning a 32-byte `Digest32` value struct (0 heap allocs!).
+    /// Wipes internal stack buffer via volatile `ConstantTime.wipe`.
+    pub static fun hash(_ data: Span<u8>) -> Digest32
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires data.count <= 1_000_000_000
+    } {
+        var out = Span<u8>(stack: 32)
+        Blake2s.hash(data, count: data.count, &out, digestLength: 32)
+        let d: Digest32 = Digest32.fromBytes(out)
+        ConstantTime.wipe(&out)
+        d
     }
 
     /// Computes HMAC-BLAKE2s-256 (`RFC 2104` / Donenfeld NDSS 2017 §5.4).

@@ -147,11 +147,16 @@ pub struct A11yAuditor: Sendable {
         bad ? (1 << 7) : 0
     }
 
-    private static fun checkNode(_ tree: A11yTree, idx: u32, node: A11yNode, touchTargets: bool, prevHeading: inout u32) -> u32 {
+    private static fun nodeTargetFailed(node: A11yNode, touchTargets: bool, minTarget: f32) -> bool {
+        if !node.role.isInteractive || node.isDisabled || node.state.contains(A11yState.livePolite) { return false }
+        touchTargets ? !node.meetsTouchTarget : (node.bounds.width < minTarget || node.bounds.height < minTarget)
+    }
+
+    private static fun checkNode(_ tree: A11yTree, idx: u32, node: A11yNode, touchTargets: bool, minTarget: f32, prevHeading: inout u32) -> u32 {
         var mask: u32 = A11yAuditor.checkHeading(node: node, prevHeading: &prevHeading)
         if node.nodeId == 0 || A11yAuditor.hasDuplicateId(tree, upto: idx, targetId: node.nodeId) { mask |= (1 << 4) }
         if node.role.isInteractive && node.labelLen == 0 { mask |= (1 << 0) }
-        if node.role.isInteractive && !node.isDisabled && !(touchTargets ? node.meetsTouchTarget : node.meetsMinTarget) { mask |= (1 << 3) }
+        if A11yAuditor.nodeTargetFailed(node: node, touchTargets: touchTargets, minTarget: minTarget) { mask |= (1 << 3) }
         if (node.state.contains(A11yState.modal) || node.role == .sheet) && !A11yAuditor.modalHasFocusableChild(tree, modalIdx: idx) { mask |= (1 << 5) }
         mask
     }
@@ -163,21 +168,25 @@ pub struct A11yAuditor: Sendable {
     }
 
     /// Runs all 8 automated A11y CI rules (`A11Y-001`..`A11Y-008`) over `(tree, theme)`.
+    /// Honors compact desktop `minTarget` (default `24.0 pt` per WCAG 2.5.8; pass `18.0` for `.mini` / `22.0` for `.small`)
+    /// and Loom `.busy(true)` (`A11yState.livePolite`, non-disabled contrast preserved).
     pub static fun audit(
         _ tree: A11yTree, _ theme: UITheme, increaseContrast: bool = false,
-        differentiateWithoutColor: bool = false, touchTargets: bool = false
+        differentiateWithoutColor: bool = false, touchTargets: bool = false,
+        minTarget: f32 = 24.0
     ) -> A11yAuditReport {
         let tRep: A11yAuditReport = A11yAuditor.auditTheme(theme, increaseContrast: increaseContrast, differentiateWithoutColor: differentiateWithoutColor)
         var count: u32 = tRep.violationCount
         var mask: u32 = tRep.ruleMask
         var firstBad: u64 = 0
         var prevHeading: u32 = 0
+        let effMinTarget: f32 = FloatMath.clamp(FloatMath.sanitize(minTarget, fallback: 24.0), lower: 16.0, upper: 44.0)
         let nCount: u32 = tree.nodeCount
         for i in 0..(nCount as usize) {
             let idx = i as u32
             let node: A11yNode = tree.nodeAt(idx)
             if !node.isAccessible { continue }
-            let nm: u32 = A11yAuditor.checkNode(tree, idx: idx, node: node, touchTargets: touchTargets, prevHeading: &prevHeading)
+            let nm: u32 = A11yAuditor.checkNode(tree, idx: idx, node: node, touchTargets: touchTargets, minTarget: effMinTarget, prevHeading: &prevHeading)
             if nm != 0 {
                 count += A11yAuditor.popcountMask(nm)
                 mask |= nm

@@ -18,6 +18,7 @@ use al.std.ui.core.arena
 use al.std.ui.core.paint
 use al.std.ui.core.theme
 use al.std.ui.dsl.dsl
+use al.std.ui.dsl.environment
 use al.std.ui.dsl.view
 
 /// Visual style for unified Apple-native `AppleButton`.
@@ -150,55 +151,81 @@ pub fun Badge(_ title: Str, tint: u32 = 0x0070_F3FF, textColor: u32 = 0xFFFF_FFF
         .background(tint, cornerRadius: 9.0)
 }
 
-private fun resolveRoleFill(_ role: ControlButtonRole, _ theme: UITheme) -> u32
+private fun resolveRoleFill(_ role: ControlButtonRole, _ theme: UITheme, _ env: UIStyleEnv) -> u32
 spec { effects no_alloc, no_recursion } {
-    role == .destructive ? theme.destructive : (role == .armed ? theme.warning : theme.accent)
+    role == .destructive ? theme.destructive : (role == .armed ? theme.warning : env.effectiveTint(theme))
 }
-private fun resolveRoleHover(_ role: ControlButtonRole, _ theme: UITheme) -> u32
+private fun resolveRoleHover(_ role: ControlButtonRole, _ theme: UITheme, _ env: UIStyleEnv) -> u32
 spec { effects no_alloc, no_recursion } {
-    role == .destructive ? theme.destructiveHover : (role == .armed ? theme.warning : theme.accentHover)
+    if role == .destructive { return theme.destructiveHover }
+    if role == .armed { return theme.warning }
+    env.tint != 0 ? env.tint : theme.accentHover
 }
-private fun resolveRolePress(_ role: ControlButtonRole, _ theme: UITheme) -> u32
+private fun resolveRolePress(_ role: ControlButtonRole, _ theme: UITheme, _ env: UIStyleEnv) -> u32
 spec { effects no_alloc, no_recursion } {
-    role == .destructive ? theme.destructivePress : (role == .armed ? theme.warning : theme.accentPress)
+    if role == .destructive { return theme.destructivePress }
+    if role == .armed { return theme.warning }
+    env.tint != 0 ? env.tint : theme.accentPress
 }
 private fun resolveRoleInk(_ role: ControlButtonRole, _ theme: UITheme) -> u32
 spec { effects no_alloc, no_recursion } {
     role == .destructive ? theme.destructiveText : (role == .armed ? theme.statusText : theme.accentText)
 }
 
-/// Unified Apple macOS 26 button (`28pt` height, `12x7` pad, `13pt` font, `6pt` radius) supporting
-/// `.bordered`, `.borderedProminent`, `.borderless`, `.plain`, `.glass` & `.standard`/`.destructive`/`.armed`.
+private fun resolveButtonStyle(_ explicit: ControlButtonStyle, _ env: UIStyleEnv) -> ControlButtonStyle
+spec { effects no_alloc, no_recursion } {
+    if explicit != .bordered { return explicit }
+    let bs: ButtonStyle = env.effectiveButtonStyle()
+    if bs == ButtonStyle.borderedProminent { return ControlButtonStyle.borderedProminent }
+    if bs == ButtonStyle.borderless { return ControlButtonStyle.borderless }
+    if bs == ButtonStyle.plain { return ControlButtonStyle.plain }
+    if bs == ButtonStyle.glass { return ControlButtonStyle.glass }
+    ControlButtonStyle.bordered
+}
+
+/// Unified Apple macOS 26 button honoring `UIStyleEnv` (`ControlSize`, context-aware `ButtonStyle`,
+/// custom `tint`, and Loom non-greying `.busy(true)` input suppression without contrast washout).
 @discardableResult
 pub fun AppleButton(
     _ title: Str,
     style: ControlButtonStyle = .bordered,
     role: ControlButtonRole = .standard,
     theme: UITheme = UITheme.dark(),
-    size: f32 = 13.0,
+    size: f32 = 0.0,
     id: u32 = 0,
     disabled: bool = false,
+    styleEnv: UIStyleEnv = UIStyleEnv.defaults(),
     _ action: () -> void
 ) -> View {
-    let raw: View = Button(title, id: id, disabled: disabled) { action() }.font(size: size).padding(horizontal: 12.0, vertical: 7.0).frame(height: 28.0)
-    let fg: u32 = role == .standard ? theme.primaryText : resolveRoleFill(role, theme)
+    let cs: ControlSize = styleEnv.controlSize
+    let effFont: f32 = size > 0.0 ? size : cs.fontSize
+    let effDisabled: bool = disabled || !styleEnv.isEnabled
+    let canFire: bool = !effDisabled && !styleEnv.isBusy
+    let effStyle: ControlButtonStyle = resolveButtonStyle(style, styleEnv)
+    let raw: View = Button(title, id: id, disabled: effDisabled) { if canFire { action() } }
+        .font(size: effFont)
+        .padding(horizontal: cs.padX, vertical: cs.padY)
+        .frame(height: cs.height)
+    let rad: f32 = cs.cornerRadius
+    let fill: u32 = resolveRoleFill(role, theme, styleEnv)
+    let fg: u32 = role == .standard ? theme.primaryText : fill
     var styled: View = raw
-    switch style {
+    switch effStyle {
         case .borderedProminent {
-            styled = raw.foregroundColor(resolveRoleInk(role, theme)).interactiveBackground(base: resolveRoleFill(role, theme), hover: resolveRoleHover(role, theme), press: resolveRolePress(role, theme), cornerRadius: 6.0).border(raw.isHovered ? theme.rimLightTop : theme.rimLightBottom, width: 1.0)
+            styled = raw.foregroundColor(resolveRoleInk(role, theme)).interactiveBackground(base: fill, hover: resolveRoleHover(role, theme, styleEnv), press: resolveRolePress(role, theme, styleEnv), cornerRadius: rad).border(raw.isHovered ? theme.rimLightTop : theme.rimLightBottom, width: 1.0)
         }
         case .bordered {
-            styled = raw.foregroundColor(fg).interactiveBackground(base: theme.secondary, hover: theme.secondaryHover, press: theme.secondaryPress, cornerRadius: 6.0).border(theme.cardBorder, width: 1.0)
+            styled = raw.foregroundColor(fg).interactiveBackground(base: theme.secondary, hover: theme.secondaryHover, press: theme.secondaryPress, cornerRadius: rad).border(theme.cardBorder, width: 1.0)
         }
         case .borderless {
-            styled = raw.foregroundColor(role == .standard ? theme.accent : resolveRoleFill(role, theme)).interactiveBackground(base: 0x0000_0000, hover: theme.secondaryHover, press: theme.secondaryPress, cornerRadius: 6.0)
+            styled = raw.foregroundColor(fill).interactiveBackground(base: 0x0000_0000, hover: theme.secondaryHover, press: theme.secondaryPress, cornerRadius: rad)
         }
         case .plain { styled = raw.foregroundColor(fg) }
         case .glass {
-            styled = raw.foregroundColor(fg).interactiveBackground(base: theme.elevated, hover: theme.secondaryHover, press: theme.secondaryPress, cornerRadius: 7.0).border(theme.rimLightTop, width: 1.0)
+            styled = raw.foregroundColor(fg).interactiveBackground(base: theme.elevated, hover: theme.secondaryHover, press: theme.secondaryPress, cornerRadius: rad + 1.0).border(theme.rimLightTop, width: 1.0)
         }
     }
-    disabled ? styled.opacity(0.5) : styled
+    effDisabled ? styled.opacity(0.5) : styled
 }
 
 /// Crisp Apple macOS 26 / Loom `6pt` rounded determinate `[0.0..1.0]` progress bar.
@@ -225,50 +252,66 @@ pub fun Spinner(phase: f32 = 0.25, size: f32 = 18.0, tint: u32 = 0x8E8E_93FF, tr
         .frame(width: d, height: d)
 }
 
-private fun toggleCapsuleSwitch(isOn: inout bool, differentiateWithoutColor: bool, theme: UITheme, id: u32) -> View {
-    let trackBg: u32 = isOn ? theme.accent : theme.track
-    let trackHover: u32 = isOn ? theme.accentHover : theme.secondaryHover
+private fun toggleKnobRow(isOn: bool, differentiateWithoutColor: bool, sh: f32, knobSz: f32, knobCol: u32, _ theme: UITheme) {
+    if isOn {
+        if differentiateWithoutColor {
+            HStack(spacing: 0.0) {}.frame(width: 1.5, height: sh * 0.36).background(theme.accentText, cornerRadius: 0.75).padding(horizontal: 5.0, vertical: 0.0)
+        }
+        Spacer()
+        HStack(spacing: 0.0) {}.frame(width: knobSz, height: knobSz).background(knobCol, cornerRadius: knobSz * 0.5).shadow(radius: 2.0)
+    } else {
+        HStack(spacing: 0.0) {}.frame(width: knobSz, height: knobSz).background(knobCol, cornerRadius: knobSz * 0.5).shadow(radius: 2.0)
+        Spacer()
+        if differentiateWithoutColor {
+            HStack(spacing: 0.0) {}.frame(width: 6.0, height: 6.0).border(theme.secondaryText, width: 1.5).cornerRadius(3.0).padding(horizontal: 5.0, vertical: 0.0)
+        }
+    }
+}
+
+private fun toggleCapsuleSwitch(isOn: inout bool, differentiateWithoutColor: bool, theme: UITheme, id: u32, _ env: UIStyleEnv) -> View {
+    let cs: ControlSize = env.controlSize
+    let sw: f32 = cs.switchWidth
+    let sh: f32 = cs.switchHeight
+    let knobSz: f32 = FloatMath.max(sh - 4.0, 10.0)
+    let accentCol: u32 = env.effectiveTint(theme)
+    let trackBg: u32 = isOn ? accentCol : theme.track
+    let trackHover: u32 = isOn ? (env.tint != 0 ? accentCol : theme.accentHover) : theme.secondaryHover
     let knobCol: u32 = (theme.isHighContrast && isOn && theme.isDark) ? 0x0000_00FF : 0xFFFF_FFFF
-    ZStack {
-        Button("", id: id) { isOn = !isOn }
-            .frame(width: 40.0, height: 22.0)
-            .interactiveBackground(base: trackBg, hover: trackHover, press: theme.accentPress, cornerRadius: 11.0)
+    let canFire: bool = env.acceptsInput
+    let v: View = ZStack {
+        Button("", id: id, disabled: !env.isEnabled) { if canFire { isOn = !isOn } }
+            .frame(width: sw, height: sh)
+            .interactiveBackground(base: trackBg, hover: trackHover, press: theme.accentPress, cornerRadius: sh * 0.5)
             .border(theme.isHighContrast ? theme.cardBorder : theme.rimLightTop, width: theme.isHighContrast ? 1.5 : 0.75)
         HStack(spacing: 0.0, alignment: .center) {
-            if isOn {
-                if differentiateWithoutColor {
-                    HStack(spacing: 0.0) {}.frame(width: 1.5, height: 8.0).background(theme.accentText, cornerRadius: 0.75).padding(horizontal: 6.0, vertical: 0.0)
-                }
-                Spacer()
-                HStack(spacing: 0.0) {}.frame(width: 18.0, height: 18.0).background(knobCol, cornerRadius: 9.0).shadow(radius: 2.0)
-            } else {
-                HStack(spacing: 0.0) {}.frame(width: 18.0, height: 18.0).background(knobCol, cornerRadius: 9.0).shadow(radius: 2.0)
-                Spacer()
-                if differentiateWithoutColor {
-                    HStack(spacing: 0.0) {}.frame(width: 6.0, height: 6.0).border(theme.secondaryText, width: 1.5).cornerRadius(3.0).padding(horizontal: 5.0, vertical: 0.0)
-                }
-            }
-        }.padding(2.0).frame(width: 40.0, height: 22.0)
-    }.frame(width: 40.0, height: 22.0)
+            toggleKnobRow(isOn: isOn, differentiateWithoutColor: differentiateWithoutColor, sh: sh, knobSz: knobSz, knobCol: knobCol, theme)
+        }.padding(2.0).frame(width: sw, height: sh)
+    }.frame(width: sw, height: sh)
+    env.isEnabled ? v : v.opacity(0.5)
 }
 
-private fun toggleCheckbox(_ label: Str, isOn: inout bool, theme: UITheme, id: u32) -> View {
-    let boxBg: u32 = isOn ? theme.accent : theme.surface
-    let boxHover: u32 = isOn ? theme.accentHover : theme.secondaryHover
-    HStack(spacing: 8.0, alignment: .center) {
-        Button(isOn ? "✓" : "", id: id) { isOn = !isOn }
-            .font(size: 11.0)
-            .frame(width: 16.0, height: 16.0)
+private fun toggleCheckbox(_ label: Str, isOn: inout bool, theme: UITheme, id: u32, _ env: UIStyleEnv) -> View {
+    let cs: ControlSize = env.controlSize
+    let accentCol: u32 = env.effectiveTint(theme)
+    let boxBg: u32 = isOn ? accentCol : theme.surface
+    let boxHover: u32 = isOn ? (env.tint != 0 ? accentCol : theme.accentHover) : theme.secondaryHover
+    let boxSz: f32 = cs == .large ? 18.0 : (cs == .mini ? 13.0 : (cs == .small ? 14.0 : 16.0))
+    let canFire: bool = env.acceptsInput
+    let row: View = HStack(spacing: 8.0, alignment: .center) {
+        Button(isOn ? "✓" : "", id: id, disabled: !env.isEnabled) { if canFire { isOn = !isOn } }
+            .font(size: FloatMath.max(cs.fontSize - 2.0, 9.0))
+            .frame(width: boxSz, height: boxSz)
             .foregroundColor(theme.accentText)
             .interactiveBackground(base: boxBg, hover: boxHover, press: theme.accentPress, cornerRadius: 4.0)
-            .border(isOn ? theme.accent : theme.cardBorder, width: 1.0)
-        Text(label).font(size: 13.0).foregroundColor(theme.primaryText)
+            .border(isOn ? accentCol : theme.cardBorder, width: 1.0)
+        Text(label).font(size: cs.fontSize).foregroundColor(theme.primaryText)
         Spacer()
-    }.frame(height: 28.0)
+    }.frame(height: cs.height)
+    env.isEnabled ? row : row.opacity(0.5)
 }
 
-/// Apple-native `Toggle`: `40x22` sliding capsule switch + `18x18` circular white thumb (with `I`/`O` CVD glyphs)
-/// OR `.checkbox` (`16x16` rounded macOS checkbox).
+/// Apple-native `Toggle` honoring `UIStyleEnv` (`ControlSize` switch geometry, `.switch`/`.checkbox`
+/// resolution, custom `tint`, and Loom non-greying `.busy(true)` input suppression).
 @discardableResult
 pub fun Toggle(
     _ label: Str,
@@ -276,14 +319,18 @@ pub fun Toggle(
     theme: UITheme = UITheme.dark(),
     id: u32 = 0,
     style: ControlToggleStyle = .capsuleSwitch,
-    differentiateWithoutColor: bool = false
+    differentiateWithoutColor: bool = false,
+    styleEnv: UIStyleEnv = UIStyleEnv.defaults()
 ) -> View {
-    if style == .checkbox { return toggleCheckbox(label, &isOn, theme: theme, id: id) }
+    let ts: ToggleStyle = styleEnv.effectiveToggleStyle()
+    let useBox: bool = style == .checkbox || ts == ToggleStyle.checkbox
+    if useBox { return toggleCheckbox(label, &isOn, theme: theme, id: id, styleEnv) }
+    let cs: ControlSize = styleEnv.controlSize
     HStack(spacing: 12.0, alignment: .center) {
-        Text(label).font(size: 13.0).foregroundColor(theme.primaryText)
+        Text(label).font(size: cs.fontSize).foregroundColor(theme.primaryText)
         Spacer()
-        toggleCapsuleSwitch(&isOn, differentiateWithoutColor: differentiateWithoutColor, theme: theme, id: id)
-    }.frame(height: 28.0)
+        toggleCapsuleSwitch(&isOn, differentiateWithoutColor: differentiateWithoutColor, theme: theme, id: id, styleEnv)
+    }.frame(height: cs.height)
 }
 
 /// Interactive SwiftUI-style `Stepper` row (`StepperRow("Volume", inout level, min: 0, max: 10)`).
@@ -307,8 +354,11 @@ pub fun StepperRow(
     }.frame(height: 28.0)
 }
 
-/// Real Apple macOS 26 draggable `Slider`: `4pt` rounded track + accent filled range + `18pt` circular white thumb
-/// with interactive click/scrub segments (`baseId..baseId+10` when `baseId != 0`).
+private fun sliderThumbSize(_ cs: ControlSize) -> f32 spec { effects no_alloc, no_recursion } {
+    switch cs { case .mini { 12.0 } case .small { 15.0 } case .large { 22.0 } default { 18.0 } }
+}
+
+/// Real Apple macOS 26 draggable `Slider` honoring `UIStyleEnv` (`ControlSize`, custom `tint`, Loom `.busy`).
 @discardableResult
 pub fun Slider(
     value: inout f32,
@@ -316,35 +366,37 @@ pub fun Slider(
     max: f32 = 1.0,
     step: f32 = 0.0,
     theme: UITheme = UITheme.dark(),
-    baseId: u32 = 0
+    baseId: u32 = 0,
+    styleEnv: UIStyleEnv = UIStyleEnv.defaults()
 ) -> View {
+    let cs: ControlSize = styleEnv.controlSize
     let lo: f32 = FloatMath.sanitize(min, fallback: 0.0)
     let hiRaw: f32 = FloatMath.sanitize(max, fallback: 1.0)
     let hi: f32 = hiRaw > lo ? hiRaw : (lo + 1.0)
     let frac: f32 = SliderMath.fraction(value, min: lo, max: hi)
-    ZStack(alignment: .center) {
+    let fillCol: u32 = styleEnv.effectiveTint(theme)
+    let thumbSz: f32 = sliderThumbSize(cs)
+    let canFire: bool = styleEnv.acceptsInput
+    let v: View = ZStack(alignment: .center) {
         HStack(spacing: 0.0, alignment: .center) {
-            if frac > 0.001 { HStack(spacing: 0.0) {}.flex(frac).frame(height: 4.0).background(theme.accent, cornerRadius: 2.0) }
+            if frac > 0.001 { HStack(spacing: 0.0) {}.flex(frac).frame(height: 4.0).background(fillCol, cornerRadius: 2.0) }
             if frac < 0.999 { Spacer().flex(1.0 - frac) }
         }.frame(height: 4.0).background(theme.track, cornerRadius: 2.0).clipped(true)
         HStack(spacing: 0.0, alignment: .center) {
             if frac > 0.001 { Spacer().flex(frac) }
-            HStack(spacing: 0.0) {}
-                .frame(width: 18.0, height: 18.0)
-                .background(0xFFFF_FFFF, cornerRadius: 9.0)
-                .border(theme.cardBorder, width: 1.0)
-                .shadow(radius: 3.0)
+            HStack(spacing: 0.0) {}.frame(width: thumbSz, height: thumbSz).background(0xFFFF_FFFF, cornerRadius: thumbSz * 0.5).border(theme.cardBorder, width: 1.0).shadow(radius: 3.0)
             if frac < 0.999 { Spacer().flex(1.0 - frac) }
-        }.frame(height: 20.0)
+        }.frame(height: thumbSz + 2.0)
         if baseId != 0 {
             HStack(spacing: 0.0) {
                 for s in 0..11 {
                     let segVal: f32 = SliderMath.valueForPosition(x: s as f32, trackX: 0.0, trackWidth: 10.0, min: lo, max: hi, step: step)
-                    Button("", id: baseId +% (s as u32)) { value = segVal }.frame(height: 28.0).flex(1.0)
+                    Button("", id: baseId +% (s as u32), disabled: !styleEnv.isEnabled) { if canFire { value = segVal } }.frame(height: cs.height).flex(1.0)
                 }
-            }.frame(height: 28.0)
+            }.frame(height: cs.height)
         }
-    }.frame(height: 28.0)
+    }.frame(height: cs.height)
+    styleEnv.isEnabled ? v : v.opacity(0.5)
 }
 
 /// Apple inset-grouped `Section` container with header label, optional footer, and `10pt` radius.

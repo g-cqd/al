@@ -9,6 +9,7 @@ proven mod al.std.crypto.blake2b
 
 use al.std.crypto.constant_time
 use al.std.crypto.protocols
+use al.std.crypto.sha512
 
 /// RFC 7693 BLAKE2b cryptographic hash (1–64 byte digests) written in `al`.
 /// Uses SWAR nibble-packed `sigma` message schedule (zero table memory traffic).
@@ -159,6 +160,17 @@ pub struct Blake2b: CryptographicHash, Sendable {
         requires out.count >= 64
     } {
         Blake2b.hash(message, &out, digestLength: 64)
+    }
+
+    /// Buffer-free unkeyed RFC 7693 BLAKE2b-512 returning a 64-byte `Digest64` value struct (0 heap allocs!).
+    /// Wipes internal stack buffer via volatile `ConstantTime.wipe`.
+    pub static fun hash(_ data: Span<u8>) -> Digest64
+    spec { effects no_alloc, no_recursion } {
+        var out = Span<u8>(stack: 64)
+        Blake2b.hash(data, &out, digestLength: 64)
+        let d: Digest64 = Digest64.fromBytes(out)
+        ConstantTime.wipe(&out)
+        d
     }
 }
 

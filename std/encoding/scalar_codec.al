@@ -66,8 +66,8 @@ pub struct CodingSlice: Equatable, Sendable {
     /// Returns `true` iff this slice is valid and byte-equal to `literal` in `buf`.
     pub fun equals(_ buf: Span<u8>, _ literal: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion; requires buf.count <= 1_000_000_000 } {
-        if !self.ok || self.end < self.start || self.end > buf.count { return false }
-        Bytes.equals(buf, at: self.start, len: self.end -% self.start, literal)
+        guard self.ok, self.end >= self.start, self.end <= buf.count else { return false }
+        buf[self.start..self.end] == literal
     }
 }
 /// Zero-allocation scalar parser and exact shortest-round-trip decimal formatter shared by JSON, TOML, YAML, and Protobuf.
@@ -75,10 +75,11 @@ pub struct ScalarCodec: Sendable {
     /// Parses `true` or `false` from `buf[start..end)` (exact match).
     pub static fun parseBool(_ buf: Span<u8>, start: usize, end limit: usize) -> bool?
     spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000 } {
-        let n: usize = limit -% start
-        if n == 4 && Bytes.equals(buf, at: start, len: 4, b"true") { return true }
-        if n == 5 && Bytes.equals(buf, at: start, len: 5, b"false") { return false }
-        nil
+        switch buf[start..limit] {
+            case b"true" { true }
+            case b"false" { false }
+            default { nil }
+        }
     }
     private static fun digitForBase(_ c: u8, base: u64) -> i32 spec { effects no_alloc, no_recursion } {
         if c >= '0' && c <= '9' {
@@ -475,11 +476,11 @@ suite "std.encoding.scalar_codec — CodingError, CodingSlice & 0-ULP ScalarCode
         expect(Math.f32ToBits(f32v) == 0x15AE_43FD)
         var out = Span<u8>(stack: 32)
         let n1: usize = ScalarCodec.putF64(&out, at: 0, -125.25)
-        expect(n1 == 7 && Bytes.equals(out, at: 0, len: n1, b"-125.25"))
+        expect(n1 == 7 && out[0..n1] == b"-125.25")
         let n2: usize = ScalarCodec.putF64(&out, at: 0, Math.bitsToF64(0x4415_AF1D_78B5_8C40))
-        expect(n2 == 4 && Bytes.equals(out, at: 0, len: n2, b"1e20"))
+        expect(n2 == 4 && out[0..n2] == b"1e20")
         var tiny3 = Span<u8>(stack: 3)
-        expect(ScalarCodec.putF64(&tiny3, at: 0, 1.5) == 3 && Bytes.equals(tiny3, at: 0, len: 3, b"1.5"))
+        expect(ScalarCodec.putF64(&tiny3, at: 0, 1.5) == 3 && tiny3[0..3] == b"1.5")
         expect(ScalarCodec.putF64(&out, at: 0, Math.bitsToF64(0x7FF8_0000_0000_0000)) == out.count + 1)
     }
 

@@ -23,6 +23,7 @@ use al.std.ui.core.interaction
 use al.std.ui.core.paint
 use al.std.ui.core.theme
 use al.std.ui.dsl.dsl
+use al.std.ui.dsl.environment
 use al.std.ui.dsl.view
 
 /// Apple-native `Label(title, systemImage:)` — leading `16pt` SF Symbol slot + `6pt` gap + `13pt` label.
@@ -49,43 +50,50 @@ pub fun Label(
     }.frame(height: 20.0)
 }
 
-/// Apple-native sliding-pill `SegmentedControl` (`28pt` track, `2pt` inset, concentric elevated inner thumb).
+/// Apple-native sliding-pill `SegmentedControl` honoring `UIStyleEnv` (`ControlSize`, custom `tint`, Loom `.busy`).
 @discardableResult
 pub fun SegmentedControl(
     selection: inout u32,
     _ titles: Span<Str>,
     theme: UITheme = UITheme.dark(),
-    baseId: u32 = 0
+    baseId: u32 = 0,
+    styleEnv: UIStyleEnv = UIStyleEnv.defaults()
 ) -> View {
+    let cs: ControlSize = styleEnv.controlSize
     let n: usize = titles.count <= 8 ? titles.count : 8
-    let selFill: u32 = theme.isHighContrast ? theme.accent : theme.elevated
-    let selInk: u32 = theme.isHighContrast ? theme.accentText : theme.primaryText
-    HStack(spacing: 2.0, alignment: .center) {
+    let accentCol: u32 = styleEnv.effectiveTint(theme)
+    let selFill: u32 = (theme.isHighContrast || styleEnv.tint != 0) ? accentCol : theme.elevated
+    let selInk: u32 = (theme.isHighContrast || styleEnv.tint != 0) ? theme.accentText : theme.primaryText
+    let innerH: f32 = FloatMath.max(cs.height - 4.0, 14.0)
+    let innerR: f32 = FloatMath.max(cs.cornerRadius - 1.0, 3.0)
+    let canFire: bool = styleEnv.acceptsInput
+    let v: View = HStack(spacing: 2.0, alignment: .center) {
         for i in 0..n {
             let iu = i as u32
             let isSel: bool = selection == iu
             let segId: u32 = baseId != 0 ? (baseId +% iu) : 0
-            let btn: View = Button(titles[i], id: segId) { selection = iu }
-                .font(size: 13.0)
-                .frame(height: 24.0)
+            let btn: View = Button(titles[i], id: segId, disabled: !styleEnv.isEnabled) { if canFire { selection = iu } }
+                .font(size: cs.fontSize)
+                .frame(height: innerH)
                 .flex(1.0)
             if isSel {
                 _ = btn
                     .foregroundColor(selInk)
-                    .background(selFill, cornerRadius: 5.0)
+                    .background(selFill, cornerRadius: innerR)
                     .border(theme.isHighContrast ? theme.cardBorder : theme.rimLightTop, width: 0.75)
                     .shadow(radius: 2.0)
             } else {
                 _ = btn
                     .foregroundColor(theme.secondaryText)
-                    .interactiveBackground(base: 0x0000_0000, hover: theme.secondaryHover, press: theme.secondaryPress, cornerRadius: 5.0)
+                    .interactiveBackground(base: 0x0000_0000, hover: theme.secondaryHover, press: theme.secondaryPress, cornerRadius: innerR)
             }
         }
     }
         .padding(2.0)
-        .frame(height: 28.0)
-        .background(theme.secondary, cornerRadius: 7.0)
+        .frame(height: cs.height)
+        .background(theme.secondary, cornerRadius: cs.cornerRadius + 1.0)
         .border(theme.cardBorder, width: 1.0)
+    styleEnv.isEnabled ? v : v.opacity(0.5)
 }
 
 /// Apple System Settings inset-grouped `Form` container (`10pt` radius, `16pt` horizontal padding, hairline border).
@@ -129,50 +137,56 @@ pub fun LabeledContentInt(_ label: Str, value: i64, theme: UITheme = UITheme.dar
     }.frame(height: 28.0)
 }
 
-/// Apple macOS 26 `SearchField` (`28pt` height, `7pt` radius, magnifier glyph, trailing clear button, Escape-to-clear, focus ring).
+private fun applySearchFieldKey(_ buffer: TextBuffer, id: u32, focused: bool) {
+    if !focused { return }
+    let key: u64 = UISceneInput.takeKeyIfFocused(targetID: id)
+    if key == 0xFFFF_FFFF_FFFF_FFFF { return }
+    let code = (key & 0xFFFF_FFFF) as u32
+    if code == 53 { buffer.clear() }
+    else { _ = buffer.handleMacKey(keyCode: code, modifiers: (key >> 32) as u32) }
+}
+
+/// Apple macOS 26 `SearchField` honoring `UIStyleEnv` (`ControlSize`, custom `tint` focus ring, Loom `.busy` suppression).
 @discardableResult
 pub fun SearchField(
     _ placeholder: Str,
     _ buffer: TextBuffer,
     id: u32,
     clearId: u32 = 0,
-    theme: UITheme = UITheme.dark()
+    theme: UITheme = UITheme.dark(),
+    styleEnv: UIStyleEnv = UIStyleEnv.defaults()
 ) -> View {
-    let focused: bool = id != 0 && UISceneInput.activeFocusedID() == id
-    if focused {
-        let key: u64 = UISceneInput.takeKeyIfFocused(targetID: id)
-        if key != 0xFFFF_FFFF_FFFF_FFFF {
-            let code = (key & 0xFFFF_FFFF) as u32
-            if code == 53 { buffer.clear() }
-            else { _ = buffer.handleMacKey(keyCode: code, modifiers: (key >> 32) as u32) }
-        }
-    }
+    let cs: ControlSize = styleEnv.controlSize
+    let canEdit: bool = styleEnv.acceptsInput
+    let focused: bool = canEdit && id != 0 && UISceneInput.activeFocusedID() == id
+    applySearchFieldKey(buffer, id: id, focused: focused)
     let hasText: bool = buffer.length > 0
     var viewBuf = Span<u8>(stack: 260)
     let count: usize = buffer.renderBytes(&viewBuf, showCaret: focused)
-    let ring: u32 = focused ? theme.accent : theme.cardBorder
+    let ring: u32 = focused ? styleEnv.effectiveTint(theme) : theme.cardBorder
     let cid: u32 = clearId != 0 ? clearId : (id != 0 ? (id +% 1) : 0)
-    ZStack {
-        Button("", id: id) {}
-            .frame(height: 28.0)
-            .background(theme.elevated, cornerRadius: 7.0)
+    let v: View = ZStack {
+        Button("", id: id, disabled: !styleEnv.isEnabled) {}
+            .frame(height: cs.height)
+            .background(theme.elevated, cornerRadius: cs.cornerRadius + 1.0)
             .border(ring, width: focused ? 2.0 : 1.0)
         HStack(spacing: 6.0, alignment: .center) {
-            Text("Q").font(size: 11.0).foregroundColor(theme.mutedText)
+            Text("Q").font(size: FloatMath.max(cs.fontSize - 2.0, 9.0)).foregroundColor(theme.mutedText)
             if hasText || focused {
-                TextBytes(viewBuf, count: count).font(size: 13.0).foregroundColor(theme.primaryText).flex(1.0)
+                TextBytes(viewBuf, count: count).font(size: cs.fontSize).foregroundColor(theme.primaryText).flex(1.0)
             } else {
-                Text(placeholder).font(size: 13.0).foregroundColor(theme.mutedText).flex(1.0)
+                Text(placeholder).font(size: cs.fontSize).foregroundColor(theme.mutedText).flex(1.0)
             }
             if hasText {
-                Button("x", id: cid) { buffer.clear() }
+                Button("x", id: cid, disabled: !styleEnv.isEnabled) { if canEdit { buffer.clear() } }
                     .font(size: 10.0)
                     .frame(width: 16.0, height: 16.0)
                     .foregroundColor(theme.primaryText)
                     .background(theme.track, cornerRadius: 8.0)
             }
         }.padding(horizontal: 8.0, vertical: 0.0)
-    }.frame(height: 28.0).clipped(true)
+    }.frame(height: cs.height).clipped(true)
+    styleEnv.isEnabled ? v : v.opacity(0.5)
 }
 
 /// GPU-clipped vertical scroll viewport with automatic wheel routing and macOS overlay scrollbar thumb.

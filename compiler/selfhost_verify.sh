@@ -159,8 +159,8 @@ echo "PASS: Wheeler Diverse Double-Compiling (DDC) parity verified (Stage-2.o ==
 
 echo ""
 echo "=== [al Cross-Target Codegen via libLLVM.dylib (x86_64/AVX2 ELF + wasm32/SIMD128)] ==="
-"$AL_2" build --emit=obj -O3 --target x86_64 -o "$TMP/blake_x64.o" std/crypto/blake2b.al
-"$AL_2" build --emit=obj -O3 --target wasm32 -o "$TMP/blake_wasm.o" std/crypto/blake2b.al
+"$AL_2" build --emit=obj --auto -O3 --target x86_64 -o "$TMP/blake_x64.o" std/crypto/blake2b.al
+"$AL_2" build --emit=obj --auto -O3 --target wasm32 -o "$TMP/blake_wasm.o" std/crypto/blake2b.al
 file "$TMP/blake_x64.o" "$TMP/blake_wasm.o"
 
 JOBS="${AL_SELFHOST_JOBS:-6}"

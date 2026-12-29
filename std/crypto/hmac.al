@@ -76,6 +76,22 @@ pub struct HMACSHA256: CryptographicDigest, Sendable {
         ConstantTime.wipe(&outerBuffer)
     }
 
+    /// Buffer-free FIPS 198-1 HMAC-SHA256 returning a 32-byte `Digest32` value struct (0 heap allocs!).
+    /// Wipes internal stack tag buffer via volatile `ConstantTime.wipe`.
+    ///
+    /// @req(FIPS-198-1)
+    pub static fun mac(_ key: Span<u8>, _ msg: Span<u8>) -> Digest32
+    spec {
+        effects no_alloc, no_recursion
+        requires key.count <= 1_000_000_000 && msg.count <= 448
+    } {
+        var out = Span<u8>(stack: 32)
+        HMACSHA256.mac(key, msg, &out)
+        let d: Digest32 = Digest32.fromBytes(out)
+        ConstantTime.wipe(&out)
+        d
+    }
+
     /// Constant-time HMAC-SHA256 tag verification (`ConstantTime.equalBytes`).
     ///
     /// @req(FIPS-198-1)

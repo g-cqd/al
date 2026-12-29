@@ -2476,6 +2476,32 @@ else
 fi
 }
 
+run_test_77() {
+    local TMP="$BASE_TMP/t_77"
+    local RES_FILE="$BASE_TMP/res_77.txt"
+    mkdir -p "$TMP"
+# 77. Wave 79 Permanent Gate (`t1049`): 48 accent x theme `A11yAuditor` 0-violation guarantee & chained struct-return
+#     calls (`t_w79_chained_call_and_accent_a11y` 2/2), buffer-free `Base64`/`Hex`, `SSECodec.writeEvent` & RFC 4648
+#     pad-bit hardened `HTTPAuth` (`t_bsota56_encoding_http_ergonomics` 4/4), macOS 26 `28pt` `TextField` + `isSecure`
+#     + `Popover` (`t_bsota57_apple_text_overlays` 3/3), modernized TOML/YAML/KDL/`ConfigCodec`
+#     (`t_bsota56_config_codecs` 3/3), and `Struct? == nil / != nil` multi-word OR fix (`std/collections/iter.al` 2/2)!
+local o_ca="" o_eh="" o_to="" o_cc="" o_it=""
+if o_ca="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w79_chained_call_and_accent_a11y.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_ca" \
+    && o_eh="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_encoding_http_ergonomics.al 2>&1)" \
+    && grep -q '^al test: 4/4$' <<< "$o_eh" \
+    && o_to="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_apple_text_overlays.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_to" \
+    && o_cc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_config_codecs.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_cc" \
+    && o_it="$(cd "$ROOT" && "$AL_BIN" test --auto std/collections/iter.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_it"; then
+    ok "77. Wave 79 gate (48 accent A11y + chained calls 2/2, Base64/Hex/SSE/HTTPAuth 4/4, TextField/isSecure/Popover 3/3, config codecs 3/3, iter Struct? nil-cmp 2/2) passes"
+else
+    fail "77. Wave 79 gate failed: ca=$o_ca eh=$o_eh to=$o_to cc=$o_cc it=$o_it"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2560,7 +2586,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2604,7 +2630,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 76); do
+for tid in $(seq 1 77); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2622,4 +2648,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 76 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 77 ]]
