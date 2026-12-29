@@ -11,13 +11,44 @@
 /// ```
 proven mod al.std.ui.core.paint
 
+use al.std.core.protocols
 use al.std.graphics.render.render
 use al.std.math.float_math
 use al.std.math.geometry
+use al.std.text.string
+use al.std.text.text_stream
 use al.std.ui.core.arena
 use al.std.ui.core.engine
 use al.std.ui.core.interaction
 use al.std.ui.core.text_render
+
+/// Structured paint pass telemetry returned by `UISceneEngine.paintWithStats` (`no_alloc`, `TextOutputStreamable`).
+pub struct PaintStats: Equatable, TextOutputStreamable, Sendable {
+    /// Total UI scene nodes inspected in this paint pass.
+    pub let nodeCount: u32
+    /// Number of visible surfaces / scrollbars drawn.
+    pub let drawnSurfaces: u32
+    /// Total GPU `DisplayList` commands emitted.
+    pub let commandCount: u32
+
+    /// `TextOutputStreamable`: streams `"PaintStats(nodes=<n>, drawn=<d>, commands=<c>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"PaintStats(nodes=")
+            && TextStreamFmt.writeU64(to: &out, self.nodeCount as u64)
+            && TextStreamFmt.writeText(to: &out, b", drawn=")
+            && TextStreamFmt.writeU64(to: &out, self.drawnSurfaces as u64)
+            && TextStreamFmt.writeText(to: &out, b", commands=")
+            && TextStreamFmt.writeU64(to: &out, self.commandCount as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this paint telemetry snapshot into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
+}
 
 /// Clip-aware Z-order hit-tester and `DisplayList` emitter for `UIScene`.
 pub struct UISceneEngine: Sendable {
@@ -263,6 +294,12 @@ pub struct UISceneEngine: Sendable {
             }
         }
         drawn
+    }
+
+    /// Paints `scene` into `dl` and returns a structured `PaintStats` telemetry snapshot.
+    pub static fun paintWithStats(_ scene: UIScene, _ dl: DisplayList, size: Size) -> PaintStats {
+        let drawn: u32 = UISceneEngine.paint(scene, dl, size: size)
+        PaintStats(nodeCount: scene.nodeCount(), drawnSurfaces: drawn, commandCount: dl.count)
     }
 }
 

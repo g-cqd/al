@@ -327,7 +327,7 @@ pub struct Api {
             }
             return Api.getPost(ctx, id: id, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out)
         }
-        if slash < pathLen && info[0] == (HTTPMethod.post as u64) && AppBytes.equals(rx, off: pathOff +% slash, len: pathLen - slash, b"/like") {
+        if slash < pathLen, info[0] == (HTTPMethod.post as u64), rx[(pathOff +% slash)..(pathOff +% pathLen)] == b"/like" {
             let ar: AuthResult = Api.authenticate(rx, headers, headerCount: info[7] as usize, secret, &jwtWork, &nameBuf)
             if ar.code != 0 {
                 return Api.authFailure(ar.code, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out)
@@ -388,11 +388,12 @@ pub struct Api {
             }
         }
         let isGet: bool = info[0] == (HTTPMethod.get as u64)
-        if isGet && AppBytes.equals(rx, off: pathOff, len: pathLen, b"/feed") {
-            return Api.feed(ctx, version: version, keepAlive: keepAlive, date29, &tx, at: start)
-        }
-        if isGet && AppBytes.equals(rx, off: pathOff, len: pathLen, b"/health") {
-            return Api.health(ctx, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out)
+        if isGet {
+            switch rx[pathOff..(pathOff +% pathLen)] {
+                case b"/feed" { return Api.feed(ctx, version: version, keepAlive: keepAlive, date29, &tx, at: start) }
+                case b"/health" { return Api.health(ctx, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out) }
+                default {}
+            }
         }
         if !AppBytes.hasPrefix(rx, off: pathOff, len: pathLen, b"/posts") {
             return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 404, b"not found", date29, &out)

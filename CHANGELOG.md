@@ -4,6 +4,18 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.98.0] — Wave 98: Zero `Bytes.equals` Across All 579 `std/` Modules, `TextOutputStream` Encoding/UI Core, 5-Target Pre-1.0 Ecosystem Sweep & Wave 97 Gate #95 (`64d8a71a`)
+
+- **Zero `Bytes.equals` Call Sites Across All 579 `std/` Modules:**
+  - Eliminated all final `22 -> 0` `Bytes.equals` call sites across `std/encoding/{toml,view,pointer}.al`, `std/encoding/json/{rpc,writer,codable,builder,patch}.al`, and `std/http/auth.al` using native zero-alloc `Span<u8> ==` (`0` call sites outside `std/core/bytes.al`, `4/4` protocol & differential oracles PASS).
+- **`TextOutputStream` Encoding & UI Core (`BSOTA-56` / `BSOTA-57` — `t_bsota56_encoding_leb_query_stream` `3/3`, `t_bsota57_ui_core_stream` `3/3`):**
+  - Conformed `LEB128Value`, `PlistEntry`/`PlistSummary` (+ `Plist.{writeXml,writeOpenStep}`), and `QueryResult` to `TextOutputStreamable`.
+  - Conformed `ProposedSize`, `UIEvent`, `SurfaceMetrics`/linear `SoftwareSurface` (non-consuming borrow), and `VisibleRange` to `TextOutputStreamable` (`0` leaks).
+- **Pre-1.0 5-Target Real-World Ecosystem Sweep & Wave 97 Gate #95 (`95/95`):**
+  - Verified `5/5` real-world targets `100%` GREEN on `al 0.97.0+w97` (`Keystone 2.0` `40/40` `0` leaks `A11yAuditor 0` signed `.app`, `AemiWire` `5/5` TLA+ `3/3` Z3 `43/43` Swift 3-slice XCFramework, `Sudoku` `6/6` `30,993 B` WASM, `Taquin` `2/2` `37,370 B` WASM, `Benchmarks/twelve-dollar/` `7/7` zero-flag tests & `42/42` SPEC PASS), added Wave 97 Gate #95 (`95/95`), and synced `CHANGELOG.md` & `docs-site/content/reference/` for `v0.97.0`.
+
+---
+
 ## [0.97.0] — Wave 97: SplitMix64 `some P` 12-Bit Tag Collision Fix, `al doctor --json` `std_ok` & `al init/new --list`, 100% Per-File `std/` Doc Sharding (`-42%` Gate Time), `TextOutputStream` HTTP/Font & Wave 96 Gate #94 (`e9497a36`)
 
 - **Compiler Fix — `some P` 12-Bit Specialization Tag Collision (`symbols_proto.al`, `llvm_proto.al`, `llvm_bin.al`, `t_w97_multi_protocol_static_stream` `3/3`):**

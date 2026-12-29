@@ -5,7 +5,7 @@
 [![Docs](https://github.com/g-cqd/al/actions/workflows/docs.yml/badge.svg)](https://g-cqd.github.io/al/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A self-hosted systems language with compile-time contract proofs, value ownership, explicit SIMD, and native codegen for ARM64, x86-64, x86, RISC-V, WebAssembly, and Metal.
+A self-hosted systems language (**`al 0.98.0+w98` · Pre-1.0 RC**, 20 hard keywords) with compile-time contract proofs, value ownership, explicit SIMD, Apple-native GPU Metal UI, and native codegen for ARM64, x86-64, x86, RISC-V, WebAssembly, and Metal.
 
 [Get Started](https://g-cqd.github.io/al/book/01-get-started/) · [Playground](https://g-cqd.github.io/al/playground/) · [Stdlib API](https://g-cqd.github.io/al/api/) · [Benchmarks](docs/BENCHMARKS.md)
 
@@ -51,15 +51,19 @@ Requires a C11 compiler (`cc` or `clang`), `gzip`, and LLVM (`llvm@23` on macOS;
 git clone https://github.com/g-cqd/al.git && cd al
 bash install.sh             # Bootstraps from C11 seed into ~/.local (or PREFIX=/path)
 
-al new myapp && cd myapp
+al doctor --json            # Verify toolchain, stdlib, libLLVM, linker & al.toml [link]
+al version --json           # Print machine-readable version, OS & arch
+al init --list              # Show 5 verified templates: --bin, --lib, --ui, --cli, --wasm
+al init myapp && cd myapp   # Or: al init myapp --lib | --ui | --cli | --wasm
 al verify && al test && al build --release
 ```
 
-Try a one-liner or single file without a project:
+Try a one-liner, format/lint, or link native C/OS libraries declaratively via `al.toml` (`[link]`, `[link.macos]`, `[link.linux]`) or CLI flags:
 
 ```sh
 al -e 'IO.println("6 * 7 = \(6 * 7)")'
 al format -i app.al && al lint app.al
+al build --auto -L /opt/homebrew/lib -l z -framework CoreFoundation app.al
 al import-c header.h -o bindings.al
 ```
 
@@ -67,17 +71,18 @@ al import-c header.h -o bindings.al
 
 ## Highlights
 
-- **Compile-time safety without GC:** Value ownership, linear types, open-world borrowed `&any P` / `inout any P` + `Box<any P>` + `sealed protocol` (CT-6 existential ban), SAT/RUP `spec` + `spec { equiv(scalar) }` + `Faial`/`WarpDRF` GPU proofs, machine-code constant-time certification (`al cert-ct`), and 352-byte FIPS-SHA256 `SafetyManifest` (`--embed-manifest`).
-- **Predictable memory & live seams:** Three buffer primitives (`Span<T>`, `OutputSpan<T>`, stack-first `Array<T>`), unified `std/io/stream.al` (`ByteReader`/`ByteWriter`), and first-class `seam mod` + `@seamState` / `@migrate(V1 -> V2)` (`al dev --hot`, 0-cycle `--freeze` release collapse, opt-in `--keep-seams` & signed `al ctl swap` DSU).
-- **Portable performance:** First-class 128-bit/256-bit SIMD (`Simd2/4/8/16`), official ARM SME (`@target(sme)`), `--fast` native compiles, LLVM `-O3`/ThinLTO, and ISO C11 emission (`al emit-c`).
-- **Batteries-included `std/`:** Verified (`proven mod`) modules covering slice-first `Span<u8>` encodings & text, constant-time cryptography (including FIPS 204/203 post-quantum), HTTP/QUIC/TLS, JSON/Protobuf/TOML/YAML, OS sandboxing, actors, ML inference, and graphics.
+- **Compile-time safety without GC:** Value ownership, linear types, static `some P` + borrowed `&any P` / `inout any P` + `Box<any P>` + `sealed protocol` (CT-6 existential ban), SAT/RUP `spec` + `spec { equiv(scalar) }` + `Faial`/`WarpDRF` GPU proofs, machine-code constant-time certification (`al cert-ct`), and 352-byte FIPS-SHA256 `SafetyManifest` (`--embed-manifest`).
+- **Scratch-free `TextOutputStream` stdlib & live seams:** Three buffer primitives (`Span<T>`, `OutputSpan<T>`, stack-first `Array<T>`), protocol-first zero-alloc `ByteReader`/`ByteWriter` (`Stream.copyAll`) + `TextOutputStream`/`TextOutputStreamable` across core, math, crypto, encoding, HTTP/QUIC/TLS, data, ML, vector SVG, and testing, plus `seam mod` + `@seamState` / `@migrate(V1 -> V2)` (`al dev --hot`, 0-cycle `--freeze` release collapse, opt-in `--keep-seams` & signed `al ctl swap` DSU).
+- **Apple-native GPU Metal UI (`BSOTA-57`):** `.system` Light/Dark appearance, live `NSColor.controlAccentColor` WCAG 2.2 AA/AAA + APCA W3 auto-boosting, exact macOS 26 `13 pt` `ControlSize` & `UIStyleEnv` (`.controlSize`, `.buttonStyle`, `.toggleStyle`, `.busy`), 120 Hz Metal `CraftKit` primitives, and `0`-violation `A11yAuditor` / VoiceOver integration.
+- **Portable performance:** First-class 128-bit/256-bit SIMD (`Simd2/4/8/16`), official ARM SME (`@target(sme)`), `--fast` native compiles, LLVM `-O3`/ThinLTO, declarative `al.toml` `[link]`/`[link.macos]`/`[link.linux]` native linking, and ISO C11 emission (`al emit-c`).
 - **Cross-platform & Component Model targets:** ARM64 (macOS, iOS, Linux, SME), x86-64 (AVX2/AVX-512/Zen 4/5), x86, RISC-V (`RV64GC` + `RVV 1.0`), WebAssembly Component Model (`@export("wit")`, `import wit`, `al bundle --wasm`), Metal AIR, and `ci-plan/v1` DAG CI (`docs/ci/dag-ci.yml`).
 
 ---
 
-## Benchmarks
+## Compiler Status & Benchmarks
 
-`al` matches or beats C, C++, Rust, Zig, Swift, and Blood on systems workloads while keeping `spec` proofs active (Apple M2 Pro, `al 0.52.0` @ `4345beae`): **3.05 GiB/s** hardware AES-128-GCM, **2.36 GiB/s** ChaCha20, **2.14 GiB/s** SHA-256, **3.57 GB/s** SIMD JSON scanning, **330 ns** ML-KEM-16 NTT, **95 ms** full 281-file compiler `al verify` (`466` RUP proofs), and **0.22 ms** zero-LLVM `--fast --target wasm32` builds.
+- **Pre-1.0 RC Compiler (`al 0.98.0+w98`, Apple Silicon M2 Pro):** **`313`** self-hosted compiler files, **`731`** RUP-certified proofs, **`345/345` (`100.0%`)** direct-test coverage (`12/12` P0 structural files, `0` lint violations), **`~153 ms`** full `al check`, **`~161 ms`** full `al verify`, and **`~2.7 ms`** warm Merkle seal.
+- **Systems Microbenchmarks (Apple M2 Pro, `al 0.52.0` @ `4345beae`, `spec` proofs active):** **3.05 GiB/s** hardware AES-128-GCM, **2.36 GiB/s** ChaCha20, **2.14 GiB/s** SHA-256, **3.57 GB/s** SIMD JSON scanning, **330 ns** ML-KEM-16 NTT, and **0.22 ms** zero-LLVM `--fast --target wasm32` builds.
 
 See full live tables, hardware energy telemetry, and reproduction commands in [**`docs/BENCHMARKS.md`**](docs/BENCHMARKS.md) and [`Benchmarks/`](Benchmarks/).
 

@@ -1,7 +1,6 @@
 /// HS256 JWT verification backed by `al.std.http.auth.HTTPAuth` and `al.std.encoding.json.json` (`proven`).
 proven mod src.app.jwt
 
-use al.std.core.bytes
 use al.std.core.tape
 use al.std.encoding.json.json
 use al.std.encoding.json.json_string
@@ -40,7 +39,7 @@ pub struct Jwt {
         let algStart = TapeSlot.low(tape[algNode]) as usize
         let algLen = TapeSlot.length(tape[algNode]) as usize
         let algDec: usize = JSONString.unescape(hdrBuf, start: algStart, end: algStart +% algLen, &scratch)
-        algDec <= scratch.count && Bytes.equals(scratch, at: 0, len: algDec, b"HS256")
+        algDec <= scratch.count && scratch[0..algDec] == b"HS256"
     }
 
     private static fun verifyTimeClaims(_ payBuf: Span<u8>, _ tape: Span<u64>) -> bool

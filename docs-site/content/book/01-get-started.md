@@ -1,13 +1,13 @@
 ---
 title: "Get Started"
-summary: "Bootstrap the al compiler from its C11 seed, build and verify your first VeriGate gateway module, and run tests natively."
+summary: "Bootstrap the al compiler from its C11 seed, scaffold projects with al init templates, verify your first VeriGate gateway module, and run tests natively."
 order: 1
 part: "Getting Started"
 ---
 
 Welcome to **The `al` Book**. Across all ten chapters, you will build **`VeriGate`** — a zero-trust, formally verified packet and telemetry gateway — starting from a single packet header check and finishing with SIMD header folding, constant-time authentication tags, actor-isolated rate limiters, and deterministic property-based tests.
 
-`al` is a compiled, self-hosted systems programming language that combines Swift-like readability, zero-cost LLVM native code generation, linear ownership without a garbage collector, and built-in formal verification (`al verify`).
+`al` is a compiled, self-hosted systems programming language (20 hard keywords) that combines Swift-like readability, zero-cost LLVM native code generation, linear ownership without a garbage collector, and built-in formal verification (`al verify`).
 
 ## Prerequisites
 
@@ -16,18 +16,32 @@ Bootstrapping `al` requires **zero Swift and zero external build plugins** — o
 - **macOS (Apple Silicon / ARM64):** Xcode Command Line Tools (`clang`) + Homebrew `llvm@23` (`brew install llvm`)
 - **Linux (Ubuntu 24.04 x86-64):** `clang`, `llvm-18-dev`, `lld-18`
 
-## Build the Compiler
+## Build & Verify Your Toolchain
 
-Bootstrap the 100% `al` Stage-2 compiler directly from the verified ANSI C11 seed (`seed/al_seed.c.gz`):
+Bootstrap the 100% `al` Stage-2 compiler directly from the verified ANSI C11 seed (`seed/al_seed.c.gz`) or install into `~/.local`:
 
 ```sh
 git clone https://github.com/g-cqd/al.git
 cd al
 bash seed/bootstrap.sh build/al
-./build/al --version
+./build/al version --json
+./build/al doctor --json
 ```
 
-The bootstrap compiles `seed/al_seed.c.gz` into a Stage-1 compiler, rebuilds the `al` compiler from `compiler/` into Stage-2 (`build/al`), and verifies fixed-point stability. To run the 3-compiler Wheeler Diverse Double-Compiling verification (`Apple Clang == LLVM Clang == GCC == Stage-2`), run `bash seed/verify_ddc.sh`.
+The bootstrap compiles `seed/al_seed.c.gz` into a Stage-1 compiler, rebuilds the `al` compiler from `compiler/` into Stage-2 (`build/al`), and verifies fixed-point stability. `al doctor --json` checks the stdlib root, `libLLVM`, native linker, platform SDK, and any active `al.toml` `[link]` settings. To run the 3-compiler Wheeler Diverse Double-Compiling verification (`Apple Clang == LLVM Clang == GCC == Stage-2`), run `bash seed/verify_ddc.sh`.
+
+## Scaffold a Project with `al init`
+
+`al` ships 5 verified starter templates out of the box (`--bin`, `--lib`, `--ui`, `--cli`, and `--wasm`):
+
+```sh
+al init --list                 # Inspect all 5 built-in starter templates
+al init my-app                 # Verified binary entry point (--bin default)
+al init my-lib --lib           # Verified library module with RUP-proven spec
+al init my-ui --ui             # Apple-native .system GPU Metal UI app
+al init my-cli --cli           # Zero-dependency CLI tool with CommandHelp
+al init my-wasm --wasm         # Zero-alloc WebAssembly32 module (--target wasm32)
+```
 
 ## Your First `VeriGate` Program
 
@@ -128,11 +142,11 @@ al repl
 
 ## Project Layout
 
-Create a package with `al pkg init verigate`:
+Create a package with `al init verigate` (or choose `--lib`, `--ui`, `--cli`, or `--wasm`):
 
 ```text
 verigate/
-  al.toml           # package manifest, dependencies, and [capabilities] / ffi_symbols
+  al.toml           # package manifest, [capabilities], and [link] / [link.macos] / [link.linux]
   src/
     main.al         # executable entry point (`pub fun main() -> i32`)
   tests/

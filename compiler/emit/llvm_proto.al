@@ -228,7 +228,7 @@ pub struct LlvmProto {
         var cand = Span<u32>(stack: 8)
         for id in 1..maxN {
             let k: u32 = AstArena.nodeKind(ast, id as u32)
-            if k == 0 || n >= 48 { break }
+            if k == 0 || n *% 8 +% 8 > outTuples.count { break }
             if k != AstKind.call { continue }
             let callee: u32 = AstArena.nodeA(ast, id as u32)
             if callee == 0 || SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, callee)) != fnH { continue }
@@ -243,8 +243,8 @@ pub struct LlvmProto {
         var n: usize = countIn
         var cand = Span<u32>(stack: 8)
         for z in 0..8 { cand[z] = 0xFFFF_FFFF }
-        let lim0: usize = k0 <= 8 ? k0 : 8
-        let lim1: usize = k1 <= 8 ? k1 : 8
+        let lim0: usize = k0 <= 64 ? k0 : 64
+        let lim1: usize = k1 <= 16 ? k1 : 16
         for i in 0..lim0 { for j in 0..lim1 { cand[0] = c0[i]
             cand[1] = c1[j]
             cand[4] = 0xFFFF_FFFF
@@ -258,8 +258,8 @@ pub struct LlvmProto {
     /// Appends cross-module conformer tuples from shared `syms` for `1..2` `some Proto` params (incl. bounded generic structs, `t1023`).
     pub static fun seedCrossModuleOpaqueTuples(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, pOff: usize, _ opqs: Span<u32>, nOpq: usize, _ bst: Span<u32>, tuples: inout Span<u32>, countIn: usize) -> usize {
         if nOpq == 0 || nOpq > 2 { return countIn }
-        var c0 = Span<u32>(stack: 16)
-        var g0 = Span<u32>(stack: 4)
+        var c0 = Span<u32>(stack: 64)
+        var g0 = Span<u32>(stack: 8)
         let p0Tok: u32 = AstArena.nodeToken(ast, AstArena.nodeA(ast, extra[pOff +% (opqs[0] as usize)]))
         let k0: usize = SemaProto.collectCrossModuleConformers(src, tokens, syms, symCount: bst[25], protoToken: p0Tok, wantGeneric: false, &c0, countIn: 0)
         let kg0: usize = SemaProto.collectCrossModuleConformers(src, tokens, syms, symCount: bst[25], protoToken: p0Tok, wantGeneric: true, &g0, countIn: 0)

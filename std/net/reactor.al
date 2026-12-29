@@ -9,6 +9,8 @@ use al.std.core.endian
 use al.std.core.ops
 use al.std.core.protocols
 use al.std.net.posix
+use al.std.text.string
+use al.std.text.text_stream
 
 @target(darwin)
 extern "C" {
@@ -47,6 +49,67 @@ pub enum ReactorError: Error, Sendable {
             case .socketFailed { "socket failed" } case .bindFailed { "bind failed" }
             case .listenFailed { "listen failed" } case .connectFailed { "connect failed" }
         }
+    }
+
+    /// Streams the human-readable error message directly into `stream` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let msg: Span<u8> = switch self {
+            case .kqueueFailed { b"kqueue failed" } case .keventFailed { b"kevent failed" }
+            case .socketFailed { b"socket failed" } case .bindFailed { b"bind failed" }
+            case .listenFailed { b"listen failed" } case .connectFailed { b"connect failed" }
+        }
+        TextStreamFmt.writeText(to: &stream, msg)
+    }
+
+    /// Formats this error into an inline SSO `String` (`<= 14 B`, `0` heap allocs!).
+    pub fun toString() -> String {
+        var s = String()
+        _ = self.write(to: &s)
+        s
+    }
+}
+
+/// Decoded cross-platform kqueue event record (`Equatable`, `TextOutputStreamable`, `Sendable`, zero raw pointers).
+pub struct ReactorEvent: Equatable, TextOutputStreamable, Sendable {
+    pub let fileDescriptor: i32
+    pub let filter: u16
+    pub let flags: u16
+    pub let data: i64
+    pub let userData: u64
+
+    /// `true` iff this event is an `EVFILT_READ` notification.
+    pub var isRead: bool { self.filter == Reactor.eventFilterRead }
+    /// `true` iff this event is an `EVFILT_WRITE` notification.
+    pub var isWrite: bool { self.filter == Reactor.eventFilterWrite }
+    /// `true` iff the peer signaled `EV_EOF`.
+    pub var isEOF: bool { (self.flags & Reactor.eventEOF) != 0 }
+
+    private static fun filterName(_ filter: u16) -> Span<u8> spec { effects no_alloc, no_recursion } {
+        if filter == Reactor.eventFilterRead { return b"READ" }
+        filter == Reactor.eventFilterWrite ? b"WRITE" : b"OTHER"
+    }
+
+    /// `TextOutputStreamable`: writes `"ReactorEvent(fd=<fd>, filter=<READ|WRITE|OTHER>, flags=0x<hex>, data=<d>)"` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let okHead: bool = TextStreamFmt.writeText(to: &stream, b"ReactorEvent(fd=")
+            && TextStreamFmt.writeI64(to: &stream, self.fileDescriptor as i64)
+            && TextStreamFmt.writeText(to: &stream, b", filter=")
+            && TextStreamFmt.writeText(to: &stream, ReactorEvent.filterName(self.filter))
+        if !okHead { return false }
+        TextStreamFmt.writeText(to: &stream, b", flags=0x")
+            && TextStreamFmt.writeHex(to: &stream, self.flags as u64)
+            && TextStreamFmt.writeText(to: &stream, b", data=")
+            && TextStreamFmt.writeI64(to: &stream, self.data)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats this event summary into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
     }
 }
 
@@ -162,6 +225,21 @@ pub struct Reactor: Sendable {
         requires index <= 4096 && (index *% 32) +% 32 <= events.count
     } {
         Reactor.readU64(events, at: (index *% 32) +% 24)
+    }
+
+    /// Decodes one 32-byte `struct kevent` entry into a `TextOutputStreamable` `ReactorEvent` (`no_alloc`).
+    pub static fun decodeEvent(_ events: Span<u8>, index: usize) -> ReactorEvent
+    spec {
+        effects no_alloc, no_recursion
+        requires index <= 4096 && (index *% 32) +% 32 <= events.count
+    } {
+        ReactorEvent(
+            fileDescriptor: Reactor.eventFileDescriptor(events, index: index),
+            filter: Reactor.eventFilter(events, index: index),
+            flags: Reactor.eventFlags(events, index: index),
+            data: Reactor.eventData(events, index: index),
+            userData: Reactor.eventUserData(events, index: index)
+        )
     }
 
     /// Applies `TCP_NODELAY` and `SO_NOSIGPIPE` to `fileDescriptor`.

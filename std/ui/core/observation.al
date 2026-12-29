@@ -13,10 +13,13 @@
 proven mod al.std.ui.core.observation
 
 use al.std.core.ops
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
 use al.std.ui.core.layout_cache
 
 /// Zero-allocation per-model observation registrar for `@derive(Observable)` structs (`proven`).
-pub struct ObservationRegistrar: Sendable {
+pub struct ObservationRegistrar: Equatable, TextOutputStreamable, Sendable {
     var trackedMask: u64
     var dirtyMask: u64
     var pendingWillSetMask: u64
@@ -110,6 +113,24 @@ pub struct ObservationRegistrar: Sendable {
         effects no_alloc, no_recursion
         ensures result == self.version
     } { self.version }
+
+    /// `TextOutputStreamable`: streams `"ObservationRegistrar(version=<v>, dirty=0x<hex>, tracked=0x<hex>, active=<b?>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"ObservationRegistrar(version=")
+            && TextStreamFmt.writeU64(to: &out, self.version)
+            && TextStreamFmt.writeText(to: &out, b", dirty=0x")
+            && TextStreamFmt.writeHex(to: &out, self.dirtyMask)
+            && TextStreamFmt.writeText(to: &out, b", tracked=0x")
+            && TextStreamFmt.writeHex(to: &out, self.trackedMask)
+            && TextStreamFmt.writeText(to: &out, self.trackingActive ? b", active=true)" : b", active=false)")
+    }
+
+    /// Formats this registrar's diagnostic state into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 96)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Bridges `@derive(Observable)` property bitmasks directly into `DirtyLayoutCache` (`proven`, `no_alloc`).

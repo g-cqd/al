@@ -179,11 +179,11 @@ pub struct LlvmBinEmit {
         var opqs = Span<u32>(stack: 4)
         let nOpq: usize = SemaProto.collectOpaqueParamIndices(ast, extra, pOffset: pOff, pCount: extra[metaOff +% 1] as usize, &opqs)
         if bst.count < 273 || nOpq == 0 || pOff +% (opqs[0] as usize) >= extra.count { return }
-        var tuples = Span<u32>(stack: 384)
+        var tuples = Span<u32>(stack: 1024)
         let tCnt: usize = LlvmBinEmit.collectOpaqueTuples(src, tokens, ast, extra, syms, functionNode: functionNode, pOff: pOff, opqs, nOpq: nOpq, bst, &tuples)
         var saved = Span<u32>(stack: 22)
         for k in 0..22 { saved[k] = bst[252 +% k] }
-        var seenTags = Span<u32>(stack: 64)
+        var seenTags = Span<u32>(stack: 128)
         var sCnt: usize = 0
         for ti in 0..tCnt {
             if LlvmBinEmit.setupOpaqueTupleBst(src, tokens, syms, opqs, tuples[(ti *% 8)..(ti *% 8 +% 8)], nOpq: nOpq, &bst) && LlvmProto.recordUniqueSpecTag(tag: bst[254], &seenTags, &sCnt) {

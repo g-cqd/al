@@ -1,15 +1,15 @@
 ---
 title: "Packages, Testing, Profiling & Executable Docs"
-summary: "Manifest capability sandboxing in al.toml, deterministic seeded PBT, proof-to-silicon profiling, post-link binary auditing, and synced executable docs for VeriGate."
+summary: "Project templates, manifest capability sandboxing and declarative [link] in al.toml, deterministic seeded PBT, proof-to-silicon profiling, post-link binary auditing, and synced executable docs for VeriGate."
 order: 14
 part: "Tooling & Production"
 ---
 
-Every tool needed to build, verify, sandbox, profile, benchmark, package, and document `VeriGate` ships inside the single relocatable `al` binary.
+Every tool needed to scaffold, build, link, verify, sandbox, profile, benchmark, package, and document `VeriGate` ships inside the single relocatable `al` binary.
 
-## Packages, Style Config & Capability Sandboxing (`al.toml`)
+## Project Templates, Capabilities & Declarative Native Linking (`al.toml`)
 
-Scaffold a new project with `al new verigate` (or `al init` in an existing directory) and configure `[package]`, `[capabilities]`, `[format]`, and `[lint]` in one unified `al.toml`:
+Scaffold a verified starter project with `al init` (`--bin`, `--lib`, `--ui`, `--cli`, `--wasm`; inspect with `al init --list`) and configure `[package]`, `[capabilities]`, `[link]` / `[link.macos]` / `[link.linux]`, `[format]`, and `[lint]` in one unified `al.toml`:
 
 ```toml
 [package]
@@ -22,6 +22,16 @@ entry = "src/main.al"
 allow = ["io.net", "io.stdio"]
 ffi_symbols = ["_write"]
 
+[link]
+libs = ["z"]
+lib_dirs = ["/opt/homebrew/lib"]
+
+[link.macos]
+frameworks = ["CoreFoundation", "Security"]
+
+[link.linux]
+libs = ["dl"]
+
 [format]
 indent_width = 4
 line_length = 120
@@ -30,14 +40,20 @@ line_length = 120
 file_length = 500
 ```
 
+You can also pass `-l <lib>`, `-L <dir>`, and macOS `-framework <Name>` directly on the CLI (`al build`, `al test`, `al run`); they merge cleanly with `al.toml`'s `[link]` sections with zero shell interpolation.
+
 ```sh
+al init --list                                # List all 5 built-in project templates
+al init my-app --cli                          # Scaffold --bin (default), --lib, --ui, --cli, or --wasm
+al version --json                             # Machine-readable version, OS & arch JSON
+al doctor --json                              # JSON check of exe-dir, stdlib, libLLVM, linker, SDK & al.toml [link]
 al verify                                     # Verify entry from al.toml (--auto)
 al test                                       # Run tests via ORC LLJIT
-al build --release                            # Build build/verigate at -O3
+al build --release                            # Build build/verigate at -O3 (honoring al.toml [link])
+al build --auto -L /opt/homebrew/lib -l z -framework CoreFoundation src/main.al
 al bundle --xcframework -o dist               # Package macOS + iOS + iOS Simulator XCFramework
 al release --tarball                          # Run lint -> verify -> test -> bundle
 al clean                                      # Remove build/, .al-cache/, dist/
-al doctor                                     # Check exe-dir, stdlib, libLLVM, linker, SDK & al-bench
 al audit --caps al.toml --auto src/main.al    # Static capability & FFI allowlist check
 al audit --boundaries --binary build/verigate # Post-link Mach-O/ELF nm -u + raw SVC syscall audit
 ```

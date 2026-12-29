@@ -2935,6 +2935,26 @@ else
 fi
 }
 
+run_test_96() {
+    local TMP="$BASE_TMP/t_96"
+    local RES_FILE="$BASE_TMP/res_96.txt"
+    mkdir -p "$TMP"
+# 96. Wave 98 Permanent Gate (`t1144`): Zero `Bytes.equals` call-site ratchet across ALL 579 `std/` modules
+#     (outside `std/core/bytes.al`), BSOTA-56 LEB128/Plist/DataQuery (`t_bsota56_encoding_leb_query_stream` 3/3),
+#     and BSOTA-57 UI Core (`t_bsota57_ui_core_stream` 3/3).
+local be_hits="" o_lq="" o_uc=""
+be_hits="$(grep -rn 'Bytes\.equals' "$ROOT/std" --include='*.al' 2>/dev/null | grep -v '/std/core/bytes\.al:' || true)"
+if [[ -z "$be_hits" ]] \
+    && o_lq="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_encoding_leb_query_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_lq" \
+    && o_uc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_ui_core_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_uc"; then
+    ok "96. Wave 98 gate (0 Bytes.equals across std/, LEB128/Plist/Query 3/3, UI Core 3/3) passes"
+else
+    fail "96. Wave 98 gate failed: be_hits=$be_hits lq=$o_lq uc=$o_uc"
+fi
+}
+
 # Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
 # (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
@@ -3008,7 +3028,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3052,7 +3072,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 95); do
+for tid in $(seq 1 96); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3070,4 +3090,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 95 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 96 ]]

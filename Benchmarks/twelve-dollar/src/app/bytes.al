@@ -5,12 +5,6 @@ use al.std.core.bytes
 
 /// Bounds-contracted byte helpers complementing `al.std.core.bytes.Bytes` (`proven`, `no_alloc`, `no_recursion`).
 pub struct AppBytes {
-    /// `buf[off..off+len) == lit` (exact).
-    pub static fun equals(_ buf: Span<u8>, off: usize, len: usize, _ lit: Span<u8>) -> bool
-    spec { effects no_alloc, no_recursion } {
-        Bytes.equals(buf, at: off, len: len, lit)
-    }
-
     /// `buf[off..off+len)` starts with `lit`.
     pub static fun hasPrefix(_ buf: Span<u8>, off: usize, len: usize, _ lit: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion } {
@@ -99,7 +93,7 @@ test "AppBytes parses positive ints, formats signed ints, and compares ASCII cas
     var out = Span<u8>(stack: 32)
     let n1: usize = AppBytes.putInt(&out, at: 0, -42)
     let n2: usize = AppBytes.putInt(&out, at: n1, 12345)
-    expect(AppBytes.equals(out, off: 0, len: n2, b"-4212345"))
+    expect(out[0..n2] == b"-4212345")
     expect(AppBytes.parsePositive(b"250000", off: 0, len: 6) == 250_000)
     expect(AppBytes.parsePositive(b"0", off: 0, len: 1) == -1)
     expect(AppBytes.parsePositive(b"99999999999999999999", off: 0, len: 20) == 9_223_372_036_854_775_807)

@@ -15,50 +15,83 @@
 /// ```
 proven mod al.std.ui.core.reconcile
 
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
 use al.std.ui.core.lis
 
 /// Edit operation kind emitted by `KeyedReconciler.diff`.
 pub struct ReconcileOpKind: Sendable {
-    /// Remove existing item `key` at `oldIndex` (`0`).
     pub static let remove: u8 = 0
-    /// Insert newly created item `key` immediately before `anchorKey` (`1`).
     pub static let insert: u8 = 1
-    /// Move existing item `key` from `oldIndex` to `newIndex`, immediately before `anchorKey` (`2`).
     pub static let move: u8 = 2
+
+    /// Human-readable operation kind label (`remove`, `insert`, `move`, `unknown`).
+    pub static fun name(_ kind: u8) -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        kind == 0 ? b"remove" : (kind == 1 ? b"insert" : (kind == 2 ? b"move" : b"unknown"))
+    }
 }
 
 /// One minimal-move reconciliation instruction emitted into a caller-owned `Span<ReconcileOp>`.
-pub struct ReconcileOp: Sendable {
-    /// Operation discriminator (`ReconcileOpKind.*`).
+pub struct ReconcileOp: Equatable, TextOutputStreamable, Sendable {
     pub let kind: u8
-    /// Stable caller key identifying the item.
     pub let key: u64
-    /// Previous index in `oldKeys` (`0xFFFF_FFFF` for `.insert`).
     pub let oldIndex: u32
-    /// Target index in `newKeys` (`0xFFFF_FFFF` for `.remove`).
     pub let newIndex: u32
-    /// Key of the item that follows this item in `newKeys`, or `KeyedReconciler.endAnchor` for the tail.
     pub let anchorKey: u64
+
+    /// `TextOutputStreamable`: streams `"ReconcileOp(kind=<k>, key=<key>, new=<idx>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"ReconcileOp(kind=")
+            && TextStreamFmt.writeText(to: &out, ReconcileOpKind.name(self.kind))
+            && TextStreamFmt.writeText(to: &out, b", key=")
+            && TextStreamFmt.writeU64(to: &out, self.key)
+            && TextStreamFmt.writeText(to: &out, b", new=")
+            && TextStreamFmt.writeU64(to: &out, self.newIndex as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this reconciliation edit into an owned `String`.
+    pub fun toString() -> String { var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s }
 }
 
 /// Summary telemetry returned by `KeyedReconciler.diff`.
-pub struct ReconcileStats: Sendable {
-    /// Items kept in place (prefix + suffix + LIS anchors).
+pub struct ReconcileStats: Equatable, TextOutputStreamable, Sendable {
     pub let kept: u32
-    /// Existing items moved (mathematically minimal: `survivingMiddle - lisLength`).
     pub let moved: u32
-    /// Newly inserted items not present in `oldKeys`.
     pub let inserted: u32
-    /// Removed items present in `oldKeys` but absent from `newKeys`.
     pub let removed: u32
-    /// Length of the longest increasing subsequence in the trimmed middle region.
     pub let lisLength: u32
-    /// Number of identical leading items skipped in `O(k)`.
     pub let trimmedPrefix: u32
-    /// Number of identical trailing items skipped in `O(k)`.
     pub let trimmedSuffix: u32
-    /// `true` when the caller's `ops` span filled or the untrimmed middle exceeded `512` items.
     pub let truncated: bool
+
+    private fun writeTail(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b", removed=")
+            && TextStreamFmt.writeU64(to: &out, self.removed as u64)
+            && TextStreamFmt.writeText(to: &out, b", lis=")
+            && TextStreamFmt.writeU64(to: &out, self.lisLength as u64)
+            && TextStreamFmt.writeText(to: &out, self.truncated ? b", truncated=true)" : b", truncated=false)")
+    }
+
+    /// `TextOutputStreamable`: streams `"ReconcileStats(kept=..., moved=..., inserted=..., removed=..., lis=..., truncated=...)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"ReconcileStats(kept=")
+            && TextStreamFmt.writeU64(to: &out, self.kept as u64)
+            && TextStreamFmt.writeText(to: &out, b", moved=")
+            && TextStreamFmt.writeU64(to: &out, self.moved as u64)
+            && TextStreamFmt.writeText(to: &out, b", inserted=")
+            && TextStreamFmt.writeU64(to: &out, self.inserted as u64)
+            && self.writeTail(to: &out)
+    }
+
+    /// Formats this diff telemetry summary into an owned `String`.
+    pub fun toString() -> String { var s = String(capacity: 96)
+        _ = self.write(to: &s)
+        s }
 }
 
 /// Zero-allocation `O(n log n)` keyed list reconciler (`proven`, `no_alloc`, `no_recursion`).

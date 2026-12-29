@@ -14,6 +14,8 @@
 /// ```
 proven mod al.std.io.stream
 
+use al.std.text.text_stream
+
 /// Canonical streaming byte reader protocol (Go `io.Reader` / Zig 0.15 `Io.Reader` style, zero-alloc).
 pub protocol ByteReader {
     /// Reads up to `dst.count` bytes into `dst`, returning the number of bytes read (`0` on EOF).
@@ -26,8 +28,8 @@ pub protocol ByteWriter {
     mutating fun write(_ src: Span<u8>) -> usize spec { effects no_alloc, no_recursion }
 }
 
-/// Zero-allocation in-memory `ByteReader` over a borrowed `Span<u8>`.
-pub local struct SpanReader: ByteReader {
+/// Zero-allocation in-memory `ByteReader` over a borrowed `Span<u8>` (`TextOutputStreamable`).
+pub local struct SpanReader: ByteReader, TextOutputStreamable {
     pub let source: Span<u8>
     pub var cursor: usize
 
@@ -57,6 +59,20 @@ pub local struct SpanReader: ByteReader {
         }
         self.cursor +%= n
         n
+    }
+
+    /// `TextOutputStreamable`: writes `"SpanReader(cursor=<c>/<len>, remaining=<r>)"` (`no_alloc`, zero heap).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let rem: usize = self.cursor <= self.source.count ? (self.source.count -% self.cursor) : 0
+        let okHead: bool = TextStreamFmt.writeText(to: &stream, b"SpanReader(cursor=")
+            && TextStreamFmt.writeU64(to: &stream, self.cursor as u64)
+            && TextStreamFmt.writeByte(to: &stream, '/')
+            && TextStreamFmt.writeU64(to: &stream, self.source.count as u64)
+        okHead
+            && TextStreamFmt.writeText(to: &stream, b", remaining=")
+            && TextStreamFmt.writeU64(to: &stream, rem as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
     }
 }
 
@@ -92,6 +108,36 @@ pub local struct OutputSpanWriter: ByteWriter {
         }
         self.writtenCount +%= n
         n
+    }
+
+    /// Streams `"OutputSpanWriter(written=<w>/<cap>)"` into any `inout some TextOutputStream` (`no_alloc`).
+    pub fun writeSummary(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"OutputSpanWriter(written=")
+            && TextStreamFmt.writeU64(to: &stream, self.writtenCount as u64)
+            && TextStreamFmt.writeByte(to: &stream, '/')
+            && TextStreamFmt.writeU64(to: &stream, self.buffer.count as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+}
+
+/// Immutable diagnostic summary for a byte-stream transfer (`Equatable`, `TextOutputStreamable`, `Sendable`).
+pub struct StreamProgress: Equatable, TextOutputStreamable, Sendable {
+    /// Total bytes transferred so far.
+    pub let bytesTransferred: usize
+    /// Remaining bytes expected (`0` when complete or unknown).
+    pub let remaining: usize
+    /// `true` iff the transfer reached completion/EOF.
+    pub let isComplete: bool
+
+    /// `TextOutputStreamable`: writes `"StreamProgress(transferred=<n>, remaining=<r>, complete=<bool>)"` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let okHead: bool = TextStreamFmt.writeText(to: &stream, b"StreamProgress(transferred=")
+            && TextStreamFmt.writeU64(to: &stream, self.bytesTransferred as u64)
+            && TextStreamFmt.writeText(to: &stream, b", remaining=")
+            && TextStreamFmt.writeU64(to: &stream, self.remaining as u64)
+        okHead && TextStreamFmt.writeText(to: &stream, self.isComplete ? b", complete=true)" : b", complete=false)")
     }
 }
 

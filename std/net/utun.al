@@ -10,6 +10,8 @@ use al.std.core.ops
 use al.std.core.protocols
 use al.std.net.posix
 use al.std.text.ascii_num
+use al.std.text.string
+use al.std.text.text_stream
 
 @target(darwin)
 extern "C" {
@@ -43,6 +45,53 @@ pub enum UtunError: Error, Sendable {
             case .ctlInfoFailed { "utun ctl info failed" } case .connectFailed { "utun connect failed" }
             case .ioFailed { "utun IO failed" } case .timeout { "utun timeout" }
         }
+    }
+
+    /// Streams the human-readable error message directly into `stream` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let msg: Span<u8> = switch self {
+            case .unsupportedPlatform { b"utun unsupported on platform" } case .socketFailed { b"utun socket failed" }
+            case .ctlInfoFailed { b"utun ctl info failed" } case .connectFailed { b"utun connect failed" }
+            case .ioFailed { b"utun IO failed" } case .timeout { b"utun timeout" }
+        }
+        TextStreamFmt.writeText(to: &stream, msg)
+    }
+
+    /// Formats this error into an owned `String` (inline SSO for `"utun IO failed"` / `"utun timeout"`, `0` leaks).
+    pub fun toString() -> String {
+        var s = String()
+        _ = self.write(to: &s)
+        s
+    }
+}
+
+/// Public metadata descriptor for a Darwin `utun` tunnel interface (`Equatable`, `TextOutputStreamable`, `Sendable`, cross-platform).
+pub struct UtunInfo: Equatable, TextOutputStreamable, Sendable {
+    /// Darwin unit number (`0` = auto-assigned, `N + 1` = `"utunN"`).
+    pub let unit: u32
+    /// Configured MTU in bytes (default `1500`).
+    pub let mtu: u32
+    /// `true` iff IPv6 (`AF_INET6`) packets are enabled on this tunnel.
+    pub let ipv6Enabled: bool
+
+    /// `TextOutputStreamable`: writes `"UtunInfo(iface=utun<n>, mtu=<m>, ipv6=<bool>)"` (or `iface=auto` when `unit == 0`, `no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let okIface: bool = self.unit == 0
+            ? TextStreamFmt.writeText(to: &stream, b"UtunInfo(iface=auto")
+            : (TextStreamFmt.writeText(to: &stream, b"UtunInfo(iface=utun") && TextStreamFmt.writeU64(to: &stream, (self.unit -% 1) as u64))
+        if !okIface { return false }
+        TextStreamFmt.writeText(to: &stream, b", mtu=")
+            && TextStreamFmt.writeU64(to: &stream, self.mtu as u64)
+            && TextStreamFmt.writeText(to: &stream, self.ipv6Enabled ? b", ipv6=true)" : b", ipv6=false)")
+    }
+
+    /// Formats public `utun` interface metadata into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s
     }
 }
 
@@ -233,6 +282,12 @@ pub linear struct UtunDevice: Releasable {
     pub consuming fun release()
     spec { effects io.net, no_alloc, no_recursion } {
         POSIXNet.closeFileDescriptor(self.fileDescriptor)
+    }
+
+    /// Builds a public `UtunInfo` descriptor for this device (`no_alloc`, zero raw FD exposure).
+    pub fun info(mtu: u32 = 1500, ipv6Enabled: bool = true) -> UtunInfo
+    spec { effects no_alloc, no_recursion } {
+        UtunInfo(unit: self.unitNumber, mtu: mtu, ipv6Enabled: ipv6Enabled)
     }
 }
 
