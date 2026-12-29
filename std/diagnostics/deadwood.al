@@ -14,6 +14,10 @@
 /// ```
 proven mod al.std.diagnostics.deadwood
 
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
+
 /// Dead-code finding category tags.
 pub struct DeadwoodKind: Sendable {
     /// Declaration is unreachable from all entry roots (`1`).
@@ -22,16 +26,40 @@ pub struct DeadwoodKind: Sendable {
     pub static let deadStore: u8 = 2
     /// Branch condition folds to a compile-time constant (`always true` or `always false`) (`3`).
     pub static let constantBranch: u8 = 3
+
+    /// Human-readable dead-code category label (`unusedDecl`, `deadStore`, `constantBranch`, `unknown`).
+    pub static fun name(_ kind: u8) -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        kind == 1 ? b"unusedDecl" : (kind == 2 ? b"deadStore" : (kind == 3 ? b"constantBranch" : b"unknown"))
+    }
 }
 
 /// One dead-code finding emitted by `DeadwoodAnalyzer`.
-pub struct DeadwoodFinding: Sendable {
+pub struct DeadwoodFinding: Equatable, TextOutputStreamable, Sendable {
     /// Finding category (`DeadwoodKind.*`).
     pub let kind: u8
     /// Declaration ID, variable ID, or branch ID.
     pub let targetId: u32
     /// Source line number (1-based) or `0` if synthesized.
     pub let line: u32
+
+    /// `TextOutputStreamable`: streams `"DeadwoodFinding(kind=<k>, target=<t>, line=<l>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"DeadwoodFinding(kind=")
+            && TextStreamFmt.writeText(to: &out, DeadwoodKind.name(self.kind))
+            && TextStreamFmt.writeText(to: &out, b", target=")
+            && TextStreamFmt.writeU64(to: &out, self.targetId as u64)
+            && TextStreamFmt.writeText(to: &out, b", line=")
+            && TextStreamFmt.writeU64(to: &out, self.line as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this dead-code finding into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// One variable access event (`0 = read`, `1 = write`) in sequential statement order for dead-store analysis.

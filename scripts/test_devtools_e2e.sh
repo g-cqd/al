@@ -2955,6 +2955,32 @@ else
 fi
 }
 
+run_test_97() {
+    local TMP="$BASE_TMP/t_97"
+    local RES_FILE="$BASE_TMP/res_97.txt"
+    mkdir -p "$TMP"
+# 97. Wave 99 Permanent Gate (`t1149`): Repo-wide zero `Bytes.equals(` ratchet across `std/`+`examples/`+`Benchmarks/`,
+#     multi-conformer `some P` capacity (`t_bsota56_sandbox_units_stream` 3/3, `t_bsota56_io_reactor_utun_stream` 3/3,
+#     `t_bsota57_ui_paint_reconcile_stream` 3/3), and live `al doc --sync-check` on `README.md` & `docs-site/content/`.
+local be_hits="" o_su="" o_ir="" o_pr="" o_sr="" o_sd=""
+be_hits="$(grep -rn 'Bytes\.equals(' "$ROOT/std" "$ROOT/examples" "$ROOT/Benchmarks" --include='*.al' 2>/dev/null | grep -v '/std/core/bytes\.al:' || true)"
+if [[ -z "$be_hits" ]] \
+    && o_su="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_sandbox_units_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_su" \
+    && o_ir="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_io_reactor_utun_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_ir" \
+    && o_pr="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_ui_paint_reconcile_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_pr" \
+    && o_sr="$(cd "$ROOT" && "$AL_BIN" doc --sync-check README.md 2>&1)" \
+    && grep -q '0 failed' <<< "$o_sr" \
+    && o_sd="$(cd "$ROOT" && "$AL_BIN" doc --sync-check docs-site/content/ 2>&1)" \
+    && grep -q '0 failed' <<< "$o_sd"; then
+    ok "97. Wave 99 gate (repo-wide 0 Bytes.equals(, multi-some P 9/9, doc --sync-check README+docs-site 0 drift) passes"
+else
+    fail "97. Wave 99 gate failed: be_hits=$be_hits su=$o_su ir=$o_ir pr=$o_pr sr=$o_sr sd=$o_sd"
+fi
+}
+
 # Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
 # (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
@@ -3028,7 +3054,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3072,7 +3098,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 96); do
+for tid in $(seq 1 97); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3090,4 +3116,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 96 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 97 ]]

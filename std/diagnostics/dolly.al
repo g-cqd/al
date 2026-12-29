@@ -10,6 +10,10 @@
 /// ```
 proven mod al.std.diagnostics.dolly
 
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
+
 /// Clone class discriminator matching Bellon / `dolly` taxonomy.
 pub struct CloneKind: Sendable {
     /// Identical token sequence (Type-1 exact clone) (`1`).
@@ -18,10 +22,16 @@ pub struct CloneKind: Sendable {
     pub static let renamed: u8 = 2
     /// Structurally similar windows exceeding Jaccard similarity threshold (Type-3 near clone) (`3`).
     pub static let structural: u8 = 3
+
+    /// Human-readable clone category label (`exact`, `renamed`, `structural`, `none`).
+    pub static fun name(_ kind: u8) -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        kind == 1 ? b"exact" : (kind == 2 ? b"renamed" : (kind == 3 ? b"structural" : b"none"))
+    }
 }
 
 /// One detected clone pair between window `[aStart..aStart+len)` and `[bStart..bStart+len)`.
-pub struct CloneFinding: Sendable {
+pub struct CloneFinding: Equatable, TextOutputStreamable, Sendable {
     /// Clone category (`CloneKind.*`).
     pub let kind: u8
     /// Start token index of the first clone occurrence.
@@ -32,6 +42,28 @@ pub struct CloneFinding: Sendable {
     pub let length: u32
     /// Similarity score in basis points (`0..=10_000`; `10_000` = 100.00%).
     pub let similarityBps: u32
+
+    /// `TextOutputStreamable`: streams `"CloneFinding(kind=<k>, a=<a>, b=<b>, len=<l>, simBps=<s>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"CloneFinding(kind=")
+            && TextStreamFmt.writeText(to: &out, CloneKind.name(self.kind))
+            && TextStreamFmt.writeText(to: &out, b", a=")
+            && TextStreamFmt.writeU64(to: &out, self.aStart as u64)
+            && TextStreamFmt.writeText(to: &out, b", b=")
+            && TextStreamFmt.writeU64(to: &out, self.bStart as u64)
+            && TextStreamFmt.writeText(to: &out, b", len=")
+            && TextStreamFmt.writeU64(to: &out, self.length as u64)
+            && TextStreamFmt.writeText(to: &out, b", simBps=")
+            && TextStreamFmt.writeU64(to: &out, self.similarityBps as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this clone finding into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 80)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Zero-allocation Type-1 / Type-2 / Type-3 clone detection engine (`proven`, `no_alloc`, `no_recursion`).

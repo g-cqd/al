@@ -74,14 +74,12 @@ pub struct LlvmProto {
         let s: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tok))
         s != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, s) == 0x20
     }
-
     private static fun callCtorStructTok(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, callN: u32) -> u32 {
         let c: u32 = AstArena.nodeA(ast, callN)
         if c == 0 || AstArena.nodeKind(ast, c) != AstKind.ident { return 0xFFFF_FFFF }
         let ct: u32 = AstArena.nodeToken(ast, c)
         LlvmProto.isConcreteStructTok(src, tokens, syms, symCount: symCount, tok: ct) ? ct : 0xFFFF_FFFF
     }
-
     private static fun inferBindingStructTok(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, declN: u32) -> u32 {
         let dk: u32 = AstArena.nodeKind(ast, declN)
         let tyN: u32 = AstArena.nodeA(ast, declN)
@@ -89,23 +87,21 @@ pub struct LlvmProto {
         let initN: u32 = (dk == AstKind.letStatement || dk == AstKind.variableStatement) ? AstArena.nodeB(ast, declN) : 0
         (initN != 0 && AstArena.nodeKind(ast, initN) == AstKind.call) ? LlvmProto.callCtorStructTok(src, tokens, ast, syms, symCount: symCount, callN: initN) : 0xFFFF_FFFF
     }
-
-    private static fun resolveOpaqueArgStructTok(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, argExpr: u32, beforeNode: u32
-    ) -> u32 {
+    private static fun isScopeBoundary(_ k: u32) -> bool { k == AstKind.funDeclaration || k == AstKind.testDeclaration }
+    private static fun resolveOpaqueArgStructTok(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, argExpr: u32, beforeNode: u32) -> u32 {
         let ak: u32 = AstArena.nodeKind(ast, argExpr)
         if ak == AstKind.call { return LlvmProto.callCtorStructTok(src, tokens, ast, syms, symCount: symCount, callN: argExpr) }
         if ak != AstKind.ident { return 0xFFFF_FFFF }
         let targetH: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, argExpr))
         var cur: u32 = beforeNode
         var steps: u32 = 0
-        while cur > 1 && steps < 512 limit 512 {
+        while cur > 1 && steps < 2048 limit 2048 {
             cur -%= 1
             steps +%= 1
-        let dk: u32 = AstArena.nodeKind(ast, cur)
+            let dk: u32 = AstArena.nodeKind(ast, cur)
+            if LlvmProto.isScopeBoundary(dk) { break }
             if (dk == AstKind.letStatement || dk == AstKind.variableStatement || dk == AstKind.parameterDeclaration) && SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, cur)) == targetH {
-                let st: u32 = LlvmProto.inferBindingStructTok(src, tokens, ast, syms, symCount: symCount, declN: cur)
-                if st != 0xFFFF_FFFF { return st }
+                return LlvmProto.inferBindingStructTok(src, tokens, ast, syms, symCount: symCount, declN: cur)
             }
         }
         0xFFFF_FFFF
@@ -172,13 +168,13 @@ pub struct LlvmProto {
         if LlvmProto.activeParamPref(src, tokens, ast, syms, exprNode: exprNode, bst, &gaBox) != 0 && gaBox[0] != 0xFFFF_FFFF { return gaBox[0] }
         let targetH: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, exprNode))
         var cur: u32 = beforeNode
-        for _step in 0..512 {
+        for _step in 0..2048 {
             if cur <= 1 { break }
             cur -%= 1
             let dk: u32 = AstArena.nodeKind(ast, cur)
+            if LlvmProto.isScopeBoundary(dk) { break }
             if (dk == AstKind.letStatement || dk == AstKind.variableStatement || dk == AstKind.parameterDeclaration) && SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, cur)) == targetH {
-                let ga: u32 = LlvmProto.inferBindingGenArg(src, tokens, ast, extra, syms, symCount: symCount, declN: cur)
-                if ga != 0xFFFF_FFFF { return ga }
+                return LlvmProto.inferBindingGenArg(src, tokens, ast, extra, syms, symCount: symCount, declN: cur)
             }
         }
         0xFFFF_FFFF
@@ -243,8 +239,8 @@ pub struct LlvmProto {
         var n: usize = countIn
         var cand = Span<u32>(stack: 8)
         for z in 0..8 { cand[z] = 0xFFFF_FFFF }
-        let lim0: usize = k0 <= 64 ? k0 : 64
-        let lim1: usize = k1 <= 16 ? k1 : 16
+        let lim0: usize = k0 <= 256 ? k0 : 256
+        let lim1: usize = k1 <= 64 ? k1 : 64
         for i in 0..lim0 { for j in 0..lim1 { cand[0] = c0[i]
             cand[1] = c1[j]
             cand[4] = 0xFFFF_FFFF
@@ -258,25 +254,29 @@ pub struct LlvmProto {
     /// Appends cross-module conformer tuples from shared `syms` for `1..2` `some Proto` params (incl. bounded generic structs, `t1023`).
     pub static fun seedCrossModuleOpaqueTuples(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, pOff: usize, _ opqs: Span<u32>, nOpq: usize, _ bst: Span<u32>, tuples: inout Span<u32>, countIn: usize) -> usize {
         if nOpq == 0 || nOpq > 2 { return countIn }
-        var c0 = Span<u32>(stack: 64)
-        var g0 = Span<u32>(stack: 8)
+        var c0 = Span<u32>.allocate(count: 256)
+        var g0 = Span<u32>.allocate(count: 64)
         let p0Tok: u32 = AstArena.nodeToken(ast, AstArena.nodeA(ast, extra[pOff +% (opqs[0] as usize)]))
         let k0: usize = SemaProto.collectCrossModuleConformers(src, tokens, syms, symCount: bst[25], protoToken: p0Tok, wantGeneric: false, &c0, countIn: 0)
         let kg0: usize = SemaProto.collectCrossModuleConformers(src, tokens, syms, symCount: bst[25], protoToken: p0Tok, wantGeneric: true, &g0, countIn: 0)
-        if nOpq == 2 {
-            var c1 = Span<u32>(stack: 16)
-            let k1: usize = SemaProto.collectCrossModuleConformers(src, tokens, syms, symCount: bst[25], protoToken: AstArena.nodeToken(ast, AstArena.nodeA(ast, extra[pOff +% (opqs[1] as usize)])), wantGeneric: false, &c1, countIn: 0)
-            return LlvmProto.seedTwoOpqTuples(src, tokens, syms, c0, k0: k0, g0, kg0: kg0, c1, k1: k1, &tuples, countIn: countIn)
-        }
         var n: usize = countIn
-        var cand = Span<u32>(stack: 8)
-        for z in 0..8 { cand[z] = 0xFFFF_FFFF }
-        for i in 0..k0 { cand[0] = c0[i]
-            cand[4] = 0xFFFF_FFFF
-            n = LlvmProto.appendUniqueTuple(src, tokens, syms, cand, nOpq: 1, &tuples, count: n) }
-        for gi in 0..kg0 { for i in 0..k0 { cand[0] = g0[gi]
-            cand[4] = c0[i]
-            n = LlvmProto.appendUniqueTuple(src, tokens, syms, cand, nOpq: 1, &tuples, count: n) } }
+        if nOpq == 2 {
+            var c1 = Span<u32>.allocate(count: 64)
+            let k1: usize = SemaProto.collectCrossModuleConformers(src, tokens, syms, symCount: bst[25], protoToken: AstArena.nodeToken(ast, AstArena.nodeA(ast, extra[pOff +% (opqs[1] as usize)])), wantGeneric: false, &c1, countIn: 0)
+            n = LlvmProto.seedTwoOpqTuples(src, tokens, syms, c0, k0: k0, g0, kg0: kg0, c1, k1: k1, &tuples, countIn: countIn)
+            c1.deallocate()
+        } else {
+            var cand = Span<u32>(stack: 8)
+            for z in 0..8 { cand[z] = 0xFFFF_FFFF }
+            for i in 0..k0 { cand[0] = c0[i]
+                cand[4] = 0xFFFF_FFFF
+                n = LlvmProto.appendUniqueTuple(src, tokens, syms, cand, nOpq: 1, &tuples, count: n) }
+            for gi in 0..kg0 { for i in 0..k0 { cand[0] = g0[gi]
+                cand[4] = c0[i]
+                n = LlvmProto.appendUniqueTuple(src, tokens, syms, cand, nOpq: 1, &tuples, count: n) } }
+        }
+        g0.deallocate()
+        c0.deallocate()
         n }
     /// Computes the monomorphized callee hash for a bounded generic struct instance method (`Owner__m_ov<tag>` for generic-field structs, `t1023`).
     pub static fun genStructMethodKey(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, structEnc: u32, argEnc: u32, nameToken: u32) -> u64 {
@@ -391,9 +391,10 @@ pub struct LlvmProto {
         }
         false
     }
-    /// Returns `true` iff `blockN` contains any unbounded `for cond { ... }` loop (`aux == 0`, AL-BUG-17).
+    /// Returns `true` iff `blockN` (or `else if` statement) contains any unbounded `for cond { ... }` loop (`aux == 0`, AL-BUG-17).
     pub static fun hasUnboundedForCond(_ ast: Span<u32>, _ extra: Span<u32>, blockN: u32, depth: u32) -> bool {
-        if blockN == 0 || depth > 12 { return false }
+        if blockN == 0 || depth > 64 { return false }
+        if AstArena.nodeKind(ast, blockN) != AstKind.block { return LlvmProto.stmtHasUnboundedForCond(ast, extra, s: blockN, depth: depth) }
         let off = AstArena.nodeA(ast, blockN) as usize
         let cnt = AstArena.nodeB(ast, blockN) as usize
         for i in 0..cnt {

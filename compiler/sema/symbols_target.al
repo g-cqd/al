@@ -35,7 +35,7 @@ pub struct SymbolsTarget {
         var ptrM: u32 = TargetMask.ptrAll
         var featM: u32 = 0
         var j: usize = lpIdx +% 1
-        while j < tokens.count && tokenKind(tokens[j]) != 36 limit 32 {
+        while j < tokens.count && tokenKind(tokens[j]) != 36 limit 128 {
             if tokenKind(tokens[j]) != 39 {
                 let pm: u32 = SymbolsTarget.predMaskFromTok(src, tokens[j])
                 let pa: u32 = pm & SymbolsTarget.allArchMask
@@ -58,7 +58,7 @@ pub struct SymbolsTarget {
         let lo: usize = hi > maxScan ? (hi -% maxScan) : 0
         var sawFun = false
         var i: usize = hi
-        while i > lo limit 64 {
+        while i > lo limit 256 {
             i -%= 1
             let tk: u8 = tokenKind(tokens[i])
             if SymbolsTarget.isDeclStopTok(tk) { return 0xFFFF_FFFF }
@@ -79,16 +79,16 @@ pub struct SymbolsTarget {
     }
     private static fun findEnclosingExternTarget(_ src: Span<u8>, _ tokens: Span<u64>, fromPos: usize) -> usize spec { effects no_alloc, no_recursion } {
         if fromPos == 0 || fromPos >= tokens.count { return 0xFFFF_FFFF }
-        let lo: usize = fromPos > 256 ? (fromPos -% 256) : 0
+        let lo: usize = fromPos > 1024 ? (fromPos -% 1024) : 0
         var depth: i32 = 0
         var i: usize = fromPos
-        while i > lo limit 256 {
+        while i > lo limit 1024 {
             i -%= 1
             let tk: u8 = tokenKind(tokens[i])
             if tk == 34 { depth += 1 }
             else if tk == 33 {
                 if depth == 0 { let extPos: usize = SymbolsTarget.findExternBeforeBrace(src, tokens, lbIdx: i)
-                    return extPos != 0xFFFF_FFFF ? SymbolsTarget.findTargetBeforeSimple(src, tokens, hi: extPos, maxScan: 32) : 0xFFFF_FFFF }
+                    return extPos != 0xFFFF_FFFF ? SymbolsTarget.findTargetBeforeSimple(src, tokens, hi: extPos, maxScan: 128) : 0xFFFF_FFFF }
                 depth -= 1
             }
         }
@@ -96,7 +96,7 @@ pub struct SymbolsTarget {
     }
     /// Extracts declared `TargetMask` of a `fun`, `extern "C"` member, `native fun`, or `test` (`TargetMask.portable` if unannotated).
     pub static fun declTargetMask(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 spec { effects no_alloc, no_recursion } {
-        let lp: usize = SymbolsTarget.findTargetBeforeSimple(src, tokens, hi: nameToken as usize, maxScan: 48)
+        let lp: usize = SymbolsTarget.findTargetBeforeSimple(src, tokens, hi: nameToken as usize, maxScan: 192)
         if lp != 0xFFFF_FFFF { return SymbolsTarget.parseTargetParenMask(src, tokens, lpIdx: lp) }
         let extLp: usize = SymbolsTarget.findEnclosingExternTarget(src, tokens, fromPos: nameToken as usize)
         extLp != 0xFFFF_FFFF ? SymbolsTarget.parseTargetParenMask(src, tokens, lpIdx: extLp) : TargetMask.portable
@@ -113,10 +113,10 @@ pub struct SymbolsTarget {
     pub static fun enclosingFunTargetMask(_ src: Span<u8>, _ tokens: Span<u64>, bodyLBraceTok: u32) -> u32 spec { effects no_alloc, no_recursion } {
         let hi = bodyLBraceTok as usize
         if hi == 0 || hi >= tokens.count || tokenKind(tokens[hi]) != 33 { return TargetMask.portable }
-        let lo: usize = hi > 160 ? (hi -% 160) : 0
+        let lo: usize = hi > 512 ? (hi -% 512) : 0
         var depths = Span<i32>(stack: 2)
         var i: usize = hi
-        while i > lo limit 160 {
+        while i > lo limit 512 {
             i -%= 1
             let tk: u8 = tokenKind(tokens[i])
             if !SymbolsTarget.stepRevDepth(tk, &depths) { return TargetMask.portable }
@@ -318,12 +318,12 @@ pub struct SymbolsTarget {
     }
     private static fun inferExprIter(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ declNodes: Span<u32>, _ declMasks: Span<u32>, count: usize, guardMask: u32, rootExpr: u32, curMask: u32) -> u32 spec { effects no_alloc, no_recursion } {
         if rootExpr == 0 { return curMask }
-        var stk = Span<u32>(stack: 64)
+        var stk = Span<u32>(stack: 512)
         var kids = Span<u32>(stack: 16)
         stk[0] = rootExpr
         var sp: usize = 1
         var acc: u32 = curMask
-        while sp > 0 limit 256 {
+        while sp > 0 limit 2048 {
             sp -%= 1
             let n: u32 = stk[sp]
             let k: u32 = AstArena.nodeKind(ast, n)
@@ -396,12 +396,12 @@ pub struct SymbolsTarget {
         SymbolsTarget.pushWork(&wNodes, &wGuards, &sp, node: extra[pair +% 1], g: TargetProp.narrowMask(g, pm[1]))
     }
     private static fun inferBodyIter(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ declNodes: Span<u32>, _ declMasks: Span<u32>, count: usize, body: u32, curMask: u32) -> u32 spec { effects no_alloc, no_recursion } {
-        var wNodes = Span<u32>(stack: 128)
-        var wGuards = Span<u32>(stack: 128)
+        var wNodes = Span<u32>(stack: 512)
+        var wGuards = Span<u32>(stack: 512)
         var sp = Span<usize>(stack: 1)
         SymbolsTarget.pushWork(&wNodes, &wGuards, &sp, node: body, g: TargetProp.allTargets)
         var acc: u32 = curMask
-        while sp[0] > 0 limit 512 {
+        while sp[0] > 0 limit 4096 {
             sp[0] -%= 1
             let st: u32 = wNodes[sp[0]]
             let g: u32 = wGuards[sp[0]]
@@ -447,12 +447,12 @@ pub struct SymbolsTarget {
     }
     /// Registers every non-portable declaration's transitive `TargetMask` into `syms` for cross-module `E0419`/`E0420` gating.
     pub static fun registerModuleTargetMasks(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, syms: inout Span<u64>, symbolState: inout Span<u32>) {
-        var dNodes = Span<u32>(stack: 256)
-        var dMasks = Span<u32>(stack: 256)
-        var dOwners = Span<u32>(stack: 256)
+        var dNodes = Span<u32>(stack: 1024)
+        var dMasks = Span<u32>(stack: 1024)
+        var dOwners = Span<u32>(stack: 1024)
         let cnt: usize = SymbolsTarget.collectModuleDecls(src, tokens, ast, extra, moduleRoot: moduleRoot, &dNodes, &dMasks, &dOwners)
         SymbolsTarget.runFixedPoint(src, tokens, ast, extra, dNodes, &dMasks, count: cnt)
-        var keys = Span<u64>(stack: 256)
+        var keys = Span<u64>(stack: 1024)
         for i in 0..cnt { keys[i] = SemaMeta.qualHash(src, tokens, ownerToken: dOwners[i], nameToken: AstArena.nodeToken(ast, dNodes[i])) }
         for i in 0..cnt {
             if dMasks[i] == TargetMask.portable { continue }

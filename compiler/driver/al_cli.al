@@ -287,7 +287,7 @@ pub struct DriverCli {
         _ extPool: Span<u32>, fileMeta: inout Span<u32>
     ) -> i32 {
         let srcBytes: usize = DriverCli.totalSourceBytes(fileCount: fileCount, order, srcMeta)
-        let binCap: usize = DriverCli.cappedPoolSize(need: srcBytes *% 3 +% (fileCount *% 4096) +% 65_536, lo: 131_072, hi: 33_554_432)
+        let binCap: usize = DriverCli.cappedPoolSize(need: srcBytes *% 3 +% (fileCount *% 4096) +% 65_536, lo: 131_072, hi: 134_217_728)
         var binPool = Span<u64>.allocate(count: binCap)
         var binMeta = Span<u32>.allocate(count: (fileCount +% 1) *% 2)
         defer { binPool.deallocate() }
@@ -325,9 +325,9 @@ pub struct DriverCli {
         _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ preMeta: Span<u64>
     ) -> i32 {
         let srcBytes: usize = DriverCli.totalSourceBytes(fileCount: fileCount, order, srcMeta)
-        let tokCap: usize = DriverCli.cappedPoolSize(need: (srcBytes / 2) +% (fileCount *% 1024) +% 8192, lo: 16_384, hi: 33_554_432)
-        let astCap: usize = DriverCli.cappedPoolSize(need: tokCap *% 4, lo: 65_536, hi: 134_217_728)
-        let extCap: usize = DriverCli.cappedPoolSize(need: tokCap *% 2, lo: 32_768, hi: 67_108_864)
+        let tokCap: usize = DriverCli.cappedPoolSize(need: (srcBytes / 2) +% (fileCount *% 1024) +% 8192, lo: 16_384, hi: 134_217_728)
+        let astCap: usize = DriverCli.cappedPoolSize(need: tokCap *% 4, lo: 65_536, hi: 536_870_912)
+        let extCap: usize = DriverCli.cappedPoolSize(need: tokCap *% 2, lo: 32_768, hi: 268_435_456)
         var tokPool = Span<u64>.allocate(count: tokCap)
         var astPool = Span<u32>.allocate(count: astCap)
         var extPool = Span<u32>.allocate(count: extCap)
@@ -404,8 +404,9 @@ pub struct DriverCli {
         modeCode == 10 ? DriverDiscover.loadLintFiles(argc: argc, argv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order) : DriverCli.loadExplicitFiles(argc: argc, argv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
     }
     private static fun runWithMode(t0: u64, cArgc: i32, _ cArgv: Str, modeCode: u32, _ sbCfg: Span<u32>) -> i32 {
-        var linkBuf = Span<u64>(stack: 36)
-        var linkStrPool = Span<u8>(stack: 4096)
+        var linkBuf = Span<u64>(stack: 136)
+        var linkStrPool = Span<u8>.allocate(count: 16_384)
+        defer { linkStrPool.deallocate() }
         var parsed = Span<u64>(stack: 8)
         DriverCliAux.parseCliArgs(argc: cArgc, cArgv, modeCode: modeCode, &parsed)
         if !DriverLinkArgs.collectWithManifestOrPrintErr(argc: cArgc, cArgv, modeCode: modeCode, firstPath: parsed[4] as Str, &linkBuf, &linkStrPool) { return 2 }

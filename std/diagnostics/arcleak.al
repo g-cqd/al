@@ -12,6 +12,10 @@
 /// ```
 proven mod al.std.diagnostics.arcleak
 
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
+
 /// Leak / retention finding categories matching `arcleak` rule taxonomy.
 pub struct LeakFindingKind: Sendable {
     /// Strong reference cycle (e.g. `self -> storedClosure -> strong self`) (`1`).
@@ -20,6 +24,12 @@ pub struct LeakFindingKind: Sendable {
     pub static let anchorLeak: u8 = 2
     /// Observation or cancellation token created and dropped without being stored (`3`).
     pub static let prematureRelease: u8 = 3
+
+    /// Human-readable leak finding category label (`retainCycle`, `anchorLeak`, `prematureRelease`, `unknown`).
+    pub static fun name(_ kind: u8) -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        kind == 1 ? b"retainCycle" : (kind == 2 ? b"anchorLeak" : (kind == 3 ? b"prematureRelease" : b"unknown"))
+    }
 }
 
 /// Directed strong ownership edge (`fromNode` strongly retains `toNode`).
@@ -35,13 +45,31 @@ pub struct StrongEdge: Sendable {
 }
 
 /// One retention/leak diagnostic emitted by `LeakAnalyzer`.
-pub struct LeakFinding: Sendable {
+pub struct LeakFinding: Equatable, TextOutputStreamable, Sendable {
     /// Finding kind (`LeakFindingKind.*`).
     pub let kind: u8
     /// Offending node ID (cycle entry node or anchored/dropped token ID).
     pub let nodeId: u32
     /// Secondary partner node ID (e.g., anchor source or cycle peer).
     pub let partnerId: u32
+
+    /// `TextOutputStreamable`: streams `"LeakFinding(kind=<k>, node=<n>, partner=<p>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"LeakFinding(kind=")
+            && TextStreamFmt.writeText(to: &out, LeakFindingKind.name(self.kind))
+            && TextStreamFmt.writeText(to: &out, b", node=")
+            && TextStreamFmt.writeU64(to: &out, self.nodeId as u64)
+            && TextStreamFmt.writeText(to: &out, b", partner=")
+            && TextStreamFmt.writeU64(to: &out, self.partnerId as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this leak finding into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Zero-allocation strong-reference cycle & anchor-retention analyzer (`proven`, `no_alloc`, `no_recursion`).

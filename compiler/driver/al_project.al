@@ -136,7 +136,7 @@ pub struct DriverProject {
 
     private static fun skipHorizWs(_ buf: Span<u8>, from: usize, eol: usize) -> usize {
         var p: usize = from
-        while p < eol && (buf[p] == ' ' || buf[p] == '\t') limit 256 { p +%= 1 }
+        while p < eol && (buf[p] == ' ' || buf[p] == '\t') limit 2048 { p +%= 1 }
         p
     }
 
@@ -147,7 +147,7 @@ pub struct DriverProject {
         guard p < eol && buf[p] == '"' else { return 0 }
         p +%= 1
         var o: usize = 0
-        while p < eol && buf[p] != '"' && o +% 1 < out.count limit 512 {
+        while p < eol && buf[p] != '"' && o +% 1 < out.count limit 4096 {
             out[o] = buf[p]
             o +%= 1
             p +%= 1
@@ -162,7 +162,7 @@ pub struct DriverProject {
         var inPkg: bool = true
         while cur < buf.count limit 65_536 {
             var eol: usize = cur
-            while eol < buf.count && buf[eol] != '\n' limit 4096 { eol +%= 1 }
+            while eol < buf.count && buf[eol] != '\n' limit 16_384 { eol +%= 1 }
             let lo: usize = DriverProject.skipHorizWs(buf, from: cur, eol: eol)
             if lo < eol && buf[lo] == '[' {
                 inPkg = DriverProject.matchKeyAt(buf, at: lo, b"[package]")
@@ -178,7 +178,7 @@ pub struct DriverProject {
     private static fun copyBracketedValue(_ buf: Span<u8>, from: usize, out: inout Span<u8>) -> usize {
         var p: usize = from
         var o: usize = 0
-        while p < buf.count && buf[p] != ']' && o +% 1 < out.count limit 512 {
+        while p < buf.count && buf[p] != ']' && o +% 1 < out.count limit 4096 {
             out[o] = buf[p]
             o +%= 1
             p +%= 1
@@ -202,7 +202,7 @@ pub struct DriverProject {
         var inPkg: bool = true
         while cur < buf.count limit 65_536 {
             var eol: usize = cur
-            while eol < buf.count && buf[eol] != '\n' limit 4096 { eol +%= 1 }
+            while eol < buf.count && buf[eol] != '\n' limit 16_384 { eol +%= 1 }
             let lo: usize = DriverProject.skipHorizWs(buf, from: cur, eol: eol)
             if lo < eol && buf[lo] == '[' {
                 inPkg = DriverProject.matchKeyAt(buf, at: lo, b"[package]")
@@ -236,7 +236,7 @@ pub struct DriverProject {
     private static fun tryLoadTargetsAt(_ path: Str, buf: inout Span<u8>) -> u32 {
         let n: usize = DriverFS.readFileInto(path, &buf, at: 0)
         if n == 0xFFFF_FFFF || n == 0 || n > buf.count { return 0 }
-        var tBuf = Span<u8>(stack: 512)
+        var tBuf = Span<u8>(stack: 2048)
         let tn: usize = DriverProject.extractPackageTargets(buf[0..n], &tBuf)
         if tn == 0 { return 0 }
         let m: u32 = TargetProp.parseCsvTargetMask(tBuf[0..tn])
@@ -444,9 +444,9 @@ pub struct DriverProject {
     }
 
     private static fun dispatchManifestCmd(argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
-        var pkgName = Span<u8>(stack: 128)
-        var pkgVer = Span<u8>(stack: 64)
-        var entry = Span<u8>(stack: 256)
+        var pkgName = Span<u8>(stack: 256)
+        var pkgVer = Span<u8>(stack: 128)
+        var entry = Span<u8>(stack: 1024)
         guard DriverProject.readManifest(&pkgName, &pkgVer, &entry) else { return -1 }
         guard DriverProject.isValidPkgName(pkgName.ptr) && DriverProject.isSafePath(entry.ptr, allowAbs: false) else {
             DriverFS.printStr("al: invalid package name or entry path in al.toml\n")
@@ -454,8 +454,8 @@ pub struct DriverProject {
         }
         var selfBuf = Span<u8>(stack: 4096)
         let selfBin: Str = DriverProject.resolveSelfBin(argv, &selfBuf)
-        var args = Span<u64>(stack: 64)
-        var outBin = Span<u8>(stack: 256)
+        var args = Span<u64>(stack: 128)
+        var outBin = Span<u8>(stack: 1024)
         args[0] = selfBin as u64
         args[1] = cmd as u64
         DriverProject.appendManifestArgs(argc: argc, argv, cmd, pkgName.ptr, entry.ptr, &args, &outBin)

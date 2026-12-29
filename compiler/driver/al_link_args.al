@@ -1,7 +1,8 @@
-/// Linker `-l <name>` / `-l<name>`, `-L <dir>` / `-L<dir>`, macOS `-framework <Name>`, and `al.toml` `[link]` validation & collection (`W84-A` + `W85-A` + `W86-A`).
+/// Linker `-l <name>` / `-l<name>`, `-L <dir>` / `-L<dir>`, macOS `-framework <Name>`, and `al.toml` `[link]` validation & collection (`W84-A`..`W100-C`).
 ///
-/// Parses up to `16` extra linker flags safely without shell interpolation (from `al.toml` `[link]`
-/// and CLI argv) and passes raw C-string `(flag, value)` pairs straight into `posix_spawn` `argv`.
+/// Parses up to `64` extra linker flags safely without shell interpolation (from `al.toml` `[link]`
+/// and CLI argv, walking up to `12` ancestor directories with `64 KiB` TOML & `16 KiB` string pools)
+/// and passes raw C-string `(flag, value)` pairs straight into `posix_spawn` `argv`.
 mod compiler.driver.al_link_args
 
 use compiler.driver.al_fs
@@ -27,36 +28,30 @@ pub struct DriverLinkArgs {
         DriverLinkArgs.isIdentByte(b) || b == 46 || b == 43 || b == 45
     }
 
-    /// Validates a library name for `-l`: non-empty, `<= 128` bytes, no leading `-`, ASCII `[A-Za-z0-9_.+-]`.
+    /// Validates a library name for `-l`: non-empty, `<= 256` bytes, no leading `-`, ASCII `[A-Za-z0-9_.+-]`.
     pub static fun isSafeLibName(_ name: Str) -> bool {
         let p = name as *u8
         let len: usize = DriverFS.strLength(name)
-        guard len >= 1, len <= 128, p[0] != 45 else { return false }
-        for i in 0..len {
-            if !DriverLinkArgs.isLibNameByte(p[i]) { return false }
-        }
+        guard len >= 1, len <= 256, p[0] != 45 else { return false }
+        for i in 0..len { if !DriverLinkArgs.isLibNameByte(p[i]) { return false } }
         true
     }
 
-    /// Validates a search directory for `-L`: non-empty, `<= 512` bytes, no leading `-`, printable non-control bytes.
+    /// Validates a search directory for `-L`: non-empty, `<= 1024` bytes, no leading `-`, printable non-control bytes.
     pub static fun isSafeLibDir(_ dir: Str) -> bool {
         let p = dir as *u8
         let len: usize = DriverFS.strLength(dir)
-        guard len >= 1, len <= 512, p[0] != 45 else { return false }
-        for i in 0..len {
-            if p[i] < 32 || p[i] == 127 { return false }
-        }
+        guard len >= 1, len <= 1024, p[0] != 45 else { return false }
+        for i in 0..len { if p[i] < 32 || p[i] == 127 { return false } }
         true
     }
 
-    /// Validates a macOS framework name for `-framework`: non-empty, `<= 128` bytes, ASCII `[A-Za-z0-9_]+`.
+    /// Validates a macOS framework name for `-framework`: non-empty, `<= 256` bytes, ASCII `[A-Za-z0-9_]+`.
     pub static fun isSafeFrameworkName(_ name: Str) -> bool {
         let p = name as *u8
         let len: usize = DriverFS.strLength(name)
-        guard len >= 1, len <= 128 else { return false }
-        for i in 0..len {
-            if !DriverLinkArgs.isIdentByte(p[i]) { return false }
-        }
+        guard len >= 1, len <= 256 else { return false }
+        for i in 0..len { if !DriverLinkArgs.isIdentByte(p[i]) { return false } }
         true
     }
 
@@ -64,17 +59,24 @@ pub struct DriverLinkArgs {
         var acc: u64 = (h ^ kind) *% 1_099_511_628_211
         let p = val as *u8
         let len: usize = DriverFS.strLength(val)
-        for i in 0..len {
-            acc = (acc ^ (p[i] as u64)) *% 1_099_511_628_211
-        }
+        for i in 0..len { acc = (acc ^ (p[i] as u64)) *% 1_099_511_628_211 }
         acc
     }
 
-    /// Initializes an empty `outBuf` (`count >= 36`) before pushing manifest and/or CLI link entries.
+    /// Max argv tokens (`128` = `64` flags for `>= 136`-word buffers; `32` = `16` flags for legacy `36`-word buffers).
+    pub static fun maxTokensFor(_ outBuf: Span<u64>) -> usize { outBuf.count >= 136 ? 128 : 32 }
+
+    /// Error status word index (`129` for `136`-word buffers; `33` for legacy `36`-word buffers).
+    pub static fun errSlotFor(_ outBuf: Span<u64>) -> usize { outBuf.count >= 136 ? 129 : 33 }
+
+    /// Hash word index (`130` for `136`-word buffers; `34` for legacy `36`-word buffers).
+    pub static fun hashSlotFor(_ outBuf: Span<u64>) -> usize { outBuf.count >= 136 ? 130 : 34 }
+
+    /// Initializes an empty `outBuf` (`count >= 136` for 64 flags, or legacy `count >= 36`) before pushing link entries.
     pub static fun initBuf(outBuf: inout Span<u64>) {
         outBuf[0] = 0
-        outBuf[33] = 0
-        outBuf[34] = 14_695_981_039_346_656_037
+        outBuf[DriverLinkArgs.errSlotFor(outBuf)] = 0
+        outBuf[DriverLinkArgs.hashSlotFor(outBuf)] = 14_695_981_039_346_656_037
     }
 
     /// Validates and appends one linker entry (`kind`: `0 = -l`, `1 = -L`, `2 = -framework`) into `outBuf`.
@@ -82,8 +84,11 @@ pub struct DriverLinkArgs {
         let ok: bool = kind == 0 ? DriverLinkArgs.isSafeLibName(val)
             : (kind == 1 ? DriverLinkArgs.isSafeLibDir(val) : DriverLinkArgs.isSafeFrameworkName(val))
         let n = outBuf[0] as usize
-        guard ok, n +% 2 <= 32 else {
-            outBuf[33] = 1
+        let maxTok: usize = DriverLinkArgs.maxTokensFor(outBuf)
+        let eSlot: usize = DriverLinkArgs.errSlotFor(outBuf)
+        let hSlot: usize = DriverLinkArgs.hashSlotFor(outBuf)
+        guard ok, n +% 2 <= maxTok else {
+            outBuf[eSlot] = 1
             return false
         }
         let flagStr: Str = kind == 0 ? "-l" : (kind == 1 ? "-L" : "-framework")
@@ -91,7 +96,7 @@ pub struct DriverLinkArgs {
         outBuf[1 +% n] = flagStr as u64
         outBuf[2 +% n] = val as u64
         outBuf[0] = (n +% 2) as u64
-        outBuf[34] = DriverLinkArgs.mixHash(outBuf[34], kind: tag, val)
+        outBuf[hSlot] = DriverLinkArgs.mixHash(outBuf[hSlot], kind: tag, val)
         true
     }
 
@@ -103,13 +108,14 @@ pub struct DriverLinkArgs {
     /// Appends `-l`/`-L`/`-framework` flags from `argv[2..argc)` (stopping at `--`) into an initialized `outBuf`.
     pub static fun appendFromArgv(argc: i32, _ argv: Str, outBuf: inout Span<u64>) -> bool {
         let nArgs = argc > 0 ? (argc as usize) : 0
+        let eSlot: usize = DriverLinkArgs.errSlotFor(outBuf)
         var i: usize = 2
         while i < nArgs limit nArgs +% 1 {
             let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverFS.strEquals(arg, "--") { break }
             if DriverLinkArgs.isValueFlag(arg) {
                 guard i +% 1 < nArgs else {
-                    outBuf[33] = 1
+                    outBuf[eSlot] = 1
                     return false
                 }
                 let val: Str = unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }
@@ -139,12 +145,12 @@ pub struct DriverLinkArgs {
         DriverLinkArgs.initBuf(&outBuf)
         if modeCode >= 7 && modeCode <= 9 {
             if !DriverLinkManifest.loadForPath(firstPath, &outBuf, &strPool) {
-                DriverFS.printStr("al: invalid [link] entry in al.toml (expected safe libs/lib_dirs/frameworks, max 16)\n")
+                DriverFS.printStr("al: invalid [link] entry in al.toml (expected safe libs/lib_dirs/frameworks, max 64)\n")
                 return false
             }
         }
         if DriverLinkArgs.appendFromArgv(argc: argc, argv, &outBuf) { return true }
-        DriverFS.printStr("al: invalid -l/-L/-framework linker argument (expected safe name/dir, max 16)\n")
+        DriverFS.printStr("al: invalid -l/-L/-framework linker argument (expected safe name/dir, max 64)\n")
         false
     }
 
@@ -170,26 +176,26 @@ pub struct DriverLinkArgs {
     pub static fun hasExtra(_ fileMeta: Span<u32>) -> bool {
         let p: u64 = DriverLinkArgs.extraPtrFromMeta(fileMeta)
         if p == 0 { return false }
-        let buf: Span<u64> = unsafe { Span(p as *u64, count: 36) }
+        let buf: Span<u64> = unsafe { Span(p as *u64, count: 136) }
         buf[0] != 0
     }
 
-    /// Returns the FNV-1a manifest hash of collected linker flags (`0` when unset).
+    /// Returns the FNV-1a manifest hash of collected linker flags (`0` when unset; requires `136`-word buffer).
     pub static fun manifestHash(extraPtr: u64) -> u64 {
         if extraPtr == 0 { return 0 }
-        let buf: Span<u64> = unsafe { Span(extraPtr as *u64, count: 36) }
-        buf[0] != 0 ? buf[34] : 0
+        let buf: Span<u64> = unsafe { Span(extraPtr as *u64, count: 136) }
+        buf[0] != 0 ? buf[130] : 0
     }
 
     /// Appends collected linker argv pairs from `extraPtr` into `args` starting at `idx`.
     /// When `isLinux` is `true`, macOS `-framework <Name>` pairs are skipped cleanly for cross-platform portability.
     pub static fun appendToArgsForTarget(extraPtr: u64, isLinux: bool, args: inout Span<u64>, at idx: usize) -> usize {
         if extraPtr == 0 { return idx }
-        let buf: Span<u64> = unsafe { Span(extraPtr as *u64, count: 36) }
-        let n = (buf[0] <= 32 ? buf[0] : 32) as usize
+        let buf: Span<u64> = unsafe { Span(extraPtr as *u64, count: 136) }
+        let n = (buf[0] <= 128 ? buf[0] : 128) as usize
         var cur: usize = idx
         var i: usize = 0
-        while i +% 1 < n limit 17 {
+        while i +% 1 < n limit 65 {
             let fl = buf[1 +% i] as Str
             if !isLinux || !DriverFS.strEquals(fl, "-framework") {
                 if cur +% 2 >= args.count { break }
@@ -234,13 +240,15 @@ pub struct DriverLinkArgs {
     pub static fun formatSummary(_ outBuf: Span<u64>, out: inout Span<u8>) -> usize {
         if out.count == 0 { return 0 }
         out[0] = 0
-        if outBuf[33] != 0 { return DriverLinkArgs.appendBytes("invalid [link] entry in al.toml", &out, at: 0) }
-        let n = (outBuf[0] <= 32 ? outBuf[0] : 32) as usize
+        let eSlot: usize = DriverLinkArgs.errSlotFor(outBuf)
+        let maxTok: usize = DriverLinkArgs.maxTokensFor(outBuf)
+        if outBuf[eSlot] != 0 { return DriverLinkArgs.appendBytes("invalid [link] entry in al.toml", &out, at: 0) }
+        let n = (outBuf[0] <= (maxTok as u64) ? outBuf[0] : (maxTok as u64)) as usize
         if n == 0 { return DriverLinkArgs.appendBytes("none", &out, at: 0) }
         var cur: usize = DriverLinkArgs.appendSmallU32((n / 2) as u32, &out, at: 0)
         cur = DriverLinkArgs.appendBytes(" flag(s) from al.toml: ", &out, at: cur)
         var i: usize = 0
-        while i +% 1 < n limit 17 {
+        while i +% 1 < n limit 65 {
             if i > 0 { cur = DriverLinkArgs.appendBytes(", ", &out, at: cur) }
             cur = DriverLinkArgs.appendBytes(outBuf[1 +% i] as Str, &out, at: cur)
             cur = DriverLinkArgs.appendBytes(" ", &out, at: cur)
@@ -251,7 +259,7 @@ pub struct DriverLinkArgs {
     }
 }
 
-/// Zero-heap `al.toml` `[link]` section parser (`libs`, `lib_dirs`, `frameworks`) for `DriverLinkArgs`.
+/// High-capacity `al.toml` `[link]`/`[link.macos]`/`[link.linux]` section parser (`64` flags, `64 KiB` TOML, `12` ancestor levels).
 pub struct DriverLinkManifest {
     private static fun isSpace(_ b: u8) -> bool { b == 32 || b == 9 }
 
@@ -274,9 +282,7 @@ pub struct DriverLinkManifest {
 
     private static fun sliceEq(_ data: Span<u8>, start: usize, end: usize, _ lit: Span<u8>) -> bool {
         guard end >= start, end -% start == lit.count else { return false }
-        for k in 0..lit.count {
-            if data[start +% k] != lit[k] { return false }
-        }
+        for k in 0..lit.count { if data[start +% k] != lit[k] { return false } }
         true
     }
 
@@ -309,6 +315,11 @@ pub struct DriverLinkManifest {
         0xFFFF_FFFF
     }
 
+    private static fun failBuf(outBuf: inout Span<u64>) -> usize {
+        outBuf[DriverLinkArgs.errSlotFor(outBuf)] = 1
+        0xFFFF_FFFF
+    }
+
     private static fun parseArrayItems(
         _ data: Span<u8>, from pos: usize, kind: u32,
         outBuf: inout Span<u64>, strPool: inout Span<u8>, poolPos: inout Span<usize>
@@ -316,27 +327,17 @@ pub struct DriverLinkManifest {
         var i: usize = pos
         while i < data.count limit data.count +% 1 {
             i = DriverLinkManifest.skipSpaceAndComments(data, from: i)
-            guard i < data.count else {
-                outBuf[33] = 1
-                return 0xFFFF_FFFF
-            }
+            guard i < data.count else { return DriverLinkManifest.failBuf(&outBuf) }
             if data[i] == 93 { return i +% 1 }
-            guard data[i] == 34 || data[i] == 39 else {
-                outBuf[33] = 1
-                return 0xFFFF_FFFF
-            }
+            guard data[i] == 34 || data[i] == 39 else { return DriverLinkManifest.failBuf(&outBuf) }
             let strStart: usize = poolPos[0]
             let nextI: usize = DriverLinkManifest.parseQuotedInto(data, from: i, &strPool, &poolPos)
-            guard nextI != 0xFFFF_FFFF else {
-                outBuf[33] = 1
-                return 0xFFFF_FFFF
-            }
+            guard nextI != 0xFFFF_FFFF else { return DriverLinkManifest.failBuf(&outBuf) }
             let val = ((strPool.rawPtr as u64) +% (strStart as u64)) as Str
             if !DriverLinkArgs.pushEntry(kind: kind, val, &outBuf) { return 0xFFFF_FFFF }
             i = nextI
         }
-        outBuf[33] = 1
-        0xFFFF_FFFF
+        DriverLinkManifest.failBuf(&outBuf)
     }
 
     private static fun keyKind(_ data: Span<u8>, start: usize, end: usize) -> i32 {
@@ -353,9 +354,7 @@ pub struct DriverLinkManifest {
         guard e < data.count, data[e] == 93 else { return false }
         while e > s && DriverLinkManifest.isSpace(data[e -% 1]) limit data.count +% 1 { e -%= 1 }
         if DriverLinkManifest.sliceEq(data, start: s, end: e, b"link") { return true }
-        isLinux
-            ? DriverLinkManifest.sliceEq(data, start: s, end: e, b"link.linux")
-            : DriverLinkManifest.sliceEq(data, start: s, end: e, b"link.macos")
+        isLinux ? DriverLinkManifest.sliceEq(data, start: s, end: e, b"link.linux") : DriverLinkManifest.sliceEq(data, start: s, end: e, b"link.macos")
     }
 
     private static fun parseLinkKeyLine(
@@ -372,15 +371,11 @@ pub struct DriverLinkManifest {
         if kind < 0 { return DriverLinkManifest.skipLine(data, from: pos) }
         var vi: usize = ke +% 1
         while vi < data.count && DriverLinkManifest.isSpace(data[vi]) limit data.count +% 1 { vi +%= 1 }
-        guard vi < data.count, data[vi] == 91 else {
-            outBuf[33] = 1
-            return 0xFFFF_FFFF
-        }
+        guard vi < data.count, data[vi] == 91 else { return DriverLinkManifest.failBuf(&outBuf) }
         DriverLinkManifest.parseArrayItems(data, from: vi +% 1, kind: kind as u32, &outBuf, &strPool, &poolPos)
     }
 
     /// Parses `[link]` plus OS-scoped `[link.macos]` (`isLinux == false`) or `[link.linux]` (`isLinux == true`).
-    /// Returns `true` when absent or valid, and `false` (fail-closed) on malformed arrays or unsafe values.
     pub static fun parseTomlForTarget(_ data: Span<u8>, isLinux: bool, outBuf: inout Span<u64>, strPool: inout Span<u8>) -> bool {
         var poolPos = Span<usize>(stack: 1)
         poolPos[0] = 0
@@ -420,7 +415,7 @@ pub struct DriverLinkManifest {
             if slash == 0xFFFF_FFFF { return 0xFFFF_FFFF }
             cut = slash
         }
-        var pathBuf = Span<u8>(stack: 512)
+        var pathBuf = Span<u8>(stack: 1024)
         guard cut +% 10 < pathBuf.count else { return 0xFFFF_FFFF }
         var cur: usize = 0
         for i in 0..cut { pathBuf[cur] = p[i]
@@ -431,12 +426,13 @@ pub struct DriverLinkManifest {
         DriverFS.readFileInto(pathBuf.ptr, &outBuf, at: 0)
     }
 
-    /// Loads `[link]` from the nearest ancestor `al.toml` of `firstPath` (up to 6 directories up) or CWD `al.toml`.
+    /// Loads `[link]` from the nearest ancestor `al.toml` of `firstPath` (up to `12` directories up, `64 KiB` max) or CWD `al.toml`.
     pub static fun loadForPath(_ firstPath: Str, outBuf: inout Span<u64>, strPool: inout Span<u8>) -> bool {
-        var tomlBuf = Span<u8>(stack: 16_384)
+        var tomlBuf = Span<u8>.allocate(count: 65_536)
+        defer { tomlBuf.deallocate() }
         var n: usize = 0xFFFF_FFFF
         if (firstPath as u64) != 0 {
-            for up in 0..6 {
+            for up in 0..12 {
                 n = DriverLinkManifest.readAncestorToml(firstPath, levelsUp: up, &tomlBuf)
                 if n != 0xFFFF_FFFF { break }
             }
@@ -447,12 +443,13 @@ pub struct DriverLinkManifest {
     }
 
     /// Inspects CWD `al.toml` `[link]`/`[link.macos]`/`[link.linux]` for `al doctor`, writing a NUL-terminated summary into `out`.
-    /// Returns `1` when active valid entries exist, `0` when absent/empty, or `-1` on invalid `[link]` configuration.
     pub static fun inspectCwd(out: inout Span<u8>) -> i32 {
-        var tomlBuf = Span<u8>(stack: 16_384)
+        var tomlBuf = Span<u8>.allocate(count: 65_536)
+        defer { tomlBuf.deallocate() }
+        var strPool = Span<u8>.allocate(count: 16_384)
+        defer { strPool.deallocate() }
         let n: usize = DriverFS.readFileInto("al.toml", &tomlBuf, at: 0)
-        var linkBuf = Span<u64>(stack: 36)
-        var strPool = Span<u8>(stack: 4096)
+        var linkBuf = Span<u64>(stack: 136)
         DriverLinkArgs.initBuf(&linkBuf)
         if n == 0xFFFF_FFFF || n == 0 {
             let _z: usize = DriverLinkArgs.formatSummary(linkBuf, &out)
@@ -469,16 +466,16 @@ test "DriverLinkArgs & DriverLinkManifest parse CLI flags and al.toml [link]/[li
     expect(DriverLinkArgs.isSafeFrameworkName("CoreFoundation") && !DriverLinkArgs.isSafeFrameworkName("../bad"))
 
     let toml: Span<u8> = b"[package]\nname = \"demo\"\n[link]\nlibs = [\"z\"]\n[link.macos]\nframeworks = [\"CoreFoundation\"]\n[link.linux]\nlibs = [\"dl\"]\n"
-    var macOut = Span<u64>(stack: 36)
-    var linOut = Span<u64>(stack: 36)
+    var macOut = Span<u64>(stack: 136)
+    var linOut = Span<u64>(stack: 136)
     var pool = Span<u8>(stack: 512)
     DriverLinkArgs.initBuf(&macOut)
-    expect(DriverLinkManifest.parseTomlForTarget(toml, isLinux: false, &macOut, &pool) && macOut[0] == 4 && macOut[33] == 0)
+    expect(DriverLinkManifest.parseTomlForTarget(toml, isLinux: false, &macOut, &pool) && macOut[0] == 4 && macOut[129] == 0)
     expect(DriverFS.strEquals(macOut[1] as Str, "-l") && DriverFS.strEquals(macOut[2] as Str, "z"))
     expect(DriverFS.strEquals(macOut[3] as Str, "-framework") && DriverFS.strEquals(macOut[4] as Str, "CoreFoundation"))
 
     DriverLinkArgs.initBuf(&linOut)
-    expect(DriverLinkManifest.parseTomlForTarget(toml, isLinux: true, &linOut, &pool) && linOut[0] == 4 && linOut[33] == 0)
+    expect(DriverLinkManifest.parseTomlForTarget(toml, isLinux: true, &linOut, &pool) && linOut[0] == 4 && linOut[129] == 0)
     expect(DriverFS.strEquals(linOut[1] as Str, "-l") && DriverFS.strEquals(linOut[2] as Str, "z"))
     expect(DriverFS.strEquals(linOut[3] as Str, "-l") && DriverFS.strEquals(linOut[4] as Str, "dl"))
 }

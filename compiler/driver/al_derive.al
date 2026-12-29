@@ -38,7 +38,6 @@ pub struct DriverDerive {
     /// Returns `true` when `modeCode` executes semantic checking/verification/codegen/test/run/expand (not format/lint/doc).
     pub static fun shouldAutoExpand(modeCode: u32) -> bool { (modeCode >= 2 && modeCode <= 9) || modeCode == 11 || modeCode == 16 || modeCode == 108 }
     private static fun matchDeriveAt(_ src: Span<u8>, at pos: usize) -> bool { SynthCore.matchAt(src, at: pos, hi: src.count, b"@derive(") }
-
     /// Fast O(n) pre-scan returning `true` iff `src[off..off+len]` contains ASCII `@derive(`.
     pub static fun containsDeriveAttr(_ src: Span<u8>, off: usize, len: usize) -> bool {
         if len < 8 || off > src.count || len > src.count -% off { return false }
@@ -46,7 +45,6 @@ pub struct DriverDerive {
         for i in off..lim { if src[i] == '@' && DriverDerive.matchDeriveAt(src, at: i) { return true } }
         false
     }
-
     private static fun findPoolTail(fileCount: usize, _ order: Span<u32>, _ srcMeta: Span<u32>) -> usize {
         var tail: usize = 0
         for idx in 0..fileCount {
@@ -56,14 +54,12 @@ pub struct DriverDerive {
         }
         tail
     }
-
     private static fun hasSubstr(_ src: Span<u8>, _ pat: Span<u8>) -> bool {
         if pat.count == 0 || src.count < pat.count { return false }
         let lim: usize = src.count -% pat.count +% 1
         for i in 0..lim { if src[i] == pat[0] && SynthCore.matchAt(src, at: i, hi: src.count, pat) { return true } }
         false
     }
-
     private static fun writeStderrStr(_ msg: Str, len: usize) {
         if Target.os == .macOS || Target.os == .linux || Target.os == .iOS { let _w: i64 = write(2, msg, len) }
     }
@@ -85,7 +81,6 @@ pub struct DriverDerive {
             return false }
         true
     }
-
     private static fun hasAnyLineAttr(_ srcPool: Span<u8>, sOff: usize, sLen: usize) -> bool {
         if sLen < 2 || sOff > srcPool.count || sLen > srcPool.count -% sOff { return false }
         for i in sOff..(sOff +% sLen) { if SynthCore.isAttrCandidateAt(srcPool, at: i, off: sOff) { return true } }
@@ -140,7 +135,6 @@ pub struct DriverDerive {
         if DriverDerive.matchesExpandAny(src, at: i, off: off, end: end) { return 5 }
         (DriverDerive.matchesExpandPunctAt(src, at: i, off: off, end: end) || DriverDerive.matchesExpandKeywordAt(src, at: i, off: off, end: end)) ? 1 : 0
     }
-
     /// Single-pass branchless-dispatch pre-scan returning file expansion bitmask:
     /// `0` = skip file completely (~90% of files), `1` = source transform/attr/macro, `2` = derive/protocol synth, `4` = existential `any`.
     pub static fun scanFileFlags(modeCode: u32, _ src: Span<u8>, off: usize, len: usize) -> u32 {
@@ -168,11 +162,12 @@ pub struct DriverDerive {
         flags
     }
 
+    private static fun effectiveFileMode(modeCode: u32, idx: usize, fileCount: usize) -> u32 { (modeCode == 108 && idx +% 1 != fileCount) ? 8 : modeCode }
     private static fun preScanAllFiles(modeCode: u32, fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, fileFlags: inout Span<u8>) -> u32 {
         var anyFlags: u32 = 0
         for idx in 0..fileCount {
             let fi = order[idx] as usize
-            let f: u32 = DriverDerive.scanFileFlags(modeCode: modeCode, srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize)
+            let f: u32 = DriverDerive.scanFileFlags(modeCode: DriverDerive.effectiveFileMode(modeCode: modeCode, idx: idx, fileCount: fileCount), srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize)
             fileFlags[idx] = f as u8
             anyFlags |= f
         }
@@ -400,20 +395,23 @@ pub struct DriverDerive {
         true
     }
     private static fun expandExistentialUniverse(fileCount: usize, _ order: Span<u32>, tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, genBuf: inout Span<u8>) {
-        if !ExistentialSynth.containsAnyProtocol(srcPool, off: 0, len: tail[0]) { return }
         let uniLen: usize = tail[0]
+        if !ExistentialSynth.containsAnyProtocol(srcPool, off: 0, len: uniLen) { return }
+        var anySpan = Span<usize>(stack: 128)
+        var refMask = Span<u64>(stack: 1)
+        let anyCnt: usize = ExistentialSynth.collectUniverseAnyInfo(srcPool[0..uniLen], &anySpan, &refMask)
         for idx in 0..fileCount {
             let fi = order[idx] as usize
-            let exLen: usize = ExistentialSynth.expandSourceInUniverse(srcPool[(srcMeta[fi *% 2] as usize)..((srcMeta[fi *% 2] as usize) +% (srcMeta[fi *% 2 +% 1] as usize))], universe: srcPool[0..uniLen], &genBuf)
+            let exLen: usize = ExistentialSynth.expandSourceWithRefs(srcPool[(srcMeta[fi *% 2] as usize)..((srcMeta[fi *% 2] as usize) +% (srcMeta[fi *% 2 +% 1] as usize))], universe: srcPool[0..uniLen], anySpan, anyCnt: anyCnt, refMask: refMask[0], &genBuf)
             if exLen > 0 { DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: exLen, &tail, &srcPool, &srcMeta) }
         }
     }
-    private static fun runTransformAndRescan(fi: usize, fFlags: u32, _ rbNames: Span<u8>, _ rbMeta: Span<u32>, tail: inout Span<usize>, ctxBox: inout Span<u32>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, genBuf: inout Span<u8>, genPos: inout Span<usize>, errOut: inout Span<u32>) -> u32 {
+    private static fun runTransformAndRescan(fi: usize, effMode: u32, fFlags: u32, _ rbNames: Span<u8>, _ rbMeta: Span<u32>, tail: inout Span<usize>, ctxBox: inout Span<u32>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, genBuf: inout Span<u8>, genPos: inout Span<usize>, errOut: inout Span<u32>) -> u32 {
         if (fFlags & 1) == 0 { return fFlags }
         let prevOff: u32 = srcMeta[fi *% 2]
-        if !DriverDerive.expandSourceTransforms(modeCode: ctxBox[1], fi: fi, rbNames, rbMeta, &tail, &srcPool, &srcMeta, &genBuf, &genPos, &errOut) { return 0x8000_0000 }
+        if !DriverDerive.expandSourceTransforms(modeCode: effMode, fi: fi, rbNames, rbMeta, &tail, &srcPool, &srcMeta, &genBuf, &genPos, &errOut) { return 0x8000_0000 }
         if srcMeta[fi *% 2] == prevOff { return fFlags }
-        let nf: u32 = DriverDerive.scanFileFlags(modeCode: ctxBox[1], srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize)
+        let nf: u32 = DriverDerive.scanFileFlags(modeCode: effMode, srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize)
         ctxBox[0] |= nf
         nf
     }
@@ -430,7 +428,7 @@ pub struct DriverDerive {
         for idx in 0..fileCount {
             if fileFlags[idx] == 0 { continue }
             let fi = order[idx] as usize
-            let fFlags: u32 = DriverDerive.runTransformAndRescan(fi: fi, fFlags: fileFlags[idx] as u32, rbNames, rbMeta, &tail, &ctxBox, &srcPool, &srcMeta, &genBuf, &genPos, &errOut)
+            let fFlags: u32 = DriverDerive.runTransformAndRescan(fi: fi, effMode: DriverDerive.effectiveFileMode(modeCode: modeCode, idx: idx, fileCount: fileCount), fFlags: fileFlags[idx] as u32, rbNames, rbMeta, &tail, &ctxBox, &srcPool, &srcMeta, &genBuf, &genPos, &errOut)
             if (fFlags & 0x8000_0000) != 0 { ok = false
                 break }
             if (fFlags & 2) == 0 || modeCode == 10 { continue }

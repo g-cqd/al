@@ -161,8 +161,8 @@ pub struct DriverDoctor {
         c
     }
 
-    /// Canonical SemVer + deterministic build tag (`+w99`, updated each wave alongside `al.toml` & annotated git tag `v0.99.0`).
-    pub static var versionString: Str { "0.99.0+w99" }
+    /// Canonical SemVer + deterministic build tag (`+w100`, updated each wave alongside `al.toml` & annotated git tag `v0.100.0`).
+    pub static var versionString: Str { "0.100.0+w100" }
 
     /// Runs `al doctor --json` and returns `0` when all mandatory checks pass, else `1`.
     pub static fun runDoctorJson() -> i32 {

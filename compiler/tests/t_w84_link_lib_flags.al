@@ -1,4 +1,4 @@
-/// Wave 84 + 85 (`t1065` / `t1070`): Linker `-l <lib>`, `-L <dir>`, and macOS `-framework <Name>` Passthrough Tests.
+/// Wave 84 + 85 + 100 (`t1065`/`t1070`/`t1147`): Linker `-l <lib>`, `-L <dir>`, and macOS `-framework <Name>` Passthrough Tests (64-flag limit).
 proven mod compiler.tests.t_w84_link_lib_flags
 
 use compiler.driver.al_cli_aux
@@ -6,8 +6,8 @@ use compiler.driver.al_fs
 use compiler.driver.al_link_args
 use compiler.driver.al_llvm_opt
 
-suite "W84-A + W85-A: -l / -L / -framework Linker Flag Validation, Collection & CLI Safety" {
-    test "1. Accepts safe -l/-L/-framework flags and rejects unsafe names, missing values, and >16 overflow" {
+suite "W84-A + W85-A + W100-C: -l / -L / -framework Linker Flag Validation, Collection & 64-Flag Cap" {
+    test "1. Accepts safe -l/-L/-framework flags and rejects unsafe names, missing values, and >64 overflow" {
         expect(DriverLinkArgs.isValueFlag("-l") && DriverLinkArgs.isValueFlag("-L") && DriverLinkArgs.isValueFlag("-framework") && !DriverLinkArgs.isValueFlag("-o"))
         expect(DriverLinkArgs.isInlineFlag("-lz") && DriverLinkArgs.isInlineFlag("-L/usr/lib") && !DriverLinkArgs.isInlineFlag("-O3"))
         expect(DriverLlvmOpt.isCliValueFlag("-l") && DriverLlvmOpt.isCliValueFlag("-L"))
@@ -39,13 +39,13 @@ suite "W84-A + W85-A: -l / -L / -framework Linker Flag Validation, Collection & 
         argv[11] = "main.al" as u64
         argv[12] = "--" as u64
         argv[13] = "-framework" as u64
-        var buf = Span<u64>(stack: 36)
-        expect(DriverLinkArgs.collect(argc: 14, argv.ptr, &buf) && buf[0] == 10 && buf[33] == 0)
+        var buf = Span<u64>(stack: 136)
+        expect(DriverLinkArgs.collect(argc: 14, argv.ptr, &buf) && buf[0] == 10 && buf[129] == 0)
         let h1: u64 = DriverLinkArgs.manifestHash(buf.rawPtr as u64)
         expect(h1 != 0)
         // Changing framework name changes manifestHash so .alkey invalidates cleanly
         argv[7] = "Security" as u64
-        var buf2 = Span<u64>(stack: 36)
+        var buf2 = Span<u64>(stack: 136)
         expect(DriverLinkArgs.collect(argc: 14, argv.ptr, &buf2) && DriverLinkArgs.manifestHash(buf2.rawPtr as u64) != h1)
 
         // Missing value after trailing `-l` or `-framework` fails cleanly
@@ -53,20 +53,21 @@ suite "W84-A + W85-A: -l / -L / -framework Linker Flag Validation, Collection & 
         badArgv[0] = "al" as u64
         badArgv[1] = "test" as u64
         badArgv[2] = "-l" as u64
-        expect(!DriverLinkArgs.collect(argc: 3, badArgv.ptr, &buf) && buf[33] == 1)
+        expect(!DriverLinkArgs.collect(argc: 3, badArgv.ptr, &buf) && buf[129] == 1)
         badArgv[2] = "-framework" as u64
-        expect(!DriverLinkArgs.collect(argc: 3, badArgv.ptr, &buf) && buf[33] == 1)
+        expect(!DriverLinkArgs.collect(argc: 3, badArgv.ptr, &buf) && buf[129] == 1)
         badArgv[3] = "../bad" as u64
-        expect(!DriverLinkArgs.collect(argc: 4, badArgv.ptr, &buf) && buf[33] == 1)
+        expect(!DriverLinkArgs.collect(argc: 4, badArgv.ptr, &buf) && buf[129] == 1)
 
-        // Leading `-` library name & >16 link flags overflow fail cleanly
+        // Leading `-` library name & >64 link flags overflow fail cleanly
         badArgv[2] = "-l--evil" as u64
-        expect(!DriverLinkArgs.collect(argc: 3, badArgv.ptr, &buf) && buf[33] == 1)
-        var many = Span<u64>(stack: 20)
+        expect(!DriverLinkArgs.collect(argc: 3, badArgv.ptr, &buf) && buf[129] == 1)
+        var many = Span<u64>(stack: 70)
         many[0] = "al" as u64
         many[1] = "build" as u64
-        for k in 0..17 { many[2 +% k] = "-lz" as u64 }
-        expect(!DriverLinkArgs.collect(argc: 19, many.ptr, &buf) && buf[33] == 1)
+        for k in 0..65 { many[2 +% k] = "-lz" as u64 }
+        expect(DriverLinkArgs.collect(argc: 66, many.ptr, &buf) && buf[0] == 128 && buf[129] == 0)
+        expect(!DriverLinkArgs.collect(argc: 67, many.ptr, &buf) && buf[129] == 1)
     }
 
     test "2. parseCliArgs skips -l/-L/-framework without mistaking names for .al files, and target filtering keeps Linux portable" {
@@ -85,7 +86,7 @@ suite "W84-A + W85-A: -l / -L / -framework Linker Flag Validation, Collection & 
         DriverCliAux.parseCliArgs(argc: 10, argv.ptr, modeCode: 8, &parsed)
         expect(parsed[0] == 1 && DriverFS.strEquals(parsed[4] as Str, "foo.al"))
 
-        var buf = Span<u64>(stack: 36)
+        var buf = Span<u64>(stack: 136)
         expect(DriverLinkArgs.collect(argc: 10, argv.ptr, &buf) && buf[0] == 6)
         var fileMeta = Span<u32>.allocate(count: 32_804)
         defer { fileMeta.deallocate() }

@@ -67,7 +67,7 @@ pub struct ExprSugarSynth {
     }
     private static fun srcImportsArray(_ src: Span<u8>, off: usize, end: usize) -> bool {
         var i: usize = off
-        while i +% 24 < end limit 65_536 {
+        while i +% 24 < end limit 262_144 {
             if SynthCore.matchAt(src, at: i, hi: end, b"al.std.collections.array") || SynthCore.matchAt(src, at: i, hi: end, b"al.std.collections\n") { return true }
             i +%= 1
         }
@@ -96,7 +96,7 @@ pub struct ExprSugarSynth {
         let end: usize = off +% len
         let hasArr: bool = ExprSugarSynth.srcImportsArray(src, off: off, end: end)
         var i: usize = off
-        while i +% 3 < end limit 262_144 {
+        while i +% 3 < end limit 1_048_576 {
             let b: u8 = src[i]
             if b == '/' && src[i +% 1] == '/' { i = SynthCore.findByte(src, from: i, hi: end, ch: '\n') +% 1
                 continue }
@@ -111,7 +111,7 @@ pub struct ExprSugarSynth {
     private static fun parseCaptureList(_ src: Span<u8>, lo: usize, hi: usize, cLo: inout Span<usize>, cHi: inout Span<usize>, tLo: inout Span<usize>, tHi: inout Span<usize>) -> usize {
         var count: usize = 0
         var p: usize = lo
-        while p < hi && count < 8 limit 32 {
+        while p < hi && count < 16 limit 64 {
             p = SynthCore.skipHorizWs(src, pos0: p, hi: hi)
             let ns: usize = p
             let ne: usize = SynthCore.scanIdentEnd(src, pos0: ns, hi: hi)
@@ -148,7 +148,7 @@ pub struct ExprSugarSynth {
     }
     private static fun srcUsesFunctional(_ src: Span<u8>) -> bool {
         var i: usize = 0
-        while i +% 12 < src.count limit 65_536 {
+        while i +% 12 < src.count limit 262_144 {
             if SynthCore.matchAt(src, at: i, hi: src.count, b"IntTransform") || SynthCore.matchAt(src, at: i, hi: src.count, b"IntPredicate") || SynthCore.matchAt(src, at: i, hi: src.count, b"SpanOps.") { return true }
             i +%= 1
         }
@@ -311,10 +311,10 @@ pub struct ExprSugarSynth {
         let br1: usize = SynthCore.findByte(src, from: br0 +% 1, hi: rb, ch: ']')
         let inPos: usize = br1 < rb ? ExprSugarSynth.findInKeyword(src, from: br1 +% 1, hi: rb) : rb
         if br1 >= rb || inPos >= rb { return false }
-        var cLo = Span<usize>(stack: 8)
-        var cHi = Span<usize>(stack: 8)
-        var tLo = Span<usize>(stack: 8)
-        var tHi = Span<usize>(stack: 8)
+        var cLo = Span<usize>(stack: 16)
+        var cHi = Span<usize>(stack: 16)
+        var tLo = Span<usize>(stack: 16)
+        var tHi = Span<usize>(stack: 16)
         let capCnt: usize = ExprSugarSynth.parseCaptureList(src, lo: br0 +% 1, hi: br1, &cLo, &cHi, &tLo, &tHi)
         if capCnt == 0 { return false }
         let id: usize = idBox[0]
@@ -469,17 +469,17 @@ pub struct ExprSugarSynth {
     pub static fun expandSourceSeeded(_ src: Span<u8>, seed: usize, out: inout Span<u8>) -> usize {
         if !ExprSugarSynth.containsExprSugar(src, off: 0, len: src.count) { return 0 }
         var pos = Span<usize>(stack: 1)
-        var sBuf = Span<u8>.allocate(count: 16_384)
+        var sBuf = Span<u8>.allocate(count: 65_536)
         var sPos = Span<usize>(stack: 1)
         var idBox = Span<usize>(stack: 3)
         idBox[0] = seed
         idBox[1] = ExprSugarSynth.srcUsesFunctional(src) ? 1 : 0
         idBox[2] = ExprSugarSynth.srcImportsArray(src, off: 0, end: src.count) ? 1 : 0
-        var vLo = Span<usize>(stack: 16)
-        var vHi = Span<usize>(stack: 16)
+        var vLo = Span<usize>(stack: 64)
+        var vHi = Span<usize>(stack: 64)
         var vCnt = Span<usize>(stack: 1)
         var lineStart: usize = 0
-        while lineStart < src.count limit 65_536 {
+        while lineStart < src.count limit 262_144 {
             let le: usize = SynthCore.findByte(src, from: lineStart, hi: src.count, ch: '\n')
             lineStart = ExprSugarSynth.expandOneLine(src, lineStart: lineStart, le: le, &idBox, &vLo, &vHi, &vCnt, &out, &pos, &sBuf, &sPos)
         }

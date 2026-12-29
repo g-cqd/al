@@ -11,7 +11,42 @@
 /// ```
 proven mod al.std.diagnostics.analyzer
 
+use al.std.core.protocols
 use al.std.diagnostics.sarif
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Aggregated finding summary returned by `AnalyzerReport.summarize` (`no_alloc`, `TextOutputStreamable`).
+pub struct AnalyzerSummary: Equatable, TextOutputStreamable, Sendable {
+    /// Total findings recorded (active + suppressed).
+    pub let total: usize
+    /// Active (non-suppressed) error findings.
+    pub let activeErrors: usize
+    /// Active (non-suppressed) warning findings (strictly below error severity).
+    pub let activeWarnings: usize
+    /// Suppressed findings excluded from active counts.
+    pub let suppressed: usize
+
+    /// `TextOutputStreamable`: streams `"AnalyzerSummary(total=<t>, errors=<e>, warnings=<w>, suppressed=<s>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"AnalyzerSummary(total=")
+            && TextStreamFmt.writeU64(to: &out, self.total as u64)
+            && TextStreamFmt.writeText(to: &out, b", errors=")
+            && TextStreamFmt.writeU64(to: &out, self.activeErrors as u64)
+            && TextStreamFmt.writeText(to: &out, b", warnings=")
+            && TextStreamFmt.writeU64(to: &out, self.activeWarnings as u64)
+            && TextStreamFmt.writeText(to: &out, b", suppressed=")
+            && TextStreamFmt.writeU64(to: &out, self.suppressed as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this analyzer summary into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 96)
+        _ = self.write(to: &s)
+        s
+    }
+}
 
 /// Unified finding accumulator & SARIF/text report exporter for `al` static analyzers.
 pub struct AnalyzerReport: Sendable {
@@ -87,6 +122,21 @@ pub struct AnalyzerReport: Sendable {
         asSarif
         ? SarifRenderer.renderSarif(toolName, strBuf, meta, count: count, &out)
         : SarifRenderer.renderText(strBuf, meta, count: count, &out)
+    }
+
+    /// Summarizes active errors, active warnings, and suppressed findings across `meta[0..count * 10)`.
+    pub static fun summarize(_ meta: Span<u32>, count: usize) -> AnalyzerSummary {
+        var errs: usize = 0
+        var warns: usize = 0
+        var supp: usize = 0
+        for i in 0..count {
+            let o: usize = i *% 10
+            if o +% 9 >= meta.count { break }
+            if meta[o +% 9] != 0 { supp +%= 1 }
+            else if meta[o] >= FindingSeverity.error() { errs +%= 1 }
+            else if meta[o] >= FindingSeverity.warning() { warns +%= 1 }
+        }
+        AnalyzerSummary(total: count, activeErrors: errs, activeWarnings: warns, suppressed: supp)
     }
 }
 

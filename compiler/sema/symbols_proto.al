@@ -426,7 +426,7 @@ pub struct SemaProto {
         if ti >= tokens.count || ((tokens[ti] >> 56) as u8) != 45 { return ti }
         var gd: u32 = 1
         ti +%= 1
-        while ti < tokens.count && gd > 0 limit 32 {
+        while ti < tokens.count && gd > 0 limit 128 {
             let tk = (tokens[ti] >> 56) as u8
             gd = tk == 45 ? (gd +% 1) : (tk == 46 ? (gd -% 1) : gd)
             ti +%= 1
@@ -441,7 +441,7 @@ pub struct SemaProto {
         var pk: u64 = syms[sb +% 4]
         var slots: usize = 0
         while slots < 4 && (((pk >> ((slots *% 16) as u64)) & 0xFFFF) != 0) limit 4 { slots +%= 1 }
-        while ti < tokens.count && slots < 4 limit 32 {
+        while ti < tokens.count && slots < 4 limit 128 {
             let tk = (tokens[ti] >> 56) as u8
             if tk == 33 || tk == 0 { break }
             if tk == 57 { ti +%= 2

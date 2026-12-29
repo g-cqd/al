@@ -4,6 +4,20 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.99.0] — Wave 99: Multi-`some P` Capacity Upgrade, Pre-1.0 `README.md`/Book Refresh, Repo-Wide Zero `Bytes.equals(`, `TextOutputStream` IO/Net/UI & Wave 98 Gate #96 (`5a53bbae`)
+
+- **Compiler Fix — Multi-`some P` Monomorphization Capacity Upgrade (`llvm_proto.al`, `llvm_bin.al`):**
+  - Raised `LlvmProto.seedTwoOpqTuples` & `seedCrossModuleOpaqueTuples` conformer capacity (`c0: 16 -> 64`, `lim0: 8 -> 64`, `lim1: 8 -> 16`) and `LlvmBinEmit.packOpaqueSpecs` specialization cap (`48 -> 128` tuples, `seenTags: 64 -> 128`), eliminating cross-module `TextOutputStreamable × TextOutputStream` truncation when `> 8` conformers are imported together (`+0` net LOC).
+- **Pre-1.0 Onboarding Docs & Repo-Wide Zero `Bytes.equals(` (`README.md`, `docs-site/content/book/{01,10}*.md`, `Benchmarks/twelve-dollar/`):**
+  - Refreshed `README.md`, `01-get-started.md`, and `10-packages-testing-and-docs.md` with `al init --list` (5 templates), `al doctor --json`, `al version --json`, declarative `al.toml` `[link]`/`[link.macos]`/`[link.linux]`, `BSOTA-57` Apple-native UI, and `BSOTA-56` `TextOutputStream` (`38/38` snippets PASS, `34` synced, Esperluette `633` pages `0` errors).
+  - Eliminated remaining `Bytes.equals`/`AppBytes.equals` calls in `Benchmarks/twelve-dollar/src/app/{bytes,jwt,api}.al` (`-8` LOC, `0` `Bytes.equals(` call sites across `std/` + `examples/` + `Benchmarks/`).
+- **`TextOutputStream` IO/Net & UI Core (`BSOTA-56`/`BSOTA-57` — `t_bsota56_io_reactor_utun_stream` `3/3`, `t_bsota57_ui_paint_reconcile_stream` `3/3`):**
+  - Conformed `SpanReader`, `OutputSpanWriter`, `StreamProgress`, `ReactorError`, `ReactorEvent`, `UtunError`, and `UtunInfo` to `TextOutputStreamable`.
+  - Conformed `PaintStats` (+ `UISceneEngine.paintWithStats`), `ObservationRegistrar`, `ReconcileOp`, and `ReconcileStats` to `TextOutputStreamable` (`0` leaks).
+- **Permanent Wave 98 Gate #96 (`96/96`) & `v0.98.0` Docs/CHANGELOG Sync:** Added `run_test_96` (incl. permanent zero-`Bytes.equals` stdlib ratchet) and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.98.0] — Wave 98: Zero `Bytes.equals` Across All 579 `std/` Modules, `TextOutputStream` Encoding/UI Core, 5-Target Pre-1.0 Ecosystem Sweep & Wave 97 Gate #95 (`64d8a71a`)
 
 - **Zero `Bytes.equals` Call Sites Across All 579 `std/` Modules:**

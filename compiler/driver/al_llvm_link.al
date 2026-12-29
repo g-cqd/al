@@ -112,7 +112,7 @@ pub struct DriverLlvmLink {
         DriverLlvmLink.linkLinuxMultiWithExtra(objPtrs, lim: lim, outExe, linkFlags: linkFlags, extraLinkPtr: 0)
     }
     pub static fun linkLinuxMultiWithExtra(_ objPtrs: Span<u64>, lim: usize, _ outExe: Str, linkFlags: u32, extraLinkPtr: u64) -> i32 {
-        var args = Span<u64>(stack: 72)
+        var args = Span<u64>(stack: 192)
         var listPath = Span<u8>(stack: 528)
         var atPath = Span<u8>(stack: 532)
         var useList = false
@@ -345,7 +345,7 @@ pub struct DriverLlvmLink {
     pub static fun linkMachOMultiWithExtra(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str, linkFlags: u32, extraLinkPtr: u64) -> i32 {
         if (linkFlags & 8) != 0 { return DriverLlvmLink.linkRelocatableObj(objPtrs, objCount: objCount, outExe) }
         if Target.os == .linux { return DriverLlvmLink.linkLinuxMultiWithExtra(objPtrs, lim: objCount, outExe, linkFlags: linkFlags, extraLinkPtr: extraLinkPtr) }
-        var args = Span<u64>(stack: 84)
+        var args = Span<u64>(stack: 200)
         let sdk: Str = DriverLlvmLink.findMacOSSdk()
         var aIdx: usize = DriverLlvmLink.initMachOBaseArgs(sdk, linkFlags: linkFlags, &args)
         args[aIdx] = "-o" as u64
