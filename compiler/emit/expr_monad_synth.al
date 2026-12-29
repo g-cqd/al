@@ -19,7 +19,7 @@ pub struct ExprMonadSynth {
         let op: u8 = cl == ')' ? '(' : '['
         var d: usize = 1
         var cur: usize = closePos
-        while cur > limLo && d > 0 limit 512 {
+        while cur > limLo && d > 0 limit 4096 {
             cur -%= 1
             if src[cur] == cl { d +%= 1 } else if src[cur] == op { d -%= 1 }
         }
@@ -28,10 +28,10 @@ pub struct ExprMonadSynth {
 
     private static fun scanRecvLeft(_ src: Span<u8>, dotPos: usize, limLo: usize) -> usize {
         var cur: usize = dotPos
-        while cur > limLo && (src[cur -% 1] == ' ' || src[cur -% 1] == '\t') limit 32 { cur -%= 1 }
+        while cur > limLo && (src[cur -% 1] == ' ' || src[cur -% 1] == '\t') limit 256 { cur -%= 1 }
         if cur <= limLo { return dotPos }
         if src[cur -% 1] == ')' || src[cur -% 1] == ']' { cur = ExprMonadSynth.skipBalancedLeft(src, closePos: cur -% 1, limLo: limLo) }
-        while cur > limLo && (ExprMonadSynth.isWordChar(src[cur -% 1]) || src[cur -% 1] == '.') limit 128 { cur -%= 1 }
+        while cur > limLo && (ExprMonadSynth.isWordChar(src[cur -% 1]) || src[cur -% 1] == '.') limit 1024 { cur -%= 1 }
         if cur > limLo && src[cur -% 1] == '!' { cur -%= 1 }
         cur
     }
@@ -85,14 +85,14 @@ pub struct ExprMonadSynth {
         if prev == ')' || prev == ']' { return true }
         if !ExprMonadSynth.isWordChar(prev) { return false }
         var p: usize = dotPos
-        while p > limLo && ExprMonadSynth.isWordChar(src[p -% 1]) limit 64 { p -%= 1 }
+        while p > limLo && ExprMonadSynth.isWordChar(src[p -% 1]) limit 512 { p -%= 1 }
         p < dotPos && !(src[p] >= 'A' && src[p] <= 'Z')
     }
 
     /// Returns `true` if `src[0..src.count]` references `Result` (so `.ok()`/`.err()` sugar applies).
     pub static fun fileMentionsResult(_ src: Span<u8>) -> bool {
         var i: usize = 0
-        while i +% 6 <= src.count limit 131_072 {
+        while i +% 6 <= src.count limit 524_288 {
             if src[i] == 'R' && SynthCore.matchAt(src, at: i, hi: src.count, b"Result") {
                 let nx: usize = i +% 6
                 if nx < src.count && (src[nx] == '<' || src[nx] == '.') { return true }
@@ -144,7 +144,7 @@ pub struct ExprMonadSynth {
         var cur: usize = lo
         var i: usize = lo
         var ch = Span<usize>(stack: 1)
-        while i < hi limit 4096 {
+        while i < hi limit 16_384 {
             let b: u8 = src[i]
             if b == '/' && i +% 1 < hi && src[i +% 1] == '/' { break }
             if b == '"' { i = SynthCore.findByte(src, from: i +% 1, hi: hi, ch: '"') +% 1
@@ -184,7 +184,7 @@ pub struct ExprMonadSynth {
     private static fun scanTypeEnd(_ src: Span<u8>, tLo: usize, le: usize) -> usize {
         var tHi: usize = tLo
         var d: usize = 0
-        while tHi < le limit 128 {
+        while tHi < le limit 1024 {
             let ch: u8 = src[tHi]
             if ch == '<' { d +%= 1 } else if ch == '>' && d > 0 { d -%= 1 }
             else if d == 0 && (ch == '=' || ch == ',' || ch == ')') { break }
@@ -194,10 +194,10 @@ pub struct ExprMonadSynth {
     }
 
     private static fun scanDeclType(_ fullSrc: Span<u8>, before pos0: usize, _ stmt: Span<u8>, rLo: usize, rHi: usize, out2: inout Span<usize>) -> u32 {
-        let scanLo: usize = pos0 > 2048 ? (pos0 -% 2048) : 0
+        let scanLo: usize = pos0 > 8192 ? (pos0 -% 8192) : 0
         let rLen: usize = rHi -% rLo
         var p: usize = pos0
-        while p > scanLo limit 2048 {
+        while p > scanLo limit 8192 {
             p -%= 1
             if p +% rLen < pos0 && (p == 0 || !ExprMonadSynth.isWordChar(fullSrc[p -% 1])) && ExprMonadSynth.sliceEq2(fullSrc, aLo: p, aHi: p +% rLen, stmt, bLo: rLo, bHi: rHi) {
                 let c: usize = SynthCore.skipHorizWs(fullSrc, pos0: p +% rLen, hi: pos0)
@@ -325,9 +325,9 @@ pub struct ExprMonadSynth {
         }
         for s in 0..stageCnt {
             let k: usize = st[s *% 5]
-            var vBuf = Span<u8>(stack: 20)
+            var vBuf = Span<u8>(stack: 64)
             var vPos = Span<usize>(stack: 1)
-            ExprPipeFuse.pushScopedVar(b"__al_ov", id: id *% 8 +% s, &vBuf, &vPos)
+            ExprPipeFuse.pushScopedVar(b"__al_ov", id: id *% 32 +% s, &vBuf, &vPos)
             let vN: Span<u8> = vBuf[0..vPos[0]]
             SynthCore.pushBytes(b"if let ", &out, &pos)
             SynthCore.pushBytes(vN, &out, &pos)
@@ -350,9 +350,9 @@ pub struct ExprMonadSynth {
         let pLo: usize = st[off +% 1]
         let pHi: usize = st[off +% 2]
         let isWild: bool = pHi == pLo +% 1 && stmt[pLo] == '_'
-        var vBuf = Span<u8>(stack: 20)
+        var vBuf = Span<u8>(stack: 64)
         var vPos = Span<usize>(stack: 1)
-        ExprPipeFuse.pushScopedVar(b"__al_rv", id: id *% 8 +% s, &vBuf, &vPos)
+        ExprPipeFuse.pushScopedVar(b"__al_rv", id: id *% 32 +% s, &vBuf, &vPos)
         let vN: Span<u8> = vBuf[0..vPos[0]]
         SynthCore.pushBytes(b"switch ", &out, &pos)
         ExprPipeFuse.pushScopedVar(b"__al_rm", id: id, &out, &pos)
@@ -419,7 +419,7 @@ pub struct ExprMonadSynth {
         var stageCnt: usize = 0
         var cur: usize = cur0
         var flags: usize = 0
-        for _step in 0..8 {
+        for _step in 0..32 {
             var s5 = Span<usize>(stack: 5)
             let nxt: usize = ExprMonadSynth.parseMonadStage(stmt, cur0: cur, le: stmtLen, &s5)
             if nxt == 0 { break }
@@ -442,7 +442,7 @@ pub struct ExprMonadSynth {
     ) -> bool {
         var hd = Span<usize>(stack: 5)
         if !ExprMonadSynth.parseStmtHead(stmt, le: stmtLen, &hd) { return false }
-        var st = Span<usize>(stack: 40)
+        var st = Span<usize>(stack: 160)
         var meta = Span<usize>(stack: 3)
         let stageCnt: usize = ExprMonadSynth.collectMonadStages(stmt, cur0: hd[3], stmtLen: stmtLen, &st, &meta)
         if stageCnt == 0 { return false }

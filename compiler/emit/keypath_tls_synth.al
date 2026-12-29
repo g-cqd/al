@@ -60,7 +60,7 @@ pub struct KeyPathTlsSynth {
         let hi: usize = off +% len
         var inStr = false
         var i: usize = off
-        while i < hi limit 262_144 {
+        while i < hi limit 1_048_576 {
             if KeyPathTlsSynth.isQuoteToggle(src, i: i, off: off) {
                 inStr = !inStr
             } else if !inStr && KeyPathTlsSynth.isCharLitAt(src, i: i, hi: hi) {
@@ -89,7 +89,7 @@ pub struct KeyPathTlsSynth {
     private static fun scanFieldInBody(_ src: Span<u8>, bodyStart: usize, fLo: usize, fLen: usize, outTy: inout Span<u32>) {
         var j: usize = bodyStart
         var depth: u32 = 1
-        while j < src.count && depth > 0 limit 4096 {
+        while j < src.count && depth > 0 limit 32_768 {
             if src[j] == '{' {
                 depth +%= 1
             } else if src[j] == '}' {
@@ -97,7 +97,7 @@ pub struct KeyPathTlsSynth {
             } else if depth == 1 && KeyPathTlsSynth.isFieldDeclAt(src, j: j, fLo: fLo, fLen: fLen) {
                 let ts: usize = KeyPathTlsSynth.skipHorizWs(src, pos0: j +% fLen +% 1, hi: src.count)
                 var te: usize = ts
-                while te < src.count && !KeyPathTlsSynth.isTypeStop(src[te]) limit 64 {
+                while te < src.count && !KeyPathTlsSynth.isTypeStop(src[te]) limit 512 {
                     te +%= 1
                 }
                 let teT: usize = KeyPathTlsSynth.trimEnd(src, lo: ts, hi0: te)
@@ -113,7 +113,7 @@ pub struct KeyPathTlsSynth {
         outTy[0] = 0
         outTy[1] = 0
         var i: usize = 0
-        while i +% 7 < src.count limit 65_536 {
+        while i +% 7 < src.count limit 262_144 {
             if KeyPathTlsSynth.matchAt(src, at: i, hi: src.count, b"struct ") {
                 let ns: usize = KeyPathTlsSynth.skipHorizWs(src, pos0: i +% 7, hi: src.count)
                 let ne: usize = KeyPathTlsSynth.scanIdentEnd(src, pos0: ns, hi: src.count)
@@ -139,7 +139,7 @@ pub struct KeyPathTlsSynth {
                 return
             }
         }
-        if n < 32 {
+        if n < 128 {
             let b: usize = n *% 4
             kpMeta[b] = tyLo as u32
             kpMeta[b +% 1] = tyLen as u32
@@ -303,13 +303,13 @@ pub struct KeyPathTlsSynth {
         if !KeyPathTlsSynth.containsKeyPathOrTls(src, off: 0, len: src.count) {
             return 0
         }
-        var kpMeta = Span<u32>(stack: 128)
+        var kpMeta = Span<u32>(stack: 512)
         var kpCount = Span<usize>(stack: 1)
         var pos = Span<usize>(stack: 1)
         var changed = Span<u32>(stack: 1)
         var inStr = false
         var i: usize = 0
-        while i < src.count limit 262_144 {
+        while i < src.count limit 1_048_576 {
             let b: u8 = src[i]
             if b == '"' && (i == 0 || src[i -% 1] != '\\') {
                 inStr = !inStr

@@ -21,16 +21,17 @@ pub struct HirPretty {
         cur[0] = p as u32
     }
 
-    private static fun putU32(out: inout Span<u8>, cur: inout Span<u32>, _ val: u32)
+    /// Formats an unsigned 64-bit integer (up to 20 digits: `0..18446744073709551615`) into `out`.
+    pub static fun putU64(out: inout Span<u8>, cur: inout Span<u32>, _ val: u64)
     spec { effects no_alloc, no_recursion; requires cur.count >= 1 } {
         if val == 0 {
             HirPretty.putBytes(&out, &cur, b"0")
             return
         }
-        var buf = Span<u8>(stack: 12)
-        var n: u32 = val
+        var buf = Span<u8>(stack: 24)
+        var n: u64 = val
         var len: usize = 0
-        while n > 0 && len < 10 limit 10 {
+        while n > 0 && len < 20 limit 20 {
             buf[len] = (48 +% (n % 10)) as u8
             n = n / 10
             len +%= 1
@@ -42,6 +43,22 @@ pub struct HirPretty {
                 cur[0] = (p +% 1) as u32
             }
         }
+    }
+
+    /// Formats a signed 64-bit integer (full range `-9223372036854775808..9223372036854775807`, UB-free) into `out`.
+    pub static fun putI64(out: inout Span<u8>, cur: inout Span<u32>, _ val: i64)
+    spec { effects no_alloc, no_recursion; requires cur.count >= 1 } {
+        if val < 0 {
+            HirPretty.putBytes(&out, &cur, b"-")
+            HirPretty.putU64(&out, &cur, 0 -% (val as u64))
+            return
+        }
+        HirPretty.putU64(&out, &cur, val as u64)
+    }
+
+    private static fun putU32(out: inout Span<u8>, cur: inout Span<u32>, _ val: u32)
+    spec { effects no_alloc, no_recursion; requires cur.count >= 1 } {
+        HirPretty.putU64(&out, &cur, val as u64)
     }
 
     private static fun putTypeName(out: inout Span<u8>, cur: inout Span<u32>, _ ty: u32)
@@ -153,7 +170,7 @@ pub struct HirPretty {
         HirPretty.putU32(&out, &cur, sOff)
         HirPretty.putBytes(&out, &cur, b"..")
         HirPretty.putU32(&out, &cur, sOff +% sLen)
-        if sLen > 0 && sLen <= 24 && (sOff as usize) <= src.count && (sLen as usize) <= src.count - (sOff as usize) {
+        if sLen > 0 && sLen <= 128 && (sOff as usize) <= src.count && (sLen as usize) <= src.count - (sOff as usize) {
             HirPretty.putBytes(&out, &cur, b" `")
             HirPretty.putBytes(&out, &cur, src[(sOff as usize)..((sOff +% sLen) as usize)])
             HirPretty.putBytes(&out, &cur, b"`")

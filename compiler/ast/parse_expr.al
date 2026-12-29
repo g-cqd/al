@@ -48,11 +48,11 @@ pub struct AstExprParser {
     }
 
     private static fun parseCallArguments(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
-        var args = Span<u32>(stack: 32)
+        var args = Span<u32>(stack: 128)
         var n: usize = 0
         let savedHeader: u32 = st[5]
         st[5] = 0
-        while tokenKind(AstArena.cur(tokens, st)) != 36 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
+        while tokenKind(AstArena.cur(tokens, st)) != 36 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
             let argumentNode: u32 = AstExprParser.parseOneCallArg(src, tokens, &ast, &extra, &st)
             if n < args.count {
                 args[n] = argumentNode
@@ -242,10 +242,10 @@ pub struct AstExprParser {
             }
             return first
         }
-        var elems = Span<u32>(stack: 16)
+        var elems = Span<u32>(stack: 128)
         elems[0] = first
         var cnt: usize = 1
-        while tokenKind(AstArena.cur(tokens, st)) == 39 limit 16 {
+        while tokenKind(AstArena.cur(tokens, st)) == 39 limit 128 {
             let _cm: u32 = AstArena.bump(tokens, &st)
             if tokenKind(AstArena.cur(tokens, st)) == 36 { break }
             if tokenKind(AstArena.cur(tokens, st)) == 25 && tokenKind(AstArena.peek(tokens, st, 1)) == 41 {
@@ -334,18 +334,18 @@ pub struct AstExprParser {
         let innerTern: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ternary, aux: 1, tok: qTok, a: cond, b: pair)
         if !(AstArena.nodeKind(ast, expr) == AstKind.ternary && AstArena.nodeAux(ast, expr) == 1) { return innerTern }
         // Rebuild the outer chain spine so `a?.b?.c?.d` preserves all outer guards!
-        var guards = Span<u32>(stack: 8)
-        var gToks = Span<u32>(stack: 8)
+        var guards = Span<u32>(stack: 32)
+        var gToks = Span<u32>(stack: 32)
         var gCnt: usize = 0
         var cur: u32 = expr
-        while AstArena.nodeKind(ast, cur) == AstKind.ternary && AstArena.nodeAux(ast, cur) == 1 && gCnt < 8 limit 8 {
+        while AstArena.nodeKind(ast, cur) == AstKind.ternary && AstArena.nodeAux(ast, cur) == 1 && gCnt < 32 limit 32 {
             guards[gCnt] = AstArena.nodeA(ast, cur)
             gToks[gCnt] = AstArena.nodeToken(ast, cur)
             gCnt +%= 1
             cur = extra[AstArena.nodeB(ast, cur) as usize]
         }
         var res: u32 = innerTern
-        while gCnt > 0 limit 8 {
+        while gCnt > 0 limit 32 {
             gCnt -%= 1
             let pOut: u32 = st[2]
             AstArena.pushExtra(&extra, &st, res)
@@ -365,7 +365,7 @@ pub struct AstExprParser {
         let _dot: u32 = AstArena.bump(tokens, &st)
         let mtok: u32 = AstArena.bump(tokens, &st)
         var innerBase: u32 = expr
-        while AstArena.nodeKind(ast, innerBase) == AstKind.ternary && AstArena.nodeAux(ast, innerBase) == 1 limit 8 {
+        while AstArena.nodeKind(ast, innerBase) == AstKind.ternary && AstArena.nodeAux(ast, innerBase) == 1 limit 32 {
             innerBase = extra[AstArena.nodeB(ast, innerBase) as usize]
         }
         let memberRecv: u32 = AstExprParser.isSimpleOptChainBase(ast, base: innerBase)
@@ -407,7 +407,7 @@ pub struct AstExprParser {
 
     private static fun parsePostfix(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         var expr: u32 = AstExprParser.parsePrimary(src, tokens, &ast, &extra, &st)
-        while true limit 64 {
+        while true limit 512 {
             let cur: u64 = AstArena.cur(tokens, st)
             let next: u32 = AstExprParser.parsePostfixStep(src, tokens, &ast, &extra, &st, expr: expr, cur: cur, k: tokenKind(cur))
             if next == 0 { break }
@@ -440,7 +440,7 @@ pub struct AstExprParser {
 
     private static fun parseCast(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         var expr: u32 = AstExprParser.parseUnary(src, tokens, &ast, &extra, &st)
-        while tokenKind(AstArena.cur(tokens, st)) == 21 limit 16 {
+        while tokenKind(AstArena.cur(tokens, st)) == 21 limit 64 {
             let asToken: u32 = AstArena.bump(tokens, &st)
             expr = AstArena.alloc(&ast, &st, kind: AstKind.castExpression, aux: 0, tok: asToken, a: expr, b: AstTypeParser.parseType(src, tokens, &ast, &st))
         }
@@ -449,14 +449,14 @@ pub struct AstExprParser {
 
     /// Iterative (zero call-stack recursion) Pratt binary precedence parser over explicit stack frames.
     private static fun parseBinaryRight(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, minimumPrec: u32) -> u32 {
-        var valStack = Span<u32>(stack: 64)
-        var opStack = Span<u32>(stack: 64)
-        var tokStack = Span<u32>(stack: 64)
-        var precStack = Span<u32>(stack: 64)
+        var valStack = Span<u32>(stack: 256)
+        var opStack = Span<u32>(stack: 256)
+        var tokStack = Span<u32>(stack: 256)
+        var precStack = Span<u32>(stack: 256)
         var spBox = Span<u64>(stack: 1)
         spBox[0] = 0
         var lhs: u32 = AstExprParser.parseCast(src, tokens, &ast, &extra, &st)
-        while true limit 256 {
+        while true limit 512 {
             let op: u32 = AstTypeParser.peekBinop(tokens, &st)
             let prec: u32 = AstTypeParser.binaryPrec(op)
             if prec == 0 || prec < minimumPrec || AstTypeParser.isNewlinePrefixStar(src, tokens, st, op: op) { break }
@@ -465,7 +465,7 @@ pub struct AstExprParser {
             let opTok: u32 = AstArena.bump(tokens, &st)
             if width == 2 { let _t2: u32 = AstArena.bump(tokens, &st) }
             let sp = spBox[0] as usize
-            if sp < 64 {
+            if sp < 256 {
                 valStack[sp] = lhs
                 opStack[sp] = op
                 tokStack[sp] = opTok

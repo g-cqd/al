@@ -4,6 +4,20 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.102.0] — Wave 102: `4×–8×` Capacities Across `@resultBuilder`, `@derive(Observable)`, `ValueDerive`, Macros, `SendableScan`, `InvariantVerify`, `Ownership`, AST, `CodableSynth` & `@propertyWrapper` + Wave 101 Gate #99 (`d1c4c192`)
+
+- **`@resultBuilder`, `@derive(Observable)` & `ValueDerive` Capacities (`result_builder_synth.al`, `observable_synth.al`, `value_derive_synth.al`, `t_w102_builder_derive_high_capacity` `4/4`):**
+  - Raised `ResultBuilderSynth` statements/block & local custom attrs (`32 -> 256`, `splitTopStatements` `16k -> 64k`) and `ObservableSynth`/`ValueDeriveSynth` field caps (`64 -> 256` with UB-safe `(bitIdx & 63)` mask folding, `0` leaks).
+- **Declarative & Procedural Macro Capacities (`macro_expand.al`, `proc_macro_synth.al`, `t_w102_macro_high_capacity` `2/2`):**
+  - Raised `MacroExpand` (`16 -> 128` macros, `8 -> 32` params/args, `16 -> 64` hygienic locals, 24-digit decimal) and `ProcMacroSynth` (`16 -> 64` proc macros, `8 -> 32` params/args, `Code.repeat` `64 -> 256`, `0` leaks).
+- **`SendableScan`, `InvariantVerify` & `Ownership` Capacities (`sendable_scan.al`, `invariant_{scan,verify}.al`, `ownership_{env,stmts}.al`, `t_w102_ownership_invariant_high_capacity` `3/3`):**
+  - Raised `SendableScan.lookupOuterKind` (`64 -> 512`, full 512-slot reverse-scan symmetry with `SendableCheck`, shadows `128`, kids `64`), `InvariantVerify`/`Scan` (`32 -> 128` struct fields & defers `128`), and `OwnershipEnv`/`Stmts` (24 digits, depth/unwind `128`, `0` leaks).
+- **AST Protocol/Mod/Computed, `CodableSynth` & `PropertyWrapperSynth` Capacities (`parse_{protocol,mod,computed}.al`, `codable_synth.al`, `property_wrapper_synth.al`, `t_w102_ast_codable_wrapper_caps` `4/4`):**
+  - Raised `AstProtocolParser` (`32 -> 128` members, `8 -> 32` axiom params, `16 -> 64` preds), `AstModParser`/`AstComputedParser` (`64` clauses), `CodableSynth` (`64 -> 256` fields with `i < 64` shift guard & `64`-deep secret scan), and `PropertyWrapperSynth` (`16 -> 64` wrapper types & `128` wrapped locals/fields).
+- **Permanent Wave 101 Gate #99 (`99/99`) & `v0.101.0` Docs/CHANGELOG Sync:** Added `run_test_99` (`14/14` Wave 101 suites) and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.101.0] — Wave 101: Deep `4×–16×` Compiler Capacity Expansion Across Codegen, SemIR v2, Verifier & Synth/WIT + Wave 100 Century Gate #98 (`d191be8e`)
 
 - **Codegen & Sema High Capacities (`llvm_ast_stmt.al`, `llvm_expr_p4.al`, `symbols_index.al`, `t_w101_switch_params_proto_caps` `4/4`):**

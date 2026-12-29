@@ -14,7 +14,7 @@ use compiler.emit.synth_core
 pub struct AttrSynth {
     private static fun protoListHasTrait(_ src: Span<u8>, colon: usize, ob: usize, _ traitName: Span<u8>) -> bool {
         var i: usize = colon +% 1
-        while i < ob limit 128 {
+        while i < ob limit 1024 {
             if SynthCore.isIdentByte(src[i]) {
                 let ne: usize = SynthCore.scanIdentEnd(src, pos0: i, hi: ob)
                 if SynthCore.eqWord(src, lo: i, hi: ne, traitName) {
@@ -42,7 +42,7 @@ pub struct AttrSynth {
         }
         let end: usize = off +% len
         var i: usize = off
-        while i +% 10 < end limit 262_144 {
+        while i +% 10 < end limit 1_048_576 {
             let b: u8 = src[i]
             if b == '/' && src[i +% 1] == '/' {
                 i = SynthCore.findByte(src, from: i, hi: end, ch: '\n') +% 1
@@ -96,7 +96,7 @@ pub struct AttrSynth {
         if base != 10 { p +%= 2 }
         var acc: u64 = 0
         var saw = false
-        while p < hi limit 64 {
+        while p < hi limit 128 {
             let b: u8 = src[p]
             if b == '_' {
                 p +%= 1
@@ -148,7 +148,7 @@ pub struct AttrSynth {
 
     private static fun stepEnumLineState(_ src: Span<u8>, lo: usize, hi: usize, st: inout Span<u32>) {
         var k: usize = lo
-        while k < hi limit 2048 {
+        while k < hi limit 8192 {
             let step: usize = AttrSynth.stepEnumChar(src[k], k +% 1 < hi ? src[k +% 1] : 0, &st)
             if step == 0 {
                 return
@@ -159,7 +159,7 @@ pub struct AttrSynth {
 
     private static fun bodyContains(_ src: Span<u8>, openBrace: usize, closeBrace: usize, _ needle: Span<u8>) -> bool {
         var i: usize = openBrace
-        while i +% needle.count <= closeBrace limit 8192 {
+        while i +% needle.count <= closeBrace limit 65_536 {
             if src[i] == '/' && i +% 1 < closeBrace && src[i +% 1] == '/' {
                 i = SynthCore.findByte(src, from: i +% 2, hi: closeBrace, ch: '\n') +% 1
                 continue
@@ -217,7 +217,7 @@ pub struct AttrSynth {
         var st = Span<u32>(stack: 4)
         st[0] = 1
         var lineStart: usize = openBrace +% 1
-        while lineStart < src.count && st[0] > 0 limit 4096 {
+        while lineStart < src.count && st[0] > 0 limit 16_384 {
             let le: usize = SynthCore.findByte(src, from: lineStart, hi: src.count, ch: '\n')
             let p: usize = SynthCore.skipHorizWs(src, pos0: lineStart, hi: le)
             if AttrSynth.tryParseCaseLine(src, p: p, le: le, &cOffs, &cLens, &cVals, &st, &err) < 0 {
@@ -338,9 +338,9 @@ pub struct AttrSynth {
         if !wantCI && !wantRR {
             return le
         }
-        var cOffs = Span<u32>(stack: 256)
-        var cLens = Span<u32>(stack: 256)
-        var cVals = Span<u32>(stack: 256)
+        var cOffs = Span<u32>(stack: 512)
+        var cLens = Span<u32>(stack: 512)
+        var cVals = Span<u32>(stack: 512)
         var endBox = Span<usize>(stack: 1)
         var errBox = Span<u32>(stack: 1)
         let nCases: usize = AttrSynth.collectEnumCases(src, openBrace: ob, &cOffs, &cLens, &cVals, &endBox, &errBox)
@@ -393,7 +393,7 @@ pub struct AttrSynth {
             return
         }
         var lineStart: usize = 0
-        while lineStart < src.count limit 65_536 {
+        while lineStart < src.count limit 262_144 {
             let le: usize = SynthCore.findByte(src, from: lineStart, hi: src.count, ch: '\n')
             let p: usize = SynthCore.skipHorizWs(src, pos0: lineStart, hi: le)
             let q: usize = AttrSynth.skipTypeModifiers(src, p0: p, le: le)

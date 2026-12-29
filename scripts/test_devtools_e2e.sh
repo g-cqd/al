@@ -3043,6 +3043,30 @@ else
 fi
 }
 
+run_test_100() {
+    local TMP="$BASE_TMP/t_100"
+    local RES_FILE="$BASE_TMP/res_100.txt"
+    mkdir -p "$TMP"
+# 100. Century Gate #100 — Wave 102 (`t1164`): 4x-8x capacities across `@resultBuilder` (256 stmts), `@derive(Observable)`/
+#      `ValueDerive` (256 fields) (`t_w102_builder_derive_high_capacity` 4/4), declarative & procedural macros (128/64 macros,
+#      32 params, 256 repeats; `t_w102_macro_high_capacity` 2/2), `SendableScan` 512-slot symmetry / `InvariantVerify` 128 fields /
+#      `Ownership` 128-depth (`t_w102_ownership_invariant_high_capacity` 3/3), and `AstProtocolParser` / `CodableSynth` /
+#      `PropertyWrapperSynth` (`t_w102_ast_codable_wrapper_caps` 4/4)!
+local o_bd="" o_mc="" o_oi="" o_cw=""
+if o_bd="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w102_builder_derive_high_capacity.al 2>&1)" \
+    && grep -q '^al test: 4/4$' <<< "$o_bd" \
+    && o_mc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w102_macro_high_capacity.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_mc" \
+    && o_oi="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w102_ownership_invariant_high_capacity.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_oi" \
+    && o_cw="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w102_ast_codable_wrapper_caps.al 2>&1)" \
+    && grep -q '^al test: 4/4$' <<< "$o_cw"; then
+    ok "100. Century Gate — Wave 102 (@resultBuilder/Derive 4/4, Macros 2/2, Sendable/Invariant/Own 3/3, AST/Codable/Wrapper 4/4 = 13/13) passes"
+else
+    fail "100. Century Gate — Wave 102 failed: bd=$o_bd mc=$o_mc oi=$o_oi cw=$o_cw"
+fi
+}
+
 # Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
 # (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
@@ -3116,7 +3140,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3160,7 +3184,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 99); do
+for tid in $(seq 1 100); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3178,4 +3202,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 99 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 100 ]]

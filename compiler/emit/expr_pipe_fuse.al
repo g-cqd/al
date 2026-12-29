@@ -20,7 +20,7 @@ pub struct ExprPipeFuse {
     pub static fun isIdentChar(_ b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' }
     pub static fun skipWsNl(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
         var p: usize = pos0
-        while p < hi && (src[p] == ' ' || src[p] == '\t' || src[p] == '\n' || src[p] == '\r') limit 4096 { p +%= 1 }
+        while p < hi && (src[p] == ' ' || src[p] == '\t' || src[p] == '\n' || src[p] == '\r') limit 16_384 { p +%= 1 }
         p
     }
     pub static fun pushScopedVar(_ base: Span<u8>, id: usize, out: inout Span<u8>, pos: inout Span<usize>) { SynthCore.pushBytes(base, &out, &pos)
@@ -34,7 +34,7 @@ pub struct ExprPipeFuse {
     }
     private static fun bodyUsesOuterIdent(_ src: Span<u8>, bodyLo: usize, bodyHi: usize, pLo: usize, pHi: usize) -> bool {
         var i: usize = bodyLo
-        while i < bodyHi limit 512 {
+        while i < bodyHi limit 4096 {
             let b: u8 = src[i]
             if b == '$' { i +%= 2
                 continue }
@@ -53,7 +53,7 @@ pub struct ExprPipeFuse {
     pub static fun parseClosureBodyParts(_ src: Span<u8>, lb: usize, rb: usize, out4: inout Span<usize>) -> bool {
         var inPos: usize = rb
         var i: usize = lb +% 1
-        while i +% 3 < rb limit 256 {
+        while i +% 3 < rb limit 2048 {
             if SynthCore.matchAt(src, at: i, hi: rb, b" in ") { inPos = i
                 break }
             i +%= 1
@@ -85,7 +85,7 @@ pub struct ExprPipeFuse {
     /// Substitutes `$0`/`$1` (or named `pLo..pHi`) inside `src[bLo..bHi]` with `(e0, e1)`.
     pub static fun pushSubstElem2(_ src: Span<u8>, bLo: usize, bHi: usize, pLo: usize, pHi: usize, e0: Span<u8>, e1: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = bLo
-        while i < bHi limit 1024 {
+        while i < bHi limit 8192 {
             if pHi <= pLo && src[i] == '$' && i +% 1 < bHi && (src[i +% 1] == '0' || src[i +% 1] == '1') {
                 SynthCore.pushBytes(src[i +% 1] == '0' ? e0 : e1, &out, &pos)
                 i +%= 2
@@ -190,10 +190,10 @@ pub struct ExprPipeFuse {
             return afterCol }
         0
     }
-    /// Extends a line across up to 8 continuation lines beginning with `.` (for multi-line pipelines).
+    /// Extends a line across up to 32 continuation lines beginning with `.` (for multi-line pipelines).
     pub static fun extendMultiLineStmt(_ src: Span<u8>, firstLe: usize, maxEnd: usize) -> usize {
         var curLe: usize = firstLe
-        for _step in 0..8 {
+        for _step in 0..32 {
             if curLe >= maxEnd { break }
             let nextLo: usize = curLe +% 1
             let nextLe: usize = SynthCore.findByte(src, from: nextLo, hi: maxEnd, ch: '\n')
@@ -273,10 +273,10 @@ pub struct ExprPipeFuse {
         false
     }
     private static fun findRecvElemType(_ src: Span<u8>, before pos0: usize, rLo: usize, rHi: usize, out2: inout Span<usize>) -> bool {
-        let scanLo: usize = pos0 > 2048 ? (pos0 -% 2048) : 0
+        let scanLo: usize = pos0 > 8192 ? (pos0 -% 8192) : 0
         let rLen: usize = rHi -% rLo
         var p: usize = pos0
-        while p > scanLo limit 2048 {
+        while p > scanLo limit 8192 {
             p -%= 1
             if p +% rLen < pos0 && (p == 0 || !ExprPipeFuse.isIdentChar(src[p -% 1])) && SynthCore.sliceEq(src, aLo: p, aHi: p +% rLen, bLo: rLo, bHi: rHi) {
                 let c: usize = SynthCore.skipHorizWs(src, pos0: p +% rLen, hi: pos0)
@@ -286,15 +286,15 @@ pub struct ExprPipeFuse {
         false
     }
     private static fun varIsArray(_ src: Span<u8>, before pos0: usize, vLo: usize, vHi: usize) -> bool {
-        let scanLo: usize = pos0 > 2048 ? (pos0 -% 2048) : 0
+        let scanLo: usize = pos0 > 8192 ? (pos0 -% 8192) : 0
         let vLen: usize = vHi -% vLo
         var p: usize = pos0
-        while p > scanLo limit 2048 {
+        while p > scanLo limit 8192 {
             p -%= 1
             if p +% vLen < pos0 && (p == 0 || !ExprPipeFuse.isIdentChar(src[p -% 1])) && SynthCore.sliceEq(src, aLo: p, aHi: p +% vLen, bLo: vLo, bHi: vHi) {
                 let le: usize = SynthCore.findByte(src, from: p +% vLen, hi: pos0, ch: '\n')
                 var q: usize = p +% vLen
-                while q +% 5 < le limit 64 {
+                while q +% 5 < le limit 512 {
                     if SynthCore.matchAt(src, at: q, hi: le, b"Array<") || SynthCore.matchAt(src, at: q, hi: le, b": [") { return true }
                     if SynthCore.matchAt(src, at: q, hi: le, b"OutputSpan") { return false }
                     q +%= 1
@@ -313,9 +313,9 @@ pub struct ExprPipeFuse {
     private static fun emitFoldStep(_ src: Span<u8>, _ tP: Span<usize>, id: usize, customOpId: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         let fnLo: usize = tP[2]
         let fnHi: usize = tP[3]
-        var aBuf = Span<u8>(stack: 16)
+        var aBuf = Span<u8>(stack: 64)
         var aPos = Span<usize>(stack: 1)
-        var vBuf = Span<u8>(stack: 16)
+        var vBuf = Span<u8>(stack: 64)
         var vPos = Span<usize>(stack: 1)
         ExprPipeFuse.pushScopedVar(b"__al_acc", id: id, &aBuf, &aPos)
         ExprPipeFuse.pushScopedVar(b"__al_v", id: id, &vBuf, &vPos)
@@ -432,9 +432,9 @@ pub struct ExprPipeFuse {
     }
     /// Emits a zero-alloc fused stack `for` loop for a parsed pipeline `(hdr, fP, mP, tP)`.
     pub static fun emitFusedLoop(_ src: Span<u8>, lineLo: usize, le: usize, _ hdr: Span<usize>, _ fP: Span<usize>, _ mP: Span<usize>, _ tP: Span<usize>, id: usize, customOpId: usize, out: inout Span<u8>, pos: inout Span<usize>) {
-        var eBuf = Span<u8>(stack: 16)
+        var eBuf = Span<u8>(stack: 64)
         var ePos = Span<usize>(stack: 1)
-        var vBuf = Span<u8>(stack: 16)
+        var vBuf = Span<u8>(stack: 64)
         var vPos = Span<usize>(stack: 1)
         ExprPipeFuse.pushScopedVar(b"__al_e", id: id, &eBuf, &ePos)
         ExprPipeFuse.pushScopedVar(b"__al_v", id: id, &vBuf, &vPos)

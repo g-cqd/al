@@ -122,7 +122,7 @@ pub struct HirTypePool {
 
     /// Computes a deterministic 32-bit signature hash over `(retType, effects, params[0..paramCount))` for `Fn` interning.
     private static fun hashFnSig(retType: u32, effectMask: u32, _ params: Span<u32>, paramCount: usize) -> u32
-    spec { effects no_alloc, no_recursion; requires paramCount <= 256 } {
+    spec { effects no_alloc, no_recursion; requires paramCount <= 1024 } {
         var h: u32 = 2_166_136_261
         h = (h ^ retType) *% 16_777_619
         h = (h ^ effectMask) *% 16_777_619
@@ -136,7 +136,7 @@ pub struct HirTypePool {
     private static fun fnMetaMatches(
         _ fnMeta: Span<u32>, metaOff: usize, retType: u32, effectMask: u32, _ params: Span<u32>, paramCount: usize, paramCountU32: u32
     ) -> bool
-    spec { effects no_alloc, no_recursion; requires paramCount <= 256 } {
+    spec { effects no_alloc, no_recursion; requires paramCount <= 1024 } {
         if metaOff +% 3 +% paramCount > fnMeta.count { return false }
         if fnMeta[metaOff] != retType || fnMeta[metaOff +% 1] != effectMask || fnMeta[metaOff +% 2] != paramCountU32 {
             return false
@@ -156,7 +156,7 @@ pub struct HirTypePool {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires countOut.count >= 1 && fnMetaCount.count >= 1 && table.count <= 1_000_000 && paramCount <= 256
+        requires countOut.count >= 1 && fnMetaCount.count >= 1 && table.count <= 1_000_000 && paramCount <= 1024
     } {
         let sigTag = (HirTypePool.hashFnSig(retType: retType, effectMask: effectMask, params, paramCount: paramCount) & 0xFFFF) as u16
         let used: usize = (countOut[0] as usize) <= table.count ? (countOut[0] as usize) : table.count
@@ -270,7 +270,7 @@ pub struct HirDefTable {
     spec { effects no_alloc, no_recursion; requires defs.count <= 2_000_000 } {
         if nameHash == 0 || defCount <= 1 { return 0 }
         var id: u32 = defCount -% 1
-        while id >= 1 limit 65_536 {
+        while id >= 1 limit 262_144 {
             let base: usize = (id as usize) *% 4
             if base +% 3 < defs.count && defs[base +% 1] == nameHash {
                 return id

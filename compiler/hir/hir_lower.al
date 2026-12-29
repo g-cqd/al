@@ -118,11 +118,11 @@ pub struct AstToHir {
         let calAst: u32 = AstArena.nodeA(ast, node)
         let calH: u32 = calAst != 0 ? AstToHir.lowerExpr(src, tokens, ast, astExtra, node: calAst, &hirNodes, &hirExtra, &ctx, &typeTable, &defs) : 0
         let argOff = AstArena.nodeB(ast, node) as usize
-        let argCnt = (AstArena.nodeAux(ast, node) & 0xFF) as usize
-        var hArgs = Span<u32>(stack: 32)
+        let argCnt = AstArena.nodeAux(ast, node) as usize
+        var hArgs = Span<u32>(stack: 128)
         var hn: usize = 0
         for i in 0..argCnt {
-            if argOff +% i >= astExtra.count || hn >= 32 { break }
+            if argOff +% i >= astExtra.count || hn >= 128 { break }
             hArgs[hn] = AstToHir.lowerCallArg(src, tokens, ast, astExtra, argNode: astExtra[argOff +% i], &hirNodes, &hirExtra, &ctx, &typeTable, &defs)
             hn +%= 1
         }
@@ -194,7 +194,7 @@ pub struct AstToHir {
     /// Lowers any AST expression into a typed `HirId` with lossless `(spanOff, spanLen)`.
     pub static fun lowerExpr(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ astExtra: Span<u32>, node: u32, hirNodes: inout Span<u32>, hirExtra: inout Span<u32>, ctx: inout Span<u32>, typeTable: inout Span<u64>, defs: inout Span<u32>) -> u32
     spec { effects no_alloc; requires ctx.count >= 7 && hirNodes.count <= 4_000_000 && typeTable.count <= 1_000_000 && defs.count <= 2_000_000 } {
-        if node == 0 || ctx[6] > 32 {
+        if node == 0 || ctx[6] > 128 {
             return HirArena.alloc(&hirNodes, &ctx, kind: HirKind.intLit, flags: 0, typeID: HirTypePool.tyU64, spanOff: 0, spanLen: 0, lhs: 0, rhs: 0, aux: 0, defID: 0)
         }
         ctx[6] +%= 1
@@ -246,11 +246,11 @@ pub struct AstToHir {
         }
         let scrutH: u32 = AstToHir.lowerExpr(src, tokens, ast, astExtra, node: AstArena.nodeA(ast, sid), &hirNodes, &hirExtra, &ctx, &typeTable, &defs)
         let armOff = AstArena.nodeB(ast, sid) as usize
-        let armCnt = (AstArena.nodeAux(ast, sid) & 0xFF) as usize
-        var hArms = Span<u32>(stack: 32)
+        let armCnt = AstArena.nodeAux(ast, sid) as usize
+        var hArms = Span<u32>(stack: 256)
         var an: usize = 0
         for i in 0..armCnt {
-            if armOff +% i >= astExtra.count || an >= 32 { break }
+            if armOff +% i >= astExtra.count || an >= 256 { break }
             hArms[an] = AstToHir.lowerCaseArm(src, tokens, ast, astExtra, armAst: astExtra[armOff +% i], &hirNodes, &hirExtra, &ctx, &typeTable, &defs)
             an +%= 1
         }
@@ -370,15 +370,15 @@ pub struct AstToHir {
     /// Lowers an `AstKind.block` statement sequence into a `HirKind.block` node.
     pub static fun lowerBlock(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ astExtra: Span<u32>, blkNode: u32, hirNodes: inout Span<u32>, hirExtra: inout Span<u32>, ctx: inout Span<u32>, typeTable: inout Span<u64>, defs: inout Span<u32>) -> u32
     spec { effects no_alloc; requires ctx.count >= 7 && hirNodes.count <= 4_000_000 && typeTable.count <= 1_000_000 && defs.count <= 2_000_000 } {
-        if blkNode == 0 || ctx[6] > 32 { return HirArena.alloc(&hirNodes, &ctx, kind: HirKind.block, flags: 0, typeID: HirTypePool.tyVoid, spanOff: 0, spanLen: 0, lhs: 0, rhs: 0, aux: 0, defID: 0) }
+        if blkNode == 0 || ctx[6] > 128 { return HirArena.alloc(&hirNodes, &ctx, kind: HirKind.block, flags: 0, typeID: HirTypePool.tyVoid, spanOff: 0, spanLen: 0, lhs: 0, rhs: 0, aux: 0, defID: 0) }
         ctx[6] +%= 1
         let tok: u32 = AstArena.nodeToken(ast, blkNode)
         let off = AstArena.nodeA(ast, blkNode) as usize
         let cnt = AstArena.nodeB(ast, blkNode) as usize
-        var stmts = Span<u32>(stack: 128)
+        var stmts = Span<u32>(stack: 512)
         var sn: usize = 0
         for i in 0..cnt {
-            if off +% i >= astExtra.count || sn >= 128 { break }
+            if off +% i >= astExtra.count || sn >= 512 { break }
             stmts[sn] = AstToHir.lowerStmt(src, tokens, ast, astExtra, sid: astExtra[off +% i], &hirNodes, &hirExtra, &ctx, &typeTable, &defs)
             sn +%= 1
         }
@@ -445,10 +445,10 @@ pub struct AstToHir {
         ctx[6] = 0
         let dOff = AstArena.nodeA(ast, modNode) as usize
         let dCnt = AstArena.nodeB(ast, modNode) as usize
-        var hDecls = Span<u32>(stack: 128)
+        var hDecls = Span<u32>(stack: 512)
         var dn: usize = 0
         for i in 0..dCnt {
-            if dOff +% i >= astExtra.count || dn >= 128 { break }
+            if dOff +% i >= astExtra.count || dn >= 512 { break }
             let dh: u32 = AstToHir.lowerDecl(src, tokens, ast, astExtra, decl: astExtra[dOff +% i], &hirNodes, &hirExtra, &ctx, &typeTable, &defs)
             if dh != 0 {
                 hDecls[dn] = dh

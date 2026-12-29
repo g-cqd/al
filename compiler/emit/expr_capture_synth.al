@@ -63,7 +63,7 @@ pub struct ExprCaptureSynth {
         var cnt: usize = 0
         var info = Span<usize>(stack: 5)
         var lineLo: usize = 0
-        while lineLo < src.count && cnt < 16 limit 65_536 {
+        while lineLo < src.count && cnt < 128 limit 65_536 {
             let le: usize = SynthCore.findByte(src, from: lineLo, hi: src.count, ch: '\n')
             if ExprCaptureSynth.parseCustomOpDeclLine(src, lineLo: lineLo, lineHi: le, &info) {
                 symLo[cnt] = info[2]
@@ -91,7 +91,7 @@ pub struct ExprCaptureSynth {
 
     private static fun isBareArgPos(_ src: Span<u8>, opLo: usize, opHi: usize, lineLo: usize, lineHi: usize) -> bool {
         var p: usize = opLo
-        while p > lineLo && (src[p -% 1] == ' ' || src[p -% 1] == '\t') limit 32 { p -%= 1 }
+        while p > lineLo && (src[p -% 1] == ' ' || src[p -% 1] == '\t') limit 256 { p -%= 1 }
         if p <= lineLo { return false }
         let prev: u8 = src[p -% 1]
         if prev != ',' && prev != '(' && prev != ':' { return false }
@@ -101,7 +101,7 @@ pub struct ExprCaptureSynth {
 
     private static fun scanOperandLeft(_ src: Span<u8>, before endPos: usize, lineLo: usize) -> usize {
         var p: usize = endPos
-        while p > lineLo && (src[p -% 1] == ' ' || src[p -% 1] == '\t') limit 32 { p -%= 1 }
+        while p > lineLo && (src[p -% 1] == ' ' || src[p -% 1] == '\t') limit 256 { p -%= 1 }
         if p <= lineLo { return endPos }
         var cur: usize = p
         if src[cur -% 1] == ')' || src[cur -% 1] == ']' {
@@ -109,12 +109,12 @@ pub struct ExprCaptureSynth {
             let op: u8 = cl == ')' ? '(' : '['
             var d: usize = 1
             cur -%= 1
-            while cur > lineLo && d > 0 limit 256 {
+            while cur > lineLo && d > 0 limit 2048 {
                 cur -%= 1
                 if src[cur] == cl { d +%= 1 } else if src[cur] == op { d -%= 1 }
             }
         }
-        while cur > lineLo && (ExprCaptureSynth.isIdentChar(src[cur -% 1]) || src[cur -% 1] == '.') limit 128 { cur -%= 1 }
+        while cur > lineLo && (ExprCaptureSynth.isIdentChar(src[cur -% 1]) || src[cur -% 1] == '.') limit 1024 { cur -%= 1 }
         cur
     }
 
@@ -129,7 +129,7 @@ pub struct ExprCaptureSynth {
         if p >= lineHi { return startPos }
         if src[p] == '-' && p +% 1 < lineHi && src[p +% 1] >= '0' && src[p +% 1] <= '9' { p +%= 1 }
         if src[p] == '(' { return ExprCaptureSynth.skipTrailingDelim(src, p: p, lineHi: lineHi) }
-        while p < lineHi && (ExprCaptureSynth.isIdentChar(src[p]) || src[p] == '.') limit 128 { p +%= 1 }
+        while p < lineHi && (ExprCaptureSynth.isIdentChar(src[p]) || src[p] == '.') limit 1024 { p +%= 1 }
         ExprCaptureSynth.skipTrailingDelim(src, p: p, lineHi: lineHi)
     }
 
@@ -167,7 +167,7 @@ pub struct ExprCaptureSynth {
     ) {
         var cur: usize = lineLo
         var i: usize = lineLo
-        while i < lineHi limit 4096 {
+        while i < lineHi limit 16_384 {
             let b: u8 = src[i]
             if b == '/' && i +% 1 < lineHi && src[i +% 1] == '/' { break }
             if b == '"' {
@@ -254,9 +254,9 @@ pub struct ExprCaptureSynth {
     /// Expands custom `infix`/`prefix operator` declarations + call/infix/prefix sites AND universal capture-fused collection pipelines.
     pub static fun expandSource(_ src: Span<u8>, out: inout Span<u8>) -> usize {
         if !ExprCaptureSynth.containsCustomOpOrCapture(src, off: 0, len: src.count) { return 0 }
-        var symLo = Span<usize>(stack: 16)
-        var symHi = Span<usize>(stack: 16)
-        var symKind = Span<usize>(stack: 16)
+        var symLo = Span<usize>(stack: 128)
+        var symHi = Span<usize>(stack: 128)
+        var symKind = Span<usize>(stack: 128)
         let opCnt: usize = ExprCaptureSynth.collectCustomOps(src, &symLo, &symHi, &symKind)
         var pos = Span<usize>(stack: 1)
         var fuseBox = Span<usize>(stack: 1)
