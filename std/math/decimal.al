@@ -9,6 +9,8 @@ proven mod al.std.math.decimal
 use al.std.core.literals
 use al.std.core.ops
 use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Rounding discipline for exact base-10 financial arithmetic (ISO 20022 / IEEE 754-2008).
 pub enum RoundingMode {
@@ -44,7 +46,7 @@ pub enum FinanceError: Error, Sendable {
 
 /// Exact base-10 fixed-point financial amount scaled by `10_000` (4 fractional decimal digits:
 /// `$1.0000` == `10_000` ticks, `$0.01` == `100` ticks). Zero IEEE-754 binary rounding error.
-pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
+pub struct Decimal64: Comparable, Hashable, TextOutputStreamable, ExpressibleByIntegerLiteral, Sendable {
     let ticks: i64
 
     /// Initializes [[Decimal64]] directly from a whole currency unit literal (`let d: Decimal64 = 12`).
@@ -227,6 +229,33 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
         ensures result < parts
     } {
         totalTicks % parts
+    }
+
+    /// `TextOutputStreamable`: formats exact base-10 fixed-point value (`[-]whole.dddd`, 4 fractional digits, 0 heap allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let neg: bool = self.ticks < 0
+        let zero: u64 = 0
+        let mag: u64 = neg ? (zero -% (self.ticks as u64)) : (self.ticks as u64)
+        let whole: u64 = mag / 10_000
+        let frac: u64 = mag % 10_000
+        var wBuf = Span<u8>(stack: 24)
+        let wLen: usize = TextFormatBuf.formatU64(whole, into: &wBuf)
+        var fBuf = Span<u8>(stack: 5)
+        fBuf[0] = '.'
+        fBuf[1] = '0' +% (((frac / 1000) % 10) as u8)
+        fBuf[2] = '0' +% (((frac / 100) % 10) as u8)
+        fBuf[3] = '0' +% (((frac / 10) % 10) as u8)
+        fBuf[4] = '0' +% ((frac % 10) as u8)
+        if neg { guard out.write(text: b"-") else { return false } }
+        out.write(text: wBuf[0..wLen]) && out.write(text: fBuf)
+    }
+
+    /// Formats exact base-10 fixed-point value (`[-]whole.dddd`) into an owned `String` (inline SSO for `<= 16 B`).
+    pub fun toString() -> String {
+        var s = String(capacity: 24)
+        _ = self.write(to: &s)
+        s
     }
 }
 

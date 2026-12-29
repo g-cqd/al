@@ -3,14 +3,16 @@
 proven mod al.std.time.date
 
 use al.std.core.ops
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Semantic `CalendarDate` alias for `CivilDate` (Apple/Swift naming alongside backwards-compatible `CivilDate`).
 pub type CalendarDate = CivilDate
 
-/// A calendar date (`Equatable`, `Comparable`, `Hashable`, array-literal constructible as `[year, month, day]`).
+/// A calendar date (`Equatable`, `Comparable`, `Hashable`, `TextOutputStreamable`, array-literal `[year, month, day]`).
 /// `Equatable` (`==`) and `Hashable` (`hash(into:)`) are compiler-synthesized directly from protocol conformance.
 /// Any combination of fields is representable; `isValid()` tells whether the date exists.
-pub struct CivilDate: Equatable, Comparable, Hashable, Sendable {
+pub struct CivilDate: Equatable, Comparable, Hashable, TextOutputStreamable, Sendable {
     /// Proleptic Gregorian year (`-1_000_000 ..= 1_000_000`).
     pub let year: i64
     /// Calendar month (`1 ..= 12` for valid dates).
@@ -135,6 +137,42 @@ pub struct CivilDate: Equatable, Comparable, Hashable, Sendable {
     } {
         let remainder: i32 = ((days as i32) + 3) % 7
         ((remainder < 0 ? remainder + 7 : remainder) + 1) as u32
+    }
+
+    private static fun writePaddedYear(to stream: inout some TextOutputStream, _ year: i64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let neg: bool = year < 0
+        if neg && !TextStreamFmt.writeByte(to: &stream, '-') { return false }
+        let absY: u64 = neg ? ((0 as u64) -% (year as u64)) : (year as u64)
+        if absY >= 10_000 { return TextStreamFmt.writeU64(to: &stream, absY) }
+        var d4 = Span<u8>(stack: 4)
+        d4[0] = '0' +% ((absY / 1000) as u8)
+        d4[1] = '0' +% (((absY / 100) % 10) as u8)
+        d4[2] = '0' +% (((absY / 10) % 10) as u8)
+        d4[3] = '0' +% ((absY % 10) as u8)
+        TextStreamFmt.writeText(to: &stream, d4)
+    }
+
+    /// `TextOutputStreamable`: writes canonical ISO 8601 `YYYY-MM-DD` directly into `stream` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var tail = Span<u8>(stack: 6)
+        let m: u32 = self.month % 100
+        let d: u32 = self.day % 100
+        tail[0] = '-'
+        tail[1] = '0' +% ((m / 10) as u8)
+        tail[2] = '0' +% ((m % 10) as u8)
+        tail[3] = '-'
+        tail[4] = '0' +% ((d / 10) as u8)
+        tail[5] = '0' +% ((d % 10) as u8)
+        CivilDate.writePaddedYear(to: &stream, self.year) && TextStreamFmt.writeText(to: &stream, tail)
+    }
+
+    /// Formats canonical `YYYY-MM-DD` into an owned `String` (`10 B` -> 100% inline SSO `capacity == 16`, `0` heap allocs!).
+    pub fun toString() -> String {
+        var s = String()
+        _ = self.write(to: &s)
+        s
     }
 }
 

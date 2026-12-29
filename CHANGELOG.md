@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.86.0] — Wave 86: Declarative `al.toml` `[link]` Section, `TextOutputStream` CLI/Data/Plot/Markdown, ProMotion `FramePacer`/Reduce-Motion Transitions & Wave 85 Gate #83 (`19644428`)
+
+- **Declarative `al.toml` `[link]` Section (`compiler/driver/al_link_args.al`, `t_w86_manifest_link_section` `2/2`):**
+  - Added zero-heap `DriverLinkManifest` parsing `[link]` (`libs`, `lib_dirs`, `frameworks`) from project `al.toml` across `al build`, `al test`, and `al run`, merged safely with CLI `-l`/`-L`/`-framework` flags (strict allowlist, 16-entry cap, `.alkey` `manifestHash`, Linux framework skip, warm seal fast-hit preserved when `[link]` absent, fail-closed exit 2 on unsafe entries; `344/344 = 100.0%` compiler coverage).
+- **`TextOutputStream` CLI Help, Diagnostics, Data, Plot & Markdown Streaming (`BSOTA-56` — `t_bsota56_cli_text_stream` `2/2`, `t_bsota56_data_plot_stream` `3/3`):**
+  - Added `CommandHelp.{writeHeader,writeVersion,writeSection,writeRow,writeZshCompletion,writeBashCompletion}` and `CLIDiagnostics.{writeError,writeUnknownOption}` over `inout some TextOutputStream` (`TextSpanSink` `0`-alloc + `String` parity, `0` leaks).
+  - Added `Plot.{writeSparkline,writeBarChartTty}`, `CsvTable.writeCsvSafe` (CWE-1236 defense), and `Table.{writeMarkdown,toMarkdown}` (pipe/newline/ANSI-safe, `0` leaks).
+- **Apple ProMotion `FramePacer` & Reduce-Motion Transitions (`BSOTA-57` — `t_bsota57_motion_pacer_transitions` `3/3`):**
+  - Added `FramePacer.{proMotion120,standard60,lowPower30,resolvedForAccessibility}` (`0%` idle CPU), `ColorMorph.stepResolved(dt:reduceMotion:)`, and `SymbolTransition.resolvedForAccessibility` (`0` leaks).
+- **Permanent Wave 85 Gate #83 (`83/83`) & `v0.85.0` Docs/CHANGELOG Sync:** Added `run_test_83` (`83/83` DevTools E2E incl. live macOS `-framework CoreFoundation`) and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.85.0] — Wave 85 Milestone: macOS `-framework <Name>` Linker Passthrough, Buffer-Free `WebSocket`/`IPv4Prefix`/`AtomicFile`/`File`/`Dir`, Apple `ConcentricSpec`/`Spring`/`ScrollMetrics` & Wave 84 Gate #82 (`301a3fdb`)
 
 - **macOS `-framework <Name>` Linker Passthrough (`compiler/driver/al_link_args.al`, `t_w84_link_lib_flags` `2/2`):**

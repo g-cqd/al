@@ -58,6 +58,40 @@ pub struct FocusEngine: Sendable {
         Self(focusedNodeId: 0, returnFocusNodeId: 0, activeModalNodeId: 0, showFocusRing: false)
     }
 
+    /// Returns `true` iff `nodeId` (`!= 0`) currently holds focus in this engine.
+    pub fun isFocused(nodeId: u64) -> bool spec { effects no_alloc, no_recursion } {
+        nodeId != 0 && self.focusedNodeId == nodeId
+    }
+
+    /// Moves keyboard focus to the first focusable node within the active scope (honoring modal focus traps).
+    pub mutating fun focusFirst(_ tree: A11yTree) -> FocusOutcome {
+        self.syncModalScope(tree)
+        let scopeIdx: u32 = FocusEngine.activeModalIndex(tree)
+        let idx: u32 = self.stepFocusable(tree, currentIdx: A11yTree.noNode, scopeRootIdx: scopeIdx, reverse: false)
+        if idx == A11yTree.noNode { return FocusOutcome.unhandled }
+        let n: A11yNode = tree.nodeAt(idx)
+        self.focusedNodeId = n.nodeId
+        self.showFocusRing = true
+        FocusOutcome(kind: .focusMoved, nodeId: n.nodeId, actionTag: n.actionTag)
+    }
+
+    /// Moves keyboard focus to the last focusable node within the active scope (honoring modal focus traps).
+    pub mutating fun focusLast(_ tree: A11yTree) -> FocusOutcome {
+        self.syncModalScope(tree)
+        let scopeIdx: u32 = FocusEngine.activeModalIndex(tree)
+        let idx: u32 = self.stepFocusable(tree, currentIdx: A11yTree.noNode, scopeRootIdx: scopeIdx, reverse: true)
+        if idx == A11yTree.noNode { return FocusOutcome.unhandled }
+        let n: A11yNode = tree.nodeAt(idx)
+        self.focusedNodeId = n.nodeId
+        self.showFocusRing = true
+        FocusOutcome(kind: .focusMoved, nodeId: n.nodeId, actionTag: n.actionTag)
+    }
+
+    /// Advances (`shiftHeld: false`) or reverses (`shiftHeld: true`) keyboard focus with wrap-around & modal trapping.
+    pub mutating fun handleTabKey(_ tree: A11yTree, shiftHeld: bool = false) -> FocusOutcome {
+        self.handleKey(tree, keyCode: KeyCode.tab, modifiers: shiftHeld ? 0x02_0000 : 0)
+    }
+
     /// Updates focus from pointer click (hides focus ring for non-text controls per macOS HIG).
     pub mutating fun setPointerFocus(_ tree: A11yTree, nodeId: u64) {
         self.focusedNodeId = nodeId

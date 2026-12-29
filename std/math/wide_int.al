@@ -5,6 +5,172 @@
 /// `FormalSAT` reasons about `u128`/`i128` exactly, as 128-bit bit-vectors.
 proven mod al.std.math.wide_int
 
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Pure `u64`-limb 128-bit integer decimal & hex formatters (`0` `__divti3`, `0` heap allocs, Linux ORC JIT safe).
+pub struct WideIntFmt: Sendable {
+    private static fun hexNibble(_ v: u8) -> u8 spec { effects no_alloc, no_recursion } {
+        let n: u8 = v & 0x0F
+        n < 10 ? ('0' +% n) : ('a' +% (n -% 10))
+    }
+
+    private static fun formatU128Limbs(hi0: u64, lo0: u64, out: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion; requires out.count >= 40 } {
+        if hi0 == 0 && lo0 == 0 {
+            out[0] = '0'
+            return 1
+        }
+        var rev = Span<u8>(stack: 40)
+        var hi: u64 = hi0
+        var lo: u64 = lo0
+        var len: usize = 0
+        while (hi != 0 || lo != 0) && len < 40 limit 40 {
+            let qHi: u64 = hi / 10
+            let r0: u64 = hi % 10
+            let n1: u64 = (r0 << 32) | (lo >> 32)
+            let q1: u64 = n1 / 10
+            let r1: u64 = n1 % 10
+            let n2: u64 = (r1 << 32) | (lo & 0xFFFF_FFFF)
+            let q2: u64 = n2 / 10
+            let rem = (n2 % 10) as u8
+            rev[len] = '0' +% rem
+            hi = qHi
+            lo = (q1 << 32) | q2
+            len +%= 1
+        }
+        for i in 0..len { out[i] = rev[len -% 1 -% i] }
+        len
+    }
+
+    private static fun formatU128HexLimbs(hi: u64, lo: u64, out: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion; requires out.count >= 32 } {
+        if hi == 0 && lo == 0 {
+            out[0] = '0'
+            return 1
+        }
+        var rev = Span<u8>(stack: 32)
+        var h: u64 = hi
+        var l: u64 = lo
+        var len: usize = 0
+        while (h != 0 || l != 0) && len < 32 limit 32 {
+            rev[len] = WideIntFmt.hexNibble((l & 0xF) as u8)
+            l = (l >> 4) | ((h & 0xF) << 60)
+            h = h >> 4
+            len +%= 1
+        }
+        for i in 0..len { out[i] = rev[len -% 1 -% i] }
+        len
+    }
+
+    /// Streams unsigned 128-bit `v` in decimal straight into any `TextOutputStream` (`0` heap allocs, `0` `__divti3`).
+    pub static fun writeU128(to out: inout some TextOutputStream, _ v: u128) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var buf = Span<u8>(stack: 40)
+        let n: usize = WideIntFmt.formatU128Limbs(hi0: high64(v), lo0: low64(v), &buf)
+        out.write(text: buf[0..n])
+    }
+
+    /// Streams unsigned 128-bit `v` in lowercase hexadecimal straight into any `TextOutputStream` (`0` heap allocs).
+    pub static fun writeU128Hex(to out: inout some TextOutputStream, _ v: u128) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var buf = Span<u8>(stack: 32)
+        let n: usize = WideIntFmt.formatU128HexLimbs(hi: high64(v), lo: low64(v), &buf)
+        out.write(text: buf[0..n])
+    }
+
+    /// Streams signed 128-bit `v` (including exact `i128.min`) in decimal straight into any `TextOutputStream` (`0` heap allocs).
+    pub static fun writeI128(to out: inout some TextOutputStream, _ v: i128) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let raw = v as u128
+        let rawHi: u64 = high64(raw)
+        let rawLo: u64 = low64(raw)
+        let neg: bool = (rawHi >> 63) != 0
+        let zero: u64 = 0
+        let magLo: u64 = neg ? (zero -% rawLo) : rawLo
+        let borrow: u64 = (neg && rawLo != 0) ? 1 : 0
+        let magHi: u64 = neg ? ((zero -% rawHi) -% borrow) : rawHi
+        var buf = Span<u8>(stack: 40)
+        let n: usize = WideIntFmt.formatU128Limbs(hi0: magHi, lo0: magLo, &buf)
+        if neg { guard out.write(text: b"-") else { return false } }
+        out.write(text: buf[0..n])
+    }
+}
+
+/// 128-bit unsigned integer value struct conforming to `Equatable` & `TextOutputStreamable` (decimal + hex, `0` `__divti3`).
+pub struct UInt128: Equatable, TextOutputStreamable, Sendable {
+    pub let value: u128
+
+    /// Creates a `UInt128` from a raw `u128`.
+    pub init(_ value: u128) spec { effects no_alloc, no_recursion } { UInt128(value: value) }
+
+    /// Creates a `UInt128` from `(high, low)` 64-bit limbs.
+    pub static fun fromLimbs(high: u64, low: u64) -> UInt128 spec { effects no_alloc, no_recursion } {
+        UInt128(value: ((high as u128) << 64) | (low as u128))
+    }
+
+    /// Upper 64 bits.
+    pub var high: u64 spec { effects no_alloc, no_recursion } { high64(self.value) }
+    /// Lower 64 bits.
+    pub var low: u64 spec { effects no_alloc, no_recursion } { low64(self.value) }
+
+    /// `TextOutputStreamable`: writes exact base-10 digits straight into `out` (`0` heap allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool spec { effects no_alloc, no_recursion } {
+        WideIntFmt.writeU128(to: &out, self.value)
+    }
+
+    /// Streams lowercase hexadecimal digits straight into `out` (`0` heap allocs).
+    pub fun writeHex(to out: inout some TextOutputStream) -> bool spec { effects no_alloc, no_recursion } {
+        WideIntFmt.writeU128Hex(to: &out, self.value)
+    }
+
+    /// Formats exact base-10 decimal into an owned `String` (inline SSO for `<= 16` digits).
+    pub fun toString() -> String {
+        var s = String(capacity: 40)
+        _ = self.write(to: &s)
+        s
+    }
+
+    /// Formats lowercase hexadecimal into an owned `String` (inline SSO for `<= 16` hex digits).
+    pub fun toHexString() -> String {
+        var s = String(capacity: 32)
+        _ = self.writeHex(to: &s)
+        s
+    }
+}
+
+/// 128-bit signed integer value struct conforming to `Equatable` & `TextOutputStreamable` (incl. `i128.min`, `0` `__divti3`).
+pub struct Int128: Equatable, TextOutputStreamable, Sendable {
+    pub let value: i128
+
+    /// Creates an `Int128` from a raw `i128`.
+    pub init(_ value: i128) spec { effects no_alloc, no_recursion } { Int128(value: value) }
+
+    /// `TextOutputStreamable`: writes exact signed base-10 digits straight into `out` (`0` heap allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool spec { effects no_alloc, no_recursion } {
+        WideIntFmt.writeI128(to: &out, self.value)
+    }
+
+    /// Streams two's-complement 128-bit lowercase hex straight into `out` (`0` heap allocs).
+    pub fun writeHex(to out: inout some TextOutputStream) -> bool spec { effects no_alloc, no_recursion } {
+        WideIntFmt.writeU128Hex(to: &out, self.value as u128)
+    }
+
+    /// Formats exact signed base-10 decimal into an owned `String` (inline SSO for `<= 16` bytes).
+    pub fun toString() -> String {
+        var s = String(capacity: 40)
+        _ = self.write(to: &s)
+        s
+    }
+
+    /// Formats two's-complement lowercase hex into an owned `String`.
+    pub fun toHexString() -> String {
+        var s = String(capacity: 32)
+        _ = self.writeHex(to: &s)
+        s
+    }
+}
+
 /// A pair carrying an 8-bit tag alongside a 128-bit payload to verify 16-byte alignment in struct layout.
 pub struct TaggedU128: Sendable {
     /// Leading 8-bit discriminant tag stored before the 16-byte aligned payload.

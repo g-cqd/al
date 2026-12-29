@@ -2731,6 +2731,70 @@ else
 fi
 }
 
+run_test_84() {
+    local TMP="$BASE_TMP/t_84"
+    local RES_FILE="$BASE_TMP/res_84.txt"
+    mkdir -p "$TMP/ok_proj/src" "$TMP/bad_proj/src"
+# 84. Wave 86 Permanent Gate (`t1080`): Declarative `al.toml` `[link]` section (`t_w86_manifest_link_section` 2/2 +
+#     live zero-CLI-flag `[link] libs = ["m"]` `al test --auto` & fail-closed `libs = ["-evil"]` reject), BSOTA-56
+#     CLI help/diagnostics (`t_bsota56_cli_text_stream` 2/2) & Data/Plot/Markdown streaming
+#     (`t_bsota56_data_plot_stream` 3/3), BSOTA-57 ProMotion `FramePacer`/Reduce-Motion transitions
+#     (`t_bsota57_motion_pacer_transitions` 3/3), and per-file `al doc --verify` on all 5 Wave 86 stdlib modules!
+cat > "$TMP/ok_proj/al.toml" <<'EOF'
+[package]
+name = "ok_proj"
+version = "0.1.0"
+
+[link]
+libs = ["m"]
+EOF
+cat > "$TMP/ok_proj/src/main.al" <<'EOF'
+mod ok_proj
+extern "C" {
+    fun cos(_ x: f64) -> f64
+}
+test "zero-CLI-flag al.toml [link] links libm" {
+    let v: f64 = unsafe { cos(0.0) }
+    expect(v > 0.99 && v < 1.01)
+}
+EOF
+cat > "$TMP/bad_proj/al.toml" <<'EOF'
+[package]
+name = "bad_proj"
+version = "0.1.0"
+
+[link]
+libs = ["-evil"]
+EOF
+cp "$TMP/ok_proj/src/main.al" "$TMP/bad_proj/src/main.al"
+local o_ml="" o_lp="" o_cl="" o_dp="" o_mp="" o_dv="" f_doc="" docs_ok=1
+if o_ml="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w86_manifest_link_section.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_ml" \
+    && o_lp="$(cd "$TMP/ok_proj" && "$AL_BIN" test --auto src/main.al 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_lp" \
+    && ! (cd "$TMP/bad_proj" && "$AL_BIN" test --auto src/main.al >/dev/null 2>&1) \
+    && o_cl="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_cli_text_stream.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_cl" \
+    && o_dp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_data_plot_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_dp" \
+    && o_mp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_motion_pacer_transitions.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_mp"; then
+    for f_doc in std/cli/args.al std/cli/command.al std/data/plot.al std/data/csv_table.al std/data/table.al; do
+        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
+            docs_ok=0
+            break
+        fi
+    done
+    if [[ "$docs_ok" -eq 1 ]]; then
+        ok "84. Wave 86 gate (al.toml [link] 2/2 + live zero-flag & -evil reject, CLI 2/2, Data/Plot 3/3, FramePacer/Transitions 3/3, 5/5 doc --verify) passes"
+    else
+        fail "84. Wave 86 gate failed on doc --verify $f_doc: $o_dv"
+    fi
+else
+    fail "84. Wave 86 gate failed: ml=$o_ml lp=$o_lp cl=$o_cl dp=$o_dp mp=$o_mp"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2815,7 +2879,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2859,7 +2923,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 83); do
+for tid in $(seq 1 84); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2877,4 +2941,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 83 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 84 ]]

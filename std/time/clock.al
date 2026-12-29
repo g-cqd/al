@@ -8,6 +8,10 @@
 /// ```
 proven mod al.std.time.clock
 
+use al.std.core.ops
+use al.std.text.string
+use al.std.text.text_stream
+
 /// Direct POSIX OS time syscalls (zero C wrapper; works on macOS, iOS, and Linux).
 @target(posix)
 extern "C" {
@@ -219,6 +223,74 @@ pub struct ClockOps: Sendable {
     spec { effects no_alloc, no_recursion } {
         clock.nowNanos() >= deadlineNanos
     }
+}
+
+/// Nanosecond-precision non-negative duration (`Equatable`, `Comparable`, `Hashable`, `TextOutputStreamable`)
+/// with zero-allocation human-readable formatting (`ns` / `us` / `ms` / `s`) and inline SSO `toHumanString()`.
+pub struct Duration: Equatable, Comparable, Hashable, TextOutputStreamable, Sendable {
+    /// Total duration length in nanoseconds.
+    pub let nanoseconds: u64
+
+    /// Constructs a `Duration` from nanoseconds.
+    pub static fun nanoseconds(_ ns: u64) -> Duration spec { effects no_alloc, no_recursion } { Duration(nanoseconds: ns) }
+    /// Constructs a `Duration` from microseconds (saturating multiplication).
+    pub static fun microseconds(_ us: u64) -> Duration spec { effects no_alloc, no_recursion } { Duration(nanoseconds: us *| 1_000) }
+    /// Constructs a `Duration` from milliseconds (saturating multiplication).
+    pub static fun milliseconds(_ ms: u64) -> Duration spec { effects no_alloc, no_recursion } { Duration(nanoseconds: ms *| 1_000_000) }
+    /// Constructs a `Duration` from whole seconds (saturating multiplication).
+    pub static fun seconds(_ s: u64) -> Duration spec { effects no_alloc, no_recursion } { Duration(nanoseconds: s *| 1_000_000_000) }
+
+    /// Strict duration ordering (`a < b`, derived `<=`, `>`, `>=`).
+    pub operator fun <(self, _ other: Duration) -> bool spec { effects no_alloc, no_recursion } {
+        self.nanoseconds < other.nanoseconds
+    }
+
+    private static fun writeScaled2(to stream: inout some TextOutputStream, ns: u64, unitDiv: u64, suffix: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion; requires unitDiv >= 100 } {
+        let step: u64 = unitDiv / 100
+        let scaled: u64 = (ns +% (step >> 1)) / step
+        let whole: u64 = scaled / 100
+        let frac: u64 = scaled % 100
+        var dec = Span<u8>(stack: 3)
+        dec[0] = '.'
+        dec[1] = '0' +% ((frac / 10) as u8)
+        dec[2] = '0' +% ((frac % 10) as u8)
+        TextStreamFmt.writeU64(to: &stream, whole)
+            && TextStreamFmt.writeText(to: &stream, dec)
+            && TextStreamFmt.writeText(to: &stream, suffix)
+    }
+
+    /// Streams a compact human-readable duration (`"420 ns"`, `"12.50 us"`, `"1.25 ms"`, `"2.50 s"`) into `stream` (`no_alloc`).
+    pub fun writeHuman(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let ns: u64 = self.nanoseconds
+        if ns < 1_000 {
+            return TextStreamFmt.writeU64(to: &stream, ns) && TextStreamFmt.writeText(to: &stream, b" ns")
+        }
+        if ns < 1_000_000 {
+            return Duration.writeScaled2(to: &stream, ns: ns, unitDiv: 1_000, suffix: b" us")
+        }
+        if ns < 1_000_000_000 {
+            return Duration.writeScaled2(to: &stream, ns: ns, unitDiv: 1_000_000, suffix: b" ms")
+        }
+        Duration.writeScaled2(to: &stream, ns: ns, unitDiv: 1_000_000_000, suffix: b" s")
+    }
+
+    /// `TextOutputStreamable`: delegates to `writeHuman(to:)`.
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        self.writeHuman(to: &stream)
+    }
+
+    /// Formats this duration as a human-readable `String` (inline SSO `capacity == 16` for typical values, `0` heap allocs!).
+    pub fun toHumanString() -> String {
+        var s = String()
+        _ = self.writeHuman(to: &s)
+        s
+    }
+
+    /// Formats this duration as a human-readable `String` (alias for `toHumanString()`).
+    pub fun toString() -> String { self.toHumanString() }
 }
 
 test "WallClock.formatIMFFixdate, ContinuousClock, MockClock & ClockOps work uniformly over some Clock" {

@@ -23,9 +23,13 @@ use al.std.platform.objc.objc_object
 use al.std.platform.objc.objc_runtime
 use al.std.ui.core.theme
 use al.std.ui.dsl.environment
+use al.std.ui.motion.animation
 use al.std.ui.motion.color_transition
+use al.std.ui.motion.frame_pacer
+use al.std.ui.motion.symbol_transition
 use al.std.ui.window.platform_kit
 use al.std.ui.window.window
+use al.std.ui.window.window_backdrop
 
 @target(darwin)
 extern "C" {
@@ -52,6 +56,42 @@ pub struct SystemA11yPrefs: Equatable, Sendable {
         SystemA11yPrefs(
             reduceTransparency: false, reduceMotion: false, increaseContrast: false,
             differentiateWithoutColor: false, isDarkMode: true, accentRGBA: 0x006E_E6FF, fontScale: 1.0
+        )
+    }
+
+    /// Standard Apple appearance preset (`isDark: true` by default, standard motion/contrast).
+    pub static fun standard(isDark: bool = true) -> SystemA11yPrefs spec { effects no_alloc, no_recursion } {
+        SystemA11yPrefs(
+            reduceTransparency: false, reduceMotion: false, increaseContrast: false,
+            differentiateWithoutColor: false, isDarkMode: isDark,
+            accentRGBA: isDark ? 0x006E_E6FF : 0x0066_D6FF, fontScale: 1.0
+        )
+    }
+
+    /// Apple High-Contrast AAA accessibility preset (`increaseContrast` + `reduceTransparency` + `differentiateWithoutColor`).
+    pub static fun highContrast(isDark: bool = true) -> SystemA11yPrefs spec { effects no_alloc, no_recursion } {
+        SystemA11yPrefs(
+            reduceTransparency: true, reduceMotion: false, increaseContrast: true,
+            differentiateWithoutColor: true, isDarkMode: isDark,
+            accentRGBA: isDark ? 0x40A8_FFFF : 0x0040_B8FF, fontScale: 1.0
+        )
+    }
+
+    /// Apple Reduce Motion accessibility preset (`reduceMotion: true` -> instant/cross-dissolve transitions).
+    pub static fun reducedMotion(isDark: bool = true) -> SystemA11yPrefs spec { effects no_alloc, no_recursion } {
+        SystemA11yPrefs(
+            reduceTransparency: false, reduceMotion: true, increaseContrast: false,
+            differentiateWithoutColor: false, isDarkMode: isDark,
+            accentRGBA: isDark ? 0x006E_E6FF : 0x0066_D6FF, fontScale: 1.0
+        )
+    }
+
+    /// Maximum Apple accessibility preset (Reduce Transparency + Reduce Motion + Increase Contrast + CVD glyphs + `1.25x` text).
+    pub static fun maximumAccessibility(isDark: bool = true) -> SystemA11yPrefs spec { effects no_alloc, no_recursion } {
+        SystemA11yPrefs(
+            reduceTransparency: true, reduceMotion: true, increaseContrast: true,
+            differentiateWithoutColor: true, isDarkMode: isDark,
+            accentRGBA: isDark ? 0x40A8_FFFF : 0x0040_B8FF, fontScale: 1.25
         )
     }
 
@@ -153,6 +193,26 @@ pub struct SystemA11yPrefs: Equatable, Sendable {
             backgroundRGBA: surfaceRGBA,
             minRatio: self.increaseContrast ? 7.0 : 4.5
         )
+    }
+
+    /// One-call resolution of an Apple `BackdropConfig` against `self.reduceTransparency` & host Glass availability.
+    pub fun resolveBackdrop(_ cfg: BackdropConfig, hasLiquidGlass: bool = true) -> BackdropConfig spec { effects no_alloc, no_recursion } {
+        cfg.resolvedForAccessibility(reduceTransparency: self.reduceTransparency, hasLiquidGlass: hasLiquidGlass)
+    }
+
+    /// One-call resolution of SwiftUI/Loom `SpringParameters` against `self.reduceMotion`.
+    pub fun resolveSpring(_ s: SpringParameters) -> SpringParameters {
+        s.resolvedForAccessibility(reduceMotion: self.reduceMotion)
+    }
+
+    /// One-call resolution of SF `SymbolTransition` against `self.reduceMotion`.
+    pub fun resolveSymbolTransition(_ t: SymbolTransition) -> SymbolTransition {
+        t.resolvedForAccessibility(reduceMotion: self.reduceMotion)
+    }
+
+    /// One-call resolution of an Apple `FramePacer` against `lowPower` / `proMotion` (and `self.reduceMotion` capping to calm cadence).
+    pub fun resolveFramePacer(proMotion: bool = true, lowPower: bool = false) -> FramePacer {
+        FramePacer.resolvedForAccessibility(lowPower: lowPower, proMotion: proMotion && !self.reduceMotion)
     }
 
     /// Explicit semantic status glyph for `differentiateWithoutColor` mode (WCAG 1.4.1).

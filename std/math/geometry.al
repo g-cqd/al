@@ -10,6 +10,9 @@
 proven mod al.std.math.geometry
 
 use al.std.math.float_math
+use al.std.text.string
+use al.std.text.string_fmt
+use al.std.text.text_stream
 
 /// 26.6 fixed-point layout units (`64` units = 1 point). Max extent is `2^26` units (1,048,576 pt).
 pub struct FixedPoint: Sendable {
@@ -156,8 +159,8 @@ pub struct IntegerRect: Sendable {
     }
 }
 
-/// 2-D floating-point point / vector.
-pub struct Point2D: Sendable {
+/// 2-D floating-point point / vector (`TextOutputStreamable`, `Sendable`).
+pub struct Point2D: TextOutputStreamable, Sendable {
     /// Horizontal X coordinate.
     pub let x: f32
     /// Vertical Y coordinate.
@@ -168,10 +171,27 @@ pub struct Point2D: Sendable {
 
     /// `true` when both coordinates are zero.
     pub var isZero: bool { self.x == 0.0 && self.y == 0.0 }
+
+    /// `TextOutputStreamable`: formats `(x, y)` straight into `out` (`0` heap allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var xb = Span<u8>(stack: 32)
+        var yb = Span<u8>(stack: 32)
+        let xn: usize = StringFmt.formatFixed(self.x as f64, decimals: 2, &xb)
+        let yn: usize = StringFmt.formatFixed(self.y as f64, decimals: 2, &yb)
+        out.write(text: b"(") && out.write(text: xb[0..xn]) && out.write(text: b", ") && out.write(text: yb[0..yn]) && out.write(text: b")")
+    }
+
+    /// Formats `(x, y)` into an owned `String` (inline SSO for compact points).
+    pub fun toString() -> String {
+        var s = String(capacity: 24)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
-/// 2-D floating-point size with non-negative extents.
-pub struct Size: Sendable {
+/// 2-D floating-point size with non-negative extents (`TextOutputStreamable`, `Sendable`).
+pub struct Size: TextOutputStreamable, Sendable {
     /// Non-negative width in logical points (`>= 0`).
     pub let width: f32
     /// Non-negative height in logical points (`>= 0`).
@@ -196,10 +216,27 @@ pub struct Size: Sendable {
 
     /// Aspect ratio (`width / height`), or `0.0` when `height <= 0`.
     pub var aspectRatio: f32 { self.height > 0.0 ? (self.width / self.height) : 0.0 }
+
+    /// `TextOutputStreamable`: formats `width x height` straight into `out` (`0` heap allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var wb = Span<u8>(stack: 32)
+        var hb = Span<u8>(stack: 32)
+        let wn: usize = StringFmt.formatFixed(self.width as f64, decimals: 2, &wb)
+        let hn: usize = StringFmt.formatFixed(self.height as f64, decimals: 2, &hb)
+        out.write(text: wb[0..wn]) && out.write(text: b"x") && out.write(text: hb[0..hn])
+    }
+
+    /// Formats `width x height` into an owned `String` (inline SSO for compact sizes).
+    pub fun toString() -> String {
+        var s = String(capacity: 24)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
-/// Top-left floating-point rectangle in logical points.
-pub struct Rect: Sendable {
+/// Top-left floating-point rectangle in logical points (`TextOutputStreamable`, `Sendable`).
+pub struct Rect: TextOutputStreamable, Sendable {
     /// Left edge X coordinate in logical points.
     pub let x: f32
     /// Top edge Y coordinate in logical points.
@@ -252,6 +289,29 @@ pub struct Rect: Sendable {
     /// Returns a rectangle inset symmetrically by `dx` horizontally and `dy` vertically.
     pub fun inset(dx: f32, dy: f32) -> Rect {
         Rect(x: self.x + dx, y: self.y + dy, width: self.width - 2.0 * dx, height: self.height - 2.0 * dy)
+    }
+
+    /// `TextOutputStreamable`: formats `Rect(x, y, w, h)` straight into `out` (`0` heap allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var xb = Span<u8>(stack: 32)
+        var yb = Span<u8>(stack: 32)
+        var wb = Span<u8>(stack: 32)
+        var hb = Span<u8>(stack: 32)
+        let xn: usize = StringFmt.formatFixed(self.x as f64, decimals: 2, &xb)
+        let yn: usize = StringFmt.formatFixed(self.y as f64, decimals: 2, &yb)
+        let wn: usize = StringFmt.formatFixed(self.width as f64, decimals: 2, &wb)
+        let hn: usize = StringFmt.formatFixed(self.height as f64, decimals: 2, &hb)
+        out.write(text: b"Rect(") && out.write(text: xb[0..xn]) && out.write(text: b", ") && out.write(text: yb[0..yn])
+            && out.write(text: b", ") && out.write(text: wb[0..wn]) && out.write(text: b", ") && out.write(text: hb[0..hn])
+            && out.write(text: b")")
+    }
+
+    /// Formats `Rect(x, y, w, h)` into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 40)
+        _ = self.write(to: &s)
+        s
     }
 }
 

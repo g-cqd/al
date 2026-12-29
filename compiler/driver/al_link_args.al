@@ -359,17 +359,15 @@ pub struct DriverLinkManifest {
         true
     }
 
-    private static fun readSiblingToml(_ firstPath: Str, upParent: bool, outBuf: inout Span<u8>) -> usize {
+    private static fun readAncestorToml(_ firstPath: Str, levelsUp: usize, outBuf: inout Span<u8>) -> usize {
         let n: usize = DriverFS.strLength(firstPath)
         let p = firstPath as *u8
-        var slash: usize = 0xFFFF_FFFF
-        for i in 0..n { if p[i] == 47 { slash = i } }
-        if slash == 0xFFFF_FFFF { return 0xFFFF_FFFF }
-        var cut: usize = slash
-        if upParent {
-            var prev: usize = 0xFFFF_FFFF
-            for i in 0..slash { if p[i] == 47 { prev = i } }
-            cut = prev == 0xFFFF_FFFF ? 0 : prev
+        var cut: usize = n
+        for _step in 0..(levelsUp +% 1) {
+            var slash: usize = 0xFFFF_FFFF
+            for i in 0..cut { if p[i] == 47 { slash = i } }
+            if slash == 0xFFFF_FFFF { return 0xFFFF_FFFF }
+            cut = slash
         }
         var pathBuf = Span<u8>(stack: 512)
         guard cut +% 10 < pathBuf.count else { return 0xFFFF_FFFF }
@@ -382,16 +380,17 @@ pub struct DriverLinkManifest {
         DriverFS.readFileInto(pathBuf.ptr, &outBuf, at: 0)
     }
 
-    /// Loads `[link]` from `<dir(firstPath)>/al.toml`, `<parent(firstPath)>/al.toml`, or CWD `al.toml` if present.
+    /// Loads `[link]` from the nearest ancestor `al.toml` of `firstPath` (up to 6 directories up) or CWD `al.toml`.
     pub static fun loadForPath(_ firstPath: Str, outBuf: inout Span<u64>, strPool: inout Span<u8>) -> bool {
         var tomlBuf = Span<u8>(stack: 16_384)
-        var n: usize = (firstPath as u64) != 0 ? DriverLinkManifest.readSiblingToml(firstPath, upParent: false, &tomlBuf) : 0xFFFF_FFFF
-        if n == 0xFFFF_FFFF && (firstPath as u64) != 0 {
-            n = DriverLinkManifest.readSiblingToml(firstPath, upParent: true, &tomlBuf)
+        var n: usize = 0xFFFF_FFFF
+        if (firstPath as u64) != 0 {
+            for up in 0..6 {
+                n = DriverLinkManifest.readAncestorToml(firstPath, levelsUp: up, &tomlBuf)
+                if n != 0xFFFF_FFFF { break }
+            }
         }
-        if n == 0xFFFF_FFFF {
-            n = DriverFS.readFileInto("al.toml", &tomlBuf, at: 0)
-        }
+        if n == 0xFFFF_FFFF { n = DriverFS.readFileInto("al.toml", &tomlBuf, at: 0) }
         if n == 0xFFFF_FFFF || n == 0 { return true }
         DriverLinkManifest.parseToml(tomlBuf[0..n], &outBuf, &strPool)
     }
