@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Platform-aware Executable Docs verifier for `std/`:
 # - On macOS ARM64: runs `./build/al doc --verify std/` across ALL stdlib modules (incl. Metal/ObjC/ARMv8).
-# - On Linux x86-64: runs `./build/al doc --verify` on every cross-platform stdlib module and
-#   `./build/al verify --auto` on the explicit allowlist of macOS-only / ARM64-only / Linux-ORC-libgcc modules.
+# - On Linux x86-64: runs `./build/al doc --verify` in parallel across CPU workers on every cross-platform
+#   stdlib module and `./build/al verify --auto` on the explicit allowlist of macOS-only / ARM64-only /
+#   Linux-ORC-libgcc modules.
 set -euo pipefail
 
 AL="${1:-./build/al}"
 OS="$(uname -s)"
 ARCH="$(uname -m)"
 
-if [ "$OS" = "Darwin" ] && [ "$ARCH" = "arm64" ]; then
+if [ "$OS" = "Darwin" ] && [ "$ARCH" = "arm64" ] && [ "${VERIFY_DOCS_FORCE_PARALLEL:-0}" != "1" ] && [ "$#" -le 1 ]; then
     exec "$AL" doc --verify std/
 fi
 
@@ -52,28 +53,117 @@ is_host_excluded() {
     esac
 }
 
+JOBS="${VERIFY_DOCS_JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
+if ! [[ "$JOBS" =~ ^[1-9][0-9]*$ ]]; then
+    JOBS=4
+fi
+
+FILES=()
+if [ "$#" -ge 2 ]; then
+    shift
+    FILES=("$@")
+else
+    while IFS= read -r f; do
+        FILES+=("$f")
+    done < <(grep -rl '///.*```al' std/ | sort)
+fi
+
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/verify_docs_std.XXXXXX")"
+trap 'rm -rf "$WORK_DIR"' EXIT
+
+run_one_file() {
+    local idx="$1"
+    local f="$2"
+    local status_file="$WORK_DIR/status_${idx}.txt"
+    local log_file="$WORK_DIR/log_${idx}.txt"
+    if is_host_excluded "$f"; then
+        if "$AL" verify --auto "$f" >"$log_file" 2>&1; then
+            printf 'VERIFY\n' >"$status_file"
+        else
+            printf 'FAIL-VERIFY\n' >"$status_file"
+        fi
+    else
+        if "$AL" doc --verify "$f" >"$log_file" 2>&1; then
+            printf 'PASS\n' >"$status_file"
+        else
+            printf 'FAIL-DOCTEST\n' >"$status_file"
+        fi
+    fi
+}
+
+ACTIVE_PIDS=()
+reap_slots() {
+    local next=()
+    local p
+    for p in "${ACTIVE_PIDS[@]}"; do
+        if kill -0 "$p" 2>/dev/null; then
+            next+=("$p")
+        else
+            wait "$p" 2>/dev/null || true
+        fi
+    done
+    ACTIVE_PIDS=("${next[@]}")
+}
+
+total="${#FILES[@]}"
+idx=0
+while [ "$idx" -lt "$total" ]; do
+    while [ "${#ACTIVE_PIDS[@]}" -ge "$JOBS" ]; do
+        reap_slots
+        if [ "${#ACTIVE_PIDS[@]}" -ge "$JOBS" ]; then
+            sleep 0.05
+        fi
+    done
+    run_one_file "$idx" "${FILES[$idx]}" &
+    ACTIVE_PIDS+=("$!")
+    idx=$((idx + 1))
+done
+
+for p in "${ACTIVE_PIDS[@]}"; do
+    wait "$p" 2>/dev/null || true
+done
+
 pass=0
 verified_only=0
 fail=0
 
-while IFS= read -r f; do
-    if is_host_excluded "$f"; then
-        if "$AL" verify --auto "$f" >/dev/null 2>&1; then
-            verified_only=$((verified_only + 1))
-        else
-            echo "FAIL-VERIFY $f"
-            fail=$((fail + 1))
-        fi
-    else
-        if "$AL" doc --verify "$f" >/dev/null 2>&1; then
-            pass=$((pass + 1))
-        else
-            echo "FAIL-DOCTEST $f"
-            "$AL" doc --verify "$f" || true
-            fail=$((fail + 1))
-        fi
+idx=0
+while [ "$idx" -lt "$total" ]; do
+    f="${FILES[$idx]}"
+    status_file="$WORK_DIR/status_${idx}.txt"
+    log_file="$WORK_DIR/log_${idx}.txt"
+    st="FAIL-MISSING"
+    if [ -f "$status_file" ]; then
+        st="$(cat "$status_file")"
     fi
-done < <(grep -rl '///.*```al' std/ | sort)
+    case "$st" in
+        PASS)
+            pass=$((pass + 1))
+            ;;
+        VERIFY)
+            verified_only=$((verified_only + 1))
+            ;;
+        FAIL-VERIFY)
+            echo "FAIL-VERIFY $f"
+            if [ -s "$log_file" ]; then
+                cat "$log_file"
+            fi
+            fail=$((fail + 1))
+            ;;
+        FAIL-DOCTEST)
+            echo "FAIL-DOCTEST $f"
+            if [ -s "$log_file" ]; then
+                cat "$log_file"
+            fi
+            fail=$((fail + 1))
+            ;;
+        *)
+            echo "FAIL-WORKER $f ($st)"
+            fail=$((fail + 1))
+            ;;
+    esac
+    idx=$((idx + 1))
+done
 
-echo "verify_docs_std ($OS/$ARCH): $pass doctest-passed, $verified_only static-verified (host-excluded), $fail failed"
+echo "verify_docs_std ($OS/$ARCH, jobs=$JOBS): $pass doctest-passed, $verified_only static-verified (host-excluded), $fail failed"
 [ "$fail" -eq 0 ]

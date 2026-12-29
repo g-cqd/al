@@ -13,6 +13,8 @@ use al.std.text.markup.html_rules
 use al.std.text.markup.parser
 use al.std.text.markup.tape
 use al.std.text.markup.tree
+use al.std.text.string
+use al.std.text.text_stream
 
 /// AST-based, iterative (zero-recursion), mXSS-safe HTML5 sanitizer ported from `AemiHTML.HTMLSanitizer`.
 pub struct HTMLSanitizer: Sendable {
@@ -197,6 +199,29 @@ pub struct HTMLSanitizer: Sendable {
         } catch _ {
             MarkupBuffer(capacity: 64)
         }
+    }
+
+    /// Parses & sanitizes untrusted HTML via the mXSS-safe AST pipeline and streams safe HTML directly into `out`.
+    /// Releases all intermediate parser/buffer allocations automatically (`0` leaks).
+    pub static fun writeSafe(
+        to out: inout some TextOutputStream,
+        _ html: Span<u8>,
+        allowDataImages: bool = false
+    ) -> bool {
+        if html.count == 0 { return true }
+        let clean: MarkupBuffer = unsafe {
+            HTMLSanitizer.sanitizeBytes(html.rawPtr as u64, length: html.count as u64, allowDataImages: allowDataImages)
+        }
+        defer { clean.release() }
+        if !clean.isValid || clean.didOverflow { return false }
+        out.write(text: clean.asSpan())
+    }
+
+    /// Buffer-free mXSS-safe HTML5 sanitizer returning an owned `String` (`0` leaks, zero `MarkupBuffer` ceremony).
+    pub static fun sanitizeString(_ html: Span<u8>, allowDataImages: bool = false) -> String {
+        var out = String(capacity: html.count)
+        _ = HTMLSanitizer.writeSafe(to: &out, html, allowDataImages: allowDataImages)
+        out
     }
 }
 

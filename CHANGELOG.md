@@ -4,6 +4,18 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.82.0] — Wave 82: `TextOutputStream` CSV/FrontMatter/XML/HTTP1/Diff, `WindowGroup` `.appearance`/`.controlSize` & Wave 81 Gate #79 (`234118ec`)
+
+- **`TextOutputStream` & Buffer-Free `CSV`, `FrontMatter`, and `XMLWriter` (`BSOTA-56` — `t_bsota56_csv_xml_frontmatter` `3/3`):**
+  - Added `CSV.writeField(to: inout some TextOutputStream, ...)` (`0`-alloc `TextSpanSink` & `String`, CWE-1236 formula defense) + `unescapeString`; 1-arg `FrontMatter.locate` + zero-copy `frontSlice`/`bodySlice` (`Substring`); and `XMLWriter.writeEscaped(to:)` + `escapeString` (preserving all `no_alloc` primary APIs, `0` leaks).
+- **Scratch-Free `HeaderField`, `HTTP1Serializer`, and `LineDiff` (`BSOTA-56` — `t_bsota56_http_diff_ergonomics` `3/3`, `conformance/run-all.sh` `21/21`):**
+  - Added `HeaderField`/`HeaderCodec.parseContentLengthValue -> u64?` + zero-copy `nameSlice`/`valueSlice` (`Substring`); `HTTP1Serializer.writeResponse(to: inout some TextOutputStream, ...)` (CRLF injection guard, `3 -> 0` `Bytes.equals`); and `LineDiff.writeUnified(to:)` + `DiffLine.slice` (`0` leaks).
+- **`WindowGroup` `.appearance`/`.controlSize` & Upgraded `ui_workspace_app.al` (`BSOTA-57` — `t_bsota57_scene_style_env` `2/2`):**
+  - Added `.appearance(.system/.dark/.light)`, `.controlSize(.mini/.small/.regular/.large)`, and `resolvedEnvironment(...)` to `WindowGroup` in `std/ui/dsl/scene_dsl.al`; upgraded `examples/ui_workspace_app.al` (`-27L`) with live `.system` appearance, `SearchField` note filter, and `UIStyleEnv` controls (`0` leaks).
+- **Permanent Wave 81 Gate #79 (`79/79`) & `v0.81.0` Docs/CHANGELOG Sync:** Added `run_test_79` (`79/79` DevTools E2E) and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.81.0] — Wave 81: Buffer-Free SHA3/HKDF Digests, `TextOutputStream` `ISO8601`/`Path`/`TerminalSanitizer`, `@UIBuilder` `withControlSize`/`withBusy` & Wave 80 Gate #78 (`ec054d01`)
 
 - **Buffer-Free FIPS 202 SHA3 & RFC 5869 HKDF Digests (`BSOTA-56` — `t_bsota56_sha3_hkdf_digests` `2/2`, `test_crypto_ct.sh` `17/17`):**

@@ -5,6 +5,8 @@ proven mod al.std.text.markup.escape
 use al.std.core.byte_writer
 use al.std.text.markup.document
 use al.std.text.scan
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Single-allocation linear UTF-8 byte sink delegating bounds-checked writes and overflow latching
 /// to `al.std.core.byte_writer.CheckedByteWriter` over `[16 B header | cap B payload]`.
@@ -315,6 +317,66 @@ pub struct HTMLScriptEscape: Sendable {
         }
         if pos < length || out.didOverflow { out.clear() }
         out
+    }
+}
+
+/// Zero-allocation HTML5 text & attribute escaper over `TextOutputStream` plus buffer-free `String` companions (`proven`).
+pub struct HtmlEscape: Sendable {
+    private static fun entityFor(_ b: u8, inAttr: bool) -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        switch b {
+            case '&' { b"&amp;" }
+            case '<' { b"&lt;" }
+            case '>' { b"&gt;" }
+            case '"' { inAttr ? b"&quot;" : b"" }
+            case '\'' { inAttr ? b"&apos;" : b"" }
+            default { b"" }
+        }
+    }
+
+    private static fun writeStream(to stream: inout some TextOutputStream, _ src: Span<u8>, inAttr: bool) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var seg: usize = 0
+        for i in 0..src.count {
+            let ent: Span<u8> = HtmlEscape.entityFor(src[i], inAttr: inAttr)
+            if ent.count > 0 {
+                if i > seg {
+                    let okSeg: bool = stream.write(text: src[seg..i])
+                    if !okSeg { return false }
+                }
+                let okEnt: bool = stream.write(text: ent)
+                if !okEnt { return false }
+                seg = i +% 1
+            }
+        }
+        if seg >= src.count { return true }
+        stream.write(text: src[seg..src.count])
+    }
+
+    /// Streams HTML5 text-escaped bytes (`&`, `<`, `>`) directly into `stream` (`0` heap allocs on `TextSpanSink`).
+    pub static fun writeText(to stream: inout some TextOutputStream, _ src: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        HtmlEscape.writeStream(to: &stream, src, inAttr: false)
+    }
+
+    /// Streams HTML5 attribute-escaped bytes (`&`, `<`, `>`, `"`, `'`) directly into `stream` (`0` heap allocs on `TextSpanSink`).
+    pub static fun writeAttr(to stream: inout some TextOutputStream, _ src: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        HtmlEscape.writeStream(to: &stream, src, inAttr: true)
+    }
+
+    /// Buffer-free HTML5 text escaper returning an owned `String` (inline SSO for short strings, `0` leaks).
+    pub static fun escapeText(_ src: Span<u8>) -> String {
+        var dst = String(capacity: src.count)
+        _ = HtmlEscape.writeText(to: &dst, src)
+        dst
+    }
+
+    /// Buffer-free HTML5 attribute escaper returning an owned `String` (escapes `& < > " '`, `0` leaks).
+    pub static fun escapeAttr(_ src: Span<u8>) -> String {
+        var dst = String(capacity: src.count)
+        _ = HtmlEscape.writeAttr(to: &dst, src)
+        dst
     }
 }
 

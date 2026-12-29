@@ -22,6 +22,7 @@ use al.std.math.float_math
 use al.std.text.markup.xml_writer
 use al.std.text.string
 use al.std.text.substring
+use al.std.text.text_stream
 use al.std.time.iso8601
 
 /// Canonical Apple XML 1.0 plist serializer (`plutil -convert xml1` compatible).
@@ -224,5 +225,19 @@ pub struct PlistXmlWriter: Sendable {
         }
         out.appendBytes(b"</plist>\n")
         out
+    }
+
+    /// Streams canonical Apple XML 1.0 plist bytes directly into any `TextOutputStream` (`TextSpanSink`, `String`, `File`; zero caller scratch!).
+    pub static fun write(to out: inout some TextOutputStream, _ doc: PlistDocument, pretty: bool = true) -> bool {
+        var encoded: String = PlistXmlWriter.encode(doc, pretty: pretty)
+        defer { encoded.release() }
+        guard !encoded.isEmpty else { return false }
+        out.write(text: encoded.utf8)
+    }
+
+    /// Buffer-free helper returning canonical Apple XML 1.0 plist `String?` (`nil` on empty/unrooted document).
+    pub static fun toString(_ doc: PlistDocument, pretty: bool = true) -> String? {
+        guard doc.root != PlistDocument.noNode, doc.nodeCount > 0 else { return nil }
+        PlistXmlWriter.encode(doc, pretty: pretty)
     }
 }

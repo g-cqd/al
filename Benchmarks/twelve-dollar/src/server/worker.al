@@ -13,9 +13,9 @@ pub struct Worker {
     private static fun refreshDate(nowNanoseconds: u64, date29: inout Span<u8>, clocks: inout Span<u64>)
     spec { effects io.clock, no_alloc, no_recursion; requires date29.count >= 29 && clocks.count >= 1 } {
         if clocks[0] == 0 || (nowNanoseconds >= clocks[0] && (nowNanoseconds - clocks[0]) >= 1_000_000_000) {
-            let unixSeconds: i64 = Clock.unixSeconds()
-            if unixSeconds >= 0 && unixSeconds <= 253_402_300_799 {
-                let _n: usize = Clock.formatIMFFixdate(unixSeconds as u64, &date29)
+            let unixSeconds: i64 = WallClock.unixSeconds()
+            if unixSeconds >= 0, unixSeconds <= 253_402_300_799 {
+                _ = WallClock.formatIMFFixdate(unixSeconds as u64, &date29)
             }
             clocks[0] = nowNanoseconds
         }
@@ -84,7 +84,7 @@ pub struct Worker {
     spec { effects no_alloc, no_recursion; requires drainFlag.count >= 1 && control.count >= 12 && changes.count >= 4_096 && listenFileDescriptor >= 0 } {
         if drainFlag[0] != 0 && control[11] == 0 {
             control[11] = 1
-            let _q: bool = ConnectionSlab.queueChange(&changes, &control, fileDescriptor: listenFileDescriptor, filter: Reactor.eventFilterRead, flags: Reactor.eventDisable, udata: 0)
+            _ = ConnectionSlab.queueChange(&changes, &control, fileDescriptor: listenFileDescriptor, filter: Reactor.eventFilterRead, flags: Reactor.eventDisable, udata: 0)
         }
         control[11] != 0 && control[1] == 0
     }
@@ -98,7 +98,7 @@ pub struct Worker {
         ctx[4] = Sqlite.prepare(db, b"SELECT 1 FROM posts WHERE id = ?1\0")
         ctx[5] = Sqlite.prepare(db, b"INSERT INTO likes (user_id, post_id) SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM posts WHERE id = ?2) ON CONFLICT (user_id, post_id) DO NOTHING\0")
         ctx[6] = Sqlite.prepare(db, b"SELECT 1\0")
-        ctx[7] = Clock.unixSeconds() as u64
+        ctx[7] = WallClock.unixSeconds() as u64
         ctx[1] != 0 && ctx[2] != 0 && ctx[3] != 0 && ctx[4] != 0 && ctx[5] != 0 && ctx[6] != 0
     }
 
@@ -145,7 +145,7 @@ pub struct Worker {
             return
         }
         let isEOF: bool = (Reactor.eventFlags(events, index: index) & Reactor.eventEOF) != 0
-        let _served: u64 = ConnectionSlab.onReadable(
+        _ = ConnectionSlab.onReadable(
             &metadata, &control, &wheel, &changes, &receiveArena, &transmitArena,
             slot: slot, limits: limits, date29, nowNanoseconds: nowNanoseconds, eventEOF: isEOF,
             appCtx, secret, &work
@@ -218,20 +218,20 @@ pub struct Worker {
         clocks[0] = 0
         clocks[1] = 0
 
-        let startNanoseconds: u64 = Clock.nowNanoseconds()
+        let startNanoseconds: u64 = ContinuousClock.nowNanoseconds()
         let headerNanoseconds: u64 = (headerTimeoutMilliseconds == 0 ? 10_000 : (headerTimeoutMilliseconds as u64)) * 1_000_000
         ConnectionSlab.initialize(&metadata, &control, &wheel, slots: slots, ingressFileDescriptor: handoffFileDescriptor, nowNanoseconds: startNanoseconds, headerTimeoutNanoseconds: headerNanoseconds)
         Worker.refreshDate(nowNanoseconds: startNanoseconds, &date29, &clocks)
-        let _q: bool = ConnectionSlab.queueChange(&changes, &control, fileDescriptor: handoffFileDescriptor, filter: Reactor.eventFilterRead, flags: Reactor.eventAdd | Reactor.eventEnable, udata: 2)
+        _ = ConnectionSlab.queueChange(&changes, &control, fileDescriptor: handoffFileDescriptor, filter: Reactor.eventFilterRead, flags: Reactor.eventAdd | Reactor.eventEnable, udata: 2)
 
         while !Worker.checkDrain(listenFileDescriptor: handoffFileDescriptor, drainFlag, &control, &changes) limit 100_000_000_000 {
             let changeCount: i32 = control[5] <= 128 ? (control[5] as i32) : 128
             control[5] = 0
             var ready: i32 = 0
             do { ready = try reactor.pollBatch(changes, changeCount: changeCount, &events, maximumEvents: 256, timeoutMilliseconds: 50) } catch _ { ready = 0 }
-            let nowNanoseconds: u64 = Clock.nowNanoseconds()
+            let nowNanoseconds: u64 = ContinuousClock.nowNanoseconds()
             Worker.refreshDate(nowNanoseconds: nowNanoseconds, &date29, &clocks)
-            let _swept: u32 = ConnectionSlab.advanceWheel(&metadata, &control, &wheel, &changes, slots: slots, date29, nowNanoseconds: nowNanoseconds)
+            _ = ConnectionSlab.advanceWheel(&metadata, &control, &wheel, &changes, slots: slots, date29, nowNanoseconds: nowNanoseconds)
             Worker.dispatchReadyEvents(
                 n: ready, events, &metadata, &control, &wheel, &changes, &receiveArena, &transmitArena,
                 date29, nowNanoseconds: nowNanoseconds, ctx, secret, &work

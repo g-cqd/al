@@ -35,6 +35,10 @@ pub struct MenuAction: Sendable {
     pub static let selectAll: u32 = 8
     /// Minimize active window (`⌘M`, `9`).
     pub static let minimize: u32 = 9
+    /// Hide application (`⌘H`, `10`).
+    pub static let hide: u32 = 10
+    /// Open Command Palette (`⌘K`, `11`).
+    pub static let commandPalette: u32 = 11
     /// Start of custom application action IDs (`1000`).
     pub static let customBase: u32 = 1000
 }
@@ -275,16 +279,50 @@ pub linear struct MenuBar {
         self.matchShortcut(keyCode: keyCode, modifiers: KeyModifiers.fromAppKitFlags(flags))
     }
 
-    /// Populates canonical desktop shortcuts (`Quit ⌘Q`, `Close ⌘W`, `Undo ⌘Z`, `Redo ⇧⌘Z`, `Copy ⌘C`, `Paste ⌘V`, `Select All ⌘A`).
+    /// Populates the standard macOS Application menu (`Hide ⌘H`, separator, `Quit ⌘Q`).
+    pub fun addStandardAppMenu() {
+        _ = self.addItem(menu: CommandMenu.app, actionID: MenuAction.hide, shortcut: KeyboardShortcut(keyCode: 4, modifiers: KeyModifiers.command))
+        _ = self.addSeparator(menu: CommandMenu.app)
+        _ = self.addItem(menu: CommandMenu.app, actionID: MenuAction.quit, shortcut: KeyboardShortcut.quit, role: .destructive)
+    }
+
+    /// Populates the standard macOS Edit menu (`Undo ⌘Z`, `Redo ⇧⌘Z`, separator, `Cut ⌘X`, `Copy ⌘C`, `Paste ⌘V`, `Select All ⌘A`).
+    pub fun addStandardEditMenu() {
+        _ = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.undo, shortcut: KeyboardShortcut.undo)
+        _ = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.redo, shortcut: KeyboardShortcut.redo)
+        _ = self.addSeparator(menu: CommandMenu.edit)
+        _ = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.cut, shortcut: KeyboardShortcut(keyCode: 7, modifiers: KeyModifiers.command))
+        _ = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.copy, shortcut: KeyboardShortcut.copy)
+        _ = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.paste, shortcut: KeyboardShortcut.paste)
+        _ = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.selectAll, shortcut: KeyboardShortcut.selectAll)
+    }
+
+    /// Populates the standard macOS Window menu (`Minimize ⌘M`, `Close ⌘W`).
+    pub fun addStandardWindowMenu() {
+        _ = self.addItem(menu: CommandMenu.window, actionID: MenuAction.minimize, shortcut: KeyboardShortcut(keyCode: KeyCode.keyM, modifiers: KeyModifiers.command))
+        _ = self.addItem(menu: CommandMenu.window, actionID: MenuAction.closeWindow, shortcut: KeyboardShortcut.closeWindow)
+    }
+
+    /// Adds the standard macOS Command Palette shortcut (`⌘K`, `MenuAction.commandPalette`) into `CommandMenu.view`.
+    pub fun addCommandPaletteItem() {
+        _ = self.addItem(menu: CommandMenu.view, actionID: MenuAction.commandPalette, shortcut: KeyboardShortcut(keyCode: 40, modifiers: KeyModifiers.command))
+    }
+
+    /// One-line macOS 26 standard `MenuBar` factory (`App`, `Edit`, `Window`, plus optional `⌘K` Command Palette).
+    pub static fun standardMacOS(includeCommandPalette: bool = false, capacity: u32 = 32) -> MenuBar {
+        let bar = MenuBar(capacity: capacity)
+        bar.addStandardAppMenu()
+        bar.addStandardEditMenu()
+        bar.addStandardWindowMenu()
+        if includeCommandPalette { bar.addCommandPaletteItem() }
+        bar
+    }
+
+    /// Populates canonical desktop shortcuts (`Quit ⌘Q`, `Close ⌘W`, `Undo ⌘Z`, `Redo ⇧⌘Z`, `Cut ⌘X`, `Copy ⌘C`, `Paste ⌘V`, `Select All ⌘A`).
     pub fun populateStandardDesktop() {
-        let _q: u32 = self.addItem(menu: CommandMenu.app, actionID: MenuAction.quit, shortcut: KeyboardShortcut.quit, role: .destructive, enabled: true, checked: false)
-        let _w: u32 = self.addItem(menu: CommandMenu.window, actionID: MenuAction.closeWindow, shortcut: KeyboardShortcut.closeWindow, role: .standard, enabled: true, checked: false)
-        let _u: u32 = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.undo, shortcut: KeyboardShortcut.undo, role: .standard, enabled: true, checked: false)
-        let _r: u32 = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.redo, shortcut: KeyboardShortcut.redo, role: .standard, enabled: true, checked: false)
-        let _s: u32 = self.addSeparator(menu: CommandMenu.edit)
-        let _c: u32 = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.copy, shortcut: KeyboardShortcut.copy, role: .standard, enabled: true, checked: false)
-        let _p: u32 = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.paste, shortcut: KeyboardShortcut.paste, role: .standard, enabled: true, checked: false)
-        let _a: u32 = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.selectAll, shortcut: KeyboardShortcut.selectAll, role: .standard, enabled: true, checked: false)
+        self.addStandardAppMenu()
+        self.addStandardEditMenu()
+        _ = self.addItem(menu: CommandMenu.window, actionID: MenuAction.closeWindow, shortcut: KeyboardShortcut.closeWindow)
     }
 
     private static fun appendNativeItem(

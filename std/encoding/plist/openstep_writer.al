@@ -21,6 +21,7 @@ use al.std.encoding.plist.document
 use al.std.math.float_math
 use al.std.text.string
 use al.std.text.substring
+use al.std.text.text_stream
 
 /// Canonical OpenStep / ASCII property list serializer.
 pub struct PlistOpenStepWriter: Sendable {
@@ -188,5 +189,19 @@ pub struct PlistOpenStepWriter: Sendable {
         }
         if pretty { out.append('\n') }
         out
+    }
+
+    /// Streams canonical OpenStep / ASCII plist bytes directly into any `TextOutputStream` (`TextSpanSink`, `String`, `File`; zero caller scratch!).
+    pub static fun write(to out: inout some TextOutputStream, _ doc: PlistDocument, pretty: bool = true) -> bool {
+        var encoded: String = PlistOpenStepWriter.encode(doc, pretty: pretty)
+        defer { encoded.release() }
+        guard !encoded.isEmpty else { return false }
+        out.write(text: encoded.utf8)
+    }
+
+    /// Buffer-free helper returning canonical OpenStep / ASCII plist `String?` (`nil` on empty/unrooted document).
+    pub static fun toString(_ doc: PlistDocument, pretty: bool = true) -> String? {
+        guard doc.root != PlistDocument.noNode, doc.nodeCount > 0 else { return nil }
+        PlistOpenStepWriter.encode(doc, pretty: pretty)
     }
 }

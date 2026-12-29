@@ -108,7 +108,7 @@ pub struct Api {
             let n: usize = AppBytes.put(&out, at: 0, m)
             return Api.respond(&tx, at: start, version: version, keepAlive: keepAlive, status: 503, out, bodyLength: n, date29)
         }
-        var up: i64 = Clock.unixSeconds() - (ctx[7] as i64)
+        var up: i64 = WallClock.unixSeconds() - (ctx[7] as i64)
         if up < 0 { up = 0 }
         var n: usize = AppBytes.put(&out, at: 0, b"{\"status\":\"ok\",\"db\":\"ok\",\"uptime_s\":")
         n = AppBytes.putInt(&out, at: n, up)
@@ -240,21 +240,21 @@ pub struct Api {
     /// Returns `0` = ok (`bounds[0..2]` = `[s, e]`), `1` = malformed JSON, `2` = required, `3` = too long.
     private static fun extractPostBody(
         _ rx: Span<u8>, bodyOff: usize, bodyLen: usize,
-        tmp: inout Span<u8>, bodyBuf: inout Span<u8>, bounds: inout Span<usize>
+        bodyBuf: inout Span<u8>, bounds: inout Span<usize>
     ) -> u32
     spec { effects no_alloc, no_recursion; requires bounds.count >= 2 } {
-        if bodyLen == 0 || bodyOff > rx.count || bodyLen > rx.count - bodyOff { return 1 }
+        guard bodyLen > 0, bodyOff <= rx.count, bodyLen <= rx.count - bodyOff else { return 1 }
         var tape = Span<u64>(stack: 64)
         var stack = Span<u32>(stack: 16)
         let bodySlice: Span<u8> = rx[bodyOff..(bodyOff +% bodyLen)]
         let pr: u64 = JSONTape.parse(bodySlice, &tape, &stack, maxDepth: 8)
-        if (pr >> 32) != JSONStatus.ok { return 1 }
-        let bodyNode: usize = TapeSlot.tag(tape[0]) == 5 ? JSONQuery.member(bodySlice, tape, object: 0, b"body", length: 4, &tmp) : JSONQuery.none
-        if bodyNode == JSONQuery.none || TapeSlot.tag(tape[bodyNode]) != 4 { return 2 }
+        guard (pr >> 32) == JSONStatus.ok else { return 1 }
+        let bodyNode: usize = TapeSlot.tag(tape[0]) == 5 ? JSONQuery.member(bodySlice, tape, object: 0, b"body", length: 4) : JSONQuery.none
+        guard bodyNode != JSONQuery.none, TapeSlot.tag(tape[bodyNode]) == 4 else { return 2 }
         let bStart = TapeSlot.low(tape[bodyNode]) as usize
         let bLen = TapeSlot.length(tape[bodyNode]) as usize
         let rawLen: usize = JSONString.unescape(bodySlice, start: bStart, end: bStart +% bLen, &bodyBuf)
-        if rawLen > bodyBuf.count { return 3 }
+        guard rawLen <= bodyBuf.count else { return 3 }
         Api.trimAndCountPostBody(bodyBuf, rawLen: rawLen, &bounds)
     }
 
@@ -265,7 +265,7 @@ pub struct Api {
     ) -> usize
     spec { effects no_alloc, no_recursion; requires info.count >= 8 && ctx.count >= 8 } {
         var bounds = Span<usize>(stack: 2)
-        let rc: u32 = Api.extractPostBody(rx, bodyOff: info[5] as usize, bodyLen: info[6] as usize, &tmp, &bodyBuf, &bounds)
+        let rc: u32 = Api.extractPostBody(rx, bodyOff: info[5] as usize, bodyLen: info[6] as usize, &bodyBuf, &bounds)
         if rc != 0 {
             let msg: Span<u8> = rc == 1 ? b"malformed JSON body" : (rc == 2 ? b"body is required" : b"body must be at most 500 characters")
             return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 400, msg, date29, &out)

@@ -16,6 +16,7 @@ proven mod al.std.encoding.span_patch
 
 use al.std.collections.array
 use al.std.text.string
+use al.std.text.text_stream
 
 /// Outcome status codes returned by `SpanPatch.apply`.
 pub struct SpanPatchStatus: Sendable {
@@ -149,6 +150,41 @@ pub linear struct SpanPatch: Releasable {
         }
         if cursor < source.count { out.appendBytes(source[cursor..source.count]) }
         SpanPatchStatus.ok
+    }
+
+    /// Streams all queued non-overlapping edits onto `source` directly into any `TextOutputStream`
+    /// (`TextSpanSink` 0-alloc, `OutputRawSpan`, `String`, `File`), leaving `out` untouched on validation error!
+    pub fun writeApplied(to out: inout some TextOutputStream, _ src: Span<u8>) -> bool {
+        let n: usize = self.starts.count
+        guard !self.overflowed else { return false }
+        if n == 0 { return out.write(text: src) }
+        var order = Span<usize>(stack: 64)
+        self.sortOrder(&order, n: n)
+        guard self.validateSorted(order, n: n, sourceLen: src.count) == SpanPatchStatus.ok else { return false }
+
+        let repSpan: Span<u8> = self.repArena.utf8
+        var cursor: usize = 0
+        for i in 0..n {
+            let idx: usize = order[i]
+            let s: usize = self.starts.get(idx)
+            let e: usize = self.ends.get(idx)
+            let rOff: usize = self.repOffs.get(idx)
+            let rLen: usize = self.repLens.get(idx)
+            if s > cursor { guard out.write(text: src[cursor..s]) else { return false } }
+            if rLen > 0 { guard out.write(text: repSpan[rOff..(rOff +% rLen)]) else { return false } }
+            cursor = e
+        }
+        cursor < src.count ? out.write(text: src[cursor..src.count]) : true
+    }
+
+    /// Buffer-free helper returning a freshly patched owned `String?` (`nil` on out-of-bounds, overlap, or overflow).
+    pub fun applyString(_ src: Span<u8>) -> String? {
+        var out = String(capacity: src.count +% self.repArena.count)
+        if self.apply(to: src, into: &out) != SpanPatchStatus.ok {
+            out.release()
+            return nil
+        }
+        out
     }
 }
 

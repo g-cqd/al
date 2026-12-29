@@ -6,29 +6,33 @@ use al.std.http.h1.serializer
 use al.std.http.types
 use src.app.api
 
+private struct HeadValidation: Sendable {
+    let err: u32
+    let bodyLength: usize
+}
+
 /// Zero-allocation pipelined HTTP/1.x request dispatcher (`proven`, `no_alloc`, `no_recursion`).
 pub struct Engine {
     private static fun validateHeadAndBody(
-        request: HTTP1RequestHead, sliceCount: usize, remainingLength: usize, bodyOut: inout Span<usize>
-    ) -> u32
-    spec { effects no_alloc, no_recursion; requires bodyOut.count >= 1 } {
-        bodyOut[0] = 0
-        if request.status != HTTPError.ok { return request.status as u32 }
-        if request.pathOffset > sliceCount || request.pathLength > sliceCount - request.pathOffset {
-            return HTTPError.invalidTarget as u32
+        request: HTTP1RequestHead, sliceCount: usize, remainingLength: usize
+    ) -> HeadValidation
+    spec { effects no_alloc, no_recursion } {
+        guard request.status == HTTPError.ok else { return HeadValidation(err: request.status as u32, bodyLength: 0) }
+        guard request.pathOffset <= sliceCount, request.pathLength <= sliceCount - request.pathOffset else {
+            return HeadValidation(err: HTTPError.invalidTarget as u32, bodyLength: 0)
         }
         if request.framing == BodyFraming.chunked {
-            return HTTPError.unsupportedTransferEncoding as u32
+            return HeadValidation(err: HTTPError.unsupportedTransferEncoding as u32, bodyLength: 0)
         }
         if request.framing == BodyFraming.contentLength {
-            if request.contentLength > 4_096 { return HTTPError.bodyTooLarge as u32 }
+            guard request.contentLength <= 4_096 else { return HeadValidation(err: HTTPError.bodyTooLarge as u32, bodyLength: 0) }
             let bl = request.contentLength as usize
-            if request.consumed > remainingLength || remainingLength - request.consumed < bl {
-                return HTTPError.incomplete as u32
+            guard request.consumed <= remainingLength, remainingLength - request.consumed >= bl else {
+                return HeadValidation(err: HTTPError.incomplete as u32, bodyLength: 0)
             }
-            bodyOut[0] = bl
+            return HeadValidation(err: HTTPError.ok as u32, bodyLength: bl)
         }
-        HTTPError.ok as u32
+        HeadValidation(err: HTTPError.ok as u32, bodyLength: 0)
     }
 
     private static fun processSingle(
@@ -52,18 +56,17 @@ pub struct Engine {
         metadataOutput[1] = 0
         metadataOutput[2] = 0
         let request: HTTP1RequestHead = HTTP1Parser.parseRequest(receiveSlice, length: remainingLength, limits: limits, &headers)
-        var bodyBox = Span<usize>(stack: 1)
-        let err: u32 = Engine.validateHeadAndBody(request: request, sliceCount: receiveSlice.count, remainingLength: remainingLength, &bodyBox)
-        if err == (HTTPError.incomplete as u32) {
+        let hv: HeadValidation = Engine.validateHeadAndBody(request: request, sliceCount: receiveSlice.count, remainingLength: remainingLength)
+        if hv.err == (HTTPError.incomplete as u32) {
             metadataOutput[2] = HTTPError.incomplete as u64
             return transmitPosition
         }
-        if err != (HTTPError.ok as u32) {
+        if hv.err != (HTTPError.ok as u32) {
             metadataOutput[1] = 1
-            metadataOutput[2] = err as u64
-            return HTTP1Serializer.writeErrorAt(&transmitOutput, at: transmitPosition, errorCode: err as u16, dateHeader)
+            metadataOutput[2] = hv.err as u64
+            return HTTP1Serializer.writeErrorAt(&transmitOutput, at: transmitPosition, errorCode: hv.err as u16, dateHeader)
         }
-        let bodyLength: usize = bodyBox[0]
+        let bodyLength: usize = hv.bodyLength
         let step: usize = request.consumed +% bodyLength
         if step == 0 || step > remainingLength {
             metadataOutput[2] = HTTPError.incomplete as u64

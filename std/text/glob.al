@@ -326,6 +326,15 @@ pub struct GlobMatcher: Sendable {
     } {
         GlobMatcher.matches(pat, patLen: pat.count, text, textLen: text.count)
     }
+
+    /// 2-argument convenience overload matching full slices `pat` against `text` (`no_alloc`, ReDoS-proof).
+    pub static fun matches(_ pat: Span<u8>, _ text: Span<u8>) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires pat.count <= 256 && text.count <= 65_536
+    } {
+        GlobMatcher.matchesSlice(pat, text)
+    }
 }
 
 suite "al.std.text.glob — Unified Linear-Time Path Glob Matcher" {

@@ -2570,6 +2570,40 @@ else
 fi
 }
 
+run_test_80() {
+    local TMP="$BASE_TMP/t_80"
+    local RES_FILE="$BASE_TMP/res_80.txt"
+    mkdir -p "$TMP"
+# 80. Wave 82 Permanent Gate (`t1060`): BSOTA-56 `TextOutputStream` & buffer-free CSV/FrontMatter/XMLWriter
+#     (`t_bsota56_csv_xml_frontmatter` 3/3), scratch-free HTTP Headers/HTTP1Serializer/LineDiff
+#     (`t_bsota56_http_diff_ergonomics` 3/3), BSOTA-57 `WindowGroup` `.appearance`/`.controlSize`
+#     (`t_bsota57_scene_style_env` 2/2), `conformance/run-all.sh` (21/21), and per-file `al doc --verify` on
+#     all 7 Wave 82 modules (`csv`, `front_matter`, `xml_writer`, `headers`, `h1/serializer`, `diff`, `scene_dsl`)!
+local o_cx="" o_hd="" o_ss="" o_cf="" o_dv="" f_doc="" docs_ok=1
+if o_cx="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_csv_xml_frontmatter.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_cx" \
+    && o_hd="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_http_diff_ergonomics.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_hd" \
+    && o_ss="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_scene_style_env.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_ss" \
+    && o_cf="$(cd "$ROOT" && AL_BIN="$AL_BIN" bash conformance/run-all.sh 2>&1)" \
+    && grep -q '21 passed, 0 failed' <<< "$o_cf"; then
+    for f_doc in std/encoding/csv.al std/encoding/front_matter.al std/text/markup/xml_writer.al std/http/headers.al std/http/h1/serializer.al std/text/diff.al std/ui/dsl/scene_dsl.al; do
+        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
+            docs_ok=0
+            break
+        fi
+    done
+    if [[ "$docs_ok" -eq 1 ]]; then
+        ok "80. Wave 82 gate (CSV/FrontMatter/XML 3/3, HTTP/Diff 3/3, WindowGroup appearance/controlSize 2/2, conformance 21/21, 7/7 doc --verify) passes"
+    else
+        fail "80. Wave 82 gate failed on doc --verify $f_doc: $o_dv"
+    fi
+else
+    fail "80. Wave 82 gate failed: cx=$o_cx hd=$o_hd ss=$o_ss cf=$o_cf"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2654,7 +2688,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2698,7 +2732,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 79); do
+for tid in $(seq 1 80); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2716,4 +2750,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 79 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 80 ]]

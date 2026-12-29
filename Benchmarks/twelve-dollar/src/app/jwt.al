@@ -19,7 +19,7 @@ pub struct AuthResult {
     pub let nameLength: usize
 }
 
-/// HS256 JWT verification backed by `al.std.http.auth.HTTPAuth` and `al.std.encoding.json.json` (`JSONTape` + `JSONQuery`).
+/// HS256 JWT verification backed by `al.std.http.auth.HTTPAuth` and scratch-free `JSONQuery` (`al 0.82.0+w82`).
 pub struct Jwt {
     private static fun fail(_ code: u32) -> AuthResult
     spec { effects no_alloc, no_recursion } {
@@ -32,41 +32,28 @@ pub struct Jwt {
     ) -> bool
     spec { effects no_alloc, no_recursion } {
         let hdrLen: usize = HTTPAuth.base64URLDecode(rx, start: start, end: end, &hdrBuf)
-        if hdrLen > hdrBuf.count || hdrLen == 0 {
-            return false
-        }
+        guard hdrLen > 0, hdrLen <= hdrBuf.count else { return false }
         let hr: u64 = JSONTape.parse(hdrBuf[0..hdrLen], &tape, &stack, maxDepth: 4)
-        if (hr >> 32) != JSONStatus.ok || TapeSlot.tag(tape[0]) != 5 {
-            return false
-        }
-        let algNode: usize = JSONQuery.member(hdrBuf, tape, object: 0, b"alg", length: 3, &scratch)
-        if algNode == JSONQuery.none || TapeSlot.tag(tape[algNode]) != 4 {
-            return false
-        }
+        guard (hr >> 32) == JSONStatus.ok, TapeSlot.tag(tape[0]) == 5 else { return false }
+        let algNode: usize = JSONQuery.member(hdrBuf, tape, object: 0, b"alg", length: 3)
+        guard algNode != JSONQuery.none, TapeSlot.tag(tape[algNode]) == 4 else { return false }
         let algStart = TapeSlot.low(tape[algNode]) as usize
         let algLen = TapeSlot.length(tape[algNode]) as usize
         let algDec: usize = JSONString.unescape(hdrBuf, start: algStart, end: algStart +% algLen, &scratch)
         algDec <= scratch.count && Bytes.equals(scratch, at: 0, len: algDec, b"HS256")
     }
 
-    private static fun verifyTimeClaims(_ payBuf: Span<u8>, _ tape: Span<u64>, scratch: inout Span<u8>) -> bool
+    private static fun verifyTimeClaims(_ payBuf: Span<u8>, _ tape: Span<u64>) -> bool
     spec { effects io.clock, no_alloc, no_recursion } {
-        let now: i64 = Clock.unixSeconds()
-        let expNode: usize = JSONQuery.member(payBuf, tape, object: 0, b"exp", length: 3, &scratch)
-        if expNode == JSONQuery.none || JSONQuery.integerStatus(payBuf, tape, index: expNode) != 0 {
-            return false
-        }
-        if JSONQuery.integerValue(payBuf, tape, index: expNode) <= now {
-            return false
-        }
-        let nbfNode: usize = JSONQuery.member(payBuf, tape, object: 0, b"nbf", length: 3, &scratch)
+        let now: i64 = WallClock.unixSeconds()
+        let expNode: usize = JSONQuery.member(payBuf, tape, object: 0, b"exp", length: 3)
+        guard expNode != JSONQuery.none,
+              JSONQuery.integerStatus(payBuf, tape, index: expNode) == 0,
+              JSONQuery.integerValue(payBuf, tape, index: expNode) > now else { return false }
+        let nbfNode: usize = JSONQuery.member(payBuf, tape, object: 0, b"nbf", length: 3)
         if nbfNode != JSONQuery.none {
-            if JSONQuery.integerStatus(payBuf, tape, index: nbfNode) != 0 {
-                return false
-            }
-            if JSONQuery.integerValue(payBuf, tape, index: nbfNode) > now {
-                return false
-            }
+            guard JSONQuery.integerStatus(payBuf, tape, index: nbfNode) == 0,
+                  JSONQuery.integerValue(payBuf, tape, index: nbfNode) <= now else { return false }
         }
         true
     }
@@ -75,30 +62,20 @@ pub struct Jwt {
         _ payBuf: Span<u8>, _ tape: Span<u64>, scratch: inout Span<u8>, nameOut: inout Span<u8>
     ) -> AuthResult
     spec { effects no_alloc, no_recursion } {
-        let subNode: usize = JSONQuery.member(payBuf, tape, object: 0, b"sub", length: 3, &scratch)
-        if subNode == JSONQuery.none || TapeSlot.tag(tape[subNode]) != 4 {
-            return Jwt.fail(3)
-        }
+        let subNode: usize = JSONQuery.member(payBuf, tape, object: 0, b"sub", length: 3)
+        guard subNode != JSONQuery.none, TapeSlot.tag(tape[subNode]) == 4 else { return Jwt.fail(3) }
         let subStart = TapeSlot.low(tape[subNode]) as usize
         let subLen = TapeSlot.length(tape[subNode]) as usize
         let subDec: usize = JSONString.unescape(payBuf, start: subStart, end: subStart +% subLen, &scratch)
-        if subDec > scratch.count {
-            return Jwt.fail(3)
-        }
+        guard subDec <= scratch.count else { return Jwt.fail(3) }
         let uid: i64 = AppBytes.parsePositive(scratch, off: 0, len: subDec)
-        if uid <= 0 {
-            return Jwt.fail(3)
-        }
-        let userNode: usize = JSONQuery.member(payBuf, tape, object: 0, b"username", length: 8, &scratch)
-        if userNode == JSONQuery.none || TapeSlot.tag(tape[userNode]) != 4 {
-            return Jwt.fail(3)
-        }
+        guard uid > 0 else { return Jwt.fail(3) }
+        let userNode: usize = JSONQuery.member(payBuf, tape, object: 0, b"username", length: 8)
+        guard userNode != JSONQuery.none, TapeSlot.tag(tape[userNode]) == 4 else { return Jwt.fail(3) }
         let uStart = TapeSlot.low(tape[userNode]) as usize
         let uLen = TapeSlot.length(tape[userNode]) as usize
         let nameLen: usize = JSONString.unescape(payBuf, start: uStart, end: uStart +% uLen, &nameOut)
-        if nameLen > nameOut.count {
-            return Jwt.fail(3)
-        }
+        guard nameLen <= nameOut.count else { return Jwt.fail(3) }
         AuthResult(code: 0, userId: uid, nameLength: nameLen)
     }
 
@@ -112,20 +89,15 @@ pub struct Jwt {
         var scratch: Span<u8> = work[768..1024]
         var tape = Span<u64>(stack: 64)
         var stack = Span<u32>(stack: 16)
-        if !Jwt.verifyHeaderAlg(rx, start: tokStart, end: vr.payloadStart - 1, &hdrBuf, &tape, &stack, &scratch) {
+        guard Jwt.verifyHeaderAlg(rx, start: tokStart, end: vr.payloadStart - 1, &hdrBuf, &tape, &stack, &scratch) else {
             return Jwt.fail(2)
         }
         let payLen: usize = HTTPAuth.base64URLDecode(rx, start: vr.payloadStart, end: vr.payloadEnd, &payBuf)
-        if payLen > payBuf.count || payLen == 0 {
-            return Jwt.fail(2)
-        }
+        guard payLen > 0, payLen <= payBuf.count else { return Jwt.fail(2) }
         let pr: u64 = JSONTape.parse(payBuf[0..payLen], &tape, &stack, maxDepth: 4)
-        if (pr >> 32) != JSONStatus.ok || TapeSlot.tag(tape[0]) != 5 {
-            return Jwt.fail(2)
-        }
-        if !Jwt.verifyTimeClaims(payBuf, tape, &scratch) {
-            return Jwt.fail(2)
-        }
+        guard (pr >> 32) == JSONStatus.ok,
+              TapeSlot.tag(tape[0]) == 5,
+              Jwt.verifyTimeClaims(payBuf, tape) else { return Jwt.fail(2) }
         Jwt.extractIdentity(payBuf, tape, &scratch, &nameOut)
     }
 
@@ -133,17 +105,11 @@ pub struct Jwt {
     /// `work` (`>= 1024` bytes) holds decoded header/payload JSON and scratch; strictly zero-heap (`no_alloc`).
     pub static fun verify(_ rx: Span<u8>, off: usize, len: usize, _ secret: Span<u8>, work: inout Span<u8>, nameOut: inout Span<u8>) -> AuthResult
     spec { effects io.clock, no_alloc, no_recursion } {
-        if off > rx.count || len > rx.count - off || work.count < 1024 {
-            return Jwt.fail(2)
-        }
-        if len < 8 || !AppBytes.hasPrefix(rx, off: off, len: len, b"Bearer ") {
-            return Jwt.fail(1)
-        }
+        guard off <= rx.count, len <= rx.count - off, work.count >= 1024 else { return Jwt.fail(2) }
+        guard len >= 8, AppBytes.hasPrefix(rx, off: off, len: len, b"Bearer ") else { return Jwt.fail(1) }
         let tokStart: usize = off +% 7
         let vr: JWTVerifyResult = HTTPAuth.verifyHS256(rx, start: tokStart, end: off +% len, secret: secret)
-        if vr.status != JWTVerifyStatus.ok {
-            return Jwt.fail(2)
-        }
+        guard vr.status == JWTVerifyStatus.ok else { return Jwt.fail(2) }
         Jwt.verifyDecodedParts(rx, tokStart: tokStart, vr: vr, &work, &nameOut)
     }
 }
