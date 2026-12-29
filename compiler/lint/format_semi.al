@@ -282,7 +282,7 @@ pub struct FormatSemi {
     private static fun pushItem(stLo: inout Span<usize>, stHi: inout Span<usize>, stFl: inout Span<usize>, at sp: usize, lo: usize, hi: usize, fl: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires stLo.count >= 32 && stHi.count >= 32 && stFl.count >= 32 && sp < 32
+        requires stLo.count >= 256 && stHi.count >= 256 && stFl.count >= 256 && sp < 256
         ensures result == sp + 1
     } {
         stLo[sp] = lo
@@ -294,8 +294,8 @@ pub struct FormatSemi {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= semiAt && semiAt < hi && hi <= src.count
-        requires stLo.count >= 32 && stHi.count >= 32 && stFl.count >= 32 && sp <= 30
-        ensures result <= 32
+        requires stLo.count >= 256 && stHi.count >= 256 && stFl.count >= 256 && sp <= 254
+        ensures result <= 256
     } {
         let lLo: usize = FormatHelpers.trimStart(src, from: lo, to: semiAt)
         let lHi: usize = FormatHelpers.trimEnd(src, from: lLo, to: semiAt)
@@ -321,8 +321,8 @@ pub struct FormatSemi {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= openIdx && openIdx < closeIdx && closeIdx < hi && hi <= src.count
-        requires stLo.count >= 32 && stHi.count >= 32 && stFl.count >= 32 && sp <= 29
-        ensures result <= 32
+        requires stLo.count >= 256 && stHi.count >= 256 && stFl.count >= 256 && sp <= 253
+        ensures result <= 256
     } {
         let headLo: usize = FormatHelpers.trimStart(src, from: lo, to: openIdx)
         let headHi: usize = FormatHelpers.trimEnd(src, from: headLo, to: openIdx)
@@ -340,9 +340,9 @@ pub struct FormatSemi {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && pair.count >= 2
-        ensures !result || (steps < 248 && sp <= 29 && pair[0] >= lo && pair[0] < pair[1] && pair[1] < hi)
+        ensures !result || (steps < 2040 && sp <= 253 && pair[0] >= lo && pair[0] < pair[1] && pair[1] < hi)
     } {
-        if steps >= 248 || sp > 29 {
+        if steps >= 2040 || sp > 253 {
             return false
         }
         if !FormatSemi.findBalancedSemiBrace(src, from: lo, to: hi, &pair) {
@@ -353,13 +353,13 @@ pub struct FormatSemi {
     private static fun drainStack(_ src: Span<u8>, _ stLo: Span<usize>, _ stHi: Span<usize>, _ stFl: Span<usize>, count: usize, cmtAt: usize, tHi: usize, state: inout Span<usize>, indentWidth: usize, cFlags: u32, out: inout Span<u8>, at startPos: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && stLo.count >= 32 && stHi.count >= 32 && stFl.count >= 32 && count <= 32
+        requires src.count <= 200_000_000 && stLo.count >= 256 && stHi.count >= 256 && stFl.count >= 256 && count <= 256
         requires cmtAt <= tHi && tHi <= src.count && state.count >= 10 && indentWidth >= 1 && indentWidth <= 8 && startPos <= 500_000_000
         ensures result <= 500_000_000
     } {
         var sp: usize = count
         var pos: usize = startPos
-        while sp > 0 invariant sp <= 32 && pos <= 500_000_000 limit sp {
+        while sp > 0 invariant sp <= 256 && pos <= 500_000_000 limit sp {
             sp -= 1
             let lo: usize = FormatSemi.clampIdx(stLo[sp], cap: src.count)
             let rawHi: usize = FormatSemi.clampIdx(stHi[sp], cap: src.count)
@@ -380,21 +380,21 @@ pub struct FormatSemi {
         requires state.count >= 10 && indentWidth >= 1 && indentWidth <= 8 && startPos <= 500_000_000
         ensures result <= 500_000_000
     } {
-        var stLo: Span<usize> = Span<u64>(stack: 32)
-        var stHi: Span<usize> = Span<u64>(stack: 32)
-        var stFl: Span<usize> = Span<u64>(stack: 32)
+        var stLo: Span<usize> = Span<u64>(stack: 256)
+        var stHi: Span<usize> = Span<u64>(stack: 256)
+        var stFl: Span<usize> = Span<u64>(stack: 256)
         var pair = Span<u64>(stack: 2)
         var sp: usize = FormatSemi.pushItem(&stLo, &stHi, &stFl, at: 0, lo: tLo, hi: rawCodeHi, fl: cmtAt < tHi ? 4 : 0)
         var pos: usize = startPos
         var steps: usize = 0
-        while sp > 0 && steps < 256 invariant sp <= 32 && steps <= 256 && pos <= 500_000_000 limit 256 - steps {
+        while sp > 0 && steps < 2048 invariant sp <= 256 && steps <= 2048 && pos <= 500_000_000 limit 2048 - steps {
             steps += 1
             sp -= 1
             let lo: usize = FormatSemi.clampIdx(stLo[sp], cap: src.count)
             let rawHi: usize = FormatSemi.clampIdx(stHi[sp], cap: src.count)
             let hi: usize = rawHi >= lo ? rawHi : lo
             let fl: usize = stFl[sp]
-            let semiAt: usize = (steps < 250 && sp <= 30) ? FormatSemi.findTopLevelSemi(src, from: lo, to: hi) : hi
+            let semiAt: usize = (steps < 2042 && sp <= 254) ? FormatSemi.findTopLevelSemi(src, from: lo, to: hi) : hi
             if semiAt < hi {
                 sp = FormatSemi.tryPushSemiSplit(src, from: lo, to: hi, fl: fl, semiAt: semiAt, &stLo, &stHi, &stFl, sp: sp)
             } else if FormatSemi.canExplodeBrace(src, from: lo, to: hi, steps: steps, sp: sp, &pair) {

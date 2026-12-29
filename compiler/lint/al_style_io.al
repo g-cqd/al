@@ -29,7 +29,7 @@ extern "C" {
 pub struct AlStyleIO {
     pub static fun strLen(_ s: Str) -> usize {
         var n: usize = 0
-        while (s as *u8)[n] != 0 limit 4096 {
+        while (s as *u8)[n] != 0 limit 16_384 {
             n +%= 1
         }
         n
@@ -37,7 +37,7 @@ pub struct AlStyleIO {
 
     pub static fun strEq(_ a: Str, _ b: Str) -> bool {
         var i: usize = 0
-        while i < 4096 limit 4096 {
+        while i < 16_384 limit 16_384 {
             let ba: u8 = (a as *u8)[i]
             let bb: u8 = (b as *u8)[i]
             if ba != bb {
@@ -56,23 +56,23 @@ pub struct AlStyleIO {
     }
 
     pub static fun printU32(_ v: u32) {
-        var buf = Span<u8>(stack: 16)
+        var buf = Span<u8>(stack: 24)
         if v == 0 {
             buf[0] = 48
             let _w: i64 = write(1, buf.ptr, 1)
             return
         }
-        var rev = Span<u8>(stack: 16)
+        var rev = Span<u8>(stack: 24)
         var x: u32 = v
         var n: usize = 0
-        while x > 0 && n < 12 limit 12 {
+        while x > 0 && n < 24 limit 24 {
             let q: u32 = x / 10
             rev[n] = (48 +% (x -% q *% 10)) as u8
             x = q
             n +%= 1
         }
         for i in 0..n {
-            if i < 16 && n -% 1 -% i < 16 {
+            if i < 24 && n -% 1 -% i < 24 {
                 buf[i] = rev[n -% 1 -% i]
             }
         }
@@ -145,13 +145,13 @@ pub struct AlStyleIO {
             p +%= 1
         }
         var pid = getpid() as u32
-        var rev = Span<u8>(stack: 12)
+        var rev = Span<u8>(stack: 24)
         var n: usize = 0
         if pid == 0 {
             rev[0] = 48
             n = 1
         }
-        while pid > 0 && n < 10 limit 10 {
+        while pid > 0 && n < 20 limit 20 {
             let q: u32 = pid / 10
             rev[n] = (48 +% (pid -% q *% 10)) as u8
             pid = q

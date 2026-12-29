@@ -4,6 +4,18 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.103.0] — Wave 103: Century Gate #100 (`100/100`), `4×–8×` Capacities Across AST Parser, HIR, `ExprSynth`, & `Dynamic`/`Attr`/`KeyPath`/`OptionSet` (`1fcdd808`)
+
+- **AST Statement, Expression & Type Parser Capacities (`parse_{stmt,expr,type}.al`, `t_w103_parser_high_capacity` `3/3`):**
+  - Raised `parse_stmt.al` (`256` catch arms, `128`/`64` patterns, `64` multi-clauses, `512` block stmts, `64` decomp names), `parse_expr.al` (`128` call args & tuple elems, `256` Pratt stack, `32` optional-chain guards), and `parse_type.al` (`64` generic args, `256` precedence pop, `0` leaks).
+- **HIR Lowering & Full 64-Bit `HirPretty` Capacities (`hir_{lower,pretty,types}.al`, `t_w103_hir_high_capacity` `5/5`):**
+  - Raised `hir_lower.al` (`128` call args, `256` switch arms removing `& 0xFF` wrap, depth `32 -> 128`, `512` block stmts & module decls), `hir_pretty.al` (full 20-digit `putU64`/`putI64` & `128 B` span preview), and `hir_types.al` (`1,024`-param fn sig interning, `0` leaks).
+- **`ExprCaptureSynth`, `ExprPipeFuse`, `ExprMonadSynth`, `DynamicSynth`, `AttrSynth`, `KeyPathTlsSynth` & `OptionSetSynth` (`t_w103_expr_synth_high_capacity` `2/2`, `t_w103_attr_keypath_dynamic_caps` `3/3`):**
+  - Raised `ExprCaptureSynth` (`16 -> 128` custom ops), `ExprPipeFuse` (`16 -> 64`-char pipeline var names & `8 -> 32`-line pipelines), `ExprMonadSynth` (`8 -> 32` monadic stages), `DynamicSynth` (`64` structs / `256` bindings / `1,024` header scan), `AttrSynth` (`256 -> 512` `CaseIterable` cases), `KeyPathTlsSynth` (`32 -> 128` KeyPaths / `512` type scan), and `OptionSetSynth` (`8k -> 64k`).
+- **Permanent Century Gate #100 (`100/100`) & `v0.102.0` Docs/CHANGELOG Sync:** Added `run_test_100` (`13/13` Wave 102 suites, full `15/15` `scripts/gate.sh` in `305s`) and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.102.0] — Wave 102: `4×–8×` Capacities Across `@resultBuilder`, `@derive(Observable)`, `ValueDerive`, Macros, `SendableScan`, `InvariantVerify`, `Ownership`, AST, `CodableSynth` & `@propertyWrapper` + Wave 101 Gate #99 (`d1c4c192`)
 
 - **`@resultBuilder`, `@derive(Observable)` & `ValueDerive` Capacities (`result_builder_synth.al`, `observable_synth.al`, `value_derive_synth.al`, `t_w102_builder_derive_high_capacity` `4/4`):**

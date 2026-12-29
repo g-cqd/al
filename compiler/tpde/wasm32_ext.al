@@ -97,7 +97,7 @@ pub struct TpdeWasm32Ext {
         if i < hi && (src[i] == '+' || src[i] == '-') { neg = src[i] == '-'
             i +%= 1 }
         var exp: i64 = 0
-        for i < hi limit 16 {
+        for i < hi limit 128 {
             let b: u8 = src[i]
             if b >= '0' && b <= '9' && exp < 400 { exp = (exp *% 10) +% ((b -% '0') as i64) }
             i +%= 1
@@ -109,10 +109,10 @@ pub struct TpdeWasm32Ext {
         if exp10 == 0 { return val }
         var cur: f64 = val
         var rem: i64 = exp10 > 0 ? exp10 : (0 -% exp10)
-        for rem > 22 limit 20 { cur = exp10 > 0 ? (cur * 1.0e22) : (cur / 1.0e22)
+        for rem > 22 limit 128 { cur = exp10 > 0 ? (cur * 1.0e22) : (cur / 1.0e22)
             rem -%= 22 }
         var p: f64 = 1.0
-        for rem > 0 limit 24 { p = p * 10.0
+        for rem > 0 limit 128 { p = p * 10.0
             rem -%= 1 }
         exp10 > 0 ? (cur * p) : (cur / p)
     }
@@ -123,7 +123,7 @@ pub struct TpdeWasm32Ext {
         var digits: usize = 0
         var exp10: i64 = 0
         var seenDot = false
-        for i < hi limit 64 {
+        for i < hi limit 512 {
             let b: u8 = src[i]
             if b == 'e' || b == 'E' { exp10 +%= TpdeWasm32Ext.parseExp10(src, from: i +% 1, hi: hi)
                 break }
@@ -394,7 +394,7 @@ pub struct TpdeWasm32Ext {
         let startOff: usize = dataPos[0]
         var i: usize = o +% 1
         let end: usize = o +% l -% 1
-        for i < end limit 512 {
+        for i < end limit 4096 {
             var ch: u8 = src[i]
             if ch == '\\' && i +% 1 < end {
                 let nx: u8 = src[i +% 1]

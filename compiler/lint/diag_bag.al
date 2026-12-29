@@ -45,12 +45,12 @@ pub struct DiagBag {
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
         if v == 0 { DiagBag.pushByte(48, &out, &pos)
             return }
-        var tmp = Span<u8>(stack: 12)
+        var tmp = Span<u8>(stack: 24)
         var cnt: usize = 0
         var n: u32 = v
         for _step in 0..10 {
             if n == 0 { break }
-            if cnt < 12 { tmp[cnt] = 48 +% ((n % 10) as u8)
+            if cnt < 24 { tmp[cnt] = 48 +% ((n % 10) as u8)
                 cnt +%= 1 }
             n = n / 10
         }
@@ -58,7 +58,7 @@ pub struct DiagBag {
         for _step in 0..10 {
             if k == 0 { break }
             k -%= 1
-            if k < 12 { DiagBag.pushByte(tmp[k], &out, &pos) }
+            if k < 24 { DiagBag.pushByte(tmp[k], &out, &pos) }
         }
     }
     private static fun pushCode(_ codeNum: u32, out: inout Span<u8>, pos: inout Span<usize>)
@@ -243,9 +243,9 @@ pub struct DiagBag {
         DiagBag.pushBytes(b" | ", &out, &pos)
         if hi >= lo && hi -% lo <= 65_536 { DiagBag.pushSlice(src, off: lo, len: hi -% lo, &out, &pos) }
         DiagBag.pushBytes(b"\n  | ", &out, &pos)
-        let pad: usize = col > 1 ? ((col -% 1) <= 128 ? ((col -% 1) as usize) : 128) : 0
+        let pad: usize = col > 1 ? ((col -% 1) <= 512 ? ((col -% 1) as usize) : 512) : 0
         for _p in 0..pad { DiagBag.pushByte(32, &out, &pos) }
-        let carets: usize = spanLen > 0 ? (spanLen <= 64 ? (spanLen as usize) : 64) : 1
+        let carets: usize = spanLen > 0 ? (spanLen <= 256 ? (spanLen as usize) : 256) : 1
         for _c in 0..carets { DiagBag.pushByte(94, &out, &pos) }
         DiagBag.pushByte(10, &out, &pos)
     }
@@ -271,7 +271,7 @@ pub struct DiagBag {
     pub static fun renderHuman(_ records: Span<u32>, _ fileMeta: Span<u32>, _ text: Span<u8>, _ meta: Span<u32>, _ primarySrc: Span<u8>, out: inout Span<u8>) -> usize
     spec { effects no_alloc, no_recursion; requires meta.count >= 4 && primarySrc.count <= 262_144 } {
         var pos = Span<usize>(stack: 1)
-        let lim: usize = (meta[0] as usize) <= 64 ? (meta[0] as usize) : 64
+        let lim: usize = (meta[0] as usize) <= 512 ? (meta[0] as usize) : 512
         for i in 0..lim {
             let base: usize = i *% DiagBag.recordStride
             if base +% DiagBag.recordStride > records.count { break }
@@ -326,7 +326,7 @@ pub struct DiagBag {
     pub static fun renderNdjson(_ records: Span<u32>, _ fileMeta: Span<u32>, _ text: Span<u8>, _ meta: Span<u32>, out: inout Span<u8>) -> usize
     spec { effects no_alloc, no_recursion; requires meta.count >= 4 } {
         var pos = Span<usize>(stack: 1)
-        let lim: usize = (meta[0] as usize) <= 64 ? (meta[0] as usize) : 64
+        let lim: usize = (meta[0] as usize) <= 512 ? (meta[0] as usize) : 512
         for i in 0..lim {
             let base: usize = i *% DiagBag.recordStride
             if base +% DiagBag.recordStride > records.count { break }
@@ -396,7 +396,7 @@ pub struct DiagBag {
     spec { effects no_alloc, no_recursion; requires meta.count >= 4 } {
         var pos = Span<usize>(stack: 1)
         DiagBag.pushBytes(b"{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"al\"}},\"results\":[", &out, &pos)
-        let lim: usize = (meta[0] as usize) <= 64 ? (meta[0] as usize) : 64
+        let lim: usize = (meta[0] as usize) <= 512 ? (meta[0] as usize) : 512
         for i in 0..lim {
             let base: usize = i *% DiagBag.recordStride
             if base +% DiagBag.recordStride > records.count { break }
@@ -427,7 +427,7 @@ pub struct DiagBag {
         DiagBag.pushBytes(b"{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"", &out, &pos)
         DiagBag.pushJsonEscaped(uri, off: 0, len: uri.count, &out, &pos)
         DiagBag.pushBytes(b"\",\"diagnostics\":[", &out, &pos)
-        let lim: usize = (meta[0] as usize) <= 64 ? (meta[0] as usize) : 64
+        let lim: usize = (meta[0] as usize) <= 512 ? (meta[0] as usize) : 512
         for i in 0..lim {
             let base: usize = i *% DiagBag.recordStride
             if base +% DiagBag.recordStride > records.count { break }
@@ -453,7 +453,7 @@ pub struct DiagBag {
         DiagBag.pushBytes(b"{\"jsonrpc\":\"2.0\",\"id\":", &out, &pos)
         DiagBag.pushU32(reqId, &out, &pos)
         DiagBag.pushBytes(b",\"result\":[", &out, &pos)
-        let lim: usize = (meta[0] as usize) <= 64 ? (meta[0] as usize) : 64
+        let lim: usize = (meta[0] as usize) <= 512 ? (meta[0] as usize) : 512
         var emitted: usize = 0
         for i in 0..lim {
             let base: usize = i *% DiagBag.recordStride

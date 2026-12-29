@@ -56,9 +56,9 @@ pub struct AlCertKernel {
         let cnfLen = rec[base +% 1] as usize
         let proofLen = rec[base +% 2] as usize
         if numVars == 0 || numVars >= 512 || cnfLen == 0 || proofLen == 0 { return TcbVerdict.rupFailed }
-        if cnfLen > 512 || proofLen > 512 || 3 +% cnfLen +% proofLen != len { return TcbVerdict.rupFailed }
-        var cnfBuf = Span<u32>(stack: 1024)
-        var proofBuf = Span<u32>(stack: 512)
+        if cnfLen > 2048 || proofLen > 2048 || 3 +% cnfLen +% proofLen != len { return TcbVerdict.rupFailed }
+        var cnfBuf = Span<u32>(stack: 4096)
+        var proofBuf = Span<u32>(stack: 2048)
         for i in 0..cnfLen {
             cnfBuf[i] = rec[base +% 3 +% i]
         }
@@ -111,9 +111,9 @@ pub struct AlCertKernel {
         if len < 4 { return TcbVerdict.rupFailed }
         let nRows = rec[base] as usize
         let nVars = rec[base +% 1] as usize
-        if nRows == 0 || nVars == 0 || nRows > 32 || nVars > 16 { return TcbVerdict.rupFailed }
+        if nRows == 0 || nVars == 0 || nRows > 128 || nVars > 64 { return TcbVerdict.rupFailed }
         let matCnt: usize = nRows *% nVars
-        if matCnt > 256 || 2 +% (matCnt +% (nRows *% 2)) *% 2 != len { return TcbVerdict.rupFailed }
+        if matCnt > 4096 || 2 +% (matCnt +% (nRows *% 2)) *% 2 != len { return TcbVerdict.rupFailed }
         let matBase: usize = base +% 2
         let rhsBase: usize = matBase +% (matCnt *% 2)
         let wBase: usize = rhsBase +% (nRows *% 2)
@@ -130,7 +130,7 @@ pub struct AlCertKernel {
 
     private static fun isValidOctHdr(mode: u32, nodeLimit: i64, edgeCount: usize, wLen: usize, len: usize) -> bool
     spec { effects no_alloc, no_recursion } {
-        mode <= 1 && nodeLimit > 0 && nodeLimit <= 4096 && edgeCount <= 64 && wLen <= 64 && 10 +% (edgeCount *% 6) +% wLen == len
+        mode <= 1 && nodeLimit > 0 && nodeLimit <= 4096 && edgeCount <= 256 && wLen <= 256 && 10 +% (edgeCount *% 6) +% wLen == len
     }
 
     private static fun walkOctagonWitness(
@@ -214,12 +214,8 @@ pub struct AlCertKernel {
 
     private static fun verifyBvTnumPayload(_ rec: Span<u32>, base: usize, len: usize) -> u32
     spec { effects no_alloc, no_recursion } {
-        if len < 6 || len > 512 { return TcbVerdict.rupFailed }
-        var buf = Span<u32>(stack: 512)
-        for i in 0..len {
-            buf[i] = rec[base +% i]
-        }
-        TcbTnumCore.verifyChain(buf, payloadLen: len) ? TcbVerdict.proven : TcbVerdict.rupFailed
+        if len < 6 || len > 2064 || base > rec.count || len > rec.count -% base { return TcbVerdict.rupFailed }
+        TcbTnumCore.verifyChain(rec[base..(base +% len)], payloadLen: len) ? TcbVerdict.proven : TcbVerdict.rupFailed
     }
 
     /// Required side-condition mask for verified algebraic axiom `ruleId ∈ 0..31`.
@@ -274,11 +270,11 @@ pub struct AlCertKernel {
         let nSteps = rec[base] as usize
         let goalLhs: u32 = rec[base +% 1]
         let goalRhs: u32 = rec[base +% 2]
-        if nSteps == 0 || nSteps > 64 || goalLhs == 0 || goalRhs == 0 || 3 +% (nSteps *% 4) != len {
+        if nSteps == 0 || nSteps > 256 || goalLhs == 0 || goalRhs == 0 || 3 +% (nSteps *% 4) != len {
             return TcbVerdict.rupFailed
         }
-        var eqL = Span<u32>(stack: 64)
-        var eqR = Span<u32>(stack: 64)
+        var eqL = Span<u32>(stack: 256)
+        var eqR = Span<u32>(stack: 256)
         for s in 0..nSteps {
             let off: usize = base +% 3 +% (s *% 4)
             let a: u32 = rec[off +% 1]
@@ -319,7 +315,7 @@ pub struct AlCertKernel {
         var pos: usize = 0
         var nextOut = Span<usize>(stack: 1)
         var records: u32 = 0
-        for _step in 0..256 {
+        for _step in 0..1024 {
             if pos >= certLen { break }
             let v: u32 = AlCertKernel.verifyRecordAt(cert, base: pos, limitLen: certLen, &nextOut)
             if v != 0 { return v }

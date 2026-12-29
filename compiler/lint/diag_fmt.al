@@ -57,12 +57,12 @@ pub struct DiagFmt {
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
         if n == 0 { DiagFmt.pushByte(48, &out, &pos)
             return }
-        var tmp = Span<u8>(stack: 12)
+        var tmp = Span<u8>(stack: 24)
         var cnt: usize = 0
         var v: u32 = n
         for _step in 0..10 {
             if v == 0 { break }
-            if cnt < 12 { tmp[cnt] = 48 +% ((v % 10) as u8)
+            if cnt < 24 { tmp[cnt] = 48 +% ((v % 10) as u8)
                 cnt +%= 1 }
             v = v / 10
         }
@@ -70,7 +70,7 @@ pub struct DiagFmt {
         for _step in 0..10 {
             if k == 0 { break }
             k -%= 1
-            if k < 12 { DiagFmt.pushByte(tmp[k], &out, &pos) }
+            if k < 24 { DiagFmt.pushByte(tmp[k], &out, &pos) }
         }
     }
 
@@ -88,7 +88,7 @@ pub struct DiagFmt {
 
     private static fun pushRepeat(_ ch: u8, count: usize, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        let lim: usize = count <= 256 ? count : 256
+        let lim: usize = count <= 512 ? count : 512
         var i: usize = 0
         while i < lim invariant i <= lim limit lim - i {
             DiagFmt.pushByte(ch, &out, &pos)
@@ -240,7 +240,7 @@ pub struct DiagFmt {
         DiagFmt.pushColoredToken(b"|", b"1;34", useColor: useColor, &out, &pos)
         DiagFmt.pushByte(32, &out, &pos)
         let padCols: usize = col > 1 ? ((col -% 1) as usize) : 0
-        let clippedPad: usize = padCols <= 200 ? padCols : 200
+        let clippedPad: usize = padCols <= 512 ? padCols : 512
         DiagFmt.pushRepeat(32, count: clippedPad, &out, &pos)
         let maxCarets: usize = showLen > clippedPad ? (showLen -% clippedPad) : 1
         let rawCarets: usize = spanLen > 0 ? spanLen : 1
@@ -277,7 +277,7 @@ pub struct DiagFmt {
         }
         DiagFmt.pushByte(32, &out, &pos)
         let snipLen: usize = lineEnd - lineStart
-        var showLen: usize = snipLen <= 200 ? snipLen : 200
+        var showLen: usize = snipLen <= 512 ? snipLen : 512
         for _step in 0..4 {
             if showLen == 0 || lineStart + showLen >= lineEnd || (src[lineStart + showLen] & 0xC0) != 0x80 {
                 break
@@ -436,7 +436,7 @@ pub struct DiagFmt {
         effects no_alloc, no_recursion
         requires code.count <= 32 && msg.count <= 65_536 && help.count <= 65_536 && path.count <= 65_536
             && relPath.count <= 65_536 && relMsg.count <= 65_536
-            && loc.count >= 3 && relCount <= 16 && relCount *% 3 <= relTriples.count
+            && loc.count >= 3 && relCount <= 64 && relCount *% 3 <= relTriples.count
     } {
         var pos = Span<usize>(stack: 1)
         DiagFmt.formatJsonCore(level: level, code, msg, help, path, line: loc[0], col: loc[1], spanLen: loc[2], &out, &pos)

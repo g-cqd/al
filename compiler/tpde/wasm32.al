@@ -191,12 +191,12 @@ pub struct TpdeWasm32Enc {
         }
     }
     private static fun recordLabelBlock(i: usize, dst: u32, blkStart: inout Span<u32>, blkEnd: inout Span<u32>, lblToBlk: inout Span<u32>, blkCnt: inout Span<u32>) -> bool
-    spec { effects no_alloc, no_recursion; requires blkStart.count >= 64 && blkEnd.count >= 64 && lblToBlk.count >= 64 && blkCnt.count >= 1 } {
-        if dst >= 64 { return false }
+    spec { effects no_alloc, no_recursion; requires blkStart.count >= 256 && blkEnd.count >= 256 && lblToBlk.count >= 256 && blkCnt.count >= 1 } {
+        if dst >= 256 { return false }
         if i == 0 { lblToBlk[dst as usize] = 0
             return true }
         let b: u32 = blkCnt[0]
-        if b >= 64 { return false }
+        if b >= 256 { return false }
         blkEnd[(b -% 1) as usize] = i as u32
         blkStart[b as usize] = i as u32
         lblToBlk[dst as usize] = b
@@ -204,8 +204,8 @@ pub struct TpdeWasm32Enc {
         true
     }
     private static fun scanFnLayout(_ ir: Span<u64>, irOff: usize, instCount: usize, blkStart: inout Span<u32>, blkEnd: inout Span<u32>, lblToBlk: inout Span<u32>, stats: inout Span<u32>) -> bool
-    spec { effects no_alloc, no_recursion; requires blkStart.count >= 64 && blkEnd.count >= 64 && lblToBlk.count >= 64 && stats.count >= 5 } {
-        for k in 0..64 { lblToBlk[k] = 0xFFFF }
+    spec { effects no_alloc, no_recursion; requires blkStart.count >= 256 && blkEnd.count >= 256 && lblToBlk.count >= 256 && stats.count >= 5 } {
+        for k in 0..256 { lblToBlk[k] = 0xFFFF }
         var maxVreg: u32 = 0
         var blkCnt = Span<u32>(stack: 1)
         blkCnt[0] = 1
@@ -223,7 +223,7 @@ pub struct TpdeWasm32Enc {
         blkEnd[(blkCnt[0] -% 1) as usize] = instCount as u32
         stats[0] = maxVreg
         stats[1] = blkCnt[0]
-        maxVreg < 512
+        maxVreg < 2048
     }
     private static fun isTerminatorOp(_ op: u32) -> bool
     spec { effects no_alloc, no_recursion } { op == 28 || op == 29 || op == 31 || op == 32 || op == 39 || op == 44 }
@@ -262,9 +262,9 @@ pub struct TpdeWasm32Enc {
         let instCount = fnMeta[f *% 8 +% 1] as usize
         if instCount == 0 || irOff +% instCount *% 2 > ir.count { bPos[1] = 1
             return }
-        var blkStart = Span<u32>(stack: 64)
-        var blkEnd = Span<u32>(stack: 64)
-        var lblToBlk = Span<u32>(stack: 64)
+        var blkStart = Span<u32>(stack: 256)
+        var blkEnd = Span<u32>(stack: 256)
+        var lblToBlk = Span<u32>(stack: 256)
         var stats = Span<u32>(stack: 5)
         if !TpdeWasm32Enc.scanFnLayout(ir, irOff: irOff, instCount: instCount, &blkStart, &blkEnd, &lblToBlk, &stats) { bPos[1] = 1
             return }
@@ -301,7 +301,7 @@ pub struct TpdeWasm32Enc {
         if hasInd { TpdeWasm32Wrap.emitElemSection(impCnt: impCnt, fnCount: fnCount, &out, &pos) }
         var codeSec = Span<u8>(stack: 65_536)
         var cPos = Span<usize>(stack: 2)
-        var fnBody = Span<u8>(stack: 16_384)
+        var fnBody = Span<u8>(stack: 32_768)
         var bPos = Span<usize>(stack: 2)
         TpdeWasm32Ext.putUleb((fnCount +% wrapCnt) as u64, &codeSec, &cPos)
         for f in 0..fnCount { bPos[0] = 0
@@ -318,8 +318,8 @@ pub struct TpdeWasm32Enc {
     /// Emits a WebAssembly 1.0 `.wasm` binary for `fnCount` functions packed in `irPool` (legacy stride-6 `fnMeta`).
     pub static fun emitModule(_ irPool: Span<u64>, _ fnMeta: Span<u32>, fnCount: usize, _ namePool: Span<u8>, out: inout Span<u8>) -> usize
     spec { effects no_alloc, no_recursion } {
-        if fnCount == 0 || fnCount > 32 || fnCount *% 6 > fnMeta.count { return 0 }
-        var meta8 = Span<u32>(stack: 256)
+        if fnCount == 0 || fnCount > 128 || fnCount *% 6 > fnMeta.count { return 0 }
+        var meta8 = Span<u32>(stack: 1024)
         for f in 0..fnCount { for k in 0..6 { meta8[f *% 8 +% k] = fnMeta[f *% 6 +% k] } }
         var empty = Span<u8>(stack: 1)
         TpdeWasm32Enc.emitTypedModule(irPool, meta8, fnCount: fnCount, namePool, importMask: 0, empty, dataLen: 0, &out)

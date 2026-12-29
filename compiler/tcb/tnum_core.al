@@ -203,16 +203,16 @@ pub struct TcbTnumCore {
         if payloadLen < 6 || payloadLen > payload.count { return false }
         let nInputs = payload[0] as usize
         let nNodes = payload[1] as usize
-        if nInputs > 16 || nNodes == 0 || nNodes > 64 { return false }
+        if nInputs > 64 || nNodes == 0 || nNodes > 256 { return false }
         let expected: usize = 6 +% (nInputs *% 4) +% (nNodes *% 7)
         if payloadLen != expected { return false }
 
-        var inV = Span<u64>(stack: 16)
-        var inM = Span<u64>(stack: 16)
+        var inV = Span<u64>(stack: 64)
+        var inM = Span<u64>(stack: 64)
         if !TcbTnumCore.loadInputs(payload, nInputs: nInputs, &inV, &inM) { return false }
 
-        var nodeV = Span<u64>(stack: 64)
-        var nodeM = Span<u64>(stack: 64)
+        var nodeV = Span<u64>(stack: 256)
+        var nodeM = Span<u64>(stack: 256)
         let nodeBase: usize = 6 +% (nInputs *% 4)
         for i in 0..nNodes {
             if !TcbTnumCore.verifyOneNode(payload, off: nodeBase +% (i *% 7), nodeIdx: i, nInputs: nInputs, inV, inM, &nodeV, &nodeM) {

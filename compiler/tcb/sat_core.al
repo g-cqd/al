@@ -14,7 +14,7 @@ pub struct TcbSatCore {
     )
     spec {
         effects no_alloc, no_recursion
-        requires pLength.count >= 1 && depth <= 64 && proof.count <= 1_000_000_000
+        requires pLength.count >= 1 && depth <= 256 && proof.count <= 1_000_000_000
     } {
         let p = pLength[0] as usize
         if p > proof.count || depth + 1 > proof.count - p {
@@ -67,16 +67,17 @@ pub struct TcbSatCore {
         assign: inout Span<u8>, trail: inout Span<u32>, tLength: inout Span<u32>,
         decisionLiterals: inout Span<u32>, proof: inout Span<u32>, pLength: inout Span<u32>, depth: usize
     ) -> u32 {
-        if depth > 32 { return TcbVerdict.unknown }
+        if depth > 256 { return TcbVerdict.unknown }
         if TcbRupCore.unitPropagate(cnf, cnfLength: cnfLength, &assign, &trail, &tLength) != 0 {
             TcbSatCore.recordConflictClause(decisionLiterals, depth: depth, &proof, &pLength)
             return TcbVerdict.proven
         }
         let pick: usize = TcbSatCore.pickUnassigned(assign, numberVariables: numberVariables)
         if pick == 0 { return TcbVerdict.refuted }
+        if depth >= 256 || depth >= decisionLiterals.count { return TcbVerdict.unknown }
 
         let mark: u32 = tLength[0]
-        if depth < decisionLiterals.count { decisionLiterals[depth] = (pick as u32) << 1 }
+        decisionLiterals[depth] = (pick as u32) << 1
         TcbSatCore.pushDecision(&assign, &trail, &tLength, v: pick, val: 1)
         let r1: u32 = TcbSatCore.dpll(
             cnf, cnfLength: cnfLength, numberVariables: numberVariables, &assign, &trail, &tLength,
@@ -85,7 +86,7 @@ pub struct TcbSatCore {
         if r1 != 0 { return r1 }
         TcbSatCore.unwind(&assign, trail, &tLength, to: mark)
 
-        if depth < decisionLiterals.count { decisionLiterals[depth] = ((pick as u32) << 1) | 1 }
+        decisionLiterals[depth] = ((pick as u32) << 1) | 1
         TcbSatCore.pushDecision(&assign, &trail, &tLength, v: pick, val: 2)
         let r2: u32 = TcbSatCore.dpll(
             cnf, cnfLength: cnfLength, numberVariables: numberVariables, &assign, &trail, &tLength,
@@ -105,7 +106,7 @@ pub struct TcbSatCore {
         var assign = Span<u8>(stack: 512)
         var trail = Span<u32>(stack: 512)
         var tLength = Span<u32>(stack: 2)
-        var decisionLiterals = Span<u32>(stack: 64)
+        var decisionLiterals = Span<u32>(stack: 256)
         tLength[0] = 0
         pLength[0] = 0
         TcbSatCore.dpll(
