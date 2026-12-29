@@ -10,6 +10,8 @@
 ///   delimiters (`<`, `&`, quotes, `>`, whitespace) and SIMD-accelerated XML 1.0 §2.2 character validation.
 proven mod al.std.text.scan
 
+use al.std.text.substring
+
 /// Portable 8-byte SIMD-Within-A-Register (SWAR) predicates over little-endian `u64` words
 /// (ported from `AemiKernel.SWAR` with FormalSAT `spec` contracts).
 pub struct SWAR: Sendable {
@@ -247,6 +249,47 @@ pub struct ByteScan: Sendable {
             p +%= 1
         }
         end
+    }
+
+    /// Safe zero-copy `Substring` slicing `src[start..end)` (bounds-clamped to `src.count`, `no_alloc`).
+    pub static fun slice(_ src: Span<u8>, start: usize, end: usize) -> Substring
+    spec { effects no_alloc, no_recursion } {
+        let hi: usize = end <= src.count ? end : src.count
+        let lo: usize = start <= hi ? start : hi
+        Substring.fromRange(src, from: lo, to: hi)
+    }
+
+    /// Safe zero-copy `Substring` from `start` through the end of `src` (`no_alloc`).
+    pub static fun restSlice(_ src: Span<u8>, from start: usize) -> Substring
+    spec { effects no_alloc, no_recursion } {
+        ByteScan.slice(src, start: start, end: src.count)
+    }
+
+    /// Safe `Simd16<u8>`-accelerated zero-copy `Substring` from `start` up to the first `needle` byte (or end of `src`).
+    pub static fun takeUntilByte(_ src: Span<u8>, from start: usize, needle: u8) -> Substring
+    spec { effects no_alloc, no_recursion } {
+        let lo: usize = start <= src.count ? start : src.count
+        if lo >= src.count { return Substring.fromRange(src, from: lo, to: lo) }
+        let hit = unsafe { ByteScan.findByte(src.rawPtr as u64, from: lo as u64, to: src.count as u64, needle: needle) } as usize
+        ByteScan.slice(src, start: lo, end: hit)
+    }
+
+    /// Safe `Simd16<u8>`-accelerated zero-copy `Substring` from `start` up to the first `n0` or `n1` byte (or end of `src`).
+    pub static fun takeUntilAny2(_ src: Span<u8>, from start: usize, _ n0: u8, _ n1: u8) -> Substring
+    spec { effects no_alloc, no_recursion } {
+        let lo: usize = start <= src.count ? start : src.count
+        if lo >= src.count { return Substring.fromRange(src, from: lo, to: lo) }
+        let hit = unsafe { ByteScan.findAny2(src.rawPtr as u64, from: lo as u64, to: src.count as u64, n0, n1) } as usize
+        ByteScan.slice(src, start: lo, end: hit)
+    }
+
+    /// Safe `Simd16<u8>`-accelerated whitespace skipper returning the zero-copy trailing `Substring` after leading ASCII spaces.
+    pub static fun skipSpacesSlice(_ src: Span<u8>, from start: usize) -> Substring
+    spec { effects no_alloc, no_recursion } {
+        let lo: usize = start <= src.count ? start : src.count
+        if lo >= src.count { return Substring.fromRange(src, from: lo, to: lo) }
+        let next = unsafe { ByteScan.skipSpaces(src.rawPtr as u64, from: lo as u64, to: src.count as u64) } as usize
+        ByteScan.restSlice(src, from: next)
     }
 }
 

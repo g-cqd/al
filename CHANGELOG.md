@@ -4,6 +4,20 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.83.0] — Wave 83: Parallel `Docs` CI Fix, `TextOutputStream` Glob/Markup/Plist/SpanPatch, `MenuBar.standardMacOS`, `twelve-dollar` Refresh & Wave 82 Gate #80 (`178386bb`)
+
+- **Parallel `Docs` CI Timeout Fix & Permanent Wave 82 Gate #80 (`scripts/verify_docs_std.sh`, `.github/workflows/docs.yml`, `80/80`):**
+  - Parallelized `scripts/verify_docs_std.sh` across CPU cores with a portable bash job pool and deterministic fail-closed error reporting, and bumped `verify-docs` in `.github/workflows/docs.yml` from `15` to `30` minutes (`actionlint` `0`, `shellcheck` `0`).
+  - Added Wave 82 Gate `run_test_80` (`80/80` DevTools E2E) and synced `CHANGELOG.md` & `docs-site/content/reference/` for `v0.82.0`.
+- **`TextOutputStream` & Buffer-Free `Glob`, `HtmlEscape`, `HTMLSanitizer`, `SpanPatch`, and `Plist` Writers (`BSOTA-56` — `t_bsota56_glob_markup_ergonomics` `3/3`, `t_bsota56_plist_patch_stream` `3/3`):**
+  - Added 2-arg `GlobMatcher.matches`, `HtmlEscape.writeText`/`writeAttr` (`TextSpanSink` `0`-alloc + `String`) & `escapeText`/`escapeAttr`, and `HTMLSanitizer.writeSafe`/`sanitizeString` preserving mXSS/XSS defenses (`0` leaks).
+  - Added `SpanPatch.writeApplied(to:)`/`applyString`, `PlistXmlWriter.write(to:)`/`toString`, and `PlistOpenStepWriter.write(to:)`/`toString` preserving all `no_alloc` primary APIs and live `/usr/bin/plutil` parity (`0` leaks).
+- **Apple macOS 26 `MenuBar.standardMacOS` & `Benchmarks/twelve-dollar/` Refresh (`BSOTA-57` — `t_bsota57_menu_command_studio` `2/2`):**
+  - Added `MenuBar.standardMacOS(...)` & modular App/Edit/Window/`Cmd+K` builders in `std/ui/dsl/menu_dsl.al` and upgraded `examples/ui_command_studio.al` (`-28L`, live `.system`, `SearchField`, `UIStyleEnv`, `Popover`, `0` leaks).
+  - Modernized `Benchmarks/twelve-dollar/` onto `WallClock`/`ContinuousClock`, scratch-free `JSONQuery`, multi-clause `guard`, and typed `HeadValidation` (`-31` LOC, `100%` `proven mod`, `42/42` SPEC PASS, `102,566 req/s`, `6.9 MB` 1w / `9.8 MB` 4w RSS).
+
+---
+
 ## [0.82.0] — Wave 82: `TextOutputStream` CSV/FrontMatter/XML/HTTP1/Diff, `WindowGroup` `.appearance`/`.controlSize` & Wave 81 Gate #79 (`234118ec`)
 
 - **`TextOutputStream` & Buffer-Free `CSV`, `FrontMatter`, and `XMLWriter` (`BSOTA-56` — `t_bsota56_csv_xml_frontmatter` `3/3`):**

@@ -154,6 +154,61 @@ pub struct SipHash: Sendable {
         st.absorb(0x0800000000000000, rounds: 1)
         st.finish(rounds: 3)
     }
+
+    /// Slice-ergonomic SipHash-2-4 taking a 16-byte key slice & full `data` slice (fails closed returning `nil` if `keyBytes.count < 16`).
+    pub static fun hash24KeyBytes(keyBytes: Span<u8>, data: Span<u8>) -> u64?
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires data.count <= 1_000_000_000
+    } {
+        guard keyBytes.count >= 16 else { return nil }
+        let k0: u64 = Endian.loadLE64(keyBytes, at: 0)
+        let k1: u64 = Endian.loadLE64(keyBytes, at: 8)
+        SipHash.hash24(k0: k0, k1: k1, data, len: data.count)
+    }
+
+    /// Slice-ergonomic SipHash-1-3 taking a 16-byte key slice & full `data` slice (fails closed returning `nil` if `keyBytes.count < 16`).
+    pub static fun hash13KeyBytes(keyBytes: Span<u8>, data: Span<u8>) -> u64?
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires data.count <= 1_000_000_000
+    } {
+        guard keyBytes.count >= 16 else { return nil }
+        let k0: u64 = Endian.loadLE64(keyBytes, at: 0)
+        let k1: u64 = Endian.loadLE64(keyBytes, at: 8)
+        SipHash.hash13(k0: k0, k1: k1, data, len: data.count)
+    }
+}
+
+/// Concise SipHash-2-4 PRF facade with slice-ergonomic 16-byte key unpacking (`effects constant_time, no_alloc, no_recursion`).
+pub struct SipHash24: Sendable {
+    /// SipHash-2-4 of `data` under 16-byte key `keyBytes` (fails closed returning `0` if `keyBytes.count < 16`).
+    pub static fun hash(keyBytes: Span<u8>, data: Span<u8>) -> u64
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires data.count <= 1_000_000_000
+    } {
+        guard keyBytes.count >= 16 else { return 0 }
+        SipHash.hash24(k0: Endian.loadLE64(keyBytes, at: 0), k1: Endian.loadLE64(keyBytes, at: 8), data, len: data.count)
+    }
+
+    /// SipHash-2-4 of `data` under 16-byte key `keyBytes` returning `nil` if `keyBytes.count < 16`.
+    pub static fun hashChecked(keyBytes: Span<u8>, data: Span<u8>) -> u64?
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires data.count <= 1_000_000_000
+    } {
+        SipHash.hash24KeyBytes(keyBytes: keyBytes, data: data)
+    }
+
+    /// SipHash-2-4 of `data` under explicit `(k0, k1)` without redundant `len:`.
+    pub static fun hashWords(k0: u64, k1: u64, _ data: Span<u8>) -> u64
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires data.count <= 1_000_000_000
+    } {
+        SipHash.hash24(k0: k0, k1: k1, data, len: data.count)
+    }
 }
 
 suite "SipHash reference vectors" {

@@ -71,7 +71,7 @@ struct StatusBarBridge {
         }
     }
 
-    static fun applyButtonVisual(_ item: ObjCObject, title: Str, symbolName: Str) spec { effects unsafe } {
+    static fun applyButtonVisual(_ item: ObjCObject, title: Str, symbolName: Str, isTemplate: bool = true) spec { effects unsafe } {
         switch Target.os {
             case .macOS {
                 let btn: ObjCObject = item.send0("button")
@@ -84,11 +84,68 @@ struct StatusBarBridge {
                     "imageWithSystemSymbolName:accessibilityDescription:",
                     ObjCRuntime.nsString(symbolName), ObjCObject.null
                 )
-                if img.isValid { btn.callVoidObject("setImage:", img) }
+                if img.isValid {
+                    img.callVoidUInt("setTemplate:", isTemplate ? 1 : 0)
+                    btn.callVoidObject("setImage:", img)
+                }
             }
             default {}
         }
     }
+}
+
+/// Pure value-type Apple macOS 26 status bar item configuration (`0` heap allocs, cross-platform testable).
+pub struct StatusBarConfig: Sendable {
+    /// Menu bar button title text (empty for icon-only items).
+    pub let title: Str
+    /// SF Symbol name rendered on macOS (`NSImage.imageWithSystemSymbolName`).
+    pub let symbolName: Str
+    /// Hover tooltip text displayed when resting the pointer on the item.
+    pub let tooltip: Str
+    /// Optional compact numeric badge (`-1` = hidden, `0..999` = shown).
+    pub let badgeCount: i32
+    /// Whether the SF Symbol adapts automatically to menu bar light/dark contrast (`isTemplate`).
+    pub let isTemplate: bool
+
+    /// Creates a `StatusBarConfig` with optional `title` and Apple template-image defaults.
+    pub static fun named(_ title: Str = "") -> StatusBarConfig spec { effects no_alloc, no_recursion } {
+        StatusBarConfig(title: title, symbolName: "", tooltip: "", badgeCount: -1, isTemplate: true)
+    }
+
+    /// Creates an icon-only SF Symbol `StatusBarConfig` (`template: true`).
+    pub static fun sfSymbol(_ name: Str, tooltip: Str = "") -> StatusBarConfig spec { effects no_alloc, no_recursion } {
+        StatusBarConfig(title: "", symbolName: name, tooltip: tooltip, badgeCount: -1, isTemplate: true)
+    }
+
+    /// Sets the SF Symbol name.
+    pub fun symbol(_ name: Str) -> StatusBarConfig spec { effects no_alloc, no_recursion } {
+        StatusBarConfig(title: self.title, symbolName: name, tooltip: self.tooltip, badgeCount: self.badgeCount, isTemplate: self.isTemplate)
+    }
+
+    /// Sets the menu bar hover tooltip string.
+    pub fun tooltip(_ text: Str) -> StatusBarConfig spec { effects no_alloc, no_recursion } {
+        StatusBarConfig(title: self.title, symbolName: self.symbolName, tooltip: text, badgeCount: self.badgeCount, isTemplate: self.isTemplate)
+    }
+
+    /// Sets the optional badge count (`< 0` hides badge; clamped to `<= 999`).
+    pub fun badge(_ count: i32) -> StatusBarConfig spec { effects no_alloc, no_recursion } {
+        let clamped: i32 = count < 0 ? -1 : (count > 999 ? 999 : count)
+        StatusBarConfig(title: self.title, symbolName: self.symbolName, tooltip: self.tooltip, badgeCount: clamped, isTemplate: self.isTemplate)
+    }
+
+    /// Sets whether the status icon renders as an adaptive macOS template image.
+    pub fun template(_ enabled: bool) -> StatusBarConfig spec { effects no_alloc, no_recursion } {
+        StatusBarConfig(title: self.title, symbolName: self.symbolName, tooltip: self.tooltip, badgeCount: self.badgeCount, isTemplate: enabled)
+    }
+
+    /// `true` when an SF Symbol name is configured.
+    pub var hasSymbol: bool { unsafe { (self.symbolName as *u8)[0] != 0 } }
+
+    /// `true` when a tooltip is configured.
+    pub var hasTooltip: bool { unsafe { (self.tooltip as *u8)[0] != 0 } }
+
+    /// `true` when a non-negative badge count is active.
+    pub var hasBadge: bool { self.badgeCount >= 0 }
 }
 
 /// Linear handle to a macOS menu bar `NSStatusItem` with attached `NSMenu` and action polling.
@@ -129,6 +186,17 @@ pub linear struct StatusBarItem {
             if menu.isValid { retainedItem.callVoidObject("setMenu:", menu) }
         }
         StatusBarItem(statusItem: retainedItem, menu: menu, target: target, actionSlot: slot)
+    }
+
+    /// Installs a macOS menu bar `NSStatusItem` from a declarative `StatusBarConfig` preset.
+    pub static fun openConfig(_ config: StatusBarConfig) -> StatusBarItem {
+        let item: StatusBarItem = StatusBarItem.open(title: config.title, symbolName: config.symbolName)
+        if item.isValid && Target.os == .macOS {
+            let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
+            unsafe { StatusBarBridge.applyButtonVisual(item.statusItem, title: config.title, symbolName: config.symbolName, isTemplate: config.isTemplate) }
+            if config.hasTooltip { item.setTooltip(config.tooltip) }
+        }
+        item
     }
 
     /// Returns `true` when the native `NSStatusItem` is installed in the system menu bar.

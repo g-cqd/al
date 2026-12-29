@@ -2604,6 +2604,32 @@ else
 fi
 }
 
+run_test_81() {
+    local TMP="$BASE_TMP/t_81"
+    local RES_FILE="$BASE_TMP/res_81.txt"
+    mkdir -p "$TMP"
+# 81. Wave 83 Permanent Gate (`t1069`): BSOTA-56 `TextOutputStream` & buffer-free Glob/HtmlEscape/HTMLSanitizer
+#     (`t_bsota56_glob_markup_ergonomics` 3/3), SpanPatch/PlistXmlWriter/PlistOpenStepWriter
+#     (`t_bsota56_plist_patch_stream` 3/3), BSOTA-57 `MenuBar.standardMacOS` (`t_bsota57_menu_command_studio` 2/2),
+#     modernized scratch-free `Benchmarks/twelve-dollar/src/app/jwt.al` (1/1), AND parallel `scripts/verify_docs_std.sh`
+#     on all 7 Wave 83 modules (`glob`, `escape`, `sanitize`, `span_patch`, `xml_writer`, `openstep_writer`, `menu_dsl`)!
+local o_gm="" o_pp="" o_mc="" o_jw="" o_vd=""
+if o_gm="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_glob_markup_ergonomics.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_gm" \
+    && o_pp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_plist_patch_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_pp" \
+    && o_mc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_menu_command_studio.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_mc" \
+    && o_jw="$(cd "$ROOT" && "$AL_BIN" test --auto Benchmarks/twelve-dollar/src/app/jwt.al 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_jw" \
+    && o_vd="$(cd "$ROOT" && VERIFY_DOCS_FORCE_PARALLEL=1 VERIFY_DOCS_JOBS=4 bash scripts/verify_docs_std.sh "$AL_BIN" std/text/glob.al std/text/markup/escape.al std/text/markup/sanitize.al std/encoding/span_patch.al std/encoding/plist/xml_writer.al std/encoding/plist/openstep_writer.al std/ui/dsl/menu_dsl.al 2>&1)" \
+    && grep -q '6 doctest-passed, 1 static-verified (host-excluded), 0 failed' <<< "$o_vd"; then
+    ok "81. Wave 83 gate (Glob/Markup 3/3, SpanPatch/Plist 3/3, MenuBar.standardMacOS 2/2, twelve-dollar jwt 1/1, parallel verify_docs_std 7/7) passes"
+else
+    fail "81. Wave 83 gate failed: gm=$o_gm pp=$o_pp mc=$o_mc jw=$o_jw vd=$o_vd"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2688,7 +2714,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2732,7 +2758,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 80); do
+for tid in $(seq 1 81); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2750,4 +2776,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 80 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 81 ]]

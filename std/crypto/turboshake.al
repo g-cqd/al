@@ -12,6 +12,8 @@ use al.std.core.endian
 use al.std.crypto.constant_time
 use al.std.crypto.keccak
 use al.std.crypto.protocols
+use al.std.crypto.sha256
+use al.std.crypto.sha512
 
 /// 12-round `Keccak-p[1600, 12]` permutation and rate-136 sponge primitives (RFC 9861 §2.2, Appendix A.1).
 pub struct KeccakP12: Sendable {
@@ -119,59 +121,63 @@ pub struct KeccakP12: Sendable {
         ((a[pos >> 3] >> (((pos & 7) << 3) as u64)) & 0xFF) as u8
     }
 
-    /// Streaming absorb into 12-round `TurboSHAKE256` sponge (`rate = 136`, `capacity = 64`).
-    pub static fun absorb(a: inout Span<u64>, pos: inout usize, _ data: Span<u8>)
-    spec {
-        effects no_alloc, no_recursion
-        requires a.count >= 25 && pos < 136 && data.count <= 1_000_000_000
-        ensures pos < 136
-    } {
+    /// Streaming absorb into 12-round `Keccak-p[1600, 12]` sponge with rate `rate` (`136` or `168`).
+    pub static fun absorbRate(a: inout Span<u64>, pos: inout usize, _ data: Span<u8>, rate: usize)
+    spec { effects no_alloc, no_recursion; requires a.count >= 25 && (rate == 136 || rate == 168) && pos < rate && data.count <= 1_000_000_000; ensures pos < rate } {
         var i: usize = 0
         let count: usize = data.count
-        if pos == 0 {
-            while i + 136 <= count limit count - i invariant i <= count && pos < 136 {
-                for w in 0..17 { a[w] = a[w] ^ Endian.loadLE64(data, at: i + w * 8) }
+        let words: usize = rate >> 3
+        if pos == 0 { while i + rate <= count limit count - i invariant i <= count && pos < rate {
+                for w in 0..words { a[w] = a[w] ^ Endian.loadLE64(data, at: i + w * 8) }
                 KeccakP12.permute(&a)
-                i += 136
-            }
-        }
-        while i < count limit count - i invariant i <= count && pos < 136 {
+                i += rate } }
+        while i < count limit count - i invariant i <= count && pos < rate {
             KeccakP12.xorByte(&a, at: pos, data[i])
             pos += 1
-            if pos >= 136 {
-                KeccakP12.permute(&a)
-                pos = 0
-            }
-            i += 1
-        }
+            if pos >= rate { KeccakP12.permute(&a)
+                pos = 0 }
+            i += 1 }
+    }
+
+    /// Streaming absorb into 12-round `TurboSHAKE256` sponge (`rate = 136`, `capacity = 64`).
+    pub static fun absorb(a: inout Span<u64>, pos: inout usize, _ data: Span<u8>)
+    spec { effects no_alloc, no_recursion; requires a.count >= 25 && pos < 136 && data.count <= 1_000_000_000; ensures pos < 136 } {
+        KeccakP12.absorbRate(&a, &pos, data, rate: 136)
+    }
+
+    /// Finalizes `Keccak-p[1600, 12]` sponge with `domain` in `[0x01, 0x7F]` at `rate` (`136` or `168`).
+    pub static fun finalizeRate(a: inout Span<u64>, pos: usize, domain: u8, rate: usize)
+    spec { effects no_alloc, no_recursion; requires a.count >= 25 && (rate == 136 || rate == 168) && pos < rate && domain >= 1 && domain <= 0x7F } {
+        KeccakP12.xorByte(&a, at: pos, domain)
+        KeccakP12.xorByte(&a, at: rate - 1, 0x80)
+        KeccakP12.permute(&a)
     }
 
     /// Finalizes `TurboSHAKE256` with domain byte `domain` in `[0x01, 0x7F]` (`pad10*1` at rate 136).
     pub static fun finalize(a: inout Span<u64>, pos: usize, domain: u8)
     spec { effects no_alloc, no_recursion; requires a.count >= 25 && pos < 136 && domain >= 1 && domain <= 0x7F } {
-        KeccakP12.xorByte(&a, at: pos, domain)
-        KeccakP12.xorByte(&a, at: 135, 0x80)
-        KeccakP12.permute(&a)
+        KeccakP12.finalizeRate(&a, pos: pos, domain: domain, rate: 136)
+    }
+
+    /// Squeezes `out.count` bytes from finalized `Keccak-p[1600, 12]` state `a` at `rate` (`136` or `168`).
+    pub static fun squeezeRate(a: inout Span<u64>, out: inout Span<u8>, rate: usize)
+    spec { effects no_alloc, no_recursion; requires a.count >= 25 && (rate == 136 || rate == 168) && out.count <= 1_000_000_000 } {
+        var o: usize = 0
+        var spos: usize = 0
+        let total: usize = out.count
+        while o < total limit total - o invariant o <= total && spos <= rate {
+            if spos >= rate { KeccakP12.permute(&a)
+                spos = 0 }
+            let take: usize = (total - o) < (rate - spos) ? (total - o) : (rate - spos)
+            for j in 0..take { out[o + j] = KeccakP12.stateByte(a, at: spos + j) }
+            spos += take
+            o += take }
     }
 
     /// Squeezes `out.count` bytes from finalized `TurboSHAKE256` state `a` (`rate = 136`).
     pub static fun squeeze(a: inout Span<u64>, out: inout Span<u8>)
     spec { effects no_alloc, no_recursion; requires a.count >= 25 && out.count <= 1_000_000_000 } {
-        var o: usize = 0
-        var spos: usize = 0
-        let total: usize = out.count
-        while o < total limit total - o invariant o <= total && spos <= 136 {
-            if spos >= 136 {
-                KeccakP12.permute(&a)
-                spos = 0
-            }
-            let avail: usize = 136 - spos
-            let left: usize = total - o
-            let take: usize = left < avail ? left : avail
-            for j in 0..take { out[o + j] = KeccakP12.stateByte(a, at: spos + j) }
-            spos += take
-            o += take
-        }
+        KeccakP12.squeezeRate(&a, &out, rate: 136)
     }
 
     /// RFC 9861 §3.3 `length_encode(x)`: minimal big-endian bytes of `x` followed by byte-count byte.
@@ -242,6 +248,68 @@ pub struct TurboSHAKE256: CryptographicHash, Sendable {
         ConstantTime.wipe(&a)
         ConstantTime.wipe(&lenBuf)
     }
+
+    /// Buffer-free `TurboSHAKE256` returning a 64-byte `Digest64` value struct (wipes internal stack buffer).
+    pub static fun hash64(_ message: Span<u8>, domain: u8 = 0x1F) -> Digest64
+    spec { effects no_alloc, no_recursion; requires domain >= 1 && domain <= 0x7F && message.count <= 1_000_000_000 } {
+        var buf = Span<u8>(stack: 64)
+        TurboSHAKE256.hash(message, domain: domain, &buf)
+        let d: Digest64 = Digest64.fromBytes(buf)
+        ConstantTime.wipe(&buf)
+        d
+    }
+}
+
+/// RFC 9861 §2.2 `TurboSHAKE128` (`Keccak-p[1600, 12]`, `rate = 168`, `capacity = 32` — 128-bit security).
+pub struct TurboShake128: CryptographicHash, Sendable {
+    /// Default digest length (`32` bytes / 256 bits).
+    pub static var digestByteCount: usize spec { effects no_alloc, no_recursion; ensures result == 32 } { 32 }
+    /// Sponge rate / block length (`168` bytes).
+    pub static var blockByteCount: usize spec { effects no_alloc, no_recursion; ensures result == 168 } { 168 }
+
+    /// RFC 9861 §2.2 `TurboSHAKE128(message, domain, out.count)` with domain byte `domain` in `0x01..0x7F`.
+    pub static fun hash(_ message: Span<u8>, domain: u8, out: inout Span<u8>)
+    spec { effects no_alloc, no_recursion; requires domain >= 1 && domain <= 0x7F && message.count <= 1_000_000_000 && out.count <= 1_000_000_000 } {
+        var a = Span<u64>(stack: 25)
+        for i in 0..25 { a[i] = 0 }
+        var pos: usize = 0
+        KeccakP12.absorbRate(&a, &pos, message, rate: 168)
+        KeccakP12.finalizeRate(&a, pos: pos, domain: domain, rate: 168)
+        KeccakP12.squeezeRate(&a, &out, rate: 168)
+        ConstantTime.wipe(&a)
+    }
+
+    /// `CryptographicHash.digest`: default-domain (`0x1F`) `TurboSHAKE128(message, 0x1F, out.count)`.
+    pub static fun digest(_ message: Span<u8>, out: inout Span<u8>)
+    spec { effects no_alloc, no_recursion; requires message.count <= 1_000_000_000 && out.count <= 1_000_000_000 } {
+        TurboShake128.hash(message, domain: 0x1F, &out)
+    }
+
+    /// Buffer-free `TurboSHAKE128` returning a 32-byte `Digest32` value struct (wipes internal stack buffer).
+    pub static fun hash32(_ msg: Span<u8>, domain: u8 = 0x1F) -> Digest32
+    spec { effects no_alloc, no_recursion; requires domain >= 1 && domain <= 0x7F && msg.count <= 1_000_000_000 } {
+        var buf = Span<u8>(stack: 32)
+        TurboShake128.hash(msg, domain: domain, &buf)
+        let d: Digest32 = Digest32.fromBytes(buf)
+        ConstantTime.wipe(&buf)
+        d
+    }
+}
+
+/// Camel-case `TurboShake256` facade delegating directly to `TurboSHAKE256` (includes buffer-free `hash64`).
+pub struct TurboShake256: Sendable {
+    @inline(always) pub static fun hash(_ message: Span<u8>, domain: u8, out: inout Span<u8>)
+    spec { effects no_alloc, no_recursion; requires domain >= 1 && domain <= 0x7F && message.count <= 1_000_000_000 && out.count <= 1_000_000_000 } {
+        TurboSHAKE256.hash(message, domain: domain, &out)
+    }
+    @inline(always) pub static fun digest(_ message: Span<u8>, out: inout Span<u8>)
+    spec { effects no_alloc, no_recursion; requires message.count <= 1_000_000_000 && out.count <= 1_000_000_000 } {
+        TurboSHAKE256.digest(message, &out)
+    }
+    @inline(always) pub static fun hash64(_ msg: Span<u8>, domain: u8 = 0x1F) -> Digest64
+    spec { effects no_alloc, no_recursion; requires domain >= 1 && domain <= 0x7F && msg.count <= 1_000_000_000 } {
+        TurboSHAKE256.hash64(msg, domain: domain)
+    }
 }
 
 /// RFC 9861 §3.4 `KT256` (KangarooTwelve-256) Sakura tree-hashing XOF over `TurboSHAKE256` (`8,192 B` leaves, zero heap).
@@ -285,25 +353,19 @@ pub struct KT256: ExtendableOutputHash, Sendable {
         let hopPad: Span<u8> = [0x03, 0, 0, 0, 0, 0, 0, 0]
         while i < n limit n - i invariant i <= n && rpos < 136 && lpos < 136 && meta[0] <= 8192 && meta[1] < 8192 {
             if meta[0] < 8192 {
-                let rem: usize = 8192 - meta[0]
-                let left: usize = n - i
-                let take: usize = left < rem ? left : rem
+                let take: usize = (n - i) < (8192 - meta[0]) ? (n - i) : (8192 - meta[0])
                 KeccakP12.absorb(&root, &rpos, seg[i..i + take])
                 meta[0] = meta[0] + take
                 i += take
                 if meta[0] == 8192 { KeccakP12.absorb(&root, &rpos, hopPad) }
             } else {
-                let rem: usize = 8192 - meta[1]
-                let left: usize = n - i
-                let take: usize = left < rem ? left : rem
+                let take: usize = (n - i) < (8192 - meta[1]) ? (n - i) : (8192 - meta[1])
                 KeccakP12.absorb(&leaf, &lpos, seg[i..i + take])
                 meta[1] = meta[1] + take
                 i += take
-                if meta[1] == 8192 {
-                    KT256.flushLeaf(&root, &rpos, &leaf, &lpos)
+                if meta[1] == 8192 { KT256.flushLeaf(&root, &rpos, &leaf, &lpos)
                     meta[1] = 0
-                    meta[2] = meta[2] +% 1
-                }
+                    meta[2] = meta[2] +% 1 }
             }
         }
         pos[0] = rpos
@@ -320,24 +382,18 @@ pub struct KT256: ExtendableOutputHash, Sendable {
         var leaf = Span<u64>(stack: 25)
         var pos = Span<usize>(stack: 2)
         var meta = Span<usize>(stack: 3)
-        for i in 0..25 {
-            root[i] = 0
-            leaf[i] = 0
-        }
+        for i in 0..25 { root[i] = 0
+            leaf[i] = 0 }
         pos[0] = 0
         pos[1] = 0
-        meta[0] = 0
-        meta[1] = 0
-        meta[2] = 0
+        for i in 0..3 { meta[i] = 0 }
         KT256.feedSegment(&root, &leaf, &pos, &meta, msg)
         KT256.feedSegment(&root, &leaf, &pos, &meta, custom)
         KT256.feedSegment(&root, &leaf, &pos, &meta, lenEnc)
         var rpos: usize = pos[0]
         var lpos: usize = pos[1]
-        if meta[1] > 0 {
-            KT256.flushLeaf(&root, &rpos, &leaf, &lpos)
-            meta[2] = meta[2] +% 1
-        }
+        if meta[1] > 0 { KT256.flushLeaf(&root, &rpos, &leaf, &lpos)
+            meta[2] = meta[2] +% 1 }
         var nbEnc = Span<u8>(stack: 9)
         let nbLen: usize = KeccakP12.lengthEncode(meta[2], &nbEnc)
         KeccakP12.absorb(&root, &rpos, nbEnc[0..nbLen])

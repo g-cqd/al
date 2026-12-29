@@ -62,6 +62,57 @@ pub enum WindowMaterialMode: u8, Equatable, Sendable {
     }
 }
 
+/// Semantic Apple macOS 26 backdrop preset configuration (`0` heap allocs, cross-platform testable).
+pub struct BackdropConfig: Equatable, Sendable {
+    /// Selected native surface mode (`.automatic`, `.liquidGlass`, `.appleMaterial`, `.opaque`).
+    pub let mode: WindowMaterialMode
+    /// System vibrancy thickness (`MaterialThickness.*`, used for `.appleMaterial`).
+    pub let thickness: u32
+    /// Uses macOS 26 Clear Glass variant when `true` and `mode == .liquidGlass`.
+    pub let clearGlass: bool
+    /// Optional RGBA8 glass/material tint (`0` = untinted system surface).
+    pub let tintRGBA: u32
+    /// Crisp opaque fallback RGBA8 used under macOS Reduce Transparency or `.opaque`.
+    pub let opaqueRGBA: u32
+
+    /// macOS 26 Liquid Glass preset (`.regular` or `.clear`, gracefully degrading on macOS 15 / Reduce Transparency).
+    pub static fun liquidGlass(clear: bool = false, tintRGBA: u32 = 0, opaqueRGBA: u32 = 0x1013_1CFF) -> BackdropConfig spec { effects no_alloc, no_recursion } {
+        BackdropConfig(mode: WindowMaterialMode.liquidGlass, thickness: MaterialThickness.regular, clearGlass: clear, tintRGBA: tintRGBA, opaqueRGBA: opaqueRGBA)
+    }
+
+    /// macOS HUD vibrancy material preset (`MaterialThickness.ultraThin` / `hudWindow`).
+    pub static fun hudMaterial(tintRGBA: u32 = 0, opaqueRGBA: u32 = 0x1417_20FF) -> BackdropConfig spec { effects no_alloc, no_recursion } {
+        BackdropConfig(mode: WindowMaterialMode.appleMaterial, thickness: MaterialThickness.ultraThin, clearGlass: false, tintRGBA: tintRGBA, opaqueRGBA: opaqueRGBA)
+    }
+
+    /// macOS Sidebar vibrancy material preset (`MaterialThickness.sidebar`).
+    pub static fun sidebarMaterial(tintRGBA: u32 = 0, opaqueRGBA: u32 = 0x1619_22FF) -> BackdropConfig spec { effects no_alloc, no_recursion } {
+        BackdropConfig(mode: WindowMaterialMode.appleMaterial, thickness: MaterialThickness.sidebar, clearGlass: false, tintRGBA: tintRGBA, opaqueRGBA: opaqueRGBA)
+    }
+
+    /// Solid opaque high-contrast surface preset (zero WindowServer blur passes).
+    pub static fun opaque(rgba: u32 = 0x1013_1CFF) -> BackdropConfig spec { effects no_alloc, no_recursion } {
+        BackdropConfig(mode: WindowMaterialMode.opaque, thickness: MaterialThickness.regular, clearGlass: false, tintRGBA: rgba, opaqueRGBA: rgba)
+    }
+
+    /// Degrades translucent glass/material presets to a crisp opaque surface when `reduceTransparency` is enabled.
+    pub fun resolvedForAccessibility(reduceTransparency: bool, hasLiquidGlass: bool = true) -> BackdropConfig spec { effects no_alloc, no_recursion } {
+        let effMode: WindowMaterialMode = self.mode.resolved(hasLiquidGlass: hasLiquidGlass, reduceTransparency: reduceTransparency)
+        if effMode == WindowMaterialMode.opaque {
+            return BackdropConfig(mode: WindowMaterialMode.opaque, thickness: self.thickness, clearGlass: false, tintRGBA: self.opaqueRGBA, opaqueRGBA: self.opaqueRGBA)
+        }
+        BackdropConfig(mode: effMode, thickness: self.thickness, clearGlass: effMode == WindowMaterialMode.liquidGlass && self.clearGlass, tintRGBA: self.tintRGBA, opaqueRGBA: self.opaqueRGBA)
+    }
+
+    /// Converts this `BackdropConfig` into a concrete `WindowStyle` ready for `WindowBackdropHost.apply`.
+    pub fun toWindowStyle(reduceTransparency: bool = false, hasLiquidGlass: bool = true) -> WindowStyle {
+        let eff: BackdropConfig = self.resolvedForAccessibility(reduceTransparency: reduceTransparency, hasLiquidGlass: hasLiquidGlass)
+        if eff.mode == WindowMaterialMode.liquidGlass { return WindowStyle.liquidGlass(clear: eff.clearGlass, tintRGBA: eff.tintRGBA) }
+        if eff.mode == WindowMaterialMode.appleMaterial { return WindowStyle.material(eff.thickness, tintRGBA: eff.tintRGBA) }
+        WindowStyle.opaque(rgba: eff.opaqueRGBA)
+    }
+}
+
 /// Linear handle managing native macOS `NSGlassEffectView` / `NSVisualEffectView` hosting for any `NSWindow`.
 pub linear struct WindowBackdropHost {
     let slots: u64

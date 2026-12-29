@@ -11,6 +11,7 @@ mod compiler.driver.al_llvm_link
 use compiler.driver.al_capi_ops
 use compiler.driver.al_capi_rt
 use compiler.driver.al_fs
+use compiler.driver.al_link_args
 use compiler.driver.al_paths
 
 extern "C" {
@@ -108,7 +109,10 @@ pub struct DriverLlvmLink {
     }
 
     pub static fun linkLinuxMultiWithFlags(_ objPtrs: Span<u64>, lim: usize, _ outExe: Str, linkFlags: u32) -> i32 {
-        var args = Span<u64>(stack: 32)
+        DriverLlvmLink.linkLinuxMultiWithExtra(objPtrs, lim: lim, outExe, linkFlags: linkFlags, extraLinkPtr: 0)
+    }
+    pub static fun linkLinuxMultiWithExtra(_ objPtrs: Span<u64>, lim: usize, _ outExe: Str, linkFlags: u32, extraLinkPtr: u64) -> i32 {
+        var args = Span<u64>(stack: 72)
         var listPath = Span<u8>(stack: 528)
         var atPath = Span<u8>(stack: 532)
         var useList = false
@@ -121,19 +125,16 @@ pub struct DriverLlvmLink {
             aIdx +%= 1
         } else {
             let cap: usize = lim < 16 ? lim : 16
-            for i in 0..cap {
-                args[aIdx] = objPtrs[i]
-                aIdx +%= 1
-            }
+            for i in 0..cap { args[aIdx] = objPtrs[i]
+                aIdx +%= 1 }
         }
+        aIdx = DriverLinkArgs.appendToArgs(extraLinkPtr, &args, at: aIdx)
         args[aIdx] = "-lm" as u64
         args[aIdx +% 1] = "-lpthread" as u64
         args[aIdx +% 2] = "-ldl" as u64
         args[aIdx +% 3] = 0
         let rc: i32 = DriverLlvmLink.spawnAndWait("/usr/bin/clang", args)
-        if useList {
-            let _u: i32 = unlink(listPath.ptr)
-        }
+        if useList { let _u: i32 = unlink(listPath.ptr) }
         rc == 0 ? 0 : (rc < 0 ? 30 : 31)
     }
 
@@ -224,17 +225,17 @@ pub struct DriverLlvmLink {
 
     /// Links `targetObj` into `effExe`, removes `targetObj`, and spawns+cleans up `effExe` when `sanRun` is true.
     pub static fun finishSingleObjLink(_ targetObj: Str, _ effExe: Str, linkFlags: u32, sanRun: bool) -> i32 {
+        DriverLlvmLink.finishSingleObjLinkEx(targetObj, effExe, linkFlags: linkFlags, sanRun: sanRun, extraLinkPtr: 0)
+    }
+    pub static fun finishSingleObjLinkEx(_ targetObj: Str, _ effExe: Str, linkFlags: u32, sanRun: bool, extraLinkPtr: u64) -> i32 {
         var lrc: i32 = 0
-        if (linkFlags & 64) != 0 {
-            lrc = DriverLlvmLink.linkWasmObj(targetObj, effExe)
-        } else {
+        if (linkFlags & 64) != 0 { lrc = DriverLlvmLink.linkWasmObj(targetObj, effExe) } else {
             var objPtrs = Span<u64>(stack: 2)
             objPtrs[0] = targetObj as u64
-            lrc = DriverLlvmLink.linkMachOMultiWithFlags(objPtrs, objCount: 1, effExe, linkFlags: linkFlags)
+            lrc = DriverLlvmLink.linkMachOMultiWithExtra(objPtrs, objCount: 1, effExe, linkFlags: linkFlags, extraLinkPtr: extraLinkPtr)
         }
         let _u: i32 = unlink(targetObj)
-        if lrc != 0 || !sanRun { return lrc }
-        DriverLlvmLink.runAndCleanupTempExe(effExe)
+        (lrc != 0 || !sanRun) ? lrc : DriverLlvmLink.runAndCleanupTempExe(effExe)
     }
 
     /// Spawns a freshly linked sanitized AOT executable (`exePath`), unlinks it, and returns its exit code.
@@ -338,16 +339,13 @@ pub struct DriverLlvmLink {
     }
 
     /// Links `objCount` native `.o` paths (`objPtrs[0..objCount]`) into `outExe` (`/usr/bin/ld` on macOS, `clang` on Linux).
-    /// `linkFlags & 1 != 0` appends macOS UI/Metal frameworks; `linkFlags & 4 != 0` emits a shared library;
-    /// `linkFlags & 8 != 0` merges into a single deterministic relocatable `.o` via `ld -r` (parallel `build-obj`).
     pub static fun linkMachOMultiWithFlags(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str, linkFlags: u32) -> i32 {
-        if (linkFlags & 8) != 0 {
-            return DriverLlvmLink.linkRelocatableObj(objPtrs, objCount: objCount, outExe)
-        }
-        if Target.os == .linux {
-            return DriverLlvmLink.linkLinuxMultiWithFlags(objPtrs, lim: objCount, outExe, linkFlags: linkFlags)
-        }
-        var args = Span<u64>(stack: 48)
+        DriverLlvmLink.linkMachOMultiWithExtra(objPtrs, objCount: objCount, outExe, linkFlags: linkFlags, extraLinkPtr: 0)
+    }
+    pub static fun linkMachOMultiWithExtra(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str, linkFlags: u32, extraLinkPtr: u64) -> i32 {
+        if (linkFlags & 8) != 0 { return DriverLlvmLink.linkRelocatableObj(objPtrs, objCount: objCount, outExe) }
+        if Target.os == .linux { return DriverLlvmLink.linkLinuxMultiWithExtra(objPtrs, lim: objCount, outExe, linkFlags: linkFlags, extraLinkPtr: extraLinkPtr) }
+        var args = Span<u64>(stack: 84)
         let sdk: Str = DriverLlvmLink.findMacOSSdk()
         var aIdx: usize = DriverLlvmLink.initMachOBaseArgs(sdk, linkFlags: linkFlags, &args)
         args[aIdx] = "-o" as u64
@@ -362,16 +360,13 @@ pub struct DriverLlvmLink {
             aIdx +%= 2
         } else {
             let lim: usize = objCount < 16 ? objCount : 16
-            for i in 0..lim {
-                args[aIdx] = objPtrs[i]
-                aIdx +%= 1
-            }
+            for i in 0..lim { args[aIdx] = objPtrs[i]
+                aIdx +%= 1 }
         }
+        aIdx = DriverLinkArgs.appendToArgs(extraLinkPtr, &args, at: aIdx)
         args[aIdx] = 0
         let rc: i32 = DriverLlvmLink.spawnAndWait("/usr/bin/ld", args)
-        if useList {
-            let _u: i32 = unlink(listPath.ptr)
-        }
+        if useList { let _u: i32 = unlink(listPath.ptr) }
         rc == 0 ? 0 : (rc < 0 ? 30 : 31)
     }
 

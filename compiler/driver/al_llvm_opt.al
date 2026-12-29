@@ -31,6 +31,7 @@ pub struct DriverLlvmOpt {
         DriverFS.strEquals(arg, "-o") || DriverFS.strEquals(arg, "--cache") || DriverFS.strEquals(arg, "--target")
             || DriverFS.strEquals(arg, "--query") || DriverFS.strEquals(arg, "--filter") || DriverFS.strEquals(arg, "--timeout")
             || DriverFS.strEquals(arg, "--min-os") || DriverFS.strEquals(arg, "--sanitize")
+            || DriverFS.strEquals(arg, "-l") || DriverFS.strEquals(arg, "-L")
     }
 
     private static fun strOffset(_ arg: Str, by: u64) -> Str {

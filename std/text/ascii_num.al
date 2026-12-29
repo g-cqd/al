@@ -11,6 +11,7 @@
 proven mod al.std.text.ascii_num
 
 use al.std.core.ops
+use al.std.text.text_stream
 
 /// Result of parsing an unsigned 64-bit decimal or hexadecimal literal.
 pub struct ParsedU64: Equatable, Hashable, Sendable {
@@ -343,6 +344,38 @@ pub struct AsciiNum: Sendable {
         if (mag - mag) != 0.0 { return ParsedF64(value: 0.0, valid: false, overflowed: true) }
         let signed: f64 = neg ? Math.bitsToF64(Math.f64ToBits(mag) | 0x8000_0000_0000_0000) : mag
         ParsedF64(value: signed, valid: true, overflowed: false)
+    }
+
+    /// Streams unsigned decimal `v` into any `inout some TextOutputStream` (`TextSpanSink` 0-alloc or `String`).
+    pub static fun writeU64(to stream: inout some TextOutputStream, _ v: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeU64(to: &stream, v)
+    }
+
+    /// Streams signed decimal `v` (including exact `i64.min`) into any `inout some TextOutputStream` (`no_alloc`).
+    pub static fun writeI64(to stream: inout some TextOutputStream, _ v: i64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeI64(to: &stream, v)
+    }
+
+    /// Streams lowercase hexadecimal `v` into any `inout some TextOutputStream` (`no_alloc`).
+    pub static fun writeHex64(to stream: inout some TextOutputStream, _ v: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeHex(to: &stream, v)
+    }
+
+    /// Ergonomic buffer-free `u64` decimal parser returning `nil` on empty, malformed, or `> u64.max` input.
+    pub static fun parseU64Value(_ s: Span<u8>) -> u64?
+    spec { effects no_alloc, no_recursion; requires s.count <= 1_000_000 } {
+        let p: ParsedU64 = AsciiNum.parseU64Checked(s, start: 0, end: s.count)
+        p.valid ? p.value : nil
+    }
+
+    /// Ergonomic buffer-free `i64` decimal parser (incl. `i64.min`/`i64.max`) returning `nil` on empty, malformed, or overflow.
+    pub static fun parseI64Value(_ s: Span<u8>) -> i64?
+    spec { effects no_alloc, no_recursion; requires s.count <= 1_000_000 } {
+        let p: ParsedI64 = AsciiNum.parseI64Checked(s, start: 0, end: s.count)
+        p.valid ? p.value : nil
     }
 }
 

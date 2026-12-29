@@ -110,6 +110,7 @@ pub struct DriverProject {
             || DriverFS.strEquals(prev, "--timeout") || DriverFS.strEquals(prev, "--message-format")
             || DriverFS.strEquals(prev, "--color") || DriverFS.strEquals(prev, "--min-os")
             || DriverFS.strEquals(prev, "--sanitize") || DriverFS.strEquals(prev, "--seed")
+            || DriverFS.strEquals(prev, "-l") || DriverFS.strEquals(prev, "-L")
     }
 
     private static fun hasAlArg(argc: i32, _ argv: Str) -> bool {

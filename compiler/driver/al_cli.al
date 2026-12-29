@@ -12,6 +12,7 @@ use compiler.driver.al_discover
 use compiler.driver.al_fe_par
 use compiler.driver.al_fs
 use compiler.driver.al_lint_dir
+use compiler.driver.al_link_args
 use compiler.driver.al_llvm
 use compiler.driver.al_par
 use compiler.driver.al_paths
@@ -48,7 +49,7 @@ pub struct DriverCli {
         while i < nArgs limit nArgs +% 1 {
             let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverFS.strEquals(arg, "--") { break }
-            if DriverCli.isValueFlag(arg) || DriverBuildExt.isExtValueFlag(arg) { i +%= 2
+            if DriverCli.isValueFlag(arg) || DriverBuildExt.isExtValueFlag(arg) || DriverLinkArgs.isValueFlag(arg) { i +%= 2
                 continue }
             if DriverCliAux.isFlag(arg) { i +%= 1
                 continue }
@@ -359,6 +360,7 @@ pub struct DriverCli {
         fileMeta[32_797] = preMeta[6] as u32
         fileMeta[32_798] = (preMeta[7] & 0xFFFF_FFFF) as u32
         fileMeta[32_799] = (preMeta[7] >> 32) as u32
+        DriverLinkArgs.stampMetaPtr(extraPtr: preMeta.count >= 9 ? preMeta[8] : 0, &fileMeta)
         var rc: i32 = 3
         var tVerify: u64 = tParse
         if !ok { DriverDiag.emitParseError(diagFlags: fileMeta[32_784], diagCtx) }
@@ -402,6 +404,8 @@ pub struct DriverCli {
         modeCode == 10 ? DriverDiscover.loadLintFiles(argc: argc, argv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order) : DriverCli.loadExplicitFiles(argc: argc, argv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
     }
     private static fun runWithMode(t0: u64, cArgc: i32, _ cArgv: Str, modeCode: u32, _ sbCfg: Span<u32>) -> i32 {
+        var linkBuf = Span<u64>(stack: 36)
+        if !DriverLinkArgs.collectOrPrintErr(argc: cArgc, cArgv, &linkBuf) { return 2 }
         var parsed = Span<u64>(stack: 8)
         DriverCliAux.parseCliArgs(argc: cArgc, cArgv, modeCode: modeCode, &parsed)
         let sbRc: i32 = DriverSandbox.applyForCli(sbMode: sbCfg[0], allowLoopback: sbCfg[1] != 0, modeCode: modeCode, parsed[2] as Str, parsed[3] as Str, parsed[4] as Str)
@@ -411,7 +415,7 @@ pub struct DriverCli {
         let selfBin: Str = DriverCli.resolveSelfBin(cArgv, &selfBuf)
         let mrc: i32 = modeCode == 8 ? DriverCliAux.trySpecialTestMode(selfBin, argc: cArgc, cArgv) : -1
         if mrc >= 0 { return mrc }
-        if (parsed[7] & 6) == 0 && DriverSeal.tryFastHit(t0: t0, modeCode: modeCode, selfBin, parsed[2] as Str, parsed[3] as Str, optFlags: optFlagsAll) { return 0 }
+        if DriverLinkArgs.canTrySeal(linkBuf, extFlags: parsed[7]) && DriverSeal.tryFastHit(t0: t0, modeCode: modeCode, selfBin, parsed[2] as Str, parsed[3] as Str, optFlags: optFlagsAll) { return 0 }
         var preThread = Span<u64>(stack: 1)
         var preBuf = Span<u64>(stack: 128)
         DriverPar.beginLlvmPreload(modeCode: DriverBuildExt.preloadModeFor(modeCode: modeCode, optFlags: optFlagsAll), &preThread, &preBuf)
@@ -438,8 +442,9 @@ pub struct DriverCli {
             var runArgv = Span<u64>.allocate(count: (cArgc as usize) +% 4)
             var runArgc = Span<u32>(stack: 1)
             if modeCode == 9 { DriverCliAux.buildRunArgv(argc: cArgc, cArgv, parsed[4] as Str, &runArgv, &runArgc) }
-            var preMeta = Span<u64>(stack: 8)
+            var preMeta = Span<u64>(stack: 9)
             DriverCliAux.packPreMeta(preThread, preBuf, diagFlags: diagFlags, parsed, runArgc: runArgc[0], runArgvPtr: runArgv.rawPtr as u64, &preMeta)
+            preMeta[8] = DriverLinkArgs.ptrIfNonEmpty(linkBuf)
             rc = DriverCli.runPipeline(t0: t0, modeCode: modeCode, optFlags: optFlagsAll, outPath: parsed[2] as Str, cacheDir: parsed[3] as Str, fileCount: nFiles, order, pathPool, pathOffs, srcPool, srcMeta, preMeta)
             runArgv.deallocate()
             let _jp1: u64 = DriverPar.finishLlvmPreload(&preThread, preBuf)

@@ -10,7 +10,9 @@ use compiler.driver.al_cache
 use compiler.driver.al_capi_rt
 use compiler.driver.al_fe_par
 use compiler.driver.al_fs
+use compiler.driver.al_link_args
 use compiler.driver.al_llvm
+use compiler.driver.al_llvm_link
 use compiler.parser.cursor
 
 extern "C" {
@@ -380,13 +382,13 @@ pub struct DriverPar {
     }
 
     private static fun finalizeAndLink(
-        anyErr: i32, hasCache: bool, misses: usize, numUnits: usize, linkFlags: u32,
+        anyErr: i32, hasCache: bool, misses: usize, numUnits: usize, linkFlags: u32, extraLinkPtr: u64,
         _ manifestH: Span<u64>, _ objPtrs: Span<u64>, _ outExe: Str
     ) -> i32 {
         var mHex = Span<u8>(stack: 64)
         if hasCache { DriverPar.formatManifestHex(manifestH, &mHex) }
         let skipLink: bool = anyErr == 0 && hasCache && misses == 0 && DriverCache.verifyExeManifest(outExe, mHex)
-        let lrc: i32 = anyErr != 0 ? anyErr : (skipLink ? 0 : DriverLlvm.linkMachOMultiWithFlags(objPtrs, objCount: numUnits, outExe, linkFlags: linkFlags))
+        let lrc: i32 = anyErr != 0 ? anyErr : (skipLink ? 0 : DriverLlvmLink.linkMachOMultiWithExtra(objPtrs, objCount: numUnits, outExe, linkFlags: linkFlags, extraLinkPtr: extraLinkPtr))
         if hasCache && lrc == 0 && !skipLink { let _wm: bool = DriverCache.writeExeManifest(outExe, mHex) }
         if !hasCache { for u in 0..numUnits { let _u: i32 = unlink(objPtrs[u] as Str) } }
         lrc
@@ -447,10 +449,11 @@ pub struct DriverPar {
         hcfg[2] = totalTests
         hcfg[3] = fileCount as u32
         let linkFlags: u32 = fileMeta.count > 32_777 ? fileMeta[32_777] : 0
+        let extraLinkPtr: u64 = DriverLinkArgs.extraPtrFromMeta(fileMeta)
         var manifestH = Span<u64>(stack: 4)
         manifestH[0] = DriverPar.mixA(0xA1E7_0001_55AA_1234, ((optLevel as u64) << 32) | (linkFlags as u64))
         manifestH[1] = DriverPar.mixB(0xA1E7_0002_AA55_5678, numUnits as u64)
-        manifestH[2] = 0x1357_9BDF_2468_ACE0
+        manifestH[2] = 0x1357_9BDF_2468_ACE0 ^ DriverLinkArgs.manifestHash(extraLinkPtr)
         manifestH[3] = 0xFEDC_BA98_7654_3210
         let hits: u32 = DriverPar.prepareUnits(numUnits: numUnits, hasCache: hasCache, outExe, cacheDir, bounds, sharedPtrs, &hcfg, apiH, &pathBuf, &objPtrs, &unitMeta, &manifestH)
         bounds.deallocate()
@@ -459,7 +462,7 @@ pub struct DriverPar {
         let anyErr: i32 = misses > 0 ? DriverPar.compileMissedUnits(numUnits: numUnits, numMisses: misses, optLevel: optLevel, fileCount: fileCount, totalTests: totalTests, hasCache: hasCache, sharedPtrs, &unitMeta, workerFn) : 0
         cacheStats[0] = hits
         cacheStats[1] = numUnits as u32
-        DriverPar.finalizeAndLink(anyErr: anyErr, hasCache: hasCache, misses: misses, numUnits: numUnits, linkFlags: linkFlags, manifestH, objPtrs, outExe)
+        DriverPar.finalizeAndLink(anyErr: anyErr, hasCache: hasCache, misses: misses, numUnits: numUnits, linkFlags: linkFlags, extraLinkPtr: extraLinkPtr, manifestH, objPtrs, outExe)
     }
 }
 

@@ -7,6 +7,7 @@ use compiler.driver.al_capi_rt
 use compiler.driver.al_capi_rt_core
 use compiler.driver.al_emit_llvm
 use compiler.driver.al_fs
+use compiler.driver.al_link_args
 use compiler.driver.al_llvm_link
 use compiler.driver.al_llvm_opt
 use compiler.driver.al_paths
@@ -403,7 +404,7 @@ pub struct DriverLlvm {
         if lib as u64 == 0 { return 20 }
         let hasBe: bool = hasBeBox[0] != 0
         let sanMode: u32 = DriverLlvmOpt.sanitizerMode(optLevel)
-        let sanRun: bool = (kind == 2 || kind == 3) && (sanMode == 1 || sanMode == 2)
+        let sanRun: bool = (kind == 2 || kind == 3) && (sanMode == 1 || sanMode == 2 || DriverLinkArgs.hasExtra(fileMeta))
         let isJit: bool = (kind == 2 || kind == 3) && !sanRun
         var tscSlot = Span<u64>(stack: 2)
         let ctx: u64 = DriverLlvm.allocMonolithicCtx(lib, isJit: isJit, &tscSlot)
@@ -451,7 +452,7 @@ pub struct DriverLlvm {
         let _dctx: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMContextDispose"), ctx) }
         if orc != 0 || kind == 0 { return orc }
         let linkFlags: u32 = DriverLlvm.monoLinkFlags(optLevel: optLevel, sanMode: sanMode, fileMeta)
-        DriverLlvmLink.finishSingleObjLink(targetObj, effExe, linkFlags: linkFlags, sanRun: sanRun)
+        DriverLlvmLink.finishSingleObjLinkEx(targetObj, effExe, linkFlags: linkFlags, sanRun: sanRun, extraLinkPtr: DriverLinkArgs.extraPtrFromMeta(fileMeta))
     }
 
     /// Sets or clears `AL_TEST_FILTER` from `--filter <pat>` (`outPath` when `kind == 2`, `t732`).

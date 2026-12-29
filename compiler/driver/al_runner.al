@@ -88,6 +88,7 @@ pub struct DriverRunner {
     private static fun isForwardedValueFlag(_ arg: Str) -> bool {
         DriverFS.strEquals(arg, "--filter") || DriverFS.strEquals(arg, "--timeout")
             || DriverFS.strEquals(arg, "--target") || DriverFS.strEquals(arg, "--sanitize")
+            || DriverFS.strEquals(arg, "-l") || DriverFS.strEquals(arg, "-L")
     }
 
     private static fun isRunnerSkippedFlag(_ arg: Str) -> bool {

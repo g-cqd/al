@@ -7,6 +7,9 @@
 /// ```
 proven mod al.std.text.utf8
 
+use al.std.text.string
+use al.std.text.text_stream
+
 /// Strict RFC 3629 UTF-8 byte-stream validator & safe codepoint-boundary truncator (`no_alloc`).
 pub struct UTF8: Sendable {
     /// Returns `true` when `byte` is a 7-bit ASCII byte (`0x00..0x7F`).
@@ -229,6 +232,59 @@ pub struct UTF8: Sendable {
             return false
         }
         UTF8.validateScalarTail(bytes, from: UTF8.rewindIncomplete(bytes, at: afterSimd))
+    }
+
+    /// Convenience 1-arg alias validating `src` as strict RFC 3629 UTF-8 (`no_alloc`).
+    pub static fun isValidSlice(_ src: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 } {
+        UTF8.isValid(src)
+    }
+
+    /// Encodes a single Unicode scalar `cp` into `out[0..len)` and returns `len` (`1..4`), or `0` on surrogate / `> U+10FFFF`.
+    private static fun encodeScalarBytes(_ cp: u32, out: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion; requires out.count >= 4; ensures result <= 4 } {
+        if cp > 0x10_FFFF || (cp >= 0xD800 && cp <= 0xDFFF) { return 0 }
+        if cp < 0x80 {
+            out[0] = cp as u8
+            return 1
+        }
+        if cp < 0x800 {
+            out[0] = (0xC0 | (cp >> 6)) as u8
+            out[1] = (0x80 | (cp & 0x3F)) as u8
+            return 2
+        }
+        if cp < 0x10000 {
+            out[0] = (0xE0 | (cp >> 12)) as u8
+            out[1] = (0x80 | ((cp >> 6) & 0x3F)) as u8
+            out[2] = (0x80 | (cp & 0x3F)) as u8
+            return 3
+        }
+        out[0] = (0xF0 | (cp >> 18)) as u8
+        out[1] = (0x80 | ((cp >> 12) & 0x3F)) as u8
+        out[2] = (0x80 | ((cp >> 6) & 0x3F)) as u8
+        out[3] = (0x80 | (cp & 0x3F)) as u8
+        4
+    }
+
+    /// Streams one Unicode scalar value `cp` as UTF-8 into any `inout some TextOutputStream` (`TextSpanSink` 0-alloc or `String`).
+    /// Rejects UTF-16 surrogates (`0xD800..0xDFFF`) and values `> 0x10_FFFF` fail-closed (returns `false`, emits 0 bytes).
+    pub static fun writeCodePoint(to stream: inout some TextOutputStream, _ cp: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var buf = Span<u8>(stack: 4)
+        let n: usize = UTF8.encodeScalarBytes(cp, &buf)
+        if n == 0 { return false }
+        stream.write(text: buf[0..n])
+    }
+
+    /// Encodes a single Unicode scalar `cp` into an inline SSO `String` (`<= 4 B`, `0` heap allocs!).
+    /// Returns `nil` for surrogates (`0xD800..0xDFFF`) or values `> 0x10_FFFF`.
+    pub static fun encodeString(_ cp: u32) -> String? {
+        var buf = Span<u8>(stack: 4)
+        let n: usize = UTF8.encodeScalarBytes(cp, &buf)
+        if n == 0 { return nil }
+        var out = String()
+        out.appendBytes(buf[0..n])
+        out
     }
 }
 

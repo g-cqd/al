@@ -12,6 +12,7 @@ use compiler.driver.al_discover
 use compiler.driver.al_fs
 use compiler.driver.al_introspect
 use compiler.driver.al_lint_dir
+use compiler.driver.al_link_args
 use compiler.driver.al_llvm
 use compiler.driver.al_llvm_link
 use compiler.driver.al_llvm_opt
@@ -52,7 +53,7 @@ pub struct DriverCliAux {
     pub static fun isFlag(_ arg: Str) -> bool {
         DriverFS.strEquals(arg, "--auto") || DriverFS.strEquals(arg, "--single-thread") || DriverFS.strEquals(arg, "--list")
             || DriverFS.strEquals(arg, "--json") || DriverRunner.isRunnerInlineFlag(arg) || DriverCliAux.isOptLevelFlag(arg)
-            || DriverCliAux.isFeatureFlag(arg) || DriverDiag.isDiagInlineFlag(arg) || DriverCliAux.isEqOpt(arg)
+            || DriverCliAux.isFeatureFlag(arg) || DriverDiag.isDiagInlineFlag(arg) || DriverCliAux.isEqOpt(arg) || DriverLinkArgs.isInlineFlag(arg)
     }
     pub static fun finishEmitText(
         t0: u64, outPath: Str, fileCount: usize, _ pout: Span<u8>, _ pcur: Span<u32>, _ bout: Span<u8>, _ bcur: Span<u32>
@@ -251,7 +252,7 @@ pub struct DriverCliAux {
     }
 
     private static fun isOptPair(_ arg: Str, _ val: Str, optBox: inout Span<u32>, parsed: inout Span<u64>) -> bool {
-        DriverBuildExt.consumeTimeoutPair(arg, secs: DriverPkgCli.parseTimeoutSecs(val), &parsed) || DriverBuildExt.consumeEmitPair(arg, val, &optBox) || DriverRunner.isRunnerValueFlag(arg) || DriverPkgCli.consumeOptValueFlag(arg, val, &optBox)
+        DriverBuildExt.consumeTimeoutPair(arg, secs: DriverPkgCli.parseTimeoutSecs(val), &parsed) || DriverBuildExt.consumeEmitPair(arg, val, &optBox) || DriverRunner.isRunnerValueFlag(arg) || DriverPkgCli.consumeOptValueFlag(arg, val, &optBox) || DriverLinkArgs.isValueFlag(arg)
     }
 
     private static fun stepCliArg(
@@ -356,11 +357,9 @@ pub struct DriverCliAux {
         parsed[1] = optBox[0] as u64
     }
 
-    /// Runs the 100% `al` compiler CLI driver.
-
     /// Prints clean categorized help covering the primary daily-driver CLI verbs and key flags.
     pub static fun printGroupedHelp() {
-        DriverFS.printStr("al — Self-Hosted, Formally Verified Systems Language\n\nBuild & Run:\n  new [--ffi|--wasm|--swift|--lib|--bin] <name>  Create a new project or FFI/WASM/Swift starter\n  build [--auto] [-O0..-O3] [--emit=llvm|c|obj|bc] [--freeze|--keep-seams] [--target <t>]  Build native/IR/obj/bitcode\n  bundle <--static-lib|--shared-lib|--xcframework|--wasm>  Package C/Swift/WASM Component artifacts\n  run [--auto] <file.al>                         Run a program (-e 'expr' or repl for interactive)\n  dev --hot [--once] <file.al> | ctl swap <lib>  Live seam hot-reload & signed schema-migrating swap\n  test [--auto] [-j N] [--sanitize=all]          Run tests (--filter pat, --list, --strict-targets)\n\nVerify & Quality:\n  check [--auto] [--target all] <files...>       Type, ownership, effect & target check\n  verify [--auto] [--cert=ct|llvm|asm] <files>   Formal RUP proof verification & CT/IR/ASM certification\n  lint <dirs|files...>                           Static style & complexity linter (0 violations)\n  format [--check] <files...>                    Canonical source formatter\n  fix [--migrate-props|--suggest-specs|--dry-run] Apply safe MachineApplicable fixes\n\nWorkflow, FFI & Tooling:\n  doc [--verify|--check|--symbols] <files...>    Generate or verify documentation & doctests\n  pipeline <name> [--dry-run --json|--affected]  Run declarative al.toml DAG pipelines\n  ffi <bindgen|import-c> [--c-header|--cmake=thinlto|--swift|--wit|--js|--python]  FFI & WIT bindings\n  inspect <map|show|context|search|expand|deadcode|clones|leaks>  Codebase & symbol analysis\n  lsp                                            LSP 3.17 language server (v2.0)\n  guide <agent|ffi|overview|prove|caps|list>     Built-in quick-reference guides\n\nCommon Flags:\n  --message-format=human|short|json|sarif|xcode  --color=auto|always|never  --sandbox=strict|auto|off\n")
+        DriverFS.printStr("al — Self-Hosted, Formally Verified Systems Language\n\nBuild & Run:\n  new [--ffi|--wasm|--swift|--lib|--bin] <name>  Create a new project or FFI/WASM/Swift starter\n  build [--auto] [-O0..-O3] [--emit=llvm|c|obj|bc] [-l <lib>] [-L <dir>] [--target <t>]  Build native/IR/obj/bitcode\n  bundle <--static-lib|--shared-lib|--xcframework|--wasm>  Package C/Swift/WASM Component artifacts\n  run [--auto] [-l <lib>] [-L <dir>] <file.al>   Run a program (-e 'expr' or repl for interactive)\n  dev --hot [--once] <file.al> | ctl swap <lib>  Live seam hot-reload & signed schema-migrating swap\n  test [--auto] [-j N] [--sanitize=all] [-l lib] Run tests (--filter pat, --list, --strict-targets)\n\nVerify & Quality:\n  check [--auto] [--target all] <files...>       Type, ownership, effect & target check\n  verify [--auto] [--cert=ct|llvm|asm] <files>   Formal RUP proof verification & CT/IR/ASM certification\n  lint <dirs|files...>                           Static style & complexity linter (0 violations)\n  format [--check] <files...>                    Canonical source formatter\n  fix [--migrate-props|--suggest-specs|--dry-run] Apply safe MachineApplicable fixes\n\nWorkflow, FFI & Tooling:\n  doc [--verify|--check|--symbols] <files...>    Generate or verify documentation & doctests\n  pipeline <name> [--dry-run --json|--affected]  Run declarative al.toml DAG pipelines\n  ffi <bindgen|import-c> [--c-header|--cmake=thinlto|--swift|--wit|--js|--python]  FFI & WIT bindings\n  inspect <map|show|context|search|expand|deadcode|clones|leaks>  Codebase & symbol analysis\n  lsp                                            LSP 3.17 language server (v2.0)\n  guide <agent|ffi|overview|prove|caps|list>     Built-in quick-reference guides\n\nCommon Flags:\n  --message-format=human|short|json|sarif|xcode  --color=auto|always|never  --sandbox=strict|auto|off\n")
     }
 
     private static fun isInspectStandalone(_ s: Str) -> bool {
