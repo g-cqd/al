@@ -1,11 +1,13 @@
-/// Zero-allocation editable `TextBuffer` and SwiftUI-style declarative `TextField` (`al.std.ui.controls.text_field`).
+/// Zero-allocation editable `TextBuffer` and Apple macOS 26 `TextField` (`al.std.ui.controls.text_field`).
 ///
-/// Supports live macOS US-QWERTY typing, Shift uppercase/punctuation, Backspace, Delete, Left/Right
-/// caret movement, Home/End, Cmd+A/Cmd+Backspace clear, focus ring styling, and placeholder labels
-/// with zero imperative event wiring inside user views.
+/// Exact macOS 26 `ControlSize.regular` geometry (`28 pt` height, `6 pt` corner radius, `13 pt` body font,
+/// `10 pt` horizontal padding, `1 pt` border / `2 pt` focus ring), live macOS US-QWERTY typing, Shift,
+/// Backspace, Left/Right/Home/End caret movement, Cmd+Backspace clear, and optional `isSecure: true`
+/// bullet masking (`*`) that never leaks plaintext bytes into the render buffer.
 ///
 /// ```al
 /// let buf = TextBuffer(capacity: 32)
+/// defer { buf.release() }
 /// let ok: bool = buf.handleMacKey(keyCode: 0, modifiers: 0)
 /// ok && buf.length == 1
 /// ```
@@ -35,9 +37,7 @@ struct MacKeyMap {
             'U', '{', 'I', 'P', 0, 'L', 'J', '"', 'K', ':', '|', '<', '?', 'N', 'M', '>',
             0, ' ', '~'
         ]
-        if (keyCode as usize) >= lower.count {
-            return 0
-        }
+        if (keyCode as usize) >= lower.count { return 0 }
         shift ? upper[keyCode as usize] : lower[keyCode as usize]
     }
 }
@@ -63,18 +63,12 @@ pub linear struct TextBuffer {
 
     /// Releases backing storage cleanly (`defer { buf.release() }`).
     pub consuming fun release() {
-        if self.storage != 0 {
-            unsafe { UnsafeRawBuffer.free(self.storage) }
-        }
-        if self.meta != 0 {
-            unsafe { UnsafeRawBuffer.free(self.meta) }
-        }
+        if self.storage != 0 { unsafe { UnsafeRawBuffer.free(self.storage) } }
+        if self.meta != 0 { unsafe { UnsafeRawBuffer.free(self.meta) } }
     }
 
     /// Current text length in bytes.
-    pub var length: u32 {
-        self.meta == 0 ? 0 : unsafe { (self.meta as *u32)[0] }
-    }
+    pub var length: u32 { self.meta == 0 ? 0 : unsafe { (self.meta as *u32)[0] } }
 
     /// Canonical `std/` byte-count alias for `length`.
     pub var count: u32 { self.length }
@@ -82,16 +76,12 @@ pub linear struct TextBuffer {
     /// Canonical `std/` emptiness predicate (`count == 0`).
     pub var isEmpty: bool { self.length == 0 }
 
-    /// Current caret byte offset (`0..length()`).
-    pub fun caret() -> u32 {
-        self.meta == 0 ? 0 : unsafe { (self.meta as *u32)[1] }
-    }
+    /// Current caret byte offset (`0..length`).
+    pub fun caret() -> u32 { self.meta == 0 ? 0 : unsafe { (self.meta as *u32)[1] } }
 
     /// Clears all text and resets caret to `0`.
     pub fun clear() {
-        if self.meta == 0 {
-            return
-        }
+        if self.meta == 0 { return }
         unsafe {
             var mp: *u32 = self.meta
             mp[0] = 0
@@ -101,9 +91,7 @@ pub linear struct TextBuffer {
 
     /// Replaces the buffer contents with static string `text` and moves caret to end.
     pub fun setText(_ text: Str) {
-        if self.storage == 0 || self.meta == 0 {
-            return
-        }
+        if self.storage == 0 || self.meta == 0 { return }
         let lim = self.capacity as usize
         unsafe {
             let src = text as *u8
@@ -112,9 +100,7 @@ pub linear struct TextBuffer {
             var n: u32 = 0
             for i in 0..lim {
                 let b: u8 = src[i]
-                if b == 0 {
-                    break
-                }
+                if b == 0 { break }
                 dst[n as u64] = b
                 n += 1
             }
@@ -125,13 +111,9 @@ pub linear struct TextBuffer {
 
     /// Inserts a printable byte at the current caret position (no-op if full).
     pub fun insertByte(_ byte: u8) -> bool {
-        if self.storage == 0 || self.meta == 0 {
-            return false
-        }
+        if self.storage == 0 || self.meta == 0 { return false }
         let len: u32 = self.length
-        if len >= self.capacity || len >= 4096 {
-            return false
-        }
+        if len >= self.capacity || len >= 4096 { return false }
         let pos: u32 = self.caret() <= len ? self.caret() : len
         let shiftCount = (len -% pos) as usize
         unsafe {
@@ -150,14 +132,10 @@ pub linear struct TextBuffer {
 
     /// Deletes one byte immediately before the caret (Backspace).
     pub fun backspace() -> bool {
-        if self.storage == 0 || self.meta == 0 {
-            return false
-        }
+        if self.storage == 0 || self.meta == 0 { return false }
         let len: u32 = self.length
         let pos: u32 = self.caret() <= len ? self.caret() : len
-        if pos == 0 || len == 0 || len > 4096 {
-            return false
-        }
+        if pos == 0 || len == 0 || len > 4096 { return false }
         let tail = (len -% pos) as usize
         let baseDst: u32 = pos - 1
         unsafe {
@@ -173,16 +151,14 @@ pub linear struct TextBuffer {
         true
     }
 
-    /// Moves caret one byte left/right (`delta = -1` or `+1`) clamped to `[0, length()]`.
+    /// Moves caret one byte left/right (`delta = -1` or `+1`) clamped to `[0, length]`.
     pub fun moveCaret(delta: i32) {
-        if self.meta == 0 {
-            return
-        }
+        if self.meta == 0 { return }
         let len: u32 = self.length
         let cur: u32 = self.caret() <= len ? self.caret() : len
         let next: u32 = delta < 0
-        ? (cur > 0 ? cur - 1 : 0)
-        : (cur < len ? cur + 1 : len)
+            ? (cur > 0 ? cur - 1 : 0)
+            : (cur < len ? cur + 1 : len)
         unsafe {
             var mp: *u32 = self.meta
             mp[1] = next
@@ -227,37 +203,31 @@ pub linear struct TextBuffer {
             }
             default {}
         }
-        if cmd {
-            return false
-        }
+        if cmd { return false }
         let ch: u8 = MacKeyMap.ascii(keyCode: keyCode, shift: shift)
         ch != 0 ? self.insertByte(ch) : false
     }
 
-    /// Copies buffer contents into `out` (with optional `|` caret bar inserted when `showCaret` is true).
-    pub fun renderBytes(out: inout Span<u8>, showCaret: bool) -> usize {
-        if self.storage == 0 || out.count == 0 {
-            return 0
+    private static fun pushByteIfRoom(out: inout Span<u8>, dst: inout usize, _ b: u8) {
+        if dst < out.count {
+            out[dst] = b
+            dst += 1
         }
+    }
+
+    /// Copies buffer contents into `out` (with optional `|` caret bar when `showCaret` is true, and `*` masking when `isSecure` is true).
+    pub fun renderBytes(out: inout Span<u8>, showCaret: bool, isSecure: bool = false) -> usize {
+        if self.storage == 0 || out.count == 0 { return 0 }
         let len: u32 = self.length
         let pos: u32 = self.caret() <= len ? self.caret() : len
         let src: *u8 = self.storage
         var dst: usize = 0
         for i in 0..(len as usize) {
-            if showCaret && (i as u32) == pos && dst < out.count {
-                out[dst] = '|'
-                dst += 1
-            }
-            if dst >= out.count {
-                break
-            }
-            out[dst] = unsafe { src[i] }
-            dst += 1
+            if showCaret && (i as u32) == pos { TextBuffer.pushByteIfRoom(&out, &dst, '|') }
+            if dst >= out.count { break }
+            TextBuffer.pushByteIfRoom(&out, &dst, isSecure ? '*' : unsafe { src[i] })
         }
-        if showCaret && pos == len && dst < out.count {
-            out[dst] = '|'
-            dst += 1
-        }
+        if showCaret && pos == len { TextBuffer.pushByteIfRoom(&out, &dst, '|') }
         dst
     }
 
@@ -268,38 +238,26 @@ pub linear struct TextBuffer {
         let src: *u8 = self.storage
         let np = needle as *u8
         for k in 0..nLen {
-            if TextBuffer.asciiLower(src[start +% k]) != TextBuffer.asciiLower(np[k]) {
-                return false
-            }
+            if TextBuffer.asciiLower(src[start +% k]) != TextBuffer.asciiLower(np[k]) { return false }
         }
         true
     }
 
     /// Returns `true` if `needle` (`Str`) is a case-insensitive ASCII substring of this buffer.
     pub fun containsInsensitive(_ needle: Str) -> bool {
-        if self.storage == 0 {
-            return false
-        }
+        if self.storage == 0 { return false }
         let hayLen = self.length as usize
         let np = needle as *u8
         var nLen: usize = 0
         for i in 0..64 {
-            if unsafe { np[i] } == 0 {
-                break
-            }
+            if unsafe { np[i] } == 0 { break }
             nLen +%= 1
         }
-        if nLen == 0 {
-            return true
-        }
-        if nLen > hayLen {
-            return false
-        }
+        if nLen == 0 { return true }
+        if nLen > hayLen { return false }
         let maxStart: usize = (hayLen -% nLen) +% 1
         for start in 0..maxStart {
-            if unsafe { self.matchAt(start: start, needle, nLen: nLen) } {
-                return true
-            }
+            if unsafe { self.matchAt(start: start, needle, nLen: nLen) } { return true }
         }
         false
     }
@@ -309,9 +267,7 @@ pub linear struct TextBuffer {
         let hp = hay as *u8
         let qp: *u8 = self.storage
         for k in 0..qLen {
-            if TextBuffer.asciiLower(hp[start +% k]) != TextBuffer.asciiLower(qp[k]) {
-                return false
-            }
+            if TextBuffer.asciiLower(hp[start +% k]) != TextBuffer.asciiLower(qp[k]) { return false }
         }
         true
     }
@@ -319,49 +275,41 @@ pub linear struct TextBuffer {
     /// Returns `true` if this buffer's current text matches `haystack` (case-insensitive substring).
     pub fun matchesText(_ haystack: Str) -> bool {
         let qLen = self.length as usize
-        if qLen == 0 {
-            return true
-        }
-        if self.storage == 0 {
-            return false
-        }
+        if qLen == 0 { return true }
+        if self.storage == 0 { return false }
         let hp = haystack as *u8
         var hLen: usize = 0
         for i in 0..128 {
-            if unsafe { hp[i] } == 0 {
-                break
-            }
+            if unsafe { hp[i] } == 0 { break }
             hLen +%= 1
         }
-        if qLen > hLen {
-            return false
-        }
+        if qLen > hLen { return false }
         let maxStart: usize = (hLen -% qLen) +% 1
         for start in 0..maxStart {
-            if unsafe { self.matchQueryAt(haystack, start: start, qLen: qLen) } {
-                return true
-            }
+            if unsafe { self.matchQueryAt(haystack, start: start, qLen: qLen) } { return true }
         }
         false
     }
 }
 
-/// Interactive SwiftUI-style single-line editable text input (`TextField("Search...", buffer, id: 100)`).
+/// Interactive Apple macOS 26 single-line `TextField` (`28 pt` height, `6 pt` radius, `13 pt` body font, `10 pt` pad).
 ///
-/// Clicking focuses the field automatically; keystrokes routed via `UIApp` edit `buffer` in place
-/// with zero imperative event wiring.
+/// Pass `isSecure: true` for password/token masking (`*`) that never emits plaintext bytes into the
+/// rendered display buffer. Clicking focuses the field automatically with a `2 pt` accent focus ring.
+@discardableResult
 pub fun TextField(
     _ placeholder: Str,
     _ buffer: TextBuffer,
     id: u32,
     theme: UITheme = .dark(),
-    size: f32 = 14.0
+    size: f32 = 13.0,
+    isSecure: bool = false
 ) -> View {
     let focused: bool = id != 0 && UISceneInput.activeFocusedID() == id
     if focused {
         let key: u64 = UISceneInput.takeKeyIfFocused(targetID: id)
         if key != 0xFFFF_FFFF_FFFF_FFFF {
-            let _handled: bool = buffer.handleMacKey(
+            _ = buffer.handleMacKey(
                 keyCode: (key & 0xFFFF_FFFF) as u32,
                 modifiers: (key >> 32) as u32
             )
@@ -369,13 +317,14 @@ pub fun TextField(
     }
     let hasText: bool = buffer.length > 0
     var viewBuf = Span<u8>(stack: 260)
-    let count: usize = buffer.renderBytes(&viewBuf, showCaret: focused)
-    let ring: u32 = focused ? theme.accent : theme.cardBorder
-    let ringW: f32 = focused ? 2.0 : 1.0
+    let count: usize = buffer.renderBytes(&viewBuf, showCaret: focused, isSecure: isSecure)
+    let ring: u32 = focused ? (theme.isHighContrast ? theme.primaryText : theme.accent) : theme.cardBorder
+    let ringW: f32 = focused ? (theme.isHighContrast ? 2.5 : 2.0) : 1.0
+    let fill: u32 = focused ? theme.elevated : theme.surface
     ZStack {
         Button("", id: id) {}
-            .frame(height: 34.0)
-            .background(theme.elevated, cornerRadius: 10.0)
+            .frame(height: 28.0)
+            .background(fill, cornerRadius: 6.0)
             .border(ring, width: ringW)
         HStack(spacing: 0.0, alignment: .center) {
             if hasText || focused {
@@ -389,28 +338,30 @@ pub fun TextField(
             }
             Spacer()
         }.padding(horizontal: 10.0, vertical: 0.0)
-    }.frame(height: 34.0).clipped(true)
+    }.frame(height: 28.0).clipped(true)
 }
 
-suite "al.std.ui.controls.text_field editable TextBuffer and declarative TextField" {
-    test "TextBuffer handles typing, shift, caret movement, backspace, Cmd+Backspace, and TextField focus" {
+suite "al.std.ui.controls.text_field Apple macOS 26 TextBuffer and TextField" {
+    test "TextBuffer typing, caret, backspace, secure masking, and 28pt TextField focus ring" {
         let buf = TextBuffer(capacity: 64)
         let scene = UIScene(capacity: 64)
         let dl = DisplayList(capacity: 128)
-        let _k1: bool = buf.handleMacKey(keyCode: 4, modifiers: 0x2_0000)
-        let _k2: bool = buf.handleMacKey(keyCode: 34, modifiers: 0)
-        let _k3: bool = buf.handleMacKey(keyCode: 123, modifiers: 0)
-        let _k4: bool = buf.handleMacKey(keyCode: 0, modifiers: 0)
-        let _k5: bool = buf.handleMacKey(keyCode: 51, modifiers: 0)
+        defer { buf.release()
+            scene.release()
+            dl.release() }
+        _ = buf.handleMacKey(keyCode: 4, modifiers: 0x2_0000)
+        _ = buf.handleMacKey(keyCode: 34, modifiers: 0)
+        _ = buf.handleMacKey(keyCode: 123, modifiers: 0)
+        _ = buf.handleMacKey(keyCode: 0, modifiers: 0)
+        _ = buf.handleMacKey(keyCode: 51, modifiers: 0)
         UISceneInput.setFocused(scene, id: 500)
         UISceneInput.setPendingKey(scene, keyCode: 18, modifiers: 0x2_0000)
-        let _n: u32 = renderScene(scene) {
-            TextField("Type...", buf, id: 500, theme: .dark())
-        }
-        let _l: u32 = UISceneEngine.layout(scene, size: Size(width: 240.0, height: 48.0))
-        let _p: u32 = UISceneEngine.paint(scene, dl, size: Size(width: 240.0, height: 48.0))
-        expect(buf.length == 3)
-        expect(buf.containsInsensitive("h!i"))
-        expect(dl.count >= 3)
+        _ = renderScene(scene) { TextField("Type...", buf, id: 500, theme: .dark()) }
+        _ = UISceneEngine.layout(scene, size: Size(width: 240.0, height: 48.0))
+        _ = UISceneEngine.paint(scene, dl, size: Size(width: 240.0, height: 48.0))
+        var masked = Span<u8>(stack: 16)
+        let mLen: usize = buf.renderBytes(&masked, showCaret: false, isSecure: true)
+        expect(buf.length == 3 && buf.containsInsensitive("h!i") && dl.count >= 3)
+        expect(mLen == 3 && masked[0] == '*' && masked[1] == '*' && masked[2] == '*')
     }
 }

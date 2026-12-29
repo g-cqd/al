@@ -1,119 +1,77 @@
-/// WHATWG Server-Sent Events (SSE) Codec, Erlang/OTP Supervision Tree (`one_for_one` / `one_for_all` /
-/// `rest_for_one`) & Seam Hot-Reload Generation Drain Coordinator (`proven`, zero heap).
+/// WHATWG Server-Sent Events (SSE) `TextOutputStream` Codec, Erlang/OTP Supervision Tree (`one_for_one` / `one_for_all` /
+/// `rest_for_one`) & Seam Hot-Reload Generation Drain Coordinator (`proven`, zero heap on `TextSpanSink`).
 ///
 /// ```al
 /// var out = Span<u8>(stack: 64)
-/// let n: usize = SSECodec.encodeEvent(&out, "msg", eventLen: 3, "1", idLen: 1, "hi", dataLen: 2)
-/// expect(n > 10 && out[0] == 'e')
+/// var sink = TextSpanSink(buffer: out)
+/// expect(SSECodec.writeEvent(to: &sink, event: b"msg", id: b"1", data: b"hi", retryMs: 0) && sink.count > 10 && sink.written[0] == 'e')
 /// ```
 proven mod al.std.http.sse
 
 use al.std.http.server.supervisor
+use al.std.text.string
+use al.std.text.substring
+use al.std.text.text_stream
 
-/// WHATWG Server-Sent Events (SSE) wire encoder with strict CR/LF/NUL injection prevention (`proven`).
+/// WHATWG Server-Sent Events (SSE) wire encoder over `TextOutputStream` with strict CR/LF/NUL injection prevention (`proven`).
 pub struct SSECodec: Sendable {
-    private static fun hasLineBreakOrNull(_ s: Span<u8>, length: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires length <= 65_536 && length <= s.count
-    } {
-        for i in 0..length {
+    private static fun hasLineBreakOrNull(_ s: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        for i in 0..s.count {
             let b: u8 = s[i]
-            if b == 0 || b == '\n' || b == '\r' {
-                return true
-            }
+            if b == 0 || b == '\n' || b == '\r' { return true }
         }
         false
     }
 
-    private static fun writeLiteral(out: inout Span<u8>, at off: usize, _ lit: Span<u8>) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires off <= 1_000_000 && lit.count <= 16 && off + lit.count <= out.count
-        ensures result == off + lit.count
-    } {
-        for i in 0..lit.count {
-            out[off + i] = lit[i]
-        }
-        off + lit.count
+    private static fun writeField(to out: inout some TextOutputStream, prefix: Span<u8>, value: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        value.count == 0 || (out.write(text: prefix) && out.write(text: value) && TextStreamFmt.writeByte(to: &out, '\n'))
     }
 
-    private static fun writeDataLines(out: inout Span<u8>, at startOff: usize, _ data: Span<u8>, dataLen: usize) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires startOff <= 900_000 && dataLen <= 4_096 && dataLen <= data.count
-        requires startOff + 16 + (dataLen * 7) <= out.count
-        ensures result <= out.count
-    } {
-        var p: usize = SSECodec.writeLiteral(&out, at: startOff, "data: ")
-        let limit: usize = out.count -% 16
-        var prevCR = false
-        for i in 0..dataLen {
-            if p > limit || p > 950_000 {
-                return 0
-            }
-            let b: u8 = data[i]
-            if b == '\n' && prevCR {
-                prevCR = false
-                continue
-            }
-            if b == '\r' || b == '\n' {
-                prevCR = b == '\r'
-                out[p] = '\n'
-                p +%= 1
-                if p <= limit && p <= 950_000 {
-                    p = SSECodec.writeLiteral(&out, at: p, "data: ")
-                }
-            } else {
-                prevCR = false
-                out[p] = b
-                p +%= 1
-            }
-        }
-        if p > out.count || 2 > out.count -% p {
-            return 0
-        }
-        out[p] = '\n'
-        out[p +% 1] = '\n'
-        p +% 2
+    private static fun writeRetry(to out: inout some TextOutputStream, retryMs: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        retryMs == 0 || (out.write(text: b"retry: ") && TextStreamFmt.writeU64(to: &out, retryMs as u64) && TextStreamFmt.writeByte(to: &out, '\n'))
     }
 
-    /// Encodes one WHATWG SSE event (`event:`, `id:`, multi-line `data:` + blank line) into `out[0..)`.
-    /// Returns `0` if `event` or `id` contains CR/LF/NUL (prevents SSE event-stream injection).
-    pub static fun encodeEvent(
-        out: inout Span<u8>,
-        _ eventName: Span<u8>, eventLen: usize,
-        _ eventId: Span<u8>, idLen: usize,
-        _ data: Span<u8>, dataLen: usize
-    ) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires eventLen <= 256 && eventLen <= eventName.count && idLen <= 256 && idLen <= eventId.count
-        requires dataLen <= 4_096 && dataLen <= data.count && out.count >= 600 + (dataLen * 7)
-    } {
-        if SSECodec.hasLineBreakOrNull(eventName, length: eventLen) || SSECodec.hasLineBreakOrNull(eventId, length: idLen) {
-            return 0
+    private static fun nextLineEnd(_ data: Span<u8>, from start: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= data.count; ensures result >= start && result <= data.count } {
+        var i: usize = start
+        while i < data.count && data[i] != '\r' && data[i] != '\n' limit data.count -% start +% 1 { i +%= 1 }
+        i
+    }
+
+    private static fun writeDataLines(to out: inout some TextOutputStream, _ data: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var pos: usize = 0
+        while true limit data.count +% 2 {
+            let end: usize = SSECodec.nextLineEnd(data, from: pos)
+            if !out.write(text: b"data: ") { return false }
+            if end > pos && !out.write(text: data[pos..end]) { return false }
+            if !TextStreamFmt.writeByte(to: &out, '\n') { return false }
+            if end >= data.count { break }
+            let crlf: bool = data[end] == '\r' && end +% 1 < data.count && data[end +% 1] == '\n'
+            pos = end +% (crlf ? 2 : 1)
         }
-        var p: usize = 0
-        if eventLen > 0 {
-            p = SSECodec.writeLiteral(&out, at: p, "event: ")
-            for i in 0..eventLen {
-                out[p + i] = eventName[i]
-            }
-            p += eventLen
-            out[p] = '\n'
-            p += 1
-        }
-        if idLen > 0 {
-            p = SSECodec.writeLiteral(&out, at: p, "id: ")
-            for i in 0..idLen {
-                out[p + i] = eventId[i]
-            }
-            p += idLen
-            out[p] = '\n'
-            p += 1
-        }
-        SSECodec.writeDataLines(&out, at: p, data, dataLen: dataLen)
+        TextStreamFmt.writeByte(to: &out, '\n')
+    }
+
+    /// Streams one WHATWG SSE event (`event:`, `id:`, optional `retry:`, multi-line `data:` + blank line)
+    /// into any `inout some TextOutputStream` (`TextSpanSink` 0-alloc stack or owned `String`).
+    /// Returns `false` without writing if `event` or `id` contains CR, LF, or NUL (blocks SSE stream injection).
+    pub static fun writeEvent(
+        to out: inout some TextOutputStream,
+        event: Span<u8>,
+        id: Span<u8>,
+        data: Span<u8>,
+        retryMs: u32
+    ) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if SSECodec.hasLineBreakOrNull(event) || SSECodec.hasLineBreakOrNull(id) { return false }
+        SSECodec.writeField(to: &out, prefix: b"event: ", value: event)
+            && SSECodec.writeField(to: &out, prefix: b"id: ", value: id)
+            && SSECodec.writeRetry(to: &out, retryMs: retryMs)
+            && SSECodec.writeDataLines(to: &out, data)
     }
 }
 
@@ -260,10 +218,14 @@ pub struct SeamDrainCoordinator {
     }
 }
 
-test "SSECodec prevents injection & splits multiline data; SupervisionTree & SeamDrainCoordinator enforce OTP/reload invariants" {
-    var out = Span<u8>(capacity: 512)
-    let w1: usize = SSECodec.encodeEvent(&out, "update", eventLen: 6, "42", idLen: 2, "line1\nline2", dataLen: 11)
-    let injRej: usize = SSECodec.encodeEvent(&out, "bad\nevent", eventLen: 9, "1", idLen: 1, "x", dataLen: 1)
+test "SSECodec streams events to TextSpanSink & String, blocks injection; SupervisionTree & SeamDrainCoordinator hold invariants" {
+    var out = Span<u8>(stack: 256)
+    var sink = TextSpanSink(buffer: out)
+    let ok1: bool = SSECodec.writeEvent(to: &sink, event: b"update", id: b"42", data: b"line1\nline2", retryMs: 0)
+    var sStr = String(capacity: 128)
+    let okStr: bool = SSECodec.writeEvent(to: &sStr, event: b"update", id: b"42", data: b"line1\nline2", retryMs: 0)
+    var badSink = TextSpanSink(buffer: out)
+    let injRej: bool = !SSECodec.writeEvent(to: &badSink, event: b"bad\nevent", id: b"1", data: b"x", retryMs: 0)
 
     var rfo = SupervisionTree(strategy: SupervisionStrategy.restForOne, childCount: 4, maxRestarts: 2, periodNs: 1000, nowNs: 0)
     let m1: u64 = rfo.restartMaskOnCrash(failedChild: 1, nowNs: 10)
@@ -279,28 +241,22 @@ test "SSECodec prevents injection & splits multiline data; SupervisionTree & Sea
     let gen2Done: bool = !drain.leaveRequest(generation: g2)
     let nextReloadOk: bool = drain.beginReload()
 
-    expect(w1 > 30)
-    expect(injRej == 0)
-    expect(m1 == 14)
-    expect(m2 == 12)
-    expect(m3 == 0)
-    expect(g1 == 1)
-    expect(reloaded)
-    expect(secondBlocked)
-    expect(g2 == 2)
-    expect(gen1ReadyToUnload)
-    expect(gen2Done)
-    expect(nextReloadOk)
+    expect(ok1 && okStr && sink.count == sStr.count && Substring(sink.written) == "event: update\nid: 42\ndata: line1\ndata: line2\n\n")
+    expect(injRej && badSink.count == 0)
+    expect(m1 == 14 && m2 == 12 && m3 == 0)
+    expect(g1 == 1 && reloaded && secondBlocked && g2 == 2 && gen1ReadyToUnload && gen2Done && nextReloadOk)
 }
 
 test "SSECodec rejects CR & NUL injection while SupervisionTree oneForOne isolates single child" {
-    var out = Span<u8>(stack: 256)
-    expect(SSECodec.encodeEvent(&out, "ok", eventLen: 2, "bad\rid", idLen: 6, "hi", dataLen: 2) == 0)
+    var out = Span<u8>(stack: 128)
+    var s1 = TextSpanSink(buffer: out)
+    expect(!SSECodec.writeEvent(to: &s1, event: b"ok", id: b"bad\rid", data: b"hi", retryMs: 0) && s1.count == 0)
     var nulName = Span<u8>(stack: 3)
     nulName[0] = 'a'
     nulName[1] = 0
     nulName[2] = 'b'
-    expect(SSECodec.encodeEvent(&out, nulName, eventLen: 3, "1", idLen: 1, "payload", dataLen: 7) == 0)
+    var s2 = TextSpanSink(buffer: out)
+    expect(!SSECodec.writeEvent(to: &s2, event: nulName, id: b"1", data: b"payload", retryMs: 1000) && s2.count == 0)
 
     var ofo = SupervisionTree(strategy: SupervisionStrategy.oneForOne, childCount: 4, maxRestarts: 2, periodNs: 1000, nowNs: 0)
     expect(ofo.restartMaskOnCrash(failedChild: 2, nowNs: 10) == 4)

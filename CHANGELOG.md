@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.78.0] — Wave 78: Zero-Alias Apple UI Finalization, Upgraded `ui_glass_showcase` & `kit_bridge`, `TextOutputStream` `std/bench/` Formatters & Wave 77 Gate #75 (`88ec21c2`)
+
+- **Zero-Alias Apple UI Finalization (`BSOTA-57` — `std/ui/controls/{components,controls,widgets}.al`):**
+  - Migrated `std/ui/controls/widgets.al` and `examples/{ui_command_studio,ui_declarative_app,ui_workspace_app,ui_mini_counter}.al` onto canonical Wave-77 Apple-native controls (`AppleButton`, `SegmentedControl`, `Slider`, `LabeledContent`).
+  - Deleted all 6 legacy UI delegators (`PrimaryButton`, `SecondaryButton`, `DestructiveButton`, `TabButton`, `SliderBar`, `KeyValueRow`) from `std/ui/controls/{components,controls}.al` (`0` remaining references repo-wide).
+- **Apple-Native `ui_glass_showcase.al` & `kit_bridge.al` Upgrade (`t_bsota53_glass_showcase` `2/2`, `std/ui/dsl/kit_bridge.al` `1/1`):**
+  - Wired Wave-77 `UIStyleEnv` & live `.system` appearance/accent into `std/ui/dsl/kit_bridge.al` and upgraded `examples/ui_glass_showcase.al` with `CraftKit` Metal primitives (`searchField`, `checkbox`, `slider`, `12`-fin `spinner`, `40×22` `togglePill`, TE `#FF6B1A` armed indicator), passing `--headless-smoke` (`6/6` modes, `a11y=0` violations, `totalCmds=1764`, `0` leaks).
+- **Zero-Alloc `TextOutputStream` `std/bench/` Modernization (`BSOTA-56` — `t_bsota56_bench_text_stream` `2/2`):**
+  - Replaced raw `(out: inout Span<u8>, pos: usize)` cursor-threading and temporary `String` allocations across `std/bench/{report,cli_format,process_watch,baseline,cli,cli_interleaved,cli_matrix,charts}.al` with zero-vtable `inout some TextOutputStream` streaming (`0`-alloc `TextSpanSink` & owned `String` bit-identical parity + JSON escaping, `0` leaks).
+- **Permanent Wave 77 Gate #75 (`75/75`) & `v0.77.0` Docs/CHANGELOG Sync:** Added `run_test_75` (`75/75` DevTools E2E) and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.77.0] — Wave 77: `BSOTA-57` Apple-Native `.system` `UITheme` & Unified Controls, `BSOTA-56` Scratch-Free Stdlib Modernization, Compiler Soundness Fixes & Gate #74 (`b97324c6`)
 
 - **`BSOTA-57` Apple-Native `.system` `UITheme` & Style Environment (`t_bsota57_apple_style_env` `3/3`):**

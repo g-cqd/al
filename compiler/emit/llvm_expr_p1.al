@@ -220,6 +220,21 @@ pub struct LlvmExprP1 {
         sym != 0xFFFF_FFFF && ((SemaTable.symbolFlags(syms, sym) & 0x40) == 0 || LlvmExprP1.isOpportunisticIdCall(src, tokens, ast, exprNode: exprNode, ctok: ctok))
     }
 
+    private static fun inferOverloadRetPrefix(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ bst: Span<u32>, rPfx: u64, ctok: u32, exprNode: u32, hasRecv: bool
+    ) -> u64 {
+        let argc = AstArena.nodeAux(ast, exprNode) as usize
+        let argOff = AstArena.nodeB(ast, exprNode) as usize
+        let allLblH: u32 = SemaTable.callArgLabelsHash16(src, tokens, ast, extra, argOffset: argOff, argc: argc)
+        let ovH: u64 = SemaTable.overloadQualHash(src, tokens, ownerPrefix: rPfx, nameToken: ctok, pCount: (argc +% (hasRecv ? 1 : 0)) as u32, allLblHash: allLblH)
+        let ovSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], ovH)
+        if ovSym == 0xFFFF_FFFF || SemaTable.symbolIsComputedAccessor(syms, ovSym) { return 0 }
+        let ts: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.overloadAliasTargetKey(ovH))
+        let effSym: u32 = ts != 0xFFFF_FFFF ? SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.symbolPackedWord(syms, ts)) : ovSym
+        effSym != 0xFFFF_FFFF ? SemaTable.symbolReturnOwnerHash(syms, effSym) : 0
+    }
+
     pub static fun inferCallOwnerPrefix(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>,
         exprNode: u32, depth: u32
@@ -230,35 +245,19 @@ pub struct LlvmExprP1 {
         if ck == AstKind.ident && LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: callee, nameToken: ctok) {
             let effTok: u32 = LlvmExprP1.resolveSelfType(src, tokens, bst, tok: ctok)
             let s0: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: effTok))
-            if s0 != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, s0) != 0x20 {
-                return SemaTable.symbolReturnOwnerHash(syms, s0)
-            }
+            if s0 != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, s0) != 0x20 { return SemaTable.symbolReturnOwnerHash(syms, s0) }
             return SemaTable.ownerPrefixHash(src, tokens, ownerToken: effTok)
         }
         let mwTok: u32 = LlvmArrayMw.arrayElemTokForCall(src, tokens, ast, syms, lvars, bst, callee: callee)
         if mwTok != 0xFFFF_FFFF { return SemaTable.ownerPrefixHash(src, tokens, ownerToken: mwTok) }
-        let rPfx: u64 = ck == AstKind.member
-        ? LlvmExprP1.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: AstArena.nodeA(ast, callee), depth: depth +% 1)
-        : 0
+        let isMember: bool = ck == AstKind.member
+        let recvN: u32 = isMember ? AstArena.nodeA(ast, callee) : 0
+        let hasRecv: bool = isMember && !LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: recvN, nameToken: AstArena.nodeToken(ast, recvN))
+        let rPfx: u64 = isMember ? LlvmExprP1.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: recvN, depth: depth +% 1) : 0
+        let ovRet: u64 = LlvmExprP1.inferOverloadRetPrefix(src, tokens, ast, extra, syms, bst, rPfx: rPfx, ctok: ctok, exprNode: exprNode, hasRecv: hasRecv)
+        if ovRet != 0 { return ovRet }
         let sym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHashFromPrefix(rPfx, src, tokens, nameToken: ctok))
-        if LlvmExprP1.isCallRetSymValid(src, tokens, ast, syms, sym: sym, exprNode: exprNode, ctok: ctok) {
-            return SemaTable.symbolReturnOwnerHash(syms, sym)
-        }
-        if rPfx != 0 {
-            let argc = AstArena.nodeAux(ast, exprNode) as usize
-            let argOff = AstArena.nodeB(ast, exprNode) as usize
-            let allLblH: u32 = SemaTable.callArgLabelsHash16(src, tokens, ast, extra, argOffset: argOff, argc: argc)
-            let ovH: u64 = SemaTable.overloadQualHash(src, tokens, ownerPrefix: rPfx, nameToken: ctok, pCount: (argc +% 1) as u32, allLblHash: allLblH)
-            let ovSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], ovH)
-            if ovSym != 0xFFFF_FFFF {
-                let ts: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.overloadAliasTargetKey(ovH))
-                let effSym: u32 = ts != 0xFFFF_FFFF ? SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.symbolPackedWord(syms, ts)) : ovSym
-                if effSym != 0xFFFF_FFFF {
-                    return SemaTable.symbolReturnOwnerHash(syms, effSym)
-                }
-            }
-        }
-        0
+        LlvmExprP1.isCallRetSymValid(src, tokens, ast, syms, sym: sym, exprNode: exprNode, ctok: ctok) ? SemaTable.symbolReturnOwnerHash(syms, sym) : 0
     }
 
     pub static fun inferMemberBasePrefix(

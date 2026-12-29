@@ -1,12 +1,11 @@
 /// `al.std.encoding.kdl` — Zero-allocation KDL (KDL Document Language v1/v2) node, argument,
-/// property, and nested child-block tokenizer/parser (`proven`, `no_alloc`, `no_recursion`),
-/// providing `AemiKDL` (`AemiHMMML`) parity.
+/// property, and nested child-block tokenizer/parser (`proven`, `no_alloc`, `no_recursion`).
 ///
 /// ```al
-/// let doc: Span<u8> = "server 8080\n"
+/// let doc: Span<u8> = b"server 8080\n"
 /// let n: KDLItem = KDLParser.nextItem(doc, from: 0, end: doc.count, inNodeLine: false)
 /// let a: KDLItem = KDLParser.nextItem(doc, from: n.nextOffset, end: doc.count, inNodeLine: true)
-/// expect(n.kind == KDLItemKind.node && a.kind == KDLItemKind.argument)
+/// expect(n.kind == KDLItemKind.node && n.keySpan(doc) == b"server" && a.valueSpan(doc) == b"8080")
 /// ```
 proven mod al.std.encoding.kdl
 
@@ -42,16 +41,22 @@ pub struct KDLItem: Sendable {
     pub let valueLength: usize
     /// Byte offset where scanning resumes for the next call.
     pub let nextOffset: usize
+
+    /// Zero-copy borrowed key/node-name bytes within `doc`.
+    @inline(always) pub fun keySpan(_ doc: Span<u8>) -> Span<u8>
+    spec { effects no_alloc, no_recursion; requires self.keyStart +% self.keyLength <= doc.count } {
+        doc[self.keyStart..(self.keyStart +% self.keyLength)]
+    }
+
+    /// Zero-copy borrowed argument/property-value bytes within `doc`.
+    @inline(always) pub fun valueSpan(_ doc: Span<u8>) -> Span<u8>
+    spec { effects no_alloc, no_recursion; requires self.valueStart +% self.valueLength <= doc.count } {
+        doc[self.valueStart..(self.valueStart +% self.valueLength)]
+    }
 }
 
 /// Zero-allocation KDL v1/v2 streaming parser (`proven`, `no_alloc`, `no_recursion`).
 pub struct KDLParser: Sendable {
-    /// Returns `true` for horizontal KDL whitespace (`SP`, `HTAB`).
-    private static fun isHSpace(_ b: u8) -> bool
-    spec { effects no_alloc, no_recursion } {
-        b == ' ' || b == '\t'
-    }
-
     /// Returns `true` when `b` terminates an unquoted KDL identifier or bare scalar.
     private static fun isBareStop(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } {
@@ -77,9 +82,7 @@ pub struct KDLParser: Sendable {
             } else if src[p] == '*' && p +% 1 < end && src[p +% 1] == '/' {
                 nest -%= 1
                 p +%= 2
-            } else {
-                p +%= 1
-            }
+            } else { p +%= 1 }
         }
         nest > 0 ? end +% 1 : p
     }
@@ -93,21 +96,15 @@ pub struct KDLParser: Sendable {
     } {
         if src[start +% 1] == '/' {
             var p: usize = start +% 2
-            while p < end && src[p] != '\n' invariant p >= start +% 2 && p <= end limit (end -% p) +% 1 {
-                p +%= 1
-            }
+            while p < end && src[p] != '\n' invariant p >= start +% 2 && p <= end limit (end -% p) +% 1 { p +%= 1 }
             return p
         }
         KDLParser.skipBlockComment(src, from: start, end: end)
     }
 
-    /// Returns `true` when `c` is ignorable whitespace given `skipNewlines`.
     private static fun isIgnorableSpace(_ c: u8, skipNewlines: bool) -> bool
     spec { effects no_alloc, no_recursion } {
-        if c == ' ' || c == '\t' {
-            return true
-        }
-        skipNewlines && (c == '\n' || c == '\r' || c == ';')
+        c == ' ' || c == '\t' || (skipNewlines && (c == '\n' || c == '\r' || c == ';'))
     }
 
     /// Skips horizontal spaces and `//`/`/*` comments; if `skipNewlines` is `true`, also skips `\r`, `\n`, and `;`.
@@ -124,13 +121,9 @@ pub struct KDLParser: Sendable {
                 p +%= 1
             } else if c == '/' && p +% 1 < end && (src[p +% 1] == '/' || src[p +% 1] == '*') {
                 let after: usize = KDLParser.skipComment(src, from: p, end: end)
-                if after > end {
-                    return end +% 1
-                }
+                guard after <= end else { return end +% 1 }
                 p = after
-            } else {
-                return p
-            }
+            } else { return p }
         }
         p
     }
@@ -146,28 +139,19 @@ pub struct KDLParser: Sendable {
         if src[start] == '"' {
             var p: usize = start +% 1
             while p < end invariant p > start && p <= end limit (end -% p) +% 1 {
-                if src[p] == '"' {
-                    return p +% 1
-                }
+                if src[p] == '"' { return p +% 1 }
                 if src[p] == '\\' {
-                    if p +% 1 >= end {
-                        return end +% 1
-                    }
+                    guard p +% 1 < end else { return end +% 1 }
                     p +%= 2
-                } else {
-                    p +%= 1
-                }
+                } else { p +%= 1 }
             }
             return end +% 1
         }
         var p: usize = start
-        while p < end && !KDLParser.isBareStop(src[p]) invariant p >= start && p <= end limit (end -% p) +% 1 {
-            p +%= 1
-        }
+        while p < end && !KDLParser.isBareStop(src[p]) invariant p >= start && p <= end limit (end -% p) +% 1 { p +%= 1 }
         p == start ? end +% 1 : p
     }
 
-    /// Constructs a `.invalid` item anchored at `pos`.
     private static fun failAt(_ pos: usize) -> KDLItem
     spec { effects no_alloc, no_recursion } {
         KDLItem(kind: KDLItemKind.invalid, keyStart: 0, keyLength: 0, valueStart: 0, valueLength: 0, nextOffset: pos)
@@ -175,38 +159,23 @@ pub struct KDLParser: Sendable {
 
     /// Parses a node-body item (`property` or `argument`) starting at atom `[p..atomEnd)`.
     private static fun parseNodeBodyItem(_ src: Span<u8>, at p: usize, atomEnd: usize, end: usize) -> KDLItem
-    spec {
-        effects no_alloc, no_recursion
-        requires p < atomEnd && atomEnd <= end && end <= src.count && end <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires p < atomEnd && atomEnd <= end && end <= src.count && end <= 1_000_000_000 } {
         if atomEnd < end && src[atomEnd] == '=' {
             let vStart: usize = atomEnd +% 1
-            if vStart >= end {
-                return KDLParser.failAt(vStart)
-            }
+            guard vStart < end else { return KDLParser.failAt(vStart) }
             let vEnd: usize = KDLParser.scanAtom(src, from: vStart, end: end)
-            if vEnd > end {
-                return KDLParser.failAt(vStart)
-            }
+            guard vEnd <= end else { return KDLParser.failAt(vStart) }
             return KDLItem(kind: KDLItemKind.property, keyStart: p, keyLength: atomEnd -% p, valueStart: vStart, valueLength: vEnd -% vStart, nextOffset: vEnd)
         }
         KDLItem(kind: KDLItemKind.argument, keyStart: 0, keyLength: 0, valueStart: p, valueLength: atomEnd -% p, nextOffset: atomEnd)
     }
 
-    /// Advances past any KDL line terminator (`\n`, `\r`, `;`) and following trivia when `inNodeLine` is true.
-    /// Returns `(newNodeLineBit << 32) | nextOffset` (or `end +% 1` on error).
     private static fun advanceToItem(_ src: Span<u8>, from offset: usize, end: usize, inNodeLine: bool) -> u64
-    spec {
-        effects no_alloc, no_recursion
-        requires offset <= end && end <= src.count && end <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires offset <= end && end <= src.count && end <= 1_000_000_000 } {
         let p0: usize = KDLParser.skipSpace(src, from: offset, end: end, skipNewlines: !inNodeLine)
-        if p0 > end {
-            return (end +% 1) as u64
-        }
+        guard p0 <= end else { return (end +% 1) as u64 }
         if p0 < end && inNodeLine && (src[p0] == '\n' || src[p0] == '\r' || src[p0] == ';') {
-            let p1: usize = KDLParser.skipSpace(src, from: p0 +% 1, end: end, skipNewlines: true)
-            return p1 as u64
+            return KDLParser.skipSpace(src, from: p0 +% 1, end: end, skipNewlines: true) as u64
         }
         ((inNodeLine ? 1 : 0) << 32) | (p0 as u64)
     }
@@ -215,28 +184,19 @@ pub struct KDLParser: Sendable {
     /// Set `inNodeLine: false` before reading a new node name, and `true` while reading that node's
     /// arguments, `key=value` properties, or child block `{`.
     pub static fun nextItem(_ src: Span<u8>, from offset: usize, end: usize, inNodeLine: bool) -> KDLItem
-    spec {
-        effects no_alloc, no_recursion
-        requires offset <= end && end <= src.count && end <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires offset <= end && end <= src.count && end <= 1_000_000_000 } {
         let adv: u64 = KDLParser.advanceToItem(src, from: offset, end: end, inNodeLine: inNodeLine)
         let p = (adv & 0xFFFF_FFFF) as usize
         let nodeLine: bool = (adv >> 32) != 0
-        if p > end {
-            return KDLParser.failAt(offset)
-        }
-        if p >= end {
-            return KDLItem(kind: KDLItemKind.eof, keyStart: 0, keyLength: 0, valueStart: 0, valueLength: 0, nextOffset: end)
-        }
+        guard p <= end else { return KDLParser.failAt(offset) }
+        guard p < end else { return KDLItem(kind: KDLItemKind.eof, keyStart: 0, keyLength: 0, valueStart: 0, valueLength: 0, nextOffset: end) }
         let c: u8 = src[p]
         if c == '{' || c == '}' {
             let kind: u8 = c == '{' ? KDLItemKind.openChildren : KDLItemKind.closeChildren
             return KDLItem(kind: kind, keyStart: p, keyLength: 1, valueStart: 0, valueLength: 0, nextOffset: p +% 1)
         }
         let atomEnd: usize = KDLParser.scanAtom(src, from: p, end: end)
-        if atomEnd > end {
-            return KDLParser.failAt(p)
-        }
+        guard atomEnd <= end else { return KDLParser.failAt(p) }
         if !nodeLine {
             return KDLItem(kind: KDLItemKind.node, keyStart: p, keyLength: atomEnd -% p, valueStart: 0, valueLength: 0, nextOffset: atomEnd)
         }
@@ -256,11 +216,10 @@ suite "al.std.encoding.kdl — Zero-Alloc KDL Document Parser" {
         let p2: KDLItem = KDLParser.nextItem(doc, from: a2.nextOffset, end: doc.count, inNodeLine: true)
         let cb: KDLItem = KDLParser.nextItem(doc, from: p2.nextOffset, end: doc.count, inNodeLine: false)
         let eof: KDLItem = KDLParser.nextItem(doc, from: cb.nextOffset, end: doc.count, inNodeLine: false)
-        expect(n1.kind == KDLItemKind.node && n1.keyLength == 7)
-        expect(a1.kind == KDLItemKind.argument && a1.valueLength == 4)
-        expect(p1.kind == KDLItemKind.property && p1.keyLength == 7 && p1.valueLength == 5)
-        expect(ob.kind == KDLItemKind.openChildren && n2.kind == KDLItemKind.node && n2.keyLength == 3)
-        expect(a2.kind == KDLItemKind.argument && p2.kind == KDLItemKind.property && p2.keyLength == 4)
+        expect(n1.kind == KDLItemKind.node && n1.keySpan(doc) == b"package" && a1.valueSpan(doc) == b"\"al\"")
+        expect(p1.kind == KDLItemKind.property && p1.keySpan(doc) == b"version" && p1.valueSpan(doc) == b"\"1.0\"")
+        expect(ob.kind == KDLItemKind.openChildren && n2.kind == KDLItemKind.node && n2.keySpan(doc) == b"dep")
+        expect(a2.valueSpan(doc) == b"\"std\"" && p2.kind == KDLItemKind.property && p2.keySpan(doc) == b"pure" && p2.valueSpan(doc) == b"true")
         expect(cb.kind == KDLItemKind.closeChildren && eof.kind == KDLItemKind.eof)
     }
 

@@ -24,6 +24,11 @@ use compiler.sema.symbols
 use compiler.verify.target_facts
 /// Typed AST-to-`LlvmBuilder` expression lowering helpers.
 pub struct LlvmExprP2 {
+    private static fun chainedSymArityMatches(_ syms: Span<u64>, isym: u32, expTot: u32) -> bool {
+        let pCnt: u32 = SemaTable.symbolParameterCount(syms, isym)
+        expTot <= pCnt && (expTot +% SemaTable.symbolDefaultParameterCount(syms, isym)) >= pCnt
+    }
+
     /// Resolves the owner type token of a chained receiver call expression (`depth <= 8`).
     pub static fun resolveChainedCallOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>,
@@ -34,23 +39,17 @@ pub struct LlvmExprP2 {
         let itok: u32 = AstArena.nodeToken(ast, inner)
         if ik == AstKind.ident && LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: inner, nameToken: itok) {
             let s0: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: itok))
-            if s0 != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, s0) != 0x20 {
-                return 0xFFFF_FFFF
-            }
-            return LlvmExprP1.resolveSelfType(src, tokens, bst, tok: itok)
+            return (s0 != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, s0) != 0x20) ? 0xFFFF_FFFF : LlvmExprP1.resolveSelfType(src, tokens, bst, tok: itok)
         }
-        if ik != AstKind.member || depth >= 8 {
-            return 0xFFFF_FFFF
-        }
+        if ik != AstKind.member || depth >= 8 { return 0xFFFF_FFFF }
         let innerO: u32 = LlvmExprP2.resolveCallOwnerDepth(src, tokens, ast, syms, lvars, bst, callee: inner, depth: depth +% 1)
-        if innerO == 0xFFFF_FFFF {
-            return 0xFFFF_FFFF
-        }
+        if innerO == 0xFFFF_FFFF { return 0xFFFF_FFFF }
         let isym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: innerO, nameToken: itok))
-        if isym != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, isym) & 0x40) != 0 {
-            return 0xFFFF_FFFF
-        }
-        isym != 0xFFFF_FFFF ? LlvmExprP2.matchChainedRetOwner(src, tokens, syms, bst, isym: isym, innerO: innerO) : 0xFFFF_FFFF
+        if isym == 0xFFFF_FFFF || (SemaTable.symbolFlags(syms, isym) & 0x40) != 0 { return 0xFFFF_FFFF }
+        let irN: u32 = AstArena.nodeA(ast, inner)
+        let expTot: u32 = AstArena.nodeAux(ast, recvN) +% (LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: irN, nameToken: AstArena.nodeToken(ast, irN)) ? 0 : 1)
+        LlvmExprP2.chainedSymArityMatches(syms, isym: isym, expTot: expTot)
+            ? LlvmExprP2.matchChainedRetOwner(src, tokens, syms, bst, isym: isym, innerO: innerO) : 0xFFFF_FFFF
     }
     /// Resolves the owner token of a member callee expression with bounded recursion depth.
     pub static fun resolveCallOwnerDepth(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, callee: u32, depth: u32) -> u32 {
@@ -251,31 +250,36 @@ pub struct LlvmExprP2 {
         let ti = k == AstKind.ident ? (AstArena.nodeToken(ast, node) as usize) : tokens.count
         ti < tokens.count && AstArena.tokenMatches(src, tokens[ti], b"nil")
     }
-    /// Lowers `opt == nil` and `opt != nil` comparisons via word-0 tag inspection.
+    private static fun structOptWordLimit(_ syms: Span<u64>, symCount: u32, pref: u64) -> usize {
+        if pref == 0 || symCount == 0 { return 1 }
+        let s0: u32 = SemaTable.lookup(syms, symbolCount: symCount, (pref *% 0xCE96_5057_AFF6_957B) ^ 0x2E)
+        if s0 == 0xFFFF_FFFF || SemaTable.symbolFlags(syms, s0) != 0x20 || ((s0 as usize) *% 10 +% 5) >= syms.count { return 1 }
+        let wc: u64 = syms[(s0 as usize) *% 10 +% 5]
+        wc > 1 ? (wc < 3 ? (wc as usize) : 3) : 1
+    }
+    /// Lowers `opt == nil` and `opt != nil` comparisons (word-0 tag for scalar `T?`, OR of real `1..3` words for `Struct?`/`String?`).
     pub static fun lowerOptionalNilCmp(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
-        op: u32, lhsNode: u32, rhsNode: u32, l: LlvmVal, r: LlvmVal,
-        ir: inout Span<u64>, bst: inout Span<u32>
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
+        node: u32, l: LlvmVal, r: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
-        if op != 48 && op != 49 {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
-        }
+        let op: u32 = AstArena.nodeAux(ast, node)
+        if op != 48 && op != 49 { return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
+        let lhsNode: u32 = AstArena.nodeA(ast, node)
+        let rhsNode: u32 = AstArena.nodeB(ast, node)
         let lNil: bool = LlvmExprP2.isNilIdentNode(src, tokens, ast, node: lhsNode)
         let rNil: bool = LlvmExprP2.isNilIdentNode(src, tokens, ast, node: rhsNode)
-        if !lNil && !rNil {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
-        }
+        if !lNil && !rNil { return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
         let optSide: LlvmVal = lNil ? r : l
         let optNode: u32 = lNil ? rhsNode : lhsNode
-        if op == 49 && bst.count >= 229 {
-            bst[225] = optNode
+        if op == 49 && bst.count >= 229 { bst[225] = optNode
             bst[226] = optSide.reg
             bst[227] = optSide.ty.id
-            bst[228] = 1
-        }
-        let w0: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optSide, fieldIndex: 0, fieldType: LlvmTy.i64)
-        let cmpOp: LlvmOp = op == 48 ? LlvmOp.icmpEquals : LlvmOp.icmpNotEquals
-        LlvmBuilder.icmp(&ir, &bst, cmpOp, w0, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0))
+            bst[228] = 1 }
+        let pref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: optNode, depth: 0)
+        let wLim: usize = LlvmExprP2.structOptWordLimit(syms, symCount: bst[25], pref: pref)
+        var acc: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optSide, fieldIndex: 0, fieldType: LlvmTy.i64)
+        for k in 1..wLim { acc = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr, acc, LlvmObjOps.objectGet(&ir, &bst, optSide, fieldIndex: k as u32, fieldType: LlvmTy.i64)) }
+        LlvmBuilder.icmp(&ir, &bst, op == 48 ? LlvmOp.icmpEquals : LlvmOp.icmpNotEquals, acc, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0))
     }
     /// Lowers aggregate binary expressions, checking optional `nil` comparisons before struct operators.
     pub static fun lowerAggregateBinary(
@@ -283,9 +287,7 @@ pub struct LlvmExprP2 {
         _ lvars: Span<u64>, node: u32, l: LlvmVal, r: LlvmVal,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        let nilCmp: LlvmVal = LlvmExprP2.lowerOptionalNilCmp(
-            src, tokens, ast, op: AstArena.nodeAux(ast, node), lhsNode: AstArena.nodeA(ast, node), rhsNode: AstArena.nodeB(ast, node), l: l, r: r, &ir, &bst
-        )
+        let nilCmp: LlvmVal = LlvmExprP2.lowerOptionalNilCmp(src, tokens, ast, extra, syms, lvars, node: node, l: l, r: r, &ir, &bst)
         if nilCmp.ty.id != 0 {
             return nilCmp
         }

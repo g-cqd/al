@@ -7,6 +7,7 @@ proven mod compiler.tests.t_bsota57_apple_style_env
 use al.std.graphics.render.apca
 use al.std.math.geometry
 use al.std.ui.a11y.a11y_tree
+use al.std.ui.a11y.audit
 use al.std.ui.core.arena
 use al.std.ui.core.theme
 use al.std.ui.dsl.environment
@@ -57,16 +58,21 @@ suite "BSOTA-57 W77-A: Apple-Native UITheme, ControlSize, UIStyleEnv & Loom .bus
         let accents: Span<u32> = [0x007A_FFFF, 0xFF6B_1AFF, 0xFFD6_0AFF, 0xAF52_DEFF, 0xFF2D_55FF, 0x8E8E_93FF, 0x34C7_59FF, 0x0010_40FF]
         for i in 0..accents.count {
             let a: u32 = accents[i]
-            expect(accentMeetsSpec(stdDark.withAccent(a), minWcag: 4.5))
-            expect(accentMeetsSpec(stdLight.withAccent(a), minWcag: 4.5))
-            expect(accentMeetsSpec(hcDark.withAccent(a), minWcag: 7.75))
-            expect(accentMeetsSpec(hcLight.withAccent(a), minWcag: 7.75))
+            let dT: UITheme = stdDark.withAccent(a)
+            let lT: UITheme = stdLight.withAccent(a)
+            let hdT: UITheme = hcDark.withAccent(a)
+            let hlT: UITheme = hcLight.withAccent(a)
+            expect(accentMeetsSpec(dT, minWcag: 4.5) && A11yAuditor.auditTheme(dT, increaseContrast: false, differentiateWithoutColor: false).passed)
+            expect(accentMeetsSpec(lT, minWcag: 4.5) && A11yAuditor.auditTheme(lT, increaseContrast: false, differentiateWithoutColor: false).passed)
+            expect(accentMeetsSpec(hdT, minWcag: 7.75) && A11yAuditor.auditTheme(hdT, increaseContrast: true, differentiateWithoutColor: true).passed)
+            expect(accentMeetsSpec(hlT, minWcag: 7.75) && A11yAuditor.auditTheme(hlT, increaseContrast: true, differentiateWithoutColor: true).passed)
         }
 
-        // Live .system resolution follows host macOS appearance + controlAccentColor with WCAG+APCA guarantee
+        // Live .system resolution follows host macOS appearance + controlAccentColor with WCAG+APCA + A11Y-003 guarantee
         let sysTheme: UITheme = UITheme.system(materialKind: ThemeMaterialKind.glass, highContrast: false)
         let sysMode: UITheme = UITheme.forMode(ThemeMode.system)
-        expect(accentMeetsSpec(sysTheme, minWcag: 4.5) && accentMeetsSpec(sysMode, minWcag: 4.5))
+        expect(accentMeetsSpec(sysTheme, minWcag: 4.5) && A11yAuditor.auditTheme(sysTheme, increaseContrast: false, differentiateWithoutColor: false).passed)
+        expect(accentMeetsSpec(sysMode, minWcag: 4.5) && A11yAuditor.auditTheme(sysMode, increaseContrast: false, differentiateWithoutColor: false).passed)
         expect(UIEnvironment.desktopSystem().themeModePreference == ThemeMode.system)
     }
 

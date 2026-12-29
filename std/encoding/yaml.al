@@ -1,14 +1,13 @@
-/// Indentation-aware YAML / HMMML line & mapping scanner (port of `AemiSerialization` YAML / `AemiHMMML` core framing).
-/// Proven, zero-heap scanner handling indentation depth, `- ` sequence items, `key: value` mappings, and `#` comments.
+/// Indentation-aware YAML / HMMML line & mapping scanner (`proven`, zero heap).
+/// Handles indentation depth, `---`/`...` markers, `- ` sequence items, `key: value` mappings, and `#` comments.
 ///
 /// ```al
 /// var out = Span<u8>(stack: 32)
 /// let n: usize = YAML.writeMapping(&out, at: 0, depth: 0, "host", "localhost")
-/// expect(n == 16 && out[0] == 'h' && out[4] == ':')
+/// expect(n == 16 && out[0..n] == b"host: localhost\n")
 /// ```
 proven mod al.std.encoding.yaml
 
-use al.std.core.bytes
 use al.std.encoding.json.builder
 
 /// Classification of one non-empty YAML / HMMML line.
@@ -43,6 +42,18 @@ pub struct YAMLEntry: Sendable {
     pub let valueEnd: usize
     /// Offset of the next line.
     pub let nextOffset: usize
+
+    /// Zero-copy borrowed key bytes within `doc`.
+    @inline(always) pub fun keySpan(_ doc: Span<u8>) -> Span<u8>
+    spec { effects no_alloc, no_recursion; requires self.keyStart <= self.keyEnd && self.keyEnd <= doc.count } {
+        doc[self.keyStart..self.keyEnd]
+    }
+
+    /// Zero-copy borrowed value bytes within `doc`.
+    @inline(always) pub fun valueSpan(_ doc: Span<u8>) -> Span<u8>
+    spec { effects no_alloc, no_recursion; requires self.valueStart <= self.valueEnd && self.valueEnd <= doc.count } {
+        doc[self.valueStart..self.valueEnd]
+    }
 }
 
 /// YAML / HMMML streaming scanner and emitter (`proven`, zero heap).
@@ -59,9 +70,7 @@ pub struct YAML: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        while p < limit && buf[p] != '\n' invariant p >= start && p <= limit limit limit - p + 1 {
-            p += 1
-        }
+        while p < limit && buf[p] != '\n' invariant p >= start && p <= limit limit limit - p + 1 { p += 1 }
         p
     }
 
@@ -78,19 +87,19 @@ pub struct YAML: Sendable {
         e
     }
 
-    private static fun stepQuote(_ buf: Span<u8>, p: usize, limit: usize, inQ: inout Span<u8>) -> usize
+    private static fun stepQuote(_ buf: Span<u8>, p: usize, limit: usize, inQ: inout u8) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires p < limit && limit <= buf.count && inQ.count >= 1
+        requires p < limit && limit <= buf.count
         ensures result > p && result <= limit
     } {
         let c: u8 = buf[p]
-        if inQ[0] == 0 {
-            if c == '"' || c == '\'' { inQ[0] = c }
+        if inQ == 0 {
+            if c == '"' || c == '\'' { inQ = c }
             return p + 1
         }
-        if inQ[0] == '"' && c == '\\' && p + 1 < limit { return p + 2 }
-        if c == inQ[0] { inQ[0] = 0 }
+        if inQ == '"' && c == '\\' && p + 1 < limit { return p + 2 }
+        if c == inQ { inQ = 0 }
         p + 1
     }
 
@@ -101,9 +110,9 @@ pub struct YAML: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        var inQ = Span<u8>(stack: 1)
+        var inQ: u8 = 0
         while p < limit invariant p >= start && p <= limit limit limit - p + 1 {
-            if inQ[0] == 0 && buf[p] == '#' && (p == start || buf[p - 1] == ' ' || buf[p - 1] == '\t') {
+            if inQ == 0 && buf[p] == '#' && (p == start || buf[p - 1] == ' ' || buf[p - 1] == '\t') {
                 return YAML.trimRight(buf, start: start, end: p)
             }
             p = YAML.stepQuote(buf, p: p, limit: limit, &inQ)
@@ -118,9 +127,9 @@ pub struct YAML: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        var inQ = Span<u8>(stack: 1)
+        var inQ: u8 = 0
         while p < limit invariant p >= start && p <= limit limit limit - p + 1 {
-            if inQ[0] == 0 && buf[p] == ':' && (p + 1 == limit || buf[p + 1] == ' ' || buf[p + 1] == '\t') {
+            if inQ == 0 && buf[p] == ':' && (p + 1 == limit || buf[p + 1] == ' ' || buf[p + 1] == '\t') {
                 return p
             }
             p = YAML.stepQuote(buf, p: p, limit: limit, &inQ)
@@ -147,20 +156,18 @@ pub struct YAML: Sendable {
         requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
     } {
         var p: usize = start
-        var inQ = Span<u8>(stack: 1)
+        var inQ: u8 = 0
         while p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             let c: u8 = buf[p]
-            if (c < 32 && c != '\t' && c != '\r') || (inQ[0] == '"' && c == '\\' && p + 1 >= limit) {
-                return true
-            }
+            if (c < 32 && c != '\t' && c != '\r') || (inQ == '"' && c == '\\' && p + 1 >= limit) { return true }
             p = YAML.stepQuote(buf, p: p, limit: limit, &inQ)
         }
-        inQ[0] != 0
+        inQ != 0
     }
 
     private static fun isSafeYamlKey(_ key: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion } {
-        if key.count == 0 { return false }
+        guard key.count > 0 else { return false }
         for i in 0..key.count {
             let c: u8 = key[i]
             let ok: bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.'
@@ -171,10 +178,16 @@ pub struct YAML: Sendable {
 
     private static fun hasLineBreakOrControl(_ value: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion } {
-        for i in 0..value.count {
-            if value[i] < 32 && value[i] != '\t' { return true }
-        }
+        for i in 0..value.count { if value[i] < 32 && value[i] != '\t' { return true } }
         false
+    }
+
+    private static fun isDocMarker(_ slice: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        switch slice {
+            case b"---", b"..." { true }
+            default { false }
+        }
     }
 
     private static fun classifyLine(_ buf: Span<u8>, start: usize, end: usize, indent: usize, nextLine: usize) -> YAMLEntry
@@ -185,10 +198,8 @@ pub struct YAML: Sendable {
         if YAML.hasUnclosedQuoteOrControl(buf, from: start, end: end) {
             return YAML.emptyEntry(YAMLLineKind.invalid, indent: indent, next: nextLine)
         }
-        if indent == 0 && end - start == 3 {
-            if Bytes.equals(buf, at: start, len: 3, "---") || Bytes.equals(buf, at: start, len: 3, "...") {
-                return YAML.emptyEntry(YAMLLineKind.documentMarker, indent: 0, next: nextLine)
-            }
+        if indent == 0 && end - start == 3 && YAML.isDocMarker(buf[start..end]) {
+            return YAML.emptyEntry(YAMLLineKind.documentMarker, indent: 0, next: nextLine)
         }
         if buf[start] == '-' && (start + 1 == end || buf[start + 1] == ' ') {
             let vs: usize = YAML.skipSpaces(buf, from: start + 1, end: end, allowTab: false)
@@ -215,16 +226,12 @@ pub struct YAML: Sendable {
             let eol: usize = YAML.lineEnd(buf, from: p, end: limit)
             let nextLine: usize = eol < limit ? (eol + 1) : limit
             var s: usize = p
-            while s < eol && buf[s] == ' ' invariant s >= p && s <= eol limit eol - s + 1 {
-                s += 1
-            }
+            while s < eol && buf[s] == ' ' invariant s >= p && s <= eol limit eol - s + 1 { s += 1 }
             if s < eol && buf[s] == '\t' {
                 return YAML.emptyEntry(YAMLLineKind.invalid, indent: s - p, next: nextLine)
             }
             let e: usize = YAML.stripComment(buf, from: s, end: eol)
-            if s < e {
-                return YAML.classifyLine(buf, start: s, end: e, indent: s - p, nextLine: nextLine)
-            }
+            if s < e { return YAML.classifyLine(buf, start: s, end: e, indent: s - p, nextLine: nextLine) }
             p = nextLine
         }
         YAML.emptyEntry(YAMLLineKind.eof, indent: 0, next: limit)
@@ -238,12 +245,10 @@ pub struct YAML: Sendable {
         requires key.count <= 1_000_000_000 && value.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if !YAML.isSafeYamlKey(key) || YAML.hasLineBreakOrControl(value) {
-            return out.count + 1
-        }
+        guard YAML.isSafeYamlKey(key), !YAML.hasLineBreakOrControl(value) else { return out.count + 1 }
         var o: usize = JSONBuilder.indent(&out, at: cursor, depth: depth)
         o = JSONBuilder.raw(&out, at: o, key)
-        o = JSONBuilder.raw(&out, at: o, ": ")
+        o = JSONBuilder.raw(&out, at: o, b": ")
         o = JSONBuilder.raw(&out, at: o, value)
         JSONBuilder.byte(&out, at: o, '\n')
     }
@@ -256,44 +261,33 @@ test "YAML parses document markers, indented mappings, sequence items, comments 
           port: 8080 # web
           hosts:
             - 127.0.0.1
+        ...
         """
     let e1: YAMLEntry = YAML.nextEntry(doc, from: 0, end: doc.count)
     let e2: YAMLEntry = YAML.nextEntry(doc, from: e1.nextOffset, end: doc.count)
     let e3: YAMLEntry = YAML.nextEntry(doc, from: e2.nextOffset, end: doc.count)
     let e4: YAMLEntry = YAML.nextEntry(doc, from: e3.nextOffset, end: doc.count)
     let e5: YAMLEntry = YAML.nextEntry(doc, from: e4.nextOffset, end: doc.count)
+    let e6: YAMLEntry = YAML.nextEntry(doc, from: e5.nextOffset, end: doc.count)
     let tabBad: Span<u8> = "\tkey: 1\n"
     let bad: YAMLEntry = YAML.nextEntry(tabBad, from: 0, end: tabBad.count)
     var out = Span<u8>(stack: 64)
-    let w: usize = YAML.writeMapping(&out, at: 0, depth: 1, "port", "8080")
-    expect(e1.kind == YAMLLineKind.documentMarker)
-    expect(e2.kind == YAMLLineKind.mapping)
-    expect(e2.indent == 0)
-    expect(e2.valueStart == e2.valueEnd)
-    expect(e3.kind == YAMLLineKind.mapping)
-    expect(e3.indent == 2)
-    expect(Bytes.equals(doc, at: e3.valueStart, len: e3.valueEnd - e3.valueStart, "8080"))
-    expect(e5.kind == YAMLLineKind.sequenceItem)
-    expect(e5.indent == 4)
-    expect(Bytes.equals(doc, at: e5.valueStart, len: e5.valueEnd - e5.valueStart, "127.0.0.1"))
-    expect(bad.kind == YAMLLineKind.invalid)
-    expect(w == 13)
-    expect(Bytes.equals(out, at: 0, len: w, "  port: 8080\n"))
+    let w: usize = YAML.writeMapping(&out, at: 0, depth: 1, b"port", b"8080")
+    expect(e1.kind == YAMLLineKind.documentMarker && e6.kind == YAMLLineKind.documentMarker)
+    expect(e2.kind == YAMLLineKind.mapping && e2.indent == 0 && e2.valueStart == e2.valueEnd)
+    expect(e3.kind == YAMLLineKind.mapping && e3.indent == 2 && e3.valueSpan(doc) == b"8080")
+    expect(e5.kind == YAMLLineKind.sequenceItem && e5.indent == 4 && e5.valueSpan(doc) == b"127.0.0.1")
+    expect(bad.kind == YAMLLineKind.invalid && w == 13 && out[0..w] == b"  port: 8080\n")
 }
 
 test "YAML handles comment-only EOF cleanly & writeMapping fails closed on tiny buffer" {
     let onlyComments: Span<u8> = "# header\n   # indented\n\n"
-    let eof: YAMLEntry = YAML.nextEntry(onlyComments, from: 0, end: onlyComments.count)
-    expect(eof.kind == YAMLLineKind.eof)
-
+    expect(YAML.nextEntry(onlyComments, from: 0, end: onlyComments.count).kind == YAMLLineKind.eof)
     var tiny = Span<u8>(stack: 4)
-    let w: usize = YAML.writeMapping(&tiny, at: 0, depth: 1, "host", "localhost")
-    expect(w > tiny.count)
-
+    expect(YAML.writeMapping(&tiny, at: 0, depth: 1, b"host", b"localhost") > tiny.count)
     let unclosed: Span<u8> = "key: \"unterminated\n"
     expect(YAML.nextEntry(unclosed, from: 0, end: unclosed.count).kind == YAMLLineKind.invalid)
-
     var out = Span<u8>(stack: 64)
-    expect(YAML.writeMapping(&out, at: 0, depth: 0, "k", "v\nevil: true") > out.count)
-    expect(YAML.writeMapping(&out, at: 0, depth: 0, "bad:key", "v") > out.count)
+    expect(YAML.writeMapping(&out, at: 0, depth: 0, b"k", b"v\nevil: true") > out.count)
+    expect(YAML.writeMapping(&out, at: 0, depth: 0, b"bad:key", b"v") > out.count)
 }

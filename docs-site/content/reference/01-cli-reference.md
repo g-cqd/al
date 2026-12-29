@@ -46,7 +46,7 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 | `al hooks` | `al hooks install [--dry-run] [--git-dir .git]` | Idempotently installs an executable (`0755`) local git `pre-commit` hook running `al lint` + `al test --affected --since HEAD` |
 | `al dev` | `al dev [--hot [--once] \| --freeze \| --keep-seams] [-o <lib>] <file.al>` | Fast single-pass TPDE runner and first-class **`seam mod` live hot-reload** (`--hot` watching edits with `@seamState` schema hashing & `@migrate(V1 -> V2)` transforms, `--freeze` 0-cycle release direct-call collapse, and `--keep-seams` opt-in signed production DSU) |
 | `al ctl` | `al ctl swap <manifest\|socket> <patch.dylib> --sig <bundle.alcert> [--pubkey <key32>] [--entry <sym>]` | Production Dynamic Software Updating (DSU) control plane: verifies Ed25519 `.alcert` bundle signatures (`AlCertBundle`) and `TpdeSeam` behavioral subtyping fail-closed before atomically hot-swapping `--keep-seams` patches |
-| `al bench` | `al bench <file.al>` | Runs `al` microbenchmarks |
+| `al bench` | `al bench <file.al>` | Runs `al` microbenchmarks (using zero-vtable `inout some TextOutputStream` formatting across `std/bench/` with `0`-alloc `TextSpanSink` and owned `String` parity) |
 | `al bench-suite` | `al bench-suite` | Runs the built-in compiler and stdlib benchmark suite |
 | `al lsp` | `al lsp` | Starts the built-in **LSP 2.0** (3.17 stdio) server with exact UTF-16 code-unit positions (including non-BMP emoji), `DiagBag` multi-diagnostics, quick-fix code actions, and span-free `H_iface`/`H_body` early-cutoff caching |
 

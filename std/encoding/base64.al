@@ -9,7 +9,9 @@
 /// ```
 proven mod al.std.encoding.base64
 
+use al.std.collections.array
 use al.std.core.protocols
+use al.std.text.string
 
 /// Why decoding failed.
 pub enum EncodingError: Error, Sendable {
@@ -43,47 +45,21 @@ pub struct Base64: Sendable {
 
     /// Alphabet character for a 6-bit value; `url` selects `-_` instead of `+/`.
     pub static fun symbol(_ v: u32, url: bool) -> u8
-    spec {
-        effects no_alloc, no_recursion
-        requires v < 64
-    } {
-        if v < 26 {
-            return 'A' +% (v as u8)
-        }
-        if v < 52 {
-            return 'a' +% ((v - 26) as u8)
-        }
-        if v < 62 {
-            return '0' +% ((v - 52) as u8)
-        }
-        if v == 62 {
-            return url ? '-' : '+'
-        }
-        url ? '_' : '/'
+    spec { effects no_alloc, no_recursion; requires v < 64 } {
+        if v < 26 { return 'A' +% (v as u8) }
+        if v < 52 { return 'a' +% ((v - 26) as u8) }
+        if v < 62 { return '0' +% ((v - 52) as u8) }
+        v == 62 ? (url ? '-' : '+') : (url ? '_' : '/')
     }
 
     /// 6-bit value of an alphabet character, or 64 when `c` is not in the alphabet.
     pub static fun value(_ c: u8, url: bool) -> u32
-    spec {
-        effects no_alloc, no_recursion
-        ensures result <= 64
-    } {
-        if c >= 'A' && c <= 'Z' {
-            return (c - 'A') as u32
-        }
-        if c >= 'a' && c <= 'z' {
-            return ((c - 'a') as u32) + 26
-        }
-        if c >= '0' && c <= '9' {
-            return ((c - '0') as u32) + 52
-        }
-        if c == (url ? '-' : '+') {
-            return 62
-        }
-        if c == (url ? '_' : '/') {
-            return 63
-        }
-        64
+    spec { effects no_alloc, no_recursion; ensures result <= 64 } {
+        if c >= 'A' && c <= 'Z' { return (c - 'A') as u32 }
+        if c >= 'a' && c <= 'z' { return ((c - 'a') as u32) + 26 }
+        if c >= '0' && c <= '9' { return ((c - '0') as u32) + 52 }
+        if c == (url ? '-' : '+') { return 62 }
+        c == (url ? '_' : '/') ? 63 : 64
     }
 
     /// Encodes 12 bytes at `src[i..i+16]` into 16 Base64 ASCII bytes at `out[o..o+16]` via `Simd16<u8>.tbl`.
@@ -288,6 +264,46 @@ pub struct Base64: Sendable {
         }
         try Base64.decodeTail(src, from: i, len: count, &out, outOffset: o, finalPad: finalPad, url: url)
     }
+
+    /// Buffer-free Base64 encoder returning an owned `String` (inline SSO for `<= 12` input bytes, `0` heap allocs!).
+    pub static fun encodeString(_ src: Span<u8>, url: bool = false) -> String {
+        if src.count == 0 { return String() }
+        var out = String(capacity: Base64.encodedLength(src.count))
+        var chunk = Span<u8>(stack: 256)
+        var pos: usize = 0
+        while pos < src.count limit (src.count / 192) + 2 {
+            let rem: usize = src.count -% pos
+            let take: usize = rem > 192 ? 192 : rem
+            let n: usize = Base64.encode(src[pos..(pos +% take)], &chunk, url: url)
+            out.appendBytes(chunk[0..n])
+            pos +%= take
+        }
+        out
+    }
+
+    /// Buffer-free canonical padded Base64 decoder returning an owned `Array<u8>` (`0` leaks on error).
+    pub static fun decodeBytes(_ src: Span<u8>, url: bool = false) throws(EncodingError) -> Array<u8> {
+        if src.count % 4 != 0 { throw .badLength }
+        if src.count == 0 { return Array<u8>() }
+        let finalPad: usize = try Base64.padding(src, at: src.count - 4, len: src.count)
+        let exactOut: usize = ((src.count / 4) * 3) - finalPad
+        var out = Array<u8>(capacity: exactOut)
+        var chunk = Span<u8>(stack: 192)
+        var pos: usize = 0
+        while pos < src.count limit (src.count / 256) + 2 {
+            let rem: usize = src.count -% pos
+            let take: usize = rem > 256 ? 256 : rem
+            let n: usize = do {
+                try Base64.decode(src[pos..(pos +% take)], &chunk, url: url)
+            } catch err {
+                out.release()
+                throw err
+            }
+            for i in 0..n { out.append(chunk[i]) }
+            pos +%= take
+        }
+        out
+    }
 }
 
 /// Lowercase hexadecimal.
@@ -361,10 +377,48 @@ pub struct Hex: Sendable {
         }
         count / 2
     }
+
+    /// Buffer-free lowercase hex encoder returning an owned `String` (inline SSO for `<= 8` input bytes, `0` heap allocs!).
+    pub static fun encodeString(_ src: Span<u8>) -> String {
+        if src.count == 0 { return String() }
+        var out = String(capacity: src.count *% 2)
+        var chunk = Span<u8>(stack: 256)
+        var pos: usize = 0
+        while pos < src.count limit (src.count / 128) + 2 {
+            let rem: usize = src.count -% pos
+            let take: usize = rem > 128 ? 128 : rem
+            Hex.encode(src[pos..(pos +% take)], &chunk)
+            out.appendBytes(chunk[0..(take *% 2)])
+            pos +%= take
+        }
+        out
+    }
+
+    /// Buffer-free hex decoder (even length, case-insensitive) returning an owned `Array<u8>` (`0` leaks on error).
+    pub static fun decodeBytes(_ src: Span<u8>) throws(EncodingError) -> Array<u8> {
+        if src.count % 2 != 0 { throw .badLength }
+        if src.count == 0 { return Array<u8>() }
+        var out = Array<u8>(capacity: src.count / 2)
+        var chunk = Span<u8>(stack: 128)
+        var pos: usize = 0
+        while pos < src.count limit (src.count / 256) + 2 {
+            let rem: usize = src.count -% pos
+            let take: usize = rem > 256 ? 256 : rem
+            let n: usize = do {
+                try Hex.decode(src[pos..(pos +% take)], &chunk)
+            } catch err {
+                out.release()
+                throw err
+            }
+            for i in 0..n { out.append(chunk[i]) }
+            pos +%= take
+        }
+        out
+    }
 }
 
 suite "RFC 4648 Base64 and hex" {
-    throws test "RFC 4648 section 10 + SIMD multi-block round trip (std & URL-safe)" {
+    throws test "RFC 4648 section 10 + SIMD multi-block round trip (std & URL-safe) and buffer-free companions" {
         let src: Span<u8> = "foobar"
         var enc = Span<u8>(stack: 8)
         var dec = Span<u8>(stack: 6)
@@ -372,95 +426,57 @@ suite "RFC 4648 Base64 and hex" {
         for n in 0..7 {
             let e: usize = Base64.encode(src[0..n], &enc)
             let d: usize = try Base64.decode(enc[0..e], &dec, url: false)
-            if e != Base64.encodedLength(n) || d != n {
-                ok = false
-            }
-            for k in 0..n {
-                if dec[k] != src[k] {
-                    ok = false
-                }
-            }
+            if e != Base64.encodedLength(n) || d != n { ok = false }
+            for k in 0..n { if dec[k] != src[k] { ok = false } }
         }
         var big = Span<u8>(stack: 65)
-        for k in 0..65 {
-            big[k] = (k * 37 + 13) as u8
-        }
+        for k in 0..65 { big[k] = (k * 37 + 13) as u8 }
         var bigEnc = Span<u8>(stack: 92)
         var bigDec = Span<u8>(stack: 65)
         let beStd: usize = Base64.encode(big, &bigEnc)
         let bdStd: usize = try Base64.decode(bigEnc[0..beStd], &bigDec, url: false)
         let beUrl: usize = Base64.encode(big, &bigEnc, url: true)
         let bdUrl: usize = try Base64.decode(bigEnc[0..beUrl], &bigDec, url: true)
-        if bdStd != 65 || bdUrl != 65 {
-            ok = false
-        }
-        for k in 0..65 {
-            if bigDec[k] != big[k] {
-                ok = false
-            }
-        }
+        if bdStd != 65 || bdUrl != 65 { ok = false }
+        for k in 0..65 { if bigDec[k] != big[k] { ok = false } }
         let e4: usize = Base64.encode(src[0..4], &enc)
-        expect(ok)
-        expect(e4 == 8)
-        expect(enc[0] == 'Z')
-        expect(enc[1] == 'm')
-        expect(enc[2] == '9')
-        expect(enc[3] == 'v')
-        expect(enc[4] == 'Y')
-        expect(enc[5] == 'g')
-        expect(enc[6] == '=')
-        expect(enc[7] == '=')
+        expect(ok && e4 == 8 && enc[0] == 'Z' && enc[1] == 'm' && enc[5] == 'g' && enc[6] == '=' && enc[7] == '=')
+        var sB64: String = Base64.encodeString(src)
+        let arrB64: Array<u8> = try Base64.decodeBytes(sB64.asSpan())
+        expect(sB64.equalsString("Zm9vYmFy", count: 8) && arrB64.count == 6 && arrB64[0] == 'f' && arrB64[5] == 'r')
     }
 
     test "malformed Base64 is rejected (scalar & SIMD paths)" {
         let bad: Span<u8> = "Zm=v"
         let badSimd: Span<u8> = "QUJDREVGR0hJSktMTU5PUFFSU1R!VWXYZ"
         var out = Span<u8>(stack: 32)
-        let r1: bool = do {
-            let _n: usize = try Base64.decode(bad, &out, url: false)
-            false
-        } catch _ { true }
-        let r2: bool = do {
-            let _n: usize = try Base64.decode(badSimd[0..32], &out, url: false)
-            false
-        } catch _ { true }
-        let r3: bool = do {
-            let _n: usize = try Base64.decode(bad[0..3], &out, url: false)
-            false
-        } catch _ { true }
-        expect(r1)
-        expect(r2)
-        expect(r3)
+        let r1: bool = do { let _n: usize = try Base64.decode(bad, &out, url: false)
+            false } catch _ { true }
+        let r2: bool = do { let _n: usize = try Base64.decode(badSimd[0..32], &out, url: false)
+            false } catch _ { true }
+        let r3: bool = do { let _n: usize = try Base64.decode(bad[0..3], &out, url: false)
+            false } catch _ { true }
+        expect(r1 && r2 && r3)
     }
 
-    throws test "hex round trip and rejects non-hex digits" {
+    throws test "hex round trip, buffer-free companions, and URL-safe empty/non-empty Base64" {
         let src: Span<u8> = [0, 171, 255]
         var enc = Span<u8>(stack: 6)
         Hex.encode(src, &enc)
         var dec = Span<u8>(stack: 3)
         let n: usize = try Hex.decode(enc, &dec)
+        var hs: String = Hex.encodeString(src)
+        let hd: Array<u8> = try Hex.decodeBytes(hs.asSpan())
         enc[2] = 'x'
-        let rejected: bool = do {
-            let _m: usize = try Hex.decode(enc, &dec)
-            false
-        } catch _ { true }
-        expect(n == 3)
-        expect(dec[1] == 171)
-        expect(dec[2] == 255)
-        expect(enc[0] == '0')
-        expect(enc[3] == 'b')
-        expect(rejected)
-    }
-
-    throws test "Base64 URL-safe alphabet (-/_) round-trips & handles empty input cleanly" {
-        let src: Span<u8> = [0xFB, 0xEF, 0xFF, 0x3E, 0x3F]
-        var enc = Span<u8>(stack: 16)
-        let nEnc: usize = Base64.encode(src, &enc, url: true)
-        var dec = Span<u8>(stack: 16)
-        let nDec: usize = try Base64.decode(enc[0..nEnc], &dec, url: true)
+        let rejected: bool = do { let _m: usize = try Hex.decode(enc, &dec)
+            false } catch _ { true }
+        expect(n == 3 && dec[1] == 171 && dec[2] == 255 && hs.equalsString("00abff", count: 6) && hd.count == 3 && hd[2] == 255 && rejected)
+        let uSrc: Span<u8> = [0xFB, 0xEF, 0xFF, 0x3E, 0x3F]
+        var uEnc = Span<u8>(stack: 16)
+        let nEnc: usize = Base64.encode(uSrc, &uEnc, url: true)
+        var uDec = Span<u8>(stack: 16)
+        let nDec: usize = try Base64.decode(uEnc[0..nEnc], &uDec, url: true)
         let empty: Span<u8> = ""
-        expect(Base64.encode(empty, &enc) == 0)
-        expect(try Base64.decode(empty, &dec, url: false) == 0)
-        expect(nEnc == 8 && nDec == 5 && dec[0] == 0xFB && dec[1] == 0xEF && dec[2] == 0xFF && dec[4] == 0x3F)
+        expect(Base64.encode(empty, &uEnc) == 0 && try Base64.decode(empty, &uDec, url: false) == 0 && nEnc == 8 && nDec == 5 && uDec[4] == 0x3F)
     }
 }

@@ -2442,6 +2442,40 @@ else
 fi
 }
 
+run_test_76() {
+    local TMP="$BASE_TMP/t_76"
+    local RES_FILE="$BASE_TMP/res_76.txt"
+    mkdir -p "$TMP"
+# 76. Wave 78 Permanent Gate (`t1043`): BSOTA-56 `TextOutputStream` `std/bench/` modernization (2/2), BSOTA-57
+#     Apple-native `ui_glass_showcase` (2/2, `CraftKit` + `UIStyleEnv` + `a11y=0`), `kit_bridge.al` (1/1) &
+#     `widgets.al` (1/1), zero-alias ratchet across `std`/`examples`/`compiler`/`docs-site/{content,Sources}`,
+#     and per-file `al doc --verify` on all 5 Wave 78 modules!
+local o_bt="" o_gs="" o_kb="" o_wg="" o_dv="" f_doc="" docs_ok=1
+if o_bt="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_bench_text_stream.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_bt" \
+    && o_gs="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota53_glass_showcase.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_gs" \
+    && o_kb="$(cd "$ROOT" && "$AL_BIN" test --auto std/ui/dsl/kit_bridge.al 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_kb" \
+    && o_wg="$(cd "$ROOT" && "$AL_BIN" test --auto std/ui/controls/widgets.al 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_wg" \
+    && ! grep -rnE --include='*.al' --include='*.md' --include='*.swift' '\b(PrimaryButton|SecondaryButton|DestructiveButton|TabButton|SliderBar|KeyValueRow)\b' "$ROOT/std" "$ROOT/examples" "$ROOT/compiler" "$ROOT/docs-site/content" "$ROOT/docs-site/Sources" >/dev/null 2>&1; then
+    for f_doc in std/ui/controls/components.al std/ui/controls/controls.al std/ui/controls/widgets.al std/ui/dsl/kit_bridge.al std/bench/report.al; do
+        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
+            docs_ok=0
+            break
+        fi
+    done
+    if [[ "$docs_ok" -eq 1 ]]; then
+        ok "76. Wave 78 gate (bench TextOutputStream 2/2, GlassShowcase 2/2, kit_bridge 1/1, widgets 1/1, 0 legacy UI aliases, 5/5 doc --verify) passes"
+    else
+        fail "76. Wave 78 gate failed on doc --verify $f_doc: $o_dv"
+    fi
+else
+    fail "76. Wave 78 gate failed: bt=$o_bt gs=$o_gs kb=$o_kb wg=$o_wg"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2526,7 +2560,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2570,7 +2604,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 75); do
+for tid in $(seq 1 76); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2588,4 +2622,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 75 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 76 ]]

@@ -1,13 +1,12 @@
-/// Shared Zero-Allocation Line-Based Config Scalar Encoder Helpers (`proven mod`, `no_alloc`, `no_recursion`).
+/// Shared Zero-Allocation Line-Based Config Scalar Encoder & Decoder Helpers (`proven mod`, `no_alloc`, `no_recursion`).
 ///
-/// Consolidates the identical bare-key validator and scalar value-line emitters (`bool`, `i64`, `u64`, `f64`,
-/// JSON-escaped `Span<u8>` & `Substring`) shared by [[TOMLEncoder]] and [[YAMLEncoder]], eliminating
-/// `66` duplicated code windows while preserving zero heap allocation and injection resistance.
+/// Consolidates the identical bare-key validator, quoted-string validator/decoder, and scalar value-line emitters
+/// (`bool`, `i64`, `u64`, `f64`, JSON-escaped `Span<u8>` & `Substring`) shared by [[TOMLEncoder]] and [[YAMLEncoder]].
 ///
 /// ```al
 /// var out = Span<u8>(stack: 64)
 /// let n: usize = ConfigScalarEmit.appendU64Line(&out, at: 0, 8080)
-/// expect(n == 5 && out[0] == '8' && out[4] == '\n')
+/// expect(n == 5 && out[0..5] == b"8080\n")
 /// ```
 proven mod al.std.encoding.config_codec
 
@@ -27,10 +26,8 @@ pub struct ConfigScalarEmit: Sendable {
     /// (`[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*`; rejects leading/trailing `.` and empty `..` segments).
     pub static fun isSafeKey(_ name: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion } {
-        if name.count == 0 || name[0] == '.' || name[name.count -% 1] == '.' {
-            return false
-        }
-        var prevDot: bool = false
+        guard name.count > 0, name[0] != '.', name[name.count -% 1] != '.' else { return false }
+        var prevDot = false
         for i in 0..name.count {
             let c: u8 = name[i]
             if c == '.' {
@@ -38,9 +35,7 @@ pub struct ConfigScalarEmit: Sendable {
                 prevDot = true
             } else if ConfigScalarEmit.isBareKeyByte(c) {
                 prevDot = false
-            } else {
-                return false
-            }
+            } else { return false }
         }
         true
     }
@@ -52,26 +47,18 @@ pub struct ConfigScalarEmit: Sendable {
         effects no_alloc, no_recursion
         requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
     } {
-        if limit < start +% 2 {
-            return 0
-        }
+        guard limit >= start +% 2 else { return 0 }
         let q: u8 = buf[start]
-        if (q != '"' && q != '\'') || buf[limit -% 1] != q {
-            return 0
-        }
+        guard (q == '"' || q == '\''), buf[limit -% 1] == q else { return 0 }
         let innerEnd: usize = limit -% 1
         var p: usize = start +% 1
         while p < innerEnd invariant p > start && p <= innerEnd limit (innerEnd -% p) +% 1 {
             let c: u8 = buf[p]
             if q == '"' && c == '\\' {
-                if p +% 1 >= innerEnd {
-                    return 0
-                }
+                guard p +% 1 < innerEnd else { return 0 }
                 p +%= 2
             } else {
-                if c == q {
-                    return 0
-                }
+                guard c != q else { return 0 }
                 p +%= 1
             }
         }
@@ -87,31 +74,20 @@ pub struct ConfigScalarEmit: Sendable {
         ensures result <= out.count +% 1
     } {
         let kind: u8 = ConfigScalarEmit.validateQuotedString(buf, start: start, end: limit)
-        if kind == 0 {
-            return out.count +% 1
-        }
+        guard kind != 0 else { return out.count +% 1 }
         let s: usize = start +% 1
         let e: usize = limit -% 1
-        if kind == 1 {
-            return JSONString.unescape(buf, start: s, end: e, &out)
-        }
+        if kind == 1 { return JSONString.unescape(buf, start: s, end: e, &out) }
         let n: usize = e -% s
-        if n > out.count {
-            return out.count +% 1
-        }
-        for i in 0..n {
-            out[i] = buf[s +% i]
-        }
+        guard n <= out.count else { return out.count +% 1 }
+        for i in 0..n { out[i] = buf[s +% i] }
         n
     }
 
     /// Appends `true\n` or `false\n` at `out[pos..)`; returns `> out.count` on overflow.
     @inline(always)
     pub static fun appendBoolLine(out: inout Span<u8>, at pos: usize, _ value: bool) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 } {
         let o: usize = JSONBuilder.boolean(&out, at: pos, value)
         JSONBuilder.byte(&out, at: o, '\n')
     }
@@ -119,10 +95,7 @@ pub struct ConfigScalarEmit: Sendable {
     /// Appends `<i64>\n` at `out[pos..)`; returns `> out.count` on overflow.
     @inline(always)
     pub static fun appendI64Line(out: inout Span<u8>, at pos: usize, _ value: i64) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 } {
         let o: usize = JSONBuilder.int64(&out, at: pos, value)
         JSONBuilder.byte(&out, at: o, '\n')
     }
@@ -130,10 +103,7 @@ pub struct ConfigScalarEmit: Sendable {
     /// Appends `<u64>\n` at `out[pos..)`; returns `> out.count` on overflow.
     @inline(always)
     pub static fun appendU64Line(out: inout Span<u8>, at pos: usize, _ value: u64) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 } {
         let o: usize = JSONBuilder.uint64(&out, at: pos, value)
         JSONBuilder.byte(&out, at: o, '\n')
     }
@@ -141,10 +111,7 @@ pub struct ConfigScalarEmit: Sendable {
     /// Appends `<f64>\n` at `out[pos..)`; returns `> out.count` on overflow.
     @inline(always)
     pub static fun appendF64Line(out: inout Span<u8>, at pos: usize, _ value: f64) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 } {
         let o: usize = ScalarCodec.putF64(&out, at: pos, value)
         JSONBuilder.byte(&out, at: o, '\n')
     }
@@ -152,33 +119,20 @@ pub struct ConfigScalarEmit: Sendable {
     /// Appends `"escaped"\n` at `out[pos..)`; returns `> out.count` on overflow.
     @inline(always)
     pub static fun appendStringLine(out: inout Span<u8>, at pos: usize, _ value: Span<u8>) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000 && value.count <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 && value.count <= 1_000_000_000 } {
         let o: usize = JSONBuilder.string(&out, at: pos, value, length: value.count)
         JSONBuilder.byte(&out, at: o, '\n')
     }
 
-    /// Appends `"escaped"\n` from a borrowed `Substring` at `out[pos..)`; returns `> out.count` on overflow.
+    /// Appends `"escaped"\n` from a borrowed `Substring` at `out[pos..)` directly via zero-copy span view (no temp 1-byte scratch loop).
+    @inline(always)
     pub static fun appendSubstringLine(out: inout Span<u8>, at pos: usize, _ value: Substring) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000
-    } {
-        var o: usize = JSONBuilder.byte(&out, at: pos, '"')
-        if o > out.count {
-            return o
-        }
-        var tmp = Span<u8>(stack: 1)
-        for i in 0..value.count {
-            tmp[0] = value.byteAt(i)
-            o = JSONString.appendEscaped(&out, at: o, tmp, length: 1)
-            if o > out.count {
-                return o
-            }
-        }
-        JSONBuilder.raw(&out, at: o, b"\"\n")
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 } {
+        let bytes: Span<u8> = value.count > 0 && value.address != 0
+            ? unsafe { Span(value.address as *u8, count: value.count) }
+            : b""
+        let o: usize = JSONBuilder.string(&out, at: pos, bytes, length: value.count)
+        JSONBuilder.byte(&out, at: o, '\n')
     }
 }
 
@@ -191,14 +145,14 @@ suite "al.std.encoding.config_codec — Shared Zero-Alloc Config Scalar Emitters
         var dec = Span<u8>(stack: 32)
         let escStr: Span<u8> = #" "a\nb\"c" "#
         let dn: usize = ConfigScalarEmit.decodeQuotedString(escStr, start: 1, end: escStr.count -% 1, &dec)
-        expect(dn == 5 && dec[0] == 'a' && dec[1] == '\n' && dec[2] == 'b' && dec[3] == '"' && dec[4] == 'c')
+        expect(dn == 5 && dec[0..dn] == b"a\nb\"c")
         var out = Span<u8>(stack: 64)
         let n1: usize = ConfigScalarEmit.appendBoolLine(&out, at: 0, true)
         let n2: usize = ConfigScalarEmit.appendI64Line(&out, at: n1, -42)
         let n3: usize = ConfigScalarEmit.appendStringLine(&out, at: n2, b"a\nb")
-        expect(n1 == 5 && n2 == 9 && n3 == 16 && out[n3 -% 1] == '\n')
+        expect(n1 == 5 && n2 == 9 && n3 == 16 && out[0..n3] == b"true\n-42\n\"a\\nb\"\n")
         var subOut = Span<u8>(stack: 32)
         let ns: usize = ConfigScalarEmit.appendSubstringLine(&subOut, at: 0, Substring(b"hi\"x"))
-        expect(ns == 8 && subOut[0] == '"' && subOut[7] == '\n')
+        expect(ns == 8 && subOut[0..ns] == b"\"hi\\\"x\"\n")
     }
 }

@@ -9,6 +9,7 @@ use compiler.emit.llvm_collections
 use compiler.emit.llvm_computed
 use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_expr_init
+use compiler.emit.llvm_expr_p1
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
@@ -16,6 +17,7 @@ use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_proto
 use compiler.emit.llvm_raii
 use compiler.emit.llvm_str_ops2
+use compiler.emit.llvm_text_opt
 use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.verify.target_facts
@@ -435,6 +437,17 @@ pub struct LlvmAstAssign {
         }
     }
 
+    private static fun refineInferredCallOwner(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, tyId: u32, typeN: u32, initializeN: u32, rawOtok: u32
+    ) -> u32 {
+        if tyId != 13 || typeN != 0 || initializeN == 0 || AstArena.nodeKind(ast, initializeN) != AstKind.call { return rawOtok }
+        let infPfx: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: initializeN, depth: 0)
+        if infPfx == 0 || (rawOtok != 0xFFFF_FFFF && infPfx == SemaTable.ownerPrefixHash(src, tokens, ownerToken: rawOtok)) { return rawOtok }
+        let ss: u32 = LlvmTextOpt.lookupStructSymByPrefix(syms, symCount: bst[25], pref: infPfx)
+        ss != 0xFFFF_FFFF ? (0x7000_0000 | ss) : rawOtok
+    }
+
     pub static fun lowerLetPlain(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32,
@@ -453,9 +466,10 @@ pub struct LlvmAstAssign {
         let isFnTy: bool = typeN != 0 && (AstArena.nodeAux(ast, typeN) & 16) != 0
         let rawOtok: u32 = LlvmAstAssign.resolveLocalOwner(src, tokens, ast, typeN: typeN, initializeN: initializeN, ty: ty, otokPre: otokPre)
         let callRetO: u32 = (rawOtok == 0xFFFF_FFFF && ty.id == 13) ? LlvmAstAssign.resolveFnCallRetOwner(src, tokens, ast, syms, lvars, bst, initializeN: initializeN) : rawOtok
+        let refinedO: u32 = LlvmAstAssign.refineInferredCallOwner(src, tokens, ast, extra, syms, lvars, bst, tyId: ty.id, typeN: typeN, initializeN: initializeN, rawOtok: callRetO)
         let otok: u32 = isFnTy
         ? LlvmObjOps.fnPtrReturnMeta(src, tokens, ast, syms, typeN: typeN, bst)
-        : LlvmProto.resolveOwnerOrSelf(src, tokens, bst, tok: callRetO)
+        : LlvmProto.resolveOwnerOrSelf(src, tokens, bst, tok: refinedO)
         let nt: u32 = AstArena.nodeToken(ast, node)
         var rInfo = Span<u32>(stack: 7)
         rInfo[0] = nt

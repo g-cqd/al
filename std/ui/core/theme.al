@@ -178,21 +178,39 @@ pub struct UITheme: Sendable {
         ((r & 0xFF) << 24) | ((g & 0xFF) << 16) | ((bl & 0xFF) << 8) | 0xFF
     }
 
+    private static fun compositeOver(_ fgRGBA: u32, backdrop backdropRGBA: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        let a: u32 = fgRGBA & 0xFF
+        if a >= 255 { return fgRGBA }
+        if a == 0 { return backdropRGBA }
+        let inv: u32 = 255 - a
+        let r: u32 = (((fgRGBA >> 24) & 0xFF) * a + ((backdropRGBA >> 24) & 0xFF) * inv + 127) / 255
+        let g: u32 = (((fgRGBA >> 16) & 0xFF) * a + ((backdropRGBA >> 16) & 0xFF) * inv + 127) / 255
+        let b: u32 = (((fgRGBA >> 8) & 0xFF) * a + ((backdropRGBA >> 8) & 0xFF) * inv + 127) / 255
+        (r << 24) | (g << 16) | (b << 8) | 0xFF
+    }
+
     private static fun meetsContrast(_ fg: u32, _ bg: u32, minWcag: f32) -> bool spec { effects no_alloc, no_recursion } {
         UITheme.contrastRatio(fg, bg) >= minWcag
             && APCAContrast.meetsThreshold(text: SRGBColor.fromRGBA(fg), background: SRGBColor.fromRGBA(bg), minAbsLc: 60.0)
     }
 
-    private static fun searchBoost(_ base: u32, ink: u32, target: u32, minWcag: f32, outColor: inout Span<u32>) -> u32
+    /// Verifies BOTH A11Y-002 (`ink` on `cand` >= WCAG + APCA 60) AND A11Y-003 (`cand` vs `effSurface` >= 3.05:1).
+    private static fun meetsAccentSpec(_ ink: u32, _ cand: u32, effSurface: u32, minWcag: f32) -> bool
     spec { effects no_alloc, no_recursion } {
-        for step in 1..21 {
-            let cand: u32 = UITheme.blendOpaque(base, target, t: (step as f32) * 0.05)
-            if UITheme.meetsContrast(ink, cand, minWcag: minWcag) {
-                outColor[0] = cand
-                return step as u32
+        UITheme.meetsContrast(ink, cand, minWcag: minWcag) && UITheme.contrastRatio(cand, effSurface) >= 3.05
+    }
+
+    /// Searches 2.5% blend steps (`1..40`) from `base` toward `target`; returns packed `(step << 32) | color` (`99 << 32` if none).
+    private static fun searchBoost(_ base: u32, ink: u32, target: u32, effSurface: u32, minWcag: f32) -> u64
+    spec { effects no_alloc, no_recursion } {
+        for step in 1..41 {
+            let cand: u32 = UITheme.blendOpaque(base, target, t: (step as f32) * 0.025)
+            if UITheme.meetsAccentSpec(ink, cand, effSurface: effSurface, minWcag: minWcag) {
+                return ((step as u64) << 32) | (cand as u64)
             }
         }
-        99
+        (99 as u64) << 32
     }
 
     /// Reads the host macOS appearance (`true` = Dark, `false` = Light; defaults to `true` on Linux/wasm32).
@@ -330,27 +348,37 @@ pub struct UITheme: Sendable {
         )
     }
 
-    /// Returns a copy tinted with `accentRGBA`, auto-boosting contrast so `accentText` on `accent`
-    /// is mathematically guaranteed to meet WCAG AA (`>= 4.5:1`) / AAA (`>= 7.75:1` HC) AND APCA `|Lc| >= 60`.
+    /// Returns a copy tinted with `accentRGBA`, auto-boosting contrast so BOTH `A11Y-002`
+    /// (`accentText` on `accent` >= WCAG AA `4.5:1` / HC AAA `7.75:1` + APCA `|Lc| >= 60`) AND
+    /// `A11Y-003` (`accent` vs composited `effSurface` >= `3.0:1`) are mathematically guaranteed.
     pub fun withAccent(_ accentRGBA: u32) -> UITheme spec { effects no_alloc, no_recursion } {
         if accentRGBA == 0 { return self }
         let base: u32 = (accentRGBA & 0xFFFF_FF00) | 0xFF
+        let effSurface: u32 = UITheme.compositeOver(self.surface, backdrop: self.backdropRef)
         let minWcag: f32 = self.isHighContrast ? 7.75 : 4.5
-        let rW: f32 = UITheme.contrastRatio(0xFFFF_FFFF, base)
-        let rB: f32 = UITheme.contrastRatio(0x0000_00FF, base)
+        let prefWhite: bool = UITheme.contrastRatio(0xFFFF_FFFF, base) >= UITheme.contrastRatio(0x0000_00FF, base)
         var resolved: u32 = base
-        var ink: u32 = rW >= rB ? 0xFFFF_FFFF : 0x0000_00FF
-        if !UITheme.meetsContrast(ink, base, minWcag: minWcag) {
-            var cDark = Span<u32>(stack: 1)
-            var cLight = Span<u32>(stack: 1)
-            let sDark: u32 = UITheme.searchBoost(base, ink: 0xFFFF_FFFF, target: 0x0000_00FF, minWcag: minWcag, &cDark)
-            let sLight: u32 = UITheme.searchBoost(base, ink: 0x0000_00FF, target: 0xFFFF_FFFF, minWcag: minWcag, &cLight)
-            if sDark <= sLight && sDark < 99 { resolved = cDark[0]
-                ink = 0xFFFF_FFFF }
-            else if sLight < 99 { resolved = cLight[0]
-                ink = 0x0000_00FF }
-            else { resolved = self.accent
-                ink = self.accentText }
+        var ink: u32 = prefWhite ? 0xFFFF_FFFF : 0x0000_00FF
+        if !UITheme.meetsAccentSpec(ink, base, effSurface: effSurface, minWcag: minWcag) {
+            let altInk: u32 = prefWhite ? 0x0000_00FF : 0xFFFF_FFFF
+            if UITheme.meetsAccentSpec(altInk, base, effSurface: effSurface, minWcag: minWcag) {
+                ink = altInk
+            } else {
+                let darkPack: u64 = UITheme.searchBoost(base, ink: 0xFFFF_FFFF, target: 0x0000_00FF, effSurface: effSurface, minWcag: minWcag)
+                let lightPack: u64 = UITheme.searchBoost(base, ink: 0x0000_00FF, target: 0xFFFF_FFFF, effSurface: effSurface, minWcag: minWcag)
+                let sDark = (darkPack >> 32) as u32
+                let sLight = (lightPack >> 32) as u32
+                if sDark <= sLight && sDark < 99 {
+                    resolved = (darkPack & 0xFFFF_FFFF) as u32
+                    ink = 0xFFFF_FFFF
+                } else if sLight < 99 {
+                    resolved = (lightPack & 0xFFFF_FFFF) as u32
+                    ink = 0x0000_00FF
+                } else {
+                    resolved = self.accent
+                    ink = self.accentText
+                }
+            }
         }
         let hover: u32 = UITheme.blendOpaque(resolved, self.isDark ? 0xFFFF_FFFF : 0x0000_00FF, t: 0.12)
         let press: u32 = UITheme.blendOpaque(resolved, 0x0000_00FF, t: 0.18)
