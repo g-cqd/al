@@ -19,6 +19,7 @@ use al.std.cli.args
 use al.std.io.stdio
 use al.std.text.string
 use al.std.text.substring
+use al.std.text.text_stream
 
 /// Extended options for `al-bench matrix` / `al-bench cmd`.
 pub struct MatrixExtraOpts: Sendable {
@@ -155,20 +156,15 @@ pub struct AlBenchInterleaved: Sendable {
         fmt: u64, rowIdx: usize, _ label: Span<u8>, _ res: CmdBenchResult, _ cmp: PairedComparison,
         baseWallMs: f64, isBase: bool, extra: MatrixExtraOpts, sb: inout String
     ) {
-        var line = Span<u8>(stack: 1024)
         if fmt == 2 {
-            let n: usize = AlBenchCliFormat.formatCmdMdRow(&line, label: label, res, baseWallMs: baseWallMs, ops: extra.ops, bytes: extra.bytes)
-            sb.appendBytes(line[0..n])
+            _ = AlBenchCliFormat.writeCmdMdRow(to: &sb, label: label, res, baseWallMs: baseWallMs, ops: extra.ops, bytes: extra.bytes)
         } else if fmt == 3 {
-            let n: usize = AlBenchCliFormat.formatCmdCsvRow(&line, label: label, res, baseWallMs: baseWallMs)
-            sb.appendBytes(line[0..n])
+            _ = AlBenchCliFormat.writeCmdCsvRow(to: &sb, label: label, res, baseWallMs: baseWallMs)
         } else if fmt == 1 {
             if rowIdx > 0 { sb.appendBytes(",\n") }
-            let n: usize = AlBenchCliFormat.formatCmdJson(&line, label: label, res, ops: extra.ops, bytes: extra.bytes)
-            sb.appendBytes(line[0..n])
+            _ = AlBenchCliFormat.writeCmdJson(to: &sb, label: label, res, ops: extra.ops, bytes: extra.bytes)
         } else {
-            let n: usize = AlBenchCliFormat.formatCmdLine(&line, label: label, res, ops: extra.ops, bytes: extra.bytes)
-            sb.appendBytes(line[0..n])
+            _ = AlBenchCliFormat.writeCmdLine(to: &sb, label: label, res, ops: extra.ops, bytes: extra.bytes)
             if !isBase && cmp.rounds > 0 {
                 let tag: Span<u8> = AlBenchInterleaved.verdictTag(cmp.verdict)
                 let tail: Span<u8> = " | vs_base=\(cmp.speedup, fixed: 2)× [\(cmp.ci95Low, fixed: 2)..\(cmp.ci95High, fixed: 2)] (\(tag))"
@@ -183,13 +179,10 @@ pub struct AlBenchInterleaved: Sendable {
         _ results: Span<CmdBenchResult>, _ paired: Span<PairedComparison>, baseWallMs: f64, extra: MatrixExtraOpts,
         outSb: inout String
     ) {
-        var hdr = Span<u8>(stack: 512)
         if fmt == 2 {
-            let n: usize = AlBenchCliFormat.formatCmdMdHeader(&hdr, hasOps: extra.ops > 0, hasBytes: extra.bytes > 0)
-            outSb.appendBytes(hdr[0..n])
+            _ = AlBenchCliFormat.writeCmdMdHeader(to: &outSb, hasOps: extra.ops > 0, hasBytes: extra.bytes > 0)
         } else if fmt == 3 {
-            let n: usize = AlBenchCliFormat.formatCmdCsvHeader(&hdr)
-            outSb.appendBytes(hdr[0..n])
+            _ = AlBenchCliFormat.writeCmdCsvHeader(to: &outSb)
         } else if fmt == 1 {
             outSb.appendBytes("[\n")
         }
@@ -224,8 +217,9 @@ pub struct AlBenchInterleaved: Sendable {
             let _c: Str = AlBenchInterleaved.parseLabelAndCmd(cur.rawAt(cmdIdxs[idx] as i32), defaultIdx: idx, &lblBuf, &lblLen)
             let w: f64 = results[idx].wallMedianMs
             let ratio: f64 = w > 0.0 ? (baseWallMs / w) : 0.0
-            let n: usize = AlBenchCliFormat.formatBarChartLine(&line, label: lblBuf[0..lblLen[0]], value: w, maxVal: maxWall, unit: b"ms", ratioVsBase: ratio, barWidth: 32)
-            let _wr: bool = IO.writeStdout(line, len: n)
+            var sink = TextSpanSink(buffer: line)
+            _ = AlBenchCliFormat.writeBarChartLine(to: &sink, label: lblBuf[0..lblLen[0]], value: w, maxVal: maxWall, unit: b"ms", ratioVsBase: ratio, barWidth: 32)
+            let _wr: bool = IO.writeStdout(line, len: sink.count)
         }
     }
 

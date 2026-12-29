@@ -30,9 +30,9 @@ spec { effects io.window } {
                 .foregroundColor(theme.primaryText)
                 .flex(1.0)
             HStack(spacing: 10.0) {
-                SecondaryButton("−", theme: theme, size: 22.0) { count = count -% 1 }.flex(1.0)
-                DestructiveButton("Reset", theme: theme) { count = 0 }.flex(1.0)
-                PrimaryButton("+", theme: theme, size: 22.0) { count = count +% 1 }.flex(1.0)
+                AppleButton("−", style: .bordered, theme: theme, size: 22.0) { count = count -% 1 }.flex(1.0)
+                AppleButton("Reset", style: .borderedProminent, role: .destructive, theme: theme) { count = 0 }.flex(1.0)
+                AppleButton("+", style: .borderedProminent, theme: theme, size: 22.0) { count = count +% 1 }.flex(1.0)
             }.frame(height: 44.0)
         }
             .padding(20.0)

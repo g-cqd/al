@@ -11,8 +11,8 @@
 proven mod al.std.bench.charts
 
 use al.std.bench.hdr_histogram
-use al.std.bench.report
 use al.std.bench.runner
+use al.std.core.bytes
 use al.std.math.stats
 use al.std.text.string
 use al.std.text.substring
@@ -20,6 +20,17 @@ use al.std.text.terminal_sanitize
 
 /// Markdown tables and ANSI-injection-proof ASCII horizontal bar charts for benchmark reports.
 pub struct BenchCharts: Sendable {
+    private static fun putBytes(out: inout Span<u8>, pos: usize, _ text: Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var cur: usize = pos
+        for i in 0..text.count {
+            if cur >= out.count { break }
+            out[cur] = text[i]
+            cur +%= 1
+        }
+        cur
+    }
+
     /// Writes a GitHub-Flavored Markdown table header for scientific benchmark summaries into `out[pos..)`.
     pub static fun writeMarkdownHeader(out: inout Span<u8>, pos: usize) -> usize
     spec { effects no_alloc, no_recursion } {
@@ -27,8 +38,8 @@ pub struct BenchCharts: Sendable {
             | Benchmark | Median ± MoE95 (ns/op) | 95% CI | p99 | Instr/op | IPC | Allocs/op | Energy (nJ/op) | zE |
             |---|---:|---:|---:|---:|---:|---:|---:|---:|
             """
-        let c: usize = BenchReport.writeBytes(&out, pos: pos, hdr)
-        BenchReport.writeBytes(&out, pos: c, "\n")
+        let c: usize = BenchCharts.putBytes(&out, pos: pos, hdr)
+        BenchCharts.putBytes(&out, pos: c, "\n")
     }
 
     /// Writes one sanitized Markdown table row for `res` into `out[pos..)` (strips ANSI/C0/C1/BiDi/backticks/pipes).
@@ -61,7 +72,7 @@ pub struct BenchCharts: Sendable {
     spec { effects no_alloc, no_recursion } {
         let width: usize = barWidth > 0 && barWidth <= 64 ? barWidth : 32
         var wp: usize = TerminalSanitizer.writeSafe(&out, at: pos, label)
-        wp = BenchReport.writeBytes(&out, pos: wp, b" |")
+        wp = BenchCharts.putBytes(&out, pos: wp, b" |")
         var stars: usize = 0
         if Stats.isFinite(value) && Stats.isFinite(maxValue) && value > 0.0 && maxValue > 0.0 {
             let ratio: f64 = value / maxValue
@@ -93,7 +104,7 @@ pub struct BenchCharts: Sendable {
             if buckets[i] > peak { peak = buckets[i] }
         }
         if peak == 0 {
-            return BenchReport.writeBytes(&out, pos: pos, "(empty histogram)\n")
+            return BenchCharts.putBytes(&out, pos: pos, "(empty histogram)\n")
         }
         let width: usize = barWidth > 0 && barWidth <= 64 ? barWidth : 32
         var sb = String(capacity: 1024)

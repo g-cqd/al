@@ -1609,7 +1609,7 @@ if o_tr="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_target_transitiv
     && printf '%s\n' "$o_sk" | grep -q '^al test: 2/2 (1 skipped)$' \
     && [[ "$rc_st" -ne 0 ]] \
     && printf '%s\n' "$o_st" | grep -q '^al test: 2/2 (1 skipped)$'; then
-    ok "53. BSOTA-17/18 target gating (transitive 2/2, csv/toml 3/3, attr syntax, honest [SKIP] 2/2 (1 skipped) & --strict-targets fail-closed) passes"
+    ok "53. BSOTA-17/18 target gating (transitive 3/3, csv/toml 3/3, attr syntax, honest [SKIP] 2/2 (1 skipped) & --strict-targets fail-closed) passes"
 else
     fail "53. BSOTA-17/18 target gating gate failed: tr=$o_tr csv=$o_csv att=$o_att sk=$o_sk rc_st=$rc_st st=$o_st"
 fi
@@ -2415,6 +2415,33 @@ else
 fi
 }
 
+run_test_75() {
+    local TMP="$BASE_TMP/t_75"
+    local RES_FILE="$BASE_TMP/res_75.txt"
+    mkdir -p "$TMP"
+# 75. Wave 77 Permanent Gate (`t1039`): BSOTA-57 Apple-native `.system` UITheme/StyleEnv (3/3) & unified Apple-native
+#     GPU Metal controls (4/4), BSOTA-56 scratch-free JSON/TOML/SHA256/CSPRNG/File/IPv4/IPv6 stdlib (4/4),
+#     `SymbolsTarget.inferBodyIter` `forRange`/`do-catch` fix (`t_target_transitive` 3/3), cross-file
+#     `ExprSugarSynth.expandSourceSeeded` (`al doc --verify std/ui/dsl/app.al`), and `test_crypto_ct.sh` (17/17)!
+local o_se="" o_ac="" o_sf="" o_tt="" o_dv="" o_ct=""
+if o_se="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_apple_style_env.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_se" \
+    && o_ac="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_apple_native_controls.al 2>&1)" \
+    && grep -q '^al test: 4/4$' <<< "$o_ac" \
+    && o_sf="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_scratch_free_stdlib.al 2>&1)" \
+    && grep -q '^al test: 4/4$' <<< "$o_sf" \
+    && o_tt="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_target_transitive.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_tt" \
+    && o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify std/ui/dsl/app.al 2>&1)" \
+    && grep -q '1 passed, 0 failed' <<< "$o_dv" \
+    && o_ct="$(cd "$ROOT" && AL_BIN="$AL_BIN" bash scripts/test_crypto_ct.sh 2>&1)" \
+    && grep -q '17 passed, 0 failed' <<< "$o_ct"; then
+    ok "75. Wave 77 gate (BSOTA-57 Apple style/env 3/3 + controls 4/4, BSOTA-56 scratch-free stdlib 4/4, target_transitive 3/3, doc --verify app.al 1/1, crypto_ct 17/17) passes"
+else
+    fail "75. Wave 77 gate failed: se=$o_se ac=$o_ac sf=$o_sf tt=$o_tt dv=$o_dv ct=$o_ct"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2499,7 +2526,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2543,7 +2570,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 74); do
+for tid in $(seq 1 75); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2561,4 +2588,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 74 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 75 ]]

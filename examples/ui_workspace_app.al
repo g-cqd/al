@@ -6,7 +6,7 @@
 /// - Tear-free `CAMetalLayer.presentsWithTransaction` synchronous 120 Hz live resize
 /// - RenderBox-style `DisplayList.contentHash()` identical-frame GPU skip + hover coalescing
 /// - `NavigationSplitView`, `Toolbar`, `SidebarItem`, live-filtering `TextField`, GPU-clipped
-///   trackpad-scrollable `ScrollView`, `ListRow`, `KeyValueRow`, `Banner`, `.opacity()`, `AlertDialog`
+///   trackpad-scrollable `ScrollView`, `ListRow`, `LabeledContent`, `Banner`, `.opacity()`, `AlertDialog`
 ///
 /// Build and run:
 ///   `al run examples/ui_workspace_app.al`
@@ -110,16 +110,16 @@ private fun inspectorPanel(theme: UITheme, selected: i32, darkMode: bool, showRe
     VStack(spacing: 12.0) {
         Banner(noteSubtitle(selected), tint: theme.accent, theme: theme)
         Section("PIPELINE TELEMETRY", theme: theme, spacing: 6.0) {
-            KeyValueRow("Selected Note", noteTitle(selected), theme: theme)
+            LabeledContent("Selected Note", value: noteTitle(selected), theme: theme)
             Divider(color: theme.separator)
-            KeyValueRow("Text Rasterizer", "al 4-Bin Subpixel R8", theme: theme)
+            LabeledContent("Text Rasterizer", value: "al 4-Bin Subpixel R8", theme: theme)
             Divider(color: theme.separator)
-            KeyValueRow("Resize Sync", "CAMetalLayer Transaction", theme: theme)
+            LabeledContent("Resize Sync", value: "CAMetalLayer Transaction", theme: theme)
             Divider(color: theme.separator)
-            KeyValueRow("Appearance", darkMode ? "Dark HIG" : "Light HIG", theme: theme)
+            LabeledContent("Appearance", value: darkMode ? "Dark HIG" : "Light HIG", theme: theme)
         }
         HStack(spacing: 10.0) {
-            SecondaryButton("Reset Workspace", theme: theme) { showReset = true }.flex(1.0)
+            AppleButton("Reset Workspace", style: .bordered, theme: theme) { showReset = true }.flex(1.0)
             Badge("120 Hz Metal", tint: theme.success)
         }.frame(height: 36.0)
     }

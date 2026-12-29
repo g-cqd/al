@@ -129,12 +129,6 @@ pub fun LabeledContentInt(_ label: Str, value: i64, theme: UITheme = UITheme.dar
     }.frame(height: 28.0)
 }
 
-/// Compatibility delegator (Wave 77 -> Wave 78 cleanup): delegates to Apple-native `LabeledContent`.
-@discardableResult
-pub fun KeyValueRow(_ key: Str, _ value: Str, theme: UITheme = UITheme.dark()) -> View {
-    LabeledContent(key, value: value, theme: theme)
-}
-
 /// Apple macOS 26 `SearchField` (`28pt` height, `7pt` radius, magnifier glyph, trailing clear button, Escape-to-clear, focus ring).
 @discardableResult
 pub fun SearchField(

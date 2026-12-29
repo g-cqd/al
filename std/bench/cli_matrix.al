@@ -15,6 +15,7 @@ use al.std.cli.command
 use al.std.io.stdio
 use al.std.text.string
 use al.std.text.substring
+use al.std.text.text_stream
 
 /// Executes N-way subprocess matrices (`--cmd "Label:command"`, positional commands, `--md`/`--json`,
 /// `--ops`/`--bytes`, `--cluster P|E`, `--compare-clusters`) and live PID energy watching (`watch`).
@@ -175,15 +176,15 @@ pub struct AlBenchCliMatrix: Sendable {
         ? CmdBenchRunner.runWithInterpose(cfg, cmdStr, interposeLib: libPath)
         : CmdBenchRunner.run(cfg, cmdStr)
         let effBase: f64 = baseWallMs > 0.0 ? baseWallMs : res.wallMedianMs
+        var sink = TextSpanSink(buffer: out)
         if fmtMode == 2 {
-            let nMd: usize = AlBenchCliFormat.formatCmdMdRow(&out, label: label, res, baseWallMs: effBase, ops: ops, bytes: bytes)
-            let _wm: bool = IO.writeStdout(out, len: nMd)
+            _ = AlBenchCliFormat.writeCmdMdRow(to: &sink, label: label, res, baseWallMs: effBase, ops: ops, bytes: bytes)
+            let _wm: bool = IO.writeStdout(out, len: sink.count)
             return res
         }
-        let n: usize = fmtMode == 1
-        ? AlBenchCliFormat.formatCmdJson(&out, label: label, res, ops: ops, bytes: bytes)
-        : AlBenchCliFormat.formatCmdLine(&out, label: label, res, ops: ops, bytes: bytes)
-        let _w: bool = IO.writeStdout(out, len: n)
+        if fmtMode == 1 { _ = AlBenchCliFormat.writeCmdJson(to: &sink, label: label, res, ops: ops, bytes: bytes) }
+        else { _ = AlBenchCliFormat.writeCmdLine(to: &sink, label: label, res, ops: ops, bytes: bytes) }
+        let _w: bool = IO.writeStdout(out, len: sink.count)
         IO.println("")
         res
     }
@@ -204,7 +205,9 @@ pub struct AlBenchCliMatrix: Sendable {
         eLbl += "\(label)[E-core]"
         let eLen: usize = eLbl.copyInto(&eBuf, at: 0)
         if opts[2] == 2 {
-            let _h: bool = IO.writeStdout(out, len: AlBenchCliFormat.formatCmdMdHeader(&out, hasOps: opts[4] > 0, hasBytes: opts[5] > 0))
+            var hSink = TextSpanSink(buffer: out)
+            _ = AlBenchCliFormat.writeCmdMdHeader(to: &hSink, hasOps: opts[4] > 0, hasBytes: opts[5] > 0)
+            let _h: bool = IO.writeStdout(out, len: hSink.count)
         }
         let rP: CmdBenchResult = AlBenchCliMatrix.runOneMatrixSlot(pCfg, hasInterpose: hasInterpose, libPath: libPath, cmdStr: cmdStr, label: pBuf[0..pLen], fmtMode: opts[2], baseWallMs: 0.0, ops: opts[4], bytes: opts[5], &out)
         let rE: CmdBenchResult = AlBenchCliMatrix.runOneMatrixSlot(eCfg, hasInterpose: hasInterpose, libPath: libPath, cmdStr: cmdStr, label: eBuf[0..eLen], fmtMode: opts[2], baseWallMs: rP.wallMedianMs, ops: opts[4], bytes: opts[5], &out)
@@ -215,9 +218,13 @@ pub struct AlBenchCliMatrix: Sendable {
     spec { effects io.stdio, io.process } {
         let cmpW: PairedComparison = CmdBenchRunner.comparePaired(cfg, baselineCmd: firstCmd, candidateCmd: secondCmd, useCpu: false)
         let cmpC: PairedComparison = CmdBenchRunner.comparePaired(cfg, baselineCmd: firstCmd, candidateCmd: secondCmd, useCpu: true)
-        let _ww: bool = IO.writeStdout(out, len: BenchReport.formatCompareLine(&out, pos: 0, label: "wall_B/A", cmpW))
+        var sW = TextSpanSink(buffer: out)
+        _ = BenchReport.writeCompareLine(to: &sW, label: "wall_B/A", cmpW)
+        let _ww: bool = IO.writeStdout(out, len: sW.count)
         IO.println("")
-        let _wc: bool = IO.writeStdout(out, len: BenchReport.formatCompareLine(&out, pos: 0, label: "cpu_B/A", cmpC))
+        var sC = TextSpanSink(buffer: out)
+        _ = BenchReport.writeCompareLine(to: &sC, label: "cpu_B/A", cmpC)
+        let _wc: bool = IO.writeStdout(out, len: sC.count)
         IO.println("")
     }
 
@@ -230,7 +237,9 @@ pub struct AlBenchCliMatrix: Sendable {
         var lblBuf = Span<u8>(stack: 128)
         var lblLen = Span<usize>(stack: 1)
         if opts[2] == 2 {
-            let _h: bool = IO.writeStdout(out, len: AlBenchCliFormat.formatCmdMdHeader(&out, hasOps: opts[4] > 0, hasBytes: opts[5] > 0))
+            var hSink = TextSpanSink(buffer: out)
+            _ = AlBenchCliFormat.writeCmdMdHeader(to: &hSink, hasOps: opts[4] > 0, hasBytes: opts[5] > 0)
+            let _h: bool = IO.writeStdout(out, len: hSink.count)
         }
         var baseWallMs: f64 = 0.0
         var allOk = true
@@ -336,14 +345,15 @@ pub struct AlBenchCliMatrix: Sendable {
 
     private static fun emitWatchRow(fmtMode: u64, label: Span<u8>, _ sample: WatchSample, out: inout Span<u8>)
     spec { effects io.stdio } {
+        var sink = TextSpanSink(buffer: out)
         if fmtMode == 2 {
-            let _w: bool = IO.writeStdout(out, len: ProcessWatch.formatWatchMdRow(&out, label: label, sample))
+            _ = ProcessWatch.writeWatchMdRow(to: &sink, label: label, sample)
+            let _w: bool = IO.writeStdout(out, len: sink.count)
             return
         }
-        let n: usize = fmtMode == 1
-        ? ProcessWatch.formatWatchJson(&out, label: label, sample)
-        : ProcessWatch.formatWatchLine(&out, label: label, sample)
-        let _w: bool = IO.writeStdout(out, len: n)
+        if fmtMode == 1 { _ = ProcessWatch.writeWatchJson(to: &sink, label: label, sample) }
+        else { _ = ProcessWatch.writeWatchLine(to: &sink, label: label, sample) }
+        let _w: bool = IO.writeStdout(out, len: sink.count)
         IO.println("")
     }
 

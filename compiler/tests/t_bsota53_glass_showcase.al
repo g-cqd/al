@@ -1,7 +1,9 @@
-/// `BSOTA-53 W69-C` Chromeless Dieter Rams × Apple × Teenage Engineering Glass Showcase Gate (`t994`).
+/// `BSOTA-53` + `BSOTA-57` Chromeless Dieter Rams × Apple × Teenage Engineering Glass Showcase Gate (`t994` / `t1036`).
 ///
 /// Imports `examples.ui_glass_showcase` and verifies:
 /// - Headless render across all 6 `UITheme` modes (Glass Dark/Light, Material Dark/Light, High-Contrast Dark/Light),
+/// - Live `.system` accent + TE Signal Orange `#FF6B1A` (`UITheme.armedAccent`) + Wave-77 `UIStyleEnv` (`ControlSize`, `isBusy`),
+/// - Wave-77 `CraftKit` Metal primitives (`checkbox`, `slider`, 12-fin `spinner`, `searchField`, `40x22` `togglePill`),
 /// - Normal vs `"Being Shared"` `TitlebarSafeArea` safe-clearance layout shift & `isPointInSystemControls`,
 /// - `A11yAuditor` passes with **0 violations** on every mode,
 /// - `FocusEngine` keyboard traversal (`Tab` / `ArrowRight` / `Space` activation) + `ShowcaseState` actions,
@@ -19,10 +21,11 @@ use al.std.ui.a11y.focus_engine
 use al.std.ui.core.concentric
 use al.std.ui.core.input
 use al.std.ui.core.theme
+use al.std.ui.dsl.environment
 use al.std.ui.window.titlebar_probe
 use examples.ui_glass_showcase
 
-test "GlassShowcase renders all 6 UITheme modes + Being Shared capsule with 0 A11yAuditor violations & 0 leaks" {
+test "GlassShowcase renders all 6 UITheme modes, Wave-77 CraftKit controls & UIStyleEnv with 0 A11yAuditor violations & 0 leaks" {
     if Target.os != .macOS { return }
     let fData: FontData = do { try FontCatalog.load(.system) } catch _ {
         expect(false)
@@ -42,6 +45,7 @@ test "GlassShowcase renders all 6 UITheme modes + Being Shared capsule with 0 A1
     defer { tree.release() }
     var focus = FocusEngine()
     var st = ShowcaseState.initial()
+    expect(st.styleEnv.controlSize == ControlSize.regular && st.useSystemAccent && st.accentRGBA != 0)
 
     let saNormal: TitlebarSafeArea = TitlebarSafeArea.standard(isMacOS26: true)
     let saShared: TitlebarSafeArea = TitlebarProbe.computeSafeArea(
@@ -57,8 +61,12 @@ test "GlassShowcase renders all 6 UITheme modes + Being Shared capsule with 0 A1
         st.highContrast = m >= 4
         st.armed = (m & 1) != 0
         st.diffNoColor = st.highContrast
+        st.checkboxOn = (m % 2) == 0
+        st.sliderValue = 0.25 + (m as f32) * 0.14
+        st.spinnerPhase = (m as f32) * 0.16
         st.toggleProg = st.armed ? 1.0 : 0.0
         st.tabProg = st.materialIdx as f32
+        st.styleEnv = UIStyleEnv.defaults().withBusy(m == 3)
         let sa: TitlebarSafeArea = (m % 2 == 1) ? saShared : saNormal
         let theme: UITheme = GlassShowcase.renderFrame(
             dl, atlas, cf, tree, focus, st, sa,
@@ -68,10 +76,13 @@ test "GlassShowcase renders all 6 UITheme modes + Being Shared capsule with 0 A1
             tree, theme, increaseContrast: theme.isHighContrast, differentiateWithoutColor: st.diffNoColor
         )
         expect(rep.passed && rep.violationCount == 0)
-        expect(dl.count >= 25 && tree.nodeCount >= 12)
+        // Wave-77 CraftKit searchField + checkbox + slider + 12-fin spinner + 40x22 togglePill emit >= 55 draw commands & >= 15 A11y nodes
+        expect(dl.count >= 55 && tree.nodeCount >= 15)
+        expect(UITheme.contrastRatio(theme.accentText, theme.accent) >= (theme.isHighContrast ? 7.75 : 4.5))
+        expect(UITheme.contrastRatio(theme.accent, GlassShowcase.effectiveSurface(theme)) >= 3.0)
     }
 
-    // Exercise full keyboard navigation (Tab -> ArrowRight -> Space) & action mutation
+    // Exercise full keyboard navigation (Tab -> ArrowRight -> Space) & Wave-77 action mutations (checkbox, slider, busy)
     let o1: FocusOutcome = focus.handleKey(tree, keyCode: KeyCode.tab, modifiers: 0)
     expect(o1.kind == .focusMoved && focus.showFocusRing)
     let o2: FocusOutcome = focus.handleKey(tree, keyCode: KeyCode.arrowRight, modifiers: 0)
@@ -80,6 +91,11 @@ test "GlassShowcase renders all 6 UITheme modes + Being Shared capsule with 0 A1
     expect(o3.kind == .activated && o3.actionTag == 21)
     expect(st.applyAction(o3.actionTag) && st.materialIdx == 1)
     expect(st.applyAction(32) && st.applyAction(31) && st.applyAction(30))
+    let prevCheck: bool = st.checkboxOn
+    let prevBusy: bool = st.styleEnv.isBusy
+    expect(st.applyAction(34) && st.checkboxOn != prevCheck)
+    expect(st.applyAction(35) && st.sliderValue >= 0.1 && st.sliderValue <= 1.0)
+    expect(st.applyAction(36) && st.styleEnv.isBusy != prevBusy)
 }
 
 test "GlassShowcase.runHeadlessSmoke passes end-to-end with exit 0" {

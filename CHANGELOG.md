@@ -4,6 +4,21 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.77.0] — Wave 77: `BSOTA-57` Apple-Native `.system` `UITheme` & Unified Controls, `BSOTA-56` Scratch-Free Stdlib Modernization, Compiler Soundness Fixes & Gate #74 (`b97324c6`)
+
+- **`BSOTA-57` Apple-Native `.system` `UITheme` & Style Environment (`t_bsota57_apple_style_env` `3/3`):**
+  - Added authentic macOS 26 / Loom `.system` Light (`#FFFFFF`/`#F4F4F5`) & Dark (`#1C1C1E`/`#242426`) surfaces, live `NSColor.controlAccentColor` auto-boosted to pass WCAG 2.2 AA/AAA + APCA `|Lc| >= 60` across all 32 accent × theme combinations, TE Signal Orange (`#FF6B1A`), exact macOS 26 `13pt` `TypographyScale`, OpenSwiftUI `BorderedButtonSpecs` `ControlSize`, `ButtonStyle`/`ToggleStyle`/`ButtonRole`, `UIStyleEnv`, and Loom `.busy(bool)` VoiceOver semantics.
+- **`BSOTA-57` Unified Apple-Native GPU Metal Controls (`t_bsota57_apple_native_controls` `4/4`):**
+  - Shipped canonical Apple-native controls: `AppleButton` (`.bordered`/`.borderedProminent`/`.borderless`/`.plain`/`.glass`), `40×22` sliding capsule `Toggle` + `.checkbox`, draggable `Slider` + `SliderMath`, `SegmentedControl`, `Label`, `Form`/`Section`/`LabeledContent`, `6pt` `ProgressBar`, `12`-fin `Spinner`, `SearchField`, and immediate `CraftKit` Metal primitives (`0` leaks).
+- **`BSOTA-56` Scratch-Free Stdlib Modernization (`t_bsota56_scratch_free_stdlib` `4/4`, `test_crypto_ct.sh` `17/17`):**
+  - Eliminated caller scratch buffers across all 11 `std/encoding/json/*` modules + `std/encoding/view.al` + protocol oracles; added zero-copy `TOML.unquoteSlice` & `TOML.unquoteString`, buffer-free `Digest32` + `SHA256.hash`, `CSPRNG.randomHex` (with volatile wipe on all paths), FIFO-safe `File.readBytes`, and `TextOutputStreamable` + `0`-alloc SSO `toString()` on `IPv4Address`, RFC 5952 `IPv6Address`, & `SocketAddressV4`.
+- **Compiler Soundness & Multi-File Fixes (`t_target_transitive` `3/3`, `al doc --verify std/ui/dsl/app.al`):**
+  - Fixed `SymbolsTarget.inferBodyIter` treating `forRange` `extra[]` offsets as AST node IDs (eliminating false `E0419` collisions) and added `do`/`catch` + `defer` traversal.
+  - Added bijective per-file seeding (`fi * 1000`) + full decimal `pushUsize` in `ExprSugarSynth.expandSourceSeeded` eliminating cross-file `__al_fn0`/`AlClosure0` collisions under multi-module doctests, plus a C11-seed-safe OS guard on `DriverDerive.writeStderrStr`.
+- **Gate #74 (`74/74`) & Docs Sync:** Added Wave 76 Gate #74 (`74/74`) and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.76.0] — Wave 76: Multi-Clause `guard`/`if`, Zero-Alloc `switch` on `Str`/`Span<u8>`/`String`, Cross-Module & Nested `some P` Monomorphization, Scratch-Free `Stream`/`DataPointer`, `BSOTA-56`/`BSOTA-57` Studies & Gate #73 (`be3d153e`)
 
 - **Multi-Clause `guard` / `if` & Zero-Alloc `switch` on `Str` / `Span<u8>` / `String` (`t_w76_multiclause_guard_and_string_switch` `3/3`):**

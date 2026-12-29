@@ -22,6 +22,7 @@ use al.std.cli.args
 use al.std.cli.command
 use al.std.io.stdio
 use al.std.text.substring
+use al.std.text.text_stream
 
 /// `al` CLI driver for `al-bench` (`self`, `cmd`, `matrix`, `watch`, `http`, `compare`, `--version`, `--generate-completion`).
 pub struct AlBenchCLI: Sendable {
@@ -56,10 +57,10 @@ pub struct AlBenchCLI: Sendable {
             let _w: bool = IO.writeStdout(buf, len: BenchCharts.writeMarkdownRow(&buf, pos: 0, name: name, res))
             return
         }
-        let n: usize = fmtMode == 1
-        ? BenchReport.formatJson(&buf, pos: 0, name: name, res)
-        : BenchReport.formatSummaryLine(&buf, pos: 0, name: name, res)
-        let _w: bool = IO.writeStdout(buf, len: n)
+        var sink = TextSpanSink(buffer: buf)
+        if fmtMode == 1 { _ = BenchReport.writeJson(to: &sink, name: name, res) }
+        else { _ = BenchReport.writeSummaryLine(to: &sink, name: name, res) }
+        let _w: bool = IO.writeStdout(buf, len: sink.count)
         IO.println("")
     }
 
@@ -139,8 +140,9 @@ pub struct AlBenchCLI: Sendable {
         let rAlloc: BenchResult = BenchRunner.runKernel(cfg, kernelId: 2)
         var buf = Span<u8>(capacity: 1024)
         if opts[5] > 0 {
-            let jLen: usize = BenchReport.formatJson(&buf, pos: 0, name: "lcg_512", rA)
-            let _ok: bool = BenchBaseline.writeFile(cur.rawAt(opts[5] as i32), buf, len: jLen)
+            var jSink = TextSpanSink(buffer: buf)
+            _ = BenchReport.writeJson(to: &jSink, name: "lcg_512", rA)
+            let _ok: bool = BenchBaseline.writeFile(cur.rawAt(opts[5] as i32), buf, len: jSink.count)
         }
         if fmtMode == 2 {
             let _h: bool = IO.writeStdout(buf, len: BenchCharts.writeMarkdownHeader(&buf, pos: 0))
@@ -158,11 +160,17 @@ pub struct AlBenchCLI: Sendable {
             let cE: PairedComparison = BenchRunner.compareKernelsMetric(
                 cfg, baseKernel: 0, candKernel: 1, itA: rA.iterationsPerRound, itB: rB.iterationsPerRound, metricIndex: 2
             )
-            let _t: bool = IO.writeStdout(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "time_B/A", cT))
+            var sT = TextSpanSink(buffer: buf)
+            _ = BenchReport.writeCompareLine(to: &sT, label: "time_B/A", cT)
+            let _t: bool = IO.writeStdout(buf, len: sT.count)
             IO.println("")
-            let _i: bool = IO.writeStdout(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "instr_B/A", cI))
+            var sI = TextSpanSink(buffer: buf)
+            _ = BenchReport.writeCompareLine(to: &sI, label: "instr_B/A", cI)
+            let _i: bool = IO.writeStdout(buf, len: sI.count)
             IO.println("")
-            let _e: bool = IO.writeStdout(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "energy_B/A", cE))
+            var sE = TextSpanSink(buffer: buf)
+            _ = BenchReport.writeCompareLine(to: &sE, label: "energy_B/A", cE)
+            let _e: bool = IO.writeStdout(buf, len: sE.count)
             IO.println("")
         }
         0
@@ -212,12 +220,15 @@ pub struct AlBenchCLI: Sendable {
         var buckets = Span<u64>(capacity: 512)
         let res: HttpLoadResult = HttpLoadBench.runLoopbackInto(cfg, rawRequest: req, &buckets)
         var buf = Span<u8>(capacity: 2048)
+        var sink = TextSpanSink(buffer: buf)
         if opts[5] == 1 {
-            let _wj: bool = IO.writeStdout(buf, len: AlBenchCliFormat.formatHttpJson(&buf, res))
+            _ = AlBenchCliFormat.writeHttpJson(to: &sink, res)
+            let _wj: bool = IO.writeStdout(buf, len: sink.count)
             IO.println("")
             return res.errorCount == 0 ? 0 : 1
         }
-        let _wl: bool = IO.writeStdout(buf, len: AlBenchCliFormat.formatHttpLine(&buf, res))
+        _ = AlBenchCliFormat.writeHttpLine(to: &sink, res)
+        let _wl: bool = IO.writeStdout(buf, len: sink.count)
         IO.println("")
         if opts[4] == 1 {
             IO.println("HDR Latency Distribution (us):")
@@ -268,7 +279,9 @@ pub struct AlBenchCLI: Sendable {
         )
         let diff: BaselineDiff = BenchBaseline.evaluate(baseline: bRec, candidate: cRec, thresholds: thr)
         var out = Span<u8>(capacity: 512)
-        let _wd: bool = IO.writeStdout(out, len: BenchBaseline.formatDiffLine(&out, pos: 0, diff))
+        var dSink = TextSpanSink(buffer: out)
+        _ = BenchBaseline.writeDiffLine(to: &dSink, diff)
+        let _wd: bool = IO.writeStdout(out, len: dSink.count)
         IO.println("")
         diff.passed ? 0 : 1
     }

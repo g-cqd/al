@@ -201,30 +201,6 @@ pub fun AppleButton(
     disabled ? styled.opacity(0.5) : styled
 }
 
-/// Compatibility delegator (Wave 77 -> Wave 78 cleanup): delegates to `AppleButton(..., style: .borderedProminent)`.
-@discardableResult
-pub fun PrimaryButton(_ title: Str, theme: UITheme = UITheme.dark(), size: f32 = 13.0, id: u32 = 0, _ action: () -> void) -> View {
-    AppleButton(title, style: .borderedProminent, role: .standard, theme: theme, size: size, id: id) { action() }
-}
-
-/// Compatibility delegator (Wave 77 -> Wave 78 cleanup): delegates to `AppleButton(..., style: .bordered)`.
-@discardableResult
-pub fun SecondaryButton(_ title: Str, theme: UITheme = UITheme.dark(), size: f32 = 13.0, id: u32 = 0, _ action: () -> void) -> View {
-    AppleButton(title, style: .bordered, role: .standard, theme: theme, size: size, id: id) { action() }
-}
-
-/// Compatibility delegator (Wave 77 -> Wave 78 cleanup): delegates to `AppleButton(..., style: .borderedProminent, role: .destructive)`.
-@discardableResult
-pub fun DestructiveButton(_ title: Str, theme: UITheme = UITheme.dark(), size: f32 = 13.0, id: u32 = 0, _ action: () -> void) -> View {
-    AppleButton(title, style: .borderedProminent, role: .destructive, theme: theme, size: size, id: id) { action() }
-}
-
-/// Compatibility delegator (Wave 77 -> Wave 78 cleanup): delegates to Apple-native prominent/bordered pill.
-@discardableResult
-pub fun TabButton(_ title: Str, selected: bool, theme: UITheme = UITheme.dark(), size: f32 = 13.0, id: u32 = 0, _ action: () -> void) -> View {
-    AppleButton(title, style: selected ? .borderedProminent : .bordered, theme: theme, size: size, id: id) { action() }.flex(1.0)
-}
-
 /// Crisp Apple macOS 26 / Loom `6pt` rounded determinate `[0.0..1.0]` progress bar.
 @discardableResult
 pub fun ProgressBar(_ value: f32, tint: u32 = 0x0070_F3FF, track: u32 = 0x3A3A_3CFF, height: f32 = 6.0) -> View {
@@ -369,20 +345,6 @@ pub fun Slider(
             }.frame(height: 28.0)
         }
     }.frame(height: 28.0)
-}
-
-/// Compatibility delegator (Wave 77 -> Wave 78 cleanup): labeled Apple `Slider` + tabular percentage readout.
-@discardableResult
-pub fun SliderBar(_ label: Str, value: inout f32, step: f32 = 0.1, theme: UITheme = UITheme.dark(), baseId: u32 = 0) -> View {
-    let cur: f32 = FloatMath.clamp(FloatMath.sanitize(value, fallback: 0.0), lower: 0.0, upper: 1.0)
-    VStack(spacing: 4.0) {
-        HStack(spacing: 8.0, alignment: .center) {
-            Text(label).font(size: 13.0).foregroundColor(theme.primaryText)
-            Spacer()
-            TextPercent(cur, size: 12.0).foregroundColor(theme.secondaryText)
-        }.frame(height: 20.0)
-        Slider(&value, min: 0.0, max: 1.0, step: step, theme: theme, baseId: baseId)
-    }
 }
 
 /// Apple inset-grouped `Section` container with header label, optional footer, and `10pt` radius.

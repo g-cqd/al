@@ -13,6 +13,7 @@ use al.std.bench.report
 use al.std.bench.runner
 use al.std.io.stdio
 use al.std.text.substring
+use al.std.text.text_stream
 
 @target(posix)
 extern "C" {
@@ -251,11 +252,10 @@ pub struct BenchBaseline: Sendable {
         ok
     }
 
-    /// Formats a human-readable CI gate verdict line into `out[pos..)`.
-    pub static fun formatDiffLine(out: inout Span<u8>, pos: usize, _ diff: BaselineDiff) -> usize {
+    /// Streams a human-readable CI gate verdict line into `out` (`TextOutputStream`, 0 heap allocs on `TextSpanSink`).
+    pub static fun writeDiffLine(to out: inout some TextOutputStream, _ diff: BaselineDiff) -> bool {
         let tag: Span<u8> = diff.passed ? "GATE PASS" : "GATE FAIL"
-        let line: Span<u8> = "\(tag) | time=\(diff.timeDeltaPct, fixed: 2)% | instr=\(diff.instrDeltaPct, fixed: 2)% | allocs=\(diff.allocDeltaPct, fixed: 2)% | energy=\(diff.energyDeltaPct, fixed: 2)%"
-        Substring(line).copyInto(&out, at: pos)
+        out.write(text: "\(tag) | time=\(diff.timeDeltaPct, fixed: 2)% | instr=\(diff.instrDeltaPct, fixed: 2)% | allocs=\(diff.allocDeltaPct, fixed: 2)% | energy=\(diff.energyDeltaPct, fixed: 2)%")
     }
 }
 
@@ -279,7 +279,7 @@ suite "BenchBaseline JSON Parsing & CI Regression Gates" {
         expect(!dReg.passed && dReg.failureMask == 15)
 
         var line = Span<u8>(stack: 256)
-        let n: usize = BenchBaseline.formatDiffLine(&line, pos: 0, dOk)
-        expect(n > 40)
+        var sink = TextSpanSink(buffer: line)
+        expect(BenchBaseline.writeDiffLine(to: &sink, dOk) && sink.count > 40)
     }
 }

@@ -39,7 +39,7 @@ private fun gaugesRow(theme: UITheme, cpuAnim: f32, gpuAnim: f32, memAnim: f32) 
 
 private fun studioHeader(theme: UITheme, darkMode: bool, showPalette: inout bool) {
     Toolbar("al Command Studio", subtitle: "Spring-animated SDF gauges, multiline SF Pro & Cmd+K", theme: theme) {
-        SecondaryButton("Cmd+K Palette", theme: theme, size: 13.0) { showPalette = true }
+        AppleButton("Cmd+K Palette", style: .bordered, theme: theme, size: 13.0) { showPalette = true }
             .padding(0.0)
             .frame(width: 118.0, height: 30.0)
         Badge(darkMode ? "Dark" : "Light", tint: theme.warning)
@@ -66,11 +66,11 @@ private fun presetBar(
             history.record(2)
         }
         Spacer()
-        SecondaryButton("Undo", theme: theme, size: 13.0) {
+        AppleButton("Undo", style: .bordered, theme: theme, size: 13.0) {
             preset = history.undo(fallback: preset) as i32
             toastOn = true
         }.padding(0.0).frame(width: 60.0, height: 28.0).opacity(history.canUndo() ? 1.0 : 0.45)
-        SecondaryButton("Redo", theme: theme, size: 13.0) {
+        AppleButton("Redo", style: .bordered, theme: theme, size: 13.0) {
             preset = history.redo(fallback: preset) as i32
             toastOn = true
         }.padding(0.0).frame(width: 60.0, height: 28.0).opacity(history.canRedo() ? 1.0 : 0.45)

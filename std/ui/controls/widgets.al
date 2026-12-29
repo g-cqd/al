@@ -6,8 +6,9 @@
 ///
 /// ```al
 /// let scene = UIScene(capacity: 64)
+/// defer { scene.release() }
 /// let theme = UITheme.dark()
-/// let n: u32 = renderScene(scene) { Badge("New", color: theme.accent) }
+/// let n: u32 = renderScene(scene) { Badge("New", tint: theme.accent) }
 /// n >= 1
 /// ```
 proven mod al.std.ui.controls.widgets
@@ -89,7 +90,7 @@ pub fun DisclosureGroup(
     }
 }
 
-/// Grouped 3-way macOS `SegmentedPicker` pill control with automatic concentric inner radii.
+/// Grouped 3-way macOS `SegmentedPicker` pill control backed by canonical Apple-native `SegmentedControl`.
 pub fun SegmentedPicker(
     _ label0: Str,
     _ label1: Str,
@@ -97,13 +98,25 @@ pub fun SegmentedPicker(
     selected: inout i32,
     theme: UITheme = UITheme.dark()
 ) -> View {
-    HStack(spacing: 4.0) {
-        TabButton(label0, selected: selected == 0, theme: theme, size: 13.0) { selected = 0 }.concentric(minRadius: 6.0)
-        TabButton(label1, selected: selected == 1, theme: theme, size: 13.0) { selected = 1 }.concentric(minRadius: 6.0)
-        TabButton(label2, selected: selected == 2, theme: theme, size: 13.0) { selected = 2 }.concentric(minRadius: 6.0)
+    let selFill: u32 = theme.isHighContrast ? theme.accent : theme.elevated
+    let selInk: u32 = theme.isHighContrast ? theme.accentText : theme.primaryText
+    HStack(spacing: 2.0, alignment: .center) {
+        AppleButton(label0, style: selected == 0 ? .borderedProminent : .borderless, theme: theme, size: 13.0) { selected = 0 }
+            .foregroundColor(selected == 0 ? selInk : theme.secondaryText)
+            .background(selected == 0 ? selFill : 0x0000_0000, cornerRadius: 5.0)
+            .flex(1.0)
+        AppleButton(label1, style: selected == 1 ? .borderedProminent : .borderless, theme: theme, size: 13.0) { selected = 1 }
+            .foregroundColor(selected == 1 ? selInk : theme.secondaryText)
+            .background(selected == 1 ? selFill : 0x0000_0000, cornerRadius: 5.0)
+            .flex(1.0)
+        AppleButton(label2, style: selected == 2 ? .borderedProminent : .borderless, theme: theme, size: 13.0) { selected = 2 }
+            .foregroundColor(selected == 2 ? selInk : theme.secondaryText)
+            .background(selected == 2 ? selFill : 0x0000_0000, cornerRadius: 5.0)
+            .flex(1.0)
     }
-        .padding(3.0)
-        .background(theme.elevated, cornerRadius: 12.0)
+        .padding(2.0)
+        .frame(height: 28.0)
+        .background(theme.secondary, cornerRadius: 7.0)
         .border(theme.cardBorder, width: 1.0)
 }
 
@@ -193,7 +206,7 @@ pub fun Toast(
             HStack(spacing: 10.0, alignment: .center) {
                 HStack(spacing: 0.0) {}.frame(width: 6.0, height: 22.0).background(tint, cornerRadius: 3.0)
                 Text(message).font(size: 13.0).foregroundColor(theme.primaryText)
-                SecondaryButton("OK", theme: theme, size: 12.0) { onDismiss() }
+                AppleButton("OK", style: .bordered, theme: theme, size: 12.0) { onDismiss() }
                     .padding(0.0)
                     .frame(width: 44.0, height: 24.0)
             }
@@ -225,7 +238,7 @@ pub fun CommandPalette(
                 Text("Command Palette").font(size: 15.0).foregroundColor(theme.primaryText)
                 Spacer()
                 KeyBadge("Esc", theme: theme)
-                SecondaryButton("Close", theme: theme, size: 12.0) { onDismiss() }
+                AppleButton("Close", style: .bordered, theme: theme, size: 12.0) { onDismiss() }
                     .padding(0.0)
                     .frame(width: 58.0, height: 26.0)
             }.frame(height: 28.0)

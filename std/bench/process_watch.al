@@ -15,8 +15,10 @@
 proven mod al.std.bench.process_watch
 
 use al.std.bench.clock
+use al.std.bench.report
 use al.std.text.string
 use al.std.text.substring
+use al.std.text.text_stream
 
 @target(posix)
 extern "C" {
@@ -187,39 +189,27 @@ pub struct ProcessWatch: Sendable {
         ProcessWatch.computeDelta(from: s0, to: s1)
     }
 
-    /// Formats one `al-bench watch` text summary line.
-    pub static fun formatWatchLine(out: inout Span<u8>, label: Span<u8>, _ s: WatchSample) -> usize {
-        var sb = String(capacity: 256)
+    /// Streams one `al-bench watch` text summary line into `out` (zero temp `String` allocs on `TextSpanSink`).
+    pub static fun writeWatchLine(to out: inout some TextOutputStream, label: Span<u8>, _ s: WatchSample) -> bool {
         let p = s.pid as u64
         if !s.valid {
-            sb += "\(label) (pid=\(p)): unavailable (process exited or permission denied)"
-            return sb.copyInto(&out, at: 0)
+            return out.write(text: "\(label) (pid=\(p)): unavailable (process exited or permission denied)")
         }
-        sb += "\(label) (pid=\(p)): power=\(s.powerMw, fixed: 2) mW (\(s.energyMj, fixed: 2) mJ) | cpu=\(s.cpuMsPerSec, fixed: 2) ms/s | idle_wk=\(s.idleWakeupsPerSec, fixed: 1)/s | intr_wk=\(s.intrWakeupsPerSec, fixed: 1)/s | phys=\(s.physMiB, fixed: 2) MiB (max=\(s.maxPhysMiB, fixed: 2) MiB) | ipc=\(s.ipc, fixed: 2)"
-        sb.copyInto(&out, at: 0)
+        out.write(text: "\(label) (pid=\(p)): power=\(s.powerMw, fixed: 2) mW (\(s.energyMj, fixed: 2) mJ) | cpu=\(s.cpuMsPerSec, fixed: 2) ms/s | idle_wk=\(s.idleWakeupsPerSec, fixed: 1)/s | intr_wk=\(s.intrWakeupsPerSec, fixed: 1)/s | phys=\(s.physMiB, fixed: 2) MiB (max=\(s.maxPhysMiB, fixed: 2) MiB) | ipc=\(s.ipc, fixed: 2)")
     }
 
-    /// Formats one `al-bench watch` Markdown table row.
-    pub static fun formatWatchMdRow(out: inout Span<u8>, label: Span<u8>, _ s: WatchSample) -> usize {
-        var sb = String(capacity: 256)
+    /// Streams one `al-bench watch` Markdown table row into `out`.
+    pub static fun writeWatchMdRow(to out: inout some TextOutputStream, label: Span<u8>, _ s: WatchSample) -> bool {
         let p = s.pid as u64
-        sb += "| \(label) | \(p) | \(s.powerMw, fixed: 2) mW | \(s.cpuMsPerSec, fixed: 2) ms/s | \(s.idleWakeupsPerSec, fixed: 1)/s | \(s.intrWakeupsPerSec, fixed: 1)/s | \(s.physMiB, fixed: 2) MiB | \(s.maxPhysMiB, fixed: 2) MiB | \(s.ipc, fixed: 2) |\n"
-        sb.copyInto(&out, at: 0)
+        out.write(text: "| \(label) | \(p) | \(s.powerMw, fixed: 2) mW | \(s.cpuMsPerSec, fixed: 2) ms/s | \(s.idleWakeupsPerSec, fixed: 1)/s | \(s.intrWakeupsPerSec, fixed: 1)/s | \(s.physMiB, fixed: 2) MiB | \(s.maxPhysMiB, fixed: 2) MiB | \(s.ipc, fixed: 2) |\n")
     }
 
-    /// Formats one `al-bench watch` JSON object with RFC 8259 string escaping on `label`.
-    pub static fun formatWatchJson(out: inout Span<u8>, label: Span<u8>, _ s: WatchSample) -> usize {
-        var sb = String(capacity: 256)
+    /// Streams one `al-bench watch` JSON object with RFC 8259 string escaping on `label` into `out`.
+    pub static fun writeWatchJson(to out: inout some TextOutputStream, label: Span<u8>, _ s: WatchSample) -> bool {
         let p = s.pid as u64
-        sb.appendBytes("{\"name\":\"")
-        for i in 0..label.count {
-            let b: u8 = label[i]
-            if b == 34 { sb.appendBytes("\\\"") }
-            else if b == 92 { sb.appendBytes("\\\\") }
-            else if b >= 32 { sb.append(b) }
-        }
-        sb += "\",\"pid\":\(p),\"valid\":\(s.valid ? 1 : 0),\"elapsed_ms\":\(s.elapsedMs, fixed: 2),\"power_mw\":\(s.powerMw, fixed: 2),\"energy_mj\":\(s.energyMj, fixed: 2),\"cpu_ms_per_sec\":\(s.cpuMsPerSec, fixed: 2),\"idle_wakeups_per_sec\":\(s.idleWakeupsPerSec, fixed: 2),\"intr_wakeups_per_sec\":\(s.intrWakeupsPerSec, fixed: 2),\"phys_mib\":\(s.physMiB, fixed: 2),\"max_phys_mib\":\(s.maxPhysMiB, fixed: 2),\"ipc\":\(s.ipc, fixed: 2)}"
-        sb.copyInto(&out, at: 0)
+        out.write(text: b"{\"name\":\"")
+            && BenchReport.writeJsonEscaped(to: &out, label)
+            && out.write(text: "\",\"pid\":\(p),\"valid\":\(s.valid ? 1 : 0),\"elapsed_ms\":\(s.elapsedMs, fixed: 2),\"power_mw\":\(s.powerMw, fixed: 2),\"energy_mj\":\(s.energyMj, fixed: 2),\"cpu_ms_per_sec\":\(s.cpuMsPerSec, fixed: 2),\"idle_wakeups_per_sec\":\(s.idleWakeupsPerSec, fixed: 2),\"intr_wakeups_per_sec\":\(s.intrWakeupsPerSec, fixed: 2),\"phys_mib\":\(s.physMiB, fixed: 2),\"max_phys_mib\":\(s.maxPhysMiB, fixed: 2),\"ipc\":\(s.ipc, fixed: 2)}")
     }
 }
 

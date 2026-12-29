@@ -2,14 +2,15 @@
 ///
 /// Automatically powered by `UIApp.run` (`al` SF Pro Retina + OpenType GPOS kerning +
 /// tear-free `presentsWithTransaction` 120 Hz live resize + `0.0%` idle CPU), live Dark/Light
-/// `UITheme` toggling, `TabButton`, `Section`, `Toggle`, `StepperRow`, `SliderBar`, `ProgressBar`,
-/// `StatCard`, `Badge`, `Divider`, and deterministic `Sheet`.
+/// `UITheme` toggling, `SegmentedControl`, `Section`, `Toggle`, `StepperRow`, `Slider`,
+/// `ProgressBar`, `StatCard`, `Badge`, `Divider`, and deterministic `Sheet`.
 ///
 /// Build and run:
 ///   `al run examples/ui_declarative_app.al`
 proven mod examples.ui_declarative_app
 
 use al.std.ui.controls.components
+use al.std.ui.controls.controls
 use al.std.ui.core.theme
 use al.std.ui.dsl.app
 use al.std.ui.dsl.dsl
@@ -30,14 +31,21 @@ private fun overviewTab(
         Section("WORKLOAD", theme: theme) {
             StepperRow("Completed Tasks", &tasksDone, min: 0, max: 20, theme: theme)
             Divider(color: theme.separator)
-            SliderBar("GPU Utilization", &load, step: 0.1, theme: theme)
+            VStack(spacing: 4.0) {
+                HStack(spacing: 8.0, alignment: .center) {
+                    Text("GPU Utilization").font(size: 13.0).foregroundColor(theme.primaryText)
+                    Spacer()
+                    TextPercent(load, size: 12.0).foregroundColor(theme.secondaryText)
+                }.frame(height: 20.0)
+                Slider(&load, min: 0.0, max: 1.0, step: 0.1, theme: theme, baseId: 500)
+            }
             HStack(spacing: 10.0) {
-                PrimaryButton("About Sheet", theme: theme) { showAbout = true }.flex(1.0)
-                DestructiveButton("Reset All", theme: theme) {
+                AppleButton("About Sheet", style: .borderedProminent, theme: theme) { showAbout = true }.flex(1.0)
+                AppleButton("Reset All", style: .borderedProminent, role: .destructive, theme: theme) {
                     tasksDone = 0
                     load = 0.2
                 }.flex(1.0)
-            }.frame(height: 40.0)
+            }.frame(height: 36.0)
         }
     }
 }
@@ -57,10 +65,11 @@ spec { effects io.window } {
     var darkMode = true
     var vsync = true
     var dense = false
-    var activeTab: i32 = 0
+    var activeTab: u32 = 0
     var tasksDone: i64 = 7
     var load: f32 = 0.6
     var showAbout = false
+    let tabs: Span<Str> = ["Overview", "Settings"]
 
     UIApp.run(title: "al Declarative Studio", width: 520.0, height: 500.0) {
         let theme: UITheme = darkMode ? .darkPalette : .lightPalette
@@ -74,10 +83,7 @@ spec { effects io.window } {
                     Badge(darkMode ? "Dark" : "Light", tint: theme.warning)
                 }.frame(height: 34.0)
 
-                HStack(spacing: 8.0) {
-                    TabButton("Overview", selected: activeTab == 0, theme: theme) { activeTab = 0 }
-                    TabButton("Settings", selected: activeTab == 1, theme: theme) { activeTab = 1 }
-                }.frame(height: 36.0)
+                SegmentedControl(&activeTab, tabs, theme: theme, baseId: 400)
 
                 if activeTab == 0 {
                     overviewTab(theme: theme, &tasksDone, &load, &showAbout)
