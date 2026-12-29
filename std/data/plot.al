@@ -20,7 +20,9 @@ use al.std.data.column
 use al.std.math.stats
 use al.std.text.markup.xml_writer
 use al.std.text.string
+use al.std.text.string_fmt
 use al.std.text.terminal_sanitize
+use al.std.text.text_stream
 
 /// Strictly typed WCAG-friendly SVG color palette (zero raw CSS or user-supplied color strings -> zero CSS injection).
 pub enum PlotColor: u32 {
@@ -370,5 +372,72 @@ pub struct Plot: Sendable {
             sb.append(0x81 +% (lvl as u8))
         }
         sb
+    }
+
+    private static fun writeBarRow(to out: inout some TextOutputStream, _ label: Span<u8>, val: f64, maxV: f64, width: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var tmp = Span<u8>(stack: 128)
+        let ln: usize = TerminalSanitizer.writeSafe(&tmp, at: 0, label)
+        guard out.write(text: tmp[0..ln]), out.write(text: b" |") else { return false }
+        var stars: usize = 0
+        if Stats.isFinite(val) && val > 0.0 && maxV > 0.0 {
+            let r: f64 = val / maxV
+            stars = ((r > 1.0 ? 1.0 : r) * (width as f64)) as usize
+            if stars == 0 { stars = 1 }
+        }
+        var hashes = Span<u8>(stack: 64)
+        for k in 0..stars { hashes[k] = '#' }
+        if stars > 0 { guard out.write(text: hashes[0..stars]) else { return false } }
+        guard out.write(text: b" ") else { return false }
+        if Stats.isFinite(val) {
+            var fb = Span<u8>(stack: 32)
+            let fnLen: usize = StringFmt.formatFixed(val, decimals: 2, &fb)
+            guard out.write(text: fb[0..fnLen]) else { return false }
+        } else { guard out.write(text: b"NaN") else { return false } }
+        out.write(text: b"\n")
+    }
+
+    /// Streams an ANSI/BiDi-injection-proof TTY horizontal bar chart straight into any `TextOutputStream`
+    /// (`TextSpanSink` 0-alloc, `String`, `File`; matches `barChartTty` byte-for-byte!).
+    pub static fun writeBarChartTty(
+        to out: inout some TextOutputStream,
+        title: Span<u8>, labels: StringColumn, values: Span<f64>, barWidth: usize = 32
+    ) -> bool {
+        let width: usize = barWidth > 0 && barWidth <= 64 ? barWidth : 32
+        let n: usize = labels.count < values.count ? labels.count : values.count
+        let maxV: f64 = Plot.maxPositiveFinite(values, count: n)
+        var tmp = Span<u8>(stack: 128)
+        let tn: usize = TerminalSanitizer.writeSafe(&tmp, at: 0, title)
+        guard out.write(text: tmp[0..tn]), out.write(text: b"\n") else { return false }
+        for i in 0..n {
+            guard Plot.writeBarRow(to: &out, labels.sliceAt(i), val: values[i], maxV: maxV, width: width) else { return false }
+        }
+        true
+    }
+
+    /// Streams a 1-line 8-level UTF-8 block sparkline (`▁▂▃▄▅▆▇█`) straight into any `TextOutputStream`
+    /// (`TextSpanSink` 0-alloc, `String`, `File`; matches `sparklineTty` byte-for-byte!).
+    pub static fun writeSparkline(to out: inout some TextOutputStream, values: Span<f64>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var lh = Span<f64>(stack: 2)
+        let _saw: bool = Plot.sparkBounds(values, &lh)
+        let lo: f64 = lh[0]
+        let hi: f64 = lh[1]
+        let halfSpan: f64 = hi > lo ? (hi * 0.5 - lo * 0.5) : 1.0
+        var glyph = Span<u8>(stack: 3)
+        glyph[0] = 0xE2
+        glyph[1] = 0x96
+        for i in 0..values.count {
+            if !Stats.isFinite(values[i]) {
+                guard out.write(text: b"?") else { return false }
+                continue
+            }
+            let rawNorm: f64 = hi > lo ? ((values[i] * 0.5 - lo * 0.5) / halfSpan) : 0.5
+            let norm: f64 = rawNorm < 0.0 ? 0.0 : (rawNorm > 1.0 ? 1.0 : rawNorm)
+            let lvl: usize = ((norm * 7.0) as usize) <= 7 ? ((norm * 7.0) as usize) : 7
+            glyph[2] = 0x81 +% (lvl as u8)
+            guard out.write(text: glyph) else { return false }
+        }
+        true
     }
 }

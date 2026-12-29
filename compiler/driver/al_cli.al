@@ -405,9 +405,10 @@ pub struct DriverCli {
     }
     private static fun runWithMode(t0: u64, cArgc: i32, _ cArgv: Str, modeCode: u32, _ sbCfg: Span<u32>) -> i32 {
         var linkBuf = Span<u64>(stack: 36)
-        if !DriverLinkArgs.collectOrPrintErr(argc: cArgc, cArgv, &linkBuf) { return 2 }
+        var linkStrPool = Span<u8>(stack: 4096)
         var parsed = Span<u64>(stack: 8)
         DriverCliAux.parseCliArgs(argc: cArgc, cArgv, modeCode: modeCode, &parsed)
+        if !DriverLinkArgs.collectWithManifestOrPrintErr(argc: cArgc, cArgv, modeCode: modeCode, firstPath: parsed[4] as Str, &linkBuf, &linkStrPool) { return 2 }
         let sbRc: i32 = DriverSandbox.applyForCli(sbMode: sbCfg[0], allowLoopback: sbCfg[1] != 0, modeCode: modeCode, parsed[2] as Str, parsed[3] as Str, parsed[4] as Str)
         if sbRc != 0 { return sbRc }
         let optFlagsAll: u32 = (parsed[1] as u32) | (parsed[0] != 0 ? 2048 : 0)

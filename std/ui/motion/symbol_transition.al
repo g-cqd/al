@@ -116,6 +116,21 @@ pub struct SymbolTransition {
         )
     }
 
+    /// Resolves this transition for macOS Accessibility Reduce Motion: downgrades spatial bounce/scale/stagger
+    /// effects (`MagicReplace`/`DrawOn`/`DrawOff`) to a crisp critically-damped whole-symbol cross-dissolve.
+    pub fun resolvedForAccessibility(reduceMotion: bool) -> SymbolTransition {
+        if !reduceMotion { return self }
+        SymbolTransition(
+            effect: SymbolEffectKind.replace,
+            replaceStyle: SymbolReplaceStyle.downUp(),
+            scope: SymbolTransitionScope.wholeSymbol(),
+            reducedMotion: true,
+            staggerFraction: 0.0,
+            response: 0.12,
+            dampingFraction: 1.0
+        )
+    }
+
     /// Advances the transition spring by `deltaTime` seconds; returns `false` once settled (`0%` CPU).
     pub mutating fun step(deltaTime: f32) -> bool {
         if !self.active {

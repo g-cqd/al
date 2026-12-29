@@ -20,6 +20,8 @@ use al.std.encoding.csv
 use al.std.math.stats
 use al.std.text.ascii_num
 use al.std.text.string
+use al.std.text.string_fmt
+use al.std.text.text_stream
 
 /// SIMD CSV loader and CWE-1236 formula-safe exporter for `Table` (`proven mod`, zero leaks).
 pub struct CsvTable: Sendable {
@@ -264,5 +266,67 @@ pub struct CsvTable: Sendable {
             sb.append('\n')
         }
         sb
+    }
+
+    private static fun writeCsvCell(to out: inout some TextOutputStream, _ table: Table, col: usize, row: usize, options: CsvWriteOptions) -> bool {
+        if table.isNull(col: col, row: row) { return true }
+        let k: ColumnKind = table.columnKind(col)
+        if k == .int64 {
+            var ib = Span<u8>(stack: 24)
+            let n: usize = TextFormatBuf.formatI64(table.getI64(col: col, row: row), into: &ib)
+            return out.write(text: ib[0..n])
+        }
+        if k == .float64 {
+            let v: f64 = table.getF64(col: col, row: row)
+            if !Stats.isFinite(v) { return true }
+            var fb = Span<u8>(stack: 32)
+            let n: usize = StringFmt.formatFixed(v, decimals: 6, &fb)
+            return out.write(text: fb[0..n])
+        }
+        let raw: Span<u8> = table.getStr(col: col, row: row)
+        if raw.count <= 256 {
+            var tmp = Span<u8>(stack: 520)
+            let n: usize = CSV.writeFieldSafe(&tmp, at: 0, raw, length: raw.count, options: options)
+            return out.write(text: tmp[0..n])
+        }
+        var dyn = Span<u8>(heap: raw.count *% 2 +% 8)
+        defer { dyn.deallocate() }
+        let n: usize = CSV.writeFieldSafe(&dyn, at: 0, raw, length: raw.count, options: options)
+        out.write(text: dyn[0..n])
+    }
+
+    private static fun writeSafeCsvHeader(to out: inout some TextOutputStream, _ raw: Span<u8>, options: CsvWriteOptions) -> bool {
+        if raw.count <= 256 {
+            var tmp = Span<u8>(stack: 520)
+            let n: usize = CSV.writeFieldSafe(&tmp, at: 0, raw, length: raw.count, options: options)
+            return out.write(text: tmp[0..n])
+        }
+        var dyn = Span<u8>(heap: raw.count *% 2 +% 8)
+        defer { dyn.deallocate() }
+        let n: usize = CSV.writeFieldSafe(&dyn, at: 0, raw, length: raw.count, options: options)
+        out.write(text: dyn[0..n])
+    }
+
+    /// Streams `table` as RFC 4180 CSV with OWASP CWE-1236 formula neutralization straight into any `TextOutputStream`
+    /// (`TextSpanSink` 0-alloc, `String`, `File`; byte-for-byte identical to `toCsvSafe`).
+    pub static fun writeCsvSafe(
+        to out: inout some TextOutputStream, _ table: Table, options: CsvWriteOptions = CsvWriteOptions.safe()
+    ) -> bool {
+        let cols: usize = table.columnCount
+        var sep = Span<u8>(stack: 1)
+        sep[0] = options.delimiter
+        for c in 0..cols {
+            if c > 0 { guard out.write(text: sep) else { return false } }
+            guard CsvTable.writeSafeCsvHeader(to: &out, table.columnName(c), options: options) else { return false }
+        }
+        guard out.write(text: b"\n") else { return false }
+        for r in 0..table.rowCount {
+            for c in 0..cols {
+                if c > 0 { guard out.write(text: sep) else { return false } }
+                guard CsvTable.writeCsvCell(to: &out, table, col: c, row: r, options: options) else { return false }
+            }
+            guard out.write(text: b"\n") else { return false }
+        }
+        true
     }
 }

@@ -2679,6 +2679,58 @@ else
 fi
 }
 
+run_test_83() {
+    local TMP="$BASE_TMP/t_83"
+    local RES_FILE="$BASE_TMP/res_83.txt"
+    mkdir -p "$TMP"
+# 83. Wave 85 Permanent Gate (`t1079`): macOS `-framework <Name>` linker passthrough (`t_w84_link_lib_flags` 2/2 +
+#     live `-framework CoreFoundation` on Darwin & fail-closed `-framework ../bad` reject on all platforms),
+#     BSOTA-56 WebSocket/IPv4Prefix/AtomicFile (3/3) & File/Dir (2/2), BSOTA-57 ConcentricSpec/Spring/ScrollMetrics
+#     (3/3), and per-file `al doc --verify` on all 6 Wave 85 modules (`websocket`, `lpm`, `atomic_file`, `file`,
+#     `dir`, `concentric`)!
+cat > "$TMP/fw_cf_test.al" <<'EOF'
+mod fw_cf_test
+extern "C" {
+    fun CFAbsoluteTimeGetCurrent() -> f64
+}
+test "live -framework CoreFoundation calls CFAbsoluteTimeGetCurrent" {
+    let t: f64 = unsafe { CFAbsoluteTimeGetCurrent() }
+    expect(t > 0.0)
+}
+EOF
+local o_lf="" o_fw="" o_na="" o_fd="" o_mc="" o_dv="" f_doc="" fw_ok=1 docs_ok=1
+if [[ "$(uname -s)" == "Darwin" ]]; then
+    if ! o_fw="$(cd "$ROOT" && "$AL_BIN" test --auto -framework CoreFoundation "$TMP/fw_cf_test.al" 2>&1)" \
+        || ! grep -q '^al test: 1/1$' <<< "$o_fw"; then
+        fw_ok=0
+    fi
+fi
+if [[ "$fw_ok" -eq 1 ]] \
+    && ! (cd "$ROOT" && "$AL_BIN" test --auto -framework ../bad "$TMP/fw_cf_test.al" >/dev/null 2>&1) \
+    && o_lf="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w84_link_lib_flags.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_lf" \
+    && o_na="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_net_atomic_ergonomics.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_na" \
+    && o_fd="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_file_dir_ergonomics.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_fd" \
+    && o_mc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_apple_motion_concentric.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_mc"; then
+    for f_doc in std/net/websocket.al std/net/lpm.al std/io/atomic_file.al std/io/file.al std/io/dir.al std/ui/core/concentric.al; do
+        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
+            docs_ok=0
+            break
+        fi
+    done
+    if [[ "$docs_ok" -eq 1 ]]; then
+        ok "83. Wave 85 gate (-framework 2/2 + live CF/reject, WebSocket/IPv4Prefix/AtomicFile 3/3, File/Dir 2/2, Concentric/Spring/ScrollMetrics 3/3, 6/6 doc --verify) passes"
+    else
+        fail "83. Wave 85 gate failed on doc --verify $f_doc: $o_dv"
+    fi
+else
+    fail "83. Wave 85 gate failed: fw_ok=$fw_ok fw=$o_fw lf=$o_lf na=$o_na fd=$o_fd mc=$o_mc"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2763,7 +2815,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2807,7 +2859,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 82); do
+for tid in $(seq 1 83); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2825,4 +2877,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 82 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 83 ]]

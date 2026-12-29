@@ -22,7 +22,9 @@ use al.std.crypto.siphash
 use al.std.data.column
 use al.std.math.stats
 use al.std.text.string
+use al.std.text.string_fmt
 use al.std.text.terminal_sanitize
+use al.std.text.text_stream
 
 /// Linear Arrow-aligned columnar table (`8` flat 1-level fields, `0` new allocator types, deterministic `release()`).
 pub linear struct Table: Releasable {
@@ -351,6 +353,70 @@ pub linear struct Table: Releasable {
             }
             sb.append('\n')
         }
+        sb
+    }
+
+    private static fun writeMarkdownEscaped(to out: inout some TextOutputStream, _ raw: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var clean = Span<u8>(stack: 256)
+        let n: usize = TerminalSanitizer.writeSafe(&clean, at: 0, raw, allowNewlineTab: true)
+        var seg: usize = 0
+        for i in 0..n {
+            let b: u8 = clean[i]
+            if b == '|' || b == '\n' || b == '\r' || b == '\t' {
+                if i > seg { guard out.write(text: clean[seg..i]) else { return false } }
+                let rep: Span<u8> = b == '|' ? b"\\|" : b" "
+                guard out.write(text: rep) else { return false }
+                seg = i +% 1
+            }
+        }
+        seg < n ? out.write(text: clean[seg..n]) : true
+    }
+
+    private fun writeMarkdownCell(to out: inout some TextOutputStream, col: usize, row: usize) -> bool {
+        if self.isNull(col: col, row: row) { return out.write(text: b"null") }
+        let k: ColumnKind = self.columnKind(col)
+        if k == .int64 {
+            var ib = Span<u8>(stack: 24)
+            let n: usize = TextFormatBuf.formatI64(self.getI64(col: col, row: row), into: &ib)
+            return out.write(text: ib[0..n])
+        }
+        if k == .float64 {
+            let v: f64 = self.getF64(col: col, row: row)
+            if !Stats.isFinite(v) { return out.write(text: b"NaN") }
+            var fb = Span<u8>(stack: 32)
+            let n: usize = StringFmt.formatFixed(v, decimals: 4, &fb)
+            return out.write(text: fb[0..n])
+        }
+        Table.writeMarkdownEscaped(to: &out, self.getStr(col: col, row: row))
+    }
+
+    /// Streams up to `maxRows` rows as a crisp Markdown table straight into any `TextOutputStream`
+    /// (`TextSpanSink` 0-alloc, `String`, `File`), escaping `|`, `\n`, `\r`, `\t`, and stripping ANSI/BiDi escapes.
+    pub fun writeMarkdown(to out: inout some TextOutputStream, maxRows: usize = 64) -> bool {
+        let cols: usize = self.columnCount
+        guard out.write(text: b"|") else { return false }
+        for c in 0..cols {
+            guard out.write(text: b" "), Table.writeMarkdownEscaped(to: &out, self.columnName(c)), out.write(text: b" |") else { return false }
+        }
+        guard out.write(text: b"\n|") else { return false }
+        for _ in 0..cols { guard out.write(text: b"---|") else { return false } }
+        guard out.write(text: b"\n") else { return false }
+        let showRows: usize = self.rowTotal < maxRows ? self.rowTotal : maxRows
+        for r in 0..showRows {
+            guard out.write(text: b"|") else { return false }
+            for c in 0..cols {
+                guard out.write(text: b" "), self.writeMarkdownCell(to: &out, col: c, row: r), out.write(text: b" |") else { return false }
+            }
+            guard out.write(text: b"\n") else { return false }
+        }
+        true
+    }
+
+    /// Buffer-free helper rendering up to `maxRows` rows as an owned Markdown table `String`.
+    pub fun toMarkdown(maxRows: usize = 64) -> String {
+        var sb = String(capacity: 256)
+        _ = self.writeMarkdown(to: &sb, maxRows: maxRows)
         sb
     }
 

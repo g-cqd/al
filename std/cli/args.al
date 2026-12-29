@@ -13,6 +13,7 @@ proven mod al.std.cli.args
 
 use al.std.io.stdio
 use al.std.text.substring
+use al.std.text.text_stream
 
 /// Parsed token category yielded by [[ArgCursor]] for one CLI argument.
 pub enum ArgKind: u32 {
@@ -178,6 +179,38 @@ pub struct CLIDiagnostics: Sendable {
         if !suggestion.isEmpty && unknown.editDistance(suggestion) <= 2 {
             IO.eprintln("hint: did you mean '\(suggestion)'?")
         }
+    }
+
+    /// Streams `error: <message>\n` into any `inout some TextOutputStream` (`TextSpanSink` 0-alloc or `String`).
+    pub static fun writeError(to stream: inout some TextOutputStream, _ message: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"error: ")
+            && TextStreamFmt.writeLine(to: &stream, message)
+    }
+
+    private static fun writeSub(to stream: inout some TextOutputStream, _ s: Substring) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if s.count == 0 || s.address == 0 { return true }
+        let sp: Span<u8> = unsafe { Span(s.address as *u8, count: s.count) }
+        TextStreamFmt.writeText(to: &stream, sp)
+    }
+
+    /// Streams `error: unknown option '<unknown>'\n` + optional Levenshtein `hint: did you mean '<suggestion>'?\n`
+    /// into any `inout some TextOutputStream` (`TextSpanSink` 0-alloc or `String`).
+    pub static fun writeUnknownOption(
+        to stream: inout some TextOutputStream, _ unknown: Substring, suggestion: Substring
+    ) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let okHead: bool = TextStreamFmt.writeText(to: &stream, b"error: unknown option '")
+            && CLIDiagnostics.writeSub(to: &stream, unknown)
+            && TextStreamFmt.writeText(to: &stream, b"'\n")
+        if !okHead { return false }
+        if !suggestion.isEmpty && unknown.editDistance(suggestion) <= 2 {
+            return TextStreamFmt.writeText(to: &stream, b"hint: did you mean '")
+                && CLIDiagnostics.writeSub(to: &stream, suggestion)
+                && TextStreamFmt.writeText(to: &stream, b"'?\n")
+        }
+        true
     }
 }
 

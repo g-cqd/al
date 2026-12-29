@@ -87,6 +87,33 @@ pub struct FramePacer {
         )
     }
 
+    /// Apple ProMotion `120 Hz` preset (`8.333 ms` frame budget, adaptive VRR capable).
+    pub static fun proMotion120(adaptive: bool = false) -> FramePacer {
+        FramePacer(maxRefreshRateHz: 120.0, cadence: adaptive ? .adaptive : .proMotion)
+    }
+
+    /// Standard Apple `60 Hz` display preset (`16.667 ms` frame budget).
+    pub static fun standard60() -> FramePacer {
+        FramePacer(maxRefreshRateHz: 60.0, cadence: .standard)
+    }
+
+    /// Low-Power / battery-saving `30 Hz` display preset (`33.333 ms` frame budget).
+    pub static fun lowPower30() -> FramePacer {
+        FramePacer(maxRefreshRateHz: 60.0, cadence: .lowPower)
+    }
+
+    /// Resolves an Apple display pacer for accessibility / power policy (`lowPower` -> `30 Hz`,
+    /// `proMotion` -> `120 Hz` adaptive VRR, else `60 Hz`), preserving `0.0%` idle CPU when quiescent.
+    pub static fun resolvedForAccessibility(lowPower: bool, proMotion: bool) -> FramePacer {
+        if lowPower { return FramePacer.lowPower30() }
+        proMotion ? FramePacer.proMotion120(adaptive: true) : FramePacer.standard60()
+    }
+
+    /// Target frame budget in milliseconds (`0.0` while idle).
+    pub fun targetFrameMs() -> f32 {
+        self.activeTargetHz > 0.0 ? (1000.0 / self.activeTargetHz) : 0.0
+    }
+
     /// Resets timing history and enters idle state cleanly (e.g. after window hide or sleep).
     pub mutating fun reset() {
         self.lastTimestamp = 0.0

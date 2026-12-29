@@ -10,6 +10,7 @@ proven mod al.std.cli.command
 
 use al.std.io.stdio
 use al.std.text.substring
+use al.std.text.text_stream
 
 /// Declarative command metadata matching `swift-argument-parser`'s `CommandConfiguration`.
 pub struct CommandConfiguration: Sendable {
@@ -23,7 +24,7 @@ pub struct CommandConfiguration: Sendable {
     pub let usage: Substring
 }
 
-/// Auto-formatted `--help`, `--version`, and shell completion script renderer.
+/// Auto-formatted `--help`, `--version`, and shell completion script renderer (`stdout` & `TextOutputStream`).
 pub struct CommandHelp: Sendable {
     /// Prints the standard `OVERVIEW` / `USAGE` header for `config` to `stdout`.
     pub static fun printHeader(_ config: CommandConfiguration)
@@ -51,32 +52,9 @@ pub struct CommandHelp: Sendable {
     pub static fun printRow(_ spec: Span<u8>, help: Span<u8>)
     spec { effects io.stdio } {
         var line = Span<u8>(stack: 256)
-        var c: usize = 0
-        line[0] = ' '
-        line[1] = ' '
-        c = 2
-        for i in 0..spec.count {
-            if c < 250 {
-                line[c] = spec[i]
-                c +%= 1
-            }
-        }
-        while c < 28 limit 32 {
-            line[c] = ' '
-            c +%= 1
-        }
-        line[c] = ' '
-        line[c +% 1] = ' '
-        c +%= 2
-        for i in 0..help.count {
-            if c < 254 {
-                line[c] = help[i]
-                c +%= 1
-            }
-        }
-        line[c] = '\n'
-        c +%= 1
-        let _ok: bool = IO.writeStdout(line, len: c)
+        var sink = TextSpanSink(buffer: line)
+        _ = CommandHelp.writeRow(to: &sink, spec, help: help)
+        let _ok: bool = IO.writeStdout(line, len: sink.count)
     }
 
     /// Emits a `zsh` completion script (`#compdef <name>`) listing space-separated `subcommands` into `out[0..)`.
@@ -84,21 +62,11 @@ pub struct CommandHelp: Sendable {
         out: inout Span<u8>,
         commandName: Span<u8>,
         subcommands: Span<u8>
-    ) -> usize {
-        let script: Span<u8> = """
-            #compdef \(commandName)
-            _\(commandName)() {
-              local -a cmds=(\(subcommands))
-              _describe 'command' cmds
-            }
-            compdef _\(commandName) \(commandName)
-            """
-        let n: usize = Substring(script).copyInto(&out, at: 0)
-        if n < out.count {
-            out[n] = '\n'
-            return n +% 1
-        }
-        n
+    ) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var sink = TextSpanSink(buffer: out)
+        _ = CommandHelp.writeZshCompletion(to: &sink, commandName: commandName, subcommands: subcommands)
+        sink.count
     }
 
     /// Emits a `bash` completion script (`complete -F _<name> <name>`) into `out[0..)`.
@@ -106,19 +74,102 @@ pub struct CommandHelp: Sendable {
         out: inout Span<u8>,
         commandName: Span<u8>,
         subcommands: Span<u8>
-    ) -> usize {
-        let script: Span<u8> = """
-            _\(commandName)_complete() {
-              COMPREPLY=( $(compgen -W "\(subcommands)" -- "${COMP_WORDS[COMP_CWORD]}") )
-            }
-            complete -F _\(commandName)_complete \(commandName)
-            """
-        let n: usize = Substring(script).copyInto(&out, at: 0)
-        if n < out.count {
-            out[n] = '\n'
-            return n +% 1
-        }
-        n
+    ) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var sink = TextSpanSink(buffer: out)
+        _ = CommandHelp.writeBashCompletion(to: &sink, commandName: commandName, subcommands: subcommands)
+        sink.count
+    }
+
+    private static fun writeSub(to stream: inout some TextOutputStream, _ s: Substring) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if s.count == 0 || s.address == 0 { return true }
+        let sp: Span<u8> = unsafe { Span(s.address as *u8, count: s.count) }
+        TextStreamFmt.writeText(to: &stream, sp)
+    }
+
+    /// Streams the standard `OVERVIEW` / `USAGE` header for `config` into any `inout some TextOutputStream` (`no_alloc`).
+    pub static fun writeHeader(to stream: inout some TextOutputStream, _ config: CommandConfiguration) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"OVERVIEW: ")
+            && CommandHelp.writeSub(to: &stream, config.abstract)
+            && TextStreamFmt.writeText(to: &stream, b"\n\nUSAGE: ")
+            && CommandHelp.writeSub(to: &stream, config.usage)
+            && TextStreamFmt.writeByte(to: &stream, '\n')
+    }
+
+    /// Streams `<commandName> <version>\n` into any `inout some TextOutputStream` (`no_alloc`).
+    pub static fun writeVersion(to stream: inout some TextOutputStream, _ config: CommandConfiguration) -> bool
+    spec { effects no_alloc, no_recursion } {
+        CommandHelp.writeSub(to: &stream, config.commandName)
+            && TextStreamFmt.writeByte(to: &stream, ' ')
+            && CommandHelp.writeSub(to: &stream, config.version)
+            && TextStreamFmt.writeByte(to: &stream, '\n')
+    }
+
+    /// Streams `\n<title>:\n` into any `inout some TextOutputStream` (`no_alloc`).
+    pub static fun writeSection(to stream: inout some TextOutputStream, _ title: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeByte(to: &stream, '\n')
+            && TextStreamFmt.writeText(to: &stream, title)
+            && TextStreamFmt.writeText(to: &stream, b":\n")
+    }
+
+    private static fun writeSpaces(to stream: inout some TextOutputStream, count: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var sp = Span<u8>(stack: 32)
+        let n: usize = count <= 32 ? count : 32
+        for i in 0..n { sp[i] = ' ' }
+        TextStreamFmt.writeText(to: &stream, sp[0..n])
+    }
+
+    /// Streams one aligned help row (`  <spec>  <help>\n` padded to column `28`) into `stream` (`no_alloc`).
+    pub static fun writeRow(to stream: inout some TextOutputStream, _ spec: Span<u8>, help: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let col: usize = 2 +% spec.count
+        let pad: usize = (col < 28 ? (28 -% col) : 0) +% 2
+        TextStreamFmt.writeText(to: &stream, b"  ")
+            && TextStreamFmt.writeText(to: &stream, spec)
+            && CommandHelp.writeSpaces(to: &stream, count: pad)
+            && TextStreamFmt.writeLine(to: &stream, help)
+    }
+
+    /// Streams a `zsh` completion script (`#compdef <name>`) into `stream` (`0` heap allocs on `TextSpanSink`).
+    pub static fun writeZshCompletion(
+        to stream: inout some TextOutputStream,
+        commandName: Span<u8>,
+        subcommands: Span<u8>
+    ) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let ok1: bool = TextStreamFmt.writeText(to: &stream, b"#compdef ")
+            && TextStreamFmt.writeLine(to: &stream, commandName)
+            && TextStreamFmt.writeByte(to: &stream, '_')
+            && TextStreamFmt.writeText(to: &stream, commandName)
+            && TextStreamFmt.writeText(to: &stream, b"() {\n  local -a cmds=(")
+        if !ok1 { return false }
+        TextStreamFmt.writeText(to: &stream, subcommands)
+            && TextStreamFmt.writeText(to: &stream, b")\n  _describe 'command' cmds\n}\ncompdef _")
+            && TextStreamFmt.writeText(to: &stream, commandName)
+            && TextStreamFmt.writeByte(to: &stream, ' ')
+            && TextStreamFmt.writeLine(to: &stream, commandName)
+    }
+
+    /// Streams a `bash` completion script (`complete -F _<name>_complete <name>`) into `stream` (`no_alloc`).
+    pub static fun writeBashCompletion(
+        to stream: inout some TextOutputStream,
+        commandName: Span<u8>,
+        subcommands: Span<u8>
+    ) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let ok1: bool = TextStreamFmt.writeByte(to: &stream, '_')
+            && TextStreamFmt.writeText(to: &stream, commandName)
+            && TextStreamFmt.writeText(to: &stream, b"_complete() {\n  COMPREPLY=( $(compgen -W \"")
+            && TextStreamFmt.writeText(to: &stream, subcommands)
+        if !ok1 { return false }
+        TextStreamFmt.writeText(to: &stream, b"\" -- \"${COMP_WORDS[COMP_CWORD]}\") )\n}\ncomplete -F _")
+            && TextStreamFmt.writeText(to: &stream, commandName)
+            && TextStreamFmt.writeText(to: &stream, b"_complete ")
+            && TextStreamFmt.writeLine(to: &stream, commandName)
     }
 }
 

@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.85.0] — Wave 85 Milestone: macOS `-framework <Name>` Linker Passthrough, Buffer-Free `WebSocket`/`IPv4Prefix`/`AtomicFile`/`File`/`Dir`, Apple `ConcentricSpec`/`Spring`/`ScrollMetrics` & Wave 84 Gate #82 (`301a3fdb`)
+
+- **macOS `-framework <Name>` Linker Passthrough (`compiler/driver/al_link_args.al`, `t_w84_link_lib_flags` `2/2`):**
+  - Extended `DriverLinkArgs` with `-framework <Name>` (`[A-Za-z0-9_]+` allowlist rejecting path traversal like `../bad`, `.alkey` `manifestHash` sensitivity, direct `posix_spawn` argv to `/usr/bin/ld` on macOS, portable skip on Linux) across `al build`, `al test`, and `al run` (live `-framework CoreFoundation` PASS, `0` leaks).
+- **Buffer-Free Net & Atomic/File/Dir IO (`BSOTA-56` — `t_bsota56_net_atomic_ergonomics` `3/3`, `t_bsota56_file_dir_ergonomics` `2/2`):**
+  - Added `WebSocket.acceptKeyString` (RFC 6455 §1.3), `IPv4Prefix` (`Equatable`, `Hashable`, `TextOutputStreamable` CIDR + SSO `toString()`), and `AtomicFile.writeBytes`/`writeText`/`remove` backed by `StagedFile.writeAtomic` (CSPRNG temp + `O_EXCL|O_NOFOLLOW` + `F_FULLFSYNC` + atomic rename).
+  - Added symlink-safe `File.writeBytes` & `File.appendText` (OS-accurate `O_APPEND` on Darwin/Linux) and buffer-free `Dir.listNames`/`walkPaths` (`0` leaks on error paths).
+- **Apple macOS 26 `ConcentricSpec`, `Spring`, & `ScrollMetrics` Presets (`BSOTA-57` — `t_bsota57_apple_motion_concentric` `3/3`):**
+  - Added `ConcentricSpec` nested radius presets (`R_inner = max(min, R_outer - inset)`), SwiftUI/Loom `Spring` presets (`.snappy`/`.smooth`/`.bouncy`/`.instant` + Reduce Motion snapping), and `ScrollMetrics` overlay scrollbar helpers (`0` leaks).
+- **Permanent Wave 84 Gate #82 (`82/82`) & `v0.84.0` Docs/CHANGELOG Sync:** Added `run_test_82` (`82/82` DevTools E2E incl. live `-l m` & `-l -evil` reject) and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.84.0] — Wave 84: `-l`/`-L` Linker Passthrough on `al build`/`test`/`run`, `TextOutputStream` `ByteScan`/`UTF8`/`AsciiNum`, Buffer-Free `TurboShake`/`TAI64N`/`SipHash24`, `StatusBarConfig`/`BackdropConfig` & CI Cache Contention Fix (`0bf025cb`)
 
 - **CLI `-l`/`-L` Linker Passthrough (`compiler/driver/al_link_args.al`, `t_w84_link_lib_flags` `2/2`, `344/344 = 100.0%` coverage):**

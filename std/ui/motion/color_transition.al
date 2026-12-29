@@ -141,6 +141,24 @@ pub struct ColorMorph {
         )
     }
 
+    /// Returns `0.0` seconds under macOS Reduce Motion (instant target snap), else `normalDuration`.
+    pub static fun resolvedDuration(normalDuration: f32, reduceMotion: bool) -> f32
+    spec { effects no_alloc, no_recursion } {
+        reduceMotion ? 0.0 : FloatMath.max(FloatMath.sanitize(normalDuration, fallback: 0.28), 0.0)
+    }
+
+    /// Advances the transition by `dt` seconds; under macOS `reduceMotion: true`, snaps cleanly to
+    /// the target color in one step with zero intermediate flicker and drops to `0.0%` idle CPU.
+    pub mutating fun stepResolved(dt: f32, reduceMotion: bool) -> bool {
+        if !self.active { return false }
+        if reduceMotion || self.reducedMotion {
+            self.spring = Spring.instant(to: self.spring.target)
+            self.active = false
+            return false
+        }
+        self.step(deltaTime: dt)
+    }
+
     /// Advances the spring by `deltaTime` seconds; returns `false` once settled (`0%` idle CPU).
     pub mutating fun step(deltaTime: f32) -> bool {
         if !self.active {
