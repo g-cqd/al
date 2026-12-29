@@ -10,10 +10,9 @@
 /// var tape = Span<u64>(stack: 16)
 /// var stk = Span<u32>(stack: 16)
 /// let _r: u64 = JSONTape.parse(doc, &tape, &stk, maxDepth: 8)
-/// var scratch = Span<u8>(stack: 32)
 /// var out = Span<u32>(stack: 8)
 /// let path: Span<u8> = "$[1]"
-/// let res: JSONPathResult = JSONPath.select(doc, tape, path, pathLen: path.count, &scratch, &out)
+/// let res: JSONPathResult = JSONPath.select(doc, tape, path, pathLen: path.count, &out)
 /// expect(res.status == JSONPathStatus.ok && res.count == 1)
 /// ```
 proven mod al.std.encoding.json.jsonpath
@@ -129,13 +128,13 @@ pub struct JSONPath: Sendable {
     /// Parses and applies a quoted member selector `['name']` or `["name"]` (with escapes) starting at `p`.
     private static fun applyQuotedBracket(
         _ doc: Span<u8>, _ tape: Span<u64>, _ path: Span<u8>, at p: usize, pathLen: usize,
-        _ src: Span<u32>, srcCount: usize, scratch: inout Span<u8>, dst: inout Span<u32>, dstCount: inout Span<usize>
+        _ src: Span<u32>, srcCount: usize, dst: inout Span<u32>, dstCount: inout Span<usize>
     ) -> u64
     spec {
         effects no_alloc, no_recursion
         requires p < pathLen && pathLen <= path.count && pathLen <= 1_000_000
         requires doc.count <= 1_000_000_000 && tape.count <= 1_000_000 && srcCount <= src.count
-        requires scratch.count <= 1_000_000_000 && dstCount.count >= 1
+        requires dstCount.count >= 1
     } {
         var hasEsc: Span<bool> = [false]
         let kEnd: usize = JSONPath.scanQuotedEnd(path, from: p, pathLen: pathLen, &hasEsc)
@@ -143,14 +142,14 @@ pub struct JSONPath: Sendable {
             return (JSONPathStatus.invalidSyntax as u64) << 32
         }
         if !hasEsc[0] {
-            let ok: bool = JSONPathSteps.stepMember(doc, tape, src, srcCount: srcCount, path[(p +% 1)..kEnd], keyLen: kEnd -% (p +% 1), &scratch, &dst, &dstCount)
+            let ok: bool = JSONPathSteps.stepMember(doc, tape, src, srcCount: srcCount, path[(p +% 1)..kEnd], keyLen: kEnd -% (p +% 1), &dst, &dstCount)
             return ok ? ((kEnd +% 2) as u64) : ((JSONPathStatus.overflow as u64) << 32)
         }
         var keyBuf = Span<u8>(stack: 256)
         let decLen: usize = JSONPath.unescapeQuotedKey(path, start: p +% 1, end: kEnd, quote: path[p], &keyBuf)
         if decLen == keyBuf.count +% 1 { return (JSONPathStatus.invalidSyntax as u64) << 32 }
         if decLen > keyBuf.count { return (JSONPathStatus.overflow as u64) << 32 }
-        let ok: bool = JSONPathSteps.stepMember(doc, tape, src, srcCount: srcCount, keyBuf, keyLen: decLen, &scratch, &dst, &dstCount)
+        let ok: bool = JSONPathSteps.stepMember(doc, tape, src, srcCount: srcCount, keyBuf, keyLen: decLen, &dst, &dstCount)
         ok ? ((kEnd +% 2) as u64) : ((JSONPathStatus.overflow as u64) << 32)
     }
 
@@ -214,7 +213,6 @@ pub struct JSONPath: Sendable {
         pathLen: usize,
         _ src: Span<u32>,
         srcCount: usize,
-        scratch: inout Span<u8>,
         dst: inout Span<u32>,
         dstCount: inout Span<usize>
     ) -> u64
@@ -222,7 +220,7 @@ pub struct JSONPath: Sendable {
         effects no_alloc, no_recursion
         requires pos < pathLen && pathLen <= path.count && pathLen <= 1_000_000
         requires doc.count <= 1_000_000_000 && tape.count <= 1_000_000 && srcCount <= src.count
-        requires scratch.count <= 1_000_000_000 && dstCount.count >= 1
+        requires dstCount.count >= 1
     } {
         let p: usize = pos +% 1
         if p >= pathLen {
@@ -237,7 +235,7 @@ pub struct JSONPath: Sendable {
             return (p +% 2) as u64
         }
         if path[p] == '\'' || path[p] == '"' {
-            return JSONPath.applyQuotedBracket(doc, tape, path, at: p, pathLen: pathLen, src, srcCount: srcCount, &scratch, &dst, &dstCount)
+            return JSONPath.applyQuotedBracket(doc, tape, path, at: p, pathLen: pathLen, src, srcCount: srcCount, &dst, &dstCount)
         }
         JSONPath.applyNumericBracket(tape, path, at: p, pathLen: pathLen, src, srcCount: srcCount, &dst, &dstCount)
     }
@@ -302,7 +300,6 @@ pub struct JSONPath: Sendable {
         pathLen: usize,
         _ src: Span<u32>,
         srcCount: usize,
-        scratch: inout Span<u8>,
         dst: inout Span<u32>,
         dstCount: inout Span<usize>
     ) -> u64
@@ -310,7 +307,7 @@ pub struct JSONPath: Sendable {
         effects no_alloc, no_recursion
         requires pos < pathLen && pathLen <= path.count && pathLen <= 1_000_000
         requires doc.count <= 1_000_000_000 && tape.count <= 1_000_000 && srcCount <= src.count
-        requires scratch.count <= 1_000_000_000 && dstCount.count >= 1
+        requires dstCount.count >= 1
     } {
         let p: usize = pos +% 1
         if p >= pathLen {
@@ -338,7 +335,7 @@ pub struct JSONPath: Sendable {
             return (JSONPathStatus.invalidSyntax as u64) << 32
         }
         let keySlice: Span<u8> = path[p..kEnd]
-        let ok: bool = JSONPathSteps.stepMember(doc, tape, src, srcCount: srcCount, keySlice, keyLen: kEnd -% p, &scratch, &dst, &dstCount)
+        let ok: bool = JSONPathSteps.stepMember(doc, tape, src, srcCount: srcCount, keySlice, keyLen: kEnd -% p, &dst, &dstCount)
         ok ? (kEnd as u64) : ((JSONPathStatus.overflow as u64) << 32)
     }
 
@@ -351,38 +348,35 @@ pub struct JSONPath: Sendable {
         pathLen: usize,
         _ cur: Span<u32>,
         curCnt: usize,
-        scratch: inout Span<u8>,
         nxt: inout Span<u32>,
         nxtCntBuf: inout Span<usize>
     ) -> u64
     spec {
         effects no_alloc, no_recursion
         requires p < pathLen && pathLen <= path.count && pathLen <= 1_000_000 && curCnt <= cur.count
-        requires doc.count <= 1_000_000_000 && tape.count <= 1_000_000 && scratch.count <= 1_000_000_000 && nxtCntBuf.count >= 1
+        requires doc.count <= 1_000_000_000 && tape.count <= 1_000_000 && nxtCntBuf.count >= 1
     } {
         if path[p] == '.' {
-            return JSONPath.applyDot(doc, tape, path, at: p, pathLen: pathLen, cur, srcCount: curCnt, &scratch, &nxt, &nxtCntBuf)
+            return JSONPath.applyDot(doc, tape, path, at: p, pathLen: pathLen, cur, srcCount: curCnt, &nxt, &nxtCntBuf)
         }
         if path[p] == '[' {
-            return JSONPath.applyBracket(doc, tape, path, at: p, pathLen: pathLen, cur, srcCount: curCnt, &scratch, &nxt, &nxtCntBuf)
+            return JSONPath.applyBracket(doc, tape, path, at: p, pathLen: pathLen, cur, srcCount: curCnt, &nxt, &nxtCntBuf)
         }
         (JSONPathStatus.invalidSyntax as u64) << 32
     }
 
     /// Evaluates RFC 9535 JSONPath `path[0..pathLen)` against parsed `(doc, tape)`, writing matching
-    /// tape node indices into `outMatches`. Zero heap allocations.
+    /// tape node indices into `outMatches`. Zero heap allocations, zero caller scratch buffers.
     pub static fun select(
         _ doc: Span<u8>,
         _ tape: Span<u64>,
         _ path: Span<u8>,
         pathLen: usize,
-        scratch: inout Span<u8>,
         outMatches: inout Span<u32>
     ) -> JSONPathResult
     spec {
         effects no_alloc, no_recursion
         requires doc.count <= 1_000_000_000 && tape.count <= 1_000_000 && pathLen <= path.count && pathLen <= 1_000_000
-        requires scratch.count <= 1_000_000_000
     } {
         if pathLen == 0 || path[0] != '$' {
             return JSONPathResult(status: JSONPathStatus.invalidSyntax, count: 0)
@@ -403,7 +397,7 @@ pub struct JSONPath: Sendable {
             stepsUsed +%= 1
             var nxtCntBuf = Span<usize>(stack: 1)
             nxtCntBuf[0] = 0
-            let res: u64 = JSONPath.stepSelector(doc, tape, path, at: p, pathLen: pathLen, cur, curCnt: curCnt, &scratch, &nxt, &nxtCntBuf)
+            let res: u64 = JSONPath.stepSelector(doc, tape, path, at: p, pathLen: pathLen, cur, curCnt: curCnt, &nxt, &nxtCntBuf)
             let st = (res >> 32) as u8
             if st != JSONPathStatus.ok {
                 return JSONPathResult(status: st, count: 0)
@@ -429,20 +423,19 @@ suite "al.std.encoding.json.jsonpath — RFC 9535 JSONPath Evaluator" {
         let doc: Span<u8> = #"{"store":{"books":[{"price":10},{"price":20},{"price":30}],"extra":{"price":99}}}"#
         var tape = Span<u64>(stack: 64)
         var stack = Span<u32>(stack: 16)
-        var scratch = Span<u8>(stack: 64)
         var out = Span<u32>(stack: 32)
         let _p: u64 = JSONTape.parse(doc, &tape, &stack, maxDepth: 8)
         let q1: Span<u8> = "$.store.books[*].price"
-        let r1: JSONPathResult = JSONPath.select(doc, tape, q1, pathLen: q1.count, &scratch, &out)
+        let r1: JSONPathResult = JSONPath.select(doc, tape, q1, pathLen: q1.count, &out)
         expect(r1.isOk && r1.count == 3 && JSONQuery.integerValue(doc, tape, index: out[0] as usize) == 10 && JSONQuery.integerValue(doc, tape, index: out[2] as usize) == 30)
         let qNeg: Span<u8> = "$.store.books[-1]['price']"
-        let rNeg: JSONPathResult = JSONPath.select(doc, tape, qNeg, pathLen: qNeg.count, &scratch, &out)
+        let rNeg: JSONPathResult = JSONPath.select(doc, tape, qNeg, pathLen: qNeg.count, &out)
         expect(rNeg.isOk && rNeg.count == 1 && JSONQuery.integerValue(doc, tape, index: out[0] as usize) == 30)
         let qSlice: Span<u8> = "$.store.books[0:2].price"
-        let rSlice: JSONPathResult = JSONPath.select(doc, tape, qSlice, pathLen: qSlice.count, &scratch, &out)
+        let rSlice: JSONPathResult = JSONPath.select(doc, tape, qSlice, pathLen: qSlice.count, &out)
         expect(rSlice.isOk && rSlice.count == 2 && JSONQuery.integerValue(doc, tape, index: out[1] as usize) == 20)
         let qDesc: Span<u8> = "$..price"
-        let rDesc: JSONPathResult = JSONPath.select(doc, tape, qDesc, pathLen: qDesc.count, &scratch, &out)
+        let rDesc: JSONPathResult = JSONPath.select(doc, tape, qDesc, pathLen: qDesc.count, &out)
         expect(rDesc.isOk && rDesc.count == 4 && JSONQuery.integerValue(doc, tape, index: out[3] as usize) == 99)
     }
 
@@ -450,36 +443,35 @@ suite "al.std.encoding.json.jsonpath — RFC 9535 JSONPath Evaluator" {
         let doc: Span<u8> = "[1,2,3]"
         var tape = Span<u64>(stack: 16)
         var stack = Span<u32>(stack: 8)
-        var scratch = Span<u8>(stack: 32)
         var out = Span<u32>(stack: 2)
         let _p: u64 = JSONTape.parse(doc, &tape, &stack, maxDepth: 4)
         let noRoot: Span<u8> = "a.b"
         let unclosed: Span<u8> = "$[0"
         let allItems: Span<u8> = "$[*]"
-        expect(JSONPath.select(doc, tape, noRoot, pathLen: noRoot.count, &scratch, &out).status == JSONPathStatus.invalidSyntax)
-        expect(JSONPath.select(doc, tape, unclosed, pathLen: unclosed.count, &scratch, &out).status == JSONPathStatus.invalidSyntax)
-        expect(JSONPath.select(doc, tape, allItems, pathLen: allItems.count, &scratch, &out).status == JSONPathStatus.overflow)
+        expect(JSONPath.select(doc, tape, noRoot, pathLen: noRoot.count, &out).status == JSONPathStatus.invalidSyntax)
+        expect(JSONPath.select(doc, tape, unclosed, pathLen: unclosed.count, &out).status == JSONPathStatus.invalidSyntax)
+        expect(JSONPath.select(doc, tape, allItems, pathLen: allItems.count, &out).status == JSONPathStatus.overflow)
 
         // Regression: reject `$...a`, support 3-part slices `[0:3:2]` & `[::-1]`, quoted escapes `\'`/`\uXXXX`, and exclude key slots in `$..*`
         let tripleDot: Span<u8> = "$...a"
-        expect(JSONPath.select(doc, tape, tripleDot, pathLen: tripleDot.count, &scratch, &out).status == JSONPathStatus.invalidSyntax)
+        expect(JSONPath.select(doc, tape, tripleDot, pathLen: tripleDot.count, &out).status == JSONPathStatus.invalidSyntax)
         let stepSlice: Span<u8> = "$[0:3:2]"
-        let rs: JSONPathResult = JSONPath.select(doc, tape, stepSlice, pathLen: stepSlice.count, &scratch, &out)
+        let rs: JSONPathResult = JSONPath.select(doc, tape, stepSlice, pathLen: stepSlice.count, &out)
         expect(rs.isOk && rs.count == 2 && JSONQuery.integerValue(doc, tape, index: out[0] as usize) == 1 && JSONQuery.integerValue(doc, tape, index: out[1] as usize) == 3)
         var out3 = Span<u32>(stack: 8)
         let revSlice: Span<u8> = "$[::-1]"
-        let rr: JSONPathResult = JSONPath.select(doc, tape, revSlice, pathLen: revSlice.count, &scratch, &out3)
+        let rr: JSONPathResult = JSONPath.select(doc, tape, revSlice, pathLen: revSlice.count, &out3)
         expect(rr.isOk && rr.count == 3 && JSONQuery.integerValue(doc, tape, index: out3[0] as usize) == 3 && JSONQuery.integerValue(doc, tape, index: out3[2] as usize) == 1)
 
         let escDoc: Span<u8> = #"{"a'b":42,"x":1}"#
         var t2 = Span<u64>(stack: 16)
         let _p2: u64 = JSONTape.parse(escDoc, &t2, &stack, maxDepth: 4)
         let escQ: Span<u8> = #"$['a\'b']"#
-        let re: JSONPathResult = JSONPath.select(escDoc, t2, escQ, pathLen: escQ.count, &scratch, &out3)
+        let re: JSONPathResult = JSONPath.select(escDoc, t2, escQ, pathLen: escQ.count, &out3)
         expect(re.isOk && re.count == 1 && JSONQuery.integerValue(escDoc, t2, index: out3[0] as usize) == 42)
         // `$..*` on {"a'b":42,"x":1} MUST return only the 2 value nodes (42 and 1), NOT the 2 key string slots!
         let descStar: Span<u8> = "$..*"
-        let rd: JSONPathResult = JSONPath.select(escDoc, t2, descStar, pathLen: descStar.count, &scratch, &out3)
+        let rd: JSONPathResult = JSONPath.select(escDoc, t2, descStar, pathLen: descStar.count, &out3)
         expect(rd.isOk && rd.count == 2)
     }
 }

@@ -12,6 +12,8 @@ proven mod al.std.encoding.toml
 
 use al.std.core.bytes
 use al.std.encoding.json.builder
+use al.std.text.string
+use al.std.text.substring
 
 /// Classification of one non-empty TOML line.
 pub struct TOMLLineKind: Sendable {
@@ -338,6 +340,110 @@ pub struct TOML: Sendable {
             if !ok { return false }
         }
         true
+    }
+
+    /// Zero-copy unquoting of a TOML basic (`"..."`) or literal (`'...'`) string slice `doc[start..end)`.
+    /// Returns a zero-copy `Substring` viewing `doc[(start + 1)..(end - 1)]` (zero stack scratch, zero copy, zero heap alloc!)
+    /// when properly quoted with no `\` escapes or illegal control bytes; returns `nil` if escaped, unquoted, or malformed.
+    pub static fun unquoteSlice(_ doc: Span<u8>, start: usize, end: usize) -> Substring?
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= doc.count && doc.count <= 1_000_000_000 } {
+        if end < start + 2 { return nil }
+        let q: u8 = doc[start]
+        if (q != '"' && q != '\'') || doc[end - 1] != q { return nil }
+        let innerStart: usize = start + 1
+        let innerEnd: usize = end - 1
+        for i in innerStart..innerEnd {
+            let c: u8 = doc[i]
+            if c == q || TOML.isCtrlByte(c) || c == '\r' || c == '\n' { return nil }
+            if q == '"' && c == '\\' { return nil }
+        }
+        Substring.fromRange(doc, from: innerStart, to: innerEnd)
+    }
+
+    private static fun hexDigitVal(_ c: u8) -> u32 spec { effects no_alloc, no_recursion } {
+        if c >= '0' && c <= '9' { return (c - '0') as u32 }
+        if c >= 'a' && c <= 'f' { return (c - 'a' + 10) as u32 }
+        (c >= 'A' && c <= 'F') ? ((c - 'A' + 10) as u32) : 0xFFFF_FFFF
+    }
+
+    private static fun parseHexCodepoint(_ doc: Span<u8>, from pos: usize, digits: usize, end: usize) -> u32
+    spec { effects no_alloc, no_recursion; requires pos <= end && end <= doc.count && doc.count <= 1_000_000_000 } {
+        if digits > end - pos { return 0xFFFF_FFFF }
+        var cp: u32 = 0
+        for i in 0..digits {
+            let d: u32 = TOML.hexDigitVal(doc[pos + i])
+            if d == 0xFFFF_FFFF { return 0xFFFF_FFFF }
+            cp = (cp << 4) | d
+        }
+        (cp > 0x10_FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) ? 0xFFFF_FFFF : cp
+    }
+
+    private static fun appendUtf8Scalar(_ cp: u32, out: inout String) {
+        if cp < 0x80 { out.append(cp as u8) }
+        else if cp < 0x800 { out.append((0xC0 | (cp >> 6)) as u8)
+            out.append((0x80 | (cp & 0x3F)) as u8) }
+        else if cp < 0x10000 { out.append((0xE0 | (cp >> 12)) as u8)
+            out.append((0x80 | ((cp >> 6) & 0x3F)) as u8)
+            out.append((0x80 | (cp & 0x3F)) as u8) }
+        else { out.append((0xF0 | (cp >> 18)) as u8)
+            out.append((0x80 | ((cp >> 12) & 0x3F)) as u8)
+            out.append((0x80 | ((cp >> 6) & 0x3F)) as u8)
+            out.append((0x80 | (cp & 0x3F)) as u8) }
+    }
+
+    private static fun decodeEscape(_ doc: Span<u8>, at pos: usize, end: usize, out: inout String) -> usize {
+        if pos + 1 >= end { return 0 }
+        let esc: u8 = doc[pos + 1]
+        switch esc {
+            case 'b' { out.append(8)
+                return 2 }
+            case 't' { out.append('\t')
+                return 2 }
+            case 'n' { out.append('\n')
+                return 2 }
+            case 'f' { out.append(12)
+                return 2 }
+            case 'r' { out.append('\r')
+                return 2 }
+            case '"', '\\' { out.append(esc)
+                return 2 }
+            case 'u', 'U' {
+                let nHex: usize = esc == 'u' ? 4 : 8
+                let cp: u32 = TOML.parseHexCodepoint(doc, from: pos + 2, digits: nHex, end: end)
+                if cp == 0xFFFF_FFFF { return 0 }
+                TOML.appendUtf8Scalar(cp, &out)
+                return 2 + nHex
+            }
+            default { return 0 }
+        }
+    }
+
+    /// Unquotes a TOML basic (`"..."`) or literal (`'...'`) string into an owned 24B SSO `String`,
+    /// decoding all TOML v1.0 escapes (`\b \t \n \f \r \" \\ \uXXXX \UXXXXXXXX`). Returns `nil` if malformed.
+    pub static fun unquoteString(_ doc: Span<u8>, start: usize, end: usize) -> String? {
+        if end < start + 2 || end > doc.count { return nil }
+        if let raw: Substring = TOML.unquoteSlice(doc, start: start, end: end) {
+            var s = String()
+            s.appendSubstring(raw)
+            return s
+        }
+        if doc[start] != '"' || doc[end - 1] != '"' { return nil }
+        let innerEnd: usize = end - 1
+        var out = String()
+        var p: usize = start + 1
+        while p < innerEnd limit innerEnd - start + 1 {
+            let c: u8 = doc[p]
+            if c == '"' || TOML.isCtrlByte(c) || c == '\r' || c == '\n' { out.release()
+                return nil }
+            if c == '\\' {
+                let adv: usize = TOML.decodeEscape(doc, at: p, end: innerEnd, &out)
+                if adv == 0 { out.release()
+                    return nil }
+                p += adv
+            } else { out.append(c)
+                p += 1 }
+        }
+        out
     }
 
     /// Writes `key = "escaped"\n` into `out[at..)`; rejects unsafe keys (newline/table injection) returning `out.count + 1`.

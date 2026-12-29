@@ -160,19 +160,18 @@ pub struct JSONPathSteps: Sendable {
         srcCount: usize,
         _ key: Span<u8>,
         keyLen: usize,
-        scratch: inout Span<u8>,
         dst: inout Span<u32>,
         dstCount: inout Span<usize>
     ) -> bool
     spec {
         effects no_alloc, no_recursion
         requires srcCount <= src.count && keyLen <= key.count && doc.count <= 1_000_000_000
-        requires tape.count <= 1_000_000 && scratch.count <= 1_000_000_000 && dstCount.count >= 1
+        requires tape.count <= 1_000_000 && dstCount.count >= 1
     } {
         for i in 0..srcCount {
             let node = src[i] as usize
             if node < tape.count && TapeSlot.tag(tape[node]) == 5 {
-                let hit: usize = JSONQuery.member(doc, tape, object: node, key, length: keyLen, &scratch)
+                let hit: usize = JSONQuery.member(doc, tape, object: node, key, length: keyLen)
                 if hit != JSONQuery.none && !JSONPathSteps.pushMatch(&dst, &dstCount, hit as u32) {
                     return false
                 }

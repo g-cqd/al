@@ -2,6 +2,7 @@
 /// symlink-safe `writeText`, `EINTR`-retried unbounded `readText`, and zero-disk `InMemoryFileSystem`.
 proven mod al.std.io.file
 
+use al.std.collections.array
 use al.std.core.ops
 use al.std.core.protocols
 use al.std.io.posix
@@ -295,6 +296,39 @@ pub linear struct File: Releasable, ByteReader, ByteWriter, TextOutputStream {
             throw .readFailed
         }
         try File.readAllFromFd(fd, maxBytes: maxBytes)
+    }
+
+    /// Buffer-free binary file read: reads an entire regular file up to `maxBytes` (default `16 MiB`) into an owned `Array<u8>`.
+    /// Opens with `O_NONBLOCK | O_CLOEXEC` and verifies `S_ISREG` so named FIFOs/devices fail closed instead of hanging!
+    pub static fun readBytes(path: Str, maxBytes: usize = 16_777_216) throws(IOError) -> Array<u8>
+    spec { effects io.fs } {
+        let fd: i32 = File.rawOpen(path, Posix.oRdonly() | Posix.oNonblock() | Posix.oCloexec(), 0)
+        if fd < 0 { throw .openFailed }
+        defer { _ = File.rawClose(fd) }
+        var stBuf = Span<u8>(stack: 192)
+        if File.rawFstat(fd, &stBuf) != 0 || !Posix.statIsRegular(stBuf) { throw .readFailed }
+        var out = Array<u8>(capacity: 256)
+        var scratch = Span<u8>(stack: 16_384)
+        var eof = false
+        while !eof limit 16_777_216 {
+            let n: i64 = File.rawRead(fd, &scratch, scratch.count)
+            if n < 0 {
+                if Posix.lastErrno() == Posix.eintrCode() { continue }
+                out.release()
+                throw .readFailed
+            }
+            if n == 0 {
+                eof = true
+            } else {
+                let got = n as usize
+                if got > maxBytes || out.count > maxBytes -% got {
+                    out.release()
+                    throw .readFailed
+                }
+                for i in 0..got { out.append(scratch[i]) }
+            }
+        }
+        out
     }
 
     /// Non-blocking existence check via `lstat(2)` — NEVER blocks on named FIFOs and works on `chmod 000` files.

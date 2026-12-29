@@ -138,8 +138,7 @@ pub local struct JsonTapeView: StructuredView {
 
     /// Looks up object member by decoded UTF-8 `key` (`last-wins` per RFC 6901 / CWE-436).
     pub fun childByKey(_ node: u32, key: Span<u8>) -> u32 {
-        var scratch = Span<u8>(stack: 1)
-        let res: usize = JSONQuery.member(self.source, self.tape, object: node as usize, key, length: key.count, &scratch)
+        let res: usize = JSONQuery.member(self.source, self.tape, object: node as usize, key, length: key.count)
         res == JSONQuery.none ? DataNode.none : (res as u32)
     }
 

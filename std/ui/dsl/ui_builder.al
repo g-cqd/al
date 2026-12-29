@@ -79,6 +79,15 @@ pub struct UIContext: Sendable {
     /// Live macOS titlebar safe-area geometry (traffic lights + "Being Shared" capsule).
     pub var titlebarSafeArea: TitlebarSafeArea { self.env.titlebarSafeArea }
 
+    /// Default Apple-native `.system` desktop `UIContext` (live Dark/Light + `NSColor.controlAccentColor`).
+    pub static fun defaultSystem(width: f32 = 800.0, height: f32 = 540.0, hasLiquidGlass: bool = true) -> UIContext {
+        UIContext(
+            env: UIEnvironment.desktopSystem(),
+            windowSize: Size(width: width, height: height),
+            hasLiquidGlass: hasLiquidGlass
+        )
+    }
+
     /// Default dark desktop `UIContext` with Apple Glass defaults.
     pub static fun defaultDark(width: f32 = 800.0, height: f32 = 540.0, hasLiquidGlass: bool = true) -> UIContext {
         UIContext(
@@ -87,6 +96,16 @@ pub struct UIContext: Sendable {
             hasLiquidGlass: hasLiquidGlass
         )
     }
+
+    /// Fluent OpenSwiftUI/Loom style modifiers returning an updated `UIContext` (`0` heap allocs).
+    pub fun controlSize(_ size: ControlSize) -> UIContext { UIContext(env: self.env.controlSize(size), windowSize: self.windowSize, hasLiquidGlass: self.hasLiquidGlass) }
+    pub fun buttonStyle(_ style: ButtonStyle) -> UIContext { UIContext(env: self.env.buttonStyle(style), windowSize: self.windowSize, hasLiquidGlass: self.hasLiquidGlass) }
+    pub fun toggleStyle(_ style: ToggleStyle) -> UIContext { UIContext(env: self.env.toggleStyle(style), windowSize: self.windowSize, hasLiquidGlass: self.hasLiquidGlass) }
+    pub fun tint(_ rgba: u32) -> UIContext { UIContext(env: self.env.tint(rgba), windowSize: self.windowSize, hasLiquidGlass: self.hasLiquidGlass) }
+    pub fun disabled(_ flag: bool) -> UIContext { UIContext(env: self.env.disabled(flag), windowSize: self.windowSize, hasLiquidGlass: self.hasLiquidGlass) }
+    pub fun busy(_ active: bool) -> UIContext { UIContext(env: self.env.busy(active), windowSize: self.windowSize, hasLiquidGlass: self.hasLiquidGlass) }
+    pub fun inToolbar(_ flag: bool) -> UIContext { UIContext(env: self.env.inToolbar(flag), windowSize: self.windowSize, hasLiquidGlass: self.hasLiquidGlass) }
+    pub fun inForm(_ flag: bool) -> UIContext { UIContext(env: self.env.inForm(flag), windowSize: self.windowSize, hasLiquidGlass: self.hasLiquidGlass) }
 
     /// Builds a `UIContext` from an explicit `UIEnvironment`, live `windowSize`, and Glass availability.
     pub static fun fromEnvironment(_ env: UIEnvironment, windowSize: Size, hasLiquidGlass: bool = true) -> UIContext { UIContext(env: env, windowSize: windowSize, hasLiquidGlass: hasLiquidGlass) }
@@ -121,6 +140,9 @@ pub struct UIContext: Sendable {
         slab[8] = Math.f32ToBits(sa.cornerRadius)
         slab[9] = Math.f32ToBits(ctx.env.displayScale)
         slab[10] = Math.f32ToBits(ctx.env.refreshRateHz)
+        slab[11] = ctx.env.styleEnv.packU32()
+        slab[12] = ctx.env.styleEnv.tint
+        slab[13] = ctx.env.accentColor
     }
 
     private static fun activeSlabPtr() -> u64 {
@@ -128,10 +150,10 @@ pub struct UIContext: Sendable {
         hdr == 0 ? 0 : unsafe { (hdr as *u64)[22] }
     }
 
-    /// Reads the currently active scoped `UIContext` (zero heap allocation; falls back to `defaultDark()`).
+    /// Reads the currently active scoped `UIContext` (zero heap allocation; falls back to `defaultSystem()`).
     pub static fun current() -> UIContext {
         let ptr: u64 = UIContext.activeSlabPtr()
-        if ptr == 0 { return UIContext.defaultDark() }
+        if ptr == 0 { return UIContext.defaultSystem() }
         let s: *u32 = ptr
         let fl: u32 = unsafe { s[0] }
         let matMode: u32 = unsafe { s[1] }
@@ -146,12 +168,15 @@ pub struct UIContext: Sendable {
             isFullScreen: (fl & 64) != 0,
             isBeingShared: (fl & 128) != 0
         )
+        let styleEnv: UIStyleEnv = UIStyleEnv.unpackU32(bits: unsafe { s[11] }, tint: unsafe { s[12] })
         let baseEnv: UIEnvironment = (fl & 1) != 0 ? UIEnvironment.desktopDark() : UIEnvironment.desktopLight()
         let env: UIEnvironment = baseEnv
+            .withAccentColor(unsafe { s[13] })
             .withDisplay(scale: Math.bitsToF32(unsafe { s[9] }), refreshRateHz: Math.bitsToF32(unsafe { s[10] }))
             .withAccessibility(reducedMotion: (fl & 8) != 0, reduceTransparency: (fl & 4) != 0, increaseContrast: (fl & 2) != 0, differentiateWithoutColor: (fl & 16) != 0)
             .withTitlebarSafeArea(sa)
             .withMaterialMode(UIContext.modeFromU32(matMode))
+            .withStyleEnv(styleEnv)
         UIContext(env: env, windowSize: Size(width: winW, height: winH), hasLiquidGlass: (fl & 256) != 0)
     }
 
@@ -164,7 +189,7 @@ pub struct UIContext: Sendable {
 
     /// Runs `body` with `ctx` installed as the active scoped `UIContext`, restoring the previous context on exit (`0` allocs).
     pub static fun withContext(_ ctx: UIContext, _ body: () -> void) {
-        var slab = Span<u32>(stack: 12)
+        var slab = Span<u32>(stack: 14)
         UIContext.encodeSlab(ctx, &slab)
         let curHdr: u64 = unsafe { UISceneStore.activeHeader() }
         if curHdr != 0 {
@@ -180,11 +205,17 @@ pub struct UIContext: Sendable {
         let _r: u64 = unsafe { UISceneStore.swapActiveHeader(prevHdr) }
     }
 
+    /// Runs `body` with an overridden `UIStyleEnv` (`controlSize`/`buttonStyle`/`toggleStyle`/`tint`/`busy`/`inToolbar`/`inForm`), restoring cleanly on exit (`0` allocs).
+    pub static fun withStyle(_ style: UIStyleEnv, _ body: () -> void) {
+        let cur: UIContext = UIContext.current()
+        UIContext.withContext(UIContext(env: cur.env.withStyleEnv(style), windowSize: cur.windowSize, hasLiquidGlass: cur.hasLiquidGlass), body)
+    }
+
     /// Evaluates `body` inside `scene` with `ctx` installed into `scene` header slot `22`, restoring cleanly on exit (`0` allocs).
     pub static fun renderSceneWithContext(_ scene: UIScene, _ ctx: UIContext, _ body: () -> void) -> u32 {
         let hdr: u64 = unsafe { scene.headerAddress() }
         if hdr == 0 { return 0 }
-        var slab = Span<u32>(stack: 12)
+        var slab = Span<u32>(stack: 14)
         UIContext.encodeSlab(ctx, &slab)
         let prevSlab: u64 = unsafe { UIContext.swapHdrSlot(hdr, slot: 22, val: slab.rawPtr as u64) }
         let n: u32 = renderScene(scene, body)
@@ -192,13 +223,24 @@ pub struct UIContext: Sendable {
         n
     }
 
-    /// Convenience accessor for the active `UITheme`.
+    /// Convenience accessor for the active `UIStyleEnv` (`controlSize`, `buttonStyle`, `toggleStyle`, `tint`, `isBusy`, etc.).
+    pub static fun activeStyle() -> UIStyleEnv {
+        let ptr: u64 = UIContext.activeSlabPtr()
+        if ptr == 0 { return UIStyleEnv.defaults() }
+        let s: *u32 = ptr
+        UIStyleEnv.unpackU32(bits: unsafe { s[11] }, tint: unsafe { s[12] })
+    }
+
+    /// Convenience accessor for the active `UITheme` (reflects active `tint` / live accent with WCAG+APCA auto-boost).
     pub static fun activeTheme() -> UITheme {
         let ptr: u64 = UIContext.activeSlabPtr()
-        if ptr == 0 { return UITheme.glassDark() }
+        if ptr == 0 { return UITheme.system(materialKind: ThemeMaterialKind.glass, highContrast: false) }
         let s: *u32 = ptr
         let fl: u32 = unsafe { s[0] }
-        UITheme.resolve(isDark: (fl & 1) != 0, materialKind: unsafe { s[2] }, highContrast: (fl & 2) != 0)
+        let base: UITheme = UITheme.resolve(isDark: (fl & 1) != 0, materialKind: unsafe { s[2] }, highContrast: (fl & 2) != 0)
+        let tint: u32 = unsafe { s[12] }
+        let acc: u32 = tint != 0 ? tint : unsafe { s[13] }
+        (acc != 0 && acc != base.accent) ? base.withAccent(acc) : base
     }
 
     /// Convenience accessor for the active `TitlebarSafeArea`.
@@ -249,11 +291,17 @@ pub struct UIContext: Sendable {
     }
 
     /// Records a semantic accessibility entry for `nodeIndex` (no-op unless `renderAndFlushA11y` is active).
+    /// Honors active `UIStyleEnv.isBusy` (tags VoiceOver `livePolite` + drops action tag without greying visuals)
+    /// and `!isEnabled` (tags `A11yState.disabled`).
     pub static fun recordA11y(nodeIndex: u32, role: A11yRole, label: Str, value: Str = "", stateRaw: u32 = 0, actionTag: u32 = 0) {
         let hdr: u64 = unsafe { UISceneStore.activeHeader() }
         if hdr == 0 || nodeIndex == 0xFFFF_FFFF { return }
         let a11yBuf: u64 = unsafe { (hdr as *u64)[23] }
         if a11yBuf == 0 { return }
+        let stEnv: UIStyleEnv = UIContext.activeStyle()
+        let effState: u32 = stateRaw | (stEnv.isEnabled ? 0 : A11yState.disabled.rawValue) | (stEnv.isBusy ? A11yState.livePolite.rawValue : 0)
+        let effTag: u32 = stEnv.acceptsInput ? actionTag : 0
+        let effVal: Str = (stEnv.isBusy && value == "") ? "Loading" : value
         unsafe {
             var p: *u64 = a11yBuf
             let cnt: u64 = p[0]
@@ -262,10 +310,10 @@ pub struct UIContext: Sendable {
             let slot: u64 = 1 +% cnt *% 6
             p[slot + 0] = nodeIndex as u64
             p[slot + 1] = role.rawValue as u64
-            p[slot + 2] = stateRaw as u64
-            p[slot + 3] = actionTag as u64
+            p[slot + 2] = effState as u64
+            p[slot + 3] = effTag as u64
             p[slot + 4] = label as u64
-            p[slot + 5] = value as u64
+            p[slot + 5] = effVal as u64
         }
     }
 

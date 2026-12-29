@@ -188,13 +188,12 @@ test "RFC 9535 JSONPath core vectors & DoS step-bound rejection" {
     var stack = Span<u32>(stack: 16)
     let pRes: u64 = JSONTape.parse(doc, &tape, &stack, maxDepth: 8)
     expect((pRes >> 32) == JSONStatus.ok)
-    var scratch = Span<u8>(stack: 128)
     var matches = Span<u32>(stack: 32)
     let p1: Span<u8> = "$.store.book[0].title"
-    let q1: JSONPathResult = JSONPath.select(doc, tape, p1, pathLen: p1.count, &scratch, &matches)
+    let q1: JSONPathResult = JSONPath.select(doc, tape, p1, pathLen: p1.count, &matches)
     expect(q1.isOk && q1.count == 1)
     let p2: Span<u8> = "$.store.book[*].price"
-    let q2: JSONPathResult = JSONPath.select(doc, tape, p2, pathLen: p2.count, &scratch, &matches)
+    let q2: JSONPathResult = JSONPath.select(doc, tape, p2, pathLen: p2.count, &matches)
     expect(q2.isOk && q2.count == 2)
     // DoS path exceeding JSONPath.maxSelectorSteps must fail closed cleanly!
     var dos = Span<u8>(stack: 200)
@@ -205,7 +204,7 @@ test "RFC 9535 JSONPath core vectors & DoS step-bound rejection" {
         dos[p +% 1] = 'a'
         p +%= 2
     }
-    let qDos: JSONPathResult = JSONPath.select(doc, tape, dos, pathLen: p, &scratch, &matches)
+    let qDos: JSONPathResult = JSONPath.select(doc, tape, dos, pathLen: p, &matches)
     expect(!qDos.isOk)
 }
 EOF

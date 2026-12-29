@@ -107,10 +107,7 @@ pub struct ExprSugarSynth {
         }
         false
     }
-    private static fun pushDigitNum(_ n: usize, out: inout Span<u8>, pos: inout Span<usize>) {
-        if n >= 10 { SynthCore.pushByte(('0' as usize +% ((n / 10) % 10)) as u8, &out, &pos) }
-        SynthCore.pushByte(('0' as usize +% (n % 10)) as u8, &out, &pos)
-    }
+    private static fun pushDigitNum(_ n: usize, out: inout Span<u8>, pos: inout Span<usize>) { SynthCore.pushUsize(n, &out, &pos) }
     private static fun parseCaptureList(_ src: Span<u8>, lo: usize, hi: usize, cLo: inout Span<usize>, cHi: inout Span<usize>, tLo: inout Span<usize>, tHi: inout Span<usize>) -> usize {
         var count: usize = 0
         var p: usize = lo
@@ -468,13 +465,14 @@ pub struct ExprSugarSynth {
         if le < src.count { SynthCore.pushByte('\n', &out, &pos) }
         nextLine
     }
-    /// Lowers closures (capture-list, zero-capture `{ x in ... }`, shorthand `{ $0 * 2 }`), sub-expressions, void `main()`, and untyped array literals.
-    pub static fun expandSource(_ src: Span<u8>, out: inout Span<u8>) -> usize {
+    /// Lowers closures (capture-list, zero-capture `{ x in ... }`, shorthand `{ $0 * 2 }`), sub-expressions, void `main()`, and untyped array literals with per-file `seed` avoiding cross-file symbol collisions.
+    pub static fun expandSourceSeeded(_ src: Span<u8>, seed: usize, out: inout Span<u8>) -> usize {
         if !ExprSugarSynth.containsExprSugar(src, off: 0, len: src.count) { return 0 }
         var pos = Span<usize>(stack: 1)
         var sBuf = Span<u8>.allocate(count: 16_384)
         var sPos = Span<usize>(stack: 1)
         var idBox = Span<usize>(stack: 3)
+        idBox[0] = seed
         idBox[1] = ExprSugarSynth.srcUsesFunctional(src) ? 1 : 0
         idBox[2] = ExprSugarSynth.srcImportsArray(src, off: 0, end: src.count) ? 1 : 0
         var vLo = Span<usize>(stack: 16)
@@ -489,6 +487,8 @@ pub struct ExprSugarSynth {
         sBuf.deallocate()
         pos[0]
     }
+    /// Single-file convenience wrapper (`seed: 0`).
+    pub static fun expandSource(_ src: Span<u8>, out: inout Span<u8>) -> usize { ExprSugarSynth.expandSourceSeeded(src, seed: 0, &out) }
 }
 test "ExprSugarSynth lowers capture, zero-capture, shorthand closures, void main & sub-expressions" {
     let src: Span<u8> = b"proven mod demo\npub fun run(_ k: i64) -> i64 {\n    let scale: i64 = k\n    let mul = { [scale] (_ x: i64) -> i64 in x * scale }\n    let dbl = { $0 * 2 }\n    let add = { a, b in a + b }\n    let y: i64 = mul(switch k { case 2 { 10 } default { 5 } })\n    add(dbl(y), 1)\n}\n"

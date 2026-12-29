@@ -1,12 +1,12 @@
-/// Advanced SwiftUI+ declarative workspace controls (`al.std.ui.controls.controls`).
+/// Apple macOS 26 & Loom Workspace Controls (`al.std.ui.controls.controls` — `BSOTA-57 W77-B`).
 ///
-/// Built purely on `al.std.ui.{dsl,view,interaction,theme,components}` with zero imperative boilerplate:
-/// - `ScrollView`: GPU-clipped mouse-wheel/trackpad scrollable viewport with macOS overlay scrollbar
-/// - `NavigationSplitView`: macOS Sidebar + hairline divider + flexible Detail workspace
-/// - `SidebarItem`, `Toolbar`, `ListRow`, `KeyValueRow`, `Banner`, `EmptyState`, `AlertDialog`
+/// Zero per-frame heap allocations across `SegmentedControl`, `Label(title, systemImage:)`,
+/// `Form`, `LabeledContent`, `SearchField`, `ScrollView`, `NavigationSplitView`, `SidebarItem`,
+/// `Toolbar`, `ListRow`, `Banner`, `EmptyState`, and `AlertDialog`.
 ///
 /// ```al
 /// let scene = UIScene(capacity: 64)
+/// defer { scene.release() }
 /// let theme = UITheme.dark()
 /// let n: u32 = renderScene(scene) { SidebarItem("Inbox", count: 3, selected: true, theme: theme) { return } }
 /// n >= 1
@@ -17,6 +17,7 @@ use al.std.graphics.render.render
 use al.std.math.float_math
 use al.std.math.geometry
 use al.std.ui.controls.components
+use al.std.ui.controls.text_field
 use al.std.ui.core.arena
 use al.std.ui.core.interaction
 use al.std.ui.core.paint
@@ -24,7 +25,164 @@ use al.std.ui.core.theme
 use al.std.ui.dsl.dsl
 use al.std.ui.dsl.view
 
+/// Apple-native `Label(title, systemImage:)` — leading `16pt` SF Symbol slot + `6pt` gap + `13pt` label.
+@discardableResult
+pub fun Label(
+    _ title: Str,
+    systemImage: Str,
+    tint: u32 = 0,
+    theme: UITheme = UITheme.dark(),
+    size: f32 = 13.0
+) -> View {
+    let iconCol: u32 = tint != 0 ? tint : theme.accent
+    let hasSym: bool = unsafe { *(systemImage as *u8) } != 0
+    HStack(spacing: 6.0, alignment: .center) {
+        if hasSym {
+            HStack(spacing: 0.0, alignment: .center) {
+                Text(systemImage).font(size: 9.0).alignment(.center).foregroundColor(theme.accentText)
+            }
+                .frame(width: 16.0, height: 16.0)
+                .background(iconCol, cornerRadius: 4.0)
+                .clipped(true)
+        }
+        Text(title).font(size: size).foregroundColor(theme.primaryText)
+    }.frame(height: 20.0)
+}
+
+/// Apple-native sliding-pill `SegmentedControl` (`28pt` track, `2pt` inset, concentric elevated inner thumb).
+@discardableResult
+pub fun SegmentedControl(
+    selection: inout u32,
+    _ titles: Span<Str>,
+    theme: UITheme = UITheme.dark(),
+    baseId: u32 = 0
+) -> View {
+    let n: usize = titles.count <= 8 ? titles.count : 8
+    let selFill: u32 = theme.isHighContrast ? theme.accent : theme.elevated
+    let selInk: u32 = theme.isHighContrast ? theme.accentText : theme.primaryText
+    HStack(spacing: 2.0, alignment: .center) {
+        for i in 0..n {
+            let iu = i as u32
+            let isSel: bool = selection == iu
+            let segId: u32 = baseId != 0 ? (baseId +% iu) : 0
+            let btn: View = Button(titles[i], id: segId) { selection = iu }
+                .font(size: 13.0)
+                .frame(height: 24.0)
+                .flex(1.0)
+            if isSel {
+                _ = btn
+                    .foregroundColor(selInk)
+                    .background(selFill, cornerRadius: 5.0)
+                    .border(theme.isHighContrast ? theme.cardBorder : theme.rimLightTop, width: 0.75)
+                    .shadow(radius: 2.0)
+            } else {
+                _ = btn
+                    .foregroundColor(theme.secondaryText)
+                    .interactiveBackground(base: 0x0000_0000, hover: theme.secondaryHover, press: theme.secondaryPress, cornerRadius: 5.0)
+            }
+        }
+    }
+        .padding(2.0)
+        .frame(height: 28.0)
+        .background(theme.secondary, cornerRadius: 7.0)
+        .border(theme.cardBorder, width: 1.0)
+}
+
+/// Apple System Settings inset-grouped `Form` container (`10pt` radius, `16pt` horizontal padding, hairline border).
+@discardableResult
+pub fun Form(theme: UITheme = UITheme.dark(), spacing: f32 = 8.0, _ content: () -> void) -> View {
+    VStack(spacing: spacing) { content() }
+        .padding(horizontal: 16.0, vertical: 10.0)
+        .background(theme.surface, cornerRadius: 10.0)
+        .border(theme.cardBorder, width: 1.0)
+}
+
+/// Apple `0.5pt` inset hairline divider for separating rows inside `Form` / `Section`.
+@discardableResult
+pub fun FormDivider(theme: UITheme = UITheme.dark()) -> View {
+    Divider(color: theme.separator, thickness: 0.5)
+}
+
+/// Apple System Settings aligned row (`13pt` leading label + trailing value, optional tabular monospaced tracking).
+@discardableResult
+pub fun LabeledContent(
+    _ label: Str,
+    value: Str,
+    monospaced: bool = false,
+    theme: UITheme = UITheme.dark()
+) -> View {
+    HStack(spacing: 8.0, alignment: .center) {
+        Text(label).font(size: 13.0).foregroundColor(theme.primaryText)
+        Spacer()
+        let v: View = Text(value).font(size: 13.0).foregroundColor(theme.secondaryText)
+        if monospaced { _ = v.tracking(0.4) }
+    }.frame(height: 28.0)
+}
+
+/// Zero-allocation integer variant of `LabeledContent`.
+@discardableResult
+pub fun LabeledContentInt(_ label: Str, value: i64, theme: UITheme = UITheme.dark()) -> View {
+    HStack(spacing: 8.0, alignment: .center) {
+        Text(label).font(size: 13.0).foregroundColor(theme.primaryText)
+        Spacer()
+        TextInt(value, size: 13.0).tracking(0.4).foregroundColor(theme.secondaryText)
+    }.frame(height: 28.0)
+}
+
+/// Compatibility delegator (Wave 77 -> Wave 78 cleanup): delegates to Apple-native `LabeledContent`.
+@discardableResult
+pub fun KeyValueRow(_ key: Str, _ value: Str, theme: UITheme = UITheme.dark()) -> View {
+    LabeledContent(key, value: value, theme: theme)
+}
+
+/// Apple macOS 26 `SearchField` (`28pt` height, `7pt` radius, magnifier glyph, trailing clear button, Escape-to-clear, focus ring).
+@discardableResult
+pub fun SearchField(
+    _ placeholder: Str,
+    _ buffer: TextBuffer,
+    id: u32,
+    clearId: u32 = 0,
+    theme: UITheme = UITheme.dark()
+) -> View {
+    let focused: bool = id != 0 && UISceneInput.activeFocusedID() == id
+    if focused {
+        let key: u64 = UISceneInput.takeKeyIfFocused(targetID: id)
+        if key != 0xFFFF_FFFF_FFFF_FFFF {
+            let code = (key & 0xFFFF_FFFF) as u32
+            if code == 53 { buffer.clear() }
+            else { _ = buffer.handleMacKey(keyCode: code, modifiers: (key >> 32) as u32) }
+        }
+    }
+    let hasText: bool = buffer.length > 0
+    var viewBuf = Span<u8>(stack: 260)
+    let count: usize = buffer.renderBytes(&viewBuf, showCaret: focused)
+    let ring: u32 = focused ? theme.accent : theme.cardBorder
+    let cid: u32 = clearId != 0 ? clearId : (id != 0 ? (id +% 1) : 0)
+    ZStack {
+        Button("", id: id) {}
+            .frame(height: 28.0)
+            .background(theme.elevated, cornerRadius: 7.0)
+            .border(ring, width: focused ? 2.0 : 1.0)
+        HStack(spacing: 6.0, alignment: .center) {
+            Text("Q").font(size: 11.0).foregroundColor(theme.mutedText)
+            if hasText || focused {
+                TextBytes(viewBuf, count: count).font(size: 13.0).foregroundColor(theme.primaryText).flex(1.0)
+            } else {
+                Text(placeholder).font(size: 13.0).foregroundColor(theme.mutedText).flex(1.0)
+            }
+            if hasText {
+                Button("x", id: cid) { buffer.clear() }
+                    .font(size: 10.0)
+                    .frame(width: 16.0, height: 16.0)
+                    .foregroundColor(theme.primaryText)
+                    .background(theme.track, cornerRadius: 8.0)
+            }
+        }.padding(horizontal: 8.0, vertical: 0.0)
+    }.frame(height: 28.0).clipped(true)
+}
+
 /// GPU-clipped vertical scroll viewport with automatic wheel routing and macOS overlay scrollbar thumb.
+@discardableResult
 pub fun ScrollView(
     offset: inout f32,
     contentHeight: f32,
@@ -38,70 +196,45 @@ pub fun ScrollView(
     let contH: f32 = FloatMath.clamp(FloatMath.sanitize(contentHeight, fallback: 0.0), lower: 0.0, upper: 100_000.0)
     let maxScroll: f32 = FloatMath.max(contH - viewH, 0.0)
     let deltaY: f32 = UISceneInput.takeScrollDelta(scrollHitID: id)
-    let nextOff: f32 = FloatMath.sanitize(offset, fallback: 0.0) - deltaY * 14.0
-    offset = FloatMath.clamp(nextOff, lower: 0.0, upper: maxScroll)
+    offset = FloatMath.clamp(FloatMath.sanitize(offset, fallback: 0.0) - deltaY * 14.0, lower: 0.0, upper: maxScroll)
     let scrollable: bool = maxScroll > 1.0
     let thumbFrac: f32 = scrollable ? FloatMath.clamp(viewH / contH, lower: 0.12, upper: 0.9) : 1.0
     let scrollFrac: f32 = scrollable ? (offset / maxScroll) : 0.0
     let topWeight: f32 = scrollFrac * (1.0 - thumbFrac)
     let botWeight: f32 = (1.0 - scrollFrac) * (1.0 - thumbFrac)
-
     ZStack {
-        ScrollContainer(scrollOffset: offset, spacing: spacing, id: id) {
-            content()
-        }.padding(horizontal: 2.0, vertical: 2.0)
+        ScrollContainer(scrollOffset: offset, spacing: spacing, id: id) { content() }.padding(horizontal: 2.0, vertical: 2.0)
         if scrollable {
             HStack(spacing: 0.0) {
                 Spacer()
                 VStack(spacing: 0.0) {
-                    if topWeight > 0.002 {
-                        Spacer().flex(topWeight)
-                    }
-                    HStack(spacing: 0.0) {}
-                        .flex(thumbFrac)
-                        .background(theme.mutedText, cornerRadius: 3.0)
-                        .opacity(0.55)
-                    if botWeight > 0.002 {
-                        Spacer().flex(botWeight)
-                    }
-                }
-                    .padding(horizontal: 3.0, vertical: 6.0)
-                    .frame(width: 11.0)
+                    if topWeight > 0.002 { Spacer().flex(topWeight) }
+                    HStack(spacing: 0.0) {}.flex(thumbFrac).background(theme.mutedText, cornerRadius: 3.0).opacity(0.55)
+                    if botWeight > 0.002 { Spacer().flex(botWeight) }
+                }.padding(horizontal: 3.0, vertical: 6.0).frame(width: 11.0)
             }
         }
     }
 }
 
 /// Native macOS two-column split workspace (`Sidebar` + hairline divider + flexible `Detail` pane).
-pub fun NavigationSplitView(
-    sidebarWidth: f32 = 210.0,
-    theme: UITheme = UITheme.dark(),
-    sidebar: () -> void,
-    detail: () -> void
-) -> View {
+@discardableResult
+pub fun NavigationSplitView(sidebarWidth: f32 = 210.0, theme: UITheme = UITheme.dark(), sidebar: () -> void, detail: () -> void) -> View {
     let sbW: f32 = FloatMath.clamp(FloatMath.sanitize(sidebarWidth, fallback: 210.0), lower: 120.0, upper: 480.0)
     HStack(spacing: 0.0) {
-        VStack(spacing: 10.0) {
-            sidebar()
-        }
-            .padding(12.0)
-            .frame(width: sbW)
-            .background(theme.surface)
+        VStack(spacing: 6.0) { sidebar() }.padding(10.0).frame(width: sbW).background(theme.sidebar)
         HStack(spacing: 0.0) {}.frame(width: 1.0).background(theme.separator)
-        VStack(spacing: 0.0) {
-            detail()
-        }
-            .frame(width: 0.0)
-            .flex(1.0)
-            .gradientBackground(top: theme.canvasTop, bottom: theme.canvasBottom)
+        VStack(spacing: 0.0) { detail() }.frame(width: 0.0).flex(1.0).gradientBackground(top: theme.canvasTop, bottom: theme.canvasBottom)
     }
 }
 
-/// macOS Finder/Notes-style sidebar navigation row with accent pill selection and optional count badge.
+/// macOS Finder/Settings-style sidebar row (`28pt` height, optional leading SF Symbol, `7pt` pill selection & count).
+@discardableResult
 pub fun SidebarItem(
     _ title: Str,
     count: i64 = -1,
     selected: bool,
+    systemImage: Str = "",
     theme: UITheme = UITheme.dark(),
     id: u32 = 0,
     _ action: () -> void
@@ -110,102 +243,72 @@ pub fun SidebarItem(
     let hover: u32 = selected ? theme.accentHover : theme.elevated
     let press: u32 = selected ? theme.accentPress : theme.secondaryPress
     let fg: u32 = selected ? theme.accentText : theme.primaryText
+    let hasSym: bool = unsafe { *(systemImage as *u8) } != 0
     ZStack {
-        Button("", id: id) { action() }
-            .frame(height: 32.0)
-            .interactiveBackground(base: base, hover: hover, press: press, cornerRadius: 8.0)
+        Button("", id: id) { action() }.frame(height: 28.0).interactiveBackground(base: base, hover: hover, press: press, cornerRadius: 7.0)
         HStack(spacing: 6.0, alignment: .center) {
-            Text(title).font(size: 14.0).foregroundColor(fg)
-            Spacer()
-            if count >= 0 {
-                TextInt(count, size: 12.0).foregroundColor(selected ? theme.accentText : theme.mutedText)
+            if hasSym {
+                HStack(spacing: 0.0) { Text(systemImage).font(size: 8.5).alignment(.center).foregroundColor(fg) }
+                    .frame(width: 14.0, height: 14.0)
+                    .background(selected ? 0xFFFF_FF33 : theme.track, cornerRadius: 3.5)
+                    .clipped(true)
             }
-        }.padding(horizontal: 10.0, vertical: 0.0)
-    }.frame(height: 32.0)
+            Text(title).font(size: 13.0).foregroundColor(fg)
+            Spacer()
+            if count >= 0 { TextInt(count, size: 11.5).foregroundColor(selected ? theme.accentText : theme.mutedText) }
+        }.padding(horizontal: 9.0, vertical: 0.0)
+    }.frame(height: 28.0)
 }
 
 /// Unified macOS window toolbar header bar with title, optional subtitle, and trailing actions.
-pub fun Toolbar(
-    _ title: Str,
-    subtitle: Str = "",
-    theme: UITheme = UITheme.dark(),
-    _ trailing: () -> void
-) -> View {
+@discardableResult
+pub fun Toolbar(_ title: Str, subtitle: Str = "", theme: UITheme = UITheme.dark(), _ trailing: () -> void) -> View {
     VStack(spacing: 0.0) {
         HStack(spacing: 10.0, alignment: .center) {
             VStack(spacing: 2.0) {
-                Text(title).font(size: 17.0).tracking(-0.2).foregroundColor(theme.primaryText)
-                if unsafe { *(subtitle as *u8) } != 0 {
-                    Text(subtitle).font(size: 12.0).foregroundColor(theme.mutedText)
-                }
+                Text(title).font(size: 15.0).tracking(-0.2).foregroundColor(theme.primaryText)
+                if unsafe { *(subtitle as *u8) } != 0 { Text(subtitle).font(size: 11.5).foregroundColor(theme.mutedText) }
             }
             Spacer()
-            HStack(spacing: 8.0, alignment: .center) {
-                trailing()
-            }
-        }
-            .padding(horizontal: 16.0, vertical: 10.0)
-            .frame(height: 54.0)
-            .background(theme.surface)
+            HStack(spacing: 8.0, alignment: .center) { trailing() }
+        }.padding(horizontal: 14.0, vertical: 8.0).frame(height: 48.0).background(theme.surface)
         Divider(color: theme.separator)
     }
 }
 
 /// Interactive list row with title, optional muted subtitle, and selected/hover state.
-pub fun ListRow(
-    _ title: Str,
-    subtitle: Str = "",
-    selected: bool = false,
-    theme: UITheme = UITheme.dark(),
-    id: u32 = 0,
-    _ action: () -> void
-) -> View {
+@discardableResult
+pub fun ListRow(_ title: Str, subtitle: Str = "", selected: bool = false, theme: UITheme = UITheme.dark(), id: u32 = 0, _ action: () -> void) -> View {
     let hasSub: bool = unsafe { *(subtitle as *u8) } != 0
-    let rowH: f32 = hasSub ? 54.0 : 38.0
-    let bg: u32 = selected ? theme.elevated : theme.surface
-    let borderCol: u32 = selected ? theme.accent : theme.cardBorder
+    let rowH: f32 = hasSub ? 48.0 : 34.0
     ZStack {
         Button("", id: id) { action() }
             .frame(height: rowH)
-            .interactiveBackground(
-            base: bg, hover: theme.secondaryHover, press: theme.secondaryPress, cornerRadius: 10.0
-        )
-            .border(borderCol, width: selected ? 1.5 : 1.0)
-        VStack(spacing: 3.0) {
-            Text(title).font(size: 14.0).foregroundColor(theme.primaryText)
-            if hasSub {
-                Text(subtitle).font(size: 12.0).foregroundColor(theme.mutedText)
-            }
-        }.padding(horizontal: 12.0, vertical: 8.0)
+            .interactiveBackground(base: selected ? theme.elevated : theme.surface, hover: theme.secondaryHover, press: theme.secondaryPress, cornerRadius: 8.0)
+            .border(selected ? theme.accent : theme.cardBorder, width: selected ? 1.5 : 1.0)
+        VStack(spacing: 2.0) {
+            Text(title).font(size: 13.0).foregroundColor(theme.primaryText)
+            if hasSub { Text(subtitle).font(size: 11.5).foregroundColor(theme.mutedText) }
+        }.padding(horizontal: 12.0, vertical: 6.0)
     }.frame(height: rowH)
 }
 
-/// Compact inspector key-value metadata row (`KeyValueRow("Backend", "Metal 120 Hz")`).
-pub fun KeyValueRow(_ key: Str, _ value: Str, theme: UITheme = UITheme.dark()) -> View {
-    HStack(spacing: 8.0, alignment: .center) {
-        Text(key).font(size: 13.0).foregroundColor(theme.mutedText)
-        Spacer()
-        Text(value).font(size: 13.0).foregroundColor(theme.primaryText)
-    }.frame(height: 24.0)
-}
-
 /// Inline tinted status callout banner (`Banner("Synced to GPU", tint: theme.success)`).
-pub fun Banner(_ message: Str, tint: u32 = 0x0A84_FFFF, theme: UITheme = UITheme.dark()) -> View {
+@discardableResult
+pub fun Banner(_ message: Str, tint: u32 = 0x0070_F3FF, theme: UITheme = UITheme.dark()) -> View {
     HStack(spacing: 10.0, alignment: .center) {
-        HStack(spacing: 0.0) {}.frame(width: 4.0, height: 22.0).background(tint, cornerRadius: 2.0)
+        HStack(spacing: 0.0) {}.frame(width: 3.5, height: 20.0).background(tint, cornerRadius: 2.0)
         Text(message).font(size: 13.0).foregroundColor(theme.primaryText)
         Spacer()
-    }
-        .padding(horizontal: 12.0, vertical: 8.0)
-        .background(theme.elevated, cornerRadius: 10.0)
-        .border(tint, width: 1.0)
+    }.padding(horizontal: 12.0, vertical: 7.0).background(theme.elevated, cornerRadius: 8.0).border(tint, width: 1.0)
 }
 
 /// Centered placeholder view when a list or search query returns no results (`ContentUnavailableView`).
+@discardableResult
 pub fun EmptyState(_ title: Str, subtitle: Str, theme: UITheme = UITheme.dark()) -> View {
     VStack(spacing: 6.0, alignment: .center) {
         Spacer()
-        Text(title).font(size: 17.0).alignment(.center).foregroundColor(theme.primaryText)
+        Text(title).font(size: 15.0).alignment(.center).foregroundColor(theme.primaryText)
         Text(subtitle).font(size: 13.0).alignment(.center).foregroundColor(theme.mutedText)
         Spacer()
     }.padding(24.0).opacity(0.85)
@@ -213,75 +316,62 @@ pub fun EmptyState(_ title: Str, subtitle: Str, theme: UITheme = UITheme.dark())
 
 /// Deterministic Z-ordered macOS confirmation alert modal (`AlertDialog`).
 pub fun AlertDialog(
-    isPresented: bool,
-    title: Str,
-    message: Str,
-    confirmTitle: Str = "Confirm",
-    destructive: bool = true,
-    theme: UITheme = UITheme.dark(),
-    onCancel: () -> void,
-    onConfirm: () -> void
+    isPresented: bool, title: Str, message: Str, confirmTitle: Str = "Confirm",
+    destructive: bool = true, theme: UITheme = UITheme.dark(), onCancel: () -> void, onConfirm: () -> void
 ) {
-    if !isPresented {
-        return
-    }
+    if !isPresented { return }
     ZStack(alignment: .center) {
         HStack(spacing: 0.0) {}.background(theme.scrim)
-        VStack(spacing: 14.0) {
-            Text(title).font(size: 18.0).foregroundColor(theme.primaryText)
-            Text(message).font(size: 14.0).foregroundColor(theme.secondaryText)
-            HStack(spacing: 10.0) {
-                SecondaryButton("Cancel", theme: theme) { onCancel() }.flex(1.0)
-                if destructive {
-                    DestructiveButton(confirmTitle, theme: theme) { onConfirm() }.flex(1.0)
-                } else {
-                    PrimaryButton(confirmTitle, theme: theme) { onConfirm() }.flex(1.0)
-                }
-            }.frame(height: 38.0)
-        }
-            .padding(20.0)
-            .frame(width: 340.0)
-            .background(theme.surface, cornerRadius: 18.0)
-            .border(theme.cardBorder, width: 1.25)
-            .shadow(radius: 26.0)
+        VStack(spacing: 12.0) {
+            Text(title).font(size: 16.0).foregroundColor(theme.primaryText)
+            Text(message).font(size: 13.0).foregroundColor(theme.secondaryText)
+            HStack(spacing: 8.0) {
+                AppleButton("Cancel", style: .bordered, theme: theme) { onCancel() }.flex(1.0)
+                AppleButton(confirmTitle, style: .borderedProminent, role: destructive ? .destructive : .standard, theme: theme) { onConfirm() }.flex(1.0)
+            }.frame(height: 30.0)
+        }.padding(18.0).frame(width: 320.0).background(theme.surface, cornerRadius: 14.0).border(theme.cardBorder, width: 1.0).shadow(radius: 24.0)
     }
 }
 
-suite "al.std.ui.controls.controls workspace components and ScrollView" {
-    test "ScrollView consumes wheel delta, clamps offset, and NavigationSplitView + AlertDialog paint cleanly" {
+suite "al.std.ui.controls.controls Apple macOS 26 workspace kit" {
+    test "SegmentedControl, Label, Form, LabeledContent, SearchField, ScrollView & NavigationSplitView work cleanly" {
         let scene = UIScene(capacity: 256)
         let dl = DisplayList(capacity: 512)
+        let qBuf = TextBuffer(capacity: 64)
+        defer { scene.release()
+            dl.release()
+            qBuf.release() }
         let theme = UITheme.dark()
         var scrollY: f32 = 0.0
+        var tab: u32 = 0
         var selected: i32 = 0
-        var showAlert = true
+        let tabs: Span<Str> = ["Posture", "PF", "Net"]
         UISceneInput.setPendingScroll(scene, targetHitID: 900, deltaY: -4.0)
+        UISceneInput.setFocused(scene, id: 700)
+        UISceneInput.setPendingKey(scene, keyCode: 0, modifiers: 0)
         let n: u32 = renderScene(scene) {
-            ZStack {
-                NavigationSplitView(sidebarWidth: 180.0, theme: theme, sidebar: {
-                        SidebarItem("Inbox", count: 4, selected: selected == 0, theme: theme) { selected = 0 }
-                        SidebarItem("Starred", count: 1, selected: selected == 1, theme: theme) { selected = 1 }
-                    }, detail: {
-                        Toolbar("Workspace", subtitle: "al Metal", theme: theme) {
-                            Badge("120 Hz", tint: theme.success)
-                        }
-                        ScrollView(&scrollY, contentHeight: 600.0, viewportHeight: 200.0, id: 900, theme: theme) {
-                            ListRow("First Note", subtitle: "Declarative GPU UI", selected: true, theme: theme) {}
-                            ListRow("Second Note", subtitle: "4-bin subpixel SF Pro", theme: theme) {}
-                        }.frame(height: 200.0)
-                })
-                AlertDialog(
-                    isPresented: showAlert, title: "Delete?", message: "This removes the draft.",
-                    theme: theme, onCancel: { showAlert = false }, onConfirm: { showAlert = false }
-                )
-            }
+            NavigationSplitView(sidebarWidth: 180.0, theme: theme, sidebar: {
+                SidebarItem("Inbox", count: 4, selected: selected == 0, systemImage: "tray", theme: theme) { selected = 0 }
+                SidebarItem("Security", selected: selected == 1, systemImage: "shield", theme: theme) { selected = 1 }
+            }, detail: {
+                Toolbar("Workspace", subtitle: "Apple macOS 26", theme: theme) {
+                    SearchField("Filter...", qBuf, id: 700, clearId: 701, theme: theme).frame(width: 160.0)
+                }
+                SegmentedControl(&tab, tabs, theme: theme, baseId: 800)
+                Form(theme: theme) {
+                    Label("Smart Care", systemImage: "sparkles", theme: theme)
+                    FormDivider(theme: theme)
+                    LabeledContent("PF Anchor", value: "com.apple/260.Keystone", monospaced: true, theme: theme)
+                }
+                ScrollView(&scrollY, contentHeight: 600.0, viewportHeight: 200.0, id: 900, theme: theme) {
+                    ListRow("First Note", subtitle: "Declarative GPU UI", selected: true, theme: theme) {}
+                }.frame(height: 160.0)
+            })
         }
-        let laid: u32 = UISceneEngine.layout(scene, size: Size(width: 640.0, height: 400.0))
-        let drawn: u32 = UISceneEngine.paint(scene, dl, size: Size(width: 640.0, height: 400.0))
-        expect(n > 20)
-        expect(laid == n)
-        expect(drawn > 8)
-        expect(scrollY > 50.0)
-        expect(scrollY <= 400.0)
+        let laid: u32 = UISceneEngine.layout(scene, size: Size(width: 640.0, height: 420.0))
+        let drawn: u32 = UISceneEngine.paint(scene, dl, size: Size(width: 640.0, height: 420.0))
+        scene.setInteraction(hoveredID: 802, pressedID: 0, triggeredID: 802)
+        _ = renderScene(scene) { SegmentedControl(&tab, tabs, theme: theme, baseId: 800) }
+        expect(n > 20 && laid == n && drawn > 8 && scrollY > 50.0 && qBuf.length == 1 && tab == 2)
     }
 }

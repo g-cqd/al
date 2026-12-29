@@ -184,12 +184,11 @@ pub struct JSONCodec: Sendable {
     } {
         var tape = Span<u64>(stack: 512)
         var stack = Span<u32>(stack: 64)
-        var scratch = Span<u8>(stack: 512)
         let parsed: u64 = JSONTape.parse(doc, &tape, &stack)
         if (parsed >> 32) != 0 {
             return fallback
         }
-        let res: u64 = JSONQuery.pointer(doc, tape, ptr, length: ptr.count, &scratch)
+        let res: u64 = JSONQuery.pointer(doc, tape, ptr, length: ptr.count)
         if (res >> 32) != (JSONQueryStatus.ok as u64) {
             return fallback
         }
@@ -208,12 +207,11 @@ pub struct JSONCodec: Sendable {
     } {
         var tape = Span<u64>(stack: 512)
         var stack = Span<u32>(stack: 64)
-        var scratch = Span<u8>(stack: 512)
         let parsed: u64 = JSONTape.parse(doc, &tape, &stack)
         if (parsed >> 32) != 0 {
             return fallback
         }
-        let res: u64 = JSONQuery.pointer(doc, tape, ptr, length: ptr.count, &scratch)
+        let res: u64 = JSONQuery.pointer(doc, tape, ptr, length: ptr.count)
         if (res >> 32) != (JSONQueryStatus.ok as u64) {
             return fallback
         }
@@ -239,12 +237,11 @@ pub struct JSONCodec: Sendable {
     } {
         var tape = Span<u64>(stack: 512)
         var stack = Span<u32>(stack: 64)
-        var scratch = Span<u8>(stack: 512)
         let parsed: u64 = JSONTape.parse(doc, &tape, &stack)
         if (parsed >> 32) != 0 {
             return 0
         }
-        let res: u64 = JSONQuery.pointer(doc, tape, ptr, length: ptr.count, &scratch)
+        let res: u64 = JSONQuery.pointer(doc, tape, ptr, length: ptr.count)
         if (res >> 32) != (JSONQueryStatus.ok as u64) {
             return 0
         }

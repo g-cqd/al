@@ -8,9 +8,78 @@
 proven mod al.std.crypto.sha256
 
 use al.std.core.endian
+use al.std.core.ops
 use al.std.crypto.constant_time
 use al.std.crypto.protocols
 use al.std.intrinsics.simd
+use al.std.text.string
+use al.std.text.text_stream
+
+/// 32-byte value-struct SHA-256 digest (`4 x u64` big-endian words) eliminating caller `Span<u8>(stack: 32)` ceremony.
+/// Conforms to `Equatable`, `Hashable`, `TextOutputStreamable` (64-char lowercase hex), and `Sendable`.
+pub struct Digest32: Equatable, Hashable, TextOutputStreamable, Sendable {
+    /// Bytes `0..7` packed big-endian.
+    pub let w0: u64
+    /// Bytes `8..15` packed big-endian.
+    pub let w1: u64
+    /// Bytes `16..23` packed big-endian.
+    pub let w2: u64
+    /// Bytes `24..31` packed big-endian.
+    pub let w3: u64
+
+    /// Packs the first 32 bytes of `bytes` into a `Digest32` value struct (`requires bytes.count >= 32`).
+    pub static fun fromBytes(_ bytes: Span<u8>) -> Digest32
+    spec { effects constant_time, no_alloc, no_recursion; requires bytes.count >= 32 } {
+        Digest32(
+            w0: Endian.loadBE64(bytes, at: 0),
+            w1: Endian.loadBE64(bytes, at: 8),
+            w2: Endian.loadBE64(bytes, at: 16),
+            w3: Endian.loadBE64(bytes, at: 24)
+        )
+    }
+
+    /// Returns digest byte `index` (`0..31`) in big-endian byte order.
+    pub fun byte(at index: usize) -> u8
+    spec { effects constant_time, no_alloc, no_recursion; requires index < 32 } {
+        let q: usize = index >> 3
+        let w: u64 = ConstantTime.select(q == 0, self.w0, ConstantTime.select(q == 1, self.w1, ConstantTime.select(q == 2, self.w2, self.w3)))
+        let sh: u64 = (7 -% (index & 7)) *% 8
+        ((w >> sh) & 0xFF) as u8
+    }
+
+    /// Constant-time equality comparison between two 32-byte digests (zero secret-dependent branches).
+    pub fun constantTimeEquals(_ other: Digest32) -> bool
+    spec { effects constant_time, no_alloc, no_recursion } {
+        let diff: u64 = (self.w0 ^ other.w0) | (self.w1 ^ other.w1) | (self.w2 ^ other.w2) | (self.w3 ^ other.w3)
+        ConstantTime.barrier(diff) == 0
+    }
+
+    private static fun hexNibble(_ v: u8) -> u8
+    spec { effects no_alloc, no_recursion } {
+        let n: u8 = v & 0x0F
+        let lo = ('0' +% n) as u64
+        let hi = ('a' +% (n -% 10)) as u64
+        ConstantTime.select(n < 10, lo, hi) as u8
+    }
+
+    /// `TextOutputStreamable`: writes all 64 lowercase hexadecimal digest characters straight into `out`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        var hex = Span<u8>(stack: 64)
+        for i in 0..32 {
+            let b: u8 = self.byte(at: i)
+            hex[i << 1] = Digest32.hexNibble(b >> 4)
+            hex[(i << 1) +% 1] = Digest32.hexNibble(b)
+        }
+        out.write(text: hex)
+    }
+
+    /// Formats all 64 lowercase hexadecimal characters into an owned `String`.
+    pub fun toHexString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
+}
 
 /// FIPS 180-4 SHA-256 cryptographic hash in `al` (`effects constant_time, no_alloc, no_recursion`).
 ///
@@ -333,6 +402,22 @@ pub struct SHA256: CryptographicHash, Sendable {
         requires msg.count <= 1_000_000_000 && out.count >= 32
     } {
         SHA256.hashCore(msg, len: msg.count, &out)
+    }
+
+    /// Buffer-free ergonomic FIPS 180-4 SHA-256 returning a 32-byte `Digest32` value struct (0 heap allocs!).
+    ///
+    /// @req(FIPS-180-4)
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
+    pub static fun hash(_ data: Span<u8>) -> Digest32
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires data.count <= 1_000_000_000
+    } {
+        var out = Span<u8>(stack: 32)
+        SHA256.hashCore(data, len: data.count, &out)
+        let d: Digest32 = Digest32.fromBytes(out)
+        ConstantTime.wipe(&out)
+        d
     }
 
     /// `CryptographicHash.digest`: FIPS 180-4 SHA-256 32-byte digest (`effects constant_time, no_alloc, no_recursion`).

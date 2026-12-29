@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.76.0] — Wave 76: Multi-Clause `guard`/`if`, Zero-Alloc `switch` on `Str`/`Span<u8>`/`String`, Cross-Module & Nested `some P` Monomorphization, Scratch-Free `Stream`/`DataPointer`, `BSOTA-56`/`BSOTA-57` Studies & Gate #73 (`be3d153e`)
+
+- **Multi-Clause `guard` / `if` & Zero-Alloc `switch` on `Str` / `Span<u8>` / `String` (`t_w76_multiclause_guard_and_string_switch` `3/3`):**
+  - Added arbitrary comma-separated clauses (up to 8, mixing `let x = opt`, SE-0345 `let x`, and boolean conditions) in both `guard` (spliced cleanly into enclosing block scope with `0` leaks on `String?`) and `if` (`guard let host = unquote(value), isValidHost(host) else { throw .invalidHost }`, `if ok, let a = ..., let b = ..., a > b { ... }`).
+  - Added zero-alloc `switch` on `Str`, `Span<u8>`, and `String` (both SSO & heap, statement & expression positions, multi-pattern `case "port", "mtu"`), and fixed `Span<T>?` & signed `i64?` payload unpacking in `if let`/`guard let` (`293/293` soundness PASS).
+- **Cross-Module & Nested `some P` Monomorphization (`BSOTA-55` — `t_bsota55_xmod_nested_some_p` `3/3`):**
+  - Enabled cross-module `some P` specialization, cross-module multi-word generic struct word sizing (`LimitedReader<SpanReader>`/`<CustomStdReader>`), nested `some P -> some P` forwarding (`TextStreamFmt.writeValue` -> `CustomTextBadge.write` -> `TextStreamFmt.writeByte`/`writeU64`), and `ExistentialSynth` generic guard (`100%` direct monomorphized calls, `0` vtables, `0` leaks).
+- **Scratch-Free `Stream` & `DataPointer` (`BSOTA-56` — `std/io/stream.al` `2/2`, `std/encoding/pointer.al` `1/1`):**
+  - Eliminated caller `scratch: inout Span<u8>` from `Stream.copyAll`/`Stream.copyLimited` (internal 4 KiB stack buffer) and `DataPointer.resolve` (internal 256 B stack buffer + zero-ceremony `DataPointer.lookup(view, pointer)`).
+- **Gate #73 (`73/73`), Docs Sync & `BSOTA-56`/`BSOTA-57` Studies:** Added Wave 75 Gate #73 (`73/73`), synced `docs-site/content/reference/` & `CHANGELOG.md`, and completed `BSOTA-56` (`docs/research/bsota_scratch_buffer_elimination_and_guard_impact.md`) & `BSOTA-57` (`docs/research/bsota_ui_apple_native_defaults_loom_openswiftui.md`).
+
+---
+
 ## [0.75.0] — Wave 75: `BSOTA-55` Protocol-Oriented Stdlib Rollout (`TextOutputStream`, `ByteReader`/`ByteWriter`, `LimitedReader`, `Stream.copyAll`, SE-0206 `StreamingHasher`, `DataPointer`/`DataQuery` `6 -> 2`, 16-Protocol Spine) & `std/core/functional.al` Retirement (`21863df9`)
 
 - **Zero-Alloc Text & Byte Streams + SE-0206 `StreamingHasher` (`BSOTA-55 W75-A` — `t_bsota55_streams_and_hasher` `4/4`):**

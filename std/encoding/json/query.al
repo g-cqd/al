@@ -180,11 +180,11 @@ pub struct JSONQuery: Sendable {
     }
 
     /// Tape index of the value of member `token` of the object at `object` (the LAST member with that decoded key), or `none`.
-    pub static fun member(_ buf: Span<u8>, _ tape: Span<u64>, object: usize, _ token: Span<u8>, length tokenLength: usize, scratch: inout Span<u8>) -> usize
+    pub static fun member(_ buf: Span<u8>, _ tape: Span<u64>, object: usize, _ token: Span<u8>, length tokenLength: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires tokenLength <= token.count && token.count <= 1_000_000_000 && buf.count <= 1_000_000_000
-        requires tape.count <= 1_000_000 && scratch.count <= 1_000_000_000
+        requires tape.count <= 1_000_000
         ensures result == 4_294_967_295 || result < tape.count
     } {
         if object >= tape.count { return JSONQuery.none }
@@ -267,6 +267,12 @@ pub struct JSONQuery: Sendable {
         length
     }
 
+    private static fun hasTilde(_ pointer: Span<u8>, start: usize, end: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= pointer.count && pointer.count <= 1_000_000_000 } {
+        for i in start..end { if pointer[i] == '~' { return true } }
+        false
+    }
+
     private static fun stepPointerNode(_ buf: Span<u8>, _ tape: Span<u64>, node: usize, _ tokenBuf: Span<u8>, tokenLength: usize) -> u64
     spec {
         effects no_alloc, no_recursion
@@ -276,8 +282,7 @@ pub struct JSONQuery: Sendable {
         if node >= tape.count { return (JSONQueryStatus.notFound as u64) << 32 }
         let kind: u64 = TapeSlot.tag(tape[node])
         if kind == 5 {
-            var emptyScratch = Span<u8>(stack: 0)
-            let next: usize = JSONQuery.member(buf, tape, object: node, tokenBuf, length: tokenLength, &emptyScratch)
+            let next: usize = JSONQuery.member(buf, tape, object: node, tokenBuf, length: tokenLength)
             return next != JSONQuery.none ? (next as u64) : ((JSONQueryStatus.notFound as u64) << 32)
         }
         if kind == 6 {
@@ -302,24 +307,30 @@ pub struct JSONQuery: Sendable {
     }
 
     /// Resolves the RFC 6901 pointer `pointer[0..pointerLength)` from the root (tape index 0). Returns `(status << 32) | tapeIndex`.
-    /// `scratch` holds each unescaped reference token; keys are matched via streaming unescape with no scratch cap.
-    pub static fun pointer(_ buf: Span<u8>, _ tape: Span<u64>, _ pointer: Span<u8>, length pointerLength: usize, scratch: inout Span<u8>) -> u64
+    /// Zero-copy fast path for unescaped tokens (no stack bytes copied!); internal stack buffer handles `~0`/`~1` escapes.
+    pub static fun pointer(_ buf: Span<u8>, _ tape: Span<u64>, _ pointer: Span<u8>, length pointerLength: usize) -> u64
     spec {
         effects no_alloc, no_recursion
         requires pointerLength <= pointer.count && pointer.count <= 1_000_000_000 && buf.count <= 1_000_000_000
-        requires tape.count <= 1_000_000 && scratch.count <= 1_000_000_000
+        requires tape.count <= 1_000_000
     } {
         if tape.count == 0 { return (JSONQueryStatus.notFound as u64) << 32 }
         if pointerLength == 0 { return 0 }
         if pointer[0] != '/' { return (JSONQueryStatus.invalidSyntax as u64) << 32 }
+        var tokenBuf = Span<u8>(stack: 1024)
         var node: usize = 0
         var position: usize = 1
         for _ in 0..(pointerLength + 1) invariant position >= 1 && position <= pointerLength + 1 && node <= tape.count {
             let end: usize = JSONQuery.findNextSlash(pointer, from: position, end: pointerLength)
-            let length: usize = JSONQuery.unescapeToken(pointer, start: position, end: end, &scratch)
-            if length == scratch.count + 2 { return (JSONQueryStatus.invalidSyntax as u64) << 32 }
-            if length > scratch.count { return (JSONQueryStatus.scratchTooSmall as u64) << 32 }
-            let stepped: u64 = JSONQuery.stepPointerNode(buf, tape, node: node, scratch, tokenLength: length)
+            var stepped: u64 = 0
+            if !JSONQuery.hasTilde(pointer, start: position, end: end) {
+                stepped = JSONQuery.stepPointerNode(buf, tape, node: node, pointer[position..end], tokenLength: end - position)
+            } else {
+                let length: usize = JSONQuery.unescapeToken(pointer, start: position, end: end, &tokenBuf)
+                if length == tokenBuf.count + 2 { return (JSONQueryStatus.invalidSyntax as u64) << 32 }
+                if length > tokenBuf.count { return (JSONQueryStatus.scratchTooSmall as u64) << 32 }
+                stepped = JSONQuery.stepPointerNode(buf, tape, node: node, tokenBuf, tokenLength: length)
+            }
             if (stepped >> 32) != 0 { return stepped }
             node = (stepped & 0xFFFF_FFFF) as usize
             if end >= pointerLength { return node as u64 }
@@ -388,26 +399,24 @@ pub struct JSONQuery: Sendable {
 test "JSONQuery resolves RFC 6901 pointers, streaming escaped duplicate keys, and >128B escaped keys" {
     var tape = Span<u64>(stack: 64)
     var stack = Span<u32>(stack: 16)
-    var scratch = Span<u8>(stack: 128)
     let doc: Span<u8> = #"{"a/b":1,"m~n":2,"k\u0065y":3,"dup":10,"dup":20,"arr":[5,6,7],"":9}"#
     expect((JSONTape.parse(doc, &tape, &stack, maxDepth: 8) >> 32) == 0)
-    let qSlash: u64 = JSONQuery.pointer(doc, tape, b"/a~1b", length: 5, &scratch)
-    let qTilde: u64 = JSONQuery.pointer(doc, tape, b"/m~0n", length: 5, &scratch)
-    let qEsc: u64 = JSONQuery.pointer(doc, tape, b"/key", length: 4, &scratch)
-    let qDup: u64 = JSONQuery.pointer(doc, tape, b"/dup", length: 4, &scratch)
-    let qElem: u64 = JSONQuery.pointer(doc, tape, b"/arr/2", length: 6, &scratch)
-    let qEmpty: u64 = JSONQuery.pointer(doc, tape, b"/", length: 1, &scratch)
+    let qSlash: u64 = JSONQuery.pointer(doc, tape, b"/a~1b", length: 5)
+    let qTilde: u64 = JSONQuery.pointer(doc, tape, b"/m~0n", length: 5)
+    let qEsc: u64 = JSONQuery.pointer(doc, tape, b"/key", length: 4)
+    let qDup: u64 = JSONQuery.pointer(doc, tape, b"/dup", length: 4)
+    let qElem: u64 = JSONQuery.pointer(doc, tape, b"/arr/2", length: 6)
+    let qEmpty: u64 = JSONQuery.pointer(doc, tape, b"/", length: 1)
     expect((qSlash >> 32) == 0 && JSONQuery.integerValue(doc, tape, index: (qSlash & 0xFFFF_FFFF) as usize) == 1)
     expect((qTilde >> 32) == 0 && JSONQuery.integerValue(doc, tape, index: (qTilde & 0xFFFF_FFFF) as usize) == 2)
     expect((qEsc >> 32) == 0 && JSONQuery.integerValue(doc, tape, index: (qEsc & 0xFFFF_FFFF) as usize) == 3)
     expect((qDup >> 32) == 0 && JSONQuery.integerValue(doc, tape, index: (qDup & 0xFFFF_FFFF) as usize) == 20)
     expect((qElem >> 32) == 0 && JSONQuery.integerValue(doc, tape, index: (qElem & 0xFFFF_FFFF) as usize) == 7)
     expect((qEmpty >> 32) == 0 && JSONQuery.integerValue(doc, tape, index: (qEmpty & 0xFFFF_FFFF) as usize) == 9)
-    expect(JSONQuery.pointer(doc, tape, b"", length: 0, &scratch) == 0)
+    expect(JSONQuery.pointer(doc, tape, b"", length: 0) == 0)
     let dupEsc: Span<u8> = #"{"a":1,"\u0061":2}"#
     let _r2: u64 = JSONTape.parse(dupEsc, &tape, &stack, maxDepth: 4)
-    var zeroScratch = Span<u8>(stack: 0)
-    let mIdx: usize = JSONQuery.member(dupEsc, tape, object: 0, b"a", length: 1, &zeroScratch)
+    let mIdx: usize = JSONQuery.member(dupEsc, tape, object: 0, b"a", length: 1)
     expect(mIdx != JSONQuery.none && JSONQuery.integerValue(dupEsc, tape, index: mIdx) == 2)
     var longDoc = Span<u8>(stack: 256)
     longDoc[0] = '{'
@@ -426,22 +435,21 @@ test "JSONQuery resolves RFC 6901 pointers, streaming escaped duplicate keys, an
     var longKey = Span<u8>(stack: 136)
     for i in 0..136 { longKey[i] = 'a' }
     let _r3: u64 = JSONTape.parse(longDoc[0..147], &tape, &stack, maxDepth: 4)
-    let lm: usize = JSONQuery.member(longDoc[0..147], tape, object: 0, longKey, length: 136, &zeroScratch)
+    let lm: usize = JSONQuery.member(longDoc[0..147], tape, object: 0, longKey, length: 136)
     expect(lm != JSONQuery.none && JSONQuery.integerValue(longDoc[0..147], tape, index: lm) == 7)
 }
 
 test "JSONQuery rejects invalid RFC 6901 array indices, missing keys & syntax errors" {
     var tape = Span<u64>(stack: 64)
     var stack = Span<u32>(stack: 16)
-    var scratch = Span<u8>(stack: 128)
     let doc: Span<u8> = #"{"arr":[5,6,7]}"#
     let _r: u64 = JSONTape.parse(doc, &tape, &stack, maxDepth: 8)
-    expect((JSONQuery.pointer(doc, tape, b"/arr/01", length: 7, &scratch) >> 32) == JSONQueryStatus.notFound as u64)
-    expect((JSONQuery.pointer(doc, tape, b"/arr/+1", length: 7, &scratch) >> 32) == JSONQueryStatus.notFound as u64)
-    expect((JSONQuery.pointer(doc, tape, b"/arr/-", length: 6, &scratch) >> 32) == JSONQueryStatus.notFound as u64)
-    expect((JSONQuery.pointer(doc, tape, b"/arr/3", length: 6, &scratch) >> 32) == JSONQueryStatus.notFound as u64)
-    expect((JSONQuery.pointer(doc, tape, b"arr", length: 3, &scratch) >> 32) == JSONQueryStatus.invalidSyntax as u64)
-    expect((JSONQuery.pointer(doc, tape, b"/nope", length: 5, &scratch) >> 32) == JSONQueryStatus.notFound as u64)
+    expect((JSONQuery.pointer(doc, tape, b"/arr/01", length: 7) >> 32) == JSONQueryStatus.notFound as u64)
+    expect((JSONQuery.pointer(doc, tape, b"/arr/+1", length: 7) >> 32) == JSONQueryStatus.notFound as u64)
+    expect((JSONQuery.pointer(doc, tape, b"/arr/-", length: 6) >> 32) == JSONQueryStatus.notFound as u64)
+    expect((JSONQuery.pointer(doc, tape, b"/arr/3", length: 6) >> 32) == JSONQueryStatus.notFound as u64)
+    expect((JSONQuery.pointer(doc, tape, b"arr", length: 3) >> 32) == JSONQueryStatus.invalidSyntax as u64)
+    expect((JSONQuery.pointer(doc, tape, b"/nope", length: 5) >> 32) == JSONQueryStatus.notFound as u64)
 }
 
 test "JSONQuery reads integers exactly at Int64 boundaries and refuses fractions, exponents and overflow" {

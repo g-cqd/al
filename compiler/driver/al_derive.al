@@ -65,8 +65,7 @@ pub struct DriverDerive {
     }
 
     private static fun writeStderrStr(_ msg: Str, len: usize) {
-        if Target.arch == .wasm32 { return }
-        let _w: i64 = write(2, msg, len)
+        if Target.os == .macOS || Target.os == .linux || Target.os == .iOS { let _w: i64 = write(2, msg, len) }
     }
     private static fun expandOneFile(_ fSrc: Span<u8>, genBuf: inout Span<u8>, genPos: inout Span<usize>, toks: inout Span<u64>, scratch: inout Span<u8>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, errOut: inout Span<u32>) -> bool {
         genPos[0] = 0
@@ -316,7 +315,7 @@ pub struct DriverDerive {
         let o0 = srcMeta[fi *% 2] as usize
         if ExprOpSynth.containsOpOrTrailingSugar(srcPool, off: o0, len: srcMeta[fi *% 2 +% 1] as usize) { DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: ExprOpSynth.expandSource(srcPool[o0..(o0 +% (srcMeta[fi *% 2 +% 1] as usize))], &genBuf), &tail, &srcPool, &srcMeta) }
         let o = srcMeta[fi *% 2] as usize
-        if ExprSugarSynth.containsExprSugar(srcPool, off: o, len: srcMeta[fi *% 2 +% 1] as usize) { DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: ExprSugarSynth.expandSource(srcPool[o..(o +% (srcMeta[fi *% 2 +% 1] as usize))], &genBuf), &tail, &srcPool, &srcMeta) }
+        if ExprSugarSynth.containsExprSugar(srcPool, off: o, len: srcMeta[fi *% 2 +% 1] as usize) { DriverDerive.replaceWithExpanded(fi: fi, genBuf, expLen: ExprSugarSynth.expandSourceSeeded(srcPool[o..(o +% (srcMeta[fi *% 2 +% 1] as usize))], seed: fi *% 1000, &genBuf), &tail, &srcPool, &srcMeta) }
     }
     private static fun expandPropertyWrapperAligned(fi: usize, tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, genBuf: inout Span<u8>) {
         let o = srcMeta[fi *% 2] as usize

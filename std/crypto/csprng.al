@@ -15,6 +15,7 @@ proven mod al.std.crypto.csprng
 
 use al.std.core.protocols
 use al.std.crypto.constant_time
+use al.std.text.string
 
 /// OS kernel CSPRNG syscall (max 256 bytes per call per POSIX/Darwin/Linux contract).
 @target(posix)
@@ -147,6 +148,40 @@ pub struct CSPRNG: RandomNumberGenerator, Sendable {
             pos +%= take << 1
         }
         ConstantTime.wipe(&raw)
+    }
+
+    /// Buffer-free CSPRNG hex token generator: returns an owned `String` containing `2 * byteCount` lowercase hex chars.
+    /// Wipes internal stack entropy & hex buffers with volatile `ConstantTime.wipe` on both normal and error paths.
+    pub static fun randomHex(byteCount: usize) throws(RandomError) -> String
+    spec { effects io.rng } {
+        if byteCount == 0 { return String() }
+        if byteCount > 65_536 { throw .entropyFailed }
+        var out = String(capacity: byteCount << 1)
+        var raw = Span<u8>(stack: 128)
+        var hex = Span<u8>(stack: 256)
+        var rem: usize = byteCount
+        while rem > 0 limit 513 {
+            let take: usize = rem > 128 ? 128 : rem
+            var slice: Span<u8> = raw[0..take]
+            do {
+                try CSPRNG.fill(&slice)
+            } catch err {
+                ConstantTime.wipe(&raw)
+                ConstantTime.wipe(&hex)
+                out.releaseZeroized()
+                throw err
+            }
+            for i in 0..take {
+                let b: u8 = slice[i]
+                hex[i << 1] = CSPRNG.hexNibble(b >> 4)
+                hex[(i << 1) +% 1] = CSPRNG.hexNibble(b)
+            }
+            out.appendBytes(hex[0..(take << 1)])
+            rem -%= take
+        }
+        ConstantTime.wipe(&raw)
+        ConstantTime.wipe(&hex)
+        out
     }
 }
 

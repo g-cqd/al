@@ -407,8 +407,7 @@ pub struct JSONDecoder: Sendable {
         requires doc.count <= 1_000_000_000 && tape.count <= 1_000_000 && key.count <= 1_000_000_000
     } {
         if !self.isValid { return JSONQuery.none }
-        var scratch = Span<u8>(stack: 128)
-        JSONQuery.member(doc, tape, object: self.root, key, length: key.count, &scratch)
+        JSONQuery.member(doc, tape, object: self.root, key, length: key.count)
     }
 
     /// Decodes a `bool` member from this already-parsed JSON object.

@@ -45,7 +45,7 @@ pub struct SchemaTypeMask: OptionSet, Equatable, Hashable, Sendable {
     pub static let object: u32 = 64
 }
 
-/// JSON Schema Draft 2020-12 keyword evaluators over a parsed `JSONTape` (`proven`, zero heap).
+/// JSON Schema Draft 2020-12 keyword evaluators over a parsed `JSONTape` (`proven`, zero heap, scratch-free).
 pub struct JSONSchema: Sendable {
     /// Checks whether tape node `index` satisfies the JSON Schema `type` bitmask (`SchemaTypeMask.*`).
     pub static fun checkType(_ buf: Span<u8>, _ tape: Span<u64>, index: usize, mask: u32) -> bool
@@ -53,33 +53,17 @@ pub struct JSONSchema: Sendable {
         effects no_alloc, no_recursion
         requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000
     } {
-        if index >= tape.count {
-            return false
-        }
+        if index >= tape.count { return false }
         let slot: u64 = tape[index]
         let tag: u64 = TapeSlot.tag(slot)
-        if tag == 0 {
-            return (mask & SchemaTypeMask.null) != 0
-        }
-        if tag == 1 || tag == 2 {
-            return (mask & SchemaTypeMask.boolean) != 0
-        }
-        if tag == 4 {
-            return (mask & SchemaTypeMask.string) != 0
-        }
-        if tag == 5 {
-            return (mask & SchemaTypeMask.object) != 0
-        }
-        if tag == 6 {
-            return (mask & SchemaTypeMask.array) != 0
-        }
+        if tag == 0 { return (mask & SchemaTypeMask.null) != 0 }
+        if tag == 1 || tag == 2 { return (mask & SchemaTypeMask.boolean) != 0 }
+        if tag == 4 { return (mask & SchemaTypeMask.string) != 0 }
+        if tag == 5 { return (mask & SchemaTypeMask.object) != 0 }
+        if tag == 6 { return (mask & SchemaTypeMask.array) != 0 }
         if tag == 3 {
-            if (mask & SchemaTypeMask.number) != 0 {
-                return true
-            }
-            if (mask & SchemaTypeMask.integer) != 0 {
-                return JSONQuery.integerStatus(buf, tape, index: index) == 0
-            }
+            if (mask & SchemaTypeMask.number) != 0 { return true }
+            if (mask & SchemaTypeMask.integer) != 0 { return JSONQuery.integerStatus(buf, tape, index: index) == 0 }
         }
         false
     }
@@ -93,32 +77,30 @@ pub struct JSONSchema: Sendable {
     } {
         var count: usize = 0
         for i in 0..n invariant count <= i {
-            if (buf[i] & 0xC0) != 0x80 {
-                count += 1
-            }
+            if (buf[i] & 0xC0) != 0x80 { count += 1 }
         }
         count
     }
 
-    /// Validates `minLength` / `maxLength` on a JSON string node (counts Unicode code points after unescaping).
-    pub static fun checkStringLength(_ buf: Span<u8>, _ tape: Span<u64>, index: usize, minLen: usize, maxLen: usize, scratch: inout Span<u8>) -> bool
+    /// Validates `minLength` / `maxLength` on a JSON string node (zero-copy when unescaped; counts Unicode code points).
+    pub static fun checkStringLength(_ buf: Span<u8>, _ tape: Span<u64>, index: usize, minLen: usize, maxLen: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000 && scratch.count <= 1_000_000_000
+        requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000
     } {
-        if index >= tape.count || TapeSlot.tag(tape[index]) != 4 {
-            return true
+        if index >= tape.count || TapeSlot.tag(tape[index]) != 4 { return true }
+        let slot: u64 = tape[index]
+        let s = TapeSlot.low(slot) as usize
+        let n = TapeSlot.length(slot) as usize
+        if s > buf.count || n > buf.count - s { return false }
+        if TapeSlot.flags(slot) == 0 {
+            let cp: usize = JSONSchema.unicodeLength(buf[s..(s + n)], length: n)
+            return cp >= minLen && cp <= maxLen
         }
-        let s = TapeSlot.low(tape[index]) as usize
-        let n = TapeSlot.length(tape[index]) as usize
-        if s > buf.count || n > buf.count - s {
-            return false
-        }
-        let dec: usize = JSONString.unescape(buf, start: s, end: s + n, &scratch)
-        if dec > scratch.count {
-            return false
-        }
-        let cp: usize = JSONSchema.unicodeLength(scratch, length: dec)
+        var decBuf = Span<u8>(stack: 1024)
+        let dec: usize = JSONString.unescape(buf, start: s, end: s + n, &decBuf)
+        if dec > decBuf.count { return false }
+        let cp: usize = JSONSchema.unicodeLength(decBuf, length: dec)
         cp >= minLen && cp <= maxLen
     }
 
@@ -133,25 +115,17 @@ pub struct JSONSchema: Sendable {
         requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000
         requires minLex.count <= 1_000_000_000 && maxLex.count <= 1_000_000_000
     } {
-        if index >= tape.count || TapeSlot.tag(tape[index]) != 3 {
-            return true
-        }
+        if index >= tape.count || TapeSlot.tag(tape[index]) != 3 { return true }
         let s = TapeSlot.low(tape[index]) as usize
         let n = TapeSlot.length(tape[index]) as usize
-        if s > buf.count || n > buf.count - s {
-            return false
-        }
+        if s > buf.count || n > buf.count - s { return false }
         if hasMin {
             let c: i32 = JSONNumber.compare(buf, aStart: s, aEnd: s + n, minLex, bStart: 0, bEnd: minLex.count)
-            if exclusiveMin ? (c <= 0) : (c < 0) {
-                return false
-            }
+            if exclusiveMin ? (c <= 0) : (c < 0) { return false }
         }
         if hasMax {
             let c: i32 = JSONNumber.compare(buf, aStart: s, aEnd: s + n, maxLex, bStart: 0, bEnd: maxLex.count)
-            if exclusiveMax ? (c >= 0) : (c > 0) {
-                return false
-            }
+            if exclusiveMax ? (c >= 0) : (c > 0) { return false }
         }
         true
     }
@@ -162,53 +136,39 @@ pub struct JSONSchema: Sendable {
         effects no_alloc, no_recursion
         requires tape.count <= 1_000_000
     } {
-        if index >= tape.count || TapeSlot.tag(tape[index]) != expectedTag {
-            return true
-        }
+        if index >= tape.count || TapeSlot.tag(tape[index]) != expectedTag { return true }
         let count = TapeSlot.aux(tape[index]) as usize
         count >= minCount && count <= maxCount
     }
 
     /// Validates that an object node contains a required member key (decoded UTF-8 match).
-    pub static fun checkRequired(_ buf: Span<u8>, _ tape: Span<u64>, object: usize, _ key: Span<u8>, scratch: inout Span<u8>) -> bool
+    pub static fun checkRequired(_ buf: Span<u8>, _ tape: Span<u64>, object: usize, _ key: Span<u8>) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000 && key.count <= 1_000_000_000 && scratch.count <= 1_000_000_000
+        requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000 && key.count <= 1_000_000_000
     } {
-        if object >= tape.count || TapeSlot.tag(tape[object]) != 5 {
-            return true
-        }
-        JSONQuery.member(buf, tape, object: object, key, length: key.count, &scratch) != JSONQuery.none
+        if object >= tape.count || TapeSlot.tag(tape[object]) != 5 { return true }
+        JSONQuery.member(buf, tape, object: object, key, length: key.count) != JSONQuery.none
     }
 
     /// Validates `enum` membership against a parsed JSON array schema (`enumTape[0]` must be an array of scalars).
     pub static fun checkScalarEnum(
         _ docBuf: Span<u8>, _ docTape: Span<u64>, index: usize,
-        _ enumBuf: Span<u8>, _ enumTape: Span<u64>,
-        scratch: inout Span<u8>
+        _ enumBuf: Span<u8>, _ enumTape: Span<u64>
     ) -> bool
     spec {
         effects no_recursion
         requires docBuf.count <= 1_000_000_000 && enumBuf.count <= 1_000_000_000
         requires docTape.count <= 1_000_000 && enumTape.count >= 1 && enumTape.count <= 1_000_000
-        requires scratch.count <= 1_000_000_000
     } {
-        if index >= docTape.count || TapeSlot.tag(enumTape[0]) != 6 {
-            return false
-        }
+        if index >= docTape.count || TapeSlot.tag(enumTape[0]) != 6 { return false }
         let count = TapeSlot.aux(enumTape[0]) as usize
         var i: usize = 1
         for _ in 0..count invariant i <= enumTape.count {
-            if i >= enumTape.count {
-                return false
-            }
-            if JSONPatch.scalarsEqual(docBuf, aSlot: docTape[index], enumBuf, bSlot: enumTape[i], &scratch) {
-                return true
-            }
+            if i >= enumTape.count { return false }
+            if JSONPatch.scalarsEqual(docBuf, aSlot: docTape[index], enumBuf, bSlot: enumTape[i]) { return true }
             let next = TapeSlot.next(after: i as u64, enumTape[i]) as usize
-            if next > enumTape.count || next <= i {
-                return false
-            }
+            if next > enumTape.count || next <= i { return false }
             i = next
         }
         false
@@ -219,26 +179,25 @@ test "JSONSchema validates type, string code-point length, exact number range, b
     var tape = Span<u64>(stack: 64)
     var enumTape = Span<u64>(stack: 16)
     var stack = Span<u32>(stack: 16)
-    var scratch = Span<u8>(stack: 128)
     let doc: Span<u8> = "{\"role\":\"admin\",\"score\":9.5,\"name\":\"caf\\u00e9\",\"tags\":[1,2]}"
     let _r: u64 = JSONTape.parse(doc, &tape, &stack, maxDepth: 8)
     let enumDoc: Span<u8> = "[\"user\",\"admin\"]"
     let _re: u64 = JSONTape.parse(enumDoc, &enumTape, &stack, maxDepth: 4)
-    let roleNode: usize = JSONQuery.member(doc, tape, object: 0, "role", length: 4, &scratch)
-    let scoreNode: usize = JSONQuery.member(doc, tape, object: 0, "score", length: 5, &scratch)
-    let nameNode: usize = JSONQuery.member(doc, tape, object: 0, "name", length: 4, &scratch)
-    let tagsNode: usize = JSONQuery.member(doc, tape, object: 0, "tags", length: 4, &scratch)
+    let roleNode: usize = JSONQuery.member(doc, tape, object: 0, "role", length: 4)
+    let scoreNode: usize = JSONQuery.member(doc, tape, object: 0, "score", length: 5)
+    let nameNode: usize = JSONQuery.member(doc, tape, object: 0, "name", length: 4)
+    let tagsNode: usize = JSONQuery.member(doc, tape, object: 0, "tags", length: 4)
     expect(JSONSchema.checkType(doc, tape, index: 0, mask: SchemaTypeMask.object))
     expect(JSONSchema.checkType(doc, tape, index: scoreNode, mask: SchemaTypeMask.number))
     expect(!JSONSchema.checkType(doc, tape, index: scoreNode, mask: SchemaTypeMask.integer))
-    expect(JSONSchema.checkStringLength(doc, tape, index: nameNode, minLen: 4, maxLen: 4, &scratch))
+    expect(JSONSchema.checkStringLength(doc, tape, index: nameNode, minLen: 4, maxLen: 4))
     expect(
         JSONSchema.checkNumberRange(doc, tape, index: scoreNode, "0", hasMin: true, exclusiveMin: true, "10", hasMax: true, exclusiveMax: false)
     )
     expect(JSONSchema.checkContainerBounds(tape, index: tagsNode, expectedTag: 6, minCount: 1, maxCount: 5))
-    expect(JSONSchema.checkRequired(doc, tape, object: 0, "role", &scratch))
-    expect(!JSONSchema.checkRequired(doc, tape, object: 0, "missing", &scratch))
-    expect(JSONSchema.checkScalarEnum(doc, tape, index: roleNode, enumDoc, enumTape, &scratch))
+    expect(JSONSchema.checkRequired(doc, tape, object: 0, "role"))
+    expect(!JSONSchema.checkRequired(doc, tape, object: 0, "missing"))
+    expect(JSONSchema.checkScalarEnum(doc, tape, index: roleNode, enumDoc, enumTape))
     let mNum = SchemaTypeMask(rawValue: SchemaTypeMask.number as u64)
     let mStr = SchemaTypeMask(rawValue: SchemaTypeMask.string as u64)
     let mBoth: SchemaTypeMask = mNum.union(mStr)
@@ -250,19 +209,18 @@ test "JSONSchema rejects out-of-range numbers, string lengths, container bounds 
     var tape = Span<u64>(stack: 64)
     var enumTape = Span<u64>(stack: 16)
     var stack = Span<u32>(stack: 16)
-    var scratch = Span<u8>(stack: 128)
     let doc: Span<u8> = #"{"role":"guest","score":10,"name":"hi","tags":[1,2,3]}"#
     let _r: u64 = JSONTape.parse(doc, &tape, &stack, maxDepth: 8)
     let enumDoc: Span<u8> = #"["user","admin"]"#
     let _re: u64 = JSONTape.parse(enumDoc, &enumTape, &stack, maxDepth: 4)
-    let roleNode: usize = JSONQuery.member(doc, tape, object: 0, "role", length: 4, &scratch)
-    let scoreNode: usize = JSONQuery.member(doc, tape, object: 0, "score", length: 5, &scratch)
-    let nameNode: usize = JSONQuery.member(doc, tape, object: 0, "name", length: 4, &scratch)
-    let tagsNode: usize = JSONQuery.member(doc, tape, object: 0, "tags", length: 4, &scratch)
+    let roleNode: usize = JSONQuery.member(doc, tape, object: 0, "role", length: 4)
+    let scoreNode: usize = JSONQuery.member(doc, tape, object: 0, "score", length: 5)
+    let nameNode: usize = JSONQuery.member(doc, tape, object: 0, "name", length: 4)
+    let tagsNode: usize = JSONQuery.member(doc, tape, object: 0, "tags", length: 4)
 
-    expect(!JSONSchema.checkScalarEnum(doc, tape, index: roleNode, enumDoc, enumTape, &scratch))
+    expect(!JSONSchema.checkScalarEnum(doc, tape, index: roleNode, enumDoc, enumTape))
     expect(!JSONSchema.checkNumberRange(doc, tape, index: scoreNode, "0", hasMin: true, exclusiveMin: false, "10", hasMax: true, exclusiveMax: true))
-    expect(!JSONSchema.checkStringLength(doc, tape, index: nameNode, minLen: 3, maxLen: 10, &scratch))
+    expect(!JSONSchema.checkStringLength(doc, tape, index: nameNode, minLen: 3, maxLen: 10))
     expect(!JSONSchema.checkContainerBounds(tape, index: tagsNode, expectedTag: 6, minCount: 1, maxCount: 2))
 }
 

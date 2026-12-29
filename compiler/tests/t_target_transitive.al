@@ -101,3 +101,22 @@ test "SelfHostCheck enforces E0419 (arch/OS) and E0420 (ptr32/ptr64) unguarded v
     // 6. Guarded Target.pointerBits == 64 under --target all -> PASS (0 errors)
     expect(checkSrcUnderRep10(b"mod m\n@target(ptr64) extern \"C\" fun ptr64Raw() -> u64\npub fun ok() -> u64 { if Target.pointerBits == 64 { return ptr64Raw() } 0 }\n", rep10: allRep10, &rep) && rep[2] == 0)
 }
+
+test "SymbolsTarget handles forRange extra offsets and do/catch blocks without AST-ID collisions" {
+    let src: Span<u8> = b"mod m\n@target(posix) extern \"C\" { fun osRaw(_ n: usize) -> i32 }\npub fun safe(_ n: usize) -> i32 {\n    var acc: i32 = 0\n    if n <= 8 {\n        switch Target.os {\n            case .macOS, .iOS, .linux { acc = osRaw(n) }\n            default { acc = -1 }\n        }\n        return acc\n    }\n    var k: usize = 0\n    while k < n limit 16 {\n        switch Target.os {\n            case .macOS, .iOS, .linux { acc = osRaw(1) }\n            default { acc = -1 }\n        }\n        for i in 0..4 { acc +%= i as i32 }\n        k +%= 1\n    }\n    acc\n}\npub fun doCatchBad() -> i32 {\n    do { return osRaw(1) } catch _ { return -1 }\n}\n"
+    var toks = Span<u64>(stack: 512)
+    var scr = Span<u8>(stack: 16)
+    let tn: usize = lexTokenize(src, &toks, &scr)
+    var ast = Span<u32>(stack: 2048)
+    var ext = Span<u32>(stack: 1024)
+    var st = Span<u32>(stack: 8)
+    let root: u32 = AstModParser.parseModule(src, toks[0..tn], &ast, &ext, &st)
+    expect(st[3] == 0)
+    var dNodes = Span<u32>(stack: 32)
+    var dMasks = Span<u32>(stack: 32)
+    let cnt: usize = SymbolsTarget.computeTransitiveTargetMasks(src, toks[0..tn], ast, ext, moduleRoot: root, &dNodes, &dMasks)
+    expect(cnt == 3)
+    expect((dMasks[0] & TargetMask.osWasi) == 0)
+    expect(dMasks[1] == TargetMask.portable)
+    expect((dMasks[2] & TargetMask.osWasi) == 0)
+}

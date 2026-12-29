@@ -7,10 +7,9 @@
 /// var tape = Span<u64>(stack: 32)
 /// var stk = Span<u32>(stack: 16)
 /// let _r: u64 = JSONTape.parse(doc, &tape, &stk, maxDepth: 8)
-/// var scratch = Span<u8>(stack: 32)
 /// var out = Span<u32>(stack: 8)
 /// let key: Span<u8> = "a"
-/// expect(JSONPathFilter.filterExists(doc, tape, arrayNode: 0, key, fieldLen: 1, &scratch, &out) == 1)
+/// expect(JSONPathFilter.filterExists(doc, tape, arrayNode: 0, key, fieldLen: 1, &out) == 1)
 /// ```
 proven mod al.std.encoding.json.jsonpath_filter
 
@@ -61,13 +60,11 @@ pub struct JSONPathFilter: Sendable {
         fieldLen: usize,
         op: u8,
         rhs: i64,
-        scratch: inout Span<u8>,
         outMatches: inout Span<u32>
     ) -> usize
     spec {
         effects no_alloc, no_recursion
         requires doc.count <= 1_000_000_000 && tape.count <= 1_000_000 && fieldLen <= field.count
-        requires scratch.count <= 1_000_000_000
         ensures result <= outMatches.count
     } {
         if arrayNode >= tape.count || TapeSlot.tag(tape[arrayNode]) != 6 {
@@ -82,7 +79,7 @@ pub struct JSONPathFilter: Sendable {
                 break
             }
             if TapeSlot.tag(tape[pos]) == 5 {
-                let memberIdx: usize = JSONQuery.member(doc, tape, object: pos, field, length: fieldLen, &scratch)
+                let memberIdx: usize = JSONQuery.member(doc, tape, object: pos, field, length: fieldLen)
                 if memberIdx != JSONQuery.none && JSONQuery.integerStatus(doc, tape, index: memberIdx) == 0 {
                     let v: i64 = JSONQuery.integerValue(doc, tape, index: memberIdx)
                     if JSONPathFilter.compareI64(v, op, rhs) {
@@ -107,13 +104,11 @@ pub struct JSONPathFilter: Sendable {
         arrayNode: usize,
         _ field: Span<u8>,
         fieldLen: usize,
-        scratch: inout Span<u8>,
         outMatches: inout Span<u32>
     ) -> usize
     spec {
         effects no_alloc, no_recursion
         requires doc.count <= 1_000_000_000 && tape.count <= 1_000_000 && fieldLen <= field.count
-        requires scratch.count <= 1_000_000_000
         ensures result <= outMatches.count
     } {
         if arrayNode >= tape.count || TapeSlot.tag(tape[arrayNode]) != 6 {
@@ -128,7 +123,7 @@ pub struct JSONPathFilter: Sendable {
                 break
             }
             if TapeSlot.tag(tape[pos]) == 5 {
-                let memberIdx: usize = JSONQuery.member(doc, tape, object: pos, field, length: fieldLen, &scratch)
+                let memberIdx: usize = JSONQuery.member(doc, tape, object: pos, field, length: fieldLen)
                 if memberIdx != JSONQuery.none {
                     let _ok: bool = JSONPathSteps.pushMatch(&outMatches, &outCount, pos as u32)
                 }
@@ -148,18 +143,17 @@ suite "al.std.encoding.json.jsonpath_filter — RFC 9535 Filter Predicates" {
         let doc: Span<u8> = #"[{"price":10,"isbn":"a"},{"price":25},{"price":15,"isbn":"b"}]"#
         var tape = Span<u64>(stack: 64)
         var stack = Span<u32>(stack: 16)
-        var scratch = Span<u8>(stack: 64)
         var out = Span<u32>(stack: 16)
         let _r: u64 = JSONTape.parse(doc, &tape, &stack, maxDepth: 8)
         let keyP: Span<u8> = "price"
         let keyI: Span<u8> = "isbn"
-        let nCheap: usize = JSONPathFilter.filterInt(doc, tape, arrayNode: 0, keyP, fieldLen: keyP.count, op: FilterOp.le, rhs: 20, &scratch, &out)
+        let nCheap: usize = JSONPathFilter.filterInt(doc, tape, arrayNode: 0, keyP, fieldLen: keyP.count, op: FilterOp.le, rhs: 20, &out)
         expect(nCheap == 2)
-        let p0: usize = JSONQuery.member(doc, tape, object: out[0] as usize, keyP, length: keyP.count, &scratch)
-        let p1: usize = JSONQuery.member(doc, tape, object: out[1] as usize, keyP, length: keyP.count, &scratch)
+        let p0: usize = JSONQuery.member(doc, tape, object: out[0] as usize, keyP, length: keyP.count)
+        let p1: usize = JSONQuery.member(doc, tape, object: out[1] as usize, keyP, length: keyP.count)
         expect(JSONQuery.integerValue(doc, tape, index: p0) == 10 && JSONQuery.integerValue(doc, tape, index: p1) == 15)
 
-        let nIsbn: usize = JSONPathFilter.filterExists(doc, tape, arrayNode: 0, keyI, fieldLen: keyI.count, &scratch, &out)
+        let nIsbn: usize = JSONPathFilter.filterExists(doc, tape, arrayNode: 0, keyI, fieldLen: keyI.count, &out)
         expect(nIsbn == 2)
     }
 }

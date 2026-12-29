@@ -293,4 +293,112 @@ pub struct CraftKit: Sendable {
         }
         true
     }
+
+    /// 8. Apple macOS 26 `16x16` rounded checkbox (`4pt` radius, accent fill + crisp 2-stroke check mark + focus halo).
+    @discardableResult
+    pub static fun checkbox(
+        _ dl: DisplayList, _ rect: Rect, checked: bool, focused: bool, theme: UITheme, backingScale: f32 = 2.0
+    ) -> bool {
+        let sz: f32 = FloatMath.min(rect.width, rect.height)
+        let box = Rect(x: rect.x, y: rect.y + (rect.height - sz) * 0.5, width: sz, height: sz)
+        let r: f32 = FloatMath.min(4.0, sz * 0.28)
+        dl.squircle(box, color: checked ? theme.accent : theme.surface, radius: r)
+        if checked {
+            if !theme.isHighContrast { dl.glassRim(box, topColor: 0xFFFF_FF44, bottomColor: 0x0000_0028, radius: r, backingScale: backingScale) }
+            dl.rect(Rect(x: box.x + sz * 0.24, y: box.y + sz * 0.50, width: sz * 0.22, height: 1.8), color: theme.accentText, radius: 0.9)
+            dl.rect(Rect(x: box.x + sz * 0.42, y: box.y + sz * 0.30, width: sz * 0.34, height: 1.8), color: theme.accentText, radius: 0.9)
+        } else {
+            dl.border(box, color: theme.cardBorder, radius: r, width: 1.25)
+        }
+        if focused { CraftKit.drawFocusHalo(dl, box, radius: r, theme) }
+        true
+    }
+
+    /// Pure pointer-X to clamped `[min..max]` slider value mapper for `CraftKit.slider`.
+    pub static fun sliderValueForX(x: f32, _ rect: Rect, min: f32 = 0.0, max: f32 = 1.0, step: f32 = 0.0) -> f32
+    spec { effects no_alloc, no_recursion } {
+        let lo: f32 = FloatMath.sanitize(min, fallback: 0.0)
+        let hiRaw: f32 = FloatMath.sanitize(max, fallback: 1.0)
+        let hi: f32 = hiRaw > lo ? hiRaw : (lo + 1.0)
+        let pad: f32 = 9.0
+        let spanW: f32 = FloatMath.max(rect.width - pad * 2.0, 1.0)
+        let t: f32 = FloatMath.clamp((FloatMath.sanitize(x, fallback: rect.x) - (rect.x + pad)) / spanW, lower: 0.0, upper: 1.0)
+        var v: f32 = lo + t * (hi - lo)
+        let st: f32 = FloatMath.sanitize(step, fallback: 0.0)
+        if st > 0.0001 { v = lo + (FloatMath.roundToInt32((v - lo) / st) as f32) * st }
+        FloatMath.clamp(v, lower: lo, upper: hi)
+    }
+
+    /// 9. Apple macOS 26 draggable slider (`4pt` rounded track + accent fill + `18pt` circular white thumb + shadow).
+    @discardableResult
+    pub static fun slider(
+        _ dl: DisplayList, _ rect: Rect, fraction: f32, focused: bool, theme: UITheme
+    ) -> bool {
+        let t: f32 = FloatMath.clamp(FloatMath.sanitize(fraction, fallback: 0.0), lower: 0.0, upper: 1.0)
+        let thumbSz: f32 = 18.0
+        let pad: f32 = thumbSz * 0.5
+        let trackH: f32 = 4.0
+        let trackY: f32 = rect.y + (rect.height - trackH) * 0.5
+        let trackW: f32 = FloatMath.max(rect.width - thumbSz, 8.0)
+        let trackRect = Rect(x: rect.x + pad, y: trackY, width: trackW, height: trackH)
+        dl.squircle(trackRect, color: theme.track, radius: 2.0)
+        let fillW: f32 = trackW * t
+        if fillW >= 1.0 {
+            dl.squircle(Rect(x: trackRect.x, y: trackY, width: fillW, height: trackH), color: theme.accent, radius: 2.0)
+        }
+        let thumbRect = Rect(x: rect.x + fillW, y: rect.y + (rect.height - thumbSz) * 0.5, width: thumbSz, height: thumbSz)
+        dl.shadow(Rect(x: thumbRect.x, y: thumbRect.y + 1.0, width: thumbSz, height: thumbSz), color: 0x0000_003C, radius: 9.0, blur: 4.0)
+        dl.squircle(thumbRect, color: 0xFFFF_FFFF, radius: 9.0)
+        dl.border(thumbRect, color: theme.cardBorder, radius: 9.0, width: 1.0)
+        if focused { CraftKit.drawFocusHalo(dl, thumbRect, radius: 9.0, theme) }
+        true
+    }
+
+    /// 10. Genuine 12-fin Apple macOS activity `spinner` (`phase` in `0.0..1.0` drives rotating alpha ramp).
+    @discardableResult
+    pub static fun spinner(_ dl: DisplayList, _ rect: Rect, phase: f32, color: u32) -> bool {
+        let cx: f32 = rect.x + rect.width * 0.5
+        let cy: f32 = rect.y + rect.height * 0.5
+        let rad: f32 = FloatMath.max(FloatMath.min(rect.width, rect.height) * 0.34, 4.0)
+        let finSz: f32 = FloatMath.max(rad * 0.36, 2.0)
+        let head = ((FloatMath.clamp(FloatMath.sanitize(phase, fallback: 0.0), lower: 0.0, upper: 1.0) * 12.0) as u32) % 12
+        let cosT: Span<f32> = [1.0, 0.866, 0.5, 0.0, -0.5, -0.866, -1.0, -0.866, -0.5, 0.0, 0.5, 0.866]
+        let sinT: Span<f32> = [0.0, 0.5, 0.866, 1.0, 0.866, 0.5, 0.0, -0.5, -0.866, -1.0, -0.866, -0.5]
+        for i in 0..12 {
+            let iu = i as u32
+            let age: u32 = (head +% 12 -% iu) % 12
+            let alpha: u32 = age < 10 ? (245 -% (age *% 21)) : 35
+            let fx: f32 = cx + cosT[i] * rad - finSz * 0.5
+            let fy: f32 = cy + sinT[i] * rad - finSz * 0.5
+            dl.squircle(Rect(x: fx, y: fy, width: finSz, height: finSz), color: CraftKit.withAlpha(color, alpha: alpha), radius: finSz * 0.5)
+        }
+        true
+    }
+
+    /// 11. Apple macOS 26 `28pt` rounded search field with magnifier chrome, query/placeholder text, clear pill & focus ring.
+    @discardableResult
+    pub static fun searchField(
+        _ dl: DisplayList, _ rect: Rect, query: Str, placeholder: Str, focused: bool, theme: UITheme, backingScale: f32 = 2.0
+    ) -> bool {
+        let r: f32 = ConcentricMath.clampForRect(7.0, rect)
+        dl.squircle(rect, color: theme.elevated, radius: r)
+        if focused {
+            dl.border(rect, color: theme.accent, radius: r, width: 2.0)
+        } else if theme.isHighContrast {
+            dl.border(rect, color: theme.cardBorder, radius: r, width: 1.5)
+        } else {
+            dl.glassRim(rect, topColor: theme.rimLightTop, bottomColor: theme.rimLightBottom, radius: r, backingScale: backingScale)
+        }
+        let lens = Rect(x: rect.x + 8.0, y: rect.y + (rect.height - 9.0) * 0.5 - 1.0, width: 9.0, height: 9.0)
+        dl.border(lens, color: theme.mutedText, radius: 4.5, width: 1.4)
+        dl.rect(Rect(x: lens.maxX - 1.0, y: lens.maxY - 1.0, width: 3.5, height: 1.4), color: theme.mutedText, radius: 0.7)
+        let hasQ: bool = unsafe { *(query as *u8) } != 0
+        CraftKit.drawMicroLabel(dl, hasQ ? query : placeholder, at: lens.maxX + 7.0, y: rect.y + (rect.height - 9.5) * 0.5, scale: 1.35, color: hasQ ? theme.primaryText : theme.mutedText)
+        if hasQ {
+            let clr = Rect(x: rect.maxX - 20.0, y: rect.y + (rect.height - 14.0) * 0.5, width: 14.0, height: 14.0)
+            dl.squircle(clr, color: theme.track, radius: 7.0)
+            CraftKit.drawMicroLabel(dl, "x", at: clr.x + 4.0, y: clr.y + 3.0, scale: 1.0, color: theme.primaryText)
+        }
+        true
+    }
 }

@@ -239,11 +239,7 @@ pub struct SymbolsTarget {
     pub static fun pushNarrowedCtxRep(rep: inout Span<u32>, predMask: u32) -> u32 spec { effects no_alloc, no_recursion } {
         if rep.count < 11 { return 0 }
         let saved: u32 = rep[10]
-        if TargetProp.hasCtxMask(saved) {
-            rep[10] = TargetProp.encodeCtxMask(TargetProp.narrowMask(TargetProp.decodeCtxMask(saved), predMask))
-            return saved
-        }
-        let cur: u32 = SymbolsTarget.ctxMaskFromRep10(saved) & TargetProp.allTargets
+        let cur: u32 = TargetProp.hasCtxMask(saved) ? TargetProp.decodeCtxMask(saved) : (SymbolsTarget.ctxMaskFromRep10(saved) & TargetProp.allTargets)
         rep[10] = TargetProp.encodeCtxMask(TargetProp.narrowMask(cur, predMask))
         saved
     }
@@ -260,20 +256,13 @@ pub struct SymbolsTarget {
         let _s: u32 = SymbolsTarget.pushNarrowedCtxRep(&rep, predMask: te ? pm[1] : pm[0])
     }
     /// Narrows `rep[10]` for one `switch Target.os|arch` arm in BOTH lifted and legacy (`rep[10] == 0`) modes.
-    pub static fun pushSwitchArmCtxRep(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        fk: u32, armNode: u32, covered: inout Span<u32>, rep: inout Span<u32>
-    ) -> u32 spec { effects no_alloc, no_recursion } {
+    pub static fun pushSwitchArmCtxRep(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, fk: u32, armNode: u32, covered: inout Span<u32>, rep: inout Span<u32>) -> u32 spec { effects no_alloc, no_recursion } {
         if rep.count < 11 { return 0 }
         if fk != 1 && fk != 2 { return rep[10] }
         let am: u32 = TargetProp.switchArmMask(src, tokens, ast, extra, fk: fk, armNode: armNode)
-        if am != 0 {
-            covered[0] |= (fk == 2 ? (am & TargetProp.allCpu) : (am & TargetProp.allOs))
-            return SymbolsTarget.pushNarrowedCtxRep(&rep, predMask: am)
-        }
-        let rem: u32 = fk == 2
-            ? ((TargetProp.allCpu & (~covered[0])) | TargetProp.allOs)
-            : (TargetProp.allCpu | (TargetProp.allOs & (~covered[0])))
+        if am != 0 { covered[0] |= (fk == 2 ? (am & TargetProp.allCpu) : (am & TargetProp.allOs))
+            return SymbolsTarget.pushNarrowedCtxRep(&rep, predMask: am) }
+        let rem: u32 = fk == 2 ? ((TargetProp.allCpu & (~covered[0])) | TargetProp.allOs) : (TargetProp.allCpu | (TargetProp.allOs & (~covered[0])))
         SymbolsTarget.pushNarrowedCtxRep(&rep, predMask: rem)
     }
     /// Narrows `rep[10]` when entering a function body block (`depth == 0`) annotated with `target(...)`.
@@ -392,7 +381,11 @@ pub struct SymbolsTarget {
     }
     private static fun isCtrlStmt(_ ast: Span<u32>, n: u32) -> bool spec { effects no_alloc, no_recursion } {
         let k: u32 = AstArena.nodeKind(ast, n)
-        k == AstKind.switchStatement || k == AstKind.ifStatement
+        k == AstKind.block || k == AstKind.switchStatement || k == AstKind.ifStatement
+    }
+    private static fun inferForRange(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ declNodes: Span<u32>, _ declMasks: Span<u32>, count: usize, g: u32, off: usize, curMask: u32) -> u32 spec { effects no_alloc, no_recursion } {
+        let m0: u32 = off < extra.count ? SymbolsTarget.inferExprIter(src, tokens, ast, extra, declNodes, declMasks, count: count, guardMask: g, rootExpr: extra[off], curMask: curMask) : curMask
+        off +% 1 < extra.count ? SymbolsTarget.inferExprIter(src, tokens, ast, extra, declNodes, declMasks, count: count, guardMask: g, rootExpr: extra[off +% 1], curMask: m0) : m0
     }
     private static fun pushIfArms(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, st: u32, g: u32, wNodes: inout Span<u32>, wGuards: inout Span<u32>, sp: inout Span<usize>) spec { effects no_alloc, no_recursion } {
         let pair = AstArena.nodeB(ast, st) as usize
@@ -418,12 +411,15 @@ pub struct SymbolsTarget {
                 acc = SymbolsTarget.inferExprIter(src, tokens, ast, extra, declNodes, declMasks, count: count, guardMask: g, rootExpr: AstArena.nodeA(ast, st), curMask: acc)
                 SymbolsTarget.pushIfArms(src, tokens, ast, extra, st: st, g: g, &wNodes, &wGuards, &sp)
             } else if k == AstKind.switchStatement { SymbolsTarget.pushSwitchArms(src, tokens, ast, extra, sw: st, g: g, &wNodes, &wGuards, &sp) }
-            else {
+            else if k == AstKind.forRange {
+                acc = SymbolsTarget.inferForRange(src, tokens, ast, extra, declNodes, declMasks, count: count, g: g, off: AstArena.nodeA(ast, st) as usize, curMask: acc)
+                SymbolsTarget.pushWork(&wNodes, &wGuards, &sp, node: AstArena.nodeB(ast, st), g: g)
+            } else {
                 let na: u32 = AstArena.nodeA(ast, st)
                 if SymbolsTarget.isCtrlStmt(ast, n: na) { SymbolsTarget.pushWork(&wNodes, &wGuards, &sp, node: na, g: g) }
                 else { acc = SymbolsTarget.inferExprIter(src, tokens, ast, extra, declNodes, declMasks, count: count, guardMask: g, rootExpr: na, curMask: acc) }
                 let nb: u32 = AstArena.nodeB(ast, st)
-                if k == 17 || k == 18 || SymbolsTarget.isCtrlStmt(ast, n: nb) { SymbolsTarget.pushWork(&wNodes, &wGuards, &sp, node: nb, g: g) }
+                if k == 18 || SymbolsTarget.isCtrlStmt(ast, n: nb) { SymbolsTarget.pushWork(&wNodes, &wGuards, &sp, node: nb, g: g) }
                 else if k == 11 || k == 12 || k == 13 { acc = SymbolsTarget.inferExprIter(src, tokens, ast, extra, declNodes, declMasks, count: count, guardMask: g, rootExpr: nb, curMask: acc) }
             }
         }
