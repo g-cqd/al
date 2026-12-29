@@ -2502,6 +2502,40 @@ else
 fi
 }
 
+run_test_78() {
+    local TMP="$BASE_TMP/t_78"
+    local RES_FILE="$BASE_TMP/res_78.txt"
+    mkdir -p "$TMP"
+# 78. Wave 80 Permanent Gate (`t1054`): BSOTA-56 buffer-free crypto `Digest32`/`Digest64` (`t_bsota56_crypto_digests`
+#     2/2), BSOTA-57 `UIStyleEnv`-driven Apple controls across all 4 `ControlSize` tiers + Loom `.busy(true)` +
+#     `A11yAuditor` `0` violations (`t_bsota57_style_env_controls` 4/4), BSOTA-56 modernized `ScalarCodec`/Protobuf/
+#     `HTTPProxy` `TextOutputStream` (`t_bsota56_proto_proxy_ergonomics` 3/3), `scripts/test_protocol_oracles.sh` (4/4),
+#     and per-file `al doc --verify` on all 5 Wave 80 modules (`hmac`, `sha512`, `blake2s`, `blake2b`, `audit`)!
+local o_cd="" o_se="" o_pp="" o_po="" o_dv="" f_doc="" docs_ok=1
+if o_cd="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_crypto_digests.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_cd" \
+    && o_se="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_style_env_controls.al 2>&1)" \
+    && grep -q '^al test: 4/4$' <<< "$o_se" \
+    && o_pp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_proto_proxy_ergonomics.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_pp" \
+    && o_po="$(cd "$ROOT" && bash scripts/test_protocol_oracles.sh "$AL_BIN" 2>&1)" \
+    && grep -q 'ALL 4 PROTOCOL & DIFFERENTIAL ORACLES PASSED' <<< "$o_po"; then
+    for f_doc in std/crypto/hmac.al std/crypto/sha512.al std/crypto/blake2s.al std/crypto/blake2b.al std/ui/a11y/audit.al; do
+        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
+            docs_ok=0
+            break
+        fi
+    done
+    if [[ "$docs_ok" -eq 1 ]]; then
+        ok "78. Wave 80 gate (crypto Digest32/64 2/2, UIStyleEnv controls+A11y 4/4, ScalarCodec/Protobuf/Proxy 3/3, 4/4 protocol oracles, 5/5 doc --verify) passes"
+    else
+        fail "78. Wave 80 gate failed on doc --verify $f_doc: $o_dv"
+    fi
+else
+    fail "78. Wave 80 gate failed: cd=$o_cd se=$o_se pp=$o_pp po=$o_po"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2586,7 +2620,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2630,7 +2664,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 77); do
+for tid in $(seq 1 78); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2648,4 +2682,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 77 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 78 ]]

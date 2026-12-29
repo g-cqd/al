@@ -3,6 +3,8 @@
 proven mod al.std.time.iso8601
 
 use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
 use al.std.time.date
 
 /// Why a timestamp could not be parsed.
@@ -21,8 +23,47 @@ pub enum TimestampError: Error, Sendable {
     }
 }
 
-/// Semantic `ISO8601` alias for `RFC3339` (Apple/Swift naming alongside backwards-compatible `RFC3339`).
-pub type ISO8601 = RFC3339
+/// Apple/Swift-named `ISO8601` facade over `RFC3339` (`format`, `write`, `formatString`, `parse`).
+pub struct ISO8601: Sendable {
+    /// Minimum representable Unix timestamp in seconds (`0000-01-01T00:00:00Z`).
+    @inline(always) pub static fun minimumSeconds() -> i64 spec { ensures result == -62167219200 } { RFC3339.minimumSeconds() }
+
+    /// Maximum representable Unix timestamp in seconds (`9999-12-31T23:59:59Z`).
+    @inline(always) pub static fun maximumSeconds() -> i64 spec { ensures result == 253402300799 } { RFC3339.maximumSeconds() }
+
+    /// Writes `seconds` as `YYYY-MM-DDTHH:MM:SSZ` (20 bytes) at `output[position..]`; returns 20.
+    @inline(always) pub static fun format(_ seconds: i64, output: inout Span<u8>, at position: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires seconds >= -62167219200 && seconds <= 253402300799
+        requires position <= 1_000_000_000 && position + 20 <= output.count
+        ensures result == 20
+    } { RFC3339.format(seconds, &output, at: position) }
+
+    /// Streams `seconds` as `YYYY-MM-DDTHH:MM:SSZ` directly into any `TextOutputStream` (0-alloc on `TextSpanSink`, works on `String` too!).
+    pub static fun write(to out: inout some TextOutputStream, _ seconds: i64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        guard seconds >= -62167219200, seconds <= 253402300799 else { return false }
+        var buf = Span<u8>(stack: 20)
+        let n: usize = RFC3339.format(seconds, &buf, at: 0)
+        out.write(text: buf[0..n])
+    }
+
+    /// Formats `seconds` as an owned 20-byte RFC 3339 `String` (buffer-free; empty if out of range `0000..9999`).
+    @inline(always) pub static fun formatString(_ seconds: i64) -> String { RFC3339.formatString(seconds) }
+
+    /// Unix seconds of the RFC 3339 timestamp in `source` (no redundant `length:`).
+    @inline(always) pub static fun parse(_ source: Span<u8>) throws(TimestampError) -> i64
+    spec { effects no_alloc, no_recursion; requires source.count <= 1_000_000_000; ensures result >= -62167219200 && result <= 253402300799 } {
+        try RFC3339.parseRange(source, length: source.count)
+    }
+
+    /// Unix seconds of the RFC 3339 timestamp in `source[0..length]`.
+    @inline(always) pub static fun parse(_ source: Span<u8>, length: usize) throws(TimestampError) -> i64
+    spec { effects no_alloc, no_recursion; requires length <= source.count && length <= 1_000_000_000; ensures result >= -62167219200 && result <= 253402300799 } {
+        try RFC3339.parseRange(source, length: length)
+    }
+}
 
 /// RFC 3339 timestamp formatter and parser (`YYYY-MM-DDTHH:MM:SSZ` / offset forms) over Unix seconds.
 pub struct RFC3339: Sendable {
@@ -66,6 +107,25 @@ pub struct RFC3339: Sendable {
         RFC3339.writeTwoDigits(&output, at: position + 17, timeOfDay % 60)
         output[position + 19] = 'Z'
         20
+    }
+
+    /// Streams `seconds` as RFC 3339 `YYYY-MM-DDTHH:MM:SSZ` directly into any `TextOutputStream` (`TextSpanSink`, `String`, `File`; zero caller scratch!).
+    pub static fun write(to out: inout some TextOutputStream, _ seconds: i64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        guard seconds >= -62167219200, seconds <= 253402300799 else { return false }
+        var buf = Span<u8>(stack: 20)
+        let n: usize = RFC3339.format(seconds, &buf, at: 0)
+        out.write(text: buf[0..n])
+    }
+
+    /// Formats `seconds` as an owned 20-byte RFC 3339 `String` (buffer-free; empty if out of range `0000..9999`).
+    pub static fun formatString(_ seconds: i64) -> String {
+        var s = String(capacity: 20)
+        guard seconds >= -62167219200, seconds <= 253402300799 else { return s }
+        var buf = Span<u8>(stack: 20)
+        let n: usize = RFC3339.format(seconds, &buf, at: 0)
+        s.appendBytes(buf[0..n])
+        s
     }
 
     private static fun clamp(_ value: i64, _ upperBound: i32) -> i32
@@ -130,16 +190,32 @@ pub struct RFC3339: Sendable {
         requires length <= source.count && length <= 1_000_000_000
         ensures result >= -62167219200 && result <= 253402300799
     } {
-        if length < 20 {
-            throw .malformed
-        }
+        try RFC3339.parseRange(source, length: length)
+    }
+
+    /// Unix seconds of the RFC 3339 timestamp in `source` (buffer-free convenience; no redundant `length:`).
+    pub static fun parse(_ source: Span<u8>) throws(TimestampError) -> i64
+    spec {
+        effects no_alloc, no_recursion
+        requires source.count <= 1_000_000_000
+        ensures result >= -62167219200 && result <= 253402300799
+    } {
+        try RFC3339.parseRange(source, length: source.count)
+    }
+
+    /// Internal range parser backing `RFC3339.parse` and `ISO8601.parse` overloads.
+    pub static fun parseRange(_ source: Span<u8>, length: usize) throws(TimestampError) -> i64
+    spec {
+        effects no_alloc, no_recursion
+        requires length <= source.count && length <= 1_000_000_000
+        ensures result >= -62167219200 && result <= 253402300799
+    } {
+        if length < 20 { throw .malformed }
         let days: i64 = try RFC3339.parseDate(source)
         let timeOfDay: i32 = try RFC3339.parseTime(source)
         let offset: i64 = try RFC3339.parseZoneOffset(source, length: length)
         let sec: i64 = days * 86400 + (timeOfDay as i64) - offset
-        if sec < RFC3339.minimumSeconds() || sec > RFC3339.maximumSeconds() {
-            throw .outOfRange
-        }
+        if sec < RFC3339.minimumSeconds() || sec > RFC3339.maximumSeconds() { throw .outOfRange }
         sec
     }
 
@@ -297,5 +373,18 @@ suite "RFC 3339" {
             false
         } catch _ { true }
         expect(tLeap == tNeg && nonLeapRej)
+    }
+
+    throws test "ISO8601.write, formatString & 1-arg parse work buffer-free with 0 leaks" {
+        var sinkBuf = Span<u8>(stack: 32)
+        var sink = TextSpanSink(buffer: sinkBuf)
+        expect(ISO8601.write(to: &sink, 1797178520) && sink.written == b"2026-12-13T16:15:20Z")
+        var strSink = String(capacity: 24)
+        expect(ISO8601.write(to: &strSink, 1797178520) && strSink.utf8 == b"2026-12-13T16:15:20Z")
+        strSink.release()
+        let owned: String = ISO8601.formatString(1797178520)
+        expect(owned.utf8 == b"2026-12-13T16:15:20Z" && (try ISO8601.parse(owned.utf8)) == 1797178520)
+        owned.release()
+        expect(!ISO8601.write(to: &sink, 999_999_999_999))
     }
 }

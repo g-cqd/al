@@ -76,26 +76,16 @@ pub struct UIContext: Sendable {
     /// Resolved 6-mode `UITheme` (`glassDark`/`glassLight`/`material*`/`highContrast*`).
     pub var theme: UITheme { self.env.resolvedTheme(hasLiquidGlass: self.hasLiquidGlass) }
 
+    /// Active OpenSwiftUI/Loom `UIStyleEnv` (`controlSize`, `buttonStyle`, `toggleStyle`, `tint`, `isBusy`, `isEnabled`).
+    pub var styleEnv: UIStyleEnv { self.env.styleEnv }
+
     /// Live macOS titlebar safe-area geometry (traffic lights + "Being Shared" capsule).
     pub var titlebarSafeArea: TitlebarSafeArea { self.env.titlebarSafeArea }
 
     /// Default Apple-native `.system` desktop `UIContext` (live Dark/Light + `NSColor.controlAccentColor`).
-    pub static fun defaultSystem(width: f32 = 800.0, height: f32 = 540.0, hasLiquidGlass: bool = true) -> UIContext {
-        UIContext(
-            env: UIEnvironment.desktopSystem(),
-            windowSize: Size(width: width, height: height),
-            hasLiquidGlass: hasLiquidGlass
-        )
-    }
-
+    pub static fun defaultSystem(width: f32 = 800.0, height: f32 = 540.0, hasLiquidGlass: bool = true) -> UIContext { UIContext(env: UIEnvironment.desktopSystem(), windowSize: Size(width: width, height: height), hasLiquidGlass: hasLiquidGlass) }
     /// Default dark desktop `UIContext` with Apple Glass defaults.
-    pub static fun defaultDark(width: f32 = 800.0, height: f32 = 540.0, hasLiquidGlass: bool = true) -> UIContext {
-        UIContext(
-            env: UIEnvironment.desktopDark(),
-            windowSize: Size(width: width, height: height),
-            hasLiquidGlass: hasLiquidGlass
-        )
-    }
+    pub static fun defaultDark(width: f32 = 800.0, height: f32 = 540.0, hasLiquidGlass: bool = true) -> UIContext { UIContext(env: UIEnvironment.desktopDark(), windowSize: Size(width: width, height: height), hasLiquidGlass: hasLiquidGlass) }
 
     /// Fluent OpenSwiftUI/Loom style modifiers returning an updated `UIContext` (`0` heap allocs).
     pub fun controlSize(_ size: ControlSize) -> UIContext { UIContext(env: self.env.controlSize(size), windowSize: self.windowSize, hasLiquidGlass: self.hasLiquidGlass) }
@@ -205,10 +195,20 @@ pub struct UIContext: Sendable {
         let _r: u64 = unsafe { UISceneStore.swapActiveHeader(prevHdr) }
     }
 
-    /// Runs `body` with an overridden `UIStyleEnv` (`controlSize`/`buttonStyle`/`toggleStyle`/`tint`/`busy`/`inToolbar`/`inForm`), restoring cleanly on exit (`0` allocs).
+    /// Runs `body` with an overridden `UIStyleEnv`, restoring cleanly on exit (`0` allocs).
     pub static fun withStyle(_ style: UIStyleEnv, _ body: () -> void) {
         let cur: UIContext = UIContext.current()
         UIContext.withContext(UIContext(env: cur.env.withStyleEnv(style), windowSize: cur.windowSize, hasLiquidGlass: cur.hasLiquidGlass), body)
+    }
+
+    /// Runs `body` with scoped `ControlSize` (`.mini`/`.small`/`.regular`/`.large`), restoring cleanly on exit (`0` allocs).
+    pub static fun withControlSize(_ size: ControlSize, _ body: () -> void) {
+        UIContext.withStyle(UIContext.activeStyle().withControlSize(size), body)
+    }
+
+    /// Runs `body` with scoped Loom `.busy(bool)` state (suppressing actions without greying visuals), restoring on exit (`0` allocs).
+    pub static fun withBusy(_ busy: bool, _ body: () -> void) {
+        UIContext.withStyle(UIContext.activeStyle().withBusy(busy), body)
     }
 
     /// Evaluates `body` inside `scene` with `ctx` installed into `scene` header slot `22`, restoring cleanly on exit (`0` allocs).
@@ -351,6 +351,12 @@ pub struct UIContext: Sendable {
     }
 }
 
+/// Scoped `ControlSize` helper (`withControlSize(.small) { ... }`), restoring the outer `UIStyleEnv` on exit.
+pub fun withControlSize(_ size: ControlSize, _ body: () -> void) { UIContext.withControlSize(size, body) }
+
+/// Scoped Loom `.busy(bool)` helper (`withBusy(isSaving) { ... }`), restoring the outer `UIStyleEnv` on exit.
+pub fun withBusy(_ busy: bool, _ body: () -> void) { UIContext.withBusy(busy, body) }
+
 /// Chromeless scroll-capable content pane automatically clearing `UIContext.activeSafeArea()` & theming its surface.
 pub fun ContentPane(
     spacing: f32 = 16.0, padding: f32 = 20.0, scrollOffset: f32 = 0.0, id: u32 = 0, _ content: () -> void
@@ -422,25 +428,15 @@ pub fun ActionRow(
 pub fun LedPill(_ label: Str, tone: CraftTone = .safe, id: u32 = 0, _ onTap: () -> void) -> View {
     let fill: u32 = UIContext.toneColor(tone)
     let ink: u32 = UIContext.inkOn(fill)
-    let b: View = Button(label, id: id, onTap)
-        .font(size: 11.0)
-        .tracking(0.6)
-        .padding(horizontal: 10.0, vertical: 5.0)
-        .background(fill, cornerRadius: 10.0)
-        .foregroundColor(ink)
+    let b: View = Button(label, id: id, onTap).font(size: 11.0).tracking(0.6).padding(horizontal: 10.0, vertical: 5.0).background(fill, cornerRadius: 10.0).foregroundColor(ink)
     UIContext.recordA11y(nodeIndex: b.index, role: A11yRole.button, label: label, value: "", stateRaw: A11yState.selected.rawValue, actionTag: id)
     b
 }
-
 /// Declarative SF Symbol leaf view carrying automatic VoiceOver `A11yRole.image` metadata.
 pub fun SymbolView(_ sfName: Str, size: f32 = 16.0, tint: u32 = 0) -> View {
     let th: UITheme = UIContext.activeTheme()
     let sz: f32 = FloatMath.clamp(FloatMath.sanitize(size, fallback: 16.0), lower: 10.0, upper: 96.0)
-    let v: View = Text(sfName)
-        .font(size: sz)
-        .frame(width: sz + 4.0, height: sz + 4.0)
-        .alignment(.center)
-        .foregroundColor(tint != 0 ? tint : th.primaryText)
+    let v: View = Text(sfName).font(size: sz).frame(width: sz + 4.0, height: sz + 4.0).alignment(.center).foregroundColor(tint != 0 ? tint : th.primaryText)
     UIContext.recordA11y(nodeIndex: v.index, role: A11yRole.image, label: sfName)
     v
 }

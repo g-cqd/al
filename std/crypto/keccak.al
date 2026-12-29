@@ -10,6 +10,8 @@
 proven mod al.std.crypto.keccak
 
 use al.std.crypto.constant_time
+use al.std.crypto.sha256
+use al.std.crypto.sha512
 use al.std.intrinsics.simd
 
 /// Keccak-f[1600] over 25 little-endian 64-bit lanes indexed `x + 5 * y`, plus ARMv8.2 SHA3 2-way parallel `permute2x`.
@@ -431,6 +433,28 @@ pub struct Keccak: CryptographicDigest, Sendable {
     pub static fun digest512(_ msg: Span<u8>, len count: usize, out: inout Span<u8>)
     spec { effects no_alloc, no_recursion; requires count <= msg.count && count <= 1_000_000_000 && out.count >= 64 } {
         Keccak.sponge(msg, len: count, rate: 72, pad: 0x06, &out, outputLength: 64)
+    }
+
+    /// Buffer-free FIPS 202 SHA3-256 returning a 32-byte `Digest32` value struct (0 heap allocs!).
+    /// Wipes internal stack digest buffer via volatile `ConstantTime.wipe`.
+    pub static fun sha3Digest256(_ msg: Span<u8>) -> Digest32
+    spec { effects no_alloc, no_recursion; requires msg.count <= 1_000_000_000 } {
+        var out = Span<u8>(stack: 32)
+        Keccak.digest256(msg, len: msg.count, &out)
+        let d: Digest32 = Digest32.fromBytes(out)
+        ConstantTime.wipe(&out)
+        d
+    }
+
+    /// Buffer-free FIPS 202 SHA3-512 returning a 64-byte `Digest64` value struct (0 heap allocs!).
+    /// Wipes internal stack digest buffer via volatile `ConstantTime.wipe`.
+    pub static fun sha3Digest512(_ msg: Span<u8>) -> Digest64
+    spec { effects no_alloc, no_recursion; requires msg.count <= 1_000_000_000 } {
+        var out = Span<u8>(stack: 64)
+        Keccak.digest512(msg, len: msg.count, &out)
+        let d: Digest64 = Digest64.fromBytes(out)
+        ConstantTime.wipe(&out)
+        d
     }
 }
 

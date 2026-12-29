@@ -4,6 +4,18 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.80.0] — Wave 80: Buffer-Free Crypto `Digest32`/`Digest64`, `UIStyleEnv`-Driven Apple Controls & `A11yAuditor` `.busy(true)`/`minTarget`, `TextOutputStream` Protobuf/`HTTPProxy` & Wave 79 Gate #77 (`17c6b4a5`)
+
+- **Buffer-Free Crypto `Digest32` & `Digest64` Companions (`BSOTA-56` — `t_bsota56_crypto_digests` `2/2`, `test_crypto_ct.sh` `17/17`):**
+  - Added `Digest64` (`w0..w7: u64`, `Equatable`, `Hashable`, `TextOutputStreamable`, `Sendable`, branchless `byte(at:)`, `constantTimeEquals`, `toHexString()`) in `std/crypto/sha512.al` alongside buffer-free `HMACSHA256.mac(k, m) -> Digest32`, `Blake2s.hash(d) -> Digest32`, `SHA512.hash(d) -> Digest64`, and `Blake2b.hash(d) -> Digest64` with volatile `ConstantTime.wipe` (preserving all low-level `no_alloc` & CT entrypoints).
+- **`UIStyleEnv`-Driven Apple Controls & `A11yAuditor` (`BSOTA-57` — `t_bsota57_style_env_controls` `4/4`):**
+  - Wired optional `styleEnv: UIStyleEnv = UIStyleEnv.defaults()` into `AppleButton`, `Toggle`, `Slider`, `SegmentedControl`, and `SearchField` (driving exact OpenSwiftUI `BorderedButtonSpecs` `ControlSize` `.mini`/`.small`/`.regular`/`.large` geometry, effective styles/tint, and Loom `.busy(true)` action suppression without opacity washout); added configurable `minTarget` to `A11yAuditor.audit` recognizing Loom `.busy(true)` (`livePolite`, `0` violations, `0` leaks).
+- **Modernized `ScalarCodec`, Protobuf & `HTTPProxy` `TextOutputStream` (`BSOTA-56` — `t_bsota56_proto_proxy_ergonomics` `3/3`, `4/4` protocol oracles PASS):**
+  - Modernized `std/encoding/scalar_codec.al`, `std/encoding/protobuf/{text_format,wkt}.al`, and `std/http/proxy.al` (`-169` LOC, `9 -> 0` `Bytes.equals`, `8` zero-scratch `TextOutputStream` helpers).
+- **Permanent Wave 79 Gate #77 (`77/77`) & `v0.79.0` Docs/CHANGELOG Sync:** Added `run_test_77` (`14/14` Wave 79 tests), added `--auto` to cross-target `blake2b.al` checks in `compiler/selfhost_verify.sh`, and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.79.0] — Wave 79: Chained Struct-Return Calls, `Struct? == nil` Multi-Word Fix, 48 Accent × Theme `A11y` Guarantee, Buffer-Free `Base64`/`Hex`/`SSE`/Config Codecs & Apple `TextField`/`Popover` (`86865b0b`)
 
 - **Chained Struct-Return Method Calls, `Struct? == nil` Multi-Word Fix & `UITheme.withAccent` `A11Y-002` + `A11Y-003` (`t_w79_chained_call_and_accent_a11y` `2/2`, `std/collections/iter.al` `2/2`):**

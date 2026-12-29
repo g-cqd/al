@@ -1,16 +1,15 @@
 /// RFC 5869 HKDF-SHA256 & RFC 8446 / RFC 9001 TLS 1.3 / QUIC `HKDF-Expand-Label` (`proven`, zero heap).
 ///
 /// ```al
-/// var prk = Span<u8>(stack: 32)
-/// var okm = Span<u8>(stack: 32)
-/// HKDFSHA256.extract(b"salt", saltLength: 4, b"ikm", ikmLength: 3, &prk)
-/// HKDFSHA256.expand(prk, pseudorandomKeyLength: 32, b"info", infoLength: 4, &okm, outputLength: 32)
-/// expect(prk[0] != 0 || okm[0] != 0)
+/// let prk: Digest32 = HKDFSHA256.extract(b"salt", ikm: b"ikm")
+/// let key: Digest32 = HKDFSHA256.deriveKey32(b"salt", ikm: b"ikm", info: b"info")
+/// expect(!prk.constantTimeEquals(key))
 /// ```
 proven mod al.std.crypto.hkdf
 
 use al.std.crypto.constant_time
 use al.std.crypto.hmac
+use al.std.crypto.sha256
 
 /// RFC 5869 HKDF-SHA256 key derivation (`extract`, `expand`, and TLS 1.3 / QUIC `expandLabel`).
 pub struct HKDFSHA256: Sendable {
@@ -155,6 +154,37 @@ pub struct HKDFSHA256: Sendable {
             HKDFSHA256.expand(secret, pseudorandomKeyLength: 32, info, infoLength: infoLength, &output, outputLength: outputLength)
         }
         ConstantTime.wipe(&info)
+    }
+
+    /// Buffer-free RFC 5869 §2.2 HKDF-Extract returning a 32-byte `Digest32` PRK (0 heap allocs!).
+    /// Wipes internal stack PRK buffer via volatile `ConstantTime.wipe`.
+    pub static fun extract(_ salt: Span<u8>, ikm: Span<u8>) -> Digest32
+    spec {
+        effects no_alloc, no_recursion
+        requires salt.count <= 1_000_000_000 && ikm.count <= 448
+    } {
+        var prk = Span<u8>(stack: 32)
+        HKDFSHA256.extract(salt, saltLength: salt.count, ikm, inputKeyMaterialLength: ikm.count, &prk)
+        let d: Digest32 = Digest32.fromBytes(prk)
+        ConstantTime.wipe(&prk)
+        d
+    }
+
+    /// Buffer-free one-shot RFC 5869 HKDF-SHA256 Extract+Expand deriving a 32-byte `Digest32` key (0 heap allocs!).
+    /// Wipes both internal PRK and OKM stack buffers via volatile `ConstantTime.wipe`.
+    pub static fun deriveKey32(_ salt: Span<u8>, ikm: Span<u8>, info: Span<u8>) -> Digest32
+    spec {
+        effects no_alloc, no_recursion
+        requires salt.count <= 1_000_000_000 && ikm.count <= 448 && info.count <= 256
+    } {
+        var prk = Span<u8>(stack: 32)
+        var okm = Span<u8>(stack: 32)
+        HKDFSHA256.extract(salt, saltLength: salt.count, ikm, inputKeyMaterialLength: ikm.count, &prk)
+        HKDFSHA256.expand(prk, pseudorandomKeyLength: 32, info, infoLength: info.count, &okm, outputLength: 32)
+        let d: Digest32 = Digest32.fromBytes(okm)
+        ConstantTime.wipe(&prk)
+        ConstantTime.wipe(&okm)
+        d
     }
 }
 

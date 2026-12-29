@@ -15,6 +15,9 @@
 /// ```
 proven mod al.std.text.terminal_sanitize
 
+use al.std.text.string
+use al.std.text.text_stream
+
 /// Fail-closed, `no_alloc` sanitizer for untrusted labels written to terminals (`stdout`/`stderr`).
 pub struct TerminalSanitizer: Sendable {
     private static fun skipOscBody(_ src: Span<u8>, from start: usize) -> usize
@@ -166,6 +169,56 @@ pub struct TerminalSanitizer: Sendable {
             i +%= 1
         }
         wp
+    }
+
+    /// Streams `src` directly into any `TextOutputStream` (`TextSpanSink`, `OutputRawSpan`, `String`, `File`; zero caller scratch!)
+    /// stripping all ANSI/VT escapes, C0/C1 controls (UTF-8 & raw 8-bit), DEL, and Unicode BiDi controls.
+    pub static fun writeSafe(to out: inout some TextOutputStream, _ src: Span<u8>, allowNewlineTab: bool = false) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var i: usize = 0
+        while i < src.count limit 1_048_576 {
+            let skipped: usize = TerminalSanitizer.skipControlOrBidi(src, at: i)
+            if skipped > i { i = skipped
+                continue }
+            let b: u8 = src[i]
+            if b >= 0xC0 {
+                let uLen: usize = TerminalSanitizer.validUtf8MultiLen(src, at: i)
+                if uLen > 0 {
+                    guard out.write(text: src[i..(i +% uLen)]) else { return false }
+                    i +%= uLen
+                } else { i +%= 1 }
+                continue
+            }
+            if (b >= 0x20 && b < 0x7F) || TerminalSanitizer.isAllowedC0(b, allowNewlineTab: allowNewlineTab) {
+                guard out.write(text: src[i..(i +% 1)]) else { return false }
+            }
+            i +%= 1
+        }
+        true
+    }
+
+    /// Buffer-free sanitizer returning an owned 24B SSO `String` with all ANSI/CSI/OSC/C0/C1/DEL/BiDi escapes stripped.
+    pub static fun sanitize(_ src: Span<u8>, allowNewlineTab: bool = false) -> String {
+        var out = String(capacity: src.count)
+        var i: usize = 0
+        while i < src.count limit 1_048_576 {
+            let skipped: usize = TerminalSanitizer.skipControlOrBidi(src, at: i)
+            if skipped > i { i = skipped
+                continue }
+            let b: u8 = src[i]
+            if b >= 0xC0 {
+                let uLen: usize = TerminalSanitizer.validUtf8MultiLen(src, at: i)
+                if uLen > 0 { out.appendBytes(src[i..(i +% uLen)])
+                    i +%= uLen }
+                else { i +%= 1 }
+                continue
+            }
+            if (b >= 0x20 && b < 0x7F) || TerminalSanitizer.isAllowedC0(b, allowNewlineTab: allowNewlineTab) {
+                out.append(b)
+            }
+            i +%= 1
+        }
+        out
     }
 
     /// Returns `true` iff `src` contains zero ANSI/VT escapes, disallowed C0/C1 controls (UTF-8 or raw 8-bit),

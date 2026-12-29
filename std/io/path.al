@@ -17,6 +17,8 @@
 proven mod al.std.io.path
 
 use al.std.text.glob
+use al.std.text.string
+use al.std.text.substring
 
 /// Path slice range `(start, length)` inside a caller-owned `Span<u8>`.
 pub struct PathSlice: Equatable, Sendable {
@@ -231,6 +233,60 @@ pub struct Path: Sendable {
             return 0
         }
         Path.join(root, baseLen: rootLen, child, childLen: childLen, &out)
+    }
+
+    private static fun sliceToSubstring(_ path: Span<u8>, _ sl: PathSlice) -> Substring
+    spec { effects no_alloc, no_recursion } {
+        (sl.length > 0 && sl.start <= path.count && sl.length <= path.count -% sl.start)
+            ? Substring.fromRange(path, from: sl.start, to: sl.start +% sl.length)
+            : Substring.empty
+    }
+
+    /// Zero-copy `Substring` basename of `path` (e.g. `"/a/b/foo.al"` -> `"foo.al"`).
+    pub static fun basenameSlice(_ path: Span<u8>) -> Substring
+    spec { effects no_alloc, no_recursion; requires path.count <= 1_048_576 } {
+        Path.sliceToSubstring(path, Path.basename(path, len: path.count))
+    }
+
+    /// Zero-copy `Substring` dirname of `path` (e.g. `"/a/b/foo.al"` -> `"/a/b"`).
+    pub static fun dirnameSlice(_ path: Span<u8>) -> Substring
+    spec { effects no_alloc, no_recursion; requires path.count <= 1_048_576 } {
+        Path.sliceToSubstring(path, Path.dirname(path, len: path.count))
+    }
+
+    /// Zero-copy `Substring` extension of `path` without leading `'.'` (e.g. `"foo.tar.gz"` -> `"gz"`).
+    pub static fun extensionSlice(_ path: Span<u8>) -> Substring
+    spec { effects no_alloc, no_recursion; requires path.count <= 1_048_576 } {
+        Path.sliceToSubstring(path, Path.extension(path, len: path.count))
+    }
+
+    /// Zero-copy `Substring` stem of `path` without final extension (e.g. `"/a/hello.al"` -> `"hello"`).
+    pub static fun stemSlice(_ path: Span<u8>) -> Substring
+    spec { effects no_alloc, no_recursion; requires path.count <= 1_048_576 } {
+        Path.sliceToSubstring(path, Path.stem(path, len: path.count))
+    }
+
+    /// Buffer-free POSIX path join returning an owned 24B SSO `String`.
+    pub static fun joinString(_ base: Span<u8>, _ child: Span<u8>) -> String {
+        if child.count > 0 && child[0] == '/' {
+            var abs = String(capacity: child.count)
+            abs.appendBytes(child)
+            return abs
+        }
+        let bLen: usize = base.count <= 1_048_576 ? Path.trimTrailingSlash(base, len: base.count) : base.count
+        let isRoot: bool = bLen == 1 && base[0] == '/'
+        let needSlash: bool = bLen > 0 && !isRoot && child.count > 0
+        var out = String(capacity: bLen +% (needSlash ? 1 : 0) +% child.count)
+        if bLen > 0 { out.appendBytes(base[0..bLen]) }
+        if needSlash { out.append('/') }
+        if child.count > 0 { out.appendBytes(child) }
+        out
+    }
+
+    /// Buffer-free traversal-safe join returning `nil` if `rel` contains `..`, NUL bytes, or leading `'/'`.
+    pub static fun joinConfinedString(root: Span<u8>, rel: Span<u8>) -> String? {
+        guard rel.count <= 1_048_576, Path.isSafeRelative(rel, len: rel.count) else { return nil }
+        Path.joinString(root, rel)
     }
 }
 

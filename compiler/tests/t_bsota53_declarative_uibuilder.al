@@ -79,19 +79,30 @@ suite "BSOTA-53 W69-B: @UIBuilder, UIContext, Chromeless Material WindowGroup & 
         let a11yCnt2: u32 = a11y.nodeCount
         expect(n1 > n2 && a11yCnt1 == 7 && a11yCnt2 == 6)
         expect(rootNode.bounds.width == 1120.0 && rootNode.bounds.height == 740.0)
-        // Verify nested UIContext.withContext restores outer context cleanly:
+        // Verify nested UIContext.withContext + scoped withControlSize / withBusy restore cleanly:
         let lightCtx = UIContext.fromEnvironment(UIEnvironment.desktopLight(), windowSize: Size(width: 640.0, height: 480.0), hasLiquidGlass: false)
         var innerIsDark = true
         var innerW: f32 = 0.0
+        var innerSizeOk = false
+        var innerBusyOk = false
         var outerOk = false
         UIContext.withContext(ctx) {
             UIContext.withContext(lightCtx) {
                 innerIsDark = UIContext.activeTheme().isDark
                 innerW = UIContext.activeWindowSize().width
             }
-            outerOk = UIContext.activeTheme().isDark && UIContext.activeWindowSize().width == 1120.0 && UIContext.activeSafeArea().isBeingShared
+            withControlSize(.small) {
+                withBusy(true) {
+                    let st: UIStyleEnv = UIContext.activeStyle()
+                    innerSizeOk = st.controlSize == ControlSize.small && UIContext.current().styleEnv.controlSize == ControlSize.small
+                    innerBusyOk = st.isBusy && !st.acceptsInput
+                }
+                outerOk = UIContext.activeStyle().controlSize == ControlSize.small && !UIContext.activeStyle().isBusy
+            }
+            outerOk = outerOk && UIContext.activeStyle().controlSize == ControlSize.regular
+                && UIContext.activeTheme().isDark && UIContext.activeWindowSize().width == 1120.0 && UIContext.activeSafeArea().isBeingShared
         }
-        expect(!innerIsDark && innerW == 640.0 && outerOk)
+        expect(!innerIsDark && innerW == 640.0 && innerSizeOk && innerBusyOk && outerOk)
     }
 
     test "WindowGroup fluent .windowChrome(.chromeless) & .windowMaterial(...) honor Reduce Transparency" {
