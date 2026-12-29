@@ -79,7 +79,7 @@ pub struct AstProtocolParser {
         var n: usize = 0
         var angle: u32 = 0
         var inWhere = false
-        while tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
+        while tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
             let cur: u64 = AstArena.cur(tokens, st)
             let k: u8 = tokenKind(cur)
             if angle == 0 && AstArena.tokenIsWord(src, cur, 0x6572656877, len: 5) {
@@ -118,7 +118,7 @@ pub struct AstProtocolParser {
     private static fun skipRequirement(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) {
         let _first: u32 = AstArena.bump(tokens, &st)
         var depth: u32 = 0
-        while tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
+        while tokenKind(AstArena.cur(tokens, st)) != 0 limit 1024 {
             let cur: u64 = AstArena.cur(tokens, st)
             let k: u8 = tokenKind(cur)
             if depth == 0 && (k == 4 || k == 3 || k == 34 || AstProtocolParser.isAxiomWord(src, cur)) {
@@ -134,12 +134,12 @@ pub struct AstProtocolParser {
 
     /// Parses `(a: T, _ b: T)`: one `parameterDeclaration` per parameter (tok = name, a = type).
     private static fun parseAxiomParams(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
-        var params = Span<u32>(stack: 8)
+        var params = Span<u32>(stack: 32)
         var n: usize = 0
         if tokenKind(AstArena.cur(tokens, st)) == 35 {
             let _lp: u32 = AstArena.bump(tokens, &st)
         }
-        while tokenKind(AstArena.cur(tokens, st)) == 25 limit 8 {
+        while tokenKind(AstArena.cur(tokens, st)) == 25 limit 32 {
             var nameTok: u32 = AstArena.bump(tokens, &st)
             if tokenKind(AstArena.cur(tokens, st)) == 25 {
                 nameTok = AstArena.bump(tokens, &st)
@@ -167,12 +167,12 @@ pub struct AstProtocolParser {
     }
 
     private static fun parsePredicates(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
-        var preds = Span<u32>(stack: 16)
+        var preds = Span<u32>(stack: 64)
         var n: usize = 0
         if tokenKind(AstArena.cur(tokens, st)) == 33 {
             let _lb: u32 = AstArena.bump(tokens, &st)
         }
-        while tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 32 {
+        while tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
             let before: u32 = st[0]
             if tokenKind(AstArena.cur(tokens, st)) != 40 {
                 let pred: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
@@ -219,7 +219,7 @@ pub struct AstProtocolParser {
     private static fun skipSpecBrace(_ tokens: Span<u64>, from pos: usize) -> usize {
         var i: usize = pos +% 1
         var bd: u32 = 1
-        while i < tokens.count && bd > 0 limit 64 {
+        while i < tokens.count && bd > 0 limit 512 {
             let bk: u8 = tokenKind(tokens[i])
             if bk == 33 {
                 bd = bd +% 1
@@ -281,7 +281,7 @@ pub struct AstProtocolParser {
         }
         pos +%= 1
         var paren = Span<u32>(stack: 1)
-        while pos < tokens.count limit 64 {
+        while pos < tokens.count limit 512 {
             let res: u32 = AstProtocolParser.stepDefaultFunScan(src, tokens, pos: pos, &paren)
             if res == 1 {
                 return true
@@ -321,15 +321,15 @@ pub struct AstProtocolParser {
     pub static fun parseProtocol(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         let _kw: u32 = AstArena.bump(tokens, &st)
         let nameTok: u32 = AstArena.bump(tokens, &st)
-        while tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
+        while tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
             let _t: u32 = AstArena.bump(tokens, &st)
         }
         if tokenKind(AstArena.cur(tokens, st)) == 33 {
             let _lb: u32 = AstArena.bump(tokens, &st)
         }
-        var members = Span<u32>(stack: 32)
+        var members = Span<u32>(stack: 128)
         var n: usize = 0
-        while tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 128 {
+        while tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 1024 {
             if AstProtocolParser.isAxiomWord(src, AstArena.cur(tokens, st)) {
                 let ax: u32 = AstProtocolParser.parseAxiom(src, tokens, &ast, &extra, &st)
                 if n < members.count {

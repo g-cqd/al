@@ -63,12 +63,12 @@ pub struct InvariantVerifier {
         structNode: u32, st: u32, _ fHashes: Span<u32>, fCnt: usize, mEnv: inout Span<u64>, mutatedFields: inout Span<u32>, defers: inout Span<u32>, rep: inout Span<u32>
     ) -> u32 {
         if AstArena.nodeKind(ast, st) == AstKind.deferStatement {
-            let dCnt = defers[16] as usize
-            if dCnt >= 16 {
+            let dCnt = defers[128] as usize
+            if dCnt >= 128 {
                 return 1
             }
             defers[dCnt] = st
-            defers[16] = (dCnt +% 1) as u32
+            defers[128] = (dCnt +% 1) as u32
             return 0
         }
         let nameHash: u32 = InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, structNode))
@@ -80,7 +80,7 @@ pub struct InvariantVerifier {
             mutatedFields[34] = 1
         }
         if InvariantScan.hasEarlyExit(ast, extra, node: st, depth: 0) {
-            return InvariantVerifier.checkEarlyExitWithDefers(src, tokens, ast, extra, structNode: structNode, mEnv, mutatedFields, defers, deferCnt: defers[16] as usize, mutated: mutatedFields[34] != 0, &rep)
+            return InvariantVerifier.checkEarlyExitWithDefers(src, tokens, ast, extra, structNode: structNode, mEnv, mutatedFields, defers, deferCnt: defers[128] as usize, mutated: mutatedFields[34] != 0, &rep)
         }
         0
     }
@@ -123,8 +123,8 @@ pub struct InvariantVerifier {
         }
         let off = AstArena.nodeA(ast, blk) as usize
         let n = AstArena.nodeB(ast, blk) as usize
-        var defers = Span<u32>(stack: 17)
-        defers[16] = 0
+        var defers = Span<u32>(stack: 129)
+        defers[128] = 0
         var errs: u32 = 0
         for i in 0..n {
             if off +% i >= extra.count {
@@ -132,7 +132,7 @@ pub struct InvariantVerifier {
             }
             errs +%= InvariantVerifier.stepMethodStmt(src, tokens, ast, extra, structNode: structNode, st: extra[off +% i], fHashes, fCnt: fCnt, &mEnv, &mutatedFields, &defers, &rep)
         }
-        if InvariantScan.applyDefersLifo(src, tokens, ast, extra, defers, deferCnt: defers[16] as usize, &mEnv, &mutatedFields) {
+        if InvariantScan.applyDefersLifo(src, tokens, ast, extra, defers, deferCnt: defers[128] as usize, &mEnv, &mutatedFields) {
             mutatedFields[34] = 1
         }
         mutatedFields[34] != 0 ? (errs +% InvariantPred.checkAllInvariants(src, tokens, ast, extra, structNode: structNode, mEnv, mutatedFields, &rep)) : errs
@@ -162,7 +162,7 @@ pub struct InvariantVerifier {
     ) -> u32 {
         let mOff = AstArena.nodeA(ast, structNode) as usize
         let mCnt = AstArena.nodeB(ast, structNode) as usize
-        var fHashes = Span<u32>(stack: 32)
+        var fHashes = Span<u32>(stack: 128)
         var fCnt: usize = 0
         for j in 0..mCnt {
             if mOff +% j >= extra.count {
@@ -170,7 +170,7 @@ pub struct InvariantVerifier {
             }
             let m: u32 = extra[mOff +% j]
             let mk: u32 = AstArena.nodeKind(ast, m)
-            if mk == AstKind.fieldDeclaration && fCnt < 32 {
+            if mk == AstKind.fieldDeclaration && fCnt < 128 {
                 fHashes[fCnt] = InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, m))
                 fCnt +%= 1
             } else if mk == AstKind.funDeclaration && (AstArena.nodeAux(ast, m) & 16) != 0
@@ -215,7 +215,7 @@ pub struct InvariantVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         node: u32, depth: u32, _ targetCtx: Span<u32>, rep: inout Span<u32>
     ) -> u32 {
-        if node == 0 || depth > 14 {
+        if node == 0 || depth > 48 {
             return 0
         }
         let k: u32 = AstArena.nodeKind(ast, node)
@@ -291,14 +291,14 @@ pub struct InvariantVerifier {
     ) -> u32 {
         let mOff = AstArena.nodeA(ast, structNode) as usize
         let mCnt = AstArena.nodeB(ast, structNode) as usize
-        var fHashes = Span<u32>(stack: 32)
-        var fAux = Span<u32>(stack: 32)
-        var refFlags = Span<u32>(stack: 32)
+        var fHashes = Span<u32>(stack: 128)
+        var fAux = Span<u32>(stack: 128)
+        var refFlags = Span<u32>(stack: 128)
         var fCnt: usize = 0
         var hasInv = false
         var baseEnv = Span<u64>(stack: 132)
         baseEnv[0] = 0
-        for i in 0..32 {
+        for i in 0..128 {
             refFlags[i] = 0
         }
         for j in 0..mCnt {
@@ -307,7 +307,7 @@ pub struct InvariantVerifier {
             }
             let m: u32 = extra[mOff +% j]
             let mk: u32 = AstArena.nodeKind(ast, m)
-            if mk == AstKind.fieldDeclaration && fCnt < 32 {
+            if mk == AstKind.fieldDeclaration && fCnt < 128 {
                 fHashes[fCnt] = InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, m))
                 fAux[fCnt] = AstArena.nodeAux(ast, m)
                 if InvariantEval.isUnsignedType(src, tokens, ast, typeNode: AstArena.nodeA(ast, m)) {

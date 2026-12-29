@@ -284,7 +284,7 @@ pub struct ValueDeriveSynth {
     ) {
         let dOff = AstArena.nodeA(ast, moduleRoot) as usize
         let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
-        var fNodes = Span<u32>(stack: 64)
+        var fNodes = Span<u32>(stack: 256)
         var sFlags = Span<u32>(stack: 1)
         for i in 0..dCnt {
             if dOff +% i >= extra.count {

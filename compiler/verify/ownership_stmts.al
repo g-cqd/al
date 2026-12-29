@@ -42,7 +42,7 @@ pub struct OwnershipStmts {
     }
     private static fun runActiveDefersOnExit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, isError: bool, fromDepth: usize, names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32) {
         var i: usize = state.count > 5 ? (state[5] as usize) : 0
-        while i > fromDepth limit 16 {
+        while i > fromDepth limit 128 {
             i -%= 1
             if 6 +% i < state.count && (isError || (state[6 +% i] & 0x8000_0000) == 0) {
                 let savedN: u32 = state[0]
@@ -64,7 +64,7 @@ pub struct OwnershipStmts {
         false
     }
     private static fun exprHasThrowTry(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, expr: u32, depth: u32) -> bool {
-        if expr == 0 || depth > 16 { return false }
+        if expr == 0 || depth > 64 { return false }
         let k: u32 = AstArena.nodeKind(ast, expr)
         if k == AstKind.unary && AstArena.nodeAux(ast, expr) == 98 { return false }
         if k == AstKind.tryExpression {
@@ -102,7 +102,7 @@ pub struct OwnershipStmts {
     private static fun runDeferredRange(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, fromDepth: usize, names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32) {
         if state.count <= 5 { return }
         var cur = state[5] as usize
-        while cur > fromDepth limit 16 {
+        while cur > fromDepth limit 128 {
             cur -%= 1
             state[5] = cur as u32
             if 6 +% cur < state.count && (state[6 +% cur] & 0x8000_0000) == 0 { OwnershipStmts.walkBlock(src, tokens, ast, extra, syms, state[6 +% cur], &names, &flags, &owners, &state, depth: depth +% 1) }
@@ -124,7 +124,7 @@ pub struct OwnershipStmts {
     }
     /// Walks a block in its own scope, running `defer` bodies in LIFO order at block exit (and on early return/throw).
     pub static fun walkBlock(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ blk: u32, names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32) {
-        if blk == 0 || depth > 32 { return }
+        if blk == 0 || depth > 128 { return }
         if AstArena.nodeKind(ast, blk) != AstKind.block { OwnershipStmts.walkStmt(src, tokens, ast, extra, syms, blk, &names, &flags, &owners, &state, depth: depth, isTail: false)
             return }
         let saved: u32 = state[0]
@@ -441,7 +441,7 @@ pub struct OwnershipStmts {
         0xFFFF_FFFF
     }
     private static fun findUnboundInExpr(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, expr: u32, _ names: Span<u64>, _ state: Span<u32>, depth: u32) -> u32 {
-        if expr == 0 || depth > 24 { return 0xFFFF_FFFF }
+        if expr == 0 || depth > 64 { return 0xFFFF_FFFF }
         let k: u32 = AstArena.nodeKind(ast, expr)
         if k == AstKind.ident {
             let tok: u32 = AstArena.nodeToken(ast, expr)

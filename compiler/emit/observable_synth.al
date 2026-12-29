@@ -1,7 +1,7 @@
 /// Formally verified `@derive(Observable)` + `@ignored` synthesizer (`proven`).
 ///
 /// Walks every `@derive(Observable)` struct (`aux & 0x8000 != 0`), excludes `@ignored`
-/// fields (`field aux & 0x0040 != 0`), rejects structs with `> 64` tracked fields fail-closed, and
+/// fields (`field aux & 0x0040 != 0`), rejects structs with `> 256` tracked fields fail-closed, and
 /// emits zero-allocation `ObservationRegistrar` keyPath masks, tracked getters (`get_<field>`), and
 /// equality early-cutoff mutating setters (`set_<field>`) for `var` fields.
 proven mod compiler.emit.observable_synth
@@ -78,7 +78,7 @@ pub struct ObservableSynth {
             if (AstArena.nodeAux(ast, m) & 64) != 0 {
                 continue
             }
-            guard n < 64 && n < fieldNodes.count else {
+            guard n < 256 && n < fieldNodes.count else {
                 return false
             }
             fieldNodes[n] = m
@@ -104,7 +104,7 @@ pub struct ObservableSynth {
         ObservableSynth.putStr("    pub static fun keyPath", &out, &pos)
         ObservableSynth.putCapTok(src, fTok, &out, &pos)
         ObservableSynth.putStr("() -> u64 { (1 as u64) << ", &out, &pos)
-        ObservableSynth.putU32(bitIdx, &out, &pos)
+        ObservableSynth.putU32(bitIdx & 63, &out, &pos)
         ObservableSynth.putStr(" }\n", &out, &pos)
 
         ObservableSynth.putStr("    pub fun get", &out, &pos)
@@ -157,14 +157,14 @@ pub struct ObservableSynth {
     }
 
     /// Synthesizes all `@derive(Observable)` structs in `moduleRoot`.
-    /// Increments `stats[0]` per synthesized struct and `stats[1]` per error (`> 64` tracked fields).
+    /// Increments `stats[0]` per synthesized struct and `stats[1]` per error (`> 256` tracked fields).
     pub static fun synthesizeModule(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32,
         out: inout Span<u8>, pos: inout Span<usize>, stats: inout Span<u32>
     ) {
         let dOff = AstArena.nodeA(ast, moduleRoot) as usize
         let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
-        var fNodes = Span<u32>(stack: 64)
+        var fNodes = Span<u32>(stack: 256)
         var fCnt = Span<usize>(stack: 1)
         for i in 0..dCnt {
             if dOff +% i >= extra.count {

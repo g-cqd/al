@@ -24,7 +24,7 @@ use compiler.parser.cursor
 pub struct AstModParser {
     private static fun skipDottedPath(_ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
         let startToken: u32 = AstArena.bump(tokens, &st)
-        while tokenKind(AstArena.cur(tokens, st)) == 42 limit 16 {
+        while tokenKind(AstArena.cur(tokens, st)) == 42 limit 128 {
             let _dot: u32 = AstArena.bump(tokens, &st)
             let _seg: u32 = AstArena.bump(tokens, &st)
         }
@@ -43,7 +43,7 @@ pub struct AstModParser {
 
     private static fun parseDeclModifiers(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
         var flags: u32 = 0
-        while true limit 16 {
+        while true limit 128 {
             let prevPos: u32 = st[0]
             let tf: u32 = AstModParser.parseAtTargetOnly(src, tokens, &st)
             if st[0] != prevPos {
@@ -103,7 +103,7 @@ pub struct AstModParser {
         let targetTy: u32 = AstExprParser.parseType(src, tokens, &ast, &st)
         let nl: u32 = st[0]
         if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x6572656877, len: 5) {
-            while tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
+            while tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
                 if st[0] > nl && tokenNewline(AstArena.cur(tokens, st)) {
                     break
                 }
@@ -181,7 +181,7 @@ pub struct AstModParser {
     }
 
     private static fun skipSuiteTestModifiers(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) {
-        for _ in 0..8 {
+        for _ in 0..32 {
             let before: u32 = st[0]
             let _tf: u32 = AstModParser.parseAtTargetOnly(src, tokens, &st)
             if st[0] != before { continue }
@@ -208,7 +208,7 @@ pub struct AstModParser {
         if tokenKind(AstArena.cur(tokens, st)) == 33 {
             let _lb: u32 = AstArena.bump(tokens, &st)
         }
-        while tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 128 {
+        while tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 1024 {
             let before: u32 = st[0]
             AstModParser.skipSuiteTestModifiers(src, tokens, &st)
             if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x74736574, len: 4) {

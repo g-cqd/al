@@ -107,7 +107,7 @@ pub struct ResultBuilderSynth {
 
     private static fun parseOneBuilderInto(_ src: Span<u8>, start: usize, bNames: inout Span<u8>, bMeta: inout Span<u32>, bState: inout Span<usize>) -> usize {
         var j: usize = start
-        while j +% 7 < src.count limit 64 {
+        while j +% 7 < src.count limit 512 {
             if SynthCore.matchAt(src, at: j, hi: src.count, b"struct ") {
                 let ns: usize = SynthCore.skipWs(src, pos0: j +% 7, hi: src.count)
                 let ne: usize = SynthCore.scanIdentEnd(src, pos0: ns, hi: src.count)
@@ -162,14 +162,14 @@ pub struct ResultBuilderSynth {
     private static fun collectLocalCustomAttrs(_ src: Span<u8>, cOffs: inout Span<u32>, cLens: inout Span<u32>) -> usize {
         var nC: usize = 0
         var pos: usize = 0
-        while pos < src.count && nC < 32 limit 65_536 {
+        while pos < src.count && nC < cOffs.count && nC < cLens.count limit 65_536 {
             let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
             let p: usize = SynthCore.skipHorizWs(src, pos0: pos, hi: le)
             if p < le && src[p] == '@' {
                 let ne: usize = SynthCore.scanIdentEnd(src, pos0: p +% 1, hi: le)
                 if SynthCore.eqWord(src, lo: p +% 1, hi: ne, b"resultBuilder") || SynthCore.eqWord(src, lo: p +% 1, hi: ne, b"propertyWrapper") {
                     var j: usize = le
-                    while j +% 7 < src.count limit 64 {
+                    while j +% 7 < src.count limit 512 {
                         if SynthCore.matchAt(src, at: j, hi: src.count, b"struct ") {
                             let ns: usize = SynthCore.skipWs(src, pos0: j +% 7, hi: src.count)
                             let nEnd: usize = SynthCore.scanIdentEnd(src, pos0: ns, hi: src.count)
@@ -201,8 +201,8 @@ pub struct ResultBuilderSynth {
     pub static fun validateAttributesWithExternals(_ src: Span<u8>, _ bNames: Span<u8>, _ bMeta: Span<u32>, extCount: usize) -> u32 {
         let firstBad: u32 = SynthCore.validateAttributes(src)
         if firstBad == 0 { return 0 }
-        var cOffs = Span<u32>(stack: 32)
-        var cLens = Span<u32>(stack: 32)
+        var cOffs = Span<u32>(stack: 256)
+        var cLens = Span<u32>(stack: 256)
         let nC: usize = ResultBuilderSynth.collectLocalCustomAttrs(src, &cOffs, &cLens)
         var pos: usize = 0
         var lineNo: u32 = 1
@@ -218,7 +218,7 @@ pub struct ResultBuilderSynth {
     private static fun pushNonCommentStmt(_ src: Span<u8>, lo: usize, hi: usize, sOffs: inout Span<u32>, sEnds: inout Span<u32>, n: inout Span<usize>) {
         let s0: usize = SynthCore.skipWs(src, pos0: lo, hi: hi)
         let e0: usize = SynthCore.trimEndAllWs(src, lo: s0, hi0: hi)
-        if e0 > s0 && n[0] < 32 && !(s0 +% 1 < e0 && src[s0] == '/' && src[s0 +% 1] == '/') {
+        if e0 > s0 && n[0] < sOffs.count && n[0] < sEnds.count && !(s0 +% 1 < e0 && src[s0] == '/' && src[s0 +% 1] == '/') {
             sOffs[n[0]] = s0 as u32
             sEnds[n[0]] = e0 as u32
             n[0] +%= 1
@@ -235,7 +235,7 @@ pub struct ResultBuilderSynth {
         var cur: usize = lo
         var depth: i32 = 0
         var inStr = false
-        while i < hi && n[0] < 32 limit 16_384 {
+        while i < hi && n[0] < sOffs.count && n[0] < sEnds.count limit 65_536 {
             let b: u8 = src[i]
             if b == '"' && (i == 0 || src[i -% 1] != '\\') { inStr = !inStr }
             else if !inStr {
@@ -348,11 +348,11 @@ pub struct ResultBuilderSynth {
         _ src: Span<u8>, bodyLo: usize, bodyHi: usize, _ bNames: Span<u8>, bLo: usize, bHi: usize,
         usePartial: bool, optTyLo: usize, optTyHi: usize, out: inout Span<u8>, pos: inout Span<usize>
     ) {
-        var sOffs = Span<u32>(stack: 32)
-        var sEnds = Span<u32>(stack: 32)
+        var sOffs = Span<u32>(stack: 256)
+        var sEnds = Span<u32>(stack: 256)
         let nStmts: usize = ResultBuilderSynth.splitTopStatements(src, lo: bodyLo, hi: bodyHi, &sOffs, &sEnds)
-        var compIdx = Span<u32>(stack: 32)
-        var optMap = Span<u32>(stack: 32)
+        var compIdx = Span<u32>(stack: 256)
+        var optMap = Span<u32>(stack: 256)
         var nComps: usize = 0
         var nOpts: usize = 0
         SynthCore.pushByte('\n', &out, &pos)

@@ -73,7 +73,7 @@ pub struct ProcMacroSynth {
         }
         let le: usize = ProcMacroSynth.findByte(src, from: i +% 6, hi: hi, ch: '\n')
         var j: usize = i +% 6
-        while j +% 6 <= le limit 256 {
+        while j +% 6 <= le limit 2048 {
             if ProcMacroSynth.matchAt(src, at: j, hi: le, b"-> Code") {
                 return true
             }
@@ -101,7 +101,7 @@ pub struct ProcMacroSynth {
     private static fun parseParams(_ src: Span<u8>, lo: usize, hi: usize, pOffs: inout Span<u32>, pLens: inout Span<u32>, base: usize) -> usize {
         var n: usize = 0
         var i: usize = lo
-        while i < hi && n < 8 limit 64 {
+        while i < hi && n < 32 limit 512 {
             i = ProcMacroSynth.skipWs(src, pos0: i, hi: hi)
             if i >= hi {
                 break
@@ -135,7 +135,7 @@ pub struct ProcMacroSynth {
         if ne <= ns || cb >= src.count {
             return i +% 6
         }
-        let nP: usize = ProcMacroSynth.parseParams(src, lo: lp +% 1, hi: rp, &pOffs, &pLens, base: slot *% 8)
+        let nP: usize = ProcMacroSynth.parseParams(src, lo: lp +% 1, hi: rp, &pOffs, &pLens, base: slot *% 32)
         let b: usize = slot *% 7
         mDescs[b] = ns as u32
         mDescs[b +% 1] = (ne -% ns) as u32
@@ -150,7 +150,7 @@ pub struct ProcMacroSynth {
     private static fun collectProcMacros(_ src: Span<u8>, mDescs: inout Span<u32>, pOffs: inout Span<u32>, pLens: inout Span<u32>) -> usize {
         var n: usize = 0
         var i: usize = 0
-        while i < src.count && n < 16 limit 65_536 {
+        while i < src.count && n < 64 limit 262_144 {
             let skipEnd: usize = ProcMacroSynth.skipCommentOrStrEnd(src, at: i, hi: src.count)
             if skipEnd > 0 { i = skipEnd
                 continue }
@@ -209,7 +209,7 @@ pub struct ProcMacroSynth {
         iterIdx: u32, out: inout Span<u8>, pos: inout Span<usize>
     ) {
         var i: usize = tLo
-        while i < tHi limit 4096 {
+        while i < tHi limit 32_768 {
             if src[i] == '\\' && i +% 1 < tHi && src[i +% 1] == 'n' {
                 ProcMacroSynth.pushByte('\n', &out, &pos)
                 i +%= 2
@@ -273,7 +273,7 @@ pub struct ProcMacroSynth {
             let repN: usize = pi < pCnt ? ProcMacroSynth.parseSmallUsize(src, lo: aOffs[pi] as usize, hi: (aOffs[pi] as usize) +% (aLens[pi] as usize)) : ProcMacroSynth.parseSmallUsize(src, lo: argS, hi: comma)
             let q0: usize = ProcMacroSynth.findByte(src, from: comma +% 1, hi: bodyHi, ch: '"')
             let q1: usize = q0 +% 1 < bodyHi ? ProcMacroSynth.findByte(src, from: q0 +% 1, hi: bodyHi, ch: '"') : bodyHi
-            let limN: usize = repN < 64 ? repN : 64
+            let limN: usize = repN < 256 ? repN : 256
             for k in 0..limN {
                 ProcMacroSynth.emitQuoteTemplate(src, tLo: q0 +% 1, tHi: q1, pBase: pBase, pCnt: pCnt, pOffs, pLens, aOffs, aLens, iterIdx: k as u32, &out, &pos)
             }
@@ -298,7 +298,7 @@ pub struct ProcMacroSynth {
         var i: usize = lo
         var cur: usize = lo
         var depth: i32 = 0
-        while i < hi && n < 8 limit 2048 {
+        while i < hi && n < 32 limit 16_384 {
             let d: i32 = ProcMacroSynth.delimDelta(src[i])
             if d != 0 {
                 depth = (depth +% d) < 0 ? 0 : (depth +% d)
@@ -314,7 +314,7 @@ pub struct ProcMacroSynth {
         }
         let sL: usize = ProcMacroSynth.skipWs(src, pos0: cur, hi: hi)
         let eL: usize = ProcMacroSynth.trimEnd(src, lo: sL, hi0: hi)
-        if eL > sL && n < 8 {
+        if eL > sL && n < 32 {
             aOffs[n] = sL as u32
             aLens[n] = (eL -% sL) as u32
             n +%= 1
@@ -356,7 +356,7 @@ pub struct ProcMacroSynth {
             if rp < src.count {
                 let _ac: usize = ProcMacroSynth.parseCallArgs(src, lo: ne +% 1, hi: rp, &aOffs, &aLens)
                 let b: usize = mi *% 7
-                ProcMacroSynth.evalMacroBody(src, universe, bodyLo: mDescs[b +% 3] as usize, bodyHi: mDescs[b +% 4] as usize, pBase: mi *% 8, pCnt: mDescs[b +% 2] as usize, pOffs, pLens, aOffs, aLens, &out, &pos)
+                ProcMacroSynth.evalMacroBody(src, universe, bodyLo: mDescs[b +% 3] as usize, bodyHi: mDescs[b +% 4] as usize, pBase: mi *% 32, pCnt: mDescs[b +% 2] as usize, pOffs, pLens, aOffs, aLens, &out, &pos)
                 return rp +% 1
             }
         }
@@ -386,19 +386,22 @@ pub struct ProcMacroSynth {
         i +% 1
     }
 
-    /// Expands all `#name(...)` procedural `macro` invocations (skipping `//`, `/* */`, and `"..."`, preserving original lines).
+    /// Expands all `#name(...)` procedural `macro` invocations (up to `64` macros, `32` params/args, preserving original lines).
     pub static fun expandSourceInUniverse(_ src: Span<u8>, universe: Span<u8>, out: inout Span<u8>) -> usize {
         if !ProcMacroSynth.containsProcMacro(src, off: 0, len: src.count) { return 0 }
-        var mDescs = Span<u32>(stack: 112)
-        var pOffs = Span<u32>(stack: 128)
-        var pLens = Span<u32>(stack: 128)
+        var mDescs = Span<u32>.allocate(count: 448)
+        var pOffs = Span<u32>.allocate(count: 2048)
+        var pLens = Span<u32>.allocate(count: 2048)
+        defer { mDescs.deallocate() }
+        defer { pOffs.deallocate() }
+        defer { pLens.deallocate() }
         let nM: usize = ProcMacroSynth.collectProcMacros(src, &mDescs, &pOffs, &pLens)
         if nM == 0 { return 0 }
-        var aOffs = Span<u32>(stack: 8)
-        var aLens = Span<u32>(stack: 8)
+        var aOffs = Span<u32>(stack: 32)
+        var aLens = Span<u32>(stack: 32)
         var pos = Span<usize>(stack: 1)
         var i: usize = 0
-        while i < src.count limit 262_144 {
+        while i < src.count limit 1_048_576 {
             i = ProcMacroSynth.expandStep(src, universe, i: i, nM: nM, mDescs, pOffs, pLens, &aOffs, &aLens, &out, &pos)
         }
         pos[0]

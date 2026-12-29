@@ -4,6 +4,18 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.101.0] — Wave 101: Deep `4×–16×` Compiler Capacity Expansion Across Codegen, SemIR v2, Verifier & Synth/WIT + Wave 100 Century Gate #98 (`d191be8e`)
+
+- **Codegen & Sema High Capacities (`llvm_ast_stmt.al`, `llvm_expr_p4.al`, `symbols_index.al`, `t_w101_switch_params_proto_caps` `4/4`):**
+  - Raised `flushTryDefers` labels (`16 -> 256`), `runDefers` (`16 -> 64`), `tryLowerYieldInoutCall` (`12 -> 64`), `LlvmExprP4` param/default loops (`16 -> 64` with UB-safe `k >= 32` shift guard), `registerProtoDefaults` (`16 -> 128`), and `calcInoutMask` (`16 -> 32`), proving 48-arm integer `switch`, 24-arm `Str` `switch`, and 20-method protocol defaults (`0` leaks).
+- **SemIR v2 High Capacities (`lower_expr.al`, `lower_ast.al`, `emit_c11.al`, `check_ifc.al`, `emit_ct_audit.al`, `t_w101_semir_high_capacity` `5/5`):**
+  - Raised `SemExprLower` iterative stacks (`64 -> 256`), `SemAstLower` defers (`32 -> 128`), `SemC11Emit` `bpIds` (`32 -> 256`), `SemIfcCheck` taint (`32 -> 256`) & fixpoint passes, and `SemCtDmpAudit` `secBits` (`16 -> 64` words = `4,096` instructions tracked, `0` leaks).
+- **Verifier, `SendableCheck`, `SynthCore`, `ExprOpSynth` & `WitComponentEmit` (`t_w101_verifier_high_capacity` `3/3`, `t_w101_synth_wit_high_capacity` `2/2`):**
+  - Raised `SendableCheck` local tracking (`64 -> 512`, nesting depth `20 -> 64`), `SpecEnv` (`32 -> 256` variables), `SelfHostCheckWalk` & `ActorProtoCheck` scans (`256`/`512`), and `SynthCore`/`ExprOpSynth`/`WitComponentEmit` `4×–8×` (full 64-bit 24-digit `pushUsize`, `128` custom attrs & WIT exports).
+- **Permanent Wave 100 Century Gate #98 (`98/98`) & `v0.100.0` Docs/CHANGELOG Sync:** Added `run_test_98` (4 W100 suites `11/11` + permanent `< 500 ms` `std/ui/dsl/app.al` compile-speed ratchet) and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.100.0] — Wave 100 Century Milestone: `216×` Frontend Speedup & `4m40s` Full Gate (`5.4×` Faster), `4×–16×` Compiler Capacities, Scope-Boundary & `else-if` Soundness Fixes & Wave 99 Gate #97 (`cc6a5004`)
 
 - **`216×` Frontend Speedup & `5.4×` Faster Full `15/15` Gate (`existential_synth.al`, `al_derive.al`, `t_w100_existential_and_doctest_perf` `3/3`):**

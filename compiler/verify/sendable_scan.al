@@ -24,7 +24,7 @@ pub struct SendableScan {
 
     private static fun lookupOuterKind(_ keys: Span<u64>, _ kinds: Span<u32>, outerCnt: usize, h: u64) -> u32 {
         var i: usize = outerCnt
-        while i > 0 limit 64 {
+        while i > 0 limit 512 {
             i -%= 1
             if keys[i] == h {
                 return kinds[i]
@@ -82,7 +82,7 @@ pub struct SendableScan {
     ) -> u32 {
         var nsc = Span<u32>(stack: 4)
         SendableScan.childSc(sc, sCnt: sc[2] as usize, &nsc)
-        var kids = Span<u32>(stack: 16)
+        var kids = Span<u32>(stack: 64)
         let n: usize = AstExprWalk.directChildren(ast, extra, node: expr, includeCallee: true, &kids)
         var errs: u32 = 0
         for i in 0..n {
@@ -95,7 +95,7 @@ pub struct SendableScan {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
         _ keys: Span<u64>, _ kinds: Span<u32>, _ shadows: Span<u64>, _ sc: Span<u32>, expr: u32
     ) -> u32 {
-        if expr == 0 || sc[3] > 24 {
+        if expr == 0 || sc[3] > 64 {
             return 0
         }
         let k: u32 = AstArena.nodeKind(ast, expr)
@@ -192,7 +192,7 @@ pub struct SendableScan {
             var nsc = Span<u32>(stack: 4)
             SendableScan.childSc(sc, sCnt: sc[2] as usize, &nsc)
             let e: u32 = SendableScan.scanExpr(src, tokens, ast, extra, syms, keys, kinds, shadows, nsc, expr: AstArena.nodeB(ast, st))
-            if (sc[2] as usize) < 32 {
+            if (sc[2] as usize) < 128 {
                 shadows[sc[2] as usize] = ActorProtoCheck.hashIdent(src, tokens, tok: AstArena.nodeToken(ast, st))
                 sc[2] +%= 1
             }
@@ -225,14 +225,14 @@ pub struct SendableScan {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
         _ keys: Span<u64>, _ kinds: Span<u32>, _ parentShadows: Span<u64>, _ sc: Span<u32>, blk: u32
     ) -> u32 {
-        if blk == 0 || sc[3] > 24 || AstArena.nodeKind(ast, blk) != AstKind.block {
+        if blk == 0 || sc[3] > 64 || AstArena.nodeKind(ast, blk) != AstKind.block {
             return 0
         }
-        var shadows = Span<u64>(stack: 32)
+        var shadows = Span<u64>(stack: 128)
         var lsc = Span<u32>(stack: 4)
         lsc[0] = sc[0]
         lsc[1] = sc[1]
-        lsc[2] = sc[2] < 32 ? sc[2] : 32
+        lsc[2] = sc[2] < 128 ? sc[2] : 128
         lsc[3] = sc[3]
         for i in 0..(lsc[2] as usize) {
             shadows[i] = parentShadows[i]
@@ -250,7 +250,7 @@ pub struct SendableScan {
 
     private static fun lineEndOffset(_ src: Span<u8>, from off0: usize) -> usize {
         var p: usize = off0
-        while p < src.count && src[p] != '\n' limit 256 {
+        while p < src.count && src[p] != '\n' limit 1024 {
             p +%= 1
         }
         p
@@ -283,7 +283,7 @@ pub struct SendableScan {
     private static fun flushPendingShadow(_ tokens: Span<u64>, i: usize, shadows: inout Span<u64>, cs: inout Span<u32>, pend: inout Span<u64>) {
         let k: u8 = tokenKind(tokens[i])
         if pend[0] != 0 && (tokenOffset(tokens[i]) > (pend[1] as usize) || k == 34 || k == 40) {
-            if cs[0] < 24 {
+            if cs[0] < 128 {
                 shadows[cs[0] as usize] = pend[0]
                 cs[0] +%= 1
             }
@@ -308,7 +308,7 @@ pub struct SendableScan {
         let bH: u64 = ActorProtoCheck.hashIdent(src, tokens, tok: (i +% 1) as u32)
         pend[0] = bH
         pend[1] = SendableScan.lineEndOffset(src, from: tokenOffset(tokens[i +% 1])) as u64
-        if i +% 2 < tokens.count && tokenKind(tokens[i +% 2]) == 47 && SendableScan.classifyClosureRhsBad(src, tokens, syms, symCount: symCount, eqPos: i +% 2) && cs[1] < 16 {
+        if i +% 2 < tokens.count && tokenKind(tokens[i +% 2]) == 47 && SendableScan.classifyClosureRhsBad(src, tokens, syms, symCount: symCount, eqPos: i +% 2) && cs[1] < 64 {
             innerBad[cs[1] as usize] = bH
             cs[1] +%= 1
         }
@@ -339,14 +339,14 @@ pub struct SendableScan {
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32,
         _ keys: Span<u64>, _ kinds: Span<u32>, outerCnt: usize, lbTok: u32
     ) -> u32 {
-        var shadows = Span<u64>(stack: 24)
-        var innerBad = Span<u64>(stack: 16)
+        var shadows = Span<u64>(stack: 128)
+        var innerBad = Span<u64>(stack: 64)
         var cs = Span<u32>(stack: 4)
         var pend = Span<u64>(stack: 2)
         cs[3] = 1
         var i: usize = SendableScan.parseClosureParamHeader(src, tokens, i0: (lbTok as usize) +% 1, &shadows, &cs)
         var errs: u32 = 0
-        while i < tokens.count && cs[3] > 0 limit 2048 {
+        while i < tokens.count && cs[3] > 0 limit 8192 {
             SendableScan.flushPendingShadow(tokens, i: i, &shadows, &cs, &pend)
             if SendableScan.stepClosureBrace(tokenKind(tokens[i]), &cs) {
                 i +%= 1

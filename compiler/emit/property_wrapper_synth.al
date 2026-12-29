@@ -94,24 +94,24 @@ pub struct PropertyWrapperSynth {
         SynthCore.pushBytes(b".wrappedValue = newValue }\n    }\n", &out, &pos)
     }
 
-    // `tab[0..32]`=lOffs, `[32..64]`=lLens, `[64..96]`=pOffs, `[96..128]`=pLens, `[128]`=nL, `[129]`=nP.
+    // `tab[0..128]`=lOffs, `[128..256]`=lLens, `[256..384]`=pOffs, `[384..512]`=pLens, `[512]`=nL, `[513]`=nP.
     private static fun recordName(isStruct: bool, fLo: usize, fHi: usize, tab: inout Span<u32>) {
-        let cntIdx: usize = isStruct ? 129 : 128
-        let baseOff: usize = isStruct ? 64 : 0
+        let cntIdx: usize = isStruct ? 513 : 512
+        let baseOff: usize = isStruct ? 256 : 0
         let k = tab[cntIdx] as usize
-        if k < 32 {
+        if k < 128 {
             tab[baseOff +% k] = fLo as u32
-            tab[baseOff +% 32 +% k] = (fHi -% fLo) as u32
+            tab[baseOff +% 128 +% k] = (fHi -% fLo) as u32
             tab[cntIdx] = (k +% 1) as u32
         }
     }
 
     private static fun matchesTable(_ src: Span<u8>, lo: usize, hi: usize, _ tab: Span<u32>, isStruct: bool) -> bool {
-        let cnt = tab[isStruct ? 129 : 128] as usize
-        let baseOff: usize = isStruct ? 64 : 0
+        let cnt = tab[isStruct ? 513 : 512] as usize
+        let baseOff: usize = isStruct ? 256 : 0
         for k in 0..cnt {
             let nLo = tab[baseOff +% k] as usize
-            if SynthCore.sliceEq(src, aLo: lo, aHi: hi, bLo: nLo, bHi: nLo +% (tab[baseOff +% 32 +% k] as usize)) {
+            if SynthCore.sliceEq(src, aLo: lo, aHi: hi, bLo: nLo, bHi: nLo +% (tab[baseOff +% 128 +% k] as usize)) {
                 return true
             }
         }
@@ -290,7 +290,7 @@ pub struct PropertyWrapperSynth {
     private static fun expandSourceLoop(
         _ src: Span<u8>, _ wOffs: Span<u32>, _ wLens: Span<u32>, nW: usize, out: inout Span<u8>, pos: inout Span<usize>
     ) {
-        var tab = Span<u32>(stack: 132)
+        var tab = Span<u32>(stack: 516)
         var wInfo = Span<usize>(stack: 5)
         var lm = Span<usize>(stack: 2)
         var st = Span<u32>(stack: 2)
@@ -304,7 +304,7 @@ pub struct PropertyWrapperSynth {
                 continue
             }
             if st[0] == 0 {
-                tab[128] = 0
+                tab[512] = 0
             }
             lm[0] = le
             lm[1] = nextLine
@@ -327,8 +327,8 @@ pub struct PropertyWrapperSynth {
         if !PropertyWrapperSynth.containsPropertyWrapper(src, off: 0, len: src.count) {
             return 0
         }
-        var wOffs = Span<u32>(stack: 16)
-        var wLens = Span<u32>(stack: 16)
+        var wOffs = Span<u32>(stack: 64)
+        var wLens = Span<u32>(stack: 64)
         let nW: usize = PropertyWrapperSynth.collectWrappers(src, &wOffs, &wLens)
         if nW == 0 {
             return 0

@@ -32,7 +32,7 @@ pub struct InvariantScan {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         node: u32, depth: u32, _ fHashes: Span<u32>, fCnt: usize, refFlags: inout Span<u32>
     ) {
-        if node == 0 || depth > 16 {
+        if node == 0 || depth > 48 {
             return
         }
         let k: u32 = AstArena.nodeKind(ast, node)
@@ -54,7 +54,7 @@ pub struct InvariantScan {
         node: u32, k: u32, depth: u32, _ fHashes: Span<u32>, fCnt: usize, refFlags: inout Span<u32>
     ) {
         let _unused: u32 = k
-        var kids = Span<u32>(stack: 16)
+        var kids = Span<u32>(stack: 64)
         let n: usize = AstExprWalk.directChildren(ast, extra, node: node, includeCallee: false, &kids)
         for i in 0..n {
             InvariantScan.scanFields(src, tokens, ast, extra, node: kids[i], depth: depth, fHashes, fCnt: fCnt, &refFlags)
@@ -97,7 +97,7 @@ pub struct InvariantScan {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         node: u32, depth: u32, _ mutatedFields: Span<u32>
     ) -> bool {
-        if (mutatedFields.count >= 2 && mutatedFields[1] != 0) || node == 0 || depth > 14 {
+        if (mutatedFields.count >= 2 && mutatedFields[1] != 0) || node == 0 || depth > 48 {
             return true
         }
         let k: u32 = AstArena.nodeKind(ast, node)
@@ -201,7 +201,7 @@ pub struct InvariantScan {
     pub static fun havocSubBlock(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, depth: u32, env: inout Span<u64>, mutatedFields: inout Span<u32>
     ) -> bool {
-        if node == 0 || depth > 12 {
+        if node == 0 || depth > 48 {
             return false
         }
         let k: u32 = AstArena.nodeKind(ast, node)
@@ -225,7 +225,7 @@ pub struct InvariantScan {
 
     /// Returns `true` iff `node` contains an early `return` or `throw`.
     pub static fun hasEarlyExit(_ ast: Span<u32>, _ extra: Span<u32>, node: u32, depth: u32) -> bool {
-        if node == 0 || depth > 10 {
+        if node == 0 || depth > 48 {
             return false
         }
         let k: u32 = AstArena.nodeKind(ast, node)
@@ -457,7 +457,7 @@ pub struct InvariantScan {
     ) -> bool {
         var m = false
         var d: usize = deferCnt
-        while d > 0 limit 16 {
+        while d > 0 limit 128 {
             d -%= 1
             let body: u32 = AstArena.nodeA(ast, defers[d])
             if AstArena.nodeKind(ast, body) == AstKind.block {

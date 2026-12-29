@@ -369,7 +369,7 @@ pub struct OwnershipEnv {
     private static fun writeStr(_ text: Str, count: usize) { let _w: i64 = write(2, text, count) }
 
     private static fun writeU32(_ value: u32) {
-        var digits = Span<u8>(stack: 12)
+        var digits = Span<u8>(stack: 24)
         var v: u32 = value
         var n: usize = 0
         while n < 10 limit 10 {
@@ -456,7 +456,7 @@ pub struct OwnershipEnv {
 
     pub static fun placeRoot(_ ast: Span<u32>, _ node: u32) -> u32 {
         var cur: u32 = node
-        while cur != 0 limit 16 {
+        while cur != 0 limit 128 {
             let k: u32 = AstArena.nodeKind(ast, cur)
             if k == AstKind.ident { return cur }
             if k != AstKind.member && k != AstKind.index && !(k == AstKind.unary && AstArena.nodeAux(ast, cur) == 54) { return 0 }

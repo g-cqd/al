@@ -31,7 +31,7 @@ pub struct CodableSynth {
         if len < 10 || off > src.count || len > src.count -% off { return false }
         let end: usize = off +% len
         var i: usize = off
-        while i +% 8 < end limit 262_144 {
+        while i +% 8 < end limit 1_048_576 {
             if src[i] == '/' && src[i +% 1] == '/' {
                 i = SynthCore.findByte(src, from: i, hi: end, ch: '\n') +% 1
                 continue
@@ -52,7 +52,7 @@ pub struct CodableSynth {
 
     private static fun hasUseLine(_ src: Span<u8>, _ modPath: Span<u8>) -> bool {
         var lineStart: usize = 0
-        while lineStart < src.count limit 2048 {
+        while lineStart < src.count limit 8192 {
             let le: usize = SynthCore.findByte(src, from: lineStart, hi: src.count, ch: '\n')
             let p: usize = SynthCore.skipHorizWs(src, pos0: lineStart, hi: le)
             if SynthCore.matchAt(src, at: p, hi: le, b"use ") {
@@ -191,12 +191,12 @@ pub struct CodableSynth {
     ) -> bool {
         let first: u32 = CodableSynth.findStructByTok(src, tokens, ast, extra, moduleRoot: moduleRoot, typeTok: typeTok)
         if first == 0 { return false }
-        var work = Span<u32>(stack: 16)
+        var work = Span<u32>(stack: 64)
         var tailBox = Span<usize>(stack: 1)
         work[0] = first
         tailBox[0] = 1
         var head: usize = 0
-        for _ in 0..16 {
+        for _ in 0..64 {
             if head >= tailBox[0] { return false }
             let cur: u32 = work[head]
             head +%= 1
@@ -240,7 +240,7 @@ pub struct CodableSynth {
             if mOff +% i >= extra.count { break }
             let m: u32 = extra[mOff +% i]
             if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration { continue }
-            guard n < 63 && n < fieldNodes.count else { return false }
+            guard n < 255 && n < fieldNodes.count else { return false }
             let fAux: u32 = AstArena.nodeAux(ast, m)
             let ft: u32 = AstArena.nodeA(ast, m)
             let fk: u32 = CodableSynth.fieldTypeKind(src, tokens, ast, typeNode: ft)
@@ -398,7 +398,7 @@ pub struct CodableSynth {
         for i in 0..fCount {
             let fk: u32 = fKinds[i]
             if (fk & 0x100) != 0 { hasOpt = 1 }
-            else {
+            else if i < 64 {
                 reqMask |= (1 as u64) << (i as u64)
                 if (fk & 0xFF) != 16 { flatReqMask |= (1 as u64) << (i as u64) }
             }
@@ -419,9 +419,9 @@ pub struct CodableSynth {
         let dOff = AstArena.nodeA(ast, moduleRoot) as usize
         let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         let fmtMask: u32 = CodableSynth.detectFormats(src)
-        var fNodes = Span<u32>(stack: 64)
-        var fTags = Span<u32>(stack: 64)
-        var fKinds = Span<u32>(stack: 64)
+        var fNodes = Span<u32>(stack: 256)
+        var fTags = Span<u32>(stack: 256)
+        var fKinds = Span<u32>(stack: 256)
         var fCnt = Span<usize>(stack: 1)
         var meta = Span<u64>(stack: 9)
         meta[0] = moduleRoot as u64

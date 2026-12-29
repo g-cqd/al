@@ -43,13 +43,13 @@ pub struct MacroExpand {
 
     private static fun skipWs(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        while i < hi && (src[i] == ' ' || src[i] == '\t') limit 256 { i +%= 1 }
+        while i < hi && (src[i] == ' ' || src[i] == '\t') limit 2048 { i +%= 1 }
         i
     }
 
     private static fun scanIdentEnd(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        while i < hi && MacroExpand.isIdentByte(src[i]) limit 128 { i +%= 1 }
+        while i < hi && MacroExpand.isIdentByte(src[i]) limit 1024 { i +%= 1 }
         i
     }
 
@@ -58,7 +58,7 @@ pub struct MacroExpand {
     ) -> usize {
         var i: usize = pos0
         var n: usize = 0
-        while i < hi && src[i] != ')' limit 64 {
+        while i < hi && src[i] != ')' limit 512 {
             i = MacroExpand.skipWs(src, pos0: i, hi: hi)
             let ps: usize = i
             i = MacroExpand.scanIdentEnd(src, pos0: i, hi: hi)
@@ -136,7 +136,7 @@ pub struct MacroExpand {
         var depth: u32 = 1
         var n: usize = 0
         var curStart: usize = i
-        while i < src.count && depth > 0 limit 2048 {
+        while i < src.count && depth > 0 limit 16_384 {
             let b: u8 = src[i]
             if b == '(' { depth +%= 1 }
             else if b == ')' {
@@ -172,20 +172,20 @@ pub struct MacroExpand {
     }
 
     private static fun pushU32Dec(val: u32, out: inout Span<u8>, pos: inout Span<usize>) {
-        var tmp = Span<u8>(stack: 12)
+        var tmp = Span<u8>(stack: 24)
         var n: usize = 0
         var v: u32 = val
         if v == 0 { tmp[0] = '0'
             n = 1 }
         else {
-            while v > 0 && n < 12 limit 12 {
+            while v > 0 && n < 24 limit 24 {
                 tmp[n] = '0' +% ((v % 10) as u8)
                 v = v / 10
                 n +%= 1
             }
         }
         var k: usize = n
-        while k > 0 limit 12 {
+        while k > 0 limit 24 {
             k -%= 1
             MacroExpand.pushByte(tmp[k], &out, &pos)
         }
@@ -193,7 +193,7 @@ pub struct MacroExpand {
 
     private static fun skipStringLit(_ src: Span<u8>, from i0: usize, hi: usize, q: u8) -> usize {
         var i: usize = i0 +% 1
-        while i < hi limit 2048 {
+        while i < hi limit 16_384 {
             if src[i] == '\\' && i +% 1 < hi { i +%= 2 }
             else if src[i] == q { return i +% 1 }
             else { i +%= 1 }
@@ -214,7 +214,7 @@ pub struct MacroExpand {
         var n: usize = 0
         var i: usize = bodyOff
         let hi: usize = bodyOff +% bodyLen
-        while i < hi && n < lOffs.count limit 2048 {
+        while i < hi && n < lOffs.count limit 16_384 {
             let b: u8 = src[i]
             if b == '"' || b == '\'' { i = MacroExpand.skipStringLit(src, from: i, hi: hi, q: b) }
             else if MacroExpand.isIdentByte(b) {
@@ -257,11 +257,11 @@ pub struct MacroExpand {
     private static fun trimOuterBlockBounds(_ src: Span<u8>, bodyOff: usize, bodyLen: usize, outSpan: inout Span<usize>) {
         var lo: usize = MacroExpand.skipWs(src, pos0: bodyOff, hi: bodyOff +% bodyLen)
         var hi: usize = bodyOff +% bodyLen
-        while hi > lo && (src[hi -% 1] == ' ' || src[hi -% 1] == '\t' || src[hi -% 1] == '\r') limit 64 { hi -%= 1 }
+        while hi > lo && (src[hi -% 1] == ' ' || src[hi -% 1] == '\t' || src[hi -% 1] == '\r') limit 512 { hi -%= 1 }
         if hi >= lo +% 2 && src[lo] == '{' && src[hi -% 1] == '}' {
             lo = MacroExpand.skipWs(src, pos0: lo +% 1, hi: hi -% 1)
             hi -%= 1
-            while hi > lo && (src[hi -% 1] == ' ' || src[hi -% 1] == '\t') limit 64 { hi -%= 1 }
+            while hi > lo && (src[hi -% 1] == ' ' || src[hi -% 1] == '\t') limit 512 { hi -%= 1 }
         }
         outSpan[0] = lo
         outSpan[1] = hi
@@ -273,19 +273,19 @@ pub struct MacroExpand {
         out: inout Span<u8>, pos: inout Span<usize>
     ) {
         // rng: [0]=s, [1]=slen, [2]=bodyLo, [3]=pCnt, [4]=lCnt, [5]=callId, [6]=isLhs
-        // pTbl/lTbl/aTbl: first half offsets (0..N), second half lengths (N..2N)
+        // pTbl/aTbl: 0..32 offsets, 32..64 lengths; lTbl: 0..64 offsets, 64..128 lengths
         let s: usize = rng[0]
         let slen: usize = rng[1]
         let isMem: bool = MacroExpand.isMemberAccessAt(src, bodyOff: rng[2], s: s)
-        let lIdx: usize = isMem ? 0xFFFF_FFFF : MacroExpand.findParamIdx(src, s: s, slen: slen, pCnt: rng[4], lTbl[0..16], lTbl[16..32])
+        let lIdx: usize = isMem ? 0xFFFF_FFFF : MacroExpand.findParamIdx(src, s: s, slen: slen, pCnt: rng[4], lTbl[0..64], lTbl[64..128])
         if lIdx != 0xFFFF_FFFF {
             MacroExpand.emitMangledLocal(src, lo: s, len: slen, callId: rng[5] as u32, &out, &pos)
             return
         }
-        let pIdx: usize = !isMem ? MacroExpand.findParamIdx(src, s: s, slen: slen, pCnt: rng[3], pTbl[0..8], pTbl[8..16]) : 0xFFFF_FFFF
+        let pIdx: usize = !isMem ? MacroExpand.findParamIdx(src, s: s, slen: slen, pCnt: rng[3], pTbl[0..32], pTbl[32..64]) : 0xFFFF_FFFF
         if pIdx != 0xFFFF_FFFF {
             if rng[6] == 0 { MacroExpand.pushByte('(', &out, &pos) }
-            MacroExpand.pushSlice(src, lo: aTbl[pIdx] as usize, len: aTbl[8 +% pIdx] as usize, &out, &pos)
+            MacroExpand.pushSlice(src, lo: aTbl[pIdx] as usize, len: aTbl[32 +% pIdx] as usize, &out, &pos)
             if rng[6] == 0 { MacroExpand.pushByte(')', &out, &pos) }
             return
         }
@@ -298,12 +298,12 @@ pub struct MacroExpand {
         out: inout Span<u8>, pos: inout Span<usize>
     ) {
         // bDesc: [0]=bodyOff, [1]=bodyLen, [2]=pCnt, [3]=callId
-        var lOffs = Span<u32>(stack: 16)
-        var lLens = Span<u32>(stack: 16)
+        var lOffs = Span<u32>(stack: 64)
+        var lLens = Span<u32>(stack: 64)
         let lCnt: usize = MacroExpand.collectBodyLocals(src, bodyOff: bDesc[0], bodyLen: bDesc[1], &lOffs, &lLens)
-        var lTbl = Span<u32>(stack: 32)
+        var lTbl = Span<u32>(stack: 128)
         for k in 0..lCnt { lTbl[k] = lOffs[k]
-            lTbl[16 +% k] = lLens[k] }
+            lTbl[64 +% k] = lLens[k] }
         let wrapParens: bool = lCnt == 0
         var bnd = Span<usize>(stack: 2)
         if wrapParens {
@@ -320,7 +320,7 @@ pub struct MacroExpand {
         rng[5] = bDesc[3]
         var i: usize = bnd[0]
         let hi: usize = bnd[1]
-        while i < hi limit 2048 {
+        while i < hi limit 16_384 {
             let b: u8 = src[i]
             if b == '"' || b == '\'' {
                 let se: usize = MacroExpand.skipStringLit(src, from: i, hi: hi, q: b)
@@ -359,17 +359,17 @@ pub struct MacroExpand {
         var mCnt: usize = 0
         var i: usize = 0
         var oneD = Span<u32>(stack: 5)
-        var onePo = Span<u32>(stack: 8)
-        var onePl = Span<u32>(stack: 8)
+        var onePo = Span<u32>(stack: 32)
+        var onePl = Span<u32>(stack: 32)
         while i < src.count limit 65_536 {
             let ls: usize = i
-            while i < src.count && src[i] != '\n' limit 4096 { i +%= 1 }
+            while i < src.count && src[i] != '\n' limit 16_384 { i +%= 1 }
             let le: usize = i
-            if mCnt < 16 && MacroExpand.parseMacroLine(src, lineStart: ls, lineEnd: le, &oneD, &onePo, &onePl) {
+            if mCnt < 128 && MacroExpand.parseMacroLine(src, lineStart: ls, lineEnd: le, &oneD, &onePo, &onePl) {
                 for k in 0..5 { mDescs[mCnt *% 5 +% k] = oneD[k] }
-                for p in 0..8 {
-                    pOffs[mCnt *% 8 +% p] = onePo[p]
-                    pLens[mCnt *% 8 +% p] = onePl[p]
+                for p in 0..32 {
+                    pOffs[mCnt *% 32 +% p] = onePo[p]
+                    pLens[mCnt *% 32 +% p] = onePl[p]
                 }
                 declStarts[mCnt] = ls as u32
                 declEnds[mCnt] = le as u32
@@ -397,26 +397,26 @@ pub struct MacroExpand {
     ) -> usize {
         let mIdx: usize = (endIdent < src.count && src[endIdent] == '(') ? MacroExpand.findMacroMatch(src, s: s, slen: endIdent -% s, mCnt: mCnt, mDescs) : 0xFFFF_FFFF
         if mIdx != 0xFFFF_FFFF {
-            var aOffs = Span<u32>(stack: 8)
-            var aLens = Span<u32>(stack: 8)
+            var aOffs = Span<u32>(stack: 32)
+            var aLens = Span<u32>(stack: 32)
             var aMeta = Span<u32>(stack: 2)
             let afterCall: usize = MacroExpand.parseCallArgs(src, lpPos: endIdent, &aOffs, &aLens, &aMeta)
             let base: usize = mIdx *% 5
             if afterCall > endIdent && aMeta[0] == mDescs[base +% 2] {
                 callSeq[0] +%= 1
-                let pBase: usize = mIdx *% 8
+                let pBase: usize = mIdx *% 32
                 var bDesc = Span<usize>(stack: 4)
                 bDesc[0] = mDescs[base +% 3] as usize
                 bDesc[1] = mDescs[base +% 4] as usize
                 bDesc[2] = mDescs[base +% 2] as usize
                 bDesc[3] = callSeq[0] as usize
-                var pTbl = Span<u32>(stack: 16)
-                var aTbl = Span<u32>(stack: 16)
-                for k in 0..8 {
+                var pTbl = Span<u32>(stack: 64)
+                var aTbl = Span<u32>(stack: 64)
+                for k in 0..32 {
                     pTbl[k] = pOffs[pBase +% k]
-                    pTbl[8 +% k] = pLens[pBase +% k]
+                    pTbl[32 +% k] = pLens[pBase +% k]
                     aTbl[k] = aOffs[k]
-                    aTbl[8 +% k] = aLens[k]
+                    aTbl[32 +% k] = aLens[k]
                 }
                 MacroExpand.substituteBody(src, bDesc, pTbl, aTbl, &out, &pos)
                 return afterCall
@@ -436,7 +436,7 @@ pub struct MacroExpand {
         callSeq[0] = 0
         var i: usize = 0
         var skipEnd = Span<usize>(stack: 1)
-        while i < src.count limit 262_144 {
+        while i < src.count limit 1_048_576 {
             if MacroExpand.isInsideMacroDecl(pos: i, mCnt: mCnt, dStarts, dEnds, &skipEnd) {
                 i = skipEnd[0]
             } else if src[i] == '#' && i +% 1 < src.count && MacroExpand.isIdentByte(src[i +% 1]) {
@@ -444,7 +444,6 @@ pub struct MacroExpand {
                 let e: usize = MacroExpand.scanIdentEnd(src, pos0: s, hi: src.count)
                 let nextI: usize = MacroExpand.expandIdentOrCall(src, s: s, endIdent: e, mCnt: mCnt, mDescs, pOffs, pLens, &callSeq, &out, &pos)
                 if nextI == e {
-                    // Not a matching declarative macro — preserve leading `#` before identifier.
                     pos[0] -%= (e -% s)
                     MacroExpand.pushSlice(src, lo: i, len: e -% i, &out, &pos)
                 }
@@ -457,18 +456,19 @@ pub struct MacroExpand {
         pos[0]
     }
 
-    /// Expands all declarative `macro name(p...) = expr` definitions inside `src`.
-    /// Returns the expanded byte count (`0` when no declarative macros were found).
+    /// Expands all declarative `macro name(p...) = expr` definitions inside `src` (up to `128` macros, `32` params, `64` locals).
     pub static fun expandSource(_ src: Span<u8>, out: inout Span<u8>) -> usize {
         if !MacroExpand.containsMacroDecl(src, off: 0, len: src.count) { return 0 }
-        var mDescs = Span<u32>(stack: 80)
-        var pOffs = Span<u32>(stack: 128)
-        var pLens = Span<u32>(stack: 128)
-        var dStarts = Span<u32>(stack: 16)
-        var dEnds = Span<u32>(stack: 16)
+        var mDescs = Span<u32>.allocate(count: 640)
+        var pOffs = Span<u32>.allocate(count: 4096)
+        var pLens = Span<u32>.allocate(count: 4096)
+        defer { mDescs.deallocate() }
+        defer { pOffs.deallocate() }
+        defer { pLens.deallocate() }
+        var dStarts = Span<u32>(stack: 128)
+        var dEnds = Span<u32>(stack: 128)
         let mCnt: usize = MacroExpand.collectMacros(src, &mDescs, &pOffs, &pLens, &dStarts, &dEnds)
-        if mCnt == 0 { return 0 }
-        MacroExpand.expandOnePass(src, mCnt: mCnt, mDescs, pOffs, pLens, dStarts, dEnds, &out)
+        mCnt == 0 ? 0 : MacroExpand.expandOnePass(src, mCnt: mCnt, mDescs, pOffs, pLens, dStarts, dEnds, &out)
     }
 }
 
