@@ -5,6 +5,9 @@ proven mod al.std.collections.ring
 
 use al.std.core.literals
 use al.std.core.ops
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Power-of-2 circular buffer index math with machine-checked bounds & wrap invariants.
 pub struct RingMath: Sendable {
@@ -60,7 +63,7 @@ pub struct RingMath: Sendable {
 }
 
 /// Zero-allocation byte ring-buffer state (`head`, `tail`, `capacity` = power of 2) operating over a caller `Span<u8>`.
-pub struct ByteRing {
+pub struct ByteRing: TextOutputStreamable, Sendable {
     /// Monotonic read cursor (index in buffer is `head & (capacity - 1)`).
     pub var head: usize
     /// Monotonic write cursor (`tail -% head` equals buffered byte count).
@@ -107,6 +110,28 @@ pub struct ByteRing {
 
     /// Free byte slots remaining before the ring is full.
     pub var available: usize { self.capacity -% (self.tail -% self.head) }
+
+    /// Remaining writable byte capacity before the ring is full (`capacity - count`).
+    pub var remainingCapacity: usize { self.capacity -% (self.tail -% self.head) }
+
+    /// `TextOutputStreamable`: streams `"ByteRing(used=<n>, capacity=<c>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"ByteRing(used=")
+            && TextStreamFmt.writeU64(to: &out, (self.tail -% self.head) as u64)
+            && TextStreamFmt.writeText(to: &out, b", capacity=")
+            && TextStreamFmt.writeU64(to: &out, self.capacity as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Streams a compact summary `"ByteRing(used=<n>, capacity=<c>)"` into any `TextOutputStream`.
+    pub fun writeSummary(to out: inout some TextOutputStream) -> bool { self.write(to: &out) }
+
+    /// Formats `"ByteRing(used=<n>, capacity=<c>)"` into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 32)
+        _ = self.write(to: &s)
+        s
+    }
 
     /// Appends up to `source.count` bytes from `source` into `buffer[0..capacity)`. Returns number of bytes written.
     ///

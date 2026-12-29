@@ -9,6 +9,64 @@
 proven mod al.std.testing.property
 
 use al.std.math.random
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Outcome & exact hexadecimal reproduction-seed summary for a property-based test (`TextOutputStreamable`, `0`-alloc).
+pub struct PropertyResult: Equatable, TextOutputStreamable, Sendable {
+    /// `true` iff all `casesRun` trials satisfied the property.
+    pub let passed: bool
+    /// Total trials executed before completion or first failure.
+    pub let casesRun: u32
+    /// 0-based failing trial index (`0` when `passed == true`).
+    pub let failingCase: u32
+    /// Exact 64-bit PRNG seed for deterministic replay (`--seed 0x...`).
+    pub let seed: u64
+    /// Number of shrink steps performed to minimize the counterexample (`0` when `passed == true`).
+    pub let shrinkSteps: u32
+
+    /// Constructs a passing `PropertyResult` after `cases` successful trials.
+    pub static fun pass(cases: u32, seed: u64) -> PropertyResult
+    spec { effects no_alloc, no_recursion } {
+        PropertyResult(passed: true, casesRun: cases, failingCase: 0, seed: seed, shrinkSteps: 0)
+    }
+
+    /// Constructs a failing `PropertyResult` at trial `atCase` with reproduction `seed` and `shrinkSteps`.
+    pub static fun fail(atCase: u32, seed: u64, shrinkSteps: u32 = 0) -> PropertyResult
+    spec { effects no_alloc, no_recursion } {
+        PropertyResult(passed: false, casesRun: atCase +% 1, failingCase: atCase, seed: seed, shrinkSteps: shrinkSteps)
+    }
+
+    /// `TextOutputStreamable`: streams `"PASS (<N> cases)"` or `"FAIL at case #<k> (seed=0x<hex>, shrunk=<s>)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if self.passed {
+            var cb = Span<u8>(stack: 16)
+            let cn: usize = TextFormatBuf.formatU64(self.casesRun as u64, into: &cb)
+            return out.write(text: b"PASS (") && out.write(text: cb[0..cn]) && out.write(text: b" cases)")
+        }
+        var fb = Span<u8>(stack: 16)
+        var sb = Span<u8>(stack: 16)
+        var shb = Span<u8>(stack: 16)
+        let fnLen: usize = TextFormatBuf.formatU64(self.failingCase as u64, into: &fb)
+        let snLen: usize = TextFormatBuf.formatHex(self.seed, into: &sb)
+        let shLen: usize = TextFormatBuf.formatU64(self.shrinkSteps as u64, into: &shb)
+        out.write(text: b"FAIL at case #")
+            && out.write(text: fb[0..fnLen])
+            && out.write(text: b" (seed=0x")
+            && out.write(text: sb[0..snLen])
+            && out.write(text: b", shrunk=")
+            && out.write(text: shb[0..shLen])
+            && out.write(text: b")")
+    }
+
+    /// Formats this property result into an owned `String` (inline SSO for short pass summaries).
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
+}
 
 /// Protocol seam for randomness ([[SplitMix64]] for seeded property testing,
 /// [[FixedRandom]] for deterministic boundary-case test doubles).

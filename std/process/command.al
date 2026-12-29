@@ -22,6 +22,8 @@ use al.std.process.process
 use al.std.process.types
 use al.std.text.string
 use al.std.text.substring
+use al.std.text.terminal_sanitize
+use al.std.text.text_stream
 
 /// Linear RAII zero-shell builder for spawning a single subprocess via `posix_spawn(2)`.
 pub linear struct Command {
@@ -321,6 +323,68 @@ pub linear struct Command {
             hasStdin: self.hasStdin,
             limits: self.limits
         )
+    }
+
+    private static fun isDisplayMeta(_ b: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        switch b {
+            case ' ', '\t', '"', '\'', '\\', '$', '`', '|', '&', ';', '<', '>', '(', ')', '*', '?' { true }
+            default { false }
+        }
+    }
+
+    private static fun needsDisplayQuote(_ s: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if s.count == 0 { return true }
+        for i in 0..s.count { if Command.isDisplayMeta(s[i]) { return true } }
+        false
+    }
+
+    private static fun writeQuotedDisplay(to stream: inout some TextOutputStream, _ clean: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if !TextStreamFmt.writeByte(to: &stream, '"') { return false }
+        for i in 0..clean.count {
+            let b: u8 = clean[i]
+            if b == '"' || b == '\\' {
+                if !TextStreamFmt.writeByte(to: &stream, '\\') { return false }
+            }
+            if !TextStreamFmt.writeByte(to: &stream, b) { return false }
+        }
+        TextStreamFmt.writeByte(to: &stream, '"')
+    }
+
+    private static fun writeDisplayToken(to stream: inout some TextOutputStream, _ bytes: Span<u8>, at off: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var end: usize = off
+        while end < bytes.count && bytes[end] != 0 limit 4096 { end +%= 1 }
+        var clean = Span<u8>(stack: 512)
+        let n: usize = TerminalSanitizer.writeSafe(&clean, at: 0, bytes[off..end])
+        let slice: Span<u8> = clean[0..n]
+        if !Command.needsDisplayQuote(slice) { return TextStreamFmt.writeText(to: &stream, slice) }
+        Command.writeQuotedDisplay(to: &stream, slice)
+    }
+
+    /// Streams a display-only, terminal-sanitized representation of `executable arg1 arg2 ...` into `stream` (`no_alloc`).
+    /// Strips ANSI/control bytes via `TerminalSanitizer` and double-quotes args containing spaces/quotes/metacharacters.
+    pub fun writeDescription(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let sub: Substring = self.bytes.asSubstring()
+        if sub.count == 0 || sub.address == 0 { return true }
+        let arena: Span<u8> = unsafe { Span(sub.address as *u8, count: sub.count) }
+        if !Command.writeDisplayToken(to: &stream, arena, at: 0) { return false }
+        let n: usize = self.argOffsets.count <= 256 ? self.argOffsets.count : 256
+        for i in 0..n {
+            if !TextStreamFmt.writeByte(to: &stream, ' ') { return false }
+            if !Command.writeDisplayToken(to: &stream, arena, at: self.argOffsets[i]) { return false }
+        }
+        true
+    }
+
+    /// Formats a display-only, terminal-sanitized command description as an owned `String` (`0` leaks).
+    pub fun toDescriptionString() -> String {
+        var s = String(capacity: self.bytes.count +% 16)
+        _ = self.writeDescription(to: &s)
+        s
     }
 }
 

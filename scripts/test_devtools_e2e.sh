@@ -7,7 +7,20 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 AL_BIN="${AL_BIN:-$ROOT/build/al}"
-AL_DEVTOOLS_JOBS="${AL_DEVTOOLS_JOBS:-6}"
+if [[ -z "${AL_DEVTOOLS_JOBS:-}" ]]; then
+    _al_ncpu="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 6)"
+    if [[ "$_al_ncpu" =~ ^[1-9][0-9]*$ ]]; then
+        if [[ "$_al_ncpu" -ge 8 ]]; then
+            AL_DEVTOOLS_JOBS=8
+        elif [[ "$_al_ncpu" -ge 6 ]]; then
+            AL_DEVTOOLS_JOBS=6
+        else
+            AL_DEVTOOLS_JOBS=4
+        fi
+    else
+        AL_DEVTOOLS_JOBS=6
+    fi
+fi
 BASE_TMP="$(mktemp -d /tmp/al-devtools-e2e.XXXXXX)"
 trap 'rm -rf "$BASE_TMP"' EXIT
 
@@ -2795,6 +2808,59 @@ else
 fi
 }
 
+run_test_85() {
+    local TMP="$BASE_TMP/t_85"
+    local RES_FILE="$BASE_TMP/res_85.txt"
+    mkdir -p "$TMP/proj/a/b/c"
+# 85. Wave 87 Permanent Gate (`t1089`): BSOTA-56 `TextOutputStream` SARIF/CalendarDate/Duration
+#     (`t_bsota56_sarif_time_stream` 3/3) & `Decimal64`/`UInt128`/`Int128`/`Point2D`/`Size`/`Rect`
+#     (`t_bsota56_math_text_stream` 3/3), BSOTA-57 `SystemA11yPrefs` & `FocusEngine` modal trap
+#     (`t_bsota57_focus_sysprefs_ergonomics` 2/2), live 4-level-deep ancestor `al.toml` `[link] libs = ["m"]`
+#     discovery (`proj/a/b/c/main.al`, 1/1), and per-file `al doc --verify` on all 6 cross-platform Wave 87
+#     modules (`sarif`, `date`, `clock`, `decimal`, `geometry`, `focus_engine`)!
+cat > "$TMP/proj/al.toml" <<'EOF'
+[package]
+name = "deep_proj"
+version = "0.1.0"
+
+[link]
+libs = ["m"]
+EOF
+cat > "$TMP/proj/a/b/c/main.al" <<'EOF'
+mod deep_main
+extern "C" {
+    fun cos(_ x: f64) -> f64
+}
+test "4-level ancestor al.toml [link] links libm" {
+    let v: f64 = unsafe { cos(0.0) }
+    expect(v > 0.99 && v < 1.01)
+}
+EOF
+local o_st="" o_mt="" o_fs="" o_dp="" o_dv="" f_doc="" docs_ok=1
+if o_st="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_sarif_time_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_st" \
+    && o_mt="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_math_text_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_mt" \
+    && o_fs="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_focus_sysprefs_ergonomics.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_fs" \
+    && o_dp="$(cd "$TMP" && "$AL_BIN" test --auto "$TMP/proj/a/b/c/main.al" 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_dp"; then
+    for f_doc in std/diagnostics/sarif.al std/time/date.al std/time/clock.al std/math/decimal.al std/math/geometry.al std/ui/a11y/focus_engine.al; do
+        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
+            docs_ok=0
+            break
+        fi
+    done
+    if [[ "$docs_ok" -eq 1 ]]; then
+        ok "85. Wave 87 gate (SARIF/Date/Duration 3/3, Decimal/Int128/Geometry 3/3, Focus/SysPrefs 2/2, 4-level ancestor al.toml [link] 1/1, 6/6 doc --verify) passes"
+    else
+        fail "85. Wave 87 gate failed on doc --verify $f_doc: $o_dv"
+    fi
+else
+    fail "85. Wave 87 gate failed: st=$o_st mt=$o_mt fs=$o_fs dp=$o_dp"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2879,7 +2945,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2923,7 +2989,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 84); do
+for tid in $(seq 1 85); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2941,4 +3007,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 84 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 85 ]]

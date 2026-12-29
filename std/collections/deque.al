@@ -17,6 +17,8 @@ use al.std.collections.iter
 use al.std.collections.ring
 use al.std.collections.sequence
 use al.std.core.ops
+use al.std.core.protocols
+use al.std.text.text_stream
 
 /// Linear heap-backed power-of-2 ring-buffer double-ended queue (`Deque<T>`) conforming to
 /// `RandomAccessCollection`, `BidirectionalCollection`, `MutableCollection`, and `Releasable`.
@@ -62,8 +64,14 @@ pub linear struct Deque<T>: RandomAccessCollection, MutableCollection, Releasabl
     /// `true` when the deque contains zero elements.
     pub var isEmpty: bool { self.elementCount == 0 }
 
+    /// `true` when the deque has reached its current allocated slot capacity (`count == capacity && capacity > 0`).
+    pub var isFull: bool { self.elementCapacity > 0 && self.elementCount >= self.elementCapacity }
+
     /// Current power-of-2 slot capacity.
     pub var capacity: usize { self.elementCapacity }
+
+    /// Remaining free slots before the next power-of-2 geometric growth.
+    pub var remainingCapacity: usize { self.elementCapacity > self.elementCount ? (self.elementCapacity -% self.elementCount) : 0 }
 
     private fun physicalSlot(_ logicalIndex: usize) -> usize {
         (self.headIndex +% logicalIndex) & (self.elementCapacity -% 1)
@@ -176,6 +184,21 @@ pub linear struct Deque<T>: RandomAccessCollection, MutableCollection, Releasabl
         }
         let slot: usize = self.physicalSlot(self.elementCount -% 1)
         unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: slot as u64) }
+    }
+
+    /// Peeks the front element as `T?` (`nil` when empty).
+    pub fun peekFirst() -> T? { self.first() }
+
+    /// Peeks the back element as `T?` (`nil` when empty).
+    pub fun peekLast() -> T? { self.last() }
+
+    /// Streams a compact summary `"Deque(count=<n>, capacity=<c>)"` into any `TextOutputStream` (`0` allocs on `TextSpanSink`).
+    pub fun writeSummary(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"Deque(count=")
+            && TextStreamFmt.writeU64(to: &out, self.elementCount as u64)
+            && TextStreamFmt.writeText(to: &out, b", capacity=")
+            && TextStreamFmt.writeU64(to: &out, self.elementCapacity as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
     }
 
     /// Peeks the front element, or `fallback` if empty.

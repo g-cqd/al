@@ -13,10 +13,12 @@ proven mod al.std.collections.bitset
 
 use al.std.core.ops
 use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Fixed 256-bit (`4 × u64`) zero-allocation value bit set (`proven`, `no_alloc`, `no_recursion`).
-/// Conforms to `SetAlgebra`, `Equatable`, `Hashable`, and `Sendable` (0-call branchless 4-word POD `==` & inline register `Hashable`).
-pub struct BitSet256: SetAlgebra, Equatable, Hashable, Sendable {
+/// Conforms to `SetAlgebra`, `Equatable`, `Hashable`, `TextOutputStreamable`, and `Sendable`.
+pub struct BitSet256: SetAlgebra, Equatable, Hashable, TextOutputStreamable, Sendable {
     type Element = usize
     var w0: u64
     var w1: u64
@@ -32,37 +34,13 @@ pub struct BitSet256: SetAlgebra, Equatable, Hashable, Sendable {
         BitSet256(w0: 0, w1: 0, w2: 0, w3: 0)
     }
 
-    private fun wordAt(_ idx: usize) -> u64
-    spec {
-        effects no_alloc, no_recursion
-        requires idx < 4
-    } {
-        if idx == 0 {
-            return self.w0
-        }
-        if idx == 1 {
-            return self.w1
-        }
+    private fun wordAt(_ idx: usize) -> u64 spec { effects no_alloc, no_recursion; requires idx < 4 } {
+        if idx == 0 { return self.w0 }
+        if idx == 1 { return self.w1 }
         idx == 2 ? self.w2 : self.w3
     }
-
-    private mutating fun setWord(_ idx: usize, _ val: u64)
-    spec {
-        effects no_alloc, no_recursion
-        requires idx < 4
-    } {
-        if idx == 0 {
-            self.w0 = val
-        }
-        else if idx == 1 {
-            self.w1 = val
-        }
-        else if idx == 2 {
-            self.w2 = val
-        }
-        else {
-            self.w3 = val
-        }
+    private mutating fun setWord(_ idx: usize, _ val: u64) spec { effects no_alloc, no_recursion; requires idx < 4 } {
+        if idx == 0 { self.w0 = val } else if idx == 1 { self.w1 = val } else if idx == 2 { self.w2 = val } else { self.w3 = val }
     }
 
     /// Inserts bit `bit` (`0 <= bit < 256`).
@@ -262,6 +240,35 @@ pub struct BitSet256: SetAlgebra, Equatable, Hashable, Sendable {
             return b
         }
         256
+    }
+
+    /// Returns the lowest set bit index (`0..255`), or `nil` when empty.
+    pub fun firstSetBit() -> usize?
+    spec { effects no_alloc, no_recursion } {
+        let b: usize = self.nextSetBit(from: 0)
+        b < 256 ? b : nil
+    }
+
+    /// `TextOutputStreamable`: streams set bit indices as `"{0, 3, 7}"` (`"{}"` when empty; `0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        if !TextStreamFmt.writeByte(to: &out, '{') { return false }
+        var cur: usize = self.nextSetBit(from: 0)
+        var first = true
+        for _step in 0..256 {
+            if cur >= 256 { break }
+            if !first && !TextStreamFmt.writeText(to: &out, b", ") { return false }
+            if !TextStreamFmt.writeU64(to: &out, cur as u64) { return false }
+            first = false
+            cur = self.nextSetBit(from: cur +% 1)
+        }
+        TextStreamFmt.writeByte(to: &out, '}')
+    }
+
+    /// Formats set bit indices as an owned `String` (e.g. `"{0, 3, 7}"`).
+    pub fun toString() -> String {
+        var s = String(capacity: 32)
+        _ = self.write(to: &s)
+        s
     }
 
     /// 100% branchless CT-6 constant-time membership check across all 4 words; returns `1` if `bit` is set, else `0`.

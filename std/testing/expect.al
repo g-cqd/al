@@ -6,6 +6,9 @@
 /// ```
 proven mod al.std.testing.expect
 
+use al.std.text.string
+use al.std.text.text_stream
+
 /// Zero-allocation expectation predicates for floating-point tolerances, spans, and verified integer bounds.
 pub struct Expect: Sendable {
     /// Returns `true` iff `actual` and `expected` are both non-NaN and `|actual - expected| <= tolerance`.
@@ -143,13 +146,65 @@ pub struct Expect: Sendable {
         }
         false
     }
+
+    private static fun writeQuotedBytes(to out: inout some TextOutputStream, _ data: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        guard out.write(text: b"\"") else { return false }
+        var esc = Span<u8>(stack: 4)
+        esc[0] = '\\'
+        esc[1] = 'x'
+        var seg: usize = 0
+        for i in 0..data.count {
+            let b: u8 = data[i]
+            if b < 0x20 || b >= 0x7F || b == '"' || b == '\\' {
+                if i > seg { guard out.write(text: data[seg..i]) else { return false } }
+                let hi: u8 = (b >> 4) & 0x0F
+                let lo: u8 = b & 0x0F
+                esc[2] = hi < 10 ? ('0' +% hi) : ('a' +% (hi -% 10))
+                esc[3] = lo < 10 ? ('0' +% lo) : ('a' +% (lo -% 10))
+                guard out.write(text: esc) else { return false }
+                seg = i +% 1
+            }
+        }
+        if seg < data.count { guard out.write(text: data[seg..data.count]) else { return false } }
+        out.write(text: b"\"")
+    }
+
+    /// Streams `"expected <expected>, got <actual>"` for `i64` into any `TextOutputStream` (`0`-alloc on `TextSpanSink`, works on `String`).
+    pub static fun writeExpectedActualI64(to out: inout some TextOutputStream, expected: i64, got actual: i64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var eb = Span<u8>(stack: 24)
+        var ab = Span<u8>(stack: 24)
+        let en: usize = TextFormatBuf.formatI64(expected, into: &eb)
+        let an: usize = TextFormatBuf.formatI64(actual, into: &ab)
+        out.write(text: b"expected ") && out.write(text: eb[0..en]) && out.write(text: b", got ") && out.write(text: ab[0..an])
+    }
+
+    /// Streams `"expected <expected>, got <actual>"` for `u64` into any `TextOutputStream` (`0`-alloc on `TextSpanSink`, works on `String`).
+    pub static fun writeExpectedActualU64(to out: inout some TextOutputStream, expected: u64, got actual: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var eb = Span<u8>(stack: 24)
+        var ab = Span<u8>(stack: 24)
+        let en: usize = TextFormatBuf.formatU64(expected, into: &eb)
+        let an: usize = TextFormatBuf.formatU64(actual, into: &ab)
+        out.write(text: b"expected ") && out.write(text: eb[0..en]) && out.write(text: b", got ") && out.write(text: ab[0..an])
+    }
+
+    /// Streams `"expected \"<expected>\", got \"<actual>\""` into any `TextOutputStream` (hex-escaping control/quote bytes).
+    pub static fun writeExpectedActualBytes(to out: inout some TextOutputStream, expected: Span<u8>, got actual: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        out.write(text: b"expected ")
+            && Expect.writeQuotedBytes(to: &out, expected)
+            && out.write(text: b", got ")
+            && Expect.writeQuotedBytes(to: &out, actual)
+    }
 }
 
 /// Deterministic event confirmation counter inspired by Swift Testing's `Confirmation`.
 ///
 /// Tracks how many times an expected callback or event fired during a test and verifies exact or
 /// lower-bound satisfaction without sleeps or heap allocations.
-pub struct Confirmation {
+pub struct Confirmation: TextOutputStreamable {
     /// Expected number of event confirmations required for satisfaction.
     pub let expectedCount: u64
     /// Actual number of confirmations recorded so far.
@@ -204,6 +259,23 @@ pub struct Confirmation {
         ensures (self.actualCount < self.expectedCount) ==> (result == self.expectedCount - self.actualCount)
     } {
         self.actualCount >= self.expectedCount ? 0 : (self.expectedCount - self.actualCount)
+    }
+
+    /// `TextOutputStreamable`: formats `"Confirmation(<actual>/<expected>)"` straight into `out` (`0` heap allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var ab = Span<u8>(stack: 24)
+        var eb = Span<u8>(stack: 24)
+        let an: usize = TextFormatBuf.formatU64(self.actualCount, into: &ab)
+        let en: usize = TextFormatBuf.formatU64(self.expectedCount, into: &eb)
+        out.write(text: b"Confirmation(") && out.write(text: ab[0..an]) && out.write(text: b"/") && out.write(text: eb[0..en]) && out.write(text: b")")
+    }
+
+    /// Formats `"Confirmation(<actual>/<expected>)"` into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 32)
+        _ = self.write(to: &s)
+        s
     }
 }
 

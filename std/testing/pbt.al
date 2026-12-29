@@ -17,6 +17,8 @@
 proven mod al.std.testing.pbt
 
 use al.std.testing.property
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Edge-biased deterministic property-test input generators backed by [[SplitMix64]].
 pub struct PbtGen: Sendable {
@@ -203,10 +205,66 @@ pub struct PbtReplay: Sendable {
         }
         rng
     }
+
+    /// Unpacks a 64-bit replay token into a `TextOutputStreamable` failing `PropertyResult`.
+    pub static fun toResult(_ token: u64) -> PropertyResult
+    spec { effects no_alloc, no_recursion } {
+        PropertyResult.fail(
+            atCase: PbtReplay.trialOf(token) as u32,
+            seed: PbtReplay.seedOf(token) as u64,
+            shrinkSteps: PbtReplay.shrinksOf(token) as u32
+        )
+    }
+
+    /// Streams a packed replay token as `"FAIL at case #<trial> (seed=0x<hex>, shrunk=<n>)"` into any `TextOutputStream` (`0` allocs).
+    pub static fun writeToken(to out: inout some TextOutputStream, _ token: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var tb = Span<u8>(stack: 16)
+        var sb = Span<u8>(stack: 16)
+        var shb = Span<u8>(stack: 16)
+        let tn: usize = TextFormatBuf.formatU64(PbtReplay.trialOf(token) as u64, into: &tb)
+        let sn: usize = TextFormatBuf.formatHex(PbtReplay.seedOf(token) as u64, into: &sb)
+        let shn: usize = TextFormatBuf.formatU64(PbtReplay.shrinksOf(token) as u64, into: &shb)
+        out.write(text: b"FAIL at case #")
+            && out.write(text: tb[0..tn])
+            && out.write(text: b" (seed=0x")
+            && out.write(text: sb[0..sn])
+            && out.write(text: b", shrunk=")
+            && out.write(text: shb[0..shn])
+            && out.write(text: b")")
+    }
+
+    /// Formats a packed 64-bit replay token into an owned `String` (zero caller scratch).
+    pub static fun formatToken(_ token: u64) -> String {
+        var s = String(capacity: 64)
+        _ = PbtReplay.writeToken(to: &s, token)
+        s
+    }
+}
+
+/// Typed `TextOutputStreamable` wrapper around a packed 64-bit PBT replay token (`0`-alloc formatting).
+pub struct PbtReplayToken: Equatable, TextOutputStreamable, Sendable {
+    /// Raw packed `(seed32 | trial16 | shrinks16)` token.
+    pub let raw: u64
+
+    /// Encodes `(seed32, trial, shrinks)` into a `PbtReplayToken`.
+    pub static fun from(seed32: u32, trial: u16, shrinks: u16) -> PbtReplayToken
+    spec { effects no_alloc, no_recursion } {
+        PbtReplayToken(raw: PbtReplay.encode(seed32: seed32, trial: trial, shrinks: shrinks))
+    }
+
+    /// `TextOutputStreamable`: writes `"FAIL at case #<trial> (seed=0x<hex>, shrunk=<n>)"` straight into `out` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        PbtReplay.writeToken(to: &out, self.raw)
+    }
+
+    /// Formats this replay token into an owned `String`.
+    pub fun toString() -> String { PbtReplay.formatToken(self.raw) }
 }
 
 /// Deterministic `@budget`-style resource budget tracker (`maxHeapAllocs`, `maxSteps`).
-pub struct PbtBudget: Sendable {
+pub struct PbtBudget: TextOutputStreamable, Sendable {
     /// Maximum permitted heap allocations (`0` enforces strict zero-alloc execution).
     pub let maxHeapAllocs: u64
     /// Maximum permitted logical work steps (`0` disables step cap).
@@ -241,6 +299,29 @@ pub struct PbtBudget: Sendable {
     pub fun withinBudget() -> bool
     spec { effects no_alloc, no_recursion } {
         self.usedHeapAllocs <= self.maxHeapAllocs && (self.maxSteps == 0 || self.usedSteps <= self.maxSteps)
+    }
+
+    /// `TextOutputStreamable`: writes `"Budget(allocs=<u>/<m>, steps=<u>/<m>)"` straight into `out` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var a1 = Span<u8>(stack: 24)
+        var a2 = Span<u8>(stack: 24)
+        var s1 = Span<u8>(stack: 24)
+        var s2 = Span<u8>(stack: 24)
+        let n1: usize = TextFormatBuf.formatU64(self.usedHeapAllocs, into: &a1)
+        let n2: usize = TextFormatBuf.formatU64(self.maxHeapAllocs, into: &a2)
+        let n3: usize = TextFormatBuf.formatU64(self.usedSteps, into: &s1)
+        let n4: usize = TextFormatBuf.formatU64(self.maxSteps, into: &s2)
+        out.write(text: b"Budget(allocs=") && out.write(text: a1[0..n1]) && out.write(text: b"/") && out.write(text: a2[0..n2])
+            && out.write(text: b", steps=") && out.write(text: s1[0..n3]) && out.write(text: b"/") && out.write(text: s2[0..n4])
+            && out.write(text: b")")
+    }
+
+    /// Formats this budget status into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
     }
 }
 

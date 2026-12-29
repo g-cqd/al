@@ -302,14 +302,17 @@ pub struct DriverLinkManifest {
         DriverLinkManifest.sliceEq(data, start: start, end: end, b"frameworks") ? 2 : -1
     }
 
-    private static fun isLinkHeader(_ data: Span<u8>, from pos: usize) -> bool {
+    private static fun isActiveLinkHeader(_ data: Span<u8>, from pos: usize, isLinux: bool) -> bool {
         var s: usize = pos +% 1
         while s < data.count && DriverLinkManifest.isSpace(data[s]) limit data.count +% 1 { s +%= 1 }
         var e: usize = s
         while e < data.count && data[e] != 93 && data[e] != 10 && data[e] != 13 limit data.count +% 1 { e +%= 1 }
         guard e < data.count, data[e] == 93 else { return false }
         while e > s && DriverLinkManifest.isSpace(data[e -% 1]) limit data.count +% 1 { e -%= 1 }
-        DriverLinkManifest.sliceEq(data, start: s, end: e, b"link")
+        if DriverLinkManifest.sliceEq(data, start: s, end: e, b"link") { return true }
+        isLinux
+            ? DriverLinkManifest.sliceEq(data, start: s, end: e, b"link.linux")
+            : DriverLinkManifest.sliceEq(data, start: s, end: e, b"link.macos")
     }
 
     private static fun parseLinkKeyLine(
@@ -333,9 +336,9 @@ pub struct DriverLinkManifest {
         DriverLinkManifest.parseArrayItems(data, from: vi +% 1, kind: kind as u32, &outBuf, &strPool, &poolPos)
     }
 
-    /// Parses an `al.toml` buffer's `[link]` section (`libs`, `lib_dirs`, `frameworks`) into `outBuf` + `strPool`.
+    /// Parses `[link]` plus OS-scoped `[link.macos]` (`isLinux == false`) or `[link.linux]` (`isLinux == true`).
     /// Returns `true` when absent or valid, and `false` (fail-closed) on malformed arrays or unsafe values.
-    pub static fun parseToml(_ data: Span<u8>, outBuf: inout Span<u64>, strPool: inout Span<u8>) -> bool {
+    pub static fun parseTomlForTarget(_ data: Span<u8>, isLinux: bool, outBuf: inout Span<u64>, strPool: inout Span<u8>) -> bool {
         var poolPos = Span<usize>(stack: 1)
         poolPos[0] = 0
         var inLink = false
@@ -346,7 +349,7 @@ pub struct DriverLinkManifest {
             if data[i] == 35 { i = DriverLinkManifest.skipLine(data, from: i)
                 continue }
             if data[i] == 91 {
-                inLink = DriverLinkManifest.isLinkHeader(data, from: i)
+                inLink = DriverLinkManifest.isActiveLinkHeader(data, from: i, isLinux: isLinux)
                 i = DriverLinkManifest.skipLine(data, from: i)
                 continue
             }
@@ -357,6 +360,11 @@ pub struct DriverLinkManifest {
             i = nxt
         }
         true
+    }
+
+    /// Parses an `al.toml` buffer's `[link]` + host OS-scoped `[link.macos]`/`[link.linux]` sections into `outBuf` + `strPool`.
+    pub static fun parseToml(_ data: Span<u8>, outBuf: inout Span<u64>, strPool: inout Span<u8>) -> bool {
+        DriverLinkManifest.parseTomlForTarget(data, isLinux: Target.os == .linux, &outBuf, &strPool)
     }
 
     private static fun readAncestorToml(_ firstPath: Str, levelsUp: usize, outBuf: inout Span<u8>) -> usize {
@@ -396,19 +404,21 @@ pub struct DriverLinkManifest {
     }
 }
 
-test "DriverLinkArgs & DriverLinkManifest parse CLI flags and al.toml [link] safely" {
+test "DriverLinkArgs & DriverLinkManifest parse CLI flags and al.toml [link]/[link.macos]/[link.linux] safely" {
     expect(DriverLinkArgs.isValueFlag("-l") && DriverLinkArgs.isValueFlag("-L") && DriverLinkArgs.isValueFlag("-framework"))
     expect(DriverLinkArgs.isSafeFrameworkName("CoreFoundation") && !DriverLinkArgs.isSafeFrameworkName("../bad"))
 
-    let toml: Span<u8> = b"[package]\nname = \"demo\"\n[link]\nlibs = [\"z\"]\nlib_dirs = [\"/usr/lib\"]\nframeworks = [\"CoreFoundation\"]\n"
-    var out = Span<u64>(stack: 36)
+    let toml: Span<u8> = b"[package]\nname = \"demo\"\n[link]\nlibs = [\"z\"]\n[link.macos]\nframeworks = [\"CoreFoundation\"]\n[link.linux]\nlibs = [\"dl\"]\n"
+    var macOut = Span<u64>(stack: 36)
+    var linOut = Span<u64>(stack: 36)
     var pool = Span<u8>(stack: 512)
-    DriverLinkArgs.initBuf(&out)
-    expect(DriverLinkManifest.parseToml(toml, &out, &pool) && out[0] == 6 && out[33] == 0)
-    expect(DriverFS.strEquals(out[1] as Str, "-l") && DriverFS.strEquals(out[2] as Str, "z"))
-    expect(DriverFS.strEquals(out[5] as Str, "-framework") && DriverFS.strEquals(out[6] as Str, "CoreFoundation"))
+    DriverLinkArgs.initBuf(&macOut)
+    expect(DriverLinkManifest.parseTomlForTarget(toml, isLinux: false, &macOut, &pool) && macOut[0] == 4 && macOut[33] == 0)
+    expect(DriverFS.strEquals(macOut[1] as Str, "-l") && DriverFS.strEquals(macOut[2] as Str, "z"))
+    expect(DriverFS.strEquals(macOut[3] as Str, "-framework") && DriverFS.strEquals(macOut[4] as Str, "CoreFoundation"))
 
-    var linArgv = Span<u64>(stack: 12)
-    let linEnd: usize = DriverLinkArgs.appendToArgsForTarget(out.rawPtr as u64, isLinux: true, &linArgv, at: 0)
-    expect(linEnd == 4 && DriverFS.strEquals(linArgv[0] as Str, "-l") && DriverFS.strEquals(linArgv[2] as Str, "-L"))
+    DriverLinkArgs.initBuf(&linOut)
+    expect(DriverLinkManifest.parseTomlForTarget(toml, isLinux: true, &linOut, &pool) && linOut[0] == 4 && linOut[33] == 0)
+    expect(DriverFS.strEquals(linOut[1] as Str, "-l") && DriverFS.strEquals(linOut[2] as Str, "z"))
+    expect(DriverFS.strEquals(linOut[3] as Str, "-l") && DriverFS.strEquals(linOut[4] as Str, "dl"))
 }

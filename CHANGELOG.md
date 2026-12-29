@@ -4,6 +4,20 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.87.0] — Wave 87: 55m CI/Release Timeout Fix, 6-Level Ancestor `al.toml` `[link]`, `TextOutputStream` SARIF/Time/Math, Unified Apple `SystemA11yPrefs` & `FocusEngine` Modal Trap, & Wave 86 Gate #84 (`33a13775`)
+
+- **55m CI/Release Timeout Fix & Permanent Wave 86 Gate #84 (`.github/workflows/{release,ci}.yml`, `84/84`):**
+  - Bumped `timeout-minutes` to `55` across all 3 jobs in `.github/workflows/release.yml` and both full-gate jobs in `.github/workflows/ci.yml` (`actionlint` `0`), added Wave 86 Gate `run_test_84` (`84/84` DevTools E2E incl. live zero-CLI-flag `al.toml` `[link]`), and synced `CHANGELOG.md` & `docs-site/content/reference/` for `v0.86.0`.
+- **6-Level Ancestor `al.toml` `[link]` Walk & Dogfood Validation (`compiler/driver/al_link_args.al`, `Benchmarks/twelve-dollar/al.toml`):**
+  - Extended `DriverLinkManifest.loadForPath` to walk up to 6 ancestor directories for `al.toml` `[link]`; adopted `[link] libs = ["sqlite3"]` in `Benchmarks/twelve-dollar/al.toml` (`7/7` zero-CLI-flag `al test` PASS `0` leaks, `42/42` SPEC PASS) and validated Keystone 2.0 (`40/40` PASS, `A11yAuditor` `0`, signed `Keystone.app`).
+- **`TextOutputStream` SARIF 2.1.0, CalendarDate, Duration, Decimal64, Int128/UInt128 & Geometry (`BSOTA-56` — `t_bsota56_sarif_time_stream` `3/3`, `t_bsota56_math_text_stream` `3/3`):**
+  - Added `SarifRenderer.{writeFinding,writeSarif,writeText,toJsonString}` (RFC 8259 JSON escaping), `CivilDate` `TextOutputStreamable` + `0`-alloc SSO `YYYY-MM-DD` `toString()`, and `Duration` (`Equatable`, `Comparable`, `Hashable`, `TextOutputStreamable`) human formatting (`ns`/`us`/`ms`/`s`).
+  - Conformed `Decimal64`, pure `u64`-limb `UInt128`/`Int128` (zero `__divti3`, Linux ORC JIT safe), and `Point2D`/`Size`/`Rect` to `TextOutputStreamable` + SSO `toString()` (`0` leaks).
+- **Unified Apple Accessibility `SystemA11yPrefs` & `FocusEngine` Modal Trap (`BSOTA-57` — `t_bsota57_focus_sysprefs_ergonomics` `2/2`):**
+  - Added `SystemA11yPrefs` presets & one-call cross-subsystem resolution (`resolveBackdrop`/`resolveSpring`/`resolveSymbolTransition`/`resolveFramePacer`) and `FocusEngine` `focusFirst`/`focusLast`/`isFocused`/`handleTabKey` with modal `Sheet` focus trap (`0` leaks).
+
+---
+
 ## [0.86.0] — Wave 86: Declarative `al.toml` `[link]` Section, `TextOutputStream` CLI/Data/Plot/Markdown, ProMotion `FramePacer`/Reduce-Motion Transitions & Wave 85 Gate #83 (`19644428`)
 
 - **Declarative `al.toml` `[link]` Section (`compiler/driver/al_link_args.al`, `t_w86_manifest_link_section` `2/2`):**

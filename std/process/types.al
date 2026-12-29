@@ -10,6 +10,8 @@ proven mod al.std.process.types
 
 use al.std.core.ops
 use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Subprocess execution error categories (`CaseIterable` & `RawRepresentable` synthesized from protocol conformance).
 pub enum ProcessError: Error, CaseIterable, RawRepresentable, Equatable, Hashable, Sendable {
@@ -80,7 +82,7 @@ pub struct ClampedLimit: Sendable {
 }
 
 /// Decoded POSIX `waitpid`/`wait4` child termination status (`proven`, zero allocation).
-pub struct ProcessExit: Equatable, Sendable {
+pub struct ProcessExit: Equatable, TextOutputStreamable, Sendable {
     /// Exit code (`0..255`) on normal exit, or `128 + signal` when terminated by a signal, or `-1` on spawn/wait error.
     pub let code: i32
     /// Terminating signal number (`0` on normal exit, `1..127` when signaled).
@@ -116,6 +118,29 @@ pub struct ProcessExit: Equatable, Sendable {
 
     /// `true` iff the child was terminated by a POSIX signal.
     pub var wasSignaled: bool { self.signal != 0 }
+
+    /// `TextOutputStreamable`: writes `"exit(<code>)"`, `"signal(<sig>)"`, or `"unknown"` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if self.signal != 0 {
+            return TextStreamFmt.writeText(to: &stream, b"signal(")
+                && TextStreamFmt.writeU64(to: &stream, self.signal as u64)
+                && TextStreamFmt.writeByte(to: &stream, ')')
+        }
+        if self.code >= 0 {
+            return TextStreamFmt.writeText(to: &stream, b"exit(")
+                && TextStreamFmt.writeU64(to: &stream, self.code as u64)
+                && TextStreamFmt.writeByte(to: &stream, ')')
+        }
+        TextStreamFmt.writeText(to: &stream, b"unknown")
+    }
+
+    /// Formats this exit status into an inline SSO `String` (`<= 11 B` -> `capacity == 16`, `0` heap allocs!).
+    pub fun toString() -> String {
+        var s = String()
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Resource & safety limits governing a subprocess invocation (`proven`, RUP-verified invariants).

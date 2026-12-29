@@ -5,6 +5,9 @@
 /// options cleanly without any C wrapper.
 proven mod al.std.process.args
 
+use al.std.text.substring
+use al.std.text.text_stream
+
 /// Stateless zero-allocation CLI argument parser over `(argc, argv)`.
 pub struct ProcessArgs: Sendable {
     /// Returns the number of arguments (`0` if `argc <= 0`).
@@ -101,6 +104,27 @@ pub struct ProcessArgs: Sendable {
             acc = acc *% 10 +% d
         }
         acc
+    }
+
+    /// Returns a zero-copy `Substring` viewing `argv[index]` (`.empty` if out of bounds, `no_alloc`).
+    pub static fun sliceAt(argc: i32, _ argv: Str, index: usize) -> Substring
+    spec { effects no_alloc, no_recursion } {
+        let s: Str = ProcessArgs.at(argc: argc, argv, index: index)
+        let len: usize = ProcessArgs.length(s)
+        len > 0 ? Substring(address: s as u64, count: len) : Substring.empty
+    }
+
+    /// Streams space-separated `argv[0..argc)` directly into any `inout some TextOutputStream` (`no_alloc`).
+    pub static fun writeArgv(to stream: inout some TextOutputStream, argc: i32, _ argv: Str) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let n: usize = ProcessArgs.count(argc: argc)
+        for i in 0..n {
+            if i > 0 && !TextStreamFmt.writeByte(to: &stream, ' ') { return false }
+            let s: Str = ProcessArgs.at(argc: argc, argv, index: i)
+            let len: usize = ProcessArgs.length(s)
+            if len > 0 && !TextStreamFmt.writeText(to: &stream, unsafe { Span(s as *u8, count: len) }) { return false }
+        }
+        true
     }
 }
 
