@@ -22,7 +22,6 @@ use compiler.sema.symbols
 use compiler.sema.symbols_proto
 use compiler.verify.const_check
 use compiler.verify.target_facts
-
 /// `al` zero-text binary typed-IR module emitter.
 pub struct LlvmBinEmit {
     private static fun checkConstDecl(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, ownerToken: u32, functionNode: u32, bst: inout Span<u32>) {
@@ -45,7 +44,6 @@ pub struct LlvmBinEmit {
             }
         }
     }
-
     private static fun setupParamOpaque(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, pn: u32, idx: usize, isGenP: bool, bst: inout Span<u32>) -> u32 {
         if isGenP { bst[252] = (idx as u32) | 0x10000
             bst[253] = (bst[251] & 0x8000_0000) != 0 ? bst[251] : (bst[251] -% 1) }
@@ -83,7 +81,6 @@ pub struct LlvmBinEmit {
         pInfo[4] = isGenP ? 1 : 0
         LlvmBinEmit.bindParamWithOpaque(src, tokens, ast, syms, pInfo, pty: pty, &lvars, &ir, &bst)
     }
-
     private static fun setThrowsType(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, functionNode: u32, ownerToken: u32, metadataOffset: usize, retId: u32, bst: inout Span<u32>
@@ -98,12 +95,10 @@ pub struct LlvmBinEmit {
             bst[214] = (bst[210] == 0 && retId == 13) ? LlvmObjOps.compactReturnTyForFn(src, tokens, ast, extra, syms, symCount: bst[25], functionNode: functionNode, ownerToken: ownerToken, retId: retId) : 0
         }
     }
-
     private static fun needsGenericFunSpecs(_ tokens: Span<u64>, _ ast: Span<u32>, _ bst: Span<u32>, functionNode: u32) -> bool {
         var gp = Span<u32>(stack: 2)
         (bst.count >= 255 && bst[254] == 0) && SemaProto.findFunGenericBound(tokens, ast, functionNode: functionNode, &gp)
     }
-
     private static fun packGenericFunSpecs(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
         functionNode: u32, ir: inout Span<u64>, bst: inout Span<u32>, lvars: inout Span<u64>, cpool: inout Span<u32>,
@@ -119,24 +114,24 @@ pub struct LlvmBinEmit {
         let savedParam: u32 = bst[250]
         let savedArg: u32 = bst[251]
         let savedTag: u32 = bst[254]
+        var seenTags = Span<u32>(stack: 32)
+        var sCnt: usize = 0
         for ci in 0..cnt {
-            if LlvmProto.isProtocolOwner(src, tokens, syms, symCount: bst[25], ownerToken: confs[ci]) {
-                continue
-            }
+            if LlvmProto.isProtocolOwner(src, tokens, syms, symCount: bst[25], ownerToken: confs[ci]) { continue }
+            let tag: u32 = SemaProto.opaqueSpecTag(SemaTable.ownerPrefixHash(src, tokens, ownerToken: confs[ci]))
+            if !LlvmProto.recordUniqueSpecTag(tag: tag, &seenTags, &sCnt) { continue }
             bst[250] = gp[0] +% 1
             bst[251] = confs[ci] +% 1
-            bst[254] = SemaProto.opaqueSpecTag(SemaTable.ownerPrefixHash(src, tokens, ownerToken: confs[ci]))
+            bst[254] = tag
             LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: functionNode, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
         }
         bst[250] = savedParam
         bst[251] = savedArg
         bst[254] = savedTag
     }
-
     private static fun needsOpaqueSpecs(_ ast: Span<u32>, _ extra: Span<u32>, _ bst: Span<u32>, pOffset: usize, pCount: usize) -> bool {
         (bst.count < 255 || bst[252] == 0) && SemaProto.findOpaqueParamIndex(ast, extra, pOffset: pOffset, pCount: pCount) != 0xFFFF_FFFF
     }
-
     private static fun seedSingleOpaqueTuples(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, pTok: u32, _ bst: Span<u32>, tuples: inout Span<u32>) -> usize {
         var confs = Span<u32>(stack: 16)
         let cCnt: usize = SemaProto.collectConformers(src, tokens, ast, extra, moduleRoot: bst[23], protoToken: pTok, &confs)
@@ -171,10 +166,13 @@ pub struct LlvmBinEmit {
         let hasSelf: bool = pOff < extra.count && (AstArena.nodeAux(ast, extra[pOff]) & 3) >= 2
         var opqArgs = Span<u32>(stack: 4)
         for m in 0..nOpq { opqArgs[m] = hasSelf && opqs[m] > 0 ? (opqs[m] -% 1) : opqs[m] }
-        var n: usize = nOpq == 1 ? LlvmBinEmit.seedSingleOpaqueTuples(src, tokens, ast, extra, syms, pTok: AstArena.nodeToken(ast, AstArena.nodeA(ast, extra[pOff +% (opqs[0] as usize)])), bst, &tuples) : 0
-        n = LlvmProto.collectMultiOpaqueCallSites(src, tokens, ast, extra, syms, fnTok: AstArena.nodeToken(ast, functionNode), opqArgs, nOpq: nOpq, bst, &tuples, countIn: n)
-        LlvmProto.seedCrossModuleOpaqueTuples(src, tokens, ast, extra, syms, pOff: pOff, opqs, nOpq: nOpq, bst, &tuples, countIn: n)
-    }
+        var n: usize = LlvmProto.collectMultiOpaqueCallSites(src, tokens, ast, extra, syms, fnTok: AstArena.nodeToken(ast, functionNode), opqArgs, nOpq: nOpq, bst, &tuples, countIn: 0)
+        if nOpq == 1 {
+            var localT = Span<u32>(stack: 128)
+            let lc: usize = LlvmBinEmit.seedSingleOpaqueTuples(src, tokens, ast, extra, syms, pTok: AstArena.nodeToken(ast, AstArena.nodeA(ast, extra[pOff +% (opqs[0] as usize)])), bst, &localT)
+            for li in 0..lc { n = LlvmProto.appendUniqueTuple(src, tokens, syms, localT[(li *% 8)..(li *% 8 +% 8)], nOpq: 1, &tuples, count: n) }
+        }
+        LlvmProto.seedCrossModuleOpaqueTuples(src, tokens, ast, extra, syms, pOff: pOff, opqs, nOpq: nOpq, bst, &tuples, countIn: n) }
     private static fun packOpaqueSpecs(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, functionNode: u32, ir: inout Span<u64>, bst: inout Span<u32>, lvars: inout Span<u64>, cpool: inout Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {
         let metaOff = AstArena.nodeA(ast, functionNode) as usize
         let pOff = extra[metaOff] as usize
@@ -185,14 +183,12 @@ pub struct LlvmBinEmit {
         let tCnt: usize = LlvmBinEmit.collectOpaqueTuples(src, tokens, ast, extra, syms, functionNode: functionNode, pOff: pOff, opqs, nOpq: nOpq, bst, &tuples)
         var saved = Span<u32>(stack: 22)
         for k in 0..22 { saved[k] = bst[252 +% k] }
+        var seenTags = Span<u32>(stack: 64)
+        var sCnt: usize = 0
         for ti in 0..tCnt {
-            if LlvmBinEmit.setupOpaqueTupleBst(src, tokens, syms, opqs, tuples[(ti *% 8)..(ti *% 8 +% 8)], nOpq: nOpq, &bst) {
-                LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: functionNode, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
-            }
-        }
-        for k in 0..22 { bst[252 +% k] = saved[k] }
-    }
-
+            if LlvmBinEmit.setupOpaqueTupleBst(src, tokens, syms, opqs, tuples[(ti *% 8)..(ti *% 8 +% 8)], nOpq: nOpq, &bst) && LlvmProto.recordUniqueSpecTag(tag: bst[254], &seenTags, &sCnt) {
+                LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: functionNode, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur) } }
+        for k in 0..22 { bst[252 +% k] = saved[k] } }
     private static fun packOneClosureThunk(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ parentLvars: Span<u64>, _ meta: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {
         var wLvars = Span<u64>(stack: 256)
         LlvmBuilder.initialize(&bst)
@@ -212,7 +208,6 @@ pub struct LlvmBinEmit {
         LlvmBinPack.writeRecord(w0, 0xFFFF_FFFF_FFFF_FFFF, (bst[0] as u64) | ((bst[6] as u64) << 32), sig[2], 0, ir, cpool, &binaryOutput, &cur)
         LlvmBinEmit.packPendingAsyncThunks(src, tokens, cAst, cExt, syms, wLvars, &ir, &bst, &cpool, &binaryOutput, &cur)
     }
-
     private static fun packOneAsyncThunk(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ parentLvars: Span<u64>, _ qMeta: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {
         let qb: usize = (qMeta[64] as usize) *% 4
         if (qMeta[qb +% 2] & 0xE000_0000) != 0 {
@@ -233,7 +228,6 @@ pub struct LlvmBinEmit {
         let w0: u64 = LlvmBinPack.packHeader(flags: 17, returnIdentifier: LlvmTy.pointerType.id, pCount: 1, testIdentifier: qMeta[qb])
         LlvmBinPack.writeRecord(w0, 0xFFFF_FFFF_FFFF_FFFF, (bst[0] as u64) | ((bst[6] as u64) << 32), LlvmTy.pointerType.id as u64, 0, ir, cpool, &binaryOutput, &cur)
     }
-
     private static fun packPendingAsyncThunks(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ parentLvars: Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {
         let qCnt = (bst.count >= 256 ? bst[184] : 0) as usize
         if qCnt == 0 {
@@ -429,11 +423,15 @@ pub struct LlvmBinEmit {
         var confs = Span<u32>(stack: 16)
         let cnt: usize = SemaProto.collectConformers(src, tokens, ast, extra, moduleRoot: bst[23], protoToken: gp[1], &confs)
         let stHash: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: stTok)
+        var seenTags = Span<u32>(stack: 32)
+        var sCnt: usize = 0
         for ci in 0..cnt {
             if SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: confs[ci]) == stHash || LlvmProto.isProtocolOwner(src, tokens, syms, symCount: bst[25], ownerToken: confs[ci]) || SemaProto.isBoundedGenericStruct(src, tokens, ast, extra, syms, symCount: bst[25], ownerTok: confs[ci]) { continue }
+            let tag: u32 = useTag ? SemaProto.opaqueSpecTag(SemaTable.ownerPrefixHash(src, tokens, ownerToken: confs[ci])) : 0
+            if !LlvmProto.recordUniqueSpecTag(tag: tag, &seenTags, &sCnt) { continue }
             bst[250] = gp[0] +% 1
             bst[251] = confs[ci] +% 1
-            bst[254] = useTag ? SemaProto.opaqueSpecTag(SemaTable.ownerPrefixHash(src, tokens, ownerToken: confs[ci])) : 0
+            bst[254] = tag
             LlvmBinEmit.packStructBodyOnce(src, tokens, ast, extra, syms, stateNode: stateNode, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
         }
         var xConfs = Span<u32>(stack: 16)
@@ -441,9 +439,11 @@ pub struct LlvmBinEmit {
         for xi in 0..xCnt {
             let sIdx: u32 = xConfs[xi] & 0x7FFF_FFFF
             if SemaTable.symbolFileIdentifier(syms, sIdx) == bst[78] { continue }
+            let xTag: u32 = SemaProto.opaqueSpecTag(SemaProto.structPrefixBySym(syms, symIdx: sIdx))
+            if !LlvmProto.recordUniqueSpecTag(tag: xTag, &seenTags, &sCnt) { continue }
             bst[250] = gp[0] +% 1
             bst[251] = xConfs[xi]
-            bst[254] = SemaProto.opaqueSpecTag(SemaProto.structPrefixBySym(syms, symIdx: sIdx))
+            bst[254] = xTag
             LlvmBinEmit.packStructBodyOnce(src, tokens, ast, extra, syms, stateNode: stateNode, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
         }
         bst[250] = 0

@@ -11,7 +11,6 @@ use compiler.emit.llvm_synth_tok
 use compiler.sema.symbols
 use compiler.sema.symbols_overload
 use compiler.sema.symbols_proto
-
 pub struct LlvmProto {
     /// Returns `true` when `ownerToken` names a `protocol` declaration (`flags == 0x10`).
     pub static fun isProtocolOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, ownerToken: u32) -> bool { SemaProto.isProtocolOwner(src, tokens, syms, symCount: symCount, ownerToken: ownerToken) }
@@ -70,7 +69,6 @@ pub struct LlvmProto {
         let slot: usize = 243 +% ((paramIdx >> 2) as usize)
         let sh: u32 = (paramIdx & 3) *% 8
         bst[slot] = (bst[slot] & ~(0xFF << sh)) | ((w & 0xFF) << sh) }
-
     private static fun isConcreteStructTok(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, tok: u32) -> bool {
         if tok == 0xFFFF_FFFF || (tok as usize) >= tokens.count { return false }
         let s: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tok))
@@ -192,13 +190,19 @@ pub struct LlvmProto {
         }
         true
     }
+    /// Records `tag` into `seen[0..count)` if unseen; returns `true` when newly seen (`t1130`).
+    pub static fun recordUniqueSpecTag(tag: u32, seen: inout Span<u32>, count: inout usize) -> bool {
+        if tag == 0 { return true }
+        for i in 0..count { if seen[i] == tag { return false } }
+        if count < seen.count { seen[count] = tag
+            count +%= 1 }
+        true }
     /// Appends deduplicated conformer tuple `cand[0..8]` into `outTuples`, returning new count (`t1023`).
     pub static fun appendUniqueTuple(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ cand: Span<u32>, nOpq: usize, outTuples: inout Span<u32>, count: usize) -> usize {
         if count *% 8 +% 8 > outTuples.count { return count }
         for i in 0..count { if LlvmProto.tupleMatches(src, tokens, syms, outTuples, aOff: i *% 8, cand, nOpq: nOpq) { return count } }
         for k in 0..8 { outTuples[count *% 8 +% k] = cand[k] }
-        count +% 1
-    }
+        count +% 1 }
     private static fun resolveCallSiteTuple(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symCount: u32, callId: u32, _ opqArgs: Span<u32>, nOpq: usize, _ bst: Span<u32>, cand: inout Span<u32>) -> bool {
         let argc = AstArena.nodeAux(ast, callId) as usize
         let argOff = AstArena.nodeB(ast, callId) as usize
@@ -273,8 +277,7 @@ pub struct LlvmProto {
         for gi in 0..kg0 { for i in 0..k0 { cand[0] = g0[gi]
             cand[4] = c0[i]
             n = LlvmProto.appendUniqueTuple(src, tokens, syms, cand, nOpq: 1, &tuples, count: n) } }
-        n
-    }
+        n }
     /// Computes the monomorphized callee hash for a bounded generic struct instance method (`Owner__m_ov<tag>` for generic-field structs, `t1023`).
     pub static fun genStructMethodKey(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, structEnc: u32, argEnc: u32, nameToken: u32) -> u64 {
         let sSym: u32 = LlvmProto.conformerSym(src, tokens, syms, symCount: symCount, confEnc: structEnc)
@@ -492,6 +495,4 @@ test "LlvmProto primitivePrefixHash and resolveOwnerOrSelf handle primitive & Se
     toks[0] = (0 as u64) | ((4 as u64) << 32) | ((25 as u64) << 56)
     var bst = Span<u32>(stack: 32)
     bst[28] = 9
-    expect(LlvmProto.isSelfToken(src, toks, tok: 0))
-    expect(LlvmProto.resolveOwnerOrSelf(src, toks, bst, tok: 0) == 9)
-}
+    expect(LlvmProto.isSelfToken(src, toks, tok: 0) && LlvmProto.resolveOwnerOrSelf(src, toks, bst, tok: 0) == 9) }

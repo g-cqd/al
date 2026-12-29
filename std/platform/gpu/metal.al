@@ -217,8 +217,8 @@ pub struct Metal: ComputeDevice, Sendable {
     }
 }
 
-/// Deterministic headless CPU compute fallback (`CPUReferenceDevice: ComputeDevice`) for CI tests.
-pub struct CPUReferenceDevice: ComputeDevice {
+/// Deterministic headless CPU compute fallback (`CPUReferenceDevice: ComputeDevice, TextOutputStreamable`) for CI tests.
+pub struct CPUReferenceDevice: ComputeDevice, TextOutputStreamable {
     var dispatches: u32
 
     /// Returns `false` because [[CPUReferenceDevice]] executes deterministically on CPU without GPU hardware.

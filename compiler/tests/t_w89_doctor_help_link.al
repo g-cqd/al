@@ -69,14 +69,14 @@ suite "W89-D + W91-D: al doctor [link] Summary & RFC 8259 --json Diagnostics" {
         let en: usize = DriverDoctor.appendJsonEscaped(ctrlSrc.ptr, &esc, at: 0)
         expect(en == 17 && DriverFS.strEquals(esc.ptr, "\\\"\\\\\\n\\r\\t\\u0007A"))
 
-        // Full JSON report formatting (ok=true and ok=false)
+        // Full JSON report formatting (ok=true, std_ok=true/false, and ok=false)
         var jOk = Span<u8>(stack: 512)
-        let nOk: usize = DriverDoctor.formatJsonReport(llvmOk: true, linkOk: true, allOk: true, "1 flag(s) from al.toml: -l sqlite3", &jOk)
-        expect(nOk > 80 && jOk[0] == 123 && jOk[nOk -% 1] == 125)
+        let nOk: usize = DriverDoctor.formatJsonReport(llvmOk: true, stdOk: true, linkOk: true, allOk: true, "1 flag(s) from al.toml: -l sqlite3", &jOk)
+        expect(nOk > 90 && jOk[0] == 123 && jOk[nOk -% 1] == 125)
 
         var jFail = Span<u8>(stack: 512)
-        let nFail: usize = DriverDoctor.formatJsonReport(llvmOk: true, linkOk: false, allOk: false, "invalid \"[link]\" \\ bad", &jFail)
-        expect(nFail > 80 && jFail[0] == 123 && jFail[nFail -% 1] == 125)
+        let nFail: usize = DriverDoctor.formatJsonReport(llvmOk: true, stdOk: false, linkOk: false, allOk: false, "invalid \"[link]\" \\ bad", &jFail)
+        expect(nFail > 90 && jFail[0] == 123 && jFail[nFail -% 1] == 125)
 
         // Compact `al version --json` payload formatting
         var vBuf = Span<u8>(stack: 256)

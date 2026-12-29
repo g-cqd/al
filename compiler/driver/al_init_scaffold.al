@@ -182,6 +182,11 @@ pub struct DriverInitScaffold {
         DriverFS.writeFile(pathBuf.ptr, src, byteCount: sLen)
     }
 
+    /// Returns an aligned table of all 5 Day-1 starter templates for `al init --list` / `al new --list`.
+    pub static fun templateListText() -> Str {
+        "Available `al` project templates (`al init [name] <flag>` / `al new <name> <flag>`):\n  --bin   (default)  Verified binary entry point (`src/main.al`, `proven mod`, `IO.println`)\n  --lib              Verified library module (`src/lib.al`, RUP-proven `add`, zero alloc)\n  --ui               Apple-native declarative UI app (`WindowGroup .system`, `UITheme`, `AppleButton`)\n  --cli              Zero-dependency CLI tool (`CommandConfiguration`, `CommandHelp`, `TextSpanSink`)\n  --wasm             Zero-alloc WebAssembly32 module (`src/lib.al`, `@export(\"C\")`, `--target wasm32`)\n"
+    }
+
     /// Writes `al.toml` and `src/main.al` (or `src/lib.al`) into `dirPrefix` (empty = cwd).
     pub static fun writeProjectFiles(_ dirPrefix: Str, _ pkgName: Str, isLib: bool, force: bool) -> bool {
         DriverInitScaffold.writeProjectFilesForKind(dirPrefix, pkgName, kind: isLib ? 1 : 0, force: force)
@@ -199,5 +204,5 @@ test "DriverInitScaffold formats bin/lib/ui/cli/wasm al.toml & sources and sanit
     let sn: usize = DriverInitScaffold.formatTemplateSourceForKind("my-glass-app", kind: 2, &src)
     let cn: usize = DriverInitScaffold.formatTemplateSourceForKind("my-cli-tool", kind: 3, &src)
     let wn: usize = DriverInitScaffold.formatTemplateSourceForKind("my-wasm-mod", kind: 4, &src)
-    expect(sn > 1000 && cn > 900 && wn > 600)
+    expect(sn > 1000 && cn > 900 && wn > 600 && DriverFS.strLength(DriverInitScaffold.templateListText()) > 200)
 }

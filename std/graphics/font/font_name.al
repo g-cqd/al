@@ -6,10 +6,64 @@
 /// ```
 proven mod al.std.graphics.font.font_name
 
+use al.std.core.protocols
 use al.std.graphics.font.sfnt_tables
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Pure value metadata descriptor for one OpenType `name` table record (`no_alloc`, `TextOutputStreamable`, `Sendable`).
+pub struct FontNameRecord: Equatable, TextOutputStreamable, Sendable {
+    /// OpenType `nameID` (`1=family`, `2=subfamily`, `4=fullName`, `6=postScript`, `16=typoFamily`, `17=typoSubfamily`).
+    pub let nameID: u32
+    /// OpenType `platformID` (`0=Unicode`, `1=Mac`, `3=Windows`).
+    pub let platformID: u32
+    /// OpenType `encodingID`.
+    pub let encodingID: u32
+    /// Encoded string length in bytes inside the `name` storage block.
+    pub let byteLength: u32
+    /// `true` when encoded as UTF-16BE (`platformID == 0 || platformID == 3`).
+    pub let isUTF16: bool
+
+    /// Human-readable OpenType `nameID` kind label.
+    pub fun kindName() -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        OpenTypeName.nameLabel(nameID: self.nameID)
+    }
+
+    /// `TextOutputStreamable`: streams `"FontNameRecord(id=<id>, kind=<k>, len=<l>, utf16=<true|false>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"FontNameRecord(id=")
+            && TextStreamFmt.writeU64(to: &out, self.nameID as u64)
+            && TextStreamFmt.writeText(to: &out, b", kind=")
+            && TextStreamFmt.writeText(to: &out, self.kindName())
+            && TextStreamFmt.writeText(to: &out, b", len=")
+            && TextStreamFmt.writeU64(to: &out, self.byteLength as u64)
+            && TextStreamFmt.writeText(to: &out, self.isUTF16 ? b", utf16=true)" : b", utf16=false)")
+    }
+
+    /// Formats this OpenType name record descriptor into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 72)
+        _ = self.write(to: &s)
+        s
+    }
+}
 
 /// OpenType `name` table reader extracting Family (`nameID 16`/`1`) and Subfamily (`nameID 17`/`2`).
 pub struct OpenTypeName: Sendable {
+    /// Returns a human-readable label for common OpenType `nameID` values (`1`, `2`, `4`, `6`, `16`, `17`).
+    pub static fun nameLabel(nameID: u32) -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        switch nameID {
+            case 1 { b"family" }
+            case 2 { b"subfamily" }
+            case 4 { b"fullName" }
+            case 6 { b"postScript" }
+            case 16 { b"typoFamily" }
+            case 17 { b"typoSubfamily" }
+            default { b"custom" }
+        }
+    }
     private static fun copyText(_ buf: u64, _ len: u64, off: u64, byteLen: u32, dst: u64, maxOut: u32, isUTF16: bool) -> u32
     spec { effects unsafe } {
         var out: *u8 = dst

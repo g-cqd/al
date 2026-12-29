@@ -2891,44 +2891,52 @@ else
 fi
 }
 
-# Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
-# into per-file shards for heavy directories + compact directory shards for light leaf dirs,
-# eliminating single-worker multi-minute tails while verifying 100% of std/ with zero skips.
+run_test_94() {
+    local TMP="$BASE_TMP/t_94"
+    local RES_FILE="$BASE_TMP/res_94.txt"
+    mkdir -p "$TMP"
+# 94. Wave 96 Permanent Gate (`t1134`): Live machine-readable `al version --json` & `al --version --json`
+#     (`{"version","os","arch"}`), `al --version` semver+wave regex, and `al --help` `--wasm` & `--json` sync.
+local o_vj="" o_fvj="" o_ver="" o_hp=""
+if o_vj="$("$AL_BIN" version --json 2>&1)" \
+    && python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] and d["os"] and d["arch"]' <<< "$o_vj" \
+    && o_fvj="$("$AL_BIN" --version --json 2>&1)" \
+    && python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] and d["os"] and d["arch"]' <<< "$o_fvj" \
+    && o_ver="$("$AL_BIN" --version 2>&1)" \
+    && grep -qE '^al [0-9]+\.[0-9]+\.[0-9]+\+w[0-9]+$' <<< "$o_ver" \
+    && o_hp="$("$AL_BIN" --help 2>&1)" \
+    && grep -qF -- '--wasm' <<< "$o_hp" \
+    && grep -qF -- '--json' <<< "$o_hp"; then
+    ok "94. Wave 96 gate (al version --json & --version --json, semver --version, --help --wasm/--json) passes"
+else
+    fail "94. Wave 96 gate failed: vj=$o_vj fvj=$o_fvj ver=$o_ver"
+fi
+}
+
+# Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
+# (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
 STD_DOC_REST=()
 
 collect_std_doc_targets() {
     local dir="$1"
-    local subdirs=()
-    local direct_files=()
     local entry=""
     for entry in "$dir"/*; do
         if [[ -d "$entry" ]]; then
-            subdirs+=("$entry")
+            collect_std_doc_targets "$entry"
         elif [[ -f "$entry" ]]; then
             case "$entry" in
-                *.al|*.md) direct_files+=("$entry") ;;
+                *.al|*.md)
+                    case "$dir" in
+                        */std/ui/*|*/std/graphics/*|*/std/crypto|*/std/crypto/*|*/std/ml|*/std/ml/*|*/std/text|*/std/text/*|*/std/formal|*/std/formal/*|*/std/http/*|*/std/bench|*/std/bench/*|*/std/encoding/*|*/std/collections|*/std/collections/*)
+                            STD_DOC_HEAVY+=("$entry") ;;
+                        *)
+                            STD_DOC_REST+=("$entry") ;;
+                    esac
+                    ;;
             esac
         fi
     done
-    if [[ "${#subdirs[@]}" -eq 0 ]]; then
-        case "$dir" in
-            */std/ui/*|*/std/graphics/*|*/std/crypto|*/std/crypto/*|*/std/ml|*/std/ml/*|*/std/text|*/std/text/*|*/std/formal|*/std/formal/*|*/std/http/*|*/std/bench|*/std/bench/*|*/std/encoding/*|*/std/collections|*/std/collections/*)
-                for entry in "${direct_files[@]+"${direct_files[@]}"}"; do
-                    STD_DOC_HEAVY+=("$entry")
-                done
-                ;;
-            *)
-                STD_DOC_REST+=("$dir") ;;
-        esac
-    else
-        for entry in "${direct_files[@]+"${direct_files[@]}"}"; do
-            STD_DOC_REST+=("$entry")
-        done
-        for entry in "${subdirs[@]}"; do
-            collect_std_doc_targets "$entry"
-        done
-    fi
 }
 
 run_std_doc_shard() {
@@ -2978,7 +2986,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3022,7 +3030,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 93); do
+for tid in $(seq 1 94); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3040,4 +3048,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 93 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 94 ]]

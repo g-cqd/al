@@ -331,9 +331,21 @@ pub struct DriverProject {
         kind == 4 ? " (wasm) (" : (kind == 3 ? " (cli) (" : (kind == 2 ? " (ui app) (" : (kind == 1 ? " (library) (" : " (binary) (")))
     }
 
+    private static fun hasListFlag(argc: i32, _ argv: Str) -> bool {
+        let argvPtr = argv as *u64
+        for i in 2..argc {
+            if DriverFS.strEquals(argvPtr[i as usize] as Str, "--list") { return true }
+        }
+        false
+    }
+
     private static fun runNewOrInit(t0: u64, isNew: bool, argc: i32, _ argv: Str) -> i32 {
         if DriverProject.hasHelpFlag(argc: argc, argv) {
-            DriverFS.printStr(isNew ? "usage: al new <name> [--lib | --ui | --cli | --wasm] [--force]\n" : "usage: al init [name] [--lib | --ui | --cli | --wasm] [--force]\n")
+            DriverFS.printStr(isNew ? "usage: al new <name> [--lib | --ui | --cli | --wasm] [--list] [--force]\n" : "usage: al init [name] [--lib | --ui | --cli | --wasm] [--list] [--force]\n")
+            return 0
+        }
+        if DriverProject.hasListFlag(argc: argc, argv) {
+            DriverFS.printStr(DriverInitScaffold.templateListText())
             return 0
         }
         var nameBuf = Span<u8>(stack: 128)

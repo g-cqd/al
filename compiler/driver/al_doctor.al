@@ -139,7 +139,7 @@ pub struct DriverDoctor {
     }
 
     /// Formats a compact, RFC 8259-valid `al doctor --json` payload into `out` (NUL-terminated, zero heap allocs).
-    pub static fun formatJsonReport(llvmOk: bool, linkOk: bool, allOk: bool, _ linkSummary: Str, out: inout Span<u8>) -> usize {
+    pub static fun formatJsonReport(llvmOk: bool, stdOk: bool, linkOk: bool, allOk: bool, _ linkSummary: Str, out: inout Span<u8>) -> usize {
         if out.count == 0 { return 0 }
         out[0] = 0
         var c: usize = DriverDoctor.appendRaw("{\"version\":\"", &out, at: 0)
@@ -150,6 +150,8 @@ pub struct DriverDoctor {
         c = DriverDoctor.appendRaw(DriverDoctor.archName(), &out, at: c)
         c = DriverDoctor.appendRaw("\",\"llvm_ok\":", &out, at: c)
         c = DriverDoctor.appendRaw(llvmOk ? "true" : "false", &out, at: c)
+        c = DriverDoctor.appendRaw(",\"std_ok\":", &out, at: c)
+        c = DriverDoctor.appendRaw(stdOk ? "true" : "false", &out, at: c)
         c = DriverDoctor.appendRaw(",\"link_ok\":", &out, at: c)
         c = DriverDoctor.appendRaw(linkOk ? "true" : "false", &out, at: c)
         c = DriverDoctor.appendRaw(",\"link_summary\":\"", &out, at: c)
@@ -159,8 +161,8 @@ pub struct DriverDoctor {
         c
     }
 
-    /// Canonical SemVer + deterministic build tag (`+w96`, updated each wave alongside `al.toml` & annotated git tag `v0.96.0`).
-    pub static var versionString: Str { "0.96.0+w96" }
+    /// Canonical SemVer + deterministic build tag (`+w97`, updated each wave alongside `al.toml` & annotated git tag `v0.97.0`).
+    pub static var versionString: Str { "0.97.0+w97" }
 
     /// Runs `al doctor --json` and returns `0` when all mandatory checks pass, else `1`.
     pub static fun runDoctorJson() -> i32 {
@@ -176,7 +178,7 @@ pub struct DriverDoctor {
         let linkOk: bool = DriverLinkManifest.inspectCwd(&linkSummary) >= 0
         let allOk: bool = exeOk && stdOk && llvmOk && platOk && linkOk
         var jsonBuf = Span<u8>(stack: 1536)
-        let _n: usize = DriverDoctor.formatJsonReport(llvmOk: llvmOk, linkOk: linkOk, allOk: allOk, linkSummary.ptr, &jsonBuf)
+        let _n: usize = DriverDoctor.formatJsonReport(llvmOk: llvmOk, stdOk: stdOk, linkOk: linkOk, allOk: allOk, linkSummary.ptr, &jsonBuf)
         DriverFS.printStr(jsonBuf.ptr)
         DriverFS.printStr("\n")
         allOk ? 0 : 1
@@ -272,8 +274,8 @@ test "DriverDoctor formats RFC 8259 JSON, escapes special chars, and checks CWD 
     let vn: usize = DriverDoctor.formatVersionJson(&vBuf)
     expect(vn > 25 && vBuf[0] == 123 && vBuf[vn -% 1] == 125)
     var jBuf = Span<u8>(stack: 512)
-    let jn: usize = DriverDoctor.formatJsonReport(llvmOk: true, linkOk: true, allOk: true, "none", &jBuf)
-    expect(jn > 50 && jBuf[0] == 123 && jBuf[jn -% 1] == 125)
+    let jn: usize = DriverDoctor.formatJsonReport(llvmOk: true, stdOk: true, linkOk: true, allOk: true, "none", &jBuf)
+    expect(jn > 60 && jBuf[0] == 123 && jBuf[jn -% 1] == 125)
     var buf = Span<u8>(stack: 256)
     let rc: i32 = DriverLinkManifest.inspectCwd(&buf)
     expect(rc >= 0 && DriverFS.strLength(buf.ptr) > 0)

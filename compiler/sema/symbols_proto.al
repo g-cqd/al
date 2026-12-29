@@ -13,7 +13,6 @@ use compiler.sema.symbols_defaults
 use compiler.sema.symbols_meta
 use compiler.sema.symbols_traits
 use compiler.sema.symbols_ty
-
 pub struct SemaProto {
     /// Returns `true` when `nameToken` names a registered `protocol` declaration (`flags == 0x10`).
     pub static fun isProtocolOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, ownerToken: u32) -> bool {
@@ -75,18 +74,18 @@ pub struct SemaProto {
         }
         n
     }
-
-    /// Computes a deterministic 12-bit specialization tag (`1..4095`) from a concrete conformer's owner prefix hash.
+    /// Computes a deterministic 12-bit specialization tag (`1..4095`) using SplitMix64 avalanche mixing.
     pub static fun opaqueSpecTag(_ conformerPrefix: u64) -> u32 {
-        let raw = (((conformerPrefix ^ (conformerPrefix >> 32)) ^ (conformerPrefix >> 16)) & 0x0FFF) as u32
+        let z0: u64 = (conformerPrefix ^ (conformerPrefix >> 30)) *% 0xBF58_476D_1CE4_E5B9
+        let z1: u64 = (z0 ^ (z0 >> 27)) *% 0x94D0_49BB_1331_11EB
+        let raw = ((z1 ^ (z1 >> 31)) & 0x0FFF) as u32
         raw != 0 ? raw : 1
     }
-
-    /// Combines `1..4` concrete conformer prefix hashes into a deterministic order-sensitive 12-bit specialization tag (`t1018`).
+    /// Combines `1..4` concrete conformer prefix hashes into a deterministic non-linear 12-bit specialization tag (`t1018`/`t1130`).
     pub static fun multiOpaqueSpecTag(_ prefs: Span<u64>, count: usize) -> u32 {
         if count == 0 || prefs.count == 0 { return 1 }
         var acc: u64 = prefs[0]
-        for i in 1..count { if i < prefs.count { acc = (acc *% 0x9E37_79B9_7F4A_7C15) ^ prefs[i] } }
+        for i in 1..count { if i < prefs.count { acc = ((acc ^ (prefs[i] *% 0x9E37_79B9_7F4A_7C15)) ^ (acc >> 30)) *% 0xBF58_476D_1CE4_E5B9 } }
         SemaProto.opaqueSpecTag(acc)
     }
 

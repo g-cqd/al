@@ -13,16 +13,51 @@
 /// ```
 proven mod al.std.graphics.font.font
 
+use al.std.core.protocols
 use al.std.graphics.font.font_io
 use al.std.graphics.font.sfnt_tables
+use al.std.text.string
+use al.std.text.text_stream
 
 @target(posix)
 extern "C" {
     fun munmap(_ addr: u64, _ len: usize) -> i32
 }
 
+/// Pure cross-platform OpenType / TrueType face metric summary (`no_alloc`, `TextOutputStreamable`, `Sendable`).
+pub struct FontFaceSummary: Equatable, TextOutputStreamable, Sendable {
+    /// Design-space units per em (`head.unitsPerEm`).
+    pub let unitsPerEm: u32
+    /// Typographic ascender in font design units.
+    pub let ascender: i32
+    /// Typographic descender in font design units.
+    pub let descender: i32
+    /// Total number of glyphs declared in `maxp.numGlyphs`.
+    pub let glyphCount: u32
+
+    /// `TextOutputStreamable`: streams `"FontFaceSummary(upem=<u>, asc=<a>, desc=<d>, glyphs=<g>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"FontFaceSummary(upem=")
+            && TextStreamFmt.writeU64(to: &out, self.unitsPerEm as u64)
+            && TextStreamFmt.writeText(to: &out, b", asc=")
+            && TextStreamFmt.writeI64(to: &out, self.ascender as i64)
+            && TextStreamFmt.writeText(to: &out, b", desc=")
+            && TextStreamFmt.writeI64(to: &out, self.descender as i64)
+            && TextStreamFmt.writeText(to: &out, b", glyphs=")
+            && TextStreamFmt.writeU64(to: &out, self.glyphCount as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this face summary into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 80)
+        _ = self.write(to: &s)
+        s
+    }
+}
+
 /// Parsed OpenType / TrueType (`sfnt`) font face (`linear struct` owning its `mmap` backing).
-pub linear struct FontFace {
+pub linear struct FontFace: TextOutputStreamable {
     let buffer: u64
     /// Total byte length of the mapped font file.
     pub let length: u64
@@ -297,6 +332,32 @@ pub linear struct FontFace {
             xMax: unsafe { BigEndian.readI16(self.buffer, self.length, at +% 6) },
             yMax: unsafe { BigEndian.readI16(self.buffer, self.length, at +% 8) }
         )
+    }
+
+    /// Returns a pure value `FontFaceSummary` snapshot without consuming `self`.
+    pub fun summary() -> FontFaceSummary
+    spec { effects no_alloc, no_recursion } {
+        FontFaceSummary(unitsPerEm: self.unitsPerEm, ascender: self.ascender, descender: self.descender, glyphCount: self.glyphCount)
+    }
+
+    /// `TextOutputStreamable`: borrows `self` without consuming and streams `"FontFace(upem=<u>, asc=<a>, desc=<d>, glyphs=<g>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"FontFace(upem=")
+            && TextStreamFmt.writeU64(to: &out, self.unitsPerEm as u64)
+            && TextStreamFmt.writeText(to: &out, b", asc=")
+            && TextStreamFmt.writeI64(to: &out, self.ascender as i64)
+            && TextStreamFmt.writeText(to: &out, b", desc=")
+            && TextStreamFmt.writeI64(to: &out, self.descender as i64)
+            && TextStreamFmt.writeText(to: &out, b", glyphs=")
+            && TextStreamFmt.writeU64(to: &out, self.glyphCount as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this font face metadata without consuming it into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 80)
+        _ = self.write(to: &s)
+        s
     }
 }
 

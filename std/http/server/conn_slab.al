@@ -6,11 +6,43 @@
 /// ```
 proven mod al.std.http.server.conn_slab
 
+use al.std.core.ops
 use al.std.http.h1.serializer
 use al.std.http.server.deadline_wheel
 use al.std.http.server.server
 use al.std.http.types
 use al.std.net.reactor
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Immutable diagnostic snapshot of a `ConnectionSlab` (`Equatable`, `TextOutputStreamable`, zero heap).
+pub struct SlabStats: Equatable, TextOutputStreamable, Sendable {
+    pub let active: u64
+    pub let capacity: u64
+    pub let watermark: u64
+    pub let saturated: bool
+    pub let draining: bool
+    pub let queuedChanges: u64
+
+    /// `TextOutputStreamable`: writes `"ConnectionSlab(active=<a>/<c>, saturated=<bool>, draining=<bool>)"` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let okHead: bool = TextStreamFmt.writeText(to: &stream, b"ConnectionSlab(active=")
+            && TextStreamFmt.writeU64(to: &stream, self.active)
+            && TextStreamFmt.writeByte(to: &stream, '/')
+            && TextStreamFmt.writeU64(to: &stream, self.capacity)
+        okHead
+            && TextStreamFmt.writeText(to: &stream, self.saturated ? b", saturated=true" : b", saturated=false")
+            && TextStreamFmt.writeText(to: &stream, self.draining ? b", draining=true)" : b", draining=false)")
+    }
+
+    /// Formats connection slab occupancy into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 72)
+        _ = self.write(to: &s)
+        s
+    }
+}
 
 /// Flat SoA per-connection state manager (`proven`, `no_alloc`, `no_recursion`).
 ///
@@ -404,6 +436,26 @@ pub struct ConnectionSlab: Sendable {
         }
         ConnectionSlab.maybeReenableIngress(&control, &changes)
         closed
+    }
+
+    /// Captures a `SlabStats` diagnostic snapshot from `control[0..12)` (`no_alloc`).
+    pub static fun snapshot(_ control: Span<u64>) -> SlabStats
+    spec { effects no_alloc, no_recursion; requires control.count >= 12 } {
+        SlabStats(
+            active: control[1],
+            capacity: control[2],
+            watermark: control[3],
+            saturated: control[4] != 0,
+            draining: control[11] != 0,
+            queuedChanges: control[5]
+        )
+    }
+
+    /// Streams `"ConnectionSlab(active=<a>/<c>, saturated=<bool>, draining=<bool>)"` into `stream` (`no_alloc`).
+    pub static fun writeSummary(to stream: inout some TextOutputStream, _ control: Span<u64>) -> bool
+    spec { effects no_alloc, no_recursion; requires control.count >= 12 } {
+        let st: SlabStats = ConnectionSlab.snapshot(control)
+        st.write(to: &stream)
     }
 }
 

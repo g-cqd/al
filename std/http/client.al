@@ -6,16 +6,19 @@
 /// ```
 proven mod al.std.http.client
 
+use al.std.core.ops
 use al.std.http.h09
 use al.std.http.h1.parser
 use al.std.http.h1.serializer
 use al.std.http.server.server
 use al.std.http.types
 use al.std.net.reactor
+use al.std.text.string
+use al.std.text.text_stream
 use al.std.time.clock
 
 /// Client response summary returned by `HttpClient.request_h1` / `HttpClient.get_h09`.
-pub struct ClientResponse: Sendable {
+pub struct ClientResponse: Equatable, TextOutputStreamable, Sendable {
     /// Parse or transport status code (`HTTPError.ok` on success).
     pub let status: u32
     /// Numeric HTTP response status code (e.g. `200`, `404`).
@@ -24,6 +27,26 @@ pub struct ClientResponse: Sendable {
     pub let bodyOffset: usize
     /// Byte length of the response body in the receive buffer.
     pub let bodyLength: usize
+
+    /// `TextOutputStreamable`: writes `"ClientResponse(status=<st>, http=<code>, bodyBytes=<len>)"` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let okHead: bool = TextStreamFmt.writeText(to: &stream, b"ClientResponse(status=")
+            && TextStreamFmt.writeU64(to: &stream, self.status as u64)
+            && TextStreamFmt.writeText(to: &stream, b", http=")
+            && TextStreamFmt.writeU64(to: &stream, self.httpStatus as u64)
+        okHead
+            && TextStreamFmt.writeText(to: &stream, b", bodyBytes=")
+            && TextStreamFmt.writeU64(to: &stream, self.bodyLength as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats this client response summary into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 56)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// `al` sans-I/O + live-socket HTTP/0.9 & HTTP/1.1 client (`proven`, zero heap).

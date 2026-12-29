@@ -11,6 +11,38 @@
 /// ```
 proven mod al.std.http.server.deadline_wheel
 
+use al.std.core.ops
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Immutable diagnostic snapshot of an 87.5% hysteresis `AdmissionGate` (`Equatable`, `TextOutputStreamable`, `Sendable`).
+pub struct AdmissionStats: Equatable, TextOutputStreamable, Sendable {
+    pub let active: u64
+    pub let capacity: u64
+    pub let lowWatermark: u64
+    pub let saturated: bool
+
+    /// `TextOutputStreamable`: writes `"AdmissionGate(active=<a>/<c>, watermark=<w>, saturated=<bool>)"` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let okHead: bool = TextStreamFmt.writeText(to: &stream, b"AdmissionGate(active=")
+            && TextStreamFmt.writeU64(to: &stream, self.active)
+            && TextStreamFmt.writeByte(to: &stream, '/')
+            && TextStreamFmt.writeU64(to: &stream, self.capacity)
+        okHead
+            && TextStreamFmt.writeText(to: &stream, b", watermark=")
+            && TextStreamFmt.writeU64(to: &stream, self.lowWatermark)
+            && TextStreamFmt.writeText(to: &stream, self.saturated ? b", saturated=true)" : b", saturated=false)")
+    }
+
+    /// Formats admission gate occupancy into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 72)
+        _ = self.write(to: &s)
+        s
+    }
+}
+
 /// O(1) intrusive 256-bucket timing wheel (50 ms quantized ticks, 0 heap allocs, `proven`).
 pub struct DeadlineWheel: Sendable {
     /// Sentinel empty-link index (`0xFFFF_FFFF`).
@@ -93,6 +125,14 @@ pub struct DeadlineWheel: Sendable {
         }
         wheel[bucket] = slot as u32
     }
+
+    /// Streams `"DeadlineWheel(bucket=<b>, tickMs=50)"` for `deadlineNanoseconds` directly into `stream` (`no_alloc`).
+    pub static fun writeBucket(to stream: inout some TextOutputStream, _ deadlineNanoseconds: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"DeadlineWheel(bucket=")
+            && TextStreamFmt.writeU64(to: &stream, DeadlineWheel.bucketFor(deadlineNanoseconds) as u64)
+            && TextStreamFmt.writeText(to: &stream, b", tickMs=50)")
+    }
 }
 
 /// 87.5% hysteresis admission gate (`AemiHTTP` `ConnectionAdmission` parity, `proven`).
@@ -138,6 +178,19 @@ pub struct AdmissionGate: Sendable {
             return true
         }
         false
+    }
+
+    /// Captures an `AdmissionStats` snapshot from `gate[0..4)` (`no_alloc`).
+    pub static fun snapshot(_ gate: Span<u64>) -> AdmissionStats
+    spec { effects no_alloc, no_recursion; requires gate.count >= 4 } {
+        AdmissionStats(active: gate[0], capacity: gate[1], lowWatermark: gate[2], saturated: gate[3] != 0)
+    }
+
+    /// Streams `"AdmissionGate(active=<a>/<c>, watermark=<w>, saturated=<bool>)"` directly into `stream` (`no_alloc`).
+    pub static fun writeSummary(to stream: inout some TextOutputStream, _ gate: Span<u64>) -> bool
+    spec { effects no_alloc, no_recursion; requires gate.count >= 4 } {
+        let st: AdmissionStats = AdmissionGate.snapshot(gate)
+        st.write(to: &stream)
     }
 }
 

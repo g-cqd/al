@@ -97,5 +97,11 @@ suite "W92-D..W95-D: Modern al init / al new 5-Template Scaffolding (--bin, --li
         expect(containsBytes(wasmSrc, hayLen: wn, b"proven mod my_wasm_mod.wasm") && containsBytes(wasmSrc, hayLen: wn, b"@export(\"C\")"))
         expect(containsBytes(wasmSrc, hayLen: wn, b"pub fun addClamped(") && containsBytes(wasmSrc, hayLen: wn, b"pub fun fib("))
         expect(containsBytes(wasmSrc, hayLen: wn, b"effects no_alloc, no_recursion") && containsBytes(wasmSrc, hayLen: wn, b"test \"WASM exports addClamped and fib"))
+
+        // `--list` template discovery table lists all 5 Day-1 starter flags
+        let lst: Str = DriverInitScaffold.templateListText()
+        let lstLen: usize = DriverFS.strLength(lst)
+        let lstSpan: Span<u8> = unsafe { Span(lst as *u8, count: lstLen) }
+        expect(containsBytes(lstSpan, hayLen: lstLen, b"--bin") && containsBytes(lstSpan, hayLen: lstLen, b"--lib") && containsBytes(lstSpan, hayLen: lstLen, b"--ui") && containsBytes(lstSpan, hayLen: lstLen, b"--cli") && containsBytes(lstSpan, hayLen: lstLen, b"--wasm"))
     }
 }

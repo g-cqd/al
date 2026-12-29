@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.96.0] — Wave 96: `al version --json`, Per-File `STD_DOC_HEAVY` Sharding (`-37%` `gate.sh`) & 60s Heartbeat, `TextOutputStream` HTTP/XPC/ML/GPU/MacroVM & Wave 95 Gate #93 (`bb6f683b`)
+
+- **Machine-Readable `al version --json` & `--help` Sync (`compiler/driver/{al_doctor,al_cli_aux}.al`, `t_w89_doctor_help_link` `2/2`):**
+  - Added zero-alloc RFC 8259 `al version --json` / `al --version --json` emitting `{"version","os","arch"}` and synced `al --help` with all starter templates and `--json` (`345/345 = 100.0%` coverage).
+- **Per-File `STD_DOC_HEAVY` Sharding, `gate.sh` 60s Heartbeat & Wave 95 Gate #93 (`scripts/{test_devtools_e2e,gate}.sh`, `-37%` wall time):**
+  - Upgraded `collect_std_doc_targets` to per-file sharding for heavy leaf dirs (`450` shards, exact `579/579` `1:1` coverage, cutting `devtools` `1176s -> 726s` and full `gate.sh` `1513s -> 961s`), added live reaping + 60s heartbeat to `scripts/gate.sh`, added Wave 95 Gate #93 (`93/93` incl. live `al init my-wasm-mod --wasm` Day-1 gauntlet + `wasm32` `.o`), and synced `CHANGELOG.md` & `docs-site/content/reference/` for `v0.95.0`.
+- **`TextOutputStream` HTTP Types/Validation, Darwin XPC, ML Runtime, GPU/Metal & MacroSandboxVM (`BSOTA-56` — `t_bsota56_http_types_xpc_stream` `3/3`, `t_bsota56_ml_runtime_stream` `3/3`, `t_bsota56_gpu_meta_stream` `3/3`):**
+  - Conformed `HTTPVersion`, `HTTPMethod`, `HTTPError`, `HTTPLimits`, `RollingRateBudget`, `HostValidation`, and public `DarwinBlockDescriptor`/`DarwinGlobalBlock`/`XpcDict`/`XpcConnection` status to `TextOutputStreamable`.
+  - Conformed `PrefixMatchResult`, `RadixCacheStats`, `MoeRouteDecision`, `SpeculativeDecision`, and `SpeculativeBatchResult` to `TextOutputStreamable`.
+  - Conformed `MetalError`, linear `MetalBuffer` (non-consuming, zero raw addresses), `MetalBufferDescriptor`, `DispatchGrid`, `MacroEvalStatus`, and `MacroEvalResult` (+ `CPUReferenceDevice.write`) to `TextOutputStreamable` (`0` leaks).
+
+---
+
 ## [0.95.0] — Wave 95 Milestone: `al init --wasm` 5-Template Family, Deduplicated `92/92` Devtools (`-345s`), `TextOutputStream` Concurrency/HPACK/QPACK/Darwin (`b6317599`)
 
 - **Zero-Alloc WebAssembly Scaffolding `al init` / `al new <name> --wasm` (`compiler/driver/al_init_scaffold.al`, `t_w92_init_scaffold` `2/2`):**

@@ -14,14 +14,18 @@
 /// ```
 proven mod al.std.graphics.font.text_layout
 
+use al.std.core.protocols
 use al.std.graphics.font.font
 use al.std.graphics.font.font_io
 use al.std.graphics.font.font_raster
 use al.std.math.float_math
+use al.std.text.string
+use al.std.text.string_fmt
+use al.std.text.text_stream
 use al.std.text.utf8_decoder
 
 /// Measured wrapped line range `[byteStart ..< byteEnd)` (CoreText `CTLine` equivalent).
-pub struct TextLine: Sendable {
+pub struct TextLine: Equatable, TextOutputStreamable, Sendable {
     /// Starting UTF-8 byte offset of this line in the source text.
     pub let byteStart: usize
     /// Exclusive ending UTF-8 byte offset of visible text on this line.
@@ -32,6 +36,34 @@ pub struct TextLine: Sendable {
     pub let width: f32
     /// Number of shaped glyphs on this line.
     pub let glyphCount: u32
+
+    /// Visible UTF-8 byte span length of this line (`byteEnd - byteStart`).
+    pub var byteCount: usize
+    spec { effects no_alloc, no_recursion } {
+        self.byteEnd >= self.byteStart ? (self.byteEnd -% self.byteStart) : 0
+    }
+
+    /// `TextOutputStreamable`: streams `"TextLine(range=<s>..<e>, width=<w>, glyphs=<g>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        var wBuf = Span<u8>(stack: 32)
+        let wLen: usize = StringFmt.formatFixed(FloatMath.sanitize(self.width, fallback: 0.0) as f64, decimals: 2, &wBuf)
+        TextStreamFmt.writeText(to: &out, b"TextLine(range=")
+            && TextStreamFmt.writeU64(to: &out, self.byteStart as u64)
+            && TextStreamFmt.writeText(to: &out, b"..")
+            && TextStreamFmt.writeU64(to: &out, self.byteEnd as u64)
+            && TextStreamFmt.writeText(to: &out, b", width=")
+            && TextStreamFmt.writeText(to: &out, wBuf[0..wLen])
+            && TextStreamFmt.writeText(to: &out, b", glyphs=")
+            && TextStreamFmt.writeU64(to: &out, self.glyphCount as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this wrapped line measurement into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 80)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// CoreText `CTLine` / `CTTypesetter` / `CTFramesetter` equivalent over dynamic `FontAtlas` & OpenType `GPOS`.
