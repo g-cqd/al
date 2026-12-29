@@ -16,6 +16,8 @@ use al.std.lisp.printer
 use al.std.lisp.sexpr
 use al.std.net.posix
 use al.std.sandbox.policy
+use al.std.text.string
+use al.std.text.text_stream
 
 @target(darwin)
 extern "C" {
@@ -182,6 +184,73 @@ pub struct Seatbelt: Sendable {
         guard p < sbplOut.count else { return 0 }
         sbplOut[p] = 0
         p
+    }
+
+    /// Streams an SBPL-safe quoted string (`"..."`, escaping `"` and `\`, rejecting NUL & ASCII control bytes) into `stream`.
+    pub static fun writeQuotedParam(to stream: inout some TextOutputStream, _ text: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        guard SExprArena.isSafeSbplText(text, length: text.count) else { return false }
+        if !TextStreamFmt.writeByte(to: &stream, '"') { return false }
+        for i in 0..text.count {
+            let b: u8 = text[i]
+            if (b == '"' || b == '\\') && !TextStreamFmt.writeByte(to: &stream, '\\') { return false }
+            if !TextStreamFmt.writeByte(to: &stream, b) { return false }
+        }
+        TextStreamFmt.writeByte(to: &stream, '"')
+    }
+
+    private static fun writeHeaderAndBase(to stream: inout some TextOutputStream, policy: SandboxPolicy) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let hdr: Span<u8> = b"(version 1)\n(deny default)\n(import \"dyld-support.sb\")\n(allow sysctl-read)\n(allow signal (target self))\n(allow file-read* (literal \"/dev/urandom\" \"/dev/random\" \"/dev/null\"))\n(allow file-write* (literal \"/dev/null\"))\n"
+        let denyMach: Span<u8> = b"(deny mach-lookup (global-name \"com.apple.mDNSResponder\" \"com.apple.SecurityServer\" \"com.apple.securityd.xpc\" \"com.apple.pasteboard.1\" \"com.apple.nsurlsessiond\"))\n"
+        if !TextStreamFmt.writeText(to: &stream, hdr) || !TextStreamFmt.writeText(to: &stream, denyMach) { return false }
+        if policy.machProfile == SandboxMachProfile.minimalDevTools
+            && !TextStreamFmt.writeText(to: &stream, b"(allow mach-lookup (global-name \"com.apple.system.logger\" \"com.apple.bsd.dirhelper\"))\n") {
+            return false
+        }
+        if policy.allowJit && !TextStreamFmt.writeText(to: &stream, b"(allow dynamic-code-generation)\n") { return false }
+        let netRule: Span<u8> = policy.netMode == SandboxNetMode.loopbackOnly
+            ? b"(allow network* (local ip \"localhost:*\") (remote ip \"localhost:*\"))\n"
+            : b"(deny network*)\n"
+        TextStreamFmt.writeText(to: &stream, netRule)
+    }
+
+    private static fun writeOnePathRule(to stream: inout some TextOutputStream, kind: u32, idx: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let op: Span<u8> = kind == SandboxRuleKind.readWrite
+            ? b"(allow file-read* file-write* (subpath (param \"P"
+            : (kind == SandboxRuleKind.execRoot
+                ? b"(allow file-read* file-map-executable process-exec (subpath (param \"P"
+                : b"(allow file-read* (subpath (param \"P")
+        TextStreamFmt.writeText(to: &stream, op)
+            && TextStreamFmt.writeU64(to: &stream, idx as u64)
+            && TextStreamFmt.writeText(to: &stream, b"\")))\n")
+    }
+
+    /// Streams the canonical SBPL profile for `(policy, ruleWords)` directly into any `inout some TextOutputStream`
+    /// (`0` heap allocs on `TextSpanSink`, exact byte-for-byte parity with `compileSBPL`!).
+    pub static fun writeProfile(
+        to stream: inout some TextOutputStream,
+        policy: SandboxPolicy,
+        _ ruleWords: Span<u32>
+    ) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires policy.ruleCount <= 128 && policy.ruleCount * 4 <= ruleWords.count
+    } {
+        if !Seatbelt.writeHeaderAndBase(to: &stream, policy: policy) { return false }
+        for i in 0..policy.ruleCount {
+            if !Seatbelt.writeOnePathRule(to: &stream, kind: SandboxPolicy.ruleKind(ruleWords, at: i), idx: i) { return false }
+        }
+        true
+    }
+
+    /// Buffer-free SBPL profile compiler returning an owned `String` (`0` leaks).
+    pub static fun toProfileString(policy: SandboxPolicy, _ ruleWords: Span<u32>) -> String
+    spec { requires policy.ruleCount <= 128 && policy.ruleCount * 4 <= ruleWords.count } {
+        var out = String(capacity: 512 +% (policy.ruleCount *% 64))
+        _ = Seatbelt.writeProfile(to: &out, policy: policy, ruleWords)
+        out
     }
 
     /// Returns `true` iff the current process is already confined by a macOS Seatbelt sandbox (`SH-C13 #3`).

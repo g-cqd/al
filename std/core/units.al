@@ -7,13 +7,15 @@ proven mod al.std.core.units
 
 use al.std.core.literals
 use al.std.core.ops
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Ada/SPARK-style type-safe physical & constrained domain units (`Meters`, `Millimeters`,
 /// `Microseconds`, `BasisPoints`, `PortNumber`) preventing dimensional mixups at compile time
 /// while feeding exact range invariants directly into `FormalSAT`.
 
 /// Distance in whole millimeters (`0..1_000_000_000` mm = 1,000 km).
-pub struct Millimeters: Equatable, Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
+pub struct Millimeters: Equatable, Comparable, Hashable, ExpressibleByIntegerLiteral, TextOutputStreamable, Sendable {
     let value: u64
 
     invariant { self.value <= 1_000_000_000 }
@@ -63,10 +65,22 @@ pub struct Millimeters: Equatable, Comparable, Hashable, ExpressibleByIntegerLit
         effects no_alloc, no_recursion
         ensures result == self.value
     } { self.value }
+
+    /// `TextOutputStreamable`: writes `"<value> mm"` directly into `stream` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeU64(to: &stream, self.value) && TextStreamFmt.writeText(to: &stream, b" mm")
+    }
+
+    /// Formats `"<value> mm"` into a 100% inline SSO `String` (`<= 13 B`, `0` heap allocs!).
+    pub fun toString() -> String {
+        var s = String()
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Altitude / distance in whole meters (`0..1_000_000` m = 1,000 km).
-pub struct Meters: Equatable, Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
+pub struct Meters: Equatable, Comparable, Hashable, ExpressibleByIntegerLiteral, TextOutputStreamable, Sendable {
     let value: u64
 
     /// Initializes [[Meters]] directly from a non-negative integer literal (`let alt: Meters = 250`).
@@ -140,10 +154,22 @@ pub struct Meters: Equatable, Comparable, Hashable, ExpressibleByIntegerLiteral,
     } {
         Meters(value: self.value + other.value)
     }
+
+    /// `TextOutputStreamable`: writes `"<value> m"` directly into `stream` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeU64(to: &stream, self.value) && TextStreamFmt.writeText(to: &stream, b" m")
+    }
+
+    /// Formats `"<value> m"` into a 100% inline SSO `String` (`<= 9 B`, `0` heap allocs!).
+    pub fun toString() -> String {
+        var s = String()
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Duration in whole microseconds (`0..86_400_000_000` = 24h bounded mission window).
-pub struct Microseconds: Equatable, Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
+pub struct Microseconds: Equatable, Comparable, Hashable, ExpressibleByIntegerLiteral, TextOutputStreamable, Sendable {
     let value: u64
 
     /// Initializes [[Microseconds]] directly from a non-negative integer literal (`let us: Microseconds = 5_000`).
@@ -195,10 +221,22 @@ pub struct Microseconds: Equatable, Comparable, Hashable, ExpressibleByIntegerLi
     } {
         Microseconds(value: ms * 1_000)
     }
+
+    /// `TextOutputStreamable`: writes `"<value> us"` directly into `stream` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeU64(to: &stream, self.value) && TextStreamFmt.writeText(to: &stream, b" us")
+    }
+
+    /// Formats `"<value> us"` into a 100% inline SSO `String` (`<= 14 B`, `0` heap allocs!).
+    pub fun toString() -> String {
+        var s = String()
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Constrained financial / telemetry ratio in basis points (`0..10_000`, `100 bps == 1%`).
-pub struct BasisPoints: Equatable, Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
+pub struct BasisPoints: Equatable, Comparable, Hashable, ExpressibleByIntegerLiteral, TextOutputStreamable, Sendable {
     let value: u16
 
     invariant { self.value <= 10_000 }
@@ -253,10 +291,22 @@ pub struct BasisPoints: Equatable, Comparable, Hashable, ExpressibleByIntegerLit
     } {
         10_000 - self.value
     }
+
+    /// `TextOutputStreamable`: writes `"<value> bps"` directly into `stream` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeU64(to: &stream, self.value as u64) && TextStreamFmt.writeText(to: &stream, b" bps")
+    }
+
+    /// Formats `"<value> bps"` into a 100% inline SSO `String` (`<= 9 B`, `0` heap allocs!).
+    pub fun toString() -> String {
+        var s = String()
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Non-zero TCP/UDP port number (`1..65_535`).
-pub struct PortNumber: Equatable, Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
+pub struct PortNumber: Equatable, Comparable, Hashable, ExpressibleByIntegerLiteral, TextOutputStreamable, Sendable {
     let value: u16
 
     invariant { self.value >= 1 }
@@ -319,6 +369,18 @@ pub struct PortNumber: Equatable, Comparable, Hashable, ExpressibleByIntegerLite
         ensures result.value == port
     } {
         PortNumber(value: port)
+    }
+
+    /// `TextOutputStreamable`: writes `"<port>"` directly into `stream` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeU64(to: &stream, self.value as u64)
+    }
+
+    /// Formats `"<port>"` into a 100% inline SSO `String` (`<= 5 B`, `0` heap allocs!).
+    pub fun toString() -> String {
+        var s = String()
+        _ = self.write(to: &s)
+        s
     }
 }
 

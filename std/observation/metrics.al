@@ -9,8 +9,11 @@
 /// ```
 proven mod al.std.observation.metrics
 
+use al.std.text.string
+use al.std.text.text_stream
+
 /// Monotonic saturating `u64` counter (`proven`, `no_alloc`, `no_recursion`).
-pub struct MetricCounter: Sendable {
+pub struct MetricCounter: TextOutputStreamable, Sendable {
     /// Current monotonic count.
     pub let count: u64
 
@@ -26,10 +29,25 @@ pub struct MetricCounter: Sendable {
         let sum: u64 = self.count +% delta
         MetricCounter(count: sum < self.count ? 0xFFFF_FFFF_FFFF_FFFF : sum)
     }
+
+    /// `TextOutputStreamable`: writes the monotonic decimal count straight into `out` (`0` heap allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var buf = Span<u8>(stack: 24)
+        let n: usize = TextFormatBuf.formatU64(self.count, into: &buf)
+        out.write(text: buf[0..n])
+    }
+
+    /// Formats the counter value into an owned `String` (inline SSO for `<= 16` digits).
+    pub fun toString() -> String {
+        var s = String(capacity: 24)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Signed `i64` gauge with min/max watermark tracking (`proven`, `no_alloc`, `no_recursion`).
-pub struct MetricGauge: Sendable {
+pub struct MetricGauge: TextOutputStreamable, Sendable {
     /// Current gauge value.
     pub let value: i64
     /// Minimum observed value.
@@ -51,6 +69,30 @@ pub struct MetricGauge: Sendable {
             minSeen: next < self.minSeen ? next : self.minSeen,
             maxSeen: next > self.maxSeen ? next : self.maxSeen
         )
+    }
+
+    /// `TextOutputStreamable`: formats `"<value> (min=<minSeen>, max=<maxSeen>)"` straight into `out` (`0` heap allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var vb = Span<u8>(stack: 24)
+        var loB = Span<u8>(stack: 24)
+        var hiB = Span<u8>(stack: 24)
+        let vn: usize = TextFormatBuf.formatI64(self.value, into: &vb)
+        let lon: usize = TextFormatBuf.formatI64(self.minSeen, into: &loB)
+        let hin: usize = TextFormatBuf.formatI64(self.maxSeen, into: &hiB)
+        out.write(text: vb[0..vn])
+            && out.write(text: b" (min=")
+            && out.write(text: loB[0..lon])
+            && out.write(text: b", max=")
+            && out.write(text: hiB[0..hin])
+            && out.write(text: b")")
+    }
+
+    /// Formats the gauge with watermarks into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
     }
 }
 
@@ -148,6 +190,14 @@ pub struct MetricHistogram: Sendable {
         }
         out[p] = '\n'
         p +% 1
+    }
+
+    /// Streams one Prometheus exposition line `<name> <value>\n` straight into any `TextOutputStream` (`0` caller scratch!).
+    pub static fun writePrometheusLine(to out: inout some TextOutputStream, _ name: Span<u8>, value: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var vb = Span<u8>(stack: 24)
+        let vn: usize = TextFormatBuf.formatU64(value, into: &vb)
+        out.write(text: name) && out.write(text: b" ") && out.write(text: vb[0..vn]) && out.write(text: b"\n")
     }
 }
 

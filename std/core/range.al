@@ -14,9 +14,11 @@
 proven mod al.std.core.range
 
 use al.std.core.ops
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Half-open interval `[lowerBound, upperBound)` (`lowerBound <= upperBound`), matching Swift `Range`.
-pub struct Range: Equatable, Hashable, Sendable {
+pub struct Range: Equatable, Hashable, TextOutputStreamable, Sendable {
     /// Inclusive lower bound of the half-open interval.
     pub let lowerBound: i64
     /// Exclusive upper bound of the half-open interval (`>= lowerBound`).
@@ -63,10 +65,27 @@ pub struct Range: Equatable, Hashable, Sendable {
     }
 
     /// Structural equality (`Equatable`) and `Hashable` are compiler-synthesized from the protocol conformance!
+
+    /// `TextOutputStreamable`: formats `"<lowerBound>..<<upperBound>"` straight into `out` (`0` heap allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var loB = Span<u8>(stack: 24)
+        var hiB = Span<u8>(stack: 24)
+        let loN: usize = TextFormatBuf.formatI64(self.lowerBound, into: &loB)
+        let hiN: usize = TextFormatBuf.formatI64(self.upperBound, into: &hiB)
+        out.write(text: loB[0..loN]) && out.write(text: b"..<") && out.write(text: hiB[0..hiN])
+    }
+
+    /// Formats `"<lowerBound>..<<upperBound>"` into an owned `String` (inline SSO for `<= 16 B`).
+    pub fun toString() -> String {
+        var s = String(capacity: 32)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Closed interval `[lowerBound, upperBound]` (`lowerBound <= upperBound`), matching Swift `ClosedRange`.
-pub struct ClosedRange: Equatable, Hashable, Sendable {
+pub struct ClosedRange: Equatable, Hashable, TextOutputStreamable, Sendable {
     /// Inclusive lower bound.
     pub let lowerBound: i64
     /// Inclusive upper bound (`>= lowerBound`).
@@ -109,6 +128,23 @@ pub struct ClosedRange: Equatable, Hashable, Sendable {
     pub fun overlaps(_ other: ClosedRange) -> bool
     spec { effects no_alloc, no_recursion } {
         self.lowerBound <= other.upperBound && other.lowerBound <= self.upperBound
+    }
+
+    /// `TextOutputStreamable`: formats `"<lowerBound>...<upperBound>"` straight into `out` (`0` heap allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var loB = Span<u8>(stack: 24)
+        var hiB = Span<u8>(stack: 24)
+        let loN: usize = TextFormatBuf.formatI64(self.lowerBound, into: &loB)
+        let hiN: usize = TextFormatBuf.formatI64(self.upperBound, into: &hiB)
+        out.write(text: loB[0..loN]) && out.write(text: b"...") && out.write(text: hiB[0..hiN])
+    }
+
+    /// Formats `"<lowerBound>...<upperBound>"` into an owned `String` (inline SSO for `<= 16 B`).
+    pub fun toString() -> String {
+        var s = String(capacity: 32)
+        _ = self.write(to: &s)
+        s
     }
 }
 

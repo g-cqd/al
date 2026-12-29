@@ -13,7 +13,10 @@
 proven mod al.std.tools.pkg_lock
 
 use al.std.core.byte_writer
+use al.std.core.protocols
 use al.std.encoding.config_lines
+use al.std.text.string
+use al.std.text.text_stream
 use al.std.tools.pkg
 use al.std.tools.pkg_manifest
 use al.std.tools.pkg_sbom
@@ -257,6 +260,59 @@ pub struct PkgLock: Sendable {
         }
         let tail: ConfigEntry = ConfigLines.nextEntry(lockSrc, from: pos[0], end: lockLen, allowColon: false)
         tail.kind == ConfigLineKind.eof ? LockVerifyStatus.ok : LockVerifyStatus.countMismatch
+    }
+
+    private static fun isSafeLockName(_ src: Span<u8>, start: usize, len: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires start +% len <= src.count } {
+        if len == 0 || len > 256 { return false }
+        for i in 0..len {
+            let b: u8 = src[start +% i]
+            let ok: bool = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-' || b == '_'
+            if !ok { return false }
+        }
+        true
+    }
+
+    private static fun writeOneLockEntry(to out: inout some TextOutputStream, _ pool: Span<u8>, _ p: ResolvedPackage) -> bool {
+        let nStart = p.nameStart as usize
+        let nLen = p.nameLen as usize
+        let sStart = p.shaStart as usize
+        let sLen = p.shaLen as usize
+        if nStart +% nLen > pool.count || sStart +% sLen > pool.count
+            || !PkgLock.isSafeLockName(pool, start: nStart, len: nLen)
+            || !PkgLock.isHexDigest(pool, start: sStart, len: sLen) {
+            return false
+        }
+        TextStreamFmt.writeText(to: &out, b"\n[pkg.")
+            && TextStreamFmt.writeText(to: &out, pool[nStart..(nStart +% nLen)])
+            && TextStreamFmt.writeText(to: &out, b"]\nversion = \"")
+            && PkgManifest.writeSemVer(to: &out, p.version)
+            && TextStreamFmt.writeText(to: &out, b"\"\nsha256 = \"")
+            && TextStreamFmt.writeText(to: &out, pool[sStart..(sStart +% sLen)])
+            && TextStreamFmt.writeText(to: &out, b"\"\n")
+    }
+
+    /// Streams a deterministic `al.lock` v1 document into any `TextOutputStream` (`TextSpanSink` 0-alloc or `String`).
+    /// Byte-for-byte identical to `writeLockfile` and rejects invalid package names / non-hex SHA-256 digests fail-closed.
+    pub static fun writeLock(
+        to out: inout some TextOutputStream,
+        _ pool: Span<u8>,
+        _ pkgs: Span<ResolvedPackage>,
+        pkgCount: usize
+    ) -> bool {
+        if pkgCount > pkgs.count || pkgCount > 256 { return false }
+        if !TextStreamFmt.writeText(to: &out, b"lock_version = 1\n") { return false }
+        for i in 0..pkgCount {
+            if !PkgLock.writeOneLockEntry(to: &out, pool, pkgs[i]) { return false }
+        }
+        true
+    }
+
+    /// Formats a deterministic `al.lock` v1 document into an owned `String` (empty on validation failure).
+    pub static fun toLockString(_ pool: Span<u8>, _ pkgs: Span<ResolvedPackage>, pkgCount: usize) -> String {
+        var s = String(capacity: 128)
+        if !PkgLock.writeLock(to: &s, pool, pkgs, pkgCount: pkgCount) { s.clear() }
+        s
     }
 }
 

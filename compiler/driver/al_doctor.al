@@ -10,6 +10,7 @@
 mod compiler.driver.al_doctor
 
 use compiler.driver.al_fs
+use compiler.driver.al_link_args
 use compiler.driver.al_llvm
 use compiler.driver.al_llvm_link
 use compiler.driver.al_paths
@@ -65,8 +66,8 @@ pub struct DriverDoctor {
         fails
     }
 
-    /// Canonical SemVer + deterministic build tag (`+w88`, updated each wave alongside `al.toml` & annotated git tag `v0.88.0`).
-    pub static var versionString: Str { "0.88.0+w88" }
+    /// Canonical SemVer + deterministic build tag (`+w89`, updated each wave alongside `al.toml` & annotated git tag `v0.89.0`).
+    pub static var versionString: Str { "0.89.0+w89" }
 
     /// Runs `al doctor` and returns `0` if all mandatory toolchain components are healthy, else `1`.
     pub static fun runDoctor() -> i32 {
@@ -102,6 +103,11 @@ pub struct DriverDoctor {
         let hasManifest: bool = DriverDoctor.fileExists("al.toml")
         DriverDoctor.printOptional("project", ok: hasManifest, hasManifest ? "al.toml detected in cwd" : "no al.toml in cwd")
 
+        var linkSummary = Span<u8>(stack: 512)
+        let linkRc: i32 = DriverLinkManifest.inspectCwd(&linkSummary)
+        DriverDoctor.printCheck("link", ok: linkRc >= 0, linkSummary.ptr)
+        if linkRc < 0 { fails +%= 1 }
+
         DriverFS.printStr(fails == 0 ? "al doctor: all checks passed\n" : "al doctor: issues detected\n")
         fails == 0 ? 0 : 1
     }
@@ -113,7 +119,7 @@ pub struct DriverDoctor {
             for i in 2..argc {
                 let a = argvPtr[i as usize] as Str
                 if DriverFS.strEquals(a, "--help") || DriverFS.strEquals(a, "-h") {
-                    DriverFS.printStr("usage: al doctor  (checks exe-dir, stdlib, libLLVM, linker, SDK & al-bench)\n")
+                    DriverFS.printStr("usage: al doctor  (checks exe-dir, stdlib, libLLVM, linker, SDK, al-bench & al.toml [link])\n")
                     return 0
                 }
             }
@@ -127,4 +133,11 @@ pub struct DriverDoctor {
         }
         -1
     }
+}
+
+test "DriverDoctor reports non-empty versionString and checks CWD [link] summary cleanly" {
+    expect(DriverFS.strLength(DriverDoctor.versionString) > 0)
+    var buf = Span<u8>(stack: 256)
+    let rc: i32 = DriverLinkManifest.inspectCwd(&buf)
+    expect(rc >= 0 && DriverFS.strLength(buf.ptr) > 0)
 }

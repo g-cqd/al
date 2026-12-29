@@ -2861,6 +2861,64 @@ else
 fi
 }
 
+run_test_86() {
+    local TMP="$BASE_TMP/t_86"
+    local RES_FILE="$BASE_TMP/res_86.txt"
+    mkdir -p "$TMP/os_proj/src"
+# 86. Wave 88 Permanent Gate (`t1094`): OS-scoped `al.toml` `[link.macos]`/`[link.linux]` (`t_w86_manifest_link_section`
+#     2/2 + live OS-scoped `[link]` ignoring inactive `[link.<other_os>]` section 1/1), BSOTA-56 Process
+#     (`t_bsota56_process_text_stream` 3/3), Testing/PBT (`t_bsota56_testing_text_stream` 3/3), Collections
+#     (`t_bsota56_collections_ergonomics` 3/3), and per-file `al doc --verify` on all 8 Wave 88 stdlib modules!
+local inactive_os="linux"
+[[ "$(uname -s)" == "Linux" ]] && inactive_os="macos"
+cat > "$TMP/os_proj/al.toml" <<EOF
+[package]
+name = "os_proj"
+version = "0.1.0"
+
+[link]
+libs = ["m"]
+
+[link.${inactive_os}]
+libs = ["nonexistent_${inactive_os}_only"]
+EOF
+cat > "$TMP/os_proj/src/main.al" <<'EOF'
+mod os_main
+extern "C" {
+    fun cos(_ x: f64) -> f64
+}
+test "OS-scoped [link] ignores inactive OS section" {
+    let v: f64 = unsafe { cos(0.0) }
+    expect(v > 0.99 && v < 1.01)
+}
+EOF
+local o_ml="" o_os="" o_pr="" o_ts="" o_co="" o_dv="" f_doc="" docs_ok=1
+if o_ml="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w86_manifest_link_section.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_ml" \
+    && o_os="$(cd "$TMP/os_proj" && "$AL_BIN" test --auto src/main.al 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_os" \
+    && o_pr="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_process_text_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_pr" \
+    && o_ts="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_testing_text_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_ts" \
+    && o_co="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_collections_ergonomics.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_co"; then
+    for f_doc in std/process/types.al std/process/command.al std/testing/expect.al std/testing/pbt.al std/testing/property.al std/collections/bitset.al std/collections/deque.al std/collections/ring.al; do
+        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
+            docs_ok=0
+            break
+        fi
+    done
+    if [[ "$docs_ok" -eq 1 ]]; then
+        ok "86. Wave 88 gate ([link.macos/linux] 2/2 + live OS-scoped 1/1, Process 3/3, Testing/PBT 3/3, Collections 3/3, 8/8 doc --verify) passes"
+    else
+        fail "86. Wave 88 gate failed on doc --verify $f_doc: $o_dv"
+    fi
+else
+    fail "86. Wave 88 gate failed: ml=$o_ml os=$o_os pr=$o_pr ts=$o_ts co=$o_co"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2945,7 +3003,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2989,7 +3047,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 85); do
+for tid in $(seq 1 86); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3007,4 +3065,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 85 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 86 ]]

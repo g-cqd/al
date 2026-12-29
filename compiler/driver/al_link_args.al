@@ -206,6 +206,49 @@ pub struct DriverLinkArgs {
     pub static fun appendToArgs(extraPtr: u64, args: inout Span<u64>, at idx: usize) -> usize {
         DriverLinkArgs.appendToArgsForTarget(extraPtr, isLinux: Target.os == .linux, &args, at: idx)
     }
+
+    private static fun appendBytes(_ src: Str, out: inout Span<u8>, at pos: usize) -> usize {
+        let n: usize = DriverFS.strLength(src)
+        let p = src as *u8
+        var cur: usize = pos
+        for i in 0..n {
+            if cur +% 1 >= out.count { break }
+            out[cur] = p[i]
+            cur +%= 1
+        }
+        if cur < out.count { out[cur] = 0 }
+        cur
+    }
+
+    private static fun appendSmallU32(_ v: u32, out: inout Span<u8>, at pos: usize) -> usize {
+        var cur: usize = pos
+        if v >= 10 && cur +% 1 < out.count { out[cur] = (48 +% (v / 10)) as u8
+            cur +%= 1 }
+        if cur +% 1 < out.count { out[cur] = (48 +% (v % 10)) as u8
+            cur +%= 1 }
+        if cur < out.count { out[cur] = 0 }
+        cur
+    }
+
+    /// Formats collected linker entries from `outBuf` into `out` (zero heap allocs, NUL-terminated) for `al doctor`.
+    pub static fun formatSummary(_ outBuf: Span<u64>, out: inout Span<u8>) -> usize {
+        if out.count == 0 { return 0 }
+        out[0] = 0
+        if outBuf[33] != 0 { return DriverLinkArgs.appendBytes("invalid [link] entry in al.toml", &out, at: 0) }
+        let n = (outBuf[0] <= 32 ? outBuf[0] : 32) as usize
+        if n == 0 { return DriverLinkArgs.appendBytes("none", &out, at: 0) }
+        var cur: usize = DriverLinkArgs.appendSmallU32((n / 2) as u32, &out, at: 0)
+        cur = DriverLinkArgs.appendBytes(" flag(s) from al.toml: ", &out, at: cur)
+        var i: usize = 0
+        while i +% 1 < n limit 17 {
+            if i > 0 { cur = DriverLinkArgs.appendBytes(", ", &out, at: cur) }
+            cur = DriverLinkArgs.appendBytes(outBuf[1 +% i] as Str, &out, at: cur)
+            cur = DriverLinkArgs.appendBytes(" ", &out, at: cur)
+            cur = DriverLinkArgs.appendBytes(outBuf[2 +% i] as Str, &out, at: cur)
+            i +%= 2
+        }
+        cur
+    }
 }
 
 /// Zero-heap `al.toml` `[link]` section parser (`libs`, `lib_dirs`, `frameworks`) for `DriverLinkArgs`.
@@ -401,6 +444,23 @@ pub struct DriverLinkManifest {
         if n == 0xFFFF_FFFF { n = DriverFS.readFileInto("al.toml", &tomlBuf, at: 0) }
         if n == 0xFFFF_FFFF || n == 0 { return true }
         DriverLinkManifest.parseToml(tomlBuf[0..n], &outBuf, &strPool)
+    }
+
+    /// Inspects CWD `al.toml` `[link]`/`[link.macos]`/`[link.linux]` for `al doctor`, writing a NUL-terminated summary into `out`.
+    /// Returns `1` when active valid entries exist, `0` when absent/empty, or `-1` on invalid `[link]` configuration.
+    pub static fun inspectCwd(out: inout Span<u8>) -> i32 {
+        var tomlBuf = Span<u8>(stack: 16_384)
+        let n: usize = DriverFS.readFileInto("al.toml", &tomlBuf, at: 0)
+        var linkBuf = Span<u64>(stack: 36)
+        var strPool = Span<u8>(stack: 4096)
+        DriverLinkArgs.initBuf(&linkBuf)
+        if n == 0xFFFF_FFFF || n == 0 {
+            let _z: usize = DriverLinkArgs.formatSummary(linkBuf, &out)
+            return 0
+        }
+        let ok: bool = DriverLinkManifest.parseToml(tomlBuf[0..n], &linkBuf, &strPool)
+        let _s: usize = DriverLinkArgs.formatSummary(linkBuf, &out)
+        !ok ? -1 : (linkBuf[0] > 0 ? 1 : 0)
     }
 }
 

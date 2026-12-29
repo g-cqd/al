@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.88.0] — Wave 88: OS-Scoped `[link.macos]`/`[link.linux]` Manifest Sections, `TextOutputStream` Process/Testing/Collections, Devtools Auto-Parallelism & Wave 87 Gate #85 (`7947b2e1`)
+
+- **OS-Scoped `al.toml` `[link.macos]` & `[link.linux]` Sections (`compiler/driver/al_link_args.al`, `t_w86_manifest_link_section` `2/2`):**
+  - Extended `DriverLinkManifest` with `parseTomlForTarget(isLinux:)` activating `[link]` always, `[link.macos]` on Darwin, and `[link.linux]` on Linux (zero heap allocs, strict allowlist, fail-closed on active sections; `344/344 = 100.0%` compiler coverage).
+- **`TextOutputStream` Process, Testing/PBT & Collections Ergonomics (`BSOTA-56` — `t_bsota56_process_text_stream` `3/3`, `t_bsota56_testing_text_stream` `3/3`, `t_bsota56_collections_ergonomics` `3/3`):**
+  - Conformed `ProcessExit` to `TextOutputStreamable` + inline SSO `toString()`, added ANSI-stripped display-only `Command.{writeDescription,toDescriptionString}`, and zero-copy `ProcessArgs.{sliceAt,writeArgv}`.
+  - Added `Expect` mismatch formatters and conformed `Confirmation`, `PropertyResult` (pass/fail-with-seed), `PbtReplayToken`, and `PbtBudget` to `TextOutputStreamable`.
+  - Conformed `BitSet256` (with `firstSetBit()`) and `ByteRing` to `TextOutputStreamable` + `toString()` and added `Deque.{isFull,remainingCapacity,peekFirst,peekLast,writeSummary}` (`0` leaks).
+- **Devtools Auto-Parallelism & Permanent Wave 87 Gate #85 (`85/85`):**
+  - Added auto-sized `AL_DEVTOOLS_JOBS` (`8`/`6`/`4` by core count), front-loaded `SCHEDULE` bijection (`1..85`), Wave 87 Gate `run_test_85` (incl. 4-level ancestor `al.toml` `[link]`), and synced `CHANGELOG.md` & `docs-site/content/reference/` for `v0.87.0`.
+
+---
+
 ## [0.87.0] — Wave 87: 55m CI/Release Timeout Fix, 6-Level Ancestor `al.toml` `[link]`, `TextOutputStream` SARIF/Time/Math, Unified Apple `SystemA11yPrefs` & `FocusEngine` Modal Trap, & Wave 86 Gate #84 (`33a13775`)
 
 - **55m CI/Release Timeout Fix & Permanent Wave 86 Gate #84 (`.github/workflows/{release,ci}.yml`, `84/84`):**

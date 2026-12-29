@@ -9,9 +9,48 @@
 proven mod al.std.observation.undo_history
 
 use al.std.graphics.render.render
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Copyable value snapshot of an `UndoHistory` stack position & capabilities (`TextOutputStreamable`, `0`-alloc).
+pub struct UndoHistorySummary: Equatable, TextOutputStreamable, Sendable {
+    /// Current cursor index (`0..<count`).
+    pub let position: u32
+    /// Total valid snapshots stored (`1..64`, or `0` if released).
+    pub let count: u32
+    /// `true` iff at least one prior state can be undone.
+    pub let canUndo: bool
+    /// `true` iff at least one undone state can be redone.
+    pub let canRedo: bool
+
+    /// `TextOutputStreamable`: formats `"UndoHistory(pos=<p>, count=<c>, undo=<bool>, redo=<bool>)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var pb = Span<u8>(stack: 16)
+        var cb = Span<u8>(stack: 16)
+        let pn: usize = TextFormatBuf.formatU64(self.position as u64, into: &pb)
+        let cn: usize = TextFormatBuf.formatU64(self.count as u64, into: &cb)
+        out.write(text: b"UndoHistory(pos=")
+            && out.write(text: pb[0..pn])
+            && out.write(text: b", count=")
+            && out.write(text: cb[0..cn])
+            && out.write(text: b", undo=")
+            && out.write(text: self.canUndo ? b"true" : b"false")
+            && out.write(text: b", redo=")
+            && out.write(text: self.canRedo ? b"true" : b"false")
+            && out.write(text: b")")
+    }
+
+    /// Formats this undo-history summary into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
+}
 
 /// Linear 64-step zero-allocation undo/redo history stack for scalar or packed app state (`i64`).
-pub linear struct UndoHistory {
+pub linear struct UndoHistory: TextOutputStreamable {
     let entries: u64
     let meta: u64
 
@@ -119,6 +158,37 @@ pub linear struct UndoHistory {
             ep[nxt as u64]
         }
     }
+
+    /// Captures a copyable `UndoHistorySummary` snapshot without consuming this linear stack.
+    pub fun summary() -> UndoHistorySummary {
+        if self.meta == 0 {
+            return UndoHistorySummary(position: 0, count: 0, canUndo: false, canRedo: false)
+        }
+        let pos: u32 = unsafe { (self.meta as *u32)[0] }
+        let cnt: u32 = unsafe { (self.meta as *u32)[1] }
+        UndoHistorySummary(position: pos, count: cnt, canUndo: pos > 0, canRedo: pos +% 1 < cnt)
+    }
+
+    /// `TextOutputStreamable`: writes the formatted undo-history summary straight into `out` (`0` heap allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        let snap: UndoHistorySummary = self.summary()
+        var pb = Span<u8>(stack: 16)
+        var cb = Span<u8>(stack: 16)
+        let pn: usize = TextFormatBuf.formatU64(snap.position as u64, into: &pb)
+        let cn: usize = TextFormatBuf.formatU64(snap.count as u64, into: &cb)
+        out.write(text: b"UndoHistory(pos=")
+            && out.write(text: pb[0..pn])
+            && out.write(text: b", count=")
+            && out.write(text: cb[0..cn])
+            && out.write(text: b", undo=")
+            && out.write(text: snap.canUndo ? b"true" : b"false")
+            && out.write(text: b", redo=")
+            && out.write(text: snap.canRedo ? b"true" : b"false")
+            && out.write(text: b")")
+    }
+
+    /// Formats the undo-history summary into an owned `String` without consuming `self`.
+    pub fun toString() -> String { self.summary().toString() }
 }
 
 suite "UndoHistory Linear 64-Step Stack & Branch Truncation" {

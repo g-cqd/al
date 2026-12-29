@@ -2,9 +2,11 @@
 proven mod al.std.core.error
 
 use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Domain error enum demonstrating zero-cost typed `throws(MathError)` propagation in `al`.
-pub enum MathError: Error, Sendable {
+pub enum MathError: Error, TextOutputStreamable, Sendable {
     case divisionByZero
     case outOfBounds(usize)
     case shapeMismatch
@@ -46,6 +48,32 @@ pub enum MathError: Error, Sendable {
             case .nonPositiveDefinite { "matrix is not positive definite" }
             case .nonFiniteInput { "non-finite floating-point input" }
         }
+    }
+
+    /// `TextOutputStreamable`: formats this error (including exact `outOfBounds(index)` payload) straight into `out` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .divisionByZero { out.write(text: b"division by zero") }
+            case .outOfBounds(idx) {
+                var ib = Span<u8>(stack: 24)
+                let n: usize = TextFormatBuf.formatU64(idx as u64, into: &ib)
+                out.write(text: b"index out of bounds (") && out.write(text: ib[0..n]) && out.write(text: b")")
+            }
+            case .shapeMismatch { out.write(text: b"shape mismatch") }
+            case .dimensionOverflow { out.write(text: b"dimension overflow") }
+            case .aliasedOutput { out.write(text: b"aliased output buffer") }
+            case .singularMatrix { out.write(text: b"singular matrix") }
+            case .nonPositiveDefinite { out.write(text: b"matrix is not positive definite") }
+            case .nonFiniteInput { out.write(text: b"non-finite floating-point input") }
+        }
+    }
+
+    /// Formats this error into an owned `String` (inline SSO for short descriptions).
+    pub fun toString() -> String {
+        var s = String(capacity: 40)
+        _ = self.write(to: &s)
+        s
     }
 }
 

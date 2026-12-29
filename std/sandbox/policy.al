@@ -16,7 +16,10 @@
 /// ```
 proven mod al.std.sandbox.policy
 
+use al.std.core.ops
 use al.std.lisp.sexpr
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Enforcement mode (`strict` fails closed if OS sandbox unavailable; `auto` warns; `off` disables).
 pub struct SandboxMode: Sendable {
@@ -45,7 +48,7 @@ pub struct SandboxRuleKind: Sendable {
 }
 
 /// Value-type header for an allowlist-only cross-platform `SandboxPolicy` (zero heap).
-pub struct SandboxPolicy: Sendable {
+pub struct SandboxPolicy: TextOutputStreamable, Sendable {
     pub static let maxRules: usize = 128
     pub static let ruleStride: usize = 4
 
@@ -231,6 +234,44 @@ pub struct SandboxPolicy: Sendable {
     pub static fun rulePathLen(_ ruleWords: Span<u32>, at index: usize) -> usize
     spec { effects no_alloc, no_recursion; requires index * 4 + 4 <= ruleWords.count } {
         ruleWords[index * 4 + 2] as usize
+    }
+
+    private static fun modeName(_ mode: u32) -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        if mode == SandboxMode.strict { return b"strict" }
+        mode == SandboxMode.autoMode ? b"auto" : b"off"
+    }
+
+    private static fun netName(_ net: u32) -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        net == SandboxNetMode.loopbackOnly ? b"loopback" : b"none"
+    }
+
+    private static fun machName(_ mach: u32) -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        mach == SandboxMachProfile.minimalDevTools ? b"minimal-devtools" : b"hermit"
+    }
+
+    /// `TextOutputStreamable`: writes a deterministic capability summary directly into `stream` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let okHead: bool = TextStreamFmt.writeText(to: &stream, b"SandboxPolicy(mode=")
+            && TextStreamFmt.writeText(to: &stream, SandboxPolicy.modeName(self.mode))
+            && TextStreamFmt.writeText(to: &stream, b", net=")
+            && TextStreamFmt.writeText(to: &stream, SandboxPolicy.netName(self.netMode))
+        if !okHead { return false }
+        TextStreamFmt.writeText(to: &stream, b", mach=")
+            && TextStreamFmt.writeText(to: &stream, SandboxPolicy.machName(self.machProfile))
+            && TextStreamFmt.writeText(to: &stream, self.allowJit ? b", jit=true, rules=" : b", jit=false, rules=")
+            && TextStreamFmt.writeU64(to: &stream, self.ruleCount as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats a deterministic capability summary into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 80)
+        _ = self.write(to: &s)
+        s
     }
 }
 

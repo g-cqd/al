@@ -9,7 +9,10 @@
 /// ```
 proven mod al.std.tools.pkg_manifest
 
+use al.std.core.protocols
 use al.std.encoding.config_lines
+use al.std.text.string
+use al.std.text.text_stream
 use al.std.tools.pkg
 
 /// SemVer requirement operator codes parsed from `al.toml` `[dependencies]` values.
@@ -323,6 +326,69 @@ pub struct PkgManifest: Sendable {
             }
         }
         emitted == nodeCount
+    }
+
+    private static fun writeEscapedTomlByte(to out: inout some TextOutputStream, _ b: u8) -> bool {
+        switch b {
+            case '"' { TextStreamFmt.writeText(to: &out, b"\\\"") }
+            case '\\' { TextStreamFmt.writeText(to: &out, b"\\\\") }
+            case '\n' { TextStreamFmt.writeText(to: &out, b"\\n") }
+            case '\r' { TextStreamFmt.writeText(to: &out, b"\\r") }
+            case '\t' { TextStreamFmt.writeText(to: &out, b"\\t") }
+            default { (b < 0x20 || b == 0x7F) ? true : TextStreamFmt.writeByte(to: &out, b) }
+        }
+    }
+
+    private static fun writeEscapedTomlStr(to out: inout some TextOutputStream, _ bytes: Span<u8>) -> bool {
+        if !TextStreamFmt.writeByte(to: &out, '"') { return false }
+        for i in 0..bytes.count {
+            if !PkgManifest.writeEscapedTomlByte(to: &out, bytes[i]) { return false }
+        }
+        TextStreamFmt.writeByte(to: &out, '"')
+    }
+
+    /// Streams `MAJOR.MINOR.PATCH` into any `TextOutputStream` (`0` allocs on `TextSpanSink`).
+    pub static fun writeSemVer(to out: inout some TextOutputStream, _ v: SemVer) -> bool {
+        TextStreamFmt.writeU64(to: &out, v.major as u64)
+            && TextStreamFmt.writeByte(to: &out, '.')
+            && TextStreamFmt.writeU64(to: &out, v.minor as u64)
+            && TextStreamFmt.writeByte(to: &out, '.')
+            && TextStreamFmt.writeU64(to: &out, v.patch as u64)
+    }
+
+    /// Streams a canonical `[package]` `al.toml` header with TOML-escaped `name` and `version` into `out`.
+    pub static fun writeToml(to out: inout some TextOutputStream, name: Span<u8>, version: SemVer) -> bool {
+        if name.count == 0 || name.count > 256 { return false }
+        TextStreamFmt.writeText(to: &out, b"[package]\nname = ")
+            && PkgManifest.writeEscapedTomlStr(to: &out, name)
+            && TextStreamFmt.writeText(to: &out, b"\nversion = \"")
+            && PkgManifest.writeSemVer(to: &out, version)
+            && TextStreamFmt.writeText(to: &out, b"\"\n")
+    }
+
+    /// Streams a parsed `PackageManifestSummary` (resolved against `src`) into `out` (`"<name>@<M.m.p> (deps=<n>)"`).
+    pub static fun writeSummary(to out: inout some TextOutputStream, _ src: Span<u8>, _ s: PackageManifestSummary) -> bool {
+        if !s.valid || s.nameStart +% s.nameLength > src.count { return false }
+        TextStreamFmt.writeText(to: &out, src[s.nameStart..(s.nameStart +% s.nameLength)])
+            && TextStreamFmt.writeByte(to: &out, '@')
+            && PkgManifest.writeSemVer(to: &out, s.version)
+            && TextStreamFmt.writeText(to: &out, b" (deps=")
+            && TextStreamFmt.writeU64(to: &out, s.depCount as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats a canonical `[package]` `al.toml` header into an owned `String`.
+    pub static fun toTomlString(name: Span<u8>, version: SemVer) -> String {
+        var s = String(capacity: 64)
+        _ = PkgManifest.writeToml(to: &s, name: name, version: version)
+        s
+    }
+
+    /// Formats a parsed `PackageManifestSummary` into an owned `String`.
+    pub static fun summaryToString(_ src: Span<u8>, _ s: PackageManifestSummary) -> String {
+        var out = String(capacity: 48)
+        _ = PkgManifest.writeSummary(to: &out, src, s)
+        out
     }
 }
 

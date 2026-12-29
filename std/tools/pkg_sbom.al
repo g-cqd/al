@@ -11,6 +11,9 @@
 proven mod al.std.tools.pkg_sbom
 
 use al.std.core.byte_writer
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
 use al.std.tools.pkg
 
 /// One resolved package entry for CycloneDX 1.5 SBOM and `al.lock` emission.
@@ -136,6 +139,74 @@ pub struct PackageSBOM: Sendable {
         }
         PackageSBOM.putSlice(&out, &st, ftr, start: 0, len: ftr.count)
         st[1] == 0 && st[0] <= out.count ? st[0] : 0
+    }
+
+    private static fun writeEscapedJsonByte(to out: inout some TextOutputStream, _ b: u8) -> bool {
+        switch b {
+            case '"' { TextStreamFmt.writeText(to: &out, b"\\\"") }
+            case '\\' { TextStreamFmt.writeText(to: &out, b"\\\\") }
+            case '\n' { TextStreamFmt.writeText(to: &out, b"\\n") }
+            case '\r' { TextStreamFmt.writeText(to: &out, b"\\r") }
+            case '\t' { TextStreamFmt.writeText(to: &out, b"\\t") }
+            default { (b < 0x20 || b == 0x7F) ? true : TextStreamFmt.writeByte(to: &out, b) }
+        }
+    }
+
+    private static fun writeEscapedJsonStr(to out: inout some TextOutputStream, _ bytes: Span<u8>) -> bool {
+        if !TextStreamFmt.writeByte(to: &out, '"') { return false }
+        for i in 0..bytes.count {
+            if !PackageSBOM.writeEscapedJsonByte(to: &out, bytes[i]) { return false }
+        }
+        TextStreamFmt.writeByte(to: &out, '"')
+    }
+
+    private static fun writeSemVerStream(to out: inout some TextOutputStream, _ v: SemVer) -> bool {
+        TextStreamFmt.writeU64(to: &out, v.major as u64)
+            && TextStreamFmt.writeByte(to: &out, '.')
+            && TextStreamFmt.writeU64(to: &out, v.minor as u64)
+            && TextStreamFmt.writeByte(to: &out, '.')
+            && TextStreamFmt.writeU64(to: &out, v.patch as u64)
+    }
+
+    private static fun writeComponentStream(to out: inout some TextOutputStream, _ pool: Span<u8>, _ pkg: ResolvedPackage) -> bool {
+        let nStart = pkg.nameStart as usize
+        let nLen = pkg.nameLen as usize
+        let sStart = pkg.shaStart as usize
+        let sLen = pkg.shaLen as usize
+        if nStart +% nLen > pool.count || nLen > 256 || sStart +% sLen > pool.count || sLen > 128 { return false }
+        let okHead: bool = TextStreamFmt.writeText(to: &out, #"{"type":"library","name":"#)
+            && PackageSBOM.writeEscapedJsonStr(to: &out, pool[nStart..(nStart +% nLen)])
+            && TextStreamFmt.writeText(to: &out, #","version":""#)
+            && PackageSBOM.writeSemVerStream(to: &out, pkg.version)
+        if !okHead { return false }
+        if sLen == 0 { return TextStreamFmt.writeText(to: &out, #""}"#) }
+        TextStreamFmt.writeText(to: &out, #"","hashes":[{"alg":"SHA-256","content":"#)
+            && PackageSBOM.writeEscapedJsonStr(to: &out, pool[sStart..(sStart +% sLen)])
+            && TextStreamFmt.writeText(to: &out, #"}]}"#)
+    }
+
+    /// Streams a CycloneDX 1.5 JSON SBOM document into any `TextOutputStream` (`TextSpanSink` 0-alloc or `String`),
+    /// properly JSON-escaping component names and digests (byte-for-byte identical to `writeCycloneDX` for safe names).
+    pub static fun writeSbom(
+        to out: inout some TextOutputStream,
+        _ pool: Span<u8>,
+        _ pkgs: Span<ResolvedPackage>,
+        pkgCount: usize
+    ) -> bool {
+        if pkgCount > pkgs.count || pkgCount > 256 { return false }
+        if !TextStreamFmt.writeText(to: &out, #"{"bomFormat":"CycloneDX","specVersion":"1.5","version":1,"components":["#) { return false }
+        for i in 0..pkgCount {
+            if i > 0 && !TextStreamFmt.writeByte(to: &out, ',') { return false }
+            if !PackageSBOM.writeComponentStream(to: &out, pool, pkgs[i]) { return false }
+        }
+        TextStreamFmt.writeText(to: &out, b"]}")
+    }
+
+    /// Formats a CycloneDX 1.5 JSON SBOM document into an owned `String` (empty on bounds error).
+    pub static fun toSbomString(_ pool: Span<u8>, _ pkgs: Span<ResolvedPackage>, pkgCount: usize) -> String {
+        var s = String(capacity: 256)
+        if !PackageSBOM.writeSbom(to: &s, pool, pkgs, pkgCount: pkgCount) { s.clear() }
+        s
     }
 }
 
