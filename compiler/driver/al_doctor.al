@@ -1,12 +1,12 @@
 /// `al doctor` Toolchain Diagnostics Command (`compiler.driver.al_doctor`).
 ///
-/// Checks and reports the health of the installed `al` toolchain:
+/// Checks and reports the health of the installed `al` toolchain in human-readable or `--json` form:
 ///   - `al` executable directory (via `_NSGetExecutablePath` / `/proc/self/exe` + `realpath`)
 ///   - `std/` standard library root resolution
 ///   - `libLLVM` dynamic library discovery & loadability
 ///   - host linker (`/usr/bin/ld` or `/usr/bin/cc`) & macOS SDK presence
 ///   - sibling `al-bench` binary availability
-///   - optional project `al.toml` presence in current working directory
+///   - optional project `al.toml` presence & `[link]`/`[link.macos]`/`[link.linux]` summary
 mod compiler.driver.al_doctor
 
 use compiler.driver.al_fs
@@ -21,7 +21,7 @@ extern "C" {
     fun dlclose(_ handle: Str) -> i32
 }
 
-/// Standalone `al doctor` & `al --version` CLI handler.
+/// Standalone `al doctor [--json]` & `al --version` CLI handler.
 pub struct DriverDoctor {
     private static fun fileExists(_ path: Str) -> bool {
         let fd: i32 = open(path, 0, 0)
@@ -66,8 +66,108 @@ pub struct DriverDoctor {
         fails
     }
 
-    /// Canonical SemVer + deterministic build tag (`+w90`, updated each wave alongside `al.toml` & annotated git tag `v0.90.0`).
-    pub static var versionString: Str { "0.90.0+w90" }
+    private static fun platformLinkerAndSdkOk() -> bool {
+        if Target.os == .linux { return DriverDoctor.fileExists("/usr/bin/cc") || DriverDoctor.fileExists("/usr/bin/clang") }
+        DriverDoctor.fileExists("/usr/bin/ld") && DriverDoctor.fileExists(DriverLlvmLink.findMacOSSdk())
+    }
+
+    private static fun osName() -> Str { Target.os == .linux ? "linux" : (Target.os == .macOS ? "macos" : "unknown") }
+
+    private static fun archName() -> Str { Target.arch == .arm64 ? "arm64" : (Target.arch == .x86_64 ? "x86_64" : "unknown") }
+
+    private static fun appendRaw(_ s: Str, out: inout Span<u8>, at pos: usize) -> usize {
+        let n: usize = DriverFS.strLength(s)
+        let p = s as *u8
+        var cur: usize = pos
+        for i in 0..n {
+            if cur +% 1 >= out.count { break }
+            out[cur] = p[i]
+            cur +%= 1
+        }
+        if cur < out.count { out[cur] = 0 }
+        cur
+    }
+
+    private static fun hexNibble(_ v: u8) -> u8 {
+        let d: u8 = v & 15
+        d < 10 ? (48 +% d) : (87 +% d)
+    }
+
+    private static fun appendCtrlEscape(_ b: u8, out: inout Span<u8>, at pos: usize) -> usize {
+        if b == 10 { return DriverDoctor.appendRaw("\\n", &out, at: pos) }
+        if b == 13 { return DriverDoctor.appendRaw("\\r", &out, at: pos) }
+        if b == 9 { return DriverDoctor.appendRaw("\\t", &out, at: pos) }
+        var cur: usize = DriverDoctor.appendRaw("\\u00", &out, at: pos)
+        if cur +% 2 < out.count {
+            out[cur] = DriverDoctor.hexNibble(b >> 4)
+            out[cur +% 1] = DriverDoctor.hexNibble(b & 15)
+            cur +%= 2
+            out[cur] = 0
+        }
+        cur
+    }
+
+    /// Appends `src` as an RFC 8259 JSON-escaped string (without surrounding quotes) into `out[at..)` (zero alloc).
+    pub static fun appendJsonEscaped(_ src: Str, out: inout Span<u8>, at pos: usize) -> usize {
+        let n: usize = DriverFS.strLength(src)
+        let p = src as *u8
+        var cur: usize = pos
+        for i in 0..n {
+            if cur +% 1 >= out.count { break }
+            let b: u8 = p[i]
+            if b == 34 { cur = DriverDoctor.appendRaw("\\\"", &out, at: cur) }
+            else if b == 92 { cur = DriverDoctor.appendRaw("\\\\", &out, at: cur) }
+            else if b < 32 { cur = DriverDoctor.appendCtrlEscape(b, &out, at: cur) }
+            else { out[cur] = b
+                cur +%= 1 }
+        }
+        if cur < out.count { out[cur] = 0 }
+        cur
+    }
+
+    /// Formats a compact, RFC 8259-valid `al doctor --json` payload into `out` (NUL-terminated, zero heap allocs).
+    pub static fun formatJsonReport(llvmOk: bool, linkOk: bool, allOk: bool, _ linkSummary: Str, out: inout Span<u8>) -> usize {
+        if out.count == 0 { return 0 }
+        out[0] = 0
+        var c: usize = DriverDoctor.appendRaw("{\"version\":\"", &out, at: 0)
+        c = DriverDoctor.appendJsonEscaped(DriverDoctor.versionString, &out, at: c)
+        c = DriverDoctor.appendRaw("\",\"os\":\"", &out, at: c)
+        c = DriverDoctor.appendRaw(DriverDoctor.osName(), &out, at: c)
+        c = DriverDoctor.appendRaw("\",\"arch\":\"", &out, at: c)
+        c = DriverDoctor.appendRaw(DriverDoctor.archName(), &out, at: c)
+        c = DriverDoctor.appendRaw("\",\"llvm_ok\":", &out, at: c)
+        c = DriverDoctor.appendRaw(llvmOk ? "true" : "false", &out, at: c)
+        c = DriverDoctor.appendRaw(",\"link_ok\":", &out, at: c)
+        c = DriverDoctor.appendRaw(linkOk ? "true" : "false", &out, at: c)
+        c = DriverDoctor.appendRaw(",\"link_summary\":\"", &out, at: c)
+        c = DriverDoctor.appendJsonEscaped(linkSummary, &out, at: c)
+        c = DriverDoctor.appendRaw("\",\"ok\":", &out, at: c)
+        c = DriverDoctor.appendRaw(allOk ? "true}" : "false}", &out, at: c)
+        c
+    }
+
+    /// Canonical SemVer + deterministic build tag (`+w91`, updated each wave alongside `al.toml` & annotated git tag `v0.91.0`).
+    pub static var versionString: Str { "0.91.0+w91" }
+
+    /// Runs `al doctor --json` and returns `0` when all mandatory checks pass, else `1`.
+    pub static fun runDoctorJson() -> i32 {
+        var exeDir = Span<u8>(stack: 1024)
+        let exeOk: bool = DriverPaths.resolveExeDir(&exeDir) > 0
+        var stdDir = Span<u8>(stack: 1024)
+        let stdOk: bool = DriverPaths.resolveStdDir(&stdDir) > 0
+        let llvmLib: Str = DriverLlvm.openLibLlvm()
+        let llvmOk: bool = (llvmLib as u64) != 0
+        if llvmOk { let _c: i32 = dlclose(llvmLib) }
+        let platOk: bool = DriverDoctor.platformLinkerAndSdkOk()
+        var linkSummary = Span<u8>(stack: 512)
+        let linkOk: bool = DriverLinkManifest.inspectCwd(&linkSummary) >= 0
+        let allOk: bool = exeOk && stdOk && llvmOk && platOk && linkOk
+        var jsonBuf = Span<u8>(stack: 1536)
+        let _n: usize = DriverDoctor.formatJsonReport(llvmOk: llvmOk, linkOk: linkOk, allOk: allOk, linkSummary.ptr, &jsonBuf)
+        DriverFS.printStr(jsonBuf.ptr)
+        DriverFS.printStr("\n")
+        allOk ? 0 : 1
+    }
 
     /// Runs `al doctor` and returns `0` if all mandatory toolchain components are healthy, else `1`.
     pub static fun runDoctor() -> i32 {
@@ -112,18 +212,20 @@ pub struct DriverDoctor {
         fails == 0 ? 0 : 1
     }
 
-    /// Handles `al doctor`, `al --version`, and `al -V` standalone commands.
+    /// Handles `al doctor [--json]`, `al --version`, and `al -V` standalone commands.
     pub static fun tryStandalone(argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
         if DriverFS.strEquals(cmd, "doctor") {
             let argvPtr = argv as *u64
+            var wantJson = false
             for i in 2..argc {
                 let a = argvPtr[i as usize] as Str
                 if DriverFS.strEquals(a, "--help") || DriverFS.strEquals(a, "-h") {
-                    DriverFS.printStr("usage: al doctor  (checks exe-dir, stdlib, libLLVM, linker, SDK, al-bench & al.toml [link])\n")
+                    DriverFS.printStr("usage: al doctor [--json]  (checks exe-dir, stdlib, libLLVM, linker, SDK, al-bench & al.toml [link])\n")
                     return 0
                 }
+                if DriverFS.strEquals(a, "--json") { wantJson = true }
             }
-            return DriverDoctor.runDoctor()
+            return wantJson ? DriverDoctor.runDoctorJson() : DriverDoctor.runDoctor()
         }
         if DriverFS.strEquals(cmd, "--version") || DriverFS.strEquals(cmd, "-V") || DriverFS.strEquals(cmd, "version") {
             DriverFS.printStr("al ")
@@ -135,8 +237,14 @@ pub struct DriverDoctor {
     }
 }
 
-test "DriverDoctor reports non-empty versionString and checks CWD [link] summary cleanly" {
+test "DriverDoctor formats RFC 8259 JSON, escapes special chars, and checks CWD [link] summary cleanly" {
     expect(DriverFS.strLength(DriverDoctor.versionString) > 0)
+    var esc = Span<u8>(stack: 64)
+    let en: usize = DriverDoctor.appendJsonEscaped("a\"b\\c\nd\te", &esc, at: 0)
+    expect(en == 13 && DriverFS.strEquals(esc.ptr, "a\\\"b\\\\c\\nd\\te"))
+    var jBuf = Span<u8>(stack: 512)
+    let jn: usize = DriverDoctor.formatJsonReport(llvmOk: true, linkOk: true, allOk: true, "none", &jBuf)
+    expect(jn > 50 && jBuf[0] == 123 && jBuf[jn -% 1] == 125)
     var buf = Span<u8>(stack: 256)
     let rc: i32 = DriverLinkManifest.inspectCwd(&buf)
     expect(rc >= 0 && DriverFS.strLength(buf.ptr) > 0)

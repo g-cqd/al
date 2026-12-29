@@ -16,10 +16,12 @@ proven mod al.std.math.random
 use al.std.core.protocols
 use al.std.crypto.csprng
 use al.std.math.float64_math
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Canonical deterministic 64-bit SplitMix64 seed expander & property-testing generator (`no_alloc`, `no_recursion`).
 /// Used to seed `FastRandom` and for compact 64-bit reproducible test streams.
-pub struct SplitMix64: Sendable {
+pub struct SplitMix64: TextOutputStreamable, Sendable {
     var state: u64
 
     /// Always `true` because `SplitMix64` is strictly seed-reproducible.
@@ -63,12 +65,50 @@ pub struct SplitMix64: Sendable {
         self.state = SplitMix64.step(self.state)
         SplitMix64.mix(self.state)
     }
+
+    /// Generates a uniform `bool` (`50%` true / `50%` false).
+    @inline(always)
+    pub mutating fun nextBool() -> bool
+    spec { effects no_alloc, no_recursion } {
+        (self.next() >> 63) != 0
+    }
+
+    /// Generates a uniform 53-bit `f64` in `[0.0, 1.0)`.
+    @inline(always)
+    pub mutating fun nextUnitF64() -> f64
+    spec { effects no_alloc, no_recursion } {
+        ((self.next() >> 11) as f64) * 1.1102230246251565e-16
+    }
+
+    /// Generates an unbiased uniform integer in `[0, upperBound)` (`0` when `upperBound <= 1`).
+    pub mutating fun nextU64(inUpperBound upperBound: u64) -> u64
+    spec { effects no_alloc, no_recursion } {
+        if upperBound <= 1 { return 0 }
+        let threshold: u64 = (0 -% upperBound) % upperBound
+        var draw: u64 = self.next()
+        while draw < threshold limit 128 { draw = self.next() }
+        draw % upperBound
+    }
+
+    /// `TextOutputStreamable`: streams `"SplitMix64(state=0x<hex>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"SplitMix64(state=0x")
+            && TextStreamFmt.writeHex(to: &out, self.state)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this generator's non-secret deterministic state summary into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 40)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// High-speed non-cryptographic 256-bit `xoshiro256++` PRNG (Blackman & Vigna, ACM TOMS 2021).
 /// Period `2^256 - 1`, passes BigCrush & PractRand 32 TB, supports `2^128`-step `jump()` for parallel streams.
 /// **NON-CRYPTOGRAPHIC — NEVER USE FOR SECURITY TOKENS OR KEYS (use `CSPRNG`).**
-pub struct FastRandom: RandomNumberGenerator, Sendable {
+pub struct FastRandom: RandomNumberGenerator, TextOutputStreamable, Sendable {
     var s0: u64
     var s1: u64
     var s2: u64
@@ -126,6 +166,19 @@ pub struct FastRandom: RandomNumberGenerator, Sendable {
     pub mutating fun nextF64() -> f64
     spec { effects no_alloc, no_recursion } {
         ((self.nextU64() >> 11) as f64) * 1.1102230246251565e-16
+    }
+
+    /// Generates a uniform 53-bit `f64` in `[0.0, 1.0)` (ergonomic unit-interval helper).
+    @inline(always)
+    pub mutating fun nextUnitF64() -> f64
+    spec { effects no_alloc, no_recursion } {
+        self.nextF64()
+    }
+
+    /// Generates an unbiased uniform integer in `[0, upperBound)` (`0` when `upperBound <= 1`).
+    pub mutating fun nextU64(inUpperBound upperBound: u64) -> u64
+    spec { effects no_alloc, no_recursion } {
+        upperBound <= 1 ? 0 : self.nextBelow(bound: upperBound)
     }
 
     /// Generates a uniform `bool` (`50%` true / `50%` false).
@@ -209,6 +262,22 @@ pub struct FastRandom: RandomNumberGenerator, Sendable {
             values[j] = tmp
             i -%= 1
         }
+    }
+
+    /// `TextOutputStreamable`: streams `"FastRandom(s0=0x<hex>, s1=0x<hex>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"FastRandom(s0=0x")
+            && TextStreamFmt.writeHex(to: &out, self.s0)
+            && TextStreamFmt.writeText(to: &out, b", s1=0x")
+            && TextStreamFmt.writeHex(to: &out, self.s1)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this generator's non-secret deterministic state summary into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
     }
 }
 

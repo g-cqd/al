@@ -15,6 +15,8 @@ proven mod al.std.collections.ordered_dictionary
 use al.std.collections.array
 use al.std.collections.dictionary
 use al.std.core.ops
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Linear insertion-order-preserving hash map (`OrderedDictionary<K, V>`).
 pub linear struct OrderedDictionary<K, V>: Releasable {
@@ -93,6 +95,37 @@ pub linear struct OrderedDictionary<K, V>: Releasable {
         self.keys.release()
         self.values.release()
         self.indexByKey.release()
+    }
+
+    /// Looks up `key` in `O(1)`, returning `nil` if absent.
+    pub fun get(_ key: K) -> V? {
+        let idx: usize = self.indexByKey.getOr(key, fallback: 0xFFFF_FFFF_FFFF_FFFF)
+        idx == 0xFFFF_FFFF_FFFF_FFFF ? nil : self.values.get(idx)
+    }
+
+    /// Returns the first inserted key, or `nil` if empty.
+    pub fun firstKey() -> K? {
+        self.keys.isEmpty ? nil : self.keys.get(0)
+    }
+
+    /// Returns the most recently appended key, or `nil` if empty.
+    pub fun lastKey() -> K? {
+        self.keys.isEmpty ? nil : self.keys.get(self.keys.count -% 1)
+    }
+
+    /// Streams `"OrderedDictionary(count=<n>)"` into any `inout some TextOutputStream` (`no_alloc`).
+    pub fun writeSummary(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"OrderedDictionary(count=")
+            && TextStreamFmt.writeU64(to: &stream, self.keys.count as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats `"OrderedDictionary(count=<n>)"` into an owned `String` (`0` leaks).
+    pub fun summaryString() -> String {
+        var s = String(capacity: 36)
+        _ = self.writeSummary(to: &s)
+        s
     }
 }
 

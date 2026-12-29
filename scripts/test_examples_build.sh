@@ -55,9 +55,9 @@ for ex in "${EXAMPLES[@]}"; do
 done
 popd >/dev/null
 
-# Execute non-GUI CLI examples to verify runtime output too.
+# Execute non-GUI CLI examples to verify runtime output too (capture output first to avoid pipefail+grep -q SIGPIPE races).
 if [[ -x "$TMP/hello_project" ]]; then
-    if "$TMP/hello_project" | grep -q "midpoint(3_000_000_000, 4_000_000_000)     = 3500000000"; then
+    if out="$("$TMP/hello_project")" && grep -q "midpoint(3_000_000_000, 4_000_000_000)     = 3500000000" <<< "$out"; then
         printf "  [PASS] %-36s (runtime output verified)\n" "examples/hello-project (exec)"
         PASS=$((PASS + 1))
     else
@@ -67,7 +67,7 @@ if [[ -x "$TMP/hello_project" ]]; then
 fi
 
 if [[ -x "$TMP/stdlib_parity_demo" ]]; then
-    if "$TMP/stdlib_parity_demo" | grep -q "stdlib_parity_demo: ALL PASS"; then
+    if out="$("$TMP/stdlib_parity_demo")" && grep -q "stdlib_parity_demo: ALL PASS" <<< "$out"; then
         printf "  [PASS] %-36s (runtime output verified)\n" "examples/stdlib_parity_demo (exec)"
         PASS=$((PASS + 1))
     else
@@ -77,7 +77,7 @@ if [[ -x "$TMP/stdlib_parity_demo" ]]; then
 fi
 
 if [[ -x "$TMP/verigate" ]]; then
-    if "$TMP/verigate" | grep -q "verigate: ALL PASS"; then
+    if out="$("$TMP/verigate")" && grep -q "verigate: ALL PASS" <<< "$out"; then
         printf "  [PASS] %-36s (runtime output verified)\n" "examples/verigate (exec)"
         PASS=$((PASS + 1))
     else
@@ -87,7 +87,7 @@ if [[ -x "$TMP/verigate" ]]; then
 fi
 
 if [[ -x "$TMP/frontier_perf_demo" ]]; then
-    if "$TMP/frontier_perf_demo" | grep -q "frontier_perf_demo: ALL PASS"; then
+    if out="$("$TMP/frontier_perf_demo")" && grep -q "frontier_perf_demo: ALL PASS" <<< "$out"; then
         printf "  [PASS] %-36s (runtime output verified)\n" "examples/frontier_perf_demo (exec)"
         PASS=$((PASS + 1))
     else

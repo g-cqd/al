@@ -14,6 +14,8 @@ proven mod al.std.collections.set
 use al.std.collections.swiss_layout
 use al.std.core.ops
 use al.std.crypto.constant_time
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Linear `Simd16<u8>` single-allocation SwissTable hash set (`Set<T>`).
 pub linear struct Set<T>: Releasable {
@@ -41,19 +43,13 @@ pub linear struct Set<T>: Releasable {
     private static fun allocRawBlock(bucketCount: usize) -> u64 {
         let ctrlBytes: u64 = SwissLayout.align16((bucketCount +% 16) as u64)
         let kBytes: u64 = SwissLayout.checkedAllocBytes(bucketCount, stride: unsafe { UnsafeRawBuffer.stride<T>() })
-        if kBytes == 0 || ctrlBytes > 0x3FFF_FFFF_FFFF_FFFF -% kBytes {
-            return 0
-        }
+        if kBytes == 0 || ctrlBytes > 0x3FFF_FFFF_FFFF_FFFF -% kBytes { return 0 }
         let base: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: ctrlBytes +% kBytes) }
-        if base == 0 {
-            return 0
-        }
+        if base == 0 { return 0 }
         let words = (ctrlBytes / 8) as usize
         unsafe {
             var cw: *u64 = base
-            for w in 0..words {
-                cw[w] = 0x8080_8080_8080_8080
-            }
+            for w in 0..words { cw[w] = 0x8080_8080_8080_8080 }
         }
         base
     }
@@ -70,9 +66,7 @@ pub linear struct Set<T>: Releasable {
         }
     }
 
-    private static fun keyOffset(bucketCount: usize) -> u64 {
-        SwissLayout.align16((bucketCount +% 16) as u64)
-    }
+    private static fun keyOffset(bucketCount: usize) -> u64 { SwissLayout.align16((bucketCount +% 16) as u64) }
 
     private fun findSlot(_ key: T, h1: u64, h2: u8) -> usize {
         let mask: usize = self.bucketMask
@@ -85,15 +79,10 @@ pub linear struct Set<T>: Releasable {
             while matchMask != 0 limit 16 {
                 let bit = Bits.trailingZeros32(matchMask) as usize
                 let slot: usize = (group +% bit) & mask
-                let stored: T = unsafe { UnsafeRawBuffer.load<T>(self.keysPtr, at: slot as u64) }
-                if stored == key {
-                    return slot
-                }
+                if unsafe { UnsafeRawBuffer.load<T>(self.keysPtr, at: slot as u64) } == key { return slot }
                 matchMask = matchMask & (matchMask -% 1)
             }
-            if ctrl.eqMask(emptyVec).movemask() != 0 {
-                return 0xFFFF_FFFF_FFFF_FFFF
-            }
+            if ctrl.eqMask(emptyVec).movemask() != 0 { return 0xFFFF_FFFF_FFFF_FFFF }
             group = (group +% 16) & mask
         }
         0xFFFF_FFFF_FFFF_FFFF
@@ -102,9 +91,7 @@ pub linear struct Set<T>: Releasable {
     private mutating fun rehash(newBucketCount: usize)
     spec { effects io.rng, unsafe } {
         let base: u64 = Set<T>.allocRawBlock(bucketCount: newBucketCount)
-        if base == 0 {
-            return
-        }
+        if base == 0 { return }
         let newKeys: u64 = base +% Set<T>.keyOffset(bucketCount: newBucketCount)
         let newMask: usize = newBucketCount -% 1
         let oldCtrl: u64 = self.ctrlPtr
@@ -116,15 +103,11 @@ pub linear struct Set<T>: Releasable {
         self.entryCount = 0
         self.tombstoneCount = 0
         for i in 0..oldCount {
-            let tag: u8 = unsafe { (oldCtrl as *u8)[i] }
-            if (tag & 0x80) == 0 {
-                let k: T = unsafe { UnsafeRawBuffer.load<T>(oldKeys, at: i as u64) }
-                let _ins: bool = self.insert(k)
+            if (unsafe { (oldCtrl as *u8)[i] } & 0x80) == 0 {
+                let _ins: bool = self.insert(unsafe { UnsafeRawBuffer.load<T>(oldKeys, at: i as u64) })
             }
         }
-        if oldCtrl != 0 {
-            unsafe { UnsafeRawBuffer.free(oldCtrl) }
-        }
+        if oldCtrl != 0 { unsafe { UnsafeRawBuffer.free(oldCtrl) } }
     }
 
     /// Number of unique elements stored in the set.
@@ -431,9 +414,28 @@ pub linear struct Set<T>: Releasable {
 
     /// Consumes this linear `Set<T>` and frees its single backing SwissTable block (`Releasable`).
     pub consuming fun release() {
-        if self.ctrlPtr != 0 {
-            unsafe { UnsafeRawBuffer.free(self.ctrlPtr) }
-        }
+        if self.ctrlPtr != 0 { unsafe { UnsafeRawBuffer.free(self.ctrlPtr) } }
+    }
+
+    /// Allocated SwissTable bucket capacity (`0` when unallocated).
+    pub var capacity: usize { self.ctrlPtr == 0 ? 0 : (self.bucketMask +% 1) }
+
+    /// Streams `"Set(count=<n>, capacity=<c>)"` into any `inout some TextOutputStream` (`no_alloc`).
+    pub fun writeSummary(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let cap: usize = self.ctrlPtr == 0 ? 0 : (self.bucketMask +% 1)
+        TextStreamFmt.writeText(to: &stream, b"Set(count=")
+            && TextStreamFmt.writeU64(to: &stream, self.entryCount as u64)
+            && TextStreamFmt.writeText(to: &stream, b", capacity=")
+            && TextStreamFmt.writeU64(to: &stream, cap as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats `"Set(count=<n>, capacity=<c>)"` into an owned `String` (`0` leaks).
+    pub fun summaryString() -> String {
+        var s = String(capacity: 36)
+        _ = self.writeSummary(to: &s)
+        s
     }
 }
 

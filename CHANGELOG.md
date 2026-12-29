@@ -4,6 +4,18 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.90.0] — Wave 90 Pre-1.0 Milestone: Unannotated Payload-Enum Inference & POD Equality, `TextOutputStream` Core/Collections/Concurrency/Stats, 4-Repo Pre-1.0 Ecosystem Sweep & Wave 89 Gate #87 (`504153d3`)
+
+- **Unannotated Payload-Enum Inference & POD Equality (`compiler/emit/llvm_expr_{emit,p1,p2,p4,p5}.al`, `llvm_str_ops.al`, `t_w90_payload_enum_infer` `3/3`):**
+  - Fixed unannotated `let/var PayloadEnum.unitCase` (e.g. `let e = MathError.divisionByZero`) to preserve exact `%al_obj` tagged-union layout with zeroed payload words, method dispatch (`e.toString()`, `e.write(to:)`), exhaustive `switch`, typed arg/return `.case` sugar, and branchless POD `==`/`!=` while keeping plain/raw scalar enums compact (`0` leaks, `x86_64`/`wasm32` PASS).
+- **`TextOutputStream` Core, Collections, Concurrency & Stats (`BSOTA-56` — `t_bsota56_core_heap_btree_stream` `4/4`, `t_bsota56_concurrency_stats_stream` `3/3`):**
+  - Added `Result.{writeSummary,summaryString}` (SSO), `LatencyHistogram.snapshot`/`HistogramSnapshot` `TextOutputStreamable`, `MinHeap`/`MinMaxHeap` `peek`/`min`/`max`/`writeSummary`, and `BTreeMap`/`BTreeSet` `get`/`min`/`max`/`writeSummary`.
+  - Conformed `RaftReplica`, `DurableReceipt`, `Session` `Outcome`, `WelfordState`, and `StatsSummary` (`std/math/stats.al` `-8L` net) to `TextOutputStreamable` + `toString()` (`0` leaks).
+- **Pre-1.0 4-Repo Ecosystem Sweep & Wave 89 Gate #87 (`87/87`):**
+  - Verified `4/4` companion repos `100%` GREEN on `al 0.89.0+w89` (`Keystone 2.0` `40/40` `0` leaks `A11yAuditor 0` signed `.app`, `AemiWire` `5/5` TLA+ `3/3` Z3 `43/43` Swift 3-slice XCFramework, `Sudoku` `6/6` `30,993 B` WASM, `Taquin` `2/2` `37,370 B` WASM), added Wave 89 Gate #87 (`87/87`), and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.89.0] — Wave 89: `al --help` & `al doctor` `[link]` Diagnostics, `TextOutputStream` Sandbox/Units/Observation/Core/Pkg & Wave 88 Gate #86 (`d6fff2f2`)
 
 - **CLI Help & `al doctor` `[link]` Diagnostics (`compiler/driver/{al_doctor,al_link_args,al_cli_aux}.al`, `t_w89_doctor_help_link` `2/2`):**

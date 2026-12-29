@@ -31,7 +31,7 @@ jobs:
   al-selfhost:
     name: al Bootstrap, Wheeler DDC, Self-Host & Tests (macOS ARM64)
     runs-on: macos-26
-    timeout-minutes: 55
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -78,7 +78,7 @@ jobs:
         run: AL_BIN="$PWD/build/al" bash scripts/test_inc_cache_soundness.sh --strict-workers
       - name: Run native executable examples smoke test (18/18)
         run: AL_BIN="$PWD/build/al" bash scripts/test_examples_build.sh
-      - name: Run DevTools, Post-RA CT, Scripting, Macros & Audit E2E suite (63/63)
+      - name: Run DevTools, Post-RA CT, Scripting, Macros & Audit E2E suite (88/88)
         run: AL_BIN="$PWD/build/al" bash scripts/test_devtools_e2e.sh
       - name: Run Wave 61-64 differential & fuzz smoke gates (20/20 WASM diff, 100 al-smith+EMI, 1000 parser/HIR, 100 SemIR v2)
         run: |

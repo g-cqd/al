@@ -2635,8 +2635,8 @@ if o_gm="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_glob_mar
     && grep -q '^al test: 2/2$' <<< "$o_mc" \
     && o_jw="$(cd "$ROOT" && "$AL_BIN" test --auto Benchmarks/twelve-dollar/src/app/jwt.al 2>&1)" \
     && grep -q '^al test: 1/1$' <<< "$o_jw" \
-    && o_vd="$(cd "$ROOT" && VERIFY_DOCS_FORCE_PARALLEL=1 VERIFY_DOCS_JOBS=4 bash scripts/verify_docs_std.sh "$AL_BIN" std/text/glob.al std/text/markup/escape.al std/text/markup/sanitize.al std/encoding/span_patch.al std/encoding/plist/xml_writer.al std/encoding/plist/openstep_writer.al std/ui/dsl/menu_dsl.al 2>&1)" \
-    && grep -q '6 doctest-passed, 1 static-verified (host-excluded), 0 failed' <<< "$o_vd"; then
+    && o_vd="$(cd "$ROOT" && VERIFY_DOCS_JOBS=4 bash scripts/verify_docs_std.sh "$AL_BIN" std/text/glob.al std/text/markup/escape.al std/text/markup/sanitize.al std/encoding/span_patch.al std/encoding/plist/xml_writer.al std/encoding/plist/openstep_writer.al std/ui/dsl/menu_dsl.al 2>&1)" \
+    && grep -qE '(7 doctest-passed, 0|6 doctest-passed, 1) static-verified \(host-excluded\), 0 failed' <<< "$o_vd"; then
     ok "81. Wave 83 gate (Glob/Markup 3/3, SpanPatch/Plist 3/3, MenuBar.standardMacOS 2/2, twelve-dollar jwt 1/1, parallel verify_docs_std 7/7) passes"
 else
     fail "81. Wave 83 gate failed: gm=$o_gm pp=$o_pp mc=$o_mc jw=$o_jw vd=$o_vd"
@@ -2974,6 +2974,37 @@ else
 fi
 }
 
+run_test_88() {
+    local TMP="$BASE_TMP/t_88"
+    local RES_FILE="$BASE_TMP/res_88.txt"
+    mkdir -p "$TMP"
+# 88. Wave 90 Permanent Gate (`t1100`): Unannotated `let/var PayloadEnum.unitCase` tagged-union inference & POD `==`/`!=`
+#     (`t_w90_payload_enum_infer` 3/3), BSOTA-56 `Result`/Metrics/Heap/BTree (`t_bsota56_core_heap_btree_stream` 4/4)
+#     & Concurrency/Stats (`t_bsota56_concurrency_stats_stream` 3/3), and per-file `al doc --verify` on all 6 Wave 90
+#     doc-snippet modules (`metrics`, `heap`, `btree`, `raft`, `session`, `stats`)!
+local o_pe="" o_ch="" o_cs="" o_dv="" f_doc="" docs_ok=1
+if o_pe="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w90_payload_enum_infer.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_pe" \
+    && o_ch="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_core_heap_btree_stream.al 2>&1)" \
+    && grep -q '^al test: 4/4$' <<< "$o_ch" \
+    && o_cs="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_concurrency_stats_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_cs"; then
+    for f_doc in std/core/metrics.al std/collections/heap.al std/collections/btree.al std/concurrency/raft.al std/concurrency/session.al std/math/stats.al; do
+        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
+            docs_ok=0
+            break
+        fi
+    done
+    if [[ "$docs_ok" -eq 1 ]]; then
+        ok "88. Wave 90 gate (payload-enum infer 3/3, Core/Heap/BTree 4/4, Concurrency/Stats 3/3, 6/6 doc --verify) passes"
+    else
+        fail "88. Wave 90 gate failed on doc --verify $f_doc: $o_dv"
+    fi
+else
+    fail "88. Wave 90 gate failed: pe=$o_pe ch=$o_ch cs=$o_cs"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -3058,7 +3089,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3102,7 +3133,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 87); do
+for tid in $(seq 1 88); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3120,4 +3151,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 87 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 88 ]]

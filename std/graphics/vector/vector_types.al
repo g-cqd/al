@@ -8,6 +8,9 @@
 proven mod al.std.graphics.vector.vector_types
 
 use al.std.math.float_math
+use al.std.text.string
+use al.std.text.string_fmt
+use al.std.text.text_stream
 
 /// Symbol source provenance tags stored on `VectorOutline`.
 pub struct VectorSourceKind: Sendable {
@@ -61,8 +64,8 @@ pub struct VectorPointTag: Sendable {
     pub static let cubicControl: u8 = 2
 }
 
-/// Immutable descriptor for one named vector layer inside a `VectorOutline`.
-pub struct VectorLayer: Sendable {
+/// Immutable descriptor for one named vector layer inside a `VectorOutline` (`TextOutputStreamable`, `Sendable`).
+pub struct VectorLayer: TextOutputStreamable, Sendable {
     /// Stable 64-bit FNV-1a hash of the layer's `id` / semantic name (for `MagicReplace` matching).
     pub let idHash: u64
     /// First outline contour index in `VectorOutline`.
@@ -87,10 +90,33 @@ pub struct VectorLayer: Sendable {
     pub let strokeWidth: f32
     /// Layer opacity in `[0.0, 1.0]`.
     pub let opacity: f32
+
+    /// `TextOutputStreamable`: formats layer contour slice, RGBA hex color, and opacity (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var b0 = Span<u8>(stack: 16)
+        var b1 = Span<u8>(stack: 16)
+        var hb = Span<u8>(stack: 16)
+        var ob = Span<u8>(stack: 32)
+        let n0: usize = TextFormatBuf.formatU64(self.firstContour as u64, into: &b0)
+        let n1: usize = TextFormatBuf.formatU64(self.contourCount as u64, into: &b1)
+        let hn: usize = TextFormatBuf.formatHex(self.colorRGBA as u64, into: &hb)
+        let on: usize = StringFmt.formatFixed(self.opacity as f64, decimals: 2, &ob)
+        out.write(text: b"VectorLayer(contours=") && out.write(text: b0[0..n0]) && out.write(text: b"+") && out.write(text: b1[0..n1])
+            && out.write(text: b", rgba=0x") && out.write(text: hb[0..hn]) && out.write(text: b", op=") && out.write(text: ob[0..on])
+            && out.write(text: b")")
+    }
+
+    /// Formats this layer descriptor into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
-/// Immutable descriptor for one contour slice inside a `VectorOutline`.
-pub struct VectorContour: Sendable {
+/// Immutable descriptor for one contour slice inside a `VectorOutline` (`TextOutputStreamable`, `Sendable`).
+pub struct VectorContour: TextOutputStreamable, Sendable {
     /// First point index in the outline's flat point arrays.
     pub let firstPoint: u32
     /// Number of points in this contour.
@@ -99,10 +125,31 @@ pub struct VectorContour: Sendable {
     pub let isClosed: bool
     /// Precomputed chordal arc length in outline units (for uniform-speed `DrawOn` trim).
     pub let arcLength: f32
+
+    /// `TextOutputStreamable`: formats contour point range, closed flag, and arc length (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var b0 = Span<u8>(stack: 16)
+        var b1 = Span<u8>(stack: 16)
+        var lb = Span<u8>(stack: 32)
+        let n0: usize = TextFormatBuf.formatU64(self.firstPoint as u64, into: &b0)
+        let n1: usize = TextFormatBuf.formatU64(self.pointCount as u64, into: &b1)
+        let ln: usize = StringFmt.formatFixed(self.arcLength as f64, decimals: 2, &lb)
+        out.write(text: b"VectorContour(first=") && out.write(text: b0[0..n0]) && out.write(text: b", pts=") && out.write(text: b1[0..n1])
+            && out.write(text: b", closed=") && out.write(text: self.isClosed ? b"true" : b"false")
+            && out.write(text: b", len=") && out.write(text: lb[0..ln]) && out.write(text: b")")
+    }
+
+    /// Formats this contour descriptor into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
-/// Bounding box and typographic metrics for a `VectorOutline`.
-pub struct VectorMetrics: Sendable {
+/// Bounding box and typographic metrics for a `VectorOutline` (`TextOutputStreamable`, `Sendable`).
+pub struct VectorMetrics: TextOutputStreamable, Sendable {
     /// Minimum X coordinate in outline space.
     pub let minX: f32
     /// Minimum Y coordinate in outline space.
@@ -141,6 +188,31 @@ pub struct VectorMetrics: Sendable {
             advanceWidth: a.advanceWidth * u + b.advanceWidth * t,
             baselineY: a.baselineY * u + b.baselineY * t, yUp: a.yUp
         )
+    }
+
+    /// `TextOutputStreamable`: formats bounds, `unitsPerEm`, and `advanceWidth` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var b0 = Span<u8>(stack: 32)
+        var b1 = Span<u8>(stack: 32)
+        var b2 = Span<u8>(stack: 32)
+        var b3 = Span<u8>(stack: 32)
+        var bu = Span<u8>(stack: 32)
+        let n0: usize = StringFmt.formatFixed(self.minX as f64, decimals: 2, &b0)
+        let n1: usize = StringFmt.formatFixed(self.minY as f64, decimals: 2, &b1)
+        let n2: usize = StringFmt.formatFixed(self.maxX as f64, decimals: 2, &b2)
+        let n3: usize = StringFmt.formatFixed(self.maxY as f64, decimals: 2, &b3)
+        let nu: usize = StringFmt.formatFixed(self.unitsPerEm as f64, decimals: 2, &bu)
+        out.write(text: b"VectorMetrics([") && out.write(text: b0[0..n0]) && out.write(text: b", ") && out.write(text: b1[0..n1])
+            && out.write(text: b", ") && out.write(text: b2[0..n2]) && out.write(text: b", ") && out.write(text: b3[0..n3])
+            && out.write(text: b"], upem=") && out.write(text: bu[0..nu]) && out.write(text: b")")
+    }
+
+    /// Formats these metrics into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 80)
+        _ = self.write(to: &s)
+        s
     }
 }
 

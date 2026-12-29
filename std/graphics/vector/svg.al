@@ -25,6 +25,9 @@ use al.std.math.float_math
 use al.std.text.markup.document
 use al.std.text.markup.parser
 use al.std.text.markup.tape
+use al.std.text.string
+use al.std.text.string_fmt
+use al.std.text.text_stream
 
 /// Inherited SVG group graphics state pushed/popped on `<g>` / `</g>` tape tokens.
 struct SVGGroupState {
@@ -317,6 +320,96 @@ pub struct SVGImporter: Sendable {
             try MarkupParser.parseString(svg, options: MarkupOptions.svg())
         } catch _ { return false }
         SVGImporter.importDocument(doc, into: dest)
+    }
+
+    /// Safe zero-ceremony `Span<u8>` SVG parser into `dest` (no raw pointer cast needed by caller).
+    pub static fun parseSpan(_ svg: Span<u8>, into dest: VectorOutline) -> bool {
+        unsafe { SVGImporter.parseBytes(svg.rawPtr as u64, length: svg.count as u64, into: dest) }
+    }
+}
+
+/// Zero-allocation SVG 1.1 `TextOutputStream` emitter (`<svg>` framing, attribute-escaped `<path>`, and outline summaries).
+pub struct SVGWriter: Sendable {
+    private static fun xmlAttrEscape(_ b: u8) -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        switch b {
+            case '&' { b"&amp;" }
+            case '<' { b"&lt;" }
+            case '>' { b"&gt;" }
+            case '"' { b"&quot;" }
+            case '\'' { b"&#39;" }
+            default { b"" }
+        }
+    }
+
+    private static fun appendEscaped(_ val: Span<u8>, dst: inout Span<u8>, at pos: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var p: usize = pos
+        for i in 0..val.count {
+            let rep: Span<u8> = SVGWriter.xmlAttrEscape(val[i])
+            if rep.count > 0 {
+                for k in 0..rep.count {
+                    guard p < dst.count else { return dst.count +% 1 }
+                    dst[p] = rep[k]
+                    p +%= 1
+                }
+            } else {
+                guard p < dst.count else { return dst.count +% 1 }
+                dst[p] = val[i]
+                p +%= 1
+            }
+        }
+        p
+    }
+
+    /// Streams `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 <w> <h>">\n` straight into any `TextOutputStream` (`0` allocs).
+    pub static fun writeSvgHeader(to out: inout some TextOutputStream, width: f32, height: f32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var wb = Span<u8>(stack: 32)
+        var hb = Span<u8>(stack: 32)
+        let wn: usize = StringFmt.formatFixed(width as f64, decimals: 2, &wb)
+        let hn: usize = StringFmt.formatFixed(height as f64, decimals: 2, &hb)
+        out.write(text: b"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ")
+            && out.write(text: wb[0..wn]) && out.write(text: b" ") && out.write(text: hb[0..hn])
+            && out.write(text: b"\">\n")
+    }
+
+    /// Streams closing `</svg>\n` straight into any `TextOutputStream` (`0` allocs).
+    pub static fun writeSvgFooter(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } { out.write(text: b"</svg>\n") }
+
+    /// Streams `<path d="..." fill="..."/>\n` with XML attribute escaping straight into any `TextOutputStream` (`0` allocs).
+    pub static fun writePath(to out: inout some TextOutputStream, d: Span<u8>, fill: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var db = Span<u8>(stack: 256)
+        var fb = Span<u8>(stack: 128)
+        let dn: usize = SVGWriter.appendEscaped(d, &db, at: 0)
+        let fnLen: usize = SVGWriter.appendEscaped(fill, &fb, at: 0)
+        guard dn <= db.count, fnLen <= fb.count else { return false }
+        out.write(text: b"<path d=\"") && out.write(text: db[0..dn])
+            && out.write(text: b"\" fill=\"") && out.write(text: fb[0..fnLen])
+            && out.write(text: b"\"/>\n")
+    }
+
+    /// Streams `"SVGOutline(layers=<L>, contours=<C>, points=<P>)"` straight into any `TextOutputStream` (`0` allocs).
+    pub static fun writeSummary(to out: inout some TextOutputStream, _ outline: VectorOutline) -> bool {
+        var lb = Span<u8>(stack: 16)
+        var cb = Span<u8>(stack: 16)
+        var pb = Span<u8>(stack: 16)
+        let ln: usize = TextFormatBuf.formatU64(outline.layerCount() as u64, into: &lb)
+        let cn: usize = TextFormatBuf.formatU64(outline.contourCount() as u64, into: &cb)
+        let pn: usize = TextFormatBuf.formatU64(outline.pointCount() as u64, into: &pb)
+        out.write(text: b"SVGOutline(layers=") && out.write(text: lb[0..ln])
+            && out.write(text: b", contours=") && out.write(text: cb[0..cn])
+            && out.write(text: b", points=") && out.write(text: pb[0..pn])
+            && out.write(text: b")")
+    }
+
+    /// Formats an outline summary into an owned `String`.
+    pub static fun summaryString(_ outline: VectorOutline) -> String {
+        var s = String(capacity: 64)
+        _ = SVGWriter.writeSummary(to: &s, outline)
+        s
     }
 }
 

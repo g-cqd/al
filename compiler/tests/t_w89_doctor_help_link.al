@@ -1,11 +1,11 @@
-/// Wave 89 (`t1093` / `W89-D`): `al --help` & `al doctor` `[link]` Summary Formatting Tests.
+/// Wave 89 + 91 (`t1093` / `t1104`): `al --help`, `al doctor`, & `al doctor --json` Diagnostics Tests.
 proven mod compiler.tests.t_w89_doctor_help_link
 
 use compiler.driver.al_doctor
 use compiler.driver.al_fs
 use compiler.driver.al_link_args
 
-suite "W89-D: al doctor [link] Summary Formatting & Fail-Closed Diagnostics" {
+suite "W89-D + W91-D: al doctor [link] Summary & RFC 8259 --json Diagnostics" {
     test "1. Formats empty, single, multi-flag ([link] + [link.macos]/[link.linux]), and invalid [link] summaries zero-alloc" {
         var buf = Span<u64>(stack: 36)
         var pool = Span<u8>(stack: 1024)
@@ -44,7 +44,7 @@ suite "W89-D: al doctor [link] Summary Formatting & Fail-Closed Diagnostics" {
         expect(nBad > 10 && DriverFS.strEquals(out.ptr, "invalid [link] entry in al.toml"))
     }
 
-    test "2. Truncates cleanly into tight output buffers without overflow and preserves DriverDoctor versionString" {
+    test "2. Escapes JSON quotes/backslashes/controls, formats al doctor --json cleanly, and truncates safely" {
         var buf = Span<u64>(stack: 36)
         var pool = Span<u8>(stack: 512)
         let toml: Span<u8> = b"[link]\nlibs = [\"sqlite3\", \"z\"]\n[link.macos]\nframeworks = [\"CoreFoundation\"]\n"
@@ -54,5 +54,28 @@ suite "W89-D: al doctor [link] Summary Formatting & Fail-Closed Diagnostics" {
         let nTiny: usize = DriverLinkArgs.formatSummary(buf, &tiny)
         expect(nTiny == 15 && tiny[15] == 0)
         expect(DriverFS.strLength(DriverDoctor.versionString) > 0)
+
+        // JSON escaping handles quotes, backslashes, \n, \r, \t, and low control bytes (\u0007)
+        var ctrlSrc = Span<u8>(stack: 12)
+        ctrlSrc[0] = 34
+        ctrlSrc[1] = 92
+        ctrlSrc[2] = 10
+        ctrlSrc[3] = 13
+        ctrlSrc[4] = 9
+        ctrlSrc[5] = 7
+        ctrlSrc[6] = 65
+        ctrlSrc[7] = 0
+        var esc = Span<u8>(stack: 64)
+        let en: usize = DriverDoctor.appendJsonEscaped(ctrlSrc.ptr, &esc, at: 0)
+        expect(en == 17 && DriverFS.strEquals(esc.ptr, "\\\"\\\\\\n\\r\\t\\u0007A"))
+
+        // Full JSON report formatting (ok=true and ok=false)
+        var jOk = Span<u8>(stack: 512)
+        let nOk: usize = DriverDoctor.formatJsonReport(llvmOk: true, linkOk: true, allOk: true, "1 flag(s) from al.toml: -l sqlite3", &jOk)
+        expect(nOk > 80 && jOk[0] == 123 && jOk[nOk -% 1] == 125)
+
+        var jFail = Span<u8>(stack: 512)
+        let nFail: usize = DriverDoctor.formatJsonReport(llvmOk: true, linkOk: false, allOk: false, "invalid \"[link]\" \\ bad", &jFail)
+        expect(nFail > 80 && jFail[0] == 123 && jFail[nFail -% 1] == 125)
     }
 }

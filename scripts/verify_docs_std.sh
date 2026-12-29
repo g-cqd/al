@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Platform-aware Executable Docs verifier for `std/`:
-# - On macOS ARM64: runs `./build/al doc --verify std/` across ALL stdlib modules (incl. Metal/ObjC/ARMv8).
+# Platform-aware Parallel Executable Docs verifier for `std/`:
+# - On macOS ARM64: runs `./build/al doc --verify` in parallel across CPU workers on ALL stdlib modules
+#   (ZERO exclusions — incl. Metal/ObjC/ARMv8).
 # - On Linux x86-64: runs `./build/al doc --verify` in parallel across CPU workers on every cross-platform
 #   stdlib module and `./build/al verify --auto` on the explicit allowlist of macOS-only / ARM64-only /
 #   Linux-ORC-libgcc modules.
@@ -9,12 +10,12 @@ set -euo pipefail
 AL="${1:-./build/al}"
 OS="$(uname -s)"
 ARCH="$(uname -m)"
-
-if [ "$OS" = "Darwin" ] && [ "$ARCH" = "arm64" ] && [ "${VERIFY_DOCS_FORCE_PARALLEL:-0}" != "1" ] && [ "$#" -le 1 ]; then
-    exec "$AL" doc --verify std/
+IS_DARWIN_ARM64=0
+if [ "$OS" = "Darwin" ] && [ "$ARCH" = "arm64" ]; then
+    IS_DARWIN_ARM64=1
 fi
 
-# Explicit host-excluded modules on Linux x86-64:
+# Explicit host-excluded modules on non-macOS-ARM64 hosts (e.g. Linux x86-64):
 # - macOS ObjC/Metal/AppKit/CoreGraphics/CoreText/CGS/Darwin locks/QoS/kqueue:
 #   std/ml/metal_ml.al, std/platform/gpu/*, std/platform/objc/*,
 #   std/graphics/render/metal_renderer.al, std/graphics/vector/sf_symbols.al,
@@ -28,6 +29,9 @@ fi
 #   std/http/{auth,h3/h3_exchange}.al, std/net/{quic/quic_packet,tls/tls13*}.al
 # - Linux ORC JIT missing libgcc __divti3: std/math/wide_int.al
 is_host_excluded() {
+    if [ "$IS_DARWIN_ARM64" -eq 1 ]; then
+        return 1
+    fi
     case "$1" in
         std/ml/metal_ml.al|\
         std/platform/gpu/*|std/platform/objc/*|\

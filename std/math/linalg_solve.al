@@ -19,9 +19,55 @@
 proven mod al.std.math.linalg_solve
 
 use al.std.core.error
+use al.std.core.protocols
 use al.std.math.float64_math
 use al.std.math.linalg
 use al.std.math.nd_span
+use al.std.text.string
+use al.std.text.string_fmt
+use al.std.text.text_stream
+
+/// Diagnostic residual report for a direct linear system or OLS solution (`A * x ~= b`, `no_alloc`, `proven`).
+pub struct SolveReport: Equatable, TextOutputStreamable, Sendable {
+    /// Row count of the system matrix `A`.
+    pub let rows: usize
+    /// Column count of the system matrix `A`.
+    pub let cols: usize
+    /// Euclidean residual norm `||A * x - b||_2`.
+    pub let residualNorm: f64
+    /// Maximum componentwise residual `||A * x - b||_inf`.
+    pub let maxAbsResidual: f64
+    /// `true` iff dimensions matched and all inputs/residuals were finite.
+    pub let valid: bool
+
+    private static fun writeFixed6(to out: inout some TextOutputStream, _ val: f64) -> bool {
+        if !Math64.isFinite(val) { return TextStreamFmt.writeText(to: &out, val != val ? b"NaN" : (val < 0.0 ? b"-Inf" : b"Inf")) }
+        var buf = Span<u8>(stack: 32)
+        let n: usize = StringFmt.formatFixed(val, decimals: 6, &buf)
+        TextStreamFmt.writeText(to: &out, buf[0..n])
+    }
+
+    /// `TextOutputStreamable`: streams `"SolveReport(shape=<r>x<c>, residualL2=<l2>, residualMax=<max>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        if !self.valid { return TextStreamFmt.writeText(to: &out, b"SolveReport(invalid)") }
+        TextStreamFmt.writeText(to: &out, b"SolveReport(shape=")
+            && TextStreamFmt.writeU64(to: &out, self.rows as u64)
+            && TextStreamFmt.writeByte(to: &out, 'x')
+            && TextStreamFmt.writeU64(to: &out, self.cols as u64)
+            && TextStreamFmt.writeText(to: &out, b", residualL2=")
+            && SolveReport.writeFixed6(to: &out, self.residualNorm)
+            && TextStreamFmt.writeText(to: &out, b", residualMax=")
+            && SolveReport.writeFixed6(to: &out, self.maxAbsResidual)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this solver diagnostic report into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 96)
+        _ = self.write(to: &s)
+        s
+    }
+}
 
 /// Direct factorizations and linear/least-squares solvers over `NdSpan` (`proven mod`).
 pub struct LinAlgSolve: Sendable {
@@ -353,6 +399,28 @@ pub struct LinAlgSolve: Sendable {
             LinAlgSolve.applyHouseholderVec(&qtb, v, k: k, m: m, beta: beta)
         }
         try LinAlgSolve.backSubstituteOls(rMat, qtb, n: n, tol: tol, into: &coefficients)
+    }
+
+    /// Computes a zero-allocation `SolveReport` measuring `||matrix * solution - rhs||_2` and `||...||_inf`.
+    pub static fun residualReport(matrix: NdSpan, solution: Span<f64>, rhs: Span<f64>) -> SolveReport
+    spec { effects no_alloc, no_recursion } {
+        if matrix.rank != 2 || matrix.cols != solution.count || matrix.rows != rhs.count {
+            return SolveReport(rows: matrix.rows, cols: matrix.cols, residualNorm: 0.0, maxAbsResidual: 0.0, valid: false)
+        }
+        var sumSq: f64 = 0.0
+        var maxAbs: f64 = 0.0
+        for r in 0..matrix.rows {
+            var acc: f64 = 0.0
+            for c in 0..matrix.cols { acc = Math64.fma(matrix.at(r, c), solution[c], acc) }
+            let diff: f64 = acc - rhs[r]
+            if !Math64.isFinite(diff) {
+                return SolveReport(rows: matrix.rows, cols: matrix.cols, residualNorm: 0.0, maxAbsResidual: 0.0, valid: false)
+            }
+            let ad: f64 = Math64.abs(diff)
+            if ad > maxAbs { maxAbs = ad }
+            sumSq = Math64.fma(diff, diff, sumSq)
+        }
+        SolveReport(rows: matrix.rows, cols: matrix.cols, residualNorm: Math64.sqrt(sumSq), maxAbsResidual: maxAbs, valid: true)
     }
 }
 
