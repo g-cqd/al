@@ -1,6 +1,10 @@
 /// Core HTTP/0.9, 1.0, 1.1, 2 & 3 currency types, error codes, limits & `RollingRateBudget` (`proven`).
 proven mod al.std.http.types
 
+use al.std.core.ops
+use al.std.text.string
+use al.std.text.text_stream
+
 /// Wire protocol version constants shared by HTTP/0.9, 1.0, 1.1, 2 & 3 servers and clients.
 pub struct HTTPVersion: Sendable {
     /// Legacy HTTP/0.9 (`0`).
@@ -13,6 +17,27 @@ pub struct HTTPVersion: Sendable {
     pub static let http2: u8 = 3
     /// HTTP/3 over QUIC (`4`).
     pub static let http3: u8 = 4
+
+    /// Returns the canonical wire version name (`"HTTP/0.9"`..`"HTTP/3"`, or `"UNKNOWN"`).
+    pub static fun name(_ version: u8) -> Span<u8> spec { effects no_alloc, no_recursion } {
+        switch version {
+            case 0 { b"HTTP/0.9" } case 1 { b"HTTP/1.0" } case 2 { b"HTTP/1.1" }
+            case 3 { b"HTTP/2" } case 4 { b"HTTP/3" } default { b"UNKNOWN" }
+        }
+    }
+
+    /// Streams the HTTP version name directly into `stream` (`0` heap allocs on `TextSpanSink`).
+    pub static fun write(to stream: inout some TextOutputStream, _ version: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, HTTPVersion.name(version))
+    }
+
+    /// Formats the HTTP version name into a 100% inline SSO `String` (`<= 8 B`, `0` heap allocs!).
+    pub static fun toString(_ version: u8) -> String {
+        var s = String()
+        _ = HTTPVersion.write(to: &s, version)
+        s
+    }
 }
 
 /// HTTP request method codes with O(1) SWAR recognition (RFC 9110 §9).
@@ -73,6 +98,28 @@ pub struct HTTPMethod: Sendable {
             case 0x4543415254 { 9 } // TRACE
             default { 0 }
         }
+    }
+
+    /// Returns the canonical RFC 9110 method name (`"GET"`..`"TRACE"`, or `"UNKNOWN"`).
+    pub static fun name(_ method: u8) -> Span<u8> spec { effects no_alloc, no_recursion } {
+        switch method {
+            case 1 { b"GET" } case 2 { b"HEAD" } case 3 { b"POST" } case 4 { b"PUT" }
+            case 5 { b"DELETE" } case 6 { b"OPTIONS" } case 7 { b"PATCH" }
+            case 8 { b"CONNECT" } case 9 { b"TRACE" } default { b"UNKNOWN" }
+        }
+    }
+
+    /// Streams the HTTP method name directly into `stream` (`no_alloc`).
+    pub static fun write(to stream: inout some TextOutputStream, _ method: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, HTTPMethod.name(method))
+    }
+
+    /// Formats the HTTP method name into a 100% inline SSO `String` (`<= 7 B`, `0` heap allocs!).
+    pub static fun toString(_ method: u8) -> String {
+        var s = String()
+        _ = HTTPMethod.write(to: &s, method)
+        s
     }
 }
 
@@ -141,6 +188,32 @@ pub struct HTTPError: Sendable {
             default { 400 } // fail-closed 400 Bad Request
         }
     }
+
+    /// Returns the canonical RFC 9110 reason phrase for common HTTP status codes.
+    pub static fun statusReason(_ status: u16) -> Span<u8> spec { effects no_alloc, no_recursion } {
+        switch status {
+            case 200 { b"OK" } case 204 { b"No Content" } case 400 { b"Bad Request" }
+            case 408 { b"Request Timeout" } case 413 { b"Content Too Large" }
+            case 414 { b"URI Too Long" } case 431 { b"Request Header Fields Too Large" }
+            case 501 { b"Not Implemented" } case 505 { b"HTTP Version Not Supported" }
+            default { b"Unknown" }
+        }
+    }
+
+    /// Streams `"<code> <Reason>"` (e.g., `"200 OK"`, `"400 Bad Request"`) directly into `stream` (`no_alloc`).
+    pub static fun writeStatus(to stream: inout some TextOutputStream, _ status: u16) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeU64(to: &stream, status as u64)
+            && TextStreamFmt.writeByte(to: &stream, ' ')
+            && TextStreamFmt.writeText(to: &stream, HTTPError.statusReason(status))
+    }
+
+    /// Formats `"<code> <Reason>"` into an owned `String` (inline SSO for `"200 OK"`, `"400 Bad Request"`, `0` leaks).
+    pub static fun statusString(_ status: u16) -> String {
+        var s = String()
+        _ = HTTPError.writeStatus(to: &s, status)
+        s
+    }
 }
 
 /// Framing modes resolved by HTTP/0.9, 1.0 & 1.1 parsers (RFC 9112 §6).
@@ -156,7 +229,7 @@ pub struct BodyFraming: Sendable {
 }
 
 /// Hard protocol & resource bounds enforced before buffering any request payload (`AemiHTTP` parity).
-pub struct HTTPLimits: Sendable {
+pub struct HTTPLimits: Equatable, TextOutputStreamable, Sendable {
     /// Maximum request-line byte length (`8192` default).
     pub let maximumRequestLine: u32
     /// Maximum number of header fields per message (`100` default).
@@ -194,11 +267,33 @@ pub struct HTTPLimits: Sendable {
         maximumBodyBytes: 16_777_216,
         allowHTTP09: true
     )
+
+    /// `TextOutputStreamable`: writes `"HTTPLimits(reqLine=..., headers=..., headerBytes=..., bodyBytes=...)"` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let okHead: bool = TextStreamFmt.writeText(to: &stream, b"HTTPLimits(reqLine=")
+            && TextStreamFmt.writeU64(to: &stream, self.maximumRequestLine as u64)
+            && TextStreamFmt.writeText(to: &stream, b", headers=")
+            && TextStreamFmt.writeU64(to: &stream, self.maximumHeaderCount as u64)
+        if !okHead { return false }
+        TextStreamFmt.writeText(to: &stream, b", headerBytes=")
+            && TextStreamFmt.writeU64(to: &stream, self.maximumHeaderBytes as u64)
+            && TextStreamFmt.writeText(to: &stream, b", bodyBytes=")
+            && TextStreamFmt.writeU64(to: &stream, self.maximumBodyBytes)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats HTTP resource limits into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 80)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Two-slot rolling-window rate budget defending against Rapid Reset (CVE-2023-44487),
 /// CONTINUATION floods (CVE-2024-27316), and QUIC control-frame floods (`proven`).
-pub struct RollingRateBudget {
+pub struct RollingRateBudget: TextOutputStreamable {
     /// Maximum permitted events per rolling window.
     pub let limitPerWindow: u32
     /// Duration of one rate-limit window in nanoseconds.
@@ -251,6 +346,25 @@ pub struct RollingRateBudget {
         }
         self.currentCount = next as u32
         true
+    }
+
+    /// `TextOutputStreamable`: writes `"RollingRateBudget(current=<c>/<limit>, prev=<p>)"` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"RollingRateBudget(current=")
+            && TextStreamFmt.writeU64(to: &stream, self.currentCount as u64)
+            && TextStreamFmt.writeByte(to: &stream, '/')
+            && TextStreamFmt.writeU64(to: &stream, self.limitPerWindow as u64)
+            && TextStreamFmt.writeText(to: &stream, b", prev=")
+            && TextStreamFmt.writeU64(to: &stream, self.previousCount as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats rolling rate budget state into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 56)
+        _ = self.write(to: &s)
+        s
     }
 }
 

@@ -280,33 +280,60 @@ run_wave() {
   fi
 
   echo "=== gate wave [$wave_name]: ${active[*]//_/-}"
+  local wave_start=$SECONDS
+  local next_hb=60
   local pids=()
   local starts=()
+  local done_flags=()
   for s in "${active[@]}"; do
     local log="$TMP/wave_${s}.log"
     starts+=("$SECONDS")
+    done_flags+=(0)
     ( "step_$s" > "$log" 2>&1 ) &
     pids+=("$!")
   done
 
   local wave_fail=0
+  local n="${#active[@]}"
+  local finished=0
   local i=0
-  for s in "${active[@]}"; do
-    local rc=0
-    wait "${pids[$i]}" || rc=$?
-    local dt=$((SECONDS - starts[i]))
-    local log="$TMP/wave_${s}.log"
-    if [ "$rc" -eq 0 ]; then
-      echo "  ok    ${s//_/-} (${dt}s)"
-      SUMMARY+=("ok    ${s//_/-} (${dt}s)")
-    else
-      echo "  FAIL  ${s//_/-} (${dt}s) — tail of output:" >&2
-      tail -40 "$log" >&2
-      SUMMARY+=("FAIL  ${s//_/-} (${dt}s)")
-      FAILED=1
-      wave_fail=1
+  while [ "$finished" -lt "$n" ]; do
+    local running=()
+    i=0
+    while [ "$i" -lt "$n" ]; do
+      if [ "${done_flags[$i]}" -eq 0 ]; then
+        if kill -0 "${pids[$i]}" 2>/dev/null; then
+          running+=("${active[$i]//_/-}")
+        else
+          local rc=0
+          wait "${pids[$i]}" || rc=$?
+          local dt=$((SECONDS - starts[i]))
+          local s="${active[$i]}"
+          local log="$TMP/wave_${s}.log"
+          done_flags[i]=1
+          finished=$((finished + 1))
+          if [ "$rc" -eq 0 ]; then
+            echo "  ok    ${s//_/-} (${dt}s)"
+            SUMMARY+=("ok    ${s//_/-} (${dt}s)")
+          else
+            echo "  FAIL  ${s//_/-} (${dt}s) — tail of output:" >&2
+            tail -40 "$log" >&2
+            SUMMARY+=("FAIL  ${s//_/-} (${dt}s)")
+            FAILED=1
+            wave_fail=1
+          fi
+        fi
+      fi
+      i=$((i + 1))
+    done
+    if [ "$finished" -lt "$n" ]; then
+      local elapsed=$((SECONDS - wave_start))
+      if [ "$elapsed" -ge "$next_hb" ] && [ "${#running[@]}" -gt 0 ]; then
+        echo "  ... wave [$wave_name] running (${elapsed}s): ${running[*]}"
+        next_hb=$((elapsed + 60))
+      fi
+      sleep 1
     fi
-    i=$((i + 1))
   done
   return "$wave_fail"
 }

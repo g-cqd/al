@@ -23,6 +23,88 @@ proven mod al.std.ml.moe_router
 
 use al.std.math.float_math
 use al.std.ml.nn_ops
+use al.std.text.string
+use al.std.text.string_fmt
+use al.std.text.text_stream
+
+/// Zero-allocation Top-K MoE routing decision summary (`TextOutputStreamable`, `Equatable`, `Sendable`).
+pub struct MoeRouteDecision: Equatable, TextOutputStreamable, Sendable {
+    /// `true` iff routing succeeded without `NaN`/`+inf` or invalid bounds.
+    pub let ok: bool
+    /// Number of selected experts (`1..=64`).
+    pub let topK: usize
+    /// Highest-weight routed expert index.
+    pub let topExpert: u32
+    /// Highest-weight routed expert weight.
+    pub let topWeight: f32
+    /// Second routed expert index (`0` when `topK < 2`).
+    pub let secondExpert: u32
+    /// Second routed expert weight (`0.0` when `topK < 2`).
+    pub let secondWeight: f32
+    /// `true` when Top-K probabilities were renormalized to sum to `1.0`.
+    pub let normalized: bool
+
+    /// Captures a `MoeRouteDecision` from completed `routeTopK` output spans.
+    pub static fun fromSelected(ok: bool, topK: usize, normalized: bool, _ experts: Span<u32>, _ weights: Span<f32>) -> MoeRouteDecision
+    spec { effects no_alloc, no_recursion } {
+        if !ok || topK == 0 || experts.count == 0 || weights.count == 0 {
+            return MoeRouteDecision(ok: false, topK: 0, topExpert: 0, topWeight: 0.0, secondExpert: 0, secondWeight: 0.0, normalized: normalized)
+        }
+        let has2: bool = topK >= 2 && experts.count >= 2 && weights.count >= 2
+        MoeRouteDecision(
+            ok: true, topK: topK, topExpert: experts[0], topWeight: weights[0],
+            secondExpert: has2 ? experts[1] : 0, secondWeight: has2 ? weights[1] : 0.0, normalized: normalized
+        )
+    }
+
+    private static fun appendLit(_ lit: Span<u8>, dst: inout Span<u8>, at pos: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var p: usize = pos
+        for i in 0..lit.count {
+            if p >= dst.count { return dst.count +% 1 }
+            dst[p] = lit[i]
+            p +%= 1
+        }
+        p
+    }
+
+    private static fun appendExpertWeight(_ prefix: Span<u8>, id: u32, w: f32, dst: inout Span<u8>, at pos: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var p: usize = MoeRouteDecision.appendLit(prefix, &dst, at: pos)
+        if p > dst.count { return dst.count +% 1 }
+        var ib = Span<u8>(stack: 16)
+        var wb = Span<u8>(stack: 32)
+        let inLen: usize = TextFormatBuf.formatU64(id as u64, into: &ib)
+        let wnLen: usize = StringFmt.formatFixed(w as f64, decimals: 2, &wb)
+        p = MoeRouteDecision.appendLit(ib[0..inLen], &dst, at: p)
+        p = MoeRouteDecision.appendLit(b":", &dst, at: p)
+        MoeRouteDecision.appendLit(wb[0..wnLen], &dst, at: p)
+    }
+
+    /// `TextOutputStreamable`: formats `"MoeRoute(topK=..., top=#id:w[, next=#id:w], norm=...)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if !self.ok { return out.write(text: b"MoeRoute(invalid)") }
+        var buf = Span<u8>(stack: 128)
+        var kb = Span<u8>(stack: 16)
+        let kn: usize = TextFormatBuf.formatU64(self.topK as u64, into: &kb)
+        var p: usize = MoeRouteDecision.appendLit(b"MoeRoute(topK=", &buf, at: 0)
+        p = MoeRouteDecision.appendLit(kb[0..kn], &buf, at: p)
+        p = MoeRouteDecision.appendExpertWeight(b", top=#", id: self.topExpert, w: self.topWeight, &buf, at: p)
+        if self.topK >= 2 {
+            p = MoeRouteDecision.appendExpertWeight(b", next=#", id: self.secondExpert, w: self.secondWeight, &buf, at: p)
+        }
+        p = MoeRouteDecision.appendLit(self.normalized ? b", norm=true)" : b", norm=false)", &buf, at: p)
+        p <= buf.count && out.write(text: buf[0..p])
+    }
+
+    /// Formats this MoE routing summary into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 96)
+        _ = self.write(to: &s)
+        s
+    }
+}
 
 /// `al` fail-closed MoE Top-K router and shared-expert gating engine.
 pub struct MoeRouter: Sendable {

@@ -125,6 +125,19 @@ pub struct DriverDoctor {
         cur
     }
 
+    /// Formats a compact, RFC 8259-valid `al version --json` payload into `out` (NUL-terminated, zero heap allocs).
+    pub static fun formatVersionJson(out: inout Span<u8>) -> usize {
+        if out.count == 0 { return 0 }
+        out[0] = 0
+        var c: usize = DriverDoctor.appendRaw("{\"version\":\"", &out, at: 0)
+        c = DriverDoctor.appendJsonEscaped(DriverDoctor.versionString, &out, at: c)
+        c = DriverDoctor.appendRaw("\",\"os\":\"", &out, at: c)
+        c = DriverDoctor.appendRaw(DriverDoctor.osName(), &out, at: c)
+        c = DriverDoctor.appendRaw("\",\"arch\":\"", &out, at: c)
+        c = DriverDoctor.appendRaw(DriverDoctor.archName(), &out, at: c)
+        DriverDoctor.appendRaw("\"}", &out, at: c)
+    }
+
     /// Formats a compact, RFC 8259-valid `al doctor --json` payload into `out` (NUL-terminated, zero heap allocs).
     pub static fun formatJsonReport(llvmOk: bool, linkOk: bool, allOk: bool, _ linkSummary: Str, out: inout Span<u8>) -> usize {
         if out.count == 0 { return 0 }
@@ -146,8 +159,8 @@ pub struct DriverDoctor {
         c
     }
 
-    /// Canonical SemVer + deterministic build tag (`+w95`, updated each wave alongside `al.toml` & annotated git tag `v0.95.0`).
-    pub static var versionString: Str { "0.95.0+w95" }
+    /// Canonical SemVer + deterministic build tag (`+w96`, updated each wave alongside `al.toml` & annotated git tag `v0.96.0`).
+    pub static var versionString: Str { "0.96.0+w96" }
 
     /// Runs `al doctor --json` and returns `0` when all mandatory checks pass, else `1`.
     pub static fun runDoctorJson() -> i32 {
@@ -212,22 +225,35 @@ pub struct DriverDoctor {
         fails == 0 ? 0 : 1
     }
 
-    /// Handles `al doctor [--json]`, `al --version`, and `al -V` standalone commands.
+    private static fun hasJsonFlag(argc: i32, _ argv: Str) -> bool {
+        let argvPtr = argv as *u64
+        for i in 2..argc {
+            if DriverFS.strEquals(argvPtr[i as usize] as Str, "--json") { return true }
+        }
+        false
+    }
+
+    /// Handles `al doctor [--json]`, `al version [--json]`, `al --version [--json]`, and `al -V`.
     pub static fun tryStandalone(argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
         if DriverFS.strEquals(cmd, "doctor") {
             let argvPtr = argv as *u64
-            var wantJson = false
             for i in 2..argc {
                 let a = argvPtr[i as usize] as Str
                 if DriverFS.strEquals(a, "--help") || DriverFS.strEquals(a, "-h") {
                     DriverFS.printStr("usage: al doctor [--json]  (checks exe-dir, stdlib, libLLVM, linker, SDK, al-bench & al.toml [link])\n")
                     return 0
                 }
-                if DriverFS.strEquals(a, "--json") { wantJson = true }
             }
-            return wantJson ? DriverDoctor.runDoctorJson() : DriverDoctor.runDoctor()
+            return DriverDoctor.hasJsonFlag(argc: argc, argv) ? DriverDoctor.runDoctorJson() : DriverDoctor.runDoctor()
         }
         if DriverFS.strEquals(cmd, "--version") || DriverFS.strEquals(cmd, "-V") || DriverFS.strEquals(cmd, "version") {
+            if DriverDoctor.hasJsonFlag(argc: argc, argv) {
+                var vBuf = Span<u8>(stack: 256)
+                let _vn: usize = DriverDoctor.formatVersionJson(&vBuf)
+                DriverFS.printStr(vBuf.ptr)
+                DriverFS.printStr("\n")
+                return 0
+            }
             DriverFS.printStr("al ")
             DriverFS.printStr(DriverDoctor.versionString)
             DriverFS.printStr("\n")
@@ -242,6 +268,9 @@ test "DriverDoctor formats RFC 8259 JSON, escapes special chars, and checks CWD 
     var esc = Span<u8>(stack: 64)
     let en: usize = DriverDoctor.appendJsonEscaped("a\"b\\c\nd\te", &esc, at: 0)
     expect(en == 13 && DriverFS.strEquals(esc.ptr, "a\\\"b\\\\c\\nd\\te"))
+    var vBuf = Span<u8>(stack: 256)
+    let vn: usize = DriverDoctor.formatVersionJson(&vBuf)
+    expect(vn > 25 && vBuf[0] == 123 && vBuf[vn -% 1] == 125)
     var jBuf = Span<u8>(stack: 512)
     let jn: usize = DriverDoctor.formatJsonReport(llvmOk: true, linkOk: true, allOk: true, "none", &jBuf)
     expect(jn > 50 && jBuf[0] == 123 && jBuf[jn -% 1] == 125)

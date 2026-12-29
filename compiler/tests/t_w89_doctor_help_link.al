@@ -77,5 +77,10 @@ suite "W89-D + W91-D: al doctor [link] Summary & RFC 8259 --json Diagnostics" {
         var jFail = Span<u8>(stack: 512)
         let nFail: usize = DriverDoctor.formatJsonReport(llvmOk: true, linkOk: false, allOk: false, "invalid \"[link]\" \\ bad", &jFail)
         expect(nFail > 80 && jFail[0] == 123 && jFail[nFail -% 1] == 125)
+
+        // Compact `al version --json` payload formatting
+        var vBuf = Span<u8>(stack: 256)
+        let nVer: usize = DriverDoctor.formatVersionJson(&vBuf)
+        expect(nVer > 30 && vBuf[0] == 123 && vBuf[nVer -% 1] == 125)
     }
 }

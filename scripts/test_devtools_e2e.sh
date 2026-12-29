@@ -2867,9 +2867,33 @@ else
 fi
 }
 
+run_test_93() {
+    local TMP="$BASE_TMP/t_93"
+    local RES_FILE="$BASE_TMP/res_93.txt"
+    mkdir -p "$TMP/my-wasm-mod"
+# 93. Wave 95 Permanent Gate (`t1125`): Live Day-1 gauntlet on `al init my-wasm-mod --wasm`
+#     (`format --check`/`lint`/`verify --auto`/`test --auto` 1/1/`build --emit=obj -O2 --target wasm32`/`doctor --json`).
+local o_in="" o_fm="" o_ln="" o_vf="" o_tt="" o_wb="" o_dj=""
+if o_in="$(cd "$TMP/my-wasm-mod" && "$AL_BIN" init my-wasm-mod --wasm 2>&1)" \
+    && o_fm="$(cd "$TMP/my-wasm-mod" && "$AL_BIN" format --check src/ 2>&1)" \
+    && o_ln="$(cd "$TMP/my-wasm-mod" && "$AL_BIN" lint src/ 2>&1)" \
+    && o_vf="$(cd "$TMP/my-wasm-mod" && "$AL_BIN" verify --auto src/lib.al 2>&1)" \
+    && grep -q '0 errors' <<< "$o_vf" \
+    && o_tt="$(cd "$TMP/my-wasm-mod" && "$AL_BIN" test --auto src/lib.al 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_tt" \
+    && o_wb="$(cd "$TMP/my-wasm-mod" && "$AL_BIN" build --emit=obj --auto -O2 --target wasm32 src/lib.al -o "$TMP/my_wasm_mod.o" 2>&1)" \
+    && [[ -s "$TMP/my_wasm_mod.o" ]] \
+    && o_dj="$(cd "$TMP/my-wasm-mod" && "$AL_BIN" doctor --json 2>&1)" \
+    && python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"] is True and d["link_ok"] is True' <<< "$o_dj"; then
+    ok "93. Wave 95 gate (live al init my-wasm-mod --wasm Day-1 gauntlet + wasm32 .o) passes"
+else
+    fail "93. Wave 95 gate failed: in=$o_in fm=$o_fm ln=$o_ln vf=$o_vf tt=$o_tt wb=$o_wb dj=$o_dj"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
-# into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
-# verifies 100% of std/ concurrently inside the same worker pool with zero skips.
+# into per-file shards for heavy directories + compact directory shards for light leaf dirs,
+# eliminating single-worker multi-minute tails while verifying 100% of std/ with zero skips.
 STD_DOC_HEAVY=()
 STD_DOC_REST=()
 
@@ -2889,8 +2913,11 @@ collect_std_doc_targets() {
     done
     if [[ "${#subdirs[@]}" -eq 0 ]]; then
         case "$dir" in
-            */std/ui/*|*/std/graphics/*|*/std/text|*/std/formal|*/std/http/*|*/std/bench|*/std/encoding/*|*/std/ml/*)
-                STD_DOC_HEAVY+=("$dir") ;;
+            */std/ui/*|*/std/graphics/*|*/std/crypto|*/std/crypto/*|*/std/ml|*/std/ml/*|*/std/text|*/std/text/*|*/std/formal|*/std/formal/*|*/std/http/*|*/std/bench|*/std/bench/*|*/std/encoding/*|*/std/collections|*/std/collections/*)
+                for entry in "${direct_files[@]+"${direct_files[@]}"}"; do
+                    STD_DOC_HEAVY+=("$entry")
+                done
+                ;;
             *)
                 STD_DOC_REST+=("$dir") ;;
         esac
@@ -2951,7 +2978,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2995,7 +3022,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 92); do
+for tid in $(seq 1 93); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3013,4 +3040,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 92 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 93 ]]

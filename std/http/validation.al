@@ -11,43 +11,57 @@
 /// ```
 proven mod al.std.http.validation
 
+use al.std.core.ops
 use al.std.http.headers
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Result of inspecting an RFC 9110 `Host` header value (`Equatable`, `TextOutputStreamable`, `Sendable`).
+pub struct HostValidation: Equatable, TextOutputStreamable, Sendable {
+    /// `true` iff the `Host` header is valid per RFC 9110 §7.2 / RFC 3986 §3.2.2.
+    pub let valid: bool
+    /// `true` iff the host is a bracketed IPv6 literal (`[::1]`).
+    pub let isIPv6: bool
+    /// `true` iff an explicit `:port` suffix is present.
+    pub let hasPort: bool
+
+    /// `TextOutputStreamable`: writes `"HostValidation(valid=<bool>, ipv6=<bool>, port=<bool>)"` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, self.valid ? b"HostValidation(valid=true" : b"HostValidation(valid=false")
+            && TextStreamFmt.writeText(to: &stream, self.isIPv6 ? b", ipv6=true" : b", ipv6=false")
+            && TextStreamFmt.writeText(to: &stream, self.hasPort ? b", port=true)" : b", port=false)")
+    }
+
+    /// Formats host validation classification into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 56)
+        _ = self.write(to: &s)
+        s
+    }
+}
 
 /// Strict zero-allocation RFC 9110 / 9112 security validators (`proven`, `no_alloc`, `no_recursion`).
 pub struct FieldValidation: Sendable {
     /// RFC 9112 §3.2 request-target validation: non-empty visible ASCII (`0x21..0x7E`, no CTLs/SP/DEL) without `#` (a fragment is never sent).
     pub static fun isValidRequestTarget(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count
-    } {
-        if n == 0 {
-            return false
-        }
+    spec { effects no_alloc, no_recursion; requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count } {
+        if n == 0 { return false }
         for i in 0..n {
             let b: u8 = buffer[offset + i]
-            if b <= ' ' || b >= 0x7F || b == '#' {
-                return false
-            }
+            if b <= ' ' || b >= 0x7F || b == '#' { return false }
         }
         true
     }
 
     /// Validates an optional numeric TCP port slice `buf[off..off+n)` (`0..=65535`, digits only).
     pub static fun isValidPort(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires offset <= 1_000_255 && n <= 255 && offset + n <= buffer.count
-    } {
-        if n == 0 || n > 5 {
-            return false
-        }
+    spec { effects no_alloc, no_recursion; requires offset <= 1_000_255 && n <= 255 && offset + n <= buffer.count } {
+        if n == 0 || n > 5 { return false }
         var accumulator: u32 = 0
         for i in 0..n {
             let b: u8 = buffer[offset + i]
-            if b < '0' || b > '9' {
-                return false
-            }
+            if b < '0' || b > '9' { return false }
             accumulator = (accumulator *% 10) +% ((b -% '0') as u32)
         }
         accumulator <= 65_535
@@ -184,41 +198,33 @@ pub struct FieldValidation: Sendable {
     /// RFC 9110 §7.2 / RFC 3986 §3.2.2 strict `Host = uri-host [ ":" port ]` validator.
     /// An empty value is valid (an empty `reg-name`, RFC 9110 §7.2 for a target with an empty authority). Rejects whitespace, CTLs, `@`, `/`, `?`, `#`, `\`, duplicate `:`, and invalid/overflow ports.
     pub static fun isValidHost(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires offset <= 1_000_000 && n <= 4_096 && offset + n <= buffer.count
-    } {
-        if n == 0 {
-            return true
-        }
-        if n > 255 {
-            return false
-        }
-        if buffer[offset] == '[' {
-            return FieldValidation.isValidIPv6Host(buffer, offset: offset, length: n)
-        }
+    spec { effects no_alloc, no_recursion; requires offset <= 1_000_000 && n <= 4_096 && offset + n <= buffer.count } {
+        if n == 0 { return true }
+        if n > 255 { return false }
+        if buffer[offset] == '[' { return FieldValidation.isValidIPv6Host(buffer, offset: offset, length: n) }
         var colon: usize = n
         for i in 0..n {
             let b: u8 = buffer[offset + i]
             if b == ':' {
-                if colon != n {
-                    return false
-                }
+                if colon != n { return false }
                 colon = i
-            } else if !FieldValidation.isRegisteredHostByte(b) {
-                return false
-            } else if b == '%' && !FieldValidation.isPercentTriplet(buffer, at: offset + i, end: offset + n) {
-                return false
-            }
+            } else if !FieldValidation.isRegisteredHostByte(b) { return false }
+            else if b == '%' && !FieldValidation.isPercentTriplet(buffer, at: offset + i, end: offset + n) { return false }
         }
-        if colon == 0 {
-            return false
+        if colon == 0 { return false }
+        colon < n ? FieldValidation.isValidPort(buffer, offset: offset + colon + 1, length: n - (colon + 1)) : true
+    }
+
+    /// Validates & classifies `Host` header `buffer[offset..offset+n)` into a `TextOutputStreamable` `HostValidation`.
+    pub static fun inspectHost(_ buffer: Span<u8>, offset: usize, length n: usize) -> HostValidation
+    spec { effects no_alloc, no_recursion; requires offset <= 1_000_000 && n <= 4_096 && offset + n <= buffer.count } {
+        if !FieldValidation.isValidHost(buffer, offset: offset, length: n) {
+            return HostValidation(valid: false, isIPv6: false, hasPort: false)
         }
-        if colon < n {
-            let portStart: usize = colon + 1
-            return FieldValidation.isValidPort(buffer, offset: offset + portStart, length: n - portStart)
-        }
-        true
+        if n == 0 { return HostValidation(valid: true, isIPv6: false, hasPort: false) }
+        let isV6: bool = buffer[offset] == '['
+        let colon: usize = FieldValidation.findAuthorityColon(buffer, offset: offset, length: n)
+        HostValidation(valid: true, isIPv6: isV6, hasPort: colon < n)
     }
 
     private static fun isSchemeByte(_ b: u8, at index: usize) -> bool spec { effects no_alloc, no_recursion } {
@@ -386,32 +392,21 @@ pub struct FieldValidation: Sendable {
     }
 
     private static fun classifyTrimmedConnection(_ buffer: Span<u8>, offset: usize, from s0: usize, to e0: usize) -> u64
-    spec {
-        effects no_alloc, no_recursion
-        requires offset <= 990_000 && s0 <= e0 && e0 <= 4_096 && offset + e0 <= buffer.count
-    } {
+    spec { effects no_alloc, no_recursion; requires offset <= 990_000 && s0 <= e0 && e0 <= 4_096 && offset + e0 <= buffer.count } {
         var tokenStartPosition: usize = s0
         for i in s0..e0 invariant tokenStartPosition <= e0 {
             let c: u8 = buffer[offset + i]
-            if c != ' ' && c != '\t' {
-                break
-            }
+            if c != ' ' && c != '\t' { break }
             tokenStartPosition = i + 1
         }
         var tokenEndPosition: usize = e0
         for _ in 0..e0 invariant tokenEndPosition <= e0 {
-            if tokenEndPosition <= tokenStartPosition {
-                break
-            }
+            if tokenEndPosition <= tokenStartPosition { break }
             let c: u8 = buffer[offset + (tokenEndPosition - 1)]
-            if c != ' ' && c != '\t' {
-                break
-            }
+            if c != ' ' && c != '\t' { break }
             tokenEndPosition -= 1
         }
-        if tokenEndPosition <= tokenStartPosition || tokenEndPosition > e0 || tokenStartPosition > e0 {
-            return 0
-        }
+        if tokenEndPosition <= tokenStartPosition || tokenEndPosition > e0 || tokenStartPosition > e0 { return 0 }
         FieldValidation.matchConnectionToken(buffer, offset: offset + tokenStartPosition, length: tokenEndPosition - tokenStartPosition)
     }
 }

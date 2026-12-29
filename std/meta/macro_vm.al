@@ -11,6 +11,74 @@
 /// ```
 proven mod al.std.meta.macro_vm
 
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Execution status returned by `MacroSandboxVM.evaluate`.
+pub enum MacroEvalStatus: u32, Equatable, TextOutputStreamable, Sendable {
+    /// Program executed `opRet` cleanly within its fuel budget (`0`).
+    case ok = 0
+    /// Program exhausted `maxSteps` fuel without reaching `opRet` (`1`).
+    case fuelExhausted = 1
+    /// Program trapped on division by zero, stack underflow/overflow, or invalid opcode (`2`).
+    case trapped = 2
+    /// Caller supplied invalid bytecode length or argument bounds (`3`).
+    case invalidInput = 3
+
+    /// `TextOutputStreamable`: streams `"ok"`, `"fuelExhausted"`, `"trapped"`, or `"invalidInput"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        switch self {
+            case .ok { TextStreamFmt.writeText(to: &out, b"ok") }
+            case .fuelExhausted { TextStreamFmt.writeText(to: &out, b"fuelExhausted") }
+            case .trapped { TextStreamFmt.writeText(to: &out, b"trapped") }
+            case .invalidInput { TextStreamFmt.writeText(to: &out, b"invalidInput") }
+        }
+    }
+
+    /// Formats this status into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 20)
+        _ = self.write(to: &s)
+        s
+    }
+}
+
+/// Structured fuel-accounted result returned by `MacroSandboxVM.evaluate` (`no_alloc`, `TextOutputStreamable`).
+pub struct MacroEvalResult: Equatable, TextOutputStreamable, Sendable {
+    /// Execution verdict (`ok`, `fuelExhausted`, `trapped`, `invalidInput`).
+    pub let status: MacroEvalStatus
+    /// Returned 64-bit integer value (`0` unless `status == .ok`).
+    pub let value: i64
+    /// Bytecode steps consumed during evaluation (`<= maxSteps`).
+    pub let stepsUsed: usize
+    /// Effective fuel cap enforced (`<= 4096`).
+    pub let maxSteps: usize
+
+    /// `true` iff evaluation succeeded via `opRet`.
+    pub var isOk: bool { self.status == MacroEvalStatus.ok }
+
+    /// `TextOutputStreamable`: streams `"MacroEvalResult(status=<s>, value=<v>, steps=<u>/<m>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"MacroEvalResult(status=")
+            && self.status.write(to: &out)
+            && TextStreamFmt.writeText(to: &out, b", value=")
+            && TextStreamFmt.writeI64(to: &out, self.value)
+            && TextStreamFmt.writeText(to: &out, b", steps=")
+            && TextStreamFmt.writeU64(to: &out, self.stepsUsed as u64)
+            && TextStreamFmt.writeByte(to: &out, '/')
+            && TextStreamFmt.writeU64(to: &out, self.maxSteps as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this macro evaluation result into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 80)
+        _ = self.write(to: &s)
+        s
+    }
+}
+
 /// Tier-1 deterministic fuel-bounded bytecode VM for `macro name(...) -> Code` compile-time evaluation.
 pub struct MacroSandboxVM: Sendable {
     /// Opcode: push 64-bit integer immediate (`1`).
@@ -186,6 +254,40 @@ pub struct MacroSandboxVM: Sendable {
             }
         }
         false
+    }
+
+    /// Fuel-accounted structured evaluator returning `MacroEvalResult` (distinguishing `ok`, `trapped`, `fuelExhausted`, `invalidInput`).
+    pub static fun evaluate(
+        _ code: Span<u64>,
+        codeLen: usize,
+        _ args: Span<i64>,
+        argCount: usize,
+        maxSteps: usize
+    ) -> MacroEvalResult {
+        let fuel: usize = maxSteps > 4096 ? 4096 : maxSteps
+        if codeLen > code.count || argCount > args.count {
+            return MacroEvalResult(status: .invalidInput, value: 0, stepsUsed: 0, maxSteps: fuel)
+        }
+        var stack = Span<i64>(stack: 128)
+        var sp: Span<usize> = [0]
+        var pc: Span<usize> = [0]
+        var okFlag: Span<u8> = [1]
+        for step in 0..fuel {
+            if pc[0] >= codeLen {
+                return MacroEvalResult(status: .trapped, value: 0, stepsUsed: step, maxSteps: fuel)
+            }
+            let op: u64 = code[pc[0]]
+            pc[0] +%= 1
+            if op == 19 {
+                if sp[0] < 1 { return MacroEvalResult(status: .trapped, value: 0, stepsUsed: step +% 1, maxSteps: fuel) }
+                return MacroEvalResult(status: .ok, value: stack[sp[0] -% 1], stepsUsed: step +% 1, maxSteps: fuel)
+            }
+            let ok: bool = MacroSandboxVM.isControlOp(op)
+                ? MacroSandboxVM.stepControl(op: op, code, codeLen: codeLen, args, argCount: argCount, &stack, &sp, &pc)
+                : MacroSandboxVM.stepBinary(op: op, &stack, &sp, &okFlag)
+            if !ok { return MacroEvalResult(status: .trapped, value: 0, stepsUsed: step +% 1, maxSteps: fuel) }
+        }
+        MacroEvalResult(status: .fuelExhausted, value: 0, stepsUsed: fuel, maxSteps: fuel)
     }
 }
 

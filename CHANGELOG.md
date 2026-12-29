@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.95.0] — Wave 95 Milestone: `al init --wasm` 5-Template Family, Deduplicated `92/92` Devtools (`-345s`), `TextOutputStream` Concurrency/HPACK/QPACK/Darwin (`b6317599`)
+
+- **Zero-Alloc WebAssembly Scaffolding `al init` / `al new <name> --wasm` (`compiler/driver/al_init_scaffold.al`, `t_w92_init_scaffold` `2/2`):**
+  - Completed the 5-template Day-1 starter family (`--bin`, `--lib`, `--ui`, `--cli`, `--wasm`), generating a 35-line RUP-verified `@export("C")` `wasm32` starter (verified end-to-end with `wasm-ld` + Node.js execution; `345/345 = 100.0%` coverage).
+- **Deduplicated `92/92` Devtools & Wave 94 Gate #92 (`scripts/test_devtools_e2e.sh`, `-345s` on `gate.sh`):**
+  - Removed ~180 cross-step redundant reruns from `run_test_75..91` (`-270` net lines, all 18 wave gates `75..92` run in `43.48s` wall while preserving 100% of unique CLI/E2E gates), added Wave 94 Gate #92 (live `al init my-cli-tool --cli` Day-1 gauntlet, `92/92`), and synced `CHANGELOG.md` & `docs-site/content/reference/` for `v0.94.0`.
+- **`TextOutputStream` Concurrency, HPACK/QPACK/HTTP3 & Darwin Platform (`BSOTA-56` — `t_bsota56_concurrency_sync_stream` `3/3`, `t_bsota56_hpack_qpack_stream` `3/3`, `t_bsota56_darwin_platform_stream` `3/3`):**
+  - Conformed `LockSpy`, `Barrier`, `TaskState` (SSO), `TaskSummary`, and `ChaseLevDeque`/`DequeStats` (+ `Semaphore`/`TaskGroup` `writeSummary`) to `TextOutputStreamable`.
+  - Conformed `HPACKIntegerResult`, `HPACKDynamicTable`, `QPACKBlockedTracker`, `QPACKDecodeResult`, and `HTTP3ExchangeResult` (+ `inspect200Response`) to `TextOutputStreamable`.
+  - Conformed `DarwinMemoryStats`, `DarwinCpuTicks`, `SMStatus`, `SMService`, `PeerAuthError`, `PeerVerifyResult`, and non-secret `PeerIdentity` (zero raw audit token bytes) to `TextOutputStreamable` (`x86_64`/`wasm32` PASS, `0` leaks).
+
+---
+
 ## [0.94.0] — Wave 94: Zero-Dep `al init --cli` 4-Template Family, `Release` 75m & `gate.sh` Anti-Thrash, `TextOutputStream` HTTP/2, HTTP/3, Server, SDF & APCA, & Wave 93 Gate #91 (`9f636a54`)
 
 - **Zero-Dep CLI Scaffolding `al init` / `al new <name> --cli` (`compiler/driver/al_init_scaffold.al`, `t_w92_init_scaffold` `2/2`):**

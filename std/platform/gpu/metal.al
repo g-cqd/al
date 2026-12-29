@@ -8,7 +8,10 @@
 proven mod al.std.platform.gpu.metal
 
 use al.std.core.ops
+use al.std.core.protocols
 use al.std.platform.gpu.device
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Protocol seam separating Apple Silicon GPU compute (`Metal`) from deterministic headless
 /// CPU reference execution (`CPUReferenceDevice`) in CI tests.
@@ -258,6 +261,77 @@ pub struct CPUReferenceDevice: ComputeDevice {
     } {
         self.dispatches += 1
         self.dispatches
+    }
+
+    /// `TextOutputStreamable`: streams `"CPUReferenceDevice(dispatches=<n>, page=128)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"CPUReferenceDevice(dispatches=")
+            && TextStreamFmt.writeU64(to: &out, self.dispatches as u64)
+            && TextStreamFmt.writeText(to: &out, b", page=128)")
+    }
+
+    /// Formats this reference device summary into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s
+    }
+}
+
+/// Pure cross-platform Metal compute dispatch grid geometry (`groupsX x groupsY` threadgroups × `threadsX x threadsY` threads).
+pub struct DispatchGrid: Equatable, TextOutputStreamable, Sendable {
+    /// Threadgroup count along X.
+    pub let groupsX: u32
+    /// Threadgroup count along Y.
+    pub let groupsY: u32
+    /// Threads per threadgroup along X.
+    pub let threadsX: u32
+    /// Threads per threadgroup along Y.
+    pub let threadsY: u32
+
+    /// Constructs a 1D compute dispatch grid (auto-selecting `Metal.optimalThreadgroup(elements)` when `threadsPerGroup == 0`).
+    pub static fun for1D(elements: u32, threadsPerGroup: u32 = 0) -> DispatchGrid
+    spec { effects no_alloc, no_recursion } {
+        let tg: u32 = (threadsPerGroup >= 1 && threadsPerGroup <= 1024) ? threadsPerGroup : Metal.optimalThreadgroup(elements)
+        DispatchGrid(groupsX: Metal.threadgroupsFor(elements, threadsPerGroup: tg), groupsY: elements == 0 ? 0 : 1, threadsX: tg, threadsY: 1)
+    }
+
+    /// Constructs a 2D tiled compute dispatch grid over `cols × rows` with `tile × tile` threadgroups.
+    pub static fun for2D(cols: u32, rows: u32, tile: u32 = 16) -> DispatchGrid
+    spec { effects no_alloc, no_recursion } {
+        let t: u32 = (tile >= 1 && tile <= 32) ? tile : 16
+        DispatchGrid(
+            groupsX: Metal.threadgroupsFor(cols, threadsPerGroup: t),
+            groupsY: Metal.threadgroupsFor(rows, threadsPerGroup: t),
+            threadsX: t,
+            threadsY: t
+        )
+    }
+
+    /// Total GPU threads launched by this dispatch grid.
+    pub var totalThreads: u64
+    spec { effects no_alloc, no_recursion } {
+        (self.groupsX as u64) *% (self.groupsY as u64) *% (self.threadsX as u64) *% (self.threadsY as u64)
+    }
+
+    /// `TextOutputStreamable`: streams `"DispatchGrid(groups=<gx>x<gy>, threads=<tx>x<ty>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"DispatchGrid(groups=")
+            && TextStreamFmt.writeU64(to: &out, self.groupsX as u64)
+            && TextStreamFmt.writeByte(to: &out, 'x')
+            && TextStreamFmt.writeU64(to: &out, self.groupsY as u64)
+            && TextStreamFmt.writeText(to: &out, b", threads=")
+            && TextStreamFmt.writeU64(to: &out, self.threadsX as u64)
+            && TextStreamFmt.writeByte(to: &out, 'x')
+            && TextStreamFmt.writeU64(to: &out, self.threadsY as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this dispatch grid into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
     }
 }
 

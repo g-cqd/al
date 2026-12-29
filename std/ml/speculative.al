@@ -20,25 +20,63 @@ proven mod al.std.ml.speculative
 
 use al.std.math.float_math
 use al.std.ml.sampling_spec
+use al.std.text.string
+use al.std.text.text_stream
 
-/// Outcome of verifying one speculative draft token proposal.
-pub struct SpeculativeDecision: Sendable {
+/// Outcome of verifying one speculative draft token proposal (`TextOutputStreamable`, `Sendable`).
+pub struct SpeculativeDecision: TextOutputStreamable, Sendable {
     /// `true` iff the draft token was accepted verbatim; `false` if replaced from the residual distribution.
     pub let accepted: bool
     /// Token emitted (`proposedToken` when accepted, residual replacement token when rejected).
     pub let tokenId: usize
     /// `true` iff the target distribution was valid (`hasToken`); `false` refuses cleanly on degenerate rows.
     pub let valid: bool
+
+    /// `TextOutputStreamable`: formats `"SpecDecision(accept|reject, token=...)"` or `"SpecDecision(invalid)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if !self.valid { return out.write(text: b"SpecDecision(invalid)") }
+        var tb = Span<u8>(stack: 24)
+        let tn: usize = TextFormatBuf.formatU64(self.tokenId as u64, into: &tb)
+        out.write(text: self.accepted ? b"SpecDecision(accept, token=" : b"SpecDecision(reject, token=")
+            && out.write(text: tb[0..tn]) && out.write(text: b")")
+    }
+
+    /// Formats this speculative decision into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
-/// Summary of verifying a sequence of `draftCount` speculative draft tokens.
-pub struct SpeculativeBatchResult: Sendable {
+/// Summary of verifying a sequence of `draftCount` speculative draft tokens (`TextOutputStreamable`, `Sendable`).
+pub struct SpeculativeBatchResult: TextOutputStreamable, Sendable {
     /// Number of leading draft tokens accepted (`0 ..= draftCount`).
     pub let acceptedCount: usize
     /// Bonus or replacement token immediately following the accepted prefix.
     pub let finalToken: usize
     /// `true` iff every verified distribution was valid.
     pub let valid: bool
+
+    /// `TextOutputStreamable`: formats `"SpecBatch(accepted=..., finalToken=...)"` or `"SpecBatch(invalid)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if !self.valid { return out.write(text: b"SpecBatch(invalid)") }
+        var ab = Span<u8>(stack: 24)
+        var fb = Span<u8>(stack: 24)
+        let an: usize = TextFormatBuf.formatU64(self.acceptedCount as u64, into: &ab)
+        let fnLen: usize = TextFormatBuf.formatU64(self.finalToken as u64, into: &fb)
+        out.write(text: b"SpecBatch(accepted=") && out.write(text: ab[0..an])
+            && out.write(text: b", finalToken=") && out.write(text: fb[0..fnLen]) && out.write(text: b")")
+    }
+
+    /// Formats this speculative batch result into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// `al` lossless speculative rejection sampling, residual distribution, and draft-tree mask builder.

@@ -15,12 +15,72 @@
 /// ```
 proven mod al.std.ml.radix_prefix
 
-/// Result of a longest-prefix KV cache lookup.
-pub struct PrefixMatchResult: Sendable {
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Result of a longest-prefix KV cache lookup (`TextOutputStreamable`, `Sendable`).
+pub struct PrefixMatchResult: TextOutputStreamable, Sendable {
     /// Number of leading prompt tokens matched in the radix trie.
     pub let matchedTokens: usize
     /// Node ID where the match ended (`0` = root).
     pub let lastNode: u32
+
+    /// `TextOutputStreamable`: formats `"PrefixMatch(matched=..., lastNode=...)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var b0 = Span<u8>(stack: 24)
+        var b1 = Span<u8>(stack: 16)
+        let n0: usize = TextFormatBuf.formatU64(self.matchedTokens as u64, into: &b0)
+        let n1: usize = TextFormatBuf.formatU64(self.lastNode as u64, into: &b1)
+        out.write(text: b"PrefixMatch(matched=") && out.write(text: b0[0..n0])
+            && out.write(text: b", lastNode=") && out.write(text: b1[0..n1]) && out.write(text: b")")
+    }
+
+    /// Formats this prefix match result into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s
+    }
+}
+
+/// Snapshot of Radix-Tree KV prefix cache occupancy and LRU clock (`TextOutputStreamable`, `Equatable`, `Sendable`).
+pub struct RadixCacheStats: Equatable, TextOutputStreamable, Sendable {
+    /// Active + allocated trie nodes (`meta[0]`).
+    pub let usedNodes: usize
+    /// Arena node capacity (`nodeTok.count`).
+    pub let maxNodes: usize
+    /// Current monotonic LRU access tick (`meta[1]`).
+    pub let tick: u64
+
+    /// Builds a `RadixCacheStats` snapshot from the 2-word `meta` header and arena `maxNodes`.
+    pub static fun fromMeta(_ meta: Span<u64>, maxNodes: usize) -> RadixCacheStats
+    spec { effects no_alloc, no_recursion } {
+        let used: usize = meta.count >= 1 ? (meta[0] as usize) : 0
+        let tk: u64 = meta.count >= 2 ? meta[1] : 0
+        RadixCacheStats(usedNodes: used, maxNodes: maxNodes, tick: tk)
+    }
+
+    /// `TextOutputStreamable`: formats `"RadixCache(nodes=<u>/<max>, tick=<t>)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var b0 = Span<u8>(stack: 24)
+        var b1 = Span<u8>(stack: 24)
+        var b2 = Span<u8>(stack: 24)
+        let n0: usize = TextFormatBuf.formatU64(self.usedNodes as u64, into: &b0)
+        let n1: usize = TextFormatBuf.formatU64(self.maxNodes as u64, into: &b1)
+        let n2: usize = TextFormatBuf.formatU64(self.tick, into: &b2)
+        out.write(text: b"RadixCache(nodes=") && out.write(text: b0[0..n0])
+            && out.write(text: b"/") && out.write(text: b1[0..n1])
+            && out.write(text: b", tick=") && out.write(text: b2[0..n2]) && out.write(text: b")")
+    }
+
+    /// Formats this radix cache snapshot into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// `al` flat-arena Radix-Tree KV Prefix Cache (`proven`, zero heap allocations per query/insert).

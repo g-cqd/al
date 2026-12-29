@@ -15,9 +15,11 @@ proven mod al.std.platform.gpu.device
 
 use al.std.core.ops
 use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Typed error domain for Apple Silicon Metal GPU device, pipeline, and buffer operations.
-pub enum MetalError: Error, Sendable {
+pub enum MetalError: Error, TextOutputStreamable, Sendable {
     case noDevice
     case queueCreationFailed
     case shaderCompileFailed
@@ -42,13 +44,64 @@ pub enum MetalError: Error, Sendable {
             case .bufferAllocationFailed { "Metal buffer allocation failed" }
         }
     }
+
+    /// `TextOutputStreamable`: streams the canonical variant name (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        switch self {
+            case .noDevice { TextStreamFmt.writeText(to: &out, b"noDevice") }
+            case .queueCreationFailed { TextStreamFmt.writeText(to: &out, b"queueCreationFailed") }
+            case .shaderCompileFailed { TextStreamFmt.writeText(to: &out, b"shaderCompileFailed") }
+            case .functionNotFound { TextStreamFmt.writeText(to: &out, b"functionNotFound") }
+            case .pipelineCreationFailed { TextStreamFmt.writeText(to: &out, b"pipelineCreationFailed") }
+            case .bufferAllocationFailed { TextStreamFmt.writeText(to: &out, b"bufferAllocationFailed") }
+        }
+    }
+
+    /// Formats this error variant into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 32)
+        _ = self.write(to: &s)
+        s
+    }
+}
+
+/// Pure cross-platform Metal Unified Memory buffer allocation descriptor (`no_alloc`, `TextOutputStreamable`).
+pub struct MetalBufferDescriptor: Equatable, TextOutputStreamable, Sendable {
+    /// Requested logical byte size.
+    pub let bytes: usize
+    /// Page-aligned byte size (`16 KiB` Apple Silicon Unified Memory boundary).
+    pub let alignedBytes: usize
+    /// `true` for zero-copy CPU/GPU `storageModeShared`, `false` for GPU-private memory.
+    pub let sharedStorage: bool
+
+    /// Constructs a `storageModeShared` descriptor with `16 KiB` page alignment.
+    pub static fun shared(bytes: usize) -> MetalBufferDescriptor
+    spec { effects no_alloc, no_recursion; requires bytes <= 0xFFFF_0000 } {
+        MetalBufferDescriptor(bytes: bytes, alignedBytes: (bytes + 16383) & (~16383), sharedStorage: true)
+    }
+
+    /// `TextOutputStreamable`: streams `"MetalBufferDescriptor(bytes=<b>, aligned=<a>, shared=<true|false>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"MetalBufferDescriptor(bytes=")
+            && TextStreamFmt.writeU64(to: &out, self.bytes as u64)
+            && TextStreamFmt.writeText(to: &out, b", aligned=")
+            && TextStreamFmt.writeU64(to: &out, self.alignedBytes as u64)
+            && TextStreamFmt.writeText(to: &out, self.sharedStorage ? b", shared=true)" : b", shared=false)")
+    }
+
+    /// Formats this buffer descriptor into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 72)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Linear zero-copy Apple Silicon Unified Memory buffer (`MTLBuffer`, `storageModeShared`).
 ///
 /// Declared `linear` so `AlCheck` proves at compile time that every allocated buffer is
 /// explicitly released (`defer { buf.release() }` or `buf.release()`) and never double-released.
-pub linear struct MetalBuffer: Releasable {
+pub linear struct MetalBuffer: Releasable, TextOutputStreamable {
     let handle: u64
     let contents: u64
     let count: usize
@@ -96,6 +149,20 @@ pub linear struct MetalBuffer: Releasable {
         if self.handle != 0 {
             unsafe { ObjC.void0(self.handle, "release") }
         }
+    }
+
+    /// `TextOutputStreamable`: borrows `self` without consuming and streams `"MetalBuffer(bytes=<n>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"MetalBuffer(bytes=")
+            && TextStreamFmt.writeU64(to: &out, self.count as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this buffer's byte capacity without consuming it into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 32)
+        _ = self.write(to: &s)
+        s
     }
 }
 

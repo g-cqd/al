@@ -13,7 +13,10 @@
 /// ```
 proven mod al.std.platform.darwin.xpc
 
+use al.std.core.ops
 use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
 
 @target(darwin)
 extern "C" {
@@ -22,7 +25,7 @@ extern "C" {
 
 /// Clang Block ABI `Block_descriptor_1` (exact 16-byte C layout: `reserved`, `size`).
 @repr(C)
-pub struct DarwinBlockDescriptor: Sendable {
+pub struct DarwinBlockDescriptor: TextOutputStreamable, Sendable {
     pub var reserved: u64
     pub var size: u64
 
@@ -40,11 +43,26 @@ pub struct DarwinBlockDescriptor: Sendable {
         out[0] = self.reserved
         out[1] = self.size
     }
+
+    /// `TextOutputStreamable`: writes `"DarwinBlockDescriptor(size=<s>)"` (`no_alloc`, public metadata only).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"DarwinBlockDescriptor(size=")
+            && TextStreamFmt.writeU64(to: &stream, self.size)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats `"DarwinBlockDescriptor(size=<s>)"` into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 36)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Clang Block ABI `Block_literal_1` for global zero-capture Objective-C/libxpc handler blocks.
 @repr(C)
-pub struct DarwinGlobalBlock: Sendable {
+pub struct DarwinGlobalBlock: TextOutputStreamable, Sendable {
     pub var isa: u64
     pub var flags: i32
     pub var reserved: i32
@@ -93,6 +111,21 @@ pub struct DarwinGlobalBlock: Sendable {
         out[1] = (((self.reserved as u32) as u64) << 32) | ((self.flags as u32) as u64)
         out[2] = self.invoke
         out[3] = self.descriptor
+    }
+
+    /// `TextOutputStreamable`: writes `"DarwinGlobalBlock(flags=0x<hex>, hasIsa=<bool>)"` (zero raw pointers leaked!).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"DarwinGlobalBlock(flags=0x")
+            && TextStreamFmt.writeHex(to: &stream, (self.flags as u32) as u64)
+            && TextStreamFmt.writeText(to: &stream, self.isa != 0 ? b", hasIsa=true)" : b", hasIsa=false)")
+    }
+
+    /// Formats block metadata summary into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 56)
+        _ = self.write(to: &s)
+        s
     }
 }
 
@@ -214,6 +247,19 @@ pub linear struct XpcDict: Releasable {
             let _r: u64 = unsafe { UnsafeRawBuffer.call1(fnPtr as Str, self.raw) }
         }
     }
+
+    /// Streams `"XpcDict(valid=<bool>)"` (strictly public validity boolean, zero payloads/pointers!).
+    pub fun writeStatus(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, self.raw != 0 ? b"XpcDict(valid=true)" : b"XpcDict(valid=false)")
+    }
+
+    /// Formats `"XpcDict(valid=<bool>)"` into an owned `String` (`0` leaks).
+    pub fun statusString() -> String {
+        var s = String(capacity: 24)
+        _ = self.writeStatus(to: &s)
+        s
+    }
 }
 
 private fun xpcNoopEventCallback(_ block: u64, _ event: u64) {}
@@ -329,6 +375,21 @@ pub linear struct XpcConnection: Releasable {
         if fnPtr != 0 {
             let _r: u64 = unsafe { UnsafeRawBuffer.call1(fnPtr as Str, self.raw) }
         }
+    }
+
+    /// Streams `"XpcConnection(valid=<bool>, handler=<bool>, resumed=<bool>)"` (public booleans only, zero handles!).
+    pub fun writeStatus(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, self.raw != 0 ? b"XpcConnection(valid=true" : b"XpcConnection(valid=false")
+            && TextStreamFmt.writeText(to: &stream, self.hasHandler ? b", handler=true" : b", handler=false")
+            && TextStreamFmt.writeText(to: &stream, self.isResumed ? b", resumed=true)" : b", resumed=false)")
+    }
+
+    /// Formats connection lifecycle booleans into an owned `String` (`0` leaks).
+    pub fun statusString() -> String {
+        var s = String(capacity: 64)
+        _ = self.writeStatus(to: &s)
+        s
     }
 }
 
