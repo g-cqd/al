@@ -66,9 +66,7 @@ pub linear struct File: Releasable, ByteReader, ByteWriter, TextOutputStream {
 
     /// Constructs a linear `File` handle taking ownership of an already-open POSIX descriptor (`fd >= 0`).
     pub static fun fromRawDescriptor(_ fd: i32) throws(IOError) -> File {
-        if fd < 0 {
-            throw .openFailed
-        }
+        guard fd >= 0 else { throw .openFailed }
         File(fd: fd)
     }
 
@@ -92,6 +90,13 @@ pub linear struct File: Releasable, ByteReader, ByteWriter, TextOutputStream {
     pub static fun writeExclusiveNoFollowFlags() -> i32
     spec { effects no_alloc, no_recursion; ensures result != 0 } {
         Posix.oWronly() | Posix.oCreat() | Posix.oExcl() | Posix.oNoFollow() | Posix.oCloexec()
+    }
+
+    /// Combined OS `open(2)` flags for symlink-safe append (`O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_CLOEXEC`).
+    pub static fun appendNoFollowFlags() -> i32
+    spec { effects no_alloc, no_recursion; ensures result != 0 } {
+        let oAppend: i32 = Target.os == .linux ? 0x0400 : 0x0008
+        Posix.oWronly() | Posix.oCreat() | oAppend | Posix.oNoFollow() | Posix.oCloexec()
     }
 
     /// Combined OS `open(2)` flags for read-only (`O_RDONLY | O_CLOEXEC`).
@@ -146,9 +151,7 @@ pub linear struct File: Releasable, ByteReader, ByteWriter, TextOutputStream {
     pub static fun createWrite(path: Str) throws(IOError) -> File
     spec { effects io.fs } {
         let fd: i32 = File.rawOpen(path, File.writeNoFollowFlags(), File.defaultMode())
-        if fd < 0 {
-            throw .openFailed
-        }
+        guard fd >= 0 else { throw .openFailed }
         File(fd: fd)
     }
 
@@ -156,18 +159,14 @@ pub linear struct File: Releasable, ByteReader, ByteWriter, TextOutputStream {
     pub static fun openRead(path: Str) throws(IOError) -> File
     spec { effects io.fs } {
         let fd: i32 = File.rawOpen(path, File.readOnlyFlags(), 0)
-        if fd < 0 {
-            throw .openFailed
-        }
+        guard fd >= 0 else { throw .openFailed }
         File(fd: fd)
     }
 
     /// Writes `len` bytes from `data` with full short-write and `EINTR` retry loops.
     pub fun writeString(_ data: Span<u8>, len: usize) throws(IOError) -> i64
     spec { effects io.fs, no_alloc, no_recursion } {
-        if len > data.count {
-            throw .writeFailed
-        }
+        guard len <= data.count else { throw .writeFailed }
         var sent: usize = 0
         var retries: usize = 0
         while sent < len && retries < 1_048_576 limit 1_048_576 {
@@ -182,26 +181,18 @@ pub linear struct File: Releasable, ByteReader, ByteWriter, TextOutputStream {
                 throw .writeFailed
             }
         }
-        if sent != len {
-            throw .writeFailed
-        }
+        guard sent == len else { throw .writeFailed }
         sent as i64
     }
 
     /// Reads up to `len` bytes into `buf`, retrying `EINTR` automatically.
     pub fun readInto(buf: inout Span<u8>, len: usize) throws(IOError) -> i64
     spec { effects io.fs, no_alloc, no_recursion } {
-        if len > buf.count {
-            throw .readFailed
-        }
+        guard len <= buf.count else { throw .readFailed }
         for _ in 0..1024 {
             let n: i64 = File.rawRead(self.fd, &buf, len)
-            if n >= 0 {
-                return n
-            }
-            if Posix.lastErrno() != Posix.eintrCode() {
-                throw .readFailed
-            }
+            if n >= 0 { return n }
+            if Posix.lastErrno() != Posix.eintrCode() { throw .readFailed }
         }
         throw .readFailed
     }
@@ -253,6 +244,21 @@ pub linear struct File: Releasable, ByteReader, ByteWriter, TextOutputStream {
         let _nw: i64 = try wf.writeString(text, len: text.count)
     }
 
+    /// Writes binary `data` to `path` refusing symlink clobber (`O_NOFOLLOW | O_CLOEXEC`; paired with `File.readBytes`).
+    pub static fun writeBytes(path: Str, _ data: Span<u8>) throws(IOError)
+    spec { effects io.fs } {
+        try File.writeText(path: path, data)
+    }
+
+    /// Appends `text` to `path` (`O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_CLOEXEC`, symlink-safe) with `EINTR` & short-write retry.
+    pub static fun appendText(path: Str, _ text: Span<u8>) throws(IOError)
+    spec { effects io.fs } {
+        let fd: i32 = File.rawOpen(path, File.appendNoFollowFlags(), File.defaultMode())
+        guard fd >= 0 else { throw .openFailed }
+        let af: File = try File.fromRawDescriptor(fd)
+        let _nw: i64 = try af.writeString(text, len: text.count)
+    }
+
     /// Reads an entire open file up to `maxBytes` into a RAII `String` with `EINTR` retry and zero 4096-read truncation.
     pub static fun readAllFromFd(_ fd: i32, maxBytes: usize = 16_777_216) throws(IOError) -> String
     spec { effects io.fs } {
@@ -292,9 +298,7 @@ pub linear struct File: Releasable, ByteReader, ByteWriter, TextOutputStream {
         if fd < 0 { throw .openFailed }
         defer { let _c: i32 = File.rawClose(fd) }
         var stBuf = Span<u8>(stack: 192)
-        if File.rawFstat(fd, &stBuf) != 0 || !Posix.statIsRegular(stBuf) {
-            throw .readFailed
-        }
+        if File.rawFstat(fd, &stBuf) != 0 || !Posix.statIsRegular(stBuf) { throw .readFailed }
         try File.readAllFromFd(fd, maxBytes: maxBytes)
     }
 

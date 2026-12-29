@@ -49,6 +49,23 @@ pub struct SpringParameters: Sendable {
         }
         ratio < 1.0 ? 0 : 2
     }
+
+    /// SwiftUI/Loom crisp UI control preset (`response = 0.25 s`, `dampingFraction = 0.85` — toggles, thumbs, sheets).
+    pub static fun snappy() -> SpringParameters { SpringParameters.response(0.25, dampingFraction: 0.85) }
+
+    /// SwiftUI/Loom critically damped calm transition (`response = 0.35 s`, `dampingFraction = 1.0` — zero overshoot).
+    pub static fun smooth() -> SpringParameters { SpringParameters.response(0.35, dampingFraction: 1.0) }
+
+    /// SwiftUI/Loom expressive playful spring (`response = 0.40 s`, `dampingFraction = 0.68` — tactile popovers).
+    pub static fun bouncy() -> SpringParameters { SpringParameters.response(0.40, dampingFraction: 0.68) }
+
+    /// Instant critically damped snap (`response = 0.01 s`, `dampingFraction = 1.0` — settles in one frame, zero bounce).
+    pub static fun instant() -> SpringParameters { SpringParameters.response(0.01, dampingFraction: 1.0) }
+
+    /// Honors macOS Reduce Motion: snaps to `SpringParameters.instant()` (critically damped, zero bounce) when `reduceMotion` is `true`.
+    pub fun resolvedForAccessibility(reduceMotion: bool) -> SpringParameters {
+        reduceMotion ? SpringParameters.instant() : self
+    }
 }
 
 /// Exact analytical solutions returning `Point2D(x: displacement, y: velocity)`.
@@ -133,6 +150,31 @@ pub struct Spring {
             initialVelocity: safeVelocity,
             elapsed: 0.0
         )
+    }
+
+    /// Convenience SwiftUI/Loom `Spring.snappy` constructor (`response = 0.25 s`, `damping = 0.85`).
+    pub static fun snappy(from start: f32 = 0.0, to target: f32 = 1.0, reduceMotion: bool = false) -> Spring {
+        Spring(SpringParameters.snappy().resolvedForAccessibility(reduceMotion: reduceMotion), from: start, to: target)
+    }
+
+    /// Convenience SwiftUI/Loom `Spring.smooth` constructor (`response = 0.35 s`, `damping = 1.0`, zero overshoot).
+    pub static fun smooth(from start: f32 = 0.0, to target: f32 = 1.0, reduceMotion: bool = false) -> Spring {
+        Spring(SpringParameters.smooth().resolvedForAccessibility(reduceMotion: reduceMotion), from: start, to: target)
+    }
+
+    /// Convenience SwiftUI/Loom `Spring.bouncy` constructor (`response = 0.40 s`, `damping = 0.68`).
+    pub static fun bouncy(from start: f32 = 0.0, to target: f32 = 1.0, reduceMotion: bool = false) -> Spring {
+        Spring(SpringParameters.bouncy().resolvedForAccessibility(reduceMotion: reduceMotion), from: start, to: target)
+    }
+
+    /// Convenience instant snap `Spring.instant` constructor (already settled at `target` with zero bounce).
+    pub static fun instant(to target: f32 = 1.0) -> Spring {
+        Spring(SpringParameters.instant(), from: target, to: target)
+    }
+
+    /// Returns an instant-settled copy at `self.target` when macOS Reduce Motion is enabled.
+    pub fun resolvedForAccessibility(reduceMotion: bool) -> Spring {
+        reduceMotion ? Spring.instant(to: self.target) : self
     }
 
     /// Reconstructs the `SpringParameters` bundle from this spring's physical constants.

@@ -95,6 +95,58 @@ pub struct ConcentricMath: Sendable {
         let inset: f32 = nearCorner ? FloatMath.max(dH, dV) : FloatMath.min(dH, dV)
         ConcentricMath.clampForRect(FloatMath.max(oR - inset, floorR), inner)
     }
+
+    /// Exact concentric inner radius `max(minRadius, outerRadius - inset)` with NaN/negative sanitization.
+    pub static fun nestedRadius(outerRadius: f32, inset: f32, minRadius: f32 = 0.0) -> f32
+    spec { effects no_alloc, no_recursion } {
+        let oR: f32 = FloatMath.max(FloatMath.sanitize(outerRadius, fallback: 0.0), 0.0)
+        let pad: f32 = FloatMath.max(FloatMath.sanitize(inset, fallback: 0.0), 0.0)
+        let floorR: f32 = FloatMath.max(FloatMath.sanitize(minRadius, fallback: 0.0), 0.0)
+        FloatMath.max(oR - pad, floorR)
+    }
+}
+
+/// Apple macOS 26 / iOS 26 Concentric Surface Radius Presets (`outerRadius`, `inset`, `innerRadius`).
+/// Guarantees `innerRadius = max(minRadius, outerRadius - inset)` with zero corner pinching.
+pub struct ConcentricSpec: Equatable, Sendable {
+    /// Enclosing container corner radius in logical points.
+    pub let outerRadius: f32
+    /// Uniform padding/inset between enclosing container and inner element in logical points.
+    pub let inset: f32
+    /// Exact concentric inner corner radius (`max(minRadius, outerRadius - inset)`).
+    pub let innerRadius: f32
+
+    /// Constructs a concentric pairing guaranteeing `innerRadius = max(minRadius, outerRadius - inset)`.
+    pub static fun pair(outerRadius: f32, inset: f32, minRadius: f32 = 0.0) -> ConcentricSpec
+    spec { effects no_alloc, no_recursion } {
+        let oR: f32 = FloatMath.max(FloatMath.sanitize(outerRadius, fallback: 0.0), 0.0)
+        let pad: f32 = FloatMath.max(FloatMath.sanitize(inset, fallback: 0.0), 0.0)
+        ConcentricSpec(outerRadius: oR, inset: pad, innerRadius: ConcentricMath.nestedRadius(outerRadius: oR, inset: pad, minRadius: minRadius))
+    }
+
+    /// Card or sidebar panel nested inside a macOS 26 chromeless window (`windowRadius = 20 pt` default).
+    pub static fun windowCard(padding: f32 = 8.0, windowRadius: f32 = 20.0) -> ConcentricSpec
+    spec { effects no_alloc, no_recursion } {
+        ConcentricSpec.pair(outerRadius: windowRadius, inset: padding, minRadius: 8.0)
+    }
+
+    /// Button, field, or row control nested inside a rounded card (`cardRadius`, `padding`).
+    pub static fun controlInCard(cardRadius: f32 = 14.0, padding: f32 = 8.0) -> ConcentricSpec
+    spec { effects no_alloc, no_recursion } {
+        ConcentricSpec.pair(outerRadius: cardRadius, inset: padding, minRadius: 4.0)
+    }
+
+    /// Sliding segmented control thumb nested inside its pill track (`trackRadius = 7 pt`, `inset = 2 pt`).
+    pub static fun segmentedThumb(trackRadius: f32 = 7.0, inset: f32 = 2.0) -> ConcentricSpec
+    spec { effects no_alloc, no_recursion } {
+        ConcentricSpec.pair(outerRadius: trackRadius, inset: inset, minRadius: 3.0)
+    }
+
+    /// Nested child surface inset another `childPadding` inside `self.innerRadius`.
+    pub fun nested(padding childPadding: f32, minRadius: f32 = 0.0) -> ConcentricSpec
+    spec { effects no_alloc, no_recursion } {
+        ConcentricSpec.pair(outerRadius: self.innerRadius, inset: childPadding, minRadius: minRadius)
+    }
 }
 
 /// L1-cache-resident, zero-per-frame-allocation concentric surface field (`linear struct`, 64 surfaces).

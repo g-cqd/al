@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.84.0] — Wave 84: `-l`/`-L` Linker Passthrough on `al build`/`test`/`run`, `TextOutputStream` `ByteScan`/`UTF8`/`AsciiNum`, Buffer-Free `TurboShake`/`TAI64N`/`SipHash24`, `StatusBarConfig`/`BackdropConfig` & CI Cache Contention Fix (`0bf025cb`)
+
+- **CLI `-l`/`-L` Linker Passthrough (`compiler/driver/al_link_args.al`, `t_w84_link_lib_flags` `2/2`, `344/344 = 100.0%` coverage):**
+  - Added `DriverLinkArgs` validating and collecting up to 16 separate or attached `-l <name>` / `-l<name>` and `-L <dir>` / `-L<dir>` flags via direct `posix_spawn` argv (zero shell interpolation, safe name allowlist rejecting `-evil` flags, manifest hash stamped in `.alkey`) across `al build`, `al test`, and `al run`.
+- **`TextOutputStream` & Buffer-Free `ByteScan`, `UTF8`, `AsciiNum`, `TurboShake`, `TAI64N`, and `SipHash24` (`BSOTA-56` — `t_bsota56_text_scan_utf8_num` `3/3`, `t_bsota56_turboshake_tai64n_siphash` `3/3`):**
+  - Added zero-copy `Substring` companions on `ByteScan` (`slice`/`restSlice`/`takeUntilByte`/`takeUntilAny2`/`skipSpacesSlice`), `UTF8.writeCodePoint`/`encodeString`/`isValidSlice` (`0`-alloc SSO, surrogate-safe), and `AsciiNum.writeU64`/`writeI64`/`writeHex64` + `parseU64Value`/`parseI64Value`.
+  - Added RFC 9861 `TurboShake128.hash32 -> Digest32` & `TurboShake256.hash64 -> Digest64` (volatile `ConstantTime.wipe`), `TAI64N` `TextOutputStreamable`/`writeHex`/`toHexString()`, and `SipHash24` slice `keyBytes` API (`17/17` `test_crypto_ct.sh` PASS, `0` leaks).
+- **Apple macOS 26 `StatusBarConfig` / `BackdropConfig` Presets & CI Cache Contention Fix (`BSOTA-57` — `t_bsota57_statusbar_backdrop_ergonomics` `2/2`):**
+  - Added `StatusBarConfig` & `BackdropConfig` presets (`.liquidGlass`/`.hudMaterial`/`.sidebarMaterial`/`.opaque` + Reduce Transparency fallback) and upgraded `examples/ui_mini_counter.al` (`43L`, live `.system` + `UIStyleEnv`, `0` leaks).
+  - Updated `scripts/test_inc_cache_soundness.sh` Test #11 to min-of-3 warm seal runs + CI-aware budget (`250 ms` under Wave-1 CI contention, `50 ms` local), added Wave 83 Gate #81 (`81/81`), and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.83.0] — Wave 83: Parallel `Docs` CI Fix, `TextOutputStream` Glob/Markup/Plist/SpanPatch, `MenuBar.standardMacOS`, `twelve-dollar` Refresh & Wave 82 Gate #80 (`178386bb`)
 
 - **Parallel `Docs` CI Timeout Fix & Permanent Wave 82 Gate #80 (`scripts/verify_docs_std.sh`, `.github/workflows/docs.yml`, `80/80`):**

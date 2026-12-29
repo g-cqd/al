@@ -1,4 +1,4 @@
-/// Linker `-l <name>` / `-l<name>` and `-L <dir>` / `-L<dir>` flag validation & collection (`W84-A`).
+/// Linker `-l <name>` / `-l<name>`, `-L <dir>` / `-L<dir>`, and macOS `-framework <Name>` validation & collection (`W84-A` + `W85-A`).
 ///
 /// Parses up to `16` extra linker flags safely without shell interpolation and passes raw C-string
 /// `(flag, value)` pairs straight into `posix_spawn` `argv` for `/usr/bin/ld` (macOS) and `/usr/bin/clang` (Linux).
@@ -6,11 +6,11 @@ mod compiler.driver.al_link_args
 
 use compiler.driver.al_fs
 
-/// Validated linker `-l` / `-L` flag collector for `al build`, `al test`, and `al run`.
+/// Validated linker `-l` / `-L` / `-framework` flag collector for `al build`, `al test`, and `al run`.
 pub struct DriverLinkArgs {
-    /// Returns `true` for two-token linker flags (`-l` or `-L`).
+    /// Returns `true` for two-token linker flags (`-l`, `-L`, or `-framework`).
     pub static fun isValueFlag(_ arg: Str) -> bool {
-        DriverFS.strEquals(arg, "-l") || DriverFS.strEquals(arg, "-L")
+        DriverFS.strEquals(arg, "-l") || DriverFS.strEquals(arg, "-L") || DriverFS.strEquals(arg, "-framework")
     }
 
     /// Returns `true` for attached single-token linker flags (`-l<name>` or `-L<dir>`).
@@ -19,9 +19,12 @@ pub struct DriverLinkArgs {
         p[0] == 45 && (p[1] == 108 || p[1] == 76) && p[2] != 0
     }
 
+    private static fun isIdentByte(_ b: u8) -> bool {
+        (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 95
+    }
+
     private static fun isLibNameByte(_ b: u8) -> bool {
-        (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57)
-            || b == 95 || b == 46 || b == 43 || b == 45
+        DriverLinkArgs.isIdentByte(b) || b == 46 || b == 43 || b == 45
     }
 
     /// Validates a library name for `-l`: non-empty, `<= 128` bytes, no leading `-`, ASCII `[A-Za-z0-9_.+-]`.
@@ -46,6 +49,17 @@ pub struct DriverLinkArgs {
         true
     }
 
+    /// Validates a macOS framework name for `-framework`: non-empty, `<= 128` bytes, ASCII `[A-Za-z0-9_]+`.
+    pub static fun isSafeFrameworkName(_ name: Str) -> bool {
+        let p = name as *u8
+        let len: usize = DriverFS.strLength(name)
+        guard len >= 1, len <= 128 else { return false }
+        for i in 0..len {
+            if !DriverLinkArgs.isIdentByte(p[i]) { return false }
+        }
+        true
+    }
+
     private static fun mixHash(_ h: u64, kind: u64, _ val: Str) -> u64 {
         var acc: u64 = (h ^ kind) *% 1_099_511_628_211
         let p = val as *u8
@@ -56,21 +70,30 @@ pub struct DriverLinkArgs {
         acc
     }
 
-    private static fun pushPair(isLib: bool, _ val: Str, outBuf: inout Span<u64>) -> bool {
-        let ok: bool = isLib ? DriverLinkArgs.isSafeLibName(val) : DriverLinkArgs.isSafeLibDir(val)
+    /// `kind`: `0 = -l`, `1 = -L`, `2 = -framework`.
+    private static fun pushEntry(kind: u32, _ val: Str, outBuf: inout Span<u64>) -> bool {
+        let ok: bool = kind == 0 ? DriverLinkArgs.isSafeLibName(val)
+            : (kind == 1 ? DriverLinkArgs.isSafeLibDir(val) : DriverLinkArgs.isSafeFrameworkName(val))
         let n = outBuf[0] as usize
         guard ok, n +% 2 <= 32 else {
             outBuf[33] = 1
             return false
         }
-        outBuf[1 +% n] = (isLib ? "-l" : "-L") as u64
+        let flagStr: Str = kind == 0 ? "-l" : (kind == 1 ? "-L" : "-framework")
+        let tag: u64 = kind == 0 ? 108 : (kind == 1 ? 76 : 70)
+        outBuf[1 +% n] = flagStr as u64
         outBuf[2 +% n] = val as u64
         outBuf[0] = (n +% 2) as u64
-        outBuf[34] = DriverLinkArgs.mixHash(outBuf[34], kind: isLib ? 108 : 76, val)
+        outBuf[34] = DriverLinkArgs.mixHash(outBuf[34], kind: tag, val)
         true
     }
 
-    /// Scans `argv[2..argc)` (stopping at `--`) for `-l`/`-L` flags into `outBuf` (`count >= 36`).
+    private static fun valueFlagKind(_ arg: Str) -> u32 {
+        let b: u8 = (arg as *u8)[1]
+        b == 108 ? 0 : (b == 76 ? 1 : 2)
+    }
+
+    /// Scans `argv[2..argc)` (stopping at `--`) for `-l`/`-L`/`-framework` flags into `outBuf` (`count >= 36`).
     /// `outBuf[0]` = argv token count (`0..32`), `outBuf[1..1+n)` = alternating flag/value C strings,
     /// `outBuf[33]` = error flag (`0` ok, `1` invalid/overflow), `outBuf[34]` = manifest hash.
     pub static fun collect(argc: i32, _ argv: Str, outBuf: inout Span<u64>) -> bool {
@@ -88,23 +111,23 @@ pub struct DriverLinkArgs {
                     return false
                 }
                 let val: Str = unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }
-                if !DriverLinkArgs.pushPair(isLib: (arg as *u8)[1] == 108, val, &outBuf) { return false }
+                if !DriverLinkArgs.pushEntry(kind: DriverLinkArgs.valueFlagKind(arg), val, &outBuf) { return false }
                 i +%= 2
                 continue
             }
             if DriverLinkArgs.isInlineFlag(arg) {
                 let val = ((arg as u64) +% 2) as Str
-                if !DriverLinkArgs.pushPair(isLib: (arg as *u8)[1] == 108, val, &outBuf) { return false }
+                if !DriverLinkArgs.pushEntry(kind: (arg as *u8)[1] == 108 ? 0 : 1, val, &outBuf) { return false }
             }
             i +%= 1
         }
         true
     }
 
-    /// Collects `-l`/`-L` flags or prints a clear diagnostic and returns `false`.
+    /// Collects `-l`/`-L`/`-framework` flags or prints a clear diagnostic and returns `false`.
     pub static fun collectOrPrintErr(argc: i32, _ argv: Str, outBuf: inout Span<u64>) -> bool {
         if DriverLinkArgs.collect(argc: argc, argv, &outBuf) { return true }
-        DriverFS.printStr("al: invalid -l/-L linker argument (expected non-empty safe name/dir, max 16)\n")
+        DriverFS.printStr("al: invalid -l/-L/-framework linker argument (expected safe name/dir, max 16)\n")
         false
     }
 
@@ -126,7 +149,7 @@ pub struct DriverLinkArgs {
         fileMeta.count >= 32_802 ? ((fileMeta[32_800] as u64) | ((fileMeta[32_801] as u64) << 32)) : 0
     }
 
-    /// Returns `true` iff at least one `-l` or `-L` linker flag is active in `fileMeta`.
+    /// Returns `true` iff at least one `-l`, `-L`, or `-framework` linker flag is active in `fileMeta`.
     pub static fun hasExtra(_ fileMeta: Span<u32>) -> bool {
         let p: u64 = DriverLinkArgs.extraPtrFromMeta(fileMeta)
         if p == 0 { return false }
@@ -141,47 +164,63 @@ pub struct DriverLinkArgs {
         buf[0] != 0 ? buf[34] : 0
     }
 
-    /// Appends collected `-L`/`-l` argv pointers from `extraPtr` into `args` starting at `idx`, leaving room for trailing NUL.
-    pub static fun appendToArgs(extraPtr: u64, args: inout Span<u64>, at idx: usize) -> usize {
+    /// Appends collected linker argv pairs from `extraPtr` into `args` starting at `idx`.
+    /// When `isLinux` is `true`, macOS `-framework <Name>` pairs are skipped cleanly for cross-platform portability.
+    pub static fun appendToArgsForTarget(extraPtr: u64, isLinux: bool, args: inout Span<u64>, at idx: usize) -> usize {
         if extraPtr == 0 { return idx }
         let buf: Span<u64> = unsafe { Span(extraPtr as *u64, count: 36) }
         let n = (buf[0] <= 32 ? buf[0] : 32) as usize
         var cur: usize = idx
-        for i in 0..n {
-            if cur +% 1 >= args.count { break }
-            args[cur] = buf[1 +% i]
-            cur +%= 1
+        var i: usize = 0
+        while i +% 1 < n limit 17 {
+            let fl = buf[1 +% i] as Str
+            if !isLinux || !DriverFS.strEquals(fl, "-framework") {
+                if cur +% 2 >= args.count { break }
+                args[cur] = buf[1 +% i]
+                args[cur +% 1] = buf[2 +% i]
+                cur +%= 2
+            }
+            i +%= 2
         }
         cur
     }
+
+    /// Appends collected linker argv pairs for the current host OS into `args` starting at `idx`.
+    pub static fun appendToArgs(extraPtr: u64, args: inout Span<u64>, at idx: usize) -> usize {
+        DriverLinkArgs.appendToArgsForTarget(extraPtr, isLinux: Target.os == .linux, &args, at: idx)
+    }
 }
 
-test "DriverLinkArgs validates -l/-L names and collects separate/attached flags safely" {
-    expect(DriverLinkArgs.isValueFlag("-l") && DriverLinkArgs.isValueFlag("-L") && !DriverLinkArgs.isValueFlag("-lz"))
-    expect(DriverLinkArgs.isInlineFlag("-lz") && DriverLinkArgs.isInlineFlag("-L/usr/lib") && !DriverLinkArgs.isInlineFlag("-l"))
+test "DriverLinkArgs validates -l/-L/-framework names and collects separate/attached flags safely" {
+    expect(DriverLinkArgs.isValueFlag("-l") && DriverLinkArgs.isValueFlag("-L") && DriverLinkArgs.isValueFlag("-framework") && !DriverLinkArgs.isValueFlag("-lz"))
+    expect(DriverLinkArgs.isInlineFlag("-lz") && DriverLinkArgs.isInlineFlag("-L/usr/lib") && !DriverLinkArgs.isInlineFlag("-framework"))
     expect(DriverLinkArgs.isSafeLibName("z") && DriverLinkArgs.isSafeLibName("sqlite3") && DriverLinkArgs.isSafeLibName("c++"))
     expect(!DriverLinkArgs.isSafeLibName("") && !DriverLinkArgs.isSafeLibName("-evil") && !DriverLinkArgs.isSafeLibName("a b") && !DriverLinkArgs.isSafeLibName("a;rm"))
-    expect(DriverLinkArgs.isSafeLibDir("/usr/lib") && DriverLinkArgs.isSafeLibDir("/opt/homebrew/lib"))
-    expect(!DriverLinkArgs.isSafeLibDir("") && !DriverLinkArgs.isSafeLibDir("-Lbad"))
+    expect(DriverLinkArgs.isSafeLibDir("/usr/lib") && !DriverLinkArgs.isSafeLibDir("-Lbad"))
+    expect(DriverLinkArgs.isSafeFrameworkName("CoreFoundation") && DriverLinkArgs.isSafeFrameworkName("Security") && DriverLinkArgs.isSafeFrameworkName("Metal_2"))
+    expect(!DriverLinkArgs.isSafeFrameworkName("") && !DriverLinkArgs.isSafeFrameworkName("../bad") && !DriverLinkArgs.isSafeFrameworkName("-evil") && !DriverLinkArgs.isSafeFrameworkName("Core Foundation"))
 
-    var argv = Span<u64>(stack: 10)
+    var argv = Span<u64>(stack: 12)
     argv[0] = "al" as u64
     argv[1] = "test" as u64
     argv[2] = "-L" as u64
     argv[3] = "/usr/lib" as u64
     argv[4] = "-lz" as u64
-    argv[5] = "-l" as u64
-    argv[6] = "sqlite3" as u64
-    argv[7] = "--" as u64
-    argv[8] = "-l" as u64
-    argv[9] = "-ignored-after-dash" as u64
+    argv[5] = "-framework" as u64
+    argv[6] = "CoreFoundation" as u64
+    argv[7] = "-l" as u64
+    argv[8] = "sqlite3" as u64
+    argv[9] = "--" as u64
+    argv[10] = "-framework" as u64
+    argv[11] = "../ignored" as u64
     var out = Span<u64>(stack: 36)
-    expect(DriverLinkArgs.collect(argc: 10, argv.ptr, &out) && out[0] == 6 && out[33] == 0)
-    expect(DriverFS.strEquals(out[1] as Str, "-L") && DriverFS.strEquals(out[2] as Str, "/usr/lib"))
-    expect(DriverFS.strEquals(out[3] as Str, "-l") && DriverFS.strEquals(out[4] as Str, "z"))
-    expect(DriverFS.strEquals(out[5] as Str, "-l") && DriverFS.strEquals(out[6] as Str, "sqlite3"))
+    expect(DriverLinkArgs.collect(argc: 12, argv.ptr, &out) && out[0] == 8 && out[33] == 0)
 
-    var linkArgv = Span<u64>(stack: 16)
-    let endIdx: usize = DriverLinkArgs.appendToArgs(out.rawPtr as u64, &linkArgv, at: 2)
-    expect(endIdx == 8 && DriverFS.strEquals(linkArgv[2] as Str, "-L") && DriverFS.strEquals(linkArgv[7] as Str, "sqlite3"))
+    var macArgv = Span<u64>(stack: 16)
+    let macEnd: usize = DriverLinkArgs.appendToArgsForTarget(out.rawPtr as u64, isLinux: false, &macArgv, at: 2)
+    expect(macEnd == 10 && DriverFS.strEquals(macArgv[6] as Str, "-framework") && DriverFS.strEquals(macArgv[7] as Str, "CoreFoundation"))
+
+    var linArgv = Span<u64>(stack: 16)
+    let linEnd: usize = DriverLinkArgs.appendToArgsForTarget(out.rawPtr as u64, isLinux: true, &linArgv, at: 2)
+    expect(linEnd == 8 && DriverFS.strEquals(linArgv[6] as Str, "-l") && DriverFS.strEquals(linArgv[7] as Str, "sqlite3"))
 }

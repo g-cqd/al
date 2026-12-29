@@ -224,6 +224,24 @@ pub linear struct Dir: Releasable {
         let rc: i32 = switch Target.os { case .macOS, .iOS, .linux { renameat(pfdA, aLeaf.ptr, pfdB, bLeaf.ptr) } default { -1 } }
         if rc != 0 { throw .writeFailed }
     }
+    /// Buffer-free directory listing returning `\n`-delimited entry names (`0` leaks on error).
+    pub static fun listNames(path: Str, maxEntries: usize = 65_536) throws(IOError) -> String spec { effects io.fs } {
+        var out = String(capacity: 256)
+        let ok: bool = do { _ = try FS.listDir(path: path, &out, maxEntries: maxEntries)
+            true } catch _ { false }
+        guard ok else { out.release()
+            throw .openFailed }
+        out
+    }
+    /// Buffer-free recursive directory walk returning `\n`-delimited relative paths matching `pattern` (`0` leaks on error).
+    pub static fun walkPaths(root: Str, pattern: Span<u8>, maxDepth: usize = 64, maxEntries: usize = 65_536) throws(IOError) -> String spec { effects io.fs } {
+        var out = String(capacity: 256)
+        let ok: bool = do { _ = try FS.walk(root: root, pattern: pattern, &out, maxDepth: maxDepth, maxEntries: maxEntries)
+            true } catch _ { false }
+        guard ok else { out.release()
+            throw .openFailed }
+        out
+    }
 }
 /// Ergonomic hardened filesystem helpers: `listDir`, cycle-safe `walk`, `mkdirAll`, `remove`, `rename`,
 /// and zero-copy `copyFile` (`clonefile(2)` on macOS APFS / `copy_file_range(2)` on Linux).
@@ -272,8 +290,7 @@ pub struct FS: Sendable {
         count
     }
     private static fun markVisited(seen: inout Array<u64>, dev: u64, ino: u64) -> bool {
-        let cnt: usize = seen.count / 2
-        for i in 0..cnt { if seen.get(i *% 2) == dev && seen.get(i *% 2 +% 1) == ino { return false } }
+        for i in 0..(seen.count / 2) { if seen.get(i *% 2) == dev && seen.get(i *% 2 +% 1) == ino { return false } }
         seen.append(dev)
         seen.append(ino)
         true
@@ -339,16 +356,12 @@ pub struct FS: Sendable {
         var dirPath = Span<u8>(stack: 4096)
         var tmpRel = Span<u8>(stack: 4096)
         let _ign: usize = relSlice.count > 0 ? FS.joinWalkChild(root, relSlice[0..0], relSlice, nameLen: relSlice.count, &dirPath, &tmpRel) : 0
-        let flags: i32 = relSlice.count > 0
-            ? (Posix.oRdonly() | Posix.oDirectory() | Posix.oNoFollow() | Posix.oCloexec())
-            : (Posix.oRdonly() | Posix.oDirectory() | Posix.oCloexec())
+        let flags: i32 = Posix.oRdonly() | Posix.oDirectory() | Posix.oCloexec() | (relSlice.count > 0 ? Posix.oNoFollow() : 0)
         let fd: i32 = FS.rawOpen(relSlice.count > 0 ? dirPath.ptr : root, flags, 0)
         if fd < 0 { return 0 }
         var stBuf = Span<u8>(stack: 192)
-        if FS.rawFstat(fd, &stBuf) != 0 || !FS.markVisited(&seen, dev: Posix.statDev(stBuf), ino: Posix.statIno(stBuf)) {
-            let _c0: i32 = FS.rawClose(fd)
-            return 0
-        }
+        if FS.rawFstat(fd, &stBuf) != 0 || !FS.markVisited(&seen, dev: Posix.statDev(stBuf), ino: Posix.statIno(stBuf)) { _ = FS.rawClose(fd)
+            return 0 }
         let dirp: u64 = FS.rawFdopendir(fd)
         if dirp == 0 { let _c1: i32 = FS.rawClose(fd) }
         dirp
@@ -358,16 +371,14 @@ pub struct FS: Sendable {
     pub static fun walk(root: Str, pattern: Span<u8>, outPaths: inout String, maxDepth: usize = 64, maxEntries: usize = 65_536) throws(IOError) -> usize spec { effects io.fs } {
         let rootProbe: i32 = FS.rawOpen(root, Posix.oRdonly() | Posix.oDirectory() | Posix.oCloexec(), 0)
         if rootProbe < 0 { throw .openFailed }
-        let _rc0: i32 = FS.rawClose(rootProbe)
+        _ = FS.rawClose(rootProbe)
         var qText = String(capacity: 256)
         var qMeta = Array<usize>()
         var seen = Array<u64>()
-        defer { qText.release() }
-        defer { qMeta.release() }
-        defer { seen.release() }
-        qMeta.append(0)
-        qMeta.append(0)
-        qMeta.append(0)
+        defer { qText.release()
+            qMeta.release()
+            seen.release() }
+        for _ in 0..3 { qMeta.append(0) }
         var st = Span<usize>(stack: 4)
         var cfg = Span<usize>(stack: 3)
         cfg[1] = maxDepth
@@ -382,10 +393,8 @@ pub struct FS: Sendable {
             let allBytes: Span<u8> = qText.asSpan()
             let relSlice: Span<u8> = len > 0 ? allBytes[off..(off +% len)] : allBytes[0..0]
             let dirp: u64 = FS.openWalkDirIfUnvisited(root: root, relSlice, &seen)
-            if dirp != 0 {
-                FS.walkScanDir(root: root, relSlice, dirp: dirp, cfg, pattern, &outPaths, &qText, &qMeta, &st)
-                let _cd: i32 = FS.rawClosedir(dirp)
-            }
+            if dirp != 0 { FS.walkScanDir(root: root, relSlice, dirp: dirp, cfg, pattern, &outPaths, &qText, &qMeta, &st)
+                _ = FS.rawClosedir(dirp) }
         }
         st[3]
     }
@@ -398,15 +407,12 @@ pub struct FS: Sendable {
         var buf = Span<u8>(stack: 4096)
         for i in 0..len { buf[i] = unsafe { p[i] } }
         buf[len] = 0
-        for i in 1..(len +% 1) {
-            if i == len || buf[i] == '/' {
+        for i in 1..(len +% 1) { if i == len || buf[i] == '/' {
                 let saved: u8 = buf[i]
                 buf[i] = 0
                 let rc: i32 = switch Target.os { case .macOS, .iOS, .linux { mkdir(buf.ptr, mode) } default { -1 } }
                 buf[i] = saved
-                if rc != 0 && Posix.lastErrno() != 17 { throw .writeFailed }
-            }
-        }
+                if rc != 0 && Posix.lastErrno() != 17 { throw .writeFailed } } }
     }
     /// Removes a file, symlink, or empty directory (`unlink`, falling back to `rmdir`).
     pub static fun remove(path: Str) throws(IOError) spec { effects io.fs } {
@@ -422,11 +428,10 @@ pub struct FS: Sendable {
     }
     private static fun copyFdLinuxKernel(_ srcFd: i32, _ dstFd: i32) -> bool spec { effects io.fs, no_alloc, no_recursion } {
         if Target.os != .linux { return false }
-        var done = false
-        while !done limit 1_048_576 {
+        while true limit 1_048_576 {
             let nc: i64 = switch Target.os { case .linux { copy_file_range(srcFd, 0, dstFd, 0, 1_048_576, 0) } default { -1 } }
             if nc == 0 { return true }
-            if nc < 0 { done = true }
+            if nc < 0 { return false }
         }
         false
     }
@@ -442,15 +447,12 @@ pub struct FS: Sendable {
     }
     private static fun copyFdBuffered(_ srcFd: i32, _ dstFd: i32) throws(IOError) spec { effects io.fs } {
         var buf = Span<u8>(stack: 16_384)
-        var done = false
-        while !done limit 16_777_216 {
+        while true limit 16_777_216 {
             let nr: i64 = switch Target.os { case .macOS, .iOS, .linux { read(srcFd, &buf, buf.count) } default { -1 } }
-            if nr < 0 {
-                if Posix.lastErrno() == Posix.eintrCode() { continue }
-                throw .readFailed
-            }
-            if nr == 0 { done = true }
-            else { try FS.writeChunkAll(dstFd, buf, count: nr as usize) }
+            if nr < 0 { if Posix.lastErrno() == Posix.eintrCode() { continue }
+                throw .readFailed }
+            if nr == 0 { break }
+            try FS.writeChunkAll(dstFd, buf, count: nr as usize)
         }
     }
     /// Zero-copy file copy: macOS APFS `clonefile(2)` (`CLONE_NOFOLLOW`), Linux `copy_file_range(2)`,
@@ -460,10 +462,10 @@ pub struct FS: Sendable {
         let srcFd: i32 = FS.rawOpen(from, Posix.oRdonly() | Posix.oNoFollow() | Posix.oCloexec(), 0)
         if srcFd < 0 { throw .openFailed }
         var stBuf = Span<u8>(stack: 192)
-        if FS.rawFstat(srcFd, &stBuf) != 0 || !Posix.statIsRegular(stBuf) { let _c0: i32 = FS.rawClose(srcFd)
+        if FS.rawFstat(srcFd, &stBuf) != 0 || !Posix.statIsRegular(stBuf) { _ = FS.rawClose(srcFd)
             throw .readFailed }
         let dstFd: i32 = FS.rawOpen(to, File.writeNoFollowFlags(), File.defaultMode())
-        if dstFd < 0 { let _c1: i32 = FS.rawClose(srcFd)
+        if dstFd < 0 { _ = FS.rawClose(srcFd)
             throw .openFailed }
         defer { let _c2: i32 = FS.rawClose(srcFd)
             let _c3: i32 = FS.rawClose(dstFd) }
@@ -483,11 +485,10 @@ suite "std.io.dir — Capability Dir & Zero-Copy FS" {
         try FS.copyFile(from: "/tmp/al-dir-self-test/sub/hello.txt", to: "/tmp/al-dir-self-test/copied.txt")
         expect((try root.readText("copied.txt")).asSubstring() == "world-copy")
         var names = String(capacity: 64)
-        defer { names.release() }
-        expect(try FS.listDir(base, &names) >= 2)
         var walked = String(capacity: 128)
-        defer { walked.release() }
-        expect(try FS.walk(base, pattern: "**/*.txt", &walked) == 2)
+        defer { names.release()
+            walked.release() }
+        expect((try FS.listDir(base, &names)) >= 2 && (try FS.walk(base, pattern: "**/*.txt", &walked)) == 2)
         try root.removeFile("copied.txt")
         try FS.remove("/tmp/al-dir-self-test/sub/hello.txt")
         try root.removeDir("sub")

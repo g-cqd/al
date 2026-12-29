@@ -13,6 +13,7 @@
 proven mod al.std.net.websocket
 
 use al.std.encoding.base64
+use al.std.text.string
 
 /// RFC 6455 §5.2 WebSocket opcodes (`proven`).
 pub struct WebSocketOpcode: Sendable {
@@ -169,6 +170,22 @@ pub struct WebSocket: Sendable {
         var sha = Span<u8>(stack: 20)
         WebSocket.sha1Short(combined, length: 60, &sha)
         Base64.encode(sha[0..20], &acceptOut28)
+    }
+
+    /// Buffer-free RFC 6455 §1.3 `Sec-WebSocket-Accept` helper returning the 28-byte Base64 SHA-1 key as a `String`.
+    /// Returns `nil` when `clientKey.count != 24` or contains invalid non-Base64/control bytes.
+    pub static fun acceptKeyString(_ clientKey: Span<u8>) -> String? {
+        if clientKey.count != 24 { return nil }
+        for i in 0..24 {
+            let b: u8 = clientKey[i]
+            if b != '=' && Base64.value(b, url: false) == 64 { return nil }
+        }
+        var out28 = Span<u8>(stack: 28)
+        let n: usize = WebSocket.computeAcceptKey(clientKey, length: 24, &out28)
+        if n != 28 { return nil }
+        var s = String(capacity: 28)
+        s.appendBytes(out28[0..28])
+        s
     }
 
     private static var failFrame: WebSocketFrame spec { effects no_alloc, no_recursion } {

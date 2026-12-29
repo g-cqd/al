@@ -7,6 +7,7 @@ mod compiler.driver.al_project
 
 use compiler.checker.target_prop
 use compiler.driver.al_fs
+use compiler.driver.al_link_args
 use compiler.driver.al_llvm_link
 use compiler.driver.al_paths
 use compiler.lint.style_config
@@ -109,8 +110,7 @@ pub struct DriverProject {
             || DriverFS.strEquals(prev, "--cache") || DriverFS.strEquals(prev, "--filter")
             || DriverFS.strEquals(prev, "--timeout") || DriverFS.strEquals(prev, "--message-format")
             || DriverFS.strEquals(prev, "--color") || DriverFS.strEquals(prev, "--min-os")
-            || DriverFS.strEquals(prev, "--sanitize") || DriverFS.strEquals(prev, "--seed")
-            || DriverFS.strEquals(prev, "-l") || DriverFS.strEquals(prev, "-L")
+            || DriverFS.strEquals(prev, "--sanitize") || DriverFS.strEquals(prev, "--seed") || DriverLinkArgs.isValueFlag(prev)
     }
 
     private static fun hasAlArg(argc: i32, _ argv: Str) -> bool {

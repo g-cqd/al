@@ -2630,6 +2630,55 @@ else
 fi
 }
 
+run_test_82() {
+    local TMP="$BASE_TMP/t_82"
+    local RES_FILE="$BASE_TMP/res_82.txt"
+    mkdir -p "$TMP"
+# 82. Wave 84 Permanent Gate (`t1074`): `-l`/`-L` linker passthrough on `al build`/`test`/`run` (`al_link_args` 1/1,
+#     `t_w84_link_lib_flags` 2/2, live `al test --auto -l m` + fail-closed `-l -evil` reject), BSOTA-56 ByteScan/UTF8/
+#     AsciiNum (3/3) & TurboShake/TAI64N/SipHash24 (3/3), BSOTA-57 StatusBarConfig/BackdropConfig presets (2/2),
+#     and per-file `al doc --verify` on all 6 cross-platform Wave 84 stdlib modules (`scan`, `utf8`, `ascii_num`,
+#     `turboshake`, `tai64n`, `siphash`)!
+cat > "$TMP/link_m_test.al" <<'EOF'
+mod link_m_test
+extern "C" {
+    fun cos(_ x: f64) -> f64
+}
+test "live -l m links libm cos(0.0) == 1.0" {
+    let v: f64 = unsafe { cos(0.0) }
+    expect(v > 0.99 && v < 1.01)
+}
+EOF
+local o_la="" o_lf="" o_lm="" o_tx="" o_cr="" o_sb="" o_dv="" f_doc="" docs_ok=1
+if o_la="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/driver/al_link_args.al 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_la" \
+    && o_lf="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w84_link_lib_flags.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_lf" \
+    && o_lm="$(cd "$ROOT" && "$AL_BIN" test --auto -l m "$TMP/link_m_test.al" 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_lm" \
+    && ! (cd "$ROOT" && "$AL_BIN" test --auto -l -evil "$TMP/link_m_test.al" >/dev/null 2>&1) \
+    && o_tx="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_text_scan_utf8_num.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_tx" \
+    && o_cr="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_turboshake_tai64n_siphash.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_cr" \
+    && o_sb="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_statusbar_backdrop_ergonomics.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_sb"; then
+    for f_doc in std/text/scan.al std/text/utf8.al std/text/ascii_num.al std/crypto/turboshake.al std/crypto/tai64n.al std/crypto/siphash.al; do
+        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
+            docs_ok=0
+            break
+        fi
+    done
+    if [[ "$docs_ok" -eq 1 ]]; then
+        ok "82. Wave 84 gate (-l/-L 3/3 + live -l m & -l -evil reject, ByteScan/UTF8/AsciiNum 3/3, TurboShake/TAI64N/SipHash 3/3, StatusBar/Backdrop 2/2, 6/6 doc --verify) passes"
+    else
+        fail "82. Wave 84 gate failed on doc --verify $f_doc: $o_dv"
+    fi
+else
+    fail "82. Wave 84 gate failed: la=$o_la lf=$o_lf lm=$o_lm tx=$o_tx cr=$o_cr sb=$o_sb"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2714,7 +2763,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2758,7 +2807,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 81); do
+for tid in $(seq 1 82); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2776,4 +2825,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 81 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 82 ]]

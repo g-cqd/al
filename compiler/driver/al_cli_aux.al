@@ -201,7 +201,7 @@ pub struct DriverCliAux {
         while i < nArgs limit nArgs +% 1 {
             let arg = argvPtr[i] as Str
             if DriverFS.strEquals(arg, "--batch") { i +%= 1 }
-            else if (DriverLlvmOpt.isCliValueFlag(arg) || DriverDiag.isDiagValueFlag(arg)) && i +% 1 < nArgs {
+            else if (DriverLlvmOpt.isCliValueFlag(arg) || DriverDiag.isDiagValueFlag(arg) || DriverLinkArgs.isValueFlag(arg)) && i +% 1 < nArgs {
                 let fc = meta[0] as usize
                 if fc +% 2 <= flags.count { flags[fc] = argvPtr[i]
                     flags[fc +% 1] = argvPtr[i +% 1]

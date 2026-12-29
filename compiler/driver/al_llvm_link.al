@@ -128,7 +128,7 @@ pub struct DriverLlvmLink {
             for i in 0..cap { args[aIdx] = objPtrs[i]
                 aIdx +%= 1 }
         }
-        aIdx = DriverLinkArgs.appendToArgs(extraLinkPtr, &args, at: aIdx)
+        aIdx = DriverLinkArgs.appendToArgsForTarget(extraLinkPtr, isLinux: true, &args, at: aIdx)
         args[aIdx] = "-lm" as u64
         args[aIdx +% 1] = "-lpthread" as u64
         args[aIdx +% 2] = "-ldl" as u64
@@ -363,7 +363,7 @@ pub struct DriverLlvmLink {
             for i in 0..lim { args[aIdx] = objPtrs[i]
                 aIdx +%= 1 }
         }
-        aIdx = DriverLinkArgs.appendToArgs(extraLinkPtr, &args, at: aIdx)
+        aIdx = DriverLinkArgs.appendToArgsForTarget(extraLinkPtr, isLinux: false, &args, at: aIdx)
         args[aIdx] = 0
         let rc: i32 = DriverLlvmLink.spawnAndWait("/usr/bin/ld", args)
         if useList { let _u: i32 = unlink(listPath.ptr) }

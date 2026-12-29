@@ -244,6 +244,56 @@ pub linear struct StagedFile {
     }
 }
 
+/// High-level buffer-free atomic file writer auto-deriving the parent directory from `path`
+/// (CSPRNG staging + `O_CREAT | O_EXCL | O_NOFOLLOW` + `F_FULLFSYNC` + atomic `rename` + parent dir fsync).
+pub struct AtomicFile: Sendable {
+    private static fun extractParentDir(_ path: Str, outDir: inout Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion; requires outDir.count >= 4 } {
+        let p = path as *u8
+        var n: usize = 0
+        var lastSlash: usize = 0xFFFF_FFFF
+        while n < 4095 && unsafe { p[n] } != 0 limit 4096 {
+            if unsafe { p[n] } == '/' { lastSlash = n }
+            n +%= 1
+        }
+        if n == 0 || unsafe { p[n] } != 0 { return false }
+        if lastSlash == 0xFFFF_FFFF {
+            outDir[0] = '.'
+            outDir[1] = 0
+            return true
+        }
+        if lastSlash == 0 {
+            outDir[0] = '/'
+            outDir[1] = 0
+            return true
+        }
+        if lastSlash >= outDir.count { return false }
+        for i in 0..lastSlash { outDir[i] = unsafe { p[i] } }
+        outDir[lastSlash] = 0
+        true
+    }
+
+    /// Atomically writes raw bytes `data` to `path` (symlink-safe staging + `F_FULLFSYNC` + atomic `rename` + dir fsync).
+    pub static fun writeBytes(path: Str, _ data: Span<u8>) throws(IOError)
+    spec { effects io.fs, io.rng } {
+        var dirBuf = Span<u8>(stack: 4096)
+        if !AtomicFile.extractParentDir(path, &dirBuf) { throw .openFailed }
+        try StagedFile.writeAtomic(dir: dirBuf.ptr, target: path, data)
+    }
+
+    /// Atomically writes UTF-8 `text` bytes to `path` (symlink-safe staging + `F_FULLFSYNC` + atomic `rename` + dir fsync).
+    pub static fun writeText(path: Str, _ text: Span<u8>) throws(IOError)
+    spec { effects io.fs, io.rng } {
+        try AtomicFile.writeBytes(path: path, text)
+    }
+
+    /// Removes the file at `path`; returns `true` iff `unlink` succeeded (`0` heap allocs).
+    pub static fun remove(path: Str) -> bool
+    spec { effects io.fs, no_alloc, no_recursion } {
+        StagedFile.rawUnlink(path) == 0
+    }
+}
+
 suite "Atomic file replacement" {
     serialized throws test "commit uses CSPRNG temp name, F_FULLFSYNC, and publishes target atomically" {
         let dirPath: Str = Target.os == .macOS ? "/private/tmp" : "/tmp"

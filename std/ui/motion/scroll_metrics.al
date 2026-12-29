@@ -197,6 +197,42 @@ pub struct ScrollMetrics: Sendable {
         }
         clamped
     }
+
+    /// Normalized scroll progress in `[0.0, 1.0]` (`0.0` when content fits inside viewport).
+    pub static fun scrollProgress(offset: f32, contentExtent: f32, viewportExtent: f32) -> f32
+    spec { effects no_alloc, no_recursion } {
+        let maxS: f32 = FloatMath.max(FloatMath.sanitize(contentExtent, fallback: 0.0) - FloatMath.max(FloatMath.sanitize(viewportExtent, fallback: 0.0), 0.0), 0.0)
+        if maxS <= 0.5 { return 0.0 }
+        FloatMath.clamp(FloatMath.sanitize(offset, fallback: 0.0) / maxS, lower: 0.0, upper: 1.0)
+    }
+
+    /// Returns `true` when macOS overlay scrollbar indicators should be shown (`showsIndicators && content > viewport`).
+    pub static fun shouldShowScrollbar(contentExtent: f32, viewportExtent: f32, config: ScrollConfig = ScrollConfig.standard()) -> bool
+    spec { effects no_alloc, no_recursion } {
+        config.showsIndicators && !config.scrollDisabled
+            && (FloatMath.sanitize(contentExtent, fallback: 0.0) - FloatMath.max(FloatMath.sanitize(viewportExtent, fallback: 0.0), 0.0)) > 1.0
+    }
+
+    /// Computes macOS overlay scrollbar thumb height (clamped to `[24.0 pt, trackExtent]`, elastically compressed on overscroll).
+    pub static fun thumbHeight(contentExtent: f32, viewportExtent: f32, trackExtent: f32, overscroll: f32 = 0.0) -> f32
+    spec { effects no_alloc, no_recursion } {
+        let track: f32 = FloatMath.max(FloatMath.sanitize(trackExtent, fallback: 24.0), 24.0)
+        let view: f32 = FloatMath.max(FloatMath.sanitize(viewportExtent, fallback: track), 1.0)
+        let content: f32 = FloatMath.max(FloatMath.sanitize(contentExtent, fallback: view), view)
+        let rawH: f32 = (view / content) * track
+        let over: f32 = FloatMath.abs(FloatMath.sanitize(overscroll, fallback: 0.0))
+        let shrunk: f32 = rawH - over * 0.4
+        FloatMath.clamp(shrunk, lower: 24.0, upper: track)
+    }
+
+    /// Computes macOS overlay scrollbar thumb leading offset along `trackExtent`.
+    pub static fun thumbOffset(offset: f32, contentExtent: f32, viewportExtent: f32, trackExtent: f32) -> f32
+    spec { effects no_alloc, no_recursion } {
+        let track: f32 = FloatMath.max(FloatMath.sanitize(trackExtent, fallback: 24.0), 24.0)
+        let th: f32 = ScrollMetrics.thumbHeight(contentExtent: contentExtent, viewportExtent: viewportExtent, trackExtent: track)
+        let prog: f32 = ScrollMetrics.scrollProgress(offset: offset, contentExtent: contentExtent, viewportExtent: viewportExtent)
+        prog * FloatMath.max(track - th, 0.0)
+    }
 }
 
 suite "ScrollMetrics AppKit Momentum, RubberBand & Target Snapping" {

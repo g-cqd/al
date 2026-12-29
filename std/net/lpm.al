@@ -6,6 +6,9 @@
 proven mod al.std.net.lpm
 
 use al.std.core.endian
+use al.std.core.ops
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Zero-allocation longest-prefix-match IPv4 & IPv6 Cryptokey Routing kernel.
 ///
@@ -90,6 +93,51 @@ pub struct CryptoKeyRouter: Sendable {
             }
         }
         bestPeer
+    }
+}
+
+/// IPv4 CIDR prefix (`a.b.c.d/len`) with `Equatable`, `Hashable`, `TextOutputStreamable`, and SSO `toString()`.
+pub struct IPv4Prefix: Equatable, Hashable, TextOutputStreamable, Sendable {
+    /// Host-order 32-bit IPv4 address.
+    pub let addr: u32
+    /// Prefix length in bits (`0..=32`).
+    pub let prefixLen: u8
+
+    /// Returns the masked canonical network address (`addr & ipv4Mask(prefixLen)`).
+    pub fun networkAddress() -> u32
+    spec { effects no_alloc, no_recursion } {
+        let len: u32 = self.prefixLen <= 32 ? (self.prefixLen as u32) : 32
+        self.addr & CryptoKeyRouter.ipv4Mask(prefixLen: len)
+    }
+
+    /// Returns `true` iff `ip` lies within this CIDR prefix (`false` if `prefixLen > 32`).
+    pub fun contains(_ ip: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if self.prefixLen > 32 { return false }
+        let mask: u32 = CryptoKeyRouter.ipv4Mask(prefixLen: self.prefixLen as u32)
+        (ip & mask) == (self.addr & mask)
+    }
+
+    /// `TextOutputStreamable`: writes `"a.b.c.d/len"` straight into `stream` (`0` heap allocs on `TextSpanSink`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let r: u32 = self.addr
+        TextStreamFmt.writeU64(to: &stream, ((r >> 24) & 0xFF) as u64)
+            && TextStreamFmt.writeByte(to: &stream, '.')
+            && TextStreamFmt.writeU64(to: &stream, ((r >> 16) & 0xFF) as u64)
+            && TextStreamFmt.writeByte(to: &stream, '.')
+            && TextStreamFmt.writeU64(to: &stream, ((r >> 8) & 0xFF) as u64)
+            && TextStreamFmt.writeByte(to: &stream, '.')
+            && TextStreamFmt.writeU64(to: &stream, (r & 0xFF) as u64)
+            && TextStreamFmt.writeByte(to: &stream, '/')
+            && TextStreamFmt.writeU64(to: &stream, self.prefixLen as u64)
+    }
+
+    /// Formats `"a.b.c.d/len"` into an owned `String` (inline SSO for `<= 16 B` such as `"10.0.0.0/8"`, `"192.168.1.0/24"`).
+    pub fun toString() -> String {
+        var s = String()
+        _ = self.write(to: &s)
+        s
     }
 }
 
