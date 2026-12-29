@@ -1,7 +1,8 @@
-/// Project scaffolding templates & generators for `al init` and `al new` (`W92-D` + `W93-D`).
+/// Project scaffolding templates & generators for `al init` and `al new` (`W92-D` + `W93-D` + `W94-D`).
 ///
-/// Supports `--bin` (`kind = 0`), `--lib` (`kind = 1`), and `--ui` (`kind = 2`, Apple-native
-/// `WindowGroup` `.appearance(.system)` + `UITheme.system(...)` + `UIStyleEnv` + `AppleButton`).
+/// Supports `--bin` (`kind = 0`), `--lib` (`kind = 1`), `--ui` (`kind = 2`, Apple-native
+/// `WindowGroup` `.appearance(.system)` + `UITheme.system(...)` + `UIStyleEnv` + `AppleButton`),
+/// and `--cli` (`kind = 3`, zero-dependency `CommandConfiguration` + `CommandHelp` + `TextSpanSink`).
 /// Sanitizes hyphenated package names (`my-app` -> `my_app`) into valid `al` module identifiers,
 /// and emits commented `[bundle.macos]` (for `--ui`) and `[link]`/`[link.macos]`/`[link.linux]` sections in `al.toml`.
 mod compiler.driver.al_init_scaffold
@@ -95,7 +96,23 @@ pub struct DriverInitScaffold {
         DriverInitScaffold.putStr("\")\n                .font(size: TypographyScale.caption)\n                .tracking(0.6)\n                .alignment(.center)\n                .foregroundColor(theme.mutedText)\n            TextInt(count, size: 52.0)\n                .tracking(-1.0)\n                .alignment(.center)\n                .foregroundColor(theme.primaryText)\n                .flex(1.0)\n            HStack(spacing: 10.0) {\n                AppleButton(\"-\", style: .bordered, theme: theme, size: 20.0, styleEnv: styleEnv) { count = stepCounter(count, delta: -1) }.flex(1.0)\n                AppleButton(\"Reset\", style: .borderedProminent, role: .destructive, theme: theme, styleEnv: styleEnv) { count = 0 }.flex(1.0)\n                AppleButton(\"+\", style: .borderedProminent, theme: theme, size: 20.0, styleEnv: styleEnv) { count = stepCounter(count, delta: 1) }.flex(1.0)\n            }\n        }\n            .padding(20.0)\n            .gradientBackground(top: theme.canvasTop, bottom: theme.canvasBottom)\n    }\n}\n\ntest \"stepCounter stays within [0, 999] and WindowGroup defaults to .system\" {\n    let wg: WindowGroup = WindowGroup().defaultSize(width: 360.0, height: 240.0).appearance(.system)\n    expect(stepCounter(0, delta: -1) == 0 && stepCounter(41, delta: 1) == 42 && stepCounter(999, delta: 1) == 999)\n    expect(wg.appearanceMode == ThemeMode.system && wg.width == 360.0 && wg.height == 240.0)\n}\n", &out, &sp)
     }
 
-    /// Formats a modern `proven mod` starter file for `kind` (`0 = bin`, `1 = lib`, `2 = ui app`).
+    private static fun appendCliTemplate(_ pkgName: Str, _ modIdent: Str, out: inout Span<u8>, sp: inout Span<usize>) {
+        DriverInitScaffold.putStr("/// ", &out, &sp)
+        DriverInitScaffold.putStr(pkgName, &out, &sp)
+        DriverInitScaffold.putStr(" — zero-dependency verified `al` CLI tool.\nproven mod ", &out, &sp)
+        DriverInitScaffold.putStr(modIdent, &out, &sp)
+        DriverInitScaffold.putStr(".main\n\nuse al.std.cli.command\nuse al.std.io.stdio\nuse al.std.text.substring\nuse al.std.text.text_stream\n\n/// Declarative command metadata for `", &out, &sp)
+        DriverInitScaffold.putStr(pkgName, &out, &sp)
+        DriverInitScaffold.putStr("`.\npub fun appConfig() -> CommandConfiguration\nspec { effects no_alloc, no_recursion } {\n    CommandConfiguration(\n        commandName: \"", &out, &sp)
+        DriverInitScaffold.putStr(pkgName, &out, &sp)
+        DriverInitScaffold.putStr("\",\n        abstract: \"Verified zero-dependency CLI written in al\",\n        version: \"0.1.0\",\n        usage: \"", &out, &sp)
+        DriverInitScaffold.putStr(pkgName, &out, &sp)
+        DriverInitScaffold.putStr(" [--help | --version]\"\n    )\n}\n\n/// Renders full `--help` text into any `TextOutputStream` (zero heap allocation).\npub fun writeHelp(to stream: inout some TextOutputStream) -> bool\nspec { effects no_alloc, no_recursion } {\n    CommandHelp.writeHeader(to: &stream, appConfig())\n        && CommandHelp.writeSection(to: &stream, b\"OPTIONS\")\n        && CommandHelp.writeRow(to: &stream, b\"-h, --help\", help: b\"Show this help message\")\n        && CommandHelp.writeRow(to: &stream, b\"-V, --version\", help: b\"Print version information\")\n}\n\npub fun main() -> i32\nspec { effects io.stdio } {\n    var buf = Span<u8>(stack: 512)\n    var sink = TextSpanSink(buffer: buf)\n    guard writeHelp(to: &sink) else { return 1 }\n    IO.writeStdout(buf, len: sink.count) ? 0 : 1\n}\n\ntest \"appConfig renders --version and --help zero-alloc via TextSpanSink\" {\n    var buf = Span<u8>(stack: 512)\n    var vSink = TextSpanSink(buffer: buf)\n    expect(CommandHelp.writeVersion(to: &vSink, appConfig()))\n    expect(Substring(vSink.written) == \"", &out, &sp)
+        DriverInitScaffold.putStr(pkgName, &out, &sp)
+        DriverInitScaffold.putStr(" 0.1.0\\n\")\n\n    var hSink = TextSpanSink(buffer: buf)\n    expect(writeHelp(to: &hSink))\n    expect(Substring(hSink.written).hasPrefix(\"OVERVIEW: Verified zero-dependency CLI\"))\n}\n", &out, &sp)
+    }
+
+    /// Formats a modern `proven mod` starter file for `kind` (`0 = bin`, `1 = lib`, `2 = ui app`, `3 = cli`).
     pub static fun formatTemplateSourceForKind(_ pkgName: Str, kind: u32, out: inout Span<u8>) -> usize {
         var modBuf = Span<u8>(stack: 128)
         let _mn: usize = DriverInitScaffold.sanitizeModuleIdent(pkgName, &modBuf)
@@ -103,6 +120,10 @@ pub struct DriverInitScaffold {
         sp[0] = 0
         if kind == 2 {
             DriverInitScaffold.appendUiTemplate(pkgName, modBuf.ptr, &out, &sp)
+            return sp[0]
+        }
+        if kind == 3 {
+            DriverInitScaffold.appendCliTemplate(pkgName, modBuf.ptr, &out, &sp)
             return sp[0]
         }
         DriverInitScaffold.putStr("/// ", &out, &sp)
@@ -152,7 +173,7 @@ pub struct DriverInitScaffold {
     }
 }
 
-test "DriverInitScaffold formats bin/lib/ui al.toml & sources and sanitizes hyphenated module names" {
+test "DriverInitScaffold formats bin/lib/ui/cli al.toml & sources and sanitizes hyphenated module names" {
     var modBuf = Span<u8>(stack: 64)
     let mn: usize = DriverInitScaffold.sanitizeModuleIdent("my-glass-app", &modBuf)
     expect(mn == 12 && DriverFS.strEquals(modBuf.ptr, "my_glass_app"))
@@ -161,5 +182,6 @@ test "DriverInitScaffold formats bin/lib/ui al.toml & sources and sanitizes hyph
     expect(tn > 300)
     var src = Span<u8>(stack: 3072)
     let sn: usize = DriverInitScaffold.formatTemplateSourceForKind("my-glass-app", kind: 2, &src)
-    expect(sn > 1000)
+    let cn: usize = DriverInitScaffold.formatTemplateSourceForKind("my-cli-tool", kind: 3, &src)
+    expect(sn > 1000 && cn > 900)
 }

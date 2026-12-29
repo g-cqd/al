@@ -5,7 +5,10 @@
 /// ```
 proven mod al.std.http.h3.h3
 
+use al.std.core.ops
 use al.std.net.quic.quic
+use al.std.text.string
+use al.std.text.text_stream
 
 /// RFC 9114 §7.2 HTTP/3 frame type constants.
 pub struct HTTP3FrameType: Sendable {
@@ -39,10 +42,21 @@ pub struct HTTP3FrameType: Sendable {
     } {
         ft >= 33 && ((ft -% 33) % 31) == 0
     }
+
+    /// Returns the canonical RFC 9114 §7.2 frame type name (`"DATA"`..`"MAX_PUSH_ID"`, `"GREASE"`, or `"UNKNOWN"`).
+    pub static fun name(_ ft: u64) -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        switch ft {
+            case 0 { b"DATA" } case 1 { b"HEADERS" } case 3 { b"CANCEL_PUSH" }
+            case 4 { b"SETTINGS" } case 5 { b"PUSH_PROMISE" } case 7 { b"GOAWAY" }
+            case 13 { b"MAX_PUSH_ID" }
+            default { HTTP3FrameType.isGREASE(ft) ? b"GREASE" : b"UNKNOWN" }
+        }
+    }
 }
 
 /// Decoded HTTP/3 frame header (`frame_type`, `payload_len`, `header_bytes`).
-pub struct HTTP3FrameHeader: Sendable {
+pub struct HTTP3FrameHeader: Equatable, TextOutputStreamable, Sendable {
     /// `true` when both `Type` and `Length` varints decoded cleanly.
     pub let ok: bool
     /// Decoded 62-bit HTTP/3 frame type identifier (see [[HTTP3FrameType]]).
@@ -51,6 +65,26 @@ pub struct HTTP3FrameHeader: Sendable {
     pub let payloadLength: u64
     /// Total wire bytes consumed by the frame header (`2..16`).
     pub let headerBytes: usize
+
+    /// `TextOutputStreamable`: writes `"H3Frame(<TYPE>, len=<payloadLength>, hdrBytes=<headerBytes>)"` or `"H3Frame(INVALID)"` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if !self.ok { return TextStreamFmt.writeText(to: &stream, b"H3Frame(INVALID)") }
+        TextStreamFmt.writeText(to: &stream, b"H3Frame(")
+            && TextStreamFmt.writeText(to: &stream, HTTP3FrameType.name(self.frameType))
+            && TextStreamFmt.writeText(to: &stream, b", len=")
+            && TextStreamFmt.writeU64(to: &stream, self.payloadLength)
+            && TextStreamFmt.writeText(to: &stream, b", hdrBytes=")
+            && TextStreamFmt.writeU64(to: &stream, self.headerBytes as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats this decoded HTTP/3 frame header into an owned `String` (inline SSO for `"H3Frame(INVALID)"`, `0` leaks).
+    pub fun toString() -> String {
+        var s = String()
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// RFC 9114 HTTP/3 varint frame codec & RFC 9204 QPACK stream caps (`proven`, `no_alloc`, `no_recursion`).

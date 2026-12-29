@@ -14,20 +14,40 @@
 /// ```
 proven mod al.std.graphics.render.apca
 
+use al.std.core.protocols
 use al.std.math.float_math
+use al.std.text.string
+use al.std.text.string_fmt
+use al.std.text.text_stream
 
 /// Color-vision deficiency simulation modes (Machado et al., IEEE TVCG 2009, severity = 1.0).
-pub enum ColorVisionDeficiency: Equatable, Hashable, Sendable {
+pub enum ColorVisionDeficiency: Equatable, Hashable, TextOutputStreamable, Sendable {
     /// L-cone deficiency (red-blind dichromacy).
     case protanopia
     /// M-cone deficiency (green-blind dichromacy).
     case deuteranopia
     /// S-cone deficiency (blue-yellow dichromacy).
     case tritanopia
+
+    /// `TextOutputStreamable`: streams `"protanopia"`, `"deuteranopia"`, or `"tritanopia"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        switch self {
+            case .protanopia { TextStreamFmt.writeText(to: &out, b"protanopia") }
+            case .deuteranopia { TextStreamFmt.writeText(to: &out, b"deuteranopia") }
+            case .tritanopia { TextStreamFmt.writeText(to: &out, b"tritanopia") }
+        }
+    }
+
+    /// Formats this deficiency mode into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 16)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Normalized sRGB color triple (`0.0..=1.0` per channel).
-pub struct SRGBColor: Sendable {
+pub struct SRGBColor: Equatable, TextOutputStreamable, Sendable {
     /// Red channel in `[0.0, 1.0]`.
     pub let red: f32
     /// Green channel in `[0.0, 1.0]`.
@@ -42,6 +62,70 @@ pub struct SRGBColor: Sendable {
         let g = (((rgba >> 16) & 0xFF) as f32) / 255.0
         let b = (((rgba >> 8) & 0xFF) as f32) / 255.0
         SRGBColor(red: r, green: g, blue: b)
+    }
+
+    private static fun writeFixed3(to out: inout some TextOutputStream, _ val: f32) -> bool {
+        var buf = Span<u8>(stack: 32)
+        let n: usize = StringFmt.formatFixed(FloatMath.sanitize(val, fallback: 0.0) as f64, decimals: 3, &buf)
+        TextStreamFmt.writeText(to: &out, buf[0..n])
+    }
+
+    /// `TextOutputStreamable`: streams `"SRGBColor(r=<r>, g=<g>, b=<b>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"SRGBColor(r=")
+            && SRGBColor.writeFixed3(to: &out, self.red)
+            && TextStreamFmt.writeText(to: &out, b", g=")
+            && SRGBColor.writeFixed3(to: &out, self.green)
+            && TextStreamFmt.writeText(to: &out, b", b=")
+            && SRGBColor.writeFixed3(to: &out, self.blue)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this sRGB color triple into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 40)
+        _ = self.write(to: &s)
+        s
+    }
+}
+
+/// Combined WCAG 2.1 contrast ratio & APCA W3 signed lightness contrast report (`no_alloc`, `TextOutputStreamable`).
+pub struct ContrastReport: Equatable, TextOutputStreamable, Sendable {
+    /// Symmetric WCAG 2.1 contrast ratio in `[1.0, 21.0]`.
+    pub let wcagRatio: f32
+    /// Signed APCA W3 perceptual lightness contrast `Lc` (`+` dark-on-light, `-` light-on-dark).
+    pub let apcaLc: f32
+    /// Pass tier: `3 = AAA`, `2 = AA`, `1 = AALarge`, `0 = Fail`.
+    pub let tier: u32
+
+    /// Human-readable accessibility contrast tier (`AAA`, `AA`, `AALarge`, `Fail`).
+    pub fun tierName() -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        self.tier >= 3 ? b"AAA" : (self.tier == 2 ? b"AA" : (self.tier == 1 ? b"AALarge" : b"Fail"))
+    }
+
+    private static fun writeFixed2(to out: inout some TextOutputStream, _ val: f32) -> bool {
+        var buf = Span<u8>(stack: 32)
+        let n: usize = StringFmt.formatFixed(FloatMath.sanitize(val, fallback: 0.0) as f64, decimals: 2, &buf)
+        TextStreamFmt.writeText(to: &out, buf[0..n])
+    }
+
+    /// `TextOutputStreamable`: streams `"ContrastReport(wcag=<w>, apcaLc=<lc>, tier=<t>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"ContrastReport(wcag=")
+            && ContrastReport.writeFixed2(to: &out, self.wcagRatio)
+            && TextStreamFmt.writeText(to: &out, b", apcaLc=")
+            && ContrastReport.writeFixed2(to: &out, self.apcaLc)
+            && TextStreamFmt.writeText(to: &out, b", tier=")
+            && TextStreamFmt.writeText(to: &out, self.tierName())
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this contrast report into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
     }
 }
 
@@ -92,6 +176,26 @@ pub struct APCAContrast: Sendable {
         let lc: f32 = APCAContrast.contrast(text: text, background: background)
         let mag: f32 = lc < 0.0 ? (0.0 - lc) : lc
         mag >= minAbsLc
+    }
+
+    private static fun wcagChannel(_ c: f32) -> f32
+    spec { effects no_alloc, no_recursion } {
+        let x: f32 = FloatMath.clamp(FloatMath.sanitize(c, fallback: 0.0), lower: 0.0, upper: 1.0)
+        x <= 0.04045 ? (x / 12.92) : APCAContrast.powNonNeg((x + 0.055) / 1.055, 2.4)
+    }
+
+    /// Computes combined WCAG 2.1 ratio, signed APCA W3 `Lc`, and pass tier (`AAA`/`AA`/`AALarge`/`Fail`).
+    pub static fun report(text: SRGBColor, background: SRGBColor) -> ContrastReport
+    spec { effects no_alloc, no_recursion } {
+        let lt: f32 = 0.2126 * APCAContrast.wcagChannel(text.red) + 0.7152 * APCAContrast.wcagChannel(text.green) + 0.0722 * APCAContrast.wcagChannel(text.blue)
+        let lb: f32 = 0.2126 * APCAContrast.wcagChannel(background.red) + 0.7152 * APCAContrast.wcagChannel(background.green) + 0.0722 * APCAContrast.wcagChannel(background.blue)
+        let hi: f32 = lt >= lb ? lt : lb
+        let lo: f32 = lt >= lb ? lb : lt
+        let wcag: f32 = (hi + 0.05) / (lo + 0.05)
+        let lc: f32 = APCAContrast.contrast(text: text, background: background)
+        let absLc: f32 = lc < 0.0 ? (0.0 - lc) : lc
+        let tier: u32 = (wcag >= 7.0 && absLc >= 75.0) ? 3 : ((wcag >= 4.5 && absLc >= 60.0) ? 2 : ((wcag >= 3.0 && absLc >= 45.0) ? 1 : 0))
+        ContrastReport(wcagRatio: wcag, apcaLc: lc, tier: tier)
     }
 }
 

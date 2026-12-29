@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.93.0] — Wave 93: Apple-Native `al init --ui` Scaffolding, `P31-2` CI Flake Fix, `TextOutputStream` Text/TLS/QUIC/Graphics & Wave 92 Gate #90 (`2c0244f7`)
+
+- **Apple-Native Declarative UI Scaffolding `al init` / `al new <name> --ui` (`compiler/driver/al_init_scaffold.al`, `t_w92_init_scaffold` `2/2`):**
+  - Extended `DriverInitScaffold` with `--ui` generating a 48-line `BSOTA-57` Dieter Rams × Apple `.system` starter (`WindowGroup.appearance(.system).controlSize(.regular)`, `UITheme.system`, `UIStyleEnv`, `AppleButton`, commented `[bundle.macos]`/`[link]` in `al.toml`) that passes `format --check`, `lint`, `verify --auto`, `test --auto`, and `doctor --json` out of the box (`345/345 = 100.0%` coverage).
+- **`P31-2` CI Jitter Flake Fix & Permanent Wave 92 Gate #90 (`scripts/test_octagon_simd_tools.sh`, `90/90`):**
+  - Updated `P31-2` to min-of-5 warm Merkle seal runs + CI-aware budget (`8 ms` local / `15 ms` CI), eliminated 5 `SC2337` SIGPIPE patterns (`7/7 GREEN-DONE`), added Wave 92 Gate #90 (`90/90`, incl. live hyphenated `al init my-demo` Day-1 gauntlet), and synced `CHANGELOG.md` & `docs-site/content/reference/` for `v0.92.0`.
+- **`TextOutputStream` Text, TLS 1.3, QUIC & Graphics Render (`BSOTA-56` — `t_bsota56_text_interner_log_stream` `3/3`, `t_bsota56_tls_quic_stream` `3/3`, `t_bsota56_graphics_render_stream` `3/3`):**
+  - Added `StringInterner.{slice,writeSummary,summaryString}`, `LogScan.{triageSlice,nextLineSlice}` / `LogTriageCounts`, and `UTF8Scalar` `TextOutputStreamable` + SSO `toString()`.
+  - Conformed public protocol state `TLS13State`, `TLS13HandshakeSummary`, `QUICVariableIntegerResult`, `QUICConnectionSummary`, and `QUICStreamFrameResult` (+ `payloadSpan`) to `TextOutputStreamable` (zero secrets).
+  - Conformed `ColorRGB`, `OKLab`, `OKLCH`, `BlurRecipe`, `ClearGlassStyle`, and `WindowStyle` to `TextOutputStreamable` (`0` leaks).
+
+---
+
 ## [0.92.0] — Wave 92: Modernized `al init` Scaffolding, `TextOutputStream` Lisp/Dictionary/Net/ML/Formal & Wave 91 Gate #89 (`4eec9c9a`)
 
 - **Modernized `al init` / `al new` Scaffolding (`compiler/driver/al_init_scaffold.al`, `t_w92_init_scaffold` `2/2`, `345/345 = 100.0%` coverage):**

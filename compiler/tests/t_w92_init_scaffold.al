@@ -1,4 +1,4 @@
-/// Wave 92 + 93 (`t1108` / `t1114`): Modern `al init` / `al new` Scaffolding (`--bin`, `--lib`, & `--ui`) Tests.
+/// Wave 92–94 (`t1108` / `t1114` / `t1119`): Modern `al init` / `al new` Scaffolding (`--bin`, `--lib`, `--ui`, & `--cli`) Tests.
 proven mod compiler.tests.t_w92_init_scaffold
 
 use compiler.driver.al_fs
@@ -22,7 +22,7 @@ spec { effects no_alloc, no_recursion; requires hayLen <= hay.count } {
     false
 }
 
-suite "W92-D + W93-D: Modern al init / al new Scaffolding (--bin, --lib, --ui + commented [link]/[bundle.macos])" {
+suite "W92-D..W94-D: Modern al init / al new Scaffolding (--bin, --lib, --ui, --cli)" {
     test "1. Scaffolded al.toml contains commented [link]/[link.macos]/[link.linux] (+ [bundle.macos] for --ui) with 0 active link flags" {
         var toml = Span<u8>(stack: 2048)
         let n: usize = DriverInitScaffold.formatManifestToml("demo-app", isLib: false, &toml)
@@ -52,9 +52,16 @@ suite "W92-D + W93-D: Modern al init / al new Scaffolding (--bin, --lib, --ui + 
         expect(containsBytes(uiToml, hayLen: un, b"# [link.macos]"))
         DriverLinkArgs.initBuf(&linkBuf)
         expect(DriverLinkManifest.parseToml(uiToml[0..un], &linkBuf, &pool) && linkBuf[0] == 0 && linkBuf[33] == 0)
+
+        // --cli manifest uses src/main.al & commented [link] with 0 active link flags
+        var cliToml = Span<u8>(stack: 2048)
+        let cn: usize = DriverInitScaffold.formatManifestTomlForKind("my-cli-tool", kind: 3, &cliToml)
+        expect(containsBytes(cliToml, hayLen: cn, b"name = \"my-cli-tool\"") && containsBytes(cliToml, hayLen: cn, b"entry = \"src/main.al\""))
+        DriverLinkArgs.initBuf(&linkBuf)
+        expect(DriverLinkManifest.parseToml(cliToml[0..cn], &linkBuf, &pool) && linkBuf[0] == 0 && linkBuf[33] == 0)
     }
 
-    test "2. Scaffolded --bin, --lib, and --ui sources sanitize hyphenated names and use modern proven mod + BSOTA-57 UI" {
+    test "2. Scaffolded --bin, --lib, --ui, and --cli sources sanitize hyphenated names and use modern proven mod idioms" {
         var modBuf = Span<u8>(stack: 64)
         let mn: usize = DriverInitScaffold.sanitizeModuleIdent("acme-cli-2", &modBuf)
         expect(mn == 10 && DriverFS.strEquals(modBuf.ptr, "acme_cli_2"))
@@ -81,5 +88,14 @@ suite "W92-D + W93-D: Modern al init / al new Scaffolding (--bin, --lib, --ui + 
         expect(containsBytes(uiSrc, hayLen: un, b"UIStyleEnv.defaults()"))
         expect(containsBytes(uiSrc, hayLen: un, b"AppleButton("))
         expect(containsBytes(uiSrc, hayLen: un, b"test \"stepCounter stays within [0, 999]"))
+
+        var cliSrc = Span<u8>(stack: 3072)
+        let cn: usize = DriverInitScaffold.formatTemplateSourceForKind("my-cli-tool", kind: 3, &cliSrc)
+        expect(containsBytes(cliSrc, hayLen: cn, b"proven mod my_cli_tool.main"))
+        expect(containsBytes(cliSrc, hayLen: cn, b"use al.std.cli.command"))
+        expect(containsBytes(cliSrc, hayLen: cn, b"CommandConfiguration("))
+        expect(containsBytes(cliSrc, hayLen: cn, b"CommandHelp.writeHeader("))
+        expect(containsBytes(cliSrc, hayLen: cn, b"TextSpanSink(buffer: buf)"))
+        expect(containsBytes(cliSrc, hayLen: cn, b"test \"appConfig renders --version and --help"))
     }
 }

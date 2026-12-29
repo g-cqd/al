@@ -16,6 +16,58 @@ proven mod al.std.http.server.responder
 
 use al.std.http.h1.serializer
 use al.std.http.types
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Zero-allocation HTTP response metadata summary (`TextOutputStreamable`, `Equatable`, `Sendable`).
+pub struct ResponseSummary: Equatable, TextOutputStreamable, Sendable {
+    /// HTTP status code (`200`, `404`, etc.).
+    pub let status: u16
+    /// Total wire bytes emitted for this response.
+    pub let bytesWritten: usize
+    /// `true` when persistent keep-alive connection remains open.
+    pub let keepAlive: bool
+    /// `true` when body was omitted (`HEAD` request).
+    pub let omitBody: bool
+
+    private static fun appendLit(_ lit: Span<u8>, dst: inout Span<u8>, at pos: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var p: usize = pos
+        for i in 0..lit.count {
+            if p >= dst.count { return dst.count +% 1 }
+            dst[p] = lit[i]
+            p +%= 1
+        }
+        p
+    }
+
+    private static fun appendLabeledU64(_ label: Span<u8>, _ val: u64, dst: inout Span<u8>, at pos: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var p: usize = ResponseSummary.appendLit(label, &dst, at: pos)
+        if p > dst.count { return dst.count +% 1 }
+        var nb = Span<u8>(stack: 24)
+        let n: usize = TextFormatBuf.formatU64(val, into: &nb)
+        ResponseSummary.appendLit(nb[0..n], &dst, at: p)
+    }
+
+    /// `TextOutputStreamable`: formats `"HTTPResponse(status=..., bytes=..., keepAlive=..., head=...)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var buf = Span<u8>(stack: 96)
+        var p: usize = ResponseSummary.appendLabeledU64(b"HTTPResponse(status=", self.status as u64, &buf, at: 0)
+        p = ResponseSummary.appendLabeledU64(b", bytes=", self.bytesWritten as u64, &buf, at: p)
+        p = ResponseSummary.appendLit(self.keepAlive ? b", keepAlive=true" : b", keepAlive=false", &buf, at: p)
+        p = ResponseSummary.appendLit(self.omitBody ? b", head=true)" : b", head=false)", &buf, at: p)
+        p <= buf.count && out.write(text: buf[0..p])
+    }
+
+    /// Formats this response summary into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 96)
+        _ = self.write(to: &s)
+        s
+    }
+}
 
 /// Direct-into-TX parity route responder (`proven`, `no_alloc`, `no_recursion`).
 pub struct ParityResponder: Sendable {
@@ -211,6 +263,33 @@ pub struct ParityResponder: Sendable {
             transmitBuffer[p + i] = body[bodyOffset + i]
         }
         p + bodyLength
+    }
+
+    /// Streams a zero-alloc GET/HEAD parity response directly into any `TextOutputStream` (`TextSpanSink`, `String`, `File`).
+    pub static fun writeGet(
+        to out: inout some TextOutputStream,
+        _ receiveBuffer: Span<u8>,
+        _ info: Span<u64>,
+        _ dateHeader: Span<u8>
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires info.count >= 6 && dateHeader.count >= 29 } {
+        var tx = Span<u8>(stack: 2048)
+        let n: usize = ParityResponder.writeGetAt(receiveBuffer, info, dateHeader, &tx, at: 0)
+        n <= tx.count && out.write(text: tx[0..n])
+    }
+
+    /// Streams a `POST /echo` response directly into any `TextOutputStream` (`0` heap allocs for `body.count <= 1536`).
+    pub static fun writeEcho(
+        to out: inout some TextOutputStream,
+        _ body: Span<u8>,
+        version: u8,
+        keepAlive: bool,
+        _ dateHeader: Span<u8>
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires body.count <= 1536 && dateHeader.count >= 29 } {
+        var tx = Span<u8>(stack: 2048)
+        let n: usize = ParityResponder.writeEchoAt(body, bodyOffset: 0, bodyLength: body.count, version: version, keepAlive: keepAlive, dateHeader, &tx, at: 0)
+        n <= tx.count && out.write(text: tx[0..n])
     }
 }
 

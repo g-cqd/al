@@ -9,6 +9,8 @@ use al.std.core.endian
 use al.std.core.ops
 use al.std.core.protocols
 use al.std.http.h2.h2
+use al.std.text.string
+use al.std.text.text_stream
 
 /// RFC 9113 §7 HTTP/2 error codes (`proven`).
 pub struct HTTP2ErrorCode: Sendable {
@@ -40,11 +42,43 @@ pub struct HTTP2ErrorCode: Sendable {
     pub static let inadequateSecurity: u32 = 0xc
     /// Endpoint requires HTTP/1.1 instead of HTTP/2 (`HTTP_1_1_REQUIRED = 0xd`).
     pub static let http11Required: u32 = 0xd
+
+    private static fun nameHi(_ code: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
+        switch code {
+            case 0x7 { b"REFUSED_STREAM" } case 0x8 { b"CANCEL" } case 0x9 { b"COMPRESSION_ERROR" }
+            case 0xa { b"CONNECT_ERROR" } case 0xb { b"ENHANCE_YOUR_CALM" }
+            case 0xc { b"INADEQUATE_SECURITY" } case 0xd { b"HTTP_1_1_REQUIRED" }
+            default { b"UNKNOWN" }
+        }
+    }
+
+    /// Returns the canonical RFC 9113 §7 error name for `code` (or `"UNKNOWN"`).
+    pub static fun name(_ code: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
+        switch code {
+            case 0x0 { b"NO_ERROR" } case 0x1 { b"PROTOCOL_ERROR" } case 0x2 { b"INTERNAL_ERROR" }
+            case 0x3 { b"FLOW_CONTROL_ERROR" } case 0x4 { b"SETTINGS_TIMEOUT" }
+            case 0x5 { b"STREAM_CLOSED" } case 0x6 { b"FRAME_SIZE_ERROR" }
+            default { HTTP2ErrorCode.nameHi(code) }
+        }
+    }
+
+    /// Streams the RFC 9113 §7 error name for `code` directly into `stream` (`no_alloc`).
+    pub static fun write(to stream: inout some TextOutputStream, _ code: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, HTTP2ErrorCode.name(code))
+    }
+
+    /// Formats the RFC 9113 §7 error name for `code` into an owned `String` (`0` leaks).
+    pub static fun toString(_ code: u32) -> String {
+        var s = String(capacity: 24)
+        _ = HTTP2ErrorCode.write(to: &s, code)
+        s
+    }
 }
 
 /// RFC 9113 §6 frame flags (`proven`).
 /// `OptionSet`, `Equatable`, and `Hashable` are compiler-synthesized directly from protocol conformance.
-pub struct HTTP2Flags: OptionSet, Equatable, Hashable, Sendable {
+pub struct HTTP2Flags: OptionSet, Equatable, Hashable, TextOutputStreamable, Sendable {
     /// Raw bitmask value for synthesized `OptionSet` algebra.
     pub let rawValue: u64
     /// Empty frame flag set (`0`) supporting `.empty` dot-shorthand.
@@ -59,6 +93,19 @@ pub struct HTTP2Flags: OptionSet, Equatable, Hashable, Sendable {
     pub static let padded: u8 = 0x08
     /// `PRIORITY` (`0x20`): indicates stream dependency and weight fields are present.
     pub static let priority: u8 = 0x20
+
+    /// `TextOutputStreamable`: writes `"0x<hex>"` directly into `stream` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"0x") && TextStreamFmt.writeHex(to: &stream, self.rawValue)
+    }
+
+    /// Formats `"0x<hex>"` into an inline SSO `String` (`<= 10 B`, `0` heap allocs!).
+    pub fun toString() -> String {
+        var s = String()
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// RFC 9113 §6.5.2 SETTINGS identifiers (`proven`).
@@ -75,6 +122,16 @@ pub struct HTTP2SettingID: Sendable {
     pub static let maxFrameSize: u16 = 0x5
     /// `SETTINGS_MAX_HEADER_LIST_SIZE` (`0x6`): advisory maximum uncompressed header list size.
     pub static let maxHeaderListSize: u16 = 0x6
+
+    /// Returns the canonical RFC 9113 §6.5.2 setting name (or `"UNKNOWN"`).
+    pub static fun name(_ id: u16) -> Span<u8> spec { effects no_alloc, no_recursion } {
+        switch id {
+            case 0x1 { b"HEADER_TABLE_SIZE" } case 0x2 { b"ENABLE_PUSH" }
+            case 0x3 { b"MAX_CONCURRENT_STREAMS" } case 0x4 { b"INITIAL_WINDOW_SIZE" }
+            case 0x5 { b"MAX_FRAME_SIZE" } case 0x6 { b"MAX_HEADER_LIST_SIZE" }
+            default { b"UNKNOWN" }
+        }
+    }
 }
 
 /// Concrete stream states mirroring `HTTP2StreamSession` (`0=idle..6=closed`).
@@ -97,11 +154,26 @@ pub struct HTTP2StreamState: Sendable {
 
 /// RFC 9113 §6.5.1 6-byte big-endian SETTINGS entry (`@packed(be)` zero-UB RUP-verified codec).
 @packed(be)
-pub struct HTTP2SettingEntry: Sendable {
+pub struct HTTP2SettingEntry: TextOutputStreamable, Sendable {
     /// 16-bit SETTINGS parameter identifier (see [[HTTP2SettingID]]).
     pub let identifier: u16
     /// 32-bit SETTINGS parameter value.
     pub let value: u32
+
+    /// `TextOutputStreamable`: writes `"<NAME>=<value>"` (e.g., `"MAX_FRAME_SIZE=16384"`, `no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, HTTP2SettingID.name(self.identifier))
+            && TextStreamFmt.writeByte(to: &stream, '=')
+            && TextStreamFmt.writeU64(to: &stream, self.value as u64)
+    }
+
+    /// Formats `"<NAME>=<value>"` into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 36)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 #assert(reflect.sizeOf(HTTP2SettingEntry) == 6)

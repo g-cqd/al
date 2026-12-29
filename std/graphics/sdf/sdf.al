@@ -7,10 +7,14 @@
 ///   `p` in `[1.0, 32.0]` (`1.0` = 45° chamfer/bevel, `2.0` = circle, `4.0` = Piet Hein squircle, `5.0+` = tight).
 proven mod al.std.graphics.sdf.sdf
 
+use al.std.core.protocols
 use al.std.math.float_math
+use al.std.text.string
+use al.std.text.string_fmt
+use al.std.text.text_stream
 
 /// Declarative corner curve configuration shared by `View`, `DisplayList`, `Framebuffer`, and Metal `UIShader`.
-pub struct CornerCurve: Sendable {
+pub struct CornerCurve: Equatable, TextOutputStreamable, Sendable {
     /// `0` = Apple Exact Continuous, `1` = Circular (L2), `2` = Classic Superellipse (custom Lp `exponent`).
     pub let mode: u32
     /// Custom superellipse exponent `p` in `[1.0, 32.0]` (used when `mode == 2`).
@@ -32,6 +36,30 @@ pub struct CornerCurve: Sendable {
 
     /// Crisp 45° chamfer / bevel corner (`superellipse(1.0)`).
     pub static fun chamfer() -> CornerCurve { CornerCurve(mode: 2, exponent: 1.0) }
+
+    /// Human-readable curve mode name (`appleContinuous`, `circular`, `superellipse`).
+    pub fun modeName() -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        self.mode == 0 ? b"appleContinuous" : (self.mode == 1 ? b"circular" : b"superellipse")
+    }
+
+    /// `TextOutputStreamable`: streams `"CornerCurve(mode=<m>, exponent=<p>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        var expBuf = Span<u8>(stack: 32)
+        let n: usize = StringFmt.formatFixed(FloatMath.sanitize(self.exponent, fallback: 4.0) as f64, decimals: 2, &expBuf)
+        TextStreamFmt.writeText(to: &out, b"CornerCurve(mode=")
+            && TextStreamFmt.writeText(to: &out, self.modeName())
+            && TextStreamFmt.writeText(to: &out, b", exponent=")
+            && TextStreamFmt.writeText(to: &out, expBuf[0..n])
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this corner curve configuration into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Internal Newton solver for Apple's cubic curvature-ramp lead-in segment (`P0.x = P1.x = P2.x = 0`).

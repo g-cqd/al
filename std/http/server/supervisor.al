@@ -10,8 +10,11 @@
 /// ```
 proven mod al.std.http.server.supervisor
 
-/// Erlang/OTP restart intensity tracker (`one_for_one` / `rest_for_one` child restart guard, 100% `proven`).
-pub struct SupervisorBudget {
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Erlang/OTP restart intensity tracker (`one_for_one` / `rest_for_one` child restart guard, 100% `proven`, `TextOutputStreamable`).
+pub struct SupervisorBudget: TextOutputStreamable {
     /// Maximum child restarts allowed within `periodNanoseconds`.
     pub let maximumRestarts: u32
     /// Length of the sliding restart budget window in nanoseconds.
@@ -76,10 +79,32 @@ pub struct SupervisorBudget {
     } {
         self.draining = true
     }
+
+    /// `TextOutputStreamable`: formats `"SupervisorBudget(window=<w>/<max>, total=<t>, draining=<bool>)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var wb = Span<u8>(stack: 16)
+        var mb = Span<u8>(stack: 16)
+        var tb = Span<u8>(stack: 24)
+        let wn: usize = TextFormatBuf.formatU64(self.windowCount as u64, into: &wb)
+        let mn: usize = TextFormatBuf.formatU64(self.maximumRestarts as u64, into: &mb)
+        let tn: usize = TextFormatBuf.formatU64(self.totalRestarts, into: &tb)
+        out.write(text: b"SupervisorBudget(window=") && out.write(text: wb[0..wn])
+            && out.write(text: b"/") && out.write(text: mb[0..mn])
+            && out.write(text: b", total=") && out.write(text: tb[0..tn])
+            && out.write(text: self.draining ? b", draining=true)" : b", draining=false)")
+    }
+
+    /// Formats this supervisor health summary into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 96)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
-/// Erlang `{active, N}` credit-based backpressure & connection admission cap per reactor thread.
-pub struct ReactorQuantum {
+/// Erlang `{active, N}` credit-based backpressure & connection admission cap per reactor thread (`TextOutputStreamable`).
+pub struct ReactorQuantum: TextOutputStreamable {
     /// Hard cap on simultaneous active TCP connections per reactor thread.
     pub let maximumConnections: u32
     /// Maximum pipelined requests processed per connection per reactor turn.
@@ -127,6 +152,27 @@ pub struct ReactorQuantum {
         if self.activeConnections > 0 {
             self.activeConnections -%= 1
         }
+    }
+
+    /// `TextOutputStreamable`: formats `"ReactorQuantum(active=<a>/<max>, pipeline=<p>)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var ab = Span<u8>(stack: 16)
+        var mb = Span<u8>(stack: 16)
+        var pb = Span<u8>(stack: 16)
+        let an: usize = TextFormatBuf.formatU64(self.activeConnections as u64, into: &ab)
+        let mn: usize = TextFormatBuf.formatU64(self.maximumConnections as u64, into: &mb)
+        let pn: usize = TextFormatBuf.formatU64(self.maximumPipelinedPerTurn as u64, into: &pb)
+        out.write(text: b"ReactorQuantum(active=") && out.write(text: ab[0..an])
+            && out.write(text: b"/") && out.write(text: mb[0..mn])
+            && out.write(text: b", pipeline=") && out.write(text: pb[0..pn]) && out.write(text: b")")
+    }
+
+    /// Formats this reactor admission state into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
     }
 }
 

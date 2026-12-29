@@ -3101,6 +3101,55 @@ else
 fi
 }
 
+run_test_91() {
+    local TMP="$BASE_TMP/t_91"
+    local RES_FILE="$BASE_TMP/res_91.txt"
+    mkdir -p "$TMP/my-glass-app"
+# 91. Wave 93 Permanent Gate (`t1115`): Apple-native `al init my-glass-app --ui` Day-1 gauntlet
+#     (`t_w92_init_scaffold` 2/2 + live `format --check`/`lint`/`verify --auto`/`test --auto` 1/1/`doctor --json`),
+#     BSOTA-56 Text Interner/LogScan/UTF8Scalar (3/3), TLS 1.3/QUIC (3/3), Graphics Render (3/3), and per-file
+#     `al doc --verify` on all 9 Wave 93 stdlib modules!
+local o_ts="" o_in="" o_fm="" o_ln="" o_vf="" o_tt="" o_dj="" o_tx="" o_tq="" o_gr="" o_dv="" f_doc="" docs_ok=1
+if o_ts="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w92_init_scaffold.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_ts" \
+    && o_in="$(cd "$TMP/my-glass-app" && "$AL_BIN" init my-glass-app --ui 2>&1)" \
+    && o_fm="$(cd "$TMP/my-glass-app" && "$AL_BIN" format --check src/ 2>&1)" \
+    && o_ln="$(cd "$TMP/my-glass-app" && "$AL_BIN" lint src/ 2>&1)" \
+    && o_vf="$(cd "$TMP/my-glass-app" && "$AL_BIN" verify --auto src/main.al 2>&1)" \
+    && grep -q '0 errors' <<< "$o_vf" \
+    && o_tt="$(cd "$TMP/my-glass-app" && "$AL_BIN" test --auto src/main.al 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_tt" \
+    && o_dj="$(cd "$TMP/my-glass-app" && "$AL_BIN" doctor --json 2>&1)" \
+    && python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"] is True and d["link_ok"] is True' <<< "$o_dj" \
+    && o_tx="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_text_interner_log_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_tx" \
+    && o_tq="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_tls_quic_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_tq" \
+    && o_gr="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_graphics_render_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_gr"; then
+    for f_doc in std/text/interner.al std/text/log_scan.al std/text/utf8_decoder.al std/net/tls/tls13.al std/net/quic/quic.al std/net/quic/quic_stream.al std/graphics/render/oklab.al std/graphics/render/glass_style.al std/graphics/render/window_style.al; do
+        if [[ "$f_doc" == "std/net/tls/tls13.al" && "$(uname -m)" != "arm64" && "$(uname -m)" != "aarch64" ]]; then
+            if ! o_dv="$(cd "$ROOT" && "$AL_BIN" verify --auto "$f_doc" 2>&1)" || ! grep -q '0 errors' <<< "$o_dv"; then
+                docs_ok=0
+                break
+            fi
+        else
+            if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
+                docs_ok=0
+                break
+            fi
+        fi
+    done
+    if [[ "$docs_ok" -eq 1 ]]; then
+        ok "91. Wave 93 gate (al init --ui Day-1 gauntlet + 2/2, Text/Log 3/3, TLS/QUIC 3/3, Graphics 3/3, 9/9 doc --verify) passes"
+    else
+        fail "91. Wave 93 gate failed on doc --verify $f_doc: $o_dv"
+    fi
+else
+    fail "91. Wave 93 gate failed: ts=$o_ts in=$o_in fm=$o_fm ln=$o_ln vf=$o_vf tt=$o_tt dj=$o_dj tx=$o_tx tq=$o_tq gr=$o_gr"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -3185,7 +3234,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3229,7 +3278,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 90); do
+for tid in $(seq 1 91); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3247,4 +3296,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 90 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 91 ]]

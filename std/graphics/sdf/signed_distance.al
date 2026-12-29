@@ -6,9 +6,45 @@
 /// ```
 proven mod al.std.graphics.sdf.signed_distance
 
+use al.std.core.protocols
 use al.std.graphics.sdf.sdf
 use al.std.math.float_math
 use al.std.math.geometry
+use al.std.text.string
+use al.std.text.string_fmt
+use al.std.text.text_stream
+
+/// Evaluated signed-distance and anti-aliased coverage sample (`no_alloc`, `TextOutputStreamable`, `Sendable`).
+pub struct SignedDistanceSample: Equatable, TextOutputStreamable, Sendable {
+    /// Signed distance in logical points (`< 0` inside, `0` boundary, `> 0` outside).
+    pub let distance: f32
+    /// Anti-aliased coverage in `[0.0, 1.0]`.
+    pub let coverage: f32
+    /// `true` iff `distance <= 0.0`.
+    pub let inside: bool
+
+    private static fun writeFixed2(to out: inout some TextOutputStream, _ val: f32) -> bool {
+        var buf = Span<u8>(stack: 32)
+        let n: usize = StringFmt.formatFixed(FloatMath.sanitize(val, fallback: 0.0) as f64, decimals: 2, &buf)
+        TextStreamFmt.writeText(to: &out, buf[0..n])
+    }
+
+    /// `TextOutputStreamable`: streams `"SignedDistanceSample(distance=<d>, coverage=<c>, inside=<true|false>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"SignedDistanceSample(distance=")
+            && SignedDistanceSample.writeFixed2(to: &out, self.distance)
+            && TextStreamFmt.writeText(to: &out, b", coverage=")
+            && SignedDistanceSample.writeFixed2(to: &out, self.coverage)
+            && TextStreamFmt.writeText(to: &out, self.inside ? b", inside=true)" : b", inside=false)")
+    }
+
+    /// Formats this signed-distance sample into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
+}
 
 /// Analytic signed distance fields and integer source-over blending matching `UIShader`.
 pub struct SignedDistance: Sendable {
@@ -72,6 +108,18 @@ pub struct SignedDistance: Sendable {
             blue: Color8.blend(source: Color8.channel(color, shift: 8), destination: Color8.channel(destination, shift: 8), alpha: alpha),
             alpha: Color8.blend(source: 255, destination: Color8.channel(destination, shift: 0), alpha: alpha)
         )
+    }
+
+    /// Evaluates a `SignedDistanceSample` (distance, fill coverage, inside flag) for a circular rounded box.
+    pub static fun sampleRoundedBox(_ px: f32, _ py: f32, _ halfWidth: f32, _ halfHeight: f32, _ radius: f32) -> SignedDistanceSample {
+        let d: f32 = SignedDistance.roundedBox(px, py, halfWidth, halfHeight, radius)
+        SignedDistanceSample(distance: d, coverage: SignedDistance.coverage(0, d, 0.0), inside: d <= 0.0)
+    }
+
+    /// Evaluates a `SignedDistanceSample` (distance, fill coverage, inside flag) for an Apple continuous squircle.
+    pub static fun sampleSquircle(_ px: f32, _ py: f32, _ halfWidth: f32, _ halfHeight: f32, _ radius: f32) -> SignedDistanceSample {
+        let d: f32 = SignedDistance.squircle(px, py, halfWidth, halfHeight, radius)
+        SignedDistanceSample(distance: d, coverage: SignedDistance.coverage(0, d, 0.0), inside: d <= 0.0)
     }
 }
 

@@ -11,15 +11,58 @@
 proven mod al.std.http.server.router
 
 use al.std.http.types
+use al.std.text.string
+use al.std.text.text_stream
 
-/// Matched route IDs and extracted `:param` byte slice offsets.
-pub struct RouteMatch: Sendable {
+/// Matched route IDs and extracted `:param` byte slice offsets (`TextOutputStreamable`, `Sendable`).
+pub struct RouteMatch: TextOutputStreamable, Sendable {
     /// Matched route ID (see [[Router]] constants; `Router.notFound` on miss).
     pub let routeIdentifier: u32
     /// Start byte offset of a captured path parameter inside the target slice.
     pub let parameterOffset: usize
     /// Byte length of the captured path parameter (`0` if none).
     pub let parameterLength: usize
+
+    /// Zero-copy borrowed captured parameter bytes within `buffer` (empty if no param or out of bounds).
+    pub fun paramSpan(_ buffer: Span<u8>) -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        (self.parameterLength > 0 && self.parameterOffset <= buffer.count && self.parameterLength <= buffer.count -% self.parameterOffset)
+            ? buffer[self.parameterOffset..(self.parameterOffset +% self.parameterLength)]
+            : b""
+    }
+
+    private static fun routeName(_ id: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
+        switch id {
+            case 1 { b"/plaintext" }
+            case 2 { b"/json" }
+            case 3 { b"/payload" }
+            case 4 { b"/hello/:name" }
+            case 5 { b"/echo" }
+            default { b"notFound" }
+        }
+    }
+
+    /// `TextOutputStreamable`: formats `"RouteMatch(<route>)"` or `"RouteMatch(<route>, param=<off>+<len>)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if self.parameterLength == 0 {
+            return out.write(text: b"RouteMatch(") && out.write(text: RouteMatch.routeName(self.routeIdentifier)) && out.write(text: b")")
+        }
+        var ob = Span<u8>(stack: 24)
+        var lb = Span<u8>(stack: 24)
+        let on: usize = TextFormatBuf.formatU64(self.parameterOffset as u64, into: &ob)
+        let ln: usize = TextFormatBuf.formatU64(self.parameterLength as u64, into: &lb)
+        out.write(text: b"RouteMatch(") && out.write(text: RouteMatch.routeName(self.routeIdentifier))
+            && out.write(text: b", param=") && out.write(text: ob[0..on])
+            && out.write(text: b"+") && out.write(text: lb[0..ln]) && out.write(text: b")")
+    }
+
+    /// Formats this route match into an owned `String` (inline SSO for short routes).
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Zero-allocation route matcher (`proven`, `no_alloc`, `no_recursion`).

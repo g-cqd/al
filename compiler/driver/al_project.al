@@ -310,13 +310,11 @@ pub struct DriverProject {
         for i in 2..argc {
             let a = argvPtr[i as usize] as Str
             let ap = a as *u8
-            if DriverFS.strEquals(a, "--lib") {
-                flags = flags | 1
-            } else if DriverFS.strEquals(a, "--force") {
-                flags = flags | 2
-            } else if DriverFS.strEquals(a, "--ui") {
-                flags = flags | 8
-            } else if !DriverFS.strEquals(a, "--bin") && ap[0] != '-' {
+            if DriverFS.strEquals(a, "--lib") { flags = flags | 1 }
+            else if DriverFS.strEquals(a, "--force") { flags = flags | 2 }
+            else if DriverFS.strEquals(a, "--ui") { flags = flags | 8 }
+            else if DriverFS.strEquals(a, "--cli") { flags = flags | 16 }
+            else if !DriverFS.strEquals(a, "--bin") && ap[0] != '-' {
                 let _c: usize = DriverFS.copyStr(a, &nameOut, at: 0)
                 flags = flags | 4
             }
@@ -324,19 +322,23 @@ pub struct DriverProject {
         flags
     }
 
+    private static fun templateKindLabel(_ kind: u32) -> Str {
+        kind == 3 ? " (cli) (" : (kind == 2 ? " (ui app) (" : (kind == 1 ? " (library) (" : " (binary) ("))
+    }
+
     private static fun runNewOrInit(t0: u64, isNew: bool, argc: i32, _ argv: Str) -> i32 {
         if DriverProject.hasHelpFlag(argc: argc, argv) {
-            DriverFS.printStr(isNew ? "usage: al new <name> [--lib|--bin|--ui] [--force]\n" : "usage: al init [name] [--lib|--bin|--ui] [--force]\n")
+            DriverFS.printStr(isNew ? "usage: al new <name> [--lib | --ui | --cli] [--force]\n" : "usage: al init [name] [--lib | --ui | --cli] [--force]\n")
             return 0
         }
         var nameBuf = Span<u8>(stack: 128)
         let _d: usize = DriverFS.copyStr("al_app", &nameBuf, at: 0)
         let flags: u32 = DriverProject.parseNewInitFlags(argc: argc, argv, &nameBuf)
-        let kind: u32 = (flags & 8) != 0 ? 2 : ((flags & 1) != 0 ? 1 : 0)
+        let kind: u32 = (flags & 16) != 0 ? 3 : ((flags & 8) != 0 ? 2 : ((flags & 1) != 0 ? 1 : 0))
         let force: bool = (flags & 2) != 0
         let hasName: bool = (flags & 4) != 0
         if isNew && !hasName {
-            DriverFS.printStr("usage: al new <name> [--lib|--bin|--ui]\n")
+            DriverFS.printStr("usage: al new <name> [--lib | --ui | --cli]\n")
             return 2
         }
         guard DriverProject.isValidPkgName(nameBuf.ptr) else {
@@ -348,7 +350,7 @@ pub struct DriverProject {
         }
         DriverFS.printStr(isNew ? "al new: created " : "al init: initialized ")
         DriverFS.printStr(nameBuf.ptr)
-        DriverFS.printStr(kind == 2 ? " (ui app) (" : (kind == 1 ? " (library) (" : " (binary) ("))
+        DriverFS.printStr(DriverProject.templateKindLabel(kind))
         DriverFS.printMs(DriverFS.nowNs() -% t0)
         DriverFS.printStr(")\n")
         0

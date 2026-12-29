@@ -12,6 +12,10 @@
 /// unbounded verification (`forbid protocol_violation`) + `FormalSAT` window overflow proofs.
 proven mod al.std.http.h2.h2
 
+use al.std.core.ops
+use al.std.text.string
+use al.std.text.text_stream
+
 /// IC3/PDR-verified RFC 9113 §5.1 HTTP/2 stream lifecycle state machine.
 session HTTP2StreamSession {
     state idle -> open | reservedLocal | reservedRemote
@@ -46,6 +50,17 @@ pub struct HTTP2FrameType: Sendable {
     pub static let windowUpdate: u8 = 8
     /// RFC 9113 §6.10 `CONTINUATION` frame type (`0x09`).
     pub static let continuation: u8 = 9
+
+    /// Returns the canonical RFC 9113 frame type name (or `"UNKNOWN"`).
+    pub static fun name(_ frameType: u8) -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        switch frameType {
+            case 0 { b"DATA" } case 1 { b"HEADERS" } case 2 { b"PRIORITY" }
+            case 3 { b"RST_STREAM" } case 4 { b"SETTINGS" } case 5 { b"PUSH_PROMISE" }
+            case 6 { b"PING" } case 7 { b"GOAWAY" } case 8 { b"WINDOW_UPDATE" }
+            case 9 { b"CONTINUATION" } default { b"UNKNOWN" }
+        }
+    }
 }
 
 /// RFC 9113 §4.1 9-byte big-endian HTTP/2 wire frame header (`@packed(be)` zero-UB RUP-verified codec).
@@ -69,7 +84,7 @@ pub struct HTTP2WireHeader: Sendable {
 #assert(reflect.layout(HTTP2WireHeader).isPacked)
 
 /// Decoded 9-byte HTTP/2 frame header (RFC 9113 §4.1).
-pub struct HTTP2FrameHeader: Sendable {
+pub struct HTTP2FrameHeader: Equatable, TextOutputStreamable, Sendable {
     /// 24-bit frame payload length in bytes.
     pub let length: u32
     /// 8-bit frame type identifier (see [[HTTP2FrameType]]).
@@ -78,6 +93,28 @@ pub struct HTTP2FrameHeader: Sendable {
     pub let flags: u8
     /// 31-bit stream identifier (`0` for connection-level frames).
     pub let streamIdentifier: u32
+
+    /// `TextOutputStreamable`: writes `"H2Frame(<TYPE>, stream=<id>, len=<len>, flags=0x<hex>)"` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let ok1: bool = TextStreamFmt.writeText(to: &stream, b"H2Frame(")
+            && TextStreamFmt.writeText(to: &stream, HTTP2FrameType.name(self.frameType))
+            && TextStreamFmt.writeText(to: &stream, b", stream=")
+            && TextStreamFmt.writeU64(to: &stream, self.streamIdentifier as u64)
+        if !ok1 { return false }
+        TextStreamFmt.writeText(to: &stream, b", len=")
+            && TextStreamFmt.writeU64(to: &stream, self.length as u64)
+            && TextStreamFmt.writeText(to: &stream, b", flags=0x")
+            && TextStreamFmt.writeHex(to: &stream, self.flags as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats this decoded HTTP/2 frame header into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 56)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 #assert(reflect.sizeOf(HTTP2FrameHeader) == 32)

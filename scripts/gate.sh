@@ -192,7 +192,7 @@ step_examples() {
 
 step_devtools() {
   ensure_al
-  if ! (bash scripts/test_devtools_e2e.sh); then return 1; fi
+  if ! (AL_DEVTOOLS_JOBS="${AL_DEVTOOLS_JOBS:-4}" bash scripts/test_devtools_e2e.sh); then return 1; fi
   AL_BIN="$AL" bash scripts/test_multiarch_codegen.sh
   AL_BIN="$AL" bash scripts/test_waves_e2e.sh
   "$AL" lint docs/snippets/*.al
