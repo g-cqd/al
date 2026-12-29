@@ -16,9 +16,11 @@ use al.std.core.tape
 use al.std.encoding.json.json
 use al.std.encoding.json.query
 use al.std.ml.gguf_safetensors
+use al.std.text.string
+use al.std.text.text_stream
 
-/// Parsed & validated Hugging Face Transformer architecture configuration.
-pub struct HfModelConfig: Sendable {
+/// Parsed & validated Hugging Face Transformer architecture configuration (`TextOutputStreamable`, `Sendable`).
+pub struct HfModelConfig: TextOutputStreamable, Sendable {
     /// `true` iff JSON parsed and all architectural invariants hold (`hiddenSize > 0`, `nHeads % nKvHeads == 0`, etc.).
     pub let ok: bool
     /// Model family tag (`1=llama`, `2=qwen2`, `3=qwen3`, `4=mistral`, `5=gemma`, `6=phi3`, `7=gpt2`).
@@ -47,10 +49,71 @@ pub struct HfModelConfig: Sendable {
     pub let quantGroupSize: u32
     /// Error code (`0` ok, `1` bad JSON, `2` unknown model_type, `3` missing required field, `4` invalid GQA/geometry).
     pub let errCode: u32
+
+    private static fun familyName(_ fam: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
+        switch fam {
+            case 1 { b"llama" }
+            case 2 { b"qwen2" }
+            case 3 { b"qwen3" }
+            case 4 { b"mistral" }
+            case 5 { b"gemma" }
+            case 6 { b"phi3" }
+            case 7 { b"gpt2" }
+            default { b"unknown" }
+        }
+    }
+
+    private static fun appendLit(_ lit: Span<u8>, dst: inout Span<u8>, at pos: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var p: usize = pos
+        for i in 0..lit.count {
+            if p >= dst.count { return dst.count +% 1 }
+            dst[p] = lit[i]
+            p +%= 1
+        }
+        p
+    }
+
+    private static fun appendLabeledU64(_ label: Span<u8>, _ val: u64, dst: inout Span<u8>, at pos: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var p: usize = HfModelConfig.appendLit(label, &dst, at: pos)
+        if p > dst.count { return dst.count +% 1 }
+        var nb = Span<u8>(stack: 24)
+        let n: usize = TextFormatBuf.formatU64(val, into: &nb)
+        HfModelConfig.appendLit(nb[0..n], &dst, at: p)
+    }
+
+    /// `TextOutputStreamable`: formats architecture summary (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var buf = Span<u8>(stack: 128)
+        if !self.ok {
+            var p: usize = HfModelConfig.appendLabeledU64(b"HfModelConfig(err=", self.errCode as u64, &buf, at: 0)
+            p = HfModelConfig.appendLit(b")", &buf, at: p)
+            return p <= buf.count && out.write(text: buf[0..p])
+        }
+        var p: usize = HfModelConfig.appendLit(b"HfModelConfig(", &buf, at: 0)
+        p = HfModelConfig.appendLit(HfModelConfig.familyName(self.family), &buf, at: p)
+        p = HfModelConfig.appendLabeledU64(b" L=", self.numLayers as u64, &buf, at: p)
+        p = HfModelConfig.appendLabeledU64(b" H=", self.hiddenSize as u64, &buf, at: p)
+        p = HfModelConfig.appendLabeledU64(b" heads=", self.numHeads as u64, &buf, at: p)
+        p = HfModelConfig.appendLabeledU64(b"/", self.numKvHeads as u64, &buf, at: p)
+        p = HfModelConfig.appendLabeledU64(b" headDim=", self.headDim as u64, &buf, at: p)
+        p = HfModelConfig.appendLabeledU64(b" vocab=", self.vocabSize as u64, &buf, at: p)
+        p = HfModelConfig.appendLit(b")", &buf, at: p)
+        p <= buf.count && out.write(text: buf[0..p])
+    }
+
+    /// Formats this Hugging Face config summary into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 96)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
-/// Parsed & alignment-verified Safetensors tensor entry looked up by Hugging Face tensor name.
-pub struct HfSafetensorsEntry: Sendable {
+/// Parsed & alignment-verified Safetensors tensor entry looked up by Hugging Face tensor name (`TextOutputStreamable`, `Sendable`).
+pub struct HfSafetensorsEntry: TextOutputStreamable, Sendable {
     /// `true` iff tensor name was found, dtype recognized, and offset/alignment verified against `fileBytes`.
     pub let ok: bool
     /// Element `TensorDType` tag (`0=F32`, `1=F16`, `2=BF16`, `3=F8_E4M3`, `4=F8_E5M2`, `5=I32`, `6=I8`, `7=U8`).
@@ -65,6 +128,33 @@ pub struct HfSafetensorsEntry: Sendable {
     pub let fileOffset: u64
     /// Exact payload byte length (`end - start`).
     pub let byteCount: u64
+
+    /// `TextOutputStreamable`: formats tensor dtype, shape, offset, and byte length (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if !self.ok { return out.write(text: b"HfSafetensorsEntry(invalid)") }
+        var bT = Span<u8>(stack: 16)
+        var b0 = Span<u8>(stack: 24)
+        var b1 = Span<u8>(stack: 24)
+        var bO = Span<u8>(stack: 24)
+        var bB = Span<u8>(stack: 24)
+        let nT: usize = TextFormatBuf.formatU64(self.dtype as u64, into: &bT)
+        let n0: usize = TextFormatBuf.formatU64(self.dim0, into: &b0)
+        let n1: usize = TextFormatBuf.formatU64(self.dim1, into: &b1)
+        let nO: usize = TextFormatBuf.formatU64(self.fileOffset, into: &bO)
+        let nB: usize = TextFormatBuf.formatU64(self.byteCount, into: &bB)
+        out.write(text: b"HfSafetensorsEntry(dtype=") && out.write(text: bT[0..nT])
+            && out.write(text: b" shape=[") && out.write(text: b0[0..n0]) && out.write(text: b",") && out.write(text: b1[0..n1])
+            && out.write(text: b"] off=") && out.write(text: bO[0..nO])
+            && out.write(text: b" bytes=") && out.write(text: bB[0..nB]) && out.write(text: b")")
+    }
+
+    /// Formats this Safetensors entry into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 96)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// `al` Hugging Face `config.json` & Safetensors header metadata parser.

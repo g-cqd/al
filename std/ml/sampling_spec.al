@@ -15,14 +15,90 @@
 /// ```
 proven mod al.std.ml.sampling_spec
 
-/// Result of a fail-closed greedy `argmax` or constrained token draw.
-pub struct SampledToken: Sendable {
+use al.std.text.string
+use al.std.text.string_fmt
+use al.std.text.text_stream
+
+/// Result of a fail-closed greedy `argmax` or constrained token draw (`TextOutputStreamable`, `Sendable`).
+pub struct SampledToken: TextOutputStreamable, Sendable {
     /// `true` iff at least one finite/non-banned logit existed; `false` refuses cleanly (never emits token `0`).
     pub let hasToken: bool
     /// Winning token index when `hasToken == true` (`0` when refused).
     pub let tokenId: usize
     /// Winning logit value when `hasToken == true`.
     pub let logit: f32
+
+    /// `TextOutputStreamable`: formats `"SampledToken(refused)"` or `"SampledToken(id=<id>, logit=<val>)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if !self.hasToken { return out.write(text: b"SampledToken(refused)") }
+        var ib = Span<u8>(stack: 24)
+        var lb = Span<u8>(stack: 32)
+        let iLen: usize = TextFormatBuf.formatU64(self.tokenId as u64, into: &ib)
+        let lLen: usize = StringFmt.formatFixed(self.logit as f64, decimals: 2, &lb)
+        out.write(text: b"SampledToken(id=") && out.write(text: ib[0..iLen])
+            && out.write(text: b", logit=") && out.write(text: lb[0..lLen]) && out.write(text: b")")
+    }
+
+    /// Formats this sampled token result into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s
+    }
+}
+
+/// Verified LLM sampling hyperparameters (`temperature`, `topK`, `topP`, `minP`, `TextOutputStreamable`, `0`-alloc).
+pub struct SamplingConfig: Equatable, TextOutputStreamable, Sendable {
+    /// Softmax temperature (`0.0` = deterministic greedy argmax).
+    pub let temperature: f32
+    /// Top-K truncation cutoff (`0` = disabled).
+    pub let topK: u32
+    /// Nucleus Top-P cumulative probability cutoff in `(0.0, 1.0]`.
+    pub let topP: f32
+    /// Min-P relative threshold in `[0.0, 1.0]`.
+    pub let minP: f32
+
+    /// Deterministic greedy decoding configuration (`temp=0.0`, `topK=1`, `topP=1.0`, `minP=0.0`).
+    pub static fun greedy() -> SamplingConfig spec { effects no_alloc, no_recursion } {
+        SamplingConfig(temperature: 0.0, topK: 1, topP: 1.0, minP: 0.0)
+    }
+
+    /// Balanced interactive decoding defaults (`temp=0.70`, `topK=40`, `topP=0.95`, `minP=0.05`).
+    pub static fun defaults() -> SamplingConfig spec { effects no_alloc, no_recursion } {
+        SamplingConfig(temperature: 0.7, topK: 40, topP: 0.95, minP: 0.05)
+    }
+
+    /// Returns `true` iff all parameters are finite and within valid probability/temperature bounds.
+    pub fun isValid() -> bool spec { effects no_alloc, no_recursion } {
+        self.temperature == self.temperature && self.temperature >= 0.0
+            && self.topP == self.topP && self.topP > 0.0 && self.topP <= 1.0
+            && self.minP == self.minP && self.minP >= 0.0 && self.minP <= 1.0
+    }
+
+    /// `TextOutputStreamable`: formats `"SamplingConfig(temp=..., topK=..., topP=..., minP=...)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var tb = Span<u8>(stack: 32)
+        var kb = Span<u8>(stack: 16)
+        var pb = Span<u8>(stack: 32)
+        var mb = Span<u8>(stack: 32)
+        let tn: usize = StringFmt.formatFixed(self.temperature as f64, decimals: 2, &tb)
+        let kn: usize = TextFormatBuf.formatU64(self.topK as u64, into: &kb)
+        let pn: usize = StringFmt.formatFixed(self.topP as f64, decimals: 2, &pb)
+        let mn: usize = StringFmt.formatFixed(self.minP as f64, decimals: 2, &mb)
+        out.write(text: b"SamplingConfig(temp=") && out.write(text: tb[0..tn])
+            && out.write(text: b", topK=") && out.write(text: kb[0..kn])
+            && out.write(text: b", topP=") && out.write(text: pb[0..pn])
+            && out.write(text: b", minP=") && out.write(text: mb[0..mn]) && out.write(text: b")")
+    }
+
+    /// Formats these sampling parameters into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Fail-closed token sampler refusing all-banned or empty logit rows (fixes Basalt §3.1 by construction).

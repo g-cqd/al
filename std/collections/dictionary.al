@@ -14,6 +14,8 @@ proven mod al.std.collections.dictionary
 use al.std.collections.swiss_layout
 use al.std.core.literals
 use al.std.core.ops
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Linear `Simd16<u8>` single-allocation SwissTable hash map (`Dictionary<K, V>`, type sugar `[K: V]`).
 pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
@@ -45,34 +47,22 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
         let ctrlBytes: u64 = SwissLayout.align16((bucketCount +% 16) as u64)
         let kBytes: u64 = SwissLayout.checkedAllocBytes(bucketCount, stride: unsafe { UnsafeRawBuffer.stride<K>() })
         let vBytes: u64 = SwissLayout.checkedAllocBytes(bucketCount, stride: unsafe { UnsafeRawBuffer.stride<V>() })
-        if kBytes == 0 || vBytes == 0 {
-            return 0
-        }
+        if kBytes == 0 || vBytes == 0 { return 0 }
         let kAligned: u64 = SwissLayout.align16(kBytes)
-        if kAligned < kBytes || ctrlBytes > 0x3FFF_FFFF_FFFF_FFFF -% kAligned {
-            return 0
-        }
+        if kAligned < kBytes || ctrlBytes > 0x3FFF_FFFF_FFFF_FFFF -% kAligned { return 0 }
         let vOff: u64 = ctrlBytes +% kAligned
-        if vBytes > 0x3FFF_FFFF_FFFF_FFFF -% vOff {
-            return 0
-        }
+        if vBytes > 0x3FFF_FFFF_FFFF_FFFF -% vOff { return 0 }
         let base: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: vOff +% vBytes) }
-        if base == 0 {
-            return 0
-        }
+        if base == 0 { return 0 }
         let words: usize = (bucketCount +% 16) / 8
         unsafe {
             var cw: *u64 = base
-            for w in 0..words {
-                cw[w] = 0x8080_8080_8080_8080
-            }
+            for w in 0..words { cw[w] = 0x8080_8080_8080_8080 }
         }
         base
     }
 
-    private static fun keysOffset(bucketCount: usize) -> u64 {
-        SwissLayout.align16((bucketCount +% 16) as u64)
-    }
+    private static fun keysOffset(bucketCount: usize) -> u64 { SwissLayout.align16((bucketCount +% 16) as u64) }
 
     private static fun valuesOffset(bucketCount: usize) -> u64 {
         let ctrlBytes: u64 = Dictionary<K, V>.keysOffset(bucketCount)
@@ -82,18 +72,11 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
 
     /// Creates an empty `Dictionary<K, V>` pre-allocated to capacity `>= capacity` with OS CSPRNG SipHash key.
     pub init(capacity: usize)
-    spec {
-        effects io.rng
-        ensures result.entryCount == 0
-    } {
-        if capacity > 16_777_216 {
-            return Dictionary<K, V>(ctrlPtr: 0, keysPtr: 0, valuesPtr: 0, bucketMask: 0, entryCount: 0, tombstoneCount: 0, seed0: 0, seed1: 0, hasSeed: false)
-        }
+    spec { effects io.rng; ensures result.entryCount == 0 } {
+        if capacity > 16_777_216 { return Dictionary<K, V>(ctrlPtr: 0, keysPtr: 0, valuesPtr: 0, bucketMask: 0, entryCount: 0, tombstoneCount: 0, seed0: 0, seed1: 0, hasSeed: false) }
         let bucketCount: usize = SwissLayout.computeBucketCount(capacity)
         let base: u64 = Dictionary<K, V>.allocRawBlock(bucketCount)
-        if base == 0 {
-            return Dictionary<K, V>(ctrlPtr: 0, keysPtr: 0, valuesPtr: 0, bucketMask: 0, entryCount: 0, tombstoneCount: 0, seed0: 0, seed1: 0, hasSeed: false)
-        }
+        if base == 0 { return Dictionary<K, V>(ctrlPtr: 0, keysPtr: 0, valuesPtr: 0, bucketMask: 0, entryCount: 0, tombstoneCount: 0, seed0: 0, seed1: 0, hasSeed: false) }
         let kp: u64 = base +% Dictionary<K, V>.keysOffset(bucketCount)
         let vp: u64 = base +% Dictionary<K, V>.valuesOffset(bucketCount)
         var seed = Span<u8>(stack: 16)
@@ -107,14 +90,10 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
     /// Creates an empty `Dictionary<K, V>` with an explicit 128-bit SipHash-1-3 key `(k0, k1)`.
     pub init(capacity: usize, k0: u64, k1: u64)
     spec { ensures result.entryCount == 0 } {
-        if capacity == 0 || capacity > 16_777_216 {
-            return Dictionary<K, V>(ctrlPtr: 0, keysPtr: 0, valuesPtr: 0, bucketMask: 0, entryCount: 0, tombstoneCount: 0, seed0: k0, seed1: k1, hasSeed: true)
-        }
+        if capacity == 0 || capacity > 16_777_216 { return Dictionary<K, V>(ctrlPtr: 0, keysPtr: 0, valuesPtr: 0, bucketMask: 0, entryCount: 0, tombstoneCount: 0, seed0: k0, seed1: k1, hasSeed: true) }
         let bucketCount: usize = SwissLayout.computeBucketCount(capacity)
         let base: u64 = Dictionary<K, V>.allocRawBlock(bucketCount)
-        if base == 0 {
-            return Dictionary<K, V>(ctrlPtr: 0, keysPtr: 0, valuesPtr: 0, bucketMask: 0, entryCount: 0, tombstoneCount: 0, seed0: k0, seed1: k1, hasSeed: true)
-        }
+        if base == 0 { return Dictionary<K, V>(ctrlPtr: 0, keysPtr: 0, valuesPtr: 0, bucketMask: 0, entryCount: 0, tombstoneCount: 0, seed0: k0, seed1: k1, hasSeed: true) }
         let kp: u64 = base +% Dictionary<K, V>.keysOffset(bucketCount)
         let vp: u64 = base +% Dictionary<K, V>.valuesOffset(bucketCount)
         Dictionary<K, V>(ctrlPtr: base, keysPtr: kp, valuesPtr: vp, bucketMask: bucketCount - 1, entryCount: 0, tombstoneCount: 0, seed0: k0, seed1: k1, hasSeed: true)
@@ -414,6 +393,24 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
             ConstantTime.wipe(&raw)
             unsafe { UnsafeRawBuffer.free(self.ctrlPtr) }
         }
+    }
+
+    /// Streams `"Dictionary(count=<n>, capacity=<c>)"` into any `inout some TextOutputStream` (`no_alloc`).
+    pub fun writeSummary(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let cap: usize = self.ctrlPtr == 0 ? 0 : (self.bucketMask +% 1)
+        TextStreamFmt.writeText(to: &stream, b"Dictionary(count=")
+            && TextStreamFmt.writeU64(to: &stream, self.entryCount as u64)
+            && TextStreamFmt.writeText(to: &stream, b", capacity=")
+            && TextStreamFmt.writeU64(to: &stream, cap as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats `"Dictionary(count=<n>, capacity=<c>)"` into an owned `String` (`0` leaks).
+    pub fun summaryString() -> String {
+        var s = String(capacity: 40)
+        _ = self.writeSummary(to: &s)
+        s
     }
 }
 

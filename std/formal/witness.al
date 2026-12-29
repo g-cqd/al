@@ -11,12 +11,16 @@
 /// ```
 proven mod al.std.formal.witness
 
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
+
 /// Zero-size capability-bearing single-use proof witness (`linear struct`).
 ///
 /// Mint a `ProofWitness` only inside an establishing factory after verifying the precondition
 /// (signature check, handshake validation, bounds proof), and require `consuming ProofWitness`
 /// on downstream steps so skipped, forged, or replayed transitions fail to compile.
-pub linear struct ProofWitness {
+pub linear struct ProofWitness: TextOutputStreamable {
     /// Domain tag identifying the verified claim (`0` reserved for uninitialized).
     pub let claimTag: u64
 
@@ -37,10 +41,24 @@ pub linear struct ProofWitness {
     } {
         self.claimTag
     }
+
+    /// `TextOutputStreamable`: borrows `self` without consuming and streams `"ProofWitness(claim=0x<hex>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"ProofWitness(claim=0x")
+            && TextStreamFmt.writeHex(to: &out, self.claimTag)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this linear witness without consuming it into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 40)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Pair of a verified payload and its linear proof witness (`VerifiedPair`).
-pub linear struct VerifiedHandle {
+pub linear struct VerifiedHandle: TextOutputStreamable {
     /// Verified non-zero handle or identifier.
     pub let handle: u64
     /// Single-use linear witness proving `handle` passed boundary validation.
@@ -62,6 +80,22 @@ pub linear struct VerifiedHandle {
     } {
         let _tag: u64 = self.witness.discharge()
         self.handle
+    }
+
+    /// `TextOutputStreamable`: borrows `self` without consuming and streams `"VerifiedHandle(handle=<h>, claim=0x<hex>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"VerifiedHandle(handle=")
+            && TextStreamFmt.writeU64(to: &out, self.handle)
+            && TextStreamFmt.writeText(to: &out, b", claim=0x")
+            && TextStreamFmt.writeHex(to: &out, self.witness.claimTag)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this verified handle without consuming it into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
     }
 }
 

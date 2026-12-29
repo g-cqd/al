@@ -8,9 +8,13 @@
 /// ```
 proven mod al.std.formal.contracts
 
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
+
 /// Capability-gated witness minting proof that a predicate identified by `claimTag` holds for `subjectHash`.
 /// Can only be produced through `ContractWitness.certify` once the caller's check succeeds (`valid == true`).
-pub struct ContractWitness: Sendable {
+pub struct ContractWitness: TextOutputStreamable, Sendable {
     /// Caller-defined claim domain identifier (e.g., `1 = nonEmpty`, `2 = sorted`, `3 = inRange`).
     pub let claimTag: u32
     /// Digest or identity of the subject value/slice certified.
@@ -27,10 +31,26 @@ pub struct ContractWitness: Sendable {
     } {
         ContractWitness(claimTag: claimTag, subjectHash: subjectHash, valid: predicateHolds)
     }
+
+    /// `TextOutputStreamable`: streams `"ContractWitness(tag=<t>, hash=0x<hex>, valid=<true|false>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"ContractWitness(tag=")
+            && TextStreamFmt.writeU64(to: &out, self.claimTag as u64)
+            && TextStreamFmt.writeText(to: &out, b", hash=0x")
+            && TextStreamFmt.writeHex(to: &out, self.subjectHash)
+            && TextStreamFmt.writeText(to: &out, self.valid ? b", valid=true)" : b", valid=false)")
+    }
+
+    /// Formats this witness into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Value-semantic bounded `u64` refinement type carrying compile-time invariant `minVal <= value <= maxVal`.
-pub struct RefinedRangeU64: Sendable {
+pub struct RefinedRangeU64: TextOutputStreamable, Sendable {
     /// Certified value guaranteed to lie in `[minVal, maxVal]`.
     pub let value: u64
     /// Inclusive lower bound.
@@ -54,10 +74,28 @@ pub struct RefinedRangeU64: Sendable {
         }
         RefinedRangeU64(value: minVal, minVal: minVal, maxVal: maxVal, ok: false)
     }
+
+    /// `TextOutputStreamable`: streams `"RefinedRangeU64(value=<v>, min=<lo>, max=<hi>, ok=<true|false>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"RefinedRangeU64(value=")
+            && TextStreamFmt.writeU64(to: &out, self.value)
+            && TextStreamFmt.writeText(to: &out, b", min=")
+            && TextStreamFmt.writeU64(to: &out, self.minVal)
+            && TextStreamFmt.writeText(to: &out, b", max=")
+            && TextStreamFmt.writeU64(to: &out, self.maxVal)
+            && TextStreamFmt.writeText(to: &out, self.ok ? b", ok=true)" : b", ok=false)")
+    }
+
+    /// Formats this refined range into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 72)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Value-semantic non-zero `u64` divisor witness (`value >= 1`), preventing division-by-zero traps.
-pub struct NonZeroU64: Sendable {
+pub struct NonZeroU64: TextOutputStreamable, Sendable {
     /// Divisor value (`>= 1` when `ok == true`, `1` fallback when `ok == false`).
     pub let value: u64
     /// `true` iff the original input was strictly greater than zero.
@@ -83,10 +121,24 @@ pub struct NonZeroU64: Sendable {
     } {
         NonZeroU64.make(raw)
     }
+
+    /// `TextOutputStreamable`: streams `"NonZeroU64(value=<v>, ok=<true|false>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"NonZeroU64(value=")
+            && TextStreamFmt.writeU64(to: &out, self.value)
+            && TextStreamFmt.writeText(to: &out, self.ok ? b", ok=true)" : b", ok=false)")
+    }
+
+    /// Formats this non-zero divisor into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 40)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Pre-state snapshot value (`@Snapshot` / `old(...)` parity) for explicit postcondition assertions.
-pub struct SnapshotU64: Sendable {
+pub struct SnapshotU64: TextOutputStreamable, Sendable {
     /// Captured pre-state value.
     pub let before: u64
 
@@ -112,6 +164,20 @@ pub struct SnapshotU64: Sendable {
     pub fun advancedBy(_ after: u64, delta: u64) -> bool
     spec { effects no_alloc, no_recursion } {
         after == self.before +% delta
+    }
+
+    /// `TextOutputStreamable`: streams `"SnapshotU64(before=<b>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"SnapshotU64(before=")
+            && TextStreamFmt.writeU64(to: &out, self.before)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this snapshot into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 32)
+        _ = self.write(to: &s)
+        s
     }
 }
 

@@ -7,6 +7,7 @@ mod compiler.driver.al_project
 
 use compiler.checker.target_prop
 use compiler.driver.al_fs
+use compiler.driver.al_init_scaffold
 use compiler.driver.al_link_args
 use compiler.driver.al_llvm_link
 use compiler.driver.al_paths
@@ -303,52 +304,6 @@ pub struct DriverProject {
         DriverProject.putStr(rel, &out, &pos)
     }
 
-    private static fun writeTemplateSource(_ dirPrefix: Str, _ pkgName: Str, isLib: bool, force: bool) -> bool {
-        var pathBuf = Span<u8>(stack: 512)
-        DriverProject.joinPath(dirPrefix, isLib ? "src/lib.al" : "src/main.al", &pathBuf)
-        if !force && DriverProject.fileExists(pathBuf.ptr) {
-            return true
-        }
-        var src = Span<u8>(stack: 1024)
-        var sp = Span<usize>(stack: 1)
-        sp[0] = 0
-        DriverProject.putStr("proven mod ", &src, &sp)
-        DriverProject.putStr(pkgName, &src, &sp)
-        if isLib {
-            DriverProject.putStr(".lib\n\n/// Adds two bounded integers.\npub fun add(_ a: i64, _ b: i64) -> i64\nspec {\n    requires a >= 0 && a <= 1_000_000 && b >= 0 && b <= 1_000_000\n    ensures result == a + b\n} {\n    a + b\n}\n\ntest \"add works\" {\n    expect(add(2, 3) == 5)\n}\n", &src, &sp)
-        } else {
-            DriverProject.putStr(".main\n\nuse al.std.io.stdio\n\n/// Doubles a bounded integer.\npub fun twice(_ x: i64) -> i64\nspec {\n    requires x >= 0 && x <= 1_000_000\n    ensures result == x + x\n} {\n    x + x\n}\n\npub fun main() -> i32 {\n    IO.println(\"Hello from ", &src, &sp)
-            DriverProject.putStr(pkgName, &src, &sp)
-            DriverProject.putStr("!\")\n    twice(21) == 42 ? 0 : 1\n}\n\ntest \"twice works\" {\n    expect(twice(21) == 42)\n}\n", &src, &sp)
-        }
-        DriverFS.writeFile(pathBuf.ptr, src, byteCount: sp[0])
-    }
-
-    private static fun writeProjectFiles(_ dirPrefix: Str, _ pkgName: Str, isLib: bool, force: bool) -> bool {
-        var pathBuf = Span<u8>(stack: 512)
-        DriverProject.joinPath(dirPrefix, "al.toml", &pathBuf)
-        if !force && DriverProject.fileExists(pathBuf.ptr) {
-            DriverFS.printStr("al: al.toml already exists (pass --force to overwrite)\n")
-            return false
-        }
-        if DriverFS.strLength(dirPrefix) > 0 {
-            let _m0: i32 = mkdir(dirPrefix, 493)
-        }
-        DriverProject.joinPath(dirPrefix, "src", &pathBuf)
-        let _m1: i32 = mkdir(pathBuf.ptr, 493)
-        var toml = Span<u8>(stack: 1024)
-        var tp = Span<usize>(stack: 1)
-        tp[0] = 0
-        DriverProject.putStr("[package]\nname = \"", &toml, &tp)
-        DriverProject.putStr(pkgName, &toml, &tp)
-        DriverProject.putStr("\"\nversion = \"0.1.0\"\nedition = \"2026\"\nentry = \"", &toml, &tp)
-        DriverProject.putStr(isLib ? "src/lib.al" : "src/main.al", &toml, &tp)
-        DriverProject.putStr("\"\n\n[format]\nindent_width = 4\nline_length = 120\n\n[lint]\nfile_length = 500\n", &toml, &tp)
-        DriverProject.joinPath(dirPrefix, "al.toml", &pathBuf)
-        guard DriverFS.writeFile(pathBuf.ptr, toml, byteCount: tp[0]) else { return false }
-        DriverProject.writeTemplateSource(dirPrefix, pkgName, isLib: isLib, force: force)
-    }
-
     private static fun parseNewInitFlags(argc: i32, _ argv: Str, nameOut: inout Span<u8>) -> u32 {
         let argvPtr = argv as *u64
         var flags: u32 = 0
@@ -386,7 +341,7 @@ pub struct DriverProject {
             DriverFS.printStr("al: invalid package name (expected [A-Za-z_][A-Za-z0-9_-]*)\n")
             return 2
         }
-        guard DriverProject.writeProjectFiles(isNew ? nameBuf.ptr : "", nameBuf.ptr, isLib: isLib, force: force) else {
+        guard DriverInitScaffold.writeProjectFiles(isNew ? nameBuf.ptr : "", nameBuf.ptr, isLib: isLib, force: force) else {
             return 1
         }
         DriverFS.printStr(isNew ? "al new: created " : "al init: initialized ")

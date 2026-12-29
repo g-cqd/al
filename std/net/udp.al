@@ -10,6 +10,8 @@ proven mod al.std.net.udp
 use al.std.core.ops
 use al.std.core.protocols
 use al.std.net.posix
+use al.std.text.string
+use al.std.text.text_stream
 
 @target(posix)
 extern "C" {
@@ -71,6 +73,41 @@ pub struct UDP: Sendable {
         requires address.count >= 4
     } {
         POSIXNet.decodePort(address)
+    }
+}
+
+/// Value-type IPv4 UDP endpoint (`udp://a.b.c.d:port`) with `Equatable`, `Hashable`, `TextOutputStreamable`, & `toString()`.
+pub struct UDPEndpoint: Equatable, Hashable, TextOutputStreamable, Sendable {
+    pub let a: u8
+    pub let b: u8
+    pub let c: u8
+    pub let d: u8
+    pub let port: u16
+
+    /// Constructs loopback endpoint `127.0.0.1:port`.
+    pub static fun loopback(port: u16) -> UDPEndpoint spec { effects no_alloc, no_recursion } {
+        UDPEndpoint(a: 127, b: 0, c: 0, d: 1, port: port)
+    }
+
+    /// `TextOutputStreamable`: writes `"udp://a.b.c.d:port"` straight into `stream` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let okIp: bool = TextStreamFmt.writeText(to: &stream, b"udp://")
+            && TextStreamFmt.writeU64(to: &stream, self.a as u64)
+            && TextStreamFmt.writeByte(to: &stream, '.')
+            && TextStreamFmt.writeU64(to: &stream, self.b as u64)
+            && TextStreamFmt.writeByte(to: &stream, '.')
+            && TextStreamFmt.writeU64(to: &stream, self.c as u64)
+            && TextStreamFmt.writeByte(to: &stream, '.')
+            && TextStreamFmt.writeU64(to: &stream, self.d as u64)
+        okIp && TextStreamFmt.writeByte(to: &stream, ':') && TextStreamFmt.writeU64(to: &stream, self.port as u64)
+    }
+
+    /// Formats `"udp://a.b.c.d:port"` into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 28)
+        _ = self.write(to: &s)
+        s
     }
 }
 
@@ -240,6 +277,23 @@ pub linear struct UDPSocket: Releasable {
     /// Consumes and closes the UDP socket file descriptor.
     pub consuming fun release()
     spec { effects io.net, no_alloc, no_recursion } { POSIXNet.closeFileDescriptor(self.fileDescriptor) }
+
+    /// Streams `"UDPSocket(fd=<fd>, port=<p>)"` into any `inout some TextOutputStream` (`no_alloc`).
+    pub fun writeSummary(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"UDPSocket(fd=")
+            && TextStreamFmt.writeI64(to: &stream, self.fileDescriptor as i64)
+            && TextStreamFmt.writeText(to: &stream, b", port=")
+            && TextStreamFmt.writeU64(to: &stream, self.localPort as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats `"UDPSocket(fd=<fd>, port=<p>)"` into an owned `String` (`0` leaks).
+    pub fun summaryString() -> String {
+        var s = String(capacity: 36)
+        _ = self.writeSummary(to: &s)
+        s
+    }
 }
 
 test "UDPSocket loopback datagram round-trip with SO_REUSEPORT" {

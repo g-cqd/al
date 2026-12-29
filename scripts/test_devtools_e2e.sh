@@ -3005,6 +3005,56 @@ else
 fi
 }
 
+run_test_89() {
+    local TMP="$BASE_TMP/t_89"
+    local RES_FILE="$BASE_TMP/res_89.txt"
+    mkdir -p "$TMP/bad_json"
+# 89. Wave 91 Permanent Gate (`t1109`): Live `al doctor --json` (repo root `link_summary == "none"`,
+#     `Benchmarks/twelve-dollar/` `"-l sqlite3"`, & temp invalid `[link]` dir exit 1 with valid JSON
+#     `ok == False && link_ok == False`), BSOTA-56 OrderedDictionary/OrderedSet/Set (3/3), Vector/SVG
+#     streaming (3/3), SplitMix64/FastRandom/SolveReport (2/2), and per-file `al doc --verify` on all 8
+#     Wave 91 stdlib modules!
+cat > "$TMP/bad_json/al.toml" <<'EOF'
+[package]
+name = "bad_json"
+version = "0.1.0"
+
+[link]
+libs = ["-evil"]
+EOF
+local o_jr="" o_jt="" o_jb="" o_od="" o_vs="" o_rl="" o_dv="" f_doc="" jb_ok=0 docs_ok=1
+if ! o_jb="$(cd "$TMP/bad_json" && "$AL_BIN" doctor --json 2>&1)"; then
+    if python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"] is False and d["link_ok"] is False and d["version"]' <<< "$o_jb"; then
+        jb_ok=1
+    fi
+fi
+if [[ "$jb_ok" -eq 1 ]] \
+    && o_jr="$(cd "$ROOT" && "$AL_BIN" doctor --json 2>&1)" \
+    && python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"] is True and d["link_ok"] is True and d["link_summary"] == "none" and d["version"]' <<< "$o_jr" \
+    && o_jt="$(cd "$ROOT/Benchmarks/twelve-dollar" && "$AL_BIN" doctor --json 2>&1)" \
+    && python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"] is True and d["link_ok"] is True and "-l sqlite3" in d["link_summary"] and d["version"]' <<< "$o_jt" \
+    && o_od="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_ordered_set_dict_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_od" \
+    && o_vs="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_vector_svg_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_vs" \
+    && o_rl="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_random_linalg_stream.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_rl"; then
+    for f_doc in std/collections/ordered_dictionary.al std/collections/ordered_set.al std/collections/set.al std/graphics/vector/vector_types.al std/graphics/vector/svg_shapes.al std/graphics/vector/svg.al std/math/random.al std/math/linalg_solve.al; do
+        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
+            docs_ok=0
+            break
+        fi
+    done
+    if [[ "$docs_ok" -eq 1 ]]; then
+        ok "89. Wave 91 gate (doctor --json root/twelve-dollar/invalid 3/3, OrderedDict/Set 3/3, Vector/SVG 3/3, Random/LinAlg 2/2, 8/8 doc --verify) passes"
+    else
+        fail "89. Wave 91 gate failed on doc --verify $f_doc: $o_dv"
+    fi
+else
+    fail "89. Wave 91 gate failed: jb_ok=$jb_ok jb=$o_jb jr=$o_jr jt=$o_jt od=$o_od vs=$o_vs rl=$o_rl"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -3089,7 +3139,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3133,7 +3183,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 88); do
+for tid in $(seq 1 89); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3151,4 +3201,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 88 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 89 ]]

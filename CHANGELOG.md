@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.91.0] — Wave 91: `al doctor --json`, Parallel Darwin ARM64 `verify_docs_std.sh` + `75m` CI & SIGPIPE Fix, `TextOutputStream` Collections/Vector/SVG/Random/LinAlg & Wave 90 Gate #88 (`e58fdad8`)
+
+- **Machine-Readable `al doctor --json` (`compiler/driver/al_doctor.al`, `t_w89_doctor_help_link` `2/2`):**
+  - Added zero-alloc RFC 8259 JSON escaping and `al doctor --json` emitting `{"version","os","arch","llvm_ok","link_ok","link_summary","ok"}` with exact exit `0`/`1` (`344/344 = 100.0%` compiler coverage).
+- **CI macOS ARM64 Speedup, SIGPIPE Fix & Wave 90 Gate #88 (`scripts/{verify_docs_std,test_examples_build}.sh`, `.github/workflows/ci.yml`, `88/88`):**
+  - Parallelized Darwin ARM64 in `scripts/verify_docs_std.sh` with `0` exclusions (`3–4×` faster on macOS), bumped `al-selfhost` `timeout-minutes: 55 -> 75` in `.github/workflows/ci.yml` (`actionlint` `0`), eliminated `pipefail` + `grep -q` SIGPIPE race in `scripts/test_examples_build.sh`, added Wave 90 Gate #88 (`88/88`), and synced `CHANGELOG.md` & `docs-site/content/reference/` for `v0.90.0`.
+- **`TextOutputStream` Collections, Vector/SVG, Random & LinAlg (`BSOTA-56` — `t_bsota56_ordered_set_dict_stream` `3/3`, `t_bsota56_vector_svg_stream` `3/3`, `t_bsota56_random_linalg_stream` `2/2`):**
+  - Added `OrderedDictionary.{get,firstKey,lastKey,writeSummary,summaryString}`, `OrderedSet.{first,last,writeSummary,summaryString}`, and `Set.{capacity,writeSummary,summaryString}`.
+  - Conformed `VectorLayer`, `VectorContour`, and `VectorMetrics` to `TextOutputStreamable`; added XML-escaped `SVGShapes.{writeRect,writeCircle,writeEllipse,writeLine}`, `SVGWriter.{writeSvgHeader,writeSvgFooter,writePath,writeSummary,summaryString}`, and `SVGImporter.parseSpan`.
+  - Added `SplitMix64`/`FastRandom` `nextBool`/`nextUnitF64`/`nextU64(inUpperBound:)` + `TextOutputStreamable` and `LinAlgSolve.residualReport` / `SolveReport` `TextOutputStreamable` (`0` leaks).
+
+---
+
 ## [0.90.0] — Wave 90 Pre-1.0 Milestone: Unannotated Payload-Enum Inference & POD Equality, `TextOutputStream` Core/Collections/Concurrency/Stats, 4-Repo Pre-1.0 Ecosystem Sweep & Wave 89 Gate #87 (`504153d3`)
 
 - **Unannotated Payload-Enum Inference & POD Equality (`compiler/emit/llvm_expr_{emit,p1,p2,p4,p5}.al`, `llvm_str_ops.al`, `t_w90_payload_enum_infer` `3/3`):**

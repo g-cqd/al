@@ -12,6 +12,8 @@ proven mod al.std.lisp.printer
 
 use al.std.lisp.parser
 use al.std.lisp.sexpr
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Zero-allocation canonical S-expression formatter & SBPL-safe string escaper (`proven`, `no_alloc`, `no_recursion`).
 pub struct SExprPrinter: Sendable {
@@ -260,6 +262,137 @@ pub struct SExprPrinter: Sendable {
             p = SExprPrinter.putByte(&out, at: p, '\n')
         }
         p
+    }
+
+    /// Streams an SBPL-safe quoted string `"..."` into any `inout some TextOutputStream` (`0` heap allocs on `TextSpanSink`).
+    /// Rejects NUL and ASCII control bytes (`< 0x20` or `0x7F`) fail-closed (`returns false`, emits 0 bytes).
+    pub static fun writeQuoted(to stream: inout some TextOutputStream, _ raw: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        guard SExprArena.isSafeSbplText(raw, length: raw.count) else { return false }
+        if !TextStreamFmt.writeByte(to: &stream, '"') { return false }
+        for i in 0..raw.count {
+            let b: u8 = raw[i]
+            if (b == '\\' || b == '"') && !TextStreamFmt.writeByte(to: &stream, '\\') { return false }
+            if !TextStreamFmt.writeByte(to: &stream, b) { return false }
+        }
+        TextStreamFmt.writeByte(to: &stream, '"')
+    }
+
+    private static fun writeIndentStream(to stream: inout some TextOutputStream, depth: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires depth <= 64 } {
+        if !TextStreamFmt.writeByte(to: &stream, '\n') { return false }
+        var sp = Span<u8>(stack: 128)
+        let n: usize = depth *% 2
+        for i in 0..n { sp[i] = ' ' }
+        n == 0 || TextStreamFmt.writeText(to: &stream, sp[0..n])
+    }
+
+    private static fun writeOpenStream(to stream: inout some TextOutputStream, kind: u32, closeOut: inout Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion; requires closeOut.count >= 1 } {
+        if kind == SExprKind.list || kind == SExprKind.dottedList {
+            closeOut[0] = ')'
+            return TextStreamFmt.writeByte(to: &stream, '(')
+        }
+        if kind == SExprKind.bracketList {
+            closeOut[0] = ']'
+            return TextStreamFmt.writeByte(to: &stream, '[')
+        }
+        if kind == SExprKind.vector {
+            closeOut[0] = ')'
+            return TextStreamFmt.writeText(to: &stream, b"#(")
+        }
+        closeOut[0] = 0
+        if kind == SExprKind.quote { return TextStreamFmt.writeByte(to: &stream, '\'') }
+        if kind == SExprKind.quasiquote { return TextStreamFmt.writeByte(to: &stream, '`') }
+        if kind == SExprKind.unquote { return TextStreamFmt.writeByte(to: &stream, ',') }
+        TextStreamFmt.writeText(to: &stream, b",@")
+    }
+
+    private static fun writePendingStream(
+        to stream: inout some TextOutputStream, _ src: Span<u8>, _ nodes: Span<u32>, pending: u32, pretty: bool,
+        curIds: inout Span<u32>, closeCh: inout Span<u8>, multi: inout Span<u8>, firstFlag: inout Span<u8>, depthBox: inout Span<usize>
+    ) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires depthBox.count >= 1 && depthBox[0] <= 64 && curIds.count >= 64 && closeCh.count >= 64 && multi.count >= 64 && firstFlag.count >= 64
+    } {
+        let k: u32 = SExprArena.kind(nodes, pending)
+        if !SExprKind.isCompound(k) {
+            let s = SExprArena.spanStart(nodes, pending) as usize
+            let e = SExprArena.spanEnd(nodes, pending) as usize
+            return s <= e && e <= src.count && TextStreamFmt.writeText(to: &stream, src[s..e])
+        }
+        let d: usize = depthBox[0]
+        guard d < SExprPrinter.maxDepth else { return false }
+        var cc = Span<u8>(stack: 1)
+        if !SExprPrinter.writeOpenStream(to: &stream, kind: k, &cc) { return false }
+        curIds[d] = SExprArena.firstChild(nodes, pending)
+        closeCh[d] = cc[0]
+        multi[d] = (pretty && cc[0] != 0 && SExprPrinter.hasCompoundChild(nodes, pending)) ? 1 : 0
+        firstFlag[d] = 1
+        depthBox[0] = d +% 1
+        true
+    }
+
+    /// Streams one S-expression subtree `rootId` directly into `stream` (`0` heap allocs on `TextSpanSink`).
+    pub static fun writeNode(
+        to stream: inout some TextOutputStream, _ src: Span<u8>, _ nodes: Span<u32>, rootId: u32, pretty: bool
+    ) -> bool
+    spec { effects no_alloc, no_recursion } {
+        guard SExprArena.isValid(nodes, rootId) else { return false }
+        var curIds = Span<u32>(stack: 64)
+        var closeCh = Span<u8>(stack: 64)
+        var multi = Span<u8>(stack: 64)
+        var firstFlag = Span<u8>(stack: 64)
+        var depthBox = Span<usize>(stack: 1)
+        depthBox[0] = 0
+        var pending: u32 = rootId
+        for _ in 0..262_144 {
+            if pending != 0 {
+                if !SExprPrinter.writePendingStream(to: &stream, src, nodes, pending: pending, pretty: pretty, &curIds, &closeCh, &multi, &firstFlag, &depthBox) { return false }
+                pending = 0
+                continue
+            }
+            let d: usize = depthBox[0]
+            if d == 0 { break }
+            let top: usize = d -% 1
+            let child: u32 = curIds[top]
+            if child == 0 {
+                if closeCh[top] != 0 && !TextStreamFmt.writeByte(to: &stream, closeCh[top]) { return false }
+                depthBox[0] = top
+            } else {
+                if firstFlag[top] == 0 {
+                    let okSep: bool = (pretty && multi[top] != 0) ? SExprPrinter.writeIndentStream(to: &stream, depth: d) : TextStreamFmt.writeByte(to: &stream, ' ')
+                    if !okSep { return false }
+                }
+                firstFlag[top] = 0
+                curIds[top] = SExprArena.nextSibling(nodes, child)
+                pending = child
+            }
+        }
+        true
+    }
+
+    /// Streams `roots[0..rootCount)` separated by newlines directly into `stream` (`no_alloc`, matches `formatDocument`).
+    pub static fun write(
+        to stream: inout some TextOutputStream, _ src: Span<u8>, _ nodes: Span<u32>, _ roots: Span<u32>, rootCount: usize, pretty: bool
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires rootCount <= roots.count && rootCount <= 4_096 } {
+        for i in 0..rootCount {
+            if i > 0 && !TextStreamFmt.writeByte(to: &stream, '\n') { return false }
+            if !SExprPrinter.writeNode(to: &stream, src, nodes, rootId: roots[i], pretty: pretty) { return false }
+        }
+        rootCount == 0 || TextStreamFmt.writeByte(to: &stream, '\n')
+    }
+
+    /// Buffer-free S-expression document formatter returning an owned `String` (`0` leaks).
+    pub static fun toString(
+        _ src: Span<u8>, _ nodes: Span<u32>, _ roots: Span<u32>, rootCount: usize, pretty: bool
+    ) -> String
+    spec { requires rootCount <= roots.count && rootCount <= 4_096 } {
+        var out = String(capacity: src.count +% 32)
+        _ = SExprPrinter.write(to: &out, src, nodes, roots, rootCount: rootCount, pretty: pretty)
+        out
     }
 }
 

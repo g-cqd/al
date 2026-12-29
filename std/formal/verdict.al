@@ -12,9 +12,11 @@ proven mod al.std.formal.verdict
 
 use al.std.core.ops
 use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Fail-closed reason why a proof engine could not produce a certified `proven` or `refuted` verdict.
-pub enum UnknownReason: CaseIterable, RawRepresentable, Equatable, Hashable, Sendable {
+pub enum UnknownReason: CaseIterable, RawRepresentable, Equatable, Hashable, TextOutputStreamable, Sendable {
     /// No unknown reason (reserved for `proven` / `refuted` verdicts).
     case none
     /// Search, pivot, branch-and-bound, or conflict budget was exhausted.
@@ -29,6 +31,26 @@ pub enum UnknownReason: CaseIterable, RawRepresentable, Equatable, Hashable, Sen
     case invalidInput
     /// Post-solve self-check (`ModelEval` or certificate replay) rejected the candidate.
     case selfCheckFailed
+
+    /// `TextOutputStreamable`: streams the canonical reason name (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        switch self {
+            case .none { TextStreamFmt.writeText(to: &out, b"none") }
+            case .budgetExhausted { TextStreamFmt.writeText(to: &out, b"budgetExhausted") }
+            case .capacityOverflow { TextStreamFmt.writeText(to: &out, b"capacityOverflow") }
+            case .arithmeticOverflow { TextStreamFmt.writeText(to: &out, b"arithmeticOverflow") }
+            case .unsupportedConstruct { TextStreamFmt.writeText(to: &out, b"unsupportedConstruct") }
+            case .invalidInput { TextStreamFmt.writeText(to: &out, b"invalidInput") }
+            case .selfCheckFailed { TextStreamFmt.writeText(to: &out, b"selfCheckFailed") }
+        }
+    }
+
+    /// Formats this reason into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 24)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Canonical 3-state verdict code (`0 = proven/UNSAT`, `1 = refuted/SAT`, `2 = unknown/fail-closed`).
@@ -43,7 +65,7 @@ pub struct VerdictCode: Sendable {
 
 /// 3-state fail-closed verdict carrying an explicit [[UnknownReason]] on `unknown` outcomes.
 /// `Equatable` and `Hashable` are compiler-synthesized directly from protocol conformance.
-pub struct ProofVerdict: Equatable, Hashable, Sendable {
+pub struct ProofVerdict: Equatable, Hashable, TextOutputStreamable, Sendable {
     /// Raw 3-state verdict code (`0` = proven/UNSAT, `1` = refuted/SAT, `2` = unknown).
     pub let code: u32
     /// Structured reason when `code == VerdictCode.unknown` (`UnknownReason.none` otherwise).
@@ -87,16 +109,49 @@ pub struct ProofVerdict: Equatable, Hashable, Sendable {
     pub var isRefuted: bool { self.code == 1 }
     /// `true` iff the verdict failed closed as `unknown`.
     pub var isUnknown: bool { self.code == 2 }
+
+    /// `TextOutputStreamable`: streams `"PROVEN"`, `"REFUTED"`, or `"UNKNOWN(<reason>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        if self.code == 0 { return TextStreamFmt.writeText(to: &out, b"PROVEN") }
+        if self.code == 1 { return TextStreamFmt.writeText(to: &out, b"REFUTED") }
+        if self.reason == .none { return TextStreamFmt.writeText(to: &out, b"UNKNOWN") }
+        TextStreamFmt.writeText(to: &out, b"UNKNOWN(")
+            && self.reason.write(to: &out)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this verdict into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 32)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Canonical 3-state insertion result for bounded hash sets (prevents silent slot-0 eviction on full tables).
-pub enum InsertStatus: CaseIterable, RawRepresentable, Equatable, Hashable, Sendable {
+pub enum InsertStatus: CaseIterable, RawRepresentable, Equatable, Hashable, TextOutputStreamable, Sendable {
     /// Key was newly inserted.
     case inserted
     /// Key was already present (no table mutation).
     case duplicate
     /// Table is full; key was NOT inserted (fail-closed, zero corruption).
     case full
+
+    /// `TextOutputStreamable`: streams `"inserted"`, `"duplicate"`, or `"full"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        switch self {
+            case .inserted { TextStreamFmt.writeText(to: &out, b"inserted") }
+            case .duplicate { TextStreamFmt.writeText(to: &out, b"duplicate") }
+            case .full { TextStreamFmt.writeText(to: &out, b"full") }
+        }
+    }
+
+    /// Formats this status into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 16)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 #assert(reflect.sizeOf(ProofVerdict) == 16)

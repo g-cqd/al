@@ -9,6 +9,8 @@ use al.std.core.ops
 use al.std.core.protocols
 use al.std.io.stream
 use al.std.net.posix
+use al.std.text.string
+use al.std.text.text_stream
 
 @target(posix)
 extern "C" {
@@ -145,6 +147,23 @@ pub linear struct TCPStream: Releasable, Sendable, ByteReader, ByteWriter {
     /// Consumes this linear [[TCPStream]] and closes the underlying POSIX socket file descriptor.
     pub consuming fun release()
     spec { effects io.net } { POSIXNet.closeFileDescriptor(self.fileDescriptor) }
+
+    /// Streams `"TCPStream(fd=<fd>, peerPort=<p>)"` into any `inout some TextOutputStream` (`no_alloc`).
+    pub fun writeSummary(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"TCPStream(fd=")
+            && TextStreamFmt.writeI64(to: &stream, self.fileDescriptor as i64)
+            && TextStreamFmt.writeText(to: &stream, b", peerPort=")
+            && TextStreamFmt.writeU64(to: &stream, self.peerPort as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats `"TCPStream(fd=<fd>, peerPort=<p>)"` into an owned `String` (`0` leaks).
+    pub fun summaryString() -> String {
+        var s = String(capacity: 40)
+        _ = self.writeSummary(to: &s)
+        s
+    }
 }
 
 /// Linear POSIX TCP listening socket bound to a local IPv4 address and port.
@@ -197,6 +216,23 @@ pub linear struct TCPListener: Releasable, Sendable {
     /// Consumes this linear [[TCPListener]] and closes the listening file descriptor.
     pub consuming fun release()
     spec { effects io.net } { POSIXNet.closeFileDescriptor(self.fileDescriptor) }
+
+    /// Streams `"TCPListener(fd=<fd>, port=<p>)"` into any `inout some TextOutputStream` (`no_alloc`).
+    pub fun writeSummary(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"TCPListener(fd=")
+            && TextStreamFmt.writeI64(to: &stream, self.fileDescriptor as i64)
+            && TextStreamFmt.writeText(to: &stream, b", port=")
+            && TextStreamFmt.writeU64(to: &stream, self.localPort as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats `"TCPListener(fd=<fd>, port=<p>)"` into an owned `String` (`0` leaks).
+    pub fun summaryString() -> String {
+        var s = String(capacity: 40)
+        _ = self.writeSummary(to: &s)
+        s
+    }
 }
 
 /// Live POSIX BSD TCP transport constants and helpers delegating to `POSIXNet`.
@@ -264,7 +300,7 @@ pub struct TCP: SocketTransport, Sendable {
 }
 
 /// Deterministic zero-port [[SocketTransport]] fake with typed [[NetError]] fault injection.
-pub struct FakeTransport: SocketTransport {
+pub struct FakeTransport: SocketTransport, TextOutputStreamable {
     var connectCount: u32
     var bytesSent: usize
     var failNextSend: bool
@@ -304,6 +340,23 @@ pub struct FakeTransport: SocketTransport {
             throw .sendFailed
         }
         self.bytesSent += byteLength
+    }
+
+    /// `TextOutputStreamable`: writes `"FakeTransport(connects=<c>, bytesSent=<b>)"` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"FakeTransport(connects=")
+            && TextStreamFmt.writeU64(to: &stream, self.connectCount as u64)
+            && TextStreamFmt.writeText(to: &stream, b", bytesSent=")
+            && TextStreamFmt.writeU64(to: &stream, self.bytesSent as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats `"FakeTransport(connects=<c>, bytesSent=<b>)"` into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s
     }
 }
 

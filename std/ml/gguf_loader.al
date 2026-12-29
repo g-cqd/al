@@ -14,9 +14,11 @@ use al.std.core.endian
 use al.std.io.mmap
 use al.std.ml.gguf_safetensors
 use al.std.ml.quant_types
+use al.std.text.string
+use al.std.text.text_stream
 
-/// Summary of a parsed GGUF v2/v3 file layout.
-pub struct GgufParsedLayout: Sendable {
+/// Summary of a parsed GGUF v2/v3 file layout (`TextOutputStreamable`, `Sendable`).
+pub struct GgufParsedLayout: TextOutputStreamable, Sendable {
     /// `true` iff magic, version, metadata walk, and data-section alignment all succeeded.
     pub let ok: bool
     /// GGUF version (`2` or `3`).
@@ -33,10 +35,52 @@ pub struct GgufParsedLayout: Sendable {
     pub let dataOffset: u64
     /// Total file size in bytes.
     pub let fileBytes: u64
+
+    private static fun appendLit(_ lit: Span<u8>, dst: inout Span<u8>, at pos: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var p: usize = pos
+        for i in 0..lit.count {
+            if p >= dst.count { return dst.count +% 1 }
+            dst[p] = lit[i]
+            p +%= 1
+        }
+        p
+    }
+
+    private static fun appendLabeledU64(_ label: Span<u8>, _ val: u64, dst: inout Span<u8>, at pos: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var p: usize = GgufParsedLayout.appendLit(label, &dst, at: pos)
+        if p > dst.count { return dst.count +% 1 }
+        var nb = Span<u8>(stack: 24)
+        let n: usize = TextFormatBuf.formatU64(val, into: &nb)
+        GgufParsedLayout.appendLit(nb[0..n], &dst, at: p)
+    }
+
+    /// `TextOutputStreamable`: formats GGUF version, tensor/meta counts, alignment, and offsets (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if !self.ok { return out.write(text: b"GgufLayout(invalid)") }
+        var buf = Span<u8>(stack: 128)
+        var p: usize = GgufParsedLayout.appendLabeledU64(b"GgufLayout(v", self.version as u64, &buf, at: 0)
+        p = GgufParsedLayout.appendLabeledU64(b" tensors=", self.tensorCount, &buf, at: p)
+        p = GgufParsedLayout.appendLabeledU64(b" meta=", self.metadataCount, &buf, at: p)
+        p = GgufParsedLayout.appendLabeledU64(b" align=", self.alignment, &buf, at: p)
+        p = GgufParsedLayout.appendLabeledU64(b" dataOff=", self.dataOffset, &buf, at: p)
+        p = GgufParsedLayout.appendLabeledU64(b" bytes=", self.fileBytes, &buf, at: p)
+        p = GgufParsedLayout.appendLit(b")", &buf, at: p)
+        p <= buf.count && out.write(text: buf[0..p])
+    }
+
+    /// Formats this GGUF layout summary into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 96)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
-/// Verified GGUF tensor lookup result with absolute file offset and GGML type tag.
-pub struct GgufTensorEntry: Sendable {
+/// Verified GGUF tensor lookup result with absolute file offset and GGML type tag (`TextOutputStreamable`, `Sendable`).
+pub struct GgufTensorEntry: TextOutputStreamable, Sendable {
     /// `true` iff tensor name matched and its `[fileOffset .. fileOffset + byteCount)` passed alignment & file-bounds checks.
     pub let ok: bool
     /// GGML type ID (`0=F32`, `1=F16`, `2=Q4_0`, `3=Q4_1`, `8=Q8_0`, `12=Q4_K`, `14=Q6_K`, `30=BF16`).
@@ -49,6 +93,34 @@ pub struct GgufTensorEntry: Sendable {
     pub let fileOffset: u64
     /// Exact byte length of the quantized or dense tensor payload.
     pub let byteCount: u64
+
+    /// `TextOutputStreamable`: formats GGML type, scheme, element count, offset, and byte length (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if !self.ok { return out.write(text: b"GgufTensor(invalid)") }
+        var bG = Span<u8>(stack: 16)
+        var bS = Span<u8>(stack: 16)
+        var bE = Span<u8>(stack: 24)
+        var bO = Span<u8>(stack: 24)
+        var bB = Span<u8>(stack: 24)
+        let nG: usize = TextFormatBuf.formatU64(self.ggmlType as u64, into: &bG)
+        let nS: usize = TextFormatBuf.formatU64(self.schemeId as u64, into: &bS)
+        let nE: usize = TextFormatBuf.formatU64(self.elementCount, into: &bE)
+        let nO: usize = TextFormatBuf.formatU64(self.fileOffset, into: &bO)
+        let nB: usize = TextFormatBuf.formatU64(self.byteCount, into: &bB)
+        out.write(text: b"GgufTensor(ggml=") && out.write(text: bG[0..nG])
+            && out.write(text: b" scheme=") && out.write(text: bS[0..nS])
+            && out.write(text: b" elems=") && out.write(text: bE[0..nE])
+            && out.write(text: b" off=") && out.write(text: bO[0..nO])
+            && out.write(text: b" bytes=") && out.write(text: bB[0..nB]) && out.write(text: b")")
+    }
+
+    /// Formats this GGUF tensor entry into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 96)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// `al` GGUF v2/v3 binary cursor & tensor lookup reader over `MappedWeightFile`.
