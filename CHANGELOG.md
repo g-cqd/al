@@ -4,6 +4,20 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.81.0] — Wave 81: Buffer-Free SHA3/HKDF Digests, `TextOutputStream` `ISO8601`/`Path`/`TerminalSanitizer`, `@UIBuilder` `withControlSize`/`withBusy` & Wave 80 Gate #78 (`ec054d01`)
+
+- **Buffer-Free FIPS 202 SHA3 & RFC 5869 HKDF Digests (`BSOTA-56` — `t_bsota56_sha3_hkdf_digests` `2/2`, `test_crypto_ct.sh` `17/17`):**
+  - Added `Keccak.sha3Digest256(_ msg) -> Digest32`, `Keccak.sha3Digest512(_ msg) -> Digest64`, `HKDFSHA256.extract(_ salt, ikm:) -> Digest32`, and `HKDFSHA256.deriveKey32(_ salt, ikm:, info:) -> Digest32` with volatile `ConstantTime.wipe` (preserving all low-level `no_alloc` & PQC entrypoints).
+- **`TextOutputStream` & Buffer-Free `ISO8601`, `Path`, and `TerminalSanitizer` (`BSOTA-56` — `t_bsota56_time_path_term` `3/3`, `t_bsota49_plist_full` `4/4`):**
+  - Upgraded `ISO8601` to a full facade matching `RFC3339` with `write(to: inout some TextOutputStream, _)`, `formatString(_)`, and 1-arg `parse(_)` while keeping 2-arg `parse(_:length:)` primary for zero caller breakage.
+  - Added zero-copy `Path` `Substring` slice helpers (`basenameSlice`/`dirnameSlice`/`extensionSlice`/`stemSlice`) plus buffer-free `joinString` and confinement-enforced `joinConfinedString`.
+  - Added `TerminalSanitizer.writeSafe(to: inout some TextOutputStream, ...)` and `sanitize(...) -> String` stripping CSI, OSC 52, C1, & BiDi with `0` leaks.
+- **`@UIBuilder` `UIStyleEnv` Integration & Showcase (`BSOTA-57` — `t_bsota53_declarative_uibuilder` `3/3`):**
+  - Exposed `UIContext.styleEnv` and scoped `withControlSize` / `withBusy` DSL helpers in `std/ui/dsl/ui_builder.al`; upgraded `examples/ui_declarative_app.al` to live `.system` theme + interactive `ControlSize` `SegmentedControl` + Loom `.busy(bool)` `Toggle` (`0` leaks).
+- **Permanent Wave 80 Gate #78 (`78/78`) & `v0.80.0` Docs/CHANGELOG Sync:** Added `run_test_78` (`78/78` DevTools E2E) and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.80.0] — Wave 80: Buffer-Free Crypto `Digest32`/`Digest64`, `UIStyleEnv`-Driven Apple Controls & `A11yAuditor` `.busy(true)`/`minTarget`, `TextOutputStream` Protobuf/`HTTPProxy` & Wave 79 Gate #77 (`17c6b4a5`)
 
 - **Buffer-Free Crypto `Digest32` & `Digest64` Companions (`BSOTA-56` — `t_bsota56_crypto_digests` `2/2`, `test_crypto_ct.sh` `17/17`):**

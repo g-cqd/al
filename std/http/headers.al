@@ -7,6 +7,8 @@
 /// ```
 proven mod al.std.http.headers
 
+use al.std.text.substring
+
 /// Bitmask IDs for hot HTTP headers — enables O(1) presence checks with zero string hashing.
 pub struct KnownHeader: Sendable {
     /// Unclassified / extension header (`0`).
@@ -64,6 +66,26 @@ pub struct HeaderCodec: Sendable {
     /// Extracts the 12-bit header value byte length from a packed 64-bit header entry.
     pub static fun valueLength(_ e: u64) -> usize spec { effects no_alloc, no_recursion } {
         ((e >> 52) & 0xFFF) as usize
+    }
+
+    /// Zero-copy `Substring` of a packed header entry's name in `buffer` (returns `Substring.empty` if out of bounds).
+    pub static fun nameSlice(_ buffer: Span<u8>, entry: u64) -> Substring
+    spec { effects no_alloc, no_recursion } {
+        let off: usize = HeaderCodec.nameOffset(entry)
+        let len: usize = HeaderCodec.nameLength(entry)
+        (off <= buffer.count && len <= buffer.count -% off)
+            ? Substring.fromRange(buffer, from: off, to: off +% len)
+            : Substring.empty
+    }
+
+    /// Zero-copy `Substring` of a packed header entry's value in `buffer` (returns `Substring.empty` if out of bounds).
+    pub static fun valueSlice(_ buffer: Span<u8>, entry: u64) -> Substring
+    spec { effects no_alloc, no_recursion } {
+        let off: usize = HeaderCodec.valueOffset(entry)
+        let len: usize = HeaderCodec.valueLength(entry)
+        (off <= buffer.count && len <= buffer.count -% off)
+            ? Substring.fromRange(buffer, from: off, to: off +% len)
+            : Substring.empty
     }
 
     /// ASCII lowercase conversion (`'A'..'Z'` -> `'a'..'z'`), branchless-friendly.
@@ -249,6 +271,22 @@ pub struct HeaderCodec: Sendable {
         true
     }
 
+    /// Scratch-free RFC 9110 §8.6 decimal `Content-Length` parser returning `u64?` (`nil` on empty, non-digit, or > 18 digits).
+    pub static fun parseContentLengthValue(_ buffer: Span<u8>, offset: usize, length n: usize) -> u64?
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 1_000_000 && n <= 4_096 && offset + n <= buffer.count
+    } {
+        guard n > 0, n <= 18 else { return nil }
+        var accumulator: u64 = 0
+        for i in 0..n {
+            let b: u8 = buffer[offset + i]
+            guard b >= '0', b <= '9' else { return nil }
+            accumulator = (accumulator *% 10) +% ((b -% '0') as u64)
+        }
+        accumulator
+    }
+
     /// Advances `start` past leading HTTP optional whitespace (`SP` / `HTAB`) within `buffer[offset + start .. offset + end)`.
     private static fun trimOwsStart(_ buffer: Span<u8>, offset: usize, start: usize, end: usize) -> usize
     spec {
@@ -335,6 +373,23 @@ pub struct HeaderCodec: Sendable {
         }
         codings == 1
     }
+}
+
+/// Concise scratch-free header field view & `Content-Length` helpers (`HeaderField.*`).
+pub struct HeaderField: Sendable {
+    /// Scratch-free RFC 9110 §8.6 decimal `Content-Length` parser returning `u64?` (`nil` on empty, non-digit, or > 18 digits).
+    @inline(always) pub static fun parseContentLengthValue(_ buffer: Span<u8>, offset: usize, length n: usize) -> u64?
+    spec { effects no_alloc, no_recursion; requires offset <= 1_000_000 && n <= 4_096 && offset + n <= buffer.count } {
+        HeaderCodec.parseContentLengthValue(buffer, offset: offset, length: n)
+    }
+
+    /// Zero-copy `Substring` of a packed header entry's name in `buffer`.
+    @inline(always) pub static fun nameSlice(_ buffer: Span<u8>, entry: u64) -> Substring
+    spec { effects no_alloc, no_recursion } { HeaderCodec.nameSlice(buffer, entry: entry) }
+
+    /// Zero-copy `Substring` of a packed header entry's value in `buffer`.
+    @inline(always) pub static fun valueSlice(_ buffer: Span<u8>, entry: u64) -> Substring
+    spec { effects no_alloc, no_recursion } { HeaderCodec.valueSlice(buffer, entry: entry) }
 }
 
 test "HeaderCodec classifies hot headers & parses strict Content-Length" {

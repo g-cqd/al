@@ -16,6 +16,7 @@ use al.std.graphics.render.render
 use al.std.graphics.render.window_style
 use al.std.math.float_math
 use al.std.ui.core.arena
+use al.std.ui.core.theme
 use al.std.ui.dsl.app
 use al.std.ui.dsl.dsl
 use al.std.ui.dsl.environment
@@ -100,13 +101,18 @@ pub struct WindowGroup: Sendable {
     pub let font: FontFamily
     /// Initial light or dark appearance.
     pub let colorScheme: ColorScheme
+    /// Appearance preference (`.system`, `.dark`, or `.light`).
+    pub let appearanceMode: ThemeMode
+    /// OpenSwiftUI/Loom control size & style environment applied to this window group.
+    pub let styleEnv: UIStyleEnv
     /// Whether `Esc` quits the window cleanly.
     pub let escapeQuits: bool
     /// Whether the window can be resized by the user.
     pub let resizable: bool
 
-    /// Creates a `WindowGroup` with HIG desktop defaults (`.metalGPU`, `.dark`, `.automatic` chrome).
+    /// Creates a `WindowGroup` with HIG desktop defaults (`.metalGPU`, `.system` live appearance, `.regular` control size, `.automatic` chrome).
     pub init() {
+        let isDark: bool = UITheme.readSystemIsDark()
         Self(
             width: 800.0,
             height: 540.0,
@@ -116,7 +122,9 @@ pub struct WindowGroup: Sendable {
             materialMode: WindowMaterialMode.automatic,
             usesMaterialMode: false,
             font: .system,
-            colorScheme: .dark,
+            colorScheme: isDark ? ColorScheme.dark : ColorScheme.light,
+            appearanceMode: ThemeMode.system,
+            styleEnv: UIStyleEnv.defaults(),
             escapeQuits: true,
             resizable: true
         )
@@ -129,7 +137,8 @@ pub struct WindowGroup: Sendable {
         WindowGroup(
             width: w, height: h, chrome: self.chrome, renderer: self.renderer,
             windowStyle: self.windowStyle, materialMode: self.materialMode, usesMaterialMode: self.usesMaterialMode,
-            font: self.font, colorScheme: self.colorScheme, escapeQuits: self.escapeQuits, resizable: self.resizable
+            font: self.font, colorScheme: self.colorScheme, appearanceMode: self.appearanceMode, styleEnv: self.styleEnv,
+            escapeQuits: self.escapeQuits, resizable: self.resizable
         )
     }
 
@@ -138,7 +147,8 @@ pub struct WindowGroup: Sendable {
         WindowGroup(
             width: self.width, height: self.height, chrome: chrome,
             renderer: self.renderer, windowStyle: self.windowStyle, materialMode: self.materialMode, usesMaterialMode: self.usesMaterialMode,
-            font: self.font, colorScheme: self.colorScheme, escapeQuits: self.escapeQuits, resizable: self.resizable
+            font: self.font, colorScheme: self.colorScheme, appearanceMode: self.appearanceMode, styleEnv: self.styleEnv,
+            escapeQuits: self.escapeQuits, resizable: self.resizable
         )
     }
 
@@ -154,7 +164,8 @@ pub struct WindowGroup: Sendable {
         WindowGroup(
             width: self.width, height: self.height, chrome: self.chrome,
             renderer: self.renderer, windowStyle: style, materialMode: mode, usesMaterialMode: true,
-            font: self.font, colorScheme: self.colorScheme, escapeQuits: self.escapeQuits, resizable: self.resizable
+            font: self.font, colorScheme: self.colorScheme, appearanceMode: self.appearanceMode, styleEnv: self.styleEnv,
+            escapeQuits: self.escapeQuits, resizable: self.resizable
         )
     }
 
@@ -164,7 +175,8 @@ pub struct WindowGroup: Sendable {
             width: self.width, height: self.height, chrome: self.chrome,
             renderer: self.renderer, windowStyle: PlatformKit.windowStyleFromMaterial(style, tintRGBA: tintRGBA),
             materialMode: WindowMaterialMode.appleMaterial, usesMaterialMode: false,
-            font: self.font, colorScheme: self.colorScheme, escapeQuits: self.escapeQuits, resizable: self.resizable
+            font: self.font, colorScheme: self.colorScheme, appearanceMode: self.appearanceMode, styleEnv: self.styleEnv,
+            escapeQuits: self.escapeQuits, resizable: self.resizable
         )
     }
 
@@ -174,7 +186,8 @@ pub struct WindowGroup: Sendable {
             width: self.width, height: self.height, chrome: self.chrome,
             renderer: self.renderer, windowStyle: PlatformKit.windowStyleFromGlass(style, tintRGBA: tintRGBA),
             materialMode: WindowMaterialMode.liquidGlass, usesMaterialMode: false,
-            font: self.font, colorScheme: self.colorScheme, escapeQuits: self.escapeQuits, resizable: self.resizable
+            font: self.font, colorScheme: self.colorScheme, appearanceMode: self.appearanceMode, styleEnv: self.styleEnv,
+            escapeQuits: self.escapeQuits, resizable: self.resizable
         )
     }
 
@@ -183,37 +196,71 @@ pub struct WindowGroup: Sendable {
         WindowGroup(
             width: self.width, height: self.height, chrome: self.chrome,
             renderer: mode, windowStyle: self.windowStyle, materialMode: self.materialMode, usesMaterialMode: self.usesMaterialMode,
-            font: self.font, colorScheme: self.colorScheme, escapeQuits: self.escapeQuits, resizable: self.resizable
+            font: self.font, colorScheme: self.colorScheme, appearanceMode: self.appearanceMode, styleEnv: self.styleEnv,
+            escapeQuits: self.escapeQuits, resizable: self.resizable
         )
     }
 
     /// Sets the preferred `ColorScheme` (`.light` or `.dark`).
     pub fun colorScheme(_ scheme: ColorScheme) -> WindowGroup {
+        let mode: ThemeMode = scheme == ColorScheme.dark ? ThemeMode.dark : ThemeMode.light
         WindowGroup(
             width: self.width, height: self.height, chrome: self.chrome,
             renderer: self.renderer, windowStyle: self.windowStyle, materialMode: self.materialMode, usesMaterialMode: self.usesMaterialMode,
-            font: self.font, colorScheme: scheme, escapeQuits: self.escapeQuits, resizable: self.resizable
+            font: self.font, colorScheme: scheme, appearanceMode: mode, styleEnv: self.styleEnv,
+            escapeQuits: self.escapeQuits, resizable: self.resizable
         )
+    }
+
+    /// Sets the window appearance mode (`.system`, `.dark`, or `.light`).
+    pub fun appearance(_ mode: ThemeMode) -> WindowGroup {
+        let isDark: bool = mode == ThemeMode.dark || (mode == ThemeMode.system && UITheme.readSystemIsDark())
+        WindowGroup(
+            width: self.width, height: self.height, chrome: self.chrome,
+            renderer: self.renderer, windowStyle: self.windowStyle, materialMode: self.materialMode, usesMaterialMode: self.usesMaterialMode,
+            font: self.font, colorScheme: isDark ? ColorScheme.dark : ColorScheme.light, appearanceMode: mode, styleEnv: self.styleEnv,
+            escapeQuits: self.escapeQuits, resizable: self.resizable
+        )
+    }
+
+    /// Sets the default OpenSwiftUI `ControlSize` (`.mini`, `.small`, `.regular`, `.large`) for this window group.
+    pub fun controlSize(_ size: ControlSize) -> WindowGroup {
+        WindowGroup(
+            width: self.width, height: self.height, chrome: self.chrome,
+            renderer: self.renderer, windowStyle: self.windowStyle, materialMode: self.materialMode, usesMaterialMode: self.usesMaterialMode,
+            font: self.font, colorScheme: self.colorScheme, appearanceMode: self.appearanceMode,
+            styleEnv: self.styleEnv.withControlSize(size), escapeQuits: self.escapeQuits, resizable: self.resizable
+        )
+    }
+
+    /// Resolves a complete `UIEnvironment` combining live/explicit appearance, material mode, and `styleEnv`.
+    pub fun resolvedEnvironment(base: UIEnvironment = UIEnvironment.desktopSystem()) -> UIEnvironment {
+        let withScheme: UIEnvironment = self.appearanceMode == ThemeMode.system
+            ? base
+            : base.withColorScheme(self.colorScheme)
+        withScheme.withMaterialMode(self.materialMode).withStyleEnv(self.styleEnv)
     }
 
     /// Compiles this strongly-typed `WindowGroup` into a concrete `WindowSpec` for `UIApp`,
     /// forwarding `chrome` + `resizable` into exact platform masks and honoring `reduceTransparency` & `materialMode`.
-    pub fun toWindowSpec(environment: UIEnvironment = UIEnvironment.desktopDark()) -> WindowSpec {
+    pub fun toWindowSpec(environment: UIEnvironment = UIEnvironment.desktopSystem()) -> WindowSpec {
+        let effEnv: UIEnvironment = self.resolvedEnvironment(base: environment)
         let opaqueFallback: u32 = self.windowStyle.tintRGBA == 0 ? 0x1013_1CFF : self.windowStyle.tintRGBA
         let effectiveStyle: WindowStyle = self.usesMaterialMode
             ? self.materialMode.toWindowStyle(
                 hasLiquidGlass: WindowBackdropHost.hasNativeLiquidGlass(),
-                reduceTransparency: environment.reduceTransparency,
+                reduceTransparency: effEnv.reduceTransparency,
                 clearGlass: self.windowStyle.clearGlass,
                 tintRGBA: self.windowStyle.tintRGBA,
                 opaqueRGBA: opaqueFallback
             )
-            : (environment.reduceTransparency ? WindowStyle.opaque(rgba: opaqueFallback) : self.windowStyle)
+            : (effEnv.reduceTransparency ? WindowStyle.opaque(rgba: opaqueFallback) : self.windowStyle)
+        let initMode: ThemeMode = self.appearanceMode == ThemeMode.system ? effEnv.themeMode() : self.appearanceMode
         WindowSpec(
             width: self.width,
             height: self.height,
             font: self.font,
-            initialTheme: environment.withColorScheme(self.colorScheme).themeMode(),
+            initialTheme: initMode,
             backend: PlatformKit.renderBackendCode(self.renderer),
             windowStyle: effectiveStyle,
             nodeCapacity: 1024,
@@ -227,13 +274,11 @@ pub struct WindowGroup: Sendable {
     /// Launches the declarative native window (installing the native macOS menu bar & seeding live `UIContext`).
     pub fun run(title: Str, _ body: () -> void) -> i32
     spec { effects io.window, io.clock } {
-        let _menu: bool = MenuBar.installAppKitMainMenu(appName: title)
-        let env: UIEnvironment = NativeKit.readLiveEnvironment(colorScheme: self.colorScheme).withMaterialMode(self.materialMode)
+        _ = MenuBar.installAppKitMainMenu(appName: title)
+        let env: UIEnvironment = self.resolvedEnvironment(base: NativeKit.readLiveEnvironment(colorScheme: self.colorScheme))
         let ctx = UIContext.fromEnvironment(env, windowSize: Size(width: self.width, height: self.height), hasLiquidGlass: WindowBackdropHost.hasNativeLiquidGlass())
         var rc: i32 = 0
-        UIContext.withContext(ctx) {
-            rc = UIApp.runSpec(title: title, self.toWindowSpec(environment: env), body)
-        }
+        UIContext.withContext(ctx) { rc = UIApp.runSpec(title: title, self.toWindowSpec(environment: env), body) }
         rc
     }
 
@@ -245,13 +290,11 @@ pub struct WindowGroup: Sendable {
         _ body: () -> void
     ) -> i32
     spec { effects io.window, io.clock } {
-        let _menu: bool = MenuBar.installAppKitMainMenu(appName: title)
-        let env: UIEnvironment = NativeKit.readLiveEnvironment(colorScheme: self.colorScheme).withMaterialMode(self.materialMode)
+        _ = MenuBar.installAppKitMainMenu(appName: title)
+        let env: UIEnvironment = self.resolvedEnvironment(base: NativeKit.readLiveEnvironment(colorScheme: self.colorScheme))
         let ctx = UIContext.fromEnvironment(env, windowSize: Size(width: self.width, height: self.height), hasLiquidGlass: WindowBackdropHost.hasNativeLiquidGlass())
         var rc: i32 = 0
-        UIContext.withContext(ctx) {
-            rc = UIApp.runSpecInteractive(title: title, self.toWindowSpec(environment: env), onKey: onKey, onTick: onTick, body)
-        }
+        UIContext.withContext(ctx) { rc = UIApp.runSpecInteractive(title: title, self.toWindowSpec(environment: env), onKey: onKey, onTick: onTick, body) }
         rc
     }
 }

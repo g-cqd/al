@@ -14,6 +14,8 @@
 proven mod al.std.text.markup.xml_writer
 
 use al.std.core.byte_writer
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Cursor state (`pos`, `overflow`) passed by `inout Span<usize>` (`[0] = pos`, `[1] = overflow`).
 /// Zero-allocation XML 1.0 writer emitting UTF-8 bytes into caller-owned `Span<u8>`,
@@ -201,6 +203,50 @@ pub struct XMLWriter: Sendable {
             }
         }
         XMLWriter.putRaw(&out, &state, close, length: close.count)
+    }
+
+    private static fun xmlEntityFor(_ b: u8, inAttribute: bool) -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        switch b {
+            case '&' { b"&amp;" }
+            case '<' { b"&lt;" }
+            case '>' { b"&gt;" }
+            case '"' { inAttribute ? b"&quot;" : b"" }
+            case '\'' { inAttribute ? b"&apos;" : b"" }
+            default { b"" }
+        }
+    }
+
+    /// Streams XML 1.0 escaped text (`& < >`, plus `" '` when `inAttribute == true`) into any `inout some TextOutputStream`
+    /// (`TextSpanSink` 0-alloc or `String`), fail-closed stripping illegal XML 1.0 §2.2 C0 controls, DEL, UTF-8 surrogates & non-characters.
+    pub static fun writeEscaped(
+        to out: inout some TextOutputStream,
+        _ text: Span<u8>,
+        inAttribute: bool = false
+    ) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var i: usize = 0
+        while i < text.count limit text.count +% 1 {
+            if XMLWriter.isIllegalXml10Triplet(text, at: i, length: text.count) {
+                i +%= 3
+                continue
+            }
+            let b: u8 = text[i]
+            if XMLWriter.isValidXml10Byte(b) {
+                let ent: Span<u8> = XMLWriter.xmlEntityFor(b, inAttribute: inAttribute)
+                let ok: bool = ent.count > 0 ? out.write(text: ent) : TextStreamFmt.writeByte(to: &out, b)
+                if !ok { return false }
+            }
+            i +%= 1
+        }
+        true
+    }
+
+    /// Buffer-free XML 1.0 escaper returning an owned `String` (inline SSO for short escaped text, `0` leaks).
+    pub static fun escapeString(_ text: Span<u8>, inAttribute: bool = false) -> String {
+        var out = String(capacity: text.count)
+        _ = XMLWriter.writeEscaped(to: &out, text, inAttribute: inAttribute)
+        out
     }
 }
 

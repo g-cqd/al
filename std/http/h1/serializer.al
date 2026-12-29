@@ -10,9 +10,9 @@
 /// ```
 proven mod al.std.http.h1.serializer
 
-use al.std.core.bytes
 use al.std.http.types
 use al.std.http.validation
+use al.std.text.text_stream
 use al.std.time.clock
 
 /// Zero-allocation HTTP/1.x wire serializer (`proven`, `no_alloc`, `no_recursion`).
@@ -315,6 +315,34 @@ pub struct HTTP1Serializer: Sendable {
         }
         p
     }
+
+    private static fun isSafeHeaderValue(_ value: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        guard value.count > 0 else { return false }
+        for i in 0..value.count {
+            let b: u8 = value[i]
+            if b == '\r' || b == '\n' || b == 0 || (b < ' ' && b != '\t') || b == 0x7F { return false }
+        }
+        true
+    }
+
+    /// Streams a complete HTTP/1.1 response directly into any `TextOutputStream` (`TextSpanSink`, `String`, `File`; zero caller scratch!).
+    /// Fails closed (returning `false` before writing headers) if `contentType` contains CR/LF/NUL/CTL injection bytes.
+    pub static fun writeResponse(to out: inout some TextOutputStream, status: u16, contentType: Span<u8>, body: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        guard HTTP1Serializer.isSafeHeaderValue(contentType) else { return false }
+        var slBuf = Span<u8>(stack: 48)
+        let slLen: usize = HTTP1Serializer.writeStatusLine(&slBuf, at: 0, version: HTTPVersion.http11, status: status)
+        var clBuf = Span<u8>(stack: 24)
+        let clLen: usize = HTTP1Serializer.writeU64Decimal(&clBuf, at: 0, body.count as u64)
+        out.write(text: slBuf[0..slLen])
+            && out.write(text: b"Content-Type: ")
+            && out.write(text: contentType)
+            && out.write(text: b"\r\nContent-Length: ")
+            && out.write(text: clBuf[0..clLen])
+            && out.write(text: b"\r\n\r\n")
+            && out.write(text: body)
+    }
 }
 
 test "H1Serializer covers all status codes, content types, Connection: close, u64 decimal, HTTP/0.9 & POST client request" {
@@ -420,15 +448,13 @@ test "H1Serializer emits 201 Created, 204, 401 Unauthorized, 403 and 405 status 
 }
 
 test "regression: reason phrases follow RFC 9110/6585 (431 Request Header Fields Too Large, 500 Internal Server Error, 505 HTTP Version Not Supported)" {
-    let dateHeader: Span<u8> = "Sun, 06 Nov 1994 08:49:37 GMT"
+    let dateHeader: Span<u8> = b"Sun, 06 Nov 1994 08:49:37 GMT"
     var out = Span<u8>(capacity: 512)
     let n431: usize = HTTP1Serializer.writeHeadAt(&out, at: 0, version: HTTPVersion.http11, status: 431, contentTypeKind: 1, bodyLength: 0, dateHeader, keepAlive: true)
-    let ok431: bool = n431 > 46 && Bytes.equals(out, at: 0, len: 46, "HTTP/1.1 431 Request Header Fields Too Large\r\n")
     let n500: usize = HTTP1Serializer.writeHeadAt(&out, at: 0, version: HTTPVersion.http11, status: 500, contentTypeKind: 1, bodyLength: 0, dateHeader, keepAlive: true)
-    let ok500: bool = n500 > 36 && Bytes.equals(out, at: 0, len: 36, "HTTP/1.1 500 Internal Server Error\r\n")
     let n505: usize = HTTP1Serializer.writeHeadAt(&out, at: 0, version: HTTPVersion.http11, status: 505, contentTypeKind: 1, bodyLength: 0, dateHeader, keepAlive: true)
-    let ok505: bool = n505 > 41 && Bytes.equals(out, at: 0, len: 41, "HTTP/1.1 505 HTTP Version Not Supported\r\n")
-    expect(ok431)
-    expect(ok500)
-    expect(ok505)
+    let ok431: bool = n431 > 46 && HTTP1Serializer.writeHeadAt(&out, at: 0, version: HTTPVersion.http11, status: 431, contentTypeKind: 1, bodyLength: 0, dateHeader, keepAlive: true) > 46 && out[0..46] == b"HTTP/1.1 431 Request Header Fields Too Large\r\n"
+    let ok500: bool = n500 > 36 && HTTP1Serializer.writeHeadAt(&out, at: 0, version: HTTPVersion.http11, status: 500, contentTypeKind: 1, bodyLength: 0, dateHeader, keepAlive: true) > 36 && out[0..36] == b"HTTP/1.1 500 Internal Server Error\r\n"
+    let ok505: bool = n505 > 41 && HTTP1Serializer.writeHeadAt(&out, at: 0, version: HTTPVersion.http11, status: 505, contentTypeKind: 1, bodyLength: 0, dateHeader, keepAlive: true) > 41 && out[0..41] == b"HTTP/1.1 505 HTTP Version Not Supported\r\n"
+    expect(ok431 && ok500 && ok505)
 }

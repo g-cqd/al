@@ -14,6 +14,8 @@
 proven mod al.std.encoding.csv
 
 use al.std.text.scan
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Status code for fail-closed `CSV.nextFieldChecked`.
 pub enum CsvFieldStatus: u32 {
@@ -297,6 +299,49 @@ pub struct CSV: Sendable {
     pub static fun writeField(out: inout Span<u8>, at cursor: usize, _ src: Span<u8>, length n: usize, delimiter: u8) -> usize
     spec { effects no_alloc, no_recursion; requires n <= src.count } {
         CSV.writeFieldSafe(&out, at: cursor, src, length: n, options: CsvWriteOptions(delimiter: delimiter, neutralizeFormulas: false))
+    }
+
+    private static fun writeQuotedStream(to out: inout some TextOutputStream, _ src: Span<u8>, formula: bool) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if !TextStreamFmt.writeByte(to: &out, '"') { return false }
+        if formula && !TextStreamFmt.writeByte(to: &out, '\'') { return false }
+        var seg: usize = 0
+        for i in 0..src.count {
+            if src[i] == '"' {
+                if !out.write(text: src[seg..i]) || !out.write(text: b"\"\"") { return false }
+                seg = i +% 1
+            }
+        }
+        out.write(text: src[seg..src.count]) && TextStreamFmt.writeByte(to: &out, '"')
+    }
+
+    /// Streams one RFC 4180 CSV field directly into any `inout some TextOutputStream` (`TextSpanSink` 0-alloc or `String`)
+    /// with OWASP CWE-1236 formula-injection neutralization (`options = CsvWriteOptions.safe()` by default).
+    pub static fun writeField(
+        to out: inout some TextOutputStream,
+        _ src: Span<u8>,
+        options: CsvWriteOptions = CsvWriteOptions.safe()
+    ) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let formula: bool = options.neutralizeFormulas && CSV.isFormulaTrigger(src, length: src.count)
+        if !formula && !CSV.needsQuoting(src, length: src.count, delimiter: options.delimiter) {
+            return out.write(text: src)
+        }
+        CSV.writeQuotedStream(to: &out, src, formula: formula)
+    }
+
+    /// Buffer-free CSV field unescaper returning an owned `String` (collapses `""` -> `"`, inline SSO for `<= 16 B`).
+    pub static fun unescapeString(_ src: Span<u8>, start: usize, end: usize) -> String
+    spec { requires start <= end && end <= src.count } {
+        let cap: usize = end -% start
+        var out = String(capacity: cap)
+        var i: usize = start
+        while i < end limit cap +% 1 {
+            let b: u8 = src[i]
+            out.append(b)
+            i +%= (b == '"' && i +% 1 < end && src[i +% 1] == '"') ? 2 : 1
+        }
+        out
     }
 }
 

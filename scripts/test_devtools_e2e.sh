@@ -2536,6 +2536,40 @@ else
 fi
 }
 
+run_test_79() {
+    local TMP="$BASE_TMP/t_79"
+    local RES_FILE="$BASE_TMP/res_79.txt"
+    mkdir -p "$TMP"
+# 79. Wave 81 Permanent Gate (`t1059`): BSOTA-56 FIPS 202 SHA3-256/512 + RFC 5869 HKDF `Digest32`/`Digest64`
+#     (`t_bsota56_sha3_hkdf_digests` 2/2), `ISO8601`/`Path`/`TerminalSanitizer` `TextOutputStream` & buffer-free
+#     companions (`t_bsota56_time_path_term` 3/3), `@UIBuilder` `withControlSize`/`withBusy`
+#     (`t_bsota53_declarative_uibuilder` 3/3), `RFC3339.parse(_:length:)` parity (`t_bsota49_plist_full` 4/4),
+#     and per-file `al doc --verify` on all 6 Wave 81 modules (`keccak`, `hkdf`, `iso8601`, `path`, `terminal_sanitize`, `ui_builder`)!
+local o_sh="" o_tp="" o_ub="" o_pl="" o_dv="" f_doc="" docs_ok=1
+if o_sh="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_sha3_hkdf_digests.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_sh" \
+    && o_tp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_time_path_term.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_tp" \
+    && o_ub="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota53_declarative_uibuilder.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_ub" \
+    && o_pl="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota49_plist_full.al 2>&1)" \
+    && grep -q '^al test: 4/4$' <<< "$o_pl"; then
+    for f_doc in std/crypto/keccak.al std/crypto/hkdf.al std/time/iso8601.al std/io/path.al std/text/terminal_sanitize.al std/ui/dsl/ui_builder.al; do
+        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
+            docs_ok=0
+            break
+        fi
+    done
+    if [[ "$docs_ok" -eq 1 ]]; then
+        ok "79. Wave 81 gate (SHA3/HKDF Digest32/64 2/2, ISO8601/Path/TerminalSanitizer 3/3, @UIBuilder withControlSize/withBusy 3/3, Plist RFC3339 parity 4/4, 6/6 doc --verify) passes"
+    else
+        fail "79. Wave 81 gate failed on doc --verify $f_doc: $o_dv"
+    fi
+else
+    fail "79. Wave 81 gate failed: sh=$o_sh tp=$o_tp ub=$o_ub pl=$o_pl"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -2620,7 +2654,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -2664,7 +2698,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 78); do
+for tid in $(seq 1 79); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -2682,4 +2716,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 78 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 79 ]]

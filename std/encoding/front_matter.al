@@ -12,6 +12,8 @@
 /// ```
 proven mod al.std.encoding.front_matter
 
+use al.std.text.substring
+
 /// Front-matter fence format detected at the head of a document.
 pub struct FrontMatterFormat: Sendable {
     /// Document does not begin with a front-matter fence (`0`).
@@ -55,6 +57,22 @@ pub struct FrontMatterSpan: Sendable {
 
     /// Byte length of the trailing document body.
     pub var bodyLength: usize { self.bodyEnd >= self.bodyStart ? (self.bodyEnd -% self.bodyStart) : 0 }
+
+    /// Zero-copy `Substring` viewing the raw front-matter payload in `buf` (`no_alloc`).
+    pub fun frontSlice(_ buf: Span<u8>) -> Substring
+    spec { effects no_alloc, no_recursion } {
+        let hi: usize = self.matterEnd <= buf.count ? self.matterEnd : buf.count
+        let lo: usize = self.matterStart <= hi ? self.matterStart : hi
+        Substring.fromRange(buf, from: lo, to: hi)
+    }
+
+    /// Zero-copy `Substring` viewing the trailing document body in `buf` (`no_alloc`).
+    pub fun bodySlice(_ buf: Span<u8>) -> Substring
+    spec { effects no_alloc, no_recursion } {
+        let hi: usize = self.bodyEnd <= buf.count ? self.bodyEnd : buf.count
+        let lo: usize = self.bodyStart <= hi ? self.bodyStart : hi
+        Substring.fromRange(buf, from: lo, to: hi)
+    }
 }
 
 /// Zero-allocation YAML/TOML front-matter parser (`proven`, `no_alloc`, `no_recursion`).
@@ -183,6 +201,12 @@ pub struct FrontMatter: Sendable {
             bodyStart: start,
             bodyEnd: length
         )
+    }
+
+    /// Convenience 1-argument overload locating YAML (`---`) or TOML (`+++`) front matter across all of `buf`.
+    pub static fun locate(_ buf: Span<u8>) -> FrontMatterSpan
+    spec { effects no_alloc, no_recursion; requires buf.count <= 1_000_000_000 } {
+        FrontMatter.locate(buf, length: buf.count)
     }
 }
 

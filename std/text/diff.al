@@ -14,6 +14,8 @@
 /// ```
 proven mod al.std.text.diff
 
+use al.std.text.substring
+use al.std.text.text_stream
 use al.std.ui.core.lis
 
 /// Line diff edit operation kind tags.
@@ -34,6 +36,16 @@ pub struct DiffLine: Sendable {
     pub let length: u32
     /// 64-bit FNV-1a content hash for `O(1)` equality pre-filtering.
     pub let hash: u64
+
+    /// Zero-copy `Substring` of this line within `src` (returns `Substring.empty` if out of bounds).
+    pub fun slice(_ src: Span<u8>) -> Substring
+    spec { effects no_alloc, no_recursion } {
+        let st = self.start as usize
+        let ln = self.length as usize
+        (ln > 0 && st <= src.count && ln <= src.count -% st)
+            ? Substring.fromRange(src, from: st, to: st +% ln)
+            : Substring.empty
+    }
 }
 
 /// One emitted diff edit operation (`equal`, `delete`, or `insert`).
@@ -302,6 +314,39 @@ pub struct LineDiff: Sendable {
             insertedLines: counters[3] as u32,
             truncated: counters[4] != 0
         )
+    }
+
+    private static fun writePrefixedLine(to out: inout some TextOutputStream, prefix: Span<u8>, _ src: Span<u8>, _ line: DiffLine) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let st = line.start as usize
+        let ln = line.length as usize
+        guard st <= src.count, ln <= src.count -% st else { return false }
+        out.write(text: prefix) && out.write(text: src[st..(st +% ln)]) && out.write(text: b"\n")
+    }
+
+    /// Streams a unified line diff (` ` / `-` / `+` prefixes + `\n`) directly into any `TextOutputStream`
+    /// (`TextSpanSink`, `String`, `File`; zero caller scratch!).
+    pub static fun writeUnified(
+        to out: inout some TextOutputStream,
+        _ aSrc: Span<u8>, _ bSrc: Span<u8>,
+        _ aLines: Span<DiffLine>, _ bLines: Span<DiffLine>,
+        _ ops: Span<DiffEdit>, opCount: usize
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires opCount <= ops.count } {
+        for i in 0..opCount {
+            let op: DiffEdit = ops[i]
+            if op.kind == DiffOpKind.delete {
+                let idx = op.oldLine as usize
+                guard idx < aLines.count, LineDiff.writePrefixedLine(to: &out, prefix: b"-", aSrc, aLines[idx]) else { return false }
+            } else if op.kind == DiffOpKind.insert {
+                let idx = op.newLine as usize
+                guard idx < bLines.count, LineDiff.writePrefixedLine(to: &out, prefix: b"+", bSrc, bLines[idx]) else { return false }
+            } else {
+                let idx = op.oldLine as usize
+                guard idx < aLines.count, LineDiff.writePrefixedLine(to: &out, prefix: b" ", aSrc, aLines[idx]) else { return false }
+            }
+        }
+        true
     }
 }
 
