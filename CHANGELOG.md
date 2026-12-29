@@ -4,6 +4,18 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.89.0] — Wave 89: `al --help` & `al doctor` `[link]` Diagnostics, `TextOutputStream` Sandbox/Units/Observation/Core/Pkg & Wave 88 Gate #86 (`d6fff2f2`)
+
+- **CLI Help & `al doctor` `[link]` Diagnostics (`compiler/driver/{al_doctor,al_link_args,al_cli_aux}.al`, `t_w89_doctor_help_link` `2/2`):**
+  - Added zero-alloc `DriverLinkArgs.formatSummary` and `DriverLinkManifest.inspectCwd`; wired active `al.toml` `[link]`/`[link.macos]`/`[link.linux]` validation into `al doctor` (exits `1` on invalid manifest) and documented `-l`/`-L`/`-framework` + `[link]` in `al --help`.
+- **`TextOutputStream` Sandbox, Seatbelt SBPL, Units, Observation, Core & Pkg (`BSOTA-56` — `t_bsota56_sandbox_units_stream` `3/3`, `t_bsota56_obs_core_stream` `3/3`, `t_bsota56_tools_pkg_stream` `3/3`):**
+  - Conformed `SandboxPolicy` and all 5 `std/core/units.al` structs (`Millimeters`, `Meters`, `Microseconds`, `BasisPoints`, `PortNumber`) to `TextOutputStreamable` + `100%` SSO `toString()`; added `Seatbelt.{writeProfile,toProfileString,writeQuotedParam}` with byte-for-byte `compileSBPL` parity.
+  - Conformed `MetricCounter`, `MetricGauge`, `UndoHistory`/`UndoHistorySummary`, `MathError`, `Range`, and `ClosedRange` to `TextOutputStreamable` + SSO `toString()`, plus scratch-free `MetricHistogram.writePrometheusLine`.
+  - Added `PkgManifest.{writeSemVer,writeToml,writeSummary,toTomlString,summaryToString}`, `PkgLock.{writeLock,toLockString}`, and `PackageSBOM.{writeSbom,toSbomString}` with byte-for-byte legacy parity and RFC 8259 JSON/TOML escaping (`0` leaks).
+- **Permanent Wave 88 Gate #86 (`86/86`) & `v0.88.0` Docs/CHANGELOG Sync:** Added `run_test_86` (`86/86` DevTools E2E incl. live OS-scoped `[link.macos]`/`[link.linux]` test) and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.88.0] — Wave 88: OS-Scoped `[link.macos]`/`[link.linux]` Manifest Sections, `TextOutputStream` Process/Testing/Collections, Devtools Auto-Parallelism & Wave 87 Gate #85 (`7947b2e1`)
 
 - **OS-Scoped `al.toml` `[link.macos]` & `[link.linux]` Sections (`compiler/driver/al_link_args.al`, `t_w86_manifest_link_section` `2/2`):**

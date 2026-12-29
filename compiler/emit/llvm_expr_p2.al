@@ -202,6 +202,14 @@ pub struct LlvmExprP2 {
         LlvmEmitErr.record(&bst, code: LlvmEmitErr.missingStructOp(), tok: AstArena.nodeToken(ast, node))
         LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1, 0)
     }
+    private static fun tryEmitFastEq(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, otok: u32, op: u32, opH: u64, cl: LlvmVal, cr: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let podEq: LlvmVal = LlvmComputedOps.tryEmitOpportunisticPodEq(syms, ownerPref: SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok), opH: opH, op: op, l: cl, r: cr, &ir, &bst)
+        if podEq.ty.id != 0 || (op != 48 && op != 49) || SemaTable.lookup(syms, symbolCount: bst[25], opH) != 0xFFFF_FFFF { return podEq }
+        let enS: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: otok))
+        (enS != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, enS) == 0x80 && SemaTable.symbolReturnType(syms, enS) == SemaTy.typeUser)
+            ? LlvmComputedOps.emitBranchlessPodEq(l: cl, r: cr, wordCount: 5, negate: op == 49, &ir, &bst)
+            : LlvmVal(reg: 0, ty: LlvmTy.voidType)
+    }
     /// Lowers a struct operator binary expression (`==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`, `*`, `/`).
     pub static fun lowerStructBinary(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
@@ -211,22 +219,14 @@ pub struct LlvmExprP2 {
         let op: u32 = AstArena.nodeAux(ast, node)
         let opCode: u32 = LlvmSynthTok.structBinaryOpCode(op)
         var otok: u32 = LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeA(ast, node), depth: 0)
-        if otok == 0xFFFF_FFFF {
-            otok = LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeB(ast, node), depth: 0)
-        }
-        if opCode == 1 && LlvmStrOps.isSubstringToken(src, tokens, tok: otok) {
-            return LlvmStrOps.emitSubstringPairEq(src, tokens, ast, l: l, r: r, negate: op == 49, &ir, &bst, &cpool)
-        }
-        if opCode == 0 || otok == 0xFFFF_FFFF {
-            return LlvmExprP2.tryLowerStructBinaryByPrefix(src, tokens, ast, extra, syms, lvars, node: node, l: l, r: r, &ir, &bst, &cpool)
-        }
+        if otok == 0xFFFF_FFFF { otok = LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeB(ast, node), depth: 0) }
+        if opCode == 1 && LlvmStrOps.isSubstringToken(src, tokens, tok: otok) { return LlvmStrOps.emitSubstringPairEq(src, tokens, ast, l: l, r: r, negate: op == 49, &ir, &bst, &cpool) }
+        if opCode == 0 || otok == 0xFFFF_FFFF { return LlvmExprP2.tryLowerStructBinaryByPrefix(src, tokens, ast, extra, syms, lvars, node: node, l: l, r: r, &ir, &bst, &cpool) }
         let cl: LlvmVal = LlvmExprP2.coerceStructOperand(src, tokens, syms, val: l, ownerToken: otok, &ir, &bst, &cpool)
         let cr: LlvmVal = LlvmExprP2.coerceStructOperand(src, tokens, syms, val: r, ownerToken: otok, &ir, &bst, &cpool)
         let opH: u64 = SemaTable.opMethodHash(src, tokens, ownerToken: otok, opCode: opCode)
-        let podEq: LlvmVal = LlvmComputedOps.tryEmitOpportunisticPodEq(syms, ownerPref: SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok), opH: opH, op: op, l: cl, r: cr, &ir, &bst)
-        if podEq.ty.id != 0 {
-            return podEq
-        }
+        let fastEq: LlvmVal = LlvmExprP2.tryEmitFastEq(src, tokens, syms, otok: otok, op: op, opH: opH, cl: cl, cr: cr, &ir, &bst)
+        if fastEq.ty.id != 0 { return fastEq }
         let retTy: LlvmTy = LlvmExprP2.structOpReturnType(syms, symCount: bst[25], h: opH, opCode: opCode)
         let first: LlvmVal = LlvmExprP2.coerceOpRecv(syms, opH: opH, (op == 50 || op == 46) ? cr : cl, &ir, &bst)
         let second: LlvmVal = (op == 50 || op == 46) ? cl : cr

@@ -10,6 +10,52 @@
 /// ```
 proven mod al.std.core.metrics
 
+use al.std.core.ops
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Immutable summary snapshot of a `LatencyHistogram` (`Equatable`, `TextOutputStreamable`, zero heap).
+pub struct HistogramSnapshot: Equatable, TextOutputStreamable, Sendable {
+    /// Total recorded sample count.
+    pub let count: u64
+    /// Saturating sum of all recorded samples.
+    pub let sum: u64
+    /// Minimum recorded sample (`0` when `count == 0`).
+    pub let min: u64
+    /// Maximum recorded sample (`0` when `count == 0`).
+    pub let max: u64
+    /// 50th percentile bucket upper bound.
+    pub let p50: u64
+    /// 95th percentile bucket upper bound.
+    pub let p95: u64
+    /// 99th percentile bucket upper bound.
+    pub let p99: u64
+
+    private static fun writeField(to stream: inout some TextOutputStream, prefix: Span<u8>, value: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, prefix) && TextStreamFmt.writeU64(to: &stream, value)
+    }
+
+    /// `TextOutputStreamable`: writes `"Histogram(count=<n>, min=<min>, p50=<p50>, p95=<p95>, p99=<p99>, max=<max>)"` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        HistogramSnapshot.writeField(to: &stream, prefix: b"Histogram(count=", value: self.count)
+            && HistogramSnapshot.writeField(to: &stream, prefix: b", min=", value: self.min)
+            && HistogramSnapshot.writeField(to: &stream, prefix: b", p50=", value: self.p50)
+            && HistogramSnapshot.writeField(to: &stream, prefix: b", p95=", value: self.p95)
+            && HistogramSnapshot.writeField(to: &stream, prefix: b", p99=", value: self.p99)
+            && HistogramSnapshot.writeField(to: &stream, prefix: b", max=", value: self.max)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats this histogram summary into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 96)
+        _ = self.write(to: &s)
+        s
+    }
+}
+
 /// Logarithmic-precision latency histogram over 64 power-of-two buckets (`[0]`, `[1]`, `[2..3]`, `[4..7]`, ..., up to `2^62`).
 /// Caller supplies `buckets` (`Span<u64>` of length >= 64) and `summary` (`Span<u64>` of length >= 4: `[count, sum, min, max]`).
 pub struct LatencyHistogram: Sendable {
@@ -121,6 +167,35 @@ pub struct LatencyHistogram: Sendable {
             }
         }
         summary[3]
+    }
+
+    /// Captures a `HistogramSnapshot` (`count`, `sum`, `min`, `p50`, `p95`, `p99`, `max`) in `no_alloc` stack time.
+    pub static fun snapshot(_ buckets: Span<u64>, _ summary: Span<u64>) -> HistogramSnapshot
+    spec {
+        effects no_alloc, no_recursion
+        requires buckets.count >= 64 && summary.count >= 4
+    } {
+        let cnt: u64 = summary[0]
+        let minVal: u64 = cnt == 0 ? 0 : summary[2]
+        HistogramSnapshot(
+            count: cnt,
+            sum: summary[1],
+            min: minVal,
+            max: summary[3],
+            p50: LatencyHistogram.percentile(buckets, summary, basisPoints: 5000),
+            p95: LatencyHistogram.percentile(buckets, summary, basisPoints: 9500),
+            p99: LatencyHistogram.percentile(buckets, summary, basisPoints: 9900)
+        )
+    }
+
+    /// Streams `"Histogram(count=..., min=..., p50=..., p95=..., p99=..., max=...)"` directly into `stream` (`no_alloc`).
+    pub static fun writeSummary(to stream: inout some TextOutputStream, _ buckets: Span<u64>, _ summary: Span<u64>) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires buckets.count >= 64 && summary.count >= 4
+    } {
+        let snap: HistogramSnapshot = LatencyHistogram.snapshot(buckets, summary)
+        snap.write(to: &stream)
     }
 }
 

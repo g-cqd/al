@@ -6,6 +6,9 @@
 /// back into `throws(E)` via `.get()`.
 proven mod al.std.core.result
 
+use al.std.text.string
+use al.std.text.text_stream
+
 /// Inline tagged union storing either a success value `.ok(T)` or a typed failure `.err(E)`.
 pub enum Result<T, E> {
     case ok(T)
@@ -109,6 +112,19 @@ pub enum Result<T, E> {
             case .ok(_) { nil }
             case .err(e) { e }
         }
+    }
+
+    /// Streams `"Ok"` or `"Err"` into any `inout some TextOutputStream` (`0` heap allocs on `TextSpanSink`).
+    pub fun writeSummary(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, self.isOk ? b"Ok" : b"Err")
+    }
+
+    /// Formats `"Ok"` or `"Err"` into a 100% inline SSO `String` (`<= 3 B`, `0` heap allocs!).
+    pub fun summaryString() -> String {
+        var s = String()
+        _ = self.writeSummary(to: &s)
+        s
     }
 }
 

@@ -8,6 +8,10 @@
 /// ```
 proven mod al.std.concurrency.session
 
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
+
 /// Formally verified actor session state machine (`AemiFormal.Symbolic` IC3/PDR).
 ///
 /// IC3 proves unboundedly that `ConnectionSession` stays within valid states and
@@ -22,7 +26,7 @@ pub session ConnectionSession {
 
 /// Tagged algebraic `enum` carrying heterogeneous payloads (`%enum.Outcome = type { i8, i64 }`)
 /// with compile-time exhaustive `switch` checking in `AlCheck`.
-pub enum Outcome: Sendable {
+pub enum Outcome: TextOutputStreamable, Sendable {
     case empty
     case ok(i64)
     case failed(i32)
@@ -34,6 +38,30 @@ pub enum Outcome: Sendable {
             case .ok(val) { val }
             case .failed(e) { -(e as i64) }
         }
+    }
+
+    /// `TextOutputStreamable`: streams `"empty"`, `"ok(<val>)"`, or `"failed(<err>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        switch self {
+            case .empty { TextStreamFmt.writeText(to: &out, b"empty") }
+            case .ok(val) {
+                TextStreamFmt.writeText(to: &out, b"ok(")
+                    && TextStreamFmt.writeI64(to: &out, val)
+                    && TextStreamFmt.writeByte(to: &out, ')')
+            }
+            case .failed(e) {
+                TextStreamFmt.writeText(to: &out, b"failed(")
+                    && TextStreamFmt.writeI64(to: &out, e as i64)
+                    && TextStreamFmt.writeByte(to: &out, ')')
+            }
+        }
+    }
+
+    /// Formats this `Outcome` into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 24)
+        _ = self.write(to: &s)
+        s
     }
 }
 

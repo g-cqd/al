@@ -267,7 +267,7 @@ pub struct LlvmExprP4 {
         let ch: u64 = SemaTable.qualHashFromPrefix(prefH, src, tokens, nameToken: AstArena.nodeToken(ast, argNode))
         let es: u32 = SemaTable.lookup(syms, symbolCount: bst[25], ch)
         (es != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, es) == 0x80)
-        ? LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32, SemaTable.symbolParameterCount(syms, es) as u64)
+        ? LlvmExprP1.buildEnumTagVal(syms, symIdx: es, &ir, &bst)
         : LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
 

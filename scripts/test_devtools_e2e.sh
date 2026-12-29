@@ -2919,6 +2919,61 @@ else
 fi
 }
 
+run_test_87() {
+    local TMP="$BASE_TMP/t_87"
+    local RES_FILE="$BASE_TMP/res_87.txt"
+    mkdir -p "$TMP/bad_doc"
+# 87. Wave 89 Permanent Gate (`t1099`): `al --help` & `al doctor` `[link]` diagnostics (`al_doctor` 1/1,
+#     `t_w89_doctor_help_link` 2/2, live `al --help` & `Benchmarks/twelve-dollar` `al doctor` + fail-closed invalid
+#     `[link]` dir), BSOTA-56 Sandbox/Seatbelt/Units (`t_bsota56_sandbox_units_stream` 3/3), Observation/Core
+#     (`t_bsota56_obs_core_stream` 3/3), Pkg Manifest/Lock/SBOM (`t_bsota56_tools_pkg_stream` 3/3), and per-file
+#     `al doc --verify` on all 9 Wave 89 stdlib modules!
+cat > "$TMP/bad_doc/al.toml" <<'EOF'
+[package]
+name = "bad_doc"
+version = "0.1.0"
+
+[link]
+libs = ["-evil"]
+EOF
+local o_dr="" o_dh="" o_hp="" o_td="" o_bd="" o_su="" o_oc="" o_tp="" o_dv="" f_doc="" bd_ok=0 docs_ok=1
+if ! o_bd="$(cd "$TMP/bad_doc" && "$AL_BIN" doctor 2>&1)"; then
+    if grep -qF 'invalid [link] entry in al.toml' <<< "$o_bd"; then
+        bd_ok=1
+    fi
+fi
+if [[ "$bd_ok" -eq 1 ]] \
+    && o_dr="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/driver/al_doctor.al 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_dr" \
+    && o_dh="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w89_doctor_help_link.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_dh" \
+    && o_hp="$("$AL_BIN" --help 2>&1)" \
+    && grep -qF -- '-framework' <<< "$o_hp" \
+    && grep -qF '[link.macos]' <<< "$o_hp" \
+    && o_td="$(cd "$ROOT/Benchmarks/twelve-dollar" && "$AL_BIN" doctor 2>&1)" \
+    && grep -qF '1 flag(s) from al.toml: -l sqlite3' <<< "$o_td" \
+    && o_su="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_sandbox_units_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_su" \
+    && o_oc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_obs_core_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_oc" \
+    && o_tp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_tools_pkg_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_tp"; then
+    for f_doc in std/sandbox/policy.al std/core/units.al std/core/error.al std/core/range.al std/observation/metrics.al std/observation/undo_history.al std/tools/pkg_manifest.al std/tools/pkg_lock.al std/tools/pkg_sbom.al; do
+        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
+            docs_ok=0
+            break
+        fi
+    done
+    if [[ "$docs_ok" -eq 1 ]]; then
+        ok "87. Wave 89 gate (doctor/help [link] 3/3 + live ok/fail, Sandbox/Units 3/3, Obs/Core 3/3, Pkg 3/3, 9/9 doc --verify) passes"
+    else
+        fail "87. Wave 89 gate failed on doc --verify $f_doc: $o_dv"
+    fi
+else
+    fail "87. Wave 89 gate failed: bd_ok=$bd_ok bd=$o_bd dr=$o_dr dh=$o_dh td=$o_td su=$o_su oc=$o_oc tp=$o_tp"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -3003,7 +3058,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3047,7 +3102,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 86); do
+for tid in $(seq 1 87); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3065,4 +3120,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 86 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 87 ]]

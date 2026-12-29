@@ -14,6 +14,8 @@ proven mod al.std.collections.btree
 
 use al.std.collections.array
 use al.std.core.ops
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Linear flat-arena 128 B cache-line B-Tree ordered map (`u64 -> u64`, order `B = 8`, `MAX_KEYS = 15`).
 pub linear struct BTreeMap: Releasable {
@@ -258,6 +260,38 @@ pub linear struct BTreeMap: Releasable {
         self.vals.release()
         self.children.release()
     }
+
+    /// Looks up `key` in `O(log_16 n)`, returning `nil` if absent.
+    pub fun get(_ key: u64) -> u64? {
+        self.containsKey(key) ? self.getOr(key, fallback: 0) : nil
+    }
+
+    /// Returns the smallest key in the map, or `nil` if empty.
+    pub fun minKey() -> u64? {
+        self.isEmpty ? nil : self.minKeyOr(0)
+    }
+
+    /// Returns the largest key in the map, or `nil` if empty.
+    pub fun maxKey() -> u64? {
+        self.isEmpty ? nil : self.maxKeyOr(0)
+    }
+
+    /// Streams `"BTreeMap(count=<n>, nodes=<m>)"` into any `inout some TextOutputStream` (`no_alloc`).
+    pub fun writeSummary(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"BTreeMap(count=")
+            && TextStreamFmt.writeU64(to: &stream, self.entryCount as u64)
+            && TextStreamFmt.writeText(to: &stream, b", nodes=")
+            && TextStreamFmt.writeU64(to: &stream, self.nodeCounts.count as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats `"BTreeMap(count=<n>, nodes=<m>)"` into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 40)
+        _ = self.writeSummary(to: &s)
+        s
+    }
 }
 
 /// Ordered set backed by the 128 B cache-line `BTreeMap`.
@@ -287,6 +321,27 @@ pub linear struct BTreeSet: Releasable {
 
     /// Consumes this `BTreeSet` and frees its arena pools (`Releasable`).
     pub consuming fun release() { self.inner.release() }
+
+    /// Returns the smallest key in the set, or `nil` if empty.
+    pub fun min() -> u64? { self.inner.minKey() }
+
+    /// Returns the largest key in the set, or `nil` if empty.
+    pub fun max() -> u64? { self.inner.maxKey() }
+
+    /// Streams `"BTreeSet(count=<n>)"` into any `inout some TextOutputStream` (`no_alloc`).
+    pub fun writeSummary(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"BTreeSet(count=")
+            && TextStreamFmt.writeU64(to: &stream, self.inner.count as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats `"BTreeSet(count=<n>)"` into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 32)
+        _ = self.writeSummary(to: &s)
+        s
+    }
 }
 
 test "BTreeMap and BTreeSet maintain sorted keys across multi-level splits and updates" {

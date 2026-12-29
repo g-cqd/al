@@ -14,8 +14,12 @@
 /// - **Linear `DurableReceipt`:** Models an explicit fsync/WAL commit receipt carrying `(epochTerm, flushedIndex)`.
 proven mod al.std.concurrency.raft
 
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
+
 /// Proof-carrying WAL durability receipt minted only after durable storage flush.
-pub struct DurableReceipt: Sendable {
+pub struct DurableReceipt: TextOutputStreamable, Sendable {
     /// Raft consensus term in which the WAL flush occurred.
     pub let term: u64
     /// Highest log index guaranteed durable on stable storage (`<= 1_000_000`).
@@ -33,10 +37,26 @@ pub struct DurableReceipt: Sendable {
     } {
         DurableReceipt(term: term, flushedIndex: flushedIndex)
     }
+
+    /// `TextOutputStreamable`: streams `"DurableReceipt(term=<t>, flushed=<idx>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"DurableReceipt(term=")
+            && TextStreamFmt.writeU64(to: &out, self.term)
+            && TextStreamFmt.writeText(to: &out, b", flushed=")
+            && TextStreamFmt.writeU64(to: &out, self.flushedIndex as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this receipt into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Verified crash-recovery Raft replica state (`16 B`-aligned SoA-friendly fields, zero heap allocation).
-pub struct RaftReplica: Sendable {
+pub struct RaftReplica: TextOutputStreamable, Sendable {
     /// Replica ID (`0..clusterSize - 1`).
     pub let nodeId: u32
     /// Total voting members in the cluster (`>= 1`).
@@ -212,6 +232,40 @@ pub struct RaftReplica: Sendable {
         self.currentTerm = self.durableTerm
         self.votedFor = self.durableVotedFor
         self.logLen = self.durableIndex
+    }
+
+    /// Human-readable Raft role name (`b"Follower"`, `b"Candidate"`, `b"Leader"`).
+    pub fun roleName() -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        self.role == 2 ? b"Leader" : (self.role == 1 ? b"Candidate" : b"Follower")
+    }
+
+    private fun writeIndices(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b", commit=")
+            && TextStreamFmt.writeU64(to: &out, self.commitIndex as u64)
+            && TextStreamFmt.writeText(to: &out, b", durable=")
+            && TextStreamFmt.writeU64(to: &out, self.durableIndex as u64)
+            && TextStreamFmt.writeText(to: &out, b", log=")
+            && TextStreamFmt.writeU64(to: &out, self.logLen as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// `TextOutputStreamable`: streams `"RaftReplica(id=<id>, role=<role>, term=<t>, commit=<c>, durable=<d>, log=<l>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"RaftReplica(id=")
+            && TextStreamFmt.writeU64(to: &out, self.nodeId as u64)
+            && TextStreamFmt.writeText(to: &out, b", role=")
+            && TextStreamFmt.writeText(to: &out, self.roleName())
+            && TextStreamFmt.writeText(to: &out, b", term=")
+            && TextStreamFmt.writeU64(to: &out, self.currentTerm)
+            && self.writeIndices(to: &out)
+    }
+
+    /// Formats this replica's consensus & durability state into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 80)
+        _ = self.write(to: &s)
+        s
     }
 }
 

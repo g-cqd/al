@@ -490,9 +490,8 @@ pub struct LlvmStrOps {
             let strEq: LlvmVal = LlvmStrOps.tryEmitStringEq(src, tokens, ast, lhsNode: 0, rhsNode: patN, l: scrut, r: pv, negate: false, &ir, &bst, &cpool)
             if strEq.ty.id != 0 { return strEq }
         }
-        let scrutTag: LlvmVal = scrut.ty.id == 13
-        ? LlvmBuilder.coerce(&ir, &bst, LlvmObjOps.objectGet(&ir, &bst, scrut, fieldIndex: 0, fieldType: LlvmTy.i64), to: LlvmTy.i32)
-        : (scrut.ty.id == 6 && !LlvmTy.isAnyPtr(pv.ty) ? LlvmBuilder.load(&ir, &bst, scrut, pv.ty) : scrut)
-        LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals, scrutTag, pv)
+        let scrutTag: LlvmVal = scrut.ty.id == 13 ? LlvmBuilder.coerce(&ir, &bst, LlvmObjOps.objectGet(&ir, &bst, scrut, fieldIndex: 0, fieldType: LlvmTy.i64), to: LlvmTy.i32) : (scrut.ty.id == 6 && !LlvmTy.isAnyPtr(pv.ty) ? LlvmBuilder.load(&ir, &bst, scrut, pv.ty) : scrut)
+        let patTag: LlvmVal = pv.ty.id == 13 ? LlvmBuilder.coerce(&ir, &bst, LlvmObjOps.objectGet(&ir, &bst, pv, fieldIndex: 0, fieldType: LlvmTy.i64), to: LlvmTy.i32) : pv
+        LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals, scrutTag, patTag)
     }
 }

@@ -16,6 +16,8 @@ proven mod al.std.collections.heap
 
 use al.std.collections.array
 use al.std.core.ops
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Verified index-arithmetic kernel for 4-ary heaps and alternating-level min-max heaps.
 pub struct HeapMath {
@@ -121,6 +123,31 @@ pub linear struct MinHeap: Releasable {
 
     /// Consumes this `MinHeap` and frees its backing array (`Releasable`).
     pub consuming fun release() { self.data.release() }
+
+    /// Allocated slot capacity of the backing array.
+    pub var capacity: usize { self.data.capacity }
+
+    /// Peeks the minimum element in `O(1)`, returning `nil` if empty.
+    pub fun peek() -> u64? {
+        self.data.isEmpty ? nil : self.data.get(0)
+    }
+
+    /// Streams `"MinHeap(count=<n>, capacity=<c>)"` into any `inout some TextOutputStream` (`0` heap allocs on `TextSpanSink`).
+    pub fun writeSummary(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"MinHeap(count=")
+            && TextStreamFmt.writeU64(to: &stream, self.data.count as u64)
+            && TextStreamFmt.writeText(to: &stream, b", capacity=")
+            && TextStreamFmt.writeU64(to: &stream, self.data.capacity as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats `"MinHeap(count=<n>, capacity=<c>)"` into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 40)
+        _ = self.writeSummary(to: &s)
+        s
+    }
 }
 
 /// Double-ended `MinMaxHeap` (`O(1)` `min` & `max`, `O(log n)` `insert`, `popMin`, `popMax`).
@@ -282,6 +309,36 @@ pub linear struct MinMaxHeap: Releasable {
 
     /// Consumes this `MinMaxHeap` and frees its backing array (`Releasable`).
     pub consuming fun release() { self.data.release() }
+
+    /// Allocated slot capacity of the backing array.
+    pub var capacity: usize { self.data.capacity }
+
+    /// Peeks the minimum element in `O(1)`, returning `nil` if empty.
+    pub fun min() -> u64? {
+        self.data.isEmpty ? nil : self.data.get(0)
+    }
+
+    /// Peeks the maximum element in `O(1)`, returning `nil` if empty.
+    pub fun max() -> u64? {
+        self.data.isEmpty ? nil : self.data.get(self.maxIndex())
+    }
+
+    /// Streams `"MinMaxHeap(count=<n>, capacity=<c>)"` into any `inout some TextOutputStream` (`no_alloc`).
+    pub fun writeSummary(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"MinMaxHeap(count=")
+            && TextStreamFmt.writeU64(to: &stream, self.data.count as u64)
+            && TextStreamFmt.writeText(to: &stream, b", capacity=")
+            && TextStreamFmt.writeU64(to: &stream, self.data.capacity as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats `"MinMaxHeap(count=<n>, capacity=<c>)"` into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 44)
+        _ = self.writeSummary(to: &s)
+        s
+    }
 }
 
 test "4-ary MinHeap and double-ended MinMaxHeap maintain exact ordering across inserts & pops" {
