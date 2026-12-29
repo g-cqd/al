@@ -15,6 +15,8 @@
 proven mod al.std.platform.darwin.peer_auth
 
 use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
 
 @target(darwin)
 extern "C" {
@@ -89,7 +91,7 @@ pub struct AuditToken: Sendable {
 }
 
 /// Failure reasons returned by `PeerAuth.verifyAuditToken`.
-pub enum PeerAuthError: u32, Error {
+pub enum PeerAuthError: u32, Error, TextOutputStreamable {
     case none = 0
     case unsupportedPlatform = 1
     case frameworkLoadFailed = 2
@@ -119,10 +121,65 @@ pub enum PeerAuthError: u32, Error {
             case .dangerousEntitlement { "peer carries forbidden injection or debugging entitlement" }
         }
     }
+
+    /// `TextOutputStreamable`: streams the canonical variant name (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        switch self {
+            case .none { TextStreamFmt.writeText(to: &out, b"none") }
+            case .unsupportedPlatform { TextStreamFmt.writeText(to: &out, b"unsupportedPlatform") }
+            case .frameworkLoadFailed { TextStreamFmt.writeText(to: &out, b"frameworkLoadFailed") }
+            case .invalidToken { TextStreamFmt.writeText(to: &out, b"invalidToken") }
+            case .invalidRequirement { TextStreamFmt.writeText(to: &out, b"invalidRequirement") }
+            case .codeLookupFailed { TextStreamFmt.writeText(to: &out, b"codeLookupFailed") }
+            case .validityFailed { TextStreamFmt.writeText(to: &out, b"validityFailed") }
+            case .signingInfoFailed { TextStreamFmt.writeText(to: &out, b"signingInfoFailed") }
+            case .missingHardenedFlags { TextStreamFmt.writeText(to: &out, b"missingHardenedFlags") }
+            case .dangerousEntitlement { TextStreamFmt.writeText(to: &out, b"dangerousEntitlement") }
+        }
+    }
+
+    /// Formats this error variant into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 32)
+        _ = self.write(to: &s)
+        s
+    }
+}
+
+/// Public non-secret peer identity summary (strictly PID, EUID & verified verdict — NEVER raw audit token bytes).
+pub struct PeerIdentity: Equatable, TextOutputStreamable, Sendable {
+    /// Public process ID for diagnostics only (never used for authorization).
+    pub let pid: i32
+    /// Effective user ID of the peer process.
+    pub let euid: u32
+    /// `true` iff code-signing verification succeeded with required hardened flags.
+    pub let verified: bool
+
+    /// Projects non-secret public diagnostic fields from `(token, result)` without exposing raw audit token words.
+    pub static fun from(token: AuditToken, result: PeerVerifyResult) -> PeerIdentity
+    spec { effects no_alloc, no_recursion } {
+        PeerIdentity(pid: token.pid, euid: token.euid, verified: result.isValid)
+    }
+
+    /// `TextOutputStreamable`: streams `"PeerIdentity(pid=<p>, euid=<u>, verified=<true|false>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"PeerIdentity(pid=")
+            && TextStreamFmt.writeI64(to: &out, self.pid as i64)
+            && TextStreamFmt.writeText(to: &out, b", euid=")
+            && TextStreamFmt.writeU64(to: &out, self.euid as u64)
+            && TextStreamFmt.writeText(to: &out, self.verified ? b", verified=true)" : b", verified=false)")
+    }
+
+    /// Formats this public peer identity into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Structured outcome of `PeerAuth.verifyAuditToken`.
-pub struct PeerVerifyResult: Sendable {
+pub struct PeerVerifyResult: Equatable, TextOutputStreamable, Sendable {
     pub let isValid: bool
     pub let error: PeerAuthError
     pub let osStatus: i32
@@ -143,6 +200,24 @@ pub struct PeerVerifyResult: Sendable {
             staticFlags: staticFlags, dynamicStatus: dynamicStatus,
             hasDangerousEntitlement: hasDangerousEntitlement
         )
+    }
+
+    /// `TextOutputStreamable`: streams `"PeerVerifyResult(valid=<b?>, error=<e>, flags=0x<hex>, status=0x<hex>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, self.isValid ? b"PeerVerifyResult(valid=true, error=" : b"PeerVerifyResult(valid=false, error=")
+            && self.error.write(to: &out)
+            && TextStreamFmt.writeText(to: &out, b", flags=0x")
+            && TextStreamFmt.writeHex(to: &out, self.staticFlags as u64)
+            && TextStreamFmt.writeText(to: &out, b", status=0x")
+            && TextStreamFmt.writeHex(to: &out, self.dynamicStatus as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this verification verdict into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 96)
+        _ = self.write(to: &s)
+        s
     }
 }
 

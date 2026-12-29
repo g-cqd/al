@@ -7,6 +7,10 @@
 /// ```
 proven mod al.std.concurrency.sync
 
+use al.std.core.ops
+use al.std.text.string
+use al.std.text.text_stream
+
 /// Direct POSIX scheduler yield & Darwin libdispatch semaphore syscalls (`libSystem.B.dylib`, zero Swift bridge).
 @target(posix)
 extern "C" {
@@ -77,7 +81,7 @@ pub struct Mutex<T>: Lockable {
 }
 
 /// Deterministic lock spy implementing [[Lockable]] to assert balanced lock/unlock counts in tests.
-pub struct LockSpy: Lockable {
+pub struct LockSpy: Lockable, TextOutputStreamable {
     var acquisitions: u32
     var releases: u32
 
@@ -114,6 +118,24 @@ pub struct LockSpy: Lockable {
 
     /// `true` when every recorded `lock()` has been matched by an `unlock()` (`acquisitions == releases`).
     pub var isBalanced: bool { self.acquisitions == self.releases }
+
+    /// `TextOutputStreamable`: writes `"LockSpy(acquisitions=<a>, releases=<r>, balanced=<bool>)"` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let okHead: bool = TextStreamFmt.writeText(to: &stream, b"LockSpy(acquisitions=")
+            && TextStreamFmt.writeU64(to: &stream, self.acquisitions as u64)
+            && TextStreamFmt.writeText(to: &stream, b", releases=")
+            && TextStreamFmt.writeU64(to: &stream, self.releases as u64)
+        okHead
+            && TextStreamFmt.writeText(to: &stream, self.isBalanced ? b", balanced=true)" : b", balanced=false)")
+    }
+
+    /// Formats lock-spy acquisition/release state into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Bounded counting semaphore (`Semaphore`) backed directly by Darwin `dispatch_semaphore`
@@ -205,10 +227,25 @@ pub struct Semaphore {
     } {
         available < capacity ? (available + 1) : capacity
     }
+
+    /// Streams `"Semaphore(capacity=<c>, active=<bool>)"` into any `inout some TextOutputStream` (`no_alloc`).
+    pub fun writeSummary(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"Semaphore(capacity=")
+            && TextStreamFmt.writeU64(to: &stream, self.capacity as u64)
+            && TextStreamFmt.writeText(to: &stream, self.handle != 0 ? b", active=true)" : b", active=false)")
+    }
+
+    /// Formats `"Semaphore(capacity=<c>, active=<bool>)"` into an owned `String` (`0` leaks).
+    pub fun summaryString() -> String {
+        var s = String(capacity: 40)
+        _ = self.writeSummary(to: &s)
+        s
+    }
 }
 
 /// Cyclic synchronization barrier (`Barrier`) for multi-thread phase rendezvous.
-pub struct Barrier: Sendable {
+pub struct Barrier: Equatable, TextOutputStreamable, Sendable {
     let parties: u32
 
     invariant {
@@ -232,6 +269,21 @@ pub struct Barrier: Sendable {
             case .macOS, .iOS, .linux { sched_yield() }
             default { 0 }
         }
+    }
+
+    /// `TextOutputStreamable`: writes `"Barrier(parties=<p>)"` directly into `stream` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"Barrier(parties=")
+            && TextStreamFmt.writeU64(to: &stream, self.parties as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats `"Barrier(parties=<p>)"` into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 24)
+        _ = self.write(to: &s)
+        s
     }
 }
 

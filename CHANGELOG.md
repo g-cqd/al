@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.94.0] — Wave 94: Zero-Dep `al init --cli` 4-Template Family, `Release` 75m & `gate.sh` Anti-Thrash, `TextOutputStream` HTTP/2, HTTP/3, Server, SDF & APCA, & Wave 93 Gate #91 (`9f636a54`)
+
+- **Zero-Dep CLI Scaffolding `al init` / `al new <name> --cli` (`compiler/driver/al_init_scaffold.al`, `t_w92_init_scaffold` `2/2`):**
+  - Completed the 4-template Day-1 starter family (`--bin`, `--lib`, `--ui`, `--cli`), generating a 47-line `proven mod` CLI starter using `CommandConfiguration`, `CommandHelp.write*`, `TextSpanSink`, and commented `[link]` in `al.toml` that passes `format`, `lint`, `verify`, `test`, `run`, and `doctor --json` out of the box (`345/345 = 100.0%` coverage).
+- **`Release` 75m Headroom, `gate.sh` Wave-2 Anti-Thrash & Wave 93 Gate #91 (`.github/workflows/release.yml`, `scripts/gate.sh`, `91/91`):**
+  - Bumped `.github/workflows/release.yml` `timeout-minutes: 55 -> 75` (`actionlint` `0`), capped `AL_DEVTOOLS_JOBS=4` in `scripts/gate.sh` Wave 2 (`shellcheck` `0`), added Wave 93 Gate #91 (`91/91` incl. live `al init my-glass-app --ui` Day-1 gauntlet), and synced `CHANGELOG.md` & `docs-site/content/reference/` for `v0.93.0`.
+- **`TextOutputStream` HTTP/2, HTTP/3, HTTP Server, SDF & APCA (`BSOTA-56` — `t_bsota56_http2_http3_stream` `2/2`, `t_bsota56_http_server_stream` `3/3`, `t_bsota56_sdf_apca_stream` `2/2`):**
+  - Conformed `HTTP2FrameHeader`, `HTTP2ErrorCode`, `HTTP2Flags`, `HTTP2SettingEntry`, and `HTTP3FrameHeader` (incl. RFC 9114 GREASE) to `TextOutputStreamable`.
+  - Conformed `RouteMatch` (+ `paramSpan`), `ResponseSummary` + `ParityResponder.{writeGet,writeEcho}`, and `SupervisorBudget`/`ReactorQuantum` to `TextOutputStreamable`.
+  - Conformed `CornerCurve`, `SignedDistanceSample`, `ColorVisionDeficiency`, `SRGBColor`, and `ContrastReport` (`APCAContrast.report`) to `TextOutputStreamable` (`0` leaks).
+
+---
+
 ## [0.93.0] — Wave 93: Apple-Native `al init --ui` Scaffolding, `P31-2` CI Flake Fix, `TextOutputStream` Text/TLS/QUIC/Graphics & Wave 92 Gate #90 (`2c0244f7`)
 
 - **Apple-Native Declarative UI Scaffolding `al init` / `al new <name> --ui` (`compiler/driver/al_init_scaffold.al`, `t_w92_init_scaffold` `2/2`):**

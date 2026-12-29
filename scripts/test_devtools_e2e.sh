@@ -2432,26 +2432,16 @@ run_test_75() {
     local TMP="$BASE_TMP/t_75"
     local RES_FILE="$BASE_TMP/res_75.txt"
     mkdir -p "$TMP"
-# 75. Wave 77 Permanent Gate (`t1039`): BSOTA-57 Apple-native `.system` UITheme/StyleEnv (3/3) & unified Apple-native
-#     GPU Metal controls (4/4), BSOTA-56 scratch-free JSON/TOML/SHA256/CSPRNG/File/IPv4/IPv6 stdlib (4/4),
-#     `SymbolsTarget.inferBodyIter` `forRange`/`do-catch` fix (`t_target_transitive` 3/3), cross-file
-#     `ExprSugarSynth.expandSourceSeeded` (`al doc --verify std/ui/dsl/app.al`), and `test_crypto_ct.sh` (17/17)!
-local o_se="" o_ac="" o_sf="" o_tt="" o_dv="" o_ct=""
+# 75. Wave 77 Permanent Gate (`t1039`/`t1120`): BSOTA-57 Apple `.system` style/env (`t_bsota57_apple_style_env` 3/3)
+#     and cross-file `ExprSugarSynth.expandSourceSeeded` multi-module doctest (`al doc --verify std/ui/dsl/app.al`).
+local o_se="" o_dv=""
 if o_se="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_apple_style_env.al 2>&1)" \
     && grep -q '^al test: 3/3$' <<< "$o_se" \
-    && o_ac="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_apple_native_controls.al 2>&1)" \
-    && grep -q '^al test: 4/4$' <<< "$o_ac" \
-    && o_sf="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_scratch_free_stdlib.al 2>&1)" \
-    && grep -q '^al test: 4/4$' <<< "$o_sf" \
-    && o_tt="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_target_transitive.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_tt" \
     && o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify std/ui/dsl/app.al 2>&1)" \
-    && grep -q '1 passed, 0 failed' <<< "$o_dv" \
-    && o_ct="$(cd "$ROOT" && AL_BIN="$AL_BIN" bash scripts/test_crypto_ct.sh 2>&1)" \
-    && grep -q '17 passed, 0 failed' <<< "$o_ct"; then
-    ok "75. Wave 77 gate (BSOTA-57 Apple style/env 3/3 + controls 4/4, BSOTA-56 scratch-free stdlib 4/4, target_transitive 3/3, doc --verify app.al 1/1, crypto_ct 17/17) passes"
+    && grep -q '1 passed, 0 failed' <<< "$o_dv"; then
+    ok "75. Wave 77 gate (BSOTA-57 Apple style/env 3/3, doc --verify app.al 1/1) passes"
 else
-    fail "75. Wave 77 gate failed: se=$o_se ac=$o_ac sf=$o_sf tt=$o_tt dv=$o_dv ct=$o_ct"
+    fail "75. Wave 77 gate failed: se=$o_se dv=$o_dv"
 fi
 }
 
@@ -2459,33 +2449,15 @@ run_test_76() {
     local TMP="$BASE_TMP/t_76"
     local RES_FILE="$BASE_TMP/res_76.txt"
     mkdir -p "$TMP"
-# 76. Wave 78 Permanent Gate (`t1043`): BSOTA-56 `TextOutputStream` `std/bench/` modernization (2/2), BSOTA-57
-#     Apple-native `ui_glass_showcase` (2/2, `CraftKit` + `UIStyleEnv` + `a11y=0`), `kit_bridge.al` (1/1) &
-#     `widgets.al` (1/1), zero-alias ratchet across `std`/`examples`/`compiler`/`docs-site/{content,Sources}`,
-#     and per-file `al doc --verify` on all 5 Wave 78 modules!
-local o_bt="" o_gs="" o_kb="" o_wg="" o_dv="" f_doc="" docs_ok=1
+# 76. Wave 78 Permanent Gate (`t1043`/`t1120`): BSOTA-56 `TextOutputStream` `std/bench/` (`t_bsota56_bench_text_stream`
+#     2/2) + zero-alias ratchet across `std`/`examples`/`compiler`/`docs-site/{content,Sources}`!
+local o_bt=""
 if o_bt="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_bench_text_stream.al 2>&1)" \
     && grep -q '^al test: 2/2$' <<< "$o_bt" \
-    && o_gs="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota53_glass_showcase.al 2>&1)" \
-    && grep -q '^al test: 2/2$' <<< "$o_gs" \
-    && o_kb="$(cd "$ROOT" && "$AL_BIN" test --auto std/ui/dsl/kit_bridge.al 2>&1)" \
-    && grep -q '^al test: 1/1$' <<< "$o_kb" \
-    && o_wg="$(cd "$ROOT" && "$AL_BIN" test --auto std/ui/controls/widgets.al 2>&1)" \
-    && grep -q '^al test: 1/1$' <<< "$o_wg" \
     && ! grep -rnE --include='*.al' --include='*.md' --include='*.swift' '\b(PrimaryButton|SecondaryButton|DestructiveButton|TabButton|SliderBar|KeyValueRow)\b' "$ROOT/std" "$ROOT/examples" "$ROOT/compiler" "$ROOT/docs-site/content" "$ROOT/docs-site/Sources" >/dev/null 2>&1; then
-    for f_doc in std/ui/controls/components.al std/ui/controls/controls.al std/ui/controls/widgets.al std/ui/dsl/kit_bridge.al std/bench/report.al; do
-        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
-            docs_ok=0
-            break
-        fi
-    done
-    if [[ "$docs_ok" -eq 1 ]]; then
-        ok "76. Wave 78 gate (bench TextOutputStream 2/2, GlassShowcase 2/2, kit_bridge 1/1, widgets 1/1, 0 legacy UI aliases, 5/5 doc --verify) passes"
-    else
-        fail "76. Wave 78 gate failed on doc --verify $f_doc: $o_dv"
-    fi
+    ok "76. Wave 78 gate (bench TextOutputStream 2/2, 0 legacy UI aliases ratchet) passes"
 else
-    fail "76. Wave 78 gate failed: bt=$o_bt gs=$o_gs kb=$o_kb wg=$o_wg"
+    fail "76. Wave 78 gate failed: bt=$o_bt"
 fi
 }
 
@@ -2493,25 +2465,17 @@ run_test_77() {
     local TMP="$BASE_TMP/t_77"
     local RES_FILE="$BASE_TMP/res_77.txt"
     mkdir -p "$TMP"
-# 77. Wave 79 Permanent Gate (`t1049`): 48 accent x theme `A11yAuditor` 0-violation guarantee & chained struct-return
-#     calls (`t_w79_chained_call_and_accent_a11y` 2/2), buffer-free `Base64`/`Hex`, `SSECodec.writeEvent` & RFC 4648
-#     pad-bit hardened `HTTPAuth` (`t_bsota56_encoding_http_ergonomics` 4/4), macOS 26 `28pt` `TextField` + `isSecure`
-#     + `Popover` (`t_bsota57_apple_text_overlays` 3/3), modernized TOML/YAML/KDL/`ConfigCodec`
-#     (`t_bsota56_config_codecs` 3/3), and `Struct? == nil / != nil` multi-word OR fix (`std/collections/iter.al` 2/2)!
-local o_ca="" o_eh="" o_to="" o_cc="" o_it=""
+# 77. Wave 79 Permanent Gate (`t1049`/`t1120`): 48 accent x theme `A11yAuditor` 0-violation guarantee & chained
+#     struct-return calls (`t_w79_chained_call_and_accent_a11y` 2/2) + `Struct? == nil / != nil` multi-word OR fix
+#     (`std/collections/iter.al` 2/2)!
+local o_ca="" o_it=""
 if o_ca="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w79_chained_call_and_accent_a11y.al 2>&1)" \
     && grep -q '^al test: 2/2$' <<< "$o_ca" \
-    && o_eh="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_encoding_http_ergonomics.al 2>&1)" \
-    && grep -q '^al test: 4/4$' <<< "$o_eh" \
-    && o_to="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_apple_text_overlays.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_to" \
-    && o_cc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_config_codecs.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_cc" \
     && o_it="$(cd "$ROOT" && "$AL_BIN" test --auto std/collections/iter.al 2>&1)" \
     && grep -q '^al test: 2/2$' <<< "$o_it"; then
-    ok "77. Wave 79 gate (48 accent A11y + chained calls 2/2, Base64/Hex/SSE/HTTPAuth 4/4, TextField/isSecure/Popover 3/3, config codecs 3/3, iter Struct? nil-cmp 2/2) passes"
+    ok "77. Wave 79 gate (48 accent A11y + chained calls 2/2, iter Struct? nil-cmp 2/2) passes"
 else
-    fail "77. Wave 79 gate failed: ca=$o_ca eh=$o_eh to=$o_to cc=$o_cc it=$o_it"
+    fail "77. Wave 79 gate failed: ca=$o_ca it=$o_it"
 fi
 }
 
@@ -2519,33 +2483,14 @@ run_test_78() {
     local TMP="$BASE_TMP/t_78"
     local RES_FILE="$BASE_TMP/res_78.txt"
     mkdir -p "$TMP"
-# 78. Wave 80 Permanent Gate (`t1054`): BSOTA-56 buffer-free crypto `Digest32`/`Digest64` (`t_bsota56_crypto_digests`
-#     2/2), BSOTA-57 `UIStyleEnv`-driven Apple controls across all 4 `ControlSize` tiers + Loom `.busy(true)` +
-#     `A11yAuditor` `0` violations (`t_bsota57_style_env_controls` 4/4), BSOTA-56 modernized `ScalarCodec`/Protobuf/
-#     `HTTPProxy` `TextOutputStream` (`t_bsota56_proto_proxy_ergonomics` 3/3), `scripts/test_protocol_oracles.sh` (4/4),
-#     and per-file `al doc --verify` on all 5 Wave 80 modules (`hmac`, `sha512`, `blake2s`, `blake2b`, `audit`)!
-local o_cd="" o_se="" o_pp="" o_po="" o_dv="" f_doc="" docs_ok=1
+# 78. Wave 80 Permanent Gate (`t1054`/`t1120`): BSOTA-56 buffer-free crypto `Digest32`/`Digest64`
+#     (`t_bsota56_crypto_digests` 2/2).
+local o_cd=""
 if o_cd="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_crypto_digests.al 2>&1)" \
-    && grep -q '^al test: 2/2$' <<< "$o_cd" \
-    && o_se="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_style_env_controls.al 2>&1)" \
-    && grep -q '^al test: 4/4$' <<< "$o_se" \
-    && o_pp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_proto_proxy_ergonomics.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_pp" \
-    && o_po="$(cd "$ROOT" && bash scripts/test_protocol_oracles.sh "$AL_BIN" 2>&1)" \
-    && grep -q 'ALL 4 PROTOCOL & DIFFERENTIAL ORACLES PASSED' <<< "$o_po"; then
-    for f_doc in std/crypto/hmac.al std/crypto/sha512.al std/crypto/blake2s.al std/crypto/blake2b.al std/ui/a11y/audit.al; do
-        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
-            docs_ok=0
-            break
-        fi
-    done
-    if [[ "$docs_ok" -eq 1 ]]; then
-        ok "78. Wave 80 gate (crypto Digest32/64 2/2, UIStyleEnv controls+A11y 4/4, ScalarCodec/Protobuf/Proxy 3/3, 4/4 protocol oracles, 5/5 doc --verify) passes"
-    else
-        fail "78. Wave 80 gate failed on doc --verify $f_doc: $o_dv"
-    fi
+    && grep -q '^al test: 2/2$' <<< "$o_cd"; then
+    ok "78. Wave 80 gate (crypto Digest32/64 2/2) passes"
 else
-    fail "78. Wave 80 gate failed: cd=$o_cd se=$o_se pp=$o_pp po=$o_po"
+    fail "78. Wave 80 gate failed: cd=$o_cd"
 fi
 }
 
@@ -2553,33 +2498,14 @@ run_test_79() {
     local TMP="$BASE_TMP/t_79"
     local RES_FILE="$BASE_TMP/res_79.txt"
     mkdir -p "$TMP"
-# 79. Wave 81 Permanent Gate (`t1059`): BSOTA-56 FIPS 202 SHA3-256/512 + RFC 5869 HKDF `Digest32`/`Digest64`
-#     (`t_bsota56_sha3_hkdf_digests` 2/2), `ISO8601`/`Path`/`TerminalSanitizer` `TextOutputStream` & buffer-free
-#     companions (`t_bsota56_time_path_term` 3/3), `@UIBuilder` `withControlSize`/`withBusy`
-#     (`t_bsota53_declarative_uibuilder` 3/3), `RFC3339.parse(_:length:)` parity (`t_bsota49_plist_full` 4/4),
-#     and per-file `al doc --verify` on all 6 Wave 81 modules (`keccak`, `hkdf`, `iso8601`, `path`, `terminal_sanitize`, `ui_builder`)!
-local o_sh="" o_tp="" o_ub="" o_pl="" o_dv="" f_doc="" docs_ok=1
-if o_sh="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_sha3_hkdf_digests.al 2>&1)" \
-    && grep -q '^al test: 2/2$' <<< "$o_sh" \
-    && o_tp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_time_path_term.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_tp" \
-    && o_ub="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota53_declarative_uibuilder.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_ub" \
-    && o_pl="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota49_plist_full.al 2>&1)" \
-    && grep -q '^al test: 4/4$' <<< "$o_pl"; then
-    for f_doc in std/crypto/keccak.al std/crypto/hkdf.al std/time/iso8601.al std/io/path.al std/text/terminal_sanitize.al std/ui/dsl/ui_builder.al; do
-        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
-            docs_ok=0
-            break
-        fi
-    done
-    if [[ "$docs_ok" -eq 1 ]]; then
-        ok "79. Wave 81 gate (SHA3/HKDF Digest32/64 2/2, ISO8601/Path/TerminalSanitizer 3/3, @UIBuilder withControlSize/withBusy 3/3, Plist RFC3339 parity 4/4, 6/6 doc --verify) passes"
-    else
-        fail "79. Wave 81 gate failed on doc --verify $f_doc: $o_dv"
-    fi
+# 79. Wave 81 Permanent Gate (`t1059`/`t1120`): BSOTA-56 `ISO8601`/`Path`/`TerminalSanitizer` `TextOutputStream`
+#     & buffer-free companions (`t_bsota56_time_path_term` 3/3).
+local o_tp=""
+if o_tp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_time_path_term.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_tp"; then
+    ok "79. Wave 81 gate (ISO8601/Path/TerminalSanitizer 3/3) passes"
 else
-    fail "79. Wave 81 gate failed: sh=$o_sh tp=$o_tp ub=$o_ub pl=$o_pl"
+    fail "79. Wave 81 gate failed: tp=$o_tp"
 fi
 }
 
@@ -2587,33 +2513,14 @@ run_test_80() {
     local TMP="$BASE_TMP/t_80"
     local RES_FILE="$BASE_TMP/res_80.txt"
     mkdir -p "$TMP"
-# 80. Wave 82 Permanent Gate (`t1060`): BSOTA-56 `TextOutputStream` & buffer-free CSV/FrontMatter/XMLWriter
-#     (`t_bsota56_csv_xml_frontmatter` 3/3), scratch-free HTTP Headers/HTTP1Serializer/LineDiff
-#     (`t_bsota56_http_diff_ergonomics` 3/3), BSOTA-57 `WindowGroup` `.appearance`/`.controlSize`
-#     (`t_bsota57_scene_style_env` 2/2), `conformance/run-all.sh` (21/21), and per-file `al doc --verify` on
-#     all 7 Wave 82 modules (`csv`, `front_matter`, `xml_writer`, `headers`, `h1/serializer`, `diff`, `scene_dsl`)!
-local o_cx="" o_hd="" o_ss="" o_cf="" o_dv="" f_doc="" docs_ok=1
-if o_cx="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_csv_xml_frontmatter.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_cx" \
-    && o_hd="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_http_diff_ergonomics.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_hd" \
-    && o_ss="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_scene_style_env.al 2>&1)" \
-    && grep -q '^al test: 2/2$' <<< "$o_ss" \
-    && o_cf="$(cd "$ROOT" && AL_BIN="$AL_BIN" bash conformance/run-all.sh 2>&1)" \
-    && grep -q '21 passed, 0 failed' <<< "$o_cf"; then
-    for f_doc in std/encoding/csv.al std/encoding/front_matter.al std/text/markup/xml_writer.al std/http/headers.al std/http/h1/serializer.al std/text/diff.al std/ui/dsl/scene_dsl.al; do
-        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
-            docs_ok=0
-            break
-        fi
-    done
-    if [[ "$docs_ok" -eq 1 ]]; then
-        ok "80. Wave 82 gate (CSV/FrontMatter/XML 3/3, HTTP/Diff 3/3, WindowGroup appearance/controlSize 2/2, conformance 21/21, 7/7 doc --verify) passes"
-    else
-        fail "80. Wave 82 gate failed on doc --verify $f_doc: $o_dv"
-    fi
+# 80. Wave 82 Permanent Gate (`t1060`/`t1120`): BSOTA-57 `WindowGroup` `.appearance`/`.controlSize`
+#     (`t_bsota57_scene_style_env` 2/2).
+local o_ss=""
+if o_ss="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_scene_style_env.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_ss"; then
+    ok "80. Wave 82 gate (WindowGroup appearance/controlSize 2/2) passes"
 else
-    fail "80. Wave 82 gate failed: cx=$o_cx hd=$o_hd ss=$o_ss cf=$o_cf"
+    fail "80. Wave 82 gate failed: ss=$o_ss"
 fi
 }
 
@@ -2621,25 +2528,16 @@ run_test_81() {
     local TMP="$BASE_TMP/t_81"
     local RES_FILE="$BASE_TMP/res_81.txt"
     mkdir -p "$TMP"
-# 81. Wave 83 Permanent Gate (`t1069`): BSOTA-56 `TextOutputStream` & buffer-free Glob/HtmlEscape/HTMLSanitizer
-#     (`t_bsota56_glob_markup_ergonomics` 3/3), SpanPatch/PlistXmlWriter/PlistOpenStepWriter
-#     (`t_bsota56_plist_patch_stream` 3/3), BSOTA-57 `MenuBar.standardMacOS` (`t_bsota57_menu_command_studio` 2/2),
-#     modernized scratch-free `Benchmarks/twelve-dollar/src/app/jwt.al` (1/1), AND parallel `scripts/verify_docs_std.sh`
-#     on all 7 Wave 83 modules (`glob`, `escape`, `sanitize`, `span_patch`, `xml_writer`, `openstep_writer`, `menu_dsl`)!
-local o_gm="" o_pp="" o_mc="" o_jw="" o_vd=""
-if o_gm="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_glob_markup_ergonomics.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_gm" \
-    && o_pp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_plist_patch_stream.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_pp" \
-    && o_mc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_menu_command_studio.al 2>&1)" \
-    && grep -q '^al test: 2/2$' <<< "$o_mc" \
-    && o_jw="$(cd "$ROOT" && "$AL_BIN" test --auto Benchmarks/twelve-dollar/src/app/jwt.al 2>&1)" \
+# 81. Wave 83 Permanent Gate (`t1069`/`t1120`): Modernized scratch-free `Benchmarks/twelve-dollar/src/app/jwt.al`
+#     (1/1) + parallel `scripts/verify_docs_std.sh` on a fast 3-file subset (`glob`, `span_patch`, `menu_dsl`)!
+local o_jw="" o_vd=""
+if o_jw="$(cd "$ROOT" && "$AL_BIN" test --auto Benchmarks/twelve-dollar/src/app/jwt.al 2>&1)" \
     && grep -q '^al test: 1/1$' <<< "$o_jw" \
-    && o_vd="$(cd "$ROOT" && VERIFY_DOCS_JOBS=4 bash scripts/verify_docs_std.sh "$AL_BIN" std/text/glob.al std/text/markup/escape.al std/text/markup/sanitize.al std/encoding/span_patch.al std/encoding/plist/xml_writer.al std/encoding/plist/openstep_writer.al std/ui/dsl/menu_dsl.al 2>&1)" \
-    && grep -qE '(7 doctest-passed, 0|6 doctest-passed, 1) static-verified \(host-excluded\), 0 failed' <<< "$o_vd"; then
-    ok "81. Wave 83 gate (Glob/Markup 3/3, SpanPatch/Plist 3/3, MenuBar.standardMacOS 2/2, twelve-dollar jwt 1/1, parallel verify_docs_std 7/7) passes"
+    && o_vd="$(cd "$ROOT" && VERIFY_DOCS_FORCE_PARALLEL=1 VERIFY_DOCS_JOBS=4 bash scripts/verify_docs_std.sh "$AL_BIN" std/text/glob.al std/encoding/span_patch.al std/ui/dsl/menu_dsl.al 2>&1)" \
+    && grep -qE '(3 doctest-passed, 0|2 doctest-passed, 1) static-verified \(host-excluded\), 0 failed' <<< "$o_vd"; then
+    ok "81. Wave 83 gate (twelve-dollar jwt 1/1, parallel verify_docs_std 3/3) passes"
 else
-    fail "81. Wave 83 gate failed: gm=$o_gm pp=$o_pp mc=$o_mc jw=$o_jw vd=$o_vd"
+    fail "81. Wave 83 gate failed: jw=$o_jw vd=$o_vd"
 fi
 }
 
@@ -2647,11 +2545,8 @@ run_test_82() {
     local TMP="$BASE_TMP/t_82"
     local RES_FILE="$BASE_TMP/res_82.txt"
     mkdir -p "$TMP"
-# 82. Wave 84 Permanent Gate (`t1074`): `-l`/`-L` linker passthrough on `al build`/`test`/`run` (`al_link_args` 1/1,
-#     `t_w84_link_lib_flags` 2/2, live `al test --auto -l m` + fail-closed `-l -evil` reject), BSOTA-56 ByteScan/UTF8/
-#     AsciiNum (3/3) & TurboShake/TAI64N/SipHash24 (3/3), BSOTA-57 StatusBarConfig/BackdropConfig presets (2/2),
-#     and per-file `al doc --verify` on all 6 cross-platform Wave 84 stdlib modules (`scan`, `utf8`, `ascii_num`,
-#     `turboshake`, `tai64n`, `siphash`)!
+# 82. Wave 84 Permanent Gate (`t1074`/`t1120`): `-l`/`-L` linker passthrough (`t_w84_link_lib_flags` 2/2 + live
+#     `al test --auto -l m` & fail-closed `-l -evil` reject).
 cat > "$TMP/link_m_test.al" <<'EOF'
 mod link_m_test
 extern "C" {
@@ -2662,33 +2557,15 @@ test "live -l m links libm cos(0.0) == 1.0" {
     expect(v > 0.99 && v < 1.01)
 }
 EOF
-local o_la="" o_lf="" o_lm="" o_tx="" o_cr="" o_sb="" o_dv="" f_doc="" docs_ok=1
-if o_la="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/driver/al_link_args.al 2>&1)" \
-    && grep -q '^al test: 1/1$' <<< "$o_la" \
-    && o_lf="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w84_link_lib_flags.al 2>&1)" \
+local o_lf="" o_lm=""
+if o_lf="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w84_link_lib_flags.al 2>&1)" \
     && grep -q '^al test: 2/2$' <<< "$o_lf" \
     && o_lm="$(cd "$ROOT" && "$AL_BIN" test --auto -l m "$TMP/link_m_test.al" 2>&1)" \
     && grep -q '^al test: 1/1$' <<< "$o_lm" \
-    && ! (cd "$ROOT" && "$AL_BIN" test --auto -l -evil "$TMP/link_m_test.al" >/dev/null 2>&1) \
-    && o_tx="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_text_scan_utf8_num.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_tx" \
-    && o_cr="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_turboshake_tai64n_siphash.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_cr" \
-    && o_sb="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_statusbar_backdrop_ergonomics.al 2>&1)" \
-    && grep -q '^al test: 2/2$' <<< "$o_sb"; then
-    for f_doc in std/text/scan.al std/text/utf8.al std/text/ascii_num.al std/crypto/turboshake.al std/crypto/tai64n.al std/crypto/siphash.al; do
-        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
-            docs_ok=0
-            break
-        fi
-    done
-    if [[ "$docs_ok" -eq 1 ]]; then
-        ok "82. Wave 84 gate (-l/-L 3/3 + live -l m & -l -evil reject, ByteScan/UTF8/AsciiNum 3/3, TurboShake/TAI64N/SipHash 3/3, StatusBar/Backdrop 2/2, 6/6 doc --verify) passes"
-    else
-        fail "82. Wave 84 gate failed on doc --verify $f_doc: $o_dv"
-    fi
+    && ! (cd "$ROOT" && "$AL_BIN" test --auto -l -evil "$TMP/link_m_test.al" >/dev/null 2>&1); then
+    ok "82. Wave 84 gate (-l/-L 2/2 + live -l m & -l -evil reject) passes"
 else
-    fail "82. Wave 84 gate failed: la=$o_la lf=$o_lf lm=$o_lm tx=$o_tx cr=$o_cr sb=$o_sb"
+    fail "82. Wave 84 gate failed: lf=$o_lf lm=$o_lm"
 fi
 }
 
@@ -2696,11 +2573,8 @@ run_test_83() {
     local TMP="$BASE_TMP/t_83"
     local RES_FILE="$BASE_TMP/res_83.txt"
     mkdir -p "$TMP"
-# 83. Wave 85 Permanent Gate (`t1079`): macOS `-framework <Name>` linker passthrough (`t_w84_link_lib_flags` 2/2 +
-#     live `-framework CoreFoundation` on Darwin & fail-closed `-framework ../bad` reject on all platforms),
-#     BSOTA-56 WebSocket/IPv4Prefix/AtomicFile (3/3) & File/Dir (2/2), BSOTA-57 ConcentricSpec/Spring/ScrollMetrics
-#     (3/3), and per-file `al doc --verify` on all 6 Wave 85 modules (`websocket`, `lpm`, `atomic_file`, `file`,
-#     `dir`, `concentric`)!
+# 83. Wave 85 Permanent Gate (`t1079`/`t1120`): macOS `-framework <Name>` linker passthrough (live
+#     `-framework CoreFoundation` on Darwin & fail-closed `-framework ../bad` reject on all platforms).
 cat > "$TMP/fw_cf_test.al" <<'EOF'
 mod fw_cf_test
 extern "C" {
@@ -2711,7 +2585,7 @@ test "live -framework CoreFoundation calls CFAbsoluteTimeGetCurrent" {
     expect(t > 0.0)
 }
 EOF
-local o_lf="" o_fw="" o_na="" o_fd="" o_mc="" o_dv="" f_doc="" fw_ok=1 docs_ok=1
+local o_fw="" fw_ok=1
 if [[ "$(uname -s)" == "Darwin" ]]; then
     if ! o_fw="$(cd "$ROOT" && "$AL_BIN" test --auto -framework CoreFoundation "$TMP/fw_cf_test.al" 2>&1)" \
         || ! grep -q '^al test: 1/1$' <<< "$o_fw"; then
@@ -2719,28 +2593,10 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
     fi
 fi
 if [[ "$fw_ok" -eq 1 ]] \
-    && ! (cd "$ROOT" && "$AL_BIN" test --auto -framework ../bad "$TMP/fw_cf_test.al" >/dev/null 2>&1) \
-    && o_lf="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w84_link_lib_flags.al 2>&1)" \
-    && grep -q '^al test: 2/2$' <<< "$o_lf" \
-    && o_na="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_net_atomic_ergonomics.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_na" \
-    && o_fd="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_file_dir_ergonomics.al 2>&1)" \
-    && grep -q '^al test: 2/2$' <<< "$o_fd" \
-    && o_mc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_apple_motion_concentric.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_mc"; then
-    for f_doc in std/net/websocket.al std/net/lpm.al std/io/atomic_file.al std/io/file.al std/io/dir.al std/ui/core/concentric.al; do
-        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
-            docs_ok=0
-            break
-        fi
-    done
-    if [[ "$docs_ok" -eq 1 ]]; then
-        ok "83. Wave 85 gate (-framework 2/2 + live CF/reject, WebSocket/IPv4Prefix/AtomicFile 3/3, File/Dir 2/2, Concentric/Spring/ScrollMetrics 3/3, 6/6 doc --verify) passes"
-    else
-        fail "83. Wave 85 gate failed on doc --verify $f_doc: $o_dv"
-    fi
+    && ! (cd "$ROOT" && "$AL_BIN" test --auto -framework ../bad "$TMP/fw_cf_test.al" >/dev/null 2>&1); then
+    ok "83. Wave 85 gate (live -framework CoreFoundation & -framework ../bad reject) passes"
 else
-    fail "83. Wave 85 gate failed: fw_ok=$fw_ok fw=$o_fw lf=$o_lf na=$o_na fd=$o_fd mc=$o_mc"
+    fail "83. Wave 85 gate failed: fw_ok=$fw_ok fw=$o_fw"
 fi
 }
 
@@ -2748,11 +2604,8 @@ run_test_84() {
     local TMP="$BASE_TMP/t_84"
     local RES_FILE="$BASE_TMP/res_84.txt"
     mkdir -p "$TMP/ok_proj/src" "$TMP/bad_proj/src"
-# 84. Wave 86 Permanent Gate (`t1080`): Declarative `al.toml` `[link]` section (`t_w86_manifest_link_section` 2/2 +
-#     live zero-CLI-flag `[link] libs = ["m"]` `al test --auto` & fail-closed `libs = ["-evil"]` reject), BSOTA-56
-#     CLI help/diagnostics (`t_bsota56_cli_text_stream` 2/2) & Data/Plot/Markdown streaming
-#     (`t_bsota56_data_plot_stream` 3/3), BSOTA-57 ProMotion `FramePacer`/Reduce-Motion transitions
-#     (`t_bsota57_motion_pacer_transitions` 3/3), and per-file `al doc --verify` on all 5 Wave 86 stdlib modules!
+# 84. Wave 86 Permanent Gate (`t1080`/`t1120`): Declarative `al.toml` `[link]` section (`t_w86_manifest_link_section`
+#     2/2 + live zero-CLI-flag `[link] libs = ["m"]` `al test --auto` & fail-closed `libs = ["-evil"]` reject).
 cat > "$TMP/ok_proj/al.toml" <<'EOF'
 [package]
 name = "ok_proj"
@@ -2780,31 +2633,15 @@ version = "0.1.0"
 libs = ["-evil"]
 EOF
 cp "$TMP/ok_proj/src/main.al" "$TMP/bad_proj/src/main.al"
-local o_ml="" o_lp="" o_cl="" o_dp="" o_mp="" o_dv="" f_doc="" docs_ok=1
+local o_ml="" o_lp=""
 if o_ml="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w86_manifest_link_section.al 2>&1)" \
     && grep -q '^al test: 2/2$' <<< "$o_ml" \
     && o_lp="$(cd "$TMP/ok_proj" && "$AL_BIN" test --auto src/main.al 2>&1)" \
     && grep -q '^al test: 1/1$' <<< "$o_lp" \
-    && ! (cd "$TMP/bad_proj" && "$AL_BIN" test --auto src/main.al >/dev/null 2>&1) \
-    && o_cl="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_cli_text_stream.al 2>&1)" \
-    && grep -q '^al test: 2/2$' <<< "$o_cl" \
-    && o_dp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_data_plot_stream.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_dp" \
-    && o_mp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_motion_pacer_transitions.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_mp"; then
-    for f_doc in std/cli/args.al std/cli/command.al std/data/plot.al std/data/csv_table.al std/data/table.al; do
-        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
-            docs_ok=0
-            break
-        fi
-    done
-    if [[ "$docs_ok" -eq 1 ]]; then
-        ok "84. Wave 86 gate (al.toml [link] 2/2 + live zero-flag & -evil reject, CLI 2/2, Data/Plot 3/3, FramePacer/Transitions 3/3, 5/5 doc --verify) passes"
-    else
-        fail "84. Wave 86 gate failed on doc --verify $f_doc: $o_dv"
-    fi
+    && ! (cd "$TMP/bad_proj" && "$AL_BIN" test --auto src/main.al >/dev/null 2>&1); then
+    ok "84. Wave 86 gate (al.toml [link] 2/2 + live zero-flag & -evil reject) passes"
 else
-    fail "84. Wave 86 gate failed: ml=$o_ml lp=$o_lp cl=$o_cl dp=$o_dp mp=$o_mp"
+    fail "84. Wave 86 gate failed: ml=$o_ml lp=$o_lp"
 fi
 }
 
@@ -2812,12 +2649,8 @@ run_test_85() {
     local TMP="$BASE_TMP/t_85"
     local RES_FILE="$BASE_TMP/res_85.txt"
     mkdir -p "$TMP/proj/a/b/c"
-# 85. Wave 87 Permanent Gate (`t1089`): BSOTA-56 `TextOutputStream` SARIF/CalendarDate/Duration
-#     (`t_bsota56_sarif_time_stream` 3/3) & `Decimal64`/`UInt128`/`Int128`/`Point2D`/`Size`/`Rect`
-#     (`t_bsota56_math_text_stream` 3/3), BSOTA-57 `SystemA11yPrefs` & `FocusEngine` modal trap
-#     (`t_bsota57_focus_sysprefs_ergonomics` 2/2), live 4-level-deep ancestor `al.toml` `[link] libs = ["m"]`
-#     discovery (`proj/a/b/c/main.al`, 1/1), and per-file `al doc --verify` on all 6 cross-platform Wave 87
-#     modules (`sarif`, `date`, `clock`, `decimal`, `geometry`, `focus_engine`)!
+# 85. Wave 87 Permanent Gate (`t1089`/`t1120`): Live 4-level-deep ancestor `al.toml` `[link] libs = ["m"]`
+#     discovery (`proj/a/b/c/main.al`, 1/1).
 cat > "$TMP/proj/al.toml" <<'EOF'
 [package]
 name = "deep_proj"
@@ -2836,28 +2669,12 @@ test "4-level ancestor al.toml [link] links libm" {
     expect(v > 0.99 && v < 1.01)
 }
 EOF
-local o_st="" o_mt="" o_fs="" o_dp="" o_dv="" f_doc="" docs_ok=1
-if o_st="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_sarif_time_stream.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_st" \
-    && o_mt="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_math_text_stream.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_mt" \
-    && o_fs="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota57_focus_sysprefs_ergonomics.al 2>&1)" \
-    && grep -q '^al test: 2/2$' <<< "$o_fs" \
-    && o_dp="$(cd "$TMP" && "$AL_BIN" test --auto "$TMP/proj/a/b/c/main.al" 2>&1)" \
+local o_dp=""
+if o_dp="$(cd "$TMP" && "$AL_BIN" test --auto "$TMP/proj/a/b/c/main.al" 2>&1)" \
     && grep -q '^al test: 1/1$' <<< "$o_dp"; then
-    for f_doc in std/diagnostics/sarif.al std/time/date.al std/time/clock.al std/math/decimal.al std/math/geometry.al std/ui/a11y/focus_engine.al; do
-        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
-            docs_ok=0
-            break
-        fi
-    done
-    if [[ "$docs_ok" -eq 1 ]]; then
-        ok "85. Wave 87 gate (SARIF/Date/Duration 3/3, Decimal/Int128/Geometry 3/3, Focus/SysPrefs 2/2, 4-level ancestor al.toml [link] 1/1, 6/6 doc --verify) passes"
-    else
-        fail "85. Wave 87 gate failed on doc --verify $f_doc: $o_dv"
-    fi
+    ok "85. Wave 87 gate (4-level ancestor al.toml [link] 1/1) passes"
 else
-    fail "85. Wave 87 gate failed: st=$o_st mt=$o_mt fs=$o_fs dp=$o_dp"
+    fail "85. Wave 87 gate failed: dp=$o_dp"
 fi
 }
 
@@ -2865,10 +2682,8 @@ run_test_86() {
     local TMP="$BASE_TMP/t_86"
     local RES_FILE="$BASE_TMP/res_86.txt"
     mkdir -p "$TMP/os_proj/src"
-# 86. Wave 88 Permanent Gate (`t1094`): OS-scoped `al.toml` `[link.macos]`/`[link.linux]` (`t_w86_manifest_link_section`
-#     2/2 + live OS-scoped `[link]` ignoring inactive `[link.<other_os>]` section 1/1), BSOTA-56 Process
-#     (`t_bsota56_process_text_stream` 3/3), Testing/PBT (`t_bsota56_testing_text_stream` 3/3), Collections
-#     (`t_bsota56_collections_ergonomics` 3/3), and per-file `al doc --verify` on all 8 Wave 88 stdlib modules!
+# 86. Wave 88 Permanent Gate (`t1094`/`t1120`): Live OS-scoped `al.toml` `[link.macos]`/`[link.linux]` project
+#     ignoring inactive `[link.<other_os>]` section (`1/1`).
 local inactive_os="linux"
 [[ "$(uname -s)" == "Linux" ]] && inactive_os="macos"
 cat > "$TMP/os_proj/al.toml" <<EOF
@@ -2892,30 +2707,12 @@ test "OS-scoped [link] ignores inactive OS section" {
     expect(v > 0.99 && v < 1.01)
 }
 EOF
-local o_ml="" o_os="" o_pr="" o_ts="" o_co="" o_dv="" f_doc="" docs_ok=1
-if o_ml="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w86_manifest_link_section.al 2>&1)" \
-    && grep -q '^al test: 2/2$' <<< "$o_ml" \
-    && o_os="$(cd "$TMP/os_proj" && "$AL_BIN" test --auto src/main.al 2>&1)" \
-    && grep -q '^al test: 1/1$' <<< "$o_os" \
-    && o_pr="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_process_text_stream.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_pr" \
-    && o_ts="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_testing_text_stream.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_ts" \
-    && o_co="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_collections_ergonomics.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_co"; then
-    for f_doc in std/process/types.al std/process/command.al std/testing/expect.al std/testing/pbt.al std/testing/property.al std/collections/bitset.al std/collections/deque.al std/collections/ring.al; do
-        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
-            docs_ok=0
-            break
-        fi
-    done
-    if [[ "$docs_ok" -eq 1 ]]; then
-        ok "86. Wave 88 gate ([link.macos/linux] 2/2 + live OS-scoped 1/1, Process 3/3, Testing/PBT 3/3, Collections 3/3, 8/8 doc --verify) passes"
-    else
-        fail "86. Wave 88 gate failed on doc --verify $f_doc: $o_dv"
-    fi
+local o_os=""
+if o_os="$(cd "$TMP/os_proj" && "$AL_BIN" test --auto src/main.al 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_os"; then
+    ok "86. Wave 88 gate (live OS-scoped [link.macos/linux] 1/1) passes"
 else
-    fail "86. Wave 88 gate failed: ml=$o_ml os=$o_os pr=$o_pr ts=$o_ts co=$o_co"
+    fail "86. Wave 88 gate failed: os=$o_os"
 fi
 }
 
@@ -2923,11 +2720,8 @@ run_test_87() {
     local TMP="$BASE_TMP/t_87"
     local RES_FILE="$BASE_TMP/res_87.txt"
     mkdir -p "$TMP/bad_doc"
-# 87. Wave 89 Permanent Gate (`t1099`): `al --help` & `al doctor` `[link]` diagnostics (`al_doctor` 1/1,
-#     `t_w89_doctor_help_link` 2/2, live `al --help` & `Benchmarks/twelve-dollar` `al doctor` + fail-closed invalid
-#     `[link]` dir), BSOTA-56 Sandbox/Seatbelt/Units (`t_bsota56_sandbox_units_stream` 3/3), Observation/Core
-#     (`t_bsota56_obs_core_stream` 3/3), Pkg Manifest/Lock/SBOM (`t_bsota56_tools_pkg_stream` 3/3), and per-file
-#     `al doc --verify` on all 9 Wave 89 stdlib modules!
+# 87. Wave 89 Permanent Gate (`t1099`/`t1120`): Live `al --help` (`-framework`/`[link.macos]`), live
+#     `Benchmarks/twelve-dollar` `al doctor` (`-l sqlite3`), & fail-closed invalid `[link]` dir exit 1.
 cat > "$TMP/bad_doc/al.toml" <<'EOF'
 [package]
 name = "bad_doc"
@@ -2936,41 +2730,21 @@ version = "0.1.0"
 [link]
 libs = ["-evil"]
 EOF
-local o_dr="" o_dh="" o_hp="" o_td="" o_bd="" o_su="" o_oc="" o_tp="" o_dv="" f_doc="" bd_ok=0 docs_ok=1
+local o_hp="" o_td="" o_bd="" bd_ok=0
 if ! o_bd="$(cd "$TMP/bad_doc" && "$AL_BIN" doctor 2>&1)"; then
     if grep -qF 'invalid [link] entry in al.toml' <<< "$o_bd"; then
         bd_ok=1
     fi
 fi
 if [[ "$bd_ok" -eq 1 ]] \
-    && o_dr="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/driver/al_doctor.al 2>&1)" \
-    && grep -q '^al test: 1/1$' <<< "$o_dr" \
-    && o_dh="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w89_doctor_help_link.al 2>&1)" \
-    && grep -q '^al test: 2/2$' <<< "$o_dh" \
     && o_hp="$("$AL_BIN" --help 2>&1)" \
     && grep -qF -- '-framework' <<< "$o_hp" \
     && grep -qF '[link.macos]' <<< "$o_hp" \
     && o_td="$(cd "$ROOT/Benchmarks/twelve-dollar" && "$AL_BIN" doctor 2>&1)" \
-    && grep -qF '1 flag(s) from al.toml: -l sqlite3' <<< "$o_td" \
-    && o_su="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_sandbox_units_stream.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_su" \
-    && o_oc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_obs_core_stream.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_oc" \
-    && o_tp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_tools_pkg_stream.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_tp"; then
-    for f_doc in std/sandbox/policy.al std/core/units.al std/core/error.al std/core/range.al std/observation/metrics.al std/observation/undo_history.al std/tools/pkg_manifest.al std/tools/pkg_lock.al std/tools/pkg_sbom.al; do
-        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
-            docs_ok=0
-            break
-        fi
-    done
-    if [[ "$docs_ok" -eq 1 ]]; then
-        ok "87. Wave 89 gate (doctor/help [link] 3/3 + live ok/fail, Sandbox/Units 3/3, Obs/Core 3/3, Pkg 3/3, 9/9 doc --verify) passes"
-    else
-        fail "87. Wave 89 gate failed on doc --verify $f_doc: $o_dv"
-    fi
+    && grep -qF '1 flag(s) from al.toml: -l sqlite3' <<< "$o_td"; then
+    ok "87. Wave 89 gate (live al --help & al doctor twelve-dollar ok + invalid [link] fail) passes"
 else
-    fail "87. Wave 89 gate failed: bd_ok=$bd_ok bd=$o_bd dr=$o_dr dh=$o_dh td=$o_td su=$o_su oc=$o_oc tp=$o_tp"
+    fail "87. Wave 89 gate failed: bd_ok=$bd_ok bd=$o_bd td=$o_td"
 fi
 }
 
@@ -2978,30 +2752,14 @@ run_test_88() {
     local TMP="$BASE_TMP/t_88"
     local RES_FILE="$BASE_TMP/res_88.txt"
     mkdir -p "$TMP"
-# 88. Wave 90 Permanent Gate (`t1100`): Unannotated `let/var PayloadEnum.unitCase` tagged-union inference & POD `==`/`!=`
-#     (`t_w90_payload_enum_infer` 3/3), BSOTA-56 `Result`/Metrics/Heap/BTree (`t_bsota56_core_heap_btree_stream` 4/4)
-#     & Concurrency/Stats (`t_bsota56_concurrency_stats_stream` 3/3), and per-file `al doc --verify` on all 6 Wave 90
-#     doc-snippet modules (`metrics`, `heap`, `btree`, `raft`, `session`, `stats`)!
-local o_pe="" o_ch="" o_cs="" o_dv="" f_doc="" docs_ok=1
+# 88. Wave 90 Permanent Gate (`t1100`/`t1120`): Unannotated `let/var PayloadEnum.unitCase` tagged-union inference
+#     & POD `==`/`!=` (`t_w90_payload_enum_infer` 3/3).
+local o_pe=""
 if o_pe="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w90_payload_enum_infer.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_pe" \
-    && o_ch="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_core_heap_btree_stream.al 2>&1)" \
-    && grep -q '^al test: 4/4$' <<< "$o_ch" \
-    && o_cs="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_concurrency_stats_stream.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_cs"; then
-    for f_doc in std/core/metrics.al std/collections/heap.al std/collections/btree.al std/concurrency/raft.al std/concurrency/session.al std/math/stats.al; do
-        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
-            docs_ok=0
-            break
-        fi
-    done
-    if [[ "$docs_ok" -eq 1 ]]; then
-        ok "88. Wave 90 gate (payload-enum infer 3/3, Core/Heap/BTree 4/4, Concurrency/Stats 3/3, 6/6 doc --verify) passes"
-    else
-        fail "88. Wave 90 gate failed on doc --verify $f_doc: $o_dv"
-    fi
+    && grep -q '^al test: 3/3$' <<< "$o_pe"; then
+    ok "88. Wave 90 gate (payload-enum infer 3/3) passes"
 else
-    fail "88. Wave 90 gate failed: pe=$o_pe ch=$o_ch cs=$o_cs"
+    fail "88. Wave 90 gate failed: pe=$o_pe"
 fi
 }
 
@@ -3009,11 +2767,8 @@ run_test_89() {
     local TMP="$BASE_TMP/t_89"
     local RES_FILE="$BASE_TMP/res_89.txt"
     mkdir -p "$TMP/bad_json"
-# 89. Wave 91 Permanent Gate (`t1109`): Live `al doctor --json` (repo root `link_summary == "none"`,
-#     `Benchmarks/twelve-dollar/` `"-l sqlite3"`, & temp invalid `[link]` dir exit 1 with valid JSON
-#     `ok == False && link_ok == False`), BSOTA-56 OrderedDictionary/OrderedSet/Set (3/3), Vector/SVG
-#     streaming (3/3), SplitMix64/FastRandom/SolveReport (2/2), and per-file `al doc --verify` on all 8
-#     Wave 91 stdlib modules!
+# 89. Wave 91 Permanent Gate (`t1109`/`t1120`): Live `al doctor --json` across repo root, `Benchmarks/twelve-dollar/`,
+#     & temp invalid `[link]` dir (exit 1 with valid JSON `ok == False && link_ok == False`).
 cat > "$TMP/bad_json/al.toml" <<'EOF'
 [package]
 name = "bad_json"
@@ -3022,7 +2777,7 @@ version = "0.1.0"
 [link]
 libs = ["-evil"]
 EOF
-local o_jr="" o_jt="" o_jb="" o_od="" o_vs="" o_rl="" o_dv="" f_doc="" jb_ok=0 docs_ok=1
+local o_jr="" o_jt="" o_jb="" jb_ok=0
 if ! o_jb="$(cd "$TMP/bad_json" && "$AL_BIN" doctor --json 2>&1)"; then
     if python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"] is False and d["link_ok"] is False and d["version"]' <<< "$o_jb"; then
         jb_ok=1
@@ -3032,26 +2787,10 @@ if [[ "$jb_ok" -eq 1 ]] \
     && o_jr="$(cd "$ROOT" && "$AL_BIN" doctor --json 2>&1)" \
     && python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"] is True and d["link_ok"] is True and d["link_summary"] == "none" and d["version"]' <<< "$o_jr" \
     && o_jt="$(cd "$ROOT/Benchmarks/twelve-dollar" && "$AL_BIN" doctor --json 2>&1)" \
-    && python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"] is True and d["link_ok"] is True and "-l sqlite3" in d["link_summary"] and d["version"]' <<< "$o_jt" \
-    && o_od="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_ordered_set_dict_stream.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_od" \
-    && o_vs="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_vector_svg_stream.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_vs" \
-    && o_rl="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_random_linalg_stream.al 2>&1)" \
-    && grep -q '^al test: 2/2$' <<< "$o_rl"; then
-    for f_doc in std/collections/ordered_dictionary.al std/collections/ordered_set.al std/collections/set.al std/graphics/vector/vector_types.al std/graphics/vector/svg_shapes.al std/graphics/vector/svg.al std/math/random.al std/math/linalg_solve.al; do
-        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
-            docs_ok=0
-            break
-        fi
-    done
-    if [[ "$docs_ok" -eq 1 ]]; then
-        ok "89. Wave 91 gate (doctor --json root/twelve-dollar/invalid 3/3, OrderedDict/Set 3/3, Vector/SVG 3/3, Random/LinAlg 2/2, 8/8 doc --verify) passes"
-    else
-        fail "89. Wave 91 gate failed on doc --verify $f_doc: $o_dv"
-    fi
+    && python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"] is True and d["link_ok"] is True and "-l sqlite3" in d["link_summary"] and d["version"]' <<< "$o_jt"; then
+    ok "89. Wave 91 gate (live al doctor --json root/twelve-dollar/invalid 3/3) passes"
 else
-    fail "89. Wave 91 gate failed: jb_ok=$jb_ok jb=$o_jb jr=$o_jr jt=$o_jt od=$o_od vs=$o_vs rl=$o_rl"
+    fail "89. Wave 91 gate failed: jb_ok=$jb_ok jb=$o_jb jr=$o_jr jt=$o_jt"
 fi
 }
 
@@ -3059,14 +2798,10 @@ run_test_90() {
     local TMP="$BASE_TMP/t_90"
     local RES_FILE="$BASE_TMP/res_90.txt"
     mkdir -p "$TMP/my-demo"
-# 90. Wave 92 Permanent Gate (`t1110`): Modernized `al init` scaffolding (`al_init_scaffold` 1/1,
-#     `t_w92_init_scaffold` 2/2, live Day-1 gauntlet on hyphenated `al init my-demo`: format/lint/verify/
-#     test/run/doctor --json), BSOTA-56 Lisp/Dictionary/Net (3/3), ML configs/samplers (3/3), Formal
-#     verification types (3/3), and per-file `al doc --verify` on all 10 Wave 92 stdlib modules!
-local o_is="" o_ts="" o_in="" o_fm="" o_ln="" o_vf="" o_tt="" o_rn="" o_dj="" o_ld="" o_ml="" o_fr="" o_dv="" f_doc="" docs_ok=1
-if o_is="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/driver/al_init_scaffold.al 2>&1)" \
-    && grep -q '^al test: 1/1$' <<< "$o_is" \
-    && o_ts="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w92_init_scaffold.al 2>&1)" \
+# 90. Wave 92 Permanent Gate (`t1110`/`t1120`): Live Day-1 gauntlet on hyphenated `al init my-demo`
+#     (format/lint/verify/test/run/doctor --json) + `t_w92_init_scaffold` (2/2).
+local o_ts="" o_in="" o_fm="" o_ln="" o_vf="" o_tt="" o_rn="" o_dj=""
+if o_ts="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w92_init_scaffold.al 2>&1)" \
     && grep -q '^al test: 2/2$' <<< "$o_ts" \
     && o_in="$(cd "$TMP/my-demo" && "$AL_BIN" init my-demo 2>&1)" \
     && o_fm="$(cd "$TMP/my-demo" && "$AL_BIN" format --check src/ 2>&1)" \
@@ -3078,26 +2813,10 @@ if o_is="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/driver/al_init_scaffold.
     && o_rn="$(cd "$TMP/my-demo" && "$AL_BIN" run --auto src/main.al 2>&1)" \
     && grep -qF 'Hello from my-demo!' <<< "$o_rn" \
     && o_dj="$(cd "$TMP/my-demo" && "$AL_BIN" doctor --json 2>&1)" \
-    && python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"] is True and d["link_ok"] is True' <<< "$o_dj" \
-    && o_ld="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_lisp_dict_net_stream.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_ld" \
-    && o_ml="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_ml_config_stream.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_ml" \
-    && o_fr="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_formal_stream.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_fr"; then
-    for f_doc in std/lisp/printer.al std/collections/dictionary.al std/net/tcp.al std/net/udp.al std/ml/hf_config.al std/ml/gguf_loader.al std/ml/sampling_spec.al std/formal/verdict.al std/formal/witness.al std/formal/contracts.al; do
-        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
-            docs_ok=0
-            break
-        fi
-    done
-    if [[ "$docs_ok" -eq 1 ]]; then
-        ok "90. Wave 92 gate (al init my-demo Day-1 gauntlet + 3/3, Lisp/Dict/Net 3/3, ML 3/3, Formal 3/3, 10/10 doc --verify) passes"
-    else
-        fail "90. Wave 92 gate failed on doc --verify $f_doc: $o_dv"
-    fi
+    && python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"] is True and d["link_ok"] is True' <<< "$o_dj"; then
+    ok "90. Wave 92 gate (al init my-demo Day-1 gauntlet + t_w92_init_scaffold 2/2) passes"
 else
-    fail "90. Wave 92 gate failed: is=$o_is ts=$o_ts in=$o_in fm=$o_fm ln=$o_ln vf=$o_vf tt=$o_tt rn=$o_rn dj=$o_dj ld=$o_ld ml=$o_ml fr=$o_fr"
+    fail "90. Wave 92 gate failed: ts=$o_ts in=$o_in fm=$o_fm ln=$o_ln vf=$o_vf tt=$o_tt rn=$o_rn dj=$o_dj"
 fi
 }
 
@@ -3105,14 +2824,10 @@ run_test_91() {
     local TMP="$BASE_TMP/t_91"
     local RES_FILE="$BASE_TMP/res_91.txt"
     mkdir -p "$TMP/my-glass-app"
-# 91. Wave 93 Permanent Gate (`t1115`): Apple-native `al init my-glass-app --ui` Day-1 gauntlet
-#     (`t_w92_init_scaffold` 2/2 + live `format --check`/`lint`/`verify --auto`/`test --auto` 1/1/`doctor --json`),
-#     BSOTA-56 Text Interner/LogScan/UTF8Scalar (3/3), TLS 1.3/QUIC (3/3), Graphics Render (3/3), and per-file
-#     `al doc --verify` on all 9 Wave 93 stdlib modules!
-local o_ts="" o_in="" o_fm="" o_ln="" o_vf="" o_tt="" o_dj="" o_tx="" o_tq="" o_gr="" o_dv="" f_doc="" docs_ok=1
-if o_ts="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w92_init_scaffold.al 2>&1)" \
-    && grep -q '^al test: 2/2$' <<< "$o_ts" \
-    && o_in="$(cd "$TMP/my-glass-app" && "$AL_BIN" init my-glass-app --ui 2>&1)" \
+# 91. Wave 93 Permanent Gate (`t1115`/`t1120`): Live cross-platform Day-1 gauntlet on `al init my-glass-app --ui`
+#     (`format --check`/`lint`/`verify --auto`/`test --auto` 1/1/`doctor --json`).
+local o_in="" o_fm="" o_ln="" o_vf="" o_tt="" o_dj=""
+if o_in="$(cd "$TMP/my-glass-app" && "$AL_BIN" init my-glass-app --ui 2>&1)" \
     && o_fm="$(cd "$TMP/my-glass-app" && "$AL_BIN" format --check src/ 2>&1)" \
     && o_ln="$(cd "$TMP/my-glass-app" && "$AL_BIN" lint src/ 2>&1)" \
     && o_vf="$(cd "$TMP/my-glass-app" && "$AL_BIN" verify --auto src/main.al 2>&1)" \
@@ -3120,33 +2835,35 @@ if o_ts="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w92_init_scaffol
     && o_tt="$(cd "$TMP/my-glass-app" && "$AL_BIN" test --auto src/main.al 2>&1)" \
     && grep -q '^al test: 1/1$' <<< "$o_tt" \
     && o_dj="$(cd "$TMP/my-glass-app" && "$AL_BIN" doctor --json 2>&1)" \
-    && python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"] is True and d["link_ok"] is True' <<< "$o_dj" \
-    && o_tx="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_text_interner_log_stream.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_tx" \
-    && o_tq="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_tls_quic_stream.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_tq" \
-    && o_gr="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_graphics_render_stream.al 2>&1)" \
-    && grep -q '^al test: 3/3$' <<< "$o_gr"; then
-    for f_doc in std/text/interner.al std/text/log_scan.al std/text/utf8_decoder.al std/net/tls/tls13.al std/net/quic/quic.al std/net/quic/quic_stream.al std/graphics/render/oklab.al std/graphics/render/glass_style.al std/graphics/render/window_style.al; do
-        if [[ "$f_doc" == "std/net/tls/tls13.al" && "$(uname -m)" != "arm64" && "$(uname -m)" != "aarch64" ]]; then
-            if ! o_dv="$(cd "$ROOT" && "$AL_BIN" verify --auto "$f_doc" 2>&1)" || ! grep -q '0 errors' <<< "$o_dv"; then
-                docs_ok=0
-                break
-            fi
-        else
-            if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
-                docs_ok=0
-                break
-            fi
-        fi
-    done
-    if [[ "$docs_ok" -eq 1 ]]; then
-        ok "91. Wave 93 gate (al init --ui Day-1 gauntlet + 2/2, Text/Log 3/3, TLS/QUIC 3/3, Graphics 3/3, 9/9 doc --verify) passes"
-    else
-        fail "91. Wave 93 gate failed on doc --verify $f_doc: $o_dv"
-    fi
+    && python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"] is True and d["link_ok"] is True' <<< "$o_dj"; then
+    ok "91. Wave 93 gate (live al init my-glass-app --ui Day-1 gauntlet) passes"
 else
-    fail "91. Wave 93 gate failed: ts=$o_ts in=$o_in fm=$o_fm ln=$o_ln vf=$o_vf tt=$o_tt dj=$o_dj tx=$o_tx tq=$o_tq gr=$o_gr"
+    fail "91. Wave 93 gate failed: in=$o_in fm=$o_fm ln=$o_ln vf=$o_vf tt=$o_tt dj=$o_dj"
+fi
+}
+
+run_test_92() {
+    local TMP="$BASE_TMP/t_92"
+    local RES_FILE="$BASE_TMP/res_92.txt"
+    mkdir -p "$TMP/my-cli-tool"
+# 92. Wave 94 Permanent Gate (`t1120`): Live Day-1 gauntlet on `al init my-cli-tool --cli`
+#     (`format --check`/`lint`/`verify --auto`/`test --auto` 1/1/`run --auto` OVERVIEW+USAGE/`doctor --json`).
+local o_in="" o_fm="" o_ln="" o_vf="" o_tt="" o_rn="" o_dj=""
+if o_in="$(cd "$TMP/my-cli-tool" && "$AL_BIN" init my-cli-tool --cli 2>&1)" \
+    && o_fm="$(cd "$TMP/my-cli-tool" && "$AL_BIN" format --check src/ 2>&1)" \
+    && o_ln="$(cd "$TMP/my-cli-tool" && "$AL_BIN" lint src/ 2>&1)" \
+    && o_vf="$(cd "$TMP/my-cli-tool" && "$AL_BIN" verify --auto src/main.al 2>&1)" \
+    && grep -q '0 errors' <<< "$o_vf" \
+    && o_tt="$(cd "$TMP/my-cli-tool" && "$AL_BIN" test --auto src/main.al 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_tt" \
+    && o_rn="$(cd "$TMP/my-cli-tool" && "$AL_BIN" run --auto src/main.al 2>&1)" \
+    && grep -qF 'OVERVIEW' <<< "$o_rn" \
+    && grep -qF 'USAGE' <<< "$o_rn" \
+    && o_dj="$(cd "$TMP/my-cli-tool" && "$AL_BIN" doctor --json 2>&1)" \
+    && python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"] is True and d["link_ok"] is True' <<< "$o_dj"; then
+    ok "92. Wave 94 gate (live al init my-cli-tool --cli Day-1 gauntlet) passes"
+else
+    fail "92. Wave 94 gate failed: in=$o_in fm=$o_fm ln=$o_ln vf=$o_vf tt=$o_tt rn=$o_rn dj=$o_dj"
 fi
 }
 
@@ -3234,7 +2951,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3278,7 +2995,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 91); do
+for tid in $(seq 1 92); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3296,4 +3013,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 91 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 92 ]]

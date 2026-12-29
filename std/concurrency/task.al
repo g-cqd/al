@@ -8,6 +8,9 @@ proven mod al.std.concurrency.task
 
 use al.std.concurrency.atomic
 use al.std.concurrency.sync
+use al.std.core.ops
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Global actor serializing main-thread / UI state mutations (`isolated(main)`).
 /// Every method inside `MainActor` is isolated to `MainActor` by default;
@@ -36,6 +39,67 @@ pub enum TaskState: u8 {
     case running = 1
     case completed = 2
     case cancelled = 3
+
+    /// Returns the canonical lowercase lifecycle state name (`"pending"`, `"running"`, `"completed"`, `"cancelled"`).
+    pub fun name() -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .pending { b"pending" }
+            case .running { b"running" }
+            case .completed { b"completed" }
+            case .cancelled { b"cancelled" }
+        }
+    }
+
+    /// Streams the lifecycle state name directly into any `inout some TextOutputStream` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, self.name())
+    }
+
+    /// Formats the lifecycle state name into a 100% inline SSO `String` (`<= 9 B`, `0` heap allocs!).
+    pub fun toString() -> String {
+        var s = String()
+        _ = self.write(to: &s)
+        s
+    }
+}
+
+/// Immutable diagnostic summary for a structured task or task group (`Equatable`, `TextOutputStreamable`, zero heap).
+pub struct TaskSummary: Equatable, TextOutputStreamable, Sendable {
+    /// Lifecycle state code (`0=pending`, `1=running`, `2=completed`, `3=cancelled`).
+    pub let stateCode: u8
+    /// Number of currently in-flight child tasks.
+    pub let inFlight: u32
+    /// Configured maximum concurrent children.
+    pub let maximumChildren: u32
+
+    private static fun stateName(_ code: u8) -> Span<u8> spec { effects no_alloc, no_recursion } {
+        switch code {
+            case 0 { b"pending" } case 1 { b"running" } case 2 { b"completed" } case 3 { b"cancelled" }
+            default { b"unknown" }
+        }
+    }
+
+    /// `TextOutputStreamable`: writes `"Task(state=<name>, inFlight=<n>/<max>)"` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let okHead: bool = TextStreamFmt.writeText(to: &stream, b"Task(state=")
+            && TextStreamFmt.writeText(to: &stream, TaskSummary.stateName(self.stateCode))
+            && TextStreamFmt.writeText(to: &stream, b", inFlight=")
+        okHead
+            && TextStreamFmt.writeU64(to: &stream, self.inFlight as u64)
+            && TextStreamFmt.writeByte(to: &stream, '/')
+            && TextStreamFmt.writeU64(to: &stream, self.maximumChildren as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats `"Task(state=<name>, inFlight=<n>/<max>)"` into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Structured asynchronous task (`Task<T>`) with FormalSAT-proven lifecycle & cancellation.
@@ -109,6 +173,23 @@ pub struct TaskGroup<T> {
         ensures inFlight > 0 ==> result == inFlight - 1
     } {
         inFlight == 0 ? 0 : (inFlight - 1)
+    }
+
+    /// Streams `"TaskGroup(inFlight=<n>, max=<m>)"` directly into `stream` (`no_alloc`).
+    pub fun writeSummary(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"TaskGroup(inFlight=")
+            && TextStreamFmt.writeU64(to: &stream, self.inFlight as u64)
+            && TextStreamFmt.writeText(to: &stream, b", max=")
+            && TextStreamFmt.writeU64(to: &stream, self.maximumChildren as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats `"TaskGroup(inFlight=<n>, max=<m>)"` into an owned `String` (`0` leaks).
+    pub fun summaryString() -> String {
+        var s = String(capacity: 40)
+        _ = self.writeSummary(to: &s)
+        s
     }
 }
 

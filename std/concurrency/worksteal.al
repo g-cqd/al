@@ -20,6 +20,43 @@
 proven mod al.std.concurrency.worksteal
 
 use al.std.concurrency.atomic
+use al.std.core.ops
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Immutable diagnostic snapshot of a Chase-Lev work-stealing deque (`Equatable`, `TextOutputStreamable`, `Sendable`).
+pub struct DequeStats: Equatable, TextOutputStreamable, Sendable {
+    /// Thief cursor (`top`).
+    pub let top: u64
+    /// Owner cursor (`bottom`).
+    pub let bottom: u64
+    /// Power-of-two ring capacity.
+    pub let capacity: u64
+    /// Clamped available task count (`bottom >= top ? bottom - top : 0`).
+    pub let available: u64
+
+    /// `TextOutputStreamable`: writes `"ChaseLevDeque(available=<a>, capacity=<c>, top=<t>, bottom=<b>)"` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let okHead: bool = TextStreamFmt.writeText(to: &stream, b"ChaseLevDeque(available=")
+            && TextStreamFmt.writeU64(to: &stream, self.available)
+            && TextStreamFmt.writeText(to: &stream, b", capacity=")
+            && TextStreamFmt.writeU64(to: &stream, self.capacity)
+        if !okHead { return false }
+        TextStreamFmt.writeText(to: &stream, b", top=")
+            && TextStreamFmt.writeU64(to: &stream, self.top)
+            && TextStreamFmt.writeText(to: &stream, b", bottom=")
+            && TextStreamFmt.writeU64(to: &stream, self.bottom)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats deque cursor stats into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 72)
+        _ = self.write(to: &s)
+        s
+    }
+}
 
 /// Verified Chase-Lev work-stealing deque index algebra & lock-free C11/LLVM-sound ring buffer (`capacity = 2^k`).
 pub struct ChaseLevDeque: Sendable {
@@ -163,6 +200,19 @@ pub struct ChaseLevDeque: Sendable {
     } {
         let raw: usize = selfID + 1 + attempt
         raw >= workerCount ? raw - workerCount : raw
+    }
+
+    /// Builds a `DequeStats` diagnostic snapshot from `(top, bottom, capacity)` (`no_alloc`).
+    pub static fun snapshot(top: u64, bottom: u64, capacity: u64) -> DequeStats
+    spec { effects no_alloc, no_recursion } {
+        DequeStats(top: top, bottom: bottom, capacity: capacity, available: ChaseLevDeque.available(top: top, bottom: bottom))
+    }
+
+    /// Streams `"ChaseLevDeque(available=..., capacity=..., top=..., bottom=...)"` directly into `stream` (`no_alloc`).
+    pub static fun writeStats(to stream: inout some TextOutputStream, top: u64, bottom: u64, capacity: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let st: DequeStats = ChaseLevDeque.snapshot(top: top, bottom: bottom, capacity: capacity)
+        st.write(to: &stream)
     }
 }
 

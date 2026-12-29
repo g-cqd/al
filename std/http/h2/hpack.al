@@ -12,15 +12,36 @@
 proven mod al.std.http.h2.hpack
 
 use al.std.collections.ring
+use al.std.text.string
+use al.std.text.text_stream
 
-/// Result of decoding an RFC 7541 §5.1 variable-length prefix integer.
-pub struct HPACKIntegerResult: Sendable {
+/// Result of decoding an RFC 7541 §5.1 variable-length prefix integer (`TextOutputStreamable`, `Sendable`).
+pub struct HPACKIntegerResult: TextOutputStreamable, Sendable {
     /// `true` when the RFC 7541 §5.1 integer decoded without truncation or overflow.
     pub let ok: bool
     /// Decoded unsigned integer value.
     pub let value: u64
     /// Number of wire bytes consumed.
     pub let consumed: usize
+
+    /// `TextOutputStreamable`: formats `"HPACKInt(value=..., bytes=...)"` or `"HPACKInt(invalid)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if !self.ok { return out.write(text: b"HPACKInt(invalid)") }
+        var vb = Span<u8>(stack: 24)
+        var cb = Span<u8>(stack: 16)
+        let vn: usize = TextFormatBuf.formatU64(self.value, into: &vb)
+        let cn: usize = TextFormatBuf.formatU64(self.consumed as u64, into: &cb)
+        out.write(text: b"HPACKInt(value=") && out.write(text: vb[0..vn])
+            && out.write(text: b", bytes=") && out.write(text: cb[0..cn]) && out.write(text: b")")
+    }
+
+    /// Formats this decoded HPACK prefix integer into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// RFC 7541 §5.1 prefix-integer codec & dynamic table accounting (`proven`, `no_alloc`, `no_recursion`).
@@ -112,8 +133,8 @@ pub struct HPACK: Sendable {
     }
 }
 
-/// Fixed-capacity `FormalSAT`-proven HPACK dynamic table size & ring-slot tracker (`proven`).
-pub struct HPACKDynamicTable {
+/// Fixed-capacity `FormalSAT`-proven HPACK dynamic table size & ring-slot tracker (`proven`, `TextOutputStreamable`).
+pub struct HPACKDynamicTable: TextOutputStreamable {
     /// Oldest occupied entry cursor in the circular ring.
     pub var head: usize
     /// Next insertion cursor in the circular ring.
@@ -201,6 +222,29 @@ pub struct HPACKDynamicTable {
             self.usedBytes = self.usedBytes +% entrySize
         }
         true
+    }
+
+    /// `TextOutputStreamable`: formats `"HPACKTable(entries=<n>/<cap>, bytes=<used>/<max>)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var b0 = Span<u8>(stack: 16)
+        var b1 = Span<u8>(stack: 16)
+        var b2 = Span<u8>(stack: 16)
+        var b3 = Span<u8>(stack: 16)
+        let n0: usize = TextFormatBuf.formatU64((self.tail -% self.head) as u64, into: &b0)
+        let n1: usize = TextFormatBuf.formatU64(self.capacity as u64, into: &b1)
+        let n2: usize = TextFormatBuf.formatU64(self.usedBytes as u64, into: &b2)
+        let n3: usize = TextFormatBuf.formatU64(self.maximumBytes as u64, into: &b3)
+        out.write(text: b"HPACKTable(entries=") && out.write(text: b0[0..n0]) && out.write(text: b"/") && out.write(text: b1[0..n1])
+            && out.write(text: b", bytes=") && out.write(text: b2[0..n2]) && out.write(text: b"/") && out.write(text: b3[0..n3])
+            && out.write(text: b")")
+    }
+
+    /// Formats this HPACK dynamic table state into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
     }
 }
 

@@ -15,6 +15,67 @@ use al.std.net.quic.quic
 use al.std.net.quic.quic_packet
 use al.std.net.quic.quic_stream
 use al.std.net.udp
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Structured HTTP/3 exchange inspection summary (`TextOutputStreamable`, `Equatable`, `Sendable`, `0`-alloc).
+pub struct HTTP3ExchangeResult: Equatable, TextOutputStreamable, Sendable {
+    /// `true` iff the HTTP/3 response stream decoded and validated cleanly.
+    pub let ok: bool
+    /// HTTP status code (`200` on validated `200 OK`, `0` when invalid).
+    pub let status: u16
+    /// Number of decoded QPACK header fields.
+    pub let headerCount: usize
+    /// Exact `DATA` frame payload length in bytes.
+    pub let bodyBytes: usize
+    /// Total HTTP/3 stream bytes inspected.
+    pub let wireBytes: usize
+
+    /// Fail-closed invalid `HTTP3ExchangeResult`.
+    pub static var invalid: HTTP3ExchangeResult spec { effects no_alloc, no_recursion } {
+        HTTP3ExchangeResult(ok: false, status: 0, headerCount: 0, bodyBytes: 0, wireBytes: 0)
+    }
+
+    private static fun appendLit(_ lit: Span<u8>, dst: inout Span<u8>, at pos: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var p: usize = pos
+        for i in 0..lit.count {
+            if p >= dst.count { return dst.count +% 1 }
+            dst[p] = lit[i]
+            p +%= 1
+        }
+        p
+    }
+
+    private static fun appendLabeledU64(_ label: Span<u8>, _ val: u64, dst: inout Span<u8>, at pos: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var p: usize = HTTP3ExchangeResult.appendLit(label, &dst, at: pos)
+        if p > dst.count { return dst.count +% 1 }
+        var nb = Span<u8>(stack: 24)
+        let n: usize = TextFormatBuf.formatU64(val, into: &nb)
+        HTTP3ExchangeResult.appendLit(nb[0..n], &dst, at: p)
+    }
+
+    /// `TextOutputStreamable`: formats `"HTTP3Exchange(status=..., headers=..., body=..., wire=...)"` or `"HTTP3Exchange(invalid)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if !self.ok { return out.write(text: b"HTTP3Exchange(invalid)") }
+        var buf = Span<u8>(stack: 96)
+        var p: usize = HTTP3ExchangeResult.appendLabeledU64(b"HTTP3Exchange(status=", self.status as u64, &buf, at: 0)
+        p = HTTP3ExchangeResult.appendLabeledU64(b", headers=", self.headerCount as u64, &buf, at: p)
+        p = HTTP3ExchangeResult.appendLabeledU64(b", body=", self.bodyBytes as u64, &buf, at: p)
+        p = HTTP3ExchangeResult.appendLabeledU64(b", wire=", self.wireBytes as u64, &buf, at: p)
+        p = HTTP3ExchangeResult.appendLit(b")", &buf, at: p)
+        p <= buf.count && out.write(text: buf[0..p])
+    }
+
+    /// Formats this HTTP/3 exchange summary into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 96)
+        _ = self.write(to: &s)
+        s
+    }
+}
 
 /// `al` HTTP/3 over QUIC v1 request/response framing & live loopback UDP exchange.
 pub struct HTTP3Exchange: Sendable {
@@ -142,6 +203,27 @@ pub struct HTTP3Exchange: Sendable {
         let remAfterH2: usize = h2.headerBytes <= (length -% dataOff) ? ((length -% dataOff) -% h2.headerBytes) : 0
         HTTP3Exchange.isStatus200(dec, meta, arena) && h2.ok && h2.frameType == HTTP3FrameType.data
             && (h2.payloadLength as usize) == expectedBodyLength && remAfterH2 == expectedBodyLength
+    }
+
+    /// Inspects an HTTP/3 `200 OK` response stream (`HEADERS` + `DATA`), returning a `TextOutputStreamable` `HTTP3ExchangeResult`.
+    pub static fun inspect200Response(_ payload: Span<u8>, length: usize) -> HTTP3ExchangeResult
+    spec { effects no_alloc, no_recursion; requires length <= 1500 && length <= payload.count } {
+        let h1: HTTP3FrameHeader = HTTP3Codec.decodeFrameHeader(payload, at: 0, limit: length)
+        guard h1.ok, h1.frameType == HTTP3FrameType.headers, h1.payloadLength <= 512, h1.headerBytes <= length else { return HTTP3ExchangeResult.invalid }
+        let qLen = h1.payloadLength as usize
+        let dataOff: usize = h1.headerBytes +% qLen
+        guard dataOff <= length else { return HTTP3ExchangeResult.invalid }
+        var qBuf = Span<u8>(stack: 512)
+        for i in 0..qLen { qBuf[i] = payload[h1.headerBytes +% i] }
+        var meta = Span<u32>(stack: 80)
+        var arena = Span<u8>(stack: 512)
+        let dec: QPACKDecodeResult = QPACKCodec.decodeFieldSection(qBuf, length: qLen, maxHeaderListSize: 4096, &meta, &arena)
+        let h2: HTTP3FrameHeader = HTTP3Codec.decodeFrameHeader(payload, at: dataOff, limit: length)
+        let remAfterH2: usize = h2.headerBytes <= (length -% dataOff) ? ((length -% dataOff) -% h2.headerBytes) : 0
+        guard HTTP3Exchange.isStatus200(dec, meta, arena), h2.ok, h2.frameType == HTTP3FrameType.data, (h2.payloadLength as usize) == remAfterH2 else {
+            return HTTP3ExchangeResult.invalid
+        }
+        HTTP3ExchangeResult(ok: true, status: 200, headerCount: dec.headerCount, bodyBytes: remAfterH2, wireBytes: length)
     }
 }
 

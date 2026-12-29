@@ -314,6 +314,7 @@ pub struct DriverProject {
             else if DriverFS.strEquals(a, "--force") { flags = flags | 2 }
             else if DriverFS.strEquals(a, "--ui") { flags = flags | 8 }
             else if DriverFS.strEquals(a, "--cli") { flags = flags | 16 }
+            else if DriverFS.strEquals(a, "--wasm") { flags = flags | 32 }
             else if !DriverFS.strEquals(a, "--bin") && ap[0] != '-' {
                 let _c: usize = DriverFS.copyStr(a, &nameOut, at: 0)
                 flags = flags | 4
@@ -322,23 +323,27 @@ pub struct DriverProject {
         flags
     }
 
+    private static fun resolveTemplateKind(_ flags: u32) -> u32 {
+        (flags & 32) != 0 ? 4 : ((flags & 16) != 0 ? 3 : ((flags & 8) != 0 ? 2 : ((flags & 1) != 0 ? 1 : 0)))
+    }
+
     private static fun templateKindLabel(_ kind: u32) -> Str {
-        kind == 3 ? " (cli) (" : (kind == 2 ? " (ui app) (" : (kind == 1 ? " (library) (" : " (binary) ("))
+        kind == 4 ? " (wasm) (" : (kind == 3 ? " (cli) (" : (kind == 2 ? " (ui app) (" : (kind == 1 ? " (library) (" : " (binary) (")))
     }
 
     private static fun runNewOrInit(t0: u64, isNew: bool, argc: i32, _ argv: Str) -> i32 {
         if DriverProject.hasHelpFlag(argc: argc, argv) {
-            DriverFS.printStr(isNew ? "usage: al new <name> [--lib | --ui | --cli] [--force]\n" : "usage: al init [name] [--lib | --ui | --cli] [--force]\n")
+            DriverFS.printStr(isNew ? "usage: al new <name> [--lib | --ui | --cli | --wasm] [--force]\n" : "usage: al init [name] [--lib | --ui | --cli | --wasm] [--force]\n")
             return 0
         }
         var nameBuf = Span<u8>(stack: 128)
         let _d: usize = DriverFS.copyStr("al_app", &nameBuf, at: 0)
         let flags: u32 = DriverProject.parseNewInitFlags(argc: argc, argv, &nameBuf)
-        let kind: u32 = (flags & 16) != 0 ? 3 : ((flags & 8) != 0 ? 2 : ((flags & 1) != 0 ? 1 : 0))
+        let kind: u32 = DriverProject.resolveTemplateKind(flags)
         let force: bool = (flags & 2) != 0
         let hasName: bool = (flags & 4) != 0
         if isNew && !hasName {
-            DriverFS.printStr("usage: al new <name> [--lib | --ui | --cli]\n")
+            DriverFS.printStr("usage: al new <name> [--lib | --ui | --cli | --wasm]\n")
             return 2
         }
         guard DriverProject.isValidPkgName(nameBuf.ptr) else {

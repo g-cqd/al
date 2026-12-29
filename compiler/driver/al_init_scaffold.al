@@ -1,8 +1,11 @@
-/// Project scaffolding templates & generators for `al init` and `al new` (`W92-D` + `W93-D` + `W94-D`).
+/// Project scaffolding templates & generators for `al init` and `al new` (`W92-D`..`W95-D`).
 ///
-/// Supports `--bin` (`kind = 0`), `--lib` (`kind = 1`), `--ui` (`kind = 2`, Apple-native
-/// `WindowGroup` `.appearance(.system)` + `UITheme.system(...)` + `UIStyleEnv` + `AppleButton`),
-/// and `--cli` (`kind = 3`, zero-dependency `CommandConfiguration` + `CommandHelp` + `TextSpanSink`).
+/// Supports all 5 Day-1 starter templates:
+///   - `--bin` (`kind = 0`): verified binary entry point (`src/main.al`)
+///   - `--lib` (`kind = 1`): verified library module (`src/lib.al`)
+///   - `--ui`  (`kind = 2`): Apple-native `WindowGroup` `.appearance(.system)` + `UITheme.system(...)` + `AppleButton`
+///   - `--cli` (`kind = 3`): zero-dependency `CommandConfiguration` + `CommandHelp` + `TextSpanSink`
+///   - `--wasm` (`kind = 4`): zero-alloc `@export("C")` WebAssembly32 module (`src/lib.al`, `--target wasm32`)
 /// Sanitizes hyphenated package names (`my-app` -> `my_app`) into valid `al` module identifiers,
 /// and emits commented `[bundle.macos]` (for `--ui`) and `[link]`/`[link.macos]`/`[link.linux]` sections in `al.toml`.
 mod compiler.driver.al_init_scaffold
@@ -57,14 +60,14 @@ pub struct DriverInitScaffold {
         cur
     }
 
-    /// Formats a modern `al.toml` manifest for `kind` (`0 = bin`, `1 = lib`, `2 = ui app`).
+    /// Formats a modern `al.toml` manifest for `kind` (`0 = bin`, `1 = lib`, `2 = ui app`, `3 = cli`, `4 = wasm`).
     pub static fun formatManifestTomlForKind(_ pkgName: Str, kind: u32, out: inout Span<u8>) -> usize {
         var tp = Span<usize>(stack: 1)
         tp[0] = 0
         DriverInitScaffold.putStr("[package]\nname = \"", &out, &tp)
         DriverInitScaffold.putStr(pkgName, &out, &tp)
         DriverInitScaffold.putStr("\"\nversion = \"0.1.0\"\nedition = \"2026\"\nentry = \"", &out, &tp)
-        DriverInitScaffold.putStr(kind == 1 ? "src/lib.al" : "src/main.al", &out, &tp)
+        DriverInitScaffold.putStr((kind == 1 || kind == 4) ? "src/lib.al" : "src/main.al", &out, &tp)
         DriverInitScaffold.putStr("\"\n\n[format]\nindent_width = 4\nline_length = 120\n\n[lint]\nfile_length = 500\n", &out, &tp)
         if kind == 2 {
             var modBuf = Span<u8>(stack: 128)
@@ -112,7 +115,15 @@ pub struct DriverInitScaffold {
         DriverInitScaffold.putStr(" 0.1.0\\n\")\n\n    var hSink = TextSpanSink(buffer: buf)\n    expect(writeHelp(to: &hSink))\n    expect(Substring(hSink.written).hasPrefix(\"OVERVIEW: Verified zero-dependency CLI\"))\n}\n", &out, &sp)
     }
 
-    /// Formats a modern `proven mod` starter file for `kind` (`0 = bin`, `1 = lib`, `2 = ui app`, `3 = cli`).
+    private static fun appendWasmTemplate(_ pkgName: Str, _ modIdent: Str, out: inout Span<u8>, sp: inout Span<usize>) {
+        DriverInitScaffold.putStr("/// ", &out, &sp)
+        DriverInitScaffold.putStr(pkgName, &out, &sp)
+        DriverInitScaffold.putStr(" — zero-alloc WebAssembly module (`proven mod`, `--target wasm32`).\nproven mod ", &out, &sp)
+        DriverInitScaffold.putStr(modIdent, &out, &sp)
+        DriverInitScaffold.putStr(".wasm\n\n/// Adds two non-negative bounded integers with RUP-proven overflow freedom (`i32` WASM32 ABI).\n@export(\"C\")\npub fun addClamped(_ a: i32, _ b: i32) -> i32\nspec {\n    effects no_alloc, no_recursion\n    requires a >= 0 && a <= 1_000_000 && b >= 0 && b <= 1_000_000\n    ensures result == a + b\n} {\n    a + b\n}\n\n/// Computes the `n`-th Fibonacci number for `0 <= n <= 40` (`i32` WASM32 ABI, zero heap allocation).\n@export(\"C\")\npub fun fib(_ n: i32) -> i32\nspec {\n    effects no_alloc, no_recursion\n    requires n >= 0 && n <= 40\n} {\n    var a: i32 = 0\n    var b: i32 = 1\n    var i: i32 = 0\n    while i < n limit 41 {\n        let next: i32 = a +% b\n        a = b\n        b = next\n        i +%= 1\n    }\n    a\n}\n\ntest \"WASM exports addClamped and fib produce exact zero-alloc results\" {\n    expect(addClamped(20, 22) == 42 && addClamped(0, 1_000_000) == 1_000_000)\n    expect(fib(0) == 0 && fib(1) == 1 && fib(10) == 55)\n}\n", &out, &sp)
+    }
+
+    /// Formats a modern `proven mod` starter file for `kind` (`0 = bin`, `1 = lib`, `2 = ui app`, `3 = cli`, `4 = wasm`).
     pub static fun formatTemplateSourceForKind(_ pkgName: Str, kind: u32, out: inout Span<u8>) -> usize {
         var modBuf = Span<u8>(stack: 128)
         let _mn: usize = DriverInitScaffold.sanitizeModuleIdent(pkgName, &modBuf)
@@ -124,6 +135,10 @@ pub struct DriverInitScaffold {
         }
         if kind == 3 {
             DriverInitScaffold.appendCliTemplate(pkgName, modBuf.ptr, &out, &sp)
+            return sp[0]
+        }
+        if kind == 4 {
+            DriverInitScaffold.appendWasmTemplate(pkgName, modBuf.ptr, &out, &sp)
             return sp[0]
         }
         DriverInitScaffold.putStr("/// ", &out, &sp)
@@ -160,7 +175,7 @@ pub struct DriverInitScaffold {
         let tLen: usize = DriverInitScaffold.formatManifestTomlForKind(pkgName, kind: kind, &toml)
         DriverInitScaffold.joinPath(dirPrefix, "al.toml", &pathBuf)
         guard DriverFS.writeFile(pathBuf.ptr, toml, byteCount: tLen) else { return false }
-        DriverInitScaffold.joinPath(dirPrefix, kind == 1 ? "src/lib.al" : "src/main.al", &pathBuf)
+        DriverInitScaffold.joinPath(dirPrefix, (kind == 1 || kind == 4) ? "src/lib.al" : "src/main.al", &pathBuf)
         if !force && DriverInitScaffold.fileExists(pathBuf.ptr) { return true }
         var src = Span<u8>(stack: 3072)
         let sLen: usize = DriverInitScaffold.formatTemplateSourceForKind(pkgName, kind: kind, &src)
@@ -173,7 +188,7 @@ pub struct DriverInitScaffold {
     }
 }
 
-test "DriverInitScaffold formats bin/lib/ui/cli al.toml & sources and sanitizes hyphenated module names" {
+test "DriverInitScaffold formats bin/lib/ui/cli/wasm al.toml & sources and sanitizes hyphenated module names" {
     var modBuf = Span<u8>(stack: 64)
     let mn: usize = DriverInitScaffold.sanitizeModuleIdent("my-glass-app", &modBuf)
     expect(mn == 12 && DriverFS.strEquals(modBuf.ptr, "my_glass_app"))
@@ -183,5 +198,6 @@ test "DriverInitScaffold formats bin/lib/ui/cli al.toml & sources and sanitizes 
     var src = Span<u8>(stack: 3072)
     let sn: usize = DriverInitScaffold.formatTemplateSourceForKind("my-glass-app", kind: 2, &src)
     let cn: usize = DriverInitScaffold.formatTemplateSourceForKind("my-cli-tool", kind: 3, &src)
-    expect(sn > 1000 && cn > 900)
+    let wn: usize = DriverInitScaffold.formatTemplateSourceForKind("my-wasm-mod", kind: 4, &src)
+    expect(sn > 1000 && cn > 900 && wn > 600)
 }

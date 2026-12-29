@@ -23,9 +23,11 @@ use al.std.http.h2.hpack_encode
 use al.std.http.h2.hpack_huffman
 use al.std.http.h2.hpack_store
 use al.std.http.h3.qpack_static
+use al.std.text.string
+use al.std.text.text_stream
 
-/// RFC 9204 §5 / §2.1.2 QPACK `SETTINGS_QPACK_BLOCKED_STREAMS` connection-level admission tracker (`proven`, zero heap).
-pub struct QPACKBlockedTracker: Sendable {
+/// RFC 9204 §5 / §2.1.2 QPACK `SETTINGS_QPACK_BLOCKED_STREAMS` connection-level admission tracker (`proven`, `TextOutputStreamable`, zero heap).
+pub struct QPACKBlockedTracker: TextOutputStreamable, Sendable {
     /// Maximum concurrently blocked streams negotiated via `SETTINGS_QPACK_BLOCKED_STREAMS` (`0x07`).
     pub let maxBlockedStreams: u32
     /// Number of currently blocked streams (`0..=maxBlockedStreams`).
@@ -63,10 +65,27 @@ pub struct QPACKBlockedTracker: Sendable {
             self.currentBlocked -%= 1
         }
     }
+
+    /// `TextOutputStreamable`: formats `"QPACKBlocked(<current>/<max>)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var b0 = Span<u8>(stack: 16)
+        var b1 = Span<u8>(stack: 16)
+        let n0: usize = TextFormatBuf.formatU64(self.currentBlocked as u64, into: &b0)
+        let n1: usize = TextFormatBuf.formatU64(self.maxBlockedStreams as u64, into: &b1)
+        out.write(text: b"QPACKBlocked(") && out.write(text: b0[0..n0]) && out.write(text: b"/") && out.write(text: b1[0..n1]) && out.write(text: b")")
+    }
+
+    /// Formats this blocked-stream tracker into an owned `String` (inline SSO for small caps).
+    pub fun toString() -> String {
+        var s = String(capacity: 32)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
-/// Result of decoding an RFC 9204 QPACK field section into `outHeaderMeta` (5 `u32` words/header) & `arena`.
-pub struct QPACKDecodeResult: Sendable {
+/// Result of decoding an RFC 9204 QPACK field section into `outHeaderMeta` (5 `u32` words/header) & `arena` (`TextOutputStreamable`, `Sendable`).
+pub struct QPACKDecodeResult: TextOutputStreamable, Sendable {
     /// `true` when the RFC 9204 QPACK header block decoded cleanly.
     pub let ok: bool
     /// Number of decoded header entries written into the output index span.
@@ -75,6 +94,28 @@ pub struct QPACKDecodeResult: Sendable {
     pub let arenaUsed: usize
     /// Cumulative RFC 9114 header list size in octets (`name + value + 32` per field).
     pub let headerListBytes: u64
+
+    /// `TextOutputStreamable`: formats `"QPACKDecode(headers=..., arena=..., listBytes=...)"` or `"QPACKDecode(invalid)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if !self.ok { return out.write(text: b"QPACKDecode(invalid)") }
+        var b0 = Span<u8>(stack: 16)
+        var b1 = Span<u8>(stack: 16)
+        var b2 = Span<u8>(stack: 24)
+        let n0: usize = TextFormatBuf.formatU64(self.headerCount as u64, into: &b0)
+        let n1: usize = TextFormatBuf.formatU64(self.arenaUsed as u64, into: &b1)
+        let n2: usize = TextFormatBuf.formatU64(self.headerListBytes, into: &b2)
+        out.write(text: b"QPACKDecode(headers=") && out.write(text: b0[0..n0])
+            && out.write(text: b", arena=") && out.write(text: b1[0..n1])
+            && out.write(text: b", listBytes=") && out.write(text: b2[0..n2]) && out.write(text: b")")
+    }
+
+    /// Formats this QPACK decode result into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 private struct QPACKCursor {

@@ -12,8 +12,11 @@
 /// ```
 proven mod al.std.platform.darwin.sm_service
 
+use al.std.core.protocols
 use al.std.platform.objc.objc_object
 use al.std.platform.objc.objc_runtime
+use al.std.text.string
+use al.std.text.text_stream
 
 @target(darwin)
 extern "C" {
@@ -22,7 +25,7 @@ extern "C" {
 }
 
 /// Registration status returned by macOS `SMAppService.status` (`SMAppServiceStatus`).
-pub enum SMStatus: u32, Equatable {
+pub enum SMStatus: u32, Equatable, TextOutputStreamable {
     case notRegistered = 0
     case enabled = 1
     case requiresApproval = 2
@@ -40,15 +43,51 @@ pub enum SMStatus: u32, Equatable {
             default { .notFound }
         }
     }
+
+    /// `TextOutputStreamable`: streams `"notRegistered"`, `"enabled"`, `"requiresApproval"`, or `"notFound"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        switch self {
+            case .notRegistered { TextStreamFmt.writeText(to: &out, b"notRegistered") }
+            case .enabled { TextStreamFmt.writeText(to: &out, b"enabled") }
+            case .requiresApproval { TextStreamFmt.writeText(to: &out, b"requiresApproval") }
+            case .notFound { TextStreamFmt.writeText(to: &out, b"notFound") }
+        }
+    }
+
+    /// Formats this service status into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 24)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Bundle-scoped macOS 13+ `SMAppService` daemon handle (`ServiceManagement.framework`).
-pub struct SMService: Sendable {
+pub struct SMService: TextOutputStreamable, Sendable {
     let plistName: Str
 
     /// Creates a handle targeting `Contents/Library/LaunchDaemons/<plistName>` inside the signed `.app` bundle.
     pub static fun daemon(plistName: Str) -> SMService {
         SMService(plistName: plistName)
+    }
+
+    /// `TextOutputStreamable`: streams `"SMService(plist=<plistName>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        if !TextStreamFmt.writeText(to: &out, b"SMService(plist=") { return false }
+        let p = self.plistName as *u8
+        for i in 0..256 {
+            let b: u8 = unsafe { p[i] }
+            if b == 0 { break }
+            if !TextStreamFmt.writeByte(to: &out, b) { return false }
+        }
+        TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this service handle into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
     }
 
     private static fun hasServiceManagementPrefix(_ pathPtr: u64) -> bool spec { effects unsafe } {

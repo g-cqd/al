@@ -10,6 +10,10 @@
 /// ```
 proven mod al.std.platform.darwin.sysinfo
 
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
+
 @target(darwin)
 extern "C" {
     fun mach_host_self() -> u32
@@ -26,7 +30,7 @@ extern "C" {
 }
 
 /// Snapshot of macOS physical memory usage from `host_statistics64(HOST_VM_INFO64)` + `hw.memsize`.
-pub struct DarwinMemoryStats: Sendable {
+pub struct DarwinMemoryStats: Equatable, TextOutputStreamable, Sendable {
     pub let totalBytes: u64
     pub let activeBytes: u64
     pub let inactiveBytes: u64
@@ -50,10 +54,31 @@ pub struct DarwinMemoryStats: Sendable {
     spec { effects no_alloc, no_recursion } {
         self.activeBytes +% self.wiredBytes +% self.compressedBytes
     }
+
+    /// `TextOutputStreamable`: streams `"DarwinMemoryStats(used=<u>, free=<f>, total=<t>, page=<p>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        if !self.valid { return TextStreamFmt.writeText(to: &out, b"DarwinMemoryStats(invalid)") }
+        TextStreamFmt.writeText(to: &out, b"DarwinMemoryStats(used=")
+            && TextStreamFmt.writeU64(to: &out, self.usedBytes)
+            && TextStreamFmt.writeText(to: &out, b", free=")
+            && TextStreamFmt.writeU64(to: &out, self.freeBytes)
+            && TextStreamFmt.writeText(to: &out, b", total=")
+            && TextStreamFmt.writeU64(to: &out, self.totalBytes)
+            && TextStreamFmt.writeText(to: &out, b", page=")
+            && TextStreamFmt.writeU64(to: &out, self.pageSize)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this memory telemetry snapshot into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 96)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Aggregate macOS CPU tick counters summed across all logical cores from `host_processor_info`.
-pub struct DarwinCpuTicks: Sendable {
+pub struct DarwinCpuTicks: Equatable, TextOutputStreamable, Sendable {
     pub let user: u64
     pub let system: u64
     pub let idle: u64
@@ -71,6 +96,27 @@ pub struct DarwinCpuTicks: Sendable {
     pub var totalTicks: u64
     spec { effects no_alloc, no_recursion } {
         self.user +% self.system +% self.idle +% self.nice
+    }
+
+    /// `TextOutputStreamable`: streams `"DarwinCpuTicks(cpus=<c>, user=<u>, system=<s>, idle=<i>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        if !self.valid { return TextStreamFmt.writeText(to: &out, b"DarwinCpuTicks(invalid)") }
+        TextStreamFmt.writeText(to: &out, b"DarwinCpuTicks(cpus=")
+            && TextStreamFmt.writeU64(to: &out, self.cpuCount as u64)
+            && TextStreamFmt.writeText(to: &out, b", user=")
+            && TextStreamFmt.writeU64(to: &out, self.user)
+            && TextStreamFmt.writeText(to: &out, b", system=")
+            && TextStreamFmt.writeU64(to: &out, self.system)
+            && TextStreamFmt.writeText(to: &out, b", idle=")
+            && TextStreamFmt.writeU64(to: &out, self.idle)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this CPU tick snapshot into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 96)
+        _ = self.write(to: &s)
+        s
     }
 }
 
