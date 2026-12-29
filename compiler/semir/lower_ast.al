@@ -21,7 +21,7 @@ pub struct SemAstLower {
         effects no_alloc, no_recursion
         requires ast.count <= 2_000_000 && locals.count <= 2_000_000
         requires words.count <= 2_000_000 && instCount.count >= 1
-        requires localCount <= 256 && deferCount <= 32
+        requires localCount <= 1024 && deferCount <= 128
     } {
         let valExpr: u32 = SemExprLower.readA(ast, stmtID)
         let rv: u32 = valExpr != 0
@@ -46,7 +46,7 @@ pub struct SemAstLower {
     spec {
         effects no_alloc, no_recursion
         requires ast.count <= 2_000_000 && locals.count <= 2_000_000
-        requires words.count <= 2_000_000 && instCount.count >= 1 && localCount <= 256
+        requires words.count <= 2_000_000 && instCount.count >= 1 && localCount <= 1024
     } {
         let lhsNode: u32 = SemExprLower.readA(ast, stmtID)
         let rhsNode: u32 = SemExprLower.readB(ast, stmtID)
@@ -78,11 +78,11 @@ pub struct SemAstLower {
     spec {
         effects no_alloc, no_recursion
         requires ast.count <= 2_000_000 && locals.count <= 2_000_000 && localCountOut.count >= 1
-        requires defers.count >= 32 && deferState.count >= 2
+        requires defers.count >= 128 && deferState.count >= 2
         requires words.count <= 2_000_000 && instCount.count >= 1
     } {
         let sk: u32 = SemExprLower.readKind(ast, sid)
-        let curLoc: usize = (localCountOut[0] as usize) <= 256 ? (localCountOut[0] as usize) : 256
+        let curLoc: usize = (localCountOut[0] as usize) <= 1024 ? (localCountOut[0] as usize) : 1024
         if sk == SemLowerKind.letStmt() || sk == SemLowerKind.varStmt() {
             let ssaID: u32 = SemExprLower.lowerIterative(
                 ast, rootNode: SemExprLower.readB(ast, sid), locals, localCount: curLoc, &words, &instCount
@@ -92,14 +92,14 @@ pub struct SemAstLower {
         }
         if sk == SemLowerKind.deferStmt() {
             let dc = deferState[0] as usize
-            if dc < 32 {
+            if dc < 128 {
                 defers[dc] = SemExprLower.readA(ast, sid)
                 deferState[0] = (dc + 1) as u64
             }
             return 0xFFFF_FFFF
         }
         if sk == SemLowerKind.returnStmt() || sk == SemLowerKind.throwStmt() {
-            let dc: usize = (deferState[0] as usize) <= 32 ? (deferState[0] as usize) : 32
+            let dc: usize = (deferState[0] as usize) <= 128 ? (deferState[0] as usize) : 128
             deferState[1] = 1
             return SemAstLower.lowerReturnOrThrow(
                 ast, stmtID: sid, isThrow: sk == SemLowerKind.throwStmt(),
@@ -134,7 +134,7 @@ pub struct SemAstLower {
         let stmtOff = SemExprLower.readA(ast, blockNode) as usize
         let stmtCnt = SemExprLower.readB(ast, blockNode) as usize
 
-        var defers = Span<u32>(stack: 32)
+        var defers = Span<u32>(stack: 128)
         var deferState = Span<u64>(stack: 2)
         deferState[0] = 0
         deferState[1] = 0
@@ -150,7 +150,7 @@ pub struct SemAstLower {
                 if outID != 0xFFFF_FFFF { lastVal = outID }
             }
         }
-        let dc: usize = (deferState[0] as usize) <= 32 ? (deferState[0] as usize) : 32
+        let dc: usize = (deferState[0] as usize) <= 128 ? (deferState[0] as usize) : 128
         if deferState[1] == 0 && dc > 0 {
             let _ed2: usize = SemInstBuf.emitExitEdges(
                 &words, &instCount, emptyAsync, asyncCount: 0, defers, deferCount: dc
@@ -224,7 +224,7 @@ pub struct SemAstLower {
         requires locals.count <= 2_000_000 && localCountOut.count >= 1
         requires words.count <= 2_000_000 && instCount.count >= 1 && overflow.count >= 1
     } {
-        var edgeArgs = Span<u32>(stack: 128)
+        var edgeArgs = Span<u32>(stack: 512)
         var edgeCount = Span<u32>(stack: 1)
         edgeCount[0] = 0
         SemAstLower.lowerBlockCfgV2(

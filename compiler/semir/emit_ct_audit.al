@@ -171,7 +171,7 @@ pub struct SemCtDmpAudit {
     private static fun stepTaint(secBits: inout Span<u64>, _ words: Span<u64>, at i: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires words.count <= 2_000_000 && secBits.count >= 16 && i < 1024
+        requires words.count <= 2_000_000 && secBits.count >= 64 && i < 4096
     } {
         let w0: u64 = SemInstBuf.readWord0(words, id: i as u32)
         let w1: u64 = SemInstBuf.readWord1(words, id: i as u32)
@@ -202,13 +202,13 @@ pub struct SemCtDmpAudit {
         requires diagCodes.count == diagInsts.count
         ensures result <= instCount
     } {
-        var secBits = Span<u64>(stack: 16)
-        for k in 0..16 {
+        var secBits = Span<u64>(stack: 64)
+        for k in 0..64 {
             secBits[k] = 0
         }
         var errs: usize = 0
         for i in 0..instCount invariant errs <= i {
-            let tainted: bool = i < 1024 ? SemCtDmpAudit.stepTaint(&secBits, words, at: i) : false
+            let tainted: bool = i < 4096 ? SemCtDmpAudit.stepTaint(&secBits, words, at: i) : false
             var code: u32 = SemCtDmpAudit.auditInst(words, at: i, isConstantTimeFn: isConstantTimeFn)
             if code == 0 && tainted {
                 let flags: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: i as u32))

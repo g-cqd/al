@@ -158,7 +158,7 @@ pub struct SemExprLower {
     pub static fun lookupLocal(_ locals: Span<u32>, localCount: usize, key: u32) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires locals.count <= 2_000_000 && localCount <= 256
+        requires locals.count <= 2_000_000 && localCount <= 1024
     } {
         var found: u32 = 0xFFFF_FFFF
         for i in 0..localCount {
@@ -178,7 +178,7 @@ pub struct SemExprLower {
         requires locals.count <= 2_000_000 && localCountOut.count >= 1
     } {
         let idx = localCountOut[0] as usize
-        if idx >= 256 {
+        if idx >= 1024 {
             return false
         }
         let base: usize = idx << 1
@@ -203,7 +203,7 @@ pub struct SemExprLower {
     spec {
         effects no_alloc, no_recursion
         requires ast.count <= 2_000_000 && locals.count <= 2_000_000
-        requires words.count <= 2_000_000 && instCount.count >= 1 && localCount <= 256
+        requires words.count <= 2_000_000 && instCount.count >= 1 && localCount <= 1024
     } {
         if kind == SemLowerKind.intLit() {
             let tok: u32 = SemExprLower.readTok(ast, nodeID)
@@ -316,16 +316,16 @@ pub struct SemExprLower {
         effects no_alloc, no_recursion
         requires ast.count <= 2_000_000 && locals.count <= 2_000_000
         requires words.count <= 2_000_000 && instCount.count >= 1
-        requires valStack.count >= 64 && vspBox.count >= 1 && localCount <= 256
+        requires valStack.count >= 256 && vspBox.count >= 1 && localCount <= 1024
     } {
         let vsp = vspBox[0] as usize
         var lhsV: u32 = 0
         var rhsV: u32 = 0
-        if isBin && vsp >= 2 && vsp <= 64 {
+        if isBin && vsp >= 2 && vsp <= 256 {
             rhsV = valStack[vsp - 1]
             lhsV = valStack[vsp - 2]
             vspBox[0] = (vsp - 2) as u64
-        } else if isUn && vsp >= 1 && vsp <= 64 {
+        } else if isUn && vsp >= 1 && vsp <= 256 {
             lhsV = valStack[vsp - 1]
             vspBox[0] = (vsp - 1) as u64
         }
@@ -343,10 +343,10 @@ pub struct SemExprLower {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires nodeStack.count >= 64 && stateStack.count >= 64 && sp <= 64
-        ensures result <= 64
+        requires nodeStack.count >= 256 && stateStack.count >= 256 && sp <= 256
+        ensures result <= 256
     } {
-        if sp < 64 {
+        if sp < 256 {
             nodeStack[sp] = child
             stateStack[sp] = 0
             return sp + 1
@@ -368,12 +368,12 @@ pub struct SemExprLower {
     ) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires ast.count <= 2_000_000 && locals.count <= 2_000_000 && localCount <= 256
-        requires nodeStack.count >= 64 && stateStack.count >= 64 && valStack.count >= 64
+        requires ast.count <= 2_000_000 && locals.count <= 2_000_000 && localCount <= 1024
+        requires nodeStack.count >= 256 && stateStack.count >= 256 && valStack.count >= 256
         requires spBox.count >= 1 && vspBox.count >= 1 && words.count <= 2_000_000 && instCount.count >= 1
     } {
         let sp = spBox[0] as usize
-        if sp == 0 || sp > 64 {
+        if sp == 0 || sp > 256 {
             return false
         }
         let top: usize = sp - 1
@@ -400,7 +400,7 @@ pub struct SemExprLower {
             valStack, &vspBox, locals, localCount: localCount, &words, &instCount
         )
         let curVsp = vspBox[0] as usize
-        if outID == 0xFFFF_FFFF || curVsp >= 64 {
+        if outID == 0xFFFF_FFFF || curVsp >= 256 {
             return false
         }
         valStack[curVsp] = outID
@@ -420,11 +420,11 @@ pub struct SemExprLower {
     spec {
         effects no_alloc, no_recursion
         requires ast.count <= 2_000_000 && locals.count <= 2_000_000
-        requires words.count <= 2_000_000 && instCount.count >= 1 && localCount <= 256
+        requires words.count <= 2_000_000 && instCount.count >= 1 && localCount <= 1024
     } {
-        var nodeStack = Span<u32>(stack: 64)
-        var stateStack = Span<u32>(stack: 64)
-        var valStack = Span<u32>(stack: 64)
+        var nodeStack = Span<u32>(stack: 256)
+        var stateStack = Span<u32>(stack: 256)
+        var valStack = Span<u32>(stack: 256)
         var spBox = Span<u64>(stack: 1)
         var vspBox = Span<u64>(stack: 1)
         spBox[0] = 1
@@ -432,7 +432,7 @@ pub struct SemExprLower {
         nodeStack[0] = rootNode
         stateStack[0] = 0
 
-        while spBox[0] > 0 limit 256 {
+        while spBox[0] > 0 limit 4096 {
             if !SemExprLower.stepLowerFrame(
                 ast, locals, localCount: localCount, &nodeStack, &stateStack,
                 &valStack, &spBox, &vspBox, &words, &instCount

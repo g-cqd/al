@@ -200,14 +200,14 @@ pub struct SemIfcCheck {
         false
     }
 
-    /// Monotone fixed-point SSA taint propagation across `SemIR v2` (propagates through `opBlockParam` edges, `<= 8` passes).
+    /// Monotone fixed-point SSA taint propagation across `SemIR v2` (propagates through `opBlockParam` edges, `<= 64` passes).
     pub static fun propagateSsaTaintWithEdges(_ words: Span<u64>, _ edgeArgs: Span<u32>, lim: usize, taint: inout Span<u8>)
     spec { effects no_alloc, no_recursion; requires words.count <= 2_000_000 } {
         let n: usize = lim <= taint.count ? lim : taint.count
         for i in 0..n {
             taint[i] = SemInstBuf.unpackQualifiers(words[i << 1])
         }
-        for _iter in 0..8 {
+        for _iter in 0..64 {
             var changed = false
             for i in 0..n {
                 if SemIfcCheck.stepTaintInst(words, edgeArgs, i: i, lim: n, &taint) { changed = true }
@@ -323,7 +323,7 @@ pub struct SemIfcCheck {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && instCount <= 1_000_000 && retQual <= 15 && diagOut.count >= 2
     } {
-        var taint = Span<u8>(stack: 256)
+        var taint = Span<u8>(stack: 4096)
         var emptyEdges = Span<u32>(stack: 1)
         SemIfcCheck.checkFunctionSsaWithEdges(
             words, emptyEdges, instCount: instCount, retQual: retQual,
@@ -384,7 +384,7 @@ suite "compiler.semir.check_ifc — SSA Information-Flow Control (W0208 & W0209)
         let backSl: u32 = SemInstBuf.appendEdgeArg1(&edgeArgs, &ec, val0: mix, &ov)
         let _back: u32 = SemInstBuf.append(&bpW, &fc, op: SemOp.opBranch, qualifiers: 0, flags: 0, typeID: 0, arg0: 1, arg1: backSl)
         let _sw: u32 = SemInstBuf.append(&bpW, &fc, op: SemOp.opSwitch, qualifiers: 0, flags: 0, typeID: 0, arg0: bp, arg1: 2)
-        var taint = Span<u8>(stack: 32)
+        var taint = Span<u8>(stack: 256)
         expect(SemIfcCheck.checkFunctionSsaWithEdges(bpW, edgeArgs, instCount: fc[0] as usize, retQual: 0, requireSecretWipe: false, &taint, &diag) == SemIfcCheck.diagW0209SecretLoopOrBranch)
     }
 

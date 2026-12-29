@@ -73,7 +73,7 @@ pub struct ExprOpSynth {
 
     private static fun isCallArgPrefix(_ src: Span<u8>, at opLo: usize, lineLo: usize) -> bool {
         var p: usize = opLo
-        while p > lineLo && (src[p -% 1] == ' ' || src[p -% 1] == '\t') limit 32 { p -%= 1 }
+        while p > lineLo && (src[p -% 1] == ' ' || src[p -% 1] == '\t') limit 256 { p -%= 1 }
         if p <= lineLo { return false }
         let prev: u8 = src[p -% 1]
         prev == ',' || prev == '(' || prev == ':'
@@ -86,7 +86,7 @@ pub struct ExprOpSynth {
 
     private static fun isUnaryContext(_ src: Span<u8>, lineLo: usize, opLo: usize) -> bool {
         var p: usize = opLo
-        while p > lineLo && (src[p -% 1] == ' ' || src[p -% 1] == '\t') limit 32 { p -%= 1 }
+        while p > lineLo && (src[p -% 1] == ' ' || src[p -% 1] == '\t') limit 256 { p -%= 1 }
         if p <= lineLo || src[p -% 1] != '(' { return false }
         let lp: usize = p -% 1
         (lp >= lineLo +% 4 && SynthCore.matchAt(src, at: lp -% 4, hi: lp, b".map"))
@@ -146,7 +146,7 @@ pub struct ExprOpSynth {
 
     private static fun hasClosureMarker(_ src: Span<u8>, lo: usize, rb: usize) -> bool {
         var p: usize = lo
-        while p < rb limit 512 {
+        while p < rb limit 4096 {
             if src[p] == '\n' { return false }
             if src[p] == '$' && p +% 1 < rb && (src[p +% 1] == '0' || src[p +% 1] == '1') { return true }
             if SynthCore.matchAt(src, at: p, hi: rb, b" in ") { return true }
@@ -158,7 +158,7 @@ pub struct ExprOpSynth {
     private static fun findMatchingOpenParen(_ src: Span<u8>, closeIdx: usize, lineLo: usize) -> usize {
         var d: usize = 1
         var p: usize = closeIdx
-        while p > lineLo && d > 0 limit 512 {
+        while p > lineLo && d > 0 limit 4096 {
             p -%= 1
             if src[p] == ')' { d +%= 1 }
             else if src[p] == '(' { d -%= 1 }
@@ -179,7 +179,7 @@ pub struct ExprOpSynth {
 
     private static fun matchTrailingIdent(_ src: Span<u8>, p: usize, rb: usize, lineLo: usize, outMeta: inout Span<usize>) -> bool {
         var idLo: usize = p -% 1
-        while idLo > lineLo && ExprOpSynth.isWordIdentChar(src[idLo -% 1]) limit 64 { idLo -%= 1 }
+        while idLo > lineLo && ExprOpSynth.isWordIdentChar(src[idLo -% 1]) limit 512 { idLo -%= 1 }
         if ExprOpSynth.isBannedTrailingHead(src, lo: idLo, hi: p) { return false }
         outMeta[0] = 2
         outMeta[1] = p
@@ -193,7 +193,7 @@ pub struct ExprOpSynth {
         let rb: usize = SynthCore.findMatchingDelim(src, openIdx: lb, hi: lineHi, openCh: '{', closeCh: '}')
         if rb >= lineHi || rb <= lb +% 1 || !ExprOpSynth.hasClosureMarker(src, lo: lb +% 1, rb: rb) { return false }
         var p: usize = lb
-        while p > lineLo && (src[p -% 1] == ' ' || src[p -% 1] == '\t') limit 32 { p -%= 1 }
+        while p > lineLo && (src[p -% 1] == ' ' || src[p -% 1] == '\t') limit 256 { p -%= 1 }
         if p <= lineLo { return false }
         let prev: u8 = src[p -% 1]
         if prev == ')' { return ExprOpSynth.matchTrailingParen(src, rp: p -% 1, rb: rb, lineLo: lineLo, &outMeta) }
@@ -240,7 +240,7 @@ pub struct ExprOpSynth {
         var opS = Span<usize>(stack: 2)
         var tMeta = Span<usize>(stack: 4)
         var i: usize = lineLo
-        while i < lineHi limit 4096 {
+        while i < lineHi limit 16_384 {
             let b: u8 = src[i]
             if b == '/' && i +% 1 < lineHi && src[i +% 1] == '/' { break }
             if b == '"' { i = SynthCore.findByte(src, from: i +% 1, hi: lineHi, ch: '"') +% 1
@@ -271,7 +271,7 @@ pub struct ExprOpSynth {
         let b: u8 = src[i]
         if b == '.' { return SynthCore.matchAt(src, at: i, hi: end, b".enumerated()") || ExprMonadSynth.matchesDotTriggerAt(src, at: i, end: end) }
         if b == '{' {
-            let lineLo: usize = i > off +% 256 ? (i -% 256) : off
+            let lineLo: usize = i > off +% 1024 ? (i -% 1024) : off
             let le: usize = SynthCore.findByte(src, from: i, hi: end, ch: '\n')
             var tMeta = Span<usize>(stack: 4)
             return ExprOpSynth.checkTrailingClosureAt(src, lb: i, lineLo: lineLo, lineHi: le, &tMeta)
@@ -279,7 +279,7 @@ pub struct ExprOpSynth {
         if !ExprOpSynth.isOpChar(b) { return false }
         let le: usize = SynthCore.findByte(src, from: i, hi: end, ch: '\n')
         var opS = Span<usize>(stack: 2)
-        ExprOpSynth.isBareOpArgAt(src, at: i, lineLo: i > off +% 16 ? (i -% 16) : off, lineHi: le, &opS) != 0
+        ExprOpSynth.isBareOpArgAt(src, at: i, lineLo: i > off +% 128 ? (i -% 128) : off, lineHi: le, &opS) != 0
     }
 
     private static fun pushOpHelperName(_ code: u32, out: inout Span<u8>, pos: inout Span<usize>) {
@@ -374,7 +374,7 @@ pub struct ExprOpSynth {
         var i: usize = lineLo
         var opS = Span<usize>(stack: 2)
         var tMeta = Span<usize>(stack: 4)
-        while i < lineHi limit 4096 {
+        while i < lineHi limit 16_384 {
             let b: u8 = src[i]
             if b == '/' && i +% 1 < lineHi && src[i +% 1] == '/' { break }
             if b == '"' { i = SynthCore.findByte(src, from: i +% 1, hi: lineHi, ch: '"') +% 1
@@ -419,11 +419,11 @@ pub struct ExprOpSynth {
             return firstLe
         }
         var tmpPos = Span<usize>(stack: 1)
-        let didInl: bool = (le -% lineLo < 3072) && ExprMonadSynth.rewriteBoolAndResultOkErr(src, lo: lineLo, hi: le, hasResult: hasResult, &tmpBuf, &tmpPos)
+        let didInl: bool = (le -% lineLo < 12_288) && ExprMonadSynth.rewriteBoolAndResultOkErr(src, lo: lineLo, hi: le, hasResult: hasResult, &tmpBuf, &tmpPos)
         let stmtSlice: Span<u8> = didInl ? tmpBuf[0..tmpPos[0]] : src[lineLo..le]
         if ExprMonadSynth.tryExpandMonadStmt(src, declPos: lineLo, stmtSlice, stmtLen: stmtSlice.count, &monadId, &out, &pos) { return le }
         tmpPos[0] = 0
-        let didLine: bool = (firstLe -% lineLo < 3072) && ExprMonadSynth.rewriteBoolAndResultOkErr(src, lo: lineLo, hi: firstLe, hasResult: hasResult, &tmpBuf, &tmpPos)
+        let didLine: bool = (firstLe -% lineLo < 12_288) && ExprMonadSynth.rewriteBoolAndResultOkErr(src, lo: lineLo, hi: firstLe, hasResult: hasResult, &tmpBuf, &tmpPos)
         if didLine { ExprOpSynth.expandLineOpsAndTrailing(tmpBuf, lineLo: 0, lineHi: tmpPos[0], &opMask, &out, &pos, &sBuf, &sPos) }
         else { ExprOpSynth.expandLineOpsAndTrailing(src, lineLo: lineLo, lineHi: firstLe, &opMask, &out, &pos, &sBuf, &sPos) }
         firstLe
@@ -434,11 +434,11 @@ pub struct ExprOpSynth {
         if !ExprOpSynth.containsOpOrTrailingSugar(src, off: 0, len: src.count) { return 0 }
         let hasResult: bool = ExprMonadSynth.fileMentionsResult(src)
         var pos = Span<usize>(stack: 1)
-        var sBuf = Span<u8>.allocate(count: 8192)
+        var sBuf = Span<u8>.allocate(count: 16_384)
         var sPos = Span<usize>(stack: 1)
         var opMask = Span<u64>(stack: 1)
         var monadId = Span<usize>(stack: 1)
-        var tmpBuf = Span<u8>.allocate(count: 4096)
+        var tmpBuf = Span<u8>.allocate(count: 16_384)
         var lineLo: usize = 0
         while lineLo < src.count limit 65_536 {
             let firstLe: usize = SynthCore.findByte(src, from: lineLo, hi: src.count, ch: '\n')

@@ -90,12 +90,12 @@ pub struct SemaIndex {
     private static fun calcInoutMask(_ ast: Span<u32>, _ extra: Span<u32>, pOffset: usize, pCount: u32) -> u32 {
         var mask: u32 = 0
         var argIdx: u32 = 0
-        let n: usize = (pCount as usize) <= 16 ? (pCount as usize) : 16
+        let n: usize = (pCount as usize) <= 32 ? (pCount as usize) : 32
         for i in 0..n {
             if pOffset +% i >= extra.count { break }
             let mode: u32 = AstArena.nodeAux(ast, extra[pOffset +% i]) & 3
             if mode == 2 || mode == 3 { continue }
-            if mode == 1 && argIdx < 16 { mask |= ((1 as u32) << argIdx) }
+            if mode == 1 && argIdx < 32 { mask |= ((1 as u32) << argIdx) }
             argIdx +%= 1
         }
         mask
@@ -202,7 +202,7 @@ pub struct SemaIndex {
         moduleRoot: u32, stateNode: u32, stateToken: u32, fileIdentifier: u32,
         syms: inout Span<u64>, symbolState: inout Span<u32>
     ) {
-        var protoDefs = Span<u32>(stack: 16)
+        var protoDefs = Span<u32>(stack: 128)
         let pdCnt: usize = SemaProto.collectDefaultMethods(src, tokens, ast, extra, moduleRoot: moduleRoot, stateNode: stateNode, &protoDefs)
         for pi in 0..pdCnt {
             SemaIndex.registerFun(src, tokens, ast, extra, functionNode: protoDefs[pi], ownerToken: stateToken, fileIdentifier: fileIdentifier, &syms, &symbolState)

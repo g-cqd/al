@@ -312,10 +312,10 @@ pub struct SemC11Emit {
     spec { effects no_alloc, no_recursion; requires words.count <= 2_000_000 && out.count <= 2_000_000 && cur.count >= 1 } {
         let off = SemInstBuf.unpackEdgeOffset(slice) as usize
         let cnt = SemInstBuf.unpackEdgeCount(slice) as usize
-        let safeCnt: usize = (off <= edgeCount && cnt <= edgeCount -% off && off +% cnt <= edgeArgs.count && cnt <= 32) ? cnt : 0
+        let safeCnt: usize = (off <= edgeCount && cnt <= edgeCount -% off && off +% cnt <= edgeArgs.count && cnt <= 256) ? cnt : 0
         if safeCnt == 0 { SemC11Emit.putTagU32(&out, &cur, b"  goto L", targetBlk, b";\n")
             return }
-        var bpIds = Span<u32>(stack: 32)
+        var bpIds = Span<u32>(stack: 256)
         SemC11Emit.putStr(&out, &cur, b"  {\n")
         for k in 0..safeCnt {
             let bp: u32 = SemC11Emit.findBlockParamID(words, blocks, targetBlk: targetBlk, paramIdx: k as u32)

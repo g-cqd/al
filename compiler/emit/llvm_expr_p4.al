@@ -169,8 +169,8 @@ pub struct LlvmExprP4 {
     pub static fun countRemainingRequired(ntMask: u32, fromPi: usize, fullP: usize) -> usize {
         var req: usize = 0
         var k: usize = fromPi +% 1
-        while k < fullP && k < 16 limit 16 {
-            if (ntMask & (1 << (k as u32))) == 0 {
+        while k < fullP && k < 64 limit 64 {
+            if k >= 32 || (ntMask & (1 << (k as u32))) == 0 {
                 req +%= 1
             }
             k +%= 1
@@ -185,7 +185,7 @@ pub struct LlvmExprP4 {
         let curH: u32 = SemaTable.symbolDefaultLabelHashWithCount(syms, symCount: symCount, symIdx, pi -% minP)
         if curH == argH { return false }
         var pj: usize = pi +% 1
-        while pj < fullP limit 12 {
+        while pj < fullP limit 64 {
             if SemaTable.symbolDefaultLabelHashWithCount(syms, symCount: symCount, symIdx, pj -% minP) == argH { return true }
             pj +%= 1
         }
@@ -195,7 +195,7 @@ pub struct LlvmExprP4 {
     pub static fun shouldFillNonTrailDefault(
         _ syms: Span<u64>, symCount: u32, symIdx: u32, pi: usize, ntMask: u32, defCur: usize, hasArg: bool, argH: u32, remNeeded: usize, remGiven: usize
     ) -> bool {
-        if (ntMask & (1 << (pi as u32))) == 0 { return false }
+        if pi >= 32 || (ntMask & (1 << (pi as u32))) == 0 { return false }
         if !hasArg { return true }
         let paramH: u32 = SemaTable.symbolDefaultLabelHashWithCount(syms, symCount: symCount, symIdx, defCur)
         if argH != 0 { return paramH != argH }
@@ -488,4 +488,7 @@ test "LlvmExprP4 raw buffer element sizes, types, ptrToSpanTy, and MK_SPAN are c
     LlvmBuilder.initialize(&bst)
     let ms: LlvmVal = LlvmExprP4.emitMakeSpan(&ir, &bst, ptrVal: LlvmVal(reg: 0x8000, ty: LlvmTy.pointerType), countVal: LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 4), spanTy: LlvmTy.spanF32)
     expect(ms.ty.id == LlvmTy.spanF32.id && bst[0] == 1 && (ir[0] & 0xFF) == 37 && ir[1] == 1)
+    expect(LlvmExprP4.countRemainingRequired(ntMask: 0x5, fromPi: 0, fullP: 40) == 38)
+    let emptySyms = Span<u64>(stack: 1)
+    expect(!LlvmExprP4.shouldFillNonTrailDefault(emptySyms, symCount: 0, symIdx: 0, pi: 32, ntMask: 0xFFFF_FFFF, defCur: 0, hasArg: false, argH: 0, remNeeded: 0, remGiven: 0))
 }

@@ -187,7 +187,7 @@ pub struct SendableCheck {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
         _ wd: Span<u32>, st: u32, keys: inout Span<u64>, kinds: inout Span<u32>, prefs: inout Span<u64>, cnt: inout Span<usize>
     ) -> u32 {
-        if st == 0 || wd[1] > 20 {
+        if st == 0 || wd[1] > 64 {
             return 0
         }
         let sk: u32 = AstArena.nodeKind(ast, st)
@@ -208,7 +208,7 @@ pub struct SendableCheck {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
         _ wd: Span<u32>, blk: u32, keys: inout Span<u64>, kinds: inout Span<u32>, prefs: inout Span<u64>, cnt: inout Span<usize>
     ) -> u32 {
-        if blk == 0 || wd[1] > 20 || AstArena.nodeKind(ast, blk) != AstKind.block {
+        if blk == 0 || wd[1] > 64 || AstArena.nodeKind(ast, blk) != AstKind.block {
             return 0
         }
         let savedCnt: usize = cnt[0]
@@ -229,9 +229,9 @@ pub struct SendableCheck {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, testNode: u32
     ) -> u32 {
-        var keys = Span<u64>(stack: 64)
-        var kinds = Span<u32>(stack: 64)
-        var prefs = Span<u64>(stack: 64)
+        var keys = Span<u64>(stack: 512)
+        var kinds = Span<u32>(stack: 512)
+        var prefs = Span<u64>(stack: 512)
         var cnt = Span<usize>(stack: 1)
         var wd = Span<u32>(stack: 2)
         wd[0] = symbolCount
@@ -247,9 +247,9 @@ pub struct SendableCheck {
         if body == 0 {
             return 0
         }
-        var keys = Span<u64>(stack: 64)
-        var kinds = Span<u32>(stack: 64)
-        var prefs = Span<u64>(stack: 64)
+        var keys = Span<u64>(stack: 512)
+        var kinds = Span<u32>(stack: 512)
+        var prefs = Span<u64>(stack: 512)
         var cnt = Span<usize>(stack: 1)
         var info = Span<u32>(stack: 5)
         info[0] = symbolCount

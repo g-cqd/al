@@ -48,7 +48,7 @@ pub struct SelfHostCheckWalk {
     pub static fun lookupOwnerForLocal(_ src: Span<u8>, _ tokens: Span<u64>, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize, nameTok: u32) -> u32 {
         let h: u32 = SelfHostCheckWalk.hashIdentTok(src, tokens, tokIdx: nameTok)
         var i: usize = lcnt
-        while i > 0 limit 64 { i -%= 1
+        while i > 0 limit 512 { i -%= 1
             if i < lkeys.count && lkeys[i] == h { return lowners[i] } }
         0xFFFF_FFFF
     }
@@ -115,7 +115,7 @@ pub struct SelfHostCheckWalk {
     }
     private static fun isHeapSpanLabel(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, argc: u32) -> bool {
         let off = AstArena.nodeB(ast, node) as usize
-        let lim: usize = argc <= 8 ? (argc as usize) : 8
+        let lim: usize = argc <= 32 ? (argc as usize) : 32
         for i in 0..lim {
             if off +% i >= extra.count { break }
             let rawLbl: u32 = AstArena.nodeToken(ast, extra[off +% i])
@@ -249,7 +249,7 @@ pub struct SelfHostCheckWalk {
         true
     }
     private static fun hasBlockExit(_ ast: Span<u32>, _ extra: Span<u32>, blk: u32, depth: u32) -> bool {
-        if blk == 0 || depth > 12 { return false }
+        if blk == 0 || depth > 48 { return false }
         let k: u32 = AstArena.nodeKind(ast, blk)
         if k == 20 || k == 19 || k == 24 { return true }
         let off = AstArena.nodeA(ast, blk) as usize
@@ -341,7 +341,7 @@ pub struct SelfHostCheckWalk {
     private static fun isLeafExprKind(_ k: u32) -> bool { (k >= 30 && k <= 34) || k == 45 }
     private static fun isUnaryOrBinaryKind(_ k: u32) -> bool { k == 35 || k == 36 || (k >= 39 && k <= 44 && k != 42) }
     pub static fun checkExpressionWalk(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize, node: u32, depth: u32, rep: inout Span<u32>) {
-        if node == 0 || depth > 24 { return }
+        if node == 0 || depth > 64 { return }
         let k: u32 = AstArena.nodeKind(ast, node)
         if SelfHostCheckWalk.isLeafExprKind(k) {
             if k == 32 && rep.count >= 3 && CheckerSoundness.hasNonInterpStruct(src, tokens, syms, symCount: symbolCount, lkeys, lowners, lcnt: lcnt, strTok: AstArena.nodeToken(ast, node)) { SelfHostCheckWalk.recordFirstErrTok(&rep, tok: AstArena.nodeToken(ast, node), subKind: 106)
@@ -433,7 +433,7 @@ pub struct SelfHostCheckWalk {
         if isTail && AstArena.nodeKind(ast, st) == AstKind.expressionStatement && AstArena.nodeAux(ast, st) == 0 { SelfHostCheckWalk.checkScalarRetStr(src, tokens, ast, lkeys, lowners, lcnt: lcnt, exprN: AstArena.nodeA(ast, st), &rep) }
     }
     pub static fun checkBlockWalk(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, lkeys: inout Span<u32>, lowners: inout Span<u32>, lcnt: inout Span<u32>, blk: u32, depth: u32, rep: inout Span<u32>) {
-        if blk == 0 || depth > 16 { return }
+        if blk == 0 || depth > 64 { return }
         if AstArena.nodeKind(ast, blk) != AstKind.block { SelfHostCheckWalk.checkStatementWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, st: blk, depth: depth +% 1, &rep)
             return }
         let savedMask: u32 = rep.count >= 11 ? rep[10] : 0

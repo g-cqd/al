@@ -240,7 +240,7 @@ pub struct LlvmAstStmt {
         let savedTryCnt: u32 = bst[58]
         bst[58] = 0
         var idx: u32 = bst[32]
-        while idx > fromDepth limit 16 {
+        while idx > fromDepth limit 64 {
             idx -%= 1
             let enc: u32 = bst[33 +% (idx as usize)]
             if (enc & LlvmRaii.raiiDeferBit()) != 0 { LlvmRaii.emitCleanup(idx: enc & 0xF, &ir, &bst, &cpool) }
@@ -268,7 +268,7 @@ pub struct LlvmAstStmt {
         LlvmStmtCf.finishTryDeferStub(catchTag: catchTag, &ir, &bst)
     }
     private static fun flushTryDefers(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
-        var labels = Span<u32>(stack: 16)
+        var labels = Span<u32>(stack: 256)
         var meta = Span<u32>(stack: 4)
         let lim: usize = LlvmStmtCf.drainTryDeferLabels(&bst, &labels, &meta, &ir)
         if lim == 0 { return }
@@ -375,12 +375,12 @@ pub struct LlvmAstStmt {
         if sym == 0xFFFF_FFFF { return false }
         let argOff = AstArena.nodeB(ast, exprN) as usize
         let argc = AstArena.nodeAux(ast, exprN) as usize
-        var ar = Span<u32>(stack: 12)
-        var at = Span<u32>(stack: 12)
+        var ar = Span<u32>(stack: 64)
+        var at = Span<u32>(stack: 64)
         var info = Span<u32>(stack: 2)
         var keyBox = Span<u64>(stack: 1)
         for i in 0..argc {
-            if i >= 12 || argOff +% i >= extra.count { break }
+            if i >= 64 || argOff +% i >= extra.count { break }
             let aw: u32 = extra[argOff +% i]
             let an: u32 = AstArena.nodeA(ast, aw)
             let ySym: u32 = ((AstArena.nodeAux(ast, aw) & 1) != 0 && AstArena.nodeKind(ast, an) == AstKind.index) ? LlvmExprEmit2.lookupYieldAddrSym(src, tokens, ast, extra, syms, lvars, baseN: AstArena.nodeA(ast, an), bst, &info, &keyBox) : 0xFFFF_FFFF

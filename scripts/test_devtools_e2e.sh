@@ -2981,6 +2981,45 @@ else
 fi
 }
 
+run_test_98() {
+    local TMP="$BASE_TMP/t_98"
+    local RES_FILE="$BASE_TMP/res_98.txt"
+    mkdir -p "$TMP"
+# 98. Wave 100 Century Gate (`t1154`): 216x frontend speedup & 4x-16x compiler capacities
+#     (`t_w100_existential_and_doctest_perf` 3/3, `t_w100_high_capacity_generics_protos` 4/4,
+#     `t_w100_driver_high_capacity` 2/2, `t_w100_diagnostics_and_synth_caps` 2/2) + permanent
+#     compile-speed regression ratchet (`al check --auto std/ui/dsl/app.al` <500ms local / <1500ms CI)!
+local budget_ms=500
+[[ -n "${CI:-}" ]] && budget_ms=1500
+local o_ep="" o_gp="" o_dh="" o_ds="" chk_ms=99999
+if o_ep="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w100_existential_and_doctest_perf.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_ep" \
+    && o_gp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w100_high_capacity_generics_protos.al 2>&1)" \
+    && grep -q '^al test: 4/4$' <<< "$o_gp" \
+    && o_dh="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w100_driver_high_capacity.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_dh" \
+    && o_ds="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w100_diagnostics_and_synth_caps.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_ds" \
+    && chk_ms="$(python3 - "$AL_BIN" "$ROOT" <<'PY'
+import subprocess, sys, time
+al, root = sys.argv[1:3]
+best = None
+for _ in range(2):
+    t0 = time.perf_counter()
+    subprocess.run([al, "check", "--auto", "std/ui/dsl/app.al"], cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+    dt = int((time.perf_counter() - t0) * 1000.0)
+    if best is None or dt < best:
+        best = dt
+print(best)
+PY
+)" \
+    && [[ "$chk_ms" -lt "$budget_ms" ]]; then
+    ok "98. Wave 100 Century gate (4 W100 suites 11/11 + std/ui/dsl/app.al check=${chk_ms}ms<${budget_ms}ms) passes"
+else
+    fail "98. Wave 100 Century gate failed: ep=$o_ep gp=$o_gp dh=$o_dh ds=$o_ds chk_ms=$chk_ms budget=$budget_ms"
+fi
+}
+
 # Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
 # (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
@@ -3054,7 +3093,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3098,7 +3137,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 97); do
+for tid in $(seq 1 98); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3116,4 +3155,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 97 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 98 ]]

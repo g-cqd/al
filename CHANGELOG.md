@@ -4,6 +4,22 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.100.0] — Wave 100 Century Milestone: `216×` Frontend Speedup & `4m40s` Full Gate (`5.4×` Faster), `4×–16×` Compiler Capacities, Scope-Boundary & `else-if` Soundness Fixes & Wave 99 Gate #97 (`cc6a5004`)
+
+- **`216×` Frontend Speedup & `5.4×` Faster Full `15/15` Gate (`existential_synth.al`, `al_derive.al`, `t_w100_existential_and_doctest_perf` `3/3`):**
+  - Hoisted `ExistentialSynth.collectUniverseAnyInfo` once per compile, fast-path skipped files without `any P` or referenced local protocols (`0` `srcPool` bloat), fixed quote-escape scanning, and scoped `modeCode 108` (`--doc`) `DocTestExtract` strictly to the target file:
+    - `al check --auto std/ui/dsl/app.al` (77 files): `9,518 ms -> 44.08 ms` (**`216×` faster!**)
+    - `al test --auto --doc std/ui/dsl/app.al`: `38,212 ms -> 3,182 ms` (**`12×` faster**; parse+sema `814×` faster!)
+    - Full `15/15` `scripts/gate.sh`: `1,513s (25m) -> 280s (4m40s)` (**`5.4×` faster!** `devtools` `661s -> 155s`, `tests` `329s -> 158s`, `examples` `96s -> 16s`).
+  - Raised `ExistentialSynth` capacities `4×` (`16 -> 64` protocols/conformers/struct fields, `256 KiB -> 4 MiB` universe).
+- **`4×–16×` Higher Compiler Capacities & 2 Soundness Fixes (`t_w100_high_capacity_generics_protos` `4/4`, `t_w100_driver_high_capacity` `2/2`, `t_w100_diagnostics_and_synth_caps` `2/2`):**
+  - Raised heap-backed `LlvmBinEmit.packOpaqueSpecs` to `1,024` `some P` specializations (`c0: 256`, `c1: 64`, `g0: 32`, generic fun/struct conformers `128`, protocol defaults `64`); fixed `LlvmProto.hasUnboundedForCond` non-block `else-if` traversal and `resolveOpaqueArgStructTok`/`resolveGenericStructArgTok` function/test scope boundaries (`isScopeBoundary`).
+  - Raised `DriverLinkArgs`/`DriverLinkManifest` to `64` `-l`/`-L`/`-framework` entries (`16 KiB` pool, `256B`/`1024B` names/dirs, `64 KiB` `al.toml`, `12` ancestor walk), `4×` `al_cli.al` pool ceilings (`128M`/`512M`/`256M`), and `8×` TOML scan limits.
+  - Raised `SymbolsTarget`/`ExprSugarSynth` caps `4×–8×` (`sBuf 64 KiB`, `vLo`/`vHi 64`, `16` captures, `512` worklists) and conformed `AnalyzerSummary`, `LeakFinding`, `DeadwoodFinding`, and `CloneFinding` (`std/diagnostics/`) to `TextOutputStreamable`.
+- **Permanent Wave 99 Gate #97 (`97/97`) & `v0.99.0` Docs/CHANGELOG Sync:** Added `run_test_97` (repo-wide zero `Bytes.equals(` across `std/`+`examples/`+`Benchmarks/`, multi-`some P` `9/9`, `al doc --sync-check`) and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.99.0] — Wave 99: Multi-`some P` Capacity Upgrade, Pre-1.0 `README.md`/Book Refresh, Repo-Wide Zero `Bytes.equals(`, `TextOutputStream` IO/Net/UI & Wave 98 Gate #96 (`5a53bbae`)
 
 - **Compiler Fix — Multi-`some P` Monomorphization Capacity Upgrade (`llvm_proto.al`, `llvm_bin.al`):**

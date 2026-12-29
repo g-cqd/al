@@ -29,7 +29,7 @@ pub struct ActorProtoCheck {
 
     private static fun lookupLocal(_ keys: Span<u64>, _ kinds: Span<u32>, _ prefs: Span<u64>, cnt: usize, h: u64, outPref: inout Span<u64>) -> u32 {
         var i: usize = cnt
-        while i > 0 limit 64 {
+        while i > 0 limit 512 {
             i -%= 1
             if keys[i] == h {
                 outPref[0] = prefs[i]
@@ -141,7 +141,7 @@ pub struct ActorProtoCheck {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
         _ keys: Span<u64>, _ kinds: Span<u32>, _ prefs: Span<u64>, _ sc: Span<u32>, initNode: u32, outPref: inout Span<u64>
     ) -> u32 {
-        if initNode == 0 || sc[2] > 8 {
+        if initNode == 0 || sc[2] > 32 {
             return 0
         }
         let ik: u32 = AstArena.nodeKind(ast, initNode)
@@ -297,7 +297,7 @@ pub struct ActorProtoCheck {
     private static fun enumHeaderHasUnitSynthProto(_ src: Span<u8>, _ tokens: Span<u64>, nameTok: u32) -> bool {
         var i = (nameTok as usize) +% 1
         var sawColon = false
-        while i < tokens.count limit 32 {
+        while i < tokens.count limit 256 {
             let k: u8 = tokenKind(tokens[i])
             if k == 33 || k == 0 {
                 return false
@@ -376,9 +376,9 @@ pub struct ActorProtoCheck {
         if k != AstKind.funDeclaration { return false }
         if (AstArena.nodeAux(ast, enclosingNode) & 2) != 0 { return true }
         let ft = AstArena.nodeToken(ast, enclosingNode) as usize
-        let lo: usize = ft > 4 ? (ft -% 4) : 0
+        let lo: usize = ft > 16 ? (ft -% 16) : 0
         var i: usize = ft
-        while i > lo limit 4 {
+        while i > lo limit 16 {
             i -%= 1
             if i < tokens.count && AstArena.tokenMatches(src, tokens[i], b"async") { return true }
         }
@@ -389,9 +389,9 @@ pub struct ActorProtoCheck {
     spec { effects no_alloc, no_recursion } {
         if structNode == 0 || AstArena.nodeKind(ast, structNode) != AstKind.structDeclaration { return false }
         let nt = AstArena.nodeToken(ast, structNode) as usize
-        let lo: usize = nt > 6 ? (nt -% 6) : 0
+        let lo: usize = nt > 24 ? (nt -% 24) : 0
         var i: usize = nt
-        while i > lo limit 6 {
+        while i > lo limit 24 {
             i -%= 1
             if i < tokens.count && (AstArena.tokenMatches(src, tokens[i], b"global") || AstArena.tokenMatches(src, tokens[i], b"globalActor")) { return true }
         }

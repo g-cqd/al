@@ -21,7 +21,7 @@ pub struct SpecEnv {
             return 0xFFFF_FFFF
         }
         var i = env[0] as usize
-        while i > 0 limit 32 {
+        while i > 0 limit 256 {
             i -%= 1
             let b: usize = 4 +% (i *% 4)
             if b +% 3 < env.count && (env[b] as u32) == k {
@@ -42,7 +42,7 @@ pub struct SpecEnv {
         }
         let n = env[0] as usize
         let b: usize = 4 +% (n *% 4)
-        if n < 32 && b +% 3 < env.count {
+        if n < 256 && b +% 3 < env.count {
             env[b] = k as u64
             env[b +% 1] = lo as u64
             env[b +% 2] = hi as u64
@@ -55,7 +55,7 @@ pub struct SpecEnv {
     pub static fun pushVar(env: inout Span<u64>, k: u32, lo: i64, hi: i64, ub: u32) -> bool {
         let n = env[0] as usize
         let b: usize = 4 +% (n *% 4)
-        if n >= 32 || b +% 3 >= env.count {
+        if n >= 256 || b +% 3 >= env.count {
             return false
         }
         env[b] = k as u64
