@@ -8,7 +8,11 @@
 /// ```
 proven mod al.std.graphics.render.window_style
 
+use al.std.core.protocols
 use al.std.math.float_math
+use al.std.text.string
+use al.std.text.string_fmt
+use al.std.text.text_stream
 
 /// System material thickness constants matching Sunset `Configuration.MaterialThickness`
 /// and macOS `NSVisualEffectView.Material` raw values.
@@ -44,7 +48,7 @@ pub struct WindowMaterialKind: Sendable {
 }
 
 /// Complete declarative macOS window backdrop style (Sunset `WindowLook` parity).
-pub struct WindowStyle: Sendable {
+pub struct WindowStyle: TextOutputStreamable, Sendable {
     /// Backdrop mode discriminator (see `WindowMaterialKind`).
     pub let kind: u32
     /// System vibrancy thickness preset (see `MaterialThickness`).
@@ -109,6 +113,41 @@ pub struct WindowStyle: Sendable {
     /// Returns `true` when nothing behind the window can show through.
     pub var isOpaque: bool {
         self.kind == WindowMaterialKind.opaque || (self.kind == WindowMaterialKind.translucentColor && (self.tintRGBA & 255) == 255)
+    }
+
+    /// Human-readable backdrop kind name (`opaque`, `translucentColor`, `systemMaterial`, `liquidGlass`).
+    pub fun kindName() -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        switch self.kind {
+            case 0 { b"opaque" }
+            case 1 { b"translucentColor" }
+            case 2 { b"systemMaterial" }
+            default { b"liquidGlass" }
+        }
+    }
+
+    private static fun writeFixed1(to out: inout some TextOutputStream, _ val: f32) -> bool {
+        var buf = Span<u8>(stack: 32)
+        let n: usize = StringFmt.formatFixed(FloatMath.sanitize(val, fallback: 0.0) as f64, decimals: 1, &buf)
+        TextStreamFmt.writeText(to: &out, buf[0..n])
+    }
+
+    /// `TextOutputStreamable`: streams `"WindowStyle(kind=<k>, clear=<true|false>, tint=0x<hex>, blur=<b>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"WindowStyle(kind=")
+            && TextStreamFmt.writeText(to: &out, self.kindName())
+            && TextStreamFmt.writeText(to: &out, self.clearGlass ? b", clear=true, tint=0x" : b", clear=false, tint=0x")
+            && TextStreamFmt.writeHex(to: &out, self.tintRGBA as u64)
+            && TextStreamFmt.writeText(to: &out, b", blur=")
+            && WindowStyle.writeFixed1(to: &out, self.blurRadius)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this window backdrop style into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 80)
+        _ = self.write(to: &s)
+        s
     }
 }
 

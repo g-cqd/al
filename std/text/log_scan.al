@@ -9,14 +9,38 @@
 /// ```
 proven mod al.std.text.log_scan
 
-/// Triage counts emitted by `LogScan.triageLines`.
-pub struct LogTriageCounts: Sendable {
+use al.std.core.ops
+use al.std.text.string
+use al.std.text.substring
+use al.std.text.text_stream
+
+/// Triage counts emitted by `LogScan.triageLines` (`Equatable`, `TextOutputStreamable`, `Sendable`).
+pub struct LogTriageCounts: Equatable, TextOutputStreamable, Sendable {
     /// Total newline-delimited lines scanned.
     pub let totalLines: usize
     /// Number of lines containing an `ERROR` tag.
     pub let errorLines: usize
     /// Number of lines containing a `WARN` tag.
     pub let warnLines: usize
+
+    /// `TextOutputStreamable`: writes `"LogTriageCounts(total=<t>, errors=<e>, warnings=<w>)"` (`no_alloc`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &stream, b"LogTriageCounts(total=")
+            && TextStreamFmt.writeU64(to: &stream, self.totalLines as u64)
+            && TextStreamFmt.writeText(to: &stream, b", errors=")
+            && TextStreamFmt.writeU64(to: &stream, self.errorLines as u64)
+            && TextStreamFmt.writeText(to: &stream, b", warnings=")
+            && TextStreamFmt.writeU64(to: &stream, self.warnLines as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats triage counts into an owned `String` (`0` leaks).
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Dual-verified SIMD16 + scalar-spec byte and log triage scanner (`proven`).
@@ -125,6 +149,24 @@ pub struct LogScan: Sendable {
             pos = end < length ? (end +% 1) : length
         }
         LogTriageCounts(totalLines: lines, errorLines: errs, warnLines: warns)
+    }
+
+    /// 1-argument convenience triaging all bytes of `src` (`no_alloc`).
+    pub static fun triageSlice(_ src: Span<u8>) -> LogTriageCounts
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000 } {
+        LogScan.triageLines(src, length: src.count)
+    }
+
+    /// Zero-copy line iterator advancing `pos` past `\n` and returning the line as a `Substring` (strips trailing `\r`), or `nil` at EOF.
+    pub static fun nextLineSlice(_ src: Span<u8>, from pos: inout usize) -> Substring?
+    spec { effects no_alloc, no_recursion } {
+        if pos >= src.count { return nil }
+        let start: usize = pos
+        var end: usize = start
+        while end < src.count && src[end] != '\n' limit src.count -% start +% 1 { end +%= 1 }
+        pos = end < src.count ? (end +% 1) : src.count
+        let trimEnd: usize = (end > start && src[end -% 1] == '\r') ? (end -% 1) : end
+        Substring.fromRange(src, from: start, to: trimEnd)
     }
 }
 

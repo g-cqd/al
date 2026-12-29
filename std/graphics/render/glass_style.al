@@ -7,10 +7,14 @@
 /// ```
 proven mod al.std.graphics.render.glass_style
 
+use al.std.core.protocols
 use al.std.math.float_math
+use al.std.text.string
+use al.std.text.string_fmt
+use al.std.text.text_stream
 
 /// Backdrop blur & color-filter recipe with adaptive capture scaling.
-pub struct BlurRecipe: Sendable {
+pub struct BlurRecipe: TextOutputStreamable, Sendable {
     /// Gaussian blur radius in logical points (`0..100`).
     pub let radius: f32
     /// Backdrop color saturation multiplier (`1.0` = neutral).
@@ -39,11 +43,36 @@ pub struct BlurRecipe: Sendable {
             captureScale: BlurRecipe.adaptiveCaptureScale(radius: r)
         )
     }
+
+    /// Streams a sanitized `f32` with 2 decimal places into `out` (`0` allocs).
+    pub static fun writeFixed2(to out: inout some TextOutputStream, _ val: f32) -> bool {
+        var buf = Span<u8>(stack: 32)
+        let n: usize = StringFmt.formatFixed(FloatMath.sanitize(val, fallback: 0.0) as f64, decimals: 2, &buf)
+        TextStreamFmt.writeText(to: &out, buf[0..n])
+    }
+
+    /// `TextOutputStreamable`: streams `"BlurRecipe(radius=<r>, sat=<s>, scale=<c>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"BlurRecipe(radius=")
+            && BlurRecipe.writeFixed2(to: &out, self.radius)
+            && TextStreamFmt.writeText(to: &out, b", sat=")
+            && BlurRecipe.writeFixed2(to: &out, self.saturation)
+            && TextStreamFmt.writeText(to: &out, b", scale=")
+            && BlurRecipe.writeFixed2(to: &out, self.captureScale)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this blur recipe into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Optical Clear Glass model: circular-arc rim refraction pull, directional specular rim light,
 /// neutral veil with luma falloff, and outer anti-aliased ring.
-pub struct ClearGlassStyle: Sendable {
+pub struct ClearGlassStyle: TextOutputStreamable, Sendable {
     /// Interior backdrop blur radius in logical points.
     pub let blurRadius: f32
     /// Maximum inward circular-arc refraction pull at the glass rim.
@@ -127,6 +156,26 @@ pub struct ClearGlassStyle: Sendable {
         let edgePart: f32 = self.rimEdgeStrength * ClearGlassStyle.expDecay(depth / FloatMath.max(self.rimEdgeFalloff, 0.01)) * edgeDir
         let tailPart: f32 = self.rimTailStrength * ClearGlassStyle.expDecay(depth / FloatMath.max(self.rimTailFalloff, 0.01)) * tailDir
         (edgePart + tailPart) * (1.0 + self.rimBackdropGain * FloatMath.clamp(backdropLuma, lower: 0.0, upper: 1.0))
+    }
+
+    /// `TextOutputStreamable`: streams `"ClearGlassStyle(blur=<b>, rimDepth=<d>, rimHeight=<h>, lift=<l>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"ClearGlassStyle(blur=")
+            && BlurRecipe.writeFixed2(to: &out, self.blurRadius)
+            && TextStreamFmt.writeText(to: &out, b", rimDepth=")
+            && BlurRecipe.writeFixed2(to: &out, self.rimDepth)
+            && TextStreamFmt.writeText(to: &out, b", rimHeight=")
+            && BlurRecipe.writeFixed2(to: &out, self.rimHeight)
+            && TextStreamFmt.writeText(to: &out, b", lift=")
+            && BlurRecipe.writeFixed2(to: &out, self.lift)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this glass optical style into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 80)
+        _ = self.write(to: &s)
+        s
     }
 }
 

@@ -3,10 +3,14 @@
 /// W3C CSS Color 4 binary-search sRGB chroma gamut mapping (zero allocations, 100% pure `safe`).
 proven mod al.std.graphics.render.oklab
 
+use al.std.core.protocols
 use al.std.math.float_math
+use al.std.text.string
+use al.std.text.string_fmt
+use al.std.text.text_stream
 
 /// Floating-point sRGB color (`[0.0, 1.0]` per channel) with optional opacity (`alpha`).
-pub struct ColorRGB: Sendable {
+pub struct ColorRGB: TextOutputStreamable, Sendable {
     /// Red channel in `[0.0, 1.0]`.
     pub let r: f32
     /// Green channel in `[0.0, 1.0]`.
@@ -75,10 +79,37 @@ pub struct ColorRGB: Sendable {
         let lb: f32 = ColorRGB.sRGBToLinear(self.b) * t + ColorRGB.sRGBToLinear(backdrop.b) * u
         ColorRGB.rgb(ColorRGB.linearToSRGB(lr), ColorRGB.linearToSRGB(lg), ColorRGB.linearToSRGB(lb), a: 1.0)
     }
+
+    /// Streams a sanitized `f32` with 3 decimal places into `out` (`0` allocs).
+    pub static fun writeFixed3(to out: inout some TextOutputStream, _ val: f32) -> bool {
+        var buf = Span<u8>(stack: 32)
+        let n: usize = StringFmt.formatFixed(FloatMath.sanitize(val, fallback: 0.0) as f64, decimals: 3, &buf)
+        TextStreamFmt.writeText(to: &out, buf[0..n])
+    }
+
+    /// `TextOutputStreamable`: streams `"ColorRGB(r=<r>, g=<g>, b=<b>, a=<a>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"ColorRGB(r=")
+            && ColorRGB.writeFixed3(to: &out, self.r)
+            && TextStreamFmt.writeText(to: &out, b", g=")
+            && ColorRGB.writeFixed3(to: &out, self.g)
+            && TextStreamFmt.writeText(to: &out, b", b=")
+            && ColorRGB.writeFixed3(to: &out, self.b)
+            && TextStreamFmt.writeText(to: &out, b", a=")
+            && ColorRGB.writeFixed3(to: &out, self.a)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this sRGB color into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Björn Ottosson's OKLab perceptual color space (2020) — exact forward and inverse matrices.
-pub struct OKLab: Sendable {
+pub struct OKLab: TextOutputStreamable, Sendable {
     /// Perceptual lightness `L` in `[0.0, 1.0]`.
     pub let l: f32
     /// Green-red opponent axis `a`.
@@ -150,10 +181,28 @@ pub struct OKLab: Sendable {
         let deg: f32 = FloatMath.atan2(self.b, self.a) * (180.0 / FloatMath.pi())
         OKLCH(l: self.l, c: ch, h: deg)
     }
+
+    /// `TextOutputStreamable`: streams `"OKLab(L=<l>, a=<a>, b=<b>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"OKLab(L=")
+            && ColorRGB.writeFixed3(to: &out, self.l)
+            && TextStreamFmt.writeText(to: &out, b", a=")
+            && ColorRGB.writeFixed3(to: &out, self.a)
+            && TextStreamFmt.writeText(to: &out, b", b=")
+            && ColorRGB.writeFixed3(to: &out, self.b)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this OKLab coordinate into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 40)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Polar form of Björn Ottosson's OKLab: perceptual lightness, chroma, and hue angle in degrees `[0, 360)`.
-pub struct OKLCH: Sendable {
+pub struct OKLCH: TextOutputStreamable, Sendable {
     /// Perceptual lightness `L` in `[0.0, 1.0]`.
     pub let l: f32
     /// Chroma `C >= 0.0`.
@@ -206,6 +255,24 @@ pub struct OKLCH: Sendable {
             }
         }
         OKLCH(l: self.l, c: lo, h: self.h).toOKLab().toRGB(alpha: alpha)
+    }
+
+    /// `TextOutputStreamable`: streams `"OKLCH(L=<l>, C=<c>, H=<h>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"OKLCH(L=")
+            && ColorRGB.writeFixed3(to: &out, self.l)
+            && TextStreamFmt.writeText(to: &out, b", C=")
+            && ColorRGB.writeFixed3(to: &out, self.c)
+            && TextStreamFmt.writeText(to: &out, b", H=")
+            && ColorRGB.writeFixed3(to: &out, self.h)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this OKLCH coordinate into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 40)
+        _ = self.write(to: &s)
+        s
     }
 }
 

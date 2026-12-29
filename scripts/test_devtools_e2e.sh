@@ -3055,6 +3055,52 @@ else
 fi
 }
 
+run_test_90() {
+    local TMP="$BASE_TMP/t_90"
+    local RES_FILE="$BASE_TMP/res_90.txt"
+    mkdir -p "$TMP/my-demo"
+# 90. Wave 92 Permanent Gate (`t1110`): Modernized `al init` scaffolding (`al_init_scaffold` 1/1,
+#     `t_w92_init_scaffold` 2/2, live Day-1 gauntlet on hyphenated `al init my-demo`: format/lint/verify/
+#     test/run/doctor --json), BSOTA-56 Lisp/Dictionary/Net (3/3), ML configs/samplers (3/3), Formal
+#     verification types (3/3), and per-file `al doc --verify` on all 10 Wave 92 stdlib modules!
+local o_is="" o_ts="" o_in="" o_fm="" o_ln="" o_vf="" o_tt="" o_rn="" o_dj="" o_ld="" o_ml="" o_fr="" o_dv="" f_doc="" docs_ok=1
+if o_is="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/driver/al_init_scaffold.al 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_is" \
+    && o_ts="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w92_init_scaffold.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_ts" \
+    && o_in="$(cd "$TMP/my-demo" && "$AL_BIN" init my-demo 2>&1)" \
+    && o_fm="$(cd "$TMP/my-demo" && "$AL_BIN" format --check src/ 2>&1)" \
+    && o_ln="$(cd "$TMP/my-demo" && "$AL_BIN" lint src/ 2>&1)" \
+    && o_vf="$(cd "$TMP/my-demo" && "$AL_BIN" verify --auto src/main.al 2>&1)" \
+    && grep -q '0 errors' <<< "$o_vf" \
+    && o_tt="$(cd "$TMP/my-demo" && "$AL_BIN" test --auto src/main.al 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_tt" \
+    && o_rn="$(cd "$TMP/my-demo" && "$AL_BIN" run --auto src/main.al 2>&1)" \
+    && grep -qF 'Hello from my-demo!' <<< "$o_rn" \
+    && o_dj="$(cd "$TMP/my-demo" && "$AL_BIN" doctor --json 2>&1)" \
+    && python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"] is True and d["link_ok"] is True' <<< "$o_dj" \
+    && o_ld="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_lisp_dict_net_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_ld" \
+    && o_ml="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_ml_config_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_ml" \
+    && o_fr="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_bsota56_formal_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_fr"; then
+    for f_doc in std/lisp/printer.al std/collections/dictionary.al std/net/tcp.al std/net/udp.al std/ml/hf_config.al std/ml/gguf_loader.al std/ml/sampling_spec.al std/formal/verdict.al std/formal/witness.al std/formal/contracts.al; do
+        if ! o_dv="$(cd "$ROOT" && "$AL_BIN" doc --verify "$f_doc" 2>&1)" || ! grep -q '1 passed, 0 failed' <<< "$o_dv"; then
+            docs_ok=0
+            break
+        fi
+    done
+    if [[ "$docs_ok" -eq 1 ]]; then
+        ok "90. Wave 92 gate (al init my-demo Day-1 gauntlet + 3/3, Lisp/Dict/Net 3/3, ML 3/3, Formal 3/3, 10/10 doc --verify) passes"
+    else
+        fail "90. Wave 92 gate failed on doc --verify $f_doc: $o_dv"
+    fi
+else
+    fail "90. Wave 92 gate failed: is=$o_is ts=$o_ts in=$o_in fm=$o_fm ln=$o_ln vf=$o_vf tt=$o_tt rn=$o_rn dj=$o_dj ld=$o_ld ml=$o_ml fr=$o_fr"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -3139,7 +3185,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3183,7 +3229,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 89); do
+for tid in $(seq 1 90); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3201,4 +3247,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 89 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 90 ]]

@@ -9,14 +9,90 @@
 /// ```
 proven mod al.std.net.quic.quic
 
-/// Result of decoding an RFC 9000 §16 QUIC variable-length integer (`0 .. 2^62 - 1`).
-pub struct QUICVariableIntegerResult: Sendable {
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Result of decoding an RFC 9000 §16 QUIC variable-length integer (`0 .. 2^62 - 1`, `TextOutputStreamable`, `Sendable`).
+pub struct QUICVariableIntegerResult: TextOutputStreamable, Sendable {
     /// `true` when the RFC 9000 §16 variable-length integer decoded without truncation.
     pub let ok: bool
     /// Decoded 62-bit unsigned integer value.
     pub let value: u64
     /// Number of wire bytes consumed (`1`, `2`, `4`, or `8`).
     pub let consumed: usize
+
+    /// `TextOutputStreamable`: formats `"QUICVarInt(value=..., bytes=...)"` or `"QUICVarInt(invalid)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if !self.ok { return out.write(text: b"QUICVarInt(invalid)") }
+        var vb = Span<u8>(stack: 24)
+        var cb = Span<u8>(stack: 16)
+        let vn: usize = TextFormatBuf.formatU64(self.value, into: &vb)
+        let cn: usize = TextFormatBuf.formatU64(self.consumed as u64, into: &cb)
+        out.write(text: b"QUICVarInt(value=") && out.write(text: vb[0..vn])
+            && out.write(text: b", bytes=") && out.write(text: cb[0..cn]) && out.write(text: b")")
+    }
+
+    /// Formats this decoded varint summary into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s
+    }
+}
+
+/// Public RFC 9000/9001 QUIC transport & anti-amplification state summary (`TextOutputStreamable`, `0`-alloc, zero secrets).
+pub struct QUICConnectionSummary: Equatable, TextOutputStreamable, Sendable {
+    /// `true` once the peer's address has been validated (lifting the RFC 9000 §8.1 3× cap).
+    pub let addressValidated: bool
+    /// Total bytes received from the peer.
+    pub let bytesReceived: u64
+    /// Total bytes sent to the peer.
+    pub let bytesSent: u64
+    /// Total packets encrypted under the active Key Phase.
+    pub let packetsEncrypted: u64
+    /// `true` for AES-GCM, `false` for ChaCha20-Poly1305.
+    pub let isAESGCM: bool
+
+    private static fun appendLit(_ lit: Span<u8>, dst: inout Span<u8>, at pos: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var p: usize = pos
+        for i in 0..lit.count {
+            if p >= dst.count { return dst.count +% 1 }
+            dst[p] = lit[i]
+            p +%= 1
+        }
+        p
+    }
+
+    private static fun appendLabeledU64(_ label: Span<u8>, _ val: u64, dst: inout Span<u8>, at pos: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var p: usize = QUICConnectionSummary.appendLit(label, &dst, at: pos)
+        if p > dst.count { return dst.count +% 1 }
+        var nb = Span<u8>(stack: 24)
+        let n: usize = TextFormatBuf.formatU64(val, into: &nb)
+        QUICConnectionSummary.appendLit(nb[0..n], &dst, at: p)
+    }
+
+    /// `TextOutputStreamable`: formats public connection telemetry & key-update flag (`0` allocs, zero secrets).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var buf = Span<u8>(stack: 128)
+        let ku: bool = QUICWire.needsKeyUpdate(packetsEncrypted: self.packetsEncrypted, isAESGCM: self.isAESGCM)
+        var p: usize = QUICConnectionSummary.appendLit(self.addressValidated ? b"QUICConn(validated=true" : b"QUICConn(validated=false", &buf, at: 0)
+        p = QUICConnectionSummary.appendLabeledU64(b", rx=", self.bytesReceived, &buf, at: p)
+        p = QUICConnectionSummary.appendLabeledU64(b", tx=", self.bytesSent, &buf, at: p)
+        p = QUICConnectionSummary.appendLabeledU64(b", pkts=", self.packetsEncrypted, &buf, at: p)
+        p = QUICConnectionSummary.appendLit(ku ? b", keyUpdate=true)" : b", keyUpdate=false)", &buf, at: p)
+        p <= buf.count && out.write(text: buf[0..p])
+    }
+
+    /// Formats this public QUIC connection summary into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 96)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// RFC 9000 & RFC 9001 QUIC wire primitives (`proven`, `no_alloc`, `no_recursion`).

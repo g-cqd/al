@@ -1,8 +1,9 @@
-/// Project scaffolding templates & generators for `al init` and `al new` (`W92-D`).
+/// Project scaffolding templates & generators for `al init` and `al new` (`W92-D` + `W93-D`).
 ///
-/// Generates modern Wave-91 `proven mod` sources (`effects`, `requires`/`ensures`, `IO.println`,
-/// `test`), sanitizes hyphenated package names (`my-app` -> `my_app`) into valid `al` module
-/// identifiers, and emits a commented `[link]`/`[link.macos]`/`[link.linux]` section in `al.toml`.
+/// Supports `--bin` (`kind = 0`), `--lib` (`kind = 1`), and `--ui` (`kind = 2`, Apple-native
+/// `WindowGroup` `.appearance(.system)` + `UITheme.system(...)` + `UIStyleEnv` + `AppleButton`).
+/// Sanitizes hyphenated package names (`my-app` -> `my_app`) into valid `al` module identifiers,
+/// and emits commented `[bundle.macos]` (for `--ui`) and `[link]`/`[link.macos]`/`[link.linux]` sections in `al.toml`.
 mod compiler.driver.al_init_scaffold
 
 use compiler.driver.al_fs
@@ -55,29 +56,60 @@ pub struct DriverInitScaffold {
         cur
     }
 
-    /// Formats a modern `al.toml` manifest with commented `[link]`/`[link.macos]`/`[link.linux]` guidance.
-    pub static fun formatManifestToml(_ pkgName: Str, isLib: bool, out: inout Span<u8>) -> usize {
+    /// Formats a modern `al.toml` manifest for `kind` (`0 = bin`, `1 = lib`, `2 = ui app`).
+    pub static fun formatManifestTomlForKind(_ pkgName: Str, kind: u32, out: inout Span<u8>) -> usize {
         var tp = Span<usize>(stack: 1)
         tp[0] = 0
         DriverInitScaffold.putStr("[package]\nname = \"", &out, &tp)
         DriverInitScaffold.putStr(pkgName, &out, &tp)
         DriverInitScaffold.putStr("\"\nversion = \"0.1.0\"\nedition = \"2026\"\nentry = \"", &out, &tp)
-        DriverInitScaffold.putStr(isLib ? "src/lib.al" : "src/main.al", &out, &tp)
-        DriverInitScaffold.putStr("\"\n\n[format]\nindent_width = 4\nline_length = 120\n\n[lint]\nfile_length = 500\n\n# Optional declarative native linking (used by `al build`, `al test`, `al run`, & `al doctor`):\n# [link]\n# libs = [\"sqlite3\", \"z\"]\n# lib_dirs = [\"/opt/homebrew/lib\"]\n#\n# [link.macos]\n# frameworks = [\"CoreFoundation\", \"Security\"]\n#\n# [link.linux]\n# libs = [\"dl\"]\n", &out, &tp)
+        DriverInitScaffold.putStr(kind == 1 ? "src/lib.al" : "src/main.al", &out, &tp)
+        DriverInitScaffold.putStr("\"\n\n[format]\nindent_width = 4\nline_length = 120\n\n[lint]\nfile_length = 500\n", &out, &tp)
+        if kind == 2 {
+            var modBuf = Span<u8>(stack: 128)
+            let _mn: usize = DriverInitScaffold.sanitizeModuleIdent(pkgName, &modBuf)
+            DriverInitScaffold.putStr("\n# Optional macOS .app bundle configuration (`al bundle --app --sign -`):\n# [bundle.macos]\n# display_name = \"", &out, &tp)
+            DriverInitScaffold.putStr(pkgName, &out, &tp)
+            DriverInitScaffold.putStr("\"\n# bundle_id = \"dev.al.", &out, &tp)
+            DriverInitScaffold.putStr(modBuf.ptr, &out, &tp)
+            DriverInitScaffold.putStr("\"\n# version = \"0.1.0\"\n# min_macos = \"15.0\"\n", &out, &tp)
+        }
+        DriverInitScaffold.putStr("\n# Optional declarative native linking (used by `al build`, `al test`, `al run`, & `al doctor`):\n# [link]\n# libs = [\"sqlite3\", \"z\"]\n# lib_dirs = [\"/opt/homebrew/lib\"]\n#\n# [link.macos]\n# frameworks = [\"CoreFoundation\", \"Security\"]\n#\n# [link.linux]\n# libs = [\"dl\"]\n", &out, &tp)
         tp[0]
     }
 
-    /// Formats a modern `proven mod` starter file (`src/main.al` or `src/lib.al`) that passes lint/check/verify/test/run.
-    pub static fun formatTemplateSource(_ pkgName: Str, isLib: bool, out: inout Span<u8>) -> usize {
+    /// Formats a modern `al.toml` manifest with commented `[link]`/`[link.macos]`/`[link.linux]` guidance.
+    pub static fun formatManifestToml(_ pkgName: Str, isLib: bool, out: inout Span<u8>) -> usize {
+        DriverInitScaffold.formatManifestTomlForKind(pkgName, kind: isLib ? 1 : 0, &out)
+    }
+
+    private static fun appendUiTemplate(_ pkgName: Str, _ modIdent: Str, out: inout Span<u8>, sp: inout Span<usize>) {
+        DriverInitScaffold.putStr("/// ", &out, &sp)
+        DriverInitScaffold.putStr(pkgName, &out, &sp)
+        DriverInitScaffold.putStr(" — Apple-native declarative `al` UI starter (`BSOTA-57`).\nproven mod ", &out, &sp)
+        DriverInitScaffold.putStr(modIdent, &out, &sp)
+        DriverInitScaffold.putStr(".main\n\nuse al.std.ui.controls.components\nuse al.std.ui.core.theme\nuse al.std.ui.dsl.dsl\nuse al.std.ui.dsl.environment\nuse al.std.ui.dsl.scene_dsl\nuse al.std.ui.dsl.view\n\n/// Clamps the counter cleanly within `[0, 999]` (RUP-proven, zero heap allocation).\npub fun stepCounter(_ value: i64, delta: i64) -> i64\nspec {\n    effects no_alloc, no_recursion\n    requires value >= 0 && value <= 999 && delta >= -1 && delta <= 1\n    ensures result >= 0 && result <= 999\n} {\n    let next: i64 = value + delta\n    next < 0 ? 0 : (next > 999 ? 999 : next)\n}\n\npub fun main() -> i32\nspec { effects io.window, io.clock } {\n    var count: i64 = 0\n    let styleEnv: UIStyleEnv = UIStyleEnv.defaults().withControlSize(.regular)\n    let wg: WindowGroup = WindowGroup().defaultSize(width: 360.0, height: 240.0).appearance(.system).controlSize(.regular)\n    wg.run(title: \"", &out, &sp)
+        DriverInitScaffold.putStr(pkgName, &out, &sp)
+        DriverInitScaffold.putStr("\") {\n        let theme: UITheme = UITheme.system(materialKind: ThemeMaterialKind.material, highContrast: false)\n        VStack(spacing: 14.0) {\n            Text(\"", &out, &sp)
+        DriverInitScaffold.putStr(pkgName, &out, &sp)
+        DriverInitScaffold.putStr("\")\n                .font(size: TypographyScale.caption)\n                .tracking(0.6)\n                .alignment(.center)\n                .foregroundColor(theme.mutedText)\n            TextInt(count, size: 52.0)\n                .tracking(-1.0)\n                .alignment(.center)\n                .foregroundColor(theme.primaryText)\n                .flex(1.0)\n            HStack(spacing: 10.0) {\n                AppleButton(\"-\", style: .bordered, theme: theme, size: 20.0, styleEnv: styleEnv) { count = stepCounter(count, delta: -1) }.flex(1.0)\n                AppleButton(\"Reset\", style: .borderedProminent, role: .destructive, theme: theme, styleEnv: styleEnv) { count = 0 }.flex(1.0)\n                AppleButton(\"+\", style: .borderedProminent, theme: theme, size: 20.0, styleEnv: styleEnv) { count = stepCounter(count, delta: 1) }.flex(1.0)\n            }\n        }\n            .padding(20.0)\n            .gradientBackground(top: theme.canvasTop, bottom: theme.canvasBottom)\n    }\n}\n\ntest \"stepCounter stays within [0, 999] and WindowGroup defaults to .system\" {\n    let wg: WindowGroup = WindowGroup().defaultSize(width: 360.0, height: 240.0).appearance(.system)\n    expect(stepCounter(0, delta: -1) == 0 && stepCounter(41, delta: 1) == 42 && stepCounter(999, delta: 1) == 999)\n    expect(wg.appearanceMode == ThemeMode.system && wg.width == 360.0 && wg.height == 240.0)\n}\n", &out, &sp)
+    }
+
+    /// Formats a modern `proven mod` starter file for `kind` (`0 = bin`, `1 = lib`, `2 = ui app`).
+    pub static fun formatTemplateSourceForKind(_ pkgName: Str, kind: u32, out: inout Span<u8>) -> usize {
         var modBuf = Span<u8>(stack: 128)
         let _mn: usize = DriverInitScaffold.sanitizeModuleIdent(pkgName, &modBuf)
         var sp = Span<usize>(stack: 1)
         sp[0] = 0
+        if kind == 2 {
+            DriverInitScaffold.appendUiTemplate(pkgName, modBuf.ptr, &out, &sp)
+            return sp[0]
+        }
         DriverInitScaffold.putStr("/// ", &out, &sp)
         DriverInitScaffold.putStr(pkgName, &out, &sp)
-        DriverInitScaffold.putStr(isLib ? " — verified `al` library module.\nproven mod " : " — verified `al` binary entry point.\nproven mod ", &out, &sp)
+        DriverInitScaffold.putStr(kind == 1 ? " — verified `al` library module.\nproven mod " : " — verified `al` binary entry point.\nproven mod ", &out, &sp)
         DriverInitScaffold.putStr(modBuf.ptr, &out, &sp)
-        if isLib {
+        if kind == 1 {
             DriverInitScaffold.putStr(".lib\n\n/// Adds two bounded integers (RUP-proven overflow-free, zero heap allocation).\npub fun add(_ a: i64, _ b: i64) -> i64\nspec {\n    effects no_alloc, no_recursion\n    requires a >= 0 && a <= 1_000_000 && b >= 0 && b <= 1_000_000\n    ensures result == a + b\n} {\n    a + b\n}\n\ntest \"add sums bounded inputs\" {\n    expect(add(0, 0) == 0 && add(2, 3) == 5)\n}\n", &out, &sp)
         } else {
             DriverInitScaffold.putStr(".main\n\nuse al.std.io.stdio\n\n/// Doubles a bounded integer (RUP-proven overflow-free, zero heap allocation).\npub fun twice(_ x: i64) -> i64\nspec {\n    effects no_alloc, no_recursion\n    requires x >= 0 && x <= 1_000_000\n    ensures result == x + x\n} {\n    x + x\n}\n\npub fun main() -> i32\nspec { effects io.stdio } {\n    IO.println(\"Hello from ", &out, &sp)
@@ -87,8 +119,13 @@ pub struct DriverInitScaffold {
         sp[0]
     }
 
-    /// Writes `al.toml` and `src/main.al` (or `src/lib.al`) into `dirPrefix` (empty = cwd).
-    pub static fun writeProjectFiles(_ dirPrefix: Str, _ pkgName: Str, isLib: bool, force: bool) -> bool {
+    /// Formats a modern `proven mod` starter file (`src/main.al` or `src/lib.al`) that passes lint/check/verify/test/run.
+    pub static fun formatTemplateSource(_ pkgName: Str, isLib: bool, out: inout Span<u8>) -> usize {
+        DriverInitScaffold.formatTemplateSourceForKind(pkgName, kind: isLib ? 1 : 0, &out)
+    }
+
+    /// Writes `al.toml` and `src/main.al` (or `src/lib.al`) for `kind` (`0 = bin`, `1 = lib`, `2 = ui app`).
+    pub static fun writeProjectFilesForKind(_ dirPrefix: Str, _ pkgName: Str, kind: u32, force: bool) -> bool {
         var pathBuf = Span<u8>(stack: 512)
         DriverInitScaffold.joinPath(dirPrefix, "al.toml", &pathBuf)
         if !force && DriverInitScaffold.fileExists(pathBuf.ptr) {
@@ -99,25 +136,30 @@ pub struct DriverInitScaffold {
         DriverInitScaffold.joinPath(dirPrefix, "src", &pathBuf)
         let _m1: i32 = mkdir(pathBuf.ptr, 493)
         var toml = Span<u8>(stack: 2048)
-        let tLen: usize = DriverInitScaffold.formatManifestToml(pkgName, isLib: isLib, &toml)
+        let tLen: usize = DriverInitScaffold.formatManifestTomlForKind(pkgName, kind: kind, &toml)
         DriverInitScaffold.joinPath(dirPrefix, "al.toml", &pathBuf)
         guard DriverFS.writeFile(pathBuf.ptr, toml, byteCount: tLen) else { return false }
-        DriverInitScaffold.joinPath(dirPrefix, isLib ? "src/lib.al" : "src/main.al", &pathBuf)
+        DriverInitScaffold.joinPath(dirPrefix, kind == 1 ? "src/lib.al" : "src/main.al", &pathBuf)
         if !force && DriverInitScaffold.fileExists(pathBuf.ptr) { return true }
-        var src = Span<u8>(stack: 2048)
-        let sLen: usize = DriverInitScaffold.formatTemplateSource(pkgName, isLib: isLib, &src)
+        var src = Span<u8>(stack: 3072)
+        let sLen: usize = DriverInitScaffold.formatTemplateSourceForKind(pkgName, kind: kind, &src)
         DriverFS.writeFile(pathBuf.ptr, src, byteCount: sLen)
+    }
+
+    /// Writes `al.toml` and `src/main.al` (or `src/lib.al`) into `dirPrefix` (empty = cwd).
+    pub static fun writeProjectFiles(_ dirPrefix: Str, _ pkgName: Str, isLib: bool, force: bool) -> bool {
+        DriverInitScaffold.writeProjectFilesForKind(dirPrefix, pkgName, kind: isLib ? 1 : 0, force: force)
     }
 }
 
-test "DriverInitScaffold formats al.toml with commented [link] and sanitizes hyphenated module names" {
+test "DriverInitScaffold formats bin/lib/ui al.toml & sources and sanitizes hyphenated module names" {
     var modBuf = Span<u8>(stack: 64)
-    let mn: usize = DriverInitScaffold.sanitizeModuleIdent("my-cool-app", &modBuf)
-    expect(mn == 11 && DriverFS.strEquals(modBuf.ptr, "my_cool_app"))
+    let mn: usize = DriverInitScaffold.sanitizeModuleIdent("my-glass-app", &modBuf)
+    expect(mn == 12 && DriverFS.strEquals(modBuf.ptr, "my_glass_app"))
     var toml = Span<u8>(stack: 2048)
-    let tn: usize = DriverInitScaffold.formatManifestToml("my-cool-app", isLib: false, &toml)
-    expect(tn > 200)
-    var src = Span<u8>(stack: 2048)
-    let sn: usize = DriverInitScaffold.formatTemplateSource("my-cool-app", isLib: false, &src)
-    expect(sn > 200)
+    let tn: usize = DriverInitScaffold.formatManifestTomlForKind("my-glass-app", kind: 2, &toml)
+    expect(tn > 300)
+    var src = Span<u8>(stack: 3072)
+    let sn: usize = DriverInitScaffold.formatTemplateSourceForKind("my-glass-app", kind: 2, &src)
+    expect(sn > 1000)
 }

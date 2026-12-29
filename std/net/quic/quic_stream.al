@@ -10,9 +10,11 @@
 proven mod al.std.net.quic.quic_stream
 
 use al.std.net.quic.quic
+use al.std.text.string
+use al.std.text.text_stream
 
-/// Decoded RFC 9000 §19.8 `STREAM` frame header & zero-copy slice offsets.
-pub struct QUICStreamFrameResult: Sendable {
+/// Decoded RFC 9000 §19.8 `STREAM` frame header & zero-copy slice offsets (`TextOutputStreamable`, `Sendable`).
+pub struct QUICStreamFrameResult: TextOutputStreamable, Sendable {
     /// `true` when the `STREAM` frame decoded cleanly.
     pub let ok: bool
     /// 62-bit QUIC stream identifier.
@@ -34,6 +36,55 @@ pub struct QUICStreamFrameResult: Sendable {
         ensures !result.ok && result.dataLength == 0 && result.consumed == 0
     } {
         QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0)
+    }
+
+    /// Zero-copy borrowed payload bytes within `buf` (empty slice if invalid or out of bounds).
+    pub fun payloadSpan(_ buf: Span<u8>) -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        (self.ok && self.dataStart <= buf.count && self.dataLength <= buf.count -% self.dataStart)
+            ? buf[self.dataStart..(self.dataStart +% self.dataLength)]
+            : b""
+    }
+
+    private static fun appendLit(_ lit: Span<u8>, dst: inout Span<u8>, at pos: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var p: usize = pos
+        for i in 0..lit.count {
+            if p >= dst.count { return dst.count +% 1 }
+            dst[p] = lit[i]
+            p +%= 1
+        }
+        p
+    }
+
+    private static fun appendLabeledU64(_ label: Span<u8>, _ val: u64, dst: inout Span<u8>, at pos: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var p: usize = QUICStreamFrameResult.appendLit(label, &dst, at: pos)
+        if p > dst.count { return dst.count +% 1 }
+        var nb = Span<u8>(stack: 24)
+        let n: usize = TextFormatBuf.formatU64(val, into: &nb)
+        QUICStreamFrameResult.appendLit(nb[0..n], &dst, at: p)
+    }
+
+    /// `TextOutputStreamable`: formats `"QUICStream(id=..., off=..., len=..., fin=..., wire=...)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if !self.ok { return out.write(text: b"QUICStream(invalid)") }
+        var buf = Span<u8>(stack: 128)
+        var p: usize = QUICStreamFrameResult.appendLabeledU64(b"QUICStream(id=", self.streamId, &buf, at: 0)
+        p = QUICStreamFrameResult.appendLabeledU64(b", off=", self.offset, &buf, at: p)
+        p = QUICStreamFrameResult.appendLabeledU64(b", len=", self.dataLength as u64, &buf, at: p)
+        p = QUICStreamFrameResult.appendLit(self.fin ? b", fin=true" : b", fin=false", &buf, at: p)
+        p = QUICStreamFrameResult.appendLabeledU64(b", wire=", self.consumed as u64, &buf, at: p)
+        p = QUICStreamFrameResult.appendLit(b")", &buf, at: p)
+        p <= buf.count && out.write(text: buf[0..p])
+    }
+
+    /// Formats this decoded QUIC `STREAM` frame summary into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 96)
+        _ = self.write(to: &s)
+        s
     }
 }
 

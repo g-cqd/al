@@ -8,9 +8,14 @@
 /// ```
 proven mod al.std.text.utf8_decoder
 
+use al.std.core.ops
+use al.std.text.string
+use al.std.text.text_stream
+use al.std.text.utf8
+
 /// Decoded Unicode scalar value plus byte advance (`1..4`).
 /// `Equatable` is compiler-synthesized directly from the protocol conformance.
-pub struct UTF8Scalar: Equatable, Sendable {
+pub struct UTF8Scalar: Equatable, TextOutputStreamable, Sendable {
     /// Decoded Unicode scalar value (`0xFFFD` on invalid UTF-8).
     pub let codePoint: u32
     /// Number of UTF-8 source bytes consumed (`0..4`; `0` only at EOF/null).
@@ -26,6 +31,36 @@ pub struct UTF8Scalar: Equatable, Sendable {
 
     /// `true` iff this scalar is an ASCII code point (`< 0x80`).
     pub var isAscii: bool { self.codePoint < 0x80 }
+
+    /// `TextOutputStreamable`: writes the UTF-8 bytes of `self.codePoint` into `stream` (`no_alloc`, emits 0 bytes on EOF `byteLength == 0`).
+    pub fun write(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if self.byteLength == 0 { return true }
+        UTF8.writeCodePoint(to: &stream, self.codePoint)
+    }
+
+    /// Streams canonical uppercase Unicode notation (`"U+0041"`, `"U+1F600"`) into `stream` (`no_alloc`).
+    pub fun writeCodePointTag(to stream: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let hex: Span<u8> = b"0123456789ABCDEF"
+        var buf = Span<u8>(stack: 8)
+        buf[0] = 'U'
+        buf[1] = '+'
+        let cp: u32 = self.codePoint
+        let digits: usize = cp > 0xFFFF ? (cp > 0xF_FFFF ? 6 : 5) : 4
+        for i in 0..digits {
+            let sh = ((digits -% 1 -% i) *% 4) as u32
+            buf[2 +% i] = hex[((cp >> sh) & 0xF) as usize]
+        }
+        TextStreamFmt.writeText(to: &stream, buf[0..(2 +% digits)])
+    }
+
+    /// Encodes this scalar as a 100% inline SSO `String` (`<= 4 B`, `capacity == 16`, `0` heap allocs!).
+    pub fun toString() -> String {
+        var s = String()
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Zero-allocation strict UTF-8 scalar decoder over raw memory or `Span<u8>`.

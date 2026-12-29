@@ -9,6 +9,8 @@ proven mod al.std.net.tls.tls13
 use al.std.core.endian
 use al.std.crypto.constant_time
 use al.std.crypto.hkdf
+use al.std.text.string
+use al.std.text.text_stream
 
 /// IC3/PDR-verified RFC 8446 TLS 1.3 Server Handshake FSM:
 /// mathematically impossible to reach `app_data_before_auth` or `double_hrr`!
@@ -55,6 +57,104 @@ pub linear struct VerifiedFinishedMac {
     pub let epoch: u32
     /// Consumes the linear `Finished` MAC witness and returns its verified handshake epoch.
     pub consuming fun consume() -> u32 spec { effects no_alloc, no_recursion } { self.epoch }
+}
+
+/// Public RFC 8446 TLS 1.3 handshake phase tag (`TextOutputStreamable`, `Equatable`, `Sendable`; zero secret data).
+pub enum TLS13State: u8, Equatable, TextOutputStreamable, Sendable {
+    case start = 0
+    case clientHello = 1
+    case helloRetryRequest = 2
+    case serverHello = 3
+    case serverFlight = 4
+    case connected = 5
+    case closed = 6
+
+    /// `TextOutputStreamable`: writes the canonical RFC 8446 phase name straight into `out` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .start { out.write(text: b"start") }
+            case .clientHello { out.write(text: b"clientHello") }
+            case .helloRetryRequest { out.write(text: b"helloRetryRequest") }
+            case .serverHello { out.write(text: b"serverHello") }
+            case .serverFlight { out.write(text: b"serverFlight") }
+            case .connected { out.write(text: b"connected") }
+            case .closed { out.write(text: b"closed") }
+        }
+    }
+
+    /// Formats this handshake state into an owned `String` (inline SSO for short states).
+    pub fun toString() -> String {
+        var s = String(capacity: 24)
+        _ = self.write(to: &s)
+        s
+    }
+}
+
+/// Public, non-secret RFC 8446 TLS 1.3 session diagnostics summary (`TextOutputStreamable`, `0`-alloc).
+/// Contains ONLY public protocol metadata (state, epoch, record sequence, cipher tag) — NEVER keys, IVs, or secrets.
+pub struct TLS13HandshakeSummary: Equatable, TextOutputStreamable, Sendable {
+    /// Current public handshake phase.
+    pub let state: TLS13State
+    /// Active key-schedule epoch (`0`=initial, `1`=handshake, `2+`=application/key-updated).
+    pub let epoch: u32
+    /// Number of protected records emitted in the current epoch.
+    pub let recordsSent: u64
+    /// `true` for AES-GCM, `false` for ChaCha20-Poly1305.
+    pub let isAESGCM: bool
+
+    private static fun stateBytes(_ st: TLS13State) -> Span<u8> spec { effects no_alloc, no_recursion } {
+        switch st {
+            case .start { b"start" }
+            case .clientHello { b"clientHello" }
+            case .helloRetryRequest { b"helloRetryRequest" }
+            case .serverHello { b"serverHello" }
+            case .serverFlight { b"serverFlight" }
+            case .connected { b"connected" }
+            case .closed { b"closed" }
+        }
+    }
+
+    private static fun appendLit(_ lit: Span<u8>, dst: inout Span<u8>, at pos: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var p: usize = pos
+        for i in 0..lit.count {
+            if p >= dst.count { return dst.count +% 1 }
+            dst[p] = lit[i]
+            p +%= 1
+        }
+        p
+    }
+
+    private static fun appendLabeledU64(_ label: Span<u8>, _ val: u64, dst: inout Span<u8>, at pos: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var p: usize = TLS13HandshakeSummary.appendLit(label, &dst, at: pos)
+        if p > dst.count { return dst.count +% 1 }
+        var nb = Span<u8>(stack: 24)
+        let n: usize = TextFormatBuf.formatU64(val, into: &nb)
+        TLS13HandshakeSummary.appendLit(nb[0..n], &dst, at: p)
+    }
+
+    /// `TextOutputStreamable`: formats public handshake state & key-update readiness (`0` allocs, zero secrets).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var buf = Span<u8>(stack: 128)
+        let ku: bool = TLS13Schedule.needsKeyUpdate(seq: self.recordsSent, isAESGCM: self.isAESGCM)
+        var p: usize = TLS13HandshakeSummary.appendLit(b"TLS13(state=", &buf, at: 0)
+        p = TLS13HandshakeSummary.appendLit(TLS13HandshakeSummary.stateBytes(self.state), &buf, at: p)
+        p = TLS13HandshakeSummary.appendLabeledU64(b", epoch=", self.epoch as u64, &buf, at: p)
+        p = TLS13HandshakeSummary.appendLabeledU64(b", seq=", self.recordsSent, &buf, at: p)
+        p = TLS13HandshakeSummary.appendLit(self.isAESGCM ? b", cipher=AES-GCM, keyUpdate=" : b", cipher=ChaCha20, keyUpdate=", &buf, at: p)
+        p = TLS13HandshakeSummary.appendLit(ku ? b"true)" : b"false)", &buf, at: p)
+        p <= buf.count && out.write(text: buf[0..p])
+    }
+
+    /// Formats this public TLS 1.3 handshake summary into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 96)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// RFC 8446 §7.1 TLS 1.3 key-schedule & record sequence limit proofs (`proven`, `no_alloc`, `no_recursion`).

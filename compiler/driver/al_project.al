@@ -314,6 +314,8 @@ pub struct DriverProject {
                 flags = flags | 1
             } else if DriverFS.strEquals(a, "--force") {
                 flags = flags | 2
+            } else if DriverFS.strEquals(a, "--ui") {
+                flags = flags | 8
             } else if !DriverFS.strEquals(a, "--bin") && ap[0] != '-' {
                 let _c: usize = DriverFS.copyStr(a, &nameOut, at: 0)
                 flags = flags | 4
@@ -324,29 +326,29 @@ pub struct DriverProject {
 
     private static fun runNewOrInit(t0: u64, isNew: bool, argc: i32, _ argv: Str) -> i32 {
         if DriverProject.hasHelpFlag(argc: argc, argv) {
-            DriverFS.printStr(isNew ? "usage: al new <name> [--lib|--bin] [--force]\n" : "usage: al init [name] [--lib|--bin] [--force]\n")
+            DriverFS.printStr(isNew ? "usage: al new <name> [--lib|--bin|--ui] [--force]\n" : "usage: al init [name] [--lib|--bin|--ui] [--force]\n")
             return 0
         }
         var nameBuf = Span<u8>(stack: 128)
         let _d: usize = DriverFS.copyStr("al_app", &nameBuf, at: 0)
         let flags: u32 = DriverProject.parseNewInitFlags(argc: argc, argv, &nameBuf)
-        let isLib: bool = (flags & 1) != 0
+        let kind: u32 = (flags & 8) != 0 ? 2 : ((flags & 1) != 0 ? 1 : 0)
         let force: bool = (flags & 2) != 0
         let hasName: bool = (flags & 4) != 0
         if isNew && !hasName {
-            DriverFS.printStr("usage: al new <name> [--lib|--bin]\n")
+            DriverFS.printStr("usage: al new <name> [--lib|--bin|--ui]\n")
             return 2
         }
         guard DriverProject.isValidPkgName(nameBuf.ptr) else {
             DriverFS.printStr("al: invalid package name (expected [A-Za-z_][A-Za-z0-9_-]*)\n")
             return 2
         }
-        guard DriverInitScaffold.writeProjectFiles(isNew ? nameBuf.ptr : "", nameBuf.ptr, isLib: isLib, force: force) else {
+        guard DriverInitScaffold.writeProjectFilesForKind(isNew ? nameBuf.ptr : "", nameBuf.ptr, kind: kind, force: force) else {
             return 1
         }
         DriverFS.printStr(isNew ? "al new: created " : "al init: initialized ")
         DriverFS.printStr(nameBuf.ptr)
-        DriverFS.printStr(isLib ? " (library) (" : " (binary) (")
+        DriverFS.printStr(kind == 2 ? " (ui app) (" : (kind == 1 ? " (library) (" : " (binary) ("))
         DriverFS.printMs(DriverFS.nowNs() -% t0)
         DriverFS.printStr(")\n")
         0

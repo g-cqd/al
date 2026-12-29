@@ -9,6 +9,10 @@
 /// ```
 proven mod al.std.text.interner
 
+use al.std.text.string
+use al.std.text.substring
+use al.std.text.text_stream
+
 /// Metadata for one interned string stored inside a caller-owned byte arena (`u64`-packed or struct).
 pub struct InternedSpan: Sendable {
     /// Byte offset inside the interner's byte pool.
@@ -154,6 +158,36 @@ pub struct StringInterner: Sendable {
             slot = (slot +% 1) % cap
         }
         StringInterner.invalidId
+    }
+
+    /// Zero-copy `Substring` resolution of interned `id` inside `(pool, entries)` (`.empty` on invalid ID).
+    pub static fun slice(_ pool: Span<u8>, _ entries: Span<InternedSpan>, _ id: u32) -> Substring
+    spec { effects no_alloc, no_recursion } {
+        let idx = id as usize
+        if id == StringInterner.invalidId || idx >= entries.count { return Substring.empty }
+        let e: InternedSpan = entries[idx]
+        let off = e.offset as usize
+        let len = e.length as usize
+        if off > pool.count || len > pool.count -% off { return Substring.empty }
+        Substring.fromRange(pool, from: off, to: off +% len)
+    }
+
+    /// Streams `"StringInterner(count=<n>, bytes=<b>)"` into any `inout some TextOutputStream` (`no_alloc`).
+    pub static fun writeSummary(to stream: inout some TextOutputStream, _ meta: Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires meta.count >= 2 } {
+        TextStreamFmt.writeText(to: &stream, b"StringInterner(count=")
+            && TextStreamFmt.writeU64(to: &stream, meta[1] as u64)
+            && TextStreamFmt.writeText(to: &stream, b", bytes=")
+            && TextStreamFmt.writeU64(to: &stream, meta[0] as u64)
+            && TextStreamFmt.writeByte(to: &stream, ')')
+    }
+
+    /// Formats `"StringInterner(count=<n>, bytes=<b>)"` into an owned `String` (`0` leaks).
+    pub static fun summaryString(_ meta: Span<usize>) -> String
+    spec { requires meta.count >= 2 } {
+        var s = String(capacity: 44)
+        _ = StringInterner.writeSummary(to: &s, meta)
+        s
     }
 }
 

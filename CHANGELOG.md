@@ -4,6 +4,18 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.92.0] — Wave 92: Modernized `al init` Scaffolding, `TextOutputStream` Lisp/Dictionary/Net/ML/Formal & Wave 91 Gate #89 (`4eec9c9a`)
+
+- **Modernized `al init` / `al new` Scaffolding (`compiler/driver/al_init_scaffold.al`, `t_w92_init_scaffold` `2/2`, `345/345 = 100.0%` coverage):**
+  - Extracted `DriverInitScaffold` emitting commented `[link]`/`[link.macos]`/`[link.linux]` in `al.toml`, modern `proven mod` + `spec` + `test` templates, and `sanitizeModuleIdent` fixing hyphenated package names (`my-demo -> proven mod my_demo.main`); passes `format --check`, `lint`, `verify --auto`, `test --auto`, `run --auto`, and `doctor --json` out of the box.
+- **`TextOutputStream` Lisp, Dictionary, Net, ML & Formal (`BSOTA-56` — `t_bsota56_lisp_dict_net_stream` `3/3`, `t_bsota56_ml_config_stream` `3/3`, `t_bsota56_formal_stream` `3/3`):**
+  - Added `SExprPrinter.{writeQuoted,writeNode,write,toString}` (SBPL-safe byte-for-byte `formatDocument` parity), `Dictionary.{writeSummary,summaryString}`, `TCPStream`/`TCPListener`/`FakeTransport`, and `UDPEndpoint`/`UDPSocket` `TextOutputStreamable`.
+  - Conformed `HfModelConfig`, `HfSafetensorsEntry`, `GgufParsedLayout`, `GgufTensorEntry`, `SampledToken`, and `SamplingConfig` to `TextOutputStreamable` + `toString()`.
+  - Conformed `ProofVerdict`, `UnknownReason`, `InsertStatus`, linear `ProofWitness`/`VerifiedHandle` (non-consuming borrows), `ContractWitness`, `RefinedRangeU64`, `NonZeroU64`, and `SnapshotU64` to `TextOutputStreamable` + `toString()` (`0` leaks).
+- **Permanent Wave 91 Gate #89 (`89/89`) & `v0.91.0` Docs/CHANGELOG Sync:** Added `run_test_89` (`89/89` DevTools E2E incl. live `al doctor --json` across repo root, `Benchmarks/twelve-dollar/`, & invalid `[link]`) and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.91.0] — Wave 91: `al doctor --json`, Parallel Darwin ARM64 `verify_docs_std.sh` + `75m` CI & SIGPIPE Fix, `TextOutputStream` Collections/Vector/SVG/Random/LinAlg & Wave 90 Gate #88 (`e58fdad8`)
 
 - **Machine-Readable `al doctor --json` (`compiler/driver/al_doctor.al`, `t_w89_doctor_help_link` `2/2`):**
