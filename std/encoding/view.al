@@ -430,14 +430,14 @@ suite "al.std.encoding.view — Unified StructuredView across JSON, Plist & XML 
         let aNode: u32 = jv.childByKey(jv.rootNode(), key: b"a")
         var out = Span<u8>(stack: 32)
         expect(jv.nodeKind(aNode) == .arrayVal && jv.childCount(aNode) == 2)
-        expect(jv.copyScalar(jv.childAt(aNode, index: 1), &out) == 2 && Bytes.equals(out, at: 0, len: 2, b"20"))
+        expect(jv.copyScalar(jv.childAt(aNode, index: 1), &out) == 2 && out[0..2] == b"20")
 
         var pv = PlistView(PlistDocument.emptyDict())
         defer { pv.release() }
         let pRoot: u32 = pv.rootNode()
         let _ok: bool = pv.setString(pRoot, key: b"Label", value: b"al.test")
         let lNode: u32 = pv.childByKey(pRoot, key: b"Label")
-        expect(pv.nodeKind(lNode) == .stringVal && pv.copyScalar(lNode, &out) == 7 && Bytes.equals(out, at: 0, len: 7, b"al.test"))
+        expect(pv.nodeKind(lNode) == .stringVal && pv.copyScalar(lNode, &out) == 7 && out[0..7] == b"al.test")
 
         let xmlOk: bool = do {
             let mDoc: MarkupDocument = try MarkupParser.parseString("<cfg><item id=\"42\">ok</item></cfg>", options: MarkupOptions.xmlStrict())
@@ -448,9 +448,9 @@ suite "al.std.encoding.view — Unified StructuredView across JSON, Plist & XML 
             let item: u32 = mv.childByKey(cfg, key: b"item")
             let idAttr: u32 = mv.childByKey(item, key: b"@id")
             let n1: usize = mv.copyScalar(idAttr, &out)
-            let eq1: bool = n1 == 2 && Bytes.equals(out, at: 0, len: 2, b"42")
+            let eq1: bool = n1 == 2 && out[0..2] == b"42"
             let n2: usize = mv.copyScalar(item, &out)
-            eq1 && n2 == 2 && Bytes.equals(out, at: 0, len: 2, b"ok")
+            eq1 && n2 == 2 && out[0..2] == b"ok"
         } catch _ { false }
         expect(xmlOk)
     }

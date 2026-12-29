@@ -11,12 +11,15 @@
 proven mod al.std.ui.core.virtual_window
 
 use al.std.core.ops
+use al.std.core.protocols
 use al.std.math.float_math
+use al.std.text.string
+use al.std.text.text_stream
 use al.std.ui.core.reconcile
 
 /// Bounded half-open range `[first, end)` of materialized virtual list rows (`first <= end`).
 /// `Equatable` and `Hashable` are compiler-synthesized directly from the protocol conformance.
-pub struct VisibleRange: Equatable, Hashable, Sendable {
+pub struct VisibleRange: Equatable, Hashable, TextOutputStreamable, Sendable {
     /// First materialized row index (inclusive).
     pub let first: u32
     /// One past the last materialized row index (exclusive).
@@ -56,6 +59,24 @@ pub struct VisibleRange: Equatable, Hashable, Sendable {
         ensures result == (row >= self.first && row < self.end)
     } {
         row >= self.first && row < self.end
+    }
+
+    /// `TextOutputStreamable`: streams `"VisibleRange(<first>..<end>, count=<c>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"VisibleRange(")
+            && TextStreamFmt.writeU64(to: &out, self.first as u64)
+            && TextStreamFmt.writeText(to: &out, b"..")
+            && TextStreamFmt.writeU64(to: &out, self.end as u64)
+            && TextStreamFmt.writeText(to: &out, b", count=")
+            && TextStreamFmt.writeU64(to: &out, self.count as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this visible row range into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s
     }
 }
 

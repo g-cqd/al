@@ -293,7 +293,7 @@ test "JSONPatch evaluates RFC 7396 merge patch (delete null, replace, add) and R
     let pth: Span<u8> = "/a"
     let tOk: u32 = JSONPatch.testScalar(target, tTape, pth, pathLength: 2, exp, eTape)
     expect(n == want.count)
-    expect(Bytes.equals(out, at: 0, len: n, want))
+    expect(out[0..n] == want)
     expect(tOk == JSONPatchStatus.ok)
 }
 

@@ -4,6 +4,21 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.97.0] — Wave 97: SplitMix64 `some P` 12-Bit Tag Collision Fix, `al doctor --json` `std_ok` & `al init/new --list`, 100% Per-File `std/` Doc Sharding (`-42%` Gate Time), `TextOutputStream` HTTP/Font & Wave 96 Gate #94 (`e9497a36`)
+
+- **Compiler Fix — `some P` 12-Bit Specialization Tag Collision (`symbols_proto.al`, `llvm_proto.al`, `llvm_bin.al`, `t_w97_multi_protocol_static_stream` `3/3`):**
+  - Upgraded `SemaProto.opaqueSpecTag` to SplitMix64 avalanche finalizer + non-linear `multiOpaqueSpecTag`, added `LlvmProto.recordUniqueSpecTag`, deduplicated emitted `bst[254]` specialization tags across `packOpaqueSpecs`/`packGenericFunSpecs`/`packGenericStructSpecs`, and prioritized call sites ahead of speculative seeding (`+44/-44` net 0 LOC, `x86_64`/`wasm32` PASS).
+  - Enabled direct `pub struct CPUReferenceDevice: ComputeDevice, TextOutputStreamable` in `std/platform/gpu/metal.al`.
+- **CLI Health & Template Discovery (`al_doctor.al`, `al_init_scaffold.al`, `al_project.al`):**
+  - Added `std_ok` stdlib verification to `al doctor --json` and `al init --list` / `al new --list` displaying all 5 starter templates (`--bin`, `--lib`, `--ui`, `--cli`, `--wasm`).
+- **100% Per-File `std/` Doc Sharding (`-42%` `gate.sh` Wall Time) & Wave 96 Gate #94 (`94/94`):**
+  - Split all `579/579` `std/**/*.{al,md}` files into 1-file shards in `scripts/test_devtools_e2e.sh` (cutting full `15/15` `scripts/gate.sh` to `876s`, `-42%` faster than Wave 93's `1513s`), added Wave 96 Gate #94 (live `al version --json`), and synced `CHANGELOG.md` & `docs-site/content/reference/` for `v0.96.0`.
+- **`TextOutputStream` HTTP Client/Slab/DeadlineWheel & Graphics Font (`BSOTA-56` — `t_bsota56_http_client_slab_stream` `3/3`, `t_bsota56_graphics_font_stream` `3/3`):**
+  - Conformed `ClientResponse`, `ConnectionSlab`/`SlabStats`, `AdmissionGate`/`AdmissionStats`, and `DeadlineWheel.writeBucket` to `TextOutputStreamable`.
+  - Conformed `FontFaceSummary`/linear `FontFace` (non-consuming, zero raw mmap addresses), `TextLine` (+ `byteCount`), and `FontNameRecord` to `TextOutputStreamable` (`0` leaks).
+
+---
+
 ## [0.96.0] — Wave 96: `al version --json`, Per-File `STD_DOC_HEAVY` Sharding (`-37%` `gate.sh`) & 60s Heartbeat, `TextOutputStream` HTTP/XPC/ML/GPU/MacroVM & Wave 95 Gate #93 (`bb6f683b`)
 
 - **Machine-Readable `al version --json` & `--help` Sync (`compiler/driver/{al_doctor,al_cli_aux}.al`, `t_w89_doctor_help_link` `2/2`):**

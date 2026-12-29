@@ -10,14 +10,56 @@
 /// ```
 proven mod al.std.ui.core.surface
 
+use al.std.core.protocols
 use al.std.graphics.render.raster
 use al.std.graphics.render.render
 use al.std.math.float_math
 use al.std.math.geometry
+use al.std.text.string
+use al.std.text.string_fmt
+use al.std.text.text_stream
 use al.std.ui.core.arena
 use al.std.ui.core.paint
 use al.std.ui.dsl.dsl
 use al.std.ui.window.platform
+
+/// Pure value presentation telemetry snapshot for a `SoftwareSurface` (`no_alloc`, `TextOutputStreamable`, `Sendable`).
+pub struct SurfaceMetrics: Equatable, TextOutputStreamable, Sendable {
+    /// Logical surface width in points.
+    pub let width: u32
+    /// Logical surface height in points.
+    pub let height: u32
+    /// Backing pixel scale factor (`1.0..4.0`).
+    pub let scale: f32
+    /// Total frames rasterized to the framebuffer.
+    pub let presentedFrames: u64
+    /// Identical frames skipped via dirty `DisplayList.contentHash()`.
+    pub let skippedFrames: u64
+
+    /// `TextOutputStreamable`: streams `"SurfaceMetrics(<w>x<h>@<s>x, presented=<p>, skipped=<sk>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        var sBuf = Span<u8>(stack: 32)
+        let sLen: usize = StringFmt.formatFixed(FloatMath.sanitize(self.scale, fallback: 1.0) as f64, decimals: 1, &sBuf)
+        TextStreamFmt.writeText(to: &out, b"SurfaceMetrics(")
+            && TextStreamFmt.writeU64(to: &out, self.width as u64)
+            && TextStreamFmt.writeByte(to: &out, 'x')
+            && TextStreamFmt.writeU64(to: &out, self.height as u64)
+            && TextStreamFmt.writeByte(to: &out, '@')
+            && TextStreamFmt.writeText(to: &out, sBuf[0..sLen])
+            && TextStreamFmt.writeText(to: &out, b"x, presented=")
+            && TextStreamFmt.writeU64(to: &out, self.presentedFrames)
+            && TextStreamFmt.writeText(to: &out, b", skipped=")
+            && TextStreamFmt.writeU64(to: &out, self.skippedFrames)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this surface telemetry snapshot into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 80)
+        _ = self.write(to: &s)
+        s
+    }
+}
 
 /// Pixel conversion helpers for Linux Wayland `wl_shm` (`WL_SHM_FORMAT_ARGB8888` / `XRGB8888`).
 pub struct WaylandPixelFormat: Sendable {
@@ -42,7 +84,7 @@ pub struct WaylandPixelFormat: Sendable {
 
 /// Linear cross-platform CPU / Wayland-`wl_shm` rendering surface backed by `UIScene`, `DisplayList`,
 /// and `Framebuffer`, with RenderBox-style dirty-hash frame skipping.
-pub linear struct SoftwareSurface {
+pub linear struct SoftwareSurface: TextOutputStreamable {
     let scene: UIScene
     let displayList: DisplayList
     let framebuffer: Framebuffer
@@ -147,6 +189,28 @@ pub linear struct SoftwareSurface {
             lastCommandCount: self.displayList.count,
             lastNodeCount: self.scene.nodeCount()
         )
+    }
+
+    /// Returns a `SurfaceMetrics` value snapshot combining geometry, scale, and frame-skip counters.
+    pub fun surfaceMetrics() -> SurfaceMetrics {
+        let st: *u64 = self.state
+        SurfaceMetrics(
+            width: self.width,
+            height: self.height,
+            scale: self.scale,
+            presentedFrames: self.state == 0 ? 0 : unsafe { st[1] },
+            skippedFrames: self.state == 0 ? 0 : unsafe { st[2] }
+        )
+    }
+
+    /// `TextOutputStreamable`: borrows `self` without consuming and streams its `SurfaceMetrics` summary.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        self.surfaceMetrics().write(to: &out)
+    }
+
+    /// Formats this surface's telemetry summary without consuming it into an owned `String`.
+    pub fun toString() -> String {
+        self.surfaceMetrics().toString()
     }
 }
 

@@ -7,12 +7,16 @@
 /// ```
 proven mod al.std.ui.core.layout
 
+use al.std.core.protocols
 use al.std.graphics.render.protocols
 use al.std.math.float_math
 use al.std.math.geometry
+use al.std.text.string
+use al.std.text.string_fmt
+use al.std.text.text_stream
 
 /// Parent size proposal passed down during SwiftUI-style `sizeThatFits` measurement.
-pub struct ProposedSize: Sendable {
+pub struct ProposedSize: Equatable, TextOutputStreamable, Sendable {
     /// Proposed width in logical points (`>= 0`).
     pub let width: f32
     /// Proposed height in logical points (`>= 0`).
@@ -38,6 +42,28 @@ pub struct ProposedSize: Sendable {
     /// Returns a proposal reduced horizontally by `2 * dx` and vertically by `2 * dy`.
     pub fun inset(dx: f32, dy: f32) -> ProposedSize {
         ProposedSize(width: self.width - 2.0 * dx, height: self.height - 2.0 * dy)
+    }
+
+    private static fun writeFixed2(to out: inout some TextOutputStream, _ val: f32) -> bool {
+        var buf = Span<u8>(stack: 32)
+        let n: usize = StringFmt.formatFixed(FloatMath.sanitize(val, fallback: 0.0) as f64, decimals: 2, &buf)
+        TextStreamFmt.writeText(to: &out, buf[0..n])
+    }
+
+    /// `TextOutputStreamable`: streams `"ProposedSize(width=<w>, height=<h>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"ProposedSize(width=")
+            && ProposedSize.writeFixed2(to: &out, self.width)
+            && TextStreamFmt.writeText(to: &out, b", height=")
+            && ProposedSize.writeFixed2(to: &out, self.height)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this size proposal into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s
     }
 }
 

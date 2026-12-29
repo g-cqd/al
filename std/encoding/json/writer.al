@@ -10,7 +10,7 @@
 /// var out = Span<u8>(stack: 32)
 /// var frames = Span<u64>(stack: 16)
 /// let n: usize = JSONTapeWriter.write(doc, tape, count: (r & 0xFFFF_FFFF) as usize, &out, &frames)
-/// expect(n == 5 && Bytes.equals(out, at: 0, len: n, "[1,2]"))
+/// expect(n == 5 && out[0..n] == b"[1,2]")
 /// ```
 proven mod al.std.encoding.json.writer
 
@@ -209,7 +209,7 @@ test "JSONTapeWriter re-emits a document compactly with canonical escaping" {
     var frames = Span<u64>(stack: 16)
     let n: usize = JSONTapeWriter.write(doc, tape, count: (r & 0xFFFF_FFFF) as usize, &out, &frames)
     let want: Span<u8> = "{\"a\":[1,2.5e3,\"x\\né\\u0001\",true,null,{\"b\":{}}],\"e\":[],\"f\":false}"
-    expect((r >> 32) == 0 && n == want.count && Bytes.equals(out, at: 0, len: n, want))
+    expect((r >> 32) == 0 && n == want.count && out[0..n] == want)
 }
 
 test "JSONTapeWriter reports overflow instead of writing past its buffers" {

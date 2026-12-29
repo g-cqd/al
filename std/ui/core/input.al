@@ -2,7 +2,11 @@
 /// and AppKit (bottom-left) -> top-left coordinate normalization.
 proven mod al.std.ui.core.input
 
+use al.std.core.protocols
 use al.std.math.float_math
+use al.std.text.string
+use al.std.text.string_fmt
+use al.std.text.text_stream
 
 /// Normalized platform-neutral UI event kinds.
 pub struct EventKind: Sendable {
@@ -20,6 +24,21 @@ pub struct EventKind: Sendable {
     pub static let keyDown: u32 = 5
     /// Host window closed (`6`).
     pub static let windowClosed: u32 = 6
+
+    /// Human-readable event kind label (`none`, `pointerDown`, `pointerUp`, `pointerMoved`, `scroll`, `keyDown`, `windowClosed`).
+    pub static fun name(_ kind: u32) -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        switch kind {
+            case 0 { b"none" }
+            case 1 { b"pointerDown" }
+            case 2 { b"pointerUp" }
+            case 3 { b"pointerMoved" }
+            case 4 { b"scroll" }
+            case 5 { b"keyDown" }
+            case 6 { b"windowClosed" }
+            default { b"unknown" }
+        }
+    }
 }
 
 /// Platform-neutral virtual key codes (macOS hardware keycodes normalized where needed).
@@ -72,7 +91,7 @@ pub struct KeyCode: Sendable {
 
 /// Normalized UI event in top-left logical points (all floats guaranteed finite).
 /// `Equatable` is compiler-synthesized directly from the protocol conformance.
-pub struct UIEvent: Equatable, Sendable {
+pub struct UIEvent: Equatable, TextOutputStreamable, Sendable {
     /// Event kind discriminator (see `EventKind`).
     pub let kind: u32
     /// Pointer X coordinate in top-left logical points.
@@ -141,6 +160,47 @@ pub struct UIEvent: Equatable, Sendable {
 
     /// Returns AppKit `NSEvent.momentumPhase` bitmask packed into a scroll event.
     pub var scrollMomentumPhase: u32 { (self.modifiers >> 7) & 63 }
+
+    private static fun writeFixed1(to out: inout some TextOutputStream, _ val: f32) -> bool {
+        var buf = Span<u8>(stack: 32)
+        let n: usize = StringFmt.formatFixed(FloatMath.sanitize(val, fallback: 0.0) as f64, decimals: 1, &buf)
+        TextStreamFmt.writeText(to: &out, buf[0..n])
+    }
+
+    private fun writeKeyDetails(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b", key=")
+            && TextStreamFmt.writeU64(to: &out, self.keyCode as u64)
+            && TextStreamFmt.writeText(to: &out, b", mods=0x")
+            && TextStreamFmt.writeHex(to: &out, self.modifiers as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    private fun writePointerDetails(to out: inout some TextOutputStream) -> bool {
+        let okXY: bool = TextStreamFmt.writeText(to: &out, b", x=")
+            && UIEvent.writeFixed1(to: &out, self.x)
+            && TextStreamFmt.writeText(to: &out, b", y=")
+            && UIEvent.writeFixed1(to: &out, self.y)
+        if !okXY { return false }
+        if self.kind == EventKind.scroll {
+            return TextStreamFmt.writeText(to: &out, b", dy=")
+                && UIEvent.writeFixed1(to: &out, self.deltaY)
+                && TextStreamFmt.writeByte(to: &out, ')')
+        }
+        TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// `TextOutputStreamable`: streams structured `UIEvent(kind=..., ...)` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        if !TextStreamFmt.writeText(to: &out, b"UIEvent(kind=") || !TextStreamFmt.writeText(to: &out, EventKind.name(self.kind)) { return false }
+        self.kind == EventKind.keyDown ? self.writeKeyDetails(to: &out) : self.writePointerDetails(to: &out)
+    }
+
+    /// Formats this UI input event into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 suite "al.std.ui.core.input AppKit coordinate flip and NaN sanitization" {

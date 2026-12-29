@@ -15,7 +15,6 @@
 /// ```
 proven mod al.std.encoding.pointer
 
-use al.std.core.bytes
 use al.std.encoding.json.json
 use al.std.encoding.plist.document
 use al.std.encoding.view
@@ -252,12 +251,12 @@ suite "al.std.encoding.pointer — Strict RFC 6901 Resolution, ~1/~0 Order & CWE
         let n3: u32 = DataPointer.resolve(view, pointer: b"/~01", statusOut: &st)
         expect(st[0] == PointerStatus.ok && view.copyScalar(n3, &out) == 1 && out[0] == '3')
         let n4: u32 = DataPointer.resolve(view, pointer: b"/arr/1", statusOut: &st)
-        expect(st[0] == PointerStatus.ok && view.copyScalar(n4, &out) == 2 && Bytes.equals(out, at: 0, len: 2, b"20"))
+        expect(st[0] == PointerStatus.ok && view.copyScalar(n4, &out) == 2 && out[0..2] == b"20")
         let bad: u32 = DataPointer.resolve(view, pointer: b"/arr/01", statusOut: &st)
         expect(bad == DataNode.none && st[0] == PointerStatus.invalidSyntax && DataPointer.lookup(view, b"/arr/01") == DataNode.none)
         var escBuf = Span<u8>(stack: 16)
         let nEsc: usize = DataPointer.escapeToken(b"a/b~c", &escBuf)
-        expect(nEsc == 7 && Bytes.equals(escBuf, at: 0, len: 7, b"a~1b~0c"))
+        expect(nEsc == 7 && escBuf[0..7] == b"a~1b~0c")
         expect(DataPointer.resolveKey(view, from: view.rootNode(), key: b"a/b") == n1)
 
         var pv = PlistView(PlistDocument.emptyDict())

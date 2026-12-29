@@ -15,7 +15,6 @@
 /// ```
 proven mod al.std.encoding.query
 
-use al.std.core.bytes
 use al.std.encoding.json.json
 use al.std.encoding.plist.document
 use al.std.encoding.pointer
@@ -23,6 +22,8 @@ use al.std.encoding.view
 use al.std.text.markup.document
 use al.std.text.markup.parser
 use al.std.text.markup.tree
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Status codes returned in `QueryResult.status`.
 pub struct QueryStatus: Sendable {
@@ -34,8 +35,8 @@ pub struct QueryStatus: Sendable {
     pub static var limitExceeded: u32 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
 }
 
-/// Summary outcome of `DataQuery.select`.
-pub struct QueryResult: Sendable {
+/// Summary outcome of `DataQuery.select` (`TextOutputStreamable`, `Equatable`, `Sendable`, `0`-alloc).
+pub struct QueryResult: Equatable, TextOutputStreamable, Sendable {
     /// `QueryStatus.*` outcome code (`0` = ok).
     pub let status: u32
     /// Number of matching node IDs written into `outMatches[0..count)`.
@@ -44,6 +45,37 @@ pub struct QueryResult: Sendable {
     pub let visited: u32
     /// Total selector steps evaluated.
     pub let steps: u32
+
+    private static fun statusName(_ st: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
+        switch st {
+            case 0 { b"ok" }
+            case 1 { b"invalidSyntax" }
+            case 2 { b"limitExceeded" }
+            default { b"error" }
+        }
+    }
+
+    /// `TextOutputStreamable`: formats `"QueryResult(status=..., matches=..., visited=..., steps=...)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var bc = Span<u8>(stack: 24)
+        var bv = Span<u8>(stack: 16)
+        var bs = Span<u8>(stack: 16)
+        let nc: usize = TextFormatBuf.formatU64(self.count as u64, into: &bc)
+        let nv: usize = TextFormatBuf.formatU64(self.visited as u64, into: &bv)
+        let ns: usize = TextFormatBuf.formatU64(self.steps as u64, into: &bs)
+        out.write(text: b"QueryResult(status=") && out.write(text: QueryResult.statusName(self.status))
+            && out.write(text: b", matches=") && out.write(text: bc[0..nc])
+            && out.write(text: b", visited=") && out.write(text: bv[0..nv])
+            && out.write(text: b", steps=") && out.write(text: bs[0..ns]) && out.write(text: b")")
+    }
+
+    /// Formats this query result summary into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 80)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Parsed single query selector step (`kind`: 1=key, 2=wildcard, 3=index, 4=slice).

@@ -10,12 +10,32 @@ proven mod al.std.encoding.leb128
 
 use al.std.core.ops
 use al.std.encoding.base64
+use al.std.text.string
+use al.std.text.text_stream
 
 /// A decoded value and how many input bytes it used.
 /// `Equatable` (`==`) and `Hashable` (`hash(into:)`) are compiler-synthesized directly from protocol conformance.
-pub struct LEB128Value: Equatable, Hashable, Sendable {
+pub struct LEB128Value: Equatable, Hashable, TextOutputStreamable, Sendable {
     let value: u64
     let length: usize
+
+    /// `TextOutputStreamable`: formats `"LEB128(value=<value>, bytes=<length>)"` straight into `out` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var vb = Span<u8>(stack: 24)
+        var lb = Span<u8>(stack: 16)
+        let vn: usize = TextFormatBuf.formatU64(self.value, into: &vb)
+        let ln: usize = TextFormatBuf.formatU64(self.length as u64, into: &lb)
+        out.write(text: b"LEB128(value=") && out.write(text: vb[0..vn])
+            && out.write(text: b", bytes=") && out.write(text: lb[0..ln]) && out.write(text: b")")
+    }
+
+    /// Formats this decoded LEB128 value into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Unsigned LEB128 varint encoder and decoder for `u64` values (DWARF, WebAssembly, protobuf).

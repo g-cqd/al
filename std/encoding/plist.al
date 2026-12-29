@@ -21,14 +21,95 @@ use al.std.encoding.plist.openstep_writer
 use al.std.encoding.plist.xml_parser
 use al.std.encoding.plist.xml_writer
 use al.std.text.string
+use al.std.text.text_stream
 
-/// Zero-copy span descriptor for one top-level `<dict>` key-value entry in an XML plist.
-pub struct PlistEntry: Sendable {
+/// Zero-copy span descriptor for one top-level `<dict>` key-value entry in an XML plist (`TextOutputStreamable`, `Sendable`).
+pub struct PlistEntry: TextOutputStreamable, Sendable {
     pub let keyOff: usize
     pub let keyLen: usize
     pub let valOff: usize
     pub let valLen: usize
     pub let kind: u32
+
+    /// `TextOutputStreamable`: formats `"PlistEntry(key=<off>+<len>, val=<off>+<len>, kind=<k>)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var b0 = Span<u8>(stack: 16)
+        var b1 = Span<u8>(stack: 16)
+        var b2 = Span<u8>(stack: 16)
+        var b3 = Span<u8>(stack: 16)
+        var bk = Span<u8>(stack: 16)
+        let n0: usize = TextFormatBuf.formatU64(self.keyOff as u64, into: &b0)
+        let n1: usize = TextFormatBuf.formatU64(self.keyLen as u64, into: &b1)
+        let n2: usize = TextFormatBuf.formatU64(self.valOff as u64, into: &b2)
+        let n3: usize = TextFormatBuf.formatU64(self.valLen as u64, into: &b3)
+        let nk: usize = TextFormatBuf.formatU64(self.kind as u64, into: &bk)
+        out.write(text: b"PlistEntry(key=") && out.write(text: b0[0..n0]) && out.write(text: b"+") && out.write(text: b1[0..n1])
+            && out.write(text: b", val=") && out.write(text: b2[0..n2]) && out.write(text: b"+") && out.write(text: b3[0..n3])
+            && out.write(text: b", kind=") && out.write(text: bk[0..nk]) && out.write(text: b")")
+    }
+
+    /// Formats this plist entry descriptor into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
+}
+
+/// Compact diagnostic summary of a parsed Apple Property List (`TextOutputStreamable`, `Equatable`, `Sendable`, `0`-alloc).
+pub struct PlistSummary: Equatable, TextOutputStreamable, Sendable {
+    /// Detected wire format (`PlistFormat.xml`, `.binary`, `.openStep`, `.unknown`).
+    pub let format: u8
+    /// Total parsed AST nodes (`0` if invalid/empty).
+    pub let nodeCount: usize
+    /// Root node kind (`PlistKind.*`).
+    pub let rootKind: u32
+
+    private static fun formatName(_ fmt: u8) -> Span<u8> spec { effects no_alloc, no_recursion } {
+        switch fmt {
+            case 1 { b"xml" }
+            case 2 { b"binary" }
+            case 3 { b"openStep" }
+            default { b"unknown" }
+        }
+    }
+
+    private static fun kindName(_ k: u32) -> Span<u8> spec { effects no_alloc, no_recursion } {
+        switch k {
+            case 1 { b"string" }
+            case 2 { b"int" }
+            case 3, 4 { b"bool" }
+            case 5 { b"array" }
+            case 6 { b"dict" }
+            case 7 { b"data" }
+            case 8 { b"real" }
+            case 9 { b"date" }
+            case 10 { b"null" }
+            case 11 { b"uint" }
+            case 12 { b"uid" }
+            case 13 { b"set" }
+            default { b"none" }
+        }
+    }
+
+    /// `TextOutputStreamable`: formats `"Plist(format=<fmt>, nodes=<n>, root=<kind>)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var nb = Span<u8>(stack: 24)
+        let nn: usize = TextFormatBuf.formatU64(self.nodeCount as u64, into: &nb)
+        out.write(text: b"Plist(format=") && out.write(text: PlistSummary.formatName(self.format))
+            && out.write(text: b", nodes=") && out.write(text: nb[0..nn])
+            && out.write(text: b", root=") && out.write(text: PlistSummary.kindName(self.rootKind))
+            && out.write(text: b")")
+    }
+
+    /// Formats this plist summary into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Unified Apple Property List facade (full `PlistDocument` read/mutate/write + one-shot lookups).
@@ -153,5 +234,38 @@ pub struct Plist: Sendable {
         } catch _ {
             return 0
         }
+    }
+
+    /// Builds a `TextOutputStreamable` `PlistSummary` from an existing `PlistDocument`.
+    pub static fun summarizeDocument(_ doc: PlistDocument, format: u8 = PlistFormat.unknown) -> PlistSummary
+    spec { effects no_alloc, no_recursion } {
+        let rk: u32 = doc.root != PlistDocument.noNode ? doc.nodeKind(doc.root) : PlistKind.none
+        PlistSummary(format: format, nodeCount: doc.nodeCount, rootKind: rk)
+    }
+
+    /// Auto-detects format & parses `data` into a compact `PlistSummary` (releases temp doc -> `0` leaks).
+    pub static fun summarize(_ data: Span<u8>) -> PlistSummary {
+        let fmt: u8 = PlistCodec.detectFormat(data)
+        do {
+            var doc: PlistDocument = try PlistCodec.parse(data, options: PlistOptions.defaults())
+            defer { doc.release() }
+            return Plist.summarizeDocument(doc, format: fmt)
+        } catch _ {
+            return PlistSummary(format: fmt, nodeCount: 0, rootKind: PlistKind.none)
+        }
+    }
+
+    /// Streams canonical Apple XML 1.0 plist bytes straight into any `TextOutputStream`.
+    pub static fun writeXml(to out: inout some TextOutputStream, _ doc: PlistDocument, pretty: bool = true) -> bool {
+        var encoded: String = PlistXmlWriter.encode(doc, pretty: pretty)
+        defer { encoded.release() }
+        !encoded.isEmpty && out.write(text: encoded.utf8)
+    }
+
+    /// Streams canonical OpenStep / ASCII plist bytes straight into any `TextOutputStream`.
+    pub static fun writeOpenStep(to out: inout some TextOutputStream, _ doc: PlistDocument, pretty: bool = true) -> bool {
+        var encoded: String = PlistOpenStepWriter.encode(doc, pretty: pretty)
+        defer { encoded.release() }
+        !encoded.isEmpty && out.write(text: encoded.utf8)
     }
 }

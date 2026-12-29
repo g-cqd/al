@@ -7,7 +7,7 @@
 /// p = JSONBuilder.key(&out, at: p, "n", comma: false)
 /// p = JSONBuilder.uint64(&out, at: p, 42)
 /// p = JSONBuilder.byte(&out, at: p, '}')
-/// expect(p == 8 && Bytes.equals(out, at: 0, len: p, #"{"n":42}"#))
+/// expect(p == 8 && out[0..p] == #"{"n":42}"#.utf8)
 /// ```
 proven mod al.std.encoding.json.builder
 
@@ -193,7 +193,7 @@ test "JSONBuilder serializes objects, strings, integers, booleans, nulls and spl
     let l1: u64 = JSONBuilder.nextNDJSONLine(nd, from: 0, end: nd.count)
     let l2: u64 = JSONBuilder.nextNDJSONLine(nd, from: ((l1 & 0xFFFF_FFFF) as usize) + 2, end: nd.count)
     expect(o == want.count)
-    expect(Bytes.equals(out, at: 0, len: o, want))
+    expect(out[0..o] == want)
     expect((l1 >> 32) == 0)
     expect((l1 & 0xFFFF_FFFF) == 7)
     expect((l2 >> 32) == 10)

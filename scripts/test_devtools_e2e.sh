@@ -2913,6 +2913,28 @@ else
 fi
 }
 
+run_test_95() {
+    local TMP="$BASE_TMP/t_95"
+    local RES_FILE="$BASE_TMP/res_95.txt"
+    mkdir -p "$TMP"
+# 95. Wave 97 Permanent Gate (`t1139`): SplitMix64 `some P` 12-bit tag collision fix + `CPUReferenceDevice`
+#     multi-protocol static stream (`t_w97_multi_protocol_static_stream` 3/3), live `al doctor --json` `std_ok`,
+#     and live `al init --list` & `al new --list` 5-template table (`--bin`/`--lib`/`--ui`/`--cli`/`--wasm`).
+local o_mp="" o_dj="" o_il="" o_nl=""
+if o_mp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w97_multi_protocol_static_stream.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_mp" \
+    && o_dj="$(cd "$ROOT" && "$AL_BIN" doctor --json 2>&1)" \
+    && python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"] is True and d["llvm_ok"] is True and d["std_ok"] is True and d["link_ok"] is True' <<< "$o_dj" \
+    && o_il="$("$AL_BIN" init --list 2>&1)" \
+    && grep -qF -- '--bin' <<< "$o_il" && grep -qF -- '--lib' <<< "$o_il" && grep -qF -- '--ui' <<< "$o_il" && grep -qF -- '--cli' <<< "$o_il" && grep -qF -- '--wasm' <<< "$o_il" \
+    && o_nl="$("$AL_BIN" new --list 2>&1)" \
+    && grep -qF -- '--bin' <<< "$o_nl" && grep -qF -- '--lib' <<< "$o_nl" && grep -qF -- '--ui' <<< "$o_nl" && grep -qF -- '--cli' <<< "$o_nl" && grep -qF -- '--wasm' <<< "$o_nl"; then
+    ok "95. Wave 97 gate (SplitMix64 some P 3/3, al doctor --json std_ok, al init/new --list 5 templates) passes"
+else
+    fail "95. Wave 97 gate failed: mp=$o_mp dj=$o_dj il=$o_il nl=$o_nl"
+fi
+}
+
 # Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
 # (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
@@ -2986,7 +3008,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3030,7 +3052,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 94); do
+for tid in $(seq 1 95); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3048,4 +3070,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 94 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 95 ]]

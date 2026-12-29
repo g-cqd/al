@@ -16,7 +16,6 @@
 /// ```
 proven mod al.std.encoding.json.codable
 
-use al.std.core.bytes
 use al.std.core.tape
 use al.std.encoding.json.builder
 use al.std.encoding.json.json
@@ -298,11 +297,11 @@ pub struct JSONDecoder: Sendable {
         let length = TapeSlot.length(keySlot) as usize
         if start > doc.count || length > doc.count - start { return false }
         if TapeSlot.flags(keySlot) == 0 {
-            return length == key.count && Bytes.equals(doc, at: start, len: length, key)
+            return length == key.count && doc[start..(start + length)] == key
         }
         var scratch = Span<u8>(stack: 128)
         let dec: usize = JSONString.unescape(doc, start: start, end: start + length, &scratch)
-        dec <= scratch.count && dec == key.count && Bytes.equals(scratch, at: 0, len: dec, key)
+        dec <= scratch.count && dec == key.count && scratch[0..dec] == key
     }
 
     /// Returns `true` iff `tape[idx]` is JSON `null`.

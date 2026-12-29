@@ -73,11 +73,11 @@ pub struct JSONRPC: Sendable {
         let len = TapeSlot.length(tape[node]) as usize
         if start > buf.count || len > buf.count - start { return false }
         if TapeSlot.flags(tape[node]) == 0 {
-            return Bytes.equals(buf, at: start, len: len, "2.0")
+            return buf[start..(start + len)] == b"2.0"
         }
         var verBuf = Span<u8>(stack: 16)
         let dec: usize = JSONString.unescape(buf, start: start, end: start + len, &verBuf)
-        dec <= verBuf.count && Bytes.equals(verBuf, at: 0, len: dec, "2.0")
+        dec <= verBuf.count && verBuf[0..dec] == b"2.0"
     }
 
     private static fun isValidID(_ buf: Span<u8>, _ tape: Span<u64>, node: usize) -> bool
@@ -196,5 +196,5 @@ test "JSONRPC classifies request, notification, result/error responses and rejec
     let wantErr: Span<u8> = "{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32601,\"message\":\"nope\"}}"
     expect(e1.kind == JSONRPCKind.request && e1.payloadNode != 0xFFFF_FFFF)
     expect(e2.kind == JSONRPCKind.notification && e3.kind == JSONRPCKind.invalid)
-    expect(errLen == wantErr.count && Bytes.equals(errBuf, at: 0, len: errLen, wantErr))
+    expect(errLen == wantErr.count && errBuf[0..errLen] == wantErr)
 }

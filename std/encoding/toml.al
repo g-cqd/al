@@ -10,7 +10,6 @@
 /// ```
 proven mod al.std.encoding.toml
 
-use al.std.core.bytes
 use al.std.encoding.json.builder
 use al.std.text.string
 use al.std.text.substring
@@ -479,11 +478,11 @@ test "TOML scans table headers, array-of-tables, key=value with inline comments 
     var out = Span<u8>(stack: 64)
     let val: Span<u8> = "w1"
     let w: usize = TOML.writeStringEntry(&out, at: 0, "name", val, length: 2)
-    expect(e1.kind == TOMLLineKind.table && Bytes.equals(doc, at: e1.keyStart, len: e1.keyEnd - e1.keyStart, "server"))
-    expect(e2.kind == TOMLLineKind.keyValue && Bytes.equals(doc, at: e2.valueStart, len: e2.valueEnd - e2.valueStart, "\"api-gateway-internal-01.prod.example.com#literal\""))
-    expect(e3.kind == TOMLLineKind.keyValue && Bytes.equals(doc, at: e3.valueStart, len: e3.valueEnd - e3.valueStart, "8080"))
-    expect(e4.kind == TOMLLineKind.arrayTable && Bytes.equals(doc, at: e4.keyStart, len: e4.keyEnd - e4.keyStart, "workers"))
-    expect(e5.kind == TOMLLineKind.keyValue && w == 12 && Bytes.equals(out, at: 0, len: w, "name = \"w1\"\n"))
+    expect(e1.kind == TOMLLineKind.table && doc[e1.keyStart..e1.keyEnd] == b"server")
+    expect(e2.kind == TOMLLineKind.keyValue && doc[e2.valueStart..e2.valueEnd] == b"\"api-gateway-internal-01.prod.example.com#literal\"")
+    expect(e3.kind == TOMLLineKind.keyValue && doc[e3.valueStart..e3.valueEnd] == b"8080")
+    expect(e4.kind == TOMLLineKind.arrayTable && doc[e4.keyStart..e4.keyEnd] == b"workers")
+    expect(e5.kind == TOMLLineKind.keyValue && w == 12 && out[0..w] == b"name = \"w1\"\n")
 }
 
 test "TOML reaches EOF cleanly & rejects malformed table headers and missing equals" {
