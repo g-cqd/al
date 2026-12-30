@@ -1,11 +1,11 @@
-/// Wave 104 (`t1168` / `W104-D`): High-Scale `HierSeal` (`1,024` Packages / `65,536` Files) Verification (0 Leaks).
+/// Wave 104 (`t1168` / `W104-D`, raised in Wave 108 `t1186`): High-Scale `HierSeal` (`4,096` Packages / `262,144` Files) Verification (0 Leaks).
 proven mod compiler.tests.t_w104_pkg_scale_caps
 
 use compiler.pkg.hier_seal
 
-suite "W104-D: HierSeal High-Scale Limits (1,024 Packages / 65,536 Files) & Fail-Closed Overflow" {
-    test "1. Seals & verifies 300 packages (>256 old cap) in O(1) CAS + local mode and fails closed above 1,024 packages" {
-        expect(HierSeal.maxPackages() == 1_024 && HierSeal.maxFiles() == 65_536)
+suite "W104-D: HierSeal High-Scale Limits (4,096 Packages / 262,144 Files) & Fail-Closed Overflow" {
+    test "1. Seals & verifies 300 packages (>256 old cap) in O(1) CAS + local mode and fails closed above 4,096 packages" {
+        expect(HierSeal.maxPackages() == 4_096 && HierSeal.maxFiles() == 262_144)
 
         var hdr = Span<u64>(stack: 4)
         hdr[0] = 0x1001_2002
@@ -60,11 +60,11 @@ suite "W104-D: HierSeal High-Scale Limits (1,024 Packages / 65,536 Files) & Fail
         pkgs[298 *% 6 +% 5] = 0xBAD0_0001
         expect(HierSeal.verifySeal(seal, sealLen: wrote, hdr, pkgs, curPkgCount: pkgCnt, files, curFileCount: fileCnt, &statsChecked) == HierSeal.missCasPin())
 
-        // Fail closed when pkgCount == 1_025 (> maxPackages 1_024)
-        expect(HierSeal.emitSeal(hdr, pkgs, pkgCount: 1_025, files, fileCount: 0, &seal) == 0)
+        // Fail closed when pkgCount == 4_097 (> maxPackages 4_096)
+        expect(HierSeal.emitSeal(hdr, pkgs, pkgCount: 4_097, files, fileCount: 0, &seal) == 0)
     }
 
-    test "2. Seals & verifies 20,000 files (>16,384 old cap) and fails closed above 65,536 files (0 leaks)" {
+    test "2. Seals & verifies 20,000 files (>16,384 old cap) and fails closed above 262,144 files (0 leaks)" {
         var hdr = Span<u64>(stack: 4)
         hdr[0] = 1
         hdr[1] = 2
@@ -105,7 +105,7 @@ suite "W104-D: HierSeal High-Scale Limits (1,024 Packages / 65,536 Files) & Fail
         files[19_999 *% 5 +% 1] = 1_750_000_001
         expect(HierSeal.verifySeal(seal, sealLen: wrote, hdr, pkgs, curPkgCount: 1, files, curFileCount: fileCnt, &statsChecked) == HierSeal.missLocalFile())
 
-        // Fail closed when fileCount == 65_537 (> maxFiles 65_536)
-        expect(HierSeal.emitSeal(hdr, pkgs, pkgCount: 1, files, fileCount: 65_537, &seal) == 0)
+        // Fail closed when fileCount == 262_145 (> maxFiles 262_144)
+        expect(HierSeal.emitSeal(hdr, pkgs, pkgCount: 1, files, fileCount: 262_145, &seal) == 0)
     }
 }

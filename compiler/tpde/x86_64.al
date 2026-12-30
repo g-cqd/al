@@ -4,6 +4,8 @@
 /// zero `pub static let`, zero `Span = [...]` literals. Encodings verified against LLVM 23 `llvm-mc`/`llvm-objdump`.
 proven mod compiler.tpde.x86_64
 
+use compiler.tpde.arm64
+
 /// Pure-`al` single-pass SysV AMD64 (`x86_64`) encoder & flat-IR lowerer for `compiler/tpde/`.
 pub struct TpdeX64Enc {
     private static fun pushB(_ b: u8, code: inout Span<u8>, pos: inout Span<usize>) -> bool
@@ -312,7 +314,7 @@ pub struct TpdeX64Enc {
             let pr: u32 = TpdeX64Enc.argReg(vreg & 0x3FFF)
             return pr != 0xFF ? pr : 0xFF
         }
-        (vreg < 256 && (vreg as usize) < regMap.count) ? (regMap[vreg as usize] as u32) : 0xFF
+        (vreg < 1024 && (vreg as usize) < regMap.count) ? (regMap[vreg as usize] as u32) : 0xFF
     }
 
     private static fun icmpCc(_ opCode: u32) -> u32
@@ -437,8 +439,10 @@ pub struct TpdeX64Enc {
     pub static fun lowerFlatIrWithParams(_ ir: Span<u64>, instCount: usize, paramCount: u32, code: inout Span<u8>) -> usize
     spec { effects no_alloc, no_recursion } {
         if instCount == 0 || instCount *% 2 > ir.count || paramCount > 6 { return 0 }
-        var regMap = Span<u8>(stack: 256)
-        for i in 0..256 { regMap[i] = 0xFF }
+        var regMap = Span<u8>(stack: 1024)
+        var lastUse = Span<u32>(stack: 1024)
+        for i in 0..1024 { regMap[i] = 0xFF }
+        TpdeArm64Enc.buildLastUse1024(ir, instCount: instCount, &lastUse)
         var freeMask = Span<u32>(stack: 1)
         // Allocatable GPRs: r8, r9, r12..r15, rbx, rsi, rdi (reserves rax/rcx/rdx for div/shift, rsp/rbp for stack, r10/r11 for scratch)
         freeMask[0] = 0xF3C8
@@ -446,10 +450,14 @@ pub struct TpdeX64Enc {
             let ar: u32 = TpdeX64Enc.argReg(p as u32)
             if ar < 16 { freeMask[0] = freeMask[0] & (~((1 as u32) << ar)) }
         }
+        let origFree: u32 = freeMask[0]
         var pos = Span<usize>(stack: 1)
         if !TpdeX64Enc.pushCalleeSaved(&code, &pos) { return 0 }
         for i in 0..instCount {
-            if !TpdeX64Enc.lowerOneInst(w0: ir[i *% 2], aux: ir[i *% 2 +% 1], &regMap, &freeMask, &code, &pos) { return 0 }
+            let w0: u64 = ir[i *% 2]
+            let aux: u64 = ir[i *% 2 +% 1]
+            if !TpdeX64Enc.lowerOneInst(w0: w0, aux: aux, &regMap, &freeMask, &code, &pos) { return 0 }
+            TpdeArm64Enc.reclaimDead1024(w0, aux, step: (i +% 1) as u32, origFree: origFree, maxReg: 16, regMap, lastUse, &freeMask)
         }
         pos[0]
     }

@@ -25,7 +25,7 @@ pub struct AlCertBundle {
     pub static fun headerBytes() -> usize spec { effects no_alloc, no_recursion } { 288 }
     pub static fun sigBytes() -> usize spec { effects no_alloc, no_recursion } { 64 }
     pub static fun trailerBytes() -> usize spec { effects no_alloc, no_recursion } { 32 }
-    pub static fun maxCertWords() -> usize spec { effects no_alloc, no_recursion } { 512 }
+    pub static fun maxCertWords() -> usize spec { effects no_alloc, no_recursion } { 2_048 }
 
     // Release certification capability flags
     pub static var flagZeroUnsafe: u32 spec { effects no_alloc, no_recursion } { 1 }
@@ -198,7 +198,7 @@ pub struct AlCertBundle {
 
     private static fun checkSigAndKey(_ buf: Span<u8>, sigOff: usize, _ expectedPubKey: Span<u8>) -> u32
     spec { effects no_alloc, no_recursion } {
-        if expectedPubKey.count < 32 || sigOff > 1_000_000 || sigOff +% 64 > buf.count { return AlCertBundle.errPubKeyMismatch }
+        if expectedPubKey.count < 32 || sigOff > 4_000_000 || sigOff +% 64 > buf.count { return AlCertBundle.errPubKeyMismatch }
         var keyDiff: u8 = 0
         for i in 0..32 { keyDiff |= buf[224 +% i] ^ expectedPubKey[i] }
         if keyDiff != 0 { return AlCertBundle.errPubKeyMismatch }
@@ -208,7 +208,8 @@ pub struct AlCertBundle {
     private static fun replayEmbeddedCert(_ buf: Span<u8>, bodyOff: usize, certWords: usize) -> bool
     spec { effects no_alloc, no_recursion } {
         if certWords == 0 { return true }
-        var words = Span<u32>(stack: 512)
+        if certWords > AlCertBundle.maxCertWords() { return false }
+        var words = Span<u32>(stack: 2_048)
         for i in 0..certWords { words[i] = AlCertBundle.getU32(buf, at: bodyOff +% (i *% 4)) }
         AlCertKernel.verify(words, certLen: certWords) == TcbVerdict.proven
     }

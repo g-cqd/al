@@ -4,6 +4,21 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.107.0] — Wave 107: `32`-Shard Bit-Exact Reproducible Parallel Codegen (`bootstrap 54s -> 18s`, `stage2.o` in `3.73s`!), `64`-Job Test Runner, `4×` LSP/DocVerify/LintDir, `Array`/`String`/`TextSpanSink` + Wave 106 Gate #104 (`adfb6487`)
+
+- **`32`-Shard Bit-Exact Reproducible Parallel LLVM Codegen (`al_par.al`, `al_llvm_link.al`, `t_w107_par_32_shards` `2/2`):**
+  - Raised `DriverPar` parallel LLVM codegen shards/workers (`8 -> 32`) with deterministic `canonicalShardCount` (independent of `AL_JOBS`/host cores → bit-exact Stage-0/1/2 fixed point across `AL_JOBS=4` & `AL_JOBS=10`) and raised multi-obj linker argv (`200 -> 256`):
+    - Full 3-way `bootstrap`: `54s -> 18s` (**`3.0×` faster!**)
+    - Stage-2 `-O3` self-host `313`-file `.o` build: `16.18s -> 3.73s` (**`4.3×` faster!**)
+    - Cold `-O2` self-host build: `41.27s -> 11.14s` (**`3.7×` faster!**)
+    - `gate: selfhost`: `100s -> 59s` (**`1.7×` faster!**)
+- **`64`-Job Parallel Test Runner, `4×` `DriverLintDir`, `DriverLsp` & `DriverDocVerify` (`t_w107_runner_lint_dir_caps` `2/2`, `t_w107_lsp_docverify_fmtdir_caps` `3/3`):**
+  - Raised `DriverRunner` (`32 -> 64` parallel test jobs, `128` forwarded flags, `160` `cArgv`, `16,384` suites, `2 MiB` path pool), `DriverLintDir` (`4×` directive/fix/suggestion buffers), `DriverLsp` (`1 MB` JSON-RPC, `65k` tokens, `131k` AST/extra, `512` symbols, `64 KiB` responses), and `DriverDocVerify` (`4 MB` files, `1,024` snippets/file, `64`-deep dir walk, `16,384` paths).
+- **Core `Array`, `String` & `TextSpanSink` Scale & Helpers + Wave 106 Gate #104 (`t_w107_array_string_stream_caps` `3/3`, `104/104`):**
+  - Added `Array<T>.{writeSummary,remainingCapacity}` + overflow guard, `String.{isInlineSSO,remainingCapacity,reserveCapacity}` + bulk SSO→heap promotion (preserving exact 24 B inline SSO), and `TextSpanSink.{isEmpty,isFull,remainingCapacity,reset}` (`0` leaks), added Wave 106 Gate #104 (`9/9` W106 suites), and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.106.0] — Wave 106: `32`-Level Nested Field Read+Write Symmetry, `64`-Worker Parallel Frontend & `64 KiB` Bundle Caps, `4×` Graphics & Data Scale + Wave 105 Gate #103 (`a8f9715d`)
 
 - **Full `32`-Level Nested Field Read + Write Symmetry & `64`-Field Tuples (`llvm_expr_p1.al`, `llvm_expr_p5.al`, `t_w105_nested_chain_and_cli_batch_caps` `2/2`):**

@@ -23,7 +23,7 @@ use compiler.tpde.x86_64
 /// Zero-LLVM single-pass ARM64 TPDE lowering & `MAP_JIT` execution driver.
 pub struct DriverTpde {
     private static fun regForVreg(_ vreg: u32, _ regMap: Span<u8>) -> u32
-    spec { effects no_alloc, no_recursion } { (vreg < 256 && (vreg as usize) < regMap.count && regMap[vreg as usize] != 0xFF) ? (regMap[vreg as usize] as u32) : 0xFF }
+    spec { effects no_alloc, no_recursion } { (vreg < 1024 && (vreg as usize) < regMap.count && regMap[vreg as usize] != 0xFF) ? (regMap[vreg as usize] as u32) : 0xFF }
 
     private static fun allocReg(freeMask: inout Span<u32>) -> u32
     spec { effects no_alloc, no_recursion; requires freeMask.count >= 1 } {
@@ -183,12 +183,15 @@ pub struct DriverTpde {
     pub static fun lowerFlatIrToArm64WithParams(_ ir: Span<u64>, instCount: usize, paramCount: u32, code: inout Span<u32>) -> usize
     spec { effects no_alloc, no_recursion } {
         if instCount == 0 || instCount *% 2 > ir.count || paramCount > 8 { return 0 }
-        var regMap = Span<u8>(stack: 256)
-        for i in 0..256 { regMap[i] = 0xFF }
+        var regMap = Span<u8>(stack: 1024)
+        var lastUse = Span<u32>(stack: 1024)
+        for i in 0..1024 { regMap[i] = 0xFF }
+        TpdeArm64Enc.buildLastUse1024(ir, instCount: instCount, &lastUse)
         var freeMask = Span<u32>(stack: 1)
         // Reserve x0..(paramCount-1) for incoming ABI params, x15..x17 for scratch/veneer temps
         let pMask: u32 = paramCount == 0 ? 0 : (((1 as u32) << paramCount) -% 1)
         freeMask[0] = 0x7FFF & (~pMask)
+        let origFree: u32 = freeMask[0]
         var pos = Span<usize>(stack: 1)
         for i in 0..instCount {
             let w0: u64 = ir[i *% 2]
@@ -196,6 +199,7 @@ pub struct DriverTpde {
             if !DriverTpde.lowerOneInst(w0: w0, aux: aux, &regMap, &freeMask, &code, &pos) {
                 return 0
             }
+            TpdeArm64Enc.reclaimDead1024(w0, aux, step: (i +% 1) as u32, origFree: origFree, maxReg: 16, regMap, lastUse, &freeMask)
         }
         pos[0]
     }
@@ -233,7 +237,7 @@ pub struct DriverTpde {
     /// Emits a relocatable ELF64 `EM_X86_64` (62) `.o` buffer directly from flat `LlvmBuilder` IR (`t708`).
     pub static fun tryEmitFastElf64X64Obj(_ ir: Span<u64>, instCount: usize, paramCount: u32, outObj: inout Span<u8>) -> usize
     spec { effects no_alloc, no_recursion } {
-        var code = Span<u8>(stack: 1024)
+        var code = Span<u8>(stack: 8192)
         let nBytes: usize = TpdeX64Enc.lowerFlatIrWithParams(ir, instCount: instCount, paramCount: paramCount, &code)
         nBytes == 0 ? 0 : TpdeObj.writeElf64Bytes(arch: TpdeObj.archX64, code, byteCount: nBytes, &outObj)
     }
@@ -241,7 +245,7 @@ pub struct DriverTpde {
     /// Emits a relocatable ELF64 `EM_RISCV` (243) `.o` buffer directly from flat `LlvmBuilder` IR (`t708`).
     pub static fun tryEmitFastElf64Riscv64Obj(_ ir: Span<u64>, instCount: usize, paramCount: u32, outObj: inout Span<u8>) -> usize
     spec { effects no_alloc, no_recursion } {
-        var code = Span<u32>(stack: 512)
+        var code = Span<u32>(stack: 2048)
         let nWords: usize = TpdeRiscv64Enc.lowerFlatIrWithParams(ir, instCount: instCount, paramCount: paramCount, &code)
         nWords == 0 ? 0 : TpdeObj.writeElf64Object(arch: TpdeObj.archRiscv64, code, wordCount: nWords, &outObj)
     }
@@ -253,11 +257,11 @@ pub struct DriverTpde {
         _ ir: Span<u64>, instCount: usize, argCount: u32, arg0: u64, arg1: u64, outResult: inout Span<u64>
     ) -> i32
     spec { requires outResult.count >= 1 } {
-        var code = Span<u32>(stack: 512)
+        var code = Span<u32>(stack: 2048)
         let nWords: usize = DriverTpde.lowerFlatIrToArm64WithParams(ir, instCount: instCount, paramCount: argCount, &code)
         if nWords == 0 { return -1 }
         var arena = Span<u64>(stack: 8)
-        if !TpdeJit.mapArena(&arena, capacityBytes: 16_384) { return -1 }
+        if !TpdeJit.mapArena(&arena, capacityBytes: 65_536) { return -1 }
         if !TpdeJit.loadAndSeal(&arena, code, wordCount: nWords) {
             TpdeJit.unmapArena(&arena)
             return -1
@@ -275,7 +279,7 @@ pub struct DriverTpde {
         _ symName: Span<u8>, _ ir: Span<u64>, instCount: usize, paramCount: u32, outObj: inout Span<u8>
     ) -> usize
     spec { effects no_alloc, no_recursion } {
-        var code = Span<u32>(stack: 512)
+        var code = Span<u32>(stack: 2048)
         let nWords: usize = DriverTpde.lowerFlatIrToArm64WithParams(ir, instCount: instCount, paramCount: paramCount, &code)
         if nWords == 0 { return 0 }
         TpdeObj.writeMachoArm64Object(symName, code, wordCount: nWords, &outObj)
@@ -322,10 +326,10 @@ pub struct DriverTpde {
         t0: u64, archKind: u32, outPath: Str, _ src: Span<u8>, _ tokens: Span<u64>, nameTok: u32,
         _ irSlice: Span<u64>, instCnt: usize, paramCount: u32
     ) -> i32 {
-        var symBuf = Span<u8>(stack: 128)
+        var symBuf = Span<u8>(stack: 512)
         let sLen: usize = DriverTpde.copyMachoSymName(src, tokens, tokIdx: nameTok, &symBuf)
         if archKind == 0 && sLen == 0 { return -1 }
-        var objBuf = Span<u8>(heap: 16_384)
+        var objBuf = Span<u8>(heap: 65_536)
         let oLen: usize = archKind == 1
             ? DriverTpde.tryEmitFastElf64X64Obj(irSlice, instCount: instCnt, paramCount: paramCount, &objBuf)
             : (archKind == 2
@@ -414,7 +418,7 @@ pub struct DriverTpde {
     /// Compiles raw `al` source text directly into a real WebAssembly 1.0 `.wasm` binary with ZERO LLVM!
     /// Delegates directly to the shared zero-POSIX `DriverFrontend.compileSingleToWasm` SSoT (`BSOTA-46 W61-1`).
     pub static fun compileModuleToWasm(_ rawSrc: Span<u8>, outWasm: inout Span<u8>) -> usize {
-        var work = Span<u64>.allocate(count: 16_384)
+        var work = Span<u64>.allocate(count: 65_536)
         let n: usize = DriverFrontend.compileSingleToWasm(rawSrc, &outWasm, &work)
         work.deallocate()
         n

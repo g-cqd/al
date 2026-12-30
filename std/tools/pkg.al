@@ -11,8 +11,12 @@
 /// ```
 proven mod al.std.tools.pkg
 
-/// Semantic version `(major, minor, patch)` comparator & range checker.
-pub struct SemVer: Sendable {
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Semantic version `(major, minor, patch)` comparator, range checker & `TextOutputStreamable`.
+pub struct SemVer: Equatable, TextOutputStreamable, Sendable {
     pub let major: u32
     pub let minor: u32
     pub let patch: u32
@@ -40,6 +44,23 @@ pub struct SemVer: Sendable {
             return candidate.major == required.major
         }
         candidate.major == 0 && candidate.minor == required.minor
+    }
+
+    /// `TextOutputStreamable`: streams `"<major>.<minor>.<patch>"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeU64(to: &out, self.major as u64)
+            && TextStreamFmt.writeByte(to: &out, '.')
+            && TextStreamFmt.writeU64(to: &out, self.minor as u64)
+            && TextStreamFmt.writeByte(to: &out, '.')
+            && TextStreamFmt.writeU64(to: &out, self.patch as u64)
+    }
+
+    /// Formats this semantic version into an inline-SSO `String` (`<= 16 B` zero-heap for typical versions).
+    pub fun toString() -> String {
+        var s = String()
+        _ = self.write(to: &s)
+        s
     }
 }
 

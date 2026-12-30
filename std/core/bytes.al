@@ -9,6 +9,7 @@
 proven mod al.std.core.bytes
 
 use al.std.core.endian
+use al.std.text.text_stream
 
 /// Byte-span comparison, appending and decimal conversion.
 pub struct Bytes: Sendable {
@@ -181,6 +182,71 @@ pub struct Bytes: Sendable {
             y = y / 10
         }
         position + digits
+    }
+
+    /// Appends signed 64-bit decimal `value` (including `i64.min` = `-9223372036854775808`) at `out[at..)`;
+    /// returns the new cursor, or `at` unchanged when fewer than 20 bytes remain.
+    pub static fun putSigned(out: inout Span<u8>, at position: usize, _ value: i64) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires position <= out.count && out.count <= 1_000_000_000
+        ensures result >= position && result <= out.count
+    } {
+        if position + 20 > out.count { return position }
+        if value >= 0 { return Bytes.putDecimal(&out, at: position, value as u64) }
+        let zero: u64 = 0
+        let mag: u64 = zero -% (value as u64)
+        var rev = Span<u8>(stack: 24)
+        var digits: usize = 0
+        var t: u64 = mag
+        for j in 0..19 invariant digits <= j {
+            if t == 0 { break }
+            rev[digits] = ((t % 10) as u8) + 48
+            digits += 1
+            t = t / 10
+        }
+        if digits == 0 || digits > 19 { return position }
+        out[position] = 45
+        for k in 0..digits {
+            out[position + 1 + k] = rev[digits - 1 - k]
+        }
+        position + 1 + digits
+    }
+
+    private static fun hexNibble(_ v: u8) -> u8
+    spec { effects no_alloc, no_recursion } {
+        let n: u8 = v & 0xF
+        n < 10 ? (48 +% n) : (87 +% n)
+    }
+
+    /// Appends lowercase hex for `data` (`2 * data.count` bytes) at `out[at..)`; returns `at` unchanged if it would not fit.
+    pub static fun putHex(out: inout Span<u8>, at position: usize, _ data: Span<u8>) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires position <= out.count && out.count <= 1_000_000_000 && data.count <= 500_000_000
+        ensures result >= position && result <= out.count
+    } {
+        let need: usize = data.count * 2
+        if position + need > out.count { return position }
+        for i in 0..data.count {
+            let b: u8 = data[i]
+            out[position + i * 2] = Bytes.hexNibble(b >> 4)
+            out[position + i * 2 + 1] = Bytes.hexNibble(b & 0xF)
+        }
+        position + need
+    }
+
+    /// Streams `data` as lowercase hexadecimal directly into any `TextOutputStream` (`0` allocs on `TextSpanSink`).
+    pub static fun writeHex(to out: inout some TextOutputStream, _ data: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var pair = Span<u8>(stack: 2)
+        for i in 0..data.count {
+            let b: u8 = data[i]
+            pair[0] = Bytes.hexNibble(b >> 4)
+            pair[1] = Bytes.hexNibble(b & 0xF)
+            if !out.write(text: pair) { return false }
+        }
+        true
     }
 
     /// Verdict of parsing `buf[at..at+len)` as an unsigned decimal (digits only, no sign, no leading `+`):

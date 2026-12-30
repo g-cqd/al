@@ -32,8 +32,8 @@ pub struct AlMeta {
     pub static fun symStrideWords() -> usize spec { effects no_alloc, no_recursion; ensures result == 7 } { 7 }
     pub static fun sec2Words() -> usize spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
     pub static fun depStrideWords() -> usize spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
-    pub static fun maxSymbols() -> usize spec { effects no_alloc, no_recursion; ensures result == 4_096 } { 4_096 }
-    pub static fun maxDeps() -> usize spec { effects no_alloc, no_recursion; ensures result == 1_024 } { 1_024 }
+    pub static fun maxSymbols() -> usize spec { effects no_alloc, no_recursion; ensures result == 16_384 } { 16_384 }
+    pub static fun maxDeps() -> usize spec { effects no_alloc, no_recursion; ensures result == 4_096 } { 4_096 }
 
     // Section 1 descriptor flag bits (packed into low 16 bits of word 3: `(fieldOffset << 16) | flags`)
     pub static var flagPubField: u64 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
@@ -50,7 +50,7 @@ pub struct AlMeta {
     pub static fun encodedSize(symCount: usize, depCount: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires symCount <= 4_096 && depCount <= 1_024
+        requires symCount <= 16_384 && depCount <= 4_096
         ensures result == 136 + symCount * 56 + depCount * 32
     } {
         136 + symCount * 56 + depCount * 32
@@ -132,7 +132,7 @@ pub struct AlMeta {
 
     /// Computes whole-file 64-bit integrity checksum over `buf[0..payloadLen)`.
     pub static fun computeIntegrityHash(_ buf: Span<u8>, length payloadLen: usize) -> u64
-    spec { effects no_alloc, no_recursion; requires payloadLen <= buf.count && payloadLen <= 1_000_000 } {
+    spec { effects no_alloc, no_recursion; requires payloadLen <= buf.count && payloadLen <= 4_000_000 } {
         var h: u64 = 0xCBF2_9CE4_8422_2325
         for i in 0..payloadLen {
             h = (h ^ (buf[i] as u64)) *% 0x0000_0100_0000_01B3
@@ -157,8 +157,8 @@ pub struct AlMeta {
     )
     spec {
         effects no_alloc, no_recursion
-        requires symCount <= 4_096 && symCount * 7 <= symWords.count
-        requires sec2Words.count >= 4 && depCount <= 1_024 && depCount * 4 <= depHashes.count && outHash.count >= 4
+        requires symCount <= 16_384 && symCount * 7 <= symWords.count
+        requires sec2Words.count >= 4 && depCount <= 4_096 && depCount * 4 <= depHashes.count && outHash.count >= 4
     } {
         outHash[0] = 0x243F_6A88_85A3_08D3
         outHash[1] = 0x1319_8A2E_0370_7344
@@ -196,8 +196,8 @@ pub struct AlMeta {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires symCount <= 4_096 && symCount * 7 <= symWords.count
-        requires sec2Words.count >= 4 && depCount <= 1_024 && depCount * 4 <= depHashes.count && out.count <= 1_000_000
+        requires symCount <= 16_384 && symCount * 7 <= symWords.count
+        requires sec2Words.count >= 4 && depCount <= 4_096 && depCount * 4 <= depHashes.count && out.count <= 4_000_000
     } {
         let needed: usize = AlMeta.encodedSize(symCount: symCount, depCount: depCount)
         if needed > out.count { return 0 }
@@ -240,7 +240,7 @@ pub struct AlMeta {
 
     /// Verifies `.almeta` v1 magic, version, structural section bounds, and whole-file 64-bit integrity checksum.
     pub static fun verifyIntegrity(_ buf: Span<u8>, length len: usize) -> bool
-    spec { effects no_alloc, no_recursion; requires len <= buf.count && len <= 1_000_000 } {
+    spec { effects no_alloc, no_recursion; requires len <= buf.count && len <= 4_000_000 } {
         if len < 136 { return false }
         if AlMeta.getU32LE(buf, at: 0) != AlMeta.magic() { return false }
         if AlMeta.getU32LE(buf, at: 4) != AlMeta.formatVersion() { return false }
@@ -255,7 +255,7 @@ pub struct AlMeta {
 
     /// Parses and integrity-verifies a `.almeta` v1 header + Section 4 summary (returns `valid == false` on any corruption).
     pub static fun deserializeHeader(_ buf: Span<u8>, length len: usize, outIfaceHash: inout Span<u64>) -> AlMetaHeader
-    spec { effects no_alloc, no_recursion; requires len <= buf.count && len <= 1_000_000 && outIfaceHash.count >= 4 } {
+    spec { effects no_alloc, no_recursion; requires len <= buf.count && len <= 4_000_000 && outIfaceHash.count >= 4 } {
         if !AlMeta.verifyIntegrity(buf, length: len) {
             return AlMetaHeader(pkgIdHash: 0, targetArch: 0, symCount: 0, depCount: 0, effectSummary: 0, alCertDigest: 0, privateBodyDigest: 0, totalBytes: 0, valid: false)
         }
@@ -276,7 +276,7 @@ pub struct AlMeta {
 
     /// Extracts Section 1 descriptor `idx` (7 `u64` words) from a verified `.almeta` buffer into `outDesc[0..7)`.
     pub static fun readSymbolDesc(_ buf: Span<u8>, length len: usize, idx: usize, outDesc: inout Span<u64>) -> bool
-    spec { effects no_alloc, no_recursion; requires len <= buf.count && len <= 1_000_000 && outDesc.count >= 7 } {
+    spec { effects no_alloc, no_recursion; requires len <= buf.count && len <= 4_000_000 && outDesc.count >= 7 } {
         if !AlMeta.verifyIntegrity(buf, length: len) { return false }
         let symCount = AlMeta.getU32LE(buf, at: 20) as usize
         if idx >= symCount { return false }
@@ -295,8 +295,8 @@ pub struct AlMeta {
     ) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires oldLen <= oldMeta.count && oldLen <= 1_000_000
-        requires newLen <= newMeta.count && newLen <= 1_000_000
+        requires oldLen <= oldMeta.count && oldLen <= 4_000_000
+        requires newLen <= newMeta.count && newLen <= 4_000_000
     } {
         if !AlMeta.verifyIntegrity(oldMeta, length: oldLen) || !AlMeta.verifyIntegrity(newMeta, length: newLen) {
             return false

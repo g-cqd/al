@@ -27,7 +27,7 @@ pub struct DriverPkgCli {
 
     private static fun putCStringAt(_ pool: Span<u8>, off: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = off
-        for _step in 0..1024 {
+        for _step in 0..4096 {
             if i >= pool.count || pool[i] == 0 {
                 return
             }
@@ -46,7 +46,7 @@ pub struct DriverPkgCli {
             DriverFS.printStr("al pkg init: invalid package name\n")
             return 2
         }
-        var toml = Span<u8>(stack: 1024)
+        var toml = Span<u8>(stack: 4096)
         var pos = Span<usize>(stack: 1)
         DriverPkgCli.putStr("[package]\nname = \"", &toml, &pos)
         DriverPkgCli.putStr(pkgName, &toml, &pos)
@@ -80,25 +80,29 @@ pub struct DriverPkgCli {
         DriverLlvmLink.spawnAndWait(selfBin, args)
     }
 
-    private static fun emitPkgSbom(_ entry: Str) -> i32 {
-        var sb = Span<u8>(stack: 1024)
+    /// Formats a CycloneDX 1.5 SBOM JSON payload for `entry` into `out` (JSON-escaped, up to `4 KiB`).
+    pub static fun formatPkgSbom(_ entry: Str, out: inout Span<u8>) -> usize {
         var sp = Span<usize>(stack: 1)
-        DriverPkgCli.putStr("{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.5\",\"metadata\":{\"component\":{\"name\":\"", &sb, &sp)
+        DriverPkgCli.putStr("{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.5\",\"metadata\":{\"component\":{\"name\":\"", &out, &sp)
         let ep = entry as *u8
         let el: usize = DriverFS.strLength(entry)
-        let maxNameEnd: usize = sb.count -% 48
+        let maxNameEnd: usize = out.count > 48 ? (out.count -% 48) : 0
         for i in 0..el {
             if sp[0] +% 2 >= maxNameEnd { break }
             let b: u8 = ep[i]
-            if b == '"' { DriverPkgCli.putStr("\\\"", &sb, &sp) }
-            else if b == '\\' { DriverPkgCli.putStr("\\\\", &sb, &sp) }
-            else if b >= 32 {
-                sb[sp[0]] = b
-                sp[0] +%= 1
-            }
+            if b == '"' { DriverPkgCli.putStr("\\\"", &out, &sp) }
+            else if b == '\\' { DriverPkgCli.putStr("\\\\", &out, &sp) }
+            else if b >= 32 { out[sp[0]] = b
+                sp[0] +%= 1 }
         }
-        DriverPkgCli.putStr("\",\"type\":\"application\"}}}\n", &sb, &sp)
-        let _w: bool = DriverFS.writeAll(1, sb[0..sp[0]], byteCount: sp[0])
+        DriverPkgCli.putStr("\",\"type\":\"application\"}}}\n", &out, &sp)
+        sp[0]
+    }
+
+    private static fun emitPkgSbom(_ entry: Str) -> i32 {
+        var sb = Span<u8>(stack: 4096)
+        let n: usize = DriverPkgCli.formatPkgSbom(entry, &sb)
+        let _w: bool = DriverFS.writeAll(1, sb[0..n], byteCount: n)
         0
     }
 
@@ -249,13 +253,14 @@ pub struct DriverPkgCli {
             DriverPkgCli.countFileObligations(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], &obStats)
         }
         if (optFlags & 1_048_576) != 0 {
-            var smt = Span<u8>(stack: 2048)
+            var smt = Span<u8>.allocate(count: 16_384)
+            defer { smt.deallocate() }
             var pos = Span<usize>(stack: 1)
             DriverPkgCli.putStr("; al audit SMT-LIB2 export (QF_BV)\n(set-logic QF_BV)\n", &smt, &pos)
-            for idx in 0..(fileCount < 8 ? fileCount : 8) {
+            for idx in 0..(fileCount < 128 ? fileCount : 128) {
                 DriverPkgCli.putStr("; module: ", &smt, &pos)
                 var pi = pathOffs[order[idx] as usize] as usize
-                while pi < pathPool.count && pathPool[pi] != 0 && pos[0] +% 32 < smt.count limit 512 {
+                while pi < pathPool.count && pathPool[pi] != 0 && pos[0] +% 32 < smt.count limit 2048 {
                     let b: u8 = pathPool[pi]
                     if b >= 32 && b != '\r' && b != '\n' {
                         smt[pos[0]] = b
@@ -357,7 +362,7 @@ pub struct DriverPkgCli {
     private static fun collectFileDecls(_ src: Span<u8>, _ toks: Span<u64>, declared: inout Span<u64>, dCntBox: inout Span<usize>) {
         for k in 0..toks.count {
             let tk: u8 = tokenKind(toks[k])
-            if (tk == 4 || tk == 6 || tk == 7 || tk == 8) && k +% 1 < toks.count && tokenKind(toks[k +% 1]) == 25 && dCntBox[0] < 1024 {
+            if (tk == 4 || tk == 6 || tk == 7 || tk == 8) && k +% 1 < toks.count && tokenKind(toks[k +% 1]) == 25 && dCntBox[0] < 16_384 {
                 declared[dCntBox[0]] = TokHash.fnv64Token(src, toks[k +% 1])
                 dCntBox[0] +%= 1
             }
@@ -368,7 +373,8 @@ pub struct DriverPkgCli {
         fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>,
         stats: inout Span<u32>
     ) -> u32 {
-        var declared = Span<u64>(stack: 1024)
+        var declared = Span<u64>.allocate(count: 16_384)
+        defer { declared.deallocate() }
         var dCntBox = Span<usize>(stack: 1)
         dCntBox[0] = 0
         for idx in 0..fileCount {
@@ -397,7 +403,7 @@ pub struct DriverPkgCli {
 
     private static fun findLinkClose(_ src: Span<u8>, ls: usize) -> usize {
         var le: usize = ls
-        while le +% 1 < src.count && src[le] != '\n' limit 128 {
+        while le +% 1 < src.count && src[le] != '\n' limit 512 {
             if src[le] == ']' && src[le +% 1] == ']' {
                 return le
             }
@@ -409,7 +415,7 @@ pub struct DriverPkgCli {
     private static fun scanDocLinksInFile(_ src: Span<u8>, _ declared: Span<u64>, dCnt: usize, stats: inout Span<u32>) -> u32 {
         var broken: u32 = 0
         var i: usize = 0
-        while i +% 3 < src.count limit 65_536 {
+        while i +% 3 < src.count limit 524_288 {
             if src[i] == '[' && src[i +% 1] == '[' {
                 let ls: usize = i +% 2
                 let le: usize = DriverPkgCli.findLinkClose(src, ls: ls)
@@ -427,10 +433,9 @@ pub struct DriverPkgCli {
 
     /// Runs `al verify` witness output on stderr when `isVerify && errs > 0`.
     pub static fun maybeEmitVerifyWitnesses(isVerify: bool, errs: u32, fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>) {
-        if !isVerify || errs == 0 {
-            return
-        }
-        var wBuf = Span<u8>(stack: 2048)
+        if !isVerify || errs == 0 { return }
+        var wBuf = Span<u8>.allocate(count: 16_384)
+        defer { wBuf.deallocate() }
         var wPos = Span<usize>(stack: 1)
         WitnessReport.formatBatchWitnesses(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, &wBuf, &wPos)
         let _w: bool = wPos[0] > 0 && DriverFS.writeAll(2, wBuf, byteCount: wPos[0])

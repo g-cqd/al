@@ -17,8 +17,8 @@ pub struct HierSeal {
     pub static fun headerBytes() -> usize spec { effects no_alloc, no_recursion } { 96 }
     pub static fun pkgEntryBytes() -> usize spec { effects no_alloc, no_recursion } { 48 }
     pub static fun fileEntryBytes() -> usize spec { effects no_alloc, no_recursion } { 40 }
-    pub static fun maxPackages() -> usize spec { effects no_alloc, no_recursion } { 1_024 }
-    pub static fun maxFiles() -> usize spec { effects no_alloc, no_recursion } { 65_536 }
+    pub static fun maxPackages() -> usize spec { effects no_alloc, no_recursion } { 4_096 }
+    pub static fun maxFiles() -> usize spec { effects no_alloc, no_recursion } { 262_144 }
 
     // Package mutability kinds
     pub static fun pkgImmutableCas() -> u32 spec { effects no_alloc, no_recursion } { 0 }

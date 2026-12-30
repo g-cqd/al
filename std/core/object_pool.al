@@ -15,10 +15,13 @@
 proven mod al.std.core.object_pool
 
 use al.std.core.ops
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Compact 64-bit generational object handle (`index` + `generation`) preventing ABA / use-after-free bugs.
 /// `Equatable` and `Hashable` are compiler-synthesized directly from the protocol conformance.
-pub struct ObjectHandle: Equatable, Hashable, Sendable {
+pub struct ObjectHandle: Equatable, Hashable, TextOutputStreamable, Sendable {
     /// Zero-based slot index inside the owning `ObjectPool`.
     pub let index: u32
     /// Non-zero generation counter (`0` denotes the null/invalid handle).
@@ -50,6 +53,24 @@ pub struct ObjectHandle: Equatable, Hashable, Sendable {
     pub var packed: u64 spec { effects no_alloc, no_recursion } {
         ((self.generation as u64) << 32) | (self.index as u64)
     }
+
+    /// `TextOutputStreamable`: streams `"ObjectHandle(idx=<i>, gen=<g>)"` or `"ObjectHandle(null)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if self.generation == 0 { return TextStreamFmt.writeText(to: &out, b"ObjectHandle(null)") }
+        TextStreamFmt.writeText(to: &out, b"ObjectHandle(idx=")
+            && TextStreamFmt.writeU64(to: &out, self.index as u64)
+            && TextStreamFmt.writeText(to: &out, b", gen=")
+            && TextStreamFmt.writeU64(to: &out, self.generation as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this handle into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 40)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Linear generational arena managing up to `capacity` live objects of type `T` with O(1) insert/get/remove.
@@ -78,7 +99,7 @@ pub linear struct ObjectPool<T>: Releasable {
     }
 
     private static fun allocSlab(capacity: usize, stride: u64) -> ObjectPool<T> {
-        let cap: usize = capacity == 0 ? 1 : (capacity > 1_048_576 ? 1_048_576 : capacity)
+        let cap: usize = capacity == 0 ? 1 : (capacity > 4_194_304 ? 4_194_304 : capacity)
         let clampedStride: u64 = stride > 1_048_576 ? 1_048_576 : (stride > 0 ? stride : 8)
         let vBytes: u64 = ObjectPool<T>.alignUp16((cap as u64) *% clampedStride)
         let gBytes: u64 = ObjectPool<T>.alignUp16((cap as u64) *% 4)
@@ -127,6 +148,33 @@ pub linear struct ObjectPool<T>: Releasable {
 
     /// `true` when zero objects are currently live.
     pub var isEmpty: bool spec { effects no_alloc, no_recursion } { self.liveCount == 0 }
+
+    /// `true` when all pool slots are currently occupied (`count >= capacity`).
+    pub var isFull: bool spec { effects no_alloc, no_recursion } { self.liveCount >= self.capCount }
+
+    /// Free slots currently available without removing live objects (`capacity - count`).
+    pub var remainingCapacity: usize spec { effects no_alloc, no_recursion } {
+        self.capCount > self.liveCount ? (self.capCount -% self.liveCount) : 0
+    }
+
+    /// Streams a non-consuming summary `"ObjectPool(live=<n>/<cap>, stride=<s>)"` (`0` allocs on `TextSpanSink`).
+    pub fun writeSummary(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &out, b"ObjectPool(live=")
+            && TextStreamFmt.writeU64(to: &out, self.liveCount as u64)
+            && TextStreamFmt.writeByte(to: &out, '/')
+            && TextStreamFmt.writeU64(to: &out, self.capCount as u64)
+            && TextStreamFmt.writeText(to: &out, b", stride=")
+            && TextStreamFmt.writeU64(to: &out, self.slotStride)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this pool's live/capacity summary into an owned `String` without consuming `self`.
+    pub fun summaryString() -> String {
+        var s = String(capacity: 64)
+        _ = self.writeSummary(to: &s)
+        s
+    }
 
     /// Returns `true` iff `handle` refers to a currently live object with matching generation.
     pub fun isLive(_ handle: ObjectHandle) -> bool {

@@ -25,8 +25,8 @@ pub struct DriverAnalyze {
     private static fun printTokSpan(_ src: Span<u8>, tok: u64) {
         let off: usize = tokenOffset(tok)
         let len: usize = tokenLength(tok)
-        var buf = Span<u8>(stack: 96)
-        let lim: usize = len < 95 ? len : 95
+        var buf = Span<u8>(stack: 256)
+        let lim: usize = len < 255 ? len : 255
         for i in 0..lim {
             if off +% i < src.count {
                 buf[i] = src[off +% i]
@@ -109,8 +109,8 @@ pub struct DriverAnalyze {
         t0: u64, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
     ) -> i32 {
-        var ast = Span<u32>(heap: 65_536)
-        var extra = Span<u32>(heap: 65_536)
+        var ast = Span<u32>(heap: 262_144)
+        var extra = Span<u32>(heap: 262_144)
         var st = Span<u32>(stack: 16)
         var deadTotal: u32 = 0
         for idx in 0..fileCount {
@@ -145,9 +145,12 @@ pub struct DriverAnalyze {
         h | 1
     }
 
+    /// Clone-window hash table slot capacity (`32,768` slots, 8× raised).
+    pub static fun cloneTableCapacity() -> usize { 32_768 }
+
     private static fun insertCloneWin(seen: inout Span<u64>, seenFile: inout Span<u32>, h: u64, fileIdx: u32) -> bool {
-        var probe: usize = (h as usize) & 4095
-        for _ in 0..64 {
+        var probe: usize = (h as usize) & 32_767
+        for _ in 0..256 {
             let cur: u64 = seen[probe]
             if cur == 0 {
                 seen[probe] = h
@@ -157,18 +160,18 @@ pub struct DriverAnalyze {
             if cur == h {
                 return true
             }
-            probe = (probe +% 1) & 4095
+            probe = (probe +% 1) & 32_767
         }
         false
     }
 
-    /// Runs `al clones [--auto] <files...>` — Type-2 structural token-window clone detector (`win=24`).
+    /// Runs `al clones [--auto] <files...>` — Type-2 structural token-window clone detector (`win=24`, `32,768`-slot table).
     pub static fun runClones(
         t0: u64, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>,
         _ tokPool: Span<u64>, _ fileMeta: Span<u32>
     ) -> i32 {
-        var seen = Span<u64>(heap: 4096)
-        var seenFile = Span<u32>(heap: 4096)
+        var seen = Span<u64>(heap: 32_768)
+        var seenFile = Span<u32>(heap: 32_768)
         let win: usize = 24
         var clones: u32 = 0
         for idx in 0..fileCount {
@@ -181,10 +184,10 @@ pub struct DriverAnalyze {
             }
             let fToks: Span<u64> = tokPool[tO..(tO +% tC)]
             var pos: usize = 0
-            while pos +% win <= tC limit 4096 {
+            while pos +% win <= tC limit 32_768 {
                 let h: u64 = DriverAnalyze.hashTokenKindWindow(fToks, start: pos, win: win)
                 if DriverAnalyze.insertCloneWin(&seen, &seenFile, h: h, fileIdx: fi as u32) {
-                    if clones < 20 {
+                    if clones < 100 {
                         DriverFS.printStr("  clone window (24 toks): ")
                         DriverAnalyze.printPathAt(pathPool, pathOffs, fi: fi)
                         DriverFS.printStr("\n")
@@ -223,6 +226,11 @@ pub struct DriverAnalyze {
             }
         }
         allocs > frees ? (allocs -% frees) : 0
+    }
+
+    /// Counts unmatched `allocate` tokens lacking `deallocate`/`release`/`defer` in `toks`.
+    pub static fun countUnmatchedAllocs(_ src: Span<u8>, _ toks: Span<u64>) -> u32 {
+        DriverAnalyze.countLeakPatterns(src, toks)
     }
 
     /// Runs `al leaks [--auto] <files...>` — scans for unmatched heap `allocate` calls lacking `deallocate`/`defer`/`release`.
@@ -355,8 +363,8 @@ pub struct DriverAnalyze {
     ) -> i32 {
         let effQuery: Str = DriverFS.strEquals(query, "out.ll") ? "" : query
         let qLen: usize = DriverFS.strLength(effQuery)
-        var ast = Span<u32>(heap: 65_536)
-        var extra = Span<u32>(heap: 65_536)
+        var ast = Span<u32>(heap: 262_144)
+        var extra = Span<u32>(heap: 262_144)
         var st = Span<u32>(stack: 16)
         var hits: u32 = 0
         for idx in 0..fileCount {
@@ -382,4 +390,8 @@ pub struct DriverAnalyze {
         DriverFS.printStr(")\n")
         0
     }
+}
+
+test "DriverAnalyze exposes 32,768-slot clone table capacity" {
+    expect(DriverAnalyze.cloneTableCapacity() == 32_768)
 }

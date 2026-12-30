@@ -1,4 +1,4 @@
-/// MVS-Ordered Bounded PubGrub Dependency Resolver (`<= 1,024` packages, `proven`, `no_alloc`, `no_recursion`, C11-seed-safe).
+/// MVS-Ordered Bounded PubGrub Dependency Resolver (`<= 4,096` packages, `proven`, `no_alloc`, `no_recursion`, C11-seed-safe).
 ///
 /// Flat SoA representation (zero heap, C11-seed-safe):
 /// - **Candidate Catalog (`candWords`, 6 `u64` words/entry):**
@@ -32,9 +32,9 @@ pub struct ResolveResult {
     pub let conflictBucket: u64
 }
 
-/// Zero-allocation MVS-ordered bounded PubGrub dependency resolver (`proven`, `<= 1,024` packages, C11-seed-safe).
+/// Zero-allocation MVS-ordered bounded PubGrub dependency resolver (`proven`, `<= 4,096` packages, C11-seed-safe).
 pub struct PkgResolver {
-    pub static fun maxPackages() -> usize spec { effects no_alloc, no_recursion; ensures result == 1_024 } { 1_024 }
+    pub static fun maxPackages() -> usize spec { effects no_alloc, no_recursion; ensures result == 4_096 } { 4_096 }
     pub static fun candStride() -> usize spec { effects no_alloc, no_recursion; ensures result == 6 } { 6 }
     pub static fun edgeStride() -> usize spec { effects no_alloc, no_recursion; ensures result == 6 } { 6 }
     pub static fun patchStride() -> usize spec { effects no_alloc, no_recursion; ensures result == 3 } { 3 }
@@ -100,7 +100,7 @@ pub struct PkgResolver {
     private static fun findPatch(
         _ patchWords: Span<u64>, patchCount: usize, nameHash: u64, bucket: u64
     ) -> usize
-    spec { effects no_alloc, no_recursion; requires patchCount <= 1_024 && patchCount * 3 <= patchWords.count } {
+    spec { effects no_alloc, no_recursion; requires patchCount <= 4_096 && patchCount * 3 <= patchWords.count } {
         for i in 0..patchCount {
             if patchWords[i * 3] == nameHash && patchWords[i * 3 + 1] == bucket {
                 return patchWords[i * 3 + 2] as usize
@@ -113,7 +113,7 @@ pub struct PkgResolver {
     private static fun findSlot(
         _ selWords: Span<u64>, selCount: usize, nameHash: u64, bucket: u64
     ) -> usize
-    spec { effects no_alloc, no_recursion; requires selCount <= 1_024 && selCount * 4 <= selWords.count; ensures result <= selCount } {
+    spec { effects no_alloc, no_recursion; requires selCount <= 4_096 && selCount * 4 <= selWords.count; ensures result <= selCount } {
         for i in 0..selCount {
             if selWords[i * 4] == nameHash && selWords[i * 4 + 1] == bucket {
                 return i
@@ -131,8 +131,8 @@ pub struct PkgResolver {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires candCount <= 1_024 && candCount * 6 <= candWords.count
-        requires patchCount <= 1_024 && patchCount * 3 <= patchWords.count
+        requires candCount <= 4_096 && candCount * 6 <= candWords.count
+        requires patchCount <= 4_096 && patchCount * 3 <= patchWords.count
     } {
         let patched: usize = PkgResolver.findPatch(patchWords, patchCount: patchCount, nameHash: nameHash, bucket: bucket)
         if patched < candCount {
@@ -164,9 +164,9 @@ pub struct PkgResolver {
     ) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires candCount <= 1_024 && candCount * 6 <= candWords.count
-        requires edgeCount <= 4_096 && edgeCount * 6 <= edgeWords.count
-        requires selCount <= 1_024 && selCount * 4 <= selWords.count
+        requires candCount <= 4_096 && candCount * 6 <= candWords.count
+        requires edgeCount <= 16_384 && edgeCount * 6 <= edgeWords.count
+        requires selCount <= 4_096 && selCount * 4 <= selWords.count
     } {
         for s in 0..selCount {
             let ci = selWords[s * 4 + 2] as usize
@@ -195,9 +195,9 @@ pub struct PkgResolver {
     )
     spec {
         effects no_alloc, no_recursion
-        requires candCount <= 1_024 && candCount * 6 <= candWords.count
-        requires edgeCount <= 4_096 && edgeCount * 6 <= edgeWords.count
-        requires selCount <= 1_024 && selCount * 4 <= selWords.count && outBounds.count >= 2
+        requires candCount <= 4_096 && candCount * 6 <= candWords.count
+        requires edgeCount <= 16_384 && edgeCount * 6 <= edgeWords.count
+        requires selCount <= 4_096 && selCount * 4 <= selWords.count && outBounds.count >= 2
     } {
         for s in 0..selCount {
             let ci = selWords[s * 4 + 2] as usize
@@ -228,10 +228,10 @@ pub struct PkgResolver {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires candCount <= 1_024 && candCount * 6 <= candWords.count
-        requires edgeCount <= 4_096 && eb + 6 <= edgeWords.count && edgeCount * 6 <= edgeWords.count
-        requires patchCount <= 1_024 && patchCount * 3 <= patchWords.count
-        requires selCountBox.count >= 1 && selCountBox[0] <= 1_024 && selWords.count >= 4_096 && changed.count >= 1
+        requires candCount <= 4_096 && candCount * 6 <= candWords.count
+        requires edgeCount <= 16_384 && eb + 6 <= edgeWords.count && edgeCount * 6 <= edgeWords.count
+        requires patchCount <= 4_096 && patchCount * 3 <= patchWords.count
+        requires selCountBox.count >= 1 && selCountBox[0] <= 4_096 && selWords.count >= 16_384 && changed.count >= 1
     } {
         let tName: u64 = edgeWords[eb]
         let tBuck: u64 = edgeWords[eb + 1]
@@ -293,10 +293,10 @@ pub struct PkgResolver {
     ) -> ResolveResult
     spec {
         effects no_alloc, no_recursion
-        requires candCount <= 1_024 && candCount * 6 <= candWords.count
-        requires edgeCount <= 4_096 && edgeCount * 6 <= edgeWords.count
-        requires patchCount <= 1_024 && patchCount * 3 <= patchWords.count
-        requires rootCount <= rootCands.count && rootCount <= 1_024 && selWords.count >= 4_096
+        requires candCount <= 4_096 && candCount * 6 <= candWords.count
+        requires edgeCount <= 16_384 && edgeCount * 6 <= edgeWords.count
+        requires patchCount <= 4_096 && patchCount * 3 <= patchWords.count
+        requires rootCount <= rootCands.count && rootCount <= 4_096 && selWords.count >= 16_384
     } {
         var selCountBox = Span<usize>(stack: 1)
         selCountBox[0] = 0
@@ -316,7 +316,7 @@ pub struct PkgResolver {
             selCountBox[0] = sc + 1
         }
         var changed = Span<u8>(stack: 1)
-        for _pass in 0..1_024 {
+        for _pass in 0..4_096 {
             changed[0] = 0
             let curCount: usize = selCountBox[0]
             for s in 0..curCount {
@@ -351,8 +351,8 @@ pub struct PkgResolver {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires candCount <= 1_024 && candCount * 6 <= candWords.count
-        requires edgeCount <= 4_096 && edgeCount * 6 <= edgeWords.count
+        requires candCount <= 4_096 && candCount * 6 <= candWords.count
+        requires edgeCount <= 16_384 && edgeCount * 6 <= edgeWords.count
     } {
         if importerCandIdx >= candCount { return PkgResolver.statusPhantomImport() }
         if candWords[importerCandIdx * 6] == importedNameHash { return PkgResolver.statusOk() }
@@ -380,7 +380,8 @@ test "PkgResolver: diamond D@1.2+D@2.0 coexistence, 0.2/0.3 separation, MVS, [pa
     var edges = Span<u64>(stack: 60)
     var patches = Span<u64>(stack: 12)
     var roots = Span<u32>(stack: 4)
-    var sel = Span<u64>(stack: 4_096)
+    var sel = Span<u64>(heap: 16_384)
+    defer { sel.deallocate() }
 
     // Edges: App->B(^1.0), App->C(^1.0); B->D(^1.1), B->D(^0.2); C->D(^1.4), C->D(^2.0), C->D(^0.3)
     PkgResolver.setEdge(&edges, idx: 0, targetNameHash: hB, targetBucket: b1, minVer: PkgMangle.packVersion(major: 1, minor: 0, patch: 0), maxVer: 0, isExact: false)

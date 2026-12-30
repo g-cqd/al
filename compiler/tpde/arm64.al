@@ -395,6 +395,46 @@ pub struct TpdeArm64Enc {
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
         TpdeArm64Enc.push(TpdeArm64Enc.encodeRet(), &code, &pos)
     }
+
+    private static fun hasReads(_ op: u32) -> bool
+    spec { effects no_alloc, no_recursion } { op != 0 && op != 1 && op != 32 && op != 33 && op != 39 }
+
+    private static fun hasRhsRead(_ op: u32) -> bool
+    spec { effects no_alloc, no_recursion } { op != 21 && op != 22 && op != 54 && op != 31 }
+
+    /// Computes 1-based last-use instruction index for vregs `0..1023` in flat `LlvmBuilder` IR.
+    pub static fun buildLastUse1024(_ ir: Span<u64>, instCount: usize, lastUse: inout Span<u32>)
+    spec { effects no_alloc, no_recursion; requires lastUse.count >= 1024 } {
+        for i in 0..instCount {
+            if i *% 2 +% 1 >= ir.count { break }
+            let w0: u64 = ir[i *% 2]
+            let op = (w0 & 0xFF) as u32
+            if !TpdeArm64Enc.hasReads(op) { continue }
+            let step = (i +% 1) as u32
+            let lhs = ((w0 >> 32) & 0xFFFF) as u32
+            let rhs = ((w0 >> 48) & 0xFFFF) as u32
+            if lhs < 1024 { lastUse[lhs as usize] = step }
+            if TpdeArm64Enc.hasRhsRead(op) && rhs < 1024 { lastUse[rhs as usize] = step }
+            if op == 23 && (ir[i *% 2 +% 1] & 0xFFFF) < 1024 { lastUse[(ir[i *% 2 +% 1] & 0xFFFF) as usize] = step }
+        }
+    }
+
+    private static fun reclaimOneReg(v: u32, step: u32, origFree: u32, maxReg: u8, _ regMap: Span<u8>, _ lastUse: Span<u32>, freeMask: inout Span<u32>)
+    spec { effects no_alloc, no_recursion; requires maxReg <= 32 && regMap.count >= 1024 && lastUse.count >= 1024 && freeMask.count >= 1 } {
+        if v < 1024 && lastUse[v as usize] == step && regMap[v as usize] < maxReg {
+            freeMask[0] |= origFree & ((1 as u32) << (regMap[v as usize] as u32))
+        }
+    }
+
+    /// Reclaims physical registers for operands whose last use is `step`, masked by `origFree`.
+    pub static fun reclaimDead1024(_ w0: u64, _ aux: u64, step: u32, origFree: u32, maxReg: u8, _ regMap: Span<u8>, _ lastUse: Span<u32>, freeMask: inout Span<u32>)
+    spec { effects no_alloc, no_recursion; requires maxReg <= 32 && regMap.count >= 1024 && lastUse.count >= 1024 && freeMask.count >= 1 } {
+        let op = (w0 & 0xFF) as u32
+        if !TpdeArm64Enc.hasReads(op) { return }
+        TpdeArm64Enc.reclaimOneReg(v: ((w0 >> 32) & 0xFFFF) as u32, step: step, origFree: origFree, maxReg: maxReg, regMap, lastUse, &freeMask)
+        if TpdeArm64Enc.hasRhsRead(op) { TpdeArm64Enc.reclaimOneReg(v: ((w0 >> 48) & 0xFFFF) as u32, step: step, origFree: origFree, maxReg: maxReg, regMap, lastUse, &freeMask) }
+        if op == 23 { TpdeArm64Enc.reclaimOneReg(v: (aux & 0xFFFF) as u32, step: step, origFree: origFree, maxReg: maxReg, regMap, lastUse, &freeMask) }
+    }
 }
 
 test "TpdeArm64Enc emits hardware-verified MOVZ/MOVK, ALU, UDIV/MSUB, CMP/CSET/CSEL, CBNZ, NEON, LSE & RET" {

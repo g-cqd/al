@@ -55,7 +55,7 @@ pub struct PkgLockfile {
     }
 
     private static fun putLit(out: inout Span<u8>, at pos: usize, tag: u32) -> usize
-    spec { effects no_alloc, no_recursion; requires pos <= out.count && out.count <= 1_000_000; ensures result <= out.count +% 1 } {
+    spec { effects no_alloc, no_recursion; requires pos <= out.count && out.count <= 4_000_000; ensures result <= out.count +% 1 } {
         var tmp = Span<u8>(stack: 24)
         let n: usize = PkgLockfile.fillLockLit(tag: tag, &tmp)
         if n > out.count -% pos { return out.count +% 1 }
@@ -64,7 +64,7 @@ pub struct PkgLockfile {
     }
 
     private static fun putU64Dec(out: inout Span<u8>, at pos: usize, _ val: u64) -> usize
-    spec { effects no_alloc, no_recursion; requires pos <= out.count && out.count <= 1_000_000; ensures result <= out.count +% 1 } {
+    spec { effects no_alloc, no_recursion; requires pos <= out.count && out.count <= 4_000_000; ensures result <= out.count +% 1 } {
         var tmp = Span<u8>(stack: 24)
         var n: usize = 0
         var v: u64 = val
@@ -85,7 +85,7 @@ pub struct PkgLockfile {
     }
 
     private static fun putHex64(out: inout Span<u8>, at pos: usize, _ val: u64) -> usize
-    spec { effects no_alloc, no_recursion; requires pos <= out.count && out.count <= 1_000_000; ensures result <= out.count +% 1 } {
+    spec { effects no_alloc, no_recursion; requires pos <= out.count && out.count <= 4_000_000; ensures result <= out.count +% 1 } {
         if 16 > out.count -% pos { return out.count +% 1 }
         for i in 0..16 {
             let nib = ((val >> (((15 -% i) * 4) as u64)) & 0xF) as u8
@@ -96,12 +96,12 @@ pub struct PkgLockfile {
 
     /// Formats the deterministic `al.lock` v1 header (`version = 1\n`).
     pub static fun writeHeader(out: inout Span<u8>, at pos: usize) -> usize
-    spec { effects no_alloc, no_recursion; requires pos <= out.count && out.count <= 1_000_000; ensures result <= out.count +% 1 } {
+    spec { effects no_alloc, no_recursion; requires pos <= out.count && out.count <= 4_000_000; ensures result <= out.count +% 1 } {
         PkgLockfile.putLit(&out, at: pos, tag: 0)
     }
 
     private static fun putVersionTriple(out: inout Span<u8>, at pos: usize, major: u32, minor: u32, patch: u32) -> usize
-    spec { effects no_alloc, no_recursion; requires pos <= out.count && out.count <= 1_000_000; ensures result <= out.count +% 1 } {
+    spec { effects no_alloc, no_recursion; requires pos <= out.count && out.count <= 4_000_000; ensures result <= out.count +% 1 } {
         var p: usize = PkgLockfile.putU64Dec(&out, at: pos, major as u64)
         if p >= out.count { return out.count +% 1 }
         out[p] = '.'
@@ -112,7 +112,7 @@ pub struct PkgLockfile {
     }
 
     private static fun putEntryTail(out: inout Span<u8>, at pos: usize, _ entry: LockEntry) -> usize
-    spec { effects no_alloc, no_recursion; requires pos <= out.count && out.count <= 1_000_000; ensures result <= out.count +% 1 } {
+    spec { effects no_alloc, no_recursion; requires pos <= out.count && out.count <= 4_000_000; ensures result <= out.count +% 1 } {
         var p: usize = PkgLockfile.putLit(&out, at: pos, tag: 3)
         if p > out.count { return out.count +% 1 }
         p = PkgLockfile.putU64Dec(&out, at: p, entry.compatBucket)
@@ -131,7 +131,7 @@ pub struct PkgLockfile {
 
     /// Formats one deterministic `[[package]]` entry into `out[pos..)`; returns next cursor or `out.count +% 1` on overflow.
     pub static fun writeEntry(out: inout Span<u8>, at pos: usize, _ name: Span<u8>, nameLen: usize, _ entry: LockEntry) -> usize
-    spec { effects no_alloc, no_recursion; requires pos <= out.count && out.count <= 1_000_000 && nameLen <= name.count && nameLen <= 4_096; ensures result <= out.count +% 1 } {
+    spec { effects no_alloc, no_recursion; requires pos <= out.count && out.count <= 4_000_000 && nameLen <= name.count && nameLen <= 16_384; ensures result <= out.count +% 1 } {
         if pos >= out.count { return out.count +% 1 }
         out[pos] = '\n'
         var p: usize = PkgLockfile.putLit(&out, at: pos +% 1, tag: 1)
@@ -234,7 +234,7 @@ pub struct PkgLockfile {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires startPos <= limit && limit <= src.count && limit <= 1_000_000 && outFields.count >= 7
+        requires startPos <= limit && limit <= src.count && limit <= 4_000_000 && outFields.count >= 7
     } {
         var p: usize = PkgLockfile.skipLockWS(src, at: startPos, end: limit)
         if !PkgLockfile.matchLit(src, at: p, end: limit, tag: 1) { return 0 }
@@ -256,7 +256,7 @@ pub struct PkgLockfile {
     ) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires grantCount <= 1_024 && grantCount * 4 <= grantWords.count
+        requires grantCount <= 4_096 && grantCount * 4 <= grantWords.count
     } {
         for i in 0..grantCount {
             let b: usize = i * 4
@@ -270,7 +270,7 @@ pub struct PkgLockfile {
     private static fun attenuatePass(
         pkgCount: usize, _ rowPtr: Span<u32>, _ colIdx: Span<u32>, effCeiling: inout Span<u64>
     ) -> bool
-    spec { effects no_alloc, no_recursion; requires pkgCount >= 1 && pkgCount <= 1_024 && pkgCount <= effCeiling.count } {
+    spec { effects no_alloc, no_recursion; requires pkgCount >= 1 && pkgCount <= 4_096 && pkgCount <= effCeiling.count } {
         var changed = false
         for u in 0..pkgCount {
             if u + 1 >= rowPtr.count { continue }
@@ -301,9 +301,9 @@ pub struct PkgLockfile {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires pkgCount >= 1 && pkgCount <= 1_024 && pkgCount * 3 <= pkgTriples.count
+        requires pkgCount >= 1 && pkgCount <= 4_096 && pkgCount * 3 <= pkgTriples.count
         requires pkgCount <= requestedCaps.count && pkgCount <= effCeiling.count
-        requires grantCount <= 1_024 && grantCount * 4 <= grantWords.count && diagOut.count >= 2
+        requires grantCount <= 4_096 && grantCount * 4 <= grantWords.count && diagOut.count >= 2
     } {
         diagOut[0] = 0
         diagOut[1] = 0

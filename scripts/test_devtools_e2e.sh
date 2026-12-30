@@ -706,7 +706,7 @@ if (cd "$PKG_DIR" && "$AL_BIN" pkg init demo_pkg_e2e >/dev/null 2>&1) \
     && out_aud="$(cd "$ROOT" && "$AL_BIN" audit --strict-ct --export-smt "$ROOT/std/compiler/theory_opt.al" 2>&1)" \
     && printf '%s' "$out_aud" | grep -q "(set-logic QF_BV)" \
     && printf '%s' "$out_aud" | grep -q "\[strict-ct\]" \
-    && out_tl="$(cd "$ROOT" && "$AL_BIN" test --timeout 5000 --check-leaks "$ROOT/std/tools/pkg.al" 2>&1)" \
+    && out_tl="$(cd "$ROOT" && "$AL_BIN" test --auto --timeout 5000 --check-leaks "$ROOT/std/tools/pkg.al" 2>&1)" \
     && printf '%s' "$out_tl" | grep -q "0 unfreed allocations"; then
     ok "19. al pkg (init/check/tree/sbom/build), coverage, obligations, audit --strict-ct --export-smt & test --check-leaks pass"
 else
@@ -3165,6 +3165,29 @@ else
 fi
 }
 
+run_test_105() {
+    local TMP="$BASE_TMP/t_105"
+    local RES_FILE="$BASE_TMP/res_105.txt"
+    mkdir -p "$TMP"
+# 105. Wave 107 Permanent Gate (`t1189`): 32-shard bit-exact reproducible parallel LLVM codegen (`t_w107_par_32_shards`
+#      2/2), 64-job `DriverRunner` & 4x `DriverLintDir` (`t_w107_runner_lint_dir_caps` 2/2), 4x enterprise `DriverLsp`
+#      (1 MB JSON-RPC) & `DriverDocVerify` (1,024 snippets/file; `t_w107_lsp_docverify_fmtdir_caps` 3/3), and core
+#      `Array`/`String`/`TextSpanSink` scale & helpers (`t_w107_array_string_stream_caps` 3/3)!
+local o_pa="" o_rn="" o_ls="" o_as=""
+if o_pa="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w107_par_32_shards.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_pa" \
+    && o_rn="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w107_runner_lint_dir_caps.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_rn" \
+    && o_ls="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w107_lsp_docverify_fmtdir_caps.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_ls" \
+    && o_as="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w107_array_string_stream_caps.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_as"; then
+    ok "105. Wave 107 gate (32-shard codegen 2/2, 64-job Runner+LintDir 2/2, LSP+DocVerify 3/3, Array/String/Sink 3/3 = 10/10) passes"
+else
+    fail "105. Wave 107 gate failed: pa=$o_pa rn=$o_rn ls=$o_ls as=$o_as"
+fi
+}
+
 # Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
 # (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
@@ -3238,7 +3261,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3282,7 +3305,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 104); do
+for tid in $(seq 1 105); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3300,4 +3323,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 104 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 105 ]]
