@@ -1,6 +1,6 @@
-// style:disable:file lint function_body_length -- fully register-unrolled ARMv8.2 `EOR3`/`XAR` Keccak-f[1600] rounds
+// style:disable:file lint function_body_length -- fully register-unrolled ARMv8.2 `EOR3`/`XAR`/`RAX1`/`BCAX` Keccak-f[1600] rounds
 /// NIST FIPS 202 Keccak-f[1600] permutation, SHA3-256 / SHA3-512, and SHAKE128 / SHAKE256
-/// (register-unrolled scalar + ARMv8.2 SHA3 `EOR3`/`XAR` 2-way parallel Keccak-f[1600]x2, zero heap).
+/// (register-unrolled ARMv8.2 `FEAT_SHA3` `RAX1`/`BCAX` + 2-way parallel `EOR3`/`XAR`/`RAX1`/`BCAX` Keccak-f[1600]x2, zero heap).
 ///
 /// ```al
 /// var digest = Span<u8>(stack: 32)
@@ -43,7 +43,20 @@ pub struct Keccak: CryptographicDigest, Sendable {
         n == 0 ? x : ((x << n) | (x >> (64 - n)))
     }
 
-    /// Single fully unrolled register-resident Keccak-f[1600] round (`a -> out`), zero modulo/switch overhead.
+    /// Single-row Keccak Chi step via hardware `FEAT_SHA3` `Simd2<u64>.bcax` (`b[x] ^ (~b[x+1] & b[x+2])`).
+    @inline(always)
+    private static fun chiStoreRow(out: inout Span<u64>, at base: usize, _ b0: u64, _ b1: u64, _ b2: u64, _ b3: u64, _ b4: u64)
+    spec { effects no_alloc, no_recursion; requires base + 5 <= out.count } {
+        let r01: Simd2<u64> = Simd2<u64>.make(b0, b1).bcax(Simd2<u64>.make(b2, b3), Simd2<u64>.make(b1, b2))
+        let r23: Simd2<u64> = Simd2<u64>.make(b2, b3).bcax(Simd2<u64>.make(b4, b0), Simd2<u64>.make(b3, b4))
+        out[base] = r01.lane(0)
+        out[base +% 1] = r01.lane(1)
+        out[base +% 2] = r23.lane(0)
+        out[base +% 3] = r23.lane(1)
+        out[base +% 4] = b4 ^ ((~b0) & b1)
+    }
+
+    /// Single fully unrolled register-resident Keccak-f[1600] round (`a -> out`) using hardware `FEAT_SHA3` `rax1`/`bcax`.
     @inline(always, force)
     private static fun roundUnrolled(_ a: Span<u64>, out: inout Span<u64>, rc: u64)
     spec { effects no_alloc, no_recursion; requires a.count >= 25 && out.count >= 25 } {
@@ -52,10 +65,12 @@ pub struct Keccak: CryptographicDigest, Sendable {
         let c2: u64 = a[2] ^ a[7] ^ a[12] ^ a[17] ^ a[22]
         let c3: u64 = a[3] ^ a[8] ^ a[13] ^ a[18] ^ a[23]
         let c4: u64 = a[4] ^ a[9] ^ a[14] ^ a[19] ^ a[24]
-        let d0: u64 = c4 ^ ((c1 << 1) | (c1 >> 63))
-        let d1: u64 = c0 ^ ((c2 << 1) | (c2 >> 63))
-        let d2: u64 = c1 ^ ((c3 << 1) | (c3 >> 63))
-        let d3: u64 = c2 ^ ((c4 << 1) | (c4 >> 63))
+        let d01: Simd2<u64> = Simd2<u64>.make(c4, c0).rax1(Simd2<u64>.make(c1, c2))
+        let d23: Simd2<u64> = Simd2<u64>.make(c1, c2).rax1(Simd2<u64>.make(c3, c4))
+        let d0: u64 = d01.lane(0)
+        let d1: u64 = d01.lane(1)
+        let d2: u64 = d23.lane(0)
+        let d3: u64 = d23.lane(1)
         let d4: u64 = c3 ^ ((c0 << 1) | (c0 >> 63))
 
         let b0: u64 = a[0] ^ d0
@@ -67,11 +82,8 @@ pub struct Keccak: CryptographicDigest, Sendable {
         let b3: u64 = (t3 << 21) | (t3 >> 43)
         let t4: u64 = a[24] ^ d4
         let b4: u64 = (t4 << 14) | (t4 >> 50)
-        out[0] = (b0 ^ ((~b1) & b2)) ^ rc
-        out[1] = b1 ^ ((~b2) & b3)
-        out[2] = b2 ^ ((~b3) & b4)
-        out[3] = b3 ^ ((~b4) & b0)
-        out[4] = b4 ^ ((~b0) & b1)
+        Keccak.chiStoreRow(&out, at: 0, b0, b1, b2, b3, b4)
+        out[0] = out[0] ^ rc
 
         let t5: u64 = a[3] ^ d3
         let b5: u64 = (t5 << 28) | (t5 >> 36)
@@ -83,11 +95,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
         let b8: u64 = (t8 << 45) | (t8 >> 19)
         let t9: u64 = a[22] ^ d2
         let b9: u64 = (t9 << 61) | (t9 >> 3)
-        out[5] = b5 ^ ((~b6) & b7)
-        out[6] = b6 ^ ((~b7) & b8)
-        out[7] = b7 ^ ((~b8) & b9)
-        out[8] = b8 ^ ((~b9) & b5)
-        out[9] = b9 ^ ((~b5) & b6)
+        Keccak.chiStoreRow(&out, at: 5, b5, b6, b7, b8, b9)
 
         let t10: u64 = a[1] ^ d1
         let b10: u64 = (t10 << 1) | (t10 >> 63)
@@ -99,11 +107,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
         let b13: u64 = (t13 << 8) | (t13 >> 56)
         let t14: u64 = a[20] ^ d0
         let b14: u64 = (t14 << 18) | (t14 >> 46)
-        out[10] = b10 ^ ((~b11) & b12)
-        out[11] = b11 ^ ((~b12) & b13)
-        out[12] = b12 ^ ((~b13) & b14)
-        out[13] = b13 ^ ((~b14) & b10)
-        out[14] = b14 ^ ((~b10) & b11)
+        Keccak.chiStoreRow(&out, at: 10, b10, b11, b12, b13, b14)
 
         let t15: u64 = a[4] ^ d4
         let b15: u64 = (t15 << 27) | (t15 >> 37)
@@ -115,11 +119,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
         let b18: u64 = (t18 << 15) | (t18 >> 49)
         let t19: u64 = a[23] ^ d3
         let b19: u64 = (t19 << 56) | (t19 >> 8)
-        out[15] = b15 ^ ((~b16) & b17)
-        out[16] = b16 ^ ((~b17) & b18)
-        out[17] = b17 ^ ((~b18) & b19)
-        out[18] = b18 ^ ((~b19) & b15)
-        out[19] = b19 ^ ((~b15) & b16)
+        Keccak.chiStoreRow(&out, at: 15, b15, b16, b17, b18, b19)
 
         let t20: u64 = a[2] ^ d2
         let b20: u64 = (t20 << 62) | (t20 >> 2)
@@ -131,11 +131,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
         let b23: u64 = (t23 << 41) | (t23 >> 23)
         let t24: u64 = a[21] ^ d1
         let b24: u64 = (t24 << 2) | (t24 >> 62)
-        out[20] = b20 ^ ((~b21) & b22)
-        out[21] = b21 ^ ((~b22) & b23)
-        out[22] = b22 ^ ((~b23) & b24)
-        out[23] = b23 ^ ((~b24) & b20)
-        out[24] = b24 ^ ((~b20) & b21)
+        Keccak.chiStoreRow(&out, at: 20, b20, b21, b22, b23, b24)
     }
 
     /// Full 24-round Keccak-f[1600] permutation applied in place to `a[0..25]` (double-buffered ping-pong, zero copies).
@@ -159,9 +155,9 @@ pub struct Keccak: CryptographicDigest, Sendable {
     }
 
     @inline(always)
-    private static fun chiRow2x(_ b0: Simd2<u64>, _ b1: Simd2<u64>, _ b2: Simd2<u64>, _ allOnes: Simd2<u64>) -> Simd2<u64>
+    private static fun chiRow2x(_ b0: Simd2<u64>, _ b1: Simd2<u64>, _ b2: Simd2<u64>) -> Simd2<u64>
     spec { effects no_alloc, no_recursion } {
-        b0.xor(b1.xor(allOnes).and(b2))
+        b0.bcax(b2, b1)
     }
 
     @inline(always)
@@ -189,14 +185,11 @@ pub struct Keccak: CryptographicDigest, Sendable {
         x.shr(rot).or(x.shl(64 - rot))
     }
 
-    /// Single 2-way parallel Keccak-f[1600]x2 round (`s[0..50)` -> `o[0..50)`), transparently dispatching
-    /// `eor3Vec`/`xarVec` via single-proxy `@target(neon|scalar)` (hardware ARMv8.2 `EOR3`/`XAR` on NEON,
-    /// portable `Simd2<u64>` XOR+rotate on AVX2/AVX-512/scalar).
+    /// Single 2-way parallel Keccak-f[1600]x2 round (`s[0..50)` -> `o[0..50)`), using hardware ARMv8.2
+    /// `FEAT_SHA3` `EOR3`/`XAR`/`RAX1`/`BCAX` on NEON and bit-exact portable `Simd2<u64>` fallbacks elsewhere.
     @inline(always, force)
     private static fun round2x(_ s: Span<u64>, o: inout Span<u64>, rc: u64)
     spec { effects no_alloc, no_recursion; requires s.count >= 50 && o.count >= 50 } {
-        let ones: Simd2<u64> = Simd2<u64>.splat(0xFFFF_FFFF_FFFF_FFFF)
-        let zero: Simd2<u64> = Simd2<u64>.splat(0)
         let s0 = Simd2<u64>.load(s, at: 0)
         let s1 = Simd2<u64>.load(s, at: 2)
         let s2 = Simd2<u64>.load(s, at: 4)
@@ -228,66 +221,66 @@ pub struct Keccak: CryptographicDigest, Sendable {
         let c2 = Keccak.eor3Vec(Keccak.eor3Vec(s2, s7, s12), s17, s22)
         let c3 = Keccak.eor3Vec(Keccak.eor3Vec(s3, s8, s13), s18, s23)
         let c4 = Keccak.eor3Vec(Keccak.eor3Vec(s4, s9, s14), s19, s24)
-        let d0 = c4.xor(Keccak.xarVec(c1, zero, 63))
-        let d1 = c0.xor(Keccak.xarVec(c2, zero, 63))
-        let d2 = c1.xor(Keccak.xarVec(c3, zero, 63))
-        let d3 = c2.xor(Keccak.xarVec(c4, zero, 63))
-        let d4 = c3.xor(Keccak.xarVec(c0, zero, 63))
+        let d0 = c4.rax1(c1)
+        let d1 = c0.rax1(c2)
+        let d2 = c1.rax1(c3)
+        let d3 = c2.rax1(c4)
+        let d4 = c3.rax1(c0)
 
         let b0 = s0.xor(d0)
         let b1 = Keccak.xarVec(s6, d1, 20)
         let b2 = Keccak.xarVec(s12, d2, 21)
         let b3 = Keccak.xarVec(s18, d3, 43)
         let b4 = Keccak.xarVec(s24, d4, 50)
-        Keccak.chiRow2x(b0, b1, b2, ones).xor(Simd2<u64>.splat(rc)).store(&o, at: 0)
-        Keccak.chiRow2x(b1, b2, b3, ones).store(&o, at: 2)
-        Keccak.chiRow2x(b2, b3, b4, ones).store(&o, at: 4)
-        Keccak.chiRow2x(b3, b4, b0, ones).store(&o, at: 6)
-        Keccak.chiRow2x(b4, b0, b1, ones).store(&o, at: 8)
+        Keccak.chiRow2x(b0, b1, b2).xor(Simd2<u64>.splat(rc)).store(&o, at: 0)
+        Keccak.chiRow2x(b1, b2, b3).store(&o, at: 2)
+        Keccak.chiRow2x(b2, b3, b4).store(&o, at: 4)
+        Keccak.chiRow2x(b3, b4, b0).store(&o, at: 6)
+        Keccak.chiRow2x(b4, b0, b1).store(&o, at: 8)
 
         let b5 = Keccak.xarVec(s3, d3, 36)
         let b6 = Keccak.xarVec(s9, d4, 44)
         let b7 = Keccak.xarVec(s10, d0, 61)
         let b8 = Keccak.xarVec(s16, d1, 19)
         let b9 = Keccak.xarVec(s22, d2, 3)
-        Keccak.chiRow2x(b5, b6, b7, ones).store(&o, at: 10)
-        Keccak.chiRow2x(b6, b7, b8, ones).store(&o, at: 12)
-        Keccak.chiRow2x(b7, b8, b9, ones).store(&o, at: 14)
-        Keccak.chiRow2x(b8, b9, b5, ones).store(&o, at: 16)
-        Keccak.chiRow2x(b9, b5, b6, ones).store(&o, at: 18)
+        Keccak.chiRow2x(b5, b6, b7).store(&o, at: 10)
+        Keccak.chiRow2x(b6, b7, b8).store(&o, at: 12)
+        Keccak.chiRow2x(b7, b8, b9).store(&o, at: 14)
+        Keccak.chiRow2x(b8, b9, b5).store(&o, at: 16)
+        Keccak.chiRow2x(b9, b5, b6).store(&o, at: 18)
 
         let b10 = Keccak.xarVec(s1, d1, 63)
         let b11 = Keccak.xarVec(s7, d2, 58)
         let b12 = Keccak.xarVec(s13, d3, 39)
         let b13 = Keccak.xarVec(s19, d4, 56)
         let b14 = Keccak.xarVec(s20, d0, 46)
-        Keccak.chiRow2x(b10, b11, b12, ones).store(&o, at: 20)
-        Keccak.chiRow2x(b11, b12, b13, ones).store(&o, at: 22)
-        Keccak.chiRow2x(b12, b13, b14, ones).store(&o, at: 24)
-        Keccak.chiRow2x(b13, b14, b10, ones).store(&o, at: 26)
-        Keccak.chiRow2x(b14, b10, b11, ones).store(&o, at: 28)
+        Keccak.chiRow2x(b10, b11, b12).store(&o, at: 20)
+        Keccak.chiRow2x(b11, b12, b13).store(&o, at: 22)
+        Keccak.chiRow2x(b12, b13, b14).store(&o, at: 24)
+        Keccak.chiRow2x(b13, b14, b10).store(&o, at: 26)
+        Keccak.chiRow2x(b14, b10, b11).store(&o, at: 28)
 
         let b15 = Keccak.xarVec(s4, d4, 37)
         let b16 = Keccak.xarVec(s5, d0, 28)
         let b17 = Keccak.xarVec(s11, d1, 54)
         let b18 = Keccak.xarVec(s17, d2, 49)
         let b19 = Keccak.xarVec(s23, d3, 8)
-        Keccak.chiRow2x(b15, b16, b17, ones).store(&o, at: 30)
-        Keccak.chiRow2x(b16, b17, b18, ones).store(&o, at: 32)
-        Keccak.chiRow2x(b17, b18, b19, ones).store(&o, at: 34)
-        Keccak.chiRow2x(b18, b19, b15, ones).store(&o, at: 36)
-        Keccak.chiRow2x(b19, b15, b16, ones).store(&o, at: 38)
+        Keccak.chiRow2x(b15, b16, b17).store(&o, at: 30)
+        Keccak.chiRow2x(b16, b17, b18).store(&o, at: 32)
+        Keccak.chiRow2x(b17, b18, b19).store(&o, at: 34)
+        Keccak.chiRow2x(b18, b19, b15).store(&o, at: 36)
+        Keccak.chiRow2x(b19, b15, b16).store(&o, at: 38)
 
         let b20 = Keccak.xarVec(s2, d2, 2)
         let b21 = Keccak.xarVec(s8, d3, 9)
         let b22 = Keccak.xarVec(s14, d4, 25)
         let b23 = Keccak.xarVec(s15, d0, 23)
         let b24 = Keccak.xarVec(s21, d1, 62)
-        Keccak.chiRow2x(b20, b21, b22, ones).store(&o, at: 40)
-        Keccak.chiRow2x(b21, b22, b23, ones).store(&o, at: 42)
-        Keccak.chiRow2x(b22, b23, b24, ones).store(&o, at: 44)
-        Keccak.chiRow2x(b23, b24, b20, ones).store(&o, at: 46)
-        Keccak.chiRow2x(b24, b20, b21, ones).store(&o, at: 48)
+        Keccak.chiRow2x(b20, b21, b22).store(&o, at: 40)
+        Keccak.chiRow2x(b21, b22, b23).store(&o, at: 42)
+        Keccak.chiRow2x(b22, b23, b24).store(&o, at: 44)
+        Keccak.chiRow2x(b23, b24, b20).store(&o, at: 46)
+        Keccak.chiRow2x(b24, b20, b21).store(&o, at: 48)
     }
 
     /// ARMv8.2 SHA3 (`EOR3`/`XAR`) 2-way interleaved Keccak-f[1600]x2 permutation on `s[0..50)` (`lane i = (s[2i], s[2i+1])`).

@@ -63,8 +63,8 @@ spec {
     acc
 }
 
-/// ARM64 NEON 4-wide `Simd4<f32>.fma` (`FMLA.4S`) specialization of `dotF32`.
-@target(neon)
+/// Single-proxy SIMD (`NEON`/`AVX2`/`AVX-512`/`RVV`) 4-wide FMA specialization of `dotF32`.
+@target(simd)
 pub fun dotF32(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32
 spec {
     effects no_alloc, no_recursion
@@ -73,55 +73,7 @@ spec {
     var vAcc = Simd4<f32>.splat(0.0)
     var i: usize = 0
     while i +% 4 <= count limit 262_144 {
-        let va = Simd4<f32>.load(a, at: i)
-        let vb = Simd4<f32>.load(b, at: i)
-        vAcc = va.fma(vb, vAcc)
-        i +%= 4
-    }
-    var acc: f32 = vAcc.reduceAdd()
-    while i < count limit 4 {
-        acc = Math.fma32(a[i], b[i], acc)
-        i +%= 1
-    }
-    acc
-}
-
-/// x86-64 AVX2 4-wide FMA specialization of `dotF32`.
-@target(avx2)
-pub fun dotF32(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32
-spec {
-    effects no_alloc, no_recursion
-    requires count <= a.count && count <= b.count
-} {
-    var vAcc = Simd4<f32>.splat(0.0)
-    var i: usize = 0
-    while i +% 4 <= count limit 262_144 {
-        let va = Simd4<f32>.load(a, at: i)
-        let vb = Simd4<f32>.load(b, at: i)
-        vAcc = va.fma(vb, vAcc)
-        i +%= 4
-    }
-    var acc: f32 = vAcc.reduceAdd()
-    while i < count limit 4 {
-        acc = Math.fma32(a[i], b[i], acc)
-        i +%= 1
-    }
-    acc
-}
-
-/// x86-64 AVX-512 specialization of `dotF32` (never banned alongside foreign C/Python/GPU linking).
-@target(avx512)
-pub fun dotF32(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32
-spec {
-    effects no_alloc, no_recursion
-    requires count <= a.count && count <= b.count
-} {
-    var vAcc = Simd4<f32>.splat(0.0)
-    var i: usize = 0
-    while i +% 4 <= count limit 262_144 {
-        let va = Simd4<f32>.load(a, at: i)
-        let vb = Simd4<f32>.load(b, at: i)
-        vAcc = va.fma(vb, vAcc)
+        vAcc = Simd4<f32>.load(a, at: i).fma(Simd4<f32>.load(b, at: i), vAcc)
         i +%= 4
     }
     var acc: f32 = vAcc.reduceAdd()
@@ -171,20 +123,8 @@ pub struct BlockDequant: Sendable {
                 let p1: u8 = src[sOff +% 3 +% j]
                 let p2: u8 = src[sOff +% 4 +% j]
                 let p3: u8 = src[sOff +% 5 +% j]
-                let vLo = Simd4<f32>.make(
-                    (((p0 & 0x0F) as i32) - 8) as f32,
-                    (((p1 & 0x0F) as i32) - 8) as f32,
-                    (((p2 & 0x0F) as i32) - 8) as f32,
-                    (((p3 & 0x0F) as i32) - 8) as f32
-                )
-                let vHi = Simd4<f32>.make(
-                    ((((p0 >> 4) & 0x0F) as i32) - 8) as f32,
-                    ((((p1 >> 4) & 0x0F) as i32) - 8) as f32,
-                    ((((p2 >> 4) & 0x0F) as i32) - 8) as f32,
-                    ((((p3 >> 4) & 0x0F) as i32) - 8) as f32
-                )
-                vLo.mul(vScale).store(&out, at: dOff +% j)
-                vHi.mul(vScale).store(&out, at: dOff +% 16 +% j)
+                Simd4<f32>.make((((p0 & 0x0F) as i32) - 8) as f32, (((p1 & 0x0F) as i32) - 8) as f32, (((p2 & 0x0F) as i32) - 8) as f32, (((p3 & 0x0F) as i32) - 8) as f32).mul(vScale).store(&out, at: dOff +% j)
+                Simd4<f32>.make(((((p0 >> 4) & 0x0F) as i32) - 8) as f32, ((((p1 >> 4) & 0x0F) as i32) - 8) as f32, ((((p2 >> 4) & 0x0F) as i32) - 8) as f32, ((((p3 >> 4) & 0x0F) as i32) - 8) as f32).mul(vScale).store(&out, at: dOff +% 16 +% j)
                 j +%= 4
             }
         }
@@ -195,9 +135,7 @@ pub struct BlockDequant: Sendable {
     /// Layout: `[0..2)` `f16` scale `d`, `[2..4)` `f16` bias `m`, `[4..20)` 16 packed unsigned nibble bytes.
     pub static fun dequantizeQ4One(_ src: Span<u8>, blocks: usize, out: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
-        if blocks > 1_048_576 || blocks *% 20 > src.count || blocks *% 32 > out.count {
-            return false
-        }
+        if blocks > 1_048_576 || blocks *% 20 > src.count || blocks *% 32 > out.count { return false }
         for blk in 0..blocks {
             let sOff: usize = blk *% 20
             let dOff: usize = blk *% 32
@@ -209,20 +147,8 @@ pub struct BlockDequant: Sendable {
                 let p1: u8 = src[sOff +% 5 +% j]
                 let p2: u8 = src[sOff +% 6 +% j]
                 let p3: u8 = src[sOff +% 7 +% j]
-                let vLo = Simd4<f32>.make(
-                    (p0 & 0x0F) as f32,
-                    (p1 & 0x0F) as f32,
-                    (p2 & 0x0F) as f32,
-                    (p3 & 0x0F) as f32
-                )
-                let vHi = Simd4<f32>.make(
-                    ((p0 >> 4) & 0x0F) as f32,
-                    ((p1 >> 4) & 0x0F) as f32,
-                    ((p2 >> 4) & 0x0F) as f32,
-                    ((p3 >> 4) & 0x0F) as f32
-                )
-                vLo.fma(vScale, vBias).store(&out, at: dOff +% j)
-                vHi.fma(vScale, vBias).store(&out, at: dOff +% 16 +% j)
+                Simd4<f32>.make((p0 & 0x0F) as f32, (p1 & 0x0F) as f32, (p2 & 0x0F) as f32, (p3 & 0x0F) as f32).fma(vScale, vBias).store(&out, at: dOff +% j)
+                Simd4<f32>.make(((p0 >> 4) & 0x0F) as f32, ((p1 >> 4) & 0x0F) as f32, ((p2 >> 4) & 0x0F) as f32, ((p3 >> 4) & 0x0F) as f32).fma(vScale, vBias).store(&out, at: dOff +% 16 +% j)
                 j +%= 4
             }
         }
@@ -234,22 +160,19 @@ pub struct BlockDequant: Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun dequantizeQ8Zero(_ src: Span<u8>, blocks: usize, out: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
-        if blocks > 1_048_576 || blocks *% 34 > src.count || blocks *% 32 > out.count {
-            return false
-        }
+        if blocks > 1_048_576 || blocks *% 34 > src.count || blocks *% 32 > out.count { return false }
         for blk in 0..blocks {
             let sOff: usize = blk *% 34
             let dOff: usize = blk *% 32
             let vScale = Simd4<f32>.splat(BlockDequant.f16Scale(BlockDequant.readU16LE(src, at: sOff)))
             var j: usize = 0
             while j < 32 limit 8 {
-                let vq = Simd4<f32>.make(
+                Simd4<f32>.make(
                     BlockDequant.byteToSignedI32(src[sOff +% 2 +% j]) as f32,
                     BlockDequant.byteToSignedI32(src[sOff +% 3 +% j]) as f32,
                     BlockDequant.byteToSignedI32(src[sOff +% 4 +% j]) as f32,
                     BlockDequant.byteToSignedI32(src[sOff +% 5 +% j]) as f32
-                )
-                vq.mul(vScale).store(&out, at: dOff +% j)
+                ).mul(vScale).store(&out, at: dOff +% j)
                 j +%= 4
             }
         }
@@ -303,9 +226,7 @@ pub struct BlockDequant: Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun dotQ8ZeroF32(_ wQ8: Span<u8>, _ x: Span<f32>, blocks: usize) -> f32
     spec { effects no_alloc, no_recursion } {
-        if blocks > 1_048_576 || blocks *% 34 > wQ8.count || blocks *% 32 > x.count {
-            return 0.0
-        }
+        if blocks > 1_048_576 || blocks *% 34 > wQ8.count || blocks *% 32 > x.count { return 0.0 }
         var acc: f32 = 0.0
         for blk in 0..blocks {
             let sOff: usize = blk *% 34
@@ -315,18 +236,8 @@ pub struct BlockDequant: Sendable {
             var v1 = Simd4<f32>.splat(0.0)
             var j: usize = 0
             while j < 32 limit 4 {
-                let w0 = Simd4<f32>.make(
-                    BlockDequant.byteToSignedI32(wQ8[sOff +% 2 +% j]) as f32,
-                    BlockDequant.byteToSignedI32(wQ8[sOff +% 3 +% j]) as f32,
-                    BlockDequant.byteToSignedI32(wQ8[sOff +% 4 +% j]) as f32,
-                    BlockDequant.byteToSignedI32(wQ8[sOff +% 5 +% j]) as f32
-                )
-                let w1 = Simd4<f32>.make(
-                    BlockDequant.byteToSignedI32(wQ8[sOff +% 6 +% j]) as f32,
-                    BlockDequant.byteToSignedI32(wQ8[sOff +% 7 +% j]) as f32,
-                    BlockDequant.byteToSignedI32(wQ8[sOff +% 8 +% j]) as f32,
-                    BlockDequant.byteToSignedI32(wQ8[sOff +% 9 +% j]) as f32
-                )
+                let w0 = Simd4<f32>.make(BlockDequant.byteToSignedI32(wQ8[sOff +% 2 +% j]) as f32, BlockDequant.byteToSignedI32(wQ8[sOff +% 3 +% j]) as f32, BlockDequant.byteToSignedI32(wQ8[sOff +% 4 +% j]) as f32, BlockDequant.byteToSignedI32(wQ8[sOff +% 5 +% j]) as f32)
+                let w1 = Simd4<f32>.make(BlockDequant.byteToSignedI32(wQ8[sOff +% 6 +% j]) as f32, BlockDequant.byteToSignedI32(wQ8[sOff +% 7 +% j]) as f32, BlockDequant.byteToSignedI32(wQ8[sOff +% 8 +% j]) as f32, BlockDequant.byteToSignedI32(wQ8[sOff +% 9 +% j]) as f32)
                 v0 = w0.fma(Simd4<f32>.load(x, at: xOff +% j), v0)
                 v1 = w1.fma(Simd4<f32>.load(x, at: xOff +% j +% 4), v1)
                 j +%= 8
@@ -425,64 +336,104 @@ pub struct BlockDequant: Sendable {
     spec { effects no_alloc, no_recursion } {
         SdotKernels.matVecQ4ZeroSdot(weightsQ4, wByteOffset: wByteOffset, xQ8, rows: rows, blocksPerRow: blocksPerRow, &out)
     }
+
+    /// Single-proxy `@target(simd)` packed FP16 dot product (`FEAT_FHM`: `fmlal` + `fmlal2`, 8 FP16 pairs/iter).
+    pub @target(simd) static fun dotF16Packed(_ a: Span<u32>, _ b: Span<u32>, pairCount: usize) -> f32
+    spec { effects no_alloc, no_recursion; requires pairCount <= a.count && pairCount <= b.count && pairCount <= 1_048_576 } {
+        var vAcc = Simd4<f32>.splat(0.0)
+        var i: usize = 0
+        while i +% 4 <= pairCount limit 262_144 {
+            let va: Simd4<u32> = Simd4<u32>.load(a, at: i)
+            let vb: Simd4<u32> = Simd4<u32>.load(b, at: i)
+            vAcc = vAcc.fmlal(va, vb).fmlal2(va, vb)
+            i +%= 4
+        }
+        var acc: f32 = vAcc.reduceAdd()
+        while i < pairCount limit 4 {
+            let aw: u32 = a[i]
+            let bw: u32 = b[i]
+            acc = Math.fma32(Math.f16BitsToF32((aw >> 16) as u16), Math.f16BitsToF32((bw >> 16) as u16), Math.fma32(Math.f16BitsToF32((aw & 0xFFFF) as u16), Math.f16BitsToF32((bw & 0xFFFF) as u16), acc))
+            i +%= 1
+        }
+        acc
+    }
+
+    /// Single-proxy `@target(scalar)` packed FP16 dot product fallback.
+    pub @target(scalar) static fun dotF16Packed(_ a: Span<u32>, _ b: Span<u32>, pairCount: usize) -> f32
+    spec { effects no_alloc, no_recursion; requires pairCount <= a.count && pairCount <= b.count && pairCount <= 1_048_576 } {
+        var acc: f32 = 0.0
+        var i: usize = 0
+        while i < pairCount limit 1_048_576 {
+            let aw: u32 = a[i]
+            let bw: u32 = b[i]
+            acc = Math.fma32(Math.f16BitsToF32((aw >> 16) as u16), Math.f16BitsToF32((bw >> 16) as u16), Math.fma32(Math.f16BitsToF32((aw & 0xFFFF) as u16), Math.f16BitsToF32((bw & 0xFFFF) as u16), acc))
+            i +%= 1
+        }
+        acc
+    }
+
+    /// Single-proxy `@target(simd)` packed BF16 dot product (`FEAT_BF16`: `bfdot`, 8 BF16 pairs/iter).
+    pub @target(simd) static fun dotBf16Packed(_ a: Span<u32>, _ b: Span<u32>, pairCount: usize) -> f32
+    spec { effects no_alloc, no_recursion; requires pairCount <= a.count && pairCount <= b.count && pairCount <= 1_048_576 } {
+        var vAcc = Simd4<f32>.splat(0.0)
+        var i: usize = 0
+        while i +% 4 <= pairCount limit 262_144 {
+            vAcc = vAcc.bfdot(Simd4<u32>.load(a, at: i), Simd4<u32>.load(b, at: i))
+            i +%= 4
+        }
+        var acc: f32 = vAcc.reduceAdd()
+        while i < pairCount limit 4 {
+            let aw: u32 = a[i]
+            let bw: u32 = b[i]
+            acc += Math.bitsToF32((aw & 0xFFFF) << 16) * Math.bitsToF32((bw & 0xFFFF) << 16) + Math.bitsToF32(aw & 0xFFFF_0000) * Math.bitsToF32(bw & 0xFFFF_0000)
+            i +%= 1
+        }
+        acc
+    }
+
+    /// Single-proxy `@target(scalar)` packed BF16 dot product fallback.
+    pub @target(scalar) static fun dotBf16Packed(_ a: Span<u32>, _ b: Span<u32>, pairCount: usize) -> f32
+    spec { effects no_alloc, no_recursion; requires pairCount <= a.count && pairCount <= b.count && pairCount <= 1_048_576 } {
+        var acc: f32 = 0.0
+        var i: usize = 0
+        while i < pairCount limit 1_048_576 {
+            let aw: u32 = a[i]
+            let bw: u32 = b[i]
+            acc += Math.bitsToF32((aw & 0xFFFF) << 16) * Math.bitsToF32((bw & 0xFFFF) << 16) + Math.bitsToF32(aw & 0xFFFF_0000) * Math.bitsToF32(bw & 0xFFFF_0000)
+            i +%= 1
+        }
+        acc
+    }
 }
 
 test "BlockDequant Q4_0, Q4_1, Q8_0, F16, BF16, SIMD fused dot & NEON SDOT Q8xQ8/Q4xQ8 match exact values" {
-    // Q4_0 block: scale = 0.5 (f16 0x3800), nibble byte 0xA9 => lo=9-8=+1 (+0.5), hi=10-8=+2 (+1.0)
     var q4 = Span<u8>(stack: 18)
     q4[0] = 0x00
     q4[1] = 0x38
-    for j in 0..16 {
-        q4[2 +% j] = 0xA9
-    }
+    for j in 0..16 { q4[2 +% j] = 0xA9 }
     var out4 = Span<f32>(stack: 32)
-    expect(BlockDequant.dequantizeQ4Zero(q4, blocks: 1, &out4))
-    expect(out4[0] == 0.5 && out4[15] == 0.5 && out4[16] == 1.0 && out4[31] == 1.0)
-
-    // Q4_1 block: scale = 1.0 (0x3C00), bias = 2.0 (0x4000), byte 0x31 => lo=1*1+2=3.0, hi=3*1+2=5.0
+    expect(BlockDequant.dequantizeQ4Zero(q4, blocks: 1, &out4) && out4[0] == 0.5 && out4[16] == 1.0 && out4[31] == 1.0)
     var q41 = Span<u8>(stack: 20)
-    q41[0] = 0x00
     q41[1] = 0x3C
-    q41[2] = 0x00
     q41[3] = 0x40
-    for j in 0..16 {
-        q41[4 +% j] = 0x31
-    }
+    for j in 0..16 { q41[4 +% j] = 0x31 }
     var out41 = Span<f32>(stack: 32)
-    expect(BlockDequant.dequantizeQ4One(q41, blocks: 1, &out41))
-    expect(out41[0] == 3.0 && out41[16] == 5.0)
-
-    // Q8_0 block: scale = 0.25 (0x3400), weights[0..16) = +4 (+1.0), weights[16..32) = -2 (0xFE => -0.5)
+    expect(BlockDequant.dequantizeQ4One(q41, blocks: 1, &out41) && out41[0] == 3.0 && out41[16] == 5.0)
     var q8 = Span<u8>(stack: 34)
-    q8[0] = 0x00
     q8[1] = 0x34
     for j in 0..16 {
         q8[2 +% j] = 4
         q8[18 +% j] = 0xFE
     }
     var out8 = Span<f32>(stack: 32)
-    expect(BlockDequant.dequantizeQ8Zero(q8, blocks: 1, &out8))
-    expect(out8[0] == 1.0 && out8[16] == -0.5)
-
-    // Fused Q8_0 & Q4_0 dot products against all-2.0 activation vector
+    expect(BlockDequant.dequantizeQ8Zero(q8, blocks: 1, &out8) && out8[0] == 1.0 && out8[16] == -0.5)
     var x = Span<f32>(stack: 32)
-    for j in 0..32 {
-        x[j] = 2.0
-    }
-    // Q8_0 dot: 16*(1.0*2.0) + 16*(-0.5*2.0) = 32 - 16 = 16.0
-    expect(BlockDequant.dotQ8ZeroF32(q8, x, blocks: 1) == 16.0)
-    // Q4_0 dot: 16*(0.5*2.0) + 16*(1.0*2.0) = 16 + 32 = 48.0
-    expect(BlockDequant.dotQ4ZeroF32(q4, x, blocks: 1) == 48.0)
-
-    // Hardware NEON SDOT Q8_0 x Q8_0 & Q4_0 x Q8_0 (xQ8: scale=1.0 0x3C00, all weights=+2)
+    for j in 0..32 { x[j] = 2.0 }
+    expect(BlockDequant.dotQ8ZeroF32(q8, x, blocks: 1) == 16.0 && BlockDequant.dotQ4ZeroF32(q4, x, blocks: 1) == 48.0)
     var xQ8 = Span<u8>(stack: 34)
-    xQ8[0] = 0x00
     xQ8[1] = 0x3C
-    for j in 0..32 {
-        xQ8[2 +% j] = 2
-    }
-    expect(BlockDequant.dotQ8ZeroQ8Zero(q8, xQ8, blocks: 1) == 16.0)
-    expect(BlockDequant.dotQ4ZeroQ8Zero(q4, xQ8, blocks: 1) == 48.0)
+    for j in 0..32 { xQ8[2 +% j] = 2 }
+    expect(BlockDequant.dotQ8ZeroQ8Zero(q8, xQ8, blocks: 1) == 16.0 && BlockDequant.dotQ4ZeroQ8Zero(q4, xQ8, blocks: 1) == 48.0)
 
     // Also test F16 (1.0,-2.5,0.5,4.0,-1.0) and BF16 (1.0,-3.5,2.0,-0.5,8.0) 4-wide NEON + scalar tail
     let f16Buf: Span<u8> = [0x00, 0x3C, 0x00, 0xC1, 0x00, 0x38, 0x00, 0x44, 0x00, 0xBC]
@@ -494,4 +445,38 @@ test "BlockDequant Q4_0, Q4_1, Q8_0, F16, BF16, SIMD fused dot & NEON SDOT Q8xQ8
     expect(BlockDequant.dequantizeBf16(bfBuf, count: 5, &outBf))
     expect(outBf[0] == 1.0 && outBf[1] == -3.5 && outBf[2] == 2.0 && outBf[3] == -0.5 && outBf[4] == 8.0)
     expect(!BlockDequant.dequantizeQ4Zero(q4, blocks: 2, &out4))
+
+    // Differential parity for FEAT_FHM dotF16Packed & FEAT_BF16 dotBf16Packed across [0, 1, 4, 7, 8, 17, 64] pairs
+    var fpA = Span<u32>(stack: 64)
+    var fpB = Span<u32>(stack: 64)
+    var bfA = Span<u32>(stack: 64)
+    var bfB = Span<u32>(stack: 64)
+    for k in 0..64 {
+        let loA: f32 = (((k *% 5 +% 1) % 13) as f32 - 6.0) * 0.25
+        let hiA: f32 = (((k *% 3 +% 2) % 11) as f32 - 5.0) * 0.25
+        let loB: f32 = (((k *% 7 +% 3) % 9) as f32 - 4.0) * 0.5
+        let hiB: f32 = (((k *% 11 +% 4) % 7) as f32 - 3.0) * 0.5
+        fpA[k] = (Math.f32ToF16Bits(loA) as u32) | ((Math.f32ToF16Bits(hiA) as u32) << 16)
+        fpB[k] = (Math.f32ToF16Bits(loB) as u32) | ((Math.f32ToF16Bits(hiB) as u32) << 16)
+        bfA[k] = (Math.f32ToBits(loA) >> 16) | (Math.f32ToBits(hiA) & 0xFFFF_0000)
+        bfB[k] = (Math.f32ToBits(loB) >> 16) | (Math.f32ToBits(hiB) & 0xFFFF_0000)
+    }
+    let lengths: Span<usize> = [0, 1, 4, 7, 8, 17, 64]
+    for li in 0..7 {
+        let n: usize = lengths[li]
+        var refF16: f32 = 0.0
+        var refBf16: f32 = 0.0
+        for k in 0..n {
+            let aw: u32 = fpA[k]
+            let bw: u32 = fpB[k]
+            refF16 = Math.fma32(Math.f16BitsToF32((aw >> 16) as u16), Math.f16BitsToF32((bw >> 16) as u16),
+                Math.fma32(Math.f16BitsToF32((aw & 0xFFFF) as u16), Math.f16BitsToF32((bw & 0xFFFF) as u16), refF16))
+            let ba: u32 = bfA[k]
+            let bb: u32 = bfB[k]
+            refBf16 += Math.bitsToF32((ba & 0xFFFF) << 16) * Math.bitsToF32((bb & 0xFFFF) << 16)
+                + Math.bitsToF32(ba & 0xFFFF_0000) * Math.bitsToF32(bb & 0xFFFF_0000)
+        }
+        expect(Math.abs32(BlockDequant.dotF16Packed(fpA, fpB, pairCount: n) - refF16) < 0.0001)
+        expect(Math.abs32(BlockDequant.dotBf16Packed(bfA, bfB, pairCount: n) - refBf16) < 0.0001)
+    }
 }

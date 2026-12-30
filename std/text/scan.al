@@ -85,7 +85,7 @@ pub struct SWAR: Sendable {
 /// (ported from `AemiKernel.ByteScan` + `AemiKernels+Find`).
 pub struct ByteScan: Sendable {
     /// Finds the first offset `>= start` in `ptr[start..end)` equal to `needle`, or `end` if absent.
-    /// Uses overflow-free `end -% p >= 16` and never silently skips past loop cap (returns `p` on cap).
+    /// Uses 64B `movemask64` + 16B `Simd16<u8>` fast loops with overflow-free bounds.
     pub static fun findByte(_ ptr: u64, from start: u64, to end: u64, needle: u8) -> u64
     spec { effects unsafe } {
         if ptr == 0 || start >= end {
@@ -93,22 +93,23 @@ pub struct ByteScan: Sendable {
         }
         var p: u64 = start
         let vn = Simd16<u8>.splat(needle)
-        while end -% p >= 16 limit 16_777_216 {
-            let chunk: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
-            let m: u32 = chunk.eqMask(vn).movemask()
-            if m != 0 {
-                return p +% (Bits.trailingZeros32(m) as u64)
-            }
+        while end -% p >= 64 limit 4_194_304 {
+            let m0 = UnsafeRawBuffer.loadSIMD16(ptr, at: p).eqMask(vn)
+            let m1 = UnsafeRawBuffer.loadSIMD16(ptr, at: p +% 16).eqMask(vn)
+            let m2 = UnsafeRawBuffer.loadSIMD16(ptr, at: p +% 32).eqMask(vn)
+            let m3 = UnsafeRawBuffer.loadSIMD16(ptr, at: p +% 48).eqMask(vn)
+            if (m0 | m1 | m2 | m3).anyNonzero() { return p +% Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) }
+            p +%= 64
+        }
+        while end -% p >= 16 limit 4 {
+            let m: u32 = UnsafeRawBuffer.loadSIMD16(ptr, at: p).eqMask(vn).movemask()
+            if m != 0 { return p +% (Bits.trailingZeros32(m) as u64) }
             p +%= 16
         }
-        if end -% p >= 16 {
-            return p
-        }
+        if end -% p >= 16 { return p }
         let bytes: *u8 = ptr
         while p < end limit 16 {
-            if bytes[p] == needle {
-                return p
-            }
+            if bytes[p] == needle { return p }
             p +%= 1
         }
         end
@@ -265,15 +266,29 @@ pub struct ByteScan: Sendable {
         ByteScan.slice(src, start: start, end: src.count)
     }
 
-    /// Safe single-proxy `@target(simd)` 16-byte `Simd16<u8>` byte search (`memchr`) returning first index `>= start` or `src.count`.
+    /// Safe single-proxy `@target(simd)` 64B `movemask64` + 16B `Simd16<u8>` byte search (`memchr`).
     pub @target(simd) static fun findByteSpan(_ src: Span<u8>, from start: usize, needle: u8) -> usize
     spec { effects no_alloc, no_recursion; requires start <= src.count && src.count <= 1_000_000_000; ensures result <= src.count } {
         let count: usize = src.count
         var i: usize = start
         let vn = Simd16<u8>.splat(needle)
-        while i + 16 <= count invariant i <= count limit count - i {
+        while i + 64 <= count invariant i <= count limit count - i {
+            let m0 = Simd16<u8>.load(src, at: i).eqMask(vn)
+            let m1 = Simd16<u8>.load(src, at: i + 16).eqMask(vn)
+            let m2 = Simd16<u8>.load(src, at: i + 32).eqMask(vn)
+            let m3 = Simd16<u8>.load(src, at: i + 48).eqMask(vn)
+            if (m0 | m1 | m2 | m3).anyNonzero() {
+                let hit: usize = i +% (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize)
+                return hit <= count ? hit : count
+            }
+            i += 64
+        }
+        while i + 16 <= count invariant i <= count limit 4 {
             let m: u32 = Simd16<u8>.load(src, at: i).eqMask(vn).movemask()
-            if m != 0 { return i +% (Bits.trailingZeros32(m) as usize) }
+            if m != 0 {
+                let hit: usize = i +% (Bits.trailingZeros32(m) as usize)
+                return hit <= count ? hit : count
+            }
             i += 16
         }
         while i < count invariant i <= count limit 16 {
@@ -294,7 +309,7 @@ pub struct ByteScan: Sendable {
         src.count
     }
 
-    /// Safe single-proxy `@target(simd)` 16-byte `Simd16<u8>` ASCII whitespace skipper (`SP`, `HT`, `LF`, `CR`).
+    /// Safe single-proxy `@target(simd)` 64B `movemask64` + 16B `Simd16<u8>` ASCII whitespace skipper (`SP`, `HT`, `LF`, `CR`).
     pub @target(simd) static fun skipWhitespace(_ src: Span<u8>, from start: usize) -> usize
     spec { effects no_alloc, no_recursion; requires start <= src.count && src.count <= 1_000_000_000; ensures result <= src.count } {
         let count: usize = src.count
@@ -303,11 +318,30 @@ pub struct ByteScan: Sendable {
         let vHT = Simd16<u8>.splat('\t')
         let vLF = Simd16<u8>.splat('\n')
         let vCR = Simd16<u8>.splat('\r')
-        while i + 16 <= count invariant i <= count limit count - i {
+        let vFF = Simd16<u8>.splat(0xFF)
+        while i + 64 <= count invariant i <= count limit count - i {
+            let c0 = Simd16<u8>.load(src, at: i)
+            let c1 = Simd16<u8>.load(src, at: i + 16)
+            let c2 = Simd16<u8>.load(src, at: i + 32)
+            let c3 = Simd16<u8>.load(src, at: i + 48)
+            let n0 = (c0.eqMask(vSP) | c0.eqMask(vHT) | c0.eqMask(vLF) | c0.eqMask(vCR)) ^ vFF
+            let n1 = (c1.eqMask(vSP) | c1.eqMask(vHT) | c1.eqMask(vLF) | c1.eqMask(vCR)) ^ vFF
+            let n2 = (c2.eqMask(vSP) | c2.eqMask(vHT) | c2.eqMask(vLF) | c2.eqMask(vCR)) ^ vFF
+            let n3 = (c3.eqMask(vSP) | c3.eqMask(vHT) | c3.eqMask(vLF) | c3.eqMask(vCR)) ^ vFF
+            if (n0 | n1 | n2 | n3).anyNonzero() {
+                let hit: usize = i +% (Bits.trailingZeros64(n0.movemask64(n1, n2, n3)) as usize)
+                return hit <= count ? hit : count
+            }
+            i += 64
+        }
+        while i + 16 <= count invariant i <= count limit 4 {
             let c = Simd16<u8>.load(src, at: i)
             let wsMask: u32 = (c.eqMask(vSP) | c.eqMask(vHT) | c.eqMask(vLF) | c.eqMask(vCR)).movemask()
             let nonWs: u32 = (wsMask ^ 0xFFFF) & 0xFFFF
-            if nonWs != 0 { return i +% (Bits.trailingZeros32(nonWs) as usize) }
+            if nonWs != 0 {
+                let hit: usize = i +% (Bits.trailingZeros32(nonWs) as usize)
+                return hit <= count ? hit : count
+            }
             i += 16
         }
         while i < count invariant i <= count limit 16 {
@@ -330,16 +364,26 @@ pub struct ByteScan: Sendable {
         src.count
     }
 
-    /// Safe single-proxy `@target(simd)` 16-byte `Simd16<u8>` byte counter (`popcount32(eqMask.movemask())`).
+    /// Safe single-proxy `@target(simd)` 64B `movemask64` + 16B `Simd16<u8>` byte counter (`popcount64`).
     pub @target(simd) static fun countByte(_ src: Span<u8>, needle: u8) -> usize
     spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000; ensures result <= src.count } {
         let count: usize = src.count
         var hits: usize = 0
         var i: usize = 0
         let vn = Simd16<u8>.splat(needle)
-        while i + 16 <= count invariant i <= count && hits <= i limit count - i {
-            let m: u32 = Simd16<u8>.load(src, at: i).eqMask(vn).movemask() & 0xFFFF
-            hits += Bits.popcount32(m) as usize
+        while i + 64 <= count invariant i <= count && hits <= i limit count - i {
+            let m: u64 = Simd16<u8>.load(src, at: i).eqMask(vn).movemask64(
+                Simd16<u8>.load(src, at: i + 16).eqMask(vn),
+                Simd16<u8>.load(src, at: i + 32).eqMask(vn),
+                Simd16<u8>.load(src, at: i + 48).eqMask(vn)
+            )
+            let c = Bits.popcount64(m) as usize
+            hits += c <= 64 ? c : 64
+            i += 64
+        }
+        while i + 16 <= count invariant i <= count && hits <= i limit 4 {
+            let c = Bits.popcount32(Simd16<u8>.load(src, at: i).eqMask(vn).movemask() & 0xFFFF) as usize
+            hits += c <= 16 ? c : 16
             i += 16
         }
         while i < count invariant i <= count && hits <= i limit 16 {
@@ -401,9 +445,9 @@ suite "al.std.text.scan SWAR and Simd16<u8> high-performance byte scanners" {
         let sw: u64 = SWAR.equals(0x4141_3C41_4141_4141, '<')
         expect(s0 == 20 && f1 == 37 && f2 == 53 && f3 == 79 && SWAR.firstLane(sw) == 5)
 
-        // Single-proxy safe Span API parity across odd lengths (0,1,15,16,17,31,32,33,63,64,65) + unaligned slices
-        let lens: Span<usize> = [0, 1, 15, 16, 17, 31, 32, 33, 63, 64, 65]
-        var scratch = Span<u8>(stack: 66)
+        // Single-proxy 64B movemask64 parity across all chunk boundaries (0..257) + unaligned slices
+        let lens: Span<usize> = [0, 1, 15, 16, 31, 32, 63, 64, 65, 127, 128, 129, 257]
+        var scratch = Span<u8>(stack: 257)
         for li in 0..lens.count {
             let n: usize = lens[li]
             for k in 0..n { scratch[k] = (k % 5 == 0) ? 'x' : ' ' }
@@ -421,6 +465,11 @@ suite "al.std.text.scan SWAR and Simd16<u8> high-performance byte scanners" {
                     expect(ByteScan.findByteSpan(s, from: 1, needle: 'x') == expectedWs)
                 }
             }
+            // All-spaces buffer up to n-1 with marker at n-1 tests 64B/128B/256B skipWhitespace crossing
+            for k in 0..n { scratch[k] = (k + 1 == n) ? '!' : ' ' }
+            let wsSpan: Span<u8> = scratch[0..n]
+            expect(ByteScan.skipWhitespace(wsSpan, from: 0) == (n > 0 ? (n - 1) : 0))
+            expect(ByteScan.findByteSpan(wsSpan, from: 0, needle: '!') == (n > 0 ? (n - 1) : 0))
         }
     }
 }

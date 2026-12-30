@@ -387,17 +387,18 @@ pub struct BulkByteScan: Sendable {
         p
     }
     private static fun clampEnd(_ pos: usize, end: usize) -> usize spec { effects no_alloc, no_recursion; ensures result <= end } { pos <= end ? pos : end }
-    /// Single-proxy `@target(simd)` 32B/16B `Simd16<u8>` byte search (`eqMask` + `movemask` + `TZCNT`).
+    /// Single-proxy `@target(simd)` 64B `movemask64` + 16B `Simd16<u8>` byte search (`eqMask` + `movemask64` + `TZCNT`).
     pub @target(simd) static fun findByte(_ buf: Span<u8>, _ needle: u8, from start: usize, end: usize) -> usize
     spec { effects no_alloc, no_recursion; requires start <= end && end <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= end } {
         var p: usize = start
         let vn = Simd16<u8>.splat(needle)
-        while p + 32 <= end invariant p >= start && p <= end limit end - p {
-            let m0: u32 = Simd16<u8>.load(buf, at: p).eqMask(vn).movemask()
-            if m0 != 0 { return BulkByteScan.clampEnd(p + (Bits.trailingZeros32(m0) as usize), end: end) }
-            let m1: u32 = Simd16<u8>.load(buf, at: p + 16).eqMask(vn).movemask()
-            if m1 != 0 { return BulkByteScan.clampEnd(p + 16 + (Bits.trailingZeros32(m1) as usize), end: end) }
-            p += 32
+        while p + 64 <= end invariant p >= start && p <= end limit end - p {
+            let m0 = Simd16<u8>.load(buf, at: p).eqMask(vn)
+            let m1 = Simd16<u8>.load(buf, at: p + 16).eqMask(vn)
+            let m2 = Simd16<u8>.load(buf, at: p + 32).eqMask(vn)
+            let m3 = Simd16<u8>.load(buf, at: p + 48).eqMask(vn)
+            if (m0 | m1 | m2 | m3).anyNonzero() { return BulkByteScan.clampEnd(p + (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize), end: end) }
+            p += 64
         }
         while p + 16 <= end invariant p >= start && p <= end limit end - p {
             let m: u32 = Simd16<u8>.load(buf, at: p).eqMask(vn).movemask()
@@ -418,16 +419,17 @@ pub struct BulkByteScan: Sendable {
             p += 1 }
         total
     }
-    /// Single-proxy `@target(simd)` 32B/16B `Simd16<u8>` byte counter (`eqMask` + `movemask` + `popcount32`).
+    /// Single-proxy `@target(simd)` 64B `movemask64` + 16B `Simd16<u8>` byte counter (`popcount64`).
     pub @target(simd) static fun countByte(_ buf: Span<u8>, _ needle: u8, from start: usize, end: usize) -> usize
     spec { effects no_alloc, no_recursion; requires start <= end && end <= buf.count && buf.count <= 1_000_000_000; ensures result <= end - start } {
         var p: usize = start
         var total: usize = 0
         let vn = Simd16<u8>.splat(needle)
-        while p + 32 <= end invariant p >= start && p <= end && total <= p - start limit end - p {
-            let c = (Bits.popcount32(Simd16<u8>.load(buf, at: p).eqMask(vn).movemask() & 0xFFFF) + Bits.popcount32(Simd16<u8>.load(buf, at: p + 16).eqMask(vn).movemask() & 0xFFFF)) as usize
-            total += c <= 32 ? c : 32
-            p += 32
+        while p + 64 <= end invariant p >= start && p <= end && total <= p - start limit end - p {
+            let m: u64 = Simd16<u8>.load(buf, at: p).eqMask(vn).movemask64(Simd16<u8>.load(buf, at: p + 16).eqMask(vn), Simd16<u8>.load(buf, at: p + 32).eqMask(vn), Simd16<u8>.load(buf, at: p + 48).eqMask(vn))
+            let c = Bits.popcount64(m) as usize
+            total += c <= 64 ? c : 64
+            p += 64
         }
         while p + 16 <= end invariant p >= start && p <= end && total <= p - start limit end - p {
             let c = Bits.popcount32(Simd16<u8>.load(buf, at: p).eqMask(vn).movemask() & 0xFFFF) as usize
@@ -439,12 +441,20 @@ pub struct BulkByteScan: Sendable {
     /// Single-proxy `@target(scalar)` fallback for `countByte`.
     pub @target(scalar) static fun countByte(_ buf: Span<u8>, _ needle: u8, from start: usize, end: usize) -> usize
     spec { effects no_alloc, no_recursion; requires start <= end && end <= buf.count && buf.count <= 1_000_000_000; ensures result <= end - start } { BulkByteScan.countByteScalar(buf, needle, from: start, end: end) }
-    /// Single-proxy `@target(simd)` 16B two-delimiter search (e.g. `\r`/`\n` or `,`/`\n`).
+    /// Single-proxy `@target(simd)` 64B `movemask64` + 16B two-delimiter search (e.g. `\r`/`\n` or `,`/`\n`).
     pub @target(simd) static fun findEither(_ buf: Span<u8>, _ d0: u8, _ d1: u8, from start: usize, end: usize) -> usize
     spec { effects no_alloc, no_recursion; requires start <= end && end <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= end } {
         var p: usize = start
         let v0 = Simd16<u8>.splat(d0)
         let v1 = Simd16<u8>.splat(d1)
+        while p + 64 <= end invariant p >= start && p <= end limit end - p {
+            let e0 = Simd16<u8>.load(buf, at: p).eqMask(v0) | Simd16<u8>.load(buf, at: p).eqMask(v1)
+            let e1 = Simd16<u8>.load(buf, at: p + 16).eqMask(v0) | Simd16<u8>.load(buf, at: p + 16).eqMask(v1)
+            let e2 = Simd16<u8>.load(buf, at: p + 32).eqMask(v0) | Simd16<u8>.load(buf, at: p + 32).eqMask(v1)
+            let e3 = Simd16<u8>.load(buf, at: p + 48).eqMask(v0) | Simd16<u8>.load(buf, at: p + 48).eqMask(v1)
+            if (e0 | e1 | e2 | e3).anyNonzero() { return BulkByteScan.clampEnd(p + (Bits.trailingZeros64(e0.movemask64(e1, e2, e3)) as usize), end: end) }
+            p += 64
+        }
         while p + 16 <= end invariant p >= start && p <= end limit end - p {
             let chunk = Simd16<u8>.load(buf, at: p)
             let m: u32 = (chunk.eqMask(v0) | chunk.eqMask(v1)).movemask()
@@ -466,21 +476,20 @@ pub struct BulkByteScan: Sendable {
     spec { effects no_alloc, no_recursion; requires start <= end && end <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= end } { BulkByteScan.findByte(buf, '\n', from: start, end: end) }
 }
 
-suite "std.io.bulk_scan — getattrlistbulk, VolumeInfo & SIMD BulkByteScan" {
-    serialized throws test "VolumeInfo.query, BulkScan.scanTree & BulkByteScan parity across 0..65 lengths" {
+suite "std.io.bulk_scan — getattrlistbulk, VolumeInfo & 64B movemask64 BulkByteScan" {
+    serialized throws test "VolumeInfo.query, BulkScan.scanTree & 64B BulkByteScan parity across 0..257 lengths" {
         let vol: VolumeStats = try VolumeInfo.query("/tmp")
         expect(vol.totalBytes > 0 && vol.blockSize > 0 && vol.availableBytes <= vol.totalBytes)
         let st: BulkScanStats = try BulkScan.scanTree("/tmp", maxDepth: 0)
         expect(st.fileCount +% st.dirCount +% st.symlinkCount >= 0)
-        let lens: Span<usize> = [0, 1, 15, 16, 17, 31, 32, 33, 65]
-        var buf = Span<u8>(stack: 65)
+        let lens: Span<usize> = [0, 1, 15, 16, 31, 32, 63, 64, 65, 127, 128, 129, 257]
+        var buf = Span<u8>(stack: 257)
         for li in 0..lens.count {
             let n: usize = lens[li]
-            for i in 0..n { buf[i] = (i == n - 1 || i == 15 || i == 31) ? '\n' : (i == 0 && n > 16 ? '\r' : 'a') }
+            for i in 0..n { buf[i] = (i == n - 1 || i == 15 || i == 63 || i == 128) ? '\n' : (i == 62 ? '\r' : 'a') }
             expect(BulkByteScan.findNewline(buf, from: 0, end: n) == BulkByteScan.findByteScalar(buf, '\n', from: 0, end: n))
             expect(BulkByteScan.countByte(buf, '\n', from: 0, end: n) == BulkByteScan.countByteScalar(buf, '\n', from: 0, end: n))
-            let ePos: usize = BulkByteScan.findEither(buf, '\r', '\n', from: 0, end: n)
-            expect(ePos <= n && (ePos == n || buf[ePos] == '\r' || buf[ePos] == '\n'))
+            expect(BulkByteScan.findEither(buf, '\r', '\n', from: 0, end: n) == BulkByteScan.findEitherScalar(buf, '\r', '\n', from: 0, end: n))
             for i in 0..n { buf[i] = 0xFF }
             expect(BulkByteScan.findByte(buf, 0x00, from: 0, end: n) == n && BulkByteScan.countByte(buf, 0xFF, from: 0, end: n) == n)
         }

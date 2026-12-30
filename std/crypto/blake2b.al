@@ -62,7 +62,8 @@ pub struct Blake2b: CryptographicHash, Sendable {
         (x >> n) | (x << (64 - n))
     }
 
-    private static fun mixQuarter(v: inout Span<u64>, a: usize, b: usize, c: usize, d: usize, x: u64, y: u64) {
+    private static fun mixQuarter(v: inout Span<u64>, a: usize, b: usize, c: usize, d: usize, x: u64, y: u64)
+    spec { effects no_alloc, no_recursion; requires a < 16 && b < 16 && c < 16 && d < 16 && v.count >= 16 } {
         var va: u64 = v[a] +% v[b] +% x
         var vd: u64 = Blake2b.rotr64(v[d] ^ va, 32)
         var vc: u64 = v[c] +% vd
@@ -77,8 +78,86 @@ pub struct Blake2b: CryptographicHash, Sendable {
         v[d] = vd
     }
 
-    /// Compresses one 128-byte block `m` (`16 x u64`) into `state` (`8 x u64`).
-    pub static fun compress(state: inout Span<u64>, _ m: Span<u64>, countLow: u64, countHigh: u64, isLast: bool) {
+    /// 4-column parallel BLAKE2b G-mix using ARMv8.2 SHA3 `Simd2<u64>.xar` (`32, 24, 16, 63`).
+    @inline(always)
+    private static fun mixRowXar(
+        v: inout Span<u64>, _ m: Span<u64>, row: u64, shift: u64
+    )
+    spec { effects no_alloc, no_recursion; requires v.count >= 16 && m.count >= 16 } {
+        var a0: Simd2<u64> = Simd2<u64>.load(v, at: 0)
+        var a1: Simd2<u64> = Simd2<u64>.load(v, at: 2)
+        var b0: Simd2<u64> = Simd2<u64>.load(v, at: 4)
+        var b1: Simd2<u64> = Simd2<u64>.load(v, at: 6)
+        var c0: Simd2<u64> = Simd2<u64>.load(v, at: 8)
+        var c1: Simd2<u64> = Simd2<u64>.load(v, at: 10)
+        var d0: Simd2<u64> = Simd2<u64>.load(v, at: 12)
+        var d1: Simd2<u64> = Simd2<u64>.load(v, at: 14)
+        let x0 = Simd2<u64>.make(m[((row >> shift) & 15) as usize], m[((row >> (shift +% 8)) & 15) as usize])
+        let y0 = Simd2<u64>.make(m[((row >> (shift +% 4)) & 15) as usize], m[((row >> (shift +% 12)) & 15) as usize])
+        let x1 = Simd2<u64>.make(m[((row >> (shift +% 16)) & 15) as usize], m[((row >> (shift +% 24)) & 15) as usize])
+        let y1 = Simd2<u64>.make(m[((row >> (shift +% 20)) & 15) as usize], m[((row >> (shift +% 28)) & 15) as usize])
+        a0 = a0.add(b0).add(x0)
+        a1 = a1.add(b1).add(x1)
+        d0 = d0.xar(a0, 32)
+        d1 = d1.xar(a1, 32)
+        c0 = c0.add(d0)
+        c1 = c1.add(d1)
+        b0 = b0.xar(c0, 24)
+        b1 = b1.xar(c1, 24)
+        a0 = a0.add(b0).add(y0)
+        a1 = a1.add(b1).add(y1)
+        d0 = d0.xar(a0, 16)
+        d1 = d1.xar(a1, 16)
+        c0 = c0.add(d0)
+        c1 = c1.add(d1)
+        b0 = b0.xar(c0, 63)
+        b1 = b1.xar(c1, 63)
+        let toDiag: bool = shift == 0
+        let nb0: Simd2<u64> = toDiag ? b0.blendHL(b1) : b1.blendHL(b0)
+        let nb1: Simd2<u64> = toDiag ? b1.blendHL(b0) : b0.blendHL(b1)
+        let nd0: Simd2<u64> = toDiag ? d1.blendHL(d0) : d0.blendHL(d1)
+        let nd1: Simd2<u64> = toDiag ? d0.blendHL(d1) : d1.blendHL(d0)
+        a0.store(&v, at: 0)
+        a1.store(&v, at: 2)
+        nb0.store(&v, at: 4)
+        nb1.store(&v, at: 6)
+        c1.store(&v, at: 8)
+        c0.store(&v, at: 10)
+        nd0.store(&v, at: 12)
+        nd1.store(&v, at: 14)
+    }
+
+    /// Single-proxy `@target(neon)` BLAKE2b 12-round compression using ARMv8.2 SHA3 `Simd2<u64>.xar`
+    /// (`32, 24, 16, 63` fused XOR+rotate) & `eor3` across 4 parallel columns (2 lanes per instruction).
+    pub @target(neon) static fun compress(state: inout Span<u64>, _ m: Span<u64>, countLow: u64, countHigh: u64, isLast: bool)
+    spec { effects constant_time, no_alloc, no_recursion; requires state.count >= 8 && m.count >= 16 } {
+        var v = Span<u64>(stack: 16)
+        for i in 0..8 {
+            v[i] = state[i]
+            v[i +% 8] = Blake2b.iv(i)
+        }
+        v[12] = v[12] ^ countLow
+        v[13] = v[13] ^ countHigh
+        if isLast {
+            v[14] = v[14] ^ 0xFFFF_FFFF_FFFF_FFFF
+        }
+        for r in 0..12 {
+            let row: u64 = Blake2b.sigmaRow(r)
+            Blake2b.mixRowXar(&v, m, row: row, shift: 0)
+            Blake2b.mixRowXar(&v, m, row: row, shift: 32)
+        }
+        for w in 0..4 {
+            let off: usize = w *% 2
+            Simd2<u64>.load(state, at: off)
+                .eor3(Simd2<u64>.load(v, at: off), Simd2<u64>.load(v, at: off +% 8))
+                .store(&state, at: off)
+        }
+        ConstantTime.wipe(&v)
+    }
+
+    /// Single-proxy `@target(scalar)` BLAKE2b 12-round compression fallback.
+    pub @target(scalar) static fun compress(state: inout Span<u64>, _ m: Span<u64>, countLow: u64, countHigh: u64, isLast: bool)
+    spec { effects constant_time, no_alloc, no_recursion; requires state.count >= 8 && m.count >= 16 } {
         var v = Span<u64>(stack: 16)
         for i in 0..8 {
             v[i] = state[i]

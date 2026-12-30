@@ -218,6 +218,87 @@ pub struct FlashAttention: Sendable {
         true
     }
 
+    /// Single-proxy `@target(simd)` FP16 KV-cache head dot product (`FEAT_FHM`: dual-accumulator `fmlal`+`fmlal2`).
+    /// Halves KV bandwidth vs FP32; `qPacked`/`kPacked` store `2` FP16 elements per `u32` (`headDim` even).
+    pub @target(simd) static fun dotF16Head(
+        _ qPacked: Span<u32>,
+        qPairOff: usize,
+        _ kPacked: Span<u32>,
+        kPairOff: usize,
+        headDim: usize
+    ) -> f32
+    spec { effects no_alloc, no_recursion } {
+        if headDim == 0 || (headDim & 1) != 0 || headDim > 8_192 {
+            return 0.0
+        }
+        let pairs: usize = headDim >> 1
+        if qPairOff > 1_000_000_000 || kPairOff > 1_000_000_000
+            || qPairOff +% pairs > qPacked.count || kPairOff +% pairs > kPacked.count {
+            return 0.0
+        }
+        var a0 = Simd4<f32>.splat(0.0)
+        var a1 = Simd4<f32>.splat(0.0)
+        var p: usize = 0
+        while p +% 8 <= pairs limit 512 {
+            let q0: Simd4<u32> = Simd4<u32>.load(qPacked, at: qPairOff +% p)
+            let k0: Simd4<u32> = Simd4<u32>.load(kPacked, at: kPairOff +% p)
+            let q1: Simd4<u32> = Simd4<u32>.load(qPacked, at: qPairOff +% p +% 4)
+            let k1: Simd4<u32> = Simd4<u32>.load(kPacked, at: kPairOff +% p +% 4)
+            a0 = a0.fmlal(q0, k0).fmlal2(q0, k0)
+            a1 = a1.fmlal(q1, k1).fmlal2(q1, k1)
+            p +%= 8
+        }
+        var accV: Simd4<f32> = a0.add(a1)
+        if p +% 4 <= pairs {
+            let q0: Simd4<u32> = Simd4<u32>.load(qPacked, at: qPairOff +% p)
+            let k0: Simd4<u32> = Simd4<u32>.load(kPacked, at: kPairOff +% p)
+            accV = accV.fmlal(q0, k0).fmlal2(q0, k0)
+            p +%= 4
+        }
+        var total: f32 = accV.reduceAdd()
+        while p < pairs limit 4 {
+            let qw: u32 = qPacked[qPairOff +% p]
+            let kw: u32 = kPacked[kPairOff +% p]
+            total = Math.fma32(
+                Math.f16BitsToF32((qw >> 16) as u16), Math.f16BitsToF32((kw >> 16) as u16),
+                Math.fma32(Math.f16BitsToF32((qw & 0xFFFF) as u16), Math.f16BitsToF32((kw & 0xFFFF) as u16), total)
+            )
+            p +%= 1
+        }
+        total
+    }
+
+    /// Single-proxy `@target(scalar)` FP16 KV-cache head dot product fallback.
+    pub @target(scalar) static fun dotF16Head(
+        _ qPacked: Span<u32>,
+        qPairOff: usize,
+        _ kPacked: Span<u32>,
+        kPairOff: usize,
+        headDim: usize
+    ) -> f32
+    spec { effects no_alloc, no_recursion } {
+        if headDim == 0 || (headDim & 1) != 0 || headDim > 8_192 {
+            return 0.0
+        }
+        let pairs: usize = headDim >> 1
+        if qPairOff > 1_000_000_000 || kPairOff > 1_000_000_000
+            || qPairOff +% pairs > qPacked.count || kPairOff +% pairs > kPacked.count {
+            return 0.0
+        }
+        var total: f32 = 0.0
+        var p: usize = 0
+        while p < pairs limit 4_096 {
+            let qw: u32 = qPacked[qPairOff +% p]
+            let kw: u32 = kPacked[kPairOff +% p]
+            total = Math.fma32(
+                Math.f16BitsToF32((qw >> 16) as u16), Math.f16BitsToF32((kw >> 16) as u16),
+                Math.fma32(Math.f16BitsToF32((qw & 0xFFFF) as u16), Math.f16BitsToF32((kw & 0xFFFF) as u16), total)
+            )
+            p +%= 1
+        }
+        total
+    }
+
     /// Executes one `O(1)`-scratch online FlashAttention-2 GQA decode step at sequence position `pos`.
     /// Supports full causal (`slidingWindow == 0`), Mistral/Gemma sliding window, attention sinks (`sinkTokens`),
     /// and Gemma2/Gemma3 logit softcap (`softcap > 0.0`). Assumes K/V at `(layer, pos)` is already stored in cache.
@@ -293,4 +374,29 @@ test "FlashAttention onlineGqaDecode matches materialized GQA bit-closely and ho
     expect(FlashAttention.onlineGqaDecode(cfg, kvLayout, layer: 0, pos: 5, swOpts, softcap: 30.0, qVec, kCache, vCache, &swOut))
     expect(FloatMath.isFinite(swOut[0]) && FloatMath.isFinite(swOut[31]))
     expect(FlashAttention.windowStart(pos: 10, slidingWindow: 4) == 7 && FlashAttention.windowStart(pos: 2, slidingWindow: 4) == 0)
+
+    // Verify FEAT_FHM FlashAttention.dotF16Head against FP32 scalar oracle across odd/even head dims & offsets
+    var qF32 = Span<f32>(stack: 140)
+    var kF32 = Span<f32>(stack: 140)
+    var qP = Span<u32>(stack: 70)
+    var kP = Span<u32>(stack: 70)
+    for i in 0..70 {
+        let q0: f32 = (((i *% 5 +% 1) % 9) as f32 - 4.0) * 0.25
+        let q1: f32 = (((i *% 3 +% 2) % 11) as f32 - 5.0) * 0.25
+        let k0: f32 = (((i *% 7 +% 1) % 7) as f32 - 3.0) * 0.5
+        let k1: f32 = (((i *% 11 +% 3) % 9) as f32 - 4.0) * 0.25
+        qF32[i *% 2] = q0
+        qF32[i *% 2 +% 1] = q1
+        kF32[i *% 2] = k0
+        kF32[i *% 2 +% 1] = k1
+        qP[i] = (Math.f32ToF16Bits(q0) as u32) | ((Math.f32ToF16Bits(q1) as u32) << 16)
+        kP[i] = (Math.f32ToF16Bits(k0) as u32) | ((Math.f32ToF16Bits(k1) as u32) << 16)
+    }
+    let dims: Span<usize> = [0, 2, 8, 14, 16, 32, 64, 128]
+    for di in 0..8 {
+        let hd: usize = dims[di]
+        let got: f32 = FlashAttention.dotF16Head(qP, qPairOff: 3, kP, kPairOff: 5, headDim: hd)
+        let refVal: f32 = dotF32(qF32[6..(6 +% hd)], kF32[10..(10 +% hd)], count: hd)
+        expect(Math.abs32(got - refVal) < 0.001)
+    }
 }

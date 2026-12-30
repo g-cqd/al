@@ -4,6 +4,18 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.115.0] — Wave 115 Milestone: Live `@target(i8mm|bf16|fhm|crc32|dotprod|sme2)`, Hardware `bfmmla`/`bcax`/`rax1`/`sqrdmlah`, `AlAccelMat`, `Crc32cHasher` & `std/intrinsics/mod.al` + Wave 114 Gate #112 (`e71431b3`)
+
+- **Live `@target(crc32|dotprod|i8mm|bf16|fhm|sme2)` Syntax & `comptime` `Target.has*` Folding (`t_w115_live_target_isa_attrs` `2/2`):**
+  - Wired `crc32`/`dotprod`/`i8mm`/`bf16`/`fhm`/`sme2` across `parse_mod_members.al`, `comptime_reflect.al`, `llvm_bin_pack.al`, and `llvm_expr_p1.al` so multi-version `@target(...)` functions, `#assert(Target.has*)`, and compile-time `if Target.has*` guards fold and dispatch cleanly across ARM64, `x86_64`, and `wasm32`.
+- **Hardware `FEAT_BF16` (`bfmmla`), `FEAT_SHA3` (`bcax`/`rax1`) & `FEAT_RDM` (`sqrdmlah`) Intrinsics (`al_capi_simd3.al`, `t_w115_bfmmla_sha3_rdm_intrinsics` `3/3`):**
+  - Extended `DriverCapiSimd3` to `10` ARMv8.6-A AI/matrix/crypto/DSP intrinsics (`346/346 = 100.0%` coverage), verified via `objdump -d` emitting single inlined `bfmmla.4s`, `bcax.16b`, `rax1.2d`, and `sqrdmlah.4s` instructions on ARM64 + bit-exact portable fallbacks on `x86_64`/`wasm32`/`riscv64`.
+- **`AlAccelMat` Zero-Alloc Matrix/Quantized Proxies, `std/intrinsics/mod.al` & Streaming `Crc32cHasher` (`t_w115_accel_mat_i8mm_bf16` `3/3`, `t_w115_intrinsics_mod_and_checksums` `2/2`):**
+  - Added `std/intrinsics/accel_mat.al` (`gemmI8Tile2x2`, `gemmU8Tile2x2`, `dotU8I8`, `dotBf16Packed`, `dotFp16Packed` + scalar references), umbrella `std/intrinsics/mod.al`, and streaming `Crc32cHasher` (`Equatable`, `Hashable`, `TextOutputStreamable`, `Sendable`, inline-SSO `toHexString()`).
+- **Permanent Wave 114 Gate #112 (`112/112`) & `v0.114.0` Docs/CHANGELOG Sync:** Added `run_test_112` (`10/10` W114 tests) and synced `CHANGELOG.md` & `docs-site/content/reference/`.
+
+---
+
 ## [0.114.0] — Wave 114: Hardware `FEAT_I8MM`/`BF16`/`FHM` Intrinsics, `TBL4` Base64 & `TBL` Hex, `TargetMask` ISA Feature Tiers, `Blake3.hashDigest`/`AlAccel.lut64`, Final SIMD Stdlib + Wave 113 Gate #111 (`41db5109`)
 
 - **Hardware `FEAT_I8MM`, `FEAT_BF16` & `FEAT_FHM` AI/Matrix Intrinsics (`compiler/driver/al_capi_simd3.al`, `t_w114_i8mm_bf16_fhm_intrinsics` `2/2`, `346/346 = 100.0%` coverage):**

@@ -370,8 +370,9 @@ pub struct DriverLlvmLink {
         rc == 0 ? 0 : (rc < 0 ? 30 : 31)
     }
 
-    /// Parses x86 / x86_64 target names into `(bits 5..6) | (subtarget << 24)`, returning `0` if unmatched.
+    /// Parses x86 / x86_64 / ARMv8.6-A (`arm64-v86`, `apple-m2`) target names into `optFlags` bits (`0` if unmatched).
     pub static fun parseX86TargetBits(_ val: Str) -> u32 {
+        if DriverFS.strEquals(val, "arm64-v86") || DriverFS.strEquals(val, "apple-m2") { return 0xC000_0000 | (2 << 24) }
         if DriverFS.strEquals(val, "x86_64") || DriverFS.strEquals(val, "x64") { return 32 }
         if DriverFS.strEquals(val, "x86_64-avx512") || DriverFS.strEquals(val, "x64-avx512") { return 32 | (1 << 24) }
         if DriverFS.strEquals(val, "x86_64-zen4") { return 32 | (2 << 24) }
@@ -383,18 +384,18 @@ pub struct DriverLlvmLink {
         if Target.os == .linux { return Target.arch == .arm64 ? "aarch64-unknown-linux-gnu" : "x86_64-unknown-linux-gnu" }
         applePlat == 1 ? "arm64-apple-ios17.0.0" : (applePlat == 2 ? "arm64-apple-ios17.0.0-simulator" : "arm64-apple-macosx14.0.0")
     }
-    /// Target triple for `(tgtCode, subTgt, applePlat)`: `tgtCode == 0 && subTgt == 1` forces explicit ARM64 even on x86-64 hosts.
+    /// Target triple for `(tgtCode, subTgt, applePlat)`: `tgtCode == 0 && subTgt == 1|2` forces explicit ARM64 even on x86-64 hosts.
     pub static fun tripleForSpec(tgtCode: u32, subTgt: u32, applePlat: u32) -> Str {
         if tgtCode != 0 && subTgt == 4 { return "i686-unknown-linux-gnu" }
         if tgtCode != 0 && (subTgt == 5 || subTgt == 6) { return "riscv64-unknown-linux-gnu" }
-        if tgtCode == 0 && subTgt == 1 { return Target.os == .linux ? "aarch64-unknown-linux-gnu" : "arm64-apple-macosx14.0.0" }
+        if tgtCode == 0 && (subTgt == 1 || subTgt == 2) { return Target.os == .linux ? "aarch64-unknown-linux-gnu" : "arm64-apple-macosx14.0.0" }
         if tgtCode == 1 { return "x86_64-unknown-linux-gnu" }
         tgtCode == 2 ? "wasm32-unknown-unknown" : DriverLlvmLink.defaultHostTriple(applePlat: applePlat)
     }
 
     /// Target CPU name for `(tgtCode, subTgt)`.
     pub static fun cpuForSpec(tgtCode: u32, subTgt: u32) -> Str {
-        if tgtCode == 0 { return Target.os == .linux ? "generic" : "apple-m1" }
+        if tgtCode == 0 { return Target.os == .linux ? "generic" : (subTgt == 2 ? "apple-m2" : "apple-m1") }
         switch subTgt {
             case 1 { "x86-64-v4" }
             case 2 { "znver4" }
@@ -407,7 +408,10 @@ pub struct DriverLlvmLink {
 
     /// Target feature string for `(tgtCode, subTgt)`.
     pub static fun featuresForSpec(tgtCode: u32, subTgt: u32) -> Str {
-        if tgtCode == 0 { return (subTgt == 1 && Target.os == .linux) ? "+neon,+sha2,+aes,+crc" : "" }
+        if tgtCode == 0 {
+            if subTgt == 2 { return Target.os == .linux ? "+neon,+sha2,+aes,+crc,+i8mm,+bf16,+fp16fml,+sha3,+rdm" : "+i8mm,+bf16,+fp16fml,+sha3,+rdm" }
+            return (subTgt == 1 && Target.os == .linux) ? "+neon,+sha2,+aes,+crc" : ""
+        }
         switch subTgt {
             case 1, 2, 3 { "+avx2,+avx512f,+avx512bw,+avx512vl,+avx512dq,+fma,+bmi2,+pclmul,+aes,+vaes,+vpclmulqdq,+sha,-prefer-256-bit" }
             case 4 { "+sse2,+ssse3" }
@@ -482,7 +486,10 @@ pub struct DriverLlvmLink {
     }
 }
 
-test "DriverLlvmLink locates macOS SDK path cleanly" {
+test "DriverLlvmLink locates macOS SDK path and resolves arm64-v86 / apple-m2 specs cleanly" {
     let sdk: Str = DriverLlvmLink.findMacOSSdk()
     expect(DriverFS.strLength(sdk) > 0)
+    expect(DriverLlvmLink.parseX86TargetBits("arm64-v86") == (0xC000_0000 | (2 << 24)))
+    expect(DriverLlvmLink.parseX86TargetBits("apple-m2") == (0xC000_0000 | (2 << 24)))
+    expect(DriverFS.strEquals(DriverLlvmLink.featuresForSpec(tgtCode: 0, subTgt: 2), Target.os == .linux ? "+neon,+sha2,+aes,+crc,+i8mm,+bf16,+fp16fml,+sha3,+rdm" : "+i8mm,+bf16,+fp16fml,+sha3,+rdm"))
 }

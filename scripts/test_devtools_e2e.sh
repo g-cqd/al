@@ -3351,6 +3351,32 @@ else
 fi
 }
 
+run_test_113() {
+    local TMP="$BASE_TMP/t_113"
+    local RES_FILE="$BASE_TMP/res_113.txt"
+    mkdir -p "$TMP"
+# 113. Wave 115 Permanent Gate (`t1229`): Live `@target(crc32|dotprod|i8mm|bf16|fhm|sme2)` & `comptime` `Target.has*`
+#      folding (`t_w115_live_target_isa_attrs` 2/2), hardware `bfmmla`/`bcax`/`rax1`/`sqrdmlah`
+#      (`t_w115_bfmmla_sha3_rdm_intrinsics` 3/3 & `al_capi_simd3` 1/1), `AlAccelMat` zero-alloc matrix/quantized
+#      proxies (`t_w115_accel_mat_i8mm_bf16` 3/3), and `std/intrinsics/mod.al` + streaming `Crc32cHasher`
+#      (`t_w115_intrinsics_mod_and_checksums` 2/2)!
+local o_lt="" o_bs="" o_am="" o_im="" o_s3=""
+if o_lt="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w115_live_target_isa_attrs.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_lt" \
+    && o_bs="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w115_bfmmla_sha3_rdm_intrinsics.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_bs" \
+    && o_am="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w115_accel_mat_i8mm_bf16.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_am" \
+    && o_im="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w115_intrinsics_mod_and_checksums.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_im" \
+    && o_s3="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/driver/al_capi_simd3.al 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_s3"; then
+    ok "113. Wave 115 gate (live @target ISA 2/2, bfmmla/sha3/rdm 4/4, AlAccelMat 3/3, Crc32cHasher+mod 2/2 = 11/11) passes"
+else
+    fail "113. Wave 115 gate failed: lt=$o_lt bs=$o_bs am=$o_am im=$o_im s3=$o_s3"
+fi
+}
+
 # Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
 # (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
@@ -3424,7 +3450,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3468,7 +3494,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 112); do
+for tid in $(seq 1 113); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3486,4 +3512,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 112 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 113 ]]

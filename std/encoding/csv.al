@@ -100,37 +100,43 @@ pub struct CSV: Sendable {
         wp
     }
 
-    /// Single-proxy multi-ISA 16-byte SIMD scanner for one needle byte (`Simd16<u8>.eqMask().movemask()`, 0 `unsafe`).
+    /// Single-proxy multi-ISA 64B `movemask64` + 16B scanner for one needle byte (0 `unsafe`).
     private @target(simd) static fun findByte1(_ src: Span<u8>, from start: usize, to end: usize, _ needle: u8) -> usize
     spec { effects no_alloc, no_recursion; requires start <= end && end <= src.count; ensures result <= end } {
         let vn = Simd16<u8>.splat(needle)
         var i: usize = start
-        while i +% 16 <= end limit 1_048_576 {
+        while i +% 64 <= end limit 262_144 {
+            let m0 = Simd16<u8>.load(src, at: i).eqMask(vn)
+            let m1 = Simd16<u8>.load(src, at: i +% 16).eqMask(vn)
+            let m2 = Simd16<u8>.load(src, at: i +% 32).eqMask(vn)
+            let m3 = Simd16<u8>.load(src, at: i +% 48).eqMask(vn)
+            if (m0 | m1 | m2 | m3).anyNonzero() { let hit: usize = i +% (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize)
+                return hit < end ? hit : end }
+            i +%= 64
+        }
+        while i +% 16 <= end limit 4 {
             let mask: u32 = Simd16<u8>.load(src, at: i).eqMask(vn).movemask() & 0xFFFF
-            if mask != 0 {
-                let hit: usize = i +% (Bits.trailingZeros32(mask) as usize)
-                return hit < end ? hit : end
-            }
+            if mask != 0 { let hit: usize = i +% (Bits.trailingZeros32(mask) as usize)
+                return hit < end ? hit : end }
             i +%= 16
         }
-        while i < end limit 16 {
-            if src[i] == needle { return i }
-            i +%= 1
-        }
+        while i < end limit 16 { if src[i] == needle { return i }
+            i +%= 1 }
         end
     }
 
     private @target(scalar) static fun findByte1(_ src: Span<u8>, from start: usize, to end: usize, _ needle: u8) -> usize
     spec { effects no_alloc, no_recursion; requires start <= end && end <= src.count; ensures result <= end } {
         var i: usize = start
-        while i < end limit 16_777_216 {
-            if src[i] == needle { return i }
-            i +%= 1
-        }
+        while i < end limit 16_777_216 { if src[i] == needle { return i }
+            i +%= 1 }
         end
     }
 
-    /// Single-proxy multi-ISA 16-byte SIMD scanner for 4 CSV structural bytes (`delimiter`, `'"'`, `'\r'`, `'\n'`/`0`).
+    private static fun mask4(_ c: Simd16<u8>, _ v0: Simd16<u8>, _ v1: Simd16<u8>, _ v2: Simd16<u8>, _ v3: Simd16<u8>) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } { c.eqMask(v0) | c.eqMask(v1) | c.eqMask(v2) | c.eqMask(v3) }
+
+    /// Single-proxy multi-ISA 64B `movemask64` + 16B scanner for 4 CSV structural bytes (`delimiter`, `'"'`, `'\r'`, `'\n'`/`0`).
     private @target(simd) static fun findSpecial4(
         _ src: Span<u8>, from start: usize, to end: usize, _ b0: u8, _ b1: u8, _ b2: u8, _ b3: u8
     ) -> usize
@@ -140,22 +146,24 @@ pub struct CSV: Sendable {
         let v2 = Simd16<u8>.splat(b2)
         let v3 = Simd16<u8>.splat(b3)
         var i: usize = start
-        while i +% 16 <= end limit 1_048_576 {
-            let chunk: Simd16<u8> = Simd16<u8>.load(src, at: i)
-            let m01: Simd16<u8> = chunk.eqMask(v0).or(chunk.eqMask(v1))
-            let m23: Simd16<u8> = chunk.eqMask(v2).or(chunk.eqMask(v3))
-            let mask: u32 = m01.or(m23).movemask() & 0xFFFF
-            if mask != 0 {
-                let hit: usize = i +% (Bits.trailingZeros32(mask) as usize)
-                return hit < end ? hit : end
-            }
+        while i +% 64 <= end limit 262_144 {
+            let m0 = CSV.mask4(Simd16<u8>.load(src, at: i), v0, v1, v2, v3)
+            let m1 = CSV.mask4(Simd16<u8>.load(src, at: i +% 16), v0, v1, v2, v3)
+            let m2 = CSV.mask4(Simd16<u8>.load(src, at: i +% 32), v0, v1, v2, v3)
+            let m3 = CSV.mask4(Simd16<u8>.load(src, at: i +% 48), v0, v1, v2, v3)
+            if (m0 | m1 | m2 | m3).anyNonzero() { let hit: usize = i +% (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize)
+                return hit < end ? hit : end }
+            i +%= 64
+        }
+        while i +% 16 <= end limit 4 {
+            let mask: u32 = CSV.mask4(Simd16<u8>.load(src, at: i), v0, v1, v2, v3).movemask() & 0xFFFF
+            if mask != 0 { let hit: usize = i +% (Bits.trailingZeros32(mask) as usize)
+                return hit < end ? hit : end }
             i +%= 16
         }
-        while i < end limit 16 {
-            let c: u8 = src[i]
+        while i < end limit 16 { let c: u8 = src[i]
             if c == b0 || c == b1 || c == b2 || c == b3 { return i }
-            i +%= 1
-        }
+            i +%= 1 }
         end
     }
 
@@ -164,11 +172,9 @@ pub struct CSV: Sendable {
     ) -> usize
     spec { effects no_alloc, no_recursion; requires start <= end && end <= src.count; ensures result <= end } {
         var i: usize = start
-        while i < end limit 16_777_216 {
-            let c: u8 = src[i]
+        while i < end limit 16_777_216 { let c: u8 = src[i]
             if c == b0 || c == b1 || c == b2 || c == b3 { return i }
-            i +%= 1
-        }
+            i +%= 1 }
         end
     }
 
@@ -470,7 +476,17 @@ suite "al.std.encoding.csv — SIMD RFC 4180 CSV & CWE-1236 Formula Defense" {
         let n2: usize = CSV.writeField(&out, at: 0, special, length: special.count, delimiter: ',')
         expect(n2 == 9 && out[0] == '"' && out[3] == '"' && out[4] == '"' && out[8] == '"')
 
-        // Multi-16B-chunk Simd16<u8> scanning across aligned & unaligned field lengths (64+ bytes)
+        // Multi-64B-chunk movemask64 parity across all chunk boundaries (0..257)
+        let lens: Span<usize> = [0, 1, 15, 16, 31, 32, 63, 64, 65, 127, 128, 129, 257]
+        var big = Span<u8>(stack: 258)
+        for li in 0..lens.count {
+            let n: usize = lens[li]
+            for k in 0..n { big[k] = 'a' }
+            big[n] = ','
+            var rf = CsvField(start: 0, end: 0, quoted: false, endOfRow: false, valid: false)
+            let nextC: usize = CSV.nextField(big, len: n +% 1, at: 0, delimiter: ',', &rf)
+            expect(rf.valid && !rf.quoted && rf.start == 0 && rf.end == n && !rf.endOfRow && nextC == n +% 1)
+        }
         let longRow: Span<u8> = b"abcdefghijklmnopqrstuvwxyz0123456789_long_field,\"quoted_0123456789_abcdef_\"\"end\"\"\",tail\r\n"
         var lf = CsvField(start: 0, end: 0, quoted: false, endOfRow: false, valid: false)
         var lc: usize = CSV.nextField(longRow, len: longRow.count, at: 0, delimiter: ',', &lf)

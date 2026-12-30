@@ -116,7 +116,7 @@ pub struct DriverLlvm {
             let _dm: u64 = unsafe { UnsafeRawBuffer.call1(api[63] as Str, vMsg[0]) } }
         false
     }
-    private static fun resolveSubTgt(optLevel: u32) -> u32 { ((optLevel >> 5) & 3) != 0 ? ((optLevel >> 24) & 7) : (((optLevel >> 30) & 3) == 3 ? 1 : 0) }
+    private static fun resolveSubTgt(optLevel: u32) -> u32 { (((optLevel >> 5) & 3) != 0 || ((optLevel >> 24) & 7) != 0) ? ((optLevel >> 24) & 7) : (((optLevel >> 30) & 3) == 3 ? 1 : 0) }
     /// Creates a reusable `(tm, triple, dl)` tuple for compiling multiple units on one worker thread.
     pub static fun createWorkerBackend(_ lib: Str, optLevel: u32, outCtx: inout Span<u64>) -> bool {
         let tgtCode: u32 = (optLevel >> 5) & 3
@@ -363,7 +363,7 @@ pub struct DriverLlvm {
         DriverLlvm.runModOrcJit(lib, ctx: ctx, preTsc: preTsc, modVal: modVal, optLevel: optLevel, kind == 3 ? "__al_jit_user_main" : "__al_jit_entry", fileMeta)
     }
 
-    private static fun hasExtArchBit(rawTgt: u32, subTgt: u32) -> bool { subTgt >= 5 || (rawTgt == 0 && subTgt == 1) }
+    private static fun hasExtArchBit(rawTgt: u32, subTgt: u32) -> bool { subTgt >= 5 || (rawTgt == 0 && (subTgt == 1 || subTgt == 2)) }
     private static fun packMonoFlags(kind: u32, optLevel: u32, isJit: bool, sanRun: bool) -> u32 {
         let jitBits: u32 = isJit ? ((kind == 2 ? 1 : 0) | (kind == 3 ? 2 : 0)) : ((sanRun && kind == 2) ? 2 : 0)
         let rawTgt: u32 = (optLevel >> 5) & 3

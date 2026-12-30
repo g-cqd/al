@@ -14,6 +14,7 @@ use compiler.driver.al_capi_rt_core
 use compiler.abi.wire
 use compiler.driver.al_capi_objc
 use compiler.driver.al_capi_rt
+use compiler.driver.al_capi_simd3
 use compiler.driver.al_diag_emit
 use compiler.driver.al_fs
 use compiler.driver.al_llvm_pco
@@ -281,30 +282,18 @@ pub struct DriverCapiOps {
 
     private static fun lowerErrOrCtrl(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ vregs: Span<u64>, _ bbs: Span<u64>, op: u32, tyId: u32, dst: u32, lhs: u32, rhs: u32, aux: u64) -> u64 {
         let b: u64 = ct[19]
-        if op == 28 {
-            let _b: u64 = DriverCapiNames.c2(api[53], b, bbs[dst as usize])
-            return 0
-        }
-        if op == 29 {
-            let _c: u64 = DriverCapiNames.c4(api[54], b, DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 1), bbs[dst as usize], bbs[rhs as usize])
-            return 0
-        }
-        if op == 30 {
-            let _p: u64 = DriverCapiNames.c2(api[3], b, bbs[dst as usize])
-            return 0
-        }
-        if op == 31 {
-            let _r: u64 = DriverCapiNames.c2(api[55], b, DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, tyId))
-            return 0
-        }
-        if op == 32 {
-            let _v: u64 = DriverCapiNames.c1(api[56], b)
-            return 0
-        }
-        if op == 39 {
-            let _z: u64 = DriverCapiNames.c2(api[55], b, DriverCapiNames.c1(api[25], DriverCapiNames.tyOf(ct, tyId)))
-            return 0
-        }
+        if op == 28 { let _b: u64 = DriverCapiNames.c2(api[53], b, bbs[dst as usize])
+            return 0 }
+        if op == 29 { let _c: u64 = DriverCapiNames.c4(api[54], b, DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 1), bbs[dst as usize], bbs[rhs as usize])
+            return 0 }
+        if op == 30 { let _p: u64 = DriverCapiNames.c2(api[3], b, bbs[dst as usize])
+            return 0 }
+        if op == 31 { let _r: u64 = DriverCapiNames.c2(api[55], b, DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, tyId))
+            return 0 }
+        if op == 32 { let _v: u64 = DriverCapiNames.c1(api[56], b)
+            return 0 }
+        if op == 39 { let _z: u64 = DriverCapiNames.c2(api[55], b, DriverCapiNames.c1(api[25], DriverCapiNames.tyOf(ct, tyId)))
+            return 0 }
         op == 44 ? DriverCapiOps.lowerErrOp(api, ct, fnVal, vregs, tyId: tyId, lhs: lhs, aux: aux) : 0
     }
 
@@ -412,14 +401,17 @@ pub struct DriverCapiOps {
         if ct.count >= 45 { ct[44] = k < bPlan.count ? (bPlan[k] as u64) : 0 }
     }
 
+    private static fun callArm64FeatBit(_ cpool: Span<u32>, cpCnt: usize, op: u32, iw: u64) -> u32 {
+        let off = ((iw >> 32) & 0xFFFF) as usize
+        (op == 34 && off +% 1 < cpCnt && cpool[off] == 0xFFFF_FFDF) ? DriverCapiSimd3.arm64FeatureBitForSynth(cpool[off +% 1]) : 0
+    }
+
     private static fun emitOneBody(
         _ api: Span<u64>, ct: inout Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>,
         instCnt: usize, cpCnt: usize, fnVal: u64, vregs: inout Span<u64>, bbs: inout Span<u64>, cpool: inout Span<u32>, phis: inout Span<u64>
     ) {
-        if DriverCapiNames.c1(api[94], fnVal) != 0 {
-            ct[22] +%= 1
-            return
-        }
+        if DriverCapiNames.c1(api[94], fnVal) != 0 { ct[22] +%= 1
+            return }
         let entryBb: u64 = DriverCapiOps.initBlocks(api, ct, bin, instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, &vregs, &bbs, &cpool)
         var bPlan = Span<u32>(stack: 1024)
         LlvmPco.computeBoundsPlan(bin, instOff: 0, instCnt: instCnt, &bPlan)
@@ -431,6 +423,7 @@ pub struct DriverCapiOps {
         ct[29] = 0xFFFF_FFFF
         ct[30] = entryBb
         var phiCnt: usize = 0
+        var featMask: u32 = 0
         for k in 0..instCnt {
             let iw: u64 = bin[k *% 2]
             let aux: u64 = bin[k *% 2 +% 1]
@@ -438,6 +431,7 @@ pub struct DriverCapiOps {
             let tyId = ((iw >> 8) & 0xFF) as u32
             let dst = ((iw >> 16) & 0xFFFF) as u32
             DriverCapiOps.setCurBoundsPlan(&ct, bPlan, k: k)
+            featMask |= DriverCapiOps.callArm64FeatBit(cpool, cpCnt: cpCnt, op: op, iw: iw)
             var res: u64 = 0
             if op == 40 {
                 res = DriverCapiNames.c3(api[58], ct[19], DriverCapiNames.tyOf(ct, tyId), "" as u64)
@@ -460,6 +454,7 @@ pub struct DriverCapiOps {
             if ct[22] != 0 { return }
         }
         DriverCapiOps.patchPhis(api, ct, fnVal, entryBb: ct[30], vregs, bbs, phis, phiCnt: phiCnt)
+        DriverCapiSimd3.stampCallerFeatures(api, ct, fnVal: fnVal, featMask: featMask)
     }
 
     /// Pass B: lowers every non-external function body in one file's binary IR slice via `LLVMBuild*`.
