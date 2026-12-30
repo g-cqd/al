@@ -23,15 +23,19 @@ pub struct C11AstEmit {
         C11ExprOps.putBytes(post, &out, &cur)
     }
 
-    private static fun isSpanSema(_ ft: u32) -> bool {
-        ft == 10 || ft == 11 || ft == 12 || ft == 23 || ft == 24 || ft == 28
+    private static fun isSpanSema(_ ft: u32) -> bool { ft == 10 || ft == 11 || ft == 12 || ft == 23 || ft == 24 || ft == 28 }
+    private static fun isScalarInoutParam(_ ast: Span<u32>, pn: u32, pt: u32) -> bool { (AstArena.nodeAux(ast, pn) & 3) == 1 && !C11AstEmit.isSpanSema(pt) && pt >= 1 && pt <= 8 }
+    private static fun recordParamSlot(_ ast: Span<u32>, pn: u32, pt: u32, isInoutSc: bool, cur: inout Span<u32>) {
+        if !(pt == SemaTy.typeUser || isInoutSc) || cur.count < 32 { return }
+        let ln = cur[6] as usize
+        if ln >= 12 { return }
+        cur[8 +% (ln *% 2)] = AstArena.nodeToken(ast, pn)
+        cur[8 +% (ln *% 2) +% 1] = isInoutSc ? 0xC000_0002 : AstArena.nodeToken(ast, AstArena.nodeA(ast, pn))
+        cur[6] = (ln +% 1) as u32
     }
-
     private static fun emitFunctionParameters(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, pOffset: usize, pCount: usize, ownerToken: u32, out: inout Span<u8>, cur: inout Span<u32>) {
-        if pCount == 0 {
-            C11ExprOps.putBytes(b"void", &out, &cur)
-            return
-        }
+        if pCount == 0 { C11ExprOps.putBytes(b"void", &out, &cur)
+            return }
         for i in 0..pCount {
             if i > 0 { C11ExprOps.putBytes(b", ", &out, &cur) }
             if pOffset +% i >= extra.count { continue }
@@ -41,15 +45,9 @@ pub struct C11AstEmit {
                 if cur.count >= 6 { cur[5] = 1 }
             } else {
                 let pt: u32 = C11Buf.putTypeNode(src, tokens, ast, AstArena.nodeA(ast, pn), &out, &cur)
-                if pt == SemaTy.typeUser && cur.count >= 32 {
-                    let ln = cur[6] as usize
-                    if ln < 12 {
-                        cur[8 +% (ln *% 2)] = AstArena.nodeToken(ast, pn)
-                        cur[8 +% (ln *% 2) +% 1] = AstArena.nodeToken(ast, AstArena.nodeA(ast, pn))
-                        cur[6] = (ln +% 1) as u32
-                    }
-                }
-                C11AstEmit.putTokWrap(src, tokens, b" ", tok: AstArena.nodeToken(ast, pn), b"", &out, &cur)
+                let isInoutSc: bool = C11AstEmit.isScalarInoutParam(ast, pn: pn, pt: pt)
+                C11AstEmit.recordParamSlot(ast, pn: pn, pt: pt, isInoutSc: isInoutSc, &cur)
+                C11AstEmit.putTokWrap(src, tokens, isInoutSc ? b" *" : b" ", tok: AstArena.nodeToken(ast, pn), b"", &out, &cur)
             }
         }
     }
@@ -90,6 +88,26 @@ pub struct C11AstEmit {
         C11ExprOps.putBytes(b", \"SemaLayout ABI\");\n", &out, &cur)
     }
 
+    private static fun emitStructDefaultInit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, stateNode: u32, out: inout Span<u8>, cur: inout Span<u32>) {
+        let mOff = AstArena.nodeA(ast, stateNode) as usize
+        let mCnt = AstArena.nodeB(ast, stateNode) as usize
+        let stTok: u32 = AstArena.nodeToken(ast, stateNode)
+        C11AstEmit.putTokWrap(src, tokens, b"static inline ", tok: stTok, b" _al_def_", &out, &cur)
+        C11Buf.putToken(src, tokens, stTok, &out, &cur)
+        C11ExprOps.putBytes(b"(void) { ", &out, &cur)
+        C11Buf.putToken(src, tokens, stTok, &out, &cur)
+        C11ExprOps.putBytes(b" _v = {0}; ", &out, &cur)
+        for j in 0..mCnt {
+            if mOff +% j >= extra.count { break }
+            let m: u32 = extra[mOff +% j]
+            if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration || AstArena.nodeB(ast, m) == 0 { continue }
+            C11AstEmit.putTokWrap(src, tokens, b"_v.", tok: AstArena.nodeToken(ast, m), b" = ", &out, &cur)
+            C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeB(ast, m), &out, &cur)
+            C11ExprOps.putBytes(b"; ", &out, &cur)
+        }
+        C11ExprOps.putBytes(b"return _v; }\n", &out, &cur)
+    }
+
     private static fun emitStructTypedef(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, stateNode: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         let mOff = AstArena.nodeA(ast, stateNode) as usize
         let mCnt = AstArena.nodeB(ast, stateNode) as usize
@@ -106,6 +124,7 @@ pub struct C11AstEmit {
         }
         C11AstEmit.putTokWrap(src, tokens, b"} ", tok: AstArena.nodeToken(ast, stateNode), b";\n", &out, &cur)
         C11AstEmit.emitStructSizeAssert(src, tokens, ast, extra, stateNode: stateNode, &out, &cur)
+        C11AstEmit.emitStructDefaultInit(src, tokens, ast, extra, stateNode: stateNode, &out, &cur)
     }
 
     private static fun emitFieldEq(_ src: Span<u8>, _ tokens: Span<u64>, ft: u32, ftok: u32, out: inout Span<u8>, cur: inout Span<u32>) {
@@ -212,18 +231,14 @@ pub struct C11AstEmit {
         C11AstEmit.putTokWrap(src, tokens, b"", tok: stTok, protoOnly ? b" *self);\n" : b" *self) {\n  uint64_t _h = 14695981039346656037ULL;\n  (void)self;\n", &out, &cur)
         if protoOnly { return }
         let mOff = AstArena.nodeA(ast, stateNode) as usize
-        let mCnt = AstArena.nodeB(ast, stateNode) as usize
-        for j in 0..mCnt {
+        for j in 0..(AstArena.nodeB(ast, stateNode) as usize) {
             if mOff +% j >= extra.count { break }
             let m: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, m) == AstKind.fieldDeclaration {
-                C11AstEmit.emitFieldHash(src, tokens, ft: SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, m)), ftok: AstArena.nodeToken(ast, m), &out, &cur)
-            }
+            if AstArena.nodeKind(ast, m) == AstKind.fieldDeclaration { C11AstEmit.emitFieldHash(src, tokens, ft: SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, m)), ftok: AstArena.nodeToken(ast, m), &out, &cur) }
         }
         C11ExprOps.putBytes(b"  return _h;\n}\n", &out, &cur)
         C11AstEmit.endTuGuard(&out, &cur)
     }
-
     private static fun emitStructSynthDesc(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, stateNode: u32, protoOnly: bool, out: inout Span<u8>, cur: inout Span<u32>) {
         let stTok: u32 = AstArena.nodeToken(ast, stateNode)
         if !protoOnly { C11AstEmit.beginTuGuard(&out, &cur, fixedTu: 0xFFFF_FFFF) }
@@ -232,46 +247,35 @@ pub struct C11AstEmit {
         if protoOnly { return }
         C11AstEmit.putTokWrap(src, tokens, b"  { const char *_k = \"", tok: stTok, b"(\"; for (; *_k && _p + 1 < sizeof(_b); ++_k) _b[_p++] = *_k; }\n", &out, &cur)
         let mOff = AstArena.nodeA(ast, stateNode) as usize
-        let mCnt = AstArena.nodeB(ast, stateNode) as usize
         var fIdx: usize = 0
-        for j in 0..mCnt {
+        for j in 0..(AstArena.nodeB(ast, stateNode) as usize) {
             if mOff +% j >= extra.count { break }
             let m: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, m) == AstKind.fieldDeclaration {
-                C11AstEmit.emitFieldDesc(src, tokens, ft: SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, m)), ftok: AstArena.nodeToken(ast, m), idx: fIdx, &out, &cur)
-                fIdx +%= 1
-            }
+            if AstArena.nodeKind(ast, m) == AstKind.fieldDeclaration { C11AstEmit.emitFieldDesc(src, tokens, ft: SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, m)), ftok: AstArena.nodeToken(ast, m), idx: fIdx, &out, &cur)
+                fIdx +%= 1 }
         }
         C11ExprOps.putBytes(b"  if (_p + 1 < sizeof(_b)) _b[_p++] = ')';\n  _b[_p] = '\\0';\n  return _b;\n}\n", &out, &cur)
         C11AstEmit.endTuGuard(&out, &cur)
     }
-
     private static fun emitTestFunction(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, testNode: u32, prototypeOnly: bool, out: inout Span<u8>, cur: inout Span<u32>) {
         if cur.count < 4 { return }
         let tid: u32 = cur[3]
         cur[3] = tid +% 1
         let body: u32 = AstArena.nodeB(ast, testNode)
-        if !prototypeOnly {
-            C11AstEmit.beginTuGuard(&out, &cur, fixedTu: 0xFFFF_FFFF)
-            C11ExprOps.hoistSpanLiteralsInFn(src, tokens, ast, extra, body: body, retTypeNode: 0, &out, &cur)
-        }
+        if !prototypeOnly { C11AstEmit.beginTuGuard(&out, &cur, fixedTu: 0xFFFF_FFFF)
+            C11ExprOps.hoistSpanLiteralsInFn(src, tokens, ast, extra, body: body, retTypeNode: 0, &out, &cur) }
         C11ExprOps.putBytes(b"bool __al_test_", &out, &cur)
         C11Buf.putU32(&out, &cur, tid)
         C11ExprOps.putBytes(prototypeOnly ? b"(void);\n" : b"(void) {\n", &out, &cur)
         if prototypeOnly { return }
-        if cur.count >= 7 {
-            cur[4] = 0xFFFF_FFFF
+        if cur.count >= 7 { cur[4] = 0xFFFF_FFFF
             cur[5] = 0
-            cur[6] = 0
-        }
+            cur[6] = 0 }
         C11StmtEmit.emitBlockBody(src, tokens, ast, extra, body, tailReturn: true, &out, &cur)
         C11ExprOps.putBytes(b"}\n", &out, &cur)
         C11AstEmit.endTuGuard(&out, &cur)
     }
-
-    private static fun rawEnumSemaTy(_ rc: u32) -> u32 {
-        rc == 1 ? SemaTy.typeU8 : (rc == 2 ? SemaTy.typeU16 : (rc == 4 ? SemaTy.typeU64 : (rc == 5 ? SemaTy.typeI8 : (rc == 6 ? SemaTy.typeI16 : (rc == 7 ? SemaTy.typeI32 : (rc == 8 ? SemaTy.typeI64 : SemaTy.typeU32))))))
-    }
+    private static fun rawEnumSemaTy(_ rc: u32) -> u32 { rc == 1 ? SemaTy.typeU8 : (rc == 2 ? SemaTy.typeU16 : (rc == 4 ? SemaTy.typeU64 : (rc == 5 ? SemaTy.typeI8 : (rc == 6 ? SemaTy.typeI16 : (rc == 7 ? SemaTy.typeI32 : (rc == 8 ? SemaTy.typeI64 : SemaTy.typeU32)))))) }
 
     private static fun emitRawEnumTypedef(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, enNode: u32, rawCode: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         let cOffset = AstArena.nodeA(ast, enNode) as usize
@@ -438,29 +442,21 @@ pub struct C11AstEmit {
         if (protoMask & 4) != 0 { C11AstEmit.emitStructSynthDesc(src, tokens, ast, extra, stateNode: stateNode, protoOnly: prototypeOnly, &out, &cur) }
         let stateToken: u32 = AstArena.nodeToken(ast, stateNode)
         let mOff = AstArena.nodeA(ast, stateNode) as usize
-        let mCnt = AstArena.nodeB(ast, stateNode) as usize
-        for j in 0..mCnt {
-            if mOff +% j < extra.count && AstArena.nodeKind(ast, extra[mOff +% j]) == AstKind.funDeclaration {
-                C11AstEmit.emitOneFunction(src, tokens, ast, extra, functionNode: extra[mOff +% j], ownerToken: stateToken, prototypeOnly: prototypeOnly, &out, &cur)
-            }
+        for j in 0..(AstArena.nodeB(ast, stateNode) as usize) {
+            if mOff +% j < extra.count && AstArena.nodeKind(ast, extra[mOff +% j]) == AstKind.funDeclaration { C11AstEmit.emitOneFunction(src, tokens, ast, extra, functionNode: extra[mOff +% j], ownerToken: stateToken, prototypeOnly: prototypeOnly, &out, &cur) }
         }
     }
-
     private static fun preIndexModuleProps(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, cur: inout Span<u32>) {
         let dOff = AstArena.nodeA(ast, moduleRoot) as usize
-        let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
-        for i in 0..dCnt {
-            if dOff +% i >= extra.count { break }
-            if AstArena.nodeKind(ast, extra[dOff +% i]) == AstKind.structDeclaration { C11Prop.indexStructMembers(src, tokens, ast, extra, stateNode: extra[dOff +% i], &cur) }
+        for i in 0..(AstArena.nodeB(ast, moduleRoot) as usize) {
+            if dOff +% i < extra.count && AstArena.nodeKind(ast, extra[dOff +% i]) == AstKind.structDeclaration { C11Prop.indexStructMembers(src, tokens, ast, extra, stateNode: extra[dOff +% i], &cur) }
         }
     }
-
     /// Emits a complete module's forward prototypes (`prototypeOnly == true`) or definitions into `out`.
     pub static fun emitModulePass(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, prototypeOnly: bool, out: inout Span<u8>, cur: inout Span<u32>) {
         if !prototypeOnly { C11AstEmit.preIndexModuleProps(src, tokens, ast, extra, moduleRoot: moduleRoot, &cur) }
         let dOff = AstArena.nodeA(ast, moduleRoot) as usize
-        let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
-        for i in 0..dCnt {
+        for i in 0..(AstArena.nodeB(ast, moduleRoot) as usize) {
             if dOff +% i >= extra.count { break }
             let d: u32 = extra[dOff +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)

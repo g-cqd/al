@@ -57,7 +57,7 @@ private fun runSingle(path: Str, allowSorry: bool) -> i32 {
     let t0: u64 = ContinuousClock.nowNanoseconds()
     var wire = NdjsonWire.create()
     var names = NameTable.create()
-    var lvls = LevelArena(capacity: 4096)
+    var lvls = LevelArena(capacity: 65_536)
     var arena = ExprArena.create()
     var decls = DeclTable.create()
     defer {

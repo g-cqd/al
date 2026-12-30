@@ -19,7 +19,6 @@ proven mod al.std.formal.lean4.env
 
 use al.std.collections.array
 use al.std.formal.lean4.arena
-use al.std.formal.lean4.bignat
 use al.std.formal.lean4.levels
 
 /// Constant kinds, reducibility hints, inductive flags, and built-in slots for [[KernelEnv]].
@@ -62,12 +61,12 @@ pub struct Lean4Const: Sendable {
     pub static let biNatShr: usize = 20
 }
 
-/// `letVersion`-keyed DefEq cache preventing cross-`LetDecl` cache poisoning (`0` leaks).
+/// `letVersion`-keyed DefEq & WHNF cache preventing cross-`LetDecl` cache poisoning (`0` leaks).
 pub linear struct DefEqCache: Releasable {
     var entries: Array<u64>
     var mask: usize
     /// Creates a power-of-two capacity DefEq cache.
-    pub static fun create(cap: usize = 512) -> DefEqCache {
+    pub static fun create(cap: usize = 2048) -> DefEqCache {
         var c = DefEqCache(entries: Array<u64>(capacity: cap *% 3), mask: cap -% 1)
         for _ in 0..(cap *% 3) { c.entries.append(ExprHandle.invalid) }
         c
@@ -101,8 +100,8 @@ pub linear struct KernelEnv: Releasable {
     var builtins: Array<u32>
     /// Creates an empty `KernelEnv`.
     pub static fun create() -> KernelEnv {
-        var e = KernelEnv(nameToIdx: Array<u32>(capacity: 64), consts: Array<u64>(capacity: 384), lvlParams: Array<u32>(capacity: 64), rules: Array<u64>(capacity: 96), builtins: Array<u32>(capacity: 24))
-        for _ in 0..24 { e.builtins.append(0xFFFF_FFFF) }
+        var e = KernelEnv(nameToIdx: Array<u32>(capacity: 64), consts: Array<u64>(capacity: 384), lvlParams: Array<u32>(capacity: 64), rules: Array<u64>(capacity: 96), builtins: Array<u32>(capacity: 32))
+        for _ in 0..32 { e.builtins.append(0xFFFF_FFFF) }
         e
     }
     pub mutating fun setBuiltin(slot: usize, nameId: u32) { if slot < self.builtins.count { self.builtins.set(slot, nameId) } }
@@ -140,7 +139,7 @@ pub linear struct KernelEnv: Releasable {
         let hh64: u64 = hintHeight
         self.consts.append(k64 | (hk64 << 8) | (fl64 << 16) | (hh64 << 32))
         self.consts.append(typeH)
-        self.consts.append(kind == Lean4Const.kindDef ? valH : ExprHandle.invalid)
+        self.consts.append((kind == Lean4Const.kindDef || kind == Lean4Const.kindThm) ? valH : ExprHandle.invalid)
         self.consts.append((metaAIn & 0x0000_FFFF_FFFF_FFFF) | ((lvlParamsIn.count & 0xFFFF) << 48))
         self.consts.append(metaBIn)
         self.consts.append(lOff | (((self.rules.count / 2) & 0xFFFF) << 32))
@@ -322,126 +321,22 @@ pub struct Lean4EnvOps: Sendable {
         for i in 0..nP { act[i] = arena.constLevelAt(cH, i) }
         Lean4EnvOps.instExprLevels(&arena, &lvls, body, pN[0..nP], act[0..nP])
     }
-    /// Unfolds `Def` constant `cH` once (strictly returns `invalid` on `Thm` and `Opaque` decls).
+    /// Unfolds `Def` or `Thm` constant `cH` once (strictly returns `invalid` on `Opaque` and `Axiom` decls — matching Lean 4 C++ `type_checker::unfold_definition_core`).
     pub static fun unfoldConstVal(_ env: KernelEnv, _ arena: inout ExprArena, _ lvls: inout LevelArena, cH: u64) -> u64 spec { effects no_recursion } {
         let ci: u32 = env.lookup(arena.payloadA(cH) as u32)
-        if ci == 0xFFFF_FFFF || env.kindOf(ci) != Lean4Const.kindDef { return ExprHandle.invalid }
+        if ci == 0xFFFF_FFFF { return ExprHandle.invalid }
+        let k: u8 = env.kindOf(ci)
+        if k != Lean4Const.kindDef && k != Lean4Const.kindThm { return ExprHandle.invalid }
         let val: u64 = env.valOf(ci)
         val == ExprHandle.invalid ? ExprHandle.invalid : Lean4EnvOps.instConstBody(env, &arena, &lvls, ci: ci, cH: cH, body: val)
-    }
-    /// Lightweight non-recursive type inference used internally by `isDefEq` (proof irrelevance, `isK`, `η`).
-    pub static fun inferLite(_ env: KernelEnv, _ arena: inout ExprArena, _ lvls: inout LevelArena, _ lctx: LocalCtx, _ e0: u64) -> u64 spec { effects no_recursion } {
-        var sp = Span<u64>(stack: 64)
-        var sc: usize = 0
-        let hd: u64 = ExprHandle.tag(e0) == ExprHandle.tagApp ? Lean4EnvOps.collectSpine(arena, e0, &sp, &sc) : e0
-        let tg: u32 = ExprHandle.tag(hd)
-        var ty: u64 = ExprHandle.invalid
-        if tg == ExprHandle.tagFVar { ty = lctx.lookupType(arena.payloadA(hd) as u32) }
-        else if tg == ExprHandle.tagSort {
-            let nl: u32 = lvls.mkSucc(arena.payloadA(hd) as u32)
-            ty = nl != LevelUtil.invalidId ? arena.mkSort(nl, tier: 1) : ExprHandle.invalid
-        } else if tg == ExprHandle.tagNatLit {
-            let nn: u32 = env.builtin(Lean4Const.biNat)
-            ty = nn != 0xFFFF_FFFF ? arena.mkConst(nameId: nn, levels: [], tier: 1) : ExprHandle.invalid
-        } else if tg == ExprHandle.tagConst {
-            let ci: u32 = env.lookup(arena.payloadA(hd) as u32)
-            if ci != 0xFFFF_FFFF { ty = Lean4EnvOps.instConstBody(env, &arena, &lvls, ci: ci, cH: hd, body: env.typeOf(ci)) }
-        }
-        for i in 0..sc {
-            if ExprHandle.tag(ty) != ExprHandle.tagForallE { return ExprHandle.invalid }
-            let bodyH: u64 = arena.payloadB(ty)
-            ty = ExprOps.instantiate1(&arena, body: bodyH, arg: sp[i], tier: 1)
-        }
-        ty
-    }
-    /// Expands a kernel `NatLit` one step (`0 -> Nat.zero`, `n+1 -> Nat.succ n`).
-    pub static fun expandNatLit(
-        _ env: KernelEnv, _ arena: inout ExprArena,
-        nL: inout Span<u32>, nT: inout Span<u32>, nM: inout Span<u32>, litH: u64
-    ) -> u64 spec { effects no_recursion } {
-        let id = arena.payloadA(litH) as u32
-        if BigNatPool.limbCount(id, nL, nT, nM) == 0 {
-            let zn: u32 = env.builtin(Lean4Const.biNatZero)
-            return zn != 0xFFFF_FFFF ? arena.mkConst(nameId: zn, levels: [], tier: 1) : ExprHandle.invalid
-        }
-        let one: u32 = BigNatPool.fromU64(1, &nL, &nT, &nM)
-        let pred: u32 = BigNatPool.sub(id, one, &nL, &nT, &nM)
-        let sn: u32 = env.builtin(Lean4Const.biNatSucc)
-        if pred == BigNatPool.invalidId || sn == 0xFFFF_FFFF { return ExprHandle.invalid }
-        let pred64: u64 = pred
-        let sConst: u64 = arena.mkConst(nameId: sn, levels: [], tier: 1)
-        let pLit: u64 = arena.mkNatLit(pred64, tier: 1)
-        arena.mkApp(sConst, pLit, tier: 1)
-    }
-    /// Evaluates one of the 14 binary Lean 4.34 kernel `Nat.*` operations (`slots 7..20`).
-    pub static fun evalNatOp(
-        _ env: KernelEnv, _ arena: inout ExprArena,
-        nL: inout Span<u32>, nT: inout Span<u32>, nM: inout Span<u32>, s: usize, a: u32, b: u32
-    ) -> u64 spec { effects no_recursion } {
-        if s == Lean4Const.biNatBeq || s == Lean4Const.biNatBle {
-            let ok: bool = s == Lean4Const.biNatBeq ? BigNatPool.beq(a, b, nL, nT, nM) : BigNatPool.ble(a, b, nL, nT, nM)
-            let bn: u32 = env.builtin(ok ? Lean4Const.biBoolTrue : Lean4Const.biBoolFalse)
-            return bn != 0xFFFF_FFFF ? arena.mkConst(nameId: bn, levels: [], tier: 1) : ExprHandle.invalid
-        }
-        let rId: u32 = switch s {
-            case 7 { BigNatPool.add(a, b, &nL, &nT, &nM) }
-            case 8 { BigNatPool.sub(a, b, &nL, &nT, &nM) }
-            case 9 { BigNatPool.mul(a, b, &nL, &nT, &nM) }
-            case 10 { BigNatPool.pow(a, b, &nL, &nT, &nM) }
-            case 11 { BigNatPool.gcd(a, b, &nL, &nT, &nM) }
-            case 12 { BigNatPool.div(a, b, &nL, &nT, &nM) }
-            case 13 { BigNatPool.mod(a, b, &nL, &nT, &nM) }
-            case 16 { BigNatPool.land(a, b, &nL, &nT, &nM) }
-            case 17 { BigNatPool.lor(a, b, &nL, &nT, &nM) }
-            case 18 { BigNatPool.xor(a, b, &nL, &nT, &nM) }
-            case 19 { BigNatPool.shiftLeft(a, b, &nL, &nT, &nM) }
-            default { BigNatPool.shiftRight(a, b, &nL, &nT, &nM) }
-        }
-        if rId == BigNatPool.invalidId { return ExprHandle.invalid }
-        let r64: u64 = rId
-        arena.mkNatLit(r64, tier: 1)
-    }
-    /// Reduces all 15 built-in Lean 4.34 kernel `Nat.*` ops (pushing arg-reduction frames when needed).
-    pub static fun tryReduceNat(
-        _ env: KernelEnv, _ arena: inout ExprArena,
-        nL: inout Span<u32>, nT: inout Span<u32>, nM: inout Span<u32>,
-        nId: u32, cur: u64, _ args: Span<u64>, argc: usize, frames: inout Array<u64>
-    ) -> u64 spec { effects no_recursion } {
-        if nId == env.builtin(Lean4Const.biNatSucc) && argc == 1 {
-            if ExprHandle.tag(args[0]) != ExprHandle.tagNatLit {
-                Lean4EnvOps.push3(&frames, cur, 0, 5)
-                return args[0]
-            }
-            let r: u32 = BigNatPool.succ(arena.payloadA(args[0]) as u32, &nL, &nT, &nM)
-            if r == BigNatPool.invalidId { return ExprHandle.invalid }
-            let r64: u64 = r
-            return arena.mkNatLit(r64, tier: 1)
-        }
-        if argc < 2 { return ExprHandle.invalid }
-        for s in 7..21 {
-            if nId == env.builtin(s) {
-                if ExprHandle.tag(args[0]) != ExprHandle.tagNatLit {
-                    Lean4EnvOps.push3(&frames, cur, 0, 5)
-                    return args[0]
-                }
-                if ExprHandle.tag(args[1]) != ExprHandle.tagNatLit {
-                    Lean4EnvOps.push3(&frames, cur, 1, 5)
-                    return args[1]
-                }
-                let a0 = arena.payloadA(args[0]) as u32
-                let b0 = arena.payloadA(args[1]) as u32
-                let res: u64 = Lean4EnvOps.evalNatOp(env, &arena, &nL, &nT, &nM, s: s, a: a0, b: b0)
-                return res == ExprHandle.invalid ? ExprHandle.invalid : Lean4EnvOps.mkApps(&arena, head: res, args, from: 2, to: argc)
-            }
-        }
-        ExprHandle.invalid
     }
     private static fun registerTopBuiltin(env: inout KernelEnv, seg: Span<u8>, nid: u32, hasEq: inout bool) spec { effects no_recursion } {
         if seg == "Nat" { env.setBuiltin(slot: Lean4Const.biNat, nameId: nid) }
         else if seg == "String" { env.setBuiltin(slot: 21, nameId: nid) }
+        else if seg == "Char" { env.setBuiltin(slot: 23, nameId: nid) }
         else if seg == "Eq" { hasEq = true }
     }
-    /// Registers Lean 4 well-known built-in `NameId`s (`Nat.*`, `Bool.*`, `Quot.*`, `String`, `Eq`) onto `env`.
+    /// Registers Lean 4 well-known built-in `NameId`s (`Nat.*`, `Bool.*`, `Quot.*`, `String.*`, `Char.*`, `List.*`, `Eq`) onto `env`.
     pub static fun registerBuiltinName(env: inout KernelEnv, _ names: NameTable, nid: u32, hasEq: inout bool) spec { effects no_recursion } {
         var b = Span<u8>(stack: 64)
         let seg: Span<u8> = b[0..names.copySegment(nid, &b)]
@@ -453,9 +348,18 @@ pub struct Lean4EnvOps: Sendable {
         if names.prefix(pre) != 0 { return }
         var pb = Span<u8>(stack: 64)
         let pseg: Span<u8> = pb[0..names.copySegment(pre, &pb)]
+        if pseg == "Nat" { Lean4EnvOps.registerNatName(&env, seg: seg, nid: nid) }
+        else { Lean4EnvOps.registerMiscName(&env, pseg: pseg, seg: seg, nid: nid) }
+    }
+    private static fun registerMiscName(env: inout KernelEnv, pseg: Span<u8>, seg: Span<u8>, nid: u32) spec { effects no_recursion } {
         if pseg == "Bool" { env.setBuiltin(slot: seg == "true" ? Lean4Const.biBoolTrue : (seg == "false" ? Lean4Const.biBoolFalse : 99), nameId: nid) }
         else if pseg == "Quot" { env.setBuiltin(slot: seg == "lift" ? Lean4Const.biQuotLift : (seg == "mk" ? Lean4Const.biQuotMk : 99), nameId: nid) }
-        else if pseg == "Nat" { Lean4EnvOps.registerNatName(&env, seg: seg, nid: nid) }
+        else if pseg == "List" { env.setBuiltin(slot: seg == "nil" ? 25 : (seg == "cons" ? 26 : 99), nameId: nid) }
+        else { Lean4EnvOps.registerStrCharName(&env, pseg: pseg, seg: seg, nid: nid) }
+    }
+    private static fun registerStrCharName(env: inout KernelEnv, pseg: Span<u8>, seg: Span<u8>, nid: u32) spec { effects no_recursion } {
+        if pseg == "String" && seg == "ofList" { env.setBuiltin(slot: 22, nameId: nid) }
+        else if pseg == "Char" && seg == "ofNat" { env.setBuiltin(slot: 24, nameId: nid) }
     }
     private static fun registerNatName(env: inout KernelEnv, seg: Span<u8>, nid: u32) spec { effects no_recursion } {
         if seg == "zero" { env.setBuiltin(slot: Lean4Const.biNatZero, nameId: nid) }

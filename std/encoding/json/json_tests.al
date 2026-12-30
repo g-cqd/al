@@ -139,14 +139,15 @@ test "regression: lone and mis-ordered surrogate escapes are rejected, valid pai
     bom[2] = 0xBF
     bom[3] = '{'
     bom[4] = '}'
-    ok = ok && (JSONTape.parse(bom[0..5], &tape, &stack, maxDepth: 8) >> 32) == JSONStatus.ok
+    ok = ok && (JSONTape.parse(bom[0..5], &tape, &stack, maxDepth: 8) >> 32) == invalid
+    ok = ok && (JSONTape.parseAllowingBom(bom[0..5], &tape, &stack, maxDepth: 8) >> 32) == JSONStatus.ok
     // a BOM alone, or two BOMs, is still not a document
     bom[3] = 0xEF
     bom[4] = 0xBB
     bom[5] = 0xBF
     expect(ok)
-    expect((JSONTape.parse(bom[0..3], &tape, &stack, maxDepth: 8) >> 32) == invalid)
-    expect((JSONTape.parse(bom[0..6], &tape, &stack, maxDepth: 8) >> 32) == invalid)
+    expect((JSONTape.parseAllowingBom(bom[0..3], &tape, &stack, maxDepth: 8) >> 32) == invalid)
+    expect((JSONTape.parseAllowingBom(bom[0..6], &tape, &stack, maxDepth: 8) >> 32) == invalid)
 }
 
 test "regression: control characters escape as AemiJSON does - b and f short forms, other controls as u00xx, DEL and non-ASCII verbatim" {

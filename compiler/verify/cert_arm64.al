@@ -24,6 +24,20 @@ pub struct CertArm64 {
     private static fun readReg(_ regs: Span<u64>, r: u32) -> u64 { r == 31 ? 0 : regs[r as usize] }
     private static fun writeReg(regs: inout Span<u64>, r: u32, v: u64, mask: u64) { if r < 31 { regs[r as usize] = v & mask } }
 
+    private static fun stepLogImm(w: u32, bits: u32, mask: u64, rd: u32, rn: u32, regs: inout Span<u64>, cmp: inout Span<u64>) -> u32 {
+        let opImm: u32 = (w >> 24) & 0x7F
+        if opImm != 0x12 && opImm != 0x32 && opImm != 0x52 && opImm != 0x72 { return 0 }
+        var immV = Span<u64>(stack: 1)
+        if !CertQfbv.decodeArm64LogImm(w, bits: bits, &immV) { return 0 }
+        let a: u64 = CertArm64.readReg(regs, r: rn)
+        let b: u64 = immV[0]
+        let res: u64 = opImm == 0x32 ? (a | b) : (opImm == 0x52 ? (a ^ b) : (a & b))
+        if opImm == 0x72 { cmp[0] = res
+            cmp[1] = 0 }
+        CertArm64.writeReg(&regs, r: rd, v: res, mask: mask)
+        1
+    }
+
     private static fun stepMovOrArithImm(w: u32, bits: u32, mask: u64, regs: inout Span<u64>, cmp: inout Span<u64>) -> u32 {
         if bits > 32 && (w >> 31) == 0 { return 0 }
         let rd: u32 = w & 31
@@ -51,7 +65,7 @@ pub struct CertArm64 {
             CertArm64.writeReg(&regs, r: rd, v: lhs -% sh, mask: mask)
             return 1
         }
-        0
+        CertArm64.stepLogImm(w: w, bits: bits, mask: mask, rd: rd, rn: rn, &regs, &cmp)
     }
 
     private static fun condTaken(cond: u32, lhs: u64, rhs: u64) -> bool {
@@ -83,20 +97,31 @@ pub struct CertArm64 {
         0
     }
 
+    private static fun stepBitfield(w: u32, bits: u32, mask: u64, rd: u32, rn: u32, regs: inout Span<u64>) -> u32 {
+        let opBf: u32 = (w >> 23) & 0xFF
+        if opBf != 0xA6 && opBf != 0x26 { return 0 }
+        let immr = ((w >> 16) & 63) as u64
+        let imms = ((w >> 10) & 63) as u64
+        let srcV: u64 = CertArm64.readReg(regs, r: rn)
+        if opBf == 0x26 {
+            let sf: u32 = w >> 31
+            if (sf == 1 && imms != 63) || (sf == 0 && imms != 31) { return 0 }
+            let sb: u64 = (1 as u64) << ((bits >= 64 ? 63 : (bits -% 1)) as u64)
+            let lsr: u64 = srcV >> immr
+            CertArm64.writeReg(&regs, r: rd, v: ((srcV & sb) != 0 && immr > 0) ? ((lsr | (~(mask >> immr))) & mask) : lsr, mask: mask)
+            return 1
+        }
+        let res: u64 = imms >= immr ? ((srcV >> immr) & CertArm64.maskForBits(((imms -% immr) +% 1) as u32)) : (srcV << (64 -% immr))
+        CertArm64.writeReg(&regs, r: rd, v: res, mask: mask)
+        1
+    }
+
     private static fun stepBitfieldOrReg(w: u32, bits: u32, mask: u64, regs: inout Span<u64>) -> u32 {
         if bits > 32 && (w >> 31) == 0 { return 0 }
         let rd: u32 = w & 31
         let rn: u32 = (w >> 5) & 31
         let rm: u32 = (w >> 16) & 31
-        let opUbfm: u32 = (w >> 23) & 0xFF
-        if opUbfm == 0xA6 || opUbfm == 0x26 {
-            let immr = ((w >> 16) & 63) as u64
-            let imms = ((w >> 10) & 63) as u64
-            let srcV: u64 = CertArm64.readReg(regs, r: rn)
-            let res: u64 = imms >= immr ? ((srcV >> immr) & CertArm64.maskForBits(((imms -% immr) +% 1) as u32)) : (srcV << (64 -% immr))
-            CertArm64.writeReg(&regs, r: rd, v: res, mask: mask)
-            return 1
-        }
+        if CertArm64.stepBitfield(w: w, bits: bits, mask: mask, rd: rd, rn: rn, &regs) != 0 { return 1 }
         if (w & 0x7FE0_FC00) == 0x1B00_7C00 {
             CertArm64.writeReg(&regs, r: rd, v: CertArm64.readReg(regs, r: rn) *% CertArm64.readReg(regs, r: rm), mask: mask)
             return 1
@@ -109,12 +134,13 @@ pub struct CertArm64 {
         CertArm64.stepRegAlu(opReg: (w >> 24) & 0x7F, rd: rd, rn: rn, rm: rm, mask: mask, &regs)
     }
 
-    private static fun isKnownArm64AluOp(_ w: u32) -> bool
-    spec { effects no_alloc, no_recursion } {
+    private static fun isKnownArm64ImmOp(_ opImm: u32) -> bool spec { effects no_alloc, no_recursion } {
+        opImm == 0x11 || opImm == 0x31 || opImm == 0x51 || opImm == 0x71 || opImm == 0x12 || opImm == 0x32 || opImm == 0x52 || opImm == 0x72
+    }
+    private static fun isKnownArm64AluOp(_ w: u32) -> bool spec { effects no_alloc, no_recursion } {
         let opMov: u32 = (w >> 23) & 0xFF
         let opImm: u32 = (w >> 24) & 0x7F
-        if opMov == 0xA5 || opMov == 0xA6 || opMov == 0x26 { return true }
-        if opImm == 0x11 || opImm == 0x31 || opImm == 0x51 || opImm == 0x71 { return true }
+        if opMov == 0xA5 || opMov == 0xA6 || opMov == 0x26 || CertArm64.isKnownArm64ImmOp(opImm) { return true }
         opImm == 0x0B || opImm == 0x4B || opImm == 0x0A || opImm == 0x2A || opImm == 0x4A
     }
 
@@ -178,17 +204,19 @@ pub struct CertArm64 {
         }
     }
 
-    private static fun checkArm64Point(_ words: Span<u32>, cnt: usize, _ specIr: Span<u8>, specLen: usize, bits: u32, p0: u64, p1: u64) -> bool {
+    /// Evaluates one point `(p0, p1)`: returns `0=match/pre-poison`, `1=genuine counterexample`, `2=undecoded/unsupported`.
+    private static fun checkArm64Point(_ words: Span<u32>, cnt: usize, _ specIr: Span<u8>, specLen: usize, bits: u32, p0: u64, p1: u64) -> u32 {
         var rSpec = Span<u64>(stack: 3)
         var rAsm = Span<u64>(stack: 2)
         CertTv.evalLlvmBody(specIr, irLen: specLen, bits: bits, p0: p0, p1: p1, &rSpec)
         CertArm64.evalArm64Seq(words, cnt: cnt, bits: bits, p0: p0, p1: p1, &rAsm)
-        rSpec[0] != 0 && rAsm[0] != 0 && (rSpec[1] != 0 || rSpec[2] == rAsm[1])
+        if rSpec[0] == 0 || rAsm[0] == 0 { return 2 }
+        (rSpec[1] != 0 || rSpec[2] == rAsm[1]) ? 0 : 1
     }
 
     private static fun verifyOneArm64Fn(
         _ words: Span<u32>, cnt: usize, _ specIr: Span<u8>, specLen: usize, bits: u32, domMax: u64, usesP1: bool, outPts: inout Span<u32>
-    ) -> bool {
+    ) -> u32 {
         outPts[0] = 0
         let cap: u64 = bits == 1 ? 1 : 255
         let n0: u64 = domMax < cap ? domMax : cap
@@ -196,7 +224,8 @@ pub struct CertArm64 {
         var p0: u64 = 0
         while p0 <= n0 limit 256 {
             for k in 0..kLim {
-                if !CertArm64.checkArm64Point(words, cnt: cnt, specIr, specLen: specLen, bits: bits, p0: p0, p1: (k as u64) +% 1) { return false }
+                let rc: u32 = CertArm64.checkArm64Point(words, cnt: cnt, specIr, specLen: specLen, bits: bits, p0: p0, p1: (k as u64) +% 1)
+                if rc != 0 { return rc }
                 outPts[0] +%= 1
             }
             p0 +%= 1
@@ -204,19 +233,20 @@ pub struct CertArm64 {
         if bits > 8 && domMax >= 255 {
             let mask: u64 = CertArm64.maskForBits(bits)
             for idx in 0..10 {
-                if !CertArm64.checkArm64Point(words, cnt: cnt, specIr, specLen: specLen, bits: bits, p0: CertArm64.wideProbeAt(idx) & mask, p1: 1) { return false }
+                let rc: u32 = CertArm64.checkArm64Point(words, cnt: cnt, specIr, specLen: specLen, bits: bits, p0: CertArm64.wideProbeAt(idx) & mask, p1: 1)
+                if rc != 0 { return rc }
                 outPts[0] +%= 1
             }
         }
-        true
+        0
     }
 
-    /// Validates an ARM64 word sequence directly against `specIr` (`0=CERTIFIED`, `1=REFUTED`, `3=BOUNDED-CHECKED`).
+    /// Validates an ARM64 word sequence directly against `specIr` (`0=CERTIFIED`, `1=REFUTED`, `2=UNKNOWN`, `3=BOUNDED-CHECKED`).
     pub static fun validateArm64SeqAgainstLlvm(
         _ words: Span<u32>, cnt: usize, _ specIr: Span<u8>, specLen: usize, bits: u32, domMax: u64, outPts: inout Span<u32>
     ) -> u32 {
         outPts[0] = 0
-        if cnt < 2 { return 1 }
+        if cnt < 2 { return 2 }
         if CertArm64.isPureConstMatch(words, cnt: cnt, specIr, specLen: specLen, bits: bits) {
             outPts[0] = 1
             return 0
@@ -229,16 +259,13 @@ pub struct CertArm64 {
         }
         if qRc == 1 { return 1 }
         let usesP1: bool = CertTv.usesSecondArg(specIr, len: specLen)
-        if !CertArm64.verifyOneArm64Fn(words, cnt: cnt, specIr, specLen: specLen, bits: bits, domMax: domMax, usesP1: usesP1, &outPts) { return 1 }
+        let vRc: u32 = CertArm64.verifyOneArm64Fn(words, cnt: cnt, specIr, specLen: specLen, bits: bits, domMax: domMax, usesP1: usesP1, &outPts)
+        if vRc != 0 { return vRc }
         (!usesP1 && ((bits == 1 && domMax >= 1) || (bits == 8 && domMax >= 255))) ? 0 : 3
     }
 
     /// Validates that a Mach-O 64 / ELF64 object binary `bin` contains an ARM64 `.text` function
-    /// refining `specIr[0..specLen)` (`CRT-P0-1`, zero vacuous tautologies):
-    /// - `0 = CERTIFIED` (complete `i1`/`i8` domain or exact constant-return structural match)
-    /// - `1 = REFUTED` (no matching ARM64 function in `.text`)
-    /// - `2 = UNKNOWN` (missing `.text`)
-    /// - `3 = BOUNDED-CHECKED` (matched finite sample points on `i16`/`i32`/`i64`, NOT exhaustive)
+    /// refining `specIr[0..specLen)` (`0=CERTIFIED`, `1=REFUTED`, `2=UNKNOWN`, `3=BOUNDED-CHECKED`).
     pub static fun certifyObjAgainstLlvm(
         _ specIr: Span<u8>, specLen: usize, _ bin: Span<u8>, binLen: usize,
         bits: u32, domMax: u64, outStats: inout Span<u32>
@@ -252,6 +279,7 @@ pub struct CertArm64 {
         var fnWords = Span<u32>(stack: 32)
         var fnLen: usize = 0
         var pts = Span<u32>(stack: 1)
+        var sawRefuted = false
         for idx in 0..totalInsns {
             let w: u32 = PostRaCtCert.readU32LE(bSlice, at: textOff +% idx *% 4)
             if w == 0xD420_0020 { fnLen = 0
@@ -267,10 +295,11 @@ pub struct CertArm64 {
                     outStats[1] = pts[0]
                     return rc
                 }
+                if rc == 1 { sawRefuted = true }
                 fnLen = 0
             }
         }
-        1
+        sawRefuted ? 1 : 2
     }
 }
 

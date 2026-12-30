@@ -104,17 +104,18 @@ pub struct TpdeWasm32Ext {
         }
         neg ? (0 -% exp) : exp
     }
-    private static fun scalePow10(_ val: f64, exp10: i64) -> f64
-    spec { effects no_alloc, no_recursion } {
+    private static fun pow10Bit(_ b: i64) -> f64 spec { effects no_alloc, no_recursion } {
+        switch b {
+            case 0 { 10.0 } case 1 { 100.0 } case 2 { 1.0e4 } case 3 { 1.0e8 } case 4 { 1.0e16 }
+            case 5 { 1.0e32 } case 6 { 1.0e64 } case 7 { 1.0e128 } default { 1.0e256 }
+        }
+    }
+    private static fun scalePow10(_ val: f64, exp10: i64) -> f64 spec { effects no_alloc, no_recursion } {
         if exp10 == 0 { return val }
-        var cur: f64 = val
-        var rem: i64 = exp10 > 0 ? exp10 : (0 -% exp10)
-        for rem > 22 limit 128 { cur = exp10 > 0 ? (cur * 1.0e22) : (cur / 1.0e22)
-            rem -%= 22 }
         var p: f64 = 1.0
-        for rem > 0 limit 128 { p = p * 10.0
-            rem -%= 1 }
-        exp10 > 0 ? (cur * p) : (cur / p)
+        let e: i64 = exp10 > 0 ? exp10 : (0 -% exp10)
+        for b in 0..9 { if ((e >> (b as i64)) & 1) != 0 { p = p * TpdeWasm32Ext.pow10Bit(b as i64) } }
+        exp10 > 0 ? (val * p) : (val / p)
     }
     private static fun parseMantissa(_ src: Span<u8>, off: usize, hi: usize, outExp: inout Span<u64>) -> u64
     spec { effects no_alloc, no_recursion; requires outExp.count >= 1 } {

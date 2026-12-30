@@ -86,7 +86,7 @@ pub struct FieldValidation: Sendable {
         true
     }
 
-    /// Validates an optional numeric TCP port slice `buf[off..off+n)` (`0..=65535`, digits only).
+    /// Validates an optional numeric TCP port slice `buf[off..off+n)` (`1..=65535`, digits only).
     pub static fun isValidPort(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
     spec { effects no_alloc, no_recursion; requires offset <= 1_000_255 && n <= 255 && offset + n <= buffer.count } {
         if n == 0 || n > 5 { return false }
@@ -96,7 +96,7 @@ pub struct FieldValidation: Sendable {
             if b < '0' || b > '9' { return false }
             accumulator = (accumulator *% 10) +% ((b -% '0') as u32)
         }
-        accumulator <= 65_535
+        accumulator >= 1 && accumulator <= 65_535
     }
 
     private static fun isHexDigit(_ b: u8) -> bool spec { effects no_alloc, no_recursion } {

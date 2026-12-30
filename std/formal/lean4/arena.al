@@ -236,6 +236,8 @@ pub linear struct ExprArena: Releasable {
     pub fun payloadB(_ h: u64) -> u64 spec { effects no_alloc, no_recursion } { ExprHandle.tier(h) == 0 ? self.pB.get(ExprHandle.slot(h) as usize) : self.sB.get(ExprHandle.slot(h) as usize) }
     pub fun letValue(_ h: u64) -> u64 spec { effects no_alloc, no_recursion } { ExprHandle.tier(h) == 0 ? self.pLetSide.get((self.payloadA(h) & 0xFFFF_FFFF) as usize) : self.sLetSide.get((self.payloadA(h) & 0xFFFF_FFFF) as usize) }
     pub fun letType(_ h: u64) -> u64 spec { effects no_alloc, no_recursion } { ExprHandle.tier(h) == 0 ? self.pLetSide.get(((self.payloadA(h) & 0xFFFF_FFFF) as usize) +% 1) : self.sLetSide.get(((self.payloadA(h) & 0xFFFF_FFFF) as usize) +% 1) }
+    pub fun strByteAt(_ h: u64, _ k: usize) -> u8 spec { effects no_alloc, no_recursion } { self.strBytes.get((self.payloadA(h) as usize) +% k) }
+    pub fun strLen(_ h: u64) -> usize spec { effects no_alloc, no_recursion } { self.payloadB(h) as usize }
     pub fun constLevelAt(_ h: u64, _ k: usize) -> u32 spec { effects no_alloc, no_recursion } { ExprHandle.tier(h) == 0 ? self.pLevelPool.get(((self.payloadB(h) & 0xFFFF_FFFF) as usize) +% k) : self.sLevelPool.get(((self.payloadB(h) & 0xFFFF_FFFF) as usize) +% k) }
     pub fun constLevelCount(_ h: u64) -> usize spec { effects no_alloc, no_recursion } { ((self.payloadB(h) >> 32) & 0xFFFF_FFFF) as usize }
     private mutating fun allocNode(tier: u32, tag: u32, lbr: u32, flags: u32, a: u64, b: u64) -> u64 {

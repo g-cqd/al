@@ -177,7 +177,14 @@ pub struct LevelArena {
         acc
     }
 
-    /// Normalizing `Max(u, v)` (`max(0,u)=u`, `max(u,u)=u`, `max(succ u, succ v)=succ(max(u,v))`, right-associative).
+    private static fun appendUniqueTerm(_ cur: u32, terms: inout Span<u32>, tLen: inout usize) -> bool spec { effects no_alloc, no_recursion } {
+        for j in 0..tLen { if terms[j] == cur { return true } }
+        if tLen >= 64 { return false }
+        terms[tLen] = cur
+        tLen = tLen +% 1
+        true
+    }
+    /// Normalizing `Max(u, v)` (`max(0,u)=u`, `max(u,u)=u`, `max(succ u, succ v)=succ(max(u,v))`, deduplicated & right-associative).
     pub mutating fun mkMax(_ u: u32, _ v: u32) -> u32 spec { effects no_alloc, no_recursion } {
         if u >= self.count || v >= self.count { return LevelUtil.invalidId }
         if u == 0 { return v }
@@ -196,8 +203,7 @@ pub struct LevelArena {
                 stk[sp] = self.argB[cur as usize]
                 stk[sp +% 1] = self.argA[cur as usize]
                 sp = sp +% 2
-            } else if tLen < 64 { terms[tLen] = cur
-                tLen = tLen +% 1 } else { return LevelUtil.invalidId }
+            } else if !LevelArena.appendUniqueTerm(cur, &terms, &tLen) { return LevelUtil.invalidId }
         }
         if tLen == 0 { return 0 }
         var acc: u32 = terms[tLen -% 1]

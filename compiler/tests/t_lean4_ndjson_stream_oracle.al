@@ -126,8 +126,9 @@ test "4. Adversarial fail-closed rejection suite (all 12 malformed cases, 0 leak
     // 4. Dangling ie & self-cycle in Expr
     expect(RejectProbe.checkReject(b"{\"ie\":0,\"app\":{\"fn\":99,\"arg\":0}}\n") == DeclKind.errDanglingRef)
     expect(RejectProbe.checkReject(b"{\"ie\":0,\"app\":{\"fn\":0,\"arg\":0}}\n") == DeclKind.errDanglingRef)
-    // 5. Skipped wire ID (forward jump in:2 before in:1)
-    expect(RejectProbe.checkReject(b"{\"in\":2,\"str\":{\"pre\":0,\"str\":\"skip\"}}\n") == DeclKind.errDanglingRef)
+    // 5. Duplicate wire ID & referencing an unbound sparse gap (sparse in:2 is valid per con-leche, but pre:1 unbound & dup in:2 reject!)
+    expect(RejectProbe.checkReject(b"{\"in\":2,\"str\":{\"pre\":0,\"str\":\"ok\"}}\n{\"in\":2,\"str\":{\"pre\":0,\"str\":\"dup\"}}\n") == DeclKind.errDanglingRef)
+    expect(RejectProbe.checkReject(b"{\"in\":2,\"str\":{\"pre\":0,\"str\":\"ok\"}}\n{\"in\":3,\"str\":{\"pre\":1,\"str\":\"gap\"}}\n") == DeclKind.errDanglingRef)
     // 6. Lone high UTF-16 surrogate in Name.str & strVal
     expect(RejectProbe.checkReject(b"{\"in\":1,\"str\":{\"pre\":0,\"str\":\"bad\\ud800surr\"}}\n") != 0)
     expect(RejectProbe.checkReject(b"{\"ie\":0,\"strVal\":\"bad\\ud800surr\"}\n") != 0)

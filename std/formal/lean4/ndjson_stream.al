@@ -170,19 +170,20 @@ pub linear struct NdjsonWire: Releasable {
         if self.errorCode == 0 { self.errorCode = code }
         false
     }
-    pub mutating fun bindName(_ wi: u32, _ id: u32) -> bool {
-        if wi == 0 || (wi as usize) != self.wireNames.count { return self.setErr(DeclKind.errDanglingRef) }
-        self.wireNames.append(id)
+    private static fun bindU32(_ arr: inout Array<u32>, _ wi: u32, _ id: u32) -> bool {
+        if wi == 0 || (wi as usize) > 4_194_304 { return false }
+        while arr.count <= (wi as usize) limit 4_194_304 { arr.append(0xFFFF_FFFF) }
+        if arr.get(wi as usize) != 0xFFFF_FFFF { return false }
+        arr.set(wi as usize, id)
         true
     }
-    pub mutating fun bindLevel(_ wi: u32, _ id: u32) -> bool {
-        if wi == 0 || id == LevelUtil.invalidId || (wi as usize) != self.wireLevels.count { return self.setErr(DeclKind.errDanglingRef) }
-        self.wireLevels.append(id)
-        true
-    }
+    pub mutating fun bindName(_ wi: u32, _ id: u32) -> bool { NdjsonWire.bindU32(&self.wireNames, wi, id) ? true : self.setErr(DeclKind.errDanglingRef) }
+    pub mutating fun bindLevel(_ wi: u32, _ id: u32) -> bool { (id != LevelUtil.invalidId && NdjsonWire.bindU32(&self.wireLevels, wi, id)) ? true : self.setErr(DeclKind.errDanglingRef) }
     pub mutating fun bindExpr(_ wi: u32, _ h: u64) -> bool {
-        if h == ExprHandle.invalid || (wi as usize) != self.wireExprs.count { return self.setErr(DeclKind.errDanglingRef) }
-        self.wireExprs.append(h)
+        if h == ExprHandle.invalid || (wi as usize) > 4_194_304 { return self.setErr(DeclKind.errDanglingRef) }
+        while self.wireExprs.count <= (wi as usize) limit 4_194_304 { self.wireExprs.append(ExprHandle.invalid) }
+        if self.wireExprs.get(wi as usize) != ExprHandle.invalid { return self.setErr(DeclKind.errDanglingRef) }
+        self.wireExprs.set(wi as usize, h)
         true
     }
     pub consuming fun deallocate() {

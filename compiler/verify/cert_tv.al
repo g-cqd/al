@@ -1,17 +1,6 @@
 /// `al` Honest LLVM IR Translation Validator (`proven mod`, C11-seed-safe).
-///
-/// Validates straight-line pre-opt vs post-opt LLVM IR bodies (standalone `al cert-llvm` and
-/// live `al build --cert-llvm` pre/post-`LLVMRunPasses` snapshots) with exact `W`-bit unsigned/signed
-/// semantics, `nuw`/`nsw`/`exact` poison checks, and counterexample extraction.
-///
-/// Epistemic verdict contract (`CRT-P0-1`):
-/// - `0 = CERTIFIED`: ONLY when pre & post IR are structurally identical (modulo whitespace/comments)
-///   OR the entire input domain is genuinely exhaustively checked (`i1` all `2` values, `i8` all `256` values,
-///   or `i8` power-of-2 `urem`/`and` over all `256 * 8 = 2048` pairs).
-/// - `1 = REFUTED`: Concrete counterexample written to `outModel[0..3)` (`p0`, `src`, `tgt`).
-/// - `2 = UNKNOWN`: Unsupported IR construct or missing straight-line body.
-/// - `3 = BOUNDED-CHECKED` (honest `UNKNOWN`): Passed bounded finite sampling on `i16`/`i32`/`i64`
-///   without counterexample, NOT exhaustively proved.
+/// Validates straight-line pre-opt vs post-opt LLVM IR with exact `W`-bit unsigned/signed semantics,
+/// `nuw`/`nsw`/`exact` poison checks, counterexamples (`1=REFUTED`), `0=CERTIFIED`, `2=UNKNOWN`, `3=BOUNDED-CHECKED`.
 proven mod compiler.verify.cert_tv
 
 use compiler.ast.tok_hash
@@ -165,6 +154,7 @@ pub struct CertTv {
     private static fun matchOpCodeHi(_ s: Span<u8>, lo: usize, hi: usize) -> u32 {
         let len: usize = hi -% lo
         if len == 4 && CertTv.matchAt(s, at: lo, hi: hi, b"lshr") { return 10 }
+        if len == 4 && CertTv.matchAt(s, at: lo, hi: hi, b"ashr") { return 13 }
         if len == 4 && CertTv.matchAt(s, at: lo, hi: hi, b"zext") { return 11 }
         (len == 5 && CertTv.matchAt(s, at: lo, hi: hi, b"trunc")) ? 12 : 0
     }
@@ -179,6 +169,8 @@ pub struct CertTv {
         let len: usize = hi -% lo
         if len == 4 && CertTv.matchAt(s, at: lo, hi: hi, b"udiv") { return 4 }
         if len == 4 && CertTv.matchAt(s, at: lo, hi: hi, b"urem") { return 5 }
+        if len == 4 && CertTv.matchAt(s, at: lo, hi: hi, b"sdiv") { return 14 }
+        if len == 4 && CertTv.matchAt(s, at: lo, hi: hi, b"srem") { return 15 }
         if len == 3 && CertTv.matchAt(s, at: lo, hi: hi, b"and") { return 6 }
         CertTv.matchOpCodeExt(s, lo: lo, hi: hi)
     }
@@ -190,18 +182,23 @@ pub struct CertTv {
         CertTv.matchOpCodeMid(s, lo: lo, hi: hi)
     }
 
-    private static fun evalBitOp(op: u32, a: u64, b: u64, bits: u32, mask: u64, poison: inout Span<u32>) -> u64 {
+    private static fun evalShiftOp(op: u32, am: u64, bm: u64, bits: u32, mask: u64, flags: u32, poison: inout Span<u32>) -> u64 {
+        if bm >= (bits as u64) || bm >= 64 { poison[0] = 1
+            return 0 }
+        let sh: u64 = bm & 63
+        if op == 9 { return (am << sh) & mask }
+        if (flags & 4) != 0 && sh > 0 && (am & (((1 as u64) << sh) -% 1)) != 0 { poison[0] = 1 }
+        let lsr: u64 = am >> sh
+        if op == 10 { return lsr }
+        ((am & CertTv.signedSignBit(bits)) != 0 && sh > 0) ? ((lsr | (~(mask >> sh))) & mask) : lsr
+    }
+    private static fun evalBitOp(op: u32, a: u64, b: u64, bits: u32, mask: u64, flags: u32, poison: inout Span<u32>) -> u64 {
         let am: u64 = a & mask
         let bm: u64 = b & mask
         if op == 6 { return am & bm }
         if op == 7 { return am | bm }
         if op == 8 { return am ^ bm }
-        if op == 9 || op == 10 {
-            if bm >= (bits as u64) { poison[0] = 1
-                return 0 }
-            return op == 9 ? ((am << bm) & mask) : (am >> bm)
-        }
-        am
+        (op == 9 || op == 10 || op == 13) ? CertTv.evalShiftOp(op: op, am: am, bm: bm, bits: bits, mask: mask, flags: flags, &poison) : am
     }
 
     private static fun markPoisonIf(cond: bool, enabled: bool, poison: inout Span<u32>) { if enabled && cond { poison[0] = 1 } }
@@ -243,19 +240,27 @@ pub struct CertTv {
         CertTv.markPoisonIf(cond: CertTv.isMulNswOverflow(am: am, bm: bm, bits: bits, sb: sb, mask: mask), enabled: nsw, &poison)
         p & mask
     }
+    private static fun evalDivRemOp(op: u32, am: u64, bm: u64, bits: u32, mask: u64, flags: u32, poison: inout Span<u32>) -> u64 {
+        if bm == 0 { poison[0] = 1
+            return 0 }
+        if op == 4 { CertTv.markPoisonIf(cond: (am % bm) != 0, enabled: (flags & 4) != 0, &poison)
+            return am / bm }
+        if op == 5 { return am % bm }
+        if am == CertTv.signedSignBit(bits) && bm == mask { poison[0] = 1
+            return 0 }
+        let sa: i64 = CertTv.signExtend(am, bits: bits)
+        let sbv: i64 = CertTv.signExtend(bm, bits: bits)
+        if op == 14 { CertTv.markPoisonIf(cond: (sa % sbv) != 0, enabled: (flags & 4) != 0, &poison)
+            return ((sa / sbv) as u64) & mask }
+        ((sa % sbv) as u64) & mask
+    }
     private static fun evalBinOp(op: u32, a: u64, b: u64, bits: u32, flags: u32, poison: inout Span<u32>) -> u64 {
         let mask: u64 = CertTv.maskForBits(bits)
         let am: u64 = a & mask
         let bm: u64 = b & mask
         if op >= 1 && op <= 3 { return CertTv.evalAddSubMul(op: op, am: am, bm: bm, bits: bits, mask: mask, flags: flags, &poison) }
-        if op == 4 || op == 5 {
-            if bm == 0 { poison[0] = 1
-                return 0 }
-            if op == 4 { CertTv.markPoisonIf(cond: (am % bm) != 0, enabled: (flags & 4) != 0, &poison)
-                return am / bm }
-            return am % bm
-        }
-        CertTv.evalBitOp(op: op, a: a, b: b, bits: bits, mask: mask, &poison)
+        if op == 4 || op == 5 || op == 14 || op == 15 { return CertTv.evalDivRemOp(op: op, am: am, bm: bm, bits: bits, mask: mask, flags: flags, &poison) }
+        CertTv.evalBitOp(op: op, a: a, b: b, bits: bits, mask: mask, flags: flags, &poison)
     }
     private static fun skipFlags(_ s: Span<u8>, pos0: usize, hi: usize, flags: inout Span<u32>) -> usize {
         var i: usize = pos0

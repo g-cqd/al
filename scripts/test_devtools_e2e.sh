@@ -3624,6 +3624,34 @@ else
 fi
 }
 
+run_test_123() {
+    local TMP="$BASE_TMP/t_123"
+    local RES_FILE="$BASE_TMP/res_123.txt"
+    mkdir -p "$TMP"
+# 123. Wave 125 Permanent Gate (`t1306`): Complete pure-`al` Lean 4.34 CIC proof checker (`std/formal/lean4/*` —
+#      8/8 parallel `t_lean4_*` suites, live `al verify --auto std/formal/lean4/mod.al` `0 errors`, and live
+#      standalone native `al build --auto -O2 tools/al_leanchk.al`)!
+local o_bt="" o_vf="" o_bd=""
+if o_bt="$(cd "$ROOT" && "$AL_BIN" test -j 4 --auto \
+        compiler/tests/t_lean4_bignat_oracle.al \
+        compiler/tests/t_lean4_levels_oracle.al \
+        compiler/tests/t_lean4_arena_oracle.al \
+        compiler/tests/t_lean4_inductive_oracle.al \
+        compiler/tests/t_lean4_ndjson_stream_oracle.al \
+        compiler/tests/t_lean4_whnf_defeq_oracle.al \
+        compiler/tests/t_lean4_typecheck_oracle.al \
+        compiler/tests/t_lean4_e2e_leanchk.al 2>&1)" \
+    && grep -q '8/8 suites passed, 0 failed' <<< "$o_bt" \
+    && o_vf="$(cd "$ROOT" && "$AL_BIN" verify --auto std/formal/lean4/mod.al 2>&1)" \
+    && grep -q '0 errors' <<< "$o_vf" \
+    && o_bd="$(cd "$ROOT" && "$AL_BIN" build --auto -O2 tools/al_leanchk.al -o "$TMP/al_leanchk" 2>&1)" \
+    && [[ -x "$TMP/al_leanchk" && -s "$TMP/al_leanchk" ]]; then
+    ok "123. Wave 125 gate (8/8 Lean 4.34 CIC kernel suites + verify std/formal/lean4/mod.al + live -O2 al_leanchk) passes"
+else
+    fail "123. Wave 125 gate failed: bt=$o_bt vf=$o_vf bd=$o_bd"
+fi
+}
+
 # Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
 # (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
@@ -3697,7 +3725,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3741,7 +3769,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 122); do
+for tid in $(seq 1 123); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3759,4 +3787,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 122 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 123 ]]

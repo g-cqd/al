@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.125.0] — Wave 125 Milestone: Complete Pure-`al` Lean 4.34 CIC Proof Checker (`std/formal/lean4/*`) + Standalone Streaming `tools/al_leanchk.al` + Wave 124 Gate #122 (`5a55ab27`)
+
+- **Complete Pure-`al` Lean 4.34 CIC Proof Checker (`std/formal/lean4/*` — 9 `proven mod` files, `no_recursion`, `0` GC, `<= 498L`/file, `0` leaks, `8/8` `t_lean4_*` suites PASS under `--sanitize=all --check-leaks`):**
+  - `bignat.al`: Arbitrary-precision kernel `Nat` covering all 15 Lean 4.34 built-in `Nat.*` ops (monus sub, `div 0 == 0`, `mod 0 == a`, `pow` DoS cap).
+  - `levels.al`: Decidable universe algebra (`Zero`/`Succ`/`Max`/`IMax`/`Param`, LHS+RHS `IMax` param splitting, `O(1)` zero-valuation fast-reject).
+  - `arena.al`: 40-bit `ExprHandle` (`1.1T`-node slab capacity — zero 32-bit `con-ron` cap), 16 B/node split persistent/`O(1)`-reset scratch slabs, `NameTable`, `LocalCtx` `letVersion`, & DAG-memoized `instantiate`/`abstract`/`lift` surviving `2^100` DAG bombs.
+  - `ndjson_stream.al`: 64 B SIMD `movemask64` streaming `lean4export` 3.0.0/3.1.0/3.2.0 NDJSON parser (key-order flexible, lone UTF-16 surrogate & dangling/cycle fail-closed).
+  - `env.al`, `whnf_defeq.al`, `inductive.al`, `typecheck.al`, & `mod.al`: Iterative WHNF (`beta`/`zeta`/`Proj`/`Quot.lift`/`RecRule`/`isK`/15-op `BigNat`/lazy delta), `letVersion`-keyed proof-irrelevant DefEq with function+struct eta, strict positivity, `Prop->Type` large-elim guard, Lean 4 `#2298` `ProjFromProp` guard, `{propext, Classical.choice, Quot.sound}` axiom allowlist, 2048-slot DAG-memoized type inference, and `--compare` transitive dependency cone equality verifier.
+- **Standalone `-O3` Streaming Native Verifier `tools/al_leanchk.al` & Wave 124 Gate #122 (`122/122`, `1,422` files `0` lint):**
+  - Verified live against real Lean 4 exports: `Nat.add_succ.ndjson` **`ACCEPT` (`2.55 ms`, `2.83 MiB` RSS)**, `nanoda_lib` `ProjFromProp` **`REJECT` (`0.1 ms`, `0` FP)**, `con-leche` Arena (**`66/66` bad rejected = `0` FP / `100.0%` sound**), `2^100` DAG bomb (`0.3 ms`), and 500-decl batch at **`172,414 decls/s`**; added Wave 124 Gate #122 (`12/12` W124/125 suites + live `al export-cert` & `tools/al_cert_check.c`) and synced `CHANGELOG.md` & `docs-site/content/reference/`.
+
+---
+
 ## [0.124.0] — Wave 124: Independent C11 External `.alcert` Checker, `ProofToken` LLVM Gating, Full x86_64 CT Taint, Concurrency/Type-3/Mutator/Lints `W0215`–`W0221`, Zero-Alloc File I/O & SwissTable Specs + Wave 123 Gate #121 (`f1e075f8`)
 
 - **Independent C11 External Proof Checker, `ProofToken` Codegen, Vacuity, MLTT/`LemmaDag` & `ALPC01` Proof Cache (`tools/al_cert_check.c`, `t_w124_external_alcert_export`, `t_w124_vacuity_and_validated_witnesses`, `t_w125_{proof_token_llvm_gating,mltt_lemma_and_decreases,proof_cache_incremental}`):**

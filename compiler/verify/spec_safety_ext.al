@@ -12,6 +12,7 @@ proven mod compiler.verify.spec_safety_ext
 use compiler.ast.arena
 use compiler.parser.cursor
 use compiler.verify.ast_walk
+use compiler.verify.spec_math_alg
 use compiler.verify.spec_verify_env
 use compiler.verify.spec_verify_eval
 
@@ -356,9 +357,11 @@ pub struct SpecSafetyExt {
         if s == 0xFFFF_FFFF || s +% 3 >= env.count || (env[s +% 3] & 3) != 0 { return }
         let lo = env[s +% 1] as i64
         let hi = env[s +% 2] as i64
+        let prevInex: u64 = env[s +% 3] & 4
         if lo == c && hi == c { SpecEnv.narrowVar(&env, k: k, nLo: c +% 1, nHi: c -% 1, nUb: 0) }
         else if lo == c && c < 9_223_372_036_854_775_807 { SpecEnv.narrowVar(&env, k: k, nLo: c +% 1, nHi: hi, nUb: 0) }
         else if hi == c && c > -9_223_372_036_854_775_807 { SpecEnv.narrowVar(&env, k: k, nLo: lo, nHi: c -% 1, nUb: 0) }
+        if prevInex != 0 { env[s +% 3] |= 4 }
     }
 
     private static fun narrowCmpBound(eo: u32, k: u32, c: i64, env: inout Span<u64>) {
@@ -394,10 +397,9 @@ pub struct SpecSafetyExt {
             k = SpecEval.varOrSelfKey(src, tokens, ast, node: AstArena.nodeB(ast, condN), &isS)
             eo = SpecEval.flipCmpOp(negOp)
         }
-        if k != 0 {
-            SpecSafetyExt.narrowCmpBound(eo: eo, k: k, c: cv[0] as i64, &env)
-            return true
-        }
+        if k != 0 { SpecSafetyExt.narrowCmpBound(eo: eo, k: k, c: cv[0] as i64, &env)
+            return true }
+        SpecMathAlg.applyTwoVarDiffRequire(src, tokens, ast, op: negOp, lhs: AstArena.nodeA(ast, condN), rhs: AstArena.nodeB(ast, condN), &env)
         false
     }
 

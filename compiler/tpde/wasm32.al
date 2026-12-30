@@ -180,7 +180,7 @@ pub struct TpdeWasm32Enc {
         let rhs = ((w0 >> 48) & 0xFFFF) as u32
         switch op {
             case 0, 30 {}
-            case 44 { TpdeWasm32Ext.putB(0x00, &out, &pos) }
+            case 44 { TpdeWasm32Agg.emitErrorOp(dst: dst, lhs: lhs, aux: aux, fnInfo, &out, &pos) }
             case 31, 32, 39 { TpdeWasm32Enc.emitRetOp(op: op, lhs: lhs, fnInfo, &out, &pos) }
             case 28, 29 { TpdeWasm32Enc.emitBranchOp(op: op, dst: dst, lhs: lhs, rhs: rhs, brDepth: brDepth, fnInfo, lblToBlk, &out, &pos) }
             case 2, 3, 4, 24 { TpdeWasm32Enc.emitMemOp(op: op, ty: ty, dst: dst, lhs: lhs, rhs: rhs, aux: aux, fnInfo, &out, &pos) }
@@ -226,7 +226,7 @@ pub struct TpdeWasm32Enc {
         maxVreg < 2048
     }
     private static fun isTerminatorOp(_ op: u32) -> bool
-    spec { effects no_alloc, no_recursion } { op == 28 || op == 29 || op == 31 || op == 32 || op == 39 || op == 44 }
+    spec { effects no_alloc, no_recursion } { op == 28 || op == 29 || op == 31 || op == 32 || op == 39 }
     private static fun emitCfgDispatchBody(_ ir: Span<u64>, irOff: usize, blkCnt: u32, _ blkStart: Span<u32>, _ blkEnd: Span<u32>, _ fnInfo: Span<u32>, _ lblToBlk: Span<u32>, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires fnInfo.count >= 8 && pos.count >= 2 } {
         TpdeWasm32Ext.put2(0x03, 0x40, &out, &pos)

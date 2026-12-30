@@ -8,6 +8,7 @@ proven mod compiler.verify.spec_rel_diff
 
 use compiler.ast.arena
 use compiler.verify.rup_interval
+use compiler.verify.spec_math_alg
 use compiler.verify.spec_safety_ext
 use compiler.verify.spec_verify_env
 use compiler.verify.spec_verify_eval
@@ -118,10 +119,15 @@ pub struct SpecRelDiff {
             let vh: u32 = SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, exprN))
             if vh == 0x0A37_7624 {
                 let rs: usize = SpecEnv.findVar(env, k: SpecRelDiff.retAffKey())
-                if rs == 0xFFFF_FFFF || env[rs +% 3] == 0 { return false }
-                out[0] = env[rs +% 3] & 0xFFFF_FFFF
-                out[1] = env[rs +% 1]
-                out[2] = env[rs +% 2]
+                if rs != 0xFFFF_FFFF && env[rs +% 3] != 0 {
+                    out[0] = env[rs +% 3] & 0xFFFF_FFFF
+                    out[1] = env[rs +% 1]
+                    out[2] = env[rs +% 2]
+                    return true
+                }
+                out[0] = 0x0A37_7624
+                out[1] = 0
+                out[2] = 0
                 return true
             }
             let rb: usize = SpecRelDiff.findRel(rel, k: vh)
@@ -215,6 +221,36 @@ pub struct SpecRelDiff {
         hasR[0] != 0 && out[0] != 0
     }
 
+    private static fun classifyMinMaxTernary(cop: u32, hL: u32, hR: u32, hT: u32, hE: u32) -> u32 {
+        let sameOrd: bool = hT == hL && hE == hR
+        let swapOrd: bool = hT == hR && hE == hL
+        if !sameOrd && !swapOrd { return 0 }
+        let cmpDir: u32 = (cop == 45 || cop == 50) ? 1 : ((cop == 46 || cop == 51) ? 2 : 0)
+        cmpDir == 0 ? 0 : (sameOrd ? cmpDir : (3 -% cmpDir))
+    }
+
+    private static fun recordMinMaxReturn(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, exprN: u32, env: inout Span<u64>
+    ) {
+        if exprN == 0 || AstArena.nodeKind(ast, exprN) != AstKind.ternary { return }
+        let condN: u32 = AstArena.nodeA(ast, exprN)
+        let pair = AstArena.nodeB(ast, exprN) as usize
+        if condN == 0 || AstArena.nodeKind(ast, condN) != AstKind.binary || pair +% 1 >= extra.count { return }
+        let cL: u32 = AstArena.nodeA(ast, condN)
+        let cR: u32 = AstArena.nodeB(ast, condN)
+        let tN: u32 = extra[pair]
+        let eN: u32 = extra[pair +% 1]
+        if AstArena.nodeKind(ast, cL) != AstKind.ident || AstArena.nodeKind(ast, cR) != AstKind.ident || AstArena.nodeKind(ast, tN) != AstKind.ident || AstArena.nodeKind(ast, eN) != AstKind.ident { return }
+        let hL: u32 = SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, cL))
+        let hR: u32 = SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, cR))
+        let kind: u32 = SpecRelDiff.classifyMinMaxTernary(cop: AstArena.nodeAux(ast, condN), hL: hL, hR: hR, hT: SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, tN)), hE: SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, eN)))
+        if kind != 0 {
+            let ub: u32 = kind == 1 ? 1 : 2
+            SpecMathAlg.narrowDiff(&env, a: 0x0A37_7624, b: hL, lo: 0, hi: 0, ub: ub)
+            SpecMathAlg.narrowDiff(&env, a: 0x0A37_7624, b: hR, lo: 0, hi: 0, ub: ub)
+        }
+    }
+
     /// Extracts `bodyNode`'s symbolic affine return relation (`result = base + [offLo, offHi]`) and binds it into `env`.
     pub static fun bindReturnAffine(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -224,21 +260,34 @@ pub struct SpecRelDiff {
         var out = Span<u64>(stack: 4)
         if SpecRelDiff.walkBlockAff(src, tokens, ast, extra, baseEnv, blk: bodyNode, depth: 0, &rel, &out) && out[0] != 0 && (out[1] as i64) <= (out[2] as i64) {
             SpecEnv.bindVar(&env, k: SpecRelDiff.retAffKey(), lo: out[1] as i64, hi: out[2] as i64, ub: out[0] as u32)
+            return
+        }
+        let off = AstArena.nodeA(ast, bodyNode) as usize
+        let cnt = AstArena.nodeB(ast, bodyNode) as usize
+        if cnt > 0 && off +% cnt -% 1 < extra.count {
+            let last: u32 = extra[off +% cnt -% 1]
+            let lk: u32 = AstArena.nodeKind(ast, last)
+            if lk == AstKind.expressionStatement || lk == AstKind.returnStatement {
+                SpecRelDiff.recordMinMaxReturn(src, tokens, ast, extra, exprN: AstArena.nodeA(ast, last), &env)
+            }
         }
     }
 
-    /// Evaluates a relational `ensures` (`lhsN op rhsN`) using symbolic affine difference `lhs - rhs ∈ [dLo, dHi]`.
-    /// Returns `0` = not applicable, `1` = PROVED (`rep[3] +%= 1`), `2` = REFUTED.
+    /// Evaluates a relational `ensures` (`lhsN op rhsN`) using symbolic affine difference `lhs - rhs ∈ [dLo, dHi]`
+    /// or 2-variable difference constraints (`x - y op c`). Returns `0` = N/A, `1` = PROVED (`rep[3] +%= 1`), `2` = REFUTED.
     pub static fun checkAffineRelational(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ env: Span<u64>,
-        op: u32, lhsN: u32, rhsN: u32, rep: inout Span<u32>
+        op: u32, lhsN: u32, rhsN: u32, strict: bool, rep: inout Span<u32>
     ) -> u32 {
         var emptyRel = Span<u64>(stack: 4)
         var la = Span<u64>(stack: 4)
         var ra = Span<u64>(stack: 4)
         if !SpecRelDiff.evalAffineExpr(src, tokens, ast, env, emptyRel, exprN: lhsN, depth: 0, &la)
             || !SpecRelDiff.evalAffineExpr(src, tokens, ast, env, emptyRel, exprN: rhsN, depth: 0, &ra)
-            || la[0] == 0 || la[0] != ra[0] { return 0 }
+            || la[0] == 0 || ra[0] == 0 { return 0 }
+        if la[0] != ra[0] {
+            return SpecMathAlg.checkTwoVarAffine(env, op: op, baseA: la[0] as u32, lOffLo: la[1] as i64, lOffHi: la[2] as i64, baseB: ra[0] as u32, rOffLo: ra[1] as i64, rOffHi: ra[2] as i64, strict: strict, &rep)
+        }
         let dLo: i64 = (la[1] as i64) -% (ra[2] as i64)
         let dHi: i64 = (la[2] as i64) -% (ra[1] as i64)
         if RupIntervalCert.certifyBound(op: op, xLo: dLo, xHi: dHi, c: 0) {
@@ -404,8 +453,8 @@ test "SpecRelDiff refutes x+2 == x+1, proves x+5 >= x, and case-splits result ==
     SpecEnv.bindVar(&env, k: 0x0A37_7624, lo: 0, hi: 1, ub: 0)
     var rep = Span<u32>(stack: 8)
     // result = x + 2 vs x + 1: == refuted (2), >= proved (1)!
-    expect(SpecRelDiff.checkAffineRelational(src, toks, ast, env, op: 48, lhsN: rId, rhsN: xPlus1, &rep) == 2)
-    expect(SpecRelDiff.checkAffineRelational(src, toks, ast, env, op: 51, lhsN: rId, rhsN: xId, &rep) == 1 && rep[3] == 1)
+    expect(SpecRelDiff.checkAffineRelational(src, toks, ast, env, op: 48, lhsN: rId, rhsN: xPlus1, strict: false, &rep) == 2)
+    expect(SpecRelDiff.checkAffineRelational(src, toks, ast, env, op: 51, lhsN: rId, rhsN: xId, strict: false, &rep) == 1 && rep[3] == 1)
     // Case-split: result in [0, 1] proves (result == 0 || result == 1)
     let eq0: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary, aux: 48, tok: 0, a: rId, b: c0)
     let eq1: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary, aux: 48, tok: 0, a: rId, b: c1)

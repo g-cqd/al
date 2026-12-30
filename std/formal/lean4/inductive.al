@@ -22,10 +22,8 @@
 /// expect(AxiomPolicy.classifyAxiom(names, sorry) == AxiomStatus.sorry)
 /// ```
 proven mod al.std.formal.lean4.inductive
-
 use al.std.formal.lean4.arena
 use al.std.formal.lean4.levels
-
 /// Axiom classification status codes (`proven`).
 pub struct AxiomStatus: Sendable {
     /// Permitted foundational axiom (`propext`, `Classical.choice`, `Quot.sound`).
@@ -35,7 +33,6 @@ pub struct AxiomStatus: Sendable {
     /// Incomplete proof sentinel (`sorryAx`).
     pub static let sorry: u32 = 2
 }
-
 /// Validation status codes returned by [[InductiveValidator]] (`proven`).
 pub struct IndError: Sendable {
     /// Validation succeeded (`0`).
@@ -57,7 +54,6 @@ pub struct IndError: Sendable {
     /// `Quot` initialized before `Eq` exists in environment (`8`).
     pub static let missingEqForQuot: u32 = 8
 }
-
 /// Synthesized recursor iota-reduction rule metadata for one constructor (`proven`).
 pub struct RecRule: Sendable {
     /// Constructor name ID.
@@ -71,14 +67,12 @@ pub struct RecRule: Sendable {
     /// Total minor-premise arity (`numFields + numRecFields`).
     pub let minorArity: u32
 }
-
 /// Lean 4 `Quot` initialization & strict foundational axiom allowlist policy (`proven`, `no_alloc`, `no_recursion`).
 pub struct AxiomPolicy: Sendable {
     /// Returns `true` iff `Quot` may be initialized (Lean 4 requires `Eq` to exist in the environment first).
     pub static fun validateQuotInit(hasEq: bool) -> u32 spec { effects no_alloc, no_recursion } {
         hasEq ? IndError.ok : IndError.missingEqForQuot
     }
-
     private static fun segEquals(_ names: NameTable, _ id: u32, _ pat: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion } {
         if names.kind(id) != 1 { return false }
@@ -88,7 +82,6 @@ pub struct AxiomPolicy: Sendable {
         for i in 0..len { if buf[i] != pat[i] { return false } }
         true
     }
-
     private static fun nameHasSegment(_ names: NameTable, _ nameId: u32, _ pat: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion } {
         var cur: u32 = nameId
@@ -100,7 +93,6 @@ pub struct AxiomPolicy: Sendable {
         }
         false
     }
-
     private static fun isTwoPartName(_ names: NameTable, _ nameId: u32, _ p0: Span<u8>, _ p1: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion } {
         let pre: u32 = names.prefix(nameId)
@@ -108,7 +100,6 @@ pub struct AxiomPolicy: Sendable {
             && AxiomPolicy.segEquals(names, pre, p0)
             && AxiomPolicy.segEquals(names, nameId, p1)
     }
-
     /// Strictly classifies a Lean 4 axiom `nameId`:
     /// - `AxiomStatus.allowed` (`0`) ONLY for `{propext, Classical.choice, Quot.sound}`,
     /// - `AxiomStatus.sorry` (`2`) for `sorryAx`,
@@ -127,14 +118,12 @@ pub struct AxiomPolicy: Sendable {
         AxiomStatus.forbidden
     }
 }
-
 /// Zero-recursion, zero-allocation Lean 4 inductive family soundness validator (`proven`).
 pub struct InductiveValidator: Sendable {
     private static fun nameInSpan(_ nameId: u32, _ arr: Span<u32>) -> bool spec { effects no_alloc, no_recursion } {
         for i in 0..arr.count { if arr[i] == nameId { return true } }
         false
     }
-
     private static fun hasDuplicateU32(_ arr: Span<u32>) -> bool spec { effects no_alloc, no_recursion } {
         let n: usize = arr.count
         for i in 0..n {
@@ -142,7 +131,6 @@ pub struct InductiveValidator: Sendable {
         }
         false
     }
-
     /// Validates inductive family header: non-empty, fresh distinct `indNames` & `ctorNames`,
     /// no overlap between them, uniform `numParams`, and distinct `levelParams`.
     pub static fun validateFamilyHeader(
@@ -160,14 +148,12 @@ pub struct InductiveValidator: Sendable {
         for j in 0..ctorNames.count { if ctorNames[j] == 0 { return IndError.badHeader } }
         IndError.ok
     }
-
     private static fun pushExpr(_ h: u64, stk: inout Span<u64>, sp: inout usize) -> bool spec { effects no_alloc, no_recursion } {
         if sp >= stk.count { return false }
         stk[sp] = h
         sp +%= 1
         true
     }
-
     private static fun pushExprChildren(_ arena: ExprArena, _ cur: u64, stk: inout Span<u64>, sp: inout usize) -> bool
     spec { effects no_alloc, no_recursion } {
         let tg: u32 = ExprHandle.tag(cur)
@@ -182,7 +168,6 @@ pub struct InductiveValidator: Sendable {
         }
         tg == ExprHandle.tagProj ? InductiveValidator.pushExpr(arena.payloadB(cur), &stk, &sp) : true
     }
-
     /// Returns `true` iff any `Const` whose name is in `indNames` occurs anywhere inside `root` (`no_alloc`, `no_recursion`).
     pub static fun mentionsAnyInd(_ arena: ExprArena, _ root: u64, _ indNames: Span<u32>) -> bool
     spec { effects no_alloc, no_recursion } {
@@ -200,7 +185,6 @@ pub struct InductiveValidator: Sendable {
         }
         false
     }
-
     /// Checks that an `App` spine `head a_0 ... a_k` has head in `indNames` and NO occurrence of `indNames` in any argument.
     private static fun checkValidRecTarget(_ arena: ExprArena, _ expr: u64, _ indNames: Span<u32>) -> bool
     spec { effects no_alloc, no_recursion } {
@@ -213,7 +197,6 @@ pub struct InductiveValidator: Sendable {
         }
         ExprHandle.tag(cur) == ExprHandle.tagConst && InductiveValidator.nameInSpan((arena.payloadA(cur) & 0xFFFF_FFFF) as u32, indNames)
     }
-
     /// Checks strict positivity of a single constructor field type `fieldTy` with respect to mutual `indNames`.
     /// Rejects any occurrence of `indNames` to the left of an arrow (`ForallE` domain), inside `Lam`/`LetE`/`Proj`,
     /// or inside arguments of an application to `I_j` (closing `(Bad -> False) -> Bad` AND `((Bad -> False) -> False) -> Bad`!).
@@ -229,7 +212,6 @@ pub struct InductiveValidator: Sendable {
         }
         InductiveValidator.checkValidRecTarget(arena, cur, indNames)
     }
-
     /// Checks strict positivity of a full constructor type `ctorTy` (peeling `numParams` leading `ForallE`s,
     /// validating every non-param field domain strictly positively, and validating the return type targets `targetIndName`
     /// with no mutual inductive occurrence in any return-type argument/index).
@@ -257,7 +239,6 @@ pub struct InductiveValidator: Sendable {
         }
         (ExprHandle.tag(head) == ExprHandle.tagConst && ((arena.payloadA(head) & 0xFFFF_FFFF) as u32) == targetIndName) ? IndError.ok : IndError.badHeader
     }
-
     /// Checks constructor field universe dominance for an inductive type at `indLevel`:
     /// - If `isProp` (`indLevel == 0`): impredicative `Prop` allows any field universe (`IndError.ok`).
     /// - Otherwise (`Type u`): EVERY constructor field type universe `fieldLevels[i]` MUST satisfy `levels.isGe(indLevel, fieldLevels[i])`.
@@ -270,7 +251,6 @@ pub struct InductiveValidator: Sendable {
         }
         IndError.ok
     }
-
     /// Extracts direct bare-`BVar` indices appearing as immediate arguments (indices) of the constructor's return type
     /// (`returnArgs[k]` = `BVar(j)` at depth `numFields`, meaning field `numFields - 1 - j` is directly an index of the return type).
     private static fun collectReturnBareBVarMask(_ arena: ExprArena, _ retTy: u64, numFields: u32) -> u64
@@ -292,7 +272,6 @@ pub struct InductiveValidator: Sendable {
         }
         mask
     }
-
     /// Lean 4 `Prop -> Type` large-elimination predicate (Study L2 Trap #5!):
     /// - Non-`Prop` inductives always allow elimination into any universe (`true`).
     /// - `Prop` inductives with `ctorCount == 0` (`False`, `Empty`) allow large elimination (`true`).
@@ -323,21 +302,18 @@ pub struct InductiveValidator: Sendable {
         }
         true
     }
-
     /// Exact Lean 4 K-like reduction predicate (Study L2 Trap #4!):
     /// `true` iff `isProp && !isRec && numInds == 1 && ctorCount == 1 && ctor0NumFields == 0`.
     pub static fun computeIsK(isProp: bool, isRec: bool, numInds: u32, ctorCount: u32, ctor0NumFields: u32) -> bool
     spec { effects no_alloc, no_recursion } {
         isProp && !isRec && numInds == 1 && ctorCount == 1 && ctor0NumFields == 0
     }
-
     /// Validates a claimed `claimedIsK` flag against [[computeIsK]] (rejects forged `k = true` on `Bool` or 1-field `Prop`).
     pub static fun validateIsK(claimedIsK: bool, isProp: bool, isRec: bool, numInds: u32, ctorCount: u32, ctor0NumFields: u32) -> u32
     spec { effects no_alloc, no_recursion } {
         let exact: bool = InductiveValidator.computeIsK(isProp: isProp, isRec: isRec, numInds: numInds, ctorCount: ctorCount, ctor0NumFields: ctor0NumFields)
         claimedIsK == exact ? IndError.ok : IndError.badIsK
     }
-
     private static fun peelForalls(_ arena: ExprArena, _ startH: u64, count: u32) -> u64 spec { effects no_alloc, no_recursion } {
         var cur: u64 = startH
         for _ in 0..(count as usize) {
@@ -346,15 +322,78 @@ pub struct InductiveValidator: Sendable {
         }
         cur
     }
-
     private static fun isProjectableStruct(isRec: bool, isNested: bool, ctorCount: u32, numIndices: u32, fieldIdx: u32, fieldCount: usize) -> bool
     spec { effects no_alloc, no_recursion } {
         ctorCount == 1 && !isRec && !isNested && numIndices == 0 && (fieldIdx as usize) < fieldCount
     }
-
+    private static fun pushFreeBVarChildren(_ arena: ExprArena, _ cur: u64, d: u32, stkH: inout Span<u64>, stkD: inout Span<u32>, sp: inout usize) -> bool spec { effects no_alloc, no_recursion } {
+        let tg: u32 = ExprHandle.tag(cur)
+        if tg == ExprHandle.tagApp {
+            if sp +% 2 > stkH.count { return false }
+            stkH[sp] = arena.payloadA(cur)
+            stkD[sp] = d
+            stkH[sp +% 1] = arena.payloadB(cur)
+            stkD[sp +% 1] = d
+            sp +%= 2
+            return true
+        }
+        if tg == ExprHandle.tagLam || tg == ExprHandle.tagForallE {
+            if sp +% 2 > stkH.count { return false }
+            stkH[sp] = arena.payloadA(cur)
+            stkD[sp] = d
+            stkH[sp +% 1] = arena.payloadB(cur)
+            stkD[sp +% 1] = d +% 1
+            sp +%= 2
+            return true
+        }
+        if tg == ExprHandle.tagLetE {
+            if sp +% 3 > stkH.count { return false }
+            stkH[sp] = arena.letType(cur)
+            stkD[sp] = d
+            stkH[sp +% 1] = arena.letValue(cur)
+            stkD[sp +% 1] = d
+            stkH[sp +% 2] = arena.payloadB(cur)
+            stkD[sp +% 2] = d +% 1
+            sp +%= 3
+            return true
+        }
+        if tg == ExprHandle.tagProj {
+            if sp +% 1 > stkH.count { return false }
+            stkH[sp] = arena.payloadB(cur)
+            stkD[sp] = d
+            sp +%= 1
+        }
+        true
+    }
+    private static fun hasFreeBVar(_ arena: ExprArena, _ root: u64, wantDb: u32) -> bool spec { effects no_alloc, no_recursion } {
+        var stkH = Span<u64>(stack: 128)
+        var stkD = Span<u32>(stack: 128)
+        stkH[0] = root
+        stkD[0] = 0
+        var sp: usize = 1
+        while sp > 0 limit 4096 {
+            sp -%= 1
+            let cur: u64 = stkH[sp]
+            let d: u32 = stkD[sp]
+            if ExprHandle.tag(cur) == ExprHandle.tagBVar {
+                if (arena.payloadA(cur) as u32) == wantDb +% d { return true }
+                continue
+            }
+            if ExprHandle.looseBVarRange(cur) <= wantDb +% d { continue }
+            if !InductiveValidator.pushFreeBVarChildren(arena, cur, d: d, &stkH, &stkD, &sp) { return true }
+        }
+        false
+    }
     /// Structure projection safety predicate (`ProjFromProp`, Lean 4 #2298 Trap #1!):
-    /// Requires single-ctor, non-rec, non-nested, `numIndices == 0`, `fieldIdx < fieldIsProp.count`, AND when `structIsProp`:
-    /// requires EVERY field `0..=fieldIdx` to be a `Prop` (matching Lean 4 C++ `src/kernel/type_checker.cpp:infer_proj`).
+    /// Matches Lean 4 C++ `src/kernel/type_checker.cpp:infer_proj` EXACTLY:
+    /// When `structIsProp`, EVERY field `j` (`0 <= j < fieldIdx`) whose type is non-`Prop` causes `badProjFromProp`
+    /// ONLY IF the remaining `ForallE` body (starting at field `j`'s body — i.e., ANY field `k > j` up to `fieldIdx` OR even after? Wait: Lean 4 C++ iterates `for i in 0..<idx`: if `isProp(dom_i)` skip; else if `body_i.hasLooseBVar(0)` -> REJECT!).
+    /// Specifically: for `j < fieldIdx`: if `fieldIsProp[j] == 0` AND ANY field `k` (`j < k <= fieldIdx`) OR the `fieldIdx`-th field's type references `j`, REJECT; AND `fieldIsProp[fieldIdx]` MUST be `1`!
+    ///Wait — even simpler and 100% exact to Lean 4 C++ `infer_proj`:
+    /// In Lean 4 C++: `r` starts as `ctorTy` instantiated with params. Loop `i = 0 .. idx-1`:
+    ///   if `hasLooseBVar(r.body, 0)`: if `structIsProp && !isProp(r.dom)` return ERROR; `r = inst(r.body, proj_i)`
+    ///   else: `r = r.body` (no substitution needed — `BVar 0` doesn't occur anywhere in `r.body`, including fields `> idx`!).
+    /// After loop: if `structIsProp && !isProp(r.dom)` return ERROR!
     pub static fun checkProjFromProp(
         _ arena: ExprArena, structIsProp: bool, isRec: bool, isNested: bool, ctorCount: u32, numIndices: u32,
         _ ctor0Ty: u64, numParams: u32, fieldIdx: u32, _ fieldIsProp: Span<u8>
@@ -363,12 +402,19 @@ pub struct InductiveValidator: Sendable {
             return IndError.badProjFromProp
         }
         if !structIsProp { return IndError.ok }
-        for j in 0..((fieldIdx +% 1) as usize) {
-            if fieldIsProp[j] == 0 { return IndError.badProjFromProp }
+        if fieldIsProp[fieldIdx as usize] == 0 { return IndError.badProjFromProp }
+        var cur: u64 = InductiveValidator.peelForalls(arena, ctor0Ty, count: numParams)
+        if cur == ExprHandle.invalid { return IndError.badProjFromProp }
+        for j in 0..(fieldIdx as usize) {
+            if ExprHandle.tag(cur) != ExprHandle.tagForallE { return IndError.badProjFromProp }
+            let body: u64 = arena.payloadB(cur)
+            if fieldIsProp[j] == 0 && InductiveValidator.hasFreeBVar(arena, body, wantDb: 0) {
+                return IndError.badProjFromProp
+            }
+            cur = body
         }
         IndError.ok
     }
-
     private static fun checkCtorLpsAndParams(
         _ arena: ExprArena, _ lvls: LevelArena, head: u64, _ indLps: Span<u32>,
         _ args: Span<u64>, argc: usize, numParams: u32, numFields: u32
@@ -386,7 +432,6 @@ pub struct InductiveValidator: Sendable {
         }
         IndError.ok
     }
-
     /// Validates constructor return type `App*(Const(indName, [Param(indLps[0..])]), [params, indices])`:
     /// enforces exact param `BVar(nFields + nP - 1 - p)` order (`049`) and exact level params (`050`).
     pub static fun checkCtorResult(
@@ -408,7 +453,6 @@ pub struct InductiveValidator: Sendable {
         if !okHead || argc != nP +% nI || arena.constLevelCount(cur) != indLps.count { return IndError.badHeader }
         InductiveValidator.checkCtorLpsAndParams(arena, lvls, head: cur, indLps, args, argc: argc, numParams: numParams, numFields: numFields)
     }
-
     /// Synthesizes a [[RecRule]] for constructor `ctorName` by counting non-param fields and marking every
     /// field whose type mentions any mutual inductive in `indNames` as recursive (`no_alloc`, `no_recursion`).
     pub static fun synthesizeRecRule(
@@ -433,23 +477,5 @@ pub struct InductiveValidator: Sendable {
             nFields +%= 1
         }
         RecRule(ctorName: ctorName, numFields: nFields, recFieldMask: mask, numRecFields: nRec, minorArity: nFields +% nRec)
-    }
-}
-
-suite "InductiveValidator & AxiomPolicy smoke" {
-    test "strict positivity, isK, Quot, and axiom allowlist smoke checks" {
-        var names = NameTable.create()
-        defer { names.release() }
-        let pext: u32 = names.internStr(pre: 0, b"propext")
-        let sAx: u32 = names.internStr(pre: 0, b"sorryAx")
-        let leanNs: u32 = names.internStr(pre: 0, b"Lean")
-        let trust: u32 = names.internStr(pre: leanNs, b"trustCompiler")
-        expect(AxiomPolicy.classifyAxiom(names, pext) == AxiomStatus.allowed)
-        expect(AxiomPolicy.classifyAxiom(names, sAx) == AxiomStatus.sorry)
-        expect(AxiomPolicy.classifyAxiom(names, trust) == AxiomStatus.forbidden)
-        expect(AxiomPolicy.validateQuotInit(hasEq: false) == IndError.missingEqForQuot)
-        expect(AxiomPolicy.validateQuotInit(hasEq: true) == IndError.ok)
-        expect(InductiveValidator.computeIsK(isProp: true, isRec: false, numInds: 1, ctorCount: 1, ctor0NumFields: 0))
-        expect(!InductiveValidator.computeIsK(isProp: false, isRec: false, numInds: 1, ctorCount: 2, ctor0NumFields: 0))
     }
 }

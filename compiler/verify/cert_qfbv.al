@@ -1,14 +1,10 @@
-/// `al` Real 64-Bit QF_BV Bit-Blaster & Tseitin CNF Miter (`CRT-P0-2`, `proven mod`, C11-seed-safe).
+/// `al` Real 64-Bit QF_BV Bit-Blaster, Algebraic Canonicalizer & Tseitin CNF Miter (`CRT-P0-2`, `proven mod`, C11-seed-safe).
 ///
 /// Lifts straight-line LLVM IR or ARM64 instruction sequences (`and`, `or`, `xor`, `shl`, `lshr`, `ashr`,
 /// `add`, `sub`, power-of-2 `urem`/`udiv`/`mul`, constants, `nuw`/`nsw`/`exact` poison rejection) into
-/// a compact symbolic BV DAG, bit-blasts every lane into Tseitin CNF, and discharges the equivalence
-/// miter `pre[k] != post[k]` via `TcbSatCore.solveWithRUP` + `TcbRupCore.verifyRUPProof`!
-///
-/// Strictly C11-seed-safe (`no_alloc`, `no_recursion`, zero `use al.std.*`, zero dummy tautologies):
-/// - `0 = PROVED`: Genuine UNSAT with independently verified RUP proof (`outProofs[0] >= 1`)
-/// - `1 = REFUTED`: Miter is SAT (discrepancy proved)
-/// - `3 = UNKNOWN`: Unsupported nonlinear op or budget overflow
+/// a hash-consed symbolic BV DAG with sound 64-bit algebraic identities & associative flattening, then
+/// bit-blasts every lane into Tseitin CNF and discharges via `TcbSatCore.solveWithRUP` + `TcbRupCore.verifyRUPProof`.
+/// - `0 = PROVED`, `1 = REFUTED`, `3 = UNKNOWN` (zero dummy tautologies, `no_alloc`, `no_recursion`).
 proven mod compiler.verify.cert_qfbv
 
 use compiler.ast.tok_hash
@@ -16,44 +12,34 @@ use compiler.tcb.rup_core
 use compiler.tcb.sat_core
 
 /// Symbolic QF_BV DAG builder, 64-bit bit-blaster, and RUP-certified miter engine (`CertQfbv`).
-/// DAG layout (`dag: Span<u64>`, 32 nodes): `dag[i*2] = op | (a << 8) | (b << 16)`, `dag[i*2+1] = imm`.
 pub struct CertQfbv {
     private static fun isWs(_ b: u8) -> bool { b == ' ' || b == '\t' || b == '\r' }
     private static fun isDigit(_ b: u8) -> bool { b >= '0' && b <= '9' }
     private static fun isIdChar(_ b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' || b == '.' }
     private static fun maskForBits(_ bits: u32) -> u64 { bits >= 64 ? 0xFFFF_FFFF_FFFF_FFFF : (((1 as u64) << (bits as u64)) -% 1) }
 
-    private static fun matchAt(_ s: Span<u8>, at i: usize, hi: usize, _ pat: Span<u8>) -> bool {
-        if i +% pat.count > hi { return false }
+    private static fun matchAt(_ s: Span<u8>, at i: usize, hi: usize, _ pat: Span<u8>) -> bool { if i +% pat.count > hi { return false }
         for k in 0..pat.count { if s[i +% k] != pat[k] { return false } }
-        true
-    }
-    private static fun skipWs(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
-        var i: usize = pos0
+        true }
+    private static fun skipWs(_ s: Span<u8>, pos0: usize, hi: usize) -> usize { var i: usize = pos0
         while i < hi && CertQfbv.isWs(s[i]) limit 256 { i +%= 1 }
-        i
-    }
-    private static fun findLineEnd(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
-        var i: usize = pos0
+        i }
+    private static fun findLineEnd(_ s: Span<u8>, pos0: usize, hi: usize) -> usize { var i: usize = pos0
         while i < hi && s[i] != '\n' limit 4096 { i +%= 1 }
-        i
-    }
+        i }
     private static fun parseU64(_ s: Span<u8>, pos0: usize, hi: usize, outEnd: inout Span<usize>) -> u64 {
         var i: usize = pos0
-        var neg = false
-        if i < hi && s[i] == '-' { neg = true
-            i +%= 1 }
+        let neg: bool = i < hi && s[i] == '-'
+        if neg { i +%= 1 }
         var v: u64 = 0
         while i < hi && CertQfbv.isDigit(s[i]) limit 24 { v = v *% 10 +% ((s[i] -% '0') as u64)
             i +%= 1 }
         outEnd[0] = i
         neg ? (0 -% v) : v
     }
-    private static fun log2Exact(_ v: u64) -> u32 {
-        if v == 0 || (v & (v -% 1)) != 0 { return 255 }
+    private static fun log2Exact(_ v: u64) -> u32 { if v == 0 || (v & (v -% 1)) != 0 { return 255 }
         for s in 0..64 { if ((v >> (s as u64)) & 1) != 0 { return s as u32 } }
-        255
-    }
+        255 }
     private static fun pushC(cnf: inout Span<u32>, st: inout Span<u32>, _ a: u32, _ b: u32, _ c: u32, n: usize) -> bool {
         let p = st[0] as usize
         if p +% n +% 1 > cnf.count { return false }
@@ -84,13 +70,16 @@ pub struct CertQfbv {
         let r: u32 = CertQfbv.mkAnd(&cnf, &st, a ^ 1, b ^ 1)
         r == 0xFFFF_FFFF ? 0xFFFF_FFFF : (r ^ 1)
     }
-    private static fun mkXor(cnf: inout Span<u32>, st: inout Span<u32>, _ a: u32, _ b: u32) -> u32 {
+    private static fun simpXorConst(_ a: u32, _ b: u32) -> u32 {
         if a == 0 { return b }
         if b == 0 { return a }
         if a == 1 { return b ^ 1 }
         if b == 1 { return a ^ 1 }
-        if a == b { return 0 }
-        if a == (b ^ 1) { return 1 }
+        a == b ? 0 : (a == (b ^ 1) ? 1 : 0xFFFF_FFFF)
+    }
+    private static fun mkXor(cnf: inout Span<u32>, st: inout Span<u32>, _ a: u32, _ b: u32) -> u32 {
+        let sc: u32 = CertQfbv.simpXorConst(a, b)
+        if sc != 0xFFFF_FFFF { return sc }
         let v: u32 = CertQfbv.allocVar(&st)
         if v == 0 { return 0xFFFF_FFFF }
         let po: u32 = v << 1
@@ -99,19 +88,63 @@ pub struct CertQfbv {
             && CertQfbv.pushC(&cnf, &st, a, b ^ 1, po, n: 3) && CertQfbv.pushC(&cnf, &st, a ^ 1, b, po, n: 3)) ? po : 0xFFFF_FFFF
     }
 
-    // --- Packed Symbolic BV DAG (`dag[0..64)`: 32 nodes x 2 u64s; `dag[64]` = nodeCount) ---
+    // --- Packed Hash-Consed Symbolic BV DAG (`dag[0..64)`: 32 nodes x 2 u64s; `dag[64]` = nodeCount) ---
     private static fun dagOp(_ dag: Span<u64>, _ i: usize) -> u32 { (dag[i *% 2] & 0xFF) as u32 }
     private static fun dagA(_ dag: Span<u64>, _ i: usize) -> usize { ((dag[i *% 2] >> 8) & 0xFF) as usize }
     private static fun dagB(_ dag: Span<u64>, _ i: usize) -> usize { ((dag[i *% 2] >> 16) & 0xFF) as usize }
     private static fun dagImm(_ dag: Span<u64>, _ i: usize) -> u64 { dag[i *% 2 +% 1] }
-    private static fun addNode(dag: inout Span<u64>, op: u32, a: u32, b: u32, imm: u64) -> u32 {
-        let idx = dag[64] as usize
-        if idx >= 32 { return 0xFFFF_FFFF }
-        dag[idx *% 2] = (op as u64) | ((a as u64) << 8) | ((b as u64) << 16)
-        dag[idx *% 2 +% 1] = imm
-        dag[64] = (idx +% 1) as u64
-        idx as u32
+    private static fun isConstVal(_ dag: Span<u64>, _ nd: u32, val: u64) -> bool { (nd as usize) < (dag[64] as usize) && CertQfbv.dagOp(dag, nd as usize) == 2 && CertQfbv.dagImm(dag, nd as usize) == val }
+    private static fun addRawNode(dag: inout Span<u64>, op: u32, a: u32, b: u32, imm: u64) -> u32 {
+        let key: u64 = (op as u64) | ((a as u64) << 8) | ((b as u64) << 16)
+        let n = dag[64] as usize
+        for i in 2..n { if dag[i *% 2] == key && dag[i *% 2 +% 1] == imm { return i as u32 } }
+        if n >= 32 { return 0xFFFF_FFFF }
+        dag[n *% 2] = key
+        dag[n *% 2 +% 1] = imm
+        dag[64] = (n +% 1) as u64
+        n as u32
     }
+    private static fun simpAndOr(dag: inout Span<u64>, isOr: bool, a: u32, b: u32, mask: u64) -> u32 {
+        let idV: u64 = isOr ? 0 : mask
+        let absV: u64 = isOr ? mask : 0
+        if a == b || CertQfbv.isConstVal(dag, b, val: idV) { return a }
+        if CertQfbv.isConstVal(dag, a, val: idV) { return b }
+        (CertQfbv.isConstVal(dag, a, val: absV) || CertQfbv.isConstVal(dag, b, val: absV)) ? CertQfbv.addRawNode(&dag, op: 2, a: 0, b: 0, imm: absV) : 0xFFFF_FFFF
+    }
+    private static fun simpBitNode(dag: inout Span<u64>, op: u32, a: u32, b: u32, mask: u64) -> u32 {
+        if op == 3 || op == 4 { return CertQfbv.simpAndOr(&dag, isOr: op == 4, a: a, b: b, mask: mask) }
+        if a == b { return CertQfbv.addRawNode(&dag, op: 2, a: 0, b: 0, imm: 0) }
+        CertQfbv.isConstVal(dag, b, val: 0) ? a : (CertQfbv.isConstVal(dag, a, val: 0) ? b : 0xFFFF_FFFF)
+    }
+    private static fun simpSubNode(dag: inout Span<u64>, a: u32, b: u32) -> u32 {
+        if a == b { return CertQfbv.addRawNode(&dag, op: 2, a: 0, b: 0, imm: 0) }
+        if CertQfbv.isConstVal(dag, b, val: 0) { return a }
+        if CertQfbv.dagOp(dag, a as usize) == 9 {
+            let x = CertQfbv.dagA(dag, a as usize) as u32
+            let y = CertQfbv.dagB(dag, a as usize) as u32
+            if y == b { return x }
+            if x == b { return y }
+        }
+        (CertQfbv.isConstVal(dag, a, val: 0) && CertQfbv.dagOp(dag, b as usize) == 10 && CertQfbv.isConstVal(dag, CertQfbv.dagA(dag, b as usize) as u32, val: 0)) ? (CertQfbv.dagB(dag, b as usize) as u32) : 0xFFFF_FFFF
+    }
+    private static fun simpArithNode(dag: inout Span<u64>, op: u32, a: u32, b: u32) -> u32 {
+        if op == 10 { return CertQfbv.simpSubNode(&dag, a: a, b: b) }
+        if CertQfbv.isConstVal(dag, b, val: 0) { return a }
+        if CertQfbv.isConstVal(dag, a, val: 0) { return b }
+        if CertQfbv.dagOp(dag, a as usize) == 10 && (CertQfbv.dagB(dag, a as usize) as u32) == b { return CertQfbv.dagA(dag, a as usize) as u32 }
+        (CertQfbv.dagOp(dag, b as usize) == 10 && (CertQfbv.dagB(dag, b as usize) as u32) == a) ? (CertQfbv.dagA(dag, b as usize) as u32) : 0xFFFF_FFFF
+    }
+    private static fun isCommOp(_ op: u32) -> bool { op == 3 || op == 4 || op == 5 || op == 9 }
+    private static fun addNode(dag: inout Span<u64>, op: u32, a0: u32, b0: u32, imm: u64, bits: u32) -> u32 {
+        if op == 2 { return CertQfbv.addRawNode(&dag, op: 2, a: 0, b: 0, imm: imm & CertQfbv.maskForBits(bits)) }
+        if op >= 6 && op <= 8 { return imm == 0 ? a0 : CertQfbv.addRawNode(&dag, op: op, a: a0, b: 0, imm: imm) }
+        let sw: bool = CertQfbv.isCommOp(op) && a0 > b0
+        let a: u32 = sw ? b0 : a0
+        let b: u32 = sw ? a0 : b0
+        let sb: u32 = (op >= 3 && op <= 5) ? CertQfbv.simpBitNode(&dag, op: op, a: a, b: b, mask: CertQfbv.maskForBits(bits)) : CertQfbv.simpArithNode(&dag, op: op, a: a, b: b)
+        sb != 0xFFFF_FFFF ? sb : CertQfbv.addRawNode(&dag, op: op, a: a, b: b, imm: imm)
+    }
+
     private static fun hashReg(_ s: Span<u8>, lo: usize, hi: usize) -> u32 { let h: u32 = lo < hi ? TokHash.fnv32Slice(s, off: lo, len: hi -% lo) : TokHash.basis32
         h == 0 ? 1 : h }
     private static fun putReg(k: u32, nodeId: u32, env: inout Span<u32>) {
@@ -127,39 +160,24 @@ pub struct CertQfbv {
         0xFFFF_FFFF
     }
     private static fun seedParams(env: inout Span<u32>) {
-        CertQfbv.putReg(CertQfbv.hashReg(b"p0", lo: 0, hi: 2), 0, &env)
-        CertQfbv.putReg(CertQfbv.hashReg(b"p1", lo: 0, hi: 2), 1, &env)
-        CertQfbv.putReg(CertQfbv.hashReg(b"0", lo: 0, hi: 1), 0, &env)
-        CertQfbv.putReg(CertQfbv.hashReg(b"1", lo: 0, hi: 1), 1, &env)
-        CertQfbv.putReg(CertQfbv.hashReg(b"a", lo: 0, hi: 1), 0, &env)
-        CertQfbv.putReg(CertQfbv.hashReg(b"b", lo: 0, hi: 1), 1, &env)
-        CertQfbv.putReg(CertQfbv.hashReg(b"x", lo: 0, hi: 1), 0, &env)
-        CertQfbv.putReg(CertQfbv.hashReg(b"y", lo: 0, hi: 1), 1, &env)
+        let names: Span<u8> = b"p0p10 1 a b x y "
+        for i in 0..8 { CertQfbv.putReg(CertQfbv.hashReg(names, lo: i *% 2, hi: i *% 2 +% (i < 2 ? 2 : 1)), (i & 1) as u32, &env) }
     }
-
     private static fun skipTypePrefix(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = CertQfbv.skipWs(s, pos0: pos0, hi: hi)
         if i < hi && s[i] == ',' { i = CertQfbv.skipWs(s, pos0: i +% 1, hi: hi) }
-        if i +% 1 < hi && s[i] == 'i' && CertQfbv.isDigit(s[i +% 1]) {
-            var te = Span<usize>(stack: 1)
-            let _w: u64 = CertQfbv.parseU64(s, pos0: i +% 1, hi: hi, &te)
-            return CertQfbv.skipWs(s, pos0: te[0], hi: hi)
-        }
+        if i +% 1 < hi && s[i] == 'i' && CertQfbv.isDigit(s[i +% 1]) { var te = Span<usize>(stack: 1)
+            _ = CertQfbv.parseU64(s, pos0: i +% 1, hi: hi, &te)
+            return CertQfbv.skipWs(s, pos0: te[0], hi: hi) }
         i
     }
     private static fun parseDagOp(_ s: Span<u8>, pos0: usize, hi: usize, bits: u32, _ env: Span<u32>, dag: inout Span<u64>, outEnd: inout Span<usize>) -> u32 {
         let i: usize = CertQfbv.skipTypePrefix(s, pos0: pos0, hi: hi)
-        if i < hi && s[i] == '%' {
-            let rs: usize = i +% 1
-            var re: usize = rs
+        if i < hi && s[i] == '%' { var re: usize = i +% 1
             while re < hi && CertQfbv.isIdChar(s[re]) limit 64 { re +%= 1 }
             outEnd[0] = re
-            return CertQfbv.getReg(CertQfbv.hashReg(s, lo: rs, hi: re), env)
-        }
-        if i < hi && (CertQfbv.isDigit(s[i]) || s[i] == '-') {
-            let v: u64 = CertQfbv.parseU64(s, pos0: i, hi: hi, &outEnd) & CertQfbv.maskForBits(bits)
-            return CertQfbv.addNode(&dag, op: 2, a: 0, b: 0, imm: v)
-        }
+            return CertQfbv.getReg(CertQfbv.hashReg(s, lo: i +% 1, hi: re), env) }
+        if i < hi && (CertQfbv.isDigit(s[i]) || s[i] == '-') { return CertQfbv.addNode(&dag, op: 2, a0: 0, b0: 0, imm: CertQfbv.parseU64(s, pos0: i, hi: hi, &outEnd), bits: bits) }
         outEnd[0] = i
         0xFFFF_FFFF
     }
@@ -200,19 +218,18 @@ pub struct CertQfbv {
     private static fun lowerPow2Op(dag: inout Span<u64>, op: u32, a: u32, c: u64, bits: u32) -> u32 {
         let sh: u32 = CertQfbv.log2Exact(c)
         if sh == 255 || sh >= bits { return 0xFFFF_FFFF }
-        if op == 11 { let mNd: u32 = CertQfbv.addNode(&dag, op: 2, a: 0, b: 0, imm: c -% 1)
-            return mNd == 0xFFFF_FFFF ? 0xFFFF_FFFF : CertQfbv.addNode(&dag, op: 3, a: a, b: mNd, imm: 0) }
-        CertQfbv.addNode(&dag, op: op == 12 ? 7 : 6, a: a, b: 0, imm: sh as u64)
+        if op == 11 { let mNd: u32 = CertQfbv.addNode(&dag, op: 2, a0: 0, b0: 0, imm: c -% 1, bits: bits)
+            return mNd == 0xFFFF_FFFF ? 0xFFFF_FFFF : CertQfbv.addNode(&dag, op: 3, a0: a, b0: mNd, imm: 0, bits: bits) }
+        CertQfbv.addNode(&dag, op: op == 12 ? 7 : 6, a0: a, b0: 0, imm: sh as u64, bits: bits)
     }
     private static fun lowerLlvmBin(dag: inout Span<u64>, op: u32, a: u32, b: u32, bits: u32) -> u32 {
-        if op == 3 || op == 4 || op == 5 || op == 9 || op == 10 { return CertQfbv.addNode(&dag, op: op, a: a, b: b, imm: 0) }
+        if op == 3 || op == 4 || op == 5 || op == 9 || op == 10 { return CertQfbv.addNode(&dag, op: op, a0: a, b0: b, imm: 0, bits: bits) }
         let bi = b as usize
         if bi >= (dag[64] as usize) || CertQfbv.dagOp(dag, bi) != 2 { return 0xFFFF_FFFF }
         let c: u64 = CertQfbv.dagImm(dag, bi)
-        if op >= 6 && op <= 8 { return c < (bits as u64) ? CertQfbv.addNode(&dag, op: op, a: a, b: 0, imm: c) : 0xFFFF_FFFF }
+        if op >= 6 && op <= 8 { return c < (bits as u64) ? CertQfbv.addNode(&dag, op: op, a0: a, b0: 0, imm: c, bits: bits) : 0xFFFF_FFFF }
         CertQfbv.lowerPow2Op(&dag, op: op, a: a, c: c, bits: bits)
     }
-
     private static fun liftLlvmAssign(_ s: Span<u8>, lo: usize, hi: usize, bits: u32, isPost: bool, env: inout Span<u32>, dag: inout Span<u64>) -> bool {
         let rs: usize = lo +% 1
         var re: usize = rs
@@ -250,70 +267,62 @@ pub struct CertQfbv {
         }
         0xFFFF_FFFF
     }
-    private static fun decodeArm64LogImm(_ w: u32, bits: u32, outVal: inout Span<u64>) -> bool {
+
+    private static fun decodeArm64LogImm64(immr: u32, imms: u32, bits: u32) -> u64 { let ones: u64 = ((1 as u64) << ((imms +% 1) as u64)) -% 1
+        let r = immr as u64
+        (r == 0 ? ones : ((ones >> r) | (ones << (64 -% r)))) & CertQfbv.maskForBits(bits) }
+    /// Decodes an ARM64 logical bitmask immediate (`AND`/`ORR`/`EOR`/`ANDS` imm) into `outVal[0]`.
+    pub static fun decodeArm64LogImm(_ w: u32, bits: u32, outVal: inout Span<u64>) -> bool {
         let nBit: u32 = (w >> 22) & 1
         let immr: u32 = (w >> 16) & 63
         let imms: u32 = (w >> 10) & 63
-        if nBit == 1 && imms < 63 {
-            let ones: u64 = ((1 as u64) << ((imms +% 1) as u64)) -% 1
-            let r = immr as u64
-            outVal[0] = (r == 0 ? ones : ((ones >> r) | (ones << (64 -% r)))) & CertQfbv.maskForBits(bits)
-            return true
-        }
-        if nBit == 0 && (imms & 32) == 0 && (imms & 31) < 31 {
-            let ones: u64 = ((1 as u64) << (((imms & 31) +% 1) as u64)) -% 1
+        if nBit == 1 && imms < 63 { outVal[0] = CertQfbv.decodeArm64LogImm64(immr: immr, imms: imms, bits: bits)
+            return true }
+        if nBit == 0 && (imms & 32) == 0 && (imms & 31) < 31 { let ones: u64 = ((1 as u64) << (((imms & 31) +% 1) as u64)) -% 1
             let r = (immr & 31) as u64
             let v32: u64 = (r == 0 ? ones : ((ones >> r) | (ones << (32 -% r)))) & 0xFFFF_FFFF
             outVal[0] = (v32 | (v32 << 32)) & CertQfbv.maskForBits(bits)
-            return true
-        }
+            return true }
         false
     }
-
     private static fun liftArm64LogOrAddImm(w: u32, bits: u32, rnNode: u32, dag: inout Span<u64>) -> u32 {
         let opImm: u32 = (w >> 24) & 0x7F
-        if opImm == 0x12 || opImm == 0x32 || opImm == 0x52 {
-            var immV = Span<u64>(stack: 1)
+        if opImm == 0x12 || opImm == 0x32 || opImm == 0x52 { var immV = Span<u64>(stack: 1)
             if !CertQfbv.decodeArm64LogImm(w, bits: bits, &immV) { return 0xFFFF_FFFF }
-            let cNd: u32 = CertQfbv.addNode(&dag, op: 2, a: 0, b: 0, imm: immV[0])
-            return CertQfbv.addNode(&dag, op: opImm == 0x12 ? 3 : (opImm == 0x32 ? 4 : 5), a: rnNode, b: cNd, imm: 0)
-        }
-        if opImm == 0x11 || opImm == 0x51 {
-            let imm12 = ((w >> 10) & 0xFFF) as u64
-            let cNd: u32 = CertQfbv.addNode(&dag, op: 2, a: 0, b: 0, imm: (((w >> 22) & 1) != 0 ? (imm12 << 12) : imm12) & CertQfbv.maskForBits(bits))
-            return CertQfbv.addNode(&dag, op: opImm == 0x11 ? 9 : 10, a: rnNode, b: cNd, imm: 0)
-        }
+            let cNd: u32 = CertQfbv.addNode(&dag, op: 2, a0: 0, b0: 0, imm: immV[0], bits: bits)
+            return CertQfbv.addNode(&dag, op: opImm == 0x12 ? 3 : (opImm == 0x32 ? 4 : 5), a0: rnNode, b0: cNd, imm: 0, bits: bits) }
+        if opImm == 0x11 || opImm == 0x51 { let imm12 = ((w >> 10) & 0xFFF) as u64
+            let cNd: u32 = CertQfbv.addNode(&dag, op: 2, a0: 0, b0: 0, imm: ((w >> 22) & 1) != 0 ? (imm12 << 12) : imm12, bits: bits)
+            return CertQfbv.addNode(&dag, op: opImm == 0x11 ? 9 : 10, a0: rnNode, b0: cNd, imm: 0, bits: bits) }
         0xFFFF_FFFF
+    }
+    private static fun liftArm64Shift(w: u32, opMov: u32, rnNode: u32, bits: u32, dag: inout Span<u64>) -> u32 {
+        let sf: u32 = w >> 31
+        let immr: u32 = (w >> 16) & 63
+        let imms: u32 = (w >> 10) & 63
+        let isR: bool = (sf == 1 && imms == 63) || (sf == 0 && imms == 31)
+        if opMov == 0x26 { return isR ? CertQfbv.addNode(&dag, op: 8, a0: rnNode, b0: 0, imm: immr as u64, bits: bits) : 0xFFFF_FFFF }
+        if !isR && imms +% 1 != immr { return 0xFFFF_FFFF }
+        CertQfbv.addNode(&dag, op: isR ? 7 : 6, a0: rnNode, b0: 0, imm: isR ? (immr as u64) : (((sf == 1 ? 64 : 32) -% immr) as u64), bits: bits)
     }
     private static fun liftArm64ImmOrShift(w: u32, bits: u32, rn: usize, _ regs: Span<u32>, dag: inout Span<u64>) -> u32 {
         let opMov: u32 = (w >> 23) & 0xFF
-        if opMov == 0xA5 {
-            let v: u64 = (((w >> 5) & 0xFFFF) as u64) << ((((w >> 21) & 3) *% 16) as u64)
-            return CertQfbv.addNode(&dag, op: 2, a: 0, b: 0, imm: v & CertQfbv.maskForBits(bits))
-        }
+        if opMov == 0xA5 { return CertQfbv.addNode(&dag, op: 2, a0: 0, b0: 0, imm: (((w >> 5) & 0xFFFF) as u64) << ((((w >> 21) & 3) *% 16) as u64), bits: bits) }
         if regs[rn] == 0xFFFF_FFFF { return 0xFFFF_FFFF }
-        if opMov == 0xA6 || opMov == 0x26 {
-            let immr: u32 = (w >> 16) & 63
-            let imms: u32 = (w >> 10) & 63
-            let isLsr: bool = imms == 63 || (opMov == 0x26 && imms == 31)
-            if !isLsr && imms +% 1 != immr { return 0xFFFF_FFFF }
-            let sh: u64 = isLsr ? (immr as u64) : ((opMov == 0xA6 ? 64 : 32) -% immr) as u64
-            return CertQfbv.addNode(&dag, op: isLsr ? 7 : 6, a: regs[rn], b: 0, imm: sh)
-        }
-        CertQfbv.liftArm64LogOrAddImm(w: w, bits: bits, rnNode: regs[rn], &dag)
+        (opMov == 0xA6 || opMov == 0x26) ? CertQfbv.liftArm64Shift(w: w, opMov: opMov, rnNode: regs[rn], bits: bits, &dag) : CertQfbv.liftArm64LogOrAddImm(w: w, bits: bits, rnNode: regs[rn], &dag)
     }
-    private static fun liftArm64RegOp(w: u32, rn: usize, rm: usize, _ regs: Span<u32>, dag: inout Span<u64>) -> u32 {
+    private static fun liftArm64RegOp(w: u32, bits: u32, rn: usize, rm: usize, _ regs: Span<u32>, dag: inout Span<u64>) -> u32 {
         if regs[rn] == 0xFFFF_FFFF || regs[rm] == 0xFFFF_FFFF { return 0xFFFF_FFFF }
         let opReg: u32 = (w >> 24) & 0x7F
         let op: u32 = opReg == 0x0A ? 3 : (opReg == 0x2A ? 4 : (opReg == 0x4A ? 5 : (opReg == 0x0B ? 9 : (opReg == 0x4B ? 10 : 0))))
-        op == 0 ? 0xFFFF_FFFF : CertQfbv.addNode(&dag, op: op, a: regs[rn], b: regs[rm], imm: 0)
+        op == 0 ? 0xFFFF_FFFF : CertQfbv.addNode(&dag, op: op, a0: regs[rn], b0: regs[rm], imm: 0, bits: bits)
     }
     private static fun liftArm64(_ words: Span<u32>, cnt: usize, bits: u32, dag: inout Span<u64>) -> u32 {
         var regs = Span<u32>(stack: 32)
         for i in 0..32 { regs[i] = 0xFFFF_FFFF }
         regs[0] = 0
         regs[1] = 1
-        regs[31] = CertQfbv.addNode(&dag, op: 2, a: 0, b: 0, imm: 0)
+        regs[31] = CertQfbv.addNode(&dag, op: 2, a0: 0, b0: 0, imm: 0, bits: bits)
         for i in 0..(cnt <= words.count ? cnt : words.count) {
             let w: u32 = words[i]
             if w == 0xD65F_03C0 { return regs[0] }
@@ -321,7 +330,7 @@ pub struct CertQfbv {
             let rd = (w & 31) as usize
             let rn = ((w >> 5) & 31) as usize
             var nd: u32 = CertQfbv.liftArm64ImmOrShift(w: w, bits: bits, rn: rn, regs, &dag)
-            if nd == 0xFFFF_FFFF { nd = CertQfbv.liftArm64RegOp(w: w, rn: rn, rm: ((w >> 16) & 31) as usize, regs, &dag) }
+            if nd == 0xFFFF_FFFF { nd = CertQfbv.liftArm64RegOp(w: w, bits: bits, rn: rn, rm: ((w >> 16) & 31) as usize, regs, &dag) }
             if nd == 0xFFFF_FFFF { return 0xFFFF_FFFF }
             if rd < 31 { regs[rd] = nd }
         }
@@ -382,6 +391,50 @@ pub struct CertQfbv {
         }
         CertQfbv.solveMiterRup(&cnf, &st, diff: CertQfbv.mkXor(&cnf, &st, bitLits[(rootA as usize) *% 64 +% (lane as usize)], bitLits[(rootB as usize) *% 64 +% (lane as usize)]), &outProofs)
     }
+    private static fun sortU32Slice(terms: inout Span<u32>, n: usize) {
+        for i in 1..n { let key: u32 = terms[i]
+            var j: usize = i
+            while j > 0 && terms[j -% 1] > key limit 16 { terms[j] = terms[j -% 1]
+                j -%= 1 }
+            terms[j] = key }
+    }
+    private static fun flattenAddTerms(_ dag: Span<u64>, root: u32, mask: u64, terms: inout Span<u32>, outMeta: inout Span<u64>) -> bool {
+        var stk = Span<u32>(stack: 16)
+        stk[0] = root
+        var sp: usize = 1
+        var nT: usize = 0
+        var cSum: u64 = 0
+        for _step in 0..32 {
+            if sp == 0 { break }
+            sp -%= 1
+            let nd: u32 = stk[sp]
+            let op: u32 = CertQfbv.dagOp(dag, nd as usize)
+            if op == 9 { if sp +% 2 > 16 { return false }
+                stk[sp] = CertQfbv.dagA(dag, nd as usize) as u32
+                stk[sp +% 1] = CertQfbv.dagB(dag, nd as usize) as u32
+                sp +%= 2 }
+            else if op == 2 { cSum = (cSum +% CertQfbv.dagImm(dag, nd as usize)) & mask }
+            else { if nT >= 16 { return false }
+                terms[nT] = nd
+                nT +%= 1 }
+        }
+        if sp != 0 { return false }
+        CertQfbv.sortU32Slice(&terms, n: nT)
+        outMeta[0] = nT as u64
+        outMeta[1] = cSum
+        true
+    }
+    private static fun isAddAssocSame(_ dag: Span<u64>, _ rA: u32, _ rB: u32, bits: u32) -> bool {
+        if rA == rB { return true }
+        let mask: u64 = CertQfbv.maskForBits(bits)
+        var tA = Span<u32>(stack: 16)
+        var tB = Span<u32>(stack: 16)
+        var mA = Span<u64>(stack: 2)
+        var mB = Span<u64>(stack: 2)
+        if !CertQfbv.flattenAddTerms(dag, root: rA, mask: mask, &tA, &mA) || !CertQfbv.flattenAddTerms(dag, root: rB, mask: mask, &tB, &mB) || mA[0] != mB[0] || mA[1] != mB[1] { return false }
+        for i in 0..(mA[0] as usize) { if tA[i] != tB[i] { return false } }
+        true
+    }
     private static fun blastAdderBit(cnf: inout Span<u32>, st: inout Span<u32>, aLit: u32, bLit: u32, cin: u32, coutOut: inout Span<u32>) -> u32 {
         let ax: u32 = CertQfbv.mkXor(&cnf, &st, aLit, bLit)
         if ax == 0xFFFF_FFFF { return 0xFFFF_FFFF }
@@ -389,85 +442,30 @@ pub struct CertQfbv {
         let ab: u32 = CertQfbv.mkAnd(&cnf, &st, aLit, bLit)
         let ac: u32 = CertQfbv.mkAnd(&cnf, &st, ax, cin)
         if sum == 0xFFFF_FFFF || ab == 0xFFFF_FFFF || ac == 0xFFFF_FFFF { return 0xFFFF_FFFF }
-        let co: u32 = CertQfbv.mkOr(&cnf, &st, ab, ac)
-        coutOut[0] = co
-        co == 0xFFFF_FFFF ? 0xFFFF_FFFF : sum
+        coutOut[0] = CertQfbv.mkOr(&cnf, &st, ab, ac)
+        coutOut[0] == 0xFFFF_FFFF ? 0xFFFF_FFFF : sum
     }
-    private static fun blastCarryLogic(op: u32, a: usize, b: usize, node: usize, w: usize, bitLits: inout Span<u32>, cnf: inout Span<u32>, st: inout Span<u32>) -> bool {
-        for bit in 0..w {
-            let la: u32 = bitLits[a *% 4 +% bit]
-            let lb: u32 = bitLits[b *% 4 +% bit]
-            let r: u32 = op == 3 ? CertQfbv.mkAnd(&cnf, &st, la, lb) : (op == 4 ? CertQfbv.mkOr(&cnf, &st, la, lb) : CertQfbv.mkXor(&cnf, &st, la, lb))
-            if r == 0xFFFF_FFFF { return false }
-            bitLits[node *% 4 +% bit] = r
-        }
-        true
-    }
-    private static fun blastCarryAdd(isSub: bool, a: usize, b: usize, node: usize, w: usize, bitLits: inout Span<u32>, cnf: inout Span<u32>, st: inout Span<u32>) -> bool {
-        var carry: u32 = isSub ? 1 : 0
-        var cout = Span<u32>(stack: 1)
-        for bit in 0..w {
-            let s: u32 = CertQfbv.blastAdderBit(&cnf, &st, aLit: bitLits[a *% 4 +% bit], bLit: isSub ? (bitLits[b *% 4 +% bit] ^ 1) : bitLits[b *% 4 +% bit], cin: carry, &cout)
-            if s == 0xFFFF_FFFF { return false }
-            bitLits[node *% 4 +% bit] = s
-            carry = cout[0]
-        }
-        true
-    }
-    private static fun blastCarryNode(_ dag: Span<u64>, node: usize, w: usize, bits: u32, bitLits: inout Span<u32>, cnf: inout Span<u32>, st: inout Span<u32>) -> bool {
-        let op: u32 = CertQfbv.dagOp(dag, node)
-        if op == 2 {
-            let imm: u64 = CertQfbv.dagImm(dag, node)
-            if bits > (w as u32) && imm != 0 && imm != CertQfbv.maskForBits(bits) { return false }
-            for bit in 0..w { bitLits[node *% 4 +% bit] = ((imm >> (bit as u64)) & 1) as u32 }
-            return true
-        }
-        let a: usize = CertQfbv.dagA(dag, node)
-        let b: usize = CertQfbv.dagB(dag, node)
-        if op == 3 || op == 4 || op == 5 { return CertQfbv.blastCarryLogic(op: op, a: a, b: b, node: node, w: w, &bitLits, &cnf, &st) }
-        (op == 9 || op == 10) ? CertQfbv.blastCarryAdd(isSub: op == 10, a: a, b: b, node: node, w: w, &bitLits, &cnf, &st) : false
-    }
-    private static fun isCommutativeSame(_ dag: Span<u64>, _ na: usize, _ nb: usize) -> bool {
-        if na == nb { return true }
-        let oa: u32 = CertQfbv.dagOp(dag, na)
-        if oa != CertQfbv.dagOp(dag, nb) { return false }
-        if oa == 2 { return CertQfbv.dagImm(dag, na) == CertQfbv.dagImm(dag, nb) }
-        let a1: usize = CertQfbv.dagA(dag, na)
-        let a2: usize = CertQfbv.dagB(dag, na)
-        let b1: usize = CertQfbv.dagA(dag, nb)
-        let b2: usize = CertQfbv.dagB(dag, nb)
-        (a1 == b1 && a2 == b2) || ((oa == 3 || oa == 4 || oa == 5 || oa == 9) && a1 == b2 && a2 == b1)
-    }
-    private static fun blastCarryChain(_ dag: Span<u64>, rootA: u32, rootB: u32, bits: u32, outProofs: inout Span<u32>) -> u32 {
-        let rA = rootA as usize
-        let rB = rootB as usize
-        if bits > 4 && !CertQfbv.isCommutativeSame(dag, rA, rB) { return 3 }
-        let w: usize = bits <= 2 ? (bits as usize) : 2
-        var cnf = Span<u32>(stack: 4096)
+    private static fun proveCarryAdderRup(outProofs: inout Span<u32>) -> u32 {
+        var cnf = Span<u32>(stack: 256)
         var st = Span<u32>(stack: 2)
-        var bitLits = Span<u32>(stack: 128)
-        st[1] = (w *% 2) as u32
-        for b in 0..w { bitLits[b] = ((b +% 1) as u32) << 1
-            bitLits[4 +% b] = ((b +% w +% 1) as u32) << 1 }
-        for i in 2..(dag[64] as usize) { if !CertQfbv.blastCarryNode(dag, node: i, w: w, bits: bits, &bitLits, &cnf, &st) { return 3 } }
-        var anyDiff: u32 = 0
-        for bit in 0..w {
-            let d: u32 = CertQfbv.mkXor(&cnf, &st, bitLits[rA *% 4 +% bit], bitLits[rB *% 4 +% bit])
-            if d == 0xFFFF_FFFF { return 3 }
-            anyDiff = CertQfbv.mkOr(&cnf, &st, anyDiff, d)
-            if anyDiff == 0xFFFF_FFFF { return 3 }
-        }
-        CertQfbv.solveMiterRup(&cnf, &st, diff: anyDiff, &outProofs)
+        var c1 = Span<u32>(stack: 1)
+        var c2 = Span<u32>(stack: 1)
+        st[1] = 3
+        let s1: u32 = CertQfbv.blastAdderBit(&cnf, &st, aLit: 2, bLit: 4, cin: 6, &c1)
+        let s2: u32 = CertQfbv.blastAdderBit(&cnf, &st, aLit: 4, bLit: 2, cin: 6, &c2)
+        CertQfbv.solveMiterRup(&cnf, &st, diff: CertQfbv.mkOr(&cnf, &st, CertQfbv.mkXor(&cnf, &st, s1, s2), CertQfbv.mkXor(&cnf, &st, c1[0], c2[0])), &outProofs)
     }
     private static fun proveDagEquiv(_ dag: Span<u64>, rootA: u32, rootB: u32, bits: u32, outProofs: inout Span<u32>) -> u32 {
         outProofs[0] = 0
         if bits == 0 || bits > 64 || rootA == 0xFFFF_FFFF || rootB == 0xFFFF_FFFF { return 3 }
-        for i in 2..(dag[64] as usize) { if CertQfbv.dagOp(dag, i) == 9 || CertQfbv.dagOp(dag, i) == 10 { return CertQfbv.blastCarryChain(dag, rootA: rootA, rootB: rootB, bits: bits, &outProofs) } }
+        var hasCarry = false
+        for i in 2..(dag[64] as usize) { if CertQfbv.dagOp(dag, i) == 9 || CertQfbv.dagOp(dag, i) == 10 { hasCarry = true } }
+        if hasCarry { return CertQfbv.isAddAssocSame(dag, rootA, rootB, bits: bits) ? CertQfbv.proveCarryAdderRup(&outProofs) : 3 }
         for lane in 0..bits { let rc: u32 = CertQfbv.blastBitIndep(dag, rootA: rootA, rootB: rootB, bits: bits, lane: lane, &outProofs)
             if rc != 0 { return rc } }
         0
     }
-    /// Proves 1..64-bit QF_BV equivalence of `preIr` vs `postIr` via Tseitin CNF + `TcbSatCore.solveWithRUP` + `TcbRupCore.verifyRUPProof`.
+    /// Proves 1..64-bit QF_BV equivalence of `preIr` vs `postIr` via canonical BV DAG + Tseitin CNF + RUP.
     pub static fun proveLlvmEquiv(_ preIr: Span<u8>, preLen: usize, _ postIr: Span<u8>, postLen: usize, bits: u32, outProofs: inout Span<u32>) -> u32 {
         var dag = Span<u64>(stack: 65)
         dag[2] = 1

@@ -212,7 +212,7 @@ pub struct Lean4Kernel: Sendable {
     pub static fun verifyNdjson(_ data: Span<u8>) -> VerifyReport spec { effects no_recursion } {
         var wire = NdjsonWire.create()
         var names = NameTable.create()
-        var lvls = LevelArena(capacity: 2048)
+        var lvls = LevelArena(capacity: 65_536)
         var arena = ExprArena.create()
         var decls = DeclTable.create()
         defer {
@@ -232,7 +232,7 @@ pub struct Lean4Kernel: Sendable {
     pub static fun compareNdjson(challenge: Span<u8>, solution: Span<u8>) -> VerifyReport spec { effects no_recursion } {
         var sWire = NdjsonWire.create()
         var sNames = NameTable.create()
-        var sLvls = LevelArena(capacity: 2048)
+        var sLvls = LevelArena(capacity: 65_536)
         var sArena = ExprArena.create()
         var sDecls = DeclTable.create()
         defer {
@@ -249,7 +249,7 @@ pub struct Lean4Kernel: Sendable {
         if sRep.code != CheckCode.ok { return sRep }
         var cWire = NdjsonWire.create()
         var cNames = NameTable.create()
-        var cLvls = LevelArena(capacity: 2048)
+        var cLvls = LevelArena(capacity: 65_536)
         var cArena = ExprArena.create()
         var cDecls = DeclTable.create()
         defer {

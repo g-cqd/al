@@ -293,8 +293,9 @@ suite "Lean 4.34 WHNF & Proof-Irrelevant DefEq Oracle (L7 t1294)" {
         let cDef: u64 = arena.mkConst(nameId: 30, levels: [], tier: 1)
         let cThm: u64 = arena.mkConst(nameId: 31, levels: [], tier: 1)
         let cOpq: u64 = arena.mkConst(nameId: 32, levels: [], tier: 1)
+        // Lean 4 C++ kernel semantics: Def unfolds by hint priority, Thm unfolds at lowest priority (needed for Acc.rec), Opaque NEVER unfolds!
         expect(WhnfEngine.isDefEq(env, &arena, &lvls, &lctx, &cache, &nL, &nT, &nM, cDef, bTrue))
-        expect(!WhnfEngine.isDefEq(env, &arena, &lvls, &lctx, &cache, &nL, &nT, &nM, cThm, bTrue))
+        expect(WhnfEngine.isDefEq(env, &arena, &lvls, &lctx, &cache, &nL, &nT, &nM, cThm, bTrue))
         expect(!WhnfEngine.isDefEq(env, &arena, &lvls, &lctx, &cache, &nL, &nT, &nM, cOpq, bTrue))
 
         _ = env.addConst(nameId: 33, kind: Lean4Const.kindAxiom, typeH: s0, valH: ExprHandle.invalid, lvlParamsIn: [], hintKind: 0, hintHeight: 0, flags: 0, metaAIn: 0, metaBIn: 0)

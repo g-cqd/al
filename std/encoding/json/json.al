@@ -397,25 +397,26 @@ pub struct JSONTape: Sendable {
         JSONTape.result(JSONStatus.ok, st.slots)
     }
 
-    /// Builds the tape for `buf`. `stack` needs `2 * maxDepth` entries. Returns `(status << 32) | slotCount`.
-    /// Fuses Stage-1 64-byte NEON `JSONBitmaskCursor` (`vqtbl1q` + `PMULL` + guard-page-safe tail staging)
-    /// directly with register-resident Stage-2 tape emission (zero heap allocation, zero intermediate index array).
-    pub static fun parse(_ buf: Span<u8>, tape: inout Span<u64>, stack: inout Span<u32>, maxDepth: usize = 32) -> u64
-    spec {
-        effects no_alloc, no_recursion
-        requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000_000
-        requires maxDepth >= 1 && maxDepth <= 1_000_000 && stack.count <= 2_000_000_000
-        ensures (result >> 32) <= 4
-    } {
+    private static fun parseFrom(_ buf: Span<u8>, startPos: usize, tape: inout Span<u64>, stack: inout Span<u32>, maxDepth: usize) -> u64
+    spec { effects no_alloc, no_recursion; requires startPos <= buf.count && buf.count <= 1_000_000_000 && tape.count <= 1_000_000_000 && maxDepth >= 1 && maxDepth <= 1_000_000 && stack.count <= 2_000_000_000; ensures (result >> 32) <= 4 } {
         let n: usize = buf.count
-        if n == 0 { return JSONTape.result(JSONStatus.invalid, 0) }
+        if n <= startPos { return JSONTape.result(JSONStatus.invalid, 0) }
         if n > 4_294_967_295 { return JSONTape.result(JSONStatus.tooLarge, 0) }
         if stack.count < maxDepth * 2 { return JSONTape.result(JSONStatus.tooDeep, 0) }
-        let startPos: usize = (n >= 3 && buf[0] == 0xEF && buf[1] == 0xBB && buf[2] == 0xBF) ? 3 : 0
-        if n - startPos <= JSONBitmaskCursor.simdMinBytes {
-            return JSONTape.parseSmall(buf, length: n, startPos: startPos, maxDepth: maxDepth, &tape, &stack)
-        }
+        if n - startPos <= JSONBitmaskCursor.simdMinBytes { return JSONTape.parseSmall(buf, length: n, startPos: startPos, maxDepth: maxDepth, &tape, &stack) }
         JSONTape.parseSimdBlocks(buf, length: n, startPos: startPos, maxDepth: maxDepth, &tape, &stack)
+    }
+    /// Builds the tape for `buf` per strict RFC 8259 §8.1 (rejecting leading UTF-8 BOM).
+    /// `stack` needs `2 * maxDepth` entries. Returns `(status << 32) | slotCount`.
+    pub static fun parse(_ buf: Span<u8>, tape: inout Span<u64>, stack: inout Span<u32>, maxDepth: usize = 32) -> u64
+    spec { effects no_alloc, no_recursion; requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000_000 && maxDepth >= 1 && maxDepth <= 1_000_000 && stack.count <= 2_000_000_000; ensures (result >> 32) <= 4 } {
+        JSONTape.parseFrom(buf, startPos: 0, &tape, &stack, maxDepth: maxDepth)
+    }
+    /// Lenient companion to `JSONTape.parse` that strips a single leading UTF-8 BOM (`0xEF 0xBB 0xBF`) before parsing.
+    pub static fun parseAllowingBom(_ buf: Span<u8>, tape: inout Span<u64>, stack: inout Span<u32>, maxDepth: usize = 32) -> u64
+    spec { effects no_alloc, no_recursion; requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000_000 && maxDepth >= 1 && maxDepth <= 1_000_000 && stack.count <= 2_000_000_000; ensures (result >> 32) <= 4 } {
+        let startPos: usize = (buf.count >= 3 && buf[0] == 0xEF && buf[1] == 0xBB && buf[2] == 0xBF) ? 3 : 0
+        JSONTape.parseFrom(buf, startPos: startPos, &tape, &stack, maxDepth: maxDepth)
     }
 
     private static fun rawKeyMatches(_ buf: Span<u8>, _ k: u64, key: Span<u8>) -> bool
