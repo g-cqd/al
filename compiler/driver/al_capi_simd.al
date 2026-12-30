@@ -107,7 +107,7 @@ pub struct DriverCapiSimd {
         ps[1] = v4
         let ty2: u64 = DriverCapiSimd.c4(api[13], v4, ps.rawPtr as u64, 2, 0)
         let su0I: u64 = DriverCapiSimd.c3(api[10], ct[18], "llvm.aarch64.crypto.sha256su0" as u64, ty2)
-        let su0F: u64 = DriverCapiSimd.defFn(api, ct, "Simd4__sha256su0", fty: ty2)
+        let su0F: u64 = DriverCapiCore.defFn(api, ct, "Simd4__sha256su0", fty: ty2, alwaysInline: true)
         DriverCapiSimd.addTargetFeatures(api, ct, fnVal: su0F, "+sha2", featLen: 5)
         ca[0] = DriverCapiSimd.c2(api[5], su0F, 0)
         ca[1] = DriverCapiSimd.c2(api[5], su0F, 1)
@@ -118,7 +118,7 @@ pub struct DriverCapiSimd {
             let iName: Str = k == 0 ? "llvm.aarch64.crypto.sha256su1" : (k == 1 ? "llvm.aarch64.crypto.sha256h" : "llvm.aarch64.crypto.sha256h2")
             let fName: Str = k == 0 ? "Simd4__sha256su1" : (k == 1 ? "Simd4__sha256h" : "Simd4__sha256h2")
             let intr: u64 = DriverCapiSimd.c3(api[10], ct[18], iName as u64, ty3)
-            let fnV: u64 = DriverCapiSimd.defFn(api, ct, fName, fty: ty3)
+            let fnV: u64 = DriverCapiCore.defFn(api, ct, fName, fty: ty3, alwaysInline: true)
             DriverCapiSimd.addTargetFeatures(api, ct, fnVal: fnV, "+sha2", featLen: 5)
             ca[0] = DriverCapiSimd.c2(api[5], fnV, 0)
             ca[1] = DriverCapiSimd.c2(api[5], fnV, 1)
@@ -418,7 +418,7 @@ pub struct DriverCapiSimd {
 
     private static fun emitSimdBin(_ api: Span<u64>, _ ct: Span<u64>, bTy: u64, opI: usize, _ nm: Str) {
         let em = "" as u64
-        let bf: u64 = DriverCapiSimd.defFn(api, ct, nm, fty: bTy)
+        let bf: u64 = DriverCapiCore.defFn(api, ct, nm, fty: bTy, alwaysInline: true)
         let _rb: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c4(api[opI], ct[19], DriverCapiSimd.c2(api[5], bf, 0), DriverCapiSimd.c2(api[5], bf, 1), em))
     }
 

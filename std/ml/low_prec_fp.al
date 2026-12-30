@@ -8,6 +8,7 @@
 proven mod al.std.ml.low_prec_fp
 
 use al.std.formal.ieee_fp
+use al.std.intrinsics.accel_mat
 
 /// `al` IEEE-754 `f16` / `bf16` / OCP `fp8` bit-exact conversions.
 pub struct LowPrecFp: Sendable {
@@ -204,6 +205,49 @@ pub struct LowPrecFp: Sendable {
             return (man as f32) * 0.0009765625
         }
         Math.bitsToF32(((exp +% 119) << 23) | (man << 20))
+    }
+
+    /// Packs two `f32` values into one packed BF16 `u32` word (`lo` in bits `0..15`, `hi` in bits `16..31`).
+    pub static fun packBf16Pair(_ lo: f32, _ hi: f32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        AlAccelMat.packBf16Pair(lo, hi)
+    }
+
+    /// Packs two `f32` values into one packed IEEE-754 FP16 `u32` word (`evenLo` in bits `0..15`, `oddHi` in bits `16..31`).
+    pub static fun packFp16Pair(_ evenLo: f32, _ oddHi: f32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        AlAccelMat.packFp16Pair(evenLo, oddHi)
+    }
+
+    /// Hardware-accelerated packed BF16 dot product (`8` BF16s per ARM64 `bfdot.4s` via `AlAccelMat.dotBf16Packed`).
+    pub static fun dotBf16Packed(_ a: Span<u32>, _ b: Span<u32>, pairCount: usize) -> f32
+    spec {
+        effects no_alloc, no_recursion
+        requires pairCount <= a.count && pairCount <= b.count && pairCount <= 1_048_576
+    } {
+        AlAccelMat.dotBf16Packed(a, b, pairCount: pairCount)
+    }
+
+    /// Hardware-accelerated packed IEEE-754 FP16 dot product (`8` FP16s per ARM64 `fmlal` + `fmlal2` via `AlAccelMat.dotFp16Packed`).
+    pub static fun dotFp16Packed(_ a: Span<u32>, _ b: Span<u32>, pairCount: usize) -> f32
+    spec {
+        effects no_alloc, no_recursion
+        requires pairCount <= a.count && pairCount <= b.count && pairCount <= 1_048_576
+    } {
+        AlAccelMat.dotFp16Packed(a, b, pairCount: pairCount)
+    }
+
+    /// Hardware-accelerated 2x2 packed BF16 GEMM micro-tile (`16` FMAs per ARM64 `bfmmla.4s` via `AlAccelMat.gemmBf16Tile2x2`).
+    pub static fun gemmBf16Tile2x2(
+        _ aRow0: Span<u32>, _ aRow1: Span<u32>, _ bRow0: Span<u32>, _ bRow1: Span<u32>,
+        pairCount: usize, outC: inout Span<f32>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires pairCount <= aRow0.count && pairCount <= aRow1.count && pairCount <= bRow0.count && pairCount <= bRow1.count
+        requires pairCount <= 1_048_576 && outC.count >= 4
+    } {
+        AlAccelMat.gemmBf16Tile2x2(aRow0, aRow1, bRow0, bRow1, pairCount: pairCount, &outC)
     }
 }
 

@@ -401,17 +401,12 @@ pub struct DriverCapiOps {
         if ct.count >= 45 { ct[44] = k < bPlan.count ? (bPlan[k] as u64) : 0 }
     }
 
-    private static fun callArm64FeatBit(_ cpool: Span<u32>, cpCnt: usize, op: u32, iw: u64) -> u32 {
-        let off = ((iw >> 32) & 0xFFFF) as usize
-        (op == 34 && off +% 1 < cpCnt && cpool[off] == 0xFFFF_FFDF) ? DriverCapiSimd3.arm64FeatureBitForSynth(cpool[off +% 1]) : 0
-    }
-
     private static fun emitOneBody(
         _ api: Span<u64>, ct: inout Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>,
         instCnt: usize, cpCnt: usize, fnVal: u64, vregs: inout Span<u64>, bbs: inout Span<u64>, cpool: inout Span<u32>, phis: inout Span<u64>
-    ) {
+    ) -> u32 {
         if DriverCapiNames.c1(api[94], fnVal) != 0 { ct[22] +%= 1
-            return }
+            return 0 }
         let entryBb: u64 = DriverCapiOps.initBlocks(api, ct, bin, instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, &vregs, &bbs, &cpool)
         var bPlan = Span<u32>(stack: 1024)
         LlvmPco.computeBoundsPlan(bin, instOff: 0, instCnt: instCnt, &bPlan)
@@ -431,7 +426,7 @@ pub struct DriverCapiOps {
             let tyId = ((iw >> 8) & 0xFF) as u32
             let dst = ((iw >> 16) & 0xFFFF) as u32
             DriverCapiOps.setCurBoundsPlan(&ct, bPlan, k: k)
-            featMask |= DriverCapiOps.callArm64FeatBit(cpool, cpCnt: cpCnt, op: op, iw: iw)
+            featMask |= DriverCapiSimd3.arm64FeatureBitForCall(src, toks, cpool, cpCnt: cpCnt, op: op, iw: iw)
             var res: u64 = 0
             if op == 40 {
                 res = DriverCapiNames.c3(api[58], ct[19], DriverCapiNames.tyOf(ct, tyId), "" as u64)
@@ -451,10 +446,10 @@ pub struct DriverCapiOps {
                 if k < proofFlags.count && proofFlags[k] != 0 { DriverLlvmPco.applyProofFlags(pcoFns, instV: res, pf: proofFlags[k]) }
             }
             if (res != 0) && dst > 0 && (dst as usize) < vregs.count { vregs[dst as usize] = res }
-            if ct[22] != 0 { return }
+            if ct[22] != 0 { return 0 }
         }
         DriverCapiOps.patchPhis(api, ct, fnVal, entryBb: ct[30], vregs, bbs, phis, phiCnt: phiCnt)
-        DriverCapiSimd3.stampCallerFeatures(api, ct, fnVal: fnVal, featMask: featMask)
+        featMask
     }
 
     /// Pass B: lowers every non-external function body in one file's binary IR slice via `LLVMBuild*`.
@@ -482,7 +477,8 @@ pub struct DriverCapiOps {
                     DriverLlvmPco.markNoAllocFn(ct, src, toks, nameTok: (w1 >> 32) as u32, fnVal: fnVal)
                     DriverCapiOps.maybeMarkFastCcDef(api, ct, fnVal: fnVal, retTyId: ((w0 >> 32) & 0xFF) as u32, flags: flags)
                     DriverCapiRtCore.guardWillReturn(api, fnVal: fnVal, bin[(pos +% hdrW)..bin.count], instCnt: instCnt)
-                    DriverCapiOps.emitOneBody(api, &ct, src, toks, bin[(pos +% hdrW)..bin.count], instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, &vregs, &bbs, &cpool, &phis)
+                    let callMask: u32 = DriverCapiOps.emitOneBody(api, &ct, src, toks, bin[(pos +% hdrW)..bin.count], instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, &vregs, &bbs, &cpool, &phis)
+                    DriverCapiSimd3.stampCallerFeatures(api, ct, fnVal: fnVal, featMask: DriverCapiSimd3.arm64FeatureMaskFromFnFlags(flags) | callMask)
                 }
             }
             pos = pos +% hdrW +% instCnt *% 2 +% cpWords

@@ -16,6 +16,7 @@
 proven mod al.std.ml.sdot_kernels
 
 use al.std.core.endian
+use al.std.intrinsics.accel_mat
 
 /// Hardware ARM64 NEON `vqtbl1q` (`TBL.16B`) + `SDOT.4S` + `FCVT` FP16 quantized matrix-vector kernels.
 pub struct SdotKernels: Sendable {
@@ -240,6 +241,81 @@ pub struct SdotKernels: Sendable {
             }
             out[r] = acc
         }
+        true
+    }
+
+    /// Batched 2x2 signed int8 quantized GEMM micro-tile (`rows=2`, `cols=2`) delegating to `AlAccelMat.gemmI8Tile2x2`
+    /// (`8` K-columns per single ARM64 `FEAT_I8MM` `smmla` instruction, zero allocations).
+    pub static fun gemmI8Tile2x2(
+        _ aRow0: Span<u8>, _ aRow1: Span<u8>, _ bRow0: Span<u8>, _ bRow1: Span<u8>,
+        kLen: usize, outC: inout Span<i32>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires kLen <= aRow0.count && kLen <= aRow1.count && kLen <= bRow0.count && kLen <= bRow1.count
+        requires kLen <= 1_048_576 && outC.count >= 4
+    } {
+        AlAccelMat.gemmI8Tile2x2(aRow0, aRow1, bRow0, bRow1, kLen: kLen, &outC)
+    }
+
+    /// Batched 2x2 unsigned uint8 quantized GEMM micro-tile (`rows=2`, `cols=2`) delegating to `AlAccelMat.gemmU8Tile2x2`
+    /// (`8` K-columns per single ARM64 `FEAT_I8MM` `ummla` instruction, zero allocations).
+    pub static fun gemmU8Tile2x2(
+        _ aRow0: Span<u8>, _ aRow1: Span<u8>, _ bRow0: Span<u8>, _ bRow1: Span<u8>,
+        kLen: usize, outC: inout Span<u32>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires kLen <= aRow0.count && kLen <= aRow1.count && kLen <= bRow0.count && kLen <= bRow1.count
+        requires kLen <= 1_048_576 && outC.count >= 4
+    } {
+        AlAccelMat.gemmU8Tile2x2(aRow0, aRow1, bRow0, bRow1, kLen: kLen, &outC)
+    }
+
+    /// Mixed unsigned-activation x signed-weight byte dot product delegating to `AlAccelMat.dotU8I8`
+    /// (`16` bytes per single ARM64 `FEAT_I8MM` `usdot.4s` instruction, zero allocations).
+    pub static fun dotU8I8(_ unsignedAct: Span<u8>, _ signedWeights: Span<u8>, count: usize) -> i32
+    spec {
+        effects no_alloc, no_recursion
+        requires count <= unsignedAct.count && count <= signedWeights.count && count <= 1_048_576
+    } {
+        AlAccelMat.dotU8I8(unsignedAct, signedWeights, count: count)
+    }
+
+    /// Batched 2-row x 2-column `Q8_0` x `Q8_0` GEMM micro-tile using hardware `FEAT_I8MM` `smmla`
+    /// (`32` K-elements = `4` `smmla` instructions per block, fused with 1-cycle `FCVT s, h` block scales).
+    pub static fun gemmQ8ZeroTile2x2(
+        _ wRow0: Span<u8>, _ wRow1: Span<u8>, _ xCol0: Span<u8>, _ xCol1: Span<u8>,
+        blocks: usize, outC: inout Span<f32>
+    ) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let rowBytes: usize = blocks *% 34
+        if blocks > 1_048_576 || outC.count < 4 || rowBytes > wRow0.count || rowBytes > wRow1.count || rowBytes > xCol0.count || rowBytes > xCol1.count {
+            return false
+        }
+        var c00: f32 = 0.0
+        var c01: f32 = 0.0
+        var c10: f32 = 0.0
+        var c11: f32 = 0.0
+        var tile = Span<i32>(stack: 4)
+        for blk in 0..blocks {
+            let off: usize = blk *% 34
+            let dw0: f32 = Math.f16BitsToF32(SdotKernels.readU16LE(wRow0, at: off))
+            let dw1: f32 = Math.f16BitsToF32(SdotKernels.readU16LE(wRow1, at: off))
+            let dx0: f32 = Math.f16BitsToF32(SdotKernels.readU16LE(xCol0, at: off))
+            let dx1: f32 = Math.f16BitsToF32(SdotKernels.readU16LE(xCol1, at: off))
+            let lo: usize = off +% 2
+            let hi: usize = off +% 34
+            AlAccelMat.gemmI8Tile2x2(wRow0[lo..hi], wRow1[lo..hi], xCol0[lo..hi], xCol1[lo..hi], kLen: 32, &tile)
+            c00 = Math.fma32(dw0 * dx0, tile[0] as f32, c00)
+            c01 = Math.fma32(dw0 * dx1, tile[1] as f32, c01)
+            c10 = Math.fma32(dw1 * dx0, tile[2] as f32, c10)
+            c11 = Math.fma32(dw1 * dx1, tile[3] as f32, c11)
+        }
+        outC[0] = c00
+        outC[1] = c01
+        outC[2] = c10
+        outC[3] = c11
         true
     }
 }

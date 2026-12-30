@@ -93,18 +93,19 @@ pub struct ASCII: Sendable {
         v.xor(ASCII.rangeMask16(v, lo: 97, span: 26).and(Simd16<u8>.splat(0x20)))
     }
 
-    /// Single-proxy 7-bit ASCII validator (`@target(simd)` 16B/32B `Simd16<u8>` high-bit test).
+    /// Single-proxy 7-bit ASCII validator (`@target(simd)` 64B/16B `Simd16<u8>` high-bit OR-accumulate).
     pub @target(simd) static fun isAscii(_ bytes: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion; requires bytes.count <= 1_000_000_000 } {
         let count: usize = bytes.count
         let hiMask = Simd16<u8>.splat(0x80)
         var acc = Simd16<u8>.zero()
         var i: usize = 0
-        while i + 32 <= count invariant i <= count limit count - i {
+        while i + 64 <= count invariant i <= count limit count - i {
             acc = acc | Simd16<u8>.load(bytes, at: i) | Simd16<u8>.load(bytes, at: i + 16)
-            i += 32
+                | Simd16<u8>.load(bytes, at: i + 32) | Simd16<u8>.load(bytes, at: i + 48)
+            i += 64
         }
-        if i + 16 <= count {
+        while i + 16 <= count invariant i <= count limit count - i {
             acc = acc | Simd16<u8>.load(bytes, at: i)
             i += 16
         }
@@ -125,11 +126,69 @@ pub struct ASCII: Sendable {
         true
     }
 
-    /// Single-proxy in-place ASCII lowercase (`@target(simd)` 16-byte `Simd16<u8>`).
+    /// Returns the byte offset of the first non-ASCII byte (`>= 0x80`), or `bytes.count` if all 7-bit ASCII
+    /// (`@target(simd)` 64B `anyNonzero + movemask64 + trailingZeros64` + 16B + scalar tail).
+    pub @target(simd) static fun firstNonAscii(_ bytes: Span<u8>) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires bytes.count <= 1_000_000_000
+        ensures result <= bytes.count
+    } {
+        let count: usize = bytes.count
+        let hiMask = Simd16<u8>.splat(0x80)
+        var i: usize = 0
+        while i + 64 <= count invariant i <= count limit count - i {
+            let v0 = Simd16<u8>.load(bytes, at: i)
+            let v1 = Simd16<u8>.load(bytes, at: i + 16)
+            let v2 = Simd16<u8>.load(bytes, at: i + 32)
+            let v3 = Simd16<u8>.load(bytes, at: i + 48)
+            if ((v0 | v1 | v2 | v3) & hiMask).anyNonzero() {
+                let hit: usize = i + (Bits.trailingZeros64(v0.movemask64(v1, v2, v3)) as usize)
+                return hit <= count ? hit : count
+            }
+            i += 64
+        }
+        while i + 16 <= count invariant i <= count limit count - i {
+            let v = Simd16<u8>.load(bytes, at: i)
+            if (v & hiMask).anyNonzero() {
+                let hit: usize = i + (Bits.trailingZeros32(v.movemask()) as usize)
+                return hit <= count ? hit : count
+            }
+            i += 16
+        }
+        while i < count invariant i <= count limit 16 {
+            if bytes[i] >= 0x80 { return i }
+            i += 1
+        }
+        count
+    }
+
+    /// Returns the byte offset of the first non-ASCII byte (`>= 0x80`), or `bytes.count` if all 7-bit ASCII
+    /// (`@target(scalar)` reference).
+    pub @target(scalar) static fun firstNonAscii(_ bytes: Span<u8>) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires bytes.count <= 1_000_000_000
+        ensures result <= bytes.count
+    } {
+        for i in 0..bytes.count {
+            if bytes[i] >= 0x80 { return i }
+        }
+        bytes.count
+    }
+
+    /// Single-proxy in-place ASCII lowercase (`@target(simd)` 64B/16B `Simd16<u8>`).
     pub @target(simd) static fun toLowerAscii(buf: inout Span<u8>)
     spec { effects no_alloc, no_recursion; requires buf.count <= 1_000_000_000 } {
         let count: usize = buf.count
         var i: usize = 0
+        while i + 64 <= count invariant i <= count limit count - i {
+            ASCII.lowerVec16(Simd16<u8>.load(buf, at: i)).store(&buf, at: i)
+            ASCII.lowerVec16(Simd16<u8>.load(buf, at: i + 16)).store(&buf, at: i + 16)
+            ASCII.lowerVec16(Simd16<u8>.load(buf, at: i + 32)).store(&buf, at: i + 32)
+            ASCII.lowerVec16(Simd16<u8>.load(buf, at: i + 48)).store(&buf, at: i + 48)
+            i += 64
+        }
         while i + 16 <= count invariant i <= count limit count - i {
             ASCII.lowerVec16(Simd16<u8>.load(buf, at: i)).store(&buf, at: i)
             i += 16
@@ -146,11 +205,18 @@ pub struct ASCII: Sendable {
         for i in 0..buf.count { buf[i] = ASCII.lower(buf[i]) }
     }
 
-    /// Single-proxy in-place ASCII uppercase (`@target(simd)` 16-byte `Simd16<u8>`).
+    /// Single-proxy in-place ASCII uppercase (`@target(simd)` 64B/16B `Simd16<u8>`).
     pub @target(simd) static fun toUpperAscii(buf: inout Span<u8>)
     spec { effects no_alloc, no_recursion; requires buf.count <= 1_000_000_000 } {
         let count: usize = buf.count
         var i: usize = 0
+        while i + 64 <= count invariant i <= count limit count - i {
+            ASCII.upperVec16(Simd16<u8>.load(buf, at: i)).store(&buf, at: i)
+            ASCII.upperVec16(Simd16<u8>.load(buf, at: i + 16)).store(&buf, at: i + 16)
+            ASCII.upperVec16(Simd16<u8>.load(buf, at: i + 32)).store(&buf, at: i + 32)
+            ASCII.upperVec16(Simd16<u8>.load(buf, at: i + 48)).store(&buf, at: i + 48)
+            i += 64
+        }
         while i + 16 <= count invariant i <= count limit count - i {
             ASCII.upperVec16(Simd16<u8>.load(buf, at: i)).store(&buf, at: i)
             i += 16
@@ -167,12 +233,20 @@ pub struct ASCII: Sendable {
         for i in 0..buf.count { buf[i] = ASCII.upper(buf[i]) }
     }
 
-    /// Single-proxy ASCII case-insensitive equality (`@target(simd)` 16-byte `Simd16<u8>`).
+    /// Single-proxy ASCII case-insensitive equality (`@target(simd)` 64B/16B `Simd16<u8>`).
     pub @target(simd) static fun eqIgnoreCaseAscii(_ a: Span<u8>, _ b: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion; requires a.count <= 1_000_000_000 && b.count <= 1_000_000_000 } {
         if a.count != b.count { return false }
         let count: usize = a.count
         var i: usize = 0
+        while i + 64 <= count invariant i <= count limit count - i {
+            let d0 = ASCII.lowerVec16(Simd16<u8>.load(a, at: i)) ^ ASCII.lowerVec16(Simd16<u8>.load(b, at: i))
+            let d1 = ASCII.lowerVec16(Simd16<u8>.load(a, at: i + 16)) ^ ASCII.lowerVec16(Simd16<u8>.load(b, at: i + 16))
+            let d2 = ASCII.lowerVec16(Simd16<u8>.load(a, at: i + 32)) ^ ASCII.lowerVec16(Simd16<u8>.load(b, at: i + 32))
+            let d3 = ASCII.lowerVec16(Simd16<u8>.load(a, at: i + 48)) ^ ASCII.lowerVec16(Simd16<u8>.load(b, at: i + 48))
+            if (d0 | d1 | d2 | d3).anyNonzero() { return false }
+            i += 64
+        }
         while i + 16 <= count invariant i <= count limit count - i {
             let la = ASCII.lowerVec16(Simd16<u8>.load(a, at: i))
             let lb = ASCII.lowerVec16(Simd16<u8>.load(b, at: i))

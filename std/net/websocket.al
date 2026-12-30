@@ -256,8 +256,8 @@ pub struct WebSocket: Sendable {
         WebSocketFrame(ok: true, fin: fin, opcode: opcode, masked: masked, maskOffset: maskOff, payloadOffset: payOff, payloadLength: payLen, frameBytes: payOff +% payLen)
     }
 
-    /// Applies RFC 6455 §5.3 4-byte XOR masking/unmasking from `src[srcOff..srcOff+len)` into `dst[0..len)`.
-    pub static fun applyMask(_ src: Span<u8>, at srcOff: usize, length: usize, _ maskKey: Span<u8>, at maskOff: usize, dst: inout Span<u8>)
+    /// Scalar reference for RFC 6455 §5.3 4-byte XOR masking/unmasking (`src[srcOff..srcOff+len)` -> `dst[0..len)`).
+    pub static fun applyMaskScalar(_ src: Span<u8>, at srcOff: usize, length: usize, _ maskKey: Span<u8>, at maskOff: usize, dst: inout Span<u8>)
     spec {
         effects no_alloc, no_recursion
         requires srcOff <= 1_000_000 && length <= 1_000_000 && srcOff + length <= src.count && length <= dst.count
@@ -266,6 +266,51 @@ pub struct WebSocket: Sendable {
         for i in 0..length {
             dst[i] = src[srcOff +% i] ^ maskKey[maskOff +% (i & 3)]
         }
+    }
+
+    /// Single-proxy `@target(simd)` 64B/16B `Simd16<u8>` XOR masking/unmasking (`src[srcOff..srcOff+len)` -> `dst[0..len)`).
+    /// Loads all 4 vectors before storing so overlapping/in-place spans remain bit-exact.
+    pub @target(simd) static fun applyMask(_ src: Span<u8>, at srcOff: usize, length: usize, _ maskKey: Span<u8>, at maskOff: usize, dst: inout Span<u8>)
+    spec {
+        effects no_alloc, no_recursion
+        requires srcOff <= 1_000_000 && length <= 1_000_000 && srcOff + length <= src.count && length <= dst.count
+        requires maskOff <= 1_000_000 && maskOff + 4 <= maskKey.count
+    } {
+        let m0: u8 = maskKey[maskOff]
+        let m1: u8 = maskKey[maskOff +% 1]
+        let m2: u8 = maskKey[maskOff +% 2]
+        let m3: u8 = maskKey[maskOff +% 3]
+        let vMask = Simd16<u8>.make(m0, m1, m2, m3, m0, m1, m2, m3, m0, m1, m2, m3, m0, m1, m2, m3)
+        var i: usize = 0
+        while i + 64 <= length invariant i <= length limit length - i {
+            let c0 = Simd16<u8>.load(src, at: srcOff + i)
+            let c1 = Simd16<u8>.load(src, at: srcOff + i + 16)
+            let c2 = Simd16<u8>.load(src, at: srcOff + i + 32)
+            let c3 = Simd16<u8>.load(src, at: srcOff + i + 48)
+            (c0 ^ vMask).store(&dst, at: i)
+            (c1 ^ vMask).store(&dst, at: i + 16)
+            (c2 ^ vMask).store(&dst, at: i + 32)
+            (c3 ^ vMask).store(&dst, at: i + 48)
+            i += 64
+        }
+        while i + 16 <= length invariant i <= length limit length - i {
+            (Simd16<u8>.load(src, at: srcOff + i) ^ vMask).store(&dst, at: i)
+            i += 16
+        }
+        while i < length invariant i <= length limit 16 {
+            dst[i] = src[srcOff + i] ^ maskKey[maskOff + (i & 3)]
+            i += 1
+        }
+    }
+
+    /// Single-proxy `@target(scalar)` fallback for `applyMask`.
+    pub @target(scalar) static fun applyMask(_ src: Span<u8>, at srcOff: usize, length: usize, _ maskKey: Span<u8>, at maskOff: usize, dst: inout Span<u8>)
+    spec {
+        effects no_alloc, no_recursion
+        requires srcOff <= 1_000_000 && length <= 1_000_000 && srcOff + length <= src.count && length <= dst.count
+        requires maskOff <= 1_000_000 && maskOff + 4 <= maskKey.count
+    } {
+        WebSocket.applyMaskScalar(src, at: srcOff, length: length, maskKey, at: maskOff, &dst)
     }
 
     /// Encodes one server-to-client (unmasked) or client-to-server (masked) RFC 6455 frame into `out[0..)`.
@@ -296,9 +341,8 @@ pub struct WebSocket: Sendable {
                 out[p +% i] = maskKey4[i]
             }
             p +%= 4
-            for i in 0..payLen {
-                out[p +% i] = payload[i] ^ maskKey4[i & 3]
-            }
+            var payloadDst: Span<u8> = out[p..(p +% payLen)]
+            WebSocket.applyMask(payload, at: 0, length: payLen, maskKey4, at: 0, &payloadDst)
         } else {
             for i in 0..payLen {
                 out[p +% i] = payload[i]

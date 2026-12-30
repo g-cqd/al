@@ -14,6 +14,7 @@ use al.std.encoding.json.builder
 use al.std.text.string
 use al.std.text.substring
 use al.std.text.text_stream
+use al.std.text.utf8
 
 /// Compact diagnostic summary of a `TOML.scanSummary` pass (`Equatable`, `TextOutputStreamable`, `Sendable`, `0`-alloc).
 pub struct TOMLParseSummary: Equatable, TextOutputStreamable, Sendable {
@@ -27,13 +28,12 @@ pub struct TOMLParseSummary: Equatable, TextOutputStreamable, Sendable {
     pub let bytesScanned: usize
     /// `TextOutputStreamable`: formats `"TOML(valid=<bool>, tables=<t>, entries=<e>, bytes=<b>)"` (`0` allocs).
     pub fun write(to out: inout some TextOutputStream) -> bool spec { effects no_alloc, no_recursion } {
-        var tb = Span<u8>(stack: 24)
-        var eb = Span<u8>(stack: 24)
-        var bb = Span<u8>(stack: 24)
-        let tn: usize = TextFormatBuf.formatU64(self.tables as u64, into: &tb)
-        let en: usize = TextFormatBuf.formatU64(self.entries as u64, into: &eb)
-        let bn: usize = TextFormatBuf.formatU64(self.bytesScanned as u64, into: &bb)
-        out.write(text: b"TOML(valid=") && out.write(text: self.valid ? b"true" : b"false") && out.write(text: b", tables=") && out.write(text: tb[0..tn]) && out.write(text: b", entries=") && out.write(text: eb[0..en]) && out.write(text: b", bytes=") && out.write(text: bb[0..bn]) && out.write(text: b")")
+        TextStreamFmt.writeText(to: &out, b"TOML(valid=")
+            && TextStreamFmt.writeText(to: &out, self.valid ? b"true" : b"false")
+            && TextStreamFmt.writeText(to: &out, b", tables=") && TextStreamFmt.writeU64(to: &out, self.tables as u64)
+            && TextStreamFmt.writeText(to: &out, b", entries=") && TextStreamFmt.writeU64(to: &out, self.entries as u64)
+            && TextStreamFmt.writeText(to: &out, b", bytes=") && TextStreamFmt.writeU64(to: &out, self.bytesScanned as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
     }
     /// Formats this summary into an owned `String`.
     pub fun toString() -> String { var s = String(capacity: 64)
@@ -100,19 +100,26 @@ pub struct TOML: Sendable {
         e
     }
 
-    /// SIMD 16-byte scan for `\n` (fast comment & end-of-line skipping).
+    @inline(always)
+    private static fun clampLimit(_ target: usize, limit: usize) -> usize spec { effects no_alloc, no_recursion } { target <= limit ? target : limit }
+
+    /// SIMD 64B `anyNonzero + movemask64` + 16B scan for `\n` (fast comment & end-of-line skipping).
     @inline(always)
     private static fun lineEnd(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
     spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
         var p: usize = start
         let vLf = Simd16<u8>.splat('\n')
+        while p + 64 <= limit invariant p >= start && p <= limit limit limit - p + 1 {
+            let m0 = Simd16<u8>.load(buf, at: p).eqMask(vLf)
+            let m1 = Simd16<u8>.load(buf, at: p + 16).eqMask(vLf)
+            let m2 = Simd16<u8>.load(buf, at: p + 32).eqMask(vLf)
+            let m3 = Simd16<u8>.load(buf, at: p + 48).eqMask(vLf)
+            if (m0 | m1 | m2 | m3).anyNonzero() { return TOML.clampLimit(p + (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize), limit: limit) }
+            p += 64
+        }
         while p + 16 <= limit invariant p >= start && p <= limit limit limit - p + 1 {
-            let chunk = Simd16<u8>.load(buf, at: p)
-            let mask: u32 = chunk.eqMask(vLf).movemask()
-            if mask != 0 {
-                let target: usize = p + (Bits.trailingZeros32(mask) as usize)
-                return target <= limit ? target : limit
-            }
+            let mask: u32 = Simd16<u8>.load(buf, at: p).eqMask(vLf).movemask()
+            if mask != 0 { return TOML.clampLimit(p + (Bits.trailingZeros32(mask) as usize), limit: limit) }
             p += 16
         }
         while p < limit && buf[p] != '\n' invariant p >= start && p <= limit limit limit - p + 1 { p += 1 }
@@ -129,9 +136,8 @@ pub struct TOML: Sendable {
                 if c == '#' { return TOML.trimRightWS(buf, start: start, end: p) }
                 if c == '"' || c == '\'' { inQuote = c }
                 p += 1
-            } else if inQuote == '"' && c == '\\' && p + 1 < limit {
-                p += 2
-            } else {
+            } else if inQuote == '"' && c == '\\' && p + 1 < limit { p += 2 }
+            else {
                 if c == inQuote { inQuote = 0 }
                 p += 1
             }
@@ -178,24 +184,30 @@ pub struct TOML: Sendable {
         TOMLEntry(kind: TOMLLineKind.keyValue, keyStart: start, keyEnd: ke, valueStart: vs, valueEnd: endTrim, nextOffset: nextP)
     }
 
-    /// SIMD 16-byte scan inside a quoted TOML string (skips plain bytes until quote, `\`, or `< 0x20`).
+    @inline(always)
+    private static fun quotedMask16(_ c: Simd16<u8>, _ vQ: Simd16<u8>, _ vBs: Simd16<u8>, _ vCtrl: Simd16<u8>, _ vZero: Simd16<u8>) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } { c.eqMask(vQ) | c.eqMask(vBs) | (c & vCtrl).eqMask(vZero) }
+
+    /// SIMD 64B `anyNonzero + movemask64` + 16B scan inside a quoted TOML string (stops at quote, `\`, or `< 0x20`).
     @inline(always)
     private static fun skipPlainQuotedSimd(_ buf: Span<u8>, from start: usize, limit: usize, quote: u8) -> usize
     spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
         var p: usize = start
         let vQ = Simd16<u8>.splat(quote)
-        let escB: u8 = quote == '"' ? '\\' : quote
-        let vBs = Simd16<u8>.splat(escB)
+        let vBs = Simd16<u8>.splat(quote == '"' ? '\\' : quote)
         let vCtrl = Simd16<u8>.splat(0xE0)
         let vZero = Simd16<u8>.zero()
+        while p + 64 <= limit invariant p >= start && p <= limit limit limit - p + 1 {
+            let m0 = TOML.quotedMask16(Simd16<u8>.load(buf, at: p), vQ, vBs, vCtrl, vZero)
+            let m1 = TOML.quotedMask16(Simd16<u8>.load(buf, at: p + 16), vQ, vBs, vCtrl, vZero)
+            let m2 = TOML.quotedMask16(Simd16<u8>.load(buf, at: p + 32), vQ, vBs, vCtrl, vZero)
+            let m3 = TOML.quotedMask16(Simd16<u8>.load(buf, at: p + 48), vQ, vBs, vCtrl, vZero)
+            if (m0 | m1 | m2 | m3).anyNonzero() { return TOML.clampLimit(p + (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize), limit: limit) }
+            p += 64
+        }
         while p + 16 <= limit invariant p >= start && p <= limit limit limit - p + 1 {
-            let chunk = Simd16<u8>.load(buf, at: p)
-            let special: Simd16<u8> = chunk.eqMask(vQ) | chunk.eqMask(vBs) | (chunk & vCtrl).eqMask(vZero)
-            let mask: u32 = special.movemask()
-            if mask != 0 {
-                let target: usize = p + (Bits.trailingZeros32(mask) as usize)
-                return target <= limit ? target : limit
-            }
+            let mask: u32 = TOML.quotedMask16(Simd16<u8>.load(buf, at: p), vQ, vBs, vCtrl, vZero).movemask()
+            if mask != 0 { return TOML.clampLimit(p + (Bits.trailingZeros32(mask) as usize), limit: limit) }
             p += 16
         }
         p
@@ -378,27 +390,9 @@ pub struct TOML: Sendable {
         (cp > 0x10_FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) ? 0xFFFF_FFFF : cp
     }
 
-    private static fun appendUtf8Scalar(_ cp: u32, out: inout String) {
-        if cp < 0x80 { out.append(cp as u8) }
-        else if cp < 0x800 {
-            out.append((0xC0 | (cp >> 6)) as u8)
-            out.append((0x80 | (cp & 0x3F)) as u8)
-        } else if cp < 0x10000 {
-            out.append((0xE0 | (cp >> 12)) as u8)
-            out.append((0x80 | ((cp >> 6) & 0x3F)) as u8)
-            out.append((0x80 | (cp & 0x3F)) as u8)
-        } else {
-            out.append((0xF0 | (cp >> 18)) as u8)
-            out.append((0x80 | ((cp >> 12) & 0x3F)) as u8)
-            out.append((0x80 | ((cp >> 6) & 0x3F)) as u8)
-            out.append((0x80 | (cp & 0x3F)) as u8)
-        }
-    }
-
     private static fun simpleEscapeByte(_ esc: u8) -> u8 spec { effects no_alloc, no_recursion } {
         esc == 'b' ? 8 : (esc == 't' ? '\t' : (esc == 'n' ? '\n' : (esc == 'f' ? 12 : (esc == 'r' ? '\r' : ((esc == '"' || esc == '\\') ? esc : 0)))))
     }
-
     private static fun decodeEscape(_ doc: Span<u8>, at pos: usize, end: usize, out: inout String) -> usize {
         if pos + 1 >= end { return 0 }
         let esc: u8 = doc[pos + 1]
@@ -411,10 +405,9 @@ pub struct TOML: Sendable {
         let nHex: usize = esc == 'u' ? 4 : 8
         let cp: u32 = TOML.parseHexCodepoint(doc, from: pos + 2, digits: nHex, end: end)
         if cp == 0xFFFF_FFFF { return 0 }
-        TOML.appendUtf8Scalar(cp, &out)
+        _ = UTF8.writeCodePoint(to: &out, cp)
         2 + nHex
     }
-
     /// Scans an entire TOML document zero-alloc with configurable DoS-safe `maxEntries` (default `100_000`, cap `1_000_000`).
     pub static fun scanSummary(_ doc: Span<u8>, maxEntries: usize = 100_000) -> TOMLParseSummary
     spec { effects no_alloc, no_recursion; requires doc.count <= 1_000_000_000 && maxEntries <= 1_000_000 } {
@@ -434,7 +427,6 @@ pub struct TOML: Sendable {
         }
         TOMLParseSummary(valid: pos >= doc.count, tables: tables, entries: entries, bytesScanned: pos)
     }
-
     /// Unquotes a TOML basic (`"..."`) or literal (`'...'`) string into an owned 24B SSO `String`,
     /// decoding all TOML v1.0 escapes (`\b \t \n \f \r \" \\ \uXXXX \UXXXXXXXX`). Returns `nil` if malformed.
     pub static fun unquoteString(_ doc: Span<u8>, start: usize, end: usize) -> String? {
@@ -450,15 +442,21 @@ pub struct TOML: Sendable {
         var p: usize = start + 1
         while p < innerEnd limit innerEnd - start + 1 {
             let c: u8 = doc[p]
-            if c == '"' || TOML.isCtrlByte(c) || c == '\r' || c == '\n' { out.release()
-                return nil }
+            if c == '"' || TOML.isCtrlByte(c) || c == '\r' || c == '\n' {
+                out.release()
+                return nil
+            }
             if c == '\\' {
                 let adv: usize = TOML.decodeEscape(doc, at: p, end: innerEnd, &out)
-                if adv == 0 { out.release()
-                    return nil }
+                if adv == 0 {
+                    out.release()
+                    return nil
+                }
                 p += adv
-            } else { out.append(c)
-                p += 1 }
+            } else {
+                out.append(c)
+                p += 1
+            }
         }
         out
     }

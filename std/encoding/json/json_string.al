@@ -15,34 +15,23 @@ use al.std.text.ascii
 /// Every span access is bounds-guarded so the module verifies stand-alone under `proven mod`.
 pub struct JSONString: Sendable {
     private static fun isHex4(_ buf: Span<u8>, at position: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires position <= 1_000_000_000 && position + 4 <= buf.count
-    } {
-        ASCII.isHexDigit(buf[position])
-            && ASCII.isHexDigit(buf[position + 1])
-            && ASCII.isHexDigit(buf[position + 2])
-            && ASCII.isHexDigit(buf[position + 3])
+    spec { effects no_alloc, no_recursion; requires position <= 1_000_000_000 && position + 4 <= buf.count } {
+        ASCII.isHexDigit(buf[position]) && ASCII.isHexDigit(buf[position + 1])
+            && ASCII.isHexDigit(buf[position + 2]) && ASCII.isHexDigit(buf[position + 3])
     }
 
     /// Reads 4 hex digits at `buf[at..at+4)` (caller guarantees `at + 4 <= buf.count`).
     private static fun hex4(_ buf: Span<u8>, at position: usize) -> u32
-    spec {
-        effects no_alloc, no_recursion
-        requires position <= 1_000_000_000 && position + 4 <= buf.count
-        ensures result <= 65_535
-    } {
+    spec { effects no_alloc, no_recursion; requires position <= 1_000_000_000 && position + 4 <= buf.count; ensures result <= 65_535 } {
         (ASCII.hexValue(buf[position]) << 12) | (ASCII.hexValue(buf[position + 1]) << 8) | (ASCII.hexValue(buf[position + 2]) << 4) | ASCII.hexValue(buf[position + 3])
     }
 
-    private static fun isValidSimpleEscape(_ byte: u8) -> bool
-    spec { effects no_alloc, no_recursion } {
+    private static fun isValidSimpleEscape(_ byte: u8) -> bool spec { effects no_alloc, no_recursion } {
         byte == '"' || byte == '\\' || byte == '/' || byte == 'b' || byte == 'f' || byte == 'n' || byte == 'r' || byte == 't'
     }
 
     /// Maps a single-character RFC 8259 escape code (`b`, `f`, `n`, `r`, `t`, or literal) to its byte value.
-    private static fun decodeSimpleEscape(_ byte: u8) -> u8
-    spec { effects no_alloc, no_recursion } {
+    private static fun decodeSimpleEscape(_ byte: u8) -> u8 spec { effects no_alloc, no_recursion } {
         switch byte {
             case 'b' { 8 }
             case 'f' { 12 }
@@ -53,14 +42,8 @@ pub struct JSONString: Sendable {
         }
     }
 
-    private static fun utf8Width(_ cp: u32) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        ensures result >= 1 && result <= 4
-    } {
-        if cp < 0x80 { return 1 }
-        if cp < 0x800 { return 2 }
-        cp < 0x10000 ? 3 : 4
+    private static fun utf8Width(_ cp: u32) -> usize spec { effects no_alloc, no_recursion; ensures result >= 1 && result <= 4 } {
+        cp < 0x80 ? 1 : (cp < 0x800 ? 2 : (cp < 0x10000 ? 3 : 4))
     }
 
     /// Appends the UTF-8 encoding of `codePoint` (`<= 0x10FFFF`) at `out[at..)`; returns the new cursor.
@@ -173,7 +156,25 @@ pub struct JSONString: Sendable {
         o + 1
     }
 
-    /// Single-proxy `@target(simd)` 16B `Simd16<u8>` bulk copier for plain unescaped JSON runs (stops at `\`).
+    @inline(always)
+    private static fun copyTail(_ src: Span<u8>, from s0: usize, out: inout Span<u8>, at d0: usize, take: usize, rem: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires s0 + rem <= src.count && d0 + rem <= out.count && src.count <= 1_000_000_000 && out.count <= 1_000_000_000
+        ensures result <= rem
+    } {
+        let n: usize = take <= rem ? take : rem
+        for j in 0..n { out[d0 + j] = src[s0 + j] }
+        n
+    }
+
+    @inline(always)
+    private static fun escapeMask16(
+        _ c: Simd16<u8>, _ vQ: Simd16<u8>, _ vS: Simd16<u8>, _ vC: Simd16<u8>, _ vZ: Simd16<u8>
+    ) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } { c.eqMask(vQ) | c.eqMask(vS) | (c & vC).eqMask(vZ) }
+
+    /// Single-proxy `@target(simd)` 64B `anyNonzero + movemask64` + 16B `Simd16<u8>` copier for plain unescaped JSON runs (stops at `\`).
     private @target(simd) static fun copyPlainUnescape(
         _ buf: Span<u8>, from p0: usize, end: usize, out: inout Span<u8>, at o0: usize
     ) -> usize
@@ -185,14 +186,31 @@ pub struct JSONString: Sendable {
         var copied: usize = 0
         let vSlash = Simd16<u8>.splat('\\')
         let maxCopy: usize = (end - p0) < (out.count - o0) ? (end - p0) : (out.count - o0)
+        while copied + 64 <= maxCopy invariant copied <= maxCopy limit maxCopy - copied {
+            let c0 = Simd16<u8>.load(buf, at: p0 + copied)
+            let c1 = Simd16<u8>.load(buf, at: p0 + copied + 16)
+            let c2 = Simd16<u8>.load(buf, at: p0 + copied + 32)
+            let c3 = Simd16<u8>.load(buf, at: p0 + copied + 48)
+            let m0 = c0.eqMask(vSlash)
+            let m1 = c1.eqMask(vSlash)
+            let m2 = c2.eqMask(vSlash)
+            let m3 = c3.eqMask(vSlash)
+            if (m0 | m1 | m2 | m3).anyNonzero() {
+                let take = Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize
+                return copied + JSONString.copyTail(buf, from: p0 + copied, &out, at: o0 + copied, take: take, rem: maxCopy - copied)
+            }
+            c0.store(&out, at: o0 + copied)
+            c1.store(&out, at: o0 + copied + 16)
+            c2.store(&out, at: o0 + copied + 32)
+            c3.store(&out, at: o0 + copied + 48)
+            copied += 64
+        }
         while copied + 16 <= maxCopy invariant copied <= maxCopy limit maxCopy - copied {
             let chunk = Simd16<u8>.load(buf, at: p0 + copied)
             let m: u32 = chunk.eqMask(vSlash).movemask()
             if m != 0 {
                 let take = Bits.trailingZeros32(m) as usize
-                let bounded: usize = take <= (maxCopy - copied) ? take : (maxCopy - copied)
-                for j in 0..bounded { out[o0 + copied + j] = buf[p0 + copied + j] }
-                return copied + bounded
+                return copied + JSONString.copyTail(buf, from: p0 + copied, &out, at: o0 + copied, take: take, rem: maxCopy - copied)
             }
             chunk.store(&out, at: o0 + copied)
             copied += 16
@@ -314,7 +332,7 @@ pub struct JSONString: Sendable {
         position + 6
     }
 
-    /// Single-proxy `@target(simd)` 16B `Simd16<u8>` bulk copier for plain JSON-safe bytes (no `"`, `\`, or `< 0x20`).
+    /// Single-proxy `@target(simd)` 64B `anyNonzero + movemask64` + 16B `Simd16<u8>` copier for plain JSON-safe bytes.
     private @target(simd) static fun copyPlainEscape(
         _ src: Span<u8>, from i0: usize, length n: usize, out: inout Span<u8>, at p0: usize
     ) -> usize
@@ -324,19 +342,36 @@ pub struct JSONString: Sendable {
         ensures result <= n - i0 && p0 + result <= out.count
     } {
         var copied: usize = 0
-        let vQuote = Simd16<u8>.splat('"')
-        let vSlash = Simd16<u8>.splat('\\')
-        let vCtrlMask = Simd16<u8>.splat(0xE0)
-        let vZero = Simd16<u8>.zero()
+        let vQ = Simd16<u8>.splat('"')
+        let vS = Simd16<u8>.splat('\\')
+        let vC = Simd16<u8>.splat(0xE0)
+        let vZ = Simd16<u8>.zero()
         let maxCopy: usize = (n - i0) < (out.count - p0) ? (n - i0) : (out.count - p0)
+        while copied + 64 <= maxCopy invariant copied <= maxCopy limit maxCopy - copied {
+            let c0 = Simd16<u8>.load(src, at: i0 + copied)
+            let c1 = Simd16<u8>.load(src, at: i0 + copied + 16)
+            let c2 = Simd16<u8>.load(src, at: i0 + copied + 32)
+            let c3 = Simd16<u8>.load(src, at: i0 + copied + 48)
+            let m0 = JSONString.escapeMask16(c0, vQ, vS, vC, vZ)
+            let m1 = JSONString.escapeMask16(c1, vQ, vS, vC, vZ)
+            let m2 = JSONString.escapeMask16(c2, vQ, vS, vC, vZ)
+            let m3 = JSONString.escapeMask16(c3, vQ, vS, vC, vZ)
+            if (m0 | m1 | m2 | m3).anyNonzero() {
+                let take = Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize
+                return copied + JSONString.copyTail(src, from: i0 + copied, &out, at: p0 + copied, take: take, rem: maxCopy - copied)
+            }
+            c0.store(&out, at: p0 + copied)
+            c1.store(&out, at: p0 + copied + 16)
+            c2.store(&out, at: p0 + copied + 32)
+            c3.store(&out, at: p0 + copied + 48)
+            copied += 64
+        }
         while copied + 16 <= maxCopy invariant copied <= maxCopy limit maxCopy - copied {
             let chunk = Simd16<u8>.load(src, at: i0 + copied)
-            let m: u32 = (chunk.eqMask(vQuote) | chunk.eqMask(vSlash) | (chunk & vCtrlMask).eqMask(vZero)).movemask()
+            let m: u32 = JSONString.escapeMask16(chunk, vQ, vS, vC, vZ).movemask()
             if m != 0 {
                 let take = Bits.trailingZeros32(m) as usize
-                let bounded: usize = take <= (maxCopy - copied) ? take : (maxCopy - copied)
-                for j in 0..bounded { out[p0 + copied + j] = src[i0 + copied + j] }
-                return copied + bounded
+                return copied + JSONString.copyTail(src, from: i0 + copied, &out, at: p0 + copied, take: take, rem: maxCopy - copied)
             }
             chunk.store(&out, at: p0 + copied)
             copied += 16

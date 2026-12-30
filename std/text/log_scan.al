@@ -61,25 +61,29 @@ pub struct LogScan: Sendable {
         count
     }
 
-    /// Hardware-accelerated 16-bytes/iter `Simd16<u8>` byte counter (`eqMask` + `movemask` + `popcount32`),
-    /// certified bit-exact against `countByteScalar` on all lengths and alignments (ARM64 NEON & x86-64 SSE2).
-    pub static fun countByteSimd(_ src: Span<u8>, length: usize, _ needle: u8) -> usize
+    /// Safe 64-bytes/iter `Simd16<u8>` byte counter (`eqMask` + `movemask64` + `popcount64`) with 16B & scalar tails,
+    /// certified bit-exact against `countByteScalar` on all lengths and alignments (ARM64 NEON, x86-64 SSE2, WASM128).
+    pub @target(simd) static fun countByteSimd(_ src: Span<u8>, length: usize, _ needle: u8) -> usize
     spec {
-        effects unsafe, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires length <= src.count && length <= 1_000_000_000
     } {
         var p: usize = 0
         var count: usize = 0
         let vNeedle = Simd16<u8>.splat(needle)
-        let base = src.ptr as u64
-        if base != 0 {
-            let chunks: usize = length / 16
-            for _ in 0..chunks invariant p <= length {
-                let vec: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(base, at: p as u64)
-                let mask: u32 = vec.eqMask(vNeedle).movemask()
-                count +%= Bits.popcount32(mask) as usize
-                p +%= 16
-            }
+        while p + 64 <= length invariant p <= length limit length - p {
+            let m: u64 = Simd16<u8>.load(src, at: p).eqMask(vNeedle).movemask64(
+                Simd16<u8>.load(src, at: p + 16).eqMask(vNeedle),
+                Simd16<u8>.load(src, at: p + 32).eqMask(vNeedle),
+                Simd16<u8>.load(src, at: p + 48).eqMask(vNeedle)
+            )
+            count +%= Bits.popcount64(m) as usize
+            p += 64
+        }
+        while p + 16 <= length invariant p <= length limit length - p {
+            let mask: u32 = Simd16<u8>.load(src, at: p).eqMask(vNeedle).movemask()
+            count +%= Bits.popcount32(mask) as usize
+            p += 16
         }
         for i in p..length {
             if src[i] == needle {
@@ -87,6 +91,65 @@ pub struct LogScan: Sendable {
             }
         }
         count
+    }
+
+    /// Scalar single-proxy fallback for `countByteSimd`.
+    pub @target(scalar) static fun countByteSimd(_ src: Span<u8>, length: usize, _ needle: u8) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires length <= src.count && length <= 1_000_000_000
+    } {
+        LogScan.countByteScalar(src, length: length, needle)
+    }
+
+    /// Safe single-proxy `@target(simd)` 64B `anyNonzero + movemask64 + trailingZeros64` + 16B scan for `'\n'`.
+    pub @target(simd) static fun findLineFeed64(_ src: Span<u8>, from start: usize, end: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= end && end <= src.count
+        ensures result >= start && result <= end
+    } {
+        var p: usize = start
+        let vLf = Simd16<u8>.splat('\n')
+        while end -% p >= 64 invariant p >= start && p <= end limit end -% p {
+            let m0 = Simd16<u8>.load(src, at: p).eqMask(vLf)
+            let m1 = Simd16<u8>.load(src, at: p +% 16).eqMask(vLf)
+            let m2 = Simd16<u8>.load(src, at: p +% 32).eqMask(vLf)
+            let m3 = Simd16<u8>.load(src, at: p +% 48).eqMask(vLf)
+            if (m0 | m1 | m2 | m3).anyNonzero() {
+                let hit: usize = p +% (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize)
+                return hit <= end ? hit : end
+            }
+            p +%= 64
+        }
+        while end -% p >= 16 invariant p >= start && p <= end limit end -% p {
+            let m: u32 = Simd16<u8>.load(src, at: p).eqMask(vLf).movemask()
+            if m != 0 {
+                let hit: usize = p +% (Bits.trailingZeros32(m) as usize)
+                return hit <= end ? hit : end
+            }
+            p +%= 16
+        }
+        while p < end invariant p >= start && p <= end limit 16 {
+            if src[p] == '\n' { return p }
+            p +%= 1
+        }
+        end
+    }
+
+    /// Scalar single-proxy fallback for `findLineFeed64`.
+    pub @target(scalar) static fun findLineFeed64(_ src: Span<u8>, from start: usize, end: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= end && end <= src.count
+        ensures result >= start && result <= end
+    } {
+        var p: usize = start
+        while p < end invariant p >= start && p <= end limit end -% p {
+            if src[p] == '\n' { return p }
+            p +%= 1
+        }
+        end
     }
 
     /// Returns `true` when `src[pos..end)` starts with ASCII literal `lit`.
@@ -138,10 +201,7 @@ pub struct LogScan: Sendable {
             if pos >= length {
                 break
             }
-            var end: usize = pos
-            while end < length && src[end] != '\n' invariant end >= pos && end <= length limit (length -% end) +% 1 {
-                end +%= 1
-            }
+            let end: usize = LogScan.findLineFeed64(src, from: pos, end: length)
             lines +%= 1
             let flags: u8 = LogScan.classifyLine(src, from: pos, end: end)
             errs +%= (flags & 1) != 0 ? 1 : 0
@@ -162,8 +222,7 @@ pub struct LogScan: Sendable {
     spec { effects no_alloc, no_recursion } {
         if pos >= src.count { return nil }
         let start: usize = pos
-        var end: usize = start
-        while end < src.count && src[end] != '\n' limit src.count -% start +% 1 { end +%= 1 }
+        let end: usize = LogScan.findLineFeed64(src, from: start, end: src.count)
         pos = end < src.count ? (end +% 1) : src.count
         let trimEnd: usize = (end > start && src[end -% 1] == '\r') ? (end -% 1) : end
         Substring.fromRange(src, from: start, to: trimEnd)
@@ -176,7 +235,7 @@ suite "al.std.text.log_scan — Dual-Verified SIMD16 & Scalar Log Triage Scanner
         // Differential equivalence across every prefix length 0..=log.count (covers 0..4 SIMD chunks + tails)
         for n in 0..(log.count +% 1) {
             let sc: usize = LogScan.countByteScalar(log, length: n, '\n')
-            let sv: usize = unsafe { LogScan.countByteSimd(log, length: n, '\n') }
+            let sv: usize = LogScan.countByteSimd(log, length: n, '\n')
             expect(sc == sv)
         }
         let tc: LogTriageCounts = LogScan.triageLines(log, length: log.count)

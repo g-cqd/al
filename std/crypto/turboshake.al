@@ -1,4 +1,5 @@
-/// RFC 9861 `TurboSHAKE256`, `KT256` (KangarooTwelve-256), and `HopMAC256` (`proven`, zero heap, PQ Level 5).
+/// RFC 9861 `TurboSHAKE128`, `TurboSHAKE256`, `KT256` (KangarooTwelve-256), and `HopMAC256`
+/// (`proven`, zero heap, hardware `FEAT_SHA3` `eor3`/`rax1`/`bcax` 12-round `Keccak-p[1600, 12]`, PQ Level 5).
 ///
 /// ```al
 /// var out = Span<u8>(stack: 64)
@@ -10,99 +11,73 @@ proven mod al.std.crypto.turboshake
 
 use al.std.core.endian
 use al.std.crypto.constant_time
-use al.std.crypto.keccak
 use al.std.crypto.protocols
 use al.std.crypto.sha256
 use al.std.crypto.sha512
+use al.std.intrinsics.simd
 
-/// 12-round `Keccak-p[1600, 12]` permutation and rate-136 sponge primitives (RFC 9861 §2.2, Appendix A.1).
+/// 12-round `Keccak-p[1600, 12]` permutation (hardware `FEAT_SHA3` `eor3`/`rax1`/`bcax`) and sponge primitives (RFC 9861 §2.2).
 pub struct KeccakP12: Sendable {
+    @inline(always) private static fun rotl(_ x: u64, _ n: u64) -> u64 spec { effects no_alloc, no_recursion; requires n >= 1 && n < 64 } { (x << n) | (x >> (64 - n)) }
+    @inline(always) private @target(neon) static fun eor3Vec(_ a: Simd2<u64>, _ b: Simd2<u64>, _ c: Simd2<u64>) -> Simd2<u64> spec { effects no_alloc, no_recursion } { a.eor3(b, c) }
+    @inline(always) private @target(scalar) static fun eor3Vec(_ a: Simd2<u64>, _ b: Simd2<u64>, _ c: Simd2<u64>) -> Simd2<u64> spec { effects no_alloc, no_recursion } { a.xor(b).xor(c) }
+
+    @inline(always)
+    private static fun chiStoreRow(out: inout Span<u64>, at base: usize, _ b0: u64, _ b1: u64, _ b2: u64, _ b3: u64, _ b4: u64)
+    spec { effects no_alloc, no_recursion; requires base + 5 <= out.count } {
+        Simd2<u64>.make(b0, b1).bcax(Simd2<u64>.make(b2, b3), Simd2<u64>.make(b1, b2)).store(&out, at: base)
+        Simd2<u64>.make(b2, b3).bcax(Simd2<u64>.make(b4, b0), Simd2<u64>.make(b3, b4)).store(&out, at: base +% 2)
+        out[base +% 4] = b4 ^ ((~b0) & b1)
+    }
+
+    @inline(always)
     private static fun thetaD(_ a: Span<u64>, d: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires a.count >= 25 && d.count >= 5 } {
-        let c0: u64 = a[0] ^ a[5] ^ a[10] ^ a[15] ^ a[20]
-        let c1: u64 = a[1] ^ a[6] ^ a[11] ^ a[16] ^ a[21]
-        let c2: u64 = a[2] ^ a[7] ^ a[12] ^ a[17] ^ a[22]
-        let c3: u64 = a[3] ^ a[8] ^ a[13] ^ a[18] ^ a[23]
+        let c01: Simd2<u64> = KeccakP12.eor3Vec(KeccakP12.eor3Vec(Simd2<u64>.load(a, at: 0), Simd2<u64>.load(a, at: 5), Simd2<u64>.load(a, at: 10)), Simd2<u64>.load(a, at: 15), Simd2<u64>.load(a, at: 20))
+        let c23: Simd2<u64> = KeccakP12.eor3Vec(KeccakP12.eor3Vec(Simd2<u64>.load(a, at: 2), Simd2<u64>.load(a, at: 7), Simd2<u64>.load(a, at: 12)), Simd2<u64>.load(a, at: 17), Simd2<u64>.load(a, at: 22))
+        let c0: u64 = c01.lane(0)
+        let c1: u64 = c01.lane(1)
+        let c2: u64 = c23.lane(0)
+        let c3: u64 = c23.lane(1)
         let c4: u64 = a[4] ^ a[9] ^ a[14] ^ a[19] ^ a[24]
-        d[0] = c4 ^ ((c1 << 1) | (c1 >> 63))
-        d[1] = c0 ^ ((c2 << 1) | (c2 >> 63))
-        d[2] = c1 ^ ((c3 << 1) | (c3 >> 63))
-        d[3] = c2 ^ ((c4 << 1) | (c4 >> 63))
+        Simd2<u64>.make(c4, c0).rax1(Simd2<u64>.make(c1, c2)).store(&d, at: 0)
+        Simd2<u64>.make(c1, c2).rax1(Simd2<u64>.make(c3, c4)).store(&d, at: 2)
         d[4] = c3 ^ ((c0 << 1) | (c0 >> 63))
     }
 
+    @inline(always)
     private static fun roundRows012(_ a: Span<u64>, _ d: Span<u64>, out: inout Span<u64>, rc: u64)
     spec { effects no_alloc, no_recursion; requires a.count >= 25 && d.count >= 5 && out.count >= 25 } {
-        let b0: u64 = a[0] ^ d[0]
-        let b1: u64 = Keccak.rotl(a[6] ^ d[1], 44)
-        let b2: u64 = Keccak.rotl(a[12] ^ d[2], 43)
-        let b3: u64 = Keccak.rotl(a[18] ^ d[3], 21)
-        let b4: u64 = Keccak.rotl(a[24] ^ d[4], 14)
-        out[0] = (b0 ^ ((~b1) & b2)) ^ rc
-        out[1] = b1 ^ ((~b2) & b3)
-        out[2] = b2 ^ ((~b3) & b4)
-        out[3] = b3 ^ ((~b4) & b0)
-        out[4] = b4 ^ ((~b0) & b1)
-
-        let b5: u64 = Keccak.rotl(a[3] ^ d[3], 28)
-        let b6: u64 = Keccak.rotl(a[9] ^ d[4], 20)
-        let b7: u64 = Keccak.rotl(a[10] ^ d[0], 3)
-        let b8: u64 = Keccak.rotl(a[16] ^ d[1], 45)
-        let b9: u64 = Keccak.rotl(a[22] ^ d[2], 61)
-        out[5] = b5 ^ ((~b6) & b7)
-        out[6] = b6 ^ ((~b7) & b8)
-        out[7] = b7 ^ ((~b8) & b9)
-        out[8] = b8 ^ ((~b9) & b5)
-        out[9] = b9 ^ ((~b5) & b6)
-
-        let b10: u64 = Keccak.rotl(a[1] ^ d[1], 1)
-        let b11: u64 = Keccak.rotl(a[7] ^ d[2], 6)
-        let b12: u64 = Keccak.rotl(a[13] ^ d[3], 25)
-        let b13: u64 = Keccak.rotl(a[19] ^ d[4], 8)
-        let b14: u64 = Keccak.rotl(a[20] ^ d[0], 18)
-        out[10] = b10 ^ ((~b11) & b12)
-        out[11] = b11 ^ ((~b12) & b13)
-        out[12] = b12 ^ ((~b13) & b14)
-        out[13] = b13 ^ ((~b14) & b10)
-        out[14] = b14 ^ ((~b10) & b11)
+        KeccakP12.chiStoreRow(&out, at: 0, a[0] ^ d[0], KeccakP12.rotl(a[6] ^ d[1], 44), KeccakP12.rotl(a[12] ^ d[2], 43), KeccakP12.rotl(a[18] ^ d[3], 21), KeccakP12.rotl(a[24] ^ d[4], 14))
+        out[0] = out[0] ^ rc
+        KeccakP12.chiStoreRow(&out, at: 5, KeccakP12.rotl(a[3] ^ d[3], 28), KeccakP12.rotl(a[9] ^ d[4], 20), KeccakP12.rotl(a[10] ^ d[0], 3), KeccakP12.rotl(a[16] ^ d[1], 45), KeccakP12.rotl(a[22] ^ d[2], 61))
+        KeccakP12.chiStoreRow(&out, at: 10, KeccakP12.rotl(a[1] ^ d[1], 1), KeccakP12.rotl(a[7] ^ d[2], 6), KeccakP12.rotl(a[13] ^ d[3], 25), KeccakP12.rotl(a[19] ^ d[4], 8), KeccakP12.rotl(a[20] ^ d[0], 18))
     }
 
+    @inline(always)
     private static fun roundRows34(_ a: Span<u64>, _ d: Span<u64>, out: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires a.count >= 25 && d.count >= 5 && out.count >= 25 } {
-        let b15: u64 = Keccak.rotl(a[4] ^ d[4], 27)
-        let b16: u64 = Keccak.rotl(a[5] ^ d[0], 36)
-        let b17: u64 = Keccak.rotl(a[11] ^ d[1], 10)
-        let b18: u64 = Keccak.rotl(a[17] ^ d[2], 15)
-        let b19: u64 = Keccak.rotl(a[23] ^ d[3], 56)
-        out[15] = b15 ^ ((~b16) & b17)
-        out[16] = b16 ^ ((~b17) & b18)
-        out[17] = b17 ^ ((~b18) & b19)
-        out[18] = b18 ^ ((~b19) & b15)
-        out[19] = b19 ^ ((~b15) & b16)
-
-        let b20: u64 = Keccak.rotl(a[2] ^ d[2], 62)
-        let b21: u64 = Keccak.rotl(a[8] ^ d[3], 55)
-        let b22: u64 = Keccak.rotl(a[14] ^ d[4], 39)
-        let b23: u64 = Keccak.rotl(a[15] ^ d[0], 41)
-        let b24: u64 = Keccak.rotl(a[21] ^ d[1], 2)
-        out[20] = b20 ^ ((~b21) & b22)
-        out[21] = b21 ^ ((~b22) & b23)
-        out[22] = b22 ^ ((~b23) & b24)
-        out[23] = b23 ^ ((~b24) & b20)
-        out[24] = b24 ^ ((~b20) & b21)
+        KeccakP12.chiStoreRow(&out, at: 15, KeccakP12.rotl(a[4] ^ d[4], 27), KeccakP12.rotl(a[5] ^ d[0], 36), KeccakP12.rotl(a[11] ^ d[1], 10), KeccakP12.rotl(a[17] ^ d[2], 15), KeccakP12.rotl(a[23] ^ d[3], 56))
+        KeccakP12.chiStoreRow(&out, at: 20, KeccakP12.rotl(a[2] ^ d[2], 62), KeccakP12.rotl(a[8] ^ d[3], 55), KeccakP12.rotl(a[14] ^ d[4], 39), KeccakP12.rotl(a[15] ^ d[0], 41), KeccakP12.rotl(a[21] ^ d[1], 2))
     }
 
     /// Applies 12-round `Keccak-p[1600, 12]` in place (rounds 12..23 of FIPS 202, RFC 9861 Appendix A.1).
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun permute(a: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires a.count >= 25 } {
         var b = Span<u64>(stack: 25)
         var d = Span<u64>(stack: 5)
+        let rcs12: Span<u64> = [
+            0x000000008000808b, 0x800000000000008b, 0x8000000000008089, 0x8000000000008003,
+            0x8000000000008002, 0x8000000000000080, 0x000000000000800a, 0x800000008000000a,
+            0x8000000080008081, 0x8000000000008080, 0x0000000080000001, 0x8000000080008008
+        ]
         for r in 0..6 {
             KeccakP12.thetaD(a, &d)
-            KeccakP12.roundRows012(a, d, &b, rc: Keccak.roundConstant(12 + r * 2))
+            KeccakP12.roundRows012(a, d, &b, rc: rcs12[r * 2])
             KeccakP12.roundRows34(a, d, &b)
             KeccakP12.thetaD(b, &d)
-            KeccakP12.roundRows012(b, d, &a, rc: Keccak.roundConstant(13 + r * 2))
+            KeccakP12.roundRows012(b, d, &a, rc: rcs12[r * 2 + 1])
             KeccakP12.roundRows34(b, d, &a)
         }
         ConstantTime.wipe(&b)

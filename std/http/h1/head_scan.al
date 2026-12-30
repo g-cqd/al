@@ -12,36 +12,19 @@ use al.std.http.validation
 
 /// Low-level SIMD CRLF scanner and zero-copy header section parser (`proven`).
 pub struct HTTP1Scanner: Sendable {
-    /// 16-byte-at-a-time NEON/AVX2 `Simd16<u8>` scan for `'\n'` (`0x0A`) in `buf[start..lim)`.
+    /// 64B `anyNonzero + movemask64` + 16B `Simd16<u8>` scan for `'\n'` (`0x0A`) in `buf[start..lim)`.
+    @inline(always)
     pub static fun simdFindLineFeed(_ buffer: Span<u8>, from start: usize, limit: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires start <= limit && limit <= buffer.count && limit <= 1_000_000
         ensures result >= start && result <= limit
     } {
-        var i: usize = start
-        let lineFeedVector = Simd16<u8>.splat('\n')
-        while i + 16 <= limit
-        invariant i >= start && i <= limit
-        limit (limit - i) + 1 {
-            let chunk = Simd16<u8>.load(buffer, at: i)
-            let mask: u32 = chunk.eqMask(lineFeedVector).movemask()
-            if mask != 0 {
-                let off = Bits.trailingZeros32(mask) as usize
-                if off < 16 {
-                    return i + off
-                }
-            }
-            i += 16
-        }
-        if i < start || i > limit {
-            return limit
-        }
-        HTTP1Scanner.findByte(buffer, from: i, limit: limit, '\n')
+        HTTP1Scanner.findByte(buffer, from: start, limit: limit, '\n')
     }
 
-    /// Scans for `needle` byte in `buf[start..lim)`; returns `lim` if absent.
-    pub static fun findByte(_ buffer: Span<u8>, from start: usize, limit: usize, _ needle: u8) -> usize
+    /// Scalar reference scanner for `needle` byte in `buf[start..lim)`; returns `lim` if absent.
+    pub static fun findByteScalar(_ buffer: Span<u8>, from start: usize, limit: usize, _ needle: u8) -> usize
     spec {
         effects no_alloc, no_recursion
         requires start <= limit && limit <= buffer.count && limit <= 1_000_000
@@ -57,6 +40,51 @@ pub struct HTTP1Scanner: Sendable {
             i +%= 1
         }
         limit
+    }
+
+    /// Single-proxy `@target(simd)` 64B `anyNonzero + movemask64` + 16B `Simd16<u8>` byte scanner; returns `lim` if absent.
+    pub @target(simd) static fun findByte(_ buffer: Span<u8>, from start: usize, limit: usize, _ needle: u8) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= buffer.count && limit <= 1_000_000
+        ensures result >= start && result <= limit
+    } {
+        var i: usize = start
+        let vn = Simd16<u8>.splat(needle)
+        while i + 64 <= limit
+        invariant i >= start && i <= limit
+        limit (limit - i) + 1 {
+            let m0 = Simd16<u8>.load(buffer, at: i).eqMask(vn)
+            let m1 = Simd16<u8>.load(buffer, at: i + 16).eqMask(vn)
+            let m2 = Simd16<u8>.load(buffer, at: i + 32).eqMask(vn)
+            let m3 = Simd16<u8>.load(buffer, at: i + 48).eqMask(vn)
+            if (m0 | m1 | m2 | m3).anyNonzero() {
+                let target: usize = i + (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize)
+                return target <= limit ? target : limit
+            }
+            i += 64
+        }
+        while i + 16 <= limit
+        invariant i >= start && i <= limit
+        limit (limit - i) + 1 {
+            let mask: u32 = Simd16<u8>.load(buffer, at: i).eqMask(vn).movemask()
+            if mask != 0 {
+                let target: usize = i + (Bits.trailingZeros32(mask) as usize)
+                return target <= limit ? target : limit
+            }
+            i += 16
+        }
+        HTTP1Scanner.findByteScalar(buffer, from: i, limit: limit, needle)
+    }
+
+    /// Single-proxy `@target(scalar)` fallback for `findByte`.
+    pub @target(scalar) static fun findByte(_ buffer: Span<u8>, from start: usize, limit: usize, _ needle: u8) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= buffer.count && limit <= 1_000_000
+        ensures result >= start && result <= limit
+    } {
+        HTTP1Scanner.findByteScalar(buffer, from: start, limit: limit, needle)
     }
 
     /// Classifies an 8-byte `"HTTP/1.x"` version token: `1.0` is HTTP/1.0, any other minor digit is handled as HTTP/1.1

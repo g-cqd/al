@@ -15,6 +15,7 @@
 proven mod al.std.math.linalg
 
 use al.std.core.error
+use al.std.intrinsics.accel
 use al.std.math.float64_math
 use al.std.math.nd_span
 use al.std.math.simd
@@ -39,31 +40,17 @@ pub struct LinAlg: Sendable {
     }
 
     // --- BLIS f64 (4×4 Simd2<f64> FMA microkernel, MC=KC=NC=64 stack panels) ---
-    private static fun packAF64(_ a: NdSpan, row0: usize, col0: usize, mc: usize, kc: usize, packA: inout Span<f64>)
-    spec { effects no_alloc, no_recursion; requires mc <= 64 && kc <= 64 && packA.count >= 4096 } {
+    private static fun packAF64(_ a: NdSpan, row0: usize, col0: usize, mc: usize, kc: usize, packA: inout Span<f64>) spec { effects no_alloc, no_recursion; requires mc <= 64 && kc <= 64 && packA.count >= 4096 } {
         var r: usize = 0
-        while r < mc limit 16 {
-            let mr: usize = LinAlg.minUsize(4, mc -% r)
-            let panelOff: usize = r *% kc
-            for p in 0..kc {
-                let dst: usize = panelOff +% (p << 2)
-                for i in 0..4 { packA[dst +% i] = i < mr ? a.at(row0 +% r +% i, col0 +% p) : 0.0 }
-            }
-            r +%= 4
-        }
+        while r < mc limit 16 { let mr: usize = LinAlg.minUsize(4, mc -% r)
+            for p in 0..kc { for i in 0..4 { packA[r *% kc +% (p << 2) +% i] = i < mr ? a.at(row0 +% r +% i, col0 +% p) : 0.0 } }
+            r +%= 4 }
     }
-    private static fun packBF64(_ b: NdSpan, row0: usize, col0: usize, kc: usize, nc: usize, packB: inout Span<f64>)
-    spec { effects no_alloc, no_recursion; requires kc <= 64 && nc <= 64 && packB.count >= 4096 } {
+    private static fun packBF64(_ b: NdSpan, row0: usize, col0: usize, kc: usize, nc: usize, packB: inout Span<f64>) spec { effects no_alloc, no_recursion; requires kc <= 64 && nc <= 64 && packB.count >= 4096 } {
         var j: usize = 0
-        while j < nc limit 16 {
-            let nr: usize = LinAlg.minUsize(4, nc -% j)
-            let panelOff: usize = j *% kc
-            for p in 0..kc {
-                let dst: usize = panelOff +% (p << 2)
-                for jj in 0..4 { packB[dst +% jj] = jj < nr ? b.at(row0 +% p, col0 +% j +% jj) : 0.0 }
-            }
-            j +%= 4
-        }
+        while j < nc limit 16 { let nr: usize = LinAlg.minUsize(4, nc -% j)
+            for p in 0..kc { for jj in 0..4 { packB[j *% kc +% (p << 2) +% jj] = jj < nr ? b.at(row0 +% p, col0 +% j +% jj) : 0.0 } }
+            j +%= 4 }
     }
     private static fun storeTile4x4F64(c: NdSpan, cRow: usize, cCol: usize, mr: usize, nr: usize, alpha: f64, _ tile: Span<f64>)
     spec { effects no_alloc, no_recursion; requires tile.count >= 16 } {
@@ -194,31 +181,17 @@ pub struct LinAlg: Sendable {
     }
 
     // --- BLIS f32 (4×8 Simd4<f32> NEON FMLA.4S register microkernel, MC=KC=NC=64 stack panels) ---
-    private static fun packAF32(_ a: NdSpan, row0: usize, col0: usize, mc: usize, kc: usize, packA: inout Span<f32>)
-    spec { effects no_alloc, no_recursion; requires mc <= 64 && kc <= 64 && packA.count >= 4096 } {
+    private static fun packAF32(_ a: NdSpan, row0: usize, col0: usize, mc: usize, kc: usize, packA: inout Span<f32>) spec { effects no_alloc, no_recursion; requires mc <= 64 && kc <= 64 && packA.count >= 4096 } {
         var r: usize = 0
-        while r < mc limit 16 {
-            let mr: usize = LinAlg.minUsize(4, mc -% r)
-            let panelOff: usize = r *% kc
-            for p in 0..kc {
-                let dst: usize = panelOff +% (p << 2)
-                for i in 0..4 { packA[dst +% i] = i < mr ? a.atF32(row0 +% r +% i, col0 +% p) : 0.0 }
-            }
-            r +%= 4
-        }
+        while r < mc limit 16 { let mr: usize = LinAlg.minUsize(4, mc -% r)
+            for p in 0..kc { for i in 0..4 { packA[r *% kc +% (p << 2) +% i] = i < mr ? a.atF32(row0 +% r +% i, col0 +% p) : 0.0 } }
+            r +%= 4 }
     }
-    private static fun packBF32(_ b: NdSpan, row0: usize, col0: usize, kc: usize, nc: usize, packB: inout Span<f32>)
-    spec { effects no_alloc, no_recursion; requires kc <= 64 && nc <= 64 && packB.count >= 4096 } {
+    private static fun packBF32(_ b: NdSpan, row0: usize, col0: usize, kc: usize, nc: usize, packB: inout Span<f32>) spec { effects no_alloc, no_recursion; requires kc <= 64 && nc <= 64 && packB.count >= 4096 } {
         var j: usize = 0
-        while j < nc limit 8 {
-            let nr: usize = LinAlg.minUsize(8, nc -% j)
-            let panelOff: usize = j *% kc
-            for p in 0..kc {
-                let dst: usize = panelOff +% (p << 3)
-                for jj in 0..8 { packB[dst +% jj] = jj < nr ? b.atF32(row0 +% p, col0 +% j +% jj) : 0.0 }
-            }
-            j +%= 8
-        }
+        while j < nc limit 8 { let nr: usize = LinAlg.minUsize(8, nc -% j)
+            for p in 0..kc { for jj in 0..8 { packB[j *% kc +% (p << 3) +% jj] = jj < nr ? b.atF32(row0 +% p, col0 +% j +% jj) : 0.0 } }
+            j +%= 8 }
     }
     private static fun storeTile4x8F32(c: NdSpan, cRow: usize, cCol: usize, mr: usize, nr: usize, alpha: f32, _ tile: Span<f32>)
     spec { effects no_alloc, no_recursion; requires tile.count >= 32 } {
@@ -350,6 +323,42 @@ pub struct LinAlg: Sendable {
     }
 
     // --- Level-1 / Level-2 Linear Algebra Primitives (f64) ---
+    /// Single-proxy hardware-accelerated `f32` dot product via `AlAccel.dotF32` (`FMLA.4S` dual accumulators).
+    pub static fun dotF32(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32 spec { effects no_alloc, no_recursion; requires count <= a.count && count <= b.count } { AlAccel.dotF32(a, b, count: count) }
+    /// Overflow-resistant single-precision L2 norm `sqrt(sum x[i]^2)` via `AlAccel.dotF32` / `Simd4<f32>.fma`.
+    pub static fun l2NormF32(_ x: Span<f32>, count: usize) -> f32 spec { effects no_alloc, no_recursion; requires count <= x.count } {
+        if count == 0 { return 0.0 }
+        var maxAbs: f32 = 0.0
+        for i in 0..count { let v: f32 = Math.abs32(x[i])
+            if v > maxAbs { maxAbs = v } }
+        if maxAbs == 0.0 || maxAbs != maxAbs || maxAbs == (1.0 / 0.0) { return maxAbs }
+        if maxAbs <= 1.0e15 && maxAbs >= 1.0e-15 { return Math.sqrt32(AlAccel.dotF32(x, x, count: count)) }
+        let inv: f32 = 1.0 / maxAbs
+        let vInv = Simd4<f32>.splat(inv)
+        var acc = Simd4<f32>.splat(0.0)
+        var i: usize = 0
+        while i +% 4 <= count limit 262_144 { let s: Simd4<f32> = Simd4<f32>.load(x, at: i).mul(vInv)
+            acc = s.fma(s, acc)
+            i +%= 4 }
+        var sum: f32 = acc.reduceAdd()
+        while i < count limit 4 { sum = Math.fma32(x[i] * inv, x[i] * inv, sum)
+            i +%= 1 }
+        maxAbs * Math.sqrt32(sum)
+    }
+    /// Single-precision matrix-vector multiply `out = alpha * matrix * x + beta * out` via `AlAccel.dotF32`.
+    pub static fun matrixVectorMultiplyF32(_ matrix: NdSpan, _ x: Span<f32>, into out: inout Span<f32>, alpha: f32 = 1.0, beta: f32 = 0.0) throws(MathError) spec { effects no_alloc, no_recursion } {
+        if matrix.rank != 2 || matrix.cols != x.count || out.count != matrix.rows { throw .shapeMismatch }
+        let outBytes: u64 = (out.count as u64) *% 4
+        if LinAlg.rangesOverlap(aPtr: out.rawPtr as u64, aBytes: outBytes, bPtr: x.rawPtr as u64, bBytes: (x.count as u64) *% 4) || LinAlg.rangesOverlap(aPtr: out.rawPtr as u64, aBytes: outBytes, bPtr: matrix.dataPtr, bBytes: (matrix.dataCount as u64) *% 4) { throw .aliasedOutput }
+        let rawA: Span<f32> = unsafe { Span(matrix.dataPtr as *f32, count: matrix.dataCount) }
+        for r in 0..matrix.rows {
+            var dotV: f32 = 0.0
+            if matrix.stride1 == 1 { let ro: usize = matrix.offset +% r *% matrix.stride0
+                dotV = AlAccel.dotF32(rawA[ro..(ro +% matrix.cols)], x, count: matrix.cols) }
+            else { for c in 0..matrix.cols { dotV = Math.fma32(matrix.atF32(r, c), x[c], dotV) } }
+            out[r] = Math.fma32(alpha, dotV, beta == 0.0 ? 0.0 : (out[r] * beta))
+        }
+    }
     /// Matrix-vector product `out = alpha * matrix * x + beta * out` (`Simd2<f64>` fast path for contiguous rows).
     pub static fun matrixVectorMultiply(_ matrix: NdSpan, _ x: Span<f64>, into out: inout Span<f64>, alpha: f64 = 1.0, beta: f64 = 0.0) throws(MathError)
     spec { effects no_alloc, no_recursion } {
@@ -444,11 +453,9 @@ pub struct LinAlg: Sendable {
         while r0 < matrix.rows limit 16_384 {
             let rHi: usize = LinAlg.minUsize(r0 +% 16, matrix.rows)
             var c0: usize = 0
-            while c0 < matrix.cols limit 16_384 {
-                let cHi: usize = LinAlg.minUsize(c0 +% 16, matrix.cols)
+            while c0 < matrix.cols limit 16_384 { let cHi: usize = LinAlg.minUsize(c0 +% 16, matrix.cols)
                 for r in r0..rHi { for c in c0..cHi { out.set(c, r, matrix.at(r, c)) } }
-                c0 +%= 16
-            }
+                c0 +%= 16 }
             r0 +%= 16
         }
     }
@@ -467,9 +474,8 @@ suite "al.std.math.linalg — BLIS SIMD Matrix Multiplication & Level-1/2 Primit
         let aliasErr: i32 = do { try LinAlg.matrixMultiply(left: c, right: c, into: c)
             0 } catch e { e.code() }
         expect(aliasErr == 5)
-        let xv: Span<f64> = [1.0, 2.0, 3.0]
         var yv = Span<f64>(stack: 2)
-        try LinAlg.matrixVectorMultiply(a, xv, into: &yv)
+        try LinAlg.matrixVectorMultiply(a, [1.0, 2.0, 3.0], into: &yv)
         var tBuf = Span<f64>(stack: 6)
         let tM: NdSpan = try NdSpan.matrix(tBuf, rows: 3, cols: 2)
         try LinAlg.transposeInto(a, into: tM)
@@ -483,12 +489,8 @@ suite "al.std.math.linalg — BLIS SIMD Matrix Multiplication & Level-1/2 Primit
         let fbM: NdSpan = try NdSpan.matrixF32(fbB, rows: 11, cols: 13)
         let fcM: NdSpan = try NdSpan.matrixF32(fcB, rows: 9, cols: 13)
         try LinAlg.matrixMultiplyF32(left: faM, right: fbM, into: fcM)
-        for r in 0..9 {
-            for col in 0..13 {
-                var refVal: f32 = 0.0
-                for k in 0..11 { refVal = refVal + faM.atF32(r, k) * fbM.atF32(k, col) }
-                expect(Math.abs32(fcM.atF32(r, col) - refVal) < 1e-4)
-            }
-        }
+        for r in 0..9 { for col in 0..13 { var refVal: f32 = 0.0
+            for k in 0..11 { refVal = refVal + faM.atF32(r, k) * fbM.atF32(k, col) }
+            expect(Math.abs32(fcM.atF32(r, col) - refVal) < 1e-4) } }
     }
 }

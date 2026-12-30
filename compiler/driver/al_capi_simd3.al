@@ -5,6 +5,8 @@
 /// vector/scalar fallbacks on x86_64, WASM32, and RISC-V 64 (zero C shims, zero heap allocations).
 proven mod compiler.driver.al_capi_simd3
 
+use compiler.abi.wire
+use compiler.ast.arena
 use compiler.driver.al_capi_core
 
 extern "C" {
@@ -308,18 +310,60 @@ pub struct DriverCapiSimd3 {
         let _rp: u64 = DriverCapiSimd3.c2(api[55], ct[19], DriverCapiSimd3.c4(api[47], ct[19], clamped, v4, em))
     }
 
-    /// Maps an ARMv8.6-A synthetic intrinsic token to its 5-bit feature mask (`0` if none):
-    /// `1=+i8mm`, `2=+bf16`, `4=+fp16fml`, `8=+sha3`, `16=+rdm`.
+    /// Maps ANY hardware SIMD/crypto synthetic token to its 11-bit ISA feature mask (`0` if none):
+    /// `0:+i8mm, 1:+bf16, 2:+fp16fml, 3:+sha3, 4:+rdm, 5:+crc, 6:+dotprod, 7:+aes, 8:+sha2, 9:+fullfp16, 10:+sme2`.
     pub static fun arm64FeatureBitForSynth(_ nt: u32) -> u32
-    spec { effects no_alloc, no_recursion; ensures result <= 16 } {
+    spec { effects no_alloc, no_recursion; ensures result <= 1024 } {
         switch nt {
             case 0xFFFF_FE7A, 0xFFFF_FE7B, 0xFFFF_FE7C { 1 }
             case 0xFFFF_FE7D, 0xFFFF_FE77 { 2 }
             case 0xFFFF_FE7E, 0xFFFF_FE7F { 4 }
-            case 0xFFFF_FE78, 0xFFFF_FE79 { 8 }
+            case 0xFFFF_FE78, 0xFFFF_FE79, 0xFFFF_FFA1, 0xFFFF_FFA2, 0xFFFF_FFBA, 0xFFFF_FFBB, 0xFFFF_FFBC, 0xFFFF_FFBD { 8 }
             case 0xFFFF_FE6F { 16 }
+            case 0xFFFF_FF16, 0xFFFF_FF17 { 64 }
+            case 0xFFFF_FFC0, 0xFFFF_FFC1, 0xFFFF_FFB4, 0xFFFF_FFB5 { 128 }
+            case 0xFFFF_FFD5, 0xFFFF_FFD6, 0xFFFF_FFD7, 0xFFFF_FFD8 { 256 }
+            case 0xFFFF_FF2F { 512 }
             default { 0 }
         }
+    }
+
+    /// Maps `@target(...)` ISA flag bits encoded in `0xA1F0` header `fnFlags` (`bit 8, bits 10..15`) to the 11-bit feature mask.
+    pub static fun arm64FeatureMaskFromFnFlags(_ fnFlags: u32) -> u32
+    spec { effects no_alloc, no_recursion; ensures result <= 2047 } {
+        var m: u32 = 0
+        if (fnFlags & 0x0400) != 0 { m |= 1 }
+        if (fnFlags & 0x0800) != 0 { m |= 2 }
+        if (fnFlags & 0x1000) != 0 { m |= 4 }
+        if (fnFlags & 0x2000) != 0 { m |= 32 }
+        if (fnFlags & 0x4000) != 0 { m |= 64 }
+        if (fnFlags & 0x8000) != 0 { m |= 1024 }
+        if (fnFlags & 0x0100) != 0 { m |= (8 | 128 | 256) }
+        m
+    }
+
+    private static fun builtinIsaBit(_ src: Span<u8>, _ otTok: u64, _ ntTok: u64) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if AstArena.tokenMatches(src, otTok, b"Bits") {
+            if AstArena.tokenMatches(src, ntTok, b"crc32cU8") || AstArena.tokenMatches(src, ntTok, b"crc32cU32") || AstArena.tokenMatches(src, ntTok, b"crc32cU64") { return 32 }
+            return AstArena.tokenMatches(src, ntTok, b"clmul64") ? 128 : 0
+        }
+        if AstArena.tokenMatches(src, otTok, b"Math") {
+            return (AstArena.tokenMatches(src, ntTok, b"f16BitsToF32") || AstArena.tokenMatches(src, ntTok, b"f32ToF16Bits")) ? 512 : 0
+        }
+        (AstArena.tokenMatches(src, otTok, b"Simd4F32") && AstArena.tokenMatches(src, ntTok, b"loadF16")) ? 512 : 0
+    }
+
+    /// Returns the ISA feature bit for any `op == 34` direct call (synthetic `0xFFFF_FFDF` or `Bits`/`Math`/`Simd4F32` builtin).
+    pub static fun arm64FeatureBitForCall(_ src: Span<u8>, _ toks: Span<u64>, _ cpool: Span<u32>, cpCnt: usize, op: u32, iw: u64) -> u32
+    spec { effects no_alloc, no_recursion } {
+        let off = ((iw >> 32) & 0xFFFF) as usize
+        if op != 34 || off +% 1 >= cpCnt || off +% 1 >= cpool.count { return 0 }
+        let ot: u32 = cpool[off]
+        let nt: u32 = cpool[off +% 1]
+        if ot == 0xFFFF_FFDF { return DriverCapiSimd3.arm64FeatureBitForSynth(nt) }
+        if (ot & Wire.calleeTagMask) == Wire.calleeTag || (ot as usize) >= toks.count || (nt as usize) >= toks.count { return 0 }
+        DriverCapiSimd3.builtinIsaBit(src, toks[ot as usize], toks[nt as usize])
     }
 
     private static fun appendFeatTok(_ tok: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>)
@@ -334,7 +378,17 @@ pub struct DriverCapiSimd3 {
         pos[0] = p
     }
 
-    /// Formats a merged comma-separated ARM64 LLVM `"target-features"` string from 5-bit `featMask` into `out`.
+    private static fun appendArm64HiFeats(featMask: u32, out: inout Span<u8>, pos: inout Span<usize>)
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        if (featMask & 32) != 0 { DriverCapiSimd3.appendFeatTok(b"+crc", &out, &pos) }
+        if (featMask & 64) != 0 { DriverCapiSimd3.appendFeatTok(b"+dotprod", &out, &pos) }
+        if (featMask & 128) != 0 { DriverCapiSimd3.appendFeatTok(b"+aes", &out, &pos) }
+        if (featMask & 256) != 0 { DriverCapiSimd3.appendFeatTok(b"+sha2", &out, &pos) }
+        if (featMask & 512) != 0 { DriverCapiSimd3.appendFeatTok(b"+fullfp16", &out, &pos) }
+        if (featMask & 1024) != 0 { DriverCapiSimd3.appendFeatTok(b"+sme2", &out, &pos) }
+    }
+
+    /// Formats a merged comma-separated ARM64 LLVM `"target-features"` string from 11-bit `featMask` into `out`.
     pub static fun formatArm64Features(featMask: u32, out: inout Span<u8>) -> usize
     spec { effects no_alloc, no_recursion } {
         var pos = Span<usize>(stack: 1)
@@ -343,17 +397,33 @@ pub struct DriverCapiSimd3 {
         if (featMask & 4) != 0 { DriverCapiSimd3.appendFeatTok(b"+fp16fml", &out, &pos) }
         if (featMask & 8) != 0 { DriverCapiSimd3.appendFeatTok(b"+sha3", &out, &pos) }
         if (featMask & 16) != 0 { DriverCapiSimd3.appendFeatTok(b"+rdm", &out, &pos) }
+        DriverCapiSimd3.appendArm64HiFeats(featMask: featMask, &out, &pos)
         if pos[0] < out.count { out[pos[0]] = 0 }
         pos[0]
     }
 
-    /// Stamps the union of called ARMv8.6-A target features onto caller `fnVal` when `ct[18]` targets ARM64,
+    /// Formats a merged comma-separated x86_64 LLVM `"target-features"` string (`+sse4.2,+aes,+pclmul,+sha`) from `featMask`.
+    pub static fun formatX64Features(featMask: u32, out: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var pos = Span<usize>(stack: 1)
+        if (featMask & 32) != 0 { DriverCapiSimd3.appendFeatTok(b"+sse4.2", &out, &pos) }
+        if (featMask & 128) != 0 { DriverCapiSimd3.appendFeatTok(b"+aes,+pclmul", &out, &pos) }
+        if (featMask & 256) != 0 { DriverCapiSimd3.appendFeatTok(b"+sha", &out, &pos) }
+        if pos[0] < out.count { out[pos[0]] = 0 }
+        pos[0]
+    }
+
+    /// Stamps the union of called & `@target(...)`-declared hardware features onto caller `fnVal` for ARM64 or x86_64,
     /// enabling LLVM `AlwaysInliner` to inline hardware instructions directly inside hot loops with zero `bl` calls.
     pub static fun stampCallerFeatures(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, featMask: u32) {
         if featMask == 0 || fnVal == 0 { return }
-        if DriverCapiSimd3.c2(api[11], ct[18], "llvm.aarch64.neon.smmla.v4i32.v16i8" as u64) == 0 { return }
-        var buf = Span<u8>(stack: 64)
-        let len: usize = DriverCapiSimd3.formatArm64Features(featMask: featMask, &buf)
+        var buf = Span<u8>(stack: 96)
+        var len: usize = 0
+        if DriverCapiSimd3.c2(api[11], ct[18], "llvm.aarch64.neon.smmla.v4i32.v16i8" as u64) != 0 {
+            len = DriverCapiSimd3.formatArm64Features(featMask: featMask, &buf)
+        } else if DriverCapiSimd3.c2(api[11], ct[18], "llvm.x86.sse2.pmovmskb.128" as u64) != 0 {
+            len = DriverCapiSimd3.formatX64Features(featMask: featMask, &buf)
+        }
         if len > 0 { DriverCapiCore.addTargetFeatures(api, ct, fnVal: fnVal, buf.ptr, featLen: len as u64) }
     }
 
@@ -371,12 +441,15 @@ pub struct DriverCapiSimd3 {
     pub static fun intrinsicCount() -> u32 spec { effects no_alloc, no_recursion; ensures result == 10 } { 10 }
 }
 
-test "DriverCapiSimd3 exposes 10 ARMv8.6-A intrinsics and merges caller target-features cleanly" {
+test "DriverCapiSimd3 generalizes 11-bit ARM64 & x86_64 caller target-features propagation" {
     expect(DriverCapiSimd3.intrinsicCount() == 10)
     expect(DriverCapiSimd3.arm64FeatureBitForSynth(0xFFFF_FE7A) == 1 && DriverCapiSimd3.arm64FeatureBitForSynth(0xFFFF_FE77) == 2)
-    expect(DriverCapiSimd3.arm64FeatureBitForSynth(0xFFFF_FE7E) == 4 && DriverCapiSimd3.arm64FeatureBitForSynth(0xFFFF_FE78) == 8)
-    expect(DriverCapiSimd3.arm64FeatureBitForSynth(0xFFFF_FE6F) == 16 && DriverCapiSimd3.arm64FeatureBitForSynth(0xFFFF_FFD0) == 0)
-    var buf = Span<u8>(stack: 64)
+    expect(DriverCapiSimd3.arm64FeatureBitForSynth(0xFFFF_FE7E) == 4 && DriverCapiSimd3.arm64FeatureBitForSynth(0xFFFF_FFA2) == 8)
+    expect(DriverCapiSimd3.arm64FeatureBitForSynth(0xFFFF_FE6F) == 16 && DriverCapiSimd3.arm64FeatureBitForSynth(0xFFFF_FF16) == 64)
+    expect(DriverCapiSimd3.arm64FeatureBitForSynth(0xFFFF_FFC0) == 128 && DriverCapiSimd3.arm64FeatureBitForSynth(0xFFFF_FFD5) == 256)
+    expect(DriverCapiSimd3.arm64FeatureMaskFromFnFlags(0xFC00) == (1 | 2 | 4 | 32 | 64 | 1024))
+    var buf = Span<u8>(stack: 96)
     expect(DriverCapiSimd3.formatArm64Features(featMask: 3, &buf) == 11 && buf[0] == '+' && buf[5] == ',' && buf[6] == '+')
-    expect(DriverCapiSimd3.formatArm64Features(featMask: 31, &buf) == 31 && buf[30] == 'm')
+    expect(DriverCapiSimd3.formatArm64Features(featMask: 2047, &buf) == 72 && buf[71] == '2')
+    expect(DriverCapiSimd3.formatX64Features(featMask: 32 | 128 | 256, &buf) == 25)
 }

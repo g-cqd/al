@@ -291,13 +291,38 @@ pub struct LlvmBinPack {
         count > 1 ? 10 : firstCode
     }
 
-    /// Packs method/divergence/visibility/alwaysinline/readonly-self flags into the binary record header flags word.
+    private static fun isaBitForPred(_ src: Span<u8>, _ tok: u64) -> u32 {
+        if AstArena.tokenMatches(src, tok, b"i8mm") { return 0x0400 }
+        if AstArena.tokenMatches(src, tok, b"bf16") { return 0x0800 }
+        if AstArena.tokenMatches(src, tok, b"fhm") { return 0x1000 }
+        if AstArena.tokenMatches(src, tok, b"crc32") { return 0x2000 }
+        if AstArena.tokenMatches(src, tok, b"dotprod") { return 0x4000 }
+        if AstArena.tokenMatches(src, tok, b"sme2") { return 0x8000 }
+        (AstArena.tokenMatches(src, tok, b"aes") || AstArena.tokenMatches(src, tok, b"sha2") || AstArena.tokenMatches(src, tok, b"sha3")) ? 0x0100 : 0
+    }
+
+    /// Extracts `@target(...)` ISA extension flag bits (`bit 8, bits 10..15`) for LLVM `"target-features"` propagation.
+    pub static fun targetIsaFlags(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
+        let lp: usize = LlvmBinPack.findTargetParenBefore(src, tokens, nameToken: nameToken)
+        if lp == 0xFFFF_FFFF { return 0 }
+        var mask: u32 = 0
+        var j: usize = lp +% 1
+        while j < tokens.count && tokenKind(tokens[j]) != 36 limit 128 {
+            if tokenKind(tokens[j]) != 39 { mask |= LlvmBinPack.isaBitForPred(src, tokens[j]) }
+            j +%= 1
+        }
+        mask
+    }
+
+    /// Packs method/divergence/visibility/alwaysinline/readonly-self/`@target` ISA flags into the binary record header flags word.
     pub static fun packFnFlags(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, ownerToken: u32, pOffset: usize, pCount: usize) -> u32 {
         let faux: u32 = AstArena.nodeAux(ast, functionNode)
+        let fTok: u32 = AstArena.nodeToken(ast, functionNode)
         let isDiv: bool = (faux & Wire.funDivFlag) != 0 || LlvmProto.hasUnboundedForCond(ast, extra, blockN: AstArena.nodeB(ast, functionNode), depth: 0)
         let isRoSelf: bool = ownerToken != 0xFFFF_FFFF && pCount > 0 && pOffset < extra.count && (AstArena.nodeAux(ast, extra[pOffset]) & 3) == 2 && (AstArena.nodeAux(ast, extra[pOffset]) & Wire.paramOwnedFlag) == 0
-        let isAlwaysInline: bool = LlvmBinPack.hasInlineAlwaysAttr(src, tokens, nameToken: AstArena.nodeToken(ast, functionNode))
-        (ownerToken != 0xFFFF_FFFF ? 1 : 0) | (isDiv ? 8 : 0) | (isAlwaysInline ? 64 : 0) | ((faux & 8) != 0 ? 128 : 0) | (isRoSelf ? 512 : 0)
+        let isAlwaysInline: bool = LlvmBinPack.hasInlineAlwaysAttr(src, tokens, nameToken: fTok)
+        let isaBits: u32 = LlvmBinPack.targetIsaFlags(src, tokens, nameToken: fTok)
+        (ownerToken != 0xFFFF_FFFF ? 1 : 0) | (isDiv ? 8 : 0) | (isAlwaysInline ? 64 : 0) | ((faux & 8) != 0 ? 128 : 0) | (isRoSelf ? 512 : 0) | isaBits
     }
 
     /// Validates that a struct/enum declaration is neither named `Target` nor cyclic in field layout.

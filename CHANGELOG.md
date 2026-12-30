@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.116.0] — Wave 116: Zero-`bl` In-Loop ARMv8.6-A Inlining & `--target arm64-v86`/`apple-m2`, `4× addp.16b` `movemask64`, Hardware `FEAT_SHA3` Keccak, `AlAccelMat` `bfmmla`/`sqrdmlah`, 6 SIMD `std/` Kernels + Wave 115 Gate #113 (`e1500279`)
+
+- **Zero-`bl` In-Loop ARMv8.6-A Inlining & `--target arm64-v86` / `apple-m2` (`al_capi_simd3.al`, `al_capi_ops.al`, `al_llvm{,_link}.al`, `t_w116_inloop_isa_inlining` `1/1`):**
+  - Switched all 10 ARMv8.6-A helpers in `al_capi_simd3.al` to `alwaysInline: true`, accumulated per-function 5-bit ARM64 ISA feature masks in `al_capi_ops.al` via `stampCallerFeatures`, and added `--target arm64-v86` / `apple-m2` — verified `BL_SIMD_COUNT = 0` across all 5 hot loops on `--target arm64` (`apple-m1` baseline) in `objdump -d`.
+- **`4× addp.16b` + `fmov` Interleaved Tree for ARM64 `Simd16__movemask64` (`al_capi_simd2.al`, `t_w116_movemask64_addp_tree` `2/2`):**
+  - Emits exact `4× cmeq.16b -> 4× and.16b -> 4× addp.16b -> 1× fmov x0, d0` (`umov=0`, `2.5×` latency cut), exhaustively verified across all 64 bit positions & non-`0xFF` MSB bytes on `arm64`/`x86_64`/`wasm32`/`riscv64`.
+- **`AlAccelMat.gemmBf16Tile2x2` (`bfmmla.4s`) + `macQ31Saturating` (`sqrdmlah.4s`) & Hardware `FEAT_SHA3` Keccak (`t_w116_accel_mat_bfmmla_rdm` `3/3`, `t_w116_keccak_sha3_hw_accel` `2/2`):**
+  - Extended `std/intrinsics/accel_mat.al` & umbrella `std/intrinsics/mod.al`, wired `Simd2<u64>.{bcax,rax1}` into `std/crypto/keccak.al` (`60× bcax.16b` + `12× rax1.2d` in `objdump -d`, `17/17` `test_crypto_ct.sh` PASS).
+- **6 Verified `std/` SIMD Kernels & Wave 115 Gate #113 (`113/113`):**
+  - Integrated SIMD kernels in `std/crypto/blake2b.al` (`xar`/`eor3`), `std/ml/{dequant,flash_attention}.al` (`fmlal`/`fmlal2`/`bfdot`/`dotF16Head`), `std/io/bulk_scan.al`, `std/text/scan.al`, and `std/encoding/csv.al` (`64 B` `anyNonzero`+`movemask64`); added Wave 115 Gate #113 (`11/11` W115 tests) and synced `CHANGELOG.md` & `docs-site/content/reference/`.
+
+---
+
 ## [0.115.0] — Wave 115 Milestone: Live `@target(i8mm|bf16|fhm|crc32|dotprod|sme2)`, Hardware `bfmmla`/`bcax`/`rax1`/`sqrdmlah`, `AlAccelMat`, `Crc32cHasher` & `std/intrinsics/mod.al` + Wave 114 Gate #112 (`e71431b3`)
 
 - **Live `@target(crc32|dotprod|i8mm|bf16|fhm|sme2)` Syntax & `comptime` `Target.has*` Folding (`t_w115_live_target_isa_attrs` `2/2`):**

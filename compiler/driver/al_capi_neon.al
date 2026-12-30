@@ -110,7 +110,7 @@ pub struct DriverCapiNeon {
 
     private static fun emitX64Aes1(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, u16Ty: u64, a1Ty: u64, intr: u64) {
         var ca = Span<u64>(stack: 1)
-        let f: u64 = DriverCapiCore.defFn(api, ct, name, fty: u16Ty, alwaysInline: false)
+        let f: u64 = DriverCapiCore.defFn(api, ct, name, fty: u16Ty, alwaysInline: true)
         DriverCapiCore.addTargetFeatures(api, ct, fnVal: f, "+aes", featLen: 4)
         ca[0] = DriverCapiNeon.c4(api[76], ct[19], DriverCapiNeon.c2(api[5], f, 0), ct[28], "" as u64)
         let _r: u64 = DriverCapiNeon.c2(api[55], ct[19], DriverCapiNeon.c4(api[76], ct[19], DriverCapiNeon.c6(api[57], ct[19], a1Ty, intr, ca.rawPtr as u64, 1, "" as u64), ct[26], "" as u64))
@@ -135,13 +135,13 @@ pub struct DriverCapiNeon {
         let b16Ty: u64 = DriverCapiNeon.c4(api[13], v16, ps.rawPtr as u64, 2, 0)
         let u16Ty: u64 = DriverCapiNeon.c4(api[13], v16, ps.rawPtr as u64, 1, 0)
         for k in 0..3 {
-            let fnV: u64 = DriverCapiCore.defFn(api, ct, k == 0 ? "Simd16__aese" : (k == 1 ? "Simd16__aesd" : "Simd16__aesenc"), fty: b16Ty, alwaysInline: false)
+            let fnV: u64 = DriverCapiCore.defFn(api, ct, k == 0 ? "Simd16__aese" : (k == 1 ? "Simd16__aesd" : "Simd16__aesenc"), fty: b16Ty, alwaysInline: true)
             DriverCapiCore.addTargetFeatures(api, ct, fnVal: fnV, "+aes", featLen: 4)
             ca[0] = DriverCapiNeon.c4(api[76], ct[19], DriverCapiNeon.c4(api[42], ct[19], DriverCapiNeon.c2(api[5], fnV, 0), DriverCapiNeon.c2(api[5], fnV, 1), em), v2, em)
             ca[1] = z2
             let _ret: u64 = DriverCapiNeon.c2(api[55], ct[19], DriverCapiNeon.c4(api[76], ct[19], DriverCapiNeon.c6(api[57], ct[19], a2Ty, k == 0 ? encLastI : (k == 1 ? decLastI : encI), ca.rawPtr as u64, 2, em), v16, em))
         }
-        let mcF: u64 = DriverCapiCore.defFn(api, ct, "Simd16__aesmc", fty: u16Ty, alwaysInline: false)
+        let mcF: u64 = DriverCapiCore.defFn(api, ct, "Simd16__aesmc", fty: u16Ty, alwaysInline: true)
         DriverCapiCore.addTargetFeatures(api, ct, fnVal: mcF, "+aes", featLen: 4)
         ca[0] = DriverCapiNeon.c4(api[76], ct[19], DriverCapiNeon.c2(api[5], mcF, 0), v2, em)
         ca[1] = z2
@@ -315,12 +315,12 @@ pub struct DriverCapiNeon {
         let msg1I: u64 = DriverCapiNeon.getOrDecl(api, ct, "llvm.x86.sha256msg1", fty: ty2)
         let msg2I: u64 = DriverCapiNeon.getOrDecl(api, ct, "llvm.x86.sha256msg2", fty: ty2)
         let rndsI: u64 = DriverCapiNeon.getOrDecl(api, ct, "llvm.x86.sha256rnds2", fty: ty3)
-        let su0F: u64 = DriverCapiCore.defFn(api, ct, "Simd4__sha256su0", fty: ty2, alwaysInline: false)
+        let su0F: u64 = DriverCapiCore.defFn(api, ct, "Simd4__sha256su0", fty: ty2, alwaysInline: true)
         DriverCapiCore.addTargetFeatures(api, ct, fnVal: su0F, "+sha", featLen: 4)
         ca[0] = DriverCapiNeon.c2(api[5], su0F, 0)
         ca[1] = DriverCapiNeon.c2(api[5], su0F, 1)
         let _r0: u64 = DriverCapiNeon.c2(api[55], ct[19], DriverCapiNeon.c6(api[57], ct[19], ty2, msg1I, ca.rawPtr as u64, 2, em))
-        let su1F: u64 = DriverCapiCore.defFn(api, ct, "Simd4__sha256su1", fty: ty3, alwaysInline: false)
+        let su1F: u64 = DriverCapiCore.defFn(api, ct, "Simd4__sha256su1", fty: ty3, alwaysInline: true)
         DriverCapiCore.addTargetFeatures(api, ct, fnVal: su1F, "+sha", featLen: 4)
         let w2: u64 = DriverCapiNeon.c2(api[5], su1F, 1)
         let w3: u64 = DriverCapiNeon.c2(api[5], su1F, 2)
@@ -328,7 +328,7 @@ pub struct DriverCapiNeon {
         ca[1] = w3
         let _r1: u64 = DriverCapiNeon.c2(api[55], ct[19], DriverCapiNeon.c6(api[57], ct[19], ty2, msg2I, ca.rawPtr as u64, 2, em))
         for k in 0..2 {
-            let hF: u64 = DriverCapiCore.defFn(api, ct, k == 0 ? "Simd4__sha256h" : "Simd4__sha256h2", fty: ty3, alwaysInline: false)
+            let hF: u64 = DriverCapiCore.defFn(api, ct, k == 0 ? "Simd4__sha256h" : "Simd4__sha256h2", fty: ty3, alwaysInline: true)
             DriverCapiCore.addTargetFeatures(api, ct, fnVal: hF, "+sha", featLen: 4)
             let ab: u64 = DriverCapiNeon.c2(api[5], hF, k == 0 ? 0 : 1)
             let ef: u64 = DriverCapiNeon.c2(api[5], hF, k == 0 ? 1 : 0)

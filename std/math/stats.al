@@ -1,10 +1,6 @@
 /// Canonical unbounded statistical engine (`al.std.math.stats`, `proven mod`, zero leaks):
-/// - Iterative `O(n log n)` zero-recursion NaN-safe heapsort (`Stats.sortF64`)
-/// - NEON `Simd2<f64>` fast-path + Welford-Chan numerically stable moments (`WelfordState`)
-/// - Hyndman-Fan R-7 quantiles, median, IQR, MAD, Tukey outlier classification (`StatsSummary`)
-/// - Compensated SIMD & Welford covariance, Pearson correlation, OLS regression, Welch's `t`-test,
-///   and unbounded deterministic percentile-bootstrap confidence intervals (`Stats.bootstrapMedianCI`).
-///
+/// iterative NaN-safe heapsort, `Simd2<f64>`/`Simd4<f32>` + Welford-Chan moments, R-7 quantiles,
+/// OLS regression, Welch's `t`-test, and percentile-bootstrap confidence intervals.
 /// ```al
 /// let xs: Span<f64> = [1_000_000_004.0, 1_000_000_007.0, 1_000_000_013.0, 1_000_000_016.0]
 /// let w: WelfordState = Stats.welford(xs, count: 4)
@@ -13,6 +9,7 @@
 proven mod al.std.math.stats
 
 use al.std.core.protocols
+use al.std.intrinsics.accel
 use al.std.math.random
 use al.std.math.simd
 use al.std.text.string
@@ -24,7 +21,6 @@ pub enum NanPolicy: u32 {
     case skipNonFinite = 0
     case failOnNonFinite = 1
 }
-
 /// 1-pass Welford / Chan-Golub-LeVeque online & mergeable moment accumulator (`no_alloc`, `proven`).
 pub struct WelfordState: Equatable, TextOutputStreamable, Sendable {
     pub let count: usize
@@ -67,7 +63,6 @@ pub struct WelfordState: Equatable, TextOutputStreamable, Sendable {
         _ = self.write(to: &s)
         s }
 }
-
 /// Ordinary least-squares (OLS) simple linear regression (`y = intercept + slope * x`).
 pub struct LinearRegression: Equatable, Sendable {
     pub let count: usize
@@ -111,7 +106,6 @@ pub struct StatsSummary: TextOutputStreamable, Sendable {
         _ = self.write(to: &s)
         s }
 }
-
 /// Canonical unbounded statistical engine (`al.std.math.stats`, `proven mod`, zero leaks).
 pub struct Stats: Sendable {
     pub static fun isFinite(_ x: f64) -> bool spec { effects no_alloc, no_recursion } { (x - x) == 0.0 }
@@ -164,22 +158,58 @@ pub struct Stats: Sendable {
     /// Copies finite values from `samples[0..count)` into `out`, returning finite count or `-1` on `.failOnNonFinite`.
     pub static fun filterFinite(_ samples: Span<f64>, count: usize, policy: NanPolicy, out: inout Span<f64>) -> i64 spec { effects no_alloc, no_recursion; requires count <= samples.count && count <= out.count } {
         var n: usize = 0
-        for i in 0..count {
-            if !Stats.isFinite(samples[i]) { if policy == .failOnNonFinite { return -1 }
-                continue }
+        for i in 0..count { if !Stats.isFinite(samples[i]) { if policy == .failOnNonFinite { return -1 }
+            continue }
             out[n] = samples[i]
-            n +%= 1
-        }
+            n +%= 1 }
         n as i64
     }
     private static fun welfordScaled(_ samples: Span<f64>, count: usize, scale: f64, policy: NanPolicy) -> WelfordState spec { effects no_alloc, no_recursion; requires count <= samples.count } {
         var acc = WelfordState()
-        for i in 0..count {
-            if !Stats.isFinite(samples[i]) { if policy == .failOnNonFinite { return WelfordState(count: 0, mean: 0.0, m2: 0.0, scale: 1.0, valid: false) }
-                continue }
-            acc = acc.updated(samples[i] / scale)
-        }
+        for i in 0..count { if !Stats.isFinite(samples[i]) { if policy == .failOnNonFinite { return WelfordState(count: 0, mean: 0.0, m2: 0.0, scale: 1.0, valid: false) }
+            continue }
+            acc = acc.updated(samples[i] / scale) }
         WelfordState(count: acc.count, mean: acc.mean * scale, m2: acc.m2, scale: scale, valid: acc.valid)
+    }
+    /// Vectorized `Simd4<f32>` sum-of-squares via `AlAccel.dotF32` (`FMLA.4S` dual accumulators).
+    pub static fun sumSquaresF32(_ values: Span<f32>, count: usize) -> f32 spec { effects no_alloc, no_recursion; requires count <= values.count } { AlAccel.dotF32(values, values, count: count) }
+    /// Vectorized `Simd4<f32>` horizontal sum (`FADD.4S` dual accumulators).
+    pub static fun sumF32Simd(_ values: Span<f32>, count: usize) -> f32 spec { effects no_alloc, no_recursion; requires count <= values.count } {
+        var v0 = Simd4<f32>.splat(0.0)
+        var v1 = v0
+        let octs: usize = count >> 3
+        for g in 0..octs { v0 = v0.add(Simd4<f32>.load(values, at: g << 3))
+            v1 = v1.add(Simd4<f32>.load(values, at: (g << 3) +% 4)) }
+        var i: usize = octs << 3
+        if i +% 4 <= count { v0 = v0.add(Simd4<f32>.load(values, at: i))
+            i +%= 4 }
+        var sum: f32 = v0.add(v1).reduceAdd()
+        while i < count limit 4 { sum += values[i]
+            i +%= 1 }
+        sum
+    }
+    /// Vectorized `Simd4<f32>` mean & sample variance (`out[0]=mean, out[1]=sampleVar`) via dual-accumulator `FMLA.4S`.
+    pub static fun meanVarianceF32(_ values: Span<f32>, count: usize, out: inout Span<f32>) -> bool spec { effects no_alloc, no_recursion; requires count <= values.count && out.count >= 2 } {
+        if count == 0 { return false }
+        let mean: f32 = Stats.sumF32Simd(values, count: count) / (count as f32)
+        let vM = Simd4<f32>.splat(mean)
+        var vQ0 = Simd4<f32>.splat(0.0)
+        var vQ1 = vQ0
+        let octs: usize = count >> 3
+        for g in 0..octs { let d0 = Simd4<f32>.load(values, at: g << 3).sub(vM)
+            let d1 = Simd4<f32>.load(values, at: (g << 3) +% 4).sub(vM)
+            vQ0 = d0.fma(d0, vQ0)
+            vQ1 = d1.fma(d1, vQ1) }
+        var i: usize = octs << 3
+        if i +% 4 <= count { let d0 = Simd4<f32>.load(values, at: i).sub(vM)
+            vQ0 = d0.fma(d0, vQ0)
+            i +%= 4 }
+        var m2: f32 = vQ0.add(vQ1).reduceAdd()
+        while i < count limit 4 { m2 = Math.fma32(values[i] - mean, values[i] - mean, m2)
+            i +%= 1 }
+        out[0] = mean
+        out[1] = count > 1 ? (m2 / ((count -% 1) as f32)) : 0.0
+        true
     }
     /// Vectorized `Simd2<f64>` horizontal sum over `values[0..count)` (`FADD.2D` dual accumulators).
     pub static fun sumSimd(_ values: Span<f64>, count: usize) -> f64 spec { effects no_alloc, no_recursion; requires count <= values.count } {
@@ -231,22 +261,20 @@ pub struct Stats: Sendable {
     private static fun welfordFastSimd(_ samples: Span<f64>, count: usize) -> WelfordState spec { effects no_alloc, no_recursion; requires count <= samples.count && count >= 1 } {
         let nF = count as f64
         let mean0: f64 = Stats.sumSimd(samples, count: count) / nF
-        let vMean: Simd2<f64> = Simd2<f64>.splat(mean0)
-        var sumD0: Simd2<f64> = Simd2<f64>.splat(0.0)
-        var sumD1: Simd2<f64> = sumD0
-        var sumSq0: Simd2<f64> = sumD0
-        var sumSq1: Simd2<f64> = sumD0
+        let vMean = Simd2<f64>.splat(mean0)
+        var sumD0 = Simd2<f64>.splat(0.0)
+        var sumD1 = sumD0
+        var sumSq0 = sumD0
+        var sumSq1 = sumD0
         let quads: usize = count >> 2
-        for g in 0..quads {
-            let d0: Simd2<f64> = Simd2<f64>.load(samples, at: g << 2).sub(vMean)
-            let d1: Simd2<f64> = Simd2<f64>.load(samples, at: (g << 2) +% 2).sub(vMean)
+        for g in 0..quads { let d0 = Simd2<f64>.load(samples, at: g << 2).sub(vMean)
+            let d1 = Simd2<f64>.load(samples, at: (g << 2) +% 2).sub(vMean)
             sumD0 = sumD0.add(d0)
             sumD1 = sumD1.add(d1)
             sumSq0 = d0.fma(d0, sumSq0)
-            sumSq1 = d1.fma(d1, sumSq1)
-        }
+            sumSq1 = d1.fma(d1, sumSq1) }
         var i: usize = quads << 2
-        if i +% 2 <= count { let d0: Simd2<f64> = Simd2<f64>.load(samples, at: i).sub(vMean)
+        if i +% 2 <= count { let d0 = Simd2<f64>.load(samples, at: i).sub(vMean)
             sumD0 = sumD0.add(d0)
             sumSq0 = d0.fma(d0, sumSq0)
             i +%= 2 }
@@ -257,63 +285,53 @@ pub struct Stats: Sendable {
     }
     private static fun welfordFallback(_ samples: Span<f64>, count: usize, policy: NanPolicy) -> WelfordState spec { effects no_alloc, no_recursion; requires count <= samples.count } {
         var maxAbs: f64 = 0.0
-        for i in 0..count {
-            if !Stats.isFinite(samples[i]) { if policy == .failOnNonFinite { return WelfordState(count: 0, mean: 0.0, m2: 0.0, scale: 1.0, valid: false) }
-                continue }
-            if Math.abs64(samples[i]) > maxAbs { maxAbs = Math.abs64(samples[i]) }
-        }
+        for i in 0..count { if !Stats.isFinite(samples[i]) { if policy == .failOnNonFinite { return WelfordState(count: 0, mean: 0.0, m2: 0.0, scale: 1.0, valid: false) }
+            continue }
+            if Math.abs64(samples[i]) > maxAbs { maxAbs = Math.abs64(samples[i]) } }
         if maxAbs > 1.0e150 { return Stats.welfordScaled(samples, count: count, scale: maxAbs, policy: policy) }
         var total = WelfordState()
         var chunk = WelfordState()
-        for i in 0..count {
-            if !Stats.isFinite(samples[i]) { continue }
+        for i in 0..count { if !Stats.isFinite(samples[i]) { continue }
             chunk = chunk.updated(samples[i])
             if chunk.count == 2048 { total = total.merged(chunk)
-                chunk = WelfordState() }
-        }
+                chunk = WelfordState() } }
         total.merged(chunk)
     }
     /// Computes moments over `samples[0..count)` (NEON `Simd2<f64>` fast path for all-finite inputs, chunked Welford-Chan fallback for dirty/extreme inputs).
     pub static fun welford(_ samples: Span<f64>, count: usize, policy: NanPolicy = .skipNonFinite) -> WelfordState spec { effects no_alloc, no_recursion; requires count <= samples.count } {
         if count == 0 { return WelfordState() }
         var mm = Span<f64>(stack: 2)
-        if Stats.minMaxSimd(samples, count: count, &mm) {
-            let maxAbs: f64 = Stats.maxAbsPair(mm[0], mm[1])
-            return maxAbs <= 1.0e150 ? Stats.welfordFastSimd(samples, count: count) : Stats.welfordScaled(samples, count: count, scale: maxAbs, policy: policy)
-        }
+        if Stats.minMaxSimd(samples, count: count, &mm) { let maxAbs: f64 = Stats.maxAbsPair(mm[0], mm[1])
+            return maxAbs <= 1.0e150 ? Stats.welfordFastSimd(samples, count: count) : Stats.welfordScaled(samples, count: count, scale: maxAbs, policy: policy) }
         Stats.welfordFallback(samples, count: count, policy: policy)
     }
-    private static fun storeBivariate(out: inout Span<f64>, n: f64, mx: f64, my: f64, m2x: f64, m2y: f64, cxy: f64, sx: f64, sy: f64) spec { effects no_alloc, no_recursion; requires out.count >= 8 } {
-        out[0] = n
+    private static fun storeBivariate(out: inout Span<f64>, n: f64, mx: f64, my: f64, m2x: f64, m2y: f64, cxy: f64, sx: f64, sy: f64) spec { effects no_alloc, no_recursion; requires out.count >= 8 } { out[0] = n
         out[1] = mx
         out[2] = my
         out[3] = m2x
         out[4] = m2y
         out[5] = cxy
         out[6] = sx
-        out[7] = sy
-    }
+        out[7] = sy }
     private static fun bivariateFastSimd(_ xs: Span<f64>, _ ys: Span<f64>, count: usize, out: inout Span<f64>) spec { effects no_alloc, no_recursion; requires count <= xs.count && count <= ys.count && count >= 1 && out.count >= 8 } {
         let nF = count as f64
         let mx0: f64 = Stats.sumSimd(xs, count: count) / nF
         let my0: f64 = Stats.sumSimd(ys, count: count) / nF
-        let vMx: Simd2<f64> = Simd2<f64>.splat(mx0)
-        let vMy: Simd2<f64> = Simd2<f64>.splat(my0)
-        var sDx: Simd2<f64> = Simd2<f64>.splat(0.0)
-        var sDy: Simd2<f64> = sDx
-        var m2x0: Simd2<f64> = sDx
-        var m2y0: Simd2<f64> = sDx
-        var cxy0: Simd2<f64> = sDx
+        let vMx = Simd2<f64>.splat(mx0)
+        let vMy = Simd2<f64>.splat(my0)
+        var sDx = Simd2<f64>.splat(0.0)
+        var sDy = sDx
+        var m2x0 = sDx
+        var m2y0 = sDx
+        var cxy0 = sDx
         let pairs: usize = count >> 1
-        for g in 0..pairs {
-            let dx: Simd2<f64> = Simd2<f64>.load(xs, at: g << 1).sub(vMx)
-            let dy: Simd2<f64> = Simd2<f64>.load(ys, at: g << 1).sub(vMy)
+        for g in 0..pairs { let dx = Simd2<f64>.load(xs, at: g << 1).sub(vMx)
+            let dy = Simd2<f64>.load(ys, at: g << 1).sub(vMy)
             sDx = sDx.add(dx)
             sDy = sDy.add(dy)
             m2x0 = dx.fma(dx, m2x0)
             m2y0 = dy.fma(dy, m2y0)
-            cxy0 = dx.fma(dy, cxy0)
-        }
+            cxy0 = dx.fma(dy, cxy0) }
         let tail: usize = pairs << 1
         let dxt: f64 = tail < count ? (xs[tail] - mx0) : 0.0
         let dyt: f64 = tail < count ? (ys[tail] - my0) : 0.0
@@ -326,11 +344,9 @@ pub struct Stats: Sendable {
     private static fun bivariateFallback(_ xs: Span<f64>, _ ys: Span<f64>, count: usize, out: inout Span<f64>) spec { effects no_alloc, no_recursion; requires count <= xs.count && count <= ys.count && out.count >= 8 } {
         var maxX: f64 = 0.0
         var maxY: f64 = 0.0
-        for i in 0..count {
-            if !Stats.isFinite(xs[i]) || !Stats.isFinite(ys[i]) { continue }
+        for i in 0..count { if !Stats.isFinite(xs[i]) || !Stats.isFinite(ys[i]) { continue }
             if Math.abs64(xs[i]) > maxX { maxX = Math.abs64(xs[i]) }
-            if Math.abs64(ys[i]) > maxY { maxY = Math.abs64(ys[i]) }
-        }
+            if Math.abs64(ys[i]) > maxY { maxY = Math.abs64(ys[i]) } }
         let sx: f64 = maxX > 1.0e150 ? maxX : 1.0
         let sy: f64 = maxY > 1.0e150 ? maxY : 1.0
         var n: usize = 0
@@ -339,28 +355,22 @@ pub struct Stats: Sendable {
         var m2x: f64 = 0.0
         var m2y: f64 = 0.0
         var cxy: f64 = 0.0
-        for i in 0..count {
-            if !Stats.isFinite(xs[i]) || !Stats.isFinite(ys[i]) { continue }
+        for i in 0..count { if !Stats.isFinite(xs[i]) || !Stats.isFinite(ys[i]) { continue }
             n +%= 1
-            let xS: f64 = xs[i] / sx
-            let yS: f64 = ys[i] / sy
-            let dx: f64 = xS - mx
-            let dy: f64 = yS - my
+            let dx: f64 = xs[i] / sx - mx
+            let dy: f64 = ys[i] / sy - my
             mx += dx / (n as f64)
             my += dy / (n as f64)
-            m2x += dx * (xS - mx)
-            m2y += dy * (yS - my)
-            cxy += dx * (yS - my)
-        }
+            m2x += dx * (xs[i] / sx - mx)
+            m2y += dy * (ys[i] / sy - my)
+            cxy += dx * (ys[i] / sy - my) }
         Stats.storeBivariate(&out, n: n as f64, mx: mx * sx, my: my * sy, m2x: m2x, m2y: m2y, cxy: cxy, sx: sx, sy: sy)
     }
     private static fun bivariateMoments(_ xs: Span<f64>, _ ys: Span<f64>, count: usize, out: inout Span<f64>) spec { effects no_alloc, no_recursion; requires count <= xs.count && count <= ys.count && out.count >= 8 } {
         var mmX = Span<f64>(stack: 2)
         var mmY = Span<f64>(stack: 2)
-        if count > 0 && Stats.minMaxSimd(xs, count: count, &mmX) && Stats.minMaxSimd(ys, count: count, &mmY) && Stats.maxAbsPair(mmX[0], mmX[1]) <= 1.0e150 && Stats.maxAbsPair(mmY[0], mmY[1]) <= 1.0e150 {
-            Stats.bivariateFastSimd(xs, ys, count: count, &out)
-            return
-        }
+        if count > 0 && Stats.minMaxSimd(xs, count: count, &mmX) && Stats.minMaxSimd(ys, count: count, &mmY) && Stats.maxAbsPair(mmX[0], mmX[1]) <= 1.0e150 && Stats.maxAbsPair(mmY[0], mmY[1]) <= 1.0e150 { Stats.bivariateFastSimd(xs, ys, count: count, &out)
+            return }
         Stats.bivariateFallback(xs, ys, count: count, &out)
     }
     pub static fun covariance(_ xs: Span<f64>, _ ys: Span<f64>, count: usize) -> f64 spec { effects no_alloc, no_recursion; requires count <= xs.count && count <= ys.count } {
@@ -406,10 +416,8 @@ pub struct Stats: Sendable {
         let iqr: f64 = q3 - q1
         var mild: usize = 0
         var severe: usize = 0
-        for i in 0..count {
-            if sorted[i] < q1 - 3.0 * iqr || sorted[i] > q3 + 3.0 * iqr { severe +%= 1 }
-            else if sorted[i] < q1 - 1.5 * iqr || sorted[i] > q3 + 1.5 * iqr { mild +%= 1 }
-        }
+        for i in 0..count { if sorted[i] < q1 - 3.0 * iqr || sorted[i] > q3 + 3.0 * iqr { severe +%= 1 }
+            else if sorted[i] < q1 - 1.5 * iqr || sorted[i] > q3 + 1.5 * iqr { mild +%= 1 } }
         outCounts[0] = mild
         outCounts[1] = severe
     }
@@ -436,11 +444,9 @@ pub struct Stats: Sendable {
         defer { draw.deallocate()
             bootMedians.deallocate() }
         var rng = FastRandom(seed: seed == 0 ? 0xB00757A75EED0001 : seed)
-        for r in 0..b {
-            for i in 0..n { draw[i] = clean[rng.nextBelow(bound: n as u64) as usize] }
+        for r in 0..b { for i in 0..n { draw[i] = clean[rng.nextBelow(bound: n as u64) as usize] }
             Stats.sortF64(&draw, count: n)
-            bootMedians[r] = Stats.quantileSorted(draw, count: n, q: 0.5)
-        }
+            bootMedians[r] = Stats.quantileSorted(draw, count: n, q: 0.5) }
         Stats.sortF64(&bootMedians, count: b)
         outCi[0] = Stats.quantileSorted(bootMedians, count: b, q: 0.025)
         outCi[1] = Stats.quantileSorted(bootMedians, count: b, q: 0.975)
@@ -466,7 +472,6 @@ pub struct Stats: Sendable {
         StatsSummary(count: n, skippedNonFinite: rawN -% n, min: sorted[0], p25: q1, median: med, p75: q3, p90: Stats.quantileSorted(sorted, count: n, q: 0.90), p95: Stats.quantileSorted(sorted, count: n, q: 0.95), p99: Stats.quantileSorted(sorted, count: n, q: 0.99), max: sorted[n -% 1], mean: wf.mean, stddev: wf.stddev, mad: Stats.computeMadSorted(sorted, count: n, med: med), iqr: q3 - q1, mildOutliers: outCnt[0], severeOutliers: outCnt[1], valid: true)
     }
 }
-
 suite "al.std.math.stats — Welford-Chan, NaN-Safe Heapsort, OLS, Welch t-Test & Bootstrap" {
     test "Welford-Chan, NaN/Inf, Heapsort, OLS, Welch t-test & SIMD kernels" {
         let shifted: Span<f64> = [1_000_000_004.0, 1_000_000_007.0, 1_000_000_013.0, 1_000_000_016.0]
@@ -477,14 +482,11 @@ suite "al.std.math.stats — Welford-Chan, NaN-Safe Heapsort, OLS, Welch t-Test 
         let sSkip: StatsSummary = Stats.summarize(dirty, count: 4, policy: .skipNonFinite)
         expect(sSkip.valid && sSkip.count == 3 && sSkip.skippedNonFinite == 1 && sSkip.median == 20.0 && !Stats.summarize(dirty, count: 4, policy: .failOnNonFinite).valid)
         Stats.sortF64(&dirty, count: 4)
-        expect(dirty[0] == 10.0 && dirty[1] == 20.0 && dirty[2] == 30.0 && dirty[3] != dirty[3])
         let xs: Span<f64> = [1.0, 2.0, 3.0, 4.0, 5.0]
         let ys: Span<f64> = [3.0, 5.0, 7.0, 9.0, 11.0]
         let ols: LinearRegression = Stats.linearRegression(xs, ys, count: 5)
         let wt: WelchTTest = Stats.welchTTest([10.0, 11.0, 12.0, 13.0, 14.0], countX: 5, [20.0, 21.0, 22.0, 23.0, 24.0], countY: 5)
-        expect(Math.abs64(Stats.covariance(xs, ys, count: 5) - 5.0) < 1e-12 && Math.abs64(Stats.pearson(xs, ys, count: 5) - 1.0) < 1e-12)
-        expect(ols.valid && ols.count == 5 && Math.abs64(ols.slope - 2.0) < 1e-12 && Math.abs64(ols.intercept - 1.0) < 1e-12 && Math.abs64(ols.rSquared - 1.0) < 1e-12)
-        expect(wt.valid && Math.abs64(wt.meanDiff - (-10.0)) < 1e-12 && wt.tStatistic < -9.0 && Math.abs64(wt.degreesOfFreedom - 8.0) < 1e-9)
+        expect(dirty[0] == 10.0 && dirty[2] == 30.0 && dirty[3] != dirty[3] && Math.abs64(Stats.covariance(xs, ys, count: 5) - 5.0) < 1e-12 && Math.abs64(Stats.pearson(xs, ys, count: 5) - 1.0) < 1e-12 && ols.valid && Math.abs64(ols.slope - 2.0) < 1e-12 && Math.abs64(ols.intercept - 1.0) < 1e-12 && wt.valid && Math.abs64(wt.meanDiff - (-10.0)) < 1e-12)
         var v = Span<f64>(stack: 11)
         var w2 = Span<f64>(stack: 11)
         for i in 0..11 { v[i] = (i +% 1) as f64

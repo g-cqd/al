@@ -26,7 +26,23 @@ pub struct JSONScan: Sendable {
         p
     }
 
-    /// Single-proxy `@target(simd)` 16B `Simd16<u8>` + `TZCNT` whitespace skipper.
+    @inline(always)
+    private static fun nonWsMask16(
+        _ chunk: Simd16<u8>, _ vSp: Simd16<u8>, _ vTab: Simd16<u8>, _ vLf: Simd16<u8>, _ vCr: Simd16<u8>, _ vAll: Simd16<u8>
+    ) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } {
+        (chunk.eqMask(vSp) | chunk.eqMask(vTab) | chunk.eqMask(vLf) | chunk.eqMask(vCr)) ^ vAll
+    }
+
+    @inline(always)
+    private static fun strSpecialMask16(
+        _ chunk: Simd16<u8>, _ vQuote: Simd16<u8>, _ vSlash: Simd16<u8>, _ vCtrlMask: Simd16<u8>, _ vZero: Simd16<u8>
+    ) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } {
+        chunk.eqMask(vQuote) | chunk.eqMask(vSlash) | (chunk & vCtrlMask).eqMask(vZero)
+    }
+
+    /// Single-proxy `@target(simd)` 64B `anyNonzero + movemask64` + 16B `Simd16<u8>` whitespace skipper.
     private @target(simd) static fun skipWhitespaceSlow(_ buf: Span<u8>, from start: usize, end: usize) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -39,10 +55,19 @@ pub struct JSONScan: Sendable {
         let vLf = Simd16<u8>.splat('\n')
         let vCr = Simd16<u8>.splat('\r')
         let vAll = Simd16<u8>.splat(0xFF)
+        while p + 64 <= end invariant p >= start && p <= end limit end - p {
+            let m0 = JSONScan.nonWsMask16(Simd16<u8>.load(buf, at: p), vSp, vTab, vLf, vCr, vAll)
+            let m1 = JSONScan.nonWsMask16(Simd16<u8>.load(buf, at: p + 16), vSp, vTab, vLf, vCr, vAll)
+            let m2 = JSONScan.nonWsMask16(Simd16<u8>.load(buf, at: p + 32), vSp, vTab, vLf, vCr, vAll)
+            let m3 = JSONScan.nonWsMask16(Simd16<u8>.load(buf, at: p + 48), vSp, vTab, vLf, vCr, vAll)
+            if (m0 | m1 | m2 | m3).anyNonzero() {
+                let target: usize = p + (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize)
+                return target <= end ? target : end
+            }
+            p += 64
+        }
         while p + 16 <= end invariant p >= start && p <= end limit end - p {
-            let chunk = Simd16<u8>.load(buf, at: p)
-            let isWS: Simd16<u8> = chunk.eqMask(vSp) | chunk.eqMask(vTab) | chunk.eqMask(vLf) | chunk.eqMask(vCr)
-            let nonWS: u32 = (isWS ^ vAll).movemask()
+            let nonWS: u32 = JSONScan.nonWsMask16(Simd16<u8>.load(buf, at: p), vSp, vTab, vLf, vCr, vAll).movemask()
             if nonWS != 0 {
                 let target: usize = p + (Bits.trailingZeros32(nonWS) as usize)
                 return target <= end ? target : end
@@ -63,7 +88,7 @@ pub struct JSONScan: Sendable {
     }
 
     /// Skips RFC 8259 whitespace (`SP`, `HTAB`, `LF`, `CR`) with a 1-branch non-WS fast-exit
-    /// and a single-proxy `@target(simd|scalar)` 16-byte `Simd16<u8>` + `TZCNT` fast-path.
+    /// and a single-proxy `@target(simd|scalar)` 64B/16B `Simd16<u8>` + `TZCNT` fast-path.
     @inline(always)
     pub static fun skipWhitespace(_ buf: Span<u8>, from start: usize, end: usize) -> usize
     spec {
@@ -91,7 +116,7 @@ pub struct JSONScan: Sendable {
         p
     }
 
-    /// Single-proxy `@target(simd)` 32B/16B `Simd16<u8>` + `TZCNT` plain JSON string byte skipper.
+    /// Single-proxy `@target(simd)` 64B `anyNonzero + movemask64` + 16B `Simd16<u8>` plain JSON string byte skipper.
     pub @target(simd) static fun skipPlainStringBytes(_ buf: Span<u8>, from start: usize, end: usize) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -103,24 +128,19 @@ pub struct JSONScan: Sendable {
         let vSlash = Simd16<u8>.splat('\\')
         let vCtrlMask = Simd16<u8>.splat(0xE0)
         let vZero = Simd16<u8>.zero()
-        while p + 32 <= end invariant p >= start && p <= end limit end - p {
-            let c0 = Simd16<u8>.load(buf, at: p)
-            let m0: u32 = (c0.eqMask(vQuote) | c0.eqMask(vSlash) | (c0 & vCtrlMask).eqMask(vZero)).movemask()
-            if m0 != 0 {
-                let target: usize = p + (Bits.trailingZeros32(m0) as usize)
+        while p + 64 <= end invariant p >= start && p <= end limit end - p {
+            let m0 = JSONScan.strSpecialMask16(Simd16<u8>.load(buf, at: p), vQuote, vSlash, vCtrlMask, vZero)
+            let m1 = JSONScan.strSpecialMask16(Simd16<u8>.load(buf, at: p + 16), vQuote, vSlash, vCtrlMask, vZero)
+            let m2 = JSONScan.strSpecialMask16(Simd16<u8>.load(buf, at: p + 32), vQuote, vSlash, vCtrlMask, vZero)
+            let m3 = JSONScan.strSpecialMask16(Simd16<u8>.load(buf, at: p + 48), vQuote, vSlash, vCtrlMask, vZero)
+            if (m0 | m1 | m2 | m3).anyNonzero() {
+                let target: usize = p + (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize)
                 return target <= end ? target : end
             }
-            let c1 = Simd16<u8>.load(buf, at: p + 16)
-            let m1: u32 = (c1.eqMask(vQuote) | c1.eqMask(vSlash) | (c1 & vCtrlMask).eqMask(vZero)).movemask()
-            if m1 != 0 {
-                let target: usize = p + 16 + (Bits.trailingZeros32(m1) as usize)
-                return target <= end ? target : end
-            }
-            p += 32
+            p += 64
         }
         while p + 16 <= end invariant p >= start && p <= end limit end - p {
-            let chunk = Simd16<u8>.load(buf, at: p)
-            let mask: u32 = (chunk.eqMask(vQuote) | chunk.eqMask(vSlash) | (chunk & vCtrlMask).eqMask(vZero)).movemask()
+            let mask: u32 = JSONScan.strSpecialMask16(Simd16<u8>.load(buf, at: p), vQuote, vSlash, vCtrlMask, vZero).movemask()
             if mask != 0 {
                 let target: usize = p + (Bits.trailingZeros32(mask) as usize)
                 return target <= end ? target : end

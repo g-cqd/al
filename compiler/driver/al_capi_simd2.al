@@ -19,7 +19,7 @@ pub struct DriverCapiSimd2 {
     private static fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ f: u64) -> u64 { DriverCapiCore.c6(fnAddr, a, b, c, d, e, f) }
 
     private static fun addTargetFeatures(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ feats: Str, featLen: u64) { DriverCapiCore.addTargetFeatures(api, ct, fnVal: fnVal, feats, featLen: featLen) }
-    private static fun defFn(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fty: u64) -> u64 { DriverCapiCore.defFn(api, ct, name, fty: fty, alwaysInline: false) }
+    private static fun defFn(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fty: u64) -> u64 { DriverCapiCore.defFn(api, ct, name, fty: fty, alwaysInline: true) }
     private static fun emitBoundsTrap(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, spArg: u64, idxArg: u64, minElems: u64) { DriverCapiCore.emitBoundsTrap(api, ct, fnVal: fnVal, spArg: spArg, idxArg: idxArg, minElems: minElems) }
 
     private static fun fnTy2(_ api: Span<u64>, ret: u64, p0: u64, p1: u64) -> u64 {
@@ -52,7 +52,7 @@ pub struct DriverCapiSimd2 {
     private static fun emitSimd2LdSt(_ api: Span<u64>, _ ct: Span<u64>, isStore: bool, k: usize, fnTy: u64) {
         let em = "" as u64
         var ca = Span<u64>(stack: 1)
-        let fnV: u64 = DriverCapiSimd2.defFn(api, ct, isStore ? (k == 0 ? "Simd2__store" : "Simd2__store_u64") : (k == 0 ? "Simd2__load" : "Simd2__load_u64"), fty: fnTy)
+        let fnV: u64 = DriverCapiCore.defFn(api, ct, isStore ? (k == 0 ? "Simd2__store" : "Simd2__store_u64") : (k == 0 ? "Simd2__load" : "Simd2__load_u64"), fty: fnTy, alwaysInline: false)
         let spArg: u64 = DriverCapiSimd2.c2(api[5], fnV, isStore ? 1 : 0)
         let idxArg: u64 = DriverCapiSimd2.c2(api[5], fnV, isStore ? 2 : 1)
         DriverCapiSimd2.emitBoundsTrap(api, ct, fnVal: fnV, spArg: spArg, idxArg: idxArg, minElems: k == 0 ? 16 : 2)
@@ -183,7 +183,7 @@ pub struct DriverCapiSimd2 {
         }
     }
 
-    private static fun initSimd2ArgonAndShuffles(_ api: Span<u64>, _ ct: Span<u64>) {
+    private static fun initSimd2ArgonAndShuffles(_ api: Span<u64>, _ ct: Span<u64>, isArm64: bool) {
         let em = "" as u64
         let v2: u64 = ct[28]
         var ps = Span<u64>(stack: 4)
@@ -217,6 +217,8 @@ pub struct DriverCapiSimd2 {
         let _rxr: u64 = DriverCapiSimd2.c2(api[55], ct[19], DriverCapiSimd2.c6(api[57], ct[19], fshrTy, fshrI, ca.rawPtr as u64, 3, em))
         let eorF: u64 = DriverCapiSimd2.defFn(api, ct, "Simd2__eor3", fty: fshrTy)
         let _re3: u64 = DriverCapiSimd2.c2(api[55], ct[19], DriverCapiSimd2.c4(api[42], ct[19], DriverCapiSimd2.c4(api[42], ct[19], DriverCapiSimd2.c2(api[5], eorF, 0), DriverCapiSimd2.c2(api[5], eorF, 1), em), DriverCapiSimd2.c2(api[5], eorF, 2), em))
+        if isArm64 { DriverCapiSimd2.addTargetFeatures(api, ct, fnVal: xarF, "+sha3", featLen: 5)
+            DriverCapiSimd2.addTargetFeatures(api, ct, fnVal: eorF, "+sha3", featLen: 5) }
         let r2Ty: u64 = DriverCapiSimd2.c4(api[13], ct[5], ps.rawPtr as u64, 1, 0)
         for k in 0..3 {
             let rF: u64 = DriverCapiSimd2.defFn(api, ct, k == 0 ? "Simd2__reduce_xor" : (k == 1 ? "Simd2__reduce_add" : "Simd2__reduce_or"), fty: r2Ty)
@@ -348,7 +350,7 @@ pub struct DriverCapiSimd2 {
         let em = "" as u64
         var ps = Span<u64>(stack: 1)
         var ca = Span<u64>(stack: 1)
-        let clFn: u64 = DriverCapiSimd2.defFn(api, ct, "Bits__clmul64", fty: DriverCapiSimd2.fnTy2(api, ret: ct[5], p0: ct[5], p1: ct[5]))
+        let clFn: u64 = DriverCapiCore.defFn(api, ct, "Bits__clmul64", fty: DriverCapiSimd2.fnTy2(api, ret: ct[5], p0: ct[5], p1: ct[5]), alwaysInline: targetCode <= 1)
         DriverCapiSimd2.emitClmul64Body(api, ct, clFn: clFn, targetCode: targetCode)
         DriverCapiSimd2.emitBitcastFn(api, ct, "Math__f32ToBits", fromTy: ct[24], toTy: ct[4])
         DriverCapiSimd2.emitBitcastFn(api, ct, "Math__bitsToF32", fromTy: ct[4], toTy: ct[24])
@@ -430,7 +432,7 @@ pub struct DriverCapiSimd2 {
     }
     private static fun emitCrc32cU8(_ api: Span<u64>, _ ct: Span<u64>, t32: u64, targetCode: u32) {
         let t8: u64 = DriverCapiSimd2.fnTy2(api, ret: ct[4], p0: ct[4], p1: ct[2])
-        let f8: u64 = DriverCapiSimd2.defFn(api, ct, "Bits__crc32cU8", fty: t8)
+        let f8: u64 = DriverCapiCore.defFn(api, ct, "Bits__crc32cU8", fty: t8, alwaysInline: targetCode <= 1)
         let a0: u64 = DriverCapiSimd2.c2(api[5], f8, 0)
         let a1: u64 = DriverCapiSimd2.c2(api[5], f8, 1)
         if targetCode <= 1 {
@@ -442,7 +444,7 @@ pub struct DriverCapiSimd2 {
     }
     private static fun emitCrc32cU32(_ api: Span<u64>, _ ct: Span<u64>, t32: u64, targetCode: u32) -> u64 {
         let em = "" as u64
-        let f32: u64 = DriverCapiSimd2.defFn(api, ct, "Bits__crc32cU32", fty: t32)
+        let f32: u64 = DriverCapiCore.defFn(api, ct, "Bits__crc32cU32", fty: t32, alwaysInline: targetCode <= 1)
         if targetCode <= 1 {
             DriverCapiSimd2.addTargetFeatures(api, ct, fnVal: f32, targetCode == 0 ? "+crc" : "+sse4.2", featLen: targetCode == 0 ? 4 : 7)
             let _r: u64 = DriverCapiSimd2.c2(api[55], ct[19], DriverCapiSimd2.callIntr2(api, ct, targetCode == 0 ? "llvm.aarch64.crc32cw" : "llvm.x86.sse42.crc32.32.32", fty: t32, a0: DriverCapiSimd2.c2(api[5], f32, 0), a1: DriverCapiSimd2.c2(api[5], f32, 1)))
@@ -463,7 +465,7 @@ pub struct DriverCapiSimd2 {
         DriverCapiSimd2.emitCrc32cU8(api, ct, t32: t32, targetCode: targetCode)
         let f32: u64 = DriverCapiSimd2.emitCrc32cU32(api, ct, t32: t32, targetCode: targetCode)
         let t64: u64 = DriverCapiSimd2.fnTy2(api, ret: ct[4], p0: ct[4], p1: ct[5])
-        let f64: u64 = DriverCapiSimd2.defFn(api, ct, "Bits__crc32cU64", fty: t64)
+        let f64: u64 = DriverCapiCore.defFn(api, ct, "Bits__crc32cU64", fty: t64, alwaysInline: targetCode <= 1)
         let c64: u64 = DriverCapiSimd2.c2(api[5], f64, 0)
         let v64: u64 = DriverCapiSimd2.c2(api[5], f64, 1)
         if targetCode == 0 { DriverCapiSimd2.addTargetFeatures(api, ct, fnVal: f64, "+crc", featLen: 4)
@@ -484,7 +486,7 @@ pub struct DriverCapiSimd2 {
         DriverCapiSimd2.initSimd2Constructors(api, ct)
         DriverCapiSimd2.initSimd2Mem(api, ct)
         DriverCapiSimd2.initSimd2OpsAndCrypto(api, ct, targetCode: targetCode)
-        DriverCapiSimd2.initSimd2ArgonAndShuffles(api, ct)
+        DriverCapiSimd2.initSimd2ArgonAndShuffles(api, ct, isArm64: targetCode == 0)
         DriverCapiSimd2.initSimd2Sha512(api, ct, isArm64: targetCode == 0)
         DriverCapiSimd2.initSimd16Aes(api, ct, targetCode: targetCode)
         DriverCapiSimd2.initSimd4Dot(api, ct, targetCode: targetCode)

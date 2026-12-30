@@ -13,6 +13,7 @@
 /// ```
 proven mod al.std.ml.nn_ops
 
+use al.std.intrinsics.accel
 use al.std.math.float_math
 use al.std.ml.dequant
 
@@ -319,12 +320,45 @@ pub struct NnOps: Sendable {
         true
     }
 
-    /// Residual connection in place via 4-wide NEON `Simd4<f32>.add` (`FADD.4S`): `dst[i] += addend[i]`.
+    /// Single-proxy hardware-accelerated `f32` dot product delegating to `AlAccel.dotF32` (dual-accumulator `FMLA.4S`).
+    pub static fun dot(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32
+    spec { effects no_alloc, no_recursion; requires count <= a.count && count <= b.count } {
+        AlAccel.dotF32(a, b, count: count)
+    }
+
+    /// Vectorized `Simd4<f32>.fma` (`FMLA.4S`) AXPY: `dst[i] = alpha * x[i] + dst[i]` (dual-unrolled, zero alloc).
+    pub static fun axpy(alpha: f32, _ x: Span<f32>, dst: inout Span<f32>, count: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if count > x.count || count > dst.count { return false }
+        let vA = Simd4<f32>.splat(alpha)
+        var i: usize = 0
+        while i +% 8 <= count limit 131_072 {
+            vA.fma(Simd4<f32>.load(x, at: i), Simd4<f32>.load(dst, at: i)).store(&dst, at: i)
+            vA.fma(Simd4<f32>.load(x, at: i +% 4), Simd4<f32>.load(dst, at: i +% 4)).store(&dst, at: i +% 4)
+            i +%= 8
+        }
+        while i +% 4 <= count limit 2 {
+            vA.fma(Simd4<f32>.load(x, at: i), Simd4<f32>.load(dst, at: i)).store(&dst, at: i)
+            i +%= 4
+        }
+        while i < count limit 4 {
+            dst[i] = Math.fma32(alpha, x[i], dst[i])
+            i +%= 1
+        }
+        true
+    }
+
+    /// Residual connection in place via 8-wide dual-unrolled NEON `Simd4<f32>.add` (`FADD.4S`): `dst[i] += addend[i]`.
     pub static fun addResidual(dst: inout Span<f32>, _ addend: Span<f32>, count: usize) -> bool
     spec { effects no_alloc, no_recursion } {
         if count > dst.count || count > addend.count { return false }
         var i: usize = 0
-        while i +% 4 <= count limit 262_144 {
+        while i +% 8 <= count limit 131_072 {
+            Simd4<f32>.load(dst, at: i).add(Simd4<f32>.load(addend, at: i)).store(&dst, at: i)
+            Simd4<f32>.load(dst, at: i +% 4).add(Simd4<f32>.load(addend, at: i +% 4)).store(&dst, at: i +% 4)
+            i +%= 8
+        }
+        while i +% 4 <= count limit 2 {
             Simd4<f32>.load(dst, at: i).add(Simd4<f32>.load(addend, at: i)).store(&dst, at: i)
             i +%= 4
         }
@@ -336,101 +370,55 @@ pub struct NnOps: Sendable {
     }
 
     /// Bounds-checked dense `f32` matrix-vector multiply `out[r] = dot(W[rowOff + r*cols .. +cols], x[0..cols])`.
-    /// Dispatches each row through multi-target SIMD `dotF32` (`target(scalar|neon|avx2|avx512)`).
-    pub static fun matVecF32(
-        _ weights: Span<f32>,
-        wOffset: usize,
-        _ x: Span<f32>,
-        rows: usize,
-        cols: usize,
-        out: inout Span<f32>
-    ) -> bool
+    /// Dispatches each row through single-proxy `AlAccel.dotF32` (`@target(neon|avx2|wasm_simd|scalar)`).
+    pub static fun matVecF32(_ weights: Span<f32>, wOffset: usize, _ x: Span<f32>, rows: usize, cols: usize, out: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
-        if cols > x.count || rows > out.count || rows > 1_048_576 || cols > 1_048_576 {
-            return false
-        }
+        if cols > x.count || rows > out.count || rows > 1_048_576 || cols > 1_048_576 { return false }
         let total: usize = rows *% cols
-        if wOffset > weights.count || weights.count -% wOffset < total {
-            return false
-        }
+        if wOffset > weights.count || weights.count -% wOffset < total { return false }
         for r in 0..rows {
             let rStart: usize = wOffset +% r *% cols
-            let rowSlice: Span<f32> = weights[rStart..(rStart +% cols)]
-            out[r] = dotF32(rowSlice, x, count: cols)
+            out[r] = AlAccel.dotF32(weights[rStart..(rStart +% cols)], x, count: cols)
         }
         true
     }
 
     /// Quantized `Q8_0` matrix-vector multiply: `rows` rows, each containing `blocksPerRow` `Q8_0` blocks (`34` B/block).
-    pub static fun matVecQ8Zero(
-        _ weightsQ8: Span<u8>,
-        wByteOffset: usize,
-        _ x: Span<f32>,
-        rows: usize,
-        blocksPerRow: usize,
-        out: inout Span<f32>
-    ) -> bool
+    pub static fun matVecQ8Zero(_ weightsQ8: Span<u8>, wByteOffset: usize, _ x: Span<f32>, rows: usize, blocksPerRow: usize, out: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
         let cols: usize = blocksPerRow *% 32
         let rowBytes: usize = blocksPerRow *% 34
-        if rows > out.count || cols > x.count || rows > 1_048_576 || blocksPerRow > 32_768 {
-            return false
-        }
+        if rows > out.count || cols > x.count || rows > 1_048_576 || blocksPerRow > 32_768 { return false }
         let totalBytes: usize = rows *% rowBytes
-        if wByteOffset > weightsQ8.count || weightsQ8.count -% wByteOffset < totalBytes {
-            return false
-        }
+        if wByteOffset > weightsQ8.count || weightsQ8.count -% wByteOffset < totalBytes { return false }
         for r in 0..rows {
             let rStart: usize = wByteOffset +% r *% rowBytes
-            let rowSlice: Span<u8> = weightsQ8[rStart..(rStart +% rowBytes)]
-            out[r] = BlockDequant.dotQ8ZeroF32(rowSlice, x, blocks: blocksPerRow)
+            out[r] = BlockDequant.dotQ8ZeroF32(weightsQ8[rStart..(rStart +% rowBytes)], x, blocks: blocksPerRow)
         }
         true
     }
 
     /// Quantized `Q4_0` matrix-vector multiply: `rows` rows, each containing `blocksPerRow` `Q4_0` blocks (`18` B/block).
-    pub static fun matVecQ4Zero(
-        _ weightsQ4: Span<u8>,
-        wByteOffset: usize,
-        _ x: Span<f32>,
-        rows: usize,
-        blocksPerRow: usize,
-        out: inout Span<f32>
-    ) -> bool
+    pub static fun matVecQ4Zero(_ weightsQ4: Span<u8>, wByteOffset: usize, _ x: Span<f32>, rows: usize, blocksPerRow: usize, out: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
         let cols: usize = blocksPerRow *% 32
         let rowBytes: usize = blocksPerRow *% 18
-        if rows > out.count || cols > x.count || rows > 1_048_576 || blocksPerRow > 32_768 {
-            return false
-        }
+        if rows > out.count || cols > x.count || rows > 1_048_576 || blocksPerRow > 32_768 { return false }
         let totalBytes: usize = rows *% rowBytes
-        if wByteOffset > weightsQ4.count || weightsQ4.count -% wByteOffset < totalBytes {
-            return false
-        }
+        if wByteOffset > weightsQ4.count || weightsQ4.count -% wByteOffset < totalBytes { return false }
         for r in 0..rows {
             let rStart: usize = wByteOffset +% r *% rowBytes
-            let rowSlice: Span<u8> = weightsQ4[rStart..(rStart +% rowBytes)]
-            out[r] = BlockDequant.dotQ4ZeroF32(rowSlice, x, blocks: blocksPerRow)
+            out[r] = BlockDequant.dotQ4ZeroF32(weightsQ4[rStart..(rStart +% rowBytes)], x, blocks: blocksPerRow)
         }
         true
     }
 
     /// Bounds-checked token embedding lookup: copies row `tokenId` of `table[vocabSize, hiddenSize]` into `out`.
-    pub static fun embeddingLookupF32(
-        _ table: Span<f32>,
-        vocabSize: usize,
-        hiddenSize: usize,
-        tokenId: usize,
-        out: inout Span<f32>
-    ) -> bool
+    pub static fun embeddingLookupF32(_ table: Span<f32>, vocabSize: usize, hiddenSize: usize, tokenId: usize, out: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
-        if tokenId >= vocabSize || hiddenSize > out.count || vocabSize > 1_048_576 || hiddenSize > 65_536 {
-            return false
-        }
+        if tokenId >= vocabSize || hiddenSize > out.count || vocabSize > 1_048_576 || hiddenSize > 65_536 { return false }
         let off: usize = tokenId *% hiddenSize
-        if off > table.count || table.count -% off < hiddenSize {
-            return false
-        }
+        if off > table.count || table.count -% off < hiddenSize { return false }
         var i: usize = 0
         while i +% 4 <= hiddenSize limit 16_384 {
             Simd4<f32>.load(table, at: off +% i).store(&out, at: i)

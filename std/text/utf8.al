@@ -160,7 +160,27 @@ pub struct UTF8: Sendable {
         true
     }
 
-    /// Runs the Keiser-Lemire (2021) 3-LUT `Simd16<u8>.tbl` loop with 32-byte ASCII fast-path skipping
+    /// Advances past contiguous 64-byte pure 7-bit ASCII blocks at `bytes[start..count)` (1 branch / 64B).
+    @inline(always)
+    private static fun skipAscii64(_ bytes: Span<u8>, from start: usize, count: usize, _ highMask: Simd16<u8>) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start >= 3 && start <= count && count <= bytes.count && bytes.count <= 1_000_000_000
+        ensures result >= start && result <= count
+    } {
+        var idx: usize = start
+        while idx + 64 <= count invariant idx >= start && idx <= count limit count - idx {
+            let acc: Simd16<u8> = Simd16<u8>.load(bytes, at: idx)
+                | Simd16<u8>.load(bytes, at: idx + 16)
+                | Simd16<u8>.load(bytes, at: idx + 32)
+                | Simd16<u8>.load(bytes, at: idx + 48)
+            if (acc & highMask).anyNonzero() { break }
+            idx += 64
+        }
+        idx
+    }
+
+    /// Runs the Keiser-Lemire (2021) 3-LUT `Simd16<u8>.tbl` loop with 64-byte ASCII fast-path skipping
     /// from codepoint boundary `start >= 3` (`@target(simd)` single-proxy).
     /// Returns the ending byte offset (`<= bytes.count`), or `bytes.count + 1` on any UTF-8 violation.
     private @target(simd) static fun validateBlocks(_ bytes: Span<u8>, from start: usize) -> usize
@@ -193,12 +213,7 @@ pub struct UTF8: Sendable {
                     }
                     prevNonAscii = false
                 }
-                // 32-byte ASCII fast-path skip when next 16 bytes are also pure 7-bit ASCII
-                if index + 32 <= count && (Simd16<u8>.load(bytes, at: index + 16) & highMask).allZero() {
-                    index += 32
-                } else {
-                    index += 16
-                }
+                index = UTF8.skipAscii64(bytes, from: index + 16, count: count, highMask)
             } else {
                 let prev1 = Simd16<u8>.load(bytes, at: index - 1)
                 let prev2 = Simd16<u8>.load(bytes, at: index - 2)
