@@ -1,10 +1,11 @@
-/// Unified 32-Bit Target Availability Lattice SSoT (`proven mod`, BSOTA-17 / `t743`).
+/// Unified 32-Bit Target Availability Lattice SSoT + Extended ARM64 ISA Feature Mask (`proven mod`, BSOTA-17 / `W114-C`).
 ///
-/// Zero new buffer/allocator wrapper types — pure `u32` bitmask algebra over four orthogonal axes:
+/// Pure `u32` bitmask algebra over four orthogonal axes:
 /// - `bits  0..7`  (`ArchMask`):    `arm64 | x86_64 | x86 | riscv64 | riscv64-rvv | wasm32 | metal-air`
 /// - `bits  8..15` (`OsMask`):      `macos | linux | ios | iossim | wasi | freestanding`
 /// - `bits 16..17` (`PtrMask`):     `ptr32 | ptr64`
-/// - `bits 18..29` (`ReqFeatMask`): `neon | sha2 | sha512 | aes | avx2 | avx512 | shani | rvv | zbc | simd128 | clmul | sme`
+/// - `bits 18..31` (`ReqFeatMask`): `neon | sha2 | sha512 | aes | avx2 | avx512 | shani | rvv | zbc | simd128 | clmul | sme | arm64-v86 | sme2`
+/// Plus fine-grained orthogonal extended ARMv8.2–v9.2 feature bits (`extFeat*`): `crc32 | dotprod | fhm | i8mm | bf16 | sme2`.
 ///
 /// Strictly `no_alloc`, `no_recursion`, and C11-seed-safe (zero `pub static let`, zero `al.std.*` imports).
 proven mod compiler.sema.target_mask
@@ -53,6 +54,18 @@ pub struct TargetMask {
     pub static var featClmul: u32 spec { effects no_alloc, no_recursion } { 0x1000_0000 }
     /// Official ARMv9 / Apple M4+ Scalable Matrix Extension (`@target(sme)`, App Store Guideline 2.5.1 safe, zero raw AMX).
     pub static var featArm64Sme: u32 spec { effects no_alloc, no_recursion } { 0x2000_0000 }
+    /// ARMv8.6-A / Apple M2+ matrix & bfloat16 (`@target(i8mm)`, `@target(bf16)`, bit 30).
+    pub static var featArm64V86: u32 spec { effects no_alloc, no_recursion } { 0x4000_0000 }
+    /// Official ARMv9.2 / Apple M4+ SME2 (`@target(sme2)`, implies `featArm64Sme`, bit 31).
+    pub static var featArm64Sme2: u32 spec { effects no_alloc, no_recursion } { 0x8000_0000 }
+
+    /// Fine-grained orthogonal extended ARMv8.2–v9.2 ISA feature bits (for `extFeatsFromName`/`satisfiesExt`).
+    pub static var extFeatCrc32: u32 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var extFeatDotprod: u32 spec { effects no_alloc, no_recursion } { 2 }
+    pub static var extFeatFhm: u32 spec { effects no_alloc, no_recursion } { 4 }
+    pub static var extFeatI8mm: u32 spec { effects no_alloc, no_recursion } { 8 }
+    pub static var extFeatBf16: u32 spec { effects no_alloc, no_recursion } { 16 }
+    pub static var extFeatSme2: u32 spec { effects no_alloc, no_recursion } { 32 }
 
     /// Unconstrained portable mask: every arch, every OS, 32/64-bit pointers, zero extra ISA features.
     pub static var portable: u32 spec { effects no_alloc, no_recursion } { 0x0003_FFFF }
@@ -104,11 +117,21 @@ pub struct TargetMask {
         true
     }
 
+    private static fun archArmExtFromName(_ src: Span<u8>, off: usize, len: usize, armBase: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if TargetMask.eqBytes(src, off: off, len: len, b"i8mm") || TargetMask.eqBytes(src, off: off, len: len, b"bf16")
+            || TargetMask.eqBytes(src, off: off, len: len, b"arm64-v86") { return armBase | TargetMask.featNeon | TargetMask.featArm64V86 }
+        if TargetMask.eqBytes(src, off: off, len: len, b"sme") || TargetMask.eqBytes(src, off: off, len: len, b"arm64-sme") { return armBase | TargetMask.featArm64Sme }
+        (TargetMask.eqBytes(src, off: off, len: len, b"sme2") || TargetMask.eqBytes(src, off: off, len: len, b"arm64-sme2")) ? (armBase | TargetMask.featArm64Sme | TargetMask.featArm64Sme2) : 0
+    }
+
     private static fun archArmFromName(_ src: Span<u8>, off: usize, len: usize) -> u32
     spec { effects no_alloc, no_recursion } {
-        if TargetMask.eqBytes(src, off: off, len: len, b"arm64") || TargetMask.eqBytes(src, off: off, len: len, b"aarch64") { return TargetMask.archArm64 | TargetMask.osAll | TargetMask.ptr64 }
-        if TargetMask.eqBytes(src, off: off, len: len, b"neon") { return TargetMask.archArm64 | TargetMask.osAll | TargetMask.ptr64 | TargetMask.featNeon }
-        (TargetMask.eqBytes(src, off: off, len: len, b"sme") || TargetMask.eqBytes(src, off: off, len: len, b"arm64-sme")) ? (TargetMask.archArm64 | TargetMask.osAll | TargetMask.ptr64 | TargetMask.featArm64Sme) : 0
+        let armBase: u32 = TargetMask.archArm64 | TargetMask.osAll | TargetMask.ptr64
+        if TargetMask.eqBytes(src, off: off, len: len, b"arm64") || TargetMask.eqBytes(src, off: off, len: len, b"aarch64") { return armBase }
+        if TargetMask.eqBytes(src, off: off, len: len, b"neon") || TargetMask.eqBytes(src, off: off, len: len, b"crc32")
+            || TargetMask.eqBytes(src, off: off, len: len, b"dotprod") || TargetMask.eqBytes(src, off: off, len: len, b"fhm") { return armBase | TargetMask.featNeon }
+        TargetMask.archArmExtFromName(src, off: off, len: len, armBase: armBase)
     }
 
     private static fun archArmX86FromName(_ src: Span<u8>, off: usize, len: usize) -> u32
@@ -168,9 +191,32 @@ pub struct TargetMask {
         o != 0 ? o : TargetMask.featFromName(src, off: off, len: len)
     }
 
-    /// Lattice meet: intersects allowed arch/OS/ptr sets and unions required ISA features.
+    /// Parses an extended ARMv8.2–v9.2 ISA feature tag (`crc32`, `dotprod`, `fhm`, `i8mm`, `bf16`, `sme2`) into its `extFeat*` bit (`0` if none).
+    pub static fun extFeatsFromName(_ src: Span<u8>, off: usize, len: usize) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if TargetMask.eqBytes(src, off: off, len: len, b"crc32") { return TargetMask.extFeatCrc32 }
+        if TargetMask.eqBytes(src, off: off, len: len, b"dotprod") { return TargetMask.extFeatDotprod }
+        if TargetMask.eqBytes(src, off: off, len: len, b"fhm") { return TargetMask.extFeatFhm }
+        if TargetMask.eqBytes(src, off: off, len: len, b"i8mm") { return TargetMask.extFeatI8mm }
+        if TargetMask.eqBytes(src, off: off, len: len, b"bf16") { return TargetMask.extFeatBf16 }
+        (TargetMask.eqBytes(src, off: off, len: len, b"sme2") || TargetMask.eqBytes(src, off: off, len: len, b"arm64-sme2")) ? TargetMask.extFeatSme2 : 0
+    }
+
+    /// Returns the baseline extended ARM64 ISA feature bits guaranteed on `targetCode`.
+    /// Apple Silicon (macOS/iOS ARM64) guarantees `crc32 | dotprod | fhm`; generic Linux ARM64 guarantees `crc32`.
+    pub static fun extFeatsForTargetId(_ t: u32) -> u32 spec { effects no_alloc, no_recursion } {
+        let m: u32 = TargetMask.fromTargetId(t)
+        if (m & TargetMask.archArm64) == 0 { return 0 }
+        var ext: u32 = TargetMask.extFeatCrc32
+        if (m & TargetMask.osDarwin) != 0 { ext |= TargetMask.extFeatDotprod | TargetMask.extFeatFhm }
+        if (m & TargetMask.featArm64V86) != 0 { ext |= TargetMask.extFeatI8mm | TargetMask.extFeatBf16 }
+        if (m & TargetMask.featArm64Sme2) != 0 { ext |= TargetMask.extFeatSme2 }
+        ext
+    }
+
+    /// Lattice meet: intersects allowed arch/OS/ptr sets and unions required ISA features (`bits 18..31`).
     pub static fun meet(_ a: u32, _ b: u32) -> u32 spec { effects no_alloc, no_recursion } {
-        ((a & b) & 0x0003_FFFF) | ((a | b) & 0x3FFC_0000)
+        ((a & b) & 0x0003_FFFF) | ((a | b) & 0xFFFC_0000)
     }
 
     /// Returns `true` iff `ctxMask` satisfies every arch, OS, pointer-width, and ISA feature constraint in `reqMask`.
@@ -178,13 +224,19 @@ pub struct TargetMask {
         let archOk: bool = (ctxMask & reqMask & 0x0000_00FF) != 0
         let osOk: bool = (ctxMask & reqMask & 0x0000_FF00) != 0
         let ptrOk: bool = (ctxMask & reqMask & 0x0003_0000) != 0
-        let featOk: bool = ((reqMask & 0x3FFC_0000) & (~(ctxMask & 0x3FFC_0000))) == 0
+        let featOk: bool = ((reqMask & 0xFFFC_0000) & (~(ctxMask & 0xFFFC_0000))) == 0
         archOk && osOk && ptrOk && featOk
+    }
+
+    /// Returns `true` iff `(ctxMask, ctxExt)` satisfies both `reqMask` and every extended ISA bit in `reqExt`.
+    pub static fun satisfiesExt(ctxMask: u32, ctxExt: u32, reqMask: u32, reqExt: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TargetMask.satisfies(ctxMask: ctxMask, reqMask: reqMask) && (reqExt & (~ctxExt)) == 0
     }
 
     /// Returns the bitmask of requirements from `reqMask` NOT satisfied by `ctxMask` (`0` iff `satisfies` is true).
     pub static fun missingArchMask(ctxMask: u32, reqMask: u32) -> u32 spec { effects no_alloc, no_recursion } {
-        var miss: u32 = (reqMask & 0x3FFC_0000) & (~(ctxMask & 0x3FFC_0000))
+        var miss: u32 = (reqMask & 0xFFFC_0000) & (~(ctxMask & 0xFFFC_0000))
         if (ctxMask & reqMask & 0x0000_00FF) == 0 { miss |= reqMask & 0x0000_00FF }
         if (ctxMask & reqMask & 0x0000_FF00) == 0 { miss |= reqMask & 0x0000_FF00 }
         if (ctxMask & reqMask & 0x0003_0000) == 0 { miss |= reqMask & 0x0003_0000 }
@@ -238,6 +290,22 @@ pub struct TargetMask {
         if (mask & TargetMask.featSimd128) != 0 { TargetMask.appendTag(&out, &pos, b"simd128") }
         if (mask & TargetMask.featClmul) != 0 { TargetMask.appendTag(&out, &pos, b"clmul") }
         if (mask & TargetMask.featArm64Sme) != 0 { TargetMask.appendTag(&out, &pos, b"sme") }
+        if (mask & TargetMask.featArm64V86) != 0 { TargetMask.appendTag(&out, &pos, b"arm64-v86") }
+        if (mask & TargetMask.featArm64Sme2) != 0 { TargetMask.appendTag(&out, &pos, b"sme2") }
+    }
+
+    /// Formats set extended ARMv8.2–v9.2 ISA feature bits (`extFeat*`) as comma-separated ASCII tags into `out`.
+    pub static fun formatExtFeats(_ extMask: u32, out: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var pos = Span<usize>(stack: 1)
+        pos[0] = 0
+        if (extMask & TargetMask.extFeatCrc32) != 0 { TargetMask.appendTag(&out, &pos, b"crc32") }
+        if (extMask & TargetMask.extFeatDotprod) != 0 { TargetMask.appendTag(&out, &pos, b"dotprod") }
+        if (extMask & TargetMask.extFeatFhm) != 0 { TargetMask.appendTag(&out, &pos, b"fhm") }
+        if (extMask & TargetMask.extFeatI8mm) != 0 { TargetMask.appendTag(&out, &pos, b"i8mm") }
+        if (extMask & TargetMask.extFeatBf16) != 0 { TargetMask.appendTag(&out, &pos, b"bf16") }
+        if (extMask & TargetMask.extFeatSme2) != 0 { TargetMask.appendTag(&out, &pos, b"sme2") }
+        pos[0]
     }
 
     private static fun formatFeatBits(_ mask: u32, out: inout Span<u8>, pos: inout Span<usize>)

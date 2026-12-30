@@ -2,8 +2,8 @@
 ///
 /// Consumers call **one canonical entry point** (`AlAccel.dotF32`, `AlAccel.sumF32`, `AlAccel.addF32`,
 /// `AlAccel.mulF32`, `AlAccel.scaleF32`, `AlAccel.fmaF32`, `AlAccel.argmaxF32`, `AlAccel.xorBytes`,
-/// `AlAccel.isAscii`, `AlAccel.memchr`, `AlAccel.findByte`, `AlAccel.countByte`, `AlAccel.crc32c`,
-/// `AlAccel.detectedCluster`) without ever checking CPU ISA flags.
+/// `AlAccel.isAscii`, `AlAccel.memchr`, `AlAccel.findByte`, `AlAccel.countByte`, `AlAccel.lut64`,
+/// `AlAccel.crc32c`, `AlAccel.detectedCluster`) without ever checking CPU ISA flags.
 ///
 /// Multi-target `@target(neon|avx2|wasm_simd|scalar)` overloads compile directly to the fastest target ISA
 /// with zero `unsafe`, zero heap allocations, and identical formally proved `spec` contracts.
@@ -49,13 +49,10 @@ pub struct AlAccel: Sendable {
 
     pub @target(neon) static fun dotF32(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32
     spec { effects no_alloc, no_recursion; requires count <= a.count && count <= b.count } { AlAccel.dotF32Simd(a, b, count: count) }
-
     pub @target(avx2) static fun dotF32(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32
     spec { effects no_alloc, no_recursion; requires count <= a.count && count <= b.count } { AlAccel.dotF32Simd(a, b, count: count) }
-
     pub @target(wasm_simd) static fun dotF32(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32
     spec { effects no_alloc, no_recursion; requires count <= a.count && count <= b.count } { AlAccel.dotF32Simd(a, b, count: count) }
-
     pub @target(scalar) static fun dotF32(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32
     spec { effects no_alloc, no_recursion; requires count <= a.count && count <= b.count } {
         var acc: f32 = 0.0
@@ -224,13 +221,10 @@ pub struct AlAccel: Sendable {
 
     pub @target(neon) static fun addF32(_ a: Span<f32>, _ b: Span<f32>, count: usize, out: inout Span<f32>)
     spec { effects no_alloc, no_recursion; requires count <= a.count && count <= b.count && count <= out.count } { AlAccel.addF32Simd(a, b, count: count, &out) }
-
     pub @target(avx2) static fun addF32(_ a: Span<f32>, _ b: Span<f32>, count: usize, out: inout Span<f32>)
     spec { effects no_alloc, no_recursion; requires count <= a.count && count <= b.count && count <= out.count } { AlAccel.addF32Simd(a, b, count: count, &out) }
-
     pub @target(wasm_simd) static fun addF32(_ a: Span<f32>, _ b: Span<f32>, count: usize, out: inout Span<f32>)
     spec { effects no_alloc, no_recursion; requires count <= a.count && count <= b.count && count <= out.count } { AlAccel.addF32Simd(a, b, count: count, &out) }
-
     pub @target(scalar) static fun addF32(_ a: Span<f32>, _ b: Span<f32>, count: usize, out: inout Span<f32>)
     spec { effects no_alloc, no_recursion; requires count <= a.count && count <= b.count && count <= out.count } {
         var i: usize = 0
@@ -477,6 +471,12 @@ pub struct AlAccel: Sendable {
         }
         total
     }
+
+    /// Hardware 64-byte table lookup (`t0..t3`, indices `0..63`, OOB `>= 64 -> 0`) via `Simd16<u8>.tbl4`
+    /// (1-insn ARM64 `tbl.16b`, `4x vpshufb` on x86-64, `4x i8x16.swizzle` on WASM32; zero caller ISA checks).
+    @inline(always)
+    pub static fun lut64(_ t0: Simd16<u8>, _ t1: Simd16<u8>, _ t2: Simd16<u8>, _ t3: Simd16<u8>, _ idx: Simd16<u8>) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } { Simd16<u8>.tbl4(t0, t1, t2, t3, idx) }
 
     /// Castagnoli CRC32C (`0x82F63B78`, delegates to `Crc32c.compute`: 4-way 64B `PMULL`/`PCLMULQDQ` + hardware `crc32c`).
     pub static fun crc32c(_ bytes: Span<u8>, seed: u32 = 0) -> u32

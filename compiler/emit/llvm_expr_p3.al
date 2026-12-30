@@ -88,7 +88,7 @@ pub struct LlvmExprP3 {
         if synthTok == 0xFFFF_FFD3 || synthTok == 0xFFFF_FFD4 || synthTok == 0xFFFF_FF10 || synthTok == 0xFFFF_FF1E || synthTok == 0xFFFF_FF1F {
             return LlvmTy.i32
         }
-        if synthTok == 0xFFFF_FF16 || synthTok == 0xFFFF_FF17 {
+        if synthTok == 0xFFFF_FF16 || synthTok == 0xFFFF_FF17 || (synthTok >= 0xFFFF_FE7A && synthTok <= 0xFFFF_FE7C) {
             return LlvmTy.simd16
         }
         if synthTok == 0xFFFF_FFD9 {
@@ -100,6 +100,9 @@ pub struct LlvmExprP3 {
     pub static fun simd4F32MethodArgType(synthTok: u32, argIdx: usize, rawTy: LlvmTy) -> LlvmTy {
         if synthTok == 0xFFFF_FF25 {
             return LlvmTy.i32
+        }
+        if synthTok >= 0xFFFF_FE7D && synthTok <= 0xFFFF_FE7F {
+            return LlvmTy.simd4
         }
         if synthTok == 0xFFFF_FF24 {
             return argIdx == 0 ? rawTy : LlvmTy.i64

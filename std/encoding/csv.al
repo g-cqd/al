@@ -13,7 +13,7 @@
 /// ```
 proven mod al.std.encoding.csv
 
-use al.std.text.scan
+use al.std.intrinsics.simd
 use al.std.text.string
 use al.std.text.text_stream
 
@@ -100,11 +100,82 @@ pub struct CSV: Sendable {
         wp
     }
 
+    /// Single-proxy multi-ISA 16-byte SIMD scanner for one needle byte (`Simd16<u8>.eqMask().movemask()`, 0 `unsafe`).
+    private @target(simd) static fun findByte1(_ src: Span<u8>, from start: usize, to end: usize, _ needle: u8) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= src.count; ensures result <= end } {
+        let vn = Simd16<u8>.splat(needle)
+        var i: usize = start
+        while i +% 16 <= end limit 1_048_576 {
+            let mask: u32 = Simd16<u8>.load(src, at: i).eqMask(vn).movemask() & 0xFFFF
+            if mask != 0 {
+                let hit: usize = i +% (Bits.trailingZeros32(mask) as usize)
+                return hit < end ? hit : end
+            }
+            i +%= 16
+        }
+        while i < end limit 16 {
+            if src[i] == needle { return i }
+            i +%= 1
+        }
+        end
+    }
+
+    private @target(scalar) static fun findByte1(_ src: Span<u8>, from start: usize, to end: usize, _ needle: u8) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= src.count; ensures result <= end } {
+        var i: usize = start
+        while i < end limit 16_777_216 {
+            if src[i] == needle { return i }
+            i +%= 1
+        }
+        end
+    }
+
+    /// Single-proxy multi-ISA 16-byte SIMD scanner for 4 CSV structural bytes (`delimiter`, `'"'`, `'\r'`, `'\n'`/`0`).
+    private @target(simd) static fun findSpecial4(
+        _ src: Span<u8>, from start: usize, to end: usize, _ b0: u8, _ b1: u8, _ b2: u8, _ b3: u8
+    ) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= src.count; ensures result <= end } {
+        let v0 = Simd16<u8>.splat(b0)
+        let v1 = Simd16<u8>.splat(b1)
+        let v2 = Simd16<u8>.splat(b2)
+        let v3 = Simd16<u8>.splat(b3)
+        var i: usize = start
+        while i +% 16 <= end limit 1_048_576 {
+            let chunk: Simd16<u8> = Simd16<u8>.load(src, at: i)
+            let m01: Simd16<u8> = chunk.eqMask(v0).or(chunk.eqMask(v1))
+            let m23: Simd16<u8> = chunk.eqMask(v2).or(chunk.eqMask(v3))
+            let mask: u32 = m01.or(m23).movemask() & 0xFFFF
+            if mask != 0 {
+                let hit: usize = i +% (Bits.trailingZeros32(mask) as usize)
+                return hit < end ? hit : end
+            }
+            i +%= 16
+        }
+        while i < end limit 16 {
+            let c: u8 = src[i]
+            if c == b0 || c == b1 || c == b2 || c == b3 { return i }
+            i +%= 1
+        }
+        end
+    }
+
+    private @target(scalar) static fun findSpecial4(
+        _ src: Span<u8>, from start: usize, to end: usize, _ b0: u8, _ b1: u8, _ b2: u8, _ b3: u8
+    ) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= src.count; ensures result <= end } {
+        var i: usize = start
+        while i < end limit 16_777_216 {
+            let c: u8 = src[i]
+            if c == b0 || c == b1 || c == b2 || c == b3 { return i }
+            i +%= 1
+        }
+        end
+    }
+
     private static fun hasNul(_ src: Span<u8>, start: usize, end: usize) -> bool
     spec { effects no_alloc, no_recursion; requires start <= end && end <= src.count } {
         if start >= end { return false }
-        let hit: u64 = unsafe { ByteScan.findByte(src.rawPtr as u64, from: start as u64, to: end as u64, 0) }
-        (hit as usize) < end
+        CSV.findByte1(src, from: start, to: end, 0) < end
     }
 
     private static fun consumeRowTerm(_ src: Span<u8>, len: usize, at i: usize, delimiter: u8, outEor: inout Span<u8>) -> usize
@@ -128,7 +199,7 @@ pub struct CSV: Sendable {
         var i: usize = start
         let maxEnd: usize = start +% options.maxFieldBytes < len ? (start +% options.maxFieldBytes) : len
         while i < len limit 16_777_216 {
-            let hit = unsafe { ByteScan.findByte(src.rawPtr as u64, from: i as u64, to: len as u64, '"') } as usize
+            let hit: usize = CSV.findByte1(src, from: i, to: len, '"')
             if hit >= len {
                 statusOut[0] = CsvFieldStatus.unterminatedQuote.rawValue
                 out = CsvField(start: start, end: len, quoted: true, endOfRow: true, valid: false)
@@ -164,9 +235,7 @@ pub struct CSV: Sendable {
         out: inout CsvField, statusOut: inout Span<u32>
     ) -> usize
     spec { effects no_alloc, no_recursion; requires len <= src.count && statusOut.count >= 1 } {
-        let stop = unsafe {
-            ByteScan.findAny4(src.rawPtr as u64, from: cursor as u64, to: len as u64, options.delimiter, '\r', '\n', 0)
-        } as usize
+        let stop: usize = CSV.findSpecial4(src, from: cursor, to: len, options.delimiter, '\r', '\n', 0)
         if stop < len && src[stop] == 0 && options.rejectNul {
             statusOut[0] = CsvFieldStatus.nulByteRejected.rawValue
             out = CsvField(start: cursor, end: stop, quoted: false, endOfRow: true, valid: false)
@@ -174,9 +243,7 @@ pub struct CSV: Sendable {
         }
         var endPos: usize = stop
         if stop < len && src[stop] == 0 {
-            endPos = unsafe {
-                ByteScan.findAny4(src.rawPtr as u64, from: (stop +% 1) as u64, to: len as u64, options.delimiter, '\r', '\n', '\n')
-            } as usize
+            endPos = CSV.findSpecial4(src, from: stop +% 1, to: len, options.delimiter, '\r', '\n', '\n')
         }
         if endPos -% cursor > options.maxFieldBytes {
             statusOut[0] = CsvFieldStatus.fieldTooLarge.rawValue
@@ -249,8 +316,7 @@ pub struct CSV: Sendable {
     private static fun needsQuoting(_ src: Span<u8>, length n: usize, delimiter: u8) -> bool
     spec { effects no_alloc, no_recursion; requires n <= src.count } {
         if n == 0 { return false }
-        let hit = unsafe { ByteScan.findAny4(src.rawPtr as u64, from: 0, to: n as u64, delimiter, '"', '\r', '\n') } as usize
-        hit < n
+        CSV.findSpecial4(src, from: 0, to: n, delimiter, '"', '\r', '\n') < n
     }
 
     private static fun writeQuotedBody(out: inout Span<u8>, at cursor: usize, _ src: Span<u8>, length n: usize, formula: bool) -> usize
@@ -403,5 +469,15 @@ suite "al.std.encoding.csv — SIMD RFC 4180 CSV & CWE-1236 Formula Defense" {
         let special: Span<u8> = b"a,\"b\""
         let n2: usize = CSV.writeField(&out, at: 0, special, length: special.count, delimiter: ',')
         expect(n2 == 9 && out[0] == '"' && out[3] == '"' && out[4] == '"' && out[8] == '"')
+
+        // Multi-16B-chunk Simd16<u8> scanning across aligned & unaligned field lengths (64+ bytes)
+        let longRow: Span<u8> = b"abcdefghijklmnopqrstuvwxyz0123456789_long_field,\"quoted_0123456789_abcdef_\"\"end\"\"\",tail\r\n"
+        var lf = CsvField(start: 0, end: 0, quoted: false, endOfRow: false, valid: false)
+        var lc: usize = CSV.nextField(longRow, len: longRow.count, at: 0, delimiter: ',', &lf)
+        expect(lf.valid && !lf.quoted && lf.start == 0 && lf.end == 47 && !lf.endOfRow)
+        lc = CSV.nextField(longRow, len: longRow.count, at: lc, delimiter: ',', &lf)
+        expect(lf.valid && lf.quoted && lf.start == 49 && lf.end == 81 && !lf.endOfRow)
+        lc = CSV.nextField(longRow, len: longRow.count, at: lc, delimiter: ',', &lf)
+        expect(lf.valid && !lf.quoted && lf.end -% lf.start == 4 && lf.endOfRow)
     }
 }

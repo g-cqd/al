@@ -1,5 +1,5 @@
-/// RFC 4648 Base64 (standard and URL-safe alphabets) with Muła-Lemire `Simd16<u8>.tbl` NEON acceleration,
-/// plus lowercase hexadecimal, encoding/decoding in caller-provided buffers (zero allocation).
+/// RFC 4648 Base64 (standard and URL-safe alphabets) with hardware 64-byte LUT `Simd16<u8>.tbl4` acceleration,
+/// plus lowercase hexadecimal with `Simd16<u8>.tbl` 16-byte LUT acceleration (zero allocation).
 ///
 /// ```al
 /// let src: Span<u8> = "al!"
@@ -37,11 +37,7 @@ pub enum EncodingError: Error, Sendable {
 pub struct Base64: Sendable {
     /// Encoded length (with padding) of `n` input bytes.
     pub static fun encodedLength(_ n: usize) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires n <= 1_000_000_000
-        ensures result == ((n + 2) / 3) * 4
-    } { ((n + 2) / 3) * 4 }
+    spec { effects no_alloc, no_recursion; requires n <= 1_000_000_000; ensures result == ((n + 2) / 3) * 4 } { ((n + 2) / 3) * 4 }
 
     /// Alphabet character for a 6-bit value; `url` selects `-_` instead of `+/`.
     pub static fun symbol(_ v: u32, url: bool) -> u8
@@ -62,12 +58,10 @@ pub struct Base64: Sendable {
         c == (url ? '_' : '/') ? 63 : 64
     }
 
-    /// Encodes 12 bytes at `src[i..i+16]` into 16 Base64 ASCII bytes at `out[o..o+16]` via `Simd16<u8>.tbl`.
-    private static fun encodeSimdChunk(_ src: Span<u8>, at i: usize, out: inout Span<u8>, outAt o: usize, url: bool)
-    spec {
-        effects no_alloc, no_recursion
-        requires i <= 1_000_000_000 && o <= 2_000_000_000 && i + 16 <= src.count && o + 16 <= out.count
-    } {
+    /// Encodes 12 bytes at `src[i..i+16]` into 16 Base64 ASCII bytes at `out[o..o+16]` via 1-instruction `Simd16<u8>.tbl4`.
+    @inline(always)
+    private static fun encodeSimdChunk(_ src: Span<u8>, at i: usize, out: inout Span<u8>, outAt o: usize, _ l0: Simd16<u8>, _ l1: Simd16<u8>, _ l2: Simd16<u8>, _ l3: Simd16<u8>)
+    spec { effects no_alloc, no_recursion; requires i <= 1_000_000_000 && o <= 2_000_000_000 && i + 16 <= src.count && o + 16 <= out.count } {
         let inp = Simd16<u8>.load(src, at: i)
         let t0: Simd16<u8> = inp.tbl(Simd16<u8>.make(0, 255, 255, 255, 3, 255, 255, 255, 6, 255, 255, 255, 9, 255, 255, 255)).shr(2)
         let t1: Simd16<u8> = inp.tbl(Simd16<u8>.make(255, 0, 255, 255, 255, 3, 255, 255, 255, 6, 255, 255, 255, 9, 255, 255)).shl(4)
@@ -76,23 +70,13 @@ pub struct Base64: Sendable {
         let t4: Simd16<u8> = inp.tbl(Simd16<u8>.make(255, 255, 2, 255, 255, 255, 5, 255, 255, 255, 8, 255, 255, 255, 11, 255)).shr(6)
         let t5: Simd16<u8> = inp.tbl(Simd16<u8>.make(255, 255, 255, 2, 255, 255, 255, 5, 255, 255, 255, 8, 255, 255, 255, 11))
         let idx: Simd16<u8> = (t0 | t1 | t2 | t3 | t4 | t5) & Simd16<u8>.splat(63)
-        let r0 = Simd16<u8>.make(65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80).tbl(idx)
-        let r1 = Simd16<u8>.make(81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 97, 98, 99, 100, 101, 102).tbl(idx.sub(Simd16<u8>.splat(16)))
-        let r2 = Simd16<u8>.make(103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118).tbl(idx.sub(Simd16<u8>.splat(32)))
-        let lut3: Simd16<u8> = url
-        ? Simd16<u8>.make(119, 120, 121, 122, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 45, 95)
-        : Simd16<u8>.make(119, 120, 121, 122, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 43, 47)
-        let res: Simd16<u8> = r0 | r1 | r2 | lut3.tbl(idx.sub(Simd16<u8>.splat(48)))
-        res.store(&out, at: o)
+        Simd16<u8>.tbl4(l0, l1, l2, l3, idx).store(&out, at: o)
     }
 
     /// Decodes 16 Base64 ASCII bytes at `src[i..i+16]` into 12 bytes at `out[o..o+16]`; returns `false` on bad char.
     @inline(always)
     private static fun decodeSimdChunk(_ src: Span<u8>, at i: usize, out: inout Span<u8>, outAt o: usize, url: bool) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires i <= 1_000_000_000 && o <= 1_000_000_000 && i + 16 <= src.count && o + 16 <= out.count
-    } {
+    spec { effects no_alloc, no_recursion; requires i <= 1_000_000_000 && o <= 1_000_000_000 && i + 16 <= src.count && o + 16 <= out.count } {
         let inp = Simd16<u8>.load(src, at: i)
         let l2: Simd16<u8> = url
         ? Simd16<u8>.make(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 190, 0, 0)
@@ -108,9 +92,7 @@ pub struct Base64: Sendable {
         let m7 = Simd16<u8>.make(169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 0, 0, 0, 0, 0).tbl(inp.sub(Simd16<u8>.splat(0x70)))
         let mapped: Simd16<u8> = m2 | m3 | m4 | m5 | m6 | m7
         let hiBit = Simd16<u8>.splat(0x80)
-        if ((mapped & hiBit) ^ hiBit).anyNonzero() {
-            return false
-        }
+        if ((mapped & hiBit) ^ hiBit).anyNonzero() { return false }
         let v: Simd16<u8> = mapped & Simd16<u8>.splat(0x3F)
         let b0: Simd16<u8> = v.tbl(Simd16<u8>.make(0, 255, 255, 4, 255, 255, 8, 255, 255, 12, 255, 255, 255, 255, 255, 255)).shl(2)
         let b1: Simd16<u8> = v.tbl(Simd16<u8>.make(1, 255, 255, 5, 255, 255, 9, 255, 255, 13, 255, 255, 255, 255, 255, 255)).shr(4)
@@ -122,19 +104,22 @@ pub struct Base64: Sendable {
         true
     }
 
-    /// Encodes 12-byte blocks via `@target(simd)` `Simd16<u8>.tbl` fast path; returns next input offset (`<= count`, multiple of 3).
+    /// Encodes 12-byte blocks via `@target(simd)` 1-instruction `Simd16<u8>.tbl4`; returns next input offset (`<= count`, multiple of 3).
     private @target(simd) static fun encodeBulk(_ src: Span<u8>, out: inout Span<u8>, url: bool) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 1_000_000_000 && out.count >= ((src.count + 2) / 3) * 4
-    } {
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 && out.count >= ((src.count + 2) / 3) * 4 } {
         let count: usize = src.count
+        let l0 = Simd16<u8>.make(65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80)
+        let l1 = Simd16<u8>.make(81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 97, 98, 99, 100, 101, 102)
+        let l2 = Simd16<u8>.make(103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118)
+        let l3: Simd16<u8> = url
+            ? Simd16<u8>.make(119, 120, 121, 122, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 45, 95)
+            : Simd16<u8>.make(119, 120, 121, 122, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 43, 47)
         var i: usize = 0
         var o: usize = 0
         while i + 16 <= count && o + 16 <= out.count
         invariant i <= count && o <= 2 * count && i % 3 == 0 && 4 *% i == 3 *% o
         limit count - i {
-            Base64.encodeSimdChunk(src, at: i, &out, outAt: o, url: url)
+            Base64.encodeSimdChunk(src, at: i, &out, outAt: o, l0, l1, l2, l3)
             i += 12
             o += 16
         }
@@ -143,10 +128,7 @@ pub struct Base64: Sendable {
 
     /// Scalar single-proxy fallback for `encodeBulk` (`@target(scalar)`): hands full span to exact scalar loop.
     private @target(scalar) static fun encodeBulk(_ src: Span<u8>, out: inout Span<u8>, url: bool) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 1_000_000_000 && out.count >= ((src.count + 2) / 3) * 4
-    } { 0 }
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 && out.count >= ((src.count + 2) / 3) * 4 } { 0 }
 
     /// Encodes `src` into `out` with `=` padding using single-proxy `@target(simd|scalar)` `Simd16<u8>.tbl`; returns bytes written.
     pub static fun encode(_ src: Span<u8>, out: inout Span<u8>, url: bool = false) -> usize
@@ -330,20 +312,39 @@ pub struct Base64: Sendable {
 pub struct Hex: Sendable {
     /// Encoded length (`2 * n` hex digits) of `n` input bytes.
     pub static fun encodedLength(_ n: usize) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires n <= 1_000_000_000
-        ensures result == n * 2
-    } { n * 2 }
+    spec { effects no_alloc, no_recursion; requires n <= 1_000_000_000; ensures result == n * 2 } { n * 2 }
 
-    /// Writes the 2 hex digits of each byte in `src` into `out`.
-    pub static fun encode(_ src: Span<u8>, out: inout Span<u8>)
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 1_000_000_000 && out.count >= src.count * 2
-    } {
+    /// Encodes 8-byte blocks into 16 lowercase ASCII hex digits via `@target(simd)` `Simd16<u8>.tbl` LUT.
+    private @target(simd) static fun encodeBulk(_ src: Span<u8>, out: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 && out.count >= src.count * 2 } {
         let count: usize = src.count
-        for i in 0..count {
+        let lut = Simd16<u8>.make(48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102)
+        let hiIdx = Simd16<u8>.make(0, 255, 1, 255, 2, 255, 3, 255, 4, 255, 5, 255, 6, 255, 7, 255)
+        let loIdx = Simd16<u8>.make(255, 0, 255, 1, 255, 2, 255, 3, 255, 4, 255, 5, 255, 6, 255, 7)
+        let lowMask = Simd16<u8>.splat(15)
+        var i: usize = 0
+        while i + 16 <= count && (i * 2) + 16 <= out.count
+        invariant i <= count
+        limit count - i {
+            let inp = Simd16<u8>.load(src, at: i)
+            let nibs: Simd16<u8> = inp.tbl(hiIdx).shr(4) | (inp.tbl(loIdx) & lowMask)
+            lut.tbl(nibs).store(&out, at: i * 2)
+            i += 8
+        }
+        i
+    }
+
+    /// Scalar single-proxy fallback for `Hex.encodeBulk` (`@target(scalar)`).
+    private @target(scalar) static fun encodeBulk(_ src: Span<u8>, out: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 && out.count >= src.count * 2 } { 0 }
+
+    /// Writes the 2 hex digits of each byte in `src` into `out` via single-proxy `@target(simd|scalar)` `Simd16<u8>.tbl`.
+    pub static fun encode(_ src: Span<u8>, out: inout Span<u8>)
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 && out.count >= src.count * 2 } {
+        let count: usize = src.count
+        let bulk: usize = Hex.encodeBulk(src, &out)
+        let start: usize = bulk <= count ? bulk : 0
+        for i in start..count {
             out[2 * i] = Hex.digit((src[i] >> 4) & 15)
             out[2 * i + 1] = Hex.digit(src[i] & 15)
         }
@@ -351,10 +352,7 @@ pub struct Hex: Sendable {
 
     /// Lowercase ASCII hex character for a 4-bit nibble (`0..15`).
     pub static fun digit(_ v: u8) -> u8
-    spec {
-        effects no_alloc, no_recursion
-        requires v < 16
-    } { v < 10 ? ('0' +% v) : ('a' +% (v -% 10)) }
+    spec { effects no_alloc, no_recursion; requires v < 16 } { v < 10 ? ('0' +% v) : ('a' +% (v -% 10)) }
 
     /// Value of a hex digit (either case), or 16 when `c` is not one.
     pub static fun value(_ c: u8) -> u8

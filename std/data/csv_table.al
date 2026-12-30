@@ -25,6 +25,86 @@ use al.std.text.text_stream
 
 /// SIMD CSV loader and CWE-1236 formula-safe exporter for `Table` (`proven mod`, zero leaks).
 pub struct CsvTable: Sendable {
+    /// Single-proxy `@target(simd)` 16-byte `Simd16<u8>` CSV row counter (counts unquoted `\n` newlines).
+    pub @target(simd) static fun countUnquotedNewlines(_ src: Span<u8>, from start: usize, quote: u8) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= src.count && src.count <= 1_000_000_000 } {
+        let count: usize = src.count
+        let vQt = Simd16<u8>.splat(quote)
+        let vLF = Simd16<u8>.splat('\n')
+        var inQuote = false
+        var rows: usize = 0
+        var i: usize = start
+        while i + 16 <= count invariant i <= count limit count - i {
+            let chunk = Simd16<u8>.load(src, at: i)
+            let qMask: u32 = chunk.eqMask(vQt).movemask() & 0xFFFF
+            if qMask == 0 {
+                if !inQuote {
+                    let lfMask: u32 = chunk.eqMask(vLF).movemask() & 0xFFFF
+                    rows += Bits.popcount32(lfMask) as usize
+                }
+            } else {
+                for j in 0..16 {
+                    let b: u8 = src[i + j]
+                    if b == quote { inQuote = !inQuote }
+                    else if !inQuote && b == '\n' { rows += 1 }
+                }
+            }
+            i += 16
+        }
+        while i < count invariant i <= count limit 16 {
+            let b: u8 = src[i]
+            if b == quote { inQuote = !inQuote }
+            else if !inQuote && b == '\n' { rows += 1 }
+            i += 1
+        }
+        rows
+    }
+
+    /// Single-proxy `@target(scalar)` fallback for `countUnquotedNewlines`.
+    pub @target(scalar) static fun countUnquotedNewlines(_ src: Span<u8>, from start: usize, quote: u8) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= src.count && src.count <= 1_000_000_000 } {
+        var inQuote = false
+        var rows: usize = 0
+        for i in start..src.count {
+            let b: u8 = src[i]
+            if b == quote { inQuote = !inQuote }
+            else if !inQuote && b == '\n' { rows += 1 }
+        }
+        rows
+    }
+
+    /// Single-proxy `@target(simd)` 16-byte `Simd16<u8>` CSV delimiter / newline scanner.
+    pub @target(simd) static fun findNextDelimiter(_ src: Span<u8>, from start: usize, delimiter: u8) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= src.count && src.count <= 1_000_000_000; ensures result <= src.count } {
+        let count: usize = src.count
+        let vDel = Simd16<u8>.splat(delimiter)
+        let vLF = Simd16<u8>.splat('\n')
+        let vCR = Simd16<u8>.splat('\r')
+        var i: usize = start
+        while i + 16 <= count invariant i <= count limit count - i {
+            let c = Simd16<u8>.load(src, at: i)
+            let m: u32 = (c.eqMask(vDel) | c.eqMask(vLF) | c.eqMask(vCR)).movemask() & 0xFFFF
+            if m != 0 { return i +% (Bits.trailingZeros32(m) as usize) }
+            i += 16
+        }
+        while i < count invariant i <= count limit 16 {
+            let b: u8 = src[i]
+            if b == delimiter || b == '\n' || b == '\r' { return i }
+            i += 1
+        }
+        count
+    }
+
+    /// Single-proxy `@target(scalar)` fallback for `findNextDelimiter`.
+    pub @target(scalar) static fun findNextDelimiter(_ src: Span<u8>, from start: usize, delimiter: u8) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= src.count && src.count <= 1_000_000_000; ensures result <= src.count } {
+        for i in start..src.count {
+            let b: u8 = src[i]
+            if b == delimiter || b == '\n' || b == '\r' { return i }
+        }
+        src.count
+    }
+
     private static fun isNullLiteral(_ src: Span<u8>, start: usize, end: usize) -> bool
     spec { effects no_alloc, no_recursion
     requires start <= end && end <= src.count } {
@@ -328,5 +408,35 @@ pub struct CsvTable: Sendable {
             guard out.write(text: b"\n") else { return false }
         }
         true
+    }
+}
+
+suite "al.std.data.csv_table — Single-Proxy SIMD CSV Delimiter/Newline Scan & Round-Trip" {
+    test "countUnquotedNewlines & findNextDelimiter parity across empty, quoted newlines & odd lengths (0,1,3,5,7,15,17,33)" {
+        let raw: Span<u8> = b"region,qty,price\nus,2,10.5\n\"eu\nwest\",3,20.0\nap,NA,15.25\n"
+        expect(CsvTable.countUnquotedNewlines(raw, from: 0, quote: '"') == 4)
+        expect(CsvTable.findNextDelimiter(raw, from: 0, delimiter: ',') == 6 && CsvTable.findNextDelimiter(raw, from: 17, delimiter: ',') == 19)
+        var t: Table = CsvTable.fromCsv(raw)
+        expect(t.rowCount == 3 && t.columnCount == 3 && t.sumI64Checked(1).value == 5)
+        var exported: String = CsvTable.toCsvSafe(t)
+        expect(exported.count > 20)
+        exported.release()
+        t.release()
+
+        let lens: Span<usize> = [0, 1, 3, 5, 7, 15, 17, 33]
+        var buf = Span<u8>(stack: 34)
+        for li in 0..lens.count {
+            let n: usize = lens[li]
+            for k in 0..n { buf[k] = (k % 6 == 5) ? '\n' : ((k % 6 == 2) ? ',' : 'a') }
+            let s: Span<u8> = buf[0..n]
+            var refLF: usize = 0
+            var refDel: usize = n
+            for k in 0..n {
+                if s[k] == '\n' { refLF += 1 }
+                if refDel == n && (s[k] == ',' || s[k] == '\n' || s[k] == '\r') { refDel = k }
+            }
+            expect(CsvTable.countUnquotedNewlines(s, from: 0, quote: '"') == refLF)
+            expect(CsvTable.findNextDelimiter(s, from: 0, delimiter: ',') == refDel)
+        }
     }
 }

@@ -337,7 +337,7 @@ pub struct DriverCapiSynth {
         }
     }
 
-    /// Returns the runtime symbol name for `Simd2<f64>` extended tokens (`0xFFFF_FE70..0xFFFF_FE76`).
+    /// Returns the runtime symbol name for `Simd2<f64>` (`0xFFFF_FE70..76`) & ARMv8.6-A AI/matrix (`0xFFFF_FE7A..7F`).
     private static fun synthSimd2F64ExtName(_ nameTok: u32) -> Str
     spec { effects no_alloc, no_recursion } {
         switch nameTok {
@@ -347,6 +347,12 @@ pub struct DriverCapiSynth {
             case 0xFFFF_FE73 { "Simd2__sqrt_f64" }
             case 0xFFFF_FE74 { "Simd2__min_f64" }
             case 0xFFFF_FE75 { "Simd2__max_f64" }
+            case 0xFFFF_FE7A { "Simd4__smmla" }
+            case 0xFFFF_FE7B { "Simd4__ummla" }
+            case 0xFFFF_FE7C { "Simd4__usdot" }
+            case 0xFFFF_FE7D { "Simd4F32__bfdot" }
+            case 0xFFFF_FE7E { "Simd4F32__fmlal" }
+            case 0xFFFF_FE7F { "Simd4F32__fmlal2" }
             default { "Simd2__reduce_add_f64" }
         }
     }

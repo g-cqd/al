@@ -7,6 +7,7 @@ proven mod compiler.driver.al_capi_simd2
 
 use compiler.driver.al_capi_core
 use compiler.driver.al_capi_neon
+use compiler.driver.al_capi_simd3
 
 /// `al` `Simd2<u64>` + AES-128-GCM LLVM C-API module initializers.
 pub struct DriverCapiSimd2 {
@@ -491,6 +492,7 @@ pub struct DriverCapiSimd2 {
         DriverCapiSimd2.emitFp16AndClmul(api, ct, targetCode: targetCode)
         DriverCapiSimd2.emitCrc32c(api, ct, targetCode: targetCode)
         DriverCapiSimd2.emitSimd16Movemask64(api, ct, targetCode: targetCode)
+        DriverCapiSimd3.initSimdAiMatrix(api, ct, targetCode: targetCode)
         DriverCapiNeon.initNeonKernels(api, ct)
     }
 }

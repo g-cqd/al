@@ -3303,6 +3303,29 @@ else
 fi
 }
 
+run_test_111() {
+    local TMP="$BASE_TMP/t_111"
+    local RES_FILE="$BASE_TMP/res_111.txt"
+    mkdir -p "$TMP"
+# 111. Wave 113 Permanent Gate (`t1219`): Hardware `Simd16<u8>.tbl4` & `Bits.crc32c*` intrinsics
+#      (`t_w113_tbl4_crc32c_intrinsics` 2/2), 128-bit `CpuCaps` & `AlAccel` single transparent proxy
+#      (`t_w113_cpu_caps_al_accel` 3/3), 4-way PMULL + `crc32cx` (`std/intrinsics/crc32c.al` 1/1), and
+#      4-way SIMD constant-time `BLAKE3` (`std/crypto/blake3.al` 2/2, all 12 official vectors + streaming)!
+local o_tc="" o_cc="" o_cr="" o_b3=""
+if o_tc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w113_tbl4_crc32c_intrinsics.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_tc" \
+    && o_cc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w113_cpu_caps_al_accel.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_cc" \
+    && o_cr="$(cd "$ROOT" && "$AL_BIN" test --auto std/intrinsics/crc32c.al 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_cr" \
+    && o_b3="$(cd "$ROOT" && "$AL_BIN" test --auto std/crypto/blake3.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_b3"; then
+    ok "111. Wave 113 gate (tbl4+crc32c intrinsics 2/2, CpuCaps+AlAccel 3/3, Crc32c PMULL 1/1, BLAKE3 2/2 = 8/8) passes"
+else
+    fail "111. Wave 113 gate failed: tc=$o_tc cc=$o_cc cr=$o_cr b3=$o_b3"
+fi
+}
+
 # Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
 # (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
@@ -3376,7 +3399,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3420,7 +3443,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 110); do
+for tid in $(seq 1 111); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3438,4 +3461,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 110 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 111 ]]

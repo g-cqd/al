@@ -20,17 +20,27 @@ pub struct TargetFactsEval {
         AstArena.tokenIsWord(src, tok, 0x746567726154, len: 6)
     }
 
+    private static fun featureFactKindExt(_ src: Span<u8>, _ t: u64) -> u32 {
+        if AstArena.tokenMatches(src, t, b"hasCrc32") { return 11 }
+        if AstArena.tokenMatches(src, t, b"hasDotprod") { return 12 }
+        if AstArena.tokenMatches(src, t, b"hasI8mm") { return 13 }
+        if AstArena.tokenMatches(src, t, b"hasBf16") { return 14 }
+        if AstArena.tokenMatches(src, t, b"hasFhm") { return 15 }
+        AstArena.tokenMatches(src, t, b"hasSme2") ? 16 : 99
+    }
+
     private static fun featureFactKind(_ src: Span<u8>, _ t: u64) -> u32 {
         if AstArena.tokenMatches(src, t, b"hasNeon") { return 6 }
         if AstArena.tokenMatches(src, t, b"hasAvx2") { return 7 }
         if AstArena.tokenMatches(src, t, b"hasRvv") { return 8 }
         if AstArena.tokenMatches(src, t, b"hasSimd128") { return 9 }
-        AstArena.tokenMatches(src, t, b"hasSha512") ? 10 : 99
+        AstArena.tokenMatches(src, t, b"hasSha512") ? 10 : TargetFactsEval.featureFactKindExt(src, t)
     }
 
     /// Returns fact kind code for `Target.<fact>`:
     /// `1=os`, `2=arch`, `3=environment`, `4=pointerBits/pointerWidth`, `5=isDebug`,
-    /// `6=hasNeon`, `7=hasAvx2`, `8=hasRvv`, `9=hasSimd128`, `10=hasSha512`, `99=unknown`.
+    /// `6=hasNeon`, `7=hasAvx2`, `8=hasRvv`, `9=hasSimd128`, `10=hasSha512`,
+    /// `11=hasCrc32`, `12=hasDotprod`, `13=hasI8mm`, `14=hasBf16`, `15=hasFhm`, `16=hasSme2`, `99=unknown`.
     pub static fun factKind(_ src: Span<u8>, _ tokens: Span<u64>, factTok: u32) -> u32 {
         if (factTok as usize) >= tokens.count { return 99 }
         let t: u64 = tokens[factTok as usize]
@@ -76,9 +86,22 @@ pub struct TargetFactsEval {
         fk == 2 ? TargetFactsEval.activeArchCase(base: base, archExt: archExt) : ((targetCode & 1024) != 0 ? 2 : 1)
     }
 
+    private static fun activeExtScalar(_ fk: u32, ext: u32) -> u64 {
+        switch fk {
+            case 11 { (ext & TargetMask.extFeatCrc32) != 0 ? 1 : 0 }
+            case 12 { (ext & TargetMask.extFeatDotprod) != 0 ? 1 : 0 }
+            case 13 { (ext & TargetMask.extFeatI8mm) != 0 ? 1 : 0 }
+            case 14 { (ext & TargetMask.extFeatBf16) != 0 ? 1 : 0 }
+            case 15 { (ext & TargetMask.extFeatFhm) != 0 ? 1 : 0 }
+            case 16 { (ext & TargetMask.extFeatSme2) != 0 ? 1 : 0 }
+            default { 0 }
+        }
+    }
+
     /// Returns the active scalar value for `pointerBits`/`pointerWidth` (`4`), `isDebug` (`5`),
-    /// or `hasNeon`..`hasSha512` (`6..10`) on `targetCode` via `TargetMask` SSoT.
+    /// `hasNeon`..`hasSha512` (`6..10`), or `hasCrc32`..`hasSme2` (`11..16`) on `targetCode` via `TargetMask` SSoT.
     pub static fun activeScalar(_ fk: u32, targetCode: u32) -> u64 {
+        if fk >= 11 { return TargetFactsEval.activeExtScalar(fk, ext: TargetMask.extFeatsForTargetId(targetCode)) }
         let mask: u32 = TargetMask.fromTargetId(targetCode)
         switch fk {
             case 4 { (mask & TargetMask.ptr32) != 0 ? 32 : 64 }

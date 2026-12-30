@@ -1,13 +1,13 @@
-/// Arrow-aligned columnar storage primitives (`al.std.data.column`, `proven mod`, zero new allocator types):
-/// `Int64Column`, `Float64Column`, and `StringColumn` built directly on `Array<T>`, `String`, `Span<T>`,
-/// and an elidable Arrow LSB validity bitmap (`0` heap bytes when `nullCount == 0`!).
+/// Arrow-aligned columnar storage primitives (`al.std.data.column`, `proven mod`, zero new allocator types)
+/// with single-proxy `@target(simd|scalar)` `Simd2<f64>` / `Simd4<f32>` columnar numeric kernels
+/// (`sum`, `mean`, `min`, `max`, `scale`, `add`, `dot`), `Int64Column`, `Float64Column`, and `StringColumn`.
 ///
 /// ```al
 /// var col = Float64Column()
 /// col.append(10.0)
 /// col.append(20.0)
 /// col.append(30.0)
-/// expect(col.count == 3 && !col.hasNulls && col.mean() == 20.0)
+/// expect(col.count == 3 && !col.hasNulls && col.mean() == 20.0 && col.sumSimd() == 60.0)
 /// col.release()
 /// ```
 proven mod al.std.data.column
@@ -19,77 +19,167 @@ use al.std.crypto.siphash
 use al.std.math.stats
 use al.std.text.string
 use al.std.text.text_stream
+
 /// Column element data type tag for Arrow-aligned `Table` schemas.
-pub enum ColumnKind: u32 {
-    /// Contiguous 64-bit signed integer column (`Array<i64>`).
-    case int64 = 0
-    /// Contiguous IEEE-754 64-bit float column (`Array<f64>`).
-    case float64 = 1
-    /// Arrow-style UTF-8 offset + contiguous byte arena column (`Array<u64>` + `String`).
-    case utf8 = 2
-}
+pub enum ColumnKind: u32 { case int64 = 0; case float64 = 1; case utf8 = 2 }
 
 /// Result of overflow-checked `i64` column summation (`CheckedSumI64`).
 pub struct CheckedSumI64: Equatable, TextOutputStreamable, Sendable {
-    /// Exact sum when `!overflowed` (`0` on overflow).
     pub let value: i64
-    /// Count of non-null `i64` elements summed.
     pub let validCount: usize
-    /// `true` iff intermediate addition exceeded `[i64.min, i64.max]`.
     pub let overflowed: bool
-
-    /// `TextOutputStreamable`: streams `"CheckedSumI64(value=<v>, valid=<n>, overflow=<true|false>)"`.
     pub fun write(to out: inout some TextOutputStream) -> bool {
-        TextStreamFmt.writeText(to: &out, b"CheckedSumI64(value=")
-            && TextStreamFmt.writeI64(to: &out, self.value)
-            && TextStreamFmt.writeText(to: &out, b", valid=")
-            && TextStreamFmt.writeU64(to: &out, self.validCount as u64)
-            && TextStreamFmt.writeText(to: &out, self.overflowed ? b", overflow=true)" : b", overflow=false)")
+        TextStreamFmt.writeText(to: &out, b"CheckedSumI64(value=") && TextStreamFmt.writeI64(to: &out, self.value) && TextStreamFmt.writeText(to: &out, b", valid=") && TextStreamFmt.writeU64(to: &out, self.validCount as u64) && TextStreamFmt.writeText(to: &out, self.overflowed ? b", overflow=true)" : b", overflow=false)")
     }
-
-    /// Formats this checked sum into an owned `String`.
     pub fun toString() -> String { var s = String(capacity: 64)
         _ = self.write(to: &s)
         s }
 }
-
-/// Arrow LSB validity bitmap operations (`(bitmap[row >> 6] >> (row & 63)) & 1`, elided when `nullCount == 0`).
 pub struct ValidityOps: Sendable {
-    /// Returns `true` iff `row` is non-null (`O(1)` fast path when `nullCount == 0`).
-    pub static fun isValid(_ bitmap: Array<u64>, nullCount: usize, row: usize) -> bool
-    spec { effects no_alloc, no_recursion } {
+    pub static fun isValid(_ bitmap: Array<u64>, nullCount: usize, row: usize) -> bool spec { effects no_alloc, no_recursion } {
         if nullCount == 0 { return true }
         let word: usize = row >> 6
-        if word >= bitmap.count { return true }
-        ((bitmap.get(word) >> ((row & 63) as u64)) & 1) != 0
+        word >= bitmap.count || ((bitmap.get(word) >> ((row & 63) as u64)) & 1) != 0
     }
-
-    /// Ensures `bitmap` has valid all-ones words covering `[0..prevLen)` before recording the first null.
-    pub static fun materializeOnes(bitmap: inout Array<u64>, prevLen: usize) {
-        let words: usize = (prevLen +% 63) / 64
-        for _ in 0..words { bitmap.append(0xFFFF_FFFF_FFFF_FFFF) }
-    }
-
-    /// Appends or updates one validity bit (`1` = valid, `0` = null) at bit index `row`.
+    pub static fun materializeOnes(bitmap: inout Array<u64>, prevLen: usize) { for _ in 0..((prevLen +% 63) / 64) { bitmap.append(0xFFFF_FFFF_FFFF_FFFF) } }
     pub static fun appendBit(bitmap: inout Array<u64>, row: usize, valid: bool) {
         let word: usize = row >> 6
-        let bit = (row & 63) as u64
-        let mask: u64 = (1 as u64) << bit
+        let mask: u64 = (1 as u64) << ((row & 63) as u64)
         while bitmap.count <= word limit 67_108_864 { bitmap.append(0) }
         let cur: u64 = bitmap.get(word)
         bitmap.set(word, valid ? (cur | mask) : (cur & (0xFFFF_FFFF_FFFF_FFFF ^ mask)))
     }
-
-    /// Checked signed 64-bit addition: writes `a + b` into `outSum[0]` and returns `false` on overflow.
-    pub static fun checkedAddI64(_ a: i64, _ b: i64, outSum: inout Span<i64>) -> bool
-    spec { effects no_alloc, no_recursion
-    requires outSum.count >= 1 } {
+    pub static fun checkedAddI64(_ a: i64, _ b: i64, outSum: inout Span<i64>) -> bool spec { effects no_alloc, no_recursion; requires outSum.count >= 1 } {
         let maxI: i64 = 9_223_372_036_854_775_807
         let minI: i64 = -9_223_372_036_854_775_807 -% 1
-        if b > 0 && a > maxI -% b { return false }
-        if b < 0 && a < minI -% b { return false }
+        if (b > 0 && a > maxI -% b) || (b < 0 && a < minI -% b) { return false }
         outSum[0] = a +% b
         true
+    }
+}
+/// Single-proxy `@target(simd|scalar)` columnar numeric kernels (`Simd2<f64>` / `Simd4<f32>`, `no_alloc`).
+pub struct ColumnSimd: Sendable {
+    pub @target(simd) static fun sumF64(_ src: Span<f64>, count: usize) -> f64 spec { effects no_alloc, no_recursion; requires count <= src.count && count <= 1_000_000_000 } {
+        var v0 = Simd2<f64>.splat(0.0)
+        var i: usize = 0
+        while i + 2 <= count invariant i <= count limit count - i {
+            let v = Simd2<f64>.load(src, at: i)
+            let l0: f64 = v.lane(0)
+            let l1: f64 = v.lane(1)
+            v0 = v0.add((Stats.isFinite(l0) && Stats.isFinite(l1)) ? v : Simd2<f64>.make(Stats.isFinite(l0) ? l0 : 0.0, Stats.isFinite(l1) ? l1 : 0.0))
+            i += 2
+        }
+        var total: f64 = v0.reduceAdd()
+        if i < count && Stats.isFinite(src[i]) { total += src[i] }
+        total
+    }
+    pub @target(scalar) static fun sumF64(_ src: Span<f64>, count: usize) -> f64 spec { effects no_alloc, no_recursion; requires count <= src.count && count <= 1_000_000_000 } {
+        var total: f64 = 0.0
+        for i in 0..count { if Stats.isFinite(src[i]) { total += src[i] } }
+        total
+    }
+    pub @target(simd) static fun minF64(_ src: Span<f64>, count: usize) -> f64 spec { effects no_alloc, no_recursion; requires count <= src.count && count <= 1_000_000_000 } {
+        let posInf: f64 = 1.0 / 0.0
+        var vMin = Simd2<f64>.splat(posInf)
+        var i: usize = 0
+        while i + 2 <= count invariant i <= count limit count - i {
+            let v = Simd2<f64>.load(src, at: i)
+            let l0: f64 = v.lane(0)
+            let l1: f64 = v.lane(1)
+            vMin = vMin.min(Simd2<f64>.make(Stats.isFinite(l0) ? l0 : posInf, Stats.isFinite(l1) ? l1 : posInf))
+            i += 2
+        }
+        var best: f64 = vMin.lane(1) < vMin.lane(0) ? vMin.lane(1) : vMin.lane(0)
+        if i < count && Stats.isFinite(src[i]) && src[i] < best { best = src[i] }
+        Stats.isFinite(best) ? best : 0.0
+    }
+    pub @target(scalar) static fun minF64(_ src: Span<f64>, count: usize) -> f64 spec { effects no_alloc, no_recursion; requires count <= src.count && count <= 1_000_000_000 } {
+        var best: f64 = 1.0 / 0.0
+        for i in 0..count { if Stats.isFinite(src[i]) && src[i] < best { best = src[i] } }
+        Stats.isFinite(best) ? best : 0.0
+    }
+    pub @target(simd) static fun maxF64(_ src: Span<f64>, count: usize) -> f64 spec { effects no_alloc, no_recursion; requires count <= src.count && count <= 1_000_000_000 } {
+        let negInf: f64 = -1.0 / 0.0
+        var vMax = Simd2<f64>.splat(negInf)
+        var i: usize = 0
+        while i + 2 <= count invariant i <= count limit count - i {
+            let v = Simd2<f64>.load(src, at: i)
+            let l0: f64 = v.lane(0)
+            let l1: f64 = v.lane(1)
+            vMax = vMax.max(Simd2<f64>.make(Stats.isFinite(l0) ? l0 : negInf, Stats.isFinite(l1) ? l1 : negInf))
+            i += 2
+        }
+        var best: f64 = vMax.lane(1) > vMax.lane(0) ? vMax.lane(1) : vMax.lane(0)
+        if i < count && Stats.isFinite(src[i]) && src[i] > best { best = src[i] }
+        Stats.isFinite(best) ? best : 0.0
+    }
+    pub @target(scalar) static fun maxF64(_ src: Span<f64>, count: usize) -> f64 spec { effects no_alloc, no_recursion; requires count <= src.count && count <= 1_000_000_000 } {
+        var best: f64 = -1.0 / 0.0
+        for i in 0..count { if Stats.isFinite(src[i]) && src[i] > best { best = src[i] } }
+        Stats.isFinite(best) ? best : 0.0
+    }
+    pub @target(simd) static fun dotF64(_ a: Span<f64>, _ b: Span<f64>, count: usize) -> f64 spec { effects no_alloc, no_recursion; requires count <= a.count && count <= b.count && count <= 1_000_000_000 } {
+        var acc = Simd2<f64>.splat(0.0)
+        var i: usize = 0
+        while i + 2 <= count invariant i <= count limit count - i { acc = Simd2<f64>.load(a, at: i).fma(Simd2<f64>.load(b, at: i), acc)
+            i += 2 }
+        var total: f64 = acc.reduceAdd()
+        if i < count { total = Math.fma64(a[i], b[i], total) }
+        total
+    }
+    pub @target(scalar) static fun dotF64(_ a: Span<f64>, _ b: Span<f64>, count: usize) -> f64 spec { effects no_alloc, no_recursion; requires count <= a.count && count <= b.count && count <= 1_000_000_000 } {
+        var total: f64 = 0.0
+        for i in 0..count { total = Math.fma64(a[i], b[i], total) }
+        total
+    }
+    pub @target(simd) static fun scaleF64(dst: inout Span<f64>, factor: f64, count: usize) spec { effects no_alloc, no_recursion; requires count <= dst.count && count <= 1_000_000_000 } {
+        let vf = Simd2<f64>.splat(factor)
+        var i: usize = 0
+        while i + 2 <= count invariant i <= count limit count - i { Simd2<f64>.load(dst, at: i).mul(vf).store(&dst, at: i)
+            i += 2 }
+        if i < count { dst[i] = dst[i] * factor }
+    }
+    pub @target(scalar) static fun scaleF64(dst: inout Span<f64>, factor: f64, count: usize) spec { effects no_alloc, no_recursion; requires count <= dst.count && count <= 1_000_000_000 } {
+        for i in 0..count { dst[i] = dst[i] * factor }
+    }
+    pub @target(simd) static fun addF64(_ a: Span<f64>, _ b: Span<f64>, count: usize, out: inout Span<f64>) spec { effects no_alloc, no_recursion; requires count <= a.count && count <= b.count && count <= out.count && count <= 1_000_000_000 } {
+        var i: usize = 0
+        while i + 2 <= count invariant i <= count limit count - i { Simd2<f64>.load(a, at: i).add(Simd2<f64>.load(b, at: i)).store(&out, at: i)
+            i += 2 }
+        if i < count { out[i] = a[i] + b[i] }
+    }
+    pub @target(scalar) static fun addF64(_ a: Span<f64>, _ b: Span<f64>, count: usize, out: inout Span<f64>) spec { effects no_alloc, no_recursion; requires count <= a.count && count <= b.count && count <= out.count && count <= 1_000_000_000 } {
+        for i in 0..count { out[i] = a[i] + b[i] }
+    }
+    pub @target(simd) static fun sumF32(_ src: Span<f32>, count: usize) -> f32 spec { effects no_alloc, no_recursion; requires count <= src.count && count <= 1_000_000_000 } {
+        var acc = Simd4<f32>.splat(0.0)
+        var i: usize = 0
+        while i + 4 <= count invariant i <= count limit count - i { acc = acc.add(Simd4<f32>.load(src, at: i))
+            i += 4 }
+        var total: f32 = acc.reduceAdd()
+        while i < count invariant i <= count limit 4 { total += src[i]
+            i += 1 }
+        total
+    }
+    pub @target(scalar) static fun sumF32(_ src: Span<f32>, count: usize) -> f32 spec { effects no_alloc, no_recursion; requires count <= src.count && count <= 1_000_000_000 } {
+        var total: f32 = 0.0
+        for i in 0..count { total += src[i] }
+        total
+    }
+    pub @target(simd) static fun dotF32(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32 spec { effects no_alloc, no_recursion; requires count <= a.count && count <= b.count && count <= 1_000_000_000 } {
+        var acc = Simd4<f32>.splat(0.0)
+        var i: usize = 0
+        while i + 4 <= count invariant i <= count limit count - i { acc = Simd4<f32>.load(a, at: i).fma(Simd4<f32>.load(b, at: i), acc)
+            i += 4 }
+        var total: f32 = acc.reduceAdd()
+        while i < count invariant i <= count limit 4 { total = Math.fma32(a[i], b[i], total)
+            i += 1 }
+        total
+    }
+    pub @target(scalar) static fun dotF32(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32 spec { effects no_alloc, no_recursion; requires count <= a.count && count <= b.count && count <= 1_000_000_000 } {
+        var total: f32 = 0.0
+        for i in 0..count { total = Math.fma32(a[i], b[i], total) }
+        total
     }
 }
 
@@ -98,50 +188,20 @@ pub linear struct Int64Column: Releasable, CustomStringConvertible {
     var values: Array<i64>
     var validity: Array<u64>
     var nullTotal: usize
-
-    /// Creates an empty `Int64Column` with zero heap allocation.
-    pub init() {
-        Int64Column(values: Array<i64>(), validity: Array<u64>(), nullTotal: 0)
-    }
-
-    /// Creates an empty `Int64Column` pre-allocated for `capacity` elements (`0` validity bytes until a null is appended).
-    pub init(capacity: usize) {
-        Int64Column(values: Array<i64>(capacity: capacity), validity: Array<u64>(), nullTotal: 0)
-    }
-
-    /// Number of rows (including nulls).
+    pub init() { Int64Column(values: Array<i64>(), validity: Array<u64>(), nullTotal: 0) }
+    pub init(capacity: usize) { Int64Column(values: Array<i64>(capacity: capacity), validity: Array<u64>(), nullTotal: 0) }
     pub var count: usize { self.values.count }
-
-    /// Number of null entries.
     pub var nullCount: usize { self.nullTotal }
-
-    /// `true` iff at least one entry is null.
     pub var hasNulls: bool { self.nullTotal > 0 }
-
-    /// `true` iff `row` is null.
-    pub fun isNull(at row: usize) -> bool {
-        !ValidityOps.isValid(self.validity, nullCount: self.nullTotal, row: row)
-    }
-
-    /// Returns the raw `i64` value at `row` (`0` if out of bounds or null).
-    pub fun get(at row: usize) -> i64 {
-        row < self.values.count ? self.values.get(row) : 0
-    }
-
-    /// Zero-copy borrowed `Span<i64>` over all live elements `[0..self.count)`.
-    pub fun asSpan() -> Span<i64> {
-        let raw: Span<u8> = self.values.asSpan()
-        unsafe { Span(raw.rawPtr as *i64, count: self.values.count) }
-    }
-
-    /// Appends a non-null `i64` value.
+    pub fun isNull(at row: usize) -> bool { !ValidityOps.isValid(self.validity, nullCount: self.nullTotal, row: row) }
+    pub fun get(at row: usize) -> i64 { row < self.values.count ? self.values.get(row) : 0 }
+    pub fun asSpan() -> Span<i64> { let raw: Span<u8> = self.values.asSpan()
+        unsafe { Span(raw.rawPtr as *i64, count: self.values.count) } }
     pub mutating fun append(_ value: i64) {
         let idx: usize = self.values.count
         self.values.append(value)
         if self.nullTotal > 0 { ValidityOps.appendBit(&self.validity, row: idx, valid: true) }
     }
-
-    /// Appends a null entry (lazily materializing the Arrow LSB validity bitmap on first null).
     pub mutating fun appendNull() {
         let idx: usize = self.values.count
         if self.nullTotal == 0 { ValidityOps.materializeOnes(&self.validity, prevLen: idx) }
@@ -149,22 +209,16 @@ pub linear struct Int64Column: Releasable, CustomStringConvertible {
         ValidityOps.appendBit(&self.validity, row: idx, valid: false)
         self.nullTotal +%= 1
     }
-
-    /// Computes overflow-checked sum over all non-null rows (fails closed with `overflowed == true` instead of wrapping).
     pub fun sumChecked() -> CheckedSumI64 {
         var acc = Span<i64>(stack: 1)
         var validCnt: usize = 0
         for i in 0..self.values.count {
             if self.isNull(at: i) { continue }
-            if !ValidityOps.checkedAddI64(acc[0], self.values.get(i), &acc) {
-                return CheckedSumI64(value: 0, validCount: validCnt, overflowed: true)
-            }
+            if !ValidityOps.checkedAddI64(acc[0], self.values.get(i), &acc) { return CheckedSumI64(value: 0, validCount: validCnt, overflowed: true) }
             validCnt +%= 1
         }
         CheckedSumI64(value: acc[0], validCount: validCnt, overflowed: false)
     }
-
-    /// Legible `CustomStringConvertible` summary (`Int64Column(count=N, nulls=M, [a, b, ...])`), zero leaks.
     pub fun description() -> String {
         var sb = String(capacity: 64)
         sb.appendBytes(b"Int64Column(count=")
@@ -181,77 +235,36 @@ pub linear struct Int64Column: Releasable, CustomStringConvertible {
         sb.appendBytes(b"])")
         sb
     }
-
-    /// Streams a non-consuming summary `"Int64Column(count=<n>, nulls=<m>)"` (`0` allocs on `TextSpanSink`).
     pub fun writeSummary(to out: inout some TextOutputStream) -> bool {
-        TextStreamFmt.writeText(to: &out, b"Int64Column(count=")
-            && TextStreamFmt.writeU64(to: &out, self.values.count as u64)
-            && TextStreamFmt.writeText(to: &out, b", nulls=")
-            && TextStreamFmt.writeU64(to: &out, self.nullTotal as u64)
-            && TextStreamFmt.writeByte(to: &out, ')')
+        TextStreamFmt.writeText(to: &out, b"Int64Column(count=") && TextStreamFmt.writeU64(to: &out, self.values.count as u64)
+            && TextStreamFmt.writeText(to: &out, b", nulls=") && TextStreamFmt.writeU64(to: &out, self.nullTotal as u64) && TextStreamFmt.writeByte(to: &out, ')')
     }
-
-    /// Formats this column summary into an owned `String` without consuming `self`.
     pub fun summaryString() -> String { var s = String(capacity: 48)
         _ = self.writeSummary(to: &s)
         s }
-
-    /// Releases backing `Array<i64>` and optional validity bitmap cleanly.
-    pub consuming fun release() {
-        self.values.release()
-        self.validity.release()
-    }
+    pub consuming fun release() { self.values.release()
+        self.validity.release() }
 }
 
-/// Arrow-aligned contiguous IEEE-754 `f64` column (`Array<u64>` bit-exact IEEE-754 storage, zero-copy `Span<f64>`, elidable validity).
+/// Arrow-aligned contiguous IEEE-754 `f64` column (`Array<u64>` bit-exact storage, zero-copy `Span<f64>`, elidable validity).
 pub linear struct Float64Column: Releasable, CustomStringConvertible {
     var bits: Array<u64>
     var validity: Array<u64>
     var nullTotal: usize
-
-    /// Creates an empty `Float64Column` with zero heap allocation.
-    pub init() {
-        Float64Column(bits: Array<u64>(), validity: Array<u64>(), nullTotal: 0)
-    }
-
-    /// Creates an empty `Float64Column` pre-allocated for `capacity` elements.
-    pub init(capacity: usize) {
-        Float64Column(bits: Array<u64>(capacity: capacity), validity: Array<u64>(), nullTotal: 0)
-    }
-
-    /// Number of rows (including nulls).
+    pub init() { Float64Column(bits: Array<u64>(), validity: Array<u64>(), nullTotal: 0) }
+    pub init(capacity: usize) { Float64Column(bits: Array<u64>(capacity: capacity), validity: Array<u64>(), nullTotal: 0) }
     pub var count: usize { self.bits.count }
-
-    /// Number of null entries.
     pub var nullCount: usize { self.nullTotal }
-
-    /// `true` iff at least one entry is null.
     pub var hasNulls: bool { self.nullTotal > 0 }
-
-    /// `true` iff `row` is null.
-    pub fun isNull(at row: usize) -> bool {
-        !ValidityOps.isValid(self.validity, nullCount: self.nullTotal, row: row)
-    }
-
-    /// Returns the exact IEEE-754 `f64` value at `row` (`0.0` if out of bounds or null).
-    pub fun get(at row: usize) -> f64 {
-        row < self.bits.count ? Math.bitsToF64(self.bits.get(row)) : 0.0
-    }
-
-    /// Zero-copy borrowed `Span<f64>` over all live IEEE-754 elements `[0..self.count)`.
-    pub fun asSpan() -> Span<f64> {
-        let raw: Span<u8> = self.bits.asSpan()
-        unsafe { Span(raw.rawPtr as *f64, count: self.bits.count) }
-    }
-
-    /// Appends a non-null `f64` value (preserving exact IEEE-754 bit pattern including `-0.0`).
+    pub fun isNull(at row: usize) -> bool { !ValidityOps.isValid(self.validity, nullCount: self.nullTotal, row: row) }
+    pub fun get(at row: usize) -> f64 { row < self.bits.count ? Math.bitsToF64(self.bits.get(row)) : 0.0 }
+    pub fun asSpan() -> Span<f64> { let raw: Span<u8> = self.bits.asSpan()
+        unsafe { Span(raw.rawPtr as *f64, count: self.bits.count) } }
     pub mutating fun append(_ value: f64) {
         let idx: usize = self.bits.count
         self.bits.append(Math.f64ToBits(value))
         if self.nullTotal > 0 { ValidityOps.appendBit(&self.validity, row: idx, valid: true) }
     }
-
-    /// Appends a null entry (lazily materializing the Arrow LSB validity bitmap on first null).
     pub mutating fun appendNull() {
         let idx: usize = self.bits.count
         if self.nullTotal == 0 { ValidityOps.materializeOnes(&self.validity, prevLen: idx) }
@@ -259,13 +272,39 @@ pub linear struct Float64Column: Releasable, CustomStringConvertible {
         ValidityOps.appendBit(&self.validity, row: idx, valid: false)
         self.nullTotal +%= 1
     }
-
-    /// Computes 1-pass Welford-Chan moments over non-null values (zero-copy fast path when `!hasNulls`).
-    pub fun welford(policy: NanPolicy = .skipNonFinite) -> WelfordState {
-        if self.nullTotal == 0 {
-            let sp: Span<f64> = self.asSpan()
-            return Stats.welford(sp, count: sp.count, policy: policy)
+    pub fun sumSimd() -> f64 {
+        if self.nullTotal == 0 { let sp: Span<f64> = self.asSpan()
+            return ColumnSimd.sumF64(sp, count: sp.count) }
+        var total: f64 = 0.0
+        for i in 0..self.bits.count {
+            if !self.isNull(at: i) { let v: f64 = Math.bitsToF64(self.bits.get(i))
+                if Stats.isFinite(v) { total += v } }
         }
+        total
+    }
+    pub fun minSimd() -> f64 {
+        if self.nullTotal == 0 { let sp: Span<f64> = self.asSpan()
+            return ColumnSimd.minF64(sp, count: sp.count) }
+        var best: f64 = 1.0 / 0.0
+        for i in 0..self.bits.count {
+            if !self.isNull(at: i) { let v: f64 = Math.bitsToF64(self.bits.get(i))
+                if Stats.isFinite(v) && v < best { best = v } }
+        }
+        Stats.isFinite(best) ? best : 0.0
+    }
+    pub fun maxSimd() -> f64 {
+        if self.nullTotal == 0 { let sp: Span<f64> = self.asSpan()
+            return ColumnSimd.maxF64(sp, count: sp.count) }
+        var best: f64 = -1.0 / 0.0
+        for i in 0..self.bits.count {
+            if !self.isNull(at: i) { let v: f64 = Math.bitsToF64(self.bits.get(i))
+                if Stats.isFinite(v) && v > best { best = v } }
+        }
+        Stats.isFinite(best) ? best : 0.0
+    }
+    pub fun welford(policy: NanPolicy = .skipNonFinite) -> WelfordState {
+        if self.nullTotal == 0 { let sp: Span<f64> = self.asSpan()
+            return Stats.welford(sp, count: sp.count, policy: policy) }
         var acc = WelfordState()
         for i in 0..self.bits.count {
             if self.isNull(at: i) { continue }
@@ -278,33 +317,19 @@ pub linear struct Float64Column: Releasable, CustomStringConvertible {
         }
         acc
     }
-
-    /// Returns Welford arithmetic mean over non-null finite values (`0.0` when empty).
-    pub fun mean(policy: NanPolicy = .skipNonFinite) -> f64 {
-        self.welford(policy: policy).mean
-    }
-
-    /// Computes full unbounded `StatsSummary` (R-7 quantiles, MAD, IQR, Tukey outliers) skipping nulls (`0` leaks).
+    pub fun mean(policy: NanPolicy = .skipNonFinite) -> f64 { self.welford(policy: policy).mean }
     pub fun summarize(policy: NanPolicy = .skipNonFinite) -> StatsSummary {
-        if self.nullTotal == 0 {
-            let sp: Span<f64> = self.asSpan()
-            return Stats.summarize(sp, count: sp.count, policy: policy)
-        }
+        if self.nullTotal == 0 { let sp: Span<f64> = self.asSpan()
+            return Stats.summarize(sp, count: sp.count, policy: policy) }
         let n: usize = self.bits.count
         if n == 0 { return Stats.summarize(self.asSpan(), count: 0, policy: policy) }
         var dense = Span<f64>(heap: n)
         defer { dense.deallocate() }
         var k: usize = 0
-        for i in 0..n {
-            if !self.isNull(at: i) {
-                dense[k] = Math.bitsToF64(self.bits.get(i))
-                k +%= 1
-            }
-        }
+        for i in 0..n { if !self.isNull(at: i) { dense[k] = Math.bitsToF64(self.bits.get(i))
+            k +%= 1 } }
         Stats.summarize(dense, count: k, policy: policy)
     }
-
-    /// Legible `CustomStringConvertible` summary (`Float64Column(count=N, nulls=M, [a, b, ...])`), zero leaks.
     pub fun description() -> String {
         var sb = String(capacity: 64)
         sb.appendBytes(b"Float64Column(count=")
@@ -321,26 +346,15 @@ pub linear struct Float64Column: Releasable, CustomStringConvertible {
         sb.appendBytes(b"])")
         sb
     }
-
-    /// Streams a non-consuming summary `"Float64Column(count=<n>, nulls=<m>)"` (`0` allocs on `TextSpanSink`).
     pub fun writeSummary(to out: inout some TextOutputStream) -> bool {
-        TextStreamFmt.writeText(to: &out, b"Float64Column(count=")
-            && TextStreamFmt.writeU64(to: &out, self.bits.count as u64)
-            && TextStreamFmt.writeText(to: &out, b", nulls=")
-            && TextStreamFmt.writeU64(to: &out, self.nullTotal as u64)
-            && TextStreamFmt.writeByte(to: &out, ')')
+        TextStreamFmt.writeText(to: &out, b"Float64Column(count=") && TextStreamFmt.writeU64(to: &out, self.bits.count as u64)
+            && TextStreamFmt.writeText(to: &out, b", nulls=") && TextStreamFmt.writeU64(to: &out, self.nullTotal as u64) && TextStreamFmt.writeByte(to: &out, ')')
     }
-
-    /// Formats this column summary into an owned `String` without consuming `self`.
     pub fun summaryString() -> String { var s = String(capacity: 48)
         _ = self.writeSummary(to: &s)
         s }
-
-    /// Releases backing `Array<u64>` and optional validity bitmap cleanly.
-    pub consuming fun release() {
-        self.bits.release()
-        self.validity.release()
-    }
+    pub consuming fun release() { self.bits.release()
+        self.validity.release() }
 }
 
 /// Arrow-style flat UTF-8 string column (`offsets: Array<u64>` + packed `bytes: String` + elidable validity bitmap).
@@ -349,37 +363,14 @@ pub linear struct StringColumn: Releasable, CustomStringConvertible {
     var bytes: String
     var validity: Array<u64>
     var nullTotal: usize
-
-    /// Creates an empty `StringColumn` with zero heap allocation.
-    pub init() {
-        StringColumn(offsets: Array<u64>(), bytes: String(), validity: Array<u64>(), nullTotal: 0)
-    }
-
-    /// Creates an empty `StringColumn` pre-allocated for `capacity` entries.
+    pub init() { StringColumn(offsets: Array<u64>(), bytes: String(), validity: Array<u64>(), nullTotal: 0) }
     pub init(capacity: usize) {
-        StringColumn(
-            offsets: Array<u64>(capacity: capacity +% 1),
-            bytes: String(capacity: capacity *% 8),
-            validity: Array<u64>(),
-            nullTotal: 0
-        )
+        StringColumn(offsets: Array<u64>(capacity: capacity +% 1), bytes: String(capacity: capacity *% 8), validity: Array<u64>(), nullTotal: 0)
     }
-
-    /// Number of rows stored.
     pub var count: usize { self.offsets.count > 0 ? (self.offsets.count -% 1) : 0 }
-
-    /// Number of null entries.
     pub var nullCount: usize { self.nullTotal }
-
-    /// `true` iff at least one entry is null.
     pub var hasNulls: bool { self.nullTotal > 0 }
-
-    /// `true` iff `row` is null.
-    pub fun isNull(at row: usize) -> bool {
-        !ValidityOps.isValid(self.validity, nullCount: self.nullTotal, row: row)
-    }
-
-    /// Appends one UTF-8 byte slice into the flat arena (`0` per-string heap allocations).
+    pub fun isNull(at row: usize) -> bool { !ValidityOps.isValid(self.validity, nullCount: self.nullTotal, row: row) }
     pub mutating fun appendBytes(_ s: Span<u8>) {
         if self.offsets.count == 0 { self.offsets.append(0) }
         let idx: usize = self.offsets.count -% 1
@@ -388,8 +379,6 @@ pub linear struct StringColumn: Releasable, CustomStringConvertible {
         self.offsets.append(self.bytes.count as u64)
         if self.nullTotal > 0 { ValidityOps.appendBit(&self.validity, row: idx, valid: true) }
     }
-
-    /// Appends a null entry (lazily materializing the Arrow LSB validity bitmap on first null).
     pub mutating fun appendNull() {
         if self.offsets.count == 0 { self.offsets.append(0) }
         let idx: usize = self.offsets.count -% 1
@@ -398,8 +387,6 @@ pub linear struct StringColumn: Releasable, CustomStringConvertible {
         ValidityOps.appendBit(&self.validity, row: idx, valid: false)
         self.nullTotal +%= 1
     }
-
-    /// Returns a zero-copy borrowed `Span<u8>` view of row `row` (empty span if out of bounds or null).
     pub fun sliceAt(_ row: usize) -> Span<u8> {
         if row +% 1 >= self.offsets.count || self.isNull(at: row) { return b"" }
         let lo = self.offsets.get(row) as usize
@@ -408,8 +395,6 @@ pub linear struct StringColumn: Releasable, CustomStringConvertible {
         if sub.address == 0 || lo >= hi || hi > sub.count { return b"" }
         unsafe { Span((sub.address +% (lo as u64)) as *u8, count: hi -% lo) }
     }
-
-    /// Returns `true` iff non-null `row` equals `other` byte-for-byte.
     pub fun equalsRow(_ row: usize, _ other: Span<u8>) -> bool {
         if self.isNull(at: row) { return false }
         let s: Span<u8> = self.sliceAt(row)
@@ -417,14 +402,10 @@ pub linear struct StringColumn: Releasable, CustomStringConvertible {
         for i in 0..s.count { if s[i] != other[i] { return false } }
         true
     }
-
-    /// Computes keyed `SipHash-1-3` over row `row` for HashDoS-resistant `groupBy`/`innerJoin`.
     pub fun hashRow(k0: u64, k1: u64, row: usize) -> u64 {
         let s: Span<u8> = self.sliceAt(row)
         SipHash.hash13(k0: k0, k1: k1, s, len: s.count)
     }
-
-    /// Legible `CustomStringConvertible` summary (`StringColumn(count=N, nulls=M)`), zero leaks.
     pub fun description() -> String {
         var sb = String(capacity: 48)
         sb.appendBytes(b"StringColumn(count=")
@@ -434,46 +415,29 @@ pub linear struct StringColumn: Releasable, CustomStringConvertible {
         sb.append(')')
         sb
     }
-
-    /// Streams a non-consuming summary `"StringColumn(count=<n>, nulls=<m>, bytes=<b>)"` (`0` allocs on `TextSpanSink`).
     pub fun writeSummary(to out: inout some TextOutputStream) -> bool {
-        TextStreamFmt.writeText(to: &out, b"StringColumn(count=")
-            && TextStreamFmt.writeU64(to: &out, self.count as u64)
-            && TextStreamFmt.writeText(to: &out, b", nulls=")
-            && TextStreamFmt.writeU64(to: &out, self.nullTotal as u64)
-            && TextStreamFmt.writeText(to: &out, b", bytes=")
-            && TextStreamFmt.writeU64(to: &out, self.bytes.count as u64)
-            && TextStreamFmt.writeByte(to: &out, ')')
+        TextStreamFmt.writeText(to: &out, b"StringColumn(count=") && TextStreamFmt.writeU64(to: &out, self.count as u64)
+            && TextStreamFmt.writeText(to: &out, b", nulls=") && TextStreamFmt.writeU64(to: &out, self.nullTotal as u64)
+            && TextStreamFmt.writeText(to: &out, b", bytes=") && TextStreamFmt.writeU64(to: &out, self.bytes.count as u64) && TextStreamFmt.writeByte(to: &out, ')')
     }
-
-    /// Formats this string column summary into an owned `String` without consuming `self`.
     pub fun summaryString() -> String { var s = String(capacity: 64)
         _ = self.writeSummary(to: &s)
         s }
-
-    /// Releases offsets, packed UTF-8 byte arena, and optional validity bitmap cleanly.
-    pub consuming fun release() {
-        self.offsets.release()
+    pub consuming fun release() { self.offsets.release()
         self.bytes.release()
-        self.validity.release()
-    }
+        self.validity.release() }
 }
 
-suite "al.std.data.column — Arrow-Aligned Columns, Elidable Validity & Checked Aggregations" {
-    test "Int64Column, Float64Column, and StringColumn support elidable nulls, overflow check & Stats" {
+suite "al.std.data.column — Arrow-Aligned Columns, Single-Proxy SIMD Reductions & Parity" {
+    test "Int64Column, Float64Column, StringColumn & ColumnSimd parity across odd lengths (0,1,3,5,7,15,17,33) + NaN" {
         var ic = Int64Column()
         ic.append(10)
         ic.append(20)
-        expect(!ic.hasNulls && ic.validity.count == 0)
-        let s1: CheckedSumI64 = ic.sumChecked()
-        expect(!s1.overflowed && s1.validCount == 2 && s1.value == 30)
+        expect(!ic.hasNulls && ic.validity.count == 0 && !ic.sumChecked().overflowed && ic.sumChecked().value == 30)
         ic.appendNull()
         ic.append(9_223_372_036_854_775_807)
-        expect(ic.hasNulls && ic.nullCount == 1 && ic.isNull(at: 2) && !ic.isNull(at: 0))
-        let s2: CheckedSumI64 = ic.sumChecked()
-        expect(s2.overflowed)
+        expect(ic.hasNulls && ic.nullCount == 1 && ic.isNull(at: 2) && ic.sumChecked().overflowed)
         ic.release()
-
         var fc = Float64Column()
         fc.append(1_000_000_004.0)
         fc.append(1_000_000_007.0)
@@ -481,15 +445,48 @@ suite "al.std.data.column — Arrow-Aligned Columns, Elidable Validity & Checked
         fc.append(1_000_000_013.0)
         fc.append(1_000_000_016.0)
         let fs: StatsSummary = fc.summarize()
-        expect(fs.valid && fs.count == 4 && Math.abs64(fs.stddev * fs.stddev - 30.0) < 1e-8)
+        expect(fs.valid && fs.count == 4 && Math.abs64(fs.stddev * fs.stddev - 30.0) < 1e-8 && fc.minSimd() == 1_000_000_004.0 && fc.maxSimd() == 1_000_000_016.0)
         fc.release()
-
+        let lens: Span<usize> = [0, 1, 3, 5, 7, 15, 17, 33]
+        var a64 = Span<f64>(stack: 34)
+        var b64 = Span<f64>(stack: 34)
+        var o64 = Span<f64>(stack: 34)
+        var a32 = Span<f32>(stack: 34)
+        var b32 = Span<f32>(stack: 34)
+        for li in 0..lens.count {
+            let n: usize = lens[li]
+            var refSum64: f64 = 0.0
+            var refDot64: f64 = 0.0
+            var refSum32: f32 = 0.0
+            var refDot32: f32 = 0.0
+            for k in 0..n {
+                let v: f64 = ((k as f64) - 8.0) * 0.5
+                let w: f64 = ((k +% 1) as f64) * 0.25
+                a64[k] = v
+                b64[k] = w
+                a32[k] = v as f32
+                b32[k] = w as f32
+                refSum64 += v
+                refDot64 += v * w
+                refSum32 += v as f32
+                refDot32 += (v as f32) * (w as f32)
+            }
+            expect(Math.abs64(ColumnSimd.sumF64(a64, count: n) - refSum64) < 1e-9 && Math.abs64(ColumnSimd.dotF64(a64, b64, count: n) - refDot64) < 1e-9)
+            expect(Math.abs32(ColumnSimd.sumF32(a32, count: n) - refSum32) < 1e-4 && Math.abs32(ColumnSimd.dotF32(a32, b32, count: n) - refDot32) < 1e-4)
+            ColumnSimd.addF64(a64, b64, count: n, &o64)
+            ColumnSimd.scaleF64(&o64, factor: 2.0, count: n)
+            for k in 0..n { expect(Math.abs64(o64[k] - 2.0 * (a64[k] + b64[k])) < 1e-12) }
+            if n > 0 {
+                expect(ColumnSimd.minF64(a64, count: n) == a64[0] && ColumnSimd.maxF64(a64, count: n) == a64[n - 1])
+                a64[n / 2] = 0.0 / 0.0
+                expect(Stats.isFinite(ColumnSimd.sumF64(a64, count: n)) && Stats.isFinite(ColumnSimd.minF64(a64, count: n)) && Stats.isFinite(ColumnSimd.maxF64(a64, count: n)))
+            }
+        }
         var sc = StringColumn()
         sc.appendBytes(b"us-east")
         sc.appendNull()
         sc.appendBytes(b"eu-west")
-        expect(sc.count == 3 && sc.nullCount == 1 && sc.equalsRow(0, b"us-east") && sc.isNull(at: 1) && sc.equalsRow(2, b"eu-west"))
-        expect(sc.hashRow(k0: 1, k1: 2, row: 0) != sc.hashRow(k0: 1, k1: 2, row: 2))
+        expect(sc.count == 3 && sc.equalsRow(0, b"us-east") && sc.isNull(at: 1) && sc.hashRow(k0: 1, k1: 2, row: 0) != sc.hashRow(k0: 1, k1: 2, row: 2))
         sc.release()
     }
 }

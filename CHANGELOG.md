@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.113.0] — Wave 113: Hardware `Simd16.tbl4` & `Bits.crc32c*` Intrinsics, 128-Bit `CpuCaps` & `AlAccel`, 4-Way SIMD Constant-Time `BLAKE3`, Cross-Domain NEON/FMA SIMD Stdlib + Wave 112 Gate #110 (`8243c8de`)
+
+- **Hardware `Simd16<u8>.tbl4` (64 B LUT) & `Bits.crc32c{U8,U32,U64}` Intrinsics (`t_w113_tbl4_crc32c_intrinsics` `2/2`):**
+  - Lowered `Simd16<u8>.tbl4` to 1-insn ARM64 `llvm.aarch64.neon.tbl4.v16i8` (`tbl.16b`) and vectorized `4× vpshufb`/swizzle on `x86_64`/`wasm32`/`riscv64`; lowered `Bits.crc32c{U8,U32,U64}` to ARM64 `crc32c{b,w,x}` (`+crc`), `x86_64` SSE4.2 `crc32{b,l,q}` (`+sse4.2`), and Castagnoli fallback (verified via `objdump -d` & RFC 3720 KATs).
+- **128-Bit `CpuCaps`, Hardware `Crc32c` & `AlAccel` Single Transparent Proxy (`std/intrinsics/{cpu_caps,crc32c,accel}.al`, `t_w113_cpu_caps_al_accel` `3/3`):**
+  - Shipped 12-cluster `IsaCluster` / 128-bit `CpuCaps` (Darwin `hw.optional.arm.caps` + portable fallback, lock-free `Atomic<u64>` `CpuCapsCache`, `TextOutputStreamable`), 4-way 64 B PMULL/PCLMULQDQ + hardware `crc32cx` `Crc32c`, and single transparent proxy `AlAccel` (`dotF32`, `argmaxF32`, `fmaF32`, `xorBytes`, `isAscii`, `crc32c`, `detectedCluster()`).
+- **4-Way SIMD Constant-Time `BLAKE3` (`std/crypto/{blake3,blake3_simd}.al`, `2/2`, `17/17` `test_crypto_ct.sh`):**
+  - Shipped full `BLAKE3` (`hash`, `keyedHash`, `deriveKey`, streaming `Blake3Hasher`, 4-way SIMD, all 12 official vectors, `55/55` `std/crypto/` `0` lint).
+- **Cross-Domain NEON/FMA SIMD Stdlib Integration & Wave 112 Gate #110 (`110/110`, `1,339/1,339` files `0` lint):**
+  - Integrated 4p-bSOTA CPU ISA studies (`docs/research/bsota_{al_isa_proxy_acceleration,apple_silicon_hidden_features}.md`) and NEON/FMA SIMD kernels across `std/math/`, `std/ml/`, `std/collections/` (`bulk_ops`, `sort_ops`, `swiss_layout`), `std/encoding/base64.al`, `std/graphics/` (`color_batch`, `signed_distance`, `transform_batch`), and `std/text/`; added Wave 112 Gate #110 (`11/11` W112 suites) and synced `CHANGELOG.md` & `docs-site/content/reference/`.
+
+---
+
 ## [0.112.0] — Wave 112: `256`-Field `SemaLayout`/`PackedCodecSynth`/`LayoutSynth`, `4×` PCO/Asm/Analyze/Lint, Concurrency/`PoptrieIPv4` `16×` Route Scale, `std/ml/` 0-Lint Cleanup + Wave 111 Gate #109 (`d438254e`)
 
 - **`256`-Field `SemaLayout`, `PackedCodecSynth` & `LayoutSynth` Parity (`t_w112_sema_layout_256_fields` `3/3`):**

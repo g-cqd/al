@@ -102,14 +102,22 @@ pub struct Blake3: CryptographicHash, Sendable {
     }
 
     /// Buffer-free official BLAKE3-256 returning a 32-byte `Digest32` value struct (0 heap allocs!).
+    /// Enables 1-line chained `Blake3.hashDigest(b"abc").toHexString()`.
     @budget(maxTraps: 0, maxHeapAllocs: 0)
-    pub static fun hash(_ data: Span<u8>) -> Digest32
-    spec { effects constant_time, no_alloc, no_recursion; requires data.count <= 1_000_000_000 } {
+    pub static fun hashDigest(_ msg: Span<u8>) -> Digest32
+    spec { effects constant_time, no_alloc, no_recursion; requires msg.count <= 1_000_000_000 } {
         var out = Span<u8>(stack: 32)
-        Blake3.hash(data, &out)
+        Blake3.hash(msg, &out)
         let d: Digest32 = Digest32.fromBytes(out)
         ConstantTime.wipe(&out)
         d
+    }
+
+    /// Buffer-free official BLAKE3-256 alias returning a 32-byte `Digest32` value struct (0 heap allocs!).
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
+    pub static fun hash(_ data: Span<u8>) -> Digest32
+    spec { effects constant_time, no_alloc, no_recursion; requires data.count <= 1_000_000_000 } {
+        Blake3.hashDigest(data)
     }
 
     /// `CryptographicHash.digest`: official BLAKE3-256 32-byte digest (`out.count >= 32`).
@@ -130,6 +138,17 @@ pub struct Blake3: CryptographicHash, Sendable {
         for i in 0..8 { keyWords[i] = Endian.loadLE32(key32, at: i *% 4) }
         Blake3.hashInternal(keyWords, flags: 16, data, &out)
         ConstantTime.wipe(&keyWords)
+    }
+
+    /// Buffer-free official BLAKE3-256 keyed MAC (`key.count >= 32`) returning a 32-byte `Digest32` value struct (0 heap allocs!).
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
+    pub static fun keyedHashDigest(key: Span<u8>, _ msg: Span<u8>) -> Digest32
+    spec { effects constant_time, no_alloc, no_recursion; requires key.count >= 32 && msg.count <= 1_000_000_000 } {
+        var out = Span<u8>(stack: 32)
+        Blake3.keyedHash(key, msg, &out)
+        let d: Digest32 = Digest32.fromBytes(out)
+        ConstantTime.wipe(&out)
+        d
     }
 
     /// Official BLAKE3 key derivation (`deriveKey(context, keyMaterial)`) into `out[0..out.count)`.

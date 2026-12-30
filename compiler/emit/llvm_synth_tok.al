@@ -195,6 +195,15 @@ pub struct LlvmSynthTok {
         if AstArena.tokenMatches(src, tok, b"udot") {
             return 0xFFFF_FF17
         }
+        if AstArena.tokenMatches(src, tok, b"smmla") {
+            return 0xFFFF_FE7A
+        }
+        if AstArena.tokenMatches(src, tok, b"ummla") {
+            return 0xFFFF_FE7B
+        }
+        if AstArena.tokenMatches(src, tok, b"usdot") {
+            return 0xFFFF_FE7C
+        }
         LlvmSynthTok.synthSimd4NeonToken(src, tok)
     }
 
@@ -241,6 +250,9 @@ pub struct LlvmSynthTok {
         if AstArena.tokenMatches(src, tok, b"store") { return 0xFFFF_FF24 }
         if AstArena.tokenMatches(src, tok, b"lane") { return 0xFFFF_FF25 }
         if AstArena.tokenMatches(src, tok, b"reduceAdd") { return 0xFFFF_FF26 }
+        if AstArena.tokenMatches(src, tok, b"bfdot") { return 0xFFFF_FE7D }
+        if AstArena.tokenMatches(src, tok, b"fmlal") { return 0xFFFF_FE7E }
+        if AstArena.tokenMatches(src, tok, b"fmlal2") { return 0xFFFF_FE7F }
         LlvmSynthTok.synthSimd4F32ArithTok(src, tok)
     }
 

@@ -115,15 +115,14 @@ pub struct TargetProp: Sendable {
         AstArena.tokenMatches(src, tok, b"wasi") ? TargetProp.osWasi : 0
     }
 
-    private static fun capabilityMemberMask(_ src: Span<u8>, _ tok: u64) -> u32
-    spec { effects no_alloc, no_recursion } {
-        if AstArena.tokenMatches(src, tok, b"hasNeon") || AstArena.tokenMatches(src, tok, b"hasSha512") {
-            return TargetProp.arm64 | TargetProp.allOs
-        }
+    private static fun isArm64CapToken(_ src: Span<u8>, _ tok: u64) -> bool spec { effects no_alloc, no_recursion } {
+        AstArena.tokenMatches(src, tok, b"hasNeon") || AstArena.tokenMatches(src, tok, b"hasSha512") || AstArena.tokenMatches(src, tok, b"hasCrc32") || AstArena.tokenMatches(src, tok, b"hasDotprod") || AstArena.tokenMatches(src, tok, b"hasI8mm") || AstArena.tokenMatches(src, tok, b"hasBf16") || AstArena.tokenMatches(src, tok, b"hasFhm") || AstArena.tokenMatches(src, tok, b"hasSme2")
+    }
+    private static fun capabilityMemberMask(_ src: Span<u8>, _ tok: u64) -> u32 spec { effects no_alloc, no_recursion } {
+        if TargetProp.isArm64CapToken(src, tok) { return TargetProp.arm64 | TargetProp.allOs }
         if AstArena.tokenMatches(src, tok, b"hasAvx2") { return TargetProp.x8664 | TargetProp.allOs }
         if AstArena.tokenMatches(src, tok, b"hasRvv") { return TargetProp.riscv64Rvv | TargetProp.allOs }
-        if AstArena.tokenMatches(src, tok, b"hasSimd128") { return TargetProp.wasm32 | TargetProp.allOs }
-        0
+        AstArena.tokenMatches(src, tok, b"hasSimd128") ? (TargetProp.wasm32 | TargetProp.allOs) : 0
     }
 
     private static fun complementAxis(_ predMask: u32) -> u32 spec { effects no_alloc, no_recursion } {
@@ -268,12 +267,13 @@ pub struct TargetProp: Sendable {
         (AstArena.tokenMatches(src, tok, b"scalar") || AstArena.tokenMatches(src, tok, b"all")) ? TargetProp.allCpu : 0
     }
 
+    private static fun isArm64VariantTag(_ src: Span<u8>, _ tok: u64) -> bool spec { effects no_alloc, no_recursion } {
+        AstArena.tokenMatches(src, tok, b"arm64") || AstArena.tokenMatches(src, tok, b"neon") || AstArena.tokenMatches(src, tok, b"crc32") || AstArena.tokenMatches(src, tok, b"dotprod") || AstArena.tokenMatches(src, tok, b"i8mm") || AstArena.tokenMatches(src, tok, b"bf16") || AstArena.tokenMatches(src, tok, b"fhm") || AstArena.tokenMatches(src, tok, b"sme") || AstArena.tokenMatches(src, tok, b"sme2")
+    }
     private static fun predArchBits(_ src: Span<u8>, _ tok: u64) -> u32 spec { effects no_alloc, no_recursion } {
-        if AstArena.tokenMatches(src, tok, b"arm64") || AstArena.tokenMatches(src, tok, b"neon") { return TargetProp.arm64 }
-        if AstArena.tokenMatches(src, tok, b"x86_64") || AstArena.tokenMatches(src, tok, b"x64")
-            || AstArena.tokenMatches(src, tok, b"avx2") || AstArena.tokenMatches(src, tok, b"avx512") { return TargetProp.x8664 }
-        if AstArena.tokenMatches(src, tok, b"x86") { return TargetProp.x86 }
-        TargetProp.predArchExt(src, tok)
+        if TargetProp.isArm64VariantTag(src, tok) { return TargetProp.arm64 }
+        if AstArena.tokenMatches(src, tok, b"x86_64") || AstArena.tokenMatches(src, tok, b"x64") || AstArena.tokenMatches(src, tok, b"avx2") || AstArena.tokenMatches(src, tok, b"avx512") { return TargetProp.x8664 }
+        AstArena.tokenMatches(src, tok, b"x86") ? TargetProp.x86 : TargetProp.predArchExt(src, tok)
     }
 
     private static fun predOsBits(_ src: Span<u8>, _ tok: u64) -> u32 spec { effects no_alloc, no_recursion } {

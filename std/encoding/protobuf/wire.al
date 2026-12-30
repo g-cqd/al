@@ -8,6 +8,7 @@
 proven mod al.std.encoding.protobuf.wire
 
 use al.std.core.endian
+use al.std.intrinsics.simd
 
 /// The six wire types (`tag & 7`); 6 and 7 are not valid.
 pub struct WireType: Sendable {
@@ -98,52 +99,25 @@ pub struct ProtoWire: Sendable {
 
     /// Bytes a varint needs for `value`: 1...10.
     pub static fun varintSize(_ value: u64) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        ensures result >= 1 && result <= 10
-    } {
+    spec { effects no_alloc, no_recursion; ensures result >= 1 && result <= 10 } {
         var size: usize = 1
-        if value >= 0x80 {
-            size = 2
-        }
-        if value >= 0x4000 {
-            size = 3
-        }
-        if value >= 0x20_0000 {
-            size = 4
-        }
-        if value >= 0x1000_0000 {
-            size = 5
-        }
-        if value >= 0x8_0000_0000 {
-            size = 6
-        }
-        if value >= 0x400_0000_0000 {
-            size = 7
-        }
-        if value >= 0x2_0000_0000_0000 {
-            size = 8
-        }
-        if value >= 0x100_0000_0000_0000 {
-            size = 9
-        }
-        if value >= 0x8000_0000_0000_0000 {
-            size = 10
-        }
+        if value >= 0x80 { size = 2 }
+        if value >= 0x4000 { size = 3 }
+        if value >= 0x20_0000 { size = 4 }
+        if value >= 0x1000_0000 { size = 5 }
+        if value >= 0x8_0000_0000 { size = 6 }
+        if value >= 0x400_0000_0000 { size = 7 }
+        if value >= 0x2_0000_0000_0000 { size = 8 }
+        if value >= 0x100_0000_0000_0000 { size = 9 }
+        if value >= 0x8000_0000_0000_0000 { size = 10 }
         size
     }
 
     /// Appends the minimal varint of `value` at `out[at..)`; returns the new cursor, or `at` unchanged if it does not fit.
     pub static fun putVarint(out: inout Span<u8>, at position: usize, _ value: u64) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires position <= out.count && out.count <= 1_000_000_000
-        ensures result >= position && result <= out.count
-    } {
+    spec { effects no_alloc, no_recursion; requires position <= out.count && out.count <= 1_000_000_000; ensures result >= position && result <= out.count } {
         let size: usize = ProtoWire.varintSize(value)
-        if position + size > out.count {
-            return position
-        }
+        if position + size > out.count { return position }
         var rest: u64 = value
         for i in 0..size {
             let low = (rest & 0x7F) as u8
@@ -154,24 +128,20 @@ pub struct ProtoWire: Sendable {
     }
 
     /// Length in bytes of the varint at `buf[at..end)`: 1...10, or `0` if it is truncated or malformed (an eleventh byte, or a tenth byte
-    /// above 1). Non-minimal encodings of up to ten bytes are accepted.
+    /// above 1). Fast-paths single-byte varints (`< 0x80`); non-minimal encodings of up to ten bytes are accepted.
+    @inline(always)
     pub static fun varintLength(_ buf: Span<u8>, at position: usize, end limit: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires position <= limit && limit <= buf.count && buf.count <= 1_000_000_000
         ensures result <= 10 && position + result <= limit
     } {
+        if position < limit && buf[position] < 0x80 { return 1 }
         for i in 0..10 {
-            if position + i >= limit {
-                return 0
-            }
+            if position + i >= limit { return 0 }
             let byte: u8 = buf[position + i]
-            if i == 9 {
-                return byte > 1 ? 0 : 10
-            }
-            if byte < 0x80 {
-                return i + 1
-            }
+            if i == 9 { return byte > 1 ? 0 : 10 }
+            if byte < 0x80 { return i + 1 }
         }
         0
     }
@@ -190,19 +160,100 @@ pub struct ProtoWire: Sendable {
         value
     }
 
-    /// Reads a varint from `buf[at..end)` (rules of `varintLength`); `status` is `truncated` when the input ended first, else `malformedVarint`.
+    /// Reads a varint from `buf[at..end)` with 1-byte fast-path (`< 0x80`); `status` is `truncated` when input ended first, else `malformedVarint`.
+    @inline(always)
     pub static fun readVarint(_ buf: Span<u8>, at position: usize, end limit: usize) -> VarintResult
     spec {
         effects no_alloc, no_recursion
         requires position <= limit && limit <= buf.count && buf.count <= 1_000_000_000
         ensures result.consumed <= 10 && position + result.consumed <= limit
     } {
+        if position < limit && buf[position] < 0x80 {
+            return VarintResult(status: WireStatus.ok, value: buf[position] as u64, consumed: 1)
+        }
         let n: usize = ProtoWire.varintLength(buf, at: position, end: limit)
         if n == 0 {
             let reachedEnd: bool = position + 10 > limit
             return VarintResult(status: reachedEnd ? WireStatus.truncated : WireStatus.malformedVarint, value: 0, consumed: 0)
         }
         VarintResult(status: WireStatus.ok, value: ProtoWire.varintValue(buf, at: position, length: n), consumed: n)
+    }
+
+    /// Single-proxy `@target(simd)` 16B `Simd16<u8>` bulk payload copy (`putLengthDelimited` fast path).
+    private @target(simd) static fun copyBytes(out: inout Span<u8>, at dstOff: usize, _ src: Span<u8>, length n: usize)
+    spec {
+        effects no_alloc, no_recursion
+        requires n <= src.count && src.count <= 1_000_000_000 && dstOff <= 1_000_000_000 && dstOff + n <= out.count
+    } {
+        var i: usize = 0
+        while i + 16 <= n invariant i <= n limit n - i {
+            Simd16<u8>.load(src, at: i).store(&out, at: dstOff + i)
+            i += 16
+        }
+        while i < n invariant i <= n limit n - i {
+            out[dstOff + i] = src[i]
+            i += 1
+        }
+    }
+
+    /// Single-proxy `@target(scalar)` fallback for `copyBytes`.
+    private @target(scalar) static fun copyBytes(out: inout Span<u8>, at dstOff: usize, _ src: Span<u8>, length n: usize)
+    spec {
+        effects no_alloc, no_recursion
+        requires n <= src.count && src.count <= 1_000_000_000 && dstOff <= 1_000_000_000 && dstOff + n <= out.count
+    } {
+        for i in 0..n { out[dstOff + i] = src[i] }
+    }
+
+    /// Portable scalar packed-varint counter: counts terminated varints in `buf[start..limit)`, or `0` if empty or trailing byte is unterminated (`>= 0x80`).
+    pub static fun countPackedVarintsScalar(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
+        ensures result <= limit - start
+    } {
+        if start == limit || buf[limit - 1] >= 0x80 { return 0 }
+        var total: usize = 0
+        var p: usize = start
+        while p < limit invariant p >= start && p <= limit && total <= p - start limit limit - p {
+            if buf[p] < 0x80 { total += 1 }
+            p += 1
+        }
+        total
+    }
+
+    /// Single-proxy `@target(simd)` 16B `Simd16<u8>` packed-varint counter (`movemask` + `popcount32` over MSB continuation bits).
+    pub @target(simd) static fun countPackedVarints(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
+        ensures result <= limit - start
+    } {
+        if start == limit || buf[limit - 1] >= 0x80 { return 0 }
+        var p: usize = start
+        var total: usize = 0
+        let vAll = Simd16<u8>.splat(0xFF)
+        while p + 16 <= limit invariant p >= start && p <= limit && total <= p - start limit limit - p {
+            let termMask: u32 = (Simd16<u8>.load(buf, at: p) ^ vAll).movemask() & 0xFFFF
+            let c = Bits.popcount32(termMask) as usize
+            total += c <= 16 ? c : 16
+            p += 16
+        }
+        while p < limit invariant p >= start && p <= limit && total <= p - start limit limit - p {
+            if buf[p] < 0x80 { total += 1 }
+            p += 1
+        }
+        total
+    }
+
+    /// Single-proxy `@target(scalar)` fallback for `countPackedVarints`.
+    pub @target(scalar) static fun countPackedVarints(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
+        ensures result <= limit - start
+    } {
+        ProtoWire.countPackedVarintsScalar(buf, from: start, end: limit)
     }
 
     // MARK: Zig-zag
@@ -289,35 +340,19 @@ pub struct ProtoWire: Sendable {
 
     /// Appends `value` as 4 little-endian bytes; returns the new cursor (unchanged if it does not fit).
     pub static fun putFixed32(out: inout Span<u8>, at position: usize, _ value: u32) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires position <= out.count && out.count <= 1_000_000_000
-        ensures result >= position && result <= out.count
-    } {
-        if position + 4 > out.count {
-            return position
-        }
-        Endian.storeLE32(&out, at: position, value)
+    spec { effects no_alloc, no_recursion; requires position <= out.count && out.count <= 1_000_000_000; ensures result >= position && result <= out.count } {
+        position + 4 > out.count ? position : Endian.storeLE32(&out, at: position, value)
     }
 
     /// Appends `value` as 8 little-endian bytes; returns the new cursor (unchanged if it does not fit).
     pub static fun putFixed64(out: inout Span<u8>, at position: usize, _ value: u64) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires position <= out.count && out.count <= 1_000_000_000
-        ensures result >= position && result <= out.count
-    } {
-        if position + 8 > out.count {
-            return position
-        }
-        Endian.storeLE64(&out, at: position, value)
+    spec { effects no_alloc, no_recursion; requires position <= out.count && out.count <= 1_000_000_000; ensures result >= position && result <= out.count } {
+        position + 8 > out.count ? position : Endian.storeLE64(&out, at: position, value)
     }
 
     // MARK: Length-delimited
 
-    /// Locates a length-delimited payload as a packed word `(start << 32) | end`; a malformed or overrunning length yields the empty range
-    /// at `position` (success always has `start > position`, since the length varint takes at least one byte). Always
-    /// `position <= start <= end <= limit`.
+    /// Locates a length-delimited payload as `(start << 32) | end`; malformed or overrunning length yields empty range at `position`.
     pub static fun payloadSpan(_ buf: Span<u8>, at position: usize, end limit: usize) -> u64
     spec {
         effects no_alloc, no_recursion
@@ -325,19 +360,14 @@ pub struct ProtoWire: Sendable {
         ensures (result >> 32) >= (position as u64) && (result >> 32) <= (result & 0xFFFF_FFFF) && (result & 0xFFFF_FFFF) <= (limit as u64)
     } {
         let n: usize = ProtoWire.varintLength(buf, at: position, end: limit)
-        if n == 0 {
-            return ((position as u64) << 32) | (position as u64)
-        }
+        if n == 0 { return ((position as u64) << 32) | (position as u64) }
         let length: u64 = ProtoWire.varintValue(buf, at: position, length: n)
         let start: usize = position + n
-        if length > ((limit - start) as u64) {
-            return ((position as u64) << 32) | (position as u64)
-        }
+        if length > ((limit - start) as u64) { return ((position as u64) << 32) | (position as u64) }
         ((start as u64) << 32) | ((start as u64) + length)
     }
 
-    /// Locates the payload of a length-delimited field whose length varint starts at `position`: refuses a malformed length and one that
-    /// runs past `end`. Always `position <= start <= end <= limit`.
+    /// Locates the payload of a length-delimited field whose length varint starts at `position`; always `position <= start <= end <= limit`.
     pub static fun readLengthDelimited(_ buf: Span<u8>, at position: usize, end limit: usize) -> PayloadRange
     spec {
         effects no_alloc, no_recursion
@@ -345,14 +375,10 @@ pub struct ProtoWire: Sendable {
         ensures position <= result.start && result.start <= result.end && result.end <= limit
     } {
         let n: usize = ProtoWire.varintLength(buf, at: position, end: limit)
-        if n == 0 {
-            return PayloadRange(ok: false, start: position, end: position)
-        }
+        if n == 0 { return PayloadRange(ok: false, start: position, end: position) }
         let length: u64 = ProtoWire.varintValue(buf, at: position, length: n)
         let start: usize = position + n
-        if length > ((limit - start) as u64) {
-            return PayloadRange(ok: false, start: position, end: position)
-        }
+        if length > ((limit - start) as u64) { return PayloadRange(ok: false, start: position, end: position) }
         PayloadRange(ok: true, start: start, end: start + (length as usize))
     }
 
@@ -364,16 +390,10 @@ pub struct ProtoWire: Sendable {
         ensures result >= position && result <= out.count
     } {
         let afterTag: usize = ProtoWire.putTag(&out, at: position, number: number, wireType: WireType.lengthDelimited)
-        if afterTag == position {
-            return position
-        }
+        if afterTag == position { return position }
         let afterLength: usize = ProtoWire.putVarint(&out, at: afterTag, n as u64)
-        if afterLength == afterTag || afterLength + n > out.count {
-            return position
-        }
-        for i in 0..n {
-            out[afterLength + i] = payload[i]
-        }
+        if afterLength == afterTag || afterLength + n > out.count { return position }
+        ProtoWire.copyBytes(&out, at: afterLength, payload, length: n)
         afterLength + n
     }
 }
@@ -446,6 +466,25 @@ test "tags: field/wire packing, field 0, wire types 6-7 and over-long tags are r
     ok = ok && (span >> 32) == 2 && (span & 0xFFFF_FFFF) == 9
     let overrun: Span<u8> = [0x09, 0x01]
     let os: u64 = ProtoWire.payloadSpan(overrun, at: 0, end: 2)
+    // SIMD copyBytes & countPackedVarints parity across 0, 1, 15, 16, 17, 31, 32, 33, 65 bytes + hostile truncated stream
+    let lens: Span<usize> = [0, 1, 15, 16, 17, 31, 32, 33, 65]
+    var pBuf = Span<u8>(stack: 65)
+    var wOut = Span<u8>(stack: 80)
+    for li in 0..lens.count {
+        let n: usize = lens[li]
+        for i in 0..n { pBuf[i] = (i & 1) == 0 && i + 1 < n ? 0x81 : 0x05 }
+        let e2: usize = ProtoWire.putLengthDelimited(&wOut, at: 0, number: 3, pBuf, length: n)
+        let sp2: u64 = ProtoWire.payloadSpan(wOut, at: 1, end: e2)
+        let s2 = (sp2 >> 32) as usize
+        let end2 = (sp2 & 0xFFFF_FFFF) as usize
+        ok = ok && end2 == e2 && end2 - s2 == n
+        for i in 0..n { ok = ok && wOut[s2 + i] == pBuf[i] }
+        ok = ok && ProtoWire.countPackedVarints(pBuf, from: 0, end: n) == ProtoWire.countPackedVarintsScalar(pBuf, from: 0, end: n)
+        if n > 0 {
+            pBuf[n - 1] = 0x80
+            ok = ok && ProtoWire.countPackedVarints(pBuf, from: 0, end: n) == 0
+        }
+    }
     expect(ok)
     expect((os >> 32) == 0)
     expect((os & 0xFFFF_FFFF) == 0)

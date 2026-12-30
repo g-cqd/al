@@ -10,6 +10,7 @@ proven mod al.std.io.bulk_scan
 
 use al.std.collections.array
 use al.std.core.protocols
+use al.std.intrinsics.simd
 use al.std.io.file
 use al.std.io.posix
 use al.std.text.string
@@ -34,52 +35,34 @@ extern "C" {
 
 /// Summary metrics from a root-safe descriptor-relative recursive delete (`Dir.removeTree`).
 pub struct CleanStats: Sendable {
-    /// Regular files and symlinks unlinked (symlinks are never followed!).
     pub let filesRemoved: u64
-    /// Subdirectories removed (including the target root directory itself).
     pub let dirsRemoved: u64
-    /// Total logical bytes reclaimed across unlinked files.
     pub let bytesFreed: u64
-    /// Entries skipped because macOS SIP `SF_RESTRICTED` (or `SF_IMMUTABLE`) was set.
     pub let skippedSip: u64
 }
 
 /// Summary statistics from a descriptor-relative recursive bulk scan (`BulkScan.scanTree`).
 pub struct BulkScanStats: Sendable {
-    /// Total regular files encountered.
     pub let fileCount: u64
-    /// Total subdirectories encountered.
     pub let dirCount: u64
-    /// Total symbolic links encountered (never followed!).
     pub let symlinkCount: u64
-    /// Total allocated disk bytes across regular files (`ATTR_FILE_ALLOCSIZE` on macOS, `st_blocks * 512` on Linux).
     pub let allocatedBytes: u64
-    /// Total logical byte length across regular files (`ATTR_FILE_DATALENGTH` on macOS, `st_size` on Linux).
     pub let logicalBytes: u64
-    /// Most recent modification timestamp (Unix epoch seconds) observed across scanned entries.
     pub let latestMtimeSec: i64
 }
 
 /// Filesystem volume capacity metrics from `VolumeInfo.query` (`statvfs(2)`).
 pub struct VolumeStats: Sendable {
-    /// Total volume capacity in bytes.
     pub let totalBytes: u64
-    /// Bytes available to unprivileged callers (`f_bavail * f_frsize`).
     pub let availableBytes: u64
-    /// Total free bytes including root-reserved blocks (`f_bfree * f_frsize`).
     pub let freeBytes: u64
-    /// Fundamental filesystem block size (`f_frsize`, falling back to `f_bsize`).
     pub let blockSize: u64
 }
 
 /// Cross-OS volume capacity queries (`statvfs(2)` — works cleanly on macOS, Linux `arm64`/`x86_64`, and stubs on `wasm32`).
 pub struct VolumeInfo: Sendable {
-    private static fun readU32(_ b: Span<u8>, at off: usize) -> u32 spec { effects no_alloc, no_recursion; requires off + 4 <= b.count } {
-        (b[off] as u32) | ((b[off +% 1] as u32) << 8) | ((b[off +% 2] as u32) << 16) | ((b[off +% 3] as u32) << 24)
-    }
-    private static fun readU64(_ b: Span<u8>, at off: usize) -> u64 spec { effects no_alloc, no_recursion; requires off + 8 <= b.count } {
-        (VolumeInfo.readU32(b, at: off) as u64) | ((VolumeInfo.readU32(b, at: off +% 4) as u64) << 32)
-    }
+    private static fun readU32(_ b: Span<u8>, at off: usize) -> u32 spec { effects no_alloc, no_recursion; requires off + 4 <= b.count } { (b[off] as u32) | ((b[off +% 1] as u32) << 8) | ((b[off +% 2] as u32) << 16) | ((b[off +% 3] as u32) << 24) }
+    private static fun readU64(_ b: Span<u8>, at off: usize) -> u64 spec { effects no_alloc, no_recursion; requires off + 8 <= b.count } { (VolumeInfo.readU32(b, at: off) as u64) | ((VolumeInfo.readU32(b, at: off +% 4) as u64) << 32) }
     /// Queries volume capacity for the mount containing `path` via `statvfs(2)`.
     pub static fun query(path: Str) throws(IOError) -> VolumeStats spec { effects io.fs, no_alloc, no_recursion } {
         if Target.arch == .wasm32 { throw .openFailed }
@@ -105,49 +88,29 @@ pub struct VolumeInfo: Sendable {
 /// High-throughput, symlink-safe recursive directory scanner (`getattrlistbulk(2)` on macOS, `readdir`+`fstatat` on Linux)
 /// plus root-safe iterative descriptor-relative recursive cleaner (`removeTreeBeneath`).
 pub struct BulkScan: Sendable {
-    private static fun readU32(_ b: Span<u8>, at off: usize) -> u32 spec { effects no_alloc, no_recursion; requires off + 4 <= b.count } {
-        (b[off] as u32) | ((b[off +% 1] as u32) << 8) | ((b[off +% 2] as u32) << 16) | ((b[off +% 3] as u32) << 24)
-    }
-    private static fun readU64(_ b: Span<u8>, at off: usize) -> u64 spec { effects no_alloc, no_recursion; requires off + 8 <= b.count } {
-        (BulkScan.readU32(b, at: off) as u64) | ((BulkScan.readU32(b, at: off +% 4) as u64) << 32)
-    }
+    private static fun readU32(_ b: Span<u8>, at off: usize) -> u32 spec { effects no_alloc, no_recursion; requires off + 4 <= b.count } { (b[off] as u32) | ((b[off +% 1] as u32) << 8) | ((b[off +% 2] as u32) << 16) | ((b[off +% 3] as u32) << 24) }
+    private static fun readU64(_ b: Span<u8>, at off: usize) -> u64 spec { effects no_alloc, no_recursion; requires off + 8 <= b.count } { (BulkScan.readU32(b, at: off) as u64) | ((BulkScan.readU32(b, at: off +% 4) as u64) << 32) }
     private static fun writeU32(b: inout Span<u8>, at off: usize, _ v: u32) spec { effects no_alloc, no_recursion; requires off + 4 <= b.count } {
         b[off] = v & 0xFF
         b[off +% 1] = (v >> 8) & 0xFF
         b[off +% 2] = (v >> 16) & 0xFF
         b[off +% 3] = (v >> 24) & 0xFF
     }
-    private static fun rawOpenat(_ dirfd: i32, _ name: Str, _ flags: i32) -> i32 spec { effects io.fs, no_alloc, no_recursion } {
-        if Target.arch == .wasm32 { return -1 }
-        switch Target.os { case .macOS, .iOS, .linux { openat(dirfd, name, flags, 0) } default { -1 } }
-    }
-    private static fun rawFstatat(_ dirfd: i32, _ name: Str, buf: inout Span<u8>) -> i32 spec { effects io.fs, no_alloc, no_recursion } {
-        if Target.arch == .wasm32 { return -1 }
-        switch Target.os { case .macOS, .iOS, .linux { fstatat(dirfd, name, &buf, Posix.atSymlinkNoFollow()) } default { -1 } }
-    }
-    private static fun rawUnlinkat(_ dirfd: i32, _ name: Str, _ flags: i32) -> i32 spec { effects io.fs, no_alloc, no_recursion } {
-        if Target.arch == .wasm32 { return -1 }
-        switch Target.os { case .macOS, .iOS, .linux { unlinkat(dirfd, name, flags) } default { -1 } }
-    }
-    private static fun rawClose(_ fd: i32) -> i32 spec { effects io.fs, no_alloc, no_recursion } {
-        if Target.arch == .wasm32 { return -1 }
-        switch Target.os { case .macOS, .iOS, .linux { close(fd) } default { -1 } }
-    }
-    private static fun rawFdopendir(_ fd: i32) -> u64 spec { effects io.fs, no_alloc, no_recursion } {
-        if Target.arch == .wasm32 { return 0 }
-        switch Target.os { case .macOS, .iOS, .linux { fdopendir(fd) } default { 0 } }
-    }
-    private static fun rawReaddir(_ dp: u64) -> u64 spec { effects io.fs, no_alloc, no_recursion } {
-        if Target.arch == .wasm32 { return 0 }
-        switch Target.os { case .macOS, .iOS, .linux { readdir(dp) } default { 0 } }
-    }
-    private static fun rawClosedir(_ dp: u64) -> i32 spec { effects io.fs, no_alloc, no_recursion } {
-        if Target.arch == .wasm32 { return -1 }
-        switch Target.os { case .macOS, .iOS, .linux { closedir(dp) } default { -1 } }
-    }
-    private static fun rawBulk(_ dirfd: i32, _ al: Span<u8>, buf: inout Span<u8>) -> i32 spec { effects io.fs, no_alloc, no_recursion } {
-        switch Target.os { case .macOS, .iOS { getattrlistbulk(dirfd, al, &buf, buf.count, 1) } default { -1 } }
-    }
+    private static fun rawOpenat(_ dirfd: i32, _ name: Str, _ flags: i32) -> i32 spec { effects io.fs, no_alloc, no_recursion } { if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { openat(dirfd, name, flags, 0) } default { -1 } } }
+    private static fun rawFstatat(_ dirfd: i32, _ name: Str, buf: inout Span<u8>) -> i32 spec { effects io.fs, no_alloc, no_recursion } { if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { fstatat(dirfd, name, &buf, Posix.atSymlinkNoFollow()) } default { -1 } } }
+    private static fun rawUnlinkat(_ dirfd: i32, _ name: Str, _ flags: i32) -> i32 spec { effects io.fs, no_alloc, no_recursion } { if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { unlinkat(dirfd, name, flags) } default { -1 } } }
+    private static fun rawClose(_ fd: i32) -> i32 spec { effects io.fs, no_alloc, no_recursion } { if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { close(fd) } default { -1 } } }
+    private static fun rawFdopendir(_ fd: i32) -> u64 spec { effects io.fs, no_alloc, no_recursion } { if Target.arch == .wasm32 { return 0 }
+        switch Target.os { case .macOS, .iOS, .linux { fdopendir(fd) } default { 0 } } }
+    private static fun rawReaddir(_ dp: u64) -> u64 spec { effects io.fs, no_alloc, no_recursion } { if Target.arch == .wasm32 { return 0 }
+        switch Target.os { case .macOS, .iOS, .linux { readdir(dp) } default { 0 } } }
+    private static fun rawClosedir(_ dp: u64) -> i32 spec { effects io.fs, no_alloc, no_recursion } { if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { closedir(dp) } default { -1 } } }
+    private static fun rawBulk(_ dirfd: i32, _ al: Span<u8>, buf: inout Span<u8>) -> i32 spec { effects io.fs, no_alloc, no_recursion } { switch Target.os { case .macOS, .iOS { getattrlistbulk(dirfd, al, &buf, buf.count, 1) } default { -1 } } }
     private static fun isDotOrEmpty(_ b: Span<u8>, off: usize, len: usize) -> bool spec { effects no_alloc, no_recursion } {
         len == 0 || off +% len > b.count || (len == 1 && b[off] == '.') || (len == 2 && b[off] == '.' && b[off +% 1] == '.')
     }
@@ -155,23 +118,19 @@ pub struct BulkScan: Sendable {
         let nameOff: usize = Target.os == .linux ? 19 : 21
         let base = entPtr as *u8
         var n: usize = 0
-        while n +% 1 < out.count limit 512 {
-            let b: u8 = unsafe { base[nameOff +% n] }
+        while n +% 1 < out.count limit 512 { let b: u8 = unsafe { base[nameOff +% n] }
             if b == 0 { break }
             out[n] = b
-            n +%= 1
-        }
+            n +%= 1 }
         out[n] = 0
         n
     }
     private static fun copyNameNul(_ buf: Span<u8>, off: usize, maxLen: usize, out: inout Span<u8>) -> usize spec { effects no_alloc, no_recursion } {
         var n: usize = 0
-        while n < maxLen && n +% 1 < out.count && off +% n < buf.count limit 1024 {
-            let ch: u8 = buf[off +% n]
+        while n < maxLen && n +% 1 < out.count && off +% n < buf.count limit 1024 { let ch: u8 = buf[off +% n]
             if ch == 0 { break }
             out[n] = ch
-            n +%= 1
-        }
+            n +%= 1 }
         out[n] = 0
         n
     }
@@ -418,11 +377,112 @@ pub struct BulkScan: Sendable {
     }
 }
 
-suite "std.io.bulk_scan — getattrlistbulk & VolumeInfo" {
-    serialized throws test "VolumeInfo.query and BulkScan.scanTree work cleanly with 0 leaks" {
+/// Single-proxy `@target(simd|scalar)` 16B/32B SIMD byte, delimiter, and newline scanner (`proven`, `no_alloc`, `no_recursion`).
+pub struct BulkByteScan: Sendable {
+    /// Portable scalar reference: index of first `needle` in `buf[start..end)`, or `end` if absent.
+    pub static fun findByteScalar(_ buf: Span<u8>, _ needle: u8, from start: usize, end: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= end } {
+        var p: usize = start
+        while p < end && buf[p] != needle invariant p >= start && p <= end limit end - p { p += 1 }
+        p
+    }
+    private static fun clampEnd(_ pos: usize, end: usize) -> usize spec { effects no_alloc, no_recursion; ensures result <= end } { pos <= end ? pos : end }
+    /// Single-proxy `@target(simd)` 32B/16B `Simd16<u8>` byte search (`eqMask` + `movemask` + `TZCNT`).
+    pub @target(simd) static fun findByte(_ buf: Span<u8>, _ needle: u8, from start: usize, end: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= end } {
+        var p: usize = start
+        let vn = Simd16<u8>.splat(needle)
+        while p + 32 <= end invariant p >= start && p <= end limit end - p {
+            let m0: u32 = Simd16<u8>.load(buf, at: p).eqMask(vn).movemask()
+            if m0 != 0 { return BulkByteScan.clampEnd(p + (Bits.trailingZeros32(m0) as usize), end: end) }
+            let m1: u32 = Simd16<u8>.load(buf, at: p + 16).eqMask(vn).movemask()
+            if m1 != 0 { return BulkByteScan.clampEnd(p + 16 + (Bits.trailingZeros32(m1) as usize), end: end) }
+            p += 32
+        }
+        while p + 16 <= end invariant p >= start && p <= end limit end - p {
+            let m: u32 = Simd16<u8>.load(buf, at: p).eqMask(vn).movemask()
+            if m != 0 { return BulkByteScan.clampEnd(p + (Bits.trailingZeros32(m) as usize), end: end) }
+            p += 16
+        }
+        BulkByteScan.findByteScalar(buf, needle, from: p, end: end)
+    }
+    /// Single-proxy `@target(scalar)` fallback for `findByte`.
+    pub @target(scalar) static fun findByte(_ buf: Span<u8>, _ needle: u8, from start: usize, end: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= end } { BulkByteScan.findByteScalar(buf, needle, from: start, end: end) }
+    /// Portable scalar reference: occurrences of `needle` in `buf[start..end)`.
+    pub static fun countByteScalar(_ buf: Span<u8>, _ needle: u8, from start: usize, end: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= buf.count && buf.count <= 1_000_000_000; ensures result <= end - start } {
+        var total: usize = 0
+        var p: usize = start
+        while p < end invariant p >= start && p <= end && total <= p - start limit end - p { if buf[p] == needle { total += 1 }
+            p += 1 }
+        total
+    }
+    /// Single-proxy `@target(simd)` 32B/16B `Simd16<u8>` byte counter (`eqMask` + `movemask` + `popcount32`).
+    pub @target(simd) static fun countByte(_ buf: Span<u8>, _ needle: u8, from start: usize, end: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= buf.count && buf.count <= 1_000_000_000; ensures result <= end - start } {
+        var p: usize = start
+        var total: usize = 0
+        let vn = Simd16<u8>.splat(needle)
+        while p + 32 <= end invariant p >= start && p <= end && total <= p - start limit end - p {
+            let c = (Bits.popcount32(Simd16<u8>.load(buf, at: p).eqMask(vn).movemask() & 0xFFFF) + Bits.popcount32(Simd16<u8>.load(buf, at: p + 16).eqMask(vn).movemask() & 0xFFFF)) as usize
+            total += c <= 32 ? c : 32
+            p += 32
+        }
+        while p + 16 <= end invariant p >= start && p <= end && total <= p - start limit end - p {
+            let c = Bits.popcount32(Simd16<u8>.load(buf, at: p).eqMask(vn).movemask() & 0xFFFF) as usize
+            total += c <= 16 ? c : 16
+            p += 16
+        }
+        total + BulkByteScan.countByteScalar(buf, needle, from: p, end: end)
+    }
+    /// Single-proxy `@target(scalar)` fallback for `countByte`.
+    pub @target(scalar) static fun countByte(_ buf: Span<u8>, _ needle: u8, from start: usize, end: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= buf.count && buf.count <= 1_000_000_000; ensures result <= end - start } { BulkByteScan.countByteScalar(buf, needle, from: start, end: end) }
+    /// Single-proxy `@target(simd)` 16B two-delimiter search (e.g. `\r`/`\n` or `,`/`\n`).
+    pub @target(simd) static fun findEither(_ buf: Span<u8>, _ d0: u8, _ d1: u8, from start: usize, end: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= end } {
+        var p: usize = start
+        let v0 = Simd16<u8>.splat(d0)
+        let v1 = Simd16<u8>.splat(d1)
+        while p + 16 <= end invariant p >= start && p <= end limit end - p {
+            let chunk = Simd16<u8>.load(buf, at: p)
+            let m: u32 = (chunk.eqMask(v0) | chunk.eqMask(v1)).movemask()
+            if m != 0 { return BulkByteScan.clampEnd(p + (Bits.trailingZeros32(m) as usize), end: end) }
+            p += 16
+        }
+        BulkByteScan.findEitherScalar(buf, d0, d1, from: p, end: end)
+    }
+    /// Portable scalar two-delimiter search.
+    pub static fun findEitherScalar(_ buf: Span<u8>, _ d0: u8, _ d1: u8, from start: usize, end: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= end } { var p: usize = start
+        while p < end && buf[p] != d0 && buf[p] != d1 invariant p >= start && p <= end limit end - p { p += 1 }
+        p }
+    /// Single-proxy `@target(scalar)` fallback for `findEither`.
+    pub @target(scalar) static fun findEither(_ buf: Span<u8>, _ d0: u8, _ d1: u8, from start: usize, end: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= end } { BulkByteScan.findEitherScalar(buf, d0, d1, from: start, end: end) }
+    /// Finds the first `\n` (`0x0A`) in `buf[start..end)`, or `end` if absent.
+    pub static fun findNewline(_ buf: Span<u8>, from start: usize, end: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= end } { BulkByteScan.findByte(buf, '\n', from: start, end: end) }
+}
+
+suite "std.io.bulk_scan — getattrlistbulk, VolumeInfo & SIMD BulkByteScan" {
+    serialized throws test "VolumeInfo.query, BulkScan.scanTree & BulkByteScan parity across 0..65 lengths" {
         let vol: VolumeStats = try VolumeInfo.query("/tmp")
         expect(vol.totalBytes > 0 && vol.blockSize > 0 && vol.availableBytes <= vol.totalBytes)
         let st: BulkScanStats = try BulkScan.scanTree("/tmp", maxDepth: 0)
         expect(st.fileCount +% st.dirCount +% st.symlinkCount >= 0)
+        let lens: Span<usize> = [0, 1, 15, 16, 17, 31, 32, 33, 65]
+        var buf = Span<u8>(stack: 65)
+        for li in 0..lens.count {
+            let n: usize = lens[li]
+            for i in 0..n { buf[i] = (i == n - 1 || i == 15 || i == 31) ? '\n' : (i == 0 && n > 16 ? '\r' : 'a') }
+            expect(BulkByteScan.findNewline(buf, from: 0, end: n) == BulkByteScan.findByteScalar(buf, '\n', from: 0, end: n))
+            expect(BulkByteScan.countByte(buf, '\n', from: 0, end: n) == BulkByteScan.countByteScalar(buf, '\n', from: 0, end: n))
+            let ePos: usize = BulkByteScan.findEither(buf, '\r', '\n', from: 0, end: n)
+            expect(ePos <= n && (ePos == n || buf[ePos] == '\r' || buf[ePos] == '\n'))
+            for i in 0..n { buf[i] = 0xFF }
+            expect(BulkByteScan.findByte(buf, 0x00, from: 0, end: n) == n && BulkByteScan.countByte(buf, 0xFF, from: 0, end: n) == n)
+        }
     }
 }

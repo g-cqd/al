@@ -8,6 +8,7 @@
 /// ```
 proven mod al.std.encoding.json.json_string
 
+use al.std.intrinsics.simd
 use al.std.text.ascii
 
 /// JSON string content decoding/encoding (RFC 8259 §7): `\uXXXX` including surrogate pairs -> UTF-8, and minimal escaping.
@@ -172,9 +173,72 @@ pub struct JSONString: Sendable {
         o + 1
     }
 
+    /// Single-proxy `@target(simd)` 16B `Simd16<u8>` bulk copier for plain unescaped JSON runs (stops at `\`).
+    private @target(simd) static fun copyPlainUnescape(
+        _ buf: Span<u8>, from p0: usize, end: usize, out: inout Span<u8>, at o0: usize
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires p0 <= end && end <= buf.count && buf.count <= 1_000_000_000 && o0 <= out.count && out.count <= 1_000_000_000
+        ensures result <= end - p0 && o0 + result <= out.count
+    } {
+        var copied: usize = 0
+        let vSlash = Simd16<u8>.splat('\\')
+        let maxCopy: usize = (end - p0) < (out.count - o0) ? (end - p0) : (out.count - o0)
+        while copied + 16 <= maxCopy invariant copied <= maxCopy limit maxCopy - copied {
+            let chunk = Simd16<u8>.load(buf, at: p0 + copied)
+            let m: u32 = chunk.eqMask(vSlash).movemask()
+            if m != 0 {
+                let take = Bits.trailingZeros32(m) as usize
+                let bounded: usize = take <= (maxCopy - copied) ? take : (maxCopy - copied)
+                for j in 0..bounded { out[o0 + copied + j] = buf[p0 + copied + j] }
+                return copied + bounded
+            }
+            chunk.store(&out, at: o0 + copied)
+            copied += 16
+        }
+        copied
+    }
+
+    /// Single-proxy `@target(scalar)` fallback for `copyPlainUnescape`.
+    private @target(scalar) static fun copyPlainUnescape(
+        _ buf: Span<u8>, from p0: usize, end: usize, out: inout Span<u8>, at o0: usize
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires p0 <= end && end <= buf.count && buf.count <= 1_000_000_000 && o0 <= out.count && out.count <= 1_000_000_000
+        ensures result <= end - p0 && o0 + result <= out.count
+    } { 0 }
+
+    /// Portable scalar reference for `unescape` (used for differential parity verification).
+    pub static fun unescapeScalar(_ buf: Span<u8>, start: usize, end: usize, out: inout Span<u8>) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= end && end <= buf.count && buf.count <= 1_000_000_000 && out.count <= 1_000_000_000
+        ensures result <= out.count + 1
+    } {
+        var o: usize = 0
+        var p: usize = start
+        var np = Span<usize>(stack: 1)
+        while p < end invariant p >= start && p <= end && o <= out.count limit end - p {
+            let c: u8 = buf[p]
+            if c != '\\' {
+                if o >= out.count { return out.count + 1 }
+                out[o] = c
+                o += 1
+                p += 1
+            } else {
+                o = JSONString.unescapeOneEscape(buf, p: p, end: end, o: o, &out, &np)
+                if o > out.count || np[0] <= p || np[0] > end { return out.count + 1 }
+                p = np[0]
+            }
+        }
+        o
+    }
+
     /// Decodes the string content `buf[start..end)` (between the quotes, as indexed by `JSONTape`) into `out`.
+    /// Uses single-proxy `@target(simd|scalar)` 16B `Simd16<u8>` bulk copies for unescaped spans.
     /// Returns the decoded byte length, or `out.count + 1` if it does not fit or an escape is malformed.
-    /// Lone surrogates decode to U+FFFD.
     pub static fun unescape(_ buf: Span<u8>, start: usize, end: usize, out: inout Span<u8>) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -185,6 +249,14 @@ pub struct JSONString: Sendable {
         var p: usize = start
         var np = Span<usize>(stack: 1)
         while p < end invariant p >= start && p <= end && o <= out.count limit end - p {
+            if end - p >= 16 && out.count - o >= 16 {
+                let bulk: usize = JSONString.copyPlainUnescape(buf, from: p, end: end, &out, at: o)
+                if bulk > 0 {
+                    p += bulk
+                    o += bulk
+                    continue
+                }
+            }
             let c: u8 = buf[p]
             if c != '\\' {
                 if o >= out.count { return out.count + 1 }
@@ -242,9 +314,48 @@ pub struct JSONString: Sendable {
         position + 6
     }
 
-    /// Appends `src[0..n)` JSON-escaped (no quotes) at `out[at..)` with short escapes `\" \\ \b \f \n \r \t` and `\u00xx`
-    /// for remaining control bytes. Returns the new cursor or `out.count + 1` on overflow.
-    pub static fun appendEscaped(out: inout Span<u8>, at position: usize, _ src: Span<u8>, length n: usize) -> usize
+    /// Single-proxy `@target(simd)` 16B `Simd16<u8>` bulk copier for plain JSON-safe bytes (no `"`, `\`, or `< 0x20`).
+    private @target(simd) static fun copyPlainEscape(
+        _ src: Span<u8>, from i0: usize, length n: usize, out: inout Span<u8>, at p0: usize
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires i0 <= n && n <= src.count && src.count <= 1_000_000_000 && p0 <= out.count && out.count <= 1_000_000_000
+        ensures result <= n - i0 && p0 + result <= out.count
+    } {
+        var copied: usize = 0
+        let vQuote = Simd16<u8>.splat('"')
+        let vSlash = Simd16<u8>.splat('\\')
+        let vCtrlMask = Simd16<u8>.splat(0xE0)
+        let vZero = Simd16<u8>.zero()
+        let maxCopy: usize = (n - i0) < (out.count - p0) ? (n - i0) : (out.count - p0)
+        while copied + 16 <= maxCopy invariant copied <= maxCopy limit maxCopy - copied {
+            let chunk = Simd16<u8>.load(src, at: i0 + copied)
+            let m: u32 = (chunk.eqMask(vQuote) | chunk.eqMask(vSlash) | (chunk & vCtrlMask).eqMask(vZero)).movemask()
+            if m != 0 {
+                let take = Bits.trailingZeros32(m) as usize
+                let bounded: usize = take <= (maxCopy - copied) ? take : (maxCopy - copied)
+                for j in 0..bounded { out[p0 + copied + j] = src[i0 + copied + j] }
+                return copied + bounded
+            }
+            chunk.store(&out, at: p0 + copied)
+            copied += 16
+        }
+        copied
+    }
+
+    /// Single-proxy `@target(scalar)` fallback for `copyPlainEscape`.
+    private @target(scalar) static fun copyPlainEscape(
+        _ src: Span<u8>, from i0: usize, length n: usize, out: inout Span<u8>, at p0: usize
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires i0 <= n && n <= src.count && src.count <= 1_000_000_000 && p0 <= out.count && out.count <= 1_000_000_000
+        ensures result <= n - i0 && p0 + result <= out.count
+    } { 0 }
+
+    /// Portable scalar reference for `appendEscaped` (used for differential parity verification).
+    pub static fun appendEscapedScalar(out: inout Span<u8>, at position: usize, _ src: Span<u8>, length n: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires n <= src.count && src.count <= 1_000_000_000 && position <= out.count && out.count <= 1_000_000_000
@@ -253,9 +364,33 @@ pub struct JSONString: Sendable {
         var p: usize = position
         for i in 0..n invariant p >= position && p <= out.count {
             p = JSONString.appendEscapedByte(&out, at: p, src[i])
-            if p > out.count {
-                return out.count + 1
+            if p > out.count { return out.count + 1 }
+        }
+        p
+    }
+
+    /// Appends `src[0..n)` JSON-escaped (no quotes) at `out[at..)` using single-proxy `@target(simd|scalar)` 16B
+    /// `Simd16<u8>` bulk copies for plain spans. Returns the new cursor or `out.count + 1` on overflow.
+    pub static fun appendEscaped(out: inout Span<u8>, at position: usize, _ src: Span<u8>, length n: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires n <= src.count && src.count <= 1_000_000_000 && position <= out.count && out.count <= 1_000_000_000
+        ensures result <= out.count + 1
+    } {
+        var p: usize = position
+        var i: usize = 0
+        while i < n invariant i <= n && p >= position && p <= out.count limit n - i {
+            if n - i >= 16 && out.count - p >= 16 {
+                let bulk: usize = JSONString.copyPlainEscape(src, from: i, length: n, &out, at: p)
+                if bulk > 0 {
+                    i += bulk
+                    p += bulk
+                    continue
+                }
             }
+            p = JSONString.appendEscapedByte(&out, at: p, src[i])
+            if p > out.count { return out.count + 1 }
+            i += 1
         }
         p
     }
@@ -298,5 +433,26 @@ suite "JSONString RFC 8259 Escaping & Unescaping" {
         var exact = Span<u8>(stack: 3)
         expect(JSONString.unescape("abc", start: 0, end: 3, &exact) == 3 && exact[0] == 'a' && exact[2] == 'c')
         expect(JSONString.appendEscaped(&exact, at: 0, "xyz", length: 3) == 3 && exact[0] == 'x' && exact[2] == 'z')
+    }
+
+    test "SIMD appendEscaped & unescape match scalar parity across 0,1,15,16,17,31,32,33,65 & hostile control bytes" {
+        let lens: Span<usize> = [0, 1, 15, 16, 17, 31, 32, 33, 65]
+        var src = Span<u8>(stack: 65)
+        var escSimd = Span<u8>(stack: 256)
+        var escRef = Span<u8>(stack: 256)
+        var unSimd = Span<u8>(stack: 128)
+        var unRef = Span<u8>(stack: 128)
+        for li in 0..lens.count {
+            let n: usize = lens[li]
+            for i in 0..n { src[i] = i == 15 ? '"' : (i == 31 ? '\\' : (i == 32 ? 0x05 : ((('a' as usize) + (i % 26)) as u8))) }
+            let nS: usize = JSONString.appendEscaped(&escSimd, at: 0, src, length: n)
+            let nR: usize = JSONString.appendEscapedScalar(&escRef, at: 0, src, length: n)
+            expect(nS == nR && nS <= 256)
+            for j in 0..nS { expect(escSimd[j] == escRef[j]) }
+            let uS: usize = JSONString.unescape(escSimd, start: 0, end: nS, &unSimd)
+            let uR: usize = JSONString.unescapeScalar(escRef, start: 0, end: nR, &unRef)
+            expect(uS == n && uR == n)
+            for j in 0..n { expect(unSimd[j] == src[j] && unRef[j] == src[j]) }
+        }
     }
 }

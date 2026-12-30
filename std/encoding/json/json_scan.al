@@ -12,7 +12,22 @@ use al.std.text.ascii
 
 /// Low-level RFC 8259 whitespace, string, number, and literal scanners used by [[JSONTape]].
 pub struct JSONScan: Sendable {
-    private static fun skipWhitespaceSlow(_ buf: Span<u8>, from start: usize, end: usize) -> usize
+    /// Portable scalar RFC 8259 whitespace scanner (also used for differential parity testing).
+    pub static fun skipWhitespaceScalar(_ buf: Span<u8>, from start: usize, end: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= end && end <= buf.count && buf.count <= 1_000_000_000
+        ensures result >= start && result <= end
+    } {
+        var p: usize = start
+        while p < end && ASCII.isJSONSpace(buf[p]) invariant p >= start && p <= end limit end - p {
+            p += 1
+        }
+        p
+    }
+
+    /// Single-proxy `@target(simd)` 16B `Simd16<u8>` + `TZCNT` whitespace skipper.
+    private @target(simd) static fun skipWhitespaceSlow(_ buf: Span<u8>, from start: usize, end: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires start <= end && end <= buf.count && buf.count <= 1_000_000_000
@@ -34,15 +49,21 @@ pub struct JSONScan: Sendable {
             }
             p += 16
         }
-        if p < start || p > end { return start }
-        while p < end && ASCII.isJSONSpace(buf[p]) invariant p >= start && p <= end limit end - p {
-            p += 1
-        }
-        p
+        JSONScan.skipWhitespaceScalar(buf, from: p, end: end)
+    }
+
+    /// Single-proxy `@target(scalar)` fallback for `skipWhitespaceSlow`.
+    private @target(scalar) static fun skipWhitespaceSlow(_ buf: Span<u8>, from start: usize, end: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= end && end <= buf.count && buf.count <= 1_000_000_000
+        ensures result >= start && result <= end
+    } {
+        JSONScan.skipWhitespaceScalar(buf, from: start, end: end)
     }
 
     /// Skips RFC 8259 whitespace (`SP`, `HTAB`, `LF`, `CR`) with a 1-branch non-WS fast-exit
-    /// and a 16-byte `Simd16<u8>` + `TZCNT` fast-path before scalar tail checks.
+    /// and a single-proxy `@target(simd|scalar)` 16-byte `Simd16<u8>` + `TZCNT` fast-path.
     @inline(always)
     pub static fun skipWhitespace(_ buf: Span<u8>, from start: usize, end: usize) -> usize
     spec {
@@ -54,8 +75,24 @@ pub struct JSONScan: Sendable {
         JSONScan.skipWhitespaceSlow(buf, from: start + 1, end: end)
     }
 
-    /// Advances past plain unescaped JSON string bytes (no `"`, no `\`, no control `< 0x20`) using `Simd16<u8>` + `TZCNT`.
-    pub static fun skipPlainStringBytes(_ buf: Span<u8>, from start: usize, end: usize) -> usize
+    /// Portable scalar plain JSON string byte skipper (stops at `"`, `\`, or control `< 0x20`).
+    pub static fun skipPlainStringBytesScalar(_ buf: Span<u8>, from start: usize, end: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= end && end <= buf.count && buf.count <= 1_000_000_000
+        ensures result >= start && result <= end
+    } {
+        var p: usize = start
+        while p < end invariant p >= start && p <= end limit end - p {
+            let c: u8 = buf[p]
+            if c == '"' || c == '\\' || c < 0x20 { return p }
+            p += 1
+        }
+        p
+    }
+
+    /// Single-proxy `@target(simd)` 32B/16B `Simd16<u8>` + `TZCNT` plain JSON string byte skipper.
+    pub @target(simd) static fun skipPlainStringBytes(_ buf: Span<u8>, from start: usize, end: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires start <= end && end <= buf.count && buf.count <= 1_000_000_000
@@ -66,17 +103,41 @@ pub struct JSONScan: Sendable {
         let vSlash = Simd16<u8>.splat('\\')
         let vCtrlMask = Simd16<u8>.splat(0xE0)
         let vZero = Simd16<u8>.zero()
+        while p + 32 <= end invariant p >= start && p <= end limit end - p {
+            let c0 = Simd16<u8>.load(buf, at: p)
+            let m0: u32 = (c0.eqMask(vQuote) | c0.eqMask(vSlash) | (c0 & vCtrlMask).eqMask(vZero)).movemask()
+            if m0 != 0 {
+                let target: usize = p + (Bits.trailingZeros32(m0) as usize)
+                return target <= end ? target : end
+            }
+            let c1 = Simd16<u8>.load(buf, at: p + 16)
+            let m1: u32 = (c1.eqMask(vQuote) | c1.eqMask(vSlash) | (c1 & vCtrlMask).eqMask(vZero)).movemask()
+            if m1 != 0 {
+                let target: usize = p + 16 + (Bits.trailingZeros32(m1) as usize)
+                return target <= end ? target : end
+            }
+            p += 32
+        }
         while p + 16 <= end invariant p >= start && p <= end limit end - p {
             let chunk = Simd16<u8>.load(buf, at: p)
-            let special: Simd16<u8> = chunk.eqMask(vQuote) | chunk.eqMask(vSlash) | (chunk & vCtrlMask).eqMask(vZero)
-            let mask: u32 = special.movemask()
+            let mask: u32 = (chunk.eqMask(vQuote) | chunk.eqMask(vSlash) | (chunk & vCtrlMask).eqMask(vZero)).movemask()
             if mask != 0 {
                 let target: usize = p + (Bits.trailingZeros32(mask) as usize)
                 return target <= end ? target : end
             }
             p += 16
         }
-        p < start ? start : (p > end ? end : p)
+        JSONScan.skipPlainStringBytesScalar(buf, from: p, end: end)
+    }
+
+    /// Single-proxy `@target(scalar)` fallback for `skipPlainStringBytes`.
+    pub @target(scalar) static fun skipPlainStringBytes(_ buf: Span<u8>, from start: usize, end: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= end && end <= buf.count && buf.count <= 1_000_000_000
+        ensures result >= start && result <= end
+    } {
+        JSONScan.skipPlainStringBytesScalar(buf, from: start, end: end)
     }
 
     private static fun scanHexUnit(_ buf: Span<u8>, at position: usize, end: usize) -> u32
@@ -303,5 +364,30 @@ suite "JSONScan RFC 8259 Numbers, Strings & Literals" {
         expect(JSONScan.scanString(loneHigh, from: 0, end: loneHigh.count) == 0)
         expect(JSONScan.scanString(loneLow, from: 0, end: loneLow.count) == 0)
         expect(JSONScan.scanString(badEsc, from: 0, end: badEsc.count) == 0)
+    }
+
+    test "SIMD skipWhitespace & skipPlainStringBytes match scalar parity across 0,1,15,16,17,31,32,33,65 & hostile control bytes" {
+        let lens: Span<usize> = [0, 1, 15, 16, 17, 31, 32, 33, 65]
+        var ws = Span<u8>(stack: 65)
+        var s = Span<u8>(stack: 67)
+        for li in 0..lens.count {
+            let n: usize = lens[li]
+            for i in 0..n { ws[i] = (i & 3) == 0 ? ' ' : ((i & 3) == 1 ? '\t' : ((i & 3) == 2 ? '\n' : '\r')) }
+            if n > 0 { ws[n - 1] = '{' }
+            expect(JSONScan.skipWhitespace(ws, from: 0, end: n) == JSONScan.skipWhitespaceScalar(ws, from: 0, end: n))
+            for i in 0..n { s[i] = 'a' }
+            if n > 0 { s[n - 1] = (li & 1) == 0 ? '"' : 0x07 }
+            expect(JSONScan.skipPlainStringBytes(s, from: 0, end: n) == JSONScan.skipPlainStringBytesScalar(s, from: 0, end: n))
+            // Hostile control byte inside a quoted string must be rejected by scanString
+            s[0] = '"'
+            for i in 1..(n + 1) { s[i] = 'x' }
+            s[n + 1] = '"'
+            let good: u64 = JSONScan.scanString(s, from: 0, end: n + 2)
+            expect((good >> 1) == ((n + 2) as u64) && (good & 1) == 0)
+            if n > 0 {
+                s[n] = 0x1F
+                expect(JSONScan.scanString(s, from: 0, end: n + 2) == 0)
+            }
+        }
     }
 }
