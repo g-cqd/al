@@ -105,13 +105,60 @@ pub struct WitnessPbt {
         }
         h
     }
+
+    /// Returns `true` iff concrete value `v` lies inside the interval `[lo, hi]` respecting unbounded flags `ub` (`bit0=loInf, bit1=hiInf`).
+    pub static fun isValInInterval(v: i64, lo: i64, hi: i64, ub: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        ((ub & 1) != 0 || v >= lo) && ((ub & 2) != 0 || v <= hi)
+    }
+
+    private static fun pushUniqueCand(v: i64, lo: i64, hi: i64, ub: u64, out: inout Span<i64>, cnt: inout Span<usize>)
+    spec { effects no_alloc, no_recursion; requires cnt.count >= 1 } {
+        if cnt[0] >= out.count || !WitnessPbt.isValInInterval(v: v, lo: lo, hi: hi, ub: ub) { return }
+        for i in 0..cnt[0] { if out[i] == v { return } }
+        out[cnt[0]] = v
+        cnt[0] +%= 1
+    }
+
+    /// Generates up to `8` distinct concrete witness candidates strictly inside `[lo, hi]` (respecting `ub`).
+    /// Returns `0` when `[lo, hi]` is empty (`lo > hi` with both bounds finite).
+    pub static fun pickBoundedCandidates(lo: i64, hi: i64, ub: u64, out: inout Span<i64>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        if (ub & 3) == 0 && lo > hi { return 0 }
+        var cnt = Span<usize>(stack: 1)
+        if (ub & 1) == 0 {
+            WitnessPbt.pushUniqueCand(v: lo, lo: lo, hi: hi, ub: ub, &out, &cnt)
+            if lo < 9_223_372_036_854_775_807 { WitnessPbt.pushUniqueCand(v: lo +% 1, lo: lo, hi: hi, ub: ub, &out, &cnt) }
+        }
+        if (ub & 2) == 0 {
+            WitnessPbt.pushUniqueCand(v: hi, lo: lo, hi: hi, ub: ub, &out, &cnt)
+            if hi > (-9_223_372_036_854_775_807 -% 1) { WitnessPbt.pushUniqueCand(v: hi -% 1, lo: lo, hi: hi, ub: ub, &out, &cnt) }
+        }
+        WitnessPbt.pushUniqueCand(v: 0, lo: lo, hi: hi, ub: ub, &out, &cnt)
+        WitnessPbt.pushUniqueCand(v: 1, lo: lo, hi: hi, ub: ub, &out, &cnt)
+        WitnessPbt.pushUniqueCand(v: 11, lo: lo, hi: hi, ub: ub, &out, &cnt)
+        WitnessPbt.pushUniqueCand(v: 100, lo: lo, hi: hi, ub: ub, &out, &cnt)
+        WitnessPbt.pushUniqueCand(v: -1, lo: lo, hi: hi, ub: ub, &out, &cnt)
+        WitnessPbt.pushUniqueCand(v: -100, lo: lo, hi: hi, ub: ub, &out, &cnt)
+        if (ub & 3) == 0 && hi > lo +% 1 { WitnessPbt.pushUniqueCand(v: lo +% ((hi -% lo) / 2), lo: lo, hi: hi, ub: ub, &out, &cnt) }
+        cnt[0]
+    }
+
+    /// Returns `true` iff every concrete value `vals[i]` satisfies its parameter interval `(lo[i], hi[i], ub[i])`.
+    pub static fun validateModelInDomain(_ vals: Span<i64>, _ lo: Span<i64>, _ hi: Span<i64>, _ ub: Span<u64>, count: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        for i in 0..count {
+            if i >= vals.count || i >= lo.count || i >= hi.count || i >= ub.count { return false }
+            if !WitnessPbt.isValInInterval(v: vals[i], lo: lo[i], hi: hi[i], ub: ub[i]) { return false }
+        }
+        true
+    }
 }
 
-test "WitnessPbt bridges formal counterexample models to deterministic PbtTape replay words" {
+test "WitnessPbt bridges formal counterexample models and validates domain candidates" {
     let hX: u64 = WitnessPbt.hashVarName(b"x")
     let hY: u64 = WitnessPbt.hashVarName(b"y")
     let hZ: u64 = WitnessPbt.hashVarName(b"z")
-    // Out-of-order verifier witness: y = -42, x = 1337, z = 9999 (clamped to 100)
     var wH = Span<u64>(stack: 3)
     var wV = Span<i64>(stack: 3)
     wH[0] = hY
@@ -120,7 +167,6 @@ test "WitnessPbt bridges formal counterexample models to deterministic PbtTape r
     wV[1] = 1337
     wH[2] = hZ
     wV[2] = 9999
-    // Ordered parameter domains: x in [0, 4096], y in [-100, 100], z in [10, 100]
     var pH = Span<u64>(stack: 3)
     var pLo = Span<i64>(stack: 3)
     var pHi = Span<i64>(stack: 3)
@@ -143,4 +189,9 @@ test "WitnessPbt bridges formal counterexample models to deterministic PbtTape r
     expect(rn == 3 && replayed[0] == 1337 && replayed[1] == -42 && replayed[2] == 100)
     expect(WitnessPbt.tapeDigest(tape, len: 3) != 0)
     expect(WitnessPbt.decodeChoice(raw: WitnessPbt.encodeChoice(val: -128, lo: -128, hi: 127), lo: -128, hi: 127) == -128)
+    var cands = Span<i64>(stack: 8)
+    let cn: usize = WitnessPbt.pickBoundedCandidates(lo: 0, hi: 0, ub: 2, &cands)
+    expect(cn >= 3 && cands[0] == 0 && cands[1] == 1)
+    for k in 0..cn { expect(cands[k] >= 0) }
+    expect(WitnessPbt.pickBoundedCandidates(lo: 11, hi: 4, ub: 0, &cands) == 0)
 }

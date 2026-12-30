@@ -435,7 +435,11 @@ pub struct DriverCliTools {
             || DriverFS.strEquals(cmd, "map") || DriverFS.strEquals(cmd, "show") || DriverFS.strEquals(cmd, "context")
             || DriverFS.strEquals(cmd, "import-c") || DriverFS.strEquals(cmd, "bindgen")
     }
-    /// Dispatches standalone commands (`inspect expand --hir`, `verify-targets`, `doc --symbols`, `--emit-header`, `bundle`, `profile`, `pkg`).
+    private static fun tryCertCmd(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
+        if DriverFS.strEquals(cmd, "cert") && argc >= 4 && DriverFS.strEquals(unsafe { UnsafeRawBuffer.argvAt(argv, 2) }, "export-cert") { return DriverCert.exportSampleOrModuleCert(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 3) }) }
+        DriverCert.tryStandalone(t0: t0, argc: argc, argv, cmd)
+    }
+    /// Dispatches standalone commands (`inspect expand --hir`, `verify-targets`, `doc --symbols`, `--emit-header`, `bundle`, `profile`, `pkg`, `cert export-cert`).
     pub static fun tryCertOrPkg(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
         if DriverCliTools.isRetiredFlatStandalone(cmd) { return -1 }
         let hirRc: i32 = DriverCliTools.tryExpandHirInspect(t0: t0, argc: argc, argv, cmd)
@@ -447,17 +451,15 @@ pub struct DriverCliTools {
         if DriverFS.strEquals(cmd, "verify-targets") || DriverFS.strEquals(cmd, "--verify-targets") { return DriverAsmTargets.runVerifyTargets(t0: t0, argc >= 3 ? unsafe { UnsafeRawBuffer.argvAt(argv, 2) } : "al.toml") }
         let projRc: i32 = DriverBundle.tryStandalone(t0: t0, argc: argc, argv, cmd)
         if projRc >= 0 { return projRc }
-        let crc: i32 = DriverCert.tryStandalone(t0: t0, argc: argc, argv, cmd)
+        let crc: i32 = DriverCliTools.tryCertCmd(t0: t0, argc: argc, argv, cmd)
         crc >= 0 ? crc : DriverPkgCli.tryDevOrPkg(t0: t0, argc: argc, argv, cmd)
     }
     /// Runs `al cert-ct <binary-or-obj.o>` — standalone O(N) Post-RA ARM64 Mach-O/ELF64 CT+Blade+DMP certifier.
     pub static fun runCertCt(t0: u64, _ path: Str) -> i32 {
         var buf = Span<u8>(heap: 8_388_608)
         let n: usize = DriverFS.readFileInto(path, &buf, at: 0)
-        if n == 0xFFFF_FFFF || n == 0 {
-            DriverFS.printStr("al cert-ct: cannot read binary\n")
-            return 2
-        }
+        if n == 0xFFFF_FFFF || n == 0 { DriverFS.printStr("al cert-ct: cannot read binary\n")
+            return 2 }
         var stats = Span<u32>(stack: 6)
         let mask: u32 = PostRaCtCert.certifyBinary(buf[0..n], secretGprMask: 0xFF, secretVecMask: 0xFF, requireBarrier: true, requireDit: Target.os == .macOS, &stats)
         DriverFS.printStr("al cert-ct: ")
@@ -479,9 +481,7 @@ pub struct DriverCliTools {
     }
     private static fun hasSubstr4(_ buf: Span<u8>, off: usize, len: usize, b0: u8, b1: u8, b2: u8, b3: u8) -> bool {
         if len < 4 || off +% len > buf.count { return false }
-        for i in 0..(len -% 3) {
-            if buf[off +% i] == b0 && buf[off +% i +% 1] == b1 && buf[off +% i +% 2] == b2 && buf[off +% i +% 3] == b3 { return true }
-        }
+        for i in 0..(len -% 3) { if buf[off +% i] == b0 && buf[off +% i +% 1] == b1 && buf[off +% i +% 2] == b2 && buf[off +% i +% 3] == b3 { return true } }
         false
     }
     /// Returns `1` iff the module graph imports macOS ObjC/AppKit/Metal/Window platform modules (`std/platform/{objc,gpu}` or `std/ui/window`).

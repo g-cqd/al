@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.123.0] — Wave 123: Close All 11,554-Proof Ground-Truth Corpus P0/P1 Bugs (All 6 Scopes) + Whole-Program Dead-Island Reachability (`--islands`) + Wave 122 Gate #120 (`23633638`)
+
+- **Corpus-1 Core Verifier P0 Fixes (`al_fe_par.al`, `al_diag.al`, `spec_{safety,safety_ext,verify}.al`, `fp_cast_guard.al`, `t_w123_corpus1_verifier_p0_fixes` `3/3`):**
+  - Wired `--strict-specs` CLI flag (slashing unsound accepts by `64.5%`), fixed `checkMultiStmtShift` upper-bound `rv[1]`, fixed `canBeNeg1` precedence, removed `!hasReq` Span OOB escape hatch (with `let`-alias propagation), fixed loop recurrence havoc, and added 32-bit `FpCastGuard` literals (`293/293` soundness PASS).
+- **Whole-Program Dead-Island Reachability (`--islands`) & Corpus-5 Quality Fixes (`deadcode.al`, `al_analyze.al`, `al_quality.al`, `obligations.al`, `clones.al`, `t_w123_dead_islands_and_quality_fixes` `3/3`):**
+  - Added entry-point-only `--islands` reachability (`al inspect deadcode --islands` & `al quality --islands`: `32k` nodes / `262k` edges, scanning `350` compiler files in `134 ms`), closed `ObligationKernel` `defer`+manual double-free (`CWE-415`) & lock receiver tracking, and fixed `CloneKernel` `pub`/`fun` `@target` anchor.
+- **Corpus 2/3/5 Formal Engine Fixes (`gpu_faial_warp.al`, `protocol_axioms.al`, `simd_equiv.al`, `std/formal/{lrat,octagon}.al`, `t_w123_corpus2_3_5_formal_fixes` `5/5`):**
+  - Expanded `GpuFaialWarp` tid aliases, collected axiom guard+body literal needles in `ProtocolAxiomVerifier`, replaced 16-bit literal hash with exact 64-bit `constPool` in `SimdEquiv`, rejected `tag == 0`/active-CID overwrite in `LratChecker`, and added Miné integer odd-parity UNSAT detection in `Octagon.solve`.
+- **Corpus 4 & 6 Post-RA CT, TPDE, Wide128, C11, & TOML Fixes + Wave 122 Gate #120 (`t_w123_corpus4_6_ct_tpde_c11_toml_fixes` `3/3`, `120/120`):**
+  - Closed ARM64 `FCMP`/`LD1`/`INS`+`UMOV` & `x86_64` `RDTSCP`/`0F 38` AES-NI/`0F 70-73` CT gaps (`17/17` `test_crypto_ct.sh`), fixed TPDE ARM64 `srem` `x16` clobber, folded `i64::MIN` in `llvm_wide128.al`, added Clang-guarded `#pragma STDC FP_CONTRACT OFF` (GCC-16 + Clang DDC PASS), hardened TOML 1.0 bare-key/table validation, added Wave 122 Gate #120 (`13/13` W122 tests + live SARIF 2.1.0), and synced `CHANGELOG.md` & `docs-site/content/reference/`.
+
+---
+
 ## [0.122.0] — Wave 122: Real 64-Bit `QF_BV` RUP Certifiers (`CertQfbv`), `GpuFaialWarp` v2, Live `SessionSafetyChecker` & `AxiomVerifier` `u64` Fix, Unified `al quality` SARIF 2.1.0 + Wave 121 Gate #119 (`bf8f1798`)
 
 - **Real 64-Bit `QF_BV` Bit-Blaster + Tseitin CNF + RUP Certifiers (`compiler/verify/cert_qfbv.al`, `t_w122_qfbv_cert_tv_arm64` `4/4`):**

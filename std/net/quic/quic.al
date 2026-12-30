@@ -106,6 +106,10 @@ pub struct QUICWire: Sendable {
         effects no_alloc, no_recursion
         requires v <= 4_611_686_018_427_387_903
         ensures result == 1 || result == 2 || result == 4 || result == 8
+        ensures v > 63 || result == 1
+        ensures v <= 63 || v > 16_383 || result == 2
+        ensures v <= 16_383 || v > 1_073_741_823 || result == 4
+        ensures v <= 1_073_741_823 || result == 8
     } {
         if v <= 63 {
             return 1
@@ -117,6 +121,27 @@ pub struct QUICWire: Sendable {
             return 4
         }
         8
+    }
+
+    /// Returns the RFC 9000 §16 2-bit wire prefix tag (`0..=3`) corresponding to an encoded varint byte length.
+    pub static fun wireLengthFromTag(_ tag: u8) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires tag <= 3
+        ensures tag == 0 ? result == 1 : (tag == 1 ? result == 2 : (tag == 2 ? result == 4 : result == 8))
+    } {
+        tag == 0 ? 1 : (tag == 1 ? 2 : (tag == 2 ? 4 : 8))
+    }
+
+    /// Remaining encrypted packets before RFC 9001 §6.6 Key Phase rotation (`0` once threshold reached).
+    pub static fun remainingPackets(packetsEncrypted: u64, isAESGCM: bool) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires packetsEncrypted <= 1_000_000_000_000
+        ensures !isAESGCM || (packetsEncrypted >= 8_388_608 ? result == 0 : result == 8_388_608 - packetsEncrypted)
+    } {
+        let cap: u64 = isAESGCM ? 8_388_608 : 1_000_000_000_000
+        packetsEncrypted >= cap ? 0 : (cap - packetsEncrypted)
     }
 
     /// Encodes `v <= 2^62 - 1` into `out[off..)` in minimal RFC 9000 §16 big-endian varint format.

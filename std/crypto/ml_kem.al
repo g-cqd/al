@@ -24,13 +24,13 @@ pub struct MLKEM: Sendable {
 
     /// Constant-time modular addition `(a + b) mod 3329`. @req(FIPS-203)
     pub static fun addModuloQ(_ a: u32, _ b: u32) -> u32
-    spec { effects constant_time, no_alloc, no_recursion; requires a < 3329 && b < 3329; ensures result < 3329 } {
+    spec { effects constant_time, no_alloc, no_recursion; requires a < 3329 && b < 3329; ensures result < 3329 && (a + b >= 3329 ? result == a + b - 3329 : result == a + b) } {
         let s: u32 = a + b
         ConstantTime.select(s >= 3329, s -% 3329, s)
     }
     /// Constant-time modular subtraction `(a - b) mod 3329`. @req(FIPS-203)
     pub static fun subtractModuloQ(_ a: u32, _ b: u32) -> u32
-    spec { effects constant_time, no_alloc, no_recursion; requires a < 3329 && b < 3329; ensures result < 3329 } { ConstantTime.select(a < b, (a +% 3329) -% b, a -% b) }
+    spec { effects constant_time, no_alloc, no_recursion; requires a < 3329 && b < 3329; ensures result < 3329 && (a < b ? result == a + 3329 - b : result == a - b) } { ConstantTime.select(a < b, (a +% 3329) -% b, a -% b) }
     /// Constant-time 32-bit Barrett reduction modulo `q = 3329` for `x < 3329^2` (zero `udiv`). @req(FIPS-203)
     pub static fun barrettReduce(_ x: u32) -> u32
     spec { effects constant_time, no_alloc, no_recursion; requires x < 11_082_241; ensures result < 3329 } {
@@ -68,13 +68,13 @@ struct MLKEM1024Core: Sendable {
     }
 
     static fun compressD(_ x: u32, bits d: u32) -> u32
-    spec { effects no_alloc, no_recursion; requires x < 3329 && (d == 5 || d == 11) } {
+    spec { effects no_alloc, no_recursion; requires x < 3329 && (d == 5 || d == 11); ensures result < (d == 5 ? 32 : 2048) } {
         let mask: u64 = ((1 as u64) << (d as u64)) -% 1
         (((((x as u64) << (d as u64)) +% 1664) *% 10_321_340 >> 35) & mask) as u32
     }
 
     static fun decompressD(_ y: u32, bits d: u32) -> i32
-    spec { effects no_alloc, no_recursion; requires d == 5 || d == 11 } {
+    spec { effects no_alloc, no_recursion; requires (d == 5 && y < 32) || (d == 11 && y < 2048); ensures result >= 0 && result <= 3329 } {
         ((((y as u64) *% 3329) +% ((1 as u64) << ((d - 1) as u64))) >> (d as u64)) as i32
     }
 
@@ -252,17 +252,21 @@ pub struct MLKEM1024: KeyEncapsulation, Sendable {
         let mask: u64 = ConstantTime.barrier(0 -% ((valid ? 1 : 0) as u64))
         (kValid & mask) | (kReject & (~mask))
     }
+    /// FIPS 203 `Compress_d` output bound (`32`/`2048`) and polynomial byte length (`160`/`352`). @req(FIPS-203)
+    pub static fun compressedDomain(bits d: u32) -> u32 spec { effects no_alloc, no_recursion; requires d == 5 || d == 11; ensures d == 5 ? result == 32 : result == 2048 } { d == 5 ? 32 : 2048 }
+    /// FIPS 203 compressed polynomial wire bytes (`d == 5 -> 160`, `d == 11 -> 352`). @req(FIPS-203)
+    pub static fun compressedPolyBytes(bits d: u32) -> usize spec { effects no_alloc, no_recursion; requires d == 5 || d == 11; ensures d == 5 ? result == 160 : result == 352 } { (d as usize) * 32 }
 
     /// FIPS 203 §7.2 Encapsulation Key Check: returns `true` iff `pk.count >= 1568` and all `1,024` coeffs `< 3329`. @req(FIPS-203)
     pub static fun validatePublicKey(_ pk: Span<u8>) -> bool
-    spec { effects constant_time, no_alloc, no_recursion } {
+    spec { effects constant_time, no_alloc, no_recursion; ensures pk.count >= 1568 || !result } {
         ConstantTime.specBarrier()
         pk.count >= 1568 && MLKEM1024Core.isCanonicalVec12(pk[0..1536])
     }
 
     /// FIPS 203 §7.3 Decapsulation Key Check: validates length, canonical `dk`/`ek` coeffs `< 3329`, and `H(ek) == dk[3104..3136]`. @req(FIPS-203)
     pub static fun validateSecretKey(_ sk: Span<u8>) -> bool
-    spec { effects constant_time, no_alloc, no_recursion } {
+    spec { effects constant_time, no_alloc, no_recursion; ensures sk.count >= 3168 || !result } {
         ConstantTime.specBarrier()
         if sk.count < 3168 { return false }
         let canonDk: bool = MLKEM1024Core.isCanonicalVec12(sk[0..1536])
@@ -450,10 +454,8 @@ pub struct MLKEM1024: KeyEncapsulation, Sendable {
         ConstantTime.wipe(&ctPrime)
         true
     }
-
     /// `KeyEncapsulation.decapsulate`: FIPS 203 Algorithm 21 (enforces §7.3 `H(ek)` check + CT implicit rejection). @req(FIPS-203)
-    pub static fun decapsulate(_ sk: Span<u8>, _ ct: Span<u8>, ssOut: inout Span<u8>)
-    spec { effects constant_time, no_alloc, no_recursion; requires sk.count >= 3168 && ct.count >= 1568 && ssOut.count >= 32 } { let _ok: bool = MLKEM1024.decapsulateChecked(sk, ct, &ssOut) }
+    pub static fun decapsulate(_ sk: Span<u8>, _ ct: Span<u8>, ssOut: inout Span<u8>) spec { effects constant_time, no_alloc, no_recursion; requires sk.count >= 3168 && ct.count >= 1568 && ssOut.count >= 32 } { let _ok: bool = MLKEM1024.decapsulateChecked(sk, ct, &ssOut) }
 }
 
 suite "NIST FIPS 203 ML-KEM Ring Arithmetic & Complete ML-KEM-1024" {
@@ -486,8 +488,7 @@ suite "NIST FIPS 203 ML-KEM Ring Arithmetic & Complete ML-KEM-1024" {
         var ssEnc = Span<u8>(stack: 32)
         var ssDec = Span<u8>(stack: 32)
         MLKEM1024.keyGen(seed, &pk, &sk)
-        expect(MLKEM1024.validatePublicKey(pk) && MLKEM1024.validateSecretKey(sk))
-        expect(MLKEM1024.encapsulateChecked(pk, rand, &ct, &ssEnc))
+        expect(MLKEM1024.validatePublicKey(pk) && MLKEM1024.validateSecretKey(sk) && MLKEM1024.encapsulateChecked(pk, rand, &ct, &ssEnc))
         expect(MLKEM1024.decapsulateChecked(sk, ct, &ssDec) && ConstantTime.equalBytes(ssEnc, ssDec))
         pk[0] = 0xFF
         pk[1] = 0xFF

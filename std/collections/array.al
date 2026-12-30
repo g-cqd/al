@@ -271,15 +271,20 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
 
     /// Zero-copy borrowed byte view of the live initialized elements `[0..self.count * stride<T>())`.
     /// Note: `Array<T>` stores elements in uniform 8-byte slots (`stride<T>() == 8`), so `asSpan().count == self.count * 8`.
+    /// For 1-byte-packed `Span<u8>` slices (`count == N`, `8x` less RAM) use `copyPackedBytes(into:)` or `File.readPackedBytes`.
     @inline(always)
-    pub fun asSpan() -> Span<u8>
-    spec { effects no_alloc, no_recursion } {
-        if self.elementCount == 0 || self.dataPtr == 0 {
-            return unsafe { Span(0 as *u8, count: 0) }
-        }
+    pub fun asSpan() -> Span<u8> spec { effects no_alloc, no_recursion } {
+        if self.elementCount == 0 || self.dataPtr == 0 { return unsafe { Span(0 as *u8, count: 0) } }
         let stride: u64 = unsafe { UnsafeRawBuffer.stride<T>() }
-        let byteLen: u64 = (self.elementCount as u64) *% stride
-        unsafe { Span(self.dataPtr as *u8, count: byteLen as usize) }
+        unsafe { Span(self.dataPtr as *u8, count: ((self.elementCount as u64) *% stride) as usize) }
+    }
+
+    /// Copies the low byte of each element into `out[0..min(self.count, out.count)]` as 1-byte-packed bytes (`effects no_alloc`).
+    pub fun copyPackedBytes(into out: inout Span<u8>) -> usize spec { effects no_alloc, no_recursion; ensures result <= out.count } {
+        let n: usize = self.elementCount < out.count ? self.elementCount : out.count
+        if n == 0 || self.dataPtr == 0 { return 0 }
+        for i in 0..n { out[i] = (unsafe { UnsafeRawBuffer.load<u64>(self.dataPtr, at: i as u64) } & 0xFF) as u8 }
+        n
     }
 
     /// Zero-copy borrowed byte view of the live initialized element bytes `[0..self.count * stride<T>())`.

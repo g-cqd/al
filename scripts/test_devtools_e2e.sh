@@ -3562,6 +3562,32 @@ else
 fi
 }
 
+run_test_121() {
+    local TMP="$BASE_TMP/t_121"
+    local RES_FILE="$BASE_TMP/res_121.txt"
+    mkdir -p "$TMP"
+# 121. Wave 123 Permanent Gate (`t1269`): All 11,554-proof ground-truth corpus P0/P1 fixes across Corpus 1 Core
+#      Verifier (`t_w123_corpus1_verifier_p0_fixes` 3/3), Whole-Program Dead-Island Reachability `--islands` &
+#      Quality (`t_w123_dead_islands_and_quality_fixes` 3/3 + live `al inspect deadcode --islands std/intrinsics`),
+#      Corpus 2/3/5 Formal (`t_w123_corpus2_3_5_formal_fixes` 5/5), and Corpus 4/6 CT/TPDE/C11/TOML
+#      (`t_w123_corpus4_6_ct_tpde_c11_toml_fixes` 3/3)!
+local o_c1="" o_di="" o_c2="" o_c4="" o_is=""
+if o_c1="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w123_corpus1_verifier_p0_fixes.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_c1" \
+    && o_di="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w123_dead_islands_and_quality_fixes.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_di" \
+    && o_c2="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w123_corpus2_3_5_formal_fixes.al 2>&1)" \
+    && grep -q '^al test: 5/5$' <<< "$o_c2" \
+    && o_c4="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w123_corpus4_6_ct_tpde_c11_toml_fixes.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_c4" \
+    && o_is="$(cd "$ROOT" && "$AL_BIN" inspect deadcode --islands std/intrinsics 2>&1)" \
+    && grep -q 'unreachable island decls' <<< "$o_is"; then
+    ok "121. Wave 123 gate (Corpus-1 Verifier 3/3, Dead-Islands+Quality 3/3 + live --islands, Corpus-2/3/5 5/5, Corpus-4/6 3/3 = 14/14) passes"
+else
+    fail "121. Wave 123 gate failed: c1=$o_c1 di=$o_di c2=$o_c2 c4=$o_c4 is=$o_is"
+fi
+}
+
 # Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
 # (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
@@ -3635,7 +3661,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3679,7 +3705,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 120); do
+for tid in $(seq 1 121); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3697,4 +3723,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 120 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 121 ]]

@@ -1,14 +1,14 @@
-/// Cross-Module Transitive `effects io.*` Capability Enforcer (`proven mod`).
+/// Cross-Module Transitive `effects io.*` Capability Enforcer (`proven mod`, W124 `CRT-P2-2`).
 ///
 /// Propagates declared `effects io.{stdio,fs,net,clock,env,rng,process,window,gpu,mmap}` capabilities
-/// across `--auto` multi-file compilation graphs during `al check` and `al verify`, failing closed
-/// whenever a non-entry function calls an imported capability-bearing function without declaring
-/// the same `effects io.*` capability itself.
+/// across `--auto` multi-file compilation graphs during `al check` and `al verify` via token/AST-aware
+/// call-site scanning (zero string/comment false positives, zero `Span<T>` stack overflow on large graphs),
+/// failing closed whenever a non-entry function calls an imported capability-bearing function without
+/// declaring the same `effects io.*` capability itself.
 proven mod compiler.verify.cross_caps
 
 use compiler.ast.arena
 use compiler.ast.tok_hash
-use compiler.emit.synth_core
 use compiler.parser.cursor
 use compiler.verify.effect_caps
 
@@ -107,9 +107,7 @@ pub struct CrossCaps {
         _ hashes: Span<u64>, _ masks: Span<u64>, _ files: Span<u32>, cnt: usize, stepOut: inout Span<usize>
     ) -> u32 {
         stepOut[0] = 1
-        if i +% 1 >= toks.count {
-            return 0
-        }
+        if i +% 1 >= toks.count { return 0 }
         if tokenKind(toks[i +% 1]) == 42 && i +% 3 < toks.count && tokenKind(toks[i +% 2]) == 25 && tokenKind(toks[i +% 3]) == 35 {
             stepOut[0] = 3
             let req: u64 = CrossCaps.lookupCap(hashes, masks, files, cnt: cnt, h: CrossCaps.hashQualToks(src, ownerTok: toks[i], fnTok: toks[i +% 2]), selfFile: fileIdx)
@@ -305,7 +303,8 @@ pub struct CrossCaps {
         hashes: inout Span<u64>, masks: inout Span<u64>, files: inout Span<u32>, cnt: inout Span<usize>
     ) {
         var changed = Span<u32>(stack: 1)
-        for _iter in 0..4 {
+        let maxIters: usize = fileCount <= 16 ? fileCount : 16
+        for _iter in 0..maxIters {
             changed[0] = 0
             for idx in 0..fileCount {
                 let fi = order[idx] as usize

@@ -7,7 +7,7 @@ use compiler.semir.verify_lrat
 /// Unforgeable proof-witness token gating LLVM UB-exploiting flags (`nuw`/`nsw`/`inbounds`/`nonnull`)
 /// under AX-1 (never granted for `secret` or `constant_time` values).
 pub struct ProofToken: Sendable {
-    /// Bitmask of certified facts (`1=nuw`, `2=nsw`, `4=inbounds`, `8=nonZero`, `16=lratUnsat`).
+    /// Bitmask of certified facts (`1=nuw`, `2=nsw`, `4=inbounds`, `8=exact/nonZero`, `16=lratUnsat`).
     pub let factMask: u32
     /// Whether the underlying obligation was independently checked (`RupChecker` / `SemLratChecker`).
     pub let certified: bool
@@ -17,6 +17,13 @@ pub struct ProofToken: Sendable {
     invariant {
         self.factMask <= 31
     }
+
+    /// Canonical UB-assuming LLVM flag bits (`nuw=1`, `nsw=2`, `inbounds=4`, `exact=8`).
+    pub static var flagNuw: u32 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var flagNsw: u32 spec { effects no_alloc, no_recursion } { 2 }
+    pub static var flagInbounds: u32 spec { effects no_alloc, no_recursion } { 4 }
+    pub static var flagExact: u32 spec { effects no_alloc, no_recursion } { 8 }
+    private static var provenanceMagic: u64 spec { effects no_alloc, no_recursion } { 0x0000_A1F0_C37E_9B2D }
 
     /// Mint a `ProofToken` ONLY after checking that the target value is non-secret AND the LRAT UNSAT
     /// certificate verifies independently in linear time (`SemLratChecker.verifyLratProof`).
@@ -38,6 +45,85 @@ pub struct ProofToken: Sendable {
             return ProofToken(factMask: 0, certified: false, needsFreeze: true)
         }
         ProofToken(factMask: desiredMask + 16, certified: true, needsFreeze: isSpeculativelyHoisted)
+    }
+
+    /// Packs a proven `(factMask, certified, isSecretOrCt)` tuple into a 64-bit provenance-tagged token.
+    /// Fail-closed: returns `0` whenever `!certified`, `isSecretOrCt`, or no valid flag bit (`1..15`) is set.
+    pub static fun packProvenToken(factMask: u32, certified: bool, isSecretOrCt: bool) -> u64
+    spec { effects no_alloc, no_recursion } {
+        let bits: u32 = factMask & 15
+        if !certified || isSecretOrCt || bits == 0 {
+            return 0
+        }
+        let bits64: u64 = bits
+        (ProofToken.provenanceMagic << 16) | 0x8000 | bits64
+    }
+
+    /// Packs this `ProofToken` into its 64-bit provenance-tagged representation (`0` if uncertified).
+    pub fun pack() -> u64
+    spec { effects no_alloc, no_recursion } {
+        ProofToken.packProvenToken(factMask: self.factMask, certified: self.certified, isSecretOrCt: false)
+    }
+
+    /// Fail-closed VRF-T10 gate: returns `true` ONLY iff:
+    /// 1. `!inConstantTime` (CT/DMP firewall: NEVER emit `nuw`/`nsw`/`inbounds`/`exact` inside `constant_time`),
+    /// 2. `token` carries valid 48-bit provenance magic and the certified bit (`0x8000`), and
+    /// 3. `flag` is a non-zero subset of `1..15` AND every requested flag bit is present in `token`.
+    pub static fun canEmitFlag(token: u64, flag: u32, inConstantTime: bool) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures inConstantTime ==> !result
+        ensures token == 0 ==> !result
+    } {
+        if inConstantTime || flag == 0 || (flag & 0xFFFF_FFF0) != 0 {
+            return false
+        }
+        if (token >> 16) != ProofToken.provenanceMagic || (token & 0x8000) == 0 {
+            return false
+        }
+        let flag64: u64 = flag
+        ((token & 15) & flag64) == flag64
+    }
+
+    /// Gates an LLVM IR `aux` UB-flag word (`1=nuw`, `2=nsw`, `4=inbounds`, `8=exact`), returning `0` fail-closed if disallowed.
+    pub static fun gateAuxFlag(token: u64, desiredAux: u64, inConstantTime: bool) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        ensures inConstantTime ==> result == 0
+    } {
+        if inConstantTime || desiredAux == 0 || desiredAux > 15 {
+            return 0
+        }
+        if (token >> 16) != ProofToken.provenanceMagic || (token & 0x8000) == 0 {
+            return 0
+        }
+        ((token & 15) & desiredAux) == desiredAux ? desiredAux : 0
+    }
+
+    private static fun isFlaggedArithOp(_ opCode: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        opCode == 5 || opCode == 6 || opCode == 7 || opCode == 13 || opCode == 14 || opCode == 49
+    }
+
+    /// Sanitizes a stride-2 binary LLVM IR stream (`ir[0 ..< instCount * 2]`): strips any unproved or
+    /// CT-forbidden `nuw`/`nsw`/`exact` flags from arithmetic/shift ops (`5,6,7,13,14,49`), returning stripped count.
+    pub static fun sanitizeIrStream(ir: inout Span<u64>, instCount: usize, token: u64, inConstantTime: bool) -> u32
+    spec { effects no_alloc, no_recursion } {
+        var stripped: u32 = 0
+        for i in 0..instCount {
+            let base: usize = i *% 2
+            if base +% 1 >= ir.count { break }
+            let opCode: u64 = ir[base] & 0xFF
+            let aux: u64 = ir[base +% 1]
+            if aux != 0 && ProofToken.isFlaggedArithOp(opCode) {
+                let safeAux: u64 = ProofToken.gateAuxFlag(token: token, desiredAux: aux, inConstantTime: inConstantTime)
+                if safeAux != aux {
+                    ir[base +% 1] = safeAux
+                    stripped +%= 1
+                }
+            }
+        }
+        stripped
     }
 
     /// Returns `true` iff LLVM `nuw`/`nsw` emission is sound under this token.

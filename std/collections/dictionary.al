@@ -105,24 +105,50 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
     }
 
     /// Number of entries currently stored in this `Dictionary<K, V>`.
-    pub var count: usize { self.entryCount }
-
+    pub var count: usize spec { effects no_alloc, no_recursion; ensures result == self.entryCount } { self.entryCount }
     /// `true` when this `Dictionary<K, V>` contains zero entries.
-    pub var isEmpty: bool { self.entryCount == 0 }
-
+    pub var isEmpty: bool spec { effects no_alloc, no_recursion; ensures result == (self.entryCount == 0) } { self.entryCount == 0 }
     /// Current backing bucket count (`0` until first insertion on lazy init).
-    pub var capacity: usize { self.ctrlPtr == 0 ? 0 : (self.bucketMask +% 1) }
+    pub var capacity: usize spec { effects no_alloc, no_recursion; ensures self.ctrlPtr != 0 || result == 0 } { self.ctrlPtr == 0 ? 0 : (self.bucketMask +% 1) }
+    /// Load factor percentage `0..=100` (`0` when unallocated).
+    pub var loadFactorPercent: u32 spec { effects no_alloc, no_recursion; ensures result <= 100 } {
+        let cap: usize = self.ctrlPtr == 0 ? 0 : (self.bucketMask +% 1)
+        if cap == 0 || self.entryCount == 0 { return 0 }
+        let pct: usize = self.entryCount >= cap ? 100 : ((self.entryCount *% 100) / cap)
+        pct as u32
+    }
+    /// Returns `true` iff `occupied + 1` reaches the SwissTable 87.5% (`7/8`) rehash threshold.
+    pub static fun shouldGrow(occupied: usize, bucketCount: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires occupied <= 16_777_216 && bucketCount <= 16_777_216; ensures bucketCount != 0 || result } {
+        bucketCount == 0 || (occupied + 1) * 8 >= bucketCount * 7
+    }
+    /// Computes the next power-of-two bucket count (`>= 16`): reclaims tombstones in-place if `< 50%` live, else doubles.
+    pub static fun nextGrowthCapacity(oldCapacity: usize, liveCount: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires oldCapacity <= 16_777_216 && liveCount <= 16_777_216; ensures result >= 16 && result <= 33_554_432 && (oldCapacity >= 16 || result == 16) } {
+        oldCapacity < 16 ? 16 : (liveCount * 8 < oldCapacity * 4 ? oldCapacity : oldCapacity * 2)
+    }
+    /// Triangular SwissTable probe step advancing `group` by `nextJump` modulo `mask + 1`.
+    pub static fun nextGroupOffset(group: usize, nextJump: usize, mask: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires mask <= 16_777_215; ensures result <= mask } { (group +% nextJump) & mask }
+    /// Hardware 16-way `Simd16<u8>` control-byte tag match mask (`bit i == 1` iff `ctrl[i] == tag`).
+    @inline(always) pub static fun matchTagMask(_ ctrl: Simd16<u8>, tag: u8) -> u32
+    spec { effects no_alloc, no_recursion; ensures result <= 65_535 } { ctrl.eqMask(Simd16<u8>.splat(tag)).movemask() & 0xFFFF }
+    /// Hardware 16-way `Simd16<u8>` empty-slot (`0x80`) match mask (`bit i == 1` iff `ctrl[i] == 0x80`).
+    @inline(always) pub static fun matchEmptyMask(_ ctrl: Simd16<u8>) -> u32
+    spec { effects no_alloc, no_recursion; ensures result <= 65_535 } { ctrl.eqMask(Simd16<u8>.splat(0x80)).movemask() & 0xFFFF }
+    /// Hardware 16-way `Simd16<u8>` available-slot (`EMPTY 0x80` or `DELETED 0xFE`) mask.
+    @inline(always) pub static fun matchAvailableMask(_ ctrl: Simd16<u8>) -> u32
+    spec { effects no_alloc, no_recursion; ensures result <= 65_535 } { ctrl.movemask() & 0xFFFF }
 
     private static fun findSlot(_ kp: u64, _ cp: u64, mask: usize, seed0: u64, seed1: u64, key: K) -> usize {
         let bucketCount: usize = mask +% 1
         let h: u64 = Dictionary<K, V>.hashKey(key, seed0: seed0, seed1: seed1)
-        let tagVec = Simd16<u8>.splat(SwissLayout.h2Tag(h))
-        let emptyVec = Simd16<u8>.splat(0x80)
+        let tag: u8 = SwissLayout.h2Tag(h)
         var group: usize = (h as usize) & mask
         var jump: usize = 0
         for _step in 0..(bucketCount / 16 +% 1) {
             let ctrl: Simd16<u8> = unsafe { UnsafeRawBuffer.loadSIMD16(cp, at: group as u64) }
-            var matchMask: u32 = ctrl.eqMask(tagVec).movemask()
+            var matchMask: u32 = Dictionary<K, V>.matchTagMask(ctrl, tag: tag)
             while matchMask != 0 limit 16 {
                 let slot: usize = (group +% SwissLayout.lowestBitIndex(matchMask)) & mask
                 let storedKey: K = unsafe { UnsafeRawBuffer.load<K>(kp, at: slot as u64) }
@@ -131,11 +157,11 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
                 }
                 matchMask = matchMask & (matchMask -% 1)
             }
-            if ctrl.eqMask(emptyVec).movemask() != 0 {
+            if Dictionary<K, V>.matchEmptyMask(ctrl) != 0 {
                 return bucketCount
             }
             jump = jump +% 16
-            group = (group +% jump) & mask
+            group = Dictionary<K, V>.nextGroupOffset(group: group, nextJump: jump, mask: mask)
         }
         bucketCount
     }
@@ -223,7 +249,7 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
             unsafe { UnsafeRawBuffer.trap() }
             return
         }
-        let newCapacity: usize = oldCapacity < 16 ? 16 : (self.entryCount *% 8 < oldCapacity *% 4 ? oldCapacity : oldCapacity * 2)
+        let newCapacity: usize = Dictionary<K, V>.nextGrowthCapacity(oldCapacity: oldCapacity, liveCount: self.entryCount)
         let ncp: u64 = Dictionary<K, V>.allocRawBlock(newCapacity)
         if ncp == 0 {
             unsafe { UnsafeRawBuffer.trap() }
@@ -266,7 +292,7 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
     pub mutating fun set(_ key: K, _ value: V)
     spec { effects io.rng } {
         let bucketCount: usize = self.ctrlPtr == 0 ? 0 : (self.bucketMask +% 1)
-        let loadFull: bool = bucketCount == 0 || (self.entryCount +% self.tombstoneCount +% 1) *% 8 >= bucketCount *% 7
+        let loadFull: bool = Dictionary<K, V>.shouldGrow(occupied: self.entryCount +% self.tombstoneCount, bucketCount: bucketCount)
         if loadFull {
             if bucketCount > 0 {
                 let existing: usize = self.lookupSlot(key)
@@ -438,27 +464,12 @@ suite "Simd16 SwissTable Dictionary (Keyed SipHash-1-3 + Hashable)" {
         d6[25] = 2500
         var scores: [u64: u64] = [1: 100, 2: 250, 3: 500]
         scores[2] = 275
-        expect(d1[1] == 11)
-        expect(d2[2] == 22)
-        expect(d3[3] == 33)
-        expect(d4[4] == 44)
-        expect(d5[5] == 55)
-        expect(d7.capacity >= 32)
-        expect(d7[7] == 77)
-        expect((removed25 ?? 0) == 250)
-        expect(removedMissing == nil)
-        expect(got25 == nil)
-        expect(d6.count == 50)
-        expect(!d6.isEmpty)
-        expect(d6.capacity >= 64)
-        expect(d6[1] == 10)
-        expect(d6[25] == 2500)
-        expect(d6[50] == 500)
-        expect(!d6.contains(999))
-        expect(scores.count == 3)
-        expect(scores[1] == 100)
-        expect(scores[2] == 275)
-        expect(scores[3] == 500)
+        expect(d1[1] == 11 && d2[2] == 22 && d3[3] == 33 && d4[4] == 44 && d5[5] == 55)
+        expect(d7.capacity >= 32 && d7[7] == 77)
+        expect((removed25 ?? 0) == 250 && removedMissing == nil && got25 == nil)
+        expect(d6.count == 50 && !d6.isEmpty && d6.capacity >= 64)
+        expect(d6[1] == 10 && d6[25] == 2500 && d6[50] == 500 && !d6.contains(999))
+        expect(scores.count == 3 && scores[1] == 100 && scores[2] == 275 && scores[3] == 500)
         scores.clear()
         expect(scores.isEmpty && scores.count == 0 && !scores.contains(1))
         scores[9] = 900

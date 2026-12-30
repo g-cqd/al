@@ -112,7 +112,8 @@ pub struct DriverCliAux {
         if DriverFS.strEquals(modeStr, "bench") { return 11 }
         if DriverFS.strEquals(modeStr, "audit") { return 12 }
         if DriverFS.strEquals(modeStr, "doc") { return 13 }
-        DriverFS.strEquals(modeStr, "quality") ? 25 : DriverCliTools.parseToolMode(modeStr)
+        if DriverFS.strEquals(modeStr, "quality") { return 25 }
+        DriverFS.strEquals(modeStr, "mutate-scan") ? 26 : DriverCliTools.parseToolMode(modeStr)
     }
     pub static fun parseMode(_ modeStr: Str) -> u32 {
         if DriverFS.strEquals(modeStr, "resolve") { return 1 }

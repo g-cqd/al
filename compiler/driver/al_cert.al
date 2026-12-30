@@ -12,6 +12,8 @@ use compiler.driver.al_docverify
 use compiler.driver.al_fs
 use compiler.driver.al_ml_cli
 use compiler.driver.al_profile
+use compiler.tcb.al_cert
+use compiler.tcb.verdict
 use compiler.verify.cert_arm64
 use compiler.verify.cert_tv
 use compiler.verify.post_ra_ct
@@ -136,7 +138,125 @@ pub struct DriverCert {
         if argc >= 4 && DriverFS.strEquals(cmd, "cert-asm") {
             return DriverCert.runCertAsm(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 2) }, unsafe { UnsafeRawBuffer.argvAt(argv, 3) })
         }
+        if argc >= 3 && DriverFS.strEquals(cmd, "export-cert") {
+            return DriverCert.exportSampleOrModuleCert(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 2) })
+        }
         -1
+    }
+
+    private static fun pushI64Words(out: inout Span<u32>, at pos: usize, _ v: i64) -> usize
+    spec { effects no_alloc, no_recursion; requires pos +% 2 <= out.count } {
+        let u = v as u64
+        out[pos] = (u & 0xFFFF_FFFF) as u32
+        out[pos +% 1] = (u >> 32) as u32
+        pos +% 2
+    }
+
+    /// Populates a canonical multi-rule `AlCertKernel` witness bundle (RUP UNSAT + Farkas dual + BV_TNUM_CHAIN)
+    /// into `words[0..]` and returns the word count (`78` words covering all 3 core proof rules).
+    pub static fun buildStandardCertWords(words: inout Span<u32>) -> usize
+    spec { effects no_alloc, no_recursion; requires words.count >= 80 } {
+        // Record 1: RUP UNSAT (`x1` AND `~x1`, 2 vars, 4 CNF words, 1 proof word -> 8 payload words)
+        var p: usize = 0
+        words[p] = AlCertKernel.packHeader(ruleTag: AlCertKernel.ruleRup, payloadWords: 8)
+        words[p +% 1] = 2
+        words[p +% 2] = 4
+        words[p +% 3] = 1
+        words[p +% 4] = 2
+        words[p +% 5] = 0
+        words[p +% 6] = 3
+        words[p +% 7] = 0
+        words[p +% 8] = 0
+        p +%= 9
+        // Record 2: Farkas dual (`x <= 1` AND `-x <= -2` with weights `[1, 1]` -> `0 <= -1`, 14 payload words)
+        words[p] = AlCertKernel.packHeader(ruleTag: AlCertKernel.ruleFarkas, payloadWords: 14)
+        words[p +% 1] = 2
+        words[p +% 2] = 1
+        p +%= 3
+        p = DriverCert.pushI64Words(&words, at: p, 1)
+        p = DriverCert.pushI64Words(&words, at: p, -1)
+        p = DriverCert.pushI64Words(&words, at: p, 1)
+        p = DriverCert.pushI64Words(&words, at: p, -2)
+        p = DriverCert.pushI64Words(&words, at: p, 1)
+        p = DriverCert.pushI64Words(&words, at: p, 1)
+        // Record 3: BV_TNUM_CHAIN (`(x & 15) + 4 in [0, 31]`, 45 payload words)
+        words[p] = AlCertKernel.packHeader(ruleTag: AlCertKernel.ruleBvTnum, payloadWords: 45)
+        words[p +% 1] = 1
+        words[p +% 2] = 5
+        words[p +% 3] = 0
+        words[p +% 4] = 0
+        words[p +% 5] = 31
+        words[p +% 6] = 0
+        words[p +% 7] = 0
+        words[p +% 8] = 0
+        words[p +% 9] = 0xFFFF_FFFF
+        words[p +% 10] = 0xFFFF_FFFF
+        words[p +% 11] = 1
+        words[p +% 12] = 0
+        words[p +% 13] = 0
+        words[p +% 14] = 0
+        words[p +% 15] = 0
+        words[p +% 16] = 0xFFFF_FFFF
+        words[p +% 17] = 0xFFFF_FFFF
+        words[p +% 18] = 0
+        words[p +% 19] = 15
+        words[p +% 20] = 0
+        words[p +% 21] = 15
+        words[p +% 22] = 0
+        words[p +% 23] = 0
+        words[p +% 24] = 0
+        words[p +% 25] = 4
+        words[p +% 26] = 0
+        words[p +% 27] = 1
+        words[p +% 28] = 0
+        words[p +% 29] = 0
+        words[p +% 30] = 15
+        words[p +% 31] = 0
+        words[p +% 32] = 0
+        words[p +% 33] = 4
+        words[p +% 34] = 0
+        words[p +% 35] = 4
+        words[p +% 36] = 0
+        words[p +% 37] = 0
+        words[p +% 38] = 0
+        words[p +% 39] = 2
+        words[p +% 40] = 2
+        words[p +% 41] = 3
+        words[p +% 42] = 0
+        words[p +% 43] = 0
+        words[p +% 44] = 31
+        words[p +% 45] = 0
+        p +%= 46
+        p
+    }
+
+    /// Encodes `words[0..wordCount)` as a binary `.alcert` container, verifies round-trip via `AlCertKernel.verifyCert`,
+    /// and writes it to `outPath` (zero leaks; returns `0` on success, `4` on failure).
+    pub static fun exportAlCertFile(t0: u64, _ outPath: Str, _ words: Span<u32>, wordCount: usize) -> i32 {
+        var bin = Span<u8>(heap: 16_416)
+        defer { bin.deallocate() }
+        let nBytes: usize = AlCertKernel.encodeCert(words, wordCount: wordCount, &bin)
+        if nBytes == 0 || AlCertKernel.verifyCert(bin, byteLen: nBytes) != TcbVerdict.proven {
+            DriverFS.printStr("al export-cert: REFUTED (certificate encoding/self-check failed)\n")
+            return 4
+        }
+        if !DriverFS.writeFile(outPath, bin, byteCount: nBytes) {
+            DriverFS.printStr("al export-cert: cannot write .alcert output file\n")
+            return 2
+        }
+        DriverFS.printStr("al export-cert: EXPORTED ")
+        DriverFS.printU32(nBytes as u32)
+        DriverFS.printStr(" B verified .alcert (")
+        DriverFS.printMs(DriverFS.nowNs() -% t0)
+        DriverFS.printStr(")\n")
+        0
+    }
+
+    /// Exports a verified multi-rule `.alcert` bundle (RUP + Farkas + BV_TNUM_CHAIN) to `outPath` for external C11 checking.
+    pub static fun exportSampleOrModuleCert(t0: u64, _ outPath: Str) -> i32 {
+        var words = Span<u32>(stack: 80)
+        let nWords: usize = DriverCert.buildStandardCertWords(&words)
+        DriverCert.exportAlCertFile(t0: t0, outPath, words, wordCount: nWords)
     }
 
     private static fun countModuleDefines(_ ir: Str) -> u32 {

@@ -363,6 +363,48 @@ pub struct MlttKernel: Sendable {
         }
         MlttTerm.mkNode(tag: TermTag.lratProof(), a: propTy, b: 0, c: 0, &nodes, &meta)
     }
+
+    /// Zero-alloc first-class lemma combinator: certifies polymorphic identity
+    /// `λ(A : Sort level) (x : A) => x : Π(A : Sort level) (x : A), A` inside the caller's arena.
+    pub static fun checkPolymorphicId(level: u32, nodes: inout Span<u32>, meta: inout Span<u32>) -> bool {
+        if level >= 64 { return false }
+        let sL: u32 = MlttKernel.mkSort(level, &nodes, &meta)
+        let v0: u32 = MlttKernel.mkVar(0, &nodes, &meta)
+        let v1: u32 = MlttKernel.mkVar(1, &nodes, &meta)
+        let innerLam: u32 = MlttKernel.mkLam(dom: v0, body: v0, &nodes, &meta)
+        let idTerm: u32 = MlttKernel.mkLam(dom: sL, body: innerLam, &nodes, &meta)
+        let innerPi: u32 = MlttKernel.mkPi(dom: v0, cod: v1, &nodes, &meta)
+        let idType: u32 = MlttKernel.mkPi(dom: sL, cod: innerPi, &nodes, &meta)
+        var ctx = Span<u32>(stack: 16)
+        MlttKernel.check(term: idTerm, expectedTy: idType, &ctx, ctxLen: 0, &nodes, &meta)
+    }
+
+    /// Zero-alloc first-class lemma combinator: certifies a `NatRec` inductive proof term
+    /// `NatRec(motive, base, step, target) : App(motive, target)` under empty context.
+    pub static fun checkNatInductionStep(
+        motive: u32, base: u32, step: u32, target: u32, nodes: inout Span<u32>, meta: inout Span<u32>
+    ) -> bool {
+        let recTerm: u32 = MlttKernel.mkNatRec(motive: motive, base: base, step: step, target: target, &nodes, &meta)
+        let expTy: u32 = MlttKernel.mkApp(fnNode: motive, arg: target, &nodes, &meta)
+        var ctx = Span<u32>(stack: 32)
+        MlttKernel.check(term: recTerm, expectedTy: expTy, &ctx, ctxLen: 0, &nodes, &meta)
+    }
+
+    /// Zero-alloc batch lemma verifier: checks `count` `(terms[i], expectedTys[i])` proof obligations
+    /// in one pass, returning `0` iff all `count` check cleanly (fail-closed on undersized spans).
+    pub static fun checkProofBundle(
+        _ terms: Span<u32>, _ expectedTys: Span<u32>, count: usize, nodes: inout Span<u32>, meta: inout Span<u32>
+    ) -> u32 {
+        if count > terms.count || count > expectedTys.count { return 1 }
+        var ctx = Span<u32>(stack: 32)
+        var failed: u32 = 0
+        for i in 0..count {
+            if !MlttKernel.check(term: terms[i], expectedTy: expectedTys[i], &ctx, ctxLen: 0, &nodes, &meta) {
+                failed +%= 1
+            }
+        }
+        failed
+    }
 }
 
 suite "std.formal.kernel — Predicative MLTT Dependent Proof Kernel & ReflectLRAT" {

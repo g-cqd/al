@@ -21,6 +21,7 @@ use compiler.emit.llvm_simd_ops
 use compiler.emit.llvm_text_opt
 use compiler.sema.symbols
 use compiler.sema.symbols_defaults
+use compiler.verify.proof_token
 use compiler.verify.target_facts
 
 pub struct LlvmExprEmit {
@@ -465,13 +466,25 @@ pub struct LlvmExprEmit {
         val
     }
 
+    /// Emits a `ProofToken`-gated integer binary/shift instruction (`VRF-T10`): UB-assuming flags
+    /// (`nuw`/`nsw`/`exact`) are emitted ONLY when `ProofToken.canEmitFlag` passes and `bst[81] == 0` (non-CT).
+    pub static fun emitProofGatedBinop(_ op: LlvmOp, _ lhs: LlvmVal, _ rhs: LlvmVal, proofToken: u64, desiredFlag: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let inCt: bool = bst.count >= 82 && bst[81] != 0
+        let desiredAux: u64 = desiredFlag
+        let gatedAux: u64 = ProofToken.gateAuxFlag(token: proofToken, desiredAux: desiredAux, inConstantTime: inCt)
+        let common: LlvmTy = lhs.ty.id == rhs.ty.id ? lhs.ty : LlvmTy.i64
+        let a: LlvmVal = LlvmBuilder.coerce(&ir, &bst, lhs, to: common)
+        let b: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rhs, to: common)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, op, common, dst: r, lhs: a.reg, rhs: b.reg, aux: gatedAux)
+        LlvmVal(reg: r, ty: common)
+    }
     /// Emits final slice length & `spanSlice` from pre-evaluated `(sp, lowV, rawHigh)`.
     pub static fun finishSlice(isInclusive: bool, sp: LlvmVal, lowV: LlvmVal, rawHigh: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let highReg: u32 = isInclusive ? LlvmBuilder.binop(&ir, &bst, LlvmOp.add, rawHigh, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 1)).reg : rawHigh.reg
         LlvmObjOps.spanSlice(&ir, &bst, sp, lo: lowV, newLength: LlvmBuilder.binop(&ir, &bst, LlvmOp.sub, LlvmVal(reg: highReg, ty: rawHigh.ty), lowV))
     }
 }
-
 test "LlvmExprEmit wrapOptionalSome, finishSlice, and narrowF32LitForBinary emit valid typed IR" {
     var ir = Span<u64>(stack: 128)
     var bst = Span<u32>(stack: 32)

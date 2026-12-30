@@ -171,6 +171,37 @@ pub struct TLS13Schedule: Sendable {
         let _w1: usize = Endian.storeBE64(&nonce12, at: 4, Endian.loadBE64(iv12, at: 4) ^ seq)
     }
 
+    /// Proactive `KeyUpdate` threshold (23,726,566 records for AES-GCM per RFC 8446 / AemiHTTP; `2^62 - 1` for ChaCha20).
+    pub static fun recordLimit(isAESGCM: bool) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        ensures !isAESGCM || result == 23_726_566
+        ensures result >= 23_726_566
+    } {
+        isAESGCM ? 23_726_566 : 4_611_686_018_427_387_903
+    }
+
+    /// Remaining protected records before RFC 8446 `KeyUpdate` is required (`0` once threshold reached).
+    pub static fun remainingRecords(seq: u64, isAESGCM: bool) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires seq <= 4_611_686_018_427_387_903
+        ensures !isAESGCM || (seq >= 23_726_566 ? result == 0 : result == 23_726_566 - seq)
+    } {
+        let cap: u64 = isAESGCM ? 23_726_566 : 4_611_686_018_427_387_903
+        seq >= cap ? 0 : (cap - seq)
+    }
+
+    /// Maximum RFC 8446 §5.1 TLSPlaintext fragment length (`16,384` B) and TLSCiphertext expansion (`+17` B for contentType + AEAD tag).
+    pub static fun maxCiphertextLength(plaintextLength: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires plaintextLength <= 16_384
+        ensures result == plaintextLength + 17 && result <= 16_401
+    } {
+        plaintextLength + 17
+    }
+
     /// Proactive `KeyUpdate` threshold (23,726,566 records for AES-GCM per RFC 8446 / AemiHTTP; `2^62` for ChaCha20).
     pub static fun needsKeyUpdate(seq: u64, isAESGCM: bool) -> bool
     spec {

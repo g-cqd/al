@@ -378,57 +378,37 @@ pub struct SelfHostLinter {
     pub static fun formatW0016Message(measuredCc: u32, out: inout Span<u8>) -> usize
     spec { effects no_alloc, no_recursion } { DiagCodes.formatComplexMsg(cc: measuredCc, &out) }
 
-    /// Lints an entire `.al` module with default thresholds; returns `0` if clean or violation bitmask (`1|2|4|8|16|32`).
+    /// Extended correctness rule mask (`W0215..W0221`, bits `14..20` = `0x1FC000` = `2_080_768`).
+    pub static fun strictCorrectnessMask() -> u64 spec { effects no_alloc, no_recursion; ensures result == 2_080_768 } { 2_080_768 }
+    /// Full combined lint rule mask (`default 0..13` + `correctness W0215..W0221` = `2_097_151`).
+    pub static fun allRulesMask() -> u64 spec { effects no_alloc, no_recursion; ensures result == 2_097_151 } { 2_097_151 }
+    /// Runs `lintModuleWith` plus enabled Wave 124 correctness lints (`W0215..W0221`, bits `14..20`) masked by `ruleMask`.
+    pub static fun lintModuleMasked(_ src: Span<u8>, _ tokens: Span<u64>, maximumFileLines: usize, maximumFunctionLines: usize, maximumComplexity: usize, checkTotal: bool, ruleMask: u64) -> u64
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 } {
+        let base: u64 = SelfHostLinter.lintModuleWith(src, tokens, maximumFileLines: maximumFileLines, maximumFunctionLines: maximumFunctionLines, maximumComplexity: maximumComplexity, checkTotal: checkTotal) & (ruleMask & 16383)
+        let corr: u64 = (ruleMask & 2_080_768) != 0 ? LintChecks.scanCorrectness(src, tokens, ruleMask: ruleMask) : 0
+        base | corr
+    }
+    /// Lints an entire `.al` module with default thresholds (`ruleMask = 16383` preserved 100% compatible).
     pub static fun lintModule(_ src: Span<u8>, _ tokens: Span<u64>) -> u64
     spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 } {
         SelfHostLinter.lintModuleWith(src, tokens, maximumFileLines: SelfHostLinter.maximumFileLines(), maximumFunctionLines: SelfHostLinter.maxFunctionLines(), maximumComplexity: SelfHostLinter.maxComplexity(), checkTotal: true)
     }
 }
-
 /// Top-level C-ABI bootstrap entry point running the self-hosted `al` linter with default limits.
-pub fun lintModule(_ src: Span<u8>, _ tokens: Span<u64>) -> u64
-spec {
-    effects no_alloc, no_recursion
-    requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000
-} {
-    SelfHostLinter.lintModule(src, tokens)
-}
-
+pub fun lintModule(_ src: Span<u8>, _ tokens: Span<u64>) -> u64 spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 } { SelfHostLinter.lintModule(src, tokens) }
 /// Top-level C-ABI bootstrap entry point running the self-hosted `al` linter with configurable limits.
-pub fun lintModuleWithLimits(
-    _ src: Span<u8>,
-    _ tokens: Span<u64>,
-    maximumFileLines: usize,
-    maximumFunctionLines: usize,
-    maximumComplexity: usize,
-    checkTotal: bool
-) -> u64
-spec {
-    effects no_alloc, no_recursion
-    requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000
-} {
-    SelfHostLinter.lintModuleWith(
-        src,
-        tokens,
-        maximumFileLines: maximumFileLines,
-        maximumFunctionLines: maximumFunctionLines,
-        maximumComplexity: maximumComplexity,
-        checkTotal: checkTotal
-    )
+pub fun lintModuleWithLimits(_ src: Span<u8>, _ tokens: Span<u64>, maximumFileLines: usize, maximumFunctionLines: usize, maximumComplexity: usize, checkTotal: bool) -> u64 spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 } {
+    SelfHostLinter.lintModuleWith(src, tokens, maximumFileLines: maximumFileLines, maximumFunctionLines: maximumFunctionLines, maximumComplexity: maximumComplexity, checkTotal: checkTotal)
 }
-
 test "SelfHostLinter flags W0211 (bit 1024) on >80-line @inline(always) unless @inline(always, force)" {
-    // Build a synthetic 85-line body buffer: "@inline(always) pub fun f() {\n...\n}"
     var src = Span<u8>(stack: 160)
     let hdr: Span<u8> = b"@inline(always) pub fun f() {"
     for i in 0..hdr.count { src[i] = hdr[i] }
     var p: usize = hdr.count
-    for _ in 0..85 {
-        src[p] = '\n'
-        p +%= 1
-    }
+    for _ in 0..85 { src[p] = '\n'
+        p +%= 1 }
     src[p] = '}'
-    let endOff: usize = p
     var toks = Span<u64>(stack: 11)
     toks[0] = ((32 as u64) << 56) | ((7 as u64) << 32) | 0
     toks[1] = ((35 as u64) << 56) | ((1 as u64) << 32) | 7
@@ -440,24 +420,16 @@ test "SelfHostLinter flags W0211 (bit 1024) on >80-line @inline(always) unless @
     toks[7] = ((35 as u64) << 56) | ((1 as u64) << 32) | 25
     toks[8] = ((36 as u64) << 56) | ((1 as u64) << 32) | 26
     toks[9] = ((33 as u64) << 56) | ((1 as u64) << 32) | 28
-    toks[10] = ((34 as u64) << 56) | ((1 as u64) << 32) | (endOff as u64)
-    let mBig: u64 = SelfHostLinter.lintModuleWith(src, toks, maximumFileLines: 500, maximumFunctionLines: 200, maximumComplexity: 12, checkTotal: true)
-    expect((mBig & 1024) == 1024)
-
-    // Shortening body to <= 80 lines clears W0211
+    toks[10] = ((34 as u64) << 56) | ((1 as u64) << 32) | (p as u64)
+    expect((SelfHostLinter.lintModuleWith(src, toks, maximumFileLines: 500, maximumFunctionLines: 200, maximumComplexity: 12, checkTotal: true) & 1024) == 1024)
     toks[10] = ((34 as u64) << 56) | ((1 as u64) << 32) | 40
-    let mSmall: u64 = SelfHostLinter.lintModuleWith(src, toks, maximumFileLines: 500, maximumFunctionLines: 200, maximumComplexity: 12, checkTotal: true)
-    expect((mSmall & 1024) == 0)
-
-    // Switching attribute to @inline(always, force) clears W0211 even on 85-line body!
+    expect((SelfHostLinter.lintModuleWith(src, toks, maximumFileLines: 500, maximumFunctionLines: 200, maximumComplexity: 12, checkTotal: true) & 1024) == 0)
     var fSrc = Span<u8>(stack: 180)
     let fHdr: Span<u8> = b"@inline(always, force) fun f() {"
     for i in 0..fHdr.count { fSrc[i] = fHdr[i] }
     var fp: usize = fHdr.count
-    for _ in 0..85 {
-        fSrc[fp] = '\n'
-        fp +%= 1
-    }
+    for _ in 0..85 { fSrc[fp] = '\n'
+        fp +%= 1 }
     fSrc[fp] = '}'
     var fToks = Span<u64>(stack: 12)
     fToks[0] = ((32 as u64) << 56) | ((7 as u64) << 32) | 0
@@ -472,10 +444,7 @@ test "SelfHostLinter flags W0211 (bit 1024) on >80-line @inline(always) unless @
     fToks[9] = ((36 as u64) << 56) | ((1 as u64) << 32) | 29
     fToks[10] = ((33 as u64) << 56) | ((1 as u64) << 32) | 31
     fToks[11] = ((34 as u64) << 56) | ((1 as u64) << 32) | (fp as u64)
-    let mForce: u64 = SelfHostLinter.lintModuleWith(fSrc, fToks, maximumFileLines: 500, maximumFunctionLines: 200, maximumComplexity: 12, checkTotal: true)
-    expect((mForce & 1024) == 0)
-
-    // @export("C") exempts exported function name from W0032 (bit 32), while local snake_case vars remain flagged!
+    expect((SelfHostLinter.lintModuleWith(fSrc, fToks, maximumFileLines: 500, maximumFunctionLines: 200, maximumComplexity: 12, checkTotal: true) & 1024) == 0)
     let eSrc: Span<u8> = "@export(\"C\") pub fun my_c_abi() { let bad_var = 1 }"
     var eToks = Span<u64>(stack: 12)
     eToks[0] = ((32 as u64) << 56) | ((7 as u64) << 32) | 0
@@ -490,8 +459,8 @@ test "SelfHostLinter flags W0211 (bit 1024) on >80-line @inline(always) unless @
     eToks[9] = ((33 as u64) << 56) | ((1 as u64) << 32) | 32
     eToks[10] = ((11 as u64) << 56) | ((3 as u64) << 32) | 34
     eToks[11] = ((25 as u64) << 56) | ((7 as u64) << 32) | 38
-    expect(!LintChecks.hasSnakeCaseDecl(eSrc, eToks, at: 5))
-    expect(LintChecks.hasSnakeCaseDecl(eSrc, eToks, at: 10))
+    expect(!LintChecks.hasSnakeCaseDecl(eSrc, eToks, at: 5) && LintChecks.hasSnakeCaseDecl(eSrc, eToks, at: 10))
+    expect((SelfHostLinter.lintModuleMasked(eSrc, eToks, maximumFileLines: 500, maximumFunctionLines: 80, maximumComplexity: 12, checkTotal: true, ruleMask: SelfHostLinter.allRulesMask()) & 1048576) == 1048576)
     var ccMsg = Span<u8>(stack: 64)
     expect(SelfHostLinter.formatW0016Message(measuredCc: 14, &ccMsg) > 30 && ccMsg[33] == '1' && ccMsg[34] == '4')
 }

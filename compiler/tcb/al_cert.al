@@ -324,6 +324,101 @@ pub struct AlCertKernel {
         }
         records > 0 && pos == certLen ? TcbVerdict.proven : TcbVerdict.rupFailed
     }
+
+    // --- `.alcert` Container Wire Format (24-byte header + LE u32 payload words) ---
+    // [0..7]   "ALCERT01"
+    // [8..11]  version = 1 (u32 LE)
+    // [12..15] recordCount (u32 LE, >= 1)
+    // [16..23] FNV-1a-64 digest of payload bytes [24..totalLen) (u64 LE)
+    // [24..]   payload words in little-endian u32 format (verified by `AlCertKernel.verify`)
+
+    private static fun writeU32LE(out: inout Span<u8>, at off: usize, _ v: u32)
+    spec { effects no_alloc, no_recursion; requires off +% 4 <= out.count } {
+        out[off] = (v & 0xFF) as u8
+        out[off +% 1] = ((v >> 8) & 0xFF) as u8
+        out[off +% 2] = ((v >> 16) & 0xFF) as u8
+        out[off +% 3] = ((v >> 24) & 0xFF) as u8
+    }
+
+    private static fun readU32LE(_ buf: Span<u8>, at off: usize) -> u32
+    spec { effects no_alloc, no_recursion; requires off +% 4 <= buf.count } {
+        (buf[off] as u32) | ((buf[off +% 1] as u32) << 8) | ((buf[off +% 2] as u32) << 16) | ((buf[off +% 3] as u32) << 24)
+    }
+
+    /// Computes canonical 64-bit FNV-1a integrity digest over `data[from..from+len)`.
+    pub static fun fnv1a64(_ data: Span<u8>, from start: usize, len: usize) -> u64
+    spec { effects no_alloc, no_recursion; requires start <= data.count && len <= data.count -% start } {
+        var h: u64 = 0xCBF2_9CE4_8422_2325
+        for i in 0..len {
+            h = (h ^ (data[start +% i] as u64)) *% 0x0000_0100_0000_01B3
+        }
+        h
+    }
+
+    private static fun countStreamRecords(_ words: Span<u32>, wordCount: usize) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if wordCount == 0 || wordCount > words.count { return 0 }
+        var pos: usize = 0
+        var recs: u32 = 0
+        for _step in 0..1024 {
+            if pos >= wordCount { break }
+            let plen = (words[pos] & 0x0FFF_FFFF) as usize
+            if plen == 0 || plen > wordCount -% pos -% 1 { return 0 }
+            pos +%= 1 +% plen
+            recs +%= 1
+        }
+        pos == wordCount ? recs : 0
+    }
+
+    /// Encodes verified `words[0..wordCount)` into a self-contained binary `.alcert` container in `outBytes`.
+    /// Returns total encoded byte length (`24 + wordCount * 4`), or `0` on invalid stream or insufficient `outBytes`.
+    pub static fun encodeCert(_ words: Span<u32>, wordCount: usize, outBytes: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        if wordCount == 0 || wordCount > 4096 || wordCount > words.count { return 0 }
+        let payloadBytes: usize = wordCount *% 4
+        let totalBytes: usize = 24 +% payloadBytes
+        if totalBytes > outBytes.count { return 0 }
+        let recs: u32 = AlCertKernel.countStreamRecords(words, wordCount: wordCount)
+        if recs == 0 || AlCertKernel.verify(words, certLen: wordCount) != TcbVerdict.proven { return 0 }
+        outBytes[0] = 'A'
+        outBytes[1] = 'L'
+        outBytes[2] = 'C'
+        outBytes[3] = 'E'
+        outBytes[4] = 'R'
+        outBytes[5] = 'T'
+        outBytes[6] = '0'
+        outBytes[7] = '1'
+        AlCertKernel.writeU32LE(&outBytes, at: 8, 1)
+        AlCertKernel.writeU32LE(&outBytes, at: 12, recs)
+        for i in 0..wordCount { AlCertKernel.writeU32LE(&outBytes, at: 24 +% (i *% 4), words[i]) }
+        let digest: u64 = AlCertKernel.fnv1a64(outBytes, from: 24, len: payloadBytes)
+        AlCertKernel.writeU32LE(&outBytes, at: 16, (digest & 0xFFFF_FFFF) as u32)
+        AlCertKernel.writeU32LE(&outBytes, at: 20, (digest >> 32) as u32)
+        totalBytes
+    }
+
+    private static fun hasCertMagic(_ buf: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion; requires buf.count >= 8 } {
+        buf[0] == 'A' && buf[1] == 'L' && buf[2] == 'C' && buf[3] == 'E'
+            && buf[4] == 'R' && buf[5] == 'T' && buf[6] == '0' && buf[7] == '1'
+    }
+
+    /// Independently parses and verifies a binary `.alcert` container `buf[0..byteLen)`.
+    /// Checks magic `"ALCERT01"`, version `1`, FNV-1a-64 digest, exact record count, and every proof rule (`0 = proven`).
+    pub static fun verifyCert(_ buf: Span<u8>, byteLen: usize) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if byteLen < 28 || byteLen > buf.count || ((byteLen -% 24) & 3) != 0 { return TcbVerdict.rupFailed }
+        if !AlCertKernel.hasCertMagic(buf) || AlCertKernel.readU32LE(buf, at: 8) != 1 { return TcbVerdict.rupFailed }
+        let claimedRecs: u32 = AlCertKernel.readU32LE(buf, at: 12)
+        let wordCount: usize = (byteLen -% 24) >> 2
+        if claimedRecs == 0 || wordCount == 0 || wordCount > 4096 { return TcbVerdict.rupFailed }
+        let wantDig: u64 = (AlCertKernel.readU32LE(buf, at: 16) as u64) | ((AlCertKernel.readU32LE(buf, at: 20) as u64) << 32)
+        if AlCertKernel.fnv1a64(buf, from: 24, len: byteLen -% 24) != wantDig { return TcbVerdict.rupFailed }
+        var words = Span<u32>(stack: 4096)
+        for i in 0..wordCount { words[i] = AlCertKernel.readU32LE(buf, at: 24 +% (i *% 4)) }
+        if AlCertKernel.countStreamRecords(words, wordCount: wordCount) != claimedRecs { return TcbVerdict.rupFailed }
+        AlCertKernel.verify(words, certLen: wordCount)
+    }
 }
 
 test "AlCertKernel certifies all 5 orthogonal proof rules and rejects mutated/forged certificates" {

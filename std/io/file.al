@@ -259,41 +259,75 @@ pub linear struct File: Releasable, ByteReader, ByteWriter, TextOutputStream {
         let _nw: i64 = try af.writeString(text, len: text.count)
     }
 
-    /// Reads an entire open file up to `maxBytes` into a RAII `String` with `EINTR` retry and zero 4096-read truncation.
+    /// Reads an entire open file up to `maxBytes` into a 1-byte-packed RAII `String` with `EINTR` retry.
+    /// Pre-sizes from `fstat` (`>= 32` B minimum so `.asSubstring()` works on every file size with 1 single allocation!).
     pub static fun readAllFromFd(_ fd: i32, maxBytes: usize = 16_777_216) throws(IOError) -> String
     spec { effects io.fs } {
         var stBuf = Span<u8>(stack: 192)
-        if File.rawFstat(fd, &stBuf) == 0 && Posix.statIsDir(stBuf) {
-            throw .readFailed
+        var initCap: usize = 32
+        if File.rawFstat(fd, &stBuf) == 0 {
+            if Posix.statIsDir(stBuf) { throw .readFailed }
+            let sz: i64 = Posix.statSize(stBuf)
+            if sz > 32 { initCap = (sz as usize) <= maxBytes ? (sz as usize) : maxBytes }
         }
-        var out = String(capacity: 256)
+        var out = String(capacity: initCap)
         var scratch = Span<u8>(stack: 16_384)
         var eof = false
         while !eof limit 16_777_216 {
             let n: i64 = File.rawRead(fd, &scratch, scratch.count)
             if n < 0 {
-                if Posix.lastErrno() == Posix.eintrCode() {
-                    continue
-                }
+                if Posix.lastErrno() == Posix.eintrCode() { continue }
                 throw .readFailed
             }
             if n == 0 {
                 eof = true
             } else {
                 let got = n as usize
-                if got > maxBytes || out.count > maxBytes -% got {
-                    throw .readFailed
-                }
+                if got > maxBytes || out.count > maxBytes -% got { throw .readFailed }
                 out.appendBytes(scratch[0..got])
             }
         }
         out
     }
 
-    /// Python-style one-liner: reads an entire regular file up to `maxBytes` (default `16 MiB`) into a RAII `String`.
-    /// Opens with `O_NONBLOCK | O_CLOEXEC` and verifies `S_ISREG` so named FIFOs/devices fail closed instead of hanging!
-    pub static fun readText(path: Str, maxBytes: usize = 16_777_216) throws(IOError) -> String
-    spec { effects io.fs } {
+    private static fun readExactLoop(_ fd: i32, _ out: inout Span<u8>) throws(IOError) -> usize
+    spec { effects io.fs, no_alloc, no_recursion } {
+        var total: usize = 0
+        var probe = Span<u8>(stack: 1)
+        for _ in 0..1_048_576 {
+            if total == out.count {
+                let extra: i64 = File.rawRead(fd, &probe, 1)
+                if extra < 0 && Posix.lastErrno() == Posix.eintrCode() { continue }
+                if extra != 0 { throw .readFailed }
+                return total
+            }
+            var dst: Span<u8> = out[total..out.count]
+            let n: i64 = File.rawRead(fd, &dst, dst.count)
+            if n < 0 {
+                if Posix.lastErrno() == Posix.eintrCode() { continue }
+                throw .readFailed
+            }
+            if n == 0 { return total }
+            total +%= (n as usize)
+        }
+        throw .readFailed
+    }
+
+    /// Reads an entire regular file into `out` with **zero heap allocations** (`effects no_alloc`).
+    /// Opens with `O_NONBLOCK | O_CLOEXEC`, verifies `S_ISREG`, and throws `IOError.readFailed` if file > `out.count`.
+    pub static fun readAllInto(path: Str, _ out: inout Span<u8>) throws(IOError) -> usize spec { effects io.fs, no_alloc, no_recursion } {
+        let fd: i32 = File.rawOpen(path, Posix.oRdonly() | Posix.oNonblock() | Posix.oCloexec(), 0)
+        if fd < 0 { throw .openFailed }
+        defer { let _c: i32 = File.rawClose(fd) }
+        var stBuf = Span<u8>(stack: 192)
+        if File.rawFstat(fd, &stBuf) != 0 || !Posix.statIsRegular(stBuf) { throw .readFailed }
+        let fileSz: i64 = Posix.statSize(stBuf)
+        if fileSz > 0 && (fileSz as usize) > out.count { throw .readFailed }
+        try File.readExactLoop(fd, &out)
+    }
+
+    /// Reads an entire regular file up to `maxBytes` (default `16 MiB`) into a 1-byte-packed RAII `String` (`<= 16 B` zero-alloc SSO!).
+    pub static fun readText(path: Str, maxBytes: usize = 16_777_216) throws(IOError) -> String spec { effects io.fs } {
         let fd: i32 = File.rawOpen(path, Posix.oRdonly() | Posix.oNonblock() | Posix.oCloexec(), 0)
         if fd < 0 { throw .openFailed }
         defer { let _c: i32 = File.rawClose(fd) }
@@ -302,56 +336,37 @@ pub linear struct File: Releasable, ByteReader, ByteWriter, TextOutputStream {
         try File.readAllFromFd(fd, maxBytes: maxBytes)
     }
 
-    /// Buffer-free binary file read: reads an entire regular file up to `maxBytes` (default `16 MiB`) into an owned `Array<u8>`.
-    /// Opens with `O_NONBLOCK | O_CLOEXEC` and verifies `S_ISREG` so named FIFOs/devices fail closed instead of hanging!
-    pub static fun readBytes(path: Str, maxBytes: usize = 16_777_216) throws(IOError) -> Array<u8>
-    spec { effects io.fs } {
-        let fd: i32 = File.rawOpen(path, Posix.oRdonly() | Posix.oNonblock() | Posix.oCloexec(), 0)
-        if fd < 0 { throw .openFailed }
-        defer { _ = File.rawClose(fd) }
-        var stBuf = Span<u8>(stack: 192)
-        if File.rawFstat(fd, &stBuf) != 0 || !Posix.statIsRegular(stBuf) { throw .readFailed }
-        var out = Array<u8>(capacity: 256)
-        var scratch = Span<u8>(stack: 16_384)
-        var eof = false
-        while !eof limit 16_777_216 {
-            let n: i64 = File.rawRead(fd, &scratch, scratch.count)
-            if n < 0 {
-                if Posix.lastErrno() == Posix.eintrCode() { continue }
-                out.release()
-                throw .readFailed
-            }
-            if n == 0 {
-                eof = true
-            } else {
-                let got = n as usize
-                if got > maxBytes || out.count > maxBytes -% got {
-                    out.release()
-                    throw .readFailed
-                }
-                for i in 0..got { out.append(scratch[i]) }
-            }
-        }
+    /// Packed 1-byte-per-byte binary file read (`8x` leaner than `Array<u8>`, `<= 16 B` zero-alloc SSO, binary/NUL-safe!).
+    /// Returns a linear `String` whose `.asSpan()` has exact length `N` (NOT `8 * N`).
+    pub static fun readPackedBytes(path: Str, maxBytes: usize = 16_777_216) throws(IOError) -> String spec { effects io.fs } {
+        try File.readText(path: path, maxBytes: maxBytes)
+    }
+
+    /// Buffer-free binary file read into an owned `Array<u8>` (pre-sized via `fstat`).
+    /// For 1-byte-per-byte packed `Span<u8>` views (`8x` less RAM) use `File.readPackedBytes` or zero-alloc `File.readAllInto`!
+    pub static fun readBytes(path: Str, maxBytes: usize = 16_777_216) throws(IOError) -> Array<u8> spec { effects io.fs } {
+        var packed: String = try File.readText(path: path, maxBytes: maxBytes)
+        defer { packed.release() }
+        let s: Span<u8> = packed.asSpan()
+        var out = Array<u8>(capacity: s.count)
+        for i in 0..s.count { out.append(s[i]) }
         out
     }
 
     /// Non-blocking existence check via `lstat(2)` — NEVER blocks on named FIFOs and works on `chmod 000` files.
-    pub static fun exists(path: Str) -> bool
-    spec { effects io.fs, no_alloc, no_recursion } {
+    pub static fun exists(path: Str) -> bool spec { effects io.fs, no_alloc, no_recursion } {
         var stBuf = Span<u8>(stack: 192)
         File.rawLstat(path, &stBuf) == 0
     }
 
     /// Returns `true` iff `path` exists and is a regular file (`S_ISREG`, does not follow symlinks).
-    pub static fun isRegular(path: Str) -> bool
-    spec { effects io.fs, no_alloc, no_recursion } {
+    pub static fun isRegular(path: Str) -> bool spec { effects io.fs, no_alloc, no_recursion } {
         var stBuf = Span<u8>(stack: 192)
         File.rawLstat(path, &stBuf) == 0 && Posix.statIsRegular(stBuf)
     }
 
     /// Returns `true` iff `path` exists and is a symbolic link (`S_ISLNK`).
-    pub static fun isSymlink(path: Str) -> bool
-    spec { effects io.fs, no_alloc, no_recursion } {
+    pub static fun isSymlink(path: Str) -> bool spec { effects io.fs, no_alloc, no_recursion } {
         var stBuf = Span<u8>(stack: 192)
         File.rawLstat(path, &stBuf) == 0 && Posix.statIsSymlink(stBuf)
     }

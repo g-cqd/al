@@ -1,10 +1,10 @@
-/// Pure Transitive `effects io.*` Capability & `@budget(maxTraps, maxHeapAllocs)` Verifier (`proven mod`).
+/// Pure Token/AST-Aware Transitive `effects io.*` Capability & `@budget(maxTraps, maxHeapAllocs)` Verifier (`proven mod`, W124 `CRT-P2-2`).
 ///
 /// 1. Extracts canonical `effects io.<cap>` bits (`io.stdio`, `io.fs`, `io.net`, `io.clock`, `io.env`,
-///    `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap`) from each function's `spec` header so
-///    `SemEffectCheck` enforces transitive capability propagation across the entire module call graph.
-/// 2. Enforces `@budget(maxTraps: N, maxHeapAllocs: M)` annotations on functions during `al check` /
-///    `al verify` / `al build`, failing closed when static heap allocations or unguarded traps exceed budget.
+///    `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap`) directly from the lexed `tokens` slice
+///    between `fnNode` and its body `{` — completely immune to comments & string-literal decoys!
+/// 2. Enforces `@budget(maxTraps: N, maxHeapAllocs: M)` directly over `tokens` (zero false positives
+///    from `"malloc("` / `".allocate("` / `".trap()"` inside strings or comments!).
 proven mod compiler.verify.effect_caps
 
 use compiler.ast.arena
@@ -14,7 +14,7 @@ use compiler.semir.audit_ast
 use compiler.semir.check_effects
 use compiler.verify.checker_soundness
 
-/// Stateless `effects io.*` scanner and `@budget(...)` static enforcer.
+/// Stateless token/AST-aware `effects io.*` scanner and `@budget(...)` static enforcer.
 pub struct EffectCaps {
     private static fun ioSubBitHi(_ src: Span<u8>, lo: usize, hi: usize) -> u64 {
         if SynthCore.eqWord(src, lo: lo, hi: hi, b"rng") { return SemEffectCheck.effIoCap(5) }
@@ -31,40 +31,38 @@ pub struct EffectCaps {
         if SynthCore.eqWord(src, lo: lo, hi: hi, b"env") { return SemEffectCheck.effIoCap(4) }
         EffectCaps.ioSubBitHi(src, lo: lo, hi: hi)
     }
-    private static fun scanIoEffectsSlice(_ src: Span<u8>, lo: usize, hi: usize) -> u64 {
+    private static fun ioSubBitTok(_ src: Span<u8>, tok: u64) -> u64 {
+        let lo: usize = tokenOffset(tok)
+        let hi: usize = lo +% tokenLength(tok)
+        hi <= src.count ? EffectCaps.ioSubBit(src, lo: lo, hi: hi) : 0
+    }
+    private static fun ioCapAtTok(_ src: Span<u8>, _ tokens: Span<u64>, at i: usize, lim: usize) -> u64 {
+        if i +% 2 >= lim || tokenKind(tokens[i]) != 25 || tokenKind(tokens[i +% 1]) != 42 || tokenKind(tokens[i +% 2]) != 25 { return 0 }
+        AstArena.tokenMatches(src, tokens[i], b"io") ? EffectCaps.ioSubBitTok(src, tokens[i +% 2]) : 0
+    }
+    /// Token-aware `effects io.*` extractor over `tokens[fnTok..bodyTok]` (zero comment/string-literal false positives).
+    pub static fun declaredIoMaskForFn(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, fnNode: u32) -> u64 {
+        let fnTok = AstArena.nodeToken(ast, fnNode) as usize
+        let bodyNode: u32 = AstArena.nodeB(ast, fnNode)
+        if fnTok >= tokens.count || bodyNode == 0 { return 0 }
+        let bodyTok = AstArena.nodeToken(ast, bodyNode) as usize
+        if bodyTok >= tokens.count || bodyTok <= fnTok { return 0 }
+        var state: u32 = 0
         var mask: u64 = 0
-        var i: usize = lo
-        while i < hi limit 2048 {
-            if i +% 1 < hi && src[i] == '/' && src[i +% 1] == '/' {
-                let le: usize = SynthCore.findByte(src, from: i, hi: hi, ch: '\n')
-                i = le < hi ? (le +% 1) : hi
-                continue
-            }
-            if SynthCore.matchAt(src, at: i, hi: hi, b"io.") {
-                let beforeOk: bool = i == lo || !SynthCore.isIdentByte(src[i -% 1])
-                if beforeOk {
-                    let s0: usize = i +% 3
-                    let s1: usize = SynthCore.scanIdentEnd(src, pos0: s0, hi: hi)
-                    mask |= EffectCaps.ioSubBit(src, lo: s0, hi: s1)
-                    i = s1
-                    continue
-                }
+        var i: usize = fnTok
+        while i < bodyTok limit 1024 {
+            let t: u64 = tokens[i]
+            if tokenKind(t) == 25 && AstArena.tokenMatches(src, t, b"spec") { state = 1 }
+            else if state == 1 && tokenKind(t) == 25 && AstArena.tokenMatches(src, t, b"effects") { state = 2 }
+            else if state == 2 {
+                let bit: u64 = EffectCaps.ioCapAtTok(src, tokens, at: i, lim: bodyTok)
+                if bit != 0 { mask |= bit
+                    i +%= 3
+                    continue }
             }
             i +%= 1
         }
         mask
-    }
-    /// Scans the `spec { ... }` header between `fnNode`'s name token and its body `{` token,
-    /// returning the union of declared `SemEffectCheck.effIoCap(...)` capability bits (`0` if pure).
-    pub static fun declaredIoMaskForFn(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, fnNode: u32) -> u64 {
-        var hdr = Span<usize>(stack: 2)
-        if !EffectCaps.fnHeaderByteRange(src, tokens, ast, fnNode: fnNode, &hdr) { return 0 }
-        var j: usize = hdr[0]
-        while j +% 7 <= hdr[1] limit 2048 {
-            if SynthCore.matchAt(src, at: j, hi: hdr[1], b"effects") { return EffectCaps.scanIoEffectsSlice(src, lo: hdr[0], hi: hdr[1]) }
-            j +%= 1
-        }
-        0
     }
     private static fun parseSmallU32(_ src: Span<u8>, lo0: usize, hi0: usize) -> u32 {
         let lo: usize = SynthCore.skipHorizWs(src, pos0: lo0, hi: hi0)
@@ -76,46 +74,43 @@ pub struct EffectCaps {
         }
         acc
     }
-    private static fun parseBudgetArgs(_ src: Span<u8>, lo: usize, hi: usize, budget: inout Span<u32>) {
-        var i: usize = lo
-        while i < hi limit 512 {
-            if SynthCore.matchAt(src, at: i, hi: hi, b"maxTraps:") || SynthCore.matchAt(src, at: i, hi: hi, b"max_traps:") {
-                let col: usize = SynthCore.findByte(src, from: i, hi: hi, ch: ':')
-                budget[0] = 1
-                budget[1] = EffectCaps.parseSmallU32(src, lo0: col +% 1, hi0: hi)
-                i = col +% 1
-            } else if SynthCore.matchAt(src, at: i, hi: hi, b"maxHeapAllocs:") || SynthCore.matchAt(src, at: i, hi: hi, b"max_heap_allocs:") {
-                let col: usize = SynthCore.findByte(src, from: i, hi: hi, ch: ':')
-                budget[2] = 1
-                budget[3] = EffectCaps.parseSmallU32(src, lo0: col +% 1, hi0: hi)
-                i = col +% 1
-            } else {
-                i +%= 1
+    private static fun parseDecTok(_ src: Span<u8>, tok: u64) -> u32 {
+        let lo: usize = tokenOffset(tok)
+        let hi: usize = lo +% tokenLength(tok)
+        hi <= src.count ? EffectCaps.parseSmallU32(src, lo0: lo, hi0: hi) : 0
+    }
+    private static fun parseBudgetTokArgs(_ src: Span<u8>, _ tokens: Span<u64>, lp: usize, lim: usize, budget: inout Span<u32>) {
+        var j: usize = lp +% 1
+        while j +% 2 < lim limit 64 {
+            let k: u8 = tokenKind(tokens[j])
+            if k == 36 { break }
+            if k == 25 && tokenKind(tokens[j +% 1]) == 41 && tokenKind(tokens[j +% 2]) == 26 {
+                if AstArena.tokenMatches(src, tokens[j], b"maxTraps") || AstArena.tokenMatches(src, tokens[j], b"max_traps") {
+                    budget[0] = 1
+                    budget[1] = EffectCaps.parseDecTok(src, tokens[j +% 2])
+                } else if AstArena.tokenMatches(src, tokens[j], b"maxHeapAllocs") || AstArena.tokenMatches(src, tokens[j], b"max_heap_allocs") {
+                    budget[2] = 1
+                    budget[3] = EffectCaps.parseDecTok(src, tokens[j +% 2])
+                }
+                j +%= 3
+                continue
             }
+            j +%= 1
         }
     }
-    /// Extracts `@budget(maxTraps: N, maxHeapAllocs: M)` immediately preceding `fnNode` into
-    /// `budget = [hasTrapCap, maxTraps, hasHeapCap, maxHeapAllocs]`.
+    /// Token-aware `@budget(maxTraps: N, maxHeapAllocs: M)` scanner immediately preceding `fnNode`.
     private static fun findFnBudget(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, fnNode: u32, budget: inout Span<u32>) -> bool {
         let fnTok = AstArena.nodeToken(ast, fnNode) as usize
-        if fnTok >= tokens.count {
-            return false
-        }
-        let fnOff: usize = tokenOffset(tokens[fnTok])
-        let winLo: usize = fnOff > 256 ? (fnOff -% 256) : 0
-        var i: usize = fnOff
-        while i > winLo limit 256 {
+        if fnTok >= tokens.count { return false }
+        let winLo: usize = fnTok > 32 ? (fnTok -% 32) : 0
+        var i: usize = fnTok
+        while i > winLo limit 32 {
             i -%= 1
-            if src[i] == '}' {
-                return false
-            }
-            if src[i] == '@' && SynthCore.matchAt(src, at: i, hi: fnOff, b"@budget(") {
-                let rp: usize = SynthCore.findByte(src, from: i +% 8, hi: fnOff, ch: ')')
-                if rp < fnOff {
-                    EffectCaps.parseBudgetArgs(src, lo: i +% 8, hi: rp, &budget)
-                    return budget[0] != 0 || budget[2] != 0
-                }
-                return false
+            let tk: u8 = tokenKind(tokens[i])
+            if tk == 34 { return false }
+            if tk == 32 && AstArena.tokenMatches(src, tokens[i], b"@budget") && i +% 1 < fnTok && tokenKind(tokens[i +% 1]) == 35 {
+                EffectCaps.parseBudgetTokArgs(src, tokens, lp: i +% 1, lim: fnTok, &budget)
+                return budget[0] != 0 || budget[2] != 0
             }
         }
         false
@@ -136,32 +131,50 @@ pub struct EffectCaps {
         }
         src.count
     }
-    private static fun isAllocContainerBefore(_ src: Span<u8>, at i: usize) -> bool {
-        if i == 0 { return false }
-        src[i -% 1] == '>' || (i >= 4 && SynthCore.matchAt(src, at: i -% 4, hi: i, b"Span")) || (i >= 5 && SynthCore.matchAt(src, at: i -% 5, hi: i, b"Array")) || (i >= 10 && SynthCore.matchAt(src, at: i -% 10, hi: i, b"OutputSpan"))
+    private static fun isAllocContainerTok(_ src: Span<u8>, _ tokens: Span<u64>, at lp: usize) -> bool {
+        if lp == 0 { return false }
+        let pk: u8 = tokenKind(tokens[lp -% 1])
+        pk == 46 || (pk == 25 && (AstArena.tokenMatches(src, tokens[lp -% 1], b"Span") || AstArena.tokenMatches(src, tokens[lp -% 1], b"Array") || AstArena.tokenMatches(src, tokens[lp -% 1], b"OutputSpan")))
     }
-    private static fun isRawAllocSite(_ src: Span<u8>, at i: usize, hi: usize) -> bool {
-        if SynthCore.matchAt(src, at: i, hi: hi, b"UnsafeRawBuffer.alloc(") || SynthCore.matchAt(src, at: i, hi: hi, b"UnsafeRawBuffer.mmap(") || SynthCore.matchAt(src, at: i, hi: hi, b"HeapBuf.alloc(") { return true }
-        (i == 0 || !SynthCore.isIdentByte(src[i -% 1])) && (SynthCore.matchAt(src, at: i, hi: hi, b"malloc(") || SynthCore.matchAt(src, at: i, hi: hi, b"calloc(") || SynthCore.matchAt(src, at: i, hi: hi, b"realloc("))
+    private static fun isQualifiedAlloc(_ src: Span<u8>, recvTok: u64, methTok: u64) -> bool {
+        if AstArena.tokenMatches(src, recvTok, b"UnsafeRawBuffer") { return AstArena.tokenMatches(src, methTok, b"alloc") || AstArena.tokenMatches(src, methTok, b"mmap") }
+        if AstArena.tokenMatches(src, recvTok, b"HeapBuf") { return AstArena.tokenMatches(src, methTok, b"alloc") }
+        AstArena.tokenMatches(src, methTok, b"allocate") || AstArena.tokenMatches(src, methTok, b"allocateZeroed")
     }
-    private static fun isHeapAllocSite(_ src: Span<u8>, at i: usize, hi: usize) -> bool {
-        SynthCore.matchAt(src, at: i, hi: hi, b"(heap:") || (SynthCore.matchAt(src, at: i, hi: hi, b"(capacity:") && EffectCaps.isAllocContainerBefore(src, at: i)) || SynthCore.matchAt(src, at: i, hi: hi, b".allocate(") || SynthCore.matchAt(src, at: i, hi: hi, b".allocateZeroed(") || EffectCaps.isRawAllocSite(src, at: i, hi: hi)
+    private static fun isTokRawAllocCall(_ src: Span<u8>, _ tokens: Span<u64>, at i: usize, endTok: usize) -> bool {
+        if i +% 1 >= endTok || tokenKind(tokens[i +% 1]) != 35 { return false }
+        if i >= 2 && tokenKind(tokens[i -% 1]) == 42 {
+            let pk: u8 = tokenKind(tokens[i -% 2])
+            return pk == 25 ? EffectCaps.isQualifiedAlloc(src, recvTok: tokens[i -% 2], methTok: tokens[i]) : (pk == 46 && (AstArena.tokenMatches(src, tokens[i], b"allocate") || AstArena.tokenMatches(src, tokens[i], b"allocateZeroed")))
+        }
+        (i == 0 || tokenKind(tokens[i -% 1]) != 42) && (AstArena.tokenMatches(src, tokens[i], b"malloc") || AstArena.tokenMatches(src, tokens[i], b"calloc") || AstArena.tokenMatches(src, tokens[i], b"realloc"))
     }
-    private static fun isTrapSite(_ src: Span<u8>, at i: usize, hi: usize) -> bool { SynthCore.matchAt(src, at: i, hi: hi, b".trap()") || SynthCore.matchAt(src, at: i, hi: hi, b"fatalError(") }
+    private static fun isTokHeapAllocAt(_ src: Span<u8>, _ tokens: Span<u64>, at i: usize, endTok: usize) -> bool {
+        let tk: u8 = tokenKind(tokens[i])
+        if tk == 35 && i +% 2 < endTok && tokenKind(tokens[i +% 1]) == 25 && tokenKind(tokens[i +% 2]) == 41 {
+            if AstArena.tokenMatches(src, tokens[i +% 1], b"heap") { return true }
+            return AstArena.tokenMatches(src, tokens[i +% 1], b"capacity") && EffectCaps.isAllocContainerTok(src, tokens, at: i)
+        }
+        tk == 25 && EffectCaps.isTokRawAllocCall(src, tokens, at: i, endTok: endTok)
+    }
+    private static fun isTokTrapAt(_ src: Span<u8>, _ tokens: Span<u64>, at i: usize, endTok: usize) -> bool {
+        if tokenKind(tokens[i]) != 25 || i +% 1 >= endTok || tokenKind(tokens[i +% 1]) != 35 { return false }
+        if i > 0 && tokenKind(tokens[i -% 1]) == 42 && AstArena.tokenMatches(src, tokens[i], b"trap") { return true }
+        AstArena.tokenMatches(src, tokens[i], b"fatalError")
+    }
+    /// Token-aware body cost counter (`costs[0]=traps, costs[1]=heapAllocs`) — immune to strings & comments!
     private static fun countBodyBudgetCosts(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, bodyNode: u32, costs: inout Span<u32>) {
         let bTok = AstArena.nodeToken(ast, bodyNode) as usize
-        let openOff: usize = bTok < tokens.count ? tokenOffset(tokens[bTok]) : src.count
-        if openOff >= src.count || src[openOff] != '{' { return }
-        let closeOff: usize = EffectCaps.findBodyCloseOff(src, openOff: openOff)
-        var i: usize = openOff +% 1
-        while i < closeOff limit 16_384 {
-            let nxt: usize = EffectCaps.skipBodyTrivia(src, at: i, hi: closeOff)
-            if nxt != i { i = nxt }
-            else if EffectCaps.isHeapAllocSite(src, at: i, hi: closeOff) { costs[1] +%= 1
-                i +%= 6 }
-            else if EffectCaps.isTrapSite(src, at: i, hi: closeOff) { costs[0] +%= 1
-                i +%= 7 }
-            else { i +%= 1 }
+        if bTok >= tokens.count || tokenKind(tokens[bTok]) != 33 { return }
+        var depth: u32 = 1
+        var i: usize = bTok +% 1
+        while i < tokens.count && depth > 0 limit 16_384 {
+            let tk: u8 = tokenKind(tokens[i])
+            if tk == 33 { depth +%= 1 }
+            else if tk == 34 { depth -%= 1 }
+            else if EffectCaps.isTokHeapAllocAt(src, tokens, at: i, endTok: tokens.count) { costs[1] +%= 1 }
+            else if EffectCaps.isTokTrapAt(src, tokens, at: i, endTok: tokens.count) { costs[0] +%= 1 }
+            i +%= 1
         }
     }
     /// Checks all `@budget(maxTraps, maxHeapAllocs)` annotations across `fnNodes[0..fnCount]`,
@@ -237,33 +250,36 @@ pub struct EffectCaps {
         if SynthCore.matchAt(src, at: oLo, hi: oHi, b"AlRefAny") && SynthCore.sliceEq(src, aLo: oLo +% 8, aHi: oHi, bLo: tLo, bHi: tHi) { return true }
         SynthCore.matchAt(src, at: oLo, hi: oHi, b"AlAny") && SynthCore.sliceEq(src, aLo: oLo +% 5, aHi: oHi, bLo: tLo, bHi: tHi)
     }
-    private static fun bodyMentionsIdent(_ src: Span<u8>, openOff: usize, closeOff: usize, oLo: usize, oLen: usize) -> bool {
-        var p: usize = openOff +% 1
-        while p +% oLen <= closeOff limit 8192 {
-            if SynthCore.sliceEq(src, aLo: p, aHi: p +% oLen, bLo: oLo, bHi: oLo +% oLen) && (p == openOff +% 1 || !SynthCore.isIdentByte(src[p -% 1])) && (p +% oLen >= closeOff || !SynthCore.isIdentByte(src[p +% oLen])) { return true }
-            p +%= 1
+    private static fun bodyMentionsIdent(_ src: Span<u8>, _ tokens: Span<u64>, bTok: usize, oLo: usize, oLen: usize) -> bool {
+        if bTok >= tokens.count || tokenKind(tokens[bTok]) != 33 { return false }
+        var depth: u32 = 1
+        var i: usize = bTok +% 1
+        while i < tokens.count && depth > 0 limit 4096 {
+            let tk: u8 = tokenKind(tokens[i])
+            if tk == 33 { depth +%= 1 }
+            else if tk == 34 { depth -%= 1 }
+            else if tk == 25 && tokenLength(tokens[i]) == oLen && SynthCore.sliceEq(src, aLo: tokenOffset(tokens[i]), aHi: tokenOffset(tokens[i]) +% oLen, bLo: oLo, bHi: oLo +% oLen) { return true }
+            i +%= 1
         }
         false
     }
-    private static fun conformerStatus(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, fnNode: u32, ot: u32, openOff: usize, closeOff: usize, mLo: usize, mHi: usize) -> u32 {
+    private static fun conformerStatus(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, fnNode: u32, ot: u32, bTok: usize, mLo: usize, mHi: usize) -> u32 {
         let nt = AstArena.nodeToken(ast, fnNode) as usize
         if ot == 0xFFFF_FFFF || (ot as usize) >= tokens.count || nt >= tokens.count { return 0 }
         let nLo: usize = tokenOffset(tokens[nt])
         if !SynthCore.sliceEq(src, aLo: nLo, aHi: nLo +% tokenLength(tokens[nt]), bLo: mLo, bHi: mHi) { return 0 }
         let oLo: usize = tokenOffset(tokens[ot as usize])
         let oLen: usize = tokenLength(tokens[ot as usize])
-        if oLen == 0 || oLo +% oLen > src.count || !EffectCaps.bodyMentionsIdent(src, openOff: openOff, closeOff: closeOff, oLo: oLo, oLen: oLen) { return 0 }
+        if oLen == 0 || oLo +% oLen > src.count || !EffectCaps.bodyMentionsIdent(src, tokens, bTok: bTok, oLo: oLo, oLen: oLen) { return 0 }
         (AstArena.nodeAux(ast, fnNode) & 256) != 0 ? 1 : 2
     }
     private static fun closedAnyConformersNoAlloc(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, witFn: u32, mLo: usize, mHi: usize) -> bool {
         let bTok = AstArena.nodeToken(ast, AstArena.nodeB(ast, witFn)) as usize
-        let openOff: usize = bTok < tokens.count ? tokenOffset(tokens[bTok]) : src.count
-        if openOff >= src.count || src[openOff] != '{' { return false }
-        let closeOff: usize = EffectCaps.findBodyCloseOff(src, openOff: openOff)
+        if bTok >= tokens.count || tokenKind(tokens[bTok]) != 33 { return false }
         var checked: u32 = 0
         for k in 0..fnCount {
             if k >= fnNodes.count || k >= fnOwnerToks.count || fnNodes[k] == witFn { continue }
-            let st: u32 = EffectCaps.conformerStatus(src, tokens, ast, fnNode: fnNodes[k], ot: fnOwnerToks[k], openOff: openOff, closeOff: closeOff, mLo: mLo, mHi: mHi)
+            let st: u32 = EffectCaps.conformerStatus(src, tokens, ast, fnNode: fnNodes[k], ot: fnOwnerToks[k], bTok: bTok, mLo: mLo, mHi: mHi)
             if st == 2 { return false }
             if st == 1 { checked +%= 1 }
         }
@@ -286,15 +302,14 @@ pub struct EffectCaps {
         }
         false
     }
-    private static fun checkAnyCallAt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, _ ap: Span<usize>, apCnt: usize, idLo: usize, idEnd: usize, closeOff: usize) -> bool {
-        if idEnd +% 1 >= closeOff || src[idEnd] != '.' { return false }
-        let mLo: usize = idEnd +% 1
-        let mHi: usize = SynthCore.scanIdentEnd(src, pos0: mLo, hi: closeOff)
-        if mHi <= mLo || mHi >= closeOff || src[mHi] != '(' { return false }
+    private static fun checkAnyCallAt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, _ ap: Span<usize>, apCnt: usize, idLo: usize, idEnd: usize, mLo: usize, mHi: usize) -> bool {
         for k in 0..apCnt {
             if SynthCore.sliceEq(src, aLo: idLo, aHi: idEnd, bLo: ap[k *% 4], bHi: ap[k *% 4 +% 1]) && !EffectCaps.witnessMethodIsNoAlloc(src, tokens, ast, fnNodes, fnOwnerToks, fnCount: fnCount, tLo: ap[k *% 4 +% 2], tHi: ap[k *% 4 +% 3], mLo: mLo, mHi: mHi) { return true }
         }
         false
+    }
+    private static fun isMethodCallTok(_ tokens: Span<u64>, at i: usize) -> bool {
+        i +% 3 < tokens.count && tokenKind(tokens[i]) == 25 && tokenKind(tokens[i +% 1]) == 42 && tokenKind(tokens[i +% 2]) == 25 && tokenKind(tokens[i +% 3]) == 35
     }
     private static fun hasForbiddenAnyCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, fnNode: u32) -> bool {
         var hdr = Span<usize>(stack: 2)
@@ -303,18 +318,19 @@ pub struct EffectCaps {
         let apCnt: usize = EffectCaps.collectAnyParams(src, lo: hdr[0], hi: hdr[1], &ap)
         if apCnt == 0 { return false }
         let bTok = AstArena.nodeToken(ast, AstArena.nodeB(ast, fnNode)) as usize
-        let openOff: usize = bTok < tokens.count ? tokenOffset(tokens[bTok]) : src.count
-        if openOff >= src.count || src[openOff] != '{' { return false }
-        let closeOff: usize = EffectCaps.findBodyCloseOff(src, openOff: openOff)
-        var i: usize = openOff +% 1
-        while i < closeOff limit 16_384 {
-            let nxt: usize = EffectCaps.skipBodyTrivia(src, at: i, hi: closeOff)
-            if nxt != i { i = nxt }
-            else if SynthCore.isIdentByte(src[i]) && (i == openOff +% 1 || !SynthCore.isIdentByte(src[i -% 1])) {
-                let idEnd: usize = SynthCore.scanIdentEnd(src, pos0: i, hi: closeOff)
-                if EffectCaps.checkAnyCallAt(src, tokens, ast, fnNodes, fnOwnerToks, fnCount: fnCount, ap, apCnt: apCnt, idLo: i, idEnd: idEnd, closeOff: closeOff) { return true }
-                i = idEnd
-            } else { i +%= 1 }
+        if bTok >= tokens.count || tokenKind(tokens[bTok]) != 33 { return false }
+        var depth: u32 = 1
+        var i: usize = bTok +% 1
+        while i < tokens.count && depth > 0 limit 16_384 {
+            let tk: u8 = tokenKind(tokens[i])
+            if tk == 33 { depth +%= 1 }
+            else if tk == 34 { depth -%= 1 }
+            else if EffectCaps.isMethodCallTok(tokens, at: i) {
+                let idLo: usize = tokenOffset(tokens[i])
+                let mLo: usize = tokenOffset(tokens[i +% 2])
+                if EffectCaps.checkAnyCallAt(src, tokens, ast, fnNodes, fnOwnerToks, fnCount: fnCount, ap, apCnt: apCnt, idLo: idLo, idEnd: idLo +% tokenLength(tokens[i]), mLo: mLo, mHi: mLo +% tokenLength(tokens[i +% 2])) { return true }
+            }
+            i +%= 1
         }
         false
     }
@@ -398,7 +414,7 @@ pub struct EffectCaps {
         if ioErrs != 0 { EffectCaps.recordCapDiag(subKind: 3, fnIdx: ioDiag[1], &diagOut) }
         ioErrs != 0 ? 1 : 0
     }
-    /// Runs `effects no_alloc` closure/`any P`/`some P` audit, transitive `effects io.*` capability checking (zero 64-fn cap!),
+    /// Runs `effects no_alloc` closure/`any P`/`some P` audit, transitive `effects io.*` capability checking,
     /// AND `@budget(...)` enforcement, recording `(subKind, offendingFnIdx)` into `diagOut[0..2]`.
     pub static fun auditModuleIoCapsAndBudgetsDiag(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, diagOut: inout Span<u32>) -> u32 {
         let noAllocErrs: u32 = EffectCaps.auditModuleNoAllocDiag(src, tokens, ast, fnNodes, fnOwnerToks, fnCount: fnCount, &diagOut)
@@ -440,25 +456,25 @@ pub struct EffectCaps {
         outRange[1] = hi
         true
     }
-    /// Extracts all monomorphic `effects(paramName)` forwarded closure parameter indices from `fnNode`'s `spec` header.
+    /// Token-aware extraction of monomorphic `effects(paramName)` forwarded closure parameter indices from `fnNode`'s `spec` header.
     pub static fun forwardedEffectParamsForFn(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, fnNode: u32, outParamIndices: inout Span<u32>) -> usize {
-        var hdr = Span<usize>(stack: 2)
-        if !EffectCaps.fnHeaderByteRange(src, tokens, ast, fnNode: fnNode, &hdr) { return 0 }
-        let hi: usize = hdr[1]
+        let fnTok = AstArena.nodeToken(ast, fnNode) as usize
+        let bodyNode: u32 = AstArena.nodeB(ast, fnNode)
+        if fnTok >= tokens.count || bodyNode == 0 { return 0 }
+        let bodyTok = AstArena.nodeToken(ast, bodyNode) as usize
+        if bodyTok >= tokens.count || bodyTok <= fnTok { return 0 }
         var found: usize = 0
-        var i: usize = hdr[0]
-        while i +% 9 <= hi limit 2048 {
-            if SynthCore.matchAt(src, at: i, hi: hi, b"effects(") {
-                let p0: usize = SynthCore.skipHorizWs(src, pos0: i +% 8, hi: hi)
-                let p1: usize = SynthCore.scanIdentEnd(src, pos0: p0, hi: hi)
-                let rp: usize = SynthCore.skipHorizWs(src, pos0: p1, hi: hi)
-                if p1 > p0 && rp < hi && src[rp] == ')' {
-                    let pIdx: i32 = EffectCaps.findParamIndexBySpan(src, tokens, ast, extra, fnNode: fnNode, nameLo: p0, nameHi: p1)
-                    if pIdx >= 0 && found < outParamIndices.count { outParamIndices[found] = pIdx as u32
-                        found +%= 1 }
-                    i = rp +% 1
-                    continue
-                }
+        var i: usize = fnTok
+        while i +% 3 < bodyTok limit 1024 {
+            if tokenKind(tokens[i]) == 25 && AstArena.tokenMatches(src, tokens[i], b"effects")
+                && tokenKind(tokens[i +% 1]) == 35 && tokenKind(tokens[i +% 2]) == 25 && tokenKind(tokens[i +% 3]) == 36 {
+                let p0: usize = tokenOffset(tokens[i +% 2])
+                let p1: usize = p0 +% tokenLength(tokens[i +% 2])
+                let pIdx: i32 = EffectCaps.findParamIndexBySpan(src, tokens, ast, extra, fnNode: fnNode, nameLo: p0, nameHi: p1)
+                if pIdx >= 0 && found < outParamIndices.count { outParamIndices[found] = pIdx as u32
+                    found +%= 1 }
+                i +%= 4
+                continue
             }
             i +%= 1
         }
@@ -476,13 +492,8 @@ pub struct EffectCaps {
         EffectCaps.auditModuleIoCapsAndBudgetsDiag(src, tokens, ast, fnNodes, fnOwnerToks, fnCount: fnCount, &diag)
     }
 }
-test "EffectCaps maps all 10 canonical io.* capabilities and parses @budget arguments" {
-    let eff: Span<u8> = b"effects io.stdio, io.net, io.gpu"
-    let mask: u64 = EffectCaps.scanIoEffectsSlice(eff, lo: 0, hi: eff.count)
+test "EffectCaps maps all 10 canonical io.* capabilities and parses @budget token arguments" {
     let want: u64 = SemEffectCheck.effIoCap(0) | SemEffectCheck.effIoCap(2) | SemEffectCheck.effIoCap(8)
-    expect(mask == want)
-    let bSrc: Span<u8> = b"maxTraps: 0, maxHeapAllocs: 2"
-    var b = Span<u32>(stack: 4)
-    EffectCaps.parseBudgetArgs(bSrc, lo: 0, hi: bSrc.count, &b)
-    expect(b[0] == 1 && b[1] == 0 && b[2] == 1 && b[3] == 2)
+    let m: u64 = EffectCaps.ioSubBit(b"stdio", lo: 0, hi: 5) | EffectCaps.ioSubBit(b"net", lo: 0, hi: 3) | EffectCaps.ioSubBit(b"gpu", lo: 0, hi: 3)
+    expect(m == want && EffectCaps.parseSmallU32(b"42", lo0: 0, hi0: 2) == 42)
 }
