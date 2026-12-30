@@ -42,11 +42,33 @@ pub struct LlvmBuilder {
     }
 
     private static fun pow2Shift(_ k: u32) -> u32 {
-        switch k { case 2 { 1 } case 4 { 2 } case 8 { 3 } default { 0 } }
+        if k < 2 || (k & (k -% 1)) != 0 { return 0 }
+        var x: u32 = k
+        var s: u32 = 0
+        for _ in 0..14 {
+            if x <= 1 { break }
+            x >>= 1
+            s +%= 1
+        }
+        s
     }
 
     private static fun isZeroIdentifierOpcode(_ c: u32) -> bool {
         c == 5 || c == 6 || (c >= 11 && c <= 14)
+    }
+
+    private static fun isCommZeroOpcode(_ c: u32) -> bool {
+        c == 5 || c == 11 || c == 12
+    }
+
+    private static fun tryFoldMulImm(ir: inout Span<u64>, bst: inout Span<u32>, _ common: LlvmTy, _ val: LlvmVal, immReg: u32) -> LlvmVal {
+        let k: u32 = immReg & 0x3FFF
+        if k == 1 { return val }
+        let sh: u32 = LlvmBuilder.pow2Shift(k)
+        if sh == 0 { return LlvmVal(reg: 0xFFFF_FFFF, ty: common) }
+        let r2: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
+        LlvmBuilderCore.push(&ir, &bst, LlvmOp.shl, common, dst: r2, lhs: val.reg, rhs: 0xC000 | sh, aux: 0)
+        LlvmVal(reg: r2, ty: common)
     }
 
     private static fun binCommonType(_ lhs: LlvmVal, _ rhs: LlvmVal) -> LlvmTy {
@@ -62,7 +84,18 @@ pub struct LlvmBuilder {
         LlvmTy.wider(lhs.ty, rhs.ty)
     }
 
-    /// Emits a type-checked binary op with signed/FP dispatch, algebraic folding, and pow2 `mul -> shl`.
+    private static fun tryFoldIntBinop(ir: inout Span<u64>, bst: inout Span<u32>, _ effOp: LlvmOp, _ common: LlvmTy, _ a: LlvmVal, _ b: LlvmVal) -> LlvmVal {
+        if b.reg == 0xC000 && (LlvmBuilder.isZeroIdentifierOpcode(effOp.code) || effOp.code == 49) { return a }
+        if a.reg == 0xC000 && LlvmBuilder.isCommZeroOpcode(effOp.code) { return b }
+        if effOp.code == 7 && (b.reg >= 0xC000 || a.reg >= 0xC000) {
+            return b.reg >= 0xC000
+                ? LlvmBuilder.tryFoldMulImm(&ir, &bst, common, a, immReg: b.reg)
+                : LlvmBuilder.tryFoldMulImm(&ir, &bst, common, b, immReg: a.reg)
+        }
+        LlvmVal(reg: 0xFFFF_FFFF, ty: common)
+    }
+
+    /// Emits a type-checked binary op with signed/FP dispatch, algebraic folding, and full 1..13 pow2 `mul -> shl`.
     pub static fun binop(ir: inout Span<u64>, bst: inout Span<u32>, _ op: LlvmOp, _ lhs: LlvmVal, _ rhs: LlvmVal) -> LlvmVal {
         let common: LlvmTy = LlvmBuilder.binCommonType(lhs, rhs)
         if LlvmTy.isFloat(common) {
@@ -75,21 +108,8 @@ pub struct LlvmBuilder {
         let effOp: LlvmOp = LlvmTy.isSigned(common) ? LlvmOp.signedVariant(op) : op
         let a: LlvmVal = LlvmBuilderCore.coerce(&ir, &bst, lhs, to: common)
         let b: LlvmVal = LlvmBuilderCore.coerce(&ir, &bst, rhs, to: common)
-        if b.reg == 0xC000 && (LlvmBuilder.isZeroIdentifierOpcode(effOp.code) || effOp.code == 49) {
-            return a
-        }
-        if effOp.code == 7 && b.reg >= 0xC000 {
-            let k: u32 = b.reg & 0x3FFF
-            if k == 1 {
-                return a
-            }
-            let sh: u32 = LlvmBuilder.pow2Shift(k)
-            if sh != 0 {
-                let r2: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
-                LlvmBuilderCore.push(&ir, &bst, LlvmOp.shl, common, dst: r2, lhs: a.reg, rhs: 0xC000 | sh, aux: 0)
-                return LlvmVal(reg: r2, ty: common)
-            }
-        }
+        let folded: LlvmVal = LlvmBuilder.tryFoldIntBinop(&ir, &bst, effOp, common, a, b)
+        if folded.reg != 0xFFFF_FFFF { return folded }
         let r: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
         LlvmBuilderCore.push(&ir, &bst, effOp, common, dst: r, lhs: a.reg, rhs: b.reg, aux: 0)
         LlvmVal(reg: r, ty: common)

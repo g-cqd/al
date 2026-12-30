@@ -16,9 +16,12 @@
 proven mod al.std.core.byte_writer
 
 use al.std.core.ops
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Poison-latched cursor for writing bytes, slices, decimal/hex integers, and JSON-escaped text into `Span<u8>`.
-pub struct CheckedByteWriter: Equatable, Hashable, Sendable {
+pub struct CheckedByteWriter: Equatable, Hashable, TextOutputStreamable, Sendable {
     /// Number of valid bytes written so far (`0 <= len <= out.count`).
     pub var len: usize
     /// Sticky overflow latch: once `true`, the buffer is truncated and callers MUST reject or grow the buffer.
@@ -43,6 +46,34 @@ pub struct CheckedByteWriter: Equatable, Hashable, Sendable {
 
     /// `true` iff no write has overflowed.
     pub var isHealthy: bool { !self.poisoned }
+
+    /// Remaining writable byte capacity inside `out` (`0` if poisoned or full).
+    pub fun remaining(_ out: Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        (!self.poisoned && self.len <= out.count) ? (out.count -% self.len) : 0
+    }
+
+    /// Resets cursor to `0` and clears the sticky poison latch in `O(1)`.
+    pub mutating fun reset()
+    spec { effects no_alloc, no_recursion } {
+        self.len = 0
+        self.poisoned = false
+    }
+
+    /// `TextOutputStreamable`: streams `"CheckedByteWriter(len=<n>, healthy=<true|false>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &out, b"CheckedByteWriter(len=")
+            && TextStreamFmt.writeU64(to: &out, self.len as u64)
+            && TextStreamFmt.writeText(to: &out, self.poisoned ? b", healthy=false)" : b", healthy=true)")
+    }
+
+    /// Formats this writer's cursor/health state into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s
+    }
 
     /// Appends one byte `b`; latches `poisoned = true` and returns `false` if full.
     @budget(maxTraps: 0, maxHeapAllocs: 0)

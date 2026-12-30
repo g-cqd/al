@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.108.0] — Wave 108: `4×` TPDE Native Backends (`1,024` Vregs), `4,096`-Pkg Monorepo `compiler/pkg/`, `4×–16×` Driver Pkg/Analyze/Diag, `SemVer`/`Bytes`/`ObjectPool` + Wave 107 Gate #105 (`54a3736b`)
+
+- **TPDE Native Backends `4×` Capacities (`compiler/tpde/{arm64,x86_64,riscv64,driver}.al`, `t_w108_tpde_native_high_capacity` `2/2`):**
+  - Raised ARM64, `x86_64`, and RISC-V 64 TPDE vreg ceilings (`256 -> 1,024`) with shared `buildLastUse1024`/`reclaimDead1024` GPR reclamation (preserving all RUP `ensures` contracts) and raised `DriverTpde` code/object/MAP_JIT/Wasm buffers `4×–8×` (up to `64 KiB`, `0` leaks).
+- **Monorepo-Scale `compiler/pkg/` `4×` Capacities (`compiler/pkg/`, `t_w108_pkg_monorepo_caps` `5/5`):**
+  - Raised `PkgResolver` & `HierSeal` (`1,024 -> 4,096` packages & `65,536 -> 262,144` files), `PkgLockfile` (`4,096` AL-SEC-36 grants / `4 MB` output), `AlMeta` (`16,384` symbols & `4,096` deps with CH-10 early cutoff), and `AlCertBundle` (`512 -> 2,048`-word embedded proofs, `0` leaks).
+- **Driver `PkgCli`, `Analyze` & `Diag` `4×–16×` Capacities (`compiler/driver/{al_pkg,al_analyze,al_diag}.al`, `t_w108_driver_pkg_analyze_diag_caps` `2/2`):**
+  - Raised `DriverPkgCli` `al doc --check` symbols (`1,024 -> 16,384`, `16×`), SMT/witness `16 KiB`, SBOM `4 KiB`; `DriverAnalyze` clone hash table (`4,096 -> 32,768`, `8×`) & AST/extra `256k`; `DriverDiag` `AL_SRC_POOL_MB` ceiling (`1 -> 4 GiB`), `80` diagnostics/run, `32 KiB` render buffers.
+- **Core `SemVer`, Full 64-Bit `Bytes` & `ObjectPool` + Wave 107 Gate #105 (`t_w108_core_version_option_bytes` `3/3`, `105/105`):**
+  - Conformed `SemVer` & `ObjectHandle` to `TextOutputStreamable` (+ SSO `toString()`), added `Bytes.{putSigned (i64.min/i64.max),putHex,writeHex}`, raised `ObjectPool<T>` max capacity `4×` (`4.19M`) + `writeSummary`/`summaryString` (`0` leaks), added Wave 107 Gate #105 (`10/10` W107 suites), and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.107.0] — Wave 107: `32`-Shard Bit-Exact Reproducible Parallel Codegen (`bootstrap 54s -> 18s`, `stage2.o` in `3.73s`!), `64`-Job Test Runner, `4×` LSP/DocVerify/LintDir, `Array`/`String`/`TextSpanSink` + Wave 106 Gate #104 (`adfb6487`)
 
 - **`32`-Shard Bit-Exact Reproducible Parallel LLVM Codegen (`al_par.al`, `al_llvm_link.al`, `t_w107_par_32_shards` `2/2`):**

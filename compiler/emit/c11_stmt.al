@@ -85,7 +85,7 @@ pub struct C11StmtEmit {
         for i in 0..armN {
             if armOffset +% i >= extra.count { break }
             let arm: u32 = extra[armOffset +% i]
-            let patternN = AstArena.nodeAux(ast, arm) as usize
+            let patternN = (AstArena.nodeAux(ast, arm) & 0xFF) as usize
             let patternOffset = AstArena.nodeA(ast, arm) as usize
             if patternN == 0 {
                 C11Buf.putIndent(&out, &cur)
@@ -264,7 +264,7 @@ pub struct C11StmtEmit {
     ) {
         if cur.count < 64 || to <= from { return }
         var i: usize = to
-        while i > from limit 24 {
+        while i > from && 33 +% (i -% 1) < cur.count limit 96 {
             i -%= 1
             let entry: u32 = cur[33 +% i]
             if (entry & 0x8000_0000) != 0 {

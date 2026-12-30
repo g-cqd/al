@@ -7,6 +7,48 @@
 /// ```
 proven mod al.std.core.tape
 
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Decoded zero-copy view of one 64-bit `TapeSlot` (`no_alloc`, `TextOutputStreamable`, `Sendable`).
+pub struct TapeEntry: Equatable, TextOutputStreamable, Sendable {
+    /// 4-bit value tag (`0..15`).
+    pub let tag: u64
+    /// Low 32-bit payload (byte offset for scalars, next-slot index for containers).
+    pub let low: u64
+    /// 28-bit auxiliary payload (`(length << 2) | flags` for scalars, element count for containers).
+    pub let aux: u64
+
+    /// Decodes a packed 64-bit `TapeSlot` into its structured `TapeEntry` fields.
+    pub static fun decode(_ slot: u64) -> TapeEntry
+    spec { effects no_alloc, no_recursion } {
+        TapeEntry(tag: TapeSlot.tag(slot), low: TapeSlot.low(slot), aux: TapeSlot.aux(slot))
+    }
+
+    /// `true` iff this entry represents an object (`5`) or array (`6`) container slot.
+    pub var isContainer: bool spec { effects no_alloc, no_recursion } { self.tag == 5 || self.tag == 6 }
+
+    /// `TextOutputStreamable`: streams `"TapeEntry(tag=<t>, low=<l>, aux=<a>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &out, b"TapeEntry(tag=")
+            && TextStreamFmt.writeU64(to: &out, self.tag)
+            && TextStreamFmt.writeText(to: &out, b", low=")
+            && TextStreamFmt.writeU64(to: &out, self.low)
+            && TextStreamFmt.writeText(to: &out, b", aux=")
+            && TextStreamFmt.writeU64(to: &out, self.aux)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this decoded tape entry into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
+}
+
 /// 64-bit tape slot codec — the layout of AemiJSON's `Slot` (bits 60.63 tag, 32.59 aux, 0.31 low).
 /// Scalars: `aux = (length << 2) | flags`, `low = byte offset`. Containers: `aux = element count`, `low = next index`.
 /// Each function carries the `@fc:spec` contract AemiJSON proves in Lean 4 (`Proofs/AemiJSONSpec`, `bv_decide`).

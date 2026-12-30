@@ -130,6 +130,12 @@ pub struct DriverScriptMeta {
         }
     }
 
+    /// Maximum transitive local `use` dependencies folded into a script cache key (`256`, 4× raised).
+    pub static fun maxTransitiveDeps() -> usize { 256 }
+
+    /// Maximum transitive local `use` BFS depth (`32`, 4× raised).
+    pub static fun maxTransitiveDepth() -> u32 { 32 }
+
     /// Opens local import file with `O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW` (CWE-59 symlink defense, `F-02`).
     private static fun openDepNoFollowFlags() -> i32 {
         if Target.os == .linux { return Target.arch == .arm64 ? 0x0008_8800 : 0x000A_0800 }
@@ -145,11 +151,11 @@ pub struct DriverScriptMeta {
             return Span<u8>.allocate(count: 16) }
         let sz: usize = Target.os == .linux ? (st[6] as usize) : (st[12] as usize)
         let modeWord: u64 = Target.os == .linux ? (Target.arch == .arm64 ? st[2] : st[3]) : (st[0] >> 32)
-        if ((modeWord & 0xF000) as u32) != 0x8000 || sz > 16_777_216 { let _c1: i32 = close(fd)
+        if ((modeWord & 0xF000) as u32) != 0x8000 || sz > 67_108_864 { let _c1: i32 = close(fd)
             return Span<u8>.allocate(count: 16) }
         var buf = Span<u8>.allocate(count: sz +% 16)
         var total: usize = 0
-        while total < sz +% 16 limit 4096 {
+        while total < sz +% 16 limit 65_536 {
             let n: i64 = read(fd, buf[total..(sz +% 16)].ptr, (sz +% 16) -% total)
             if n <= 0 { break }
             total +%= (n as usize)
@@ -193,7 +199,7 @@ pub struct DriverScriptMeta {
         _ rel: Span<u8>, rLen: usize, depth: u32,
         seen: inout Span<u64>, qPool: inout Span<u8>, qOffs: inout Span<u32>, qDepths: inout Span<u32>, qSt: inout Span<usize>
     ) {
-        if rLen == 0 || depth > 8 || qSt[1] >= 64 || qSt[2] +% rLen +% 1 >= qPool.count { return }
+        if rLen == 0 || depth > 32 || qSt[1] >= 256 || qSt[2] +% rLen +% 1 >= qPool.count { return }
         let h: u64 = DriverScriptMeta.hashPath64(rel, len: rLen)
         for i in 0..qSt[1] { if seen[i] == h { return } }
         let idx: usize = qSt[1]
@@ -211,13 +217,13 @@ pub struct DriverScriptMeta {
         _ src: Span<u8>, sLen: usize, nextDepth: u32,
         seen: inout Span<u64>, qPool: inout Span<u8>, qOffs: inout Span<u32>, qDepths: inout Span<u32>, qSt: inout Span<usize>
     ) {
-        var rel = Span<u8>(stack: 256)
+        var rel = Span<u8>(stack: 1024)
         var cur: usize = 0
         while cur < sLen && cur < src.count limit sLen +% 1 {
             var eol: usize = cur
             while eol < sLen && eol < src.count && src[eol] != '\n' limit sLen +% 1 { eol +%= 1 }
             var p: usize = cur
-            while p < eol && (src[p] == ' ' || src[p] == '\t') limit 64 { p +%= 1 }
+            while p < eol && (src[p] == ' ' || src[p] == '\t') limit 256 { p +%= 1 }
             if DriverScriptMeta.hasBytesAt(src, at: p, lim: eol, "use ", plen: 4) {
                 let rLen: usize = DriverScriptMeta.buildLocalModPath(src, lo: p +% 4, hi: eol, &rel)
                 if rLen > 0 { DriverScriptMeta.enqueueIfUnseen(rel, rLen: rLen, depth: nextDepth, &seen, &qPool, &qOffs, &qDepths, &qSt) }
@@ -238,29 +244,32 @@ pub struct DriverScriptMeta {
         DriverCache.sha256HexBytes(depBytes, dataLen: fLen[0], &depHex)
         for k in 0..16 { if pos[0] < hdr.count { hdr[pos[0]] = depHex[k]
             pos[0] +%= 1 } }
-        if nextDepth <= 8 {
+        if nextDepth <= 32 {
             DriverScriptMeta.scanSourceUseLines(depBytes, sLen: fLen[0], nextDepth: nextDepth, &seen, &qPool, &qOffs, &qDepths, &qSt)
         }
     }
 
-    /// Folds `AL_STD_DIR` and SHA-256 digests of all direct & transitive local `use <mod>` files (BFS `depth <= 8`, `O_NOFOLLOW`, `F-02`).
+    /// Folds `AL_STD_DIR` and SHA-256 digests of all direct & transitive local `use <mod>` files (BFS `depth <= 32`, `<= 256` deps, `O_NOFOLLOW`, `F-02`).
     pub static fun foldLocalImports(_ wrapped: Span<u8>, wLen: usize, hdr: inout Span<u8>, pos: inout Span<usize>) {
         let stdEnv: Str = getenv("AL_STD_DIR")
         if (stdEnv as u64) != 0 {
             let next: usize = DriverFS.copyStr(stdEnv, &hdr, at: pos[0])
             if next > 0 { pos[0] = next -% 1 }
         }
-        var seen = Span<u64>(stack: 64)
-        var qPool = Span<u8>(stack: 8_192)
-        var qOffs = Span<u32>(stack: 64)
-        var qDepths = Span<u32>(stack: 64)
+        var seen = Span<u64>.allocate(count: 256)
+        var qPool = Span<u8>.allocate(count: 65_536)
+        var qOffs = Span<u32>.allocate(count: 256)
+        var qDepths = Span<u32>.allocate(count: 256)
+        defer { seen.deallocate() }
+        defer { qPool.deallocate() }
+        defer { qOffs.deallocate() }
+        defer { qDepths.deallocate() }
         var qSt = Span<usize>(stack: 3)
-        // qSt[0]=head, qSt[1]=tail, qSt[2]=poolUsed
         qSt[0] = 0
         qSt[1] = 0
         qSt[2] = 0
         DriverScriptMeta.scanSourceUseLines(wrapped, sLen: wLen, nextDepth: 1, &seen, &qPool, &qOffs, &qDepths, &qSt)
-        while qSt[0] < qSt[1] && pos[0] +% 16 < hdr.count limit 64 {
+        while qSt[0] < qSt[1] && pos[0] +% 16 < hdr.count limit 256 {
             let idx: usize = qSt[0]
             qSt[0] = idx +% 1
             let depPath = ((qPool.ptr as u64) +% (qOffs[idx] as u64)) as Str

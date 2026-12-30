@@ -134,7 +134,7 @@ pub struct C11Buf {
         }
         var started = false
         var div: u32 = 1_000_000_000
-        while div > 0 limit 12 {
+        while div > 0 limit 24 {
             let d: u32 = (v / div) % 10
             if d > 0 || started {
                 if p < out.count {
@@ -144,6 +144,28 @@ pub struct C11Buf {
                 started = true
             }
             div = div / 10
+        }
+        cur[0] = p as u32
+    }
+
+    /// Emits a full 64-bit unsigned decimal integer (`0..18446744073709551615`) without `u32` truncation.
+    pub static fun putU64(out: inout Span<u8>, cur: inout Span<u32>, _ v: u64) {
+        if cur.count == 0 { return }
+        if v <= 0xFFFF_FFFF { C11Buf.putU32(&out, &cur, v as u32)
+            return }
+        var digits = Span<u8>(stack: 24)
+        var n: usize = 0
+        var rem: u64 = v
+        while rem > 0 && n < 24 limit 24 {
+            digits[n] = (48 +% (rem % 10)) as u8
+            rem = rem / 10
+            n +%= 1
+        }
+        var p = cur[0] as usize
+        while n > 0 limit 24 {
+            n -%= 1
+            if p < out.count { out[p] = digits[n]
+                p +%= 1 }
         }
         cur[0] = p as u32
     }

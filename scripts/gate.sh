@@ -251,14 +251,20 @@ SUMMARY=()
 run_step() {
   local s="$1"
   local started=$SECONDS
+  local rc=0
   echo "=== gate: ${s//_/-}"
-  if "step_$s"; then
+  # Run outside any `if`/`||`/`&&` context so Bash does NOT suppress `set -e`
+  # inside `step_*` (otherwise a failing first command followed by a passing command
+  # would be silently swallowed!).
+  set +e
+  ( set -euo pipefail; "step_$s" )
+  rc=$?
+  set -e
+  if [ "$rc" -eq 0 ]; then
     SUMMARY+=("ok    ${s//_/-} ($((SECONDS - started))s)")
-    return 0
   else
     SUMMARY+=("FAIL  ${s//_/-} ($((SECONDS - started))s)")
     FAILED=1
-    return 1
   fi
 }
 
@@ -274,7 +280,8 @@ run_wave() {
 
   if [ "$SERIAL" = "1" ] || [ "${#active[@]}" -le 1 ]; then
     for s in "${active[@]}"; do
-      run_step "$s" || return 1
+      run_step "$s"
+      [ "$FAILED" -eq 0 ] || return 0
     done
     return 0
   fi
@@ -289,11 +296,12 @@ run_wave() {
     local log="$TMP/wave_${s}.log"
     starts+=("$SECONDS")
     done_flags+=(0)
-    ( "step_$s" > "$log" 2>&1 ) &
+    # Never invoke `run_wave` inside `if`/`||`/`&&`; explicit `set -euo pipefail`
+    # guarantees every failing command inside `step_*` aborts the worker immediately.
+    ( set -euo pipefail; "step_$s" > "$log" 2>&1 ) &
     pids+=("$!")
   done
 
-  local wave_fail=0
   local n="${#active[@]}"
   local finished=0
   local i=0
@@ -320,7 +328,6 @@ run_wave() {
             tail -40 "$log" >&2
             SUMMARY+=("FAIL  ${s//_/-} (${dt}s)")
             FAILED=1
-            wave_fail=1
           fi
         fi
       fi
@@ -335,30 +342,34 @@ run_wave() {
       sleep 1
     fi
   done
-  return "$wave_fail"
+  return 0
 }
 
 if [ "$SERIAL" = "1" ] || [ "${#WANTED[@]}" -eq 1 ]; then
   for step in "${STEPS[@]}"; do
     selected "$step" || continue
-    run_step "$step" || break
+    run_step "$step"
+    [ "$FAILED" -eq 0 ] || break
   done
 else
+  # Never wrap `run_wave` / `run_step` in `if` or `|| true` — Bash suppresses `errexit`
+  # recursively inside any condition or `||` list, which would hide failing subcommands!
   # Wave 0: workflows + bootstrap (bootstrap produces $AL and $BOOT_HASH_FILE for downstream waves)
-  if run_wave "0-bootstrap" workflows bootstrap; then
+  run_wave "0-bootstrap" workflows bootstrap
+  if [ "$FAILED" -eq 0 ]; then
     # Wave 1: independent verification & fast suites (DDC + Stage-0 ASan/UBSan + lint + conformance + cache + examples)
-    run_wave "1-verify" ddc stage0_san lint conformance cache examples || true
+    run_wave "1-verify" ddc stage0_san lint conformance cache examples
     # Wave 2: main test suites + selfhost + devtools
     if [ "$FAILED" -eq 0 ]; then
-      run_wave "2-suites" tests selfhost devtools || true
+      run_wave "2-suites" tests selfhost devtools
     fi
     # Wave 3: soundness + sanitizers + PCO
     if [ "$FAILED" -eq 0 ]; then
-      run_wave "3-hardening" soundness sanitizers pco || true
+      run_wave "3-hardening" soundness sanitizers pco
     fi
     # Wave 4: QUIET serial phase for speed & huge-deps gates (zero CPU contention -> SH-C7!)
     if [ "$FAILED" -eq 0 ] && selected scale; then
-      run_step scale || true
+      run_step scale
     fi
   fi
 fi

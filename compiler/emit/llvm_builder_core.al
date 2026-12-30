@@ -83,6 +83,13 @@ pub struct LlvmBuilderCore {
         LlvmBuilderCore.initializeExtSlots(&bst)
     }
 
+    pub static fun maxInlineConst() -> u64 spec { effects no_alloc, no_recursion } { 16_383 }
+    pub static fun maxVirtualRegs() -> u32 spec { effects no_alloc, no_recursion } { 32_767 }
+
+    pub static fun hasRoom(_ ir: Span<u64>, _ bst: Span<u32>, insts: usize) -> bool {
+        bst.count >= 1 && ((bst[0] as usize) +% insts) *% 2 <= ir.count
+    }
+
     pub static fun nextVirtualRegister(bst: inout Span<u32>) -> u32 {
         let r: u32 = bst[1]
         bst[1] = r +% 1

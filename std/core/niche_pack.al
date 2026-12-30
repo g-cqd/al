@@ -13,11 +13,14 @@ proven mod al.std.core.niche_pack
 
 use al.std.compiler.proof_opt
 use al.std.core.ops
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Verified bounded modular field element (`Q = 3329`, ML-KEM prime) with formal `invariant`
 /// enabling 4-byte niche-tag compression (`Optional<BoundedModQ>` `16 B -> 4 B`).
 /// `Equatable` and `Hashable` are compiler-synthesized directly from the protocol conformance.
-pub struct BoundedModQ: Equatable, Hashable, Sendable {
+pub struct BoundedModQ: Equatable, Hashable, TextOutputStreamable, Sendable {
     private var val: u32
     invariant { self.val <= 3328 }
 
@@ -52,6 +55,21 @@ pub struct BoundedModQ: Equatable, Hashable, Sendable {
             self.val = s
         }
     }
+
+    /// `TextOutputStreamable`: streams `"BoundedModQ(<v>/3329)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &out, b"BoundedModQ(")
+            && TextStreamFmt.writeU64(to: &out, self.value as u64)
+            && TextStreamFmt.writeText(to: &out, b"/3329)")
+    }
+
+    /// Formats this modular element into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 32)
+        _ = self.write(to: &s)
+        s
+    }
 }
 
 /// Zero-overhead niche-compressed `Optional<u32>` array helpers (`4 bytes/element`).
@@ -62,7 +80,7 @@ pub struct NichePackedU32: Sendable {
     pub static fun fillNone(slots: inout Span<u32>, len: usize, sentinel: u32)
     spec {
         effects no_alloc, no_recursion
-        requires len <= slots.count && len <= 1_000_000
+        requires len <= slots.count && len <= 16_777_216
     } {
         for i in 0..len {
             slots[i] = sentinel
@@ -119,7 +137,7 @@ pub struct NichePackedU32: Sendable {
     pub static fun sumPresent(_ slots: Span<u32>, len: usize, sentinel: u32) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires len <= slots.count && len <= 1_000_000
+        requires len <= slots.count && len <= 16_777_216
     } {
         var total: u64 = 0
         for i in 0..len {
@@ -133,7 +151,7 @@ pub struct NichePackedU32: Sendable {
     pub static fun countPresent(_ slots: Span<u32>, len: usize, sentinel: u32) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires len <= slots.count && len <= 1_000_000
+        requires len <= slots.count && len <= 16_777_216
         ensures result <= len
     } {
         var count: usize = 0

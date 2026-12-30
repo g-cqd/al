@@ -69,7 +69,7 @@ pub struct DriverScriptCache {
             return -1 }
         DriverScriptCache.statModeAndUid(st, &mu)
         let sz: usize = DriverScriptCache.statSize(st)
-        if (mu[0] & 0xF000) != 0x8000 || sz > 268_435_456 { let _c1: i32 = close(fd)
+        if (mu[0] & 0xF000) != 0x8000 || sz > 536_870_912 { let _c1: i32 = close(fd)
             return -1 }
         sizeOut[0] = sz
         fd
@@ -93,7 +93,7 @@ pub struct DriverScriptCache {
         let cap: usize = szBox[0] +% 64
         var buf = Span<u8>.allocate(count: cap)
         var total: usize = 0
-        while total < cap limit 65_536 {
+        while total < cap limit 262_144 {
             let dst: Span<u8> = buf[total..cap]
             let n: i64 = read(fd, dst.ptr, dst.count)
             if n == 0 { break }
@@ -109,15 +109,15 @@ pub struct DriverScriptCache {
         buf
     }
 
-    /// Reads all bytes from stdin (`fd = 0`) into a dynamically growing heap `Span<u8>` (caller MUST `deallocate()`).
+    /// Reads all bytes from stdin (`fd = 0`) into a dynamically growing heap `Span<u8>` (up to `256 MiB`, caller MUST `deallocate()`).
     pub static fun readStdinDynamic(outLen: inout Span<usize>) -> Span<u8> {
         var cap: usize = 4096
         var buf = Span<u8>.allocate(count: cap)
         var total: usize = 0
-        while cap <= 67_108_864 limit 65_536 {
+        while cap <= 268_435_456 limit 262_144 {
             if total +% 4096 > cap {
                 let nextCap: usize = cap *% 2
-                if nextCap > 67_108_864 { break }
+                if nextCap > 268_435_456 { break }
                 var next = Span<u8>.allocate(count: nextCap)
                 for i in 0..total { next[i] = buf[i] }
                 buf.deallocate()
@@ -251,7 +251,8 @@ pub struct DriverScriptCache {
         DriverCache.sha256HexBytes(wrapped, dataLen: wLen, &srcHex)
         var st = Span<u64>(stack: 24)
         let hasSelf: bool = lstat(selfBin, st.ptr) == 0
-        var hdr = Span<u8>(stack: 1024)
+        var hdr = Span<u8>.allocate(count: 8192)
+        defer { hdr.deallocate() }
         var pos = Span<usize>(stack: 1)
         pos[0] = 0
         DriverScriptCache.putStr("al-script-v2:", &hdr, &pos)
@@ -315,7 +316,7 @@ pub struct DriverScriptCache {
     }
 
     private static fun buildTmpPath(_ dir: Str, _ keyHex: Span<u8>, pid: u32, _ ext: Str, out: inout Span<u8>) {
-        var sfx = Span<u8>(stack: 32)
+        var sfx = Span<u8>(stack: 64)
         var pos = Span<usize>(stack: 1)
         pos[0] = 0
         DriverScriptCache.putStr(".tmp.", &sfx, &pos)
@@ -338,7 +339,7 @@ pub struct DriverScriptCache {
             let _d: u64 = unsafe { UnsafeRawBuffer.call3(dupFn, acts.rawPtr as u64, 1, 2) }
             hasActs = true
         }
-        var envBuf = Span<u64>.allocate(count: 4096)
+        var envBuf = Span<u64>.allocate(count: 16_384)
         defer { envBuf.deallocate() }
         let _en: usize = DriverScriptCache.buildScrubbedEnv(&envBuf)
         var pidBuf = Span<u32>(stack: 2)
@@ -373,7 +374,7 @@ pub struct DriverScriptCache {
     }
 
     private static fun runSandboxedJit(_ selfBin: Str, _ cacheDir: Str, _ keyHex: Span<u8>, _ wrapped: Span<u8>, wLen: usize, _ sbCfg: Span<u32>, _ fwdArgv: Span<u64>) -> i32 {
-        var srcPath = Span<u8>(stack: 512)
+        var srcPath = Span<u8>(stack: 2048)
         DriverScriptCache.buildTmpPath(cacheDir, keyHex, pid: getpid() as u32, ".al", &srcPath)
         if !DriverFS.writeExclusivePrivate(srcPath.ptr, wrapped, byteCount: wLen) { let _rd0: i32 = rmdir(cacheDir)
             return 1 }
@@ -392,7 +393,7 @@ pub struct DriverScriptCache {
             for j in 1..fwdN { args[k] = fwdArgv[j]
                 k +%= 1 } }
         args[k] = 0
-        var envBuf = Span<u64>.allocate(count: 4096)
+        var envBuf = Span<u64>.allocate(count: 16_384)
         defer { envBuf.deallocate() }
         let _en: usize = DriverScriptCache.buildScrubbedEnv(&envBuf)
         let rc: i32 = DriverScriptCache.spawnWithEnv(selfBin, args, envBuf.ptr)
@@ -414,9 +415,9 @@ pub struct DriverScriptCache {
         DriverScriptCache.buildCacheFilePath(cacheDir, keyHex, ".bin", &binPath)
         if !noCache && DriverScriptCache.verifyOwnerExecutable(binPath.ptr) && DriverCache.verifyExeManifest(binPath.ptr, keyHex) { return 0 }
         let pid = getpid() as u32
-        var srcPath = Span<u8>(stack: 512)
-        var tmpBin = Span<u8>(stack: 512)
-        var logPath = Span<u8>(stack: 512)
+        var srcPath = Span<u8>(stack: 2048)
+        var tmpBin = Span<u8>(stack: 2048)
+        var logPath = Span<u8>(stack: 2048)
         DriverScriptCache.buildTmpPath(cacheDir, keyHex, pid: pid, ".al", &srcPath)
         DriverScriptCache.buildTmpPath(cacheDir, keyHex, pid: pid, ".bin", &tmpBin)
         DriverScriptCache.buildTmpPath(cacheDir, keyHex, pid: pid, ".log", &logPath)
@@ -436,16 +437,16 @@ pub struct DriverScriptCache {
 
     /// Compiles (or hits `0700` content-SHA-256 cache) and executes a script binary with full `argv`, scrubbed env, and optional sandbox.
     pub static fun buildAndExec(_ selfBin: Str, _ wrapped: Span<u8>, wLen: usize, _ meta: Span<u32>, _ sbCfg: Span<u32>, _ scriptPath: Str, _ fwdArgv: Span<u64>, noCache: bool, replaceProc: bool) -> i32 {
-        var cacheDir = Span<u8>(stack: 512)
+        var cacheDir = Span<u8>(stack: 2048)
         if !DriverScriptCache.resolveCacheDir(sbMode: sbCfg[0], &cacheDir) { DriverFS.printStr("al script: refusing unsafe script cache directory (must be 0700 user-owned)\n")
             return 1 }
         var keyHex = Span<u8>(stack: 65)
         DriverScriptCache.computeScriptKeyHex(selfBin, wrapped, wLen: wLen, meta, sbMode: sbCfg[0], &keyHex)
         if sbCfg[0] != 0 { return DriverScriptCache.runSandboxedJit(selfBin, cacheDir.ptr, keyHex, wrapped, wLen: wLen, sbCfg, fwdArgv) }
-        var binPath = Span<u8>(stack: 512)
+        var binPath = Span<u8>(stack: 2048)
         let crc: i32 = DriverScriptCache.ensureCachedBinary(selfBin, cacheDir.ptr, keyHex, wrapped, wLen: wLen, optLevel: meta[0], noCache: noCache, &binPath)
         if crc != 0 { return crc }
-        var envBuf = Span<u64>.allocate(count: 4096)
+        var envBuf = Span<u64>.allocate(count: 16_384)
         defer { envBuf.deallocate() }
         let _en: usize = DriverScriptCache.buildScrubbedEnv(&envBuf)
         if replaceProc && !noCache { let _ex: i32 = execve(binPath.ptr, fwdArgv.ptr, envBuf.ptr)

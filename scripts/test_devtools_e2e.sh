@@ -3188,6 +3188,28 @@ else
 fi
 }
 
+run_test_106() {
+    local TMP="$BASE_TMP/t_106"
+    local RES_FILE="$BASE_TMP/res_106.txt"
+    mkdir -p "$TMP"
+# 106. Wave 108 Permanent Gate (`t1190`): 4x TPDE native ARM64/x86_64/RISC-V backends (`t_w108_tpde_native_high_capacity`
+#      2/2), 4,096-pkg monorepo `compiler/pkg/` (`t_w108_pkg_monorepo_caps` 5/5), 4x-16x Driver PkgCli/Analyze/Diag
+#      (`t_w108_driver_pkg_analyze_diag_caps` 2/2), and core `SemVer`/`Bytes`/`ObjectPool` (`t_w108_core_version_option_bytes` 3/3)!
+local o_tp="" o_pk="" o_dp="" o_co=""
+if o_tp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w108_tpde_native_high_capacity.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_tp" \
+    && o_pk="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w108_pkg_monorepo_caps.al 2>&1)" \
+    && grep -q '^al test: 5/5$' <<< "$o_pk" \
+    && o_dp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w108_driver_pkg_analyze_diag_caps.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_dp" \
+    && o_co="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w108_core_version_option_bytes.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_co"; then
+    ok "106. Wave 108 gate (TPDE native 2/2, 4k-pkg monorepo 5/5, PkgCli/Analyze/Diag 2/2, SemVer/Bytes/Pool 3/3 = 12/12) passes"
+else
+    fail "106. Wave 108 gate failed: tp=$o_tp pk=$o_pk dp=$o_dp co=$o_co"
+fi
+}
+
 # Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
 # (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
@@ -3261,7 +3283,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3305,7 +3327,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 105); do
+for tid in $(seq 1 106); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3323,4 +3345,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 105 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 106 ]]

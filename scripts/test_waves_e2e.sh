@@ -138,7 +138,7 @@ echo "[waves-e2e] 5/9: Agent Introspection CLI (map --sig --json, show, doc --sy
 grep -q '"schema":"al-map-v1"' "$TMP/map.json"
 grep -q '"name":"safeShift32"' "$TMP/map.json"
 "$AL" inspect show --callers safeShift32 compiler/tests/t_ubsan_and_batch.al >"$TMP/callers.out"
-grep -q "safeShift32" "$TMP/callers.out"
+grep -q "L14:" "$TMP/callers.out"
 "$AL" inspect show --obligations certifyBinary compiler/verify/post_ra_ct.al >"$TMP/oblig.out"
 grep -q "requires" "$TMP/oblig.out"
 "$AL" doc --symbols --json compiler/verify/post_ra_ct.al >"$TMP/doc_syms.json"

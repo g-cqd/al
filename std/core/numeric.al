@@ -12,6 +12,8 @@ proven mod al.std.core.numeric
 
 use al.std.core.literals
 use al.std.core.ops
+use al.std.core.protocols
+use al.std.text.text_stream
 
 /// A type with values that support addition, subtraction, and an additive identity (`zero`).
 pub protocol AdditiveArithmetic: Equatable {
@@ -210,6 +212,67 @@ extend i64: FixedWidthInteger, SignedInteger {
     spec { effects no_alloc, no_recursion } { self +% n }
 }
 
+/// Overflow-checked 64-bit signed integer value wrapper (`no_alloc`, `TextOutputStreamable`, `Sendable`).
+pub struct CheckedI64: Equatable, TextOutputStreamable, Sendable {
+    /// Computed value when `!overflowed` (`0` on overflow).
+    pub let value: i64
+    /// `true` iff an arithmetic operation overflowed `[i64.min, i64.max]`.
+    pub let overflowed: bool
+
+    /// Constructs a valid `CheckedI64`.
+    pub static fun ok(_ value: i64) -> CheckedI64 spec { effects no_alloc, no_recursion } { CheckedI64(value: value, overflowed: false) }
+    /// Constructs an overflowed `CheckedI64` sentinel.
+    pub static fun overflow() -> CheckedI64 spec { effects no_alloc, no_recursion } { CheckedI64(value: 0, overflowed: true) }
+
+    /// Overflow-checked signed addition `a + b`.
+    pub static fun add(_ a: i64, _ b: i64) -> CheckedI64 spec { effects no_alloc, no_recursion } {
+        let sum: i64 = a +% b
+        let ov: bool = (b > 0 && sum < a) || (b < 0 && sum > a)
+        ov ? CheckedI64.overflow() : CheckedI64.ok(sum)
+    }
+
+    /// Overflow-checked signed subtraction `a - b`.
+    pub static fun sub(_ a: i64, _ b: i64) -> CheckedI64 spec { effects no_alloc, no_recursion } {
+        let diff: i64 = a -% b
+        let ov: bool = (b < 0 && diff < a) || (b > 0 && diff > a)
+        ov ? CheckedI64.overflow() : CheckedI64.ok(diff)
+    }
+
+    /// `TextOutputStreamable`: streams `"CheckedI64(<v>)"` or `"CheckedI64(overflow)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if self.overflowed { return TextStreamFmt.writeText(to: &out, b"CheckedI64(overflow)") }
+        TextStreamFmt.writeText(to: &out, b"CheckedI64(")
+            && TextStreamFmt.writeI64(to: &out, self.value)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+}
+
+/// Saturating 64-bit unsigned integer wrapper (`no_alloc`, `TextOutputStreamable`, `Sendable`).
+pub struct SatU64: Equatable, TextOutputStreamable, Sendable {
+    /// Clamped unsigned 64-bit value in `[0, u64.max]`.
+    pub let value: u64
+
+    /// Saturating addition `min(u64.max, self.value + other)`.
+    pub fun add(_ other: u64) -> SatU64 spec { effects no_alloc, no_recursion } {
+        let maxU: u64 = 0xFFFF_FFFF_FFFF_FFFF
+        SatU64(value: other > (maxU -% self.value) ? maxU : (self.value +% other))
+    }
+
+    /// Saturating subtraction `max(0, self.value - other)`.
+    pub fun sub(_ other: u64) -> SatU64 spec { effects no_alloc, no_recursion } {
+        SatU64(value: other >= self.value ? 0 : (self.value -% other))
+    }
+
+    /// `TextOutputStreamable`: streams `"SatU64(<v>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &out, b"SatU64(")
+            && TextStreamFmt.writeU64(to: &out, self.value)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+}
+
 suite "Wave 3 Numeric Protocol Lattice (FixedWidthInteger, SignedInteger, UnsignedInteger)" {
     test "u32, u64, i64 FixedWidthInteger computed properties (byteSwapped, bit counts, power-of-two)" {
         let a: u32 = 0x1234_5678
@@ -227,5 +290,31 @@ suite "Wave 3 Numeric Protocol Lattice (FixedWidthInteger, SignedInteger, Unsign
         expect(neg.magnitude == 42 && neg.negated == 42)
         expect(neg.distance(to: 8) == 50)
         expect(neg.advanced(by: 50) == 8)
+    }
+
+    test "CheckedI64 & SatU64 overflow/saturation & zero-alloc TextOutputStreamable parity" {
+        let iMax: i64 = 9_223_372_036_854_775_807
+        let iMin: i64 = -9_223_372_036_854_775_807 -% 1
+        let okSum: CheckedI64 = CheckedI64.add(40, 2)
+        let ovSum: CheckedI64 = CheckedI64.add(iMax, 1)
+        let ovSub: CheckedI64 = CheckedI64.sub(iMin, 1)
+        expect(!okSum.overflowed && okSum.value == 42 && ovSum.overflowed && ovSub.overflowed)
+
+        var b1 = Span<u8>(stack: 48)
+        var s1 = TextSpanSink(buffer: b1)
+        expect(okSum.write(to: &s1) && s1.written == b"CheckedI64(42)")
+        s1.reset()
+        expect(ovSum.write(to: &s1) && s1.written == b"CheckedI64(overflow)")
+
+        let uMax: u64 = 0xFFFF_FFFF_FFFF_FFFF
+        let satHi: SatU64 = SatU64(value: uMax).add(100)
+        let satLo: SatU64 = SatU64(value: 5).sub(100)
+        expect(satHi.value == uMax && satLo.value == 0)
+
+        var b2 = Span<u8>(stack: 48)
+        var s2 = TextSpanSink(buffer: b2)
+        expect(satHi.write(to: &s2) && s2.written == b"SatU64(18446744073709551615)")
+        s2.reset()
+        expect(satLo.write(to: &s2) && s2.written == b"SatU64(0)")
     }
 }

@@ -74,7 +74,7 @@ pub struct C11AstEmit {
     }
 
     private static fun emitStructSizeAssert(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, stateNode: u32, out: inout Span<u8>, cur: inout Span<u32>) {
-        var offs = Span<u32>(stack: 64)
+        var offs = Span<u32>(stack: 256)
         var sum = Span<u32>(stack: 4)
         let sAux: u32 = AstArena.nodeAux(ast, stateNode)
         if !SemaLayout.computeStructLayoutFromAst(src, tokens, ast, extra, stateNode: stateNode, cAbiZst: true, &offs, &sum) || sum[0] == 0 { return }
@@ -228,7 +228,7 @@ pub struct C11AstEmit {
         let stTok: u32 = AstArena.nodeToken(ast, stateNode)
         if !protoOnly { C11AstEmit.beginTuGuard(&out, &cur, fixedTu: 0xFFFF_FFFF) }
         C11AstEmit.putTokWrap(src, tokens, b"AL_FN const char *", tok: stTok, b"__description(const ", &out, &cur)
-        C11AstEmit.putTokWrap(src, tokens, b"", tok: stTok, protoOnly ? b" *self);\n" : b" *self) {\n  static _Thread_local char _b[256];\n  size_t _p = 0;\n  (void)self;\n", &out, &cur)
+        C11AstEmit.putTokWrap(src, tokens, b"", tok: stTok, protoOnly ? b" *self);\n" : b" *self) {\n  static _Thread_local char _b[1024];\n  size_t _p = 0;\n  (void)self;\n", &out, &cur)
         if protoOnly { return }
         C11AstEmit.putTokWrap(src, tokens, b"  { const char *_k = \"", tok: stTok, b"(\"; for (; *_k && _p + 1 < sizeof(_b); ++_k) _b[_p++] = *_k; }\n", &out, &cur)
         let mOff = AstArena.nodeA(ast, stateNode) as usize

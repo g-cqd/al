@@ -319,7 +319,7 @@ pub struct DriverScript {
     private static fun calcWrappedCap(_ raw: Span<u8>, rLen: usize) -> usize {
         var lines: usize = 1
         for i in 0..rLen { if i < raw.count && raw[i] == '\n' { lines +%= 1 } }
-        rLen +% (lines *% 6) +% 4096
+        rLen +% (lines *% 6) +% 16_384
     }
     private static fun execWrappedBytes(
         _ selfBin: Str, _ raw: Span<u8>, rLen: usize, _ scriptPath: Str, isEval: bool, defaultOpt: u32,
@@ -445,10 +445,10 @@ pub struct DriverScript {
     /// Stateful `al repl` preserving `use`, `fun`/`struct`/`enum` decls, and `let`/`var` bindings without replaying prior side effects.
     pub static fun runRepl(_ selfBin: Str, _ sbCfg: Span<u32>) -> i32 {
         DriverFS.printStr("al repl (stateful cached native — :reset, :q to exit)\n")
-        var line = Span<u8>.allocate(count: 65_536)
-        var imps = Span<u8>.allocate(count: 65_536)
-        var decls = Span<u8>.allocate(count: 262_144)
-        var binds = Span<u8>.allocate(count: 262_144)
+        var line = Span<u8>.allocate(count: 262_144)
+        var imps = Span<u8>.allocate(count: 262_144)
+        var decls = Span<u8>.allocate(count: 1_048_576)
+        var binds = Span<u8>.allocate(count: 1_048_576)
         defer { line.deallocate() }
         defer { imps.deallocate() }
         defer { decls.deallocate() }

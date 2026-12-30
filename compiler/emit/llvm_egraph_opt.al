@@ -44,14 +44,22 @@ pub struct LlvmEgraphOpt {
             | (((b & 0xFFFF) as u64) << 48)
     }
 
+    /// Maximum SSA virtual register slots tracked by `LlvmEgraphOpt` (full 15-bit `0..32,767` SSA vreg space).
+    pub static fun maxAliasRegs() -> usize spec { effects no_alloc, no_recursion; ensures result == 32_768 } { 32_768 }
+
     private static fun resolveAlias(_ alias: Span<u32>, enc: u32) -> u32 spec { effects no_alloc, no_recursion } {
-        if (enc & 0x8000) != 0 || (enc as usize) >= alias.count { return enc }
-        let mapped: u32 = alias[enc as usize]
-        mapped != 0 ? (mapped -% 1) : enc
+        var cur: u32 = enc
+        for _hop in 0..16 {
+            if (cur & 0x8000) != 0 || (cur as usize) >= alias.count { break }
+            let mapped: u32 = alias[cur as usize]
+            if mapped == 0 || mapped -% 1 == cur { break }
+            cur = mapped -% 1
+        }
+        cur
     }
 
     private static fun recordAlias(alias: inout Span<u32>, dst: u32, replacement: u32) spec { effects no_alloc, no_recursion } {
-        if (dst as usize) < alias.count {
+        if (dst & 0x8000) == 0 && (dst as usize) < alias.count {
             alias[dst as usize] = replacement +% 1
         }
     }
@@ -88,6 +96,25 @@ pub struct LlvmEgraphOpt {
         ((op == 7 || op == 10) && hasZero) || ((op == 6 || op == 12) && a == b)
     }
 
+    private static fun tryRewriteMulPow2(ty: u32, dst: u32, a: u32, b: u32, outW0: inout Span<u64>) -> bool
+    spec { effects no_alloc, no_recursion; requires outW0.count >= 1 } {
+        if LlvmEgraphOpt.isSmallConst(b) {
+            let sh: u32 = LlvmEgraphOpt.powerOfTwoShift(LlvmEgraphOpt.smallConstVal(b))
+            if sh > 0 {
+                outW0[0] = LlvmEgraphOpt.packInst(op: 13, ty: ty, dst: dst, a: a, b: 0xC000 | sh)
+                return true
+            }
+        }
+        if LlvmEgraphOpt.isSmallConst(a) {
+            let sh2: u32 = LlvmEgraphOpt.powerOfTwoShift(LlvmEgraphOpt.smallConstVal(a))
+            if sh2 > 0 {
+                outW0[0] = LlvmEgraphOpt.packInst(op: 13, ty: ty, dst: dst, a: b, b: 0xC000 | sh2)
+                return true
+            }
+        }
+        false
+    }
+
     private static fun tryRewriteAlgebraic(
         op: u32, ty: u32, dst: u32, a: u32, b: u32,
         alias: inout Span<u32>, outW0: inout Span<u64>
@@ -101,30 +128,29 @@ pub struct LlvmEgraphOpt {
             LlvmEgraphOpt.recordAlias(&alias, dst: dst, replacement: a)
             return true
         }
-        if op == 7 && LlvmEgraphOpt.isSmallConst(b) {
-            let sh: u32 = LlvmEgraphOpt.powerOfTwoShift(LlvmEgraphOpt.smallConstVal(b))
-            if sh > 0 {
-                outW0[0] = LlvmEgraphOpt.packInst(op: 13, ty: ty, dst: dst, a: a, b: 0xC000 | sh)
-                return true
-            }
-        }
-        false
+        op == 7 && LlvmEgraphOpt.tryRewriteMulPow2(ty: ty, dst: dst, a: a, b: b, &outW0)
     }
 
     private static fun isAlgebraicOp(_ op: u32) -> bool spec { effects no_alloc, no_recursion } {
         (op >= 5 && op <= 7) || (op >= 10 && op <= 14) || op == 49
     }
 
-    /// Runs bounded algebraic equality-saturation extraction in-place on `ir[instOff .. instOff + 2*instCnt)`.
-    /// Returns the number of rewritten/eliminated instructions. Skipped (`0`) when `isConstantTime` is `true` (CT-6).
-    /// Only folds/aliases scalar integer ops (`ty` in `2..5`, `14..17`, `28..29`) with strictly matching operand types.
-    pub static fun rewriteAlgebraicStream(
-        ir: inout Span<u64>, instOff: usize, instCnt: usize, isConstantTime: bool
-    ) -> u32 spec { effects no_alloc, no_recursion } {
-        if isConstantTime || instCnt == 0 || instOff +% (instCnt *% 2) > ir.count { return 0 }
-        var alias = Span<u32>(stack: 1024)
-        var rewritten: u32 = 0
-        var outW0 = Span<u64>(stack: 1)
+    private static fun scanMaxDstReg(_ ir: Span<u64>, instOff: usize, instCnt: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var maxR: usize = 0
+        for k in 0..instCnt {
+            let idx: usize = instOff +% (k *% 2)
+            if idx >= ir.count { break }
+            let dst = ((ir[idx] >> 16) & 0xFFFF) as u32
+            if (dst & 0x8000) == 0 && (dst as usize) > maxR { maxR = dst as usize }
+        }
+        maxR
+    }
+
+    private static fun runOneAlgebraicPass(
+        ir: inout Span<u64>, instOff: usize, instCnt: usize, alias: inout Span<u32>, outW0: inout Span<u64>
+    ) -> u32 spec { effects no_alloc, no_recursion; requires outW0.count >= 1 } {
+        var passRw: u32 = 0
         for k in 0..instCnt {
             let idx: usize = instOff +% (k *% 2)
             let w0: u64 = ir[idx]
@@ -132,6 +158,7 @@ pub struct LlvmEgraphOpt {
             let ty = ((w0 >> 8) & 0xFF) as u32
             if !LlvmEgraphOpt.isAlgebraicOp(op) || ty == 1 || ty >= 18 { continue }
             let dst = ((w0 >> 16) & 0xFFFF) as u32
+            if (dst & 0x8000) == 0 && (dst as usize) < alias.count && alias[dst as usize] != 0 { continue }
             let rawA = ((w0 >> 32) & 0xFFFF) as u32
             let rawB = ((w0 >> 48) & 0xFFFF) as u32
             let a: u32 = LlvmEgraphOpt.resolveAlias(alias, enc: rawA)
@@ -139,13 +166,47 @@ pub struct LlvmEgraphOpt {
             outW0[0] = 0
             if LlvmEgraphOpt.tryRewriteAlgebraic(op: op, ty: ty, dst: dst, a: a, b: b, &alias, &outW0) {
                 if outW0[0] != 0 { ir[idx] = outW0[0] }
-                rewritten +%= 1
+                passRw +%= 1
             } else if a != rawA || b != rawB {
                 ir[idx] = LlvmEgraphOpt.packInst(op: op, ty: ty, dst: dst, a: a, b: b)
-                rewritten +%= 1
+                passRw +%= 1
             }
         }
-        rewritten
+        passRw
+    }
+
+    /// Runs zero-allocation multi-pass algebraic equality-saturation extraction (`<= 4` passes, early-exit on fixed point)
+    /// using caller-provided `alias` buffer. Skipped (`0`) when `isConstantTime` is `true` (CT-6).
+    pub static fun rewriteAlgebraicStreamInBuf(
+        ir: inout Span<u64>, instOff: usize, instCnt: usize, isConstantTime: bool, alias: inout Span<u32>
+    ) -> u32 spec { effects no_alloc, no_recursion } {
+        if isConstantTime || instCnt == 0 || instOff +% (instCnt *% 2) > ir.count { return 0 }
+        var totalRw: u32 = 0
+        var outW0 = Span<u64>(stack: 1)
+        for _pass in 0..4 {
+            let pRw: u32 = LlvmEgraphOpt.runOneAlgebraicPass(&ir, instOff: instOff, instCnt: instCnt, &alias, &outW0)
+            totalRw +%= pRw
+            if pRw == 0 { break }
+        }
+        totalRw
+    }
+
+    /// Runs bounded algebraic equality-saturation extraction in-place on `ir[instOff .. instOff + 2*instCnt)`.
+    /// Uses a zero-allocation 1,024-slot stack table for normal functions (`maxDst < 1024`) and upgrades to a
+    /// leak-free heap table covering up to all `32,768` 15-bit SSA virtual registers on massive functions (`CT-6` guarded).
+    pub static fun rewriteAlgebraicStream(
+        ir: inout Span<u64>, instOff: usize, instCnt: usize, isConstantTime: bool
+    ) -> u32 {
+        if isConstantTime || instCnt == 0 || instOff +% (instCnt *% 2) > ir.count { return 0 }
+        let maxDst: usize = LlvmEgraphOpt.scanMaxDstReg(ir, instOff: instOff, instCnt: instCnt)
+        if maxDst < 1024 {
+            var alias = Span<u32>(stack: 1024)
+            return LlvmEgraphOpt.rewriteAlgebraicStreamInBuf(&ir, instOff: instOff, instCnt: instCnt, isConstantTime: false, &alias)
+        }
+        let need: usize = (maxDst +% 1) <= 32_768 ? (maxDst +% 1) : 32_768
+        var bigAlias = Span<u32>.allocate(count: need)
+        defer { bigAlias.deallocate() }
+        LlvmEgraphOpt.rewriteAlgebraicStreamInBuf(&ir, instOff: instOff, instCnt: instCnt, isConstantTime: false, &bigAlias)
     }
 
     private static fun isStickyBarrierOp(_ op: u32) -> bool spec { effects no_alloc, no_recursion } {
