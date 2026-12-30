@@ -40,6 +40,20 @@ pub local struct TextSpanSink: TextOutputStream {
         self.buffer[0..n]
     }
 
+    /// Free byte capacity remaining before `write(text:)` returns `false`.
+    pub var remainingCapacity: usize spec { effects no_alloc, no_recursion } {
+        self.count <= self.buffer.count ? (self.buffer.count -% self.count) : 0
+    }
+
+    /// `true` iff zero bytes have been written to this sink.
+    pub var isEmpty: bool spec { effects no_alloc, no_recursion } { self.count == 0 }
+
+    /// `true` iff `count >= buffer.count` (no free bytes remaining).
+    pub var isFull: bool spec { effects no_alloc, no_recursion } { self.count >= self.buffer.count }
+
+    /// Resets write cursor to `0` in `O(1)` for buffer reuse.
+    pub mutating fun reset() spec { effects no_alloc, no_recursion } { self.count = 0 }
+
     /// Appends all bytes of `bytes` iff `bytes.count` fits in remaining capacity; otherwise writes nothing and returns `false`.
     pub mutating fun write(text bytes: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion } {

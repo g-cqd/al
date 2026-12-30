@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.106.0] — Wave 106: `32`-Level Nested Field Read+Write Symmetry, `64`-Worker Parallel Frontend & `64 KiB` Bundle Caps, `4×` Graphics & Data Scale + Wave 105 Gate #103 (`a8f9715d`)
+
+- **Full `32`-Level Nested Field Read + Write Symmetry & `64`-Field Tuples (`llvm_expr_p1.al`, `llvm_expr_p5.al`, `t_w105_nested_chain_and_cli_batch_caps` `2/2`):**
+  - Raised `inferExprOwnerPrefix` (`8 -> 32`), `unwrapOwnerExpr` (`8 -> 32`), tuple field index (`tidx < 8 -> 64`), and `memberRootToken` (`8 -> 32`), proving direct 12-level reads, 11-level mutating method write-back, and indexed 12-level reads (`0` leaks).
+- **Enterprise `std/graphics/` `4×` Ceilings & Summaries (`std/graphics/`, `t_w106_graphics_high_capacity` `3/3`):**
+  - Raised `DisplayList` (`4.19M` cmds / `128` clips), `VectorOutline` (`262k` pts / `16k` contours & layers), and `Framebuffer` (`32,768×32,768`) + non-consuming `TextOutputStream` summaries (`0` leaks).
+- **High-Scale `std/data/` Columnar, Table & `groupBy`/`join` Ceilings (`std/data/`, `t_w106_data_column_table_caps` `2/2`):**
+  - Raised `ValidityOps` (`67M` rows), `Table.findColumn` (`16k`) & `512 B` cells, added `GroupByOptions.highCapacity()` (`16.7M`) & `JoinOptions.highCapacity()` (`200M`) preserving hardened DoS defaults + `TextOutputStream` summaries (`0` leaks).
+- **Enterprise macOS Bundle, `64`-Worker Parallel Frontend & Wave 105 Gate #103 (`al_bundle.al`, `al_fe_par.al`, `t_w106_bundle_and_fepar_caps` `2/2`, `103/103`):**
+  - Raised `DriverBundle` (`64 KiB` `al.toml`, `16 KiB` `Info.plist`, `32` helpers/daemons, `1,024 B` paths, `8 MiB` WASM) and `DriverFePar` (`8 -> 64` workers with overflow-safe deterministic `reduceWorkerStats` & `4×` parallel pool alignment), added Wave 105 Gate #103 (`11/11` W105 suites), and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.105.0] — Wave 105 Milestone: `32`-Level Nested Field Chains, `512`-File CLI Batches, `8,192`-Label C-API RT, Enterprise UI (`262k`/`65k`/`512`) & DoS-Safe JSON/TOML/YAML Scale + Wave 104 Gate #102 (`62f33a61`)
 
 - **Nested Field Chains & CLI Batch Buffers (`llvm_ast_assign.al`, `llvm_expr_p3.al`, `al_cli_aux.al`, `t_w105_nested_chain_and_cli_batch_caps` `2/2`):**

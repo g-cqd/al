@@ -21,7 +21,7 @@ use compiler.verify.suggest_specs
 pub struct DriverLintDir {
     private static fun startsWith(_ src: Span<u8>, at lo: usize, to hi: usize, _ pat: Str) -> bool {
         var i: usize = 0
-        while i < 64 limit 64 {
+        while i < 256 limit 256 {
             let pb: u8 = (pat as *u8)[i]
             if pb == 0 { return true }
             if lo +% i >= hi || src[lo +% i] != pb { return false }
@@ -31,7 +31,7 @@ pub struct DriverLintDir {
     }
     private static fun wordEq(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Str) -> bool {
         var i: usize = 0
-        while i < 64 limit 64 {
+        while i < 256 limit 256 {
             let pb: u8 = (pat as *u8)[i]
             if pb == 0 { return lo +% i == hi }
             if lo +% i >= hi || src[lo +% i] != pb { return false }
@@ -42,12 +42,12 @@ pub struct DriverLintDir {
     private static fun isSpace(_ b: u8) -> bool { b == 32 || b == 9 || b == 13 }
     private static fun trimLeft(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize {
         var i: usize = lo
-        while i < hi && DriverLintDir.isSpace(src[i]) limit 4096 { i +%= 1 }
+        while i < hi && DriverLintDir.isSpace(src[i]) limit 16_384 { i +%= 1 }
         i
     }
     private static fun findReasonSplit(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize {
         var i: usize = lo
-        while i +% 1 < hi limit 4096 {
+        while i +% 1 < hi limit 16_384 {
             if src[i] == 45 && src[i +% 1] == 45 && (i == lo || DriverLintDir.isSpace(src[i -% 1])) { return i }
             i +%= 1
         }
@@ -87,12 +87,12 @@ pub struct DriverLintDir {
     }
     private static fun skipRuleSep(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize {
         var i: usize = lo
-        while i < hi && (DriverLintDir.isSpace(src[i]) || src[i] == 44) limit 256 { i +%= 1 }
+        while i < hi && (DriverLintDir.isSpace(src[i]) || src[i] == 44) limit 1024 { i +%= 1 }
         i
     }
     private static fun scanRuleWord(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize {
         var i: usize = lo
-        while i < hi && !DriverLintDir.isSpace(src[i]) && src[i] != 44 limit 128 { i +%= 1 }
+        while i < hi && !DriverLintDir.isSpace(src[i]) && src[i] != 44 limit 512 { i +%= 1 }
         i
     }
     private static fun parseRuleMask(_ src: Span<u8>, from lo: usize, to reasonAt: usize) -> u64 {
@@ -100,7 +100,7 @@ pub struct DriverLintDir {
         var mask: u64 = 0
         var sawSpecific = false
         var sawAnyToken = false
-        while i < reasonAt limit 256 {
+        while i < reasonAt limit 1024 {
             i = DriverLintDir.skipRuleSep(src, from: i, to: reasonAt)
             if i >= reasonAt { break }
             let start: usize = i
@@ -156,7 +156,7 @@ pub struct DriverLintDir {
     }
     private static fun scanSingleString(_ src: Span<u8>, from start: usize, to hi: usize) -> usize {
         var i: usize = start
-        while i < hi limit 4096 {
+        while i < hi limit 16_384 {
             if src[i] == 92 && i +% 1 < hi { i +%= 2 }
             else if src[i] == 34 { return i +% 1 }
             else { i +%= 1 }
@@ -180,7 +180,7 @@ pub struct DriverLintDir {
     private static fun scanLineComment(_ src: Span<u8>, from lo: usize, to hi: usize, lex: inout Span<u64>) -> usize {
         var i: usize = lo
         var sawCode = false
-        while i < hi limit 8192 {
+        while i < hi limit 32_768 {
             if lex[0] != 0 || lex[1] > 0 { i = DriverLintDir.stepInTripleOrBlock(src, at: i, to: hi, &lex) }
             else if DriverLintDir.isPairAt(src, at: i, to: hi, 47, 47) { return sawCode ? hi : i }
             else if DriverLintDir.isPairAt(src, at: i, to: hi, 47, 42) { lex[1] = 1
@@ -215,7 +215,7 @@ pub struct DriverLintDir {
         var lex = Span<u64>(stack: 2)
         var lineStart: usize = 0
         var pos: usize = 0
-        while pos <= src.count limit 2_097_152 {
+        while pos <= src.count limit 8_388_608 {
             if pos == src.count || src[pos] == 10 {
                 if targetByte >= lineStart && targetByte <= pos { return ((state[0] | state[1]) & ruleBit) != 0 }
                 let cmtAt: usize = DriverLintDir.scanLineComment(src, from: lineStart, to: pos, &lex)
@@ -232,7 +232,7 @@ pub struct DriverLintDir {
         var lex = Span<u64>(stack: 2)
         var lineStart: usize = 0
         var pos: usize = 0
-        while pos <= src.count limit 2_097_152 {
+        while pos <= src.count limit 8_388_608 {
             if pos == src.count || src[pos] == 10 {
                 let cmtAt: usize = DriverLintDir.scanLineComment(src, from: lineStart, to: pos, &lex)
                 let d: u64 = cmtAt < pos ? DriverLintDir.parseLineDirective(src, from: cmtAt, to: pos) : 0
@@ -264,7 +264,7 @@ pub struct DriverLintDir {
     }
     private static fun auditWriteOnlyWithDirectives(_ src: Span<u8>, _ tokens: Span<u64>) -> u64 {
         var pos: usize = DiagCodes.findWriteOnlyPrivateField(src, tokens, from: 0)
-        while pos < tokens.count limit 64 {
+        while pos < tokens.count limit 256 {
             if !DriverLintDir.isLineFunctionSuppressed(src, targetByte: tokenOffset(tokens[pos]), ruleBit: 4096) { return 4096 }
             pos = DiagCodes.findWriteOnlyPrivateField(src, tokens, from: pos +% 1)
         }
@@ -353,10 +353,10 @@ pub struct DriverLintDir {
 
     private static fun extractFirstReq(_ sug: Span<u8>, sugLen: usize, outLoHi: inout Span<usize>) -> bool {
         var i: usize = 0
-        while i +% 9 <= sugLen && i < sug.count limit 512 {
+        while i +% 9 <= sugLen && i < sug.count limit 2048 {
             if DriverLintDir.startsWith(sug, at: i, to: sugLen, "requires ") {
                 var e: usize = i +% 9
-                while e < sugLen && sug[e] != 10 && sug[e] != 13 limit 256 { e +%= 1 }
+                while e < sugLen && sug[e] != 10 && sug[e] != 13 limit 1024 { e +%= 1 }
                 outLoHi[0] = i
                 outLoHi[1] = e
                 return e > i +% 9
@@ -385,12 +385,12 @@ pub struct DriverLintDir {
     /// Inserts `SuggestSpecs` `spec { requires ... }` clauses before bodies of spec-free functions (idempotent).
     pub static fun insertSuggestedSpecs(_ src: Span<u8>, out: inout Span<u8>, outInserted: inout Span<usize>) -> usize {
         outInserted[0] = 0
-        var toks = Span<u64>(heap: 16_384)
-        var scratch = Span<u8>(heap: 4096)
+        var toks = Span<u64>(heap: 65_536)
+        var scratch = Span<u8>(heap: 16_384)
         let tn: usize = lexTokenize(src, &toks, &scratch)
         if tn == 0 { return DriverLintDir.copyRange(src, lo: 0, hi: src.count, &out, pos: 0) }
-        var ast = Span<u32>(heap: 32_768)
-        var ext = Span<u32>(heap: 32_768)
+        var ast = Span<u32>(heap: 131_072)
+        var ext = Span<u32>(heap: 131_072)
         var st = Span<u32>(stack: 16)
         let root: u32 = AstModParser.parseModule(src, toks[0..tn], &ast, &ext, &st)
         if root == 0 || st[3] != 0 { return DriverLintDir.copyRange(src, lo: 0, hi: src.count, &out, pos: 0) }
@@ -398,7 +398,7 @@ pub struct DriverLintDir {
         let dCnt = AstArena.nodeB(ast, root) as usize
         var cursor: usize = 0
         var wp: usize = 0
-        var sug = Span<u8>(stack: 512)
+        var sug = Span<u8>(stack: 2048)
         var rq = Span<usize>(stack: 2)
         for i in 0..dCnt {
             if dOff +% i >= ext.count { break }
@@ -425,11 +425,11 @@ pub struct DriverLintDir {
     /// `outStats`: `[0]=propsMigrated`, `[1]=specsInserted`, `[2]=changed (0|1)`.
     pub static fun fixSource(_ src: Span<u8>, flags: u32, out: inout Span<u8>, outStats: inout Span<usize>) -> usize {
         for k in 0..3 { outStats[k] = 0 }
-        var cur = Span<u8>(heap: 131_072)
-        var tmp = Span<u8>(heap: 131_072)
+        var cur = Span<u8>(heap: 524_288)
+        var tmp = Span<u8>(heap: 524_288)
         var curLen: usize = DriverLintDir.copyRange(src, lo: 0, hi: src.count, &cur, pos: 0)
-        var toks = Span<u64>(heap: 16_384)
-        var scratch = Span<u8>(heap: 4096)
+        var toks = Span<u64>(heap: 65_536)
+        var scratch = Span<u8>(heap: 16_384)
         let tn: usize = lexTokenize(cur[0..curLen], &toks, &scratch)
         var propCnt = Span<usize>(stack: 2)
         if tn > 0 {
@@ -455,8 +455,8 @@ pub struct DriverLintDir {
         let argvPtr = argv as *u64
         var flags: u32 = 0
         for i in 2..(argc > 2 ? (argc as usize) : 2) { flags |= DriverLintDir.parseFixFlag(argvPtr[i] as Str) }
-        var srcBuf = Span<u8>(heap: 131_072)
-        var outBuf = Span<u8>(heap: 131_072)
+        var srcBuf = Span<u8>(heap: 524_288)
+        var outBuf = Span<u8>(heap: 524_288)
         var stats = Span<usize>(stack: 3)
         var fixedFiles: u32 = 0
         for j in 2..(argc > 2 ? (argc as usize) : 2) {

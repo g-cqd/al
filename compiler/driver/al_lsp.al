@@ -38,11 +38,11 @@ pub struct DriverLsp {
         got == count
     }
     private static fun readContentLength() -> usize {
-        var line = Span<u8>(stack: 128)
+        var line = Span<u8>(stack: 512)
         var contentLen: usize = 0
-        for _hdr in 0..16 {
+        for _hdr in 0..64 {
             var n: usize = 0
-            while n < 127 limit 128 {
+            while n < 511 limit 512 {
                 var ch = Span<u8>(stack: 1)
                 if (read(0, ch.ptr, 1) as u64) != 1 { return 0 }
                 if ch[0] == '\n' { break }
@@ -53,7 +53,7 @@ pub struct DriverLsp {
             if DriverLspUtil.starts(line, at: 0, to: n, "Content-Length:", len: 15) {
                 var i: usize = DriverLspUtil.trimL(line, from: 15, to: n)
                 var v: usize = 0
-                while i < n && line[i] >= '0' && line[i] <= '9' limit 16 { v = v *% 10 +% ((line[i] -% '0') as usize)
+                while i < n && line[i] >= '0' && line[i] <= '9' limit 24 { v = v *% 10 +% ((line[i] -% '0') as usize)
                     i +%= 1 }
                 contentLen = v
             }
@@ -112,12 +112,12 @@ pub struct DriverLsp {
             var sRep = Span<u32>(stack: 8)
             if SpecVerifier.verifyFunctionSpecWithRoot(src, toks, ast, ext, moduleRoot: modRoot, functionNode: fnNode, &sRep) > 0 {
                 let r1: u32 = DriverLsp.pushTokDiag(sevCode: 201, fid: fid, src, spanInfo: fSp, DiagCodes.errorMessage(10), DiagCodes.errorHelp(10), &records, &text, &meta)
-                var wBuf = Span<u8>(stack: 256)
+                var wBuf = Span<u8>(stack: 1024)
                 let wLen: usize = WitnessReport.formatFnWitnessCompact(src, toks, ast, ext, fnNode: fnNode, &wBuf)
                 if wLen > 0 && wLen <= wBuf.count { DiagBag.attachWitness(recIdx: r1, wBuf[0..wLen], &records, &text, &meta) }
             }
         }
-        var cOut = Span<u32>(stack: 10)
+        var cOut = Span<u32>(stack: 64)
         let cCnt: usize = CheckerDiag.collectFunctionErrTokens(src, toks, ast, ext, syms, symbolCount: symCnt, fIdx: 0, functionNode: fnNode, &cOut)
         for ci in 0..cCnt {
             let ct = cOut[ci +% 1] as usize
@@ -168,7 +168,7 @@ pub struct DriverLsp {
         fid: u32, runVerify: bool, _ src: Span<u8>, _ toks: Span<u64>, _ ast: Span<u32>, _ ext: Span<u32>, root: u32,
         records: inout Span<u32>, text: inout Span<u8>, meta: inout Span<u32>
     ) {
-        var syms = Span<u64>(heap: 4096)
+        var syms = Span<u64>(heap: 16_384)
         var symSt = Span<u32>(stack: 4)
         let symCnt: u32 = SemaTable.indexModule(src, toks, ast, ext, moduleRoot: root, fileIdentifier: 0, &syms, &symSt)
         var rep = Span<u32>(stack: 12)
@@ -211,12 +211,12 @@ pub struct DriverLsp {
     ) -> u32 {
         DiagBag.reset(&meta)
         let fid: u32 = DiagBag.addFile(uri, &fileMeta, &text, &meta)
-        var toks = Span<u64>(heap: 16_384)
-        var scratch = Span<u8>(heap: 4096)
+        var toks = Span<u64>(heap: 65_536)
+        var scratch = Span<u8>(heap: 16_384)
         let tn: usize = lexTokenize(src, &toks, &scratch)
         if tn == 0 { return 0 }
-        var ast = Span<u32>(heap: 32_768)
-        var ext = Span<u32>(heap: 32_768)
+        var ast = Span<u32>(heap: 131_072)
+        var ext = Span<u32>(heap: 131_072)
         var st = Span<u32>(stack: 16)
         let root: u32 = AstModParser.parseModule(src, toks[0..tn], &ast, &ext, &st)
         if root == 0 || st[3] != 0 || DriverLsp.hasUnbalancedDelims(toks[0..tn]) {
@@ -229,9 +229,9 @@ pub struct DriverLsp {
 
     /// Runs `analyzeSourceToBag` on `src` and renders a complete SARIF 2.1.0 JSON document into `out`.
     pub static fun renderSourceSarif(_ path: Span<u8>, _ src: Span<u8>, isVerify: bool, out: inout Span<u8>) -> usize {
-        var records = Span<u32>(stack: 640)
+        var records = Span<u32>(heap: 2560)
         var fileMeta = Span<u32>(stack: 8)
-        var text = Span<u8>(heap: 8192)
+        var text = Span<u8>(heap: 32_768)
         var meta = Span<u32>(stack: 4)
         let _cnt: u32 = DriverLsp.analyzeSourceToBag(path, src, runVerify: isVerify, &records, &fileMeta, &text, &meta)
         DiagBag.renderSarif(records, fileMeta, text, meta, &out)
@@ -244,7 +244,7 @@ pub struct DriverLsp {
         let uri: Span<u8> = uriBuf[0..lens[1]]
         let cnt: u32 = DriverLsp.analyzeSourceToBag(uri, docBuf[0..lens[0]], runVerify: true, &records, &fMeta, &text, &meta)
         cache[3] = cnt == 0 ? 1 : 0
-        var out = Span<u8>(heap: 16_384)
+        var out = Span<u8>(heap: 65_536)
         let n: usize = DiagBag.renderLspDiagnostics(uri, records, text, meta, &out)
         DriverLspUtil.sendJson(out, len: n)
     }
@@ -265,7 +265,7 @@ pub struct DriverLsp {
         let cutoff: u32 = DriverLspExt.classifyEditCutoff(uriHash: DriverLspExt.fnvHashRange(uriBuf, lo: 0, hi: lens[1]), hIface: hashes[0], hBody: hashes[1], &cache)
         if isDidChange && cutoff == 2 && cache[3] == 1 {
             DiagBag.reset(&meta)
-            var out = Span<u8>(stack: 1024)
+            var out = Span<u8>(stack: 4096)
             let n: usize = DiagBag.renderLspDiagnostics(uriBuf[0..lens[1]], records, text, meta, &out)
             DriverLspUtil.sendJson(out, len: n)
             return
@@ -274,7 +274,7 @@ pub struct DriverLsp {
     }
 
     private static fun handleDocumentSymbol(id: u32, _ doc: Span<u8>, docLen: usize) {
-        var out = Span<u8>(heap: 16_384)
+        var out = Span<u8>(heap: 65_536)
         var pos = Span<usize>(stack: 1)
         DriverLspUtil.putBytes("{\"jsonrpc\":\"2.0\",\"id\":", &out, &pos)
         DriverLspUtil.putU32(id, &out, &pos)
@@ -283,7 +283,7 @@ pub struct DriverLsp {
         var lineNo: u32 = 0
         var count: u32 = 0
         var nameR = Span<usize>(stack: 2)
-        while cur < docLen && count < 128 limit 4096 {
+        while cur < docLen && count < 512 limit 16_384 {
             let eol: usize = DriverLspUtil.lineEnd(doc, from: cur, to: docLen)
             let lo: usize = DriverLspUtil.trimL(doc, from: cur, to: eol)
             let kind: u32 = DriverLspUtil.parseDeclOnLine(doc, lo: lo, hi: eol, isSymbolKind: true, &nameR)
@@ -318,10 +318,10 @@ pub struct DriverLsp {
     }
 
     private static fun emitHoverMatch(id: u32, _ doc: Span<u8>, lo: usize, eol: usize, prevDocLo: usize, prevDocHi: usize) {
-        var out = Span<u8>(heap: 16_384)
+        var out = Span<u8>(heap: 65_536)
         var pos = Span<usize>(stack: 1)
-        let sigHi: usize = (eol > lo && eol -% lo > 2048) ? (lo +% 2048) : eol
-        let docHi: usize = (prevDocHi > prevDocLo && prevDocHi -% prevDocLo > 2048) ? (prevDocLo +% 2048) : prevDocHi
+        let sigHi: usize = (eol > lo && eol -% lo > 8192) ? (lo +% 8192) : eol
+        let docHi: usize = (prevDocHi > prevDocLo && prevDocHi -% prevDocLo > 8192) ? (prevDocLo +% 8192) : prevDocHi
         DriverLspUtil.putBytes("{\"jsonrpc\":\"2.0\",\"id\":", &out, &pos)
         DriverLspUtil.putU32(id, &out, &pos)
         DriverLspUtil.putBytes(",\"result\":{\"contents\":{\"kind\":\"markdown\",\"value\":\"```al\\n", &out, &pos)
@@ -343,7 +343,7 @@ pub struct DriverLsp {
         var prevDocLo: usize = 0
         var prevDocHi: usize = 0
         var nameR = Span<usize>(stack: 2)
-        while cur < docLen limit 4096 {
+        while cur < docLen limit 16_384 {
             let eol: usize = DriverLspUtil.lineEnd(doc, from: cur, to: docLen)
             let lo: usize = DriverLspUtil.trimL(doc, from: cur, to: eol)
             if DriverLspUtil.starts(doc, at: lo, to: eol, "///", len: 3) {
@@ -369,7 +369,7 @@ pub struct DriverLsp {
         var cur: usize = 0
         var ln: u32 = 0
         var nameR = Span<usize>(stack: 2)
-        while cur < docLen limit 4096 {
+        while cur < docLen limit 16_384 {
             let eol: usize = DriverLspUtil.lineEnd(doc, from: cur, to: docLen)
             let lo: usize = DriverLspUtil.trimL(doc, from: cur, to: eol)
             if DriverLspUtil.parseDeclOnLine(doc, lo: lo, hi: eol, isSymbolKind: true, &nameR) != 0 && DriverLspUtil.spanEq(doc, lo1: wSpan[0], hi1: wSpan[1], doc, lo2: nameR[0], hi2: nameR[1]) {
@@ -388,7 +388,7 @@ pub struct DriverLsp {
         _ records: Span<u32>, _ text: Span<u8>, _ meta: Span<u32>
     ) -> bool {
         if DriverLsp.isMethod(body, len: len, "textDocument/codeAction", mLen: 23) {
-            var out = Span<u8>(heap: 16_384)
+            var out = Span<u8>(heap: 65_536)
             let n: usize = DiagBag.renderLspCodeActions(reqId: id, uriBuf[0..lens[1]], records, text, meta, &out)
             DriverLspUtil.sendJson(out, len: n)
             return true
@@ -461,16 +461,16 @@ pub struct DriverLsp {
 
     /// Runs the `al` LSP 3.17 JSON-RPC stdio server loop (`al lsp 2.0`).
     pub static fun run() -> i32 {
-        var body = Span<u8>(heap: 262_144)
-        var docBuf = Span<u8>(heap: 65_536)
-        var uriBuf = Span<u8>(stack: 512)
+        var body = Span<u8>(heap: 1_048_576)
+        var docBuf = Span<u8>(heap: 262_144)
+        var uriBuf = Span<u8>(stack: 2048)
         var lens = Span<usize>(stack: 2)
         var cache = Span<u64>(stack: 6)
-        var records = Span<u32>(stack: 640)
+        var records = Span<u32>(heap: 2560)
         var fMeta = Span<u32>(stack: 8)
-        var text = Span<u8>(heap: 8192)
+        var text = Span<u8>(heap: 32_768)
         var meta = Span<u32>(stack: 4)
-        for _msg in 0..100_000 {
+        for _msg in 0..400_000 {
             let n: usize = DriverLsp.readContentLength()
             if n == 0 || n > body.count || !DriverLsp.readExactStdin(&body, count: n) { return 0 }
             if !DriverLsp.handleMsg(body, len: n, &docBuf, &uriBuf, &lens, &cache, &records, &fMeta, &text, &meta) { return 0 }

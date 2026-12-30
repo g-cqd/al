@@ -116,8 +116,18 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     pub var isEmpty: bool { self.count == 0 }
     /// Currently available byte capacity (`16` when inline SSO).
     pub var capacity: usize { self.isInline ? 16 : self.byteCapacity }
+    /// `true` iff currently stored in 24-byte inline SSO (`<= 16 B`, zero heap allocation).
+    pub var isInlineSSO: bool { self.isInline }
+    /// Free byte capacity remaining before the next promotion/growth (`capacity - count`).
+    pub var remainingCapacity: usize { self.capacity > self.count ? (self.capacity -% self.count) : 0 }
     /// `true` iff a heap allocation/growth failed on this [[String]].
     pub var didOverflow: bool { !self.isInline && self.dataPtr == 0 }
+    /// Ensures byte capacity for at least `minCapacity` bytes (staying inline SSO if `<= 16`).
+    pub mutating fun reserveCapacity(_ minCapacity: usize) -> bool {
+        if minCapacity > 1_000_000_000 { return false }
+        if self.isInline { return minCapacity <= 16 ? true : self.promoteToHeap(minCapacity: minCapacity) }
+        (minCapacity <= self.byteCapacity && self.dataPtr != 0) ? true : self.growHeap(minCapacity: minCapacity)
+    }
     /// `Collection` byte subscript getter (`string[index]`).
     pub subscript(self, _ index: usize) -> u8 {
         if self.isInline { return index < self.inlineLen() ? self.inlineByte(at: index) : 0 }
@@ -210,25 +220,21 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     /// Appends bytes from a `Span<u8>` slice (`s.appendBytes(b"hello")`), auto-promoting past 16B SSO.
     pub mutating fun appendBytes(_ bytes: Span<u8>) {
         let n: usize = bytes.count
-        if n == 0 || n > 1_000_000_000 { return }
-        if !self.isInline && self.dataPtr != 0 && self.byteCount <= 1_000_000_000 - n {
-            let needed: usize = self.byteCount +% n
-            if needed <= self.byteCapacity || self.growHeap(minCapacity: needed) {
-                var p: *u8 = self.dataPtr
-                let base: usize = self.byteCount
-                for i in 0..n { unsafe { p[base +% i] = bytes[i] } }
-                self.byteCount = needed
-                unsafe { p[needed] = 0 }
-                return
-            }
+        let cur: usize = self.count
+        if n == 0 || n > 1_000_000_000 || cur > 1_000_000_000 - n { return }
+        let needed: usize = cur +% n
+        if (needed > 16 || !self.isInline) && self.reserveCapacity(needed) && !self.isInline && self.dataPtr != 0 {
+            var p: *u8 = self.dataPtr
+            for i in 0..n { unsafe { p[cur +% i] = bytes[i] } }
+            self.byteCount = needed
+            unsafe { p[needed] = 0 }
+            return
         }
         for i in 0..n { self.append(bytes[i]) }
     }
     /// Appends `text` followed by `'\n'`.
-    pub mutating fun appendLine(_ text: Span<u8>) {
-        self.appendBytes(text)
-        self.append('\n')
-    }
+    pub mutating fun appendLine(_ text: Span<u8>) { self.appendBytes(text)
+        self.append('\n') }
     /// Appends a [[Substring]] slice cleanly.
     pub mutating fun appendSubstring(_ sub: Substring) {
         if sub.count == 0 || sub.address == 0 { return }
@@ -238,26 +244,18 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     pub mutating fun appendStr(_ text: Str) {
         let raw = text as *u8
         var i: usize = 0
-        while unsafe { raw[i] } != 0 limit 1_000_000 {
-            self.append(unsafe { raw[i] })
-            i +%= 1
-        }
+        while unsafe { raw[i] } != 0 limit 1_000_000 { self.append(unsafe { raw[i] })
+            i +%= 1 }
     }
     /// Appends an unsigned 64-bit decimal integer (`u64`).
-    pub mutating fun appendU64(_ value: u64) {
-        var tmp = Span<u8>(stack: 24)
-        self.appendBytes(tmp[0..StringFmt.formatU64(value, &tmp)])
-    }
+    pub mutating fun appendU64(_ value: u64) { var tmp = Span<u8>(stack: 24)
+        self.appendBytes(tmp[0..StringFmt.formatU64(value, &tmp)]) }
     /// Appends a signed 64-bit decimal integer (`i64`, including `i64.min`).
-    pub mutating fun appendI64(_ value: i64) {
-        var tmp = Span<u8>(stack: 24)
-        self.appendBytes(tmp[0..StringFmt.formatI64(value, &tmp)])
-    }
+    pub mutating fun appendI64(_ value: i64) { var tmp = Span<u8>(stack: 24)
+        self.appendBytes(tmp[0..StringFmt.formatI64(value, &tmp)]) }
     /// Appends `value` formatted to `decimals` fixed decimal places (`0..6`, clamped; defaults to `2`).
-    pub mutating fun appendFixed(_ value: f64, decimals: u32 = 2) {
-        var tmp = Span<u8>(stack: 32)
-        self.appendBytes(tmp[0..StringFmt.formatFixed(value, decimals: decimals, &tmp)])
-    }
+    pub mutating fun appendFixed(_ value: f64, decimals: u32 = 2) { var tmp = Span<u8>(stack: 32)
+        self.appendBytes(tmp[0..StringFmt.formatFixed(value, decimals: decimals, &tmp)]) }
     /// Appends `"true"` or `"false"`.
     pub mutating fun appendBool(_ value: bool) { self.appendBytes(value ? b"true" : b"false") }
     /// Appends `text` with RFC 8259 JSON string escaping (`"`, `\`, `\n`, `\r`, `\t`).

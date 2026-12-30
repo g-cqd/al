@@ -21,6 +21,7 @@ use al.std.collections.sequence
 use al.std.core.literals
 use al.std.core.ops
 use al.std.crypto.constant_time
+use al.std.text.text_stream
 
 /// Linear auto-growing dynamic array (`Array<T>`, type sugar `[T]`, compact `24 B` layout).
 /// Top bit of `elementCapacity` (`0x8000_0000_0000_0000`) flags caller-provided inline stack scratch
@@ -90,6 +91,22 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
     /// Currently available element capacity (inline stack or heap).
     pub var capacity: usize { self.elementCapacity & Array<T>.capMask() }
 
+    /// Remaining free element slots before growth/spill (`capacity - count`).
+    pub var remainingCapacity: usize {
+        let cap: usize = self.elementCapacity & Array<T>.capMask()
+        cap > self.elementCount ? (cap -% self.elementCount) : 0
+    }
+
+    /// Streams a non-consuming summary `"Array(count=<n>, capacity=<c>)"` (`0` allocs on `TextSpanSink`).
+    pub fun writeSummary(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &out, b"Array(count=")
+            && TextStreamFmt.writeU64(to: &out, self.elementCount as u64)
+            && TextStreamFmt.writeText(to: &out, b", capacity=")
+            && TextStreamFmt.writeU64(to: &out, (self.elementCapacity & Array<T>.capMask()) as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
     /// `true` when currently backed by caller inline stack scratch (`0` heap allocations so far).
     pub var isInline: bool { (self.elementCapacity & Array<T>.inlineFlag()) != 0 }
 
@@ -98,41 +115,31 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
 
     /// Random-access `Collection` subscript getter (`array[index]`); traps cleanly on out-of-bounds.
     pub subscript(self, _ index: usize) -> T {
-        if index >= self.elementCount || self.dataPtr == 0 {
-            unsafe { UnsafeRawBuffer.trap() }
-        }
+        if index >= self.elementCount || self.dataPtr == 0 { unsafe { UnsafeRawBuffer.trap() } }
         unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: index as u64) }
     }
 
     /// Random-access `MutableCollection` subscript setter (`array[index] = value`); traps cleanly on out-of-bounds.
     pub mutating subscript(_ index: usize, _ value: T) {
-        if index >= self.elementCount || self.dataPtr == 0 {
-            unsafe { UnsafeRawBuffer.trap() }
-        }
+        if index >= self.elementCount || self.dataPtr == 0 { unsafe { UnsafeRawBuffer.trap() } }
         unsafe { UnsafeRawBuffer.store<T>(self.dataPtr, at: index as u64, value) }
     }
 
     /// Reads element at `index`; traps cleanly on out-of-bounds.
     pub fun get(_ index: usize) -> T {
-        if index >= self.elementCount || self.dataPtr == 0 {
-            unsafe { UnsafeRawBuffer.trap() }
-        }
+        if index >= self.elementCount || self.dataPtr == 0 { unsafe { UnsafeRawBuffer.trap() } }
         unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: index as u64) }
     }
 
     /// Writes `value` at `index`; traps cleanly on out-of-bounds.
     pub mutating fun set(_ index: usize, _ value: T) {
-        if index >= self.elementCount || self.dataPtr == 0 {
-            unsafe { UnsafeRawBuffer.trap() }
-        }
+        if index >= self.elementCount || self.dataPtr == 0 { unsafe { UnsafeRawBuffer.trap() } }
         unsafe { UnsafeRawBuffer.store<T>(self.dataPtr, at: index as u64, value) }
     }
 
     /// Removes and returns the final element, or `fallback` if empty.
     pub mutating fun popOr(_ fallback: T) -> T {
-        if self.elementCount == 0 || self.dataPtr == 0 {
-            return fallback
-        }
+        if self.elementCount == 0 || self.dataPtr == 0 { return fallback }
         self.elementCount = self.elementCount -% 1
         unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: self.elementCount as u64) }
     }
@@ -179,10 +186,9 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
     /// Fallible append: returns `false` on OOM instead of trapping.
     pub mutating fun tryAppend(_ value: T) -> bool {
         let prevCount: usize = self.elementCount
+        if prevCount >= 0x3FFF_FFFF_FFFF_FFFF { return false }
         let curCap: usize = self.elementCapacity & Array<T>.capMask()
-        if prevCount >= curCap && !self.growTo(prevCount +% 1) {
-            return false
-        }
+        if prevCount >= curCap && !self.growTo(prevCount +% 1) { return false }
         if self.dataPtr == 0 { return false }
         unsafe { UnsafeRawBuffer.store<T>(self.dataPtr, at: prevCount as u64, value) }
         self.elementCount = prevCount +% 1

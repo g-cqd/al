@@ -1,6 +1,6 @@
 /// 100% `al` Multi-Core Parallel LLVM Codegen & Content-Addressed Incremental Object Cache.
 ///
-/// - Cold builds (`--cache` omitted): splits into `K = min(8, cores)` weight-balanced topological shards across pthreads.
+/// - Cold builds (`--cache` omitted): splits into `K = min(32, cores)` weight-balanced topological shards across pthreads.
 /// - Incremental builds (`--cache <dir>`): compiles **1 `.o` per module** (`fileCount` units) with body-invariant
 ///   `hashApiTable` + comment/whitespace-invariant token hashing, SHA-256 `O_NOFOLLOW` object sidecars, a worker pool
 ///   reusing a single pre-loaded `libLLVM` C-API table, `-filelist` linking, and `.alkey` executable manifest link-skip.
@@ -137,33 +137,30 @@ pub struct DriverPar {
             if ch < 48 || ch > 57 { break }
             v = v *% 10 +% ((ch -% 48) as usize)
         }
-        v > 8 ? 8 : v
+        v > 32 ? 32 : v
     }
 
-    private static fun canonicalShardCount(fileCount: usize) -> usize {
-        fileCount < 8 ? (fileCount < 1 ? 1 : fileCount) : 8
+    /// Pure deterministic shard count (independent of `AL_JOBS` / host core count for bit-exact reproducible `.o` builds, scaling up to 32 shards).
+    pub static fun canonicalShardCount(fileCount: usize) -> usize {
+        fileCount < 1 ? 1 : (fileCount < 16 ? fileCount : (fileCount >= 64 ? 32 : 16))
     }
 
-    private static fun chooseCoreCount(limitN: usize) -> usize {
+    pub static fun chooseCoreCount(limitN: usize) -> usize {
         let envJ: usize = DriverPar.parseJobsEnv()
         let scOnln: i32 = Target.os == .linux ? 84 : 58
         let coresRaw: i64 = sysconf(scOnln)
-        var k: usize = envJ > 0 ? envJ : (coresRaw > 1 ? (coresRaw <= 8 ? (coresRaw as usize) : 8) : 4)
-        if k > 8 { k = 8 }
+        var k: usize = envJ > 0 ? envJ : (coresRaw > 1 ? (coresRaw <= 32 ? (coresRaw as usize) : 32) : 4)
+        if k > 32 { k = 32 }
         if k > limitN { k = limitN }
         k < 1 ? 1 : k
     }
 
-    private static fun partitionUnits(_ binMeta: Span<u32>, fileCount: usize, perFile: bool, bounds: inout Span<u32>) -> usize {
-        if perFile {
-            for i in 0..=fileCount { bounds[i] = i as u32 }
-            return fileCount
-        }
-        let numShards: usize = DriverPar.canonicalShardCount(fileCount: fileCount)
+    /// Partitions `fileCount` modules into up to `min(32, maxShards, fileCount)` weight-balanced topological shards.
+    pub static fun partitionShards(_ binMeta: Span<u32>, fileCount: usize, maxShards: usize, bounds: inout Span<u32>) -> usize {
+        let cap: usize = maxShards > 32 ? 32 : (maxShards < 1 ? 1 : maxShards)
+        let numShards: usize = fileCount < cap ? (fileCount < 1 ? 1 : fileCount) : cap
         var totalW: u64 = 0
-        for i in 0..fileCount {
-            totalW = totalW +% (binMeta[i *% 2 +% 1] as u64)
-        }
+        for i in 0..fileCount { totalW = totalW +% (binMeta[i *% 2 +% 1] as u64) }
         bounds[0] = 0
         var acc: u64 = 0
         var s: usize = 1
@@ -175,10 +172,14 @@ pub struct DriverPar {
                 s +%= 1
             }
         }
-        for r in s..=numShards {
-            bounds[r] = fileCount as u32
-        }
+        for r in s..=numShards { bounds[r] = fileCount as u32 }
         numShards
+    }
+
+    pub static fun partitionUnits(_ binMeta: Span<u32>, fileCount: usize, perFile: bool, bounds: inout Span<u32>) -> usize {
+        if perFile { for i in 0..=fileCount { bounds[i] = i as u32 }
+            return fileCount }
+        DriverPar.partitionShards(binMeta, fileCount: fileCount, maxShards: DriverPar.canonicalShardCount(fileCount: fileCount), &bounds)
     }
 
     private static fun prepareUnits(
@@ -263,7 +264,7 @@ pub struct DriverPar {
         }
     }
 
-    private static fun assignLptWorkers(numUnits: usize, numWorkers: usize, _ binMeta: Span<u32>, unitMeta: inout Span<u64>) {
+    pub static fun assignLptWorkers(numUnits: usize, numWorkers: usize, _ binMeta: Span<u32>, unitMeta: inout Span<u64>) {
         var weights = Span<u64>(heap: numUnits +% 1)
         var orderIdx = Span<u32>(heap: numUnits +% 1)
         var mCnt: usize = 0
@@ -290,10 +291,11 @@ pub struct DriverPar {
             }
             mCnt +%= 1
         }
-        var loads = Span<u64>(stack: 16)
+        let effW: usize = numWorkers > 32 ? 32 : (numWorkers < 1 ? 1 : numWorkers)
+        var loads = Span<u64>(stack: 32)
         for k in 0..mCnt {
             var bestW: usize = 0
-            for w in 1..numWorkers {
+            for w in 1..effW {
                 if loads[w] < loads[bestW] { bestW = w }
             }
             loads[bestW] +%= weights[k]
@@ -364,8 +366,8 @@ pub struct DriverPar {
         let numWorkers: usize = DriverPar.chooseCoreCount(limitN: numMisses)
         let binMetaView: Span<u32> = unsafe { Span(sharedPtrs[6] as *u32, count: (fileCount +% 1) *% 2) }
         DriverPar.assignLptWorkers(numUnits: numUnits, numWorkers: numWorkers, binMetaView, &unitMeta)
-        var tasks = Span<u64>(stack: 144)
-        var threads = Span<u64>(stack: 16)
+        var tasks = Span<u64>(stack: 512)
+        var threads = Span<u64>(stack: 32)
         let packedTests: u32 = (totalTests & 0x7FFF_FFFF) | (hasCache ? 0x8000_0000 : 0)
         DriverPar.initWorkerTasks(numWorkers: numWorkers, libAddr: lib as u64, fileCount: fileCount, numUnits: numUnits, optLevel: optLevel, totalTests: packedTests, sharedPtrs, unitMetaAddr: unitMeta.rawPtr as u64, apiAddr: api.rawPtr as u64, workerFn, &tasks, &threads)
         let t0: Span<u64> = tasks[0..16]

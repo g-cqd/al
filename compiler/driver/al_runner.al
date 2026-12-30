@@ -1,8 +1,8 @@
-/// Native Parallel Process-Per-Suite Test Runner (`BSOTA-16` Phase 2, `t751`).
+/// Native Parallel Process-Per-Suite Test Runner (`BSOTA-16` Phase 2, `W107-B`: `64` jobs / `128` forwarded flags).
 ///
 /// Powers `al test [-j N|--jobs N] [--partition slice:m/n|hash:m/n] [--strict-targets] [--filter pat] [--json] <dir|files...>`:
 /// - Reuses `DriverDiscover` (`collectAlFiles`, `sortPaths`, `hasTestBlock`, `parsePartition`, `matchesPartition`)
-/// - Runs a bounded `-j N` (default `4`, clamped `1..32`) process-per-suite pool via `posix_spawn` + `waitpid(-1, ...)`
+/// - Runs a bounded `-j N` (default `4`, clamped `1..64`) process-per-suite pool via `posix_spawn` + `waitpid(-1, ...)`
 /// - Quiet-pass / verbose-failure per-slot log capture (never deadlocks on large output; clean JSON under `--json`)
 /// - Propagates `--strict-targets` (`AL_TEST_STRICT_TARGETS=1`) for BOTH single-file and parallel directory runs.
 mod compiler.driver.al_runner
@@ -115,18 +115,24 @@ pub struct DriverRunner {
         0
     }
 
+    /// Maximum concurrent test-suite jobs (`64`).
+    pub static fun maxJobsCap() -> u32 { 64 }
+
+    /// Maximum forwarded flag tokens (`128`, enough for `64` `-l`/`-L`/`-framework` pairs).
+    pub static fun maxForwardedFlags() -> usize { 128 }
+
     private static fun parseRunnerMetaFlag(
         _ argvPtr: *u64, i: usize, nArgs: usize, cfg: inout Span<u32>, partCfg: inout Span<u32>
     ) -> usize {
         let arg = argvPtr[i] as Str
         if DriverRunner.isJobsValueFlag(arg) && i +% 1 < nArgs {
             let jv: u32 = DriverRunner.parsePosInt(argvPtr[i +% 1] as Str)
-            cfg[0] = jv == 0 ? 0 : (jv > 32 ? 32 : jv)
+            cfg[0] = jv == 0 ? 0 : (jv > 64 ? 64 : jv)
             cfg[2] = 1
             return 2
         }
         let inlJ: u32 = DriverRunner.parseInlineJobs(arg)
-        if inlJ != 0 { cfg[0] = inlJ > 32 ? 32 : inlJ
+        if inlJ != 0 { cfg[0] = inlJ > 64 ? 64 : inlJ
             cfg[2] = 1
             return 1 }
         if DriverFS.strEquals(arg, "--partition") && i +% 1 < nArgs {
@@ -155,7 +161,7 @@ pub struct DriverRunner {
         1
     }
 
-    /// Parses runner flags into `cfg`: `[0]=jobs (1..32, default 4, 0=invalid)`, `[1]=isJson`, `[2]=explicitMulti`, `[3]=badPart`, `[4]=hasDir`, `[5]=posCount`.
+    /// Parses runner flags into `cfg`: `[0]=jobs (1..64, default 4, 0=invalid)`, `[1]=isJson`, `[2]=explicitMulti`, `[3]=badPart`, `[4]=hasDir`, `[5]=posCount`.
     pub static fun parseRunnerArgs(
         argc: i32, _ argv: Str, cfg: inout Span<u32>, partCfg: inout Span<u32>,
         fwdFlags: inout Span<u64>, fwdCnt: inout Span<u32>
@@ -243,14 +249,14 @@ pub struct DriverRunner {
     }
 
     private static fun appendU32Ascii(val: u32, out: inout Span<u8>, at pos0: usize) -> usize {
-        var digits = Span<u8>(stack: 12)
+        var digits = Span<u8>(stack: 24)
         var n: usize = 0
         var v: u32 = val
         if v == 0 {
             digits[0] = '0'
             n = 1
         } else {
-            while v > 0 limit 10 {
+            while v > 0 && n < 24 limit 24 {
                 digits[n] = ('0' +% ((v % 10) as u8)) as u8
                 v = v / 10
                 n +%= 1
@@ -292,7 +298,7 @@ pub struct DriverRunner {
     private static fun spawnSuiteInSlot(
         _ selfBin: Str, _ suitePath: Str, _ fwdFlags: Span<u64>, fwdCnt: usize, _ logPath: Str
     ) -> i32 {
-        var cArgv = Span<u64>(stack: 48)
+        var cArgv = Span<u64>(stack: 160)
         cArgv[0] = selfBin as u64
         cArgv[1] = "test" as u64
         cArgv[2] = "--auto" as u64
@@ -352,7 +358,7 @@ pub struct DriverRunner {
         let donePid: i32 = waitpid(-1, statusBuf.ptr, 0)
         if donePid <= 0 { return }
         let rc: i32 = (statusBuf[0] & 0x7F) != 0 ? 128 : (((statusBuf[0] >> 8) & 0xFF) as i32)
-        var logBuf = Span<u8>(stack: 64)
+        var logBuf = Span<u8>(stack: 256)
         for s in 0..maxJobs {
             if slotPids[s] == donePid {
                 let sIdx = slotIdx[s] as usize
@@ -400,13 +406,13 @@ pub struct DriverRunner {
         let t0: u64 = DriverFS.nowNs()
         let gpFn: Str = DriverRunner.posixSym("getpid")
         let parentPid: u32 = (gpFn as u64) != 0 ? (unsafe { UnsafeRawBuffer.call0(gpFn) } as u32) : 1
-        var slotPids = Span<i32>(stack: 32)
-        var slotIdx = Span<u32>(stack: 32)
+        var slotPids = Span<i32>(stack: 64)
+        var slotIdx = Span<u32>(stack: 64)
         var counts = Span<u32>(stack: 3)
-        var logBuf = Span<u8>(stack: 64)
+        var logBuf = Span<u8>(stack: 256)
         var next: usize = 0
-        while next < total || counts[2] > 0 limit 16_384 {
-            while next < total && (counts[2] as usize) < maxJobs limit 32 {
+        while next < total || counts[2] > 0 limit 65_536 {
+            while next < total && (counts[2] as usize) < maxJobs limit 64 {
                 let s: usize = DriverRunner.findFreeSlot(slotPids, maxJobs: maxJobs)
                 if s >= maxJobs { break }
                 let pStr: Str = pathPool[(selectedOffs[next] as usize)..pathPool.count].ptr
@@ -438,7 +444,7 @@ pub struct DriverRunner {
         if fanRc >= 0 { return fanRc }
         var cfg = Span<u32>(stack: 8)
         var partCfg = Span<u32>(stack: 4)
-        var fwdFlags = Span<u64>(stack: 32)
+        var fwdFlags = Span<u64>(stack: 128)
         var fwdCnt = Span<u32>(stack: 1)
         DriverRunner.parseRunnerArgs(argc: argc, argv, &cfg, &partCfg, &fwdFlags, &fwdCnt)
         if !DriverRunner.shouldUseRunner(cfg) { return -1 }
@@ -450,9 +456,9 @@ pub struct DriverRunner {
             DriverFS.printStr("al test: invalid --partition spec (expected slice:m/n or hash:m/n)\n")
             return 2
         }
-        var pathPool = Span<u8>.allocate(count: 524_288)
-        var allOffs = Span<u32>.allocate(count: 4096)
-        var selectedOffs = Span<u32>.allocate(count: 4096)
+        var pathPool = Span<u8>.allocate(count: 2_097_152)
+        var allOffs = Span<u32>.allocate(count: 16_384)
+        var selectedOffs = Span<u32>.allocate(count: 16_384)
         defer { pathPool.deallocate() }
         defer { allOffs.deallocate() }
         defer { selectedOffs.deallocate() }

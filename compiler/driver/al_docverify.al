@@ -98,7 +98,7 @@ pub struct DriverDocVerify {
         _ rootPath: Str, mode: u32, depth: u32,
         pathPool: inout Span<u8>, pathOffs: inout Span<u32>, meta: inout Span<u32>
     ) {
-        if depth > 16 {
+        if depth > 64 {
             return
         }
         let dir: Str = opendir(rootPath)
@@ -108,8 +108,8 @@ pub struct DriverDocVerify {
         }
         let nameOff: usize = Target.os == .linux ? 19 : 21
         let typeOff: usize = Target.os == .linux ? 18 : 20
-        var child = Span<u8>(stack: 512)
-        for _ in 0..16_384 {
+        var child = Span<u8>(stack: 2048)
+        for _ in 0..65_536 {
             let ent: Str = readdir(dir)
             if (ent as u64) == 0 {
                 break
@@ -145,10 +145,10 @@ pub struct DriverDocVerify {
     }
 
     private static fun runSnippetAl(_ alBin: Str, _ code: Span<u8>, kind: u32) -> i32 {
-        var wrapped = Span<u8>(heap: 262_144)
+        var wrapped = Span<u8>(heap: 1_048_576)
         var wpos = Span<usize>(stack: 1)
         let act: u32 = MdDocTest.wrapSnippetAsAl(code, &wrapped, &wpos)
-        var tmpBuf = Span<u8>(stack: 1024)
+        var tmpBuf = Span<u8>(stack: 2048)
         let _tn: usize = DriverPaths.makeUniqueTmpPath("al_docverify_", ".al", &tmpBuf)
         let okW: bool = DriverFS.writeExclusivePrivate(tmpBuf.ptr, wrapped, byteCount: wpos[0])
         wrapped.deallocate()
@@ -168,7 +168,7 @@ pub struct DriverDocVerify {
         kind == 3 ? (rc != 0 ? 0 : 1) : rc
     }
 
-    private static fun splitSnippetSpec(
+    pub static fun splitSnippetSpec(
         _ mdSrc: Span<u8>, sOff: usize, sLen: usize,
         pathOut: inout Span<u8>, regOut: inout Span<u8>, regLen: inout Span<usize>
     ) {
@@ -213,11 +213,11 @@ pub struct DriverDocVerify {
         bOff: usize, bLen: usize, lineNo: u32, sOff: usize, sLen: usize,
         syncOut: inout Span<u8>, syncLen: inout Span<usize>, stats: inout Span<u32>
     ) -> bool {
-        var backingPath = Span<u8>(stack: 512)
-        var regName = Span<u8>(stack: 128)
+        var backingPath = Span<u8>(stack: 2048)
+        var regName = Span<u8>(stack: 512)
         var regLen = Span<usize>(stack: 1)
         DriverDocVerify.splitSnippetSpec(mdSrc, sOff: sOff, sLen: sLen, &backingPath, &regName, &regLen)
-        var alBuf = Span<u8>(heap: 524_288)
+        var alBuf = Span<u8>(heap: 2_097_152)
         let alN: usize = DriverFS.readFileInto(backingPath.ptr, &alBuf, at: 0)
         if alN == 0xFFFF_FFFF || alN == 0 {
             alBuf.deallocate()
@@ -261,15 +261,15 @@ pub struct DriverDocVerify {
         _ mdPath: Str, _ mdSrc: Span<u8>, n: usize,
         _ bOffs: Span<u32>, _ bLens: Span<u32>, _ sOffs: Span<u32>, _ sLens: Span<u32>
     ) -> bool {
-        var out = Span<u8>(heap: 1_048_576)
+        var out = Span<u8>(heap: 4_194_304)
         var pos: usize = 0
         var cursor: usize = 0
         var changed = false
-        var regOut = Span<u8>(heap: 262_144)
+        var regOut = Span<u8>(heap: 1_048_576)
         var regLen = Span<usize>(stack: 1)
-        var alBuf = Span<u8>(heap: 524_288)
-        var backingPath = Span<u8>(stack: 512)
-        var regName = Span<u8>(stack: 128)
+        var alBuf = Span<u8>(heap: 2_097_152)
+        var backingPath = Span<u8>(stack: 2048)
+        var regName = Span<u8>(stack: 512)
         var rNameLen = Span<usize>(stack: 1)
         for k in 0..n {
             if sLens[k] == 0 {
@@ -304,7 +304,7 @@ pub struct DriverDocVerify {
         if rc == 0 || kind == 3 || ctxLen == 0 {
             return rc
         }
-        var comb = Span<u8>(heap: 262_144)
+        var comb = Span<u8>(heap: 1_048_576)
         var pos: usize = 0
         DriverDocVerify.copySliceToOut(ctxBuf, lo: 0, hi: ctxLen, &comb, &pos)
         DriverDocVerify.copySliceToOut(code, lo: 0, hi: code.count, &comb, &pos)
@@ -335,22 +335,22 @@ pub struct DriverDocVerify {
     }
 
     private static fun verifyMarkdownFile(_ alBin: Str, mode: u32, _ path: Str, stats: inout Span<u32>) {
-        var buf = Span<u8>(heap: 1_048_576)
+        var buf = Span<u8>(heap: 4_194_304)
         let nBytes: usize = DriverFS.readFileInto(path, &buf, at: 0)
         if nBytes == 0xFFFF_FFFF || nBytes == 0 {
             buf.deallocate()
             return
         }
-        var bOffs = Span<u32>(stack: 256)
-        var bLens = Span<u32>(stack: 256)
-        var bLines = Span<u32>(stack: 256)
-        var bKinds = Span<u32>(stack: 256)
-        var sOffs = Span<u32>(stack: 256)
-        var sLens = Span<u32>(stack: 256)
+        var bOffs = Span<u32>(heap: 1024)
+        var bLens = Span<u32>(heap: 1024)
+        var bLines = Span<u32>(heap: 1024)
+        var bKinds = Span<u32>(heap: 1024)
+        var sOffs = Span<u32>(heap: 1024)
+        var sLens = Span<u32>(heap: 1024)
         let n: usize = MdDocTest.scanMarkdown(buf[0..nBytes], &bOffs, &bLens, &bLines, &bKinds, &sOffs, &sLens)
-        var syncOut = Span<u8>(heap: 262_144)
+        var syncOut = Span<u8>(heap: 1_048_576)
         var syncLen = Span<usize>(stack: 1)
-        var ctxBuf = Span<u8>(heap: 131_072)
+        var ctxBuf = Span<u8>(heap: 524_288)
         var ctxPos = Span<usize>(stack: 1)
         var needRewrite = false
         for k in 0..n {
@@ -376,20 +376,20 @@ pub struct DriverDocVerify {
     }
 
     private static fun verifyHtmlFile(_ alBin: Str, _ path: Str, stats: inout Span<u32>) {
-        var buf = Span<u8>(heap: 1_048_576)
+        var buf = Span<u8>(heap: 4_194_304)
         let nBytes: usize = DriverFS.readFileInto(path, &buf, at: 0)
         if nBytes == 0xFFFF_FFFF || nBytes == 0 {
             buf.deallocate()
             return
         }
-        var bOffs = Span<u32>(stack: 256)
-        var bLens = Span<u32>(stack: 256)
-        var bLines = Span<u32>(stack: 256)
-        var bKinds = Span<u32>(stack: 256)
+        var bOffs = Span<u32>(heap: 1024)
+        var bLens = Span<u32>(heap: 1024)
+        var bLines = Span<u32>(heap: 1024)
+        var bKinds = Span<u32>(heap: 1024)
         let n: usize = MdDocTest.scanHtml(buf[0..nBytes], &bOffs, &bLens, &bLines, &bKinds)
-        var dec = Span<u8>(heap: 262_144)
+        var dec = Span<u8>(heap: 1_048_576)
         var dpos = Span<usize>(stack: 1)
-        var ctxBuf = Span<u8>(heap: 131_072)
+        var ctxBuf = Span<u8>(heap: 524_288)
         var ctxPos = Span<usize>(stack: 1)
         for k in 0..n {
             stats[0] +%= 1
@@ -404,7 +404,7 @@ pub struct DriverDocVerify {
     }
 
     private static fun verifyAlDocTests(_ alBin: Str, _ path: Str, stats: inout Span<u32>) {
-        var buf = Span<u8>(heap: 524_288)
+        var buf = Span<u8>(heap: 2_097_152)
         let nBytes: usize = DriverFS.readFileInto(path, &buf, at: 0)
         let hasDt: bool = nBytes != 0xFFFF_FFFF && nBytes > 0 && DocTestExtract.containsDocTest(buf, off: 0, len: nBytes)
         buf.deallocate()
@@ -440,8 +440,8 @@ pub struct DriverDocVerify {
     }
 
     private static fun runDocMode(t0: u64, _ alBin: Str, mode: u32, _ targetPath: Str) -> i32 {
-        var pathPool = Span<u8>(heap: 262_144)
-        var pathOffs = Span<u32>(heap: 4096)
+        var pathPool = Span<u8>(heap: 1_048_576)
+        var pathOffs = Span<u32>(heap: 16_384)
         var meta = Span<u32>(stack: 2)
         DriverDocVerify.collectFilesRec(targetPath, mode: mode, depth: 0, &pathPool, &pathOffs, &meta)
         let fCount = meta[0] as usize
@@ -471,7 +471,7 @@ pub struct DriverDocVerify {
         var mode: u32 = 0
         var target: Str = ""
         var i: i32 = 2
-        while i < argc limit 32 {
+        while i < argc limit 128 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverFS.strEquals(a, "--verify") {
                 mode = 1
