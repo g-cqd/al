@@ -13,6 +13,7 @@
 /// ```
 proven mod al.std.ml.gated_deltanet
 
+use al.std.intrinsics.accel
 use al.std.math.float_math
 use al.std.ml.dequant
 use al.std.ml.nn_ops
@@ -79,22 +80,34 @@ pub struct GatedDeltaNet: Sendable {
             }
             outMixed[c] = NnOps.silu(sum)
         }
-        // Slide history window forward by one token
+        // Slide history window forward by one token via 4-wide NEON vector copies
         for tap in 0..(w -% 2) {
             let dstBase: usize = tap *% ch
             let srcBase: usize = (tap +% 1) *% ch
-            for c in 0..ch {
+            var c: usize = 0
+            while c +% 4 <= ch limit 16_384 {
+                Simd4<f32>.load(history, at: srcBase +% c).store(&history, at: dstBase +% c)
+                c +%= 4
+            }
+            while c < ch limit 4 {
                 history[dstBase +% c] = history[srcBase +% c]
+                c +%= 1
             }
         }
         let tailBase: usize = (w -% 2) *% ch
-        for c in 0..ch {
-            history[tailBase +% c] = projMixed[c]
+        var tc: usize = 0
+        while tc +% 4 <= ch limit 16_384 {
+            Simd4<f32>.load(projMixed, at: tc).store(&history, at: tailBase +% tc)
+            tc +%= 4
+        }
+        while tc < ch limit 4 {
+            history[tailBase +% tc] = projMixed[tc]
+            tc +%= 1
         }
         true
     }
 
-    /// Per-head L2 normalization of Q and K in `mixed` via 4-wide NEON `Simd4<f32>.fma`/`mul`, scaling Q by `1 / sqrt(keyHeadDim)`.
+    /// Per-head L2 normalization of Q and K in `mixed` via single-proxy `AlAccel.dotF32` + 8-wide NEON `Simd4<f32>.mul`, scaling Q by `1 / sqrt(keyHeadDim)`.
     pub static fun l2NormalizeQK(_ geom: DeltaNetGeometry, eps: f32, mixed: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
         let kd: usize = geom.keyHeadDim
@@ -107,23 +120,17 @@ pub struct GatedDeltaNet: Sendable {
             let mult: f32 = part == 0 ? qScale : 1.0
             for h in 0..geom.keyHeadCount {
                 let base: usize = part *% kw +% h *% kd
-                var vSS = Simd4<f32>.splat(0.0)
-                var d: usize = 0
-                while d +% 4 <= kd limit 1024 {
-                    let vx = Simd4<f32>.load(mixed, at: base +% d)
-                    vSS = vx.fma(vx, vSS)
-                    d +%= 4
-                }
-                var sumSq: f32 = vSS.reduceAdd()
-                while d < kd limit 4 {
-                    let xv: f32 = mixed[base +% d]
-                    sumSq = Math.fma32(xv, xv, sumSq)
-                    d +%= 1
-                }
+                let headSlice: Span<f32> = mixed[base..(base +% kd)]
+                let sumSq: f32 = AlAccel.dotF32(headSlice, headSlice, count: kd)
                 let inv: f32 = mult / FloatMath.sqrt(sumSq + eps)
                 let vInv = Simd4<f32>.splat(inv)
-                d = 0
-                while d +% 4 <= kd limit 1024 {
+                var d: usize = 0
+                while d +% 8 <= kd limit 512 {
+                    Simd4<f32>.load(mixed, at: base +% d).mul(vInv).store(&mixed, at: base +% d)
+                    Simd4<f32>.load(mixed, at: base +% d +% 4).mul(vInv).store(&mixed, at: base +% d +% 4)
+                    d +%= 8
+                }
+                if d +% 4 <= kd {
                     Simd4<f32>.load(mixed, at: base +% d).mul(vInv).store(&mixed, at: base +% d)
                     d +%= 4
                 }
@@ -137,7 +144,7 @@ pub struct GatedDeltaNet: Sendable {
     }
 
     /// Updates one row `state[start .. start + kd)` with `retention`, `key`, `value`, `strength`, `query`
-    /// using 4-wide NEON `Simd4<f32>.mul` + `Simd4<f32>.fma` (`FMUL.4S` / `FMLA.4S` + `reduceAdd()`).
+    /// using dual-unrolled 8-wide NEON `Simd4<f32>.mul` + `Simd4<f32>.fma` (`FMUL.4S` / `FMLA.4S`).
     private static fun deltaRuleRow(
         state: inout Span<f32>,
         start: usize,
@@ -150,15 +157,25 @@ pub struct GatedDeltaNet: Sendable {
     ) -> f32
     spec { effects no_alloc, no_recursion } {
         let vRet = Simd4<f32>.splat(retention)
-        var vProj = Simd4<f32>.splat(0.0)
+        var vProj0 = Simd4<f32>.splat(0.0)
+        var vProj1 = vProj0
         var c: usize = 0
-        while c +% 4 <= kd limit 1024 {
+        while c +% 8 <= kd limit 512 {
+            let vs0 = Simd4<f32>.load(state, at: start +% c).mul(vRet)
+            let vs1 = Simd4<f32>.load(state, at: start +% c +% 4).mul(vRet)
+            vs0.store(&state, at: start +% c)
+            vs1.store(&state, at: start +% c +% 4)
+            vProj0 = vs0.fma(Simd4<f32>.load(kSlice, at: c), vProj0)
+            vProj1 = vs1.fma(Simd4<f32>.load(kSlice, at: c +% 4), vProj1)
+            c +%= 8
+        }
+        if c +% 4 <= kd {
             let vs = Simd4<f32>.load(state, at: start +% c).mul(vRet)
             vs.store(&state, at: start +% c)
-            vProj = vs.fma(Simd4<f32>.load(kSlice, at: c), vProj)
+            vProj0 = vs.fma(Simd4<f32>.load(kSlice, at: c), vProj0)
             c +%= 4
         }
-        var projected: f32 = vProj.reduceAdd()
+        var projected: f32 = vProj0.add(vProj1).reduceAdd()
         while c < kd limit 4 {
             let sv: f32 = state[start +% c] * retention
             state[start +% c] = sv
@@ -167,17 +184,25 @@ pub struct GatedDeltaNet: Sendable {
         }
         let corr: f32 = (valElem - projected) * strength
         let vCorr = Simd4<f32>.splat(corr)
-        var vRead = Simd4<f32>.splat(0.0)
+        var vRead0 = Simd4<f32>.splat(0.0)
+        var vRead1 = vRead0
         c = 0
-        while c +% 4 <= kd limit 1024 {
-            let vk = Simd4<f32>.load(kSlice, at: c)
-            let vq = Simd4<f32>.load(qSlice, at: c)
-            let vsNew = vk.fma(vCorr, Simd4<f32>.load(state, at: start +% c))
-            vsNew.store(&state, at: start +% c)
-            vRead = vsNew.fma(vq, vRead)
+        while c +% 8 <= kd limit 512 {
+            let vsN0 = Simd4<f32>.load(kSlice, at: c).fma(vCorr, Simd4<f32>.load(state, at: start +% c))
+            let vsN1 = Simd4<f32>.load(kSlice, at: c +% 4).fma(vCorr, Simd4<f32>.load(state, at: start +% c +% 4))
+            vsN0.store(&state, at: start +% c)
+            vsN1.store(&state, at: start +% c +% 4)
+            vRead0 = vsN0.fma(Simd4<f32>.load(qSlice, at: c), vRead0)
+            vRead1 = vsN1.fma(Simd4<f32>.load(qSlice, at: c +% 4), vRead1)
+            c +%= 8
+        }
+        if c +% 4 <= kd {
+            let vsN = Simd4<f32>.load(kSlice, at: c).fma(vCorr, Simd4<f32>.load(state, at: start +% c))
+            vsN.store(&state, at: start +% c)
+            vRead0 = vsN.fma(Simd4<f32>.load(qSlice, at: c), vRead0)
             c +%= 4
         }
-        var readOut: f32 = vRead.reduceAdd()
+        var readOut: f32 = vRead0.add(vRead1).reduceAdd()
         while c < kd limit 4 {
             let svNew: f32 = Math.fma32(kSlice[c], corr, state[start +% c])
             state[start +% c] = svNew

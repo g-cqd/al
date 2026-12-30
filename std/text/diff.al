@@ -79,7 +79,43 @@ pub struct LineDiff: Sendable {
     /// Maximum lines per side handled in stack storage (`512`).
     pub static let maxLines: usize = 512
 
-    /// Splits `src[0..length)` into `DiffLine` descriptors (stripping `\n` and optional `\r`).
+    private static fun findNextNewline(_ src: Span<u8>, from start: usize, length: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= length && length <= src.count && length <= 1_000_000_000; ensures result <= length } {
+        let vNl = Simd16<u8>.splat('\n')
+        var i: usize = start
+        while i + 64 <= length invariant i <= length limit length - i {
+            let m0 = Simd16<u8>.load(src, at: i).eqMask(vNl)
+            let m1 = Simd16<u8>.load(src, at: i +% 16).eqMask(vNl)
+            let m2 = Simd16<u8>.load(src, at: i +% 32).eqMask(vNl)
+            let m3 = Simd16<u8>.load(src, at: i +% 48).eqMask(vNl)
+            if m0.or(m1).or(m2.or(m3)).anyNonzero() {
+                return i +% (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize)
+            }
+            i += 64
+        }
+        while i + 16 <= length invariant i <= length limit 4 {
+            let m = Simd16<u8>.load(src, at: i).eqMask(vNl)
+            if m.anyNonzero() { return i +% (Bits.trailingZeros32(m.movemask()) as usize) }
+            i += 16
+        }
+        while i < length invariant i <= length limit 16 {
+            if src[i] == '\n' { return i }
+            i += 1
+        }
+        length
+    }
+
+    private static fun hashLineNoCr(_ src: Span<u8>, from lo: usize, to hi: usize) -> u64
+    spec { effects no_alloc, no_recursion; requires lo <= hi && hi <= src.count && hi <= 1_000_000_000 } {
+        var h: u64 = 14_695_981_039_346_656_037
+        for i in lo..hi {
+            let b: u8 = src[i]
+            if b != '\r' { h = (h ^ (b as u64)) *% 1_099_511_628_211 }
+        }
+        h
+    }
+
+    /// Splits `src[0..length)` into `DiffLine` descriptors using 64B `anyNonzero + movemask64` newline scanning (stripping `\n` and optional `\r`).
     pub static fun splitLines(_ src: Span<u8>, length: usize, outLines: inout Span<DiffLine>) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -91,29 +127,17 @@ pub struct LineDiff: Sendable {
         }
         var count: usize = 0
         var lineStart: usize = 0
-        var h: u64 = 14_695_981_039_346_656_037
-        for i in 0..length {
-            let b: u8 = src[i]
-            if b == '\n' {
-                if count < outLines.count {
-                    let lineLen: usize = i > lineStart && src[i -% 1] == '\r' ? (i -% 1 -% lineStart) : (i -% lineStart)
-                    outLines[count] = DiffLine(start: lineStart as u32, length: lineLen as u32, hash: h)
-                    count +%= 1
-                }
-                lineStart = i +% 1
-                h = 14_695_981_039_346_656_037
-            } else if b != '\r' {
-                h = (h ^ (b as u64)) *% 1_099_511_628_211
-            }
-        }
-        if lineStart < length && count < outLines.count {
-            outLines[count] = DiffLine(start: lineStart as u32, length: (length -% lineStart) as u32, hash: h)
+        while lineStart < length && count < outLines.count invariant lineStart <= length && count <= outLines.count limit length - lineStart {
+            let nl: usize = LineDiff.findNextNewline(src, from: lineStart, length: length)
+            let lineLen: usize = (nl < length && nl > lineStart && src[nl -% 1] == '\r') ? (nl -% 1 -% lineStart) : (nl -% lineStart)
+            outLines[count] = DiffLine(start: lineStart as u32, length: lineLen as u32, hash: LineDiff.hashLineNoCr(src, from: lineStart, to: nl))
             count +%= 1
+            lineStart = nl < length ? (nl +% 1) : length
         }
         count
     }
 
-    /// Exact byte comparison of two `DiffLine` entries (fast-path rejects hash/length mismatches in `O(1)`).
+    /// Exact byte comparison of two `DiffLine` entries (O(1) hash/length reject + 64B/16B `Simd16<u8>` fast-skip comparison).
     pub static fun linesEqual(_ aSrc: Span<u8>, _ a: DiffLine, _ bSrc: Span<u8>, _ b: DiffLine) -> bool
     spec { effects no_alloc, no_recursion } {
         if a.hash != b.hash || a.length != b.length {
@@ -125,10 +149,22 @@ pub struct LineDiff: Sendable {
         if aStart > aSrc.count || len > aSrc.count -% aStart || bStart > bSrc.count || len > bSrc.count -% bStart {
             return false
         }
-        for i in 0..len {
-            if aSrc[aStart +% i] != bSrc[bStart +% i] {
-                return false
-            }
+        var i: usize = 0
+        while i +% 64 <= len limit 16_777_216 {
+            let d0 = Simd16<u8>.load(aSrc, at: aStart +% i).xor(Simd16<u8>.load(bSrc, at: bStart +% i))
+            let d1 = Simd16<u8>.load(aSrc, at: aStart +% i +% 16).xor(Simd16<u8>.load(bSrc, at: bStart +% i +% 16))
+            let d2 = Simd16<u8>.load(aSrc, at: aStart +% i +% 32).xor(Simd16<u8>.load(bSrc, at: bStart +% i +% 32))
+            let d3 = Simd16<u8>.load(aSrc, at: aStart +% i +% 48).xor(Simd16<u8>.load(bSrc, at: bStart +% i +% 48))
+            if d0.or(d1).or(d2.or(d3)).anyNonzero() { return false }
+            i +%= 64
+        }
+        while i +% 16 <= len limit 4 {
+            if Simd16<u8>.load(aSrc, at: aStart +% i).xor(Simd16<u8>.load(bSrc, at: bStart +% i)).anyNonzero() { return false }
+            i +%= 16
+        }
+        while i < len limit 16 {
+            if aSrc[aStart +% i] != bSrc[bStart +% i] { return false }
+            i +%= 1
         }
         true
     }

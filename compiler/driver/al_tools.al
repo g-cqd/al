@@ -111,17 +111,17 @@ pub struct DriverCliTools {
         DriverFS.printStr(")\n")
         (checkOnly && changed > 0) ? 1 : 0
     }
-    private static fun dispatchAnalyzeOrCov(t0: u64, modeCode: u32, outPath: Str, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>) -> i32 {
+    private static fun dispatchAnalyzeOrCov(t0: u64, modeCode: u32, optFlags: u32, outPath: Str, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>) -> i32 {
         if modeCode == 23 { return DriverPkgCli.runCoverage(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
         if modeCode == 24 { return DriverPkgCli.runObligations(t0: t0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta) }
-        if modeCode == 19 { return DriverAnalyze.runDeadcode(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
-        if modeCode == 20 { return DriverAnalyze.runClones(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, tokPool, fileMeta) }
+        if modeCode == 19 { return DriverAnalyze.runDeadcode(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta, optFlags: optFlags) }
+        if modeCode == 20 { return DriverAnalyze.runClonesWithSrc(t0: t0, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
         if modeCode == 21 { return DriverAnalyze.runLeaks(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
         DriverAnalyze.runSearch(t0: t0, outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
     }
     /// Dispatches `audit` (12), `doc` (13), and extended tool modes (`14..24`).
     pub static fun dispatchAuditDocOrTool(t0: u64, modeCode: u32, optFlags: u32, outPath: Str, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>) -> i32 {
-        if modeCode >= 19 { return DriverCliTools.dispatchAnalyzeOrCov(t0: t0, modeCode: modeCode, outPath: outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
+        if modeCode >= 19 { return DriverCliTools.dispatchAnalyzeOrCov(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
         if modeCode == 18 { return DriverCliTools.runFormat(t0: t0, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta) }
         if modeCode == 13 {
             if (optFlags & 4096) != 0 { return DriverPkgCli.runDocCheck(t0: t0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta) }

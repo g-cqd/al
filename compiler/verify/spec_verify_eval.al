@@ -399,23 +399,36 @@ pub struct SpecEval {
         }
     }
 
-    /// Recursively narrows `env` from `requires` conjunctions (`A && B`) and constant bounds.
+    private static fun applyEqDisjRequires(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, lhs: u32, rhs: u32, env: inout Span<u64>) {
+        if AstArena.nodeKind(ast, lhs) != AstKind.binary || AstArena.nodeAux(ast, lhs) != 48 || AstArena.nodeKind(ast, rhs) != AstKind.binary || AstArena.nodeAux(ast, rhs) != 48 { return }
+        var c1 = Span<u64>(stack: 4)
+        var c2 = Span<u64>(stack: 4)
+        var s = Span<u8>(stack: 1)
+        if !SpecEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeB(ast, lhs), &c1) || !SpecEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeB(ast, rhs), &c2) { return }
+        let k1: u32 = SpecEval.varOrSelfKey(src, tokens, ast, node: AstArena.nodeA(ast, lhs), &s)
+        if k1 == 0 || k1 != SpecEval.varOrSelfKey(src, tokens, ast, node: AstArena.nodeA(ast, rhs), &s) { return }
+        let v1 = c1[0] as i64
+        let v2 = c2[0] as i64
+        SpecEnv.narrowVar(&env, k: k1, nLo: v1 < v2 ? v1 : v2, nHi: v1 > v2 ? v1 : v2, nUb: 0)
+    }
+
+    /// Recursively narrows `env` from `requires` conjunctions (`A && B`), same-var equality disjunctions (`x == c1 || x == c2`), and constant bounds.
     pub static fun applyRequires(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, exprN: u32, depth: u32, env: inout Span<u64>) {
-        if exprN == 0 || depth > 32 || AstArena.nodeKind(ast, exprN) != AstKind.binary {
-            return
-        }
+        if exprN == 0 || depth > 32 || AstArena.nodeKind(ast, exprN) != AstKind.binary { return }
         let op: u32 = AstArena.nodeAux(ast, exprN)
         let lhs: u32 = AstArena.nodeA(ast, exprN)
         let rhs: u32 = AstArena.nodeB(ast, exprN)
-        if op == 66 {
-            SpecEval.applyRequires(src, tokens, ast, exprN: lhs, depth: depth +% 1, &env)
+        if op == 66 { SpecEval.applyRequires(src, tokens, ast, exprN: lhs, depth: depth +% 1, &env)
             SpecEval.applyRequires(src, tokens, ast, exprN: rhs, depth: depth +% 1, &env)
-            return
-        }
+            return }
+        if op == 68 { SpecEval.applyEqDisjRequires(src, tokens, ast, lhs: lhs, rhs: rhs, &env)
+            return }
         SpecEval.applyOneRequireCmp(src, tokens, ast, op: op, lhs: lhs, rhs: rhs, &env)
     }
 
     private static fun seedSignedParam(_ src: Span<u8>, tk: u64, k: u32, env: inout Span<u64>) {
+        let isSkip: bool = AstArena.tokenMatches(src, tk, b"f64") || AstArena.tokenMatches(src, tk, b"f32") || AstArena.tokenMatches(src, tk, b"u128") || AstArena.tokenMatches(src, tk, b"i128")
+        if isSkip { return }
         if AstArena.tokenMatches(src, tk, b"i8") { SpecEnv.bindVar(&env, k: k, lo: -128, hi: 127, ub: 5 << 8) }
         else if AstArena.tokenMatches(src, tk, b"i16") { SpecEnv.bindVar(&env, k: k, lo: -32_768, hi: 32_767, ub: 6 << 8) }
         else if AstArena.tokenMatches(src, tk, b"i32") { SpecEnv.bindVar(&env, k: k, lo: -2_147_483_648, hi: 2_147_483_647, ub: 7 << 8) }
@@ -428,10 +441,8 @@ pub struct SpecEval {
         let k: u32 = SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, paramNode))
         let tyN: u32 = AstArena.nodeA(ast, paramNode)
         let ti = tyN != 0 ? (AstArena.nodeToken(ast, tyN) as usize) : 0xFFFF_FFFF
-        guard ti < tokens.count else {
-            SpecEnv.bindVar(&env, k: k, lo: 0, hi: 0, ub: 3)
-            return
-        }
+        if ti >= tokens.count { SpecEnv.bindVar(&env, k: k, lo: 0, hi: 0, ub: 3)
+            return }
         let tk: u64 = tokens[ti]
         if AstArena.tokenMatches(src, tk, b"u8") { SpecEnv.bindVar(&env, k: k, lo: 0, hi: 255, ub: 1 << 8) }
         else if AstArena.tokenMatches(src, tk, b"u16") { SpecEnv.bindVar(&env, k: k, lo: 0, hi: 65_535, ub: 2 << 8) }

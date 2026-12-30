@@ -418,15 +418,6 @@ pub struct SpecVerifier {
         }
         errs
     }
-    private static fun checkSingleStmtBodySafety(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, bodyNode: u32, _ env: Span<u64>, specNode: u32) -> u32 {
-        let off = AstArena.nodeA(ast, bodyNode) as usize
-        if AstArena.nodeB(ast, bodyNode) != 1 || off >= extra.count { return 0 }
-        let st: u32 = extra[off]
-        let sk: u32 = AstArena.nodeKind(ast, st)
-        if sk == AstKind.expressionStatement || sk == AstKind.returnStatement { let ex: u32 = AstArena.nodeA(ast, st)
-            return (specNode != 0 ? SpecSafety.checkDivByZeroExpr(src, tokens, ast, extra, env, specNode: specNode, node: ex, depth: 0) : 0) +% SpecSafetyExt.checkSingleExprSafety(src, tokens, ast, extra, env, specNode: specNode, expr: ex) }
-        specNode != 0 ? SpecSafety.checkDivByZeroExpr(src, tokens, ast, extra, env, specNode: specNode, node: st, depth: 0) : 0
-    }
     private static fun checkBodySafetyFast(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, safetyRoot: u32, bodyNode: u32, _ env: Span<u64>, specNode: u32) -> u32 {
         let fl: u32 = SpecSafetyExt.scanBodySafetyFlags(src, tokens, bodyTok: AstArena.nodeToken(ast, bodyNode))
         var errs: u32 = 0
@@ -434,8 +425,8 @@ pub struct SpecVerifier {
             spanCaps[0] = 0
             errs +%= SpecSafety.checkStaticSpanOob(src, tokens, ast, extra, blk: bodyNode, &spanCaps, depth: 0) }
         if (fl & 2) != 0 { errs +%= SpecSafetyExt.checkBlockSlicesAndAliases(src, tokens, ast, extra, bodyNode: bodyNode) }
-        if safetyRoot != 0 { errs +%= SpecSafety.checkCallSiteRequires(src, tokens, ast, extra, moduleRoot: safetyRoot, node: bodyNode, depth: 0) }
-        errs +% SpecVerifier.checkSingleStmtBodySafety(src, tokens, ast, extra, bodyNode: bodyNode, env, specNode: specNode)
+        if safetyRoot != 0 { errs +%= SpecSafety.checkCallSiteRequiresEnv(src, tokens, ast, extra, moduleRoot: safetyRoot, env, node: bodyNode, depth: 0) }
+        errs +% SpecSafety.checkMultiStmtBodySafety(src, tokens, ast, extra, bodyNode: bodyNode, env, specNode: specNode)
     }
     private static fun verifyFnSpecCore(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, safetyRoot: u32, fileHasInv: bool, functionNode: u32, rep: inout Span<u32>) -> u32 {
         let metaOff = AstArena.nodeA(ast, functionNode) as usize
@@ -446,11 +437,8 @@ pub struct SpecVerifier {
         var baseEnv = Span<u64>(stack: 516)
         baseEnv[0] = 0
         baseEnv[3] = moduleRoot as u64
-        if !hasSpec && !fileHasInv {
-            if AstArena.nodeB(ast, bodyNode) == 1 { SpecSafety.seedParamsAndRequires(src, tokens, ast, extra, metaOff: metaOff, specNode: 0, &baseEnv) }
-            return SpecVerifier.checkBodySafetyFast(src, tokens, ast, extra, safetyRoot: safetyRoot, bodyNode: bodyNode, baseEnv, specNode: 0)
-        }
         SpecSafety.seedParamsAndRequires(src, tokens, ast, extra, metaOff: metaOff, specNode: specNode, &baseEnv)
+        if !hasSpec && !fileHasInv { return SpecVerifier.checkBodySafetyFast(src, tokens, ast, extra, safetyRoot: safetyRoot, bodyNode: bodyNode, baseEnv, specNode: 0) }
         var env = Span<u64>(stack: 516)
         SpecEval.copyEnv(baseEnv, &env)
         var retInt = Span<u64>(stack: 4)
@@ -465,11 +453,18 @@ pub struct SpecVerifier {
     pub static fun verifyFunctionSpecWithRoot(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, functionNode: u32, rep: inout Span<u32>) -> u32 { SpecVerifier.verifyFnSpecCore(src, tokens, ast, extra, moduleRoot: moduleRoot, safetyRoot: moduleRoot, fileHasInv: true, functionNode: functionNode, &rep) }
     /// Formally verifies every `requires` / `ensures` clause attached to `functionNode`.
     pub static fun verifyFunctionSpec(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, rep: inout Span<u32>) -> u32 { SpecVerifier.verifyFunctionSpecWithRoot(src, tokens, ast, extra, moduleRoot: 0, functionNode: functionNode, &rep) }
-    private static fun hasTopLevelSpec(_ ast: Span<u32>, _ extra: Span<u32>, dOff: usize, dCnt: usize) -> bool {
+    private static fun hasAnySpec(_ ast: Span<u32>, _ extra: Span<u32>, dOff: usize, dCnt: usize) -> bool {
         for i in 0..dCnt {
             if dOff +% i >= extra.count { break }
             let d: u32 = extra[dOff +% i]
-            if AstArena.nodeKind(ast, d) == AstKind.funDeclaration && (AstArena.nodeAux(ast, d) & 512) != 0 { return true }
+            let dk: u32 = AstArena.nodeKind(ast, d)
+            if dk == AstKind.funDeclaration && (AstArena.nodeAux(ast, d) & 512) != 0 { return true }
+            if dk == AstKind.structDeclaration {
+                let mOff = AstArena.nodeA(ast, d) as usize
+                for j in 0..(AstArena.nodeB(ast, d) as usize) {
+                    if mOff +% j < extra.count && AstArena.nodeKind(ast, extra[mOff +% j]) == AstKind.funDeclaration && (AstArena.nodeAux(ast, extra[mOff +% j]) & 512) != 0 { return true }
+                }
+            }
         }
         false
     }
@@ -479,7 +474,7 @@ pub struct SpecVerifier {
         var specErrs: u32 = (modFlags & 0x0200) != 0 ? LemmaDag.checkModuleAcyclic(src, tokens, ast, extra, moduleRoot: moduleRoot) : 0
         let dOff = AstArena.nodeA(ast, moduleRoot) as usize
         let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
-        let safetyRoot: u32 = SpecVerifier.hasTopLevelSpec(ast, extra, dOff: dOff, dCnt: dCnt) ? moduleRoot : 0
+        let safetyRoot: u32 = SpecVerifier.hasAnySpec(ast, extra, dOff: dOff, dCnt: dCnt) ? moduleRoot : 0
         let fileHasInv: bool = (modFlags & 0x0008) != 0
         for i in 0..dCnt {
             if dOff +% i >= extra.count { break }

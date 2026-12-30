@@ -13,6 +13,43 @@ pub struct DeadCodeKernel {
     /// Maximum declaration-graph nodes supported by `DeadCodeKernel` (`262,144`, 4× raised).
     pub static fun maxNodes() -> usize spec { effects no_alloc, no_recursion; ensures result == 262_144 } { 262_144 }
 
+    /// Computes 1-based line number of `byteOffset` within `src` (`no_alloc`, `no_recursion`).
+    pub static fun lineOfOffset(_ src: Span<u8>, byteOffset: usize) -> u32
+    spec { effects no_alloc, no_recursion } {
+        let lim: usize = byteOffset <= src.count ? byteOffset : src.count
+        var line: u32 = 1
+        for i in 0..lim {
+            if src[i] == '\n' && line < 0xFFFF_FFFF { line = line + 1 }
+        }
+        line
+    }
+
+    /// Scans balanced `{ ... }` starting at `startTok` (`kind == 33`) and returns the token index past the matching `}`.
+    pub static fun bodyTokenEnd(_ tokens: Span<u64>, startTok: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires startTok <= tokens.count; ensures result >= startTok && result <= tokens.count } {
+        if startTok >= tokens.count || (((tokens[startTok] >> 56) & 0xFF) as u8) != 33 { return startTok }
+        var depth: u32 = 0
+        var i: usize = startTok
+        while i < tokens.count invariant i >= startTok && i <= tokens.count limit tokens.count -% startTok +% 1 {
+            let k = ((tokens[i] >> 56) & 0xFF) as u8
+            if k == 33 { depth +%= 1 }
+            else if k == 34 {
+                depth -%= 1
+                if depth == 0 { return i +% 1 }
+            }
+            i +%= 1
+        }
+        tokens.count
+    }
+
+    /// Inserts declaration node `nodeId` into chained hash bucket `(nameHash & mask)` (`hashHead` initialized to `none()`).
+    pub static fun hashBucketInsert(hashHead: inout Span<u32>, hashNext: inout Span<u32>, nodeId: usize, nameHash: u64, mask: usize)
+    spec { effects no_alloc, no_recursion; requires nodeId < hashNext.count && mask < hashHead.count } {
+        let b: usize = (nameHash as usize) & mask
+        hashNext[nodeId] = hashHead[b]
+        hashHead[b] = nodeId as u32
+    }
+
     private static fun expandBreadthFirst(
         u: usize, n: usize, _ rowOffsets: Span<u32>, _ columnIndices: Span<u32>, level: u8,
         tailInput: usize, queue: inout Span<u32>, status: inout Span<u8>

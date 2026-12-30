@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.118.0] — Wave 118: P0 Verifier & Post-RA CT Soundness Hardening, Generalization Wave 2 (15 `std/` Modules), CryptoKit-Beating `std/crypto/`, 4p-bSOTA Studies + Wave 117 Gate #115 (`84487d48`)
+
+- **P0 Verifier Soundness Fixes & Live `FpCastGuard` (`E0212`) (`checker.al`, `fp_cast_guard.al`, `spec_{safety_ext,verify}.al`, `t_w118_verifier_soundness_p0` `4/4`):**
+  - Wired `FpCastGuard` (`E0212`) live into `checker.al` (catching & guarding real untrusted `f64->i64` UB in `std/encoding/plist/xml_writer.al:199` & `std/math/stats.al:154`); hardened exact `i8`/`i16`/`i32` `INT_MIN / -1` UB, exact bitwidth shift UB (`>= 8|16|32|64`), ternary `? :` `ensures`, `(A || B) ==> C` disjunction splitting, and wrapped `u8`/`u16` `result > x` rejection (`590/590` `std/` verified, `293/293` soundness PASS).
+- **P0 Post-RA Constant-Time Certifier Hardening (`post_ra_ct{,_insn}.al`, `t_w118_ct_cert_fdiv_stack_hardening` `3/3`):**
+  - Rejected all 16 ARM64 scalar/vector + `x86_64` SSE/AVX/AVX-512 IEEE `FDIV`/`FSQRT` encodings (`maskSecretDiv`) and added incoming 9th+ stack-passed argument taint tracking with exact per-lane slot clearing (`17/17` `test_crypto_ct.sh` PASS).
+- **Generalization Wave 2 Across 15 `std/` Modules (`t_w118_generalized_simd64_wave2` `7/7`, `t_w118_generalized_ml_data_wave2` `5/5`):**
+  - Upgraded 8 64 B `anyNonzero+movemask64` scanners (`std/encoding/{yaml,kdl,plist/xml_parser,plist/xml_writer}.al`, `std/text/{terminal_sanitize,markup/escape}.al`, `std/http/{sse,validation}.al`, `18/18` `x86_64`/`wasm32` PASS) and 7 ML/Data hardware SIMD modules (`std/ml/{k_quant,iquant,kv_quant,rope,moe_router}.al`, `std/data/{column,table_ops}.al`, `BL_SIMD_COUNT == 0`).
+- **CryptoKit-Beating `std/crypto/`, 4p-bSOTA Studies & Wave 117 Gate #115 (`115/115`):**
+  - Integrated verified `0`-lint `0`-unsafe `constant_time` `std/crypto/{aes_gcm,aes_gcm_neon,blake3,blake3_simd,sha256,sha512,mod}.al` (**AES-128-GCM `7.36 GB/s`**, **SHA-512 `1.59 GB/s`**, **BLAKE3 `2.97 GB/s` = `1.42×` C NEON**, **SHA-256 `2.40 GB/s`**) + 4 4p-bSOTA studies in `docs/research/`, added Wave 117 Gate #115 (`16/16` W117 tests), and synced `CHANGELOG.md` & `docs-site/content/reference/`.
+
+---
+
 ## [0.117.0] — Wave 117: Codebase-Wide Generalization — 11-Bit Compiler ISA Inlining, Live `@target` → LLVM Features, 8× 64 B `movemask64` Scanners, HW `FEAT_SHA3` TurboSHAKE, Generalized `std/ml` & `std/math` + Wave 116 Gate #114 (`a032471a`)
 
 - **Compiler-Wide Zero-`bl` Hardware Inlining & Live `@target(...)` → LLVM `"target-features"` (`t_w117_generalized_target_features_inlining` `1/1`):**

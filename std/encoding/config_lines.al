@@ -46,17 +46,40 @@ pub struct ConfigLines: Sendable {
         b == ' ' || b == '\t'
     }
 
-    /// Trims leading horizontal whitespace inside `src[start..end)`.
-    private static fun trimStart(_ src: Span<u8>, from start: usize, end: usize) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires start <= end && end <= src.count && end <= 1_000_000_000
-        ensures result >= start && result <= end
-    } {
+    @inline(always)
+    private static fun clampEnd(_ pos: usize, end: usize) -> usize
+    spec { effects no_alloc, no_recursion } { pos <= end ? pos : end }
+
+    /// Single-proxy `@target(simd)` 64B `anyNonzero + movemask64` horizontal whitespace skipper.
+    private @target(simd) static fun trimStart(_ src: Span<u8>, from start: usize, end: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= src.count && end <= 1_000_000_000; ensures result >= start && result <= end } {
+        let vSp = Simd16<u8>.splat(' ')
+        let vTab = Simd16<u8>.splat('\t')
+        let vAll = Simd16<u8>.splat(0xFF)
         var p: usize = start
-        while p < end && ConfigLines.isHSpace(src[p]) invariant p >= start && p <= end limit (end -% p) +% 1 {
-            p +%= 1
+        while end -% p >= 64 invariant p >= start && p <= end limit end -% p {
+            let m0 = (Simd16<u8>.load(src, at: p).eqMask(vSp) | Simd16<u8>.load(src, at: p).eqMask(vTab)) ^ vAll
+            let m1 = (Simd16<u8>.load(src, at: p +% 16).eqMask(vSp) | Simd16<u8>.load(src, at: p +% 16).eqMask(vTab)) ^ vAll
+            let m2 = (Simd16<u8>.load(src, at: p +% 32).eqMask(vSp) | Simd16<u8>.load(src, at: p +% 32).eqMask(vTab)) ^ vAll
+            let m3 = (Simd16<u8>.load(src, at: p +% 48).eqMask(vSp) | Simd16<u8>.load(src, at: p +% 48).eqMask(vTab)) ^ vAll
+            if (m0 | m1 | m2 | m3).anyNonzero() { return ConfigLines.clampEnd(p +% (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize), end: end) }
+            p +%= 64
         }
+        while end -% p >= 16 invariant p >= start && p <= end limit end -% p {
+            let c = Simd16<u8>.load(src, at: p)
+            let mask: u32 = ((c.eqMask(vSp) | c.eqMask(vTab)) ^ vAll).movemask() & 0xFFFF
+            if mask != 0 { return ConfigLines.clampEnd(p +% (Bits.trailingZeros32(mask) as usize), end: end) }
+            p +%= 16
+        }
+        while p < end && ConfigLines.isHSpace(src[p]) invariant p >= start && p <= end limit 16 { p +%= 1 }
+        p
+    }
+
+    /// Scalar fallback for `trimStart`.
+    private @target(scalar) static fun trimStart(_ src: Span<u8>, from start: usize, end: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= src.count && end <= 1_000_000_000; ensures result >= start && result <= end } {
+        var p: usize = start
+        while p < end && ConfigLines.isHSpace(src[p]) invariant p >= start && p <= end limit (end -% p) +% 1 { p +%= 1 }
         p
     }
 
@@ -74,18 +97,74 @@ pub struct ConfigLines: Sendable {
         e
     }
 
-    /// Finds the end of the current line (before `\n` or `\r\n`) starting at `start`.
-    private static fun findLineEnd(_ src: Span<u8>, from start: usize, end: usize) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires start <= end && end <= src.count && end <= 1_000_000_000
-        ensures result >= start && result <= end
-    } {
+    /// Single-proxy `@target(simd)` 64B `anyNonzero + movemask64` line-end (`\n`) scanner.
+    private @target(simd) static fun findLineEnd(_ src: Span<u8>, from start: usize, end: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= src.count && end <= 1_000_000_000; ensures result >= start && result <= end } {
+        let vLF = Simd16<u8>.splat('\n')
         var p: usize = start
-        while p < end && src[p] != '\n' invariant p >= start && p <= end limit (end -% p) +% 1 {
+        while end -% p >= 64 invariant p >= start && p <= end limit end -% p {
+            let m0 = Simd16<u8>.load(src, at: p).eqMask(vLF)
+            let m1 = Simd16<u8>.load(src, at: p +% 16).eqMask(vLF)
+            let m2 = Simd16<u8>.load(src, at: p +% 32).eqMask(vLF)
+            let m3 = Simd16<u8>.load(src, at: p +% 48).eqMask(vLF)
+            if (m0 | m1 | m2 | m3).anyNonzero() { return ConfigLines.clampEnd(p +% (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize), end: end) }
+            p +%= 64
+        }
+        while end -% p >= 16 invariant p >= start && p <= end limit end -% p {
+            let mask: u32 = Simd16<u8>.load(src, at: p).eqMask(vLF).movemask() & 0xFFFF
+            if mask != 0 { return ConfigLines.clampEnd(p +% (Bits.trailingZeros32(mask) as usize), end: end) }
+            p +%= 16
+        }
+        while p < end && src[p] != '\n' invariant p >= start && p <= end limit 16 { p +%= 1 }
+        p
+    }
+
+    /// Scalar fallback for `findLineEnd`.
+    private @target(scalar) static fun findLineEnd(_ src: Span<u8>, from start: usize, end: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= src.count && end <= 1_000_000_000; ensures result >= start && result <= end } {
+        var p: usize = start
+        while p < end && src[p] != '\n' invariant p >= start && p <= end limit (end -% p) +% 1 { p +%= 1 }
+        p
+    }
+
+    /// Single-proxy `@target(simd)` 64B `anyNonzero + movemask64` key/value separator (`=` or `:`) scanner.
+    private @target(simd) static fun findSep(_ src: Span<u8>, from start: usize, end: usize, allowColon: bool) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= src.count && end <= 1_000_000_000; ensures result >= start && result <= end } {
+        let vEq = Simd16<u8>.splat('=')
+        let vCol = Simd16<u8>.splat(allowColon ? ':' : '=')
+        var p: usize = start
+        while end -% p >= 64 invariant p >= start && p <= end limit end -% p {
+            let m0 = Simd16<u8>.load(src, at: p).eqMask(vEq) | Simd16<u8>.load(src, at: p).eqMask(vCol)
+            let m1 = Simd16<u8>.load(src, at: p +% 16).eqMask(vEq) | Simd16<u8>.load(src, at: p +% 16).eqMask(vCol)
+            let m2 = Simd16<u8>.load(src, at: p +% 32).eqMask(vEq) | Simd16<u8>.load(src, at: p +% 32).eqMask(vCol)
+            let m3 = Simd16<u8>.load(src, at: p +% 48).eqMask(vEq) | Simd16<u8>.load(src, at: p +% 48).eqMask(vCol)
+            if (m0 | m1 | m2 | m3).anyNonzero() { return ConfigLines.clampEnd(p +% (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize), end: end) }
+            p +%= 64
+        }
+        while end -% p >= 16 invariant p >= start && p <= end limit end -% p {
+            let c = Simd16<u8>.load(src, at: p)
+            let mask: u32 = (c.eqMask(vEq) | c.eqMask(vCol)).movemask() & 0xFFFF
+            if mask != 0 { return ConfigLines.clampEnd(p +% (Bits.trailingZeros32(mask) as usize), end: end) }
+            p +%= 16
+        }
+        while p < end invariant p >= start && p <= end limit 16 {
+            let b: u8 = src[p]
+            if b == '=' || (allowColon && b == ':') { return p }
             p +%= 1
         }
-        p
+        end
+    }
+
+    /// Scalar fallback for `findSep`.
+    private @target(scalar) static fun findSep(_ src: Span<u8>, from start: usize, end: usize, allowColon: bool) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= src.count && end <= 1_000_000_000; ensures result >= start && result <= end } {
+        var p: usize = start
+        while p < end invariant p >= start && p <= end limit (end -% p) +% 1 {
+            let b: u8 = src[p]
+            if b == '=' || (allowColon && b == ':') { return p }
+            p +%= 1
+        }
+        end
     }
 
     /// Parses a `[section]` header on `src[s..contentEnd)`.
@@ -111,14 +190,7 @@ pub struct ConfigLines: Sendable {
         effects no_alloc, no_recursion
         requires s < contentEnd && contentEnd <= src.count && contentEnd <= 1_000_000_000
     } {
-        var sep: usize = s
-        while sep < contentEnd invariant sep >= s && sep <= contentEnd limit (contentEnd -% sep) +% 1 {
-            let b: u8 = src[sep]
-            if b == '=' || (allowColon && b == ':') {
-                break
-            }
-            sep +%= 1
-        }
+        let sep: usize = ConfigLines.findSep(src, from: s, end: contentEnd, allowColon: allowColon)
         if sep >= contentEnd {
             return ConfigEntry(kind: ConfigLineKind.invalid, keyStart: s, keyLength: 0, valueStart: 0, valueLength: 0, nextOffset: nextPos)
         }

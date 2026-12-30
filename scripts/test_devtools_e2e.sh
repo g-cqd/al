@@ -3428,6 +3428,32 @@ else
 fi
 }
 
+run_test_116() {
+    local TMP="$BASE_TMP/t_116"
+    local RES_FILE="$BASE_TMP/res_116.txt"
+    mkdir -p "$TMP"
+# 116. Wave 118 Permanent Gate (`t1244`): P0 Verifier soundness & live `FpCastGuard` (`E0212`, exact i8/i16/i32
+#      INT_MIN/-1 & shift UB, ternary ensures; `t_w118_verifier_soundness_p0` 4/4), Post-RA CT `FDIV`/`FSQRT` &
+#      9th+ stack arg taint hardening (`t_w118_ct_cert_fdiv_stack_hardening` 3/3), Generalization Wave 2 across
+#      8 64B scanners (`t_w118_generalized_simd64_wave2` 7/7) & 7 ML/Data SIMD modules (`t_w118_generalized_ml_data_wave2`
+#      5/5), and CryptoKit-beating 16-way GHASH `std/crypto/aes_gcm_neon.al` (1/1)!
+local o_vs="" o_ct="" o_s2="" o_m2="" o_ag=""
+if o_vs="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w118_verifier_soundness_p0.al 2>&1)" \
+    && grep -q '^al test: 4/4$' <<< "$o_vs" \
+    && o_ct="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w118_ct_cert_fdiv_stack_hardening.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_ct" \
+    && o_s2="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w118_generalized_simd64_wave2.al 2>&1)" \
+    && grep -q '^al test: 7/7$' <<< "$o_s2" \
+    && o_m2="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w118_generalized_ml_data_wave2.al 2>&1)" \
+    && grep -q '^al test: 5/5$' <<< "$o_m2" \
+    && o_ag="$(cd "$ROOT" && "$AL_BIN" test --auto std/crypto/aes_gcm_neon.al 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_ag"; then
+    ok "116. Wave 118 gate (Verifier P0 4/4, CT FDIV/stack 3/3, SIMD64 W2 7/7, ML/Data W2 5/5, AES-GCM NEON 1/1 = 20/20) passes"
+else
+    fail "116. Wave 118 gate failed: vs=$o_vs ct=$o_ct s2=$o_s2 m2=$o_m2 ag=$o_ag"
+fi
+}
+
 # Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
 # (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
@@ -3501,7 +3527,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3545,7 +3571,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 115); do
+for tid in $(seq 1 116); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3563,4 +3589,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 115 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 116 ]]

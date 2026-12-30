@@ -25,7 +25,19 @@ use al.std.text.text_stream
 
 /// SIMD CSV loader and CWE-1236 formula-safe exporter for `Table` (`proven mod`, zero leaks).
 pub struct CsvTable: Sendable {
-    /// Single-proxy `@target(simd)` 16-byte `Simd16<u8>` CSV row counter (counts unquoted `\n` newlines).
+    @inline(always)
+    private static fun countQuotedRange(_ src: Span<u8>, from start: usize, len n: usize, quote: u8, inQuote: inout bool) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= src.count && n <= src.count -% start } {
+        var rows: usize = 0
+        for j in 0..n {
+            let b: u8 = src[start +% j]
+            if b == quote { inQuote = !inQuote }
+            else if !inQuote && b == '\n' { rows +%= 1 }
+        }
+        rows
+    }
+
+    /// Single-proxy `@target(simd)` 64B `anyNonzero + movemask64` + 16B CSV row counter (counts unquoted `\n` newlines).
     pub @target(simd) static fun countUnquotedNewlines(_ src: Span<u8>, from start: usize, quote: u8) -> usize
     spec { effects no_alloc, no_recursion; requires start <= src.count && src.count <= 1_000_000_000 } {
         let count: usize = src.count
@@ -34,46 +46,43 @@ pub struct CsvTable: Sendable {
         var inQuote = false
         var rows: usize = 0
         var i: usize = start
+        while i + 64 <= count invariant i <= count limit count - i {
+            let c0 = Simd16<u8>.load(src, at: i)
+            let c1 = Simd16<u8>.load(src, at: i +% 16)
+            let c2 = Simd16<u8>.load(src, at: i +% 32)
+            let c3 = Simd16<u8>.load(src, at: i +% 48)
+            if (c0.eqMask(vQt) | c1.eqMask(vQt) | c2.eqMask(vQt) | c3.eqMask(vQt)).anyNonzero() {
+                rows +%= CsvTable.countQuotedRange(src, from: i, len: 64, quote: quote, &inQuote)
+            } else if !inQuote {
+                let l0 = c0.eqMask(vLF)
+                let l1 = c1.eqMask(vLF)
+                let l2 = c2.eqMask(vLF)
+                let l3 = c3.eqMask(vLF)
+                if (l0 | l1 | l2 | l3).anyNonzero() { rows +%= Bits.popcount64(l0.movemask64(l1, l2, l3)) as usize }
+            }
+            i += 64
+        }
         while i + 16 <= count invariant i <= count limit count - i {
             let chunk = Simd16<u8>.load(src, at: i)
-            let qMask: u32 = chunk.eqMask(vQt).movemask() & 0xFFFF
-            if qMask == 0 {
-                if !inQuote {
-                    let lfMask: u32 = chunk.eqMask(vLF).movemask() & 0xFFFF
-                    rows += Bits.popcount32(lfMask) as usize
-                }
-            } else {
-                for j in 0..16 {
-                    let b: u8 = src[i + j]
-                    if b == quote { inQuote = !inQuote }
-                    else if !inQuote && b == '\n' { rows += 1 }
-                }
-            }
+            if chunk.eqMask(vQt).anyNonzero() { rows +%= CsvTable.countQuotedRange(src, from: i, len: 16, quote: quote, &inQuote) }
+            else if !inQuote { rows +%= Bits.popcount32(chunk.eqMask(vLF).movemask() & 0xFFFF) as usize }
             i += 16
         }
-        while i < count invariant i <= count limit 16 {
-            let b: u8 = src[i]
-            if b == quote { inQuote = !inQuote }
-            else if !inQuote && b == '\n' { rows += 1 }
-            i += 1
-        }
-        rows
+        rows +% CsvTable.countQuotedRange(src, from: i, len: count -% i, quote: quote, &inQuote)
     }
 
     /// Single-proxy `@target(scalar)` fallback for `countUnquotedNewlines`.
     pub @target(scalar) static fun countUnquotedNewlines(_ src: Span<u8>, from start: usize, quote: u8) -> usize
     spec { effects no_alloc, no_recursion; requires start <= src.count && src.count <= 1_000_000_000 } {
         var inQuote = false
-        var rows: usize = 0
-        for i in start..src.count {
-            let b: u8 = src[i]
-            if b == quote { inQuote = !inQuote }
-            else if !inQuote && b == '\n' { rows += 1 }
-        }
-        rows
+        CsvTable.countQuotedRange(src, from: start, len: src.count -% start, quote: quote, &inQuote)
     }
 
-    /// Single-proxy `@target(simd)` 16-byte `Simd16<u8>` CSV delimiter / newline scanner.
+    @inline(always)
+    private static fun delimMask16(_ c: Simd16<u8>, _ vDel: Simd16<u8>, _ vLF: Simd16<u8>, _ vCR: Simd16<u8>) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } { c.eqMask(vDel) | c.eqMask(vLF) | c.eqMask(vCR) }
+
+    /// Single-proxy `@target(simd)` 64B `anyNonzero + movemask64 + trailingZeros64` + 16B CSV delimiter/newline scanner.
     pub @target(simd) static fun findNextDelimiter(_ src: Span<u8>, from start: usize, delimiter: u8) -> usize
     spec { effects no_alloc, no_recursion; requires start <= src.count && src.count <= 1_000_000_000; ensures result <= src.count } {
         let count: usize = src.count
@@ -81,10 +90,23 @@ pub struct CsvTable: Sendable {
         let vLF = Simd16<u8>.splat('\n')
         let vCR = Simd16<u8>.splat('\r')
         var i: usize = start
+        while i + 64 <= count invariant i <= count limit count - i {
+            let m0 = CsvTable.delimMask16(Simd16<u8>.load(src, at: i), vDel, vLF, vCR)
+            let m1 = CsvTable.delimMask16(Simd16<u8>.load(src, at: i +% 16), vDel, vLF, vCR)
+            let m2 = CsvTable.delimMask16(Simd16<u8>.load(src, at: i +% 32), vDel, vLF, vCR)
+            let m3 = CsvTable.delimMask16(Simd16<u8>.load(src, at: i +% 48), vDel, vLF, vCR)
+            if (m0 | m1 | m2 | m3).anyNonzero() {
+                let hit: usize = i +% (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize)
+                return hit <= count ? hit : count
+            }
+            i += 64
+        }
         while i + 16 <= count invariant i <= count limit count - i {
-            let c = Simd16<u8>.load(src, at: i)
-            let m: u32 = (c.eqMask(vDel) | c.eqMask(vLF) | c.eqMask(vCR)).movemask() & 0xFFFF
-            if m != 0 { return i +% (Bits.trailingZeros32(m) as usize) }
+            let m: u32 = CsvTable.delimMask16(Simd16<u8>.load(src, at: i), vDel, vLF, vCR).movemask() & 0xFFFF
+            if m != 0 {
+                let hit: usize = i +% (Bits.trailingZeros32(m) as usize)
+                return hit <= count ? hit : count
+            }
             i += 16
         }
         while i < count invariant i <= count limit 16 {

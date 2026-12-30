@@ -15,6 +15,7 @@
 /// ```
 proven mod al.std.ml.turboquant
 
+use al.std.intrinsics.accel
 use al.std.math.float_math
 use al.std.math.random
 use al.std.ml.dequant
@@ -198,7 +199,7 @@ pub struct TurboQuant: Sendable {
         if !TurboQuant.isPowerOfTwoDim(dim) || dim > vec.count || dim > rotScratch.count || dim / 2 > outCodes.count || cents.count < 16 {
             return TurboQuantHeader(norm: 0.0, renormScale: 0.0, dim: 0)
         }
-        let norm: f32 = FloatMath.sqrt(dotF32(vec, vec, count: dim))
+        let norm: f32 = FloatMath.sqrt(AlAccel.dotF32(vec, vec, count: dim))
         if norm <= 0.0000001 || !FloatMath.isFinite(norm) {
             for j in 0..(dim / 2) {
                 outCodes[j] = 0
@@ -235,7 +236,7 @@ pub struct TurboQuant: Sendable {
 
     /// Computes unbiased Extended RaBitQ inner product `<q, x> ≈ hdr.renormScale * <rotQ, x_hat>`
     /// given pre-rotated query `rotQ = (H * D / sqrt(d)) * q` and packed 4-bit codes `codes[0..dim/2)`.
-    /// Unrolls 2 bytes (4 dims) per iteration into a 4-wide NEON `Simd4<f32>.fma` (`FMLA.4S`) accumulator.
+    /// Unrolls 4 bytes (8 dims) per iteration into dual 4-wide NEON `Simd4<f32>.fma` (`FMLA.4S`) accumulators.
     pub static fun innerProductRenorm4(
         _ rotQ: Span<f32>,
         _ codes: Span<u8>,
@@ -247,23 +248,31 @@ pub struct TurboQuant: Sendable {
         if dim == 0 || dim > rotQ.count || dim / 2 > codes.count || cents.count < 16 {
             return 0.0
         }
-        var vAcc = Simd4<f32>.splat(0.0)
+        var vAcc0 = Simd4<f32>.splat(0.0)
+        var vAcc1 = vAcc0
         let pairs: usize = dim / 2
         var j: usize = 0
-        while j +% 2 <= pairs limit 32_768 {
+        while j +% 4 <= pairs limit 16_384 {
+            let b0: u8 = codes[j]
+            let b1: u8 = codes[j +% 1]
+            let b2: u8 = codes[j +% 2]
+            let b3: u8 = codes[j +% 3]
+            let qOff: usize = j *% 2
+            let vC0 = Simd4<f32>.make(cents[(b0 & 0x0F) as usize], cents[(b0 >> 4) as usize], cents[(b1 & 0x0F) as usize], cents[(b1 >> 4) as usize])
+            let vC1 = Simd4<f32>.make(cents[(b2 & 0x0F) as usize], cents[(b2 >> 4) as usize], cents[(b3 & 0x0F) as usize], cents[(b3 >> 4) as usize])
+            vAcc0 = Simd4<f32>.load(rotQ, at: qOff).fma(vC0, vAcc0)
+            vAcc1 = Simd4<f32>.load(rotQ, at: qOff +% 4).fma(vC1, vAcc1)
+            j +%= 4
+        }
+        while j +% 2 <= pairs limit 2 {
             let b0: u8 = codes[j]
             let b1: u8 = codes[j +% 1]
             let qOff: usize = j *% 2
-            let vC = Simd4<f32>.make(
-                cents[(b0 & 0x0F) as usize],
-                cents[(b0 >> 4) as usize],
-                cents[(b1 & 0x0F) as usize],
-                cents[(b1 >> 4) as usize]
-            )
-            vAcc = Simd4<f32>.load(rotQ, at: qOff).fma(vC, vAcc)
+            let vC = Simd4<f32>.make(cents[(b0 & 0x0F) as usize], cents[(b0 >> 4) as usize], cents[(b1 & 0x0F) as usize], cents[(b1 >> 4) as usize])
+            vAcc0 = Simd4<f32>.load(rotQ, at: qOff).fma(vC, vAcc0)
             j +%= 2
         }
-        var acc: f32 = vAcc.reduceAdd()
+        var acc: f32 = vAcc0.add(vAcc1).reduceAdd()
         while j < pairs limit 2 {
             let b: u8 = codes[j]
             acc = Math.fma32(rotQ[j *% 2], cents[(b & 0x0F) as usize], acc)

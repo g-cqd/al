@@ -29,10 +29,117 @@ pub struct PlistOpenStepParser: Sendable {
             || b == '_' || b == '$' || b == '/' || b == ':' || b == '.' || b == '-'
     }
 
+    @inline(always)
+    private static fun clampLim(_ target: usize, lim: usize) -> usize
+    spec { effects no_alloc, no_recursion } { target <= lim ? target : lim }
+
+    private @target(simd) static fun findByte64(_ data: Span<u8>, from start: usize, _ needle: u8) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= data.count; ensures result >= start && result <= data.count } {
+        let lim: usize = data.count
+        let vn = Simd16<u8>.splat(needle)
+        var i: usize = start
+        while lim -% i >= 64 invariant i >= start && i <= lim limit lim -% i {
+            let m0 = Simd16<u8>.load(data, at: i).eqMask(vn)
+            let m1 = Simd16<u8>.load(data, at: i +% 16).eqMask(vn)
+            let m2 = Simd16<u8>.load(data, at: i +% 32).eqMask(vn)
+            let m3 = Simd16<u8>.load(data, at: i +% 48).eqMask(vn)
+            if (m0 | m1 | m2 | m3).anyNonzero() { return PlistOpenStepParser.clampLim(i +% (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize), lim: lim) }
+            i +%= 64
+        }
+        while lim -% i >= 16 invariant i >= start && i <= lim limit lim -% i {
+            let mask: u32 = Simd16<u8>.load(data, at: i).eqMask(vn).movemask() & 0xFFFF
+            if mask != 0 { return PlistOpenStepParser.clampLim(i +% (Bits.trailingZeros32(mask) as usize), lim: lim) }
+            i +%= 16
+        }
+        while i < lim && data[i] != needle invariant i >= start && i <= lim limit 16 { i +%= 1 }
+        i
+    }
+
+    private @target(scalar) static fun findByte64(_ data: Span<u8>, from start: usize, _ needle: u8) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= data.count; ensures result >= start && result <= data.count } {
+        var i: usize = start
+        while i < data.count && data[i] != needle invariant i >= start && i <= data.count limit data.count -% i { i +%= 1 }
+        i
+    }
+
+    @inline(always)
+    private static fun nonWsMask16(_ c: Simd16<u8>, _ vSp: Simd16<u8>, _ vTab: Simd16<u8>, _ vLF: Simd16<u8>, _ vCR: Simd16<u8>, _ vAll: Simd16<u8>) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } { (c.eqMask(vSp) | c.eqMask(vTab) | c.eqMask(vLF) | c.eqMask(vCR)) ^ vAll }
+
+    private @target(simd) static fun skipWs64(_ data: Span<u8>, from start: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= data.count; ensures result >= start && result <= data.count } {
+        let lim: usize = data.count
+        let vSp = Simd16<u8>.splat(' ')
+        let vTab = Simd16<u8>.splat('\t')
+        let vLF = Simd16<u8>.splat('\n')
+        let vCR = Simd16<u8>.splat('\r')
+        let vAll = Simd16<u8>.splat(0xFF)
+        var i: usize = start
+        while lim -% i >= 64 invariant i >= start && i <= lim limit lim -% i {
+            let m0 = PlistOpenStepParser.nonWsMask16(Simd16<u8>.load(data, at: i), vSp, vTab, vLF, vCR, vAll)
+            let m1 = PlistOpenStepParser.nonWsMask16(Simd16<u8>.load(data, at: i +% 16), vSp, vTab, vLF, vCR, vAll)
+            let m2 = PlistOpenStepParser.nonWsMask16(Simd16<u8>.load(data, at: i +% 32), vSp, vTab, vLF, vCR, vAll)
+            let m3 = PlistOpenStepParser.nonWsMask16(Simd16<u8>.load(data, at: i +% 48), vSp, vTab, vLF, vCR, vAll)
+            if (m0 | m1 | m2 | m3).anyNonzero() { return PlistOpenStepParser.clampLim(i +% (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize), lim: lim) }
+            i +%= 64
+        }
+        while lim -% i >= 16 invariant i >= start && i <= lim limit lim -% i {
+            let mask: u32 = PlistOpenStepParser.nonWsMask16(Simd16<u8>.load(data, at: i), vSp, vTab, vLF, vCR, vAll).movemask() & 0xFFFF
+            if mask != 0 { return PlistOpenStepParser.clampLim(i +% (Bits.trailingZeros32(mask) as usize), lim: lim) }
+            i +%= 16
+        }
+        while i < lim && PlistOpenStepParser.isWs(data[i]) invariant i >= start && i <= lim limit 16 { i +%= 1 }
+        i
+    }
+
+    private @target(scalar) static fun skipWs64(_ data: Span<u8>, from start: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= data.count; ensures result >= start && result <= data.count } {
+        var i: usize = start
+        while i < data.count && PlistOpenStepParser.isWs(data[i]) invariant i >= start && i <= data.count limit data.count -% i { i +%= 1 }
+        i
+    }
+
+    private @target(simd) static fun findQuoteOrBackslash64(_ data: Span<u8>, from start: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= data.count; ensures result >= start && result <= data.count } {
+        let lim: usize = data.count
+        let vQt = Simd16<u8>.splat('"')
+        let vBs = Simd16<u8>.splat('\\')
+        var i: usize = start
+        while lim -% i >= 64 invariant i >= start && i <= lim limit lim -% i {
+            let c0 = Simd16<u8>.load(data, at: i)
+            let c1 = Simd16<u8>.load(data, at: i +% 16)
+            let c2 = Simd16<u8>.load(data, at: i +% 32)
+            let c3 = Simd16<u8>.load(data, at: i +% 48)
+            let m0 = c0.eqMask(vQt) | c0.eqMask(vBs)
+            let m1 = c1.eqMask(vQt) | c1.eqMask(vBs)
+            let m2 = c2.eqMask(vQt) | c2.eqMask(vBs)
+            let m3 = c3.eqMask(vQt) | c3.eqMask(vBs)
+            if (m0 | m1 | m2 | m3).anyNonzero() { return PlistOpenStepParser.clampLim(i +% (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize), lim: lim) }
+            i +%= 64
+        }
+        while lim -% i >= 16 invariant i >= start && i <= lim limit lim -% i {
+            let c = Simd16<u8>.load(data, at: i)
+            let mask: u32 = (c.eqMask(vQt) | c.eqMask(vBs)).movemask() & 0xFFFF
+            if mask != 0 { return PlistOpenStepParser.clampLim(i +% (Bits.trailingZeros32(mask) as usize), lim: lim) }
+            i +%= 16
+        }
+        while i < lim && data[i] != '"' && data[i] != '\\' invariant i >= start && i <= lim limit 16 { i +%= 1 }
+        i
+    }
+
+    private @target(scalar) static fun findQuoteOrBackslash64(_ data: Span<u8>, from start: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= data.count; ensures result >= start && result <= data.count } {
+        var i: usize = start
+        while i < data.count && data[i] != '"' && data[i] != '\\' invariant i >= start && i <= data.count limit data.count -% i { i +%= 1 }
+        i
+    }
+
     private static fun skipBlockComment(_ data: Span<u8>, start: usize) throws(PlistError) -> usize {
         var p: usize = start
         while p +% 1 < data.count limit data.count {
-            if data[p] == '*' && data[p +% 1] == '/' { return p +% 2 }
+            p = PlistOpenStepParser.findByte64(data, from: p, '*')
+            if p +% 1 >= data.count { break }
+            if data[p +% 1] == '/' { return p +% 2 }
             p +%= 1
         }
         throw PlistError.unexpectedEof
@@ -46,12 +153,10 @@ pub struct PlistOpenStepParser: Sendable {
     private static fun skipWsComments(_ data: Span<u8>, from: usize) throws(PlistError) -> usize {
         var p: usize = PlistOpenStepParser.skipBom(data, from: from)
         while p < data.count limit data.count {
-            if PlistOpenStepParser.isWs(data[p]) { p +%= 1
-                continue }
+            p = PlistOpenStepParser.skipWs64(data, from: p)
             if p +% 1 < data.count && data[p] == '/' {
                 if data[p +% 1] == '/' {
-                    p +%= 2
-                    while p < data.count && data[p] != '\n' limit data.count { p +%= 1 }
+                    p = PlistOpenStepParser.findByte64(data, from: p +% 2, '\n')
                     continue
                 }
                 if data[p +% 1] == '*' {
@@ -146,29 +251,39 @@ pub struct PlistOpenStepParser: Sendable {
         at +% 1
     }
 
+    private static fun parseQuotedString(_ data: Span<u8>, from: usize, _ opts: PlistOptions, doc: inout PlistDocument, posOut: inout Span<usize>) throws(PlistError) -> u32
+    spec { requires posOut.count >= 1 } {
+        let startQ: usize = from +% 1
+        let firstStop: usize = PlistOpenStepParser.findQuoteOrBackslash64(data, from: startQ)
+        if firstStop >= data.count { throw PlistError.unexpectedEof }
+        if data[firstStop] == '"' {
+            posOut[0] = firstStop +% 1
+            if doc.arenaBytes +% (firstStop -% startQ) > opts.maxArenaBytes { throw PlistError.limitExceeded }
+            return doc.addString(data[startQ..firstStop])
+        }
+        var tmp = String(capacity: 64)
+        defer { tmp.release() }
+        if firstStop > startQ { tmp.appendBytes(data[startQ..firstStop]) }
+        var p: usize = try PlistOpenStepParser.decodeEscape(data, at: firstStop +% 1, allowLossy: opts.allowLossyUtf16, &tmp)
+        while p < data.count limit data.count {
+            let stop: usize = PlistOpenStepParser.findQuoteOrBackslash64(data, from: p)
+            if stop >= data.count { throw PlistError.unexpectedEof }
+            if stop > p { tmp.appendBytes(data[p..stop]) }
+            if data[stop] == '"' {
+                posOut[0] = stop +% 1
+                if doc.arenaBytes +% tmp.count > opts.maxArenaBytes { throw PlistError.limitExceeded }
+                let sub: Substring = tmp.asSubstring()
+                return doc.addStringSub(sub)
+            }
+            p = try PlistOpenStepParser.decodeEscape(data, at: stop +% 1, allowLossy: opts.allowLossyUtf16, &tmp)
+        }
+        throw PlistError.unexpectedEof
+    }
+
     private static fun parseString(_ data: Span<u8>, from: usize, _ opts: PlistOptions, doc: inout PlistDocument, posOut: inout Span<usize>) throws(PlistError) -> u32
     spec { requires posOut.count >= 1 } {
         if from >= data.count { throw PlistError.unexpectedEof }
-        if data[from] == '"' {
-            var tmp = String(capacity: 64)
-            defer { tmp.release() }
-            var p: usize = from +% 1
-            while p < data.count limit data.count {
-                if data[p] == '"' {
-                    posOut[0] = p +% 1
-                    if doc.arenaBytes +% tmp.count > opts.maxArenaBytes { throw PlistError.limitExceeded }
-                    let sub: Substring = tmp.asSubstring()
-                    return doc.addStringSub(sub)
-                }
-                if data[p] == '\\' {
-                    p = try PlistOpenStepParser.decodeEscape(data, at: p +% 1, allowLossy: opts.allowLossyUtf16, &tmp)
-                } else {
-                    tmp.append(data[p])
-                    p +%= 1
-                }
-            }
-            throw PlistError.unexpectedEof
-        }
+        if data[from] == '"' { return try PlistOpenStepParser.parseQuotedString(data, from: from, opts, &doc, &posOut) }
         if !PlistOpenStepParser.isUnquotedChar(data[from]) { throw PlistError.malformedSyntax }
         var p: usize = from
         while p < data.count && PlistOpenStepParser.isUnquotedChar(data[p]) limit data.count { p +%= 1 }

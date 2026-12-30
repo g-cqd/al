@@ -14,6 +14,7 @@
 /// ```
 proven mod al.std.ml.embeddings
 
+use al.std.intrinsics.accel
 use al.std.math.float_math
 use al.std.ml.dequant
 
@@ -31,11 +32,11 @@ pub enum PoolingMode: u32 {
 
 /// `al` embedding pooling, Matryoshka L2 normalization, and SIMD Top-K cosine retrieval engine.
 pub struct Embeddings: Sendable {
-    /// Normalizes `vec[0..dim)` in place to unit L2 norm (`v / max(||v||_2, 1e-12)`) using NEON SIMD.
+    /// Normalizes `vec[0..dim)` in place to unit L2 norm (`v / max(||v||_2, 1e-12)`) using single-proxy `AlAccel.dotF32` + NEON SIMD.
     pub static fun l2NormalizeInPlace(vec: inout Span<f32>, dim: usize) -> bool
     spec { effects no_alloc, no_recursion } {
         if dim == 0 || dim > vec.count { return false }
-        let norm: f32 = Math.sqrt32(dotF32(vec, vec, count: dim))
+        let norm: f32 = Math.sqrt32(AlAccel.dotF32(vec, vec, count: dim))
         if norm <= 0.000000000001 || !FloatMath.isFinite(norm) { return false }
         let inv: f32 = 1.0 / norm
         let vInv8: Simd8<f32> = Simd8<f32>.splat(inv)
@@ -144,27 +145,43 @@ pub struct Embeddings: Sendable {
         normalize ? Embeddings.l2NormalizeInPlace(&out, dim: outDim) : true
     }
 
-    /// Exact single-pass NEON `Simd4<f32>` cosine similarity between `a[0..dim)` and `b[0..dim)` (`0.0` if zero/invalid).
+    /// Exact single-pass dual-accumulator NEON `Simd4<f32>` cosine similarity between `a[0..dim)` and `b[0..dim)` (`0.0` if zero/invalid).
     pub static fun cosineSimilarity(_ a: Span<f32>, _ b: Span<f32>, dim: usize) -> f32
     spec { effects no_alloc, no_recursion } {
         if dim == 0 || dim > a.count || dim > b.count {
             return 0.0
         }
-        var vAb = Simd4<f32>.splat(0.0)
-        var vAa = Simd4<f32>.splat(0.0)
-        var vBb = Simd4<f32>.splat(0.0)
+        var vAb0 = Simd4<f32>.splat(0.0)
+        var vAb1 = vAb0
+        var vAa0 = vAb0
+        var vAa1 = vAb0
+        var vBb0 = vAb0
+        var vBb1 = vAb0
         var i: usize = 0
-        while i +% 4 <= dim limit 262_144 {
+        while i +% 8 <= dim limit 131_072 {
+            let va0 = Simd4<f32>.load(a, at: i)
+            let vb0 = Simd4<f32>.load(b, at: i)
+            let va1 = Simd4<f32>.load(a, at: i +% 4)
+            let vb1 = Simd4<f32>.load(b, at: i +% 4)
+            vAb0 = va0.fma(vb0, vAb0)
+            vAb1 = va1.fma(vb1, vAb1)
+            vAa0 = va0.fma(va0, vAa0)
+            vAa1 = va1.fma(va1, vAa1)
+            vBb0 = vb0.fma(vb0, vBb0)
+            vBb1 = vb1.fma(vb1, vBb1)
+            i +%= 8
+        }
+        if i +% 4 <= dim {
             let va = Simd4<f32>.load(a, at: i)
             let vb = Simd4<f32>.load(b, at: i)
-            vAb = va.fma(vb, vAb)
-            vAa = va.fma(va, vAa)
-            vBb = vb.fma(vb, vBb)
+            vAb0 = va.fma(vb, vAb0)
+            vAa0 = va.fma(va, vAa0)
+            vBb0 = vb.fma(vb, vBb0)
             i +%= 4
         }
-        var ab: f32 = vAb.reduceAdd()
-        var aa: f32 = vAa.reduceAdd()
-        var bb: f32 = vBb.reduceAdd()
+        var ab: f32 = vAb0.add(vAb1).reduceAdd()
+        var aa: f32 = vAa0.add(vAa1).reduceAdd()
+        var bb: f32 = vBb0.add(vBb1).reduceAdd()
         while i < dim limit 4 {
             let xa: f32 = a[i]
             let xb: f32 = b[i]
@@ -234,7 +251,7 @@ pub struct Embeddings: Sendable {
         var thresh: f32 = -1.0 / 0.0
         for d in 0..docCount {
             let off: usize = d *% dim
-            let sc: f32 = dotF32(query, corpus[off..(off +% dim)], count: dim)
+            let sc: f32 = AlAccel.dotF32(query, corpus[off..(off +% dim)], count: dim)
             if filled < topK || sc > thresh {
                 filled = Embeddings.insertTopHit(docId: d as u32, score: sc, topK: topK, filled: filled, &outIds, &outScores)
                 if filled == topK {

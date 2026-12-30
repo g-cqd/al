@@ -73,27 +73,20 @@ pub struct Base64: Sendable {
         Simd16<u8>.tbl4(l0, l1, l2, l3, idx).store(&out, at: o)
     }
 
-    /// Decodes 16 Base64 ASCII bytes at `src[i..i+16]` into 12 bytes at `out[o..o+16]`; returns `false` on bad char.
+    /// Validates & translates 16 Base64 bytes via Muła-Lemire 3-`tbl` nibble-LUT (returns `false` on any invalid byte).
     @inline(always)
-    private static fun decodeSimdChunk(_ src: Span<u8>, at i: usize, out: inout Span<u8>, outAt o: usize, url: bool) -> bool
-    spec { effects no_alloc, no_recursion; requires i <= 1_000_000_000 && o <= 1_000_000_000 && i + 16 <= src.count && o + 16 <= out.count } {
-        let inp = Simd16<u8>.load(src, at: i)
-        let l2: Simd16<u8> = url
-        ? Simd16<u8>.make(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 190, 0, 0)
-        : Simd16<u8>.make(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 190, 0, 0, 0, 191)
-        let l5: Simd16<u8> = url
-        ? Simd16<u8>.make(143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 0, 0, 0, 0, 191)
-        : Simd16<u8>.make(143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 0, 0, 0, 0, 0)
-        let m2: Simd16<u8> = l2.tbl(inp.sub(Simd16<u8>.splat(0x20)))
-        let m3 = Simd16<u8>.make(180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 0, 0, 0, 0, 0, 0).tbl(inp.sub(Simd16<u8>.splat(0x30)))
-        let m4 = Simd16<u8>.make(0, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142).tbl(inp.sub(Simd16<u8>.splat(0x40)))
-        let m5: Simd16<u8> = l5.tbl(inp.sub(Simd16<u8>.splat(0x50)))
-        let m6 = Simd16<u8>.make(0, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168).tbl(inp.sub(Simd16<u8>.splat(0x60)))
-        let m7 = Simd16<u8>.make(169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 0, 0, 0, 0, 0).tbl(inp.sub(Simd16<u8>.splat(0x70)))
-        let mapped: Simd16<u8> = m2 | m3 | m4 | m5 | m6 | m7
-        let hiBit = Simd16<u8>.splat(0x80)
-        if ((mapped & hiBit) ^ hiBit).anyNonzero() { return false }
-        let v: Simd16<u8> = mapped & Simd16<u8>.splat(0x3F)
+    private static fun decodeSimd16(
+        _ inp: Simd16<u8>, _ lutLo: Simd16<u8>, _ lutHi: Simd16<u8>, _ lutSub: Simd16<u8>,
+        url: bool, out: inout Span<u8>, outAt o: usize
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires o <= 1_000_000_000 && o + 16 <= out.count } {
+        let loNib: Simd16<u8> = inp & Simd16<u8>.splat(0x0F)
+        let hiNib: Simd16<u8> = inp.shr(4)
+        if (lutLo.tbl(loNib) & lutHi.tbl(hiNib)).anyNonzero() { return false }
+        let baseSub: Simd16<u8> = lutSub.tbl(hiNib)
+        let v: Simd16<u8> = url
+            ? inp.sub(baseSub.sub(inp.eqMask(Simd16<u8>.splat(0x5F)) & Simd16<u8>.splat(33)))
+            : inp.sub(baseSub).sub(inp.eqMask(Simd16<u8>.splat(0x2F)) & Simd16<u8>.splat(3))
         let b0: Simd16<u8> = v.tbl(Simd16<u8>.make(0, 255, 255, 4, 255, 255, 8, 255, 255, 12, 255, 255, 255, 255, 255, 255)).shl(2)
         let b1: Simd16<u8> = v.tbl(Simd16<u8>.make(1, 255, 255, 5, 255, 255, 9, 255, 255, 13, 255, 255, 255, 255, 255, 255)).shr(4)
         let b2: Simd16<u8> = v.tbl(Simd16<u8>.make(255, 1, 255, 255, 5, 255, 255, 9, 255, 255, 13, 255, 255, 255, 255, 255)).shl(4)
@@ -219,35 +212,50 @@ pub struct Base64: Sendable {
         o
     }
 
-    /// Decodes 16-byte chunks via `@target(simd)` `Simd16<u8>.tbl` fast path; returns next input offset (`< count`, multiple of 4).
-    private @target(simd) static fun decodeBulk(
-        _ src: Span<u8>, out: inout Span<u8>, exactOut: usize, url: bool
+    /// Decodes 64 Base64 ASCII bytes (4x16B -> 48B) via Muła-Lemire nibble-LUT; returns `false` on any invalid byte.
+    @inline(always)
+    private static fun decodeSimd64(
+        _ src: Span<u8>, at i: usize, _ lutLo: Simd16<u8>, _ lutHi: Simd16<u8>, _ lutOff: Simd16<u8>,
+        url: bool, out: inout Span<u8>, outAt o: usize
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires i <= 1_000_000_000 && o <= 1_000_000_000 && i + 64 <= src.count && o + 52 <= out.count } {
+        Base64.decodeSimd16(Simd16<u8>.load(src, at: i), lutLo, lutHi, lutOff, url: url, &out, outAt: o)
+            && Base64.decodeSimd16(Simd16<u8>.load(src, at: i +% 16), lutLo, lutHi, lutOff, url: url, &out, outAt: o +% 12)
+            && Base64.decodeSimd16(Simd16<u8>.load(src, at: i +% 32), lutLo, lutHi, lutOff, url: url, &out, outAt: o +% 24)
+            && Base64.decodeSimd16(Simd16<u8>.load(src, at: i +% 48), lutLo, lutHi, lutOff, url: url, &out, outAt: o +% 36)
+    }
+
+    private static fun decodeLoop(
+        _ src: Span<u8>, out: inout Span<u8>, exactOut: usize, url: bool,
+        _ lutLo: Simd16<u8>, _ lutHi: Simd16<u8>, _ lutOff: Simd16<u8>
     ) throws(EncodingError) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count >= 4 && src.count <= 1_000_000_000 && src.count % 4 == 0 && exactOut <= out.count
-    } {
+    spec { effects no_alloc, no_recursion; requires src.count >= 4 && src.count <= 1_000_000_000 && src.count % 4 == 0 && exactOut <= out.count } {
         let count: usize = src.count
         var i: usize = 0
         var o: usize = 0
-        while i + 20 <= count && o + 16 <= exactOut
-        invariant i < count && i % 4 == 0 && o <= exactOut && o == (i / 4) * 3
-        limit count - i {
-            if !Base64.decodeSimdChunk(src, at: i, &out, outAt: o, url: url) { throw .badCharacter }
+        while i + 68 <= count && o + 52 <= exactOut invariant i < count && i % 4 == 0 && o <= exactOut && o == (i / 4) * 3 limit count - i {
+            if !Base64.decodeSimd64(src, at: i, lutLo, lutHi, lutOff, url: url, &out, outAt: o) { throw .badCharacter }
+            i += 64
+            o += 48
+        }
+        while i + 20 <= count && o + 16 <= exactOut invariant i < count && i % 4 == 0 && o <= exactOut && o == (i / 4) * 3 limit count - i {
+            if !Base64.decodeSimd16(Simd16<u8>.load(src, at: i), lutLo, lutHi, lutOff, url: url, &out, outAt: o) { throw .badCharacter }
             i += 16
             o += 12
         }
         i
     }
-
+    /// Decodes 64B (4x16B -> 48B) & 16B chunks via `@target(simd)` Muła-Lemire nibble-LUT; returns next input offset.
+    private @target(simd) static fun decodeBulk(_ src: Span<u8>, out: inout Span<u8>, exactOut: usize, url: bool) throws(EncodingError) -> usize
+    spec { effects no_alloc, no_recursion; requires src.count >= 4 && src.count <= 1_000_000_000 && src.count % 4 == 0 && exactOut <= out.count } {
+        let lutLo: Simd16<u8> = url ? Simd16<u8>.make(11, 3, 3, 3, 3, 3, 3, 3, 3, 3, 7, 55, 55, 53, 55, 39) : Simd16<u8>.make(11, 3, 3, 3, 3, 3, 3, 3, 3, 3, 7, 21, 23, 23, 23, 21)
+        let lutHi: Simd16<u8> = url ? Simd16<u8>.make(1, 1, 2, 4, 8, 16, 8, 32, 1, 1, 1, 1, 1, 1, 1, 1) : Simd16<u8>.make(1, 1, 2, 4, 8, 16, 8, 16, 1, 1, 1, 1, 1, 1, 1, 1)
+        let lutSub: Simd16<u8> = url ? Simd16<u8>.make(0, 0, 239, 252, 65, 65, 71, 71, 0, 0, 0, 0, 0, 0, 0, 0) : Simd16<u8>.make(0, 0, 237, 252, 65, 65, 71, 71, 0, 0, 0, 0, 0, 0, 0, 0)
+        try Base64.decodeLoop(src, &out, exactOut: exactOut, url: url, lutLo, lutHi, lutSub)
+    }
     /// Scalar single-proxy fallback for `decodeBulk` (`@target(scalar)`): hands full span to `decodeTail`.
-    private @target(scalar) static fun decodeBulk(
-        _ src: Span<u8>, out: inout Span<u8>, exactOut: usize, url: bool
-    ) throws(EncodingError) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count >= 4 && src.count <= 1_000_000_000 && src.count % 4 == 0 && exactOut <= out.count
-    } { 0 }
+    private @target(scalar) static fun decodeBulk(_ src: Span<u8>, out: inout Span<u8>, exactOut: usize, url: bool) throws(EncodingError) -> usize
+    spec { effects no_alloc, no_recursion; requires src.count >= 4 && src.count <= 1_000_000_000 && src.count % 4 == 0 && exactOut <= out.count } { 0 }
 
     /// Decodes canonical padded Base64 `src` into `out` via single-proxy `@target(simd|scalar)` `Simd16<u8>.tbl`;
     /// returns the exact number of bytes written and never writes past the decoded output length.

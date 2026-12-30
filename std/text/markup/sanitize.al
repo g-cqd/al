@@ -23,6 +23,66 @@ pub struct HTMLSanitizer: Sendable {
     /// Maximum top-level sibling scan budget before failing closed (`AL-BUG-21`).
     pub static let maxTopLevelSiblings: usize = 4096
 
+    @inline(always)
+    private static fun clampEnd(_ pos: usize, end: usize) -> usize spec { effects no_alloc, no_recursion } { pos <= end ? pos : end }
+
+    @inline(always)
+    private static fun unsafeHtmlMask16(_ c: Simd16<u8>, _ vLt: Simd16<u8>, _ vGt: Simd16<u8>, _ vAmp: Simd16<u8>, _ vDq: Simd16<u8>, _ vSq: Simd16<u8>, _ vCr: Simd16<u8>, _ vNul: Simd16<u8>) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } {
+        c.eqMask(vLt) | c.eqMask(vGt) | c.eqMask(vAmp) | c.eqMask(vDq) | c.eqMask(vSq) | c.eqMask(vCr) | c.eqMask(vNul)
+    }
+
+    @inline(always)
+    private static fun isUnsafeHtmlScalar(_ b: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        b == '<' || b == '>' || b == '&' || b == '"' || b == '\'' || b == '\r' || b == 0
+    }
+
+    /// Single-proxy `@target(simd)` 64B `anyNonzero + movemask64` scanner locating the first unsafe HTML byte (`<`, `>`, `&`, `"`, `'`, `\r`, `\0`).
+    pub @target(simd) static fun findUnsafeHtmlByte(_ src: Span<u8>, from start: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= src.count; ensures result >= start && result <= src.count } {
+        let end: usize = src.count
+        let vLt = Simd16<u8>.splat('<')
+        let vGt = Simd16<u8>.splat('>')
+        let vAmp = Simd16<u8>.splat('&')
+        let vDq = Simd16<u8>.splat('"')
+        let vSq = Simd16<u8>.splat('\'')
+        let vCr = Simd16<u8>.splat('\r')
+        let vNul = Simd16<u8>.splat(0)
+        var i: usize = start
+        while end -% i >= 64 invariant i >= start && i <= end limit end -% i {
+            let m0 = HTMLSanitizer.unsafeHtmlMask16(Simd16<u8>.load(src, at: i), vLt, vGt, vAmp, vDq, vSq, vCr, vNul)
+            let m1 = HTMLSanitizer.unsafeHtmlMask16(Simd16<u8>.load(src, at: i +% 16), vLt, vGt, vAmp, vDq, vSq, vCr, vNul)
+            let m2 = HTMLSanitizer.unsafeHtmlMask16(Simd16<u8>.load(src, at: i +% 32), vLt, vGt, vAmp, vDq, vSq, vCr, vNul)
+            let m3 = HTMLSanitizer.unsafeHtmlMask16(Simd16<u8>.load(src, at: i +% 48), vLt, vGt, vAmp, vDq, vSq, vCr, vNul)
+            if (m0 | m1 | m2 | m3).anyNonzero() { return HTMLSanitizer.clampEnd(i +% (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize), end: end) }
+            i +%= 64
+        }
+        while end -% i >= 16 invariant i >= start && i <= end limit end -% i {
+            let mask: u32 = HTMLSanitizer.unsafeHtmlMask16(Simd16<u8>.load(src, at: i), vLt, vGt, vAmp, vDq, vSq, vCr, vNul).movemask() & 0xFFFF
+            if mask != 0 { return HTMLSanitizer.clampEnd(i +% (Bits.trailingZeros32(mask) as usize), end: end) }
+            i +%= 16
+        }
+        while i < end invariant i >= start && i <= end limit 16 {
+            if HTMLSanitizer.isUnsafeHtmlScalar(src[i]) { return i }
+            i +%= 1
+        }
+        end
+    }
+
+    /// Scalar fallback for `findUnsafeHtmlByte`.
+    pub @target(scalar) static fun findUnsafeHtmlByte(_ src: Span<u8>, from start: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= src.count; ensures result >= start && result <= src.count } {
+        for i in start..src.count { if HTMLSanitizer.isUnsafeHtmlScalar(src[i]) { return i } }
+        src.count
+    }
+
+    /// Returns `true` iff `src` contains no HTML tags, entities, quotes, CR, or NUL bytes (safe for O(N) 64B pass-through).
+    pub static fun isPlainSafeText(_ src: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        HTMLSanitizer.findUnsafeHtmlByte(src, from: 0) == src.count
+    }
+
     private static fun emitOpenTag(
         _ doc: MarkupDocument, tok: u32, nameSlot: u64, allowDataImages: bool, into out: MarkupBuffer
     ) {
@@ -193,6 +253,14 @@ pub struct HTMLSanitizer: Sendable {
     /// Parses and sanitizes borrowed raw UTF-8 HTML bytes `ptr[0..length)`.
     pub static fun sanitizeBytes(_ ptr: u64, length: u64, allowDataImages: bool = false) -> MarkupBuffer
     spec { effects unsafe } {
+        if ptr != 0 && length <= 16_777_216 {
+            let view: Span<u8> = Span(ptr as *u8, count: length as usize)
+            if HTMLSanitizer.isPlainSafeText(view) {
+                let out = MarkupBuffer(capacity: length +% 64)
+                for i in 0..view.count { out.pushByte(view[i]) }
+                return out
+            }
+        }
         do {
             let doc: MarkupDocument = try MarkupParser.parseBytes(ptr, length: length, options: MarkupOptions.html())
             HTMLSanitizer.sanitizeDocument(doc, allowDataImages: allowDataImages)
@@ -202,13 +270,14 @@ pub struct HTMLSanitizer: Sendable {
     }
 
     /// Parses & sanitizes untrusted HTML via the mXSS-safe AST pipeline and streams safe HTML directly into `out`.
-    /// Releases all intermediate parser/buffer allocations automatically (`0` leaks).
+    /// Releases all intermediate parser/buffer allocations automatically (`0` leaks); 0-alloc fast path for plain safe text.
     pub static fun writeSafe(
         to out: inout some TextOutputStream,
         _ html: Span<u8>,
         allowDataImages: bool = false
     ) -> bool {
         if html.count == 0 { return true }
+        if html.count <= 16_777_216 && HTMLSanitizer.isPlainSafeText(html) { return out.write(text: html) }
         let clean: MarkupBuffer = unsafe {
             HTMLSanitizer.sanitizeBytes(html.rawPtr as u64, length: html.count as u64, allowDataImages: allowDataImages)
         }

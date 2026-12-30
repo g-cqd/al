@@ -11,6 +11,7 @@
 /// ```
 proven mod al.std.ml.quant_transformer
 
+use al.std.intrinsics.accel
 use al.std.math.float_math
 use al.std.ml.dequant
 use al.std.ml.flash_attention
@@ -19,6 +20,7 @@ use al.std.ml.k_quant
 use al.std.ml.nn_ops
 use al.std.ml.rope
 use al.std.ml.sampling_spec
+use al.std.ml.sdot_kernels
 use al.std.ml.transformer
 
 /// Tightly packed byte offsets for one quantized (`Q4_0` / `Q8_0` / `Q4_K`) Hugging Face decoder layer.
@@ -128,7 +130,14 @@ pub struct QuantTransformer: Sendable {
                 return false
             }
             var d: usize = 0
-            while d +% 4 <= hd limit 1024 {
+            while d +% 8 <= hd limit 512 {
+                Simd4<f32>.load(kVec, at: srcOff +% d).store(&kCache, at: dstOff +% d)
+                Simd4<f32>.load(kVec, at: srcOff +% d +% 4).store(&kCache, at: dstOff +% d +% 4)
+                Simd4<f32>.load(vVec, at: srcOff +% d).store(&vCache, at: dstOff +% d)
+                Simd4<f32>.load(vVec, at: srcOff +% d +% 4).store(&vCache, at: dstOff +% d +% 4)
+                d +%= 8
+            }
+            if d +% 4 <= hd {
                 Simd4<f32>.load(kVec, at: srcOff +% d).store(&kCache, at: dstOff +% d)
                 Simd4<f32>.load(vVec, at: srcOff +% d).store(&vCache, at: dstOff +% d)
                 d +%= 4
@@ -235,6 +244,25 @@ pub struct QuantTransformer: Sendable {
             return false
         }
         NnOps.matVecF32(embedTable, wOffset: 0, normBuf, rows: cfg.vocabSize, cols: h, &logitsOut)
+    }
+
+    /// Integer-domain quantized projection helper (`scheme=10` Q4_0 / `scheme=14` Q8_0) executing directly
+    /// over `Q8_0` activations via `SdotKernels` ARM64 NEON `SDOT.4S` + `TBL.16B` (zero FP32 dequant).
+    pub static fun quantMatVecSdot(
+        _ qWeights: Span<u8>, wByteOff: usize, _ xQ8: Span<u8>, rows: usize, cols: usize, scheme: u32, out: inout Span<f32>
+    ) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if (cols % 32) != 0 { return false }
+        let blks: usize = cols / 32
+        scheme == 14
+            ? SdotKernels.matVecQ8ZeroSdot(qWeights, wByteOffset: wByteOff, xQ8, rows: rows, blocksPerRow: blks, &out)
+            : SdotKernels.matVecQ4ZeroSdot(qWeights, wByteOffset: wByteOff, xQ8, rows: rows, blocksPerRow: blks, &out)
+    }
+
+    /// Fail-closed greedy next-token argmax over `logits[0..vocabSize)` via single-proxy `AlAccel.argmaxF32`.
+    pub static fun argmaxLogits(_ logits: Span<f32>, vocabSize: usize) -> i64
+    spec { effects no_alloc, no_recursion; requires vocabSize <= logits.count } {
+        AlAccel.argmaxF32(logits, count: vocabSize)
     }
 }
 

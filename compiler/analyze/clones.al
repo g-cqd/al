@@ -316,6 +316,36 @@ pub struct CloneKernel {
         (repeats *% 100) >= ((n - 4) *% 62)
     }
 
+    /// Normalizes one file's packed tokens (`mode=1` Type-2 structural) into `allIds[curPos..]`,
+    /// records per-token `(fileIdx, byteOffset)` metadata, and appends unique file `sentinel` (`no_alloc`).
+    pub static fun appendFileStream(
+        _ src: Span<u8>, _ tokens: Span<u64>, fileIdx: u32, sentinel: u32,
+        allIds: inout Span<u32>, tokFile: inout Span<u32>, tokByteOff: inout Span<u32>, curPos: usize
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires curPos <= allIds.count && allIds.count <= 262_144
+        requires allIds.count <= tokFile.count && allIds.count <= tokByteOff.count
+        ensures result >= curPos && result <= allIds.count
+    } {
+        var rawLen: usize = tokens.count
+        if rawLen > 0 && (((tokens[rawLen -% 1] >> 56) & 0xFF) as u8) == 0 { rawLen -%= 1 }
+        let rem: usize = allIds.count -% curPos
+        if rawLen == 0 || rem < 2 { return curPos }
+        let take: usize = rawLen < (rem -% 1) ? rawLen : (rem -% 1)
+        var dstSlice: Span<u32> = allIds[curPos..(curPos +% take)]
+        let _w: usize = CloneKernel.normalizeTokens(src, tokens, count: take, mode: 1, &dstSlice)
+        for k in 0..take {
+            tokFile[curPos +% k] = fileIdx
+            tokByteOff[curPos +% k] = (tokens[k] & 0xFFFF_FFFF) as u32
+        }
+        let sentPos: usize = curPos +% take
+        allIds[sentPos] = sentinel
+        tokFile[sentPos] = fileIdx
+        tokByteOff[sentPos] = 0
+        sentPos +% 1
+    }
+
     /// Extracts maximal non-overlapping clone pairs `[pos_a, pos_b, match_len]` (`3` `u32` words each)
     /// into `out_triples`, returning number of clone pairs written (capped at `out_triples.count / 3`).
     pub static fun findClonePairs(

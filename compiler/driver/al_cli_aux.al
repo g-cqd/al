@@ -41,7 +41,7 @@ pub struct DriverCliAux {
     pub static fun isFeatureFlag(_ arg: Str) -> bool {
         DriverFS.strEquals(arg, "--whole-program") || DriverFS.strEquals(arg, "--opt-notes")
             || DriverFS.strEquals(arg, "--split-secrets-dmp") || DriverFS.strEquals(arg, "--certify-rup")
-            || DriverFS.strEquals(arg, "--check") || DriverFS.strEquals(arg, "-i")
+            || DriverFS.strEquals(arg, "--check") || DriverFS.strEquals(arg, "--strict") || DriverFS.strEquals(arg, "-i")
             || DriverFS.strEquals(arg, "--in-place") || DriverFS.strEquals(arg, "--cert-ct")
             || DriverFS.strEquals(arg, "--emit-bc") || DriverBuildExt.isExtFlag(arg) || DriverLlvmOpt.isSotaFlag(arg)
     }
@@ -120,20 +120,20 @@ pub struct DriverCliAux {
         DriverCliAux.parseExecMode(modeStr)
     }
 
-    /// Maps feature flags (`--single-thread`, `--whole-program`, `--cert-ct`, `--emit-bc`, etc.) into the CLI flag bitmask.
+    private static fun isCheckOrStrict(_ arg: Str) -> bool { DriverFS.strEquals(arg, "--check") || DriverFS.strEquals(arg, "--strict") }
+    /// Maps feature flags (`--single-thread`, `--whole-program`, `--cert-ct`, `--emit-bc`, `--strict`, etc.) into the CLI flag bitmask.
     pub static fun parseFeatureFlag(_ arg: Str, curFlags: u32) -> u32 {
         if DriverFS.strEquals(arg, "--single-thread") { return curFlags | 8 }
         if DriverFS.strEquals(arg, "--certify-rup") { return curFlags | 128 }
         if DriverFS.strEquals(arg, "--whole-program") { return curFlags | 256 }
         if DriverFS.strEquals(arg, "--opt-notes") { return curFlags | 8_388_608 }
         if DriverFS.strEquals(arg, "--split-secrets-dmp") { return curFlags | 1024 }
-        if DriverFS.strEquals(arg, "--check") { return curFlags | 4096 }
+        if DriverCliAux.isCheckOrStrict(arg) { return curFlags | 4096 }
         if DriverFS.strEquals(arg, "-i") || DriverFS.strEquals(arg, "--in-place") { return curFlags | 8192 }
         if DriverFS.strEquals(arg, "--cert-ct") { return curFlags | 16_384 }
         if DriverFS.strEquals(arg, "--emit-bc") || DriverFS.strEquals(arg, "--emit=bc") { return curFlags | 0x0800_0000 }
         DriverLlvmOpt.parseOptExtraFlag(arg, curFlags: curFlags)
     }
-
     pub static fun parseOptFlag(_ arg: Str, curFlags: u32) -> u32 {
         if DriverFS.strEquals(arg, "-O0") { return (curFlags & 0xFFFF_FFF8) | 0 }
         if DriverFS.strEquals(arg, "-O1") { return (curFlags & 0xFFFF_FFF8) | 1 }

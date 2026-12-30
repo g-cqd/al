@@ -63,12 +63,69 @@ pub struct GlobMatcher: Sendable {
         requires start <= textLen && textLen <= text.count && textLen <= 65_536
         ensures result <= textLen
     } {
+        let vSl = Simd16<u8>.splat('/')
         var k: usize = start
-        while k < textLen invariant k <= textLen limit 65_536 {
+        while k + 64 <= textLen invariant k <= textLen limit 1024 {
+            let m0 = Simd16<u8>.load(text, at: k).eqMask(vSl)
+            let m1 = Simd16<u8>.load(text, at: k +% 16).eqMask(vSl)
+            let m2 = Simd16<u8>.load(text, at: k +% 32).eqMask(vSl)
+            let m3 = Simd16<u8>.load(text, at: k +% 48).eqMask(vSl)
+            if m0.or(m1).or(m2.or(m3)).anyNonzero() {
+                return k +% (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize)
+            }
+            k += 64
+        }
+        while k + 16 <= textLen invariant k <= textLen limit 4 {
+            let m = Simd16<u8>.load(text, at: k).eqMask(vSl)
+            if m.anyNonzero() { return k +% (Bits.trailingZeros32(m.movemask()) as usize) }
+            k += 16
+        }
+        while k < textLen invariant k <= textLen limit 16 {
             if text[k] == '/' { return k }
-            k +%= 1
+            k += 1
         }
         textLen
+    }
+
+    private static fun hasWildcardSimd(_ pat: Span<u8>, from start: usize, patEnd: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires start <= patEnd && patEnd <= pat.count && patEnd <= 65_536 } {
+        let vStar = Simd16<u8>.splat('*')
+        let vQ = Simd16<u8>.splat('?')
+        let vBr = Simd16<u8>.splat('[')
+        var i: usize = start
+        while i + 16 <= patEnd invariant i <= patEnd limit 4096 {
+            let v = Simd16<u8>.load(pat, at: i)
+            if v.eqMask(vStar).or(v.eqMask(vQ)).or(v.eqMask(vBr)).anyNonzero() { return true }
+            i += 16
+        }
+        while i < patEnd invariant i <= patEnd limit 16 {
+            let b: u8 = pat[i]
+            if b == '*' || b == '?' || b == '[' { return true }
+            i += 1
+        }
+        false
+    }
+
+    private static fun literalEqualsSimd(_ pat: Span<u8>, patStart: usize, _ text: Span<u8>, len: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires patStart +% len <= pat.count && len <= text.count && len <= 65_536 } {
+        var i: usize = 0
+        while i + 64 <= len invariant i <= len limit 1024 {
+            let d0 = Simd16<u8>.load(pat, at: patStart +% i).xor(Simd16<u8>.load(text, at: i))
+            let d1 = Simd16<u8>.load(pat, at: patStart +% i +% 16).xor(Simd16<u8>.load(text, at: i +% 16))
+            let d2 = Simd16<u8>.load(pat, at: patStart +% i +% 32).xor(Simd16<u8>.load(text, at: i +% 32))
+            let d3 = Simd16<u8>.load(pat, at: patStart +% i +% 48).xor(Simd16<u8>.load(text, at: i +% 48))
+            if d0.or(d1).or(d2.or(d3)).anyNonzero() { return false }
+            i += 64
+        }
+        while i + 16 <= len invariant i <= len limit 4 {
+            if Simd16<u8>.load(pat, at: patStart +% i).xor(Simd16<u8>.load(text, at: i)).anyNonzero() { return false }
+            i += 16
+        }
+        while i < len invariant i <= len limit 16 {
+            if pat[patStart +% i] != text[i] { return false }
+            i += 1
+        }
+        true
     }
 
     /// Backtracks to the active single-segment `*` or cross-segment `**` / `**/` checkpoint in `st`.
@@ -177,13 +234,16 @@ pub struct GlobMatcher: Sendable {
         pi
     }
 
-    /// Core non-recursive linear-time glob matcher (Russ Cox checkpoints for `*` and `**`/`**/`).
+    /// Core non-recursive linear-time glob matcher (64B SIMD literal fast path + Russ Cox checkpoints for `*` and `**`/`**/`).
     private static fun matchCore(_ pat: Span<u8>, patStart: usize, patEnd: usize, _ text: Span<u8>, textLen: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires patStart <= patEnd && patEnd <= pat.count && patEnd <= 65_536
         requires textLen <= text.count && textLen <= 65_536
     } {
+        if !GlobMatcher.hasWildcardSimd(pat, from: patStart, patEnd: patEnd) {
+            return (patEnd -% patStart) == textLen && GlobMatcher.literalEqualsSimd(pat, patStart: patStart, text, len: textLen)
+        }
         var st = Span<usize>(stack: 7)
         st[0] = patStart
         st[1] = 0

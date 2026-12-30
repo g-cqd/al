@@ -10,6 +10,7 @@
 /// ```
 proven mod al.std.ml.transformer
 
+use al.std.intrinsics.accel
 use al.std.math.float_math
 use al.std.ml.dequant
 use al.std.ml.hf_config
@@ -161,7 +162,14 @@ pub struct HfTransformer: Sendable {
                 return false
             }
             var d: usize = 0
-            while d +% 4 <= hd limit 1024 {
+            while d +% 8 <= hd limit 512 {
+                Simd4<f32>.load(kVec, at: srcOff +% d).store(&kCache, at: dstOff +% d)
+                Simd4<f32>.load(kVec, at: srcOff +% d +% 4).store(&kCache, at: dstOff +% d +% 4)
+                Simd4<f32>.load(vVec, at: srcOff +% d).store(&vCache, at: dstOff +% d)
+                Simd4<f32>.load(vVec, at: srcOff +% d +% 4).store(&vCache, at: dstOff +% d +% 4)
+                d +%= 8
+            }
+            if d +% 4 <= hd {
                 Simd4<f32>.load(kVec, at: srcOff +% d).store(&kCache, at: dstOff +% d)
                 Simd4<f32>.load(vVec, at: srcOff +% d).store(&vCache, at: dstOff +% d)
                 d +%= 4
@@ -190,7 +198,7 @@ pub struct HfTransformer: Sendable {
         for t in 0..seqLen {
             let kOff: usize = kvLayout.slotOffset(layer: layer, pos: t, kvHead: kvHead)
             let kSlice: Span<f32> = kCache[kOff..(kOff +% hd)]
-            scores[t] = dotF32(qSlice, kSlice, count: hd) * scale
+            scores[t] = AlAccel.dotF32(qSlice, kSlice, count: hd) * scale
         }
         NnOps.softmaxInPlace(&scores, count: seqLen)
     }

@@ -395,7 +395,7 @@ pub struct DriverDiscover {
 
     /// Resolves source pool byte capacity (`64 MiB` when expanding directory trees or `> 4` explicit files).
     pub static fun resolveSrcCap(modeCode: u32, cArgc: i32, _ cArgv: Str, isAuto: bool) -> usize {
-        if modeCode == 10 && DriverDiscover.hasDirectoryArg(argc: cArgc, cArgv, firstArg: 2) { return 67_108_864 }
+        if (modeCode == 10 || (modeCode >= 19 && modeCode <= 22)) && DriverDiscover.hasDirectoryArg(argc: cArgc, cArgv, firstArg: 2) { return 67_108_864 }
         DriverDiag.resolveSrcPoolCap(cArgc: cArgc, isAuto: isAuto)
     }
 
