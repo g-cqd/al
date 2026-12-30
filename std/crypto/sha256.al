@@ -97,23 +97,23 @@ pub struct SHA256: CryptographicHash, Sendable {
     @inline(always)
     private @target(neon) static fun sha256Step(ab: inout Simd4<u32>, ef: inout Simd4<u32>, _ t: Simd4<u32>)
     spec { effects no_alloc, no_recursion } {
-        let p: Simd4<u32> = ab
-        ab = ab.sha256h(ef, t)
-        ef = ef.sha256h2(p, t)
+        var efOut = Span<u32>(stack: 4)
+        ab = ab.sha256hPair(ef, t, efOut)
+        ef = Simd4<u32>.load(efOut, at: 0)
     }
     @inline(always)
     private @target(avx2) static fun sha256Step(ab: inout Simd4<u32>, ef: inout Simd4<u32>, _ t: Simd4<u32>)
     spec { effects no_alloc, no_recursion } {
-        let p: Simd4<u32> = ab
-        ab = ab.sha256h(ef, t)
-        ef = ef.sha256h2(p, t)
+        var efOut = Span<u32>(stack: 4)
+        ab = ab.sha256hPair(ef, t, efOut)
+        ef = Simd4<u32>.load(efOut, at: 0)
     }
     @inline(always)
     private @target(avx512) static fun sha256Step(ab: inout Simd4<u32>, ef: inout Simd4<u32>, _ t: Simd4<u32>)
     spec { effects no_alloc, no_recursion } {
-        let p: Simd4<u32> = ab
-        ab = ab.sha256h(ef, t)
-        ef = ef.sha256h2(p, t)
+        var efOut = Span<u32>(stack: 4)
+        ab = ab.sha256hPair(ef, t, efOut)
+        ef = Simd4<u32>.load(efOut, at: 0)
     }
     @inline(always)
     private @target(scalar) static fun sha256Step(ab: inout Simd4<u32>, ef: inout Simd4<u32>, _ t: Simd4<u32>)
@@ -143,10 +143,11 @@ pub struct SHA256: CryptographicHash, Sendable {
     spec { effects no_alloc, no_recursion; requires off <= 1_000_000_000 && off + 64 <= blk.count && k.count >= 64 } {
         var ab: Simd4<u32> = h0
         var ef: Simd4<u32> = h1
-        var w0: Simd4<u32> = Simd16<u8>.load(blk, at: off).asSimd4().bswap()
-        var w1: Simd4<u32> = Simd16<u8>.load(blk, at: off + 16).asSimd4().bswap()
-        var w2: Simd4<u32> = Simd16<u8>.load(blk, at: off + 32).asSimd4().bswap()
-        var w3: Simd4<u32> = Simd16<u8>.load(blk, at: off + 48).asSimd4().bswap()
+        let b64: Span<u8> = blk[off..(off +% 64)]
+        var w0: Simd4<u32> = Simd16<u8>.load(b64, at: 0).asSimd4().bswap()
+        var w1: Simd4<u32> = Simd16<u8>.load(b64, at: 16).asSimd4().bswap()
+        var w2: Simd4<u32> = Simd16<u8>.load(b64, at: 32).asSimd4().bswap()
+        var w3: Simd4<u32> = Simd16<u8>.load(b64, at: 48).asSimd4().bswap()
         var t0: Simd4<u32> = w0.add(Simd4<u32>.load(k, at: 0))
         var t1: Simd4<u32> = w1.add(Simd4<u32>.load(k, at: 4))
         w0 = SHA256.sha256Su0(w0, w1)
@@ -222,11 +223,11 @@ pub struct SHA256: CryptographicHash, Sendable {
         var h0: Simd4<u32> = Simd4<u32>.make(0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a)
         var h1: Simd4<u32> = Simd4<u32>.make(0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19)
         let n: usize = msg.count
-        var off: usize = 0
-        while off + 64 <= n limit n - off invariant off <= n {
-            SHA256.compressSimdRegs(&h0, &h1, msg, at: off, k)
-            off += 64
+        let blocks: usize = n >> 6
+        for b in 0..blocks {
+            SHA256.compressSimdRegs(&h0, &h1, msg, at: b << 6, k)
         }
+        let off: usize = blocks << 6
         var blk = Span<u8>(stack: 64)
         for i in 0..64 { blk[i] = 0 }
         let rem: usize = n - off

@@ -447,13 +447,17 @@ pub struct SelfHostCheck {
         1
     }
 
+    private static fun shouldRunSimdEquiv(modFlags: u32, _ rep: Span<u32>) -> bool {
+        (modFlags & 0x0100) != 0 || ((modFlags & 0x0002) != 0 && rep.count >= 6 && rep[5] >= 2)
+    }
+
     private static fun runVerifyPasses(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, modFlags: u32, r10: u32, rep: inout Span<u32>
     ) -> u32 {
         let specErrs: u32 = SpecVerifier.verifyModuleSpecs(src, tokens, ast, extra, moduleRoot: moduleRoot, &rep)
         let axErrs: u32 = ProtocolAxiomVerifier.verifyModuleAxioms(src, tokens, ast, extra, moduleRoot: moduleRoot, &rep)
-        let eqErrs: u32 = (modFlags & 0x0100) != 0 ? SimdEquiv.verifyModuleEquiv(src, tokens, ast, extra, moduleRoot: moduleRoot, deepMode: (r10 & SimdEquiv.deepFlagBit) != 0, &rep) : 0
+        let eqErrs: u32 = SelfHostCheck.shouldRunSimdEquiv(modFlags: modFlags, rep) ? SimdEquiv.verifyModuleEquiv(src, tokens, ast, extra, moduleRoot: moduleRoot, deepMode: (r10 & SimdEquiv.deepFlagBit) != 0, &rep) : 0
         let isMetal: bool = (r10 & GpuFaialWarp.metalAirFlagBit) != 0 || ((r10 & TargetProp.maskFlag) != 0 && (r10 & 64) != 0)
         let gpuErrs: u32 = (isMetal || (modFlags & 0x0080) != 0) ? GpuFaialWarp.verifyModuleGpu(src, tokens, ast, extra, moduleRoot: moduleRoot, forceMetalAir: isMetal, &rep) : 0
         var fpOff = Span<usize>(stack: 1)

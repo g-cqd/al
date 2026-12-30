@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.120.0] — Wave 120 Milestone: Honest Proof Accounting (`al verify --stats`), Fail-Closed TCB & `LemmaDag` (`512`), Honest `CertTV`/`CertArm64` Verdicts, `pub use` & Multi-Root `--auto` + Wave 119 Gate #117 (`d3a44a96`)
+
+- **Honest Proof Accounting & `al verify --stats` (`checker.al`, `spec_verify.al`, `al_diag.al`, `t_w120_honest_proof_accounting` `2/2`):**
+  - Removed unconditional `+1` TCB self-check inflation from `rep[3]` and trivial `1==1` inflation; added `al verify --stats` emitting `T0(type+effects) | T1(bounds) | T2(RUP-certified) | T3(TCB)=ok` (empty/0-`ensures` modules honestly report `0` user RUP proofs + separate `T3(TCB)=ok`; compiler self-host reports **`445` genuine user RUP proofs**).
+- **Fail-Closed TCB & `512`-Node `LemmaDag` (`rup_core.al`, `sat_core.al`, `lemma_dag.al`, `t_w120_tcb_fail_closed_bounds` `3/3`):**
+  - Hardened `TcbRupCore` & `TcbSatCore` so every trail/pass/unwind/proof overflow returns fail-closed `false`/`TcbVerdict.unknown`; raised `LemmaDag` capacity `4×` (`128 -> 512`) with explicit overflow fail-closed propagation.
+- **Honest Epistemic Verdicts in `al_cert`/`cert_tv`/`cert_arm64` (`t_w120_cert_honest_verdicts` `3/3`, `test_certified_tv.sh --strict` `6/6` + `4 GREEN-DONE`):**
+  - Deleted all vacuous `proveXorInvolutionCertified()` calls; `CERTIFIED` is emitted ONLY on structural identity or exhaustive `i1`/`i8` domains, while non-exhaustive `i16`/`i32`/`i64` checks report honest `UNKNOWN (BOUNDED-CHECKED)`.
+- **`pub use` Re-Export Discovery & Multi-Root `--auto` + Wave 119 Gate #117 (`imports.al`, `al_fs.al`, `al_discover.al`, `t_w120_auto_pub_use_multiroot` `3/3`, `117/117`):**
+  - Extended `--auto` graph discovery to follow `pub use` re-exports (`al verify --auto std/ml/mod.al` → `69` files / `1,680` funs in `~48–56 ms`) and deduplicate multi-root positional files in a single pass; added Wave 119 Gate #117 (`14/14` W119 tests) and synced `CHANGELOG.md` & `docs-site/content/reference/`.
+
+---
+
 ## [0.119.0] — Wave 119: P0 Verifier Soundness Batch 2 (`761` RUP Proofs), Live `DeadCodeKernel`/`CloneKernel` + `--strict` in `al inspect`, Generalization Wave 3 (13 `std/` Modules) + Wave 118 Gate #116 (`19f84521`)
 
 - **P0 Verifier Soundness Batch 2 (`spec_{safety,verify,verify_eval}.al`, `t_w119_verifier_soundness_p0_batch2` `3/3`):**

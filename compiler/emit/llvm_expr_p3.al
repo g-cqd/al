@@ -84,17 +84,14 @@ pub struct LlvmExprP3 {
         LlvmExprP3.synthSimd16AesToken(src, tok)
     }
 
+    private static fun isSimd4I32Arg(_ s: u32) -> bool { s == 0xFFFF_FFD3 || s == 0xFFFF_FFD4 || s == 0xFFFF_FF10 || s == 0xFFFF_FF1E || s == 0xFFFF_FF1F }
+    private static fun isSimd4V16Arg(_ s: u32) -> bool { s == 0xFFFF_FF16 || s == 0xFFFF_FF17 || (s >= 0xFFFF_FE7A && s <= 0xFFFF_FE7C) }
+
     pub static fun simd4MethodArgType(synthTok: u32, argIdx: usize, rawTy: LlvmTy) -> LlvmTy {
-        if synthTok == 0xFFFF_FFD3 || synthTok == 0xFFFF_FFD4 || synthTok == 0xFFFF_FF10 || synthTok == 0xFFFF_FF1E || synthTok == 0xFFFF_FF1F {
-            return LlvmTy.i32
-        }
-        if synthTok == 0xFFFF_FF16 || synthTok == 0xFFFF_FF17 || (synthTok >= 0xFFFF_FE7A && synthTok <= 0xFFFF_FE7C) {
-            return LlvmTy.simd16
-        }
-        if synthTok == 0xFFFF_FFD9 {
-            return argIdx == 0 ? rawTy : LlvmTy.i64
-        }
-        LlvmTy.simd4
+        if LlvmExprP3.isSimd4I32Arg(synthTok) { return LlvmTy.i32 }
+        if LlvmExprP3.isSimd4V16Arg(synthTok) { return LlvmTy.simd16 }
+        if synthTok == 0xFFFF_FFD9 { return argIdx == 0 ? rawTy : LlvmTy.i64 }
+        (synthTok == 0xFFFF_FE6E && argIdx == 2) ? rawTy : LlvmTy.simd4
     }
 
     pub static fun simd4F32MethodArgType(synthTok: u32, argIdx: usize, rawTy: LlvmTy) -> LlvmTy {

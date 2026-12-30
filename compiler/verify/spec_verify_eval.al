@@ -19,19 +19,18 @@ pub struct SpecEval {
     pub static fun copyEnv(_ srcEnv: Span<u64>, dstEnv: inout Span<u64>) { SpecEnv.copyEnv(srcEnv, &dstEnv) }
     pub static fun joinEnvs(env: inout Span<u64>, _ envT: Span<u64>, _ envE: Span<u64>) { SpecEnv.joinEnvs(&env, envT, envE) }
     pub static fun hasEmptyInterval(_ env: Span<u64>) -> bool { SpecEnv.hasEmptyInterval(env) }
-    pub static fun mergeRet(out: inout Span<u64>, hasIn: bool, _ tmp: Span<u64>) -> bool { SpecEnv.mergeRet(&out, hasIn: hasIn, tmp) }
+    pub static fun mergeRet(out: inout Span<u64>, hasIn: bool, _ tmp: Span<u64>) -> bool {
+        let gap: bool = hasIn && (out[2] & 3) == 0 && (tmp[2] & 3) == 0 && (((tmp[1] as i64) < (out[0] as i64) -% 1) || ((out[1] as i64) < (tmp[0] as i64) -% 1))
+        let prevGap: u64 = hasIn ? (out[2] & 0x8_0000) : 0
+        let res: bool = SpecEnv.mergeRet(&out, hasIn: hasIn, tmp)
+        out[2] |= prevGap | (tmp[2] & 0x8_0000) | (gap ? 0x8_0000 : 0)
+        res
+    }
     pub static fun combineAddSub(op: u32, aLo: i64, aHi: i64, bLo: i64, bHi: i64, out: inout Span<u64>) -> bool { SpecEnv.combineAddSub(op: op, aLo: aLo, aHi: aHi, bLo: bLo, bHi: bHi, &out) }
     pub static fun combineMul(isWrap: bool, aLo: i64, aHi: i64, bLo: i64, bHi: i64, out: inout Span<u64>) -> bool { SpecEnv.combineMul(isWrap: isWrap, aLo: aLo, aHi: aHi, bLo: bLo, bHi: bHi, &out) }
 
-    private static fun isMaskConst(_ rv: Span<u64>) -> bool {
-        rv[2] == 0 && (rv[0] as i64) == (rv[1] as i64) && (rv[0] as i64) >= 0 && (rv[0] as i64) <= 0x7FFF_FFFF
-    }
-
-    private static fun isSameIdentPair(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, a: u32, b: u32) -> bool {
-        AstArena.nodeKind(ast, a) == AstKind.ident
-            && AstArena.nodeKind(ast, b) == AstKind.ident
-            && SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, a)) == SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, b))
-    }
+    private static fun isMaskConst(_ rv: Span<u64>) -> bool { rv[2] == 0 && (rv[0] as i64) == (rv[1] as i64) && (rv[0] as i64) >= 0 && (rv[0] as i64) <= 0x7FFF_FFFF }
+    private static fun isSameIdentPair(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, a: u32, b: u32) -> bool { AstArena.nodeKind(ast, a) == AstKind.ident && AstArena.nodeKind(ast, b) == AstKind.ident && SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, a)) == SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, b)) }
 
     private static fun evalMaskAnd(lOk: bool, _ lv: Span<u64>, _ rv: Span<u64>, out: inout Span<u64>) -> bool {
         let mask = rv[0] as i64
@@ -332,13 +331,11 @@ pub struct SpecEval {
         if AstArena.nodeKind(ast, a) != AstKind.binary || AstArena.nodeKind(ast, b) != AstKind.binary { return false }
         var na = Span<u32>(stack: 4)
         var nb = Span<u32>(stack: 4)
-        if !SpecEval.normalizeConstBound(ast, op: AstArena.nodeAux(ast, a), lhsN: AstArena.nodeA(ast, a), rhsN: AstArena.nodeB(ast, a), &na)
-            || !SpecEval.normalizeConstBound(ast, op: AstArena.nodeAux(ast, b), lhsN: AstArena.nodeA(ast, b), rhsN: AstArena.nodeB(ast, b), &nb)
-            || !SpecEval.isSameIdentPair(src, tokens, ast, na[0], nb[0]) { return false }
+        if !SpecEval.normalizeConstBound(ast, op: AstArena.nodeAux(ast, a), lhsN: AstArena.nodeA(ast, a), rhsN: AstArena.nodeB(ast, a), &na) || !SpecEval.normalizeConstBound(ast, op: AstArena.nodeAux(ast, b), lhsN: AstArena.nodeA(ast, b), rhsN: AstArena.nodeB(ast, b), &nb) || !SpecEval.isSameIdentPair(src, tokens, ast, na[0], nb[0]) { return false }
         var lv = Span<u64>(stack: 4)
         var ca = Span<u64>(stack: 4)
         var cb = Span<u64>(stack: 4)
-        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: na[0], depth: 0, &lv) || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: na[1], depth: 0, &ca) || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: nb[1], depth: 0, &cb) || lv[2] != 0 { return false }
+        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: na[0], depth: 0, &lv) || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: na[1], depth: 0, &ca) || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: nb[1], depth: 0, &cb) || (lv[2] & 7) != 0 { return false }
         SpecEval.hasUncoveredOrGap(opA: na[2], opB: nb[2], cA: ca[0] as i64, cB: cb[0] as i64, xLo: lv[0] as i64, xHi: lv[1] as i64)
     }
 

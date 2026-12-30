@@ -116,7 +116,7 @@ pub struct DriverCliTools {
         if modeCode == 24 { return DriverPkgCli.runObligations(t0: t0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta) }
         if modeCode == 19 { return DriverAnalyze.runDeadcode(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta, optFlags: optFlags) }
         if modeCode == 20 { return DriverAnalyze.runClonesWithSrc(t0: t0, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
-        if modeCode == 21 { return DriverAnalyze.runLeaks(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
+        if modeCode == 21 { return DriverAnalyze.runLeaks(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta, optFlags: optFlags) }
         DriverAnalyze.runSearch(t0: t0, outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
     }
     /// Dispatches `audit` (12), `doc` (13), and extended tool modes (`14..24`).

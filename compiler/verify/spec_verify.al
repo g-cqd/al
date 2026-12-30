@@ -10,6 +10,7 @@ use compiler.verify.checker_soundness
 use compiler.verify.ergo_soundness
 use compiler.verify.lemma_dag
 use compiler.verify.rup_interval
+use compiler.verify.spec_rel_diff
 use compiler.verify.spec_safety
 use compiler.verify.spec_safety_ext
 use compiler.verify.spec_verify_eval
@@ -309,37 +310,27 @@ pub struct SpecVerifier {
         hasRet ? 1 : 0
     }
     private static fun isResultIdent(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> bool { AstArena.nodeKind(ast, node) == AstKind.ident && SpecEval.hashTok(src, tokens, AstArena.nodeToken(ast, node)) == 0x0A37_7624 }
-    private static fun decideUnprovedBound(op: u32, _ lv: Span<u64>, c: i64) -> u32 {
-        if (lv[2] & 4) == 0 { return 1 }
+    private static fun isStrictSpecs(_ rep: Span<u32>) -> bool { rep.count >= 11 && (rep[10] & 0x0010_0000) != 0 }
+    private static fun decideUnprovedBound(op: u32, _ lv: Span<u64>, c: i64, strict: bool) -> u32 {
+        if strict || (lv[2] & 4) == 0 { return 1 }
         let negOp: u32 = SpecEval.negateCmpOp(op)
         (negOp != 0 && RupIntervalCert.certifyBound(op: negOp, xLo: lv[0] as i64, xHi: lv[1] as i64, c: c)) ? 1 : 0
     }
-    private static fun certifyRelEqNe(isEq: bool, lLo: i64, lHi: i64, rLo: i64, rHi: i64, rep: inout Span<u32>) -> u32 {
-        let samePt: bool = lLo == lHi && rLo == rHi && lLo == rLo
-        let disj: bool = lHi < rLo || rHi < lLo
-        if isEq ? samePt : disj { if rep.count >= 4 { rep[3] +%= 1 }
-            return 0 }
-        (isEq ? disj : samePt) ? 1 : 0
-    }
-    private static fun certifyRelDiff(op: u32, lLo: i64, lHi: i64, rLo: i64, rHi: i64, rep: inout Span<u32>) -> u32 {
-        if op == 48 || op == 49 { return SpecVerifier.certifyRelEqNe(isEq: op == 48, lLo: lLo, lHi: lHi, rLo: rLo, rHi: rHi, &rep) }
-        if SpecSafetyExt.intervalOrderHolds(op: op, lLo: lLo, lHi: lHi, rLo: rLo, rHi: rHi) { if rep.count >= 4 { rep[3] +%= 1 }
-            return 0 }
-        let negOp: u32 = SpecEval.negateCmpOp(op)
-        (negOp != 0 && SpecSafetyExt.intervalOrderHolds(op: negOp, lLo: lLo, lHi: lHi, rLo: rLo, rHi: rHi)) ? 1 : 0
-    }
     private static fun checkRelationalEnsures(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, op: u32, lhsN: u32, rhsN: u32, rep: inout Span<u32>) -> u32 {
+        let affRc: u32 = SpecRelDiff.checkAffineRelational(src, tokens, ast, env, op: op, lhsN: lhsN, rhsN: rhsN, &rep)
+        if affRc != 0 { return affRc == 1 ? 0 : 1 }
         var lv = Span<u64>(stack: 4)
         var rv = Span<u64>(stack: 4)
-        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: lhsN, depth: 0, &lv) || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: rhsN, depth: 0, &rv) || (lv[2] & 3) != 0 || (rv[2] & 3) != 0 { return 0 }
+        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: lhsN, depth: 0, &lv) || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: rhsN, depth: 0, &rv) || (lv[2] & 3) != 0 || (rv[2] & 3) != 0 { return SpecVerifier.isStrictSpecs(rep) ? 1 : 0 }
         if SpecSafetyExt.isRelationalLiar(src, tokens, ast, env, op: op, lhsN: lhsN, rhsN: rhsN, lv, rv) { return 1 }
-        SpecVerifier.certifyRelDiff(op: op, lLo: lv[0] as i64, lHi: lv[1] as i64, rLo: rv[0] as i64, rHi: rv[1] as i64, &rep)
+        SpecRelDiff.certifyRelInterval(op: op, lLo: lv[0] as i64, lHi: lv[1] as i64, rLo: rv[0] as i64, rHi: rv[1] as i64, strict: SpecVerifier.isStrictSpecs(rep), &rep)
     }
-    private static fun checkUnboundedResultBound(effOp: u32, isRes: bool, _ lv: Span<u64>, c: i64) -> u32 {
-        if effOp == 48 && isRes && ((lv[2] & 4) == 0 || (lv[2] & 0x4_0000) == 0) { return 1 }
+    private static fun checkUnboundedResultBound(effOp: u32, isRes: bool, _ lv: Span<u64>, c: i64, strict: bool) -> u32 {
+        if strict || (effOp == 48 && isRes && ((lv[2] & 4) == 0 || (lv[2] & 0x4_0000) == 0)) { return 1 }
         ((lv[2] & 4) == 0 && isRes) ? SpecEnv.checkUnboundedRefutation(op: effOp, ub: lv[2], c: c) : 0
     }
     private static fun checkOneBoundEnsures(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, op: u32, lhsN: u32, rhsN: u32, rep: inout Span<u32>) -> u32 {
+        let strict: bool = SpecVerifier.isStrictSpecs(rep)
         var norm = Span<u32>(stack: 4)
         if !SpecEval.normalizeConstBound(ast, op: op, lhsN: lhsN, rhsN: rhsN, &norm) { return SpecVerifier.checkRelationalEnsures(src, tokens, ast, extra, env, op: op, lhsN: lhsN, rhsN: rhsN, &rep) }
         let effLhs: u32 = norm[0]
@@ -347,14 +338,14 @@ pub struct SpecVerifier {
         var lv = Span<u64>(stack: 4)
         var rv = Span<u64>(stack: 4)
         let lOk: bool = SpecEval.evalInterval(src, tokens, ast, extra, env, node: effLhs, depth: 0, &lv)
-        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: norm[1], depth: 0, &rv) || (rv[2] & 3) != 0 { return 0 }
+        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: norm[1], depth: 0, &rv) || (rv[2] & 3) != 0 { return strict ? 1 : 0 }
         let isRes: bool = SpecVerifier.isResultIdent(src, tokens, ast, node: effLhs)
-        if !lOk { return 0 }
+        if !lOk { return strict ? 1 : 0 }
         if (lv[2] & 0x2_0000) != 0 { return 1 }
-        if (lv[2] & 3) != 0 { return SpecVerifier.checkUnboundedResultBound(effOp: effOp, isRes: isRes, lv, c: rv[0] as i64) }
+        if (lv[2] & 3) != 0 { return SpecVerifier.checkUnboundedResultBound(effOp: effOp, isRes: isRes, lv, c: rv[0] as i64, strict: strict) }
         if RupIntervalCert.certifyBound(op: effOp, xLo: lv[0] as i64, xHi: lv[1] as i64, c: rv[0] as i64) { if rep.count >= 4 { rep[3] +%= 1 }
             return 0 }
-        SpecVerifier.decideUnprovedBound(op: effOp, lv, c: rv[0] as i64)
+        SpecVerifier.decideUnprovedBound(op: effOp, lv, c: rv[0] as i64, strict: strict)
     }
     private static fun evalBranchEnsures(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ preEnv: Span<u64>, bodyNode: u32, concN: u32, depth: u32, rep: inout Span<u32>) -> u32 {
         guard !SpecEval.hasEmptyInterval(preEnv) else { return 0 }
@@ -362,6 +353,7 @@ pub struct SpecVerifier {
         SpecEval.copyEnv(preEnv, &envB)
         var retB = Span<u64>(stack: 4)
         if SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: bodyNode, depth: 0, &envB, &retB) == 1 { SpecEval.bindVar(&envB, k: 0x0A37_7624, lo: retB[0] as i64, hi: retB[1] as i64, ub: ((retB[2] as u32) | 0x4_0000)) }
+        SpecRelDiff.bindReturnAffine(src, tokens, ast, extra, preEnv, bodyNode: bodyNode, &envB)
         SpecEval.snapshotOldVars(preEnv, &envB)
         let nestedPre: bool = AstArena.nodeKind(ast, concN) == AstKind.ternary || (AstArena.nodeKind(ast, concN) == AstKind.binary && AstArena.nodeAux(ast, concN) == 74)
         SpecVerifier.checkEnsuresExpr(src, tokens, ast, extra, nestedPre ? preEnv : envB, bodyNode: bodyNode, exprN: concN, depth: depth +% 1, &rep)
@@ -391,7 +383,7 @@ pub struct SpecVerifier {
     private static fun checkBinaryEnsures(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, bodyNode: u32, exprN: u32, depth: u32, rep: inout Span<u32>) -> u32 {
         let op: u32 = AstArena.nodeAux(ast, exprN)
         if op == 66 { return SpecVerifier.checkEnsuresExpr(src, tokens, ast, extra, env, bodyNode: bodyNode, exprN: AstArena.nodeA(ast, exprN), depth: depth +% 1, &rep) +% SpecVerifier.checkEnsuresExpr(src, tokens, ast, extra, env, bodyNode: bodyNode, exprN: AstArena.nodeB(ast, exprN), depth: depth +% 1, &rep) }
-        if op == 68 { return SpecEval.checkDisjunctionRefuted(src, tokens, ast, extra, env, a: AstArena.nodeA(ast, exprN), b: AstArena.nodeB(ast, exprN), depth: depth +% 1) }
+        if op == 68 { return SpecRelDiff.checkDisjunctionEnsures(src, tokens, ast, extra, env, a: AstArena.nodeA(ast, exprN), b: AstArena.nodeB(ast, exprN), depth: depth +% 1, strict: SpecVerifier.isStrictSpecs(rep), &rep) }
         if op == 74 && bodyNode != 0 { return SpecVerifier.checkImplicationEnsures(src, tokens, ast, extra, env, bodyNode: bodyNode, hypN: AstArena.nodeA(ast, exprN), concN: AstArena.nodeB(ast, exprN), depth: depth, &rep) }
         SpecVerifier.checkOneBoundEnsures(src, tokens, ast, extra, env, op: op, lhsN: AstArena.nodeA(ast, exprN), rhsN: AstArena.nodeB(ast, exprN), &rep)
     }
@@ -401,7 +393,7 @@ pub struct SpecVerifier {
         if k == AstKind.boolLiteral { return AstArena.nodeAux(ast, exprN) == 0 ? 1 : 0 }
         if k == AstKind.ternary { return SpecVerifier.checkTernaryEnsures(src, tokens, ast, extra, env, bodyNode: bodyNode, exprN: exprN, depth: depth, &rep) }
         if k == AstKind.unary && AstArena.nodeAux(ast, exprN) == 71 { return SpecVerifier.checkNegatedEnsures(src, tokens, ast, extra, env, exprN: exprN, &rep) }
-        k == AstKind.binary ? SpecVerifier.checkBinaryEnsures(src, tokens, ast, extra, env, bodyNode: bodyNode, exprN: exprN, depth: depth, &rep) : 0
+        k == AstKind.binary ? SpecVerifier.checkBinaryEnsures(src, tokens, ast, extra, env, bodyNode: bodyNode, exprN: exprN, depth: depth, &rep) : (SpecVerifier.isStrictSpecs(rep) ? 1 : 0)
     }
     private static fun checkSpecEnsuresList(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ baseEnv: Span<u64>, _ env: Span<u64>, bodyNode: u32, specNode: u32, rep: inout Span<u32>) -> u32 {
         var errs: u32 = 0
@@ -444,8 +436,16 @@ pub struct SpecVerifier {
         var errs: u32 = (env[2] != 0 ? 1 : 0) +% SpecVerifier.checkBodySafetyFast(src, tokens, ast, extra, safetyRoot: safetyRoot, bodyNode: bodyNode, baseEnv, specNode: specNode)
         if !hasSpec { return errs }
         if evalRc == 1 { SpecEval.bindVar(&env, k: 0x0A37_7624, lo: retInt[0] as i64, hi: retInt[1] as i64, ub: retInt[2] as u32) }
+        SpecRelDiff.bindReturnAffine(src, tokens, ast, extra, baseEnv, bodyNode: bodyNode, &env)
         SpecEval.snapshotOldVars(baseEnv, &env)
         errs +% SpecVerifier.checkSpecEnsuresList(src, tokens, ast, extra, baseEnv, env, bodyNode: bodyNode, specNode: specNode, &rep)
+    }
+    /// Bit in `rep[10]` enabling `--strict-specs` (fail-closed on any unproved overlapping or unmodeled `ensures`).
+    pub static fun strictFlagBit() -> u32 spec { effects no_alloc, no_recursion; ensures result == 0x0010_0000 } { 0x0010_0000 }
+    /// Verifies `moduleRoot` with `--strict-specs` enabled (every `ensures` must be formally proved, never skipped).
+    pub static fun verifyModuleStrict(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, rep: inout Span<u32>) -> u32 {
+        if rep.count >= 11 { rep[10] |= SpecVerifier.strictFlagBit() }
+        SpecVerifier.verifyModuleSpecs(src, tokens, ast, extra, moduleRoot: moduleRoot, &rep)
     }
     /// Formally verifies every `requires` / `ensures` clause and static safety obligation on `functionNode`.
     pub static fun verifyFunctionSpecWithRoot(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, functionNode: u32, rep: inout Span<u32>) -> u32 { SpecVerifier.verifyFnSpecCore(src, tokens, ast, extra, moduleRoot: moduleRoot, safetyRoot: moduleRoot, fileHasInv: true, functionNode: functionNode, &rep) }

@@ -73,28 +73,27 @@ pub struct DriverDiag {
     pub static fun maxDiagnosticsPerRun() -> u32 { 80 }
     /// Returns `true` for two-token diagnostic flags (`--message-format <v>`, `--color <v>`).
     pub static fun isDiagValueFlag(_ arg: Str) -> bool { DriverFS.strEquals(arg, "--message-format") || DriverFS.strEquals(arg, "--color") }
-    /// Returns `true` for inline `=` diagnostic flags (`--message-format=...`, `--color=...`) or `--stats`.
-    pub static fun isDiagInlineFlag(_ arg: Str) -> bool { DriverDiag.hasPrefix(arg, "--message-format=", preLen: 17) || DriverDiag.hasPrefix(arg, "--color=", preLen: 8) || DriverFS.strEquals(arg, "--stats") }
+    /// Returns `true` for inline `=` diagnostic flags (`--message-format=...`, `--color=...`), `--stats`, or `--strict-specs`.
+    pub static fun isDiagInlineFlag(_ arg: Str) -> bool { DriverDiag.hasPrefix(arg, "--message-format=", preLen: 17) || DriverDiag.hasPrefix(arg, "--color=", preLen: 8) || DriverFS.strEquals(arg, "--stats") || DriverFS.strEquals(arg, "--strict-specs") }
 
     private static fun parseFlagsLoop(argc: i32, _ argvPtr: *u64) -> u32 {
         var fmtMode: u32 = DiagFmt.fmtHuman()
         var colorMode: u32 = 0
-        var statsBit: u32 = 0
+        var extraBits: u32 = 0
         var i: i32 = 2
         while i < argc limit 8192 {
             let a = argvPtr[i as usize] as Str
             if DriverFS.strEquals(a, "--message-format") && i +% 1 < argc { fmtMode = DriverDiag.parseFormatValue(argvPtr[(i +% 1) as usize] as Str)
-                i +%= 2
-                continue }
-            if DriverFS.strEquals(a, "--color") && i +% 1 < argc { colorMode = DriverDiag.parseColorValue(argvPtr[(i +% 1) as usize] as Str)
-                i +%= 2
-                continue }
-            if DriverDiag.hasPrefix(a, "--message-format=", preLen: 17) { fmtMode = DriverDiag.parseFormatValue(((a as u64) +% 17) as Str) }
-            else if DriverDiag.hasPrefix(a, "--color=", preLen: 8) { colorMode = DriverDiag.parseColorValue(((a as u64) +% 8) as Str) }
-            else if DriverFS.strEquals(a, "--stats") { statsBit = 128 }
-            i +%= 1
+                i +%= 2 }
+            else if DriverFS.strEquals(a, "--color") && i +% 1 < argc { colorMode = DriverDiag.parseColorValue(argvPtr[(i +% 1) as usize] as Str)
+                i +%= 2 }
+            else { if DriverDiag.hasPrefix(a, "--message-format=", preLen: 17) { fmtMode = DriverDiag.parseFormatValue(((a as u64) +% 17) as Str) }
+                else if DriverDiag.hasPrefix(a, "--color=", preLen: 8) { colorMode = DriverDiag.parseColorValue(((a as u64) +% 8) as Str) }
+                else if DriverFS.strEquals(a, "--stats") { extraBits |= 128 }
+                else if DriverFS.strEquals(a, "--strict-specs") { extraBits |= 256 }
+                i +%= 1 }
         }
-        (fmtMode & 67) | ((colorMode & 3) << 2) | statsBit
+        (fmtMode & 67) | ((colorMode & 3) << 2) | extraBits
     }
 
     private static fun muteStderr() {
@@ -495,5 +494,5 @@ pub struct DriverDiag {
 }
 test "DriverDiag resolves pool caps and flags cleanly" {
     expect(DriverDiag.maxDiagnosticsPerRun() == 80 && DriverDiag.resolveSrcPoolCap(cArgc: 3, isAuto: false) >= 4_194_304)
-    expect(DriverDiag.isDiagValueFlag("--message-format") && DriverDiag.isDiagInlineFlag("--message-format=sarif") && DriverDiag.isDiagInlineFlag("--stats"))
+    expect(DriverDiag.isDiagValueFlag("--message-format") && DriverDiag.isDiagInlineFlag("--message-format=sarif") && DriverDiag.isDiagInlineFlag("--stats") && DriverDiag.isDiagInlineFlag("--strict-specs"))
 }

@@ -322,7 +322,7 @@ pub struct DriverCapiSimd3 {
             case 0xFFFF_FE6F { 16 }
             case 0xFFFF_FF16, 0xFFFF_FF17 { 64 }
             case 0xFFFF_FFC0, 0xFFFF_FFC1, 0xFFFF_FFB4, 0xFFFF_FFB5 { 128 }
-            case 0xFFFF_FFD5, 0xFFFF_FFD6, 0xFFFF_FFD7, 0xFFFF_FFD8 { 256 }
+            case 0xFFFF_FE6E, 0xFFFF_FFD5, 0xFFFF_FFD6, 0xFFFF_FFD7, 0xFFFF_FFD8 { 256 }
             case 0xFFFF_FF2F { 512 }
             default { 0 }
         }

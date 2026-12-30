@@ -212,24 +212,13 @@ pub struct LlvmSynthTok {
 
     pub static fun synthSimd4ShaToken(_ src: Span<u8>, _ tok: u64) -> u32
     spec { effects no_alloc, no_recursion } {
-        if AstArena.tokenMatches(src, tok, b"sha256h") {
-            return 0xFFFF_FFD5
-        }
-        if AstArena.tokenMatches(src, tok, b"sha256h2") {
-            return 0xFFFF_FFD6
-        }
-        if AstArena.tokenMatches(src, tok, b"sha256su0") {
-            return 0xFFFF_FFD7
-        }
-        if AstArena.tokenMatches(src, tok, b"sha256su1") {
-            return 0xFFFF_FFD8
-        }
-        if AstArena.tokenMatches(src, tok, b"store") {
-            return 0xFFFF_FFD9
-        }
-        if AstArena.tokenMatches(src, tok, b"lane") {
-            return 0xFFFF_FF10
-        }
+        if AstArena.tokenMatches(src, tok, b"sha256h") { return 0xFFFF_FFD5 }
+        if AstArena.tokenMatches(src, tok, b"sha256h2") { return 0xFFFF_FFD6 }
+        if AstArena.tokenMatches(src, tok, b"sha256hPair") { return 0xFFFF_FE6E }
+        if AstArena.tokenMatches(src, tok, b"sha256su0") { return 0xFFFF_FFD7 }
+        if AstArena.tokenMatches(src, tok, b"sha256su1") { return 0xFFFF_FFD8 }
+        if AstArena.tokenMatches(src, tok, b"store") { return 0xFFFF_FFD9 }
+        if AstArena.tokenMatches(src, tok, b"lane") { return 0xFFFF_FF10 }
         LlvmSynthTok.synthSimd4ArithToken(src, tok)
     }
 
