@@ -337,16 +337,20 @@ pub struct DriverCapiSynth {
         }
     }
 
-    /// Returns the runtime symbol name for `Simd2<f64>` (`0xFFFF_FE70..76`) & ARMv8.6-A AI/matrix (`0xFFFF_FE7A..7F`).
+    /// Returns the runtime symbol name for `Simd2<f64>` (`0xFFFF_FE70..76`) & ARMv8.6-A AI/crypto/DSP (`0xFFFF_FE6F, FE77..7F`).
     private static fun synthSimd2F64ExtName(_ nameTok: u32) -> Str
     spec { effects no_alloc, no_recursion } {
         switch nameTok {
+            case 0xFFFF_FE6F { "Simd4__sqrdmlah" }
             case 0xFFFF_FE70 { "Simd2__load_f64" }
             case 0xFFFF_FE71 { "Simd2__store_f64" }
             case 0xFFFF_FE72 { "Simd2__fma_f64" }
             case 0xFFFF_FE73 { "Simd2__sqrt_f64" }
             case 0xFFFF_FE74 { "Simd2__min_f64" }
             case 0xFFFF_FE75 { "Simd2__max_f64" }
+            case 0xFFFF_FE77 { "Simd4F32__bfmmla" }
+            case 0xFFFF_FE78 { "Simd2__bcax" }
+            case 0xFFFF_FE79 { "Simd2__rax1" }
             case 0xFFFF_FE7A { "Simd4__smmla" }
             case 0xFFFF_FE7B { "Simd4__ummla" }
             case 0xFFFF_FE7C { "Simd4__usdot" }
@@ -357,12 +361,12 @@ pub struct DriverCapiSynth {
         }
     }
 
-    /// Resolves synthetic runtime tokens in `0xFFFF_FE70..0xFFFF_FF9F`.
+    /// Resolves synthetic runtime tokens in `0xFFFF_FE6F..0xFFFF_FF9F`.
     pub static fun synthModernOrAtomicName(_ nameTok: u32) -> Str
     spec {
         effects no_alloc, no_recursion
     } {
-        if nameTok >= 0xFFFF_FE70 && nameTok <= 0xFFFF_FE7F {
+        if nameTok >= 0xFFFF_FE6F && nameTok <= 0xFFFF_FE7F {
             return DriverCapiSynth.synthSimd2F64ExtName(nameTok)
         }
         if nameTok >= 0xFFFF_FE80 && nameTok <= 0xFFFF_FE9F {

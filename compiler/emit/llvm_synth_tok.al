@@ -132,6 +132,7 @@ pub struct LlvmSynthTok {
         if AstArena.tokenMatches(src, tok, b"asSimd16") { return 0xFFFF_FFC9 }
         if AstArena.tokenMatches(src, tok, b"and") { return 0xFFFF_FF1D }
         if AstArena.tokenMatches(src, tok, b"shl") { return 0xFFFF_FF1E }
+        if AstArena.tokenMatches(src, tok, b"sqrdmlah") { return 0xFFFF_FE6F }
         AstArena.tokenMatches(src, tok, b"shr") ? 0xFFFF_FF1F : 0
     }
 
@@ -155,6 +156,8 @@ pub struct LlvmSynthTok {
         if AstArena.tokenMatches(src, tok, b"sha512h") { return 0xFFFF_FFBA }
         if AstArena.tokenMatches(src, tok, b"sha512h2") { return 0xFFFF_FFBB }
         if AstArena.tokenMatches(src, tok, b"sha512su0") { return 0xFFFF_FFBC }
+        if AstArena.tokenMatches(src, tok, b"bcax") { return 0xFFFF_FE78 }
+        if AstArena.tokenMatches(src, tok, b"rax1") { return 0xFFFF_FE79 }
         AstArena.tokenMatches(src, tok, b"sha512su1") ? 0xFFFF_FFBD : 0
     }
 
@@ -251,6 +254,7 @@ pub struct LlvmSynthTok {
         if AstArena.tokenMatches(src, tok, b"lane") { return 0xFFFF_FF25 }
         if AstArena.tokenMatches(src, tok, b"reduceAdd") { return 0xFFFF_FF26 }
         if AstArena.tokenMatches(src, tok, b"bfdot") { return 0xFFFF_FE7D }
+        if AstArena.tokenMatches(src, tok, b"bfmmla") { return 0xFFFF_FE77 }
         if AstArena.tokenMatches(src, tok, b"fmlal") { return 0xFFFF_FE7E }
         if AstArena.tokenMatches(src, tok, b"fmlal2") { return 0xFFFF_FE7F }
         LlvmSynthTok.synthSimd4F32ArithTok(src, tok)

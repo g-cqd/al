@@ -317,16 +317,26 @@ pub struct ComptimeReflect {
         0
     }
 
+    private static fun targetExtFactCode(_ src: Span<u8>, lo: usize, hi: usize) -> u32 {
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasCrc32") { return 11 }
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasDotprod") { return 12 }
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasI8mm") { return 13 }
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasBf16") { return 14 }
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasFhm") { return 15 }
+        SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasSme2") ? 16 : 0
+    }
+    private static fun targetBaseFactCode(_ src: Span<u8>, lo: usize, hi: usize) -> u32 {
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.pointerBits") || SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.pointerWidth") { return 4 }
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasNeon") { return 6 }
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasAvx2") { return 7 }
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasRvv") { return 8 }
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasSimd128") { return 9 }
+        SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasSha512") ? 10 : ComptimeReflect.targetExtFactCode(src, lo: lo, hi: hi)
+    }
     private static fun evalTargetScalar(_ src: Span<u8>, lo: usize, hi: usize, targetCode: u32, hit: inout Span<u32>) -> u64 {
-        hit[0] = 1
-        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.pointerBits") || SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.pointerWidth") { return TargetFactsEval.activeScalar(4, targetCode: targetCode) }
-        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasNeon") { return TargetFactsEval.activeScalar(6, targetCode: targetCode) }
-        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasAvx2") { return TargetFactsEval.activeScalar(7, targetCode: targetCode) }
-        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasRvv") { return TargetFactsEval.activeScalar(8, targetCode: targetCode) }
-        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasSimd128") { return TargetFactsEval.activeScalar(9, targetCode: targetCode) }
-        if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.hasSha512") { return TargetFactsEval.activeScalar(10, targetCode: targetCode) }
-        hit[0] = 0
-        0
+        let fk: u32 = ComptimeReflect.targetBaseFactCode(src, lo: lo, hi: hi)
+        hit[0] = fk != 0 ? 1 : 0
+        fk != 0 ? TargetFactsEval.activeScalar(fk, targetCode: targetCode) : 0
     }
 
     private static fun evalIntTerm(_ src: Span<u8>, _ uni: Span<u8>, lo0: usize, hi0: usize, targetCode: u32, okOut: inout Span<u32>) -> u64 {
@@ -350,33 +360,25 @@ pub struct ComptimeReflect {
         let mask: u64 = rp < hi ? ComptimeReflect.lookupFnEffects(src, nameLo: SynthCore.skipHorizWs(src, pos0: lo +% 16, hi: rp), nameHi: SynthCore.trimEnd(src, lo: lo +% 16, hi0: rp), &fnd) : 0
         if fnd[0] == 0 { return false }
         if SynthCore.matchAt(src, at: rp +% 1, hi: hi, b".isTotal") { return (mask & 24) == 0 }
-        if SynthCore.matchAt(src, at: rp +% 1, hi: hi, b".contains(") {
-            let cRp: usize = SynthCore.findByte(src, from: rp +% 11, hi: hi, ch: ')')
-            let bit: u64 = cRp < hi ? ComptimeReflect.effectTagBit(src, lo0: rp +% 11, hi0: cRp) : 0
-            return bit != 0 && (mask & bit) != 0
-        }
-        false
+        if !SynthCore.matchAt(src, at: rp +% 1, hi: hi, b".contains(") { return false }
+        let cRp: usize = SynthCore.findByte(src, from: rp +% 11, hi: hi, ch: ')')
+        let bit: u64 = cRp < hi ? ComptimeReflect.effectTagBit(src, lo0: rp +% 11, hi0: cRp) : 0
+        bit != 0 && (mask & bit) != 0
     }
 
-    private static fun twoCharCmpCode(_ b: u8) -> u32 {
-        b == '=' ? 1 : (b == '!' ? 2 : (b == '>' ? 3 : (b == '<' ? 4 : 0)))
-    }
+    private static fun twoCharCmpCode(_ b: u8) -> u32 { b == '=' ? 1 : (b == '!' ? 2 : (b == '>' ? 3 : (b == '<' ? 4 : 0))) }
 
     private static fun findCmpOp(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<usize>) -> u32 {
         var depth: u32 = 0
         for i in lo..hi {
             let b: u8 = src[i]
-            if b == '(' {
-                depth +%= 1
-            } else if b == ')' && depth > 0 {
-                depth -%= 1
-            } else if depth == 0 {
+            if b == '(' { depth +%= 1 }
+            else if b == ')' && depth > 0 { depth -%= 1 }
+            else if depth == 0 {
                 let c2: u32 = (i +% 1 < hi && src[i +% 1] == '=') ? ComptimeReflect.twoCharCmpCode(b) : 0
-                if c2 != 0 {
-                    out[0] = i
+                if c2 != 0 { out[0] = i
                     out[1] = 2
-                    return c2
-                }
+                    return c2 }
                 if b == '>' || b == '<' {
                     out[0] = i
                     out[1] = 1
@@ -491,9 +493,7 @@ test "ComptimeReflect evaluates #assert(reflect.* & Target.*) per targetCode and
     let _n2: usize = ComptimeReflect.evaluateAndStrip(b"mod safe_only\n#assert(reflect.policy() == .sealed)\n", &out, &err)
     expect(err[0] == 2)
     let rv: Span<u8> = b"mod rv\n#assert(Target.pointerWidth == 64)\n#assert(Target.hasRvv)\n#assert(!Target.hasSha512)\n"
-    let nRv: usize = ComptimeReflect.evaluateAndStripForTarget(rv, universe: rv, targetCode: 2 | (6 << 12), &out, &err)
-    expect(err[0] == 0 && nRv > 0)
+    expect(ComptimeReflect.evaluateAndStripForTarget(rv, universe: rv, targetCode: 2 | (6 << 12), &out, &err) > 0 && err[0] == 0)
     let i32Src: Span<u8> = b"mod x86m\n#assert(Target.pointerBits == 32)\n#assert(!Target.hasNeon)\n"
-    let n32: usize = ComptimeReflect.evaluateAndStripForTarget(i32Src, universe: i32Src, targetCode: 2 | (4 << 12), &out, &err)
-    expect(err[0] == 0 && n32 > 0)
+    expect(ComptimeReflect.evaluateAndStripForTarget(i32Src, universe: i32Src, targetCode: 2 | (4 << 12), &out, &err) > 0 && err[0] == 0)
 }

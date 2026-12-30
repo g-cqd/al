@@ -2,12 +2,20 @@
 ///
 /// Combines 4-way 64-byte `PMULL`/`PMULL2`/`EOR3` (`PCLMULQDQ`) folding for `>= 64 B` inputs with
 /// 1-cycle hardware `Bits.crc32cU64` / `Bits.crc32cU32` / `Bits.crc32cU8` instructions (`crc32cx`/`crc32q`)
-/// on tails and small buffers, with an exact RFC 3720 bit-by-bit portable reference fallback.
+/// on tails and small buffers, with an exact RFC 3720 bit-by-bit portable reference fallback and a
+/// zero-allocation streaming `Crc32cHasher` (`Equatable`, `Hashable`, `TextOutputStreamable`, `Sendable`).
 ///
 /// ```al
-/// expect(Crc32c.compute(b"123456789") == 0xE306_9283)
+/// var h = Crc32cHasher()
+/// h.update(b"12345")
+/// h.update(b"6789")
+/// expect(h.value == 0xE306_9283 && h.toHexString().utf8 == b"e3069283")
 /// ```
 proven mod al.std.intrinsics.crc32c
+
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Hardware & portable Castagnoli CRC32C kernels backing `AlAccel.crc32c`.
 pub struct Crc32c: Sendable {
@@ -112,8 +120,63 @@ pub struct Crc32c: Sendable {
     spec { effects no_alloc, no_recursion } { Crc32c.computeScalar(bytes, seed: seed) }
 }
 
-test "Crc32c hardware PMULL + crc32cx matches exact RFC 3720 scalar across 0..4097 bytes" {
+/// Zero-allocation streaming hardware Castagnoli CRC32C hasher (`Equatable`, `Hashable`, `TextOutputStreamable`, `Sendable`).
+pub struct Crc32cHasher: Equatable, Hashable, TextOutputStreamable, Sendable {
+    /// Current finalized CRC32C checksum state (`seed` initially, updated incrementally on each `update(_:)`).
+    pub var state: u32
+    /// Total number of bytes folded across all `update(_:)` calls.
+    pub var bytesProcessed: usize
+
+    /// Creates a streaming CRC32C hasher with optional initial checksum `seed` (default `0`).
+    pub init(seed: u32 = 0)
+    spec { effects no_alloc, no_recursion } {
+        Crc32cHasher(state: seed, bytesProcessed: 0)
+    }
+
+    /// Streams `chunk` into the running hardware-accelerated CRC32C checksum (`0` heap allocs).
+    pub mutating fun update(_ chunk: Span<u8>)
+    spec { effects no_alloc, no_recursion } {
+        if chunk.count == 0 { return }
+        self.state = Crc32c.compute(chunk, seed: self.state)
+        self.bytesProcessed +%= chunk.count
+    }
+
+    /// Current finalized 32-bit Castagnoli CRC32C checksum value.
+    pub var value: u32
+    spec { effects no_alloc, no_recursion } { self.state }
+
+    private static fun hexNibble(_ v: u32) -> u8
+    spec { effects no_alloc, no_recursion } {
+        let n = (v & 0x0F) as u8
+        n < 10 ? ('0' +% n) : ('a' +% (n -% 10))
+    }
+
+    /// `TextOutputStreamable`: writes 8 lowercase hexadecimal characters (e.g. `"e3069283"`) into `out`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        var hex = Span<u8>(stack: 8)
+        let v: u32 = self.state
+        for i in 0..8 {
+            let shift = ((7 -% i) *% 4) as u32
+            hex[i] = Crc32cHasher.hexNibble(v >> shift)
+        }
+        out.write(text: hex)
+    }
+
+    /// Formats the 8-character lowercase hex digest into an inline-SSO `String` (`capacity == 16`, `0` heap allocs!).
+    pub fun toHexString() -> String {
+        var s = String(capacity: 16)
+        _ = self.write(to: &s)
+        s
+    }
+}
+
+test "Crc32c hardware PMULL + crc32cx and streaming Crc32cHasher match RFC 3720 across 0..4097 bytes" {
     expect(Crc32c.compute(b"123456789") == 0xE306_9283)
+    var h = Crc32cHasher()
+    h.update(b"1234")
+    h.update(b"56789")
+    let hex: String = h.toHexString()
+    expect(h.value == 0xE306_9283 && h.bytesProcessed == 9 && hex.isInlineSSO && hex.capacity == 16 && hex.utf8 == b"e3069283")
     var big = Span<u8>(stack: 4097)
     for i in 0..4097 { big[i] = ((i *% 131 +% 17) & 0xFF) as u8 }
     let lens: Span<usize> = [0, 1, 7, 8, 15, 16, 63, 64, 65, 128, 255, 1024, 4097]

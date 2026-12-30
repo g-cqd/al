@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.114.0] — Wave 114: Hardware `FEAT_I8MM`/`BF16`/`FHM` Intrinsics, `TBL4` Base64 & `TBL` Hex, `TargetMask` ISA Feature Tiers, `Blake3.hashDigest`/`AlAccel.lut64`, Final SIMD Stdlib + Wave 113 Gate #111 (`41db5109`)
+
+- **Hardware `FEAT_I8MM`, `FEAT_BF16` & `FEAT_FHM` AI/Matrix Intrinsics (`compiler/driver/al_capi_simd3.al`, `t_w114_i8mm_bf16_fhm_intrinsics` `2/2`, `346/346 = 100.0%` coverage):**
+  - Lowered `Simd4.{smmla,ummla,usdot,bfdot,fmlal,fmlal2}` to single inlined ARM64 `smmla`, `ummla`, `usdot.4s`, `bfdot.4s`, `fmlal.4s`, and `fmlal2.4s` instructions (verified via `objdump -d`) plus bit-exact portable fallbacks on `x86_64`/`wasm32`/`riscv64`.
+- **Hardware `TBL4` Base64 & `TBL` Hex Encoding (`t_w114_tbl4_base64_hex_accel` `3/3`):**
+  - Wired `Simd16<u8>.tbl4` 64 B hardware LUT into `Base64.encode` (single-insn `tbl.16b`) and `Simd16<u8>.tbl` into `Hex.encode` (`0` leaks).
+- **Composable `TargetMask` ISA Feature Tiers & `Target.has*` Predicates (`target_mask.al`, `target_facts.al`, `target_prop.al`, `t_w114_target_isa_features` `2/2`):**
+  - Added `featArm64V86`/`featArm64Sme2`, orthogonal `extFeat{Crc32,Dotprod,Fhm,I8mm,Bf16,Sme2}`, `Target.has{Crc32,Dotprod,I8mm,Bf16,Fhm,Sme2}`, and path-sensitive narrowing in `TargetProp`.
+- **Buffer-Free `Blake3.hashDigest`/`keyedHashDigest`, `AlAccel.lut64`, Final SIMD Stdlib & Wave 113 Gate #111 (`t_w114_blake3_digest_and_accel_lut` `2/2`, `111/111`, `1,344/1,344` files `0` lint):**
+  - Added `Blake3.{hashDigest,keyedHashDigest} -> Digest32` (volatile wipe, `17/17` `test_crypto_ct.sh`) and `AlAccel.lut64`; integrated verified SIMD kernels across `std/encoding/{csv,json/json_scan,json/json_string,protobuf/wire}.al`, `std/data/{column,csv_table,table_ops}.al`, and `std/io/bulk_scan.al`; added Wave 113 Gate #111 (`8/8` W113 suites) and synced `CHANGELOG.md` & `docs-site/content/reference/`.
+
+---
+
 ## [0.113.0] — Wave 113: Hardware `Simd16.tbl4` & `Bits.crc32c*` Intrinsics, 128-Bit `CpuCaps` & `AlAccel`, 4-Way SIMD Constant-Time `BLAKE3`, Cross-Domain NEON/FMA SIMD Stdlib + Wave 112 Gate #110 (`8243c8de`)
 
 - **Hardware `Simd16<u8>.tbl4` (64 B LUT) & `Bits.crc32c{U8,U32,U64}` Intrinsics (`t_w113_tbl4_crc32c_intrinsics` `2/2`):**

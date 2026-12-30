@@ -101,7 +101,7 @@ pub struct LlvmExprP3 {
         if synthTok == 0xFFFF_FF25 {
             return LlvmTy.i32
         }
-        if synthTok >= 0xFFFF_FE7D && synthTok <= 0xFFFF_FE7F {
+        if synthTok == 0xFFFF_FE77 || (synthTok >= 0xFFFF_FE7D && synthTok <= 0xFFFF_FE7F) {
             return LlvmTy.simd4
         }
         if synthTok == 0xFFFF_FF24 {

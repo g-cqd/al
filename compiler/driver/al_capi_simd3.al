@@ -50,12 +50,32 @@ pub struct DriverCapiSimd3 {
         DriverCapiSimd3.c6(api[57], ct[19], fty, intr, ca.rawPtr as u64, 3, "" as u64)
     }
 
-    private static fun splatI32(_ api: Span<u64>, _ ct: Span<u64>, _ v: u64) -> u64 {
+    private static fun fnTy2(_ api: Span<u64>, ret: u64, p0: u64, p1: u64) -> u64 {
+        var ps = Span<u64>(stack: 2)
+        ps[0] = p0
+        ps[1] = p1
+        DriverCapiSimd3.c4(api[13], ret, ps.rawPtr as u64, 2, 0)
+    }
+
+    private static fun callIntr2(_ api: Span<u64>, _ ct: Span<u64>, _ iNm: Str, fty: u64, a0: u64, a1: u64) -> u64 {
+        let prev: u64 = DriverCapiSimd3.c2(api[11], ct[18], iNm as u64)
+        let intr: u64 = prev != 0 ? prev : DriverCapiSimd3.c3(api[10], ct[18], iNm as u64, fty)
+        var ca = Span<u64>(stack: 2)
+        ca[0] = a0
+        ca[1] = a1
+        DriverCapiSimd3.c6(api[57], ct[19], fty, intr, ca.rawPtr as u64, 2, "" as u64)
+    }
+
+    private static fun splatVec(_ api: Span<u64>, _ ct: Span<u64>, vecTy: u64, elemTy: u64, lanes: usize, _ v: u64) -> u64 {
         let em = "" as u64
-        let c: u64 = DriverCapiSimd3.c3(api[24], ct[4], v, 0)
-        var out: u64 = DriverCapiSimd3.c1(api[26], ct[27])
-        for i in 0..4 { out = DriverCapiSimd3.c5(api[74], ct[19], out, c, DriverCapiSimd3.c3(api[24], ct[4], i as u64, 0), em) }
+        let c: u64 = DriverCapiSimd3.c3(api[24], elemTy, v, 0)
+        var out: u64 = DriverCapiSimd3.c1(api[26], vecTy)
+        for i in 0..lanes { out = DriverCapiSimd3.c5(api[74], ct[19], out, c, DriverCapiSimd3.c3(api[24], ct[4], i as u64, 0), em) }
         out
+    }
+
+    private static fun splatI32(_ api: Span<u64>, _ ct: Span<u64>, _ v: u64) -> u64 {
+        DriverCapiSimd3.splatVec(api, ct, vecTy: ct[27], elemTy: ct[4], lanes: 4, v)
     }
 
     private static fun lane(_ api: Span<u64>, _ ct: Span<u64>, v: u64, idx: u64) -> u64 {
@@ -184,17 +204,124 @@ pub struct DriverCapiSimd3 {
         }
     }
 
-    /// Initializes `FEAT_I8MM` (`smmla`/`ummla`/`usdot`), `FEAT_BF16` (`bfdot`), and `FEAT_FHM` (`fmlal`/`fmlal2`).
+    private static fun bf16ElemAsF32(_ api: Span<u64>, _ ct: Span<u64>, vec4: u64, idx: usize) -> u64 {
+        let em = "" as u64
+        let w: u64 = DriverCapiSimd3.lane(api, ct, v: vec4, idx: (idx >> 1) as u64)
+        let bits: u64 = (idx & 1) == 0
+            ? DriverCapiSimd3.c4(api[43], ct[19], w, DriverCapiSimd3.c3(api[24], ct[4], 16, 0), em)
+            : DriverCapiSimd3.c4(api[40], ct[19], w, DriverCapiSimd3.c3(api[24], ct[4], 0xFFFF_0000, 0), em)
+        DriverCapiSimd3.c4(api[76], ct[19], bits, ct[24], em)
+    }
+
+    /// Emits `Simd4F32__bfmmla` (`FEAT_BF16` 2x2x4 matrix multiply-accumulate on ARM64, portable elsewhere).
+    private static fun initBf16Mmla(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
+        if ct.count < 33 || ct[32] == 0 { return }
+        let em = "" as u64
+        let vf: u64 = ct[32]
+        let fTy: u64 = DriverCapiSimd3.fnTy3(api, ret: vf, p0: vf, p1: ct[27], p2: ct[27])
+        let fnV: u64 = DriverCapiCore.defFn(api, ct, "Simd4F32__bfmmla", fty: fTy, alwaysInline: false)
+        let accV: u64 = DriverCapiSimd3.c2(api[5], fnV, 0)
+        let aV: u64 = DriverCapiSimd3.c2(api[5], fnV, 1)
+        let bV: u64 = DriverCapiSimd3.c2(api[5], fnV, 2)
+        if targetCode == 0 {
+            let bfFn: u64 = DriverCapiSimd3.resolveLlvmSym("LLVMBFloatTypeInContext")
+            if bfFn != 0 {
+                DriverCapiCore.addTargetFeatures(api, ct, fnVal: fnV, "+bf16", featLen: 5)
+                let v8bf: u64 = DriverCapiSimd3.c2(api[73], DriverCapiSimd3.c1(bfFn, ct[17]), 8)
+                let iTy: u64 = DriverCapiSimd3.fnTy3(api, ret: vf, p0: vf, p1: v8bf, p2: v8bf)
+                let _r: u64 = DriverCapiSimd3.c2(api[55], ct[19], DriverCapiSimd3.callIntr3(api, ct, "llvm.aarch64.neon.bfmmla", fty: iTy, a0: accV, a1: DriverCapiSimd3.c4(api[76], ct[19], aV, v8bf, em), a2: DriverCapiSimd3.c4(api[76], ct[19], bV, v8bf, em)))
+                return
+            }
+        }
+        var outV: u64 = DriverCapiSimd3.c1(api[26], vf)
+        for r in 0..2 {
+            for c in 0..2 {
+                let outLane = (r *% 2 +% c) as u64
+                var sum: u64 = DriverCapiSimd3.lane(api, ct, v: accV, idx: outLane)
+                for k in 0..4 {
+                    let av: u64 = DriverCapiSimd3.bf16ElemAsF32(api, ct, vec4: aV, idx: r *% 4 +% k)
+                    let bv: u64 = DriverCapiSimd3.bf16ElemAsF32(api, ct, vec4: bV, idx: c *% 4 +% k)
+                    sum = DriverCapiSimd3.c4(api[78], ct[19], sum, DriverCapiSimd3.c4(api[80], ct[19], av, bv, em), em)
+                }
+                outV = DriverCapiSimd3.ins(api, ct, v: outV, el: sum, idx: outLane)
+            }
+        }
+        let _rp: u64 = DriverCapiSimd3.c2(api[55], ct[19], outV)
+    }
+
+    /// Emits `Simd2__bcax` (`a ^ (b & ~c)`) & `Simd2__rax1` (`a ^ rotl64(b, 1)`) (`FEAT_SHA3` on ARM64).
+    private static fun initSha3Crypto(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
+        let em = "" as u64
+        let v2: u64 = ct[28]
+        let t3: u64 = DriverCapiSimd3.fnTy3(api, ret: v2, p0: v2, p1: v2, p2: v2)
+        let fBc: u64 = DriverCapiCore.defFn(api, ct, "Simd2__bcax", fty: t3, alwaysInline: false)
+        let ba: u64 = DriverCapiSimd3.c2(api[5], fBc, 0)
+        let bb: u64 = DriverCapiSimd3.c2(api[5], fBc, 1)
+        let bc: u64 = DriverCapiSimd3.c2(api[5], fBc, 2)
+        if targetCode == 0 {
+            DriverCapiCore.addTargetFeatures(api, ct, fnVal: fBc, "+sha3", featLen: 5)
+            let _rb: u64 = DriverCapiSimd3.c2(api[55], ct[19], DriverCapiSimd3.callIntr3(api, ct, "llvm.aarch64.crypto.bcaxu.v2i64", fty: t3, a0: ba, a1: bb, a2: bc))
+        } else {
+            let notC: u64 = DriverCapiSimd3.c4(api[42], ct[19], bc, DriverCapiSimd3.splatVec(api, ct, vecTy: v2, elemTy: ct[5], lanes: 2, 0xFFFF_FFFF_FFFF_FFFF), em)
+            let _rbp: u64 = DriverCapiSimd3.c2(api[55], ct[19], DriverCapiSimd3.c4(api[42], ct[19], ba, DriverCapiSimd3.c4(api[40], ct[19], bb, notC, em), em))
+        }
+        let t2: u64 = DriverCapiSimd3.fnTy2(api, ret: v2, p0: v2, p1: v2)
+        let fRx: u64 = DriverCapiCore.defFn(api, ct, "Simd2__rax1", fty: t2, alwaysInline: false)
+        let ra: u64 = DriverCapiSimd3.c2(api[5], fRx, 0)
+        let rb: u64 = DriverCapiSimd3.c2(api[5], fRx, 1)
+        if targetCode == 0 {
+            DriverCapiCore.addTargetFeatures(api, ct, fnVal: fRx, "+sha3", featLen: 5)
+            let _rr: u64 = DriverCapiSimd3.c2(api[55], ct[19], DriverCapiSimd3.callIntr2(api, ct, "llvm.aarch64.crypto.rax1", fty: t2, a0: ra, a1: rb))
+        } else {
+            let sh1: u64 = DriverCapiSimd3.c4(api[43], ct[19], rb, DriverCapiSimd3.splatVec(api, ct, vecTy: v2, elemTy: ct[5], lanes: 2, 1), em)
+            let sh63: u64 = DriverCapiSimd3.c4(api[44], ct[19], rb, DriverCapiSimd3.splatVec(api, ct, vecTy: v2, elemTy: ct[5], lanes: 2, 63), em)
+            let _rrp: u64 = DriverCapiSimd3.c2(api[55], ct[19], DriverCapiSimd3.c4(api[42], ct[19], ra, DriverCapiSimd3.c4(api[41], ct[19], sh1, sh63, em), em))
+        }
+    }
+
+    /// Emits `Simd4__sqrdmlah` (`FEAT_RDM` Q31 saturating rounding doubling multiply-accumulate on ARM64).
+    private static fun initRdmSqrdmlah(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
+        let em = "" as u64
+        let v4: u64 = ct[27]
+        let t3: u64 = DriverCapiSimd3.fnTy3(api, ret: v4, p0: v4, p1: v4, p2: v4)
+        let fnV: u64 = DriverCapiCore.defFn(api, ct, "Simd4__sqrdmlah", fty: t3, alwaysInline: false)
+        let accV: u64 = DriverCapiSimd3.c2(api[5], fnV, 0)
+        let aV: u64 = DriverCapiSimd3.c2(api[5], fnV, 1)
+        let bV: u64 = DriverCapiSimd3.c2(api[5], fnV, 2)
+        if targetCode == 0 {
+            DriverCapiCore.addTargetFeatures(api, ct, fnVal: fnV, "+rdm", featLen: 4)
+            let _r: u64 = DriverCapiSimd3.c2(api[55], ct[19], DriverCapiSimd3.callIntr3(api, ct, "llvm.aarch64.neon.sqrdmlah.v4i32", fty: t3, a0: accV, a1: aV, a2: bV))
+            return
+        }
+        // Exact overflow-free Q31 vector path in <4 x i64>: ((acc << 31) + a*b + 2^30) >> 31, clamped to [INT32_MIN, INT32_MAX].
+        let v4i64: u64 = DriverCapiSimd3.c2(api[73], ct[5], 4)
+        let sh31: u64 = DriverCapiSimd3.splatVec(api, ct, vecTy: v4i64, elemTy: ct[5], lanes: 4, 31)
+        let rnd: u64 = DriverCapiSimd3.splatVec(api, ct, vecTy: v4i64, elemTy: ct[5], lanes: 4, 0x4000_0000)
+        let acc64: u64 = DriverCapiSimd3.c4(api[67], ct[19], accV, v4i64, em)
+        let prod: u64 = DriverCapiSimd3.c4(api[37], ct[19], DriverCapiSimd3.c4(api[67], ct[19], aV, v4i64, em), DriverCapiSimd3.c4(api[67], ct[19], bV, v4i64, em), em)
+        let sum64: u64 = DriverCapiSimd3.c4(api[35], ct[19], DriverCapiSimd3.c4(api[35], ct[19], DriverCapiSimd3.c4(api[43], ct[19], acc64, sh31, em), prod, em), rnd, em)
+        let q: u64 = DriverCapiSimd3.c4(api[66], ct[19], sum64, sh31, em)
+        let i32Max: u64 = DriverCapiSimd3.splatVec(api, ct, vecTy: v4i64, elemTy: ct[5], lanes: 4, 0x7FFF_FFFF)
+        let i32Min: u64 = DriverCapiSimd3.splatVec(api, ct, vecTy: v4i64, elemTy: ct[5], lanes: 4, 0xFFFF_FFFF_8000_0000)
+        let cHi: u64 = DriverCapiSimd3.c5(api[61], ct[19], DriverCapiSimd3.c5(api[45], ct[19], 38, q, i32Max, em), i32Max, q, em)
+        let clamped: u64 = DriverCapiSimd3.c5(api[61], ct[19], DriverCapiSimd3.c5(api[45], ct[19], 40, cHi, i32Min, em), i32Min, cHi, em)
+        let _rp: u64 = DriverCapiSimd3.c2(api[55], ct[19], DriverCapiSimd3.c4(api[47], ct[19], clamped, v4, em))
+    }
+
+    /// Initializes `FEAT_I8MM` (`smmla`/`ummla`/`usdot`), `FEAT_BF16` (`bfdot`/`bfmmla`), `FEAT_FHM` (`fmlal`/`fmlal2`), `FEAT_SHA3` (`bcax`/`rax1`), & `FEAT_RDM` (`sqrdmlah`).
     pub static fun initSimdAiMatrix(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
         DriverCapiSimd3.initI8mm(api, ct, targetCode: targetCode)
         DriverCapiSimd3.initBf16Dot(api, ct, targetCode: targetCode)
+        DriverCapiSimd3.initBf16Mmla(api, ct, targetCode: targetCode)
         DriverCapiSimd3.initFhm(api, ct, targetCode: targetCode)
+        DriverCapiSimd3.initSha3Crypto(api, ct, targetCode: targetCode)
+        DriverCapiSimd3.initRdmSqrdmlah(api, ct, targetCode: targetCode)
     }
 
-    /// Returns total AI/matrix intrinsics emitted by `DriverCapiSimd3` (`smmla`, `ummla`, `usdot`, `bfdot`, `fmlal`, `fmlal2`).
-    pub static fun intrinsicCount() -> u32 spec { effects no_alloc, no_recursion; ensures result == 6 } { 6 }
+    /// Returns total AI/matrix/crypto/DSP intrinsics emitted by `DriverCapiSimd3` (`10`).
+    pub static fun intrinsicCount() -> u32 spec { effects no_alloc, no_recursion; ensures result == 10 } { 10 }
 }
 
-test "DriverCapiSimd3 exposes 6 ARMv8.6-A AI/matrix intrinsics and resolves LLVMBFloatTypeInContext cleanly" {
-    expect(DriverCapiSimd3.intrinsicCount() == 6)
+test "DriverCapiSimd3 exposes 10 ARMv8.6-A AI/matrix/crypto/DSP intrinsics" {
+    expect(DriverCapiSimd3.intrinsicCount() == 10)
 }

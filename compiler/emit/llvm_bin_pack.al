@@ -193,6 +193,21 @@ pub struct LlvmBinPack {
         AstArena.tokenMatches(src, tok, b"ptr64") ? (ptrBits == 64) : (AstArena.tokenMatches(src, tok, b"ptr32") && ptrBits == 32)
     }
 
+    private static fun extIsaFactCode(_ src: Span<u8>, _ tok: u64) -> u32 {
+        if AstArena.tokenMatches(src, tok, b"crc32") { return 11 }
+        if AstArena.tokenMatches(src, tok, b"dotprod") { return 12 }
+        if AstArena.tokenMatches(src, tok, b"i8mm") { return 13 }
+        if AstArena.tokenMatches(src, tok, b"bf16") { return 14 }
+        if AstArena.tokenMatches(src, tok, b"fhm") { return 15 }
+        AstArena.tokenMatches(src, tok, b"sme2") ? 16 : 0
+    }
+
+    private static fun matchExtIsaPred(_ src: Span<u8>, _ tok: u64, targetCode: u32) -> u32 {
+        let fk: u32 = LlvmBinPack.extIsaFactCode(src, tok)
+        if fk != 0 { return TargetFactsEval.activeScalar(fk, targetCode: targetCode) != 0 ? 2 : 1 }
+        AstArena.tokenMatches(src, tok, b"sme") ? 1 : 0
+    }
+
     private static fun matchSinglePred(_ src: Span<u8>, _ tok: u64, targetCode: u32) -> bool {
         if AstArena.tokenMatches(src, tok, b"scalar") || AstArena.tokenMatches(src, tok, b"posix") { return true }
         let arch: u32 = TargetFactsEval.activeCase(2, targetCode: targetCode)
@@ -202,6 +217,8 @@ pub struct LlvmBinPack {
         if lo != 0 { return lo == 2 }
         let hi: u32 = LlvmBinPack.matchArchPredHi(src, tok, arch: arch, archExt: archExt)
         if hi != 0 { return hi == 2 }
+        let ext: u32 = LlvmBinPack.matchExtIsaPred(src, tok, targetCode: targetCode)
+        if ext != 0 { return ext == 2 }
         LlvmBinPack.matchOsPtrPred(src, tok, targetCode: targetCode)
     }
 
@@ -349,7 +366,7 @@ pub struct LlvmBinPack {
 
     private static fun scanSiblingTargetMask(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        dOffset: usize, dCount: usize, pref: u32, myHash: u64
+        dOffset: usize, dCount: usize, pref: u32, targetCode: u32, myHash: u64
     ) -> u32 {
         var foundMask: u32 = 0
         for i in 0..dCount {
@@ -358,9 +375,10 @@ pub struct LlvmBinPack {
             if AstArena.nodeKind(ast, d) != AstKind.funDeclaration { continue }
             let dTok: u32 = AstArena.nodeToken(ast, d)
             let dt: u32 = LlvmBinPack.targetCodeForFun(src, tokens, nameToken: dTok)
-            if (dt == pref || dt == 7) && SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: dTok) == myHash {
-                foundMask = foundMask | (dt == pref ? 1 : 2)
-            }
+            if dt == 0 || SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: dTok) != myHash { continue }
+            if dt == pref { foundMask |= 1 }
+            else if dt == 7 { foundMask |= 2 }
+            else if (dt == 5 || dt >= 8) && LlvmBinPack.targetPredicatesMatch(src, tokens, nameToken: dTok, targetCode: targetCode) { foundMask |= 4 }
         }
         foundMask
     }
@@ -390,8 +408,6 @@ pub struct LlvmBinPack {
         let tCode: u32 = LlvmBinPack.targetCodeForFun(src, tokens, nameToken: myTok)
         if tCode == 0 { return true }
         let myHash: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: myTok)
-        // Composable multi-predicate or non-legacy standalone `target(...)` (e.g. `target(arm64, macos)`, `target(linux)`):
-        // evaluate predicates directly when not part of a legacy multi-version sibling group!
         if tCode >= 8 || tCode == 5 {
             return LlvmBinPack.targetPredicatesMatch(src, tokens, nameToken: myTok, targetCode: targetCode)
         }
@@ -399,7 +415,8 @@ pub struct LlvmBinPack {
             return LlvmBinPack.targetPredicatesMatch(src, tokens, nameToken: myTok, targetCode: targetCode)
         }
         let pref: u32 = LlvmBinPack.preferredTargetCode(targetCode)
-        let foundMask: u32 = LlvmBinPack.scanSiblingTargetMask(src, tokens, ast, extra, dOffset: dOffset, dCount: dCount, pref: pref, myHash: myHash)
+        let foundMask: u32 = LlvmBinPack.scanSiblingTargetMask(src, tokens, ast, extra, dOffset: dOffset, dCount: dCount, pref: pref, targetCode: targetCode, myHash: myHash)
+        if (foundMask & 4) != 0 { return false }
         if (foundMask & 1) != 0 { return tCode == pref }
         if targetCode <= 2 && (foundMask & 2) != 0 { return tCode == 7 }
         tCode == 1

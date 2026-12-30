@@ -244,23 +244,16 @@ pub struct AstModMembers {
     }
 
     private static fun isTargetArchPred(_ src: Span<u8>, _ tok: u64) -> bool {
-        AstArena.tokenMatches(src, tok, b"scalar") || AstArena.tokenMatches(src, tok, b"neon")
-            || AstArena.tokenMatches(src, tok, b"avx2") || AstArena.tokenMatches(src, tok, b"avx512")
-            || AstArena.tokenMatches(src, tok, b"wasm_simd") || AstArena.tokenMatches(src, tok, b"simd")
-            || AstArena.tokenMatches(src, tok, b"arm64") || AstArena.tokenMatches(src, tok, b"x86_64")
-            || AstArena.tokenMatches(src, tok, b"x86") || AstArena.tokenMatches(src, tok, b"riscv64")
-            || AstArena.tokenMatches(src, tok, b"sme")
+        AstArena.tokenMatches(src, tok, b"scalar") || AstArena.tokenMatches(src, tok, b"neon") || AstArena.tokenMatches(src, tok, b"avx2") || AstArena.tokenMatches(src, tok, b"avx512") || AstArena.tokenMatches(src, tok, b"wasm_simd") || AstArena.tokenMatches(src, tok, b"simd") || AstArena.tokenMatches(src, tok, b"arm64") || AstArena.tokenMatches(src, tok, b"x86_64") || AstArena.tokenMatches(src, tok, b"x86") || AstArena.tokenMatches(src, tok, b"riscv64") || AstArena.tokenMatches(src, tok, b"sme")
     }
-
-    /// Validates a predicate inside `target(...)`: ISA/arch (`scalar|neon|avx2|avx512|wasm_simd|simd|arm64|x86_64|x86|riscv64|rvv|wasm32`),
-    /// OS (`macos|linux|darwin|posix`), or pointer width (`ptr64|ptr32`).
+    private static fun isTargetExtIsaPred(_ src: Span<u8>, _ tok: u64) -> bool {
+        AstArena.tokenMatches(src, tok, b"crc32") || AstArena.tokenMatches(src, tok, b"dotprod") || AstArena.tokenMatches(src, tok, b"i8mm") || AstArena.tokenMatches(src, tok, b"bf16") || AstArena.tokenMatches(src, tok, b"fhm") || AstArena.tokenMatches(src, tok, b"sme2")
+    }
+    /// Validates a predicate inside `target(...)`: ISA/arch (`scalar|neon|avx2|avx512|wasm_simd|simd|arm64|x86_64|x86|riscv64|rvv|wasm32|crc32|dotprod|i8mm|bf16|fhm|sme|sme2`), OS, or pointer width.
     pub static fun isKnownTargetPredicate(_ src: Span<u8>, _ tok: u64) -> bool {
         if tokenKind(tok) != 25 { return false }
-        if AstModMembers.isTargetArchPred(src, tok) { return true }
-        AstArena.tokenMatches(src, tok, b"rvv") || AstArena.tokenMatches(src, tok, b"wasm32")
-            || AstArena.tokenMatches(src, tok, b"macos") || AstArena.tokenMatches(src, tok, b"linux")
-            || AstArena.tokenMatches(src, tok, b"darwin") || AstArena.tokenMatches(src, tok, b"posix")
-            || AstArena.tokenMatches(src, tok, b"ptr64") || AstArena.tokenMatches(src, tok, b"ptr32")
+        if AstModMembers.isTargetArchPred(src, tok) || AstModMembers.isTargetExtIsaPred(src, tok) { return true }
+        AstArena.tokenMatches(src, tok, b"rvv") || AstArena.tokenMatches(src, tok, b"wasm32") || AstArena.tokenMatches(src, tok, b"macos") || AstArena.tokenMatches(src, tok, b"linux") || AstArena.tokenMatches(src, tok, b"darwin") || AstArena.tokenMatches(src, tok, b"posix") || AstArena.tokenMatches(src, tok, b"ptr64") || AstArena.tokenMatches(src, tok, b"ptr32")
     }
 
     /// Parses `@target(<predicates>)` or legacy `target(<predicates>)` (single or comma-separated) cleanly without colliding with `Wire.funAccessorMask` (`0x2000`/`0x4000`) on struct methods.
