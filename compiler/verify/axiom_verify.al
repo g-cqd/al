@@ -38,7 +38,7 @@ pub struct AxiomVerifier {
 
     /// Returns `0` iff `node` is pure and wait-free (rejects `try`, `mut` call args, statements).
     pub static fun checkPurity(_ ast: Span<u32>, _ extra: Span<u32>, node: u32, depth: u32) -> u32 {
-        if node == 0 || depth > 14 {
+        if node == 0 || depth > 64 {
             return 0
         }
         let k: u32 = AstArena.nodeKind(ast, node)
@@ -279,7 +279,7 @@ pub struct AxiomVerifier {
         }
         let pOff = extra[meta] as usize
         let pCnt = extra[meta +% 1] as usize
-        var subEnv = Span<u64>(stack: 48)
+        var subEnv = Span<u64>(stack: 192)
         subEnv[0] = 0
         subEnv[1] = env[1]
         var pStart: usize = 0
@@ -355,7 +355,7 @@ pub struct AxiomVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, node: u32, _ env: Span<u64>, depth: u32, ok: inout Span<u32>
     ) -> u64 {
-        if node == 0 || depth > 14 || ok[0] == 0 {
+        if node == 0 || depth > 64 || ok[0] == 0 {
             ok[0] = 0
             return 0
         }

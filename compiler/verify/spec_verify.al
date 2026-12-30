@@ -1,5 +1,5 @@
 /// `al` Sound Spec-Clause Formal Verifier (`FormalSAT` Slice 4b + RUP implication proofs).
-/// Packed `env: Span<u64>` (132 words): `env[0]` = count (`0..31`), slot `i` at `4+i*4`: `[keyHash, lo, hi, ub]`.
+/// Packed `env: Span<u64>` (516 words): `env[0]` = count (`0..128`), slot `i` at `4+i*4`: `[keyHash, lo, hi, ub]`.
 proven mod compiler.verify.spec_verify
 
 use compiler.ast.arena
@@ -86,8 +86,8 @@ pub struct SpecVerifier {
     private static fun evalIfStmtReturn(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, st: u32, depth: u32, env: inout Span<u64>, out: inout Span<u64>, hasIn: bool) -> u32 {
         let pair = AstArena.nodeB(ast, st) as usize
         guard pair +% 1 < extra.count else { return 2 }
-        var envT = Span<u64>(stack: 132)
-        var envE = Span<u64>(stack: 132)
+        var envT = Span<u64>(stack: 516)
+        var envE = Span<u64>(stack: 516)
         SpecEval.copyEnv(env, &envT)
         SpecEval.copyEnv(env, &envE)
         SpecVerifier.refineIfBranchEnvs(src, tokens, ast, st: st, &envT, &envE)
@@ -145,7 +145,7 @@ pub struct SpecVerifier {
         }
     }
     private static fun evalUnmodeledLoopBody(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, blk: u32, ubFlag: u32, env: inout Span<u64>, depth: u32) {
-        if blk == 0 || depth > 8 { return }
+        if blk == 0 || depth > 32 { return }
         let bk: u32 = AstArena.nodeKind(ast, blk)
         if bk == AstKind.letStatement || bk == AstKind.variableStatement {
             if AstArena.nodeAux(ast, blk) == 0 { let _r: u32 = SpecVerifier.evalLetStmt(src, tokens, ast, extra, st: blk, &env)
@@ -209,13 +209,13 @@ pub struct SpecVerifier {
         var hasR: bool = hasIn
         var got: u32 = 0
         var tmp = Span<u64>(stack: 4)
-        var joinedEnv = Span<u64>(stack: 132)
+        var joinedEnv = Span<u64>(stack: 516)
         var hasJoined = false
         let scrut: u32 = AstArena.nodeA(ast, st)
         for i in 0..aCnt {
             let arm: u32 = extra[aOff +% i]
             let armBlk: u32 = AstArena.nodeB(ast, arm)
-            var armEnv = Span<u64>(stack: 132)
+            var armEnv = Span<u64>(stack: 516)
             SpecEval.copyEnv(env, &armEnv)
             ErgoSoundness.refineSwitchArmEnv(src, tokens, ast, extra, scrut: scrut, arm: arm, &armEnv)
             let rc: u32 = SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: armBlk, depth: depth +% 1, &armEnv, &tmp)
@@ -225,19 +225,19 @@ pub struct SpecVerifier {
             if !(rc == 1 && SpecVerifier.blockAlwaysReturns(ast, extra, blk: armBlk)) {
                 if !hasJoined { SpecEval.copyEnv(armEnv, &joinedEnv)
                     hasJoined = true }
-                else { var prevJ = Span<u64>(stack: 132)
+                else { var prevJ = Span<u64>(stack: 516)
                     SpecEval.copyEnv(joinedEnv, &prevJ)
                     SpecEval.joinEnvs(&joinedEnv, prevJ, armEnv) }
             }
         }
-        if hasJoined { var prevE = Span<u64>(stack: 132)
+        if hasJoined { var prevE = Span<u64>(stack: 516)
             SpecEval.copyEnv(env, &prevE)
             SpecEval.joinEnvs(&env, prevE, joinedEnv) }
         got
     }
     private static fun evalInlineCalleeReturn(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, callNode: u32, _ callerEnv: Span<u64>, depth: u32, out: inout Span<u64>) -> bool {
-        if depth > 2 { return false }
-        var cEnv = Span<u64>(stack: 132)
+        if depth > 6 { return false }
+        var cEnv = Span<u64>(stack: 516)
         let fnBody: u32 = SpecSafety.prepareInlineCalleeEnv(src, tokens, ast, extra, moduleRoot: moduleRoot, callNode: callNode, callerEnv, &cEnv)
         fnBody != 0 && SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: fnBody, depth: depth +% 1, &cEnv, &out) == 1
     }
@@ -260,9 +260,9 @@ pub struct SpecVerifier {
         switch AstArena.nodeKind(ast, st) {
             case 11, 12 { SpecVerifier.evalLetStmt(src, tokens, ast, extra, st: st, &env) }
             case 13 { SpecVerifier.evalAssignStmt(src, tokens, ast, extra, st: st, &env) }
-            case 14 { depth < 6 ? SpecVerifier.evalIfStmtReturn(src, tokens, ast, extra, st: st, depth: depth, &env, &out, hasIn: hasIn) : 2 }
-            case 15 { depth < 6 ? SpecVerifier.evalSwitchStmtReturn(src, tokens, ast, extra, st: st, depth: depth, &env, &out, hasIn: hasIn) : 2 }
-            case 17 { depth < 4 ? SpecVerifier.evalForRangeStmt(src, tokens, ast, extra, st: st, depth: depth, &env, &out, hasIn: hasIn) : 2 }
+            case 14 { depth < 16 ? SpecVerifier.evalIfStmtReturn(src, tokens, ast, extra, st: st, depth: depth, &env, &out, hasIn: hasIn) : 2 }
+            case 15 { depth < 16 ? SpecVerifier.evalSwitchStmtReturn(src, tokens, ast, extra, st: st, depth: depth, &env, &out, hasIn: hasIn) : 2 }
+            case 17 { depth < 12 ? SpecVerifier.evalForRangeStmt(src, tokens, ast, extra, st: st, depth: depth, &env, &out, hasIn: hasIn) : 2 }
             case 18 { SpecVerifier.evalWhileStmt(src, tokens, ast, extra, st: st, &env) }
             case 19 { let rv: u32 = AstArena.nodeA(ast, st)
                 if SpecEval.exprContainsAwait(src, tokens, ast, extra, node: rv, depth: 0) { SpecEval.havocSelfFields(&env) }
@@ -349,11 +349,11 @@ pub struct SpecVerifier {
         SpecVerifier.decideUnprovedBound(op: effOp, lv, c: rv[0] as i64)
     }
     private static fun checkImplicationEnsures(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ baseEnv: Span<u64>, bodyNode: u32, hypN: u32, concN: u32, depth: u32, rep: inout Span<u32>) -> u32 {
-        var preImp = Span<u64>(stack: 132)
+        var preImp = Span<u64>(stack: 516)
         SpecEval.copyEnv(baseEnv, &preImp)
         SpecEval.applyRequires(src, tokens, ast, exprN: hypN, depth: 0, &preImp)
         guard !SpecEval.hasEmptyInterval(preImp) else { return 0 }
-        var envImp = Span<u64>(stack: 132)
+        var envImp = Span<u64>(stack: 516)
         SpecEval.copyEnv(preImp, &envImp)
         var retImp = Span<u64>(stack: 4)
         if SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: bodyNode, depth: 0, &envImp, &retImp) == 1 { SpecEval.bindVar(&envImp, k: 0x0A37_7624, lo: retImp[0] as i64, hi: retImp[1] as i64, ub: ((retImp[2] as u32) | 0x4_0000)) }
@@ -374,7 +374,7 @@ pub struct SpecVerifier {
         SpecVerifier.checkOneBoundEnsures(src, tokens, ast, extra, env, op: op, lhsN: AstArena.nodeA(ast, exprN), rhsN: AstArena.nodeB(ast, exprN), &rep)
     }
     private static fun checkEnsuresExpr(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, bodyNode: u32, exprN: u32, depth: u32, rep: inout Span<u32>) -> u32 {
-        guard exprN != 0 && depth <= 8 else { return 0 }
+        guard exprN != 0 && depth <= 32 else { return 0 }
         let k: u32 = AstArena.nodeKind(ast, exprN)
         if k == AstKind.boolLiteral { if AstArena.nodeAux(ast, exprN) == 0 { return 1 }
             if RupIntervalCert.certifyBound(op: 48, xLo: 1, xHi: 1, c: 1) && rep.count >= 4 { rep[3] +%= 1 }
@@ -406,7 +406,7 @@ pub struct SpecVerifier {
         var brDep: u32 = 0
         var flags: u32 = 0
         var i: usize = start +% 1
-        while i < tokens.count && bDep > 0 limit 4096 {
+        while i < tokens.count && bDep > 0 limit 16_384 {
             let t: u64 = tokens[i]
             let tk: u8 = tokenKind(t)
             if tk == 33 { bDep +%= 1 } else if tk == 34 { bDep -%= 1 } else if tk == 37 { brDep +%= 1 } else if tk == 38 && brDep > 0 { brDep -%= 1 } else { flags |= SpecVerifier.bodySafetyTokFlag(src, t, tk: tk, brDep: brDep) }
@@ -427,7 +427,7 @@ pub struct SpecVerifier {
     private static fun checkBodySafetyFast(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, safetyRoot: u32, bodyNode: u32, _ env: Span<u64>, specNode: u32) -> u32 {
         let fl: u32 = SpecVerifier.scanBodySafetyFlags(src, tokens, bodyTok: AstArena.nodeToken(ast, bodyNode))
         var errs: u32 = 0
-        if (fl & 1) != 0 { var spanCaps = Span<u64>(stack: 132)
+        if (fl & 1) != 0 { var spanCaps = Span<u64>(stack: 516)
             spanCaps[0] = 0
             errs +%= SpecSafety.checkStaticSpanOob(src, tokens, ast, extra, blk: bodyNode, &spanCaps, depth: 0) }
         if (fl & 2) != 0 { errs +%= SpecSafetyExt.checkBlockSlicesAndAliases(src, tokens, ast, extra, bodyNode: bodyNode) }
@@ -440,7 +440,7 @@ pub struct SpecVerifier {
         guard metaOff +% 2 < extra.count && bodyNode != 0 else { return 0 }
         let hasSpec: bool = (AstArena.nodeAux(ast, functionNode) & 512) != 0 && metaOff +% 3 < extra.count && extra[metaOff +% 3] != 0
         let specNode: u32 = hasSpec ? extra[metaOff +% 3] : 0
-        var baseEnv = Span<u64>(stack: 132)
+        var baseEnv = Span<u64>(stack: 516)
         baseEnv[0] = 0
         baseEnv[3] = moduleRoot as u64
         if !hasSpec && !fileHasInv {
@@ -448,7 +448,7 @@ pub struct SpecVerifier {
             return SpecVerifier.checkBodySafetyFast(src, tokens, ast, extra, safetyRoot: safetyRoot, bodyNode: bodyNode, baseEnv, specNode: 0)
         }
         SpecSafety.seedParamsAndRequires(src, tokens, ast, extra, metaOff: metaOff, specNode: specNode, &baseEnv)
-        var env = Span<u64>(stack: 132)
+        var env = Span<u64>(stack: 516)
         SpecEval.copyEnv(baseEnv, &env)
         var retInt = Span<u64>(stack: 4)
         let evalRc: u32 = SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: bodyNode, depth: 0, &env, &retInt)

@@ -10,6 +10,8 @@ use compiler.lexer.token
 
 /// Binding-table primitives shared by `AxiomVerifier` and `ProtocolAxiomVerifier` (AX-3).
 pub struct AxiomEnv {
+    /// Default high-capacity environment slot budget (399 `(key, value)` pairs = `800` `u64` words).
+    pub static fun maxEnvWords() -> usize { 800 }
     /// FNV-1a hash of token `ti`.
     pub static fun hashTok(_ src: Span<u8>, _ tokens: Span<u64>, ti: u32) -> u32 { TokHash.fnv32TokenAt(src, tokens, ti, fallback: 0) }
 

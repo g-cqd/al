@@ -42,7 +42,7 @@ pub struct DriverInspectCli {
 
     private static fun findLineEnd(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        while i < hi && s[i] != '\n' limit 8192 {
+        while i < hi && s[i] != '\n' limit 32_768 {
             i +%= 1
         }
         i
@@ -50,7 +50,7 @@ pub struct DriverInspectCli {
 
     private static fun skipHorizWs(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        while i < hi && (s[i] == ' ' || s[i] == '\t') limit 256 {
+        while i < hi && (s[i] == ' ' || s[i] == '\t') limit 1024 {
             i +%= 1
         }
         i
@@ -146,7 +146,7 @@ pub struct DriverInspectCli {
         DriverFS.printStr(path)
         DriverFS.printStr(":\n")
         var pos: usize = 0
-        while pos < src.count limit 32_768 {
+        while pos < src.count limit 131_072 {
             let le: usize = DriverInspectCli.findLineEnd(src, pos0: pos, hi: src.count)
             let p: usize = DriverInspectCli.skipHorizWs(src, pos0: pos, hi: le)
             if showDeps && DriverInspectCli.matchAt(src, at: p, hi: le, b"use ") {
@@ -186,7 +186,7 @@ pub struct DriverInspectCli {
     private static fun parseMapArgs(argc: i32, _ argv: Str, flags: inout Span<u32>) -> Str {
         var target: Str = ""
         var i: i32 = 2
-        while i < argc limit 32 {
+        while i < argc limit 128 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverFS.strEquals(a, "--sig") {
                 flags[0] |= 1
@@ -212,11 +212,11 @@ pub struct DriverInspectCli {
             DriverFS.printStr("usage: al map [--sig] [--deps] [--auto] <file.al>\n")
             return 2
         }
-        var pathPool = Span<u8>(heap: 262_144)
-        var pathOffs = Span<u32>(heap: 1024)
-        var srcPool = Span<u8>(heap: 4_194_304)
-        var srcMeta = Span<u32>(heap: 2048)
-        var order = Span<u32>(heap: 1024)
+        var pathPool = Span<u8>(heap: 1_048_576)
+        var pathOffs = Span<u32>(heap: 4096)
+        var srcPool = Span<u8>(heap: 16_777_216)
+        var srcMeta = Span<u32>(heap: 8192)
+        var order = Span<u32>(heap: 4096)
         let fc: usize = DriverInspectCli.loadTargetGraph(isAuto: (flags[0] & 4) != 0, target, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
         for idx in 0..fc {
             let fi = order[idx] as usize
@@ -240,7 +240,7 @@ pub struct DriverInspectCli {
 
     private static fun lineContainsSym(_ src: Span<u8>, pos: usize, le: usize, _ sym: Str, sl: usize) -> bool {
         var k: usize = pos
-        while k +% sl <= le limit 4096 {
+        while k +% sl <= le limit 16_384 {
             if DriverInspectCli.matchCStr(src, at: k, hi: le, sym) {
                 let bOk: bool = k == pos || !DriverInspectCli.isIdentByte(src[k -% 1])
                 let aOk: bool = k +% sl >= le || !DriverInspectCli.isIdentByte(src[k +% sl])
@@ -257,7 +257,7 @@ pub struct DriverInspectCli {
         let sl: usize = DriverFS.strLength(sym)
         var pos: usize = 0
         var lineNo: u32 = 1
-        while pos < src.count limit 32_768 {
+        while pos < src.count limit 131_072 {
             let le: usize = DriverInspectCli.findLineEnd(src, pos0: pos, hi: src.count)
             if DriverInspectCli.lineContainsSym(src, pos: pos, le: le, sym, sl: sl) {
                 DriverFS.printStr("  ")
@@ -276,7 +276,7 @@ pub struct DriverInspectCli {
 
     private static fun parseShowArgs(argc: i32, _ argv: Str, paths: inout Span<u64>, flags: inout Span<u32>) {
         var i: i32 = 2
-        while i < argc limit 32 {
+        while i < argc limit 128 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverFS.strEquals(a, "--auto") {
                 flags[0] |= 1
@@ -301,11 +301,11 @@ pub struct DriverInspectCli {
             DriverFS.printStr("usage: al show [--callers] [--auto] <symbol> <file.al>\n")
             return 2
         }
-        var pathPool = Span<u8>(heap: 262_144)
-        var pathOffs = Span<u32>(heap: 1024)
-        var srcPool = Span<u8>(heap: 4_194_304)
-        var srcMeta = Span<u32>(heap: 2048)
-        var order = Span<u32>(heap: 1024)
+        var pathPool = Span<u8>(heap: 1_048_576)
+        var pathOffs = Span<u32>(heap: 4096)
+        var srcPool = Span<u8>(heap: 16_777_216)
+        var srcMeta = Span<u32>(heap: 8192)
+        var order = Span<u32>(heap: 4096)
         let fc: usize = DriverInspectCli.loadTargetGraph(isAuto: (flags[0] & 1) != 0, target, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
         var hits = Span<u32>(stack: 1)
         for idx in 0..fc {
@@ -345,7 +345,7 @@ pub struct DriverInspectCli {
     private static fun parseContextArgs(argc: i32, _ argv: Str, paths: inout Span<u64>, flags: inout Span<u32>) {
         flags[1] = 800
         var i: i32 = 2
-        while i < argc limit 32 {
+        while i < argc limit 128 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverFS.strEquals(a, "--auto") {
                 flags[0] |= 1
@@ -372,7 +372,7 @@ pub struct DriverInspectCli {
         var pos: usize = startPos
         var depth: u32 = 0
         var sawOpen = false
-        while pos < src.count && used[0] < budgetBytes limit 16_384 {
+        while pos < src.count && used[0] < budgetBytes limit 65_536 {
             let le: usize = DriverInspectCli.findLineEnd(src, pos0: pos, hi: src.count)
             let lineLen: usize = le -% pos +% 1
             if used[0] +% lineLen > budgetBytes && sawOpen {
@@ -407,7 +407,7 @@ pub struct DriverInspectCli {
         var pos: usize = 0
         var docStart: usize = 0
         var hasDoc = false
-        while pos < src.count && used[0] < budgetBytes limit 32_768 {
+        while pos < src.count && used[0] < budgetBytes limit 131_072 {
             let le: usize = DriverInspectCli.findLineEnd(src, pos0: pos, hi: src.count)
             let p: usize = DriverInspectCli.skipHorizWs(src, pos0: pos, hi: le)
             if DriverInspectCli.matchAt(src, at: p, hi: le, b"///") {
@@ -434,11 +434,11 @@ pub struct DriverInspectCli {
             DriverFS.printStr("usage: al context <symbol> [--budget-tokens N] [--auto] <file.al>\n")
             return 2
         }
-        var pathPool = Span<u8>(heap: 262_144)
-        var pathOffs = Span<u32>(heap: 1024)
-        var srcPool = Span<u8>(heap: 4_194_304)
-        var srcMeta = Span<u32>(heap: 2048)
-        var order = Span<u32>(heap: 1024)
+        var pathPool = Span<u8>(heap: 1_048_576)
+        var pathOffs = Span<u32>(heap: 4096)
+        var srcPool = Span<u8>(heap: 16_777_216)
+        var srcMeta = Span<u32>(heap: 8192)
+        var order = Span<u32>(heap: 4096)
         let fc: usize = DriverInspectCli.loadTargetGraph(isAuto: (flags[0] & 1) != 0, target, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
         let budgetBytes: usize = (flags[1] as usize) *% 4
         var used = Span<usize>(stack: 1)

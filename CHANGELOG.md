@@ -4,6 +4,20 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.109.0] — Wave 109: P0 `gate.sh` `errexit` & Soundness Fixes, `32×` `LlvmEgraphOpt` (`32,768` Vregs), `4×` Lexer/C11/Script Capacities, Core Niche/Tape/ByteWriter/Numeric + Wave 108 Gate #106 (`8b583a08`)
+
+- **P0 Gate/CI Soundness Hardening (`scripts/{gate,test_waves_e2e,test_cert_corrupt_fuzz}.sh`, `78_inv_17_defers_fail_closed.al`):**
+  - Fixed P0 Bash `errexit`-swallowing bug in `scripts/gate.sh` by removing `if`/`|| true` suppression around `run_step`/`run_wave` so every subcommand failure inside every `step_*` fails closed immediately.
+  - Updated `fixtures/verify/reject/78_inv_17_defers_fail_closed.al` to `129` defers matching Wave 102's `128`-defer cap (restoring `293/293` soundness), and restored `scripts/test_waves_e2e.sh` (`9/9` incl. live PGO) & `scripts/test_cert_corrupt_fuzz.sh` (`300+` certificate-corruption mutants + C11 ASan+UBSan fuzzer).
+- **`32×` `LlvmEgraphOpt`, `LlvmBuilder` & `LlvmBinPack` Capacities (`t_w109_llvm_ir_egraph_caps` `4/4`):**
+  - Raised `LlvmEgraphOpt` virtual-register alias table `32×` (`1,024 -> 32,768`, 0-alloc `stack: 1024` fast path + leak-free heap upgrade, 4-pass saturation, CT-6 firewall preserved), `LlvmBuilder` full `2..8192` pow2 shifts & commutative LHS folding, and `LlvmBinPack` `4×` attribute/predicate scans (`0` leaks).
+- **`4×` Lexer/C11 Seed Emitter & `4×–8×` Script Mode/Cache Capacities (`t_w109_lexer_c11_high_capacity` `2/2`, `t_w109_script_high_capacity` `2/2`):**
+  - Added 24-digit `C11Buf.putU64`, raised `C11Ast` `emitStructSizeAssert` (`64 -> 256` fields & `_b[1024]`), `C11Stmt` `emitCleanupsRange` (`24 -> 96` + guarded-switch & `0xFF` mask fix), `DriverScript` REPL (`256 KiB`/`1 MiB`), `DriverScriptCache` (`512 MiB` script / `256 MiB` stdin / `8 KiB` key / `16 KiB` env), and `DriverScriptMeta` (`256` transitive deps & `32` depth).
+- **Core NichePack, Tape, ByteWriter & Numeric + Wave 108 Gate #106 (`t_w109_core_niche_tape_numeric` `3/3`, `106/106`):**
+  - Conformed `BoundedModQ` (`NichePackedU32` `16.7M` cap), `TapeEntry`, `CheckedByteWriter` (`+ remaining/reset`), and `CheckedI64`/`SatU64` to `TextOutputStreamable` (`0` leaks), added Wave 108 Gate #106 (`12/12` W108 suites), and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.108.0] — Wave 108: `4×` TPDE Native Backends (`1,024` Vregs), `4,096`-Pkg Monorepo `compiler/pkg/`, `4×–16×` Driver Pkg/Analyze/Diag, `SemVer`/`Bytes`/`ObjectPool` + Wave 107 Gate #105 (`54a3736b`)
 
 - **TPDE Native Backends `4×` Capacities (`compiler/tpde/{arm64,x86_64,riscv64,driver}.al`, `t_w108_tpde_native_high_capacity` `2/2`):**

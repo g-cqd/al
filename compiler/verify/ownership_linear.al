@@ -250,6 +250,9 @@ pub struct OwnershipLinear {
         if openOff >= src.count || src[openOff] != '<' {
             return false
         }
+        if SemaTable.resolvePrimitiveToken(src, tokens[rt +% 2]) != 0 {
+            return false
+        }
         let argSym: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: rawTok +% 2))
         argSym != OwnershipEnv.notFound && SemaTable.symbolFlags(syms, argSym) == 0x20
     }

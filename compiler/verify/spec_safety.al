@@ -62,7 +62,7 @@ pub struct SpecSafety {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>,
         specNode: u32, node: u32, depth: u32
     ) -> u32 {
-        if node == 0 || depth > 16 {
+        if node == 0 || depth > 64 {
             return 0
         }
         var errs: u32 = 0
@@ -73,7 +73,7 @@ pub struct SpecSafety {
                 errs +%= 1
             }
         }
-        var kids = Span<u32>(stack: 32)
+        var kids = Span<u32>(stack: 128)
         let n: usize = AstExprWalk.directSubNodes(ast, extra, node: node, &kids)
         for i in 0..n {
             errs +%= SpecSafety.checkDivByZeroExpr(src, tokens, ast, extra, env, specNode: specNode, node: kids[i], depth: depth +% 1)
@@ -125,7 +125,7 @@ pub struct SpecSafety {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         blk: u32, spanCaps: inout Span<u64>, depth: u32
     ) -> u32 {
-        if blk == 0 || depth > 16 {
+        if blk == 0 || depth > 64 {
             return 0
         }
         let k: u32 = AstArena.nodeKind(ast, blk)
@@ -136,7 +136,7 @@ pub struct SpecSafety {
                 SpecEnv.bindVar(&spanCaps, k: SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, blk)), lo: cap, hi: cap, ub: 0)
             }
         }
-        var kids = Span<u32>(stack: 32)
+        var kids = Span<u32>(stack: 128)
         let n: usize = AstExprWalk.directSubNodes(ast, extra, node: blk, &kids)
         for i in 0..n {
             errs +%= SpecSafety.checkStaticSpanOob(src, tokens, ast, extra, blk: kids[i], &spanCaps, depth: depth +% 1)
@@ -202,7 +202,7 @@ pub struct SpecSafety {
         if pCnt != (AstArena.nodeAux(ast, callNode) as usize) {
             return 0
         }
-        var callEnv = Span<u64>(stack: 132)
+        var callEnv = Span<u64>(stack: 516)
         callEnv[0] = 0
         SpecSafety.bindCallConstArgs(src, tokens, ast, extra, pOff: extra[mOff] as usize, aOff: AstArena.nodeB(ast, callNode) as usize, cnt: pCnt, &callEnv)
         let specN: u32 = extra[mOff +% 3]
@@ -237,7 +237,7 @@ pub struct SpecSafety {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, node: u32, depth: u32
     ) -> u32 {
-        if node == 0 || depth > 16 {
+        if node == 0 || depth > 64 {
             return 0
         }
         var errs: u32 = 0
@@ -250,7 +250,7 @@ pub struct SpecSafety {
                 }
             }
         }
-        var kids = Span<u32>(stack: 32)
+        var kids = Span<u32>(stack: 128)
         let n: usize = AstExprWalk.directSubNodes(ast, extra, node: node, &kids)
         for i in 0..n {
             errs +%= SpecSafety.checkCallSiteRequires(src, tokens, ast, extra, moduleRoot: moduleRoot, node: kids[i], depth: depth +% 1)
@@ -258,7 +258,7 @@ pub struct SpecSafety {
         errs
     }
 
-    /// Extracts a constant integer range `lo..hi` (or `lo...hi`) with `<= 64` iterations into `out = [lo, trips]`.
+    /// Extracts a constant integer range `lo..hi` (or `lo...hi`) with `<= 256` iterations into `out = [lo, trips]`.
     pub static fun extractSmallRange(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, st: u32, out: inout Span<u64>
     ) -> bool {
@@ -277,7 +277,7 @@ pub struct SpecSafety {
         }
         let loI = loV[0] as i64
         let hiI: i64 = (hiV[0] as i64) +% ((AstArena.nodeAux(ast, st) & 1) != 0 ? 1 : 0)
-        if hiI < loI || (hiI -% loI) > 64 {
+        if hiI < loI || (hiI -% loI) > 256 {
             return false
         }
         out[0] = loI as u64
@@ -368,7 +368,7 @@ pub struct SpecSafety {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, bodyNode: u32, _ env: Span<u64>, specNode: u32
     ) -> u32 {
-        var spanCaps = Span<u64>(stack: 132)
+        var spanCaps = Span<u64>(stack: 516)
         spanCaps[0] = 0
         var errs: u32 = SpecSafety.checkStaticSpanOob(src, tokens, ast, extra, blk: bodyNode, &spanCaps, depth: 0)
         +% SpecSafetyExt.checkBlockSlicesAndAliases(src, tokens, ast, extra, bodyNode: bodyNode)

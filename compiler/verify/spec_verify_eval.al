@@ -24,7 +24,7 @@ pub struct SpecEval {
     pub static fun combineMul(isWrap: bool, aLo: i64, aHi: i64, bLo: i64, bHi: i64, out: inout Span<u64>) -> bool { SpecEnv.combineMul(isWrap: isWrap, aLo: aLo, aHi: aHi, bLo: bLo, bHi: bHi, &out) }
 
     private static fun isMaskConst(_ rv: Span<u64>) -> bool {
-        rv[2] == 0 && (rv[0] as i64) == (rv[1] as i64) && (rv[0] as i64) >= 0 && (rv[0] as i64) <= 65_535
+        rv[2] == 0 && (rv[0] as i64) == (rv[1] as i64) && (rv[0] as i64) >= 0 && (rv[0] as i64) <= 0x7FFF_FFFF
     }
 
     private static fun isSameIdentPair(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, a: u32, b: u32) -> bool {
@@ -236,7 +236,7 @@ pub struct SpecEval {
     pub static fun exprContainsAwait(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, depth: u32
     ) -> bool {
-        if node == 0 || depth > 12 { return false }
+        if node == 0 || depth > 48 { return false }
         let k: u32 = AstArena.nodeKind(ast, node)
         if k == AstKind.tryExpression {
             let tt = AstArena.nodeToken(ast, node) as usize
@@ -257,7 +257,7 @@ pub struct SpecEval {
     pub static fun evalInterval(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, node: u32, depth: u32, out: inout Span<u64>
     ) -> bool {
-        if node == 0 || depth > 12 { return false }
+        if node == 0 || depth > 48 { return false }
         if SpecEnv.evalIntLit(src, tokens, ast, node: node, &out) { return true }
         let k: u32 = AstArena.nodeKind(ast, node)
         if k == AstKind.ident || k == AstKind.member {
@@ -350,7 +350,7 @@ pub struct SpecEval {
     }
 
     pub static fun checkDisjunctImpossible(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, exprN: u32, depth: u32) -> u32 {
-        guard exprN != 0 && depth <= 8 else { return 0 }
+        guard exprN != 0 && depth <= 32 else { return 0 }
         let k: u32 = AstArena.nodeKind(ast, exprN)
         if k == AstKind.boolLiteral { return AstArena.nodeAux(ast, exprN) == 0 ? 1 : 0 }
         guard k == AstKind.binary else { return 0 }
@@ -401,7 +401,7 @@ pub struct SpecEval {
 
     /// Recursively narrows `env` from `requires` conjunctions (`A && B`) and constant bounds.
     pub static fun applyRequires(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, exprN: u32, depth: u32, env: inout Span<u64>) {
-        if exprN == 0 || depth > 8 || AstArena.nodeKind(ast, exprN) != AstKind.binary {
+        if exprN == 0 || depth > 32 || AstArena.nodeKind(ast, exprN) != AstKind.binary {
             return
         }
         let op: u32 = AstArena.nodeAux(ast, exprN)

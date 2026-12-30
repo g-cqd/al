@@ -117,7 +117,7 @@ pub struct ProtocolAxiomVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         node: u32, depth: u32, pool: inout Span<u64>, pCnt: inout Span<u32>
     ) {
-        if node == 0 || depth > 14 || (pCnt[0] as usize) >= pool.count {
+        if node == 0 || depth > 64 || (pCnt[0] as usize) >= pool.count {
             return
         }
         let k: u32 = AstArena.nodeKind(ast, node)
@@ -266,19 +266,19 @@ pub struct ProtocolAxiomVerifier {
         }
         let pOff = extra[meta] as usize
         let pCnt = extra[meta +% 1] as usize
-        var pKinds = Span<u32>(stack: 4)
-        var pHashes = Span<u32>(stack: 4)
-        var fKinds = Span<u32>(stack: 6)
-        var fHashes = Span<u32>(stack: 6)
+        var pKinds = Span<u32>(stack: 16)
+        var pHashes = Span<u32>(stack: 16)
+        var fKinds = Span<u32>(stack: 24)
+        var fHashes = Span<u32>(stack: 24)
         let fCnt: usize = ProtocolAxiomVerifier.recordFields(src, tokens, ast, extra, structNode: structNode, &fKinds, &fHashes)
-        if pCnt > 4 {
+        if pCnt > 16 {
             return 1
         }
         if !ProtocolAxiomVerifier.classifyParams(src, tokens, ast, extra, pOff: pOff, pCnt: pCnt, fCnt: fCnt, &pKinds, &pHashes) {
             return (rep.count >= 6 && rep[5] >= 2) ? 1 : 0
         }
-        var env = Span<u64>(stack: 64)
-        var pool = Span<u64>(stack: 32)
+        var env = Span<u64>(stack: 800)
+        var pool = Span<u64>(stack: 128)
         var pLenBox = Span<u32>(stack: 1)
         ProtocolAxiomVerifier.collectConstPool(src, tokens, ast, extra, node: structNode, depth: 0, &pool, &pLenBox)
         var meta4 = Span<u32>(stack: 4)
