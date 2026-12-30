@@ -14,8 +14,10 @@ use compiler.lexer.token
 use compiler.lint.diag_codes
 use compiler.parser.cursor
 
-/// Zero-allocation token-driven source migrator for `W0212` (`prefer_computed_property`).
+/// Zero-allocation token-driven source migrator for `W0212` (`prefer_computed_property`, up to `256` decls/file).
 pub struct FixProps {
+    /// Maximum migrable declarations per file (`256`, 4× raised).
+    pub static fun maxDecls() -> usize spec { effects no_alloc, no_recursion; ensures result == 256 } { 256 }
     private static fun tokEq(_ src: Span<u8>, _ tok: u64, _ pat: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion } {
         let l: usize = tokenLength(tok)
@@ -61,7 +63,7 @@ pub struct FixProps {
     spec { effects no_alloc, no_recursion } {
         var i: usize = arrowPos +% 1
         var angle: usize = 0
-        for _step in 0..32 {
+        for _step in 0..128 {
             if i >= toks.count { return false }
             let tk: u8 = tokenKind(toks[i])
             if tk == 45 { angle +%= 1 }
@@ -89,7 +91,7 @@ pub struct FixProps {
     spec { effects no_alloc, no_recursion } {
         var i: usize = lbracePos
         var depth: usize = 0
-        for _step in 0..4096 {
+        for _step in 0..16_384 {
             if i >= toks.count { return i }
             let tk: u8 = tokenKind(toks[i])
             if tk == 33 { depth +%= 1 }
@@ -105,7 +107,7 @@ pub struct FixProps {
     private static fun skipProtocolBlock(_ toks: Span<u64>, from protoPos: usize) -> usize
     spec { effects no_alloc, no_recursion } {
         var i: usize = protoPos +% 1
-        for _step in 0..32 {
+        for _step in 0..128 {
             if i >= toks.count { return i }
             if tokenKind(toks[i]) == 33 {
                 return FixProps.skipBalancedBrace(toks, from: i)
@@ -121,7 +123,7 @@ pub struct FixProps {
     spec { effects no_alloc, no_recursion } {
         var count: usize = 0
         var i: usize = 0
-        for _step in 0..65536 {
+        for _step in 0..262_144 {
             if i >= toks.count { break }
             if FixProps.tokEq(src, toks[i], b"protocol") {
                 i = FixProps.skipProtocolBlock(toks, from: i)
@@ -231,8 +233,8 @@ pub struct FixProps {
         _ src: Span<u8>, _ toks: Span<u64>, out: inout Span<u8>, outCounts: inout Span<usize>
     ) -> usize
     spec { effects no_alloc, no_recursion; requires outCounts.count >= 2 } {
-        var declIdx = Span<usize>(stack: 64)
-        var hashes = Span<u64>(stack: 64)
+        var declIdx = Span<usize>(stack: 256)
+        var hashes = Span<u64>(stack: 256)
         let declCnt: usize = FixProps.collectMigrableDecls(src, toks, &declIdx, &hashes)
         if declCnt == 0 {
             var pos = Span<usize>(stack: 1)

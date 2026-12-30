@@ -6,10 +6,50 @@
 /// ```
 proven mod al.std.concurrency.thread
 
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
+
 /// POSIX `sysconf(3)` (`_SC_NPROCESSORS_ONLN = 58` on macOS / Apple Silicon).
 @target(posix)
 extern "C" {
     fun sysconf(_ name: i32) -> i64
+}
+
+/// Pure cross-platform hardware CPU topology snapshot (`no_alloc`, `TextOutputStreamable`, `Sendable`).
+pub struct ThreadTopology: Equatable, TextOutputStreamable, Sendable {
+    /// Active online logical CPU cores (`>= 1`).
+    pub let onlineCPUs: usize
+    /// Recommended bounded worker pool size (`1..256`).
+    pub let recommendedWorkers: usize
+    /// Target cache-line padding stride in bytes (`128` on Apple Silicon / ARM64, `64` otherwise).
+    pub let cachelineBytes: usize
+
+    /// Constructs a sanitized topology snapshot from a core count (`workers` clamped to `[1, 256]`).
+    pub static fun fromCoreCount(_ cores: usize, cachelineBytes: usize = 128) -> ThreadTopology
+    spec { effects no_alloc, no_recursion } {
+        let c: usize = cores > 0 ? cores : 1
+        let w: usize = c > 256 ? 256 : c
+        let cl: usize = cachelineBytes >= 64 ? cachelineBytes : 64
+        ThreadTopology(onlineCPUs: c, recommendedWorkers: w, cachelineBytes: cl)
+    }
+
+    /// `TextOutputStreamable`: streams `"ThreadTopology(cpus=<c>, workers=<w>, cacheline=<cl>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &out, b"ThreadTopology(cpus=")
+            && TextStreamFmt.writeU64(to: &out, self.onlineCPUs as u64)
+            && TextStreamFmt.writeText(to: &out, b", workers=")
+            && TextStreamFmt.writeU64(to: &out, self.recommendedWorkers as u64)
+            && TextStreamFmt.writeText(to: &out, b", cacheline=")
+            && TextStreamFmt.writeU64(to: &out, self.cachelineBytes as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this CPU topology snapshot into an owned `String`.
+    pub fun toString() -> String { var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s }
 }
 
 /// OS hardware thread topology helpers written directly in `al` via `native` syscalls.
@@ -35,6 +75,12 @@ pub struct Thread: Sendable {
         }
         raw > 0 ? (raw as usize) : 1
     }
+
+    /// Returns a structured `ThreadTopology` snapshot for the current host (`cachelineBytes = 128` on ARM64, `64` otherwise).
+    pub static fun topology() -> ThreadTopology {
+        let cl: usize = Target.arch == .arm64 ? 128 : 64
+        ThreadTopology.fromCoreCount(Thread.onlineCPUs(), cachelineBytes: cl)
+    }
 }
 
 /// Chase-Lev work-stealing deque circular slot & victim selection arithmetic.
@@ -54,7 +100,7 @@ pub struct WorkStealingDeque<T> {
     /// Selects a victim worker index guaranteed never to equal `self_id`.
     pub static fun stealVictim(_ selfIdentifier: u32, attempt: u32, workers: u32) -> u32
     spec {
-        requires workers >= 2 && workers <= 256
+        requires workers >= 2 && workers <= 1024
         requires selfIdentifier < workers
         requires attempt >= 1 && attempt < workers
         ensures result < workers

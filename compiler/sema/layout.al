@@ -165,18 +165,18 @@ pub struct SemaLayout {
         true
     }
 
-    /// Convenience layout calculator directly from primitive/built-in `SemaTy` field IDs (`<= 64` fields).
+    /// Convenience layout calculator directly from primitive/built-in `SemaTy` field IDs (`<= 256` fields).
     pub static fun computeTypedStructLayout(
         _ fieldTys: Span<u32>, fieldCount: usize, cAbiZst: bool,
         outOffsets: inout Span<u32>, outSummary: inout Span<u32>
     ) -> bool
     spec { effects no_alloc, no_recursion; requires outSummary.count >= 4 } {
-        if fieldCount > 64 || fieldCount > fieldTys.count {
+        if fieldCount > 256 || fieldCount > fieldTys.count {
             SemaLayout.writeSummary(&outSummary, size: 0, align: 1, hasPad: 0, overflow: 1)
             return false
         }
-        var fSizes = Span<u32>(stack: 64)
-        var fAligns = Span<u32>(stack: 64)
+        var fSizes = Span<u32>(stack: 256)
+        var fAligns = Span<u32>(stack: 256)
         for i in 0..fieldCount {
             fSizes[i] = SemaLayout.primitiveSize(fieldTys[i])
             fAligns[i] = SemaLayout.primitiveAlign(fieldTys[i])
@@ -228,13 +228,13 @@ pub struct SemaLayout {
     ) -> bool {
         let mOff = AstArena.nodeA(ast, stateNode) as usize
         let mCnt = AstArena.nodeB(ast, stateNode) as usize
-        var fBits = Span<u32>(stack: 64)
+        var fBits = Span<u32>(stack: 256)
         var fc: usize = 0
         for j in 0..mCnt {
             if mOff +% j >= extra.count { break }
             let m: u32 = extra[mOff +% j]
             if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration { continue }
-            if fc >= 64 { return SemaLayout.failSummary(&outSummary) }
+            if fc >= 256 { return SemaLayout.failSummary(&outSummary) }
             let ft: u32 = SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, m))
             let maxBits: u32 = SemaLayout.primitiveSize(ft) *% 8
             let bw: u32 = SemaLayout.fieldBitWidth(fieldAux: AstArena.nodeAux(ast, m), semaTy: ft)
@@ -246,7 +246,7 @@ pub struct SemaLayout {
     }
 
     /// Computes exact C11 in-memory ABI layout directly from an AST `structDeclaration` node when all fields are primitive/pointer/Span.
-    /// Returns `false` if any field is a nested user struct or exceeds 64 fields (`outSummary` still populated).
+    /// Returns `false` if any field is a nested user struct or exceeds 256 fields (`outSummary` still populated).
     pub static fun computeStructLayoutFromAst(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         stateNode: u32, cAbiZst: bool, outOffsets: inout Span<u32>, outSummary: inout Span<u32>
@@ -254,13 +254,13 @@ pub struct SemaLayout {
         if (AstArena.nodeAux(ast, stateNode) & 2) != 0 { return SemaLayout.failSummary(&outSummary) }
         let mOff = AstArena.nodeA(ast, stateNode) as usize
         let mCnt = AstArena.nodeB(ast, stateNode) as usize
-        var fTys = Span<u32>(stack: 64)
+        var fTys = Span<u32>(stack: 256)
         var fc: usize = 0
         for j in 0..mCnt {
             if mOff +% j >= extra.count { break }
             let m: u32 = extra[mOff +% j]
             if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration { continue }
-            if fc >= 64 { return SemaLayout.failSummary(&outSummary) }
+            if fc >= 256 { return SemaLayout.failSummary(&outSummary) }
             let ft: u32 = SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, m))
             if SemaLayout.primitiveSize(ft) == 0 { return SemaLayout.failSummary(&outSummary) }
             fTys[fc] = ft

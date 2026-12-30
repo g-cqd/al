@@ -70,7 +70,7 @@ pub struct LlvmPco {
         if instCnt == 0 || instOff +% (instCnt *% 2) > ir.count {
             return 0
         }
-        var allocas = Span<u64>(stack: 16)
+        var allocas = Span<u64>(stack: 64)
         var hasExtLoad = false
         for k in 0..instCnt {
             let st: u32 = LlvmPco.classifyMemStep(w0: ir[instOff +% (k *% 2)], cpool, &allocas)
@@ -122,7 +122,7 @@ pub struct LlvmPco {
             return 0
         }
         let cpWordOff: usize = instOff +% (instCnt *% 2)
-        var allocas = Span<u64>(stack: 16)
+        var allocas = Span<u64>(stack: 64)
         var hasExtLoad = false
         for k in 0..instCnt {
             let st: u32 = LlvmPco.classifyBinMemStep(w0: bin[instOff +% (k *% 2)], bin, cpWordOff: cpWordOff, &allocas)
@@ -178,7 +178,7 @@ pub struct LlvmPco {
                 return
             }
         }
-        if n < 16 {
+        if n < 256 {
             let base: usize = n *% 4
             buckets[base] = lenOrig
             buckets[base +% 1] = instIdx as u32
@@ -275,10 +275,10 @@ pub struct LlvmPco {
         if instCnt == 0 || instOff +% (instCnt *% 2) > ir.count {
             return
         }
-        var constVals = Span<u32>(stack: 1024)
-        var spanOrig = Span<u32>(stack: 1024)
-        var lenOrig = Span<u32>(stack: 1024)
-        var buckets = Span<u32>(stack: 64)
+        var constVals = Span<u32>(stack: 4096)
+        var spanOrig = Span<u32>(stack: 4096)
+        var lenOrig = Span<u32>(stack: 4096)
+        var buckets = Span<u32>(stack: 1024)
         var bCount = Span<u32>(stack: 2)
         bCount[0] = 0
         for k in 0..instCnt {
@@ -302,10 +302,10 @@ pub struct LlvmPco {
     /// Finds an exhaustively self-certified narrow-domain Barrett `(mult, shift)` pair for `0 <= x <= maxX`
     /// such that `((x * mult) >> shift) == x / divisor` for every integer in `[0, maxX]`.
     pub static fun findNarrowBarrett(maxX: u64, divisor: u64, outPair: inout Span<u64>) -> bool {
-        if maxX > 1024 || divisor < 3 || divisor > 255 || (divisor & (divisor -% 1)) == 0 || outPair.count < 2 {
+        if maxX > 4096 || divisor < 3 || divisor > 255 || (divisor & (divisor -% 1)) == 0 || outPair.count < 2 {
             return false
         }
-        for s in 1..21 {
+        for s in 1..25 {
             let pow2: u64 = (1 as u64) << (s as u64)
             let m: u64 = (pow2 +% divisor -% 1) / divisor
             if LlvmPco.verifyBarrettPair(maxX: maxX, divisor: divisor, mult: m, shift: s as u64) {

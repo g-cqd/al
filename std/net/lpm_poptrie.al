@@ -17,8 +17,33 @@
 /// ```
 proven mod al.std.net.lpm_poptrie
 
+use al.std.core.protocols
 use al.std.intrinsics.simd
 use al.std.net.lpm
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Structured lookup outcome for `PoptrieIPv4.lookupResult` (`no_alloc`, `TextOutputStreamable`, `Sendable`).
+pub struct PoptrieRouteResult: Equatable, TextOutputStreamable, Sendable {
+    /// `true` iff a matching prefix route was found (`peerId >= 0`).
+    pub let matched: bool
+    /// Longest-prefix-match peer ID (`-1` when unroutable).
+    pub let peerId: i32
+
+    /// `TextOutputStreamable`: streams `"PoptrieRouteResult(matched=true, peer=<id>)"` or `"PoptrieRouteResult(matched=false)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if !self.matched { return TextStreamFmt.writeText(to: &out, b"PoptrieRouteResult(matched=false)") }
+        TextStreamFmt.writeText(to: &out, b"PoptrieRouteResult(matched=true, peer=")
+            && TextStreamFmt.writeI64(to: &out, self.peerId as i64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this route lookup verdict into an owned `String`.
+    pub fun toString() -> String { var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s }
+}
 
 /// Compressed 6-bit-stride Poptrie IPv4 Longest-Prefix-Match router backed by caller-owned flat spans (`proven`, zero heap).
 ///
@@ -30,7 +55,7 @@ use al.std.net.lpm
 /// `leaves[0..leafCount)` stores `i32` peer IDs (`-1` = unroutable / no match).
 /// During `buildFromTable`, prefixes are sorted from shortest (`0`) to longest (`32`) and installed into
 /// a canonical 6-bit-stride Poptrie (`levels 0..5`: chunks `[31..26]`, `[25..20]`, `[19..14]`, `[13..8]`, `[7..2]`, `[1..0]`).
-pub struct PoptrieIPv4: Sendable {
+pub struct PoptrieIPv4: TextOutputStreamable, Sendable {
     /// Words per node in `nodes` (`3` `u64` words = 24 bytes).
     pub static let nodeWords: usize = 3
     /// Number of allocated internal nodes (`>= 1`; node `0` is the root).
@@ -235,11 +260,11 @@ pub struct PoptrieIPv4: Sendable {
         effects no_alloc, no_recursion
         requires self.nodeCount * 3 <= nodes.count
     } {
-        var stk = Span<usize>(stack: 128)
+        var stk = Span<usize>(stack: 512)
         stk[0] = startNode
         var sp: usize = 1
         var slots = Span<i32>(stack: 64)
-        for _ in 0..512 invariant sp <= 128 {
+        for _ in 0..2048 invariant sp <= 512 {
             if sp == 0 { return true }
             sp -%= 1
             let nid: usize = stk[sp]
@@ -249,7 +274,7 @@ pub struct PoptrieIPv4: Sendable {
             let vec: u64 = nodes[nid * 3]
             let baseInt = ((nodes[nid * 3 +% 2] >> 32) & 0xFFFF_FFFF) as usize
             let childCnt = Bits.popcount64(vec) as usize
-            if sp +% childCnt > 128 { return false }
+            if sp +% childCnt > 512 { return false }
             for c in 0..childCnt {
                 stk[sp] = baseInt +% c
                 sp +%= 1
@@ -315,13 +340,13 @@ pub struct PoptrieIPv4: Sendable {
     }
 
     /// Builds a compressed Poptrie directly from a `CryptoKeyRouter` IPv4 table (`2 u64 words/entry`),
-    /// inserting routes in strict ascending prefix-length order `0..=32` (arbitrary input order supported!).
+    /// inserting routes in strict ascending prefix-length order `0..=32` (up to `4,096` entries, arbitrary input order).
     pub static fun buildFromTable(
         _ table: Span<u64>, entryCount: usize, nodes: inout Span<u64>, leaves: inout Span<i32>, okOut: inout Span<u8>
     ) -> PoptrieIPv4
     spec {
         effects no_alloc, no_recursion
-        requires entryCount <= 256 && entryCount * 2 <= table.count && nodes.count >= 3 && leaves.count >= 1 && okOut.count >= 1
+        requires entryCount <= 4096 && entryCount * 2 <= table.count && nodes.count >= 3 && leaves.count >= 1 && okOut.count >= 1
     } {
         var rt: PoptrieIPv4 = PoptrieIPv4.init(&nodes, &leaves)
         okOut[0] = 1
@@ -342,6 +367,36 @@ pub struct PoptrieIPv4: Sendable {
         }
         rt
     }
+
+    /// Performs an LPM lookup returning a `TextOutputStreamable` `PoptrieRouteResult`.
+    pub fun lookupResult(_ addr: u32, _ nodes: Span<u64>, _ leaves: Span<i32>) -> PoptrieRouteResult
+    spec {
+        effects no_alloc, no_recursion
+        requires self.nodeCount >= 1 && self.nodeCount * 3 <= nodes.count && self.leafCount <= leaves.count
+    } {
+        let peer: i32 = self.lookup(addr, nodes, leaves)
+        PoptrieRouteResult(matched: peer >= 0, peerId: peer)
+    }
+
+    /// Total dense table footprint in bytes (`nodeCount * 24 + leafCount * 4`).
+    pub var footprintBytes: usize spec { effects no_alloc, no_recursion } { self.nodeCount *% 24 +% self.leafCount *% 4 }
+
+    /// `TextOutputStreamable`: streams `"PoptrieIPv4(nodes=<n>, leaves=<l>, bytes=<b>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &out, b"PoptrieIPv4(nodes=")
+            && TextStreamFmt.writeU64(to: &out, self.nodeCount as u64)
+            && TextStreamFmt.writeText(to: &out, b", leaves=")
+            && TextStreamFmt.writeU64(to: &out, self.leafCount as u64)
+            && TextStreamFmt.writeText(to: &out, b", bytes=")
+            && TextStreamFmt.writeU64(to: &out, self.footprintBytes as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this Poptrie's dense memory footprint summary into an owned `String`.
+    pub fun toString() -> String { var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s }
 }
 
 suite "al.std.net.lpm_poptrie — 6-Bit-Stride Compressed Poptrie IPv4 Differential Parity" {

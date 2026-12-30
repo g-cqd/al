@@ -114,7 +114,7 @@ pub struct LayoutSynth {
     ) -> LayoutPlan
     spec {
         effects no_alloc, no_recursion
-        requires fieldCount <= 64 && fieldCount <= loBounds.count && fieldCount <= hiBounds.count
+        requires fieldCount <= 256 && fieldCount <= loBounds.count && fieldCount <= hiBounds.count
         requires fieldCount <= outOffsets.count && fieldCount <= outWidths.count
     } {
         let safeUnpacked: u32 = (fieldCount as u32) *% 8
@@ -152,7 +152,7 @@ pub struct LayoutSynth {
     ) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires fieldCount <= 64 && fieldCount <= vals.count && fieldCount <= loBounds.count
+        requires fieldCount <= 256 && fieldCount <= vals.count && fieldCount <= loBounds.count
         requires fieldCount <= offsets.count && fieldCount <= widths.count
     } {
         var acc: u64 = 0

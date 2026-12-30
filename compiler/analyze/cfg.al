@@ -9,16 +9,20 @@ proven mod al.compiler.analyze.cfg
 /// Shared zero-allocation CFG dominators, liveness, and obligation dataflow (`proven`, `no_alloc`, `no_recursion`).
 pub struct CfgAnalysis {
     pub static fun undef() -> u32 spec { ensures result == 0xFFFF_FFFF } { 0xFFFF_FFFF }
+    /// Maximum supported basic-block count (`16,384`, 4× raised).
+    pub static fun maxBlocks() -> usize spec { effects no_alloc, no_recursion; ensures result == 16_384 } { 16_384 }
+    /// Maximum fixpoint iterations (`256`, 4× raised).
+    pub static fun maxIterations() -> u32 spec { effects no_alloc, no_recursion; ensures result == 256 } { 256 }
 
     /// Intersects two nodes in the Cooper–Harvey–Kennedy dominator tree using RPO numbers.
     private static fun intersect(_ firstInput: u32, _ secondInput: u32, _ idom: Span<u32>, _ rpoPositions: Span<u32>, n: usize) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires n <= 4_096 && n <= idom.count && n <= rpoPositions.count
+        requires n <= 16_384 && n <= idom.count && n <= rpoPositions.count
     } {
         var f1: u32 = firstInput
         var f2: u32 = secondInput
-        for _ in 0..4_096 {
+        for _ in 0..16_384 {
             if f1 == f2 || (f1 as usize) >= n || (f2 as usize) >= n {
                 break
             }
@@ -48,7 +52,7 @@ pub struct CfgAnalysis {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires b < blockCount && blockCount <= 4_096 && blockCount + 1 <= predecessorOffsets.count
+        requires b < blockCount && blockCount <= 16_384 && blockCount + 1 <= predecessorOffsets.count
         requires blockCount <= idom.count && blockCount <= rpoPositions.count
     } {
         let undefId: u32 = CfgAnalysis.undef()
@@ -82,7 +86,7 @@ pub struct CfgAnalysis {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires blockCount <= 4_096 && blockCount + 1 <= predecessorOffsets.count
+        requires blockCount <= 16_384 && blockCount + 1 <= predecessorOffsets.count
         requires blockCount <= rpoOrder.count && blockCount <= rpoPositions.count && blockCount <= idom.count
     } {
         if blockCount == 0 {
@@ -98,7 +102,7 @@ pub struct CfgAnalysis {
         }
 
         var iters: u32 = 0
-        for _ in 0..64 {
+        for _ in 0..256 {
             var changed = false
             iters +%= 1
             for ri in 1..blockCount {
@@ -137,7 +141,7 @@ pub struct CfgAnalysis {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires blockCount <= 4_096 && blockCount + 1 <= successorOffsets.count
+        requires blockCount <= 16_384 && blockCount + 1 <= successorOffsets.count
         requires blockCount <= useMasks.count && blockCount <= definitionMasks.count
         requires blockCount <= liveIn.count && blockCount <= liveOut.count
     } {
@@ -146,7 +150,7 @@ pub struct CfgAnalysis {
             liveOut[b] = 0
         }
         var iters: u32 = 0
-        for _ in 0..64 {
+        for _ in 0..256 {
             var changed = false
             iters +%= 1
             for k in 0..blockCount {
@@ -181,7 +185,7 @@ pub struct CfgAnalysis {
     ) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires b < blockCount && blockCount <= 4_096 && blockCount + 1 <= successorOffsets.count && blockCount <= heldIn.count
+        requires b < blockCount && blockCount <= 16_384 && blockCount + 1 <= successorOffsets.count && blockCount <= heldIn.count
     } {
         let lo = successorOffsets[b] as usize
         let hi = successorOffsets[b + 1] as usize
@@ -215,7 +219,7 @@ pub struct CfgAnalysis {
     ) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires blockCount <= 4_096 && blockCount + 1 <= successorOffsets.count
+        requires blockCount <= 16_384 && blockCount + 1 <= successorOffsets.count
         requires blockCount <= generateMasks.count && blockCount <= killMasks.count && blockCount <= exitFlags.count
         requires blockCount <= heldIn.count && blockCount <= heldOut.count
     } {
@@ -223,7 +227,7 @@ pub struct CfgAnalysis {
             heldIn[b] = 0
             heldOut[b] = generateMasks[b]
         }
-        for _ in 0..64 {
+        for _ in 0..256 {
             var changed = false
             for b in 0..blockCount {
                 let heldOutValue: u64 = (heldIn[b] & (killMasks[b] ^ 0xFFFF_FFFF_FFFF_FFFF)) | generateMasks[b]
@@ -260,7 +264,7 @@ pub fun cfgDominators(
 ) -> u32
 spec {
     effects no_alloc, no_recursion
-    requires blockCount <= 4_096 && blockCount + 1 <= predecessorOffsets.count
+    requires blockCount <= 16_384 && blockCount + 1 <= predecessorOffsets.count
     requires blockCount <= rpoOrder.count && blockCount <= rpoPositions.count && blockCount <= idom.count
 } {
     CfgAnalysis.computeImmediateDominators(blockCount: blockCount, predecessorOffsets, predecessorColumns, rpoOrder, rpoPositions, &idom)
@@ -278,7 +282,7 @@ pub fun cfgLiveness(
 ) -> u32
 spec {
     effects no_alloc, no_recursion
-    requires blockCount <= 4_096 && blockCount + 1 <= successorOffsets.count
+    requires blockCount <= 16_384 && blockCount + 1 <= successorOffsets.count
     requires blockCount <= useMasks.count && blockCount <= definitionMasks.count
     requires blockCount <= liveIn.count && blockCount <= liveOut.count
 } {
@@ -298,7 +302,7 @@ pub fun cfgHeldExits(
 ) -> u64
 spec {
     effects no_alloc, no_recursion
-    requires blockCount <= 4_096 && blockCount + 1 <= successorOffsets.count
+    requires blockCount <= 16_384 && blockCount + 1 <= successorOffsets.count
     requires blockCount <= generateMasks.count && blockCount <= killMasks.count && blockCount <= exitFlags.count
     requires blockCount <= heldIn.count && blockCount <= heldOut.count
 } {

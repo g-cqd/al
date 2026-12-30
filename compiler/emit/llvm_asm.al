@@ -113,24 +113,51 @@ pub struct LlvmAsm {
         b >= 48 && b <= 57
     }
 
-    /// Returns the highest placeholder index + 1 referenced in `tpl` (`{N}` or `$N`), or `0xFFFF` on malformed `{`.
+    private static fun digitVal(_ b: u8) -> u32 spec { effects no_alloc, no_recursion } {
+        let d: u8 = b -% 48
+        d as u32
+    }
+
+    private static fun parseBracePlaceholder(_ tpl: Span<u8>, at i: usize, advOut: inout Span<usize>) -> u32
+    spec { effects no_alloc, no_recursion; requires advOut.count >= 1 } {
+        if i +% 2 < tpl.count && LlvmAsm.isAsciiDigit(tpl[i +% 1]) && tpl[i +% 2] == 125 {
+            advOut[0] = 3
+            return LlvmAsm.digitVal(tpl[i +% 1]) +% 1
+        }
+        if i +% 3 < tpl.count && LlvmAsm.isAsciiDigit(tpl[i +% 1]) && LlvmAsm.isAsciiDigit(tpl[i +% 2]) && tpl[i +% 3] == 125 {
+            let v: u32 = LlvmAsm.digitVal(tpl[i +% 1]) *% 10 +% LlvmAsm.digitVal(tpl[i +% 2])
+            if v <= 31 {
+                advOut[0] = 4
+                return v +% 1
+            }
+        }
+        0xFFFF
+    }
+
+    /// Returns the highest placeholder index + 1 referenced in `tpl` (`{0}`..`{31}` or `$0`..`$31`), or `0xFFFF` on malformed `{`.
     pub static fun maxPlaceholderCount(_ tpl: Span<u8>) -> u32
     spec { effects no_alloc, no_recursion } {
         var maxIdx: u32 = 0
         var i: usize = 0
-        while i < tpl.count limit 1024 {
+        var adv = Span<usize>(stack: 1)
+        while i < tpl.count limit 4096 {
             let b: u8 = tpl[i]
             if b == 123 {
-                if i +% 2 >= tpl.count || !LlvmAsm.isAsciiDigit(tpl[i +% 1]) || tpl[i +% 2] != 125 { return 0xFFFF }
-                let idx: u32 = ((tpl[i +% 1] -% 48) as u32) +% 1
+                let idx: u32 = LlvmAsm.parseBracePlaceholder(tpl, at: i, &adv)
+                if idx == 0xFFFF { return 0xFFFF }
                 maxIdx = idx > maxIdx ? idx : maxIdx
-                i +%= 3
+                i +%= adv[0]
                 continue
             }
             if b == 36 && i +% 1 < tpl.count && LlvmAsm.isAsciiDigit(tpl[i +% 1]) {
-                let idx: u32 = ((tpl[i +% 1] -% 48) as u32) +% 1
-                maxIdx = idx > maxIdx ? idx : maxIdx
-                i +%= 2
+                var v: u32 = LlvmAsm.digitVal(tpl[i +% 1])
+                var step: usize = 2
+                if i +% 2 < tpl.count && LlvmAsm.isAsciiDigit(tpl[i +% 2]) {
+                    v = v *% 10 +% LlvmAsm.digitVal(tpl[i +% 2])
+                    step = 3
+                }
+                maxIdx = (v +% 1) > maxIdx ? (v +% 1) : maxIdx
+                i +%= step
                 continue
             }
             i +%= 1
@@ -168,21 +195,25 @@ pub struct LlvmAsm {
         code
     }
 
-    /// Translates `{0}`..`{9}` placeholders in `srcTpl` to LLVM `$0`..`$9` syntax in `outTpl`.
+    /// Translates `{0}`..`{31}` placeholders in `srcTpl` to LLVM `$0`..`$31` syntax in `outTpl`.
     pub static fun translateTemplate(_ srcTpl: Span<u8>, outTpl: inout Span<u8>) -> usize
     spec { effects no_alloc, no_recursion } {
         var i: usize = 0
         var p: usize = 0
-        while i < srcTpl.count limit 1024 {
+        var adv = Span<usize>(stack: 1)
+        while i < srcTpl.count limit 4096 {
             if p >= outTpl.count { break }
-            if srcTpl[i] == 123 && i +% 2 < srcTpl.count && srcTpl[i +% 1] >= 48 && srcTpl[i +% 1] <= 57 && srcTpl[i +% 2] == 125 {
+            if srcTpl[i] == 123 && LlvmAsm.parseBracePlaceholder(srcTpl, at: i, &adv) != 0xFFFF {
                 outTpl[p] = 36
                 p +%= 1
-                if p < outTpl.count {
-                    outTpl[p] = srcTpl[i +% 1]
-                    p +%= 1
+                let digCnt: usize = adv[0] -% 2
+                for d in 0..digCnt {
+                    if p < outTpl.count {
+                        outTpl[p] = srcTpl[i +% 1 +% d]
+                        p +%= 1
+                    }
                 }
-                i +%= 3
+                i +%= adv[0]
             } else {
                 outTpl[p] = srcTpl[i]
                 p +%= 1
@@ -217,12 +248,12 @@ pub struct LlvmAsm {
     ) -> usize spec { effects no_alloc, no_recursion } {
         var pos = Span<usize>(stack: 1)
         pos[0] = 0
-        let oLim: u32 = outCount <= 4 ? outCount : 4
+        let oLim: u32 = outCount <= 16 ? outCount : 16
         for _ in 0..oLim {
             LlvmAsm.appendSep(&outBuf, &pos)
             LlvmAsm.appendBytes(earlyClobber ? b"=&r" : b"=r", &outBuf, &pos)
         }
-        let iLim: u32 = inCount <= 8 ? inCount : 8
+        let iLim: u32 = inCount <= 32 ? inCount : 32
         for _ in 0..iLim {
             LlvmAsm.appendSep(&outBuf, &pos)
             LlvmAsm.appendBytes(b"r", &outBuf, &pos)
@@ -267,10 +298,10 @@ test "LlvmAsm enforces W0207, E0414, E0415, E0416, translates {0}->$0, and synth
     expect(LlvmAsm.validateAsm(archKind: x64, activeArch: x64, dialect: 1, b"nop", b"~{rbp}", flags: okF) == 416)
     expect(LlvmAsm.validateAsm(archKind: x64, activeArch: x64, dialect: 1, b"nop", b"~{rsp}", flags: okF) == 416)
     // Translation & constraint synthesis
-    var tplOut = Span<u8>(stack: 64)
+    var tplOut = Span<u8>(stack: 256)
     let tLen: usize = LlvmAsm.translateTemplate(b"add {0}, {1}, {2}", &tplOut)
     expect(tLen == 14 && tplOut[4] == 36 && tplOut[5] == 48 && tplOut[8] == 36 && tplOut[9] == 49 && tplOut[12] == 36 && tplOut[13] == 50)
-    var cOut = Span<u8>(stack: 128)
+    var cOut = Span<u8>(stack: 512)
     let cLen: usize = LlvmAsm.buildConstraints(outCount: 1, inCount: 2, earlyClobber: true, clobberMem: true, clobberCc: true, clobberAbiC: false, archKind: arm, &cOut)
     expect(cLen > 12 && cOut[0] == 61 && cOut[1] == 38 && cOut[2] == 114)
 }

@@ -10,6 +10,8 @@ proven mod al.compiler.analyze.deadcode
 /// Zero-allocation CSR declaration reachability & dead-code group clustering (`proven`, `no_alloc`, `no_recursion`).
 pub struct DeadCodeKernel {
     pub static fun none() -> u32 spec { ensures result == 0xFFFF_FFFF } { 0xFFFF_FFFF }
+    /// Maximum declaration-graph nodes supported by `DeadCodeKernel` (`262,144`, 4× raised).
+    pub static fun maxNodes() -> usize spec { effects no_alloc, no_recursion; ensures result == 262_144 } { 262_144 }
 
     private static fun expandBreadthFirst(
         u: usize, n: usize, _ rowOffsets: Span<u32>, _ columnIndices: Span<u32>, level: u8,
@@ -17,7 +19,7 @@ pub struct DeadCodeKernel {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires u < n && n <= 65_536 && n + 1 <= rowOffsets.count && n <= queue.count && n <= status.count && tailInput <= n
+        requires u < n && n <= 262_144 && n + 1 <= rowOffsets.count && n <= queue.count && n <= status.count && tailInput <= n
         ensures result <= n
     } {
         var tail: usize = tailInput
@@ -49,7 +51,7 @@ pub struct DeadCodeKernel {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires n <= 65_536 && n + 1 <= rowOffsets.count && n <= rootFlags.count && n <= queue.count && n <= status.count
+        requires n <= 262_144 && n + 1 <= rowOffsets.count && n <= rootFlags.count && n <= queue.count && n <= status.count
     } {
         var tail: usize = 0
         for i in 0..n invariant tail <= n {
@@ -87,7 +89,7 @@ pub struct DeadCodeKernel {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires n <= 65_536 && n + 1 <= rowOffsets.count && n <= rootFlags.count && n <= queue.count && n <= status.count
+        requires n <= 262_144 && n + 1 <= rowOffsets.count && n <= rootFlags.count && n <= queue.count && n <= status.count
         ensures result <= n
     } {
         for i in 0..n {
@@ -118,7 +120,7 @@ pub struct DeadCodeKernel {
     )
     spec {
         effects no_alloc, no_recursion
-        requires seed < n && n <= 65_536 && n + 1 <= rowOffsets.count && n <= status.count && n <= queue.count && n <= groupRoots.count
+        requires seed < n && n <= 262_144 && n + 1 <= rowOffsets.count && n <= status.count && n <= queue.count && n <= groupRoots.count
     } {
         let noneId: u32 = DeadCodeKernel.none()
         groupRoots[seed] = seed as u32
@@ -155,7 +157,7 @@ pub struct DeadCodeKernel {
     )
     spec {
         effects no_alloc, no_recursion
-        requires n <= 65_536 && n + 1 <= rowOffsets.count && n <= status.count && n <= inDegree.count
+        requires n <= 262_144 && n + 1 <= rowOffsets.count && n <= status.count && n <= inDegree.count
     } {
         for i in 0..n {
             inDegree[i] = 0
@@ -191,7 +193,7 @@ pub struct DeadCodeKernel {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires n <= 65_536 && n + 1 <= rowOffsets.count && n <= status.count
+        requires n <= 262_144 && n + 1 <= rowOffsets.count && n <= status.count
         requires n <= inDegree.count && n <= queue.count && n <= groupRoots.count
         ensures result <= n
     } {
@@ -228,7 +230,7 @@ pub fun deadLeveledReach(
 ) -> usize
 spec {
     effects no_alloc, no_recursion
-    requires n <= 65_536 && n + 1 <= rowOffsets.count && n <= rootFlags.count && n <= queue.count && n <= status.count
+    requires n <= 262_144 && n + 1 <= rowOffsets.count && n <= rootFlags.count && n <= queue.count && n <= status.count
 } {
     DeadCodeKernel.leveledReachability(n: n, rowOffsets, columnIndices, rootFlags, &queue, &status)
 }
@@ -246,7 +248,7 @@ pub fun deadGroupRoots(
 ) -> usize
 spec {
     effects no_alloc, no_recursion
-    requires n <= 65_536 && n + 1 <= rowOffsets.count && n <= status.count
+    requires n <= 262_144 && n + 1 <= rowOffsets.count && n <= status.count
     requires n <= inDegree.count && n <= queue.count && n <= groupRoots.count
 } {
     DeadCodeKernel.deadGroupRoots(n: n, rowOffsets, columnIndices, status, targetStatus: targetStatus, &inDegree, &queue, &groupRoots)

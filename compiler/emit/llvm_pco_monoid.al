@@ -234,7 +234,7 @@ pub struct LlvmPcoMonoid {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, depth: u32,
         varHashOut: inout Span<u32>, masks: inout Span<u64>, cntOut: inout Span<u32>
     ) -> bool {
-        if node == 0 || depth > 24 || AstArena.nodeKind(ast, node) != AstKind.binary {
+        if node == 0 || depth > 96 || AstArena.nodeKind(ast, node) != AstKind.binary {
             return false
         }
         let op: u32 = AstArena.nodeAux(ast, node)

@@ -75,7 +75,7 @@ pub struct PackedCodecSynth {
             if mOff +% j >= extra.count { break }
             let m: u32 = extra[mOff +% j]
             if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration { continue }
-            if fc >= 64 || fc >= fNodes.count { return false }
+            if fc >= 256 || fc >= fNodes.count { return false }
             let ft: u32 = SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, m))
             if !PackedCodecSynth.isSupportedPackedTy(ft) { return false }
             let maxBits: u32 = SemaLayout.primitiveSize(ft) *% 8
@@ -242,7 +242,7 @@ pub struct PackedCodecSynth {
         PackedCodecSynth.putU(wireBytes, &out, &pos)
         PackedCodecSynth.putS(" <= out.count && out.count <= 1_000_000_000 } {\n", &out, &pos)
         var b: u32 = 0
-        while b < wireBytes limit 256 {
+        while b < wireBytes limit 1024 {
             PackedCodecSynth.emitEncodeByte(src, tokens, ast, endian: endian, byteIdx: b, fc: fc, fNodes, fTys, fOffs, fBits, &out, &pos)
             b +%= 1
         }
@@ -254,15 +254,15 @@ pub struct PackedCodecSynth {
         sNode: u32, endian: u32, out: inout Span<u8>, pos: inout Span<usize>, stats: inout Span<u32>
     ) {
         if PackedCodecSynth.hasExistingMethod(src, tokens, ast, extra, structNode: sNode, b"decode") { return }
-        var fNodes = Span<u32>(stack: 64)
-        var fTys = Span<u32>(stack: 64)
-        var fBits = Span<u32>(stack: 64)
-        var fOffs = Span<u32>(stack: 64)
+        var fNodes = Span<u32>(stack: 256)
+        var fTys = Span<u32>(stack: 256)
+        var fBits = Span<u32>(stack: 256)
+        var fOffs = Span<u32>(stack: 256)
         var sum = Span<u32>(stack: 4)
         var fcBox = Span<usize>(stack: 1)
         if !PackedCodecSynth.collectPackedFields(src, tokens, ast, extra, structNode: sNode, &fNodes, &fTys, &fBits, &fcBox)
             || !SemaLayout.computePackedBitLayout(fBits, fieldCount: fcBox[0], &fOffs, &sum)
-            || sum[0] == 0 || sum[0] > 256 {
+            || sum[0] == 0 || sum[0] > 1024 {
             stats[1] +%= 1
             return
         }

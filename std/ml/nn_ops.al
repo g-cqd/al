@@ -32,7 +32,7 @@ pub struct NnOps: Sendable {
             return 0.0
         }
         let s: f32 = value * 1.44269504
-        let k: i32 = (s >= 0.0 ? (s + 0.5) : (s - 0.5)) as i32
+        let k = (s >= 0.0 ? (s + 0.5) : (s - 0.5)) as i32
         let kf = k as f32
         let r0: f32 = Math.fma32(kf, -0.693145751953125, value)
         let rem: f32 = Math.fma32(kf, -0.00000142860677, r0)
@@ -445,91 +445,55 @@ pub struct NnOps: Sendable {
 }
 
 test "NnOps NEON Simd4 RMSNorm, LayerNorm, Softmax, SwiGLU, GeGLU, addResidual, MatVecF32 & embeddingLookupF32" {
-    // 1. RMSNorm on 10 elements (exercises 8-wide FMA + 4-wide tail + scalar tail)
     var x10 = Span<f32>(stack: 10)
     var w10 = Span<f32>(stack: 10)
     var o10 = Span<f32>(stack: 10)
-    for i in 0..10 {
-        x10[i] = ((i +% 1) as f32) * 0.5
-        w10[i] = 1.0
-    }
+    for i in 0..10 { x10[i] = ((i +% 1) as f32) * 0.5
+        w10[i] = 1.0 }
     expect(NnOps.rmsNorm(x10, w10, count: 10, eps: 0.0, unitOffset: false, &o10))
     var normSq: f32 = 0.0
-    for i in 0..10 {
-        normSq += o10[i] * o10[i]
-    }
+    for i in 0..10 { normSq += o10[i] * o10[i] }
     expect(FloatMath.abs(normSq - 10.0) < 0.001)
-
-    // Gemma unitOffset RMSNorm with weight=0 behaves identically to weight=1
     var wZero = Span<f32>(stack: 10)
     var gemmaOut = Span<f32>(stack: 10)
     expect(NnOps.rmsNorm(x10, wZero, count: 10, eps: 0.0, unitOffset: true, &gemmaOut))
     expect(FloatMath.abs(gemmaOut[0] - o10[0]) < 0.00001 && FloatMath.abs(gemmaOut[9] - o10[9]) < 0.00001)
-
-    // 2. LayerNorm on 10 elements: zero mean, unit variance
     var gamma = Span<f32>(stack: 10)
     var beta = Span<f32>(stack: 10)
     var lnOut = Span<f32>(stack: 10)
-    for i in 0..10 {
-        gamma[i] = 1.0
-        beta[i] = 0.0
-    }
+    for i in 0..10 { gamma[i] = 1.0
+        beta[i] = 0.0 }
     expect(NnOps.layerNorm(x10, gamma, beta, count: 10, eps: 0.00001, &lnOut))
     var lnMean: f32 = 0.0
     var lnVar: f32 = 0.0
-    for i in 0..10 {
-        lnMean += lnOut[i]
-        lnVar += lnOut[i] * lnOut[i]
-    }
+    for i in 0..10 { lnMean += lnOut[i]
+        lnVar += lnOut[i] * lnOut[i] }
     expect(FloatMath.abs(lnMean) < 0.001 && FloatMath.abs(lnVar / 10.0 - 1.0) < 0.001)
 
-    // 3. Softmax over 9 elements (NEON max + normalize + scalar tail) sums to 1.0 and refuses all-banned (-inf)
     var sm = Span<f32>(stack: 9)
-    for i in 0..9 {
-        sm[i] = (i as f32) * 0.5
-    }
+    for i in 0..9 { sm[i] = (i as f32) * 0.5 }
     expect(NnOps.softmaxInPlace(&sm, count: 9))
     var smSum: f32 = 0.0
-    for i in 0..9 {
-        smSum += sm[i]
-    }
+    for i in 0..9 { smSum += sm[i] }
     expect(FloatMath.abs(smSum - 1.0) < 0.0001 && sm[8] > sm[7] && sm[1] > sm[0])
     var banned = Span<f32>(stack: 4)
-    for i in 0..4 {
-        banned[i] = -1.0 / 0.0
-    }
+    for i in 0..4 { banned[i] = -1.0 / 0.0 }
     expect(!NnOps.softmaxInPlace(&banned, count: 4))
-
-    // 4. SwiGLU, GeGLU & addResidual over 6 elements (SIMD + tail)
     var gate = Span<f32>(stack: 6)
     var up = Span<f32>(stack: 6)
     var actOut = Span<f32>(stack: 6)
-    for i in 0..6 {
-        gate[i] = (i as f32) * 0.5
-        up[i] = 3.0
-    }
-    expect(NnOps.swiglu(gate, up, count: 6, &actOut))
-    expect(FloatMath.abs(actOut[0]) < 0.0001 && actOut[4] > 5.2 && actOut[4] < 5.4)
-    expect(NnOps.geglu(gate, up, count: 6, &actOut))
-    expect(FloatMath.abs(actOut[0]) < 0.0001 && actOut[4] > 5.8 && actOut[4] < 6.0)
-    expect(NnOps.addResidual(&actOut, up, count: 6))
-    expect(FloatMath.abs(actOut[0] - 3.0) < 0.0001)
-
-    // 5. MatVecF32 (2x4 * 4) & Embedding lookup
+    for i in 0..6 { gate[i] = (i as f32) * 0.5
+        up[i] = 3.0 }
+    expect(NnOps.swiglu(gate, up, count: 6, &actOut) && FloatMath.abs(actOut[0]) < 0.0001 && actOut[4] > 5.2 && actOut[4] < 5.4)
+    expect(NnOps.geglu(gate, up, count: 6, &actOut) && FloatMath.abs(actOut[0]) < 0.0001 && actOut[4] > 5.8 && actOut[4] < 6.0)
+    expect(NnOps.addResidual(&actOut, up, count: 6) && FloatMath.abs(actOut[0] - 3.0) < 0.0001)
     var mat = Span<f32>(stack: 8)
-    for i in 0..8 {
-        mat[i] = (i +% 1) as f32
-    }
+    for i in 0..8 { mat[i] = (i +% 1) as f32 }
     var vec = Span<f32>(stack: 4)
-    for i in 0..4 {
-        vec[i] = 1.0
-    }
+    for i in 0..4 { vec[i] = 1.0 }
     var mvOut = Span<f32>(stack: 2)
-    expect(NnOps.matVecF32(mat, wOffset: 0, vec, rows: 2, cols: 4, &mvOut))
-    expect(mvOut[0] == 10.0 && mvOut[1] == 26.0)
-
+    expect(NnOps.matVecF32(mat, wOffset: 0, vec, rows: 2, cols: 4, &mvOut) && mvOut[0] == 10.0 && mvOut[1] == 26.0)
     var embOut = Span<f32>(stack: 4)
-    expect(NnOps.embeddingLookupF32(mat, vocabSize: 2, hiddenSize: 4, tokenId: 1, &embOut))
-    expect(embOut[0] == 5.0 && embOut[3] == 8.0)
+    expect(NnOps.embeddingLookupF32(mat, vocabSize: 2, hiddenSize: 4, tokenId: 1, &embOut) && embOut[0] == 5.0 && embOut[3] == 8.0)
     expect(!NnOps.embeddingLookupF32(mat, vocabSize: 2, hiddenSize: 4, tokenId: 2, &embOut))
 }

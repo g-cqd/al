@@ -74,7 +74,8 @@ pub struct MoeRouteDecision: Equatable, TextOutputStreamable, Sendable {
         if p > dst.count { return dst.count +% 1 }
         var ib = Span<u8>(stack: 16)
         var wb = Span<u8>(stack: 32)
-        let inLen: usize = TextFormatBuf.formatU64(id as u64, into: &ib)
+        let id64 = id as u64
+        let inLen: usize = TextFormatBuf.formatU64(id64, into: &ib)
         let wnLen: usize = StringFmt.formatFixed(w as f64, decimals: 2, &wb)
         p = MoeRouteDecision.appendLit(ib[0..inLen], &dst, at: p)
         p = MoeRouteDecision.appendLit(b":", &dst, at: p)
@@ -218,7 +219,7 @@ pub struct MoeRouter: Sendable {
             return 1.0
         }
         let s: f32 = d * 1.44269504
-        let k: i32 = (s - 0.5) as i32
+        let k = (s - 0.5) as i32
         let kf = k as f32
         let r0: f32 = Math.fma32(kf, -0.693145751953125, d)
         let rem: f32 = Math.fma32(kf, -0.00000142860677, r0)

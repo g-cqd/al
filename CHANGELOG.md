@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.111.0] — Wave 111: `4×` SemIR/Graph/Comptime/Const/PostRA-CT/GPU Capacities, `O(V+E)` `kahnTopoSortFast` (`742` RUP Proofs), Core `Box`/`Shared`/`Lazy`/`Search`, Cody-Waite FMA `FloatMath` & `std/ml/` Refinements + Wave 110 Gate #108 (`3d0f7f0c`)
+
+- **`4×` SemIR v2 Optimizer, Verifier, Pentagon & LRAT Capacities (`t_w111_semir_opt_verify_caps` `3/3`):**
+  - Raised `SemVerifyPass` `secBits` (`16 -> 64` = `4,096` insts tracked for CT taint), `AegraphOpt` stack fast path `4×` (`64 -> 256` CFG blocks, `128 -> 512` insts, `18/18` TV rules), added `256`-node bit-parallel `SemPentagon` domain, and raised `SemLratChecker` (`512 -> 2,048` vars & `16,384` replay steps, `0` leaks).
+- **`4×` `ComptimeReflect`, `ConstCheck`, `PostRaCtCert` & `GpuFaialWarp` Capacities (`t_w111_comptime_const_ct_caps` `4/4`):**
+  - Raised `ComptimeReflect` (`64 -> 256` struct fields), `ConstCheck` (`16 -> 64` depth & kids), `PostRaCtCert` (`262k` ARM64 words / `96` CFG iters / `65k` Mach-O syms, `18/18` adversarial CT + `17/17` crypto CT PASS), and `GpuFaialWarp` (`512` witness / `128` accesses / `256` collectives, `0` leaks).
+- **`4×` Graph & `SemPipeline` Capacities + `O(V+E)` `kahnTopoSortFast` (`t_w111_graph_pipeline_caps` `2/2`):**
+  - Raised `CfgDomGraph` & `CallGraph` (`10M -> 40M` nodes / `100M -> 400M` edges), added RUP-verified `O(V+E)` `SelfHostGraph.kahnTopoSortFast`, and raised `SemPipeline` (`4,096 -> 16,384` fns/module / `64` CT findings / `2 MB` C11 cap; `al_cli.al` now proves **`742` RUP proofs**).
+- **Core `Box`/`Shared`/`Lazy`/`Search`, `FloatMath`/`std/ml/` Refinements & Wave 110 Gate #108 (`t_w111_core_box_shared_lazy_search` `3/3`, `108/108`):**
+  - Added non-consuming `TextOutputStream` summaries on `Box` & `Shared` (zero raw pointer exposure), conformed `LazyError`/`LazyCell`/`OnceLock` & `SearchResult` to `TextOutputStreamable`, raised `SharSearch` verified bound `4×` to `4.29B`, refined Cody-Waite FMA `FloatMath` & `std/ml/` kernels, added Wave 110 Gate #108 (`108/108` incl. live `show --callers` `L14: test`), and synced `CHANGELOG.md`, `README.md`, & `docs-site/content/reference/`.
+
+---
+
 ## [0.110.0] — Wave 110 Milestone: `OutputSpan` + `numeric` Extended-Primitive Fix, `4×` `SpecVerifier`/Protocol-Axiom Capacities (`736` RUP Proofs), Accurate `show --callers` in `test` Blocks, 5-Target Scorecard & Wave 109 Gate #107 (`53f344da`)
 
 - **Compiler Fix — `OutputSpan` + `al.std.core.numeric` Extended Primitives (`ownership_linear.al`, `t_w110_numeric_output_span_bugfix` `2/2`):**

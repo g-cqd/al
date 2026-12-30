@@ -10,6 +10,11 @@ use compiler.lint.style_directives
 /// `al` unified style & static linter (`AlStyleLinter`), driven by shared `cfg[0..16)`.
 /// Codes: `1=line_length 2=file_length 3=fn_len 4=type_len 5=cc 6=nest 7=trail_ws 8=newline 9=blanks 10=semi 11=void 12=imports 13=indent 14=comma 15=todo 16=reason`.
 pub struct AlStyleLinter {
+    /// Maximum diagnostics counted per file (`4,000,000`, 4× raised).
+    pub static fun maxDiagCount() -> usize spec { effects no_alloc, no_recursion; ensures result == 4_000_000 } { 4_000_000 }
+    /// Maximum tracked brace nesting depth (`256`, 4× raised).
+    pub static fun maxNestDepth() -> usize spec { effects no_alloc, no_recursion; ensures result == 256 } { 256 }
+
     /// Fills `cfg[0..16)` with official `al` defaults (4sp/120col, 500/60/250/CC12, flexible braces, no `;`/`,`).
     pub static fun fillDefaultConfig(cfg: inout Span<u32>)
     spec {
@@ -47,7 +52,7 @@ pub struct AlStyleLinter {
             diagLines[idx] = line
             diagCodes[idx] = code
         }
-        count[0] = idx < 1_000_000 ? idx + 1 : 1_000_000
+        count[0] = idx < 4_000_000 ? idx + 1 : 4_000_000
     }
 
     private static fun checkOneLineFlagRule(
@@ -106,7 +111,7 @@ pub struct AlStyleLinter {
         requires cfg.count >= 16 && st.count >= 16 && diagLines.count == diagCodes.count && dCount.count >= 1
     } {
         let fnLen: usize = (lineNo as usize) >= st[4] ? ((lineNo as usize) - st[4]) +% 1 : 0
-        let basePlus1: usize = st[3] < 64 ? st[3] + 1 : 64
+        let basePlus1: usize = st[3] < 256 ? st[3] + 1 : 256
         let nest: usize = st[6] > basePlus1 ? st[6] - basePlus1 : 0
         let fnSup: u32 = suppressMask | ((st[15] & 0xFFFF) as u32)
         AlStyleLinter.checkOneLineFlagRule(cfg[4] > 0 && fnLen > (cfg[4] as usize), lineNo: st[4] as u32, code: 3, suppressMask: fnSup, &diagLines, &diagCodes, &dCount)
@@ -182,14 +187,14 @@ pub struct AlStyleLinter {
         }
     }
 
-    private static fun satAdd100k(_ a: usize, _ b: usize) -> usize
+    private static fun satAdd400k(_ a: usize, _ b: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        ensures result <= 100_000
+        ensures result <= 400_000
     } {
-        let ca: usize = a <= 100_000 ? a : 100_000
-        let cb: usize = b <= 100_000 ? b : 100_000
-        ca + cb <= 100_000 ? ca + cb : 100_000
+        let ca: usize = a <= 400_000 ? a : 400_000
+        let cb: usize = b <= 400_000 ? b : 400_000
+        ca + cb <= 400_000 ? ca + cb : 400_000
     }
 
     private static fun scanDecls(_ src: Span<u8>, from tLo: usize, to codeHi: usize, lineNo: u32, effMask: u32, st: inout Span<usize>)
@@ -197,7 +202,7 @@ pub struct AlStyleLinter {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && tLo <= codeHi && codeHi <= src.count && st.count >= 16
     } {
-        let depthBefore: usize = st[0] <= 64 ? st[0] : 64
+        let depthBefore: usize = st[0] <= 256 ? st[0] : 256
         if st[7] == 0 && AlStyleScan.hasFunOrType(src, from: tLo, to: codeHi, checkType: true) {
             st[7] = 1
             st[8] = depthBefore
@@ -212,7 +217,7 @@ pub struct AlStyleLinter {
             st[15] = effMask as usize
         }
         if st[2] != 0 {
-            st[5] = AlStyleLinter.satAdd100k(st[5], AlStyleScan.countDecisionPoints(src, from: tLo, to: codeHi))
+            st[5] = AlStyleLinter.satAdd400k(st[5], AlStyleScan.countDecisionPoints(src, from: tLo, to: codeHi))
         }
     }
 
@@ -256,7 +261,7 @@ pub struct AlStyleLinter {
     private static fun hasSubstrInLine(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Str, patLen: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && patLen <= 32
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && patLen <= 128
     } {
         if patLen == 0 || hi - lo < patLen {
             return false
@@ -329,7 +334,7 @@ pub struct AlStyleLinter {
     } {
         let bMask = (st[13] & 0xFFFF) as u32
         st[10] = 0
-        st[1] = st[1] < 100 ? st[1] + 1 : 100
+        st[1] = st[1] < 400 ? st[1] + 1 : 400
         if st[1] > (cfg[2] as usize) {
             AlStyleLinter.recordDiag(&diagLines, &diagCodes, &dCount, line: lineNo, code: 9, suppressMask: bMask)
         }
@@ -404,7 +409,7 @@ pub struct AlStyleLinter {
         var cur: usize = 0
         var lineNo: u32 = 0
         while cur < src.count invariant cur <= src.count limit src.count - cur {
-            lineNo = lineNo < 10_000_000 ? lineNo + 1 : 10_000_000
+            lineNo = lineNo < 40_000_000 ? lineNo + 1 : 40_000_000
             var endIdx: usize = cur
             while endIdx < src.count && src[endIdx] != 10 invariant endIdx >= cur && endIdx <= src.count limit src.count - endIdx {
                 endIdx += 1

@@ -6,8 +6,11 @@
 /// ```
 proven mod al.std.concurrency.atomic
 
+use al.std.core.protocols
+use al.std.text.text_stream
+
 /// C++20 / Rust / ARM64 LSE memory ordering semantics for `Atomic<T>`.
-pub enum MemoryOrder: u8 {
+pub enum MemoryOrder: u8, Equatable, TextOutputStreamable, Sendable {
     case relaxed = 0
     case acquire = 1
     case release = 2
@@ -30,6 +33,18 @@ pub enum MemoryOrder: u8 {
         ensures result == (order == 2 || order == 3 || order == 4)
     } {
         order == 2 || order == 3 || order == 4
+    }
+
+    /// `TextOutputStreamable`: streams canonical ordering name (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .relaxed { TextStreamFmt.writeText(to: &out, b"relaxed") }
+            case .acquire { TextStreamFmt.writeText(to: &out, b"acquire") }
+            case .release { TextStreamFmt.writeText(to: &out, b"release") }
+            case .acquireRelease { TextStreamFmt.writeText(to: &out, b"acquireRelease") }
+            case .sequentialConsistent { TextStreamFmt.writeText(to: &out, b"sequentialConsistent") }
+        }
     }
 }
 

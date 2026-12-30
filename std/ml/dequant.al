@@ -484,37 +484,14 @@ test "BlockDequant Q4_0, Q4_1, Q8_0, F16, BF16, SIMD fused dot & NEON SDOT Q8xQ8
     expect(BlockDequant.dotQ8ZeroQ8Zero(q8, xQ8, blocks: 1) == 16.0)
     expect(BlockDequant.dotQ4ZeroQ8Zero(q4, xQ8, blocks: 1) == 48.0)
 
-    // Also test F16 (1.0=0x3C00, -2.5=0xC100, 0.5=0x3800, 4.0=0x4400, -1.0=0xBC00) and BF16 (1.0=0x3F80, -3.5=0xC060, 2.0=0x4000, -0.5=0xBF00, 8.0=0x4100) 4-wide NEON + scalar tail
-    var f16Buf = Span<u8>(stack: 10)
-    f16Buf[0] = 0x00
-    f16Buf[1] = 0x3C
-    f16Buf[2] = 0x00
-    f16Buf[3] = 0xC1
-    f16Buf[4] = 0x00
-    f16Buf[5] = 0x38
-    f16Buf[6] = 0x00
-    f16Buf[7] = 0x44
-    f16Buf[8] = 0x00
-    f16Buf[9] = 0xBC
+    // Also test F16 (1.0,-2.5,0.5,4.0,-1.0) and BF16 (1.0,-3.5,2.0,-0.5,8.0) 4-wide NEON + scalar tail
+    let f16Buf: Span<u8> = [0x00, 0x3C, 0x00, 0xC1, 0x00, 0x38, 0x00, 0x44, 0x00, 0xBC]
     var outF16 = Span<f32>(stack: 5)
     expect(BlockDequant.dequantizeF16(f16Buf, count: 5, &outF16))
     expect(outF16[0] == 1.0 && outF16[1] == -2.5 && outF16[2] == 0.5 && outF16[3] == 4.0 && outF16[4] == -1.0)
-
-    var bfBuf = Span<u8>(stack: 10)
-    bfBuf[0] = 0x80
-    bfBuf[1] = 0x3F
-    bfBuf[2] = 0x60
-    bfBuf[3] = 0xC0
-    bfBuf[4] = 0x00
-    bfBuf[5] = 0x40
-    bfBuf[6] = 0x00
-    bfBuf[7] = 0xBF
-    bfBuf[8] = 0x00
-    bfBuf[9] = 0x41
+    let bfBuf: Span<u8> = [0x80, 0x3F, 0x60, 0xC0, 0x00, 0x40, 0x00, 0xBF, 0x00, 0x41]
     var outBf = Span<f32>(stack: 5)
     expect(BlockDequant.dequantizeBf16(bfBuf, count: 5, &outBf))
     expect(outBf[0] == 1.0 && outBf[1] == -3.5 && outBf[2] == 2.0 && outBf[3] == -0.5 && outBf[4] == 8.0)
-
-    // Rejects truncated input cleanly
     expect(!BlockDequant.dequantizeQ4Zero(q4, blocks: 2, &out4))
 }

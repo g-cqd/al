@@ -28,7 +28,7 @@ pub struct FlashAttention: Sendable {
             return 1.0
         }
         let s: f32 = d * 1.44269504
-        let k: i32 = (s - 0.5) as i32
+        let k = (s - 0.5) as i32
         let kf = k as f32
         let r0: f32 = Math.fma32(kf, -0.693145751953125, d)
         let rem: f32 = Math.fma32(kf, -0.00000142860677, r0)

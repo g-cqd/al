@@ -25,9 +25,10 @@ pub struct LowPrecFp: Sendable {
     /// Bit-exact IEEE-754 `binary16` (`f16`) -> `binary32` (`u32` IEEE-754 bit pattern).
     pub static fun f16ToF32Bits(_ h: u16) -> u32
     spec { effects no_alloc, no_recursion } {
-        let sign: u32 = ((h as u32) & 0x8000) << 16
-        let exp: u32 = ((h as u32) >> 10) & 0x1F
-        let frac: u32 = (h as u32) & 0x03FF
+        let hu = h as u32
+        let sign: u32 = (hu & 0x8000) << 16
+        let exp: u32 = (hu >> 10) & 0x1F
+        let frac: u32 = hu & 0x03FF
         if exp == 0 {
             return frac == 0 ? sign : (sign | LowPrecFp.normSubnormalMantissa(frac, topBit: 0x0400, baseExp: 113, fracShift: 13, fracMask: 0x03FF))
         }
@@ -187,7 +188,7 @@ pub struct LowPrecFp: Sendable {
     /// Exact 1-cycle `FMOV` OCP `E8M0` half-scale (`ggml_e8m0_to_fp32_half`: `0.5 * 2^(x - 127)`).
     pub static fun e8m0ToF32Half(_ x: u8) -> f32
     spec { effects no_alloc, no_recursion } {
-        let xu: u32 = x as u32
+        let xu = x as u32
         let bits: u32 = (xu < 2) ? (0x0020_0000 << xu) : ((xu -% 1) << 23)
         Math.bitsToF32(bits)
     }
@@ -195,7 +196,7 @@ pub struct LowPrecFp: Sendable {
     /// Exact 1-cycle `FMOV` NVIDIA `UE4M3` half-scale (`ggml_ue4m3_to_fp32 * 0.5`; `0x00` and `0x7F` -> `0.0`).
     pub static fun ue4m3ToF32Half(_ x: u8) -> f32
     spec { effects no_alloc, no_recursion } {
-        let xu: u32 = x as u32
+        let xu = x as u32
         if xu == 0 || xu == 0x7F { return 0.0 }
         let exp: u32 = (xu >> 3) & 0x0F
         let man: u32 = xu & 0x07
