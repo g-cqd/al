@@ -237,7 +237,7 @@ test "Al1Driver lexes, parses, indexes, and RUP-verifies a valid al module end-t
     var symCnt = Span<u32>(stack: 2)
     let root: u32 = Al1Driver.parseAndIndex(src, fileIdentifier: 0, &toks, &scratch, &ast, &extra, &st, &syms, &symCnt)
     expect(root != 0 && st[3] == 0 && symCnt[0] >= 1)
-    var rep = Span<u32>(stack: 8)
+    var rep = Span<u32>(stack: 12)
     expect(driverVerifyModule(src, toks, ast, extra, syms, symbolCount: symCnt[0], moduleRoot: root, &rep) == 0)
-    expect(rep[3] >= 1)
+    expect(rep[3] == 0 && (rep[11] & 1) != 0)
 }

@@ -353,23 +353,11 @@ pub struct DriverFS {
         let depLen: usize = DriverFS.tryPackageSrcOrDepPath(fileIdx: fileIdx, pathPool, pathOffs, dst, rawLen: p, &depBuf)
         let altLen: usize = depLen > 0 ? depLen : DriverFS.tryStdlibRoot(dst, rawLen: p, stdDir, hasStdDir: hasStdDir, &depBuf)
         if altLen > 0 {
-            for k in 0..altLen {
-                if k < dst.count {
-                    dst[k] = depBuf[k]
-                }
-            }
+            for k in 0..altLen { if k < dst.count { dst[k] = depBuf[k] } }
             return altLen
         }
         if p >= 3 && dst[p -% 3] == 46 && dst[p -% 2] == 97 && dst[p -% 1] == 108 && p +% 5 < dst.count {
-            dst[p -% 3] = 47
-            dst[p -% 2] = 109
-            dst[p -% 1] = 111
-            dst[p] = 100
-            dst[p +% 1] = 46
-            dst[p +% 2] = 97
-            dst[p +% 3] = 108
-            dst[p +% 4] = 0
-            return p +% 5
+            return DriverFS.copyStr("/mod.al", &dst, at: p -% 3)
         }
         p +% 1
     }
@@ -449,15 +437,19 @@ pub struct DriverFS {
         sorted
     }
 
-    /// Discovers all transitive imports from `entryPath` in `al`, reads every file into `srcPool`,
-    /// records `(srcOff, srcLen)` pairs in `srcMeta`, and writes topologically sorted file indices into `order`.
-    pub static fun discoverGraph(
-        _ entryPath: Str, pathPool: inout Span<u8>, pathOffs: inout Span<u32>,
+    /// Discovers all transitive imports from multiple positional `roots[0..rootCount)`, deduplicating
+    /// shared modules, reading every file into `srcPool`, and writing topologically sorted indices into `order`.
+    pub static fun discoverGraphRoots(
+        _ roots: Span<u64>, rootCount: usize, pathPool: inout Span<u8>, pathOffs: inout Span<u32>,
         srcPool: inout Span<u8>, srcMeta: inout Span<u32>, order: inout Span<u32>
     ) -> usize {
-        var counts = Span<u32>(stack: 4) // [nodeCount, pathPoolUsed, edgeCount, srcPoolUsed]
+        var counts = Span<u32>(stack: 4)
         var pathHash = Span<u32>.allocate(count: 8192)
-        let _root: usize = DriverFS.findOrAddPath(entryPath, &pathPool, &pathOffs, &pathHash, &counts)
+        for r in 0..rootCount {
+            if r < roots.count && roots[r] != 0 { let _rt: usize = DriverFS.findOrAddPath(roots[r] as Str, &pathPool, &pathOffs, &pathHash, &counts) }
+        }
+        if counts[0] == 0 { pathHash.deallocate()
+            return 0 }
         var stdDir = Span<u8>(stack: 1024)
         let hasStdDir: bool = DriverPaths.resolveStdDir(&stdDir) > 0
         var impBuf = Span<u8>.allocate(count: 8192)
@@ -466,8 +458,7 @@ pub struct DriverFS {
         var i: usize = 0
         var readOk = true
         while i < (counts[0] as usize) limit 4096 {
-            let pOff = pathOffs[i] as usize
-            let pSlice: Span<u8> = pathPool[pOff..pathPool.count]
+            let pSlice: Span<u8> = pathPool[(pathOffs[i] as usize)..pathPool.count]
             let sOff = counts[3] as usize
             let sLen: usize = DriverFS.readFileInto(pSlice.ptr, &srcPool, at: sOff)
             if sLen == 0xFFFF_FFFF {
@@ -480,8 +471,7 @@ pub struct DriverFS {
             srcMeta[i *% 2] = sOff as u32
             srcMeta[i *% 2 +% 1] = sLen as u32
             counts[3] = (sOff +% sLen) as u32
-            let srcSlice: Span<u8> = srcPool[sOff..(sOff +% sLen)]
-            DriverFS.scanImportsForFile(fileIdx: i, srcSlice, stdDir, hasStdDir: hasStdDir, &impBuf, &pathPool, &pathOffs, &pathHash, &counts, &edgeFrom, &edgeTo)
+            DriverFS.scanImportsForFile(fileIdx: i, srcPool[sOff..(sOff +% sLen)], stdDir, hasStdDir: hasStdDir, &impBuf, &pathPool, &pathOffs, &pathHash, &counts, &edgeFrom, &edgeTo)
             i +%= 1
         }
         let n = counts[0] as usize
@@ -491,6 +481,12 @@ pub struct DriverFS {
         edgeFrom.deallocate()
         edgeTo.deallocate()
         sorted == n ? n : 0
+    }
+    /// Discovers all transitive imports from single `entryPath` (delegates to `discoverGraphRoots`).
+    pub static fun discoverGraph(_ entryPath: Str, pathPool: inout Span<u8>, pathOffs: inout Span<u32>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, order: inout Span<u32>) -> usize {
+        var roots = Span<u64>(stack: 1)
+        roots[0] = entryPath as u64
+        DriverFS.discoverGraphRoots(roots, rootCount: 1, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
     }
 }
 

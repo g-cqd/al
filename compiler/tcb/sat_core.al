@@ -9,24 +9,24 @@ use compiler.tcb.verdict
 
 /// Zero-allocation DPLL SAT solver with complete RUP proof recording and Tseitin XOR encoder (`TcbSatCore`).
 pub struct TcbSatCore {
+    /// Appends the learned conflict clause to `proof`; returns `false` fail-closed on buffer overflow or missing literal.
     private static fun recordConflictClause(
         _ decisionLiterals: Span<u32>, depth: usize, proof: inout Span<u32>, pLength: inout Span<u32>
-    )
+    ) -> bool
     spec {
         effects no_alloc, no_recursion
         requires pLength.count >= 1 && depth <= 256 && proof.count <= 1_000_000_000
     } {
         let p = pLength[0] as usize
-        if p > proof.count || depth + 1 > proof.count - p {
-            return
+        if depth > decisionLiterals.count || p > proof.count || depth + 1 > proof.count - p {
+            return false
         }
         for i in 0..depth {
-            if i < decisionLiterals.count {
-                proof[p + i] = decisionLiterals[i] ^ 1
-            }
+            proof[p + i] = decisionLiterals[i] ^ 1
         }
         proof[p + depth] = 0
         pLength[0] = (p + depth + 1) as u32
+        true
     }
 
     private static fun pickUnassigned(_ assign: Span<u8>, numberVariables: usize) -> usize
@@ -39,78 +39,101 @@ pub struct TcbSatCore {
         0
     }
 
-    private static fun pushDecision(assign: inout Span<u8>, trail: inout Span<u32>, tLength: inout Span<u32>, v: usize, val: u8)
+    private static fun pushDecision(assign: inout Span<u8>, trail: inout Span<u32>, tLength: inout Span<u32>, v: usize, val: u8) -> bool
     spec { effects no_alloc, no_recursion; requires tLength.count >= 1 } {
-        if v < assign.count { assign[v] = val }
         let ti = tLength[0] as usize
-        if ti < trail.count {
-            trail[ti] = v as u32
-            tLength[0] = (ti +% 1) as u32
-        }
+        if v == 0 || v >= assign.count || ti >= trail.count { return false }
+        assign[v] = val
+        trail[ti] = v as u32
+        tLength[0] = (ti +% 1) as u32
+        true
     }
 
-    private static fun unwind(assign: inout Span<u8>, _ trail: Span<u32>, tLength: inout Span<u32>, to mark: u32)
+    private static fun unwind(assign: inout Span<u8>, _ trail: Span<u32>, tLength: inout Span<u32>, to mark: u32) -> bool
     spec { effects no_alloc, no_recursion; requires tLength.count >= 1 } {
         var n = tLength[0] as usize
+        let m = mark as usize
+        if m > n || n > trail.count { return false }
         for _u in 0..512 {
-            if n <= (mark as usize) { break }
+            if n <= m { break }
             n -%= 1
-            if n < trail.count && (trail[n] as usize) < assign.count {
-                assign[trail[n] as usize] = 0
-            }
+            let v = trail[n] as usize
+            if v >= assign.count { return false }
+            assign[v] = 0
         }
-        tLength[0] = mark
+        tLength[0] = n as u32
+        n == m
+    }
+
+    // `cfg` packs `[cnfLength, numberVariables]` so `dpll` and `tryBranch` stay <= 10 parameters.
+    private static fun tryBranch(
+        _ cnf: Span<u32>, _ cfg: Span<usize>,
+        assign: inout Span<u8>, trail: inout Span<u32>, tLength: inout Span<u32>,
+        decisionLiterals: inout Span<u32>, proof: inout Span<u32>, pLength: inout Span<u32>,
+        depth: usize, packedBranch: u64
+    ) -> u32 {
+        let pick = (packedBranch & 0xFFFF) as usize
+        let val = ((packedBranch >> 16) & 0xFF) as u8
+        let mark = (packedBranch >> 32) as u32
+        decisionLiterals[depth] = val == 1 ? ((pick as u32) << 1) : (((pick as u32) << 1) | 1)
+        if !TcbSatCore.pushDecision(&assign, &trail, &tLength, v: pick, val: val) { return TcbVerdict.unknown }
+        let r: u32 = TcbSatCore.dpll(
+            cnf, cfg, &assign, &trail, &tLength,
+            &decisionLiterals, &proof, &pLength, depth: depth +% 1
+        )
+        if r != 0 { return r }
+        TcbSatCore.unwind(&assign, trail, &tLength, to: mark) ? 0 : TcbVerdict.unknown
     }
 
     private static fun dpll(
-        _ cnf: Span<u32>, cnfLength: usize, numberVariables: usize,
+        _ cnf: Span<u32>, _ cfg: Span<usize>,
         assign: inout Span<u8>, trail: inout Span<u32>, tLength: inout Span<u32>,
         decisionLiterals: inout Span<u32>, proof: inout Span<u32>, pLength: inout Span<u32>, depth: usize
     ) -> u32 {
         if depth > 256 { return TcbVerdict.unknown }
-        if TcbRupCore.unitPropagate(cnf, cnfLength: cnfLength, &assign, &trail, &tLength) != 0 {
-            TcbSatCore.recordConflictClause(decisionLiterals, depth: depth, &proof, &pLength)
-            return TcbVerdict.proven
+        let prop: u32 = TcbRupCore.unitPropagate(cnf, cnfLength: cfg[0], &assign, &trail, &tLength)
+        if prop == 2 { return TcbVerdict.unknown }
+        if prop == 1 {
+            return TcbSatCore.recordConflictClause(decisionLiterals, depth: depth, &proof, &pLength) ? TcbVerdict.proven : TcbVerdict.unknown
         }
-        let pick: usize = TcbSatCore.pickUnassigned(assign, numberVariables: numberVariables)
+        let pick: usize = TcbSatCore.pickUnassigned(assign, numberVariables: cfg[1])
         if pick == 0 { return TcbVerdict.refuted }
         if depth >= 256 || depth >= decisionLiterals.count { return TcbVerdict.unknown }
 
-        let mark: u32 = tLength[0]
-        decisionLiterals[depth] = (pick as u32) << 1
-        TcbSatCore.pushDecision(&assign, &trail, &tLength, v: pick, val: 1)
-        let r1: u32 = TcbSatCore.dpll(
-            cnf, cnfLength: cnfLength, numberVariables: numberVariables, &assign, &trail, &tLength,
-            &decisionLiterals, &proof, &pLength, depth: depth +% 1
+        let markU64 = (tLength[0] as u64) << 32
+        let r1: u32 = TcbSatCore.tryBranch(
+            cnf, cfg, &assign, &trail, &tLength, &decisionLiterals, &proof, &pLength,
+            depth: depth, packedBranch: markU64 | (1 << 16) | (pick as u64)
         )
         if r1 != 0 { return r1 }
-        TcbSatCore.unwind(&assign, trail, &tLength, to: mark)
-
-        decisionLiterals[depth] = ((pick as u32) << 1) | 1
-        TcbSatCore.pushDecision(&assign, &trail, &tLength, v: pick, val: 2)
-        let r2: u32 = TcbSatCore.dpll(
-            cnf, cnfLength: cnfLength, numberVariables: numberVariables, &assign, &trail, &tLength,
-            &decisionLiterals, &proof, &pLength, depth: depth +% 1
+        let r2: u32 = TcbSatCore.tryBranch(
+            cnf, cfg, &assign, &trail, &tLength, &decisionLiterals, &proof, &pLength,
+            depth: depth, packedBranch: markU64 | (2 << 16) | (pick as u64)
         )
         if r2 != 0 { return r2 }
-        TcbSatCore.unwind(&assign, trail, &tLength, to: mark)
-        TcbSatCore.recordConflictClause(decisionLiterals, depth: depth, &proof, &pLength)
-        TcbVerdict.proven
+        TcbSatCore.recordConflictClause(decisionLiterals, depth: depth, &proof, &pLength) ? TcbVerdict.proven : TcbVerdict.unknown
     }
 
     /// Solves `cnf[0..cnfLength)` and writes a complete RUP UNSAT proof trace into `proof[0..pLength[0])`.
-    /// Returns `0` (`proven`/UNSAT), `1` (`refuted`/SAT), or `2` (`unknown`).
+    /// Fail-closed: returns `2` (`unknown`) on invalid var counts, truncated CNF, or proof/trail buffer overflow.
     pub static fun solveWithRUP(
         _ cnf: Span<u32>, cnfLength: usize, numberVariables: usize, proof: inout Span<u32>, pLength: inout Span<u32>
     ) -> u32 {
+        if pLength.count == 0 { return TcbVerdict.unknown }
+        pLength[0] = 0
+        if numberVariables == 0 || numberVariables >= 512 || cnfLength > cnf.count || proof.count == 0 {
+            return TcbVerdict.unknown
+        }
+        var cfg = Span<usize>(stack: 2)
+        cfg[0] = cnfLength
+        cfg[1] = numberVariables
         var assign = Span<u8>(stack: 512)
         var trail = Span<u32>(stack: 512)
         var tLength = Span<u32>(stack: 2)
         var decisionLiterals = Span<u32>(stack: 256)
         tLength[0] = 0
-        pLength[0] = 0
         TcbSatCore.dpll(
-            cnf, cnfLength: cnfLength, numberVariables: numberVariables, &assign, &trail, &tLength,
+            cnf, cfg, &assign, &trail, &tLength,
             &decisionLiterals, &proof, &pLength, depth: 0
         )
     }

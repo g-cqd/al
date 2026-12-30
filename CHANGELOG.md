@@ -4,6 +4,18 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.119.0] — Wave 119: P0 Verifier Soundness Batch 2 (`761` RUP Proofs), Live `DeadCodeKernel`/`CloneKernel` + `--strict` in `al inspect`, Generalization Wave 3 (13 `std/` Modules) + Wave 118 Gate #116 (`19f84521`)
+
+- **P0 Verifier Soundness Batch 2 (`spec_{safety,verify,verify_eval}.al`, `t_w119_verifier_soundness_p0_batch2` `3/3`):**
+  - Added multi-statement body safety walking (`P1e`/`P4c`: div-by-zero, signed div overflow, exact bitwidth shift poison, dynamic Span OOB), non-constant variable call-site `requires` propagation (`P5d`), and struct-scoped static method call-site `requires` (`PRF-C4`) — ALL `590/590` `std/` files verified, `293/293` soundness PASS, `317` compiler files proving **`761` RUP proofs in `188 ms`**.
+- **Wired `DeadCodeKernel` & `CloneKernel` into `al inspect` + Recursive Dir Walk & `--strict` (`al_analyze.al`, `deadcode.al`, `clones.al`, `t_w119_quality_deadcode_clone_wiring` `3/3`):**
+  - Replaced single-file heuristics with cross-file `DeadCodeKernel.leveledReachability` + `deadGroupRoots` and `CloneKernel` Type-2 Suffix Array / Kasai LCP structural clone detection, recursive directory scanning, and fail-closed `--strict` non-zero exit (`346/346 = 100.0%` coverage, `0` leaks).
+- **Generalization Wave 3 Across 13 `std/` Modules (`t_w119_generalized_ml_text_wave3` `4/4`, `t_w119_generalized_encoding_markup_wave3` `3/3`):**
+  - Upgraded `std/ml/{transformer,quant_transformer,embeddings,turboquant,gated_deltanet}.al`, `std/text/{diff,glob,markup/lexer,markup/sanitize}.al`, Muła-Lemire `3-tbl` Base64 decode in `std/encoding/base64.al`, `std/encoding/{config_lines,plist/openstep_parser}.al`, and `std/data/csv_table.al` (`BL_SIMD_COUNT == 0`).
+- **Permanent Wave 118 Gate #116 (`116/116`) & `v0.118.0` Docs/CHANGELOG Sync:** Added `run_test_116` (`20/20` W118 tests) and synced `CHANGELOG.md` & `docs-site/content/reference/`.
+
+---
+
 ## [0.118.0] — Wave 118: P0 Verifier & Post-RA CT Soundness Hardening, Generalization Wave 2 (15 `std/` Modules), CryptoKit-Beating `std/crypto/`, 4p-bSOTA Studies + Wave 117 Gate #115 (`84487d48`)
 
 - **P0 Verifier Soundness Fixes & Live `FpCastGuard` (`E0212`) (`checker.al`, `fp_cast_guard.al`, `spec_{safety_ext,verify}.al`, `t_w118_verifier_soundness_p0` `4/4`):**

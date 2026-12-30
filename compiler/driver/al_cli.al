@@ -400,7 +400,7 @@ pub struct DriverCli {
         devRc >= 0 ? devRc : DriverCliTools.tryCertOrPkg(t0: t0, argc: argc, argv, cmd)
     }
     private static fun loadModeInputs(modeCode: u32, isAuto: bool, firstPath: Str, argc: i32, _ argv: Str, pathPool: inout Span<u8>, pathOffs: inout Span<u32>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, order: inout Span<u32>) -> usize {
-        if isAuto { return DriverFS.discoverGraph(firstPath, &pathPool, &pathOffs, &srcPool, &srcMeta, &order) }
+        if isAuto { return modeCode == 9 ? DriverFS.discoverGraph(firstPath, &pathPool, &pathOffs, &srcPool, &srcMeta, &order) : DriverDiscover.loadAutoGraph(argc: argc, argv, firstArg: 2, fallbackPath: firstPath, &pathPool, &pathOffs, &srcPool, &srcMeta, &order) }
         (modeCode == 10 || (modeCode >= 19 && modeCode <= 22)) ? DriverDiscover.loadLintFiles(argc: argc, argv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order) : DriverCli.loadExplicitFiles(argc: argc, argv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
     }
     private static fun runWithMode(t0: u64, cArgc: i32, _ cArgv: Str, modeCode: u32, _ sbCfg: Span<u32>) -> i32 {

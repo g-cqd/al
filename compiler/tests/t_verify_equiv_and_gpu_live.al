@@ -36,21 +36,21 @@ suite "Wave 51: Live SimdEquiv & GpuFaialWarp Wiring in driverVerifyModule (t840
     test "spec { equiv(scalar) } passes matching Tier-1/Tier-2 --deep and rejects mismatched SIMD op" {
         var rep = Span<u32>(stack: 12)
 
-        // 1. Matching commutative add (`b +% a` equiv `a +% b`) -> PASS (0 errors, >= 2 proofs)
+        // 1. Matching commutative add (`b +% a` equiv `a +% b`) -> PASS (0 errors, >= 1 proof, TCB ok)
         let okAdd: Span<u8> = b"proven mod eq_ok\npub fun scalarAdd(_ a: u32, _ b: u32) -> u32 { a +% b }\npub fun simdAdd(_ a: u32, _ b: u32) -> u32 spec { equiv(scalarAdd) } { b +% a }\n"
-        expect(runVerifyOnSrc(okAdd, rep10: 0, &rep) == 0 && rep[3] >= 2)
+        expect(runVerifyOnSrc(okAdd, rep10: 0, &rep) == 0 && rep[3] >= 1 && (rep[11] & 1) != 0)
 
         // 2. Matching bitwise xor under `--deep` (`SimdEquiv.deepFlagBit`) -> Tier-2 RUP-certified PASS!
         let okXor: Span<u8> = b"proven mod eq_xor\npub fun scalarXor(_ a: u32, _ b: u32) -> u32 { a ^ b }\npub fun simdXor(_ a: u32, _ b: u32) -> u32 spec { equiv(scalarXor) } { b ^ a }\n"
-        expect(runVerifyOnSrc(okXor, rep10: SimdEquiv.deepFlagBit, &rep) == 0 && rep[3] >= 2)
+        expect(runVerifyOnSrc(okXor, rep10: SimdEquiv.deepFlagBit, &rep) == 0 && rep[3] >= 1 && (rep[11] & 1) != 0)
 
         // 3. Mismatched SIMD op (`a -% b` vs `a +% b`) -> FAIL (errs > 0, rep[9] == 201)!
         let badSub: Span<u8> = b"proven mod eq_bad\npub fun scalarAdd(_ a: u32, _ b: u32) -> u32 { a +% b }\npub fun simdBad(_ a: u32, _ b: u32) -> u32 spec { equiv(scalarAdd) } { a -% b }\n"
         expect(runVerifyOnSrc(badSub, rep10: 0, &rep) > 0 && rep[9] == 201)
 
-        // 4. Non-associative FP reduction -> honest differential tier (PASS without claiming extra SMT proof)
+        // 4. Non-associative FP reduction -> honest differential tier (PASS with 0 SMT proofs, TCB ok)
         let fpDiff: Span<u8> = b"proven mod eq_fp\npub fun fpReduce(_ a: u32) -> u32 { a }\npub fun scalarRed(_ a: u32) -> u32 { fpReduce(a) }\npub fun simdRed(_ a: u32) -> u32 spec { equiv(scalarRed) } { fpReduce(a) }\n"
-        expect(runVerifyOnSrc(fpDiff, rep10: 0, &rep) == 0 && rep[3] == 1)
+        expect(runVerifyOnSrc(fpDiff, rep10: 0, &rep) == 0 && rep[3] == 0 && (rep[11] & 1) != 0)
     }
 
     test "GpuFaialWarp passes race-free Metal kernel and rejects data race, divergent barrier & divergent simd_shuffle" {
@@ -59,7 +59,7 @@ suite "Wave 51: Live SimdEquiv & GpuFaialWarp Wiring in driverVerifyModule (t840
 
         // 1. Race-free affine write `buf[tid *% 2]` + uniform `threadgroup_barrier()` + uniform `simd_sum(x)` -> PASS!
         let okGpu: Span<u8> = b"proven mod gpu_ok\nextern \"C\" fun threadgroup_barrier()\nextern \"C\" fun simd_sum(_ x: u32) -> u32\npub fun kernelOk(buf: inout Span<u32>, tid: usize) {\n    if tid *% 2 < buf.count { buf[tid *% 2] = 1 }\n    threadgroup_barrier()\n    let _s: u32 = simd_sum(1)\n}\n"
-        expect(runVerifyOnSrc(okGpu, rep10: metalMask, &rep) == 0 && rep[3] >= 2)
+        expect(runVerifyOnSrc(okGpu, rep10: metalMask, &rep) == 0 && rep[3] >= 1 && (rep[11] & 1) != 0)
 
         // 2. Data race: all threads write `buf[0] = 1` (stride 0 collision!) -> FAIL under `--target metal-air`!
         let raceGpu: Span<u8> = b"proven mod gpu_race\npub fun kernelRace(buf: inout Span<u32>, tid: usize) {\n    if buf.count > 0 { buf[0] = (tid as u32) }\n}\n"

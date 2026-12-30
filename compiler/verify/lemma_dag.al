@@ -48,14 +48,21 @@ pub struct LemmaDag {
         LemmaDag.hasLemmaPrefix(src, tokens[ft as usize]) || LemmaDag.hasLemmaAttrBefore(src, tokens, fnTok: ft)
     }
 
-    /// Runs zero-alloc Kahn topological sort on CSR graph `(rowPtr, colIdx)` of size `nodeCount <= 128`.
-    /// Returns `0` iff acyclic (DAG); otherwise returns the number of cycle-blocked nodes (`> 0`).
+    /// Maximum `lemma` declarations verified per module (`512`); any overflow fails closed (`> 0`).
+    pub static fun maxLemmaNodes() -> usize spec { effects no_alloc, no_recursion; ensures result == 512 } { 512 }
+
+    /// Runs zero-alloc Kahn topological sort on CSR graph `(rowPtr, colIdx)` of size `nodeCount <= 512`.
+    /// Fail-closed (`VRF-T04`): returns `0` ONLY when `nodeCount == 0` or proven acyclic DAG;
+    /// returns `nodeCount as u32` (never `0`!) if `nodeCount > 512` or `rowPtr` is undersized.
     pub static fun checkGraphAcyclic(_ rowPtr: Span<u32>, _ colIdx: Span<u32>, nodeCount: usize) -> u32
     spec { effects no_alloc, no_recursion } {
-        if nodeCount == 0 || nodeCount > 128 { return 0 }
-        var indeg = Span<u32>(stack: 128)
-        var visited = Span<u8>(stack: 128)
-        var order = Span<u32>(stack: 128)
+        if nodeCount == 0 { return 0 }
+        if nodeCount > 512 || rowPtr.count <= nodeCount {
+            return nodeCount <= 0xFFFF_FFFF ? (nodeCount as u32) : 0xFFFF_FFFF
+        }
+        var indeg = Span<u32>(stack: 512)
+        var visited = Span<u8>(stack: 512)
+        var order = Span<u32>(stack: 512)
         let written: usize = SelfHostGraph.kahnTopoSort(
             nodeCount2: nodeCount, rowPtr, colIdx, &indeg, &visited, &order
         )
@@ -64,15 +71,19 @@ pub struct LemmaDag {
 
     private static fun collectStructLemmas(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        structNode: u32, fnNodes: inout Span<u32>, fnHashes: inout Span<u64>, count: usize
-    ) -> usize spec { effects no_alloc, no_recursion } {
+        structNode: u32, fnNodes: inout Span<u32>, fnHashes: inout Span<u64>, count: usize, overflow: inout Span<u32>
+    ) -> usize spec { effects no_alloc, no_recursion; requires overflow.count >= 1 } {
         var n: usize = count
         let mOff = AstArena.nodeA(ast, structNode) as usize
         let mCnt = AstArena.nodeB(ast, structNode) as usize
         for j in 0..mCnt {
-            if mOff +% j >= extra.count || n >= 128 { break }
+            if mOff +% j >= extra.count { break }
             let m: u32 = extra[mOff +% j]
             if LemmaDag.isLemmaFun(src, tokens, ast, fnNode: m) {
+                if n >= 512 || n >= fnNodes.count || n >= fnHashes.count {
+                    overflow[0] = 1
+                    break
+                }
                 fnNodes[n] = m
                 fnHashes[n] = AstArena.tokenHash(src, tokens[AstArena.nodeToken(ast, m) as usize])
                 n +%= 1
@@ -83,22 +94,27 @@ pub struct LemmaDag {
 
     private static fun collectModuleLemmas(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        moduleRoot: u32, fnNodes: inout Span<u32>, fnHashes: inout Span<u64>
-    ) -> usize spec { effects no_alloc, no_recursion } {
+        moduleRoot: u32, fnNodes: inout Span<u32>, fnHashes: inout Span<u64>, overflow: inout Span<u32>
+    ) -> usize spec { effects no_alloc, no_recursion; requires overflow.count >= 1 } {
         if moduleRoot == 0 { return 0 }
         var n: usize = 0
         let dOff = AstArena.nodeA(ast, moduleRoot) as usize
         let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCnt {
-            if dOff +% i >= extra.count || n >= 128 { break }
+            if dOff +% i >= extra.count { break }
             let d: u32 = extra[dOff +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
             if dk == AstKind.funDeclaration && LemmaDag.isLemmaFun(src, tokens, ast, fnNode: d) {
+                if n >= 512 || n >= fnNodes.count || n >= fnHashes.count {
+                    overflow[0] = 1
+                    break
+                }
                 fnNodes[n] = d
                 fnHashes[n] = AstArena.tokenHash(src, tokens[AstArena.nodeToken(ast, d) as usize])
                 n +%= 1
             } else if dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration {
-                n = LemmaDag.collectStructLemmas(src, tokens, ast, extra, structNode: d, &fnNodes, &fnHashes, count: n)
+                n = LemmaDag.collectStructLemmas(src, tokens, ast, extra, structNode: d, &fnNodes, &fnHashes, count: n, &overflow)
+                if overflow[0] != 0 { break }
             }
         }
         n
@@ -112,58 +128,69 @@ pub struct LemmaDag {
         0xFFFF_FFFF
     }
 
-    private static fun pushWork(work: inout Span<u32>, sp: inout Span<usize>, node: u32)
-    spec { effects no_alloc, no_recursion } {
-        if node != 0 && sp[0] < work.count {
-            work[sp[0]] = node
-            sp[0] +%= 1
+    private static fun pushWork(work: inout Span<u32>, sp: inout Span<usize>, node: u32, overflow: inout Span<u32>)
+    spec { effects no_alloc, no_recursion; requires sp.count >= 1 && overflow.count >= 1 } {
+        if node == 0 { return }
+        if sp[0] >= work.count {
+            overflow[0] = 1
+            return
         }
+        work[sp[0]] = node
+        sp[0] +%= 1
     }
 
-    private static fun pushExtraSlice(_ extra: Span<u32>, off: usize, cnt: usize, work: inout Span<u32>, sp: inout Span<usize>)
-    spec { effects no_alloc, no_recursion } {
+    private static fun pushExtraSlice(_ extra: Span<u32>, off: usize, cnt: usize, work: inout Span<u32>, sp: inout Span<usize>, overflow: inout Span<u32>)
+    spec { effects no_alloc, no_recursion; requires sp.count >= 1 && overflow.count >= 1 } {
         for i in 0..cnt {
             if off +% i >= extra.count { break }
-            LemmaDag.pushWork(&work, &sp, node: extra[off +% i])
+            LemmaDag.pushWork(&work, &sp, node: extra[off +% i], &overflow)
         }
     }
 
     private static fun recordLemmaEdge(
         calleeTok: u32, _ src: Span<u8>, _ tokens: Span<u64>, _ fnHashes: Span<u64>, n: usize,
-        seen: inout Span<u64>, colIdx: inout Span<u32>, edgePos: inout Span<usize>
-    ) spec { effects no_alloc, no_recursion } {
+        seen: inout Span<u64>, colIdx: inout Span<u32>, edgePos: inout Span<usize>, overflow: inout Span<u32>
+    ) spec { effects no_alloc, no_recursion; requires edgePos.count >= 1 && overflow.count >= 1 } {
         if (calleeTok as usize) >= tokens.count { return }
         let target: usize = LemmaDag.findLemmaByHash(fnHashes, n: n, h: AstArena.tokenHash(src, tokens[calleeTok as usize]))
-        if target >= n || target >= 128 { return }
+        if target >= n || target >= 512 { return }
         let word: usize = target >> 6
         let bit: u64 = (1 as u64) << ((target & 63) as u64)
-        if (seen[word] & bit) == 0 && edgePos[0] < colIdx.count {
+        if word >= seen.count {
+            overflow[0] = 1
+            return
+        }
+        if (seen[word] & bit) == 0 {
+            if edgePos[0] >= colIdx.count {
+                overflow[0] = 1
+                return
+            }
             seen[word] = seen[word] | bit
             colIdx[edgePos[0]] = target as u32
             edgePos[0] +%= 1
         }
     }
 
-    private static fun enqueueNodeChildren(_ ast: Span<u32>, _ extra: Span<u32>, cur: u32, work: inout Span<u32>, sp: inout Span<usize>)
-    spec { effects no_alloc, no_recursion } {
+    private static fun enqueueNodeChildren(_ ast: Span<u32>, _ extra: Span<u32>, cur: u32, work: inout Span<u32>, sp: inout Span<usize>, overflow: inout Span<u32>)
+    spec { effects no_alloc, no_recursion; requires sp.count >= 1 && overflow.count >= 1 } {
         let k: u32 = AstArena.nodeKind(ast, cur)
         let a: u32 = AstArena.nodeA(ast, cur)
         let b: u32 = AstArena.nodeB(ast, cur)
         switch k {
-            case 10, 60 { LemmaDag.pushExtraSlice(extra, off: a as usize, cnt: b as usize, &work, &sp) }
+            case 10, 60 { LemmaDag.pushExtraSlice(extra, off: a as usize, cnt: b as usize, &work, &sp, &overflow) }
             case 14, 37 {
-                LemmaDag.pushWork(&work, &sp, node: a)
-                LemmaDag.pushExtraSlice(extra, off: b as usize, cnt: 2, &work, &sp)
+                LemmaDag.pushWork(&work, &sp, node: a, &overflow)
+                LemmaDag.pushExtraSlice(extra, off: b as usize, cnt: 2, &work, &sp, &overflow)
             }
             case 15, 38 {
-                LemmaDag.pushWork(&work, &sp, node: a)
-                LemmaDag.pushExtraSlice(extra, off: b as usize, cnt: AstArena.nodeAux(ast, cur) as usize, &work, &sp)
+                LemmaDag.pushWork(&work, &sp, node: a, &overflow)
+                LemmaDag.pushExtraSlice(extra, off: b as usize, cnt: AstArena.nodeAux(ast, cur) as usize, &work, &sp, &overflow)
             }
-            case 11, 12, 17, 47 { LemmaDag.pushWork(&work, &sp, node: b) }
-            case 19, 22, 23, 24, 35, 41, 43, 44, 61 { LemmaDag.pushWork(&work, &sp, node: a) }
+            case 11, 12, 17, 47 { LemmaDag.pushWork(&work, &sp, node: b, &overflow) }
+            case 19, 22, 23, 24, 35, 41, 43, 44, 61 { LemmaDag.pushWork(&work, &sp, node: a, &overflow) }
             case 13, 16, 18, 25, 36, 39 {
-                LemmaDag.pushWork(&work, &sp, node: a)
-                LemmaDag.pushWork(&work, &sp, node: b)
+                LemmaDag.pushWork(&work, &sp, node: a, &overflow)
+                LemmaDag.pushWork(&work, &sp, node: b, &overflow)
             }
             default { }
         }
@@ -172,21 +199,20 @@ pub struct LemmaDag {
     private static fun scanLemmaEdges(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         fnNode: u32, _ fnHashes: Span<u64>, n: usize,
-        colIdx: inout Span<u32>, edgePos: inout Span<usize>
-    ) spec { effects no_alloc, no_recursion } {
-        var work = Span<u32>(stack: 128)
+        colIdx: inout Span<u32>, edgePos: inout Span<usize>, overflow: inout Span<u32>
+    ) spec { effects no_alloc, no_recursion; requires edgePos.count >= 1 && overflow.count >= 1 } {
+        var work = Span<u32>(stack: 512)
         var sp = Span<usize>(stack: 1)
-        var seen = Span<u64>(stack: 2)
+        var seen = Span<u64>(stack: 8)
         sp[0] = 0
-        seen[0] = 0
-        seen[1] = 0
+        for z in 0..8 { seen[z] = 0 }
         let body: u32 = AstArena.nodeB(ast, fnNode)
-        LemmaDag.pushWork(&work, &sp, node: body)
+        LemmaDag.pushWork(&work, &sp, node: body, &overflow)
         let metaOff = AstArena.nodeA(ast, fnNode) as usize
         if metaOff +% 3 < extra.count && extra[metaOff +% 3] != 0 {
-            LemmaDag.pushWork(&work, &sp, node: extra[metaOff +% 3])
+            LemmaDag.pushWork(&work, &sp, node: extra[metaOff +% 3], &overflow)
         }
-        for _ in 0..512 {
+        for _ in 0..2048 {
             if sp[0] == 0 { break }
             sp[0] -%= 1
             let cur: u32 = work[sp[0]]
@@ -196,29 +222,34 @@ pub struct LemmaDag {
                 if callee != 0 {
                     let ck: u32 = AstArena.nodeKind(ast, callee)
                     if ck == AstKind.ident || ck == AstKind.member {
-                        LemmaDag.recordLemmaEdge(calleeTok: AstArena.nodeToken(ast, callee), src, tokens, fnHashes, n: n, &seen, &colIdx, &edgePos)
+                        LemmaDag.recordLemmaEdge(calleeTok: AstArena.nodeToken(ast, callee), src, tokens, fnHashes, n: n, &seen, &colIdx, &edgePos, &overflow)
                     }
                 }
             }
-            LemmaDag.enqueueNodeChildren(ast, extra, cur: cur, &work, &sp)
+            LemmaDag.enqueueNodeChildren(ast, extra, cur: cur, &work, &sp, &overflow)
         }
+        if sp[0] != 0 { overflow[0] = 1 }
     }
 
-    /// Certifies that all `lemma` declarations in `moduleRoot` form an acyclic DAG (`0` = valid DAG, `> 0` = cyclic nodes).
+    /// Certifies that all `lemma` declarations in `moduleRoot` form an acyclic DAG (`0` = valid DAG, `> 0` = cyclic or capacity overflow).
     pub static fun checkModuleAcyclic(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32
     ) -> u32 spec { effects no_alloc, no_recursion } {
-        var fnNodes = Span<u32>(stack: 128)
-        var fnHashes = Span<u64>(stack: 128)
-        let n: usize = LemmaDag.collectModuleLemmas(src, tokens, ast, extra, moduleRoot: moduleRoot, &fnNodes, &fnHashes)
+        var fnNodes = Span<u32>(stack: 512)
+        var fnHashes = Span<u64>(stack: 512)
+        var overflow = Span<u32>(stack: 1)
+        overflow[0] = 0
+        let n: usize = LemmaDag.collectModuleLemmas(src, tokens, ast, extra, moduleRoot: moduleRoot, &fnNodes, &fnHashes, &overflow)
+        if overflow[0] != 0 { return (n +% 1) as u32 }
         if n == 0 { return 0 }
-        var rowPtr = Span<u32>(stack: 129)
-        var colIdx = Span<u32>(stack: 512)
+        var rowPtr = Span<u32>(stack: 513)
+        var colIdx = Span<u32>(stack: 2048)
         var edgePos = Span<usize>(stack: 1)
         edgePos[0] = 0
         for u in 0..n {
             rowPtr[u] = edgePos[0] as u32
-            LemmaDag.scanLemmaEdges(src, tokens, ast, extra, fnNode: fnNodes[u], fnHashes, n: n, &colIdx, &edgePos)
+            LemmaDag.scanLemmaEdges(src, tokens, ast, extra, fnNode: fnNodes[u], fnHashes, n: n, &colIdx, &edgePos, &overflow)
+            if overflow[0] != 0 { return n as u32 }
         }
         rowPtr[n] = edgePos[0] as u32
         LemmaDag.checkGraphAcyclic(rowPtr, colIdx, nodeCount: n)

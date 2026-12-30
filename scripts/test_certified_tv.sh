@@ -107,11 +107,25 @@ cat > "$TMP/post.ll" <<'LL'
   ret i16 %1
 LL
 
-# C3a: standalone `al cert-llvm <pre.ll> <post.ll>`
-out_c3a=""
-if out_c3a="$(cd "$ROOT" && "$AL_BIN" verify --cert=llvm "$TMP/pre.ll" "$TMP/post.ll" 2>&1)" \
-    && printf '%s' "$out_c3a" | grep -qi 'cert-llvm.*CERTIFIED'; then
-    cli_green "C3a: al cert-llvm <pre.ll> <post.ll> standalone CLI" "(RUP certified)"
+cat > "$TMP/pre_i8.ll" <<'LL'
+  %0 = urem i8 %p0, 16
+  ret i8 %0
+LL
+cat > "$TMP/post_i8.ll" <<'LL'
+  %0 = and i8 %p0, 15
+  ret i8 %0
+LL
+
+# C3a: standalone `al cert-llvm <pre.ll> <post.ll>` (exhaustive i8 CERTIFIED + non-exhaustive i16 honest BOUNDED-CHECKED)
+out_c3a_i8=""
+out_c3a_i16=""
+rc_c3a_i16=0
+out_c3a_i16="$(cd "$ROOT" && "$AL_BIN" verify --cert=llvm "$TMP/pre.ll" "$TMP/post.ll" 2>&1)" || rc_c3a_i16=$?
+if out_c3a_i8="$(cd "$ROOT" && "$AL_BIN" verify --cert=llvm "$TMP/pre_i8.ll" "$TMP/post_i8.ll" 2>&1)" \
+    && printf '%s' "$out_c3a_i8" | grep -qi 'cert-llvm.*CERTIFIED' \
+    && [[ "$rc_c3a_i16" -eq 2 ]] \
+    && printf '%s' "$out_c3a_i16" | grep -qi 'BOUNDED-CHECKED'; then
+    cli_green "C3a: al cert-llvm <pre.ll> <post.ll> standalone CLI" "(i8 exhaustive CERTIFIED + i16 honest BOUNDED-CHECKED)"
 else
     cli_red   "C3a: al cert-llvm <pre.ll> <post.ll> standalone CLI" "(CLI driver wiring pending)"
 fi
@@ -121,17 +135,18 @@ out_c3b=""
 if out_c3b="$(cd "$ROOT" && "$AL_BIN" build -O2 --cert-llvm --auto "$ROOT/fixtures/verify/pco/14_tpde_fast_dev.al" -o "$TMP/c3b_bin" 2>&1)" \
     && "$TMP/c3b_bin" \
     && printf '%s' "$out_c3b" | grep -qi 'cert-llvm'; then
-    cli_green "C3b: al build --cert-llvm pre/post-opt TV" "(RUP certified)"
+    cli_green "C3b: al build --cert-llvm pre/post-opt TV" "(honest pre/post TV)"
 else
     cli_red   "C3b: al build --cert-llvm pre/post-opt TV" "(--cert-llvm flag pending)"
 fi
 
-# C4b: standalone `al cert-asm <post.ll> <w8.o>` Post-RA ARM64 binary TV CLI
+# C4b: standalone `al cert-asm <post.ll> <w8.o>` Post-RA ARM64 binary TV CLI (honest BOUNDED-CHECKED on non-exhaustive i16)
 if [[ "$HOST_ARCH" == "arm64" || "$HOST_ARCH" == "aarch64" ]]; then
     out_c4b=""
-    if out_c4b="$(cd "$ROOT" && "$AL_BIN" verify --cert=asm "$TMP/post.ll" "$TMP/w8.o" 2>&1)" \
-        && printf '%s' "$out_c4b" | grep -qi 'cert-asm.*CERTIFIED'; then
-        cli_green "C4b: al cert-asm <opt.ll> <obj.o> Post-RA binary TV" "(ARM64 RUP certified)"
+    rc_c4b=0
+    out_c4b="$(cd "$ROOT" && "$AL_BIN" verify --cert=asm "$TMP/post.ll" "$TMP/w8.o" 2>&1)" || rc_c4b=$?
+    if [[ "$rc_c4b" -eq 2 ]] && printf '%s' "$out_c4b" | grep -qi 'cert-asm.*BOUNDED-CHECKED'; then
+        cli_green "C4b: al cert-asm <opt.ll> <obj.o> Post-RA binary TV" "(ARM64 honest BOUNDED-CHECKED on i16)"
     else
         cli_red   "C4b: al cert-asm <opt.ll> <obj.o> Post-RA binary TV" "(CLI driver wiring pending)"
     fi

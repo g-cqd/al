@@ -111,6 +111,17 @@ pub struct ImportScanner {
         i +% 3 < n && src[i] == 117 && src[i +% 1] == 115 && src[i +% 2] == 101 && ImportScanner.isSpace(src[i +% 3])
     }
 
+    private static fun usePathStartAt(_ src: Span<u8>, at i: usize) -> usize {
+        if ImportScanner.isUseKeywordAt(src, at: i) { return i +% 4 }
+        let n: usize = src.count
+        if i +% 3 < n && src[i] == 112 && src[i +% 1] == 117 && src[i +% 2] == 98 && ImportScanner.isSpace(src[i +% 3]) {
+            var j: usize = i +% 4
+            while j < n && ImportScanner.isSpace(src[j]) limit 64 { j +%= 1 }
+            if ImportScanner.isUseKeywordAt(src, at: j) { return j +% 4 }
+        }
+        0
+    }
+
     private static fun trySkipTrivia(_ src: Span<u8>, i: usize, atLine: inout Span<u8>) -> usize {
         let n: usize = src.count
         let b: u8 = src[i]
@@ -130,14 +141,12 @@ pub struct ImportScanner {
     }
 
     private static fun tryParseTopUse(_ src: Span<u8>, i: usize, depth: u32, atLine: u8, out: inout Span<u8>, cur: inout Span<u32>, cnt: inout Span<u32>) -> usize {
-        if depth != 0 || atLine == 0 || !ImportScanner.isUseKeywordAt(src, at: i) {
-            return 0
-        }
+        if depth != 0 || atLine == 0 { return 0 }
+        let pathStart: usize = ImportScanner.usePathStartAt(src, at: i)
+        if pathStart == 0 { return 0 }
         let before: u32 = cur[0]
-        let nextI: usize = ImportScanner.parseUsePath(src, start: i +% 4, &out, &cur)
-        if cur[0] > before {
-            cnt[0] = cnt[0] +% 1
-        }
+        let nextI: usize = ImportScanner.parseUsePath(src, start: pathStart, &out, &cur)
+        if cur[0] > before { cnt[0] = cnt[0] +% 1 }
         nextI
     }
 

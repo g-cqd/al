@@ -3454,6 +3454,32 @@ else
 fi
 }
 
+run_test_117() {
+    local TMP="$BASE_TMP/t_117"
+    local RES_FILE="$BASE_TMP/res_117.txt"
+    mkdir -p "$TMP"
+# 117. Wave 119 Permanent Gate (`t1249`): P0 Verifier soundness Batch 2 (multi-stmt safety `P1e`/`P4c`,
+#      non-constant call-site `requires` `P5d`, struct-scoped static `requires` `PRF-C4`;
+#      `t_w119_verifier_soundness_p0_batch2` 3/3), live `DeadCodeKernel` & `CloneKernel` in `al inspect` +
+#      `--strict` (`t_w119_quality_deadcode_clone_wiring` 3/3 & `al_analyze` 1/1), and Generalization Wave 3
+#      across 13 `std/` modules (`t_w119_generalized_ml_text_wave3` 4/4 & `t_w119_generalized_encoding_markup_wave3` 3/3)!
+local o_v2="" o_dc="" o_mt="" o_em="" o_an=""
+if o_v2="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w119_verifier_soundness_p0_batch2.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_v2" \
+    && o_dc="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w119_quality_deadcode_clone_wiring.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_dc" \
+    && o_mt="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w119_generalized_ml_text_wave3.al 2>&1)" \
+    && grep -q '^al test: 4/4$' <<< "$o_mt" \
+    && o_em="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w119_generalized_encoding_markup_wave3.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_em" \
+    && o_an="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/driver/al_analyze.al 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_an"; then
+    ok "117. Wave 119 gate (Verifier P0 B2 3/3, DeadCode+Clone+Analyze 4/4, ML/Text W3 4/4, Encoding/Markup W3 3/3 = 14/14) passes"
+else
+    fail "117. Wave 119 gate failed: v2=$o_v2 dc=$o_dc mt=$o_mt em=$o_em an=$o_an"
+fi
+}
+
 # Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
 # (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
@@ -3527,7 +3553,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3571,7 +3597,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 116); do
+for tid in $(seq 1 117); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3589,4 +3615,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 116 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 117 ]]

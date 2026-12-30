@@ -73,12 +73,13 @@ pub struct DriverDiag {
     pub static fun maxDiagnosticsPerRun() -> u32 { 80 }
     /// Returns `true` for two-token diagnostic flags (`--message-format <v>`, `--color <v>`).
     pub static fun isDiagValueFlag(_ arg: Str) -> bool { DriverFS.strEquals(arg, "--message-format") || DriverFS.strEquals(arg, "--color") }
-    /// Returns `true` for inline `=` diagnostic flags (`--message-format=...`, `--color=...`).
-    pub static fun isDiagInlineFlag(_ arg: Str) -> bool { DriverDiag.hasPrefix(arg, "--message-format=", preLen: 17) || DriverDiag.hasPrefix(arg, "--color=", preLen: 8) }
+    /// Returns `true` for inline `=` diagnostic flags (`--message-format=...`, `--color=...`) or `--stats`.
+    pub static fun isDiagInlineFlag(_ arg: Str) -> bool { DriverDiag.hasPrefix(arg, "--message-format=", preLen: 17) || DriverDiag.hasPrefix(arg, "--color=", preLen: 8) || DriverFS.strEquals(arg, "--stats") }
 
     private static fun parseFlagsLoop(argc: i32, _ argvPtr: *u64) -> u32 {
         var fmtMode: u32 = DiagFmt.fmtHuman()
         var colorMode: u32 = 0
+        var statsBit: u32 = 0
         var i: i32 = 2
         while i < argc limit 8192 {
             let a = argvPtr[i as usize] as Str
@@ -90,9 +91,10 @@ pub struct DriverDiag {
                 continue }
             if DriverDiag.hasPrefix(a, "--message-format=", preLen: 17) { fmtMode = DriverDiag.parseFormatValue(((a as u64) +% 17) as Str) }
             else if DriverDiag.hasPrefix(a, "--color=", preLen: 8) { colorMode = DriverDiag.parseColorValue(((a as u64) +% 8) as Str) }
+            else if DriverFS.strEquals(a, "--stats") { statsBit = 128 }
             i +%= 1
         }
-        (fmtMode & 67) | ((colorMode & 3) << 2)
+        (fmtMode & 67) | ((colorMode & 3) << 2) | statsBit
     }
 
     private static fun muteStderr() {
@@ -440,6 +442,19 @@ pub struct DriverDiag {
         1
     }
 
+    /// Emits `al verify --stats` tier breakdown (`T0..T3`, separating TCB self-check from user RUP proofs).
+    pub static fun printVerifyStats(_ rep: Span<u32>) {
+        DriverFS.printStr("  verify-stats: T0(type+effects)=")
+        DriverFS.printU32(rep[0])
+        DriverFS.printStr(" funs/")
+        DriverFS.printU32(rep[1])
+        DriverFS.printStr(" calls | T1(bounds)=")
+        DriverFS.printU32(rep[4])
+        DriverFS.printStr(" | T2(RUP-certified)=")
+        DriverFS.printU32(rep[3])
+        DriverFS.printStr(rep[2] == 0 ? " | T3(TCB)=ok\n" : " | T3(TCB)=checked\n")
+    }
+
     /// Prints the standard `al check` / `al verify` summary unless in JSON/SARIF mode (emits empty SARIF 2.1.0 when `rep[2] == 0`).
     pub static fun printCheckSummary(diagFlags: u32, t0: u64, isVerify: bool, fileCount: usize, _ rep: Span<u32>) {
         if (diagFlags & 64) != 0 && rep[2] == 0 {
@@ -465,6 +480,7 @@ pub struct DriverDiag {
         DriverFS.printStr(" errors (")
         DriverFS.printMs(DriverFS.nowNs() -% t0)
         DriverFS.printStr(")\n")
+        if isVerify && (diagFlags & 128) != 0 { DriverDiag.printVerifyStats(rep) }
     }
 
     /// Emits a coded lint diagnostic with fix-it hint for a file with non-zero violation `mask`.
@@ -477,8 +493,7 @@ pub struct DriverDiag {
         DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevWarning, DiagCodes.lintCode(mask), mn > 0 ? mb[0..mn] : ruleMsg[start..ruleMsg.count], DiagCodes.lintHelp(mask), path, src, spanInfo: sp != 0 ? sp : 1)
     }
 }
-
 test "DriverDiag resolves pool caps and flags cleanly" {
     expect(DriverDiag.maxDiagnosticsPerRun() == 80 && DriverDiag.resolveSrcPoolCap(cArgc: 3, isAuto: false) >= 4_194_304)
-    expect(DriverDiag.isDiagValueFlag("--message-format") && DriverDiag.isDiagInlineFlag("--message-format=sarif"))
+    expect(DriverDiag.isDiagValueFlag("--message-format") && DriverDiag.isDiagInlineFlag("--message-format=sarif") && DriverDiag.isDiagInlineFlag("--stats"))
 }

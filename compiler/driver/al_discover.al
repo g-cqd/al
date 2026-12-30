@@ -399,6 +399,50 @@ pub struct DriverDiscover {
         DriverDiag.resolveSrcPoolCap(cArgc: cArgc, isAuto: isAuto)
     }
 
+    private static fun isAutoValueFlag(_ arg: Str) -> bool {
+        DriverLlvmOpt.isCliValueFlag(arg) || DriverDiag.isDiagValueFlag(arg)
+            || DriverFS.strEquals(arg, "--partition") || DriverFS.strEquals(arg, "--emit")
+            || DriverFS.strEquals(arg, "--cert") || DriverFS.strEquals(arg, "-j")
+            || DriverFS.strEquals(arg, "--jobs") || DriverFS.strEquals(arg, "-framework")
+    }
+
+    /// Collects all positional root file arguments in `argv[firstArg..argc)` before `--` for multi-root `--auto`.
+    pub static fun collectAutoRoots(argc: i32, _ argv: Str, firstArg: usize, outRoots: inout Span<u64>) -> usize {
+        let argvPtr = argv as *u64
+        var i: usize = firstArg
+        var count: usize = 0
+        let nArgs = argc as usize
+        while i < nArgs limit nArgs +% 1 {
+            let arg = argvPtr[i] as Str
+            if DriverFS.strEquals(arg, "--") { break }
+            if DriverDiscover.isAutoValueFlag(arg) { i +%= 2
+                continue }
+            if (arg as *u8)[0] == '-' { i +%= 1
+                continue }
+            if count < outRoots.count { outRoots[count] = argvPtr[i]
+                count +%= 1 }
+            i +%= 1
+        }
+        count
+    }
+
+    /// Loads the deduplicated transitive module graph for ALL positional root files under `--auto`.
+    pub static fun loadAutoGraph(
+        argc: i32, _ argv: Str, firstArg: usize, _ fallbackPath: Str,
+        pathPool: inout Span<u8>, pathOffs: inout Span<u32>,
+        srcPool: inout Span<u8>, srcMeta: inout Span<u32>, order: inout Span<u32>
+    ) -> usize {
+        let cap: usize = (argc > 0 ? (argc as usize) : 1) +% 2
+        var roots = Span<u64>.allocate(count: cap)
+        defer { roots.deallocate() }
+        var nRoots: usize = DriverDiscover.collectAutoRoots(argc: argc, argv, firstArg: firstArg, &roots)
+        if nRoots == 0 && (fallbackPath as u64) != 0 {
+            roots[0] = fallbackPath as u64
+            nRoots = 1
+        }
+        DriverFS.discoverGraphRoots(roots, rootCount: nRoots, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
+    }
+
     /// Loads explicit `.al` files AND recursively expands any directory arguments (sorted) for `al lint`.
     pub static fun loadLintFiles(
         argc: i32, _ argv: Str, firstArg: usize,

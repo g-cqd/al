@@ -441,7 +441,6 @@ pub struct SelfHostCheck {
         let tcbDone: bool = rep.count >= 12 && (rep[11] & 1) != 0
         if tcbDone || (TcbSatCore.proveXorInvolutionCertified() && SemPipeline.verifyLratSelfCheck()) {
             if !tcbDone && rep.count >= 12 { rep[11] |= 1 }
-            if rep.count >= 4 { rep[3] +%= 1 }
             return 0
         }
         if rep.count >= 3 { rep[2] +%= 1 }
@@ -481,7 +480,7 @@ pub struct SelfHostCheck {
     }
 }
 
-test "SelfHostCheck verifies an empty module with RUP+LRAT self-check passing" {
+test "SelfHostCheck verifies an empty module with TCB self-check ok and 0 user RUP proofs" {
     let src: Span<u8> = "mod m"
     var toks = Span<u64>(stack: 4)
     var ast = Span<u32>(stack: 16)
@@ -490,7 +489,7 @@ test "SelfHostCheck verifies an empty module with RUP+LRAT self-check passing" {
     var st = Span<u32>(stack: 8)
     st[1] = 1
     let root: u32 = AstArena.alloc(&ast, &st, kind: AstKind.moduleNode, aux: 0, tok: 0, a: 0, b: 0)
-    var rep = Span<u32>(stack: 8)
+    var rep = Span<u32>(stack: 12)
     expect(SelfHostCheck.verifyModule2(src, toks, ast, extra, syms, symbolCount: 0, moduleRoot: root, &rep) == 0)
-    expect(rep[2] == 0 && rep[3] == 1)
+    expect(rep[2] == 0 && rep[3] == 0 && (rep[11] & 1) != 0)
 }
