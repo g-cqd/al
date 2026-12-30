@@ -254,8 +254,12 @@ pub struct SpecSafety {
     private static fun bindLetIntoEnv(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, st: u32, env: inout Span<u64>) {
         let initN: u32 = AstArena.nodeB(ast, st)
         var av = Span<u64>(stack: 4)
-        if initN != 0 && SpecEval.evalInterval(src, tokens, ast, extra, env, node: initN, depth: 0, &av) {
-            SpecEnv.bindVar(&env, k: SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, st)), lo: av[0] as i64, hi: av[1] as i64, ub: av[2] as u32)
+        if initN == 0 || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: initN, depth: 0, &av) { return }
+        let dk: u32 = SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, st))
+        SpecEnv.bindVar(&env, k: dk, lo: av[0] as i64, hi: av[1] as i64, ub: av[2] as u32)
+        if AstArena.nodeKind(ast, initN) == AstKind.ident {
+            let s: usize = SpecEnv.findVar(env, k: dk)
+            if s != 0xFFFF_FFFF && s +% 3 < env.count { env[s +% 3] = (env[s +% 3] & 0xFFFF_FFFF) | (((av[2] >> 32) != 0 ? (av[2] >> 32) : (SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, initN)) as u64)) << 32) }
         }
     }
 
@@ -404,9 +408,7 @@ pub struct SpecSafety {
         for i in 0..cCnt { if cOff +% i < extra.count && AstArena.nodeAux(ast, extra[cOff +% i]) == 0 { SpecEval.applyRequires(src, tokens, ast, exprN: AstArena.nodeA(ast, extra[cOff +% i]), depth: 0, &env) } }
     }
 
-    private static fun shiftWidthForTy(_ lTy: u64) -> i64 {
-        (lTy == 1 || lTy == 5) ? 8 : ((lTy == 2 || lTy == 6) ? 16 : ((lTy == 3 || lTy == 7) ? 32 : ((lTy == 4 || lTy == 8) ? 64 : 0)))
-    }
+    private static fun shiftWidthForTy(_ lTy: u64) -> i64 { (lTy == 1 || lTy == 5) ? 8 : ((lTy == 2 || lTy == 6) ? 16 : ((lTy == 3 || lTy == 7) ? 32 : ((lTy == 4 || lTy == 8) ? 64 : 0))) }
 
     private static fun checkMultiStmtShift(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, ex: u32) -> u32 {
         var lv = Span<u64>(stack: 4)
@@ -414,7 +416,7 @@ pub struct SpecSafety {
         if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeA(ast, ex), depth: 0, &lv)
             || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeB(ast, ex), depth: 0, &rv) { return 0 }
         let w: i64 = SpecSafety.shiftWidthForTy((lv[2] >> 8) & 15)
-        (w > 0 && ((rv[2] & 1) != 0 || (rv[0] as i64) < 0 || (rv[0] as i64) >= w)) ? 1 : 0
+        (w > 0 && ((rv[2] & 1) != 0 || (rv[0] as i64) < 0 || (rv[2] & 2) != 0 || (rv[1] as i64) >= w)) ? 1 : 0
     }
 
     private static fun checkMultiStmtExpr(
@@ -449,10 +451,7 @@ pub struct SpecSafety {
     }
 
     /// Walks straight-line statements in `bodyNode`, checking div-by-zero, signed `INT_MIN / -1`, bitwidth shift poison, and unguarded dynamic `Span` indexing.
-    pub static fun checkMultiStmtBodySafety(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        bodyNode: u32, _ env: Span<u64>, specNode: u32
-    ) -> u32 {
+    pub static fun checkMultiStmtBodySafety(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, bodyNode: u32, _ env: Span<u64>, specNode: u32) -> u32 {
         let off = AstArena.nodeA(ast, bodyNode) as usize
         let cnt = AstArena.nodeB(ast, bodyNode) as usize
         if cnt == 0 || off >= extra.count { return 0 }

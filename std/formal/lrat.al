@@ -170,7 +170,7 @@ pub struct LratChecker: Sendable {
         requires litStart <= litEnd && litEnd <= 2_684_354_560 && litEnd <= proof.count
     } {
         let len: usize = litEnd -% litStart
-        if newCid == 0 || newCid >= offsets.count || cnfCursor +% len +% 1 > cnf.count {
+        if newCid == 0 || newCid >= offsets.count || offsets[newCid] != 0 || cnfCursor +% len +% 1 > cnf.count {
             return 0xFFFF_FFFF
         }
         for k in 0..len {
@@ -212,6 +212,11 @@ pub struct LratChecker: Sendable {
         true
     }
 
+    private static fun isValidAddTag(tag: u32, _ offsets: Span<u32>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        tag != 0 && (tag as usize) < offsets.count && offsets[tag as usize] == 0
+    }
+
     private static fun verifyStep(
         cnf: inout Span<u32>,
         offsets: inout Span<u32>,
@@ -239,6 +244,9 @@ pub struct LratChecker: Sendable {
         if tag == LratChecker.deleteTag() {
             stepState[0] = LratChecker.runDeleteStep(&offsets, proof, proofLen: proofLen, from: nextPos)
             return 1
+        }
+        if !LratChecker.isValidAddTag(tag: tag, offsets) {
+            return 0
         }
         var info: Span<u32> = [0, 0, 0]
         var hStatus: Span<u32> = [0, 0]

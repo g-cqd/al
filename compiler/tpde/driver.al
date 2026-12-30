@@ -60,6 +60,10 @@ pub struct DriverTpde {
         }
     }
 
+    private static fun remScratchReg(rn: u32, rm: u32) -> u32 spec { effects no_alloc, no_recursion } {
+        (rn != 16 && rm != 16) ? 16 : ((rn != 17 && rm != 17) ? 17 : 15)
+    }
+
     private static fun lowerArithOrBit(
         opCode: u32, rd: u32, rn: u32, rm: u32, code: inout Span<u32>, pos: inout Span<usize>
     ) -> bool
@@ -68,8 +72,9 @@ pub struct DriverTpde {
             return TpdeArm64Enc.emitAddSub(isSub: opCode == 6, is64: true, provenNoOverflow: true, rd: rd, rn: rn, rm: rm, &code, &pos)
         }
         if opCode == 9 || opCode == 48 {
-            return TpdeArm64Enc.emitAlu64(op: opCode == 9 ? 7 : 8, rd: 16, rn: rn, rm: rm, &code, &pos)
-                && TpdeArm64Enc.emitMsub64(rd: rd, rn: 16, rm: rm, ra: rn, &code, &pos)
+            let qReg: u32 = DriverTpde.remScratchReg(rn: rn, rm: rm)
+            return TpdeArm64Enc.emitAlu64(op: opCode == 9 ? 7 : 8, rd: qReg, rn: rn, rm: rm, &code, &pos)
+                && TpdeArm64Enc.emitMsub64(rd: rd, rn: qReg, rm: rm, ra: rn, &code, &pos)
         }
         let alu: u32 = opCode == 7 ? 0 : (opCode == 8 ? 7 : (opCode == 47 ? 8 : (opCode == 49 ? 6 : (opCode -% 9))))
         TpdeArm64Enc.emitAlu64(op: alu, rd: rd, rn: rn, rm: rm, &code, &pos)

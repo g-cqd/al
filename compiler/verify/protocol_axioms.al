@@ -60,7 +60,7 @@ pub struct ProtocolAxiomVerifier {
     private static fun parseSmallDec(_ src: Span<u8>, tok: u64, outVal: inout Span<u64>) -> bool {
         let off: usize = tokenOffset(tok)
         let len: usize = tokenLength(tok)
-        if len == 0 || len > 18 || off +% len > src.count {
+        if len == 0 || len > 20 || off +% len > src.count {
             return false
         }
         var v: u64 = 0
@@ -260,6 +260,25 @@ pub struct ProtocolAxiomVerifier {
         0
     }
 
+    private static fun collectAxiomConstPool(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        structNode: u32, meta: usize, pool: inout Span<u64>, pLenBox: inout Span<u32>
+    ) {
+        ProtocolAxiomVerifier.collectConstPool(src, tokens, ast, extra, node: structNode, depth: 0, &pool, &pLenBox)
+        ProtocolAxiomVerifier.collectConstPool(src, tokens, ast, extra, node: extra[meta +% 2], depth: 0, &pool, &pLenBox)
+        let predOff = extra[meta +% 3] as usize
+        let predCnt = extra[meta +% 4] as usize
+        for k in 0..predCnt {
+            if predOff +% k < extra.count {
+                ProtocolAxiomVerifier.collectConstPool(src, tokens, ast, extra, node: extra[predOff +% k], depth: 0, &pool, &pLenBox)
+            }
+        }
+        ProtocolAxiomVerifier.pushPoolVal(&pool, &pLenBox, 100_001_337)
+        ProtocolAxiomVerifier.pushPoolVal(&pool, &pLenBox, 999_999_937)
+        ProtocolAxiomVerifier.pushPoolVal(&pool, &pLenBox, 0x1_0000_0000)
+        ProtocolAxiomVerifier.pushPoolVal(&pool, &pLenBox, 0xFFFF_FFFF_FFFF_FFFE)
+    }
+
     /// Checks one axiom on one conforming struct: `0` = holds on all points, otherwise an error count.
     private static fun verifyAxiom(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -285,11 +304,7 @@ pub struct ProtocolAxiomVerifier {
         var env = Span<u64>(stack: 800)
         var pool = Span<u64>(stack: 128)
         var pLenBox = Span<u32>(stack: 1)
-        ProtocolAxiomVerifier.collectConstPool(src, tokens, ast, extra, node: structNode, depth: 0, &pool, &pLenBox)
-        ProtocolAxiomVerifier.pushPoolVal(&pool, &pLenBox, 100_001_337)
-        ProtocolAxiomVerifier.pushPoolVal(&pool, &pLenBox, 999_999_937)
-        ProtocolAxiomVerifier.pushPoolVal(&pool, &pLenBox, 0x1_0000_0000)
-        ProtocolAxiomVerifier.pushPoolVal(&pool, &pLenBox, 0xFFFF_FFFF_FFFF_FFFE)
+        ProtocolAxiomVerifier.collectAxiomConstPool(src, tokens, ast, extra, structNode: structNode, meta: meta, &pool, &pLenBox)
         var meta4 = Span<u32>(stack: 4)
         meta4[0] = pCnt as u32
         meta4[1] = fCnt as u32

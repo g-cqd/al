@@ -309,7 +309,35 @@ pub struct Octagon: Sendable {
         )
     }
 
-    /// Checks satisfiability of the `2V`-node Octagon system via [[DiffGraph.solve]] (`0`=SAT, `1`=UNSAT, `2`=ERR).
+    private static fun hasIntegerParityContradiction(
+        numVars: usize, edgeCount: usize, _ src: Span<u32>, _ dst: Span<u32>, _ wt: Span<i64>
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires numVars >= 1 && numVars <= 128 } {
+        let numNodes: usize = numVars *% 2
+        var d1 = Span<i64>(stack: 256)
+        var p1 = Span<u32>(stack: 256)
+        var a1 = Span<u8>(stack: 256)
+        var d2 = Span<i64>(stack: 256)
+        var p2 = Span<u32>(stack: 256)
+        var a2 = Span<u8>(stack: 256)
+        var addOk = Span<u8>(stack: 1)
+        for v in 0..numVars {
+            let posV = (v << 1) as u32
+            let negV = posV | 1
+            if !DiffSpfa.runFrom(numNodes: numNodes, edgeCount: edgeCount, src, dst, wt, fromNode: negV, &d1, &p1, &a1) { return true }
+            if a1[posV as usize] == 0 { continue }
+            if !DiffSpfa.runFrom(numNodes: numNodes, edgeCount: edgeCount, src, dst, wt, fromNode: posV, &d2, &p2, &a2) { return true }
+            if a2[negV as usize] == 0 { continue }
+            let sum: i64 = DiffGraph.checkedAdd(
+                Octagon.floorDiv2(d1[posV as usize]), Octagon.floorDiv2(d2[negV as usize]), &addOk
+            )
+            if addOk[0] != 0 && sum < 0 { return true }
+        }
+        false
+    }
+
+    /// Checks satisfiability of the `2V`-node Octagon system over Z via [[DiffGraph.solve]] +
+    /// Miné's exact integer odd-parity contradiction check (`0`=SAT, `1`=UNSAT, `2`=ERR).
     pub static fun solve(
         numVars: usize, edgeCount: usize, _ src: Span<u32>, _ dst: Span<u32>, _ wt: Span<i64>,
         outDist: inout Span<i64>, outPred: inout Span<u32>, outMeta: inout Span<u32>
@@ -321,9 +349,11 @@ pub struct Octagon: Sendable {
         if numVars == 0 || numVars > 128 {
             return 2
         }
-        DiffGraph.solve(
+        let rc: u32 = DiffGraph.solve(
             numNodes: numVars *% 2, edgeCount: edgeCount, src, dst, wt, &outDist, &outPred, &outMeta
         )
+        if rc != 0 { return rc }
+        Octagon.hasIntegerParityContradiction(numVars: numVars, edgeCount: edgeCount, src, dst, wt) ? 1 : 0
     }
 }
 

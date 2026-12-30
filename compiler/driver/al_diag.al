@@ -388,7 +388,7 @@ pub struct DriverDiag {
         let modRoot: u32 = fileMeta[mBase +% 6]
         var rep = Span<u32>(stack: 12)
         rep[7] = fIdx as u32
-        rep[10] = DriverDiag.resolveTargetMaskFromMeta(optFlags: fileMeta[32_776], cliCtxMask: fileMeta[32_794])
+        rep[10] = DriverDiag.resolveTargetMaskFromMeta(optFlags: fileMeta[32_776], cliCtxMask: fileMeta[32_794]) | ((diagFlags & 256) != 0 ? 0x0010_0000 : 0)
         let errs: u32 = isVerify ? driverVerifyModule(src, toks, ast, ext, syms, symCnt, modRoot, &rep) : driverCheckModule(src, toks, ast, ext, syms, symCnt, modRoot, &rep)
         if errs == 0 { return 0 }
         let path: Span<u8> = DriverDiag.pathSliceAt(pathPool, pathOffs, fi: fi)

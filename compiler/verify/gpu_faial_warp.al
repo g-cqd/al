@@ -90,21 +90,16 @@ pub struct GpuFaialWarp {
     pub static fun gcdU32(_ a0: u32, _ b0: u32) -> u32 spec { effects no_alloc, no_recursion } {
         var a: u32 = a0
         var b: u32 = b0
-        for _step in 0..32 {
-            if b == 0 { break }
+        for _step in 0..32 { if b == 0 { break }
             let r: u32 = a % b
             a = b
-            b = r
-        }
+            b = r }
         a
     }
-
     /// Exact symbolic GCD disjointness criterion: returns `true` iff `s1*t1 + o1 == s2*t2 + o2` has NO integer solution.
     pub static fun affineGcdDisjoint(s1: u32, o1: u32, s2: u32, o2: u32) -> bool spec { effects no_alloc, no_recursion } {
         let g: u32 = GpuFaialWarp.gcdU32(s1, s2)
-        if g <= 1 { return false }
-        let diff: u32 = o2 >= o1 ? (o2 -% o1) : (o1 -% o2)
-        (diff % g) != 0
+        g > 1 && ((o2 >= o1 ? (o2 -% o1) : (o1 -% o2)) % g) != 0
     }
 
     private static fun rangesDisjoint(s1: u32, o1: u32, lo1: u32, hi1: u32, s2: u32, o2: u32, lo2: u32, hi2: u32) -> bool
@@ -213,10 +208,15 @@ pub struct GpuFaialWarp {
         r1 != 0 ? r1 : GpuFaialWarp.verifyBarrierAndSimdgroup(ops, opCount: opCount, &diagOut)
     }
 
+    private static fun isTidSnakeIdent(_ src: Span<u8>, _ tok: u64) -> bool spec { effects no_alloc, no_recursion } {
+        AstArena.tokenMatches(src, tok, b"thread_id") || AstArena.tokenMatches(src, tok, b"local_id")
+            || AstArena.tokenMatches(src, tok, b"global_id") || AstArena.tokenMatches(src, tok, b"lane_id")
+    }
     private static fun isTidIdent(_ src: Span<u8>, _ tok: u64) -> bool spec { effects no_alloc, no_recursion } {
         AstArena.tokenMatches(src, tok, b"tid") || AstArena.tokenMatches(src, tok, b"lid")
             || AstArena.tokenMatches(src, tok, b"gid") || AstArena.tokenMatches(src, tok, b"laneId")
-            || AstArena.tokenMatches(src, tok, b"threadId")
+            || AstArena.tokenMatches(src, tok, b"threadId") || AstArena.tokenMatches(src, tok, b"localId")
+            || GpuFaialWarp.isTidSnakeIdent(src, tok)
     }
     private static fun parseDecTok(_ src: Span<u8>, _ tok: u64) -> u32 spec { effects no_alloc, no_recursion } {
         if tokenKind(tok) != 26 { return 0 }

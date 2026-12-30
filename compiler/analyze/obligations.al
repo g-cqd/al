@@ -35,6 +35,7 @@ private struct ObCtx {
 
 private struct ObEnv {
     var vHash: Span<u64>
+    var vAltHash: Span<u64>
     var vKind: Span<u8>
     var vTok: Span<u32>
     var nVars: usize
@@ -128,7 +129,7 @@ pub struct ObligationKernel: Sendable {
         var i: usize = env.nVars <= env.vHash.count ? env.nVars : env.vHash.count
         while i > 0 limit 32 {
             i -%= 1
-            if env.vHash[i] == h { return i }
+            if env.vHash[i] == h || (i < env.vAltHash.count && env.vAltHash[i] != 0 && env.vAltHash[i] == h) { return i }
         }
         env.nVars
     }
@@ -176,15 +177,21 @@ pub struct ObligationKernel: Sendable {
     private static fun checkExitObligations(env: inout ObEnv, siteTok: u32, isThrow: bool)
     spec { effects no_alloc, no_recursion } {
         if env.state.count < 6 { return }
-        let covered: u32 = env.state[2] | env.state[4] | (isThrow ? env.state[3] : 0)
+        let deferMask: u32 = env.state[2] | (isThrow ? env.state[3] : 0)
+        let covered: u32 = deferMask | env.state[4]
         let leaked: u32 = env.state[0] & (~covered)
-        if leaked == 0 { return }
+        let deferDbl: u32 = env.state[1] & deferMask
+        if leaked == 0 && deferDbl == 0 { return }
         let lim: usize = env.nVars <= 32 ? env.nVars : 32
         for k in 0..lim {
-            if k < env.vKind.count && k < env.vTok.count && ((leaked >> (k as u32)) & 1) != 0 {
+            if k >= env.vKind.count || k >= env.vTok.count { break }
+            let bit: u32 = (1 as u32) << (k as u32)
+            let vt: u32 = env.vTok[k]
+            if (leaked & bit) != 0 {
                 let fk: u32 = ObligationKernel.findingKindForVar(env.vKind[k])
-                let vt: u32 = env.vTok[k]
                 ObligationKernel.emitFinding(&env, kind: fk, varTok: vt, siteTok: siteTok)
+            } else if (deferDbl & bit) != 0 {
+                ObligationKernel.emitFinding(&env, kind: ObligationKind.doubleFree, varTok: vt, siteTok: siteTok)
             }
         }
     }
@@ -271,6 +278,19 @@ pub struct ObligationKernel: Sendable {
         }
     }
 
+    private static fun extractLockReceiverHash(_ ctx: ObCtx, initE: u32) -> u64
+    spec { effects no_alloc, no_recursion } {
+        var cur: u32 = initE
+        if AstArena.nodeKind(ctx.ast, cur) == AstKind.tryExpression { cur = AstArena.nodeA(ctx.ast, cur) }
+        if AstArena.nodeKind(ctx.ast, cur) != AstKind.call { return 0 }
+        let callee: u32 = AstArena.nodeA(ctx.ast, cur)
+        if AstArena.nodeKind(ctx.ast, callee) != AstKind.member { return 0 }
+        let recv: u32 = AstArena.nodeA(ctx.ast, callee)
+        if AstArena.nodeKind(ctx.ast, recv) != AstKind.ident { return 0 }
+        let ti = AstArena.nodeToken(ctx.ast, recv) as usize
+        ti < ctx.toks.count ? TokHash.fnv64Token(ctx.src, ctx.toks[ti]) : 0
+    }
+
     private static fun handleLetStmt(_ ctx: ObCtx, sn: u32, env: inout ObEnv)
     spec { effects no_alloc, no_recursion } {
         let initE: u32 = AstArena.nodeB(ctx.ast, sn)
@@ -280,8 +300,9 @@ pub struct ObligationKernel: Sendable {
         if rk == 0 || env.nVars >= 32 || nti >= ctx.toks.count || env.state.count < 6 { return }
         if AstArena.tokenMatches(ctx.src, ctx.toks[nti], b"_") { return }
         let vi: usize = env.nVars
-        if vi < env.vHash.count && vi < env.vKind.count && vi < env.vTok.count {
+        if vi < env.vHash.count && vi < env.vAltHash.count && vi < env.vKind.count && vi < env.vTok.count {
             env.vHash[vi] = TokHash.fnv64Token(ctx.src, ctx.toks[nti])
+            env.vAltHash[vi] = rk == 3 ? ObligationKernel.extractLockReceiverHash(ctx, initE: initE) : 0
             env.vKind[vi] = rk
             env.vTok[vi] = nti as u32
             let bit: u32 = (1 as u32) << (vi as u32)
@@ -342,8 +363,7 @@ pub struct ObligationKernel: Sendable {
         outSt[4] = a[4] & b[4]
         outSt[5] = 0
     }
-    private static fun pushFrame(fStack: inout Span<u32>, fSp: usize, fKind: u32, a: u32, b: u32, c: u32) -> usize
-    spec { effects no_alloc, no_recursion } {
+    private static fun pushFrame(fStack: inout Span<u32>, fSp: usize, fKind: u32, a: u32, b: u32, c: u32) -> usize spec { effects no_alloc, no_recursion } {
         if fSp >= 24 { return fSp }
         let base: usize = fSp *% 16
         if base +% 4 >= fStack.count { return fSp }
@@ -356,36 +376,23 @@ pub struct ObligationKernel: Sendable {
     }
     private static fun saveStateAt(fStack: inout Span<u32>, base: usize, off: usize, _ st: Span<u32>) spec { effects no_alloc, no_recursion; requires base +% off +% 6 <= fStack.count && st.count >= 6 } { for i in 0..6 { fStack[base +% off +% i] = st[i] } }
     private static fun loadStateAt(_ fStack: Span<u32>, base: usize, off: usize, st: inout Span<u32>) spec { effects no_alloc, no_recursion; requires base +% off +% 6 <= fStack.count && st.count >= 6 } { for i in 0..6 { st[i] = fStack[base +% off +% i] } }
-
-    private static fun pushBranchPair(firstB: u32, secondB: u32, _ curSt: Span<u32>, fStack: inout Span<u32>, fSp: usize) -> usize
-    spec { effects no_alloc, no_recursion; requires curSt.count >= 6 && fSp <= 24 && fStack.count >= 400; ensures result <= 24 } {
+    private static fun pushBranchPair(firstB: u32, secondB: u32, _ curSt: Span<u32>, fStack: inout Span<u32>, fSp: usize) -> usize spec { effects no_alloc, no_recursion; requires curSt.count >= 6 && fSp <= 24 && fStack.count >= 400; ensures result <= 24 } {
         var sp: usize = ObligationKernel.pushFrame(&fStack, fSp: fSp, fKind: 1, a: secondB, b: 0, c: 0)
         if sp > fSp { ObligationKernel.saveStateAt(&fStack, base: (sp -% 1) *% 16, off: 4, curSt) }
         firstB != 0 ? ObligationKernel.pushFrame(&fStack, fSp: sp, fKind: 2, a: firstB, b: 0, c: 0) : sp
     }
-    private static fun isLoopOrDoStmt(_ sk: u32) -> bool spec { effects no_alloc, no_recursion } {
-        sk == AstKind.forRange || sk == AstKind.forCondition || sk == AstKind.forIn || sk == AstKind.doCatchStatement
-    }
-    private static fun pushCompoundStmt(_ ctx: ObCtx, sn: u32, _ curSt: Span<u32>, fStack: inout Span<u32>, fSp: usize) -> usize
-    spec { effects no_alloc, no_recursion; requires curSt.count >= 6 && fSp <= 24 && fStack.count >= 400; ensures result <= 24 } {
+    private static fun isLoopOrDoStmt(_ sk: u32) -> bool spec { effects no_alloc, no_recursion } { sk == AstKind.forRange || sk == AstKind.forCondition || sk == AstKind.forIn || sk == AstKind.doCatchStatement }
+    private static fun pushCompoundStmt(_ ctx: ObCtx, sn: u32, _ curSt: Span<u32>, fStack: inout Span<u32>, fSp: usize) -> usize spec { effects no_alloc, no_recursion; requires curSt.count >= 6 && fSp <= 24 && fStack.count >= 400; ensures result <= 24 } {
         let sk: u32 = AstArena.nodeKind(ctx.ast, sn)
         if sk == AstKind.block { return ObligationKernel.pushFrame(&fStack, fSp: fSp, fKind: 0, a: AstArena.nodeA(ctx.ast, sn), b: 0, c: AstArena.nodeB(ctx.ast, sn)) }
         if sk == AstKind.ifStatement {
             let pOff = AstArena.nodeB(ctx.ast, sn) as usize
-            let thenN: u32 = pOff < ctx.extra.count ? ctx.extra[pOff] : 0
-            let elseN: u32 = pOff +% 1 < ctx.extra.count ? ctx.extra[pOff +% 1] : 0
-            return ObligationKernel.pushBranchPair(firstB: thenN, secondB: elseN, curSt, &fStack, fSp: fSp)
+            return ObligationKernel.pushBranchPair(firstB: pOff < ctx.extra.count ? ctx.extra[pOff] : 0, secondB: pOff +% 1 < ctx.extra.count ? ctx.extra[pOff +% 1] : 0, curSt, &fStack, fSp: fSp)
         }
-        if ObligationKernel.isLoopOrDoStmt(sk) {
-            let firstB: u32 = sk == AstKind.doCatchStatement ? AstArena.nodeA(ctx.ast, sn) : AstArena.nodeB(ctx.ast, sn)
-            let secondB: u32 = sk == AstKind.doCatchStatement ? AstArena.nodeB(ctx.ast, sn) : 0
-            return ObligationKernel.pushBranchPair(firstB: firstB, secondB: secondB, curSt, &fStack, fSp: fSp)
-        }
+        if ObligationKernel.isLoopOrDoStmt(sk) { return ObligationKernel.pushBranchPair(firstB: sk == AstKind.doCatchStatement ? AstArena.nodeA(ctx.ast, sn) : AstArena.nodeB(ctx.ast, sn), secondB: sk == AstKind.doCatchStatement ? AstArena.nodeB(ctx.ast, sn) : 0, curSt, &fStack, fSp: fSp) }
         fSp
     }
-
-    private static fun stepIfJoinFrame(_ ctx: ObCtx, base: usize, fStack: inout Span<u32>, fSp: usize, curSt: inout Span<u32>) -> usize
-    spec { effects no_alloc, no_recursion; requires base +% 16 <= fStack.count && curSt.count >= 6 && fSp >= 1 && fSp <= 24; ensures result <= 24 } {
+    private static fun stepIfJoinFrame(_ ctx: ObCtx, base: usize, fStack: inout Span<u32>, fSp: usize, curSt: inout Span<u32>) -> usize spec { effects no_alloc, no_recursion; requires base +% 16 <= fStack.count && curSt.count >= 6 && fSp >= 1 && fSp <= 24; ensures result <= 24 } {
         let _c: usize = ctx.src.count
         let phase: u32 = fStack[base +% 2]
         let elseN: u32 = fStack[base +% 1]
@@ -402,9 +409,7 @@ pub struct ObligationKernel: Sendable {
         ObligationKernel.copyState(joined, &curSt)
         fSp -% 1
     }
-
-    private static fun dispatchStmt(_ ctx: ObCtx, sn: u32, isTail: bool, fStack: inout Span<u32>, fSp: usize, env: inout ObEnv) -> usize
-    spec { effects no_alloc, no_recursion; requires fSp <= 24 && fStack.count >= 400; ensures result <= 24 } {
+    private static fun dispatchStmt(_ ctx: ObCtx, sn: u32, isTail: bool, fStack: inout Span<u32>, fSp: usize, env: inout ObEnv) -> usize spec { effects no_alloc, no_recursion; requires fSp <= 24 && fStack.count >= 400; ensures result <= 24 } {
         if env.state.count < 6 { return fSp }
         let nextSp: usize = ObligationKernel.pushCompoundStmt(ctx, sn: sn, env.state, &fStack, fSp: fSp)
         if nextSp != fSp { return nextSp }
@@ -422,7 +427,7 @@ pub struct ObligationKernel: Sendable {
         if body == 0 || AstArena.nodeKind(ast, body) != AstKind.block { return }
         let ctx = ObCtx(src: src, toks: toks, ast: ast, extra: extra)
         var env = ObEnv(
-            vHash: Span<u64>(stack: 32), vKind: Span<u8>(stack: 32), vTok: Span<u32>(stack: 32), nVars: 0,
+            vHash: Span<u64>(stack: 32), vAltHash: Span<u64>(stack: 32), vKind: Span<u8>(stack: 32), vTok: Span<u32>(stack: 32), nVars: 0,
             state: Span<u32>(stack: 6), outFindings: outFindings, fCount: fCount[0], fnTok: AstArena.nodeToken(ast, fnNode)
         )
         for i in 0..6 { env.state[i] = 0 }
@@ -452,28 +457,20 @@ pub struct ObligationKernel: Sendable {
     }
 
     /// Analyzes every function and struct/enum method in a parsed module `root` (`no_alloc`, `no_recursion`).
-    pub static fun analyzeModule(
-        _ src: Span<u8>, _ toks: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, root: u32,
-        outFindings: inout Span<u32>, fCount: inout Span<usize>
-    )
+    pub static fun analyzeModule(_ src: Span<u8>, _ toks: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, root: u32, outFindings: inout Span<u32>, fCount: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires fCount.count >= 1 } {
         let dOff = AstArena.nodeA(ast, root) as usize
-        let dCnt = AstArena.nodeB(ast, root) as usize
-        for i in 0..dCnt {
+        for i in 0..(AstArena.nodeB(ast, root) as usize) {
             if dOff +% i >= extra.count { break }
             let d: u32 = extra[dOff +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
-            if dk == AstKind.funDeclaration {
-                ObligationKernel.analyzeFunction(src, toks, ast, extra, fnNode: d, &outFindings, &fCount)
-            } else if dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration {
+            if dk == AstKind.funDeclaration { ObligationKernel.analyzeFunction(src, toks, ast, extra, fnNode: d, &outFindings, &fCount) }
+            else if dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration {
                 let mOff = AstArena.nodeA(ast, d) as usize
-                let mCnt = AstArena.nodeB(ast, d) as usize
-                for j in 0..mCnt {
+                for j in 0..(AstArena.nodeB(ast, d) as usize) {
                     if mOff +% j >= extra.count { break }
                     let m: u32 = extra[mOff +% j]
-                    if AstArena.nodeKind(ast, m) == AstKind.funDeclaration {
-                        ObligationKernel.analyzeFunction(src, toks, ast, extra, fnNode: m, &outFindings, &fCount)
-                    }
+                    if AstArena.nodeKind(ast, m) == AstKind.funDeclaration { ObligationKernel.analyzeFunction(src, toks, ast, extra, fnNode: m, &outFindings, &fCount) }
                 }
             }
         }

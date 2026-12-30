@@ -91,19 +91,16 @@ pub struct DriverAnalyze {
         }
         b.tokPool[0..0]
     }
-    private static fun printSummary(_ tag: Str, fileCount: usize, metric: u32, _ unit: Str, t0: u64) {
-        DriverFS.printStr(tag)
+    private static fun printSummary(_ tag: Str, fileCount: usize, metric: u32, _ unit: Str, t0: u64) { DriverFS.printStr(tag)
         DriverFS.printU32(fileCount as u32)
         DriverFS.printStr(" files | ")
         DriverFS.printU32(metric)
         DriverFS.printStr(unit)
         DriverFS.printMs(DriverFS.nowNs() -% t0)
-        DriverFS.printStr(")\n")
-    }
+        DriverFS.printStr(")\n") }
     private static fun hasExportAttrBefore(_ src: Span<u8>, _ toks: Span<u64>, nameTok: usize) -> bool {
-        let lo: usize = nameTok > 12 ? (nameTok -% 12) : 0
         var i: usize = nameTok
-        while i > lo limit 12 {
+        while i > (nameTok > 12 ? (nameTok -% 12) : 0) limit 12 {
             i -%= 1
             let k: u8 = tokenKind(toks[i])
             if k == 32 && AstArena.tokenMatches(src, toks[i], b"@export") { return true }
@@ -123,46 +120,48 @@ pub struct DriverAnalyze {
         g.rootFlags[idx] = rFlag
         g.count = idx +% 1
     }
-    private static fun funRootFlag(_ src: Span<u8>, _ toks: Span<u64>, aux: u32, ti: usize) -> u8 {
-        if (aux & 8) == 0 || (aux & 1) != 0 || (aux & 2) != 0 { return 1 }
+    private static fun funRootFlag(_ src: Span<u8>, _ toks: Span<u64>, aux: u32, ti: usize, islandsOnly: bool, isEntryFile: bool) -> u8 {
         if ti < toks.count && (AstArena.tokenMatches(src, toks[ti], b"main") || DriverAnalyze.hasExportAttrBefore(src, toks, nameTok: ti)) { return 1 }
-        0
+        if islandsOnly { return (isEntryFile && (aux & 8) == 0) ? 1 : 0 }
+        ((aux & 8) == 0 || (aux & 1) != 0 || (aux & 2) != 0) ? 1 : 0
     }
-    private static fun registerFunNode(g: inout DeadGraphBuf, _ fSrc: Span<u8>, _ fToks: Span<u64>, _ ast: Span<u32>, d: u32, fi: u32, ownerTok: u32) {
+    private static fun registerFunNode(g: inout DeadGraphBuf, _ fSrc: Span<u8>, _ fToks: Span<u64>, _ ast: Span<u32>, d: u32, fi: u32, ownerTok: u32, islandsOnly: bool, isEntryFile: bool) {
         let ti = AstArena.nodeToken(ast, d) as usize
         if ti >= fToks.count { return }
         let body: u32 = AstArena.nodeB(ast, d)
         let bTok: usize = body != 0 ? (AstArena.nodeToken(ast, body) as usize) : (ti +% 1)
         let tEnd: usize = (body != 0 && bTok < fToks.count) ? DeadCodeKernel.bodyTokenEnd(fToks, startTok: bTok) : (ti +% 1)
         let tStart: usize = (ti +% 1) <= tEnd ? (ti +% 1) : tEnd
-        let rf: u8 = DriverAnalyze.funRootFlag(fSrc, fToks, aux: AstArena.nodeAux(ast, d), ti: ti)
-        DriverAnalyze.pushDeclNode(&g, nameHash: TokHash.fnv64Token(fSrc, fToks[ti]), fi: fi, nameTok: ti as u32, ownerTok: ownerTok, tokStart: tStart as u32, tokEnd: tEnd as u32, rFlag: rf)
+        let aux: u32 = AstArena.nodeAux(ast, d)
+        let rf: u8 = DriverAnalyze.funRootFlag(fSrc, fToks, aux: aux, ti: ti, islandsOnly: islandsOnly, isEntryFile: isEntryFile)
+        let rWithVis: u8 = rf | ((aux & 8) == 0 ? 4 : 0)
+        DriverAnalyze.pushDeclNode(&g, nameHash: TokHash.fnv64Token(fSrc, fToks[ti]), fi: fi, nameTok: ti as u32, ownerTok: ownerTok, tokStart: tStart as u32, tokEnd: tEnd as u32, rFlag: rWithVis)
     }
-    private static fun collectStructMembers(g: inout DeadGraphBuf, _ fSrc: Span<u8>, _ fToks: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, d: u32, fi: u32) {
+    private static fun collectStructMembers(g: inout DeadGraphBuf, _ fSrc: Span<u8>, _ fToks: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, d: u32, fi: u32, islandsOnly: bool, isEntryFile: bool) {
         let ownerTok: u32 = AstArena.nodeToken(ast, d)
         let mOff = AstArena.nodeA(ast, d) as usize
         for j in 0..(AstArena.nodeB(ast, d) as usize) {
             if mOff +% j >= extra.count { break }
             let m: u32 = extra[mOff +% j]
             let mk: u32 = AstArena.nodeKind(ast, m)
-            if mk == AstKind.funDeclaration { DriverAnalyze.registerFunNode(&g, fSrc, fToks, ast, d: m, fi: fi, ownerTok: ownerTok) }
+            if mk == AstKind.funDeclaration { DriverAnalyze.registerFunNode(&g, fSrc, fToks, ast, d: m, fi: fi, ownerTok: ownerTok, islandsOnly: islandsOnly, isEntryFile: isEntryFile) }
             else if mk == AstKind.invariantDeclaration || mk == AstKind.fieldDeclaration {
                 let bt = AstArena.nodeToken(ast, m) as usize
                 if bt < fToks.count {
                     let te: usize = mk == AstKind.invariantDeclaration ? DeadCodeKernel.bodyTokenEnd(fToks, startTok: bt) : (bt +% 16 < fToks.count ? (bt +% 16) : fToks.count)
-                    DriverAnalyze.pushDeclNode(&g, nameHash: 0, fi: fi, nameTok: 0xFFFF_FFFF, ownerTok: ownerTok, tokStart: bt as u32, tokEnd: te as u32, rFlag: 1)
+                    DriverAnalyze.pushDeclNode(&g, nameHash: 0, fi: fi, nameTok: 0xFFFF_FFFF, ownerTok: ownerTok, tokStart: bt as u32, tokEnd: te as u32, rFlag: islandsOnly ? 0 : 1)
                 }
             }
         }
     }
-    private static fun collectFileDecls(g: inout DeadGraphBuf, _ fSrc: Span<u8>, _ fToks: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, root: u32, fi: u32) {
+    private static fun collectFileDecls(g: inout DeadGraphBuf, _ fSrc: Span<u8>, _ fToks: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, root: u32, fi: u32, islandsOnly: bool, isEntryFile: bool) {
         let dOff = AstArena.nodeA(ast, root) as usize
         for i in 0..(AstArena.nodeB(ast, root) as usize) {
             if dOff +% i >= extra.count { break }
             let d: u32 = extra[dOff +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
-            if dk == AstKind.funDeclaration { DriverAnalyze.registerFunNode(&g, fSrc, fToks, ast, d: d, fi: fi, ownerTok: 0xFFFF_FFFF) }
-            else if dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration { DriverAnalyze.collectStructMembers(&g, fSrc, fToks, ast, extra, d: d, fi: fi) }
+            if dk == AstKind.funDeclaration { DriverAnalyze.registerFunNode(&g, fSrc, fToks, ast, d: d, fi: fi, ownerTok: 0xFFFF_FFFF, islandsOnly: islandsOnly, isEntryFile: isEntryFile) }
+            else if dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration { DriverAnalyze.collectStructMembers(&g, fSrc, fToks, ast, extra, d: d, fi: fi, islandsOnly: islandsOnly, isEntryFile: isEntryFile) }
             else if dk == AstKind.testDeclaration {
                 let body: u32 = AstArena.nodeB(ast, d)
                 let bTok: usize = body != 0 ? (AstArena.nodeToken(ast, body) as usize) : fToks.count
@@ -183,7 +182,7 @@ pub struct DriverAnalyze {
             var cur: u32 = hashHead[(h as usize) & 32_767]
             while cur != noneId limit 256 {
                 let v = cur as usize
-                if v < g.count && v != u && g.hashes[v] == h && lastMark[v] != markVal && ep < colIdx.count && (g.files[v] == uFile || g.rootFlags[v] != 0) {
+                if v < g.count && v != u && g.hashes[v] == h && lastMark[v] != markVal && ep < colIdx.count && (g.files[v] == uFile || (g.rootFlags[v] & 5) != 0) {
                     lastMark[v] = markVal
                     colIdx[ep] = v as u32
                     ep +%= 1
@@ -218,8 +217,8 @@ pub struct DriverAnalyze {
         }
         rowOffs[n] = ep as u32
     }
-    private static fun printOneDeadNode(_ b: AnalyzeBatch, fi: usize, line: u32, _ fSrc: Span<u8>, _ fToks: Span<u64>, nt: usize, ot: usize, isRoot: u32) {
-        DriverFS.printStr(ot != 0xFFFF_FFFF ? "  dead private method: " : "  dead private fun: ")
+    private static fun printOneDeadNode(_ b: AnalyzeBatch, fi: usize, line: u32, _ fSrc: Span<u8>, _ fToks: Span<u64>, nt: usize, ot: usize, tagCode: u32) {
+        DriverFS.printStr(tagCode == 2 ? "  dead island: " : (ot != 0xFFFF_FFFF ? "  dead private method: " : "  dead private fun: "))
         DriverAnalyze.printPathAt(b.pathPool, b.pathOffs, fi: fi)
         DriverFS.printStr(":")
         DriverFS.printU32(line)
@@ -227,9 +226,9 @@ pub struct DriverAnalyze {
         if ot < fToks.count { DriverAnalyze.printTokSpan(fSrc, fToks[ot])
             DriverFS.printStr(".") }
         DriverAnalyze.printTokSpan(fSrc, fToks[nt])
-        DriverFS.printStr(isRoot != 0 ? " [dead root]\n" : " [transitively dead]\n")
+        DriverFS.printStr(tagCode == 2 ? " [dead island]\n" : (tagCode != 0 ? " [dead root]\n" : " [transitively dead]\n"))
     }
-    private static fun emitDeadNodes(_ g: DeadGraphBuf, _ status: Span<u8>, _ groupRoots: Span<u32>, _ b: AnalyzeBatch, _ fileToOrd: Span<u32>, printLines: bool, outRecs: inout Span<u32>, recCnt: inout Span<u32>) {
+    private static fun emitDeadNodes(_ g: DeadGraphBuf, _ status: Span<u8>, _ groupRoots: Span<u32>, _ b: AnalyzeBatch, _ fileToOrd: Span<u32>, printLines: bool, islandsOnly: bool, outRecs: inout Span<u32>, recCnt: inout Span<u32>) {
         var printed: u32 = 0
         for u in 0..g.count {
             if status[u] != 0 || g.nameToks[u] == 0xFFFF_FFFF { continue }
@@ -239,15 +238,13 @@ pub struct DriverAnalyze {
             let nt = g.nameToks[u] as usize
             if nt >= fToks.count { continue }
             let line: u32 = DeadCodeKernel.lineOfOffset(fSrc, byteOffset: tokenOffset(fToks[nt]))
-            let isRoot: u32 = groupRoots[u] == (u as u32) ? 1 : 0
-            DriverAnalyze.pushRec(&outRecs, &recCnt, rule: 2, fi: fi as u32, line: line, aux: isRoot)
-            if printLines && printed < 100 {
-                DriverAnalyze.printOneDeadNode(b, fi: fi, line: line, fSrc, fToks, nt: nt, ot: g.ownerToks[u] as usize, isRoot: isRoot)
-                printed +%= 1
-            }
+            let tagCode: u32 = (islandsOnly && (g.rootFlags[u] & 4) != 0) ? 2 : (groupRoots[u] == (u as u32) ? 1 : 0)
+            DriverAnalyze.pushRec(&outRecs, &recCnt, rule: 2, fi: fi as u32, line: line, aux: tagCode)
+            if printLines && printed < 100 { DriverAnalyze.printOneDeadNode(b, fi: fi, line: line, fSrc, fToks, nt: nt, ot: g.ownerToks[u] as usize, tagCode: tagCode)
+                printed +%= 1 }
         }
     }
-    private static fun parseFilesIntoGraph(_ b: AnalyzeBatch, fileToOrd: inout Span<u32>, g: inout DeadGraphBuf) {
+    private static fun parseFilesIntoGraph(_ b: AnalyzeBatch, islandsOnly: bool, fileToOrd: inout Span<u32>, g: inout DeadGraphBuf) {
         var ast = Span<u32>.allocate(count: 262_144)
         var extra = Span<u32>.allocate(count: 262_144)
         defer { ast.deallocate()
@@ -259,46 +256,51 @@ pub struct DriverAnalyze {
             let fSrc: Span<u8> = DriverAnalyze.fileSrcSlice(b, fi: fi)
             let tO = b.fileMeta[idx *% 8] as usize
             let fToks: Span<u64> = b.tokPool[tO..(tO +% (b.fileMeta[idx *% 8 +% 1] as usize))]
+            let isEntry: bool = islandsOnly && fi < b.pathOffs.count && DeadCodeKernel.isEntryPath(b.pathPool, pathOff: b.pathOffs[fi] as usize)
             let root: u32 = AstModParser.parseModule(fSrc, fToks, &ast, &extra, &st)
-            if root != 0 && st[3] == 0 { DriverAnalyze.collectFileDecls(&g, fSrc, fToks, ast, extra, root: root, fi: fi as u32) }
+            if root != 0 && st[3] == 0 { DriverAnalyze.collectFileDecls(&g, fSrc, fToks, ast, extra, root: root, fi: fi as u32, islandsOnly: islandsOnly, isEntryFile: isEntry) }
         }
     }
-    /// Collects dead-code findings via `DeadCodeKernel`; returns `(deadTotal << 32) | deadGroups`.
-    pub static fun scanDeadcodeBatch(_ b: AnalyzeBatch, printLines: bool, outRecs: inout Span<u32>, recCnt: inout Span<u32>) -> u64 {
-        var g: DeadGraphBuf = DeadGraphBuf.alloc(16_384)
+    /// Collects dead-code (or whole-program `--islands`) findings via `DeadCodeKernel`; returns `(deadTotal << 32) | deadGroups`.
+    pub static fun scanDeadcodeBatch(_ b: AnalyzeBatch, printLines: bool, islandsOnly: bool, outRecs: inout Span<u32>, recCnt: inout Span<u32>) -> u64 {
+        var g: DeadGraphBuf = DeadGraphBuf.alloc(32_768)
         var maxFi: usize = b.fileCount
         for idx in 0..b.fileCount { if (b.order[idx] as usize) >= maxFi { maxFi = (b.order[idx] as usize) +% 1 } }
         var fileToOrd = Span<u32>.allocate(count: maxFi +% 1)
         defer { g.release()
             fileToOrd.deallocate() }
         for k in 0..maxFi { fileToOrd[k] = b.fileCount as u32 }
-        DriverAnalyze.parseFilesIntoGraph(b, &fileToOrd, &g)
+        DriverAnalyze.parseFilesIntoGraph(b, islandsOnly: islandsOnly, &fileToOrd, &g)
         let n: usize = g.count
         var rowOffs = Span<u32>.allocate(count: n +% 2)
-        var colIdx = Span<u32>.allocate(count: 131_072)
+        var colIdx = Span<u32>.allocate(count: 262_144)
         var queue = Span<u32>.allocate(count: n +% 1)
         var status = Span<u8>.allocate(count: n +% 1)
         var inDeg = Span<u32>.allocate(count: n +% 1)
         var gRoots = Span<u32>.allocate(count: n +% 1)
+        var kernelRoots = Span<u8>.allocate(count: n +% 1)
         defer { rowOffs.deallocate()
             colIdx.deallocate()
             queue.deallocate()
             status.deallocate()
             inDeg.deallocate()
-            gRoots.deallocate() }
+            gRoots.deallocate()
+            kernelRoots.deallocate() }
         DriverAnalyze.buildCsrEdges(g, b, fileToOrd, &rowOffs, &colIdx)
-        let deadTotal: usize = n > 0 ? DeadCodeKernel.leveledReachability(n: n, rowOffs, colIdx, g.rootFlags, &queue, &status) : 0
+        for u in 0..n { kernelRoots[u] = g.rootFlags[u] & 3 }
+        let deadTotal: usize = n > 0 ? DeadCodeKernel.leveledReachability(n: n, rowOffs, colIdx, kernelRoots, &queue, &status) : 0
         let deadGroups: usize = deadTotal > 0 ? DeadCodeKernel.deadGroupRoots(n: n, rowOffs, colIdx, status, targetStatus: 0, &inDeg, &queue, &gRoots) : 0
-        DriverAnalyze.emitDeadNodes(g, status, gRoots, b, fileToOrd, printLines: printLines, &outRecs, &recCnt)
+        DriverAnalyze.emitDeadNodes(g, status, gRoots, b, fileToOrd, printLines: printLines, islandsOnly: islandsOnly, &outRecs, &recCnt)
         ((deadTotal as u64) << 32) | (deadGroups as u64)
     }
-    /// Runs `al inspect deadcode [--strict] [--auto] <files|dirs...>` backed by `DeadCodeKernel`.
+    /// Runs `al inspect deadcode [--islands] [--strict] [--auto] <files|dirs...>` backed by `DeadCodeKernel`.
     pub static fun runDeadcode(t0: u64, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>, optFlags: u32 = 0) -> i32 {
         let b = AnalyzeBatch(fileCount: fileCount, order: order, pathPool: pathPool, pathOffs: pathOffs, srcPool: srcPool, srcMeta: srcMeta, tokPool: tokPool, fileMeta: fileMeta)
+        let islandsOnly: bool = (optFlags & 0x0040_0000) != 0
         var dummyRec = Span<u32>(stack: 1)
         var dummyCnt = Span<u32>(stack: 1)
-        let deadTotal = (DriverAnalyze.scanDeadcodeBatch(b, printLines: true, &dummyRec, &dummyCnt) >> 32) as u32
-        DriverAnalyze.printSummary("al deadcode: ", fileCount: fileCount, metric: deadTotal, " unreferenced private decls (", t0: t0)
+        let deadTotal = (DriverAnalyze.scanDeadcodeBatch(b, printLines: true, islandsOnly: islandsOnly, &dummyRec, &dummyCnt) >> 32) as u32
+        DriverAnalyze.printSummary("al deadcode: ", fileCount: fileCount, metric: deadTotal, islandsOnly ? " unreachable island decls (" : " unreferenced private decls (", t0: t0)
         ((optFlags & 4096) != 0 && deadTotal > 0) ? 1 : 0
     }
     /// Legacy clone-window capacity constant (`32,768`; backed by 262K `CloneKernel.maxTokens()`).
@@ -438,15 +440,13 @@ pub struct DriverAnalyze {
         }
         false
     }
-    private static fun printDeclHit(_ pathPool: Span<u8>, _ pathOffs: Span<u32>, fi: usize, _ fSrc: Span<u8>, _ fToks: Span<u64>, ownerTi: usize, nameTi: usize) {
-        DriverFS.printStr("  ")
+    private static fun printDeclHit(_ pathPool: Span<u8>, _ pathOffs: Span<u32>, fi: usize, _ fSrc: Span<u8>, _ fToks: Span<u64>, ownerTi: usize, nameTi: usize) { DriverFS.printStr("  ")
         DriverAnalyze.printPathAt(pathPool, pathOffs, fi: fi)
         DriverFS.printStr(" :: ")
         if ownerTi < fToks.count { DriverAnalyze.printTokSpan(fSrc, fToks[ownerTi])
             DriverFS.printStr(".") }
         DriverAnalyze.printTokSpan(fSrc, fToks[nameTi])
-        DriverFS.printStr("\n")
-    }
+        DriverFS.printStr("\n") }
     private static fun emitMatchingMembers(_ fSrc: Span<u8>, _ fToks: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, d: u32, ownerTi: usize, _ query: Str, qLen: usize, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, fi: usize) -> u32 {
         var hits: u32 = 0
         let mOff = AstArena.nodeA(ast, d) as usize

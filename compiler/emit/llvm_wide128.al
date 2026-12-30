@@ -263,6 +263,10 @@ pub struct LlvmWide128 {
             // Exact constant like `(1 << 64) - 1` folded cleanly into `u64`!
             return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, cv[0])
         }
+        if cv[1] == 0xFFFF_FFFF_FFFF_FFFF && cv[2] == 0xFFFF_FFFF_FFFF_FFFF && (cv[0] & 0x8000_0000_0000_0000) != 0 {
+            // Exact signed 64-bit constant (e.g. `i64::MIN = -9223372036854775808`) fits directly in `si64`!
+            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.si64, cv[0])
+        }
         let isSigned: bool = hintSigned || ((cv[3] & 2) != 0)
         LlvmWide128.emitConst128(lo: cv[0], hi: cv[1], ty: isSigned ? LlvmTy.si128 : LlvmTy.i128, &ir, &bst)
     }

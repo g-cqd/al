@@ -145,6 +145,33 @@ pub struct TOML: Sendable {
         TOML.trimRightWS(buf, start: start, end: limit)
     }
 
+    @inline(always)
+    private static fun isBareKeyChar(_ c: u8) -> bool spec { effects no_alloc, no_recursion } {
+        (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'
+    }
+
+    private static fun isValidKeyPath(_ buf: Span<u8>, start: usize, end: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= buf.count && buf.count <= 1_000_000_000 } {
+        var p: usize = TOML.skipWS(buf, from: start, end: end)
+        if p >= end { return false }
+        while p < end invariant p >= start && p <= end limit end - p + 1 {
+            let c: u8 = buf[p]
+            if TOML.isQuoteByte(c) {
+                let qp: usize = TOML.skipQuoted(buf, from: p + 1, limit: end, quote: c)
+                if qp > end { return false }
+                p = qp
+            } else if TOML.isBareKeyChar(c) {
+                while p < end && TOML.isBareKeyChar(buf[p]) invariant p >= start && p <= end limit end - p + 1 { p += 1 }
+            } else { return false }
+            p = TOML.skipWS(buf, from: p, end: end)
+            if p >= end { return true }
+            if buf[p] != '.' { return false }
+            p = TOML.skipWS(buf, from: p + 1, end: end)
+            if p >= end { return false }
+        }
+        false
+    }
+
     private static fun parseTableHeader(_ buf: Span<u8>, start: usize, end: usize, nextLine: usize) -> TOMLEntry
     spec { effects no_alloc, no_recursion; requires start < end && end <= buf.count && buf.count <= 1_000_000_000 } {
         let isArray: bool = start + 1 < end && buf[start + 1] == '['
@@ -153,7 +180,7 @@ pub struct TOML: Sendable {
         if isArray && buf[end - 2] != ']' { return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine) }
         let ks: usize = TOML.skipWS(buf, from: start + openLen, end: end - openLen)
         let ke: usize = TOML.trimRightWS(buf, start: ks, end: end - openLen)
-        if ks >= ke { return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine) }
+        if ks >= ke || !TOML.isValidKeyPath(buf, start: ks, end: ke) { return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine) }
         TOMLEntry(kind: isArray ? TOMLLineKind.arrayTable : TOMLLineKind.table, keyStart: ks, keyEnd: ke, valueStart: 0, valueEnd: 0, nextOffset: nextLine)
     }
 
@@ -180,7 +207,7 @@ pub struct TOML: Sendable {
         if eq >= endTrim { return TOML.emptyEntry(TOMLLineKind.invalid, next: nextP) }
         let ke: usize = TOML.trimRightWS(buf, start: start, end: eq)
         let vs: usize = TOML.skipWS(buf, from: eq + 1, end: endTrim)
-        if start >= ke || vs >= endTrim { return TOML.emptyEntry(TOMLLineKind.invalid, next: nextP) }
+        if start >= ke || vs >= endTrim || buf[vs] == '=' || !TOML.isValidKeyPath(buf, start: start, end: ke) { return TOML.emptyEntry(TOMLLineKind.invalid, next: nextP) }
         TOMLEntry(kind: TOMLLineKind.keyValue, keyStart: start, keyEnd: ke, valueStart: vs, valueEnd: endTrim, nextOffset: nextP)
     }
 
@@ -345,18 +372,9 @@ pub struct TOML: Sendable {
     }
 
     private static fun isSafeBareKey(_ key: Span<u8>) -> bool spec { effects no_alloc, no_recursion } {
-        if key.count == 0 { return false }
-        for i in 0..key.count {
-            let c: u8 = key[i]
-            let ok: bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.'
-            if !ok { return false }
-        }
-        true
+        TOML.isValidKeyPath(key, start: 0, end: key.count)
     }
-
     /// Zero-copy unquoting of a TOML basic (`"..."`) or literal (`'...'`) string slice `doc[start..end)`.
-    /// Returns a zero-copy `Substring` viewing `doc[(start + 1)..(end - 1)]` (zero stack scratch, zero copy, zero heap alloc!)
-    /// when properly quoted with no `\` escapes or illegal control bytes; returns `nil` if escaped, unquoted, or malformed.
     pub static fun unquoteSlice(_ doc: Span<u8>, start: usize, end: usize) -> Substring?
     spec { effects no_alloc, no_recursion; requires start <= end && end <= doc.count && doc.count <= 1_000_000_000 } {
         if end < start + 2 { return nil }
@@ -366,18 +384,15 @@ pub struct TOML: Sendable {
         let innerEnd: usize = end - 1
         for i in innerStart..innerEnd {
             let c: u8 = doc[i]
-            if c == q || TOML.isCtrlByte(c) || c == '\r' || c == '\n' { return nil }
-            if q == '"' && c == '\\' { return nil }
+            if c == q || TOML.isCtrlByte(c) || c == '\r' || c == '\n' || (q == '"' && c == '\\') { return nil }
         }
         Substring.fromRange(doc, from: innerStart, to: innerEnd)
     }
-
     private static fun hexDigitVal(_ c: u8) -> u32 spec { effects no_alloc, no_recursion } {
         if c >= '0' && c <= '9' { return (c - '0') as u32 }
         if c >= 'a' && c <= 'f' { return (c - 'a' + 10) as u32 }
         (c >= 'A' && c <= 'F') ? ((c - 'A' + 10) as u32) : 0xFFFF_FFFF
     }
-
     private static fun parseHexCodepoint(_ doc: Span<u8>, from pos: usize, digits: usize, end: usize) -> u32
     spec { effects no_alloc, no_recursion; requires pos <= end && end <= doc.count && doc.count <= 1_000_000_000 } {
         if digits > end - pos { return 0xFFFF_FFFF }
@@ -389,7 +404,6 @@ pub struct TOML: Sendable {
         }
         (cp > 0x10_FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) ? 0xFFFF_FFFF : cp
     }
-
     private static fun simpleEscapeByte(_ esc: u8) -> u8 spec { effects no_alloc, no_recursion } {
         esc == 'b' ? 8 : (esc == 't' ? '\t' : (esc == 'n' ? '\n' : (esc == 'f' ? 12 : (esc == 'r' ? '\r' : ((esc == '"' || esc == '\\') ? esc : 0)))))
     }
@@ -397,10 +411,8 @@ pub struct TOML: Sendable {
         if pos + 1 >= end { return 0 }
         let esc: u8 = doc[pos + 1]
         let sb: u8 = TOML.simpleEscapeByte(esc)
-        if sb != 0 {
-            out.append(sb)
-            return 2
-        }
+        if sb != 0 { out.append(sb)
+            return 2 }
         if esc != 'u' && esc != 'U' { return 0 }
         let nHex: usize = esc == 'u' ? 4 : 8
         let cp: u32 = TOML.parseHexCodepoint(doc, from: pos + 2, digits: nHex, end: end)
@@ -431,32 +443,24 @@ pub struct TOML: Sendable {
     /// decoding all TOML v1.0 escapes (`\b \t \n \f \r \" \\ \uXXXX \UXXXXXXXX`). Returns `nil` if malformed.
     pub static fun unquoteString(_ doc: Span<u8>, start: usize, end: usize) -> String? {
         if end < start + 2 || end > doc.count { return nil }
-        if let raw: Substring = TOML.unquoteSlice(doc, start: start, end: end) {
-            var s = String()
+        if let raw: Substring = TOML.unquoteSlice(doc, start: start, end: end) { var s = String()
             s.appendSubstring(raw)
-            return s
-        }
+            return s }
         if doc[start] != '"' || doc[end - 1] != '"' { return nil }
         let innerEnd: usize = end - 1
         var out = String()
         var p: usize = start + 1
         while p < innerEnd limit innerEnd - start + 1 {
             let c: u8 = doc[p]
-            if c == '"' || TOML.isCtrlByte(c) || c == '\r' || c == '\n' {
-                out.release()
-                return nil
-            }
+            if c == '"' || TOML.isCtrlByte(c) || c == '\r' || c == '\n' { out.release()
+                return nil }
             if c == '\\' {
                 let adv: usize = TOML.decodeEscape(doc, at: p, end: innerEnd, &out)
-                if adv == 0 {
-                    out.release()
-                    return nil
-                }
+                if adv == 0 { out.release()
+                    return nil }
                 p += adv
-            } else {
-                out.append(c)
-                p += 1
-            }
+            } else { out.append(c)
+                p += 1 }
         }
         out
     }

@@ -136,9 +136,19 @@ pub struct FpCastGuard {
         vars.count
     }
 
-    /// Rejects non-strict `<= 9223372036854775807.0` / `<= 18446744073709551615.0` / `<= i64.max` / `<= u64.max`
-    /// literals that round UP to `2^63` / `2^64` in IEEE-754 `f64`!
-    private static fun isRoundedUpMaxLiteral(_ src: Span<u8>, _ tokens: Span<u64>, rhsIdx: usize) -> bool
+    private static fun isRounded32Literal(_ src: Span<u8>, _ tokens: Span<u64>, rhsIdx: usize, isF32: bool) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let t: u64 = tokens[rhsIdx]
+        if FpCastGuard.tokEq(src, t, b"2147483648.0") || FpCastGuard.tokEq(src, t, b"4294967296.0") { return true }
+        if !isF32 { return false }
+        if FpCastGuard.tokEq(src, t, b"2147483647.0") || FpCastGuard.tokEq(src, t, b"4294967295.0") { return true }
+        rhsIdx +% 2 < tokens.count && FpCastGuard.tokEq(src, tokens[rhsIdx +% 2], b"max")
+            && (FpCastGuard.tokEq(src, t, b"i32") || FpCastGuard.tokEq(src, t, b"u32"))
+    }
+
+    /// Rejects non-strict `<= 9223372036854775807.0` / `<= 18446744073709551615.0` / `<= 2147483648.0` /
+    /// `<= 4294967296.0` (and `f32` `<= 2147483647.0` / `<= 4294967295.0` / `i32.max` / `u32.max`) that round UP!
+    private static fun isRoundedUpMaxLiteral(_ src: Span<u8>, _ tokens: Span<u64>, rhsIdx: usize, isF32: bool) -> bool
     spec { effects no_alloc, no_recursion } {
         if rhsIdx >= tokens.count { return true }
         let t: u64 = tokens[rhsIdx]
@@ -148,8 +158,11 @@ pub struct FpCastGuard {
             || FpCastGuard.tokEq(src, t, b"18446744073709551616.0") {
             return true
         }
-        rhsIdx +% 2 < tokens.count && FpCastGuard.tokEq(src, tokens[rhsIdx +% 2], b"max")
-            && (FpCastGuard.tokEq(src, t, b"i64") || FpCastGuard.tokEq(src, t, b"u64"))
+        if rhsIdx +% 2 < tokens.count && FpCastGuard.tokEq(src, tokens[rhsIdx +% 2], b"max")
+            && (FpCastGuard.tokEq(src, t, b"i64") || FpCastGuard.tokEq(src, t, b"u64")) {
+            return true
+        }
+        FpCastGuard.isRounded32Literal(src, tokens, rhsIdx: rhsIdx, isF32: isF32)
     }
 
     private static fun recordGuardOnVar(
@@ -176,7 +189,7 @@ pub struct FpCastGuard {
             masks[slot] |= 2
             return
         }
-        if FpCastGuard.tokEq(src, op, b"<=") && !FpCastGuard.isRoundedUpMaxLiteral(src, tokens, rhsIdx: i +% 2) {
+        if FpCastGuard.tokEq(src, op, b"<=") && !FpCastGuard.isRoundedUpMaxLiteral(src, tokens, rhsIdx: i +% 2, isF32: (masks[slot] & 4) != 0) {
             masks[slot] |= 2
         }
     }
@@ -233,7 +246,10 @@ pub struct FpCastGuard {
         if i > 0 && i +% 1 < tokens.count && tokenKind(tokens[i]) == 41
             && tokenKind(tokens[i -% 1]) == 25 && FpCastGuard.isFloatTypeTok(src, tokens[i +% 1]) {
             let s: usize = FpCastGuard.findOrAddFloatVar(FpCastGuard.hashTok(src, tokens[i -% 1]), &vars, &countBox, add: true)
-            if s < masks.count && FpCastGuard.isClampedFloatInit(src, tokens, at: i) { masks[s] |= 3 }
+            if s < masks.count {
+                if FpCastGuard.tokEq(src, tokens[i +% 1], b"f32") { masks[s] |= 4 }
+                if FpCastGuard.isClampedFloatInit(src, tokens, at: i) { masks[s] |= 3 }
+            }
         }
     }
 

@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.122.0] — Wave 122: Real 64-Bit `QF_BV` RUP Certifiers (`CertQfbv`), `GpuFaialWarp` v2, Live `SessionSafetyChecker` & `AxiomVerifier` `u64` Fix, Unified `al quality` SARIF 2.1.0 + Wave 121 Gate #119 (`bf8f1798`)
+
+- **Real 64-Bit `QF_BV` Bit-Blaster + Tseitin CNF + RUP Certifiers (`compiler/verify/cert_qfbv.al`, `t_w122_qfbv_cert_tv_arm64` `4/4`):**
+  - Added `CertQfbv` certifying 64-bit `i64` LLVM & ARM64 bitwise/shift/add/sub/pow2 transforms via real `TcbSatCore` + `TcbRupCore` proofs in `0.15 ms`, closing all 5 Corpus-3 P0 bugs (`test_certified_tv.sh --strict` `6/6 + 4 GREEN-DONE`).
+- **`GpuFaialWarp` v2 — Transitive WarpDRF, Barrier-Phase MAP Splitting & Symbolic GCD (`gpu_faial_warp.al`, `t_w122_gpu_warp_drf_v2` `3/3`):**
+  - Closed Probe 4B via transitive `divVars` taint across `let`/`var`/`else`/loops, split MAP checks across uniform `threadgroup_barrier()` phases, and added exact affine GCD disjointness + `O(N)` `hiTid <= 1024` witness search.
+- **Live `SessionSafetyChecker` & `AxiomVerifier` `u64` Signedness Fix (`checker.al`, `session_ic3.al`, `axiom_verify.al`, `t_w122_session_and_axiom_hardening` `3/3`):**
+  - Wired `SessionSafetyChecker.verifyModuleSessions` live into `al verify` (`0 ns` overhead on non-session modules; all 5 `std/` session FSMs verified) and fixed `u64` vs `i64` comparison signedness in `AxiomVerifier`/`ProtocolAxioms` (`590/590` `std/` verified).
+- **Unified `al quality` Umbrella + SARIF 2.1.0 + `@target` Clone Exemption & Wave 121 Gate #119 (`compiler/driver/al_quality.al`, `t_w122_quality_umbrella_sarif` `2/2`, `350/350 = 100.0%` coverage, `119/119`):**
+  - Added `al quality` combining Lint + `DeadCodeKernel` + `CloneKernel` (`@target` sibling & `// al:allow clones -- <reason>` exempt) + `ObligationKernel` in `17 ms` with human, RFC 8259 JSON, & SARIF 2.1.0 outputs + `--strict` exit `1`; added Wave 121 Gate #119 (`14/14` W121 tests) and synced `CHANGELOG.md` & `docs-site/content/reference/`.
+
+---
+
 ## [0.121.0] — Wave 121: Symbolic Affine Difference (`SpecRelDiff`) & `--strict-specs`, `SimdEquiv` v2, Path-Sensitive CFG Resource Obligations (`CWE-226`), Paired `sha256hPair` (`2.56 GB/s`) + Wave 120 Gate #118 (`ff03fb88`)
 
 - **Symbolic Affine Difference (`x - y`), Disjunction Split (`!A => B`) & `--strict-specs` (`compiler/verify/spec_rel_diff.al`, `t_w121_relational_diff_strict_specs` `3/3`):**

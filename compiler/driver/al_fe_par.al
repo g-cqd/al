@@ -181,6 +181,9 @@ pub struct DriverFePar {
         wStats[w *% 8] = errFile
         wStats[w *% 8 +% 1] = errTok
     }
+    private static fun resolveCheckFlags(ruleMask: u64, _ fileMeta: Span<u32>) -> u32 {
+        (ruleMask as u32) | (((fileMeta[32_776] >> 5) & 3) == 3 ? 0x0008_0000 : 0) | ((fileMeta.count > 32_795 && (fileMeta[32_795] & 8) != 0) ? 0x0004_0000 : 0) | ((fileMeta.count > 32_784 && (fileMeta[32_784] & 256) != 0) ? 0x0010_0000 : 0)
+    }
     private static fun runCheckVerifyLintJob(_ argPtr: Str, w: usize, k: usize, n: usize, subMode: u32) {
         let symCnt = (argPtr as *u64)[5] as u32
         let fileMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[12]) as *u32, count: 32_800) }
@@ -195,7 +198,7 @@ pub struct DriverFePar {
         var wStats: Span<u64> = unsafe { Span(((argPtr as *u64)[16]) as *u64, count: 512) }
         let ruleMask: u64 = (argPtr as *u64)[17]
         var rep = Span<u32>(stack: 12)
-        if subMode != 2 { rep[10] = (ruleMask as u32) | (((fileMeta[32_776] >> 5) & 3) == 3 ? 0x0008_0000 : 0) | ((fileMeta.count > 32_795 && (fileMeta[32_795] & 8) != 0) ? 0x0004_0000 : 0) }
+        if subMode != 2 { rep[10] = DriverFePar.resolveCheckFlags(ruleMask: ruleMask, fileMeta) }
         var rng = Span<usize>(stack: 2)
         while DriverFePar.claimNextChunk(argPtr, n: n, chunk: 1, &rng) limit 65_536 {
             for idx in rng[0]..rng[1] {
@@ -204,10 +207,8 @@ pub struct DriverFePar {
                 let sLen = srcMeta[fi *% 2 +% 1] as usize
                 let mBase: usize = idx *% 8
                 let tO = fileMeta[mBase] as usize
-                if subMode == 2 {
-                    outMasks[idx] = DriverLintDir.lintModuleHonoringDirectives(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% (fileMeta[mBase +% 7] as usize))], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) & ruleMask
-                    continue
-                }
+                if subMode == 2 { outMasks[idx] = DriverLintDir.lintModuleHonoringDirectives(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% (fileMeta[mBase +% 7] as usize))], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) & ruleMask
+                    continue }
                 let tC = fileMeta[mBase +% 1] as usize
                 let aO = fileMeta[mBase +% 2] as usize
                 let aC = fileMeta[mBase +% 3] as usize

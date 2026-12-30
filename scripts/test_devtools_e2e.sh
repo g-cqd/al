@@ -3535,6 +3535,33 @@ else
 fi
 }
 
+run_test_120() {
+    local TMP="$BASE_TMP/t_120"
+    local RES_FILE="$BASE_TMP/res_120.txt"
+    mkdir -p "$TMP"
+# 120. Wave 122 Permanent Gate (`t1264`): 64-bit QF_BV RUP certifiers (`t_w122_qfbv_cert_tv_arm64` 4/4 &
+#      `cert_qfbv` 1/1), `GpuFaialWarp` v2 transitive WarpDRF & barrier-phase MAP (`t_w122_gpu_warp_drf_v2`
+#      3/3), live `SessionSafetyChecker` & `AxiomVerifier` `u64` signedness (`t_w122_session_and_axiom_hardening`
+#      3/3), and unified `al quality` umbrella (`t_w122_quality_umbrella_sarif` 2/2 + live `al quality --format=sarif std/intrinsics`)!
+local o_qf="" o_gp="" o_sa="" o_qu="" o_cq="" o_sf=""
+if o_qf="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w122_qfbv_cert_tv_arm64.al 2>&1)" \
+    && grep -q '^al test: 4/4$' <<< "$o_qf" \
+    && o_gp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w122_gpu_warp_drf_v2.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_gp" \
+    && o_sa="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w122_session_and_axiom_hardening.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_sa" \
+    && o_qu="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w122_quality_umbrella_sarif.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_qu" \
+    && o_cq="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/verify/cert_qfbv.al 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_cq" \
+    && o_sf="$(cd "$ROOT" && "$AL_BIN" quality --format=sarif std/intrinsics 2>&1)" \
+    && python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("version")=="2.1.0" and isinstance(d.get("runs"), list) and len(d["runs"]) >= 1' <<< "$o_sf"; then
+    ok "120. Wave 122 gate (QF_BV RUP 5/5, GpuFaialWarp v2 3/3, Session+Axiom 3/3, al quality 2/2 + SARIF 2.1.0 = 13/13) passes"
+else
+    fail "120. Wave 122 gate failed: qf=$o_qf gp=$o_gp sa=$o_sa qu=$o_qu cq=$o_cq sf=$o_sf"
+fi
+}
+
 # Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
 # (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
@@ -3608,7 +3635,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3652,7 +3679,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 119); do
+for tid in $(seq 1 120); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3670,4 +3697,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 119 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 120 ]]

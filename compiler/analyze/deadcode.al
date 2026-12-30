@@ -42,6 +42,29 @@ pub struct DeadCodeKernel {
         tokens.count
     }
 
+    /// Returns `true` when path `pathPool[pathOff..)` lives in `examples/` or `fixtures/` (whole-program `--islands` entry root).
+    pub static fun isEntryPath(_ pathPool: Span<u8>, pathOff: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let ex: Span<u8> = b"examples/"
+        let fx: Span<u8> = b"fixtures/"
+        var len: usize = 0
+        while pathOff +% len < pathPool.count && pathPool[pathOff +% len] != 0 && len < 1024 limit 1024 { len +%= 1 }
+        if len < 9 { return false }
+        for s in 0..(len -% 8) {
+            let atBoundary: bool = s == 0 || pathPool[pathOff +% s -% 1] == '/'
+            if !atBoundary { continue }
+            var okE = true
+            var okF = true
+            for k in 0..9 {
+                let b: u8 = pathPool[pathOff +% s +% k]
+                if b != ex[k] { okE = false }
+                if b != fx[k] { okF = false }
+            }
+            if okE || okF { return true }
+        }
+        false
+    }
+
     /// Inserts declaration node `nodeId` into chained hash bucket `(nameHash & mask)` (`hashHead` initialized to `none()`).
     pub static fun hashBucketInsert(hashHead: inout Span<u32>, hashNext: inout Span<u32>, nodeId: usize, nameHash: u64, mask: usize)
     spec { effects no_alloc, no_recursion; requires nodeId < hashNext.count && mask < hashHead.count } {

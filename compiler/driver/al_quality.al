@@ -18,16 +18,18 @@ use compiler.parser.cursor
 
 /// Unified `al quality` umbrella driver with JSON & SARIF 2.1.0 serialization (zero leaks).
 pub struct DriverQuality {
-    /// Returns `true` for `al quality` inline flags (`--format=json`, `--format=sarif`, `--strict-clones`).
+    /// Returns `true` for `al quality` / `al inspect deadcode` flags (`--format=json`, `--format=sarif`, `--strict-clones`, `--islands`).
     pub static fun isQualityFlag(_ arg: Str) -> bool {
-        DriverFS.strEquals(arg, "--format=json") || DriverFS.strEquals(arg, "--format=sarif") || DriverFS.strEquals(arg, "--strict-clones")
+        DriverFS.strEquals(arg, "--format=json") || DriverFS.strEquals(arg, "--format=sarif")
+            || DriverFS.strEquals(arg, "--strict-clones") || DriverFS.strEquals(arg, "--islands")
     }
 
-    /// Encodes `al quality` flags into `optFlags` (`0x1000_0000`=json, `0x2000_0000`=sarif, `16_384`=strict-clones).
+    /// Encodes `al quality` / `--islands` flags into `optFlags` (`0x1000_0000`=json, `0x2000_0000`=sarif, `16_384`=strict-clones, `0x0040_0000`=islands).
     pub static fun parseQualityFlag(_ arg: Str, curFlags: u32) -> u32 {
         if DriverFS.strEquals(arg, "--format=json") { return curFlags | 0x1000_0000 }
         if DriverFS.strEquals(arg, "--format=sarif") { return curFlags | 0x2000_0000 }
         if DriverFS.strEquals(arg, "--strict-clones") { return curFlags | 16_384 }
+        if DriverFS.strEquals(arg, "--islands") { return curFlags | 0x0040_0000 }
         curFlags
     }
 
@@ -104,7 +106,7 @@ pub struct DriverQuality {
             DriverQuality.pushStr(&out, &pos, "Lint violation mask=")
             DriverQuality.pushU32(&out, &pos, aux)
         } else if code == 2 {
-            DriverQuality.pushStr(&out, &pos, aux != 0 ? "Unreachable private declaration (dead root)" : "Unreachable private declaration (transitively dead)")
+            DriverQuality.pushStr(&out, &pos, aux == 2 ? "Unreachable public/library declaration (dead island)" : (aux != 0 ? "Unreachable private declaration (dead root)" : "Unreachable private declaration (transitively dead)"))
         } else if code == 3 {
             DriverQuality.pushStr(&out, &pos, "Structural clone (")
             DriverQuality.pushU32(&out, &pos, (aux >> 16) & 0xFFFF)
@@ -333,7 +335,7 @@ pub struct DriverQuality {
         defer { recs.deallocate() }
         let b = AnalyzeBatch(fileCount: fileCount, order: order, pathPool: pathPool, pathOffs: pathOffs, srcPool: srcPool, srcMeta: srcMeta, tokPool: tokPool, fileMeta: fileMeta)
         let lintCnt: u32 = DriverQuality.scanLintRecords(fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, &recs, &recCnt)
-        let deadPacked: u64 = DriverAnalyze.scanDeadcodeBatch(b, printLines: printLines, &recs, &recCnt)
+        let deadPacked: u64 = DriverAnalyze.scanDeadcodeBatch(b, printLines: printLines, islandsOnly: (optFlags & 0x0040_0000) != 0, &recs, &recCnt)
         let deadCnt = (deadPacked >> 32) as u32
         let cloneCnt: u32 = DriverAnalyze.scanCloneBatch(b, printLines: printLines, &recs, &recCnt)
         let obligCnt: u32 = DriverQuality.scanObligationBatch(b, printLines: printLines, &recs, &recCnt)

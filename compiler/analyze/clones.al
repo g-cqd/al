@@ -283,16 +283,23 @@ pub struct CloneKernel {
             && src[off +% 3] == 'r' && src[off +% 4] == 'g' && src[off +% 5] == 'e' && src[off +% 6] == 't'
     }
 
-    /// Scans forward up to 16 tokens for a `fun` header (handles clones starting at `pub`/`@target`), else backwards to enclosing `fun`.
+    private static fun isDeclHeaderPrefix(_ k: u8) -> bool spec { effects no_alloc, no_recursion } {
+        k == 4 || k == 32 || k == 3 || k == 14 || k == 25 || k == 35 || k == 36
+    }
+
+    /// Scans forward across declaration-header prefixes (`pub`/`private`/`static`/`@target(...)`/`fun`) before `{`
+    /// so clones starting at `pub` or `fun` anchor on that function's `fun` keyword; otherwise scans backwards.
     private static fun findEnclosingFun(_ tokens: Span<u64>, tokIdx: usize) -> usize
     spec { effects no_alloc, no_recursion; ensures result <= tokens.count } {
-        let fwdLim: usize = tokIdx +% 16 < tokens.count ? (tokIdx +% 16) : tokens.count
-        var f: usize = tokIdx
-        while f < fwdLim limit 16 {
-            let fk = ((tokens[f] >> 56) & 0xFF) as u8
-            if fk == 4 { return f }
-            if fk == 33 || fk == 34 { break }
-            f +%= 1
+        if tokIdx < tokens.count && CloneKernel.isDeclHeaderPrefix(((tokens[tokIdx] >> 56) & 0xFF) as u8) {
+            let fwdLim: usize = tokIdx +% 16 < tokens.count ? (tokIdx +% 16) : tokens.count
+            var f: usize = tokIdx
+            while f < fwdLim limit 16 {
+                let fk = ((tokens[f] >> 56) & 0xFF) as u8
+                if fk == 4 { return f }
+                if fk == 33 || fk == 34 { break }
+                f +%= 1
+            }
         }
         var i: usize = tokIdx < tokens.count ? tokIdx : tokens.count
         var depth: i32 = 0
