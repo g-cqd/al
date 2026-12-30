@@ -20,22 +20,15 @@ use compiler.verify.axiom_verify
 
 /// Protocol-axiom checks over `struct` conformances in a parsed module (AX-3).
 pub struct ProtocolAxiomVerifier {
-    /// `1` = 64-bit integer, `2` = bool, `3` = `Self` record, `0` = unsupported.
+    /// `1` = unsigned 64-bit integer (`u64`/`usize`), `4` = signed 64-bit integer (`i64`), `2` = bool, `3` = `Self` record, `0` = unsupported.
     private static fun typeKind(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeNode: u32) -> u32 {
         let ti = AstArena.nodeToken(ast, typeNode) as usize
-        if typeNode == 0 || ti >= tokens.count {
-            return 0
-        }
+        if typeNode == 0 || ti >= tokens.count { return 0 }
         let tok: u64 = tokens[ti]
-        if AstArena.tokenIsWord(src, tok, 0x666C6553, len: 4) {
-            return 3
-        }
-        if AstArena.tokenIsWord(src, tok, 0x6C6F6F62, len: 4) {
-            return 2
-        }
-        let isInt: bool = AstArena.tokenIsWord(src, tok, 0x343675, len: 3) || AstArena.tokenIsWord(src, tok, 0x343669, len: 3)
-            || AstArena.tokenIsWord(src, tok, 0x657A697375, len: 5)
-        isInt ? 1 : 0
+        if AstArena.tokenIsWord(src, tok, 0x666C6553, len: 4) { return 3 }
+        if AstArena.tokenIsWord(src, tok, 0x6C6F6F62, len: 4) { return 2 }
+        if AstArena.tokenIsWord(src, tok, 0x343669, len: 3) { return 4 }
+        (AstArena.tokenIsWord(src, tok, 0x343675, len: 3) || AstArena.tokenIsWord(src, tok, 0x657A697375, len: 5)) ? 1 : 0
     }
 
     /// Field kinds of `structNode` into `kinds`/`hashes`; returns the field count, or `0` if any field is unsupported.
@@ -145,14 +138,23 @@ pub struct ProtocolAxiomVerifier {
     }
 
     private static fun pointValue(kind: u32, t: usize, param: usize, field: usize, _ pool: Span<u64>, pLen: usize) -> u64 {
-        let mixed: u64 = (((t as u64) *% 0x9E37_79B9) ^ ((param as u64) *% 0x85EB_CA6B) ^ ((field as u64) *% 0xC2B2_AE35)) >> 7
-        let usePool: bool = t >= 512 && pLen > 0
-        let v: u64 = usePool ? pool[((t -% 512 +% param +% field) % pLen) as usize] : AxiomLawVerifier.edgeValue((mixed % 9) as usize)
+        var v: u64 = 0
+        if t >= 512 && t < 539 {
+            let k: usize = t -% 512
+            let div: usize = param == 0 ? 1 : (param == 1 ? 3 : 9)
+            v = ((k / div +% field) % 3) as u64
+        } else if t >= 539 && pLen > 0 {
+            v = pool[((t -% 539 +% param +% field) % pLen) as usize]
+        } else {
+            let mixed: u64 = (((t as u64) *% 0x9E37_79B9) ^ ((param as u64) *% 0x85EB_CA6B) ^ ((field as u64) *% 0xC2B2_AE35)) >> 7
+            v = AxiomLawVerifier.edgeValue((mixed % 9) as usize)
+        }
         kind == 2 ? (v & 1) : v
     }
 
-    /// Point `t`: pattern `t & 3` makes parameter 1 equal to 0, 2 equal to 1, or all equal to 0.
+    /// Point `t`: pattern `t & 3` makes parameter 1 equal to 0, 2 equal to 1, or all equal to 0 (skipped on `{0,1,2}^3` cube `512..539`).
     private static fun sourceParam(t: usize, i: usize, _ pKinds: Span<u32>) -> usize {
+        if t >= 512 && t < 539 { return i }
         let pat: usize = t & 3
         let si: usize = (pat == 1 && i == 1) || (pat == 2 && i == 2) ? i -% 1 : ((pat == 3 && i > 0) ? 0 : i)
         pKinds[si] == pKinds[i] ? si : i
@@ -171,10 +173,13 @@ pub struct ProtocolAxiomVerifier {
             let si: usize = ProtocolAxiomVerifier.sourceParam(t: t, i: i, pKinds)
             if pKinds[i] == 3 {
                 for j in 0..fCnt {
-                    AxiomEnv.push(&env, h: AxiomEnv.fieldKey(v: pHashes[i], f: fHashes[j]), v: ProtocolAxiomVerifier.pointValue(kind: fKinds[j], t: t, param: si, field: j, pool, pLen: pLen))
+                    let fk: u32 = AxiomEnv.fieldKey(v: pHashes[i], f: fHashes[j])
+                    AxiomEnv.push(&env, h: fk, v: ProtocolAxiomVerifier.pointValue(kind: fKinds[j], t: t, param: si, field: j, pool, pLen: pLen))
+                    if fKinds[j] == 4 { AxiomEnv.push(&env, h: AxiomVerifier.signKey(fk), v: 1) }
                 }
             } else {
                 AxiomEnv.push(&env, h: pHashes[i], v: ProtocolAxiomVerifier.pointValue(kind: pKinds[i], t: t, param: si, field: 0, pool, pLen: pLen))
+                if pKinds[i] == 4 { AxiomEnv.push(&env, h: AxiomVerifier.signKey(pHashes[i]), v: 1) }
             }
         }
     }
@@ -281,13 +286,17 @@ pub struct ProtocolAxiomVerifier {
         var pool = Span<u64>(stack: 128)
         var pLenBox = Span<u32>(stack: 1)
         ProtocolAxiomVerifier.collectConstPool(src, tokens, ast, extra, node: structNode, depth: 0, &pool, &pLenBox)
+        ProtocolAxiomVerifier.pushPoolVal(&pool, &pLenBox, 100_001_337)
+        ProtocolAxiomVerifier.pushPoolVal(&pool, &pLenBox, 999_999_937)
+        ProtocolAxiomVerifier.pushPoolVal(&pool, &pLenBox, 0x1_0000_0000)
+        ProtocolAxiomVerifier.pushPoolVal(&pool, &pLenBox, 0xFFFF_FFFF_FFFF_FFFE)
         var meta4 = Span<u32>(stack: 4)
         meta4[0] = pCnt as u32
         meta4[1] = fCnt as u32
         meta4[2] = pLenBox[0]
         meta4[3] = structNode
         var stats = Span<u32>(stack: 2)
-        let totalPts: usize = pCnt == 0 ? 1 : (512 +% (pLenBox[0] as usize))
+        let totalPts: usize = pCnt == 0 ? 1 : (539 +% (pLenBox[0] as usize))
         for t in 0..totalPts {
             env[0] = 0
             if pCnt > 0 {

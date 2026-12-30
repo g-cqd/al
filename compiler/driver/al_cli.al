@@ -17,6 +17,7 @@ use compiler.driver.al_llvm
 use compiler.driver.al_par
 use compiler.driver.al_paths
 use compiler.driver.al_pkg
+use compiler.driver.al_quality
 use compiler.driver.al_sandbox
 use compiler.driver.al_script
 use compiler.driver.al_seal
@@ -372,7 +373,7 @@ pub struct DriverCli {
         else if modeCode == 5 { tVerify = DriverFS.nowNs()
             rc = DriverCliAux.runEmitText(t0: t0, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta) }
         else if modeCode == 11 { rc = DriverCliAux.runBench(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms) }
-        else if modeCode >= 12 { rc = DriverCliTools.dispatchAuditDocOrTool(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
+        else if modeCode >= 12 { rc = DriverCli.dispatchExtOrQuality(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
         else { tVerify = DriverFS.nowNs()
             rc = DriverCli.runZeroTextBackend(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, &fileMeta) }
         DriverBuildExt.printTimings(t0: t0, tParse: tParse, tVerify: tVerify, tEnd: DriverFS.nowNs(), extFlags: fileMeta[32_795])
@@ -399,9 +400,12 @@ pub struct DriverCli {
         let devRc: i32 = DriverDevTools.tryRunDevCmd(t0: t0, argc: argc, argv, cmd)
         devRc >= 0 ? devRc : DriverCliTools.tryCertOrPkg(t0: t0, argc: argc, argv, cmd)
     }
+    private static fun dispatchExtOrQuality(t0: u64, modeCode: u32, optFlags: u32, outPath: Str, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>) -> i32 { modeCode == 25 ? DriverQuality.runQuality(t0: t0, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) : DriverCliTools.dispatchAuditDocOrTool(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
+    private static fun resolveQualitySrcCap(modeCode: u32, cArgc: i32, _ cArgv: Str, isAuto: bool) -> usize { DriverDiscover.resolveSrcCap(modeCode: modeCode == 25 ? 10 : modeCode, cArgc: cArgc, cArgv, isAuto: isAuto) }
+    private static fun isLintOrQualityMode(modeCode: u32) -> bool { modeCode == 10 || modeCode == 25 || (modeCode >= 19 && modeCode <= 22) }
     private static fun loadModeInputs(modeCode: u32, isAuto: bool, firstPath: Str, argc: i32, _ argv: Str, pathPool: inout Span<u8>, pathOffs: inout Span<u32>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, order: inout Span<u32>) -> usize {
         if isAuto { return modeCode == 9 ? DriverFS.discoverGraph(firstPath, &pathPool, &pathOffs, &srcPool, &srcMeta, &order) : DriverDiscover.loadAutoGraph(argc: argc, argv, firstArg: 2, fallbackPath: firstPath, &pathPool, &pathOffs, &srcPool, &srcMeta, &order) }
-        (modeCode == 10 || (modeCode >= 19 && modeCode <= 22)) ? DriverDiscover.loadLintFiles(argc: argc, argv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order) : DriverCli.loadExplicitFiles(argc: argc, argv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
+        DriverCli.isLintOrQualityMode(modeCode: modeCode) ? DriverDiscover.loadLintFiles(argc: argc, argv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order) : DriverCli.loadExplicitFiles(argc: argc, argv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
     }
     private static fun runWithMode(t0: u64, cArgc: i32, _ cArgv: Str, modeCode: u32, _ sbCfg: Span<u32>) -> i32 {
         var linkBuf = Span<u64>(stack: 136)
@@ -425,7 +429,7 @@ pub struct DriverCli {
         DriverCliAux.inputPoolCaps(cArgc: cArgc, &caps)
         var pathPool = Span<u8>.allocate(count: caps[1])
         var pathOffs = Span<u32>.allocate(count: caps[0])
-        var srcPool = Span<u8>.allocate(count: DriverDiscover.resolveSrcCap(modeCode: modeCode, cArgc: cArgc, cArgv, isAuto: parsed[0] != 0))
+        var srcPool = Span<u8>.allocate(count: DriverCli.resolveQualitySrcCap(modeCode: modeCode, cArgc: cArgc, cArgv, isAuto: parsed[0] != 0))
         var srcMeta = Span<u32>.allocate(count: caps[0] *% 2)
         var order = Span<u32>.allocate(count: caps[0])
         let nFiles: usize = DriverCli.loadModeInputs(modeCode: modeCode, isAuto: parsed[0] != 0, firstPath: parsed[4] as Str, argc: cArgc, cArgv, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)

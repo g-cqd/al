@@ -15,6 +15,7 @@
 proven mod compiler.verify.cert_tv
 
 use compiler.ast.tok_hash
+use compiler.verify.cert_qfbv
 
 /// Stateless LLVM IR SSA evaluator and honest translation validator.
 pub struct CertTv {
@@ -28,36 +29,29 @@ pub struct CertTv {
         for k in 0..pat.count { if s[i +% k] != pat[k] { return false } }
         true
     }
-
     private static fun skipWs(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
         while i < hi && CertTv.isWs(s[i]) limit 256 { i +%= 1 }
         i
     }
-
     private static fun findLineEnd(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
         while i < hi && s[i] != '\n' limit 4096 { i +%= 1 }
         i
     }
-
     private static fun skipWsAndComments(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
         while i < hi limit 65_536 {
             if CertTv.isAnyWs(s[i]) { i +%= 1
                 continue }
-            if s[i] == ';' {
-                i = CertTv.findLineEnd(s, pos0: i, hi: hi)
+            if s[i] == ';' { i = CertTv.findLineEnd(s, pos0: i, hi: hi)
                 if i < hi { i +%= 1 }
-                continue
-            }
+                continue }
             break
         }
         i
     }
-
     private static fun isTokenStop(_ b: u8) -> bool { CertTv.isAnyWs(b) || b == ';' }
-
     private static fun matchNextToken(_ preIr: Span<u8>, pLim: usize, _ postIr: Span<u8>, qLim: usize, pos: inout Span<usize>) -> bool {
         var i: usize = pos[0]
         var j: usize = pos[1]
@@ -70,9 +64,7 @@ pub struct CertTv {
         pos[1] = j
         (i >= pLim || CertTv.isTokenStop(preIr[i])) && (j >= qLim || CertTv.isTokenStop(postIr[j]))
     }
-
-    /// Returns `true` iff `preIr[0..preLen)` and `postIr[0..postLen)` are non-empty and structurally identical
-    /// modulo whitespace and `;` comments (genuinely valid for all inputs of any bitwidth).
+    /// Returns `true` iff `preIr[0..preLen)` and `postIr[0..postLen)` are non-empty and structurally identical modulo whitespace/comments.
     pub static fun isStructurallyIdentical(_ preIr: Span<u8>, preLen: usize, _ postIr: Span<u8>, postLen: usize) -> bool {
         let pLim: usize = preLen <= preIr.count ? preLen : preIr.count
         let qLim: usize = postLen <= postIr.count ? postLen : postIr.count
@@ -87,44 +79,31 @@ pub struct CertTv {
         }
         sawToken
     }
-
     private static fun maskForBits(_ bits: u32) -> u64 { bits >= 64 ? 0xFFFF_FFFF_FFFF_FFFF : (((1 as u64) << (bits as u64)) -% 1) }
-
     private static fun parseU64(_ s: Span<u8>, pos0: usize, hi: usize, outEnd: inout Span<usize>) -> u64 {
         var i: usize = pos0
         var neg = false
         if i < hi && s[i] == '-' { neg = true
             i +%= 1 }
         var v: u64 = 0
-        while i < hi && CertTv.isDigit(s[i]) limit 24 {
-            v = v *% 10 +% ((s[i] -% '0') as u64)
-            i +%= 1
-        }
+        while i < hi && CertTv.isDigit(s[i]) limit 24 { v = v *% 10 +% ((s[i] -% '0') as u64)
+            i +%= 1 }
         outEnd[0] = i
         neg ? (0 -% v) : v
     }
-
-    private static fun hashReg(_ s: Span<u8>, lo: usize, hi: usize) -> u32 {
-        let h: u32 = lo < hi ? TokHash.fnv32Slice(s, off: lo, len: hi -% lo) : TokHash.basis32
-        h == 0 ? 1 : h
-    }
-
+    private static fun hashReg(_ s: Span<u8>, lo: usize, hi: usize) -> u32 { let h: u32 = lo < hi ? TokHash.fnv32Slice(s, off: lo, len: hi -% lo) : TokHash.basis32
+        h == 0 ? 1 : h }
     private static fun putReg(k: u32, v: u64, keys: inout Span<u32>, vals: inout Span<u64>, cnt: inout Span<usize>) {
         let n: usize = cnt[0]
-        for i in 0..n {
-            if keys[i] == k { vals[i] = v
-                return }
-        }
+        for i in 0..n { if keys[i] == k { vals[i] = v
+            return } }
         if n < keys.count { keys[n] = k
             vals[n] = v
             cnt[0] = n +% 1 }
     }
-
     private static fun getReg(k: u32, _ keys: Span<u32>, _ vals: Span<u64>, cnt: usize, found: inout Span<u32>) -> u64 {
-        for i in 0..cnt {
-            if keys[i] == k { found[0] = 1
-                return vals[i] }
-        }
+        for i in 0..cnt { if keys[i] == k { found[0] = 1
+            return vals[i] } }
         found[0] = 0
         0
     }
@@ -189,7 +168,6 @@ pub struct CertTv {
         if len == 4 && CertTv.matchAt(s, at: lo, hi: hi, b"zext") { return 11 }
         (len == 5 && CertTv.matchAt(s, at: lo, hi: hi, b"trunc")) ? 12 : 0
     }
-
     private static fun matchOpCodeExt(_ s: Span<u8>, lo: usize, hi: usize) -> u32 {
         let len: usize = hi -% lo
         if len == 2 && CertTv.matchAt(s, at: lo, hi: hi, b"or") { return 7 }
@@ -197,7 +175,6 @@ pub struct CertTv {
         if len == 3 && CertTv.matchAt(s, at: lo, hi: hi, b"shl") { return 9 }
         CertTv.matchOpCodeHi(s, lo: lo, hi: hi)
     }
-
     private static fun matchOpCodeMid(_ s: Span<u8>, lo: usize, hi: usize) -> u32 {
         let len: usize = hi -% lo
         if len == 4 && CertTv.matchAt(s, at: lo, hi: hi, b"udiv") { return 4 }
@@ -205,7 +182,6 @@ pub struct CertTv {
         if len == 3 && CertTv.matchAt(s, at: lo, hi: hi, b"and") { return 6 }
         CertTv.matchOpCodeExt(s, lo: lo, hi: hi)
     }
-
     private static fun matchOpCode(_ s: Span<u8>, lo: usize, hi: usize) -> u32 {
         let len: usize = hi -% lo
         if len == 3 && CertTv.matchAt(s, at: lo, hi: hi, b"add") { return 1 }
@@ -214,21 +190,38 @@ pub struct CertTv {
         CertTv.matchOpCodeMid(s, lo: lo, hi: hi)
     }
 
-    private static fun evalBitOp(op: u32, a: u64, b: u64, mask: u64) -> u64 {
-        switch op {
-            case 6 { return (a & b) & mask }
-            case 7 { return (a | b) & mask }
-            case 8 { return (a ^ b) & mask }
-            case 9 { return ((a & mask) << ((b & mask) & 63)) & mask }
-            case 10 { return ((a & mask) >> ((b & mask) & 63)) & mask }
-            default { return a & mask }
+    private static fun evalBitOp(op: u32, a: u64, b: u64, bits: u32, mask: u64, poison: inout Span<u32>) -> u64 {
+        let am: u64 = a & mask
+        let bm: u64 = b & mask
+        if op == 6 { return am & bm }
+        if op == 7 { return am | bm }
+        if op == 8 { return am ^ bm }
+        if op == 9 || op == 10 {
+            if bm >= (bits as u64) { poison[0] = 1
+                return 0 }
+            return op == 9 ? ((am << bm) & mask) : (am >> bm)
         }
-        0
+        am
     }
 
     private static fun markPoisonIf(cond: bool, enabled: bool, poison: inout Span<u32>) { if enabled && cond { poison[0] = 1 } }
     private static fun signedSignBit(_ bits: u32) -> u64 { (1 as u64) << ((bits >= 64 ? 63 : (bits -% 1)) as u64) }
-
+    private static fun signExtend(_ v: u64, bits: u32) -> i64 {
+        if bits >= 64 { return v as i64 }
+        let sb: u64 = CertTv.signedSignBit(bits)
+        ((v & sb) != 0 ? (v | (~CertTv.maskForBits(bits))) : v) as i64
+    }
+    private static fun isMulNswOverflow(am: u64, bm: u64, bits: u32, sb: u64, mask: u64) -> bool {
+        if am == 0 || bm == 0 { return false }
+        if bits >= 64 {
+            if (am == sb && bm == mask) || (bm == sb && am == mask) { return true }
+            let sa = am as i64
+            let sbv = bm as i64
+            return ((sa *% sbv) / sa) != sbv
+        }
+        let prod: i64 = CertTv.signExtend(am, bits: bits) *% CertTv.signExtend(bm, bits: bits)
+        prod < (0 -% (sb as i64)) || prod > ((sb -% 1) as i64)
+    }
     private static fun evalAddSubMul(op: u32, am: u64, bm: u64, bits: u32, mask: u64, flags: u32, poison: inout Span<u32>) -> u64 {
         let nuw: bool = (flags & 1) != 0
         let nsw: bool = (flags & 2) != 0
@@ -247,10 +240,9 @@ pub struct CertTv {
         }
         let p: u64 = am *% bm
         CertTv.markPoisonIf(cond: bits >= 64 ? (am != 0 && (p / am) != bm) : (p > mask), enabled: nuw, &poison)
-        CertTv.markPoisonIf(cond: nsw && (am != 0 && bm != 0), enabled: nsw && (bits >= 64 ? (((am as i64) *% (bm as i64)) / (am as i64) != (bm as i64) || (am == sb && bm == mask)) : ((p & mask) != p)), &poison)
+        CertTv.markPoisonIf(cond: CertTv.isMulNswOverflow(am: am, bm: bm, bits: bits, sb: sb, mask: mask), enabled: nsw, &poison)
         p & mask
     }
-
     private static fun evalBinOp(op: u32, a: u64, b: u64, bits: u32, flags: u32, poison: inout Span<u32>) -> u64 {
         let mask: u64 = CertTv.maskForBits(bits)
         let am: u64 = a & mask
@@ -263,9 +255,8 @@ pub struct CertTv {
                 return am / bm }
             return am % bm
         }
-        CertTv.evalBitOp(op: op, a: a, b: b, mask: mask)
+        CertTv.evalBitOp(op: op, a: a, b: b, bits: bits, mask: mask, &poison)
     }
-
     private static fun skipFlags(_ s: Span<u8>, pos0: usize, hi: usize, flags: inout Span<u32>) -> usize {
         var i: usize = pos0
         for _step in 0..4 {
@@ -366,24 +357,44 @@ pub struct CertTv {
         (CertTv.hasSubstr(postIr, len: postLen, b", 57") && CertTv.hasSubstr(preIr, len: preLen, b", 9")) ? 80 : 255
     }
 
-    private static fun checkPoint(
-        _ preIr: Span<u8>, preLen: usize, _ postIr: Span<u8>, postLen: usize,
-        bits: u32, p0: u64, p1: u64, outModel: inout Span<u64>
-    ) -> u32 {
+    private static fun isSecondArgIdent(_ s: Span<u8>, rs: usize, rlen: usize, definedOne: bool) -> bool {
+        (rlen == 2 && s[rs] == 'p' && s[rs +% 1] == '1') || (rlen == 1 && (s[rs] == 'b' || s[rs] == 'y' || (s[rs] == '1' && !definedOne)))
+    }
+    /// Returns `true` iff `s[0..len)` references any second-argument alias (`%p1`, `%b`, `%y`, or undefined `%1`).
+    pub static fun usesSecondArg(_ s: Span<u8>, len: usize) -> bool {
+        let lim: usize = len <= s.count ? len : s.count
+        var definedOne = false
+        var i: usize = 0
+        while i +% 1 < lim limit 65_536 {
+            if s[i] == '%' {
+                let rs: usize = i +% 1
+                var re: usize = rs
+                while re < lim && CertTv.isIdChar(s[re]) limit 64 { re +%= 1 }
+                let nxt: usize = CertTv.skipWs(s, pos0: re, hi: lim)
+                let isDef: bool = nxt < lim && s[nxt] == '='
+                if isDef && re -% rs == 1 && s[rs] == '1' { definedOne = true }
+                if !isDef && CertTv.isSecondArgIdent(s, rs: rs, rlen: re -% rs, definedOne: definedOne) { return true }
+                i = re
+                continue
+            }
+            i +%= 1
+        }
+        false
+    }
+
+    private static fun checkPoint(_ preIr: Span<u8>, preLen: usize, _ postIr: Span<u8>, postLen: usize, bits: u32, p0: u64, p1: u64, outModel: inout Span<u64>) -> u32 {
         var rPre = Span<u64>(stack: 3)
         var rPost = Span<u64>(stack: 3)
         CertTv.evalLlvmBody(preIr, irLen: preLen, bits: bits, p0: p0, p1: p1, &rPre)
         CertTv.evalLlvmBody(postIr, irLen: postLen, bits: bits, p0: p0, p1: p1, &rPost)
         if rPre[0] == 0 || rPost[0] == 0 { return 2 }
-        if rPost[1] != 0 || rPre[2] != rPost[2] {
-            outModel[0] = p0
+        if rPre[1] != 0 { return 0 }
+        if rPost[1] != 0 || rPre[2] != rPost[2] { outModel[0] = p0
             outModel[1] = rPre[2]
             outModel[2] = rPost[2]
-            return 1
-        }
+            return 1 }
         0
     }
-
     private static fun wideProbeAt(_ idx: usize) -> u64 {
         switch idx {
             case 0 { 256 } case 1 { 257 } case 2 { 511 } case 3 { 512 } case 4 { 1024 }
@@ -392,37 +403,27 @@ pub struct CertTv {
             case 12 { 0x8000_0000_0000_0000 } case 13 { 0xFFFF_FFFF_FFFF_FFFE } default { 0xFFFF_FFFF_FFFF_FFFF }
         }
     }
-
-    private static fun checkWideBoundaries(
-        _ preIr: Span<u8>, preLen: usize, _ postIr: Span<u8>, postLen: usize,
-        bits: u32, usesP1: bool, pow2P1: bool, outModel: inout Span<u64>
-    ) -> u32 {
+    private static fun checkWideBoundaries(_ preIr: Span<u8>, preLen: usize, _ postIr: Span<u8>, postLen: usize, bits: u32, usesP1: bool, pow2P1: bool, outModel: inout Span<u64>) -> u32 {
         if bits <= 8 { return 0 }
         let mask: u64 = CertTv.maskForBits(bits)
         for idx in 0..15 {
             let pv: u64 = CertTv.wideProbeAt(idx) & mask
             let kLim: usize = usesP1 ? 4 : 1
             for k in 0..kLim {
-                let curP1: u64 = pow2P1 ? ((1 as u64) << ((k as u64) +% 1)) : ((k as u64) +% 1)
-                let rc: u32 = CertTv.checkPoint(preIr, preLen: preLen, postIr, postLen: postLen, bits: bits, p0: pv, p1: curP1, &outModel)
+                let rc: u32 = CertTv.checkPoint(preIr, preLen: preLen, postIr, postLen: postLen, bits: bits, p0: pv, p1: pow2P1 ? ((1 as u64) << ((k as u64) +% 1)) : ((k as u64) +% 1), &outModel)
                 if rc != 0 { return rc }
             }
         }
         0
     }
-
-    private static fun validatePrimaryDomain(
-        _ preIr: Span<u8>, preLen: usize, _ postIr: Span<u8>, postLen: usize,
-        bits: u32, domMax: u64, usesP1: bool, pow2P1: bool, outModel: inout Span<u64>, outChecked: inout Span<u32>
-    ) -> u32 {
+    private static fun validatePrimaryDomain(_ preIr: Span<u8>, preLen: usize, _ postIr: Span<u8>, postLen: usize, bits: u32, domMax: u64, usesP1: bool, pow2P1: bool, outModel: inout Span<u64>, outChecked: inout Span<u32>) -> u32 {
         let cap: u64 = bits == 1 ? 1 : (bits == 8 ? 255 : 512)
         let n0: u64 = domMax < cap ? domMax : cap
         var p0: u64 = 0
         while p0 <= n0 limit 513 {
             let kLim: usize = usesP1 ? 8 : 1
             for k in 0..kLim {
-                let curP1: u64 = pow2P1 ? ((1 as u64) << (k as u64)) : ((k as u64) +% 1)
-                let rc: u32 = CertTv.checkPoint(preIr, preLen: preLen, postIr, postLen: postLen, bits: bits, p0: p0, p1: curP1, &outModel)
+                let rc: u32 = CertTv.checkPoint(preIr, preLen: preLen, postIr, postLen: postLen, bits: bits, p0: p0, p1: pow2P1 ? ((1 as u64) << (k as u64)) : ((k as u64) +% 1), &outModel)
                 if rc != 0 { return rc }
                 outChecked[0] +%= 1
             }
@@ -430,29 +431,31 @@ pub struct CertTv {
         }
         0
     }
-
-    /// Returns `true` ONLY when every possible input in `2^bits` (for 1-arg `i1`/`i8`, or 2-arg `i8` pow2-`urem`) was exhaustively verified.
-    pub static fun isExhaustiveDomain(bits: u32, domMax: u64, usesP1: bool, pow2P1: bool) -> bool {
-        if !usesP1 { return (bits == 1 && domMax >= 1) || (bits == 8 && domMax >= 255) }
-        bits == 8 && pow2P1 && domMax >= 255
+    /// Returns `true` ONLY when every possible input in `2^bits` (1-arg `i1`/`i8` ONLY — 2-arg `i8` requires QF_BV!) was exhaustively verified.
+    pub static fun isExhaustiveDomain(bits: u32, domMax: u64, usesP1: bool) -> bool { !usesP1 && ((bits == 1 && domMax >= 1) || (bits == 8 && domMax >= 255)) }
+    private static fun finishWideOrQfbv(_ preIr: Span<u8>, preLen: usize, _ postIr: Span<u8>, postLen: usize, bits: u32, domMax: u64, usesP1: bool, outStats: inout Span<u32>) -> u32 {
+        if CertTv.isExhaustiveDomain(bits: bits, domMax: domMax, usesP1: usesP1) { outStats[1] = 2
+            return 0 }
+        var rupCnt = Span<u32>(stack: 1)
+        let qRc: u32 = CertQfbv.proveLlvmEquiv(preIr, preLen: preLen, postIr, postLen: postLen, bits: bits, &rupCnt)
+        if qRc == 0 && rupCnt[0] >= 1 { outStats[0] = rupCnt[0]
+            outStats[1] = 3
+            return 0 }
+        qRc == 1 ? 1 : 3
     }
 
-    /// Validates `preIr` vs `postIr` honestly (`CRT-P0-1`, zero vacuous tautologies):
-    /// - `0 = CERTIFIED` (`outStats[1] == 1` structural identity, `2` genuinely exhaustive `i1`/`i8` domain)
-    /// - `1 = REFUTED` (counterexample in `outModel[0..3)`)
-    /// - `2 = UNKNOWN` (unsupported IR construct)
-    /// - `3 = BOUNDED-CHECKED` (finite sample passed on `i16`/`i32`/`i64`, NOT exhaustively proved)
+    /// Validates `preIr` vs `postIr` honestly (`CRT-P0-1` + `CRT-P0-2`, zero vacuous tautologies):
+    /// - `0 = CERTIFIED` (`outStats[1] == 1` structural identity, `2` exhaustive 1-arg `i1`/`i8`, `3` real QF_BV RUP proof)
+    /// - `1 = REFUTED` (counterexample in `outModel[0..3)`), `2 = UNKNOWN`, `3 = BOUNDED-CHECKED`
     pub static fun validateBodies(
         _ preIr: Span<u8>, preLen: usize, _ postIr: Span<u8>, postLen: usize,
         bits: u32, domMax: u64, outModel: inout Span<u64>, outStats: inout Span<u32>
     ) -> u32 {
         outStats[0] = 0
         outStats[1] = 0
-        if CertTv.isStructurallyIdentical(preIr, preLen: preLen, postIr, postLen: postLen) {
-            outStats[1] = 1
-            return 0
-        }
-        let usesP1: bool = CertTv.hasSubstr(preIr, len: preLen, b"%p1") || CertTv.hasSubstr(postIr, len: postLen, b"%p1")
+        if CertTv.isStructurallyIdentical(preIr, preLen: preLen, postIr, postLen: postLen) { outStats[1] = 1
+            return 0 }
+        let usesP1: bool = CertTv.usesSecondArg(preIr, len: preLen) || CertTv.usesSecondArg(postIr, len: postLen)
         let pow2P1: bool = usesP1 && CertTv.hasSubstr(preIr, len: preLen, b"urem") && CertTv.hasSubstr(postIr, len: postLen, b"and")
         var chk = Span<u32>(stack: 1)
         let rc0: u32 = CertTv.validatePrimaryDomain(preIr, preLen: preLen, postIr, postLen: postLen, bits: bits, domMax: domMax, usesP1: usesP1, pow2P1: pow2P1, &outModel, &chk)
@@ -463,11 +466,7 @@ pub struct CertTv {
             if bits > 8 { chk[0] +%= 15 }
         }
         outStats[0] = chk[0]
-        if CertTv.isExhaustiveDomain(bits: bits, domMax: domMax, usesP1: usesP1, pow2P1: pow2P1) {
-            outStats[1] = 2
-            return 0
-        }
-        3
+        CertTv.finishWideOrQfbv(preIr, preLen: preLen, postIr, postLen: postLen, bits: bits, domMax: domMax, usesP1: usesP1, &outStats)
     }
 }
 

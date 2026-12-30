@@ -65,80 +65,78 @@ pub struct AxiomVerifier {
         +% AxiomVerifier.purityOfList(ast, extra, off: AstArena.nodeB(ast, node) as usize, n: AstArena.nodeAux(ast, node) as usize, depth: depth +% 1)
     }
 
+    /// Tagged key in `AxiomEnv` recording signedness (`1` = signed `i8..isize`) for variable or field key `h`.
+    pub static fun signKey(_ h: u32) -> u32 spec { effects no_alloc, no_recursion } { h ^ 0x5349_474E }
+
+    /// Returns `true` iff type token `typeNode` names a signed integer type (`i8`/`i16`/`i32`/`i64`/`isize`).
+    pub static fun isSignedTypeNode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeNode: u32) -> bool {
+        let ti = AstArena.nodeToken(ast, typeNode) as usize
+        if typeNode == 0 || ti >= tokens.count { return false }
+        let tk: u64 = tokens[ti]
+        AstArena.tokenIsWord(src, tk, 0x343669, len: 3) || AstArena.tokenIsWord(src, tk, 0x323369, len: 3)
+            || AstArena.tokenIsWord(src, tk, 0x363169, len: 3) || AstArena.tokenIsWord(src, tk, 0x3869, len: 2)
+            || AstArena.tokenIsWord(src, tk, 0x657A697369, len: 5)
+    }
+
     private static fun evalEqOp(op: u32, l: u64, r: u64) -> u64 {
-        if op == 48 {
-            return l == r ? 1 : 0
-        }
-        if op == 49 {
-            return l != r ? 1 : 0
-        }
-        if op == 66 {
-            return (l != 0 && r != 0) ? 1 : 0
-        }
+        if op == 48 { return l == r ? 1 : 0 }
+        if op == 49 { return l != r ? 1 : 0 }
+        if op == 66 { return (l != 0 && r != 0) ? 1 : 0 }
         (l != 0 || r != 0) ? 1 : 0
     }
 
-    private static fun evalOrdOp(op: u32, l: u64, r: u64) -> u64 {
-        let sl = l as i64
-        let sr = r as i64
-        if op == 45 {
-            return sl < sr ? 1 : 0
-        }
-        if op == 50 {
-            return sl <= sr ? 1 : 0
-        }
-        if op == 46 {
-            return sl > sr ? 1 : 0
-        }
+    private static fun evalOrdSigned(op: u32, sl: i64, sr: i64) -> u64 {
+        if op == 45 { return sl < sr ? 1 : 0 }
+        if op == 50 { return sl <= sr ? 1 : 0 }
+        if op == 46 { return sl > sr ? 1 : 0 }
         sl >= sr ? 1 : 0
     }
 
+    private static fun evalOrdOp(op: u32, l: u64, r: u64, isSigned: bool) -> u64 {
+        if isSigned { return AxiomVerifier.evalOrdSigned(op: op, sl: l as i64, sr: r as i64) }
+        if op == 45 { return l < r ? 1 : 0 }
+        if op == 50 { return l <= r ? 1 : 0 }
+        if op == 46 { return l > r ? 1 : 0 }
+        l >= r ? 1 : 0
+    }
+
     private static fun evalBitOp(op: u32, l: u64, r: u64, ok: inout Span<u32>) -> u64 {
-        if op == 65 {
-            return l & r
-        }
-        if op == 67 {
-            return l | r
-        }
-        if op == 69 {
-            return l ^ r
-        }
+        if op == 65 { return l & r }
+        if op == 67 { return l | r }
+        if op == 69 { return l ^ r }
         ok[0] = 0
         0
     }
 
-    private static fun evalDivOp(op: u32, l: u64, r: u64, ok: inout Span<u32>) -> u64 {
+    private static fun evalDivOp(op: u32, l: u64, r: u64, isSigned: bool, ok: inout Span<u32>) -> u64 {
         if r == 0 {
             ok[0] = 0
             return 0
         }
+        if isSigned {
+            let sl = l as i64
+            let sr = r as i64
+            if sl == (-9_223_372_036_854_775_807 -% 1) && sr == -1 {
+                ok[0] = 0
+                return 0
+            }
+            return (op == 55 ? (sl / sr) : (sl % sr)) as u64
+        }
         op == 55 ? l / r : l % r
     }
 
-    private static fun evalArithOp(op: u32, l: u64, r: u64, ok: inout Span<u32>) -> u64 {
-        if op == 52 || op == 57 {
-            return l +% r
-        }
-        if op == 53 || op == 58 {
-            return l -% r
-        }
-        if op == 54 || op == 59 {
-            return l *% r
-        }
-        if op == 55 || op == 56 {
-            return AxiomVerifier.evalDivOp(op: op, l: l, r: r, &ok)
-        }
+    private static fun evalArithOp(op: u32, l: u64, r: u64, isSigned: bool, ok: inout Span<u32>) -> u64 {
+        if op == 52 || op == 57 { return l +% r }
+        if op == 53 || op == 58 { return l -% r }
+        if op == 54 || op == 59 { return l *% r }
+        if op == 55 || op == 56 { return AxiomVerifier.evalDivOp(op: op, l: l, r: r, isSigned: isSigned, &ok) }
         AxiomVerifier.evalBitOp(op: op, l: l, r: r, &ok)
     }
 
-    private static fun evalBinOp(op: u32, l: u64, r: u64, ok: inout Span<u32>) -> u64 {
-        if op == 48 || op == 49 || op == 66 || op == 68 {
-            return AxiomVerifier.evalEqOp(op: op, l: l, r: r)
-        }
-        if op == 45 || op == 46 || op == 50 || op == 51 {
-            return AxiomVerifier.evalOrdOp(op: op, l: l, r: r)
-        }
-        AxiomVerifier.evalArithOp(op: op, l: l, r: r, &ok)
+    private static fun evalBinOp(op: u32, l: u64, r: u64, isSigned: bool, ok: inout Span<u32>) -> u64 {
+        if op == 48 || op == 49 || op == 66 || op == 68 { return AxiomVerifier.evalEqOp(op: op, l: l, r: r) }
+        if op == 45 || op == 46 || op == 50 || op == 51 { return AxiomVerifier.evalOrdOp(op: op, l: l, r: r, isSigned: isSigned) }
+        AxiomVerifier.evalArithOp(op: op, l: l, r: r, isSigned: isSigned, &ok)
     }
 
     private static fun findFnInDecl(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, decl: u32, fnHash: u32) -> u32 {
@@ -214,12 +212,33 @@ pub struct AxiomVerifier {
                 break
             }
             let argN: u32 = AstArena.nodeA(ast, extra[aOff +% i])
-            let pH: u32 = AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, extra[pOff +% pIdx]))
+            let pNode: u32 = extra[pOff +% pIdx]
+            let pH: u32 = AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, pNode))
             if !AxiomVerifier.bindRecordArg(src, tokens, ast, extra, argN: argN, toHash: pH, env, &subEnv) {
                 let argV: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: argN, env, depth: depth +% 1, &ok)
                 AxiomEnv.push(&subEnv, h: pH, v: argV)
+                if AxiomVerifier.isSignedTypeNode(src, tokens, ast, typeNode: AstArena.nodeA(ast, pNode)) {
+                    AxiomEnv.push(&subEnv, h: AxiomVerifier.signKey(pH), v: 1)
+                }
             }
             pIdx +%= 1
+        }
+    }
+
+    private static fun copyRecordSigns(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, from: u32, to: u32, _ env: Span<u64>, dst: inout Span<u64>) {
+        let sNode = env[1] as u32
+        if sNode == 0 { return }
+        let mOff = AstArena.nodeA(ast, sNode) as usize
+        let mCnt = AstArena.nodeB(ast, sNode) as usize
+        var tmp = Span<u64>(stack: 1)
+        for j in 0..mCnt {
+            if mOff +% j >= extra.count { break }
+            let m: u32 = extra[mOff +% j]
+            if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration { continue }
+            let fh: u32 = AxiomEnv.hashTok(src, tokens, ti: AstArena.nodeToken(ast, m))
+            if AxiomEnv.lookup(env, h: AxiomVerifier.signKey(AxiomEnv.fieldKey(v: from, f: fh)), &tmp) && tmp[0] != 0 {
+                AxiomEnv.push(&dst, h: AxiomVerifier.signKey(AxiomEnv.fieldKey(v: to, f: fh)), v: 1)
+            }
         }
     }
 
@@ -228,11 +247,11 @@ pub struct AxiomVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         argN: u32, toHash: u32, _ env: Span<u64>, subEnv: inout Span<u64>
     ) -> bool {
-        if AstArena.nodeKind(ast, argN) != AstKind.ident {
-            return false
-        }
+        if AstArena.nodeKind(ast, argN) != AstKind.ident { return false }
         let from: u32 = AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, argN))
-        AxiomEnv.copyRecord(src, tokens, ast, extra, from: from, to: toHash, env, &subEnv)
+        let copied: bool = AxiomEnv.copyRecord(src, tokens, ast, extra, from: from, to: toHash, env, &subEnv)
+        if copied { AxiomVerifier.copyRecordSigns(src, tokens, ast, extra, from: from, to: toHash, env, &subEnv) }
+        copied
     }
 
     /// Methods resolve in the conforming struct (`env[1]`) first, then module-wide.
@@ -322,10 +341,40 @@ pub struct AxiomVerifier {
         AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: cv != 0 ? extra[p] : extra[p +% 1], env, depth: depth +% 1, &ok)
     }
 
+    private static fun isCallSigned(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, callN: u32, _ env: Span<u64>) -> bool {
+        let fnNode: u32 = AxiomVerifier.resolveCallee(src, tokens, ast, extra, moduleRoot: moduleRoot, callee: AstArena.nodeA(ast, callN), ctxStruct: env[1] as u32)
+        let meta = AstArena.nodeA(ast, fnNode) as usize
+        fnNode != 0 && meta +% 2 < extra.count && AxiomVerifier.isSignedTypeNode(src, tokens, ast, typeNode: extra[meta +% 2])
+    }
+
+    private static fun isMemberSigned(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, _ env: Span<u64>) -> bool {
+        let base: u32 = AstArena.nodeA(ast, node)
+        if AstArena.nodeKind(ast, base) != AstKind.ident { return false }
+        let key: u32 = AxiomEnv.fieldKey(v: AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, base)), f: AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, node)))
+        var tmp = Span<u64>(stack: 1)
+        AxiomEnv.lookup(env, h: AxiomVerifier.signKey(key), &tmp) && tmp[0] != 0
+    }
+
+    private static fun isExprSigned(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, node: u32, _ env: Span<u64>, depth: u32) -> bool {
+        if node == 0 || depth > 16 { return false }
+        let k: u32 = AstArena.nodeKind(ast, node)
+        var tmp = Span<u64>(stack: 1)
+        if k == AstKind.ident { return AxiomEnv.lookup(env, h: AxiomVerifier.signKey(AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, node))), &tmp) && tmp[0] != 0 }
+        if k == AstKind.member { return AxiomVerifier.isMemberSigned(src, tokens, ast, node: node, env) }
+        if k == AstKind.unary { return AstArena.nodeAux(ast, node) == 53 || AxiomVerifier.isExprSigned(src, tokens, ast, extra, moduleRoot: moduleRoot, node: AstArena.nodeA(ast, node), env, depth: depth +% 1) }
+        if k == AstKind.call { return AxiomVerifier.isCallSigned(src, tokens, ast, extra, moduleRoot: moduleRoot, callN: node, env) }
+        k == AstKind.binary && (AxiomVerifier.isExprSigned(src, tokens, ast, extra, moduleRoot: moduleRoot, node: AstArena.nodeA(ast, node), env, depth: depth +% 1) || AxiomVerifier.isExprSigned(src, tokens, ast, extra, moduleRoot: moduleRoot, node: AstArena.nodeB(ast, node), env, depth: depth +% 1))
+    }
+
     private static fun evalBinary(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, node: u32, _ env: Span<u64>, depth: u32, ok: inout Span<u32>) -> u64 {
-        let lv: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: AstArena.nodeA(ast, node), env, depth: depth +% 1, &ok)
-        let rv: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: AstArena.nodeB(ast, node), env, depth: depth +% 1, &ok)
-        ok[0] != 0 ? AxiomVerifier.evalBinOp(op: AstArena.nodeAux(ast, node), l: lv, r: rv, &ok) : 0
+        let lhsN: u32 = AstArena.nodeA(ast, node)
+        let rhsN: u32 = AstArena.nodeB(ast, node)
+        let lv: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: lhsN, env, depth: depth +% 1, &ok)
+        let rv: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: rhsN, env, depth: depth +% 1, &ok)
+        if ok[0] == 0 { return 0 }
+        let isSigned: bool = AxiomVerifier.isExprSigned(src, tokens, ast, extra, moduleRoot: moduleRoot, node: lhsN, env, depth: 0)
+            || AxiomVerifier.isExprSigned(src, tokens, ast, extra, moduleRoot: moduleRoot, node: rhsN, env, depth: 0)
+        AxiomVerifier.evalBinOp(op: AstArena.nodeAux(ast, node), l: lv, r: rv, isSigned: isSigned, &ok)
     }
 
     private static fun evalMember(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, _ env: Span<u64>, ok: inout Span<u32>) -> u64 {

@@ -1,9 +1,7 @@
 /// `al` CLI Code-Intelligence & Static-Analysis Subcommands (`compiler/driver/al_analyze.al`).
 ///
-/// Wires FormalSAT-proven `DeadCodeKernel` (`compiler.analyze.deadcode`: leveled CSR reachability
-/// from `main`/`@export`/`pub`/`test` roots + `DeadCodeGroups`) and `CloneKernel`
-/// (`compiler.analyze.clones`: Type-2 Suffix Array + Kasai LCP + `RepetitionRatio`) plus
-/// `al inspect leaks` and `al inspect search`, with multi-file directory scanning and `--strict`.
+/// Wires FormalSAT-proven `DeadCodeKernel`, `CloneKernel` (`@target` sibling exemption &
+/// `// al:allow clones -- <reason>`), and `ObligationKernel` into `al inspect` & `al quality`.
 mod compiler.driver.al_analyze
 
 use compiler.analyze.clones
@@ -15,7 +13,18 @@ use compiler.ast.tok_hash
 use compiler.driver.al_fs
 use compiler.parser.cursor
 
-/// Flat SoA workspace for `DeadCodeKernel` cross-file call-graph construction (zero leaks).
+/// Bundled immutable workspace view for multi-file `al inspect` & `al quality` passes.
+pub struct AnalyzeBatch {
+    pub let fileCount: usize
+    pub let order: Span<u32>
+    pub let pathPool: Span<u8>
+    pub let pathOffs: Span<u32>
+    pub let srcPool: Span<u8>
+    pub let srcMeta: Span<u32>
+    pub let tokPool: Span<u64>
+    pub let fileMeta: Span<u32>
+}
+
 private struct DeadGraphBuf {
     var hashes: Span<u64>
     var files: Span<u32>
@@ -33,31 +42,63 @@ private struct DeadGraphBuf {
             rootFlags: Span<u8>.allocate(count: cap), count: 0
         )
     }
-    fun release() {
-        self.hashes.deallocate()
+    fun release() { self.hashes.deallocate()
         self.files.deallocate()
         self.nameToks.deallocate()
         self.ownerToks.deallocate()
         self.tokStarts.deallocate()
         self.tokEnds.deallocate()
-        self.rootFlags.deallocate()
-    }
+        self.rootFlags.deallocate() }
 }
 
-/// `al` CLI handlers for `deadcode`, `clones`, `leaks`, and `search`.
+/// `al` CLI handlers for `deadcode`, `clones`, `leaks`, `search`, and `al quality` record collectors.
 pub struct DriverAnalyze {
-    private static fun printPathAt(_ pathPool: Span<u8>, _ pathOffs: Span<u32>, fi: usize) {
-        let pOff = pathOffs[fi] as usize
-        if pOff < pathPool.count { DriverFS.printStr(pathPool[pOff..pathPool.count].ptr) }
-    }
-    private static fun printTokSpan(_ src: Span<u8>, tok: u64) {
+    /// Public path printer shared with `DriverQuality`.
+    pub static fun printPathAt(_ pathPool: Span<u8>, _ pathOffs: Span<u32>, fi: usize) { let pOff = pathOffs[fi] as usize
+        if pOff < pathPool.count { DriverFS.printStr(pathPool[pOff..pathPool.count].ptr) } }
+    /// Public token-text printer shared with `DriverQuality`.
+    pub static fun printTokSpan(_ src: Span<u8>, tok: u64) {
         let off: usize = tokenOffset(tok)
-        let len: usize = tokenLength(tok)
+        let lim: usize = tokenLength(tok) < 255 ? tokenLength(tok) : 255
         var buf = Span<u8>(stack: 256)
-        let lim: usize = len < 255 ? len : 255
         for i in 0..lim { if off +% i < src.count { buf[i] = src[off +% i] } }
         buf[lim] = 0
         DriverFS.printStr(buf.ptr)
+    }
+    /// Public finding record pusher shared with `DriverQuality`.
+    pub static fun pushRec(outRecs: inout Span<u32>, recCnt: inout Span<u32>, rule: u32, fi: u32, line: u32, aux: u32) {
+        if recCnt.count == 0 { return }
+        let idx = recCnt[0] as usize
+        if idx *% 4 +% 3 >= outRecs.count { return }
+        outRecs[idx *% 4] = rule
+        outRecs[idx *% 4 +% 1] = fi
+        outRecs[idx *% 4 +% 2] = line
+        outRecs[idx *% 4 +% 3] = aux
+        recCnt[0] = (idx +% 1) as u32
+    }
+    /// Public file source slice accessor shared with `DriverQuality`.
+    pub static fun fileSrcSlice(_ b: AnalyzeBatch, fi: usize) -> Span<u8> {
+        if fi *% 2 +% 1 < b.srcMeta.count && b.srcPool.count > 0 && (b.srcMeta[fi *% 2] as usize) +% (b.srcMeta[fi *% 2 +% 1] as usize) <= b.srcPool.count {
+            return b.srcPool[(b.srcMeta[fi *% 2] as usize)..((b.srcMeta[fi *% 2] as usize) +% (b.srcMeta[fi *% 2 +% 1] as usize))]
+        }
+        b.srcPool[0..0]
+    }
+    /// Public file token slice accessor shared with `DriverQuality`.
+    pub static fun fileTokSlice(_ b: AnalyzeBatch, _ fileToOrd: Span<u32>, fi: usize) -> Span<u64> {
+        let idx = fi < fileToOrd.count ? (fileToOrd[fi] as usize) : b.fileCount
+        if idx < b.fileCount && (b.fileMeta[idx *% 8] as usize) +% (b.fileMeta[idx *% 8 +% 1] as usize) <= b.tokPool.count {
+            return b.tokPool[(b.fileMeta[idx *% 8] as usize)..((b.fileMeta[idx *% 8] as usize) +% (b.fileMeta[idx *% 8 +% 1] as usize))]
+        }
+        b.tokPool[0..0]
+    }
+    private static fun printSummary(_ tag: Str, fileCount: usize, metric: u32, _ unit: Str, t0: u64) {
+        DriverFS.printStr(tag)
+        DriverFS.printU32(fileCount as u32)
+        DriverFS.printStr(" files | ")
+        DriverFS.printU32(metric)
+        DriverFS.printStr(unit)
+        DriverFS.printMs(DriverFS.nowNs() -% t0)
+        DriverFS.printStr(")\n")
     }
     private static fun hasExportAttrBefore(_ src: Span<u8>, _ toks: Span<u64>, nameTok: usize) -> bool {
         let lo: usize = nameTok > 12 ? (nameTok -% 12) : 0
@@ -125,9 +166,7 @@ pub struct DriverAnalyze {
             else if dk == AstKind.testDeclaration {
                 let body: u32 = AstArena.nodeB(ast, d)
                 let bTok: usize = body != 0 ? (AstArena.nodeToken(ast, body) as usize) : fToks.count
-                if bTok < fToks.count {
-                    DriverAnalyze.pushDeclNode(&g, nameHash: 0, fi: fi, nameTok: 0xFFFF_FFFF, ownerTok: 0xFFFF_FFFF, tokStart: bTok as u32, tokEnd: DeadCodeKernel.bodyTokenEnd(fToks, startTok: bTok) as u32, rFlag: 2)
-                }
+                if bTok < fToks.count { DriverAnalyze.pushDeclNode(&g, nameHash: 0, fi: fi, nameTok: 0xFFFF_FFFF, ownerTok: 0xFFFF_FFFF, tokStart: bTok as u32, tokEnd: DeadCodeKernel.bodyTokenEnd(fToks, startTok: bTok) as u32, rFlag: 2) }
             }
         }
     }
@@ -154,7 +193,7 @@ pub struct DriverAnalyze {
         }
         ep
     }
-    private static fun buildCsrEdges(_ g: DeadGraphBuf, fileCount: usize, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>, _ fileToOrd: Span<u32>, rowOffs: inout Span<u32>, colIdx: inout Span<u32>) {
+    private static fun buildCsrEdges(_ g: DeadGraphBuf, _ b: AnalyzeBatch, _ fileToOrd: Span<u32>, rowOffs: inout Span<u32>, colIdx: inout Span<u32>) {
         let n: usize = g.count
         let noneId: u32 = DeadCodeKernel.none()
         var hashHead = Span<u32>.allocate(count: 32_768)
@@ -163,7 +202,7 @@ pub struct DriverAnalyze {
         defer { hashHead.deallocate()
             hashNext.deallocate()
             lastMark.deallocate() }
-        for b in 0..32_768 { hashHead[b] = noneId }
+        for k in 0..32_768 { hashHead[k] = noneId }
         for u in 0..n {
             hashNext[u] = noneId
             lastMark[u] = 0
@@ -173,68 +212,67 @@ pub struct DriverAnalyze {
         for u in 0..n {
             rowOffs[u] = ep as u32
             let fi = g.files[u] as usize
-            let idx = fi < fileToOrd.count ? (fileToOrd[fi] as usize) : fileCount
-            if idx < fileCount {
-                let sOff = srcMeta[fi *% 2] as usize
-                let tO = fileMeta[idx *% 8] as usize
-                ep = DriverAnalyze.addEdgesForNode(u: u, g, srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))], tokPool[tO..(tO +% (fileMeta[idx *% 8 +% 1] as usize))], hashHead, hashNext, &lastMark, &colIdx, edgePos: ep)
-            }
+            let fSrc: Span<u8> = DriverAnalyze.fileSrcSlice(b, fi: fi)
+            let fToks: Span<u64> = DriverAnalyze.fileTokSlice(b, fileToOrd, fi: fi)
+            if fToks.count > 0 { ep = DriverAnalyze.addEdgesForNode(u: u, g, fSrc, fToks, hashHead, hashNext, &lastMark, &colIdx, edgePos: ep) }
         }
         rowOffs[n] = ep as u32
     }
-    private static fun printDeadNodes(_ g: DeadGraphBuf, _ status: Span<u8>, _ groupRoots: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>, _ fileToOrd: Span<u32>, fileCount: usize) {
+    private static fun printOneDeadNode(_ b: AnalyzeBatch, fi: usize, line: u32, _ fSrc: Span<u8>, _ fToks: Span<u64>, nt: usize, ot: usize, isRoot: u32) {
+        DriverFS.printStr(ot != 0xFFFF_FFFF ? "  dead private method: " : "  dead private fun: ")
+        DriverAnalyze.printPathAt(b.pathPool, b.pathOffs, fi: fi)
+        DriverFS.printStr(":")
+        DriverFS.printU32(line)
+        DriverFS.printStr(" :: ")
+        if ot < fToks.count { DriverAnalyze.printTokSpan(fSrc, fToks[ot])
+            DriverFS.printStr(".") }
+        DriverAnalyze.printTokSpan(fSrc, fToks[nt])
+        DriverFS.printStr(isRoot != 0 ? " [dead root]\n" : " [transitively dead]\n")
+    }
+    private static fun emitDeadNodes(_ g: DeadGraphBuf, _ status: Span<u8>, _ groupRoots: Span<u32>, _ b: AnalyzeBatch, _ fileToOrd: Span<u32>, printLines: bool, outRecs: inout Span<u32>, recCnt: inout Span<u32>) {
         var printed: u32 = 0
         for u in 0..g.count {
-            if status[u] != 0 || g.nameToks[u] == 0xFFFF_FFFF || printed >= 100 { continue }
+            if status[u] != 0 || g.nameToks[u] == 0xFFFF_FFFF { continue }
             let fi = g.files[u] as usize
-            let idx = fi < fileToOrd.count ? (fileToOrd[fi] as usize) : fileCount
-            if idx >= fileCount { continue }
-            let sOff = srcMeta[fi *% 2] as usize
-            let tO = fileMeta[idx *% 8] as usize
-            let fSrc: Span<u8> = srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))]
-            let fToks: Span<u64> = tokPool[tO..(tO +% (fileMeta[idx *% 8 +% 1] as usize))]
+            let fSrc: Span<u8> = DriverAnalyze.fileSrcSlice(b, fi: fi)
+            let fToks: Span<u64> = DriverAnalyze.fileTokSlice(b, fileToOrd, fi: fi)
             let nt = g.nameToks[u] as usize
-            let ot = g.ownerToks[u] as usize
             if nt >= fToks.count { continue }
-            DriverFS.printStr(ot != 0xFFFF_FFFF ? "  dead private method: " : "  dead private fun: ")
-            DriverAnalyze.printPathAt(pathPool, pathOffs, fi: fi)
-            DriverFS.printStr(":")
-            DriverFS.printU32(DeadCodeKernel.lineOfOffset(fSrc, byteOffset: tokenOffset(fToks[nt])))
-            DriverFS.printStr(" :: ")
-            if ot < fToks.count { DriverAnalyze.printTokSpan(fSrc, fToks[ot])
-                DriverFS.printStr(".") }
-            DriverAnalyze.printTokSpan(fSrc, fToks[nt])
-            DriverFS.printStr(groupRoots[u] == (u as u32) ? " [dead root]\n" : " [transitively dead]\n")
-            printed +%= 1
+            let line: u32 = DeadCodeKernel.lineOfOffset(fSrc, byteOffset: tokenOffset(fToks[nt]))
+            let isRoot: u32 = groupRoots[u] == (u as u32) ? 1 : 0
+            DriverAnalyze.pushRec(&outRecs, &recCnt, rule: 2, fi: fi as u32, line: line, aux: isRoot)
+            if printLines && printed < 100 {
+                DriverAnalyze.printOneDeadNode(b, fi: fi, line: line, fSrc, fToks, nt: nt, ot: g.ownerToks[u] as usize, isRoot: isRoot)
+                printed +%= 1
+            }
         }
     }
-    private static fun parseFilesIntoGraph(fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>, fileToOrd: inout Span<u32>, g: inout DeadGraphBuf) {
+    private static fun parseFilesIntoGraph(_ b: AnalyzeBatch, fileToOrd: inout Span<u32>, g: inout DeadGraphBuf) {
         var ast = Span<u32>.allocate(count: 262_144)
         var extra = Span<u32>.allocate(count: 262_144)
         defer { ast.deallocate()
             extra.deallocate() }
         var st = Span<u32>(stack: 16)
-        for idx in 0..fileCount {
-            let fi = order[idx] as usize
+        for idx in 0..b.fileCount {
+            let fi = b.order[idx] as usize
             fileToOrd[fi] = idx as u32
-            let sOff = srcMeta[fi *% 2] as usize
-            let tO = fileMeta[idx *% 8] as usize
-            let fSrc: Span<u8> = srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))]
-            let fToks: Span<u64> = tokPool[tO..(tO +% (fileMeta[idx *% 8 +% 1] as usize))]
+            let fSrc: Span<u8> = DriverAnalyze.fileSrcSlice(b, fi: fi)
+            let tO = b.fileMeta[idx *% 8] as usize
+            let fToks: Span<u64> = b.tokPool[tO..(tO +% (b.fileMeta[idx *% 8 +% 1] as usize))]
             let root: u32 = AstModParser.parseModule(fSrc, fToks, &ast, &extra, &st)
             if root != 0 && st[3] == 0 { DriverAnalyze.collectFileDecls(&g, fSrc, fToks, ast, extra, root: root, fi: fi as u32) }
         }
     }
-    /// Runs `al inspect deadcode [--strict] [--auto] <files|dirs...>` backed by `DeadCodeKernel` CSR reachability & root grouping.
-    pub static fun runDeadcode(t0: u64, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>, optFlags: u32 = 0) -> i32 {
+    /// Collects dead-code findings via `DeadCodeKernel`; returns `(deadTotal << 32) | deadGroups`.
+    pub static fun scanDeadcodeBatch(_ b: AnalyzeBatch, printLines: bool, outRecs: inout Span<u32>, recCnt: inout Span<u32>) -> u64 {
         var g: DeadGraphBuf = DeadGraphBuf.alloc(16_384)
-        var maxFi: usize = fileCount
-        for idx in 0..fileCount { if (order[idx] as usize) >= maxFi { maxFi = (order[idx] as usize) +% 1 } }
+        var maxFi: usize = b.fileCount
+        for idx in 0..b.fileCount { if (b.order[idx] as usize) >= maxFi { maxFi = (b.order[idx] as usize) +% 1 } }
         var fileToOrd = Span<u32>.allocate(count: maxFi +% 1)
         defer { g.release()
             fileToOrd.deallocate() }
-        for k in 0..maxFi { fileToOrd[k] = fileCount as u32 }
-        DriverAnalyze.parseFilesIntoGraph(fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, &fileToOrd, &g)
+        for k in 0..maxFi { fileToOrd[k] = b.fileCount as u32 }
+        DriverAnalyze.parseFilesIntoGraph(b, &fileToOrd, &g)
         let n: usize = g.count
         var rowOffs = Span<u32>.allocate(count: n +% 2)
         var colIdx = Span<u32>.allocate(count: 131_072)
@@ -248,100 +286,59 @@ pub struct DriverAnalyze {
             status.deallocate()
             inDeg.deallocate()
             gRoots.deallocate() }
-        DriverAnalyze.buildCsrEdges(g, fileCount: fileCount, srcPool, srcMeta, tokPool, fileMeta, fileToOrd, &rowOffs, &colIdx)
+        DriverAnalyze.buildCsrEdges(g, b, fileToOrd, &rowOffs, &colIdx)
         let deadTotal: usize = n > 0 ? DeadCodeKernel.leveledReachability(n: n, rowOffs, colIdx, g.rootFlags, &queue, &status) : 0
         let deadGroups: usize = deadTotal > 0 ? DeadCodeKernel.deadGroupRoots(n: n, rowOffs, colIdx, status, targetStatus: 0, &inDeg, &queue, &gRoots) : 0
-        DriverAnalyze.printDeadNodes(g, status, gRoots, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta, fileToOrd, fileCount: fileCount)
-        DriverFS.printStr("al deadcode: ")
-        DriverFS.printU32(fileCount as u32)
-        DriverFS.printStr(" files | ")
-        DriverFS.printU32(deadTotal as u32)
-        DriverFS.printStr(" unreferenced private decls (")
-        DriverFS.printU32(deadGroups as u32)
-        DriverFS.printStr(" dead roots, ")
-        DriverFS.printMs(DriverFS.nowNs() -% t0)
-        DriverFS.printStr(")\n")
+        DriverAnalyze.emitDeadNodes(g, status, gRoots, b, fileToOrd, printLines: printLines, &outRecs, &recCnt)
+        ((deadTotal as u64) << 32) | (deadGroups as u64)
+    }
+    /// Runs `al inspect deadcode [--strict] [--auto] <files|dirs...>` backed by `DeadCodeKernel`.
+    pub static fun runDeadcode(t0: u64, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>, optFlags: u32 = 0) -> i32 {
+        let b = AnalyzeBatch(fileCount: fileCount, order: order, pathPool: pathPool, pathOffs: pathOffs, srcPool: srcPool, srcMeta: srcMeta, tokPool: tokPool, fileMeta: fileMeta)
+        var dummyRec = Span<u32>(stack: 1)
+        var dummyCnt = Span<u32>(stack: 1)
+        let deadTotal = (DriverAnalyze.scanDeadcodeBatch(b, printLines: true, &dummyRec, &dummyCnt) >> 32) as u32
+        DriverAnalyze.printSummary("al deadcode: ", fileCount: fileCount, metric: deadTotal, " unreferenced private decls (", t0: t0)
         ((optFlags & 4096) != 0 && deadTotal > 0) ? 1 : 0
     }
     /// Legacy clone-window capacity constant (`32,768`; backed by 262K `CloneKernel.maxTokens()`).
     pub static fun cloneTableCapacity() -> usize { 32_768 }
-    private static fun printCloneLoc(_ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, fi: usize, byteOff: usize) {
-        DriverAnalyze.printPathAt(pathPool, pathOffs, fi: fi)
-        if fi *% 2 +% 1 < srcMeta.count && srcPool.count > 0 {
-            let sOff = srcMeta[fi *% 2] as usize
-            let sLen = srcMeta[fi *% 2 +% 1] as usize
-            if sOff +% sLen <= srcPool.count { DriverFS.printStr(":")
-                DriverFS.printU32(DeadCodeKernel.lineOfOffset(srcPool[sOff..(sOff +% sLen)], byteOffset: byteOff)) }
-        }
-    }
-    private static fun packCloneStreams(fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>, allIds: inout Span<u32>, tokFile: inout Span<u32>, tokOff: inout Span<u32>) -> usize {
-        var cur: usize = 0
-        let sentBase: u32 = CloneKernel.sentinelBase()
-        for idx in 0..fileCount {
-            let fi = order[idx] as usize
-            let tO = fileMeta[idx *% 8] as usize
-            let tC = fileMeta[idx *% 8 +% 1] as usize
-            let hasSrc: bool = fi *% 2 +% 1 < srcMeta.count && srcPool.count > 0
-            let sOff: usize = hasSrc ? (srcMeta[fi *% 2] as usize) : 0
-            let sLen: usize = hasSrc ? (srcMeta[fi *% 2 +% 1] as usize) : 0
-            let fSrc: Span<u8> = (hasSrc && sOff +% sLen <= srcPool.count) ? srcPool[sOff..(sOff +% sLen)] : srcPool[0..0]
-            cur = CloneKernel.appendFileStream(fSrc, tokPool[tO..(tO +% tC)], fileIdx: fi as u32, sentinel: sentBase +% (idx as u32), &allIds, &tokFile, &tokOff, curPos: cur)
-        }
-        cur
-    }
-    private static fun printClonePairs(pairs: usize, _ triples: Span<u32>, _ tokFile: Span<u32>, _ tokOff: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>) {
-        let showN: usize = pairs < 100 ? pairs : 100
-        for p in 0..showN {
+    private static fun printCloneLoc(_ b: AnalyzeBatch, fi: usize, line: u32) { DriverAnalyze.printPathAt(b.pathPool, b.pathOffs, fi: fi)
+        if line > 0 { DriverFS.printStr(":")
+            DriverFS.printU32(line) } }
+    private static fun emitFilteredClones(pairs: usize, _ triples: Span<u32>, _ tokFile: Span<u32>, _ tokOff: Span<u32>, _ b: AnalyzeBatch, _ fileToOrd: Span<u32>, printLines: bool, outRecs: inout Span<u32>, recCnt: inout Span<u32>) -> u32 {
+        var kept: u32 = 0
+        for p in 0..pairs {
             let pa = triples[p *% 3] as usize
             let pb = triples[p *% 3 +% 1] as usize
-            DriverFS.printStr("  clone (")
-            DriverFS.printU32(triples[p *% 3 +% 2])
-            DriverFS.printStr(" toks): ")
-            DriverAnalyze.printCloneLoc(pathPool, pathOffs, srcPool, srcMeta, fi: tokFile[pa] as usize, byteOff: tokOff[pa] as usize)
-            DriverFS.printStr(" <-> ")
-            DriverAnalyze.printCloneLoc(pathPool, pathOffs, srcPool, srcMeta, fi: tokFile[pb] as usize, byteOff: tokOff[pb] as usize)
-            DriverFS.printStr("\n")
+            let fiA = tokFile[pa] as usize
+            let fiB = tokFile[pb] as usize
+            let srcA: Span<u8> = DriverAnalyze.fileSrcSlice(b, fi: fiA)
+            let srcB: Span<u8> = DriverAnalyze.fileSrcSlice(b, fi: fiB)
+            if srcA.count > 0 && srcB.count > 0 && CloneKernel.isClonePairExempt(srcA, DriverAnalyze.fileTokSlice(b, fileToOrd, fi: fiA), offA: tokOff[pa] as usize, srcB, DriverAnalyze.fileTokSlice(b, fileToOrd, fi: fiB), offB: tokOff[pb] as usize) { continue }
+            let lineA: u32 = srcA.count > 0 ? DeadCodeKernel.lineOfOffset(srcA, byteOffset: tokOff[pa] as usize) : 0
+            let lineB: u32 = srcB.count > 0 ? DeadCodeKernel.lineOfOffset(srcB, byteOffset: tokOff[pb] as usize) : 0
+            let mlen: u32 = triples[p *% 3 +% 2]
+            DriverAnalyze.pushRec(&outRecs, &recCnt, rule: 3, fi: fiA as u32, line: lineA > 0 ? lineA : 1, aux: ((mlen & 0xFFFF) << 16) | (lineB & 0xFFFF))
+            if printLines && kept < 100 { DriverFS.printStr("  clone (")
+                DriverFS.printU32(mlen)
+                DriverFS.printStr(" toks): ")
+                DriverAnalyze.printCloneLoc(b, fi: fiA, line: lineA)
+                DriverFS.printStr(" <-> ")
+                DriverAnalyze.printCloneLoc(b, fi: fiB, line: lineB)
+                DriverFS.printStr("\n") }
+            kept +%= 1
         }
+        kept
     }
-    private static fun printSummary(_ tag: Str, fileCount: usize, metric: u32, _ unit: Str, t0: u64) {
-        DriverFS.printStr(tag)
-        DriverFS.printU32(fileCount as u32)
-        DriverFS.printStr(" files | ")
-        DriverFS.printU32(metric)
-        DriverFS.printStr(unit)
-        DriverFS.printMs(DriverFS.nowNs() -% t0)
-        DriverFS.printStr(")\n")
-    }
-    private static fun obligationKindLabel(_ kind: u32) -> Str {
-        kind == ObligationKind.heapLeak ? "heap_leak" : (kind == ObligationKind.doubleFree ? "double_free" : (kind == ObligationKind.fdLeak ? "fd_leak" : (kind == ObligationKind.lockLeak ? "lock_leak" : "secret_not_wiped (CWE-226)")))
-    }
-    private static fun printObligationFindings(_ pathPool: Span<u8>, _ pathOffs: Span<u32>, fi: usize, _ fSrc: Span<u8>, _ fToks: Span<u64>, _ findings: Span<u32>, fCnt: usize, printed: inout Span<u32>) {
-        for k in 0..fCnt {
-            if printed[0] >= 100 { break }
-            let fnTi = findings[k *% 4 +% 1] as usize
-            let varTi = findings[k *% 4 +% 2] as usize
-            let siteTi = findings[k *% 4 +% 3] as usize
-            DriverFS.printStr("  ")
-            DriverAnalyze.printPathAt(pathPool, pathOffs, fi: fi)
-            DriverFS.printStr(":")
-            DriverFS.printU32(siteTi < fToks.count ? DeadCodeKernel.lineOfOffset(fSrc, byteOffset: tokenOffset(fToks[siteTi])) : 1)
-            DriverFS.printStr(" :: ")
-            if fnTi < fToks.count { DriverAnalyze.printTokSpan(fSrc, fToks[fnTi]) }
-            DriverFS.printStr(" :: ")
-            DriverFS.printStr(DriverAnalyze.obligationKindLabel(findings[k *% 4]))
-            DriverFS.printStr(" on '")
-            if varTi < fToks.count { DriverAnalyze.printTokSpan(fSrc, fToks[varTi]) }
-            DriverFS.printStr("'\n")
-            printed[0] +%= 1
-        }
-    }
-    /// Runs `al inspect clones [--strict] [--auto] <files|dirs...>` backed by `CloneKernel` (Type-2 Suffix Array + Kasai LCP).
-    pub static fun runClonesWithSrc(
-        t0: u64, optFlags: u32, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>,
-        _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
-    ) -> i32 {
+    /// Collects `@target`-exempt & `al:allow`-filtered clone pairs via `CloneKernel`; returns kept count.
+    pub static fun scanCloneBatch(_ b: AnalyzeBatch, printLines: bool, outRecs: inout Span<u32>, recCnt: inout Span<u32>) -> u32 {
         var totalCap: usize = 0
-        for idx in 0..fileCount { totalCap +%= (fileMeta[idx *% 8 +% 1] as usize) +% 1 }
+        var maxFi: usize = b.fileCount
+        for idx in 0..b.fileCount {
+            totalCap +%= (b.fileMeta[idx *% 8 +% 1] as usize) +% 1
+            if (b.order[idx] as usize) >= maxFi { maxFi = (b.order[idx] as usize) +% 1 }
+        }
         let maxT: usize = CloneKernel.maxTokens()
         let bufCap: usize = totalCap > maxT ? maxT : (totalCap > 0 ? totalCap : 1)
         var allIds = Span<u32>.allocate(count: bufCap)
@@ -352,6 +349,7 @@ pub struct DriverAnalyze {
         var tmp = Span<u32>.allocate(count: bufCap)
         var lcp = Span<u32>.allocate(count: bufCap)
         var triples = Span<u32>.allocate(count: 12_288)
+        var fileToOrd = Span<u32>.allocate(count: maxFi +% 1)
         defer { allIds.deallocate()
             tokFile.deallocate()
             tokOff.deallocate()
@@ -359,11 +357,28 @@ pub struct DriverAnalyze {
             rank.deallocate()
             tmp.deallocate()
             lcp.deallocate()
-            triples.deallocate() }
-        let cur: usize = DriverAnalyze.packCloneStreams(fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, &allIds, &tokFile, &tokOff)
-        let pairs: usize = cur >= 48 ? CloneKernel.findClonePairs(allIds, n: cur, minimumTokens: 24, &sa, &rank, &tmp, &lcp, &triples) : 0
-        DriverAnalyze.printClonePairs(pairs: pairs, triples, tokFile, tokOff, pathPool, pathOffs, srcPool, srcMeta)
-        DriverAnalyze.printSummary("al clones: ", fileCount: fileCount, metric: pairs as u32, " structural clone pairs (", t0: t0)
+            triples.deallocate()
+            fileToOrd.deallocate() }
+        for k in 0..maxFi { fileToOrd[k] = b.fileCount as u32 }
+        var cur: usize = 0
+        let sentBase: u32 = CloneKernel.sentinelBase()
+        for idx in 0..b.fileCount {
+            let fi = b.order[idx] as usize
+            fileToOrd[fi] = idx as u32
+            let tO = b.fileMeta[idx *% 8] as usize
+            let fSrc: Span<u8> = DriverAnalyze.fileSrcSlice(b, fi: fi)
+            cur = CloneKernel.appendFileStream(fSrc, b.tokPool[tO..(tO +% (b.fileMeta[idx *% 8 +% 1] as usize))], fileIdx: fi as u32, sentinel: sentBase +% (idx as u32), &allIds, &tokFile, &tokOff, curPos: cur)
+        }
+        let rawPairs: usize = cur >= 48 ? CloneKernel.findClonePairs(allIds, n: cur, minimumTokens: 24, &sa, &rank, &tmp, &lcp, &triples) : 0
+        DriverAnalyze.emitFilteredClones(pairs: rawPairs, triples, tokFile, tokOff, b, fileToOrd, printLines: printLines, &outRecs, &recCnt)
+    }
+    /// Runs `al inspect clones [--strict] [--auto] <files|dirs...>` backed by `CloneKernel` with `@target` exemption.
+    pub static fun runClonesWithSrc(t0: u64, optFlags: u32, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>) -> i32 {
+        let b = AnalyzeBatch(fileCount: fileCount, order: order, pathPool: pathPool, pathOffs: pathOffs, srcPool: srcPool, srcMeta: srcMeta, tokPool: tokPool, fileMeta: fileMeta)
+        var dummyRec = Span<u32>(stack: 1)
+        var dummyCnt = Span<u32>(stack: 1)
+        let pairs: u32 = DriverAnalyze.scanCloneBatch(b, printLines: true, &dummyRec, &dummyCnt)
+        DriverAnalyze.printSummary("al clones: ", fileCount: fileCount, metric: pairs, " structural clone pairs (", t0: t0)
         ((optFlags & 4096) != 0 && pairs > 0) ? 1 : 0
     }
     /// Compatibility entry point for `al clones` without `srcPool`/`srcMeta` (delegates to `CloneKernel`).
@@ -394,20 +409,15 @@ pub struct DriverAnalyze {
             fBuf.deallocate() }
         var st = Span<u32>(stack: 16)
         var fCnt = Span<usize>(stack: 1)
-        var printed = Span<u32>(stack: 1)
-        printed[0] = 0
         var total: u32 = 0
         for idx in 0..fileCount {
             let fi = order[idx] as usize
-            let sOff = srcMeta[fi *% 2] as usize
-            let tO = fileMeta[idx *% 8] as usize
-            let fSrc: Span<u8> = srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))]
-            let fToks: Span<u64> = tokPool[tO..(tO +% (fileMeta[idx *% 8 +% 1] as usize))]
+            let fSrc: Span<u8> = srcPool[(srcMeta[fi *% 2] as usize)..((srcMeta[fi *% 2] as usize) +% (srcMeta[fi *% 2 +% 1] as usize))]
+            let fToks: Span<u64> = tokPool[(fileMeta[idx *% 8] as usize)..((fileMeta[idx *% 8] as usize) +% (fileMeta[idx *% 8 +% 1] as usize))]
             let root: u32 = AstModParser.parseModule(fSrc, fToks, &ast, &extra, &st)
             if root != 0 && st[3] == 0 {
                 fCnt[0] = 0
                 ObligationKernel.analyzeModule(fSrc, fToks, ast, extra, root: root, &fBuf, &fCnt)
-                DriverAnalyze.printObligationFindings(pathPool, pathOffs, fi: fi, fSrc, fToks, fBuf, fCnt: fCnt[0], &printed)
                 total +%= fCnt[0] as u32
             }
         }
@@ -428,27 +438,28 @@ pub struct DriverAnalyze {
         }
         false
     }
-    private static fun emitMatchingStructMethods(_ fSrc: Span<u8>, _ fToks: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, d: u32, ownerTokIdx: usize, _ query: Str, qLen: usize, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, fi: usize) -> u32 {
+    private static fun printDeclHit(_ pathPool: Span<u8>, _ pathOffs: Span<u32>, fi: usize, _ fSrc: Span<u8>, _ fToks: Span<u64>, ownerTi: usize, nameTi: usize) {
+        DriverFS.printStr("  ")
+        DriverAnalyze.printPathAt(pathPool, pathOffs, fi: fi)
+        DriverFS.printStr(" :: ")
+        if ownerTi < fToks.count { DriverAnalyze.printTokSpan(fSrc, fToks[ownerTi])
+            DriverFS.printStr(".") }
+        DriverAnalyze.printTokSpan(fSrc, fToks[nameTi])
+        DriverFS.printStr("\n")
+    }
+    private static fun emitMatchingMembers(_ fSrc: Span<u8>, _ fToks: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, d: u32, ownerTi: usize, _ query: Str, qLen: usize, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, fi: usize) -> u32 {
         var hits: u32 = 0
         let mOff = AstArena.nodeA(ast, d) as usize
         for j in 0..(AstArena.nodeB(ast, d) as usize) {
             if mOff +% j >= extra.count { break }
             let m: u32 = extra[mOff +% j]
             let mti = AstArena.nodeToken(ast, m) as usize
-            if AstArena.nodeKind(ast, m) == AstKind.funDeclaration && mti < fToks.count && DriverAnalyze.tokMatchesQuery(fSrc, fToks[mti], query, qLen: qLen) {
-                DriverFS.printStr("  ")
-                DriverAnalyze.printPathAt(pathPool, pathOffs, fi: fi)
-                DriverFS.printStr(" :: ")
-                DriverAnalyze.printTokSpan(fSrc, fToks[ownerTokIdx])
-                DriverFS.printStr(".")
-                DriverAnalyze.printTokSpan(fSrc, fToks[mti])
-                DriverFS.printStr("\n")
-                hits +%= 1
-            }
+            if AstArena.nodeKind(ast, m) == AstKind.funDeclaration && mti < fToks.count && DriverAnalyze.tokMatchesQuery(fSrc, fToks[mti], query, qLen: qLen) { DriverAnalyze.printDeclHit(pathPool, pathOffs, fi: fi, fSrc, fToks, ownerTi: ownerTi, nameTi: mti)
+                hits +%= 1 }
         }
         hits
     }
-    private static fun isSearchableTopDecl(_ dk: u32) -> bool { dk == AstKind.funDeclaration || dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration || dk == AstKind.protocolDeclaration }
+    private static fun isSearchableDecl(_ dk: u32) -> bool { dk == AstKind.funDeclaration || dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration || dk == AstKind.protocolDeclaration }
     private static fun emitMatchingDecls(_ fSrc: Span<u8>, _ fToks: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, root: u32, _ query: Str, qLen: usize, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, fi: usize) -> u32 {
         var hits: u32 = 0
         let dOff = AstArena.nodeA(ast, root) as usize
@@ -457,19 +468,13 @@ pub struct DriverAnalyze {
             let d: u32 = extra[dOff +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
             let ti = AstArena.nodeToken(ast, d) as usize
-            if DriverAnalyze.isSearchableTopDecl(dk) && ti < fToks.count && DriverAnalyze.tokMatchesQuery(fSrc, fToks[ti], query, qLen: qLen) {
-                DriverFS.printStr("  ")
-                DriverAnalyze.printPathAt(pathPool, pathOffs, fi: fi)
-                DriverFS.printStr(" :: ")
-                DriverAnalyze.printTokSpan(fSrc, fToks[ti])
-                DriverFS.printStr("\n")
-                hits +%= 1
-            }
-            if (dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration) && ti < fToks.count { hits +%= DriverAnalyze.emitMatchingStructMethods(fSrc, fToks, ast, extra, d: d, ownerTokIdx: ti, query, qLen: qLen, pathPool, pathOffs, fi: fi) }
+            if DriverAnalyze.isSearchableDecl(dk) && ti < fToks.count && DriverAnalyze.tokMatchesQuery(fSrc, fToks[ti], query, qLen: qLen) { DriverAnalyze.printDeclHit(pathPool, pathOffs, fi: fi, fSrc, fToks, ownerTi: fToks.count, nameTi: ti)
+                hits +%= 1 }
+            if (dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration) && ti < fToks.count { hits +%= DriverAnalyze.emitMatchingMembers(fSrc, fToks, ast, extra, d: d, ownerTi: ti, query, qLen: qLen, pathPool, pathOffs, fi: fi) }
         }
         hits
     }
-    /// Runs `al inspect search [--auto] [-o <query>] <files|dirs...>` — case-insensitive declaration search across modules.
+    /// Runs `al inspect search [--auto] [-o <query>] <files|dirs...>` — case-insensitive declaration search.
     pub static fun runSearch(t0: u64, _ query: Str, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>) -> i32 {
         let effQuery: Str = DriverFS.strEquals(query, "out.ll") ? "" : query
         let qLen: usize = DriverFS.strLength(effQuery)
@@ -481,10 +486,8 @@ pub struct DriverAnalyze {
         var hits: u32 = 0
         for idx in 0..fileCount {
             let fi = order[idx] as usize
-            let sOff = srcMeta[fi *% 2] as usize
-            let tO = fileMeta[idx *% 8] as usize
-            let fSrc: Span<u8> = srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))]
-            let fToks: Span<u64> = tokPool[tO..(tO +% (fileMeta[idx *% 8 +% 1] as usize))]
+            let fSrc: Span<u8> = srcPool[(srcMeta[fi *% 2] as usize)..((srcMeta[fi *% 2] as usize) +% (srcMeta[fi *% 2 +% 1] as usize))]
+            let fToks: Span<u64> = tokPool[(fileMeta[idx *% 8] as usize)..((fileMeta[idx *% 8] as usize) +% (fileMeta[idx *% 8 +% 1] as usize))]
             let root: u32 = AstModParser.parseModule(fSrc, fToks, &ast, &extra, &st)
             if root != 0 && st[3] == 0 { hits +%= DriverAnalyze.emitMatchingDecls(fSrc, fToks, ast, extra, root: root, effQuery, qLen: qLen, pathPool, pathOffs, fi: fi) }
         }
@@ -492,5 +495,4 @@ pub struct DriverAnalyze {
         0
     }
 }
-
 test "DriverAnalyze exposes 32,768-slot clone table capacity" { expect(DriverAnalyze.cloneTableCapacity() == 32_768) }

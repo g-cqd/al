@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.121.0] — Wave 121: Symbolic Affine Difference (`SpecRelDiff`) & `--strict-specs`, `SimdEquiv` v2, Path-Sensitive CFG Resource Obligations (`CWE-226`), Paired `sha256hPair` (`2.56 GB/s`) + Wave 120 Gate #118 (`ff03fb88`)
+
+- **Symbolic Affine Difference (`x - y`), Disjunction Split (`!A => B`) & `--strict-specs` (`compiler/verify/spec_rel_diff.al`, `t_w121_relational_diff_strict_specs` `3/3`):**
+  - Added `SpecRelDiff` & wired `--strict-specs` into `spec_verify.al`, `spec_verify_eval.al`, and `al_diag.al` — refuting `x+2` claiming `result == x+1` (`P5e`), `x+5` claiming `result <= x` (`PRF-C2`), and `result in [0,10]` claiming `result == 0 || result == 1` (`PRF-C3`), lifting compiler self-host to **`456` genuine user RUP proofs** on `319` compiler files (`293/293` soundness PASS).
+- **`SimdEquiv` v2 — Multi-ISA `@target` Overloads, Struct Methods, Literals & Commutative Canonicalization (`simd_equiv.al`, `t_w121_simd_equiv_v2` `3/3`):**
+  - Upgraded `SimdEquiv` to verify `@target(scalar|neon|avx2|simd)` multi-ISA overloads, `struct`/`enum`-scoped `equiv`, integer literals, and 128-bit commutative subtree canonicalization (`590/590` `std/` verified).
+- **Path-Sensitive CFG Resource Obligations & `CWE-226` Secret-Wipe Analyzer (`compiler/analyze/obligations.al`, `t_w121_cfg_resource_obligations` `4/4`):**
+  - Replaced `countLeakPatterns` with `ObligationKernel` (`0.16 ms`, `--strict` exit `1`), catching early-return heap leaks, double-free, FD/lock leaks, and unwiped `SecretBytes` while honoring `defer` and ownership transfer.
+- **Paired `Simd4<u32>.sha256hPair` (`2.56 GB/s`) & Wave 120 Gate #118 (`t_w121_sha256h_pair_accel` `2/2`, `118/118`, `348/348 = 100.0%` coverage):**
+  - Added `0xFFFF_FE6E` `Simd4__sha256h_pair` (`2.23 -> 2.56 GB/s`, `+14.8%`, within `0.8%` of Apple `CC_SHA256` ASM, `17/17` `test_crypto_ct.sh` PASS); added Wave 120 Gate #118 (`11/11` W120 tests + live `std/ml` `69` files `--stats`) and synced `CHANGELOG.md` & `docs-site/content/reference/`.
+
+---
+
 ## [0.120.0] — Wave 120 Milestone: Honest Proof Accounting (`al verify --stats`), Fail-Closed TCB & `LemmaDag` (`512`), Honest `CertTV`/`CertArm64` Verdicts, `pub use` & Multi-Root `--auto` + Wave 119 Gate #117 (`d3a44a96`)
 
 - **Honest Proof Accounting & `al verify --stats` (`checker.al`, `spec_verify.al`, `al_diag.al`, `t_w120_honest_proof_accounting` `2/2`):**

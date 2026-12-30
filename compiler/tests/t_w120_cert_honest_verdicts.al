@@ -60,11 +60,10 @@ test "W120-C: Exhaustive i1/i8 & structurally identical i64 IR certify cleanly; 
     expect(CertTv.validateBodies(preI8, preLen: preI8.count, postI8, postLen: postI8.count, bits: 8, domMax: 255, &model, &stats) == 0)
     expect(stats[0] == 256 && stats[1] == 2)
 
-    // Exhaustive i8 power-of-2 urem -> and across all 256 * 8 = 2048 pairs -> 0=CERTIFIED
+    // Note: 2-arg `urem i8 %p0, %p1` vs `and i8 %p0, (%p1 - 1)` is NOT valid for non-power-of-2 `%p1` (e.g. %p1=3) -> MUST NOT return 0!
     let prePow2: Span<u8> = b"  %0 = urem i8 %p0, %p1\n  ret i8 %0\n"
     let postPow2: Span<u8> = b"  %0 = sub i8 %p1, 1\n  %1 = and i8 %p0, %0\n  ret i8 %1\n"
-    expect(CertTv.validateBodies(prePow2, preLen: prePow2.count, postPow2, postLen: postPow2.count, bits: 8, domMax: 255, &model, &stats) == 0)
-    expect(stats[0] == 2048 && stats[1] == 2)
+    expect(CertTv.validateBodies(prePow2, preLen: prePow2.count, postPow2, postLen: postPow2.count, bits: 8, domMax: 255, &model, &stats) != 0)
 
     // Structurally identical i64 IR (with differing comments/whitespace) -> 0=CERTIFIED (stats[1] == 1)
     let preId: Span<u8> = b"; pre-opt\n  %0 = mul i64 %p0, 3\n  ret i64 %0\n"

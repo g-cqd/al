@@ -3508,6 +3508,33 @@ else
 fi
 }
 
+run_test_119() {
+    local TMP="$BASE_TMP/t_119"
+    local RES_FILE="$BASE_TMP/res_119.txt"
+    mkdir -p "$TMP"
+# 119. Wave 121 Permanent Gate (`t1259`): Symbolic affine difference `SpecRelDiff` & `--strict-specs`
+#      (`t_w121_relational_diff_strict_specs` 3/3 & `spec_rel_diff` 1/1), `SimdEquiv` v2 (`t_w121_simd_equiv_v2`
+#      3/3), path-sensitive CFG resource obligations & CWE-226 secret-wipe (`t_w121_cfg_resource_obligations`
+#      4/4 & `obligations` 1/1), and paired `Simd4<u32>.sha256hPair` (`t_w121_sha256h_pair_accel` 2/2)!
+local o_rd="" o_se="" o_ob="" o_sh="" o_sr="" o_ok=""
+if o_rd="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w121_relational_diff_strict_specs.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_rd" \
+    && o_se="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w121_simd_equiv_v2.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_se" \
+    && o_ob="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w121_cfg_resource_obligations.al 2>&1)" \
+    && grep -q '^al test: 4/4$' <<< "$o_ob" \
+    && o_sh="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w121_sha256h_pair_accel.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_sh" \
+    && o_sr="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/verify/spec_rel_diff.al 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_sr" \
+    && o_ok="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/analyze/obligations.al 2>&1)" \
+    && grep -q '^al test: 1/1$' <<< "$o_ok"; then
+    ok "119. Wave 121 gate (SpecRelDiff+--strict-specs 4/4, SimdEquiv v2 3/3, CFG Obligations 5/5, sha256hPair 2/2 = 14/14) passes"
+else
+    fail "119. Wave 121 gate failed: rd=$o_rd se=$o_se ob=$o_ob sh=$o_sh sr=$o_sr ok=$o_ok"
+fi
+}
+
 # Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
 # (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
@@ -3581,7 +3608,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3625,7 +3652,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 118); do
+for tid in $(seq 1 119); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3643,4 +3670,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 118 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 119 ]]

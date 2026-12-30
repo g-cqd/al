@@ -20,6 +20,7 @@ use compiler.driver.al_par
 use compiler.driver.al_paths
 use compiler.driver.al_pkg
 use compiler.driver.al_project
+use compiler.driver.al_quality
 use compiler.driver.al_runner
 use compiler.driver.al_tools
 use compiler.lint.linter
@@ -41,9 +42,9 @@ pub struct DriverCliAux {
     pub static fun isFeatureFlag(_ arg: Str) -> bool {
         DriverFS.strEquals(arg, "--whole-program") || DriverFS.strEquals(arg, "--opt-notes")
             || DriverFS.strEquals(arg, "--split-secrets-dmp") || DriverFS.strEquals(arg, "--certify-rup")
-            || DriverFS.strEquals(arg, "--check") || DriverFS.strEquals(arg, "--strict") || DriverFS.strEquals(arg, "-i")
+            || DriverCliAux.isCheckOrStrict(arg) || DriverFS.strEquals(arg, "-i")
             || DriverFS.strEquals(arg, "--in-place") || DriverFS.strEquals(arg, "--cert-ct")
-            || DriverFS.strEquals(arg, "--emit-bc") || DriverBuildExt.isExtFlag(arg) || DriverLlvmOpt.isSotaFlag(arg)
+            || DriverFS.strEquals(arg, "--emit-bc") || DriverBuildExt.isExtFlag(arg) || DriverLlvmOpt.isSotaFlag(arg) || DriverQuality.isQualityFlag(arg)
     }
     private static fun isEqOpt(_ arg: Str) -> bool {
         var k = Span<u32>(stack: 1)
@@ -111,7 +112,7 @@ pub struct DriverCliAux {
         if DriverFS.strEquals(modeStr, "bench") { return 11 }
         if DriverFS.strEquals(modeStr, "audit") { return 12 }
         if DriverFS.strEquals(modeStr, "doc") { return 13 }
-        DriverCliTools.parseToolMode(modeStr)
+        DriverFS.strEquals(modeStr, "quality") ? 25 : DriverCliTools.parseToolMode(modeStr)
     }
     pub static fun parseMode(_ modeStr: Str) -> u32 {
         if DriverFS.strEquals(modeStr, "resolve") { return 1 }
@@ -132,7 +133,7 @@ pub struct DriverCliAux {
         if DriverFS.strEquals(arg, "-i") || DriverFS.strEquals(arg, "--in-place") { return curFlags | 8192 }
         if DriverFS.strEquals(arg, "--cert-ct") { return curFlags | 16_384 }
         if DriverFS.strEquals(arg, "--emit-bc") || DriverFS.strEquals(arg, "--emit=bc") { return curFlags | 0x0800_0000 }
-        DriverLlvmOpt.parseOptExtraFlag(arg, curFlags: curFlags)
+        DriverQuality.parseQualityFlag(arg, curFlags: DriverLlvmOpt.parseOptExtraFlag(arg, curFlags: curFlags))
     }
     pub static fun parseOptFlag(_ arg: Str, curFlags: u32) -> u32 {
         if DriverFS.strEquals(arg, "-O0") { return (curFlags & 0xFFFF_FFF8) | 0 }
@@ -456,10 +457,7 @@ pub struct DriverCliAux {
         DriverFS.strEquals(cmd, "ffi") ? DriverCliAux.dispatchInspectOrFfi(t0: t0, argc: argc, argv, isInspect: false) : -1
     }
 
-    pub static fun runBench(
-        fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
-        _ tokPool: Span<u64>, _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>, _ syms: Span<u64>
-    ) -> i32 {
+    pub static fun runBench(fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>, _ syms: Span<u64>) -> i32 {
         var binPool = Span<u64>.allocate(count: 4_194_304)
         var bcur = Span<u32>(stack: 32)
         let symCnt: u32 = fileMeta[32_775]

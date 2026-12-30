@@ -39,6 +39,7 @@ use compiler.verify.ownership_stmts
 use compiler.verify.protocol_axioms
 use compiler.tcb.sat_core
 use compiler.verify.sendable_check
+use compiler.verify.session_ic3
 use compiler.verify.simd_equiv
 use compiler.verify.spec_verify
 use compiler.verify.switch_exhaust
@@ -131,16 +132,12 @@ pub struct SelfHostCheck {
         functionNode: u32, lkeys: inout Span<u32>, lowners: inout Span<u32>, lcnt: inout Span<u32>
     ) {
         let mOff = AstArena.nodeA(ast, functionNode) as usize
-        if mOff +% 1 >= extra.count {
-            return
-        }
+        if mOff +% 1 >= extra.count { return }
         let pOff = extra[mOff] as usize
         let pCnt = extra[mOff +% 1] as usize
         for i in 0..pCnt {
-            if pOff +% i < extra.count {
-                let pn: u32 = extra[pOff +% i]
-                SelfHostCheckWalk.recordLocalOwner(src, tokens, ast, nameTok: AstArena.nodeToken(ast, pn), typeNode: AstArena.nodeA(ast, pn), initNode: 0, &lkeys, &lowners, &lcnt)
-            }
+            if pOff +% i < extra.count { let pn: u32 = extra[pOff +% i]
+                SelfHostCheckWalk.recordLocalOwner(src, tokens, ast, nameTok: AstArena.nodeToken(ast, pn), typeNode: AstArena.nodeA(ast, pn), initNode: 0, &lkeys, &lowners, &lcnt) }
         }
     }
 
@@ -272,6 +269,7 @@ pub struct SelfHostCheck {
             case 105 { (len == 9 && AstArena.tokenMatches(src, t, b"invariant")) ? 0x0008 : 0 }
             case 97 { (len == 5 && AstArena.tokenIsWord(src, t, 0x636E797361, len: 5)) ? 0x0400 : 0 }
             case 84 { (len == 9 && AstArena.tokenMatches(src, t, b"TaskGroup")) ? 0x0400 : 0 }
+            case 115 { (len == 7 && AstArena.tokenIsWord(src, t, 0x6E6F6973736573, len: 7)) ? 0x0800 : 0 }
             default { 0 }
         }
     }
@@ -460,9 +458,10 @@ pub struct SelfHostCheck {
         let eqErrs: u32 = SelfHostCheck.shouldRunSimdEquiv(modFlags: modFlags, rep) ? SimdEquiv.verifyModuleEquiv(src, tokens, ast, extra, moduleRoot: moduleRoot, deepMode: (r10 & SimdEquiv.deepFlagBit) != 0, &rep) : 0
         let isMetal: bool = (r10 & GpuFaialWarp.metalAirFlagBit) != 0 || ((r10 & TargetProp.maskFlag) != 0 && (r10 & 64) != 0)
         let gpuErrs: u32 = (isMetal || (modFlags & 0x0080) != 0) ? GpuFaialWarp.verifyModuleGpu(src, tokens, ast, extra, moduleRoot: moduleRoot, forceMetalAir: isMetal, &rep) : 0
+        let sessErrs: u32 = (modFlags & 0x0800) != 0 ? SessionSafetyChecker.verifyModuleSessions(src, tokens, &rep) : 0
         var fpOff = Span<usize>(stack: 1)
         let fpErrs: u32 = FpCastGuard.checkModuleFpCasts(src, tokens, &fpOff)
-        specErrs +% axErrs +% eqErrs +% gpuErrs +% fpErrs
+        specErrs +% axErrs +% eqErrs +% gpuErrs +% sessErrs +% fpErrs
     }
 
     /// Runs semantic checking plus real `spec { requires / ensures }` formal verification + RUP/LRAT certification on `mod_root`.

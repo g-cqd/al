@@ -44,7 +44,7 @@ pub struct DriverCert {
             if stats[1] == 1 { DriverFS.printStr(", structurally identical IR, ") }
             else { DriverFS.printStr(", ")
                 DriverFS.printU32(stats[0])
-                DriverFS.printStr(" exhaustive domain pts, ") }
+                DriverFS.printStr(stats[1] == 3 ? " QF_BV RUP proofs, " : " exhaustive domain pts, ") }
             DriverFS.printMs(DriverFS.nowNs() -% t0)
             DriverFS.printStr(")\n")
             return 0
