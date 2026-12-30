@@ -66,7 +66,113 @@ pub struct KDLParser: Sendable {
         }
     }
 
-    /// Skips a nested `/* ... */` KDL block comment starting at `start`.
+    @inline(always)
+    private static fun clampEnd(_ target: usize, end: usize) -> usize
+    spec { effects no_alloc, no_recursion } { target <= end ? target : end }
+
+    /// Single-proxy `@target(simd)` 64B `anyNonzero + movemask64` + 16B scan for either `b0` or `b1`.
+    private @target(simd) static fun findAny2(_ src: Span<u8>, from start: usize, end: usize, _ b0: u8, _ b1: u8) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= end && end <= src.count && end <= 1_000_000_000
+        ensures result >= start && result <= end
+    } {
+        var p: usize = start
+        let v0 = Simd16<u8>.splat(b0)
+        let v1 = Simd16<u8>.splat(b1)
+        while p + 64 <= end invariant p >= start && p <= end limit (end - p) + 1 {
+            let c0 = Simd16<u8>.load(src, at: p)
+            let c1 = Simd16<u8>.load(src, at: p + 16)
+            let c2 = Simd16<u8>.load(src, at: p + 32)
+            let c3 = Simd16<u8>.load(src, at: p + 48)
+            let m0 = c0.eqMask(v0) | c0.eqMask(v1)
+            let m1 = c1.eqMask(v0) | c1.eqMask(v1)
+            let m2 = c2.eqMask(v0) | c2.eqMask(v1)
+            let m3 = c3.eqMask(v0) | c3.eqMask(v1)
+            if (m0 | m1 | m2 | m3).anyNonzero() {
+                return KDLParser.clampEnd(p + (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize), end: end)
+            }
+            p += 64
+        }
+        while p + 16 <= end invariant p >= start && p <= end limit (end - p) + 1 {
+            let c = Simd16<u8>.load(src, at: p)
+            let mask: u32 = (c.eqMask(v0) | c.eqMask(v1)).movemask()
+            if mask != 0 { return KDLParser.clampEnd(p + (Bits.trailingZeros32(mask) as usize), end: end) }
+            p += 16
+        }
+        while p < end invariant p >= start && p <= end limit (end - p) + 1 {
+            if src[p] == b0 || src[p] == b1 { return p }
+            p += 1
+        }
+        end
+    }
+
+    private @target(scalar) static fun findAny2(_ src: Span<u8>, from start: usize, end: usize, _ b0: u8, _ b1: u8) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= end && end <= src.count && end <= 1_000_000_000
+        ensures result >= start && result <= end
+    } {
+        var p: usize = start
+        while p < end invariant p >= start && p <= end limit (end - p) + 1 {
+            if src[p] == b0 || src[p] == b1 { return p }
+            p += 1
+        }
+        end
+    }
+
+    @inline(always)
+    private static fun bareStopMask16(
+        _ v: Simd16<u8>, _ loLut: Simd16<u8>, _ hiLut: Simd16<u8>, _ loMask: Simd16<u8>, _ vZero: Simd16<u8>, _ vAll: Simd16<u8>
+    ) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } {
+        (loLut.tbl(v & loMask) & hiLut.tbl(v.shr(4))).eqMask(vZero) ^ vAll
+    }
+
+    /// Single-proxy `@target(simd)` 64B `tbl` + `anyNonzero + movemask64` scanner for KDL bare-token stop bytes.
+    private @target(simd) static fun findBareStop(_ src: Span<u8>, from start: usize, end: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= end && end <= src.count && end <= 1_000_000_000
+        ensures result >= start && result <= end
+    } {
+        var p: usize = start
+        let loLut = Simd16<u8>.make(2, 0, 2, 0, 0, 0, 0, 0, 0, 1, 1, 12, 0, 13, 0, 2)
+        let hiLut = Simd16<u8>.make(1, 0, 2, 4, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0)
+        let loMask = Simd16<u8>.splat(0x0F)
+        let vZero = Simd16<u8>.zero()
+        let vAll = Simd16<u8>.splat(0xFF)
+        while p + 64 <= end invariant p >= start && p <= end limit (end - p) + 1 {
+            let m0 = KDLParser.bareStopMask16(Simd16<u8>.load(src, at: p), loLut, hiLut, loMask, vZero, vAll)
+            let m1 = KDLParser.bareStopMask16(Simd16<u8>.load(src, at: p + 16), loLut, hiLut, loMask, vZero, vAll)
+            let m2 = KDLParser.bareStopMask16(Simd16<u8>.load(src, at: p + 32), loLut, hiLut, loMask, vZero, vAll)
+            let m3 = KDLParser.bareStopMask16(Simd16<u8>.load(src, at: p + 48), loLut, hiLut, loMask, vZero, vAll)
+            if (m0 | m1 | m2 | m3).anyNonzero() {
+                return KDLParser.clampEnd(p + (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize), end: end)
+            }
+            p += 64
+        }
+        while p + 16 <= end invariant p >= start && p <= end limit (end - p) + 1 {
+            let mask: u32 = KDLParser.bareStopMask16(Simd16<u8>.load(src, at: p), loLut, hiLut, loMask, vZero, vAll).movemask()
+            if mask != 0 { return KDLParser.clampEnd(p + (Bits.trailingZeros32(mask) as usize), end: end) }
+            p += 16
+        }
+        while p < end && !KDLParser.isBareStop(src[p]) invariant p >= start && p <= end limit (end - p) + 1 { p += 1 }
+        p
+    }
+
+    private @target(scalar) static fun findBareStop(_ src: Span<u8>, from start: usize, end: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= end && end <= src.count && end <= 1_000_000_000
+        ensures result >= start && result <= end
+    } {
+        var p: usize = start
+        while p < end && !KDLParser.isBareStop(src[p]) invariant p >= start && p <= end limit (end - p) + 1 { p += 1 }
+        p
+    }
+
+    /// Skips a nested `/* ... */` KDL block comment starting at `start` (64B SIMD scan for `/` or `*`).
     private static fun skipBlockComment(_ src: Span<u8>, from start: usize, end: usize) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -76,6 +182,8 @@ pub struct KDLParser: Sendable {
         var nest: u32 = 1
         var p: usize = start +% 2
         while p < end && nest > 0 invariant p >= start +% 2 && p <= end limit (end -% p) +% 1 {
+            p = KDLParser.findAny2(src, from: p, end: end, '/', '*')
+            if p >= end { break }
             if src[p] == '/' && p +% 1 < end && src[p +% 1] == '*' {
                 nest +%= 1
                 p +%= 2
@@ -95,9 +203,7 @@ pub struct KDLParser: Sendable {
         ensures result > start && result <= end +% 1
     } {
         if src[start +% 1] == '/' {
-            var p: usize = start +% 2
-            while p < end && src[p] != '\n' invariant p >= start +% 2 && p <= end limit (end -% p) +% 1 { p +%= 1 }
-            return p
+            return KDLParser.findAny2(src, from: start +% 2, end: end, '\n', '\n')
         }
         KDLParser.skipBlockComment(src, from: start, end: end)
     }
@@ -105,6 +211,55 @@ pub struct KDLParser: Sendable {
     private static fun isIgnorableSpace(_ c: u8, skipNewlines: bool) -> bool
     spec { effects no_alloc, no_recursion } {
         c == ' ' || c == '\t' || (skipNewlines && (c == '\n' || c == '\r' || c == ';'))
+    }
+
+    @inline(always)
+    private static fun nonSpaceMask16(_ v: Simd16<u8>, _ vSp: Simd16<u8>, _ vTab: Simd16<u8>, _ vLf: Simd16<u8>, _ vCr: Simd16<u8>, _ vSemi: Simd16<u8>, _ vAll: Simd16<u8>) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } {
+        (v.eqMask(vSp) | v.eqMask(vTab) | v.eqMask(vLf) | v.eqMask(vCr) | v.eqMask(vSemi)) ^ vAll
+    }
+
+    private @target(simd) static fun skipIgnorableRun(_ src: Span<u8>, from start: usize, end: usize, skipNewlines: bool) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= end && end <= src.count && end <= 1_000_000_000
+        ensures result >= start && result <= end
+    } {
+        var p: usize = start
+        let vSp = Simd16<u8>.splat(' ')
+        let vTab = Simd16<u8>.splat('\t')
+        let vLf = Simd16<u8>.splat(skipNewlines ? '\n' : ' ')
+        let vCr = Simd16<u8>.splat(skipNewlines ? '\r' : ' ')
+        let vSemi = Simd16<u8>.splat(skipNewlines ? ';' : ' ')
+        let vAll = Simd16<u8>.splat(0xFF)
+        while p + 64 <= end invariant p >= start && p <= end limit (end - p) + 1 {
+            let m0 = KDLParser.nonSpaceMask16(Simd16<u8>.load(src, at: p), vSp, vTab, vLf, vCr, vSemi, vAll)
+            let m1 = KDLParser.nonSpaceMask16(Simd16<u8>.load(src, at: p + 16), vSp, vTab, vLf, vCr, vSemi, vAll)
+            let m2 = KDLParser.nonSpaceMask16(Simd16<u8>.load(src, at: p + 32), vSp, vTab, vLf, vCr, vSemi, vAll)
+            let m3 = KDLParser.nonSpaceMask16(Simd16<u8>.load(src, at: p + 48), vSp, vTab, vLf, vCr, vSemi, vAll)
+            if (m0 | m1 | m2 | m3).anyNonzero() {
+                return KDLParser.clampEnd(p + (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize), end: end)
+            }
+            p += 64
+        }
+        while p + 16 <= end invariant p >= start && p <= end limit (end - p) + 1 {
+            let mask: u32 = KDLParser.nonSpaceMask16(Simd16<u8>.load(src, at: p), vSp, vTab, vLf, vCr, vSemi, vAll).movemask()
+            if mask != 0 { return KDLParser.clampEnd(p + (Bits.trailingZeros32(mask) as usize), end: end) }
+            p += 16
+        }
+        while p < end && KDLParser.isIgnorableSpace(src[p], skipNewlines: skipNewlines) invariant p >= start && p <= end limit (end - p) + 1 { p += 1 }
+        p
+    }
+
+    private @target(scalar) static fun skipIgnorableRun(_ src: Span<u8>, from start: usize, end: usize, skipNewlines: bool) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= end && end <= src.count && end <= 1_000_000_000
+        ensures result >= start && result <= end
+    } {
+        var p: usize = start
+        while p < end && KDLParser.isIgnorableSpace(src[p], skipNewlines: skipNewlines) invariant p >= start && p <= end limit (end - p) + 1 { p += 1 }
+        p
     }
 
     /// Skips horizontal spaces and `//`/`/*` comments; if `skipNewlines` is `true`, also skips `\r`, `\n`, and `;`.
@@ -116,10 +271,9 @@ pub struct KDLParser: Sendable {
     } {
         var p: usize = start
         while p < end invariant p >= start && p <= end limit (end -% p) +% 1 {
-            let c: u8 = src[p]
-            if KDLParser.isIgnorableSpace(c, skipNewlines: skipNewlines) {
-                p +%= 1
-            } else if c == '/' && p +% 1 < end && (src[p +% 1] == '/' || src[p +% 1] == '*') {
+            p = KDLParser.skipIgnorableRun(src, from: p, end: end, skipNewlines: skipNewlines)
+            if p >= end { break }
+            if src[p] == '/' && p +% 1 < end && (src[p +% 1] == '/' || src[p +% 1] == '*') {
                 let after: usize = KDLParser.skipComment(src, from: p, end: end)
                 guard after <= end else { return end +% 1 }
                 p = after
@@ -128,7 +282,7 @@ pub struct KDLParser: Sendable {
         p
     }
 
-    /// Scans either a quoted string `"..."` (returning end after `"`) or a bare KDL token.
+    /// Scans either a quoted string `"..."` (returning end after `"`) or a bare KDL token (64B SIMD accelerated).
     /// Returns `end +% 1` on unterminated string or empty token.
     private static fun scanAtom(_ src: Span<u8>, from start: usize, end: usize) -> usize
     spec {
@@ -139,16 +293,15 @@ pub struct KDLParser: Sendable {
         if src[start] == '"' {
             var p: usize = start +% 1
             while p < end invariant p > start && p <= end limit (end -% p) +% 1 {
+                p = KDLParser.findAny2(src, from: p, end: end, '"', '\\')
+                if p >= end { return end +% 1 }
                 if src[p] == '"' { return p +% 1 }
-                if src[p] == '\\' {
-                    guard p +% 1 < end else { return end +% 1 }
-                    p +%= 2
-                } else { p +%= 1 }
+                guard p +% 1 < end else { return end +% 1 }
+                p +%= 2
             }
             return end +% 1
         }
-        var p: usize = start
-        while p < end && !KDLParser.isBareStop(src[p]) invariant p >= start && p <= end limit (end -% p) +% 1 { p +%= 1 }
+        let p: usize = KDLParser.findBareStop(src, from: start, end: end)
         p == start ? end +% 1 : p
     }
 

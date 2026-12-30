@@ -1,6 +1,6 @@
 [package]
 name = "al"
-version = "0.117.0+w117"
+version = "0.118.0+w118"
 edition = "2026"
 entry = "compiler/driver/al_cli.al"
 

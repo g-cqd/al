@@ -31,6 +31,7 @@ use compiler.semir.verify_tnum
 use compiler.verify.actor_proto_check
 use compiler.verify.const_check
 use compiler.verify.effect_caps
+use compiler.verify.fp_cast_guard
 use compiler.verify.gpu_faial_warp
 use compiler.verify.invariant_verify
 use compiler.verify.ownership_linear
@@ -456,7 +457,9 @@ pub struct SelfHostCheck {
         let eqErrs: u32 = (modFlags & 0x0100) != 0 ? SimdEquiv.verifyModuleEquiv(src, tokens, ast, extra, moduleRoot: moduleRoot, deepMode: (r10 & SimdEquiv.deepFlagBit) != 0, &rep) : 0
         let isMetal: bool = (r10 & GpuFaialWarp.metalAirFlagBit) != 0 || ((r10 & TargetProp.maskFlag) != 0 && (r10 & 64) != 0)
         let gpuErrs: u32 = (isMetal || (modFlags & 0x0080) != 0) ? GpuFaialWarp.verifyModuleGpu(src, tokens, ast, extra, moduleRoot: moduleRoot, forceMetalAir: isMetal, &rep) : 0
-        specErrs +% axErrs +% eqErrs +% gpuErrs
+        var fpOff = Span<usize>(stack: 1)
+        let fpErrs: u32 = FpCastGuard.checkModuleFpCasts(src, tokens, &fpOff)
+        specErrs +% axErrs +% eqErrs +% gpuErrs +% fpErrs
     }
 
     /// Runs semantic checking plus real `spec { requires / ensures }` formal verification + RUP/LRAT certification on `mod_root`.

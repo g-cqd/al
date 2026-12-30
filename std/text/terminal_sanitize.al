@@ -119,6 +119,96 @@ pub struct TerminalSanitizer: Sendable {
         need
     }
 
+    @inline(always)
+    private static fun unsafeAsciiMask16(_ v: Simd16<u8>, _ vLo: Simd16<u8>, _ vSpan: Simd16<u8>) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } { v.sub(vLo).min(vSpan).eqMask(vSpan) }
+
+    /// Single-proxy `@target(simd)` 64B `anyNonzero + movemask64` + 16B scan for the first non-printable-ASCII byte
+    /// (`< 0x20` incl. ESC/C0, `0x7F` DEL, or `>= 0x80` C1/UTF-8/BiDi).
+    private @target(simd) static fun findUnsafeAscii64(_ src: Span<u8>, from start: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= src.count; ensures result >= start && result <= src.count } {
+        var i: usize = start
+        let count: usize = src.count
+        let vLo = Simd16<u8>.splat(0x20)
+        let vSpan = Simd16<u8>.splat(95)
+        while count -% i >= 64 invariant i >= start && i <= count limit count -% i {
+            let m0 = TerminalSanitizer.unsafeAsciiMask16(Simd16<u8>.load(src, at: i), vLo, vSpan)
+            let m1 = TerminalSanitizer.unsafeAsciiMask16(Simd16<u8>.load(src, at: i +% 16), vLo, vSpan)
+            let m2 = TerminalSanitizer.unsafeAsciiMask16(Simd16<u8>.load(src, at: i +% 32), vLo, vSpan)
+            let m3 = TerminalSanitizer.unsafeAsciiMask16(Simd16<u8>.load(src, at: i +% 48), vLo, vSpan)
+            if (m0 | m1 | m2 | m3).anyNonzero() {
+                let hit: usize = i +% (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize)
+                return hit <= count ? hit : count
+            }
+            i +%= 64
+        }
+        while count -% i >= 16 invariant i >= start && i <= count limit count -% i {
+            let mask: u32 = TerminalSanitizer.unsafeAsciiMask16(Simd16<u8>.load(src, at: i), vLo, vSpan).movemask()
+            if mask != 0 {
+                let hit: usize = i +% (Bits.trailingZeros32(mask) as usize)
+                return hit <= count ? hit : count
+            }
+            i +%= 16
+        }
+        while i < count invariant i >= start && i <= count limit 16 {
+            let b: u8 = src[i]
+            if b < 0x20 || b >= 0x7F { return i }
+            i +%= 1
+        }
+        count
+    }
+
+    private @target(scalar) static fun findUnsafeAscii64(_ src: Span<u8>, from start: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= src.count; ensures result >= start && result <= src.count } {
+        var i: usize = start
+        while i < src.count invariant i >= start && i <= src.count limit src.count -% i {
+            let b: u8 = src[i]
+            if b < 0x20 || b >= 0x7F { return i }
+            i +%= 1
+        }
+        src.count
+    }
+
+    /// Single-proxy `@target(simd)` 64B/16B `Simd16<u8>` bulk copy of safe printable ASCII (`0x20..0x7E`) into `out[wp..)`.
+    private @target(simd) static fun copySafeAscii64(out: inout Span<u8>, at wp: usize, _ src: Span<u8>, from i0: usize, count n: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires i0 <= src.count && n <= src.count -% i0 && wp <= out.count
+        ensures result <= n && wp +% result <= out.count
+    } {
+        let cap: usize = out.count -% wp
+        let maxN: usize = n < cap ? n : cap
+        var k: usize = 0
+        while maxN -% k >= 64 invariant k <= maxN limit maxN -% k {
+            Simd16<u8>.load(src, at: i0 +% k).store(&out, at: wp +% k)
+            Simd16<u8>.load(src, at: i0 +% k +% 16).store(&out, at: wp +% k +% 16)
+            Simd16<u8>.load(src, at: i0 +% k +% 32).store(&out, at: wp +% k +% 32)
+            Simd16<u8>.load(src, at: i0 +% k +% 48).store(&out, at: wp +% k +% 48)
+            k +%= 64
+        }
+        while maxN -% k >= 16 invariant k <= maxN limit maxN -% k {
+            Simd16<u8>.load(src, at: i0 +% k).store(&out, at: wp +% k)
+            k +%= 16
+        }
+        while k < maxN invariant k <= maxN limit 16 {
+            out[wp +% k] = src[i0 +% k]
+            k +%= 1
+        }
+        maxN
+    }
+
+    private @target(scalar) static fun copySafeAscii64(out: inout Span<u8>, at wp: usize, _ src: Span<u8>, from i0: usize, count n: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires i0 <= src.count && n <= src.count -% i0 && wp <= out.count
+        ensures result <= n && wp +% result <= out.count
+    } {
+        let cap: usize = out.count -% wp
+        let maxN: usize = n < cap ? n : cap
+        for k in 0..maxN { out[wp +% k] = src[i0 +% k] }
+        maxN
+    }
+
     private static fun emitBytes(out: inout Span<u8>, wp: usize, _ src: Span<u8>, from i: usize, count n: usize) -> usize
     spec { effects no_alloc, no_recursion; requires i <= src.count && n <= src.count - i } {
         var cur: usize = wp
@@ -140,7 +230,7 @@ pub struct TerminalSanitizer: Sendable {
     }
 
     /// Copies `src` into `out[pos..)` stripping all ANSI/VT escapes, C0/C1 controls (both UTF-8 & raw 8-bit `0x80..0x9F`),
-    /// DEL, and Unicode BiDi controls (`ALM`/`LRM`/`RLM`/overrides/isolates).
+    /// DEL, and Unicode BiDi controls (`ALM`/`LRM`/`RLM`/overrides/isolates) using 64B SIMD safe-ASCII bulk copies.
     pub static fun writeSafe(
         out: inout Span<u8>,
         at pos: usize,
@@ -151,6 +241,12 @@ pub struct TerminalSanitizer: Sendable {
         var wp: usize = pos < out.count ? pos : out.count
         var i: usize = 0
         while i < src.count limit 1_048_576 {
+            let safeEnd: usize = TerminalSanitizer.findUnsafeAscii64(src, from: i)
+            if safeEnd > i {
+                wp +%= TerminalSanitizer.copySafeAscii64(&out, at: wp, src, from: i, count: safeEnd -% i)
+                i = safeEnd
+                if i >= src.count { break }
+            }
             let skipped: usize = TerminalSanitizer.skipControlOrBidi(src, at: i)
             if skipped > i { i = skipped
                 continue }
@@ -162,7 +258,7 @@ pub struct TerminalSanitizer: Sendable {
                 else { i +%= 1 }
                 continue
             }
-            if (b >= 0x20 && b < 0x7F) || TerminalSanitizer.isAllowedC0(b, allowNewlineTab: allowNewlineTab) {
+            if TerminalSanitizer.isAllowedC0(b, allowNewlineTab: allowNewlineTab) {
                 if wp < out.count { out[wp] = b
                     wp +%= 1 }
             }
@@ -177,6 +273,12 @@ pub struct TerminalSanitizer: Sendable {
     spec { effects no_alloc, no_recursion } {
         var i: usize = 0
         while i < src.count limit 1_048_576 {
+            let safeEnd: usize = TerminalSanitizer.findUnsafeAscii64(src, from: i)
+            if safeEnd > i {
+                guard out.write(text: src[i..safeEnd]) else { return false }
+                i = safeEnd
+                if i >= src.count { break }
+            }
             let skipped: usize = TerminalSanitizer.skipControlOrBidi(src, at: i)
             if skipped > i { i = skipped
                 continue }
@@ -189,7 +291,7 @@ pub struct TerminalSanitizer: Sendable {
                 } else { i +%= 1 }
                 continue
             }
-            if (b >= 0x20 && b < 0x7F) || TerminalSanitizer.isAllowedC0(b, allowNewlineTab: allowNewlineTab) {
+            if TerminalSanitizer.isAllowedC0(b, allowNewlineTab: allowNewlineTab) {
                 guard out.write(text: src[i..(i +% 1)]) else { return false }
             }
             i +%= 1
@@ -200,25 +302,13 @@ pub struct TerminalSanitizer: Sendable {
     /// Buffer-free sanitizer returning an owned 24B SSO `String` with all ANSI/CSI/OSC/C0/C1/DEL/BiDi escapes stripped.
     pub static fun sanitize(_ src: Span<u8>, allowNewlineTab: bool = false) -> String {
         var out = String(capacity: src.count)
-        var i: usize = 0
-        while i < src.count limit 1_048_576 {
-            let skipped: usize = TerminalSanitizer.skipControlOrBidi(src, at: i)
-            if skipped > i { i = skipped
-                continue }
-            let b: u8 = src[i]
-            if b >= 0xC0 {
-                let uLen: usize = TerminalSanitizer.validUtf8MultiLen(src, at: i)
-                if uLen > 0 { out.appendBytes(src[i..(i +% uLen)])
-                    i +%= uLen }
-                else { i +%= 1 }
-                continue
-            }
-            if (b >= 0x20 && b < 0x7F) || TerminalSanitizer.isAllowedC0(b, allowNewlineTab: allowNewlineTab) {
-                out.append(b)
-            }
-            i +%= 1
-        }
+        _ = TerminalSanitizer.writeSafe(to: &out, src, allowNewlineTab: allowNewlineTab)
         out
+    }
+
+    private static fun isForbiddenSingleByte(_ b: u8, allowNewlineTab: bool) -> bool
+    spec { effects no_alloc, no_recursion } {
+        b == 0x1B || b == 0x7F || (b >= 0x80 && b <= 0xBF) || (b < 0x20 && !TerminalSanitizer.isAllowedC0(b, allowNewlineTab: allowNewlineTab))
     }
 
     /// Returns `true` iff `src` contains zero ANSI/VT escapes, disallowed C0/C1 controls (UTF-8 or raw 8-bit),
@@ -227,9 +317,10 @@ pub struct TerminalSanitizer: Sendable {
     spec { effects no_alloc, no_recursion } {
         var i: usize = 0
         while i < src.count limit 1_048_576 {
+            i = TerminalSanitizer.findUnsafeAscii64(src, from: i)
+            if i >= src.count { return true }
             let b: u8 = src[i]
-            if b == 0x1B || b == 0x7F || (b >= 0x80 && b <= 0x9F) { return false }
-            if b < 0x20 && !TerminalSanitizer.isAllowedC0(b, allowNewlineTab: allowNewlineTab) { return false }
+            if TerminalSanitizer.isForbiddenSingleByte(b, allowNewlineTab: allowNewlineTab) { return false }
             if TerminalSanitizer.isUtf8C1(src, at: i) || TerminalSanitizer.bidiSeqLen(src, at: i) > 0 { return false }
             if b >= 0xC0 {
                 let uLen: usize = TerminalSanitizer.validUtf8MultiLen(src, at: i)
@@ -237,7 +328,6 @@ pub struct TerminalSanitizer: Sendable {
                 i +%= uLen
                 continue
             }
-            if b >= 0x80 { return false }
             i +%= 1
         }
         true

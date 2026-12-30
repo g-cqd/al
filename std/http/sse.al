@@ -15,7 +15,39 @@ use al.std.text.text_stream
 
 /// WHATWG Server-Sent Events (SSE) wire encoder over `TextOutputStream` with strict CR/LF/NUL injection prevention (`proven`).
 pub struct SSECodec: Sendable {
-    private static fun hasLineBreakOrNull(_ s: Span<u8>) -> bool
+    @inline(always)
+    private static fun crLfNulMask16(_ v: Simd16<u8>, _ vZero: Simd16<u8>, _ vLf: Simd16<u8>, _ vCr: Simd16<u8>) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } { v.eqMask(vZero) | v.eqMask(vLf) | v.eqMask(vCr) }
+
+    /// Single-proxy `@target(simd)` 64B `anyNonzero` + 16B scan rejecting CR, LF, or NUL bytes in SSE fields.
+    private @target(simd) static fun hasLineBreakOrNull(_ s: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let count: usize = s.count
+        let vZero = Simd16<u8>.zero()
+        let vLf = Simd16<u8>.splat('\n')
+        let vCr = Simd16<u8>.splat('\r')
+        var i: usize = 0
+        while count -% i >= 64 invariant i <= count limit count -% i {
+            let m0 = SSECodec.crLfNulMask16(Simd16<u8>.load(s, at: i), vZero, vLf, vCr)
+            let m1 = SSECodec.crLfNulMask16(Simd16<u8>.load(s, at: i +% 16), vZero, vLf, vCr)
+            let m2 = SSECodec.crLfNulMask16(Simd16<u8>.load(s, at: i +% 32), vZero, vLf, vCr)
+            let m3 = SSECodec.crLfNulMask16(Simd16<u8>.load(s, at: i +% 48), vZero, vLf, vCr)
+            if (m0 | m1 | m2 | m3).anyNonzero() { return true }
+            i +%= 64
+        }
+        while count -% i >= 16 invariant i <= count limit count -% i {
+            if SSECodec.crLfNulMask16(Simd16<u8>.load(s, at: i), vZero, vLf, vCr).anyNonzero() { return true }
+            i +%= 16
+        }
+        while i < count invariant i <= count limit 16 {
+            let b: u8 = s[i]
+            if b == 0 || b == '\n' || b == '\r' { return true }
+            i +%= 1
+        }
+        false
+    }
+
+    private @target(scalar) static fun hasLineBreakOrNull(_ s: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion } {
         for i in 0..s.count {
             let b: u8 = s[i]
@@ -34,11 +66,51 @@ pub struct SSECodec: Sendable {
         retryMs == 0 || (out.write(text: b"retry: ") && TextStreamFmt.writeU64(to: &out, retryMs as u64) && TextStreamFmt.writeByte(to: &out, '\n'))
     }
 
-    private static fun nextLineEnd(_ data: Span<u8>, from start: usize) -> usize
+    @inline(always)
+    private static fun crLfMask16(_ v: Simd16<u8>, _ vCr: Simd16<u8>, _ vLf: Simd16<u8>) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } { v.eqMask(vCr) | v.eqMask(vLf) }
+
+    /// Scalar reference scanner for the next `\r` or `\n` in `data[start..data.count)`.
+    pub static fun nextLineEndScalar(_ data: Span<u8>, from start: usize) -> usize
     spec { effects no_alloc, no_recursion; requires start <= data.count; ensures result >= start && result <= data.count } {
         var i: usize = start
-        while i < data.count && data[i] != '\r' && data[i] != '\n' limit data.count -% start +% 1 { i +%= 1 }
+        while i < data.count && data[i] != '\r' && data[i] != '\n' invariant i >= start && i <= data.count limit data.count -% start +% 1 { i +%= 1 }
         i
+    }
+
+    /// Single-proxy `@target(simd)` 64B `anyNonzero + movemask64` + 16B scan for the next `\r` or `\n` SSE line break.
+    pub @target(simd) static fun nextLineEnd(_ data: Span<u8>, from start: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= data.count; ensures result >= start && result <= data.count } {
+        var i: usize = start
+        let count: usize = data.count
+        let vCr = Simd16<u8>.splat('\r')
+        let vLf = Simd16<u8>.splat('\n')
+        while count -% i >= 64 invariant i >= start && i <= count limit count -% i {
+            let m0 = SSECodec.crLfMask16(Simd16<u8>.load(data, at: i), vCr, vLf)
+            let m1 = SSECodec.crLfMask16(Simd16<u8>.load(data, at: i +% 16), vCr, vLf)
+            let m2 = SSECodec.crLfMask16(Simd16<u8>.load(data, at: i +% 32), vCr, vLf)
+            let m3 = SSECodec.crLfMask16(Simd16<u8>.load(data, at: i +% 48), vCr, vLf)
+            if (m0 | m1 | m2 | m3).anyNonzero() {
+                let hit: usize = i +% (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize)
+                return hit <= count ? hit : count
+            }
+            i +%= 64
+        }
+        while count -% i >= 16 invariant i >= start && i <= count limit count -% i {
+            let mask: u32 = SSECodec.crLfMask16(Simd16<u8>.load(data, at: i), vCr, vLf).movemask()
+            if mask != 0 {
+                let hit: usize = i +% (Bits.trailingZeros32(mask) as usize)
+                return hit <= count ? hit : count
+            }
+            i +%= 16
+        }
+        SSECodec.nextLineEndScalar(data, from: i)
+    }
+
+    /// Single-proxy `@target(scalar)` fallback for `nextLineEnd`.
+    pub @target(scalar) static fun nextLineEnd(_ data: Span<u8>, from start: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= data.count; ensures result >= start && result <= data.count } {
+        SSECodec.nextLineEndScalar(data, from: start)
     }
 
     private static fun writeDataLines(to out: inout some TextOutputStream, _ data: Span<u8>) -> bool

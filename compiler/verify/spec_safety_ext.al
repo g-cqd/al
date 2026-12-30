@@ -35,13 +35,16 @@ pub struct SpecSafetyExt {
         false
     }
 
+    private static fun signedTypeMin(_ ty: u64) -> i64 { ty == 5 ? -128 : (ty == 6 ? -32_768 : (ty == 7 ? -2_147_483_648 : (-9_223_372_036_854_775_807 -% 1))) }
+    private static fun shiftBitWidth(_ ty: u64) -> i64 { (ty == 1 || ty == 5) ? 8 : ((ty == 2 || ty == 6) ? 16 : ((ty == 3 || ty == 7) ? 32 : 64)) }
+
     private static fun checkSingleBinSafety(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ env: Span<u64>, hasReq: bool, expr: u32
     ) -> u32 {
         let op: u32 = AstArena.nodeAux(ast, expr)
         if op == 90 || op == 91 {
-            return SpecSafetyExt.checkShiftPoison(src, tokens, ast, extra, env, rhs: AstArena.nodeB(ast, expr))
+            return SpecSafetyExt.checkShiftPoison(src, tokens, ast, extra, env, lhs: AstArena.nodeA(ast, expr), rhs: AstArena.nodeB(ast, expr))
         }
         if op == 55 {
             return SpecSafetyExt.checkSignedDivOverflow(src, tokens, ast, extra, env, lhs: AstArena.nodeA(ast, expr), rhs: AstArena.nodeB(ast, expr))
@@ -97,16 +100,16 @@ pub struct SpecSafetyExt {
         }
         let lTy: u64 = (lv[2] >> 8) & 15
         let rTy: u64 = (rv[2] >> 8) & 15
-        if lTy < 5 || rTy < 5 {
+        if lTy < 5 || (rTy != 0 && rTy < 5) {
             return 0
         }
-        let canBeMin: bool = (lv[2] & 1) != 0
+        let canBeMin: bool = (lv[2] & 1) != 0 || (lv[0] as i64) <= SpecSafetyExt.signedTypeMin(lTy)
         let canBeNeg1: bool = (rv[2] & 1) != 0 || ((rv[0] as i64) <= -1 && ((rv[2] & 2) != 0 || (rv[1] as i64) >= -1))
         (canBeMin && canBeNeg1) ? 1 : 0
     }
 
     private static fun checkShiftPoison(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, rhs: u32
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, lhs: u32, rhs: u32
     ) -> u32 {
         let rk: u32 = AstArena.nodeKind(ast, rhs)
         if rk == AstKind.castExpression {
@@ -118,9 +121,12 @@ pub struct SpecSafetyExt {
             }
             return 0
         }
+        var lv = Span<u64>(stack: 4)
+        let lOk: bool = SpecEval.evalInterval(src, tokens, ast, extra, env, node: lhs, depth: 0, &lv)
+        let maxShift: i64 = lOk ? SpecSafetyExt.shiftBitWidth((lv[2] >> 8) & 15) : 64
         var rv = Span<u64>(stack: 4)
         if SpecEval.evalInterval(src, tokens, ast, extra, env, node: rhs, depth: 0, &rv) {
-            if (rv[2] & 1) != 0 || (rv[0] as i64) < 0 || ((rv[2] & 2) == 0 && (rv[1] as i64) >= 64) {
+            if (rv[2] & 1) != 0 || (rv[0] as i64) < 0 || ((rv[2] & 2) == 0 && (rv[1] as i64) >= maxShift) {
                 return 1
             }
         }
@@ -342,6 +348,109 @@ pub struct SpecSafetyExt {
             return 0
         }
         SpecSafetyExt.evalConstCmp(op: op, a: lv[0] as i64, b: rv[0] as i64) ? 0 : 1
+    }
+
+    private static fun narrowNeqBound(k: u32, c: i64, env: inout Span<u64>) {
+        let s: usize = SpecEnv.findVar(env, k: k)
+        if s == 0xFFFF_FFFF || s +% 3 >= env.count || (env[s +% 3] & 3) != 0 { return }
+        let lo = env[s +% 1] as i64
+        let hi = env[s +% 2] as i64
+        if lo == c && hi == c { SpecEnv.narrowVar(&env, k: k, nLo: c +% 1, nHi: c -% 1, nUb: 0) }
+        else if lo == c && c < 9_223_372_036_854_775_807 { SpecEnv.narrowVar(&env, k: k, nLo: c +% 1, nHi: hi, nUb: 0) }
+        else if hi == c && c > -9_223_372_036_854_775_807 { SpecEnv.narrowVar(&env, k: k, nLo: lo, nHi: c -% 1, nUb: 0) }
+    }
+
+    private static fun narrowCmpBound(eo: u32, k: u32, c: i64, env: inout Span<u64>) {
+        switch eo {
+            case 48 { SpecEnv.narrowVar(&env, k: k, nLo: c, nHi: c, nUb: 0) }
+            case 49 { SpecSafetyExt.narrowNeqBound(k: k, c: c, &env) }
+            case 51 { SpecEnv.narrowVar(&env, k: k, nLo: c, nHi: 0, nUb: 2) }
+            case 46 { if c < 9_223_372_036_854_775_807 { SpecEnv.narrowVar(&env, k: k, nLo: c +% 1, nHi: 0, nUb: 2) } }
+            case 50 { SpecEnv.narrowVar(&env, k: k, nLo: 0, nHi: c, nUb: 1) }
+            case 45 { SpecEnv.narrowVar(&env, k: k, nLo: 0, nHi: c -% 1, nUb: 1) }
+            default {}
+        }
+    }
+
+    /// Narrows `env` with the logical negation of `condN` (for ternary `else` branches); returns `true` iff a var-const bound narrowed.
+    pub static fun applyNegatedCond(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, condN: u32, env: inout Span<u64>) -> bool {
+        if condN == 0 { return false }
+        let ck: u32 = AstArena.nodeKind(ast, condN)
+        if ck == AstKind.unary && AstArena.nodeAux(ast, condN) == 71 {
+            SpecEval.applyRequires(src, tokens, ast, exprN: AstArena.nodeA(ast, condN), depth: 0, &env)
+            return true
+        }
+        if ck != AstKind.binary { return false }
+        let negOp: u32 = SpecEval.negateCmpOp(AstArena.nodeAux(ast, condN))
+        if negOp == 0 { return false }
+        var cv = Span<u64>(stack: 4)
+        var isS = Span<u8>(stack: 1)
+        var k: u32 = 0
+        var eo: u32 = negOp
+        if SpecEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeB(ast, condN), &cv) {
+            k = SpecEval.varOrSelfKey(src, tokens, ast, node: AstArena.nodeA(ast, condN), &isS)
+        } else if SpecEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeA(ast, condN), &cv) {
+            k = SpecEval.varOrSelfKey(src, tokens, ast, node: AstArena.nodeB(ast, condN), &isS)
+            eo = SpecEval.flipCmpOp(negOp)
+        }
+        if k != 0 {
+            SpecSafetyExt.narrowCmpBound(eo: eo, k: k, c: cv[0] as i64, &env)
+            return true
+        }
+        false
+    }
+
+    private static fun bodySafetyTokFlag(_ src: Span<u8>, _ t: u64, tk: u8, brDep: u32) -> u32 {
+        if (tk == 76 || tk == 77) && brDep > 0 { return 2 }
+        (tk == 25 && tokenLength(t) == 5 && AstArena.tokenIsWord(src, t, 0x6B63617473, len: 5)) ? 1 : 0
+    }
+
+    /// Scans a function body token range for `stack:` (`1`) and slice range ops (`2`) to skip unused safety passes.
+    pub static fun scanBodySafetyFlags(_ src: Span<u8>, _ tokens: Span<u64>, bodyTok: u32) -> u32 {
+        let start = bodyTok as usize
+        if start >= tokens.count || tokenKind(tokens[start]) != 33 { return 3 }
+        var bDep: u32 = 1
+        var brDep: u32 = 0
+        var flags: u32 = 0
+        var i: usize = start +% 1
+        while i < tokens.count && bDep > 0 limit 16_384 {
+            let t: u64 = tokens[i]
+            let tk: u8 = tokenKind(t)
+            if tk == 33 { bDep +%= 1 }
+            else if tk == 34 { bDep -%= 1 }
+            else if tk == 37 { brDep +%= 1 }
+            else if tk == 38 && brDep > 0 { brDep -%= 1 }
+            else { flags |= SpecSafetyExt.bodySafetyTokFlag(src, t, tk: tk, brDep: brDep) }
+            if flags == 3 { return 3 }
+            i +%= 1
+        }
+        bDep == 0 ? flags : 3
+    }
+
+    private static fun isNarrowUnsignedFull(_ lv: Span<u64>, _ rv: Span<u64>) -> bool {
+        let hi = lv[1] as i64
+        (lv[0] as i64) == 0 && (rv[0] as i64) == 0 && hi == (rv[1] as i64)
+            && (hi == 255 || hi == 65_535 || hi == 4_294_967_295) && (lv[2] & 4) == 0 && (rv[2] & 4) == 0
+    }
+
+    /// Checks `result > x`, `result < x`, or `result != x` liar claims when `result` is provably identical to `x`,
+    /// or `result > x` / `result >= x` liar claims on narrow unsigned wrapping (`u8`/`u16`/`u32`) results.
+    pub static fun isRelationalLiar(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ env: Span<u64>,
+        op: u32, lhsN: u32, rhsN: u32, _ lv: Span<u64>, _ rv: Span<u64>
+    ) -> bool {
+        if AstArena.nodeKind(ast, lhsN) != AstKind.ident || SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, lhsN)) != 0x0A37_7624 { return false }
+        let sameAsRet: bool = AstArena.nodeKind(ast, rhsN) == AstKind.ident && env[1] == (SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, rhsN)) as u64)
+        if sameAsRet && (op == 46 || op == 45 || op == 49) { return true }
+        !sameAsRet && (op == 51 || op == 46) && SpecSafetyExt.isNarrowUnsignedFull(lv, rv)
+    }
+
+    /// Returns `true` iff every pair `(a, b) ∈ [lLo, lHi] × [rLo, rHi]` satisfies ordering `op`.
+    pub static fun intervalOrderHolds(op: u32, lLo: i64, lHi: i64, rLo: i64, rHi: i64) -> bool {
+        let isGe: bool = op == 51 || op == 46
+        let a: i64 = isGe ? lLo : lHi
+        let b: i64 = isGe ? rHi : rLo
+        op == 51 ? (a >= b) : (op == 46 ? (a > b) : (op == 50 ? (a <= b) : (op == 45 ? (a < b) : false)))
     }
 
     /// Runs Wave-2 slice-bounds & sub-span mutable aliasing checks across `bodyNode`.

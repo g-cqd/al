@@ -189,16 +189,19 @@ pub struct FpCastGuard {
         }
     }
 
+    private static fun isLocalIdentBeforeAs(_ tokens: Span<u64>, at i: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        i > 0 && i +% 1 < tokens.count && tokenKind(tokens[i]) == 21
+            && tokenKind(tokens[i -% 1]) == 25 && !(i >= 2 && tokenKind(tokens[i -% 2]) == 42)
+    }
+
     private static fun auditCastAt(
         _ src: Span<u8>, _ tokens: Span<u64>, at i: usize,
         _ vars: Span<u64>, vCnt: usize, _ masks: Span<u32>, outFirstOff: inout Span<usize>
     ) -> u32
     spec { effects no_alloc, no_recursion } {
-        if i == 0 || i +% 1 >= tokens.count || tokenKind(tokens[i]) != 21 { return 0 }
-        if FpCastGuard.intTargetKind(src, tokens[i +% 1]) == 0 { return 0 }
-        let lhsTok: u64 = tokens[i -% 1]
-        if tokenKind(lhsTok) != 25 { return 0 }
-        let h: u64 = FpCastGuard.hashTok(src, lhsTok)
+        if !FpCastGuard.isLocalIdentBeforeAs(tokens, at: i) || FpCastGuard.intTargetKind(src, tokens[i +% 1]) == 0 { return 0 }
+        let h: u64 = FpCastGuard.hashTok(src, tokens[i -% 1])
         for k in 0..vCnt {
             if k < vars.count && vars[k] == h {
                 if (masks[k] & 3) == 3 { return 0 }
@@ -216,13 +219,21 @@ pub struct FpCastGuard {
         depth == 0 && tokenKind(tok) == 25 && (FpCastGuard.tokEq(src, tok, b"test") || FpCastGuard.tokEq(src, tok, b"suite"))
     }
 
+    private static fun isClampedFloatInit(_ src: Span<u8>, _ tokens: Span<u64>, at i: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if i +% 6 >= tokens.count || !FpCastGuard.tokEq(src, tokens[i +% 2], b"=") { return false }
+        let modOk: bool = FpCastGuard.tokEq(src, tokens[i +% 3], b"FloatMath") || FpCastGuard.tokEq(src, tokens[i +% 3], b"Float64Math")
+        modOk && tokenKind(tokens[i +% 4]) == 42 && FpCastGuard.tokEq(src, tokens[i +% 5], b"clamp") && tokenKind(tokens[i +% 6]) == 35
+    }
+
     private static fun maybeTrackFloatDecl(
-        _ src: Span<u8>, _ tokens: Span<u64>, at i: usize, vars: inout Span<u64>, countBox: inout Span<usize>
+        _ src: Span<u8>, _ tokens: Span<u64>, at i: usize, vars: inout Span<u64>, countBox: inout Span<usize>, masks: inout Span<u32>
     )
     spec { effects no_alloc, no_recursion; requires countBox.count >= 1 } {
         if i > 0 && i +% 1 < tokens.count && tokenKind(tokens[i]) == 41
             && tokenKind(tokens[i -% 1]) == 25 && FpCastGuard.isFloatTypeTok(src, tokens[i +% 1]) {
-            let _s: usize = FpCastGuard.findOrAddFloatVar(FpCastGuard.hashTok(src, tokens[i -% 1]), &vars, &countBox, add: true)
+            let s: usize = FpCastGuard.findOrAddFloatVar(FpCastGuard.hashTok(src, tokens[i -% 1]), &vars, &countBox, add: true)
+            if s < masks.count && FpCastGuard.isClampedFloatInit(src, tokens, at: i) { masks[s] |= 3 }
         }
     }
 
@@ -244,7 +255,7 @@ pub struct FpCastGuard {
             if tk == 33 { depth +%= 1 }
             else if tk == 34 && depth > 0 { depth -%= 1 }
             if tk == 4 { FpCastGuard.resetScope(&countBox, &masks) }
-            FpCastGuard.maybeTrackFloatDecl(src, tokens, at: i, &vars, &countBox)
+            FpCastGuard.maybeTrackFloatDecl(src, tokens, at: i, &vars, &countBox, &masks)
             FpCastGuard.recordGuardOnVar(src, tokens, at: i, vars, vCnt: countBox[0], &masks)
             violations +%= FpCastGuard.auditCastAt(src, tokens, at: i, vars, vCnt: countBox[0], masks, &outFirstOff)
         }

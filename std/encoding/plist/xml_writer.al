@@ -32,16 +32,104 @@ pub struct PlistXmlWriter: Sendable {
         for _ in 0..depth { out.append('\t') }
     }
 
+    @inline(always)
+    private static fun xmlUnsafeMask16(_ v: Simd16<u8>, _ vLo: Simd16<u8>, _ vSpan: Simd16<u8>, _ vAmp: Simd16<u8>, _ vLt: Simd16<u8>, _ vGt: Simd16<u8>) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } {
+        v.sub(vLo).min(vSpan).eqMask(vSpan) | v.eqMask(vAmp) | v.eqMask(vLt) | v.eqMask(vGt)
+    }
+
+    @inline(always)
+    private static fun isXmlSpecialByte(_ b: u8) -> bool spec { effects no_alloc, no_recursion } {
+        b < 0x20 || b >= 0x7F || b == '&' || b == '<' || b == '>'
+    }
+
+    @inline(always)
+    private static fun clampEnd(_ target: usize, end: usize) -> usize spec { effects no_alloc, no_recursion } {
+        target <= end ? target : end
+    }
+
+    /// Single-proxy `@target(simd)` 64B `anyNonzero + movemask64` + 16B scan for XML special/control/non-ASCII bytes.
+    private @target(simd) static fun findXmlSpecial64(_ src: Span<u8>, from start: usize, end: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= src.count; ensures result >= start && result <= end } {
+        var i: usize = start
+        let vLo = Simd16<u8>.splat(0x20)
+        let vSpan = Simd16<u8>.splat(95)
+        let vAmp = Simd16<u8>.splat('&')
+        let vLt = Simd16<u8>.splat('<')
+        let vGt = Simd16<u8>.splat('>')
+        while end -% i >= 64 invariant i >= start && i <= end limit end -% i {
+            let m0 = PlistXmlWriter.xmlUnsafeMask16(Simd16<u8>.load(src, at: i), vLo, vSpan, vAmp, vLt, vGt)
+            let m1 = PlistXmlWriter.xmlUnsafeMask16(Simd16<u8>.load(src, at: i +% 16), vLo, vSpan, vAmp, vLt, vGt)
+            let m2 = PlistXmlWriter.xmlUnsafeMask16(Simd16<u8>.load(src, at: i +% 32), vLo, vSpan, vAmp, vLt, vGt)
+            let m3 = PlistXmlWriter.xmlUnsafeMask16(Simd16<u8>.load(src, at: i +% 48), vLo, vSpan, vAmp, vLt, vGt)
+            if (m0 | m1 | m2 | m3).anyNonzero() { return PlistXmlWriter.clampEnd(i +% (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize), end: end) }
+            i +%= 64
+        }
+        while end -% i >= 16 invariant i >= start && i <= end limit end -% i {
+            let mask: u32 = PlistXmlWriter.xmlUnsafeMask16(Simd16<u8>.load(src, at: i), vLo, vSpan, vAmp, vLt, vGt).movemask()
+            if mask != 0 { return PlistXmlWriter.clampEnd(i +% (Bits.trailingZeros32(mask) as usize), end: end) }
+            i +%= 16
+        }
+        while i < end invariant i >= start && i <= end limit 16 {
+            if PlistXmlWriter.isXmlSpecialByte(src[i]) { return i }
+            i +%= 1
+        }
+        end
+    }
+
+    private @target(scalar) static fun findXmlSpecial64(_ src: Span<u8>, from start: usize, end: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= src.count; ensures result >= start && result <= end } {
+        var i: usize = start
+        while i < end invariant i >= start && i <= end limit end -% i {
+            let b: u8 = src[i]
+            if b < 0x20 || b >= 0x7F || b == '&' || b == '<' || b == '>' { return i }
+            i +%= 1
+        }
+        end
+    }
+
+    private static fun isIllegalXml10Triplet(_ raw: Span<u8>, at i: usize, length n: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires n <= raw.count } {
+        if i +% 2 >= n { return false }
+        let b0: u8 = raw[i]
+        let b1: u8 = raw[i +% 1]
+        let b2: u8 = raw[i +% 2]
+        (b0 == 0xED && b1 >= 0xA0 && b1 <= 0xBF && b2 >= 0x80 && b2 <= 0xBF)
+            || (b0 == 0xEF && b1 == 0xBF && (b2 == 0xBE || b2 == 0xBF))
+    }
+
+    /// Streams XML-1.0-safe text `raw[0..n)` directly into `out` using 64B SIMD plain-run bulk appends (`0` extra scratch).
+    private static fun writeEscapedSpan(out: inout String, _ raw: Span<u8>, length n: usize) {
+        var pos: usize = 0
+        while pos < n limit n +% 1 {
+            let hit: usize = PlistXmlWriter.findXmlSpecial64(raw, from: pos, end: n)
+            if hit > pos { out.appendBytes(raw[pos..hit]) }
+            if hit >= n { break }
+            if PlistXmlWriter.isIllegalXml10Triplet(raw, at: hit, length: n) {
+                pos = hit +% 3
+                continue
+            }
+            let b: u8 = raw[hit]
+            if b == '&' { out.appendBytes(b"&amp;") }
+            else if b == '<' { out.appendBytes(b"&lt;") }
+            else if b == '>' { out.appendBytes(b"&gt;") }
+            else if XMLWriter.isValidXml10Byte(b) { out.append(b) }
+            pos = hit +% 1
+        }
+    }
+
     private static fun writeEscapedSub(out: inout String, _ sub: Substring) {
         if sub.count == 0 { return }
+        if sub.count <= 256 {
+            var stk = Span<u8>(stack: 256)
+            let n: usize = sub.copyInto(&stk, at: 0)
+            PlistXmlWriter.writeEscapedSpan(&out, stk, length: n)
+            return
+        }
         var raw = Span<u8>.allocate(count: sub.count)
-        var esc = Span<u8>.allocate(count: sub.count *% 6 +% 8)
-        defer { raw.deallocate()
-            esc.deallocate() }
+        defer { raw.deallocate() }
         let n: usize = sub.copyInto(&raw, at: 0)
-        var st = Span<usize>(stack: 2)
-        XMLWriter.writeEscaped(&esc, &st, raw, length: n, escapeQuotes: false)
-        out.appendBytes(esc[0..st[0]])
+        PlistXmlWriter.writeEscapedSpan(&out, raw, length: n)
     }
 
     private static fun writeBase64Wrapped(out: inout String, _ sub: Substring, depth: usize, pretty: bool) {
@@ -111,7 +199,10 @@ pub struct PlistXmlWriter: Sendable {
             return }
         if k == PlistKind.date {
             let appleSec: f64 = Math.bitsToF64(n.payload)
-            let unixSec: i64 = (appleSec as i64) +% 978_307_200
+            var unixSec: i64 = 978_307_200
+            if appleSec >= -4503599627370495.0 && appleSec <= 4503599627370495.0 {
+                unixSec = (appleSec as i64) +% 978_307_200
+            }
             var db = Span<u8>(stack: 32)
             let dn: usize = RFC3339.format(unixSec, &db, at: 0)
             out.appendBytes(b"<date>")

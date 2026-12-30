@@ -21,6 +21,7 @@
 /// ```
 proven mod al.std.ml.moe_router
 
+use al.std.intrinsics.accel
 use al.std.math.float_math
 use al.std.ml.nn_ops
 use al.std.text.string
@@ -314,7 +315,30 @@ pub struct MoeRouter: Sendable {
         true
     }
 
-    /// Accumulates a routed expert output into `dst`: `dst[i] = fma(weight, expertOut[i], dst[i])` using 4-wide NEON `Simd4<f32>.fma` (`FMLA.4S`).
+    /// Computes MoE router logits `outLogits[e] = dot(gateWeights[e*hidden .. +hidden], hiddenState)`
+    /// via single-proxy `AlAccel.dotF32` (dual-accumulator `FMLA.4S`, zero allocations).
+    pub static fun scoreExperts(
+        _ gateWeights: Span<f32>, _ hiddenState: Span<f32>, expertCount: usize, hiddenDim: usize, outLogits: inout Span<f32>
+    ) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if expertCount == 0 || hiddenDim == 0 || expertCount > outLogits.count || hiddenDim > hiddenState.count || expertCount > 65_536 || hiddenDim > 65_536 {
+            return false
+        }
+        if expertCount *% hiddenDim > gateWeights.count { return false }
+        for e in 0..expertCount {
+            let off: usize = e *% hiddenDim
+            outLogits[e] = AlAccel.dotF32(gateWeights[off..(off +% hiddenDim)], hiddenState, count: hiddenDim)
+        }
+        true
+    }
+
+    /// Fail-closed Top-1 expert selection via single-proxy `AlAccel.argmaxF32` (`-1` on empty/all-NaN/all-`-inf`).
+    pub static fun argmaxExpert(_ logits: Span<f32>, expertCount: usize) -> i64
+    spec { effects no_alloc, no_recursion; requires expertCount <= logits.count } {
+        AlAccel.argmaxF32(logits, count: expertCount)
+    }
+
+    /// Accumulates a routed expert output into `dst`: `dst[i] = fma(weight, expertOut[i], dst[i])` using dual-unrolled 8-wide NEON `FMLA.4S`.
     pub static fun accumulateExpertOutput(
         dst: inout Span<f32>,
         _ expertOut: Span<f32>,
@@ -327,9 +351,13 @@ pub struct MoeRouter: Sendable {
         }
         let vw = Simd4<f32>.splat(weight)
         var i: usize = 0
-        while i +% 4 <= count limit 262_144 {
-            let vd = Simd4<f32>.load(dst, at: i)
-            Simd4<f32>.load(expertOut, at: i).fma(vw, vd).store(&dst, at: i)
+        while i +% 8 <= count limit 131_072 {
+            Simd4<f32>.load(expertOut, at: i).fma(vw, Simd4<f32>.load(dst, at: i)).store(&dst, at: i)
+            Simd4<f32>.load(expertOut, at: i +% 4).fma(vw, Simd4<f32>.load(dst, at: i +% 4)).store(&dst, at: i +% 4)
+            i +%= 8
+        }
+        while i +% 4 <= count limit 2 {
+            Simd4<f32>.load(expertOut, at: i).fma(vw, Simd4<f32>.load(dst, at: i)).store(&dst, at: i)
             i +%= 4
         }
         while i < count limit 4 {

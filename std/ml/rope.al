@@ -233,9 +233,29 @@ pub struct RotaryEmbedding: Sendable {
                 cosTab[i] = FloatMath.cos(angle)
                 sinTab[i] = FloatMath.sin(angle)
             }
+            let vZero = Simd4<f32>.splat(0.0)
             for h in 0..numHeads {
                 let base: usize = h *% headDim
-                for i in 0..half {
+                var i: usize = 0
+                while i +% 4 <= half limit 128 {
+                    let b: usize = base +% (2 *% i)
+                    let vx0 = Simd4<f32>.make(vec[b], vec[b +% 2], vec[b +% 4], vec[b +% 6])
+                    let vx1 = Simd4<f32>.make(vec[b +% 1], vec[b +% 3], vec[b +% 5], vec[b +% 7])
+                    let vc = Simd4<f32>.load(cosTab, at: i)
+                    let vs = Simd4<f32>.load(sinTab, at: i)
+                    let r0 = vx1.fma(vZero.sub(vs), vx0.mul(vc))
+                    let r1 = vx0.fma(vs, vx1.mul(vc))
+                    vec[b] = r0.lane(0)
+                    vec[b +% 1] = r1.lane(0)
+                    vec[b +% 2] = r0.lane(1)
+                    vec[b +% 3] = r1.lane(1)
+                    vec[b +% 4] = r0.lane(2)
+                    vec[b +% 5] = r1.lane(2)
+                    vec[b +% 6] = r0.lane(3)
+                    vec[b +% 7] = r1.lane(3)
+                    i +%= 4
+                }
+                while i < half limit 4 {
                     let c: f32 = cosTab[i]
                     let s: f32 = sinTab[i]
                     let idx: usize = base +% (2 *% i)
@@ -243,6 +263,7 @@ pub struct RotaryEmbedding: Sendable {
                     let x1: f32 = vec[idx +% 1]
                     vec[idx] = Math.fma32(x0, c, 0.0 - x1 * s)
                     vec[idx +% 1] = Math.fma32(x0, s, x1 * c)
+                    i +%= 1
                 }
             }
             return true

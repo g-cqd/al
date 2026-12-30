@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.117.0] — Wave 117: Codebase-Wide Generalization — 11-Bit Compiler ISA Inlining, Live `@target` → LLVM Features, 8× 64 B `movemask64` Scanners, HW `FEAT_SHA3` TurboSHAKE, Generalized `std/ml` & `std/math` + Wave 116 Gate #114 (`a032471a`)
+
+- **Compiler-Wide Zero-`bl` Hardware Inlining & Live `@target(...)` → LLVM `"target-features"` (`t_w117_generalized_target_features_inlining` `1/1`):**
+  - Encoded `@target(i8mm|bf16|fhm|crc32|dotprod|sme2|aes|sha2|sha3)` into `0xA1F0` header bits (`llvm_bin_pack.al`), widened `al_capi_simd3.al` to `11` ARM64 + `4` `x86_64` features, stamped per-function union `"target-features"` in `al_capi_ops.al`, and switched hardware 1–4 insn helpers across `al_capi_simd{,2,3}.al` & `al_capi_neon.al` to `alwaysInline: true` (`ZERO bl _Simd*/_Bits__*` across all hardware families).
+- **8 Generalized 64 B `anyNonzero+movemask64` & `Simd16` Scanners (`t_w117_generalized_simd64_scanners` `8/8`):**
+  - Upgraded `std/text/{ascii,utf8,log_scan}.al` (removing `unsafe` from `log_scan.al`), `std/encoding/{json/json_scan,json/json_string,toml}.al`, `std/http/h1/head_scan.al`, and `std/net/websocket.al` (`4/4` protocol oracles, `18/18` `x86_64`/`wasm32` cross-target PASS).
+- **Hardware `FEAT_SHA3` `std/crypto/turboshake.al` (`t_w117_turboshake_sha3_hw_accel` `2/2`):**
+  - Wired `Simd2<u64>.{eor3,rax1,bcax}` into `KeccakP12` (`20× bcax.16b + 4× rax1.2d + 8× eor3.16b`, `BL_SIMD_COUNT == 0`, RFC 9861 vectors PASS, ARM64 + `x86_64` CT CERTIFIED, `17/17` `test_crypto_ct.sh` PASS).
+- **Generalized `std/ml/` & `std/math/` + Wave 116 Gate #114 (`t_w117_generalized_ml_math_accel` `4/4`, `114/114`):**
+  - Upgraded `std/ml/{sdot_kernels,low_prec_fp,nn_ops}.al` and `std/math/{linalg,stats}.al` (`smmla`/`sdot`/`bfdot`/`bfmmla`/`fmlal`/`fmla`, `BL_SIMD_COUNT == 0`); added Wave 116 Gate #114 (`9/9` W116 tests) and synced `CHANGELOG.md` & `docs-site/content/reference/`.
+
+---
+
 ## [0.116.0] — Wave 116: Zero-`bl` In-Loop ARMv8.6-A Inlining & `--target arm64-v86`/`apple-m2`, `4× addp.16b` `movemask64`, Hardware `FEAT_SHA3` Keccak, `AlAccelMat` `bfmmla`/`sqrdmlah`, 6 SIMD `std/` Kernels + Wave 115 Gate #113 (`e1500279`)
 
 - **Zero-`bl` In-Loop ARMv8.6-A Inlining & `--target arm64-v86` / `apple-m2` (`al_capi_simd3.al`, `al_capi_ops.al`, `al_llvm{,_link}.al`, `t_w116_inloop_isa_inlining` `1/1`):**

@@ -105,6 +105,15 @@ pub linear struct MarkupBuffer {
         self.commitWriter(w)
     }
 
+    /// Appends a raw `Span<u8>` slice via `CheckedByteWriter`; latches `didOverflow` on exhaustion.
+    pub fun pushSlice(_ src: Span<u8>) {
+        if self.base == 0 || src.count == 0 { return }
+        var dst: Span<u8> = unsafe { Span((self.base +% 16) as *u8, count: self.cap as usize) }
+        var w: CheckedByteWriter = self.openWriter()
+        let _ok: bool = w.putSlice(&dst, src)
+        self.commitWriter(w)
+    }
+
     /// Appends a static ASCII/UTF-8 string literal via `CheckedByteWriter`.
     pub fun pushStr(_ lit: Str) {
         if self.base == 0 { return }
@@ -114,11 +123,7 @@ pub linear struct MarkupBuffer {
             if unsafe { lp[i] } == 0 { break }
             n +%= 1
         }
-        let src: Span<u8> = unsafe { Span(lp, count: n) }
-        var dst: Span<u8> = unsafe { Span((self.base +% 16) as *u8, count: self.cap as usize) }
-        var w: CheckedByteWriter = self.openWriter()
-        let _ok: bool = w.putSlice(&dst, src)
-        self.commitWriter(w)
+        self.pushSlice(unsafe { Span(lp, count: n) })
     }
 
     /// Appends a `MarkupDocument` range lowercased (for canonical lowercase HTML tag/attribute names).
@@ -212,12 +217,7 @@ pub struct HTMLScriptEscape: Sendable {
 
     private static fun copySpan(_ dst: MarkupBuffer, _ src: u64, from start: u64, to end: u64)
     spec { effects unsafe } {
-        let sp: *u8 = src
-        var i: u64 = start
-        while i < end limit 1_048_576 {
-            dst.pushByte(sp[i])
-            i +%= 1
-        }
+        if end > start { dst.pushSlice(Span((src +% start) as *u8, count: (end -% start) as usize)) }
     }
 
     private static fun copyStr(_ source: Str, len: inout u64) -> u64
@@ -334,23 +334,78 @@ pub struct HtmlEscape: Sendable {
         }
     }
 
+    @inline(always)
+    private static fun htmlSpecialMask16(
+        _ v: Simd16<u8>, _ vAmp: Simd16<u8>, _ vLt: Simd16<u8>, _ vGt: Simd16<u8>, _ vQ: Simd16<u8>, _ vAp: Simd16<u8>
+    ) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } {
+        v.eqMask(vAmp) | v.eqMask(vLt) | v.eqMask(vGt) | v.eqMask(vQ) | v.eqMask(vAp)
+    }
+
+    @inline(always)
+    private static fun isHtmlSpecialByte(_ b: u8, inAttr: bool) -> bool spec { effects no_alloc, no_recursion } {
+        b == '&' || b == '<' || b == '>' || (inAttr && (b == '"' || b == '\''))
+    }
+
+    @inline(always)
+    private static fun clampCount(_ hit: usize, count: usize) -> usize spec { effects no_alloc, no_recursion } {
+        hit <= count ? hit : count
+    }
+
+    /// Single-proxy `@target(simd)` 64B `anyNonzero + movemask64` + 16B scan for HTML special bytes (`& < >`, plus `" '` when `inAttr`).
+    pub @target(simd) static fun findSpecial64(_ src: Span<u8>, from start: usize, inAttr: bool) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= src.count; ensures result >= start && result <= src.count } {
+        var i: usize = start
+        let count: usize = src.count
+        let vAmp = Simd16<u8>.splat('&')
+        let vLt = Simd16<u8>.splat('<')
+        let vGt = Simd16<u8>.splat('>')
+        let vQ = Simd16<u8>.splat(inAttr ? '"' : '&')
+        let vAp = Simd16<u8>.splat(inAttr ? '\'' : '&')
+        while count -% i >= 64 invariant i >= start && i <= count limit count -% i {
+            let m0 = HtmlEscape.htmlSpecialMask16(Simd16<u8>.load(src, at: i), vAmp, vLt, vGt, vQ, vAp)
+            let m1 = HtmlEscape.htmlSpecialMask16(Simd16<u8>.load(src, at: i +% 16), vAmp, vLt, vGt, vQ, vAp)
+            let m2 = HtmlEscape.htmlSpecialMask16(Simd16<u8>.load(src, at: i +% 32), vAmp, vLt, vGt, vQ, vAp)
+            let m3 = HtmlEscape.htmlSpecialMask16(Simd16<u8>.load(src, at: i +% 48), vAmp, vLt, vGt, vQ, vAp)
+            if (m0 | m1 | m2 | m3).anyNonzero() { return HtmlEscape.clampCount(i +% (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize), count: count) }
+            i +%= 64
+        }
+        while count -% i >= 16 invariant i >= start && i <= count limit count -% i {
+            let mask: u32 = HtmlEscape.htmlSpecialMask16(Simd16<u8>.load(src, at: i), vAmp, vLt, vGt, vQ, vAp).movemask()
+            if mask != 0 { return HtmlEscape.clampCount(i +% (Bits.trailingZeros32(mask) as usize), count: count) }
+            i +%= 16
+        }
+        while i < count invariant i >= start && i <= count limit 16 {
+            if HtmlEscape.isHtmlSpecialByte(src[i], inAttr: inAttr) { return i }
+            i +%= 1
+        }
+        count
+    }
+
+    /// Single-proxy `@target(scalar)` fallback for `findSpecial64`.
+    pub @target(scalar) static fun findSpecial64(_ src: Span<u8>, from start: usize, inAttr: bool) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= src.count; ensures result >= start && result <= src.count } {
+        var i: usize = start
+        while i < src.count invariant i >= start && i <= src.count limit src.count -% i {
+            let b: u8 = src[i]
+            if b == '&' || b == '<' || b == '>' || (inAttr && (b == '"' || b == '\'')) { return i }
+            i +%= 1
+        }
+        src.count
+    }
+
     private static fun writeStream(to stream: inout some TextOutputStream, _ src: Span<u8>, inAttr: bool) -> bool
     spec { effects no_alloc, no_recursion } {
         var seg: usize = 0
-        for i in 0..src.count {
-            let ent: Span<u8> = HtmlEscape.entityFor(src[i], inAttr: inAttr)
-            if ent.count > 0 {
-                if i > seg {
-                    let okSeg: bool = stream.write(text: src[seg..i])
-                    if !okSeg { return false }
-                }
-                let okEnt: bool = stream.write(text: ent)
-                if !okEnt { return false }
-                seg = i +% 1
-            }
+        while seg < src.count limit src.count +% 1 {
+            let hit: usize = HtmlEscape.findSpecial64(src, from: seg, inAttr: inAttr)
+            if hit > seg && !stream.write(text: src[seg..hit]) { return false }
+            if hit >= src.count { return true }
+            let ent: Span<u8> = HtmlEscape.entityFor(src[hit], inAttr: inAttr)
+            if !stream.write(text: ent) { return false }
+            seg = hit +% 1
         }
-        if seg >= src.count { return true }
-        stream.write(text: src[seg..src.count])
+        true
     }
 
     /// Streams HTML5 text-escaped bytes (`&`, `<`, `>`) directly into `stream` (`0` heap allocs on `TextSpanSink`).

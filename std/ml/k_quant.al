@@ -340,6 +340,85 @@ pub struct KQuant: Sendable {
         }
         true
     }
+
+    /// Fused `Q4_K` × `Q8_0` integer dot product using hardware ARM64 `FEAT_I8MM` **`usdot.4s`**
+    /// (unsigned 4-bit nibbles `0..15` × signed `Q8_0` int8 activations, 16 elements per `usdot` + `FCVT s, h` scales).
+    pub static fun dotQ4KQ8Zero(_ wQ4K: Span<u8>, _ xQ8: Span<u8>, blocks: usize) -> f32
+    spec { effects no_alloc, no_recursion } {
+        if blocks > 262_144 || blocks *% 144 > wQ4K.count || blocks *% 272 > xQ8.count { return 0.0 }
+        let loMask = Simd16<u8>.splat(0x0F)
+        let ones = Simd16<u8>.splat(1)
+        var sm0 = Span<u32>(stack: 2)
+        var sm1 = Span<u32>(stack: 2)
+        var acc: f32 = 0.0
+        for blk in 0..blocks {
+            let base: usize = blk *% 144
+            let d: f32 = Math.f16BitsToF32(KQuant.readU16LE(wQ4K, at: base))
+            let dmin: f32 = Math.f16BitsToF32(KQuant.readU16LE(wQ4K, at: base +% 2))
+            for pair in 0..4 {
+                KQuant.scaleAndMinK4(wQ4K, scalesBase: base +% 4, idx: pair *% 2, &sm0)
+                KQuant.scaleAndMinK4(wQ4K, scalesBase: base +% 4, idx: pair *% 2 +% 1, &sm1)
+                let qOff: usize = base +% 16 +% pair *% 32
+                let x0Off: usize = (blk *% 8 +% pair *% 2) *% 34
+                let x1Off: usize = x0Off +% 34
+                let dx0: f32 = Math.f16BitsToF32(KQuant.readU16LE(xQ8, at: x0Off))
+                let dx1: f32 = Math.f16BitsToF32(KQuant.readU16LE(xQ8, at: x1Off))
+                let vp0 = Simd16<u8>.load(wQ4K, at: qOff)
+                let vp1 = Simd16<u8>.load(wQ4K, at: qOff +% 16)
+                let xa0 = Simd16<u8>.load(xQ8, at: x0Off +% 2)
+                let xa1 = Simd16<u8>.load(xQ8, at: x0Off +% 18)
+                let xb0 = Simd16<u8>.load(xQ8, at: x1Off +% 2)
+                let xb1 = Simd16<u8>.load(xQ8, at: x1Off +% 18)
+                let d0I = Simd4<u32>.zero().usdot(vp0.and(loMask), xa0).usdot(vp1.and(loMask), xa1).reduceAdd() as i32
+                let s0I = Simd4<u32>.zero().usdot(ones, xa0).usdot(ones, xa1).reduceAdd() as i32
+                let d1I = Simd4<u32>.zero().usdot(vp0.shr(4), xb0).usdot(vp1.shr(4), xb1).reduceAdd() as i32
+                let s1I = Simd4<u32>.zero().usdot(ones, xb0).usdot(ones, xb1).reduceAdd() as i32
+                acc = Math.fma32(d * (sm0[0] as f32) * dx0, d0I as f32, acc) - (dmin * (sm0[1] as f32) * dx0) * (s0I as f32)
+                acc = Math.fma32(d * (sm1[0] as f32) * dx1, d1I as f32, acc) - (dmin * (sm1[1] as f32) * dx1) * (s1I as f32)
+            }
+        }
+        acc
+    }
+
+    /// Fused `Q6_K` × `Q8_0` integer dot product using hardware ARM64 NEON **`sdot.4s`** + `FCVT s, h`.
+    pub static fun dotQ6KQ8Zero(_ wQ6K: Span<u8>, _ xQ8: Span<u8>, blocks: usize) -> f32
+    spec { effects no_alloc, no_recursion } {
+        if blocks > 262_144 || blocks *% 210 > wQ6K.count || blocks *% 272 > xQ8.count { return 0.0 }
+        let m4 = Simd16<u8>.splat(0x0F)
+        let m2 = Simd16<u8>.splat(0x03)
+        let v32 = Simd16<u8>.splat(32)
+        var acc: f32 = 0.0
+        for blk in 0..blocks {
+            let base: usize = blk *% 210
+            let d: f32 = Math.f16BitsToF32(KQuant.readU16LE(wQ6K, at: base +% 208))
+            for part in 0..2 {
+                let loBase: usize = base +% part *% 64
+                let hiBase: usize = base +% 128 +% part *% 32
+                let scBase: usize = base +% 192 +% part *% 8
+                for grp in 0..2 {
+                    let gOff: usize = grp *% 16
+                    let lb0 = Simd16<u8>.load(wQ6K, at: loBase +% gOff)
+                    let lb1 = Simd16<u8>.load(wQ6K, at: loBase +% 32 +% gOff)
+                    let hb = Simd16<u8>.load(wQ6K, at: hiBase +% gOff)
+                    let q0 = lb0.and(m4).or(hb.and(m2).shl(4)).sub(v32)
+                    let q1 = lb1.and(m4).or(hb.shr(2).and(m2).shl(4)).sub(v32)
+                    let q2 = lb0.shr(4).or(hb.shr(4).and(m2).shl(4)).sub(v32)
+                    let q3 = lb1.shr(4).or(hb.shr(6).and(m2).shl(4)).sub(v32)
+                    let xb0: usize = (blk *% 8 +% part *% 4) *% 34
+                    let subOff: usize = grp *% 16 +% 2
+                    let i0 = Simd4<u32>.zero().sdot(q0, Simd16<u8>.load(xQ8, at: xb0 +% subOff)).reduceAdd() as i32
+                    let i1 = Simd4<u32>.zero().sdot(q1, Simd16<u8>.load(xQ8, at: xb0 +% 34 +% subOff)).reduceAdd() as i32
+                    let i2 = Simd4<u32>.zero().sdot(q2, Simd16<u8>.load(xQ8, at: xb0 +% 68 +% subOff)).reduceAdd() as i32
+                    let i3 = Simd4<u32>.zero().sdot(q3, Simd16<u8>.load(xQ8, at: xb0 +% 102 +% subOff)).reduceAdd() as i32
+                    acc = Math.fma32(d * (KQuant.byteToSignedI32(wQ6K[scBase +% grp]) as f32) * Math.f16BitsToF32(KQuant.readU16LE(xQ8, at: xb0)), i0 as f32, acc)
+                    acc = Math.fma32(d * (KQuant.byteToSignedI32(wQ6K[scBase +% grp +% 2]) as f32) * Math.f16BitsToF32(KQuant.readU16LE(xQ8, at: xb0 +% 34)), i1 as f32, acc)
+                    acc = Math.fma32(d * (KQuant.byteToSignedI32(wQ6K[scBase +% grp +% 4]) as f32) * Math.f16BitsToF32(KQuant.readU16LE(xQ8, at: xb0 +% 68)), i2 as f32, acc)
+                    acc = Math.fma32(d * (KQuant.byteToSignedI32(wQ6K[scBase +% grp +% 6]) as f32) * Math.f16BitsToF32(KQuant.readU16LE(xQ8, at: xb0 +% 102)), i3 as f32, acc)
+                }
+            }
+        }
+        acc
+    }
 }
 
 test "KQuant Q4_K, Q6_K and MLX Affine 4-bit dequantizers & fused dot products match exact values" {

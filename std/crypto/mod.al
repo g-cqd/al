@@ -8,6 +8,7 @@ proven mod al.std.crypto
 
 use al.std.crypto.aegis256
 use al.std.crypto.aes_gcm
+use al.std.crypto.aes_gcm_neon
 use al.std.crypto.argon2
 use al.std.crypto.blake2b
 use al.std.crypto.blake2s

@@ -48,31 +48,35 @@ pub struct KiviKvCodec: Sendable {
         Math.f32ToF16Bits(clamped)
     }
 
-    /// Computes mean-centered `(offset, scale)` over `src[base .. base + 32)` for `maxCode` (`15.0` or `3.0`).
+    /// Computes mean-centered `(offset, scale)` over `src[base .. base + 32)` via 4-wide NEON `Simd4<f32>` sum/min/max.
     private static fun centeredOffsetScale(_ src: Span<f32>, base: usize, maxCode: f32, outParams: inout Span<f32>)
     spec {
         effects no_alloc, no_recursion
         requires base +% 32 <= src.count && outParams.count >= 2
     } {
-        var sum: f32 = 0.0
-        for i in 0..32 {
-            sum += src[base +% i]
+        var vS0 = Simd4<f32>.splat(0.0)
+        var vS1 = vS0
+        var vMin = Simd4<f32>.load(src, at: base)
+        var vMax = vMin
+        var i: usize = 0
+        while i < 32 limit 4 {
+            let a = Simd4<f32>.load(src, at: base +% i)
+            let b = Simd4<f32>.load(src, at: base +% i +% 4)
+            vS0 = vS0.add(a)
+            vS1 = vS1.add(b)
+            vMin = vMin.min(a).min(b)
+            vMax = vMax.max(a).max(b)
+            i +%= 8
         }
-        let mu: f32 = sum * 0.03125
-        var lo: f32 = src[base] - mu
-        var hi: f32 = lo
-        for i in 1..32 {
-            let c: f32 = src[base +% i] - mu
-            if c < lo {
-                lo = c
-            }
-            if c > hi {
-                hi = c
-            }
-        }
-        let offset: f32 = mu + lo
-        let span: f32 = hi - lo
-        outParams[0] = offset
+        let mu: f32 = vS0.add(vS1).reduceAdd() * 0.03125
+        let lo01: f32 = vMin.lane(1) < vMin.lane(0) ? vMin.lane(1) : vMin.lane(0)
+        let lo23: f32 = vMin.lane(3) < vMin.lane(2) ? vMin.lane(3) : vMin.lane(2)
+        let loAbs: f32 = lo23 < lo01 ? lo23 : lo01
+        let hi01: f32 = vMax.lane(1) > vMax.lane(0) ? vMax.lane(1) : vMax.lane(0)
+        let hi23: f32 = vMax.lane(3) > vMax.lane(2) ? vMax.lane(3) : vMax.lane(2)
+        let hiAbs: f32 = hi23 > hi01 ? hi23 : hi01
+        let span: f32 = (hiAbs - mu) - (loAbs - mu)
+        outParams[0] = mu + (loAbs - mu)
         outParams[1] = span > 0.0 ? (span / maxCode) : 0.0
     }
 
@@ -218,6 +222,32 @@ pub struct KiviKvCodec: Sendable {
             }
         }
         true
+    }
+
+    /// Fused KIVI-2 KV-cache × query `f32` dot product over `blocks` blocks (zero temp buffer, single-pass NEON `FMLA.4S` + `FCVT`).
+    pub static fun dotKivi2F32(_ kv: Span<u8>, _ q: Span<f32>, blocks: usize) -> f32
+    spec { effects no_alloc, no_recursion } {
+        if blocks > 1_048_576 || blocks *% 12 > kv.count || blocks *% 32 > q.count {
+            return 0.0
+        }
+        var acc: f32 = 0.0
+        for blk in 0..blocks {
+            let sOff: usize = blk *% 12
+            let qOff: usize = blk *% 32
+            let scale: f32 = Math.f16BitsToF32(KiviKvCodec.readU16LE(kv, at: sOff))
+            let offset: f32 = Math.f16BitsToF32(KiviKvCodec.readU16LE(kv, at: sOff +% 2))
+            var vDot = Simd4<f32>.splat(0.0)
+            var vSum = vDot
+            for j in 0..8 {
+                let b: u8 = kv[sOff +% 4 +% j]
+                let vq = Simd4<f32>.load(q, at: qOff +% j *% 4)
+                let vk = Simd4<f32>.make((b & 3) as f32, ((b >> 2) & 3) as f32, ((b >> 4) & 3) as f32, (b >> 6) as f32)
+                vDot = vk.fma(vq, vDot)
+                vSum = vSum.add(vq)
+            }
+            acc = Math.fma32(scale, vDot.reduceAdd(), acc) + offset * vSum.reduceAdd()
+        }
+        acc
     }
 }
 

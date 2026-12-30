@@ -16,6 +16,7 @@ use al.std.math.float_math
 use al.std.text.ascii_num
 use al.std.text.string
 use al.std.text.substring
+use al.std.text.utf8
 use al.std.time.iso8601
 
 /// Hardened iterative Apple XML 1.0 plist decoder.
@@ -23,21 +24,94 @@ pub struct PlistXmlParser: Sendable {
     private static fun isWs(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } { b == ' ' || b == '\t' || b == '\n' || b == '\r' }
 
+    @inline(always)
+    private static fun clampLim(_ target: usize, lim: usize) -> usize
+    spec { effects no_alloc, no_recursion } { target <= lim ? target : lim }
+
+    /// Single-proxy `@target(simd)` 64B `anyNonzero + movemask64` + 16B byte scanner in `data[start..lim)`.
+    private @target(simd) static fun findByte64(_ data: Span<u8>, from start: usize, lim: usize, _ needle: u8) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= lim && lim <= data.count; ensures result >= start && result <= lim } {
+        var i: usize = start
+        let vn = Simd16<u8>.splat(needle)
+        while lim -% i >= 64 invariant i >= start && i <= lim limit lim -% i {
+            let m0 = Simd16<u8>.load(data, at: i).eqMask(vn)
+            let m1 = Simd16<u8>.load(data, at: i +% 16).eqMask(vn)
+            let m2 = Simd16<u8>.load(data, at: i +% 32).eqMask(vn)
+            let m3 = Simd16<u8>.load(data, at: i +% 48).eqMask(vn)
+            if (m0 | m1 | m2 | m3).anyNonzero() { return PlistXmlParser.clampLim(i +% (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize), lim: lim) }
+            i +%= 64
+        }
+        while lim -% i >= 16 invariant i >= start && i <= lim limit lim -% i {
+            let mask: u32 = Simd16<u8>.load(data, at: i).eqMask(vn).movemask()
+            if mask != 0 { return PlistXmlParser.clampLim(i +% (Bits.trailingZeros32(mask) as usize), lim: lim) }
+            i +%= 16
+        }
+        while i < lim invariant i >= start && i <= lim limit 16 {
+            if data[i] == needle { return i }
+            i +%= 1
+        }
+        lim
+    }
+    private @target(scalar) static fun findByte64(_ data: Span<u8>, from start: usize, lim: usize, _ needle: u8) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= lim && lim <= data.count; ensures result >= start && result <= lim } {
+        var i: usize = start
+        while i < lim invariant i >= start && i <= lim limit lim -% i {
+            if data[i] == needle { return i }
+            i +%= 1
+        }
+        lim
+    }
+    @inline(always)
+    private static fun nonWsMask16(_ v: Simd16<u8>, _ vSp: Simd16<u8>, _ vTab: Simd16<u8>, _ vLf: Simd16<u8>, _ vCr: Simd16<u8>, _ vAll: Simd16<u8>) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } { (v.eqMask(vSp) | v.eqMask(vTab) | v.eqMask(vLf) | v.eqMask(vCr)) ^ vAll }
+    /// Single-proxy `@target(simd)` 64B `anyNonzero + movemask64` + 16B XML whitespace skipper.
+    private @target(simd) static fun skipWs64(_ data: Span<u8>, from start: usize, lim: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= lim && lim <= data.count; ensures result >= start && result <= lim } {
+        var p: usize = start
+        let vSp = Simd16<u8>.splat(' ')
+        let vTab = Simd16<u8>.splat('\t')
+        let vLf = Simd16<u8>.splat('\n')
+        let vCr = Simd16<u8>.splat('\r')
+        let vAll = Simd16<u8>.splat(0xFF)
+        while lim -% p >= 64 invariant p >= start && p <= lim limit lim -% p {
+            let m0 = PlistXmlParser.nonWsMask16(Simd16<u8>.load(data, at: p), vSp, vTab, vLf, vCr, vAll)
+            let m1 = PlistXmlParser.nonWsMask16(Simd16<u8>.load(data, at: p +% 16), vSp, vTab, vLf, vCr, vAll)
+            let m2 = PlistXmlParser.nonWsMask16(Simd16<u8>.load(data, at: p +% 32), vSp, vTab, vLf, vCr, vAll)
+            let m3 = PlistXmlParser.nonWsMask16(Simd16<u8>.load(data, at: p +% 48), vSp, vTab, vLf, vCr, vAll)
+            if (m0 | m1 | m2 | m3).anyNonzero() { return PlistXmlParser.clampLim(p +% (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize), lim: lim) }
+            p +%= 64
+        }
+        while lim -% p >= 16 invariant p >= start && p <= lim limit lim -% p {
+            let mask: u32 = PlistXmlParser.nonWsMask16(Simd16<u8>.load(data, at: p), vSp, vTab, vLf, vCr, vAll).movemask()
+            if mask != 0 { return PlistXmlParser.clampLim(p +% (Bits.trailingZeros32(mask) as usize), lim: lim) }
+            p +%= 16
+        }
+        while p < lim && PlistXmlParser.isWs(data[p]) invariant p >= start && p <= lim limit 16 { p +%= 1 }
+        p
+    }
+    private @target(scalar) static fun skipWs64(_ data: Span<u8>, from start: usize, lim: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= lim && lim <= data.count; ensures result >= start && result <= lim } {
+        var p: usize = start
+        while p < lim && PlistXmlParser.isWs(data[p]) invariant p >= start && p <= lim limit lim -% p { p +%= 1 }
+        p
+    }
     private static fun sliceEq(_ data: Span<u8>, off: usize, len: usize, _ pat: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion } {
         if len != pat.count || off > data.count || len > data.count -% off { return false }
         for i in 0..len { if data[off +% i] != pat[i] { return false } }
         true
     }
-
     private static fun findSubstr(_ data: Span<u8>, from: usize, _ pat: Span<u8>) -> usize
     spec { effects no_alloc, no_recursion } {
         if pat.count == 0 || from > data.count || data.count -% from < pat.count { return data.count +% 1 }
         let lim: usize = data.count -% pat.count +% 1
+        let first: u8 = pat[0]
         var i: usize = from
         while i < lim limit data.count {
-            if PlistXmlParser.sliceEq(data, off: i, len: pat.count, pat) { return i }
-            i +%= 1
+            let hit: usize = PlistXmlParser.findByte64(data, from: i, lim: lim, first)
+            if hit >= lim { break }
+            if pat.count == 1 || PlistXmlParser.sliceEq(data, off: hit, len: pat.count, pat) { return hit }
+            i = hit +% 1
         }
         data.count +% 1
     }
@@ -74,26 +148,13 @@ pub struct PlistXmlParser: Sendable {
         var p: usize = from
         if p == 0 && data.count >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF { p = 3 }
         while p < data.count limit data.count {
-            if PlistXmlParser.isWs(data[p]) { p +%= 1
-                continue }
+            p = PlistXmlParser.skipWs64(data, from: p, lim: data.count)
+            if p >= data.count { break }
             let nxt: usize = try PlistXmlParser.skipMetaTag(data, p: p)
             if nxt == p { break }
             p = nxt
         }
         p
-    }
-
-    private static fun appendUtf8(out: inout String, cp: u32) {
-        if cp < 0x80 { out.append(cp as u8) }
-        else if cp < 0x800 { out.append((0xC0 | (cp >> 6)) as u8)
-            out.append((0x80 | (cp & 0x3F)) as u8) }
-        else if cp < 0x1_0000 { out.append((0xE0 | (cp >> 12)) as u8)
-            out.append((0x80 | ((cp >> 6) & 0x3F)) as u8)
-            out.append((0x80 | (cp & 0x3F)) as u8) }
-        else { out.append((0xF0 | (cp >> 18)) as u8)
-            out.append((0x80 | ((cp >> 12) & 0x3F)) as u8)
-            out.append((0x80 | ((cp >> 6) & 0x3F)) as u8)
-            out.append((0x80 | (cp & 0x3F)) as u8) }
     }
 
     private static fun isLegalXml10Char(_ cp: u32) -> bool
@@ -122,21 +183,19 @@ pub struct PlistXmlParser: Sendable {
             }
         }
         if !PlistXmlParser.isLegalXml10Char(cp) { throw PlistError.malformedSyntax }
-        PlistXmlParser.appendUtf8(&out, cp: cp)
+        _ = UTF8.writeCodePoint(to: &out, cp)
     }
 
     private static fun decodeXmlTextInto(_ data: Span<u8>, off: usize, len: usize, out: inout String) throws(PlistError) {
         let lim: usize = off +% len
         var p: usize = off
         while p < lim limit len {
-            if data[p] != '&' {
-                out.append(data[p])
-                p +%= 1
-                continue
-            }
-            let semi: usize = PlistXmlParser.findSubstr(data, from: p +% 1, b";")
-            if semi >= lim || semi <= p +% 1 { throw PlistError.malformedSyntax }
-            let eOff: usize = p +% 1
+            let amp: usize = PlistXmlParser.findByte64(data, from: p, lim: lim, '&')
+            if amp > p { out.appendBytes(data[p..amp]) }
+            if amp >= lim { break }
+            let semi: usize = PlistXmlParser.findByte64(data, from: amp +% 1, lim: lim, ';')
+            if semi >= lim || semi <= amp +% 1 { throw PlistError.malformedSyntax }
+            let eOff: usize = amp +% 1
             let eLen: usize = semi -% eOff
             if data[eOff] == '#' {
                 try PlistXmlParser.decodeNumericEntity(data, start: eOff +% 1, end: semi, &out)
@@ -233,16 +292,14 @@ pub struct PlistXmlParser: Sendable {
         let decCap: usize = (clean.count / 4 +% 1) *% 3
         if doc.arenaBytes +% decCap > maxArena { throw PlistError.limitExceeded }
         var out = Span<u8>.allocate(count: decCap +% 4)
-        defer { out.deallocate() }
         var cleanSpan = Span<u8>.allocate(count: clean.count)
-        defer { cleanSpan.deallocate() }
+        defer { out.deallocate()
+            cleanSpan.deallocate() }
         let cn: usize = clean.copyInto(&cleanSpan, at: 0)
         do {
             let n: usize = try Base64.decode(cleanSpan[0..cn], &out, url: false)
             return doc.addData(out[0..n])
-        } catch _ {
-            throw PlistError.invalidBase64
-        }
+        } catch _ { throw PlistError.invalidBase64 }
     }
 
     private static fun readTagName(_ data: Span<u8>, from: usize, tOff: inout Span<usize>, tLen: inout Span<usize>, flags: inout Span<u8>) throws(PlistError) -> usize
@@ -271,18 +328,15 @@ pub struct PlistXmlParser: Sendable {
             return
         }
         let f: usize = (depth -% 1) *% 3
-        let pKind: u32 = frames[f +% 1]
         let pNode: u32 = frames[f]
-        if pKind == PlistKind.array {
+        if frames[f +% 1] == PlistKind.array {
             let _ok: bool = doc.arrayAppend(pNode, childId)
             return
         }
         let pk: u32 = frames[f +% 2]
         if pk == PlistDocument.noNode { throw PlistError.malformedSyntax }
         frames[f +% 2] = PlistDocument.noNode
-        if !doc.dictPutNode(pNode, keyNode: pk, valNode: childId, rejectDuplicate: rejectDup) {
-            throw PlistError.duplicateKey
-        }
+        if !doc.dictPutNode(pNode, keyNode: pk, valNode: childId, rejectDuplicate: rejectDup) { throw PlistError.duplicateKey }
     }
 
     private static fun closeTagFor(_ data: Span<u8>, tOff: usize, tLen: usize) -> Span<u8>

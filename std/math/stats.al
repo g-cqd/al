@@ -151,7 +151,7 @@ pub struct Stats: Sendable {
         if count == 1 || q <= 0.0 { return sorted[0] }
         if q >= 1.0 { return sorted[count -% 1] }
         let pos: f64 = q * ((count -% 1) as f64)
-        let lo = pos as usize
+        let lo: usize = (pos >= 0.0 && pos < ((count -% 1) as f64)) ? (pos as usize) : (count -% 1)
         let frac: f64 = pos - (lo as f64)
         (1.0 - frac) * sorted[lo] + frac * sorted[(lo +% 1) < count ? (lo +% 1) : (count -% 1)]
     }

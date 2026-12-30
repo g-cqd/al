@@ -245,6 +245,63 @@ pub struct IQuant: Sendable {
         acc
     }
 
+    /// Fused `IQ4_NL` × `Q8_0` integer dot product using **in-register 16-lane `vqtbl1q` (`Simd16<u8>.tbl`)**
+    /// with GGML's bell-fitted `kvalues_iq4nl` table + hardware ARM64 NEON **`sdot.4s`** (`2 tbl` + `2 sdot` per 32 weights).
+    pub static fun dotIq4NlQ8Zero(_ wIq4Nl: Span<u8>, _ xQ8: Span<u8>, blocks: usize) -> f32
+    spec { effects no_alloc, no_recursion } {
+        if blocks > 1_048_576 || blocks *% 18 > wIq4Nl.count || blocks *% 34 > xQ8.count {
+            return 0.0
+        }
+        let iq4Lut: Simd16<u8> = Simd16<u8>.make(129, 152, 173, 191, 207, 221, 234, 246, 1, 13, 25, 38, 53, 69, 89, 113)
+        let loMask: Simd16<u8> = Simd16<u8>.splat(0x0F)
+        var acc: f32 = 0.0
+        for blk in 0..blocks {
+            let wOff: usize = blk *% 18
+            let xOff: usize = blk *% 34
+            let dw: f32 = Math.f16BitsToF32(IQuant.readU16LE(wIq4Nl, at: wOff))
+            let dx: f32 = Math.f16BitsToF32(IQuant.readU16LE(xQ8, at: xOff))
+            let vp: Simd16<u8> = Simd16<u8>.load(wIq4Nl, at: wOff +% 2)
+            let sumI32 = Simd4<u32>.zero()
+                .sdot(iq4Lut.tbl(vp.and(loMask)), Simd16<u8>.load(xQ8, at: xOff +% 2))
+                .sdot(iq4Lut.tbl(vp.shr(4)), Simd16<u8>.load(xQ8, at: xOff +% 18))
+                .reduceAdd() as i32
+            acc = Math.fma32(dw * dx, sumI32 as f32, acc)
+        }
+        acc
+    }
+
+    /// Fused `IQ4_NL` × `f32` dot product over `blocks` blocks (`32` weights/block, dual-accumulator NEON `FMLA.4S` + `FCVT`).
+    pub static fun dotIq4NlF32(_ src: Span<u8>, _ x: Span<f32>, blocks: usize) -> f32
+    spec { effects no_alloc, no_recursion } {
+        if blocks > 1_048_576 || blocks *% 18 > src.count || blocks *% 32 > x.count {
+            return 0.0
+        }
+        var lut = Span<f32>(stack: 16)
+        IQuant.fillIq4Levels(&lut)
+        var acc: f32 = 0.0
+        for blk in 0..blocks {
+            let base: usize = blk *% 18
+            let xOff: usize = blk *% 32
+            let d: f32 = Math.f16BitsToF32(IQuant.readU16LE(src, at: base))
+            var v0 = Simd4<f32>.splat(0.0)
+            var v1 = v0
+            var j: usize = 0
+            while j < 16 limit 4 {
+                let p0: u8 = src[base +% 2 +% j]
+                let p1: u8 = src[base +% 3 +% j]
+                let p2: u8 = src[base +% 4 +% j]
+                let p3: u8 = src[base +% 5 +% j]
+                let vLo = Simd4<f32>.make(lut[(p0 & 0x0F) as usize], lut[(p1 & 0x0F) as usize], lut[(p2 & 0x0F) as usize], lut[(p3 & 0x0F) as usize])
+                let vHi = Simd4<f32>.make(lut[(p0 >> 4) as usize], lut[(p1 >> 4) as usize], lut[(p2 >> 4) as usize], lut[(p3 >> 4) as usize])
+                v0 = vLo.fma(Simd4<f32>.load(x, at: xOff +% j), v0)
+                v1 = vHi.fma(Simd4<f32>.load(x, at: xOff +% 16 +% j), v1)
+                j +%= 4
+            }
+            acc = Math.fma32(d, v0.add(v1).reduceAdd(), acc)
+        }
+        acc
+    }
+
     /// Quantized `IQ4_XS` × `Q8_0` MatVec using **in-register `vqtbl1q` (`TBL.16B`) + ARM64 NEON `SDOT.4S`**!
     /// Pre-decodes activation block scales `xScales` and keeps `iq4Lut` in a NEON register across all rows.
     pub static fun matVecIq4XsSdot(

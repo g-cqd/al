@@ -26,16 +26,12 @@ pub struct YAMLParseSummary: Equatable, TextOutputStreamable, Sendable {
     /// `TextOutputStreamable`: formats `"YAML(valid=<bool>, entries=<e>, maxIndent=<i>, docs=<d>)"` (`0` allocs).
     pub fun write(to out: inout some TextOutputStream) -> bool
     spec { effects no_alloc, no_recursion } {
-        var eb = Span<u8>(stack: 24)
-        var ib = Span<u8>(stack: 24)
-        var db = Span<u8>(stack: 24)
-        let en: usize = TextFormatBuf.formatU64(self.entries as u64, into: &eb)
-        let inN: usize = TextFormatBuf.formatU64(self.maxIndentSeen as u64, into: &ib)
-        let dn: usize = TextFormatBuf.formatU64(self.documents as u64, into: &db)
-        out.write(text: b"YAML(valid=") && out.write(text: self.valid ? b"true" : b"false")
-            && out.write(text: b", entries=") && out.write(text: eb[0..en])
-            && out.write(text: b", maxIndent=") && out.write(text: ib[0..inN])
-            && out.write(text: b", docs=") && out.write(text: db[0..dn]) && out.write(text: b")")
+        TextStreamFmt.writeText(to: &out, b"YAML(valid=")
+            && TextStreamFmt.writeText(to: &out, self.valid ? b"true" : b"false")
+            && TextStreamFmt.writeText(to: &out, b", entries=") && TextStreamFmt.writeU64(to: &out, self.entries as u64)
+            && TextStreamFmt.writeText(to: &out, b", maxIndent=") && TextStreamFmt.writeU64(to: &out, self.maxIndentSeen as u64)
+            && TextStreamFmt.writeText(to: &out, b", docs=") && TextStreamFmt.writeU64(to: &out, self.documents as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
     }
 
     /// Formats this summary into an owned `String`.
@@ -99,36 +95,68 @@ pub struct YAML: Sendable {
         YAMLEntry(kind: kind, indent: indent, keyStart: 0, keyEnd: 0, valueStart: 0, valueEnd: 0, nextOffset: next)
     }
 
-    private static fun lineEnd(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
-        ensures result >= start && result <= limit
-    } {
+    @inline(always)
+    private static fun clampLimit(_ target: usize, limit: usize) -> usize spec { effects no_alloc, no_recursion } { target <= limit ? target : limit }
+
+    @inline(always)
+    private static fun stop3Mask16(_ v: Simd16<u8>, _ v0: Simd16<u8>, _ v1: Simd16<u8>, _ v2: Simd16<u8>) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } { v.eqMask(v0) | v.eqMask(v1) | v.eqMask(v2) }
+
+    /// 64B `anyNonzero + movemask64` + 16B scanner stopping at any of 3 bytes (`b0`, `b1`, `b2`).
+    private @target(simd) static fun findAny3(_ buf: Span<u8>, from start: usize, end limit: usize, _ b0: u8, _ b1: u8, _ b2: u8) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
         var p: usize = start
-        while p < limit && buf[p] != '\n' invariant p >= start && p <= limit limit limit - p + 1 { p += 1 }
-        p
+        let v0 = Simd16<u8>.splat(b0)
+        let v1 = Simd16<u8>.splat(b1)
+        let v2 = Simd16<u8>.splat(b2)
+        while p + 64 <= limit invariant p >= start && p <= limit limit limit - p + 1 {
+            let m0 = YAML.stop3Mask16(Simd16<u8>.load(buf, at: p), v0, v1, v2)
+            let m1 = YAML.stop3Mask16(Simd16<u8>.load(buf, at: p + 16), v0, v1, v2)
+            let m2 = YAML.stop3Mask16(Simd16<u8>.load(buf, at: p + 32), v0, v1, v2)
+            let m3 = YAML.stop3Mask16(Simd16<u8>.load(buf, at: p + 48), v0, v1, v2)
+            if (m0 | m1 | m2 | m3).anyNonzero() { return YAML.clampLimit(p + (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize), limit: limit) }
+            p += 64
+        }
+        while p + 16 <= limit invariant p >= start && p <= limit limit limit - p + 1 {
+            let mask: u32 = YAML.stop3Mask16(Simd16<u8>.load(buf, at: p), v0, v1, v2).movemask()
+            if mask != 0 { return YAML.clampLimit(p + (Bits.trailingZeros32(mask) as usize), limit: limit) }
+            p += 16
+        }
+        while p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+            let c: u8 = buf[p]
+            if c == b0 || c == b1 || c == b2 { return p }
+            p += 1
+        }
+        limit
+    }
+
+    private @target(scalar) static fun findAny3(_ buf: Span<u8>, from start: usize, end limit: usize, _ b0: u8, _ b1: u8, _ b2: u8) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
+        var p: usize = start
+        while p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+            let c: u8 = buf[p]
+            if c == b0 || c == b1 || c == b2 { return p }
+            p += 1
+        }
+        limit
+    }
+
+    /// 64B `anyNonzero + movemask64` + 16B scan for `'\n'`.
+    @inline(always)
+    private static fun lineEnd(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
+        YAML.findAny3(buf, from: start, end: limit, '\n', '\n', '\n')
     }
 
     private static fun trimRight(_ buf: Span<u8>, start: usize, end limit: usize) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
-        ensures result >= start && result <= limit
-    } {
+    spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
         var e: usize = limit
-        while e > start && (buf[e - 1] == ' ' || buf[e - 1] == '\t' || buf[e - 1] == '\r') invariant e >= start && e <= limit limit e - start + 1 {
-            e -= 1
-        }
+        while e > start && (buf[e - 1] == ' ' || buf[e - 1] == '\t' || buf[e - 1] == '\r') invariant e >= start && e <= limit limit e - start + 1 { e -= 1 }
         e
     }
 
     private static fun stepQuote(_ buf: Span<u8>, p: usize, limit: usize, inQ: inout u8) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires p < limit && limit <= buf.count
-        ensures result > p && result <= limit
-    } {
+    spec { effects no_alloc, no_recursion; requires p < limit && limit <= buf.count; ensures result > p && result <= limit } {
         let c: u8 = buf[p]
         if inQ == 0 {
             if c == '"' || c == '\'' { inQ = c }
@@ -140,16 +168,14 @@ pub struct YAML: Sendable {
     }
 
     private static fun stripComment(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
-        ensures result >= start && result <= limit
-    } {
+    spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
         var p: usize = start
         var inQ: u8 = 0
         while p < limit invariant p >= start && p <= limit limit limit - p + 1 {
-            if inQ == 0 && buf[p] == '#' && (p == start || buf[p - 1] == ' ' || buf[p - 1] == '\t') {
-                return YAML.trimRight(buf, start: start, end: p)
+            if inQ == 0 {
+                p = YAML.findAny3(buf, from: p, end: limit, '#', '"', '\'')
+                if p >= limit { break }
+                if buf[p] == '#' && (p == start || buf[p - 1] == ' ' || buf[p - 1] == '\t') { return YAML.trimRight(buf, start: start, end: p) }
             }
             p = YAML.stepQuote(buf, p: p, limit: limit, &inQ)
         }
@@ -157,34 +183,82 @@ pub struct YAML: Sendable {
     }
 
     private static fun findMappingColon(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
-        ensures result >= start && result <= limit
-    } {
+    spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
         var p: usize = start
         var inQ: u8 = 0
         while p < limit invariant p >= start && p <= limit limit limit - p + 1 {
-            if inQ == 0 && buf[p] == ':' && (p + 1 == limit || buf[p + 1] == ' ' || buf[p + 1] == '\t') {
-                return p
+            if inQ == 0 {
+                p = YAML.findAny3(buf, from: p, end: limit, ':', '"', '\'')
+                if p >= limit { break }
+                if buf[p] == ':' && (p + 1 == limit || buf[p + 1] == ' ' || buf[p + 1] == '\t') { return p }
             }
             p = YAML.stepQuote(buf, p: p, limit: limit, &inQ)
         }
         limit
     }
 
-    private static fun skipSpaces(_ buf: Span<u8>, from start: usize, end limit: usize, allowTab: bool) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
-        ensures result >= start && result <= limit
-    } {
+    /// 64B `anyNonzero + movemask64` + 16B space skipper (`' '`, plus `'\t'` when `allowTab`).
+    private @target(simd) static fun skipSpaces(_ buf: Span<u8>, from start: usize, end limit: usize, allowTab: bool) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
         var p: usize = start
-        while p < limit && (buf[p] == ' ' || (allowTab && buf[p] == '\t')) invariant p >= start && p <= limit limit limit - p + 1 {
-            p += 1
+        let vSp = Simd16<u8>.splat(' ')
+        let vAlt = Simd16<u8>.splat(allowTab ? '\t' : ' ')
+        let vAll = Simd16<u8>.splat(0xFF)
+        while p + 64 <= limit invariant p >= start && p <= limit limit limit - p + 1 {
+            let m0 = (Simd16<u8>.load(buf, at: p).eqMask(vSp) | Simd16<u8>.load(buf, at: p).eqMask(vAlt)) ^ vAll
+            let m1 = (Simd16<u8>.load(buf, at: p + 16).eqMask(vSp) | Simd16<u8>.load(buf, at: p + 16).eqMask(vAlt)) ^ vAll
+            let m2 = (Simd16<u8>.load(buf, at: p + 32).eqMask(vSp) | Simd16<u8>.load(buf, at: p + 32).eqMask(vAlt)) ^ vAll
+            let m3 = (Simd16<u8>.load(buf, at: p + 48).eqMask(vSp) | Simd16<u8>.load(buf, at: p + 48).eqMask(vAlt)) ^ vAll
+            if (m0 | m1 | m2 | m3).anyNonzero() { return YAML.clampLimit(p + (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize), limit: limit) }
+            p += 64
+        }
+        while p + 16 <= limit invariant p >= start && p <= limit limit limit - p + 1 {
+            let v = Simd16<u8>.load(buf, at: p)
+            let mask: u32 = ((v.eqMask(vSp) | v.eqMask(vAlt)) ^ vAll).movemask()
+            if mask != 0 { return YAML.clampLimit(p + (Bits.trailingZeros32(mask) as usize), limit: limit) }
+            p += 16
+        }
+        while p < limit && (buf[p] == ' ' || (allowTab && buf[p] == '\t')) invariant p >= start && p <= limit limit limit - p + 1 { p += 1 }
+        p
+    }
+
+    private @target(scalar) static fun skipSpaces(_ buf: Span<u8>, from start: usize, end limit: usize, allowTab: bool) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
+        var p: usize = start
+        while p < limit && (buf[p] == ' ' || (allowTab && buf[p] == '\t')) invariant p >= start && p <= limit limit limit - p + 1 { p += 1 }
+        p
+    }
+
+    @inline(always)
+    private static fun ctrlOrQuoteMask16(_ v: Simd16<u8>, _ vQ: Simd16<u8>, _ vSq: Simd16<u8>, _ vE0: Simd16<u8>, _ vZero: Simd16<u8>) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } { v.eqMask(vQ) | v.eqMask(vSq) | (v & vE0).eqMask(vZero) }
+
+    /// Fast 64B `anyNonzero + movemask64` plain-byte skip for `hasUnclosedQuoteOrControl` (stops at `"`, `'`, or `< 0x20`).
+    private @target(simd) static fun skipCleanLine(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
+        var p: usize = start
+        let vQ = Simd16<u8>.splat('"')
+        let vSq = Simd16<u8>.splat('\'')
+        let vE0 = Simd16<u8>.splat(0xE0)
+        let vZero = Simd16<u8>.zero()
+        while p + 64 <= limit invariant p >= start && p <= limit limit limit - p + 1 {
+            let m0 = YAML.ctrlOrQuoteMask16(Simd16<u8>.load(buf, at: p), vQ, vSq, vE0, vZero)
+            let m1 = YAML.ctrlOrQuoteMask16(Simd16<u8>.load(buf, at: p + 16), vQ, vSq, vE0, vZero)
+            let m2 = YAML.ctrlOrQuoteMask16(Simd16<u8>.load(buf, at: p + 32), vQ, vSq, vE0, vZero)
+            let m3 = YAML.ctrlOrQuoteMask16(Simd16<u8>.load(buf, at: p + 48), vQ, vSq, vE0, vZero)
+            if (m0 | m1 | m2 | m3).anyNonzero() { return YAML.clampLimit(p + (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize), limit: limit) }
+            p += 64
+        }
+        while p + 16 <= limit invariant p >= start && p <= limit limit limit - p + 1 {
+            let mask: u32 = YAML.ctrlOrQuoteMask16(Simd16<u8>.load(buf, at: p), vQ, vSq, vE0, vZero).movemask()
+            if mask != 0 { return YAML.clampLimit(p + (Bits.trailingZeros32(mask) as usize), limit: limit) }
+            p += 16
         }
         p
     }
+
+    private @target(scalar) static fun skipCleanLine(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } { start }
 
     private static fun hasUnclosedQuoteOrControl(_ buf: Span<u8>, from start: usize, end limit: usize) -> bool
     spec {
@@ -194,6 +268,10 @@ pub struct YAML: Sendable {
         var p: usize = start
         var inQ: u8 = 0
         while p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+            if inQ == 0 {
+                p = YAML.skipCleanLine(buf, from: p, end: limit)
+                if p >= limit { break }
+            }
             let c: u8 = buf[p]
             if (c < 32 && c != '\t' && c != '\r') || (inQ == '"' && c == '\\' && p + 1 >= limit) { return true }
             p = YAML.stepQuote(buf, p: p, limit: limit, &inQ)
@@ -212,8 +290,39 @@ pub struct YAML: Sendable {
         true
     }
 
-    private static fun hasLineBreakOrControl(_ value: Span<u8>) -> bool
-    spec { effects no_alloc, no_recursion } {
+    @inline(always)
+    private static fun badCtrlMask16(_ v: Simd16<u8>, _ vE0: Simd16<u8>, _ vZero: Simd16<u8>, _ vTab: Simd16<u8>, _ vAll: Simd16<u8>) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } { (v & vE0).eqMask(vZero) & (v.eqMask(vTab) ^ vAll) }
+
+    private @target(simd) static fun hasLineBreakOrControl(_ value: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion; requires value.count <= 1_000_000_000 } {
+        let count: usize = value.count
+        let vE0 = Simd16<u8>.splat(0xE0)
+        let vZero = Simd16<u8>.zero()
+        let vTab = Simd16<u8>.splat('\t')
+        let vAll = Simd16<u8>.splat(0xFF)
+        var i: usize = 0
+        while i + 64 <= count invariant i <= count limit count - i {
+            let m0 = YAML.badCtrlMask16(Simd16<u8>.load(value, at: i), vE0, vZero, vTab, vAll)
+            let m1 = YAML.badCtrlMask16(Simd16<u8>.load(value, at: i + 16), vE0, vZero, vTab, vAll)
+            let m2 = YAML.badCtrlMask16(Simd16<u8>.load(value, at: i + 32), vE0, vZero, vTab, vAll)
+            let m3 = YAML.badCtrlMask16(Simd16<u8>.load(value, at: i + 48), vE0, vZero, vTab, vAll)
+            if (m0 | m1 | m2 | m3).anyNonzero() { return true }
+            i += 64
+        }
+        while i + 16 <= count invariant i <= count limit count - i {
+            if YAML.badCtrlMask16(Simd16<u8>.load(value, at: i), vE0, vZero, vTab, vAll).anyNonzero() { return true }
+            i += 16
+        }
+        while i < count invariant i <= count limit 16 {
+            if value[i] < 32 && value[i] != '\t' { return true }
+            i += 1
+        }
+        false
+    }
+
+    private @target(scalar) static fun hasLineBreakOrControl(_ value: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion; requires value.count <= 1_000_000_000 } {
         for i in 0..value.count { if value[i] < 32 && value[i] != '\t' { return true } }
         false
     }
@@ -261,8 +370,7 @@ pub struct YAML: Sendable {
         while p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             let eol: usize = YAML.lineEnd(buf, from: p, end: limit)
             let nextLine: usize = eol < limit ? (eol + 1) : limit
-            var s: usize = p
-            while s < eol && buf[s] == ' ' invariant s >= p && s <= eol limit eol - s + 1 { s += 1 }
+            let s: usize = YAML.skipSpaces(buf, from: p, end: eol, allowTab: false)
             if s < eol && buf[s] == '\t' {
                 return YAML.emptyEntry(YAMLLineKind.invalid, indent: s - p, next: nextLine)
             }

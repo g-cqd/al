@@ -145,6 +145,7 @@ pub struct PostRaCtCert {
         }
         inGpr[0] = secretGprMask
         inVec[0] = secretVecMask
+        inStk[0] = secretGprMask != 0 ? 0xFFFF_FFFF_FFFF_FFFF : 0
         reached[0] = 1
         for _iter in 0..96 {
             if !PostRaCtCert.runCfgIter(words, fnStart: fnStart, fnLen: fnLen, &inGpr, &inVec, &inFlag, &inStk, &reached, &stats) { break }

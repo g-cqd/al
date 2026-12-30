@@ -43,8 +43,40 @@ pub struct HostValidation: Equatable, TextOutputStreamable, Sendable {
 
 /// Strict zero-allocation RFC 9110 / 9112 security validators (`proven`, `no_alloc`, `no_recursion`).
 pub struct FieldValidation: Sendable {
-    /// RFC 9112 §3.2 request-target validation: non-empty visible ASCII (`0x21..0x7E`, no CTLs/SP/DEL) without `#` (a fragment is never sent).
-    pub static fun isValidRequestTarget(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
+    @inline(always)
+    private static fun badTargetMask16(_ v: Simd16<u8>, _ vLo: Simd16<u8>, _ vSpan: Simd16<u8>, _ vHash: Simd16<u8>) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } { v.sub(vLo).min(vSpan).eqMask(vSpan) | v.eqMask(vHash) }
+
+    /// RFC 9112 §3.2 request-target validation (`@target(simd)` 64B/16B `Simd16<u8>`): visible ASCII `0x21..0x7E`, no `#`.
+    pub @target(simd) static fun isValidRequestTarget(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count } {
+        if n == 0 { return false }
+        let vLo = Simd16<u8>.splat(0x21)
+        let vSpan = Simd16<u8>.splat(94)
+        let vHash = Simd16<u8>.splat('#')
+        var i: usize = 0
+        while i + 64 <= n invariant i <= n limit n - i {
+            let m0 = FieldValidation.badTargetMask16(Simd16<u8>.load(buffer, at: offset + i), vLo, vSpan, vHash)
+            let m1 = FieldValidation.badTargetMask16(Simd16<u8>.load(buffer, at: offset + i + 16), vLo, vSpan, vHash)
+            let m2 = FieldValidation.badTargetMask16(Simd16<u8>.load(buffer, at: offset + i + 32), vLo, vSpan, vHash)
+            let m3 = FieldValidation.badTargetMask16(Simd16<u8>.load(buffer, at: offset + i + 48), vLo, vSpan, vHash)
+            if (m0 | m1 | m2 | m3).anyNonzero() { return false }
+            i += 64
+        }
+        while i + 16 <= n invariant i <= n limit n - i {
+            if FieldValidation.badTargetMask16(Simd16<u8>.load(buffer, at: offset + i), vLo, vSpan, vHash).anyNonzero() { return false }
+            i += 16
+        }
+        while i < n invariant i <= n limit 16 {
+            let b: u8 = buffer[offset + i]
+            if b <= ' ' || b >= 0x7F || b == '#' { return false }
+            i += 1
+        }
+        true
+    }
+
+    /// RFC 9112 §3.2 request-target validation (`@target(scalar)` reference).
+    pub @target(scalar) static fun isValidRequestTarget(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
     spec { effects no_alloc, no_recursion; requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count } {
         if n == 0 { return false }
         for i in 0..n {
@@ -262,19 +294,13 @@ pub struct FieldValidation: Sendable {
         requires methodLength <= 64 && targetOffset <= 1_000_000 && targetLength <= 65_536 && targetOffset + targetLength <= buffer.count
         requires methodLength <= targetOffset
     } {
-        if targetLength == 0 {
-            return false
-        }
+        if targetLength == 0 { return false }
         if FieldValidation.matchesMethod(buffer, methodLength: methodLength, "CONNECT") {
             return FieldValidation.isAuthorityForm(buffer, offset: targetOffset, length: targetLength)
         }
         let first: u8 = buffer[targetOffset]
-        if first == '/' {
-            return true
-        }
-        if first == '*' {
-            return targetLength == 1 && FieldValidation.matchesMethod(buffer, methodLength: methodLength, "OPTIONS")
-        }
+        if first == '/' { return true }
+        if first == '*' { return targetLength == 1 && FieldValidation.matchesMethod(buffer, methodLength: methodLength, "OPTIONS") }
         FieldValidation.uriSchemeAuthorityStart(buffer, offset: targetOffset, length: targetLength) != 0
     }
 
@@ -282,25 +308,18 @@ pub struct FieldValidation: Sendable {
     spec { effects no_alloc, no_recursion; requires offset <= 1_000_000 && n >= 1 && n <= 255 && offset + n <= buffer.count; ensures result <= n } {
         if buffer[offset] == '[' {
             for i in 1..n {
-                if buffer[offset + i] == ']' {
-                    return (i + 2 < n && buffer[offset + i + 1] == ':') ? (i + 1) : n
-                }
+                if buffer[offset + i] == ']' { return (i + 2 < n && buffer[offset + i + 1] == ':') ? (i + 1) : n }
             }
             return n
         }
         var colon: usize = n
-        for i in 0..n {
-            if buffer[offset + i] == ':' { colon = i }
-        }
+        for i in 0..n { if buffer[offset + i] == ':' { colon = i } }
         colon
     }
 
     /// `authority-form` = `uri-host ":" port`: a non-empty host and a one-to-five digit port (RFC 9112 §3.2.3).
     pub static fun isAuthorityForm(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count
-    } {
+    spec { effects no_alloc, no_recursion; requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count } {
         if n < 3 || n > 255 { return false }
         let colon: usize = FieldValidation.findAuthorityColon(buffer, offset: offset, length: n)
         if colon >= n || colon == 0 || n - colon < 2 || n - (colon + 1) > 5 { return false }
@@ -310,83 +329,89 @@ pub struct FieldValidation: Sendable {
 
     /// RFC 9112 §3.2.2: if request-target is `absolute-form` (`scheme://authority/...`), rejects `@`
     /// userinfo (RFC 9110 §4.2.4) and verifies authority matches `Host` case-insensitively.
-    pub static fun absoluteTargetMatchesHost(
-        _ buffer: Span<u8>,
-        targetOffset: usize,
-        targetLength: usize,
-        hostOffset: usize,
-        hostLength: usize
-    ) -> bool
+    pub static fun absoluteTargetMatchesHost(_ buffer: Span<u8>, targetOffset: usize, targetLength: usize, hostOffset: usize, hostLength: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires targetOffset <= 1_000_000 && targetLength <= 65_536 && targetOffset + targetLength <= buffer.count
         requires hostOffset <= 1_000_000 && hostLength <= 4_096 && hostOffset + hostLength <= buffer.count
     } {
         let authorityStart: usize = FieldValidation.uriSchemeAuthorityStart(buffer, offset: targetOffset, length: targetLength)
-        if authorityStart == 0 {
-            return true
-        }
+        if authorityStart == 0 { return true }
         var authorityEnd: usize = authorityStart
         for i in authorityStart..targetLength {
             let c: u8 = buffer[targetOffset + i]
-            if c == '/' || c == '?' || c == '#' {
-                break
-            }
-            if c == '@' {
-                return false
-            }
+            if c == '/' || c == '?' || c == '#' { break }
+            if c == '@' { return false }
             authorityEnd = i + 1
         }
-        if authorityEnd > targetLength {
-            return false
-        }
-        if authorityEnd <= authorityStart {
-            return hostLength == 0
-        }
+        if authorityEnd > targetLength { return false }
+        if authorityEnd <= authorityStart { return hostLength == 0 }
         let authorityLength: usize = authorityEnd - authorityStart
-        if authorityLength != hostLength {
-            return false
-        }
+        if authorityLength != hostLength { return false }
         for i in 0..authorityLength {
-            if HeaderCodec.asciiLowercase(buffer[targetOffset + authorityStart + i]) != HeaderCodec.asciiLowercase(buffer[hostOffset + i]) {
-                return false
-            }
+            if HeaderCodec.asciiLowercase(buffer[targetOffset + authorityStart + i]) != HeaderCodec.asciiLowercase(buffer[hostOffset + i]) { return false }
         }
         true
     }
 
     private static fun matchConnectionToken(_ buffer: Span<u8>, offset: usize, length n: usize) -> u64
-    spec {
-        effects no_alloc, no_recursion
-        requires offset <= 1_004_096 && n <= 4_096 && offset + n <= buffer.count
-    } {
-        if n == 5 && offset <= 1_000_000 && HeaderCodec.equalsWordCaseInsensitive(buffer, offset: offset, length: 5, 0x65736F6C63, wordLength: 5) {
-            return 1
-        }
-        if n == 10 && offset <= 1_000_000 && HeaderCodec.equalsPairCaseInsensitive(
-            buffer, offset: offset, length: 10, lowWord: 0x696C612D7065656B, highWord: 0x6576, totalLength: 10
-        ) {
-            return 2
-        }
+    spec { effects no_alloc, no_recursion; requires offset <= 1_004_096 && n <= 4_096 && offset + n <= buffer.count } {
+        if n == 5 && offset <= 1_000_000 && HeaderCodec.equalsWordCaseInsensitive(buffer, offset: offset, length: 5, 0x65736F6C63, wordLength: 5) { return 1 }
+        if n == 10 && offset <= 1_000_000 && HeaderCodec.equalsPairCaseInsensitive(buffer, offset: offset, length: 10, lowWord: 0x696C612D7065656B, highWord: 0x6576, totalLength: 10) { return 2 }
         0
     }
 
-    /// RFC 9110 §7.6.1 comma-separated `Connection:` option scanner (`bit 0 = close`, `bit 1 = keep-alive`).
+    /// Single-proxy `@target(simd)` 64B `anyNonzero + movemask64` + 16B scan for `,` inside `buffer[offset + start .. offset + n)`.
+    private @target(simd) static fun findComma64(_ buffer: Span<u8>, offset: usize, from start: usize, length n: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires offset <= 990_000 && start <= n && n <= 4_096 && offset + n <= buffer.count; ensures result >= start && result <= n } {
+        var i: usize = start
+        let vComma = Simd16<u8>.splat(',')
+        while i + 64 <= n invariant i >= start && i <= n limit n - i {
+            let m0 = Simd16<u8>.load(buffer, at: offset + i).eqMask(vComma)
+            let m1 = Simd16<u8>.load(buffer, at: offset + i + 16).eqMask(vComma)
+            let m2 = Simd16<u8>.load(buffer, at: offset + i + 32).eqMask(vComma)
+            let m3 = Simd16<u8>.load(buffer, at: offset + i + 48).eqMask(vComma)
+            if (m0 | m1 | m2 | m3).anyNonzero() {
+                let hit: usize = i + (Bits.trailingZeros64(m0.movemask64(m1, m2, m3)) as usize)
+                return hit <= n ? hit : n
+            }
+            i += 64
+        }
+        while i + 16 <= n invariant i >= start && i <= n limit n - i {
+            let mask: u32 = Simd16<u8>.load(buffer, at: offset + i).eqMask(vComma).movemask()
+            if mask != 0 {
+                let hit: usize = i + (Bits.trailingZeros32(mask) as usize)
+                return hit <= n ? hit : n
+            }
+            i += 16
+        }
+        while i < n invariant i >= start && i <= n limit 16 {
+            if buffer[offset + i] == ',' { return i }
+            i += 1
+        }
+        n
+    }
+
+    private @target(scalar) static fun findComma64(_ buffer: Span<u8>, offset: usize, from start: usize, length n: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires offset <= 990_000 && start <= n && n <= 4_096 && offset + n <= buffer.count; ensures result >= start && result <= n } {
+        var i: usize = start
+        while i < n invariant i >= start && i <= n limit n - i {
+            if buffer[offset + i] == ',' { return i }
+            i += 1
+        }
+        n
+    }
+
+    /// RFC 9110 §7.6.1 comma-separated `Connection:` option scanner (`bit 0 = close`, `bit 1 = keep-alive`, 64B SIMD `,` scan).
     pub static fun scanConnectionFlags(_ buffer: Span<u8>, offset: usize, length n: usize) -> u64
-    spec {
-        effects no_alloc, no_recursion
-        requires offset <= 990_000 && n <= 4_096 && offset + n <= buffer.count
-    } {
+    spec { effects no_alloc, no_recursion; requires offset <= 990_000 && n <= 4_096 && offset + n <= buffer.count } {
         var flags: u64 = 0
         var tokenStart: usize = 0
-        for i in 0..n invariant tokenStart <= i {
-            if buffer[offset + i] == ',' {
-                flags |= FieldValidation.classifyTrimmedConnection(buffer, offset: offset, from: tokenStart, to: i)
-                tokenStart = i + 1
-            }
-        }
-        if tokenStart < n {
-            flags |= FieldValidation.classifyTrimmedConnection(buffer, offset: offset, from: tokenStart, to: n)
+        while tokenStart < n invariant tokenStart <= n limit n - tokenStart + 1 {
+            let comma: usize = FieldValidation.findComma64(buffer, offset: offset, from: tokenStart, length: n)
+            flags |= FieldValidation.classifyTrimmedConnection(buffer, offset: offset, from: tokenStart, to: comma)
+            if comma >= n { break }
+            tokenStart = comma + 1
         }
         flags
     }

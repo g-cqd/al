@@ -16,6 +16,7 @@ use al.std.collections.array
 use al.std.core.ops
 use al.std.core.protocols
 use al.std.crypto.siphash
+use al.std.intrinsics.accel
 use al.std.math.stats
 use al.std.text.string
 use al.std.text.text_stream
@@ -119,11 +120,15 @@ pub struct ColumnSimd: Sendable {
         Stats.isFinite(best) ? best : 0.0
     }
     pub @target(simd) static fun dotF64(_ a: Span<f64>, _ b: Span<f64>, count: usize) -> f64 spec { effects no_alloc, no_recursion; requires count <= a.count && count <= b.count && count <= 1_000_000_000 } {
-        var acc = Simd2<f64>.splat(0.0)
+        var a0 = Simd2<f64>.splat(0.0)
+        var a1 = a0
         var i: usize = 0
-        while i + 2 <= count invariant i <= count limit count - i { acc = Simd2<f64>.load(a, at: i).fma(Simd2<f64>.load(b, at: i), acc)
+        while i + 4 <= count invariant i <= count limit count - i { a0 = Simd2<f64>.load(a, at: i).fma(Simd2<f64>.load(b, at: i), a0)
+            a1 = Simd2<f64>.load(a, at: i +% 2).fma(Simd2<f64>.load(b, at: i +% 2), a1)
+            i += 4 }
+        if i + 2 <= count { a0 = Simd2<f64>.load(a, at: i).fma(Simd2<f64>.load(b, at: i), a0)
             i += 2 }
-        var total: f64 = acc.reduceAdd()
+        var total: f64 = a0.add(a1).reduceAdd()
         if i < count { total = Math.fma64(a[i], b[i], total) }
         total
     }
@@ -152,11 +157,15 @@ pub struct ColumnSimd: Sendable {
         for i in 0..count { out[i] = a[i] + b[i] }
     }
     pub @target(simd) static fun sumF32(_ src: Span<f32>, count: usize) -> f32 spec { effects no_alloc, no_recursion; requires count <= src.count && count <= 1_000_000_000 } {
-        var acc = Simd4<f32>.splat(0.0)
+        var a0 = Simd4<f32>.splat(0.0)
+        var a1 = a0
         var i: usize = 0
-        while i + 4 <= count invariant i <= count limit count - i { acc = acc.add(Simd4<f32>.load(src, at: i))
+        while i + 8 <= count invariant i <= count limit count - i { a0 = a0.add(Simd4<f32>.load(src, at: i))
+            a1 = a1.add(Simd4<f32>.load(src, at: i +% 4))
+            i += 8 }
+        if i + 4 <= count { a0 = a0.add(Simd4<f32>.load(src, at: i))
             i += 4 }
-        var total: f32 = acc.reduceAdd()
+        var total: f32 = a0.add(a1).reduceAdd()
         while i < count invariant i <= count limit 4 { total += src[i]
             i += 1 }
         total
@@ -166,20 +175,9 @@ pub struct ColumnSimd: Sendable {
         for i in 0..count { total += src[i] }
         total
     }
-    pub @target(simd) static fun dotF32(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32 spec { effects no_alloc, no_recursion; requires count <= a.count && count <= b.count && count <= 1_000_000_000 } {
-        var acc = Simd4<f32>.splat(0.0)
-        var i: usize = 0
-        while i + 4 <= count invariant i <= count limit count - i { acc = Simd4<f32>.load(a, at: i).fma(Simd4<f32>.load(b, at: i), acc)
-            i += 4 }
-        var total: f32 = acc.reduceAdd()
-        while i < count invariant i <= count limit 4 { total = Math.fma32(a[i], b[i], total)
-            i += 1 }
-        total
-    }
-    pub @target(scalar) static fun dotF32(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32 spec { effects no_alloc, no_recursion; requires count <= a.count && count <= b.count && count <= 1_000_000_000 } {
-        var total: f32 = 0.0
-        for i in 0..count { total = Math.fma32(a[i], b[i], total) }
-        total
+    /// Single-proxy hardware-accelerated `f32` columnar dot product delegating to `AlAccel.dotF32`.
+    pub static fun dotF32(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32 spec { effects no_alloc, no_recursion; requires count <= a.count && count <= b.count && count <= 1_000_000_000 } {
+        AlAccel.dotF32(a, b, count: count)
     }
 }
 
