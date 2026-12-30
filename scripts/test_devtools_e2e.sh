@@ -3588,6 +3588,42 @@ else
 fi
 }
 
+run_test_122() {
+    local TMP="$BASE_TMP/t_122"
+    local RES_FILE="$BASE_TMP/res_122.txt"
+    mkdir -p "$TMP"
+# 122. Wave 124 Permanent Gate (`t1274`): Complete SOTA Verifier/TCB/Security/Quality/Perf suite —
+#      12-suite parallel batch (`-j 4 --auto`) covering External C11 `.alcert`, ConcurrencyKernel,
+#      W0215-W0221 correctness lints, default-deny BinaryAudit/BoundaryAudit, UNSAT vacuity + validated
+#      witnesses, x86_64 CT taint propagator, zero-alloc File I/O & packed bytes, dead-islands wiring,
+#      ProofToken LLVM gating, MLTT/LemmaDag/`decreases`, MutatorKernel, & ALPC01 proof cache, PLUS live
+#      `al export-cert` verified externally by `cc -std=c11 tools/al_cert_check.c`!
+local o_bt="" o_ex="" o_cc=""
+if o_bt="$(cd "$ROOT" && "$AL_BIN" test -j 4 --auto \
+        compiler/tests/t_w124_external_alcert_export.al \
+        compiler/tests/t_w124_concurrency_lint_analyzer.al \
+        compiler/tests/t_w124_correctness_lints_w0215_w0222.al \
+        compiler/tests/t_w124_default_deny_binary_ast_audit.al \
+        compiler/tests/t_w124_vacuity_and_validated_witnesses.al \
+        compiler/tests/t_w124_x64_ct_taint_propagator.al \
+        compiler/tests/t_w124_zero_alloc_ergonomics_packed_bytes.al \
+        compiler/tests/t_w124_zero_dead_islands_wiring.al \
+        compiler/tests/t_w125_proof_token_llvm_gating.al \
+        compiler/tests/t_w125_mltt_lemma_and_decreases.al \
+        compiler/tests/t_w125_mutate_schemata_specmut.al \
+        compiler/tests/t_w125_proof_cache_incremental.al 2>&1)" \
+    && grep -q '12/12 suites passed, 0 failed' <<< "$o_bt" \
+    && cc -std=c11 -O2 -Wall -Wextra -Werror "$ROOT/tools/al_cert_check.c" -o "$TMP/al_cert_check" \
+    && o_ex="$(cd "$ROOT" && "$AL_BIN" export-cert "$TMP/sample.alcert" 2>&1)" \
+    && grep -q 'EXPORTED' <<< "$o_ex" \
+    && o_cc="$("$TMP/al_cert_check" "$TMP/sample.alcert" 2>&1)" \
+    && grep -q 'CERTIFIED' <<< "$o_cc"; then
+    ok "122. Wave 124 gate (12/12 SOTA Verifier/TCB/Security/Quality/Perf suites + live al export-cert & C11 al_cert_check CERTIFIED) passes"
+else
+    fail "122. Wave 124 gate failed: bt=$o_bt ex=$o_ex cc=$o_cc"
+fi
+}
+
 # Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
 # (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
@@ -3661,7 +3697,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3705,7 +3741,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 121); do
+for tid in $(seq 1 122); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3723,4 +3759,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 121 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 122 ]]

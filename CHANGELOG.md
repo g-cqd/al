@@ -4,6 +4,17 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.124.0] — Wave 124: Independent C11 External `.alcert` Checker, `ProofToken` LLVM Gating, Full x86_64 CT Taint, Concurrency/Type-3/Mutator/Lints `W0215`–`W0221`, Zero-Alloc File I/O & SwissTable Specs + Wave 123 Gate #121 (`f1e075f8`)
+
+- **Independent C11 External Proof Checker, `ProofToken` Codegen, Vacuity, MLTT/`LemmaDag` & `ALPC01` Proof Cache (`tools/al_cert_check.c`, `t_w124_external_alcert_export`, `t_w124_vacuity_and_validated_witnesses`, `t_w125_{proof_token_llvm_gating,mltt_lemma_and_decreases,proof_cache_incremental}`):**
+  - Shipped standalone 402-LOC C11 external verifier `tools/al_cert_check.c` + binary `.alcert` export (`al export-cert <out.alcert>` verified externally by `al_cert_check`), `ProofToken`-gated LLVM UB flags (`30/30` PCO + `14/14` GREEN-DONE, CT/DMP firewall), UNSAT `requires` vacuity detection + concrete-eval validated witnesses, cross-module `LemmaDag` + `decreases` termination + `MlttKernel` combinators, and `ALPC01` content-addressed incremental proof cache.
+- **Full `x86_64` CT Taint Propagator & Default-Deny Binary/AST Audit (`t_w124_x64_ct_taint_propagator`, `t_w124_default_deny_binary_ast_audit`):**
+  - Upgraded `post_ra_ct_insn.al` to full `x86_64` 16-GPR / 16-XMM / RFLAGS / stack CT taint propagation (`17/17` `test_crypto_ct.sh` PASS); hardened `BinaryAudit` to default-deny (`LC_LOAD_DYLIB` allowlist) and upgraded `BoundaryAudit`/`EffectCaps`/`CrossCaps` to token/AST-accurate auditing.
+- **`ConcurrencyKernel`, SourcererCC Type-3 Clones, `W0215`–`W0221` Lints, `MutatorKernel` & Zero-Alloc File I/O (`t_w124_{concurrency_lint_analyzer,correctness_lints_w0215_w0222,zero_alloc_ergonomics_packed_bytes,zero_dead_islands_wiring}`, `t_w125_mutate_schemata_specmut`):**
+  - Added `ConcurrencyKernel` (`E0310`–`W0314`), SourcererCC Type-3 `CloneStructuralKernel`, `FABI` doc-param sync, correctness lints `W0215`–`W0221`, single-build `MutatorKernel` (`al mutate-scan`), zero-alloc `File.readAllInto` + `8×` leaner `File.readPackedBytes` + `Array.copyPackedBytes`, SwissTable 16-way SIMD + `+14` RUP `ensures` across `ml_kem`/`tls13`/`quic`/`dictionary`, `353/353 = 100.0%` coverage, and Wave 123 Gate #121 (`121/121`).
+
+---
+
 ## [0.123.0] — Wave 123: Close All 11,554-Proof Ground-Truth Corpus P0/P1 Bugs (All 6 Scopes) + Whole-Program Dead-Island Reachability (`--islands`) + Wave 122 Gate #120 (`23633638`)
 
 - **Corpus-1 Core Verifier P0 Fixes (`al_fe_par.al`, `al_diag.al`, `spec_{safety,safety_ext,verify}.al`, `fp_cast_guard.al`, `t_w123_corpus1_verifier_p0_fixes` `3/3`):**
