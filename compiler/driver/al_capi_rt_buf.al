@@ -119,8 +119,8 @@ pub struct DriverCapiRtBuf {
 
     pub static fun initHeapMmap(_ api: Span<u64>, _ ct: Span<u64>, haTy: u64, trapTy: u64, trapFn: u64) {
         let empty: u64 = ""
-        var ps = Span<u64>(stack: 8)
-        var ca = Span<u64>(stack: 8)
+        var ps = Span<u64>(stack: 32)
+        var ca = Span<u64>(stack: 32)
         ps[0] = ct[6]
         ps[1] = ct[5]
         ps[2] = ct[4]
@@ -360,8 +360,8 @@ pub struct DriverCapiRtBuf {
 
     pub static fun initHeapBuf(_ api: Span<u64>, _ ct: Span<u64>, demoteAtomics: bool, is32: bool) {
         let empty: u64 = ""
-        var ps = Span<u64>(stack: 4)
-        var ca = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 32)
+        var ca = Span<u64>(stack: 32)
         let trapTy: u64 = DriverCapiRtCore.c4(api[13], ct[0], 0, 0, 0)
         let trapFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], "llvm.trap" as u64, trapTy)
         let coldK: u64 = DriverCapiRtCore.c2(api[7], "cold" as u64, 4)
@@ -425,7 +425,7 @@ pub struct DriverCapiRtBuf {
         _ refs: Span<u64>, _ fmts: Span<u64>, _ slots: Span<u64>
     ) {
         let em: u64 = ""
-        var ps = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 32)
         let z0: u64 = DriverCapiRtCore.c3(api[24], ct[4], 0, 0)
         let z1: u64 = DriverCapiRtCore.c3(api[24], ct[4], 1, 0)
         let np: u64 = DriverCapiRtCore.c1(api[25], ct[6])
@@ -477,7 +477,7 @@ pub struct DriverCapiRtBuf {
         let ran: u64 = DriverCapiRtCore.c4(api[33], ct[19], ct[4], slots[1], em)
         let skipped: u64 = DriverCapiRtCore.c4(api[33], ct[19], ct[4], slots[2], em)
         let hasSkip: u64 = DriverCapiRtCore.c5(api[45], ct[19], 33, skipped, z0, em)
-        var ps = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 32)
         ps[0] = DriverCapiRtCore.c5(api[61], ct[19], hasSkip, fmts[5], fmts[3], em)
         ps[1] = pass
         ps[2] = ran

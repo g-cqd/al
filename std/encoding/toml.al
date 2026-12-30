@@ -13,6 +13,33 @@ proven mod al.std.encoding.toml
 use al.std.encoding.json.builder
 use al.std.text.string
 use al.std.text.substring
+use al.std.text.text_stream
+
+/// Compact diagnostic summary of a `TOML.scanSummary` pass (`Equatable`, `TextOutputStreamable`, `Sendable`, `0`-alloc).
+pub struct TOMLParseSummary: Equatable, TextOutputStreamable, Sendable {
+    /// `true` iff every line parsed cleanly within `maxEntries`.
+    pub let valid: bool
+    /// Number of `[table]` and `[[array]]` headers scanned.
+    pub let tables: usize
+    /// Number of `key = value` entries scanned.
+    pub let entries: usize
+    /// Total source bytes scanned.
+    pub let bytesScanned: usize
+    /// `TextOutputStreamable`: formats `"TOML(valid=<bool>, tables=<t>, entries=<e>, bytes=<b>)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool spec { effects no_alloc, no_recursion } {
+        var tb = Span<u8>(stack: 24)
+        var eb = Span<u8>(stack: 24)
+        var bb = Span<u8>(stack: 24)
+        let tn: usize = TextFormatBuf.formatU64(self.tables as u64, into: &tb)
+        let en: usize = TextFormatBuf.formatU64(self.entries as u64, into: &eb)
+        let bn: usize = TextFormatBuf.formatU64(self.bytesScanned as u64, into: &bb)
+        out.write(text: b"TOML(valid=") && out.write(text: self.valid ? b"true" : b"false") && out.write(text: b", tables=") && out.write(text: tb[0..tn]) && out.write(text: b", entries=") && out.write(text: eb[0..en]) && out.write(text: b", bytes=") && out.write(text: bb[0..bn]) && out.write(text: b")")
+    }
+    /// Formats this summary into an owned `String`.
+    pub fun toString() -> String { var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s }
+}
 
 /// Classification of one non-empty TOML line.
 pub struct TOMLLineKind: Sendable {
@@ -204,17 +231,8 @@ pub struct TOML: Sendable {
         eol < limit ? (eol + 1) : limit
     }
 
-    /// Advances `p` to the next TOML delimiter (`"`, `#`, `'`, `=`, `[`, `]`, `{`, `}`, `< 0x20`) using a
-    /// cached 16-byte `Simd16<u8>` `vqtbl1q` bitmask window (1 `TZCNT` per delimiter, zero redundant loads).
     @inline(always)
-    private static fun nextSpecialPos(
-        _ buf: Span<u8>,
-        from pIn: usize,
-        limit: usize,
-        _ loLut: Simd16<u8>,
-        _ hiLut: Simd16<u8>,
-        win: inout TOMLSimdWindow
-    ) -> usize
+    private static fun nextSpecialPos(_ buf: Span<u8>, from pIn: usize, limit: usize, _ loLut: Simd16<u8>, _ hiLut: Simd16<u8>, win: inout TOMLSimdWindow) -> usize
     spec { effects no_alloc, no_recursion; requires pIn <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= pIn && result <= limit } {
         var p: usize = pIn
         let loMask = Simd16<u8>.splat(0x0F)
@@ -252,20 +270,11 @@ pub struct TOML: Sendable {
     }
 
     @inline(always)
-    private static fun isBadStructState(c: u8, arrD: i32, brcD: i32) -> bool spec { effects no_alloc, no_recursion } {
-        TOML.isCtrlByte(c) || (arrD | brcD) < 0
-    }
-
+    private static fun isBadStructState(c: u8, arrD: i32, brcD: i32) -> bool spec { effects no_alloc, no_recursion } { TOML.isCtrlByte(c) || (arrD | brcD) < 0 }
     @inline(always)
     private static fun isLineOrComment(_ c: u8) -> bool spec { effects no_alloc, no_recursion } { c == '\n' || c == '#' }
-
     @inline(always)
-    private static fun isValidKvFinal(bad: bool, arrD: i32, brcD: i32) -> bool spec { effects no_alloc, no_recursion } {
-        !bad && arrD == 0 && brcD == 0
-    }
-
-    /// Single-pass `key = value` line scanner: uses cached 16-byte `Simd16<u8>` `vqtbl1q` delimiter bitmasks
-    /// to jump directly between TOML tokens (`=`, `"`, `'`, `#`, `[`, `]`, `{`, `}`, `\n`, ctrl).
+    private static fun isValidKvFinal(bad: bool, arrD: i32, brcD: i32) -> bool spec { effects no_alloc, no_recursion } { !bad && arrD == 0 && brcD == 0 }
     private static fun parseKeyValueLine(_ buf: Span<u8>, start: usize, limit: usize) -> TOMLEntry
     spec { effects no_alloc, no_recursion; requires start < limit && limit <= buf.count && buf.count <= 1_000_000_000 } {
         let loBytes: Span<u8> = [0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 12, 0, 14, 0, 0]
@@ -290,9 +299,7 @@ pub struct TOML: Sendable {
             }
             if TOML.isQuoteByte(c) {
                 let qp: usize = TOML.skipQuoted(buf, from: p + 1, limit: limit, quote: c)
-                if qp > limit {
-                    return TOML.emptyEntry(TOMLLineKind.invalid, next: TOML.nextLineAfter(buf, from: p + 1, end: limit))
-                }
+                if qp > limit { return TOML.emptyEntry(TOMLLineKind.invalid, next: TOML.nextLineAfter(buf, from: p + 1, end: limit)) }
                 p = qp
                 continue
             }
@@ -311,20 +318,14 @@ pub struct TOML: Sendable {
         var p: usize = start
         while p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             let c: u8 = buf[p]
-            if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
-                p += 1
-                continue
-            }
-            if c == '#' {
-                let eol: usize = TOML.lineEnd(buf, from: p + 1, end: limit)
-                p = eol < limit ? (eol + 1) : limit
-                continue
-            }
+            if c == ' ' || c == '\t' || c == '\r' || c == '\n' { p += 1
+                continue }
+            if c == '#' { p = TOML.nextLineAfter(buf, from: p + 1, end: limit)
+                continue }
             if c == '[' {
                 let eol: usize = TOML.lineEnd(buf, from: p, end: limit)
                 let nextLine: usize = eol < limit ? (eol + 1) : limit
-                let e: usize = TOML.stripComment(buf, from: p, end: eol)
-                return TOML.parseTableHeader(buf, start: p, end: e, nextLine: nextLine)
+                return TOML.parseTableHeader(buf, start: p, end: TOML.stripComment(buf, from: p, end: eol), nextLine: nextLine)
             }
             return TOML.parseKeyValueLine(buf, start: p, limit: limit)
         }
@@ -379,42 +380,59 @@ pub struct TOML: Sendable {
 
     private static fun appendUtf8Scalar(_ cp: u32, out: inout String) {
         if cp < 0x80 { out.append(cp as u8) }
-        else if cp < 0x800 { out.append((0xC0 | (cp >> 6)) as u8)
-            out.append((0x80 | (cp & 0x3F)) as u8) }
-        else if cp < 0x10000 { out.append((0xE0 | (cp >> 12)) as u8)
+        else if cp < 0x800 {
+            out.append((0xC0 | (cp >> 6)) as u8)
+            out.append((0x80 | (cp & 0x3F)) as u8)
+        } else if cp < 0x10000 {
+            out.append((0xE0 | (cp >> 12)) as u8)
             out.append((0x80 | ((cp >> 6) & 0x3F)) as u8)
-            out.append((0x80 | (cp & 0x3F)) as u8) }
-        else { out.append((0xF0 | (cp >> 18)) as u8)
+            out.append((0x80 | (cp & 0x3F)) as u8)
+        } else {
+            out.append((0xF0 | (cp >> 18)) as u8)
             out.append((0x80 | ((cp >> 12) & 0x3F)) as u8)
             out.append((0x80 | ((cp >> 6) & 0x3F)) as u8)
-            out.append((0x80 | (cp & 0x3F)) as u8) }
+            out.append((0x80 | (cp & 0x3F)) as u8)
+        }
+    }
+
+    private static fun simpleEscapeByte(_ esc: u8) -> u8 spec { effects no_alloc, no_recursion } {
+        esc == 'b' ? 8 : (esc == 't' ? '\t' : (esc == 'n' ? '\n' : (esc == 'f' ? 12 : (esc == 'r' ? '\r' : ((esc == '"' || esc == '\\') ? esc : 0)))))
     }
 
     private static fun decodeEscape(_ doc: Span<u8>, at pos: usize, end: usize, out: inout String) -> usize {
         if pos + 1 >= end { return 0 }
         let esc: u8 = doc[pos + 1]
-        switch esc {
-            case 'b' { out.append(8)
-                return 2 }
-            case 't' { out.append('\t')
-                return 2 }
-            case 'n' { out.append('\n')
-                return 2 }
-            case 'f' { out.append(12)
-                return 2 }
-            case 'r' { out.append('\r')
-                return 2 }
-            case '"', '\\' { out.append(esc)
-                return 2 }
-            case 'u', 'U' {
-                let nHex: usize = esc == 'u' ? 4 : 8
-                let cp: u32 = TOML.parseHexCodepoint(doc, from: pos + 2, digits: nHex, end: end)
-                if cp == 0xFFFF_FFFF { return 0 }
-                TOML.appendUtf8Scalar(cp, &out)
-                return 2 + nHex
-            }
-            default { return 0 }
+        let sb: u8 = TOML.simpleEscapeByte(esc)
+        if sb != 0 {
+            out.append(sb)
+            return 2
         }
+        if esc != 'u' && esc != 'U' { return 0 }
+        let nHex: usize = esc == 'u' ? 4 : 8
+        let cp: u32 = TOML.parseHexCodepoint(doc, from: pos + 2, digits: nHex, end: end)
+        if cp == 0xFFFF_FFFF { return 0 }
+        TOML.appendUtf8Scalar(cp, &out)
+        2 + nHex
+    }
+
+    /// Scans an entire TOML document zero-alloc with configurable DoS-safe `maxEntries` (default `100_000`, cap `1_000_000`).
+    pub static fun scanSummary(_ doc: Span<u8>, maxEntries: usize = 100_000) -> TOMLParseSummary
+    spec { effects no_alloc, no_recursion; requires doc.count <= 1_000_000_000 && maxEntries <= 1_000_000 } {
+        var pos: usize = 0
+        var tables: usize = 0
+        var entries: usize = 0
+        var steps: usize = 0
+        while pos < doc.count && steps <= maxEntries invariant pos <= doc.count && steps <= maxEntries + 1 limit maxEntries + 2 {
+            let e: TOMLEntry = TOML.nextEntry(doc, from: pos, end: doc.count)
+            if e.kind == TOMLLineKind.eof { return TOMLParseSummary(valid: true, tables: tables, entries: entries, bytesScanned: doc.count) }
+            if e.kind == TOMLLineKind.invalid || e.nextOffset <= pos || e.nextOffset > doc.count || steps == maxEntries {
+                return TOMLParseSummary(valid: false, tables: tables, entries: entries, bytesScanned: pos)
+            }
+            if e.kind == TOMLLineKind.keyValue { entries += 1 } else { tables += 1 }
+            pos = e.nextOffset
+            steps += 1
+        }
+        TOMLParseSummary(valid: pos >= doc.count, tables: tables, entries: entries, bytesScanned: pos)
     }
 
     /// Unquotes a TOML basic (`"..."`) or literal (`'...'`) string into an owned 24B SSO `String`,
@@ -447,12 +465,7 @@ pub struct TOML: Sendable {
 
     /// Writes `key = "escaped"\n` into `out[at..)`; rejects unsafe keys (newline/table injection) returning `out.count + 1`.
     pub static fun writeStringEntry(out: inout Span<u8>, at cursor: usize, _ key: Span<u8>, _ value: Span<u8>, length n: usize) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires n <= value.count && value.count <= 1_000_000_000 && key.count <= 1_000_000_000
-        requires cursor <= out.count + 1 && out.count <= 1_000_000_000
-        ensures result <= out.count + 1
-    } {
+    spec { effects no_alloc, no_recursion; requires n <= value.count && value.count <= 1_000_000_000 && key.count <= 1_000_000_000 && cursor <= out.count + 1 && out.count <= 1_000_000_000; ensures result <= out.count + 1 } {
         if !TOML.isSafeBareKey(key) { return out.count + 1 }
         var o: usize = JSONBuilder.raw(&out, at: cursor, key)
         o = JSONBuilder.raw(&out, at: o, " = ")
@@ -462,35 +475,23 @@ pub struct TOML: Sendable {
 }
 
 test "TOML scans table headers, array-of-tables, key=value with inline comments and emits entries" {
-    let doc: Span<u8> = """
-        # config comment exceeding sixteen bytes for SIMD path
-        [server]
-        host = "api-gateway-internal-01.prod.example.com#literal" # trailing
-        port = 8080 # http
-        [[workers]]
-        name = "w1"
-        """
+    let doc: Span<u8> = "# config comment exceeding sixteen bytes for SIMD path\n[server]\nhost = \"api-gateway-internal-01.prod.example.com#literal\" # trailing\nport = 8080 # http\n[[workers]]\nname = \"w1\"\n"
     let e1: TOMLEntry = TOML.nextEntry(doc, from: 0, end: doc.count)
     let e2: TOMLEntry = TOML.nextEntry(doc, from: e1.nextOffset, end: doc.count)
     let e3: TOMLEntry = TOML.nextEntry(doc, from: e2.nextOffset, end: doc.count)
     let e4: TOMLEntry = TOML.nextEntry(doc, from: e3.nextOffset, end: doc.count)
     let e5: TOMLEntry = TOML.nextEntry(doc, from: e4.nextOffset, end: doc.count)
     var out = Span<u8>(stack: 64)
-    let val: Span<u8> = "w1"
-    let w: usize = TOML.writeStringEntry(&out, at: 0, "name", val, length: 2)
-    expect(e1.kind == TOMLLineKind.table && doc[e1.keyStart..e1.keyEnd] == b"server")
-    expect(e2.kind == TOMLLineKind.keyValue && doc[e2.valueStart..e2.valueEnd] == b"\"api-gateway-internal-01.prod.example.com#literal\"")
-    expect(e3.kind == TOMLLineKind.keyValue && doc[e3.valueStart..e3.valueEnd] == b"8080")
-    expect(e4.kind == TOMLLineKind.arrayTable && doc[e4.keyStart..e4.keyEnd] == b"workers")
+    let w: usize = TOML.writeStringEntry(&out, at: 0, "name", "w1", length: 2)
+    expect(e1.kind == TOMLLineKind.table && doc[e1.keyStart..e1.keyEnd] == b"server" && e2.kind == TOMLLineKind.keyValue && doc[e2.valueStart..e2.valueEnd] == b"\"api-gateway-internal-01.prod.example.com#literal\"")
+    expect(e3.kind == TOMLLineKind.keyValue && doc[e3.valueStart..e3.valueEnd] == b"8080" && e4.kind == TOMLLineKind.arrayTable && doc[e4.keyStart..e4.keyEnd] == b"workers")
     expect(e5.kind == TOMLLineKind.keyValue && w == 12 && out[0..w] == b"name = \"w1\"\n")
 }
 
 test "TOML reaches EOF cleanly & rejects malformed table headers and missing equals" {
     let onlyComments: Span<u8> = "# just a long comment spanning more than sixteen bytes\n   \n"
-    expect(TOML.nextEntry(onlyComments, from: 0, end: onlyComments.count).kind == TOMLLineKind.eof)
-    expect(TOML.nextEntry(b"[unclosed\n", from: 0, end: 10).kind == TOMLLineKind.invalid)
-    expect(TOML.nextEntry(b"orphan_key_without_value\n", from: 0, end: 25).kind == TOMLLineKind.invalid)
-    expect(TOML.nextEntry(b"tbl = { a = 1\n", from: 0, end: 14).kind == TOMLLineKind.invalid)
+    expect(TOML.nextEntry(onlyComments, from: 0, end: onlyComments.count).kind == TOMLLineKind.eof && TOML.nextEntry(b"[unclosed\n", from: 0, end: 10).kind == TOMLLineKind.invalid)
+    expect(TOML.nextEntry(b"orphan_key_without_value\n", from: 0, end: 25).kind == TOMLLineKind.invalid && TOML.nextEntry(b"tbl = { a = 1\n", from: 0, end: 14).kind == TOMLLineKind.invalid)
     var out = Span<u8>(stack: 64)
     expect(TOML.writeStringEntry(&out, at: 0, "bad\n[sec]", "v", length: 1) > out.count)
 }

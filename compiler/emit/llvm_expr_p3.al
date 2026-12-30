@@ -283,10 +283,10 @@ pub struct LlvmExprP3 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
         _ lvars: Span<u64>, recvN: u32, _ bst: Span<u32>, info: inout Span<u32>
     ) -> bool {
-        var chain = Span<u32>(stack: 8)
+        var chain = Span<u32>(stack: 32)
         var depth: usize = 0
         var cur: u32 = recvN
-        while AstArena.nodeKind(ast, cur) == AstKind.member && depth < 8 limit 8 {
+        while AstArena.nodeKind(ast, cur) == AstKind.member && depth < 32 limit 32 {
             chain[depth] = AstArena.nodeToken(ast, cur)
             depth +%= 1
             cur = AstArena.nodeA(ast, cur)
@@ -303,7 +303,7 @@ pub struct LlvmExprP3 {
         var totalOff: u32 = 0
         var lastWid: u32 = 1
         var step: usize = depth
-        while step > 0 limit 8 {
+        while step > 0 limit 32 {
             step -%= 1
             let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHashFromPrefix(prefH, src, tokens, nameToken: chain[step]))
             if fs == 0xFFFF_FFFF {
@@ -323,6 +323,23 @@ pub struct LlvmExprP3 {
         info[1] = totalOff
         info[2] = lastWid
         true
+    }
+
+    /// Lowers `root.a.b...z = v` / `op=` up to 32 nested value-struct levels using `resolveNestedFieldChain`.
+    pub static fun lowerNestedFieldAssign(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, lhs: u32, ak: u32, v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) {
+        var info = Span<u32>(stack: 4)
+        if !LlvmExprP3.resolveNestedFieldChain(src, tokens, ast, syms, lvars, recvN: lhs, bst, &info) { LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonPlaceInout(), tok: AstArena.nodeToken(ast, lhs))
+            return }
+        let si: LlvmVal = LlvmExprP1.lvarFind(src, tokens, info[0], lvars, bst)
+        if si.ty.id != 6 && si.reg >= 0x10000 { LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonPlaceInout(), tok: AstArena.nodeToken(ast, lhs))
+            return }
+        let ptr = LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType)
+        let fty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[3]))
+        let curObj: LlvmVal = LlvmBuilder.load(&ir, &bst, ptr, LlvmTy.userObject)
+        let dstTy: LlvmTy = (info[2] > 1 && !LlvmTy.isSpan(fty)) ? LlvmTy.userObject : fty
+        let rhsV: LlvmVal = (dstTy.id != 13 || v.ty.id == 13) ? LlvmBuilder.coerce(&ir, &bst, v, to: dstTy) : v
+        let nv: LlvmVal = ak == 47 ? rhsV : LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectGetRange(&ir, &bst, curObj, fieldIndex: info[1], width: info[2], fieldType: fty), rhsV), to: dstTy)
+        LlvmBuilder.store(&ir, &bst, LlvmObjOps.objectSetRange(&ir, &bst, curObj, fieldIndex: info[1], width: info[2], nv), into: ptr, ty: LlvmTy.userObject)
     }
 
     /// Lowers `root.a.b = v` / `op=` on a stored field reached through nested value-struct fields: the field's word range

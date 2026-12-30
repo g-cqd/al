@@ -9,6 +9,42 @@
 proven mod al.std.encoding.yaml
 
 use al.std.encoding.json.builder
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Compact diagnostic summary of a `YAML.scanSummary` pass (`Equatable`, `TextOutputStreamable`, `Sendable`, `0`-alloc).
+pub struct YAMLParseSummary: Equatable, TextOutputStreamable, Sendable {
+    /// `true` iff every line parsed cleanly within `maxEntries` and `maxIndent`.
+    pub let valid: bool
+    /// Total significant YAML lines (mappings, sequences, scalars) scanned.
+    pub let entries: usize
+    /// Deepest leading-space indentation observed.
+    pub let maxIndentSeen: usize
+    /// Number of `---`/`...` document markers observed.
+    pub let documents: usize
+
+    /// `TextOutputStreamable`: formats `"YAML(valid=<bool>, entries=<e>, maxIndent=<i>, docs=<d>)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var eb = Span<u8>(stack: 24)
+        var ib = Span<u8>(stack: 24)
+        var db = Span<u8>(stack: 24)
+        let en: usize = TextFormatBuf.formatU64(self.entries as u64, into: &eb)
+        let inN: usize = TextFormatBuf.formatU64(self.maxIndentSeen as u64, into: &ib)
+        let dn: usize = TextFormatBuf.formatU64(self.documents as u64, into: &db)
+        out.write(text: b"YAML(valid=") && out.write(text: self.valid ? b"true" : b"false")
+            && out.write(text: b", entries=") && out.write(text: eb[0..en])
+            && out.write(text: b", maxIndent=") && out.write(text: ib[0..inN])
+            && out.write(text: b", docs=") && out.write(text: db[0..dn]) && out.write(text: b")")
+    }
+
+    /// Formats this summary into an owned `String`.
+    pub fun toString() -> String {
+        var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s
+    }
+}
 
 /// Classification of one non-empty YAML / HMMML line.
 pub struct YAMLLineKind: Sendable {
@@ -235,6 +271,32 @@ pub struct YAML: Sendable {
             p = nextLine
         }
         YAML.emptyEntry(YAMLLineKind.eof, indent: 0, next: limit)
+    }
+
+    /// Scans an entire YAML document zero-alloc with configurable DoS-safe `maxEntries` (default `100_000`, cap `1_000_000`)
+    /// and `maxIndent` (default `256`, cap `1_024`). Fails closed on tab indentation, unclosed quotes, or exceeded caps.
+    pub static fun scanSummary(_ doc: Span<u8>, maxEntries: usize = 100_000, maxIndent: usize = 256) -> YAMLParseSummary
+    spec {
+        effects no_alloc, no_recursion
+        requires doc.count <= 1_000_000_000 && maxEntries <= 1_000_000 && maxIndent <= 1_024
+    } {
+        var pos: usize = 0
+        var entries: usize = 0
+        var maxInd: usize = 0
+        var docs: usize = 0
+        var steps: usize = 0
+        while pos < doc.count && steps <= maxEntries invariant pos <= doc.count && steps <= maxEntries + 1 limit maxEntries + 2 {
+            let e: YAMLEntry = YAML.nextEntry(doc, from: pos, end: doc.count)
+            if e.kind == YAMLLineKind.eof { return YAMLParseSummary(valid: true, entries: entries, maxIndentSeen: maxInd, documents: docs) }
+            if e.kind == YAMLLineKind.invalid || e.indent > maxIndent || e.nextOffset <= pos || e.nextOffset > doc.count || steps == maxEntries {
+                return YAMLParseSummary(valid: false, entries: entries, maxIndentSeen: maxInd, documents: docs)
+            }
+            if e.indent > maxInd { maxInd = e.indent }
+            if e.kind == YAMLLineKind.documentMarker { docs += 1 } else { entries += 1 }
+            pos = e.nextOffset
+            steps += 1
+        }
+        YAMLParseSummary(valid: pos >= doc.count, entries: entries, maxIndentSeen: maxInd, documents: docs)
     }
 
     /// Writes `<indent>key: value\n` into `out[at..)`; rejects unsafe keys or control/newline injection returning `out.count + 1`.

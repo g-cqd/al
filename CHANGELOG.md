@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.104.0] — Wave 104: `4×–8×` Capacities Across TPDE Wasm32, TCB Formal Certifier, Formatter/Diagnostics/Imports & `HierSeal` + `455×` Keystone & `86×` Twelve-Dollar Verified Speedups (`7e6ce39c`)
+
+- **TPDE Wasm32 High Capacities (`compiler/tpde/wasm32{,_ext}.al`, `t_w104_tpde_wasm32_high_capacity` `3/3`):**
+  - Raised `TpdeWasm32Enc` CFG blocks (`64 -> 256`), `maxVreg` (`512 -> 2,048`), `fnBody` (`16k -> 32k`), `emitModule` `fnCount` (`32 -> 128`), and `TpdeWasm32Ext` float/string scan limits (`16/64/512 -> 128/512/4,096`).
+- **TCB Formal Proof Certifier `4×` Capacities (`compiler/tcb/{al_cert,tnum_core,sat_core}.al`, `t_w104_tcb_high_capacity` `4/4`):**
+  - Raised `AlCertKernel` EUF equalities (`64 -> 256`), zero-copy `BV_TNUM` payloads (`2,064` words), RUP (`512 -> 2,048`), Farkas (`32/16/256 -> 128/64/4,096`), Octagon (`64 -> 256`), `TcbTnumCore` (`64`/`256`), and `TcbSatCore` DPLL decision depth (`256`, fail-closed).
+- **Formatter, Diagnostics, `ImportScanner` & `HierSeal` Scale (`t_w104_lint_format_import_caps` `3/3`, `t_w104_pkg_scale_caps` `2/2`):**
+  - Raised `FormatSemi` (`32 -> 256` stmts, 4 RUP proofs), `DiagFmt` (`64` related spans & 24-digit buffers), `DiagBag` (`64 -> 512` diagnostics across all 5 renderers), `ImportScanner` (`1,024`-char idents & `64` dotted segments), and `HierSeal` (`1,024` packages / `65,536` files).
+- **Verified Production Speedups & Wave 103 Gate #101 (`101/101`):**
+  - Measured on production repos: **Keystone 2.0** (`172` files) `al verify`: `52,492 ms -> 115.33 ms` (**`455×` faster!**); **`Benchmarks/twelve-dollar/`** `al verify`: `3,424 ms -> 39.78 ms` (**`86×` faster!**); **AemiWire** `al verify`: `67.45 ms`; added Wave 103 Gate #101 (`13/13` Wave 103 suites) and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.103.0] — Wave 103: Century Gate #100 (`100/100`), `4×–8×` Capacities Across AST Parser, HIR, `ExprSynth`, & `Dynamic`/`Attr`/`KeyPath`/`OptionSet` (`1fcdd808`)
 
 - **AST Statement, Expression & Type Parser Capacities (`parse_{stmt,expr,type}.al`, `t_w103_parser_high_capacity` `3/3`):**

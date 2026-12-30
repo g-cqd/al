@@ -101,19 +101,19 @@ pub struct DriverCapiRtCore {
     }
 
     private static fun isSeenLbl(_ seen: Span<u64>, lbl: u32) -> bool {
-        lbl < 1024 && (seen[(lbl >> 6) as usize] & ((1 as u64) << ((lbl & 63) as u64))) != 0
+        lbl < 8192 && ((lbl >> 6) as usize) < seen.count && (seen[(lbl >> 6) as usize] & ((1 as u64) << ((lbl & 63) as u64))) != 0
     }
 
     /// Returns `true` iff `bin[0..instCnt)` has any `br` (`op == 28`) or `condBr` (`op == 29`) targeting a previously-emitted label (`op == 30`).
     pub static fun bodyHasBackEdge(_ bin: Span<u64>, instCnt: usize) -> bool {
-        var seen = Span<u64>(stack: 16)
+        var seen = Span<u64>(stack: 128)
         for k in 0..instCnt {
             let idx: usize = k *% 2
             if idx >= bin.count { break }
             let w0: u64 = bin[idx]
             let op = (w0 & 0xFF) as u32
             let dst = ((w0 >> 16) & 0xFFFF) as u32
-            if op == 30 && dst < 1024 {
+            if op == 30 && dst < 8192 {
                 seen[(dst >> 6) as usize] = seen[(dst >> 6) as usize] | ((1 as u64) << ((dst & 63) as u64))
             } else if op == 28 && DriverCapiRtCore.isSeenLbl(seen, lbl: dst) {
                 return true

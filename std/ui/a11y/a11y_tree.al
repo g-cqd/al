@@ -21,14 +21,14 @@ use al.std.core.protocols
 use al.std.graphics.render.render
 use al.std.math.float_math
 use al.std.math.geometry
-
+use al.std.text.string
+use al.std.text.text_stream
     /// Semantic accessibility roles mapping 1:1 to macOS `NSAccessibility` / WAI-ARIA roles (`25` variants).
 pub enum A11yRole: u8, Equatable, Sendable {
     case none = 0, window = 1, group = 2, button = 3, checkbox = 4, switchControl = 5, radioButton = 6
     case tabGroup = 7, tab = 8, list = 9, row = 10, staticText = 11, heading = 12, textField = 13
     case slider = 14, progressIndicator = 15, scrollArea = 16, toolbar = 17, image = 18, sheet = 19
     case popover = 20, popUpButton = 21, menu = 22, menuItem = 23, alert = 24
-
     /// Decodes a raw `u8` role discriminator safely (unknown values collapse to `.none`).
     pub static fun fromRaw(_ raw: u8) -> A11yRole spec { effects no_alloc, no_recursion } {
         switch raw {
@@ -47,7 +47,6 @@ pub enum A11yRole: u8, Equatable, Sendable {
             default { A11yRole.fromRawHi(raw) }
         }
     }
-
     private static fun fromRawHi(_ raw: u8) -> A11yRole spec { effects no_alloc, no_recursion } {
         switch raw {
             case 13 { A11yRole.textField }
@@ -65,7 +64,6 @@ pub enum A11yRole: u8, Equatable, Sendable {
             default { A11yRole.none }
         }
     }
-
     /// `true` when this role is inherently interactive or keyboard-activatable.
     pub var isInteractive: bool {
         switch self {
@@ -73,7 +71,6 @@ pub enum A11yRole: u8, Equatable, Sendable {
             default { false }
         }
     }
-
     /// `true` when this role represents a composite container with arrow-key roving focus.
     pub var isCompositeContainer: bool {
         switch self {
@@ -82,7 +79,6 @@ pub enum A11yRole: u8, Equatable, Sendable {
         }
     }
 }
-
 /// Bitmask of semantic accessibility state flags (`16` active bits + 3-bit heading level `1..6`).
 pub struct A11yState: Equatable, Sendable {
     pub let rawValue: u32
@@ -101,7 +97,6 @@ pub struct A11yState: Equatable, Sendable {
     pub static let readOnly: A11yState = A11yState(rawValue: 2048)
     pub static let secureText: A11yState = A11yState(rawValue: 4096)
     pub static let defaultButton: A11yState = A11yState(rawValue: 8192)
-
     pub fun union(_ other: A11yState) -> A11yState { A11yState(rawValue: self.rawValue | other.rawValue) }
     pub fun contains(_ flag: A11yState) -> bool { (self.rawValue & flag.rawValue) == flag.rawValue }
     pub fun withHeadingLevel(_ level: u32) -> A11yState {
@@ -110,13 +105,11 @@ pub struct A11yState: Equatable, Sendable {
     }
     pub var headingLevel: u32 { (self.rawValue >> 14) & 7 }
 }
-
 /// Diff event kinds emitted by `A11yTree.commitFrame()` for `NSAccessibilityPostNotification`.
 pub enum A11yDiffKind: u8, Equatable, Sendable {
     case none = 0, nodeAdded = 1, nodeRemoved = 2, focusChanged = 3, valueChanged = 4
     case labelChanged = 5, selectionChanged = 6, liveAnnouncement = 7, layoutChanged = 8
 }
-
 /// Compact diff event emitted during `A11yTree.commitFrame()`.
 pub struct A11yDiffEvent: Sendable {
     pub let kind: A11yDiffKind
@@ -125,13 +118,11 @@ pub struct A11yDiffEvent: Sendable {
     pub let isFocusedBool: bool
     pub let isAssertive: bool
 }
-
     /// Immutable snapshot of one semantic node inside `A11yTree` (`64 B` SoA entry decoded).
 pub struct A11yNode: Sendable {
     pub let index: u32, nodeId: u64, parentIdx: u32, firstChildIdx: u32, nextSiblingIdx: u32
     pub let role: A11yRole, state: A11yState, actionTag: u32, bounds: Rect
     pub let labelOff: u32, labelLen: u16, valueOff: u32, valueLen: u16, hintOff: u32, hintLen: u16, numValue: f32
-
     pub static fun invalid() -> A11yNode {
         A11yNode(
             index: 0xFFFF_FFFF, nodeId: 0, parentIdx: 0xFFFF_FFFF, firstChildIdx: 0xFFFF_FFFF,
@@ -140,7 +131,6 @@ pub struct A11yNode: Sendable {
             labelOff: 0, labelLen: 0, valueOff: 0, valueLen: 0, hintOff: 0, hintLen: 0, numValue: 0.0
         )
     }
-
     /// Packs `(actionTag, role, state)` into one `u64` metadata word for ObjC IMP callbacks.
     pub var packedMeta: u64 {
         let r: A11yRole = self.role
@@ -155,12 +145,10 @@ pub struct A11yNode: Sendable {
     pub var meetsMinTarget: bool { self.bounds.width >= 24.0 && self.bounds.height >= 24.0 }
     pub var meetsTouchTarget: bool { self.bounds.width >= 44.0 && self.bounds.height >= 44.0 }
 }
-
 /// Internal helpers for SoA node layout (`16 × u32 = 64 B/node`) and FNV-1a string hashing.
 struct A11yStore {
     static let wordsPerNode: u64 = 16
-    static let maxDiffs: u32 = 128
-
+    static let maxDiffs: u32 = 512
     static fun appendStr(buf: u64, cap: u32, cur: u32, _ s: Str, outLen: inout u16) -> u32 spec { effects unsafe } {
         let src = s as *u8
         var n: u32 = 0
@@ -173,7 +161,6 @@ struct A11yStore {
         outLen = take as u16
         cur + take
     }
-
     static fun strHash(buf: u64, packed: u32) -> u32 spec { effects unsafe } {
         let len = (packed >> 20) as usize
         if buf == 0 || len == 0 { return 0 }
@@ -183,7 +170,6 @@ struct A11yStore {
         for i in 0..len { h = (h ^ (p[off + (i as u64)] as u32)) *% 1677_7619 }
         h
     }
-
     static fun findId(buf: u64, count: u32, targetId: u64) -> u32 spec { effects unsafe } {
         let du: *u32 = buf
         let lo = (targetId & 0xFFFF_FFFF) as u32
@@ -195,7 +181,6 @@ struct A11yStore {
         A11yTree.noNode
     }
 }
-
 /// Double-buffered retained flat SoA Accessibility Tree (`0` heap allocations per frame).
 pub linear struct A11yTree: Releasable {
     let hdr: u64
@@ -206,11 +191,8 @@ pub linear struct A11yTree: Releasable {
     let diffs: u64
     pub let capacity: u32
     pub let stringCapacity: u32
-
-    invariant { self.capacity >= 16 && self.capacity <= 16_384 }
-
+    invariant { self.capacity >= 16 && self.capacity <= 65_536 }
     pub static let noNode: u32 = 0xFFFF_FFFF
-
     /// Computes a deterministic stable 64-bit `nodeId` from parent ID, role, and sibling ordinal.
     pub static fun deriveNodeId(parentId: u64, role: A11yRole, ordinal: u32) -> u64 spec { effects no_alloc, no_recursion } {
         var h: u64 = parentId *% 0x9E37_79B9_7F4A_7C15 ^ ((role.rawValue as u64) << 32) ^ (ordinal as u64)
@@ -219,11 +201,10 @@ pub linear struct A11yTree: Releasable {
         let res: u64 = h ^ (h >> 31)
         res == 0 ? 1 : res
     }
-
-    /// Allocates a double-buffered `A11yTree` (`0` per-frame heap allocations during `beginFrame`/`pushNode`/`commitFrame`).
+    /// Allocates a double-buffered `A11yTree` (`capacity` in `[16, 65_536]`, `0` per-frame heap allocations).
     pub init(capacity: u32 = 512, stringCapacity: u32 = 32_768) {
-        let cap: u32 = capacity < 16 ? 16 : (capacity > 16_384 ? 16_384 : capacity)
-        let sCap: u32 = stringCapacity < 1024 ? 1024 : (stringCapacity > 262_144 ? 262_144 : stringCapacity)
+        let cap: u32 = capacity < 16 ? 16 : (capacity > 65_536 ? 65_536 : capacity)
+        let sCap: u32 = stringCapacity < 1024 ? 1024 : (stringCapacity > 1_048_576 ? 1_048_576 : stringCapacity)
         Self(
             hdr: unsafe { allocateZeroed(16, stride: 8) },
             nodesA: unsafe { allocateZeroed((cap as u64) * A11yStore.wordsPerNode, stride: 4) },
@@ -269,7 +250,7 @@ pub linear struct A11yTree: Releasable {
         }
         var cur: u32 = first
         var steps: u32 = 0
-        while du[(cur as u64) * A11yStore.wordsPerNode + 4] != A11yTree.noNode && steps < self.capacity limit 16_385 {
+        while du[(cur as u64) * A11yStore.wordsPerNode + 4] != A11yTree.noNode && steps < self.capacity limit 65_537 {
             cur = du[(cur as u64) * A11yStore.wordsPerNode + 4]
             steps += 1
         }
@@ -475,6 +456,24 @@ pub linear struct A11yTree: Releasable {
         }
         A11yTree.noNode
     }
+
+    /// Streams a non-consuming summary `"A11yTree(nodes=<n>/<cap>, diffs=<d>, focus=<f>)"` (`0` allocs on `TextSpanSink`).
+    pub fun writeSummary(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"A11yTree(nodes=")
+            && TextStreamFmt.writeU64(to: &out, self.nodeCount as u64)
+            && TextStreamFmt.writeByte(to: &out, '/')
+            && TextStreamFmt.writeU64(to: &out, self.capacity as u64)
+            && TextStreamFmt.writeText(to: &out, b", diffs=")
+            && TextStreamFmt.writeU64(to: &out, self.diffCount as u64)
+            && TextStreamFmt.writeText(to: &out, b", focus=")
+            && TextStreamFmt.writeU64(to: &out, self.focusedNodeId)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this accessibility tree summary into an owned `String` without consuming `self`.
+    pub fun summaryString() -> String { var s = String(capacity: 80)
+        _ = self.writeSummary(to: &s)
+        s }
 }
 
 suite "A11yTree double-buffered SoA & diff engine" {

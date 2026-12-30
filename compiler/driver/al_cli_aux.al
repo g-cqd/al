@@ -195,7 +195,8 @@ pub struct DriverCliAux {
         false
     }
 
-    private static fun splitBatchArgs(argc: i32, _ argvPtr: *u64, flags: inout Span<u64>, files: inout Span<u64>, meta: inout Span<u32>) {
+    /// Splits `argv[2..argc)` into `flags` (up to `flags.count`) and positional `files` (up to `files.count`).
+    pub static fun splitBatchArgs(argc: i32, _ argvPtr: *u64, flags: inout Span<u64>, files: inout Span<u64>, meta: inout Span<u32>) {
         var i: usize = 2
         let nArgs = argc as usize
         while i < nArgs limit nArgs +% 1 {
@@ -223,15 +224,15 @@ pub struct DriverCliAux {
 
     /// Multi-file batched test runner (`al test --batch <f1.al> <f2.al> ...`, `SH-C6`) with automatic per-file fallback on failure/crash.
     pub static fun runBatchTest(_ selfBin: Str, argc: i32, _ argv: Str) -> i32 {
-        var flags = Span<u64>(stack: 32)
-        var files = Span<u64>(stack: 64)
+        var flags = Span<u64>(stack: 128)
+        var files = Span<u64>(stack: 512)
         var meta = Span<u32>(stack: 4)
         DriverCliAux.splitBatchArgs(argc: argc, argv as *u64, &flags, &files, &meta)
         let nFlags = meta[0] as usize
         let nFiles = meta[1] as usize
         if nFiles == 0 { DriverFS.printStr("al test --batch: no test files specified\n")
             return 1 }
-        var cArgv = Span<u64>(stack: 104)
+        var cArgv = Span<u64>(stack: 648)
         cArgv[0] = selfBin as u64
         cArgv[1] = "test" as u64
         for fi in 0..nFlags { cArgv[2 +% fi] = flags[fi] }

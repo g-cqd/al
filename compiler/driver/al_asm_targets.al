@@ -45,7 +45,7 @@ pub struct DriverAsmTargets {
         if p >= end || b[p] != 34 { return false }
         let s: usize = p +% 1
         var e: usize = s
-        while e < end && b[e] != 34 limit 512 { e +%= 1 }
+        while e < end && b[e] != 34 limit 2048 { e +%= 1 }
         if e >= end { return false }
         outSpan[0] = s as u32
         outSpan[1] = (e -% s) as u32
@@ -91,10 +91,10 @@ pub struct DriverAsmTargets {
 
     private static fun parseKvLine(_ b: Span<u8>, ls: usize, le: usize, base: usize, recs: inout Span<u32>) {
         var eq: usize = ls
-        while eq < le && b[eq] != 61 limit 128 { eq +%= 1 }
+        while eq < le && b[eq] != 61 limit 512 { eq +%= 1 }
         if eq >= le { return }
         var ke: usize = eq
-        while ke > ls && (b[ke -% 1] == 32 || b[ke -% 1] == 9) limit 128 { ke -%= 1 }
+        while ke > ls && (b[ke -% 1] == 32 || b[ke -% 1] == 9) limit 512 { ke -%= 1 }
         DriverAsmTargets.applyAsmField(b, kOff: ls, kLen: ke -% ls, vStart: eq +% 1, end: le, base: base, &recs)
     }
 
@@ -105,7 +105,7 @@ pub struct DriverAsmTargets {
     }
 
     private static fun parseAsmHeader(_ toml: Span<u8>, ls: usize, le: usize, cnt: usize, cap: usize, recs: inout Span<u32>) -> bool {
-        let ok: bool = le -% ls >= 12 && DriverAsmTargets.matchKey(toml, at: ls, len: 12, b"[[assembly]]") && cnt < 16 && (cnt +% 1) *% 10 <= cap
+        let ok: bool = le -% ls >= 12 && DriverAsmTargets.matchKey(toml, at: ls, len: 12, b"[[assembly]]") && cnt < 128 && (cnt +% 1) *% 10 <= cap
         if ok { DriverAsmTargets.initAsmRec(base: cnt *% 10, &recs) }
         ok
     }
@@ -117,14 +117,14 @@ pub struct DriverAsmTargets {
         }
     }
 
-    /// Parses up to `16` `[[assembly]]` blocks from `toml` into `recs` (`10` u32s per entry); returns target count.
+    /// Parses up to `128` `[[assembly]]` blocks from `toml` into `recs` (`10` u32s per entry); returns target count.
     pub static fun parseAssemblyTargets(_ toml: Span<u8>, recs: inout Span<u32>) -> usize {
         var cnt: usize = 0
         var inAsm = false
         var pos: usize = 0
-        while pos < toml.count limit 8192 {
+        while pos < toml.count limit 65_536 {
             var le: usize = pos
-            while le < toml.count && toml[le] != 10 && toml[le] != 13 limit 1024 { le +%= 1 }
+            while le < toml.count && toml[le] != 10 && toml[le] != 13 limit 4096 { le +%= 1 }
             let ls: usize = DriverAsmTargets.skipWs(toml, from: pos, end: le)
             if ls < le && toml[ls] == 91 {
                 inAsm = DriverAsmTargets.parseAsmHeader(toml, ls: ls, le: le, cnt: cnt, cap: recs.count, &recs)
@@ -206,7 +206,7 @@ pub struct DriverAsmTargets {
 
     private static fun assembleSandboxed(archKind: u32, _ srcPath: Str, _ outObj: Str) -> bool {
         let triple: Str = DriverAsmTargets.tripleForArch(archKind)
-        var argv = Span<u64>(stack: 12)
+        var argv = Span<u64>(stack: 32)
         let useSb: bool = Target.os != .linux && DriverAsmTargets.hasExec("/usr/bin/sandbox-exec")
         if useSb {
             let sbProf: Str = "(version 1)(deny default)(import \"bsd.sb\")(allow process-exec process-fork file-read* file-map-executable)(deny network*)(allow file-write* (subpath \"/tmp\") (subpath \"/private/tmp\") (subpath \"/var/folders\") (subpath \"/private/var/folders\") (literal \"/dev/null\"))"
@@ -301,7 +301,7 @@ pub struct DriverAsmTargets {
 
     /// Runs `al verify-targets [al.toml]` across every `[[assembly]]` target using `PostRaCtCert` v3.
     pub static fun runVerifyTargets(t0: u64, _ tomlPath: Str) -> i32 {
-        var toml = Span<u8>(heap: 65_536)
+        var toml = Span<u8>(heap: 262_144)
         defer { toml.deallocate() }
         let nBytes: usize = DriverFS.readFileInto(tomlPath, &toml, at: 0)
         if nBytes == 0xFFFF_FFFF || nBytes == 0 {
@@ -310,7 +310,7 @@ pub struct DriverAsmTargets {
             DriverFS.printStr("\n")
             return 2
         }
-        var recs = Span<u32>(stack: 160)
+        var recs = Span<u32>(stack: 1280)
         let cnt: usize = DriverAsmTargets.parseAssemblyTargets(toml[0..nBytes], &recs)
         if cnt == 0 {
             DriverFS.printStr("al verify-targets: no [[assembly]] targets in ")
@@ -380,22 +380,29 @@ pub struct DriverAsmTargets {
         v
     }
 
-    private static fun formatPctSeedVal(seed: u32, out: inout Span<u8>) {
-        var rev = Span<u8>(stack: 16)
-        var v: u32 = seed
+    /// Formats a full 64-bit unsigned decimal integer (up to 20 digits + NUL terminator) into `out`, returning digit count.
+    pub static fun formatU64Dec(val: u64, out: inout Span<u8>) -> usize {
+        var rev = Span<u8>(stack: 24)
+        var v: u64 = val
         var n: usize = 0
         if v == 0 {
             rev[0] = 48
             n = 1
         }
-        while v > 0 && n < 12 limit 12 {
-            let q: u32 = v / 10
+        while v > 0 && n < 20 limit 20 {
+            let q: u64 = v / 10
             rev[n] = (48 +% (v -% q *% 10)) as u8
             v = q
             n +%= 1
         }
-        for i in 0..n { out[i] = rev[n -% 1 -% i] }
-        out[n] = 0
+        let lim: usize = out.count > 0 && n < out.count ? n : (out.count > 0 ? out.count -% 1 : 0)
+        for i in 0..lim { out[i] = rev[n -% 1 -% i] }
+        if out.count > 0 { out[lim] = 0 }
+        lim
+    }
+
+    private static fun formatPctSeedVal(seed: u32, out: inout Span<u8>) {
+        let _n: usize = DriverAsmTargets.formatU64Dec(val: seed as u64, &out)
     }
 
     private static fun parsePctArgv(_ selfBin: Str, argc: i32, _ argvPtr: *u64, cArgv: inout Span<u64>, meta: inout Span<u32>) -> usize {
@@ -412,7 +419,7 @@ pub struct DriverAsmTargets {
                 meta[1] = 1
                 continue
             }
-            if outIdx < 103 {
+            if outIdx < 510 {
                 cArgv[outIdx] = argvPtr[i]
                 outIdx +%= 1
             }
@@ -423,7 +430,7 @@ pub struct DriverAsmTargets {
 
     /// Runs `al test --concurrency=pct [--pct-seed=N]` across deterministic PCT schedules (4 runs by default, or 1 pinned run for `--pct-seed=N`).
     pub static fun runPctTest(_ selfBin: Str, argc: i32, _ argv: Str) -> i32 {
-        var cArgv = Span<u64>(stack: 104)
+        var cArgv = Span<u64>(stack: 512)
         var meta = Span<u32>(stack: 2)
         if DriverAsmTargets.parsePctArgv(selfBin, argc: argc, argv as *u64, &cArgv, &meta) <= 2 {
             DriverFS.printStr("al test --concurrency=pct: no test files specified\n")

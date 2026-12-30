@@ -12,7 +12,33 @@ proven mod al.std.encoding.json.json
 use al.std.core.tape
 use al.std.encoding.json.json_scan
 use al.std.text.json_simd
+use al.std.text.text_stream
 use al.std.text.utf8
+
+/// Compact diagnostic summary of a `JSONTape.parse` run (`Equatable`, `TextOutputStreamable`, `Sendable`, `0`-alloc).
+pub struct JSONTapeStats: Equatable, TextOutputStreamable, Sendable {
+    /// Parse outcome code (`JSONStatus.*`).
+    pub let status: u64
+    /// Total tape slots emitted.
+    pub let slots: usize
+    /// Nesting depth ceiling used during parsing.
+    pub let maxDepth: usize
+    /// Returns `true` iff `status == JSONStatus.ok`.
+    pub var isOk: bool spec { effects no_alloc, no_recursion } { self.status == JSONStatus.ok }
+    private static fun statusName(_ code: u64) -> Span<u8> spec { effects no_alloc, no_recursion } {
+        code == 0 ? b"ok" : (code == 1 ? b"invalid" : (code == 2 ? b"tooDeep" : (code == 3 ? b"tapeFull" : b"tooLarge")))
+    }
+    /// `TextOutputStreamable`: formats `"JSONTape(status=<st>, slots=<n>, maxDepth=<d>)"` (`0` allocs).
+    pub fun write(to out: inout some TextOutputStream) -> bool spec { effects no_alloc, no_recursion } {
+        var sb = Span<u8>(stack: 24)
+        var db = Span<u8>(stack: 24)
+        let sn: usize = TextFormatBuf.formatU64(self.slots as u64, into: &sb)
+        let dn: usize = TextFormatBuf.formatU64(self.maxDepth as u64, into: &db)
+        out.write(text: b"JSONTape(status=") && out.write(text: JSONTapeStats.statusName(self.status))
+            && out.write(text: b", slots=") && out.write(text: sb[0..sn])
+            && out.write(text: b", maxDepth=") && out.write(text: db[0..dn]) && out.write(text: b")")
+    }
+}
 
 /// Value kinds stored in the top 4 bits of each `JSONTape` slot.
 pub struct JSONKind: Sendable {
@@ -270,7 +296,6 @@ pub struct JSONTape: Sendable {
         }
         c == (st.curTag == 5 ? '}' : ']') ? JSONTape.closeContainer(&st, &tape, &stack) : JSONStatus.invalid
     }
-
     @inline(always)
     private static fun stepKeyToken(_ buf: Span<u8>, length n: usize, bit: u64, pos: usize, c: u8, st: inout JSONParseState, tape: inout Span<u64>, stack: inout Span<u32>) -> u64
     spec { effects no_alloc, no_recursion; requires pos < n && n <= buf.count && buf.count <= 1_000_000_000 && tape.count <= 1_000_000_000 && stack.count <= 2_000_000_000 } {
@@ -279,10 +304,8 @@ pub struct JSONTape: Sendable {
             st.state = 1
             return rc
         }
-        if c != '"' { return JSONStatus.invalid }
-        JSONTape.parseQuotedToken(buf, length: n, bit: bit, pos: pos, isKey: true, &st, &tape)
+        c != '"' ? JSONStatus.invalid : JSONTape.parseQuotedToken(buf, length: n, bit: bit, pos: pos, isKey: true, &st, &tape)
     }
-
     @inline(always)
     private static fun stepToken(_ buf: Span<u8>, length n: usize, bit: u64, pos: usize, st: inout JSONParseState, tape: inout Span<u64>, stack: inout Span<u32>) -> u64
     spec { effects no_alloc, no_recursion; requires pos < n && n <= buf.count && buf.count <= 1_000_000_000 && tape.count <= 1_000_000_000 && stack.count <= 2_000_000_000 } {
@@ -295,8 +318,7 @@ pub struct JSONTape: Sendable {
             return rc
         }
         if c == '{' || c == '[' { return JSONTape.openContainer(c: c, &st, &tape, &stack) }
-        if c == '"' { return JSONTape.parseQuotedToken(buf, length: n, bit: bit, pos: pos, isKey: false, &st, &tape) }
-        JSONTape.parseNumberOrLit(buf, length: n, pos: pos, c: c, &st, &tape)
+        c == '"' ? JSONTape.parseQuotedToken(buf, length: n, bit: bit, pos: pos, isKey: false, &st, &tape) : JSONTape.parseNumberOrLit(buf, length: n, pos: pos, c: c, &st, &tape)
     }
 
     @inline(always)
@@ -424,6 +446,13 @@ pub struct JSONTape: Sendable {
             i = following
         }
         matched
+    }
+
+    /// Parses `buf` with configurable `maxDepth` (default `64`, up to `1_000_000`) and returns a `TextOutputStreamable` `JSONTapeStats`.
+    pub static fun parseStats(_ buf: Span<u8>, tape: inout Span<u64>, stack: inout Span<u32>, maxDepth: usize = 64) -> JSONTapeStats
+    spec { effects no_alloc, no_recursion; requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000_000 && maxDepth >= 1 && maxDepth <= 1_000_000 && stack.count <= 2_000_000_000 } {
+        let r: u64 = JSONTape.parse(buf, &tape, &stack, maxDepth: maxDepth)
+        JSONTapeStats(status: r >> 32, slots: (r & 0xFFFF_FFFF) as usize, maxDepth: maxDepth)
     }
 
     /// Kind (`JSONKind.*`) of the value at tape index `index`, or `0xFF` if out of range.

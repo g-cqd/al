@@ -84,7 +84,7 @@ pub struct LlvmAstAssign {
         var totalOff: u32 = 0
         var lastWid: u32 = 1
         var step: usize = depth
-        while step > 0 limit 8 {
+        while step > 0 limit 32 {
             step -%= 1
             let fs: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHashFromPrefix(prefH, src, tokens, nameToken: chain[step]))
             if fs == 0xFFFF_FFFF { return false }
@@ -106,10 +106,10 @@ pub struct LlvmAstAssign {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
         lhs: u32, ak: u32, v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> bool {
-        var chain = Span<u32>(stack: 8)
+        var chain = Span<u32>(stack: 32)
         var depth: usize = 0
         var cur: u32 = lhs
-        while AstArena.nodeKind(ast, cur) == AstKind.member && depth < 8 limit 8 {
+        while AstArena.nodeKind(ast, cur) == AstKind.member && depth < 32 limit 32 {
             chain[depth] = AstArena.nodeToken(ast, cur)
             depth +%= 1
             cur = AstArena.nodeA(ast, cur)
@@ -146,7 +146,7 @@ pub struct LlvmAstAssign {
                 return
             }
             if !LlvmExprInit.lowerComputedSetOnPath(src, tokens, ast, extra, syms, lvars, lhs: lhs, ak: ak, v: v, &ir, &bst, &cpool) {
-                LlvmExprLower.lowerNestedFieldAssign(src, tokens, ast, syms, lvars, lhs: lhs, ak: ak, v: v, &ir, &bst)
+                LlvmExprP3.lowerNestedFieldAssign(src, tokens, ast, syms, lvars, lhs: lhs, ak: ak, v: v, &ir, &bst)
             }
             return
         }
@@ -366,7 +366,7 @@ pub struct LlvmAstAssign {
             return direct
         }
         var cur: u32 = initializeN
-        for _step in 0..16 {
+        for _step in 0..32 {
             let k: u32 = AstArena.nodeKind(ast, cur)
             if k == AstKind.ident {
                 return LlvmAstAssign.resolveIdentOwner(src, tokens, ast, cur: cur)

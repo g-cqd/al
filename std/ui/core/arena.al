@@ -14,11 +14,13 @@
 /// ```
 proven mod al.std.ui.core.arena
 
+use al.std.core.protocols
 use al.std.graphics.font.font_raster
 use al.std.graphics.render.render
 use al.std.math.float_math
 use al.std.math.geometry
-
+use al.std.text.string
+use al.std.text.text_stream
 /// Node kind identifiers stored in the flat SoA arena.
 pub struct UINodeKind: Sendable {
     /// Root scene container node (`0`).
@@ -46,7 +48,6 @@ pub struct UINodeKind: Sendable {
     /// Zero-boilerplate automatic scroll container (`11`, backed by `ScrollStateTable`).
     pub static let autoScroll: u32 = 11
 }
-
 /// Cross-axis alignment values for stack and overlay containers.
 pub enum Alignment {
     case leading
@@ -54,14 +55,12 @@ pub enum Alignment {
     case trailing
     case fill
 }
-
 /// Edge selector for overloaded `.padding(.horizontal, 12.0)` / `.padding(.vertical, 8.0)`.
 pub enum EdgeSet {
     case all
     case horizontal
     case vertical
 }
-
 /// Column offsets (each 4-byte word, `37` columns) inside `UIScene`'s flat SoA storage.
 pub struct UIColumn: Sendable {
     /// Node kind (`UINodeKind.*`).
@@ -141,7 +140,6 @@ pub struct UIColumn: Sendable {
     /// Custom classic Lp superellipse exponent (`f32`, `1.0..32.0`, default `4.0`).
     pub static let cornerExponent: u64 = 36
 }
-
 /// Snapshot of one `ScrollStateTable` slot for tests, paint, and live-resize telemetry.
 pub struct ScrollSlotState: Sendable {
     /// Keyed container ID (`hitID` or `nodeIndex + 1`).
@@ -156,57 +154,50 @@ pub struct ScrollSlotState: Sendable {
     pub let viewportH: f32
     /// Current scroll velocity in points/second.
     pub let velocity: f32
-
     /// Maximum scrollable extent (`max(0.0, measuredContentH - viewportH)`).
     pub var maxScroll: f32 { FloatMath.max(self.measuredContentH - self.viewportH, 0.0) }
     /// `true` when content overflows the viewport and scrolling is active.
     pub var isScrollable: bool { self.measuredContentH > self.viewportH + 0.5 }
 }
-
-/// Fixed 64-slot zero-alloc `ScrollStateTable` stored at `header[21]` (`64 x 6 x 4B = 1,536 B`).
+/// Fixed 256-slot zero-alloc `ScrollStateTable` stored at `header[21]` (`256 x 6 x 4B = 6,144 B`).
 /// Slot word layout: `[0]=key(u32), [1]=offset(f32), [2]=target(f32), [3]=contentH(f32), [4]=viewportH(f32), [5]=vel(f32)`.
 pub struct ScrollStateTable: Sendable {
-    /// Maximum persistent scroll containers tracked per `UIScene` (`64`).
-    pub static let capacity: usize = 64
-
+    /// Maximum persistent scroll containers tracked per `UIScene` (`256`).
+    pub static let capacity: usize = 256
     private static fun findSlot(_ table: u64, key: u32, create: bool) -> usize spec { effects unsafe } {
-        if table == 0 || key == 0 { return 64 }
+        if table == 0 || key == 0 { return 256 }
         var uTab: *u32 = table
-        var freeSlot: usize = 64
-        for s in 0..64 {
+        var freeSlot: usize = 256
+        for s in 0..256 {
             let k: u32 = uTab[(s as u64) * 6]
             if k == key { return s }
-            if k == 0 && freeSlot == 64 { freeSlot = s }
+            if k == 0 && freeSlot == 256 { freeSlot = s }
         }
-        if create && freeSlot < 64 {
+        if create && freeSlot < 256 {
             let base: u64 = (freeSlot as u64) * 6
             uTab[base] = key
             for j in 1..6 { uTab[base + (j as u64)] = 0 }
             return freeSlot
         }
-        64
+        256
     }
-
     /// Reads the `ScrollSlotState` for `key` inside `header` (returns zeroed state if absent).
     pub static fun read(_ header: u64, key: u32) -> ScrollSlotState spec { effects unsafe } {
         if header == 0 || key == 0 { return ScrollSlotState(key: 0, offset: 0.0, targetOffset: 0.0, measuredContentH: 0.0, viewportH: 0.0, velocity: 0.0) }
         let tbl: u64 = (header as *u64)[21]
         let s: usize = ScrollStateTable.findSlot(tbl, key: key, create: false)
-        if s >= 64 { return ScrollSlotState(key: 0, offset: 0.0, targetOffset: 0.0, measuredContentH: 0.0, viewportH: 0.0, velocity: 0.0) }
+        if s >= 256 { return ScrollSlotState(key: 0, offset: 0.0, targetOffset: 0.0, measuredContentH: 0.0, viewportH: 0.0, velocity: 0.0) }
         let fTab: *f32 = tbl
         let b: u64 = (s as u64) * 6
         ScrollSlotState(key: key, offset: fTab[b + 1], targetOffset: fTab[b + 2], measuredContentH: fTab[b + 3], viewportH: fTab[b + 4], velocity: fTab[b + 5])
     }
-
     /// Applies a scroll delta (`deltaY`) to `key`, clamps `offset` & `targetOffset` to `[0, max(0, contentH - viewportH)]`,
     /// stores updated metrics, and returns the clamped `offset` (`0.0` automatically when `contentH <= viewportH`).
-    pub static fun update(
-        _ header: u64, key: u32, contentH: f32, viewportH: f32, deltaY: f32
-    ) -> f32 spec { effects unsafe } {
+    pub static fun update(_ header: u64, key: u32, contentH: f32, viewportH: f32, deltaY: f32) -> f32 spec { effects unsafe } {
         if header == 0 || key == 0 { return 0.0 }
         let tbl: u64 = (header as *u64)[21]
         let s: usize = ScrollStateTable.findSlot(tbl, key: key, create: true)
-        if s >= 64 { return 0.0 }
+        if s >= 256 { return 0.0 }
         var fTab: *f32 = tbl
         let b: u64 = (s as u64) * 6
         let cH: f32 = FloatMath.max(FloatMath.sanitize(contentH, fallback: 0.0), 0.0)
@@ -222,13 +213,12 @@ pub struct ScrollStateTable: Sendable {
         fTab[b + 5] = maxS <= 0.0 ? 0.0 : dy
         nextOff
     }
-
     /// Sets an explicit scroll offset for `key` (clamped to current `[0, maxScroll]` on next layout).
     pub static fun setOffset(_ header: u64, key: u32, offset: f32) spec { effects unsafe } {
         if header == 0 || key == 0 { return }
         let tbl: u64 = (header as *u64)[21]
         let s: usize = ScrollStateTable.findSlot(tbl, key: key, create: true)
-        if s >= 64 { return }
+        if s >= 256 { return }
         var fTab: *f32 = tbl
         let b: u64 = (s as u64) * 6
         let off: f32 = FloatMath.max(FloatMath.sanitize(offset, fallback: 0.0), 0.0)
@@ -236,7 +226,6 @@ pub struct ScrollStateTable: Sendable {
         fTab[b + 2] = off
     }
 }
-
 /// Linear flat SoA arena holding the active declarative UI tree, inline text buffer, `ScrollStateTable`, and interaction state.
 pub linear struct UIScene {
     let header: u64
@@ -244,22 +233,21 @@ pub linear struct UIScene {
     let clipsHi: u64
     let textBuffer: u64
     let stackBuffer: u64
-    /// Maximum number of UI nodes stored in this arena (`16..65536`).
+    /// Maximum number of UI nodes stored in this arena (`16..262_144`).
     pub let capacity: u32
-    /// Maximum byte capacity of the inline UTF-8 text arena (`256..1048576`).
+    /// Maximum byte capacity of the inline UTF-8 text arena (`256..4_194_304`).
     pub let textCapacity: u32
-    invariant { self.capacity >= 16 && self.capacity <= 65_536 && self.textCapacity >= 256 && self.textCapacity <= 1_048_576 }
-
-    /// Creates a pre-allocated declarative UI scene (`capacity` in `[16, 65_536]`, `0` allocs/frame thereafter).
+    invariant { self.capacity >= 16 && self.capacity <= 262_144 && self.textCapacity >= 256 && self.textCapacity <= 4_194_304 }
+    /// Creates a pre-allocated declarative UI scene (`capacity` in `[16, 262_144]`, `0` allocs/frame thereafter).
     pub init(capacity: u32 = 512, textCapacity: u32 = 16_384) {
-        let cap: u32 = capacity < 16 ? 16 : (capacity > 65_536 ? 65_536 : capacity)
-        let tCap: u32 = textCapacity < 256 ? 256 : (textCapacity > 1_048_576 ? 1_048_576 : textCapacity)
+        let cap: u32 = capacity < 16 ? 16 : (capacity > 262_144 ? 262_144 : capacity)
+        let tCap: u32 = textCapacity < 256 ? 256 : (textCapacity > 4_194_304 ? 4_194_304 : textCapacity)
         let hdr: u64 = unsafe { allocateZeroed(24, stride: 8) }
         let cols: u64 = unsafe { allocateZeroed((cap as u64) * 37, stride: 4) }
         let cHi: u64 = unsafe { allocateZeroed((cap as u64) * 2, stride: 4) }
         let txt: u64 = unsafe { allocateZeroed(tCap as u64, stride: 1) }
-        let stk: u64 = unsafe { allocateZeroed(256, stride: 4) }
-        let scrTbl: u64 = unsafe { allocateZeroed(64 * 6, stride: 4) }
+        let stk: u64 = unsafe { allocateZeroed(1024, stride: 4) }
+        let scrTbl: u64 = unsafe { allocateZeroed(256 * 6, stride: 4) }
         unsafe {
             var h64: *u64 = hdr
             var h32: *u32 = hdr
@@ -275,13 +263,10 @@ pub linear struct UIScene {
         }
         Self(header: hdr, columns: cols, clipsHi: cHi, textBuffer: txt, stackBuffer: stk, capacity: cap, textCapacity: tCap)
     }
-
     /// Releases all backing SoA arena and `ScrollStateTable` allocations cleanly.
     pub consuming fun release() {
         if self.header != 0 {
-            if unsafe { UnsafeRawBuffer.tlsGet() } == self.header {
-                unsafe { UnsafeRawBuffer.tlsSet(0) }
-            }
+            if unsafe { UnsafeRawBuffer.tlsGet() } == self.header { unsafe { UnsafeRawBuffer.tlsSet(0) } }
             let scrTbl: u64 = unsafe { (self.header as *u64)[21] }
             if scrTbl != 0 { unsafe { UnsafeRawBuffer.free(scrTbl) } }
             unsafe { UnsafeRawBuffer.free(self.header) }
@@ -291,7 +276,6 @@ pub linear struct UIScene {
         if self.textBuffer != 0 { unsafe { UnsafeRawBuffer.free(self.textBuffer) } }
         if self.stackBuffer != 0 { unsafe { UnsafeRawBuffer.free(self.stackBuffer) } }
     }
-
     /// Returns the opaque header address for internal `al.std.ui.*` modules (`effects unsafe`).
     pub fun headerAddress() -> u64 spec { effects unsafe } { self.header }
     /// Current frame node count (`<= capacity`).
@@ -302,7 +286,24 @@ pub linear struct UIScene {
     pub fun scrollState(key: u32) -> ScrollSlotState { unsafe { ScrollStateTable.read(self.header, key: key) } }
     /// Sets an explicit scroll offset for container `key` (automatically clamped to `[0, maxScroll]` during layout).
     pub fun setScrollOffset(key: u32, offset: f32) { unsafe { ScrollStateTable.setOffset(self.header, key: key, offset: offset) } }
-
+    /// Streams a non-consuming summary `"UIScene(nodes=<n>/<cap>, textCap=<tc>, gen=<g>)"` (`0` allocs on `TextSpanSink`).
+    pub fun writeSummary(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"UIScene(nodes=")
+            && TextStreamFmt.writeU64(to: &out, self.nodeCount() as u64)
+            && TextStreamFmt.writeByte(to: &out, '/')
+            && TextStreamFmt.writeU64(to: &out, self.capacity as u64)
+            && TextStreamFmt.writeText(to: &out, b", textCap=")
+            && TextStreamFmt.writeU64(to: &out, self.textCapacity as u64)
+            && TextStreamFmt.writeText(to: &out, b", gen=")
+            && TextStreamFmt.writeU64(to: &out, self.generation() as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+    /// Formats this scene's capacity & frame summary into an owned `String` without consuming `self`.
+    pub fun summaryString() -> String {
+        var s = String(capacity: 80)
+        _ = self.writeSummary(to: &s)
+        s
+    }
     /// Attaches a dynamic Retina `FontAtlas` (`backingScale` = 2.0 on Retina for 1:1 physical pixels).
     pub fun setFontAtlas(_ atlas: FontAtlas, backingScale: f32 = 2.0) {
         if self.header == 0 { return }
@@ -318,7 +319,6 @@ pub linear struct UIScene {
             hf[34] = atlas.capHeightRatio
         }
     }
-
     /// Sets the current interactive pointer state (`hoveredID`, `pressedID`, `triggeredID`) for the frame.
     pub fun setInteraction(hoveredID: u32, pressedID: u32, triggeredID: u32) {
         if self.header == 0 { return }
@@ -329,7 +329,6 @@ pub linear struct UIScene {
             h64[12] = triggeredID as u64
         }
     }
-
     /// Returns the laid-out frame rectangle of node `index` (or zero rect if out of bounds).
     pub fun nodeFrame(_ index: u32) -> Rect {
         let count: u32 = self.nodeCount()
@@ -347,12 +346,10 @@ pub linear struct UIScene {
         }
     }
 }
-
 /// Low-level checked SoA column accessors operating on an active `UIScene` header (`al.std.ui` internal).
 pub struct UISceneStore: Sendable {
     /// Returns the active thread-local scene header (`0` outside a `renderScene` scope).
     pub static fun activeHeader() -> u64 spec { effects unsafe } { UnsafeRawBuffer.tlsGet() }
-
     /// Installs `header` as the active thread-local scene and returns the previous value.
     pub static fun swapActiveHeader(_ header: u64) -> u64 spec { effects unsafe } {
         let prev: u64 = UnsafeRawBuffer.tlsGet()
@@ -450,7 +447,7 @@ pub struct UISceneStore: Sendable {
         var dst: *u8 = hdr[2]
         let src = text as *u8
         var written: u32 = 0
-        for pos in 0..256 {
+        for pos in 0..1024 {
             let byte: u8 = src[pos]
             if byte == 0 { break }
             if tUsed + written < tCap { dst[(tUsed + written) as u64] = byte
@@ -468,7 +465,7 @@ pub struct UISceneStore: Sendable {
         let tCap = hdr[5] as u32
         let tUsed = hdr[7] as u32
         var dst: *u8 = hdr[2]
-        let lim: usize = count <= bytes.count ? (count <= 256 ? count : 256) : bytes.count
+        let lim: usize = count <= bytes.count ? (count <= 1024 ? count : 1024) : bytes.count
         var written: u32 = 0
         for pos in 0..lim {
             if tUsed + written < tCap { dst[(tUsed + written) as u64] = bytes[pos]
