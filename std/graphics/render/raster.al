@@ -11,12 +11,15 @@
 /// ```
 proven mod al.std.graphics.render.raster
 
+use al.std.core.protocols
 use al.std.graphics.render.glyph
 use al.std.graphics.render.render
 use al.std.graphics.sdf.sdf
 use al.std.graphics.sdf.signed_distance
 use al.std.math.float_math
 use al.std.math.geometry
+use al.std.text.string
+use al.std.text.text_stream
 
 private struct ShadeShape {
     let op: u32
@@ -40,19 +43,19 @@ private struct ShadeShape {
 /// Linear RGBA8 CPU framebuffer (`0xRRGGBBAA` per pixel) for headless rendering and GPU parity tests.
 pub linear struct Framebuffer {
     let pixels: u64
-    /// Framebuffer width in physical pixels (`1..16384`).
+    /// Framebuffer width in physical pixels (`1..32768`).
     pub let width: u32
-    /// Framebuffer height in physical pixels (`1..16384`).
+    /// Framebuffer height in physical pixels (`1..32768`).
     pub let height: u32
 
     invariant {
-        self.width >= 1 && self.width <= 16_384 && self.height >= 1 && self.height <= 16_384
+        self.width >= 1 && self.width <= 32_768 && self.height >= 1 && self.height <= 32_768
     }
 
     /// Allocates a zero-initialized `width x height` RGBA8 framebuffer.
     pub init(width: u32, height: u32) {
-        let safeW: u32 = width > 0 && width <= 16_384 ? width : 1
-        let safeH: u32 = height > 0 && height <= 16_384 ? height : 1
+        let safeW: u32 = width > 0 && width <= 32_768 ? width : 1
+        let safeH: u32 = height > 0 && height <= 32_768 ? height : 1
         Self(pixels: unsafe { allocateZeroed((safeW as u64) * (safeH as u64), stride: 4) }, width: safeW, height: safeH)
     }
     /// Releases the underlying RGBA8 pixel buffer cleanly.
@@ -65,6 +68,22 @@ pub linear struct Framebuffer {
     pub var rawPixels: u64 { self.pixels }
     /// Returns the total pixel count (`width * height`).
     pub fun pixelCount() -> u64 { (self.width as u64) *% (self.height as u64) }
+    /// Streams a non-consuming summary `"Framebuffer(<w>x<h>, pixels=<p>)"` (`0` allocs on `TextSpanSink`).
+    pub fun writeSummary(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"Framebuffer(")
+            && TextStreamFmt.writeU64(to: &out, self.width as u64)
+            && TextStreamFmt.writeByte(to: &out, 'x')
+            && TextStreamFmt.writeU64(to: &out, self.height as u64)
+            && TextStreamFmt.writeText(to: &out, b", pixels=")
+            && TextStreamFmt.writeU64(to: &out, self.pixelCount())
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+    /// Formats this framebuffer's dimensions and pixel count into an owned `String` without consuming `self`.
+    pub fun summaryString() -> String {
+        var s = String(capacity: 64)
+        _ = self.writeSummary(to: &s)
+        s
+    }
     /// Fills every pixel in the framebuffer with packed RGBA8 color `rgba`.
     pub fun clear(_ rgba: u32) {
         unsafe {
@@ -176,10 +195,10 @@ pub linear struct Framebuffer {
         let y1: i32 = bounds.y + bounds.height
         var count: u64 = 0
         var py: i32 = bounds.y
-        while py < y1 limit 16_384 {
+        while py < y1 limit 32_768 {
             let dy: f32 = (py as f32) + 0.5 - cy
             var px: i32 = bounds.x
-            while px < x1 limit 16_384 {
+            while px < x1 limit 32_768 {
                 let dx: f32 = (px as f32) + 0.5 - cx
                 let dist: f32 = FloatMath.abs(FloatMath.sqrt(dx * dx + dy * dy) - rad) - th * 0.5
                 let cov: f32 = FloatMath.clamp(0.5 - dist, lower: 0.0, upper: 1.0)
@@ -213,14 +232,14 @@ pub linear struct Framebuffer {
         let fbW = self.width as u64
         var count: u64 = 0
         var py: i32 = bounds.y
-        while py < y1 limit 16_384 {
+        while py < y1 limit 32_768 {
             let dy: f32 = FloatMath.max(FloatMath.abs((py as f32) + 0.5 - (s.y + s.halfH)) - capY, 0.0)
             let dy2: f32 = dy * dy
             let rowCol: u32 = s.op == 5 ? SignedDistance.mixColor(s.c0, s.c1, FloatMath.clamp(((py as f32) + 0.5 - s.y) / FloatMath.max(s.h, 1.0), lower: 0.0, upper: 1.0)) : s.c0
             let rowOpaque: bool = (rowCol & 255) == 255
             let rowBase: u64 = (py as u64) *% fbW
             var px: i32 = bounds.x
-            while px < x1 limit 16_384 {
+            while px < x1 limit 32_768 {
                 let dx: f32 = FloatMath.max(FloatMath.abs((px as f32) + 0.5 - (s.x + s.halfW)) - capX, 0.0)
                 let d2: f32 = dx * dx + dy2
                 if d2 <= rIn2 {
@@ -245,7 +264,7 @@ pub linear struct Framebuffer {
         let edgeH: f32 = FloatMath.max(s.halfH - 1.0, 0.0)
         var count: u64 = 0
         var px: i32 = x0
-        while px < x1 limit 16_384 {
+        while px < x1 limit 32_768 {
             let fx: f32 = (px as f32) + 0.5 - (s.x + s.halfW)
             let afx: f32 = FloatMath.abs(fx)
             let off: u64 = rowBase +% (px as u64)
@@ -285,7 +304,7 @@ pub linear struct Framebuffer {
         var pix: *u32 = self.pixels
         var count: u64 = 0
         var py: i32 = bounds.y
-        while py < y1 limit 16_384 {
+        while py < y1 limit 32_768 {
             let fy: f32 = (py as f32) + 0.5 - (s.y + s.halfH)
             let rowCol: u32 = op == 5 ? SignedDistance.mixColor(s.c0, s.c1, FloatMath.clamp(((py as f32) + 0.5 - s.y) / FloatMath.max(h, 1.0), lower: 0.0, upper: 1.0)) : s.c0
             count +%= unsafe { Framebuffer.shadeRowPixels(&pix, rowBase: (py as u64) *% (self.width as u64), s, x0: bounds.x, x1: x1, fy: fy, rowCol: rowCol) }
@@ -327,10 +346,10 @@ pub linear struct Framebuffer {
         let y1: i32 = bounds.y + bounds.height
         var count: u64 = 0
         var py: i32 = bounds.y
-        while py < y1 limit 16_384 {
+        while py < y1 limit 32_768 {
             let v: f32 = ((py as f32) - y) / h
             var px: i32 = bounds.x
-            while px < x1 limit 16_384 {
+            while px < x1 limit 32_768 {
                 let u: f32 = ((px as f32) - x) / w
                 if Framebuffer.sampleGlyphBit(bits: bits, u: u, v: v, sourceW: sourceW, sourceH: sourceH) {
                     self.set(px as u32, py as u32, SignedDistance.blend(color, 1.0, self.get(px as u32, py as u32)))

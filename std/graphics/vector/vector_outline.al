@@ -10,20 +10,23 @@
 /// ```
 proven mod al.std.graphics.vector.vector_outline
 
+use al.std.core.protocols
 use al.std.graphics.render.render
 use al.std.graphics.vector.vector_types
 use al.std.math.float_math
 use al.std.math.geometry
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Linear flat SoA layered vector outline shared across Variable Fonts, SVGs, and SF Symbols.
 pub linear struct VectorOutline {
     let header: u64
 
-    /// Allocates a new empty `VectorOutline` with bounded capacities (`points <= 65536`, `layers <= 4096`).
+    /// Allocates a new empty `VectorOutline` with bounded capacities (`points <= 262144`, `contours <= 16384`, `layers <= 16384`).
     pub init(maxPoints: u32 = 2048, maxContours: u32 = 128, maxLayers: u32 = 32, sourceKind: u32 = 0) {
-        let mp: u32 = maxPoints < 32 ? 32 : (maxPoints > 65_536 ? 65_536 : maxPoints)
-        let mc: u32 = maxContours < 8 ? 8 : (maxContours > 4096 ? 4096 : maxContours)
-        let ml: u32 = maxLayers < 4 ? 4 : (maxLayers > 4096 ? 4096 : maxLayers)
+        let mp: u32 = maxPoints < 32 ? 32 : (maxPoints > 262_144 ? 262_144 : maxPoints)
+        let mc: u32 = maxContours < 8 ? 8 : (maxContours > 16_384 ? 16_384 : maxContours)
+        let ml: u32 = maxLayers < 4 ? 4 : (maxLayers > 16_384 ? 16_384 : maxLayers)
         let hdrAddr: u64 = unsafe { allocateZeroed(16, stride: 8) }
         if hdrAddr == 0 {
             return Self(header: 0)
@@ -354,6 +357,26 @@ pub linear struct VectorOutline {
                 minX: minX, minY: minY, maxX: maxX, maxY: maxY,
                 unitsPerEm: cur.unitsPerEm, advanceWidth: cur.advanceWidth, baselineY: cur.baselineY, yUp: cur.yUp
         ))
+    }
+
+    /// Streams a non-consuming summary `"VectorOutline(points=<p>, contours=<c>, layers=<l>, source=<s>)"` (`0` allocs on `TextSpanSink`).
+    pub fun writeSummary(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"VectorOutline(points=")
+            && TextStreamFmt.writeU64(to: &out, self.pointCount() as u64)
+            && TextStreamFmt.writeText(to: &out, b", contours=")
+            && TextStreamFmt.writeU64(to: &out, self.contourCount() as u64)
+            && TextStreamFmt.writeText(to: &out, b", layers=")
+            && TextStreamFmt.writeU64(to: &out, self.layerCount() as u64)
+            && TextStreamFmt.writeText(to: &out, b", source=")
+            && TextStreamFmt.writeU64(to: &out, self.sourceKind() as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this outline's point, contour, layer, and source summary into an owned `String` without consuming `self`.
+    pub fun summaryString() -> String {
+        var s = String(capacity: 96)
+        _ = self.writeSummary(to: &s)
+        s
     }
 }
 

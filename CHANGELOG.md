@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.105.0] — Wave 105 Milestone: `32`-Level Nested Field Chains, `512`-File CLI Batches, `8,192`-Label C-API RT, Enterprise UI (`262k`/`65k`/`512`) & DoS-Safe JSON/TOML/YAML Scale + Wave 104 Gate #102 (`62f33a61`)
+
+- **Nested Field Chains & CLI Batch Buffers (`llvm_ast_assign.al`, `llvm_expr_p3.al`, `al_cli_aux.al`, `t_w105_nested_chain_and_cli_batch_caps` `2/2`):**
+  - Raised nested struct field mutation/compound/`inout`/indexed chains (`8 -> 32` levels) and `DriverCliAux.splitBatchArgs`/`runBatchTest` buffers (`32 -> 128` flags, `64 -> 512` files, `104 -> 648` `cArgv`, `0` leaks).
+- **LLVM C-API Runtime & `[[assembly]]` Target Capacities (`al_capi_rt_{core,buf}.al`, `al_asm_targets.al`, `t_w105_capi_rt_high_capacity` `4/4`):**
+  - Raised `DriverCapiRtCore.bodyHasBackEdge` (`1,024 -> 8,192` labels), `DriverCapiRtBuf` `ps`/`ca` (`8 -> 32`), and `DriverAsmTargets` (`16 -> 128` `[[assembly]]` targets, `32` argv, `512` `cArgv`, full 20-digit `formatU64Dec`).
+- **Enterprise UI Arena, `A11yTree` & `CommandRegistry` Scale (`std/ui/`, `t_w105_ui_high_capacity` `3/3`):**
+  - Raised `UIScene` (`65k -> 262k` nodes / `4 MiB` text / `256` scroll containers), `A11yTree` (`16k -> 65k` nodes / `1 MiB` text / `512` diffs), and added `16..512`-entry `CommandRegistry` + `TextOutputStreamable` summaries (`0` leaks).
+- **DoS-Safe High-Scale JSON/TOML/YAML & Wave 104 Gate #102 (`t_w105_encoding_scale_caps` `2/2`, `102/102`):**
+  - Added configurable `JSONTape.parseStats` (up to `1M` nesting, default `64` fail-closed), `TOML.scanSummary` (up to `1M` entries), and `YAML.scanSummary` (up to `1M` entries / `1,024` indent) with `TextOutputStreamable` summaries (`4/4` protocol oracles PASS, Sudoku `3.59 ms` / Taquin `2.90 ms`), added Wave 104 Gate #102 (`12/12` W104 suites), and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.104.0] — Wave 104: `4×–8×` Capacities Across TPDE Wasm32, TCB Formal Certifier, Formatter/Diagnostics/Imports & `HierSeal` + `455×` Keystone & `86×` Twelve-Dollar Verified Speedups (`7e6ce39c`)
 
 - **TPDE Wasm32 High Capacities (`compiler/tpde/wasm32{,_ext}.al`, `t_w104_tpde_wasm32_high_capacity` `3/3`):**

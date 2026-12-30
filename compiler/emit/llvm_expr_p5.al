@@ -401,7 +401,7 @@ pub struct LlvmExprP5 {
 
     pub static fun memberRootToken(_ ast: Span<u32>, _ node: u32) -> u32 {
         var cur: u32 = node
-        while AstArena.nodeKind(ast, cur) == AstKind.member limit 8 {
+        while AstArena.nodeKind(ast, cur) == AstKind.member limit 32 {
             cur = AstArena.nodeA(ast, cur)
         }
         AstArena.nodeKind(ast, cur) == AstKind.ident ? AstArena.nodeToken(ast, cur) : 0xFFFF_FFFF

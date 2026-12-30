@@ -11,9 +11,12 @@
 /// ```
 proven mod al.std.graphics.render.render
 
+use al.std.core.protocols
 use al.std.graphics.render.protocols
 use al.std.math.float_math
 use al.std.math.geometry
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Draw operation opcodes shared by the CPU rasterizer and Metal `UIShader`.
 pub struct DrawOp: Sendable {
@@ -39,12 +42,12 @@ pub struct DrawOp: Sendable {
 pub fun allocateZeroed(_ count: u64, stride: u64) -> u64
 spec {
     effects unsafe
-    requires count <= 1_000_000_000 && stride <= 65_536
+    requires count <= 4_294_967_296 && stride <= 65_536
 } {
     if count == 0 || stride == 0 {
         return 0
     }
-    if count > 1_000_000_000 || stride > 65_536 {
+    if count > 4_294_967_296 || stride > 65_536 {
         UnsafeRawBuffer.trap()
     }
     let bytes: u64 = count * stride
@@ -55,7 +58,7 @@ spec {
     pointer
 }
 
-/// Linear flat display list with a 32-level scissor clip stack.
+/// Linear flat display list with a 128-level scissor clip stack.
 pub linear struct DisplayList {
     let buffer: u64
     let clips: u64
@@ -63,15 +66,15 @@ pub linear struct DisplayList {
     let maxCapacity: u32
 
     invariant {
-        self.maxCapacity >= 1 && self.maxCapacity <= 1_048_576
+        self.maxCapacity >= 1 && self.maxCapacity <= 4_194_304
     }
 
-    /// Creates a new linear `DisplayList` with room for `capacity` draw commands (clamped to `[1, 1_048_576]`).
+    /// Creates a new linear `DisplayList` with room for `capacity` draw commands (clamped to `[1, 4_194_304]`).
     pub init(capacity: u32) {
-        let safeCap: u32 = capacity == 0 ? 1 : (capacity > 1_048_576 ? 1_048_576 : capacity)
+        let safeCap: u32 = capacity == 0 ? 1 : (capacity > 4_194_304 ? 4_194_304 : capacity)
         let list: DisplayList = Self(
             buffer: unsafe { allocateZeroed(safeCap as u64, stride: 64) },
-            clips: unsafe { allocateZeroed(33, stride: 16) },
+            clips: unsafe { allocateZeroed(129, stride: 16) },
             metadata: unsafe { allocateZeroed(16, stride: 1) },
             maxCapacity: safeCap
         )
@@ -103,9 +106,27 @@ pub linear struct DisplayList {
         unsafe { (self.metadata as *u32)[0] }
     }
 
-    /// Current clip stack depth (`0..32`).
+    /// Current clip stack depth (`0..128`).
     pub fun clipDepth() -> u32 {
         unsafe { (self.metadata as *u32)[1] }
+    }
+
+    /// Streams a non-consuming summary `"DisplayList(count=<n>/<cap>, clipDepth=<d>)"` (`0` allocs on `TextSpanSink`).
+    pub fun writeSummary(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"DisplayList(count=")
+            && TextStreamFmt.writeU64(to: &out, self.count as u64)
+            && TextStreamFmt.writeByte(to: &out, '/')
+            && TextStreamFmt.writeU64(to: &out, self.maxCapacity as u64)
+            && TextStreamFmt.writeText(to: &out, b", clipDepth=")
+            && TextStreamFmt.writeU64(to: &out, self.clipDepth() as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this display list's command count, capacity, and clip depth into an owned `String` without consuming `self`.
+    pub fun summaryString() -> String {
+        var s = String(capacity: 80)
+        _ = self.writeSummary(to: &s)
+        s
     }
 
     /// Fast 64-bit FNV-1a fingerprint over all recorded GPU commands (for identical-frame GPU skip).
@@ -159,14 +180,14 @@ pub linear struct DisplayList {
         }
     }
 
-    /// Pushes `rect intersect currentClip` onto the scissor stack (clamped at depth 32).
+    /// Pushes `rect intersect currentClip` onto the scissor stack (clamped at depth 128).
     pub fun pushClip(_ rect: Rect) {
         let current: Rect = self.currentClip()
         let x0: f32 = FloatMath.max(current.x, rect.x)
         let y0: f32 = FloatMath.max(current.y, rect.y)
         let x1: f32 = FloatMath.min(current.maxX, rect.maxX)
         let y1: f32 = FloatMath.min(current.maxY, rect.maxY)
-        let depth: u32 = self.clipDepth() < 32 ? self.clipDepth() + 1 : 32
+        let depth: u32 = self.clipDepth() < 128 ? self.clipDepth() + 1 : 128
         let base: u64 = (depth as u64) * 4
         unsafe {
             var clips: *f32 = self.clips

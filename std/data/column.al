@@ -18,7 +18,7 @@ use al.std.core.protocols
 use al.std.crypto.siphash
 use al.std.math.stats
 use al.std.text.string
-
+use al.std.text.text_stream
 /// Column element data type tag for Arrow-aligned `Table` schemas.
 pub enum ColumnKind: u32 {
     /// Contiguous 64-bit signed integer column (`Array<i64>`).
@@ -30,13 +30,27 @@ pub enum ColumnKind: u32 {
 }
 
 /// Result of overflow-checked `i64` column summation (`CheckedSumI64`).
-pub struct CheckedSumI64: Equatable, Sendable {
+pub struct CheckedSumI64: Equatable, TextOutputStreamable, Sendable {
     /// Exact sum when `!overflowed` (`0` on overflow).
     pub let value: i64
     /// Count of non-null `i64` elements summed.
     pub let validCount: usize
     /// `true` iff intermediate addition exceeded `[i64.min, i64.max]`.
     pub let overflowed: bool
+
+    /// `TextOutputStreamable`: streams `"CheckedSumI64(value=<v>, valid=<n>, overflow=<true|false>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"CheckedSumI64(value=")
+            && TextStreamFmt.writeI64(to: &out, self.value)
+            && TextStreamFmt.writeText(to: &out, b", valid=")
+            && TextStreamFmt.writeU64(to: &out, self.validCount as u64)
+            && TextStreamFmt.writeText(to: &out, self.overflowed ? b", overflow=true)" : b", overflow=false)")
+    }
+
+    /// Formats this checked sum into an owned `String`.
+    pub fun toString() -> String { var s = String(capacity: 64)
+        _ = self.write(to: &s)
+        s }
 }
 
 /// Arrow LSB validity bitmap operations (`(bitmap[row >> 6] >> (row & 63)) & 1`, elided when `nullCount == 0`).
@@ -61,7 +75,7 @@ pub struct ValidityOps: Sendable {
         let word: usize = row >> 6
         let bit = (row & 63) as u64
         let mask: u64 = (1 as u64) << bit
-        while bitmap.count <= word limit 16_777_216 { bitmap.append(0) }
+        while bitmap.count <= word limit 67_108_864 { bitmap.append(0) }
         let cur: u64 = bitmap.get(word)
         bitmap.set(word, valid ? (cur | mask) : (cur & (0xFFFF_FFFF_FFFF_FFFF ^ mask)))
     }
@@ -167,6 +181,20 @@ pub linear struct Int64Column: Releasable, CustomStringConvertible {
         sb.appendBytes(b"])")
         sb
     }
+
+    /// Streams a non-consuming summary `"Int64Column(count=<n>, nulls=<m>)"` (`0` allocs on `TextSpanSink`).
+    pub fun writeSummary(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"Int64Column(count=")
+            && TextStreamFmt.writeU64(to: &out, self.values.count as u64)
+            && TextStreamFmt.writeText(to: &out, b", nulls=")
+            && TextStreamFmt.writeU64(to: &out, self.nullTotal as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this column summary into an owned `String` without consuming `self`.
+    pub fun summaryString() -> String { var s = String(capacity: 48)
+        _ = self.writeSummary(to: &s)
+        s }
 
     /// Releases backing `Array<i64>` and optional validity bitmap cleanly.
     pub consuming fun release() {
@@ -294,6 +322,20 @@ pub linear struct Float64Column: Releasable, CustomStringConvertible {
         sb
     }
 
+    /// Streams a non-consuming summary `"Float64Column(count=<n>, nulls=<m>)"` (`0` allocs on `TextSpanSink`).
+    pub fun writeSummary(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"Float64Column(count=")
+            && TextStreamFmt.writeU64(to: &out, self.bits.count as u64)
+            && TextStreamFmt.writeText(to: &out, b", nulls=")
+            && TextStreamFmt.writeU64(to: &out, self.nullTotal as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this column summary into an owned `String` without consuming `self`.
+    pub fun summaryString() -> String { var s = String(capacity: 48)
+        _ = self.writeSummary(to: &s)
+        s }
+
     /// Releases backing `Array<u64>` and optional validity bitmap cleanly.
     pub consuming fun release() {
         self.bits.release()
@@ -392,6 +434,22 @@ pub linear struct StringColumn: Releasable, CustomStringConvertible {
         sb.append(')')
         sb
     }
+
+    /// Streams a non-consuming summary `"StringColumn(count=<n>, nulls=<m>, bytes=<b>)"` (`0` allocs on `TextSpanSink`).
+    pub fun writeSummary(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"StringColumn(count=")
+            && TextStreamFmt.writeU64(to: &out, self.count as u64)
+            && TextStreamFmt.writeText(to: &out, b", nulls=")
+            && TextStreamFmt.writeU64(to: &out, self.nullTotal as u64)
+            && TextStreamFmt.writeText(to: &out, b", bytes=")
+            && TextStreamFmt.writeU64(to: &out, self.bytes.count as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this string column summary into an owned `String` without consuming `self`.
+    pub fun summaryString() -> String { var s = String(capacity: 64)
+        _ = self.writeSummary(to: &s)
+        s }
 
     /// Releases offsets, packed UTF-8 byte arena, and optional validity bitmap cleanly.
     pub consuming fun release() {

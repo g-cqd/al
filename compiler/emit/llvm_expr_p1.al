@@ -288,7 +288,7 @@ pub struct LlvmExprP1 {
 
     private static fun unwrapOwnerExpr(_ ast: Span<u32>, exprNode: u32) -> u32 {
         var cur: u32 = exprNode
-        for _ in 0..8 {
+        for _ in 0..32 {
             if cur == 0 { break }
             let k: u32 = AstArena.nodeKind(ast, cur)
             if k == AstKind.index || k == AstKind.sliceExpression || k == AstKind.tryExpression
@@ -309,7 +309,7 @@ pub struct LlvmExprP1 {
         let mwIdx: u32 = LlvmArrayMw.arrayElemTokForIndex(src, tokens, ast, syms, lvars, bst, idxNode: exprNode)
         if mwIdx != 0xFFFF_FFFF { return SemaTable.ownerPrefixHash(src, tokens, ownerToken: mwIdx) }
         let cur: u32 = LlvmExprP1.unwrapOwnerExpr(ast, exprNode: exprNode)
-        if cur == 0 || depth > 8 { return 0 }
+        if cur == 0 || depth > 32 { return 0 }
         let k: u32 = AstArena.nodeKind(ast, cur)
         if k == AstKind.intLiteral && AstArena.nodeAux(ast, cur) == 5 {
             return LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeA(ast, cur), depth: depth +% 1)
@@ -422,7 +422,7 @@ pub struct LlvmExprP1 {
     ) -> LlvmVal {
         if (mtok as usize) < tokens.count && tokenKind(tokens[mtok as usize]) == 26 {
             let tidx: u64 = LlvmExprP1.parseInt(src, tokens, mtok)
-            if tidx < 8 {
+            if tidx < 64 {
                 return LlvmObjOps.objectGet(&ir, &bst, base, fieldIndex: tidx as u32, fieldType: LlvmTy.i64)
             }
         }

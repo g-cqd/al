@@ -23,35 +23,54 @@
 /// t.release()
 /// ```
 proven mod al.std.data.table_ops
-
 use al.std.collections.array
 use al.std.collections.dictionary
 use al.std.collections.swiss_layout
+use al.std.core.protocols
 use al.std.crypto.constant_time
 use al.std.data.column
 use al.std.data.table
 use al.std.math.stats
-
+use al.std.text.string
+use al.std.text.text_stream
 /// DoS budget options for `TableOps.groupBySum` / `groupByMean`.
-pub struct GroupByOptions: Equatable, Sendable {
+pub struct GroupByOptions: Equatable, TextOutputStreamable, Sendable {
     /// Maximum distinct groups permitted before failing closed with an empty `Table` (`4_194_304` default).
     pub let maxGroups: usize
-
     /// Hardened default (`4_194_304` max distinct groups).
-    pub static fun defaults() -> GroupByOptions
-    spec { effects no_alloc, no_recursion } { GroupByOptions(maxGroups: 4_194_304) }
+    pub static fun defaults() -> GroupByOptions spec { effects no_alloc, no_recursion } { GroupByOptions(maxGroups: 4_194_304) }
+    /// Opt-in large-analytics ceiling (`16_777_216` max distinct groups).
+    pub static fun highCapacity() -> GroupByOptions spec { effects no_alloc, no_recursion } { GroupByOptions(maxGroups: 16_777_216) }
+    /// `TextOutputStreamable`: streams `"GroupByOptions(maxGroups=<n>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"GroupByOptions(maxGroups=")
+            && TextStreamFmt.writeU64(to: &out, self.maxGroups as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+    /// Formats these group-by budget options into an owned `String`.
+    pub fun toString() -> String { var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s }
 }
-
 /// DoS budget options for `TableOps.innerJoin`.
-pub struct JoinOptions: Equatable, Sendable {
+pub struct JoinOptions: Equatable, TextOutputStreamable, Sendable {
     /// Maximum joined output rows permitted before failing closed (prevents `N * M` cartesian OOM bomb).
     pub let maxJoinRows: usize
-
     /// Hardened default (`50_000_000` max output rows).
-    pub static fun defaults() -> JoinOptions
-    spec { effects no_alloc, no_recursion } { JoinOptions(maxJoinRows: 50_000_000) }
+    pub static fun defaults() -> JoinOptions spec { effects no_alloc, no_recursion } { JoinOptions(maxJoinRows: 50_000_000) }
+    /// Opt-in large-analytics ceiling (`200_000_000` max output rows).
+    pub static fun highCapacity() -> JoinOptions spec { effects no_alloc, no_recursion } { JoinOptions(maxJoinRows: 200_000_000) }
+    /// `TextOutputStreamable`: streams `"JoinOptions(maxJoinRows=<n>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"JoinOptions(maxJoinRows=")
+            && TextStreamFmt.writeU64(to: &out, self.maxJoinRows as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+    /// Formats these join budget options into an owned `String`.
+    pub fun toString() -> String { var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s }
 }
-
 /// Vectorized columnar operators over `Table` (`proven mod`, HashDoS-resistant, zero leaks).
 pub struct TableOps: Sendable {
     private static fun gatherOneCol(_ src: Table, col: usize, _ rows: Span<usize>, count: usize, dst: inout Table) {
@@ -83,7 +102,6 @@ pub struct TableOps: Sendable {
             c.release()
         }
     }
-
     /// Projects the columns listed in `colIndices` into a new `Table` (preserving row order and nulls).
     pub static fun select(_ table: Table, colIndices: Span<usize>) -> Table {
         var out = Table()
@@ -97,7 +115,6 @@ pub struct TableOps: Sendable {
         }
         out
     }
-
     /// Materializes a new `Table` containing rows `rowIndices[0..count)` across all columns.
     pub static fun takeRows(_ table: Table, rowIndices: Span<usize>, count: usize) -> Table {
         var out = Table()
@@ -107,7 +124,6 @@ pub struct TableOps: Sendable {
         }
         out
     }
-
     /// Filters `table` keeping every row `r` where `keep[r] != 0`.
     pub static fun filterMask(_ table: Table, keep: Span<u8>) -> Table {
         let n: usize = table.rowCount < keep.count ? table.rowCount : keep.count
@@ -123,7 +139,6 @@ pub struct TableOps: Sendable {
         }
         TableOps.takeRows(table, rowIndices: idx, count: k)
     }
-
     /// Filters `table` keeping non-null rows where `minInclusive <= col[r] <= maxInclusive` (int64).
     pub static fun filterI64(_ table: Table, col: usize, minInclusive: i64, maxInclusive: i64) -> Table {
         let n: usize = table.rowCount
@@ -141,7 +156,6 @@ pub struct TableOps: Sendable {
         }
         TableOps.takeRows(table, rowIndices: idx, count: k)
     }
-
     /// Filters `table` keeping finite non-null rows where `minInclusive <= col[r] <= maxInclusive` (float64).
     pub static fun filterF64(_ table: Table, col: usize, minInclusive: f64, maxInclusive: f64) -> Table {
         let n: usize = table.rowCount
@@ -159,7 +173,6 @@ pub struct TableOps: Sendable {
         }
         TableOps.takeRows(table, rowIndices: idx, count: k)
     }
-
     private static fun lessRow(_ table: Table, col: usize, isF64: bool, asc: bool, a: usize, b: usize) -> bool {
         let na: bool = table.isNull(col: col, row: a)
         let nb: bool = table.isNull(col: col, row: b)
@@ -176,7 +189,6 @@ pub struct TableOps: Sendable {
         if aNan || bNan { return !aNan && bNan }
         asc ? (fa < fb) : (fa > fb)
     }
-
     private static fun siftDownRows(_ table: Table, col: usize, isF64: bool, asc: bool, idx: inout Span<usize>, start: usize, end: usize) {
         var root: usize = start
         while root *% 2 +% 1 < end limit 64 {
@@ -192,7 +204,6 @@ pub struct TableOps: Sendable {
             root = best
         }
     }
-
     private static fun sortByNumeric(_ table: Table, col: usize, isF64: bool, ascending: bool) -> Table {
         let n: usize = table.rowCount
         if n == 0 || col >= table.columnCount { return Table() }
@@ -200,12 +211,12 @@ pub struct TableOps: Sendable {
         defer { idx.deallocate() }
         for r in 0..n { idx[r] = r }
         var start: usize = n / 2
-        while start > 0 limit 67_108_864 {
+        while start > 0 limit 268_435_456 {
             start -%= 1
             TableOps.siftDownRows(table, col: col, isF64: isF64, asc: ascending, &idx, start: start, end: n)
         }
         var end: usize = n
-        while end > 1 limit 67_108_864 {
+        while end > 1 limit 268_435_456 {
             end -%= 1
             let tmp: usize = idx[0]
             idx[0] = idx[end]
@@ -214,19 +225,16 @@ pub struct TableOps: Sendable {
         }
         TableOps.takeRows(table, rowIndices: idx, count: n)
     }
-
     /// Sorts `table` by `int64` column `col` via zero-recursion `O(n log n)` heapsort (nulls placed last).
     pub static fun sortByI64(_ table: Table, col: usize, ascending: bool = true) -> Table {
         if col >= table.columnCount || table.columnKind(col) != .int64 { return Table() }
         TableOps.sortByNumeric(table, col: col, isF64: false, ascending: ascending)
     }
-
     /// Sorts `table` by `float64` column `col` via zero-recursion `O(n log n)` NaN-safe heapsort (NaNs & nulls last).
     pub static fun sortByF64(_ table: Table, col: usize, ascending: bool = true) -> Table {
         if col >= table.columnCount || table.columnKind(col) != .float64 { return Table() }
         TableOps.sortByNumeric(table, col: col, isF64: true, ascending: ascending)
     }
-
     private static fun makeSipKeys(seedOut: inout Span<u64>)
     spec { effects io.rng } {
         var raw = Span<u8>(stack: 16)
@@ -235,7 +243,6 @@ pub struct TableOps: Sendable {
         seedOut[1] = SwissLayout.seedHi(raw)
         ConstantTime.wipe(&raw)
     }
-
     private static fun lookupOrInsertGroup(
         _ table: Table, keyCol: usize, row: usize, hash: u64, maxGroups: usize,
         headByHash: inout Dictionary<u64, usize>, groupNext: inout Array<usize>, groupRepRow: inout Array<usize>
@@ -243,7 +250,7 @@ pub struct TableOps: Sendable {
     spec { effects io.rng } {
         let head1: usize = headByHash.getOr(hash, fallback: 0)
         var cur1: usize = head1
-        while cur1 != 0 limit 65_536 {
+        while cur1 != 0 limit 262_144 {
             let gid: usize = cur1 -% 1
             if table.cellEquals(keyCol, rowA: groupRepRow.get(gid), table, colB: keyCol, rowB: row) {
                 return gid as i64
@@ -257,7 +264,6 @@ pub struct TableOps: Sendable {
         headByHash.set(hash, nextId +% 1)
         nextId as i64
     }
-
     private static fun accumGroupSum(
         _ table: Table, valCol: usize, vk: ColumnKind, row: usize, gid: usize,
         counts: inout Array<i64>, sumsI64: inout Array<i64>, ovfI64: inout Array<u64>, sumsF64: inout Array<u64>
@@ -283,7 +289,6 @@ pub struct TableOps: Sendable {
             sumsF64.set(gid, Math.f64ToBits(prevF + v))
         }
     }
-
     private static fun buildGroupSumTable(
         _ table: Table, keyCol: usize, vk: ColumnKind, _ groupRepRow: Array<usize>,
         _ counts: Array<i64>, _ sumsI64: Array<i64>, _ ovfI64: Array<u64>, _ sumsF64: Array<u64>
@@ -313,7 +318,6 @@ pub struct TableOps: Sendable {
         }
         out
     }
-
     /// Groups `table` by `keyCol` (CSPRNG `SipHash-1-3` SwissTable + `maxGroups` DoS cap) and sums `valCol`.
     /// Returns `[keyCol, "count": i64, "sum": i64|f64]` (empty `Table` if `maxGroups` exceeded or bad columns).
     pub static fun groupBySum(
@@ -355,7 +359,6 @@ pub struct TableOps: Sendable {
         }
         TableOps.buildGroupSumTable(table, keyCol: keyCol, vk: vk, groupRepRow, counts, sumsI64, ovfI64, sumsF64)
     }
-
     private static fun accumGroupMean(
         _ table: Table, valCol: usize, vk: ColumnKind, row: usize, gid: usize,
         counts: inout Array<i64>, means: inout Array<u64>, m2s: inout Array<u64>, scales: inout Array<u64>
@@ -369,7 +372,6 @@ pub struct TableOps: Sendable {
         m2s.set(gid, Math.f64ToBits(w.m2))
         scales.set(gid, Math.f64ToBits(w.scale))
     }
-
     private static fun buildGroupMeanTable(
         _ table: Table, keyCol: usize, _ groupRepRow: Array<usize>,
         _ counts: Array<i64>, _ means: Array<u64>, _ m2s: Array<u64>, _ scales: Array<u64>
@@ -399,7 +401,6 @@ pub struct TableOps: Sendable {
         sdCol.release()
         out
     }
-
     /// Groups `table` by `keyCol` (CSPRNG `SipHash-1-3` SwissTable + `maxGroups` DoS cap) and computes overflow-safe scaled 1-pass Welford
     /// `count`, `mean`, and `stddev` over `valCol` (`int64` or `float64`, `F-10`).
     pub static fun groupByMean(
@@ -438,7 +439,6 @@ pub struct TableOps: Sendable {
         }
         TableOps.buildGroupMeanTable(table, keyCol: keyCol, groupRepRow, counts, means, m2s, scales)
     }
-
     private static fun buildRightIndex(_ right: Table, rightKeyCol: usize, k0: u64, k1: u64, headByHash: inout Dictionary<u64, usize>, rightNext: inout Array<usize>)
     spec { effects io.rng } {
         for rr in 0..right.rowCount {
@@ -481,7 +481,7 @@ pub struct TableOps: Sendable {
         for lr in 0..left.rowCount {
             if left.isNull(col: leftKeyCol, row: lr) { continue }
             var cur1: usize = headByHash.getOr(left.hashCell(k0: keys[0], k1: keys[1], col: leftKeyCol, row: lr), fallback: 0)
-            while cur1 != 0 limit 1_048_576 {
+            while cur1 != 0 limit 4_194_304 {
                 let rr: usize = cur1 -% 1
                 if left.cellEquals(leftKeyCol, rowA: lr, right, colB: rightKeyCol, rowB: rr) {
                     if matchL.count >= options.maxJoinRows { return Table() }

@@ -36,27 +36,31 @@ spec { effects no_alloc, no_recursion } {
     x +%= delta
 }
 
-test "W105 12-level nested struct field mutation, compound op, inout arg, and indexed chain work past legacy 8-level cap" {
+test "W105 12-level nested struct field mutation, compound op, inout arg, direct read, and indexed chain work past legacy 8-level cap" {
     var root: L0 = makeDeep(10, tag: 7)
     // Direct 12-level nested assignment & compound assignment (depth 12 > 8)
     root.l1.l2.l3.l4.l5.l6.l7.l8.l9.l10.l11.val = 99
     root.l1.l2.l3.l4.l5.l6.l7.l8.l9.l10.l11.val +%= 1
     // 12-level nested inout field argument (`fieldPlaceRoot` -> `LlvmExprP3.resolveNestedFieldChain`)
     bumpInout(&root.l1.l2.l3.l4.l5.l6.l7.l8.l9.l10.l11.val, 5)
-    let mid: L6 = root.l1.l2.l3.l4.l5.l6
-    expect(mid.l7.l8.l9.l10.l11.val == 105 && mid.l7.l8.l9.l10.l11.tag == 7)
+    // 11-level nested mutating method write-back & direct single-expression 12-level read (`W106-A`)
+    root.l1.l2.l3.l4.l5.l6.l7.l8.l9.l10.l11.bump(5)
+    let directVal: i64 = root.l1.l2.l3.l4.l5.l6.l7.l8.l9.l10.l11.val
+    let directTag: i64 = root.l1.l2.l3.l4.l5.l6.l7.l8.l9.l10.l11.tag
+    expect(directVal == 110 && directTag == 7)
 
-    // Indexed Span<L0> 12-level nested field mutation (`tryLowerIndexedMemberAssign`)
+    // Indexed Span<L0> 12-level nested field mutation & direct single-expression 12-level read (`W106-A`)
     var arr = Span<L0>(stack: 2)
     arr[0] = makeDeep(1, tag: 3)
     arr[1] = makeDeep(2, tag: 4)
     arr[0].l1.l2.l3.l4.l5.l6.l7.l8.l9.l10.l11.val = 77
     arr[0].l1.l2.l3.l4.l5.l6.l7.l8.l9.l10.l11.val +%= 23
     arr[1].l1.l2.l3.l4.l5.l6.l7.l8.l9.l10.l11.tag = 42
-    let m0: L6 = arr[0].l1.l2.l3.l4.l5.l6
-    let m1: L6 = arr[1].l1.l2.l3.l4.l5.l6
-    expect(m0.l7.l8.l9.l10.l11.val == 100 && m0.l7.l8.l9.l10.l11.tag == 3)
-    expect(m1.l7.l8.l9.l10.l11.val == 2 && m1.l7.l8.l9.l10.l11.tag == 42)
+    let idxVal0: i64 = arr[0].l1.l2.l3.l4.l5.l6.l7.l8.l9.l10.l11.val
+    let idxTag0: i64 = arr[0].l1.l2.l3.l4.l5.l6.l7.l8.l9.l10.l11.tag
+    let idxVal1: i64 = arr[1].l1.l2.l3.l4.l5.l6.l7.l8.l9.l10.l11.val
+    let idxTag1: i64 = arr[1].l1.l2.l3.l4.l5.l6.l7.l8.l9.l10.l11.tag
+    expect(idxVal0 == 100 && idxTag0 == 3 && idxVal1 == 2 && idxTag1 == 42)
 }
 
 test "W105 DriverCliAux.splitBatchArgs handles 100 files + 40 flags and saturates cleanly at 512 files / 128 flags" {

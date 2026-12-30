@@ -90,7 +90,7 @@ pub linear struct Table: Releasable {
     pub fun findColumn(_ name: Span<u8>) -> i64 {
         let cols: usize = self.columnCount
         var c: usize = 0
-        while c < cols limit 4096 {
+        while c < cols limit 16_384 {
             let cn: Span<u8> = self.columnName(c)
             if cn.count == name.count {
                 var eq = true
@@ -308,7 +308,7 @@ pub linear struct Table: Releasable {
     }
 
     private static fun appendSanitizedCell(sb: inout String, _ raw: Span<u8>, maxWidth: usize) {
-        var tmp = Span<u8>(stack: 128)
+        var tmp = Span<u8>(stack: 512)
         let n: usize = TerminalSanitizer.writeSafe(&tmp, at: 0, raw)
         let lim: usize = n < maxWidth ? n : maxWidth
         for i in 0..lim {
@@ -331,7 +331,7 @@ pub linear struct Table: Releasable {
     /// Formats up to `maxRows` rows as a `TerminalSanitizer`-hardened Markdown/ASCII table (`0` ANSI/BiDi escapes).
     pub fun formatTable(maxRows: usize = 20, maxCellWidth: usize = 32) -> String {
         var sb = String(capacity: 256)
-        let capW: usize = maxCellWidth > 0 && maxCellWidth <= 128 ? maxCellWidth : 32
+        let capW: usize = maxCellWidth > 0 && maxCellWidth <= 512 ? maxCellWidth : 32
         let cols: usize = self.columnCount
         sb.appendBytes(b"|")
         for c in 0..cols {
@@ -358,7 +358,7 @@ pub linear struct Table: Releasable {
 
     private static fun writeMarkdownEscaped(to out: inout some TextOutputStream, _ raw: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion } {
-        var clean = Span<u8>(stack: 256)
+        var clean = Span<u8>(stack: 512)
         let n: usize = TerminalSanitizer.writeSafe(&clean, at: 0, raw, allowNewlineTab: true)
         var seg: usize = 0
         for i in 0..n {
@@ -419,6 +419,20 @@ pub linear struct Table: Releasable {
         _ = self.writeMarkdown(to: &sb, maxRows: maxRows)
         sb
     }
+
+    /// Streams a non-consuming summary `"Table(rows=<r>, cols=<c>)"` (`0` allocs on `TextSpanSink`).
+    pub fun writeSummary(to out: inout some TextOutputStream) -> bool {
+        TextStreamFmt.writeText(to: &out, b"Table(rows=")
+            && TextStreamFmt.writeU64(to: &out, self.rowTotal as u64)
+            && TextStreamFmt.writeText(to: &out, b", cols=")
+            && TextStreamFmt.writeU64(to: &out, self.columnCount as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this table's dimensions into an owned `String` without consuming `self`.
+    pub fun summaryString() -> String { var s = String(capacity: 48)
+        _ = self.writeSummary(to: &s)
+        s }
 
     /// Releases all flat Arrow column arenas cleanly (`0` leaks).
     pub consuming fun release() {

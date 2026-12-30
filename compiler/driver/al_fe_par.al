@@ -1,8 +1,8 @@
-/// 100% `al` Multi-Core Parallel Front-End & Cache-Verify Worker Pool (Phase S3).
+/// 100% `al` Multi-Core Parallel Front-End & Cache-Verify Worker Pool (Phase S3, `W106-D`: up to `64` workers).
 ///
-/// Parallelizes the 4 embarrassingly-parallel compiler phases across `K = min(8, cores)` POSIX pthreads:
+/// Parallelizes the 4 embarrassingly-parallel compiler phases across `K = min(64, cores)` POSIX pthreads:
 ///   - `job 0`: Parallel lex + parse (`Al1Driver.lexAndParseOnly`) into disjoint per-file `(tokPool, astPool, extPool)` slices
-///   - `job 1`: Parallel `al lint` / `al check` / `al verify` (including all 275 RUP-certified proofs)
+///   - `job 1`: Parallel `al lint` / `al check` / `al verify` (all RUP-certified proofs)
 ///   - `job 2`: Parallel zero-text binary IR lowering (`driverEmitLlvmBin`) with deterministic per-file `asyncId = idx * 64`
 ///   - `job 3`: Parallel unit hashing (`computeUnitHash`) + FIPS 180-4 SHA-256 object sidecar verification (`verifyCachedObject`)
 mod compiler.driver.al_fe_par
@@ -13,24 +13,29 @@ use compiler.driver.al_fs
 use compiler.driver.al_lint_dir
 use compiler.parser.cursor
 
-extern "C" fun dlsym(_ handle: Str, _ symbol: Str) -> Str
-extern "C" fun sysconf(_ name: i32) -> i64
-extern "C" fun pthread_create(_ threadOut: Str, _ attr: Str, _ startRoutine: Str, _ arg: Str) -> i32
-extern "C" fun pthread_join(_ thread: u64, _ retvalOut: Str) -> i32
-extern "C" fun pthread_mutex_init(_ mtx: Str, _ attr: Str) -> i32
-extern "C" fun pthread_mutex_destroy(_ mtx: Str) -> i32
-extern "C" fun pthread_mutex_lock(_ mtx: Str) -> i32
-extern "C" fun pthread_mutex_unlock(_ mtx: Str) -> i32
+extern "C" {
+    fun dlsym(_ handle: Str, _ symbol: Str) -> Str
+    fun sysconf(_ name: i32) -> i64
+    fun pthread_create(_ threadOut: Str, _ attr: Str, _ startRoutine: Str, _ arg: Str) -> i32
+    fun pthread_join(_ thread: u64, _ retvalOut: Str) -> i32
+    fun pthread_mutex_init(_ mtx: Str, _ attr: Str) -> i32
+    fun pthread_mutex_destroy(_ mtx: Str) -> i32
+    fun pthread_mutex_lock(_ mtx: Str) -> i32
+    fun pthread_mutex_unlock(_ mtx: Str) -> i32
+}
 
-/// Multi-core parallel front-end & cache verification dispatcher.
+/// Multi-core parallel front-end & cache verification dispatcher (scales up to `64` pthreads).
 pub struct DriverFePar {
-    pub static fun chooseWorkers(itemCount: usize) -> usize {
+    /// Maximum worker pthread count supported by `DriverFePar` (`64`, for Apple M4 Ultra / 64-core Linux servers).
+    pub static fun maxWorkers() -> usize { 64 }
+    /// Pure deterministic worker-count chooser for `itemCount` items on a `cores`-CPU host (`1..64`).
+    pub static fun chooseWorkersForCores(itemCount: usize, cores: i64) -> usize {
         if itemCount < 8 { return 1 }
-        let coresRaw: i64 = sysconf(Target.os == .linux ? 84 : 58)
-        var k: usize = coresRaw > 1 ? (coresRaw <= 8 ? (coresRaw as usize) : 8) : 4
+        var k: usize = cores > 1 ? (cores <= 64 ? (cores as usize) : 64) : 4
         if k > itemCount { k = itemCount }
         k < 1 ? 1 : k
     }
+    pub static fun chooseWorkers(itemCount: usize) -> usize { DriverFePar.chooseWorkersForCores(itemCount: itemCount, cores: sysconf(Target.os == .linux ? 84 : 58)) }
 
     private static fun claimNextChunk(_ argPtr: Str, n: usize, chunk: usize, out: inout Span<usize>) -> bool {
         let mtxRaw: u64 = (argPtr as *u64)[18]
@@ -51,17 +56,14 @@ pub struct DriverFePar {
         out[1] = hi
         lo < n
     }
-
     /// SplitMix64 mixing step A (shared with `DriverPar` incremental cache hashing).
     @inline(always)
     pub static fun mixA(_ h: u64, _ x: u64) -> u64 { let z: u64 = (h ^ x) *% 0x9E37_79B9_7F4A_7C15
         z ^ (z >> 30) }
-
     /// SplitMix64 mixing step B (shared with `DriverPar` incremental cache hashing).
     @inline(always)
     pub static fun mixB(_ h: u64, _ x: u64) -> u64 { let z: u64 = (h ^ x) *% 0xBF58_476D_1CE4_E5B9
         z ^ (z >> 27) }
-
     /// Writes 16 lowercase hex digits of `v` into `buf[off..off+16)` (shared with `DriverPar`).
     pub static fun putHex64(_ v: u64, buf: inout Span<u8>, at off: usize) -> usize {
         var p: usize = off
@@ -72,7 +74,6 @@ pub struct DriverFePar {
         }
         p
     }
-
     private static fun hashTokenBytes(_ srcPool: Span<u8>, base: usize, len: usize, hOut: inout Span<u64>) {
         var h0: u64 = hOut[0]
         var h1: u64 = hOut[1]
@@ -91,7 +92,6 @@ pub struct DriverFePar {
         hOut[0] = h0
         hOut[1] = h1
     }
-
     private static fun hashFileTokens(_ srcPool: Span<u8>, sOff: usize, sLen: usize, _ tokPool: Span<u64>, tO: usize, tC: usize, hOut: inout Span<u64>) {
         for k in 0..tC {
             let tok: u64 = tokPool[tO +% k]
@@ -109,31 +109,26 @@ pub struct DriverFePar {
         let baseStr: Str = hasCache ? cacheDir : outExe
         let n: usize = DriverFS.strLength(baseStr)
         var p: usize = off
-        for i in 0..n {
-            if p +% 42 < pathBuf.count {
-                pathBuf[p] = (baseStr as *u8)[i]
-                p +%= 1
-            }
-        }
+        for i in 0..n { if p +% 42 < pathBuf.count { pathBuf[p] = (baseStr as *u8)[i]
+            p +%= 1 } }
         if hasCache && p +% 40 <= pathBuf.count {
             pathBuf[p] = 47
             pathBuf[p +% 1] = 97
             pathBuf[p +% 2] = 108
             pathBuf[p +% 3] = 95
-            p = DriverFePar.putHex64(h0, &pathBuf, at: p +% 4)
-            p = DriverFePar.putHex64(h1, &pathBuf, at: p)
+            p = DriverFePar.putHex64(h1, &pathBuf, at: DriverFePar.putHex64(h0, &pathBuf, at: p +% 4))
             pathBuf[p] = 46
             pathBuf[p +% 1] = 111
             pathBuf[p +% 2] = 0
         } else if !hasCache && p +% 10 <= pathBuf.count {
             let h2 = ((u >> 8) & 15) as u8
-            let h1 = ((u >> 4) & 15) as u8
-            let h0 = (u & 15) as u8
+            let h1n = ((u >> 4) & 15) as u8
+            let h0n = (u & 15) as u8
             pathBuf[p] = 46
             pathBuf[p +% 1] = 115
             pathBuf[p +% 2] = h2 < 10 ? (48 +% h2) : (87 +% h2)
-            pathBuf[p +% 3] = h1 < 10 ? (48 +% h1) : (87 +% h1)
-            pathBuf[p +% 4] = h0 < 10 ? (48 +% h0) : (87 +% h0)
+            pathBuf[p +% 3] = h1n < 10 ? (48 +% h1n) : (87 +% h1n)
+            pathBuf[p +% 4] = h0n < 10 ? (48 +% h0n) : (87 +% h0n)
             pathBuf[p +% 5] = 46
             pathBuf[p +% 6] = 111
             pathBuf[p +% 7] = 0
@@ -144,16 +139,15 @@ pub struct DriverFePar {
         let cap: usize = fileMeta[32_791] != 0 ? (fileMeta[32_791] as usize) : 67_108_864
         unsafe { Span(ptr as *u8, count: cap) }
     }
-
     private static fun runParseJob(_ argPtr: Str, w: usize, k: usize, n: usize) {
         var fileMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[12]) as *u32, count: 32_800) }
         let order: Span<u32> = unsafe { Span(((argPtr as *u64)[6]) as *u32, count: 4096) }
         let srcPool: Span<u8> = DriverFePar.srcPoolFromMeta((argPtr as *u64)[7], fileMeta)
         let srcMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[8]) as *u32, count: 8192) }
-        var tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[9]) as *u64, count: 33_554_432) }
-        var astPool: Span<u32> = unsafe { Span(((argPtr as *u64)[10]) as *u32, count: 134_217_728) }
-        var extPool: Span<u32> = unsafe { Span(((argPtr as *u64)[11]) as *u32, count: 67_108_864) }
-        var wStats: Span<u64> = unsafe { Span(((argPtr as *u64)[16]) as *u64, count: 64) }
+        var tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[9]) as *u64, count: 134_217_728) }
+        var astPool: Span<u32> = unsafe { Span(((argPtr as *u64)[10]) as *u32, count: 536_870_912) }
+        var extPool: Span<u32> = unsafe { Span(((argPtr as *u64)[11]) as *u32, count: 268_435_456) }
+        var wStats: Span<u64> = unsafe { Span(((argPtr as *u64)[16]) as *u64, count: 512) }
         var scratch = Span<u8>(stack: 32)
         var st = Span<u32>(stack: 8)
         var errFile: u64 = 0
@@ -180,28 +174,25 @@ pub struct DriverFePar {
                 fileMeta[mBase +% 1] = (((st[0] as usize) +% 2) < tC ? ((st[0] as usize) +% 2) : tC) as u32
                 fileMeta[mBase +% 3] = ((((st[1] as usize) +% 2) *% 4) < aC ? (((st[1] as usize) +% 2) *% 4) : aC) as u32
                 fileMeta[mBase +% 5] = (((st[2] as usize) +% 2) < eC ? ((st[2] as usize) +% 2) : eC) as u32
-                if st[3] != 0 && errFile == 0 {
-                    errFile = (idx as u64) +% 1
-                    errTok = st[3] as u64
-                }
+                if st[3] != 0 && errFile == 0 { errFile = (idx as u64) +% 1
+                    errTok = st[3] as u64 }
             }
         }
         wStats[w *% 8] = errFile
         wStats[w *% 8 +% 1] = errTok
     }
-
     private static fun runCheckVerifyLintJob(_ argPtr: Str, w: usize, k: usize, n: usize, subMode: u32) {
         let symCnt = (argPtr as *u64)[5] as u32
         let fileMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[12]) as *u32, count: 32_800) }
         let order: Span<u32> = unsafe { Span(((argPtr as *u64)[6]) as *u32, count: 4096) }
         let srcPool: Span<u8> = DriverFePar.srcPoolFromMeta((argPtr as *u64)[7], fileMeta)
         let srcMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[8]) as *u32, count: 8192) }
-        let tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[9]) as *u64, count: 33_554_432) }
-        let astPool: Span<u32> = unsafe { Span(((argPtr as *u64)[10]) as *u32, count: 134_217_728) }
-        let extPool: Span<u32> = unsafe { Span(((argPtr as *u64)[11]) as *u32, count: 67_108_864) }
+        let tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[9]) as *u64, count: 134_217_728) }
+        let astPool: Span<u32> = unsafe { Span(((argPtr as *u64)[10]) as *u32, count: 536_870_912) }
+        let extPool: Span<u32> = unsafe { Span(((argPtr as *u64)[11]) as *u32, count: 268_435_456) }
         let syms: Span<u64> = unsafe { Span(((argPtr as *u64)[13]) as *u64, count: n > 200 ? 655_360 : (n > 64 ? 163_840 : 40_960)) }
         var outMasks: Span<u64> = unsafe { Span(((argPtr as *u64)[14]) as *u64, count: 4096) }
-        var wStats: Span<u64> = unsafe { Span(((argPtr as *u64)[16]) as *u64, count: 64) }
+        var wStats: Span<u64> = unsafe { Span(((argPtr as *u64)[16]) as *u64, count: 512) }
         let ruleMask: u64 = (argPtr as *u64)[17]
         var rep = Span<u32>(stack: 12)
         if subMode != 2 { rep[10] = (ruleMask as u32) | (((fileMeta[32_776] >> 5) & 3) == 3 ? 0x0008_0000 : 0) | ((fileMeta.count > 32_795 && (fileMeta[32_795] & 8) != 0) ? 0x0004_0000 : 0) }
@@ -223,30 +214,27 @@ pub struct DriverFePar {
                 let eO = fileMeta[mBase +% 4] as usize
                 let eC = fileMeta[mBase +% 5] as usize
                 rep[7] = idx as u32
-                if subMode == 1 {
-                    let _v: u32 = driverVerifyModule(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &rep)
-                } else {
-                    let _c: u32 = driverCheckModule(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &rep)
-                }
+                let _r: u32 = subMode == 1
+                    ? driverVerifyModule(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &rep)
+                    : driverCheckModule(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &rep)
             }
         }
         let wb: usize = w *% 8
         for j in 0..5 { wStats[wb +% j] = rep[j] as u64 }
     }
-
     private static fun runEmitBinJob(_ argPtr: Str, w: usize, k: usize, n: usize, targetMeta: u32) {
         let symCnt = (argPtr as *u64)[5] as u32
         let fileMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[12]) as *u32, count: 32_800) }
         let order: Span<u32> = unsafe { Span(((argPtr as *u64)[6]) as *u32, count: 4096) }
         let srcPool: Span<u8> = DriverFePar.srcPoolFromMeta((argPtr as *u64)[7], fileMeta)
         let srcMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[8]) as *u32, count: 8192) }
-        let tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[9]) as *u64, count: 33_554_432) }
-        let astPool: Span<u32> = unsafe { Span(((argPtr as *u64)[10]) as *u32, count: 134_217_728) }
-        let extPool: Span<u32> = unsafe { Span(((argPtr as *u64)[11]) as *u32, count: 67_108_864) }
+        let tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[9]) as *u64, count: 134_217_728) }
+        let astPool: Span<u32> = unsafe { Span(((argPtr as *u64)[10]) as *u32, count: 536_870_912) }
+        let extPool: Span<u32> = unsafe { Span(((argPtr as *u64)[11]) as *u32, count: 268_435_456) }
         let syms: Span<u64> = unsafe { Span(((argPtr as *u64)[13]) as *u64, count: n > 200 ? 655_360 : (n > 64 ? 163_840 : 40_960)) }
-        var binPool: Span<u64> = unsafe { Span(((argPtr as *u64)[14]) as *u64, count: 33_554_432) }
+        var binPool: Span<u64> = unsafe { Span(((argPtr as *u64)[14]) as *u64, count: 134_217_728) }
         var binMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[15]) as *u32, count: 8192) }
-        var wStats: Span<u64> = unsafe { Span(((argPtr as *u64)[16]) as *u64, count: 64) }
+        var wStats: Span<u64> = unsafe { Span(((argPtr as *u64)[16]) as *u64, count: 512) }
         var bcur = Span<u32>(stack: 40)
         bcur[10] = targetMeta
         var rejCnt: u64 = 0
@@ -287,11 +275,11 @@ pub struct DriverFePar {
         let order: Span<u32> = unsafe { Span(((argPtr as *u64)[6]) as *u32, count: 4096) }
         let srcPool: Span<u8> = DriverFePar.srcPoolFromMeta((argPtr as *u64)[7], fileMeta)
         let srcMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[8]) as *u32, count: 8192) }
-        let tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[9]) as *u64, count: 33_554_432) }
+        let tokPool: Span<u64> = unsafe { Span(((argPtr as *u64)[9]) as *u64, count: 134_217_728) }
         var pathBuf: Span<u8> = unsafe { Span(((argPtr as *u64)[10]) as *u8, count: 1_048_576) }
         var unitMeta: Span<u64> = unsafe { Span(((argPtr as *u64)[11]) as *u64, count: 16_384) }
         let apiH: Span<u64> = unsafe { Span(((argPtr as *u64)[13]) as *u64, count: 4) }
-        let binPool: Span<u64> = unsafe { Span(((argPtr as *u64)[14]) as *u64, count: 33_554_432) }
+        let binPool: Span<u64> = unsafe { Span(((argPtr as *u64)[14]) as *u64, count: 134_217_728) }
         let binMeta: Span<u32> = unsafe { Span(((argPtr as *u64)[15]) as *u32, count: 8192) }
         var unitHashes: Span<u64> = unsafe { Span(((argPtr as *u64)[16]) as *u64, count: 8192) }
         let strPair: Span<u64> = unsafe { Span(((argPtr as *u64)[17]) as *u64, count: 2) }
@@ -353,46 +341,75 @@ pub struct DriverFePar {
         0 as Str
     }
 
-    /// Dispatches `template[0..18]` across `K = chooseWorkers(count)` pthreads with dynamic chunk work-stealing.
-    pub static fun dispatch(_ template: Span<u64>, itemCount: usize) {
-        let rtldDefault: u64 = Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE
-        let workerFn: Str = dlsym(rtldDefault as Str, "alFeWorker")
-        let k: usize = workerFn as u64 != 0 ? DriverFePar.chooseWorkers(itemCount: itemCount) : 1
-        var tasks = Span<u64>(stack: 160)
-        var threads = Span<u64>(stack: 16)
+    private static fun reduceOneWorker(job: u32, wb: usize, _ parStats: Span<u64>, outStats: inout Span<u64>) {
+        if job == 0 {
+            if parStats[wb] != 0 && (outStats[0] == 0 || parStats[wb] < outStats[0]) { outStats[0] = parStats[wb]
+                outStats[1] = parStats[wb +% 1] }
+            return
+        }
+        if job == 1 {
+            for j in 0..5 { outStats[j] +%= parStats[wb +% j] }
+            return
+        }
+        if parStats[wb] != 0 && outStats[1] == 0 { outStats[1] = parStats[wb +% 1]
+            outStats[2] = parStats[wb +% 2]
+            outStats[3] = parStats[wb +% 3] }
+        outStats[0] +%= parStats[wb]
+    }
+    /// Deterministically reduces `k` workers' per-thread stats `parStats[0..k*8)` into caller's 64-word `outStats[0..64)`.
+    pub static fun reduceWorkerStats(job: u32, k: usize, _ parStats: Span<u64>, outStats: inout Span<u64>) {
+        for i in 0..64 { outStats[i] = 0 }
+        for w in 0..k { DriverFePar.reduceOneWorker(job: job, wb: w *% 8, parStats, &outStats) }
+    }
+    private static fun spawnWorkerSlice(w: usize, k: usize, _ template: Span<u64>, parStatsPtr: u64, mtxVal: u64, curPtr: u64, _ workerFn: Str, tasks: inout Span<u64>, threads: inout Span<u64>) {
+        let b: usize = w *% 20
+        for j in 0..18 { tasks[b +% j] = template[j] }
+        if parStatsPtr != 0 { tasks[b +% 16] = parStatsPtr }
+        tasks[b +% 1] = w as u64
+        tasks[b +% 2] = k as u64
+        tasks[b +% 18] = mtxVal
+        tasks[b +% 19] = curPtr
+        threads[w] = 0
+        if w > 0 {
+            let tSlice: Span<u64> = tasks[b..(b +% 20)]
+            let thSlice: Span<u64> = threads[w..(w +% 1)]
+            if pthread_create(thSlice.ptr, 0 as Str, workerFn, tSlice.ptr) != 0 { threads[w] = 0
+                let _fi: Str = DriverFePar.feWorker(tSlice.ptr) }
+        }
+    }
+    private static fun runAndJoinPool(k: usize, _ template: Span<u64>, psPtr: u64, _ workerFn: Str) {
+        var tasks = Span<u64>.allocate(count: k *% 20)
+        defer { tasks.deallocate() }
+        var threads = Span<u64>(stack: 64)
         var mtx = Span<u64>(stack: 12)
         var cursor = Span<u64>(stack: 2)
-        let nullPtr: Str = 0
-        if k > 1 { let _mi: i32 = pthread_mutex_init(mtx.ptr, nullPtr) }
+        if k > 1 { let _mi: i32 = pthread_mutex_init(mtx.ptr, 0 as Str) }
         let mtxVal: u64 = k > 1 ? (mtx.rawPtr as u64) : 0
-        for w in 0..k {
-            let b: usize = w *% 20
-            for j in 0..18 { tasks[b +% j] = template[j] }
-            tasks[b +% 1] = w as u64
-            tasks[b +% 2] = k as u64
-            tasks[b +% 18] = mtxVal
-            tasks[b +% 19] = cursor.rawPtr as u64
-            threads[w] = 0
-            if w > 0 {
-                let tSlice: Span<u64> = tasks[b..(b +% 20)]
-                let thSlice: Span<u64> = threads[w..(w +% 1)]
-                if pthread_create(thSlice.ptr, nullPtr, workerFn, tSlice.ptr) != 0 {
-                    threads[w] = 0
-                    let _fi: Str = DriverFePar.feWorker(tSlice.ptr)
-                }
-            }
-        }
+        for w in 0..k { DriverFePar.spawnWorkerSlice(w: w, k: k, template, parStatsPtr: psPtr, mtxVal: mtxVal, curPtr: cursor.rawPtr as u64, workerFn, &tasks, &threads) }
         let t0: Span<u64> = tasks[0..20]
         let _w0: Str = DriverFePar.feWorker(t0.ptr)
-        for w in 1..k { if threads[w] != 0 { let _pj: i32 = pthread_join(threads[w], nullPtr) } }
+        for w in 1..k { if threads[w] != 0 { let _pj: i32 = pthread_join(threads[w], 0 as Str) } }
         if k > 1 { let _md: i32 = pthread_mutex_destroy(mtx.ptr) }
+    }
+    /// Dispatches `template[0..18]` across `K = chooseWorkers(count)` pthreads (`1..64`) with dynamic work-stealing.
+    pub static fun dispatch(_ template: Span<u64>, itemCount: usize) {
+        let workerFn: Str = dlsym((Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE) as Str, "alFeWorker")
+        let k: usize = workerFn as u64 != 0 ? DriverFePar.chooseWorkers(itemCount: itemCount) : 1
+        let job = template[0] as u32
+        let useParStats: bool = job <= 2 && template[16] != 0
+        var parStats = Span<u64>.allocate(count: useParStats ? (k *% 8) : 1)
+        defer { parStats.deallocate() }
+        DriverFePar.runAndJoinPool(k: k, template, psPtr: useParStats ? (parStats.rawPtr as u64) : 0, workerFn)
+        if useParStats {
+            var callerStats: Span<u64> = unsafe { Span(template[16] as *u64, count: 64) }
+            DriverFePar.reduceWorkerStats(job: job, k: k, parStats, &callerStats)
+        }
     }
 
     /// Parallel lex + parse across `K` pthreads into disjoint `(tokPool, astPool, extPool)` slices; returns `true` if all files parsed cleanly.
     pub static fun parseAllParallel(
         fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
-        tokPool: inout Span<u64>, astPool: inout Span<u32>, extPool: inout Span<u32>,
-        fileMeta: inout Span<u32>
+        tokPool: inout Span<u64>, astPool: inout Span<u32>, extPool: inout Span<u32>, fileMeta: inout Span<u32>
     ) -> bool {
         var tUsed: usize = 0
         var aUsed: usize = 0
@@ -400,18 +417,16 @@ pub struct DriverFePar {
         for idx in 0..fileCount {
             let fi = order[idx] as usize
             let tCap: usize = ((srcMeta[fi *% 2 +% 1] as usize) / 2) +% 1024
-            let aCap: usize = tCap *% 4
-            let eCap: usize = tCap *% 2
             let mBase: usize = idx *% 8
             fileMeta[mBase] = tUsed as u32
             fileMeta[mBase +% 1] = tCap as u32
             fileMeta[mBase +% 2] = aUsed as u32
-            fileMeta[mBase +% 3] = aCap as u32
+            fileMeta[mBase +% 3] = (tCap *% 4) as u32
             fileMeta[mBase +% 4] = eUsed as u32
-            fileMeta[mBase +% 5] = eCap as u32
+            fileMeta[mBase +% 5] = (tCap *% 2) as u32
             tUsed +%= tCap
-            aUsed +%= aCap
-            eUsed +%= eCap
+            aUsed +%= tCap *% 4
+            eUsed +%= tCap *% 2
         }
         fileMeta[32_791] = srcPool.count as u32
         var wStats = Span<u64>(stack: 64)
@@ -427,23 +442,17 @@ pub struct DriverFePar {
         tmpl[12] = fileMeta.rawPtr as u64
         tmpl[16] = wStats.rawPtr as u64
         DriverFePar.dispatch(tmpl, itemCount: fileCount)
-        for w in 0..8 {
-            if wStats[w *% 8] != 0 {
-                fileMeta[32_782] = wStats[w *% 8] as u32
-                fileMeta[32_783] = wStats[w *% 8 +% 1] as u32
-                return false
-            }
-        }
+        if wStats[0] != 0 { fileMeta[32_782] = wStats[0] as u32
+            fileMeta[32_783] = wStats[1] as u32
+            return false }
         true
     }
 
     /// Parallel zero-text binary IR lowering across `K` pthreads (`modeCode != 8`); `cfgBits = (symCnt << 32) | targetMeta`.
-    /// Records the first emit rejection `(code, tok, fileIdx+1)` into `fileMeta[32_788..32_790]` when `rejCnt > 0`.
     pub static fun emitBinParallel(
         fileCount: usize, cfgBits: u64, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ astPool: Span<u32>,
-        _ extPool: Span<u32>, fileMeta: inout Span<u32>, _ syms: Span<u64>,
-        binPool: inout Span<u64>, binMeta: inout Span<u32>
+        _ extPool: Span<u32>, fileMeta: inout Span<u32>, _ syms: Span<u64>, binPool: inout Span<u64>, binMeta: inout Span<u32>
     ) -> u32 {
         var bOff: usize = 0
         for idx in 0..fileCount {
@@ -471,29 +480,19 @@ pub struct DriverFePar {
         tmpl[15] = binMeta.rawPtr as u64
         tmpl[16] = wStats.rawPtr as u64
         DriverFePar.dispatch(tmpl, itemCount: fileCount)
-        fileMeta[32_788] = 0
-        fileMeta[32_789] = 0xFFFF_FFFF
-        fileMeta[32_790] = 0
-        var rejCnt: u32 = 0
-        for w in 0..8 {
-            if wStats[w *% 8] != 0 && fileMeta[32_788] == 0 {
-                fileMeta[32_788] = wStats[w *% 8 +% 1] as u32
-                fileMeta[32_789] = wStats[w *% 8 +% 2] as u32
-                fileMeta[32_790] = wStats[w *% 8 +% 3] as u32
-            }
-            rejCnt = rejCnt +% (wStats[w *% 8] as u32)
-        }
-        rejCnt
+        fileMeta[32_788] = wStats[0] != 0 ? (wStats[1] as u32) : 0
+        fileMeta[32_789] = wStats[0] != 0 ? (wStats[2] as u32) : 0xFFFF_FFFF
+        fileMeta[32_790] = wStats[0] != 0 ? (wStats[3] as u32) : 0
+        wStats[0] as u32
     }
 }
 
 /// External C-ABI POSIX pthread front-end worker entrypoint exported in the Mach-O symbol table for `dlsym`.
 pub fun alFeWorker(_ argPtr: Str) -> Str { DriverFePar.feWorker(argPtr) }
 
-test "DriverFePar chooseWorkers scales monotonically and clamps within 1..8" {
-    expect(DriverFePar.chooseWorkers(itemCount: 0) == 1)
-    expect(DriverFePar.chooseWorkers(itemCount: 1) == 1)
+test "DriverFePar chooseWorkers scales monotonically up to maxWorkers (64)" {
+    expect(DriverFePar.maxWorkers() == 64 && DriverFePar.chooseWorkers(itemCount: 0) == 1 && DriverFePar.chooseWorkers(itemCount: 1) == 1)
     let w8: usize = DriverFePar.chooseWorkers(itemCount: 8)
     let w200: usize = DriverFePar.chooseWorkers(itemCount: 200)
-    expect(w8 >= 1 && w8 <= 8 && w200 >= w8 && w200 <= 8)
+    expect(w8 >= 1 && w8 <= 64 && w200 >= w8 && w200 <= 64 && DriverFePar.chooseWorkersForCores(itemCount: 100, cores: 32) == 32 && DriverFePar.chooseWorkersForCores(itemCount: 200, cores: 96) == 64)
 }
