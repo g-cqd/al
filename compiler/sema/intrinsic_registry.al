@@ -179,7 +179,7 @@ pub struct IntrinsicRegistry {
     }
 
     private static fun bitsCatalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
-        b"trailingZeros32:1:1:1:0:2\nleadingZeros32:1:1:1:0:2\npopcount32:1:1:1:0:1\nbyteSwap32:1:1:1:0:5\nrotateLeft32:1:2:2:0:5\nrotateRight32:1:2:2:0:5\ntrailingZeros64:1:1:1:0:2\nleadingZeros64:1:1:1:0:2\npopcount64:1:1:1:0:1\nbyteSwap64:1:1:1:0:5\nrotateLeft64:1:2:2:0:5\nrotateRight64:1:2:2:0:5\nclmul64:1:2:2:0:0\n"
+        b"trailingZeros32:1:1:1:0:2\nleadingZeros32:1:1:1:0:2\npopcount32:1:1:1:0:1\nbyteSwap32:1:1:1:0:5\nrotateLeft32:1:2:2:0:5\nrotateRight32:1:2:2:0:5\ntrailingZeros64:1:1:1:0:2\nleadingZeros64:1:1:1:0:2\npopcount64:1:1:1:0:1\nbyteSwap64:1:1:1:0:5\nrotateLeft64:1:2:2:0:5\nrotateRight64:1:2:2:0:5\nclmul64:1:2:2:0:0\ncrc32cU8:1:2:2:0:0\ncrc32cU32:1:2:2:0:0\ncrc32cU64:1:2:2:0:0\n"
     }
 
     private static fun constantTimeCatalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
@@ -203,7 +203,7 @@ pub struct IntrinsicRegistry {
     }
 
     private static fun simd16Catalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
-        b"zero:1:0:0:0:0\nsplat:1:1:1:0:0\nmake:1:16:16:0:0\nload:1:2:2:0:0\nstore:2:2:2:0:0\nlane:2:1:1:0:0\nand:2:1:1:0:0\nor:2:1:1:0:0\nxor:2:1:1:0:0\nmin:2:1:1:0:0\nsub:2:1:1:0:0\nshl:2:1:1:0:0\nshr:2:1:1:0:0\neqMask:2:1:1:0:0\nallZero:2:0:0:0:0\nanyNonzero:2:0:0:0:0\nmovemask:2:0:0:0:0\ntbl:2:1:1:0:0\nasSimd4:2:0:0:0:0\naese:2:1:1:1:0\naesd:2:1:1:1:0\naesmc:2:0:0:1:0\naesimc:2:0:0:1:0\nmovemask64:2:3:3:0:0\n"
+        b"zero:1:0:0:0:0\nsplat:1:1:1:0:0\nmake:1:16:16:0:0\nload:1:2:2:0:0\nstore:2:2:2:0:0\nlane:2:1:1:0:0\nand:2:1:1:0:0\nor:2:1:1:0:0\nxor:2:1:1:0:0\nmin:2:1:1:0:0\nsub:2:1:1:0:0\nshl:2:1:1:0:0\nshr:2:1:1:0:0\neqMask:2:1:1:0:0\nallZero:2:0:0:0:0\nanyNonzero:2:0:0:0:0\nmovemask:2:0:0:0:0\ntbl:2:1:1:0:0\ntbl4:1:5:5:0:0\nasSimd4:2:0:0:0:0\naese:2:1:1:1:0\naesd:2:1:1:1:0\naesmc:2:0:0:1:0\naesimc:2:0:0:1:0\nmovemask64:2:3:3:0:0\n"
     }
 
     private static fun atomicCatalog() -> Span<u8> spec { effects no_alloc, no_recursion } {
@@ -344,7 +344,7 @@ pub struct IntrinsicRegistry {
         0
     }
 
-    /// Returns `true` iff `nameTok` is a SIMD static constructor returning a `Simd*` value (`splat`, `make`, `load`, `loadF16`, `zero`).
+    /// Returns `true` iff `nameTok` is a SIMD static constructor returning a `Simd*` value (`splat`, `make`, `load`, `loadF16`, `zero`, `tbl4`).
     pub static fun isSimdCtorName(_ src: Span<u8>, _ tokens: Span<u64>, nameTok: u32) -> bool
     spec { effects no_alloc, no_recursion } {
         if (nameTok as usize) >= tokens.count { return false }
@@ -356,6 +356,7 @@ pub struct IntrinsicRegistry {
             || IntrinsicRegistry.bytesEqual(src, aOff: o, aLen: l, b"load")
             || IntrinsicRegistry.bytesEqual(src, aOff: o, aLen: l, b"loadF16")
             || IntrinsicRegistry.bytesEqual(src, aOff: o, aLen: l, b"zero")
+            || IntrinsicRegistry.bytesEqual(src, aOff: o, aLen: l, b"tbl4")
     }
 }
 
@@ -396,4 +397,11 @@ test "IntrinsicRegistry resolves Bits, Math, Simd*, ConstantTime, UnsafeRawBuffe
     let hN: u32 = IntrinsicRegistry.hashBytes(b"clmul64", off: 0, len: 7)
     let dH: u64 = IntrinsicRegistry.lookupByHash(ownerHash: hO, nameHash: hN)
     expect(dH != 0 && IntrinsicRegistry.descMinArity(dH) == 2 && IntrinsicRegistry.descRequiredFeatures(dH) == 0)
+
+    let dT4: u64 = IntrinsicRegistry.lookupBytes(IntrinsicRegistry.ownerSimd16(), b"tbl4", nameOff: 0, nameLen: 4)
+    let dC8: u64 = IntrinsicRegistry.lookupBytes(IntrinsicRegistry.ownerBits(), b"crc32cU8", nameOff: 0, nameLen: 8)
+    let dC32: u64 = IntrinsicRegistry.lookupBytes(IntrinsicRegistry.ownerBits(), b"crc32cU32", nameOff: 0, nameLen: 9)
+    let dC64: u64 = IntrinsicRegistry.lookupBytes(IntrinsicRegistry.ownerBits(), b"crc32cU64", nameOff: 0, nameLen: 9)
+    expect(dT4 != 0 && IntrinsicRegistry.descMinArity(dT4) == 5 && IntrinsicRegistry.descMaxArity(dT4) == 5)
+    expect(dC8 != 0 && dC32 != 0 && dC64 != 0 && IntrinsicRegistry.descMinArity(dC64) == 2)
 }

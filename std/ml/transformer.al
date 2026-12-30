@@ -149,19 +149,27 @@ pub struct HfTransformer: Sendable {
         kCache: inout Span<f32>, vCache: inout Span<f32>
     ) -> bool
     spec { effects no_alloc, no_recursion } {
-        let kvDim: usize = kvLayout.numKvHeads *% kvLayout.headDim
+        let hd: usize = kvLayout.headDim
+        let kvDim: usize = kvLayout.numKvHeads *% hd
         if layer >= kvLayout.numLayers || pos >= kvLayout.maxSeqLen || kvDim > kVec.count || kvDim > vVec.count {
             return false
         }
         for kvh in 0..kvLayout.numKvHeads {
             let dstOff: usize = kvLayout.slotOffset(layer: layer, pos: pos, kvHead: kvh)
-            let srcOff: usize = kvh *% kvLayout.headDim
-            if dstOff +% kvLayout.headDim > kCache.count || dstOff +% kvLayout.headDim > vCache.count {
+            let srcOff: usize = kvh *% hd
+            if dstOff +% hd > kCache.count || dstOff +% hd > vCache.count {
                 return false
             }
-            for d in 0..kvLayout.headDim {
+            var d: usize = 0
+            while d +% 4 <= hd limit 1024 {
+                Simd4<f32>.load(kVec, at: srcOff +% d).store(&kCache, at: dstOff +% d)
+                Simd4<f32>.load(vVec, at: srcOff +% d).store(&vCache, at: dstOff +% d)
+                d +%= 4
+            }
+            while d < hd limit 4 {
                 kCache[dstOff +% d] = kVec[srcOff +% d]
                 vCache[dstOff +% d] = vVec[srcOff +% d]
+                d +%= 1
             }
         }
         true
@@ -198,14 +206,36 @@ pub struct HfTransformer: Sendable {
         if seqLen > scores.count || qOff +% hd > attnOut.count {
             return false
         }
-        for d in 0..hd {
-            attnOut[qOff +% d] = 0.0
+        let vZero = Simd4<f32>.splat(0.0)
+        var z: usize = 0
+        while z +% 4 <= hd limit 1024 {
+            vZero.store(&attnOut, at: qOff +% z)
+            z +%= 4
+        }
+        while z < hd limit 4 {
+            attnOut[qOff +% z] = 0.0
+            z +%= 1
         }
         for t in 0..seqLen {
             let w: f32 = scores[t]
+            let vw = Simd4<f32>.splat(w)
             let vOff: usize = kvLayout.slotOffset(layer: layer, pos: t, kvHead: kvHead)
-            for d in 0..hd {
-                attnOut[qOff +% d] = attnOut[qOff +% d] + w * vCache[vOff +% d]
+            var d: usize = 0
+            while d +% 8 <= hd limit 512 {
+                let c0 = Simd4<f32>.load(attnOut, at: qOff +% d)
+                let c1 = Simd4<f32>.load(attnOut, at: qOff +% d +% 4)
+                Simd4<f32>.load(vCache, at: vOff +% d).fma(vw, c0).store(&attnOut, at: qOff +% d)
+                Simd4<f32>.load(vCache, at: vOff +% d +% 4).fma(vw, c1).store(&attnOut, at: qOff +% d +% 4)
+                d +%= 8
+            }
+            if d +% 4 <= hd {
+                let c0 = Simd4<f32>.load(attnOut, at: qOff +% d)
+                Simd4<f32>.load(vCache, at: vOff +% d).fma(vw, c0).store(&attnOut, at: qOff +% d)
+                d +%= 4
+            }
+            while d < hd limit 4 {
+                attnOut[qOff +% d] = Math.fma32(w, vCache[vOff +% d], attnOut[qOff +% d])
+                d +%= 1
             }
         }
         true
@@ -227,7 +257,7 @@ pub struct HfTransformer: Sendable {
             return false
         }
         let groupSize: usize = cfg.numHeads / cfg.numKvHeads
-        let invSqrtD: f32 = 1.0 / FloatMath.sqrt(cfg.headDim as f32)
+        let invSqrtD: f32 = 1.0 / Math.sqrt32(cfg.headDim as f32)
         for qh in 0..cfg.numHeads {
             let kvh: usize = qh / groupSize
             if !HfTransformer.computeHeadScores(kvLayout, layer: layer, pos: pos, qHead: qh, kvHead: kvh, scale: invSqrtD, qVec, kCache, &scores) {
@@ -281,7 +311,7 @@ pub struct HfTransformer: Sendable {
         var scores: Span<f32> = scratch[sc.scoresOff..(sc.scoresOff +% kvLayout.maxSeqLen)]
         if !HfTransformer.writeKvSlot(kvLayout, layer: layer, pos: pos, kBuf, vBuf, &kCache, &vCache) { return false }
         let groupSize: usize = cfg.numHeads / cfg.numKvHeads
-        let invSqrtD: f32 = 1.0 / FloatMath.sqrt(cfg.headDim as f32)
+        let invSqrtD: f32 = 1.0 / Math.sqrt32(cfg.headDim as f32)
         for qh in 0..cfg.numHeads {
             let kvh: usize = qh / groupSize
             if !HfTransformer.computeHeadScores(kvLayout, layer: layer, pos: pos, qHead: qh, kvHead: kvh, scale: invSqrtD, qBuf, kCache, &scores) {

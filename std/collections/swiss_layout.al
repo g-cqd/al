@@ -1,4 +1,4 @@
-/// Shared SwissTable layout, alignment, control-byte, and OS-CSPRNG seed helpers for `Dictionary<K, V>`.
+/// Shared SwissTable layout, alignment, control-byte, SIMD group matching, and OS-CSPRNG seed helpers for `Dictionary<K, V>`.
 ///
 /// ```al
 /// expect(SwissLayout.align16(17) == 32)
@@ -9,6 +9,7 @@ proven mod al.std.collections.swiss_layout
 
 use al.std.crypto.csprng
 use al.std.crypto.siphash
+use al.std.intrinsics.simd
 
 /// Layout and seeding utilities for 16-byte SIMD SwissTable hash maps.
 pub struct SwissLayout: Sendable {
@@ -48,6 +49,122 @@ pub struct SwissLayout: Sendable {
     /// Hardware O(1) trailing-zero bit index for a non-zero 16-bit `movemask()` value.
     pub static fun lowestBitIndex(_ mask: u32) -> usize {
         Bits.trailingZeros32(mask) as usize
+    }
+
+    /// Reference scalar 16-byte SwissTable control-byte tag matcher (returns 16-bit match mask).
+    private static fun matchTagGroupScalar(_ ctrl: Span<u8>, at offset: usize, tag: u8) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 1_000_000_000 && offset + 16 <= ctrl.count && ctrl.count <= 1_000_000_000
+        ensures result <= 0xFFFF
+    } {
+        var mask: u32 = 0
+        var i: usize = 0
+        while i < 16 limit 16 {
+            if ctrl[offset +% i] == tag {
+                mask = mask | (1 << (i as u32))
+            }
+            i +%= 1
+        }
+        mask & 0xFFFF
+    }
+
+    /// Single-proxy multi-ISA 16-byte SwissTable tag matcher (`NEON` `CMEQ.16B` + bitmask).
+    pub @target(neon) static fun matchTagGroup(_ ctrl: Span<u8>, at offset: usize, tag: u8) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 1_000_000_000 && offset + 16 <= ctrl.count && ctrl.count <= 1_000_000_000
+        ensures result <= 0xFFFF
+    } {
+        Simd16<u8>.load(ctrl, at: offset).eqMask(Simd16<u8>.splat(tag)).movemask() & 0xFFFF
+    }
+
+    /// Single-proxy multi-ISA 16-byte SwissTable tag matcher (`AVX2` `VPCMPEQB` + `VPMOVMSKB`).
+    pub @target(avx2) static fun matchTagGroup(_ ctrl: Span<u8>, at offset: usize, tag: u8) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 1_000_000_000 && offset + 16 <= ctrl.count && ctrl.count <= 1_000_000_000
+        ensures result <= 0xFFFF
+    } {
+        Simd16<u8>.load(ctrl, at: offset).eqMask(Simd16<u8>.splat(tag)).movemask() & 0xFFFF
+    }
+
+    /// Single-proxy multi-ISA 16-byte SwissTable tag matcher (`WASM SIMD` `i8x16.eq` + `i8x16.bitmask`).
+    pub @target(wasm_simd) static fun matchTagGroup(_ ctrl: Span<u8>, at offset: usize, tag: u8) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 1_000_000_000 && offset + 16 <= ctrl.count && ctrl.count <= 1_000_000_000
+        ensures result <= 0xFFFF
+    } {
+        Simd16<u8>.load(ctrl, at: offset).eqMask(Simd16<u8>.splat(tag)).movemask() & 0xFFFF
+    }
+
+    /// Portable scalar fallback for `matchTagGroup`.
+    pub @target(scalar) static fun matchTagGroup(_ ctrl: Span<u8>, at offset: usize, tag: u8) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 1_000_000_000 && offset + 16 <= ctrl.count && ctrl.count <= 1_000_000_000
+        ensures result <= 0xFFFF
+    } {
+        SwissLayout.matchTagGroupScalar(ctrl, at: offset, tag: tag)
+    }
+
+    /// Reference scalar 16-byte SwissTable empty/deleted matcher (MSB == 1: `0x80` EMPTY or `0xFE` DELETED).
+    private static fun matchAvailableGroupScalar(_ ctrl: Span<u8>, at offset: usize) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 1_000_000_000 && offset + 16 <= ctrl.count && ctrl.count <= 1_000_000_000
+        ensures result <= 0xFFFF
+    } {
+        var mask: u32 = 0
+        var i: usize = 0
+        while i < 16 limit 16 {
+            if (ctrl[offset +% i] & 0x80) != 0 {
+                mask = mask | (1 << (i as u32))
+            }
+            i +%= 1
+        }
+        mask & 0xFFFF
+    }
+
+    /// Single-proxy multi-ISA 16-byte SwissTable available-slot matcher (`NEON` `movemask`).
+    pub @target(neon) static fun matchAvailableGroup(_ ctrl: Span<u8>, at offset: usize) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 1_000_000_000 && offset + 16 <= ctrl.count && ctrl.count <= 1_000_000_000
+        ensures result <= 0xFFFF
+    } {
+        Simd16<u8>.load(ctrl, at: offset).movemask() & 0xFFFF
+    }
+
+    /// Single-proxy multi-ISA 16-byte SwissTable available-slot matcher (`AVX2` `VPMOVMSKB`).
+    pub @target(avx2) static fun matchAvailableGroup(_ ctrl: Span<u8>, at offset: usize) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 1_000_000_000 && offset + 16 <= ctrl.count && ctrl.count <= 1_000_000_000
+        ensures result <= 0xFFFF
+    } {
+        Simd16<u8>.load(ctrl, at: offset).movemask() & 0xFFFF
+    }
+
+    /// Single-proxy multi-ISA 16-byte SwissTable available-slot matcher (`WASM SIMD` `i8x16.bitmask`).
+    pub @target(wasm_simd) static fun matchAvailableGroup(_ ctrl: Span<u8>, at offset: usize) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 1_000_000_000 && offset + 16 <= ctrl.count && ctrl.count <= 1_000_000_000
+        ensures result <= 0xFFFF
+    } {
+        Simd16<u8>.load(ctrl, at: offset).movemask() & 0xFFFF
+    }
+
+    /// Portable scalar fallback for `matchAvailableGroup`.
+    pub @target(scalar) static fun matchAvailableGroup(_ ctrl: Span<u8>, at offset: usize) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 1_000_000_000 && offset + 16 <= ctrl.count && ctrl.count <= 1_000_000_000
+        ensures result <= 0xFFFF
+    } {
+        SwissLayout.matchAvailableGroupScalar(ctrl, at: offset)
     }
 
     /// Writes `tag` at `slot` and mirrors `slot < 16` into `slot + bucketCount` for wrap-free SIMD loads (`effects unsafe`).
@@ -128,5 +245,37 @@ suite "SwissLayout Alignment, Bucketing & H2 Tags" {
         var seed = Span<u8>(capacity: 16)
         SwissLayout.fillRandomSeed(&seed, fallbackAddr: 0x1234)
         expect(SwissLayout.seedLo(seed) != 0 || SwissLayout.seedHi(seed) != 0)
+    }
+
+    test "matchTagGroup & matchAvailableGroup match scalar oracle across aligned, unaligned & edge control bytes" {
+        var ctrl = Span<u8>(stack: 35)
+        for i in 0..35 {
+            ctrl[i] = ((i *% 13 +% 5) & 0x7F) as u8
+        }
+        ctrl[0] = 0x80
+        ctrl[3] = 0x42
+        ctrl[7] = 0xFE
+        ctrl[15] = 0x42
+        ctrl[16] = 0x00
+        ctrl[17] = 0x7F
+        ctrl[19] = 0xFF
+        ctrl[22] = 0x42
+        ctrl[34] = 0x80
+
+        // Test aligned (0, 16) and unaligned (1, 3, 7, 19) offsets against scalar reference
+        let offsets: Span<usize> = [0, 1, 3, 7, 16, 19]
+        let tags: Span<u8> = [0x00, 0x42, 0x7F, 0x80, 0xFE, 0xFF, 0x55]
+        for oi in 0..offsets.count {
+            let off: usize = offsets[oi]
+            let availSimd: u32 = SwissLayout.matchAvailableGroup(ctrl, at: off)
+            let availRef: u32 = SwissLayout.matchAvailableGroupScalar(ctrl, at: off)
+            expect(availSimd == availRef)
+            for ti in 0..tags.count {
+                let tag: u8 = tags[ti]
+                expect(SwissLayout.matchTagGroup(ctrl, at: off, tag: tag) == SwissLayout.matchTagGroupScalar(ctrl, at: off, tag: tag))
+            }
+        }
+        expect(SwissLayout.matchTagGroup(ctrl, at: 0, tag: 0x42) == ((1 << 3) | (1 << 15)))
+        expect(SwissLayout.matchAvailableGroup(ctrl, at: 0) == ((1 << 0) | (1 << 7)))
     }
 }

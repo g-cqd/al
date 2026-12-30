@@ -91,9 +91,30 @@ pub struct VisionPatch: Sendable {
             if !NnOps.matVecF32(projWeight, wOffset: 0, patches[pOff..(pOff +% patchDim)], rows: hiddenDim, cols: patchDim, &dstSlice) {
                 return false
             }
-            for d in 0..hiddenDim {
-                let posVal: f32 = hasPos ? posEmbd[oOff +% d] : 0.0
-                outTokens[oOff +% d] = outTokens[oOff +% d] + projBias[d] + posVal
+            var d: usize = 0
+            if hasPos {
+                while d +% 4 <= hiddenDim limit 32_768 {
+                    let vt = Simd4<f32>.load(outTokens, at: oOff +% d)
+                    let vb = Simd4<f32>.load(projBias, at: d)
+                    let vp = Simd4<f32>.load(posEmbd, at: oOff +% d)
+                    vt.add(vb).add(vp).store(&outTokens, at: oOff +% d)
+                    d +%= 4
+                }
+                while d < hiddenDim limit 4 {
+                    outTokens[oOff +% d] = outTokens[oOff +% d] + projBias[d] + posEmbd[oOff +% d]
+                    d +%= 1
+                }
+            } else {
+                while d +% 4 <= hiddenDim limit 32_768 {
+                    let vt = Simd4<f32>.load(outTokens, at: oOff +% d)
+                    let vb = Simd4<f32>.load(projBias, at: d)
+                    vt.add(vb).store(&outTokens, at: oOff +% d)
+                    d +%= 4
+                }
+                while d < hiddenDim limit 4 {
+                    outTokens[oOff +% d] = outTokens[oOff +% d] + projBias[d]
+                    d +%= 1
+                }
             }
         }
         true
@@ -126,11 +147,20 @@ pub struct VisionPatch: Sendable {
                 let r1: usize = (oy *% 2 *% gridW +% ox *% 2 +% 1) *% dim
                 let r2: usize = ((oy *% 2 +% 1) *% gridW +% ox *% 2) *% dim
                 let r3: usize = ((oy *% 2 +% 1) *% gridW +% ox *% 2 +% 1) *% dim
-                for d in 0..dim {
+                var d: usize = 0
+                while d +% 4 <= dim limit 32_768 {
+                    Simd4<f32>.load(tokens, at: r0 +% d).store(&outMerged, at: dstBase +% d)
+                    Simd4<f32>.load(tokens, at: r1 +% d).store(&outMerged, at: dstBase +% dim +% d)
+                    Simd4<f32>.load(tokens, at: r2 +% d).store(&outMerged, at: dstBase +% 2 *% dim +% d)
+                    Simd4<f32>.load(tokens, at: r3 +% d).store(&outMerged, at: dstBase +% 3 *% dim +% d)
+                    d +%= 4
+                }
+                while d < dim limit 4 {
                     outMerged[dstBase +% d] = tokens[r0 +% d]
                     outMerged[dstBase +% dim +% d] = tokens[r1 +% d]
                     outMerged[dstBase +% 2 *% dim +% d] = tokens[r2 +% d]
                     outMerged[dstBase +% 3 *% dim +% d] = tokens[r3 +% d]
+                    d +%= 1
                 }
                 mIdx +%= 1
             }
@@ -152,7 +182,16 @@ pub struct VisionPatch: Sendable {
     spec { effects no_alloc, no_recursion } {
         let vw = Simd4<f32>.splat(weight)
         var d: usize = 0
-        while d +% 4 <= headDim limit 1024 {
+        while d +% 8 <= headDim limit 512 {
+            let cur0 = Simd4<f32>.load(out, at: qOff +% d)
+            let cur1 = Simd4<f32>.load(out, at: qOff +% d +% 4)
+            let vv0 = Simd4<f32>.load(v, at: vOff +% d)
+            let vv1 = Simd4<f32>.load(v, at: vOff +% d +% 4)
+            vv0.fma(vw, cur0).store(&out, at: qOff +% d)
+            vv1.fma(vw, cur1).store(&out, at: qOff +% d +% 4)
+            d +%= 8
+        }
+        if d +% 4 <= headDim {
             let cur = Simd4<f32>.load(out, at: qOff +% d)
             let vv = Simd4<f32>.load(v, at: vOff +% d)
             vv.fma(vw, cur).store(&out, at: qOff +% d)
@@ -179,7 +218,8 @@ pub struct VisionPatch: Sendable {
         if !VisionPatch.hasBidirectionalBuffers(seqLen: seqLen, headDim: headDim, q, k, v, scores, out) {
             return false
         }
-        let invSqrtD: f32 = 1.0 / FloatMath.sqrt(headDim as f32)
+        let invSqrtD: f32 = 1.0 / Math.sqrt32(headDim as f32)
+        let vZero = Simd4<f32>.splat(0.0)
         for qi in 0..seqLen {
             let qOff: usize = qi *% headDim
             let qSlice: Span<f32> = q[qOff..(qOff +% headDim)]
@@ -190,8 +230,14 @@ pub struct VisionPatch: Sendable {
             if !NnOps.softmaxInPlace(&scores, count: seqLen) {
                 return false
             }
-            for d in 0..headDim {
+            var d: usize = 0
+            while d +% 4 <= headDim limit 1024 {
+                vZero.store(&out, at: qOff +% d)
+                d +%= 4
+            }
+            while d < headDim limit 4 {
                 out[qOff +% d] = 0.0
+                d +%= 1
             }
             for ki in 0..seqLen {
                 VisionPatch.weightedAccumV(&out, qOff: qOff, v, vOff: ki *% headDim, headDim: headDim, weight: scores[ki])

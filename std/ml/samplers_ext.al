@@ -61,7 +61,7 @@ pub struct SamplersExt: Sendable {
             if repeatPenalty > 0.0 && repeatPenalty != 1.0 {
                 v = v > 0.0 ? (v / repeatPenalty) : (v * repeatPenalty)
             }
-            logits[i] = v - freqPenalty * (c as f32) - presPenalty
+            logits[i] = Math.fma32(0.0 - freqPenalty, c as f32, v - presPenalty)
         }
         true
     }
@@ -236,17 +236,32 @@ pub struct SamplersExt: Sendable {
         if minP <= 0.0 {
             return true
         }
-        for i in 0..vocabSize {
-            probsScratch[i] = logits[i]
+        var ci: usize = 0
+        while ci +% 4 <= vocabSize limit 262_144 {
+            Simd4<f32>.load(logits, at: ci).store(&probsScratch, at: ci)
+            ci +%= 4
+        }
+        while ci < vocabSize limit 4 {
+            probsScratch[ci] = logits[ci]
+            ci +%= 1
         }
         if !NnOps.softmaxInPlace(&probsScratch, count: vocabSize) {
             return false
         }
-        var maxP: f32 = 0.0
-        for i in 0..vocabSize {
-            if probsScratch[i] > maxP {
-                maxP = probsScratch[i]
+        var vMax = Simd4<f32>.splat(0.0)
+        var mi: usize = 0
+        while mi +% 4 <= vocabSize limit 262_144 {
+            vMax = vMax.max(Simd4<f32>.load(probsScratch, at: mi))
+            mi +%= 4
+        }
+        let m01: f32 = vMax.lane(0) >= vMax.lane(1) ? vMax.lane(0) : vMax.lane(1)
+        let m23: f32 = vMax.lane(2) >= vMax.lane(3) ? vMax.lane(2) : vMax.lane(3)
+        var maxP: f32 = m01 >= m23 ? m01 : m23
+        while mi < vocabSize limit 4 {
+            if probsScratch[mi] > maxP {
+                maxP = probsScratch[mi]
             }
+            mi +%= 1
         }
         let threshold: f32 = minP * maxP
         let negInf: f32 = -1.0 / 0.0
@@ -258,15 +273,35 @@ pub struct SamplersExt: Sendable {
         true
     }
 
+    private static fun scanBlock4Highest(_ logits: Span<f32>, at base: usize, best0: f32, prevBound: f32) -> f32
+    spec { effects no_alloc, no_recursion } {
+        var best: f32 = best0
+        for j in 0..4 {
+            let v: f32 = logits[base +% j]
+            if v == v && v > best && v < prevBound { best = v }
+        }
+        best
+    }
+
     private static fun findNextHighest(_ logits: Span<f32>, vocabSize: usize, prevBound: f32) -> f32
     spec { effects no_alloc, no_recursion } {
         let negInf: f32 = -1.0 / 0.0
         var best: f32 = negInf
-        for i in 0..vocabSize {
-            let v: f32 = logits[i]
-            if v == v && v > best && v < prevBound {
-                best = v
+        var i: usize = 0
+        while i +% 4 <= vocabSize limit 262_144 {
+            let v4 = Simd4<f32>.load(logits, at: i)
+            let m01: f32 = v4.lane(0) >= v4.lane(1) ? v4.lane(0) : v4.lane(1)
+            let m23: f32 = v4.lane(2) >= v4.lane(3) ? v4.lane(2) : v4.lane(3)
+            let blkMax: f32 = m01 >= m23 ? m01 : m23
+            if blkMax > best || !(blkMax == blkMax) {
+                best = SamplersExt.scanBlock4Highest(logits, at: i, best0: best, prevBound: prevBound)
             }
+            i +%= 4
+        }
+        while i < vocabSize limit 4 {
+            let v: f32 = logits[i]
+            if v == v && v > best && v < prevBound { best = v }
+            i +%= 1
         }
         best
     }
@@ -341,9 +376,19 @@ pub struct SamplersExt: Sendable {
             return VerifiedSampler.argmaxChecked(logits, count: vocabSize)
         }
         let invT: f32 = 1.0 / temperature
-        for i in 0..vocabSize {
+        let vInvT = Simd4<f32>.splat(invT)
+        let vNegInf = Simd4<f32>.splat(negInf)
+        var i: usize = 0
+        while i +% 4 <= vocabSize limit 262_144 {
+            // FMAXNM(NaN, -inf) == -inf; finite x * invT stays finite; (-inf) * invT == -inf.
+            let sanitized = Simd4<f32>.load(logits, at: i).max(vNegInf)
+            sanitized.mul(vInvT).store(&probsScratch, at: i)
+            i +%= 4
+        }
+        while i < vocabSize limit 4 {
             let v: f32 = logits[i]
             probsScratch[i] = (v == v && v > negInf) ? (v * invT) : negInf
+            i +%= 1
         }
         if !NnOps.softmaxInPlace(&probsScratch, count: vocabSize) {
             return SampledToken(hasToken: false, tokenId: 0, logit: negInf)

@@ -11,6 +11,7 @@
 /// ```
 proven mod al.std.collections.bitset
 
+use al.std.collections.bulk_ops
 use al.std.core.ops
 use al.std.core.protocols
 use al.std.text.string
@@ -318,17 +319,13 @@ pub struct BitSetOps {
         (words[bit >> 6] & (1 << ((bit & 63) as u64))) != 0
     }
 
-    /// Counts total set bits across all `words` using hardware `popcount64`.
+    /// Counts total set bits across all `words` using multi-ISA hardware `popcount64`.
     pub static fun count(_ words: Span<u64>) -> usize
     spec {
         effects no_alloc, no_recursion
         requires words.count <= 1_048_576
     } {
-        var total: usize = 0
-        for i in 0..words.count {
-            total +%= Bits.popcount64(words[i]) as usize
-        }
-        total
+        BitSetBulk.popcountWords(words)
     }
 
     /// Finds the next set bit `>= start` in `words`, or `words.count * 64` if none exist.
@@ -356,28 +353,22 @@ pub struct BitSetOps {
         limitBits
     }
 
-    /// Computes `dst |= src` in-place across `min(dst.count, src.count)` words.
+    /// Computes `dst |= src` in-place across `min(dst.count, src.count)` words (transparent multi-ISA SIMD).
     pub static fun unionInPlace(dst: inout Span<u64>, _ src: Span<u64>)
     spec {
         effects no_alloc, no_recursion
         requires dst.count <= 1_048_576 && src.count <= 1_048_576
     } {
-        let n: usize = dst.count < src.count ? dst.count : src.count
-        for i in 0..n {
-            dst[i] |= src[i]
-        }
+        BitSetBulk.unionInPlace(&dst, src)
     }
 
-    /// Computes `dst &= src` in-place across `min(dst.count, src.count)` words.
+    /// Computes `dst &= src` in-place across `min(dst.count, src.count)` words (transparent multi-ISA SIMD).
     pub static fun intersectInPlace(dst: inout Span<u64>, _ src: Span<u64>)
     spec {
         effects no_alloc, no_recursion
         requires dst.count <= 1_048_576 && src.count <= 1_048_576
     } {
-        let n: usize = dst.count < src.count ? dst.count : src.count
-        for i in 0..n {
-            dst[i] &= src[i]
-        }
+        BitSetBulk.intersectInPlace(&dst, src)
     }
 }
 

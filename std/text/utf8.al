@@ -160,9 +160,10 @@ pub struct UTF8: Sendable {
         true
     }
 
-    /// Runs the Keiser-Lemire (2021) 3-LUT `Simd16<u8>.tbl` loop from codepoint boundary `start >= 3`.
+    /// Runs the Keiser-Lemire (2021) 3-LUT `Simd16<u8>.tbl` loop with 32-byte ASCII fast-path skipping
+    /// from codepoint boundary `start >= 3` (`@target(simd)` single-proxy).
     /// Returns the ending byte offset (`<= bytes.count`), or `bytes.count + 1` on any UTF-8 violation.
-    private static fun validateSimdBlocks(_ bytes: Span<u8>, from start: usize) -> usize
+    private @target(simd) static fun validateBlocks(_ bytes: Span<u8>, from start: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires start >= 3 && start <= bytes.count && bytes.count <= 1_000_000_000
@@ -192,6 +193,12 @@ pub struct UTF8: Sendable {
                     }
                     prevNonAscii = false
                 }
+                // 32-byte ASCII fast-path skip when next 16 bytes are also pure 7-bit ASCII
+                if index + 32 <= count && (Simd16<u8>.load(bytes, at: index + 16) & highMask).allZero() {
+                    index += 32
+                } else {
+                    index += 16
+                }
             } else {
                 let prev1 = Simd16<u8>.load(bytes, at: index - 1)
                 let prev2 = Simd16<u8>.load(bytes, at: index - 2)
@@ -200,14 +207,24 @@ pub struct UTF8: Sendable {
                 let must23: Simd16<u8> = ((prev2 & mE0).eqMask(mE0) | (prev3 & mF0).eqMask(mF0)) & highMask
                 errAcc = errAcc | (sc ^ must23)
                 prevNonAscii = true
+                index += 16
             }
-            index += 16
         }
         errAcc.anyNonzero() ? count + 1 : index
     }
 
-    /// Validates an entire byte span as strict RFC 3629 UTF-8 using a 16-byte `Simd16<u8>` ASCII fast-path
-    /// paired with the Keiser-Lemire (2021) 3-LUT SIMD validator for multi-byte chunks (zero allocation).
+    /// Scalar single-proxy fallback for `validateBlocks` (`@target(scalar)`): delegates directly to `validateScalarTail`.
+    private @target(scalar) static fun validateBlocks(_ bytes: Span<u8>, from start: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start >= 3 && start <= bytes.count && bytes.count <= 1_000_000_000
+        ensures result <= bytes.count + 1
+    } {
+        start
+    }
+
+    /// Validates an entire byte span as strict RFC 3629 UTF-8 using a single-proxy `@target(simd|scalar)`
+    /// 32-byte ASCII fast-path paired with the Keiser-Lemire (2021) 3-LUT SIMD validator (zero allocation).
     pub static fun isValid(_ bytes: Span<u8>) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -227,7 +244,7 @@ pub struct UTF8: Sendable {
         if index < 3 {
             return true
         }
-        let afterSimd: usize = UTF8.validateSimdBlocks(bytes, from: index)
+        let afterSimd: usize = UTF8.validateBlocks(bytes, from: index)
         if afterSimd > count {
             return false
         }
@@ -342,5 +359,24 @@ suite "RFC 3629 UTF-8 SIMD Validator" {
         expect(!UTF8.isValid(strayCont))
         expect(!UTF8.isValid(badLeadFE))
         expect(!UTF8.isValid(badLeadFF))
+
+        // Differential parity across odd lengths (0,1,15,16,17,31,32,33,63,64,65) + unaligned multi-byte transitions
+        let lens: Span<usize> = [0, 1, 15, 16, 17, 31, 32, 33, 63, 64, 65]
+        var scratch = Span<u8>(stack: 70)
+        for li in 0..lens.count {
+            let n: usize = lens[li]
+            for k in 0..n { scratch[k] = 'a' }
+            expect(UTF8.isValid(scratch[0..n]) == UTF8.validateScalarTail(scratch[0..n], from: 0))
+            if n >= 20 {
+                // Inject valid 2-byte UTF-8 across the 16B/32B SIMD boundary + hostile surrogate check
+                scratch[n - 5] = 0xC3
+                scratch[n - 4] = 0xA9
+                expect(UTF8.isValid(scratch[0..n]) == UTF8.validateScalarTail(scratch[0..n], from: 0))
+                scratch[n - 3] = 0xED
+                scratch[n - 2] = 0xA0
+                scratch[n - 1] = 0x80
+                expect(!UTF8.isValid(scratch[0..n]) && !UTF8.validateScalarTail(scratch[0..n], from: 0))
+            }
+        }
     }
 }

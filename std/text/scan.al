@@ -265,12 +265,105 @@ pub struct ByteScan: Sendable {
         ByteScan.slice(src, start: start, end: src.count)
     }
 
+    /// Safe single-proxy `@target(simd)` 16-byte `Simd16<u8>` byte search (`memchr`) returning first index `>= start` or `src.count`.
+    pub @target(simd) static fun findByteSpan(_ src: Span<u8>, from start: usize, needle: u8) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= src.count && src.count <= 1_000_000_000; ensures result <= src.count } {
+        let count: usize = src.count
+        var i: usize = start
+        let vn = Simd16<u8>.splat(needle)
+        while i + 16 <= count invariant i <= count limit count - i {
+            let m: u32 = Simd16<u8>.load(src, at: i).eqMask(vn).movemask()
+            if m != 0 { return i +% (Bits.trailingZeros32(m) as usize) }
+            i += 16
+        }
+        while i < count invariant i <= count limit 16 {
+            if src[i] == needle { return i }
+            i += 1
+        }
+        count
+    }
+
+    /// Safe single-proxy `@target(scalar)` fallback for `findByteSpan`.
+    pub @target(scalar) static fun findByteSpan(_ src: Span<u8>, from start: usize, needle: u8) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= src.count && src.count <= 1_000_000_000; ensures result <= src.count } {
+        var i: usize = start
+        while i < src.count invariant i <= src.count limit src.count - i {
+            if src[i] == needle { return i }
+            i += 1
+        }
+        src.count
+    }
+
+    /// Safe single-proxy `@target(simd)` 16-byte `Simd16<u8>` ASCII whitespace skipper (`SP`, `HT`, `LF`, `CR`).
+    pub @target(simd) static fun skipWhitespace(_ src: Span<u8>, from start: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= src.count && src.count <= 1_000_000_000; ensures result <= src.count } {
+        let count: usize = src.count
+        var i: usize = start
+        let vSP = Simd16<u8>.splat(' ')
+        let vHT = Simd16<u8>.splat('\t')
+        let vLF = Simd16<u8>.splat('\n')
+        let vCR = Simd16<u8>.splat('\r')
+        while i + 16 <= count invariant i <= count limit count - i {
+            let c = Simd16<u8>.load(src, at: i)
+            let wsMask: u32 = (c.eqMask(vSP) | c.eqMask(vHT) | c.eqMask(vLF) | c.eqMask(vCR)).movemask()
+            let nonWs: u32 = (wsMask ^ 0xFFFF) & 0xFFFF
+            if nonWs != 0 { return i +% (Bits.trailingZeros32(nonWs) as usize) }
+            i += 16
+        }
+        while i < count invariant i <= count limit 16 {
+            let b: u8 = src[i]
+            if b != ' ' && b != '\t' && b != '\n' && b != '\r' { return i }
+            i += 1
+        }
+        count
+    }
+
+    /// Safe single-proxy `@target(scalar)` fallback for `skipWhitespace`.
+    pub @target(scalar) static fun skipWhitespace(_ src: Span<u8>, from start: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= src.count && src.count <= 1_000_000_000; ensures result <= src.count } {
+        var i: usize = start
+        while i < src.count invariant i <= src.count limit src.count - i {
+            let b: u8 = src[i]
+            if b != ' ' && b != '\t' && b != '\n' && b != '\r' { return i }
+            i += 1
+        }
+        src.count
+    }
+
+    /// Safe single-proxy `@target(simd)` 16-byte `Simd16<u8>` byte counter (`popcount32(eqMask.movemask())`).
+    pub @target(simd) static fun countByte(_ src: Span<u8>, needle: u8) -> usize
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000; ensures result <= src.count } {
+        let count: usize = src.count
+        var hits: usize = 0
+        var i: usize = 0
+        let vn = Simd16<u8>.splat(needle)
+        while i + 16 <= count invariant i <= count && hits <= i limit count - i {
+            let m: u32 = Simd16<u8>.load(src, at: i).eqMask(vn).movemask() & 0xFFFF
+            hits += Bits.popcount32(m) as usize
+            i += 16
+        }
+        while i < count invariant i <= count && hits <= i limit 16 {
+            if src[i] == needle { hits += 1 }
+            i += 1
+        }
+        hits
+    }
+
+    /// Safe single-proxy `@target(scalar)` fallback for `countByte`.
+    pub @target(scalar) static fun countByte(_ src: Span<u8>, needle: u8) -> usize
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000; ensures result <= src.count } {
+        var hits: usize = 0
+        for i in 0..src.count {
+            if src[i] == needle { hits += 1 }
+        }
+        hits
+    }
+
     /// Safe `Simd16<u8>`-accelerated zero-copy `Substring` from `start` up to the first `needle` byte (or end of `src`).
     pub static fun takeUntilByte(_ src: Span<u8>, from start: usize, needle: u8) -> Substring
-    spec { effects no_alloc, no_recursion } {
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 } {
         let lo: usize = start <= src.count ? start : src.count
-        if lo >= src.count { return Substring.fromRange(src, from: lo, to: lo) }
-        let hit = unsafe { ByteScan.findByte(src.rawPtr as u64, from: lo as u64, to: src.count as u64, needle: needle) } as usize
+        let hit: usize = ByteScan.findByteSpan(src, from: lo, needle: needle)
         ByteScan.slice(src, start: lo, end: hit)
     }
 
@@ -285,23 +378,18 @@ pub struct ByteScan: Sendable {
 
     /// Safe `Simd16<u8>`-accelerated whitespace skipper returning the zero-copy trailing `Substring` after leading ASCII spaces.
     pub static fun skipSpacesSlice(_ src: Span<u8>, from start: usize) -> Substring
-    spec { effects no_alloc, no_recursion } {
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 } {
         let lo: usize = start <= src.count ? start : src.count
-        if lo >= src.count { return Substring.fromRange(src, from: lo, to: lo) }
-        let next = unsafe { ByteScan.skipSpaces(src.rawPtr as u64, from: lo as u64, to: src.count as u64) } as usize
+        let next: usize = ByteScan.skipWhitespace(src, from: lo)
         ByteScan.restSlice(src, from: next)
     }
 }
 
 suite "al.std.text.scan SWAR and Simd16<u8> high-performance byte scanners" {
-    test "Simd16 findByte, findAny4, skipSpaces, findControlOrNonASCII, and SWAR match exact offsets" {
+    test "Simd16 findByte, findByteSpan, skipWhitespace, countByte, findAny4, findControlOrNonASCII & odd-tail parity" {
         var data = Span<u8>(stack: 96)
-        for i in 0..96 {
-            data[i] = 'A'
-        }
-        for i in 0..20 {
-            data[i] = ' '
-        }
+        for i in 0..96 { data[i] = 'A' }
+        for i in 0..20 { data[i] = ' ' }
         data[37] = '<'
         data[53] = '&'
         data[79] = 0x07
@@ -311,10 +399,28 @@ suite "al.std.text.scan SWAR and Simd16<u8> high-performance byte scanners" {
         let f2: u64 = unsafe { ByteScan.findAny4(buf, from: 38, to: 96, '&', '\r', '\n', '\t') }
         let f3: u64 = unsafe { ByteScan.findControlOrNonASCII(buf, from: 0, to: 96) }
         let sw: u64 = SWAR.equals(0x4141_3C41_4141_4141, '<')
-        expect(s0 == 20)
-        expect(f1 == 37)
-        expect(f2 == 53)
-        expect(f3 == 79)
-        expect(SWAR.firstLane(sw) == 5)
+        expect(s0 == 20 && f1 == 37 && f2 == 53 && f3 == 79 && SWAR.firstLane(sw) == 5)
+
+        // Single-proxy safe Span API parity across odd lengths (0,1,15,16,17,31,32,33,63,64,65) + unaligned slices
+        let lens: Span<usize> = [0, 1, 15, 16, 17, 31, 32, 33, 63, 64, 65]
+        var scratch = Span<u8>(stack: 66)
+        for li in 0..lens.count {
+            let n: usize = lens[li]
+            for k in 0..n { scratch[k] = (k % 5 == 0) ? 'x' : ' ' }
+            let s: Span<u8> = scratch[0..n]
+            var refCount: usize = 0
+            for k in 0..n { if s[k] == 'x' { refCount += 1 } }
+            expect(ByteScan.countByte(s, needle: 'x') == refCount)
+            expect(ByteScan.findByteSpan(s, from: 0, needle: 'z') == n)
+            if n > 0 {
+                expect(ByteScan.findByteSpan(s, from: 0, needle: 'x') == 0)
+                expect(ByteScan.skipWhitespace(s, from: 0) == 0)
+                if n >= 2 {
+                    let expectedWs: usize = n > 5 ? 5 : n
+                    expect(ByteScan.skipWhitespace(s, from: 1) == expectedWs)
+                    expect(ByteScan.findByteSpan(s, from: 1, needle: 'x') == expectedWs)
+                }
+            }
+        }
     }
 }

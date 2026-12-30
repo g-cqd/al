@@ -17,16 +17,9 @@ use al.std.intrinsics.simd
 /// Keccak-f[1600] over 25 little-endian 64-bit lanes indexed `x + 5 * y`, plus ARMv8.2 SHA3 2-way parallel `permute2x`.
 pub struct Keccak: CryptographicDigest, Sendable {
     /// Default SHA3-256 digest length (`32` bytes).
-    pub static var digestByteCount: usize spec {
-        effects no_alloc, no_recursion
-        ensures result == 32
-    } { 32 }
-
+    pub static var digestByteCount: usize spec { effects no_alloc, no_recursion; ensures result == 32 } { 32 }
     /// Default SHA3-256 sponge rate / block length (`136` bytes).
-    pub static var blockByteCount: usize spec {
-        effects no_alloc, no_recursion
-        ensures result == 136
-    } { 136 }
+    pub static var blockByteCount: usize spec { effects no_alloc, no_recursion; ensures result == 136 } { 136 }
 
     /// Round constant `RC[i]` for round `i` in `[0, 23]` (FIPS 202 §3.2.5).
     @inline(always)
@@ -171,7 +164,34 @@ pub struct Keccak: CryptographicDigest, Sendable {
         b0.xor(b1.xor(allOnes).and(b2))
     }
 
-    /// Single ARMv8.2 SHA3 (`EOR3` + `XAR`) 2-way parallel Keccak-f[1600]x2 round (`s[0..50)` -> `o[0..50)`).
+    @inline(always)
+    private @target(neon) static fun eor3Vec(_ a: Simd2<u64>, _ b: Simd2<u64>, _ c: Simd2<u64>) -> Simd2<u64>
+    spec { effects no_alloc, no_recursion } {
+        a.eor3(b, c)
+    }
+
+    @inline(always)
+    private @target(scalar) static fun eor3Vec(_ a: Simd2<u64>, _ b: Simd2<u64>, _ c: Simd2<u64>) -> Simd2<u64>
+    spec { effects no_alloc, no_recursion } {
+        a.xor(b).xor(c)
+    }
+
+    @inline(always)
+    private @target(neon) static fun xarVec(_ a: Simd2<u64>, _ b: Simd2<u64>, _ rot: u64) -> Simd2<u64>
+    spec { effects no_alloc, no_recursion; requires rot >= 1 && rot < 64 } {
+        a.xar(b, rot)
+    }
+
+    @inline(always)
+    private @target(scalar) static fun xarVec(_ a: Simd2<u64>, _ b: Simd2<u64>, _ rot: u64) -> Simd2<u64>
+    spec { effects no_alloc, no_recursion; requires rot >= 1 && rot < 64 } {
+        let x: Simd2<u64> = a.xor(b)
+        x.shr(rot).or(x.shl(64 - rot))
+    }
+
+    /// Single 2-way parallel Keccak-f[1600]x2 round (`s[0..50)` -> `o[0..50)`), transparently dispatching
+    /// `eor3Vec`/`xarVec` via single-proxy `@target(neon|scalar)` (hardware ARMv8.2 `EOR3`/`XAR` on NEON,
+    /// portable `Simd2<u64>` XOR+rotate on AVX2/AVX-512/scalar).
     @inline(always, force)
     private static fun round2x(_ s: Span<u64>, o: inout Span<u64>, rc: u64)
     spec { effects no_alloc, no_recursion; requires s.count >= 50 && o.count >= 50 } {
@@ -203,66 +223,66 @@ pub struct Keccak: CryptographicDigest, Sendable {
         let s23 = Simd2<u64>.load(s, at: 46)
         let s24 = Simd2<u64>.load(s, at: 48)
 
-        let c0 = s0.eor3(s5, s10).eor3(s15, s20)
-        let c1 = s1.eor3(s6, s11).eor3(s16, s21)
-        let c2 = s2.eor3(s7, s12).eor3(s17, s22)
-        let c3 = s3.eor3(s8, s13).eor3(s18, s23)
-        let c4 = s4.eor3(s9, s14).eor3(s19, s24)
-        let d0 = c4.xor(c1.xar(zero, 63))
-        let d1 = c0.xor(c2.xar(zero, 63))
-        let d2 = c1.xor(c3.xar(zero, 63))
-        let d3 = c2.xor(c4.xar(zero, 63))
-        let d4 = c3.xor(c0.xar(zero, 63))
+        let c0 = Keccak.eor3Vec(Keccak.eor3Vec(s0, s5, s10), s15, s20)
+        let c1 = Keccak.eor3Vec(Keccak.eor3Vec(s1, s6, s11), s16, s21)
+        let c2 = Keccak.eor3Vec(Keccak.eor3Vec(s2, s7, s12), s17, s22)
+        let c3 = Keccak.eor3Vec(Keccak.eor3Vec(s3, s8, s13), s18, s23)
+        let c4 = Keccak.eor3Vec(Keccak.eor3Vec(s4, s9, s14), s19, s24)
+        let d0 = c4.xor(Keccak.xarVec(c1, zero, 63))
+        let d1 = c0.xor(Keccak.xarVec(c2, zero, 63))
+        let d2 = c1.xor(Keccak.xarVec(c3, zero, 63))
+        let d3 = c2.xor(Keccak.xarVec(c4, zero, 63))
+        let d4 = c3.xor(Keccak.xarVec(c0, zero, 63))
 
         let b0 = s0.xor(d0)
-        let b1 = s6.xar(d1, 20)
-        let b2 = s12.xar(d2, 21)
-        let b3 = s18.xar(d3, 43)
-        let b4 = s24.xar(d4, 50)
+        let b1 = Keccak.xarVec(s6, d1, 20)
+        let b2 = Keccak.xarVec(s12, d2, 21)
+        let b3 = Keccak.xarVec(s18, d3, 43)
+        let b4 = Keccak.xarVec(s24, d4, 50)
         Keccak.chiRow2x(b0, b1, b2, ones).xor(Simd2<u64>.splat(rc)).store(&o, at: 0)
         Keccak.chiRow2x(b1, b2, b3, ones).store(&o, at: 2)
         Keccak.chiRow2x(b2, b3, b4, ones).store(&o, at: 4)
         Keccak.chiRow2x(b3, b4, b0, ones).store(&o, at: 6)
         Keccak.chiRow2x(b4, b0, b1, ones).store(&o, at: 8)
 
-        let b5 = s3.xar(d3, 36)
-        let b6 = s9.xar(d4, 44)
-        let b7 = s10.xar(d0, 61)
-        let b8 = s16.xar(d1, 19)
-        let b9 = s22.xar(d2, 3)
+        let b5 = Keccak.xarVec(s3, d3, 36)
+        let b6 = Keccak.xarVec(s9, d4, 44)
+        let b7 = Keccak.xarVec(s10, d0, 61)
+        let b8 = Keccak.xarVec(s16, d1, 19)
+        let b9 = Keccak.xarVec(s22, d2, 3)
         Keccak.chiRow2x(b5, b6, b7, ones).store(&o, at: 10)
         Keccak.chiRow2x(b6, b7, b8, ones).store(&o, at: 12)
         Keccak.chiRow2x(b7, b8, b9, ones).store(&o, at: 14)
         Keccak.chiRow2x(b8, b9, b5, ones).store(&o, at: 16)
         Keccak.chiRow2x(b9, b5, b6, ones).store(&o, at: 18)
 
-        let b10 = s1.xar(d1, 63)
-        let b11 = s7.xar(d2, 58)
-        let b12 = s13.xar(d3, 39)
-        let b13 = s19.xar(d4, 56)
-        let b14 = s20.xar(d0, 46)
+        let b10 = Keccak.xarVec(s1, d1, 63)
+        let b11 = Keccak.xarVec(s7, d2, 58)
+        let b12 = Keccak.xarVec(s13, d3, 39)
+        let b13 = Keccak.xarVec(s19, d4, 56)
+        let b14 = Keccak.xarVec(s20, d0, 46)
         Keccak.chiRow2x(b10, b11, b12, ones).store(&o, at: 20)
         Keccak.chiRow2x(b11, b12, b13, ones).store(&o, at: 22)
         Keccak.chiRow2x(b12, b13, b14, ones).store(&o, at: 24)
         Keccak.chiRow2x(b13, b14, b10, ones).store(&o, at: 26)
         Keccak.chiRow2x(b14, b10, b11, ones).store(&o, at: 28)
 
-        let b15 = s4.xar(d4, 37)
-        let b16 = s5.xar(d0, 28)
-        let b17 = s11.xar(d1, 54)
-        let b18 = s17.xar(d2, 49)
-        let b19 = s23.xar(d3, 8)
+        let b15 = Keccak.xarVec(s4, d4, 37)
+        let b16 = Keccak.xarVec(s5, d0, 28)
+        let b17 = Keccak.xarVec(s11, d1, 54)
+        let b18 = Keccak.xarVec(s17, d2, 49)
+        let b19 = Keccak.xarVec(s23, d3, 8)
         Keccak.chiRow2x(b15, b16, b17, ones).store(&o, at: 30)
         Keccak.chiRow2x(b16, b17, b18, ones).store(&o, at: 32)
         Keccak.chiRow2x(b17, b18, b19, ones).store(&o, at: 34)
         Keccak.chiRow2x(b18, b19, b15, ones).store(&o, at: 36)
         Keccak.chiRow2x(b19, b15, b16, ones).store(&o, at: 38)
 
-        let b20 = s2.xar(d2, 2)
-        let b21 = s8.xar(d3, 9)
-        let b22 = s14.xar(d4, 25)
-        let b23 = s15.xar(d0, 23)
-        let b24 = s21.xar(d1, 62)
+        let b20 = Keccak.xarVec(s2, d2, 2)
+        let b21 = Keccak.xarVec(s8, d3, 9)
+        let b22 = Keccak.xarVec(s14, d4, 25)
+        let b23 = Keccak.xarVec(s15, d0, 23)
+        let b24 = Keccak.xarVec(s21, d1, 62)
         Keccak.chiRow2x(b20, b21, b22, ones).store(&o, at: 40)
         Keccak.chiRow2x(b21, b22, b23, ones).store(&o, at: 42)
         Keccak.chiRow2x(b22, b23, b24, ones).store(&o, at: 44)
@@ -395,12 +415,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
 
     /// Keccak sponge: absorbs `msg[0..len]` at byte rate `rate`, pads with domain byte `pad`, and squeezes `outputLength` bytes.
     pub static fun sponge(_ msg: Span<u8>, len count: usize, rate: usize, pad: u8, out: inout Span<u8>, outputLength: usize)
-    spec {
-        effects no_alloc, no_recursion
-        requires count <= msg.count && count <= 1_000_000_000
-        requires rate >= 8 && rate <= 168 && rate % 8 == 0
-        requires outputLength <= out.count && outputLength <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires count <= msg.count && count <= 1_000_000_000 && rate >= 8 && rate <= 168 && rate % 8 == 0 && outputLength <= out.count && outputLength <= 1_000_000_000 } {
         var a = Span<u64>(stack: 25)
         for i in 0..25 { a[i] = 0 }
         var pos: usize = 0
@@ -416,27 +431,22 @@ pub struct Keccak: CryptographicDigest, Sendable {
     spec { effects no_alloc, no_recursion; requires count <= msg.count && count <= 1_000_000_000 && outputLength <= out.count && outputLength <= 1_000_000_000 } {
         Keccak.sponge(msg, len: count, rate: 136, pad: 0x1f, &out, outputLength: outputLength)
     }
-
     /// SHAKE128 (FIPS 202): `outputLength` bytes of output for `msg[0..count)`.
     pub static fun shake128(_ msg: Span<u8>, len count: usize, out: inout Span<u8>, outputLength: usize)
     spec { effects no_alloc, no_recursion; requires count <= msg.count && count <= 1_000_000_000 && outputLength <= out.count && outputLength <= 1_000_000_000 } {
         Keccak.sponge(msg, len: count, rate: 168, pad: 0x1f, &out, outputLength: outputLength)
     }
-
     /// SHA3-256 (FIPS 202): 32-byte digest into `out[0..32)`.
     pub static fun digest256(_ msg: Span<u8>, len count: usize, out: inout Span<u8>)
     spec { effects no_alloc, no_recursion; requires count <= msg.count && count <= 1_000_000_000 && out.count >= 32 } {
         Keccak.sponge(msg, len: count, rate: 136, pad: 0x06, &out, outputLength: 32)
     }
-
     /// SHA3-512 (FIPS 202): 64-byte digest into `out[0..64)`.
     pub static fun digest512(_ msg: Span<u8>, len count: usize, out: inout Span<u8>)
     spec { effects no_alloc, no_recursion; requires count <= msg.count && count <= 1_000_000_000 && out.count >= 64 } {
         Keccak.sponge(msg, len: count, rate: 72, pad: 0x06, &out, outputLength: 64)
     }
-
-    /// Buffer-free FIPS 202 SHA3-256 returning a 32-byte `Digest32` value struct (0 heap allocs!).
-    /// Wipes internal stack digest buffer via volatile `ConstantTime.wipe`.
+    /// Buffer-free FIPS 202 SHA3-256 returning a 32-byte `Digest32` value struct (0 heap allocs, volatile wipe).
     pub static fun sha3Digest256(_ msg: Span<u8>) -> Digest32
     spec { effects no_alloc, no_recursion; requires msg.count <= 1_000_000_000 } {
         var out = Span<u8>(stack: 32)
@@ -445,9 +455,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
         ConstantTime.wipe(&out)
         d
     }
-
-    /// Buffer-free FIPS 202 SHA3-512 returning a 64-byte `Digest64` value struct (0 heap allocs!).
-    /// Wipes internal stack digest buffer via volatile `ConstantTime.wipe`.
+    /// Buffer-free FIPS 202 SHA3-512 returning a 64-byte `Digest64` value struct (0 heap allocs, volatile wipe).
     pub static fun sha3Digest512(_ msg: Span<u8>) -> Digest64
     spec { effects no_alloc, no_recursion; requires msg.count <= 1_000_000_000 } {
         var out = Span<u8>(stack: 64)
@@ -486,9 +494,6 @@ suite "FIPS 202 Keccak-f[1600] & ARMv8.2 SHA3 2-Way Parallel permute2x" {
         Keccak.permute(&a0)
         Keccak.permute(&a1)
         Keccak.permute2x(&both)
-        for i in 0..25 {
-            expect(both[i * 2] == a0[i])
-            expect(both[i * 2 + 1] == a1[i])
-        }
+        for i in 0..25 { expect(both[i * 2] == a0[i] && both[i * 2 + 1] == a1[i]) }
     }
 }

@@ -11,6 +11,8 @@ use al.std.crypto.aes_gcm
 use al.std.crypto.argon2
 use al.std.crypto.blake2b
 use al.std.crypto.blake2s
+use al.std.crypto.blake3
+use al.std.crypto.blake3_simd
 use al.std.crypto.chacha20
 use al.std.crypto.constant_time
 use al.std.crypto.csprng

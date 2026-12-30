@@ -306,8 +306,8 @@ pub struct JsonBitmaskScanner: Sendable {
         st[4] = nextEsc[0]
     }
 
-    /// Scans `buf` in 64-byte hardware SIMD blocks (`tbl` + `movemask64` + `PMULL`), exact parity with `scanScalarRef`.
-    pub static fun scanBitmask64(_ buf: Span<u8>, salt: u64) -> u64 spec { effects no_alloc, no_recursion } {
+    /// Single-proxy `@target(simd)` 64-byte hardware SIMD structural scanner (`tbl` + `movemask64` + `PMULL`).
+    pub @target(simd) static fun scanBitmask64(_ buf: Span<u8>, salt: u64) -> u64 spec { effects no_alloc, no_recursion } {
         let loLutBytes: Span<u8> = [0, 0, 0x80, 0, 0, 0, 0, 0, 0, 0, 0x10, 0x08, 0x60, 0x08, 0, 0]
         let hiLutBytes: Span<u8> = [0, 0, 0xA0, 0x10, 0, 0x48, 0, 0x08, 0, 0, 0, 0, 0, 0, 0, 0]
         let loLut: Simd16<u8> = Simd16<u8>.load(loLutBytes, at: 0)
@@ -323,10 +323,15 @@ pub struct JsonBitmaskScanner: Sendable {
         if i <= buf.count { JsonBitmaskScanner.scanScalarRange(buf, from: i, to: buf.count, &st) }
         (st[0] << 32) ^ (st[1] << 16) ^ (st[2] & 0xFFFF)
     }
+
+    /// Single-proxy `@target(scalar)` fallback for `scanBitmask64` (exact bit-for-bit parity).
+    pub @target(scalar) static fun scanBitmask64(_ buf: Span<u8>, salt: u64) -> u64 spec { effects no_alloc, no_recursion } {
+        JsonBitmaskScanner.scanScalarRef(buf, salt: salt)
+    }
 }
 
 suite "std.text.json_simd — Hardware SIMD Scanner & Guard-Page-Safe JSONBitmaskCursor" {
-    test "bit-exact parity on escaped quotes, 64B boundaries, structural index & guard-page-safe tail staging" {
+    test "bit-exact parity on escaped quotes, 64B boundaries, odd tails (0,1,15,16,17,31,32,33,63,64,65) & structural index" {
         let s1: Span<u8> = b"{\"id\":1,\"msg\":\"escaped \\\"quote\\\" and \\\\ slash and \\\\\\\"triple\\\\\\\"\",\"ok\":true}\n"
         expect(JsonBitmaskScanner.scanBitmask64(s1, salt: 7) == JsonBitmaskScanner.scanScalarRef(s1, salt: 7))
         var idx = Span<u32>(stack: 64)
@@ -336,5 +341,17 @@ suite "std.text.json_simd — Hardware SIMD Scanner & Guard-Page-Safe JSONBitmas
         var cur2: JSONBitmaskCursor = JSONBitmaskCursor.begin()
         cur2.refill(tiny, at: 0, end: tiny.count)
         expect(cur2.findPlainStringEnd(at: 3) == 7 && cur2.findPlainStringEnd(at: 9) == 13 && !cur2.sawNonAscii)
+
+        // Differential parity across odd prefix lengths (0,1,15,16,17,31,32,33,63,64,65) and escaped quotes
+        let lens: Span<usize> = [0, 1, 15, 16, 17, 31, 32, 33, 63, 64, 65]
+        for li in 0..lens.count {
+            let n: usize = lens[li]
+            let sub: Span<u8> = s1[0..n]
+            expect(JsonBitmaskScanner.scanBitmask64(sub, salt: 13) == JsonBitmaskScanner.scanScalarRef(sub, salt: 13))
+            if n >= 2 {
+                let unaligned: Span<u8> = s1[1..n]
+                expect(JsonBitmaskScanner.scanBitmask64(unaligned, salt: 19) == JsonBitmaskScanner.scanScalarRef(unaligned, salt: 19))
+            }
+        }
     }
 }

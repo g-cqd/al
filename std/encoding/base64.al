@@ -122,8 +122,8 @@ pub struct Base64: Sendable {
         true
     }
 
-    /// Encodes `src` into `out` with `=` padding using `Simd16<u8>.tbl` fast-path; returns bytes written.
-    pub static fun encode(_ src: Span<u8>, out: inout Span<u8>, url: bool = false) -> usize
+    /// Encodes 12-byte blocks via `@target(simd)` `Simd16<u8>.tbl` fast path; returns next input offset (`<= count`, multiple of 3).
+    private @target(simd) static fun encodeBulk(_ src: Span<u8>, out: inout Span<u8>, url: bool) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && out.count >= ((src.count + 2) / 3) * 4
@@ -132,12 +132,32 @@ pub struct Base64: Sendable {
         var i: usize = 0
         var o: usize = 0
         while i + 16 <= count && o + 16 <= out.count
-        invariant i <= count && o <= 2 * count && 4 *% i == 3 *% o
+        invariant i <= count && o <= 2 * count && i % 3 == 0 && 4 *% i == 3 *% o
         limit count - i {
             Base64.encodeSimdChunk(src, at: i, &out, outAt: o, url: url)
             i += 12
             o += 16
         }
+        i
+    }
+
+    /// Scalar single-proxy fallback for `encodeBulk` (`@target(scalar)`): hands full span to exact scalar loop.
+    private @target(scalar) static fun encodeBulk(_ src: Span<u8>, out: inout Span<u8>, url: bool) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 1_000_000_000 && out.count >= ((src.count + 2) / 3) * 4
+    } { 0 }
+
+    /// Encodes `src` into `out` with `=` padding using single-proxy `@target(simd|scalar)` `Simd16<u8>.tbl`; returns bytes written.
+    pub static fun encode(_ src: Span<u8>, out: inout Span<u8>, url: bool = false) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 1_000_000_000 && out.count >= ((src.count + 2) / 3) * 4
+    } {
+        let count: usize = src.count
+        let bulk: usize = Base64.encodeBulk(src, &out, url: url)
+        var i: usize = (bulk <= count && bulk % 3 == 0) ? bulk : 0
+        var o: usize = (i / 3) * 4
         while i + 3 <= count
         invariant i <= count && o <= 2 * count && 4 *% i == 3 *% o
         limit count - i {
@@ -150,9 +170,7 @@ pub struct Base64: Sendable {
             o += 4
         }
         let rest: usize = count - i
-        if rest == 0 {
-            return o
-        }
+        if rest == 0 { return o }
         let b1: u32 = rest == 2 ? (src[i + 1] as u32) : 0
         let w: u32 = ((src[i] as u32) << 16) | (b1 << 8)
         out[o] = Base64.symbol((w >> 18) & 63, url: url)
@@ -173,32 +191,19 @@ pub struct Base64: Sendable {
         }
         let pad2: bool = src[i + 2] == '='
         let pad3: bool = src[i + 3] == '='
-        if pad2 && !pad3 {
-            throw .badCharacter
-        }
+        if pad2 && !pad3 { throw .badCharacter }
         pad2 ? 2 : (pad3 ? 1 : 0)
     }
 
     /// Enforces RFC 4648 §3.5 canonical zero pad-bits (prevents Base64 signature/token malleability).
     private static fun quad(_ src: Span<u8>, at i: usize, pad: usize, url: bool) throws(EncodingError) -> u32
-    spec {
-        effects no_alloc, no_recursion
-        requires i <= 1_000_000_000 && i + 4 <= src.count && pad <= 2
-        ensures result < 16777216
-    } {
+    spec { effects no_alloc, no_recursion; requires i <= 1_000_000_000 && i + 4 <= src.count && pad <= 2; ensures result < 16777216 } {
         let v0: u32 = Base64.value(src[i], url: url)
         let v1: u32 = Base64.value(src[i + 1], url: url)
         let v2: u32 = pad == 2 ? 0 : Base64.value(src[i + 2], url: url)
         let v3: u32 = pad >= 1 ? 0 : Base64.value(src[i + 3], url: url)
-        if v0 == 64 || v1 == 64 || v2 == 64 || v3 == 64 {
-            throw .badCharacter
-        }
-        if pad == 2 && (v1 & 0x0F) != 0 {
-            throw .badCharacter
-        }
-        if pad == 1 && (v2 & 0x03) != 0 {
-            throw .badCharacter
-        }
+        if v0 == 64 || v1 == 64 || v2 == 64 || v3 == 64 { throw .badCharacter }
+        if (pad == 2 && (v1 & 0x0F) != 0) || (pad == 1 && (v2 & 0x03) != 0) { throw .badCharacter }
         (v0 << 18) | (v1 << 12) | (v2 << 6) | v3
     }
 
@@ -232,7 +237,37 @@ pub struct Base64: Sendable {
         o
     }
 
-    /// Decodes canonical padded Base64 `src` into `out` via `Simd16<u8>.tbl` fast-path;
+    /// Decodes 16-byte chunks via `@target(simd)` `Simd16<u8>.tbl` fast path; returns next input offset (`< count`, multiple of 4).
+    private @target(simd) static fun decodeBulk(
+        _ src: Span<u8>, out: inout Span<u8>, exactOut: usize, url: bool
+    ) throws(EncodingError) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count >= 4 && src.count <= 1_000_000_000 && src.count % 4 == 0 && exactOut <= out.count
+    } {
+        let count: usize = src.count
+        var i: usize = 0
+        var o: usize = 0
+        while i + 20 <= count && o + 16 <= exactOut
+        invariant i < count && i % 4 == 0 && o <= exactOut && o == (i / 4) * 3
+        limit count - i {
+            if !Base64.decodeSimdChunk(src, at: i, &out, outAt: o, url: url) { throw .badCharacter }
+            i += 16
+            o += 12
+        }
+        i
+    }
+
+    /// Scalar single-proxy fallback for `decodeBulk` (`@target(scalar)`): hands full span to `decodeTail`.
+    private @target(scalar) static fun decodeBulk(
+        _ src: Span<u8>, out: inout Span<u8>, exactOut: usize, url: bool
+    ) throws(EncodingError) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count >= 4 && src.count <= 1_000_000_000 && src.count % 4 == 0 && exactOut <= out.count
+    } { 0 }
+
+    /// Decodes canonical padded Base64 `src` into `out` via single-proxy `@target(simd|scalar)` `Simd16<u8>.tbl`;
     /// returns the exact number of bytes written and never writes past the decoded output length.
     pub static fun decode(_ src: Span<u8>, out: inout Span<u8>, url: bool) throws(EncodingError) -> usize
     spec {
@@ -240,29 +275,14 @@ pub struct Base64: Sendable {
         requires src.count <= 1_000_000_000
     } {
         let count: usize = src.count
-        if count % 4 != 0 {
-            throw .badLength
-        }
-        if count == 0 {
-            return 0
-        }
+        if count % 4 != 0 { throw .badLength }
+        if count == 0 { return 0 }
         let finalPad: usize = try Base64.padding(src, at: count - 4, len: count)
         let exactOut: usize = ((count / 4) * 3) - finalPad
-        if out.count < exactOut {
-            throw .outputTooSmall
-        }
-        var i: usize = 0
-        var o: usize = 0
-        while i + 20 <= count && o + 16 <= exactOut
-        invariant i < count && i % 4 == 0 && o <= exactOut && o == (i / 4) * 3
-        limit count - i {
-            if !Base64.decodeSimdChunk(src, at: i, &out, outAt: o, url: url) {
-                throw .badCharacter
-            }
-            i += 16
-            o += 12
-        }
-        try Base64.decodeTail(src, from: i, len: count, &out, outOffset: o, finalPad: finalPad, url: url)
+        if out.count < exactOut { throw .outputTooSmall }
+        let bulk: usize = try Base64.decodeBulk(src, &out, exactOut: exactOut, url: url)
+        let i: usize = (bulk < count && bulk % 4 == 0) ? bulk : 0
+        try Base64.decodeTail(src, from: i, len: count, &out, outOffset: (i / 4) * 3, finalPad: finalPad, url: url)
     }
 
     /// Buffer-free Base64 encoder returning an owned `String` (inline SSO for `<= 12` input bytes, `0` heap allocs!).
@@ -338,41 +358,23 @@ pub struct Hex: Sendable {
 
     /// Value of a hex digit (either case), or 16 when `c` is not one.
     pub static fun value(_ c: u8) -> u8
-    spec {
-        effects no_alloc, no_recursion
-        ensures result <= 16
-    } {
-        if c >= '0' && c <= '9' {
-            return c - '0'
-        }
-        if c >= 'a' && c <= 'f' {
-            return c - 'a' + 10
-        }
-        if c >= 'A' && c <= 'F' {
-            return c - 'A' + 10
-        }
+    spec { effects no_alloc, no_recursion; ensures result <= 16 } {
+        if c >= '0' && c <= '9' { return c - '0' }
+        if c >= 'a' && c <= 'f' { return c - 'a' + 10 }
+        if c >= 'A' && c <= 'F' { return c - 'A' + 10 }
         16
     }
 
     /// Decodes `src` (even length) into `out`; returns the number of bytes written.
     pub static fun decode(_ src: Span<u8>, out: inout Span<u8>) throws(EncodingError) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 } {
         let count: usize = src.count
-        if count % 2 != 0 {
-            throw .badLength
-        }
-        if out.count < count / 2 {
-            throw .outputTooSmall
-        }
+        if count % 2 != 0 { throw .badLength }
+        if out.count < count / 2 { throw .outputTooSmall }
         for i in 0..(count / 2) {
             let hi: u8 = Hex.value(src[2 * i])
             let lo: u8 = Hex.value(src[2 * i + 1])
-            if hi == 16 || lo == 16 {
-                throw .badCharacter
-            }
+            if hi == 16 || lo == 16 { throw .badCharacter }
             out[i] = (hi << 4) | lo
         }
         count / 2
@@ -433,11 +435,17 @@ suite "RFC 4648 Base64 and hex" {
         for k in 0..65 { big[k] = (k * 37 + 13) as u8 }
         var bigEnc = Span<u8>(stack: 92)
         var bigDec = Span<u8>(stack: 65)
-        let beStd: usize = Base64.encode(big, &bigEnc)
-        let bdStd: usize = try Base64.decode(bigEnc[0..beStd], &bigDec, url: false)
+        let lens: Span<usize> = [0, 1, 15, 16, 17, 31, 32, 33, 63, 64, 65]
+        for li in 0..lens.count {
+            let n: usize = lens[li]
+            let be: usize = Base64.encode(big[0..n], &bigEnc)
+            let bd: usize = try Base64.decode(bigEnc[0..be], &bigDec, url: false)
+            if be != Base64.encodedLength(n) || bd != n { ok = false }
+            for k in 0..n { if bigDec[k] != big[k] { ok = false } }
+        }
         let beUrl: usize = Base64.encode(big, &bigEnc, url: true)
         let bdUrl: usize = try Base64.decode(bigEnc[0..beUrl], &bigDec, url: true)
-        if bdStd != 65 || bdUrl != 65 { ok = false }
+        if bdUrl != 65 { ok = false }
         for k in 0..65 { if bigDec[k] != big[k] { ok = false } }
         let e4: usize = Base64.encode(src[0..4], &enc)
         expect(ok && e4 == 8 && enc[0] == 'Z' && enc[1] == 'm' && enc[5] == 'g' && enc[6] == '=' && enc[7] == '=')

@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.112.0] — Wave 112: `256`-Field `SemaLayout`/`PackedCodecSynth`/`LayoutSynth`, `4×` PCO/Asm/Analyze/Lint, Concurrency/`PoptrieIPv4` `16×` Route Scale, `std/ml/` 0-Lint Cleanup + Wave 111 Gate #109 (`d438254e`)
+
+- **`256`-Field `SemaLayout`, `PackedCodecSynth` & `LayoutSynth` Parity (`t_w112_sema_layout_256_fields` `3/3`):**
+  - Raised `SemaLayout` (`computeTypedStructLayout`/`computePackedStructLayoutFromAst`/`computeStructLayoutFromAst` `64 -> 256` fields), `PackedCodecSynth` (`64 -> 256` fields & `1,024 B` wire records), and `LayoutSynth` (`64 -> 256` fields, `0` leaks).
+- **`4×` `LlvmPco`, `LlvmPcoMonoid` & `LlvmAsm` Capacities (`t_w112_pco_asm_high_capacity` `4/4`):**
+  - Raised `LlvmPco` allocas (`1,024 -> 4,096` vregs), Span bounds-coalescing buckets (`16 -> 256`), Barrett self-certification (`maxX 1,024 -> 4,096`), `LlvmPcoMonoid` ASCII `||` chain depth (`24 -> 96`), and `LlvmAsm` template scan (`4,096 B`, `16` outputs / `32` inputs, `{0}..{31} -> $0..$31` placeholders; `30/30` PCO strict + `14/14` GREEN-DONE).
+- **`4×` `compiler/analyze` & `compiler/lint` Capacities (`t_w112_analyze_lint_high_capacity` `2/2`):**
+  - Raised `CfgAnalysis` (`4k -> 16k` blocks / `256` iters), `CloneKernel` (`64k -> 262k` tokens), `DeadCodeKernel` (`64k -> 262k` nodes), `FixProps` (`64 -> 256` decls), and `AlStyleLinter` (`4M` diags / `256` depth).
+- **Concurrency & `PoptrieIPv4` `16×` Route Scale, `std/ml/` 0-Lint Cleanup & Wave 111 Gate #109 (`t_w112_concurrency_poptrie_stream` `2/2`, `109/109`):**
+  - Conformed `MemoryOrder` (keeping `atomic.al` a pure zero-thread leaf for `--whole-program` single-thread demotion), `ChunkRange`, `ThreadTopology` (`1,024` workers), and `PoptrieIPv4` (`16×` `4,096`-route cap + `PoptrieRouteResult`) to `TextOutputStreamable`; cleaned `5` `W0001`/`W0064` lint violations in `std/ml/` (`1,328/1,328` files `0` lint); added Wave 111 Gate #109 (`12/12` W111 suites) and synced `CHANGELOG.md` & `docs-site/content/reference/`.
+
+---
+
 ## [0.111.0] — Wave 111: `4×` SemIR/Graph/Comptime/Const/PostRA-CT/GPU Capacities, `O(V+E)` `kahnTopoSortFast` (`742` RUP Proofs), Core `Box`/`Shared`/`Lazy`/`Search`, Cody-Waite FMA `FloatMath` & `std/ml/` Refinements + Wave 110 Gate #108 (`3d0f7f0c`)
 
 - **`4×` SemIR v2 Optimizer, Verifier, Pentagon & LRAT Capacities (`t_w111_semir_opt_verify_caps` `3/3`):**

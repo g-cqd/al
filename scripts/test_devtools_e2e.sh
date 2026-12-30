@@ -3280,6 +3280,29 @@ else
 fi
 }
 
+run_test_110() {
+    local TMP="$BASE_TMP/t_110"
+    local RES_FILE="$BASE_TMP/res_110.txt"
+    mkdir -p "$TMP"
+# 110. Wave 112 Permanent Gate (`t1214`): 256-field `SemaLayout`/`PackedCodecSynth`/`LayoutSynth` parity
+#      (`t_w112_sema_layout_256_fields` 3/3), 4x `LlvmPco`/`LlvmPcoMonoid`/`LlvmAsm` (`t_w112_pco_asm_high_capacity`
+#      4/4), 4x `compiler/analyze` & `compiler/lint` (`t_w112_analyze_lint_high_capacity` 2/2), and Concurrency &
+#      16x `PoptrieIPv4` 4,096-route scale (`t_w112_concurrency_poptrie_stream` 2/2)!
+local o_sl="" o_pa="" o_al="" o_cp=""
+if o_sl="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w112_sema_layout_256_fields.al 2>&1)" \
+    && grep -q '^al test: 3/3$' <<< "$o_sl" \
+    && o_pa="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w112_pco_asm_high_capacity.al 2>&1)" \
+    && grep -q '^al test: 4/4$' <<< "$o_pa" \
+    && o_al="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w112_analyze_lint_high_capacity.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_al" \
+    && o_cp="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_w112_concurrency_poptrie_stream.al 2>&1)" \
+    && grep -q '^al test: 2/2$' <<< "$o_cp"; then
+    ok "110. Wave 112 gate (256-field SemaLayout/Packed 3/3, PCO/Asm 4/4, Analyze/Lint 2/2, Concurrency/Poptrie 2/2 = 11/11) passes"
+else
+    fail "110. Wave 112 gate failed: sl=$o_sl pa=$o_pa al=$o_al cp=$o_cp"
+fi
+}
+
 # Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
 # (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
@@ -3353,7 +3376,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3397,7 +3420,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 109); do
+for tid in $(seq 1 110); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3415,4 +3438,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 109 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 110 ]]

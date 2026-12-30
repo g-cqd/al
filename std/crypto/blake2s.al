@@ -91,23 +91,53 @@ pub struct Blake2s: Sendable {
         b = Blake2s.rotr32(b ^ c, 7)
     }
 
+    /// Single-proxy ARM64 NEON 64-byte block loader (`4 × Simd16<u8>.load().asSimd4()`, zero byte bounds checks).
+    @inline(always)
+    private @target(neon) static fun loadBlock16(_ src: Span<u8>, at off: usize, m: inout Span<u32>)
+    spec { effects no_alloc, no_recursion; requires off <= 1_000_000_000 && off + 64 <= src.count && m.count >= 16 } {
+        Simd16<u8>.load(src, at: off).asSimd4().store(&m, at: 0)
+        Simd16<u8>.load(src, at: off +% 16).asSimd4().store(&m, at: 4)
+        Simd16<u8>.load(src, at: off +% 32).asSimd4().store(&m, at: 8)
+        Simd16<u8>.load(src, at: off +% 48).asSimd4().store(&m, at: 12)
+    }
+
+    /// Single-proxy x86-64 AVX2 64-byte block loader.
+    @inline(always)
+    private @target(avx2) static fun loadBlock16(_ src: Span<u8>, at off: usize, m: inout Span<u32>)
+    spec { effects no_alloc, no_recursion; requires off <= 1_000_000_000 && off + 64 <= src.count && m.count >= 16 } {
+        Simd16<u8>.load(src, at: off).asSimd4().store(&m, at: 0)
+        Simd16<u8>.load(src, at: off +% 16).asSimd4().store(&m, at: 4)
+        Simd16<u8>.load(src, at: off +% 32).asSimd4().store(&m, at: 8)
+        Simd16<u8>.load(src, at: off +% 48).asSimd4().store(&m, at: 12)
+    }
+
+    /// Single-proxy x86-64 AVX-512 64-byte block loader.
+    @inline(always)
+    private @target(avx512) static fun loadBlock16(_ src: Span<u8>, at off: usize, m: inout Span<u32>)
+    spec { effects no_alloc, no_recursion; requires off <= 1_000_000_000 && off + 64 <= src.count && m.count >= 16 } {
+        Simd16<u8>.load(src, at: off).asSimd4().store(&m, at: 0)
+        Simd16<u8>.load(src, at: off +% 16).asSimd4().store(&m, at: 4)
+        Simd16<u8>.load(src, at: off +% 32).asSimd4().store(&m, at: 8)
+        Simd16<u8>.load(src, at: off +% 48).asSimd4().store(&m, at: 12)
+    }
+
+    /// Single-proxy portable scalar 64-byte block loader (`16 × Endian.loadLE32`).
+    @inline(always)
+    private @target(scalar) static fun loadBlock16(_ src: Span<u8>, at off: usize, m: inout Span<u32>)
+    spec { effects no_alloc, no_recursion; requires off <= 1_000_000_000 && off + 64 <= src.count && m.count >= 16 } {
+        for i in 0..16 { m[i] = Endian.loadLE32(src, at: off +% i *% 4) }
+    }
+
     /// Fully unrolled 1-cycle ARM64 `ROR` scalar BLAKE2s compression (10 rounds, zero vector gathers).
-    /// Loads the 16 32-bit message words directly via `Simd4<u32>.load` (`4` NEON loads -> `0` byte-bounds checks!).
+    /// Loads the 16 32-bit message words through single-proxy `loadBlock16` (`@target(neon|avx2|avx512|scalar)`).
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     private static fun compressAt(h: inout Span<u32>, _ src: Span<u8>, at off: usize, t0: u32, t1: u32, isLast: bool)
     spec {
         effects no_alloc, no_recursion
-        requires h.count >= 8 && off +% 64 <= src.count
+        requires h.count >= 8 && off <= 1_000_000_000 && off + 64 <= src.count
     } {
-        let w0: Simd4<u32> = Simd16<u8>.load(src, at: off).asSimd4()
-        let w1: Simd4<u32> = Simd16<u8>.load(src, at: off +% 16).asSimd4()
-        let w2: Simd4<u32> = Simd16<u8>.load(src, at: off +% 32).asSimd4()
-        let w3: Simd4<u32> = Simd16<u8>.load(src, at: off +% 48).asSimd4()
         var m = Span<u32>(stack: 16)
-        w0.store(&m, at: 0)
-        w1.store(&m, at: 4)
-        w2.store(&m, at: 8)
-        w3.store(&m, at: 12)
+        Blake2s.loadBlock16(src, at: off, &m)
         var v0: u32 = h[0]
         var v1: u32 = h[1]
         var v2: u32 = h[2]

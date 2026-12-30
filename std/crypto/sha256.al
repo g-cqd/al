@@ -165,6 +165,58 @@ pub struct SHA256: CryptographicHash, Sendable {
     }
 
     @inline(always)
+    private @target(neon) static fun sha256Step(ab: inout Simd4<u32>, ef: inout Simd4<u32>, _ t: Simd4<u32>)
+    spec { effects no_alloc, no_recursion } {
+        let p: Simd4<u32> = ab
+        ab = ab.sha256h(ef, t)
+        ef = ef.sha256h2(p, t)
+    }
+
+    @inline(always)
+    private @target(avx2) static fun sha256Step(ab: inout Simd4<u32>, ef: inout Simd4<u32>, _ t: Simd4<u32>)
+    spec { effects no_alloc, no_recursion } {
+        let p: Simd4<u32> = ab
+        ab = ab.sha256h(ef, t)
+        ef = ef.sha256h2(p, t)
+    }
+
+    @inline(always)
+    private @target(avx512) static fun sha256Step(ab: inout Simd4<u32>, ef: inout Simd4<u32>, _ t: Simd4<u32>)
+    spec { effects no_alloc, no_recursion } {
+        let p: Simd4<u32> = ab
+        ab = ab.sha256h(ef, t)
+        ef = ef.sha256h2(p, t)
+    }
+
+    @inline(always)
+    private @target(scalar) static fun sha256Step(ab: inout Simd4<u32>, ef: inout Simd4<u32>, _ t: Simd4<u32>)
+    spec { effects no_alloc, no_recursion } { }
+
+    @inline(always)
+    private @target(neon) static fun sha256Schedule(_ w0: Simd4<u32>, _ w1: Simd4<u32>, _ w2: Simd4<u32>, _ w3: Simd4<u32>) -> Simd4<u32>
+    spec { effects no_alloc, no_recursion } {
+        w0.sha256su0(w1).sha256su1(w2, w3)
+    }
+
+    @inline(always)
+    private @target(avx2) static fun sha256Schedule(_ w0: Simd4<u32>, _ w1: Simd4<u32>, _ w2: Simd4<u32>, _ w3: Simd4<u32>) -> Simd4<u32>
+    spec { effects no_alloc, no_recursion } {
+        w0.sha256su0(w1).sha256su1(w2, w3)
+    }
+
+    @inline(always)
+    private @target(avx512) static fun sha256Schedule(_ w0: Simd4<u32>, _ w1: Simd4<u32>, _ w2: Simd4<u32>, _ w3: Simd4<u32>) -> Simd4<u32>
+    spec { effects no_alloc, no_recursion } {
+        w0.sha256su0(w1).sha256su1(w2, w3)
+    }
+
+    @inline(always)
+    private @target(scalar) static fun sha256Schedule(_ w0: Simd4<u32>, _ w1: Simd4<u32>, _ w2: Simd4<u32>, _ w3: Simd4<u32>) -> Simd4<u32>
+    spec { effects no_alloc, no_recursion } {
+        w0
+    }
+
+    @inline(always)
     private static fun compressSimdRegs(
         h0: inout Simd4<u32>, h1: inout Simd4<u32>,
         _ blk: Span<u8>, at off: usize, _ k: Span<u32>
@@ -173,7 +225,6 @@ pub struct SHA256: CryptographicHash, Sendable {
         effects no_alloc, no_recursion
         requires off <= 1_000_000_000 && off + 64 <= blk.count && k.count >= 64
     } {
-        guard Target.arch == .arm64 || Target.arch == .x86_64 else { return }
         var ab: Simd4<u32> = h0
         var ef: Simd4<u32> = h1
         var w0: Simd4<u32> = Simd4<u32>.load(blk, at: off).bswap()
@@ -182,43 +233,19 @@ pub struct SHA256: CryptographicHash, Sendable {
         var w3: Simd4<u32> = Simd4<u32>.load(blk, at: off +% 48).bswap()
         for q in 0..3 {
             let base: usize = q *% 16
-            var t: Simd4<u32> = w0.add(Simd4<u32>.load(k, at: base))
-            var p: Simd4<u32> = ab
-            ab = ab.sha256h(ef, t)
-            ef = ef.sha256h2(p, t)
-            w0 = w0.sha256su0(w1).sha256su1(w2, w3)
-            t = w1.add(Simd4<u32>.load(k, at: base +% 4))
-            p = ab
-            ab = ab.sha256h(ef, t)
-            ef = ef.sha256h2(p, t)
-            w1 = w1.sha256su0(w2).sha256su1(w3, w0)
-            t = w2.add(Simd4<u32>.load(k, at: base +% 8))
-            p = ab
-            ab = ab.sha256h(ef, t)
-            ef = ef.sha256h2(p, t)
-            w2 = w2.sha256su0(w3).sha256su1(w0, w1)
-            t = w3.add(Simd4<u32>.load(k, at: base +% 12))
-            p = ab
-            ab = ab.sha256h(ef, t)
-            ef = ef.sha256h2(p, t)
-            w3 = w3.sha256su0(w0).sha256su1(w1, w2)
+            SHA256.sha256Step(&ab, &ef, w0.add(Simd4<u32>.load(k, at: base)))
+            w0 = SHA256.sha256Schedule(w0, w1, w2, w3)
+            SHA256.sha256Step(&ab, &ef, w1.add(Simd4<u32>.load(k, at: base +% 4)))
+            w1 = SHA256.sha256Schedule(w1, w2, w3, w0)
+            SHA256.sha256Step(&ab, &ef, w2.add(Simd4<u32>.load(k, at: base +% 8)))
+            w2 = SHA256.sha256Schedule(w2, w3, w0, w1)
+            SHA256.sha256Step(&ab, &ef, w3.add(Simd4<u32>.load(k, at: base +% 12)))
+            w3 = SHA256.sha256Schedule(w3, w0, w1, w2)
         }
-        var t: Simd4<u32> = w0.add(Simd4<u32>.load(k, at: 48))
-        var p: Simd4<u32> = ab
-        ab = ab.sha256h(ef, t)
-        ef = ef.sha256h2(p, t)
-        t = w1.add(Simd4<u32>.load(k, at: 52))
-        p = ab
-        ab = ab.sha256h(ef, t)
-        ef = ef.sha256h2(p, t)
-        t = w2.add(Simd4<u32>.load(k, at: 56))
-        p = ab
-        ab = ab.sha256h(ef, t)
-        ef = ef.sha256h2(p, t)
-        t = w3.add(Simd4<u32>.load(k, at: 60))
-        p = ab
-        ab = ab.sha256h(ef, t)
-        ef = ef.sha256h2(p, t)
+        SHA256.sha256Step(&ab, &ef, w0.add(Simd4<u32>.load(k, at: 48)))
+        SHA256.sha256Step(&ab, &ef, w1.add(Simd4<u32>.load(k, at: 52)))
+        SHA256.sha256Step(&ab, &ef, w2.add(Simd4<u32>.load(k, at: 56)))
+        SHA256.sha256Step(&ab, &ef, w3.add(Simd4<u32>.load(k, at: 60)))
         h0 = h0.add(ab)
         h1 = h1.add(ef)
     }
@@ -377,42 +404,36 @@ pub struct SHA256: CryptographicHash, Sendable {
         ConstantTime.wipe(&h)
     }
 
-    private static fun hashCore(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
-    spec {
-        effects no_alloc, no_recursion
-        requires totalLength <= msg.count && totalLength <= 1_000_000_000
-        requires out.count >= 32
-    } {
-        if Target.arch == .arm64 || Target.arch == .x86_64 {
-            SHA256.hashCoreHw(msg, len: totalLength, &out)
-        } else {
-            SHA256.hashCoreScalar(msg, len: totalLength, &out)
-        }
+    private @target(neon) static fun hashCore(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
+    spec { effects no_alloc, no_recursion; requires totalLength <= msg.count && totalLength <= 1_000_000_000 && out.count >= 32 } {
+        SHA256.hashCoreHw(msg, len: totalLength, &out)
+    }
+    private @target(avx2) static fun hashCore(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
+    spec { effects no_alloc, no_recursion; requires totalLength <= msg.count && totalLength <= 1_000_000_000 && out.count >= 32 } {
+        SHA256.hashCoreHw(msg, len: totalLength, &out)
+    }
+    private @target(avx512) static fun hashCore(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
+    spec { effects no_alloc, no_recursion; requires totalLength <= msg.count && totalLength <= 1_000_000_000 && out.count >= 32 } {
+        SHA256.hashCoreHw(msg, len: totalLength, &out)
+    }
+    private @target(scalar) static fun hashCore(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
+    spec { effects no_alloc, no_recursion; requires totalLength <= msg.count && totalLength <= 1_000_000_000 && out.count >= 32 } {
+        SHA256.hashCoreScalar(msg, len: totalLength, &out)
     }
 
-    /// Computes the FIPS 180-4 SHA-256 digest of `msg[0..totalLength)` into `out[0..32)`.
-    /// Uses hardware SHA-256 (`target(simd)`: ARMv8 `SHA256H/H2/SU0/SU1` & x86-64 SHA-NI `sha256rnds2/msg1/msg2`)
-    /// with automatic portable `target(scalar)` fallback.
-    ///
+    /// Computes the FIPS 180-4 SHA-256 digest of `msg[0..totalLength)` into `out[0..32)` (`@target(neon|avx2|avx512|scalar)`).
     /// @req(FIPS-180-4)
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun hash(_ msg: Span<u8>, out: inout Span<u8>)
-    spec {
-        effects constant_time, no_alloc, no_recursion
-        requires msg.count <= 1_000_000_000 && out.count >= 32
-    } {
+    spec { effects constant_time, no_alloc, no_recursion; requires msg.count <= 1_000_000_000 && out.count >= 32 } {
         SHA256.hashCore(msg, len: msg.count, &out)
     }
 
     /// Buffer-free ergonomic FIPS 180-4 SHA-256 returning a 32-byte `Digest32` value struct (0 heap allocs!).
-    ///
     /// @req(FIPS-180-4)
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun hash(_ data: Span<u8>) -> Digest32
-    spec {
-        effects constant_time, no_alloc, no_recursion
-        requires data.count <= 1_000_000_000
-    } {
+    spec { effects constant_time, no_alloc, no_recursion; requires data.count <= 1_000_000_000 } {
         var out = Span<u8>(stack: 32)
         SHA256.hashCore(data, len: data.count, &out)
         let d: Digest32 = Digest32.fromBytes(out)
@@ -421,26 +442,18 @@ pub struct SHA256: CryptographicHash, Sendable {
     }
 
     /// `CryptographicHash.digest`: FIPS 180-4 SHA-256 32-byte digest (`effects constant_time, no_alloc, no_recursion`).
-    ///
     /// @req(FIPS-180-4)
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun digest(_ message: Span<u8>, out: inout Span<u8>)
-    spec {
-        effects constant_time, no_alloc, no_recursion
-        requires message.count <= 1_000_000_000 && out.count >= 32
-    } {
+    spec { effects constant_time, no_alloc, no_recursion; requires message.count <= 1_000_000_000 && out.count >= 32 } {
         SHA256.hashCore(message, len: message.count, &out)
     }
 
     /// Hardware-accelerated SHA-256 entry point (`SHA256.hash` dispatches to ARMv8 SHA-256 / x86-64 SHA-NI automatically).
-    ///
     /// @req(FIPS-180-4)
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun hashSimd(_ msg: Span<u8>, out: inout Span<u8>)
-    spec {
-        effects constant_time, no_alloc, no_recursion
-        requires msg.count <= 1_000_000_000 && out.count >= 32
-    } {
+    spec { effects constant_time, no_alloc, no_recursion; requires msg.count <= 1_000_000_000 && out.count >= 32 } {
         SHA256.hashCore(msg, len: msg.count, &out)
     }
 }
@@ -451,24 +464,16 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
         var digest = Span<u8>(capacity: 32)
         var tmp = Span<u8>(capacity: 4)
         SHA256.storeBE32(&tmp, at: 0, 0x12345678)
-        let rt: u32 = SHA256.loadBE32(tmp, at: 0)
         SHA256.hash(msg[0..0], &digest)
-        expect(SHA256.digestByteCount == 32 && SHA256.blockByteCount == 64)
-        expect(SHA256.rotr(0x80000001, by: 1) == 0xc0000000)
-        expect(SHA256.ch(0xFF00FF00, 0x12345678, 0x9ABCDEF0) == 0x12BC56F0)
-        expect(SHA256.maj(0xF0F0F0F0, 0xCCCC0000, 0xAAAA5555) == 0xE8E85050)
-        expect(rt == 0x12345678)
-        expect(digest[0] == 0xe3 && digest[1] == 0xb0 && digest[2] == 0xc4 && digest[3] == 0x42)
-        expect(digest[30] == 0xb8 && digest[31] == 0x55)
+        expect(SHA256.digestByteCount == 32 && SHA256.blockByteCount == 64 && SHA256.loadBE32(tmp, at: 0) == 0x12345678)
+        expect(SHA256.rotr(0x80000001, by: 1) == 0xc0000000 && SHA256.ch(0xFF00FF00, 0x12345678, 0x9ABCDEF0) == 0x12BC56F0 && SHA256.maj(0xF0F0F0F0, 0xCCCC0000, 0xAAAA5555) == 0xE8E85050)
+        expect(digest[0] == 0xe3 && digest[1] == 0xb0 && digest[2] == 0xc4 && digest[3] == 0x42 && digest[30] == 0xb8 && digest[31] == 0x55)
     }
 
     test "SHA-256 \"abc\" matches ba7816bf8f01cfea...15ad" {
-        let msg: Span<u8> = "abc"
         var digest = Span<u8>(capacity: 32)
-        SHA256.hash(msg, &digest)
-        expect(digest[0] == 0xba && digest[1] == 0x78 && digest[2] == 0x16 && digest[3] == 0xbf)
-        expect(digest[4] == 0x8f && digest[5] == 0x01 && digest[6] == 0xcf && digest[7] == 0xea)
-        expect(digest[30] == 0x15 && digest[31] == 0xad)
+        SHA256.hash("abc", &digest)
+        expect(digest[0] == 0xba && digest[1] == 0x78 && digest[2] == 0x16 && digest[3] == 0xbf && digest[4] == 0x8f && digest[5] == 0x01 && digest[6] == 0xcf && digest[7] == 0xea && digest[30] == 0x15 && digest[31] == 0xad)
     }
 
     test "SHA-256 two-block 56-byte NIST vector & multi-block hashSimd parity" {
@@ -477,11 +482,7 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
         var dSimd = Span<u8>(stack: 32)
         SHA256.hash(msg, &digest)
         SHA256.hashSimd(msg, &dSimd)
-        expect(digest[0] == 0x24 && digest[1] == 0x8d && digest[2] == 0x6a && digest[3] == 0x61)
-        expect(digest[4] == 0xd2 && digest[5] == 0x06 && digest[6] == 0x38 && digest[7] == 0xb8)
-        expect(digest[30] == 0x06 && digest[31] == 0xc1 && ConstantTime.equalBytes(digest, dSimd))
-
-        // Exercise 64B, 128B, and 200B multi-block paths against scalar reference
+        expect(digest[0] == 0x24 && digest[1] == 0x8d && digest[2] == 0x6a && digest[3] == 0x61 && digest[4] == 0xd2 && digest[5] == 0x06 && digest[6] == 0x38 && digest[7] == 0xb8 && digest[30] == 0x06 && digest[31] == 0xc1 && ConstantTime.equalBytes(digest, dSimd))
         var buf = Span<u8>(stack: 200)
         for i in 0..200 { buf[i] = ((i *% 29) +% 13) as u8 }
         SHA256.hash(buf, &digest)

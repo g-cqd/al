@@ -98,9 +98,9 @@ pub struct RotaryEmbedding: Sendable {
             return baseFreq
         }
         let trained = cfg.originalContext as f32
-        let rawLow: f32 = FloatMath.floor(RotaryEmbedding.yarnBound(headDim: headDim, theta: theta, trained: trained, rotations: cfg.highParam))
+        let rawLow: f32 = Math.floor32(RotaryEmbedding.yarnBound(headDim: headDim, theta: theta, trained: trained, rotations: cfg.highParam))
         let lo: f32 = rawLow > 0.0 ? rawLow : 0.0
-        let rawHigh: f32 = FloatMath.ceil(RotaryEmbedding.yarnBound(headDim: headDim, theta: theta, trained: trained, rotations: cfg.lowParam))
+        let rawHigh: f32 = Math.ceil32(RotaryEmbedding.yarnBound(headDim: headDim, theta: theta, trained: trained, rotations: cfg.lowParam))
         let maxHi: f32 = (headDim as f32) - 1.0
         var hi: f32 = rawHigh < maxHi ? rawHigh : maxHi
         if lo == hi {
@@ -141,7 +141,7 @@ pub struct RotaryEmbedding: Sendable {
     }
 
     /// Applies Hugging Face NeoX split-half RoPE in place to `numHeads` contiguous heads of width `headDim`.
-    /// Hoists `cos`/`sin` outside the head loop (`1x` trig per pair instead of `numHeads`x, bit-identical).
+    /// Precomputes `cos`/`sin` once on stack (`half <= 512`) and rotates 4 pairs/iter with NEON `Simd4<f32>` `FMLA.4S`.
     pub static fun applyNeoX(
         vec: inout Span<f32>,
         numHeads: usize,
@@ -158,6 +158,40 @@ pub struct RotaryEmbedding: Sendable {
             return true
         }
         let posF = pos as f32
+        if half <= 512 {
+            var cosTab = Span<f32>(stack: 512)
+            var sinTab = Span<f32>(stack: 512)
+            for i in 0..half {
+                let angle: f32 = posF * invFreq[i]
+                cosTab[i] = FloatMath.cos(angle)
+                sinTab[i] = FloatMath.sin(angle)
+            }
+            let vZero = Simd4<f32>.splat(0.0)
+            for h in 0..numHeads {
+                let base: usize = h *% headDim
+                var i: usize = 0
+                while i +% 4 <= half limit 128 {
+                    let vx0 = Simd4<f32>.load(vec, at: base +% i)
+                    let vx1 = Simd4<f32>.load(vec, at: base +% half +% i)
+                    let vc = Simd4<f32>.load(cosTab, at: i)
+                    let vs = Simd4<f32>.load(sinTab, at: i)
+                    let negVs = vZero.sub(vs)
+                    vx1.fma(negVs, vx0.mul(vc)).store(&vec, at: base +% i)
+                    vx0.fma(vs, vx1.mul(vc)).store(&vec, at: base +% half +% i)
+                    i +%= 4
+                }
+                while i < half limit 4 {
+                    let c: f32 = cosTab[i]
+                    let s: f32 = sinTab[i]
+                    let x0: f32 = vec[base +% i]
+                    let x1: f32 = vec[base +% half +% i]
+                    vec[base +% i] = Math.fma32(x0, c, 0.0 - x1 * s)
+                    vec[base +% half +% i] = Math.fma32(x0, s, x1 * c)
+                    i +%= 1
+                }
+            }
+            return true
+        }
         for i in 0..half {
             let angle: f32 = posF * invFreq[i]
             let c: f32 = FloatMath.cos(angle)
@@ -166,14 +200,15 @@ pub struct RotaryEmbedding: Sendable {
                 let base: usize = h *% headDim
                 let x0: f32 = vec[base +% i]
                 let x1: f32 = vec[base +% half +% i]
-                vec[base +% i] = x0 * c - x1 * s
-                vec[base +% half +% i] = x0 * s + x1 * c
+                vec[base +% i] = Math.fma32(x0, c, 0.0 - x1 * s)
+                vec[base +% half +% i] = Math.fma32(x0, s, x1 * c)
             }
         }
         true
     }
 
     /// Applies GPT-J interleaved RoPE in place (`(2i, 2i + 1)`) to `numHeads` contiguous heads of width `headDim`.
+    /// Uses stack-hoisted `cos`/`sin` tables + `Math.fma32` (`FMADD`) sequentially per head for L1 cache locality.
     pub static fun applyInterleaved(
         vec: inout Span<f32>,
         numHeads: usize,
@@ -190,6 +225,28 @@ pub struct RotaryEmbedding: Sendable {
             return true
         }
         let posF = pos as f32
+        if half <= 512 {
+            var cosTab = Span<f32>(stack: 512)
+            var sinTab = Span<f32>(stack: 512)
+            for i in 0..half {
+                let angle: f32 = posF * invFreq[i]
+                cosTab[i] = FloatMath.cos(angle)
+                sinTab[i] = FloatMath.sin(angle)
+            }
+            for h in 0..numHeads {
+                let base: usize = h *% headDim
+                for i in 0..half {
+                    let c: f32 = cosTab[i]
+                    let s: f32 = sinTab[i]
+                    let idx: usize = base +% (2 *% i)
+                    let x0: f32 = vec[idx]
+                    let x1: f32 = vec[idx +% 1]
+                    vec[idx] = Math.fma32(x0, c, 0.0 - x1 * s)
+                    vec[idx +% 1] = Math.fma32(x0, s, x1 * c)
+                }
+            }
+            return true
+        }
         for i in 0..half {
             let angle: f32 = posF * invFreq[i]
             let c: f32 = FloatMath.cos(angle)
@@ -199,8 +256,8 @@ pub struct RotaryEmbedding: Sendable {
                 let idx: usize = h *% headDim +% off
                 let x0: f32 = vec[idx]
                 let x1: f32 = vec[idx +% 1]
-                vec[idx] = x0 * c - x1 * s
-                vec[idx +% 1] = x0 * s + x1 * c
+                vec[idx] = Math.fma32(x0, c, 0.0 - x1 * s)
+                vec[idx +% 1] = Math.fma32(x0, s, x1 * c)
             }
         }
         true

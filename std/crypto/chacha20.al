@@ -356,7 +356,21 @@ pub struct ChaCha20: Sendable {
         )
     }
 
-    private @target(simd) static fun xorBlocksNeonLoop(
+    private @target(avx512) static fun xorBlocksBulk(
+        _ key: Span<u8>, counter: u32, _ nonce: Span<u8>, _ input: Span<u8>, len n: usize, out: inout Span<u8>
+    ) -> usize
+    spec { effects no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 12 && n <= input.count && n <= out.count && n <= 1_000_000_000; ensures result <= n } {
+        ChaCha20Avx2.xorBlocks8Loop(key, counter: counter, nonce, input, startOff: 0, len: n, &out)
+    }
+
+    private @target(avx2) static fun xorBlocksBulk(
+        _ key: Span<u8>, counter: u32, _ nonce: Span<u8>, _ input: Span<u8>, len n: usize, out: inout Span<u8>
+    ) -> usize
+    spec { effects no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 12 && n <= input.count && n <= out.count && n <= 1_000_000_000; ensures result <= n } {
+        ChaCha20Avx2.xorBlocks8Loop(key, counter: counter, nonce, input, startOff: 0, len: n, &out)
+    }
+
+    private @target(simd) static fun xorBlocksBulk(
         _ key: Span<u8>, counter: u32, _ nonce: Span<u8>, _ input: Span<u8>, len n: usize, out: inout Span<u8>
     ) -> usize
     spec { effects no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 12 && n <= input.count && n <= out.count && n <= 1_000_000_000; ensures result <= n } {
@@ -374,7 +388,7 @@ pub struct ChaCha20: Sendable {
         off
     }
 
-    private @target(neon) static fun xorBlocksNeonLoop(
+    private @target(neon) static fun xorBlocksBulk(
         _ key: Span<u8>, counter: u32, _ nonce: Span<u8>, _ input: Span<u8>, len n: usize, out: inout Span<u8>
     ) -> usize
     spec { effects no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 12 && n <= input.count && n <= out.count && n <= 1_000_000_000; ensures result <= n } {
@@ -397,7 +411,7 @@ pub struct ChaCha20: Sendable {
         off
     }
 
-    private @target(scalar) static fun xorBlocksNeonLoop(
+    private @target(scalar) static fun xorBlocksBulk(
         _ key: Span<u8>, counter: u32, _ nonce: Span<u8>, _ input: Span<u8>, len n: usize, out: inout Span<u8>
     ) -> usize
     spec { effects no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 12 && n <= input.count && n <= out.count && n <= 1_000_000_000; ensures result <= n } { 0 }
@@ -406,9 +420,7 @@ pub struct ChaCha20: Sendable {
         _ key: Span<u8>, counter: u32, _ nonce: Span<u8>, _ input: Span<u8>, len n: usize, out: inout Span<u8>
     )
     spec { effects no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 12 && n <= input.count && n <= out.count && n <= 1_000_000_000 && (counter as u64) + (((n as u64) + 63) >> 6) <= 0x1_0000_0000 } {
-        let done: usize = (Target.arch == .x86_64 || Target.arch == .riscv64)
-            ? ChaCha20Avx2.xorBlocks8Loop(key, counter: counter, nonce, input, startOff: 0, len: n, &out)
-            : ChaCha20.xorBlocksNeonLoop(key, counter: counter, nonce, input, len: n, &out)
+        let done: usize = ChaCha20.xorBlocksBulk(key, counter: counter, nonce, input, len: n, &out)
         if done < n { ChaCha20.xorTailCore(key, counter: counter +% ((done >> 6) as u32), nonce, input, startOff: done, len: n, &out) }
     }
 

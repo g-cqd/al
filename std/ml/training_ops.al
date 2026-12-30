@@ -54,8 +54,14 @@ pub struct TrainingOps: Sendable {
         if vocabSize == 0 || targetId >= vocabSize || vocabSize > logits.count || vocabSize > gradOut.count {
             return -1.0
         }
-        for i in 0..vocabSize {
-            gradOut[i] = logits[i]
+        var ci: usize = 0
+        while ci +% 4 <= vocabSize limit 262_144 {
+            Simd4<f32>.load(logits, at: ci).store(&gradOut, at: ci)
+            ci +%= 4
+        }
+        while ci < vocabSize limit 4 {
+            gradOut[ci] = logits[ci]
+            ci +%= 1
         }
         if !NnOps.softmaxInPlace(&gradOut, count: vocabSize) {
             return -1.0
@@ -74,7 +80,28 @@ pub struct TrainingOps: Sendable {
         if count == 0 || count > grads.count || maxNorm <= 0.0 {
             return -1.0
         }
-        let norm: f32 = FloatMath.sqrt(dotF32(grads, grads, count: count))
+        var vSq0 = Simd4<f32>.splat(0.0)
+        var vSq1 = Simd4<f32>.splat(0.0)
+        var ni: usize = 0
+        while ni +% 8 <= count limit 131_072 {
+            let g0 = Simd4<f32>.load(grads, at: ni)
+            let g1 = Simd4<f32>.load(grads, at: ni +% 4)
+            vSq0 = g0.fma(g0, vSq0)
+            vSq1 = g1.fma(g1, vSq1)
+            ni +%= 8
+        }
+        if ni +% 4 <= count {
+            let g0 = Simd4<f32>.load(grads, at: ni)
+            vSq0 = g0.fma(g0, vSq0)
+            ni +%= 4
+        }
+        var sqSum: f32 = vSq0.add(vSq1).reduceAdd()
+        while ni < count limit 4 {
+            let g: f32 = grads[ni]
+            sqSum = Math.fma32(g, g, sqSum)
+            ni +%= 1
+        }
+        let norm: f32 = Math.sqrt32(sqSum)
         if norm > maxNorm && FloatMath.isFinite(norm) {
             let scale: f32 = maxNorm / norm
             let vScale = Simd4<f32>.splat(scale)
@@ -92,7 +119,7 @@ pub struct TrainingOps: Sendable {
     }
 
     /// Executes one decoupled AdamW optimizer step over `params[0..count)` using `grads`, first moment `m`,
-    /// and second moment `v` in place (4-wide NEON SIMD for moments + scalar `sqrt` update).
+    /// and second moment `v` in place (fully vectorized 4-wide NEON `FMLA.4S`, `FSQRT.4S`, `FDIV.4S`).
     pub static fun adamWStep(
         params: inout Span<f32>,
         _ grads: Span<f32>,
@@ -114,34 +141,32 @@ pub struct TrainingOps: Sendable {
         let v1mb1 = Simd4<f32>.splat(oneMinusB1)
         let vb2 = Simd4<f32>.splat(cfg.beta2)
         let v1mb2 = Simd4<f32>.splat(oneMinusB2)
+        let vInvBc1 = Simd4<f32>.splat(invBc1)
+        let vInvBc2 = Simd4<f32>.splat(invBc2)
+        let vEps = Simd4<f32>.splat(cfg.eps)
+        let vDecay = Simd4<f32>.splat(decayMult)
+        let vNegLr = Simd4<f32>.splat(0.0 - cfg.lr)
         var i: usize = 0
         while i +% 4 <= count limit 262_144 {
             let vg = Simd4<f32>.load(grads, at: i)
-            let vm = Simd4<f32>.load(mState, at: i).mul(vb1).add(vg.mul(v1mb1))
-            let vv = Simd4<f32>.load(vState, at: i).mul(vb2).add(vg.mul(vg).mul(v1mb2))
+            let vm = vg.fma(v1mb1, Simd4<f32>.load(mState, at: i).mul(vb1))
+            let vv = vg.mul(vg).fma(v1mb2, Simd4<f32>.load(vState, at: i).mul(vb2))
             vm.store(&mState, at: i)
             vv.store(&vState, at: i)
-            let m0: f32 = mState[i] * invBc1
-            let m1: f32 = mState[i +% 1] * invBc1
-            let m2: f32 = mState[i +% 2] * invBc1
-            let m3: f32 = mState[i +% 3] * invBc1
-            let v0: f32 = vState[i] * invBc2
-            let v1: f32 = vState[i +% 1] * invBc2
-            let v2: f32 = vState[i +% 2] * invBc2
-            let v3: f32 = vState[i +% 3] * invBc2
-            params[i] = params[i] * decayMult - cfg.lr * (m0 / (Math.sqrt32(v0) + cfg.eps))
-            params[i +% 1] = params[i +% 1] * decayMult - cfg.lr * (m1 / (Math.sqrt32(v1) + cfg.eps))
-            params[i +% 2] = params[i +% 2] * decayMult - cfg.lr * (m2 / (Math.sqrt32(v2) + cfg.eps))
-            params[i +% 3] = params[i +% 3] * decayMult - cfg.lr * (m3 / (Math.sqrt32(v3) + cfg.eps))
+            let mHat = vm.mul(vInvBc1)
+            let denom = vv.mul(vInvBc2).sqrt().add(vEps)
+            let upd = mHat.div(denom)
+            let vp = Simd4<f32>.load(params, at: i)
+            upd.fma(vNegLr, vp.mul(vDecay)).store(&params, at: i)
             i +%= 4
         }
         while i < count limit 4 {
             let g: f32 = grads[i]
-            let m: f32 = cfg.beta1 * mState[i] + oneMinusB1 * g
-            let v: f32 = cfg.beta2 * vState[i] + oneMinusB2 * g * g
+            let m: f32 = Math.fma32(oneMinusB1, g, cfg.beta1 * mState[i])
+            let v: f32 = Math.fma32(oneMinusB2, g * g, cfg.beta2 * vState[i])
             mState[i] = m
             vState[i] = v
-            params[i] = params[i] * decayMult - cfg.lr * ((m * invBc1) / (Math.sqrt32(v * invBc2) + cfg.eps))
+            params[i] = Math.fma32(0.0 - cfg.lr, (m * invBc1) / (Math.sqrt32(v * invBc2) + cfg.eps), params[i] * decayMult)
             i +%= 1
         }
         true
@@ -225,8 +250,15 @@ pub struct TrainingOps: Sendable {
         if !TrainingOps.hasLoraBwdBuffers(dIn: dIn, rank: rank, dOut: dOut, x, h, matB, dY, dHScratch, dA, dB) {
             return false
         }
-        for r in 0..rank {
-            dHScratch[r] = 0.0
+        let vZero = Simd4<f32>.splat(0.0)
+        var rz: usize = 0
+        while rz +% 4 <= rank limit 1024 {
+            vZero.store(&dHScratch, at: rz)
+            rz +%= 4
+        }
+        while rz < rank limit 4 {
+            dHScratch[rz] = 0.0
+            rz +%= 1
         }
         for o in 0..dOut {
             let sDy: f32 = scale * dY[o]

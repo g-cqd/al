@@ -120,15 +120,23 @@ pub struct QuantTransformer: Sendable {
         kCache: inout Span<f32>, vCache: inout Span<f32>
     ) -> bool
     spec { effects no_alloc, no_recursion } {
+        let hd: usize = kvLayout.headDim
         for kvh in 0..kvLayout.numKvHeads {
             let dstOff: usize = kvLayout.slotOffset(layer: layer, pos: pos, kvHead: kvh)
-            let srcOff: usize = kvh *% kvLayout.headDim
-            if dstOff +% kvLayout.headDim > kCache.count || dstOff +% kvLayout.headDim > vCache.count {
+            let srcOff: usize = kvh *% hd
+            if dstOff +% hd > kCache.count || dstOff +% hd > vCache.count {
                 return false
             }
-            for d in 0..kvLayout.headDim {
+            var d: usize = 0
+            while d +% 4 <= hd limit 1024 {
+                Simd4<f32>.load(kVec, at: srcOff +% d).store(&kCache, at: dstOff +% d)
+                Simd4<f32>.load(vVec, at: srcOff +% d).store(&vCache, at: dstOff +% d)
+                d +%= 4
+            }
+            while d < hd limit 4 {
                 kCache[dstOff +% d] = kVec[srcOff +% d]
                 vCache[dstOff +% d] = vVec[srcOff +% d]
+                d +%= 1
             }
         }
         true

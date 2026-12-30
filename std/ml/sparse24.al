@@ -29,8 +29,8 @@ pub struct Sparse24: Sendable {
     } {
         var b0: usize = 0
         var b1: usize = 1
-        var m0: f32 = FloatMath.abs(dense[gBase])
-        var m1: f32 = FloatMath.abs(dense[gBase +% 1])
+        var m0: f32 = Math.abs32(dense[gBase])
+        var m1: f32 = Math.abs32(dense[gBase +% 1])
         if m1 > m0 {
             let ti: usize = b0
             b0 = b1
@@ -40,7 +40,7 @@ pub struct Sparse24: Sendable {
             m1 = tm
         }
         for j in 2..4 {
-            let m: f32 = FloatMath.abs(dense[gBase +% j])
+            let m: f32 = Math.abs32(dense[gBase +% j])
             if m > m0 {
                 b1 = b0
                 m1 = m0
@@ -99,7 +99,7 @@ pub struct Sparse24: Sendable {
         true
     }
 
-    /// Computes one 2:4 sparse row dot product with 2-group (8-column) unrolling & 4 independent FMA accumulators.
+    /// Computes one 2:4 sparse row dot product using 4-wide NEON `Simd4<f32>.fma` (`FMLA.4S`) over 2-group (8-column) chunks.
     private static fun dotSparse24Row(
         _ values: Span<f32>,
         valBase: usize,
@@ -109,22 +109,53 @@ pub struct Sparse24: Sendable {
         groupsPerRow: usize
     ) -> f32
     spec { effects no_alloc, no_recursion } {
-        var a0: f32 = 0.0
-        var a1: f32 = 0.0
-        var a2: f32 = 0.0
-        var a3: f32 = 0.0
+        var acc0 = Simd4<f32>.splat(0.0)
+        var acc1 = Simd4<f32>.splat(0.0)
         let fullBytes: usize = groupsPerRow >> 1
-        for mb in 0..fullBytes {
-            let mByte: u8 = meta[metaBase +% mb]
+        var mb: usize = 0
+        while mb +% 2 <= fullBytes limit 65_536 {
+            let m0: u8 = meta[metaBase +% mb]
             let g0: usize = mb << 1
-            let vOff: usize = valBase +% (g0 << 1)
-            let xOff: usize = g0 << 2
-            a0 = Math.fma32(values[vOff], x[xOff +% ((mByte & 3) as usize)], a0)
-            a1 = Math.fma32(values[vOff +% 1], x[xOff +% (((mByte >> 2) & 3) as usize)], a1)
-            a2 = Math.fma32(values[vOff +% 2], x[xOff +% 4 +% (((mByte >> 4) & 3) as usize)], a2)
-            a3 = Math.fma32(values[vOff +% 3], x[xOff +% 4 +% (((mByte >> 6) & 3) as usize)], a3)
+            let v0Off: usize = valBase +% (g0 << 1)
+            let x0Off: usize = g0 << 2
+            let vv0 = Simd4<f32>.load(values, at: v0Off)
+            let vx0 = Simd4<f32>.make(
+                x[x0Off +% ((m0 & 3) as usize)],
+                x[x0Off +% (((m0 >> 2) & 3) as usize)],
+                x[x0Off +% 4 +% (((m0 >> 4) & 3) as usize)],
+                x[x0Off +% 4 +% (((m0 >> 6) & 3) as usize)]
+            )
+            acc0 = vv0.fma(vx0, acc0)
+
+            let m1: u8 = meta[metaBase +% mb +% 1]
+            let g1: usize = (mb +% 1) << 1
+            let v1Off: usize = valBase +% (g1 << 1)
+            let x1Off: usize = g1 << 2
+            let vv1 = Simd4<f32>.load(values, at: v1Off)
+            let vx1 = Simd4<f32>.make(
+                x[x1Off +% ((m1 & 3) as usize)],
+                x[x1Off +% (((m1 >> 2) & 3) as usize)],
+                x[x1Off +% 4 +% (((m1 >> 4) & 3) as usize)],
+                x[x1Off +% 4 +% (((m1 >> 6) & 3) as usize)]
+            )
+            acc1 = vv1.fma(vx1, acc1)
+            mb +%= 2
         }
-        var total: f32 = (a0 + a1) + (a2 + a3)
+        if mb < fullBytes {
+            let m0: u8 = meta[metaBase +% mb]
+            let g0: usize = mb << 1
+            let v0Off: usize = valBase +% (g0 << 1)
+            let x0Off: usize = g0 << 2
+            let vv0 = Simd4<f32>.load(values, at: v0Off)
+            let vx0 = Simd4<f32>.make(
+                x[x0Off +% ((m0 & 3) as usize)],
+                x[x0Off +% (((m0 >> 2) & 3) as usize)],
+                x[x0Off +% 4 +% (((m0 >> 4) & 3) as usize)],
+                x[x0Off +% 4 +% (((m0 >> 6) & 3) as usize)]
+            )
+            acc0 = vv0.fma(vx0, acc0)
+        }
+        var total: f32 = acc0.add(acc1).reduceAdd()
         if (groupsPerRow & 1) != 0 {
             let lastG: usize = groupsPerRow -% 1
             let mByte: u8 = meta[metaBase +% fullBytes]

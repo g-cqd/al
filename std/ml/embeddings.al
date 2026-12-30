@@ -31,11 +31,11 @@ pub enum PoolingMode: u32 {
 
 /// `al` embedding pooling, Matryoshka L2 normalization, and SIMD Top-K cosine retrieval engine.
 pub struct Embeddings: Sendable {
-    /// Normalizes `vec[0..dim)` in place to unit L2 norm (`v / max(||v||_2, 1e-12)`) using 256-bit `Simd8<f32>`.
+    /// Normalizes `vec[0..dim)` in place to unit L2 norm (`v / max(||v||_2, 1e-12)`) using NEON SIMD.
     pub static fun l2NormalizeInPlace(vec: inout Span<f32>, dim: usize) -> bool
     spec { effects no_alloc, no_recursion } {
         if dim == 0 || dim > vec.count { return false }
-        let norm: f32 = FloatMath.sqrt(dotF32(vec, vec, count: dim))
+        let norm: f32 = Math.sqrt32(dotF32(vec, vec, count: dim))
         if norm <= 0.000000000001 || !FloatMath.isFinite(norm) { return false }
         let inv: f32 = 1.0 / norm
         let vInv8: Simd8<f32> = Simd8<f32>.splat(inv)
@@ -44,7 +44,11 @@ pub struct Embeddings: Sendable {
             (Simd8<f32>.load(vec, i) * vInv8).store(&vec, i)
             i +%= 8
         }
-        while i < dim limit 8 {
+        if i +% 4 <= dim {
+            Simd4<f32>.load(vec, at: i).mul(Simd4<f32>.splat(inv)).store(&vec, at: i)
+            i +%= 4
+        }
+        while i < dim limit 4 {
             vec[i] = vec[i] * inv
             i +%= 1
         }
@@ -53,12 +57,29 @@ pub struct Embeddings: Sendable {
 
     private static fun copySlice(_ src: Span<f32>, srcOff: usize, outDim: usize, out: inout Span<f32>)
     spec { effects no_alloc, no_recursion } {
-        for d in 0..outDim { out[d] = src[srcOff +% d] }
+        var d: usize = 0
+        while d +% 4 <= outDim limit 65_536 {
+            Simd4<f32>.load(src, at: srcOff +% d).store(&out, at: d)
+            d +%= 4
+        }
+        while d < outDim limit 4 {
+            out[d] = src[srcOff +% d]
+            d +%= 1
+        }
     }
 
     private static fun poolMeanSimd(_ hidden: Span<f32>, seqLen: usize, hiddenDim: usize, outDim: usize, weighted: bool, out: inout Span<f32>)
     spec { effects no_alloc, no_recursion } {
-        for d in 0..outDim { out[d] = 0.0 }
+        let vZero = Simd4<f32>.splat(0.0)
+        var z: usize = 0
+        while z +% 4 <= outDim limit 65_536 {
+            vZero.store(&out, at: z)
+            z +%= 4
+        }
+        while z < outDim limit 4 {
+            out[z] = 0.0
+            z +%= 1
+        }
         var totalWeight: f32 = 0.0
         for t in 0..seqLen {
             let w: f32 = weighted ? ((t +% 1) as f32) : 1.0
@@ -71,19 +92,29 @@ pub struct Embeddings: Sendable {
                 Simd8<f32>.load(hidden, rowOff +% d).fma(vw8, cur).store(&out, d)
                 d +%= 8
             }
-            while d < outDim limit 8 {
+            if d +% 4 <= outDim {
+                let cur4 = Simd4<f32>.load(out, at: d)
+                Simd4<f32>.load(hidden, at: rowOff +% d).fma(Simd4<f32>.splat(w), cur4).store(&out, at: d)
+                d +%= 4
+            }
+            while d < outDim limit 4 {
                 out[d] = Math.fma32(w, hidden[rowOff +% d], out[d])
                 d +%= 1
             }
         }
-        let invW8: Simd8<f32> = Simd8<f32>.splat(1.0 / totalWeight)
+        let invW: f32 = 1.0 / totalWeight
+        let invW8: Simd8<f32> = Simd8<f32>.splat(invW)
         var d: usize = 0
         while d +% 8 <= outDim limit 32_768 {
             (Simd8<f32>.load(out, d) * invW8).store(&out, d)
             d +%= 8
         }
-        while d < outDim limit 8 {
-            out[d] = out[d] / totalWeight
+        if d +% 4 <= outDim {
+            Simd4<f32>.load(out, at: d).mul(Simd4<f32>.splat(invW)).store(&out, at: d)
+            d +%= 4
+        }
+        while d < outDim limit 4 {
+            out[d] = out[d] * invW
             d +%= 1
         }
     }
@@ -113,16 +144,36 @@ pub struct Embeddings: Sendable {
         normalize ? Embeddings.l2NormalizeInPlace(&out, dim: outDim) : true
     }
 
-    /// Exact cosine similarity between `a[0..dim)` and `b[0..dim)` (`0.0` if either vector is zero/invalid).
+    /// Exact single-pass NEON `Simd4<f32>` cosine similarity between `a[0..dim)` and `b[0..dim)` (`0.0` if zero/invalid).
     pub static fun cosineSimilarity(_ a: Span<f32>, _ b: Span<f32>, dim: usize) -> f32
     spec { effects no_alloc, no_recursion } {
         if dim == 0 || dim > a.count || dim > b.count {
             return 0.0
         }
-        let ab: f32 = dotF32(a, b, count: dim)
-        let aa: f32 = dotF32(a, a, count: dim)
-        let bb: f32 = dotF32(b, b, count: dim)
-        let denom: f32 = FloatMath.sqrt(aa * bb)
+        var vAb = Simd4<f32>.splat(0.0)
+        var vAa = Simd4<f32>.splat(0.0)
+        var vBb = Simd4<f32>.splat(0.0)
+        var i: usize = 0
+        while i +% 4 <= dim limit 262_144 {
+            let va = Simd4<f32>.load(a, at: i)
+            let vb = Simd4<f32>.load(b, at: i)
+            vAb = va.fma(vb, vAb)
+            vAa = va.fma(va, vAa)
+            vBb = vb.fma(vb, vBb)
+            i +%= 4
+        }
+        var ab: f32 = vAb.reduceAdd()
+        var aa: f32 = vAa.reduceAdd()
+        var bb: f32 = vBb.reduceAdd()
+        while i < dim limit 4 {
+            let xa: f32 = a[i]
+            let xb: f32 = b[i]
+            ab = Math.fma32(xa, xb, ab)
+            aa = Math.fma32(xa, xa, aa)
+            bb = Math.fma32(xb, xb, bb)
+            i +%= 1
+        }
+        let denom: f32 = Math.sqrt32(aa * bb)
         denom > 0.000000000001 ? (ab / denom) : 0.0
     }
 

@@ -7,9 +7,11 @@
 /// ```
 proven mod al.std.crypto.blake2b
 
+use al.std.core.endian
 use al.std.crypto.constant_time
 use al.std.crypto.protocols
 use al.std.crypto.sha512
+use al.std.intrinsics.simd
 
 /// RFC 7693 BLAKE2b cryptographic hash (1–64 byte digests) written in `al`.
 /// Uses SWAR nibble-packed `sigma` message schedule (zero table memory traffic).
@@ -104,7 +106,44 @@ pub struct Blake2b: CryptographicHash, Sendable {
         ConstantTime.wipe(&v)
     }
 
-    private static fun loadBlock(_ data: Span<u8>, offset: usize, count: usize, m: inout Span<u64>) {
+    /// Single-proxy ARM64 NEON 128-byte block loader (`8 × Simd16<u8>.load().asSimd4().asSimd2()`).
+    private @target(neon) static fun loadFullBlock128(_ data: Span<u8>, at offset: usize, m: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires offset <= 1_000_000_000 && offset + 128 <= data.count && m.count >= 16 } {
+        for w in 0..8 {
+            Simd16<u8>.load(data, at: offset +% w *% 16).asSimd4().asSimd2().store(&m, at: w *% 2)
+        }
+    }
+
+    /// Single-proxy x86-64 AVX2 128-byte block loader (`8 × Simd16<u8>.load().asSimd4().asSimd2()`).
+    private @target(avx2) static fun loadFullBlock128(_ data: Span<u8>, at offset: usize, m: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires offset <= 1_000_000_000 && offset + 128 <= data.count && m.count >= 16 } {
+        for w in 0..8 {
+            Simd16<u8>.load(data, at: offset +% w *% 16).asSimd4().asSimd2().store(&m, at: w *% 2)
+        }
+    }
+
+    /// Single-proxy x86-64 AVX-512 128-byte block loader (`8 × Simd16<u8>.load().asSimd4().asSimd2()`).
+    private @target(avx512) static fun loadFullBlock128(_ data: Span<u8>, at offset: usize, m: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires offset <= 1_000_000_000 && offset + 128 <= data.count && m.count >= 16 } {
+        for w in 0..8 {
+            Simd16<u8>.load(data, at: offset +% w *% 16).asSimd4().asSimd2().store(&m, at: w *% 2)
+        }
+    }
+
+    /// Single-proxy portable scalar 128-byte block loader (`16 × Endian.loadLE64`).
+    private @target(scalar) static fun loadFullBlock128(_ data: Span<u8>, at offset: usize, m: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires offset <= 1_000_000_000 && offset + 128 <= data.count && m.count >= 16 } {
+        for w in 0..16 {
+            m[w] = Endian.loadLE64(data, at: offset +% w *% 8)
+        }
+    }
+
+    private static fun loadBlock(_ data: Span<u8>, offset: usize, count: usize, m: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires count <= 128 && offset <= 1_000_000_000 && offset + count <= data.count && m.count >= 16 } {
+        if count == 128 {
+            Blake2b.loadFullBlock128(data, at: offset, &m)
+            return
+        }
         for w in 0..16 {
             m[w] = 0
         }
@@ -216,5 +255,18 @@ suite "RFC 7693 BLAKE2b (al)" {
         expect(digest[62] == 0x99)
         expect(digest[63] == 0x23)
         expect(directByte0 == 0x78)
+
+        // Exercise full 128-byte SIMD block path + odd-tail boundaries (128, 129, 256, 257 bytes)
+        var multi = Span<u8>(stack: 257)
+        for i in 0..257 { multi[i] = (i % 251) as u8 }
+        var d128 = Span<u8>(stack: 64)
+        var d129 = Span<u8>(stack: 64)
+        var d256 = Span<u8>(stack: 64)
+        var d257 = Span<u8>(stack: 64)
+        Blake2b.hash(multi[0..128], &d128, digestLength: 64)
+        Blake2b.hash(multi[0..129], &d129, digestLength: 64)
+        Blake2b.hash(multi[0..256], &d256, digestLength: 64)
+        Blake2b.hash(multi[0..257], &d257, digestLength: 64)
+        expect(!ConstantTime.equalBytes(d128, d129) && !ConstantTime.equalBytes(d256, d257))
     }
 }

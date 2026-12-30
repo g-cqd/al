@@ -264,13 +264,37 @@ pub struct LlvmRtHeader {
         ml >= 2 && mo +% ml <= src.count && src[mo +% ml -% 2] == 54 && src[mo +% ml -% 1] == 52
     }
 
+    private static fun isBitsCrc32c(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32) -> bool {
+        let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
+        let mo: usize = tokenOffset(mt)
+        let ml: usize = tokenLength(mt)
+        ml >= 8 && mo +% 6 <= src.count && src[mo] == 'c' && src[mo +% 1] == 'r' && src[mo +% 2] == 'c'
+            && src[mo +% 3] == '3' && src[mo +% 4] == '2' && src[mo +% 5] == 'c'
+    }
+
+    private static fun bitsParamType(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32, argIdx: usize) -> LlvmTy {
+        if LlvmRtHeader.isBitsCrc32c(src, tokens, mtok: mtok) {
+            if argIdx == 0 { return LlvmTy.i32 }
+            let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
+            let ml: usize = tokenLength(mt)
+            let last: u8 = ml > 0 && tokenOffset(mt) +% ml -% 1 < src.count ? src[tokenOffset(mt) +% ml -% 1] : 0
+            return last == '8' ? LlvmTy.i8 : (last == '4' ? LlvmTy.i64 : LlvmTy.i32)
+        }
+        LlvmRtHeader.bitsIs64(src, tokens, mtok: mtok) ? LlvmTy.i64 : LlvmTy.i32
+    }
+
+    private static fun bitsReturnId(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32) -> u32 {
+        if LlvmRtHeader.isBitsCrc32c(src, tokens, mtok: mtok) { return LlvmTy.i32.id }
+        LlvmRtHeader.bitsIs64(src, tokens, mtok: mtok) ? LlvmTy.i64.id : LlvmTy.i32.id
+    }
+
     /// Expected parameter type for built-in runtime calls (`UnsafeRawBuffer`, `HeapBuf`, `ConstantTime`, `Bits`, `Simd16`, `Simd4`, `Simd2`, `Math`, `ObjC`).
     pub static fun builtinParamType(_ src: Span<u8>, _ tokens: Span<u64>, rtKind: u32, mtok: u32, argIdx: usize, fallbackId: u32) -> LlvmTy {
         switch rtKind {
             case 1 { LlvmRtHeader.rawbufParamType(src, tokens, mtok: mtok, argIdx: argIdx) }
             case 2, 4 { LlvmTy.i64 }
             case 5 { LlvmRtHeader.ctParamType(src, tokens, mtok: mtok, argIdx: argIdx, fallbackId: fallbackId) }
-            case 6 { LlvmRtHeader.bitsIs64(src, tokens, mtok: mtok) ? LlvmTy.i64 : LlvmTy.i32 }
+            case 6 { LlvmRtHeader.bitsParamType(src, tokens, mtok: mtok, argIdx: argIdx) }
             case 7 { LlvmRtHeader.simd16ParamType(src, tokens, mtok: mtok, argIdx: argIdx) }
             case 8 { LlvmRtHeader.simd4ParamType(src, tokens, mtok: mtok, argIdx: argIdx, fallbackId: fallbackId) }
             case 9 { LlvmRtHeader.simd2ParamType(src, tokens, mtok: mtok, argIdx: argIdx, fallbackId: fallbackId) }
@@ -300,7 +324,7 @@ pub struct LlvmRtHeader {
             case 2 { LlvmRtHeader.spanTypeFromName(src, tokens, mtok).id }
             case 4 { LlvmTy.pointerType.id }
             case 5 { LlvmRtHeader.ctReturnId(src, tokens, mtok) }
-            case 6 { LlvmRtHeader.bitsIs64(src, tokens, mtok: mtok) ? LlvmTy.i64.id : LlvmTy.i32.id }
+            case 6 { LlvmRtHeader.bitsReturnId(src, tokens, mtok: mtok) }
             default { LlvmRtHeader.builtinReturnIdExt(src, tokens, rtKind: rtKind, mtok: mtok) }
         }
     }

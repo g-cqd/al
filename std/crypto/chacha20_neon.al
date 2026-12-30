@@ -299,6 +299,50 @@ pub struct ChaCha20Neon: Sendable {
         off
     }
 
+    private @target(avx512) static fun xorBlocksFrom192(
+        _ key: Span<u8>, nonce: Span<u8>, _ input: Span<u8>, len n: usize, out: inout Span<u8>
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires key.count >= 32 && nonce.count >= 12 && 192 <= n && n <= input.count && n <= out.count && n <= 1_000_000_000
+        ensures result <= n
+    } {
+        ChaCha20Avx2.xorBlocks8Loop(key, counter: 4, nonce, input, startOff: 192, len: n, &out)
+    }
+
+    private @target(avx2) static fun xorBlocksFrom192(
+        _ key: Span<u8>, nonce: Span<u8>, _ input: Span<u8>, len n: usize, out: inout Span<u8>
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires key.count >= 32 && nonce.count >= 12 && 192 <= n && n <= input.count && n <= out.count && n <= 1_000_000_000
+        ensures result <= n
+    } {
+        ChaCha20Avx2.xorBlocks8Loop(key, counter: 4, nonce, input, startOff: 192, len: n, &out)
+    }
+
+    private @target(neon) static fun xorBlocksFrom192(
+        _ key: Span<u8>, nonce: Span<u8>, _ input: Span<u8>, len n: usize, out: inout Span<u8>
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires key.count >= 32 && nonce.count >= 12 && 192 <= n && n <= input.count && n <= out.count && n <= 1_000_000_000
+        ensures result <= n
+    } {
+        ChaCha20Neon.xorBlocks4From(key, nonce, input, startOff: 192, startCtr: 4, len: n, &out)
+    }
+
+    private @target(scalar) static fun xorBlocksFrom192(
+        _ key: Span<u8>, nonce: Span<u8>, _ input: Span<u8>, len n: usize, out: inout Span<u8>
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires key.count >= 32 && nonce.count >= 12 && 192 <= n && n <= input.count && n <= out.count && n <= 1_000_000_000
+        ensures result <= n
+    } {
+        ChaCha20Neon.xorBlocks4From(key, nonce, input, startOff: 192, startCtr: 4, len: n, &out)
+    }
+
     /// Fused `target(simd)` pass: generates 32-byte Poly1305 `otk` (counter `0`) + encrypts `input[0..n)` -> `out[0..n)`.
     pub @target(simd) static fun otkAndXorStream(
         _ key: Span<u8>, nonce: Span<u8>, _ input: Span<u8>, len n: usize,
@@ -311,9 +355,7 @@ pub struct ChaCha20Neon: Sendable {
     } {
         ChaCha20Neon.fusedPass0(key, nonce, input, len: n, &out, &otk)
         if n > 192 {
-            let done: usize = (Target.arch == .x86_64 || Target.arch == .riscv64)
-                ? ChaCha20Avx2.xorBlocks8Loop(key, counter: 4, nonce, input, startOff: 192, len: n, &out)
-                : ChaCha20Neon.xorBlocks4From(key, nonce, input, startOff: 192, startCtr: 4, len: n, &out)
+            let done: usize = ChaCha20Neon.xorBlocksFrom192(key, nonce: nonce, input, len: n, &out)
             if done < n {
                 let nextCtr: u32 = 1 +% ((done >> 6) as u32)
                 ChaCha20.xorTailSimd(key, counter: nextCtr, nonce, input, startOff: done, len: n, &out)
