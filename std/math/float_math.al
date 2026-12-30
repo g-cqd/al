@@ -82,23 +82,69 @@ pub struct FloatMath: Sendable {
         value * Math.bitsToF32(((k +% 127) as u32) << 23)
     }
 
-    /// `e^value` via range reduction `value = k * ln2 + remainder` + degree-7 polynomial.
-    pub static fun exp(_ value: f32) -> f32 {
+    /// `e^value` via Cody-Waite range reduction `value = k * ln2 + remainder` + hardware FMA Horner polynomial
+    /// + 1-cycle IEEE-754 `2^k` scaling (1-ULP IEEE-754 binary32 accuracy).
+    pub static fun exp(_ value: f32) -> f32
+    spec { effects no_alloc, no_recursion } {
         if !FloatMath.isFinite(value) {
             return 0.0
         }
         if value > 88.0 {
             return 1000000000000000000000000000000000000.0
         }
-        if value < -87.0 {
+        if value < -88.722839 {
             return 0.0
         }
-        let k: i32 = FloatMath.roundToInt32(value * 1.44269504)
+        let k: i32 = FloatMath.roundToInt32(value * 1.4426950408889634)
         let kf = k as f32
-        let rem: f32 = (value - kf * 0.693145751953125) - kf * 0.00000142860677
-        let high: f32 = 0.041666668 + rem * (0.008333334 + rem * (0.0013888889 + rem * 0.00019841270))
-        let poly: f32 = 1.0 + rem * (1.0 + rem * (0.5 + rem * (0.16666667 + rem * high)))
-        FloatMath.scaleByPowerOfTwo(poly, exponent: k)
+        let rem: f32 = Math.fma32(0.0 - kf, 0.000001428606765330187, Math.fma32(0.0 - kf, 0.693145751953125, value))
+        var poly: f32 = Math.fma32(rem, 0.00019841270, 0.0013888889)
+        poly = Math.fma32(rem, poly, 0.0083333338)
+        poly = Math.fma32(rem, poly, 0.041666668)
+        poly = Math.fma32(rem, poly, 0.16666667)
+        poly = Math.fma32(rem, poly, 0.5)
+        poly = Math.fma32(rem, poly, 1.0)
+        poly = Math.fma32(rem, poly, 1.0)
+        if k < -126 {
+            let halfK: i32 = k / 2
+            let s1: f32 = Math.bitsToF32(((halfK +% 127) as u32) << 23)
+            let s2: f32 = Math.bitsToF32((((k - halfK) +% 127) as u32) << 23)
+            return (poly * s1) * s2
+        }
+        poly * Math.bitsToF32(((k +% 127) as u32) << 23)
+    }
+
+    /// 4-lane hardware NEON `Simd4<f32>` `exp(v)` (`FMLA.4S` degree-6 Horner + 1-cycle `FMOV` `2^k` scaling).
+    /// Assumes inputs are finite and clamped into `[-87.0, 88.0]` (ideal for shifted softmax `x - max <= 0`).
+    pub static fun exp4(_ v: Simd4<f32>) -> Simd4<f32>
+    spec { effects no_alloc, no_recursion } {
+        let lo = Simd4<f32>.splat(-87.0)
+        let hi = Simd4<f32>.splat(88.0)
+        let x = v.max(lo).min(hi)
+        let invLn2 = Simd4<f32>.splat(1.4426950408889634)
+        let scaled = x.mul(invLn2)
+        let k0: i32 = FloatMath.roundToInt32(scaled.lane(0))
+        let k1: i32 = FloatMath.roundToInt32(scaled.lane(1))
+        let k2: i32 = FloatMath.roundToInt32(scaled.lane(2))
+        let k3: i32 = FloatMath.roundToInt32(scaled.lane(3))
+        let kf = Simd4<f32>.make(k0 as f32, k1 as f32, k2 as f32, k3 as f32)
+        let negLn2Hi = Simd4<f32>.splat(-0.693145751953125)
+        let negLn2Lo = Simd4<f32>.splat(-0.000001428606765330187)
+        let r = kf.fma(negLn2Lo, kf.fma(negLn2Hi, x))
+        var p = r.fma(Simd4<f32>.splat(0.00019841270), Simd4<f32>.splat(0.0013888889))
+        p = r.fma(p, Simd4<f32>.splat(0.0083333338))
+        p = r.fma(p, Simd4<f32>.splat(0.041666668))
+        p = r.fma(p, Simd4<f32>.splat(0.16666667))
+        p = r.fma(p, Simd4<f32>.splat(0.5))
+        p = r.fma(p, Simd4<f32>.splat(1.0))
+        p = r.fma(p, Simd4<f32>.splat(1.0))
+        let s = Simd4<f32>.make(
+            Math.bitsToF32(((k0 +% 127) as u32) << 23),
+            Math.bitsToF32(((k1 +% 127) as u32) << 23),
+            Math.bitsToF32(((k2 +% 127) as u32) << 23),
+            Math.bitsToF32(((k3 +% 127) as u32) << 23)
+        )
+        p.mul(s)
     }
 
     /// `sin(radians)` via range reduction into `[-pi/2, pi/2]` and odd Taylor polynomial to `x^13`.

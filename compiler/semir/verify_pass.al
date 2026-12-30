@@ -1,7 +1,7 @@
 /// Formally verified Tier-0 (`AbstractBV`) + Tier-1 (`Pentagon`) verification & AX-1 proof-flag pass (`proven`, RT-AX-1A).
 ///
 /// Walks `SemInstBuf` in SSA order, propagates width- & signedness-exact `Interval ∩ tnum` + `Pentagon` facts,
-/// tracks transitive `secret` operand taint via a 1024-bit stack bitset, and promotes verified instructions in-place:
+/// tracks transitive `secret` operand taint via a 4096-bit stack bitset, and promotes verified instructions in-place:
 /// - Core safety flags (`bits 0..3`): `flagOverflowProven`, `flagBoundsProven`, `flagDmpSafe`
 /// - AX-1 zero-bloat LLVM optimization flags (`bits 4..9`, STRICTLY gated on `!isSecret && !isConstantTimeFn`
 ///   with transitive secret-operand suppression and exact instruction width + signedness):
@@ -183,12 +183,12 @@ pub struct SemVerifyPass {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires words.count <= 2_000_000 && instCount <= 1024
+        requires words.count <= 2_000_000 && instCount <= 4096
         requires instCount <= (words.count >> 1) && (instCount * 4) <= slots.count && (instCount * 3) <= rangeOut.count
-        ensures result <= 1024
+        ensures result <= 4096
     } {
-        var secBits = Span<u64>(stack: 16)
-        for k in 0..16 {
+        var secBits = Span<u64>(stack: 64)
+        for k in 0..64 {
             secBits[k] = 0
         }
         var validCount: u32 = 0
@@ -349,11 +349,11 @@ pub struct SemVerifyPass {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires words.count <= 2_000_000 && instCount <= 1024
+        requires words.count <= 2_000_000 && instCount <= 4096
         requires instCount <= (words.count >> 1) && (instCount * 4) <= slots.count
         requires ltRows.count >= 64 && leRows.count >= 64
     } {
-        var secBits = Span<u64>(stack: 16)
+        var secBits = Span<u64>(stack: 64)
         SemVerifyPass.runPassWithSecBits(
             &words, instCount: instCount, isConstantTimeFn: isConstantTimeFn,
             &secBits, &slots, ltRows, leRows
@@ -366,7 +366,7 @@ pub struct SemVerifyPass {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires words.count <= 2_000_000 && instCount <= 1024
+        requires words.count <= 2_000_000 && instCount <= 4096
         requires instCount <= (words.count >> 1) && (instCount * 4) <= slots.count
         requires ltRows.count >= 64 && leRows.count >= 64
     } {

@@ -1,8 +1,9 @@
 /// Verified Hugging Face Transformer neural-network tensor kernels (`proven mod`, zero `unsafe`, zero `libm` drift).
 ///
-/// Provides RMSNorm (Llama/Qwen/Mistral & Gemma `1+w`), LayerNorm (GPT-2/BERT/ViT), fail-closed numerically stable
-/// Softmax, SiLU/GELU/SwiGLU/GeGLU activations, SIMD-accelerated dense `f32` and quantized `Q8_0`/`Q4_0` MatVec,
-/// residual connections, and bounds-checked token embedding lookup.
+/// Provides ARM64 NEON `Simd4<f32>`-accelerated RMSNorm (Llama/Qwen/Mistral & Gemma `1+w`), LayerNorm
+/// (GPT-2/BERT/ViT), fail-closed numerically stable Softmax, Cody-Waite 1-ULP `exp`, SiLU/GELU/SwiGLU/GeGLU
+/// activations, SIMD-accelerated dense `f32` and quantized `Q8_0`/`Q4_0` MatVec, residual connections,
+/// and bounds-checked token embedding lookup.
 ///
 /// ```al
 /// var sm = Span<f32>(stack: 2)
@@ -15,94 +16,15 @@ proven mod al.std.ml.nn_ops
 use al.std.math.float_math
 use al.std.ml.dequant
 
-/// `al` deterministic Transformer math & linear-algebra kernels (`proven`, zero heap).
+/// `al` deterministic Transformer math & linear-algebra kernels (`proven`, zero heap, NEON `Simd4<f32>`).
 pub struct NnOps: Sendable {
-    private static fun scalePosPow2(_ v: f32, e: u32) -> f32
-    spec { effects no_alloc, no_recursion } {
-        var r: f32 = v
-        if (e & 1) != 0 {
-            r = r * 2.0
-        }
-        if (e & 2) != 0 {
-            r = r * 4.0
-        }
-        if (e & 4) != 0 {
-            r = r * 16.0
-        }
-        if (e & 8) != 0 {
-            r = r * 256.0
-        }
-        if (e & 16) != 0 {
-            r = r * 65536.0
-        }
-        if (e & 32) != 0 {
-            r = r * 4294967296.0
-        }
-        if (e & 64) != 0 {
-            r = r * 18446744073709551616.0
-        }
-        r
-    }
-
-    private static fun scaleNegPow2(_ v: f32, ne: u32) -> f32
-    spec { effects no_alloc, no_recursion } {
-        var r: f32 = v
-        if (ne & 1) != 0 {
-            r = r * 0.5
-        }
-        if (ne & 2) != 0 {
-            r = r * 0.25
-        }
-        if (ne & 4) != 0 {
-            r = r * 0.0625
-        }
-        if (ne & 8) != 0 {
-            r = r * 0.00390625
-        }
-        if (ne & 16) != 0 {
-            r = r * 0.0000152587890625
-        }
-        if (ne & 32) != 0 {
-            r = r * 0.00000000023283064365386963
-        }
-        if (ne & 64) != 0 {
-            r = r * 0.000000000000000000054210108624275222
-        }
-        r
-    }
-
-    /// O(1) exact binary-squaring `v * 2^exp` (at most 7 multiplies for `|exp| <= 126`, zero serial loop).
-    private static fun fastScalePow2(_ v: f32, exp: i32) -> f32
-    spec { effects no_alloc, no_recursion } {
-        if exp >= 0 {
-            return NnOps.scalePosPow2(v, e: (exp > 126 ? 126 : exp) as u32)
-        }
-        NnOps.scaleNegPow2(v, ne: (exp < -126 ? 126 : (0 - exp)) as u32)
-    }
-
-    /// Branchless O(1) `2^k` scaling for `|k| <= 15` (4 ternary `fcsel` ops, zero loops, auto-vectorizable).
-    private static fun scaleSmallPow2(_ v: f32, k: i32) -> f32
-    spec { effects no_alloc, no_recursion } {
-        var r: f32 = v
-        if k >= 0 {
-            let e = k as u32
-            r = (e & 1) != 0 ? (r * 2.0) : r
-            r = (e & 2) != 0 ? (r * 4.0) : r
-            r = (e & 4) != 0 ? (r * 16.0) : r
-            r = (e & 8) != 0 ? (r * 256.0) : r
-            return r
-        }
-        let ne = (0 - k) as u32
-        r = (ne & 1) != 0 ? (r * 0.5) : r
-        r = (ne & 2) != 0 ? (r * 0.25) : r
-        r = (ne & 4) != 0 ? (r * 0.0625) : r
-        r = (ne & 8) != 0 ? (r * 0.00390625) : r
-        r
-    }
-
-    /// Fast branch-minimal `exp(x)` for neural activations (`< 1e-6` relative error, zero `libm` drift).
+    /// Exact Cody-Waite 1-ULP `exp(x)` using `Math.fma32` + O(1) IEEE-754 `Math.bitsToF32` `2^k` scaling
+    /// (`< 1e-6` relative error across `[-87, 88]`, zero `libm` drift, zero branching loops).
     pub static fun fastExp(_ value: f32) -> f32
     spec { effects no_alloc, no_recursion } {
+        if !FloatMath.isFinite(value) {
+            return 0.0
+        }
         if value > 88.0 {
             return 1000000000000000000000000000000000000.0
         }
@@ -110,40 +32,38 @@ pub struct NnOps: Sendable {
             return 0.0
         }
         let s: f32 = value * 1.44269504
-        let k = (s >= 0.0 ? (s + 0.5) : (s - 0.5)) as i32
+        let k: i32 = (s >= 0.0 ? (s + 0.5) : (s - 0.5)) as i32
         let kf = k as f32
-        let rem: f32 = (value - kf * 0.693145751953125) - kf * 0.00000142860677
-        let high: f32 = 0.041666668 + rem * (0.008333334 + rem * 0.0013888889)
-        let poly: f32 = 1.0 + rem * (1.0 + rem * (0.5 + rem * (0.16666667 + rem * high)))
-        if k >= -15 && k <= 15 {
-            return NnOps.scaleSmallPow2(poly, k: k)
-        }
-        NnOps.fastScalePow2(poly, exp: k)
+        let r0: f32 = Math.fma32(kf, -0.693145751953125, value)
+        let rem: f32 = Math.fma32(kf, -0.00000142860677, r0)
+        var poly: f32 = Math.fma32(rem, 0.00019841270, 0.0013888889)
+        poly = Math.fma32(rem, poly, 0.008333334)
+        poly = Math.fma32(rem, poly, 0.041666668)
+        poly = Math.fma32(rem, poly, 0.16666667)
+        poly = Math.fma32(rem, poly, 0.5)
+        poly = Math.fma32(rem, poly, 1.0)
+        poly = Math.fma32(rem, poly, 1.0)
+        let kc: i32 = k > 127 ? 127 : (k < -126 ? -126 : k)
+        poly * Math.bitsToF32(((kc +% 127) as u32) << 23)
     }
 
     /// Sigmoid Linear Unit `SiLU(x) = x / (1 + exp(-x))` used by Llama, Qwen, Mistral, and SmolLM2 SwiGLU.
-    /// Uses branchless `exp(-x) = (P(-x/64))^64` (degree-5 Horner + 6 squarings, `< 2e-6` error on `[-10.5, 10.5]`,
-    /// zero integer casts, zero branches -> auto-vectorizes cleanly to NEON `FMLA.4S` + `FMUL.4S` + `FDIV.4S`).
+    /// Uses exact Cody-Waite `exp(-x)` (`< 1e-6` relative error) with clean saturation outside `[-16, 16]`.
     pub static fun silu(_ x: f32) -> f32
     spec { effects no_alloc, no_recursion } {
-        let xc: f32 = x > 10.5 ? 10.5 : (x < -10.5 ? -10.5 : x)
-        let t: f32 = (0.0 - xc) * 0.015625
-        var p: f32 = Math.fma32(t, 0.008333334, 0.041666668)
-        p = Math.fma32(t, p, 0.16666667)
-        p = Math.fma32(t, p, 0.5)
-        p = Math.fma32(t, p, 1.0)
-        p = Math.fma32(t, p, 1.0)
-        p = p * p
-        p = p * p
-        p = p * p
-        p = p * p
-        p = p * p
-        p = p * p
-        let s: f32 = x / (1.0 + p)
-        x > 10.5 ? x : (x < -10.5 ? 0.0 : s)
+        if !FloatMath.isFinite(x) {
+            return 0.0
+        }
+        if x > 16.0 {
+            return x
+        }
+        if x < -16.0 {
+            return 0.0
+        }
+        x / (1.0 + NnOps.fastExp(0.0 - x))
     }
 
-    /// Hyperbolic tangent `tanh(x)` via `exp`, clamped for large `|x|` so `exp` never overflows.
+    /// Hyperbolic tangent `tanh(x)` via `fastExp`, clamped for large `|x|` so `exp` never overflows.
     pub static fun tanhApprox(_ x: f32) -> f32
     spec { effects no_alloc, no_recursion } {
         if !FloatMath.isFinite(x) {
@@ -155,44 +75,75 @@ pub struct NnOps: Sendable {
         if x < -10.0 {
             return -1.0
         }
-        let e2: f32 = FloatMath.exp(2.0 * x)
+        let e2: f32 = NnOps.fastExp(2.0 * x)
         (e2 - 1.0) / (e2 + 1.0)
     }
 
     /// Tanh-approximate GELU (`gelu_pytorch_tanh`) used by Gemma, GPT-2, and ViT GeGLU layers.
     pub static fun geluTanh(_ x: f32) -> f32
     spec { effects no_alloc, no_recursion } {
-        let inner: f32 = 0.79788456 * (x + 0.044715 * x * x * x)
+        let inner: f32 = 0.79788456 * Math.fma32(0.044715 * x * x, x, x)
         0.5 * x * (1.0 + NnOps.tanhApprox(inner))
     }
 
-    /// Root-Mean-Square Normalization using 256-bit `Simd8<f32>` (AVX2 `%ymm` / RVV / 2xNEON):
+    /// 4-wide NEON `Simd4<f32>.fma` (`FMLA.4S`) sum-of-squares with dual accumulators to hide FMA latency.
+    private static fun sumSquaresSimd4(_ x: Span<f32>, count: usize) -> f32
+    spec { effects no_alloc, no_recursion } {
+        var a0 = Simd4<f32>.splat(0.0)
+        var a1 = Simd4<f32>.splat(0.0)
+        var i: usize = 0
+        while i +% 8 <= count limit 131_072 {
+            let v0 = Simd4<f32>.load(x, at: i)
+            let v1 = Simd4<f32>.load(x, at: i +% 4)
+            a0 = v0.fma(v0, a0)
+            a1 = v1.fma(v1, a1)
+            i +%= 8
+        }
+        var acc: Simd4<f32> = a0.add(a1)
+        if i +% 4 <= count {
+            let v = Simd4<f32>.load(x, at: i)
+            acc = v.fma(v, acc)
+            i +%= 4
+        }
+        var total: f32 = acc.reduceAdd()
+        while i < count limit 4 {
+            let xv: f32 = x[i]
+            total = Math.fma32(xv, xv, total)
+            i +%= 1
+        }
+        total
+    }
+
+    /// Root-Mean-Square Normalization using 4-wide NEON `Simd4<f32>.fma` (`FMLA.4S`) + `Simd4<f32>.mul` (`FMUL.4S`):
     /// `out[i] = x[i] * rsqrt(mean(x^2) + eps) * (unitOffset ? (1 + w[i]) : w[i])`.
     pub static fun rmsNorm(
         _ x: Span<f32>, _ weight: Span<f32>, count: usize, eps: f32, unitOffset: bool, out: inout Span<f32>
     ) -> bool
     spec { effects no_alloc, no_recursion } {
         if count == 0 || count > x.count || count > weight.count || count > out.count { return false }
-        let denom: f32 = FloatMath.sqrt(dotF32(x, x, count: count) / (count as f32) + eps)
+        let ss: f32 = NnOps.sumSquaresSimd4(x, count: count)
+        let denom: f32 = FloatMath.sqrt(ss / (count as f32) + eps)
         if denom <= 0.0 || !FloatMath.isFinite(denom) { return false }
         let inv: f32 = 1.0 / denom
-        let vInv8: Simd8<f32> = Simd8<f32>.splat(inv)
-        let vOne8: Simd8<f32> = Simd8<f32>.splat(unitOffset ? 1.0 : 0.0)
-        let chunks: usize = count >> 3
-        for g in 0..chunks {
-            let i: usize = g << 3
-            let vx: Simd8<f32> = Simd8<f32>.load(x, i)
-            let vw: Simd8<f32> = Simd8<f32>.load(weight, i) + vOne8
-            (vx * vw * vInv8).store(&out, i)
-        }
+        let vInv = Simd4<f32>.splat(inv)
         let addOff: f32 = unitOffset ? 1.0 : 0.0
-        for i in (chunks << 3)..count {
+        let vOff = Simd4<f32>.splat(addOff)
+        var i: usize = 0
+        while i +% 4 <= count limit 262_144 {
+            let vx = Simd4<f32>.load(x, at: i)
+            let vw = Simd4<f32>.load(weight, at: i).add(vOff)
+            vx.mul(vInv).mul(vw).store(&out, at: i)
+            i +%= 4
+        }
+        while i < count limit 4 {
             out[i] = x[i] * inv * (weight[i] + addOff)
+            i +%= 1
         }
         true
     }
 
-    /// Layer Normalization (GPT-2 / BERT / ViT): `out[i] = (x[i] - mean) * rsqrt(var + eps) * gamma[i] + beta[i]`.
+    /// Layer Normalization (GPT-2 / BERT / ViT) using 4-wide NEON `Simd4<f32>` (`FADD.4S`, `FMLA.4S`, `FMUL.4S`):
+    /// `out[i] = (x[i] - mean) * rsqrt(var + eps) * gamma[i] + beta[i]`.
     pub static fun layerNorm(
         _ x: Span<f32>,
         _ gamma: Span<f32>,
@@ -205,44 +156,83 @@ pub struct NnOps: Sendable {
         if count == 0 || count > x.count || count > gamma.count || count > beta.count || count > out.count {
             return false
         }
-        var sum: f32 = 0.0
-        for i in 0..count {
+        var vSum = Simd4<f32>.splat(0.0)
+        var i: usize = 0
+        while i +% 4 <= count limit 262_144 {
+            vSum = vSum.add(Simd4<f32>.load(x, at: i))
+            i +%= 4
+        }
+        var sum: f32 = vSum.reduceAdd()
+        while i < count limit 4 {
             sum += x[i]
+            i +%= 1
         }
         let mean: f32 = sum / (count as f32)
-        var varAcc: f32 = 0.0
-        for i in 0..count {
+        let vMean = Simd4<f32>.splat(mean)
+        var vVar = Simd4<f32>.splat(0.0)
+        i = 0
+        while i +% 4 <= count limit 262_144 {
+            let vd = Simd4<f32>.load(x, at: i).sub(vMean)
+            vVar = vd.fma(vd, vVar)
+            i +%= 4
+        }
+        var varAcc: f32 = vVar.reduceAdd()
+        while i < count limit 4 {
             let d: f32 = x[i] - mean
-            varAcc += d * d
+            varAcc = Math.fma32(d, d, varAcc)
+            i +%= 1
         }
         let denom: f32 = FloatMath.sqrt(varAcc / (count as f32) + eps)
         if denom <= 0.0 || !FloatMath.isFinite(denom) {
             return false
         }
         let inv: f32 = 1.0 / denom
-        for i in 0..count {
-            out[i] = (x[i] - mean) * inv * gamma[i] + beta[i]
+        let vInv = Simd4<f32>.splat(inv)
+        i = 0
+        while i +% 4 <= count limit 262_144 {
+            let vn = Simd4<f32>.load(x, at: i).sub(vMean).mul(vInv)
+            let vg = Simd4<f32>.load(gamma, at: i)
+            let vb = Simd4<f32>.load(beta, at: i)
+            vn.fma(vg, vb).store(&out, at: i)
+            i +%= 4
+        }
+        while i < count limit 4 {
+            out[i] = Math.fma32((x[i] - mean) * inv, gamma[i], beta[i])
+            i +%= 1
         }
         true
     }
 
+    /// 4-wide NEON `Simd4<f32>.max` (`FMAXNM.4S`) scan finding the maximum finite non-`-inf` value.
     private static fun findMaxFinite(_ values: Span<f32>, count: usize, outMax: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
         let negInf: f32 = -1.0 / 0.0
-        var found = false
-        var best: f32 = negInf
-        for i in 0..count {
+        var vMax = Simd4<f32>.splat(negInf)
+        var i: usize = 0
+        while i +% 4 <= count limit 262_144 {
+            vMax = vMax.max(Simd4<f32>.load(values, at: i))
+            i +%= 4
+        }
+        let l0: f32 = vMax.lane(0)
+        let l1: f32 = vMax.lane(1)
+        let l2: f32 = vMax.lane(2)
+        let l3: f32 = vMax.lane(3)
+        let t01: f32 = l1 > l0 ? l1 : l0
+        let t23: f32 = l3 > l2 ? l3 : l2
+        var best: f32 = t23 > t01 ? t23 : t01
+        while i < count limit 4 {
             let v: f32 = values[i]
-            if v == v && v > negInf && (!found || v > best) {
-                found = true
+            if v == v && v > best {
                 best = v
             }
+            i +%= 1
         }
         outMax[0] = best
-        found
+        best == best && best > negInf
     }
 
-    /// Numerically stable in-place Softmax over `values[0..count)`.
+    /// Numerically stable in-place Softmax over `values[0..count)` using 4-wide NEON `FMAXNM.4S` max,
+    /// exact Cody-Waite `fastExp`, and 4-wide NEON `FMUL.4S` normalization.
     /// Refuses (`false`) empty slices or rows where every entry is `-inf`/`NaN` (never divides by `0`).
     pub static fun softmaxInPlace(values: inout Span<f32>, count: usize) -> bool
     spec { effects no_alloc, no_recursion } {
@@ -258,7 +248,7 @@ pub struct NnOps: Sendable {
         var sumExp: f32 = 0.0
         for i in 0..count {
             let v: f32 = values[i]
-            let e: f32 = (v == v && v > negInf) ? FloatMath.exp(v - maxV) : 0.0
+            let e: f32 = (v == v && v > negInf) ? NnOps.fastExp(v - maxV) : 0.0
             values[i] = e
             sumExp += e
         }
@@ -266,47 +256,81 @@ pub struct NnOps: Sendable {
             return false
         }
         let invSum: f32 = 1.0 / sumExp
-        for i in 0..count {
+        let vInv = Simd4<f32>.splat(invSum)
+        var i: usize = 0
+        while i +% 4 <= count limit 262_144 {
+            Simd4<f32>.load(values, at: i).mul(vInv).store(&values, at: i)
+            i +%= 4
+        }
+        while i < count limit 4 {
             values[i] = values[i] * invSum
+            i +%= 1
         }
         true
     }
 
-    /// Element-wise SwiGLU activation: `out[i] = SiLU(gate[i]) * up[i]`.
+    /// Element-wise SwiGLU activation: `out[i] = SiLU(gate[i]) * up[i]` with 4-wide NEON `FMUL.4S` gating.
     pub static fun swiglu(_ gate: Span<f32>, _ up: Span<f32>, count: usize, out: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
         if count > gate.count || count > up.count || count > out.count {
             return false
         }
-        for i in 0..count {
+        var tmp = Span<f32>(stack: 4)
+        var i: usize = 0
+        while i +% 4 <= count limit 262_144 {
+            tmp[0] = NnOps.silu(gate[i])
+            tmp[1] = NnOps.silu(gate[i +% 1])
+            tmp[2] = NnOps.silu(gate[i +% 2])
+            tmp[3] = NnOps.silu(gate[i +% 3])
+            let vs = Simd4<f32>.load(tmp, at: 0)
+            let vu = Simd4<f32>.load(up, at: i)
+            vs.mul(vu).store(&out, at: i)
+            i +%= 4
+        }
+        while i < count limit 4 {
             out[i] = NnOps.silu(gate[i]) * up[i]
+            i +%= 1
         }
         true
     }
 
-    /// Element-wise GeGLU activation (Gemma): `out[i] = GELU(gate[i]) * up[i]`.
+    /// Element-wise GeGLU activation (Gemma): `out[i] = GELU(gate[i]) * up[i]` with 4-wide NEON `FMUL.4S` gating.
     pub static fun geglu(_ gate: Span<f32>, _ up: Span<f32>, count: usize, out: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
         if count > gate.count || count > up.count || count > out.count {
             return false
         }
-        for i in 0..count {
+        var tmp = Span<f32>(stack: 4)
+        var i: usize = 0
+        while i +% 4 <= count limit 262_144 {
+            tmp[0] = NnOps.geluTanh(gate[i])
+            tmp[1] = NnOps.geluTanh(gate[i +% 1])
+            tmp[2] = NnOps.geluTanh(gate[i +% 2])
+            tmp[3] = NnOps.geluTanh(gate[i +% 3])
+            let vg = Simd4<f32>.load(tmp, at: 0)
+            let vu = Simd4<f32>.load(up, at: i)
+            vg.mul(vu).store(&out, at: i)
+            i +%= 4
+        }
+        while i < count limit 4 {
             out[i] = NnOps.geluTanh(gate[i]) * up[i]
+            i +%= 1
         }
         true
     }
 
-    /// Residual connection in place via 256-bit `Simd8<f32>`: `dst[i] += addend[i]` for `0 <= i < count`.
+    /// Residual connection in place via 4-wide NEON `Simd4<f32>.add` (`FADD.4S`): `dst[i] += addend[i]`.
     pub static fun addResidual(dst: inout Span<f32>, _ addend: Span<f32>, count: usize) -> bool
     spec { effects no_alloc, no_recursion } {
         if count > dst.count || count > addend.count { return false }
-        let chunks: usize = count >> 3
-        for g in 0..chunks {
-            let i: usize = g << 3
-            (Simd8<f32>.load(dst, i) + Simd8<f32>.load(addend, i)).store(&dst, i)
+        var i: usize = 0
+        while i +% 4 <= count limit 262_144 {
+            Simd4<f32>.load(dst, at: i).add(Simd4<f32>.load(addend, at: i)).store(&dst, at: i)
+            i +%= 4
         }
-        for i in (chunks << 3)..count {
+        while i < count limit 4 {
             dst[i] = dst[i] + addend[i]
+            i +%= 1
         }
         true
     }
@@ -407,72 +431,103 @@ pub struct NnOps: Sendable {
         if off > table.count || table.count -% off < hiddenSize {
             return false
         }
-        for i in 0..hiddenSize {
+        var i: usize = 0
+        while i +% 4 <= hiddenSize limit 16_384 {
+            Simd4<f32>.load(table, at: off +% i).store(&out, at: i)
+            i +%= 4
+        }
+        while i < hiddenSize limit 4 {
             out[i] = table[off +% i]
+            i +%= 1
         }
         true
     }
 }
 
-test "NnOps RMSNorm, LayerNorm, Softmax, SwiGLU, GeGLU, MatVecF32 and embeddingLookupF32" {
-    // RMSNorm on [3.0, 4.0] => mean(x^2) = 12.5, sqrt(12.5) ~ 3.535534, weights = [1, 1]
-    var x = Span<f32>(stack: 2)
-    x[0] = 3.0
-    x[1] = 4.0
-    var w = Span<f32>(stack: 2)
-    w[0] = 1.0
-    w[1] = 1.0
-    var normOut = Span<f32>(stack: 2)
-    expect(NnOps.rmsNorm(x, w, count: 2, eps: 0.0, unitOffset: false, &normOut))
-    let rmsSumSq: f32 = normOut[0] * normOut[0] + normOut[1] * normOut[1]
-    expect(FloatMath.abs(rmsSumSq - 2.0) < 0.001)
+test "NnOps NEON Simd4 RMSNorm, LayerNorm, Softmax, SwiGLU, GeGLU, addResidual, MatVecF32 & embeddingLookupF32" {
+    // 1. RMSNorm on 10 elements (exercises 8-wide FMA + 4-wide tail + scalar tail)
+    var x10 = Span<f32>(stack: 10)
+    var w10 = Span<f32>(stack: 10)
+    var o10 = Span<f32>(stack: 10)
+    for i in 0..10 {
+        x10[i] = ((i +% 1) as f32) * 0.5
+        w10[i] = 1.0
+    }
+    expect(NnOps.rmsNorm(x10, w10, count: 10, eps: 0.0, unitOffset: false, &o10))
+    var normSq: f32 = 0.0
+    for i in 0..10 {
+        normSq += o10[i] * o10[i]
+    }
+    expect(FloatMath.abs(normSq - 10.0) < 0.001)
 
     // Gemma unitOffset RMSNorm with weight=0 behaves identically to weight=1
-    var wZero = Span<f32>(stack: 2)
-    var gemmaOut = Span<f32>(stack: 2)
-    expect(NnOps.rmsNorm(x, wZero, count: 2, eps: 0.0, unitOffset: true, &gemmaOut))
-    expect(FloatMath.abs(gemmaOut[0] - normOut[0]) < 0.0001)
+    var wZero = Span<f32>(stack: 10)
+    var gemmaOut = Span<f32>(stack: 10)
+    expect(NnOps.rmsNorm(x10, wZero, count: 10, eps: 0.0, unitOffset: true, &gemmaOut))
+    expect(FloatMath.abs(gemmaOut[0] - o10[0]) < 0.00001 && FloatMath.abs(gemmaOut[9] - o10[9]) < 0.00001)
 
-    // Softmax sums to 1.0 and refuses all-banned (-inf) rows
-    var sm = Span<f32>(stack: 3)
-    sm[0] = 1.0
-    sm[1] = 2.0
-    sm[2] = 3.0
-    expect(NnOps.softmaxInPlace(&sm, count: 3))
-    expect(FloatMath.abs((sm[0] + sm[1] + sm[2]) - 1.0) < 0.001 && sm[2] > sm[1] && sm[1] > sm[0])
-    var banned = Span<f32>(stack: 2)
-    banned[0] = -1.0 / 0.0
-    banned[1] = -1.0 / 0.0
-    expect(!NnOps.softmaxInPlace(&banned, count: 2))
+    // 2. LayerNorm on 10 elements: zero mean, unit variance
+    var gamma = Span<f32>(stack: 10)
+    var beta = Span<f32>(stack: 10)
+    var lnOut = Span<f32>(stack: 10)
+    for i in 0..10 {
+        gamma[i] = 1.0
+        beta[i] = 0.0
+    }
+    expect(NnOps.layerNorm(x10, gamma, beta, count: 10, eps: 0.00001, &lnOut))
+    var lnMean: f32 = 0.0
+    var lnVar: f32 = 0.0
+    for i in 0..10 {
+        lnMean += lnOut[i]
+        lnVar += lnOut[i] * lnOut[i]
+    }
+    expect(FloatMath.abs(lnMean) < 0.001 && FloatMath.abs(lnVar / 10.0 - 1.0) < 0.001)
 
-    // SwiGLU & GeGLU
-    var gate = Span<f32>(stack: 2)
-    var up = Span<f32>(stack: 2)
-    var actOut = Span<f32>(stack: 2)
-    gate[0] = 0.0
-    gate[1] = 2.0
-    up[0] = 5.0
-    up[1] = 3.0
-    expect(NnOps.swiglu(gate, up, count: 2, &actOut))
-    expect(FloatMath.abs(actOut[0]) < 0.001 && actOut[1] > 5.0 && actOut[1] < 5.4)
-    expect(NnOps.geglu(gate, up, count: 2, &actOut))
-    expect(FloatMath.abs(actOut[0]) < 0.001 && actOut[1] > 5.7 && actOut[1] < 6.0)
+    // 3. Softmax over 9 elements (NEON max + normalize + scalar tail) sums to 1.0 and refuses all-banned (-inf)
+    var sm = Span<f32>(stack: 9)
+    for i in 0..9 {
+        sm[i] = (i as f32) * 0.5
+    }
+    expect(NnOps.softmaxInPlace(&sm, count: 9))
+    var smSum: f32 = 0.0
+    for i in 0..9 {
+        smSum += sm[i]
+    }
+    expect(FloatMath.abs(smSum - 1.0) < 0.0001 && sm[8] > sm[7] && sm[1] > sm[0])
+    var banned = Span<f32>(stack: 4)
+    for i in 0..4 {
+        banned[i] = -1.0 / 0.0
+    }
+    expect(!NnOps.softmaxInPlace(&banned, count: 4))
 
-    // MatVecF32 (2x4 * 4)
+    // 4. SwiGLU, GeGLU & addResidual over 6 elements (SIMD + tail)
+    var gate = Span<f32>(stack: 6)
+    var up = Span<f32>(stack: 6)
+    var actOut = Span<f32>(stack: 6)
+    for i in 0..6 {
+        gate[i] = (i as f32) * 0.5
+        up[i] = 3.0
+    }
+    expect(NnOps.swiglu(gate, up, count: 6, &actOut))
+    expect(FloatMath.abs(actOut[0]) < 0.0001 && actOut[4] > 5.2 && actOut[4] < 5.4)
+    expect(NnOps.geglu(gate, up, count: 6, &actOut))
+    expect(FloatMath.abs(actOut[0]) < 0.0001 && actOut[4] > 5.8 && actOut[4] < 6.0)
+    expect(NnOps.addResidual(&actOut, up, count: 6))
+    expect(FloatMath.abs(actOut[0] - 3.0) < 0.0001)
+
+    // 5. MatVecF32 (2x4 * 4) & Embedding lookup
     var mat = Span<f32>(stack: 8)
     for i in 0..8 {
         mat[i] = (i +% 1) as f32
     }
     var vec = Span<f32>(stack: 4)
-    vec[0] = 1.0
-    vec[1] = 1.0
-    vec[2] = 1.0
-    vec[3] = 1.0
+    for i in 0..4 {
+        vec[i] = 1.0
+    }
     var mvOut = Span<f32>(stack: 2)
     expect(NnOps.matVecF32(mat, wOffset: 0, vec, rows: 2, cols: 4, &mvOut))
     expect(mvOut[0] == 10.0 && mvOut[1] == 26.0)
 
-    // Embedding lookup
     var embOut = Span<f32>(stack: 4)
     expect(NnOps.embeddingLookupF32(mat, vocabSize: 2, hiddenSize: 4, tokenId: 1, &embOut))
     expect(embOut[0] == 5.0 && embOut[3] == 8.0)

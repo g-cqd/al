@@ -153,7 +153,7 @@ pub struct BlockDequant: Sendable {
         v >= 128 ? (v - 256) : v
     }
 
-    /// Dequantizes `blocks` contiguous GGML `Q4_0` blocks (`18` bytes -> `32` `f32` values each).
+    /// Dequantizes `blocks` contiguous GGML `Q4_0` blocks (`18` bytes -> `32` `f32` values each) via 4-wide NEON `FMUL.4S` + `ST1.4S`.
     /// Layout: `[0..2)` `f16` scale `d`, `[2..18)` 16 packed bytes where low nibbles fill `0..15` and high nibbles fill `16..31`, centered by `-8`.
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun dequantizeQ4Zero(_ src: Span<u8>, blocks: usize, out: inout Span<f32>) -> bool
@@ -164,19 +164,34 @@ pub struct BlockDequant: Sendable {
         for blk in 0..blocks {
             let sOff: usize = blk *% 18
             let dOff: usize = blk *% 32
-            let scale: f32 = LowPrecFp.f16ToF32(BlockDequant.readU16LE(src, at: sOff))
-            for j in 0..16 {
-                let packed: u8 = src[sOff +% 2 +% j]
-                let lo: i32 = ((packed & 0x0F) as i32) - 8
-                let hi: i32 = (((packed >> 4) & 0x0F) as i32) - 8
-                out[dOff +% j] = (lo as f32) * scale
-                out[dOff +% 16 +% j] = (hi as f32) * scale
+            let vScale = Simd4<f32>.splat(BlockDequant.f16Scale(BlockDequant.readU16LE(src, at: sOff)))
+            var j: usize = 0
+            while j < 16 limit 4 {
+                let p0: u8 = src[sOff +% 2 +% j]
+                let p1: u8 = src[sOff +% 3 +% j]
+                let p2: u8 = src[sOff +% 4 +% j]
+                let p3: u8 = src[sOff +% 5 +% j]
+                let vLo = Simd4<f32>.make(
+                    (((p0 & 0x0F) as i32) - 8) as f32,
+                    (((p1 & 0x0F) as i32) - 8) as f32,
+                    (((p2 & 0x0F) as i32) - 8) as f32,
+                    (((p3 & 0x0F) as i32) - 8) as f32
+                )
+                let vHi = Simd4<f32>.make(
+                    ((((p0 >> 4) & 0x0F) as i32) - 8) as f32,
+                    ((((p1 >> 4) & 0x0F) as i32) - 8) as f32,
+                    ((((p2 >> 4) & 0x0F) as i32) - 8) as f32,
+                    ((((p3 >> 4) & 0x0F) as i32) - 8) as f32
+                )
+                vLo.mul(vScale).store(&out, at: dOff +% j)
+                vHi.mul(vScale).store(&out, at: dOff +% 16 +% j)
+                j +%= 4
             }
         }
         true
     }
 
-    /// Dequantizes `blocks` contiguous GGML `Q4_1` blocks (`20` bytes -> `32` `f32` values each).
+    /// Dequantizes `blocks` contiguous GGML `Q4_1` blocks (`20` bytes -> `32` `f32` values each) via 4-wide NEON `FMLA.4S` + `ST1.4S`.
     /// Layout: `[0..2)` `f16` scale `d`, `[2..4)` `f16` bias `m`, `[4..20)` 16 packed unsigned nibble bytes.
     pub static fun dequantizeQ4One(_ src: Span<u8>, blocks: usize, out: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
@@ -186,20 +201,35 @@ pub struct BlockDequant: Sendable {
         for blk in 0..blocks {
             let sOff: usize = blk *% 20
             let dOff: usize = blk *% 32
-            let scale: f32 = LowPrecFp.f16ToF32(BlockDequant.readU16LE(src, at: sOff))
-            let bias: f32 = LowPrecFp.f16ToF32(BlockDequant.readU16LE(src, at: sOff +% 2))
-            for j in 0..16 {
-                let packed: u8 = src[sOff +% 4 +% j]
-                let lo = (packed & 0x0F) as f32
-                let hi = ((packed >> 4) & 0x0F) as f32
-                out[dOff +% j] = Math.fma32(lo, scale, bias)
-                out[dOff +% 16 +% j] = Math.fma32(hi, scale, bias)
+            let vScale = Simd4<f32>.splat(BlockDequant.f16Scale(BlockDequant.readU16LE(src, at: sOff)))
+            let vBias = Simd4<f32>.splat(BlockDequant.f16Scale(BlockDequant.readU16LE(src, at: sOff +% 2)))
+            var j: usize = 0
+            while j < 16 limit 4 {
+                let p0: u8 = src[sOff +% 4 +% j]
+                let p1: u8 = src[sOff +% 5 +% j]
+                let p2: u8 = src[sOff +% 6 +% j]
+                let p3: u8 = src[sOff +% 7 +% j]
+                let vLo = Simd4<f32>.make(
+                    (p0 & 0x0F) as f32,
+                    (p1 & 0x0F) as f32,
+                    (p2 & 0x0F) as f32,
+                    (p3 & 0x0F) as f32
+                )
+                let vHi = Simd4<f32>.make(
+                    ((p0 >> 4) & 0x0F) as f32,
+                    ((p1 >> 4) & 0x0F) as f32,
+                    ((p2 >> 4) & 0x0F) as f32,
+                    ((p3 >> 4) & 0x0F) as f32
+                )
+                vLo.fma(vScale, vBias).store(&out, at: dOff +% j)
+                vHi.fma(vScale, vBias).store(&out, at: dOff +% 16 +% j)
+                j +%= 4
             }
         }
         true
     }
 
-    /// Dequantizes `blocks` contiguous GGML `Q8_0` blocks (`34` bytes -> `32` `f32` values each).
+    /// Dequantizes `blocks` contiguous GGML `Q8_0` blocks (`34` bytes -> `32` `f32` values each) via 4-wide NEON `FMUL.4S` + `ST1.4S`.
     /// Layout: `[0..2)` `f16` scale `d`, `[2..34)` 32 signed `i8` weights.
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun dequantizeQ8Zero(_ src: Span<u8>, blocks: usize, out: inout Span<f32>) -> bool
@@ -210,10 +240,17 @@ pub struct BlockDequant: Sendable {
         for blk in 0..blocks {
             let sOff: usize = blk *% 34
             let dOff: usize = blk *% 32
-            let scale: f32 = LowPrecFp.f16ToF32(BlockDequant.readU16LE(src, at: sOff))
-            for j in 0..32 {
-                let q: i32 = BlockDequant.byteToSignedI32(src[sOff +% 2 +% j])
-                out[dOff +% j] = (q as f32) * scale
+            let vScale = Simd4<f32>.splat(BlockDequant.f16Scale(BlockDequant.readU16LE(src, at: sOff)))
+            var j: usize = 0
+            while j < 32 limit 8 {
+                let vq = Simd4<f32>.make(
+                    BlockDequant.byteToSignedI32(src[sOff +% 2 +% j]) as f32,
+                    BlockDequant.byteToSignedI32(src[sOff +% 3 +% j]) as f32,
+                    BlockDequant.byteToSignedI32(src[sOff +% 4 +% j]) as f32,
+                    BlockDequant.byteToSignedI32(src[sOff +% 5 +% j]) as f32
+                )
+                vq.mul(vScale).store(&out, at: dOff +% j)
+                j +%= 4
             }
         }
         true
@@ -237,19 +274,32 @@ pub struct BlockDequant: Sendable {
         true
     }
 
-    /// Dequantizes `count` little-endian `bf16` values into `out[0..count)`.
+    /// Dequantizes `count` little-endian `bf16` values into `out[0..count)` using 4-wide hardware `FMOV` (`Math.bitsToF32`) + `ST1.4S`.
     pub static fun dequantizeBf16(_ src: Span<u8>, count: usize, out: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
         if count > 4_194_304 || count *% 2 > src.count || count > out.count {
             return false
         }
-        for i in 0..count {
-            out[i] = LowPrecFp.bf16ToF32(BlockDequant.readU16LE(src, at: i *% 2))
+        var i: usize = 0
+        while i +% 4 <= count limit 1_048_576 {
+            let bOff: usize = i *% 2
+            let v = Simd4<f32>.make(
+                Math.bitsToF32((BlockDequant.readU16LE(src, at: bOff) as u32) << 16),
+                Math.bitsToF32((BlockDequant.readU16LE(src, at: bOff +% 2) as u32) << 16),
+                Math.bitsToF32((BlockDequant.readU16LE(src, at: bOff +% 4) as u32) << 16),
+                Math.bitsToF32((BlockDequant.readU16LE(src, at: bOff +% 6) as u32) << 16)
+            )
+            v.store(&out, at: i)
+            i +%= 4
+        }
+        while i < count limit 4 {
+            out[i] = Math.bitsToF32((BlockDequant.readU16LE(src, at: i *% 2) as u32) << 16)
+            i +%= 1
         }
         true
     }
 
-    /// Fused `Q8_0` × `f32` dot product over `blocks` blocks (hardware `FCVT` / WASM inline `f16ToF32` + multi-target SIMD `dotF32`).
+    /// Fused `Q8_0` × `f32` dot product over `blocks` blocks (hardware `FCVT` + dual-accumulator NEON `FMLA.4S`, zero stack temp).
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun dotQ8ZeroF32(_ wQ8: Span<u8>, _ x: Span<f32>, blocks: usize) -> f32
     spec { effects no_alloc, no_recursion } {
@@ -257,16 +307,31 @@ pub struct BlockDequant: Sendable {
             return 0.0
         }
         var acc: f32 = 0.0
-        var tmpW = Span<f32>(stack: 32)
         for blk in 0..blocks {
             let sOff: usize = blk *% 34
             let xOff: usize = blk *% 32
             let scale: f32 = BlockDequant.f16Scale(BlockDequant.readU16LE(wQ8, at: sOff))
-            for j in 0..32 {
-                tmpW[j] = BlockDequant.byteToSignedI32(wQ8[sOff +% 2 +% j]) as f32
+            var v0 = Simd4<f32>.splat(0.0)
+            var v1 = Simd4<f32>.splat(0.0)
+            var j: usize = 0
+            while j < 32 limit 4 {
+                let w0 = Simd4<f32>.make(
+                    BlockDequant.byteToSignedI32(wQ8[sOff +% 2 +% j]) as f32,
+                    BlockDequant.byteToSignedI32(wQ8[sOff +% 3 +% j]) as f32,
+                    BlockDequant.byteToSignedI32(wQ8[sOff +% 4 +% j]) as f32,
+                    BlockDequant.byteToSignedI32(wQ8[sOff +% 5 +% j]) as f32
+                )
+                let w1 = Simd4<f32>.make(
+                    BlockDequant.byteToSignedI32(wQ8[sOff +% 6 +% j]) as f32,
+                    BlockDequant.byteToSignedI32(wQ8[sOff +% 7 +% j]) as f32,
+                    BlockDequant.byteToSignedI32(wQ8[sOff +% 8 +% j]) as f32,
+                    BlockDequant.byteToSignedI32(wQ8[sOff +% 9 +% j]) as f32
+                )
+                v0 = w0.fma(Simd4<f32>.load(x, at: xOff +% j), v0)
+                v1 = w1.fma(Simd4<f32>.load(x, at: xOff +% j +% 4), v1)
+                j +%= 8
             }
-            let xSlice: Span<f32> = x[xOff..(xOff +% 32)]
-            acc += scale * dotF32(tmpW, xSlice, count: 32)
+            acc = Math.fma32(scale, v0.add(v1).reduceAdd(), acc)
         }
         acc
     }
@@ -418,6 +483,37 @@ test "BlockDequant Q4_0, Q4_1, Q8_0, F16, BF16, SIMD fused dot & NEON SDOT Q8xQ8
     }
     expect(BlockDequant.dotQ8ZeroQ8Zero(q8, xQ8, blocks: 1) == 16.0)
     expect(BlockDequant.dotQ4ZeroQ8Zero(q4, xQ8, blocks: 1) == 48.0)
+
+    // Also test F16 (1.0=0x3C00, -2.5=0xC100, 0.5=0x3800, 4.0=0x4400, -1.0=0xBC00) and BF16 (1.0=0x3F80, -3.5=0xC060, 2.0=0x4000, -0.5=0xBF00, 8.0=0x4100) 4-wide NEON + scalar tail
+    var f16Buf = Span<u8>(stack: 10)
+    f16Buf[0] = 0x00
+    f16Buf[1] = 0x3C
+    f16Buf[2] = 0x00
+    f16Buf[3] = 0xC1
+    f16Buf[4] = 0x00
+    f16Buf[5] = 0x38
+    f16Buf[6] = 0x00
+    f16Buf[7] = 0x44
+    f16Buf[8] = 0x00
+    f16Buf[9] = 0xBC
+    var outF16 = Span<f32>(stack: 5)
+    expect(BlockDequant.dequantizeF16(f16Buf, count: 5, &outF16))
+    expect(outF16[0] == 1.0 && outF16[1] == -2.5 && outF16[2] == 0.5 && outF16[3] == 4.0 && outF16[4] == -1.0)
+
+    var bfBuf = Span<u8>(stack: 10)
+    bfBuf[0] = 0x80
+    bfBuf[1] = 0x3F
+    bfBuf[2] = 0x60
+    bfBuf[3] = 0xC0
+    bfBuf[4] = 0x00
+    bfBuf[5] = 0x40
+    bfBuf[6] = 0x00
+    bfBuf[7] = 0xBF
+    bfBuf[8] = 0x00
+    bfBuf[9] = 0x41
+    var outBf = Span<f32>(stack: 5)
+    expect(BlockDequant.dequantizeBf16(bfBuf, count: 5, &outBf))
+    expect(outBf[0] == 1.0 && outBf[1] == -3.5 && outBf[2] == 2.0 && outBf[3] == -0.5 && outBf[4] == 8.0)
 
     // Rejects truncated input cleanly
     expect(!BlockDequant.dequantizeQ4Zero(q4, blocks: 2, &out4))

@@ -93,11 +93,11 @@ pub struct GpuFaialWarp {
     ) -> bool
     spec { effects no_alloc, no_recursion; requires witnessOut.count >= 2 } {
         var t1: u32 = lo1
-        for _a in 0..128 {
+        for _a in 0..512 {
             if t1 >= lim1 { break }
             let a1: u64 = (t1 as u64) *% (s1 as u64) +% (o1 as u64)
             var t2: u32 = lo2
-            for _b in 0..128 {
+            for _b in 0..512 {
                 if t2 >= lim2 { break }
                 if t1 != t2 && a1 == ((t2 as u64) *% (s2 as u64) +% (o2 as u64)) {
                     witnessOut[0] = t1
@@ -129,7 +129,7 @@ pub struct GpuFaialWarp {
             return false
         }
         if s1 > 0 && s1 == s2 && o1 == o2 { return false }
-        GpuFaialWarp.searchPairWitness(s1: s1, o1: o1, lo1: lo1, lim1: hi1 <= 128 ? hi1 : 128, s2: s2, o2: o2, lo2: lo2, lim2: hi2 <= 128 ? hi2 : 128, &witnessOut)
+        GpuFaialWarp.searchPairWitness(s1: s1, o1: o1, lo1: lo1, lim1: hi1 <= 512 ? hi1 : 512, s2: s2, o2: o2, lo2: lo2, lim2: hi2 <= 512 ? hi2 : 512, &witnessOut)
     }
 
     /// Faial MAP disjointness verifier: returns `diagClean` (`0`) iff all `accessCount` affine buffer accesses
@@ -141,7 +141,7 @@ pub struct GpuFaialWarp {
         witnessOut[0] = 0
         witnessOut[1] = 0
         if tgSize <= 1 || accessCount == 0 { return GpuFaialWarp.diagClean }
-        let lim: usize = accessCount <= 32 ? accessCount : 32
+        let lim: usize = accessCount <= 128 ? accessCount : 128
         for i in 0..lim {
             let ib: usize = i *% GpuFaialWarp.accessStride
             if ib +% GpuFaialWarp.accessStride > accesses.count { break }
@@ -166,7 +166,7 @@ pub struct GpuFaialWarp {
     ) -> u32
     spec { effects no_alloc, no_recursion; requires siteOut.count >= 1; ensures result <= 3 } {
         siteOut[0] = 0
-        let lim: usize = opCount <= 64 ? opCount : 64
+        let lim: usize = opCount <= 256 ? opCount : 256
         for i in 0..lim {
             let b: usize = i *% GpuFaialWarp.collectiveStride
             if b +% GpuFaialWarp.collectiveStride > ops.count { break }
@@ -246,7 +246,7 @@ pub struct GpuFaialWarp {
         if openTok >= tokens.count || tokenKind(tokens[openTok]) != 33 { return openTok }
         var depth: u32 = 1
         var i: usize = openTok +% 1
-        for _step in 0..1024 {
+        for _step in 0..4096 {
             if i >= tokens.count || depth == 0 { break }
             let k: u8 = tokenKind(tokens[i])
             if k == 33 { depth +%= 1 }
@@ -320,7 +320,7 @@ pub struct GpuFaialWarp {
     spec { effects no_alloc, no_recursion; requires acnt.count >= 1 } {
         var rb: usize = lb +% 1
         var bDepth: u32 = 1
-        for _s in 0..32 {
+        for _s in 0..128 {
             if rb >= endTok { break }
             let bk: u8 = tokenKind(tokens[rb])
             if bk == 37 { bDepth +%= 1 }
@@ -342,7 +342,7 @@ pub struct GpuFaialWarp {
     private static fun condMentionsTid(_ src: Span<u8>, _ tokens: Span<u64>, from lo: usize, endTok: usize) -> bool
     spec { effects no_alloc, no_recursion } {
         var i: usize = lo
-        for _s in 0..32 {
+        for _s in 0..128 {
             if i >= endTok || tokenKind(tokens[i]) == 33 { break }
             if GpuFaialWarp.isTidIdent(src, tokens[i]) { return true }
             i +%= 1
@@ -392,7 +392,7 @@ pub struct GpuFaialWarp {
         var state = Span<u32>(stack: 3)
         state[0] = 1
         var ti: usize = bTok +% 1
-        for _step in 0..1024 {
+        for _step in 0..4096 {
             if ti >= endTok { break }
             if !GpuFaialWarp.stepBraceAndIf(src, tokens, ti: ti, endTok: endTok, &state) {
                 let k: u8 = tokenKind(tokens[ti])
@@ -414,9 +414,9 @@ pub struct GpuFaialWarp {
     spec { effects no_alloc, no_recursion } {
         let fnTok = AstArena.nodeToken(ast, fnNode) as usize
         if fnTok >= tokens.count { return false }
-        let lo: usize = fnTok > 10 ? (fnTok -% 10) : 0
+        let lo: usize = fnTok > 48 ? (fnTok -% 48) : 0
         var i: usize = fnTok
-        for _s in 0..10 {
+        for _s in 0..48 {
             if i <= lo { break }
             i -%= 1
             if tokenKind(tokens[i]) == 34 { return false }
@@ -429,9 +429,9 @@ pub struct GpuFaialWarp {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, fnNode: u32, rep: inout Span<u32>
     ) -> u32
     spec { effects no_alloc, no_recursion } {
-        var acc = Span<u32>(stack: 192)
+        var acc = Span<u32>(stack: 768)
         var acnt = Span<usize>(stack: 1)
-        var ops = Span<u32>(stack: 128)
+        var ops = Span<u32>(stack: 1024)
         var ocnt = Span<usize>(stack: 1)
         GpuFaialWarp.scanFnBodyToProtocol(src, tokens, ast, fnNode: fnNode, &acc, &acnt, &ops, &ocnt)
         var diag = Span<u32>(stack: 2)
@@ -456,7 +456,7 @@ pub struct GpuFaialWarp {
         var errs: u32 = 0
         let dOff = AstArena.nodeA(ast, moduleRoot) as usize
         let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
-        for i in 0..(dCnt <= 256 ? dCnt : 256) {
+        for i in 0..(dCnt <= 1024 ? dCnt : 1024) {
             if dOff +% i >= extra.count { break }
             let d: u32 = extra[dOff +% i]
             if AstArena.nodeKind(ast, d) == AstKind.funDeclaration

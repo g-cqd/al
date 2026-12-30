@@ -112,6 +112,10 @@ pub struct VerifiedSampler: Sendable {
 
     /// Fail-closed greedy `argmax` over `logits[0..count)`.
     ///
+    /// Uses a 2-pass 4-accumulator NEON `Simd4<f32>.max` (`FMAXNM.4S`) scan over 256-float blocks
+    /// (16 floats/iter saturating Apple Silicon's 4 NEON pipes), followed by an exact 256-float
+    /// tie-breaking scan of only the winning block plus any `< 256` tail.
+    ///
     /// Guarantees:
     /// - Empty slices or rows where every token is `-infinity` or `NaN` return `hasToken == false`.
     /// - Lowest token index wins ties deterministically (`>` comparison, matching Basalt & llama.cpp).
@@ -122,18 +126,66 @@ pub struct VerifiedSampler: Sendable {
         requires count <= logits.count
     } {
         let negInf: f32 = -1.0 / 0.0
+        if count == 0 {
+            return SampledToken(hasToken: false, tokenId: 0, logit: negInf)
+        }
+        let vNegInf = Simd4<f32>.splat(negInf)
+        var foundBlock = false
+        var bestBlockStart: usize = 0
+        var bestVal: f32 = negInf
+        var blk: usize = 0
+        while blk +% 256 <= count limit 4_096 {
+            var m0: Simd4<f32> = vNegInf
+            var m1: Simd4<f32> = vNegInf
+            var m2: Simd4<f32> = vNegInf
+            var m3: Simd4<f32> = vNegInf
+            var p: usize = blk
+            let blkEnd: usize = blk +% 256
+            while p < blkEnd limit 16 {
+                m0 = m0.max(Simd4<f32>.load(logits, at: p))
+                m1 = m1.max(Simd4<f32>.load(logits, at: p +% 4))
+                m2 = m2.max(Simd4<f32>.load(logits, at: p +% 8))
+                m3 = m3.max(Simd4<f32>.load(logits, at: p +% 12))
+                p +%= 16
+            }
+            let m01: Simd4<f32> = m0.max(m1)
+            let m23: Simd4<f32> = m2.max(m3)
+            let mAll: Simd4<f32> = m01.max(m23)
+            let l0: f32 = mAll.lane(0)
+            let l1: f32 = mAll.lane(1)
+            let l2: f32 = mAll.lane(2)
+            let l3: f32 = mAll.lane(3)
+            let t01: f32 = l1 > l0 ? l1 : l0
+            let t23: f32 = l3 > l2 ? l3 : l2
+            let blkMax: f32 = t23 > t01 ? t23 : t01
+            if blkMax == blkMax && blkMax > bestVal {
+                foundBlock = true
+                bestBlockStart = blk
+                bestVal = blkMax
+            }
+            blk = blkEnd
+        }
         var found = false
         var bestIdx: usize = 0
-        var bestVal: f32 = negInf
-        var i: usize = 0
-        while i < count limit 1_048_576 {
-            let v: f32 = logits[i]
-            if v == v && v > negInf {
-                if !found || v > bestVal {
+        if foundBlock {
+            var k: usize = bestBlockStart
+            let scanEnd: usize = bestBlockStart +% 256
+            while k < scanEnd limit 256 {
+                if logits[k] == bestVal {
                     found = true
-                    bestIdx = i
-                    bestVal = v
+                    bestIdx = k
+                    break
                 }
+                k +%= 1
+            }
+        }
+        var i: usize = blk
+        while i < count limit 256 {
+            let v: f32 = logits[i]
+            if v == v && v > bestVal {
+                found = true
+                bestIdx = i
+                bestVal = v
             }
             i +%= 1
         }
@@ -246,6 +298,19 @@ test "VerifiedSampler refuses all-banned & NaN rows (Basalt §3.1) and Speculati
     logits[3] = 2.5
     let pick: SampledToken = VerifiedSampler.argmaxChecked(logits, count: 4)
     expect(pick.hasToken && pick.tokenId == 1 && pick.logit == 2.5)
+
+    // 3b. Multi-block (>= 512 + tail) NEON FMAXNM path: NaN/banned skip, cross-block tie, and tail override
+    var big = Span<f32>(stack: 600)
+    for k in 0..600 { big[k] = (k & 7) == 0 ? (0.0 / 0.0) : (-1.0 / 0.0) }
+    expect(!VerifiedSampler.argmaxChecked(big, count: 600).hasToken)
+    big[137] = 9.25
+    big[411] = 9.25
+    big[580] = 9.25
+    let pickBig: SampledToken = VerifiedSampler.argmaxChecked(big, count: 600)
+    expect(pickBig.hasToken && pickBig.tokenId == 137 && pickBig.logit == 9.25)
+    big[585] = 12.5
+    let pickTail: SampledToken = VerifiedSampler.argmaxChecked(big, count: 600)
+    expect(pickTail.hasToken && pickTail.tokenId == 585 && pickTail.logit == 12.5)
 
     // 4. SpeculativeDecoder.lean witnesses: after rejection (a=0, r=1, L=2), draftCovered == targetCovered!
     let tRej: u64 = SpeculativeBookkeeping.targetCoveredAfter(n: 1, draftLen: 2, accepted: 0, emittedInRound: 1)

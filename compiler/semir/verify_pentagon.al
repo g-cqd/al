@@ -127,6 +127,80 @@ pub struct SemPentagon {
         }
         false
     }
+
+    /// Clears 256×256 bit-parallel Pentagon bitmatrices (`lt256`, `le256`: 256 rows × 4 `u64` words = 1024 words each).
+    pub static fun clear256(lt256: inout Span<u64>, le256: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires lt256.count >= 1024 && le256.count >= 1024 } {
+        for i in 0..1024 { lt256[i] = 0
+            le256[i] = 0 }
+        for r in 0..256 { le256[(r << 2) +% (r >> 6)] = (1 as u64) << ((r & 63) as u64) }
+    }
+
+    /// Records `a < b` (and `a <= b`) in the 256-node Pentagon relational domain (`a < 256 && b < 256 && a != b`).
+    pub static fun addLt256(lt256: inout Span<u64>, le256: inout Span<u64>, a: usize, b: usize)
+    spec { effects no_alloc, no_recursion; requires lt256.count >= 1024 && le256.count >= 1024 } {
+        if a >= 256 || b >= 256 || a == b { return }
+        let bit: u64 = (1 as u64) << ((b & 63) as u64)
+        let idx: usize = (a << 2) +% (b >> 6)
+        lt256[idx] |= bit
+        le256[idx] |= bit
+    }
+
+    /// Records `a <= b` in the 256-node Pentagon relational domain (`a < 256 && b < 256`).
+    pub static fun addLe256(le256: inout Span<u64>, a: usize, b: usize)
+    spec { effects no_alloc, no_recursion; requires le256.count >= 1024 } {
+        if a >= 256 || b >= 256 { return }
+        le256[(a << 2) +% (b >> 6)] |= (1 as u64) << ((b & 63) as u64)
+    }
+
+    private static fun closeUnderLe256(_ le256: Span<u64>, cur: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires le256.count >= 1024 && cur.count >= 4 } {
+        for _step in 0..256 {
+            var changed = false
+            for u in 0..256 {
+                if (cur[u >> 6] & ((1 as u64) << ((u & 63) as u64))) != 0 {
+                    let row: usize = u << 2
+                    for w in 0..4 {
+                        let nv: u64 = cur[w] | le256[row +% w]
+                        if nv != cur[w] { cur[w] = nv
+                            changed = true }
+                    }
+                }
+            }
+            if !changed { return }
+        }
+    }
+
+    /// Returns `true` iff `a <= b` is provable via transitive `<=` reachability over `0..255`.
+    pub static fun provesLe256(_ le256: Span<u64>, a: usize, b: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires le256.count >= 1024 } {
+        if a >= 256 || b >= 256 { return false }
+        if a == b { return true }
+        var cur = Span<u64>(stack: 4)
+        for w in 0..4 { cur[w] = le256[(a << 2) +% w] }
+        cur[a >> 6] |= (1 as u64) << ((a & 63) as u64)
+        SemPentagon.closeUnderLe256(le256, &cur)
+        (cur[b >> 6] & ((1 as u64) << ((b & 63) as u64))) != 0
+    }
+
+    /// Returns `true` iff `a < b` is provable via `(a <= u) ∧ (u < v) ∧ (v <= b)` over `0..255`.
+    pub static fun provesLt256(_ lt256: Span<u64>, _ le256: Span<u64>, a: usize, b: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires lt256.count >= 1024 && le256.count >= 1024 } {
+        if a >= 256 || b >= 256 || a == b { return false }
+        var pre = Span<u64>(stack: 4)
+        for w in 0..4 { pre[w] = le256[(a << 2) +% w] }
+        pre[a >> 6] |= (1 as u64) << ((a & 63) as u64)
+        SemPentagon.closeUnderLe256(le256, &pre)
+        var after = Span<u64>(stack: 4)
+        for u in 0..256 {
+            if (pre[u >> 6] & ((1 as u64) << ((u & 63) as u64))) != 0 {
+                let row: usize = u << 2
+                for w in 0..4 { after[w] |= lt256[row +% w] }
+            }
+        }
+        SemPentagon.closeUnderLe256(le256, &after)
+        (after[b >> 6] & ((1 as u64) << ((b & 63) as u64))) != 0
+    }
 }
 
 test "SemPentagon proves transitive a <= b < c <= d ==> a < d and rejects reverse/self strict bounds" {

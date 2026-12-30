@@ -18,6 +18,8 @@
 proven mod al.std.core.box
 
 use al.std.core.ops
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Unique single-owner heap box holding one value of type `T` (`UnsafeRawBuffer.stride<T>()` bytes).
 /// Must be consumed via `take()` or `release()` (automatic RAII on scope exit).
@@ -98,6 +100,23 @@ pub linear struct Box<T>: Releasable {
         if self.rawAddr != 0 {
             unsafe { UnsafeRawBuffer.free(self.rawAddr) }
         }
+    }
+
+    /// Streams a non-consuming summary `"Box(allocated=<true|false>, stride=<s>)"` without exposing raw heap addresses.
+    pub fun writeSummary(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let rawStride: u64 = unsafe { UnsafeRawBuffer.stride<T>() }
+        let stride: u64 = rawStride > 0 ? rawStride : 8
+        TextStreamFmt.writeText(to: &out, self.rawAddr != 0 ? b"Box(allocated=true, stride=" : b"Box(allocated=false, stride=")
+            && TextStreamFmt.writeU64(to: &out, stride)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this box's allocation summary into an owned `String` without consuming `self`.
+    pub fun summaryString() -> String {
+        var s = String(capacity: 48)
+        _ = self.writeSummary(to: &s)
+        s
     }
 }
 

@@ -9,6 +9,8 @@ use compiler.graph.scc
 
 /// Flat CSR function call graph & O(V + E) bottom-up SCC effect propagation engine.
 pub struct CallGraph {
+    /// Maximum supported call-graph node count (`40,000,000`, 4× raised, zero internal node caps).
+    pub static fun maxNodes() -> usize spec { effects no_alloc, no_recursion; ensures result == 40_000_000 } { 40_000_000 }
     /// Effect bit 0 (`0x01`): heap allocation (`alloc`).
     pub static fun effAlloc() -> u32 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
     /// Effect bit 1 (`0x02`): unsafe / raw pointer / FFI (`unsafe`).
@@ -123,7 +125,7 @@ pub struct CallGraph {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires nodeCount <= 10_000_000 && edgeCount <= 100_000_000
+        requires nodeCount <= 40_000_000 && edgeCount <= 400_000_000
         ensures result <= edgeCount && result <= edgeTargets.count
     } {
         if nodeCount +% 1 > edgeOffsets.count || nodeCount > writePos.count { return 0 }
@@ -138,7 +140,7 @@ pub struct CallGraph {
     )
     spec {
         effects no_alloc, no_recursion
-        requires nodeCount <= 10_000_000 && sccCount <= nodeCount
+        requires nodeCount <= 40_000_000 && sccCount <= nodeCount
         requires sccCount +% 1 <= sccOff.count && nodeCount <= sccNodes.count && sccCount <= sccCursor.count && nodeCount <= sccIds.count
     } {
         for i in 0..(sccCount +% 1) { sccOff[i] = 0 }
@@ -228,7 +230,7 @@ pub struct CallGraph {
     ) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires nodeCount <= 10_000_000
+        requires nodeCount <= 40_000_000
     } {
         if nodeCount == 0 || nodeCount +% 1 > edgeOffsets.count { return false }
         if nodeCount > localEffects.count || nodeCount > sccIds.count || nodeCount > outEffects.count { return false }
@@ -250,7 +252,7 @@ pub struct CallGraph {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires nodeCount <= 10_000_000
+        requires nodeCount <= 40_000_000
         ensures result <= nodeCount
     } {
         if !CallGraph.propagateBoundsOk(nodeCount: nodeCount, edgeOffsets, localEffects, sccIds, outEffects, work, disc, low, stk, onS) {
@@ -292,7 +294,7 @@ pub struct CallGraph {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires nodeCount <= 10_000_000
+        requires nodeCount <= 40_000_000
         ensures result <= nodeCount
     } {
         if nodeCount +% 1 > edgeOffsets.count || nodeCount > ctFlags.count || nodeCount > outEffects.count || nodeCount > outViolations.count {
@@ -339,7 +341,7 @@ pub struct CallGraph {
         nodeCount: usize, _ edgeOffsets: Span<u32>, _ edgeTargets: Span<u32>,
         src: usize, dst: usize, visited: inout Span<u8>, queue: inout Span<u32>
     ) -> bool
-    spec { effects no_alloc, no_recursion; requires nodeCount <= 10_000_000 } {
+    spec { effects no_alloc, no_recursion; requires nodeCount <= 40_000_000 } {
         if src >= nodeCount || dst >= nodeCount || nodeCount +% 1 > edgeOffsets.count || nodeCount > visited.count || nodeCount > queue.count {
             return false
         }

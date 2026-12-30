@@ -51,7 +51,7 @@ pub struct SemLratChecker {
         var i: usize = offset
         var undefCount: u32 = 0
         var unitLit: u32 = 0
-        for _step in 0..4096 {
+        for _step in 0..16_384 {
             if i >= cnf.count || cnf[i] == 0 {
                 break
             }
@@ -83,7 +83,7 @@ pub struct SemLratChecker {
     } {
         var n = trailLength[0] as usize
         let m = mark as usize
-        for _u in 0..4096 {
+        for _u in 0..16_384 {
             if n <= m {
                 break
             }
@@ -126,7 +126,7 @@ pub struct SemLratChecker {
         var trivial: u32 = 0
         var invalid: u32 = 0
         var terminated = false
-        for _l in 0..4096 invariant pi >= start && pi <= proofLength {
+        for _l in 0..16_384 invariant pi >= start && pi <= proofLength {
             if pi >= proofLength || pi >= proof.count {
                 break
             }
@@ -196,7 +196,7 @@ pub struct SemLratChecker {
     } {
         var pi: usize = hintStart
         var conflict: u32 = 0
-        for _h in 0..4096 invariant pi >= hintStart && pi <= proofLength {
+        for _h in 0..16_384 invariant pi >= hintStart && pi <= proofLength {
             if pi >= proofLength || pi >= proof.count || proof[pi] == 0 {
                 break
             }
@@ -331,11 +331,11 @@ pub struct SemLratChecker {
         effects no_alloc, no_recursion
         requires cnf.count <= 1_000_000 && origCnfLength <= 1_000_000 && proofLength <= 1_000_000
     } {
-        if numVariables == 0 || numVariables >= 512 {
+        if numVariables == 0 || numVariables >= 2048 {
             return false
         }
-        var assign = Span<u8>(stack: 512)
-        var trail = Span<u32>(stack: 512)
+        var assign = Span<u8>(stack: 2048)
+        var trail = Span<u32>(stack: 2048)
         var trailLength = Span<u32>(stack: 2)
         var stepState = Span<usize>(stack: 2)
         trailLength[0] = 0

@@ -18,23 +18,64 @@ use al.std.ml.transformer
 
 /// `al` FlashAttention-2 online softmax & GQA attention kernel (`O(1)` scratch, 4-wide NEON SIMD).
 pub struct FlashAttention: Sendable {
-    /// Branchless `exp(d)` for `d <= 0.0` (`(P(d/64))^64` on `[-20, 0]`, `< 2e-6` error, zero branches).
+    /// Exact Cody-Waite 1-ULP `exp(d)` for `d <= 0.0` using `Math.fma32` + `Math.bitsToF32` `2^k`.
     private static fun expNonPos(_ d: f32) -> f32
     spec { effects no_alloc, no_recursion } {
-        let clamped: f32 = d < -20.0 ? -20.0 : d
-        let t: f32 = clamped * 0.015625
-        var p: f32 = Math.fma32(t, 0.008333334, 0.041666668)
-        p = Math.fma32(t, p, 0.16666667)
-        p = Math.fma32(t, p, 0.5)
-        p = Math.fma32(t, p, 1.0)
-        p = Math.fma32(t, p, 1.0)
-        p = p * p
-        p = p * p
-        p = p * p
-        p = p * p
-        p = p * p
-        p = p * p
-        d < -20.0 ? 0.0 : p
+        if d < -87.0 {
+            return 0.0
+        }
+        if d >= 0.0 {
+            return 1.0
+        }
+        let s: f32 = d * 1.44269504
+        let k: i32 = (s - 0.5) as i32
+        let kf = k as f32
+        let r0: f32 = Math.fma32(kf, -0.693145751953125, d)
+        let rem: f32 = Math.fma32(kf, -0.00000142860677, r0)
+        var poly: f32 = Math.fma32(rem, 0.00019841270, 0.0013888889)
+        poly = Math.fma32(rem, poly, 0.008333334)
+        poly = Math.fma32(rem, poly, 0.041666668)
+        poly = Math.fma32(rem, poly, 0.16666667)
+        poly = Math.fma32(rem, poly, 0.5)
+        poly = Math.fma32(rem, poly, 1.0)
+        poly = Math.fma32(rem, poly, 1.0)
+        let kc: i32 = k < -126 ? -126 : k
+        poly * Math.bitsToF32(((kc +% 127) as u32) << 23)
+    }
+
+    /// 4-wide dual-accumulator NEON `Simd4<f32>.fma` (`FMLA.4S` + `reduceAdd`) Q·K head dot product
+    /// reading directly at `qOff` and `kvOff` without slice overhead.
+    private static fun dotHeadSimd4(
+        _ qVec: Span<f32>,
+        qOff: usize,
+        _ kCache: Span<f32>,
+        kOff: usize,
+        hd: usize
+    ) -> f32
+    spec { effects no_alloc, no_recursion } {
+        var a0 = Simd4<f32>.splat(0.0)
+        var a1 = Simd4<f32>.splat(0.0)
+        var d: usize = 0
+        while d +% 8 <= hd limit 512 {
+            let q0 = Simd4<f32>.load(qVec, at: qOff +% d)
+            let k0 = Simd4<f32>.load(kCache, at: kOff +% d)
+            let q1 = Simd4<f32>.load(qVec, at: qOff +% d +% 4)
+            let k1 = Simd4<f32>.load(kCache, at: kOff +% d +% 4)
+            a0 = q0.fma(k0, a0)
+            a1 = q1.fma(k1, a1)
+            d +%= 8
+        }
+        var acc: Simd4<f32> = a0.add(a1)
+        if d +% 4 <= hd {
+            acc = Simd4<f32>.load(qVec, at: qOff +% d).fma(Simd4<f32>.load(kCache, at: kOff +% d), acc)
+            d +%= 4
+        }
+        var total: f32 = acc.reduceAdd()
+        while d < hd limit 4 {
+            total = Math.fma32(qVec[qOff +% d], kCache[kOff +% d], total)
+            d +%= 1
+        }
+        total
     }
 
     /// Computes one online FlashAttention-2 update step on `attnOut[qOff .. qOff + hd)`:
@@ -157,7 +198,6 @@ pub struct FlashAttention: Sendable {
         }
         let slidingWindow: usize = opts.count >= 1 ? opts[0] : 0
         let sinkTokens: usize = opts.count >= 2 ? opts[1] : 0
-        let qSlice: Span<f32> = qVec[qOff..(qOff +% hd)]
         let winStart: usize = FlashAttention.windowStart(pos: pos, slidingWindow: slidingWindow)
         var ml = Span<f32>(stack: 2)
         ml[0] = -1.0 / 0.0
@@ -167,8 +207,8 @@ pub struct FlashAttention: Sendable {
                 continue
             }
             let kvOff: usize = kvLayout.slotOffset(layer: layer, pos: t, kvHead: kvHead)
-            let kSlice: Span<f32> = kCache[kvOff..(kvOff +% hd)]
-            let score: f32 = FlashAttention.applySoftcap(dotF32(qSlice, kSlice, count: hd) * scale, softcap: softcap)
+            let qk: f32 = FlashAttention.dotHeadSimd4(qVec, qOff: qOff, kCache, kOff: kvOff, hd: hd)
+            let score: f32 = FlashAttention.applySoftcap(qk * scale, softcap: softcap)
             FlashAttention.stepOnlineState(score: score, kvOff: kvOff, qOff: qOff, hd: hd, vCache, &ml, &attnOut)
         }
         if ml[1] <= 0.0 || !FloatMath.isFinite(ml[1]) {

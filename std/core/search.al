@@ -15,13 +15,46 @@
 /// ```
 proven mod al.std.core.search
 
-/// Branchless Shar lower-bound search over sorted `Span<u64>` and `Span<i64>`.
+use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
+
+/// Outcome of an exact binary search over a sorted span (`no_alloc`, `TextOutputStreamable`, `Sendable`).
+/// When `found == true`, `index` is the first matching index; otherwise `index` is the sorted insertion point.
+pub struct SearchResult: Equatable, TextOutputStreamable, Sendable {
+    /// `true` iff an element equal to `target` was found.
+    pub let found: bool
+    /// Matching index (when `found == true`) or lower-bound insertion point (when `found == false`).
+    pub let index: usize
+
+    /// `TextOutputStreamable`: streams `"SearchResult(found=true, index=<i>)"` or `"SearchResult(found=false, insertAt=<i>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        TextStreamFmt.writeText(to: &out, self.found ? b"SearchResult(found=true, index=" : b"SearchResult(found=false, insertAt=")
+            && TextStreamFmt.writeU64(to: &out, self.index as u64)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Streams a summary of this search result (`0` allocs on `TextSpanSink`).
+    pub fun writeSummary(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } { self.write(to: &out) }
+
+    /// Formats this search result into an owned `String`.
+    pub fun toString() -> String { var s = String(capacity: 48)
+        _ = self.write(to: &s)
+        s }
+
+    /// Formats this search result summary into an owned `String`.
+    pub fun summaryString() -> String { self.toString() }
+}
+
+/// Branchless Shar lower-bound search over sorted `Span<u64>` and `Span<i64>` (100% midpoint-overflow-free).
 pub struct SharSearch: Sendable {
     /// Returns the first index `i` in `0..arr.count` such that `arr[i] >= target`, or `arr.count` if all `< target`.
     pub static fun lowerBoundU64(_ arr: Span<u64>, target: u64) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires arr.count <= 1_000_000_000
+        requires arr.count <= 4_294_967_295
         ensures result <= arr.count
     } {
         let n: usize = arr.count
@@ -43,11 +76,22 @@ pub struct SharSearch: Sendable {
         ans <= n ? ans : n
     }
 
+    /// Exact binary search over sorted `arr`: returns `SearchResult(found: true, index: i)` or insertion point.
+    pub static fun binarySearchU64(_ arr: Span<u64>, target: u64) -> SearchResult
+    spec {
+        effects no_alloc, no_recursion
+        requires arr.count <= 4_294_967_295
+        ensures result.index <= arr.count
+    } {
+        let idx: usize = SharSearch.lowerBoundU64(arr, target: target)
+        SearchResult(found: idx < arr.count && arr[idx] == target, index: idx)
+    }
+
     /// Returns `arr[min(lowerBoundU64(arr, target), arr.count - 1)]` (exact clamped time-series lookup).
     pub static fun lowerBoundValueU64(_ arr: Span<u64>, target: u64) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires arr.count >= 1 && arr.count <= 1_000_000_000
+        requires arr.count >= 1 && arr.count <= 4_294_967_295
     } {
         let n: usize = arr.count
         let lb: usize = SharSearch.lowerBoundU64(arr, target: target)
@@ -59,7 +103,7 @@ pub struct SharSearch: Sendable {
     pub static fun lowerBoundI64(_ arr: Span<i64>, target: i64) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires arr.count <= 1_000_000_000
+        requires arr.count <= 4_294_967_295
         ensures result <= arr.count
     } {
         let n: usize = arr.count
@@ -79,6 +123,17 @@ pub struct SharSearch: Sendable {
         let step: usize = (base < n && arr[base] < target) ? 1 : 0
         let ans: usize = base +% step
         ans <= n ? ans : n
+    }
+
+    /// Exact binary search over sorted `Span<i64>`: returns `SearchResult(found: true, index: i)` or insertion point.
+    pub static fun binarySearchI64(_ arr: Span<i64>, target: i64) -> SearchResult
+    spec {
+        effects no_alloc, no_recursion
+        requires arr.count <= 4_294_967_295
+        ensures result.index <= arr.count
+    } {
+        let idx: usize = SharSearch.lowerBoundI64(arr, target: target)
+        SearchResult(found: idx < arr.count && arr[idx] == target, index: idx)
     }
 }
 

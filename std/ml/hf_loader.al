@@ -14,7 +14,6 @@ use al.std.core.endian
 use al.std.io.mmap
 use al.std.ml.gguf_safetensors
 use al.std.ml.hf_config
-use al.std.ml.low_prec_fp
 
 /// Result of reading a raw Safetensors header from a mapped file.
 pub struct MappedSafetensorsHeader: Sendable {
@@ -94,54 +93,23 @@ pub struct HfWeightLoader: Sendable {
         Endian.loadLE16(buf, at: off)
     }
 
-    private static fun scalePow2Loop(_ v: f32, exp: i32) -> f32 {
-        var mag: f32 = v
-        var e: i32 = exp
-        while e >= 16 limit 16 {
-            mag *= 65536.0
-            e -= 16
-        }
-        while e <= -16 limit 16 {
-            mag *= 0.0000152587890625
-            e += 16
-        }
-        while e > 0 limit 16 {
-            mag *= 2.0
-            e -= 1
-        }
-        while e < 0 limit 16 {
-            mag *= 0.5
-            e += 1
-        }
-        mag
-    }
-
-    private static fun f32BitsToFloat(_ bits: u32) -> f32 {
-        let neg: bool = (bits & 0x8000_0000) != 0
-        let exp: u32 = (bits >> 23) & 0xFF
-        let frac: u32 = bits & 0x7F_FFFF
-        if exp == 0 {
-            if frac == 0 {
-                return neg ? -0.0 : 0.0
-            }
-            let mag: f32 = HfWeightLoader.scalePow2Loop(frac as f32, exp: -149)
-            return neg ? (0.0 - mag) : mag
-        }
-        if exp == 0xFF {
-            if frac == 0 {
-                let inf: f32 = 1.0 / 0.0
-                return neg ? (0.0 - inf) : inf
-            }
-            return 0.0 / 0.0
-        }
-        let mag: f32 = HfWeightLoader.scalePow2Loop((8_388_608 +% frac) as f32, exp: (exp as i32) - 150)
-        neg ? (0.0 - mag) : mag
-    }
-
     private static fun decodeRawToF32(_ raw: Span<u8>, dtype: u32, count: usize, dst: inout Span<f32>, dstOff: usize) {
         if dtype == 0 {
-            for i in 0..count {
-                dst[dstOff +% i] = HfWeightLoader.f32BitsToFloat(HfWeightLoader.readU32LE(raw, at: i *% 4))
+            var i: usize = 0
+            while i +% 4 <= count limit 16_777_216 {
+                let bOff: usize = i *% 4
+                let v = Simd4<f32>.make(
+                    Math.bitsToF32(HfWeightLoader.readU32LE(raw, at: bOff)),
+                    Math.bitsToF32(HfWeightLoader.readU32LE(raw, at: bOff +% 4)),
+                    Math.bitsToF32(HfWeightLoader.readU32LE(raw, at: bOff +% 8)),
+                    Math.bitsToF32(HfWeightLoader.readU32LE(raw, at: bOff +% 12))
+                )
+                v.store(&dst, at: dstOff +% i)
+                i +%= 4
+            }
+            while i < count limit 4 {
+                dst[dstOff +% i] = Math.bitsToF32(HfWeightLoader.readU32LE(raw, at: i *% 4))
+                i +%= 1
             }
             return
         }
@@ -157,8 +125,21 @@ pub struct HfWeightLoader: Sendable {
             }
             return
         }
-        for i in 0..count {
-            dst[dstOff +% i] = LowPrecFp.bf16ToF32(HfWeightLoader.readU16LE(raw, at: i *% 2))
+        var i: usize = 0
+        while i +% 4 <= count limit 16_777_216 {
+            let bOff: usize = i *% 2
+            let v = Simd4<f32>.make(
+                Math.bitsToF32((HfWeightLoader.readU16LE(raw, at: bOff) as u32) << 16),
+                Math.bitsToF32((HfWeightLoader.readU16LE(raw, at: bOff +% 2) as u32) << 16),
+                Math.bitsToF32((HfWeightLoader.readU16LE(raw, at: bOff +% 4) as u32) << 16),
+                Math.bitsToF32((HfWeightLoader.readU16LE(raw, at: bOff +% 6) as u32) << 16)
+            )
+            v.store(&dst, at: dstOff +% i)
+            i +%= 4
+        }
+        while i < count limit 4 {
+            dst[dstOff +% i] = Math.bitsToF32((HfWeightLoader.readU16LE(raw, at: i *% 2) as u32) << 16)
+            i +%= 1
         }
     }
 
@@ -246,4 +227,50 @@ test "HfWeightLoader loads real F16/BF16/F32 tensors from mapped Safetensors & c
     let _u: bool = mapped.unmap()
     let _rmS: bool = MappedWeightFile.removeFile(stPath)
     expect(out[0] == 1.0 && out[1] == -2.5 && out[2] == 1.0 && out[3] == -3.5)
+
+    // Verify 4-wide NEON + tail path for BF16/F32 in HfWeightLoader (6 elements = 1 SIMD vector + 2 tail)
+    // Header length must be even so dataOffset = 8 + hLen2 is 8-byte aligned (120 bytes).
+    let hdr2: Span<u8> = b"{\"w_bf6\":{\"dtype\":\"BF16\",\"shape\":[6],\"data_offsets\":[0,12]},\"w_f32\":{\"dtype\":\"F32\",\"shape\":[4],\"data_offsets\":[12,28]}} "
+    let hLen2: usize = hdr2.count
+    var img2 = Span<u8>(heap: 8 +% hLen2 +% 28)
+    img2[0] = (hLen2 & 0xFF) as u8
+    img2[1] = ((hLen2 >> 8) & 0xFF) as u8
+    for i in 0..hLen2 {
+        img2[8 +% i] = hdr2[i]
+    }
+    let d2: usize = 8 +% hLen2
+    // 6 BF16 values: 1.0, -3.5, 2.0, -0.5, 8.0, -1.0
+    img2[d2 +% 0] = 0x80
+    img2[d2 +% 1] = 0x3F
+    img2[d2 +% 2] = 0x60
+    img2[d2 +% 3] = 0xC0
+    img2[d2 +% 4] = 0x00
+    img2[d2 +% 5] = 0x40
+    img2[d2 +% 6] = 0x00
+    img2[d2 +% 7] = 0xBF
+    img2[d2 +% 8] = 0x00
+    img2[d2 +% 9] = 0x41
+    img2[d2 +% 10] = 0x80
+    img2[d2 +% 11] = 0xBF
+    // 4 F32 values: 1.0 (0x3F800000), -2.0 (0xC0000000), 3.0 (0x40400000), 0.5 (0x3F000000)
+    let _e0: usize = Endian.storeLE32(&img2, at: d2 +% 12, 0x3F80_0000)
+    let _e1: usize = Endian.storeLE32(&img2, at: d2 +% 16, 0xC000_0000)
+    let _e2: usize = Endian.storeLE32(&img2, at: d2 +% 20, 0x4040_0000)
+    let _e3: usize = Endian.storeLE32(&img2, at: d2 +% 24, 0x3F00_0000)
+    let stPath2: Str = "/tmp/al_hf_loader_simd_test.safetensors"
+    expect(MappedWeightFile.writeRawFile(stPath2, img2))
+    let mapped2: MappedWeightFile = MappedWeightFile.openReadOnlyShared(stPath2)
+    let meta2: MappedSafetensorsHeader = HfWeightLoader.inspectSafetensors(mapped2)
+    expect(meta2.ok)
+    var hBuf2 = Span<u8>(heap: meta2.headerBytes)
+    expect(HfWeightLoader.readHeaderJson(mapped2, meta2, &hBuf2))
+    let eBf6: HfSafetensorsEntry = HfConfigParser.lookupSafetensorsTensor(hBuf2, dataOffset: meta2.dataOffset, fileBytes: meta2.fileBytes, tensorName: b"w_bf6")
+    let eF32: HfSafetensorsEntry = HfConfigParser.lookupSafetensorsTensor(hBuf2, dataOffset: meta2.dataOffset, fileBytes: meta2.fileBytes, tensorName: b"w_f32")
+    var out2 = Span<f32>(stack: 10)
+    expect(HfWeightLoader.loadTensorAsF32(mapped2, eBf6, &out2, dstOff: 0))
+    expect(HfWeightLoader.loadTensorAsF32(mapped2, eF32, &out2, dstOff: 6))
+    let _u2: bool = mapped2.unmap()
+    let _rm2: bool = MappedWeightFile.removeFile(stPath2)
+    expect(out2[0] == 1.0 && out2[1] == -3.5 && out2[2] == 2.0 && out2[3] == -0.5 && out2[4] == 8.0 && out2[5] == -1.0)
+    expect(out2[6] == 1.0 && out2[7] == -2.0 && out2[8] == 3.0 && out2[9] == 0.5)
 }

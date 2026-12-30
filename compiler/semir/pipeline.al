@@ -36,6 +36,13 @@ use compiler.semir.verify_tnum
 
 /// `al` unified `SemIR v2` checking, verification, incremental hashing, capability audit, and emission pipeline.
 pub struct SemPipeline {
+    /// Maximum SemIR instructions per function (`65,535`).
+    pub static fun maxInsts() -> usize spec { effects no_alloc, no_recursion; ensures result == 65_535 } { 65_535 }
+    /// Maximum SemIR basic blocks per function (`4,096`).
+    pub static fun maxBlocks() -> usize spec { effects no_alloc, no_recursion; ensures result == 4_096 } { 4_096 }
+    /// Maximum functions per module in `auditModuleCallGraphEffects` / `auditModuleEffects` (`16,384`, 4× raised).
+    pub static fun maxModuleFns() -> usize spec { effects no_alloc, no_recursion; ensures result == 16_384 } { 16_384 }
+
     /// Verifies a built-in UNSAT tautology through `SemLratChecker` (O(|P|) linear-time LRAT TCB self-check).
     pub static fun verifyLratSelfCheck() -> bool {
         var cnf = Span<u32>(stack: 16)
@@ -104,8 +111,8 @@ pub struct SemPipeline {
         )
         let aeRewrites: usize = AegraphOpt.optimizeFlat(&words, nInst: nInst, isConstantTimeFn: false)
 
-        var dCodes = Span<u32>(stack: 16)
-        var dInsts = Span<u32>(stack: 16)
+        var dCodes = Span<u32>(stack: 64)
+        var dInsts = Span<u32>(stack: 64)
         let ctErrs: usize = SemCtDmpAudit.auditFunction(words, instCount: nInst, &dCodes, &dInsts)
 
         var paramTys = Span<u32>(stack: 1)
@@ -168,7 +175,7 @@ pub struct SemPipeline {
         }
         let bitWords: usize = (nInst + 63) >> 6
         let rawC11Cap: usize = nInst * 32
-        let c11Cap: usize = rawC11Cap <= 1_048_576 ? rawC11Cap : 1_048_576
+        let c11Cap: usize = rawC11Cap <= 2_000_000 ? rawC11Cap : 2_000_000
         var ownState = Span<u8>.allocate(count: nInst)
         defer { ownState.deallocate() }
         var absBuf = Span<u64>.allocate(count: nInst * 4)
@@ -292,19 +299,19 @@ pub struct SemPipeline {
         0
     }
 
-    /// Builds a CSR call graph across `fnNodes[0..fnCount]` (zero 64-function cap!) and runs unified O(V + E)
+    /// Builds a CSR call graph across `fnNodes[0..fnCount]` (up to `16,384` functions, 4× raised!) and runs unified O(V + E)
     /// Tarjan SCC `SemEffectCheck.checkModuleEffectsUnified` (`no_alloc`, `no_recursion`, dual-lattice `constant_time`).
     pub static fun auditModuleCallGraphEffectsDiag(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
         _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, diagOut: inout Span<u32>
     ) -> u32 {
-        if fnCount == 0 || fnCount > 4096 || fnCount > fnNodes.count { return 0 }
+        if fnCount == 0 || fnCount > 16_384 || fnCount > fnNodes.count { return 0 }
         var fnHashes = Span<u32>.allocate(count: fnCount)
         var fnOwners = Span<u32>.allocate(count: fnCount)
         var declEff = Span<u64>.allocate(count: fnCount)
         var dirEff = Span<u64>.allocate(count: fnCount)
         var rowPtr = Span<u32>.allocate(count: fnCount +% 1)
-        var colIdx = Span<u32>.allocate(count: fnCount *% 8 +% 64)
+        var colIdx = Span<u32>.allocate(count: fnCount *% 16 +% 256)
         var actual = Span<u64>.allocate(count: fnCount)
         var sccIds = Span<u32>.allocate(count: fnCount)
         var ctFlags = Span<u8>.allocate(count: fnCount)
@@ -339,7 +346,7 @@ pub struct SemPipeline {
     pub static fun auditModuleEffects(
         fnCount: usize, _ rowPtr: Span<u32>, _ colIdx: Span<u32>, _ declared: Span<u64>, _ direct: Span<u64>
     ) -> u32 {
-        if fnCount == 0 || fnCount > 4096 { return 0 }
+        if fnCount == 0 || fnCount > 16_384 { return 0 }
         var actual = Span<u64>.allocate(count: fnCount)
         var sccIds = Span<u32>.allocate(count: fnCount)
         var diag = Span<u32>(stack: 4)

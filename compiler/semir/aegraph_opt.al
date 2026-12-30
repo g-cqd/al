@@ -1,6 +1,6 @@
 /// TV-Certified Cranelift-Style Pure-Op Acyclic E-Graph Optimizer (`compiler/semir/aegraph_opt.al`, `proven`, `t939`, `t946`, `t970`).
 /// Full 64-bit constant folding & identities, `edgeArgs[]`-aware use counting, exact Cooper–Harvey–Kennedy
-/// domtree-scoped GVN (`<= 64` stack fast path + `<= 4_096` heap path), cancellations (Rules 15..18), CT firewall, & 18/18 TV.
+/// domtree-scoped GVN (`<= 256` stack fast path + `<= 4_096` heap path), cancellations (Rules 15..18), CT firewall, & 18/18 TV.
 proven mod compiler.semir.aegraph_opt
 
 use compiler.graph.cfg_dom
@@ -136,7 +136,7 @@ pub struct AegraphOpt {
     private static fun setMetaUf(instMeta: inout Span<u64>, idx: usize, rep: u32) spec { effects no_alloc, no_recursion; requires idx < instMeta.count } { instMeta[idx] = (instMeta[idx] & 0xFFFF_FFFF_8000_0000) | ((rep & 0x7FFF_FFFF) as u64) }
     private static fun ufFind(_ instMeta: Span<u64>, _ x: u32, nInst: usize) -> u32 spec { effects no_alloc, no_recursion; requires nInst <= instMeta.count } {
         var cur: u32 = x
-        for _step in 0..64 { if (cur as usize) >= nInst { return x }
+        for _step in 0..256 { if (cur as usize) >= nInst { return x }
             let par = (instMeta[cur as usize] & 0x7FFF_FFFF) as u32
             if par == cur { return cur }
             cur = par }
@@ -163,7 +163,7 @@ pub struct AegraphOpt {
         let cap: usize = gvnKeys.count
         if cap == 0 { return 0xFFFF_FFFF }
         var slot: usize = (key as usize) & (cap -% 1)
-        for _probe in 0..32 {
+        for _probe in 0..64 {
             let ek: u64 = gvnKeys[slot]
             if ek == 0 { gvnKeys[slot] = key
                 gvnVals[slot] = instIdx
@@ -178,7 +178,7 @@ pub struct AegraphOpt {
         if cap == 0 { return 0xFFFF_FFFF }
         let key: u64 = AegraphOpt.gvnKey(op: SemOp.opConst, typeID: typeID, a0: val, a1: 0)
         var slot: usize = (key as usize) & (cap -% 1)
-        for _probe in 0..32 {
+        for _probe in 0..64 {
             let ek: u64 = gvnKeys[slot]
             if ek == 0 { return 0xFFFF_FFFF }
             let prev: u32 = gvnVals[slot]
@@ -386,16 +386,16 @@ pub struct AegraphOpt {
         if blockCount <= 1 { rpoOrder[0] = 0
             idom[0] = 0
             return 1 }
-        if blockCount > 64 { return AegraphOpt.buildCfgDomHeap(words, nInst: nInst, blocks, blockCount: blockCount, &rpoOrder, &idom) }
-        var b0 = Span<u32>(stack: 128)
-        var b1 = Span<u32>(stack: 128)
-        var sOff = Span<u32>(stack: 65)
-        var sTgt = Span<u32>(stack: 128)
-        var pOff = Span<u32>(stack: 65)
-        var pTgt = Span<u32>(stack: 128)
-        var b2 = Span<u32>(stack: 64)
-        var po = Span<u32>(stack: 64)
-        var vis = Span<u8>(stack: 64)
+        if blockCount > 256 { return AegraphOpt.buildCfgDomHeap(words, nInst: nInst, blocks, blockCount: blockCount, &rpoOrder, &idom) }
+        var b0 = Span<u32>(stack: 512)
+        var b1 = Span<u32>(stack: 512)
+        var sOff = Span<u32>(stack: 257)
+        var sTgt = Span<u32>(stack: 512)
+        var pOff = Span<u32>(stack: 257)
+        var pTgt = Span<u32>(stack: 512)
+        var b2 = Span<u32>(stack: 256)
+        var po = Span<u32>(stack: 256)
+        var vis = Span<u8>(stack: 256)
         AegraphOpt.buildDomCsrs(words, nInst: nInst, blocks, blockCount: blockCount, &b0, &b1, &sOff, &sTgt, &pOff, &pTgt, &b2)
         AegraphOpt.solveDom(blockCount: blockCount, sOff, sTgt, pOff, pTgt, &rpoOrder, &idom, &b0, &b1, &b2, &po, &vis)
     }
@@ -448,12 +448,12 @@ pub struct AegraphOpt {
     private static fun hasAnyPureAlg(_ words: Span<u64>, nInst: usize) -> bool spec { effects no_alloc, no_recursion } { for i in 0..nInst { if AegraphOpt.isPureAlgOp(SemInstBuf.unpackOp(words[i << 1])) { return true } }
         false }
     private static fun optimizeStack(words: inout Span<u64>, nInst: usize, _ blocks: Span<u64>, _ cfg: Span<usize>, edgeArgs: inout Span<u32>) -> usize {
-        var im = Span<u64>(stack: 128)
-        var rpo = Span<u32>(stack: 64)
-        var idom = Span<u32>(stack: 64)
-        var gk = Span<u64>(stack: 256)
-        var gv = Span<u32>(stack: 256)
-        let gCap: usize = nInst <= 16 ? 32 : (nInst <= 64 ? 128 : 256)
+        var im = Span<u64>(stack: 512)
+        var rpo = Span<u32>(stack: 256)
+        var idom = Span<u32>(stack: 256)
+        var gk = Span<u64>(stack: 1024)
+        var gv = Span<u32>(stack: 1024)
+        let gCap: usize = nInst <= 16 ? 32 : (nInst <= 64 ? 128 : (nInst <= 256 ? 512 : 1024))
         var gkS: Span<u64> = gk[0..gCap]
         var gvS: Span<u32> = gv[0..gCap]
         AegraphOpt.runWithScratch(&words, blocks, &edgeArgs, cfg, &im, &rpo, &idom, &gkS, &gvS)
@@ -478,7 +478,7 @@ pub struct AegraphOpt {
         cfg[0] = nInst
         cfg[1] = blockCount
         let effB: usize = blockCount > 0 ? blockCount : 1
-        (nInst <= 128 && effB <= 64) ? AegraphOpt.optimizeStack(&words, nInst: nInst, blocks, cfg, &edgeArgs) : AegraphOpt.optimizeHeap(&words, blocks, &edgeArgs, cfg, nInst: nInst, effB: effB)
+        (nInst <= 512 && effB <= 256) ? AegraphOpt.optimizeStack(&words, nInst: nInst, blocks, cfg, &edgeArgs) : AegraphOpt.optimizeHeap(&words, blocks, &edgeArgs, cfg, nInst: nInst, effB: effB)
     }
     pub static fun optimizeFlat(words: inout Span<u64>, nInst: usize, isConstantTimeFn: bool) -> usize {
         var b = Span<u64>(stack: 1)

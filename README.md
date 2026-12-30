@@ -5,7 +5,7 @@
 [![Docs](https://github.com/g-cqd/al/actions/workflows/docs.yml/badge.svg)](https://g-cqd.github.io/al/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A self-hosted systems language (**`al 0.98.0+w98` · Pre-1.0 RC**, 20 hard keywords) with compile-time contract proofs, value ownership, explicit SIMD, Apple-native GPU Metal UI, and native codegen for ARM64, x86-64, x86, RISC-V, WebAssembly, and Metal.
+A self-hosted systems language (**`al 0.110.0+w110`**, 20 hard keywords) with compile-time contract proofs, value ownership, explicit SIMD, Apple-native GPU Metal UI, and native codegen for ARM64, x86-64, x86, RISC-V, WebAssembly, and Metal.
 
 [Get Started](https://g-cqd.github.io/al/book/01-get-started/) · [Playground](https://g-cqd.github.io/al/playground/) · [Stdlib API](https://g-cqd.github.io/al/api/) · [Benchmarks](docs/BENCHMARKS.md)
 
@@ -81,7 +81,7 @@ al import-c header.h -o bindings.al
 
 ## Compiler Status & Benchmarks
 
-- **Pre-1.0 RC Compiler (`al 0.98.0+w98`, Apple Silicon M2 Pro):** **`313`** self-hosted compiler files, **`731`** RUP-certified proofs, **`345/345` (`100.0%`)** direct-test coverage (`12/12` P0 structural files, `0` lint violations), **`~153 ms`** full `al check`, **`~161 ms`** full `al verify`, and **`~2.7 ms`** warm Merkle seal.
+- **Self-Hosted Compiler (`al 0.110.0+w110`, Apple Silicon M2 Pro):** **`313`** compiler files, **`736`** RUP-certified proofs (`293/293` soundness PASS), **`345/345` (`100.0%`)** direct-test coverage (`12/12` P0 structural files, `0` lint violations), **`4×–32×`** high-capacity compiler ceilings across Waves 100–110, **`~153 ms`** full `al check`, **`~161 ms`** full `al verify`, **`3.69 s`** full 313-file `-O2`/`-O3` parallel codegen (`32` shards), **`20 s`** 3-way bootstrap, and **`~2.7 ms`** warm Merkle seal.
 - **Systems Microbenchmarks (Apple M2 Pro, `al 0.52.0` @ `4345beae`, `spec` proofs active):** **3.05 GiB/s** hardware AES-128-GCM, **2.36 GiB/s** ChaCha20, **2.14 GiB/s** SHA-256, **3.57 GB/s** SIMD JSON scanning, **330 ns** ML-KEM-16 NTT, and **0.22 ms** zero-LLVM `--fast --target wasm32` builds.
 
 See full live tables, hardware energy telemetry, and reproduction commands in [**`docs/BENCHMARKS.md`**](docs/BENCHMARKS.md) and [`Benchmarks/`](Benchmarks/).

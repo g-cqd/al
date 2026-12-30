@@ -17,9 +17,11 @@ proven mod al.std.core.lazy
 
 use al.std.core.ops
 use al.std.core.protocols
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Typed errors for lazy initialization cells (zero-cost `throws(LazyError)`).
-pub enum LazyError: Error, Sendable {
+pub enum LazyError: Error, TextOutputStreamable, Sendable {
     case uninitialized
     case alreadyInitialized
     case reentrantInit
@@ -40,6 +42,22 @@ pub enum LazyError: Error, Sendable {
             case .reentrantInit { "reentrant lazy initialization" } case .poisoned { "lazy cell poisoned" }
         }
     }
+
+    /// `TextOutputStreamable`: streams the canonical variant name (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .uninitialized { TextStreamFmt.writeText(to: &out, b"uninitialized") }
+            case .alreadyInitialized { TextStreamFmt.writeText(to: &out, b"alreadyInitialized") }
+            case .reentrantInit { TextStreamFmt.writeText(to: &out, b"reentrantInit") }
+            case .poisoned { TextStreamFmt.writeText(to: &out, b"poisoned") }
+        }
+    }
+
+    /// Formats this error variant into an owned `String`.
+    pub fun toString() -> String { var s = String(capacity: 24)
+        _ = self.write(to: &s)
+        s }
 }
 
 /// Verified monotonic state machine for single-owner (`LazyCell`) and concurrent (`OnceLock`) cells.
@@ -111,7 +129,7 @@ pub struct LazyState: Sendable {
 ///
 /// Unlike `lazy var`, reading (`try_get`) never mutates `self`, and re-entrant initialization
 /// (`state == 1`) deterministically throws `LazyError.reentrantInit` instead of recursing forever.
-pub struct LazyCell {
+pub struct LazyCell: TextOutputStreamable {
     var state: u8
     var value: u64
 
@@ -219,13 +237,36 @@ pub struct LazyCell {
         self.state = 2
         val
     }
+
+    /// `TextOutputStreamable`: streams `"LazyCell(uninit|initializing|poisoned)"` or `"LazyCell(ready, value=<v>)"`.
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if self.state == 0 { return TextStreamFmt.writeText(to: &out, b"LazyCell(uninit)") }
+        if self.state == 1 { return TextStreamFmt.writeText(to: &out, b"LazyCell(initializing)") }
+        if self.state == 3 { return TextStreamFmt.writeText(to: &out, b"LazyCell(poisoned)") }
+        TextStreamFmt.writeText(to: &out, b"LazyCell(ready, value=")
+            && TextStreamFmt.writeU64(to: &out, self.value)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Streams a summary of this cell's lifecycle state (`0` allocs on `TextSpanSink`).
+    pub fun writeSummary(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } { self.write(to: &out) }
+
+    /// Formats this lazy cell's state into an owned `String`.
+    pub fun toString() -> String { var s = String(capacity: 40)
+        _ = self.write(to: &s)
+        s }
+
+    /// Formats this lazy cell's summary into an owned `String`.
+    pub fun summaryString() -> String { self.toString() }
 }
 
 /// Write-once concurrent-ready cell (`OnceLock`) with first-writer-wins immutability.
 ///
 /// Once `set` succeeds, the stored value is guaranteed never to be overwritten, and subsequent
 /// `set` attempts fail explicitly with `LazyError.alreadyInitialized`.
-pub struct OnceLock {
+pub struct OnceLock: TextOutputStreamable {
     var state: u8
     var value: u64
 
@@ -287,6 +328,27 @@ pub struct OnceLock {
         }
         self.value
     }
+
+    /// `TextOutputStreamable`: streams `"OnceLock(uninit)"` or `"OnceLock(ready, value=<v>)"` (`0` allocs on `TextSpanSink`).
+    pub fun write(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if self.state != 2 { return TextStreamFmt.writeText(to: &out, b"OnceLock(uninit)") }
+        TextStreamFmt.writeText(to: &out, b"OnceLock(ready, value=")
+            && TextStreamFmt.writeU64(to: &out, self.value)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Streams a summary of this lock's initialization state (`0` allocs on `TextSpanSink`).
+    pub fun writeSummary(to out: inout some TextOutputStream) -> bool
+    spec { effects no_alloc, no_recursion } { self.write(to: &out) }
+
+    /// Formats this lock's state into an owned `String`.
+    pub fun toString() -> String { var s = String(capacity: 40)
+        _ = self.write(to: &s)
+        s }
+
+    /// Formats this lock's summary into an owned `String`.
+    pub fun summaryString() -> String { self.toString() }
 }
 
 suite "FormalSAT-Verified LazyCell & OnceLock State Machines" {

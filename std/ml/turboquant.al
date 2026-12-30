@@ -213,16 +213,22 @@ pub struct TurboQuant: Sendable {
             k +%= 8
         }
         let _ok: bool = TurboQuant.fwhtInPlace(&rotScratch, dim: dim)
-        var dotUX: f32 = 0.0
-        for j in 0..(dim / 2) {
-            let u0: f32 = rotScratch[j *% 2]
-            let u1: f32 = rotScratch[j *% 2 +% 1]
-            let c0: u8 = TurboQuant.nearestCode4(u0, cents)
-            let c1: u8 = TurboQuant.nearestCode4(u1, cents)
+        var vDotUX = Simd4<f32>.splat(0.0)
+        let pairs: usize = dim / 2
+        var j: usize = 0
+        while j +% 2 <= pairs limit 32_768 {
+            let qOff: usize = j *% 2
+            let c0: u8 = TurboQuant.nearestCode4(rotScratch[qOff], cents)
+            let c1: u8 = TurboQuant.nearestCode4(rotScratch[qOff +% 1], cents)
+            let c2: u8 = TurboQuant.nearestCode4(rotScratch[qOff +% 2], cents)
+            let c3: u8 = TurboQuant.nearestCode4(rotScratch[qOff +% 3], cents)
             outCodes[j] = c0 | (c1 << 4)
-            dotUX = Math.fma32(u0, cents[c0 as usize], dotUX)
-            dotUX = Math.fma32(u1, cents[c1 as usize], dotUX)
+            outCodes[j +% 1] = c2 | (c3 << 4)
+            let vC = Simd4<f32>.make(cents[c0 as usize], cents[c1 as usize], cents[c2 as usize], cents[c3 as usize])
+            vDotUX = Simd4<f32>.load(rotScratch, at: qOff).fma(vC, vDotUX)
+            j +%= 2
         }
+        let dotUX: f32 = vDotUX.reduceAdd()
         let denom: f32 = dotUX > 0.000001 ? dotUX : 0.000001
         TurboQuantHeader(norm: norm, renormScale: norm / denom, dim: dim)
     }
@@ -241,29 +247,30 @@ pub struct TurboQuant: Sendable {
         if dim == 0 || dim > rotQ.count || dim / 2 > codes.count || cents.count < 16 {
             return 0.0
         }
-        var acc0: f32 = 0.0
-        var acc1: f32 = 0.0
-        var acc2: f32 = 0.0
-        var acc3: f32 = 0.0
+        var vAcc = Simd4<f32>.splat(0.0)
         let pairs: usize = dim / 2
         var j: usize = 0
         while j +% 2 <= pairs limit 32_768 {
             let b0: u8 = codes[j]
             let b1: u8 = codes[j +% 1]
             let qOff: usize = j *% 2
-            acc0 = Math.fma32(rotQ[qOff], cents[(b0 & 0x0F) as usize], acc0)
-            acc1 = Math.fma32(rotQ[qOff +% 1], cents[(b0 >> 4) as usize], acc1)
-            acc2 = Math.fma32(rotQ[qOff +% 2], cents[(b1 & 0x0F) as usize], acc2)
-            acc3 = Math.fma32(rotQ[qOff +% 3], cents[(b1 >> 4) as usize], acc3)
+            let vC = Simd4<f32>.make(
+                cents[(b0 & 0x0F) as usize],
+                cents[(b0 >> 4) as usize],
+                cents[(b1 & 0x0F) as usize],
+                cents[(b1 >> 4) as usize]
+            )
+            vAcc = Simd4<f32>.load(rotQ, at: qOff).fma(vC, vAcc)
             j +%= 2
         }
+        var acc: f32 = vAcc.reduceAdd()
         while j < pairs limit 2 {
             let b: u8 = codes[j]
-            acc0 = Math.fma32(rotQ[j *% 2], cents[(b & 0x0F) as usize], acc0)
-            acc1 = Math.fma32(rotQ[j *% 2 +% 1], cents[(b >> 4) as usize], acc1)
+            acc = Math.fma32(rotQ[j *% 2], cents[(b & 0x0F) as usize], acc)
+            acc = Math.fma32(rotQ[j *% 2 +% 1], cents[(b >> 4) as usize], acc)
             j +%= 1
         }
-        ((acc0 + acc1) + (acc2 + acc3)) * hdr.renormScale
+        acc * hdr.renormScale
     }
 }
 

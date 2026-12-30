@@ -11,12 +11,14 @@ pub struct CfgDomGraph {
     pub static fun entryIdom(_ entry: u32) -> u32 spec { effects no_alloc, no_recursion; ensures result == entry } { entry }
     /// Canonical RPO index of `entry` (`rpoPos[entry] == 0`).
     pub static fun entryRpoIndex() -> u32 spec { effects no_alloc, no_recursion; ensures result == 0 } { 0 }
+    /// Maximum supported block count (`40,000,000`, 4× raised, zero internal block caps).
+    pub static fun maxBlocks() -> usize spec { effects no_alloc, no_recursion; ensures result == 40_000_000 } { 40_000_000 }
     /// Upper bound on Cooper–Harvey–Kennedy fixpoint iterations (`blockCount + 2`).
     pub static fun maxIdomPasses(blockCount: usize) -> usize
-    spec { effects no_alloc, no_recursion; requires blockCount <= 10_000_000; ensures result == blockCount +% 2 && result >= 2 } { blockCount +% 2 }
+    spec { effects no_alloc, no_recursion; requires blockCount <= 40_000_000; ensures result == blockCount +% 2 && result >= 2 } { blockCount +% 2 }
     /// Minimum required length for CSR offset arrays (`blockCount + 1`).
     pub static fun csrOffsetCount(blockCount: usize) -> usize
-    spec { effects no_alloc, no_recursion; requires blockCount <= 10_000_000; ensures result == blockCount +% 1 && result >= 1 } { blockCount +% 1 }
+    spec { effects no_alloc, no_recursion; requires blockCount <= 40_000_000; ensures result == blockCount +% 1 && result >= 1 } { blockCount +% 1 }
     /// Returns `true` iff `block` is within `0..<blockCount`.
     pub static fun isValidBlock(_ block: u32, blockCount: usize) -> bool
     spec { effects no_alloc, no_recursion; ensures result == ((block as usize) < blockCount) } { (block as usize) < blockCount }
@@ -56,7 +58,7 @@ pub struct CfgDomGraph {
     }
     /// Builds CSR successor lists `(offsets, targets)` from `(edgeSrc, edgeDst)` in O(V + E).
     pub static fun buildCsr(blockCount: usize, _ edgeSrc: Span<u32>, _ edgeDst: Span<u32>, edgeCount: usize, offsets: inout Span<u32>, targets: inout Span<u32>, writePos: inout Span<u32>) -> usize
-    spec { effects no_alloc, no_recursion; requires blockCount <= 10_000_000 && edgeCount <= 100_000_000; ensures result <= edgeCount && result <= targets.count } {
+    spec { effects no_alloc, no_recursion; requires blockCount <= 40_000_000 && edgeCount <= 400_000_000; ensures result <= edgeCount && result <= targets.count } {
         if blockCount +% 1 > offsets.count || blockCount > writePos.count || edgeCount > edgeSrc.count || edgeCount > edgeDst.count || edgeCount > targets.count { return 0 }
         CfgDomGraph.countAndPrefixCsr(blockCount: blockCount, edgeSrc, edgeDst, edgeCount: edgeCount, &offsets, &writePos)
         CfgDomGraph.scatterCsrEdges(blockCount: blockCount, edgeSrc, edgeDst, edgeCount: edgeCount, &targets, &writePos)
@@ -101,7 +103,7 @@ pub struct CfgDomGraph {
     }
     /// Transposes CSR successor lists into CSR predecessor lists `(predOffsets, predTargets)` in O(V + E).
     pub static fun buildPredecessors(blockCount: usize, _ succOffsets: Span<u32>, _ succTargets: Span<u32>, predOffsets: inout Span<u32>, predTargets: inout Span<u32>, writePos: inout Span<u32>) -> usize
-    spec { effects no_alloc, no_recursion; requires blockCount <= 10_000_000; ensures result <= predTargets.count } {
+    spec { effects no_alloc, no_recursion; requires blockCount <= 40_000_000; ensures result <= predTargets.count } {
         if blockCount +% 1 > succOffsets.count || blockCount +% 1 > predOffsets.count || blockCount > writePos.count { return 0 }
         CfgDomGraph.countAndPrefixPreds(blockCount: blockCount, succOffsets, succTargets, &predOffsets, &writePos)
         CfgDomGraph.scatterPredEdges(blockCount: blockCount, succOffsets, succTargets, &predTargets, &writePos)
@@ -142,7 +144,7 @@ pub struct CfgDomGraph {
         blockCount: usize, ent: usize, _ succOffsets: Span<u32>, _ rpoOrder: Span<u32>, _ rpoPos: Span<u32>,
         _ workNode: Span<u32>, _ workEdge: Span<u32>, _ visited: Span<u8>, _ postOrder: Span<u32>
     ) -> bool
-    spec { effects no_alloc, no_recursion; requires blockCount <= 10_000_000 } {
+    spec { effects no_alloc, no_recursion; requires blockCount <= 40_000_000 } {
         if blockCount == 0 || ent >= blockCount || blockCount +% 1 > succOffsets.count { return false }
         if blockCount > rpoOrder.count || blockCount > rpoPos.count || blockCount > workNode.count { return false }
         blockCount <= workEdge.count && blockCount <= visited.count && blockCount <= postOrder.count
@@ -154,7 +156,7 @@ pub struct CfgDomGraph {
         rpoOrder: inout Span<u32>, rpoPos: inout Span<u32>,
         workNode: inout Span<u32>, workEdge: inout Span<u32>, visited: inout Span<u8>, postOrder: inout Span<u32>
     ) -> usize
-    spec { effects no_alloc, no_recursion; requires blockCount <= 10_000_000; ensures result <= blockCount } {
+    spec { effects no_alloc, no_recursion; requires blockCount <= 40_000_000; ensures result <= blockCount } {
         let ent = entry as usize
         if !CfgDomGraph.rpoBoundsOk(blockCount: blockCount, ent: ent, succOffsets, rpoOrder, rpoPos, workNode, workEdge, visited, postOrder) { return 0 }
         let und: u32 = CfgDomGraph.undef()
@@ -184,7 +186,7 @@ pub struct CfgDomGraph {
     }
 
     private static fun intersect(_ aIn: u32, _ bIn: u32, _ idom: Span<u32>, _ rpoPos: Span<u32>, blockCount: usize) -> u32
-    spec { effects no_alloc, no_recursion; requires blockCount <= 10_000_000 && blockCount <= idom.count && blockCount <= rpoPos.count } {
+    spec { effects no_alloc, no_recursion; requires blockCount <= 40_000_000 && blockCount <= idom.count && blockCount <= rpoPos.count } {
         var f1: u32 = aIn
         var f2: u32 = bIn
         for _step in 0..blockCount {
@@ -207,7 +209,7 @@ pub struct CfgDomGraph {
     private static fun joinPredIdom(
         b: usize, blockCount: usize, _ predOffsets: Span<u32>, _ predTargets: Span<u32>, _ idom: Span<u32>, _ rpoPos: Span<u32>
     ) -> u32
-    spec { effects no_alloc, no_recursion; requires b < blockCount && blockCount <= 10_000_000 && blockCount +% 1 <= predOffsets.count && blockCount <= idom.count && blockCount <= rpoPos.count } {
+    spec { effects no_alloc, no_recursion; requires b < blockCount && blockCount <= 40_000_000 && blockCount +% 1 <= predOffsets.count && blockCount <= idom.count && blockCount <= rpoPos.count } {
         let und: u32 = CfgDomGraph.undef()
         let lo = predOffsets[b] as usize
         let hi = predOffsets[b +% 1] as usize
@@ -226,7 +228,7 @@ pub struct CfgDomGraph {
         blockCount: usize, reachCount: usize, _ predOffsets: Span<u32>, _ predTargets: Span<u32>,
         _ rpoOrder: Span<u32>, _ rpoPos: Span<u32>, idom: inout Span<u32>
     ) -> bool
-    spec { effects no_alloc, no_recursion; requires blockCount <= 10_000_000 && reachCount <= blockCount && blockCount +% 1 <= predOffsets.count && blockCount <= rpoOrder.count && blockCount <= rpoPos.count && blockCount <= idom.count } {
+    spec { effects no_alloc, no_recursion; requires blockCount <= 40_000_000 && reachCount <= blockCount && blockCount +% 1 <= predOffsets.count && blockCount <= rpoOrder.count && blockCount <= rpoPos.count && blockCount <= idom.count } {
         let und: u32 = CfgDomGraph.undef()
         var changed = false
         for ri in 1..reachCount {
@@ -242,13 +244,13 @@ pub struct CfgDomGraph {
     }
 
     private static fun idomBoundsOk(blockCount: usize, reachCount: usize, _ predOffsets: Span<u32>, _ rpoOrder: Span<u32>, _ rpoPos: Span<u32>, _ idom: Span<u32>) -> bool
-    spec { effects no_alloc, no_recursion; requires blockCount <= 10_000_000 } {
+    spec { effects no_alloc, no_recursion; requires blockCount <= 40_000_000 } {
         blockCount > 0 && reachCount > 0 && reachCount <= blockCount && blockCount +% 1 <= predOffsets.count && blockCount <= rpoOrder.count && blockCount <= rpoPos.count && blockCount <= idom.count
     }
     /// Computes Cooper–Harvey–Kennedy (2001) immediate dominators `idom[0..blockCount)` over arbitrary-size CFGs.
     /// Guarantees `idom[entry] == entry` and `idom[b] == undef()` for unreachable blocks; returns pass count `<= blockCount + 2`.
     pub static fun computeIdom(blockCount: usize, reachCount: usize, _ predOffsets: Span<u32>, _ predTargets: Span<u32>, _ rpoOrder: Span<u32>, _ rpoPos: Span<u32>, idom: inout Span<u32>) -> usize
-    spec { effects no_alloc, no_recursion; requires blockCount <= 10_000_000; ensures result <= blockCount +% 2 } {
+    spec { effects no_alloc, no_recursion; requires blockCount <= 40_000_000; ensures result <= blockCount +% 2 } {
         if !CfgDomGraph.idomBoundsOk(blockCount: blockCount, reachCount: reachCount, predOffsets, rpoOrder, rpoPos, idom) { return 0 }
         let und: u32 = CfgDomGraph.undef()
         for i in 0..blockCount { idom[i] = und }
@@ -266,7 +268,7 @@ pub struct CfgDomGraph {
 
     /// Returns `true` iff `a` dominates `b` in `idom` (O(dom-tree depth), zero recursion, reflexive for `a < blockCount`).
     pub static fun dominates(a: u32, b: u32, blockCount: usize, _ idom: Span<u32>) -> bool
-    spec { effects no_alloc, no_recursion; requires blockCount <= 10_000_000 } {
+    spec { effects no_alloc, no_recursion; requires blockCount <= 40_000_000 } {
         if (a as usize) >= blockCount || (b as usize) >= blockCount || blockCount > idom.count { return false }
         if a == b { return true }
         let und: u32 = CfgDomGraph.undef()
@@ -283,13 +285,13 @@ pub struct CfgDomGraph {
 
     /// Returns `true` iff `a` strictly dominates `b` (`a != b && dominates(a, b)`).
     pub static fun strictlyDominates(a: u32, b: u32, blockCount: usize, _ idom: Span<u32>) -> bool
-    spec { effects no_alloc, no_recursion; requires blockCount <= 10_000_000 } {
+    spec { effects no_alloc, no_recursion; requires blockCount <= 40_000_000 } {
         a != b && CfgDomGraph.dominates(a: a, b: b, blockCount: blockCount, idom)
     }
 
     /// Certifies post-dominator-tree invariants: `idom[entry] == entry`, `dominates(b, b)`, and `dominates(entry, b)` for all reachable `b`.
     pub static fun verifyDomInvariants(entry: u32, blockCount: usize, reachCount: usize, _ rpoOrder: Span<u32>, _ idom: Span<u32>) -> bool
-    spec { effects no_alloc, no_recursion; requires blockCount <= 10_000_000 } {
+    spec { effects no_alloc, no_recursion; requires blockCount <= 40_000_000 } {
         if (entry as usize) >= blockCount || reachCount == 0 || reachCount > blockCount || blockCount > rpoOrder.count || blockCount > idom.count { return false }
         if idom[entry as usize] != entry { return false }
         for ri in 0..reachCount {
@@ -317,7 +319,7 @@ pub struct CfgDomGraph {
         startPred: u32, b: usize, stop: u32, stamp: u32, blockCount: usize, scatter: bool,
         _ idom: Span<u32>, lastMark: inout Span<u32>, dfOffsets: inout Span<u32>, dfNodes: inout Span<u32>, writePos: inout Span<u32>
     )
-    spec { effects no_alloc, no_recursion; requires b < blockCount && blockCount <= 10_000_000 && blockCount +% 1 <= dfOffsets.count && blockCount <= idom.count && blockCount <= lastMark.count && blockCount <= writePos.count } {
+    spec { effects no_alloc, no_recursion; requires b < blockCount && blockCount <= 40_000_000 && blockCount +% 1 <= dfOffsets.count && blockCount <= idom.count && blockCount <= lastMark.count && blockCount <= writePos.count } {
         let und: u32 = CfgDomGraph.undef()
         var runner: u32 = startPred
         for _step in 0..blockCount {
@@ -341,7 +343,7 @@ pub struct CfgDomGraph {
         b: usize, blockCount: usize, scatter: bool, _ predOffsets: Span<u32>, _ predTargets: Span<u32>, _ idom: Span<u32>,
         lastMark: inout Span<u32>, dfOffsets: inout Span<u32>, dfNodes: inout Span<u32>, writePos: inout Span<u32>
     )
-    spec { effects no_alloc, no_recursion; requires b < blockCount && blockCount <= 10_000_000 && blockCount +% 1 <= predOffsets.count && blockCount +% 1 <= dfOffsets.count && blockCount <= idom.count && blockCount <= lastMark.count && blockCount <= writePos.count } {
+    spec { effects no_alloc, no_recursion; requires b < blockCount && blockCount <= 40_000_000 && blockCount +% 1 <= predOffsets.count && blockCount +% 1 <= dfOffsets.count && blockCount <= idom.count && blockCount <= lastMark.count && blockCount <= writePos.count } {
         let stop: u32 = idom[b]
         if stop == CfgDomGraph.undef() || CfgDomGraph.countReachablePreds(b: b, blockCount: blockCount, predOffsets, predTargets, idom) < 2 { return }
         let lo = predOffsets[b] as usize
@@ -354,12 +356,12 @@ pub struct CfgDomGraph {
     }
 
     private static fun dfBoundsOk(blockCount: usize, _ predOffsets: Span<u32>, _ idom: Span<u32>, _ dfOffsets: Span<u32>, _ lastMark: Span<u32>, _ writePos: Span<u32>) -> bool
-    spec { effects no_alloc, no_recursion; requires blockCount <= 10_000_000 } {
+    spec { effects no_alloc, no_recursion; requires blockCount <= 40_000_000 } {
         blockCount > 0 && blockCount +% 1 <= predOffsets.count && blockCount +% 1 <= dfOffsets.count && blockCount <= idom.count && blockCount <= lastMark.count && blockCount <= writePos.count
     }
     /// Computes deduplicated CSR Dominance Frontiers (`dfOffsets[0..blockCount+1]`, `dfNodes[0..result)`) via CHK Figure 5.
     pub static fun computeDomFrontiers(blockCount: usize, _ predOffsets: Span<u32>, _ predTargets: Span<u32>, _ idom: Span<u32>, dfOffsets: inout Span<u32>, dfNodes: inout Span<u32>, lastMark: inout Span<u32>, writePos: inout Span<u32>) -> usize
-    spec { effects no_alloc, no_recursion; requires blockCount <= 10_000_000; ensures result <= dfNodes.count } {
+    spec { effects no_alloc, no_recursion; requires blockCount <= 40_000_000; ensures result <= dfNodes.count } {
         if !CfgDomGraph.dfBoundsOk(blockCount: blockCount, predOffsets, idom, dfOffsets, lastMark, writePos) { return 0 }
         for i in 0..(blockCount +% 1) { dfOffsets[i] = 0 }
         for i in 0..blockCount { lastMark[i] = 0 }
@@ -378,7 +380,7 @@ pub struct CfgDomGraph {
         u: usize, blockCount: usize, _ succOffsets: Span<u32>, _ succTargets: Span<u32>, _ idom: Span<u32>,
         isLoopHeader: inout Span<u8>, backedgeSrc: inout Span<u32>, backedgeHdr: inout Span<u32>, foundIn: usize
     ) -> usize
-    spec { effects no_alloc, no_recursion; requires u < blockCount && blockCount <= 10_000_000 && blockCount +% 1 <= succOffsets.count && blockCount <= idom.count && blockCount <= isLoopHeader.count && foundIn <= succTargets.count; ensures result <= succTargets.count } {
+    spec { effects no_alloc, no_recursion; requires u < blockCount && blockCount <= 40_000_000 && blockCount +% 1 <= succOffsets.count && blockCount <= idom.count && blockCount <= isLoopHeader.count && foundIn <= succTargets.count; ensures result <= succTargets.count } {
         let lo = succOffsets[u] as usize
         let hi = succOffsets[u +% 1] as usize
         if lo > hi || hi > succTargets.count { return foundIn }
@@ -398,7 +400,7 @@ pub struct CfgDomGraph {
     }
     /// Detects natural loops via dominating backedges `u -> h` where `dominates(h, u)`.
     pub static fun detectNaturalLoops(blockCount: usize, _ succOffsets: Span<u32>, _ succTargets: Span<u32>, _ idom: Span<u32>, isLoopHeader: inout Span<u8>, backedgeSrc: inout Span<u32>, backedgeHdr: inout Span<u32>) -> usize
-    spec { effects no_alloc, no_recursion; requires blockCount <= 10_000_000; ensures result <= succTargets.count } {
+    spec { effects no_alloc, no_recursion; requires blockCount <= 40_000_000; ensures result <= succTargets.count } {
         if blockCount == 0 || blockCount +% 1 > succOffsets.count || blockCount > idom.count || blockCount > isLoopHeader.count { return 0 }
         let und: u32 = CfgDomGraph.undef()
         for i in 0..blockCount { isLoopHeader[i] = 0 }
@@ -425,7 +427,7 @@ pub struct CfgDomGraph {
     }
     /// Collects the natural loop body for backedge `latch -> header` via reverse predecessor walk stopping at `header`.
     pub static fun collectNaturalLoopBody(header: u32, latch: u32, blockCount: usize, _ predOffsets: Span<u32>, _ predTargets: Span<u32>, inLoop: inout Span<u8>, workStack: inout Span<u32>) -> usize
-    spec { effects no_alloc, no_recursion; requires blockCount <= 10_000_000; ensures result <= blockCount } {
+    spec { effects no_alloc, no_recursion; requires blockCount <= 40_000_000; ensures result <= blockCount } {
         let h = header as usize
         let l = latch as usize
         if h >= blockCount || l >= blockCount || blockCount +% 1 > predOffsets.count || blockCount > inLoop.count || blockCount > workStack.count { return 0 }

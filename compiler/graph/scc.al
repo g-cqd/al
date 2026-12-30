@@ -7,6 +7,9 @@ proven mod al.compiler.graph.scc
 /// with zero dynamic heap allocation (`effects no_alloc, no_recursion`), computing reverse
 /// topological order via Kahn's algorithm and certifying DAG acyclicity (`processed == n`).
 pub struct SelfHostGraph {
+    /// Maximum supported graph node count (`1,000,000,000`, caller-owned CSR buffers, zero internal caps).
+    pub static fun maxNodes() -> usize spec { effects no_alloc, no_recursion; ensures result == 1_000_000_000 } { 1_000_000_000 }
+
     /// Returns `true` when Kahn's topological sort visited every node (proving the graph is a DAG).
     pub static fun isDag(visited: usize, nodeCount2: usize) -> bool
     spec {
@@ -127,6 +130,72 @@ pub struct SelfHostGraph {
                 written += 1
             }
             SelfHostGraph.releaseDependents(nextU, rowPointer, colIndex, nodeCount2: nodeCount2, &indeg)
+        }
+        written
+    }
+
+    private static fun enqueueZeroIndegree(
+        u: usize, nodeCount2: usize, _ rowPointer: Span<u32>, _ colIndex: Span<u32>,
+        indeg: inout Span<u32>, queue: inout Span<u32>, tailBox: inout Span<usize>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires u < nodeCount2 && nodeCount2 <= 1_000_000_000 && nodeCount2 <= indeg.count && nodeCount2 <= queue.count && tailBox.count >= 1
+    } {
+        if u + 1 >= rowPointer.count { return }
+        let start = rowPointer[u] as usize
+        let end = rowPointer[u + 1] as usize
+        if start > end || end > colIndex.count { return }
+        for e in start..end {
+            let v = colIndex[e] as usize
+            if v < nodeCount2 && indeg[v] > 0 {
+                indeg[v] = indeg[v] - 1
+                if indeg[v] == 0 && tailBox[0] < nodeCount2 {
+                    queue[tailBox[0]] = v as u32
+                    tailBox[0] += 1
+                }
+            }
+        }
+    }
+
+    private static fun seedZeroIndegreeQueue(nodeCount2: usize, _ indeg: Span<u32>, queue: inout Span<u32>, tailBox: inout Span<usize>)
+    spec { effects no_alloc, no_recursion; requires nodeCount2 <= 1_000_000_000 && nodeCount2 <= indeg.count && nodeCount2 <= queue.count && tailBox.count >= 1 } {
+        tailBox[0] = 0
+        for u in 0..nodeCount2 {
+            if indeg[u] == 0 && tailBox[0] < nodeCount2 {
+                queue[tailBox[0]] = u as u32
+                tailBox[0] += 1
+            }
+        }
+    }
+
+    /// O(V + E) linear-time queue-based Kahn topological sort for large CSR DAGs (`no_alloc`, `no_recursion`).
+    /// Returns `written`: `written == nodeCount2` iff acyclic; `written < nodeCount2` iff a cycle exists.
+    pub static fun kahnTopoSortFast(
+        nodeCount2: usize, _ rowPointer: Span<u32>, _ colIndex: Span<u32>,
+        indeg: inout Span<u32>, queue: inout Span<u32>, outputOrder: inout Span<u32>
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires nodeCount2 <= 1_000_000_000
+        ensures result <= nodeCount2 && result <= outputOrder.count
+    } {
+        if nodeCount2 > indeg.count || nodeCount2 > queue.count || nodeCount2 > outputOrder.count { return 0 }
+        for i in 0..nodeCount2 { indeg[i] = 0 }
+        SelfHostGraph.initializeIndegrees(nodeCount2: nodeCount2, rowPointer, colIndex, &indeg)
+        var tailBox = Span<usize>(stack: 1)
+        SelfHostGraph.seedZeroIndegreeQueue(nodeCount2: nodeCount2, indeg, &queue, &tailBox)
+        var head: usize = 0
+        var written: usize = 0
+        for _step in 0..nodeCount2 invariant written <= nodeCount2 && written <= outputOrder.count {
+            if head >= tailBox[0] { return written }
+            let u = queue[head] as usize
+            head += 1
+            if u < nodeCount2 && written < outputOrder.count && written < nodeCount2 {
+                outputOrder[written] = u as u32
+                written += 1
+                SelfHostGraph.enqueueZeroIndegree(u: u, nodeCount2: nodeCount2, rowPointer, colIndex, &indeg, &queue, &tailBox)
+            }
         }
         written
     }

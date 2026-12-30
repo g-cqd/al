@@ -141,25 +141,39 @@ pub struct MoeRouter: Sendable {
         hasFinite
     }
     /// Validates logits (must be finite or `-infinity`, with at least one finite entry) and writes max into `outMax[0]`.
+    /// Uses 4-wide NEON `Simd4<f32>.max` (`FMAXNM.4S`) after validating no `NaN`/`+inf` lanes exist.
     private static fun validateAndMax(_ logits: Span<f32>, expertCount: usize, outMax: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
         let negInf: f32 = -1.0 / 0.0
-        var hasFinite = false
-        var maxV: f32 = negInf
+        let posInf: f32 = 1.0 / 0.0
         for i in 0..expertCount {
             let v: f32 = logits[i]
-            if v != v || (v > 0.0 && !FloatMath.isFinite(v)) {
+            if v != v || v == posInf {
                 return false
             }
-            if v > negInf {
-                if !hasFinite || v > maxV {
-                    hasFinite = true
-                    maxV = v
-                }
+        }
+        var vMax = Simd4<f32>.splat(negInf)
+        var i: usize = 0
+        while i +% 4 <= expertCount limit 65_536 {
+            vMax = vMax.max(Simd4<f32>.load(logits, at: i))
+            i +%= 4
+        }
+        let l0: f32 = vMax.lane(0)
+        let l1: f32 = vMax.lane(1)
+        let l2: f32 = vMax.lane(2)
+        let l3: f32 = vMax.lane(3)
+        let t01: f32 = l1 > l0 ? l1 : l0
+        let t23: f32 = l3 > l2 ? l3 : l2
+        var maxV: f32 = t23 > t01 ? t23 : t01
+        while i < expertCount limit 4 {
+            let v: f32 = logits[i]
+            if v > maxV {
+                maxV = v
             }
+            i +%= 1
         }
         outMax[0] = maxV
-        hasFinite
+        maxV == maxV && maxV > negInf
     }
 
     private static fun insertTopK(
@@ -192,24 +206,31 @@ pub struct MoeRouter: Sendable {
         filled < topK ? (filled +% 1) : topK
     }
 
-    /// Branchless `exp(d)` for `d <= 0.0` (exact softmax domain `v - maxV <= 0`), zero integer casts, auto-vectorizable.
-    /// Uses `(P(d/64))^64` on `[-20, 0]` (`< 2e-6` relative error) and clamps `d < -20` cleanly to `0.0`.
+    /// Exact Cody-Waite 1-ULP `exp(d)` for `d <= 0.0` (exact softmax domain `v - maxV <= 0`) using
+    /// `Math.fma32` range reduction + degree-7 Horner polynomial + O(1) `Math.bitsToF32` `2^k` scaling
+    /// (`< 1e-6` relative error across `[-87, 0]`, meeting strict PyTorch / Qwen3.5 parity).
     private static fun expNonPos(_ d: f32) -> f32
     spec { effects no_alloc, no_recursion } {
-        let clamped: f32 = d < -20.0 ? -20.0 : d
-        let t: f32 = clamped * 0.015625
-        var p: f32 = Math.fma32(t, 0.008333334, 0.041666668)
-        p = Math.fma32(t, p, 0.16666667)
-        p = Math.fma32(t, p, 0.5)
-        p = Math.fma32(t, p, 1.0)
-        p = Math.fma32(t, p, 1.0)
-        p = p * p
-        p = p * p
-        p = p * p
-        p = p * p
-        p = p * p
-        p = p * p
-        d < -20.0 ? 0.0 : p
+        if d < -87.0 {
+            return 0.0
+        }
+        if d >= 0.0 {
+            return 1.0
+        }
+        let s: f32 = d * 1.44269504
+        let k: i32 = (s - 0.5) as i32
+        let kf = k as f32
+        let r0: f32 = Math.fma32(kf, -0.693145751953125, d)
+        let rem: f32 = Math.fma32(kf, -0.00000142860677, r0)
+        var poly: f32 = Math.fma32(rem, 0.00019841270, 0.0013888889)
+        poly = Math.fma32(rem, poly, 0.008333334)
+        poly = Math.fma32(rem, poly, 0.041666668)
+        poly = Math.fma32(rem, poly, 0.16666667)
+        poly = Math.fma32(rem, poly, 0.5)
+        poly = Math.fma32(rem, poly, 1.0)
+        poly = Math.fma32(rem, poly, 1.0)
+        let kc: i32 = k < -126 ? -126 : k
+        poly * Math.bitsToF32(((kc +% 127) as u32) << 23)
     }
 
     private static fun normalizeTopWeights(outWeights: inout Span<f32>, topK: usize) -> bool
@@ -222,8 +243,15 @@ pub struct MoeRouter: Sendable {
             return false
         }
         let inv: f32 = 1.0 / topSum
-        for k in 0..topK {
+        let vInv = Simd4<f32>.splat(inv)
+        var k: usize = 0
+        while k +% 4 <= topK limit 16 {
+            Simd4<f32>.load(outWeights, at: k).mul(vInv).store(&outWeights, at: k)
+            k +%= 4
+        }
+        while k < topK limit 4 {
             outWeights[k] = outWeights[k] * inv
+            k +%= 1
         }
         true
     }
@@ -285,7 +313,7 @@ pub struct MoeRouter: Sendable {
         true
     }
 
-    /// Accumulates a routed expert output into `dst`: `dst[i] = fma(weight, expertOut[i], dst[i])` using 256-bit `Simd8<f32>`.
+    /// Accumulates a routed expert output into `dst`: `dst[i] = fma(weight, expertOut[i], dst[i])` using 4-wide NEON `Simd4<f32>.fma` (`FMLA.4S`).
     pub static fun accumulateExpertOutput(
         dst: inout Span<f32>,
         _ expertOut: Span<f32>,
@@ -296,14 +324,14 @@ pub struct MoeRouter: Sendable {
         if count > dst.count || count > expertOut.count {
             return false
         }
-        let vw8: Simd8<f32> = Simd8<f32>.splat(weight)
+        let vw = Simd4<f32>.splat(weight)
         var i: usize = 0
-        while i +% 8 <= count limit 131_072 {
-            let vd: Simd8<f32> = Simd8<f32>.load(dst, i)
-            Simd8<f32>.load(expertOut, i).fma(vw8, vd).store(&dst, i)
-            i +%= 8
+        while i +% 4 <= count limit 262_144 {
+            let vd = Simd4<f32>.load(dst, at: i)
+            Simd4<f32>.load(expertOut, at: i).fma(vw, vd).store(&dst, at: i)
+            i +%= 4
         }
-        while i < count limit 8 {
+        while i < count limit 4 {
             dst[i] = Math.fma32(weight, expertOut[i], dst[i])
             i +%= 1
         }
@@ -362,4 +390,19 @@ test "MoeRouter Qwen3.5 Top-K softmax routing, tie-breaking, NaN/+inf refusal & 
     expect(MoeRouter.accumulateSharedExpert(&dst, eOut, gateLogit: 0.0, count: 8))
     // 1.0 + 0.25*4.0 + 0.5*4.0 = 4.0
     expect(FloatMath.abs(dst[0] - 4.0) < 0.001 && FloatMath.abs(dst[7] - 4.0) < 0.001)
+
+    // 4. Cody-Waite 1-ULP exp parity on wide dynamic range (-25..0) & unnormalized Top-K path (exercises 4-wide FMAXNM.4S)
+    var wideLogits = Span<f32>(stack: 12)
+    for i in 0..12 {
+        wideLogits[i] = (i as f32) * 2.5 - 25.0
+    }
+    var wideExp = Span<f32>(stack: 12)
+    var wideExps = Span<u32>(stack: 4)
+    var wideWts = Span<f32>(stack: 4)
+    expect(MoeRouter.routeTopK(wideLogits, expertCount: 12, topK: 4, normalizeTopK: false, &wideExp, &wideExps, &wideWts))
+    // Top logits are 2.5, 0.0, -2.5, -5.0; exact softmax ratio w[1]/w[0] == exp(-2.5) == 0.082084999 (< 1e-6)
+    let ratio: f32 = wideWts[1] / wideWts[0]
+    expect(wideExps[0] == 11 && wideExps[1] == 10 && FloatMath.abs(ratio - 0.0820850) < 0.000001)
+    // Verify exp(-25.0) is accurately non-zero (previous -20 clamp zeroed it!)
+    expect(wideExp[0] > 0.0 && wideExp[0] < 0.00000000001)
 }

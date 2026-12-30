@@ -15,7 +15,6 @@ proven mod al.std.ml.k_quant
 use al.std.core.endian
 use al.std.math.float_math
 use al.std.ml.dequant
-use al.std.ml.low_prec_fp
 
 /// `al` byte-offset `Q4_K`, `Q6_K`, and MLX Affine 4-bit dequantizers and fused SIMD dot-product / MatVec kernels.
 pub struct KQuant: Sendable {
@@ -55,7 +54,7 @@ pub struct KQuant: Sendable {
         outPair[1] = (low >> 4) | (hiMin << 4)
     }
 
-    /// Dequantizes `blocks` contiguous GGML `Q4_K` super-blocks (`144` bytes -> `256` `f32` values each).
+    /// Dequantizes `blocks` contiguous GGML `Q4_K` super-blocks (`144` bytes -> `256` `f32` values each) via hardware `FCVT` + 4-wide NEON `FMLA.4S` + `ST1.4S`.
     /// Layout: `[0..2)` `f16 d`, `[2..4)` `f16 dmin`, `[4..16)` `scales[12]`, `[16..144)` `qs[128]`.
     pub static fun dequantizeQ4K(_ src: Span<u8>, blocks: usize, out: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
@@ -66,43 +65,37 @@ pub struct KQuant: Sendable {
         var sm1 = Span<u32>(stack: 2)
         for blk in 0..blocks {
             let base: usize = blk *% 144
-            let d: f32 = LowPrecFp.f16ToF32(KQuant.readU16LE(src, at: base))
-            let dmin: f32 = LowPrecFp.f16ToF32(KQuant.readU16LE(src, at: base +% 2))
+            let d: f32 = Math.f16BitsToF32(KQuant.readU16LE(src, at: base))
+            let dmin: f32 = Math.f16BitsToF32(KQuant.readU16LE(src, at: base +% 2))
             let sBase: usize = base +% 4
             let qBase: usize = base +% 16
             for pair in 0..4 {
                 KQuant.scaleAndMinK4(src, scalesBase: sBase, idx: pair *% 2, &sm0)
                 KQuant.scaleAndMinK4(src, scalesBase: sBase, idx: pair *% 2 +% 1, &sm1)
-                let d1: f32 = d * (sm0[0] as f32)
-                let m1: f32 = dmin * (sm0[1] as f32)
-                let d2: f32 = d * (sm1[0] as f32)
-                let m2: f32 = dmin * (sm1[1] as f32)
+                let vD1 = Simd4<f32>.splat(d * (sm0[0] as f32))
+                let vNegM1 = Simd4<f32>.splat(0.0 - dmin * (sm0[1] as f32))
+                let vD2 = Simd4<f32>.splat(d * (sm1[0] as f32))
+                let vNegM2 = Simd4<f32>.splat(0.0 - dmin * (sm1[1] as f32))
                 let qOff: usize = qBase +% pair *% 32
                 let dOff: usize = blk *% 256 +% pair *% 64
-                for j in 0..32 {
-                    let packed: u8 = src[qOff +% j]
-                    out[dOff +% j] = Math.fma32(d1, (packed & 0x0F) as f32, 0.0 - m1)
-                    out[dOff +% 32 +% j] = Math.fma32(d2, (packed >> 4) as f32, 0.0 - m2)
+                var j: usize = 0
+                while j < 32 limit 8 {
+                    let p0: u8 = src[qOff +% j]
+                    let p1: u8 = src[qOff +% j +% 1]
+                    let p2: u8 = src[qOff +% j +% 2]
+                    let p3: u8 = src[qOff +% j +% 3]
+                    let vLo = Simd4<f32>.make((p0 & 0x0F) as f32, (p1 & 0x0F) as f32, (p2 & 0x0F) as f32, (p3 & 0x0F) as f32)
+                    let vHi = Simd4<f32>.make((p0 >> 4) as f32, (p1 >> 4) as f32, (p2 >> 4) as f32, (p3 >> 4) as f32)
+                    vLo.fma(vD1, vNegM1).store(&out, at: dOff +% j)
+                    vHi.fma(vD2, vNegM2).store(&out, at: dOff +% 32 +% j)
+                    j +%= 4
                 }
             }
         }
         true
     }
 
-    /// SIMD horizontal sum of 32 contiguous `f32` values (`Simd4<f32>.add` -> `FADD.4S`).
-    private static fun sum32F32(_ x: Span<f32>, at off: usize) -> f32
-    spec {
-        effects no_alloc, no_recursion
-        requires off +% 32 <= x.count
-    } {
-        var acc = Simd4<f32>.splat(0.0)
-        for k in 0..8 {
-            acc = acc.add(Simd4<f32>.load(x, at: off +% k *% 4))
-        }
-        acc.reduceAdd()
-    }
-
-    /// Fused `Q4_K` × `f32` dot product over `blocks` super-blocks (`256` weights/block, zero `x` copy, SIMD `dotF32` + `sum32F32`).
+    /// Fused `Q4_K` × `f32` dot product over `blocks` super-blocks (`256` weights/block, zero temp buffer, single-pass NEON `FMLA.4S` + `FCVT`).
     pub static fun dotQ4KF32(_ src: Span<u8>, _ x: Span<f32>, blocks: usize) -> f32
     spec { effects no_alloc, no_recursion } {
         if blocks > 262_144 || blocks *% 144 > src.count || blocks *% 256 > x.count {
@@ -110,13 +103,11 @@ pub struct KQuant: Sendable {
         }
         var sm0 = Span<u32>(stack: 2)
         var sm1 = Span<u32>(stack: 2)
-        var tmpLo = Span<f32>(stack: 32)
-        var tmpHi = Span<f32>(stack: 32)
         var acc: f32 = 0.0
         for blk in 0..blocks {
             let base: usize = blk *% 144
-            let d: f32 = LowPrecFp.f16ToF32(KQuant.readU16LE(src, at: base))
-            let dmin: f32 = LowPrecFp.f16ToF32(KQuant.readU16LE(src, at: base +% 2))
+            let d: f32 = Math.f16BitsToF32(KQuant.readU16LE(src, at: base))
+            let dmin: f32 = Math.f16BitsToF32(KQuant.readU16LE(src, at: base +% 2))
             let sBase: usize = base +% 4
             let qBase: usize = base +% 16
             for pair in 0..4 {
@@ -128,17 +119,28 @@ pub struct KQuant: Sendable {
                 let m2: f32 = dmin * (sm1[1] as f32)
                 let qOff: usize = qBase +% pair *% 32
                 let xOff: usize = blk *% 256 +% pair *% 64
-                for j in 0..32 {
-                    let packed: u8 = src[qOff +% j]
-                    tmpLo[j] = (packed & 0x0F) as f32
-                    tmpHi[j] = (packed >> 4) as f32
+                var vDot1 = Simd4<f32>.splat(0.0)
+                var vDot2 = Simd4<f32>.splat(0.0)
+                var vSum1 = Simd4<f32>.splat(0.0)
+                var vSum2 = Simd4<f32>.splat(0.0)
+                var j: usize = 0
+                while j < 32 limit 8 {
+                    let p0: u8 = src[qOff +% j]
+                    let p1: u8 = src[qOff +% j +% 1]
+                    let p2: u8 = src[qOff +% j +% 2]
+                    let p3: u8 = src[qOff +% j +% 3]
+                    let vx1 = Simd4<f32>.load(x, at: xOff +% j)
+                    let vx2 = Simd4<f32>.load(x, at: xOff +% 32 +% j)
+                    let vLo = Simd4<f32>.make((p0 & 0x0F) as f32, (p1 & 0x0F) as f32, (p2 & 0x0F) as f32, (p3 & 0x0F) as f32)
+                    let vHi = Simd4<f32>.make((p0 >> 4) as f32, (p1 >> 4) as f32, (p2 >> 4) as f32, (p3 >> 4) as f32)
+                    vDot1 = vLo.fma(vx1, vDot1)
+                    vDot2 = vHi.fma(vx2, vDot2)
+                    vSum1 = vSum1.add(vx1)
+                    vSum2 = vSum2.add(vx2)
+                    j +%= 4
                 }
-                let xLo: Span<f32> = x[xOff..(xOff +% 32)]
-                let xHi: Span<f32> = x[(xOff +% 32)..(xOff +% 64)]
-                let sumX1: f32 = KQuant.sum32F32(x, at: xOff)
-                let sumX2: f32 = KQuant.sum32F32(x, at: xOff +% 32)
-                acc = Math.fma32(d1, dotF32(tmpLo, xLo, count: 32), acc) - m1 * sumX1
-                acc = Math.fma32(d2, dotF32(tmpHi, xHi, count: 32), acc) - m2 * sumX2
+                acc = Math.fma32(d1, vDot1.reduceAdd(), acc) - m1 * vSum1.reduceAdd()
+                acc = Math.fma32(d2, vDot2.reduceAdd(), acc) - m2 * vSum2.reduceAdd()
             }
         }
         acc
@@ -171,7 +173,7 @@ pub struct KQuant: Sendable {
         true
     }
 
-    /// Dequantizes `blocks` contiguous GGML `Q6_K` super-blocks (`210` bytes -> `256` `f32` values each).
+    /// Dequantizes `blocks` contiguous GGML `Q6_K` super-blocks (`210` bytes -> `256` `f32` values each) via hardware `FCVT` + 4-wide NEON `FMUL.4S` + `ST1.4S`.
     /// Layout: `[0..128)` `ql`, `[128..192)` `qh`, `[192..208)` `int8 scales[16]`, `[208..210)` `f16 d`.
     pub static fun dequantizeQ6K(_ src: Span<u8>, blocks: usize, out: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
@@ -180,36 +182,70 @@ pub struct KQuant: Sendable {
         }
         for blk in 0..blocks {
             let base: usize = blk *% 210
-            let d: f32 = LowPrecFp.f16ToF32(KQuant.readU16LE(src, at: base +% 208))
+            let d: f32 = Math.f16BitsToF32(KQuant.readU16LE(src, at: base +% 208))
             for part in 0..2 {
                 let loBase: usize = base +% part *% 64
                 let hiBase: usize = base +% 128 +% part *% 32
                 let scBase: usize = base +% 192 +% part *% 8
                 let dOff: usize = blk *% 256 +% part *% 128
-                for j in 0..32 {
-                    let grp: usize = j >> 4
-                    let lb0: u8 = src[loBase +% j]
-                    let lb1: u8 = src[loBase +% 32 +% j]
-                    let hb: u8 = src[hiBase +% j]
-                    let q1: i32 = ((lb0 & 0x0F) as i32 | (((hb & 3) as i32) << 4)) - 32
-                    let q2: i32 = ((lb1 & 0x0F) as i32 | ((((hb >> 2) & 3) as i32) << 4)) - 32
-                    let q3: i32 = ((lb0 >> 4) as i32 | ((((hb >> 4) & 3) as i32) << 4)) - 32
-                    let q4: i32 = ((lb1 >> 4) as i32 | ((((hb >> 6) & 3) as i32) << 4)) - 32
-                    let s0 = KQuant.byteToSignedI32(src[scBase +% grp]) as f32
-                    let s1 = KQuant.byteToSignedI32(src[scBase +% grp +% 2]) as f32
-                    let s2 = KQuant.byteToSignedI32(src[scBase +% grp +% 4]) as f32
-                    let s3 = KQuant.byteToSignedI32(src[scBase +% grp +% 6]) as f32
-                    out[dOff +% j] = d * s0 * (q1 as f32)
-                    out[dOff +% 32 +% j] = d * s1 * (q2 as f32)
-                    out[dOff +% 64 +% j] = d * s2 * (q3 as f32)
-                    out[dOff +% 96 +% j] = d * s3 * (q4 as f32)
+                for grp in 0..2 {
+                    let vS0 = Simd4<f32>.splat(d * (KQuant.byteToSignedI32(src[scBase +% grp]) as f32))
+                    let vS1 = Simd4<f32>.splat(d * (KQuant.byteToSignedI32(src[scBase +% grp +% 2]) as f32))
+                    let vS2 = Simd4<f32>.splat(d * (KQuant.byteToSignedI32(src[scBase +% grp +% 4]) as f32))
+                    let vS3 = Simd4<f32>.splat(d * (KQuant.byteToSignedI32(src[scBase +% grp +% 6]) as f32))
+                    let gOff: usize = grp *% 16
+                    var k: usize = 0
+                    while k < 16 limit 4 {
+                        let j: usize = gOff +% k
+                        let lb00: u8 = src[loBase +% j]
+                        let lb01: u8 = src[loBase +% j +% 1]
+                        let lb02: u8 = src[loBase +% j +% 2]
+                        let lb03: u8 = src[loBase +% j +% 3]
+                        let lb10: u8 = src[loBase +% 32 +% j]
+                        let lb11: u8 = src[loBase +% 33 +% j]
+                        let lb12: u8 = src[loBase +% 34 +% j]
+                        let lb13: u8 = src[loBase +% 35 +% j]
+                        let hb0: u8 = src[hiBase +% j]
+                        let hb1: u8 = src[hiBase +% j +% 1]
+                        let hb2: u8 = src[hiBase +% j +% 2]
+                        let hb3: u8 = src[hiBase +% j +% 3]
+                        let vq1 = Simd4<f32>.make(
+                            (((lb00 & 0x0F) as i32 | (((hb0 & 3) as i32) << 4)) - 32) as f32,
+                            (((lb01 & 0x0F) as i32 | (((hb1 & 3) as i32) << 4)) - 32) as f32,
+                            (((lb02 & 0x0F) as i32 | (((hb2 & 3) as i32) << 4)) - 32) as f32,
+                            (((lb03 & 0x0F) as i32 | (((hb3 & 3) as i32) << 4)) - 32) as f32
+                        )
+                        let vq2 = Simd4<f32>.make(
+                            (((lb10 & 0x0F) as i32 | ((((hb0 >> 2) & 3) as i32) << 4)) - 32) as f32,
+                            (((lb11 & 0x0F) as i32 | ((((hb1 >> 2) & 3) as i32) << 4)) - 32) as f32,
+                            (((lb12 & 0x0F) as i32 | ((((hb2 >> 2) & 3) as i32) << 4)) - 32) as f32,
+                            (((lb13 & 0x0F) as i32 | ((((hb3 >> 2) & 3) as i32) << 4)) - 32) as f32
+                        )
+                        let vq3 = Simd4<f32>.make(
+                            (((lb00 >> 4) as i32 | ((((hb0 >> 4) & 3) as i32) << 4)) - 32) as f32,
+                            (((lb01 >> 4) as i32 | ((((hb1 >> 4) & 3) as i32) << 4)) - 32) as f32,
+                            (((lb02 >> 4) as i32 | ((((hb2 >> 4) & 3) as i32) << 4)) - 32) as f32,
+                            (((lb03 >> 4) as i32 | ((((hb3 >> 4) & 3) as i32) << 4)) - 32) as f32
+                        )
+                        let vq4 = Simd4<f32>.make(
+                            (((lb10 >> 4) as i32 | ((((hb0 >> 6) & 3) as i32) << 4)) - 32) as f32,
+                            (((lb11 >> 4) as i32 | ((((hb1 >> 6) & 3) as i32) << 4)) - 32) as f32,
+                            (((lb12 >> 4) as i32 | ((((hb2 >> 6) & 3) as i32) << 4)) - 32) as f32,
+                            (((lb13 >> 4) as i32 | ((((hb3 >> 6) & 3) as i32) << 4)) - 32) as f32
+                        )
+                        vq1.mul(vS0).store(&out, at: dOff +% j)
+                        vq2.mul(vS1).store(&out, at: dOff +% 32 +% j)
+                        vq3.mul(vS2).store(&out, at: dOff +% 64 +% j)
+                        vq4.mul(vS3).store(&out, at: dOff +% 96 +% j)
+                        k +%= 4
+                    }
                 }
             }
         }
         true
     }
 
-    /// Dequantizes Hugging Face MLX Affine 4-bit groups (`groupSize = 64` -> `32` packed bytes/group + sibling `f16` scales/biases).
+    /// Dequantizes Hugging Face MLX Affine 4-bit groups (`groupSize = 64` -> `32` packed bytes/group + sibling `f16` scales/biases) via hardware `FCVT` + 4-wide NEON `FMLA.4S` + `ST1.4S`.
     /// Weights are low-order-first sequential nibbles (`byte & 0x0F` = elem `2j`, `byte >> 4` = elem `2j + 1`): `w = q * scale + bias`.
     pub static fun dequantizeMlx4G64(
         _ packed: Span<u8>,
@@ -223,20 +259,23 @@ pub struct KQuant: Sendable {
             return false
         }
         for g in 0..groups {
-            let scale: f32 = LowPrecFp.f16ToF32(KQuant.readU16LE(scalesF16, at: g *% 2))
-            let bias: f32 = LowPrecFp.f16ToF32(KQuant.readU16LE(biasesF16, at: g *% 2))
+            let vScale = Simd4<f32>.splat(Math.f16BitsToF32(KQuant.readU16LE(scalesF16, at: g *% 2)))
+            let vBias = Simd4<f32>.splat(Math.f16BitsToF32(KQuant.readU16LE(biasesF16, at: g *% 2)))
             let pOff: usize = g *% 32
             let dOff: usize = g *% 64
-            for j in 0..32 {
-                let b: u8 = packed[pOff +% j]
-                out[dOff +% j *% 2] = Math.fma32((b & 0x0F) as f32, scale, bias)
-                out[dOff +% j *% 2 +% 1] = Math.fma32((b >> 4) as f32, scale, bias)
+            var j: usize = 0
+            while j < 32 limit 16 {
+                let b0: u8 = packed[pOff +% j]
+                let b1: u8 = packed[pOff +% j +% 1]
+                let vq = Simd4<f32>.make((b0 & 0x0F) as f32, (b0 >> 4) as f32, (b1 & 0x0F) as f32, (b1 >> 4) as f32)
+                vq.fma(vScale, vBias).store(&out, at: dOff +% j *% 2)
+                j +%= 2
             }
         }
         true
     }
 
-    /// Fused MLX Affine 4-bit (`groupSize = 64`) × `f32` dot product over `groups` groups (SIMD `dotF32`, zero `x` copy).
+    /// Fused MLX Affine 4-bit (`groupSize = 64`) × `f32` dot product over `groups` groups (single-pass NEON `FMLA.4S` + `FCVT`, zero temp buffer).
     pub static fun dotMlx4G64F32(
         _ packed: Span<u8>,
         _ scalesF16: Span<u8>,
@@ -248,21 +287,25 @@ pub struct KQuant: Sendable {
         if groups > 1_048_576 || groups *% 32 > packed.count || groups *% 2 > scalesF16.count || groups *% 2 > biasesF16.count || groups *% 64 > x.count {
             return 0.0
         }
-        var tmpQ = Span<f32>(stack: 64)
         var acc: f32 = 0.0
         for g in 0..groups {
             let scale: f32 = Math.f16BitsToF32(KQuant.readU16LE(scalesF16, at: g *% 2))
             let bias: f32 = Math.f16BitsToF32(KQuant.readU16LE(biasesF16, at: g *% 2))
             let pOff: usize = g *% 32
             let xOff: usize = g *% 64
-            for j in 0..32 {
-                let b: u8 = packed[pOff +% j]
-                tmpQ[j *% 2] = (b & 0x0F) as f32
-                tmpQ[j *% 2 +% 1] = (b >> 4) as f32
+            var vDot = Simd4<f32>.splat(0.0)
+            var vSum = Simd4<f32>.splat(0.0)
+            var j: usize = 0
+            while j < 32 limit 16 {
+                let b0: u8 = packed[pOff +% j]
+                let b1: u8 = packed[pOff +% j +% 1]
+                let vx = Simd4<f32>.load(x, at: xOff +% j *% 2)
+                let vq = Simd4<f32>.make((b0 & 0x0F) as f32, (b0 >> 4) as f32, (b1 & 0x0F) as f32, (b1 >> 4) as f32)
+                vDot = vq.fma(vx, vDot)
+                vSum = vSum.add(vx)
+                j +%= 2
             }
-            let sumX: f32 = KQuant.sum32F32(x, at: xOff) + KQuant.sum32F32(x, at: xOff +% 32)
-            let xSlice: Span<f32> = x[xOff..(xOff +% 64)]
-            acc = Math.fma32(scale, dotF32(tmpQ, xSlice, count: 64), acc) + bias * sumX
+            acc = Math.fma32(scale, vDot.reduceAdd(), acc) + bias * vSum.reduceAdd()
         }
         acc
     }

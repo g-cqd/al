@@ -14,7 +14,6 @@ proven mod al.std.ml.iquant
 use al.std.core.endian
 use al.std.math.float_math
 use al.std.ml.dequant
-use al.std.ml.low_prec_fp
 
 /// `al` GGML `IQ4_NL` (`18 B / 32`) & `IQ4_XS` (`136 B / 256`) dequantizers and SIMD dot/MatVec kernels.
 pub struct IQuant: Sendable {
@@ -50,7 +49,7 @@ pub struct IQuant: Sendable {
         lut[15] = 113.0
     }
 
-    /// Dequantizes `blocks` contiguous GGML `IQ4_NL` blocks (`18` bytes -> `32` `f32` values each).
+    /// Dequantizes `blocks` contiguous GGML `IQ4_NL` blocks (`18` bytes -> `32` `f32` values each) via hardware `FCVT` + 4-wide NEON `FMUL.4S` + `ST1.4S`.
     /// Layout: `[0..2)` `f16 d`, `[2..18)` `qs[16]` (low nibble -> `0..15`, high nibble -> `16..31`).
     pub static fun dequantizeIq4Nl(_ src: Span<u8>, blocks: usize, out: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
@@ -62,17 +61,34 @@ pub struct IQuant: Sendable {
         for blk in 0..blocks {
             let base: usize = blk *% 18
             let dOff: usize = blk *% 32
-            let d: f32 = LowPrecFp.f16ToF32(IQuant.readU16LE(src, at: base))
-            for j in 0..16 {
-                let p: u8 = src[base +% 2 +% j]
-                out[dOff +% j] = d * lut[(p & 0x0F) as usize]
-                out[dOff +% 16 +% j] = d * lut[(p >> 4) as usize]
+            let vD = Simd4<f32>.splat(Math.f16BitsToF32(IQuant.readU16LE(src, at: base)))
+            var j: usize = 0
+            while j < 16 limit 4 {
+                let p0: u8 = src[base +% 2 +% j]
+                let p1: u8 = src[base +% 3 +% j]
+                let p2: u8 = src[base +% 4 +% j]
+                let p3: u8 = src[base +% 5 +% j]
+                let vLo = Simd4<f32>.make(
+                    lut[(p0 & 0x0F) as usize],
+                    lut[(p1 & 0x0F) as usize],
+                    lut[(p2 & 0x0F) as usize],
+                    lut[(p3 & 0x0F) as usize]
+                )
+                let vHi = Simd4<f32>.make(
+                    lut[(p0 >> 4) as usize],
+                    lut[(p1 >> 4) as usize],
+                    lut[(p2 >> 4) as usize],
+                    lut[(p3 >> 4) as usize]
+                )
+                vLo.mul(vD).store(&out, at: dOff +% j)
+                vHi.mul(vD).store(&out, at: dOff +% 16 +% j)
+                j +%= 4
             }
         }
         true
     }
 
-    /// Dequantizes `blocks` contiguous GGML `IQ4_XS` super-blocks (`136` bytes -> `256` `f32` values each).
+    /// Dequantizes `blocks` contiguous GGML `IQ4_XS` super-blocks (`136` bytes -> `256` `f32` values each) via hardware `FCVT` + 4-wide NEON `FMUL.4S` + `ST1.4S`.
     /// Layout: `[0..2)` `f16 d`, `[2..4)` `u16 scales_h`, `[4..8)` `u8 scales_l[4]`, `[8..136)` `qs[128]`.
     pub static fun dequantizeIq4Xs(_ src: Span<u8>, blocks: usize, out: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
@@ -83,26 +99,43 @@ pub struct IQuant: Sendable {
         IQuant.fillIq4Levels(&lut)
         for blk in 0..blocks {
             let base: usize = blk *% 136
-            let d: f32 = LowPrecFp.f16ToF32(IQuant.readU16LE(src, at: base))
+            let d: f32 = Math.f16BitsToF32(IQuant.readU16LE(src, at: base))
             let hiScales = IQuant.readU16LE(src, at: base +% 2) as u32
             for grp in 0..8 {
                 let packedSc: u8 = src[base +% 4 +% (grp >> 1)]
                 let loSc = ((packedSc >> ((grp & 1) *% 4)) & 0x0F) as u32
                 let level: i32 = ((loSc | (((hiScales >> (grp *% 2)) & 3) << 4)) as i32) - 32
-                let scale: f32 = d * (level as f32)
+                let vScale = Simd4<f32>.splat(d * (level as f32))
                 let qBase: usize = base +% 8 +% grp *% 16
                 let dOff: usize = blk *% 256 +% grp *% 32
-                for j in 0..16 {
-                    let p: u8 = src[qBase +% j]
-                    out[dOff +% j] = scale * lut[(p & 0x0F) as usize]
-                    out[dOff +% 16 +% j] = scale * lut[(p >> 4) as usize]
+                var j: usize = 0
+                while j < 16 limit 4 {
+                    let p0: u8 = src[qBase +% j]
+                    let p1: u8 = src[qBase +% j +% 1]
+                    let p2: u8 = src[qBase +% j +% 2]
+                    let p3: u8 = src[qBase +% j +% 3]
+                    let vLo = Simd4<f32>.make(
+                        lut[(p0 & 0x0F) as usize],
+                        lut[(p1 & 0x0F) as usize],
+                        lut[(p2 & 0x0F) as usize],
+                        lut[(p3 & 0x0F) as usize]
+                    )
+                    let vHi = Simd4<f32>.make(
+                        lut[(p0 >> 4) as usize],
+                        lut[(p1 >> 4) as usize],
+                        lut[(p2 >> 4) as usize],
+                        lut[(p3 >> 4) as usize]
+                    )
+                    vLo.mul(vScale).store(&out, at: dOff +% j)
+                    vHi.mul(vScale).store(&out, at: dOff +% 16 +% j)
+                    j +%= 4
                 }
             }
         }
         true
     }
 
-    /// Fused `IQ4_XS` × `f32` dot product over `blocks` super-blocks (`256` weights/block, zero `x` copy, SIMD `dotF32`).
+    /// Fused `IQ4_XS` × `f32` dot product over `blocks` super-blocks (`256` weights/block, zero temp buffer, dual-accumulator NEON `FMLA.4S` + `FCVT`).
     pub static fun dotIq4XsF32(_ src: Span<u8>, _ x: Span<f32>, blocks: usize) -> f32
     spec { effects no_alloc, no_recursion } {
         if blocks > 262_144 || blocks *% 136 > src.count || blocks *% 256 > x.count {
@@ -110,7 +143,6 @@ pub struct IQuant: Sendable {
         }
         var lut = Span<f32>(stack: 16)
         IQuant.fillIq4Levels(&lut)
-        var tmpW = Span<f32>(stack: 32)
         var acc: f32 = 0.0
         for blk in 0..blocks {
             let base: usize = blk *% 136
@@ -123,12 +155,31 @@ pub struct IQuant: Sendable {
                 let scale: f32 = d * (level as f32)
                 let qBase: usize = base +% 8 +% grp *% 16
                 let xOff: usize = blk *% 256 +% grp *% 32
-                for j in 0..16 {
-                    let p: u8 = src[qBase +% j]
-                    tmpW[j] = lut[(p & 0x0F) as usize]
-                    tmpW[16 +% j] = lut[(p >> 4) as usize]
+                var v0 = Simd4<f32>.splat(0.0)
+                var v1 = Simd4<f32>.splat(0.0)
+                var j: usize = 0
+                while j < 16 limit 4 {
+                    let p0: u8 = src[qBase +% j]
+                    let p1: u8 = src[qBase +% j +% 1]
+                    let p2: u8 = src[qBase +% j +% 2]
+                    let p3: u8 = src[qBase +% j +% 3]
+                    let vLo = Simd4<f32>.make(
+                        lut[(p0 & 0x0F) as usize],
+                        lut[(p1 & 0x0F) as usize],
+                        lut[(p2 & 0x0F) as usize],
+                        lut[(p3 & 0x0F) as usize]
+                    )
+                    let vHi = Simd4<f32>.make(
+                        lut[(p0 >> 4) as usize],
+                        lut[(p1 >> 4) as usize],
+                        lut[(p2 >> 4) as usize],
+                        lut[(p3 >> 4) as usize]
+                    )
+                    v0 = vLo.fma(Simd4<f32>.load(x, at: xOff +% j), v0)
+                    v1 = vHi.fma(Simd4<f32>.load(x, at: xOff +% 16 +% j), v1)
+                    j +%= 4
                 }
-                acc = Math.fma32(scale, dotF32(tmpW, x[xOff..(xOff +% 32)], count: 32), acc)
+                acc = Math.fma32(scale, v0.add(v1).reduceAdd(), acc)
             }
         }
         acc

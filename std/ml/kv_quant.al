@@ -18,7 +18,6 @@ proven mod al.std.ml.kv_quant
 use al.std.core.endian
 use al.std.math.float_math
 use al.std.ml.dequant
-use al.std.ml.low_prec_fp
 
 /// `al` mean-centered KIVI-4 & KIVI-2 KV-cache quantizer, dequantizer, and fused dot-product kernels.
 pub struct KiviKvCodec: Sendable {
@@ -102,8 +101,8 @@ pub struct KiviKvCodec: Sendable {
             let sc16: u16 = KiviKvCodec.f32ToF16Approx(params[1])
             KiviKvCodec.writeU16LE(sc16, &dst, at: dOff)
             KiviKvCodec.writeU16LE(off16, &dst, at: dOff +% 2)
-            let offF: f32 = LowPrecFp.f16ToF32(off16)
-            let scF: f32 = LowPrecFp.f16ToF32(sc16)
+            let offF: f32 = Math.f16BitsToF32(off16)
+            let scF: f32 = Math.f16BitsToF32(sc16)
             let invSc: f32 = scF > 0.0 ? (1.0 / scF) : 0.0
             for j in 0..16 {
                 let q0: u8 = KiviKvCodec.clampU4(FloatMath.roundToInt32((src[sOff +% j *% 2] - offF) * invSc))
@@ -114,7 +113,7 @@ pub struct KiviKvCodec: Sendable {
         true
     }
 
-    /// Dequantizes `blocks` KIVI-4 blocks (`20` bytes -> `32` `f32` values each).
+    /// Dequantizes `blocks` KIVI-4 blocks (`20` bytes -> `32` `f32` values each) via hardware `FCVT` + 4-wide NEON `FMLA.4S` + `ST1.4S`.
     pub static fun dequantizeKivi4(_ src: Span<u8>, blocks: usize, out: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
         if blocks > 1_048_576 || blocks *% 20 > src.count || blocks *% 32 > out.count {
@@ -123,42 +122,45 @@ pub struct KiviKvCodec: Sendable {
         for blk in 0..blocks {
             let sOff: usize = blk *% 20
             let dOff: usize = blk *% 32
-            let scale: f32 = LowPrecFp.f16ToF32(KiviKvCodec.readU16LE(src, at: sOff))
-            let offset: f32 = LowPrecFp.f16ToF32(KiviKvCodec.readU16LE(src, at: sOff +% 2))
-            for j in 0..16 {
-                let b: u8 = src[sOff +% 4 +% j]
-                out[dOff +% j *% 2] = Math.fma32((b & 0x0F) as f32, scale, offset)
-                out[dOff +% j *% 2 +% 1] = Math.fma32((b >> 4) as f32, scale, offset)
+            let vScale = Simd4<f32>.splat(Math.f16BitsToF32(KiviKvCodec.readU16LE(src, at: sOff)))
+            let vOffset = Simd4<f32>.splat(Math.f16BitsToF32(KiviKvCodec.readU16LE(src, at: sOff +% 2)))
+            var j: usize = 0
+            while j < 16 limit 8 {
+                let b0: u8 = src[sOff +% 4 +% j]
+                let b1: u8 = src[sOff +% 5 +% j]
+                let vq = Simd4<f32>.make((b0 & 0x0F) as f32, (b0 >> 4) as f32, (b1 & 0x0F) as f32, (b1 >> 4) as f32)
+                vq.fma(vScale, vOffset).store(&out, at: dOff +% j *% 2)
+                j +%= 2
             }
         }
         true
     }
 
-    /// Fused KIVI-4 KV-cache × query `f32` dot product over `blocks` blocks (zero `q` copy, SIMD `dotF32`).
+    /// Fused KIVI-4 KV-cache × query `f32` dot product over `blocks` blocks (zero temp buffer, single-pass NEON `FMLA.4S` + `FCVT`).
     pub static fun dotKivi4F32(_ kv: Span<u8>, _ q: Span<f32>, blocks: usize) -> f32
     spec { effects no_alloc, no_recursion } {
         if blocks > 1_048_576 || blocks *% 20 > kv.count || blocks *% 32 > q.count {
             return 0.0
         }
-        var tmp = Span<f32>(stack: 32)
         var acc: f32 = 0.0
         for blk in 0..blocks {
             let sOff: usize = blk *% 20
             let qOff: usize = blk *% 32
-            let scale: f32 = LowPrecFp.f16ToF32(KiviKvCodec.readU16LE(kv, at: sOff))
-            let offset: f32 = LowPrecFp.f16ToF32(KiviKvCodec.readU16LE(kv, at: sOff +% 2))
-            for j in 0..16 {
-                let b: u8 = kv[sOff +% 4 +% j]
-                tmp[j *% 2] = (b & 0x0F) as f32
-                tmp[j *% 2 +% 1] = (b >> 4) as f32
-            }
+            let scale: f32 = Math.f16BitsToF32(KiviKvCodec.readU16LE(kv, at: sOff))
+            let offset: f32 = Math.f16BitsToF32(KiviKvCodec.readU16LE(kv, at: sOff +% 2))
+            var vDot = Simd4<f32>.splat(0.0)
             var vSum = Simd4<f32>.splat(0.0)
-            for k in 0..8 {
-                vSum = vSum.add(Simd4<f32>.load(q, at: qOff +% k *% 4))
+            var j: usize = 0
+            while j < 16 limit 8 {
+                let b0: u8 = kv[sOff +% 4 +% j]
+                let b1: u8 = kv[sOff +% 5 +% j]
+                let vq = Simd4<f32>.load(q, at: qOff +% j *% 2)
+                let vk = Simd4<f32>.make((b0 & 0x0F) as f32, (b0 >> 4) as f32, (b1 & 0x0F) as f32, (b1 >> 4) as f32)
+                vDot = vk.fma(vq, vDot)
+                vSum = vSum.add(vq)
+                j +%= 2
             }
-            let sumQ: f32 = vSum.reduceAdd()
-            let qSlice: Span<f32> = q[qOff..(qOff +% 32)]
-            acc = Math.fma32(scale, dotF32(tmp, qSlice, count: 32), acc) + offset * sumQ
+            acc = Math.fma32(scale, vDot.reduceAdd(), acc) + offset * vSum.reduceAdd()
         }
         acc
     }
@@ -178,8 +180,8 @@ pub struct KiviKvCodec: Sendable {
             let sc16: u16 = KiviKvCodec.f32ToF16Approx(params[1])
             KiviKvCodec.writeU16LE(sc16, &dst, at: dOff)
             KiviKvCodec.writeU16LE(off16, &dst, at: dOff +% 2)
-            let offF: f32 = LowPrecFp.f16ToF32(off16)
-            let scF: f32 = LowPrecFp.f16ToF32(sc16)
+            let offF: f32 = Math.f16BitsToF32(off16)
+            let scF: f32 = Math.f16BitsToF32(sc16)
             let invSc: f32 = scF > 0.0 ? (1.0 / scF) : 0.0
             for j in 0..8 {
                 let p: usize = sOff +% j *% 4
@@ -193,7 +195,7 @@ pub struct KiviKvCodec: Sendable {
         true
     }
 
-    /// Dequantizes `blocks` KIVI-2 blocks (`12` bytes -> `32` `f32` values each).
+    /// Dequantizes `blocks` KIVI-2 blocks (`12` bytes -> `32` `f32` values each) via hardware `FCVT` + 4-wide NEON `FMLA.4S` + `ST1.4S`.
     pub static fun dequantizeKivi2(_ src: Span<u8>, blocks: usize, out: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
         if blocks > 1_048_576 || blocks *% 12 > src.count || blocks *% 32 > out.count {
@@ -202,15 +204,17 @@ pub struct KiviKvCodec: Sendable {
         for blk in 0..blocks {
             let sOff: usize = blk *% 12
             let dOff: usize = blk *% 32
-            let scale: f32 = LowPrecFp.f16ToF32(KiviKvCodec.readU16LE(src, at: sOff))
-            let offset: f32 = LowPrecFp.f16ToF32(KiviKvCodec.readU16LE(src, at: sOff +% 2))
+            let vScale = Simd4<f32>.splat(Math.f16BitsToF32(KiviKvCodec.readU16LE(src, at: sOff)))
+            let vOffset = Simd4<f32>.splat(Math.f16BitsToF32(KiviKvCodec.readU16LE(src, at: sOff +% 2)))
             for j in 0..8 {
                 let b: u8 = src[sOff +% 4 +% j]
-                let p: usize = dOff +% j *% 4
-                out[p] = Math.fma32((b & 3) as f32, scale, offset)
-                out[p +% 1] = Math.fma32(((b >> 2) & 3) as f32, scale, offset)
-                out[p +% 2] = Math.fma32(((b >> 4) & 3) as f32, scale, offset)
-                out[p +% 3] = Math.fma32((b >> 6) as f32, scale, offset)
+                let vq = Simd4<f32>.make(
+                    (b & 3) as f32,
+                    ((b >> 2) & 3) as f32,
+                    ((b >> 4) & 3) as f32,
+                    (b >> 6) as f32
+                )
+                vq.fma(vScale, vOffset).store(&out, at: dOff +% j *% 4)
             }
         }
         true

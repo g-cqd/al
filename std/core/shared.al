@@ -19,6 +19,8 @@ proven mod al.std.core.shared
 use al.std.concurrency.atomic
 use al.std.concurrency.task
 use al.std.core.ops
+use al.std.text.string
+use al.std.text.text_stream
 
 /// Linear thread-safe reference-counted handle to an immutable heap-allocated value `T`.
 /// Cloning atomically increments the reference count (`fetchAdd`); releasing atomically decrements it
@@ -120,6 +122,21 @@ pub linear struct Shared<T>: Releasable {
                 UnsafeRawBuffer.free(self.rawAddr)
             }
         }
+    }
+
+    /// Streams a non-consuming summary `"Shared(valid=<true|false>, strong=<rc>)"` without exposing raw heap addresses.
+    pub fun writeSummary(to out: inout some TextOutputStream) -> bool {
+        let rc: u64 = self.strongCount()
+        TextStreamFmt.writeText(to: &out, self.rawAddr != 0 ? b"Shared(valid=true, strong=" : b"Shared(valid=false, strong=")
+            && TextStreamFmt.writeU64(to: &out, rc)
+            && TextStreamFmt.writeByte(to: &out, ')')
+    }
+
+    /// Formats this shared handle's refcount summary into an owned `String` without consuming `self`.
+    pub fun summaryString() -> String {
+        var s = String(capacity: 48)
+        _ = self.writeSummary(to: &s)
+        s
     }
 }
 

@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.110.0] — Wave 110 Milestone: `OutputSpan` + `numeric` Extended-Primitive Fix, `4×` `SpecVerifier`/Protocol-Axiom Capacities (`736` RUP Proofs), Accurate `show --callers` in `test` Blocks, 5-Target Scorecard & Wave 109 Gate #107 (`53f344da`)
+
+- **Compiler Fix — `OutputSpan` + `al.std.core.numeric` Extended Primitives (`ownership_linear.al`, `t_w110_numeric_output_span_bugfix` `2/2`):**
+  - Fixed `OwnershipLinear.isOutputSpanNonScalarCtor` to check `SemaTable.resolvePrimitiveToken` before `flags == 0x20` so extended scalar primitives (`u64`/`u32`/`i64` from `al.std.core.numeric`) are never misclassified as aggregate structs while `OutputSpan<Struct>` and all SR-23 struct-init mismatches remain rejected (`293/293` soundness PASS, `0` leaks).
+- **`4×` Formal Verifier & Protocol-Axiom Capacities (`spec_{verify,verify_eval,safety}.al`, `axiom_{env,verify}.al`, `protocol_axioms.al`, `t_w110_spec_axiom_high_capacity` `4/4`):**
+  - Raised `SpecVerifier` (`32 -> 128` locals, `16`-deep `if`/`switch`, `12`-deep `forRange`), `SpecEval` (`48`-deep expr, `0x7FFF_FFFF` bitmask), `SpecSafety` (`64`-deep, `256`-iter unroll), and `AxiomVerifier`/`ProtocolAxioms` (`64`-deep, `16` axiom params, `24` fields, `800`-word env; `al_cli.al` now proves **`736` RUP proofs**, `293/293` soundness PASS).
+- **Accurate `show --callers` Inside `test` Blocks & `4×` Introspection Capacities (`al_{introspect,inspect}.al`, `t_w110_introspect_callers_caps` `2/2`):**
+  - Fixed `DriverIntrospect.stepShowCaller` via `detectTestScope` so call sites inside `test "..."` / `throws test "..."` report the enclosing test name (`L14: test ...`) instead of blaming the previous `fun`, and raised `al_introspect.al` & `al_inspect.al` arenas/scan caps `4×` (`9/9` `test_waves_e2e.sh` PASS).
+- **5-Target Real-World Ecosystem Scorecard & Wave 109 Gate #107 (`107/107`):**
+  - Verified `5/5` production targets `100%` GREEN (`Keystone 2.0` `130.5 ms` verify / `371` RUP / `40/40` `0` leaks / `A11yAuditor 0`, `AemiWire` `63.4 ms` / `5/5` TLA+ / `3/3` Z3 / `43/43` Swift, `Sudoku` `6.1 ms`, `Taquin` `4.2 ms`, `Benchmarks/twelve-dollar/` `40.8 ms` / `7/7` / `42/42` SPEC), added Wave 109 Gate #107 (`11/11` W109 suites + `129`-defer fail-closed lock), and synced `docs-site/content/reference/` & `CHANGELOG.md`.
+
+---
+
 ## [0.109.0] — Wave 109: P0 `gate.sh` `errexit` & Soundness Fixes, `32×` `LlvmEgraphOpt` (`32,768` Vregs), `4×` Lexer/C11/Script Capacities, Core Niche/Tape/ByteWriter/Numeric + Wave 108 Gate #106 (`8b583a08`)
 
 - **P0 Gate/CI Soundness Hardening (`scripts/{gate,test_waves_e2e,test_cert_corrupt_fuzz}.sh`, `78_inv_17_defers_fail_closed.al`):**

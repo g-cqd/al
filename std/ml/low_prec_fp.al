@@ -11,66 +11,6 @@ use al.std.formal.ieee_fp
 
 /// `al` IEEE-754 `f16` / `bf16` / OCP `fp8` bit-exact conversions.
 pub struct LowPrecFp: Sendable {
-    private static fun scalePosPow2(_ v: f32, e: u32) -> f32 {
-        var r: f32 = v
-        if (e & 1) != 0 {
-            r = r * 2.0
-        }
-        if (e & 2) != 0 {
-            r = r * 4.0
-        }
-        if (e & 4) != 0 {
-            r = r * 16.0
-        }
-        if (e & 8) != 0 {
-            r = r * 256.0
-        }
-        if (e & 16) != 0 {
-            r = r * 65536.0
-        }
-        if (e & 32) != 0 {
-            r = r * 4294967296.0
-        }
-        if (e & 64) != 0 {
-            r = r * 18446744073709551616.0
-        }
-        r
-    }
-
-    private static fun scaleNegPow2(_ v: f32, ne: u32) -> f32 {
-        var r: f32 = v
-        if (ne & 1) != 0 {
-            r = r * 0.5
-        }
-        if (ne & 2) != 0 {
-            r = r * 0.25
-        }
-        if (ne & 4) != 0 {
-            r = r * 0.0625
-        }
-        if (ne & 8) != 0 {
-            r = r * 0.00390625
-        }
-        if (ne & 16) != 0 {
-            r = r * 0.0000152587890625
-        }
-        if (ne & 32) != 0 {
-            r = r * 0.00000000023283064365386963
-        }
-        if (ne & 64) != 0 {
-            r = r * 0.000000000000000000054210108624275222
-        }
-        r
-    }
-
-    /// Exact O(1) binary-squaring `v * 2^exp` for IEEE-754 `f32` (at most 7 multiplies, zero rounding error).
-    private static fun scalePow2F32(_ v: f32, exp: i32) -> f32 {
-        if exp >= 0 {
-            return LowPrecFp.scalePosPow2(v, e: (exp > 126 ? 126 : exp) as u32)
-        }
-        LowPrecFp.scaleNegPow2(v, ne: (exp < -126 ? 126 : (0 - exp)) as u32)
-    }
-
     private static fun normSubnormalMantissa(_ frac: u32, topBit: u32, baseExp: u32, fracShift: u32, fracMask: u32) -> u32
     spec { effects no_alloc, no_recursion } {
         var m: u32 = frac
@@ -195,27 +135,10 @@ pub struct LowPrecFp: Sendable {
         ((rounded >> 16) & 0xFFFF) as u16
     }
 
-    /// Bit-exact `bfloat16` (`bf16`) -> `f32` value.
-    pub static fun bf16ToF32(_ b: u16) -> f32 {
-        let neg: bool = (b & 0x8000) != 0
-        let exp: u32 = ((b as u32) >> 7) & 0xFF
-        let frac: u32 = (b as u32) & 0x7F
-        if exp == 0 {
-            if frac == 0 {
-                return neg ? -0.0 : 0.0
-            }
-            let mag: f32 = LowPrecFp.scalePow2F32(frac as f32, exp: -133)
-            return neg ? (0.0 - mag) : mag
-        }
-        if exp == 0xFF {
-            if frac == 0 {
-                let inf: f32 = 1.0 / 0.0
-                return neg ? (0.0 - inf) : inf
-            }
-            return 0.0 / 0.0
-        }
-        let mag: f32 = LowPrecFp.scalePow2F32((128 +% frac) as f32, exp: (exp as i32) - 134)
-        neg ? (0.0 - mag) : mag
+    /// Bit-exact 1-cycle hardware `bfloat16` (`bf16`) -> `f32` (`LSL #16` + `FMOV s, w`).
+    pub static fun bf16ToF32(_ b: u16) -> f32
+    spec { effects no_alloc, no_recursion } {
+        Math.bitsToF32((b as u32) << 16)
     }
 
     /// Exact OCP FP8 `E4M3FN` (`u8`) -> `binary32` (`u32` IEEE-754 bit pattern; `0x7F`/`0xFF` = NaN, max `448.0`, no Inf).
@@ -233,23 +156,10 @@ pub struct LowPrecFp: Sendable {
         sign | ((exp +% 120) << 23) | (frac << 20)
     }
 
-    /// Exact OCP FP8 `E4M3FN` (`u8`) -> `f32` value.
-    pub static fun fp8E4M3ToF32(_ v: u8) -> f32 {
-        let neg: bool = (v & 0x80) != 0
-        let exp: u32 = ((v as u32) >> 3) & 0x0F
-        let frac: u32 = (v as u32) & 0x07
-        if exp == 15 && frac == 7 {
-            return 0.0 / 0.0
-        }
-        if exp == 0 {
-            if frac == 0 {
-                return neg ? -0.0 : 0.0
-            }
-            let mag: f32 = LowPrecFp.scalePow2F32(frac as f32, exp: -9)
-            return neg ? (0.0 - mag) : mag
-        }
-        let mag: f32 = LowPrecFp.scalePow2F32((8 +% frac) as f32, exp: (exp as i32) - 10)
-        neg ? (0.0 - mag) : mag
+    /// Exact 1-cycle `FMOV` OCP FP8 `E4M3FN` (`u8`) -> `f32` value.
+    pub static fun fp8E4M3ToF32(_ v: u8) -> f32
+    spec { effects no_alloc, no_recursion } {
+        Math.bitsToF32(LowPrecFp.fp8E4M3ToF32Bits(v))
     }
 
     /// Exact OCP FP8 `E5M2` (`u8`) -> `binary32` (`u32` IEEE-754 bit pattern; supports ±Inf and NaN).
@@ -268,27 +178,31 @@ pub struct LowPrecFp: Sendable {
         sign | ((exp +% 112) << 23) | (frac << 21)
     }
 
-    /// Exact OCP FP8 `E5M2` (`u8`) -> `f32` value.
-    pub static fun fp8E5M2ToF32(_ v: u8) -> f32 {
-        let neg: bool = (v & 0x80) != 0
-        let exp: u32 = ((v as u32) >> 2) & 0x1F
-        let frac: u32 = (v as u32) & 0x03
-        if exp == 31 {
-            if frac == 0 {
-                let inf: f32 = 1.0 / 0.0
-                return neg ? (0.0 - inf) : inf
-            }
-            return 0.0 / 0.0
-        }
+    /// Exact 1-cycle `FMOV` OCP FP8 `E5M2` (`u8`) -> `f32` value.
+    pub static fun fp8E5M2ToF32(_ v: u8) -> f32
+    spec { effects no_alloc, no_recursion } {
+        Math.bitsToF32(LowPrecFp.fp8E5M2ToF32Bits(v))
+    }
+
+    /// Exact 1-cycle `FMOV` OCP `E8M0` half-scale (`ggml_e8m0_to_fp32_half`: `0.5 * 2^(x - 127)`).
+    pub static fun e8m0ToF32Half(_ x: u8) -> f32
+    spec { effects no_alloc, no_recursion } {
+        let xu: u32 = x as u32
+        let bits: u32 = (xu < 2) ? (0x0020_0000 << xu) : ((xu -% 1) << 23)
+        Math.bitsToF32(bits)
+    }
+
+    /// Exact 1-cycle `FMOV` NVIDIA `UE4M3` half-scale (`ggml_ue4m3_to_fp32 * 0.5`; `0x00` and `0x7F` -> `0.0`).
+    pub static fun ue4m3ToF32Half(_ x: u8) -> f32
+    spec { effects no_alloc, no_recursion } {
+        let xu: u32 = x as u32
+        if xu == 0 || xu == 0x7F { return 0.0 }
+        let exp: u32 = (xu >> 3) & 0x0F
+        let man: u32 = xu & 0x07
         if exp == 0 {
-            if frac == 0 {
-                return neg ? -0.0 : 0.0
-            }
-            let mag: f32 = LowPrecFp.scalePow2F32(frac as f32, exp: -16)
-            return neg ? (0.0 - mag) : mag
+            return (man as f32) * 0.0009765625
         }
-        let mag: f32 = LowPrecFp.scalePow2F32((4 +% frac) as f32, exp: (exp as i32) - 17)
-        neg ? (0.0 - mag) : mag
+        Math.bitsToF32(((exp +% 119) << 23) | (man << 20))
     }
 }
 
@@ -322,4 +236,11 @@ test "LowPrecFp f16/bf16/fp8_e4m3/fp8_e5m2 bit-exact conversions" {
     expect(LowPrecFp.fp8E5M2ToF32(0x3C) == 1.0)
     expect(LowPrecFp.fp8E5M2ToF32(0x7B) == 57344.0)
     expect(IeeeFp.isInf32(LowPrecFp.fp8E5M2ToF32Bits(0x7C)))
+
+    // OCP E8M0 & NVIDIA UE4M3 microscaling half-scales (1-cycle FMOV)
+    expect(LowPrecFp.e8m0ToF32Half(127) == 0.5)
+    expect(LowPrecFp.e8m0ToF32Half(128) == 1.0)
+    expect(LowPrecFp.ue4m3ToF32Half(0x00) == 0.0)
+    expect(LowPrecFp.ue4m3ToF32Half(0x7F) == 0.0)
+    expect(LowPrecFp.ue4m3ToF32Half(0x38) == 0.5)
 }

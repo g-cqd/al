@@ -177,7 +177,7 @@ pub struct ConstCheck {
         if k == AstKind.binary && ConstCheck.isConstZeroDiv(src, tokens, ast, exprNode: exprNode) {
             return false
         }
-        var kids = Span<u32>(stack: 16)
+        var kids = Span<u32>(stack: 64)
         let n: usize = AstExprWalk.directChildren(ast, extra, node: exprNode, includeCallee: true, &kids)
         for i in 0..n {
             if !ConstCheck.checkExpr(src, tokens, ast, extra, syms, ctx, exprNode: kids[i], targetKey: targetKey, depth: depth +% 1) {
@@ -191,8 +191,8 @@ pub struct ConstCheck {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ ctx: Span<u32>, exprNode: u32, targetKey: u64, depth: u32
     ) -> bool {
-        if exprNode == 0 || depth > 16 {
-            return depth <= 16
+        if exprNode == 0 || depth > 64 {
+            return depth <= 64
         }
         if AstArena.nodeKind(ast, exprNode) == AstKind.call {
             return ConstCheck.checkCallExpr(src, tokens, ast, extra, syms, ctx, callNode: exprNode, targetKey: targetKey, depth: depth)
@@ -233,14 +233,14 @@ pub struct ConstCheck {
     private static fun skipWs(_ s: Span<u8>, from lo: usize, to hi: usize) -> usize
     spec { effects no_alloc, no_recursion } {
         var i: usize = lo
-        while i < hi && (s[i] == 32 || s[i] == 9 || s[i] == 13) limit 256 { i +%= 1 }
+        while i < hi && (s[i] == 32 || s[i] == 9 || s[i] == 13) limit 1024 { i +%= 1 }
         i
     }
 
     private static fun trimEnd(_ s: Span<u8>, from lo: usize, to hi: usize) -> usize
     spec { effects no_alloc, no_recursion } {
         var i: usize = hi
-        while i > lo && (s[i -% 1] == 32 || s[i -% 1] == 9 || s[i -% 1] == 13) limit 256 { i -%= 1 }
+        while i > lo && (s[i -% 1] == 32 || s[i -% 1] == 9 || s[i -% 1] == 13) limit 1024 { i -%= 1 }
         i
     }
 
@@ -258,7 +258,7 @@ pub struct ConstCheck {
         var digits: usize = 0
         var p: usize = p0
         let base: u64 = hex ? 16 : 10
-        while p < hi limit 64 {
+        while p < hi limit 128 {
             let b: u8 = s[p]
             p +%= 1
             if b == '_' { continue }
@@ -313,7 +313,7 @@ pub struct ConstCheck {
     spec { effects no_alloc, no_recursion; requires outOp.count >= 2 && hi <= s.count } {
         var depth: usize = 0
         var i: usize = hi
-        for _step in 0..512 {
+        for _step in 0..2048 {
             if i <= lo { break }
             i -%= 1
             let b: u8 = s[i]
