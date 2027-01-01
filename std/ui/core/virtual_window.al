@@ -179,6 +179,100 @@ pub struct VirtualWindow: Sendable {
         }
         target as i32
     }
+
+    /// Clamps a candidate leading row index `first` to never exceed `end` (`result <= end`).
+    pub static fun clampWindowFirst(first: u32, end: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires end <= 1_000_000_000
+        ensures result <= end
+    } {
+        first > end ? end : first
+    }
+
+    /// Clamps a candidate exclusive end index `rawEnd` to `[0, itemCount]` (`itemCount == 0 ==> result == 0`).
+    pub static fun clampWindowEnd(rawEnd: u32, itemCount: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires itemCount <= 1_000_000_000
+        ensures result <= itemCount && result <= 1_000_000_000 && (itemCount == 0 ==> result == 0)
+    } {
+        if itemCount == 0 {
+            return 0
+        }
+        rawEnd > itemCount ? itemCount : rawEnd
+    }
+
+    /// Computes exact visible row count `end - first` for a valid half-open range `[first, end)`.
+    pub static fun exactVisibleCount(first: u32, end: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires first <= end && end <= 1_000_000_000
+        ensures result == end - first && result <= end && result <= 1_000_000_000 && (first == end ==> result == 0)
+    } {
+        if first == end {
+            return 0
+        }
+        end - first
+    }
+
+    /// Computes the capped visible row count `min(end - first, maxRows)` (`<= maxRows`, `<= itemCount`, `0` when empty).
+    pub static fun visibleCountCapped(first: u32, end: u32, itemCount: u32, maxRows: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires first <= end && end <= itemCount && itemCount <= 1_000_000_000 && maxRows <= 1_000_000_000
+        ensures result <= maxRows && result <= itemCount && result <= 1_000_000_000 && (itemCount == 0 ==> result == 0)
+    } {
+        if itemCount == 0 {
+            return 0
+        }
+        let span: u32 = end - first
+        span > maxRows ? maxRows : span
+    }
+
+    /// Computes the overscanned first visible row index strictly within `[0, itemCount]` (`0` when `itemCount == 0`).
+    pub static fun firstVisibleRow(scrollOffset: i32, rowHeight: i32, itemCount: u32, overscan: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires scrollOffset >= 0 && scrollOffset <= 1_000_000_000 && rowHeight >= 1 && rowHeight <= 65_536
+        requires itemCount <= 1_000_000_000 && overscan <= 64
+        ensures result <= itemCount && result <= 1_000_000_000 && (itemCount == 0 ==> result == 0)
+    } {
+        if itemCount == 0 {
+            return 0
+        }
+        let firstVis = (scrollOffset / rowHeight) as u32
+        let f0: u32 = firstVis > overscan ? firstVis - overscan : 0
+        f0 > itemCount ? itemCount : f0
+    }
+
+    /// Computes the overscanned exclusive end row index satisfying `firstVis <= result <= itemCount`.
+    pub static fun endVisibleRow(firstVis: u32, visRows: u32, itemCount: u32, overscan: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires firstVis <= itemCount && itemCount <= 1_000_000_000 && visRows <= 4096 && overscan <= 64
+        ensures result >= firstVis && result <= itemCount && result <= 1_000_000_000 && (itemCount == 0 ==> result == 0)
+    } {
+        if itemCount == 0 {
+            return 0
+        }
+        let sum: u32 = firstVis + visRows + overscan
+        sum > itemCount ? itemCount : sum
+    }
+
+    /// Computes bounded non-negative `maxScrollOffset` (`itemCount == 0 ==> result == 0`).
+    pub static fun maxScrollBounded(itemCount: u32, rowHeight: i32, viewportHeight: i32) -> i32
+    spec {
+        effects no_alloc, no_recursion
+        requires itemCount <= 1_000_000 && rowHeight >= 1 && rowHeight <= 1024 && viewportHeight >= 0 && viewportHeight <= 65_536
+        ensures result >= 0 && result <= 1_024_000_000 && (itemCount == 0 ==> result == 0)
+    } {
+        if itemCount == 0 {
+            return 0
+        }
+        let content: i32 = (itemCount as i32) * rowHeight
+        content <= viewportHeight ? 0 : (content - viewportHeight)
+    }
 }
 
 suite "al.std.ui.core.virtual_window — O(1) Virtualization & 100k-Row KeyedReconciler Proof" {

@@ -14,6 +14,7 @@
 proven mod al.std.ui.controls.controls
 
 use al.std.graphics.render.render
+use al.std.graphics.vector.sf_symbol_draw
 use al.std.math.float_math
 use al.std.math.geometry
 use al.std.ui.controls.components
@@ -24,9 +25,11 @@ use al.std.ui.core.paint
 use al.std.ui.core.theme
 use al.std.ui.dsl.dsl
 use al.std.ui.dsl.environment
+use al.std.ui.dsl.ui_builder
 use al.std.ui.dsl.view
 
-/// Apple-native `Label(title, systemImage:)` — leading `16pt` SF Symbol slot + `6pt` gap + `13pt` label.
+/// Apple-native `Label(title, systemImage:)` — proportional vector SF Symbol badge (`SFSymbolDraw`-compatible
+/// via `ViewFlags.sfSymbol`) + `6pt` gap + crisp `13pt` label.
 @discardableResult
 pub fun Label(
     _ title: Str,
@@ -37,17 +40,19 @@ pub fun Label(
 ) -> View {
     let iconCol: u32 = tint != 0 ? tint : theme.accent
     let hasSym: bool = unsafe { *(systemImage as *u8) } != 0
+    let rowH: f32 = FloatMath.max(size + 8.0, 22.0)
     HStack(spacing: 6.0, alignment: .center) {
         if hasSym {
-            HStack(spacing: 0.0, alignment: .center) {
-                Text(systemImage).font(size: 9.0).alignment(.center).foregroundColor(theme.accentText)
-            }
-                .frame(width: 16.0, height: 16.0)
-                .background(iconCol, cornerRadius: 4.0)
-                .clipped(true)
+            SFSymbolBadge(systemImage, size: FloatMath.max(size, 13.0), tint: iconCol, ink: theme.accentText, withPill: true)
         }
         Text(title).font(size: size).foregroundColor(theme.primaryText)
-    }.frame(height: 20.0)
+    }.frame(height: rowH)
+}
+
+/// Computes the `SFSymbolDraw` Retina `FontAtlas` cache key for a `Label` / `SidebarItem` SF Symbol (`no_alloc`).
+pub fun labelSymbolCacheKey(_ systemImage: Str, pointSize: f32 = 14.0) -> u32
+spec { effects no_alloc, no_recursion } {
+    SFSymbolDraw.cacheKey(systemImage, pointSize: pointSize, weight: 0.0, symbolScale: 2, backingScale: 2.0)
 }
 
 /// Apple-native sliding-pill `SegmentedControl` honoring `UIStyleEnv` (`ControlSize`, custom `tint`, Loom `.busy`).
@@ -256,10 +261,7 @@ pub fun SidebarItem(
         Button("", id: id) { action() }.frame(height: 28.0).interactiveBackground(base: base, hover: hover, press: press, cornerRadius: 7.0)
         HStack(spacing: 6.0, alignment: .center) {
             if hasSym {
-                HStack(spacing: 0.0) { Text(systemImage).font(size: 8.5).alignment(.center).foregroundColor(fg) }
-                    .frame(width: 14.0, height: 14.0)
-                    .background(selected ? 0xFFFF_FF33 : theme.track, cornerRadius: 3.5)
-                    .clipped(true)
+                SFSymbolBadge(systemImage, size: 12.0, tint: selected ? 0xFFFF_FF33 : theme.track, ink: fg, withPill: true)
             }
             Text(title).font(size: 13.0).foregroundColor(fg)
             Spacer()
@@ -339,6 +341,40 @@ pub fun AlertDialog(
             }.frame(height: 30.0)
         }.padding(18.0).frame(width: 320.0).background(theme.surface, cornerRadius: 14.0).border(theme.cardBorder, width: 1.0).shadow(radius: 24.0)
     }
+}
+
+/// Zero-prop-drilling context-auto `Label` pulling `theme` from `UIContext.current()`.
+@discardableResult
+pub fun AutoLabel(_ title: Str, systemImage: Str, tint: u32 = 0, size: f32 = 13.0) -> View {
+    Label(title, systemImage: systemImage, tint: tint, theme: UIContext.current().theme, size: size)
+}
+/// Zero-prop-drilling context-auto `Form` container pulling `theme` from `UIContext.current()`.
+@discardableResult
+pub fun AutoForm(spacing: f32 = 8.0, _ content: () -> void) -> View {
+    Form(theme: UIContext.current().theme, spacing: spacing, content)
+}
+/// Zero-prop-drilling context-auto `SearchField` pulling `theme` & `styleEnv` from `UIContext.current()`.
+@discardableResult
+pub fun AutoSearchField(_ placeholder: Str, _ buffer: TextBuffer, id: u32, clearId: u32 = 0) -> View {
+    let ctx: UIContext = UIContext.current()
+    SearchField(placeholder, buffer, id: id, clearId: clearId, theme: ctx.theme, styleEnv: ctx.styleEnv)
+}
+/// Zero-prop-drilling context-auto `SegmentedControl` pulling `theme` & `styleEnv` from `UIContext.current()`.
+@discardableResult
+pub fun AutoSegmentedControl(selection: inout u32, _ titles: Span<Str>, baseId: u32 = 0) -> View {
+    let ctx: UIContext = UIContext.current()
+    SegmentedControl(&selection, titles, theme: ctx.theme, baseId: baseId, styleEnv: ctx.styleEnv)
+}
+/// Zero-prop-drilling context-auto `LabeledContent` pulling `theme` from `UIContext.current()`.
+@discardableResult
+pub fun AutoLabeledContent(_ label: Str, value: Str, monospaced: bool = false) -> View {
+    LabeledContent(label, value: value, monospaced: monospaced, theme: UIContext.current().theme)
+}
+/// Zero-prop-drilling context-auto `Banner` pulling `theme` & accent from `UIContext.current()`.
+@discardableResult
+pub fun AutoBanner(_ message: Str, tint: u32 = 0) -> View {
+    let ctx: UIContext = UIContext.current()
+    Banner(message, tint: tint != 0 ? tint : ctx.theme.accent, theme: ctx.theme)
 }
 
 suite "al.std.ui.controls.controls Apple macOS 26 workspace kit" {

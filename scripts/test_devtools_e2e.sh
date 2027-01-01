@@ -3652,6 +3652,28 @@ else
 fi
 }
 
+run_test_124() {
+    local TMP="$BASE_TMP/t_124"
+    local RES_FILE="$BASE_TMP/res_124.txt"
+    mkdir -p "$TMP"
+# 124. Wave 126 Permanent Gate (`t1308`): `SpecMathAlg` math verifier (`t_w126_math_verifier_completeness` +
+#      `spec_math_alg`), 36 Corpus-3 `CertArm64`/`CertTv`/`CertQfbv`/`SimdEquiv` algebraic completeness fixes
+#      (`t_w126_tv_qfbv_and_simd_algebra`), 6-way bit-exact backend parity (`t_w126_backend_parity_wasm_c11`),
+#      and `{ [k] x in ... }` capture-closure + RFC 8259 BOM / HTTP port-0 polish (`t_w126_closure_capture_and_rfc_polish`)!
+local o_bt=""
+if o_bt="$(cd "$ROOT" && "$AL_BIN" test -j 4 --auto \
+        compiler/tests/t_w126_math_verifier_completeness.al \
+        compiler/tests/t_w126_tv_qfbv_and_simd_algebra.al \
+        compiler/tests/t_w126_backend_parity_wasm_c11.al \
+        compiler/tests/t_w126_closure_capture_and_rfc_polish.al \
+        compiler/verify/spec_math_alg.al 2>&1)" \
+    && grep -q '5/5 suites passed, 0 failed' <<< "$o_bt"; then
+    ok "124. Wave 126 gate (5/5 SpecMathAlg, 36 TV/SimdEquiv algebra, 6-way backend parity, capture closures & RFC polish) passes"
+else
+    fail "124. Wave 126 gate failed: bt=$o_bt"
+fi
+}
+
 # Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
 # (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
@@ -3725,7 +3747,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3769,7 +3791,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 123); do
+for tid in $(seq 1 124); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3787,4 +3809,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 123 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 124 ]]

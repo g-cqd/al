@@ -43,6 +43,63 @@ pub struct SmoothScrollAxis {
         )
     }
 
+    /// Computes non-negative maximum scroll extent `max(contentLen - viewportLen, 0)` (`contentLen <= viewportLen ==> result == 0`).
+    pub static fun maxScrollExtent(contentLen: i64, viewportLen: i64) -> i64
+    spec {
+        effects no_alloc, no_recursion
+        requires contentLen >= 0 && contentLen <= 1_000_000_000 && viewportLen >= 0 && viewportLen <= 1_000_000_000
+        ensures result >= 0 && result <= contentLen && result <= 1_000_000_000 && (contentLen <= viewportLen ==> result == 0)
+    } {
+        contentLen <= viewportLen ? 0 : (contentLen - viewportLen)
+    }
+
+    /// Clamps any integer/fixed-point scroll offset strictly into `[0, maxScroll]`.
+    pub static fun clampScrollOffset(offset: i64, maxScroll: i64) -> i64
+    spec {
+        effects no_alloc, no_recursion
+        requires maxScroll >= 0 && maxScroll <= 1_000_000_000 && offset >= -1_000_000_000 && offset <= 2_000_000_000
+        ensures result >= 0 && result <= maxScroll && result <= 1_000_000_000
+    } {
+        offset < 0 ? 0 : (offset > maxScroll ? maxScroll : offset)
+    }
+
+    /// Exact Apple `c = 0.55` fixed-point rubber-band displacement (`(55 * x * d) / (55 * x + 100 * d)`):
+    /// proven non-negative, non-divergent (`<= overscroll`), and bounded strictly by viewport `dimension`.
+    pub static fun rubberBandFixed(overscroll: i64, dimension: i64) -> i64
+    spec {
+        effects no_alloc, no_recursion
+        requires overscroll >= 0 && overscroll <= 100_000 && dimension >= 1 && dimension <= 100_000
+        ensures result >= 0 && result <= overscroll && result <= dimension && result <= 100_000
+    } {
+        let num: i64 = 55 * overscroll * dimension
+        let den: i64 = 55 * overscroll + 100 * dimension
+        let raw: i64 = num / den
+        let cap: i64 = overscroll < dimension ? overscroll : dimension
+        raw < 0 ? 0 : (raw > cap ? cap : raw)
+    }
+
+    /// Monotonic fixed-point momentum velocity decay (`vel * keepPerMille / 1000`): proven non-negative & `<= vel`.
+    pub static fun decayVelocityFixed(vel: i64, keepPerMille: i64) -> i64
+    spec {
+        effects no_alloc, no_recursion
+        requires vel >= 0 && vel <= 1_000_000 && keepPerMille >= 0 && keepPerMille <= 999
+        ensures result >= 0 && result <= vel && result <= 1_000_000
+    } {
+        let next: i64 = (vel * keepPerMille) / 1000
+        next > vel ? vel : (next < 0 ? 0 : next)
+    }
+
+    /// Applies a bounded scroll step `delta` to `pos`, clamping the resulting position into `[0, maxScroll]`.
+    pub static fun stepPositionBounded(pos: i64, delta: i64, maxScroll: i64) -> i64
+    spec {
+        effects no_alloc, no_recursion
+        requires maxScroll >= 0 && maxScroll <= 1_000_000_000 && pos >= 0 && pos <= maxScroll && delta >= -1_000_000 && delta <= 1_000_000
+        ensures result >= 0 && result <= maxScroll && result <= 1_000_000_000
+    } {
+        let next: i64 = pos + delta
+        next < 0 ? 0 : (next > maxScroll ? maxScroll : next)
+    }
+
     /// Returns `true` while momentum coasting, elastic spring-back, or animated glide needs refresh-rate ticks.
     pub var isAnimating: bool { self.mode != 0 }
 

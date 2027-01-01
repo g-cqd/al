@@ -59,9 +59,8 @@ pub struct SpecVerifier {
         if blk == 0 { return false }
         let k: u32 = AstArena.nodeKind(ast, blk)
         if k == AstKind.returnStatement || k == AstKind.throwStatement { return true }
-        if k != AstKind.block { return false }
         let off = AstArena.nodeA(ast, blk) as usize
-        for i in 0..(AstArena.nodeB(ast, blk) as usize) { if off +% i < extra.count && (AstArena.nodeKind(ast, extra[off +% i]) == AstKind.returnStatement || AstArena.nodeKind(ast, extra[off +% i]) == AstKind.throwStatement) { return true } }
+        if k == AstKind.block { for i in 0..(AstArena.nodeB(ast, blk) as usize) { if off +% i < extra.count && (AstArena.nodeKind(ast, extra[off +% i]) == AstKind.returnStatement || AstArena.nodeKind(ast, extra[off +% i]) == AstKind.throwStatement) { return true } } }
         false
     }
     private static fun joinIfEnvs(mustT: bool, mustE: bool, _ envT: Span<u64>, _ envE: Span<u64>, env: inout Span<u64>) {
@@ -165,11 +164,14 @@ pub struct SpecVerifier {
     private static fun evalWhileStmt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, st: u32, env: inout Span<u64>) -> u32 {
         let body: u32 = AstArena.nodeB(ast, st)
         let condN: u32 = AstArena.nodeA(ast, st)
-        let hasInv: bool = CheckerSoundness.whileHeaderHasInvariant(src, tokens, whileTok: AstArena.nodeToken(ast, st), bodyTok: AstArena.nodeToken(ast, body))
+        let wTok: u32 = AstArena.nodeToken(ast, st)
+        let bTok: u32 = AstArena.nodeToken(ast, body)
+        var preEnv = Span<u64>(stack: 516)
+        SpecEval.copyEnv(env, &preEnv)
         let rhsH: u32 = (condN != 0 && AstArena.nodeKind(ast, AstArena.nodeB(ast, condN)) == AstKind.ident) ? SpecEval.hashTok(src, tokens, AstArena.nodeToken(ast, AstArena.nodeB(ast, condN))) : 0
-        let trustedInv: bool = hasInv && SemAstAudit.whileInvIsPreserved(src, tokens, ast, condN: condN, whileTok: AstArena.nodeToken(ast, st), bodyTok: AstArena.nodeToken(ast, body), rhsHash: rhsH, env)
+        let trustedInv: bool = CheckerSoundness.whileHeaderHasInvariant(src, tokens, whileTok: wTok, bodyTok: bTok) && SemAstAudit.whileInvIsPreserved(src, tokens, ast, condN: condN, whileTok: wTok, bodyTok: bTok, rhsHash: rhsH, preEnv)
         SpecVerifier.evalUnmodeledLoopBody(src, tokens, ast, extra, blk: body, ubFlag: trustedInv ? 7 : 3, &env, depth: 0)
-        if !trustedInv { SpecSafetyExt.applyStep1WhileExit(src, tokens, ast, condN: condN, &env) }
+        SpecSafetyExt.applyWhileExitBounds(src, tokens, ast, condN: condN, whileTok: wTok, bodyTok: bTok, trustedInv: trustedInv, preEnv, &env)
         0
     }
     private static fun evalForRangeStmt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, st: u32, depth: u32, env: inout Span<u64>, out: inout Span<u64>, hasIn: bool) -> u32 {
@@ -186,14 +188,12 @@ pub struct SpecVerifier {
         var hasR: bool = hasIn
         var got: u32 = 0
         var tmp = Span<u64>(stack: 4)
-        for t in 0..(rInfo[1] as usize) {
-            let curV: i64 = loI +% (t as i64)
+        for t in 0..(rInfo[1] as usize) { let curV: i64 = loI +% (t as i64)
             SpecEval.bindVar(&env, k: varK, lo: curV, hi: curV, ub: 0)
             let rc: u32 = SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: AstArena.nodeB(ast, st), depth: depth +% 1, &env, &tmp)
             if rc == 2 { return 2 }
             if rc == 1 { hasR = SpecEval.mergeRet(&out, hasIn: hasR, tmp)
-                got = 1 }
-        }
+                got = 1 } }
         got
     }
     private static fun evalSwitchStmtReturn(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, st: u32, depth: u32, env: inout Span<u64>, out: inout Span<u64>, hasIn: bool) -> u32 {

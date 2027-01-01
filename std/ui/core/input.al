@@ -203,15 +203,156 @@ pub struct UIEvent: Equatable, TextOutputStreamable, Sendable {
     }
 }
 
-suite "al.std.ui.core.input AppKit coordinate flip and NaN sanitization" {
-    test "fromAppKit flips Y axis and sanitizes NaN" {
+/// BloodKit-smooth zero-allocation pointer drag capture state (`no_alloc`, `no_recursion`, `Sendable`).
+///
+/// Tracks `hotNodeID` (currently hovered node) and `heldNodeID` (captured drag owner) so dragging a
+/// `Slider`, `SplitPane`, or scrollbar stays locked to `heldNodeID` even after the pointer leaves its
+/// bounding box, releasing cleanly on `onPointerUp` or `cancel`.
+pub struct PointerCaptureState: Equatable, Sendable {
+    /// Currently hovered interactive node ID (`0` = none).
+    pub var hotNodeID: u32
+    /// Currently pointer-captured drag owner node ID (`0` = none).
+    pub var heldNodeID: u32
+    /// Pointer X coordinate at capture start (logical points).
+    pub var startX: f32
+    /// Pointer Y coordinate at capture start (logical points).
+    pub var startY: f32
+    /// Most recent sanitized pointer X coordinate.
+    pub var lastX: f32
+    /// Most recent sanitized pointer Y coordinate.
+    pub var lastY: f32
+    /// Captured control bounding box origin X (for `normalizedX`).
+    pub var captureX: f32
+    /// Captured control bounding box origin Y (for `normalizedY`).
+    pub var captureY: f32
+    /// Captured control width (`> 0` for normalized slider/split math).
+    pub var captureWidth: f32
+    /// Captured control height (`> 0` for normalized vertical drag math).
+    pub var captureHeight: f32
+    /// `true` once pointer has moved while `heldNodeID != 0`.
+    pub var isDragging: bool
+
+    /// Idle initial pointer-capture state (`hotNodeID = 0`, `heldNodeID = 0`).
+    pub static fun idle() -> PointerCaptureState spec { effects no_alloc, no_recursion } {
+        PointerCaptureState(
+            hotNodeID: 0, heldNodeID: 0, startX: 0.0, startY: 0.0, lastX: 0.0, lastY: 0.0,
+            captureX: 0.0, captureY: 0.0, captureWidth: 0.0, captureHeight: 0.0, isDragging: false
+        )
+    }
+
+    /// Effective interaction owner (`heldNodeID` while captured, otherwise `hotNodeID`).
+    pub var activeNodeID: u32 spec { effects no_alloc, no_recursion } {
+        self.heldNodeID != 0 ? self.heldNodeID : self.hotNodeID
+    }
+    /// `true` when a control currently owns pointer capture.
+    pub var isCaptured: bool spec { effects no_alloc, no_recursion } { self.heldNodeID != 0 }
+    /// Total horizontal drag displacement since `onPointerDown`.
+    pub var dragDeltaX: f32 spec { effects no_alloc, no_recursion } { self.lastX - self.startX }
+    /// Total vertical drag displacement since `onPointerDown`.
+    pub var dragDeltaY: f32 spec { effects no_alloc, no_recursion } { self.lastY - self.startY }
+
+    /// Clamped `[0.0, 1.0]` horizontal position inside the captured control's bounds (NaN-safe).
+    pub fun normalizedX() -> f32 spec { effects no_alloc, no_recursion } {
+        if self.captureWidth <= 0.001 { return 0.0 }
+        FloatMath.clamp((self.lastX - self.captureX) / self.captureWidth, lower: 0.0, upper: 1.0)
+    }
+
+    /// Clamped `[0.0, 1.0]` vertical position inside the captured control's bounds (NaN-safe).
+    pub fun normalizedY() -> f32 spec { effects no_alloc, no_recursion } {
+        if self.captureHeight <= 0.001 { return 0.0 }
+        FloatMath.clamp((self.lastY - self.captureY) / self.captureHeight, lower: 0.0, upper: 1.0)
+    }
+
+    /// Begins pointer capture on `hitNodeID` with optional control bounds; returns `heldNodeID`.
+    pub mutating fun onPointerDown(
+        hitNodeID: u32, x: f32, y: f32,
+        boundsX: f32 = 0.0, boundsY: f32 = 0.0, boundsW: f32 = 0.0, boundsH: f32 = 0.0
+    ) -> u32 spec { effects no_alloc, no_recursion } {
+        let sx: f32 = FloatMath.sanitize(x, fallback: 0.0)
+        let sy: f32 = FloatMath.sanitize(y, fallback: 0.0)
+        self.hotNodeID = hitNodeID
+        self.heldNodeID = hitNodeID
+        self.startX = sx
+        self.startY = sy
+        self.lastX = sx
+        self.lastY = sy
+        self.captureX = FloatMath.sanitize(boundsX, fallback: 0.0)
+        self.captureY = FloatMath.sanitize(boundsY, fallback: 0.0)
+        self.captureWidth = FloatMath.max(FloatMath.sanitize(boundsW, fallback: 0.0), 0.0)
+        self.captureHeight = FloatMath.max(FloatMath.sanitize(boundsH, fallback: 0.0), 0.0)
+        self.isDragging = false
+        self.heldNodeID
+    }
+
+    /// Updates pointer position & hover target; stays locked to `heldNodeID` even when `hitNodeID == 0`!
+    pub mutating fun onPointerMove(hitNodeID: u32, x: f32, y: f32) -> u32 spec { effects no_alloc, no_recursion } {
+        let sx: f32 = FloatMath.sanitize(x, fallback: self.lastX)
+        let sy: f32 = FloatMath.sanitize(y, fallback: self.lastY)
+        self.hotNodeID = hitNodeID
+        self.lastX = sx
+        self.lastY = sy
+        if self.heldNodeID != 0 {
+            let dx: f32 = FloatMath.abs(sx - self.startX)
+            let dy: f32 = FloatMath.abs(sy - self.startY)
+            if dx > 0.25 || dy > 0.25 { self.isDragging = true }
+            return self.heldNodeID
+        }
+        self.hotNodeID
+    }
+
+    /// Releases pointer capture cleanly and returns the previously captured `heldNodeID` (`0` if none).
+    pub mutating fun onPointerUp(hitNodeID: u32, x: f32, y: f32) -> u32 spec { effects no_alloc, no_recursion } {
+        let released: u32 = self.heldNodeID
+        self.hotNodeID = hitNodeID
+        self.lastX = FloatMath.sanitize(x, fallback: self.lastX)
+        self.lastY = FloatMath.sanitize(y, fallback: self.lastY)
+        self.heldNodeID = 0
+        self.isDragging = false
+        released
+    }
+
+    /// Cancels active pointer capture (e.g. on Escape or window focus loss).
+    pub mutating fun cancel() spec { effects no_alloc, no_recursion } {
+        self.heldNodeID = 0
+        self.isDragging = false
+    }
+
+    /// Convenience dispatcher routing a `UIEvent` (`pointerDown`/`pointerMoved`/`pointerUp`) cleanly.
+    pub mutating fun dispatch(_ ev: UIEvent, hitNodeID: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        self.dispatchInBounds(ev, hitNodeID: hitNodeID, boundsX: 0.0, boundsY: 0.0, boundsW: 0.0, boundsH: 0.0)
+    }
+
+    /// Dispatches a `UIEvent` with explicit control bounds (used on `pointerDown` for normalized `Slider`/`SplitPane` drags).
+    pub mutating fun dispatchInBounds(_ ev: UIEvent, hitNodeID: u32, boundsX: f32, boundsY: f32, boundsW: f32, boundsH: f32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if ev.kind == EventKind.pointerDown {
+            return self.onPointerDown(hitNodeID: hitNodeID, x: ev.x, y: ev.y, boundsX: boundsX, boundsY: boundsY, boundsW: boundsW, boundsH: boundsH)
+        }
+        if ev.kind == EventKind.pointerMoved { return self.onPointerMove(hitNodeID: hitNodeID, x: ev.x, y: ev.y) }
+        if ev.kind == EventKind.pointerUp { return self.onPointerUp(hitNodeID: hitNodeID, x: ev.x, y: ev.y) }
+        if ev.kind == EventKind.windowClosed { self.cancel() }
+        self.activeNodeID
+    }
+}
+
+suite "al.std.ui.core.input AppKit coordinate flip, NaN sanitization & BloodKit drag capture" {
+    test "fromAppKit flips Y axis, sanitizes NaN, and PointerCaptureState stays locked across leave/move/up" {
         let nan: f32 = 0.0 / 0.0
         let event = UIEvent.fromAppKit(EventKind.pointerDown, x: 120.0, y: 100.0, windowHeight: 600.0)
         let invalid = UIEvent.fromAppKit(EventKind.pointerMoved, x: nan, y: nan, windowHeight: 600.0)
-        expect(event.kind == EventKind.pointerDown)
-        expect(event.x == 120.0)
-        expect(event.y == 500.0)
-        expect(invalid.x == 0.0)
-        expect(invalid.y == 600.0)
+        expect(event.kind == EventKind.pointerDown && event.x == 120.0 && event.y == 500.0)
+        expect(invalid.x == 0.0 && invalid.y == 600.0)
+
+        var cap = PointerCaptureState.idle()
+        expect(!cap.isCaptured && cap.activeNodeID == 0)
+        let downTarget: u32 = cap.onPointerDown(hitNodeID: 500, x: 150.0, y: 20.0, boundsX: 100.0, boundsY: 10.0, boundsW: 200.0, boundsH: 20.0)
+        expect(downTarget == 500 && cap.isCaptured && cap.heldNodeID == 500 && cap.normalizedX() > 0.24 && cap.normalizedX() < 0.26)
+        // Pointer leaves slider bounds (hitNodeID == 0, y way outside!) — heldNodeID stays 500!
+        let dragTarget: u32 = cap.onPointerMove(hitNodeID: 0, x: 250.0, y: 180.0)
+        expect(dragTarget == 500 && cap.isDragging && cap.hotNodeID == 0 && cap.heldNodeID == 500 && cap.normalizedX() > 0.74 && cap.normalizedX() < 0.76)
+        // Pointer up releases cleanly
+        let upReleased: u32 = cap.onPointerUp(hitNodeID: 0, x: 350.0, y: 180.0)
+        expect(upReleased == 500 && !cap.isCaptured && !cap.isDragging && cap.heldNodeID == 0 && cap.normalizedX() == 1.0)
     }
 }

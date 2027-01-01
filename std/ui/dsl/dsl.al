@@ -115,6 +115,43 @@ pub fun ZStack(alignment: Alignment = .fill, _ content: () -> void) -> View {
     UIDSLInternal.pushContainer(kind: UINodeKind.zStack, spacing: 0.0, alignment: alignment, content)
 }
 
+/// Coffee-ergonomic horizontal row container with built-in main-axis `justify` (`Row(spacing: 8.0, justify: .spaceBetween) { ... }`).
+pub fun Row(spacing: f32 = 8.0, alignment: Alignment = .center, justify: JustifyMode = .start, _ content: () -> void) -> View {
+    HStack(spacing: spacing, alignment: alignment, content).justify(justify)
+}
+
+/// Coffee-ergonomic vertical column container with built-in main-axis `justify` (`Column(spacing: 8.0) { ... }`).
+pub fun Column(spacing: f32 = 8.0, alignment: Alignment = .fill, justify: JustifyMode = .start, _ content: () -> void) -> View {
+    VStack(spacing: spacing, alignment: alignment, content).justify(justify)
+}
+
+/// Coffee-ergonomic overlay stack alias for `ZStack(alignment:)`.
+pub fun Overlay(alignment: Alignment = .center, _ content: () -> void) -> View {
+    ZStack(alignment: alignment, content)
+}
+
+/// Crisp Apple SF Symbol vector glyph node tagged with `ViewFlags.sfSymbol` (`SFSymbolDraw`-compatible).
+/// Emits a non-interactive icon frame sized proportionally to `size` (`12..48pt`) rather than tiny text-in-a-box.
+pub fun SFSymbolBadge(
+    _ systemName: Str,
+    size: f32 = 16.0,
+    tint: u32 = 0x0070_F3FF,
+    ink: u32 = 0xFFFF_FFFF,
+    withPill: bool = true
+) -> View {
+    let pt: f32 = FloatMath.clamp(FloatMath.sanitize(size, fallback: 16.0), lower: 10.0, upper: 64.0)
+    let box: f32 = withPill ? FloatMath.max(pt + 4.0, 18.0) : pt
+    let rad: f32 = FloatMath.max(box * 0.25, 4.0)
+    let glyph: View = Text(systemName)
+        .font(size: pt)
+        .alignment(.center)
+        .foregroundColor(withPill ? ink : tint)
+        .sfSymbolTag(true)
+        .frame(width: box, height: box)
+        .clipped(true)
+    withPill ? glyph.background(tint, cornerRadius: rad).continuousCorners() : glyph
+}
+
 /// Elevated rounded surface card (`Card { ... }`).
 pub fun Card(spacing: f32 = 8.0, _ content: () -> void) -> View {
     UIDSLInternal.pushContainer(kind: UINodeKind.card, spacing: spacing, alignment: .fill, content)

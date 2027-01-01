@@ -19,9 +19,13 @@ use al.std.graphics.font.font_raster
 use al.std.graphics.render.render
 use al.std.graphics.render.window_style
 use al.std.math.geometry
+use al.std.ui.a11y.a11y_tree
+use al.std.ui.a11y.focus_engine
+use al.std.ui.a11y.sys_prefs
 use al.std.ui.core.arena
 use al.std.ui.core.input
 use al.std.ui.core.paint
+use al.std.ui.core.theme
 use al.std.ui.dsl.app_loop
 use al.std.ui.dsl.commands
 use al.std.ui.dsl.dsl
@@ -175,7 +179,7 @@ pub struct UIApp: Sendable {
     }
 
     /// Headless declarative test harness: builds, lays out, optionally simulates a click at `(clickX, clickY)`,
-    /// re-renders, paints into a `DisplayList`, and returns the emitted draw command count (`0` window needed).
+    /// syncs `A11yTree` + `FocusEngine` ring, paints into a `DisplayList`, and returns emitted command count (`0` window needed).
     pub static fun renderHeadless(
         width: f32,
         height: f32,
@@ -185,24 +189,23 @@ pub struct UIApp: Sendable {
     ) -> u32 {
         let scene = UIScene(capacity: 512)
         let dl = DisplayList(capacity: 1024)
+        let tree = A11yTree(capacity: 128)
         defer {
+            tree.release()
             dl.release()
             scene.release()
         }
         let size = Size(width: width, height: height)
-        let _n1: u32 = renderScene(scene, body)
-        let _l1: u32 = UISceneEngine.layout(scene, size: size)
+        var state = LoopRunState.initial(SystemA11yPrefs.standard(isDark: true))
+        let _t0: UITheme = UIAppLoop.renderFrameCore(scene, dl, tree, size: size, scale: 2.0, &state, forceLayout: true, body)
         if clickX >= 0.0 && clickY >= 0.0 {
             let hit: u32 = UISceneEngine.hitTest(scene, x: clickX, y: clickY)
             if hit != 0 {
-                scene.setInteraction(hoveredID: hit, pressedID: 0, triggeredID: hit)
-                let _n2: u32 = renderScene(scene, body)
-                scene.setInteraction(hoveredID: hit, pressedID: 0, triggeredID: 0)
-                let _n3: u32 = renderScene(scene, body)
-                let _l2: u32 = UISceneEngine.layout(scene, size: size)
+                state.hoveredID = hit
+                state.triggeredID = hit
+                let _t1: UITheme = UIAppLoop.renderFrameCore(scene, dl, tree, size: size, scale: 2.0, &state, forceLayout: true, body)
             }
         }
-        let _drawn: u32 = UISceneEngine.paint(scene, dl, size: size)
         dl.count
     }
 }

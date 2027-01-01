@@ -19,6 +19,7 @@ use al.std.math.geometry
 use al.std.text.utf8_decoder
 use al.std.ui.core.arena
 use al.std.ui.core.interaction
+use al.std.ui.core.pixel_grid
 
 /// Value-type resolved TrueType run style for `UITextWrap` and `UITextRenderer`.
 struct TextRunStyle {
@@ -101,10 +102,10 @@ pub struct UITextWrap: Sendable {
     }
 }
 
-/// `al` 4-bin subpixel TrueType line & paragraph painter with underline support.
+/// `al` 4-bin subpixel TrueType line & paragraph painter with underline & ellipsis (`…`) truncation support.
 pub struct UITextRenderer: Sendable {
     private static fun snapPixel(_ value: f32, scale: f32) -> f32 {
-        FloatMath.floor(value * scale + 0.5) / scale
+        PixelGrid.snap(value, scale: scale)
     }
 
     private static fun alignOffset(_ room: f32, _ item: f32, align: u32) -> f32 {
@@ -114,6 +115,119 @@ pub struct UITextRenderer: Sendable {
 
     private static fun clampPad(_ v: f32) -> f32 {
         FloatMath.clamp(FloatMath.sanitize(v, fallback: 0.0), lower: 0.0, upper: 1_000_000.0)
+    }
+
+    /// Computes a crisp physical-pixel-snapped vertical baseline Y for centered single-line labels and buttons.
+    pub static fun snapBaselineY(
+        rectY: f32, rectH: f32, padV: f32, ascender: f32, lineHeight: f32, capHeight: f32, isButton: bool, scale: f32
+    ) -> f32
+    spec { effects no_alloc, no_recursion } {
+        let innerH: f32 = FloatMath.max(rectH - 2.0 * padV, 0.0)
+        let rawY: f32 = isButton
+            ? (rectY + padV + (innerH + capHeight) * 0.5)
+            : (rectY + padV + FloatMath.max((innerH - lineHeight) * 0.5, 0.0) + ascender)
+        PixelGrid.snap(rawY, scale: scale)
+    }
+
+    private static fun utf8CharLen(_ lead: u8) -> usize
+    spec { effects no_alloc, no_recursion } {
+        if lead < 0x80 { return 1 }
+        if (lead & 0xE0) == 0xC0 { return 2 }
+        if (lead & 0xF0) == 0xE0 { return 3 }
+        (lead & 0xF8) == 0xF0 ? 4 : 1
+    }
+
+    /// Measures how many UTF-8 bytes of `text` fit within `maxWidthPx` using fixed `charAdvancePx`
+    /// (`returns text.count` if full text fits; otherwise returns the longest UTF-8 code-point prefix
+    /// whose width + `ellipsisWidthPx <= maxWidthPx`, never splitting a multi-byte UTF-8 character).
+    pub static fun measureTruncatedFit(
+        _ text: Span<u8>, maxWidthPx: f32, charAdvancePx: f32, ellipsisWidthPx: f32
+    ) -> usize
+    spec { effects no_alloc, no_recursion } {
+        let n: usize = text.count
+        if n == 0 || maxWidthPx <= 0.0 || charAdvancePx <= 0.0 { return 0 }
+        var totalW: f32 = 0.0
+        var i: usize = 0
+        while i < n limit 4096 {
+            let step: usize = UITextRenderer.utf8CharLen(text[i])
+            let nxt: usize = i +% step <= n ? (i +% step) : n
+            totalW += charAdvancePx
+            i = nxt
+        }
+        if totalW <= maxWidthPx { return n }
+        let budget: f32 = FloatMath.max(maxWidthPx - FloatMath.max(ellipsisWidthPx, 0.0), 0.0)
+        var accW: f32 = 0.0
+        var fit: usize = 0
+        while fit < n limit 4096 {
+            if accW + charAdvancePx > budget { break }
+            let step: usize = UITextRenderer.utf8CharLen(text[fit])
+            if fit +% step > n { break }
+            accW += charAdvancePx
+            fit +%= step
+        }
+        fit
+    }
+
+    /// Writes `text` into `out` truncated to `maxWidthPx` with UTF-8 `…` (`0xE2 0x80 0xA6`) or ASCII `...`
+    /// when `text` overflows `maxWidthPx`; returns the written byte count (`no_alloc`).
+    pub static fun truncateWithEllipsis(
+        _ text: Span<u8>, maxWidthPx: f32, charAdvancePx: f32, useUtf8Ellipsis: bool, out: inout Span<u8>
+    ) -> usize
+    spec { effects no_alloc, no_recursion } {
+        let ellW: f32 = useUtf8Ellipsis ? charAdvancePx : (charAdvancePx * 3.0)
+        let fit: usize = UITextRenderer.measureTruncatedFit(text, maxWidthPx: maxWidthPx, charAdvancePx: charAdvancePx, ellipsisWidthPx: ellW)
+        if fit == text.count {
+            let lim: usize = text.count <= out.count ? text.count : out.count
+            for k in 0..lim { out[k] = text[k] }
+            return lim
+        }
+        let copyLim: usize = fit <= out.count ? fit : out.count
+        for k in 0..copyLim { out[k] = text[k] }
+        if copyLim +% 3 > out.count { return copyLim }
+        if useUtf8Ellipsis {
+            out[copyLim] = 0xE2
+            out[copyLim +% 1] = 0x80
+            out[copyLim +% 2] = 0xA6
+        } else {
+            out[copyLim] = '.'
+            out[copyLim +% 1] = '.'
+            out[copyLim +% 2] = '.'
+        }
+        copyLim +% 3
+    }
+
+    private static fun findTruetypeFitEnd(_ style: TextRunStyle, off: u32, endLim: u32, budgetW: f32) -> u32
+    spec { effects unsafe } {
+        var cur: u32 = off
+        var prevCP: u32 = 0
+        var penW: f32 = 0.0
+        while cur < endLim limit 256 {
+            let dec: UTF8Scalar = UTF8Decoder.nextRaw(style.tBuf, cur, endLim)
+            if dec.byteLength == 0 { break }
+            let k: f32 = prevCP != 0
+                ? (FontAtlasStore.kerningPoints(style.atlasHdr, leftCP: prevCP, rightCP: dec.codePoint, fontSize: style.pt) + style.track)
+                : 0.0
+            let adv: f32 = FontAtlasStore.ensure(style.atlasHdr, dec.codePoint, pixelSize: style.pxSize).advance * style.invScale
+            if penW + k + adv > budgetW { break }
+            penW = penW + k + adv
+            prevCP = dec.codePoint
+            cur += dec.byteLength
+        }
+        cur
+    }
+
+    private static fun paintEllipsisGlyph(_ dl: DisplayList, _ style: TextRunStyle, atX: f32, baselineY: f32)
+    spec { effects unsafe } {
+        let physX: f32 = atX * style.bScale
+        let floorX: f32 = FloatMath.floor(physX)
+        let bin: u32 = style.pxSize <= 36 ? ((FloatMath.floor((physX - floorX) * 4.0) as u32) & 3) : 0
+        let g: BakedGlyph = FontAtlasStore.ensureSubpixel(style.atlasHdr, 0x2026, pixelSize: style.pxSize, subpixelBin: bin)
+        if g.pixelWidth > 0 && g.pixelHeight > 0 {
+            let gx: f32 = (floorX + g.bearingX) * style.invScale
+            let gy: f32 = PixelGrid.snap(baselineY - g.bearingY * style.invScale, scale: style.bScale)
+            let q = Rect(x: gx, y: gy, width: (g.pixelWidth as f32) * style.invScale, height: (g.pixelHeight as f32) * style.invScale)
+            let _ok: bool = dl.glyph(q, color: style.fg, atlasX: g.atlasX, atlasY: g.atlasY, sourceWidth: g.pixelWidth, sourceHeight: g.pixelHeight)
+        }
     }
 
     private static fun buildStyle(_ header: u64, _ idx: u32, atlasHdr: u64, opacity: f32) -> TextRunStyle
@@ -221,7 +335,35 @@ pub struct UITextRenderer: Sendable {
         }
     }
 
-    /// Paints single-line or greedy-word-wrapped multi-line TrueType text with 4-bin subpixel quantization.
+    private static fun paintSingleLineTrueType(
+        _ dl: DisplayList,
+        _ style: TextRunStyle,
+        rect: Rect,
+        padH: f32,
+        innerW: f32,
+        off: u32,
+        endLim: u32,
+        align: u32,
+        baseY: f32
+    )
+    spec { effects unsafe } {
+        let textW: f32 = UITextWrap.measureRun(style, off: off, endLim: endLim)
+        if innerW > 4.0 && textW > innerW + 0.5 {
+            let ellAdv: f32 = FontAtlasStore.ensure(style.atlasHdr, 0x2026, pixelSize: style.pxSize).advance * style.invScale
+            let budget: f32 = FloatMath.max(innerW - ellAdv, 0.0)
+            let fitEnd: u32 = UITextRenderer.findTruetypeFitEnd(style, off: off, endLim: endLim, budgetW: budget)
+            let fitW: f32 = UITextWrap.measureRun(style, off: off, endLim: fitEnd)
+            let sx: f32 = rect.x + padH + UITextRenderer.alignOffset(innerW, fitW + ellAdv, align: align == 3 ? 1 : align)
+            UITextRenderer.paintLineGlyphs(dl, style, lineStart: off, lineEnd: fitEnd, startX: sx, baselineY: baseY)
+            UITextRenderer.paintEllipsisGlyph(dl, style, atX: sx + fitW, baselineY: baseY)
+            return
+        }
+        let sx: f32 = rect.x + padH + UITextRenderer.alignOffset(innerW, textW, align: align == 3 ? 1 : align)
+        UITextRenderer.paintLineGlyphs(dl, style, lineStart: off, lineEnd: endLim, startX: sx, baselineY: baseY)
+    }
+
+    /// Paints single-line (with automatic `…` ellipsis truncation on overflow) or greedy-word-wrapped
+    /// multi-line TrueType text with 4-bin subpixel quantization and pixel-snapped baselines.
     pub static fun paintTrueType(
         _ header: u64,
         _ idx: u32,
@@ -247,16 +389,15 @@ pub struct UITextRenderer: Sendable {
         let padH: f32 = UITextRenderer.clampPad(UISceneStore.loadF32(header, idx, UIColumn.padH))
         let padV: f32 = UITextRenderer.clampPad(UISceneStore.loadF32(header, idx, UIColumn.padV))
         let innerW: f32 = FloatMath.max(rect.width - 2.0 * padH, 0.0)
-        let innerH: f32 = FloatMath.max(rect.height - 2.0 * padV, 0.0)
         if (flags & 128) == 0 {
-            let textW: f32 = UITextWrap.measureRun(style, off: off, endLim: endLim)
-            let sx: f32 = rect.x + padH + UITextRenderer.alignOffset(innerW, textW, align: align == 3 ? 1 : align)
             let isBtn: bool = UISceneStore.loadU32(header, idx, UIColumn.kind) == UINodeKind.button
-            let rawY: f32 = isBtn
-            ? (rect.y + padV + (innerH + capH) * 0.5)
-            : (rect.y + padV + FloatMath.max((innerH - lh) * 0.5, 0.0) + asc)
-            let baseY: f32 = UITextRenderer.snapPixel(rawY, scale: style.bScale)
-            UITextRenderer.paintLineGlyphs(dl, style, lineStart: off, lineEnd: endLim, startX: sx, baselineY: baseY)
+            let baseY: f32 = UITextRenderer.snapBaselineY(
+                rectY: rect.y, rectH: rect.height, padV: padV,
+                ascender: asc, lineHeight: lh, capHeight: capH, isButton: isBtn, scale: style.bScale
+            )
+            UITextRenderer.paintSingleLineTrueType(
+                dl, style, rect: rect, padH: padH, innerW: innerW, off: off, endLim: endLim, align: align, baseY: baseY
+            )
             return
         }
         var pos: u32 = off

@@ -99,6 +99,74 @@ pub struct StackLayout: Sendable {
             && count <= ox.count && count <= oy.count && count <= ow.count && count <= oh.count
     }
 
+    /// Clamps a proposed integer/subpixel size into `[minSize, maxSize]` (`result >= 0`).
+    pub static fun clampSize(size: i64, minSize: i64, maxSize: i64) -> i64
+    spec {
+        effects no_alloc, no_recursion
+        requires minSize >= 0 && minSize <= maxSize && maxSize <= 1_000_000 && size >= -1_000_000 && size <= 2_000_000
+        ensures result >= 0 && result <= 1_000_000 && result >= minSize && result <= maxSize
+    } {
+        size < minSize ? minSize : (size > maxSize ? maxSize : size)
+    }
+
+    /// Computes non-negative inner available extent `max(container - padStart - padEnd, 0)` (`<= container`).
+    pub static fun availWidth(container: i64, padStart: i64, padEnd: i64) -> i64
+    spec {
+        effects no_alloc, no_recursion
+        requires container >= 0 && container <= 1_000_000 && padStart >= 0 && padStart <= 100_000 && padEnd >= 0 && padEnd <= 100_000
+        ensures result >= 0 && result <= 1_000_000 && result <= container
+    } {
+        let pad: i64 = padStart + padEnd
+        pad >= container ? 0 : (container - pad)
+    }
+
+    /// Computes child leading offset `origin + padStart + cursor`, proven `>= padStart` and `>= origin + padStart`.
+    pub static fun childOffset(origin: i64, padStart: i64, cursor: i64) -> i64
+    spec {
+        effects no_alloc, no_recursion
+        requires origin >= 0 && origin <= 1_000_000 && padStart >= 0 && padStart <= 100_000 && cursor >= 0 && cursor <= 1_000_000
+        ensures result >= 0 && result >= padStart && result >= origin + padStart && result <= 2_100_000
+    } {
+        origin + padStart + cursor
+    }
+
+    /// Computes aligned integer cross-axis origin (`mode: 0=leading, 1=center, 2=trailing, 3=fill`), proven inside `[origin, origin + container]`.
+    pub static fun alignedCrossOffset(origin: i64, container: i64, childSize: i64, mode: u32) -> i64
+    spec {
+        effects no_alloc, no_recursion
+        requires origin >= 0 && origin <= 1_000_000 && container >= 0 && container <= 1_000_000 && childSize >= 0 && childSize <= container && mode <= 3
+        ensures result >= 0 && result >= origin && result <= origin + container && result <= 2_000_000
+    } {
+        let gap: i64 = container - childSize
+        if mode == 1 {
+            return origin + (gap / 2)
+        }
+        if mode == 2 {
+            return origin + gap
+        }
+        origin
+    }
+
+    /// Advances a stack layout cursor monotonically by `childExtent + spacing` (overflow-free).
+    pub static fun nextStackCursor(cursor: i64, childExtent: i64, spacing: i64) -> i64
+    spec {
+        effects no_alloc, no_recursion
+        requires cursor >= 0 && cursor <= 1_000_000 && childExtent >= 0 && childExtent <= 100_000 && spacing >= 0 && spacing <= 10_000
+        ensures result >= 0 && result >= cursor && result <= 1_110_000
+    } {
+        cursor + childExtent + spacing
+    }
+
+    /// Clamps a layout recursion/traversal depth strictly to `[0, maxDepth]` (`maxDepth <= 256`).
+    pub static fun clampTreeDepth(depth: u32, maxDepth: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires maxDepth >= 1 && maxDepth <= 256
+        ensures result <= maxDepth
+    } {
+        depth > maxDepth ? maxDepth : depth
+    }
+
     /// Places `childHeights[0..count)` vertically inside `bounds` (`-1.0` fail-closed on `count > maxChildren` or short spans).
     pub static fun placeVStack(
         bounds: Rect,

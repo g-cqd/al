@@ -22,9 +22,73 @@ pub struct DirtyLayoutCache: Sendable {
     pub static let maxNodes: usize = 4096
     /// Number of 64-bit bitset words required to cover `maxNodes` (`64`).
     pub static let bitsetWords: usize = 64
+    /// Maximum ancestor walk depth guaranteed to terminate (`128`).
+    pub static let maxWalkDepth: u32 = 128
+
+    /// Maps `node` into a valid cache slot strictly `< capacity` (`1 <= capacity <= 65_536`).
+    pub static fun cacheSlot(node: u32, capacity: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires capacity >= 1 && capacity <= 65_536
+        ensures result < capacity && result <= 65_535
+    } {
+        let r: u32 = node % capacity
+        r >= capacity ? 0 : r
+    }
+
+    /// Computes the 64-bit bitset word index `node / 64` for `node < 4096`, proven strictly `< 64`.
+    pub static fun dirtyWordIndex(node: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires node < 4096
+        ensures result < 64
+    } {
+        node / 64
+    }
+
+    /// Computes the intra-word bit offset `node % 64` for `node < 4096`, proven strictly `< 64`.
+    pub static fun dirtyBitPosition(node: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires node < 4096
+        ensures result < 64
+    } {
+        node % 64
+    }
+
+    /// Computes the single-bit dirty mask `1 << (node & 63)` (`>= 1`, shift strictly `< 64`).
+    pub static fun dirtyBitMask(node: u32) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires node < 4096
+        ensures result >= 1
+    } {
+        let bit: u64 = (1 as u64) << ((node & 63) as u64)
+        bit < 1 ? 1 : bit
+    }
+
+    /// Clamps an ancestor walk depth strictly to `[0, maxDepth]` (`maxDepth <= 128`).
+    pub static fun clampWalkDepth(depth: u32, maxDepth: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires maxDepth >= 1 && maxDepth <= 128
+        ensures result <= maxDepth
+    } {
+        depth > maxDepth ? maxDepth : depth
+    }
+
+    /// Advances an ancestor walk depth by `1`, proven strictly monotonic and `<= maxDepth`.
+    pub static fun stepWalkDepth(depth: u32, maxDepth: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires depth < maxDepth && maxDepth <= 128
+        ensures result == depth + 1 && result <= maxDepth
+    } {
+        depth + 1
+    }
 
     /// Clears all dirty bits (`bits[0..64] = 0`).
-    pub static fun clearAll(bits: inout Span<u64>) {
+    pub static fun clearAll(bits: inout Span<u64>) spec { effects no_alloc, no_recursion } {
         let n: usize = bits.count < 64 ? bits.count : 64
         for i in 0..n {
             bits[i] = 0
@@ -36,15 +100,14 @@ pub struct DirtyLayoutCache: Sendable {
         node: u32,
         _ parents: Span<u32>,
         bits: inout Span<u64>
-    ) {
+    ) spec { effects no_alloc, no_recursion } {
         var cur: u32 = node
         for _depth in 0..128 {
-            let idx = cur as usize
-            if idx >= DirtyLayoutCache.maxNodes {
+            if cur >= 4096 {
                 return
             }
-            let word: usize = idx >> 6
-            let bit: u64 = (1 as u64) << ((idx & 63) as u64)
+            let word = DirtyLayoutCache.dirtyWordIndex(node: cur) as usize
+            let bit: u64 = DirtyLayoutCache.dirtyBitMask(node: cur)
             if word >= bits.count {
                 return
             }
@@ -53,6 +116,7 @@ pub struct DirtyLayoutCache: Sendable {
                 return
             }
             bits[word] = bits[word] | bit
+            let idx = cur as usize
             if idx >= parents.count {
                 return
             }
@@ -65,13 +129,15 @@ pub struct DirtyLayoutCache: Sendable {
     }
 
     /// Returns `true` iff `node` is currently marked dirty in `bits`.
-    pub static fun isDirty(node: u32, _ bits: Span<u64>) -> bool {
-        let idx = node as usize
-        let word: usize = idx >> 6
-        if idx >= DirtyLayoutCache.maxNodes || word >= bits.count {
+    pub static fun isDirty(node: u32, _ bits: Span<u64>) -> bool spec { effects no_alloc, no_recursion } {
+        if node >= 4096 {
             return true
         }
-        (bits[word] & ((1 as u64) << ((idx & 63) as u64))) != 0
+        let word = DirtyLayoutCache.dirtyWordIndex(node: node) as usize
+        if word >= bits.count {
+            return true
+        }
+        (bits[word] & DirtyLayoutCache.dirtyBitMask(node: node)) != 0
     }
 
     /// Salsa size-equality early-cutoff predicate (`AL-BUG-35`):
@@ -83,7 +149,7 @@ pub struct DirtyLayoutCache: Sendable {
         _ bits: Span<u64>,
         _ cachedW: Span<f32>,
         _ cachedH: Span<f32>
-    ) -> bool {
+    ) -> bool spec { effects no_alloc, no_recursion } {
         let idx = node as usize
         if idx >= cachedW.count || idx >= cachedH.count || DirtyLayoutCache.isDirty(node: node, bits) {
             return false

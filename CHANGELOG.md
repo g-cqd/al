@@ -4,6 +4,18 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.126.0] — Wave 126: `116/116` `con-leche` Lean 4.34 CIC Completeness, `SpecMathAlg` Math Verifier (`481` RUP Proofs), 36 TV/`SimdEquiv` Algebra Fixes, 6-Way Backend Parity, Capture Closures & RFC Polish + Wave 125 Gate #123 (`19ba7771`)
+
+- **Pure-`al` Lean 4.34 CIC Kernel Completeness (`std/formal/lean4/*` — 12 `<= 499L` `proven mod` files, `9/9` `t_lean4_*` suites PASS):**
+  - Added `reduce_lit.al` (inline bit-63 small-`Nat` fast-path + `String.ofList`/`Char.ofNat` UTF-8 expansion), `whnf.al` (lazy struct-eta recursor & mutual `numParams`), `infer.al` (`16,384`-slot DAG memoization), sparse wire IDs, exact Lean 4 `#2298` `ProjFromProp`, nested inductive positivity, and `tryElimProjAbbrev`.
+  - Verified on all `182` real-world `leanprover/con-leche` Arena files: **`116/116` `good/`** (`0` false rejections), **`66/66` `bad/` rejected (`0` FP = `100.0%` sound)**, full `Init.Prelude` (`2,059` decls `ACCEPT` in `676 ms` / `9.06 MiB` RSS), `grind-ring-5` (`2,432` decls `ACCEPT`), and 5,000-decl stream at **`35,112 decls/s`**.
+- **Math Verifier Expansion — `SpecMathAlg` (`compiler/verify/spec_math_alg.al`, `t_w126_math_verifier_completeness`):**
+  - Added 2-variable linear differences (`x <= y`, `x - y >= k`), exact widening casts, `if`-early-return fallthrough narrowing, even-square non-negativity (`x*x >= 0`, `(a-b)*(a-b) >= 0`), modulo/bitwise AND bounds, and unbounded `min`/`max` (`599/599` `std/` verified, **`481` genuine RUP proofs**, `354/354 = 100.0%` coverage).
+- **36 Corpus-3 TV/`SimdEquiv` Algebra Fixes, 6-Way Backend Parity, Capture Closures & RFC Polish (`t_w126_{tv_qfbv_and_simd_algebra,backend_parity_wasm_c11,closure_capture_and_rfc_polish}`):**
+  - Closed all 36 Corpus-3 algebraic completeness gaps across `CertArm64` (logical-immediate + `SBFM`/`ASR`), `CertTv` (`ashr`/`sdiv`/`srem`), `CertQfbv` (hash-consed CSE + 64-bit associative identities), and `SimdEquiv`; landed 6-way bit-exact parity (`C11` labeled break/continue, struct defaults, scalar `inout`, `try?` + `TPDE` `WASM32` `throws`/`catch`, exact `scalePow10` `frem`, NaN-preserving IEEE-754 `minNum`/`maxNum` with `0` external WASM imports); fixed `{ [k] x in ... }` capture closures, strict RFC 8259 §8.1 UTF-8 BOM rejection (+ `parseAllowingBom`), and HTTP Host port-0 rejection; added Wave 125 Gate #123 (`123/123`) and synced `CHANGELOG.md` & `docs-site/content/reference/`.
+
+---
+
 ## [0.125.0] — Wave 125 Milestone: Complete Pure-`al` Lean 4.34 CIC Proof Checker (`std/formal/lean4/*`) + Standalone Streaming `tools/al_leanchk.al` + Wave 124 Gate #122 (`5a55ab27`)
 
 - **Complete Pure-`al` Lean 4.34 CIC Proof Checker (`std/formal/lean4/*` — 9 `proven mod` files, `no_recursion`, `0` GC, `<= 498L`/file, `0` leaks, `8/8` `t_lean4_*` suites PASS under `--sanitize=all --check-leaks`):**

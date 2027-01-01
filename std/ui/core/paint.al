@@ -20,6 +20,7 @@ use al.std.text.text_stream
 use al.std.ui.core.arena
 use al.std.ui.core.engine
 use al.std.ui.core.interaction
+use al.std.ui.core.pixel_grid
 use al.std.ui.core.text_render
 
 /// Structured paint pass telemetry returned by `UISceneEngine.paintWithStats` (`no_alloc`, `TextOutputStreamable`).
@@ -165,17 +166,58 @@ pub struct UISceneEngine: Sendable {
         }
     }
 
+    /// Returns the active Retina display scale from `scene` header `hf[30]` (defaults to `2.0` if unset).
+    private static fun sceneBackingScale(_ header: u64) -> f32
+    spec { effects unsafe } {
+        let hf: *f32 = header
+        let raw: f32 = hf[30]
+        raw > 0.0 ? PixelGrid.sanitizeScale(raw) : 2.0
+    }
+
+    /// Computes relative luminance `0..255` from packed `0xRRGGBBAA` (`true` when opaque light surface `luma >= 140`).
+    pub static fun isLightBackground(_ rgba: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let a: u32 = rgba & 0xFF
+        if a < 0x80 { return false }
+        let r: u32 = (rgba >> 24) & 0xFF
+        let g: u32 = (rgba >> 16) & 0xFF
+        let b: u32 = (rgba >> 8) & 0xFF
+        ((r *% 54 +% g *% 183 +% b *% 19) >> 8) >= 140
+    }
+
+    /// Returns a theme-aware translucent scrollbar pill color: dark pill on Light surfaces, light pill on Dark/glass surfaces.
+    pub static fun scrollbarColorForBackground(_ bgRgba: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        UISceneEngine.isLightBackground(bgRgba) ? 0x0000_0058 : 0xFFFF_FF58
+    }
+
+    private static fun paintGlassRimIfElevated(
+        _ dl: DisplayList, rect: Rect, bg: u32, blur: f32, radius: f32, op: f32, scale: f32
+    ) {
+        if bg == 0 || radius <= 0.0 { return }
+        let isTranslucent: bool = (bg & 0xFF) < 0xF0
+        if blur <= 0.0 && !isTranslucent { return }
+        let isLight: bool = UISceneEngine.isLightBackground(bg)
+        let topRim: u32 = UISceneInput.modulateAlpha(isLight ? 0xFFFF_FFCC : 0xFFFF_FF38, opacity: op)
+        let botRim: u32 = UISceneInput.modulateAlpha(isLight ? 0x0000_001C : 0xFFFF_FF0C, opacity: op)
+        let _rim: bool = dl.glassRim(rect, topColor: topRim, bottomColor: botRim, radius: radius, backingScale: scale)
+    }
+
     private static fun paintSurface(
         _ header: u64, _ i: u32, _ dl: DisplayList, rect: Rect, op: f32, cMode: u32, cExp: f32
     ) -> u32
     spec { effects unsafe } {
+        let bScale: f32 = UISceneEngine.sceneBackingScale(header)
         let flags: u32 = UISceneStore.loadU32(header, i, UIColumn.flags)
-        let radius: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, i, UIColumn.cornerRadius))
+        let radius: f32 = PixelGrid.clampCornerRadius(
+            r: UISceneLayout.clampExtent(UISceneStore.loadF32(header, i, UIColumn.cornerRadius)),
+            w: rect.width, h: rect.height
+        )
         let bg: u32 = UISceneInput.modulateAlpha(UISceneStore.loadU32(header, i, UIColumn.backgroundColor), opacity: op)
         let blur: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, i, UIColumn.shadowBlur))
         var drawn: u32 = 0
         if blur > 0.0 && dl.shadow(
-            Rect(x: rect.x, y: rect.y + 3.0, width: rect.width, height: rect.height),
+            Rect(x: rect.x, y: PixelGrid.snap(rect.y + 3.0, scale: bScale), width: rect.width, height: rect.height),
             color: UISceneInput.modulateAlpha(0x0000_0055, opacity: op), radius: radius, blur: blur
         ) {
             dl.setLastCornerCurve(mode: cMode, exponent: cExp)
@@ -190,11 +232,12 @@ pub struct UISceneEngine: Sendable {
             }
             drawn = 1
         }
-        let bw: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, i, UIColumn.borderWidth))
+        let bw: f32 = PixelGrid.snapBorderWidth(UISceneLayout.clampExtent(UISceneStore.loadF32(header, i, UIColumn.borderWidth)), scale: bScale)
         let bc: u32 = UISceneInput.modulateAlpha(UISceneStore.loadU32(header, i, UIColumn.borderColor), opacity: op)
         if bw > 0.0 && bc != 0 && dl.border(rect, color: bc, radius: radius, width: bw) {
             dl.setLastCornerCurve(mode: cMode, exponent: cExp)
         }
+        UISceneEngine.paintGlassRimIfElevated(dl, rect: rect, bg: bg, blur: blur, radius: radius, op: op, scale: bScale)
         drawn
     }
 
@@ -239,14 +282,18 @@ pub struct UISceneEngine: Sendable {
         if !st.isScrollable || st.measuredContentH <= 1.0 {
             return 0
         }
+        let bScale: f32 = UISceneEngine.sceneBackingScale(header)
         let trackH: f32 = FloatMath.max(rect.height - 8.0, 12.0)
         let ratio: f32 = FloatMath.clamp(st.viewportH / st.measuredContentH, lower: 0.08, upper: 1.0)
         let thumbH: f32 = FloatMath.clamp(trackH * ratio, lower: 24.0, upper: trackH)
         let maxS: f32 = st.maxScroll
         let frac: f32 = maxS > 0.0 ? FloatMath.clamp(st.offset / maxS, lower: 0.0, upper: 1.0) : 0.0
         let thumbY: f32 = rect.y + 4.0 + (trackH - thumbH) * frac
-        let thumbRect = Rect(x: rect.x + rect.width - 7.0, y: thumbY, width: 4.0, height: thumbH)
-        dl.squircle(thumbRect, color: 0xFFFF_FF48, radius: 2.0) ? 1 : 0
+        let thumbRect: Rect = PixelGrid.snapRectVal(Rect(x: rect.x + rect.width - 7.0, y: thumbY, width: 4.0, height: thumbH), scale: bScale)
+        let nodeBg: u32 = UISceneStore.loadU32(header, i, UIColumn.backgroundColor)
+        let refBg: u32 = (nodeBg & 0xFF) >= 0x80 ? nodeBg : UISceneStore.loadU32(header, 0, UIColumn.backgroundColor)
+        let pillColor: u32 = UISceneEngine.scrollbarColorForBackground(refBg)
+        dl.squircle(thumbRect, color: pillColor, radius: 2.0) ? 1 : 0
     }
 
     private static fun paintNodeClipped(_ header: u64, _ i: u32, _ dl: DisplayList) -> u32 spec { effects unsafe } {
@@ -261,8 +308,10 @@ pub struct UISceneEngine: Sendable {
         let cx1: f32 = cHi[(i as u64) * 2]
         let cy1: f32 = cHi[(i as u64) * 2 + 1]
         if !UISceneEngine.isNodeVisible(fx: fx, fy: fy, fw: fw, fh: fh, cx0: cx0, cy0: cy0, cx1: cx1, cy1: cy1) { return 0 }
+        let bScale: f32 = UISceneEngine.sceneBackingScale(header)
+        let snapped: Rect = PixelGrid.snapRectVal(Rect(x: fx, y: fy, width: fw, height: fh), scale: bScale)
         dl.pushClip(Rect(x: cx0, y: cy0, width: cx1 - cx0, height: cy1 - cy0))
-        let n: u32 = UISceneEngine.paintNode(header, i, dl, rect: Rect(x: fx, y: fy, width: fw, height: fh))
+        let n: u32 = UISceneEngine.paintNode(header, i, dl, rect: snapped)
         dl.popClip()
         n
     }

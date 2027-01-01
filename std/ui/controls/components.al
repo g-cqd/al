@@ -19,6 +19,7 @@ use al.std.ui.core.paint
 use al.std.ui.core.theme
 use al.std.ui.dsl.dsl
 use al.std.ui.dsl.environment
+use al.std.ui.dsl.ui_builder
 use al.std.ui.dsl.view
 
 /// Visual style for unified Apple-native `AppleButton`.
@@ -56,26 +57,17 @@ pub struct ComponentFormat: Sendable {
         if out.count < 24 { return 0 }
         var pos: usize = 0
         var mag: u64 = value < 0 ? (0 -% (value as u64)) : (value as u64)
-        if value < 0 {
-            out[0] = '-'
-            pos = 1
-        }
+        if value < 0 { out[0] = '-'
+            pos = 1 }
         var rev = Span<u8>(stack: 22)
         var n: usize = 0
-        if mag == 0 {
-            rev[0] = '0'
-            n = 1
-        } else {
-            while mag > 0 && n < 20 limit 22 {
-                rev[n] = '0' + ((mag % 10) as u8)
-                mag = mag / 10
-                n += 1
-            }
-        }
-        for k in 0..n {
-            out[pos] = rev[n - 1 - k]
-            pos += 1
-        }
+        if mag == 0 { rev[0] = '0'
+            n = 1 }
+        else { while mag > 0 && n < 20 limit 22 { rev[n] = '0' + ((mag % 10) as u8)
+            mag = mag / 10
+            n += 1 } }
+        for k in 0..n { out[pos] = rev[n - 1 - k]
+            pos += 1 }
         pos
     }
 }
@@ -89,14 +81,10 @@ pub struct SliderMath: Sendable {
         let hiRaw: f32 = FloatMath.sanitize(max, fallback: 1.0)
         let hi: f32 = hiRaw > lo ? hiRaw : (lo + 1.0)
         let w: f32 = FloatMath.max(FloatMath.sanitize(trackWidth, fallback: 1.0), 1.0)
-        let rawT: f32 = (FloatMath.sanitize(x, fallback: trackX) - FloatMath.sanitize(trackX, fallback: 0.0)) / w
-        let t: f32 = FloatMath.clamp(rawT, lower: 0.0, upper: 1.0)
+        let t: f32 = FloatMath.clamp((FloatMath.sanitize(x, fallback: trackX) - FloatMath.sanitize(trackX, fallback: 0.0)) / w, lower: 0.0, upper: 1.0)
         var v: f32 = lo + t * (hi - lo)
         let st: f32 = FloatMath.sanitize(step, fallback: 0.0)
-        if st > 0.0001 {
-            let steps = FloatMath.roundToInt32((v - lo) / st) as f32
-            v = lo + steps * st
-        }
+        if st > 0.0001 { v = lo + (FloatMath.roundToInt32((v - lo) / st) as f32) * st }
         FloatMath.clamp(v, lower: lo, upper: hi)
     }
 
@@ -105,8 +93,7 @@ pub struct SliderMath: Sendable {
     spec { effects no_alloc, no_recursion } {
         let lo: f32 = FloatMath.sanitize(min, fallback: 0.0)
         let hi: f32 = FloatMath.sanitize(max, fallback: 1.0)
-        if hi <= lo { return 0.0 }
-        FloatMath.clamp((FloatMath.sanitize(value, fallback: lo) - lo) / (hi - lo), lower: 0.0, upper: 1.0)
+        hi <= lo ? 0.0 : FloatMath.clamp((FloatMath.sanitize(value, fallback: lo) - lo) / (hi - lo), lower: 0.0, upper: 1.0)
     }
 }
 
@@ -114,73 +101,40 @@ pub struct SliderMath: Sendable {
 @discardableResult
 pub fun TextInt(_ value: i64, size: f32 = 13.0) -> View {
     var buf = Span<u8>(stack: 24)
-    let n: usize = ComponentFormat.signed64(value, &buf)
-    TextBytes(buf, count: n).font(size: size)
+    TextBytes(buf, count: ComponentFormat.signed64(value, &buf)).font(size: size)
 }
 
 /// Zero-allocation declarative percentage label (`0.0..1.0` formatted as `"0%".."100%"`).
 @discardableResult
 pub fun TextPercent(_ fraction: f32, size: f32 = 13.0) -> View {
-    let clamped: f32 = FloatMath.clamp(FloatMath.sanitize(fraction, fallback: 0.0), lower: 0.0, upper: 1.0)
-    let pct = FloatMath.roundToInt32(clamped * 100.0) as i64
+    let pct = FloatMath.roundToInt32(FloatMath.clamp(FloatMath.sanitize(fraction, fallback: 0.0), lower: 0.0, upper: 1.0) * 100.0) as i64
     var buf = Span<u8>(stack: 24)
     let n: usize = ComponentFormat.signed64(pct, &buf)
-    if n < buf.count {
-        buf[n] = '%'
-        return TextBytes(buf, count: n + 1).font(size: size)
-    }
+    if n < buf.count { buf[n] = '%'
+        return TextBytes(buf, count: n + 1).font(size: size) }
     TextBytes(buf, count: n).font(size: size)
 }
 
 /// Crisp Apple `0.5pt` hairline horizontal separator rule (`Divider()`).
 @discardableResult
 pub fun Divider(color: u32 = 0xFFFF_FF1E, thickness: f32 = 0.5) -> View {
-    let h: f32 = FloatMath.clamp(FloatMath.sanitize(thickness, fallback: 0.5), lower: 0.5, upper: 16.0)
-    HStack(spacing: 0.0) {}.frame(height: h).background(color)
+    HStack(spacing: 0.0) {}.frame(height: FloatMath.clamp(FloatMath.sanitize(thickness, fallback: 0.5), lower: 0.5, upper: 16.0)).background(color)
 }
 
 /// Compact rounded pill badge (`Badge("Metal", tint: theme.accent)`).
 @discardableResult
 pub fun Badge(_ title: Str, tint: u32 = 0x0070_F3FF, textColor: u32 = 0xFFFF_FFFF, size: f32 = 11.5) -> View {
-    Text(title)
-        .font(size: size)
-        .tracking(0.3)
-        .alignment(.center)
-        .foregroundColor(textColor)
-        .padding(horizontal: 8.0, vertical: 3.0)
-        .background(tint, cornerRadius: 9.0)
+    Text(title).font(size: size).tracking(0.3).alignment(.center).foregroundColor(textColor).padding(horizontal: 8.0, vertical: 3.0).background(tint, cornerRadius: 9.0)
 }
 
-private fun resolveRoleFill(_ role: ControlButtonRole, _ theme: UITheme, _ env: UIStyleEnv) -> u32
-spec { effects no_alloc, no_recursion } {
-    role == .destructive ? theme.destructive : (role == .armed ? theme.warning : env.effectiveTint(theme))
-}
-private fun resolveRoleHover(_ role: ControlButtonRole, _ theme: UITheme, _ env: UIStyleEnv) -> u32
-spec { effects no_alloc, no_recursion } {
-    if role == .destructive { return theme.destructiveHover }
-    if role == .armed { return theme.warning }
-    env.tint != 0 ? env.tint : theme.accentHover
-}
-private fun resolveRolePress(_ role: ControlButtonRole, _ theme: UITheme, _ env: UIStyleEnv) -> u32
-spec { effects no_alloc, no_recursion } {
-    if role == .destructive { return theme.destructivePress }
-    if role == .armed { return theme.warning }
-    env.tint != 0 ? env.tint : theme.accentPress
-}
-private fun resolveRoleInk(_ role: ControlButtonRole, _ theme: UITheme) -> u32
-spec { effects no_alloc, no_recursion } {
-    role == .destructive ? theme.destructiveText : (role == .armed ? theme.statusText : theme.accentText)
-}
-
-private fun resolveButtonStyle(_ explicit: ControlButtonStyle, _ env: UIStyleEnv) -> ControlButtonStyle
-spec { effects no_alloc, no_recursion } {
+private fun resolveRoleFill(_ role: ControlButtonRole, _ theme: UITheme, _ env: UIStyleEnv) -> u32 spec { effects no_alloc, no_recursion } { role == .destructive ? theme.destructive : (role == .armed ? theme.warning : env.effectiveTint(theme)) }
+private fun resolveRoleHover(_ role: ControlButtonRole, _ theme: UITheme, _ env: UIStyleEnv) -> u32 spec { effects no_alloc, no_recursion } { role == .destructive ? theme.destructiveHover : (role == .armed ? theme.warning : (env.tint != 0 ? env.tint : theme.accentHover)) }
+private fun resolveRolePress(_ role: ControlButtonRole, _ theme: UITheme, _ env: UIStyleEnv) -> u32 spec { effects no_alloc, no_recursion } { role == .destructive ? theme.destructivePress : (role == .armed ? theme.warning : (env.tint != 0 ? env.tint : theme.accentPress)) }
+private fun resolveRoleInk(_ role: ControlButtonRole, _ theme: UITheme) -> u32 spec { effects no_alloc, no_recursion } { role == .destructive ? theme.destructiveText : (role == .armed ? theme.statusText : theme.accentText) }
+private fun resolveButtonStyle(_ explicit: ControlButtonStyle, _ env: UIStyleEnv) -> ControlButtonStyle spec { effects no_alloc, no_recursion } {
     if explicit != .bordered { return explicit }
     let bs: ButtonStyle = env.effectiveButtonStyle()
-    if bs == ButtonStyle.borderedProminent { return ControlButtonStyle.borderedProminent }
-    if bs == ButtonStyle.borderless { return ControlButtonStyle.borderless }
-    if bs == ButtonStyle.plain { return ControlButtonStyle.plain }
-    if bs == ButtonStyle.glass { return ControlButtonStyle.glass }
-    ControlButtonStyle.bordered
+    bs == ButtonStyle.borderedProminent ? ControlButtonStyle.borderedProminent : (bs == ButtonStyle.borderless ? ControlButtonStyle.borderless : (bs == ButtonStyle.plain ? ControlButtonStyle.plain : (bs == ButtonStyle.glass ? ControlButtonStyle.glass : ControlButtonStyle.bordered)))
 }
 
 /// Unified Apple macOS 26 button honoring `UIStyleEnv` (`ControlSize`, context-aware `ButtonStyle`,
@@ -448,6 +402,56 @@ pub fun Sheet(isPresented: bool, title: Str, theme: UITheme = UITheme.dark(), on
             .border(theme.cardBorder, width: 1.0)
             .shadow(radius: 22.0)
     }
+}
+
+/// Zero-prop-drilling context-auto primary accent button (pulls `theme` & `styleEnv` from `UIContext.current()`).
+@discardableResult
+pub fun AutoButtonPrimary(_ title: Str, id: u32 = 0, _ action: () -> void) -> View {
+    let ctx: UIContext = UIContext.current()
+    AppleButton(title, style: .borderedProminent, theme: ctx.theme, id: id, styleEnv: ctx.styleEnv, action)
+}
+/// Zero-prop-drilling context-auto secondary bordered button (`UIContext.current()`).
+@discardableResult
+pub fun AutoButtonSecondary(_ title: Str, id: u32 = 0, _ action: () -> void) -> View {
+    let ctx: UIContext = UIContext.current()
+    AppleButton(title, style: .bordered, theme: ctx.theme, id: id, styleEnv: ctx.styleEnv, action)
+}
+/// Zero-prop-drilling context-auto destructive button (`UIContext.current()`).
+@discardableResult
+pub fun AutoButtonDestructive(_ title: Str, id: u32 = 0, _ action: () -> void) -> View {
+    let ctx: UIContext = UIContext.current()
+    AppleButton(title, style: .borderedProminent, role: .destructive, theme: ctx.theme, id: id, styleEnv: ctx.styleEnv, action)
+}
+/// Zero-prop-drilling context-auto glass pill button (`UIContext.current()`).
+@discardableResult
+pub fun GlassButton(_ title: Str, id: u32 = 0, _ action: () -> void) -> View {
+    let ctx: UIContext = UIContext.current()
+    AppleButton(title, style: .glass, theme: ctx.theme, id: id, styleEnv: ctx.styleEnv, action)
+}
+/// Zero-prop-drilling context-auto `Toggle` pulling `theme` & `styleEnv` from `UIContext.current()`.
+@discardableResult
+pub fun AutoToggle(_ label: Str, isOn: inout bool, id: u32 = 0, style: ControlToggleStyle = .capsuleSwitch) -> View {
+    let ctx: UIContext = UIContext.current()
+    Toggle(label, &isOn, theme: ctx.theme, id: id, style: style, styleEnv: ctx.styleEnv)
+}
+/// Zero-prop-drilling context-auto draggable `Slider` with optional leading label (`UIContext.current()`).
+@discardableResult
+pub fun AutoSlider(_ label: Str, value: inout f32, min: f32 = 0.0, max: f32 = 1.0, step: f32 = 0.0, baseId: u32 = 0) -> View {
+    let ctx: UIContext = UIContext.current()
+    if unsafe { *(label as *u8) } == 0 { return Slider(&value, min: min, max: max, step: step, theme: ctx.theme, baseId: baseId, styleEnv: ctx.styleEnv) }
+    HStack(spacing: 10.0, alignment: .center) {
+        Text(label).font(size: ctx.styleEnv.controlSize.fontSize).foregroundColor(ctx.theme.primaryText)
+        Slider(&value, min: min, max: max, step: step, theme: ctx.theme, baseId: baseId, styleEnv: ctx.styleEnv).flex(1.0)
+    }.frame(height: ctx.styleEnv.controlSize.height)
+}
+/// Zero-prop-drilling context-auto inset-grouped `Section` card (`UIContext.current()`).
+@discardableResult
+pub fun AutoSection(_ title: Str, footer: Str = "", spacing: f32 = 8.0, _ content: () -> void) -> View {
+    Section(title, footer: footer, theme: UIContext.current().theme, spacing: spacing, content)
+}
+/// Zero-prop-drilling context-auto modal `Sheet` (`UIContext.current()`).
+pub fun AutoSheet(isPresented: bool, title: Str, onDismiss: () -> void, _ content: () -> void) {
+    Sheet(isPresented: isPresented, title: title, theme: UIContext.current().theme, onDismiss: onDismiss, content)
 }
 
 suite "al.std.ui.controls.components Apple macOS 26 native kit" {

@@ -58,6 +58,59 @@ pub struct FocusEngine: Sendable {
         Self(focusedNodeId: 0, returnFocusNodeId: 0, activeModalNodeId: 0, showFocusRing: false)
     }
 
+    /// Advances keyboard focus index forward by 1 with wrap-around (proves zero focus trap & `-1` when empty).
+    pub static fun nextFocusIndex(cur: i32, count: i32) -> i32
+    spec {
+        effects no_alloc, no_recursion
+        requires count >= 0 && count <= 16_384 && cur >= -1 && cur < count
+        ensures result >= -1 && result <= 16_383 && (count == 0 ==> result == -1) && (count > 0 ==> (result >= 0 && result < count))
+    } {
+        count == 0 ? -1 : ((cur < 0 || cur + 1 >= count) ? 0 : (cur + 1))
+    }
+
+    /// Reverses keyboard focus index backward by 1 with wrap-around (proves zero focus trap & `-1` when empty).
+    pub static fun prevFocusIndex(cur: i32, count: i32) -> i32
+    spec {
+        effects no_alloc, no_recursion
+        requires count >= 0 && count <= 16_384 && cur >= -1 && cur < count
+        ensures result >= -1 && result <= 16_383 && (count == 0 ==> result == -1) && (count > 0 ==> (result >= 0 && result < count))
+    } {
+        count == 0 ? -1 : (cur <= 0 ? (count - 1) : (cur - 1))
+    }
+
+    /// Clamps any candidate focus index into `[0, count - 1]` (or `-1` when `count == 0`).
+    pub static fun clampFocusIndex(idx: i32, count: i32) -> i32
+    spec {
+        effects no_alloc, no_recursion
+        requires count >= 0 && count <= 16_384 && idx >= -16_384 && idx <= 32_768
+        ensures result >= -1 && result <= 16_383 && (count == 0 ==> result == -1) && (count > 0 ==> (result >= 0 && result < count))
+    } {
+        count == 0 ? -1 : (idx < 0 ? 0 : (idx >= count ? (count - 1) : idx))
+    }
+
+    /// Bounds traversal iteration count strictly to `<= count` (proves termination of focus scans).
+    pub static fun boundedStepCount(steps: u32, count: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires count <= 16_384
+        ensures result <= count && result <= 16_384
+    } {
+        steps > count ? count : steps
+    }
+
+    /// Steps keyboard focus strictly inside a modal trap `[modalStart, modalStart + modalCount)` without escape.
+    pub static fun modalFocusIndex(cur: i32, modalStart: i32, modalCount: i32, reverse: bool) -> i32
+    spec {
+        effects no_alloc, no_recursion
+        requires modalStart >= 0 && modalStart <= 16_384 && modalCount >= 1 && modalCount <= 16_384 && cur >= 0 && cur < modalCount
+        ensures result >= 0 && result >= modalStart && result < modalStart + modalCount && result <= 32_767
+    } {
+        let localNext: i32 = reverse
+            ? (cur <= 0 ? (modalCount - 1) : (cur - 1))
+            : (cur + 1 >= modalCount ? 0 : (cur + 1))
+        modalStart + localNext
+    }
+
     /// Returns `true` iff `nodeId` (`!= 0`) currently holds focus in this engine.
     pub fun isFocused(nodeId: u64) -> bool spec { effects no_alloc, no_recursion } {
         nodeId != 0 && self.focusedNodeId == nodeId

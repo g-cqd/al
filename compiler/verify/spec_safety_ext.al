@@ -117,7 +117,7 @@ pub struct SpecSafetyExt {
         var sb = Span<u64>(stack: 4)
         SpecSafetyExt.collectSpanReqBounds(src, tokens, ast, extra, specNode: specNode, baseH: baseH, idxH: idxH, aliasH: (iv[2] >> 32) as u32, &sb)
         if sb[0] != 0 { return 0 }
-        if (iv[2] & 2) != 0 { return (AstArena.nodeKind(ast, idxN) == AstKind.ident && (sb[3] & 1) == 0) ? 1 : 0 }
+        if (iv[2] & 2) != 0 { return AstArena.nodeKind(ast, idxN) == AstKind.ident ? 1 : 0 }
         ((sb[3] & 2) != 0 && (iv[1] as i64) >= (sb[2] as i64)) ? 1 : 0
     }
 
@@ -134,63 +134,31 @@ pub struct SpecSafetyExt {
         k == AstKind.binary ? SpecSafetyExt.checkSingleBinSafety(src, tokens, ast, extra, env, hasReq: hasReq, expr: expr) : 0
     }
 
-    private static fun checkUnboundedCheckedArith(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, lhs: u32, rhs: u32
-    ) -> u32 {
-        if AstArena.nodeKind(ast, lhs) != AstKind.ident || AstArena.nodeKind(ast, rhs) != AstKind.ident {
-            return 0
-        }
+    private static fun checkUnboundedCheckedArith(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, lhs: u32, rhs: u32) -> u32 {
+        if AstArena.nodeKind(ast, lhs) != AstKind.ident || AstArena.nodeKind(ast, rhs) != AstKind.ident { return 0 }
         var lv = Span<u64>(stack: 4)
         var rv = Span<u64>(stack: 4)
-        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: lhs, depth: 0, &lv)
-            || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: rhs, depth: 0, &rv) {
-            return 0
-        }
-        (SpecSafetyExt.isUnboundedU64(lv) && SpecSafetyExt.isUnboundedU64(rv)) ? 1 : 0
+        (SpecEval.evalInterval(src, tokens, ast, extra, env, node: lhs, depth: 0, &lv) && SpecEval.evalInterval(src, tokens, ast, extra, env, node: rhs, depth: 0, &rv) && SpecSafetyExt.isUnboundedU64(lv) && SpecSafetyExt.isUnboundedU64(rv)) ? 1 : 0
     }
-
-    private static fun checkSignedDivOverflow(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, lhs: u32, rhs: u32
-    ) -> u32 {
+    private static fun checkSignedDivOverflow(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, lhs: u32, rhs: u32) -> u32 {
         var lv = Span<u64>(stack: 4)
         var rv = Span<u64>(stack: 4)
-        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: lhs, depth: 0, &lv)
-            || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: rhs, depth: 0, &rv) {
-            return 0
-        }
+        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: lhs, depth: 0, &lv) || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: rhs, depth: 0, &rv) { return 0 }
         let lTy: u64 = (lv[2] >> 8) & 15
         let rTy: u64 = (rv[2] >> 8) & 15
-        if lTy < 5 || (rTy != 0 && rTy < 5) {
-            return 0
-        }
+        if lTy < 5 || (rTy != 0 && rTy < 5) { return 0 }
         let canBeMin: bool = (lv[2] & 1) != 0 || (lv[0] as i64) <= SpecSafetyExt.signedTypeMin(lTy)
         let canBeNeg1: bool = ((rv[2] & 1) != 0 || (rv[0] as i64) <= -1) && ((rv[2] & 2) != 0 || (rv[1] as i64) >= -1)
         (canBeMin && canBeNeg1) ? 1 : 0
     }
-
-    private static fun checkShiftPoison(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, lhs: u32, rhs: u32
-    ) -> u32 {
-        let rk: u32 = AstArena.nodeKind(ast, rhs)
-        if rk == AstKind.castExpression {
-            var sv = Span<u64>(stack: 4)
-            if SpecEval.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeA(ast, rhs), depth: 0, &sv) {
-                if (sv[2] & 1) != 0 || (sv[0] as i64) < 0 {
-                    return 1
-                }
-            }
-            return 0
-        }
+    private static fun checkShiftPoison(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, lhs: u32, rhs: u32) -> u32 {
+        if AstArena.nodeKind(ast, rhs) == AstKind.castExpression { var sv = Span<u64>(stack: 4)
+            return (SpecEval.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeA(ast, rhs), depth: 0, &sv) && ((sv[2] & 1) != 0 || (sv[0] as i64) < 0)) ? 1 : 0 }
         var lv = Span<u64>(stack: 4)
         let lOk: bool = SpecEval.evalInterval(src, tokens, ast, extra, env, node: lhs, depth: 0, &lv)
         let maxShift: i64 = lOk ? SpecSafetyExt.shiftBitWidth((lv[2] >> 8) & 15) : 64
         var rv = Span<u64>(stack: 4)
-        if SpecEval.evalInterval(src, tokens, ast, extra, env, node: rhs, depth: 0, &rv) {
-            if (rv[2] & 1) != 0 || (rv[0] as i64) < 0 || ((rv[2] & 2) == 0 && (rv[1] as i64) >= maxShift) {
-                return 1
-            }
-        }
-        0
+        (SpecEval.evalInterval(src, tokens, ast, extra, env, node: rhs, depth: 0, &rv) && ((rv[2] & 1) != 0 || (rv[0] as i64) < 0 || ((rv[2] & 2) == 0 && (rv[1] as i64) >= maxShift))) ? 1 : 0
     }
 
     private static fun checkInvertedSliceInNode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, depth: u32) -> u32 {
@@ -281,75 +249,32 @@ pub struct SpecSafetyExt {
 
     private static fun lookupConstIdent(_ env: Span<u64>, h: u32, outVal: inout Span<u64>) -> bool {
         let b: usize = SpecEnv.findVar(env, k: h)
-        if b == 0 || b +% 3 >= env.count || (env[b +% 3] & 3) != 0 || env[b +% 1] != env[b +% 2] {
-            return false
-        }
+        if b == 0 || b +% 3 >= env.count || (env[b +% 3] & 3) != 0 || env[b +% 1] != env[b +% 2] { return false }
         outVal[0] = env[b +% 1]
         true
     }
-
-    /// Evaluates a constant-expression scalar on `callEnv` (for T4c/T2a call-site `requires` soundness).
-    private static fun evalConstScalarExpr(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ env: Span<u64>, node: u32, depth: u32, outVal: inout Span<u64>
-    ) -> bool {
-        if node == 0 || depth > 10 {
-            return false
-        }
+    private static fun evalConstScalarExpr(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, node: u32, depth: u32, outVal: inout Span<u64>) -> bool {
+        if node == 0 || depth > 10 { return false }
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.intLiteral {
-            var iv = Span<u64>(stack: 4)
-            if SpecEnv.evalIntLit(src, tokens, ast, node: node, &iv) {
-                outVal[0] = iv[0]
-                return true
-            }
-            return false
-        }
-        if k == AstKind.ident {
-            return SpecSafetyExt.lookupConstIdent(env, h: SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, node)), &outVal)
-        }
-        if k != AstKind.binary {
-            return false
-        }
+        if k == AstKind.intLiteral { var iv = Span<u64>(stack: 4)
+            if SpecEnv.evalIntLit(src, tokens, ast, node: node, &iv) { outVal[0] = iv[0]
+                return true }
+            return false }
+        if k == AstKind.ident { return SpecSafetyExt.lookupConstIdent(env, h: SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, node)), &outVal) }
+        if k != AstKind.binary { return false }
         var lv = Span<u64>(stack: 1)
         var rv = Span<u64>(stack: 1)
-        SpecSafetyExt.evalConstScalarExpr(src, tokens, ast, extra, env, node: AstArena.nodeA(ast, node), depth: depth +% 1, &lv)
-            && SpecSafetyExt.evalConstScalarExpr(src, tokens, ast, extra, env, node: AstArena.nodeB(ast, node), depth: depth +% 1, &rv)
-            && SpecSafetyExt.applyScalarOp(op: AstArena.nodeAux(ast, node), a: lv[0], b: rv[0], &outVal)
+        SpecSafetyExt.evalConstScalarExpr(src, tokens, ast, extra, env, node: AstArena.nodeA(ast, node), depth: depth +% 1, &lv) && SpecSafetyExt.evalConstScalarExpr(src, tokens, ast, extra, env, node: AstArena.nodeB(ast, node), depth: depth +% 1, &rv) && SpecSafetyExt.applyScalarOp(op: AstArena.nodeAux(ast, node), a: lv[0], b: rv[0], &outVal)
     }
-
-    private static fun evalConstCmp(op: u32, a: i64, b: i64) -> bool {
-        switch op {
-            case 48 { a == b }
-            case 49 { a != b }
-            case 45 { a < b }
-            case 50 { a <= b }
-            case 46 { a > b }
-            case 51 { a >= b }
-            default { true }
-        }
-    }
-
+    private static fun evalConstCmp(op: u32, a: i64, b: i64) -> bool { switch op { case 48 { a == b } case 49 { a != b } case 45 { a < b } case 50 { a <= b } case 46 { a > b } case 51 { a >= b } default { true } } }
     /// Evaluates a constant-argument boolean `requires` predicate (`&&`, bit ops, relational ops); returns `>= 1` iff violated.
-    pub static fun evalConstBoolPred(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ env: Span<u64>, node: u32, depth: u32
-    ) -> u32 {
-        if node == 0 || depth > 10 || AstArena.nodeKind(ast, node) != AstKind.binary {
-            return 0
-        }
+    pub static fun evalConstBoolPred(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, node: u32, depth: u32) -> u32 {
+        if node == 0 || depth > 10 || AstArena.nodeKind(ast, node) != AstKind.binary { return 0 }
         let op: u32 = AstArena.nodeAux(ast, node)
-        if op == 66 {
-            return SpecSafetyExt.evalConstBoolPred(src, tokens, ast, extra, env, node: AstArena.nodeA(ast, node), depth: depth +% 1)
-            +% SpecSafetyExt.evalConstBoolPred(src, tokens, ast, extra, env, node: AstArena.nodeB(ast, node), depth: depth +% 1)
-        }
+        if op == 66 { return SpecSafetyExt.evalConstBoolPred(src, tokens, ast, extra, env, node: AstArena.nodeA(ast, node), depth: depth +% 1) +% SpecSafetyExt.evalConstBoolPred(src, tokens, ast, extra, env, node: AstArena.nodeB(ast, node), depth: depth +% 1) }
         var lv = Span<u64>(stack: 1)
         var rv = Span<u64>(stack: 1)
-        if !SpecSafetyExt.evalConstScalarExpr(src, tokens, ast, extra, env, node: AstArena.nodeA(ast, node), depth: depth +% 1, &lv)
-            || !SpecSafetyExt.evalConstScalarExpr(src, tokens, ast, extra, env, node: AstArena.nodeB(ast, node), depth: depth +% 1, &rv) {
-            return 0
-        }
-        SpecSafetyExt.evalConstCmp(op: op, a: lv[0] as i64, b: rv[0] as i64) ? 0 : 1
+        (SpecSafetyExt.evalConstScalarExpr(src, tokens, ast, extra, env, node: AstArena.nodeA(ast, node), depth: depth +% 1, &lv) && SpecSafetyExt.evalConstScalarExpr(src, tokens, ast, extra, env, node: AstArena.nodeB(ast, node), depth: depth +% 1, &rv) && !SpecSafetyExt.evalConstCmp(op: op, a: lv[0] as i64, b: rv[0] as i64)) ? 1 : 0
     }
 
     private static fun narrowNeqBound(k: u32, c: i64, env: inout Span<u64>) {
@@ -456,15 +381,80 @@ pub struct SpecSafetyExt {
         op == 51 ? (a >= b) : (op == 46 ? (a > b) : (op == 50 ? (a <= b) : (op == 45 ? (a < b) : false)))
     }
 
-    /// Soundly narrows a step-by-1 `while (... && k < C)` counter to `[0, C]` (`ub = 4`, inexact) post-exit.
-    pub static fun applyStep1WhileExit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, condN: u32, env: inout Span<u64>) {
+    private static fun parseHeaderDec(_ src: Span<u8>, _ tok: u64) -> i64 {
+        let off: usize = tokenOffset(tok)
+        let len: usize = tokenLength(tok)
+        if tokenKind(tok) != 26 || len == 0 || len > 18 || off +% len > src.count { return -1 }
+        var v: i64 = 0
+        for i in 0..len { let b: u8 = src[off +% i]
+            if b == '_' { continue }
+            if b < '0' || b > '9' { return -1 }
+            v = v *% 10 +% ((b -% '0') as i64) }
+        v
+    }
+    private static fun parseWhileLimitVal(_ src: Span<u8>, _ tokens: Span<u64>, lo: usize, hi: usize) -> i64 {
+        for i in lo..hi { if i +% 1 < hi && AstArena.tokenMatches(src, tokens[i], b"limit") { return SpecSafetyExt.parseHeaderDec(src, tokens[i +% 1]) } }
+        -1
+    }
+    private static fun invHoldsOnEntry(op: u32, eLo: i64, eHi: i64, c: i64) -> bool {
+        switch op {
+            case 51 { eLo >= c }
+            case 46 { eLo > c }
+            case 50 { eHi <= c }
+            case 45 { eHi < c }
+            case 48 { eLo == c && eHi == c }
+            default { false }
+        }
+    }
+    private static fun whileInvCondPreserves(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, condN: u32, k: u32, op: u32, c: i64) -> bool {
+        if (op != 50 && op != 45) || condN == 0 || AstArena.nodeKind(ast, condN) != AstKind.binary || AstArena.nodeAux(ast, condN) != 45 { return true }
+        var cv = Span<u64>(stack: 4)
+        let lhs: u32 = AstArena.nodeA(ast, condN)
+        if AstArena.nodeKind(ast, lhs) == AstKind.ident && SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, lhs)) == k && SpecEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeB(ast, condN), &cv) { return op == 50 ? ((cv[0] as i64) <= c) : ((cv[0] as i64) < c) }
+        true
+    }
+    private static fun applyWhileInvClause(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, condN: u32, _ preEnv: Span<u64>, idx: usize, env: inout Span<u64>) {
+        let op = tokenKind(tokens[idx +% 1]) as u32
+        let c: i64 = SpecSafetyExt.parseHeaderDec(src, tokens[idx +% 2])
+        if c < 0 { return }
+        let k: u32 = SpecEnv.hashTok(src, tokens, idx as u32)
+        let s: usize = SpecEnv.findVar(preEnv, k: k)
+        let prevS: usize = SpecEnv.findVar(env, k: k)
+        if s == 0xFFFF_FFFF || (preEnv[s +% 3] & 3) != 0 || !SpecSafetyExt.invHoldsOnEntry(op: op, eLo: preEnv[s +% 1] as i64, eHi: preEnv[s +% 2] as i64, c: c) || !SpecSafetyExt.whileInvCondPreserves(src, tokens, ast, condN: condN, k: k, op: op, c: c) {
+            if prevS != 0xFFFF_FFFF { env[prevS +% 3] = 3 }
+            return
+        }
+        if prevS != 0xFFFF_FFFF { env[prevS +% 3] &= (~(4 as u64)) }
+        SpecSafetyExt.narrowCmpBound(eo: op, k: k, c: c, &env)
+    }
+    private static fun applyTrustedWhileInv(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, condN: u32, lo: usize, hi: usize, _ preEnv: Span<u64>, env: inout Span<u64>) {
+        var p: usize = lo
+        while p < hi && !AstArena.tokenMatches(src, tokens[p], b"invariant") limit 64 { p +%= 1 }
+        p +%= 1
+        while p +% 2 < hi && !AstArena.tokenMatches(src, tokens[p], b"limit") limit 32 {
+            if tokenKind(tokens[p]) == 25 { SpecSafetyExt.applyWhileInvClause(src, tokens, ast, condN: condN, preEnv, idx: p, &env)
+                p +%= 3 }
+            if p < hi && tokenKind(tokens[p]) == 66 { p +%= 1 } else { break }
+        }
+    }
+    private static fun applyStep1CondLimit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, condN: u32, lo: usize, hi: usize, env: inout Span<u64>) {
         if condN == 0 || AstArena.nodeKind(ast, condN) != AstKind.binary || AstArena.nodeAux(ast, condN) != 66 { return }
         let rhs: u32 = AstArena.nodeB(ast, condN)
         var cv = Span<u64>(stack: 4)
         var s = Span<u8>(stack: 1)
         if AstArena.nodeKind(ast, rhs) != AstKind.binary || AstArena.nodeAux(ast, rhs) != 45 || !SpecEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeB(ast, rhs), &cv) { return }
         let k: u32 = SpecEval.varOrSelfKey(src, tokens, ast, node: AstArena.nodeA(ast, rhs), &s)
-        if k != 0 { SpecEnv.bindVar(&env, k: k, lo: 0, hi: cv[0] as i64, ub: 4) }
+        let limV: i64 = SpecSafetyExt.parseWhileLimitVal(src, tokens, lo: lo, hi: hi)
+        let hiB: i64 = (limV >= 0 && limV < (cv[0] as i64)) ? limV : (cv[0] as i64)
+        if k != 0 { SpecEnv.bindVar(&env, k: k, lo: 0, hi: hiB, ub: 4) }
+    }
+    /// Applies verified `while ... invariant` bounds (`trustedInv`) or step-by-1 `while (... && k < C) limit L` bounds.
+    pub static fun applyWhileExitBounds(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, condN: u32, whileTok: u32, bodyTok: u32, trustedInv: bool, _ preEnv: Span<u64>, env: inout Span<u64>) {
+        let lo = whileTok as usize
+        let hi = bodyTok as usize
+        if lo >= hi || hi > tokens.count { return }
+        if trustedInv { SpecSafetyExt.applyTrustedWhileInv(src, tokens, ast, condN: condN, lo: lo, hi: hi, preEnv, &env) }
+        else { SpecSafetyExt.applyStep1CondLimit(src, tokens, ast, condN: condN, lo: lo, hi: hi, &env) }
     }
 
     /// Runs Wave-2 slice-bounds & sub-span mutable aliasing checks across `bodyNode`.

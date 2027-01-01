@@ -25,11 +25,14 @@ pub struct SimdEquiv {
     pub static var opFpReduce: u32 spec { effects no_alloc, no_recursion } { 9 }
     pub static var opCryptoRound: u32 spec { effects no_alloc, no_recursion } { 10 }
     pub static var opConst: u32 spec { effects no_alloc, no_recursion } { 11 }
+    pub static var opShl: u32 spec { effects no_alloc, no_recursion } { 12 }
+    pub static var opShr: u32 spec { effects no_alloc, no_recursion } { 13 }
+    pub static var opMod: u32 spec { effects no_alloc, no_recursion } { 14 }
 
     /// Packs a single scalar or lane-wise SIMD operation `(opCode, dst, lhs, rhs)` into a `u32`.
     pub static fun packOp(opCode: u32, dst: u32, lhs: u32, rhs: u32) -> u32 spec { effects no_alloc, no_recursion } { ((opCode & 0xFF) << 24) | ((dst & 0xFF) << 16) | ((lhs & 0xFF) << 8) | (rhs & 0xFF) }
     private static fun isCommutative(_ opCode: u32) -> bool spec { effects no_alloc, no_recursion } { opCode == 1 || opCode == 3 || opCode == 4 || opCode == 5 || opCode == 6 }
-    private static fun isTier1LaneOp(_ opCode: u32) -> bool spec { effects no_alloc, no_recursion } { (opCode >= 1 && opCode <= 8) || opCode == 11 }
+    private static fun isTier1LaneOp(_ opCode: u32) -> bool spec { effects no_alloc, no_recursion } { (opCode >= 1 && opCode <= 8) || (opCode >= 11 && opCode <= 14) }
     private static fun canonicalizeOp(_ word: u32) -> u32 spec { effects no_alloc, no_recursion } { let op: u32 = (word >> 24) & 0xFF
         let lhs: u32 = (word >> 8) & 0xFF
         let rhs: u32 = word & 0xFF
@@ -57,16 +60,14 @@ pub struct SimdEquiv {
         fp[i *% 2] = h0
         fp[i *% 2 +% 1] = h1
     }
-    private static fun sortFpPairs(t0: inout Span<u64>, t1: inout Span<u64>, n: usize) spec { effects no_alloc, no_recursion } {
-        for a in 1..n { let k0: u64 = t0[a]
-            let k1: u64 = t1[a]
-            var j: usize = a
-            while j > 0 && (t0[j -% 1] > k0 || (t0[j -% 1] == k0 && t1[j -% 1] > k1)) limit 32 { t0[j] = t0[j -% 1]
-                t1[j] = t1[j -% 1]
-                j -%= 1 }
-            t0[j] = k0
-            t1[j] = k1 }
-    }
+    private static fun sortFpPairs(t0: inout Span<u64>, t1: inout Span<u64>, n: usize) spec { effects no_alloc, no_recursion } { for a in 1..n { let k0: u64 = t0[a]
+        let k1: u64 = t1[a]
+        var j: usize = a
+        while j > 0 && (t0[j -% 1] > k0 || (t0[j -% 1] == k0 && t1[j -% 1] > k1)) limit 32 { t0[j] = t0[j -% 1]
+            t1[j] = t1[j -% 1]
+            j -%= 1 }
+        t0[j] = k0
+        t1[j] = k1 } }
     private static fun flattenAssocTerms(op: u32, lhs: u32, rhs: u32, _ ops: Span<u32>, _ effOp: Span<u32>, _ fp: Span<u64>, lim: usize, t0: inout Span<u64>, t1: inout Span<u64>) -> usize spec { effects no_alloc, no_recursion } {
         var wk = Span<u32>(stack: 32)
         wk[0] = lhs
@@ -79,31 +80,25 @@ pub struct SimdEquiv {
             if r >= 16 && ((r -% 16) as usize) < lim && effOp[(r -% 16) as usize] == op && sp +% 2 <= 32 { let w: u32 = ops[(r -% 16) as usize]
                 wk[sp] = (w >> 8) & 0xFF
                 wk[sp +% 1] = w & 0xFF
-                sp +%= 2 }
-            else if n < 32 { t0[n] = SimdEquiv.leafFp(r, fp, limitIdx: lim, lane: 0)
+                sp +%= 2 } else if n < 32 { t0[n] = SimdEquiv.leafFp(r, fp, limitIdx: lim, lane: 0)
                 t1[n] = SimdEquiv.leafFp(r, fp, limitIdx: lim, lane: 1)
                 n +%= 1 } }
         SimdEquiv.sortFpPairs(&t0, &t1, n: n)
         n
     }
-    private static fun xorCancelOrDedup(isXor: bool, t0: inout Span<u64>, t1: inout Span<u64>, n: usize) -> usize spec { effects no_alloc, no_recursion } {
-        var outN: usize = 0
+    private static fun xorCancelOrDedup(isXor: bool, t0: inout Span<u64>, t1: inout Span<u64>, n: usize) -> usize spec { effects no_alloc, no_recursion } { var outN: usize = 0
         var k: usize = 0
-        while k < n limit 32 {
-            if isXor && k +% 1 < n && t0[k] == t0[k +% 1] && t1[k] == t1[k +% 1] { k +%= 2
+        while k < n limit 32 { if isXor && k +% 1 < n && t0[k] == t0[k +% 1] && t1[k] == t1[k +% 1] { k +%= 2
                 continue }
             if !isXor && outN > 0 && t0[k] == t0[outN -% 1] && t1[k] == t1[outN -% 1] { k +%= 1
                 continue }
             t0[outN] = t0[k]
             t1[outN] = t1[k]
             outN +%= 1
-            k +%= 1
-        }
-        outN
-    }
+            k +%= 1 }
+        outN }
     private static fun isDroppedIdentity(op: u32, _ a0: u64, _ a1: u64) -> bool spec { effects no_alloc, no_recursion } { ((op == 1 || op == 4 || op == 6) && SimdEquiv.isConstFp(a0, a1, reg: 128)) || (op == 3 && SimdEquiv.isConstFp(a0, a1, reg: 129)) }
-    private static fun reduceAssocTerms(op: u32, t0: inout Span<u64>, t1: inout Span<u64>, n0: usize) -> usize spec { effects no_alloc, no_recursion } {
-        var n: usize = 0
+    private static fun reduceAssocTerms(op: u32, t0: inout Span<u64>, t1: inout Span<u64>, n0: usize) -> usize spec { effects no_alloc, no_recursion } { var n: usize = 0
         for k in 0..n0 { if (op == 3 || op == 5) && SimdEquiv.isConstFp(t0[k], t1[k], reg: 128) { t0[0] = t0[k]
             t1[0] = t1[k]
             return 1 }
@@ -111,8 +106,7 @@ pub struct SimdEquiv {
             t0[n] = t0[k]
             t1[n] = t1[k]
             n +%= 1 }
-        (op == 4 || op == 5 || op == 6) ? SimdEquiv.xorCancelOrDedup(isXor: op == 4, &t0, &t1, n: n) : n
-    }
+        (op == 4 || op == 5 || op == 6) ? SimdEquiv.xorCancelOrDedup(isXor: op == 4, &t0, &t1, n: n) : n }
     private static fun tryCancelSubFromAdd(lhs: u32, r0: u64, r1: u64, _ ops: Span<u32>, _ effOp: Span<u32>, i: usize, fp: inout Span<u64>) -> bool spec { effects no_alloc, no_recursion } {
         if lhs < 16 || ((lhs -% 16) as usize) >= i || effOp[(lhs -% 16) as usize] != 1 { return false }
         let lw: u32 = ops[(lhs -% 16) as usize]
@@ -155,21 +149,24 @@ pub struct SimdEquiv {
         SimdEquiv.hashBinFp(op: 2, a0: a0, a1: a1, b0: b0, b1: b1, i: i, &fp)
     }
     private static fun stepCommFp(op: u32, lhs: u32, rhs: u32, _ ops: Span<u32>, effOp: inout Span<u32>, i: usize, fp: inout Span<u64>) spec { effects no_alloc, no_recursion } {
-        if op == 1 && (SimdEquiv.tryCancelAddWithSub(aReg: lhs, b0: SimdEquiv.leafFp(rhs, fp, limitIdx: i, lane: 0), b1: SimdEquiv.leafFp(rhs, fp, limitIdx: i, lane: 1), ops, effOp, i: i, &fp)
-            || SimdEquiv.tryCancelAddWithSub(aReg: rhs, b0: SimdEquiv.leafFp(lhs, fp, limitIdx: i, lane: 0), b1: SimdEquiv.leafFp(lhs, fp, limitIdx: i, lane: 1), ops, effOp, i: i, &fp)) { return }
+        if op == 1 && (SimdEquiv.tryCancelAddWithSub(aReg: lhs, b0: SimdEquiv.leafFp(rhs, fp, limitIdx: i, lane: 0), b1: SimdEquiv.leafFp(rhs, fp, limitIdx: i, lane: 1), ops, effOp, i: i, &fp) || SimdEquiv.tryCancelAddWithSub(aReg: rhs, b0: SimdEquiv.leafFp(lhs, fp, limitIdx: i, lane: 0), b1: SimdEquiv.leafFp(lhs, fp, limitIdx: i, lane: 1), ops, effOp, i: i, &fp)) { return }
         var t0 = Span<u64>(stack: 32)
         var t1 = Span<u64>(stack: 32)
         let n: usize = SimdEquiv.reduceAssocTerms(op: op, &t0, &t1, n0: SimdEquiv.flattenAssocTerms(op: op, lhs: lhs, rhs: rhs, ops, effOp, fp, lim: i, &t0, &t1))
+        if op == 1 && n == 2 && t0[0] == t0[1] && t1[0] == t1[1] { SimdEquiv.hashBinFp(op: 12, a0: t0[0], a1: t1[0], b0: SimdEquiv.leafFp(129, fp, limitIdx: i, lane: 0), b1: SimdEquiv.leafFp(129, fp, limitIdx: i, lane: 1), i: i, &fp)
+            return }
         if n >= 2 { effOp[i] = op }
         SimdEquiv.foldSortedFp(op: op, t0, t1, n: n, i: i, &fp)
     }
     private static fun stepTreeFp(op: u32, lhs: u32, rhs: u32, _ ops: Span<u32>, effOp: inout Span<u32>, i: usize, fp: inout Span<u64>) spec { effects no_alloc, no_recursion } {
         effOp[i] = 0
         if op == 11 { if rhs == 0 { fp[i *% 2] = SimdEquiv.leafFp(lhs, fp, limitIdx: i, lane: 0)
-            fp[i *% 2 +% 1] = SimdEquiv.leafFp(lhs, fp, limitIdx: i, lane: 1) }
-            else { let v: u64 = ((lhs as u64) << 8) | (rhs as u64)
+            fp[i *% 2 +% 1] = SimdEquiv.leafFp(lhs, fp, limitIdx: i, lane: 1) } else { let v: u64 = ((lhs as u64) << 8) | (rhs as u64)
                 fp[i *% 2] = SimdEquiv.mix64(0x3333_0000_0000_0000 | v)
                 fp[i *% 2 +% 1] = SimdEquiv.mix64(0x7777_0000_0000_0000 | v) }
+            return }
+        if (op == 12 || op == 13) && rhs == 128 { fp[i *% 2] = SimdEquiv.leafFp(lhs, fp, limitIdx: i, lane: 0)
+            fp[i *% 2 +% 1] = SimdEquiv.leafFp(lhs, fp, limitIdx: i, lane: 1)
             return }
         if op == 2 { SimdEquiv.stepSubFp(lhs: lhs, rhs: rhs, ops, &effOp, i: i, &fp)
             return }
@@ -280,31 +277,55 @@ pub struct SimdEquiv {
             if pt < tokens.count && SimdEquiv.tokMatchesSlice(src, tokens[pt], off: tokenOffset(tok), len: tokenLength(tok)) { return pi as u32 } }
         0xFE
     }
-    private static fun binOpForAstAux(_ op: u32) -> u32 spec { effects no_alloc, no_recursion } { switch op { case 52, 57, 60 { 1 } case 53, 58, 61 { 2 } case 54, 59, 62 { 3 } case 69 { 4 } case 65 { 5 } case 67 { 6 } default { 0 } } }
+    private static fun binOpForAstAux(_ op: u32) -> u32 spec { effects no_alloc, no_recursion } { switch op { case 52, 57, 60 { 1 } case 53, 58, 61 { 2 } case 54, 59, 62 { 3 } case 69 { 4 } case 65 { 5 } case 67 { 6 } case 90 { 12 } case 91 { 13 } case 56 { 14 } default { 0 } } }
+    private static fun isUnsignedTypeTok(_ src: Span<u8>, _ t: u64) -> bool spec { effects no_alloc, no_recursion } { AstArena.tokenMatches(src, t, b"u8") || AstArena.tokenMatches(src, t, b"u16") || AstArena.tokenMatches(src, t, b"u32") || AstArena.tokenMatches(src, t, b"u64") || AstArena.tokenMatches(src, t, b"usize") }
+    private static fun isUnsignedParamList(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, fnNode: u32) -> bool spec { effects no_alloc, no_recursion } { let mOff = AstArena.nodeA(ast, fnNode) as usize
+        if mOff +% 1 >= extra.count || extra[mOff +% 1] == 0 { return false }
+        let pOff = extra[mOff] as usize
+        let pCnt = extra[mOff +% 1] as usize
+        for i in 0..(pCnt <= 16 ? pCnt : 16) { let ti = pOff +% i < extra.count ? (AstArena.nodeToken(ast, AstArena.nodeA(ast, extra[pOff +% i])) as usize) : 0xFFFF_FFFF
+            if ti >= tokens.count || !SimdEquiv.isUnsignedTypeTok(src, tokens[ti]) { return false } }
+        true }
+    private static fun constValOfReg(_ reg: u32, _ cPool: Span<u64>, nC: usize, okOut: inout Span<u8>) -> u64 spec { effects no_alloc, no_recursion; requires okOut.count >= 1 } { okOut[0] = 0
+        if reg >= 128 && reg <= 254 { okOut[0] = 1
+            return (reg -% 128) as u64 }
+        if reg >= 48 && ((reg -% 48) as usize) < nC && ((reg -% 48) as usize) < cPool.count { okOut[0] = 1
+            return cPool[(reg -% 48) as usize] }
+        0 }
+    private static fun pow2ShiftOf(_ v: u64) -> u32 spec { effects no_alloc, no_recursion } { if v < 2 || (v & (v -% 1)) != 0 { return 0 }
+        var k: u32 = 0
+        var cur: u64 = v
+        while cur > 1 && k < 63 limit 64 { cur = cur >> 1
+            k +%= 1 }
+        k }
+    private static fun pushNormBinOp(op: u32, lhs: u32, rhs: u32, isUnsigned: bool, opsOut: inout Span<u32>, constPool: inout Span<u64>, cnts: inout Span<usize>) -> u32 spec { effects no_alloc, no_recursion; requires cnts.count >= 2 } {
+        var ok = Span<u8>(stack: 1)
+        if op == 3 { let skR: u32 = SimdEquiv.pow2ShiftOf(SimdEquiv.constValOfReg(rhs, constPool, nC: cnts[1], &ok))
+            if ok[0] != 0 && skR > 0 { return SimdEquiv.pushLoweredOp(op: 12, lhs: lhs, rhs: 128 +% skR, &opsOut, &cnts) }
+            let skL: u32 = SimdEquiv.pow2ShiftOf(SimdEquiv.constValOfReg(lhs, constPool, nC: cnts[1], &ok))
+            if ok[0] != 0 && skL > 0 { return SimdEquiv.pushLoweredOp(op: 12, lhs: rhs, rhs: 128 +% skL, &opsOut, &cnts) } }
+        if op == 14 && isUnsigned { let mv: u64 = SimdEquiv.constValOfReg(rhs, constPool, nC: cnts[1], &ok)
+            if ok[0] != 0 && SimdEquiv.pow2ShiftOf(mv) > 0 { let mReg: u32 = (mv -% 1) <= 126 ? (128 +% ((mv -% 1) as u32)) : SimdEquiv.internConst64(mv -% 1, &constPool, &cnts)
+                return mReg == 0xFF ? 0xFF : SimdEquiv.pushLoweredOp(op: 5, lhs: lhs, rhs: mReg, &opsOut, &cnts) } }
+        SimdEquiv.pushLoweredOp(op: op, lhs: lhs, rhs: rhs, &opsOut, &cnts)
+    }
     private static fun callOpForIdent(_ src: Span<u8>, _ tok: u64) -> u32 spec { effects no_alloc, no_recursion } {
         if AstArena.tokenMatches(src, tok, b"fma") { return 7 }
         if AstArena.tokenMatches(src, tok, b"splat") || AstArena.tokenMatches(src, tok, b"broadcast") { return 8 }
         if AstArena.tokenMatches(src, tok, b"fpReduce") || AstArena.tokenMatches(src, tok, b"hsum") { return 9 }
         (AstArena.tokenMatches(src, tok, b"chachaRound") || AstArena.tokenMatches(src, tok, b"aesRound")) ? 10 : 0
     }
-    private static fun findSingleRetExpr(_ ast: Span<u32>, _ extra: Span<u32>, bodyNode: u32) -> u32 spec { effects no_alloc, no_recursion } {
-        if bodyNode == 0 || AstArena.nodeKind(ast, bodyNode) != AstKind.block { return 0 }
-        let off = AstArena.nodeA(ast, bodyNode) as usize
-        if AstArena.nodeB(ast, bodyNode) != 1 || off +% 1 > extra.count { return 0 }
-        let st: u32 = extra[off]
-        let sk: u32 = AstArena.nodeKind(ast, st)
-        (sk == AstKind.expressionStatement || sk == AstKind.returnStatement) ? AstArena.nodeA(ast, st) : 0
-    }
-    private static fun pushLoweredOp(op: u32, lhs: u32, rhs: u32, opsOut: inout Span<u32>, cntBox: inout Span<usize>) -> u32 spec { effects no_alloc, no_recursion; requires cntBox.count >= 1 } {
-        let idx: usize = cntBox[0]
+    private static fun findSingleRetExpr(_ ast: Span<u32>, _ extra: Span<u32>, bodyNode: u32) -> u32 spec { effects no_alloc, no_recursion } { let off = AstArena.nodeA(ast, bodyNode) as usize
+        if bodyNode == 0 || AstArena.nodeKind(ast, bodyNode) != AstKind.block || AstArena.nodeB(ast, bodyNode) != 1 || off +% 1 > extra.count { return 0 }
+        let sk: u32 = AstArena.nodeKind(ast, extra[off])
+        (sk == AstKind.expressionStatement || sk == AstKind.returnStatement) ? AstArena.nodeA(ast, extra[off]) : 0 }
+    private static fun pushLoweredOp(op: u32, lhs: u32, rhs: u32, opsOut: inout Span<u32>, cntBox: inout Span<usize>) -> u32 spec { effects no_alloc, no_recursion; requires cntBox.count >= 1 } { let idx: usize = cntBox[0]
         if idx >= opsOut.count { return 0xFF }
         opsOut[idx] = SimdEquiv.packOp(opCode: op, dst: (16 +% idx) as u32, lhs: lhs, rhs: rhs)
         cntBox[0] = idx +% 1
-        (16 +% idx) as u32
-    }
+        (16 +% idx) as u32 }
     private static fun digitForLit(_ b: u8) -> u64 spec { effects no_alloc, no_recursion } { (b >= '0' && b <= '9') ? ((b -% '0') as u64) : ((b >= 'a' && b <= 'f') ? ((b -% 'a' +% 10) as u64) : ((b >= 'A' && b <= 'F') ? ((b -% 'A' +% 10) as u64) : 16)) }
-    private static fun parseIntLit(_ src: Span<u8>, _ tok: u64, okOut: inout Span<u8>) -> u64 spec { effects no_alloc, no_recursion; requires okOut.count >= 1 } {
-        okOut[0] = 0
+    private static fun parseIntLit(_ src: Span<u8>, _ tok: u64, okOut: inout Span<u8>) -> u64 spec { effects no_alloc, no_recursion; requires okOut.count >= 1 } { okOut[0] = 0
         let off: usize = tokenOffset(tok)
         let len: usize = tokenLength(tok)
         if len == 0 || off +% len > src.count { return 0 }
@@ -316,22 +337,17 @@ pub struct SimdEquiv {
             if d >= (isHex ? 16 : 10) { return 0 }
             v = v *% (isHex ? 16 : 10) +% d }
         okOut[0] = 1
-        v
-    }
-    private static fun internConst64(_ v: u64, constPool: inout Span<u64>, cnts: inout Span<usize>) -> u32 spec { effects no_alloc, no_recursion; requires cnts.count >= 2 } {
-        let n: usize = cnts[1]
+        v }
+    private static fun internConst64(_ v: u64, constPool: inout Span<u64>, cnts: inout Span<usize>) -> u32 spec { effects no_alloc, no_recursion; requires cnts.count >= 2 } { let n: usize = cnts[1]
         for i in 0..n { if i < constPool.count && constPool[i] == v { return 48 +% (i as u32) } }
         if n >= 32 || n >= constPool.count { return 0xFF }
         constPool[n] = v
         cnts[1] = n +% 1
-        48 +% (n as u32)
-    }
-    private static fun lowerIntTok(_ src: Span<u8>, _ tokens: Span<u64>, tokI: usize, constPool: inout Span<u64>, cnts: inout Span<usize>) -> u32 spec { effects no_alloc, no_recursion; requires cnts.count >= 2 } {
-        if tokI >= tokens.count { return 0xFF }
+        48 +% (n as u32) }
+    private static fun lowerIntTok(_ src: Span<u8>, _ tokens: Span<u64>, tokI: usize, constPool: inout Span<u64>, cnts: inout Span<usize>) -> u32 spec { effects no_alloc, no_recursion; requires cnts.count >= 2 } { if tokI >= tokens.count { return 0xFF }
         var ok = Span<u8>(stack: 1)
         let v: u64 = SimdEquiv.parseIntLit(src, tokens[tokI], &ok)
-        ok[0] == 0 ? 0xFF : (v <= 126 ? (128 +% (v as u32)) : SimdEquiv.internConst64(v, &constPool, &cnts))
-    }
+        ok[0] == 0 ? 0xFF : (v <= 126 ? (128 +% (v as u32)) : SimdEquiv.internConst64(v, &constPool, &cnts)) }
     private static fun lowerLeafNode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, fnNode: u32, n: u32, opsOut: inout Span<u32>, constPool: inout Span<u64>, cnts: inout Span<usize>) -> u32 spec { effects no_alloc, no_recursion; requires cnts.count >= 2 } {
         let k: u32 = AstArena.nodeKind(ast, n)
         let tokI = AstArena.nodeToken(ast, n) as usize
@@ -339,8 +355,7 @@ pub struct SimdEquiv {
             return slot < 16 ? slot : 0xFF }
         if k == AstKind.intLiteral { return SimdEquiv.lowerIntTok(src, tokens, tokI: tokI, &constPool, &cnts) }
         let calN: u32 = k == AstKind.call ? AstArena.nodeA(ast, n) : 0
-        if calN == 0 || AstArena.nodeKind(ast, calN) != AstKind.ident { return 0xFF }
-        let calTok = AstArena.nodeToken(ast, calN) as usize
+        let calTok = (calN != 0 && AstArena.nodeKind(ast, calN) == AstKind.ident) ? (AstArena.nodeToken(ast, calN) as usize) : 0xFFFF_FFFF
         let op: u32 = calTok < tokens.count ? SimdEquiv.callOpForIdent(src, tokens[calTok]) : 0
         op == 0 ? 0xFF : SimdEquiv.pushLoweredOp(op: op, lhs: 0, rhs: 1, &opsOut, &cnts)
     }
@@ -363,28 +378,25 @@ pub struct SimdEquiv {
     pub static fun extractOpsWithConsts(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, fnNode: u32, opsOut: inout Span<u32>, constPool: inout Span<u64>, cnts: inout Span<usize>) -> usize spec { effects no_alloc, no_recursion; requires cnts.count >= 2 } {
         let retExpr: u32 = SimdEquiv.findSingleRetExpr(ast, extra, bodyNode: AstArena.nodeB(ast, fnNode))
         if retExpr == 0 { return 0 }
+        let isU: bool = SimdEquiv.isUnsignedParamList(src, tokens, ast, extra, fnNode: fnNode)
         cnts[0] = 0
         var stk = Span<u32>(stack: 98)
         stk[0] = retExpr
         stk[96] = 1
         stk[97] = 0xFF
-        for _step in 0..128 {
-            let sp = stk[96] as usize
+        for _step in 0..128 { let sp = stk[96] as usize
             if sp == 0 { break }
             let top: usize = sp -% 1
             let n: u32 = stk[top]
             let ph: u32 = stk[32 +% top]
-            if ph == 0 { if !SimdEquiv.stepLowerPhase0(src, tokens, ast, extra, fnNode: fnNode, n: n, &stk, &opsOut, &constPool, &cnts) { return 0 } }
-            else if ph == 1 { if sp >= 32 { return 0 }
+            if ph == 0 { if !SimdEquiv.stepLowerPhase0(src, tokens, ast, extra, fnNode: fnNode, n: n, &stk, &opsOut, &constPool, &cnts) { return 0 } } else if ph == 1 { if sp >= 32 { return 0 }
                 stk[64 +% top] = stk[97]
                 stk[32 +% top] = 2
                 stk[sp] = AstArena.nodeB(ast, n)
                 stk[32 +% sp] = 0
-                stk[96] = (sp +% 1) as u32 }
-            else { stk[97] = SimdEquiv.pushLoweredOp(op: SimdEquiv.binOpForAstAux(AstArena.nodeAux(ast, n)), lhs: stk[64 +% top], rhs: stk[97], &opsOut, &cnts)
+                stk[96] = (sp +% 1) as u32 } else { stk[97] = SimdEquiv.pushNormBinOp(op: SimdEquiv.binOpForAstAux(AstArena.nodeAux(ast, n)), lhs: stk[64 +% top], rhs: stk[97], isUnsigned: isU, &opsOut, &constPool, &cnts)
                 if stk[97] == 0xFF { return 0 }
-                stk[96] = top as u32 }
-        }
+                stk[96] = top as u32 } }
         if stk[96] != 0 || stk[97] == 0xFF { return 0 }
         if cnts[0] == 0 { _ = SimdEquiv.pushLoweredOp(op: 11, lhs: stk[97], rhs: 0, &opsOut, &cnts) }
         cnts[0]
@@ -435,25 +447,20 @@ pub struct SimdEquiv {
             rep[9] = 201 }
         1
     }
-    private static fun checkFnPair(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, scalarFn: u32, simdFn: u32, fnTok: u32, deepMode: bool, skipEmpty: bool, rep: inout Span<u32>) -> u32 spec { effects no_alloc, no_recursion } {
-        var scOps = Span<u32>(stack: 32)
+    private static fun checkFnPair(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, scalarFn: u32, simdFn: u32, fnTok: u32, deepMode: bool, skipEmpty: bool, rep: inout Span<u32>) -> u32 spec { effects no_alloc, no_recursion } { var scOps = Span<u32>(stack: 32)
         var smOps = Span<u32>(stack: 32)
         var cPool = Span<u64>(stack: 32)
         var cnts = Span<usize>(stack: 2)
         let scN: usize = SimdEquiv.extractOpsWithConsts(src, tokens, ast, extra, fnNode: scalarFn, &scOps, &cPool, &cnts)
         let smN: usize = SimdEquiv.extractOpsWithConsts(src, tokens, ast, extra, fnNode: simdFn, &smOps, &cPool, &cnts)
-        (skipEmpty && (scN == 0 || smN == 0)) ? 0 : SimdEquiv.checkExtractedPair(scOps, scN: scN, smOps, smN: smN, fnTok: fnTok, deepMode: deepMode, &rep)
-    }
-    private static fun verifyIsaPair(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, scopeNode: u32, fnNode: u32, fnTok: u32, deepMode: bool, rep: inout Span<u32>) -> u32 spec { effects no_alloc, no_recursion } {
-        if SimdEquiv.isaTargetKind(src, tokens, nameToken: fnTok) != 2 || (fnTok as usize) >= tokens.count { return 0 }
+        (skipEmpty && (scN == 0 || smN == 0)) ? 0 : SimdEquiv.checkExtractedPair(scOps, scN: scN, smOps, smN: smN, fnTok: fnTok, deepMode: deepMode, &rep) }
+    private static fun verifyIsaPair(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, scopeNode: u32, fnNode: u32, fnTok: u32, deepMode: bool, rep: inout Span<u32>) -> u32 spec { effects no_alloc, no_recursion } { if SimdEquiv.isaTargetKind(src, tokens, nameToken: fnTok) != 2 || (fnTok as usize) >= tokens.count { return 0 }
         let t: u64 = tokens[fnTok as usize]
         let scFn: u32 = SimdEquiv.findSiblingInScope(src, tokens, ast, extra, scopeNode: scopeNode, nameOff: tokenOffset(t), nameLen: tokenLength(t), wantIsa: 1, excludeFn: fnNode)
         let ma = AstArena.nodeA(ast, scFn) as usize
         let mb = AstArena.nodeA(ast, fnNode) as usize
-        (scFn == 0 || ma +% 1 >= extra.count || mb +% 1 >= extra.count || extra[ma +% 1] != extra[mb +% 1]) ? 0 : SimdEquiv.checkFnPair(src, tokens, ast, extra, scalarFn: scFn, simdFn: fnNode, fnTok: fnTok, deepMode: deepMode, skipEmpty: true, &rep)
-    }
-    private static fun verifyOneEquivFn(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, scopeNode: u32, fnNode: u32, deepMode: bool, checkIsa: bool, rep: inout Span<u32>) -> u32 spec { effects no_alloc, no_recursion } {
-        let fnTok: u32 = AstArena.nodeToken(ast, fnNode)
+        (scFn == 0 || ma +% 1 >= extra.count || mb +% 1 >= extra.count || extra[ma +% 1] != extra[mb +% 1]) ? 0 : SimdEquiv.checkFnPair(src, tokens, ast, extra, scalarFn: scFn, simdFn: fnNode, fnTok: fnTok, deepMode: deepMode, skipEmpty: true, &rep) }
+    private static fun verifyOneEquivFn(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, scopeNode: u32, fnNode: u32, deepMode: bool, checkIsa: bool, rep: inout Span<u32>) -> u32 spec { effects no_alloc, no_recursion } { let fnTok: u32 = AstArena.nodeToken(ast, fnNode)
         var eqSpan = Span<usize>(stack: 2)
         if !SimdEquiv.parseEquivTarget(src, tokens, ast, fnNode: fnNode, &eqSpan) { return checkIsa ? SimdEquiv.verifyIsaPair(src, tokens, ast, extra, scopeNode: scopeNode, fnNode: fnNode, fnTok: fnTok, deepMode: deepMode, &rep) : 0 }
         var sibling: u32 = SimdEquiv.findSiblingInScope(src, tokens, ast, extra, scopeNode: scopeNode, nameOff: eqSpan[0], nameLen: eqSpan[1], wantIsa: 0, excludeFn: fnNode)
@@ -461,28 +468,23 @@ pub struct SimdEquiv {
         if sibling == 0 { if rep.count >= 10 && rep[9] == 0 { rep[8] = fnTok
             rep[9] = 201 }
             return 1 }
-        SimdEquiv.checkFnPair(src, tokens, ast, extra, scalarFn: sibling, simdFn: fnNode, fnTok: fnTok, deepMode: deepMode, skipEmpty: false, &rep)
-    }
-    private static fun verifyScopeEquiv(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, scopeNode: u32, deepMode: bool, checkIsa: bool, rep: inout Span<u32>) -> u32 spec { effects no_alloc, no_recursion } {
-        var errs: u32 = 0
+        SimdEquiv.checkFnPair(src, tokens, ast, extra, scalarFn: sibling, simdFn: fnNode, fnTok: fnTok, deepMode: deepMode, skipEmpty: false, &rep) }
+    private static fun verifyScopeEquiv(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, scopeNode: u32, deepMode: bool, checkIsa: bool, rep: inout Span<u32>) -> u32 spec { effects no_alloc, no_recursion } { var errs: u32 = 0
         let dOff = AstArena.nodeA(ast, scopeNode) as usize
         let dCnt = AstArena.nodeB(ast, scopeNode) as usize
         for i in 0..(dCnt <= 512 ? dCnt : 512) { if dOff +% i >= extra.count { break }
             if AstArena.nodeKind(ast, extra[dOff +% i]) == AstKind.funDeclaration { errs +%= SimdEquiv.verifyOneEquivFn(src, tokens, ast, extra, moduleRoot: moduleRoot, scopeNode: scopeNode, fnNode: extra[dOff +% i], deepMode: deepMode, checkIsa: checkIsa, &rep) } }
-        errs
-    }
+        errs }
     /// Verifies every `spec { equiv(scalarName) }` (top-level & `struct`/`enum` methods) AND, in `proven mod`,
     /// every same-name `@target(scalar)` vs `@target(neon|avx2|avx512|simd|wasm_simd)` decidable overload pair.
-    pub static fun verifyModuleEquiv(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, deepMode: bool, rep: inout Span<u32>) -> u32 spec { effects no_alloc, no_recursion } {
-        let checkIsa: bool = rep.count >= 6 && rep[5] >= 2
+    pub static fun verifyModuleEquiv(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, deepMode: bool, rep: inout Span<u32>) -> u32 spec { effects no_alloc, no_recursion } { let checkIsa: bool = rep.count >= 6 && rep[5] >= 2
         var errs: u32 = SimdEquiv.verifyScopeEquiv(src, tokens, ast, extra, moduleRoot: moduleRoot, scopeNode: moduleRoot, deepMode: deepMode, checkIsa: checkIsa, &rep)
         let dOff = AstArena.nodeA(ast, moduleRoot) as usize
         let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..(dCnt <= 512 ? dCnt : 512) { if dOff +% i >= extra.count { break }
             let dk: u32 = AstArena.nodeKind(ast, extra[dOff +% i])
             if dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration { errs +%= SimdEquiv.verifyScopeEquiv(src, tokens, ast, extra, moduleRoot: moduleRoot, scopeNode: extra[dOff +% i], deepMode: deepMode, checkIsa: checkIsa, &rep) } }
-        errs
-    }
+        errs }
 }
 test "SimdEquiv 3-tier verification: Tier 1 lane-wise, Tier 2 RUP QF_BV, and Tier 3 labeled differential" {
     var sc = Span<u32>(stack: 4)
@@ -490,9 +492,7 @@ test "SimdEquiv 3-tier verification: Tier 1 lane-wise, Tier 2 RUP QF_BV, and Tie
     sc[0] = SimdEquiv.packOp(opCode: SimdEquiv.opAdd, dst: 2, lhs: 0, rhs: 1)
     sm[0] = SimdEquiv.packOp(opCode: SimdEquiv.opAdd, dst: 2, lhs: 1, rhs: 0)
     expect(SimdEquiv.verifyTier1LaneWise(sc, scalarCount: 1, sm, simdCount: 1, lanes: 4) == 0 && SimdEquiv.verifyTier2BitBlastRup(scalarOp: 4, simdOp: 4, bitWidth: 32) == 0 && SimdEquiv.verifyTier2BitBlastRup(scalarOp: 4, simdOp: 6, bitWidth: 32) == 1)
-    var a = Span<u64>(stack: 2)
-    var b = Span<u64>(stack: 2)
-    a[0] = 0x3F80_0000
-    b[0] = 0x3F80_0001
+    var a: Span<u64> = [0x3F80_0000]
+    var b: Span<u64> = [0x3F80_0001]
     expect(SimdEquiv.verifyTier3Differential(a, b, sampleCount: 1, maxUlpTol: 1) == 2 && SimdEquiv.verifyTier3Differential(a, b, sampleCount: 1, maxUlpTol: 0) == 1)
 }
