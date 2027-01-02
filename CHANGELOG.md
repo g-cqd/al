@@ -4,6 +4,16 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.127.0] — Wave 127: Beyond-SOTA UI Suite (All 10 Tracks: Fluent DSL, Retina Rendering, 14 Desktop Widgets, Headless `UITestDriver`/`ReactiveScene`, `71` UI RUP Proofs, `DispatchTree`/`FloatingLayout`, `ui_guard` Security, `1.50 µs` SIMD Hit-Test & Metal 3.0 Liquid Glass, UTF-8 `TextEditBuffer`/`WindowRegistry`) + 100% Re-Audit Verifier/CT/`SimdEquiv` Polish + Wave 126 Gate #124 (`94cff3c7`)
+
+- **Beyond-SOTA UI Suite Across All 10 Tracks (`std/ui/*`, `std/graphics/render/metal_glass.al` — all `proven mod`, `<= 500L`, `0` lint, `0` leaks, `0` legacy UI aliases):**
+  - **Fluent DSL, Retina Rendering & 14 Desktop Widgets:** Added Coffee-class chainable `View` modifiers (`.when`, `.paddingH/V`, `.minFrame/maxFrame`, `.fillWidth/Size`, `.justify`, `.glassRim`, `.truncate`, `.tooltip`, `.cursor`, `.titlebarDrag`, `.passthrough`, `.onHover/RightClick/Key`), context-auto `UIContext` controls, BloodKit `PointerCaptureState`, RUP-certified `PixelGrid` (`1×`/`2×`/`3×` Retina zero-gap edge snapping & `hairlinePt`), `glassRim` specular highlights, Light/Dark scrollbars, 1-op MSL `ui_dither`, UTF-8 ellipsis truncation, and 14 desktop widgets (`100k`-row `VirtualList` in `<= 32` nodes, sortable `DataTable`, `Picker`/`Dropdown`/`ComboBox`, `ContextMenu`, `RadioGroup`, `SecureTextField`, `NumericField`, `ColorSwatch`, `TabView`, `TreeView`, `SplitPane`, `Breadcrumbs`, `RichText`, scissor-clipped `CanvasView`).
+  - **Headless `UITestDriver`, `ReactiveScene`, `71` UI RUP Proofs, `DispatchTree`/`FloatingLayout`, Security, SIMD Hit-Test, Metal 3.0 Liquid Glass & Text/Multi-Window:** Added in-process `UITestDriver` + auto-wired `ReactiveScene` (`ObservationRegistrar` -> `DirtyLayoutCache` `O(changed)` leaf invalidation + `TransitionStore` + `DarwinA11yBridge`), expanded UI RUP proofs **`28 → 71`** (`2.54×`), added GPUI `DispatchTree` + Clay 9-point `FloatingLayout`, `std/ui/security/ui_guard.al` (`SecureTextBuffer` with `ConstantTime.wipe` + capture shield, `SecureActionGuard` anti-clickjacking, BiDi RLO `UITextSanitizer`, 120 Hz `UIFrameResilience`), `Simd4<f32>` `hitTestTopmost` (**`1.50 µs` / `4,096` nodes** = `2.6×` scalar) + 3 `xcrun metal -std=metal3.0 -Werror` clean Kawase/Liquid-Glass shaders, and grapheme-safe UTF-8 `TextEditBuffer`/IME + 32-slot modal-first `WindowRegistry`.
+- **100% Re-Audit Verifier/CT/`SimdEquiv` Polish & Wave 126 Gate #124 (`124/124`, `1,455` files `0` lint):**
+  - Closed all 4 residual Re-Audit items (`spec_safety_ext.al` `Span` OOB, `spec_verify.al` `while` invariant/limit, `post_ra_ct.al` unresolved external `BL` rejection, `simd_equiv.al` `<<`/`>>`/`%` + power-of-2 normalizations): **`602/602` `std/`**, **`293/293` soundness**, **`17/17` CT**, **`18/18` CT adversarial**, **`354/354 = 100.0%` coverage**; added Wave 126 Gate #124 (`5/5` W126 suites) and synced `CHANGELOG.md` & `docs-site/content/reference/`.
+
+---
+
 ## [0.126.0] — Wave 126: `116/116` `con-leche` Lean 4.34 CIC Completeness, `SpecMathAlg` Math Verifier (`481` RUP Proofs), 36 TV/`SimdEquiv` Algebra Fixes, 6-Way Backend Parity, Capture Closures & RFC Polish + Wave 125 Gate #123 (`19ba7771`)
 
 - **Pure-`al` Lean 4.34 CIC Kernel Completeness (`std/formal/lean4/*` — 12 `<= 499L` `proven mod` files, `9/9` `t_lean4_*` suites PASS):**

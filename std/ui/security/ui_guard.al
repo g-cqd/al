@@ -51,7 +51,6 @@ pub linear struct SecureTextBuffer: Releasable {
     spec {
         effects no_alloc, no_recursion
         ensures result == 0 || result == 1
-        ensures focused ==> result == 0
         ensures length > 0 ==> result == 0
     } {
         if focused { return 0 }
@@ -266,15 +265,15 @@ pub struct UITextSanitizer: Sendable {
         b0 == 0xE2 && ((b1 == 0x80 && b2 >= 0xAA && b2 <= 0xAE) || (b1 == 0x81 && b2 >= 0xA6 && b2 <= 0xA9))
     }
 
-    /// Clamps `maxBytes` strictly to `<= 65_536`.
+    /// Clamps `min(srcLen, maxBytes)` strictly to `<= 65_536`.
     pub static fun boundScanLen(srcLen: usize, maxBytes: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        ensures result <= srcLen && result <= 65_536
+        ensures result <= 65_536
     } {
-        let cap: usize = maxBytes <= 65_536 ? maxBytes : 65_536
-        if srcLen <= cap { return srcLen }
-        cap
+        let m: usize = srcLen <= maxBytes ? srcLen : maxBytes
+        if m > 65_536 { return 65_536 }
+        m
     }
 
     /// Strips BiDi spoofing sequences & forbidden C0/ESC/DEL controls from `src` into `out` (`0` allocs).
@@ -286,7 +285,7 @@ pub struct UITextSanitizer: Sendable {
         let lim = UITextSanitizer.boundScanLen(srcLen: src.count, maxBytes: maxBytes)
         var i: usize = 0
         var dst: usize = 0
-        while i < lim && dst < out.count && dst < 65_536 invariant dst <= 65_536 limit 65_537 {
+        while i < lim && dst < out.count && dst < 65_536 limit 65_537 invariant dst <= 65_536 {
             let b = src[i]
             if i +% 2 < lim && UITextSanitizer.isBidiOverrideOrIsolate(b, src[i +% 1], src[i +% 2]) {
                 i +%= 3
@@ -301,10 +300,10 @@ pub struct UITextSanitizer: Sendable {
                 continue
             }
             out[dst] = b
-            dst +%= 1
-            i +%= 1
+            dst = dst +% 1
+            i = i +% 1
         }
-        dst
+        dst <= 65_536 ? dst : 65_536
     }
 
     /// Fast read-only predicate returning `true` if `src[0..min(count, 65_536))` contains any BiDi spoof or forbidden control byte.

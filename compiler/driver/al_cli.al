@@ -402,6 +402,7 @@ pub struct DriverCli {
     }
     private static fun dispatchExtOrQuality(t0: u64, modeCode: u32, optFlags: u32, outPath: Str, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>) -> i32 {
         if modeCode == 25 { return DriverQuality.runQuality(t0: t0, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
+        if modeCode == 27 { return DriverBuildExt.runEmitMsl(t0: t0, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta) }
         modeCode == 26 ? DriverQuality.runMutate(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) : DriverCliTools.dispatchAuditDocOrTool(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
     }
     private static fun resolveQualitySrcCap(modeCode: u32, cArgc: i32, _ cArgv: Str, isAuto: bool) -> usize { DriverDiscover.resolveSrcCap(modeCode: (modeCode == 25 || modeCode == 26) ? 10 : modeCode, cArgc: cArgc, cArgv, isAuto: isAuto) }
@@ -443,11 +444,10 @@ pub struct DriverCli {
             DriverDiag.emitPrePipelineError(diagFlags: diagFlags, b"E0001", b"failed to read source file or resolve module graph", parsed[4] as Str)
             rc = 5
         } else if modeCode == 1 { rc = DriverSeal.printResolvedPaths(fileCount: nFiles, order, pathPool, pathOffs) }
-        else if !DriverDerive.expandEligibleFiles(modeCode: DriverCliAux.deriveModeFor(modeCode: modeCode, optFlags: parsed[1] as u32), fileCount: nFiles, order, &srcPool, &srcMeta) {
-            let _jp2: u64 = DriverPar.finishLlvmPreload(&preThread, preBuf)
+        else if !DriverDerive.expandEligibleFiles(modeCode: DriverCliAux.deriveModeFor(modeCode: modeCode, optFlags: parsed[1] as u32), fileCount: nFiles, order, &srcPool, &srcMeta) { let _jp2: u64 = DriverPar.finishLlvmPreload(&preThread, preBuf)
             DriverDiag.emitPrePipelineError(diagFlags: diagFlags, b"E0106", b"derive, Codable, or macro expansion failed", parsed[4] as Str)
-            rc = 4
-        } else {
+            rc = 4 }
+        else {
             var runArgv = Span<u64>.allocate(count: (cArgc as usize) +% 4)
             var runArgc = Span<u32>(stack: 1)
             if modeCode == 9 { DriverCliAux.buildRunArgv(argc: cArgc, cArgv, parsed[4] as Str, &runArgv, &runArgc) }
@@ -491,7 +491,7 @@ pub struct DriverCli {
         if rawMode == 0 { DriverFS.printStr("al: unknown mode\n")
             return 1 }
         let resMode: u32 = DriverBuildExt.resolveBuildEmitMode(argc: cArgc, cleanArgv.ptr, baseMode: rawMode)
-        if resMode == 99 { DriverFS.printStr("al build: invalid --emit value (expected llvm|c|obj|bc)\n")
+        if resMode == 99 { DriverFS.printStr("al build: invalid --emit value (expected llvm|c|obj|bc|msl)\n")
             return 2 }
         DriverCli.runWithMode(t0: t0, cArgc: cArgc, cleanArgv.ptr, modeCode: resMode == 106 ? 6 : resMode, sbCfg)
     }

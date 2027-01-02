@@ -71,15 +71,18 @@ pub struct FloatingLayout: Sendable {
     pub static fun clampViewportMilli(pos: i64, size: i64, winSize: i64, pad: i64) -> i64
     spec {
         effects no_alloc, no_recursion
+        requires pos >= -100_000_000 && pos <= 100_000_000
         requires winSize >= 0 && winSize <= 100_000_000
         requires size >= 0 && size <= winSize
         requires pad >= 0 && pad <= 10_000_000 && size + 2 * pad <= winSize
+        ensures result >= 0 && result <= 100_000_000
         ensures result >= pad && result + size + pad <= winSize
         ensures result >= 0 && result + size <= winSize
     } {
         let hi: i64 = winSize - size - pad
         if pos < pad { return pad }
-        pos > hi ? hi : pos
+        if pos > hi { return hi }
+        pos
     }
 
     /// RUP-certified 1-D flip-then-clamp helper in integer millipoints (`preferAfter`: `true` = bottom/trailing, `false` = top/leading).

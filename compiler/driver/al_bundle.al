@@ -169,6 +169,7 @@ pub struct DriverBundle {
         var macLib = Span<u8>(stack: 1024)
         var iosLib = Span<u8>(stack: 1024)
         var simLib = Span<u8>(stack: 1024)
+        var catLib = Span<u8>(stack: 1024)
         var xcfB = Span<u8>(stack: 1024)
         let stageP: Str = DriverBundle.join4(outDir, "/.al_xcf_stage", "", "", &stageB)
         let incP: Str = DriverBundle.join4(stageP, "/include", "", "", &incB)
@@ -178,18 +179,20 @@ pub struct DriverBundle {
         let okA: bool = DriverBundle.buildArchArchive(selfBin, "arm64", entry, stageP, "macos", &macLib) == 0
             && DriverBundle.buildArchArchive(selfBin, "arm64-ios", entry, stageP, "ios", &iosLib) == 0
             && DriverBundle.buildArchArchive(selfBin, "arm64-iossim", entry, stageP, "iossim", &simLib) == 0
+            && DriverBundle.buildArchArchive(selfBin, "arm64-maccatalyst", entry, stageP, "maccatalyst", &catLib) == 0
         guard okA else { DriverBundle.rmRf(stageP)
             return 2 }
         let xcfP: Str = DriverBundle.join4(outDir, "/", name, ".xcframework", &xcfB)
         DriverBundle.rmRf(xcfP)
-        var xArgs = Span<u64>(stack: 18)
+        var xArgs = Span<u64>(stack: 22)
         xArgs[0] = "/usr/bin/xcodebuild" as u64
         xArgs[1] = "-create-xcframework" as u64
         DriverBundle.putXcfLib(&xArgs, at: 2, macLib.ptr, incP)
         DriverBundle.putXcfLib(&xArgs, at: 6, iosLib.ptr, incP)
         DriverBundle.putXcfLib(&xArgs, at: 10, simLib.ptr, incP)
-        xArgs[14] = "-output" as u64
-        xArgs[15] = xcfP as u64
+        DriverBundle.putXcfLib(&xArgs, at: 14, catLib.ptr, incP)
+        xArgs[18] = "-output" as u64
+        xArgs[19] = xcfP as u64
         let xRc: i32 = DriverLlvmLink.spawnAndWait("/usr/bin/xcodebuild", xArgs)
         DriverBundle.rmRf(stageP)
         guard xRc == 0 && (!withSpm || DriverBundle.emitSpmFiles(entry, name, outDir) == 0) else { return xRc != 0 ? 5 : 4 }
@@ -482,11 +485,9 @@ pub struct DriverBundle {
         let docRc: i32 = DriverDoctor.tryStandalone(argc: argc, argv, cmd)
         if docRc >= 0 { return docRc }
         if DriverFS.strEquals(cmd, "bundle") { return DriverBundle.runBundle(t0: t0, argc: argc, argv) }
-        if DriverFS.strEquals(cmd, "release") { return DriverBundle.runRelease(t0: t0, argc: argc, argv) }
-        DriverProject.tryStandalone(t0: t0, argc: argc, argv, cmd)
+        DriverFS.strEquals(cmd, "release") ? DriverBundle.runRelease(t0: t0, argc: argc, argv) : DriverProject.tryStandalone(t0: t0, argc: argc, argv, cmd)
     }
 }
-
 test "DriverBundle parses [bundle.macos] keys and helpers/launch_daemons arrays cleanly" {
     let toml: Span<u8> = b"[package]\nname = \"keystone\"\n[bundle.macos]\nbundle_id = \"io.keystone.app\"\ndisplay_name = \"Keystone 2\"\nversion = \"2.0.1\"\nmin_macos = \"14.0\"\nentitlements = \"macos/K.entitlements\"\nhelpers = [\"build/helper\", \"build/scan\"]\nlaunch_daemons = [\"macos/k.plist\"]\n[other]\nbundle_id = \"wrong\"\n"
     var out = Span<u8>(stack: 256)

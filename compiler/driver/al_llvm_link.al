@@ -380,9 +380,10 @@ pub struct DriverLlvmLink {
         (DriverFS.strEquals(val, "x86") || DriverFS.strEquals(val, "i686")) ? (64 | (4 << 24)) : 0
     }
 
-    private static fun defaultHostTriple(applePlat: u32) -> Str {
+    private static fun defaultHostTriple(applePlat: u32, subTgt: u32) -> Str {
         if Target.os == .linux { return Target.arch == .arm64 ? "aarch64-unknown-linux-gnu" : "x86_64-unknown-linux-gnu" }
-        applePlat == 1 ? "arm64-apple-ios17.0.0" : (applePlat == 2 ? "arm64-apple-ios17.0.0-simulator" : "arm64-apple-macosx14.0.0")
+        if applePlat == 1 { return subTgt == 3 ? "arm64-apple-ios26.0-macabi" : "arm64-apple-ios17.0.0" }
+        applePlat == 2 ? "arm64-apple-ios17.0.0-simulator" : "arm64-apple-macosx14.0.0"
     }
     /// Target triple for `(tgtCode, subTgt, applePlat)`: `tgtCode == 0 && subTgt == 1|2` forces explicit ARM64 even on x86-64 hosts.
     pub static fun tripleForSpec(tgtCode: u32, subTgt: u32, applePlat: u32) -> Str {
@@ -390,7 +391,7 @@ pub struct DriverLlvmLink {
         if tgtCode != 0 && (subTgt == 5 || subTgt == 6) { return "riscv64-unknown-linux-gnu" }
         if tgtCode == 0 && (subTgt == 1 || subTgt == 2) { return Target.os == .linux ? "aarch64-unknown-linux-gnu" : "arm64-apple-macosx14.0.0" }
         if tgtCode == 1 { return "x86_64-unknown-linux-gnu" }
-        tgtCode == 2 ? "wasm32-unknown-unknown" : DriverLlvmLink.defaultHostTriple(applePlat: applePlat)
+        tgtCode == 2 ? "wasm32-unknown-unknown" : DriverLlvmLink.defaultHostTriple(applePlat: applePlat, subTgt: subTgt)
     }
 
     /// Target CPU name for `(tgtCode, subTgt)`.

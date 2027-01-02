@@ -3674,6 +3674,33 @@ else
 fi
 }
 
+run_test_125() {
+    local TMP="$BASE_TMP/t_125"
+    local RES_FILE="$BASE_TMP/res_125.txt"
+    mkdir -p "$TMP"
+# 125. Wave 127 Permanent Gate (`t1330`): Beyond-SOTA UI Suite across all 10 tracks (fluent DSL, pixel-perfect
+#      Retina rendering, 14 desktop widgets, headless UITestDriver/ReactiveScene, 71 UI RUP proofs, GPUI
+#      DispatchTree & Clay floating, ui_guard security/resilience, 1.50 us SIMD hit-test & Metal 3.0 Liquid Glass,
+#      UTF-8 TextEditBuffer/IME & WindowRegistry) + 100% Re-Audit Verifier/CT/SimdEquiv polish (`10/10`)!
+local o_bt=""
+if o_bt="$(cd "$ROOT" && "$AL_BIN" test -j 2 --auto \
+        compiler/tests/t_ui_fluent_dsl_ergonomics.al \
+        compiler/tests/t_ui_pixel_perfect_render.al \
+        compiler/tests/t_ui_exhaustive_widgets.al \
+        compiler/tests/t_ui_test_driver_e2e.al \
+        compiler/tests/t_ui_formal_proofs.al \
+        compiler/tests/t_ui_dispatch_and_floating.al \
+        compiler/tests/t_ui_security_resilience.al \
+        compiler/tests/t_ui_simd_hit_and_metal_glass.al \
+        compiler/tests/t_ui_text_edit_and_multiwindow.al \
+        compiler/tests/t_w127_reaudit_100pct_polish.al 2>&1)" \
+    && grep -q '10/10 suites passed, 0 failed' <<< "$o_bt"; then
+    ok "125. Wave 127 gate (10/10 Beyond-SOTA UI Suite across all 10 tracks + 100% Re-Audit Verifier/CT/SimdEquiv polish) passes"
+else
+    fail "125. Wave 127 gate failed: bt=$o_bt"
+fi
+}
+
 # Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
 # (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
@@ -3747,7 +3774,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 125 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3791,7 +3818,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 124); do
+for tid in $(seq 1 125); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3809,4 +3836,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 124 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 125 ]]

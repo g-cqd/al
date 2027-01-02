@@ -8,6 +8,8 @@ mod compiler.driver.al_build_ext
 
 use compiler.crypto.sha256
 use compiler.driver.al_fs
+use compiler.ast.parse_mod
+use compiler.emit.msl_emit
 use compiler.emit.wit_component
 use compiler.pkg.alcert_bundle
 use compiler.tpde.driver
@@ -32,16 +34,16 @@ pub struct DriverBuildExt {
         true
     }
 
-    /// Returns `true` when `arg` is a single-token `--emit=llvm|c|obj|bc` flag.
+    /// Returns `true` when `arg` is a single-token `--emit=llvm|c|obj|bc|msl` flag.
     pub static fun isEmitEqFlag(_ arg: Str) -> bool {
-        DriverFS.strEquals(arg, "--emit=llvm") || DriverFS.strEquals(arg, "--emit=c") || DriverFS.strEquals(arg, "--emit=obj") || DriverFS.strEquals(arg, "--emit=bc")
+        DriverFS.strEquals(arg, "--emit=llvm") || DriverFS.strEquals(arg, "--emit=c") || DriverFS.strEquals(arg, "--emit=obj") || DriverFS.strEquals(arg, "--emit=bc") || DriverFS.strEquals(arg, "--emit=msl")
     }
     /// Returns `true` when `arg` is a two-token extended CLI option (`--emit <val>` or `--cert <val>`).
     pub static fun isExtValueFlag(_ arg: Str) -> bool { DriverFS.strEquals(arg, "--emit") || DriverFS.strEquals(arg, "--cert") }
-    /// Returns `true` when `arg` is an extended inline build/verify flag (`--embed-manifest`, `--timings`, `--deep`, `--freeze`, `--keep-seams`, `--emit=...`).
+    /// Returns `true` when `arg` is an extended inline build/verify flag (`--embed-manifest`, `--timings`, `--deep`, `--freeze`, `--keep-seams`, `--msl-std=3.2`, `--emit=...`).
     pub static fun isExtFlag(_ arg: Str) -> bool {
         DriverFS.strEquals(arg, "--embed-manifest") || DriverFS.strEquals(arg, "--timings") || DriverFS.strEquals(arg, "--deep")
-            || DriverFS.strEquals(arg, "--freeze") || DriverFS.strEquals(arg, "--keep-seams") || DriverBuildExt.isEmitEqFlag(arg)
+            || DriverFS.strEquals(arg, "--freeze") || DriverFS.strEquals(arg, "--keep-seams") || DriverFS.strEquals(arg, "--msl-std=3.2") || DriverBuildExt.isEmitEqFlag(arg)
     }
     private static fun hasPrefix7(_ arg: Str, _ pfx: Span<u8>) -> bool {
         if DriverFS.strLength(arg) < 7 || pfx.count < 7 { return false }
@@ -50,10 +52,11 @@ pub struct DriverBuildExt {
         true
     }
     private static fun afterPrefix7(_ arg: Str) -> Str { ((arg as u64) +% 7) as Str }
-    /// Maps an `--emit` value (`llvm|c|obj|bc`) to internal mode (`4`, `5`, `6`, `106`), or `99` on unknown value.
+    /// Maps an `--emit` value (`llvm|c|obj|bc|msl`) to internal mode (`4`, `5`, `6`, `106`, `27`), or `99` on unknown value.
     pub static fun parseEmitValue(_ val: Str) -> u32 {
         if DriverFS.strEquals(val, "llvm") { return 4 }
         if DriverFS.strEquals(val, "c") { return 5 }
+        if DriverFS.strEquals(val, "msl") { return 27 }
         DriverFS.strEquals(val, "obj") ? 6 : (DriverFS.strEquals(val, "bc") ? 106 : 99)
     }
     /// Resolves `al build --emit=llvm|c|obj|bc` (or `--emit <val>`) into internal mode (`4`/`5`/`6`/`106`, `99` on invalid, or `baseMode`).
@@ -95,55 +98,71 @@ pub struct DriverBuildExt {
     }
 
     /// Returns `true` when `--target` value selects WebAssembly Component Model output (`wasm32-component`).
-    pub static fun isWasmComponentTarget(_ val: Str) -> bool {
-        DriverFS.strEquals(val, "wasm32-component")
-    }
-
+    pub static fun isWasmComponentTarget(_ val: Str) -> bool { DriverFS.strEquals(val, "wasm32-component") }
     /// Sets `flagWasmComponent` (`1`) on `curExt` when `val` targets `wasm32-component`.
-    pub static fun applyTargetExtFlag(_ val: Str, curExt: u64) -> u64 {
-        DriverBuildExt.isWasmComponentTarget(val) ? (curExt | 1) : curExt
-    }
-
+    pub static fun applyTargetExtFlag(_ val: Str, curExt: u64) -> u64 { DriverBuildExt.isWasmComponentTarget(val) ? (curExt | 1) : curExt }
     /// Returns `true` when `--target` value selects WebAssembly (`wasm32` or `wasm32-component`).
-    pub static fun isAnyWasmTarget(_ val: Str) -> bool {
-        DriverFS.strEquals(val, "wasm32") || DriverBuildExt.isWasmComponentTarget(val)
-    }
+    pub static fun isAnyWasmTarget(_ val: Str) -> bool { DriverFS.strEquals(val, "wasm32") || DriverBuildExt.isWasmComponentTarget(val) }
 
     /// Computes packed `bcur[10]` target metadata word from CLI `optFlags`.
-    pub static fun packTargetMeta(_ optFlags: u32) -> u32
-    spec { effects no_alloc, no_recursion } {
-        let base: u32 = (((optFlags & 96) >> 5) & 3)
-            | ((optFlags & 7) == 0 ? 256 : 0)
-            | ((optFlags & 256) != 0 ? 512 : 0)
-            | ((optFlags & 1024) != 0 ? 1024 : 0)
+    pub static fun packTargetMeta(_ optFlags: u32) -> u32 spec { effects no_alloc, no_recursion } {
+        let base: u32 = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0) | ((optFlags & 256) != 0 ? 512 : 0) | ((optFlags & 1024) != 0 ? 1024 : 0)
         let sub: u32 = (optFlags & 96) != 0 ? (((optFlags >> 24) & 7) << 12) : (((optFlags >> 30) & 3) == 3 ? 4096 : 0)
         base | sub
     }
-
     /// Resolves effective LLVM monolithic kind (`1` when `build-obj --target wasm32-component` so `wasm-ld` links core `.wasm` first).
-    pub static fun effectiveLlvmKind(modeCode: u32, defaultKind: u32, _ fileMeta: Span<u32>) -> u32
-    spec { effects no_alloc, no_recursion } {
-        (modeCode == 6 && fileMeta.count > 32_795 && (fileMeta[32_795] & 1) != 0) ? 1 : defaultKind
-    }
-
+    pub static fun effectiveLlvmKind(modeCode: u32, defaultKind: u32, _ fileMeta: Span<u32>) -> u32 spec { effects no_alloc, no_recursion } { (modeCode == 6 && fileMeta.count > 32_795 && (fileMeta[32_795] & 1) != 0) ? 1 : defaultKind }
     /// Tries `--fast` TPDE zero-LLVM paths (`wasm32`/`wasm32-component` first, then single-file ARM64/x86_64/RISC-V).
-    pub static fun tryAnyFastPath(
-        t0: u64, modeCode: u32, optFlags: u32, outPath: Str, fileCount: usize,
-        _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
-        _ tokPool: Span<u64>, _ fileMeta: Span<u32>, _ binPool: Span<u64>, _ binMeta: Span<u32>
-    ) -> i32 {
+    pub static fun tryAnyFastPath(t0: u64, modeCode: u32, optFlags: u32, outPath: Str, fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>, _ binPool: Span<u64>, _ binMeta: Span<u32>) -> i32 {
         let fwRc: i32 = DriverBuildExt.tryFastWasmBuild(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta)
-        if fwRc >= 0 { return fwRc }
-        DriverTpde.tryFastSingleFile(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta)
+        fwRc >= 0 ? fwRc : DriverTpde.tryFastSingleFile(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta)
     }
 
-    /// Encodes extended inline flags (`--embed-manifest`, `--timings`, `--deep`, `--freeze`, `--keep-seams`) into `parsed[7]` (`extFlags`).
+    /// Encodes extended inline flags (`--embed-manifest`, `--timings`, `--deep`, `--freeze`, `--keep-seams`, `--msl-std=3.2`) into `parsed[7]` (`extFlags`).
     pub static fun parseExtFlag(_ arg: Str, curExt: u64) -> u64 {
         if DriverFS.strEquals(arg, "--embed-manifest") { return curExt | 2 }
         if DriverFS.strEquals(arg, "--timings") { return curExt | 4 }
         if DriverFS.strEquals(arg, "--deep") { return curExt | 8 }
         if DriverFS.strEquals(arg, "--freeze") { return (curExt & 0xFFFF_FFDF) | 16 }
-        DriverFS.strEquals(arg, "--keep-seams") ? ((curExt & 0xFFFF_FFEF) | 32) : curExt
+        if DriverFS.strEquals(arg, "--keep-seams") { return (curExt & 0xFFFF_FFEF) | 32 }
+        DriverFS.strEquals(arg, "--msl-std=3.2") ? (curExt | 64) : curExt
+    }
+    /// Emits canonical MSL 4.0 (or MSL 3.2 when `(fileMeta[32_795] & 64) != 0`) `.metal` file from token pool (`0` leaks).
+    pub static fun runEmitMsl(t0: u64, outPath: Str, fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>) -> i32 {
+        var ast = Span<u32>.allocate(count: 262_144)
+        var extra = Span<u32>.allocate(count: 262_144)
+        var mslBuf = Span<u8>.allocate(count: 262_144)
+        defer { ast.deallocate()
+            extra.deallocate()
+            mslBuf.deallocate() }
+        var cur = Span<u32>(stack: 4)
+        var st = Span<u32>(stack: 16)
+        let msl32: bool = fileMeta.count > 32_795 && (fileMeta[32_795] & 64) != 0
+        MslEmitter.emitPrelude(msl32: msl32, &mslBuf, &cur)
+        for idx in 0..fileCount {
+            let fi = order[idx] as usize
+            let sOff = srcMeta[fi *% 2] as usize
+            let tO = fileMeta[idx *% 8] as usize
+            let fSrc: Span<u8> = srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))]
+            let fToks: Span<u64> = tokPool[tO..(tO +% (fileMeta[idx *% 8 +% 1] as usize))]
+            let root: u32 = AstModParser.parseModule(fSrc, fToks, &ast, &extra, &st)
+            if root != 0 && st[3] == 0 {
+                let rc: u32 = MslEmitter.emitModule(fSrc, fToks, ast, extra, moduleRoot: root, &mslBuf, &cur)
+                if rc != MslError.ok { DriverFS.printStr(rc == MslError.float3UniformBanned ? "al build --emit=msl: ERROR banned unpadded float3/half3/Simd3 in @repr(C) GPU uniform\n" : "al build --emit=msl: ERROR unsupported @repr(C) uniform field layout\n")
+                    return 2 }
+            }
+        }
+        let targetPath: Str = DriverFS.strEquals(outPath, "out.ll") ? "out.metal" : outPath
+        if !DriverFS.writeFile(targetPath, mslBuf, byteCount: cur[0] as usize) { DriverFS.printStr("al build --emit=msl: write failed\n")
+            return 2 }
+        DriverFS.printStr("al emit-msl: ")
+        DriverFS.printU32(cur[0])
+        DriverFS.printStr(msl32 ? " B MSL 3.2 -> " : " B MSL 4.0 -> ")
+        DriverFS.printStr(targetPath)
+        DriverFS.printStr(" (")
+        DriverFS.printMs(DriverFS.nowNs() -% t0)
+        DriverFS.printStr(")\n")
+        0
     }
 
     /// Returns `true` when `optFlags` targets `wasm32` (not `riscv64` or `all`).
@@ -297,29 +316,20 @@ pub struct DriverBuildExt {
     }
 
     private static fun appendBytes(_ path: Str, _ data: Span<u8>, byteCount: usize) -> bool {
-        let appendFlag: i32 = Target.os == .macOS ? 9 : 1025
-        let fd: i32 = open(path, appendFlag, 0)
+        let fd: i32 = open(path, Target.os == .macOS ? 9 : 1025, 0)
         if fd < 0 { return false }
         let ok: bool = DriverFS.writeAll(fd: fd, data, byteCount: byteCount)
         let _c: i32 = close(fd)
         ok
     }
-
     private static fun buildSidecarPath(_ outPath: Str, outBuf: inout Span<u8>) -> Str {
         let n: usize = DriverFS.copyStr(outPath, &outBuf, at: 0)
-        let base: usize = n > 0 ? (n -% 1) : 0
-        let _e: usize = DriverFS.copyStr(".alcert", &outBuf, at: base)
+        let _e: usize = DriverFS.copyStr(".alcert", &outBuf, at: n > 0 ? (n -% 1) : 0)
         outBuf.ptr
     }
-
-    private static fun isWasmMagic(_ buf: Span<u8>, len: usize) -> bool
-    spec { effects no_alloc, no_recursion } {
-        len >= 8 && buf[0] == 0 && buf[1] == 0x61 && buf[2] == 0x73 && buf[3] == 0x6D
-    }
-
+    private static fun isWasmMagic(_ buf: Span<u8>, len: usize) -> bool spec { effects no_alloc, no_recursion } { len >= 8 && buf[0] == 0 && buf[1] == 0x61 && buf[2] == 0x73 && buf[3] == 0x6D }
     private static fun appendManifestTrailer(_ outPath: Str, isWasm: bool, _ manifest: Span<u8>) -> bool {
         if !isWasm { return DriverBuildExt.appendBytes(outPath, manifest, byteCount: 352) }
-        // Valid WebAssembly Custom Section (id=0, uleb(357)=[0xE5,0x02], name="ALSM", 352B ALSM payload).
         var sec = Span<u8>(stack: 360)
         sec[0] = 0x00
         sec[1] = 0xE5
@@ -332,12 +342,8 @@ pub struct DriverBuildExt {
         for i in 0..352 { sec[8 +% i] = manifest[i] }
         DriverBuildExt.appendBytes(outPath, sec, byteCount: 360)
     }
-
-    private static fun buildPolicyFlags(_ optFlags: u32) -> u32
-    spec { effects no_alloc, no_recursion } {
-        AlCertBundle.flagZeroUnsafe
-            | ((optFlags & 262_144) != 0 ? AlCertBundle.flagTpdeCert : 0)
-            | ((optFlags & 16_384) != 0 ? AlCertBundle.flagPostRaCt : 0)
+    private static fun buildPolicyFlags(_ optFlags: u32) -> u32 spec { effects no_alloc, no_recursion } {
+        AlCertBundle.flagZeroUnsafe | ((optFlags & 262_144) != 0 ? AlCertBundle.flagTpdeCert : 0) | ((optFlags & 16_384) != 0 ? AlCertBundle.flagPostRaCt : 0)
     }
 
     /// Computes FIPS 180-4 SHA-256 over the built artifact `outPath`, encodes a 352-byte `ALSM` `SafetyManifest`
@@ -433,10 +439,7 @@ pub struct DriverBuildExt {
     }
 
     /// Stamps pipeline metadata slots `fileMeta[32_770..32_795]` (including Wave 51 `extFlags`).
-    pub static fun stampPipelineMeta(
-        cacheDir: Str, symsPtr: u64, symCnt: u32, optFlags: u32, linkFlags: u32, srcCap: u32,
-        _ preMeta: Span<u64>, fileMeta: inout Span<u32>
-    ) {
+    pub static fun stampPipelineMeta(cacheDir: Str, symsPtr: u64, symCnt: u32, optFlags: u32, linkFlags: u32, srcCap: u32, _ preMeta: Span<u64>, fileMeta: inout Span<u32>) {
         let cAddr: u64 = cacheDir
         fileMeta[32_770] = (cAddr & 0xFFFF_FFFF) as u32
         fileMeta[32_771] = (cAddr >> 32) as u32
@@ -460,13 +463,10 @@ pub struct DriverBuildExt {
     /// Runs post-build extensions (`wasm32-component` wrapping + `--embed-manifest` 352 B `ALSM`) after LLVM builds.
     pub static fun finishBuildExt(modeCode: u32, optFlags: u32, outPath: Str, _ fileMeta: Span<u32>) -> i32 {
         if modeCode != 6 && modeCode != 7 { return 0 }
-        let extFlags: u32 = fileMeta.count > 32_795 ? fileMeta[32_795] : 0
-        let wrc: i32 = DriverBuildExt.maybeWrapWasmComponent(outPath, extFlags: extFlags)
-        if wrc != 0 { return wrc }
-        DriverBuildExt.maybeEmbedSafetyManifest(outPath, optFlags: optFlags, fileMeta)
+        let wrc: i32 = DriverBuildExt.maybeWrapWasmComponent(outPath, extFlags: fileMeta.count > 32_795 ? fileMeta[32_795] : 0)
+        wrc != 0 ? wrc : DriverBuildExt.maybeEmbedSafetyManifest(outPath, optFlags: optFlags, fileMeta)
     }
 }
-
 test "DriverBuildExt flag parsing, export filtering, and TPDE wasm32 -> component round-trip" {
     expect(DriverBuildExt.isExtFlag("--embed-manifest") && DriverBuildExt.isExtFlag("--timings") && DriverBuildExt.isExtFlag("--deep"))
     expect(!DriverBuildExt.isExtFlag("--unknown"))

@@ -160,6 +160,7 @@ pub struct DriverCliAux {
         if DriverBuildExt.isAnyWasmTarget(val) { return base | 64 }
         if DriverFS.strEquals(val, "metal-air") { return base | 96 }
         if DriverCliAux.isArm64TargetName(val) { return base | 0xC000_0000 }
+        if DriverFS.strEquals(val, "arm64-maccatalyst") { return base | 0x4000_0000 | (3 << 24) }
         DriverFS.strEquals(val, "arm64-ios") ? (base | 0x4000_0000) : (DriverFS.strEquals(val, "arm64-iossim") ? (base | 0x8000_0000) : base)
     }
     /// Maps CLI `optFlags` target bits into the encoded `IntrinsicRegistry` `rep[10]` feature mask (`0x1000 | avail`, or `0` for host default).
