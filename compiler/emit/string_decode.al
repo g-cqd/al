@@ -143,12 +143,26 @@ pub struct StringDecode {
         p
     }
 
-    /// Decodes a single-quoted character literal (`'a'`, `'\n'`, `'\''`, `'\\'`) to its `u8` byte value.
+    private static fun hexNibble(_ ch: u8) -> i32 {
+        if ch >= 48 && ch <= 57 { return (ch -% 48) as i32 }
+        if ch >= 65 && ch <= 70 { return (ch -% 55) as i32 }
+        if ch >= 97 && ch <= 102 { return (ch -% 87) as i32 }
+        -1
+    }
+
+    /// Decodes a single-quoted character literal (`'a'`, `'\n'`, `'\xFF'`, `'\''`, `'\\'`) to its `u8` byte value.
     pub static fun decodeCharLiteral(_ src: Span<u8>, _ tok: u64) -> u64 {
         let off: usize = tokenOffset(tok)
         let len: usize = tokenLength(tok)
         if len < 3 || off +% len > src.count {
             return 0
+        }
+        if src[off +% 1] == 92 && len == 6 && src[off +% 2] == 120 {
+            let hi: i32 = StringDecode.hexNibble(src[off +% 3])
+            let lo: i32 = StringDecode.hexNibble(src[off +% 4])
+            if hi >= 0 && lo >= 0 {
+                return (((hi << 4) | lo) & 0xFF) as u64
+            }
         }
         if src[off +% 1] == 92 && len >= 4 {
             return StringDecode.decodeEscapeByte(src[off +% 2]) as u64
@@ -165,6 +179,26 @@ pub struct StringDecode {
         st[2] = 1
     }
 
+    private static fun tryDecodeHexEscape(
+        _ src: Span<u8>, xPos: usize, e: usize, writeBytes: bool, out: inout Span<u8>, st: inout Span<usize>
+    ) -> bool {
+        if xPos +% 2 >= e {
+            return false
+        }
+        let hi: i32 = StringDecode.hexNibble(src[xPos +% 1])
+        let lo: i32 = StringDecode.hexNibble(src[xPos +% 2])
+        if hi < 0 || lo < 0 {
+            return false
+        }
+        if writeBytes && st[1] < out.count {
+            out[st[1]] = (((hi << 4) | lo) & 0xFF) as u8
+        }
+        st[0] = xPos +% 3
+        st[1] +%= 1
+        st[2] = 0
+        true
+    }
+
     private static fun handleEscapeAt(
         _ src: Span<u8>, p: usize, e: usize, hashes: usize, isTriple: bool,
         writeBytes: bool, out: inout Span<u8>, st: inout Span<usize>
@@ -172,9 +206,13 @@ pub struct StringDecode {
         if src[p] != 92 || !StringDecode.matchesEscapeHashes(src, at: p, end: e, hashes: hashes) {
             return false
         }
-        let nb: u8 = src[p +% 1 +% hashes]
+        let xPos: usize = p +% 1 +% hashes
+        let nb: u8 = src[xPos]
         if hashes == 0 && isTriple && (nb == 10 || nb == 13) {
             StringDecode.skipNewlineContinuation(src, p: p, e: e, nb: nb, &st)
+            return true
+        }
+        if nb == 120 && StringDecode.tryDecodeHexEscape(src, xPos: xPos, e: e, writeBytes: writeBytes, &out, &st) {
             return true
         }
         if !StringDecode.isValidEscape(nb) {

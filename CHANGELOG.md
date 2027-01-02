@@ -4,6 +4,19 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [0.128.0] — Wave 128: Canonical Metal 4 / MSL 4.0 Emitter (`al build --emit=msl`), 4-Slice `arm64-maccatalyst` XCFramework, `GpuFaialWarp` v3 2D Image Tiles, `std/gpu/metal_dsl.al`, UI `--strict-specs` Polish & Wave 127 Gate #125 (`70f50c88`)
+
+- **Canonical Metal 4 / MSL 4.0 Emitter & 4-Slice Mac Catalyst XCFramework (`compiler/emit/msl_emit.al`, `compiler/driver/al_bundle.al`, `t_w128_emit_msl4_and_maccatalyst`):**
+  - Added `compiler/emit/msl_emit.al` (`495L`, `proven mod`) wired into `al build --emit=msl [--msl-std=3.2]` lowering `@repr(C)` GPU uniforms & `@gpu` compute kernels to canonical MSL 4.0 (verified 0-warning/0-error via `xcrun metal -std=metal4.0 -Werror` on macOS & iOS 26.2, auto-emitting `static_assert(sizeof/offsetof)` + C11 `_Static_assert`, and banning unpadded `float3`/`half3`/`Simd3` uniforms fail-closed).
+  - Added `--target arm64-maccatalyst` (`arm64-apple-ios26.0-macabi`, Mach-O `platform 6 minos 26.0`) and upgraded `al bundle --xcframework` to package all 4 Apple slices (`macos-arm64`, `ios-arm64`, `ios-arm64-simulator`, `ios-arm64-maccatalyst`) in `1.50 s` (`355/355 = 100.0%` coverage).
+- **`GpuFaialWarp` v3 2D Image Tiles & `std/gpu/metal_dsl.al` (`t_w128_gpu_faial_warp_v3_2d_tiles`, `t_w128_gpu_metal4_dsl`):**
+  - Upgraded `compiler/verify/gpu_faial_warp.al` to verify 2D `(lx, ly)` image tile injectivity, `ThreadgroupArray`/stack tile capacity bounds (`0 <= maxIdx < cap`), and P0 halo-load → `threadgroup_barrier()` → P1 3×3 stencil phase separation.
+  - Added `std/gpu/metal_dsl.al` (`391L`, `proven mod`, `#assert`-verified 16 B/32 B `@repr(C)`) exposing `Half4`, `Texture2DDesc`, `SamplerMode`, `ThreadgroupTile2D`, `FunctionConst`, Metal 4 `TensorDesc`, & `Metal4Gpu.{threadgroupBarrier,simdSum*,atomicFetchAddU32}` with CPU reference simulation & RUP bounds.
+- **UI `--strict-specs` Polish & Wave 127 Gate #125 (`125/125`, `1,460` files `0` lint):**
+  - Hardened `std/ui/core/floating.al` (`+1` RUP proof) and `std/ui/security/ui_guard.al` (`10` RUP proofs, `0` `--strict-specs` errors); added Wave 127 Gate #125 (`10/10` Beyond-SOTA UI + Re-Audit Polish suites) and synced `CHANGELOG.md` & `docs-site/content/reference/`.
+
+---
+
 ## [0.127.0] — Wave 127: Beyond-SOTA UI Suite (All 10 Tracks: Fluent DSL, Retina Rendering, 14 Desktop Widgets, Headless `UITestDriver`/`ReactiveScene`, `71` UI RUP Proofs, `DispatchTree`/`FloatingLayout`, `ui_guard` Security, `1.50 µs` SIMD Hit-Test & Metal 3.0 Liquid Glass, UTF-8 `TextEditBuffer`/`WindowRegistry`) + 100% Re-Audit Verifier/CT/`SimdEquiv` Polish + Wave 126 Gate #124 (`94cff3c7`)
 
 - **Beyond-SOTA UI Suite Across All 10 Tracks (`std/ui/*`, `std/graphics/render/metal_glass.al` — all `proven mod`, `<= 500L`, `0` lint, `0` leaks, `0` legacy UI aliases):**

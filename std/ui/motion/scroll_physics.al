@@ -347,6 +347,116 @@ pub struct SmoothScrollAxis {
     }
 }
 
+/// Formally verified magnetic detent hysteresis, asymptotic rubber-band clamping, and velocity-projected detent selection.
+pub struct DetentPhysics: Sendable {
+    /// Smooth Apple `c = 0.55` asymptotic rubber-band clamping outside `[minVal, maxVal]` (identity inside `[minVal, maxVal]`).
+    pub static fun rubberBandClamp(pos: f32, minVal: f32, maxVal: f32, dimension: f32) -> f32 spec { effects no_alloc, no_recursion } {
+        let a: f32 = FloatMath.sanitize(minVal, fallback: 0.0)
+        let b: f32 = FloatMath.sanitize(maxVal, fallback: a)
+        let lo: f32 = a <= b ? a : b
+        let hi: f32 = a <= b ? b : a
+        let p: f32 = FloatMath.sanitize(pos, fallback: lo)
+        if p < lo { return lo + ScrollMetrics.rubberBand(overscroll: p - lo, dimension: dimension) }
+        p > hi ? (hi + ScrollMetrics.rubberBand(overscroll: p - hi, dimension: dimension)) : p
+    }
+    /// RUP-certified detent step (`startIdx + dir` clamped strictly to `[0, count - 1]`, or `-1` when `count == 0`).
+    pub static fun stepDetentIndex(startIdx: i32, count: i32, dir: i32) -> i32
+    spec {
+        effects no_alloc, no_recursion
+        requires count >= 0 && count <= 1024 && startIdx >= -1 && startIdx <= 1024 && dir >= -1 && dir <= 1
+        ensures result >= -1 && result <= 1023 && (count == 0 ==> result == -1) && (count > 0 ==> (result >= 0 && result < count))
+    } {
+        if count == 0 { return -1 }
+        let base: i32 = startIdx < 0 ? 0 : (startIdx >= count ? (count - 1) : startIdx)
+        let next: i32 = base + dir
+        next < 0 ? 0 : (next >= count ? (count - 1) : next)
+    }
+    /// Finds the index of the nearest detent in `detents[0..count)` (`-1` when `count == 0`, strictly `< count` otherwise).
+    pub static fun nearestDetentIndex(target: f32, _ detents: Span<f32>, count: i32) -> i32
+    spec {
+        effects no_alloc, no_recursion
+        requires count >= 0 && count <= 1024 && (count as usize) <= detents.count
+        ensures result >= -1 && result <= 1023 && (count == 0 ==> result == -1) && (count > 0 ==> (result >= 0 && result < count))
+    } {
+        if count == 0 { return -1 }
+        let t: f32 = FloatMath.sanitize(target, fallback: 0.0)
+        var bestIdx: i32 = 0
+        var bestDist: f32 = FloatMath.abs(t - FloatMath.sanitize(detents[0], fallback: 0.0))
+        for i in 1..(count as usize) {
+            let d: f32 = FloatMath.abs(t - FloatMath.sanitize(detents[i], fallback: 0.0))
+            if d < bestDist {
+                bestDist = d
+                bestIdx = i as i32
+            }
+        }
+        bestIdx < 0 ? 0 : (bestIdx >= count ? (count - 1) : bestIdx)
+    }
+    /// Hysteresis magnetic detent snap: stays locked while `|pos - detents[lockedIndex]| <= releaseRadius`,
+    /// captures lock when `|pos - nearest| <= captureRadius` (`releaseRadius >= captureRadius`, zero boundary jitter).
+    pub static fun magneticSnapHysteresis(
+        pos: f32, _ detents: Span<f32>, count: i32, lockedIndex: i32, captureRadius: f32, releaseRadius: f32, outSnapped: inout Span<f32>
+    ) -> i32
+    spec {
+        effects no_alloc, no_recursion
+        requires count >= 0 && count <= 1024 && (count as usize) <= detents.count && outSnapped.count >= 1
+        ensures result >= -1 && result <= 1023 && (count == 0 ==> result == -1) && (count > 0 ==> (result >= -1 && result < count))
+    } {
+        let p: f32 = FloatMath.sanitize(pos, fallback: 0.0)
+        if count == 0 {
+            outSnapped[0] = p
+            return -1
+        }
+        let cap: f32 = FloatMath.max(FloatMath.sanitize(captureRadius, fallback: 0.0), 0.0)
+        let rel: f32 = FloatMath.max(FloatMath.sanitize(releaseRadius, fallback: cap), cap)
+        if lockedIndex >= 0 && lockedIndex < count {
+            let safeLock: i32 = lockedIndex > 1023 ? 1023 : lockedIndex
+            let lockVal: f32 = FloatMath.sanitize(detents[safeLock as usize], fallback: p)
+            if FloatMath.abs(p - lockVal) <= rel {
+                outSnapped[0] = lockVal
+                return safeLock >= count ? -1 : safeLock
+            }
+        }
+        let best: i32 = DetentPhysics.nearestDetentIndex(target: p, detents, count: count)
+        if best >= 0 && best < count {
+            let safeBest: i32 = best > 1023 ? 1023 : best
+            let bestVal: f32 = FloatMath.sanitize(detents[safeBest as usize], fallback: p)
+            if FloatMath.abs(p - bestVal) <= cap {
+                outSnapped[0] = bestVal
+                return safeBest >= count ? -1 : safeBest
+            }
+        }
+        outSnapped[0] = p
+        return -1
+    }
+    /// Projects resting position under constant deceleration `pos + (velocity * |velocity|) / (2 * decelRate)`.
+    pub static fun projectRestPosition(pos: f32, velocity: f32, decelRate: f32) -> f32 spec { effects no_alloc, no_recursion } {
+        let p: f32 = FloatMath.sanitize(pos, fallback: 0.0)
+        let v: f32 = FloatMath.clamp(FloatMath.sanitize(velocity, fallback: 0.0), lower: -50_000.0, upper: 50_000.0)
+        p + (v * FloatMath.abs(v)) / (2.0 * FloatMath.max(FloatMath.sanitize(decelRate, fallback: 2500.0), 1.0))
+    }
+    /// Selects target detent via velocity projection with directional single-step flick override when `|velocity| >= flickVelocityThreshold`.
+    pub static fun projectedDetentIndex(
+        pos: f32, velocity: f32, decelRate: f32, _ detents: Span<f32>, count: i32, startIdx: i32, flickVelocityThreshold: f32
+    ) -> i32
+    spec {
+        effects no_alloc, no_recursion
+        requires count >= 0 && count <= 1024 && (count as usize) <= detents.count && startIdx >= -1 && startIdx <= 1024
+        ensures result >= -1 && result <= 1023 && (count == 0 ==> result == -1) && (count > 0 ==> (result >= 0 && result < count))
+    } {
+        if count == 0 { return -1 }
+        let v: f32 = FloatMath.sanitize(velocity, fallback: 0.0)
+        let thresh: f32 = FloatMath.max(FloatMath.sanitize(flickVelocityThreshold, fallback: 400.0), 1.0)
+        let nearest: i32 = DetentPhysics.nearestDetentIndex(target: DetentPhysics.projectRestPosition(pos: pos, velocity: v, decelRate: decelRate), detents, count: count)
+        if FloatMath.abs(v) >= thresh {
+            let dir: i32 = v > 0.0 ? 1 : -1
+            let stepIdx: i32 = DetentPhysics.stepDetentIndex(startIdx: startIdx, count: count, dir: dir)
+            let chosen: i32 = dir > 0 ? (nearest > stepIdx ? nearest : stepIdx) : (nearest < stepIdx ? nearest : stepIdx)
+            return chosen < 0 ? 0 : (chosen >= count ? (count - 1) : chosen)
+        }
+        nearest < 0 ? 0 : (nearest >= count ? (count - 1) : nearest)
+    }
+}
+
 suite "Apple AppKit Scroll Physics & SwiftUI ScrollBehavior Options (RT-18 Hardened)" {
     test "matches Cates, Rubber-Band, huge-velocity cbrt, direct drag, and SwiftUI ScrollBounceBehavior/TargetBehavior" {
         let t2000: f32 = ScrollMetrics.catesDuration(velocity: 2000.0)

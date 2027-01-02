@@ -3701,6 +3701,28 @@ else
 fi
 }
 
+run_test_126() {
+    local TMP="$BASE_TMP/t_126"
+    local RES_FILE="$BASE_TMP/res_126.txt"
+    mkdir -p "$TMP"
+# 126. Wave 128 Permanent Gate (`t1332`): Canonical Metal 4 / MSL 4.0 emitter (`compiler/emit/msl_emit.al`),
+#      4-slice `arm64-maccatalyst` XCFramework (`t_w128_emit_msl4_and_maccatalyst`), `GpuFaialWarp` v3 2D
+#      image tiles & shared-memory bounds (`t_w128_gpu_faial_warp_v3_2d_tiles`), and Apple Metal 4 GPU DSL
+#      (`t_w128_gpu_metal4_dsl` + `std/gpu/metal_dsl.al`) (`5/5 suites passed, 0 failed`)!
+local o_bt=""
+if o_bt="$(cd "$ROOT" && "$AL_BIN" test -j 2 --auto \
+        compiler/emit/msl_emit.al \
+        compiler/tests/t_w128_emit_msl4_and_maccatalyst.al \
+        compiler/tests/t_w128_gpu_faial_warp_v3_2d_tiles.al \
+        compiler/tests/t_w128_gpu_metal4_dsl.al \
+        std/gpu/metal_dsl.al 2>&1)" \
+    && grep -q '5/5 suites passed, 0 failed' <<< "$o_bt"; then
+    ok "126. Wave 128 gate (5/5 Metal 4/MSL 4.0 emitter, 4-slice Mac Catalyst XCFramework, GpuFaialWarp v3 2D tiles & std/gpu/metal_dsl) passes"
+else
+    fail "126. Wave 128 gate failed: bt=$o_bt"
+fi
+}
+
 # Exact 1:1 per-file partition of every *.al and *.md file under $ROOT/std/
 # (max shard = 1 file, zero skips, zero duplicates; heavy dirs dispatched first at t=0 for LPT balance).
 STD_DOC_HEAVY=()
@@ -3774,7 +3796,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 125 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 125 126 65 66 67 68 69 70 71 72 73 74 36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -3818,7 +3840,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 125); do
+for tid in $(seq 1 126); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -3836,4 +3858,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 125 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 126 ]]

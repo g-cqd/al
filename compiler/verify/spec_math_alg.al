@@ -58,42 +58,31 @@ pub struct SpecMathAlg {
     /// Havocs all cached 2-variable difference constraints in `env` (called on variable mutation).
     pub static fun havocAllDiffs(env: inout Span<u64>) {
         if env.count < 4 { return }
-        let n = env[0] as usize
         let tag = SpecMathAlg.diffTag() as u64
-        for i in 0..n {
-            let b: usize = 4 +% (i *% 4)
-            if b +% 3 < env.count && (env[b +% 3] & tag) != 0 {
-                env[b +% 1] = 0
+        for i in 0..(env[0] as usize) { let b: usize = 4 +% (i *% 4)
+            if b +% 3 < env.count && (env[b +% 3] & tag) != 0 { env[b +% 1] = 0
                 env[b +% 2] = 0
-                env[b +% 3] |= 7
-            }
-        }
+                env[b +% 3] |= 7 } }
     }
 
     private static fun parseAddSubIdentConst(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, op: u32, lhs: u32, rhs: u32, outK: inout Span<u32>, outOff: inout Span<i64>) -> bool {
         var cv = Span<u64>(stack: 4)
-        if AstArena.nodeKind(ast, lhs) == AstKind.ident && SpecEnv.evalIntLit(src, tokens, ast, node: rhs, &cv) {
-            outK[0] = SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, lhs))
+        if AstArena.nodeKind(ast, lhs) == AstKind.ident && SpecEnv.evalIntLit(src, tokens, ast, node: rhs, &cv) { outK[0] = SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, lhs))
             let c = cv[0] as i64
             outOff[0] = (op == 53 || op == 58) ? (0 -% c) : c
-            return outK[0] != 0
-        }
-        if (op == 52 || op == 57) && AstArena.nodeKind(ast, rhs) == AstKind.ident && SpecEnv.evalIntLit(src, tokens, ast, node: lhs, &cv) {
-            outK[0] = SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, rhs))
+            return outK[0] != 0 }
+        if (op == 52 || op == 57) && AstArena.nodeKind(ast, rhs) == AstKind.ident && SpecEnv.evalIntLit(src, tokens, ast, node: lhs, &cv) { outK[0] = SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, rhs))
             outOff[0] = cv[0] as i64
-            return outK[0] != 0
-        }
+            return outK[0] != 0 }
         false
     }
 
     private static fun parseIdentPlusConst(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, outK: inout Span<u32>, outOff: inout Span<i64>) -> bool {
         if node == 0 { return false }
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.ident {
-            outK[0] = SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, node))
+        if k == AstKind.ident { outK[0] = SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, node))
             outOff[0] = 0
-            return outK[0] != 0
-        }
+            return outK[0] != 0 }
         if k != AstKind.binary { return false }
         let op: u32 = AstArena.nodeAux(ast, node)
         (op == 52 || op == 53 || op == 57 || op == 58) && SpecMathAlg.parseAddSubIdentConst(src, tokens, ast, op: op, lhs: AstArena.nodeA(ast, node), rhs: AstArena.nodeB(ast, node), &outK, &outOff)
@@ -110,9 +99,7 @@ pub struct SpecMathAlg {
         }
     }
 
-    private static fun flipCmp(_ op: u32) -> u32 {
-        op == 45 ? 46 : (op == 46 ? 45 : (op == 50 ? 51 : (op == 51 ? 50 : op)))
-    }
+    private static fun flipCmp(_ op: u32) -> u32 { op == 45 ? 46 : (op == 46 ? 45 : (op == 50 ? 51 : (op == 51 ? 50 : op))) }
 
     private static fun tryApplySubConstDiff(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, op: u32, diffN: u32, c: i64, env: inout Span<u64>) -> bool {
         if diffN == 0 || AstArena.nodeKind(ast, diffN) != AstKind.binary { return false }
@@ -387,6 +374,84 @@ pub struct SpecMathAlg {
             return 1
         }
         (SpecMathAlg.isOneSidedDiffRefuted(dUb: dUb, op: op, dLo: dLo, dHi: dHi) || strict) ? 2 : 0
+    }
+
+    private static fun typeLoBound(_ ty: u64, lim: i64) -> i64 { ty == 5 ? -128 : (ty == 6 ? -32_768 : (ty == 7 ? -2_147_483_648 : (ty == 8 ? (0 -% lim) : 0))) }
+    private static fun typeHiBound(_ ty: u64, lim: i64) -> i64 { ty == 1 ? 255 : (ty == 2 ? 65_535 : (ty == 3 ? 4_294_967_295 : (ty == 5 ? 127 : (ty == 6 ? 32_767 : (ty == 7 ? 2_147_483_647 : lim))))) }
+
+    private static fun finishGuardedWrap(op: u32, ty: u64, resLo: i64, resHi: i64, inexact: u64, lim: i64, out: inout Span<u64>) -> bool {
+        let tMin: i64 = SpecMathAlg.typeLoBound(ty, lim: lim)
+        let tMax: i64 = SpecMathAlg.typeHiBound(ty, lim: lim)
+        if resLo >= tMin && resHi <= tMax { out[0] = resLo as u64
+            out[1] = resHi as u64
+            out[2] = inexact | (ty << 8)
+            return true }
+        if op == 58 && ty >= 5 && ty <= 7 { out[0] = tMin as u64
+            out[1] = tMax as u64
+            out[2] = ty << 8
+            return true }
+        false
+    }
+
+    /// Evaluates guarded non-wrapping `+%` (`57`) / `-%` (`58`) with exact intervals inside the operand type's bounds.
+    pub static fun evalGuardedWrapAddSub(op: u32, _ lv: Span<u64>, _ rv: Span<u64>, inexact: u64, out: inout Span<u64>) -> bool {
+        if (op != 57 && op != 58) || (lv[2] & 3) != 0 || (rv[2] & 3) != 0 { return false }
+        let lTy: u64 = (lv[2] >> 8) & 15
+        let ty: u64 = lTy != 0 ? lTy : ((rv[2] >> 8) & 15)
+        let lim: i64 = 1_000_000_000_000_000_000
+        let aLo = lv[0] as i64
+        let aHi = lv[1] as i64
+        let bLo = rv[0] as i64
+        let bHi = rv[1] as i64
+        if ty < 1 || ty > 8 || !SpecEnv.inSafeRange(aLo, aHi, lim) || !SpecEnv.inSafeRange(bLo, bHi, lim) { return false }
+        let resLo: i64 = op == 57 ? (aLo +% bLo) : (aLo -% bHi)
+        let resHi: i64 = op == 57 ? (aHi +% bHi) : (aHi -% bLo)
+        SpecMathAlg.finishGuardedWrap(op: op, ty: ty, resLo: resLo, resHi: resHi, inexact: inexact, lim: lim, &out)
+    }
+
+    /// Copies an interval triple `[lo, hi, flags]` from `srcV` into `out` and returns `true`.
+    pub static fun copyInterval(_ srcV: Span<u64>, out: inout Span<u64>) -> bool { out[0] = srcV[0]
+        out[1] = srcV[1]
+        out[2] = srcV[2]
+        true }
+
+    private static fun joinOneSidedTernary(_ tv: Span<u64>, _ ev: Span<u64>, ub: u64, tyBits: u64, propSignedWrap: bool, out: inout Span<u64>) -> bool {
+        if ub == 3 { if propSignedWrap { out[0] = 0
+                out[1] = 0
+                out[2] = 3
+                return true }
+            return false }
+        let inex: u64 = (tv[2] | ev[2]) & 4
+        if ub == 2 { let t0 = tv[0] as i64
+            let e0 = ev[0] as i64
+            out[0] = (t0 < e0 ? t0 : e0) as u64
+            out[1] = 0
+            out[2] = 2 | tyBits | inex
+            return true }
+        let t1 = tv[1] as i64
+        let e1 = ev[1] as i64
+        out[0] = 0
+        out[1] = (t1 > e1 ? t1 : e1) as u64
+        out[2] = 1 | tyBits | inex
+        true
+    }
+
+    /// Joins narrowed ternary arm intervals `tv` and `ev`, preserving type-width tags and one-sided bounds.
+    pub static fun joinTernaryArms(_ tv: Span<u64>, _ ev: Span<u64>, isIdentCond: bool, isSimpleExactCond: bool, propSignedWrap: bool, out: inout Span<u64>) -> bool {
+        let tTy: u64 = tv[2] & 0x0F00
+        let tyBits: u64 = tTy != 0 ? tTy : (ev[2] & 0x0F00)
+        let ub: u64 = (tv[2] | ev[2]) & 3
+        if ub != 0 { return SpecMathAlg.joinOneSidedTernary(tv, ev, ub: ub, tyBits: tyBits, propSignedWrap: propSignedWrap, &out) }
+        let t0 = tv[0] as i64
+        let e0 = ev[0] as i64
+        let t1 = tv[1] as i64
+        let e1 = ev[1] as i64
+        out[0] = (t0 < e0 ? t0 : e0) as u64
+        out[1] = (t1 > e1 ? t1 : e1) as u64
+        let lim: i64 = 9_223_372_036_854_775_806
+        let contiguous: bool = t1 <= lim && e1 <= lim && t0 <= e1 +% 1 && e0 <= t1 +% 1
+        out[2] = ((isIdentCond || (isSimpleExactCond && contiguous)) ? ((tv[2] | ev[2]) & 4) : 4) | tyBits
+        true
     }
 
     /// Checks a 2-variable relational `ensures` (`lhs - rhs op 0`) using canonical `diff(baseA, baseB)` in `env`.

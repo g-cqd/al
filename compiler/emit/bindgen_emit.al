@@ -63,20 +63,16 @@ pub struct BindgenEmit {
             lo = BindgenEmit.skipWs(s, pos0: lo +% 6, hi: hi)
             BindgenEmit.emitCType(s, lo0: lo, hi0: hi, &out, &pos)
             BindgenEmit.pushBytes(b" *", &out, &pos)
-            return
-        }
+            return }
         if s[lo] == '*' {
             let iLo: usize = BindgenEmit.skipWs(s, pos0: lo +% 1, hi: hi)
             let isc: u32 = BindgenLex.scalarCode(s, lo: iLo, hi: hi)
             if isc != 0 { BindgenLex.pushCScalar(isc, &out, &pos) } else if BindgenLex.findDeclaredTypeKind(s, s, lo: iLo, hi: hi) != 0 { BindgenEmit.pushSlice(s, lo: iLo, hi: hi, &out, &pos) } else { BindgenEmit.pushBytes(b"void", &out, &pos) }
             BindgenEmit.pushBytes(b" *", &out, &pos)
-            return
-        }
-        if BindgenEmit.matchAt(s, at: lo, hi: hi, b"Span<") && s[hi -% 1] == '>' {
-            BindgenEmit.pushBytes(b"al_span_", &out, &pos)
+            return }
+        if BindgenEmit.isSpanType(s, lo: lo, hi: hi) { BindgenEmit.pushBytes(b"al_span_", &out, &pos)
             BindgenEmit.pushSlice(s, lo: lo +% 5, hi: hi -% 1, &out, &pos)
-            return
-        }
+            return }
         BindgenEmit.emitCScalarOrUser(s, lo: lo, hi: hi, &out, &pos)
     }
     private static fun emitPyType(_ s: Span<u8>, lo0: usize, hi0: usize, out: inout Span<u8>, pos: inout Span<usize>) {
@@ -108,6 +104,16 @@ pub struct BindgenEmit {
         BindgenEmit.pushSlice(s, lo: lo, hi: hi, &out, &pos)
         if BindgenLex.isCKeyword(s, lo: lo, hi: hi) { BindgenEmit.pushByte('_', &out, &pos) }
     }
+    private static fun isSpanType(_ s: Span<u8>, lo: usize, hi: usize) -> bool { hi > lo +% 5 && BindgenEmit.matchAt(s, at: lo, hi: hi, b"Span<") && s[hi -% 1] == '>' }
+    private static fun emitSwiftSpan(_ s: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
+        let eLo: usize = BindgenEmit.skipWs(s, pos0: lo +% 5, hi: hi -% 1)
+        let eHi: usize = BindgenEmit.trimEnd(s, lo: eLo, hi0: hi -% 1)
+        let sc: u32 = BindgenLex.scalarCode(s, lo: eLo, hi: eHi)
+        if sc >= 1 && sc <= 13 { BindgenEmit.pushBytes(b"al_span_", &out, &pos)
+            BindgenEmit.pushSlice(s, lo: eLo, hi: eHi, &out, &pos)
+            return }
+        BindgenEmit.pushBytes(b"UnsafeMutableRawPointer?", &out, &pos)
+    }
     private static fun emitSwiftType(_ s: Span<u8>, lo0: usize, hi0: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         var lo: usize = BindgenEmit.skipWs(s, pos0: lo0, hi: hi0)
         let hi: usize = BindgenEmit.trimEnd(s, lo: lo, hi0: hi0)
@@ -117,15 +123,15 @@ pub struct BindgenEmit {
             lo = BindgenEmit.skipWs(s, pos0: lo +% 6, hi: hi)
             BindgenEmit.pushBytes(b"UnsafeMutablePointer<", &out, &pos)
             BindgenEmit.emitSwiftType(s, lo0: lo, hi0: hi, &out, &pos)
-            BindgenEmit.pushBytes(b">?", &out, &pos)
-            return
-        }
+            BindgenEmit.pushBytes(BindgenEmit.isSpanType(s, lo: lo, hi: hi) ? b">" : b">?", &out, &pos)
+            return }
         if s[lo] == '*' {
             BindgenEmit.pushBytes(b"UnsafeMutablePointer<", &out, &pos)
             BindgenEmit.emitSwiftScalarOrUser(s, lo: lo +% 1, hi: hi, &out, &pos)
             BindgenEmit.pushBytes(b">?", &out, &pos)
-            return
-        }
+            return }
+        if BindgenEmit.isSpanType(s, lo: lo, hi: hi) { BindgenEmit.emitSwiftSpan(s, lo: lo, hi: hi, &out, &pos)
+            return }
         BindgenEmit.emitSwiftScalarOrUser(s, lo: lo, hi: hi, &out, &pos)
     }
     private static fun emitSwiftGuard(_ s: Span<u8>, nameLo: usize, nameHi: usize, zKind: u32, isPost: bool, out: inout Span<u8>, pos: inout Span<usize>) {
@@ -442,23 +448,20 @@ pub struct BindgenEmit {
 
     /// Emits default shared CMake 3.20+ integration snippet (`--cmake` / `--cmake=shared`); returns exported count.
     pub static fun emitCMakeSnippet(_ src: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) -> u32 { BindgenEmit.emitCMakeMode(src, mode: 0, &out, &pos) }
-
     /// Emits the shared, deduplicated `AlRuntime.swift` (`AlSecretBytes` zeroizing container) once per Swift target.
     pub static fun emitSwiftRuntime(out: inout Span<u8>, pos: inout Span<usize>) {
         BindgenEmit.pushBytes(b"// Auto-generated shared AlRuntime.swift (emit once per Swift target — AL-SEC-37)\nimport Foundation\n#if canImport(Darwin)\nimport Darwin\n#endif\n\n/// Zeroizing secret byte container (`memset_s` on Darwin, volatile byte wipe fallback elsewhere).\npublic final class AlSecretBytes: @unchecked Sendable {\n    private let storage: UnsafeMutableBufferPointer<UInt8>\n    public var count: Int { storage.count }\n    public init(count: Int) {\n        precondition(count >= 0, \"al FFI: negative secret buffer count\")\n        let ptr = count > 0 ? UnsafeMutablePointer<UInt8>.allocate(capacity: count) : nil\n        if let p = ptr { p.initialize(repeating: 0, count: count) }\n        self.storage = UnsafeMutableBufferPointer(start: ptr, count: count)\n    }\n    public init(copying bytes: UnsafeBufferPointer<UInt8>) {\n        let n = bytes.count\n        let ptr = n > 0 ? UnsafeMutablePointer<UInt8>.allocate(capacity: n) : nil\n        if let p = ptr, let src = bytes.baseAddress { p.initialize(from: src, count: n) }\n        self.storage = UnsafeMutableBufferPointer(start: ptr, count: n)\n    }\n    public func withUnsafeBufferPointer<R>(_ body: (UnsafeBufferPointer<UInt8>) throws -> R) rethrows -> R { try body(UnsafeBufferPointer(storage)) }\n    public func withUnsafeMutableBufferPointer<R>(_ body: (UnsafeMutableBufferPointer<UInt8>) throws -> R) rethrows -> R { try body(storage) }\n    deinit {\n        if let p = storage.baseAddress, storage.count > 0 {\n            #if canImport(Darwin)\n            _ = memset_s(p, storage.count, 0, storage.count)\n            #else\n            for i in 0..<storage.count { p.advanced(by: i).pointee = 0 }\n            #endif\n            p.deallocate()\n        }\n    }\n}\n", &out, &pos)
     }
-
     /// Emits a Proof-Carrying Swift 6 bridge (`~Copyable` for `linear struct`, deduplicated `AlSecretBytes` when `includeRuntime == false`).
     pub static fun emitSwiftBridgeWithOptions(_ src: Span<u8>, includeRuntime: bool, out: inout Span<u8>, pos: inout Span<usize>) -> u32 {
         var modGuard = Span<u8>(stack: 160)
         var mgPos = Span<usize>(stack: 1)
         BindgenLex.emitModuleGuardIdent(src, &modGuard, &mgPos)
         BindgenEmit.pushBytes(b"// Auto-generated by al bindgen --swift (AL-SEC-37 proof-carrying Swift 6 shim)\n// Import the paired C11 header via a bridging header or modulemap.\nimport Foundation\n", &out, &pos)
-        if includeRuntime {
-            BindgenEmit.pushBytes(b"#if !AL_SHARED_RUNTIME\n", &out, &pos)
+        if includeRuntime { BindgenEmit.pushBytes(b"#if !AL_SHARED_RUNTIME\n", &out, &pos)
             BindgenEmit.emitSwiftRuntime(&out, &pos)
-            BindgenEmit.pushBytes(b"#endif // !AL_SHARED_RUNTIME\n\n", &out, &pos)
-        } else { BindgenEmit.pushBytes(b"// Shared `AlSecretBytes` provided by AlRuntime.swift.\n\n", &out, &pos) }
+            BindgenEmit.pushBytes(b"#endif // !AL_SHARED_RUNTIME\n\n", &out, &pos) }
+        else { BindgenEmit.pushBytes(b"// Shared `AlSecretBytes` provided by AlRuntime.swift.\n\n", &out, &pos) }
         let _na: u32 = BindgenLex.emitSwiftLinearDecl(src, aliasesOnly: true, &out, &pos)
         BindgenEmit.pushBytes(b"public enum AlBridge_", &out, &pos)
         BindgenEmit.pushSlice(modGuard, lo: 0, hi: mgPos[0], &out, &pos)
@@ -481,12 +484,9 @@ test "BindgenEmit emits C11 headers, Python ctypes, CMake target, and AL-SEC-37 
     let nA: u32 = BindgenEmit.emitCHeader(srcA, &hA, &pA)
     var hB = Span<u8>(stack: 4096)
     var pB = Span<usize>(stack: 1)
-    let nB: u32 = BindgenEmit.emitCHeader(srcB, &hB, &pB)
-    expect(nA == 2 && nB == 1 && BindgenLex.containsBytes(hA, len: pA[0], b"#pragma once") && BindgenLex.containsBytes(hA, len: pA[0], b"AL_BINDGEN_GENERALS_AUDIO_H"))
-    expect(BindgenLex.containsBytes(hB, len: pB[0], b"AL_BINDGEN_GENERALS_PHYSICS_H") && BindgenLex.containsBytes(hA, len: pA[0], b"AL_BINDGEN_SPANS_H"))
-    expect(BindgenLex.containsBytes(hA, len: pA[0], b"const float * AL_COUNTED_BY(a_len) a, size_t a_len"))
-    expect(BindgenLex.containsBytes(hA, len: pA[0], b"float * AL_COUNTED_BY(dst_cap) dst, size_t dst_cap, size_t *dst_out_len"))
-    expect(BindgenLex.containsBytes(hB, len: pB[0], b"uint8_t * AL_COUNTED_BY(out_cap) out, size_t out_cap, size_t *out_out_len"))
+    expect(nA == 2 && BindgenEmit.emitCHeader(srcB, &hB, &pB) == 1 && BindgenLex.containsBytes(hA, len: pA[0], b"#pragma once") && BindgenLex.containsBytes(hA, len: pA[0], b"AL_BINDGEN_GENERALS_AUDIO_H"))
+    expect(BindgenLex.containsBytes(hB, len: pB[0], b"AL_BINDGEN_GENERALS_PHYSICS_H") && BindgenLex.containsBytes(hA, len: pA[0], b"AL_BINDGEN_SPANS_H") && BindgenLex.containsBytes(hA, len: pA[0], b"const float * AL_COUNTED_BY(a_len) a, size_t a_len"))
+    expect(BindgenLex.containsBytes(hA, len: pA[0], b"float * AL_COUNTED_BY(dst_cap) dst, size_t dst_cap, size_t *dst_out_len") && BindgenLex.containsBytes(hB, len: pB[0], b"uint8_t * AL_COUNTED_BY(out_cap) out, size_t out_cap, size_t *out_out_len"))
     var pyOut = Span<u8>(stack: 4096)
     var pyPos = Span<usize>(stack: 1)
     expect(BindgenEmit.emitPythonCtypes(srcA, &pyOut, &pyPos) == 2 && pyPos[0] > 300)

@@ -73,6 +73,7 @@ pub struct SpecEval {
         if SpecMathAlg.evalBitOrModInterval(op: op, lOk: lOk, rOk: rOk, lv, rv, &out) { return true }
         if !lOk || !rOk || (lv[2] & 3) != 0 || (rv[2] & 3) != 0 { return false }
         let inexact: u64 = SpecEval.depInexactBit(src, tokens, ast, lhsN: lhsN, rhsN: rhsN, lv, rv)
+        if SpecMathAlg.evalGuardedWrapAddSub(op: op, lv, rv, inexact: inexact, &out) { return true }
         if SpecEnv.combineAddSub(op: op, aLo: lv[0] as i64, aHi: lv[1] as i64, bLo: rv[0] as i64, bHi: rv[1] as i64, &out)
             || SpecEnv.combineMulDivShift(op: op, aLo: lv[0] as i64, aHi: lv[1] as i64, bLo: rv[0] as i64, bHi: rv[1] as i64, &out) {
             out[2] |= inexact
@@ -87,32 +88,60 @@ pub struct SpecEval {
         AstArena.nodeKind(ast, condN) == AstKind.binary && AstArena.nodeAux(ast, condN) == 45
     }
 
-    /// Evaluates a ternary expression `c ? t : e` by joining both arm intervals.
+    private static fun applyNegatedTernaryCond(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, condN: u32, env: inout Span<u64>) {
+        if condN == 0 { return }
+        let ck: u32 = AstArena.nodeKind(ast, condN)
+        if ck == AstKind.unary && AstArena.nodeAux(ast, condN) == 71 { SpecEval.applyRequires(src, tokens, ast, exprN: AstArena.nodeA(ast, condN), depth: 0, &env)
+            return }
+        if ck != AstKind.binary { return }
+        let op: u32 = AstArena.nodeAux(ast, condN)
+        if op == 68 { SpecEval.applyNegatedTernaryCond(src, tokens, ast, condN: AstArena.nodeA(ast, condN), &env)
+            SpecEval.applyNegatedTernaryCond(src, tokens, ast, condN: AstArena.nodeB(ast, condN), &env)
+            return }
+        let negOp: u32 = SpecEval.negateCmpOp(op)
+        if negOp != 0 { SpecEval.applyOneRequireCmp(src, tokens, ast, op: negOp, lhs: AstArena.nodeA(ast, condN), rhs: AstArena.nodeB(ast, condN), &env) }
+    }
+
+    private static fun isSimpleExactCmp(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ env: Span<u64>, condN: u32) -> bool {
+        if condN == 0 || AstArena.nodeKind(ast, condN) != AstKind.binary || SpecEval.negateCmpOp(AstArena.nodeAux(ast, condN)) == 0 { return false }
+        var norm = Span<u32>(stack: 4)
+        if !SpecEval.normalizeConstBound(ast, op: AstArena.nodeAux(ast, condN), lhsN: AstArena.nodeA(ast, condN), rhsN: AstArena.nodeB(ast, condN), &norm) || AstArena.nodeKind(ast, norm[0]) != AstKind.ident { return false }
+        let b: usize = SpecEnv.findVar(env, k: SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, norm[0])))
+        b != 0xFFFF_FFFF && (env[b +% 3] & 4) == 0
+    }
+
+    private static fun evalTernaryNarrowed(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, node: u32, pair: usize, depth: u32, out: inout Span<u64>
+    ) -> bool {
+        let condN: u32 = AstArena.nodeA(ast, node)
+        var envT = Span<u64>(stack: 516)
+        var envE = Span<u64>(stack: 516)
+        SpecEnv.copyEnv(env, &envT)
+        SpecEnv.copyEnv(env, &envE)
+        SpecEval.applyRequires(src, tokens, ast, exprN: condN, depth: 0, &envT)
+        SpecEval.applyNegatedTernaryCond(src, tokens, ast, condN: condN, &envE)
+        let tDead: bool = SpecEnv.hasEmptyInterval(envT)
+        let eDead: bool = SpecEnv.hasEmptyInterval(envE)
+        if tDead && eDead { return false }
+        var tv = Span<u64>(stack: 4)
+        var ev = Span<u64>(stack: 4)
+        if tDead { return SpecEval.evalInterval(src, tokens, ast, extra, envE, node: extra[pair +% 1], depth: depth +% 1, &ev) && SpecMathAlg.copyInterval(ev, &out) }
+        if eDead { return SpecEval.evalInterval(src, tokens, ast, extra, envT, node: extra[pair], depth: depth +% 1, &tv) && SpecMathAlg.copyInterval(tv, &out) }
+        if !SpecEval.evalInterval(src, tokens, ast, extra, envT, node: extra[pair], depth: depth +% 1, &tv) || !SpecEval.evalInterval(src, tokens, ast, extra, envE, node: extra[pair +% 1], depth: depth +% 1, &ev) { return false }
+        SpecMathAlg.joinTernaryArms(tv, ev, isIdentCond: AstArena.nodeKind(ast, condN) == AstKind.ident, isSimpleExactCond: SpecEval.isSimpleExactCmp(src, tokens, ast, env, condN: condN), propSignedWrap: SpecEval.shouldPropagateSignedWrapTernary(ast, node: node, tv, ev), &out)
+    }
+
+    /// Evaluates a ternary expression `c ? t : e` by narrowing and joining both arm intervals.
     pub static fun evalTernaryInterval(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, node: u32, depth: u32, out: inout Span<u64>
     ) -> bool {
         let pair = AstArena.nodeB(ast, node) as usize
         if pair +% 1 >= extra.count { return false }
+        if depth <= 10 { return SpecEval.evalTernaryNarrowed(src, tokens, ast, extra, env, node: node, pair: pair, depth: depth, &out) }
         var tv = Span<u64>(stack: 4)
         var ev = Span<u64>(stack: 4)
         if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: extra[pair], depth: depth +% 1, &tv) || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: extra[pair +% 1], depth: depth +% 1, &ev) { return false }
-        if (tv[2] & 3) != 0 || (ev[2] & 3) != 0 {
-            if SpecEval.shouldPropagateSignedWrapTernary(ast, node: node, tv, ev) {
-                out[0] = 0
-                out[1] = 0
-                out[2] = 3
-                return true
-            }
-            return false
-        }
-        let t0 = tv[0] as i64
-        let e0 = ev[0] as i64
-        let t1 = tv[1] as i64
-        let e1 = ev[1] as i64
-        out[0] = (t0 < e0 ? t0 : e0) as u64
-        out[1] = (t1 > e1 ? t1 : e1) as u64
-        out[2] = AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) == AstKind.ident ? ((tv[2] | ev[2]) & 4) : 4
-        true
+        SpecMathAlg.joinTernaryArms(tv, ev, isIdentCond: AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) == AstKind.ident, isSimpleExactCond: false, propSignedWrap: SpecEval.shouldPropagateSignedWrapTernary(ast, node: node, tv, ev), &out)
     }
 
     private static fun evalCastInterval(
@@ -270,17 +299,7 @@ pub struct SpecEval {
         }
     }
 
-    pub static fun negateCmpOp(_ op: u32) -> u32 {
-        switch op {
-            case 45 { 51 }
-            case 50 { 46 }
-            case 46 { 50 }
-            case 51 { 45 }
-            case 48 { 49 }
-            case 49 { 48 }
-            default { 0 }
-        }
-    }
+    pub static fun negateCmpOp(_ op: u32) -> u32 { op == 45 ? 51 : (op == 50 ? 46 : (op == 46 ? 50 : (op == 51 ? 45 : (op == 48 ? 49 : (op == 49 ? 48 : 0))))) }
 
     pub static fun isConstNode(_ ast: Span<u32>, node: u32) -> bool {
         let k: u32 = AstArena.nodeKind(ast, node)
@@ -289,18 +308,14 @@ pub struct SpecEval {
     }
 
     pub static fun normalizeConstBound(_ ast: Span<u32>, op: u32, lhsN: u32, rhsN: u32, norm: inout Span<u32>) -> bool {
-        if SpecEval.isConstNode(ast, node: rhsN) {
-            norm[0] = lhsN
+        if SpecEval.isConstNode(ast, node: rhsN) { norm[0] = lhsN
             norm[1] = rhsN
             norm[2] = op
-            return true
-        }
-        if SpecEval.isConstNode(ast, node: lhsN) {
-            norm[0] = rhsN
+            return true }
+        if SpecEval.isConstNode(ast, node: lhsN) { norm[0] = rhsN
             norm[1] = lhsN
             norm[2] = SpecEval.flipCmpOp(op)
-            return true
-        }
+            return true }
         false
     }
 
@@ -353,31 +368,18 @@ pub struct SpecEval {
     }
 
     /// Flips directional comparison opcodes (`<` <-> `>`, `<=` <-> `>=`).
-    pub static fun flipCmpOp(_ op: u32) -> u32 {
-        switch op {
-            case 45 { 46 }
-            case 46 { 45 }
-            case 50 { 51 }
-            case 51 { 50 }
-            default { op }
-        }
-    }
+    pub static fun flipCmpOp(_ op: u32) -> u32 { op == 45 ? 46 : (op == 46 ? 45 : (op == 50 ? 51 : (op == 51 ? 50 : op))) }
 
     private static fun applyOneRequireCmp(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, op: u32, lhs: u32, rhs: u32, env: inout Span<u64>) {
         var cval = Span<u64>(stack: 4)
         var isSelf = Span<u8>(stack: 1)
         var k: u32 = 0
         var effOp: u32 = op
-        if SpecEnv.evalIntLit(src, tokens, ast, node: rhs, &cval) {
-            k = SpecEval.varOrSelfKey(src, tokens, ast, node: lhs, &isSelf)
-        } else if SpecEnv.evalIntLit(src, tokens, ast, node: lhs, &cval) {
-            k = SpecEval.varOrSelfKey(src, tokens, ast, node: rhs, &isSelf)
-            effOp = SpecEval.flipCmpOp(op)
-        }
-        if k == 0 {
-            SpecMathAlg.applyTwoVarDiffRequire(src, tokens, ast, op: op, lhs: lhs, rhs: rhs, &env)
-            return
-        }
+        if SpecEnv.evalIntLit(src, tokens, ast, node: rhs, &cval) { k = SpecEval.varOrSelfKey(src, tokens, ast, node: lhs, &isSelf) }
+        else if SpecEnv.evalIntLit(src, tokens, ast, node: lhs, &cval) { k = SpecEval.varOrSelfKey(src, tokens, ast, node: rhs, &isSelf)
+            effOp = SpecEval.flipCmpOp(op) }
+        if k == 0 { SpecMathAlg.applyTwoVarDiffRequire(src, tokens, ast, op: op, lhs: lhs, rhs: rhs, &env)
+            return }
         let c = cval[0] as i64
         switch effOp {
             case 48 { SpecEnv.narrowVar(&env, k: k, nLo: c, nHi: c, nUb: 0) }
@@ -387,10 +389,8 @@ pub struct SpecEval {
             case 45 { SpecEnv.narrowVar(&env, k: k, nLo: 0, nHi: c -% 1, nUb: 1) }
             default {}
         }
-        if isSelf[0] != 0 {
-            let sb: usize = SpecEnv.findVar(env, k: k)
-            if sb != 0xFFFF_FFFF && sb +% 3 < env.count { env[sb +% 3] = (env[sb +% 3] | 0x1_0000) & (~(0x2_0000 as u64)) }
-        }
+        if isSelf[0] != 0 { let sb: usize = SpecEnv.findVar(env, k: k)
+            if sb != 0xFFFF_FFFF && sb +% 3 < env.count { env[sb +% 3] = (env[sb +% 3] | 0x1_0000) & (~(0x2_0000 as u64)) } }
     }
 
     private static fun applyEqDisjRequires(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, lhs: u32, rhs: u32, env: inout Span<u64>) {

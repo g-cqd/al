@@ -67,7 +67,8 @@ pub struct FloatMath: Sendable {
     }
 
     /// IEEE-754 hardware square root (`fsqrt` on ARM64 / `sqrtss` on x86-64); returns `0.0` for `<= 0` or NaN/Inf.
-    pub static fun sqrt(_ value: f32) -> f32 {
+    pub static fun sqrt(_ value: f32) -> f32
+    spec { effects no_alloc, no_recursion } {
         if !FloatMath.isFinite(value) || value <= 0.0 {
             return 0.0
         }
@@ -75,11 +76,65 @@ pub struct FloatMath: Sendable {
     }
 
     /// Multiplies `value` by `2^exponent` (`|exponent| <= 127`) in O(1) via IEEE-754 exponent construction.
-    pub static fun scaleByPowerOfTwo(_ value: f32, exponent: i32) -> f32 {
+    pub static fun scaleByPowerOfTwo(_ value: f32, exponent: i32) -> f32
+    spec { effects no_alloc, no_recursion } {
         if value == 0.0 || !FloatMath.isFinite(value) { return value }
         let k: i32 = exponent > 127 ? 127 : (exponent < -127 ? -127 : exponent)
         if k == -127 { return value * 0.5 * Math.bitsToF32(0x0080_0000) }
         value * Math.bitsToF32(((k +% 127) as u32) << 23)
+    }
+
+    /// Deterministic base-2 exponential `2^value` (exact on integers, `< 2 ULP` across normal `f32` range).
+    pub static fun exp2(_ value: f32) -> f32
+    spec { effects no_alloc, no_recursion } {
+        if !FloatMath.isFinite(value) { return 0.0 }
+        if value >= 128.0 { return Math.bitsToF32(0x7F7F_FFFF) }
+        if value <= -127.0 { return 0.0 }
+        let k: i32 = FloatMath.roundToInt32(value)
+        let rem: f32 = (value - (k as f32)) * 0.6931471805599453
+        var poly: f32 = Math.fma32(rem, 0.00019841270, 0.0013888889)
+        poly = Math.fma32(rem, poly, 0.0083333338)
+        poly = Math.fma32(rem, poly, 0.041666668)
+        poly = Math.fma32(rem, poly, 0.16666667)
+        poly = Math.fma32(rem, poly, 0.5)
+        poly = Math.fma32(rem, poly, 1.0)
+        poly = Math.fma32(rem, poly, 1.0)
+        if k < -126 {
+            let halfK: i32 = k / 2
+            let s1: f32 = Math.bitsToF32(((halfK +% 127) as u32) << 23)
+            let s2: f32 = Math.bitsToF32((((k - halfK) +% 127) as u32) << 23)
+            return (poly * s1) * s2
+        }
+        poly * Math.bitsToF32(((k +% 127) as u32) << 23)
+    }
+
+    /// Deterministic real cube root `cbrt(value)` supporting negative, zero, subnormal, and full normal `f32` range.
+    pub static fun cbrt(_ value: f32) -> f32
+    spec { effects no_alloc, no_recursion } {
+        if !FloatMath.isFinite(value) || value == 0.0 { return 0.0 }
+        let neg: bool = value < 0.0
+        var ax: f32 = neg ? (0.0 - value) : value
+        var expBias: i32 = 0
+        if ax < Math.bitsToF32(0x0080_0000) {
+            ax = ax * Math.bitsToF32(0x4B80_0000) // * 2^24
+            expBias = -8
+        }
+        let bits: u32 = Math.f32ToBits(ax)
+        let k: i32 = (((bits >> 23) & 0xFF) as i32) -% 127
+        let kAdj: i32 = k +% 150
+        let qAdj: i32 = kAdj / 3
+        let r: i32 = kAdj -% qAdj *% 3
+        let q: i32 = (qAdj -% 50) +% expBias
+        var m: f32 = Math.bitsToF32((bits & 0x007F_FFFF) | 0x3F80_0000)
+        if r == 1 { m *= 2.0 }
+        if r == 2 { m *= 4.0 }
+        var y: f32 = Math.bitsToF32((Math.f32ToBits(m) / 3) +% 0x2A51_7D3C)
+        let y3a: f32 = y * y * y
+        y = y * (y3a + 2.0 * m) / (2.0 * y3a + m)
+        let y3b: f32 = y * y * y
+        y = y * (y3b + 2.0 * m) / (2.0 * y3b + m)
+        let out: f32 = FloatMath.scaleByPowerOfTwo(y, exponent: q)
+        neg ? (0.0 - out) : out
     }
 
     /// `e^value` via Cody-Waite range reduction `value = k * ln2 + remainder` + hardware FMA Horner polynomial
@@ -191,7 +246,8 @@ pub struct FloatMath: Sendable {
     }
 
     /// Deterministic natural logarithm `ln(x)` for `x > 0` via O(1) IEEE-754 bit extraction (`zero libm`).
-    pub static fun ln(_ x0: f32) -> f32 {
+    pub static fun ln(_ x0: f32) -> f32
+    spec { effects no_alloc, no_recursion } {
         if !FloatMath.isFinite(x0) || x0 <= 0.0 { return 0.0 }
         var x: f32 = x0
         var bits: u32 = Math.f32ToBits(x)
@@ -212,8 +268,32 @@ pub struct FloatMath: Sendable {
         (k as f32) * 0.69314718 + 2.0 * t * poly
     }
 
+    /// Deterministic base-2 logarithm `log2(x)` for `x > 0` (exact on powers of 2, `zero libm`).
+    pub static fun log2(_ x0: f32) -> f32
+    spec { effects no_alloc, no_recursion } {
+        if !FloatMath.isFinite(x0) || x0 <= 0.0 { return 0.0 }
+        var x: f32 = x0
+        var bits: u32 = Math.f32ToBits(x)
+        var k: i32 = (((bits >> 23) & 0xFF) as i32) -% 127
+        if k == -127 {
+            x = x * Math.bitsToF32(0x4B80_0000)
+            bits = Math.f32ToBits(x)
+            k = (((bits >> 23) & 0xFF) as i32) -% 151
+        }
+        var m: f32 = Math.bitsToF32((bits & 0x007F_FFFF) | 0x3F80_0000)
+        if m >= 1.41421356 {
+            m *= 0.5
+            k +%= 1
+        }
+        let t: f32 = (m - 1.0) / (m + 1.0)
+        let t2: f32 = t * t
+        let poly: f32 = 1.0 + t2 * (0.33333334 + t2 * (0.2 + t2 * (0.14285715 + t2 * 0.11111111)))
+        (k as f32) + (2.0 * t * poly) * 1.4426950408889634
+    }
+
     /// Deterministic `pow(base, exponent)` for `base >= 0` (exact for `0`, `1`, and `exponent == 1, 2, 4`).
-    pub static fun pow(_ base: f32, _ exponent: f32) -> f32 {
+    pub static fun pow(_ base: f32, _ exponent: f32) -> f32
+    spec { effects no_alloc, no_recursion } {
         if !FloatMath.isFinite(base) || !FloatMath.isFinite(exponent) {
             return 0.0
         }
@@ -251,6 +331,10 @@ suite "al.std.math.float_math deterministic f32 math and NaN safety" {
         expect(FloatMath.isApproximatelyEqual(FloatMath.sqrt(2.0), 1.4142135, tolerance: 0.000002))
         expect(FloatMath.isApproximatelyEqual(FloatMath.exp(1.0), 2.7182817, tolerance: 0.00002))
         expect(FloatMath.isApproximatelyEqual(FloatMath.sin(0.5235988), 0.5, tolerance: 0.00001))
+        expect(FloatMath.isApproximatelyEqual(FloatMath.exp2(3.5), 11.313708, tolerance: 0.00005))
+        expect(FloatMath.isApproximatelyEqual(FloatMath.log2(16.0), 4.0, tolerance: 0.00001))
+        expect(FloatMath.isApproximatelyEqual(FloatMath.cbrt(-27.0), -3.0, tolerance: 0.00001))
+        expect(FloatMath.isApproximatelyEqual(FloatMath.pow(2.0, 2.4), 5.2780316, tolerance: 0.0001))
         expect(!FloatMath.isFinite(nan))
         expect(FloatMath.sanitize(nan, fallback: 7.0) == 7.0)
         expect(FloatMath.roundToInt32(nan) == 0)
